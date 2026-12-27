@@ -85,7 +85,7 @@ thread_local! {
     static NATIVE_WHY: std::cell::Cell<Option<&'static str>> = const { std::cell::Cell::new(None) };
 }
 
-fn mark_native(why: &'static str) {
+pub(super) fn mark_native(why: &'static str) {
     NATIVE_WHY.with(|c| c.set(Some(why)));
 }
 

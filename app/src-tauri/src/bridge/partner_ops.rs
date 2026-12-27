@@ -4,6 +4,10 @@ use crate::partner::id::{DisplayName, PartnerId, RawName};
 use crate::partner::record::{Partner, ProcRef};
 use super::engines::acp_admin::AcpAdmin;
 use super::engines::acp_config::WorkerKey;
+use super::engines::pi_session::PI_PROC_STEMS;
+#[cfg(test)]
+use super::engines::pi_session::{looks_like_pi_sid, PI_NO_AGENT_DIR};
+use super::engines::pi_session::PI_NEVER_TALKED;
 use super::roster;
 use crate::bridge::name_gate::{is_compliant, same_name};
 use crate::launch::config::{canonical_launch_cwd, check_launch, LaunchConfig, LaunchReq};
@@ -31,7 +35,6 @@ const NO_PARTNER_ID: &str = "找不到這個操作要對哪一位夥伴做，沒
 const NO_PARTNER_WINDOW: &str = "找不到這位夥伴的視窗，可能已經關閉了。如果它還在，稍後再操作一次。";
 const MANY_PARTNER_WINDOWS: &str = "這位夥伴對到不只一個視窗，無法確定是哪一個，請先在電腦上處理";
 const HANDOVER_SAME_NAME: &str = "有不只一個同名的視窗，沒辦法確定交接請求會送到這一個，請先改名再換班";
-const PI_PROC_STEMS: [&str; 3] = ["node", "pi", "bun"];
 const PI_WINDOW_GONE: &str = "找不到這個 pi 視窗（可能已經關了）";
 const NO_WORKER: &str = "找不到這個工作者";
 const CHAIN_MAX: usize = 12;
@@ -171,15 +174,12 @@ pub(crate) trait OpsEnv: Send + Sync {
     fn pi_sleep(&self, ms: u64) {
         std::thread::sleep(std::time::Duration::from_millis(ms));
     }
-    /// pi 的設定資料夾（對話檔在它底下的 sessions）：`PI_CODING_AGENT_DIR` 優先，否則 `~/.pi/agent`（測試換成暫存資料夾）
     fn pi_agent_dir(&self) -> PathBuf {
-        crate::launch::pi_setup::agent_dir(std::env::var("PI_CODING_AGENT_DIR").ok().as_deref(), &crate::identity::home_dir())
+        super::engines::pi_session::agent_dir()
     }
-    /// 接手（0.2 A5）：用本機 pi 的啟動設定，在 cwd 用 --session 開一個由 ASN 管理的 pi。回外層視窗 PID（測試換成假的）
     fn launch_pi_session(&self, config: &LaunchConfig, name: &str, cwd: &str, session_file: &str) -> Result<u32, String> {
-        crate::launch::local::start_pi_session(config, name, cwd, session_file)
+        crate::launch::local::start_pi_session(config, name, cwd, session_file, false)
     }
-    /// 終端對照表裡記著這個對話編號的夥伴視窗列（同編號兩列以上＝空）。喚醒被擋時用它分辨「是不是 ASN 開的、卡住的接回」。預設沒有
     fn session_partners(&self, _session: &str) -> Vec<crate::launch::stuck_resume::PartnerRef> {
         Vec::new()
     }
@@ -400,24 +400,11 @@ pub(crate) struct OpResult {
 fn ok(detail: impl Into<String>, result: Option<Value>) -> OpResult {
     OpResult { status: "ok", detail: detail.into(), result }
 }
-/// 喚醒退到系統終端（原生主控台）時，接在「視窗已喚醒」後面給人看的一句（#1698）
 pub(crate) const NATIVE_TERM_NOTE: &str = "（這次用系統終端開的）";
-/// 喚醒找不到對話紀錄（#593 拆成三句）
-/// 喚醒逾時（讀不到畫面時的原句）
 pub(crate) const WAKE_UNCONFIRMED: &str = "視窗已送出，但一直沒看到同名的視窗出現（可能卡在「是否信任此資料夾」，請到電腦前看一下）";
 const NO_RECORD: &str = "找不到原本的對話紀錄，只能開新的夥伴";
-/// 喚醒時後台帶來的對話編號不能用（空的、格式不對）
 const NO_SESSION_ID: &str = "這位夥伴沒有可接回的對話，只能開新的夥伴";
-/// 喚醒的對話在這台電腦記在另一位夥伴名下（#2706）；畫面端的 `SESSION_OWNED_TEXT` 與它逐字相同，測試會對照
 const SESSION_OWNED: &str = "這位夥伴的對話在這台電腦上屬於另一位夥伴，不能接回，請改開一位新夥伴";
-const PI_NEVER_TALKED: &str = "這段對話還沒講過話，pi 沒有留下紀錄檔（pi 要等第一句話才會存檔），沒有東西可以接回；請開新的夥伴";
-const PI_NO_AGENT_DIR: &str = "找不到 pi 的設定資料夾，沒辦法接回這段對話；如果 pi 的設定不在預設位置，請設定 PI_CODING_AGENT_DIR 後重開 ASN";
-
-/// pi 的對話編號是 UUIDv7（第三段以 7 開頭）；Claude 用的是隨機的 v4
-fn looks_like_pi_sid(sid: &str) -> bool {
-    let p: Vec<&str> = sid.split('-').collect();
-    sid.len() == 36 && p.iter().map(|x| x.len()).eq([8, 4, 4, 4, 12]) && p[2].starts_with('7') && sid.chars().all(|c| c == '-' || c.is_ascii_hexdigit())
-}
 
 fn failed(detail: impl Into<String>) -> OpResult {
     OpResult { status: "failed", detail: detail.into(), result: None }

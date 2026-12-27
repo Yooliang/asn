@@ -2,13 +2,12 @@
 fn 終端服務中斷_存檔有的照存檔接_沒有記到的列進沒有接回_不無聲略過() {
     let known = vec![entry("甲"), {
         let mut e = entry("乙");
-        e.engine = "pi".into();
+        e.engine = "acp".into();
         e
     }];
     let es = crash_entries(&members(&["甲", "乙", "丙"]), known, &Default::default());
     assert_eq!(es.iter().map(|e| e.name.as_str()).collect::<Vec<_>>(), ["甲", "乙", "丙"], "順序照名單");
     assert!(crate::bridge::roster::valid_sid(&es[0].facts.session), "存檔有的帶原本的對話編號");
-    // pi 視窗與沒記到的：不帶對話編號、引擎改成 claude 讓 run 走「沒有記到原本的對話」（NO_SESSION）那條
     assert!(es[1].facts.session.is_empty() && es[2].facts.session.is_empty());
     let f = Fake::new();
     let st = run(es, &f);
@@ -696,15 +695,15 @@ fn 同名的兩位夥伴_一位開著_只認對話編號_另一位照常接回()
 }
 
 #[test]
-fn pi_壞編號_壞名字_超過上限都列失敗_不無聲略過() {
+fn 不會自動接回的引擎_壞編號_壞名字_超過上限都列失敗_不無聲略過() {
     let f = Fake::new();
-    let mut pi = entry("派");
-    pi.engine = "pi".into();
+    let mut acp = entry("背景");
+    acp.engine = "acp".into();
     let mut no_sid = entry("沒編號");
     no_sid.facts.session = String::new();
     let mut bad = entry("-壞");
     bad.facts.session = "s1".into();
-    let st = run(vec![pi, no_sid, bad], &f);
+    let st = run(vec![acp, no_sid, bad], &f);
     assert!(f.launched.borrow().is_empty());
     assert_eq!(st.failed.len(), 3);
     let f = Fake::new();
