@@ -104,7 +104,6 @@ pub fn session_arg(args: &[String]) -> Option<String> {
     crate::launch::switch::last_flag_value(args, &["--session"], "--session=")
 }
 
-/// 比較用的路徑：去 verbatim 前綴與尾端斜線、反斜線換斜線、轉小寫（Windows 路徑不分大小寫）
 pub(super) fn norm(p: &str) -> String {
     crate::launch::switch::normalize_cwd(p).replace('\\', "/").to_lowercase()
 }
