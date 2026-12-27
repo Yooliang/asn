@@ -57,19 +57,17 @@ test('#1917 Codex 開新對話的確認框講的是視窗，不說只帶往來�
   assert.doesNotMatch(said, /往來記錄/)
 })
 
-test('#1917 替別台開 Codex：入口打開才選得到型號，選的型號會跟著送出去；那台沒回報 Codex 就沒有', async () => {
-  const launcher = { launch_model: true, profiles: [{ id: 'codex', engine: 'codex' }], models: [{ vendor: 'codex', status: 'ok', code: 'ok', partial: true, models: [{ id: 'gpt-6-sol', name: 'Sol' }] }] }
+test('#1917 替別台開 Codex：那台回報 Codex 能選才選得到型號，選的型號會跟著送出去；舊版那台沒回報就沒有', async () => {
+  const old = { launch_model: true, profiles: [{ id: 'codex', engine: 'codex' }], models: [{ vendor: 'codex', status: 'ok', code: 'ok', partial: true, models: [{ id: 'gpt-6-sol', name: 'Sol' }] }] }
   const row = { id: 'codex', profileId: 'codex' }
-  assert.equal(remoteLaunchModelChoice(launcher, row, 'term').show, false)
-  globalThis.__smokeCodexManage = true
-  try {
-    const choice = remoteLaunchModelChoice(launcher, row, 'term')
-    assert.deepEqual([choice.show, choice.kind, choice.vendor], [true, 'list', 'codex'])
-    const view = launchModelView(choice, modelState(launcher, 'codex', { where: 'remote' }))
-    assert.deepEqual(view.models.map(m => m.id), ['gpt-6-sol'])
-    assert.equal(view.hint, '清單來自那台的 Codex，預設用的型號可能不在裡面')
-    const req = buildLaunchRequest({ node: 'H', name: '小寇', cwd: 'D:/x', first: '', profile: 'codex' }, { run: 'term', row, launcher, model: 'gpt-6-sol' })
-    assert.equal(req.model, 'gpt-6-sol')
-    assert.equal(remoteLaunchModelChoice({ ...launcher, launch_model: undefined }, row, 'term').show, false)
-  } finally { delete globalThis.__smokeCodexManage }
+  assert.equal(remoteLaunchModelChoice(old, row, 'term').show, false)
+  const launcher = { ...old, launch_model_vendors: ['claude', 'codex', 'gemini'] }
+  const choice = remoteLaunchModelChoice(launcher, row, 'term')
+  assert.deepEqual([choice.show, choice.kind, choice.vendor], [true, 'list', 'codex'])
+  const view = launchModelView(choice, modelState(launcher, 'codex', { where: 'remote' }))
+  assert.deepEqual(view.models.map(m => m.id), ['gpt-6-sol'])
+  assert.equal(view.hint, '清單來自那台的 Codex，預設用的型號可能不在裡面')
+  const req = buildLaunchRequest({ node: 'H', name: '小寇', cwd: 'D:/x', first: '', profile: 'codex' }, { run: 'term', row, launcher, model: 'gpt-6-sol' })
+  assert.equal(req.model, 'gpt-6-sol')
+  assert.equal(remoteLaunchModelChoice({ ...launcher, launch_model: undefined }, row, 'term').show, false)
 })

@@ -39,7 +39,7 @@ export const FLAGS = Object.freeze([
     name: 'CODEX_MANAGE_UI',
     value: CODEX_MANAGE_UI,
     purpose: t('flags.codex_manage'),
-    readers: Object.freeze(['ui/lib/launch/model-catalog.mjs', 'ui/lib/partner/partner-ops.mjs']),
+    readers: Object.freeze(['ui/lib/partner/partner-ops.mjs']),
     via: Object.freeze(['codexManageOn']),
   }),
 ])
