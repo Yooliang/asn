@@ -1,8 +1,7 @@
 mod options;
 mod roster;
-mod steps;
 pub(crate) use options::session_models;
-use options::{switch_model, ModelOption, Reopen};
+use options::{ModelOption, Reopen};
 use super::acp_approvals::{parse_mail_text, Approvals};
 use super::acp_admin::{holding, names_clash, Slot};
 use super::acp_client::{AcpClient, AcpOpts};
@@ -35,7 +34,6 @@ struct Shared {
     can_load: AtomicU8,
     models: Mutex<(Vec<String>, Option<String>)>,
     model_option: Mutex<Option<ModelOption>>,
-    violation: Mutex<Option<(String, String)>>,
 }
 
 pub struct AcpDriver {
@@ -51,41 +49,7 @@ pub(crate) fn roster_session_ok(s: &str) -> bool {
 impl AcpDriver {
     pub fn new(a: DriverArgs) -> AcpDriver {
         let sid = a.session_id.clone();
-        AcpDriver { a, sh: Arc::new(Shared { sid: Mutex::new(sid), resume_lost: AtomicBool::new(false), client: Mutex::new(None), denied: Mutex::new(None), last_activity: AtomicU64::new(0), stopped: AtomicBool::new(false), can_load: AtomicU8::new(0), models: Mutex::new((vec![], None)), model_option: Mutex::new(None), violation: Mutex::new(None) }) }
-    }
-
-    async fn apply_recorded_model(&self, client: &AcpClient, sid: &str) {
-        let want = self.a.cfg.model.trim();
-        if want.is_empty() {
-            return;
-        }
-        let (list, cur) = self.sh.models.lock().unwrap().clone();
-        if cur.as_deref() == Some(want) {
-            return;
-        }
-        if !list.iter().any(|m| m == want) {
-            (self.a.log)(format!("記下的模型 {want} 不在這個 agent 列出的可選模型裡，照預設跑"));
-            return;
-        }
-        match self.send_model(client, sid, want).await {
-            Ok(()) => {
-                self.sh.models.lock().unwrap().1 = Some(want.to_string());
-                (self.a.log)(format!("已套用記下的模型 {want}"));
-            }
-            Err(e) => (self.a.log)(format!("套用記下的模型 {want} 失敗，照預設跑：{}", e.message)),
-        }
-    }
-
-    fn keep_option(&self, o: ModelOption) {
-        *self.sh.models.lock().unwrap() = o.models();
-        *self.sh.model_option.lock().unwrap() = Some(o);
-    }
-
-    async fn send_model(&self, client: &AcpClient, sid: &str, model: &str) -> Result<(), RpcError> {
-        let option = self.sh.model_option.lock().unwrap().clone();
-        let after = switch_model(client, option.as_ref(), sid, model).await?;
-        after.into_iter().for_each(|o| self.keep_option(o));
-        Ok(())
+        AcpDriver { a, sh: Arc::new(Shared { sid: Mutex::new(sid), resume_lost: AtomicBool::new(false), client: Mutex::new(None), denied: Mutex::new(None), last_activity: AtomicU64::new(0), stopped: AtomicBool::new(false), can_load: AtomicU8::new(0), models: Mutex::new((vec![], None)), model_option: Mutex::new(None) }) }
     }
 
     fn classify(&self, e: &RpcError, ctx: &str) -> WorkerError {
@@ -168,7 +132,6 @@ impl Driver for AcpDriver {
             let (sh_plan, guard_plan, guard_aside) = (self.sh.clone(), self.a.guard.clone(), self.a.guard.clone());
             let (sh_end, guard_end) = (self.sh.clone(), self.a.guard.clone());
             let lg_perm = self.a.log.clone();
-            let (sh_step, guard_step, lg_step) = (self.sh.clone(), self.a.guard.clone(), self.a.log.clone());
             let (sh_act, sh_exit, on_exit) = (self.sh.clone(), self.sh.clone(), self.a.on_exit.clone());
             let (pids, pid_cell) = (self.a.pids.clone(), Arc::new(AtomicU64::new(0)));
             let pid_cell2 = pid_cell.clone();
@@ -195,7 +158,6 @@ impl Driver for AcpDriver {
                     })
                 }),
                 on_aside: Arc::new(move |a| guard_aside.aside(a)),
-                on_update: Arc::new(move |u| steps::watch(&sh_step, &*guard_step, &lg_step, u)),
                 on_plan: Arc::new(move |plan: String| {
                     let (g, sh) = (guard_plan.clone(), sh_plan.clone());
                     Box::pin(async move {
@@ -319,9 +281,6 @@ impl Driver for AcpDriver {
                 }
             };
             let denied = self.sh.denied.lock().unwrap().take().unwrap_or_default();
-            if let Some(e) = steps::violation_of(&self.sh) {
-                return Err(e);
-            }
             match result {
                 None => {
                     client.cancel(&sid);
@@ -756,7 +715,7 @@ impl Engine for AcpEngine {
             }
             #[cfg(all(feature = "gui", desktop))]
             crate::bridge::usage_totals::acp::set_totals(ws.iter().filter_map(|w| w.spent()));
-            #[cfg(all(feature = "gui", desktop))]
+            #[cfg(all(feature = "gui", desktop, not(test)))]
             crate::launch::tasks::set_told(ws.iter().map(|w| (w.pid(), w.background())));
             Some(ws.iter().filter(|w| w.listed()).map(|w| Self::window_of(w)).collect())
         })

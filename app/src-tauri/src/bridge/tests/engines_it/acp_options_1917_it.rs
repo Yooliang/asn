@@ -65,23 +65,30 @@ async fn dsh() -> (EH, tempfile::TempDir) {
 }
 
 #[tokio::test]
-async fn deepseek_自己的程式_1917_沒先問就去讀放金鑰的地方_當場停掉_讀一般的檔照常() {
-    let (mut h, home) = dsh().await;
-    let key = home.path().join(".ssh").join("id_ed25519");
-    h.put_pull(to_agent(1, "Deep", &format!("@@READ {}", key.display()))).await;
-    h.wait("回覆1", |h| h.fr.sent().len() == 1).await;
-    let b = &h.bodies()[0];
-    assert!(b.contains("想做不被允許的事") && b.contains("已立刻中止") && !b.contains("讀完了"), "{b}");
-    h.put_pull(to_agent(2, "Deep", "@@READ /opt/readme.txt")).await;
-    h.wait("回覆2", |h| h.fr.sent().len() == 2).await;
-    assert!(h.bodies()[1].contains("讀完了"), "停掉之後下一封要照常：{}", h.bodies()[1]);
-}
-
-#[tokio::test]
 async fn deepseek_自己的程式_1917_沒有金鑰時說清楚去哪裡登入() {
     let (mut h, _home) = dsh().await;
     h.put_pull(to_agent(1, "Deep", "@@NOKEY")).await;
     h.wait("回覆", |h| h.fr.sent().len() == 1).await;
     let b = &h.bodies()[0];
     assert!(b.contains("Deep 需要登入") && b.contains("執行 dsh web") && !b.contains("DEEPSEEK_API_KEY"), "{b}");
+}
+
+#[tokio::test]
+async fn acp_用選項換型號_1917_換完用量的上限照新型號算() {
+    let set = [("FAKE_ACP_MODELS", "m/big,m/small"), ("FAKE_ACP_LIMITS", "200000,1000"), ("FAKE_ACP_EFFORTS", "m/big=low"), ("FAKE_ACP_TURN_SIZE", "600")];
+    let agent = worker("小米", "acp", json!({ "roster_engine": "minimax", "env_pass": set.map(|v| v.0) }));
+    let mut h = eh(Some(json!([agent])), &set, "acp", &[]).await;
+    let admin = ByShown(h.set.acp_admin().unwrap());
+    let mut limits = vec![];
+    for (n, model) in [(1, "big"), (2, "small")] {
+        if n == 2 {
+            wait_not_busy(&admin, "小米").await;
+            set_model_blocking(&admin, "小米", model).await.unwrap();
+        }
+        h.put_pull(to_agent(n, "小米", "信")).await;
+        h.wait("回覆", |h| h.fr.sent().len() == n as usize).await;
+        h.set.refresh_all().await;
+        limits.push(h.set.windows().pop().and_then(|w| w.context_limit));
+    }
+    assert_eq!(limits, [Some(200_000), Some(1_000)]);
 }

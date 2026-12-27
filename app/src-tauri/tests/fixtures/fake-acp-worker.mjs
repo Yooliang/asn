@@ -63,6 +63,10 @@ rl.on('line', line => {
     return out({ id: m.id, result: {} })
   }
   if (m.method === 'session/set_config_option') {
+    if (m.params.configId === 'model' && models.includes(m.params.value)) {
+      curModel = m.params.value
+      return out({ id: m.id, result: { configOptions: configOptions() } })
+    }
     if (m.params.configId !== effortId || !efforts[curModel]?.includes(m.params.value)) return out({ id: m.id, error: { code: -32602, message: 'Invalid params', data: 'unknown reasoning_effort value' } })
     if (process.env.FAKE_ACP_EFFORT_STUCK !== '1') curEffort = m.params.value
     return out({ id: m.id, result: { configOptions: configOptions() } })
@@ -176,7 +180,7 @@ async function prompt(m) {
   if (/@@LATE\s/.test(body)) await new Promise(r => setTimeout(r, 600))
   if (t0) say(sid, promptId, reply)
   else out({ method: 'session/update', params: { sessionId: sid, update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: reply } } } })
-  const turnTokens = process.env.FAKE_ACP_TURN_TOKENS
+  const turnTokens = process.env.FAKE_ACP_TURN_SIZE
   const turnUsage = process.env.FAKE_ACP_TURN_USAGE
   const meta = { ...(t0 ? { promptId } : {}), ...(turnTokens ? { totalTokens: Number(turnTokens) } : {}), ...(turnUsage ? { usage: JSON.parse(turnUsage) } : {}) }
   out({ id: m.id, result: { stopReason: /@@CANCELLED/.test(body) ? 'cancelled' : 'end_turn', ...(Object.keys(meta).length ? { _meta: meta } : {}) } })

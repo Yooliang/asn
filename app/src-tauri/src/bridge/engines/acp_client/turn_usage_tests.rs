@@ -16,7 +16,6 @@ fn client(dir: &tempfile::TempDir, set: &[(&str, &str)]) -> AcpClient {
         log: Arc::new(|_| {}),
         on_permission: Arc::new(|_| -> BoxFut<'static, bool> { Box::pin(async { false }) }),
         on_aside: Arc::new(|_| {}),
-        on_update: Arc::new(|_| {}),
         on_plan: Arc::new(|_| -> BoxFut<'static, bool> { Box::pin(async { false }) }),
         on_activity: Arc::new(|| {}),
         on_exit: Arc::new(|_| {}),
@@ -41,7 +40,7 @@ async fn after_a_turn(set: &[(&str, &str)]) -> ContextRead {
 async fn _7762_一輪結束時回的用量_用目前型號的上限_換型號下一輪跟著換() {
     let dir = tempfile::tempdir().unwrap();
     let cwd = dir.path().display().to_string();
-    let c = client(&dir, &[TWO_MODELS[0], TWO_MODELS[1], ("FAKE_ACP_TURN_TOKENS", "600"), ("FAKE_ACP_LOAD", "1"), ("FAKE_ACP_STATE", &cwd)]);
+    let c = client(&dir, &[TWO_MODELS[0], TWO_MODELS[1], ("FAKE_ACP_TURN_SIZE", "600"), ("FAKE_ACP_LOAD", "1"), ("FAKE_ACP_STATE", &cwd)]);
     c.initialize().await.unwrap();
     let sid = c.new_session(&cwd).await.unwrap();
     c.prompt(&sid, "你好", 10_000).await.unwrap();
@@ -59,15 +58,15 @@ async fn _7762_一輪結束時回的用量_用目前型號的上限_換型號下
 
 #[tokio::test]
 async fn _7762_沒有上限只顯示已用_數字不合理就不顯示() {
-    assert_eq!(after_a_turn(&[("FAKE_ACP_TURN_TOKENS", "600")]).await, ContextRead::UsedOnly(600), "沒給型號上限");
-    assert_eq!(after_a_turn(&[TWO_MODELS[0], ("FAKE_ACP_LIMITS", "0"), ("FAKE_ACP_TURN_TOKENS", "600")]).await, ContextRead::UsedOnly(600));
-    assert_eq!(after_a_turn(&[TWO_MODELS[0], TWO_MODELS[1], ("FAKE_ACP_TURN_TOKENS", "-1")]).await, ContextRead::Unknown);
+    assert_eq!(after_a_turn(&[("FAKE_ACP_TURN_SIZE", "600")]).await, ContextRead::UsedOnly(600), "沒給型號上限");
+    assert_eq!(after_a_turn(&[TWO_MODELS[0], ("FAKE_ACP_LIMITS", "0"), ("FAKE_ACP_TURN_SIZE", "600")]).await, ContextRead::UsedOnly(600));
+    assert_eq!(after_a_turn(&[TWO_MODELS[0], TWO_MODELS[1], ("FAKE_ACP_TURN_SIZE", "-1")]).await, ContextRead::Unknown);
     assert_eq!(after_a_turn(&TWO_MODELS).await, ContextRead::Unheard, "回應沒帶數字的代理照舊");
 }
 
 #[tokio::test]
 async fn _7762_兩邊都有時_以_usage_update_為準() {
-    let both = [TWO_MODELS[0], TWO_MODELS[1], ("FAKE_ACP_TURN_TOKENS", "600"), ("FAKE_ACP_USAGE", "1000,4000")];
+    let both = [TWO_MODELS[0], TWO_MODELS[1], ("FAKE_ACP_TURN_SIZE", "600"), ("FAKE_ACP_USAGE", "1000,4000")];
     assert_eq!(after_a_turn(&both).await, ContextRead::Known(1000, 4000));
 }
 
