@@ -1,0 +1,76 @@
+{
+ "asks": {
+  "version": 7,
+  "record": {
+   "identity": {
+    "formatVersion": 4,
+    "createdAt": 1798365268233,
+    "cwd": "/work",
+    "isSeeded": false,
+    "inheritedEventCount": 0
+   },
+   "rows": {
+    "sandboxMode": {
+     "ver": 1,
+     "seq": 48,
+     "val": "workspace-write"
+    },
+    "approvalState": {
+     "ver": 1,
+     "seq": 48,
+     "val": {
+      "policy": "ask",
+      "turnOpen": false
+     }
+    },
+    "permissions": {
+     "ver": 2,
+     "seq": 48,
+     "val": {
+      "preset": "workspace-write",
+      "sandbox": "workspace-write",
+      "approval": "ask",
+      "seeded": false
+     }
+    }
+   }
+  }
+ },
+ "full_access": {
+  "version": 7,
+  "record": {
+   "identity": {
+    "formatVersion": 4,
+    "createdAt": 1798365336081,
+    "cwd": "/work",
+    "isSeeded": false,
+    "inheritedEventCount": 0
+   },
+   "rows": {
+    "sandboxMode": {
+     "ver": 1,
+     "seq": 144,
+     "val": "danger-full-access"
+    },
+    "approvalState": {
+     "ver": 1,
+     "seq": 144,
+     "val": {
+      "policy": "never",
+      "turnOpen": false
+     }
+    },
+    "permissions": {
+     "ver": 2,
+     "seq": 144,
+     "val": {
+      "preset": "danger-full-access",
+      "sandbox": "danger-full-access",
+      "approval": "never",
+      "seeded": true
+     }
+    }
+   }
+  }
+ }
+}

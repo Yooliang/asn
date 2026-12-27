@@ -1,4 +1,5 @@
 mod asks;
+mod dsh_limits;
 mod options;
 mod roster;
 mod steps;
@@ -158,16 +159,16 @@ impl Driver for AcpDriver {
         Box::pin(async move {
             let cfg = self.a.cfg.clone();
             let env = acp_clean_env(&self.a.env, &cfg.env_pass);
-            let (sh_perm, guard) = (self.sh.clone(), self.a.guard.clone());
+            let limits = dsh_limits::DshLimits::prepare(&cfg, &env, self.a.pids.dir()).map_err(|e| WorkerError::new("crash", format!("寫不進限制檔，沒有讓它開始：{e}")))?;
+            let (sh_perm, guard, lg_perm) = (self.sh.clone(), self.a.guard.clone(), self.a.log.clone());
             let (sh_plan, guard_plan, guard_aside) = (self.sh.clone(), self.a.guard.clone(), self.a.guard.clone());
-            let lg_perm = self.a.log.clone();
             let (sh_step, guard_step, lg_step) = (self.sh.clone(), self.a.guard.clone(), self.a.log.clone());
             let (sh_act, sh_exit, on_exit) = (self.sh.clone(), self.sh.clone(), self.a.on_exit.clone());
             let (pids, pid_cell) = (self.a.pids.clone(), Arc::new(AtomicU64::new(0)));
             let pid_cell2 = pid_cell.clone();
             let opts = AcpOpts {
                 command: cfg.command.clone(),
-                args: cfg.args.clone(),
+                args: limits.args(&cfg.args),
                 cwd: cfg.cwd.clone(),
                 env,
                 log: self.a.log.clone(),
@@ -236,12 +237,12 @@ impl Driver for AcpDriver {
                     if sid.is_empty() || !can_load {
                         return Err(RpcError { message: "這個 agent 沒有宣告能載入既有的對話，沒辦法接手".into(), code: None });
                     }
-                    match reopen.run(&client, &sid, &cwd).await {
+                    match reopen.run(&client, limits.may_reopen(&sid), &sid, &cwd).await {
                         Ok(r) => resp = Some(r),
                         Err(e) => return Err(RpcError { message: format!("載入那段對話失敗：{}", e.message), code: e.code }),
                     }
                 } else if !sid.is_empty() && can_load {
-                    match reopen.run(&client, &sid, &cwd).await {
+                    match reopen.run(&client, limits.may_reopen(&sid), &sid, &cwd).await {
                         Ok(r) => resp = Some(r),
                         Err(e) => {
                             (self.a.log)(format!("接回對話失敗（{reopen:?}），改開新的：{}", e.message));

@@ -1,0 +1,33 @@
+- id: sandbox
+  disabled: false
+  config:
+    runnerCommand: []
+- id: sandbox-policy
+  disabled: false
+  config:
+    mode: workspace-write
+    additionalWritableRoots: []
+- id: bash-sandbox
+  disabled: !!js process.platform === 'win32'
+- id: pwsh-sandbox
+  disabled: !!js process.platform !== 'win32'
+- id: fs-sandbox
+  disabled: false
+- id: approval
+  disabled: false
+  config:
+    policy: ask
+- id: permission
+  disabled: false
+  config:
+    defaultPreset: workspace-write
+    presets:
+      read-only:
+        sandbox: read-only
+        approval: ask
+      workspace-write:
+        sandbox: workspace-write
+        approval: ask
+      danger-full-access:
+        sandbox: workspace-write
+        approval: ask

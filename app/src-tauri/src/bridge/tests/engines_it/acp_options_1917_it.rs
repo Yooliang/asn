@@ -4,7 +4,8 @@ use super::*;
 async fn acp_只有_resume_和選項的程式_1917_換得了型號_重開後接回同一段對話和型號() {
     let state = tempfile::tempdir().unwrap();
     let agent = worker("Deep", "acp", json!({"args": [fake("fake-acp-options.mjs")], "roster_engine": "deepseek"}));
-    let mut h = eh(Some(json!([agent])), &[("FAKE_ACP_STATE", &state.path().display().to_string())], "acp", &[]).await;
+    let st = state.path().display().to_string();
+    let mut h = eh(Some(json!([agent])), &[("FAKE_ACP_STATE", &st), ("HOME", &st), ("USERPROFILE", &st)], "acp", &[]).await;
     h.put_pull(to_agent(1, "Deep", "one")).await;
     h.wait("回覆1", |h| h.fr.sent().len() == 1).await;
     assert!(h.bodies()[0].contains("[第1輪 模型=deepseek-v4-flash]"), "{}", h.bodies()[0]);
@@ -63,4 +64,57 @@ async fn deepseek_自己的程式_1917_沒有金鑰時說清楚去哪裡登入()
     h.wait("回覆", |h| h.fr.sent().len() == 1).await;
     let b = &h.bodies()[0];
     assert!(b.contains("Deep 需要登入") && b.contains("執行 dsh web") && !b.contains("DEEPSEEK_API_KEY"), "{b}");
+}
+
+#[tokio::test]
+async fn deepseek_自己的程式_1917_每次都帶上_asn_的限制_而且排在最後() {
+    let (mut h, home) = dsh().await;
+    h.put_pull(to_agent(1, "Deep", "one")).await;
+    h.wait("回覆1", |h| h.fr.sent().len() == 1).await;
+    let started = std::fs::read_to_string(home.path().join("argv.jsonl")).unwrap();
+    let args: Vec<String> = serde_json::from_str(started.lines().last().unwrap()).unwrap();
+    assert_eq!(args.len(), 2, "{args:?}");
+    assert_eq!(args[0], "--patch");
+    let limits = std::fs::read_to_string(&args[1]).unwrap();
+    for must in ["mode: workspace-write", "policy: ask", "defaultPreset: workspace-write", "additionalWritableRoots: []", "runnerCommand: []"] {
+        assert!(limits.contains(must), "少了 {must}");
+    }
+    assert!(!limits.contains("sandbox: danger-full-access") && !limits.contains("never"), "{limits}");
+}
+
+#[tokio::test]
+async fn deepseek_自己的程式_1917_對話被改成不先問_或看不出來_就不接回_改開新的() {
+    let real: Value = serde_json::from_str(include_str!("../../../../tests/fixtures/acp-options/dsh-session-record-0.3.0-rc.4.json")).unwrap();
+    for changed in [Some(real["full_access"].to_string()), Some("看不懂".into()), None] {
+        let (mut h, home) = dsh().await;
+        h.put_pull(to_agent(1, "Deep", "one")).await;
+        h.wait("回覆1", |h| h.fr.sent().len() == 1).await;
+        let before = session_of(&h, "wid-Deep");
+        let record = home.path().join(".dsh/storages/session_projcache/sessions").join(format!("{}.json", before));
+        match &changed {
+            Some(text) => std::fs::write(&record, text).unwrap(),
+            None => std::fs::remove_file(&record).unwrap(),
+        }
+        h.restart().await;
+        h.put_pull(to_agent(2, "Deep", "two")).await;
+        h.wait("回覆2", |h| h.fr.sent().len() == 2).await;
+        assert!(h.bodies()[1].contains("[第1輪"), "{changed:?}：{}", h.bodies()[1]);
+        assert_ne!(session_of(&h, "wid-Deep"), before);
+        assert!(h.log_text().contains("擋不住它，所以不接回"), "{}", h.log_text());
+    }
+}
+
+#[tokio::test]
+async fn deepseek_自己的程式_1917_對話的紀錄比狀態新_看不出最後設成什麼_也不接回() {
+    let (mut h, home) = dsh().await;
+    h.put_pull(to_agent(1, "Deep", "one")).await;
+    h.wait("回覆1", |h| h.fr.sent().len() == 1).await;
+    let before = session_of(&h, "wid-Deep");
+    let log = home.path().join(".dsh/sessions/--work--").join(&before).join("session.v4.jsonl.zstd");
+    let later = std::time::SystemTime::now() + std::time::Duration::from_secs(5);
+    std::fs::File::options().write(true).open(&log).unwrap().set_modified(later).unwrap();
+    h.restart().await;
+    h.put_pull(to_agent(2, "Deep", "two")).await;
+    h.wait("回覆2", |h| h.fr.sent().len() == 2).await;
+    assert_ne!(session_of(&h, "wid-Deep"), before);
 }

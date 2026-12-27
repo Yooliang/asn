@@ -6,7 +6,18 @@ const seen = JSON.parse(fs.readFileSync(new URL('./acp-options/dsh-0.3.0-rc.4.js
 const stateDir = process.env.FAKE_ACP_STATE
 const file = id => path.join(stateDir, `${id}.json`)
 const read = id => JSON.parse(fs.readFileSync(file(id), 'utf8'))
-const save = (id, s) => fs.writeFileSync(file(id), JSON.stringify(s))
+const records = JSON.parse(fs.readFileSync(new URL('./acp-options/dsh-session-record-0.3.0-rc.4.json', import.meta.url), 'utf8'))
+const home = process.env.HOME === stateDir ? path.join(stateDir, '.dsh') : ''
+if (home) fs.appendFileSync(path.join(stateDir, 'argv.jsonl'), JSON.stringify(process.argv.slice(2)) + '\n')
+const save = (id, s) => {
+  fs.writeFileSync(file(id), JSON.stringify(s))
+  if (!home) return
+  const log = path.join(home, 'sessions', '--work--', id)
+  const cache = path.join(home, 'storages', 'session_projcache', 'sessions')
+  for (const d of [log, cache]) fs.mkdirSync(d, { recursive: true })
+  fs.writeFileSync(path.join(log, 'session.v4.jsonl.zstd'), '')
+  fs.writeFileSync(path.join(cache, `${id}.json`), JSON.stringify(records.asks))
+}
 const out = o => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...o }) + '\n')
 const clone = o => structuredClone(o)
 const optionsAt = value => {
