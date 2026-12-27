@@ -16,12 +16,12 @@ export function createPacedQuery({ run, shown = () => true, shownMs = 0, hiddenM
       const t = now()
       const seen = await shown()
       const every = await msOf(!online() ? offlineMs : seen ? shownMs : hiddenMs)
-      if (at >= t) return false
-      if (t - at < every - TICK_SLACK_MS) return false
+      const since = sinceMs(at, t)
+      if (since <= 0 || since < every - TICK_SLACK_MS) return false
       await go()
       return true
     },
-    async wake(force = false) { if (force || now() - at >= WAKE_GAP_MS) await go() },
+    async wake(force = false) { if (force || sinceMs(at, now()) >= WAKE_GAP_MS) await go() },
   }
 }
 
