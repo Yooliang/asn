@@ -85,7 +85,7 @@ test('#7437 沒登入、新帳號：登入卡片與取名都在名單開始前�
   const login = prefs.indexOf('await mountWebLogin()'), name = prefs.indexOf('await mountWebName('), firstExport = prefs.indexOf('export const meStore')
   assert.ok(login > 0 && name > login && firstExport > name, '先登入、再取名（或跳過），之後才往下載入名單')
   const boot = read('app/ui/lib/web/web-boot.mjs')
-  assert.match(boot, /createWebHost\(\{ invites,/)
+  assert.match(boot, /createWebHost\(\{[^}]*\binvites,/)
   assert.match(boot, /takeInviteLink\(\{ search: page\.search\(\), box: invites/)
 })
 

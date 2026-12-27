@@ -30,7 +30,7 @@ if (login) {
 const page = typeof document === 'undefined' ? null : browserPage()
 const invites = createInviteBox({ storage: page?.session ?? null })
 const latestWebVersion = async () => (await import(`/vendor/web-config.mjs?at=${Date.now()}`)).WEB_VERSION
-const host = createWebHost({ invites, backend, tabs, auth: login, version: config.WEB_VERSION, latest: latestWebVersion, reload: () => globalThis.location.reload(), base: config.RELAY_URL, releases: createSiteReleases({ base: config.RELAY_URL, anon: config.ANON_KEY }) })
+const host = createWebHost({ backend, tabs, invites, auth: login, version: config.WEB_VERSION, latest: latestWebVersion, reload: () => globalThis.location.reload(), base: config.RELAY_URL, releases: createSiteReleases({ base: config.RELAY_URL, anon: config.ANON_KEY }) })
 setHost(host)
 idle?.start({ readMinutes: () => host.invoke('auth_web_idle_get'), lock: login.lock, opened: login.pinOpened })
 if (typeof document !== 'undefined') hooks.services = createWebServices({ backend, session: webSession, base: config.RELAY_URL, anon: config.ANON_KEY, version: config.WEB_VERSION, screen: pageScreen, emit: host.emit, tabs })
