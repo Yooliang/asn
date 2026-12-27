@@ -6,6 +6,7 @@ import { visibleName } from '../partner/partner-name.mjs'
 import { friendId, isPartnerId } from '../partner-id.mjs'
 import { BAD_REQUEST_TEXT, OFFLINE_TEXT, hasCjk, isOffline, isSignedOut, msgOf } from '../notice/plain-errors.mjs'
 import { byName } from '../core/value.mjs'
+import { t } from '../i18n/t.mjs'
 import { CARD_LIMIT_TEXT } from './card-limit.mjs'
 
 export const SEED_DEFAULT = 40
@@ -20,6 +21,13 @@ export const MEMBER_REMOVE_TEXT = Object.freeze({
   cancel: '先不要',
   web: '請在手機或電腦上操作',
   done: name => `已把${name}移出群組。`,
+})
+export const MEMBER_NOTE_TEXT = Object.freeze({
+  get button() { return t('groups.member_note_button') },
+  get save() { return t('groups.member_note_save') },
+  get cancel() { return t('login.other_no') },
+  web: MEMBER_REMOVE_TEXT.web,
+  done: name => t('groups.member_note_done', { name }),
 })
 const quoted = name => (name ? `「${name}」` : '')
 export const GROUP_MADE_TEXT = Object.freeze({
@@ -43,7 +51,7 @@ export const EXEC_CARDS_LABEL = '執行卡'
 export const INVITE_CARDS_HINT = '先帶你在「設定 > 協作」設的張數。有詢問卡就能問你的 AI，有執行卡就能請它動手；填 0 就是不能。對方已經有張數的話，這次的會加上去。' + CARD_LIMIT_TEXT.invite
 export const INVITE_CARDS_BLANK = '照你的預設'
 export const INVITE_CARDS_UNREAD = '目前讀不到你的預設張數；空著送出，就照你在「設定 > 協作」設的張數。'
-export const INVITE_SPENT = '這個邀請已經有人用了，或已經過期，撤銷不了。要請剛加入的人離開，到「成員與設定」移出。'
+export const INVITE_SPENT = '這個邀請已經有人用了，撤銷不了。要請剛加入的人離開，到「成員與設定」移出。'
 export const INVITE_CARDS_REFUSED = CARD_LIMIT_TEXT.inviteBad
 export const cardsRefused = e => /\bbad_request\b|張數不對|張數要是/.test(msgOf(e))
 export const INVITE_CONSENT_TEXT = '為了讓溝通更順暢，群組裡的 AI 回答別人的問題時，會使用各 AI 主人的訂閱額度，包括我的。我知道拿個人的 AI 訂閱服務別人，可能違反 AI 廠商的條款。'
@@ -110,6 +118,7 @@ const ERR = {
   no_account: '請先登入 ASN 並建立帳號。',
   host_must_transfer: '你是主持人，群組裡還有其他真人，要先把他們移出群組，才能退出。',
   not_host_remove: '只有主持人可以把人移出群組。',
+  get not_inviter() { return t('groups.member_note_not_inviter') },
   already_decided: '這個請求已經處理過了。',
   expired: '這個請求已過期。',
   card_empty: CARD_EMPTY_TEXT,
@@ -361,6 +370,7 @@ export function createGroupApi(invoke) {
     inviteAccept: code => act('group_invite_accept', { code }),
     leave: room => act('group_leave', { room }),
     removeMember: (room, member) => act('group_member_remove', { room, member }),
+    updateMemberNote: (room, member, aiNote) => act('group_member_update', { room, member, ai_note: aiNote }),
     rename: (room, name) => act('group_rename', { room, name }),
     aiAdd: (room, keys) => act('group_ai_add', { room, keys }),
     aiRemove: (room, key) => act('group_ai_remove', { room, key }),

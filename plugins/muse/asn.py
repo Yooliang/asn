@@ -614,6 +614,22 @@ def build_parser(config):
     return parser
 
 
+def join_dash_body(parser, argv):
+    options = [option for action in parser._actions if isinstance(action.choices, dict)
+               for command in action.choices.values()
+               if "--body" in command._option_string_actions
+               for option in command._option_string_actions]
+    joined = []
+    for arg in argv:
+        name = arg.split("=", 1)[0]
+        is_option = name not in ("-", "--") and any(option.startswith(name) for option in options)
+        if joined and joined[-1] == "--body" and arg.startswith("-") and not is_option:
+            joined[-1] = f"--body={arg}"
+        else:
+            joined.append(arg)
+    return joined
+
+
 def quota_note(out):
     q = out.get("recipient_quota") if isinstance(out, dict) else None
     if not isinstance(q, dict) or q.get("state") != "exhausted":
@@ -642,7 +658,8 @@ def main(argv=None):
         config = load_config(config_path=known.config)
     except Exception as exc:
         return emit(400, {"error": str(exc)})
-    args = build_parser(config).parse_args(argv)
+    parser = build_parser(config)
+    args = parser.parse_args(join_dash_body(parser, sys.argv[1:] if argv is None else argv))
     try:
         if args.cmd == "whoami":
             status, out = api("whoami", config=config)
@@ -756,6 +773,8 @@ def main(argv=None):
         return emit(400, {"error": str(exc)})
     except RuntimeError as exc:
         return emit(503, {"error": str(exc)})
+    except OSError as exc:
+        return emit(400, {"error": f"檔案打不開：{exc.filename or exc}（{exc.strerror or type(exc).__name__}）"})
     return emit(status, out)
 
 

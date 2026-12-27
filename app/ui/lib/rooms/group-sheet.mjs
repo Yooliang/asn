@@ -1,4 +1,4 @@
-import { ASK_CARDS_LABEL, EXEC_CARDS_LABEL, INVITE_CARDS_BLANK, INVITE_CARDS_EACH, INVITE_CARDS_HINT, INVITE_CARDS_LABEL, inviteCardsProblem, inviteCardsText, AI_NOTE_HINT, AI_NOTE_LABEL, AI_NOTE_MAX, AI_NOTE_PLACEHOLDER, AI_NOTE_TOO_LONG, INVITE_CONSENT_NEEDED, INVITE_CONSENT_TEXT, INVITE_COPIED, INVITE_COPY, INVITE_DONE, INVITE_SPENT, INVITE_FOR_ASN, INVITE_FOR_LINE, INVITE_INPUT_HINT, INVITE_LINE_UNAVAILABLE, INVITE_MENU_LABEL, GROUP_MADE_TEXT, INVITE_NOTE, INVITE_USED_UP, MEMBER_REMOVE_TEXT, PRIVACY_NOTE, SEED_MAX, GROUP_NAME_MAX, aiRowInfo, inviteLinkLead, inviteNoteLength } from './groups.mjs'
+import { ASK_CARDS_LABEL, EXEC_CARDS_LABEL, INVITE_CARDS_BLANK, INVITE_CARDS_EACH, INVITE_CARDS_HINT, INVITE_CARDS_LABEL, inviteCardsProblem, inviteCardsText, AI_NOTE_HINT, AI_NOTE_LABEL, AI_NOTE_MAX, AI_NOTE_PLACEHOLDER, AI_NOTE_TOO_LONG, INVITE_CONSENT_NEEDED, INVITE_CONSENT_TEXT, INVITE_COPIED, INVITE_COPY, INVITE_DONE, INVITE_SPENT, INVITE_FOR_ASN, INVITE_FOR_LINE, INVITE_INPUT_HINT, INVITE_LINE_UNAVAILABLE, INVITE_MENU_LABEL, GROUP_MADE_TEXT, INVITE_NOTE, INVITE_USED_UP, MEMBER_NOTE_TEXT, MEMBER_REMOVE_TEXT, PRIVACY_NOTE, SEED_MAX, GROUP_NAME_MAX, aiRowInfo, inviteLinkLead, inviteNoteLength } from './groups.mjs'
 import { AsnActions, AsnButton, AsnConfirm, AsnHelp, AsnNote, AsnStatus } from '../core/ui-kit.mjs'
 import { AsnDialog } from '../core/dialog.mjs'
 import { AsnToggle } from '../../parts/setting-parts.mjs'
@@ -35,8 +35,10 @@ export const GroupSheet = {
     const anyCards = computed(() => humans.value.some(m => s.cards[m.ref]))
     const grantWhy = computed(() => grantProblem(s.grant))
     const grantRoom = computed(() => (s.grant ? cardRoomText(s.grant[s.grant.kind], s.grant.mode) : ''))
+    const editLen = computed(() => inviteNoteLength(s.noteDraft))
+    const editLong = computed(() => editLen.value > AI_NOTE_MAX)
     const made = computed(() => (['made', 'ready'].includes(s.step) ? s.made : null))
-    return { made, GROUP_MADE_TEXT, INVITE_SPENT, s, title, initial, fmtTime, onSeed, noteLen, noteLong, cardsWhy, addHead, inviteCardsText, ASK_CARDS_LABEL, EXEC_CARDS_LABEL, INVITE_CARDS_BLANK, INVITE_CARDS_EACH, INVITE_CARDS_HINT, INVITE_CARDS_LABEL, grantRoom, aiRowInfo, inviteLinkLead, AI_NOTE_HINT, AI_NOTE_LABEL, AI_NOTE_MAX, AI_NOTE_PLACEHOLDER, AI_NOTE_TOO_LONG, INVITE_CONSENT_NEEDED, INVITE_CONSENT_TEXT, INVITE_COPIED, INVITE_COPY, INVITE_DONE, INVITE_FOR_ASN, INVITE_FOR_LINE, INVITE_INPUT_HINT, INVITE_LINE_UNAVAILABLE, INVITE_NOTE, INVITE_USED_UP, MEMBER_REMOVE_TEXT, PRIVACY_NOTE, SEED_MAX, GROUP_NAME_MAX, grantNum, humans, anyCards, grantWhy, cardRowText, grantTitle, shownCount, CARD_GRANT, CARD_GRANT_NOTE, CARD_KIND_TEXT, CARD_MODE_TEXT, CARDS_FOR_YOUR_AI }
+    return { made, GROUP_MADE_TEXT, INVITE_SPENT, s, title, initial, fmtTime, onSeed, noteLen, noteLong, cardsWhy, addHead, inviteCardsText, ASK_CARDS_LABEL, EXEC_CARDS_LABEL, INVITE_CARDS_BLANK, INVITE_CARDS_EACH, INVITE_CARDS_HINT, INVITE_CARDS_LABEL, grantRoom, aiRowInfo, inviteLinkLead, AI_NOTE_HINT, AI_NOTE_LABEL, AI_NOTE_MAX, AI_NOTE_PLACEHOLDER, AI_NOTE_TOO_LONG, INVITE_CONSENT_NEEDED, INVITE_CONSENT_TEXT, INVITE_COPIED, INVITE_COPY, INVITE_DONE, INVITE_FOR_ASN, INVITE_FOR_LINE, INVITE_INPUT_HINT, INVITE_LINE_UNAVAILABLE, INVITE_NOTE, INVITE_USED_UP, MEMBER_REMOVE_TEXT, PRIVACY_NOTE, SEED_MAX, GROUP_NAME_MAX, grantNum, humans, anyCards, grantWhy, editLen, editLong, MEMBER_NOTE_TEXT, cardRowText, grantTitle, shownCount, CARD_GRANT, CARD_GRANT_NOTE, CARD_KIND_TEXT, CARD_MODE_TEXT, CARDS_FOR_YOUR_AI }
   },
   template: `
 <asn-dialog v-if="s.view" class="gs-panel" :title="title" :initial-focus="['create', 'join'].includes(s.view) ? '.gs-input' : ''" @close="flow.close()">
@@ -145,7 +147,21 @@ export const GroupSheet = {
         <h3 class="gs-h">真人</h3>
         <ul class="gs-members">
           <template v-for="m in humans" :key="m.ref">
-            <li><span class="gs-av human" aria-hidden="true">{{ initial(m.label) }}</span><span class="gs-name">{{ m.label }}</span><small class="gs-badge" v-if="m.host">主持人</small><small class="gs-badge" v-if="m.mine">你</small><asn-button v-if="flow.canRemove(m)" state="danger" :disabled="s.busy || flow.web || s.removing === m.ref" :aria-describedby="flow.web ? 'gs-rm-web' : null" @click="flow.askRemove(m.ref)">{{ MEMBER_REMOVE_TEXT.button }}</asn-button></li>
+            <li><span class="gs-av human" aria-hidden="true">{{ initial(m.label) }}</span><span class="gs-name">{{ m.label }}</span><small class="gs-badge" v-if="m.host">主持人</small><small class="gs-badge" v-if="m.mine">你</small><small class="gs-sub" v-if="flow.noteOf(m)">{{ AI_NOTE_LABEL }}：{{ flow.noteOf(m) }}</small><asn-button v-if="flow.isInviter(m)" :disabled="s.busy || flow.web || s.editingNote === m.ref" :aria-describedby="flow.web ? 'gs-note-web' : null" @click="flow.openNote(m.ref)">{{ MEMBER_NOTE_TEXT.button }}</asn-button><asn-button v-if="flow.canRemove(m)" state="danger" :disabled="s.busy || flow.web || s.removing === m.ref" :aria-describedby="flow.web ? 'gs-rm-web' : null" @click="flow.askRemove(m.ref)">{{ MEMBER_REMOVE_TEXT.button }}</asn-button></li>
+            <li v-if="s.editingNote === m.ref">
+              <fieldset class="gs-fs">
+                <label class="gs-field">
+                  <span class="gs-fieldhead">{{ AI_NOTE_LABEL }}<span class="gs-count">{{ editLen }}/{{ AI_NOTE_MAX }}</span></span>
+                  <input class="gs-input" type="text" v-model="s.noteDraft" :disabled="s.busy" :placeholder="AI_NOTE_PLACEHOLDER" autocomplete="off" :aria-describedby="'gs-note-hint-' + m.ref" @keydown.enter.prevent="flow.saveNote(m.ref)">
+                </label>
+                <asn-note :id="'gs-note-hint-' + m.ref">{{ AI_NOTE_HINT }}</asn-note>
+                <small class="asn-why" v-if="editLong">{{ AI_NOTE_TOO_LONG }}</small>
+                <asn-actions>
+                  <asn-button :disabled="s.busy" @click="flow.cancelNote()">{{ MEMBER_NOTE_TEXT.cancel }}</asn-button>
+                  <asn-button level="primary" :disabled="s.busy || editLong" @click="flow.saveNote(m.ref)">{{ MEMBER_NOTE_TEXT.save }}</asn-button>
+                </asn-actions>
+              </fieldset>
+            </li>
             <li v-if="s.removing === m.ref"><asn-confirm danger :text="MEMBER_REMOVE_TEXT.confirm(m.label)" :yes="MEMBER_REMOVE_TEXT.button" :no="MEMBER_REMOVE_TEXT.cancel" :busy="s.busy" @yes="flow.removeMember(m.ref)" @no="flow.cancelRemove()"></asn-confirm></li>
             <template v-if="s.cards[m.ref]">
               <li class="gs-cardrow"><small class="gs-sub">{{ CARDS_FOR_YOUR_AI }}</small></li>
@@ -156,6 +172,7 @@ export const GroupSheet = {
             </template>
           </template>
           <li v-if="flow.web && s.members.some(m => flow.canRemove(m))"><small class="asn-why" id="gs-rm-web">{{ MEMBER_REMOVE_TEXT.web }}</small></li>
+          <li v-if="flow.web && s.members.some(m => flow.isInviter(m))"><small class="asn-why" id="gs-note-web">{{ MEMBER_NOTE_TEXT.web }}</small></li>
         </ul>
         <asn-note v-if="s.cardsNote" role="status">{{ s.cardsNote }}</asn-note>
         <fieldset class="gs-fs" v-if="s.grant">

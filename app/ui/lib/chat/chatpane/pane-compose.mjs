@@ -11,7 +11,7 @@ import { KEYS_TEXT, joinWrapped, findLoginUrls, findNumberedOptions, numberKeys,
 import { loginNote, warnKind } from '../../call/head-tone.mjs'
 import { displayOnlyHint, isDisplayOnly, remoteComposeOn } from '../../partner/display-only.mjs'
 import { TOP_THRESHOLD, keepScroll, olderNote, rearmed, startsLater, wantsOlder } from '../scrollback.mjs'
-import { DAY_CHECK_MS, composeFieldHeight, lineRows, sameDay } from '../line-chat.mjs'
+import { DAY_CHECK_MS, fitField, lineRows, sameDay } from '../line-chat.mjs'
 import { linkRefs, parseRepo, refRange } from '../msg-ref.mjs'
 import { withCodeCopy } from '../copy-actions.mjs'
 import { focusComposeOnOpen } from './focus.mjs'
@@ -223,23 +223,11 @@ export function usePaneCompose({
     watch([() => props.friend?.id, () => props.friend?.partnerId, () => props.friend?.node, () => props.selfNode, () => props.friend?.status === 'offline'], loadRepo, { immediate: true })
     const refCtx = computed(() => (isRoom.value ? { room: true, ...refRange(props.log, props.friend?.lastSeq) } : { room: false, repo: partnerRepo.value }))
     const bodyHtml = (text, m) => withCodeCopy(linkRefs(isRoom.value ? markMentions(renderMarkdown(text, { ai: fromAi(m) }), props.friend?.marks?.labels, props.friend?.marks?.aiNames) : renderMarkdown(text, { ai: fromAi(m) }), refCtx.value))
-    const cssGrows = () => globalThis.CSS?.supports?.('field-sizing', 'content') === true
     function fitCompose() {
       const el = composeEl.value
       if (!el) return
-      const cs = getComputedStyle(el), px = k => parseFloat(cs[k]) || 0
       const box = msgsEl.value, top = box?.scrollTop
-      if (isLine.value) {
-        el.style.height = '0px'
-        const r = composeFieldHeight(el.scrollHeight, { lineH: px('lineHeight') || 22, extra: px('paddingTop') + px('paddingBottom'), border: px('borderTopWidth') + px('borderBottomWidth') })
-        el.style.height = r.height + 'px'; el.style.overflowY = r.scroll ? 'auto' : 'hidden'
-      } else {
-        if (el.style.height || el.style.overflowY) { el.style.height = ''; el.style.overflowY = '' }
-        if (!cssGrows() && px('maxHeight') > 0) {
-          el.style.height = '0px'
-          el.style.height = el.scrollHeight + px('borderTopWidth') + px('borderBottomWidth') + 'px'
-        }
-      }
+      fitField(el, isLine.value)
       if (box && box.scrollTop !== top) box.scrollTop = top
     }
     watch([draft, isLine], () => nextTick(fitCompose), { flush: 'post' })

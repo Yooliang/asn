@@ -205,3 +205,11 @@ test('#4401 唯一出口：前端只有 browser-notify.mjs 碰瀏覽器的 Notif
   const hits = walk(ui).filter(f => /\.(?:mjs|js|html)$/.test(f) && /\bNotification\b/.test(fs.readFileSync(f, 'utf8'))).map(f => path.relative(ui, f).split(path.sep).join('/'))
   assert.deepEqual(hits, ['lib/notice/browser-notify.mjs'])
 })
+
+test('#8466 瀏覽器通知的說明寫清楚只有一對一會跳：設定頁和網頁版使用說明都一樣', () => {
+  const guide = fs.readFileSync(new URL('../../../docs/網頁版使用說明.md', import.meta.url), 'utf8')
+  for (const text of [BROWSER_NOTIFY_TEXT.help, guide]) {
+    assert.match(text, /一對一的新訊息會跳/)
+    assert.match(text, /群組的不會/)
+  }
+})
