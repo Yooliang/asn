@@ -105,10 +105,10 @@ pub fn claim(work_dir: &Path) -> Result<Vec<String>, String> {
     Ok(String::from_utf8_lossy(&bytes).lines().map(|l| l.trim().trim_start_matches('\u{feff}').to_string()).filter(|l| !l.is_empty()).collect())
 }
 
-/// profile 名稱 → (ACP 協定, 名單上的引擎名)。grok 走標準 ACP；其他（gemini 用 agy）走 agy 原生；名單引擎名＝profile 名稱，不認得的用 acp
 pub fn protocol_and_roster(profile_id: &str) -> (&'static str, &'static str) {
     match profile_id {
         "grok" => ("acp", "grok"),
+        "minimax" => ("acp", "minimax"),
         "gemini" => ("agy-stream", "gemini"),
         _ => ("agy-stream", "acp"),
     }

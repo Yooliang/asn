@@ -182,3 +182,14 @@ fn 真實掃描至少讀得到自己() {
     let t = system_table();
     assert!(t.iter().any(|x| x.pid == std::process::id()));
 }
+
+#[test]
+fn mcode_1917_認得它自己的程式_背景的_acp_不算前景視窗() {
+    let run = |cmd: &[&str]| {
+        let v: Vec<String> = cmd.iter().map(|s| s.to_string()).collect();
+        interactive_run(&ProcInfo { pid: 1, ppid: 0, exe: v[0].clone(), cmdline: v, start_secs: None, light: false }).map(|(e, _)| e)
+    };
+    let script = "/usr/lib/node_modules/@minimax-ai/code/cli.js";
+    assert_eq!((run(&["mcode"]), run(&["node", script])), (Some("minimax"), Some("minimax")));
+    assert_eq!((run(&["mcode", "acp"]), run(&["node", script, "acp"]), run(&["mcode", "login"])), (None, None, None));
+}

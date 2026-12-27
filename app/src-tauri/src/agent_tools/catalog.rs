@@ -92,7 +92,7 @@ mod tests {
     #[test]
     fn 清單與_issue23_一致() {
         let ids: Vec<_> = tools().iter().map(|t| t.id.as_str()).collect();
-        assert_eq!(ids, ["claude", "codex", "agy", "grok", "pi"]);
+        assert_eq!(ids, ["claude", "codex", "agy", "grok", "pi", "mcode"]);
         assert_eq!(tool("agy").unwrap().binary, "agy");
     }
 

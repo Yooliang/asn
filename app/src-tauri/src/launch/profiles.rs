@@ -114,6 +114,9 @@ pub fn build_default_profiles(home: &Path) -> ProfileTable<Profile> {
             },
         );
     }
+    if let Some(cmd) = resolve_binary("mcode") {
+        profiles.insert("minimax".into(), mcode_profile(&cmd.to_string_lossy()));
+    }
     if let Some(cmd) = resolve_binary("pi") {
         profiles.insert("pi".into(), pi_profile(&cmd.to_string_lossy()));
     }
@@ -133,6 +136,18 @@ pub(crate) fn pi_profile(cmd: &str) -> Profile {
         engine: "pi".into(),
         command: cmd.to_string(),
         args: vec![],
+        disabled: false,
+        disabled_reason: String::new(),
+    }
+}
+
+pub(crate) fn mcode_profile(cmd: &str) -> Profile {
+    Profile {
+        label: "MiniMax Code".into(),
+        mode: LaunchMode::Background,
+        engine: "acp".into(),
+        command: cmd.to_string(),
+        args: vec!["acp".into()],
         disabled: false,
         disabled_reason: String::new(),
     }
@@ -169,6 +184,13 @@ mod claude_command_tests {
 #[cfg(test)]
 mod pi_tests {
     use super::*;
+
+    #[test]
+    fn mcode_1917_背景用_acp_開_名單寫_minimax() {
+        let p = mcode_profile(r"C:\npm\mcode.cmd");
+        assert_eq!((p.mode, p.engine.as_str(), p.args.join(" ").as_str()), (LaunchMode::Background, "acp", "acp"));
+        assert_eq!(crate::bridge::engines::partner_queue::protocol_and_roster("minimax"), ("acp", "minimax"));
+    }
 
     #[test]
     fn pi_profile_可啟動_互動視窗_不再是停用() {

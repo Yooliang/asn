@@ -66,6 +66,16 @@ pub fn store_usage(t: &mut SessionIdTable<ContextRead>, sid: String, read: Conte
     read == ContextRead::Unknown && before != Some(ContextRead::Unknown)
 }
 
+fn question_of(params: &Value) -> Option<String> {
+    let options = params.get("options")?.as_array()?;
+    if !options.iter().any(|o| o["optionId"].as_str().is_some_and(|id| id.starts_with("questionnaire:"))) {
+        return None;
+    }
+    let picks = options.iter().filter(|o| o["kind"].as_str().is_some_and(|k| k.starts_with("allow"))).filter_map(|o| o["name"].as_str());
+    let picks: String = picks.enumerate().map(|(i, name)| format!("\n{}. {name}", i + 1)).collect();
+    Some(format!("\n\n{}{picks}", params.pointer("/toolCall/title").and_then(Value::as_str).unwrap_or("")))
+}
+
 const REQUEST_TIMEOUT_MS: u64 = 60_000;
 
 impl AcpClient {
@@ -116,7 +126,11 @@ impl AcpClient {
                 };
                 if method == "session/request_permission" {
                     let params = m.get("params").cloned().unwrap_or(Value::Null);
-                    let fut = perm(params.clone());
+                    let asked = question_of(&params);
+                    if let Some(q) = &asked {
+                        c2.lock().unwrap().entry(params["sessionId"].as_str().unwrap_or("").to_string()).or_default().heard(&json!({ "update": { "content": { "text": q } } }));
+                    }
+                    let fut = if asked.is_some() { Box::pin(async { false }) } else { perm(params.clone()) };
                     crate::rt::spawn(async move {
                         let allow = fut.await;
                         let opts = params.get("options").and_then(Value::as_array).cloned().unwrap_or_default();

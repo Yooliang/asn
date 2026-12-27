@@ -70,10 +70,8 @@ fn desktop_codex_in(bin_dir: &std::path::Path) -> Option<PathBuf> {
     best.map(|(_, _, p)| p)
 }
 
-/// 用套件管理員全域安裝、PATH 可能還沒跟上的工具（#394：ASN 開機自動啟動、或比 pi 早開，拿到的 PATH 是舊的）
-const PACKAGE_MANAGED: &[&str] = &["pi"];
+const PACKAGE_MANAGED: &[&str] = &["pi", "mcode"];
 
-/// 測試用假的執行檔資料夾時不看真實的安裝位置（不然這台剛好裝了 pi，測試就分不出「沒有 pi」）
 fn package_manager_binary(name: &str) -> Option<PathBuf> {
     if crate::flags::test_var("ASN_MOCK_BIN_DIR").is_some() {
         return None;
@@ -220,6 +218,8 @@ mod tests {
         std::fs::write(npm.join(file), b"x").unwrap();
         assert_eq!(find_in_dirs(&dirs, "pi"), Some(npm.join(file)), "npm 排在 pnpm 前面");
         std::fs::write(npm.join(if cfg!(windows) { "claude.cmd" } else { "claude" }), b"x").unwrap();
+        std::fs::write(npm.join(if cfg!(windows) { "mcode.cmd" } else { "mcode" }), b"x").unwrap();
+        assert!(find_in_dirs(&dirs, "mcode").is_some(), "mcode 官方也是 npm 裝的");
         assert_eq!(find_in_dirs(&dirs, "claude"), None, "只替 pi 找；其他工具照舊只看 PATH");
         assert_eq!(package_manager_dirs(&home, None, None)[0], home.join("scoop").join("shims"), "沒有 APPDATA 就跳過");
         std::fs::remove_dir_all(&root).unwrap();

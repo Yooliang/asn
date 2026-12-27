@@ -75,6 +75,21 @@
       ],
       "install_blurb": "ASN 還不能替你安裝 pi，請照 pi 官網說明安裝（需 Node.js 22.19+）；裝好後 ASN 會自動偵測。",
       "login_blurb": "在 pi 裡使用 /login 完成各模型提供者登入；ASN 無法代為選提供者。"
+    },
+    {
+      "id": "mcode",
+      "label": "MiniMax Code",
+      "binary": "mcode",
+      "engine": "minimax",
+      "install": {
+        "kind": "manual"
+      },
+      "loginCommand": [
+        "mcode",
+        "login"
+      ],
+      "install_blurb": "ASN 還不能替你安裝 MiniMax Code，請到 MiniMax 官網照說明安裝；裝好後 ASN 會自動偵測。",
+      "login_blurb": "瀏覽器會打開 MiniMax 的登入頁，依畫面完成登入。"
     }
   ]
 }

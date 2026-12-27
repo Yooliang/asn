@@ -117,6 +117,7 @@ fn engine_of_name(stem: &str) -> Option<&'static str> {
         "gemini" => "gemini",
         "agy" => "gemini",
         "grok" => "grok",
+        "mcode" => "minimax",
         _ => return None,
     })
 }
@@ -129,6 +130,9 @@ fn engine_of_script(script: &str) -> Option<&'static str> {
     }
     if p.contains("/@openai/codex/") {
         return Some("codex");
+    }
+    if p.contains("/@minimax-ai/code/") {
+        return Some("minimax");
     }
     if p.contains("/@google/gemini-cli/") {
         return Some("gemini");
@@ -210,7 +214,7 @@ fn is_background(args: &[String]) -> bool {
     has("-p")
         || has("--print")
         || args.iter().any(|a| a.starts_with("--print="))
-        || matches!(args.first().map(|a| a.to_lowercase()).as_deref(), Some("exec") | Some("run") | Some("serve"))
+        || matches!(args.first().map(|a| a.to_lowercase()).as_deref(), Some("exec") | Some("run") | Some("serve") | Some("acp"))
         || (has("agent") && (has("stdio") || has("headless") || has("serve") || has("leader")))
         || args.windows(2).any(|w| w[0] == "--mode" && matches!(w[1].as_str(), "json" | "rpc" | "print"))
         || args.iter().any(|a| matches!(a.as_str(), "--mode=json" | "--mode=rpc" | "--mode=print"))

@@ -6,7 +6,7 @@ const catalog = () => JSON.parse(fs.readFileSync(new URL('../../../shared/agent-
 
 test('共用清單與 issue23 偵測順序', () => {
   const { tools } = catalog()
-  assert.deepEqual(tools.map(t => t.id), ['claude', 'codex', 'agy', 'grok', 'pi'])
+  assert.deepEqual(tools.map(t => t.id), ['claude', 'codex', 'agy', 'grok', 'pi', 'mcode'])
   assert.equal(tools.find(t => t.id === 'agy').binary, 'agy')
   assert.ok(!tools.some(t => t.id === 'gemini'))
 })
