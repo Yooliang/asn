@@ -206,9 +206,10 @@ export function useTabsPrefs() {
     const setBridgePermPhone = on => runBridge(() => bridgeApi.setPermPhone(on))
     const setBridgeMobileView = on => runBridge(() => bridgeApi.setMobileView(on))
     const setBridgeScreenWatch = on => runBridge(() => bridgeApi.setScreenWatch(on))
+    const setBridgeStatusNudge = on => runBridge(() => bridgeApi.setStatusNudge(on))
     const setBridgeUnaddressed = name => runBridge(() => bridgeApi.setUnaddressedTo(String(name ?? '')))
     const takeoverBridge = () => runBridge(() => bridgeApi.takeover())
     const panelGuide = computed(() => panelItem('guide', ui.panel.guide))
     const panelGuideNote = computed(() => guideFor(ui.panel.guide, shellKind)?.note ?? '')
-  return { tab, moreOpen, stepAd, jumpAd, query, collapsed, dev, isDevice, top, moreWrap, morePop, morePos, toggleMore, rail, goTop, chatQuery, chatRows, chatRowsPinned, chatsUnreadN, partnersUnread, moreOn, moreUnreadN, onlyView, onlyOptions, shown, partnerGroups, emptyText, openAd, avBusy, avMsg, avFile, selfHasUpload, say, avMenu, pickAvatar, uploadPicked, removeAvatar, setFrame, setUiScale, setCloseTo, setGuard, resumeGuard, setAutostart, setBridgeRemoteLaunch, setBridgeAutoResume, setBridgeCompact, setBridgeTermServer, retryBridgeTermFetch, readBridge, setBridgePermPhone, setBridgeMobileView, setBridgeScreenWatch, setBridgeUnaddressed, takeoverBridge, panelGuide, panelGuideNote }
+  return { tab, moreOpen, stepAd, jumpAd, query, collapsed, dev, isDevice, top, moreWrap, morePop, morePos, toggleMore, rail, goTop, chatQuery, chatRows, chatRowsPinned, chatsUnreadN, partnersUnread, moreOn, moreUnreadN, onlyView, onlyOptions, shown, partnerGroups, emptyText, openAd, avBusy, avMsg, avFile, selfHasUpload, say, avMenu, pickAvatar, uploadPicked, removeAvatar, setFrame, setUiScale, setCloseTo, setGuard, resumeGuard, setAutostart, setBridgeRemoteLaunch, setBridgeAutoResume, setBridgeCompact, setBridgeTermServer, retryBridgeTermFetch, readBridge, setBridgePermPhone, setBridgeMobileView, setBridgeScreenWatch, setBridgeStatusNudge, setBridgeUnaddressed, takeoverBridge, panelGuide, panelGuideNote }
 }
