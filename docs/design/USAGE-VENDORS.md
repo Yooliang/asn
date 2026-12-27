@@ -51,4 +51,10 @@
 - Gemini（agy）的視窗用量後端來源：對話記錄或事件裡有沒有，要查證後接進名單回報（`context_pct` 等三欄與 `usage`），畫面不用再改。Codex 內容用量已接（rollout `token_count`）、pi 內容用量已接（擴充 `getContextUsage()` 進登記檔）、ACP 內容用量已接（`usage_update`）；三家的百分比都用 `bridge/roster.rs` 的 `usage_pct` 四捨五入。Gemini 背景工作者的 stream-json `result` 只有 `usage.input_tokens`、沒有上限，語意未查證前不接；狀態列的 `context_window` 只有互動 agy 視窗有、且不帶視窗對應。
 - Grok（非 ACP）、MiniMax 只有帳號額度、沒有視窗用量來源的證據；查證前不假裝有。
 - 沒有壓縮概念的廠牌，壓縮區要消失或改名、不放空欄位（#2760 的寫法）：前端照鍵判斷（原始用量沒帶 `compact`／`compact_limit` 就不畫壓縮區），後台由 `relay.usage_field_allow` 放行欄位（#5535），Codex、pi 已不送這兩個鍵。接其他廠牌時在表上加那家放行的欄位。
+- Codex 子代理的用量還沒算進父視窗（#6426）。0.180.0 實測：
+  - 子代理是另一個對話檔，跟父對話放在同一個 `sessions`。第一筆 `session_meta` 的 `parent_thread_id` 是上一層，`session_id` 是最上面那一層，所以多層也能一次加總。
+  - 父對話的累積不含子代理，加上去不會重複算。
+  - 帶歷史開的子代理多一欄 `forked_from_id`，自己的累積仍從 0 起算，檔案裡只抄來對話、沒有抄來舊數字。`codex_state.rs` 的 `fork_parent_usage` 照現在的算法扣出來是 0，不用改。
+  - 關掉再接回，檔案還在；再叫同一個子代理，累積往上加。
+  - 父視窗開著時，子代理的對話也被同一個程序鎖著，名單已經靠 `parentThreadId` 跳過。
 - `usage_targets` 目前巡 Claude、Codex 與 pi；其他廠牌接上時，巡檢清單要跟著擴，測試要證明那家的視窗也會被巡到。
