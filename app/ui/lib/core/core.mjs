@@ -332,7 +332,7 @@ export class AsnCore {
       try {
         const r = await fetchOne()
         if (isAvatarDataUrl(r?.avatar)) { this.avatars.set(key, { at, data: r.avatar }); this.#badAvatars.delete(key); changed = true }
-        else { this.#badAvatars.set(key, at); this.log(`avatar ${key}: 格式不合，略過`) }
+        else if (typeof r?.avatar === 'string') { this.#badAvatars.set(key, at); this.log(`avatar ${key}: 格式不合，略過`) }
       } catch (e) { this.log(`avatar ${key} failed: ${e.message}`) }
     }
     if (changed) this.emit('avatars')

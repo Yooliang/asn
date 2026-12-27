@@ -98,6 +98,26 @@ test('#8009 頭像格式不對記住該更新時間，同一張不每輪重抓�
   await core.stop()
 })
 
+test('#8009 頭像回應沒有 avatar 欄位不記成壞圖，下一輪照樣再抓', async () => {
+  const calls = []
+  let reply = { success: false }
+  const transport = {
+    list: async () => ({ members: [node([agent('小文', P1, 't1')])] }),
+    inbox: async () => ({ messages: [] }),
+    ack: async () => ({}),
+    avatar: async () => ({ avatar: NODE_UP }),
+    partnerAvatar: async pid => { calls.push(`partner:${pid}`); return reply },
+  }
+  const core = new AsnCore({ transport, store: memStore(), selfNode: 'T', windowName: 'T-ASN', pollMs: 60_000, rosterMs: 60_000 })
+  await core.refreshRoster()
+  assert.deepEqual(core.avatarMap(), {}, '回應沒有圖，先沒有頭像')
+  reply = { avatar: PNG }
+  await core.refreshRoster()
+  assert.deepEqual(calls, [`partner:${P1}`, `partner:${P1}`], '同一更新時間下一輪再抓，不被記成壞圖擋住')
+  assert.equal(core.avatarMap()[partnerAvatarKey(P1)], PNG)
+  await core.stop()
+})
+
 test('舊傳輸層沒有 partnerAvatar：夥伴這一層略過，設備頭像照常', async () => {
   const members = [node([agent('小文', P1, 't1')], { avatar_updated_at: 'n1' })]
   const { core, calls } = setup(() => members, {}, { withPartnerApi: false })
