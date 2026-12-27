@@ -1,4 +1,4 @@
-use super::slash_wait::{dialog_text, moved_text};
+use super::slash_wait::{dialog_text, moved_text, MODEL_UNSURE};
 use super::*;
 
 const LOCAL_MOD_WAIT_MS: u64 = 100_000;
@@ -506,7 +506,7 @@ impl PartnerOps {
         let probe = self.session_pid(sid).and_then(|pid| self.mod_live(sid, pid)).and_then(|l| l.probe_baseline());
         let pid = self.session_pid(sid).unwrap_or(0);
         let mut timed_out = false;
-        let done = match self.await_control(sid, pid, &job.mail_id, probe, &mut self.opened_dialog(pid, started)) {
+        let done = match self.await_control(sid, pid, &job.mail_id, probe, &mut self.opened_dialog(sid, pid, started)) {
             Awaited::Dialog => {
                 timed_out = true;
                 self.log.line(&format!("control dialog id={} op=command command={} sid={sid}", job.mail_id, job.command));
@@ -514,6 +514,7 @@ impl PartnerOps {
             }
             Awaited::Lost if self.moved_on(sid, pid) => (true, moved_text(cmd, &job.command)),
             Awaited::Got(true, d) => (true, if d.is_empty() { format!("已執行 {cmd}") } else { d }),
+            Awaited::Got(false, d) if d.starts_with(MODEL_UNSURE) => (false, d),
             Awaited::Got(false, d) => (false, format!("沒執行 {cmd}：{}", if d.is_empty() { "視窗的外掛回報失敗".to_string() } else { d })),
             Awaited::Lost => (false, format!("沒執行 {cmd}：視窗的外掛已經沒有回應")),
             Awaited::Timeout => {

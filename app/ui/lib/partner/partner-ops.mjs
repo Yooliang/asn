@@ -5,7 +5,7 @@ import { TERM_STATE_TEXT } from '../term/term-entry.mjs'
 import { DETAIL_TEXT } from './partner-status.mjs'
 import { sameAsCurrentName } from '../partner-id.mjs'
 import { BAD_REQUEST_TEXT, OFFLINE_TEXT, hasCjk, isOffline, isSignedOut, msgOf } from '../notice/plain-errors.mjs'
-import { formatTokenCount } from '../usage/usage-format.mjs'
+import { formatCount } from '../i18n/format.mjs'
 import { displayDeviceName } from '../device/device-known.mjs'
 import { isValidModelId } from '../launch/model-id.mjs'
 
@@ -517,7 +517,7 @@ function contextText(c) {
   let pct = Number(c.percent ?? c.pct)
   if (!Number.isFinite(pct) && Number.isFinite(used) && Number.isFinite(limit) && limit > 0) pct = (used / limit) * 100
   const head = Number.isFinite(pct) ? `已用 ${Math.round(pct)}%` : ''
-  const tail = Number.isFinite(used) && Number.isFinite(limit) && limit > 0 ? `${formatTokenCount(used)} / ${formatTokenCount(limit)}` : ''
+  const tail = Number.isFinite(used) && Number.isFinite(limit) && limit > 0 ? `${formatCount(used)} / ${formatCount(limit)}` : ''
   return head && tail ? `${head}（${tail}）` : head || tail
 }
 const CONTEXT_MISSING_TEXT = '這台沒有回報'
@@ -526,10 +526,12 @@ const VERDICT_TEXT = { allow: '允許', ask: '詢問', deny: '拒絕' }
 const pick = (o, ...keys) => { for (const k of keys) if (o[k] != null && o[k] !== '') return o[k] }
 const short = (v, n = 200) => String(v).replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, n)
 
-// 「Claude 外掛」一列的文字。mod＝這台電腦回報的外掛狀態（modOf 的結果）；loaded＝這個視窗有沒有載入（true／false／null 不知道）。純中文
+const CLAUDE_SAID = /[：（][^：（\u4e00-\u9fff]*[A-Za-z]{3}.*$/
+
 export function claudeModText(mod, loaded = null) {
   if (!mod || typeof mod !== 'object') return ''
-  const why = hasCjk(mod.reason ?? '') ? short(mod.reason, 60) : ''
+  const said = String(mod.reason ?? '').replace(CLAUDE_SAID, '')
+  const why = hasCjk(said) ? short(said, 60) : ''
   const ver = mod.version ? ` ${short(mod.version, 32)}` : ''
   switch (mod.state) {
     case 'installed':
