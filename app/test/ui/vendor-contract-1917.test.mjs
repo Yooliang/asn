@@ -86,8 +86,8 @@ test('#1917 表上寫的要和「叫回來」真的收的引擎一樣', () => {
 
 test('#1917 表上寫的要和一鍵安裝的工具目錄一樣', () => {
   const tools = JSON.parse(code('shared/agent-tools.catalog.json')).tools
-  for (const [vendor, route, tool] of [['claude', 'local', 'claude'], ['codex', 'local', 'codex'], ['gemini', 'local', 'agy'], ['grok', 'local', 'grok'], ['muse', 'local', 'muse'], ['deepseek', 'local', 'deepseek'], ['minimax', 'local', 'minimax'], ['deepseek', 'pi', 'pi']]) {
-    assert.equal(tools.find(t => t.id === tool)?.install.kind === 'verified', works(vendor, route, 'install'), tool)
+  for (const [vendor, route, tool] of [['claude', 'local', 'claude'], ['codex', 'local', 'codex'], ['gemini', 'local', 'agy'], ['grok', 'local', 'grok'], ['muse', 'local', 'muse'], ['deepseek', 'local', 'dsh'], ['minimax', 'local', 'mcode'], ['deepseek', 'pi', 'pi']]) {
+    assert.equal(['verified', 'npm'].includes(tools.find(t => t.id === tool)?.install.kind), works(vendor, route, 'install'), tool)
   }
 })
 

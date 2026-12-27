@@ -17,7 +17,8 @@ pub struct Release {
 
 #[derive(Deserialize)]
 struct Package {
-    name: String,
+    #[serde(rename = "name")]
+    package: String,
     version: String,
     #[serde(default)]
     engines: serde_json::Value,
@@ -52,15 +53,15 @@ struct Key {
 }
 
 fn unreachable(raw: String) -> Fail {
-    Fail::new("連不上 npm，沒有安裝。請確認網路正常，再按一次。", raw)
+    Fail::new("連不上官方下載網站，沒有安裝。請確認網路正常，再按一次。", raw)
 }
 
 fn strange(raw: impl Into<String>) -> Fail {
-    Fail::new("npm 回的套件資料不對，沒有安裝。請晚點再按一次。", raw)
+    Fail::new("官方下載網站回的資料不對，沒有安裝。請晚點再按一次。", raw)
 }
 
 fn unsigned(raw: impl Into<String>) -> Fail {
-    Fail::new("npm 的登記簽章沒有通過核對，為了安全沒有安裝。請晚點再按一次。", raw)
+    Fail::new("官方簽章沒有通過核對，為了安全沒有安裝。請晚點再按一次。", raw)
 }
 
 fn plain_version(v: &str) -> bool {
@@ -79,7 +80,7 @@ fn current(key: &Key, now: i64) -> bool {
 }
 
 fn verified(p: &Package, keys: &Keys, now: i64) -> Result<(), Fail> {
-    let signed = format!("{}@{}:{}", p.name, p.version, p.dist.integrity);
+    let signed = format!("{}@{}:{}", p.package, p.version, p.dist.integrity);
     let mut passed = false;
     for key in keys.keys.iter().filter(|k| current(k, now) && k.scheme == "ecdsa-sha2-nistp256") {
         for s in p.dist.signatures.iter().filter(|s| s.keyid == key.keyid) {
@@ -100,8 +101,8 @@ pub fn latest(fetch: &dyn Fetch, package: &str) -> Result<Release, Fail> {
 pub fn latest_at(fetch: &dyn Fetch, package: &str, now: i64) -> Result<Release, Fail> {
     let text = fetch.get_text(&npm_latest::url_of(package), MAX).map_err(unreachable)?;
     let p: Package = serde_json::from_str(&text).map_err(|e| strange(e.to_string()))?;
-    if p.name != package || !plain_version(&p.version) || !p.dist.integrity.starts_with("sha512-") {
-        return Err(strange(format!("要 {package}，回 {}@{} {}", p.name, p.version, p.dist.integrity)));
+    if p.package != package || !plain_version(&p.version) || !p.dist.integrity.starts_with("sha512-") {
+        return Err(strange(format!("要 {package}，回 {}@{} {}", p.package, p.version, p.dist.integrity)));
     }
     let keys = fetch.get_text(&format!("{REGISTRY}-/npm/v1/keys"), MAX).map_err(unreachable)?;
     let keys: Keys = serde_json::from_str(&keys).map_err(|e| strange(e.to_string()))?;

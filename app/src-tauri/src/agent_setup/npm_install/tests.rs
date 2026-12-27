@@ -1,4 +1,5 @@
 use super::*;
+use crate::nowin::NoWindow;
 use serde_json::{json, Value};
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -144,7 +145,7 @@ fn _1917_簽章不對_一個指令都不跑() {
     }
     for (why, fetch) in [("別的套件", real().change(p, "/name", json!("pi"))), ("版本夾帶別的字", real().change(p, "/version", json!("1.12.0 --prefix=/")))] {
         let pc = Pc::with("pi", "1.12.0");
-        assert!(shown(pi(&fetch, &pc)).contains("套件資料不對"), "{why}");
+        assert!(shown(pi(&fetch, &pc)).contains("回的資料不對"), "{why}");
         assert!(pc.ran.borrow().is_empty(), "{why}");
     }
 }
@@ -241,7 +242,7 @@ struct Curl;
 
 impl Fetch for Curl {
     fn get_text(&self, url: &str, _max: u64) -> Result<String, String> {
-        let out = std::process::Command::new("curl").args(["-fsS", url]).output().map_err(|e| e.to_string())?;
+        let out = std::process::Command::new("curl").no_window().args(["-fsS", url]).output().map_err(|e| e.to_string())?;
         if out.status.success() { String::from_utf8(out.stdout).map_err(|e| e.to_string()) } else { Err(String::from_utf8_lossy(&out.stderr).into_owned()) }
     }
     fn download(&self, _u: &str, _o: &mut dyn Write, _m: u64) -> Result<u64, String> {

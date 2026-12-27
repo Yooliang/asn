@@ -181,9 +181,9 @@ test('#1917 走 npm 的工具有鈕，確認和進度寫的是那一家；官網
   assert.equal(installRowView({ ...dsh, installKind: 'manual', installed: false }), null)
   for (const [kind, said] of [['install', '安裝'], ['update', '更新']]) {
     const at = stage => installRowView({ ...dsh, installed: false, ui: { toolId: 'dsh', stage, kind } })
-    assert.match(at('confirm').confirm.text, new RegExp(`DeepSeek Harness.*npm 的登記簽章.*npm ${said}`))
+    assert.match(at('confirm').confirm.text, new RegExp(`DeepSeek Harness.*官方簽章.*Node\\.js ${said}`))
     assert.doesNotMatch(at('confirm').confirm.text, /Claude/)
-    assert.equal(at('running').running, `正在${said} DeepSeek Harness，請稍候…`)
+    assert.equal(at('running').running, `正在${said} DeepSeek Harness…`)
   }
 })
 

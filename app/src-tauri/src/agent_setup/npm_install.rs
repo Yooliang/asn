@@ -91,7 +91,7 @@ pub fn install(t: &Tool, fetch: &dyn Fetch, m: &dyn Machine, rec: &mut Record) -
     let release = signed::latest(fetch, t.npm.package)?;
     rec.version = Some(release.version.clone());
     rec.sum = Some(release.integrity.clone());
-    rec.signer = Some("npm 登記簽章".into());
+    rec.signer = Some("npm 官方簽章".into());
     check_node(t, &release, m)?;
     let bin = global_bin(m)?;
     run_npm(t, m, &install_args(t.npm.package, &release.version))?;
@@ -108,7 +108,7 @@ pub fn install(t: &Tool, fetch: &dyn Fetch, m: &dyn Machine, rec: &mut Record) -
         Some(p) if p != exe && !answers(m, &p, version).unwrap_or(false) => format!("這台電腦還有另一份 {}，ASN 會先用到那一份；要用剛裝好的，請先移除舊的。", t.label),
         _ => String::new(),
     };
-    Ok(format!("已安裝 {} {version}。npm 的登記簽章核對過，{origin}。{other}", t.label))
+    Ok(format!("已安裝 {} {version}。官方簽章核對過，{origin}。{other}", t.label))
 }
 
 fn check_node(t: &Tool, release: &signed::Release, m: &dyn Machine) -> Result<(), Fail> {
@@ -141,7 +141,7 @@ fn answers(m: &dyn Machine, exe: &Path, version: &str) -> Result<bool, Fail> {
 }
 
 fn global_bin(m: &dyn Machine) -> Result<PathBuf, Fail> {
-    let bad = |raw: String| Fail::new("問不出 npm 把程式裝在哪裡，沒有安裝。請確認 npm 能正常使用，再按一次。", raw);
+    let bad = |raw: String| Fail::new("問不出 Node.js 把程式裝在哪裡，沒有安裝。請到 Node.js 官網重裝一次，再按一次。", raw);
     let (code, out) = m.npm(&["prefix", "-g"], ASK_TIMEOUT).map_err(bad)?;
     let dir = PathBuf::from(out.lines().last().unwrap_or_default().trim());
     if code != 0 || !dir.is_absolute() {
@@ -180,7 +180,7 @@ fn script_args(scripts: &[&str]) -> Vec<String> {
 
 fn run_npm(t: &Tool, m: &dyn Machine, args: &[String]) -> Result<(), Fail> {
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
-    let (code, out) = m.npm(&args, INSTALL_TIMEOUT).map_err(|e| Fail::new(format!("{} 沒有安裝完成：npm 沒有在時間內做完。請確認網路正常，再按一次。", t.label), e))?;
+    let (code, out) = m.npm(&args, INSTALL_TIMEOUT).map_err(|e| Fail::new(format!("{} 沒有在時間內安裝完。請確認網路正常，再按一次。", t.label), e))?;
     if code == 0 {
         return Ok(());
     }
@@ -192,12 +192,12 @@ fn run_npm(t: &Tool, m: &dyn Machine, args: &[String]) -> Result<(), Fail> {
 fn why(kind: &str, label: &str) -> String {
     match kind {
         "EPERM" | "EBUSY" if cfg!(windows) => format!("{label} 的檔案正在使用中。請先關掉開著的 {label}，再按一次。"),
-        "EACCES" | "EPERM" | "EROFS" => format!("你的帳號不能寫入 npm 的安裝資料夾。請照 {label} 官網的說明自己安裝。"),
-        "ENOTFOUND" | "ETIMEDOUT" | "ECONNRESET" | "ECONNREFUSED" | "EAI_AGAIN" | "ERR_SOCKET_TIMEOUT" | "ENETUNREACH" => "連不上 npm。請確認網路正常，再按一次。".into(),
-        "EINTEGRITY" => "下載的檔案和 npm 登記的不一樣，已經停下來。請晚點再按一次。".into(),
+        "EACCES" | "EPERM" | "EROFS" => format!("你的帳號不能寫入 Node.js 的安裝資料夾。請照 {label} 官網的說明自己安裝。"),
+        "ENOTFOUND" | "ETIMEDOUT" | "ECONNRESET" | "ECONNREFUSED" | "EAI_AGAIN" | "ERR_SOCKET_TIMEOUT" | "ENETUNREACH" => "連不上官方下載網站。請確認網路正常，再按一次。".into(),
+        "EINTEGRITY" => "下載的檔案和官方公布的不一樣，已經停下來。請晚點再按一次。".into(),
         "ENOSPC" => "磁碟空間不夠。請先清出空間，再按一次。".into(),
-        "EEXIST" => format!("這台電腦已經有一個不是 npm 裝的 {label}。請先移除它，再按一次。"),
-        "ETARGET" | "E404" => "npm 現在拿不到這個版本。請晚點再按一次。".into(),
+        "EEXIST" => format!("這台電腦已經有一個用別的方式裝的 {label}。請先移除它，再按一次。"),
+        "ETARGET" | "E404" => "官方下載網站現在拿不到這個版本。請晚點再按一次。".into(),
         _ => format!("原因已經寫進記錄。請再按一次，還是不行就照 {label} 官網的說明自己安裝。"),
     }
 }
