@@ -471,7 +471,6 @@ GitHub Actions 停擺時，可在 Windows／macOS／Linux 本機直接編出 Lin
 ### 風險與限制
 
 - worker 以 `--dangerously-skip-permissions` 跑（與原收發室 worker 相同旗標），並開了 Bash 等工具；危險操作的把關**只靠提示詞**，不是技術上的限制。能寄信給這個視窗的人（後台的信任設定）等於能叫這台主機的 claude 做事，部署前要確認這台節點只收得到可信寄件人的信；必要時用 `ASN_RESPOND_TOOLS` 縮小工具（例如只留 `Read,Glob,Grep,WebFetch`）。
-- 每次用工具前先核對讀寫的位置（`bridge/worker/respond_gate.rs`，由 `asn-cli respond-gate` 執行），規則跟背景夥伴同一份；`asn-cli` 要和 `asn-bridge` 放在同一個資料夾，找不到就不啟動，並回報原因。
 - 忙碌狀態是近似值：以 worker 的 `result` 事件判斷一輪結束，排隊中的第二則靠 2 分鐘寬限補上，可能短暫顯示 idle。
 - 交給 worker 就 ack（與一般視窗一致）：橋在回答寄出前當掉，該封信不會重送；重啟後未回的信依逾時規則處理。
 - worker 的工作資料夾是 `<ASN_HOME>` 下橋的工作資料夾的 `cwd`；單元範本的 `ReadWritePaths` 要涵蓋它，否則寫文件會失敗。

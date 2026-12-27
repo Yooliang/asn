@@ -144,8 +144,7 @@ ASN 開背景夥伴時答應兩件事：寫檔不超出指派的工作資料夾�
 
 - `done`、`partial` 要在 `proof` 寫「測試檔#測試名稱」，少了測試會紅。
 - Gemini 是看到步驟才停，寫的那一下可能已經成了，最多寫 `partial`。
-- Codex 的視窗和經 pi 的寫 `na`：ASN 沒有替它們設資料夾限制。Codex 靠自己的沙盒，pi 寫得到哪裡看電腦帳號的權限。
-- Claude 寫 `partial`：自動回信時會核對讀寫的位置（`bridge/worker/respond_gate.rs`），視窗照電腦帳號的權限。
+- Claude、Codex 的視窗和經 pi 的寫 `na`：ASN 沒有替它們設資料夾限制。Codex 靠自己的沙盒，Claude 和 pi 寫得到哪裡看電腦帳號的權限。
 
 ## Muse：電腦上的和雲端的怎麼分
 

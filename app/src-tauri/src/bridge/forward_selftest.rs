@@ -153,7 +153,7 @@ fn sender_reply(st: &mut Shared, body: &Value) -> (Vec<Value>, &'static str) {
     (vec![send], "tool_use")
 }
 
-pub(in crate::bridge) fn sse(blocks: &[Value], stop: &str) -> Vec<u8> {
+fn sse(blocks: &[Value], stop: &str) -> Vec<u8> {
     let mut ev: Vec<(&str, Value)> = vec![("message_start", json!({ "type": "message_start", "message": { "id": "msg_t", "type": "message", "role": "assistant", "model": "fake", "content": [], "stop_reason": null, "stop_sequence": null, "usage": { "input_tokens": 1, "output_tokens": 1 } } }))];
     for (i, b) in blocks.iter().enumerate() {
         if b.get("type").and_then(Value::as_str) == Some("text") {
@@ -175,7 +175,7 @@ fn find_sub(h: &[u8], n: &[u8]) -> Option<usize> {
 }
 
 /// 讀一個 HTTP 請求：（方法, 路徑, 內容）。支援 content-length 與 chunked
-pub(in crate::bridge) fn read_request(s: &mut TcpStream) -> Option<(String, String, Vec<u8>)> {
+fn read_request(s: &mut TcpStream) -> Option<(String, String, Vec<u8>)> {
     s.set_read_timeout(Some(Duration::from_secs(15))).ok()?;
     let mut buf = Vec::new();
     let mut tmp = [0u8; 8192];
@@ -235,7 +235,7 @@ fn decode_chunked(b: &[u8]) -> Option<Vec<u8>> {
     }
 }
 
-pub(in crate::bridge) fn respond(s: &mut TcpStream, ctype: &str, data: &[u8]) {
+fn respond(s: &mut TcpStream, ctype: &str, data: &[u8]) {
     let head = format!("HTTP/1.1 200 OK\r\ncontent-type: {ctype}\r\ncontent-length: {}\r\nconnection: close\r\n\r\n", data.len());
     let _ = s.write_all(head.as_bytes());
     let _ = s.write_all(data);
@@ -301,7 +301,7 @@ fn serve(l: TcpListener, st: Arc<Mutex<Shared>>, stop: Arc<AtomicBool>) {
     }
 }
 
-pub(in crate::bridge) fn child_env(cfg: &Path, port: u16, role: &str) -> Vec<(String, String)> {
+fn child_env(cfg: &Path, port: u16, role: &str) -> Vec<(String, String)> {
     let mut e: Vec<(String, String)> = crate::appimage::vars()
         .into_iter()
         .filter(|(k, _)| {
