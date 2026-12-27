@@ -1,17 +1,11 @@
-//! 遠端要求的安裝、重新登入與裝置登入流程。
 use super::*;
 
-/// 手機要求「替這台登入 Claude」、而 Claude 顯示已登入時，這台本機有沒有登入已經失效的證據（#1512 C）。
-/// 只認對話紀錄的失效判定（login_watch，要是新的判定）。讀畫面的結果只拿來顯示入口與標籤，不當放行的證據。
-/// 回的原因只進 log
 #[cfg(feature = "gui")]
 #[cfg(desktop)]
 pub(super) fn claude_relogin_evidence() -> Option<&'static str> {
-    login_watch::failed_recently(heartbeat::now_ms() as i64).then_some("對話紀錄判定登入失效")
+    login_watch::failed_recently(heartbeat::now_ms() as i64).then_some("對話紀錄判定登入失效").or_else(|| claude_screen_says_login().then_some("夥伴的終端還在等登入"))
 }
 
-/// 這台本機的 Claude 是不是剛被判定登入失效（只讀，#1645）：和手機要求重新登入時看的是同一個判定（login_watch，要是新的判定）。
-/// 給電腦版設備頁決定要不要出現本機的「重新登入 Claude」；沒判定過、太舊、沒失效都回 false
 #[cfg(feature = "gui")]
 #[cfg(desktop)]
 #[tauri::command]
@@ -19,15 +13,12 @@ pub(super) fn claude_login_failed() -> bool {
     claude_relogin_evidence().is_some()
 }
 
-/// 讀畫面（背景工作最新的判斷）有沒有夥伴視窗停在「要重新登入」（Please run /login）
 #[cfg(feature = "gui")]
 #[cfg(desktop)]
 pub(super) fn claude_screen_says_login() -> bool {
-    let login = launch::claude_screen::status_code(launch::claude_screen::ClaudeScreenKind::Login);
-    launch::term::partner_notices().iter().any(|n| n.code == login)
+    launch::term::login_still_needed(&claude_dirs::logged_in_since)
 }
 
-/// 手機觸發的安裝並登入（presence 回應帶來的請求）：本機三道把關過了才開始，開始時跳出看得見的通知（附取消），結果回報到手機
 #[cfg(feature = "gui")]
 #[cfg(desktop)]
 pub(super) async fn run_remote_setup(handle: AppHandle, relay: Arc<Relay>, ask: relay::SetupAsk) {

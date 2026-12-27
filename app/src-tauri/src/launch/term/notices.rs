@@ -1,4 +1,6 @@
 use super::*;
+#[cfg(term_host)]
+use super::login_send::LoginAt;
 
 pub(super) const PHONE_TEXT_MAX: usize = 16_000;
 
@@ -100,6 +102,14 @@ pub(super) static PARTNER_NOTICES: Mutex<Vec<PartnerNotice>> = Mutex::new(Vec::n
 pub(super) static UNKNOWN_MENUS: Mutex<Vec<PartnerId>> = Mutex::new(Vec::new());
 
 #[cfg(term_host)]
+static LOGIN_SINCE: Mutex<super::login_since::LoginSince> = Mutex::new(super::login_since::LoginSince::new());
+
+#[cfg(term_host)]
+pub(super) fn mark_login(id: &str, text: &str) {
+    LOGIN_SINCE.lock().unwrap_or_else(|e| e.into_inner()).mark(id, text);
+}
+
+#[cfg(term_host)]
 pub(super) fn record_notice(notices: &mut crate::key_tables::TermIdMap<PartnerNotice>, attention_logged: &mut crate::key_tables::TermIdKeys, id: &str, shown: Option<&str>, code: Option<&'static str>, partner_id: Option<PartnerId>, note: &dyn Fn(&str)) {
     match (code, shown) {
         (Some(code), Some(name)) => match notice_for(&DisplayName::new(name), code) {
@@ -126,6 +136,7 @@ pub(super) fn publish_notices(notices: &crate::key_tables::TermIdMap<PartnerNoti
     if let Ok(mut g) = PARTNER_NOTICES.lock() {
         *g = notices.values().cloned().collect();
     }
+    LOGIN_SINCE.lock().unwrap_or_else(|e| e.into_inner()).note(notices.iter(), crate::heartbeat::now_ms());
     if let Ok(mut g) = UNKNOWN_MENUS.lock() {
         *g = noticed.iter().filter(|(row, _)| unknown_menus.contains(row)).map(|(_, partner)| partner.clone()).collect();
     }
@@ -133,6 +144,7 @@ pub(super) fn publish_notices(notices: &crate::key_tables::TermIdMap<PartnerNoti
 
 #[cfg(term_host)]
 pub(super) fn clear_published() {
+    LOGIN_SINCE.lock().unwrap_or_else(|e| e.into_inner()).clear();
     if let Ok(mut g) = PARTNER_NOTICES.lock() {
         g.clear();
     }
@@ -157,6 +169,11 @@ pub fn askable_windows(notices: &[PartnerNotice]) -> Vec<PartnerNotice> {
 #[allow(dead_code)]
 pub fn askable_window_notices() -> Vec<PartnerNotice> {
     askable_windows(&partner_notices())
+}
+
+#[cfg(feature = "gui")]
+pub fn login_still_needed(logged_in_after: &dyn Fn(u64) -> bool) -> bool {
+    LOGIN_SINCE.lock().unwrap_or_else(|e| e.into_inner()).still_needed(logged_in_after)
 }
 
 #[cfg(term_host)]
@@ -197,13 +214,25 @@ pub fn window_phone_answer(terms: &LiveTerms, notice: &PartnerNotice, hash: &str
 #[cfg(term_host)]
 pub fn window_login_url(terms: &LiveTerms, notice: &PartnerNotice, hash: &str) -> Result<String, String> {
     screen_watch_required()?;
-    terms.window_login_url(&notice.name, hash)
+    terms.login_url(LoginAt::Window(&notice.name), hash)
 }
 
 #[cfg(term_host)]
 pub fn window_login_code_send(terms: &LiveTerms, notice: &PartnerNotice, hash: &str, code: &[u8]) -> Result<(), String> {
     screen_watch_required()?;
-    terms.window_login_code_send(&notice.name, hash, code)
+    terms.login_code_send(LoginAt::Window(&notice.name), hash, code)
+}
+
+#[cfg(term_host)]
+pub fn partner_login_url(terms: &LiveTerms, partner: &PartnerId, hash: &str) -> Result<String, String> {
+    screen_watch_required()?;
+    terms.login_url(LoginAt::Partner(partner, terms.live_session_of(partner)), hash)
+}
+
+#[cfg(term_host)]
+pub fn partner_login_code_send(terms: &LiveTerms, partner: &PartnerId, hash: &str, code: &[u8]) -> Result<(), String> {
+    screen_watch_required()?;
+    terms.login_code_send(LoginAt::Partner(partner, terms.live_session_of(partner)), hash, code)
 }
 
 #[cfg(term_host)]
