@@ -65,7 +65,7 @@ const app = createApp({
     })
     const resume = async () => {
       if (await lock.check()) return true
-      if (!(await authApi.status().catch(() => null))?.signed_in) return false
+      if (!info.needs_login || !(await authApi.status().catch(() => null))?.signed_in) return false
       await finish()
       return true
     }

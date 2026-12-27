@@ -72,7 +72,7 @@ test('登入畫面：鎖著時只有說明和解鎖，不給登入按鈕；接�
   const part = html.split('v-else-if="isLocked(phase)"')[1].split('</template>')[0]
   assert.match(part, /@click="unlock">{{ t\('login\.keyring_unlock'\) }}/)
   assert.doesNotMatch(part, /PROVIDERS|start\(/)
-  assert.match(js, /if \(await lock\.check\(\)\) return true\n\s+if \(!\(await authApi\.status\(\)/)
+  assert.match(js, /if \(await lock\.check\(\)\) return true\n\s+if \(!info\.needs_login \|\| !\(await authApi\.status\(\)/)
   assert.match(js, /const resumed = vm\.resume\(\)/)
   assert.match(js, /phase\.value = 'error'; await lock\.check\(\); return/)
 })
