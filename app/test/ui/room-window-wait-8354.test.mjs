@@ -87,7 +87,7 @@ test('#8354：主視窗整頁重開，群組清單還沒讀到：開著的群組
   for (const page of [...pages]) page.close()
 })
 
-test('#8354：重開後群組清單一直讀不到：對話照舊；重開後真的不在群組裡：寫你已經不在這個群組了', async () => {
+test('#8354：重開後群組清單一直讀不到：對話照舊，剛開的說群組暫時讀不到；重開後真的不在群組裡：寫你已經不在這個群組了', async () => {
   const [win, first] = await Promise.all([openWindow(), openList(HERE)])
   await talking(win)
   const cut = await reopenList(first, CUT)
@@ -95,7 +95,7 @@ test('#8354：重開後群組清單一直讀不到：對話照舊；重開後真
   const fresh = await openWindow()
   await waitFor(() => cut.states > told, { timeout: 8000, what: '名單頁把名單送給剛開的視窗' })
   assert.deepEqual(await win.look(), { empty: '', rows: SAID, unsent: [] })
-  assert.equal((await fresh.look()).empty, GONE_TEXT.loading)
+  await until(fresh, l => l.empty === ROOM_LOAD_FAIL_TEXT, '剛開的視窗說讀不到')
 
   await reopenList(cut, LEFT)
   for (const w of [win, fresh]) await until(w, l => l.empty === GONE_TEXT.room && l.rows.length === 0, '說已經不在這個群組')
@@ -108,4 +108,15 @@ test('#8354：群組清單還沒讀到就送訊息、送檔案：說群組暫時
     assert.equal(await send(), false)
     assert.equal(hub.st.note, ROOM_LOAD_FAIL_TEXT)
   }
+})
+
+test('#8436：剛開的群組視窗先等清單，後來讀失敗就說讀不到；再讀到就自己換成對話', async () => {
+  const list = await openList('wait')
+  const win = await openWindow()
+  await until(win, l => l.empty === GONE_TEXT.loading, '還在讀')
+  list.act('answer', { cmd: 'relay_rooms', value: CUT })
+  await until(win, l => l.empty === ROOM_LOAD_FAIL_TEXT && l.rows.length === 0, '說讀不到')
+  list.act('answer', { cmd: 'relay_rooms', value: HERE })
+  list.act('event', { event: 'relay-bell', payload: { kind: 'room' } })
+  await talking(win)
 })
