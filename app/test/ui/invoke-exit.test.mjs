@@ -336,7 +336,7 @@ test('⑫：claude-accounts 與 list.js 不再直接 invoke、走具名出口', 
   for (const call of ['api.roster()', 'api.list()', 'api.current()', 'api.grokList()', 'api.codexCurrent()', 'api.modReport()', 'api.loginFailed()', 'api.quotaState()', 'api.save()', 'api.switchTo(email)', 'api.remove(email)', 'api.undo()',
     'api.grokSwitch(email)', 'api.remoteReport()', 'api.remoteList(node)', 'api.remoteRequest(node, email, vendor)', 'api.remoteStatus([sent.id])', 'api.remotePending()',
     'api.remoteApply(id, true)', 'api.remoteDecline(id)', 'api.allowGet()', 'api.allowSet(on)']) assert.ok(a.includes(call), call)
-  assert.ok(l.includes('cliLoginApi.login(v.tool)') && l.includes("cliLoginApi.login('pi')"))
+  assert.ok(l.includes('cliLoginApi.login(v.tool)') && l.includes('piLoginApi.open()'))
 })
 
 // ---- ⑬：手機帳號（android_acct_*）與讀額度（quota-readers）：指令名與參數形狀與以前直接 invoke 時完全相同 ----

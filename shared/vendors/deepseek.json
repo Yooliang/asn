@@ -71,7 +71,7 @@
         },
         "resume": {
           "status": "todo",
-          "why": "還沒寫"
+          "why": "背景連線的共用做法寫好了，用真的 dsh 接假模型試過；dsh 還沒接成夥伴，現在還不能用"
         },
         "come-back": {
           "status": "todo",
@@ -79,7 +79,7 @@
         },
         "switch-model": {
           "status": "todo",
-          "why": "還沒寫"
+          "why": "背景連線的共用做法寫好了，用真的 dsh 接假模型試過；dsh 還沒接成夥伴，現在還不能用"
         },
         "effort": {
           "status": "todo",
@@ -162,11 +162,11 @@
         },
         "phone-login": {
           "status": "todo",
-          "why": "還沒寫"
+          "why": "這一家只有 API 金鑰，沒有手機驗證碼登入；手機上還沒寫明要到電腦前登入"
         },
         "quota": {
-          "status": "todo",
-          "why": "經 pi 使用時讀不到這一家的帳號額度"
+          "status": "partial",
+          "why": "Windows 電腦的設定頁看得到餘額，要另外貼一次 API 金鑰；別台和手機看不到。沒有用真的金鑰實際試過"
         },
         "limit-told": {
           "status": "done"

@@ -62,7 +62,7 @@ import { CLOSE_CHOICES, CLOSE_LABEL, FRAMES, FRAME_LABEL, notifyWith } from '../
 import { entryLabel } from '../../lib/term/term-chat.mjs'
 import { usageAccountOf } from '../../lib/usage/usage-account.mjs'
 import {
-  RESIZE_DIRS, authApi, cliLoginApi, mobileAskApi, cloudApi, ctl, emit, invoke, linkApi, resizeFrom, shellApi,
+  RESIZE_DIRS, authApi, mobileAskApi, cloudApi, ctl, emit, invoke, linkApi, piLoginApi, resizeFrom, shellApi,
   shotApi, store, termViewApi, usageApi
 } from '../../lib/core/tauri.mjs'
 import { useNarrowSettings } from '../../lib/roster/narrow-settings-view.mjs'
@@ -105,6 +105,7 @@ import { PI_REMOTE_VERSION_NOTE } from '../../lib/mobile/mobile-launch.mjs'
 import { PARTNER_NAME_MAX } from '../../lib/partner/partner-name.mjs'
 import { accountLine, codexLine } from '../../lib/account/claude-accounts.mjs'
 import { createQuotaReaders, quotaReadersView } from '../../lib/account/quota-readers.mjs'
+import { createDeepseekBalance } from '../../lib/account/deepseek-balance.mjs'
 import { installView } from '../../lib/launch/agent-install.mjs'
 import { reloginSnap } from '../../lib/account/relogin-flow.mjs'
 import { pressReloginAsk } from '../../lib/account/auth-entry.mjs'
@@ -352,7 +353,8 @@ const app = createApp({
     }))
     const quotaReaders = createQuotaReaders({ invoke, onShareChanged: () => { void accounts.refreshRoster() }, reactive })
     if (caps.quotaReader) void quotaReaders.load()
-    // 帳號卡設備列的「切換」：不跳框，結果在那一列下方原位顯示；成功後重讀列表，卡片頂端與設備列一起變（#2111 ③）
+    const deepseek = createDeepseekBalance({ invoke, reactive })
+    if (caps.quotaReader) void deepseek.load()
     const switchAccountRow = v => {
       const vendor = v?.vendor === 'grok' ? 'grok' : 'claude'
       const email = String(v?.email ?? ''), node = String(v?.node ?? '')
@@ -382,7 +384,7 @@ const app = createApp({
       tabDim: dims.tabDim, groupDim: dims.groupDim, groupPicked: dims.groupPicked === true, groupOrder: dims.groupOrder ?? [], sortBy: normalizeSortBy(dims.sortBy), projects: projectsShown.value.list.map(p => ({ id: p.id, name: p.name })),
       voice: caps.shellVoice ? phoneVoice.view() : { cfg: { tts_voice: voiceCfg.tts_voice, tts_auto: voiceCfg.tts_auto, stt_lang: voiceCfg.stt_lang, stt_model: voiceCfg.stt_model }, enabled: ttsVoices.value.enabled, voices: ttsVoices.value.voices, voicesFailed: voicesFailed.value, sttReady: Boolean(sttSt.value?.ready), installBusy: voice.state.install.busy, note: voice.state.install.text || voiceMsg.value, sttHelp: sttText.value },
       taskMgr: taskMgr.view(),
-      devices: deviceTree.value, rosterUnread: rosterUnread.value, myAccounts: myAccounts.value, quotaReaders: quotaReadersView(quotaReaders.state),
+      devices: deviceTree.value, rosterUnread: rosterUnread.value, myAccounts: myAccounts.value, quotaReaders: { ...quotaReadersView(quotaReaders.state), deepseek: { ...deepseek.state } },
       install: installView(agentInstall.state),
       relogin: reloginSnap(reloginFlow.state),
       accounts: {
@@ -436,6 +438,9 @@ const app = createApp({
         case 'quota-refresh': await quotaReaders.setRefresh(value); break
         case 'quota-mm-add': await quotaReaders.addMinimax(value); break
         case 'quota-mm-remove': await quotaReaders.removeMinimax(value); break
+        case 'deepseek-key-save': await deepseek.saveKey(value); break
+        case 'deepseek-key-remove': await deepseek.removeKey(); break
+        case 'deepseek-balance-read': await deepseek.read(); break
         case 'quota-share': await quotaReaders.share(value); break
         case 'quota-unshare': await quotaReaders.unshare(value); break
         case 'quota-copy': await quotaReaders.copyCode(); break
@@ -508,7 +513,7 @@ const app = createApp({
         case 'pi-setup-cancel': piSetup.confirm = false; break
         case 'pi-setup-install': await runPiSetup(() => piLocalApi.piSetupInstall(), PI_SETUP_TEXT.installed); break
         case 'pi-setup-remove': await runPiSetup(() => piLocalApi.piSetupRemove(), PI_SETUP_TEXT.removed); break
-        case 'pi-login': try { await cliLoginApi.login('pi'); sayPiSetup(CONNECT_TEXT.piLoginNote) } catch (e) { sayPiSetup(piSetupError(e), true) } break
+        case 'pi-login': try { await piLoginApi.open(); sayPiSetup(CONNECT_TEXT.piLoginNote) } catch (e) { sayPiSetup(piSetupError(e), true) } break
         case 'open-link': if (isAboutUrl(value) || value === PI_DOC_URL) { try { await linkApi.openLink(value) } catch (e) { console.info('[ASN] 開啟連結失敗', String(e?.message ?? e)); if (value === PI_DOC_URL) sayPiSetup(CONNECT_TEXT.openFail, true) } } break
         case 'open-update': await narrowGoto.panel('setting', 'update'); break
         case 'open-guide': await narrowGoto.panel('guide', ui.panel.guide || GUIDES[0]?.key); break

@@ -32,7 +32,11 @@ pub(super) fn claude_screen_says_login() -> bool {
 #[cfg(desktop)]
 pub(super) async fn run_remote_setup(handle: AppHandle, relay: Arc<Relay>, ask: relay::SetupAsk) {
     use agent_setup::remote::{gate, Gate};
-    // #1592：重新登入走自己的一條路（不看安裝開關、不安裝）；不認得的模式一律拒絕，不當成安裝
+    if ask.mode == relay::LOGIN_WINDOW_MODE {
+        let launch_on = bridge::remote_management_on(&handle.state::<App>().data_dir);
+        let token = account::signing_token(&handle.state::<auth::AuthState>()).await;
+        return launch::pi_login::answer(&relay, &ask, launch_on, token.as_deref(), launch::pi_login::open_real).await;
+    }
     if ask.mode == "relogin" {
         return run_remote_relogin(handle, relay, ask).await;
     }

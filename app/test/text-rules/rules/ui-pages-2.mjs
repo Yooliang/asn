@@ -58,7 +58,7 @@ export default {
   ],
   'app/ui/pages/onboard/onboard.js': [
     { op: 'match', pat: /modInstall: \(\) => claudeModApi\.check\(\)/, why: '接線：只有電腦版的引導頁有這一步（名字填好之後）；手機引導不變；設定頁的 Claude 外掛只有一行狀態、有 pi 登入', from: 'connect-tools.test.mjs:50' },
-    { op: 'match', pat: /piLogin: \(\) => makeAgentSetupApi\(\)\.cliLogin\('pi'\)/, why: '接線：只有電腦版的引導頁有這一步（名字填好之後）；手機引導不變；設定頁的 Claude 外掛只有一行狀態、有 pi 登入', from: 'connect-tools.test.mjs:51' },
+    { op: 'match', pat: /piLogin: \(\) => piLoginApi\.open\(\)/, why: '接線：只有電腦版的引導頁有這一步（名字填好之後）；手機引導不變；設定頁的 Claude 外掛只有一行狀態、有 pi 登入', from: 'connect-tools.test.mjs:51' },
     { op: 'match', pat: /errorText: onboardErrorText\b/, why: 'onboard／login／relogin-flow：不直接 invoke(、錯誤文字走 plain-errors、指令名在出口', from: 'plain-errors.test.mjs:114', lf: true },
     { op: 'notMatch', pat: /e\?\.message/, why: 'onboard／login／relogin-flow：不直接 invoke(、錯誤文字走 plain-errors、指令名在出口', from: 'plain-errors.test.mjs:114', lf: true },
   ],
