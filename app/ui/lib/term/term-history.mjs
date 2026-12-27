@@ -1,11 +1,8 @@
 import { sinceMs } from '../core/paced-query.mjs'
 
 export const HISTORY_LINES = 1000
-/** 這次沒有歷史、或讀取失敗之後，多久內不再要 */
 export const HISTORY_COOLDOWN_MS = 5000
-/** 離底部多少像素內算「在底部」 */
 export const BOTTOM_SLACK = 2
-/** 滾輪一格約三列：剛好在底部要看更舊的內容時，載入後往上讓出這麼多列，使用者才看得到歷史出現了 */
 export const NUDGE_ROWS = 3
 
 /**
