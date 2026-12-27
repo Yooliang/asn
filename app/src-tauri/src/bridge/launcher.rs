@@ -249,7 +249,7 @@ impl SystemEnv {
         let mut cfg = build_remote_config(&file, if consent { crate::launch::profiles::bootstrap_config() } else { None }, extra, consent)?;
         let prefs = crate::launch::prefs::launch_prefs_get_sync(&self.data_dir).unwrap_or(Value::Null);
         cfg.max_per_hour = crate::launch::config::effective_max_per_hour(&prefs, Some(cfg.max_per_hour));
-        crate::launch::remote_control::apply(&mut cfg, crate::launch::remote_control::enabled(&prefs));
+        crate::launch::remote_control::apply(&mut cfg, crate::launch::remote_control::pref_on(&self.data_dir));
         crate::launch::cwds::removed::drop_removed(&prefs, &mut cfg.cwd_allow);
         if cfg.cwd_allow.is_empty() {
             return Err(NO_CWD.into());
@@ -464,8 +464,7 @@ impl Launcher {
     }
     fn write_history(&self, h: &[u64]) {
         let now = now_ms();
-        let keep: Vec<u64> = h.iter().copied().filter(|t| now.saturating_sub(*t) < HOUR_MS).collect();
-        // 一小時內的開窗次數（限流用），掉了只是重新計：純狀態
+        let keep: Vec<u64> = h.iter().copied().filter(|t| super::clock_step::in_last(now, *t, HOUR_MS)).collect();
         let _ = crate::settings::atomic::write(&self.history_file(), serde_json::to_string(&keep).unwrap_or_default().as_bytes(), crate::settings::atomic::STATE);
     }
     fn record(&self, l: &Value, status: &str, detail: &str) {
@@ -514,7 +513,7 @@ impl Launcher {
             return Err(format!("已經有叫「{name}」的視窗"));
         }
         let recent = self.read_history();
-        if recent.iter().filter(|t| now.saturating_sub(**t) < HOUR_MS).count() >= cfg.max_per_hour as usize {
+        if recent.iter().filter(|t| super::clock_step::in_last(now, **t, HOUR_MS)).count() >= cfg.max_per_hour as usize {
             return Err(format!("這個小時已經開了 {} 個視窗，超過上限", cfg.max_per_hour));
         }
         Ok(req.cwd)

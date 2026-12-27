@@ -710,11 +710,10 @@ async fn 沒簽章_簽章為假_簽章不是布林_一律照舊要確認() {
 
 #[tokio::test]
 async fn 沒允許切換帳號_別台送來的一律拒絕_回報原因_不交給畫面() {
-    // 舊設定兩個都關＝不允許（#371）；簽章的也一樣擋
     const S2: &str = "bbbbbbbb-2222-3333-4444-555555555555";
     let home = two_accounts();
     let data = tempfile::tempdir().unwrap();
-    set_trust_signed(data.path(), false).unwrap();
+    crate::settings::account_security::put(data.path(), "allow_switch", false).unwrap();
     assert!(!allow_switch(data.path()));
     let (url, seen) = fake_server(vec![json!({ "id": S2, "requested_by": "P", "vendor": "claude", "email": "b@x.test", "signed": true })]);
     let relay = Relay::new(url, "k".into(), "W".into(), "W-ASN".into());
@@ -727,20 +726,16 @@ async fn 沒允許切換帳號_別台送來的一律拒絕_回報原因_不交�
 }
 
 #[test]
-fn 允許切換帳號_預設開_舊的兩個有一個開就算允許_新設定優先() {
+fn _5998_允許切換帳號_照帳號值_還沒讀到不比這台原本的寬_讀到後這台舊的設定不再讀() {
     let d = tempfile::tempdir().unwrap();
-    assert!(allow_switch(d.path()), "沒存過＝舊的簽章免確認預設開＝允許");
-    set_trust_signed(d.path(), false).unwrap();
-    assert!(!allow_switch(d.path()), "舊的兩個都關＝不允許");
-    set_trust_own(d.path(), true).unwrap();
-    assert!(allow_switch(d.path()), "舊的信任自己的設備開＝允許");
-    set_allow_switch(d.path(), false).unwrap();
-    assert!(!allow_switch(d.path()), "存過新設定就照新設定");
-    set_allow_switch(d.path(), true).unwrap();
-    set_trust_own(d.path(), false).unwrap();
-    assert!(allow_switch(d.path()));
-    std::fs::write(prefs_path(d.path()), "{壞掉").unwrap();
-    assert!(!allow_switch(d.path()), "壞檔隔離後算不允許");
+    assert!(allow_switch(d.path()), "還沒讀到帳號值、這台原本也允許：照起始值（開）");
+    (set_allow_switch(d.path(), false).unwrap(), set_trust_signed(d.path(), false).unwrap());
+    assert!(!allow_switch(d.path()), "還沒讀到帳號值：這台原本關著就不打開");
+    assert!(std::fs::write(crate::settings::account_security::cache_path(d.path()), "{壞").is_ok() && !allow_switch(d.path()), "副本壞了一樣不放寬");
+    for on in [true, false, true] {
+        crate::settings::account_security::put(d.path(), "allow_switch", on).unwrap();
+        assert_eq!(allow_switch(d.path()), on, "讀到帳號值後，這台舊的設定不再讀");
+    }
 }
 
 #[tokio::test]

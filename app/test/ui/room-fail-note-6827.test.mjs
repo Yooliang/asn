@@ -32,18 +32,17 @@ test('#6827 群組讀不到：樞紐記下那個群組讀不到的白話，下�
   assert.equal('g1' in hub.st.readErr, false, '讀到了就不再說讀不到')
 })
 
-test('#6827 電腦與網頁發言失敗：訊息串尾端留一行，跟 LINE 對話頁同一個樞紐出口', async () => {
+test('#6827 附件送不出去：訊息串尾端留一行；發言改成把那一則留在對話裡（#7111）', async () => {
   const hub = hubOf({ postFail: true })
   await hub.open('g1')
   assert.equal(await hub.post('g1', '收到'), false)
-  hub.noteFail('g1', 'send_lost', hub.st.note)
+  hub.noteFail('g1', 'send_failed', hub.st.note)
   const v = hub.view('g1')
   assert.equal(v.at(-1).k, 'sys', '尾端多一行')
-  assert.match(v.at(-1).text, /沒有送到/)
+  assert.match(v.at(-1).text, /沒有傳出去/)
   const open = src('ui/pages/list/chat-open.mjs')
-  assert.match(open, /if \(!\(await hub\.post\(rid, text, \{ replySeq \}\)\)\) hub\.noteFail\(rid, 'send_lost', hub\.st\.note\)/, '電腦與網頁的發言送不出要叫樞紐留一行')
-  assert.equal((open.match(/await roomSend\(/g) ?? []).length, 2, '分開視窗（asn:cmd send）與合併分頁（sendMsg）都走同一支')
-  assert.doesNotMatch(open, /await hub\.post\(roomIdOf/, '不留沒走 roomSend 的發言')
+  assert.equal((open.match(/await unsent\.send\(/g) ?? []).length, 2, '分開視窗（asn:cmd send）與合併分頁（sendMsg）都走同一支')
+  assert.doesNotMatch(open, /hub\.post\(/, '不留沒走 unsent 的發言')
   assert.match(open, /if \(isRoomChat\(id\) && r\?\.ok === false\) \{ hub\.noteFail\(roomIdOf\(id\), 'send_failed', r\.line\); pushLog\(id\) \}/, '附件送不出也留一行')
 })
 

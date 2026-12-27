@@ -7,6 +7,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'; import { jsSource } from '../helpers/js-module.mjs'
+import { isOffline, isTimeout } from '../../ui/lib/notice/plain-errors.mjs'
 
 const UI = fileURLToPath(new URL('../../ui', import.meta.url))
 const walk = d => fs.readdirSync(d, { withFileTypes: true }).flatMap(e => e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)])
@@ -54,6 +55,30 @@ function capture() {
   console.warn = (...a) => lines.push(a)
   return { lines, restore: () => { console.warn = orig } }
 }
+
+test('#7646 電腦斷網、逾時：給畫面的字是白話，不露出英文、網址、動作名；記錄檔照舊是原文', async () => {
+  const chain = 'error sending request（連線階段：client error (Connect)；tcp connect error；No connection could be made. (os error 10061)）'
+  const cases = {
+    [`partner_op 連線失敗：${chain}`]: '連線失敗：連不上 ASN，請檢查網路',
+    'send 連線失敗：error sending request（逾時：operation timed out）': '連線失敗：連不上 ASN，請檢查網路（逾時）',
+    'inbox 連線失敗：讀回應中斷：error decoding response body（讀回應：connection reset）': '連線失敗：連不上 ASN，請檢查網路',
+    '下載連線失敗：error sending request': '下載連線失敗：連不上，請檢查網路',
+    '下載失敗：error sending request for url (https://x.example/a?token=1)': '下載失敗：連不上，請檢查網路',
+    '登入沒有完成（dns error: failed to lookup address）': '登入沒有完成：連不上，請檢查網路',
+    'error sending request for url (https://x.example)': '連線失敗：連不上 ASN，請檢查網路',
+  }
+  const same = ['send HTTP 500 internal', '讀不到：os error 5', '尚未登入，請先登入', '指令逾時', '連線失敗：連不上 ASN，請檢查網路', '這台電腦沒有開放遠端管理']
+  const cap = capture()
+  try {
+    for (const [raw, text] of [...Object.entries(cases), ...same.map(x => [x, x])]) {
+      const { invoke } = await load(async () => { throw raw })
+      await assert.rejects(invoke('relay_list'), e => { assert.equal(e.message, text); return true })
+    }
+    assert.ok(cap.lines.some(l => l.join(' ').includes('os error 10061')), '記錄檔有原文')
+  } finally { cap.restore() }
+  for (const text of Object.values(cases).filter(t => t.startsWith('連線失敗'))) assert.equal(isOffline(text), true)
+  assert.equal(isTimeout('連線失敗：連不上 ASN，請檢查網路（逾時）'), true)
+})
 
 test('invoke 失敗：記一行 [ASN]、不含 args、限長，e.message 維持原文', async () => {
   const SECRET = 'sk-secret-body-123'
@@ -128,8 +153,8 @@ test('設定頁出口：指令名與參數形狀不變', async () => {
     ['set_frame', { native: true }], ['set_close_to_tray', { tray: false }], ['tray_available', undefined],
     ['guard_get', undefined], ['guard_set', { on: true }], ['guard_resume', undefined],
     ['autostart_supported', undefined], ['autostart_get', undefined], ['autostart_blocked', undefined], ['autostart_note', undefined], ['autostart_set', { on: true }],
-    ['bridge_status', undefined], ['bridge_set_remote_launch', { on: true }], ['bridge_set_auto_resume', { on: false }], ['bridge_set_compact_handoff', { on: true, n: 4, quotaPct: 98 }],
-    ['bridge_set_term_server', { on: true }], ['bridge_retry_term_fetch', undefined], ['bridge_set_perm_phone', { on: true }], ['bridge_set_mobile_view', { on: false }],
+    ['bridge_status', undefined], ['auth_account_security_set', { key: 'remote_launch', on: true }], ['bridge_status', undefined], ['bridge_set_auto_resume', { on: false }], ['bridge_set_compact_handoff', { on: true, n: 4, quotaPct: 98 }],
+    ['bridge_set_term_server', { on: true }], ['bridge_retry_term_fetch', undefined], ['auth_account_security_set', { key: 'perm_phone', on: true }], ['bridge_status', undefined], ['auth_account_security_set', { key: 'mobile_view', on: false }], ['bridge_status', undefined],
  ['bridge_set_screen_watch', { on: true }], ['bridge_set_unaddressed_to', { name: 'x' }], ['bridge_takeover', { confirmed: true }],
     ['update_check', undefined], ['update_install', undefined], ['update_remote_status', undefined], ['update_remote_request', { node: 'N1' }],
     ['open_machine_log_dir', undefined],
@@ -200,7 +225,7 @@ test('list.js 第三批：已搬的指令不再直接 invoke、走具名出口�
   for (const c of moved) assert.ok(!s.includes("invoke('" + c + "'"), `${c} 還在 list.js 直接呼叫`)
   assert.ok(src(path.join(UI, 'pages/panel/panel.js')).includes('knownDeviceApi.ownFingerprintQr()'), 'knownDeviceApi.ownFingerprintQr()（panel.js）')
   for (const api of ['logViewApi.relayLogPaths(', 'knownDeviceApi.list()', 'knownDeviceApi.setLoginOk(', 'knownDeviceApi.forget(', 'termRemoteApi.offerSend(', 'termRemoteApi.withdraw(', 'termRemoteApi.pending()',
-    'linkApi.openLink(', 'linkApi.openUrl(', 'linkApi.invitePending()', 'trayApi.setUnread(', 'trayApi.setPresence(', 'trayApi.setNowPlaying(', 'trayApi.adsFetch()', 'termRemoteErrorText(']) assert.ok(s.includes(api), api)
+    'linkApi.openLink(', 'adOpener(caps, linkApi)', 'linkApi.invitePending()', 'trayApi.setUnread(', 'trayApi.setPresence(', 'trayApi.setNowPlaying(', 'trayApi.adsFetch()', 'termRemoteErrorText(']) assert.ok(s.includes(api), api)
   assert.deepEqual([...s.matchAll(/(?<![\w.$])invoke\('([a-z_]+)'/g)].map(x => x[1]), [])
   const ex = src(path.join(UI, 'lib/core/tauri.mjs'))
   for (const c of moved) assert.ok(ex.includes(`'${c}'`), `${c} 不在 tauri.mjs 出口`)
@@ -300,7 +325,7 @@ test('帳號卡出口：指令名與參數形狀不變', async () => {
     ['claude_account_save', undefined], ['claude_account_switch', { email: 'a@x.test' }], ['claude_account_delete', { email: 'a@x.test' }], ['claude_account_undo', undefined], ['grok_account_switch', { email: 'a@x.test' }],
     ['acct_remote_report', undefined], ['acct_remote_list', { node: 'N1' }], ['acct_remote_request', { node: 'N1', email: 'a@x.test', vendor: 'claude' }], ['acct_remote_status', { ids: ['i1'] }],
     ['acct_remote_pending', undefined], ['acct_remote_apply', { id: 'i1', confirmed: false }], ['acct_remote_apply', { id: 'i2', confirmed: true }], ['acct_remote_decline', { id: 'i1' }],
-    ['acct_remote_allow_get', undefined], ['acct_remote_allow_set', { on: true }],
+    ['acct_remote_allow_get', undefined], ['auth_account_security_set', { key: 'allow_switch', on: true }],
     ['ai_cli_login', { toolId: 'pi' }],
   ])
 })
