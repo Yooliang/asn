@@ -174,3 +174,16 @@ async fn _8011_連線好但門鈴斷了_群組清單照原間隔查_收信照慢
     let then = desk.until(|a| a.ops >= back.ops + 3).await;
     assert_eq!(then.rooms, back.rooms);
 }
+
+#[tokio::test]
+async fn _7857_迴圈已經停下等待時才放慢_開新夥伴與夥伴管理不用等別的事叫醒就接著查() {
+    let desk = Desk::open();
+    let before = desk.until(|a| a.rooms >= 1).await;
+    tokio::time::sleep(ROUND / 3).await;
+    desk.bell.store(true, Ordering::Relaxed);
+    desk.relay.link.polls.set(Health::Well, || true);
+    let from = desk.asked();
+    assert_eq!(from.ops, before.ops, "放慢得太晚，迴圈已經跑了第二輪，沒驗到等待中切放慢");
+    let now = desk.until(|a| a.ops >= from.ops + 2).await;
+    assert!(now.launches >= from.launches + 2, "開新夥伴沒有接著查：{now:?}");
+}
