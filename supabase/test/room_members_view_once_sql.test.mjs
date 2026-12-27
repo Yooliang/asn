@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { SUPABASE_STUBS, migrationFiles, readMigration, runnable } from '../tools/schema-lib.mjs'
 
 closeAtEnd()
-const F = '20261226701500_room_members_view_once.sql'
+const F = '20261227171500_room_members_view_once.sql'
 const down = readMigration(`../rollback/${F.replace('.sql', '_down.sql')}`)
 const PGlite = await fastPGlite()
 const skip = PGlite ? false : '沒有安裝 @electric-sql/pglite'
