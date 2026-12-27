@@ -85,7 +85,7 @@ Gemini、Grok、DeepSeek、MiniMax 都走同一個 ACP 引擎。下面三件做�
 | 換型號 | 開場回應裡有 `models` 就照現在用 `session/set_model`（Grok 兩種都給，走這條才不會改到它原本的行為）。沒有 `models`、但 `configOptions` 有型號那一項（`category` 是 `model`，沒寫 `category` 才看 `id` 是 `model`）就用 `session/set_config_option` | DeepSeek 那條，`acp/options.rs` 的 `ModelOption`、`switch_model` |
 | 思考強度 | 在 `configOptions` 裡找 `category` 是 `thought_level` 的那一項，沒寫才看 `id` 是 `reasoning_effort` | Grok 那條，在已經寫好的 `acp_effort.rs` 補上看 `category` |
 
-目前確定非補不可的只有 DeepSeek 的 `dsh`，所以前兩件由那條寫。第十二路實際連過 `mcode` 0.9.2（接假模型）：`session/load` 就接得上，不必等這兩件；`session/set_model` 換不換得動還沒確認。沒登入時開對話會回「Authentication required」，可以拿來判斷沒登入。
+目前確定非補不可的只有 DeepSeek 的 `dsh`，所以前兩件由那條寫。第十二路實際連過 `mcode` 0.9.2（接假模型）：`session/load` 就接得上，不必等這兩件；換型號用 `session/set_model` 就換得動。沒登入有兩種說法，兩種都要認：開對話時回「Authentication required」；換到 MiniMax 的型號再送信時回「managed OAuth bearer is not synced」。
 
 - 用 `session/set_config_option` 換完，以回應裡的 `currentValue` 為準，不照送出去的算成功；可以選的清單也用回應裡的更新，換了型號清單可能會變。
 - Gemini、Grok 原本的行為不能變，兩條都要留著現有的測試。
