@@ -162,6 +162,8 @@ test('#1975 冒煙分片守門：matrix 4 片、fail-fast: false、每片上傳�
 const PR_SKIP = /^\s+if: \$\{\{ github\.event_name != 'pull_request' \}\}\s*(#.*)?$/
 const PR_SKIP_HEAD = "    if: ${{ github.event_name != 'pull_request' }}\n"
 
+const LINUX_SCOPE_LINES = ["shape='^core=(true|false) rust=(true|false) windows=(true|false) android=(true|false) smoke=(true|false) sql=(true|false)$'\n", 'env -u GH_TOKEN node ci/scope.mjs --linux-build .github/workflows/asn-linux-build.yml)" && [[ "$scoped" =~ $shape ]]; then\n', 'core=${BASH_REMATCH[1]}; rust=${BASH_REMATCH[2]}; win=${BASH_REMATCH[3]}; adr=${BASH_REMATCH[4]}; smk=${BASH_REMATCH[5]}; sql=${BASH_REMATCH[6]}\n']
+
 const splitJobProblems = src => {
   const problems = []
   const RUST = /^\s+if: \$\{\{ needs\.scope\.outputs\.rust == 'true' \}\}\s*$/
@@ -179,7 +181,7 @@ const splitJobProblems = src => {
   if (scope === null) problems.push('沒有 scope job（決定平台專屬 job 要不要在 PR 跑）')
   else if (!/^\s+win=true; adr=true; smk=true; sql=true; core=true; rust=true\s*$/m.test(scope) ||!/if \[ "\$EVENT" = "pull_request" \]; then/.test(scope)) problems.push('scope 預設必須是 core／rust／windows／android／smoke／sql 都 true，只有 PR 才會改成 false（push main 要全跑）')
   for (const n of ['sql', 'core', 'rust']) if (scope !== null && !(scope.includes(`\n      ${n}: \${{ steps.s.outputs.${n} }}\n`) && scope.includes(`echo "${n}=$${n}" >> "$GITHUB_OUTPUT"`))) problems.push(`scope 沒有把 ${n} 輸出出來（outputs 的 ${n} 與寫進 GITHUB_OUTPUT 的名字要一致）`)
-  if (scope !== null && !/^\s+if \[ "\$core" = false \]; then win=false; adr=false; smk=false; if ! printf '%s\\n' "\$files" \| grep -Eq '\^\(docs\/\(通知種類\|design\/USAGE-VENDORS\)\\\.md\$\|supabase\/\)'; then sql=false; fi; fi\s*$/m.test(scope)) problems.push('scope 在沒動到這支要管的檔時，windows／android／smoke 要一起是 false，sql 只在沒動到 docs/通知種類.md、docs/design/USAGE-VENDORS.md 與 supabase/ 時才是 false（SQL 測試會讀／匯入）')
+  if (scope !== null && !LINUX_SCOPE_LINES.every(line => scope.includes(line))) problems.push('scope 的六個值要整組從 ci/scope.mjs --linux-build 取；少一項或認不得就維持預設全跑')
   const [rc, rust, build] = ['rust-check', 'rust-test', 'build'].map(j => { const t = jobText(src, j); if (t === null) problems.push(`沒有 ${j} job`); return t })
   if (rc === null || rust === null || build === null) return problems
   if (!/^\s+if: \$\{\{ github\.event_name == 'pull_request' \}\}\n\s+run: \|\n\s+node \.\.\/release\/prep\.mjs\n\s+cargo check --tests --manifest-path src-tauri\/Cargo\.toml/m.test(rc)) problems.push('rust-check 沒有 PR 層的 Rust 編譯檢查（prep.mjs ＋ cargo check --tests）')
@@ -229,9 +231,9 @@ test('#1977 守門本身會紅：拿掉 rust-test、串起兩個 job、少一步
   assert.ok(splitJobProblems(src.replace(buildHead, buildHead.replace(PR_SKIP_HEAD, '    if: ${{ github.ref != \'refs/heads/main\' }}\n'))).some(p => /只准是「PR 不跑」/.test(p)), '整套 job 的 if: 被改成別的條件')
   assert.ok(splitJobProblems(src.replace("needs.scope.outputs.windows == 'true'", "needs.scope.outputs.android == 'true'")).some(p => /windows-check job 層級/.test(p)), 'windows-check 讀錯 scope 輸出')
   assert.ok(splitJobProblems(src.replace('win=true; adr=true; smk=true', 'win=false; adr=false; smk=false')).some(p => /scope 預設/.test(p)), 'scope 預設被改成 false')
-  assert.ok(splitJobProblems(src.replace("if ! printf '%s\\n' \"$files\" | grep -Eq '^(docs/(通知種類|design/USAGE-VENDORS)\\.md$|supabase/)'; then sql=false; fi; ", 'sql=false; ')).some(p => /通知種類/.test(p)), 'core 不跑時把 sql 一併關掉、拿掉通知種類與 supabase/ 保留要被抓到')
-  assert.ok(splitJobProblems(src.replace('|supabase/', '')).some(p => /通知種類/.test(p)), 'core 覆寫拿掉 supabase/ 保留要被抓到（只改後台函式 sql 會被誤關）')
-  assert.ok(splitJobProblems(src.replace('(通知種類|design/USAGE-VENDORS)\\.md$|supabase/', '通知種類\\.md$|supabase/')).some(p => /通知種類/.test(p)), 'core 覆寫拿掉用量供應商文件保留要被抓到（只改該文件 sql 會被誤關）')
+  assert.ok(splitJobProblems(src.replace('node ci/scope.mjs --linux-build', 'node ci/scope.mjs --rust')).some(p => /--linux-build/.test(p)), '判斷沒走 --linux-build')
+  assert.ok(splitJobProblems(src.replace(' && [[ "$scoped" =~ $shape ]]', '')).some(p => /--linux-build/.test(p)), '拿掉輸出格式檢查要被抓到')
+  assert.ok(splitJobProblems(src.replace('sql=${BASH_REMATCH[6]}', 'sql=false')).some(p => /--linux-build/.test(p)), '有一項不從判斷結果取要被抓到')
   assert.ok(splitJobProblems(src.replace("if: ${{ needs.scope.outputs.smoke == 'true' }}", "if: ${{ needs.scope.outputs.windows == 'true' }}")).some(p => /smoke-ui job 層級/.test(p)), 'smoke-ui 條件寫錯')
   assert.ok(splitJobProblems(src.replace('    needs: scope\n    if: ${{ needs.scope.outputs.smoke', '    if: ${{ needs.scope.outputs.smoke')).some(p => /smoke-ui 要 needs: scope/.test(p)), 'smoke-ui 沒有 needs: scope')
   assert.ok(splitJobProblems(src.replace('    needs: scope\n    if: ${{ needs.scope.outputs.android', '    if: ${{ needs.scope.outputs.android')).some(p => /android-kotlin 要 needs: scope/.test(p)), 'android-kotlin 沒有 needs: scope')
@@ -268,7 +270,7 @@ test('#1977 守門本身會紅：拿掉 rust-test、串起兩個 job、少一步
   for (const n of ['core', 'rust']) assert.ok(splitJobProblems(src.replace(`echo "${n}=$${n}" >> "$GITHUB_OUTPUT"`, () => `echo "x${n}=$${n}" >> "$GITHUB_OUTPUT"`)).some(p => p.includes(`沒有把 ${n} 輸出出來`)), `scope 的 ${n} 輸出名寫錯`)
   assert.ok(splitJobProblems(src.replace('core=true; rust=true', 'core=true; rust=false')).some(p => /scope 預設/.test(p)), 'scope 的 rust 預設被改成 false')
   assert.ok(splitJobProblems(src.replace('sql=true; core=true', 'sql=true; core=false')).some(p => /scope 預設/.test(p)), 'scope 的 core 預設被改成 false')
-  assert.ok(splitJobProblems(src.replace("then sql=false; fi; fi", 'then true; fi; fi')).some(p => /通知種類/.test(p)), 'core 是 false 且沒動到通知種類與 supabase/ 時 sql 沒跟著關')
+  assert.ok(splitJobProblems(src.replace("sql=(true|false)$'", "sql=(true|false)'")).some(p => /--linux-build/.test(p)), '格式放寬成可接多餘內容要被抓到')
   assert.ok(splitJobProblems(src.replace(head, head + '    continue-on-error: true\n')).some(p => /rust-test job 不准有 continue-on-error/.test(p)), 'rust-test job 層級 continue-on-error')
   assert.ok(splitJobProblems(src.replace(buildHead, `  build:\n    continue-on-error: true\n${PR_SKIP_HEAD}    runs-on: ${packRunsOn('ubuntu-24.04')}\n`)).some(p => /build job 不准有 continue-on-error/.test(p)), 'build job 層級 continue-on-error')
   const viaRust = (from, to) => { assert.ok(rust.includes(from), `rust-test 裡找不到：${from.trim()}`); return src.replace(rust, rust.replace(from, () => to)) }
