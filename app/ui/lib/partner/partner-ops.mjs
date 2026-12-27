@@ -6,9 +6,11 @@ import { DETAIL_TEXT } from './partner-status.mjs'
 import { sameAsCurrentName } from '../partner-id.mjs'
 import { BAD_REQUEST_TEXT, OFFLINE_TEXT, hasCjk, isOffline, isSignedOut, msgOf } from '../notice/plain-errors.mjs'
 import { formatTokenCount } from '../usage/usage-format.mjs'
+import { USAGE_TEXT } from '../usage/usage-model.mjs'
 import { displayDeviceName } from '../device/device-known.mjs'
 import { isValidModelId } from '../launch/model-id.mjs'
 import { t } from '../i18n/t.mjs'
+import { compareVersion, deviceAsn } from '../device/presence.mjs'
 import { codexManageOn } from '../core/flags.mjs'
 
 export const INTERRUPT_OP = 'interrupt'
@@ -130,18 +132,26 @@ export function loadBlock(ctx = {}) {
 export { isProcessEntry } from '../roster/roster.mjs'
 export const PROCESS_WHY = '只能顯示，不能管理'
 
-// 接手：使用者自己在終端機開的 grok（前景程序條目），可以讓 ASN 的 Grok 工作者載入同一段對話。
-// 沿用「handover」這個動作代號（後台與簽章流程不用改），選單上改叫「接手」；真正找得到哪一段對話由電腦端決定，找不到會回原因。
 export const ADOPT_LABEL = '接手'
-export const ADOPT_ACK = '我已了解：接手後我會先關掉終端機那個 grok，兩邊同時用同一段對話可能互相覆蓋'
-export const isGrokAdoptable = f => isProcessEntry(f) && /^grok\b/i.test(String(f?.engine ?? '').trim() || String(f?.agent ?? f?.nick ?? '')) && /（前景）\s*$/.test(String(f?.agent ?? f?.nick ?? ''))
-export const isPiAdoptable = f => isProcessEntry(f) && /^pi\b/i.test(String(f?.engine ?? '').trim() || String(f?.agent ?? f?.nick ?? '')) && /#\d+(（前景）)?\s*$/.test(String(f?.agent ?? f?.nick ?? ''))
+export const ADOPT_ACK = '我已了解：會先關掉原本的 grok（終端機留著）；ASN 看不到它忙不忙，正在做的事會被中斷；放寬的權限不會帶過來'
+const scannedText = f => String(f?.agent ?? f?.nick ?? '')
+const scannedEngine = f => (String(f?.engine ?? '').trim() || scannedText(f)).toLowerCase().match(/^[a-z]+\b/)?.[0] ?? ''
+const adoptableAs = (f, vendor) => isProcessEntry(f) && scannedEngine(f) === vendor && /#\d+(（前景）)?\s*$/.test(scannedText(f))
+export const isGrokAdoptable = f => adoptableAs(f, 'grok')
+export const isPiAdoptable = f => adoptableAs(f, 'pi')
 export const SELF_PULL_LABEL = '接進收發室'
 export const isSelfPullable = f => isProcessEntry(f) && /^gemini\b/i.test(String(f?.engine ?? '').trim() || String(f?.agent ?? f?.nick ?? '')) && /（前景）\s*$/.test(String(f?.agent ?? f?.nick ?? ''))
 export const selfPullPid = f => Number(/#(\d+)（前景）\s*$/.exec(String(f?.agent ?? f?.nick ?? ''))?.[1] ?? 0) || 0
 export const isAdoptable = f => isGrokAdoptable(f) || isPiAdoptable(f) || isSelfPullable(f)
 export const PI_ADOPT_ACK = '我已了解：會先關掉原本的 pi（終端機留著）；ASN 看不到它忙不忙，正在做的事會被中斷；只有型號與供應商會帶過來'
 export const dialogEngine = f => (isSelfPullable(f) ? 'self_pull' : isGrokAdoptable(f) ? 'adopt' : isPiAdoptable(f) ? 'pi_adopt' : partnerEngine(f))
+
+export const GROK_ADOPT_SINCE = '0.5.0'
+function oldComputerReason(friend, ctx) {
+  if (!isGrokAdoptable(friend) || friend.node === ctx.selfNode) return ''
+  const version = deviceAsn(ctx.asn?.[friend.node])?.version ?? ctx.asnLast?.[friend.node]?.version
+  return version && compareVersion(version, GROK_ADOPT_SINCE) < 0 ? t('partner.grok_adopt_old') : ''
+}
 
 export function sharedWhy(items) {
   const list = Array.isArray(items) ? items : []
@@ -185,16 +195,19 @@ export function isAiPartner(friend, ctx = {}) {
   return true
 }
 
-// 能不能顯示「⋯」與右鍵的管理項目：AI 夥伴，而且是 Claude 視窗、ACP 工作者或 pi 視窗。雲端代理與其他引擎不顯示（按了也只會失敗）
+export const CLOUD_OPS = Object.freeze(['info', 'rename'])
+export const cloudTakesOps = (friend, ctx = {}) => Number(ctx.machines?.[friend?.node]?.caps?.partner_ops) >= 1
+
 export function isManageable(friend, ctx = {}) {
   if (!isAiPartner(friend, ctx)) return false
   const e = partnerEngine(friend)
-  return e === 'claude' || e === 'acp' || e === 'pi' || e === 'codex'
+  return e === 'claude' || e === 'acp' || e === 'pi' || e === 'codex' || (e === 'cloud' && cloudTakesOps(friend, ctx))
 }
 
 export const MENU_GROUPS = Object.freeze([[INTERRUPT_OP, 'resume', 'restart'], ['model', 'info', 'rename', 'handover', NEW_CHAT_OP], ['close']])
 export const MENU_KEYS = MENU_GROUPS.flat()
-export const opNeverWorks = (key, friend) => MENU_KEYS.includes(key) && !isProcessEntry(friend) && isAiPartner(friend) && !isManageable(friend)
+export const opNeverWorks = (key, friend, ctx = {}) => MENU_KEYS.includes(key) && !isProcessEntry(friend) && isAiPartner(friend)
+  && (!isManageable(friend, ctx) || (partnerEngine(friend) === 'cloud' && !CLOUD_OPS.includes(key)))
 const MAYBE_WORKING = ['busy', 'away', 'unknown']
 export const mayBeWorking = friend => friend?.pending !== true && MAYBE_WORKING.includes(friend?.status)
 export function menuItems(friend, ctx = {}) {
@@ -209,11 +222,10 @@ export function menuItems(friend, ctx = {}) {
   })
 }
 
-// 這一項為什麼不能用（能用回空字串）。先看夥伴的種類，再看登入與電腦，最後才是這一項自己的條件
 function itemReason(key, friend, engine, offline, ctx) {
-  if (key === 'handover' && isAdoptable(friend)) return gateReason(key, friend, ctx)   // 接手：和其他管理項目同一套登入／電腦條件
-  if (isProcessEntry(friend)) return PROCESS_WHY   //本機程序條目：一律只能顯示，不看引擎種類（絕不說雲端）
-  if (engine === 'cloud') return REASON.cloud
+  if (key === 'handover' && isAdoptable(friend)) return gateReason(key, friend, ctx) || oldComputerReason(friend, ctx)
+  if (isProcessEntry(friend)) return PROCESS_WHY
+  if (engine === 'cloud') return cloudReason(key, friend, offline, ctx)
   if (engine === 'other') return REASON.otherEngine
   const label = OP_LABEL[key]
   if (engine === 'pi') {
@@ -244,6 +256,13 @@ function itemReason(key, friend, engine, offline, ctx) {
 
 function unpairedReason(key, friend, ctx) {
   return [...ONLINE_OPS, INTERRUPT_OP, NEW_CHAT_OP].includes(key) && !friend.partnerId ? notPairedYetText(ctx) : ''
+}
+
+function cloudReason(key, friend, offline, ctx) {
+  if (!CLOUD_OPS.includes(key) || !cloudTakesOps(friend, ctx)) return REASON.cloud
+  if (offline) return t('partner.cloud_offline')
+  if (key === 'rename' && ctx.webShell === true) return REASON.webRename
+  return loginBlock(ctx) || (ctx.supported === false ? REASON.unsupported : '') || unpairedReason(key, friend, ctx)
 }
 
 function gateReason(key, friend, ctx) {
@@ -293,7 +312,7 @@ export function opFormError(friend, op, input = {}, item = null) {
   if (op === 'model' && partnerEngine(friend) === 'pi') { if (!piModelWire(input.model)) return PI_MODEL_HINT }
   else if (op === 'model' && partnerEngine(friend) === 'acp') { if (!ACP_MODEL_RE.test(String(input.model ?? '').trim())) return ACP_MODEL_HINT }
   else if (op === 'model' && !MODEL_RE.test(String(input.model ?? '').trim())) return '請選一個模型（只能用英數與 . _ [ ] -）'
-  if (op === 'handover' && isGrokAdoptable(friend) && input.ack !== true) return '請先勾選確認：接手後要先關掉終端機那個 grok'
+  if (op === 'handover' && isGrokAdoptable(friend) && input.ack !== true) return t('partner.grok_adopt_unticked')
   if (op === 'handover' && isPiAdoptable(friend) && input.ack !== true) return '請先勾選確認：會先關掉原本的 pi'
   if (op === 'handover' && String(input.note ?? '').trim().length > NOTE_MAX) return OP_TEXT.noteTooLong
   return ''
@@ -459,6 +478,8 @@ export function opProgressView(row, opts) {
   if (v.noteRid && where && v.phase === 'done' && opts?.op === 'handover') v.recText = { head: `${v.text}。交接檔位置：`, path: where, tail: displayDeviceName(opts.device) ? `（在 ${short(displayDeviceName(opts.device), 60)}）` : '' }
   return v
 }
+const droppedArgs = r => (Array.isArray(r.dropped_args) ? r.dropped_args.filter(x => typeof x === 'string') : [])
+
 function progressOf(row, { op = row?.op, sentAt = 0, now = Date.now() } = {}) {
   const waited = sentAt ? now - sentAt : 0
   const limit = row?.status !== 'taken' ? OP_GIVE_UP_MS : op === 'handover' ? HANDOVER_GIVE_UP_MS : op === 'rename' || op === 'model' ? QUEUE_GIVE_UP_MS : OP_GIVE_UP_MS
@@ -467,15 +488,21 @@ function progressOf(row, { op = row?.op, sentAt = 0, now = Date.now() } = {}) {
       const v = { phase: 'done', done: true, text: DONE_TEXT[op] ?? '完成。' }
       if (op === 'handover' && row.result?.kind === 'pi_adopt') {
         const who = typeof row.result.name === 'string' ? short(row.result.name, 60) : ''
-        const lost = Array.isArray(row.result.dropped_args) ? row.result.dropped_args.filter(x => typeof x === 'string') : []
+        const lost = droppedArgs(row.result)
         v.text = `已接手，用同一段對話開了新的 pi${who ? `「${who}」` : ''}${lost.length ? `，有 ${lost.length} 個啟動參數沒帶過來` : ''}`
         v.log = [`接手 pi：原本的 pi 已關閉${row.result.kept_terminal === false ? '' : '（終端機留著）'}，用同一段對話開了由 ASN 管理的 pi${who ? `「${who}」` : ''}${lost.length ? `；沒帶過來的參數：${lost.join(' ')}` : ''}`]
         return v
       }
-      if (op === 'handover' && row.result?.kind === 'adopt') {
-        // 接手 grok：沒有前任、沒有交接檔。「請先關掉終端機那個 grok」在接手前的確認視窗已經要使用者勾選（ADOPT_ACK），成功後不重複（#1907）
+      if (op === 'handover' && row.result?.kind === 'grok_term') {
         const who = typeof row.result.name === 'string' ? short(row.result.name, 60) : ''
-        v.text = row.result.already === true ? `已經接手過了${who ? `（專屬工作者「${who}」）` : ''}` : `已接手，專屬工作者${who ? `「${who}」` : ''}載入了同一段對話`
+        const lost = droppedArgs(row.result)
+        v.text = `已接手，在 ASN 終端${who ? `「${who}」` : ''}接回同一段對話，原本的 grok 已關閉${row.result.args_read === false ? '，讀不到原本的啟動參數，用預設開' : lost.length ? `，有 ${lost.length} 個啟動參數沒帶過來` : ''}`
+        if (lost.length) v.log = [`接手 grok：沒帶過來的參數：${lost.join(' ')}`]
+        return v
+      }
+      if (op === 'handover' && row.result?.kind === 'adopt') {
+        const who = typeof row.result.name === 'string' ? short(row.result.name, 60) : ''
+        v.text = `${row.result.already === true ? `已經接手過了${who ? `（專屬工作者「${who}」）` : ''}` : `已接手，專屬工作者${who ? `「${who}」` : ''}載入了同一段對話`}${row.result.closed === true ? '，原本的 grok 已關閉' : '。那台電腦的 ASN 是舊版，請自己關掉終端機那個 grok'}`
         return v
       }
       if (op === 'close' && row.result?.kind === 'acp') { v.text = '已關閉，名單上顯示「已停止」，按「重開」可恢復'; v.log = ['關閉內建通道工作者：只結束這次執行的程序，設定檔沒改；按「重開」或重啟 ASN 後會恢復'] }
@@ -534,6 +561,7 @@ function contextText(c) {
   if (!Number.isFinite(pct) && Number.isFinite(used) && Number.isFinite(limit) && limit > 0) pct = (used / limit) * 100
   const head = Number.isFinite(pct) ? `已用 ${Math.round(pct)}%` : ''
   const tail = Number.isFinite(used) && Number.isFinite(limit) && limit > 0 ? `${formatTokenCount(used)} / ${formatTokenCount(limit)}` : ''
+  if (!head && !tail && used > 0) return USAGE_TEXT.ctxUsedOnly(formatTokenCount(used))
   return head && tail ? `${head}（${tail}）` : head || tail
 }
 const CONTEXT_MISSING_TEXT = '這台沒有回報'
@@ -576,8 +604,9 @@ export function infoRows(result, friend = null) {
   const engine = pick(r, 'engine')
   add('引擎', engine != null ? (ENGINE_TEXT[String(engine).toLowerCase()] ?? short(engine, 40)) : '')
   const cwd = pick(r, 'cwd', 'workdir', 'work_dir')
-  add('工作資料夾', cwd != null ? short(cwd, 260) : '')
-  add('開啟時間', timeText(pick(r, 'started_at', 'opened_at', 'start_time')))
+  const unread = partnerEngine(friend) === 'cloud' ? t('partner.cloud_unread') : ''
+  add('工作資料夾', cwd != null ? short(cwd, 260) : unread)
+  add('開啟時間', timeText(pick(r, 'started_at', 'opened_at', 'start_time')) || unread)
   const st = pick(r, 'status', 'state')
   add('狀態', st != null ? (STATUS_TEXT[String(st).toLowerCase()] ?? (hasCjk(String(st)) ? short(st, 40) : '')) : '')
   const by = pick(r, 'opened_by', 'origin', 'launched_by')
@@ -598,8 +627,8 @@ export function infoRows(result, friend = null) {
     const loaded = modOn != null ? modOn : typeof friend.modLoaded === 'boolean' ? friend.modLoaded : null
     add('Claude 外掛', claudeModText(devMod, loaded))
   } else if (modOn != null) add('ASN 外掛', modOn ? '已安裝' : '沒有安裝')
-  add('上下文用量', contextText(pick(r, 'context', 'context_usage')) || (String(engine ?? '').toLowerCase() === 'claude' ? CONTEXT_MISSING_TEXT : ''))
-  // 收發室自己跑的背景工作者（ACP）另有的欄位
+  const noLimit = friend && friend.contextPct == null && friend.contextLimit == null ? { used: friend.contextUsed } : null
+  add('上下文用量', contextText(pick(r, 'context', 'context_usage')) || contextText(noLimit) || (String(engine ?? '').toLowerCase() === 'claude' ? CONTEXT_MISSING_TEXT : ''))
   const perm = r.permissions && typeof r.permissions === 'object' && !Array.isArray(r.permissions) ? r.permissions : null
   if (perm) {
     const text = ['read', 'write', 'execute', 'network'].filter(k => VERDICT_TEXT[perm[k]]).map(k => `${PERM_LABEL[k]}${VERDICT_TEXT[perm[k]]}`).join('、')

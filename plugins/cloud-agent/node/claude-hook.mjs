@@ -1,6 +1,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { cfg, env, makeLog } from './lib.mjs'
+import { cfg, env, makeLog, nameOf } from './lib.mjs'
 import { noteLimit, noteOk, noteUsage } from './report-data.mjs'
 
 const log = makeLog(path.join(cfg.home, 'hook.log'))
@@ -29,6 +29,7 @@ function usageFrom(file) {
   if (!mine.length) return null
   const last = mine.at(-1)
   return {
+    startedAt: Date.parse(rows.find(r => r.timestamp)?.timestamp),
     contextUsed: sum([last], 'input_tokens', 'cache_creation_input_tokens', 'cache_read_input_tokens'),
     tokens: {
       new_tokens: sum(mine, 'input_tokens', 'cache_creation_input_tokens'), output_tokens: sum(mine, 'output_tokens'), cache_read_tokens: sum(mine, 'cache_read_input_tokens'),
@@ -54,7 +55,7 @@ async function onHook(h, name) {
   const file = String(h.transcript_path ?? '')
   if (event === 'Stop') {
     const usage = usageFrom(file)
-    noteUsage(name, { model: h.model, contextLimit: h.context_window?.context_window_size, session: h.session_id, ...usage })
+    noteUsage(name, { model: h.model, cwd: h.cwd, contextLimit: h.context_window?.context_window_size, session: h.session_id, ...usage })
     noteOk(name)
   } else if (event === 'StopFailure') {
     log(`turn failed: ${h.error} ${String(h.last_assistant_message ?? '').slice(0, 300)}`)
@@ -63,7 +64,8 @@ async function onHook(h, name) {
   }
 }
 
-const name = env('CLOUD_HOOK_NAME') || cfg.names[0]
+const said = env('CLOUD_HOOK_NAME')
+const name = said ? nameOf(said) : cfg.names[0]
 const kept = process.argv[2]
 try {
   const text = fs.readFileSync(kept ?? 0, 'utf8')

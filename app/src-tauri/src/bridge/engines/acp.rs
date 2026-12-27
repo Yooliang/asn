@@ -2,13 +2,15 @@ mod asks;
 mod options;
 mod roster;
 mod steps;
-use options::{switch_model, ModelOption, Reopen};
+use options::{session_models, switch_model, ModelOption, Reopen};
 use super::acp_approvals::{parse_mail_text, Approvals};
 use super::acp_admin::{holding, names_clash, Slot};
 use super::acp_client::{AcpClient, AcpOpts};
+use super::acp_aside::Aside;
+use super::acp_effort::Effort;
 use super::acp_config::{load_workers_config, WorkerCfg, WorkerKey};
 use super::acp_policy::{describe_acp_request, no_path_note, WorkerError};
-use super::acp_worker::{ContextRead, Denied, Driver, DriverArgs, Job, MakeDriver, Store, TurnResult, Worker, WorkerHandle, WorkerInit, PLAN, PLAN_SUMMARY, SESSIONS_FILE};
+use super::acp_worker::{ContextRead, Denied, Driver, DriverArgs, Job, MakeDriver, Spent, Store, TurnResult, Worker, WorkerHandle, WorkerInit, PLAN, PLAN_SUMMARY, SESSIONS_FILE};
 use super::rpc::RpcError;
 use super::{acp_clean_env, new_worker_id, BoxFut, Engine, EngineCtx, EngineEvent, KeylessList};
 use crate::bridge::mail::{head_reply, wants_reply};
@@ -20,8 +22,11 @@ use std::sync::{Arc, Mutex};
 use crate::heartbeat::now_ms;
 use crate::text_clip::clip_chars;
 
-pub(super) const STOPPED_AT_REFUSAL: &str = "（收發室）這封信沒有做完：它想做的事沒有放行，就停在這裡了。要換個做法，再寫一封告訴它。";
+pub(crate) fn listed_models(opened: &Value) -> Vec<String> {
+    ModelOption::of(opened).map(|o| o.models()).or_else(|| session_models(opened)).unwrap_or_default().0
+}
 
+pub(super) const STOPPED_AT_REFUSAL: &str = "（收發室）這封信沒有做完：它想做的事沒有放行，就停在這裡了。要換個做法，再寫一封告訴它。";
 
 struct Shared {
     sid: Mutex<String>,
@@ -35,12 +40,6 @@ struct Shared {
     models: Mutex<(Vec<String>, Option<String>)>,
     model_option: Mutex<Option<ModelOption>>,
     violation: Mutex<Option<(String, String)>>,
-}
-
-pub fn session_models(r: &Value) -> Option<(Vec<String>, Option<String>)> {
-    let m = r.get("models")?;
-    let list = m.get("availableModels").and_then(Value::as_array).into_iter().flatten().filter_map(|x| x.get("modelId").and_then(Value::as_str)).filter(|x| super::acp_models::valid_model(x)).map(String::from).collect();
-    Some((list, m.get("currentModelId").and_then(Value::as_str).map(String::from)))
 }
 
 pub struct AcpDriver {
@@ -89,9 +88,7 @@ impl AcpDriver {
     async fn send_model(&self, client: &AcpClient, sid: &str, model: &str) -> Result<(), RpcError> {
         let option = self.sh.model_option.lock().unwrap().clone();
         let after = switch_model(client, option.as_ref(), sid, model).await?;
-        if let Some(o) = after {
-            self.keep_option(o);
-        }
+        after.into_iter().for_each(|o| self.keep_option(o));
         Ok(())
     }
 
@@ -138,17 +135,27 @@ impl Driver for AcpDriver {
         let sid = self.session_id();
         self.sh.client.lock().unwrap().as_ref().filter(|c| c.alive()).map_or(ContextRead::Unheard, |c| c.context_read(&sid))
     }
+    fn take_spent(&self) -> Option<Spent> {
+        self.sh.client.lock().unwrap().as_ref().and_then(|c| c.take_spent())
+    }
     fn set_model(&self, model: String) -> BoxFut<'_, Result<(), String>> {
         Box::pin(async move {
-            let Some(client) = self.sh.client.lock().unwrap().clone().filter(|c| c.alive()) else { return Err("工作者沒有在跑".to_string()) };
-            let sid = self.session_id();
-            if sid.is_empty() {
-                return Err("工作者還沒有對話，稍後再試".into());
-            }
+            let (client, sid) = super::acp_effort::ready(self.sh.client.lock().unwrap().clone().filter(|c| c.alive()), self.session_id())?;
             self.send_model(&client, &sid, &model).await.map_err(|e| format!("工作者拒絕切換模型：{}", clip_chars(&e.message, 200)))?;
             self.sh.models.lock().unwrap().1 = Some(model);
             Ok(())
         })
+    }
+    fn background(&self) -> Vec<super::acp_board::Live> {
+        self.sh.client.lock().unwrap().as_ref().filter(|c| c.alive()).map(|c| c.background()).unwrap_or_default()
+    }
+    fn effort(&self) -> Option<Effort> {
+        let sid = self.session_id();
+        self.sh.client.lock().unwrap().as_ref().filter(|c| c.alive()).and_then(|c| c.effort(&sid))
+    }
+    fn set_effort(&self, level: String) -> BoxFut<'_, Result<(), String>> {
+        let client = self.sh.client.lock().unwrap().clone().filter(|c| c.alive());
+        Box::pin(super::acp_effort::switch(client, self.session_id(), level, self.a.log.clone()))
     }
     fn touch(&self) {
         self.sh.last_activity.store(now_ms(), Ordering::SeqCst);
@@ -160,6 +167,7 @@ impl Driver for AcpDriver {
             let env = acp_clean_env(&self.a.env, &cfg.env_pass);
             let (sh_perm, guard) = (self.sh.clone(), self.a.guard.clone());
             let (sh_plan, guard_plan, guard_aside) = (self.sh.clone(), self.a.guard.clone(), self.a.guard.clone());
+            let (sh_end, guard_end) = (self.sh.clone(), self.a.guard.clone());
             let lg_perm = self.a.log.clone();
             let (sh_step, guard_step, lg_step) = (self.sh.clone(), self.a.guard.clone(), self.a.log.clone());
             let (sh_act, sh_exit, on_exit) = (self.sh.clone(), self.sh.clone(), self.a.on_exit.clone());
@@ -208,7 +216,13 @@ impl Driver for AcpDriver {
                         on_exit(tail);
                     }
                 }),
-                on_end: Some(Arc::new(move || pids.remove(pid_cell2.load(Ordering::SeqCst) as u32))),
+                on_end: Some(Arc::new(move || {
+                    pids.remove(pid_cell2.load(Ordering::SeqCst) as u32);
+                    let left = sh_end.client.lock().unwrap().as_ref().map(|c| c.take_background()).unwrap_or_default();
+                    if !left.is_empty() {
+                        guard_end.aside(Aside::Lost(left));
+                    }
+                })),
             };
             let client = match AcpClient::spawn(opts) {
                 Ok(c) => Arc::new(c),
@@ -263,9 +277,7 @@ impl Driver for AcpDriver {
                 if let Some(m) = resp.as_ref().and_then(session_models) {
                     *self.sh.models.lock().unwrap() = m;
                 }
-                if let Some(o) = resp.as_ref().and_then(ModelOption::of) {
-                    self.keep_option(o);
-                }
+                resp.as_ref().and_then(ModelOption::of).into_iter().for_each(|o| self.keep_option(o));
                 self.apply_recorded_model(&client, &sid).await;
                 Ok(())
             }
@@ -526,9 +538,13 @@ impl AcpEngine {
             Some((used, limit)) => (limit.and_then(|size| usage_pct(used, size)), Some(used), limit),
             None => (None, None, None),
         };
+        let (status, detail) = match (w.status(), w.background().len()) {
+            ("idle", n) if n > 0 => ("busy", Some(format!("背景工作 {n} 件"))),
+            (s, _) => (s, None),
+        };
         Window {
             name: cfg.name.clone(),
-            status: Some(w.status().to_string()),
+            status: Some(status.to_string()),
             cwd: cfg.cwd.to_string_lossy().to_string(),
             pid: w.pid(),
             updated_at: 0,
@@ -537,7 +553,7 @@ impl AcpEngine {
             engine_label: Some(cfg.roster_engine.clone()),
             no_fallback: true,
             cwd_label_override: Some(cfg.label.clone()),
-            detail: None,
+            detail,
             context_pct, context_used, context_limit, progress_at: None,
             mod_loaded: false,
             model: Some(w.effective_model()).filter(|m| !m.is_empty()),
@@ -690,7 +706,7 @@ impl Engine for AcpEngine {
     }
 
     fn acp_admin(&self) -> Option<Arc<dyn super::acp_admin::AcpAdmin>> {
-        let (store_cell, queue_env) = (self.store.clone(), self.queue_env.clone());
+        let store_cell = self.store.clone();
         let (ctx, approvals, make_driver) = (self.ctx.clone(), self.approvals.clone(), self.make_driver.clone());
         let adopt: super::acp_admin::AdoptSource = Arc::new(move || {
             let store = store_cell.lock().unwrap().clone()?;
@@ -701,16 +717,6 @@ impl Engine for AcpEngine {
                     move |cfg| make_worker_with(&ctx, &approvals, &make_driver, cfg, store.clone(), false)
                 }),
                 store,
-                file: ctx.work_dir.join(ADOPTED_FILE),
-                events: ctx.events.clone(),
-                wait_ms: super::acp_admin::ADOPT_WAIT_MS,
-                base: {
-                    let (env, work_dir) = (queue_env.lock().unwrap().clone(), ctx.work_dir.clone());
-                    Arc::new(move |cwd: &str| {
-                        let req = super::partner_queue::Req { profile: "grok".into(), name: super::grok_adopt::worker_name(cwd, ""), cwd: cwd.to_string(), model: None };
-                        super::partner_queue::build_cfg(&*env, &req, &work_dir).map_err(|e| format!("這台電腦沒有現成的 Grok 內建通道工作者，改用「開新夥伴」的 grok 設定也開不起來：{e}"))
-                    })
-                },
             })
         });
         let wd = &self.ctx.work_dir;
@@ -750,6 +756,10 @@ impl Engine for AcpEngine {
             for w in &ws {
                 w.maybe_revive();
             }
+            #[cfg(all(feature = "gui", desktop))]
+            crate::bridge::usage_totals::acp::set_totals(ws.iter().filter_map(|w| w.spent()));
+            #[cfg(all(feature = "gui", desktop))]
+            crate::launch::tasks::set_told(ws.iter().map(|w| (w.pid(), w.background())));
             Some(ws.iter().filter(|w| w.listed()).map(|w| Self::window_of(w)).collect())
         })
     }
@@ -778,21 +788,6 @@ impl Engine for AcpEngine {
         let room = crate::bridge::rooms::is_room_text(text);
         w.enqueue(Job { id: id.to_string(), text: text.to_string(), sender_node: node, sender_agent: agent, no_reply, room });
         Ok(())
-    }
-}
-
-#[cfg(test)]
-mod roster_session_tests {
-    use super::roster_session_ok;
-
-    #[test]
-    fn 名單的對話編號_只帶後台收得下的格式() {
-        for ok in ["15deff0c-d2a6-4a8f-b6b9-6cb4fb9007df", "01a16c71-c809-7650-898d-fde24188667f", "sess_0001", "abcdefgh", &"a".repeat(80)] {
-            assert!(roster_session_ok(ok), "{ok}");
-        }
-        for bad in ["", "short", "有中文的編號12345", "has space 123", "a/b/c/d/e/f/g", "../../etc/pwd1", &"a".repeat(81)] {
-            assert!(!roster_session_ok(bad), "{bad}");
-        }
     }
 }
 

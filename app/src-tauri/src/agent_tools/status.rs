@@ -134,16 +134,16 @@ pub fn version_view(installed: &str, latest: Option<&str>) -> (VersionState, Str
 /// 登入狀態：（"in"／"out"／"unknown"，已登入的家數）
 pub type Login = (&'static str, u32);
 
-/// 各 CLI 自己的狀態指令換成統一的三態；Grok、Gemini 沒有可靠方式
 pub fn login_for(id: &str, force: bool) -> Login {
     use crate::agent_setup::{claude_login, device_login};
     let Some(exe) = super::resolve_binary(match id {
-        "claude" | "codex" | "pi" | "mcode" => id,
+        "claude" | "codex" | "grok" | "pi" | "mcode" => id,
         _ => return ("unknown", 0),
     }) else {
         return ("unknown", 0);
     };
     match id {
+        "grok" => login_of(grok::login_here()),
         "claude" => claude_login_view(claude_login::login_state(&exe, &claude_login::RealCapture)),
         "codex" => codex_login_view(device_login::codex_login_check(&exe, LOGIN_TIMEOUT)),
         "mcode" => login_of(super::acp_login::logged_in(&exe, &["acp"], LOGIN_TIMEOUT)),
@@ -189,7 +189,11 @@ fn row_for(d: &ToolDef, force: bool, fetch: &(dyn Fetch + Sync), cache: &LatestC
     if !det.binary_found {
         return r;
     }
-    let (vs, latest) = version_view(&det.version, latest_for(cache, &d.id, Instant::now(), force, fetch).as_deref());
+    let newest = match d.id.as_str() {
+        "grok" => cache.get("grok", Instant::now(), force, grok::latest_here),
+        id => latest_for(cache, id, Instant::now(), force, fetch),
+    };
+    let (vs, latest) = version_view(&det.version, newest.as_deref());
     r.version_state = vs.as_str().into();
     r.latest = latest;
     let (login, n) = login_for(&d.id, force);
@@ -215,6 +219,7 @@ pub fn status_here(force: bool) -> ToolsStatusSnapshot {
     status_snapshot(force, &TimedFetch, &CACHE)
 }
 
+mod grok;
 #[cfg(test)]
 mod pi_latest_tests;
 #[cfg(test)]
@@ -344,8 +349,6 @@ mod tests {
         assert_eq!(pi_login_view(&p(&["unknown", "unknown"])), ("unknown", 0));
         assert_eq!(pi_login_view(&json!([])), ("unknown", 0));
         assert_eq!(pi_login_view(&json!("garbage")), ("unknown", 0));
-        // Grok、Gemini：沒有可靠方式，一律查不到（不跑任何指令）
-        assert_eq!(login_for("grok", false), ("unknown", 0));
         assert_eq!(login_for("agy", false), ("unknown", 0));
     }
 

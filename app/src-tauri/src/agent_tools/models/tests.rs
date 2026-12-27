@@ -560,9 +560,10 @@ const GROK_OLD: &str = include_str!("../../../tests/fixtures/grok-models/old-ver
 const CODEX_FIXTURE: &str = include_str!("../../../tests/fixtures/codex-models/debug-models.json");
 
 #[test]
-fn grok_廠牌明列_all_五家_pi_最後_id_與執行檔() {
-    assert_eq!(Vendor::ALL, [Vendor::Claude, Vendor::Codex, Vendor::Gemini, Vendor::Grok, Vendor::Pi]);
+fn 廠牌明列_all_六家_pi_最後_id_與執行檔() {
+    assert_eq!(Vendor::ALL, [Vendor::Claude, Vendor::Codex, Vendor::Gemini, Vendor::Grok, Vendor::Minimax, Vendor::Pi]);
     assert_eq!((Vendor::Grok.id(), Vendor::Grok.binary()), ("grok", "grok"));
+    assert_eq!((Vendor::Minimax.id(), Vendor::Minimax.binary()), ("minimax", "mcode"));
     assert_eq!(Vendor::from_id("grok"), Some(Vendor::Grok));
     // 讀清單與開 Grok 夥伴（launch/profiles.rs）找執行檔走同一個 resolve_binary
     assert!(include_str!("mod.rs").split("#[cfg(test)]").next().unwrap().contains("super::resolve_binary(v.binary())"));

@@ -87,13 +87,20 @@ test('對話框文字：換班接手說明流程、全部純中文、不出現�
   }
 })
 
-test('接手的對話框：講明先關掉終端機那個 grok、兩邊同時用可能互相覆蓋，並要求勾選確認；一般換班接手沒有這些', () => {
+test('#6512 接手的對話框：講明會先關掉原本的 grok、看不到忙不忙會中斷、改到 ASN 終端接回、收不到信，並要求勾選確認；一般換班接手沒有這些', () => {
   const t = opDialogText('handover', 'grok #65324（前景）', '家用機', 'adopt')
   assert.equal(t.title, '接手')
   assert.equal(t.ok, '接手')
   const all = [t.lead, ...t.points, t.ack].join('\n')
-  assert.match(all, /接手後請先關掉終端機那個 grok/)
-  assert.match(all, /兩邊同時用同一段對話可能互相覆蓋/)
+  assert.match(all, /會先關掉原本的 grok（終端機留著）/)
+  assert.match(all, /看不到它忙不忙/)
+  assert.match(all, /這一輪會直接中斷/)
+  assert.match(all, /到 ASN 終端重開 grok、接回同一段對話/)
+  assert.match(all, /收不到別人寄的信/)
+  assert.match(all, /型號和「每次都問」這類較嚴的權限會留著；放寬的權限/)
+  assert.match(t.ack, /放寬的權限不會帶過來/)
+  assert.doesNotMatch(all, /不會替你關|請先關掉/)
+  assert.equal(t.danger, true)
   assert.ok(t.ack && t.ack.length > 5)
   assert.ok(!/[A-Za-z]{4,}/.test(all.replace(/grok|ASN|#\d+/gi, '')), `文字純中文：${all}`)
   assert.equal(opDialogText('handover', '小文', '家用機', 'claude').ack, undefined)
@@ -121,8 +128,7 @@ test('喚醒按鈕：只有離線的 AI 夥伴才顯示；條件與右鍵選單�
 
 test('接線：名單右鍵用 menuItems（不另寫判斷、不重複切換模型）；喚醒按鈕與圖示；接班舊介面已清掉', () => {
   const js = jsSource('ui/pages/list/list.js'), html = read('ui/pages/list/list.html'), bar = read('ui/lib/chat/actionbar.mjs')
-  // #539：右鍵和對話上方「管理」用同一份 partnerMenuItems（內部是 manageItems；切換模型改由 barSlots 的那一格負責）
-  assert.match(js, /const buddyOpsCtx = computed\(\(\) => \(\{ \.\.\.opsCtx, friends: friends\.value, asn: asnMap\.value \}\)\)/)
+  assert.match(js, /const buddyOpsCtx = computed\(\(\) => \(\{ \.\.\.opsCtx, friends: friends\.value, asn: asnMap\.value, asnLast: asnLastMap\.value, selfNode: info\.node \}\)\)/)
   assert.match(js, /buddyOpItems = computed\(\(\) => partnerMenuItems\(buddyMenuFriend\.value, buddyOpsCtx\.value\)/)
   assert.match(js, /app\.component\('partner-op-dialog', PartnerOpDialog\)/)
   for (const f of ['ui/pages/list/list.js', 'ui/pages/list/list.html', 'ui/lib/core/tauri.mjs']) assert.doesNotMatch((f === 'ui/pages/list/list.js' ? jsSource(f) : read(f)), /這是誰的接班|succeed|Succession|successor|partnerList|relay_partner_list/i, f)

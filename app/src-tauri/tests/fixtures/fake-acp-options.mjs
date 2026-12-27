@@ -9,9 +9,10 @@ const read = id => JSON.parse(fs.readFileSync(file(id), 'utf8'))
 const save = (id, s) => fs.writeFileSync(file(id), JSON.stringify(s))
 const out = o => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...o }) + '\n')
 const clone = o => structuredClone(o)
-const optionsAt = value => {
-  const options = clone(seen['session/new'].result.configOptions)
-  options.find(o => o.id === 'model').currentValue = value
+const optionsAt = ({ model, effort }, from = 'session/new') => {
+  const options = clone(seen[from].result.configOptions)
+  options.find(o => o.id === 'model').currentValue = model
+  if (effort) options.find(o => o.category === 'thought_level').currentValue = effort
   return options
 }
 const start = seen['session/new'].result.configOptions.find(o => o.id === 'model').currentValue
@@ -23,17 +24,22 @@ readline.createInterface({ input: process.stdin }).on('line', line => {
   if (method === 'session/new') {
     const sessionId = clone(seen['session/new'].result).sessionId.replace(/.{6}$/, () => Math.random().toString(16).slice(2, 8).padEnd(6, '0'))
     save(sessionId, { turns: 0, model: start })
-    return out({ id, result: { sessionId, configOptions: optionsAt(start) } })
+    return out({ id, result: { sessionId, configOptions: optionsAt({ model: start }) } })
   }
   if (method === 'session/resume') {
     if (!fs.existsSync(file(params.sessionId))) return out({ id, error: { code: -32602, message: 'session not found' } })
-    return out({ id, result: { configOptions: optionsAt(read(params.sessionId).model) } })
+    return out({ id, result: { configOptions: optionsAt(read(params.sessionId)) } })
   }
   if (method === 'session/set_config_option') {
+    const level = optionsAt({ model: start }).find(o => o.id === params.configId && o.category === 'thought_level')
+    if (level?.options.some(o => o.value === params.value)) {
+      save(params.sessionId, { ...read(params.sessionId), effort: params.value })
+      return out({ id, result: { configOptions: optionsAt(read(params.sessionId)) } })
+    }
     if (params.configId !== 'model' || !offered.includes(params.value)) return out({ id, error: { code: -32602, message: `unknown value ${params.value}` } })
-    if (params.value === process.env.FAKE_ACP_STUCK) return out({ id, result: { configOptions: optionsAt(read(params.sessionId).model) } })
+    if (params.value === process.env.FAKE_ACP_STUCK) return out({ id, result: { configOptions: optionsAt(read(params.sessionId)) } })
     save(params.sessionId, { ...read(params.sessionId), model: params.value })
-    return out({ id, result: { configOptions: clone(seen['session/set_config_option'].result.configOptions).map(o => (o.id === 'model' ? { ...o, currentValue: params.value } : o)) } })
+    return out({ id, result: { configOptions: optionsAt(read(params.sessionId), 'session/set_config_option') } })
   }
   if (method === 'session/prompt') {
     const text = params.prompt.map(p => p.text).join('')

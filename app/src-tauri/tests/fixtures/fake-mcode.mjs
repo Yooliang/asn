@@ -2,6 +2,8 @@ import fs from 'node:fs'
 import readline from 'node:readline'
 
 const seen = JSON.parse(fs.readFileSync(new URL('./mcode-acp/0.9.2.json', import.meta.url), 'utf8'))
+const withEffort = JSON.parse(fs.readFileSync(new URL('./mcode-acp/effort-0.9.2.json', import.meta.url), 'utf8')).set_m4.configOptions
+const effort = structuredClone(withEffort.find(o => o.category === 'thought_level'))
 const loggedOut = process.env.FAKE_MCODE === 'logged-out'
 const out = o => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...o }) + '\n')
 const opened = structuredClone(seen.session_new.result)
@@ -26,8 +28,13 @@ readline.createInterface({ input: process.stdin }).on('line', line => {
       if (process.env.FAKE_MCODE !== 'stuck-open') mode.currentValue = params.value
       return out({ id, result: { configOptions: opened.configOptions } })
     }
+    if (params.configId === effort.id) {
+      effort.currentValue = params.value
+      return out({ id, result: { configOptions: opened.configOptions } })
+    }
     if (!model.options.some(o => o.value === params.value)) return out({ id, error: seen.session_set_model_bad.error })
     model.currentValue = params.value
+    opened.configOptions = [...opened.configOptions.filter(o => o !== effort), ...(params.value === 'minimax/MiniMax-M4' ? [effort] : [])]
     return out({ id, result: { configOptions: opened.configOptions } })
   }
   if (method === 'session/prompt') {
@@ -35,7 +42,7 @@ readline.createInterface({ input: process.stdin }).on('line', line => {
     if (text.includes('換型號沒登入')) return out({ id, error: seen.prompt_not_synced.error })
     const kind = ['permission_write', 'permission_read', 'permission_execute', 'questionnaire'].find(k => text.includes(k))
     if (!kind) {
-      say(`用的是 ${model.currentValue} 權限=${mode.currentValue}`)
+      say(`用的是 ${model.currentValue} 權限=${mode.currentValue} 強度=${opened.configOptions.includes(effort) ? effort.currentValue : '無'}`)
       out({ method: 'session/update', params: { ...seen.usage_update.params, sessionId: opened.sessionId } })
       return out({ id, result: { stopReason: 'end_turn' } })
     }

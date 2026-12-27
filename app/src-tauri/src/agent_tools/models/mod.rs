@@ -18,10 +18,10 @@
 //! pending＝第一次還沒有結果（讀取中）；stale＝重查失敗、沿用上次的清單（status 仍是 ok，code 是這次失敗的原因，age_s＝這份清單距今幾秒）。
 //! `partial`（#2353 第④階段，false 不輸出）＝這家的清單不保證完整（Codex 只列可選的型號，預設用的可能不在裡面）；
 //! 目前只走本機的 `agent_models` 回應給本機對話框用，後台 sanitize 尚未放行這個欄位（遠端開放 Codex 時要一起放行）。
-mod parse;
+pub mod parse;
 pub mod query;
 mod redact;
-mod run;
+pub mod run;
 
 pub use redact::{mask_reason, mask_text};
 pub use crate::model_id::{valid_model_id, MODEL_ID_PATTERN};
@@ -189,6 +189,7 @@ impl VendorModels {
                 Ok(l) => l,
                 Err(e) => return Self::error(v, Code::ParseFailed, e),
             },
+            Vendor::Minimax => return serde_json::from_str(text).map_or_else(|e| Self::error(v, Code::ParseFailed, format!("不是 JSON：{e}")), |a| super::acp_login::models_from(&a)),
             Vendor::Grok => match parse::parse_grok(text) {
                 Ok(g) => g.models,
                 Err(parse::GrokFail::NotLoggedIn) => return Self::unavailable(v, Code::NotLoggedIn, "grok models 第一行說還沒登入（照樣列了型號，但不當成可用清單）"),
@@ -211,6 +212,9 @@ impl VendorModels {
         Self::error(v, Code::ParseFailed, format!("{} 有輸出（{} 字）但一筆型號都解析不出來", v.binary(), text.chars().count()))
     }
     /// 解析完的結果：空的算 Unavailable（多半是還沒登入）。**只給「真的沒輸出」用**，有輸出的走 `from_text`
+    pub(super) fn listed(v: Vendor, list: Vec<ModelEntry>) -> Self {
+        Self::from_list(v, list)
+    }
     fn from_list(v: Vendor, list: Vec<ModelEntry>) -> Self {
         if list.is_empty() {
             Self::unavailable(v, Code::NotLoggedIn, "CLI 沒有列出任何型號（可能還沒登入）")
@@ -227,18 +231,20 @@ pub enum Vendor {
     /// agy（目錄上的廠牌 id 是 gemini）
     Gemini,
     Grok,
+    Minimax,
     Pi,
 }
 
 impl Vendor {
     /// pi 排最後（回報上限的保底額度、wire 向量都是這個順序）
-    pub const ALL: [Vendor; 5] = [Vendor::Claude, Vendor::Codex, Vendor::Gemini, Vendor::Grok, Vendor::Pi];
+    pub const ALL: [Vendor; 6] = [Vendor::Claude, Vendor::Codex, Vendor::Gemini, Vendor::Grok, Vendor::Minimax, Vendor::Pi];
     pub fn id(self) -> &'static str {
         match self {
             Vendor::Claude => "claude",
             Vendor::Codex => "codex",
             Vendor::Gemini => "gemini",
             Vendor::Grok => "grok",
+            Vendor::Minimax => "minimax",
             Vendor::Pi => "pi",
         }
     }
@@ -248,6 +254,7 @@ impl Vendor {
             Vendor::Codex => "codex",
             Vendor::Gemini => "agy",
             Vendor::Grok => "grok",
+            Vendor::Minimax => "mcode",
             Vendor::Pi => "pi",
         }
     }
@@ -391,7 +398,7 @@ fn global() -> &'static ProbeCache {
     C.get_or_init(ProbeCache::default)
 }
 
-fn os_vars() -> Vec<(OsString, OsString)> {
+pub fn os_vars() -> Vec<(OsString, OsString)> {
     crate::appimage::vars_os()
 }
 
@@ -424,7 +431,7 @@ fn pi_env() -> Vec<(String, String)> {
     pi_env_from(&os_vars())
 }
 
-fn spawn_for(v: Vendor, args: &[&str], env: Vec<(String, String)>, merge_stderr: bool) -> Option<Spawn> {
+pub fn spawn_for(v: Vendor, args: &[&str], env: Vec<(String, String)>, merge_stderr: bool) -> Option<Spawn> {
     let program = super::resolve_binary(v.binary())?;
     Some(Spawn { program, args: args.iter().map(|s| s.to_string()).collect(), cwd: None, env, merge_stderr })
 }
@@ -493,6 +500,10 @@ pub async fn probe_uncached(v: Vendor) -> VendorModels {
         Vendor::Gemini => (&["models"], agy_env_from(&os_vars()), false),
         // Grok 先問 --help 確認有 models 子指令才跑 grok models（兩步與逾時都在 probe_grok_real）
         Vendor::Grok => return probe_grok_real().await,
+        Vendor::Minimax => {
+            let asked = tokio::task::spawn_blocking(|| super::acp_login::mcode_models(PROBE_TIMEOUT)).await;
+            return asked.unwrap_or_else(|e| VendorModels::error(v, Code::SpawnFailed, format!("讀取工作中斷：{e}")));
+        }
         Vendor::Codex => (&["debug", "models"], codex_env_from(&os_vars()), false),
     };
     let Some(spec) = spawn_for(v, args, env, merge) else {

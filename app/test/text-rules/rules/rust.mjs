@@ -100,6 +100,7 @@ export default {
     { op: 'match', pat: /fn info\(/, why: '現況：電腦端（partner_ops.rs）——非 Claude 的關閉與切換模型根本找不到對象；ACP 工作者做七件事（含停止、切換模型、移除、改名），喚醒不支援。七件事逐支釘 trait 方法，不靠檔頭註釋', from: 'engine-ops-matrix.test.mjs:55' },
     { op: 'match', pat: /fn restart\(/, why: '現況：電腦端（partner_ops.rs）——非 Claude 的關閉與切換模型根本找不到對象；ACP 工作者做七件事（含停止、切換模型、移除、改名），喚醒不支援。七件事逐支釘 trait 方法，不靠檔頭註釋', from: 'engine-ops-matrix.test.mjs:55' },
     { op: 'match', pat: /fn take_over\(/, why: '現況：電腦端（partner_ops.rs）——非 Claude 的關閉與切換模型根本找不到對象；ACP 工作者做七件事（含停止、切換模型、移除、改名），喚醒不支援。七件事逐支釘 trait 方法，不靠檔頭註釋', from: 'engine-ops-matrix.test.mjs:55' },
+    { op: 'match', pat: /fn write_handoff\(/, why: '現況：電腦端（partner_ops.rs）——非 Claude 的關閉與切換模型根本找不到對象；ACP 工作者做七件事（含停止、切換模型、移除、改名），喚醒不支援。七件事逐支釘 trait 方法，不靠檔頭註釋', from: 'engine-ops-matrix.test.mjs:55' },
     { op: 'match', pat: /fn stop\(/, why: '現況：電腦端（partner_ops.rs）——非 Claude 的關閉與切換模型根本找不到對象；ACP 工作者做七件事（含停止、切換模型、移除、改名），喚醒不支援。七件事逐支釘 trait 方法，不靠檔頭註釋', from: 'engine-ops-matrix.test.mjs:55' },
     { op: 'match', pat: /fn set_model\(/, why: '現況：電腦端（partner_ops.rs）——非 Claude 的關閉與切換模型根本找不到對象；ACP 工作者做七件事（含停止、切換模型、移除、改名），喚醒不支援。七件事逐支釘 trait 方法，不靠檔頭註釋', from: 'engine-ops-matrix.test.mjs:55' },
     { op: 'match', pat: /fn remove\(/, why: '現況：電腦端（partner_ops.rs）——非 Claude 的關閉與切換模型根本找不到對象；ACP 工作者做七件事（含停止、切換模型、移除、改名），喚醒不支援。七件事逐支釘 trait 方法，不靠檔頭註釋', from: 'engine-ops-matrix.test.mjs:55' },

@@ -104,3 +104,18 @@ impl AcpEngine {
         let _ = self.ctx.events.send(EngineEvent::RosterChanged("acp"));
     }
 }
+
+#[cfg(test)]
+mod roster_session_tests {
+    use super::super::roster_session_ok;
+
+    #[test]
+    fn 名單的對話編號_只帶後台收得下的格式() {
+        for ok in ["15deff0c-d2a6-4a8f-b6b9-6cb4fb9007df", "01a16c71-c809-7650-898d-fde24188667f", "sess_0001", "abcdefgh", &"a".repeat(80)] {
+            assert!(roster_session_ok(ok), "{ok}");
+        }
+        for bad in ["", "short", "有中文的編號12345", "has space 123", "a/b/c/d/e/f/g", "../../etc/pwd1", &"a".repeat(81)] {
+            assert!(!roster_session_ok(bad), "{bad}");
+        }
+    }
+}

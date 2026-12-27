@@ -37,8 +37,8 @@ fn _4975_linux_沒人在終端機操作的程序標背景_終端機裡的與讀�
 #[test]
 fn _4975_標背景只動不分前景背景的條目() {
     let mut procs = vec![
-        ProcAgent { pid: 7, engine: "pi".into(), model: None, label: None, background: false, hidden: None, detail: None, place_unknown: false, partner_id: None },
-        ProcAgent { pid: 8, engine: "pi".into(), model: None, label: None, background: false, hidden: None, detail: None, place_unknown: true, partner_id: None },
+        ProcAgent { pid: 7, engine: "pi".into(), model: None, label: None, background: false, hidden: None, detail: None, place_unknown: false, partner_id: None, context: None },
+        ProcAgent { pid: 8, engine: "pi".into(), model: None, label: None, background: false, hidden: None, detail: None, place_unknown: true, partner_id: None, context: None },
     ];
     mark_unattended(&mut procs, &|_| Some(false));
     assert_eq!(procs.iter().map(ProcAgent::name).collect::<Vec<_>>(), ["pi #7（前景）", "pi #8（背景）"]);

@@ -108,7 +108,7 @@ test('#3835 claim.mjs 自報身分：--vendor muse --account 進申請、核准�
   try {
     install(d)
     const env = cleanEnv({ ASN_CLOUD_HOME: d, ASN_RELAY_URL: st.url })
-    for (const args of [['--vendor', 'muse'], ['--account', 'mochi@example.com'], ['--vendor', 'gemini', '--account', 'g@example.com'], ['--vendor', 'muse', '--account', 'not-an-email']]) {
+    for (const args of [['--vendor', 'muse'], ['--account', 'mochi@example.com'], ['--vendor', 'minimax', '--account', 'g@example.com'], ['--vendor', 'muse', '--account', 'not-an-email']]) {
       const bad = await runNode([path.join(d, 'claim.mjs'), '--name', '麻糬', ...args], env)
       assert.equal(bad.status, 2, JSON.stringify(args))
     }

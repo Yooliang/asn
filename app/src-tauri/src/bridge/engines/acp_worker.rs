@@ -2,6 +2,7 @@
 //! 對應 engines/acp-worker.mjs。不知道仲介與橋，只透過事件通道（已轉交／失敗／回覆）與 Notifier（寄授權詢問／登入通知）跟外面講話。
 use super::acp_approvals::{ask_text, Answer, Approvals, Target};
 use super::acp_config::{NotifyTo, WorkerCfg};
+use super::acp_effort::{Effort, NO_EFFORT};
 use super::acp_policy::{category_label, decide, inside_agy_conv_dir, is_network_error, paths_block_reason, read_block_reason, redact, upstream_5xx, Req, Verdict, WorkerError, NO_READ_PATH_NOTE};
 use super::acp_sensitive::{roots_for_worker, ReadVerdict};
 use super::mail_notes::{MAIL_EXTERNAL_DATA, MAIL_HEAD_MARK};
@@ -45,7 +46,7 @@ pub trait Guard: Send + Sync {
     fn aside(&self, a: super::acp_aside::Aside);
 }
 
-pub use super::acp_client::ContextRead;
+pub use super::acp_client::{ContextRead, Spent};
 
 pub type ContextUsage = (u64, Option<u64>);
 
@@ -97,8 +98,20 @@ pub trait Driver: Send + Sync {
     fn context_read(&self) -> ContextRead {
         ContextRead::Unheard
     }
+    fn take_spent(&self) -> Option<Spent> {
+        None
+    }
     fn set_model(&self, _model: String) -> BoxFut<'_, Result<(), String>> {
         Box::pin(async { Err("這類工作者沒有原生的切換模型".to_string()) })
+    }
+    fn background(&self) -> Vec<super::acp_board::Live> {
+        vec![]
+    }
+    fn effort(&self) -> Option<Effort> {
+        None
+    }
+    fn set_effort(&self, _level: String) -> BoxFut<'_, Result<(), String>> {
+        Box::pin(async { Err(NO_EFFORT.to_string()) })
     }
     fn touch(&self);
     fn start(&self) -> BoxFut<'_, Result<(), WorkerError>>;
@@ -341,13 +354,9 @@ impl Worker {
         }
         Arc::new(WorkerCfg { model, ..(*self.i.cfg).clone() })
     }
-    /// 實際生效的模型：有指定就是它；沒指定時用 agent 自己說的目前模型（還不知道回空字串）
     pub fn effective_model(&self) -> String {
         let s = self.st.lock().unwrap();
-        if !s.model.is_empty() {
-            return s.model.clone();
-        }
-        s.driver.as_ref().and_then(|d| d.current_model()).unwrap_or_default()
+        s.driver.as_ref().filter(|d| d.alive()).and_then(|d| d.current_model()).unwrap_or_else(|| s.model.clone())
     }
     fn log(&self, m: impl AsRef<str>) {
         (self.i.log)(format!("[{}] {}", self.i.cfg.name, m.as_ref()))
@@ -359,6 +368,13 @@ impl Worker {
     }
     pub fn pid(&self) -> u32 {
         self.st.lock().unwrap().driver.as_ref().filter(|d| d.alive()).map_or(0, |d| d.pid())
+    }
+    #[cfg(all(feature = "gui", desktop))]
+    pub fn spent(&self) -> Option<(String, Spent)> {
+        self.i.store.spent(&self.i.cfg)
+    }
+    pub fn background(&self) -> Vec<super::acp_board::Live> {
+        self.st.lock().unwrap().driver.as_ref().map(|d| d.background()).unwrap_or_default()
     }
     pub fn context_usage(&self) -> Option<ContextUsage> {
         let stored = self.session_id();
@@ -567,6 +583,7 @@ impl Worker {
         if let Err(e) = self.i.events.send(EngineEvent::RosterChanged("acp")) {
             self.log(&format!("通知名單更新失敗：{e}"));
         }
+        self.restore_effort(&d).await;
         if d.resume_lost() {
             self.st.lock().unwrap().need_preamble = true;
             self.log("先前的對話找不到了，已開新的（之前的上下文遺失）");
@@ -710,6 +727,7 @@ mod context_tests;
 
 mod fail_notice;
 pub use self::fail_notice::half_done;
+pub(in crate::bridge) use self::fail_notice::background_lost;
 pub(in crate::bridge) use self::fail_notice::RECEIVED;
 pub(in crate::bridge::engines) use self::fail_notice::program_name;
 use self::fail_notice::requester_for;

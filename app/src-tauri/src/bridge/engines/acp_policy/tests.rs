@@ -329,6 +329,17 @@ fn 經_pi_的各家餘額不足算額度用完_key_無效算要登入() {
     }
 }
 
+#[test]
+fn _1917_經_pi_的_gemini_訂閱額度用完_金鑰或登入失效_都分得出來() {
+    for text in ["You've reached your monthly Google AI Ultra allowance in third-party apps.", "Monthly Google AI Ultra allowance reached (resets in 3d). Use a Gemini API key until then."] {
+        assert_eq!(classify_failure(text), Some("quota"), "{text}");
+    }
+    for text in ["API key not valid. Please pass a valid API key.", r#"{"reason":"API_KEY_INVALID"}"#, "Your Google AI Ultra plan sign-in is no longer valid. Please sign in again."] {
+        assert_eq!(classify_failure(text), Some("auth"), "{text}");
+    }
+    assert_eq!(classify_failure("tool allowance list is empty"), None);
+}
+
 fn s(p: &Path) -> String {
     p.display().to_string()
 }

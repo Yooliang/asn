@@ -27,6 +27,20 @@ async fn mcode_1917_換得了型號_名單只寫型號_送出去是它自己的�
 }
 
 #[tokio::test]
+async fn mcode_1917_調得了思考強度_重開後還記得_型號沒有檔位就說不能調() {
+    let mut h = eh(Some(json!([mini()])), &[], "acp", &[]).await;
+    assert!(asks(&mut h, 1, "one").await.contains("強度=無"));
+    let admin = ByShown(h.set.acp_admin().unwrap());
+    let set = grok_effort_6998_it::set_effort_blocking;
+    assert_eq!(set(&admin, "小迷", "low").await.unwrap_err(), engines::acp_effort::NO_EFFORT);
+    set_model_blocking(&admin, "小迷", "MiniMax-M4").await.unwrap();
+    assert_eq!(admin.info("小迷").unwrap()["efforts"], json!(["low", "medium", "high", "xhigh", "max"]));
+    assert_eq!(set(&admin, "小迷", "low").await.unwrap()["effort"], json!("low"));
+    h.restart().await;
+    assert!(asks(&mut h, 2, "two").await.contains("用的是 minimax/MiniMax-M4 權限=default 強度=low"));
+}
+
+#[tokio::test]
 async fn mcode_1917_它反問時把問題寄回來_不替人選_也不寄空白() {
     let mut h = eh(Some(json!([mini()])), &[], "acp", &[]).await;
     let got = asks(&mut h, 1, "questionnaire").await;

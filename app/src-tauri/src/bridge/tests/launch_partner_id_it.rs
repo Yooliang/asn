@@ -259,7 +259,7 @@ const CHAIN_FIXTURE: &str = include_str!("../../../../../supabase/test/fixtures/
 const CHAIN_SESSION: &str = "00000000-0000-4000-8000-000000002727";
 
 fn remote_op(action: &str, partner_id: &str) -> crate::bridge::partner_ops::Op {
-    crate::bridge::partner_ops::Op { id: "op-2727".into(), name: "舊名".into(), op: action.into(), new_name: String::new(), model: String::new(), session_id: String::new(), note: String::new(), by: "PC1".into(), by_label: String::new(), created_at: String::new(), partner_id: partner_id.into(), ask: Default::default(), abandon: None }
+    crate::bridge::partner_ops::Op { id: "op-2727".into(), name: "舊名".into(), op: action.into(), new_name: String::new(), model: String::new(), effort: String::new(), session_id: String::new(), note: String::new(), by: "PC1".into(), by_label: String::new(), created_at: String::new(), partner_id: partner_id.into(), ask: Default::default(), abandon: None }
 }
 
 #[tokio::test]

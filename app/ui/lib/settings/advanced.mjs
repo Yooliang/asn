@@ -13,13 +13,14 @@ export const ADVANCED_VENDORS = Object.freeze([
   { key: 'pi', title: 'pi', sub: '與 ASN 互通' },
 ].map(v => Object.freeze(v)))
 
-export const advancedTools = (tools, vendor) => (Array.isArray(tools) ? tools : []).filter(t => t?.id === vendor)
+export const advancedTools = (tools, vendor) => (Array.isArray(tools) ? tools : []).filter(x => x?.id === vendor)
 
 export const ADVANCED_TEXT = Object.freeze({
   title: '進階設定',
   summary: '各家 AI 的安裝、登入與專屬設定',
   phoneTools: '命令列工具的安裝與登入狀態請到各台電腦的這一頁看。',
   handoff: '自動交接與提示',
+  get autoHandoverWho() { return autoHandoverWho() },
   scopeLocal: SECURITY_SCOPE_TEXT.local,
   scopeAccount: '跟著帳號',
   accountHead: '換帳號',

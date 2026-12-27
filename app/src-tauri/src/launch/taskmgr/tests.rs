@@ -261,7 +261,7 @@ fn 對話換了新編號_同一個程序不列成接回中() {
 fn 卡住的列不重複_掃描到的程序與折疊區同名都不再出現() {
     let o = resuming_os(600_000);
     let mut s = resuming_src();
-    s.procs = vec![ProcAgent { pid: 502, engine: "claude".into(), model: None, label: None, background: false, hidden: None, detail: None, place_unknown: false, partner_id: None }];
+    s.procs = vec![ProcAgent { pid: 502, engine: "claude".into(), model: None, label: None, background: false, hidden: None, detail: None, place_unknown: false, partner_id: None, context: None }];
     s.known = vec![KnownEntry { id: None, name: "小乙".into(), engine: "claude".into(), facts: WindowFacts::default(), seen: 0 }];
     let snap = build(&o, &s);
     assert!(snap.rows.iter().all(|r| r.kind != "process"), "502 不能再列成自己開的");
@@ -344,7 +344,7 @@ fn 在等確認_有檔但被判不活_或讀不到全部檔_都不列() {
 #[test]
 fn 在等確認的程序不再列成自己開的() {
     let mut s = awaiting_src();
-    s.procs = vec![ProcAgent { pid: 502, engine: "claude".into(), model: None, label: None, background: false, hidden: None, detail: None, place_unknown: false, partner_id: None }];
+    s.procs = vec![ProcAgent { pid: 502, engine: "claude".into(), model: None, label: None, background: false, hidden: None, detail: None, place_unknown: false, partner_id: None, context: None }];
     s.known = vec![KnownEntry { id: None, name: "小乙".into(), engine: "claude".into(), facts: WindowFacts::default(), seen: 0 }];
     let snap = build(&awaiting_os(120_000), &s);
     assert!(snap.rows.iter().all(|r| r.kind != "process"));
@@ -508,7 +508,7 @@ fn mux_pid_終端服務本身是空_終端面板開在服務裡就帶服務編�
 fn mux_pid_自己開的前景程式不歸屬任何終端服務() {
     let o = two_mux_os();
     let mut s = src(vec![]);
-    s.procs = vec![ProcAgent { pid: 502, engine: "claude".into(), model: None, label: None, background: false, hidden: None, detail: None, place_unknown: false, partner_id: None }];
+    s.procs = vec![ProcAgent { pid: 502, engine: "claude".into(), model: None, label: None, background: false, hidden: None, detail: None, place_unknown: false, partner_id: None, context: None }];
     let snap = build(&o, &s);
     let proc_row = snap.rows.iter().find(|r| r.kind == "process").unwrap();
     assert_eq!(proc_row.mux_pid, None);

@@ -191,6 +191,12 @@ pub(crate) trait OpsEnv: Send + Sync {
             _ => Ok(()),
         }
     }
+    fn grok_term_ready(&self, _config: &LaunchConfig) -> Result<(), String> {
+        Err(NO_GROK_TERM.into())
+    }
+    fn resume_grok(&self, _config: &LaunchConfig, _cwd: &str, _session_id: &str, _mode: Option<&str>, _titles: &[String]) -> Result<String, String> {
+        Err(NO_GROK_TERM.into())
+    }
     fn session_partners(&self, _session: &str) -> Vec<crate::launch::stuck_resume::PartnerRef> {
         Vec::new()
     }
@@ -211,6 +217,10 @@ pub(crate) trait OpsEnv: Send + Sync {
     fn relabel_terminal(&self, _old: &str, _new: &str) {}
     fn relabel_pi_terminal(&self, _old: &str, _new: &str) {}
 }
+
+const NO_GROK_TERM: &str = "這台電腦的 ASN 沒有終端畫面，不能接手 Grok";
+#[cfg(feature = "gui")]
+const TERM_NOT_READY: &str = "終端服務還沒準備好，請稍後再試";
 
 pub(crate) struct SystemOpsEnv {
     pub data_dir: PathBuf,
@@ -287,6 +297,14 @@ impl OpsEnv for SystemOpsEnv {
     }
     fn launch_config_here(&self) -> Result<LaunchConfig, String> {
         super::launcher::SystemEnv::new(self.data_dir.clone()).config_here()
+    }
+    #[cfg(feature = "gui")]
+    fn grok_term_ready(&self, config: &LaunchConfig) -> Result<(), String> {
+        crate::launch::term::grok_ready(&*crate::launch::term::global().ok_or(TERM_NOT_READY)?, config)
+    }
+    #[cfg(feature = "gui")]
+    fn resume_grok(&self, config: &LaunchConfig, cwd: &str, session_id: &str, mode: Option<&str>, titles: &[String]) -> Result<String, String> {
+        crate::launch::term::resume_grok(&*crate::launch::term::global().ok_or(TERM_NOT_READY)?, cwd, session_id, mode, titles, config)
     }
     fn session_partners(&self, session: &str) -> Vec<crate::launch::stuck_resume::PartnerRef> {
         #[cfg(desktop)]
@@ -375,6 +393,7 @@ pub(crate) struct Op {
     pub op: String,
     pub new_name: String,
     pub model: String,
+    pub effort: String,
     pub session_id: String,
     pub note: String,
     pub by: String,
@@ -393,7 +412,7 @@ pub(crate) struct Op {
 impl Op {
     fn parse(v: &Value) -> Op {
         let s = |k: &str| v.get(k).and_then(Value::as_str).unwrap_or("").trim().to_string();
-        Op { id: s("id"), name: s("name"), op: s("op"), new_name: s("new_name"), model: s("model"), session_id: s("session_id"), note: s("note"), by: s("requested_by"), by_label: s("requested_by_label"), created_at: s("created_at"), partner_id: s("partner_id"), ask: AskFacts::default(), abandon: None }
+        Op { id: s("id"), name: s("name"), op: s("op"), new_name: s("new_name"), model: s("model"), effort: s("effort"), session_id: s("session_id"), note: s("note"), by: s("requested_by"), by_label: s("requested_by_label"), created_at: s("created_at"), partner_id: s("partner_id"), ask: AskFacts::default(), abandon: None }
     }
     fn who(&self) -> String {
         let l = clean(&self.by_label, 40);
@@ -403,7 +422,11 @@ impl Op {
         match self.op.as_str() {
             "info" => "查看詳情".into(),
             "rename" => format!("改名為「{}」", clean(&self.new_name, PARTNER_NAME_MAX)),
-            "model" => format!("切換模型為 {}", clean(&self.model, 60)),
+            "model" => match (clean(&self.model, 60), clean(&self.effort, 10)) {
+                (m, e) if e.is_empty() => format!("切換模型為 {m}"),
+                (m, e) if m.is_empty() => format!("切換思考強度為 {e}"),
+                (m, e) => format!("切換模型為 {m}、思考強度為 {e}"),
+            },
             "close" => "關閉視窗".into(),
             "handover" => "換班接手".into(),
             "resume" => "喚醒視窗".into(),
@@ -706,6 +729,7 @@ mod pi_self;
 mod codex_handover;
 mod codex_manage;
 mod codex_takeover;
+mod grok_ops;
 mod dispatch;
 mod mod_ops;
 mod basic_ops;

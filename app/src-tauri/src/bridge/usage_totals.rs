@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use crate::key_tables::SessionIdTable;
 
+pub mod acp;
 pub mod codex;
 pub mod pi;
 mod custom;
@@ -346,6 +347,12 @@ pub fn refresh(dir: &Path, who: &PartnerId, sid: &str, transcript: &Path, now_ms
     update(dir, who, sid, Src::Claude(transcript), false, now_ms).map(|v| with_custom(v, sid))
 }
 
+pub fn told_totals() -> SessionIdTable<Option<FileTokens>> {
+    let mut all = pi::totals();
+    all.extend(acp::totals().into_iter().map(|(sid, t)| (sid, Some(t))));
+    all
+}
+
 pub const TICK_MS: u64 = 30_000;
 
 pub fn transcript_in(roots: &[PathBuf], sid: &str) -> Option<PathBuf> {
@@ -454,7 +461,7 @@ pub fn tick(dir: PathBuf, targets: Vec<Target>, now_ms: u64) {
     }
     LAST_MS.store(now_ms, SeqCst);
     spawn_round(move || {
-        let rows = refresh_all_from(&dir, &crate::claude_dirs::read_roots(), &codex::rollouts(), &pi::totals(), &targets, now_ms);
+        let rows = refresh_all_from(&dir, &crate::claude_dirs::read_roots(), &codex::rollouts(), &told_totals(), &targets, now_ms);
         publish(&dir, now_ms, rows);
     });
 }
@@ -513,3 +520,5 @@ mod tests;
 mod codex_tests;
 #[cfg(test)]
 mod pi_tests;
+#[cfg(test)]
+mod acp_tests;

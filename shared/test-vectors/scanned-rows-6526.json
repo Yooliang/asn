@@ -1,0 +1,16 @@
+{
+  "windows": [
+    {"name": "codex #1238（前景）", "engine": "codex", "kind": "process", "receivable": false},
+    {"name": "gemini #1237（前景）", "engine": "gemini", "kind": "process", "receivable": false},
+    {"name": "grok · grok 4.6 #1234（前景）", "engine": "grok", "kind": "process", "receivable": false},
+    {"name": "grok #1235（背景）", "engine": "grok", "kind": "process", "receivable": false},
+    {"name": "pi · MiniMax #1236（前景）", "engine": "pi", "kind": "process", "receivable": false}
+  ],
+  "linux": [
+    {"name": "codex #2238", "engine": "codex", "kind": "process", "receivable": false},
+    {"name": "gemini #2237", "engine": "gemini", "kind": "process", "receivable": false},
+    {"name": "grok #2234", "engine": "grok", "kind": "process", "receivable": false},
+    {"name": "grok #2235（背景）", "engine": "grok", "kind": "process", "receivable": false},
+    {"name": "pi #2236", "engine": "pi", "kind": "process", "receivable": false}
+  ]
+}

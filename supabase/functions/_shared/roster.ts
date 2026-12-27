@@ -7,7 +7,7 @@ import { renamesFromRoster, type WindowRename } from "./window_rename.ts";
 import { PARTNER_ID_RE } from "./partner_name.ts";
 export type RosterAgent = { name: unknown; status: unknown; cwd_label: unknown; engine: string | null; detail: string | null; context_pct: number | null; context_used: number | null; context_limit: number | null; mod_loaded: boolean | null; kind: string; receivable: boolean; model: string | null; hidden: boolean | null; active_at: number | null; elevated: true | null;
   /** 電腦宣告的夥伴編號（#2479）：格式對才有這個鍵；沒帶（舊版橋）或格式不對就沒有，名單逐字與以前相同 */
-  partner_id?: string };
+  partner_id?: string; pi_auth?: string };
 
 export const DETAIL_MAX = 80;
 export const MODEL_MAX = 60;
@@ -117,5 +117,6 @@ export function normalizeRosterAgents(agents: Array<Record<string, unknown>>, no
     // #2479 看終端：電腦宣告這個視窗是哪位夥伴（p_ 加 20 個小寫十六進位字元）。只轉送、不判斷歸屬（資料庫存成宣告值，之後才核對）；
     // 沒帶或格式不對＝不帶這個鍵，舊資料庫、舊版橋的呼叫都不受影響
     ...(typeof a?.partner_id === "string" && PARTNER_ID_RE.test(a.partner_id) ? { partner_id: a.partner_id } : {}),
+    ...(a?.pi_auth === "oauth" || a?.pi_auth === "api_key" ? { pi_auth: a.pi_auth } : {}),
   }));
 }

@@ -1,0 +1,24 @@
+■ Conversation interrupted - use /feedback if something went wrong
+
+
+› 改設定檔
+
+
+• Added /home/<user>/work/shared/settings.toml (+3 -0)
+    1 +[server]
+    2 +port = 8080
+    3 +host = "127.0.0.1"
+    + Show details
+
+
+  Would you like to make the following edits?
+
+  Description: Apply proposed file edits
+  Destination: /home/<user>/work/shared/settings.toml
+
+
+› 1. Yes, proceed (y)
+  2. Yes, and don't ask again for these files (a)
+  3. No, and tell Codex what to do differently (esc)
+
+  Press enter to confirm or esc to cancel

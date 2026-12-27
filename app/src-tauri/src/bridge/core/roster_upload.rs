@@ -99,6 +99,7 @@ impl Core {
         let awaiting = tokio::task::spawn_blocking(move || awaiting_src(awaiting_now)).await.unwrap_or_default();
         let awaiting_ids = self.bind_partners(&mut list, asn.as_deref(), &awaiting, now);
         self.roster = list;
+        self.tell_left().await;
         self.follow_unaddressed();
         self.write_directory_snapshot();
         self.note_terms(&awaiting, &awaiting_ids, now).await;
@@ -117,6 +118,7 @@ impl Core {
             let table = if scan { super::procscan::system_table() } else { Vec::new() };
             let mut procs = super::procscan::scan_excluding(&table, std::process::id(), &registered);
             super::procscan::mark_unattended(&mut procs, &|pid| super::procscan::stdin_on_terminal(std::path::Path::new("/proc"), pid));
+            super::engines::grok_seen::fill(&mut procs, &super::engines::grok_adopt::grok_home_of(&crate::grok_accounts::grok_home()), &crate::heartbeat::process_started_ms);
             let stranded = crate::launch::console::stranded_partners(&table, &snap);
             (procs, snap, stranded)
         })
@@ -155,6 +157,7 @@ impl Core {
             remote: flags,
             meta: Some(roster::UploadMeta { platform: crate::relay::platform_name(), launch_closed_reason: closed_reason }),
         });
+        body = roster::with_pi_auth(body, &crate::launch::pi_models::auth_kind);
         if let Some(agents) = body.get_mut("agents").and_then(Value::as_array_mut) {
             for a in agents {
                 if a.get("partner_id").and_then(Value::as_str).is_some_and(|id| unreported.iter().any(|u| u == id)) {

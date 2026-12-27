@@ -1,0 +1,564 @@
+{
+ "_": "MiniMax Code 0.9.2 實錄：設了一把假的 key，session/new 之後換 MiniMax-M4，再把思考強度換成 low；只留 configOptions",
+ "session_new": {
+  "configOptions": [
+   {
+    "type": "select",
+    "id": "permissionMode",
+    "name": "Permission mode",
+    "description": "Controls how MiniMax Code handles tool permission requests in this process.",
+    "category": "_permission",
+    "currentValue": "auto",
+    "options": [
+     {
+      "value": "default",
+      "name": "Ask"
+     },
+     {
+      "value": "auto",
+      "name": "Auto"
+     },
+     {
+      "value": "bypassPermissions",
+      "name": "Full access"
+     }
+    ],
+    "_meta": {
+     "minimax-code/scope": "process"
+    }
+   },
+   {
+    "type": "select",
+    "id": "model",
+    "name": "Model",
+    "description": "Selects the model used by subsequent turns in this Session.",
+    "category": "model",
+    "currentValue": "minimax/MiniMax-M3.1-Flash",
+    "options": [
+     {
+      "value": "minimax/MiniMax-M4",
+      "name": "M4",
+      "description": "MiniMax · efforts: low/medium/high/xhigh/max",
+      "_meta": {
+       "minimax-code/model": {
+        "providerId": "minimax",
+        "modelId": "MiniMax-M4",
+        "providerName": "MiniMax",
+        "variant": "thinking",
+        "contextLimit": 400000,
+        "contextWindowOptions": [
+         400000,
+         1000000
+        ],
+        "thinking": {
+         "mode": "forced_on",
+         "defaultEffort": "high",
+         "effortOptions": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+         ]
+        }
+       }
+      }
+     },
+     {
+      "value": "minimax/MiniMax-M3#none-thinking",
+      "name": "MiniMax-M3",
+      "description": "MiniMax",
+      "_meta": {
+       "minimax-code/model": {
+        "providerId": "minimax",
+        "modelId": "MiniMax-M3",
+        "providerName": "MiniMax",
+        "variant": "",
+        "contextLimit": 512000,
+        "contextWindowOptions": [
+         512000,
+         1000000
+        ],
+        "thinking": {
+         "mode": "switchable"
+        }
+       }
+      }
+     },
+     {
+      "value": "minimax/MiniMax-M3#thinking",
+      "name": "MiniMax-M3 · thinking",
+      "description": "MiniMax",
+      "_meta": {
+       "minimax-code/model": {
+        "providerId": "minimax",
+        "modelId": "MiniMax-M3",
+        "providerName": "MiniMax",
+        "variant": "thinking",
+        "contextLimit": 512000,
+        "contextWindowOptions": [
+         512000,
+         1000000
+        ],
+        "thinking": {
+         "mode": "switchable"
+        }
+       }
+      }
+     },
+     {
+      "value": "minimax/MiniMax-M3.1-Flash",
+      "name": "M3.1-Flash",
+      "description": "MiniMax · efforts: low/medium/high/xhigh/max",
+      "_meta": {
+       "minimax-code/model": {
+        "providerId": "minimax",
+        "modelId": "MiniMax-M3.1-Flash",
+        "providerName": "MiniMax",
+        "variant": "thinking",
+        "contextLimit": 512000,
+        "contextWindowOptions": [
+         512000,
+         1000000
+        ],
+        "thinking": {
+         "mode": "forced_on",
+         "defaultEffort": "high",
+         "effortOptions": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+         ]
+        }
+       }
+      }
+     }
+    ]
+   },
+   {
+    "type": "select",
+    "id": "thinkingEffort",
+    "name": "Thinking effort",
+    "description": "Controls the reasoning effort for the selected model in this Session.",
+    "category": "thought_level",
+    "currentValue": "high",
+    "options": [
+     {
+      "value": "low",
+      "name": "Low"
+     },
+     {
+      "value": "medium",
+      "name": "Medium"
+     },
+     {
+      "value": "high",
+      "name": "High"
+     },
+     {
+      "value": "xhigh",
+      "name": "Xhigh"
+     },
+     {
+      "value": "max",
+      "name": "Max"
+     }
+    ]
+   },
+   {
+    "type": "select",
+    "id": "contextWindow",
+    "name": "Context window",
+    "description": "Sets the context window for the selected model in this Session.",
+    "category": "model_config",
+    "currentValue": "512000",
+    "options": [
+     {
+      "value": "512000",
+      "name": "512K"
+     },
+     {
+      "value": "1000000",
+      "name": "1M"
+     }
+    ]
+   }
+  ]
+ },
+ "set_m4": {
+  "configOptions": [
+   {
+    "type": "select",
+    "id": "permissionMode",
+    "name": "Permission mode",
+    "description": "Controls how MiniMax Code handles tool permission requests in this process.",
+    "category": "_permission",
+    "currentValue": "auto",
+    "options": [
+     {
+      "value": "default",
+      "name": "Ask"
+     },
+     {
+      "value": "auto",
+      "name": "Auto"
+     },
+     {
+      "value": "bypassPermissions",
+      "name": "Full access"
+     }
+    ],
+    "_meta": {
+     "minimax-code/scope": "process"
+    }
+   },
+   {
+    "type": "select",
+    "id": "model",
+    "name": "Model",
+    "description": "Selects the model used by subsequent turns in this Session.",
+    "category": "model",
+    "currentValue": "minimax/MiniMax-M4",
+    "options": [
+     {
+      "value": "minimax/MiniMax-M4",
+      "name": "M4",
+      "description": "MiniMax · efforts: low/medium/high/xhigh/max",
+      "_meta": {
+       "minimax-code/model": {
+        "providerId": "minimax",
+        "modelId": "MiniMax-M4",
+        "providerName": "MiniMax",
+        "variant": "thinking",
+        "contextLimit": 400000,
+        "contextWindowOptions": [
+         400000,
+         1000000
+        ],
+        "thinking": {
+         "mode": "forced_on",
+         "defaultEffort": "high",
+         "effortOptions": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+         ]
+        }
+       }
+      }
+     },
+     {
+      "value": "minimax/MiniMax-M3#none-thinking",
+      "name": "MiniMax-M3",
+      "description": "MiniMax",
+      "_meta": {
+       "minimax-code/model": {
+        "providerId": "minimax",
+        "modelId": "MiniMax-M3",
+        "providerName": "MiniMax",
+        "variant": "",
+        "contextLimit": 512000,
+        "contextWindowOptions": [
+         512000,
+         1000000
+        ],
+        "thinking": {
+         "mode": "switchable"
+        }
+       }
+      }
+     },
+     {
+      "value": "minimax/MiniMax-M3#thinking",
+      "name": "MiniMax-M3 · thinking",
+      "description": "MiniMax",
+      "_meta": {
+       "minimax-code/model": {
+        "providerId": "minimax",
+        "modelId": "MiniMax-M3",
+        "providerName": "MiniMax",
+        "variant": "thinking",
+        "contextLimit": 512000,
+        "contextWindowOptions": [
+         512000,
+         1000000
+        ],
+        "thinking": {
+         "mode": "switchable"
+        }
+       }
+      }
+     },
+     {
+      "value": "minimax/MiniMax-M3.1-Flash",
+      "name": "M3.1-Flash",
+      "description": "MiniMax · efforts: low/medium/high/xhigh/max",
+      "_meta": {
+       "minimax-code/model": {
+        "providerId": "minimax",
+        "modelId": "MiniMax-M3.1-Flash",
+        "providerName": "MiniMax",
+        "variant": "thinking",
+        "contextLimit": 512000,
+        "contextWindowOptions": [
+         512000,
+         1000000
+        ],
+        "thinking": {
+         "mode": "forced_on",
+         "defaultEffort": "high",
+         "effortOptions": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+         ]
+        }
+       }
+      }
+     }
+    ]
+   },
+   {
+    "type": "select",
+    "id": "thinkingEffort",
+    "name": "Thinking effort",
+    "description": "Controls the reasoning effort for the selected model in this Session.",
+    "category": "thought_level",
+    "currentValue": "high",
+    "options": [
+     {
+      "value": "low",
+      "name": "Low"
+     },
+     {
+      "value": "medium",
+      "name": "Medium"
+     },
+     {
+      "value": "high",
+      "name": "High"
+     },
+     {
+      "value": "xhigh",
+      "name": "Xhigh"
+     },
+     {
+      "value": "max",
+      "name": "Max"
+     }
+    ]
+   },
+   {
+    "type": "select",
+    "id": "contextWindow",
+    "name": "Context window",
+    "description": "Sets the context window for the selected model in this Session.",
+    "category": "model_config",
+    "currentValue": "400000",
+    "options": [
+     {
+      "value": "400000",
+      "name": "400K"
+     },
+     {
+      "value": "1000000",
+      "name": "1M"
+     }
+    ]
+   }
+  ]
+ },
+ "set_low": {
+  "configOptions": [
+   {
+    "type": "select",
+    "id": "permissionMode",
+    "name": "Permission mode",
+    "description": "Controls how MiniMax Code handles tool permission requests in this process.",
+    "category": "_permission",
+    "currentValue": "auto",
+    "options": [
+     {
+      "value": "default",
+      "name": "Ask"
+     },
+     {
+      "value": "auto",
+      "name": "Auto"
+     },
+     {
+      "value": "bypassPermissions",
+      "name": "Full access"
+     }
+    ],
+    "_meta": {
+     "minimax-code/scope": "process"
+    }
+   },
+   {
+    "type": "select",
+    "id": "model",
+    "name": "Model",
+    "description": "Selects the model used by subsequent turns in this Session.",
+    "category": "model",
+    "currentValue": "minimax/MiniMax-M4",
+    "options": [
+     {
+      "value": "minimax/MiniMax-M4",
+      "name": "M4",
+      "description": "MiniMax · efforts: low/medium/high/xhigh/max",
+      "_meta": {
+       "minimax-code/model": {
+        "providerId": "minimax",
+        "modelId": "MiniMax-M4",
+        "providerName": "MiniMax",
+        "variant": "thinking",
+        "contextLimit": 400000,
+        "contextWindowOptions": [
+         400000,
+         1000000
+        ],
+        "thinking": {
+         "mode": "forced_on",
+         "defaultEffort": "high",
+         "effortOptions": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+         ]
+        }
+       }
+      }
+     },
+     {
+      "value": "minimax/MiniMax-M3#none-thinking",
+      "name": "MiniMax-M3",
+      "description": "MiniMax",
+      "_meta": {
+       "minimax-code/model": {
+        "providerId": "minimax",
+        "modelId": "MiniMax-M3",
+        "providerName": "MiniMax",
+        "variant": "",
+        "contextLimit": 512000,
+        "contextWindowOptions": [
+         512000,
+         1000000
+        ],
+        "thinking": {
+         "mode": "switchable"
+        }
+       }
+      }
+     },
+     {
+      "value": "minimax/MiniMax-M3#thinking",
+      "name": "MiniMax-M3 · thinking",
+      "description": "MiniMax",
+      "_meta": {
+       "minimax-code/model": {
+        "providerId": "minimax",
+        "modelId": "MiniMax-M3",
+        "providerName": "MiniMax",
+        "variant": "thinking",
+        "contextLimit": 512000,
+        "contextWindowOptions": [
+         512000,
+         1000000
+        ],
+        "thinking": {
+         "mode": "switchable"
+        }
+       }
+      }
+     },
+     {
+      "value": "minimax/MiniMax-M3.1-Flash",
+      "name": "M3.1-Flash",
+      "description": "MiniMax · efforts: low/medium/high/xhigh/max",
+      "_meta": {
+       "minimax-code/model": {
+        "providerId": "minimax",
+        "modelId": "MiniMax-M3.1-Flash",
+        "providerName": "MiniMax",
+        "variant": "thinking",
+        "contextLimit": 512000,
+        "contextWindowOptions": [
+         512000,
+         1000000
+        ],
+        "thinking": {
+         "mode": "forced_on",
+         "defaultEffort": "high",
+         "effortOptions": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+         ]
+        }
+       }
+      }
+     }
+    ]
+   },
+   {
+    "type": "select",
+    "id": "thinkingEffort",
+    "name": "Thinking effort",
+    "description": "Controls the reasoning effort for the selected model in this Session.",
+    "category": "thought_level",
+    "currentValue": "low",
+    "options": [
+     {
+      "value": "low",
+      "name": "Low"
+     },
+     {
+      "value": "medium",
+      "name": "Medium"
+     },
+     {
+      "value": "high",
+      "name": "High"
+     },
+     {
+      "value": "xhigh",
+      "name": "Xhigh"
+     },
+     {
+      "value": "max",
+      "name": "Max"
+     }
+    ]
+   },
+   {
+    "type": "select",
+    "id": "contextWindow",
+    "name": "Context window",
+    "description": "Sets the context window for the selected model in this Session.",
+    "category": "model_config",
+    "currentValue": "400000",
+    "options": [
+     {
+      "value": "400000",
+      "name": "400K"
+     },
+     {
+      "value": "1000000",
+      "name": "1M"
+     }
+    ]
+   }
+  ]
+ }
+}

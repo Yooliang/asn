@@ -1,4 +1,5 @@
 use super::*;
+use super::grok_effort_6998_it::set_effort_blocking;
 
 #[tokio::test]
 async fn acp_只有_resume_和選項的程式_1917_換得了型號_重開後接回同一段對話和型號() {
@@ -34,6 +35,26 @@ async fn acp_送了換型號_1917_程式說還是舊的_不算成功() {
     let e = set_model_blocking(&admin, "Deep", "deepseek-v4-pro").await.unwrap_err();
     assert!(e.contains("deepseek-v4-flash"), "{e}");
     assert_eq!(admin.info("Deep").unwrap()["model"], json!("deepseek-v4-flash"));
+}
+
+#[tokio::test]
+async fn acp_同一份選項裡的思考強度_1917_調得動_換型號和重開後還是這一檔() {
+    let state = tempfile::tempdir().unwrap();
+    let agent = worker("Deep", "acp", json!({"args": [fake("fake-acp-options.mjs")], "roster_engine": "deepseek"}));
+    let mut h = eh(Some(json!([agent])), &[("FAKE_ACP_STATE", &state.path().display().to_string())], "acp", &[]).await;
+    h.put_pull(to_agent(1, "Deep", "one")).await;
+    h.wait("回覆1", |h| h.fr.sent().len() == 1).await;
+    let admin = ByShown(h.set.acp_admin().unwrap());
+    let shown = |a: &ByShown| { let v = a.info("Deep").unwrap(); (v["effort"].clone(), v["efforts"].clone()) };
+    assert_eq!(shown(&admin), (json!("high"), json!(["off", "low", "high", "max"])));
+    assert_eq!(set_effort_blocking(&admin, "Deep", "low").await.unwrap()["effort"], "low");
+    set_model_blocking(&admin, "Deep", "deepseek-v4-pro").await.unwrap();
+    assert_eq!(shown(&admin).0, "low");
+    h.restart().await;
+    h.put_pull(to_agent(2, "Deep", "two")).await;
+    h.wait("回覆2", |h| h.fr.sent().len() == 2).await;
+    let admin = ByShown(h.set.acp_admin().unwrap());
+    assert_eq!(shown(&admin).0, "low", "接回對話時照程式說的");
 }
 
 async fn dsh() -> (EH, tempfile::TempDir) {

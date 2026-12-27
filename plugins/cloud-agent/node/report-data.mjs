@@ -21,10 +21,19 @@ export function change(name, edit) {
   writeAtomic(reportFile, JSON.stringify(all))
 }
 
-export function noteUsage(name, { model, contextUsed, contextLimit, session, tokens, compact }, now = Date.now()) {
+export function moveReport(from, to) {
+  const all = readAll()
+  if (!all[from]) return
+  const { [from]: mine, ...rest } = all
+  writeAtomic(reportFile, JSON.stringify({ ...rest, [to]: mine }))
+}
+
+export function noteUsage(name, { model, contextUsed, contextLimit, session, tokens, compact, cwd, startedAt }, now = Date.now()) {
   change(name, old => {
     const next = { ...old, at: now }
     if (model) next.model = String(model).slice(0, 60)
+    if (cwd) next.cwd = String(cwd).slice(0, 260)
+    if (Number.isFinite(startedAt)) next.started_at = startedAt
     if (contextUsed !== undefined) next.context_used = whole(contextUsed, COUNT_MAX)
     if (contextLimit !== undefined) next.context_limit = whole(contextLimit, COUNT_MAX) || null
     if (session && tokens) {

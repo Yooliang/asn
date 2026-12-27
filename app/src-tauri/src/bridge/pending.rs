@@ -103,7 +103,7 @@ fn num(v: &Value) -> Option<u64> {
     v.as_u64().or_else(|| v.as_f64().filter(|f| f.is_finite() && *f >= 0.0).map(|f| f as u64))
 }
 
-fn from_record(r: &Value) -> Option<Pending> {
+pub fn from_record(r: &Value) -> Option<Pending> {
     let s = |k: &str| r.get(k).and_then(Value::as_str);
     let id = s("id")?;
     let target = s("target")?;

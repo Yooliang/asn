@@ -8,8 +8,10 @@ pub mod acp_admin;
 pub mod acp_agy;
 pub mod acp_aside;
 pub mod acp_approvals;
+pub mod acp_board;
 pub mod acp_client;
 pub mod acp_config;
+pub mod acp_effort;
 pub mod agy_quiet;
 pub mod acp_models;
 pub mod acp_policy;
@@ -31,6 +33,8 @@ pub mod pi_control;
 #[allow(dead_code)]
 pub mod pi_adopt;
 pub mod pi_args;
+pub mod grok_args;
+pub mod grok_seen;
 pub mod pi_session;
 pub mod rpc;
 #[cfg(test)]
@@ -85,6 +89,7 @@ pub enum EngineEvent {
     Reply { from: String, text: String, mail_id: Option<String> },
     Later { from: String, id: String, text: String },
     Timer { task: String, asked_by: Option<String> },
+    Owing { worker_id: String, mails: Vec<(String, Vec<String>)> },
     RosterChanged(&'static str),
     RosterRefreshed,
     Replied(String),

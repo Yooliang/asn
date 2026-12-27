@@ -92,6 +92,14 @@ test('廠商標誌：gemini／codex／acp 有各自的圖，不認得的用通�
   assert.equal(engineLabel('asn'), 'ASN')
 })
 
+test('名單：後台帶的 pi 登入方式留在好友上，沒帶就沒有這個鍵（#1917）', () => {
+  const pi = (id, extra = {}) => ({ name: id, status: 'idle', cwd_label: '', engine: 'pi', model: 'xai/grok-4', ...extra })
+  const f = buildFriends([withCodes({ id: 'w', name: '工作機', kind: 'claude', agents: [pi('甲', { pi_auth: 'oauth' }), pi('乙')] })], { selfNode: 'self' })
+  const pis = f.filter(x => x.engine === 'pi')
+  assert.deepEqual(pis.map(x => x.piAuth ?? null).sort(), [null, 'oauth'].sort())
+  assert.equal(pis.filter(x => 'piAuth' in x).length, 1)
+})
+
 test('名單：後台帶的 model 會留在好友上（pi 夥伴靠它顯示背後模型的廠商）；沒帶或空白就沒有這個鍵', async () => {
   const members = [withCodes({ id: 'w02', name: '工作機', kind: 'claude', agents: [
     { name: '派', status: 'idle', cwd_label: null, engine: 'pi', detail: null, model: ' anthropic/claude-sonnet-4 ' },

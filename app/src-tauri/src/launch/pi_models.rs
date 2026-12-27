@@ -20,7 +20,7 @@ fn store<T>(slot: &Mutex<Option<(Instant, T)>>, v: T) {
 const LIST_TIMEOUT_SECS: u64 = 10;
 const MAX_MODELS: usize = 300;
 const READ_MAX: usize = 5_000;
-pub const KNOWN_PROVIDERS: [&str; 8] = ["anthropic", "openai-codex", "openai", "xai", "google", "deepseek", "minimax", "qwen"];
+pub const KNOWN_PROVIDERS: [&str; 9] = ["anthropic", "openai-codex", "openai", "xai", "google", "google-ai-ultra", "deepseek", "minimax", "qwen"];
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct PiModel {
@@ -96,6 +96,53 @@ pub fn parse_auth(text: &str) -> &'static str {
     }
 }
 
+pub fn auth_type_of(text: &str) -> Option<&'static str> {
+    let v = text.lines().find_map(|l| serde_json::from_str::<Value>(l.trim()).ok())?;
+    ["oauth", "api_key"].into_iter().find(|k| v.get("authType").and_then(Value::as_str) == Some(k))
+}
+
+const AUTH_KIND_TTL: Duration = Duration::from_secs(600);
+const AUTH_ASK_AGAIN: Duration = Duration::from_secs(60);
+
+const AUTH_ASK_MAX: usize = 32;
+
+#[derive(Clone, PartialEq, Eq, Hash)]
+pub(crate) struct ProviderId(String);
+
+type AuthKinds = HashMap<ProviderId, (Instant, Option<&'static str>)>;
+static AUTH_KINDS_SEEN: Mutex<Option<AuthKinds>> = Mutex::new(None);
+
+pub(crate) fn auth_kind_with(seen: &'static Mutex<Option<AuthKinds>>, provider: &str, now: Instant, ask: impl FnOnce(&str) -> Option<&'static str> + Send + 'static, spawn: &dyn Fn(Job)) -> Option<&'static str> {
+    let provider = Some(provider.to_ascii_lowercase()).filter(|p| safe_name(p) && !p.contains('/')).map(ProviderId)?;
+    let known = {
+        let mut g = seen.lock().unwrap_or_else(|e| e.into_inner());
+        let all = g.get_or_insert_with(HashMap::new);
+        let known = all.get(&provider).copied();
+        if known.is_none() && all.len() >= AUTH_ASK_MAX {
+            return None;
+        }
+        let keep = |(at, kind): (Instant, Option<&str>)| now.saturating_duration_since(at) < if kind.is_some() { AUTH_KIND_TTL } else { AUTH_ASK_AGAIN };
+        if known.is_some_and(keep) {
+            return known.and_then(|(_, kind)| kind);
+        }
+        let last = known.and_then(|(_, kind)| kind);
+        all.insert(provider.clone(), (now, last));
+        last
+    };
+    spawn(Box::new(move || {
+        let kind = ask(&provider.0);
+        seen.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(HashMap::new).insert(provider, (Instant::now(), kind));
+    }));
+    known
+}
+
+pub fn auth_kind(provider: &str) -> Option<&'static str> {
+    let ask = |p: &str| super::pi_setup::run_pi(&["auth", "check", "--provider", p, "--json", "--no-refresh"], LIST_TIMEOUT_SECS).ok().and_then(|(_, out)| auth_type_of(&out));
+    auth_kind_with(&AUTH_KINDS_SEEN, provider, Instant::now(), ask, &|job| {
+        std::thread::spawn(job);
+    })
+}
+
 pub const SUMMARY_TTL: Duration = Duration::from_secs(600);
 static SUMMARY_CACHE: Mutex<Option<(Instant, Vec<PiModel>)>> = Mutex::new(None);
 pub const SUMMARY_MAX: usize = 200;
@@ -156,15 +203,21 @@ pub fn models_real(force: bool) -> Vec<PiModel> {
     }
 }
 
-fn check_one(p: &'static str) -> Value {
-    let state = match super::pi_setup::run_pi(&["auth", "check", "--provider", p, "--json", "--no-refresh"], LIST_TIMEOUT_SECS) {
-        Ok((_, out)) => parse_auth(&out),
-        Err(_) => "unknown",
-    };
-    json!({ "provider": p, "state": state })
+fn provider_row(p: &str, out: &str) -> Value {
+    let mut row = json!({ "provider": p, "state": parse_auth(out) });
+    if let Some(auth) = auth_type_of(out) {
+        row["auth"] = json!(auth);
+    }
+    row
 }
 
-/// 8 個提供者同時查（各自一條執行緒，單一逾時 10 秒，整體最多約 10 秒），順序照 KNOWN_PROVIDERS
+fn check_one(p: &'static str) -> Value {
+    match super::pi_setup::run_pi(&["auth", "check", "--provider", p, "--json", "--no-refresh"], LIST_TIMEOUT_SECS) {
+        Ok((_, out)) => provider_row(p, &out),
+        Err(_) => json!({ "provider": p, "state": "unknown" }),
+    }
+}
+
 pub fn providers_real(force: bool) -> Value {
     if !force {
         if let Some(v) = fresh(&PROVIDERS_CACHE, Instant::now()) {
@@ -184,6 +237,15 @@ pub fn providers_real(force: bool) -> Value {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn 登入狀態_1917_帶出是帳號登入還是金鑰_舊版_pi_沒說就不帶() {
+        let row = |out: &str| super::provider_row("meta", out);
+        assert_eq!(row(r#"{"status":"ready","provider":"meta","authType":"oauth"}"#), serde_json::json!({ "provider": "meta", "state": "ready", "auth": "oauth" }));
+        assert_eq!(row(r#"{"status":"ready","provider":"meta","authType":"api_key"}"#)["auth"], "api_key");
+        assert_eq!(row(r#"{"status":"not_ready","provider":"meta","reason":"credentials_not_configured"}"#), serde_json::json!({ "provider": "meta", "state": "not_ready" }));
+        assert_eq!(row(r#"{"status":"ready","provider":"meta"}"#), serde_json::json!({ "provider": "meta", "state": "ready" }));
+    }
+
     #[test]
     fn 摘要的模型清單_只讀快取不等_過期才在背景重查一次_同時只跑一個_第一次先不帶() {
         use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -304,6 +366,43 @@ deepseek      deepseek-v4-pro             1M       384K     yes       no    \n";
         assert_eq!(parse_auth(r#"{"status":"not_ready","provider":"qwen","reason":"provider_not_found"}"#), "missing");
         assert_eq!(parse_auth("garbage"), "unknown");
         assert_eq!(parse_auth(""), "unknown");
+    }
+
+    #[test]
+    fn _1917_登入方式_真的_pi_1_12_0_的輸出_帳號和金鑰分得開_沒登入或不認得就不說() {
+        assert_eq!(auth_type_of(r#"{"status":"ready","provider":"xai","authType":"oauth"}"#), Some("oauth"));
+        assert_eq!(auth_type_of(r#"{"status":"ready","provider":"xai","authType":"api_key"}"#), Some("api_key"));
+        for none in [r#"{"status":"not_ready","provider":"xai","reason":"credentials_not_configured"}"#, r#"{"status":"ready","provider":"xai"}"#, r#"{"status":"ready","authType":"別的"}"#, "garbage", ""] {
+            assert_eq!(auth_type_of(none), None, "{none}");
+        }
+    }
+
+    #[test]
+    fn _1917_登入方式_背景問_問到以前不說_十分鐘內不重問_重問時先沿用上次的() {
+        static SEEN: Mutex<Option<AuthKinds>> = Mutex::new(None);
+        let jobs: std::cell::RefCell<Vec<Job>> = Default::default();
+        let keep = |job: Job| jobs.borrow_mut().push(job);
+        let run = || jobs.borrow_mut().drain(..).map(|job| job()).count();
+        let t0 = Instant::now();
+        assert_eq!(auth_kind_with(&SEEN, "xai", t0, |_| Some("oauth"), &keep), None);
+        assert_eq!(auth_kind_with(&SEEN, "xai", t0, |_| panic!("還在問就不再問"), &keep), None);
+        assert_eq!(run(), 1);
+        assert_eq!(auth_kind_with(&SEEN, "XAI", Instant::now(), |_| panic!("剛問過"), &keep), Some("oauth"));
+        let later = Instant::now() + AUTH_KIND_TTL;
+        assert_eq!(auth_kind_with(&SEEN, "xai", later, |_| None, &keep), Some("oauth"));
+        assert_eq!(run(), 1);
+        assert_eq!(auth_kind_with(&SEEN, "xai", Instant::now(), |_| panic!("一分鐘內不再問"), &keep), None, "登出了就不再說是帳號");
+        for bad in ["", "--resume", "a b", "別家", "a/b"] {
+            assert_eq!(auth_kind_with(&SEEN, bad, t0, |_| panic!("不當參數送"), &keep), None, "{bad}");
+        }
+        assert!(jobs.borrow().is_empty());
+        assert_eq!(auth_kind_with(&SEEN, "meta", t0, |p| (p == "meta").then_some("api_key"), &keep), None);
+        run();
+        assert_eq!(auth_kind_with(&SEEN, "meta", Instant::now(), |_| panic!("剛問過"), &keep), Some("api_key"), "哪一家都問得到，不只 Grok");
+        for i in 0..100 {
+            auth_kind_with(&SEEN, &format!("p{i}"), t0, |_| None, &keep);
+        }
+        assert_eq!(jobs.borrow().len(), AUTH_ASK_MAX - 2, "亂填的提供者再多也只問這麼多家");
     }
 
     /// 真的跑這台的 pi（需要有裝 pi）：cargo test -- --ignored 才會跑

@@ -4,12 +4,14 @@ import { t } from '../i18n/t.mjs'
 export const MODEL_CATALOG = [
   { id: 'claude', toolId: 'claude', profileId: 'claude', label: 'Claude', mode: 'window', modeLabel: '開在 ASN 終端，可以收發信', channels: { term: { status: 'window', why: '開在 ASN 終端，靠 ASN 外掛收發信' }, acp: { status: 'no', why: 'Claude 不支援' }, pi: { status: 'untested', why: 'pi 可以用 Claude 訂閱登入' } } },
   { id: 'codex', toolId: 'codex', profileId: 'codex', label: 'Codex', mode: 'window', modeLabel: '開在 ASN 終端', channels: { term: { status: 'window', why: '開在 ASN 終端' }, acp: { status: 'no', why: 'Codex 不支援' }, pi: { status: 'untested', why: 'pi 有 openai-codex 提供者' } } },
-  { id: 'gemini', toolId: 'agy', profileId: 'gemini', label: 'Gemini', mode: 'background', modeLabel: '沒有畫面，收到信才起來', channels: { term: { status: 'noinbox', why: '可以開在 ASN 終端，但收不到信' }, acp: { status: 'ok', why: '沒有畫面，可以收發信' }, pi: { status: 'no', why: 'pi 不支援 Gemini 訂閱登入' } } },
+  { id: 'gemini', toolId: 'agy', profileId: 'gemini', label: 'Gemini', mode: 'background', modeLabel: '沒有畫面，收到信才起來', channels: { term: { status: 'noinbox', why: '可以開在 ASN 終端，但收不到信' }, acp: { status: 'ok', why: '沒有畫面，可以收發信' }, pi: { status: 'untested', why: 'pi 可以用 Google AI Ultra 訂閱或 Gemini 金鑰' } } },
   { id: 'grok', toolId: 'grok', profileId: 'grok', label: 'Grok', mode: 'background', modeLabel: '沒有畫面，收到信才起來', channels: { term: { status: 'noinbox', why: '可以開在 ASN 終端，但收不到信' }, acp: { status: 'ok', why: '沒有畫面，可以收發信' }, pi: { status: 'untested', why: 'pi 有 xai 提供者' } } },
   { id: 'deepseek', toolId: 'dsh', profileId: 'deepseek', label: 'DeepSeek', mode: 'background', modeLabel: t('launch.own_mode'), channelOnly: true, channels: { term: { status: 'no', why: t('launch.own_no_term') }, acp: { status: 'ok', why: t('launch.own_background') }, pi: { status: 'ok', why: t('launch.own_or_pi') } } },
   { id: 'minimax', toolId: 'mcode', profileId: 'minimax', label: 'MiniMax', mode: 'background', modeLabel: t('launch.own_mode'), channelOnly: true, channels: { term: { status: 'no', why: t('launch.own_no_term') }, acp: { status: 'ok', why: t('launch.own_background') }, pi: { status: 'ok', why: t('launch.own_or_pi') } } },
   { id: 'pi', toolId: 'pi', profileId: 'pi', label: 'pi', mode: 'window', modeLabel: '開在 ASN 終端', foregroundOnly: true, channelOnly: true, channels: { term: { status: 'window', why: '開在 ASN 終端，靠 pi 擴充收發信' }, acp: { status: 'no', why: 'pi 不支援' }, pi: { status: 'ok', why: '可以切換提供者和模型' } } },
 ]
+
+export const catalogLabel = id => MODEL_CATALOG.find(m => m.id === id)?.label ?? id
 
 export const isTermProfile = p => p?.mode === 'term' || (typeof p?.id === 'string' && MODEL_CATALOG.some(m => p.id === `${m.id}-term`))
 
@@ -116,14 +118,13 @@ export function switchModelsFor(engine, { piModels = null } = {}) {
 /**
  * 開新夥伴第 2 頁「型號」（#539 之四、#2355）：選完廠牌與運行後，這家有清單才出現（預設＝不指定，照原本的開法）。
  * 只有開在這台電腦才能選（別台要改後台開窗表，是 #2355 P4）；呼叫端自己判斷是不是這台，這裡不看。
- * Claude 只在開成視窗時帶 --model，清單是別名；Gemini 只在內建通道時記下型號，清單向本機讀。
+ * Claude 只在開成視窗時帶 --model，清單是別名。
  * 跟後端 launch_model_plan（launch/local.rs）同一個判斷：內建通道（背景）照記；開成視窗只認 profile 明寫 engine "claude" 或 "codex"，
  * 沒寫 engine 的自訂 profile 後端會回錯誤，所以不出下拉，改寫一句說明。
  * Codex（#2353 第④階段）：只有本機對話框有下拉（remote 為 true 時回沒有）；型號只在建新對話時套用，接舊對話時後端不套用並在開窗結果說明。engine＝這次要用的 profile 的 engine（partner-launch-ui.mjs 的 localProfileEngine）。
  * 回 { show, kind: 'aliases'|'list'|'', vendor, models, note }；kind 'list' 的清單要向本機讀（vendor 是 agent_models 的廠牌），models 先給空的。
  */
-export const LAUNCH_MODEL_RUN = { claude: 'term', codex: 'term', gemini: 'acp' }
-/** 只有開在這台電腦才能選型號的廠牌（別台的後端還不收這家的型號：#2353 第④階段 Codex 先只開本機對話框） */
+export const LAUNCH_MODEL_RUN = { claude: 'term', codex: 'term', gemini: 'acp', grok: 'acp', minimax: 'acp' }
 const LOCAL_ONLY_VENDORS = ['codex']
 export const NO_ENGINE_NOTE = '這個啟動設定沒有寫明是哪一家，不能指定型號'
 // 視窗開法只認 profile 明寫 engine 與這一家同名（claude→claude、codex→codex），背景（內建通道）不看

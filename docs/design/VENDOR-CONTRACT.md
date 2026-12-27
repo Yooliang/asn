@@ -137,7 +137,7 @@ Muse 有兩種，用引擎名分，不靠猜：
 | `deepseek` | DeepSeek |
 | `minimax`、`minimax-cn`（中國版） | MiniMax |
 | `anthropic` | 不算。pi 自己寫明：用 Claude 訂閱登入時扣的是加購用量，不是方案額度。算進去會把還能用的夥伴講成額度用完 |
-| `xai` | 先不算。用帳號登入扣訂閱，用金鑰不扣，只看提供者分不出來。做法見下面的 `authType` |
+| `xai` | 用帳號登入的算 Grok，用金鑰或問不到的不算。見下面的 `authType` |
 | `google-ai-ultra` | 不算。用的是 pi 專用的每月額度，跟 Gemini 自己的程式分開 |
 | `meta` | 不算。帳號登入用 Muse 訂閱，金鑰另外計費；就算是帳號登入，也還沒查到跟 Muse Code 是不是同一份額度 |
 | 其他（`openai`、`google`、`openrouter`…） | 都不算，可能是金鑰也可能是訂閱，不猜 |
@@ -149,12 +149,12 @@ Claude 那一列的依據：npm 套件 `@earendil-works/pi-coding-agent` 1.12.0 
 | | 內容 | 誰 |
 |---|---|---|
 | 讀 | `pi auth check --provider <提供者> --json` 的 `authType`。電腦端 `launch/pi_models.rs` 的 `auth_type_of`，查提供者狀態的那一列多帶 `auth`；畫面用 `pi-models.mjs` 的 `providerAuth` | Muse 那條已經寫好，不要再寫一份 |
-| 帶到夥伴身上 | 名單上經 pi 的夥伴多一個欄位 `pi_auth`，後台存下並帶回，別台也看得到 | Grok 那條，資料庫檔用 `20261228130000_partner_pi_auth.sql` |
+| 帶到夥伴身上 | 名單上經 pi 的夥伴多一個欄位 `pi_auth`，後台存下並帶回，別台也看得到 | Grok 那條已經寫好：電腦端 `auth_kind` 在背景問、十分鐘內沿用，資料庫檔 `20261228130000_partner_pi_auth.sql` |
 
 - 值是 `oauth`（帳號）或 `api_key`（金鑰）；兩種都有時 pi 先用帳號，照它回的寫。問不到就不帶，不猜。
 - 不帶 `--credentials`，不讀憑證檔。
 - 算帳號時，`accountVendorOf` 和後台 `partner_account` 一起改：`xai` 而且 `pi_auth` 是 `oauth` 才算 Grok。`meta` 有了 `pi_auth` 也先不算，只拿來在別台寫明是訂閱還是另外計費。案例加進 `partner-account.json`。
-- 「xai 用帳號登入就扣訂閱」是 pi 文件的說法，有一個外部的反例，沒有真的對過。接的時候能用真帳號對一次最好；對不了就在 `why` 照實寫。
+- 「xai 用帳號登入就扣訂閱」是 pi 文件的說法，有一個外部的反例，沒有真的對過。用 pi 1.12.0 試過，帳號和金鑰都回得對；扣款沒有真的訂閱帳號可對，`grok.json` 的 `why` 照實寫了。
 
 pi 自己另外登入，看不出登入的是哪個帳號。所以這一家只有一個帳號、而且那台對得到它時才算；有兩個以上就不算。要更準，得由 pi 回報登入的帳號。
 
@@ -266,7 +266,9 @@ Claude 的接手（`takeover.rs`）有自己的登記檔可以對，不走這一
 | 5 | `20261228100000_partner_op_interrupt.sql` | Gemini、Grok | 收 `interrupt`、`new_chat` |
 | 6 | `20261228110000_cloud_partner_ops.sql` | Claude（雲端） | 雲端夥伴收得到改名與詳情 |
 | 7 | `20261228120000_cloud_claim_gemini.sql` | Gemini | 雲端代理登入時能自報 Gemini |
+| 8 | `20261228130000_partner_pi_auth.sql` | Grok | 名單多一欄 `pi_auth`，經 pi 的 Grok 用帳號登入才算訂閱帳號 |
 
+- 第 8 支在現有的 `asn_relay_roster`、`asn_relay_list` 裡各換一小段，並換掉第 1 支的 `partner_account`，所以要排在第 1 支、#6355、#7107 之後；那幾支後套會把這一欄蓋掉，套完再重套一次就好。
 - 第 7 支改 `relay.device_codes` 的兩個廠牌限制、`asn_device_code_start` 和 `asn_device_code_approve`，上面幾支都不碰。後台的 `BIND_VENDORS` 要一起放行，只改一邊會紅。先套它，再部署後台和官網文件。
 - 第 3、5、6 支都在改同一支函式 `asn_relay_partner_op`，做法是在現有的函式裡換掉一小段，所以三支疊得起來。
 - **#7049 的 `20261224174500_partner_op_effort.sql` 要排在這三支之前。** 它整支重寫同一支函式，後套會把上面三支，還有主線已經有的 `20261226496000_partner_op_pi_model.sql` 一起蓋掉，套的當下不會報錯。如果它晚到，套完它之後把這四支照順序再套一次；重套沒有害處。
@@ -276,7 +278,7 @@ Claude 的接手（`takeover.rs`）有自己的登記檔可以對，不走這一
 - #7107 的 `20261224475000_roster_progress_at.sql` 要在 #6355 之後，跟上面七支不碰同一支函式。
 - 後台程式改到的有 `partner_ops.ts`（操作名單）、`asn_presence.ts`（雲端夥伴的能力）、`launch.ts`（哪幾家能選型號）。先部署後台、還沒套資料庫的話，叫停和雲端夥伴的能力會被資料庫退回。
 - 雲端夥伴那一支多一步：先套第 6 支，再部署後台，**最後才更新雲端代理範本**。範本先更新的話，雲端夥伴回報的能力整包會被後台退回。
-- 要退回時順序相反：先退雲端代理範本，再退後台程式，最後從第 7 支往回套 `supabase/rollback/` 的回復檔。
+- 要退回時順序相反：先退雲端代理範本，再退後台程式，最後從第 8 支往回套 `supabase/rollback/` 的回復檔。
 - 再加資料庫檔之前，先看這張表和各條分支用過的號，選一個沒人用的，加進表裡。
 
 ## 規矩

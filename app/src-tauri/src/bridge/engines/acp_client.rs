@@ -10,6 +10,8 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use super::acp_aside::{Aside, Talk};
+use super::acp_board::{Board, Live};
+use super::acp_effort::{effort_of, Effort, NO_EFFORT};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ContextRead {
@@ -41,6 +43,9 @@ pub struct AcpClient {
     chunks: Arc<Mutex<SessionIdTable<Talk>>>,
     main: Arc<Mutex<String>>,
     usage: Arc<Mutex<SessionIdTable<ContextRead>>>,
+    effort: Arc<Mutex<SessionIdTable<Effort>>>,
+    turns: Mutex<turn_usage::TurnUsage>,
+    board: Arc<Mutex<Board>>,
 }
 
 const MAX_TOKENS: f64 = 9_007_199_254_740_992.0;
@@ -77,6 +82,15 @@ fn question_of(params: &Value) -> Option<String> {
     Some(format!("\n\n{}{picks}", params.pointer("/toolCall/title").and_then(Value::as_str).unwrap_or("")))
 }
 
+fn keep_effort(table: &Mutex<SessionIdTable<Effort>>, sid: &str, holder: &Value) {
+    let Some(options) = holder.get("configOptions").filter(|_| !sid.is_empty()) else { return };
+    let mut t = table.lock().unwrap();
+    match effort_of(options) {
+        Some(e) => t.insert(sid.to_string(), e),
+        None => t.remove(sid),
+    };
+}
+
 const REQUEST_TIMEOUT_MS: u64 = 60_000;
 
 impl AcpClient {
@@ -88,6 +102,10 @@ impl AcpClient {
         let usage: Arc<Mutex<SessionIdTable<ContextRead>>> = Arc::new(Mutex::new(HashMap::new()));
         let u2 = usage.clone();
         let ulog = o.log.clone();
+        let effort: Arc<Mutex<SessionIdTable<Effort>>> = Default::default();
+        let e2 = effort.clone();
+        let board: Arc<Mutex<Board>> = Default::default();
+        let b2 = board.clone();
         let (perm, plan, act) = (o.on_permission.clone(), o.on_plan.clone(), o.on_activity.clone());
         let rpc = Rpc::spawn(SpawnOpts {
             command: o.command,
@@ -109,6 +127,9 @@ impl AcpClient {
                     if let Some(t) = c2.lock().unwrap().get_mut(m.pointer("/params/sessionId").and_then(Value::as_str).unwrap_or("")) {
                         t.acted(&u);
                     }
+                    if u.get("sessionUpdate").and_then(Value::as_str) == Some("config_option_update") {
+                        keep_effort(&e2, m.pointer("/params/sessionId").and_then(Value::as_str).unwrap_or(""), &u);
+                    }
                     if let Some(read) = usage_of_update(&u) {
                         let sid = m.pointer("/params/sessionId").and_then(Value::as_str).unwrap_or("").to_string();
                         if store_usage(&mut u2.lock().unwrap(), sid, read) {
@@ -123,6 +144,9 @@ impl AcpClient {
                     if !sid.is_empty() && *main2.lock().unwrap() == sid {
                         let told = c2.lock().unwrap().entry(sid.to_string()).or_default().note(method, params);
                         told.into_iter().for_each(|a| aside(a));
+                        if b2.lock().unwrap().note(params) {
+                            aside(Aside::Board);
+                        }
                     }
                     return;
                 };
@@ -165,7 +189,7 @@ impl AcpClient {
             on_unparsed_line: None,
             on_end: o.on_end,
         })?;
-        Ok(AcpClient { rpc, chunks, main, usage })
+        Ok(AcpClient { rpc, chunks, main, usage, effort, turns: Default::default(), board })
     }
 
     pub fn pid(&self) -> u32 {
@@ -204,13 +228,19 @@ impl AcpClient {
         let r = self.rpc.request("session/new", json!({ "cwd": cwd, "mcpServers": [] }), REQUEST_TIMEOUT_MS).await?;
         let sid = r.get("sessionId").and_then(Value::as_str).map(String::from).ok_or(RpcError { message: "session/new: 沒有回 sessionId".into(), code: None })?;
         self.keep_only(&sid);
+        keep_effort(&self.effort, &sid, &r);
+        self.turns.lock().unwrap().opened(&r);
         Ok((sid, r))
     }
     pub async fn set_model(&self, sid: &str, model_id: &str) -> Result<(), RpcError> {
-        self.rpc.request("session/set_model", json!({ "sessionId": sid, "modelId": model_id }), REQUEST_TIMEOUT_MS).await.map(|_| ())
+        self.rpc.request("session/set_model", json!({ "sessionId": sid, "modelId": model_id }), REQUEST_TIMEOUT_MS).await?;
+        self.turns.lock().unwrap().switched(model_id);
+        Ok(())
     }
     pub async fn set_option(&self, sid: &str, option_id: &str, value: &str) -> Result<Value, RpcError> {
-        self.rpc.request("session/set_config_option", json!({ "sessionId": sid, "configId": option_id, "value": value }), REQUEST_TIMEOUT_MS).await
+        let r = self.rpc.request("session/set_config_option", json!({ "sessionId": sid, "configId": option_id, "value": value }), REQUEST_TIMEOUT_MS).await?;
+        keep_effort(&self.effort, sid, &r);
+        Ok(r)
     }
     pub async fn load_session(&self, sid: &str, cwd: &str) -> Result<Value, RpcError> {
         self.reopen("session/load", sid, cwd).await
@@ -222,7 +252,22 @@ impl AcpClient {
         let r = self.rpc.request(method, json!({ "sessionId": sid, "cwd": cwd, "mcpServers": [] }), REQUEST_TIMEOUT_MS).await?;
         self.chunks.lock().unwrap().insert(sid.to_string(), Talk::default());
         *self.main.lock().unwrap() = sid.to_string();
+        keep_effort(&self.effort, sid, &r);
+        self.turns.lock().unwrap().opened(&r);
         Ok(r)
+    }
+    pub async fn set_effort(&self, sid: &str, level: &str) -> Result<(), RpcError> {
+        let option = self.effort(sid).ok_or_else(|| RpcError { message: NO_EFFORT.into(), code: None })?.option;
+        self.set_option(sid, &option, level).await.map(|_| ())
+    }
+    pub fn effort(&self, sid: &str) -> Option<Effort> {
+        self.effort.lock().unwrap().get(sid).cloned()
+    }
+    pub fn background(&self) -> Vec<Live> {
+        self.board.lock().unwrap().list()
+    }
+    pub fn take_background(&self) -> Vec<Live> {
+        self.board.lock().unwrap().take()
     }
     pub fn cancel(&self, sid: &str) {
         self.rpc.notify("session/cancel", json!({ "sessionId": sid }));
@@ -231,15 +276,22 @@ impl AcpClient {
         self.chunks.lock().unwrap().entry(sid.to_string()).or_default().begin();
         *self.main.lock().unwrap() = sid.to_string();
         let r = self.rpc.request("session/prompt", json!({ "sessionId": sid, "prompt": [{ "type": "text", "text": text }] }), timeout_ms).await?;
+        self.turns.lock().unwrap().ended(sid, &r);
         let out = self.chunks.lock().unwrap().entry(sid.to_string()).or_default().take_own(r.pointer("/_meta/promptId").and_then(Value::as_str));
         Ok((out, r.get("stopReason").and_then(Value::as_str).map(String::from)))
     }
     pub fn context_read(&self, sid: &str) -> ContextRead {
-        self.usage.lock().unwrap().get(sid).copied().unwrap_or(ContextRead::Unheard)
+        let told = self.usage.lock().unwrap().get(sid).copied();
+        told.unwrap_or_else(|| self.turns.lock().unwrap().of(sid))
+    }
+    pub fn take_spent(&self) -> Option<Spent> {
+        self.turns.lock().unwrap().take_spent()
     }
     fn keep_only(&self, sid: &str) {
         self.chunks.lock().unwrap().retain(|k, _| k == sid);
         self.usage.lock().unwrap().retain(|k, _| k == sid);
+        self.effort.lock().unwrap().retain(|k, _| k == sid);
+        self.turns.lock().unwrap().keep_only(sid);
     }
     pub fn stop(&self) {
         self.rpc.stop();
@@ -248,5 +300,7 @@ impl AcpClient {
 
 const PLAN_READY: &str = "x.ai/exit_plan_mode";
 
+mod turn_usage;
+pub use turn_usage::Spent;
 #[cfg(test)]
 mod usage_tests;
