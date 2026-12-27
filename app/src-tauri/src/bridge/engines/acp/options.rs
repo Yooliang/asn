@@ -51,6 +51,9 @@ fn parts_of(value: &str) -> Vec<String> {
 
 impl ModelOption {
     pub(super) fn of(resp: &Value) -> Option<ModelOption> {
+        if super::session_models(resp).is_some_and(|(listed, _)| !listed.is_empty()) {
+            return None;
+        }
         let options = resp.get("configOptions")?.as_array()?;
         let named = |o: &&Value| match o.get("category").and_then(Value::as_str) {
             Some(category) => category == "model",
@@ -116,6 +119,18 @@ mod tests {
         assert_eq!(o.value_of("deepseek-v4-pro"), Some(r#"["deepseek-official","deepseek-v4-pro"]"#));
         assert_eq!(o.value_of("沒有這個"), None);
         assert_eq!(ModelOption::of(&json!({"models": {"availableModels": []}})), None);
+    }
+
+    #[test]
+    fn 型號_1917_grok_兩份清單都給_照舊用_models_那一份() {
+        let real: Value = serde_json::from_str(include_str!("../../../../tests/fixtures/grok-acp/effort.json")).unwrap();
+        let opened = &real["session_new"];
+        assert!(opened["configOptions"].is_array(), "樣本要兩份都有才測得到");
+        assert_eq!(ModelOption::of(opened), None, "有值就會改送 session/set_config_option，Grok 的換法就變了");
+        assert_eq!(super::super::session_models(opened).unwrap().1.as_deref(), Some("loc-a"));
+        let mut empty = opened.clone();
+        empty["models"] = json!({"availableModels": []});
+        assert_eq!(ModelOption::of(&empty).unwrap().models().1.as_deref(), Some("loc-a"), "models 是空的才看選項");
     }
 
     #[test]

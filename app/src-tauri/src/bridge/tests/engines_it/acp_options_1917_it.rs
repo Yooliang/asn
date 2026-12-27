@@ -12,6 +12,8 @@ async fn acp_只有_resume_和選項的程式_1917_換得了型號_重開後接�
     let admin = ByShown(h.set.acp_admin().unwrap());
     set_model_blocking(&admin, "Deep", "deepseek-v4-pro").await.unwrap();
     assert!(set_model_blocking(&admin, "Deep", "deepseek-v9").await.is_err(), "沒列出的型號不准換");
+    let gone = set_model_blocking(&admin, "Deep", "deepseek-v4-flash").await.unwrap_err();
+    assert!(gone.contains("deepseek-v4-pro") && gone.contains("deepseek-flash"), "換完以後程式給的清單少了這一個，要照新的清單擋：{gone}");
     h.restart().await;
     h.put_pull(to_agent(2, "Deep", "two")).await;
     h.wait("回覆2", |h| h.fr.sent().len() == 2).await;
