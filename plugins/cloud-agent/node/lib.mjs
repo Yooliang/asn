@@ -153,15 +153,10 @@ export async function postOnce(action, body, answered) {
 
 export function ensureDir(d) { fs.mkdirSync(d, { recursive: true, mode: 0o700 }); try { fs.chmodSync(d, 0o700) } catch {} }
 
-function writeAll(fd, text) {
-  const buf = Buffer.from(text)
-  for (let at = 0; at < buf.length;) at += fs.writeSync(fd, buf, at)
-}
-
 export function writeAtomic(file, data) {
   const tmp = `${file}.${process.pid}.tmp`
   const fd = fs.openSync(tmp, 'w', 0o600)
-  try { writeAll(fd, data); fs.fsyncSync(fd) } catch (e) { fs.rmSync(tmp, { force: true }); throw e } finally { fs.closeSync(fd) }
+  try { fs.writeFileSync(fd, data); fs.fsyncSync(fd) } catch (e) { fs.rmSync(tmp, { force: true }); throw e } finally { fs.closeSync(fd) }
   fs.renameSync(tmp, file)
 }
 
@@ -171,7 +166,7 @@ export function appendDurable(file, line) {
     const size = fs.fstatSync(fd).size
     let prefix = ''
     if (size > 0) { const b = Buffer.alloc(1); fs.readSync(fd, b, 0, 1, size - 1); if (b[0] !== 0x0a) prefix = '\n' }
-    try { writeAll(fd, prefix + line + '\n'); fs.fsyncSync(fd) } catch (e) { fs.ftruncateSync(fd, size); throw e }
+    try { fs.writeFileSync(fd, prefix + line + '\n'); fs.fsyncSync(fd) } catch (e) { fs.ftruncateSync(fd, size); throw e }
   } finally { fs.closeSync(fd) }
 }
 
