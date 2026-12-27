@@ -115,14 +115,12 @@ fn term_config_key(tool: &str) -> &'static str {
     TERM_PROFILES.iter().find(|r| r.2 == tool).map(|r| r.3).unwrap_or("")
 }
 
-/// 遠端可以開哪些項目：Claude 視窗（沒寫引擎的自訂 profile 視為 Claude）、pi 視窗、Grok／Gemini 背景工作者。
-/// Codex 尚未實機驗證，不開放；其他背景設定（自訂 id）不開放，因為工作者的協定與名單引擎名是依 id 對應的。
 pub fn remote_allowed(id: &str, p: &Profile) -> bool {
     if p.disabled {
         return false;
     }
     match p.mode {
-        LaunchMode::Window => p.engine.is_empty() || p.engine == "claude" || p.engine == "pi",
+        LaunchMode::Window => p.engine.is_empty() || p.engine == "claude" || p.engine == "pi" || crate::launch::codex_open::desk::opens_remotely(&p.engine),
         LaunchMode::Background => (id == "grok" || id == "gemini") && p.engine == "acp",
     }
 }
@@ -672,7 +670,7 @@ impl Launcher {
         if claude_window { crate::launch::window_launch::bind(&name, &id); }
         let me = self.clone();
         tokio::spawn(async move {
-            let hint = if is_pi { PI_HINT } else { TRUST_HINT.as_str() };
+            let hint = hints::window_hint(&engine);
             let hint = if me.env.windowless() { headless_hint(hint, me.env.screen_viewable()) } else { hint };
             let late = me.wait_for_window(l, hint, used, late_sid).await;
             me.inflight.lock().unwrap().remove(&lower);
@@ -771,6 +769,8 @@ impl Launcher {
 mod tests;
 #[cfg(test)]
 mod here_7443;
+#[cfg(test)]
+mod codex_1917;
 pub(crate) mod cancel;
 mod fresh;
 mod open_titles; pub use open_titles::open_titles;

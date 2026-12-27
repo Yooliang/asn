@@ -125,7 +125,10 @@ fn find_resuming(os: &dyn Os, table: &[Proc], word: &str) -> Result<CodexTarget,
     }
 }
 
-/// 守門：算出這次允許結束的 pid（含它的後代與直接父殼）。目標不在允許清單裡（例如是 ASN 自己或它的祖先）就拒絕
+pub(crate) fn window_of_session(os: &dyn Os, session: &str) -> Option<u32> {
+    find_resuming(os, &os.processes(), session).ok().map(|t| t.pid)
+}
+
 fn guard(os: &dyn Os, table: &[Proc], t: &CodexTarget) -> Result<(Option<u32>, Vec<u32>, bool), String> {
     let host = asn_host_of(os, table, t.pid);
     let allowed = kill_set_with(table, t.pid, host, os.own_pid(), &|p| os.started_ms(p));

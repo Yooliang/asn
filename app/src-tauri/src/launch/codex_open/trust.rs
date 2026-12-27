@@ -1,11 +1,7 @@
-//! 開 Codex 夥伴前，只在「這一次啟動」把工作資料夾當成已信任（#3113），比照 Claude 的 pretrust、pi 的 `--approve`。
-//! 不這樣做的話，沒信任過的資料夾一開就停在「信不信任」的詢問畫面，夥伴一直連不上。
-//! 用 `-c` 啟動參數，不寫進使用者的 config.toml（Codex 0.153.4 實測）。
 
 use super::insert_config;
 use std::path::{Path, PathBuf};
 
-/// 比對用的寫法：去掉 `\\?\` 前綴與結尾分隔符號；Windows 不分大小寫與斜線方向
 fn norm(p: &str, windows: bool) -> String {
     let p = crate::launch::local::strip_verbatim_prefix(p);
     let p = if windows { p.replace('/', "\\").to_lowercase() } else { p };
@@ -55,9 +51,7 @@ fn has_record(codex_home: &Path, cwd: &str, windows: bool, log: &dyn Fn(String))
 
 pub(super) const UNSAFE: [char; 8] = ['\'', '"', '&', '<', '>', '|', '^', '%'];
 
-/// 把信任這個資料夾的 `-c` 插在 `resume` 之前（沒有就放最後）。放不進命令列的路徑不加：Codex 照舊自己問
 pub(super) fn add_trust(args: &mut Vec<String>, command: &str, cwd: &str, windows: bool, codex_home: &Path, log: &dyn Fn(String)) {
-    // 使用者在啟動設定自己寫了 projects 的覆寫（含 --config= 與字串形裡帶引號的寫法）：照他的
     let own = |w: &str| {
         let w = w.trim_matches(['\'', '"']).trim_start_matches("--config=").trim_matches(['\'', '"']);
         w.starts_with("projects=") || w.starts_with("projects.")

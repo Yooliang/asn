@@ -107,6 +107,19 @@ impl AppServer {
     fn req(&self, method: &str, params: Value) -> Result<Value, RpcError> {
         call(&self.rpc, method, params)
     }
+
+    pub(super) fn read_thread(&self, id: &str) -> Result<Option<(Value, Result<Value, String>)>, String> {
+        let read = match self.req("thread/read", json!({ "threadId": id, "includeTurns": false })) {
+            Ok(v) => v,
+            Err(e) if is_not_found(&e) || is_no_rollout(&e.message) => return Ok(None),
+            Err(e) => return Err(e.message),
+        };
+        let turns = self.req("thread/turns/list", json!({ "threadId": id, "limit": 1, "sortDirection": "desc" })).map_err(|e| e.message);
+        if turns.as_ref().err().is_some_and(|e| is_no_rollout(e)) {
+            return Ok(None);
+        }
+        Ok(Some((read.get("thread").cloned().unwrap_or(Value::Null), turns)))
+    }
 }
 
 impl Server for AppServer {

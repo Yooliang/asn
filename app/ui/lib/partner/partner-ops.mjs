@@ -8,6 +8,7 @@ import { BAD_REQUEST_TEXT, OFFLINE_TEXT, hasCjk, isOffline, isSignedOut, msgOf }
 import { formatTokenCount } from '../usage/usage-format.mjs'
 import { displayDeviceName } from '../device/device-known.mjs'
 import { isValidModelId } from '../launch/model-id.mjs'
+import { codexManageOn } from '../core/flags.mjs'
 
 export const OPS = ['info', 'rename', 'model', 'close', 'handover', 'resume', 'restart', 'remove']
 export const ONLINE_OPS = ['info', 'rename', 'model', 'close', 'handover']
@@ -63,6 +64,12 @@ export const PI_OPS = ['rename', 'model', 'close']
 const PI_WHY = {
   info: '這是 pi 視窗，詳情還沒開放',
   handover: '這是 pi 視窗，換班接手還沒開放',
+  restart: REASON.restartOnlyAcp,
+}
+export const CODEX_OPS = ['info', 'rename', 'close']
+const CODEX_WHY = {
+  model: '這是 Codex 視窗，切換模型還沒開放',
+  handover: '這是 Codex 視窗，換班接手還沒開放',
   restart: REASON.restartOnlyAcp,
 }
 const PI_PROVIDER_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,49}$/
@@ -146,10 +153,8 @@ export function sharedWhy(items) {
   return { notes, rows }
 }
 
-/** 能喚醒的引擎（#468）：大按鈕的「喚醒」與名單保留離線列共用 */
-export const WAKE_ENGINES = Object.freeze(['claude', 'pi'])
+export const WAKE_ENGINES = Object.freeze(['claude', 'pi', ...(codexManageOn() ? ['codex'] : [])])
 
-// 這位夥伴屬於哪一類：claude（名單沒寫引擎也算）、acp、cloud、pi，其他（Codex 等）回 other
 export function partnerEngine(friend) {
   const engine = String(friend?.engine ?? '').trim().toLowerCase()
   const kind = String(friend?.kind ?? '').trim().toLowerCase()
@@ -159,6 +164,7 @@ export function partnerEngine(friend) {
   if (!engine || engine === 'claude') return 'claude'
   if (ACP_ENGINES.has(engine) || engine === 'grok') return 'acp'
   if (engine === 'pi') return 'pi'
+  if (engine === 'codex' && codexManageOn()) return 'codex'
   return 'other'
 }
 
@@ -184,7 +190,7 @@ export function isAiPartner(friend, ctx = {}) {
 export function isManageable(friend, ctx = {}) {
   if (!isAiPartner(friend, ctx)) return false
   const e = partnerEngine(friend)
-  return e === 'claude' || e === 'acp' || e === 'pi'
+  return e === 'claude' || e === 'acp' || e === 'pi' || e === 'codex'
 }
 
 export const MENU_GROUPS = Object.freeze([['resume', 'restart'], ['model', 'info', 'rename', 'handover'], ['close']])
@@ -213,6 +219,12 @@ function itemReason(key, friend, engine, offline, ctx) {
     if (key === 'resume') return offline ? resumeReason(friend, ctx) : REASON.alreadyOnline   // 喚醒（#468）：關掉的 pi 用同一段對話重開
     if (!PI_OPS.includes(key)) return PI_WHY[key]
     if (offline) return `這個 pi 視窗已離線，現在不能「${label}」`
+    return gateReason(key, friend, ctx) || unpairedReason(key, friend, ctx)
+  }
+  if (engine === 'codex') {
+    if (key === 'resume') return offline ? resumeReason(friend, ctx) : REASON.alreadyOnline
+    if (!CODEX_OPS.includes(key)) return CODEX_WHY[key]
+    if (offline) return `這個 Codex 視窗已離線，要先喚醒才能「${label}」`
     return gateReason(key, friend, ctx) || unpairedReason(key, friend, ctx)
   }
   if (engine === 'acp') {
@@ -555,6 +567,8 @@ export function infoRows(result, friend = null) {
   add('PID', Number.isInteger(pid) && pid > 0 ? pid : '')
   const model = pick(r, 'model')
   add('模型', model != null ? short(model, 80) : '')
+  const effort = pick(r, 'effort')
+  add('思考強度', effort != null ? short(effort, 20) : '')
   const engine = pick(r, 'engine')
   add('引擎', engine != null ? (ENGINE_TEXT[String(engine).toLowerCase()] ?? short(engine, 40)) : '')
   const cwd = pick(r, 'cwd', 'workdir', 'work_dir')

@@ -107,7 +107,6 @@ const TOP_USAGE: &str = "用法：
   asn codex-mail   （ASN 開的 Codex 視窗自動帶上：讓 Codex 寄信、附檔案，使用者不用自己呼叫）
 各子命令加 --help 看詳細說明。身分（節點、寄件視窗名）自動判定，不能自填。";
 
-/// 跑一個子命令；回結束碼。不論成功失敗，錯誤都印到 io.err
 pub fn run(args: &[String], env: &Env, io: &mut Io) -> i32 {
     let Some(sub) = args.first() else {
         io.errln(TOP_USAGE);
@@ -139,7 +138,6 @@ pub fn run(args: &[String], env: &Env, io: &mut Io) -> i32 {
             "site" => site_cmd::main(rest, env, io).await,
             "forward-gate" => forward_gate_cmd::main(rest, env, io).await,
             codex_mail::SUBCOMMAND => codex_mail::main(rest, env, io).await,
-            // 無視窗版自己更新時，換檔前用它確認新的執行檔跑得起來、版本對（#2863）
             "--version" | "-V" => {
                 io.outln(&format!("asn-cli {}", env!("CARGO_PKG_VERSION")));
                 Ok(0)

@@ -1,14 +1,9 @@
-//! 開 Codex 夥伴的唯一出口（#2485）：開窗前先用 app-server 建好一段新對話，再用對話代號接續。
-//! 為什麼：Codex 沒有「開新對話並取名」的旗標，`codex resume <名字>` 對沒有內容的對話（含剛取名、還沒送過話的）
-//! 一律回「No saved session found」就結束。所以新名字要先用 app-server 建好有名字的對話並放一則種子訊息，
-//! 之後才能 `codex … resume <代號>` 接上（一律用代號，名字可能重複）。
-//! 開新夥伴填的名字一律算新夥伴（擁有者 2026-11-30 裁定）：不因為同名去接上一段對話，要延續舊對話只有本人從名單喚醒或指定接班。
-//! 名字索引（session_index.jsonl）只用來找「同名的候選代號」，在不在一律問 app-server（thread/read）；
-//! 同名的舊對話現在只擋一件事：它正被某個視窗開著時不再開第二個同名視窗（兩個視窗寫同一段對話會互相覆蓋）。
-//! app-server 由這裡自己開、自己關（見 [`server`]）；任何一步失敗都關乾淨，原文進 ui.log，畫面只講白話。
+pub(crate) mod desk;
 mod mail_tool;
 mod server;
 mod trust;
+#[cfg(test)]
+mod desk_tests;
 #[cfg(test)]
 mod trust_tests;
 #[cfg(test)]
@@ -145,7 +140,6 @@ fn insert_config(args: &mut Vec<String>, command: &str, value: &str) {
     }
 }
 
-/// 組好最後的啟動參數（直接改 args）：建一段新對話，尾端補 `resume <新代號>`；使用者自己寫了別的接續寫法就不碰
 #[allow(clippy::too_many_arguments)]
 fn apply_core(
     args: &mut Vec<String>,
@@ -209,12 +203,16 @@ pub(super) fn apply_codex_open_real(args: &mut Vec<String>, command: &str, engin
     }
     let out = apply_real_inner(args, command, name, cwd, model, &env);
     if out.is_ok() {
-        let home = crate::bridge::engines::codex::codex_home(&env, &crate::identity::home_dir());
-        trust::add_trust(args, command, cwd, cfg!(windows), &home, &|m| elog!("{m}"));
-        mail_tool::add_mail_tool(args, command, crate::cli::cli_exe().as_deref(), &|m| elog!("{m}"));
+        add_run_config(args, command, cwd, &env);
     }
     super::opening::release("", typed);
     out
+}
+
+fn add_run_config(args: &mut Vec<String>, command: &str, cwd: &str, env: &[(String, String)]) {
+    let home = crate::bridge::engines::codex::codex_home(env, &crate::identity::home_dir());
+    trust::add_trust(args, command, cwd, cfg!(windows), &home, &|m| elog!("{m}"));
+    mail_tool::add_mail_tool(args, command, crate::cli::cli_exe().as_deref(), &|m| elog!("{m}"));
 }
 
 fn apply_real_inner(args: &mut Vec<String>, command: &str, name: &str, cwd: &str, model: Option<&str>, env: &[(String, String)]) -> Result<(), String> {

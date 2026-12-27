@@ -1,0 +1,148 @@
+use super::server::{AppServer, Server};
+use super::{add_run_config, append_resume, open_env, real_launch, strip_own_resume};
+use crate::bridge::engines::codex::{codex_home, turn_status};
+use crate::bridge::engines::codex_state::{held_since_ms, locked_thread_ids, read_name_index};
+use crate::bridge::name_gate::same_name;
+use crate::launch::config::{build_spawn_spec, LaunchConfig, LaunchReq};
+use crate::launch::profiles::LaunchMode;
+use serde_json::Value;
+use std::path::PathBuf;
+
+const MSG_UNREAD: &str = "讀不到這位 Codex 夥伴的對話，請稍後再試；詳細原因已記在紀錄裡";
+const MSG_NOT_RENAMED: &str = "Codex 沒有把名字改過去，請稍後再試；詳細原因已記在紀錄裡";
+const MSG_OWN_RESUME: &str = "這台電腦的 Codex 啟動設定自己指定了要接的對話，不能從這裡接回";
+pub(crate) const MSG_NO_PROFILE: &str = "這台電腦的啟動設定裡沒有可用的 Codex";
+
+#[cfg(test)]
+thread_local!(pub(crate) static TEST_MANAGE: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) });
+
+pub(crate) fn manage_on() -> bool {
+    #[cfg(test)]
+    if let Some(on) = TEST_MANAGE.get() {
+        return on;
+    }
+    crate::flags::on_exact_1("ASN_CODEX_MANAGE")
+}
+
+pub(crate) fn opens_remotely(engine: &str) -> bool {
+    engine == crate::bridge::engines::codex::ENGINE_ID && manage_on()
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Look {
+    pub cwd: String,
+    pub model: Option<String>,
+    pub effort: Option<String>,
+    pub started_ms: Option<u64>,
+    pub status: &'static str,
+    pub rollout: Option<PathBuf>,
+}
+
+pub(crate) trait Desk: Send + Sync {
+    fn recorded(&self, id: &str) -> bool;
+    fn is_open(&self, id: &str) -> bool;
+    fn name_open(&self, name: &str, except: &str) -> bool;
+    fn look(&self, id: &str) -> Result<Option<Look>, String>;
+    fn rename(&self, id: &str, name: &str) -> Result<(), String>;
+    fn resume(&self, config: &LaunchConfig, name: &str, cwd: &str, id: &str) -> Result<u32, String>;
+}
+
+pub(crate) fn codex_profile(config: &LaunchConfig) -> Option<String> {
+    let mut ids: Vec<&String> = config.profiles.iter().filter(|(_, p)| p.engine == "codex" && p.mode == LaunchMode::Window && !p.disabled).map(|(id, _)| id).collect();
+    ids.sort_by(|a, b| (a.as_str() != "codex").cmp(&(b.as_str() != "codex")).then(a.cmp(b)));
+    ids.first().map(|id| id.to_string())
+}
+
+pub(crate) fn look_of(thread: &Value, turns: &Result<Value, String>, held_since: Option<u64>) -> Look {
+    let text = |k: &str| thread.get(k).and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty()).map(str::to_string);
+    Look {
+        cwd: text("cwd").unwrap_or_default(),
+        model: text("model"),
+        effort: text("reasoningEffort"),
+        started_ms: thread.get("createdAt").and_then(Value::as_f64).filter(|s| *s > 0.0).map(|s| (s * 1000.0) as u64),
+        status: turn_status(turns, held_since),
+        rollout: text("path").map(PathBuf::from),
+    }
+}
+
+pub(crate) fn resume_args(base: &[String], command: &str, name: &str, id: &str) -> Result<Vec<String>, String> {
+    let (args, own) = strip_own_resume(base, command, name);
+    if own {
+        return Err(MSG_OWN_RESUME.into());
+    }
+    Ok(append_resume(&args, command, id))
+}
+
+pub(crate) struct RealDesk;
+
+struct Place {
+    env: Vec<(String, String)>,
+    home: PathBuf,
+    exists_only: bool,
+}
+
+impl Place {
+    fn here() -> Place {
+        let env = open_env();
+        let home = codex_home(&env, &crate::identity::home_dir());
+        let exists_only = crate::bridge::engines::env_get(&env, "ASN_CODEX_LOCK_MODE").as_deref() == Some("exists");
+        Place { env, home, exists_only }
+    }
+
+    fn server(&self) -> Result<AppServer, String> {
+        AppServer::open(real_launch(&self.env, &crate::identity::home_dir().to_string_lossy())?)
+    }
+}
+
+fn told(shown: &str, id: &str, why: &str) -> String {
+    elog!("[Codex 夥伴] 對話 {id}：{why}");
+    shown.to_string()
+}
+
+impl Desk for RealDesk {
+    fn recorded(&self, id: &str) -> bool {
+        read_name_index(&Place::here().home).0.contains_key(id)
+    }
+
+    fn is_open(&self, id: &str) -> bool {
+        let at = Place::here();
+        held_since_ms(&at.home, id, at.exists_only).is_some()
+    }
+
+    fn name_open(&self, name: &str, except: &str) -> bool {
+        let at = Place::here();
+        let (by_id, _) = read_name_index(&at.home);
+        let open = locked_thread_ids(&at.home, at.exists_only);
+        by_id.iter().any(|(id, shown)| id != except && same_name(shown, name) && open.contains(id))
+    }
+
+    fn look(&self, id: &str) -> Result<Option<Look>, String> {
+        let at = Place::here();
+        let mut srv = at.server().map_err(|e| told(MSG_UNREAD, id, &e))?;
+        let read = srv.read_thread(id);
+        srv.close();
+        let found = read.map_err(|e| told(MSG_UNREAD, id, &e))?;
+        Ok(found.map(|(thread, turns)| look_of(&thread, &turns, held_since_ms(&at.home, id, at.exists_only))))
+    }
+
+    fn rename(&self, id: &str, name: &str) -> Result<(), String> {
+        let at = Place::here();
+        let mut srv = at.server().map_err(|e| told(MSG_NOT_RENAMED, id, &e))?;
+        let set = srv.set_name(id, name);
+        srv.close();
+        set.map_err(|e| told(MSG_NOT_RENAMED, id, &e))?;
+        match read_name_index(&at.home).0.get(id) {
+            Some(now) if now == name => Ok(()),
+            _ => Err(told(MSG_NOT_RENAMED, id, "改名的請求成功了，但名字索引裡還是舊名")),
+        }
+    }
+
+    fn resume(&self, config: &LaunchConfig, name: &str, cwd: &str, id: &str) -> Result<u32, String> {
+        let profile = codex_profile(config).ok_or(MSG_NO_PROFILE)?;
+        let (command, args, spawn_cwd) = build_spawn_spec(config, &LaunchReq { profile: &profile, name, cwd: cwd.to_string() })?;
+        let mut args = resume_args(&args, &command, name, id)?;
+        add_run_config(&mut args, &command, cwd, &open_env());
+        crate::launch::win_term::clear_native_why();
+        crate::launch::local::start_window_split(name, &command, &args, &spawn_cwd, false, false)
+    }
+}

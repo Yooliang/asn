@@ -188,6 +188,12 @@ pub(crate) trait OpsEnv: Send + Sync {
     fn screen_code(&self, _partner: &PartnerId) -> Option<&'static str> {
         None
     }
+    fn codex_manage(&self) -> bool {
+        crate::launch::codex_open::desk::manage_on()
+    }
+    fn codex_desk(&self) -> &dyn crate::launch::codex_open::desk::Desk {
+        &crate::launch::codex_open::desk::RealDesk
+    }
     fn relabel_terminal(&self, _old: &str, _new: &str) {}
     fn relabel_pi_terminal(&self, _old: &str, _new: &str) {}
 }
@@ -682,6 +688,7 @@ mod takeover_perm;
 #[cfg(feature = "gui")]
 pub(crate) use self::takeover::{takeover, takeover_look, TakeoverLookReq, TakeoverReq};
 mod engine_ops;
+mod codex_manage;
 mod dispatch;
 mod mod_ops;
 mod basic_ops;
