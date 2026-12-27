@@ -353,7 +353,7 @@ fn room_sent(sent: &Value, id: &str, photo: &Photo) -> Value {
 pub fn explain(e: &str) -> String {
     let pick = |code: &str, msg: &str| if e.contains(code) { Some(msg.to_string()) } else { None };
     pick("quota_exceeded:agent", "AI 視窗傳的附件已經佔滿它的空間（保存 30 天後自動清掉），先等舊的過期或請它少傳一些")
-        .or_else(|| pick("quota_exceeded", "這台設備的照片空間滿了（保存 30 天後自動清掉），晚點再傳"))
+        .or_else(|| pick("quota_exceeded", "這台設備的附件空間滿了（保存 30 天後自動清掉），晚點再傳"))
         .or_else(|| pick("file_too_large", "檔案太大了（照片上限 5 MB、檔案上限 25 MB）"))
         .or_else(|| pick("unsupported_type", "ASN 不收這種檔案"))
         .or_else(|| pick("rate_limited", "傳得太頻繁了，請稍後再試"))
