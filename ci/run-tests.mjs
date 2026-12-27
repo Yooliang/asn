@@ -16,4 +16,4 @@ const useXvfb = process.platform === 'linux' && !process.env.DISPLAY
 const env = { ...process.env }
 Object.assign(env, webkitEnv())
 
-process.exit(runSuite({ nodeArgs, files, cwd: root, env, xvfb: useXvfb, limitMs: RUN_LIMIT_MS }))
+process.exit(runSuite({ nodeArgs, files, cwd: root, env, xvfb: useXvfb, limitMs: RUN_LIMIT_MS, rerunOnTimeout: env.ASN_RERUN_ON_TIMEOUT === '1' }))
