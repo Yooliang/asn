@@ -110,11 +110,14 @@ const AUTH_ASK_AGAIN: Duration = Duration::from_secs(60);
 
 const AUTH_ASK_MAX: usize = 32;
 
-type AuthKinds = HashMap<String, (Instant, Option<&'static str>)>;
+#[derive(Clone, PartialEq, Eq, Hash)]
+pub(crate) struct ProviderId(String);
+
+type AuthKinds = HashMap<ProviderId, (Instant, Option<&'static str>)>;
 static AUTH_KINDS_SEEN: Mutex<Option<AuthKinds>> = Mutex::new(None);
 
 pub(crate) fn auth_kind_with(seen: &'static Mutex<Option<AuthKinds>>, provider: &str, now: Instant, ask: impl FnOnce(&str) -> Option<&'static str> + Send + 'static, spawn: &dyn Fn(Job)) -> Option<&'static str> {
-    let provider = Some(provider.to_ascii_lowercase()).filter(|p| safe_name(p) && !p.contains('/'))?;
+    let provider = Some(provider.to_ascii_lowercase()).filter(|p| safe_name(p) && !p.contains('/')).map(ProviderId)?;
     let known = {
         let mut g = seen.lock().unwrap_or_else(|e| e.into_inner());
         let all = g.get_or_insert_with(HashMap::new);
@@ -131,7 +134,7 @@ pub(crate) fn auth_kind_with(seen: &'static Mutex<Option<AuthKinds>>, provider: 
         last
     };
     spawn(Box::new(move || {
-        let kind = ask(&provider);
+        let kind = ask(&provider.0);
         seen.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(HashMap::new).insert(provider, (Instant::now(), kind));
     }));
     known
