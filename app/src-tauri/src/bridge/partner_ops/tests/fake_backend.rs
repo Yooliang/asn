@@ -16,8 +16,8 @@ pub(super) struct Srv {
     pub(super) no_chat_note: bool,
     /// 模擬超過每小時額度：後台沒記
     pub(super) note_full: bool,
-    /// 模擬假網路永遠不回：chat_note 收下連線、握著不放也不回（#3201）
     pub(super) hang_chat_note: bool,
+    pub(super) refuse_no_balance: bool,
 }
 
 fn start_srv(st: Arc<Mutex<Srv>>) -> String {
@@ -76,6 +76,7 @@ fn start_srv(st: Arc<Mutex<Srv>>) -> String {
                     s.notes.push(body);
                     (200, json!({ "ok": true, "notify": "sent", "id": "00000000-0000-0000-0000-000000003163" }))
                 }
+                "compact_notice" if s.refuse_no_balance && body["kind"] == "remind_no_balance" => (400, json!({ "error": "bad_request" })),
                 "compact_notice" => {
                     s.mails.push(body);
                     (200, json!({ "ok": true, "notify": "sent" }))

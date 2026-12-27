@@ -1,3 +1,4 @@
+use super::fake_backend::ops_on;
 use super::*;
 use crate::bridge::compact::{Ctx, Quota, Win};
 use crate::bridge::engines::pi;
@@ -68,6 +69,25 @@ async fn _1917_deepseek_自動交接_不看額度上限_讀到餘額用完才只
     }
     let told = super::super::handoff_ask::hold_notice_text(&crate::bridge::compact::Why::NoBalance, 3, None);
     assert!(told.contains("餘額用完，要先加值") && !told.contains("讀不到額度"), "{told}");
+}
+
+#[tokio::test]
+async fn _1917_deepseek_餘額用完的提醒信說餘額用完_舊後台不認得就改寄讀不到額度() {
+    for (old_backend, kind) in [(false, "remind_no_balance"), (true, "remind_unknown")] {
+        let st = Arc::new(Mutex::new(Srv { refuse_no_balance: old_backend, ..Default::default() }));
+        let mut r = talking(6, json!({}));
+        r.ops = ops_on(&r, st.clone());
+        rig_engine(&r, "pi", "小丙", Some(SID), Some(4001));
+        *r.env.deepseek.lock().unwrap() = Some(false);
+        r.ops.compact_round(true, 2, 50, not_this).await;
+        for _ in 0..200 {
+            if !st.lock().unwrap().mails.is_empty() { break; }
+            tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+        }
+        let mails = st.lock().unwrap().mails.clone();
+        assert_eq!(mails.iter().map(|m| m["kind"].as_str().unwrap()).collect::<Vec<_>>(), [kind], "{:?}", r.log.recent());
+        assert_eq!(mails[0].get("reason"), None);
+    }
 }
 
 #[tokio::test]

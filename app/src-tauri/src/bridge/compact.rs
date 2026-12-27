@@ -707,12 +707,14 @@ pub fn row_json(sid: &str) -> Value {
     }
 }
 
-/// 交給後台 compact_notice 的欄位：(kind, reason, pct)
+pub const REMIND_NO_BALANCE: &str = "remind_no_balance";
+
 pub fn mail_fields(k: &MailKind) -> (&'static str, Option<&'static str>, Option<u32>) {
     match k {
         MailKind::Auto { pct5 } => ("auto", None, *pct5),
         MailKind::Remind(Why::Quota { which, pct, .. }) => ("remind_quota", Some(which), Some(*pct)),
-        MailKind::Remind(Why::Unknown | Why::NoBalance) => ("remind_unknown", None, None),
+        MailKind::Remind(Why::Unknown) => ("remind_unknown", None, None),
+        MailKind::Remind(Why::NoBalance) => (REMIND_NO_BALANCE, None, None),
         MailKind::Remind(Why::Off) => ("remind_off", None, None),
         MailKind::Remind(Why::Failed) => ("remind_failed", None, None),
         MailKind::FailedRetry => ("remind_failed_retry", None, None),
