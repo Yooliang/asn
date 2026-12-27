@@ -38,6 +38,6 @@ test('#7580：沒有對象時畫的是交進來的那一句，不再寫「朋友
 })
 
 test('#7580：對話視窗照自己的編號與名單到了沒決定那一句，並交給窗格', () => {
-  assert.match(read('pages/chat/chat.js'), /const gone = computed\(\(\) => goneText\(id, snap\.value !== null, snap\.value\?\.signedIn, snap\.value\?\.roomsRead\)\)/)
+  assert.match(read('pages/chat/chat.js'), /const gone = computed\(\(\) => goneText\(id, snap\.value !== null, snap\.value\?\.signedIn, snap\.value\?\.roomsRead, snap\.value\?\.roomsFail\)\)/)
   assert.match(read('pages/chat/chat.html'), /<chat-pane [^>]*:gone="gone"/)
 })
