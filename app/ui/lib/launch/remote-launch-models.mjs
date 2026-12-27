@@ -17,10 +17,6 @@ export function remoteLaunchModelChoice(launcher, row, run) {
   return !c.show || taken ? c : { show: false, kind: '', vendor: '', models: [], note: NONE_TEXT }
 }
 
-/**
- * choice（remoteLaunchModelChoice 或本機的 launchModelChoices）加上 loader 的讀取結果 → 畫面要的下拉狀態。
- * 回 { ...choice, models, note, canRetry, retryLabel }；kind 不是 'list' 的不看 view。還沒讀到 view 時顯示「正在讀取」。
- */
 export function launchModelView(choice, view) {
   if (choice?.kind !== 'list') return { ...choice, canRetry: false, retryLabel: '', hint: '' }
   return {

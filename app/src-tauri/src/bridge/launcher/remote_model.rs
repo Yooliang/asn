@@ -63,21 +63,25 @@ pub fn confirmed_bg_model(work_dir: &Path, key: &WorkerKey, model: &str) -> Opti
 mod tests {
     use super::*;
 
-    #[test]
-    fn 回報能選型號的廠牌_跟真的收不收一致_1917() {
+    fn told_is_what_we_take() {
         let prof = |engine: &str, mode: LaunchMode| Profile { label: "x".into(), command: "c".into(), args: vec![], engine: engine.into(), mode, disabled: false, disabled_reason: String::new() };
-        let cases = [("claude", prof("claude", LaunchMode::Window)), ("codex", prof("codex", LaunchMode::Window)), ("gemini", prof("acp", LaunchMode::Background)), ("grok", prof("acp", LaunchMode::Background)), ("muse", prof("muse", LaunchMode::Window))];
+        let cases = [("claude", prof("claude", LaunchMode::Window)), ("codex", prof("codex", LaunchMode::Window)), ("gemini", prof("acp", LaunchMode::Background)), ("grok", prof("acp", LaunchMode::Background)), ("muse", prof("muse-code", LaunchMode::Background))];
         for v in REMOTE_MODEL_VENDORS {
             assert!(cases.iter().any(|(id, _)| *id == v), "{v} 加進回報，這裡也要加它的開法");
         }
+        let told = remote_model_vendors();
+        for (id, p) in &cases {
+            let taken = remote_model_plan(&json!({ "model": "m-1" }), id, p, &|_| Ok(true)).is_ok();
+            assert_eq!(taken, told.contains(id), "{id}：回報說能選，就一定要收；收了就要回報");
+        }
+    }
+
+    #[test]
+    fn 回報能選型號的廠牌_跟真的收不收一致_1917() {
         for on in [false, true] {
             crate::launch::codex_open::desk::TEST_MANAGE.set(Some(on));
-            let told = remote_model_vendors();
-            assert_eq!(told.contains(&"codex"), on);
-            for (id, p) in &cases {
-                let taken = remote_model_plan(&json!({ "model": "m-1" }), id, p, &|_| Ok(true)).is_ok();
-                assert_eq!(taken, told.contains(id), "{id}：回報說能選，就一定要收；收了就要回報");
-            }
+            told_is_what_we_take();
+            assert_eq!(remote_model_vendors().contains(&"codex"), on);
         }
         crate::launch::codex_open::desk::TEST_MANAGE.set(None);
     }

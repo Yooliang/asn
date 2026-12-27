@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url'
 export const ROOT = fileURLToPath(new URL('../../../', import.meta.url))
 export const DIR = 'shared/vendors'
 const NEED_WHY = ['partial', 'ready', 'todo', 'cannot', 'na']
+const WITHOUT_WINDOW_TOO = ['waiting', 'answer', 'slash', 'rename', 'close', 'resume', 'come-back', 'handover', 'interrupt', 'info']
 const TEXT_FIELDS = ['id', 'group', 'name', 'takes', 'gives', 'cannot']
 
 const json = p => JSON.parse(fs.readFileSync(path.join(ROOT, p), 'utf8'))
@@ -90,6 +91,10 @@ export function checkContract(data, readText = readRepoText) {
         if (!r.own && shared[route]?.items[id]) errs.push(`${where} 的「${id}」是共用的，只能改 routes/${route}.json`)
       }
       for (const [id, cap] of Object.entries(capsOf(data, vendorId, route))) if (!cap) errs.push(`${where} 少了「${id}」`)
+      if (r.window === false) {
+        if (r.items?.terminal?.status !== 'na') errs.push(`${where} 沒有終端畫面，「terminal」要寫 na`)
+        for (const id of WITHOUT_WINDOW_TOO) if (r.items?.[id]?.status === 'na') errs.push(`${where} 的「${id}」沒有終端畫面也做得到，不能寫 na`)
+      }
     }
   }
   return errs
