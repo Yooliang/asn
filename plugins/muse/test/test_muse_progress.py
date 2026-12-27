@@ -53,7 +53,15 @@ class ProgressTest(unittest.TestCase):
         self.assertEqual(START * 1000, self.progress_at(11))
         self.assertEqual("可能停住了，16:00 之後沒有新進度・編譯", self.sent["roster"]["agents"][0]["detail"])
         self.assertEqual(START * 1000, self.progress_at(40))
+        self.run_at(START + 41 * MINUTE, asn, "roster", "--detail", "很長的說明" * 11 + "已用 63%")
+        self.assertEqual("可能停住了，16:00 之後沒有新進度", self.sent["roster"]["agents"][0]["detail"])
         self.assertIsNone(self.progress_at(11, "--status", "busy"))
+
+    def test_the_day_is_named_when_it_was_yesterday(self):
+        night = (24 - 16) * 60 - 5
+        self.busy(night)
+        self.assertEqual((START + night * MINUTE) * 1000, self.progress_at(night + 11))
+        self.assertRegex(self.sent["roster"]["agents"][0]["detail"], r"^可能停住了，1/15 23:55 之後")
 
     def test_anything_the_agent_does_counts(self):
         poll.append_durable(os.path.join(self.config.resolved_state_dir(), "inbox.jsonl"),

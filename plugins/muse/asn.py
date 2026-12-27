@@ -923,8 +923,10 @@ def main(argv=None):
             stalled = None if explicit or out_of_quota else stalled_since(config)
             if stalled:
                 agent["progress_at"] = stalled
-                last = datetime.fromtimestamp(stalled / 1000, TAIPEI).strftime("%H:%M")
-                detail = merge_detail(f"可能停住了，{last} 之後沒有新進度", detail)
+                last = datetime.fromtimestamp(stalled / 1000, TAIPEI)
+                day = "" if last.date() == datetime.fromtimestamp(time.time(), TAIPEI).date() else f"{last.month}/{last.day} "
+                note = f"可能停住了，{day}{last:%H:%M} 之後沒有新進度"
+                detail = merge_detail(note, detail) if len(f"{note}・{detail or ''}") <= 80 else note
             if detail:
                 agent["detail"] = detail
             status, out = api("roster", method="POST", config=config,

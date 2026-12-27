@@ -10,7 +10,7 @@ const choice = auth => piChoiceFor('muse', [MUSE], providerStates(rows(auth)), {
 
 test('#1917 Muse 經 pi：講清楚是訂閱、是另外計費的金鑰，還是看不出來', () => {
   assert.deepEqual([choice('oauth').ok, choice('oauth').provider, choice('oauth').defaultModel], [true, 'meta', MUSE.model])
-  assert.match(choice('oauth').note, /Meta 帳號登入，算在 Muse 訂閱/)
+  assert.match(choice('oauth').note, /Meta 帳號登入.*用的是 Muse 訂閱/)
   assert.match(choice('api_key').note, /金鑰，照用量另外計費，不是用訂閱/)
   assert.match(choice('').note, /看不出是哪一種/)
   assert.deepEqual(piLaunchArgs('muse', MUSE.model, [MUSE], {}), { provider: 'meta', model: MUSE.model })

@@ -21,5 +21,5 @@ export const CATALOG = {
   "pi.muse_key": { "zh-Hant": "經 pi 用你的 Meta API 金鑰，照用量另外計費，不是用訂閱額度。", "en": "Runs through pi on your Meta API key and is billed by usage. It doesn't use your subscription." },
   "pi.muse_login": { "zh-Hant": "pi 還沒登入 Muse：先在終端開 pi 打 /login meta。用 Meta 帳號登入算訂閱，用金鑰照用量另外計費", "en": "pi isn't signed in to Muse. Open pi in a terminal and run /login meta. A Meta sign-in uses your subscription, and an API key is billed by usage" },
   "pi.muse_old": { "zh-Hant": "這版 pi 還不能用 Muse，請先更新 pi", "en": "This version of pi can't use Muse yet. Update pi first" },
-  "pi.muse_plan": { "zh-Hant": "經 pi 用你的 Meta 帳號登入，算在 Muse 訂閱裡（pi 是這樣寫的）。", "en": "Runs through pi on your Meta sign-in and counts toward your Muse subscription, according to pi." },
+  "pi.muse_plan": { "zh-Hant": "經 pi 用你的 Meta 帳號登入，依 pi 的說明，用的是 Muse 訂閱。", "en": "Runs through pi on your Meta sign-in and counts toward your Muse subscription, according to pi." },
 }

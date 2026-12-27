@@ -166,8 +166,31 @@
       }
     },
     "pi": {
-      "supported": false,
-      "why": "pi 不支援 Gemini 訂閱登入"
+      "items": {
+        "login": {
+          "status": "partial",
+          "why": "打得開 pi，但要自己輸入登入指令；可用 Google AI Ultra 訂閱登入，或用 Gemini 金鑰（照用量計費，不是訂閱）",
+          "issues": [
+            6764
+          ]
+        },
+        "phone-login": {
+          "status": "todo",
+          "why": "還沒寫"
+        },
+        "quota": {
+          "status": "todo",
+          "why": "經 pi 使用時讀不到這一家的帳號額度"
+        },
+        "limit-told": {
+          "status": "done",
+          "why": "沒有在真機試過"
+        },
+        "accounts": {
+          "status": "na",
+          "why": "它靠換模型就能換家"
+        }
+      }
     },
     "cloud": {
       "supported": false,

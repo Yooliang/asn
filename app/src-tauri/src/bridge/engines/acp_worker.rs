@@ -580,7 +580,11 @@ impl Worker {
             return;
         }
         if !d.runs_model(&model) {
-            self.st.lock().unwrap().model.clear();
+            let mut s = self.st.lock().unwrap();
+            if s.model == model {
+                s.model.clear();
+            }
+            drop(s);
             self.log(format!("型號 {model} 沒有套上，照程式自己的型號跑"));
             return;
         }
