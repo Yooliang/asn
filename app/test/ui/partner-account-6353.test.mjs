@@ -41,10 +41,10 @@ test('#6353 夥伴用哪個帳號：帳號頁抽屜照共用案例逐筆答對',
   for (const c of V.cases) assert.deepEqual(pageAccounts(c, V.devices), c.expect, c.name)
 })
 
-test('#1917 用量那一格寫的帳號：經 pi 用 Codex 的和電腦上的 Muse Code，跟帳號頁同一條規則', () => {
+test('#1917 用量那一格寫的帳號：經 pi 用 Codex、Grok 的和電腦上的 Muse Code，跟帳號頁同一條規則', () => {
   let checked = 0
-  for (const c of V.cases) for (const p of c.partners.filter(p => needsOwnReport(p) || (String(p.engine ?? '').toLowerCase() === 'pi' && ['codex', ''].includes(accountVendorOf(p))))) {
-    const got = usageAccountOf({ ...p, piAuth: p.pi_auth }, rosterJson(c, now))
+  for (const c of V.cases) for (const p of c.partners.map(p => ({ ...p, piAuth: p.pi_auth })).filter(p => needsOwnReport(p) || (String(p.engine ?? '').toLowerCase() === 'pi' && ['codex', 'grok', ''].includes(accountVendorOf(p))))) {
+    const got = usageAccountOf(p, rosterJson(c, now))
     assert.equal(got.email || null, c.expect[p.id], `${c.name}：${p.id}`)
     assert.equal(got.unknown === true, c.expect[p.id] === null)
     checked++
