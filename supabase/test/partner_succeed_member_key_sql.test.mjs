@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto'
 import { SUPABASE_STUBS, migrationFiles, readMigration, runnable } from '../tools/schema-lib.mjs'
 
 closeAtEnd()
-const F = '20261227130000_partner_succeed_member_key.sql'
+const F = '20261227220000_partner_succeed_member_key.sql'
 const PREV = '20261224460000_partner_succeed_rooms.sql'
 const PREV_RENAME = '20261025020000_wake_info_follow_rename.sql'
 const mig = readMigration(F)
