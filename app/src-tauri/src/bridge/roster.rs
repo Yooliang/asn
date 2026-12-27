@@ -33,6 +33,8 @@ pub struct Window {
     pub worker_id: Option<String>,
 }
 
+pub const QUIET_MS: u64 = 10 * 60_000;
+
 impl Window {
     /// 本人接進收發室的視窗（各家轉接層第 2 步）：可收信，但收發室不推，信留在信箱讓它自己用 asn-cli recv 拉
     pub fn self_pull(e: &crate::self_windows::Entry, now: u64) -> Window {
@@ -61,16 +63,12 @@ impl Window {
     pub fn is_self_pull(&self) -> bool {
         self.kind.as_deref() == Some(crate::self_windows::KIND)
     }
-    /// 名單上這個視窗的顯示名（#2479）：給畫面與訊息用。型別比不了、當不了鍵；找人、記帳一律用 [`Window::id`]
     pub fn display(&self) -> DisplayName {
         DisplayName::new(&self.name)
     }
-    /// 夥伴代號（#2479）：收發橋每輪把名單交給夥伴目錄認完人才有。還沒認到（目錄存檔沒讀成、剛出現的視窗）是 `None`，
-    /// 由呼叫端決定不處理或留信，不退回拿名字去找
     pub fn id(&self) -> Option<&PartnerId> {
         self.partner_id.as_ref()
     }
-    /// 名單與夥伴同步回報的引擎名
     pub fn label(&self) -> &str {
         self.engine_label.as_deref().unwrap_or(&self.engine)
     }

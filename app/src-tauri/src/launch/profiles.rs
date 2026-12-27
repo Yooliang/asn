@@ -22,6 +22,12 @@ pub struct Profile {
     pub disabled_reason: String,
 }
 
+impl Profile {
+    pub fn why_disabled(&self) -> Option<String> {
+        self.disabled.then(|| if self.disabled_reason.is_empty() { "這個模型目前無法從這裡啟動".into() } else { self.disabled_reason.clone() })
+    }
+}
+
 pub fn default_cwd_allow(home: &Path) -> Vec<PathBuf> {
     let mut out = Vec::new();
     for p in ["Github", "Projects", "projects", "Documents", "workspace"] {
@@ -114,6 +120,9 @@ pub fn build_default_profiles(home: &Path) -> ProfileTable<Profile> {
             },
         );
     }
+    if let Some(cmd) = resolve_binary("mcode") {
+        profiles.insert("minimax".into(), mcode_profile(&cmd.to_string_lossy()));
+    }
     if let Some(cmd) = resolve_binary("dsh") {
         profiles.insert("deepseek".into(), dsh_profile(&cmd.to_string_lossy()));
     }
@@ -152,6 +161,18 @@ pub(crate) fn pi_profile(cmd: &str) -> Profile {
     }
 }
 
+pub(crate) fn mcode_profile(cmd: &str) -> Profile {
+    Profile {
+        label: "MiniMax Code".into(),
+        mode: LaunchMode::Background,
+        engine: "acp".into(),
+        command: cmd.to_string(),
+        args: vec!["acp".into()],
+        disabled: false,
+        disabled_reason: String::new(),
+    }
+}
+
 pub fn bootstrap_config() -> Option<(ProfileTable<Profile>, Vec<PathBuf>, u32)> {
     let home = home_dir();
     let profiles = build_default_profiles(&home);
@@ -183,6 +204,13 @@ mod claude_command_tests {
 #[cfg(test)]
 mod pi_tests {
     use super::*;
+
+    #[test]
+    fn mcode_1917_背景用_acp_開_名單寫_minimax() {
+        let p = mcode_profile(r"C:\npm\mcode.cmd");
+        assert_eq!((p.mode, p.engine.as_str(), p.args.join(" ").as_str()), (LaunchMode::Background, "acp", "acp"));
+        assert_eq!(crate::bridge::engines::partner_queue::protocol_and_roster("minimax"), ("acp", "minimax"));
+    }
 
     #[test]
     fn pi_profile_可啟動_互動視窗_不再是停用() {

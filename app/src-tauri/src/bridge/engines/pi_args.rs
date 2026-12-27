@@ -1,6 +1,6 @@
 use crate::launch::pi_models::safe_name;
 
-const PI: Flags = Flags { carried: &[&["--provider"], &["--model"]], replaced: &["--session", "--fork", "-c", "--continue", "-r", "--resume"], equals: false, value_ok: safe_name };
+const PI: Flags = Flags { carried: &[&["--provider"], &["--model"]], replaced: &["--session", "--session-id", "--fork", "-c", "--continue", "-r", "--resume"], equals: false, value_ok: safe_name };
 
 pub(super) struct Flags {
     pub carried: &'static [&'static [&'static str]],
@@ -53,7 +53,9 @@ pub(super) fn plan_with(flags: &Flags, run_args: &[String], profile_args: &[Stri
             continue;
         }
         let Some(flag) = flags.carried.iter().find(|names| names.contains(&name)).map(|names| names[0]) else {
-            note(&mut out.dropped, a);
+            if !profile_args.iter().any(|p| p == a) {
+                note(&mut out.dropped, a);
+            }
             continue;
         };
         let next = inline.is_none().then(|| run_args.get(i).cloned()).flatten();
@@ -71,6 +73,19 @@ pub(super) fn plan_with(flags: &Flags, run_args: &[String], profile_args: &[Stri
             note(&mut out.dropped, flag);
         } else {
             out.keep.extend([flag.to_string(), value]);
+        }
+    }
+    out
+}
+
+pub fn without_session(args: &[String]) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut rest = args.iter().peekable();
+    while let Some(a) = rest.next() {
+        if !PI.replaced.contains(&a.as_str()) {
+            out.push(a.clone());
+        } else if a.starts_with("--session") || a == "--fork" {
+            rest.next_if(|v| !v.starts_with('-'));
         }
     }
     out

@@ -67,7 +67,8 @@ pub async fn run(relay: Arc<Relay>, log: Arc<BridgeLog>, data_dir: std::path::Pa
     let quota = crate::claude_quota::run_loop(crate::claude_accounts::claude_home(), crate::claude_dirs::env_value(), move |l| quota_log.line(&l));
     let auto_log = log.clone();
     let auto = claude_accounts::auto_loop_with(data_dir_auto, claude_accounts::AUTO_FIRST, claude_accounts::auto_every(), claude_accounts::claude_home, |_| {}, move |l| auto_log.line(&l));
-    tokio::join!(report_loop(relay, log, report_dir), incoming, quota, auto);
+    let codex = crate::codex_library::keep_loop(Duration::from_secs(25), Duration::from_secs(60), |_| {});
+    tokio::join!(report_loop(relay, log, report_dir), incoming, quota, auto, codex);
 }
 
 pub fn gate_of(work_dir: std::path::PathBuf, note: impl Fn(String) + Send + Sync + 'static) -> impl Fn() -> bool + Send + Sync + 'static {

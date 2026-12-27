@@ -54,3 +54,18 @@ test('前端指令名稱和後端一致，且註冊進 invoke_handler；後端�
   const rs = read('src-tauri/src/launch/subagents.rs')
   assert.ok(!/Command::new|spawn\(/.test(rustProd(rs)), '不啟動子程序')
 })
+
+test('#1917 Codex 的子代理：入口打開才查，沒打開照舊反灰', () => {
+  const codex = { node: 'H', engine: 'codex' }
+  assert.equal(canOfferSubagents(codex, { selfNode: 'H', engine: 'codex' }), false)
+  globalThis.__smokeCodexManage = true
+  try {
+    assert.equal(canOfferSubagents(codex, { selfNode: 'H', engine: 'codex' }), true)
+    assert.equal(canOfferSubagents(codex, { selfNode: 'W', engine: 'codex' }), false, '別台看不到')
+  } finally { delete globalThis.__smokeCodexManage }
+})
+
+test('#1917 pi 只看得到用 subagent 工具開的，沒看到就這樣講，不說成沒有', () => {
+  assert.equal(subagentView({ known: true, count: 0 }, 'pi').empty, '沒有看到 pi 用 subagent 工具開的子代理')
+  assert.equal(subagentView({ known: true, count: 0 }, 'claude').empty, '目前沒有子代理在執行')
+})

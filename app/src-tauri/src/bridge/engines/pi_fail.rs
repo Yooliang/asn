@@ -17,13 +17,23 @@ pub(super) fn status_of(v: &Value) -> Option<&'static str> {
     }
 }
 
+const ABORTED: &str = "aborted";
+
 fn why(shown: &str, error: &str) -> String {
+    if error == ABORTED {
+        return super::acp_worker::half_done(shown, "中途被停止。");
+    }
     match classify_failure(error) {
         Some("quota") if error.to_lowercase().contains("extra usage") => format!("{shown} 的{EXTRA_SPENT}。"),
         Some("quota") => format!("{shown} 的額度用完了（或被限流），請稍後再試。"),
         Some("auth") => format!("{shown} 需要登入：帳號登入失效或還沒登入。請在那台電腦登入 pi，好了再寄一次。"),
         _ => format!("{shown} 這一輪出錯：{}", redact(error).chars().take(200).collect::<String>()),
     }
+}
+
+pub(crate) fn of_mail(record: &Value, mail: &str) -> Option<String> {
+    let shown = record["name"].as_str().unwrap_or("pi");
+    record["failedMails"].as_array()?.iter().find(|row| row["mail"] == mail).and_then(error_of).map(|e| why(shown, e))
 }
 
 pub(super) fn fresh(windows: &[Window], record: impl Fn(&Window) -> Option<Value>, told: &mut HashSet<MailId>) -> Vec<(String, String)> {

@@ -6,9 +6,7 @@ use super::*;
 pub struct Settings {
     pub grok_usage: bool,
     pub agy_usage: bool,
-    /// 要讀的 MiniMax 帳號 email；key 在憑證管理員
     pub minimax: Vec<String>,
-    /// 讀專用資料夾裡的 Claude 額外帳號
     pub extra_claude_usage: bool,
     /// 額外帳號快到期時自動換新（要先開上面那個；同一個帳號只能有一支程式在換）
     pub extra_claude_refresh: bool,
@@ -92,7 +90,6 @@ pub(super) fn clean_key(key: &str) -> Option<&str> {
     (!k.is_empty() && k.len() <= 512 && !k.chars().any(char::is_control)).then_some(k)
 }
 
-/// 先存 key 再寫設定：中途失敗頂多多一筆用不到的憑證，不會有設定指著不存在的 key。key 不進檔案、不回傳。
 pub fn add_minimax(home: &Path, email: &str, key: &str) -> Result<(), String> {
     let email = normalize_email(email).ok_or("email 格式不對")?;
     let key = clean_key(key).ok_or("key 格式不對")?;
@@ -100,27 +97,28 @@ pub fn add_minimax(home: &Path, email: &str, key: &str) -> Result<(), String> {
     if !s.minimax.contains(&email) && s.minimax.len() >= MAX_MINIMAX {
         return Err("帳號已滿".into());
     }
-    store_minimax_key(&email, key)?;
+    store_minimax_key(home, &email, key)?;
     update_settings(home, |s| {
         if !s.minimax.contains(&email) {
-            s.minimax.push(email);
+            s.minimax.push(email.clone());
         }
     })?;
+    set_failure(&format!("minimax:{email}"), None);
     changed();
     Ok(())
 }
 
 pub fn remove_minimax(home: &Path, email: &str) -> Result<(), String> {
     let email = normalize_email(email).ok_or("email 格式不對")?;
+    delete_minimax_key(home, &email)?;
     update_settings(home, |s| s.minimax.retain(|e| *e != email))?;
-    delete_minimax_key(&email);
+    set_failure(&format!("minimax:{email}"), None);
     changed();
     Ok(())
 }
 
-/// 設定頁要的資料：開關、帳號、有沒有存 key、最近的失敗原因。沒有 key 本身。
 pub fn view(home: &Path) -> Value {
-    let mut v = view_with(home, cfg!(windows), |e| minimax_key(e).is_some());
+    let mut v = view_with(home, minimax_supported(home), |e| has_minimax_key(home, e));
     v["grok_installed"] = json!(crate::agent_tools::resolve_binary("grok").is_some());
     v
 }

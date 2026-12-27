@@ -100,6 +100,9 @@ impl LatestCache {
     }
 }
 
+mod preview;
+pub(super) use preview::is_preview;
+
 static CACHE: std::sync::LazyLock<LatestCache> = std::sync::LazyLock::new(LatestCache::default);
 
 fn latest_from_vendor(id: &str, fetch: &dyn Fetch) -> Option<Result<String, String>> {
@@ -109,12 +112,14 @@ fn latest_from_vendor(id: &str, fetch: &dyn Fetch) -> Option<Result<String, Stri
         "codex" => Some(codex_install::latest_version(fetch)),
         "agy" => Some(agy_install::latest_version(fetch)),
         "pi" => Some(pi_version::latest_version(fetch)),
+        "dsh" => Some(preview::dsh_latest(fetch)),
+        "mcode" => Some(crate::agent_setup::npm_latest::latest_version(fetch, "@minimax-ai/code", crate::agent_setup::verified_install::valid_version)),
         _ => None,
     }
 }
 
 pub fn latest_for(cache: &LatestCache, id: &str, now: Instant, force: bool, fetch: &dyn Fetch) -> Option<String> {
-    if !matches!(id, "claude" | "codex" | "agy" | "pi") {
+    if !matches!(id, "claude" | "codex" | "agy" | "pi" | "dsh" | "mcode") {
         return None;
     }
     cache.get(id, now, force, || latest_from_vendor(id, fetch).unwrap_or_else(|| Err("沒有官方來源".into())))
@@ -122,7 +127,7 @@ pub fn latest_for(cache: &LatestCache, id: &str, now: Instant, force: bool, fetc
 
 pub fn version_view(installed: &str, latest: Option<&str>) -> (VersionState, String) {
     let Some(l) = latest else { return (VersionState::Unknown, String::new()) };
-    let s = compare_versions(installed, l);
+    let s = preview::compare(installed, l);
     (s, if s == VersionState::Behind { l.to_string() } else { String::new() })
 }
 
@@ -132,7 +137,7 @@ pub type Login = (&'static str, u32);
 pub fn login_for(id: &str, force: bool) -> Login {
     use crate::agent_setup::{claude_login, device_login};
     let Some(exe) = super::resolve_binary(match id {
-        "claude" | "codex" | "grok" | "pi" => id,
+        "claude" | "codex" | "grok" | "pi" | "mcode" => id,
         _ => return ("unknown", 0),
     }) else {
         return ("unknown", 0);
@@ -141,6 +146,7 @@ pub fn login_for(id: &str, force: bool) -> Login {
         "grok" => login_of(grok::login_here()),
         "claude" => claude_login_view(claude_login::login_state(&exe, &claude_login::RealCapture)),
         "codex" => codex_login_view(device_login::codex_login_check(&exe, LOGIN_TIMEOUT)),
+        "mcode" => login_of(super::acp_login::logged_in(&exe, &["acp"], LOGIN_TIMEOUT)),
         _ => pi_login_view(&crate::launch::pi_models::providers_real(force)),
     }
 }

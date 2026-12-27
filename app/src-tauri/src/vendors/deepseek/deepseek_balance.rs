@@ -1,3 +1,4 @@
+use crate::bridge::compact::Quota;
 use crate::quota_core::iso_secs;
 use crate::quota_readers::{client, get_json, Failure};
 use serde_json::{json, Value};
@@ -112,14 +113,18 @@ async fn fetch(url: &str, key: &str, now_ms: i64) -> Result<Value, &'static str>
     let told = |f: Failure| {
         elog!("[ASN] 讀 DeepSeek 餘額失敗：{}", f.text());
         match f {
-            Failure::Auth => REJECTED,
+            Failure::Auth | Failure::WrongKey => REJECTED,
             Failure::Other(why) if crate::err_code::is_connect_failed(&why) => OFFLINE,
-            Failure::Other(_) => UNREADABLE,
+            Failure::Other(_) | Failure::Stored(_) => UNREADABLE,
         }
     };
     let req = client().map_err(told)?.get(url).bearer_auth(key).header("user-agent", "asn-quota-reader");
     let body = get_json(req).await.map_err(told)?;
     parse(&body, now_ms).ok_or_else(|| told(Failure::Other("回應格式不對".into())))
+}
+
+pub(crate) fn handover_quota(usable: Option<bool>) -> Quota {
+    Quota::PaidByUse { usable: usable != Some(false) }
 }
 
 impl Desk<'_> {
@@ -144,6 +149,10 @@ impl Desk<'_> {
         };
     }
 
+    pub fn usable(&self, now_ms: i64) -> Option<bool> {
+        self.last().read.as_ref().filter(|(_, at)| now_ms - at < KEEP_MS).and_then(|(b, _)| b["usable"].as_bool())
+    }
+
     pub fn view(&self, now_ms: i64) -> Value {
         let has_key = self.vault.read().is_some();
         let last = self.last();
@@ -155,27 +164,31 @@ impl Desk<'_> {
         let key = clean_key(key).ok_or(BAD_KEY)?;
         let round = self.turn();
         let balance = fetch(self.url, key, now_ms).await?;
+        let mut last = self.last();
+        if last.round != round {
+            elog!("[ASN] 核對 DeepSeek 金鑰時，這台的金鑰被移除或換掉了，這次不存");
+            return Err(NOT_SAVED);
+        }
         self.vault.write(key).map_err(|why| {
             elog!("[ASN] 存 DeepSeek 金鑰失敗：{why}");
             NOT_SAVED
         })?;
-        self.settle(round, Ok(balance), now_ms);
+        (last.read, last.failure) = (Some((balance, now_ms)), None);
         Ok(())
     }
 
     pub async fn read(&self, now_ms: i64) -> Result<(), &'static str> {
-        let key = self.vault.read().ok_or(NO_KEY)?;
         let round = self.turn();
+        let key = self.vault.read().ok_or(NO_KEY)?;
         let got = fetch(self.url, &key, now_ms).await;
         self.settle(round, got, now_ms);
         Ok(())
     }
 
     pub fn forget(&self) {
-        let round = self.turn();
-        self.vault.delete();
         let mut last = self.last();
-        *last = Last { round, ..Default::default() };
+        self.vault.delete();
+        *last = Last { round: last.round + 1, ..Default::default() };
     }
 }
 

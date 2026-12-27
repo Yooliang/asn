@@ -64,6 +64,12 @@ fn _6602_沒有_pi_沒有擴充_開不了視窗_都回原因_不當成功() {
         Ok(PiOpened { pid: 1, note: None, in_term_service: true })
     };
     assert_eq!(open_with(&config(false), ext(), home.path(), &ok).unwrap_err(), super::super::pi_setup::NO_PI_MSG);
+    for (reason, told) in [("這台先停用 pi", "這台先停用 pi"), ("", "這個模型目前無法從這裡啟動")] {
+        let mut off = config(true);
+        let pi = off.profiles.get_mut("pi").unwrap();
+        (pi.disabled, pi.disabled_reason) = (true, reason.into());
+        assert_eq!(open_with(&off, ext(), home.path(), &ok).unwrap_err(), told, "pi 裝了只是停用，不能說找不到");
+    }
     assert_eq!(open_with(&config(true), ExtState::Missing, home.path(), &ok).unwrap_err(), NO_EXT);
     let file = home.path().join("file");
     std::fs::write(&file, "").unwrap();

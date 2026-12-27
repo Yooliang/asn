@@ -7,7 +7,7 @@
 //!   寫成功就回報「已轉交」；擴充注入對話後把檔移到 done/。同編號重投是覆蓋，不會變兩封。
 //! - 不開任何子程序、不碰金鑰；回信由 pi 自己用 asn_send（reply_to 帶編號）寄，核心照 Claude 視窗的方式認直接回覆。
 use super::{BoxFut, Engine, EngineCtx, EngineEvent};
-use crate::bridge::roster::{valid_sid, Window};
+use crate::bridge::roster::{valid_sid, Window, QUIET_MS};
 use crate::names::PARTNER_NAME_MAX;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
@@ -31,7 +31,10 @@ pub fn inbox_dir(home: &Path) -> PathBuf {
     home.join(".asn").join("pi-inbox")
 }
 
+pub const STATE_SOURCE: &str = "pi-registry";
 pub const USAGE_EXT: u64 = 3;
+const WAITS_FOR_YOU: &str = "等你回答";
+const ASKED_MAX: usize = 60;
 pub const OLD_EXT_DETAIL: &str = "ASN 的 pi 擴充較舊，請更新";
 
 fn clean_name(s: &str) -> String {
@@ -39,7 +42,7 @@ fn clean_name(s: &str) -> String {
     t.trim().chars().take(PARTNER_NAME_MAX).collect::<String>().trim().to_string()
 }
 
-fn read_record(path: &Path) -> Option<Value> {
+pub(in crate::bridge) fn read_record(path: &Path) -> Option<Value> {
     if std::fs::metadata(path).ok()?.len() > WINDOW_MAX_BYTES {
         return None;
     }
@@ -63,7 +66,8 @@ fn parse_window(path: &Path, stem: &str, now_ms: u64, alive: &impl Fn(u32) -> bo
     if name.is_empty() {
         return None;
     }
-    let status = if v.get("state").and_then(Value::as_str) == Some("busy") { "busy" } else { super::pi_fail::status_of(&v).unwrap_or("idle") };
+    let asking = v.get("asking").filter(|a| a.is_object());
+    let status = if asking.is_some() { "waiting" } else if v.get("state").and_then(Value::as_str) == Some("busy") { "busy" } else { super::pi_fail::status_of(&v).unwrap_or("idle") };
     let cwd = v.get("cwd").and_then(Value::as_str).unwrap_or("");
     let (context_pct, context_used, context_limit) = context_fields(&v);
     Some(Window {
@@ -77,8 +81,8 @@ fn parse_window(path: &Path, stem: &str, now_ms: u64, alive: &impl Fn(u32) -> bo
         engine_label: None,
         no_fallback: false,
         cwd_label_override: None,
-        detail: (v.get("ext").and_then(Value::as_u64).unwrap_or(0) < USAGE_EXT).then(|| OLD_EXT_DETAIL.to_string()),
-        context_pct, context_used, context_limit, progress_at: None,
+        detail: asking.map(asked).or_else(|| (v.get("ext").and_then(Value::as_u64).unwrap_or(0) < USAGE_EXT).then(|| OLD_EXT_DETAIL.to_string())),
+        context_pct, context_used, context_limit, progress_at: v.get("progressAt").and_then(Value::as_u64).filter(|p| status == "busy" && now_ms.saturating_sub(*p) > QUIET_MS),
         mod_loaded: true,
         model: model_label(&v),
         hidden: None,
@@ -91,6 +95,25 @@ fn parse_window(path: &Path, stem: &str, now_ms: u64, alive: &impl Fn(u32) -> bo
 
 fn reads_tips(home: &Path, sid: &str) -> bool {
     read_record(&windows_dir(home).join(format!("{sid}.json"))).is_some_and(|v| v["tips"] == 1)
+}
+
+pub(crate) fn in_a_window(record: &Value) -> bool {
+    record["mode"].as_str().is_none_or(|m| m == "tui")
+}
+
+pub(crate) fn running_tasks(home: &Path, sid: &str, now_ms: u64) -> Option<Vec<crate::launch::subagents::Running>> {
+    let v = read_record(&windows_dir(home).join(format!("{sid}.json"))).filter(|v| v["sessionId"] == sid && v["ext"].as_u64().unwrap_or(0) >= super::pi_control::SELF_OPS_EXT && v["at"].as_u64().is_some_and(|at| now_ms.abs_diff(at) <= WINDOW_MAX_AGE_MS))?;
+    let text = |t: &Value, k: &str| t[k].as_str().unwrap_or_default().to_string();
+    Some(v["subagents"].as_array().into_iter().flatten().map(|t| crate::launch::subagents::Running { id: text(t, "id"), description: clean_line(&text(t, "name"), ASKED_MAX), kind: String::new() }).collect())
+}
+
+fn asked(asking: &Value) -> String {
+    let title = clean_line(asking.get("title").and_then(Value::as_str).unwrap_or_default(), ASKED_MAX);
+    if title.is_empty() { WAITS_FOR_YOU.into() } else { format!("{WAITS_FOR_YOU}：{title}") }
+}
+
+fn clean_line(s: &str, max: usize) -> String {
+    s.split_whitespace().collect::<Vec<_>>().join(" ").chars().filter(|c| !c.is_control()).take(max).collect()
 }
 
 fn context_fields(v: &Value) -> (Option<u8>, Option<u64>, Option<u64>) {
@@ -174,18 +197,107 @@ pub fn write_inbox(home: &Path, sid: &str, id: &str, to: &str, text: &str, now_m
     if dir.join("done").join(format!("{id}.json")).exists() {
         return Ok(());
     }
-    std::fs::create_dir_all(&dir).map_err(|e| format!("建立收件匣失敗：{e}"))?;
-    let pending = std::fs::read_dir(&dir).map(|r| r.flatten().filter(|e| e.file_name().to_string_lossy().ends_with(".json")).count()).unwrap_or(0);
+    let held = held_now();
+    let place = if held.contains(&dir) { dir.join(HELD_DIR) } else { dir };
+    spool(&place, id, to, text, now_ms)
+}
+
+pub fn write_past_hold(home: &Path, sid: &str, id: &str, to: &str, text: &str, now_ms: u64) -> Result<(), String> {
+    spool(&inbox_dir(home).join(sid), id, to, text, now_ms)
+}
+
+fn spool(dir: &Path, id: &str, to: &str, text: &str, now_ms: u64) -> Result<(), String> {
+    std::fs::create_dir_all(dir).map_err(|e| format!("建立收件匣失敗：{e}"))?;
+    let pending = waiting_mail(dir).map_or(0, |m| m.len());
     let target = dir.join(format!("{id}.json"));
     if pending >= INBOX_MAX_PENDING && !target.exists() {
         return Err(format!("pi 收件匣已積 {pending} 封未處理"));
     }
     let body = json!({ "v": 1, "id": id, "to": to, "text": text, "at": now_ms }).to_string();
-    // 還沒被 pi 取走的信：佇列類（fsync）
     crate::settings::atomic::write(&target, body.as_bytes(), crate::settings::atomic::QUEUE).map_err(|e| format!("寫入收件匣失敗：{e}"))
 }
 
-/// 順手清理：登記檔 pid 已死且超過一天沒更新的刪掉；沒有對應登記檔、超過 7 天沒動的收件匣整個刪掉。回傳刪了幾項
+static HELD: std::sync::Mutex<Vec<PathBuf>> = std::sync::Mutex::new(Vec::new());
+const HELD_DIR: &str = "held";
+const NEXT_FILE: &str = "next";
+
+fn held_now() -> std::sync::MutexGuard<'static, Vec<PathBuf>> {
+    HELD.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+fn waiting_mail(dir: &Path) -> std::io::Result<Vec<PathBuf>> {
+    match std::fs::read_dir(dir) {
+        Ok(rd) => Ok(rd.flatten().map(|e| e.path()).filter(|p| p.is_file() && p.extension().is_some_and(|x| x == "json")).collect()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(vec![]),
+        Err(e) => Err(e),
+    }
+}
+
+fn move_mail(from: &Path, to: &Path) -> std::io::Result<usize> {
+    let mail = waiting_mail(from)?;
+    if !mail.is_empty() {
+        std::fs::create_dir_all(to)?;
+    }
+    for m in &mail {
+        std::fs::rename(m, to.join(m.file_name().unwrap_or_default()))?;
+    }
+    Ok(mail.len())
+}
+
+pub fn hold_inbox(home: &Path, sid: &str) -> std::io::Result<usize> {
+    let dir = inbox_dir(home).join(sid);
+    let mut held = held_now();
+    if !held.contains(&dir) {
+        held.push(dir.clone());
+    }
+    move_mail(&dir, &dir.join(HELD_DIR))
+}
+
+pub fn release_inbox(home: &Path, sid: &str) {
+    let dir = inbox_dir(home).join(sid);
+    held_now().retain(|h| *h != dir);
+}
+
+pub fn mail_goes_to(home: &Path, sid: &str, next: Option<&str>) -> std::io::Result<()> {
+    let file = inbox_dir(home).join(sid).join(NEXT_FILE);
+    match next {
+        Some(next) => crate::settings::atomic::write(&file, next.as_bytes(), crate::settings::atomic::STATE).map_err(|e| std::io::Error::other(e.to_string())),
+        None => crate::settings::atomic::remove(&file),
+    }
+}
+
+pub fn drop_mail(home: &Path, sid: &str, id: &str) -> std::io::Result<()> {
+    crate::settings::atomic::remove(&inbox_dir(home).join(sid).join(format!("{id}.json")))
+}
+
+pub fn settle_held(home: &Path, online: impl Fn(&str) -> bool) -> std::io::Result<usize> {
+    let Ok(rd) = std::fs::read_dir(inbox_dir(home)) else { return Ok(0) };
+    let held = held_now();
+    let mut moved = 0;
+    for dir in rd.flatten().map(|e| e.path()).filter(|d| d.join(HELD_DIR).is_dir() && !held.contains(d)) {
+        let own = dir.file_name().and_then(|n| n.to_str()).unwrap_or_default().to_string();
+        let next = std::fs::read_to_string(dir.join(NEXT_FILE)).ok().filter(|n| valid_sid(n));
+        let Some(to) = next.into_iter().chain([own]).find(|s| online(s)) else { continue };
+        moved += move_mail(&dir.join(HELD_DIR), &inbox_dir(home).join(to))?;
+        std::fs::remove_dir_all(dir.join(HELD_DIR))?;
+        crate::settings::atomic::remove(&dir.join(NEXT_FILE))?;
+    }
+    Ok(moved)
+}
+
+fn settle_online(home: &Path, now_ms: u64) {
+    static FAILED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    let online = |sid: &str| read_windows(&windows_dir(home), now_ms, crate::heartbeat::pid_alive).iter().any(|w| w.session_id.as_deref() == Some(sid));
+    let moved = settle_held(home, online);
+    let before = FAILED.swap(moved.is_err(), std::sync::atomic::Ordering::SeqCst);
+    match moved {
+        Ok(0) => {}
+        Ok(n) => elog!("[pi] 換班時先留著的 {n} 封信放回收件匣了"),
+        Err(e) if !before => elog!("[pi] 換班時先留著的信還搬不回收件匣，會一直再試：{e}"),
+        Err(_) => {}
+    }
+}
+
 pub fn cleanup(home: &Path, now_ms: u64, alive: impl Fn(u32) -> bool) -> usize {
     let (wd, ib) = (windows_dir(home), inbox_dir(home));
     let mut n = 0;
@@ -253,6 +365,7 @@ impl Engine for PiEngine {
             let ws = tokio::task::spawn_blocking(move || {
                 let now = PiEngine::now();
                 cleanup(&home, now, crate::heartbeat::pid_alive);
+                settle_online(&home, now);
                 let ws = read_windows(&windows_dir(&home), now, crate::heartbeat::pid_alive);
                 #[cfg(all(feature = "gui", desktop))]
                 crate::bridge::usage_totals::pi::set_totals(usage_totals(&windows_dir(&home), &ws));
@@ -283,6 +396,10 @@ impl Engine for PiEngine {
         Ok(())
     }
 }
+
+#[cfg(test)]
+#[path = "pi/reading_1917_tests.rs"]
+mod reading_1917_tests;
 
 #[cfg(test)]
 mod tests {

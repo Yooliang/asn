@@ -30,7 +30,7 @@ const row = (id, label, installed = true) => ({
   id, label, installed, version: installed ? `${label}-1.0` : '', installHint: installed ? '' : `先安裝 ${label}`,
   view: { latest: { kind: 'ok', text: '已是最新版' }, login: { kind: 'in', text: `${label} 已登入` } },
 })
-const TOOLS = [row('claude', 'Claude'), row('codex', 'Codex'), row('gemini', 'Gemini', false), row('grok', 'Grok'), row('deepseek', 'DeepSeek'), row('pi', 'pi')]
+const TOOLS = [row('claude', 'Claude'), row('codex', 'Codex'), row('gemini', 'Gemini', false), row('grok', 'Grok'), row('deepseek', 'DeepSeek'), row('minimax', 'MiniMax'), row('pi', 'pi')]
 const CLAUDE_INSTALL = { ...TOOLS[0], install: { toolId: 'claude', showButton: true, liveKind: 'update', label: '進行更新' } }
 const stOf = (over = {}) => ({
   devices: [], myAccounts: null, bridge: null, accounts: { list: [], current: null, busy: false, msg: '' }, piSetup: null,
@@ -132,15 +132,21 @@ test('#5998 接線：打開進階設定任一家時查一次工具狀態；不�
   assert.match(read('ui/lib/settings/settings-panel.mjs'), /<template #tools="\{ vendor \}">/)
 })
 
-test('#1917 電腦：DeepSeek 裝了官方程式，那一頁有「開登入網頁」；別家沒有', async () => {
+test('#1917 電腦：DeepSeek、MiniMax 裝了官方程式，那一頁有「開登入網頁」；別家沒有', async () => {
   const { createOwnLogin } = await import('../../ui/lib/launch/own-login.mjs')
-  const ownLogin = { ...createOwnLogin().state, kind: 'fail', text: '登入網頁沒有打開' }
+  const ownLogin = { ...createOwnLogin().state, id: 'deepseek', kind: 'fail', text: '登入網頁沒有打開' }
   const m = desk(advancedKey('deepseek'), { ownLogin })
   try {
     await m.trigger(m.findByText('開登入網頁'), 'click')
     assert.deepEqual(m.emitted('act'), [['own-login', 'deepseek']])
     assert.ok(textOf(m).includes('登入網頁沒有打開'))
   } finally { m.unmount() }
+  const minimax = desk(advancedKey('minimax'), { ownLogin })
+  try {
+    await minimax.trigger(minimax.findByText('開登入網頁'), 'click')
+    assert.deepEqual(minimax.emitted('act'), [['own-login', 'minimax']])
+    assert.ok(!textOf(minimax).includes('登入網頁沒有打開') && !textOf(minimax).includes('金鑰'), '別家的結果不寫在這一頁；它只能用帳號登入')
+  } finally { minimax.unmount() }
   const grok = desk(advancedKey('grok'), { ownLogin })
   try { assert.ok(!textOf(grok).includes('開登入網頁')) } finally { grok.unmount() }
 })

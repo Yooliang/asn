@@ -5,7 +5,8 @@ use super::grok_effort_6998_it::set_effort_blocking;
 async fn acp_只有_resume_和選項的程式_1917_換得了型號_重開後接回同一段對話和型號() {
     let state = tempfile::tempdir().unwrap();
     let agent = worker("Deep", "acp", json!({"args": [fake("fake-acp-options.mjs")], "roster_engine": "deepseek"}));
-    let mut h = eh(Some(json!([agent])), &[("FAKE_ACP_STATE", &state.path().display().to_string())], "acp", &[]).await;
+    let st = state.path().display().to_string();
+    let mut h = eh(Some(json!([agent])), &[("FAKE_ACP_STATE", &st), ("HOME", &st), ("USERPROFILE", &st)], "acp", &[]).await;
     h.put_pull(to_agent(1, "Deep", "one")).await;
     h.wait("回覆1", |h| h.fr.sent().len() == 1).await;
     assert!(h.bodies()[0].contains("[第1輪 模型=deepseek-v4-flash]"), "{}", h.bodies()[0]);
@@ -55,6 +56,19 @@ async fn acp_同一份選項裡的思考強度_1917_調得動_換型號和重開
     h.wait("回覆2", |h| h.fr.sent().len() == 2).await;
     let admin = ByShown(h.set.acp_admin().unwrap());
     assert_eq!(shown(&admin).0, "low", "接回對話時照程式說的");
+}
+
+async fn acp_送了換型號_1917_程式換到第三種_算沒成功_名單寫真正在用的() {
+    let state = tempfile::tempdir().unwrap();
+    let agent = worker("Deep", "acp", json!({"args": [fake("fake-acp-options.mjs")], "env_pass": ["FAKE_ACP_STATE", "FAKE_ACP_LANDS"]}));
+    let lands = r#"["deepseek-official","deepseek-flash"]"#;
+    let mut h = eh(Some(json!([agent])), &[("FAKE_ACP_STATE", &state.path().display().to_string()), ("FAKE_ACP_LANDS", lands)], "acp", &[]).await;
+    h.put_pull(to_agent(1, "Deep", "one")).await;
+    h.wait("回覆1", |h| h.fr.sent().len() == 1).await;
+    let admin = ByShown(h.set.acp_admin().unwrap());
+    let e = set_model_blocking(&admin, "Deep", "deepseek-v4-pro").await.unwrap_err();
+    assert!(e.contains("deepseek-flash"), "{e}");
+    assert_eq!(admin.info("Deep").unwrap()["model"], json!("deepseek-flash"));
 }
 
 async fn dsh() -> (EH, tempfile::TempDir) {

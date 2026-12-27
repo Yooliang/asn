@@ -47,8 +47,8 @@ test('#3186 手機那張對照表的指令都註冊在手機版', () => {
   for (const name of Object.values(PHONE_ACCOUNT_CMDS)) assert.ok(lib.includes(`android::${name}`), name)
 })
 
-test('#3186 清單頁在手機上傳手機那張指令表，同一行宣告 Claude、Grok 可切，並交給設定頁', () => {
-  assert.ok(jsSource('ui/pages/list/use-devices-voice.mjs').includes("...(isPhone ? { api: makeAccountsApi(invoke, PHONE_ACCOUNT_CMDS), switchVendors: ['claude', 'grok'] } : {}),"))
+test('#3186 清單頁在手機上傳手機那張指令表，能切哪幾家照共用那一份，並交給設定頁', () => {
+  assert.ok(jsSource('ui/pages/list/use-devices-voice.mjs').includes("...(isPhone ? { api: makeAccountsApi(invoke, PHONE_ACCOUNT_CMDS), switchVendors: switchableVendors() } : {}),"))
   assert.ok(jsSource('ui/pages/list/list.js').includes('switchVendors: accounts.state.switchVendors'))
 })
 

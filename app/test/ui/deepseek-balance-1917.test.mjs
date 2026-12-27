@@ -98,9 +98,10 @@ test('#1917 DeepSeek 餘額（設定頁）：讀不到寫原因與重新讀取�
   await shown(reply({ balance: null, failure: 'rejected' }), {}, async (m, row) => {
     assert.ok(row.querySelector('.asn-status.k-fail').textContent.includes(t('deepseek.fail_rejected')))
     assert.ok(!row.querySelector('[data-balance]'))
-    assert.deepEqual(m.emitted('act').map(a => a[0]), ['deepseek-balance-read'], '打開就先讀一次')
+    const reads = () => m.emitted('act').map(a => a[0]).filter(k => k.startsWith('deepseek'))
+    assert.deepEqual(reads(), ['deepseek-balance-read'], '打開就先讀一次')
     await m.trigger(m.findByText(t('deepseek.read_again')), 'click')
-    assert.deepEqual(m.emitted('act').map(a => a[0]), ['deepseek-balance-read', 'deepseek-balance-read'])
+    assert.deepEqual(reads(), ['deepseek-balance-read', 'deepseek-balance-read'])
   })
 })
 

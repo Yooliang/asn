@@ -329,11 +329,11 @@ fn minimax_add_and_remove_keep_key_out_of_files() {
     let d = tempfile::tempdir().unwrap();
     let email = format!("t{}@quota-test.invalid", std::process::id());
     add_minimax(d.path(), &email, "test-value").unwrap();
-    assert_eq!(minimax_key(&email).as_deref(), Some("test-value"));
+    assert_eq!(minimax_key(d.path(), &email).as_deref(), Ok("test-value"));
     assert!(!std::fs::read_to_string(settings_path(d.path())).unwrap().contains("test-value"));
     assert!(!view(d.path()).to_string().contains("test-value"));
     remove_minimax(d.path(), &email).unwrap();
-    assert_eq!(minimax_key(&email), None);
+    assert!(minimax_key(d.path(), &email).is_err() && !has_minimax_key(d.path(), &email));
     assert!(load_settings(d.path()).minimax.is_empty());
 }
 
@@ -401,7 +401,7 @@ fn 登入失效時畫面文字各家一句_不含細節_log_文字不變() {
     let a = Failure::Auth;
     assert_eq!(a.user_text(Source::Grok), "Grok 登入已過期，請在這台開一次 Grok 或重新登入");
     assert_eq!(a.user_text(Source::Gemini), "Gemini 登入已過期，請在這台開一次 agy 或重新登入");
-    assert_eq!(a.user_text(Source::MiniMax), "MiniMax 登入已過期，請重新輸入 key");
+    assert_eq!(a.user_text(Source::MiniMax), "MiniMax 不接受這把 key，請移除後重新加入");
     assert_eq!(a.user_text(Source::ClaudeExtra("工作")), "Claude（工作）登入已過期，請重新登入這個帳號");
     for who in [Source::Grok, Source::Gemini, Source::MiniMax, Source::ClaudeExtra("工作")] {
         let t = a.user_text(who);

@@ -169,6 +169,12 @@ impl OpsEnv for LocalEnv {
     fn launch_pi_session(&self, config: &LaunchConfig, name: &str, cwd: &str, session_file: &str) -> Result<u32, String> {
         self.0.launch_pi_session(config, name, cwd, session_file)
     }
+    fn launch_pi_fresh(&self, config: &LaunchConfig, name: &crate::partner::id::DisplayName, cwd: &str, session_id: &str, first_words: &str) -> Result<u32, String> {
+        self.0.launch_pi_fresh(config, name, cwd, session_id, first_words)
+    }
+    fn pi_can_join(&self) -> Result<(), String> {
+        self.0.pi_can_join()
+    }
     fn session_partners(&self, session: &str) -> Vec<crate::launch::stuck_resume::PartnerRef> {
         self.0.session_partners(session)
     }
@@ -190,9 +196,14 @@ impl OpsEnv for LocalEnv {
     fn relabel_terminal(&self, old: &str, new: &str) {
         self.0.relabel_terminal(old, new)
     }
+    fn codex_manage(&self) -> bool {
+        self.0.codex_manage()
+    }
+    fn codex_desk(&self) -> &dyn crate::launch::codex_open::desk::Desk {
+        self.0.codex_desk()
+    }
 }
 
-/// 視窗自己的環境變數（只有 Linux 讀得到：/proc/<pid>/environ；其他平台是 None，改靠 ASN 環境與命令列）
 fn window_environ(pid: u32) -> Option<Vec<u8>> {
     #[cfg(target_os = "linux")]
     {
@@ -349,14 +360,14 @@ impl PartnerOps {
                         Some(w) => st.custom_why.insert(sid.to_string(), w),
                         None => st.custom_why.remove(sid),
                     };
-                    // 上下文用量：外掛狀態檔的 context.percent 與外掛讀那個用量的時間 ctxAt（效期與名單用的同一份判斷）；
-                    // 讀不到（沒有狀態檔、舊版外掛沒有 ctxAt、沒有用量欄位）就是 None：從來沒讀到過的退回壓縮完才叫，讀到過的先等（見 compact/gauge.rs）
                     let context = roster::read_mod_context(&self.dirs.status, sid, self.env.now_ms()).map(|(pct, at)| compact::Ctx { pct, at });
                     wins.push(Win { sid: sid.to_string(), name: name.to_string(), count, custom_config: custom, context, last_compact_ms, own_quota: None })
                 }
                 Err(e) => self.log.line(&format!("compact: 讀不到「{}」的對話紀錄：{}", clean(name, PARTNER_NAME_MAX), clean(&e.to_string(), 80))),
             }
         }
+        wins.extend(self.codex_wins(&mut st.progress));
+        wins.extend(self.pi_wins());
         let live: HashSet<&str> = wins.iter().map(|w| w.sid.as_str()).collect();
         st.progress.retain(|k, _| live.contains(k.as_str()));
         st.custom_why.retain(|k, _| live.contains(k.as_str()));
@@ -406,19 +417,14 @@ impl PartnerOps {
         let me = self.clone();
         let patrol = tokio::task::spawn_blocking(move || {
             let wins = me.compact_scan();
-            // 額度只在有視窗輪數到 N 時才讀（平常什麼都不用查）；讀不到就是 Unknown，只會提醒。
-            // 這是「可能要叫」的寬鬆條件（沒看用量、也沒看這一輪叫過沒有）：真正要不要叫由狀態機判斷
             let near = |w: &Win| compact::round_of(w.count) >= n;
             let (quota, quota_why) = if wins.iter().any(|w| near(w) && w.own_quota.is_none()) { read_quota(now as i64) } else { (compact::Quota::Unknown, None) };
             let mut st = me.compact.lock().unwrap_or_else(|e| e.into_inner());
-            // 正在等前任寫交接的視窗：壓縮次數增加了就通知等待迴圈作罷（交接中的視窗狀態機不碰，所以這一步要在這裡做）
             st.flag_recompressed(&wins);
-            // 只記原因代碼給 log 用（#2409）：視窗被當成自訂設定資料夾時記那個來源，否則記額度那一邊的原因
             let prev = std::mem::take(&mut st.reasons);
-            for w in wins.iter().filter(|w| near(w) && w.own_quota.is_none()) {
-                let why = if w.custom_config { st.custom_why.get(&w.sid).cloned() } else { quota_why.clone() };
+            for w in wins.iter().filter(|w| near(w)) {
+                let why = if w.custom_config { st.custom_why.get(&w.sid).cloned() } else { quota_why.clone().filter(|_| w.own_quota.is_none()) };
                 if let Some(r) = why {
-                    // 額度資料沒有 5 小時窗、改只看每週：每個視窗記一次，讓人分得出走的是哪條路（只有代碼，不含帳號）
                     if r == compact::REASON_WEEKLY_ONLY && prev.get(&w.sid) != Some(&r) {
                         me.log.line(&format!("compact: 額度資料沒有 5 小時窗，只看每週 window={} reason={r}", clean(&w.name, PARTNER_NAME_MAX)));
                     }
@@ -561,7 +567,11 @@ impl PartnerOps {
         let Act::Hold { sid, name, count, why } = act else { return };
         let (me, sid, to, count, why) = (self.clone(), sid.clone(), name.clone(), *count, why.clone());
         let sent = tokio::task::spawn_blocking(move || {
-            let path = me.partner_of_session(&sid).and_then(|p| handoff_path(&me.handoff_dir, &p.to_string(), me.env.now_ms()));
+            let who = me.partner_of_session(&sid);
+            if who.as_ref().is_some_and(|p| me.runs_codex(p)) {
+                return me.env.codex_desk().say(&sid, &super::handoff_ask::hold_notice_text(&why, count, None));
+            }
+            let path = who.and_then(|p| handoff_path(&me.handoff_dir, &p.to_string(), me.env.now_ms()));
             me.env.tell(&to, &super::handoff_ask::hold_notice_text(&why, count, path.as_deref()))
         })
         .await

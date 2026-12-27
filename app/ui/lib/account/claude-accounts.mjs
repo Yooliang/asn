@@ -5,12 +5,11 @@ import { nextReport, reportsDue } from '../core/report-reload.mjs'
 import { acctErrorText } from './acct-error.mjs'
 import { accountsErrorText as errText } from '../notice/plain-errors.mjs'
 import { makeAccountsApi } from '../core/tauri.mjs'
+import { canSwitchVendor, switchNotice, switchVendorOf } from './switch-vendors.mjs'
 import { createSwitchTracker, notAllowedText, notTakenText, switchRowKey } from './switch-result.mjs'
 
-export const CURRENT_UNREADABLE = '讀不到目前登入的帳號'   // 跟 Rust claude_login::UNREADABLE_TEXT 同一句
-export const SWITCH_NOTICE = '已切換，開著的 Claude 視窗不用重開。'
+export const CURRENT_UNREADABLE = '讀不到目前登入的帳號'
 
-// 存的登入不完整（權杖檔缺更新用的權杖）：Rust 只給 login_incomplete 這個布林，切過去整台的 Claude 都會失效，所以不能選
 export const INCOMPLETE_LABEL = '登入不完整'
 export const INCOMPLETE_REASON = '這個帳號存的登入不完整，請重新登入一次再加入'
 export const loginIncomplete = a => a?.login_incomplete === true || a?.incomplete === true
@@ -63,7 +62,7 @@ export function createAccountsUi({ invoke, api = makeAccountsApi(invoke), switch
     return acctErrorText(e)
   }
   const s = reactive({
-    list: [], loginFailed: false, grok: [], current: null, currentErr: '', codex: null, codexErr: '', msg: '', msgKind: '', busy: false, confirmDel: '',
+    list: [], loginFailed: false, grok: [], current: null, currentErr: '', codex: null, codexErr: '', codexSaved: [], msg: '', msgKind: '', busy: false, confirmDel: '',
     allowSwitch: true,
     remote: { node: '', vendor: 'claude', list: [], reportedAt: '', asnOnline: false, loading: false, busy: false, msg: '' },
     incoming: [],
@@ -106,6 +105,7 @@ export function createAccountsUi({ invoke, api = makeAccountsApi(invoke), switch
     try { s.current = (await api.current()) ?? null; s.currentErr = '' } catch (e) { s.current = null; s.currentErr = errText(e) || CURRENT_UNREADABLE }
     try { s.grok = (await api.grokList()) ?? [] } catch { s.grok = [] }
     try { s.codex = (await api.codexCurrent()) ?? null; s.codexErr = '' } catch (e) { s.codex = null; s.codexErr = errText(e) }
+    try { s.codexSaved = (canSwitchVendor('codex') && await api.codexList()) || [] } catch { s.codexSaved = []; console.warn('[ASN]', 'codex_accounts_list failed') }
     await refreshMod()
     try { s.loginFailed = (await api.loginFailed()) === true } catch { s.loginFailed = false }
     await refreshQuota()
@@ -187,7 +187,7 @@ export function createAccountsUi({ invoke, api = makeAccountsApi(invoke), switch
   }
   const remoteSelect = async (node, vendor = 'claude') => {
     const r = s.remote, was = remoteKey()
-    r.node = node || ''; r.vendor = vendor === 'grok' ? 'grok' : 'claude'
+    r.node = node || ''; r.vendor = switchVendorOf(vendor)
     if (remoteKey() !== was) Object.assign(r, { list: [], reportedAt: '', asnOnline: false })
     const run = running.get(remoteKey())
     r.busy = Boolean(run)
@@ -227,7 +227,7 @@ export function createAccountsUi({ invoke, api = makeAccountsApi(invoke), switch
     await remoteLoad()
     if (remoteKey() === key && !r.msg) r.msg = run.msg
   }
-  const incomingRow = row => ({ id: row.id, email: row.email, from: row.requested_by, get fromLabel() { return nodeLabel(row.requested_by) }, vendor: row.vendor === 'grok' ? 'grok' : 'claude' })
+  const incomingRow = row => ({ id: row.id, email: row.email, from: row.requested_by, get fromLabel() { return nodeLabel(row.requested_by) }, vendor: switchVendorOf(row.vendor) })
   const readIncoming = async () => {
     if (!local) return 0
     let box
@@ -237,7 +237,7 @@ export function createAccountsUi({ invoke, api = makeAccountsApi(invoke), switch
     const done = box?.done ?? []
     for (const row of done) {
       if (row.error) { say(errText(row.error), 'fail'); continue }
-      say(`${nodeLabel(row.requested_by)} 要求切換，已切到 ${row.email}。${SWITCH_NOTICE}`, 'ok')
+      say(`${nodeLabel(row.requested_by)} 要求切換，已切到 ${row.email}。${switchNotice(row.vendor)}`, 'ok')
       s.done.push(incomingRow(row))
     }
     if (done.length) { await refresh(); void report() }
@@ -247,17 +247,18 @@ export function createAccountsUi({ invoke, api = makeAccountsApi(invoke), switch
     const it = s.incoming.find(x => x.id === id)
     s.incoming = s.incoming.filter(x => x.id !== id)
     if (!it) return
-    try { await api.remoteApply(id, true); say(`已依 ${it.fromLabel} 的要求切換到 ${it.email}。${SWITCH_NOTICE}`, 'ok') } catch (e) { say(errText(e), 'fail') }
+    try { await api.remoteApply(id, true); say(`已依 ${it.fromLabel} 的要求切換到 ${it.email}。${switchNotice(it.vendor)}`, 'ok') } catch (e) { say(errText(e), 'fail') }
     await refresh(); void report()
   }
-  const grokSwitch = async email => {
+  const fileSwitch = send => async email => {
     if (s.busy) return
     s.busy = true
-    try { const o = await api.grokSwitch(email); say(String(o?.notice ?? '已切換'), 'ok') } catch (e) { say(errText(e), 'fail') }
+    try { const o = await send(email); say(String(o?.notice ?? '已切換'), 'ok') } catch (e) { say(errText(e), 'fail') }
     s.busy = false
     await refresh(); void report()
   }
-  // 本機切換（Claude／Grok）：不寫 s.msg，結果交給設備列原位顯示
+  const grokSwitch = fileSwitch(email => api.grokSwitch(email))
+  const codexSwitch = fileSwitch(email => api.codexSwitch(email))
   const switchLocalCore = async (vendor, email) => {
     if (vendor === 'claude' && (s.list ?? []).some(a => a.email === email && loginIncomplete(a))) return { ok: false, fail: { error: INCOMPLETE_REASON } }
     if (typeof transport?.accountSwitch !== 'function') return { ok: false, fail: { error: '這台裝置沒有本機帳號，不能在這裡切換' } }
@@ -304,11 +305,11 @@ export function createAccountsUi({ invoke, api = makeAccountsApi(invoke), switch
   }
   return {
     state: s,
-    refresh, refreshMod, installMod, refreshQuota, refreshRoster, report, openPage, onAuto, loadReports, askReport, retryReports, remoteNodes, remoteSelect, remoteLoad, remoteSwitch, switchRow, grokSwitch, readIncoming, approve, decline, dismissDone, undo, loadTrust, setAllowSwitch,
+    refresh, refreshMod, installMod, refreshQuota, refreshRoster, report, openPage, onAuto, loadReports, askReport, retryReports, remoteNodes, remoteSelect, remoteLoad, remoteSwitch, switchRow, grokSwitch, codexSwitch, readIncoming, approve, decline, dismissDone, undo, loadTrust, setAllowSwitch,
     addCurrent: () => run(async () => { const a = await api.save(); s.savedSeq++; return `已加入 ${a.email}。` }),
     switchTo: async email => {
       if ((s.list ?? []).some(a => a.email === email && loginIncomplete(a))) { say(INCOMPLETE_REASON, 'fail'); return }
-      return run(async () => { const r = await api.switchTo(email); return `已切換到 ${r.email}。${SWITCH_NOTICE}` })
+      return run(async () => { const r = await api.switchTo(email); return `已切換到 ${r.email}。${switchNotice('claude')}` })
     },
     remove: (email, confirmed = false) => {
       if (!confirmed && s.confirmDel !== email) { s.confirmDel = email; say(''); return }

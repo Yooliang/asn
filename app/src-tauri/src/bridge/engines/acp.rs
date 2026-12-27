@@ -254,6 +254,7 @@ impl Driver for AcpDriver {
     fn turn(&self, text: String, timeout_ms: u64, max_ms: u64) -> BoxFut<'_, Result<TurnResult, WorkerError>> {
         Box::pin(async move {
             let Some(client) = self.sh.client.lock().unwrap().clone().filter(|c| c.alive()) else { return Err(WorkerError::new("crash", "ACP agent 沒有在跑")) };
+            let sid = self.session_id();
             {
                 let mut d = self.sh.denied.lock().unwrap();
                 if d.is_some() {
@@ -261,7 +262,6 @@ impl Driver for AcpDriver {
                 }
                 *d = Some(vec![]);
             }
-            let sid = self.session_id();
             let started = now_ms();
             self.touch();
             let prompt = client.prompt(&sid, &text, max_ms + 5000);

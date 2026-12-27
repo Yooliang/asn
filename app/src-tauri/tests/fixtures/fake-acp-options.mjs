@@ -38,7 +38,8 @@ readline.createInterface({ input: process.stdin }).on('line', line => {
     }
     if (params.configId !== 'model' || !offered.includes(params.value)) return out({ id, error: { code: -32602, message: `unknown value ${params.value}` } })
     if (params.value === process.env.FAKE_ACP_STUCK) return out({ id, result: { configOptions: optionsAt(read(params.sessionId)) } })
-    save(params.sessionId, { ...read(params.sessionId), model: params.value })
+    const lands = process.env.FAKE_ACP_LANDS || params.value
+    save(params.sessionId, { ...read(params.sessionId), model: lands })
     return out({ id, result: { configOptions: optionsAt(read(params.sessionId), 'session/set_config_option') } })
   }
   if (method === 'session/prompt') {

@@ -469,12 +469,12 @@ impl Inner {
                 Some((pct, used, limit)) => (Some(pct), Some(used), Some(limit)),
                 None => (None, None, None),
             };
-            let cwd = th.get("cwd").and_then(Value::as_str).unwrap_or("").to_string();
+            let (status, cwd) = (turn_status(&listed, held_since_ms(&self.home, id, self.exists_only)), th.get("cwd").and_then(Value::as_str).unwrap_or("").to_string());
             let updated = th.get("updatedAt").and_then(|v| v.as_f64()).unwrap_or(0.0).max(0.0) as u64 * 1000;
             wins.push((
                 Window {
                     name: name.clone(),
-                    status: Some(turn_status(&listed, held_since_ms(&self.home, id, self.exists_only)).into()),
+                    status: Some(status.into()),
                     cwd: cwd.clone(),
                     pid: 0,
                     updated_at: updated,
@@ -484,7 +484,7 @@ impl Inner {
                     no_fallback: false,
                     cwd_label_override: Some(cwd_label(&cwd)),
                     detail: paused.then_some(PAUSED_DETAIL).or(follow.unspoken.contains(id).then_some(new_talk::UNSPOKEN)).map(str::to_string),
-                    context_pct, context_used, context_limit, progress_at: None,
+                    context_pct, context_used, context_limit, progress_at: held::quiet_since(&th, status, now_ms()),
                     mod_loaded: false,
                     model: None,
                     hidden: None,
@@ -784,7 +784,7 @@ mod tests {
         };
         assert_eq!(of(ENGINE_ID, false), Some("codex-app-server"));
         assert_eq!(of(ENGINE_ID, true), Some("codex-app-server"));
-        for other in ["acp", "pi", "agy", "asn", ""] {
+        for other in ["acp", "agy", "asn", ""] {
             assert_eq!(of(other, false), None, "{other}");
             assert_eq!(of(other, true), None, "{other}");
         }

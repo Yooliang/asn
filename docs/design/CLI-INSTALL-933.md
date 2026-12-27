@@ -21,7 +21,7 @@
 
 ## 1. 共通規則（每張 PR 都要守）
 
-1. **不執行任何下載來的腳本**：不跑 `install.ps1`／`install.sh`，不 `irm | iex`、不 `curl | sh`、不 `npm install -g`（pi 屬 #934 另議）。官方腳本只當「讀的參考」，由 ASN 用 Rust 重做同樣步驟。
+1. **不執行任何下載來的腳本**：不跑 `install.ps1`／`install.sh`，不 `irm | iex`、不 `curl | sh`、不 `npm install -g`（擁有者 2026-12-27 定的例外見第 1.1 節）。官方腳本只當「讀的參考」，由 ASN 用 Rust 重做同樣步驟。
 2. **下載來源釘在程式裡**：每家一組固定網域（https、不跟轉址、限制大小與時間）。清單內容裡的下載網址也必須落在同一組網域，否則拒絕。
 3. **完整性兩層以上**：官方清單提供的雜湊（sha256／sha512）＋ Windows Authenticode（`WinVerifyTrust` 驗整條鏈，簽署者名稱**完全相等**才過）。任何一層不過：刪檔、不執行、回報。
 4. **版本不寫死**：取官方的穩定頻道，把清單裡的確切版本號記下；裝完用 `--version` 對照。不在 ASN 裡釘死版本號，因為各家會自動更新，釘死的版本很快過期，還可能把使用者降版。寫死在程式裡的是**網域、簽署者名稱、雜湊演算法**。每次安裝都記下版本、檔案雜湊、簽署者（第 5 節第 5 點）。
@@ -38,6 +38,22 @@
      - 不能由信件、asn-cli、夥伴能呼叫的指令觸發。
 9. **給人看的字**：手機與電腦共用一份文字（比照 `launch-run-parity` 的比對測試），不寫議題編號與內部原因。
 
+### 1.1 走 npm 安裝的工具（擁有者 2026-12-27 定）
+
+擁有者選「走 npm 安裝」。官方只用 npm 發行的工具，可以用這台電腦的 npm 一鍵安裝，不用等官方出 Windows 簽章。只放寬第 1 節第 1 點的 `npm install -g` 和第 3 點的 Authenticode，其他規則照舊；手機代為安裝、登入的規則沒有放寬。
+
+共用的做法只有一份，在 `agent_setup/npm_install.rs`：
+
+1. 這台電腦要有 Node.js 和 npm。沒有就請使用者到官網安裝，ASN 不替人裝 Node.js。
+2. 只連 `registry.npmjs.org`，拿最新版的登記資料，用 npm 公布、還沒過期的公鑰核對登記簽章。簽章涵蓋套件名稱、版本和雜湊。不過就不裝。
+3. 照套件自己寫的 Node.js 版本條件檢查。不符就說要哪一版。
+4. 指定那一個版本安裝。套件和它用到的其他套件，下載後由 npm 自己比對雜湊；ASN 只核對主套件的登記簽章。
+5. 安裝腳本預設都不跑。某家一定要跑的，在 `TOOLS` 列出是哪幾個套件，裝完再單獨跑那幾個。
+6. 裝完實際執行一次 `--version`，版本對得上才算成功。
+7. 來源證明是另一回事：套件有附就說有，沒附就說沒有，沒附照樣能裝。ASN 沒有去核對來源證明的內容。
+
+Grok 也走這一條（套件 `@xai-official/grok`，原始檔在官方倉庫 `xai-org/grok-build`）：它的安裝腳本把 `grok` 放進 `~/.grok/bin`，要在 `TOOLS` 列出才會跑；缺檔時它照樣回報成功，所以靠第 6 點確認。沒有 Node.js 的電腦照舊請使用者到 xAI 官網安裝。
+
 ## 2. 各家下載來源與核對方式
 
 > 「待實測」的項目在該家 PR 開工前，先在測試機（40家用，用暫時的設定目錄，不動正式登入）把官方腳本存成文字逐行讀、把裝出來的檔跑 `Get-AuthenticodeSignature`，結果貼回 PR。
@@ -49,7 +65,7 @@
 | Gemini（agy） | manifest：官方腳本寫死的 `antigravity-cli-auto-updater-974169037036.us-central1.run.app` 的 `/manifests/<平台>.json`；執行檔：`storage.googleapis.com` 的 `/antigravity-public/antigravity-cli/` 底下（主機＋路徑前綴都釘，見 PR-4） | 清單 sha512（本身沒簽章）＋ Authenticode | `Google LLC`（1.5.3 實測） | 穩定版 | C 只能操作畫面（沒有 `login` 子命令） | 待實測（候選：`agy` 某個狀態輸出、或 ACP `authenticate`） |
 | Grok | `x.ai`（`cli/` 底下的清單與執行檔） | **官方腳本對 `grok.exe` 沒有比對雜湊**（#629），只能靠 Authenticode | **待實測**：#629 時工作機只有社群版，沒看到官方版的簽署者 | 穩定版 | A 裝置碼：`grok login --device-auth`（RFC 8628） | 待實測 |
 
-Grok 的規則：實測結果若 `grok.exe` **沒有有效的 Authenticode 簽章**，就只剩「同網域下載」一層，不符合第 1 節第 3 條。這種情況**不做一鍵安裝**，畫面改成「請到 xAI 官網照說明安裝，裝好後 ASN 會自動偵測」，登入（裝置碼）照做。
+Grok 已改走 1.1 節的 npm 安裝；下面這條只管直接下載 `grok.exe` 的做法。Grok 的規則：實測結果若 `grok.exe` **沒有有效的 Authenticode 簽章**，就只剩「同網域下載」一層，不符合第 1 節第 3 條。這種情況**不做一鍵安裝**，畫面改成「請到 xAI 官網照說明安裝，裝好後 ASN 會自動偵測」，登入（裝置碼）照做。
 
 ## 3. 拆成幾張 PR
 
@@ -58,7 +74,7 @@ Grok 的規則：實測結果若 `grok.exe` **沒有有效的 Authenticode 簽�
 ### PR-1 關掉舊的「執行網路腳本」安裝路（先做，獨立可合）
 - `agent_tools/install.rs`：刪掉 `irm | iex`、`curl | bash`、`npm install -g` 三段。Claude 照舊走 `claude_install`；其他工具回「這家還不能由 ASN 安裝，請到官網安裝」。
 - `agent_tools/mod.rs`：`ai_cli_install` 只接「驗過再執行」登記過的工具。
-- `shared/agent-tools.catalog.json`：`install` 的 `ps1`、`sh`、`npm` 欄位**整個拿掉**，只剩 `kind`（`verified`／`manual`；認不得的當 `manual`）；`agent_tools/catalog.rs` 同步（#1156 實作）。
+- `shared/agent-tools.catalog.json`：`install` 的 `ps1`、`sh`、`npm` 欄位**整個拿掉**，只剩 `kind`（`verified`／`npm`／`manual`；認不得的當 `manual`）；`agent_tools/catalog.rs` 同步（#1156 實作）。
 - 測試：
   - 原始碼守衛：`src-tauri/src` 不得出現 `| iex`、`irm `、`| bash`、`| sh`、`npm install -g`。
   - 呼叫 `ai_cli_install("codex")` 不會啟動任何子程序（假 Runner）。
@@ -168,7 +184,7 @@ Grok 的規則：實測結果若 `grok.exe` **沒有有效的 Authenticode 簽�
 - 狀態存本機 `asn-setup.json` 的 CLI 部分（#343 方案），舊的 `done: true` 視為已完成姓名兩步。
 - 動到：`ui/lib/onboard/onboard.mjs`、引導頁、`settings-panel.mjs` 啟動設定區。
 
-### PR-9（視實測）Grok 安裝
+### PR-9（視實測）Grok 安裝（已由 1.1 節的 npm 安裝取代）
 - 實測 `grok.exe` 有有效 Authenticode（簽署者確定）→ 照 PR-3 做，簽署者寫死。
 - 沒有 → 不做一鍵安裝，只做偵測與裝置碼登入（已在 PR-5），畫面指向官網。
 
@@ -202,7 +218,7 @@ Grok 的規則：實測結果若 `grok.exe` **沒有有效的 Authenticode 簽�
 3. **遠端安裝不用到那台再按一次**，但目標電腦要有一個**獨立的開關「允許我的手機替這台安裝 CLI」**：
    - 預設關，和「允許我的其他設備替這台開新夥伴」分開。現有的「允許從手機替這台安裝並登入」就是這個開關，PR-7 改名、擴成四家共用。
    - 開始時那台跳通知「手機正在替這台安裝 {廠商}」，上面有「停止」。PR-5／PR-7 實作，停止走現有的 `agent_setup_cancel`。
-4. **Grok 沒有 Authenticode 就只偵測＋登入**，不做一鍵安裝（PR-9）。
+4. **Grok 沒有 Authenticode 就只偵測＋登入**，不直接下載 `grok.exe` 來裝（PR-9）；一鍵安裝改走 1.1 節的 npm。
 5. **不釘版本**。但每次安裝都要在 ASN 的記錄裡寫下：廠商、裝了哪一版、檔案雜湊、簽署者、來源網域、成功或失敗原因，出事時查得到。不寫任何網址參數或憑證。PR-2 的共用骨架負責寫這一行，各家自動帶上。
 
 **順序**：PR-1 最優先。舊的 Tauri 指令還註冊著，就算前端沒呼叫，也是一個叫得到的入口。之後照 PR-2 往下。每張都由 asn真 親審、西川二審。

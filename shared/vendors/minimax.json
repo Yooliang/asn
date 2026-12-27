@@ -3,90 +3,86 @@
   "label": "MiniMax",
   "routes": {
     "local": {
+      "note": "在 Linux 接過真的 mcode 0.9.2，模型是假的。真的 MiniMax 帳號、Windows、Mac 都沒有試過。",
       "items": {
         "detect": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "done"
         },
         "install": {
           "status": "todo",
           "why": "官方程式 MiniMax Code（mcode）用 npm 裝，一鍵安裝還沒寫"
         },
         "login": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "done",
+          "why": "設定的進階設定打得開它的登入網頁；真的登入還沒試過"
         },
         "phone-login": {
           "status": "todo",
           "why": "還沒寫"
         },
         "open": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "done",
+          "why": "pi 用不了 MiniMax 時才用它開；真的登入還沒試過"
         },
         "open-remote": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "done",
+          "why": "跟這台同一套判斷；真的登入還沒試過"
         },
         "pick-model": {
           "status": "todo",
           "why": "還沒寫"
         },
         "mail-in": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "done"
         },
         "mail-out": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "done",
+          "why": "跟 Grok 同一套，還沒真的試過"
         },
         "room": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "done",
+          "why": "跟 Grok 同一套，還沒真的試過"
         },
         "file-in": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "done",
+          "why": "跟 Grok 同一套，還沒真的試過"
         },
         "file-out": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "done",
+          "why": "跟 Grok 同一套，還沒真的試過"
         },
         "call": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "done",
+          "why": "跟 Grok 同一套，還沒真的試過"
         },
         "slash": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "done"
         },
         "rename": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "done",
+          "why": "跟 Grok 同一套，還沒真的試過"
         },
         "close": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "done",
+          "why": "跟 Grok 同一套，還沒真的試過"
         },
         "resume": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "done",
+          "why": "跟 Grok 同一套，還沒真的試過"
         },
         "come-back": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "done"
         },
         "switch-model": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "done"
         },
         "effort": {
           "status": "todo",
           "why": "還沒寫"
         },
         "handover": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "done",
+          "why": "跟 Gemini、Grok 同一套，還沒真的試過"
         },
         "auto-handover": {
           "status": "todo",
@@ -97,52 +93,48 @@
           "why": "還沒寫"
         },
         "interrupt": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "done"
         },
         "busy": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "done"
         },
         "waiting": {
           "status": "todo",
           "why": "還沒寫"
         },
         "answer": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "done",
+          "why": "用回信答，設成先問才會問；它反問單選題時會把問題寄回來，複選題和自由回答還寄不回來"
         },
         "terminal": {
           "status": "todo",
           "why": "背景跑時沒有畫面；它有終端版，另開還沒寫"
         },
         "info": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "done"
         },
         "subagents": {
           "status": "todo",
           "why": "還沒寫"
         },
         "stuck": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "partial",
+          "why": "五分鐘沒有動靜就自動停下這一輪，並寫信告訴寄件人；名單上不會寫「可能停住了」"
         },
         "context": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "done"
         },
         "tokens": {
           "status": "todo",
           "why": "還沒寫"
         },
         "quota": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "partial",
+          "why": "要另外存 key 才讀得到，還不能用它自己的登入讀"
         },
         "limit-told": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "partial",
+          "why": "沒登入會講清楚；額度用完它怎麼說，還沒遇過"
         },
         "accounts": {
           "status": "todo",
@@ -177,8 +169,8 @@
     },
     "cloud": {
       "supported": false,
-      "why": "沒有自己的雲端代理",
-      "status": "cannot"
+      "why": "它有自己的雲端代理 MaxClaw，ASN 還沒接，也沒試過接不接得上",
+      "status": "todo"
     }
   }
 }

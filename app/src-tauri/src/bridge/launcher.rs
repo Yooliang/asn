@@ -122,7 +122,7 @@ pub fn remote_allowed(id: &str, p: &Profile) -> bool {
     }
     match p.mode {
         LaunchMode::Window => p.engine.is_empty() || p.engine == "claude" || p.engine == "pi" || crate::launch::codex_open::desk::opens_remotely(&p.engine),
-        LaunchMode::Background => ["grok", "gemini", "deepseek"].contains(&id) && p.engine == "acp",
+        LaunchMode::Background => matches!(id, "grok" | "gemini" | "minimax" | "deepseek") && p.engine == "acp",
     }
 }
 

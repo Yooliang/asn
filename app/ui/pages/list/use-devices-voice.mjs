@@ -1,5 +1,4 @@
-// list.js 的「聊天分頁選單與拖曳、語音、帳號與設備選單」（#2479 清債，只搬不改）：setup() 的中間一段，原本在 list.js 第 316～613 行（catSub～otherDeviceNodes）。
-// 組合函式：主檔的 setup() 依原順序呼叫；不 import list.js（互相 import 載入會卡住），需要的東西由外面傳進來或從前面的檔案 import。
+import { switchableVendors } from '../../lib/account/switch-vendors.mjs'
 import { isMergedAway } from '../../lib/notice/notice.mjs'
 import { AD_PAGE_MS, TOP_TABS, adPageUrl, topOf } from '../../lib/roster/tabs.mjs'
 import { isPanelTab, panelTabItem } from '../../lib/settings/panels.mjs'
@@ -289,7 +288,7 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
       local: caps.hostAgents,
       rosterOn: caps.accountRoster,
       selfNode: () => info.node,
-      ...(isPhone ? { api: makeAccountsApi(invoke, PHONE_ACCOUNT_CMDS), switchVendors: ['claude', 'grok'] } : {}),
+      ...(isPhone ? { api: makeAccountsApi(invoke, PHONE_ACCOUNT_CMDS), switchVendors: switchableVendors() } : {}),
     })
     watch(() => accounts.state.mod, m => stateLog.claudeMod(m), { deep: true })
     const acctReady = ref(false)
@@ -409,7 +408,7 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
         [info.node]: { profiles: partnerModels.value.filter(m => m.installed).map(m => ({ id: m.profileId ?? m.id })), detected: Object.keys(cliTools.value).length > 0 },
       }, machines: remoteMachines.value,
       reports: authPending.mark(accounts.state.reports), roster: accounts.state.roster, claudeState: accounts.state.quotaState,
-      self: { claude: accounts.state.list.map(a => (a.current === true && accounts.state.loginFailed === true ? { ...a, login_failed: true } : a)), grok: accounts.state.grok, codex: { loggedIn: Boolean(accounts.state.codex), text: codexLine(accounts.state.codex, accounts.state.codexErr) } },
+      self: { claude: accounts.state.list.map(a => (a.current === true && accounts.state.loginFailed === true ? { ...a, login_failed: true } : a)), grok: accounts.state.grok, codex: { loggedIn: Boolean(accounts.state.codex), text: codexLine(accounts.state.codex, accounts.state.codexErr), saved: accounts.state.codexSaved } },
     }), { friends: friends.value, selfNode: info.node, pins: chatPins.value }))
     setDeviceShown(node => visibleRows(deviceTree.value).some(d => d.key === node))
     watch(deviceTree, rows => { const next = nextCloudNodes(cloudMem.value, rows); if (!sameNodes(next, cloudMem.value)) { cloudMem.value = next; saveCloudNodes(next) } })

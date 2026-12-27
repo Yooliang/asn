@@ -285,7 +285,7 @@ export function opDialogText(op, name, device = '', engine = 'claude', { hasList
     case 'close': if (engine === 'acp') return { title, lead: `要關閉「${name}」${where}內建通道的工作者嗎？會結束它的程序，這次不再收信；名單上留著、顯示「已停止」，按「重開」或重啟 ASN 後會恢復。`, points: [], ok: '關閉視窗', auto: false }
       return { title, lead: `關掉「${name}」${where}視窗？對話記錄會留著。`, points: [], ok: '關閉視窗', auto: false }
     case 'restart': return { title, lead: `要重開「${name}」${where}內建通道的工作者嗎？會先結束它的程序，再由 ASN 重新啟動，對話會保留。`, points: [], ok: '重開', auto: false }
-    case NEW_CHAT_OP: return { title, lead: t('partner.new_chat_ask', { name }), points: [t('partner.new_chat_forget'), engine === 'codex' ? t('partner.new_chat_window') : t('partner.new_chat_mail'), t('partner.new_chat_fix')], ok: OP_LABEL[NEW_CHAT_OP], auto: false }
+    case NEW_CHAT_OP: return { title, lead: t('partner.new_chat_ask', { name }), points: [t('partner.new_chat_forget'), ['codex', 'pi'].includes(engine) ? t('partner.new_chat_window') : t('partner.new_chat_mail'), t('partner.new_chat_fix')], ok: OP_LABEL[NEW_CHAT_OP], auto: false }
     case INTERRUPT_OP: return { title, lead: t('partner.interrupt_ask', { name }), points: [t('partner.interrupt_kept'), t('partner.interrupt_queue'), t('partner.interrupt_sender')], ok: OP_LABEL[INTERRUPT_OP], auto: false }
     case 'handover': if (engine === 'self_pull') return {
       title: SELF_PULL_LABEL, lead: `要把${where}「${name}」這個 Gemini 視窗接進收發室嗎？請給它一個名字。`, ok: SELF_PULL_LABEL, auto: false,
@@ -304,7 +304,7 @@ export function opDialogText(op, name, device = '', engine = 'claude', { hasList
       points: [t('partner.handover_bg_write'), t('partner.handover_bg_new'), t('partner.handover_bg_fail')],
     } : {
       title, lead: `要讓「${name}」${where}視窗換班接手嗎？`, ok: '開始換手', auto: false,
-      points: ['通知它該換手了：手上有子代理就讓它做完收尾，再把交接寫到一個檔案，要寫到接手的人不用回頭問（最多等 3 小時，寫完才往下走，不用再按任何東西；等到上限還沒寫完就不換班，舊視窗不會被自動關掉）', '寫完才關掉它的視窗；真的卡住不想等，可以從選單按「關閉視窗」', '用同一個名字開一個新的，新夥伴會先讀交接檔和前任最後的對話紀錄，接著把工作做下去'],
+      points: ['通知它該換手了：手上有子代理就讓它做完收尾，再把交接寫到一個檔案，要寫到接手的人不用回頭問（最多等 3 小時，寫完才往下走，不用再按任何東西；等到上限還沒寫完就不換班，舊視窗不會被自動關掉）', '寫完才關掉它的視窗；真的卡住不想等，可以從選單按「關閉視窗」', '用同一個名字開一個新的，新夥伴會先讀交接檔和前任最後的對話紀錄，接著把工作做下去', ...(engine === 'pi' ? ['型號和現在用的一樣；原本啟動時另外給的參數不會帶過去，要的話換好再自己設'] : [])],
     }
     case 'resume': return { title, lead: `叫醒「${name}」${where}視窗，接回原本的對話。`, points: [], ok: '喚醒', auto: true }
     default: return { title, lead: '', points: [], ok: '確定', auto: op === 'info' }

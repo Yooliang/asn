@@ -18,18 +18,22 @@ const MAX_DESC_CHARS: usize = 60;
 
 #[derive(Deserialize)]
 pub struct SubagentsReq {
-    /// 畫面指的是哪一位夥伴（#2479）
     pub partner_id: PartnerId,
-    /// 入口照代號認出的程序，或找不到的原因（見 [`SubagentsReq::addressed`]）；`None`＝入口沒認過，一律當找不到。不從前端收
     #[serde(skip)]
     pub window: Option<Result<u32, String>>,
+    #[serde(skip)]
+    pub codex_talk: Option<String>,
+    #[serde(skip)]
+    pub pi_talk: Option<String>,
 }
 
 impl SubagentsReq {
-    /// 命令入口照代號到目錄找那一位現在的程序，之後只認這個結果；沒有代號、目錄不認得、程序已不在＝找不到（不退回拿名字猜）
     pub(crate) fn addressed(self, directory: Option<&PartnerDirectory>, started: &dyn Fn(u32) -> Option<u64>) -> Self {
+        let known = directory.and_then(|d| d.get(&self.partner_id));
+        let talk_in = |engine: &str| known.as_ref().filter(|p| p.engine.0 == engine).and_then(|p| p.session.as_ref()).map(|s| s.to_string());
         let window = Some(console::pid_of_partner(directory, &self.partner_id, started));
-        Self { window, ..self }
+        let (codex_talk, pi_talk) = (talk_in(crate::bridge::engines::codex::ENGINE_ID), talk_in("pi").filter(|_| matches!(window, Some(Ok(_)))));
+        Self { window, codex_talk, pi_talk, ..self }
     }
 }
 
@@ -176,7 +180,10 @@ pub(super) fn query_with(sessions: impl Into<crate::claude_dirs::Dirs>, pid: Opt
         return none(true);
     }
     let Some(text) = read_tail(&file) else { return none(false) };
-    let all = running_subagents(&text, since_ms(pid));
+    listed(running_subagents(&text, since_ms(pid)))
+}
+
+fn listed(all: Vec<Running>) -> Value {
     let count = all.len();
     let items: Vec<Running> = all.into_iter().take(MAX_ITEMS).collect();
     json!({ "ok": true, "known": true, "count": count, "items": items })
@@ -187,6 +194,12 @@ fn started_at(pid: u32) -> i64 {
 }
 
 pub fn subagents_query(req: SubagentsReq) -> Result<Value, String> {
+    if let Some(talk) = &req.codex_talk {
+        return Ok(super::codex_open::agents::running(talk).map_or_else(|| none(false), listed));
+    }
+    if let Some(talk) = &req.pi_talk {
+        return Ok(crate::bridge::engines::pi::running_tasks(&crate::identity::home_dir(), talk, crate::heartbeat::now_ms()).map_or_else(|| none(false), listed));
+    }
     Ok(query_with(crate::claude_dirs::session_dirs(), req.window.and_then(Result::ok), alive, SystemTime::now(), started_at))
 }
 
@@ -267,10 +280,9 @@ mod tests {
         assert_eq!(second["items"][0]["description"], "乙的工作");
     }
 
-    /// 沒有代號（入口沒認到）、目錄不認得、程序已不在：都是「沒有」，不退回拿名字猜
     #[test]
     fn 入口沒認到這一位就是找不到() {
-        let req = SubagentsReq { partner_id: crate::bridge::alert_key::test_partner("甲"), window: None };
+        let req = SubagentsReq { partner_id: crate::bridge::alert_key::test_partner("甲"), window: None, codex_talk: None, pi_talk: None };
         assert!(req.window.is_none(), "沒經過入口就沒有程序");
         let addressed = req.addressed(None, &|_| None);
         assert_eq!(addressed.window, Some(Err(crate::launch::console_resolve::NOT_FOUND.to_string())), "橋沒在跑＝找不到，不猜");

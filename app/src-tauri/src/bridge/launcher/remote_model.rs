@@ -85,8 +85,8 @@ mod tests {
     fn 回報能選型號的廠牌_跟真的收不收一致_1917() {
         for on in [false, true] {
             crate::launch::codex_open::desk::TEST_MANAGE.set(Some(on));
-            assert_eq!(remote_model_vendors().contains(&"codex"), on);
             told_is_what_we_take();
+            assert_eq!(remote_model_vendors().contains(&"codex"), on);
         }
         crate::launch::codex_open::desk::TEST_MANAGE.set(None);
     }

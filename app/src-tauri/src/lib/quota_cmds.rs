@@ -1,17 +1,15 @@
-//! 額度讀取、帳號遠端與代理程式安裝的命令。
 use super::*;
 
-// ---------- 額度來源與查詢代碼（todo-next-193） ----------
 #[cfg(feature = "gui")]
 #[cfg(desktop)]
-#[tauri::command]
+#[tauri::command(async)]
 pub(super) fn quota_readers_get() -> Value {
     quota_readers::view(&identity::home_dir())
 }
 
 #[cfg(feature = "gui")]
 #[cfg(desktop)]
-#[tauri::command]
+#[tauri::command(async)]
 pub(super) fn quota_readers_set(source: String, on: bool) -> Result<Value, String> {
     let home = identity::home_dir();
     quota_readers::set_source(&home, &source, on)?;
@@ -20,7 +18,7 @@ pub(super) fn quota_readers_set(source: String, on: bool) -> Result<Value, Strin
 
 #[cfg(feature = "gui")]
 #[cfg(desktop)]
-#[tauri::command]
+#[tauri::command(async)]
 pub(super) fn quota_minimax_add(email: String, key: String) -> Result<Value, String> {
     let home = identity::home_dir();
     quota_readers::add_minimax(&home, &email, &key)?;
@@ -29,7 +27,7 @@ pub(super) fn quota_minimax_add(email: String, key: String) -> Result<Value, Str
 
 #[cfg(feature = "gui")]
 #[cfg(desktop)]
-#[tauri::command]
+#[tauri::command(async)]
 pub(super) fn quota_minimax_remove(email: String) -> Result<Value, String> {
     let home = identity::home_dir();
     quota_readers::remove_minimax(&home, &email)?;

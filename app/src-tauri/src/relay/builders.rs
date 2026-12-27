@@ -286,7 +286,7 @@ pub fn build_acct_ask_body(node: &str) -> Result<Value, String> {
     Ok(body)
 }
 
-const PHONE_SWITCH_VENDORS: [&str; 2] = ["claude", "grok"];
+const PHONE_SWITCH_VENDORS: [&str; 3] = ["claude", "grok", "codex"];
 
 pub fn build_acct_switch_body(node: &str, vendor: &str, email: &str) -> Result<Value, String> {
     if !acct_node_ok(node) {
@@ -299,7 +299,6 @@ pub fn build_acct_switch_body(node: &str, vendor: &str, email: &str) -> Result<V
     Ok(json!({ "node": node, "vendor": vendor, "email": email }))
 }
 
-/// 一到二十個 UUID 的編號清單 → `{ "ids": [...] }`；不合就回 `err`
 fn uuid_ids_body(ids: &[String], err: &str) -> Result<Value, String> {
     if (1..=20).contains(&ids.len()) && ids.iter().all(|i| is_uuid_str(i)) {
         Ok(json!({ "ids": ids }))

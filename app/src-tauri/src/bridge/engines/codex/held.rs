@@ -5,6 +5,12 @@ pub(crate) fn queue_paused(t: &Value) -> bool {
     t.get("status").and_then(Value::as_str) == Some("interrupted") && !turn_open(t)
 }
 
+pub(super) fn quiet_since(thread: &Value, status: &str, now: u64) -> Option<u64> {
+    let rollout = thread.get("path").and_then(Value::as_str).filter(|_| status == "busy")?;
+    let written = std::fs::metadata(rollout).ok()?.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()?;
+    Some(written.as_millis() as u64).filter(|at| now.saturating_sub(*at) > crate::bridge::roster::QUIET_MS)
+}
+
 impl Out {
     pub(super) fn hold(&mut self, latest: Option<&Value>, held_since: Option<u64>, now: u64, closed_tell_ms: u64) -> Option<Hold> {
         self.closed_at = held_since.is_none().then(|| self.closed_at.unwrap_or(now));

@@ -197,12 +197,8 @@ pub fn check_launch(config: &LaunchConfig, req: &mut LaunchReq<'_>, recent: &[u6
         return Err("視窗名格式不對".into());
     }
     let prof = config.profiles.get(req.profile).ok_or_else(|| format!("沒有這個啟動設定：{}", req.profile))?;
-    if prof.disabled {
-        return Err(if prof.disabled_reason.is_empty() {
-            "這個模型目前無法從這裡啟動".into()
-        } else {
-            prof.disabled_reason.clone()
-        });
+    if let Some(why) = prof.why_disabled() {
+        return Err(why);
     }
     let cwd_canon = allowed_cwd(config, &req.cwd)?;
     req.cwd = cwd_canon.to_string_lossy().into_owned();

@@ -62,23 +62,15 @@ export const REASON = {
   restartOnlyAcp: '「重開」只用在 ASN 內建通道的工作者；一般視窗請用「換班接手」',
   get notWorking() { return t('partner.interrupt_idle') },
   get claudeInterrupt() { return t('partner.interrupt_claude') },
-  get piInterrupt() { return t('partner.interrupt_pi') },
   get newChatWho() { return t('partner.new_chat_who') },
   webRename: '網頁不能改視窗的名字，請在手機或電腦上改',
 }
 const ACP_WHY = {
   resume: '這個夥伴由 ASN 內建通道執行，不需要喚醒；要重新啟動請用「重開」',
 }
-// pi 視窗：開放「切換模型」「改名」（0.2 A4；經 pi 擴充的控制檔，電腦端見 bridge/engines/pi_control.rs）與「關閉」（只結束那個 pi 與子孫，見 partner_ops.rs close_pi）；
-// 離線時可「喚醒」（#468，電腦端見 partner_ops.rs resume_pi）；其餘電腦端還沒接，反灰並各自說明。改名要新版的 pi 擴充，舊擴充電腦端會回「請更新擴充」
-export const PI_OPS = ['rename', 'model', 'close']
-const PI_WHY = {
-  info: '這是 pi 視窗，詳情還沒開放',
-  handover: '這是 pi 視窗，換班接手還沒開放',
-  get [INTERRUPT_OP]() { return REASON.piInterrupt },
-  get [NEW_CHAT_OP]() { return REASON.newChatWho },
-  restart: REASON.restartOnlyAcp,
-}
+export const PI_OPS = ['info', 'rename', 'model', 'handover', 'close', 'interrupt', 'new_chat']
+const lostArgsText = r => (r.dropped_args?.length ? t('partner.args_lost', { n: r.dropped_args.length }) : r.dropped_args === null && r.kept_terminal === true ? t('partner.args_unread') : '')
+const PI_WHY = { restart: REASON.restartOnlyAcp }
 export const CODEX_OPS = ['info', 'rename', 'close', 'handover', 'interrupt', 'new_chat']
 const CODEX_WHY = {
   get model() { return t('ops.codex_no_model') },
@@ -122,7 +114,7 @@ export const LOST_TEXT = '沒有查到結果，請查看名單確認'
 
 const NON_AI_KINDS = new Set(['owner', 'person', 'human', 'phone', 'mobile', 'android', 'room', 'group'])
 const CLOUD_ENGINES = new Set(['cloud', 'cloud-agent'])
-const ACP_ENGINES = new Set(['gemini', 'agy', 'antigravity', 'acp', 'deepseek'])
+const ACP_ENGINES = new Set(['gemini', 'agy', 'antigravity', 'minimax', 'deepseek', 'acp'])
 
 export const initialOpsCtx = () => ({ machines: {}, loaded: false, signedIn: null, checking: true, authError: '', loadError: '' })
 
@@ -239,10 +231,10 @@ function itemReason(key, friend, engine, offline, ctx) {
   if (engine === 'other') return REASON.otherEngine
   const label = OP_LABEL[key]
   if (engine === 'pi') {
-    if (key === 'resume') return offline ? resumeReason(friend, ctx) : REASON.alreadyOnline   // 喚醒（#468）：關掉的 pi 用同一段對話重開
+    if (key === 'resume') return offline ? resumeReason(friend, ctx) : REASON.alreadyOnline
     if (!PI_OPS.includes(key)) return PI_WHY[key]
     if (offline) return `這個 pi 視窗已離線，現在不能「${label}」`
-    return gateReason(key, friend, ctx) || unpairedReason(key, friend, ctx)
+    return gateReason(key, friend, ctx) || unpairedReason(key, friend, ctx) || (key === INTERRUPT_OP && !mayBeWorking(friend) ? REASON.notWorking : '')
   }
   if (engine === 'codex') {
     if (key === 'resume') return offline ? resumeReason(friend, ctx) : REASON.alreadyOnline
@@ -264,13 +256,8 @@ function itemReason(key, friend, engine, offline, ctx) {
   return gateReason(key, friend, ctx) || unpairedReason(key, friend, ctx)
 }
 
-// 畫面上有這個在線視窗、卻沒有夥伴代號（#2727：剛開不久，電腦還沒和後台對上號）：認人只認代號、不拿名字去送，所以現在不能從手機操作。
-// 真實名單（buildFriends）會把「在線、非程序條目、沒有合法代號」的列丟掉（只進 skipped），所以會走到這裡的只有：
-// 電腦版名單的「啟動中」暫時列（pendingFriend 只在電腦版「新增夥伴」對話框與名單用，手機名單沒有這種列），
-// 以及沒帶 kind、名字是程序名樣子、引擎是 claude 或 pi 的舊程序名條目（手機只有這一種）。手機的主要保護是電腦端退回這一句（NO_RETRY_HEADS）
-// 排在登入、電腦在線、開放遠端管理這些條件之後：那些條件擋住時先講那些
 function unpairedReason(key, friend, ctx) {
-  return ONLINE_OPS.includes(key) && !friend.partnerId ? notPairedYetText(ctx) : ''
+  return [...ONLINE_OPS, INTERRUPT_OP, NEW_CHAT_OP].includes(key) && !friend.partnerId ? notPairedYetText(ctx) : ''
 }
 
 function cloudReason(key, friend, offline, ctx) {
@@ -527,6 +514,7 @@ function progressOf(row, { op = row?.op, sentAt = 0, now = Date.now() } = {}) {
       if (op === 'resume' && row.result?.fresh === true) v.text = '已喚醒。之前沒有對話紀錄，從頭開始。'
       if (op === 'model' && row.result?.saved === false) v.text = '已切換模型，但重開 ASN 後會回到原本的模型。'
       if (op === 'handover') { const l = handoverLog(row.result); if (l.length) v.log = l }
+      if (op === 'handover' && row.result?.engine === 'pi') v.text += lostArgsText(row.result)
       return v
     }
     case 'failed':
@@ -645,9 +633,8 @@ export function infoRows(result, friend = null) {
   add('外殼', names.join(' → '))
   const mod = pick(r, 'mod', 'mod_installed', 'asn_mod')
   const modOn = typeof mod === 'boolean' ? mod : mod && typeof mod === 'object' ? mod.installed !== false : null
-  const devMod = friend && typeof friend === 'object' ? friend.deviceMod : null
+  const devMod = String(engine ?? '').toLowerCase() !== 'pi' && friend && typeof friend === 'object' ? friend.deviceMod : null
   if (devMod) {
-    // 這個視窗有沒有載入：詳情是電腦當場查的，優先；沒有才用名單帶的
     const loaded = modOn != null ? modOn : typeof friend.modLoaded === 'boolean' ? friend.modLoaded : null
     add('Claude 外掛', claudeModText(devMod, loaded))
   } else if (modOn != null) add('ASN 外掛', modOn ? '已安裝' : '沒有安裝')

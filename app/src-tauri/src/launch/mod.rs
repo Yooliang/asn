@@ -75,7 +75,7 @@ pub mod mux_heartbeat;
 pub mod mux_round;
 #[cfg(all(term_host, not(test)))]
 pub use auto_resume::{boot_ms, probe_window};
-mod subagents;
+pub(crate) mod subagents;
 pub(crate) mod tasks;
 pub(crate) mod switch;
 pub(crate) mod old_window;

@@ -76,6 +76,7 @@ fn vendor_display(engine: Option<&str>) -> String {
     match engine.map(|e| e.trim().to_lowercase()).as_deref() {
         Some("gemini") | Some("agy") => "Gemini".into(),
         Some("grok") => "Grok".into(),
+        Some("minimax") => "MiniMax".into(),
         Some("deepseek") => "DeepSeek".into(),
         Some("claude") => "Claude".into(),
         Some("codex") => "Codex".into(),

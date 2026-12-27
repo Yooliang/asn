@@ -109,9 +109,8 @@ fn exe_stem(exe: &str) -> String {
     base
 }
 
-const RUNTIMES: &[&str] = &["node", "nodejs", "bun", "deno", "python", "python3", "py"];
+const RUNTIMES: &[&str] = &["node", "nodejs", "mainthread", "bun", "deno", "python", "python3", "py"];
 
-/// 要不要去讀這個執行檔的命令列（Windows 讀命令列要開程序，只對候選做）
 pub fn is_candidate_exe(exe: &str) -> bool {
     let s = exe_stem(exe);
     engine_of_name(&s).is_some() || RUNTIMES.contains(&s.as_str())
@@ -125,6 +124,8 @@ fn engine_of_name(stem: &str) -> Option<&'static str> {
         "gemini" => "gemini",
         "agy" => "gemini",
         "grok" => "grok",
+        "mcode" => "minimax",
+        "dsh" => "deepseek",
         _ => return None,
     })
 }
@@ -137,6 +138,12 @@ fn engine_of_script(script: &str) -> Option<&'static str> {
     }
     if p.contains("/@openai/codex/") {
         return Some("codex");
+    }
+    if p.contains("/@minimax-ai/code/") {
+        return Some("minimax");
+    }
+    if p.contains("/@deepseek-ai/dsh/") {
+        return Some("deepseek");
     }
     if p.contains("/@google/gemini-cli/") {
         return Some("gemini");
@@ -172,14 +179,19 @@ pub fn mark_unattended(procs: &mut [ProcAgent], on_terminal: &dyn Fn(u32) -> Opt
 }
 
 pub fn runs_in_background(exe: &str, cmdline: &[String]) -> bool {
-    identify(&ProcInfo { pid: 0, ppid: 0, exe: exe.to_string(), cmdline: cmdline.to_vec(), start_secs: None, light: false }).is_some_and(|(_, args)| is_background(&args))
+    identify(&ProcInfo { pid: 0, ppid: 0, exe: exe.to_string(), cmdline: cmdline.to_vec(), start_secs: None, light: false }).is_some_and(|(e, args)| is_background(e, &args))
 }
 
 pub fn run_args(exe: &str, cmdline: &[String]) -> Vec<String> {
     identify(&ProcInfo { pid: 0, ppid: 0, exe: exe.to_string(), cmdline: cmdline.to_vec(), start_secs: None, light: false }).map(|(_, a)| a).unwrap_or_default()
 }
 
+const NAMED_UNLIKE_PROGRAM: &[&str] = &["minimax", "deepseek"];
+
 fn identify(p: &ProcInfo) -> Option<(&'static str, Vec<String>)> {
+    if let Some(e) = NAMED_UNLIKE_PROGRAM.iter().find(|e| p.light && **e == p.exe) {
+        return Some((e, vec![]));
+    }
     let stem = exe_stem(&p.exe);
     let rest: &[String] = p.cmdline.get(1..).unwrap_or(&[]);
     if let Some(e) = engine_of_name(&stem) {
@@ -196,7 +208,7 @@ fn identify(p: &ProcInfo) -> Option<(&'static str, Vec<String>)> {
 const NON_RUN_SUBCOMMANDS: &[&str] = &["mcp", "login", "logout", "config", "install", "update", "upgrade", "doctor", "auth", "plugin", "plugins", "setup-token", "completion"];
 
 fn is_run(engine: &str, args: &[String]) -> bool {
-    if !is_invocation(args) {
+    if !is_invocation(args) || is_login_page(engine, args) {
         return false;
     }
     if engine == "claude" {
@@ -210,16 +222,33 @@ fn is_invocation(args: &[String]) -> bool {
 }
 
 pub fn interactive_run(p: &ProcInfo) -> Option<(&'static str, Vec<String>)> {
-    identify(p).filter(|(_, args)| is_invocation(args) && !is_background(args))
+    identify(p).filter(|(e, args)| is_invocation(args) && !is_background(e, args))
 }
 
-fn is_background(args: &[String]) -> bool {
+const DSH_LOGIN_PAGE: [&str; 3] = ["web", "--port", "0"];
+
+fn is_login_page<S: AsRef<str>>(engine: &str, args: &[S]) -> bool {
+    engine == "deepseek" && args.iter().map(AsRef::as_ref).eq(DSH_LOGIN_PAGE)
+}
+
+const DSH_WITHOUT_TERMINAL: &[&str] = &["web", "headless", "acp", "sdk", "sdk-minimal"];
+
+fn dsh_profile_of(args: &[String]) -> Option<&str> {
+    let first = args.first()?;
+    if first == "--profile" {
+        return args.get(1).map(String::as_str);
+    }
+    Some(first.strip_prefix("--profile=").unwrap_or(first))
+}
+
+fn is_background(engine: &str, args: &[String]) -> bool {
     let has = |x: &str| args.iter().any(|a| a == x);
-    has("-p")
+    (engine == "deepseek" && dsh_profile_of(args).is_some_and(|p| DSH_WITHOUT_TERMINAL.contains(&p)))
+        || has("-p")
         || has("--print")
         || args.iter().any(|a| a.starts_with("--print="))
         || ["--single", "--prompt-file", "--prompt-json"].iter().any(|f| args.iter().any(|a| a.strip_prefix(f).is_some_and(|rest| rest.is_empty() || rest.starts_with('='))))
-        || matches!(args.first().map(|a| a.to_lowercase()).as_deref(), Some("exec") | Some("run") | Some("serve"))
+        || matches!(args.first().map(|a| a.to_lowercase()).as_deref(), Some("exec") | Some("run") | Some("serve") | Some("acp"))
         || (has("agent") && (has("stdio") || has("headless") || has("serve") || has("leader")))
         || args.windows(2).any(|w| w[0] == "--mode" && matches!(w[1].as_str(), "json" | "rpc" | "print"))
         || args.iter().any(|a| matches!(a.as_str(), "--mode=json" | "--mode=rpc" | "--mode=print"))
@@ -422,7 +451,7 @@ pub fn scan_excluding(table: &[ProcInfo], self_pid: u32, skip: &[u32]) -> Vec<Pr
             continue;
         }
         let (model, label) = model_of(args);
-        out.push(ProcAgent { pid: p.pid, engine: engine.to_string(), model, label, background: is_background(args), hidden: None, detail: None, place_unknown: false, partner_id: None, context: None });
+        out.push(ProcAgent { pid: p.pid, engine: engine.to_string(), model, label, background: is_background(engine, args), hidden: None, detail: None, place_unknown: false, partner_id: None, context: None });
     }
     out.sort_by(|a, b| a.engine.cmp(&b.engine).then(a.pid.cmp(&b.pid)));
     out.truncate(MAX_AGENTS);
@@ -456,7 +485,7 @@ pub fn scan_system_excluding(skip: &[u32]) -> Vec<ProcAgent> {
 
 #[cfg(not(windows))]
 mod imp {
-    use super::{engine_of_name, engine_of_script, exe_stem, ProcInfo, RUNTIMES};
+    use super::{engine_of_name, engine_of_script, exe_stem, is_login_page, ProcInfo, RUNTIMES};
     use std::io::Read;
     use std::os::unix::fs::MetadataExt;
     use std::path::Path;
@@ -533,7 +562,8 @@ mod imp {
         if script.is_empty() || script[0] == b'-' {
             return None;
         }
-        engine_of_script(&String::from_utf8_lossy(script))
+        let args: Vec<_> = fields.take_while(|a| !a.is_empty()).map(String::from_utf8_lossy).collect();
+        engine_of_script(&String::from_utf8_lossy(script)).filter(|e| !is_login_page(e, &args))
     }
 }
 

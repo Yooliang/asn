@@ -94,10 +94,13 @@ pub fn parse_grok(v: &Value, now_ms: i64) -> Vec<Value> {
     window("weekly", 100.0 - used, reset, now_ms).into_iter().collect()
 }
 
-/// MiniMax 用量回應 → 窗。`base_resp.status_code` 不是 0 回 Err（HTTP 永遠 200）；週額度只採用 status 1、2。
 pub fn parse_minimax(v: &Value, now_ms: i64) -> Result<Vec<Value>, Failure> {
-    if v["base_resp"]["status_code"].as_i64() != Some(0) {
-        return Err(Failure::Other("回傳失敗狀態".into()));
+    match v["base_resp"]["status_code"].as_i64() {
+        Some(0) => {}
+        Some(1004 | 2049) => return Err(Failure::Auth),
+        Some(2057) => return Err(Failure::WrongKey),
+        Some(code) => return Err(Failure::Other(format!("回傳失敗狀態 {code}"))),
+        None => return Err(Failure::Other("回傳失敗狀態".into())),
     }
     let list = v["model_remains"].as_array().ok_or(Failure::Other("缺少額度欄位".into()))?;
     let row = list.iter().find(|m| m["model_name"] == "general").ok_or(Failure::Other("缺少額度欄位".into()))?;

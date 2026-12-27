@@ -1,0 +1,45 @@
+import fs from 'node:fs'
+import readline from 'node:readline'
+
+const seen = JSON.parse(fs.readFileSync(new URL('./mcode-acp/0.9.2.json', import.meta.url), 'utf8'))
+const loggedOut = process.env.FAKE_MCODE === 'logged-out'
+const out = o => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...o }) + '\n')
+const opened = structuredClone(seen.session_new.result)
+const model = opened.configOptions.find(o => o.id === 'model')
+const say = text => out({ method: 'session/update', params: { sessionId: opened.sessionId, update: { sessionUpdate: 'agent_message_chunk', messageId: 'm', content: { type: 'text', text } } } })
+let waiting = null
+let loaded = 0
+
+readline.createInterface({ input: process.stdin }).on('line', line => {
+  const { id, method, params, result } = JSON.parse(line)
+  if (!method) {
+    const { prompt, kind } = waiting
+    if (kind !== 'questionnaire') say(`${kind}=${result.outcome.optionId}`)
+    return out({ id: prompt, result: { stopReason: 'end_turn' } })
+  }
+  if (method === 'initialize') return out({ id, result: seen.initialize.result })
+  if (loggedOut) return out({ id, error: seen.session_new_logged_out.error })
+  if (method === 'session/load') {
+    loaded = 1
+    return out({ id, result: opened })
+  }
+  if (method === 'session/new') return out({ id, result: opened })
+  if (method === 'session/set_config_option') {
+    if (!model.options.some(o => o.value === params.value)) return out({ id, error: seen.session_set_model_bad.error })
+    model.currentValue = params.value
+    return out({ id, result: { configOptions: opened.configOptions } })
+  }
+  if (method === 'session/prompt') {
+    const text = params.prompt.map(p => p.text).join('')
+    if (text.includes('換型號沒登入')) return out({ id, error: seen.prompt_not_synced.error })
+    const kind = ['permission_write', 'permission_read', 'permission_execute', 'questionnaire'].find(k => text.includes(k))
+    if (!kind) {
+      say(`用的是 ${model.currentValue} 接回=${loaded}`)
+      out({ method: 'session/update', params: { ...seen.usage_update.params, sessionId: opened.sessionId } })
+      return out({ id, result: { stopReason: 'end_turn' } })
+    }
+    waiting = { prompt: id, kind }
+    return out({ id: `ask-${id}`, method: 'session/request_permission', params: { ...seen[kind].params, sessionId: opened.sessionId } })
+  }
+  if (id != null) out({ id, error: { code: -32601, message: 'Method not found' } })
+})

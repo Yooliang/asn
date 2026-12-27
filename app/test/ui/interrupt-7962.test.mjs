@@ -32,8 +32,8 @@ test('#7962 沒在做事時選單不列；資料裡的說明是「不用停」',
   assert.equal(item(F('gemini', 'idle')).reason, '它現在沒有在做事，不用停')
 })
 
-test('#7962 還停不了的（Claude、pi）忙碌時變灰並說怎麼辦，說明 20 字內不截斷', () => {
-  for (const [engine, why] of [['claude', '請在它的終端畫面按 Esc 停下'], ['pi', 'pi 視窗還不能從這裡停下']]) {
+test('#7962 還停不了的（Claude）忙碌時變灰並說怎麼辦，說明 20 字內不截斷', () => {
+  for (const [engine, why] of [['claude', '請在它的終端畫面按 Esc 停下']]) {
     for (const s of SURFACES) {
       const row = stop(F(engine, 'busy'), s)
       assert.deepEqual([row.ok, row.reason], [false, why], `${engine} ${s}`)

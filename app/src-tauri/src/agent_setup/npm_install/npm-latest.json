@@ -1,0 +1,88 @@
+{
+ "@earendil-works/pi-coding-agent": {
+  "name": "@earendil-works/pi-coding-agent",
+  "version": "1.12.0",
+  "engines": {
+   "node": ">=22.19.0"
+  },
+  "dist": {
+   "integrity": "sha512-DI7YaoRnLoudJD1Foj+eN1aqTuXowMkM8Biix+IAstlSNPOMSdcESqQO8/YGLenf/JZOBzt5Cgc4FZs+ZANtXQ==",
+   "signatures": [
+    {
+     "sig": "MEQCIBjjeO4Y2J9boqDYhgbkvF1JCXeDM3nJt89vgZJHfnyIAiBZBEp6Vq0MqPGayfADCjYeflDQW/I2u3Nq7fuxITCgPA==",
+     "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U"
+    },
+    {
+     "sig": "MEQCIAMZUqIPOkVSjRXBU0MGudhIiXHJWAlBXFpitGu7SRmCAiAv6oPK02pjrCsxELzdjV0wNDHp8d009bJGttnH2PllbA==",
+     "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U"
+    }
+   ],
+   "attestations": {
+    "url": "https://registry.npmjs.org/-/npm/v1/attestations/@earendil-works%2fpi-coding-agent@1.12.0",
+    "provenance": {
+     "predicateType": "https://slsa.dev/provenance/v1"
+    }
+   }
+  }
+ },
+ "@deepseek-ai/dsh": {
+  "name": "@deepseek-ai/dsh",
+  "version": "0.3.0-rc.5",
+  "engines": {
+   "node": "^24.22.3 || >=26.13.1"
+  },
+  "dist": {
+   "integrity": "sha512-EhmlJGikusfAdsk1JNXL6xZB56KL534ABYAzPFAX+/iRoiJuWrFE1ODtIp3goasOMCK6bVOShf0CNhHvO3K85g==",
+   "signatures": [
+    {
+     "sig": "MEYCIQDkpUQmXRRR59rhyBJTaKM7kTniaeqyGCE8FHISklmhnQIhANaLPN9Uxv55lrq5sdMqzUXWpC1wWZDKxp5ohbzGPbOu",
+     "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U"
+    },
+    {
+     "sig": "MEYCIQCkd+Fhz5vLOuKkLLqHAcXkWHlSpiXmUJPZaddT8OKjjgIhAIphaJvDe47JBR2mjGjMuckpoBqoTJBAnnhYiWBJlzol",
+     "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U"
+    }
+   ]
+  }
+ },
+ "@xai-official/grok": {
+  "name": "@xai-official/grok",
+  "version": "1.0.116",
+  "engines": {
+   "node": ">=20"
+  },
+  "dist": {
+   "integrity": "sha512-JDWm/5Hx+/O9hKS47X5TMVmRo8ejqg/5V9XtviI38PvyuoaZbZ6OzQgzsT6zaL0hSD16ndBDL3yo2nlg9i6FHQ==",
+   "signatures": [
+    {
+     "sig": "MEUCIGiRxgFypwq5zt2/cdWkWMk9AOI8pldT/AR0MxXuqsSNAiEAhAkkiAb/vr5sTM0F7gNb7c3EGhUIp7izb/TqrdNhw7w=",
+     "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U"
+    },
+    {
+     "sig": "MEQCIEWJCbCv1FVuhK10FbEg36ObckHfIh4+Kflk4AMk+fvNAiALMOwILMxClb83QQdEOi0xIgP5jBChYgerUDwLHiSZmw==",
+     "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U"
+    }
+   ]
+  }
+ },
+ "@minimax-ai/code": {
+  "name": "@minimax-ai/code",
+  "version": "0.9.2",
+  "engines": {
+   "node": ">=22.19 <23 || >=24 <27"
+  },
+  "dist": {
+   "integrity": "sha512-+dzAssHGD1a425Tp01BcrjjBrxN6mko5agXBIVaOrBBhqtkt18iCd45uncJkmUddvMYHWnpLJR/iPoBkCm5YIA==",
+   "signatures": [
+    {
+     "sig": "MEUCIQCjqy2jFoBKp+dDuhLrMdSTlcOoEuB9ys/my/L3xyT4VgIgCq0m6qGuBl/fXwcm6LsJAFpPe94cLC1YXnCmNNvfVDw=",
+     "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U"
+    },
+    {
+     "sig": "MEYCIQDUspIVukS1XfDshZiaVMTnwpxHn7sAdFdFcrRX76J1KQIhAOvoKpZNd3UhjcHJOPkDOlqeg9mclH64QegoocCW1Myd",
+     "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U"
+    }
+   ]
+  }
+ }
+}

@@ -38,7 +38,7 @@
         },
         "mail-in": {
           "status": "done",
-          "why": "在視窗打 /new 後，信還送到舊對話",
+          "why": "在視窗打 /new 後，信會跟到新的那段（Linux 寫好了，還沒進主線；Windows、Mac 還認不出來）",
           "issues": [
             7743
           ]
@@ -71,8 +71,8 @@
           "status": "done"
         },
         "slash": {
-          "status": "todo",
-          "why": "只當一般文字送過去"
+          "status": "ready",
+          "why": "可以用 /compact、/review、/status、/rename，其他的先擋下並說明；跟著 Codex 管理的入口一起先關著"
         },
         "rename": {
           "status": "ready",
@@ -109,8 +109,8 @@
           "why": "寫好了，還沒進主線；入口先關著等真機試"
         },
         "auto-handover": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "ready",
+          "why": "寫好了，還沒進主線；入口跟著 Codex 管理一起先關著，等真機試"
         },
         "adopt": {
           "status": "ready",
@@ -153,12 +153,12 @@
           "why": "寫好了，還沒進主線；入口先關著等真機試"
         },
         "subagents": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "ready",
+          "why": "子代理寫好了，跟著 Codex 管理的入口一起先關著；背景指令還看不到"
         },
         "stuck": {
-          "status": "todo",
-          "why": "拿不到「最近有進度」的時間"
+          "status": "ready",
+          "why": "對話檔超過十分鐘沒動就送出時間；後台收下要等 #7107，畫面照共用的顯示"
         },
         "context": {
           "status": "done"
@@ -173,8 +173,8 @@
           "status": "done"
         },
         "accounts": {
-          "status": "todo",
-          "why": "只看得到目前登入哪個"
+          "status": "ready",
+          "why": "這台登入過的都會記住、可以切，也能從別台切；切完開著的 Codex 視窗要重開。跟著 Codex 管理的入口一起先關著"
         }
       }
     },

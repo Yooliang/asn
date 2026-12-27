@@ -116,7 +116,7 @@ struct FakeEnv {
     write_on_tell: AtomicBool,
     tell_fails: AtomicBool,
     pi_home: PathBuf,
-    pi_reply: Mutex<Option<Value>>,
+    pi_reply: Mutex<Option<Value>>, minimax: Mutex<Vec<Value>>, deepseek: Mutex<Option<bool>>,
     pi_launched: Mutex<Vec<(String, String, String)>>,
     grok_term: grok_adopt::FakeTerm,
     pi_launch_fail: AtomicBool,
@@ -131,7 +131,7 @@ struct FakeEnv {
     relabeled: Mutex<Vec<(String, String)>>, remote_control: AtomicBool, blocked: Mutex<Option<String>>, blocked_after: AtomicUsize, auto_off: AtomicBool,
 }
 
-impl OpsEnv for FakeEnv {
+impl OpsEnv for FakeEnv { fn minimax_quota(&self, _now: i64) -> Vec<Value> { self.minimax.lock().unwrap().clone() } fn deepseek_usable(&self, _now: i64) -> Option<bool> { *self.deepseek.lock().unwrap() }
     fn claude_remote_control(&self) -> crate::launch::remote_control::Reopen { crate::launch::remote_control::reopen_mode_from(self.remote_control.load(Ordering::SeqCst), &self.cfg.lock().unwrap()) } fn allow_folder_hint(&self) -> &'static str { "假環境的做法" } fn headless_viewable(&self) -> Option<bool> { self.auto_off.load(Ordering::SeqCst).then_some(false) } fn auto_handoff(&self) -> bool { !self.auto_off.load(Ordering::SeqCst) } fn relaunch_blocked(&self) -> Option<String> { if self.blocked_after.fetch_update(Ordering::SeqCst, Ordering::SeqCst, |n| n.checked_sub(1)).is_ok() { None } else { self.blocked.lock().unwrap().clone() } } fn relabel_pi_terminal(&self, old: &str, new: &str) { self.relabeled.lock().unwrap().push((format!("pi:{old}"), new.to_string())); } fn relabel_terminal(&self, old: &str, new: &str) {
         self.relabeled.lock().unwrap().push((old.to_string(), new.to_string()));
     }
@@ -225,7 +225,7 @@ impl OpsEnv for FakeEnv {
     }
     fn pi_agent_dir(&self) -> PathBuf {
         self.pi_home.join(".pi").join("agent")
-    }
+    } fn launch_pi_fresh(&self, config: &LaunchConfig, name: &crate::partner::id::DisplayName, _cwd: &str, sid: &str, first: &str) -> Result<u32, String> { pi_handover::open(self, config, name, sid, first) } fn pi_can_join(&self) -> Result<(), String> { pi_handover::joinable() }
     fn launch_pi_session(&self, config: &LaunchConfig, name: &str, cwd: &str, session_file: &str) -> Result<u32, String> { pi_takeover_4975::record(config);
         if self.pi_launch_fail.load(Ordering::SeqCst) {
             return Err("開不起來".into());
@@ -483,7 +483,7 @@ fn rig(o: Opt) -> Rig {
         write_on_tell: AtomicBool::new(true),
         tell_fails: AtomicBool::new(false),
         pi_home: tmp.path().join("pihome"),
-        pi_reply: Mutex::new(None),
+        pi_reply: Mutex::new(None), minimax: Mutex::new(vec![]), deepseek: Mutex::default(),
         pi_launched: Mutex::new(vec![]),
         grok_term: Default::default(),
         pi_launch_fail: AtomicBool::new(false),
@@ -2866,12 +2866,11 @@ fn pi_切換模型_錯誤翻成中文_忙碌逾時_不能用的動作_遠端開�
     let orphans: Vec<String> = std::fs::read_dir(&ctl).unwrap().flatten().map(|e| e.file_name().to_string_lossy().to_string())
         .filter(|n| n.ends_with(".json") && !n.ends_with(".result.json") && !ctl.join(n.replace(".json", ".result.json")).exists()).collect();
     assert!(orphans.is_empty(), "沒回的請求要刪掉：{orphans:?}");
-    for op in ["handover", "resume", "restart", "info"] {
+    for op in ["resume", "restart"] {
         let res = r.run(op, json!({ "name": "小丙", "new_name": "新名" }));
         assert_eq!(res.status, "failed", "{op}");
-        assert!(res.detail.contains("只能切換模型、改名和關閉"), "{op}: {}", res.detail);
+        assert!(res.detail.contains("pi 視窗不能重開"), "{op}: {}", res.detail);
     }
-    // 改名：舊擴充（登記檔沒有 ext）直接請更新
     let res = r.run("rename", json!({ "name": "小丙", "new_name": "新名" }));
     assert!(res.detail.contains("擴充太舊，不能改名"), "{}", res.detail);
     assert!(r.terminated().is_empty() && r.launched().is_empty());
@@ -3349,7 +3348,7 @@ fn claude_的編號找不到紀錄_照舊一句() {
     assert_eq!(resume(&r, "離線夥伴", "aaaaaaaa-1111-4222-8333-444444444444").detail, NO_RECORD, "不是 pi 的編號就不提 pi");
 }
 
-mod owner_submit; mod slash_dialog; mod paired_3891; mod dup; mod compact; mod names; mod resume_names; mod resume_perm_4814; mod lock_identity; mod corr_names; mod opening_by_id; mod resume_unlisted; mod context_window; mod spawn_parked_2358; mod handover_inherit_2898; mod handover_side_1917; mod handover_retry_3065; mod handover_next_3070; mod pending_pairing_2903; mod relaunch_blocked_2863; mod restart_left_2284; mod chat_note_3066; mod chat_note_3163; mod chat_note_3201; mod claude_dirs_3061; mod headless_info_2863; mod remote_control_2426; mod known_names_2622; mod fake_backend; use fake_backend::{rig_with_server, wait_results, Srv}; mod never_talked_4039; mod local_model_4039; mod local_effort_6993; mod model_wiring_4188; mod model_timeout_4213; mod late_restore_4216; mod adopt_folder; mod takeover_4974; mod takeover_switch_7443; mod takeover_perm_5230; mod takeover_local_4974; mod pi_adopt_bg_4975; mod pi_takeover_4975; mod acp_restart_down; mod pi_model_slash_6635; mod grok_adopt; mod acp_effort_6998; mod acp_handover_1917; mod worker_slash_1917; mod interrupt_7962; mod codex_manage_1917; mod codex_handover_1917; mod codex_takeover_4976;
+mod owner_submit; mod slash_dialog; mod paired_3891; mod dup; mod compact; mod names; mod resume_names; mod resume_perm_4814; mod lock_identity; mod corr_names; mod opening_by_id; mod resume_unlisted; mod context_window; mod spawn_parked_2358; mod handover_inherit_2898; mod handover_side_1917; mod handover_retry_3065; mod handover_next_3070; mod pending_pairing_2903; mod relaunch_blocked_2863; mod restart_left_2284; mod chat_note_3066; mod chat_note_3163; mod chat_note_3201; mod claude_dirs_3061; mod headless_info_2863; mod remote_control_2426; mod known_names_2622; mod fake_backend; use fake_backend::{rig_with_server, wait_results, Srv}; mod never_talked_4039; mod local_model_4039; mod local_effort_6993; mod model_wiring_4188; mod model_timeout_4213; mod late_restore_4216; mod adopt_folder; mod takeover_4974; mod takeover_switch_7443; mod takeover_perm_5230; mod takeover_local_4974; mod pi_adopt_bg_4975; mod pi_takeover_4975; mod acp_restart_down; mod pi_model_slash_6635; mod grok_adopt; mod acp_effort_6998; mod acp_handover_1917; mod worker_slash_1917; mod interrupt_7962; mod codex_manage_1917; mod codex_handover_1917; mod codex_takeover_4976; mod pi_info; mod pi_handover; mod pi_self; mod pi_compact_1917; mod codex_slash_1917; mod codex_compact_1917;
 
 
 #[test]

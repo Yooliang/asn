@@ -41,8 +41,20 @@ test('#1917 第 5 列：其他情況照現在經 pi 的樣子', () => {
 })
 
 test('#1917 自己的程式還沒寫好開新夥伴的那一家，裝了也照舊經 pi', () => {
-  const before = viaPi('minimax')
+  const before = viaPi('aegis')
   assert.equal(eitherRow(before, { ownInstalled: true, ownLogin: 'in' }), before)
+})
+
+test('#1917 MiniMax 自己的程式：沒有 pi 或 pi 沒登入時用它開；沒登入會說去哪裡登入', () => {
+  const row = eitherRow(viaPi('minimax'), { piInstalled: true, ownInstalled: true, ownLogin: 'in' })
+  const auto = autoRunFor(row, { local: true })
+  assert.deepEqual([auto, row.toolId, vendorCards([row])[0].badge.kind], [{ run: 'acp', profile: 'minimax', ok: true, why: '' }, 'mcode', 'noTerm'])
+  const out = eitherRow({ ...viaPi('minimax'), installed: false }, { ownInstalled: true, ownLogin: 'out' })
+  assert.equal(autoRunFor(out, { local: true }).why, 'MiniMax 還沒登入，請先到設定 → 進階設定登入再開。')
+  const there = { profiles: [{ id: 'minimax', label: 'MiniMax Code', mode: 'background', engine: 'acp', login: 'in' }] }
+  const far = launchVendorCards(there).filter(c => c.id === 'minimax')
+  assert.deepEqual(far.map(c => [c.profileId, c.disabled]), [['minimax', false]])
+  assert.equal(buildLaunchRequest({ node: 'PC', name: '小迷', cwd: 'D:/work', first: '', profile: 'minimax' }, { run: autoRunFor(far[0], {}).run, row: far[0], launcher: there }).profile, 'minimax')
 })
 
 test('#1917 別台：照那台回報的判斷，一家只出現一列', () => {
@@ -67,7 +79,10 @@ test('#1917 開登入網頁：交給電腦端開終端機，成功和失敗都�
   const ok = createOwnLogin({ api: { login: async id => { asked.push(id) } } })
   await ok.open('claude')
   await ok.open('deepseek')
-  assert.deepEqual([asked, ok.state.kind, ok.state.busy], [['dsh'], 'ok', false])
+  assert.match(ok.state.text, /金鑰/)
+  await ok.open('minimax')
+  assert.doesNotMatch(ok.state.text, /金鑰/)
+  assert.deepEqual([asked, ok.state.kind, ok.state.busy], [['dsh', 'mcode'], 'ok', false])
   const bad = createOwnLogin({ api: { login: async () => { throw new Error('尚未安裝 DeepSeek Harness，請先按「安裝」。') } } })
   await bad.open('deepseek')
   assert.equal(bad.state.kind, 'fail')

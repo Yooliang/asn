@@ -6,9 +6,9 @@ import { t } from '../i18n/t.mjs'
 
 export const BADGE_TEXT = Object.freeze({ missing: '尚未安裝', loggedOut: '尚未登入', noTerm: '無終端畫面', term: '終端畫面' })
 
-export const AUTO_RUN = Object.freeze({ claude: 'term', codex: 'term', gemini: 'acp', grok: 'acp', deepseek: 'acp' })
+export const AUTO_RUN = Object.freeze({ claude: 'term', codex: 'term', gemini: 'acp', grok: 'acp', deepseek: 'acp', minimax: 'acp' })
 
-export const OWN_PROGRAM_VENDORS = Object.freeze(['deepseek'])
+export const OWN_PROGRAM_VENDORS = Object.freeze(['deepseek', 'minimax'])
 
 export const ownToolId = vendor => MODEL_CATALOG.find(m => m.id === vendor)?.toolId ?? vendor
 

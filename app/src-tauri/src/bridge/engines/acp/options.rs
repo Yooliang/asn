@@ -182,6 +182,18 @@ mod tests {
     }
 
     #[test]
+    fn 型號_1917_minimax_代號帶來源和斜線_畫面只寫型號_送回去用原本的值() {
+        let real: Value = serde_json::from_str(include_str!("../../../../tests/fixtures/mcode-acp/0.9.2.json")).unwrap();
+        let opened = &real["session_new"]["result"];
+        assert_eq!(super::super::session_models(opened).unwrap().0, Vec::<String>::new(), "models 那份的代號全帶斜線，收不下，才走選項");
+        let o = ModelOption::of(opened).unwrap();
+        assert_eq!(o.models().0[..3], ["MiniMax-M4", "MiniMax-M3-none-thinking", "MiniMax-M3-thinking"]);
+        assert_eq!((o.models().1.as_deref(), o.value_of("MiniMax-M3-thinking")), (Some("fake-1"), Some("minimax/MiniMax-M3#thinking")));
+        let two = ModelOption::of(&json!({"configOptions": [{"id": "model", "currentValue": "b:x/m", "options": [{"value": "a/m"}, {"value": "b:x/m"}]}]})).unwrap();
+        assert_eq!(two.models(), (vec!["a.m".into(), "b-x.m".into()], Some("b-x.m".into())), "同名時帶上來源");
+    }
+
+    #[test]
     fn 型號_1917_沒寫類別才看代號_寫了別的類別就不是() {
         let one = |extra: Value| {
             let mut o = json!({"id": "model", "currentValue": "m1", "options": [{"value": "m1"}]});

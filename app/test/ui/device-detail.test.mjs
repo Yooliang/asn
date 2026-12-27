@@ -260,9 +260,11 @@ test('額度讀取器（電腦）：Claude 額外帳號——自動換新的風�
   } finally { m.unmount() }
 })
 test('額度讀取器（電腦）：MiniMax——加入帳號才展開輸入欄；送出送 quota-mm-add、清空並收起；移除要確認字；沒有金鑰的帳號有提示', async () => {
-  const m = mountDesk({ quotaReaders: READERS({ minimax: [{ email: 'a@x.test', hasKey: false, status: '' }], confirm: 'minimax\na@x.test' }) }, { dev: 'H' })
+  let live
+  const m = mountComponent(SettingsPanel, Vue => (live = Vue.reactive({ st: { devices: DEVICES(), accounts: ACCT, known: KNOWN(), quotaReaders: READERS({ minimax: [{ email: 'a@x.test', hasKey: false, status: '' }], confirm: 'minimax\na@x.test', added: 0 }) }, meAv: '', catKey: 'devices', dev: 'H' })))
   try {
     await settle(m)
+    assert.deepEqual(m.emitted('act').map(a => a[0]), ['quota-reload'], '打開這一頁就重讀一次，背景讀到的失敗才看得到')
     assertNoEl(m, 'form.dv-mm', '沒按「加入帳號」不展開')
     assert.ok(m.findByText(QUOTA_TEXT.minimaxNoKey, '.asn-status.k-fail'), '沒金鑰的提示')
     assert.equal(m.find('.dv-acct .dv-side button').textContent.trim(), QUOTA_TEXT.minimaxConfirmRemove, '二次確認的字')
@@ -277,12 +279,18 @@ test('額度讀取器（電腦）：MiniMax——加入帳號才展開輸入欄�
     await m.trigger(mail, 'input', { value: 'b@x.test' }); await m.trigger(key, 'input', { value: 'SECRET-TEST' })
     await m.trigger(form, 'submit'); await settle(m)
     assert.deepEqual(m.emitted('act').at(-1), ['quota-mm-add', { email: 'b@x.test', key: 'SECRET-TEST' }])
-    assertNoEl(m, 'form.dv-mm', '送出後收起並清空')
+    assert.deepEqual([...m.find('form.dv-mm').querySelectorAll('input')].map(i => i.value), ['b@x.test', 'SECRET-TEST'], '沒存成：留著，解鎖後按「加入」就能再試')
+    live.st.quotaReaders.added = 1; await settle(m)
+    assertNoEl(m, 'form.dv-mm', '存好了才收起')
+    await m.trigger(m.findByText(QUOTA_TEXT.minimaxOpen), 'click'); await settle(m)
+    assert.deepEqual([...m.find('form.dv-mm').querySelectorAll('input')].map(i => i.value), ['', ''], '收起時清空')
   } finally { m.unmount() }
 })
 test('額度讀取器（電腦）：這台不支援 MiniMax 寫原因；滿 2 個帳號就沒有「加入帳號」', async () => {
   const no = mountDesk({ quotaReaders: READERS({ minimaxSupported: false }) }, { dev: 'H' })
   try { await settle(no); assert.ok(no.find('li[data-reader="minimax"]').textContent.includes(QUOTA_TEXT.minimaxUnsupported)); assertNoEl(no, 'form.dv-mm') } finally { no.unmount() }
+  const kept = mountDesk({ quotaReaders: READERS({ minimaxSupported: false, minimax: [{ email: 'a@x.test', hasKey: true, status: '連不到' }] }) }, { dev: 'H' })
+  try { await settle(kept); assert.ok(kept.find('.dv-acct .dv-side button') && kept.findByText('連不到', '.asn-status.k-fail'), '存過的帳號不能跟著消失，還要能移除'); assert.ok(kept.findByText(QUOTA_TEXT.minimaxOpen) === null) } finally { kept.unmount() }
   const full = mountDesk({ quotaReaders: READERS({ minimax: [{ email: 'a@x.test', hasKey: true, status: '' }, { email: 'b@x.test', hasKey: true, status: '' }] }) }, { dev: 'H' })
   try { await settle(full); assert.ok(full.findByText(QUOTA_TEXT.minimaxOpen) === null, '滿 2 個帳號就沒有「加入帳號」') } finally { full.unmount() }
 })

@@ -1,17 +1,22 @@
-//! 工具清單：與 `shared/agent-tools.catalog.json` 同步（issue #23／#48 共用）。
-//! 安裝方式只有兩種（#933）：`verified`＝ASN 自己下載、比對雜湊、驗數位簽章後安裝；`manual`＝請使用者到官網安裝，ASN 只偵測。
-//! 清單裡不放任何安裝腳本網址，也沒有「用 npm 全域安裝」這一種：ASN 不執行下載來的腳本。
-
 use serde::Deserialize;
 
 const CATALOG_JSON: &str = include_str!("../../../../shared/agent-tools.catalog.json");
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum InstallKind {
-    /// 請使用者到官網安裝；ASN 只偵測
     Manual,
-    /// ASN 有「驗過再執行」的安裝流程（`agent_setup`）
     Verified,
+    Npm,
+}
+
+impl InstallKind {
+    pub fn name(self) -> &'static str {
+        match self {
+            InstallKind::Manual => "manual",
+            InstallKind::Verified => "verified",
+            InstallKind::Npm => "npm",
+        }
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -54,6 +59,7 @@ struct CatalogInstall {
 fn parse_install(i: &CatalogInstall) -> InstallKind {
     match i.kind.as_str() {
         "verified" => InstallKind::Verified,
+        "npm" => InstallKind::Npm,
         _ => InstallKind::Manual,
     }
 }
@@ -92,25 +98,35 @@ mod tests {
     #[test]
     fn 清單與_issue23_一致() {
         let ids: Vec<_> = tools().iter().map(|t| t.id.as_str()).collect();
-        assert_eq!(ids, ["claude", "codex", "agy", "grok", "dsh", "pi"]);
+        assert_eq!(ids, ["claude", "codex", "agy", "grok", "dsh", "pi", "mcode"]);
         assert_eq!(tool("agy").unwrap().binary, "agy");
     }
 
     #[test]
-    fn 只有_claude_能一鍵安裝_其他都是請使用者到官網() {
+    fn 走官方安裝程式的只有_claude() {
         let verified: Vec<_> = tools().iter().filter(|t| t.install == InstallKind::Verified).map(|t| t.id.as_str()).collect();
         assert_eq!(verified, ["claude"]);
     }
 
     #[test]
-    fn 清單裡沒有安裝腳本網址也沒有_npm_安裝() {
+    fn 走_npm_安裝的工具_清單和套件表是同一批() {
+        let mut listed: Vec<_> = tools().iter().filter(|t| t.install == InstallKind::Npm).map(|t| t.id.as_str()).collect();
+        let mut known: Vec<_> = crate::agent_setup::npm_install::TOOLS.iter().map(|t| t.tool).collect();
+        listed.sort_unstable();
+        known.sort_unstable();
+        assert_eq!(listed, known, "清單寫 npm 的，npm_install.rs 的 TOOLS 要有套件名稱；反過來也一樣");
+        assert!(known.contains(&"pi") && known.contains(&"dsh") && known.contains(&"grok"));
+    }
+
+    #[test]
+    fn 清單裡沒有安裝腳本網址_npm_安裝的套件名稱不寫在清單() {
         let v: serde_json::Value = serde_json::from_str(CATALOG_JSON).unwrap();
         for t in v["tools"].as_array().unwrap() {
             let keys: Vec<_> = t["install"].as_object().unwrap().keys().cloned().collect();
             assert_eq!(keys, ["kind"], "{}：install 只能有 kind", t["id"]);
         }
         let low = CATALOG_JSON.to_ascii_lowercase();
-        for bad in ["install.ps1", "install.sh", "\"npm\"", "\"sh\"", "\"ps1\""] {
+        for bad in ["install.ps1", "install.sh", "registry.npmjs", "\"package\"", "\"sh\"", "\"ps1\""] {
             assert!(!low.contains(bad), "清單不能再有 {bad}");
         }
     }
@@ -118,7 +134,6 @@ mod tests {
     #[test]
     fn 認不得的安裝種類當成請使用者到官網() {
         assert_eq!(parse_install(&CatalogInstall { kind: "native".into() }), InstallKind::Manual);
-        assert_eq!(parse_install(&CatalogInstall { kind: "npm".into() }), InstallKind::Manual);
         assert_eq!(parse_install(&CatalogInstall { kind: "".into() }), InstallKind::Manual);
     }
 }

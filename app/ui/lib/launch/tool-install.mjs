@@ -1,9 +1,5 @@
-// 設定頁「已安裝的工具」Claude 那一列的「進行安裝／進行更新」（#1548 ⑤）。純邏輯，node 與瀏覽器都能跑。
-// 真正的下載、驗簽章、安裝都在後端 ai_cli_install（已驗過的流程）；這裡只決定「鈕出不出現」與「確認、進度、結果」三段畫面。
-// 其他家（Codex、Gemini、Grok、pi）完全不放鈕，另開單（Codex、Gemini 也接上）。
-
-// 入口旗標 LAUNCH_INSTALL_BTN 在 ./flags.mjs（預設關；擁有者在家用機跑完一次安裝與一次更新之後，另開小 PR 改成 true）
 import { LAUNCH_INSTALL_BTN } from '../core/flags.mjs'
+import { t } from '../i18n/t.mjs'
 import { errorString as errText } from '../notice/plain-errors.mjs'
 export const TOOL_INSTALL_TEXT = Object.freeze({
   install: '進行安裝',
@@ -23,34 +19,35 @@ export const TOOL_INSTALL_TEXT = Object.freeze({
   failUpdate: '這次沒有更新成功，可以再按一次「進行更新」；原因已記在記錄裡。',
 })
 
-/**
- * 這一列該不該有鈕：旗標開、只有 Claude、這台能由 ASN 安裝（install_available，目前只有 Windows）才可能有。
- * 沒裝 → install；裝了且狀態是「有新版」→ update；已是最新版、暫時查不到、裝了但查不到最新 → 不放。
- * → 'install' | 'update' | null
- */
-export function installBtnKind({ enabled = LAUNCH_INSTALL_BTN, toolId, installAvail, installed, status } = {}) {
-  if (enabled !== true || toolId !== 'claude' || installAvail !== true) return null
+const npmText = (upd, tool) => upd
+  ? { confirm: t('tool_install.npm_confirm_update', { tool }), running: t('tool_install.npm_running_update', { tool }) }
+  : { confirm: t('tool_install.npm_confirm_install', { tool }), running: t('tool_install.npm_running_install', { tool }) }
+const offered = (toolId, installKind) => toolId === 'claude' || installKind === 'npm'
+
+export function installBtnKind({ enabled = LAUNCH_INSTALL_BTN, toolId, installKind, installAvail, installed, status } = {}) {
+  if (enabled !== true || !offered(toolId, installKind) || installAvail !== true) return null
   if (installed === false) return 'install'
   if (installed === true && status?.version_state === 'behind' && status.latest) return 'update'
   return null
 }
 
-export function installRowView({ enabled = LAUNCH_INSTALL_BTN, toolId, installAvail, installed, status, ui = {} } = {}) {
-  if (enabled !== true || toolId !== 'claude' || installAvail !== true) return null
+export function installRowView({ enabled = LAUNCH_INSTALL_BTN, toolId, installKind, label = '', installAvail, installed, status, ui = {} } = {}) {
+  if (enabled !== true || !offered(toolId, installKind) || installAvail !== true) return null
   const mine = ui.toolId === toolId
   const stage = mine ? ui.stage ?? 'idle' : 'idle'
-  const live = installBtnKind({ enabled, toolId, installAvail, installed, status })
+  const live = installBtnKind({ enabled, toolId, installKind, installAvail, installed, status })
   const kind = stage === 'idle' ? live : (ui.kind ?? null)
   if (!kind) return null
   const upd = kind === 'update'
+  const npm = installKind === 'npm' ? npmText(upd, label) : null
   return {
     toolId,
     kind,
     label: (live ?? kind) === 'update' ? TOOL_INSTALL_TEXT.update : TOOL_INSTALL_TEXT.install,
     showButton: (stage === 'idle' || stage === 'done') && live !== null,
     liveKind: live,
-    confirm: stage === 'confirm' ? { text: upd ? TOOL_INSTALL_TEXT.confirmUpdate : TOOL_INSTALL_TEXT.confirmInstall, yes: upd ? TOOL_INSTALL_TEXT.yesUpdate : TOOL_INSTALL_TEXT.yesInstall, no: TOOL_INSTALL_TEXT.no } : null,
-    running: stage === 'running' ? (upd ? TOOL_INSTALL_TEXT.runningUpdate : TOOL_INSTALL_TEXT.runningInstall) : '',
+    confirm: stage === 'confirm' ? { text: npm ? npm.confirm : upd ? TOOL_INSTALL_TEXT.confirmUpdate : TOOL_INSTALL_TEXT.confirmInstall, yes: upd ? TOOL_INSTALL_TEXT.yesUpdate : TOOL_INSTALL_TEXT.yesInstall, no: TOOL_INSTALL_TEXT.no } : null,
+    running: stage === 'running' ? (npm ? npm.running : upd ? TOOL_INSTALL_TEXT.runningUpdate : TOOL_INSTALL_TEXT.runningInstall) : '',
     result: stage === 'done' ? { ok: ui.ok === true, text: ui.text ?? '' } : null,
   }
 }
@@ -69,13 +66,11 @@ export function createToolInstall({ reactive, install, refresh = async () => {},
     s.stage = 'running'
     try {
       const r = await install(toolId)
-      if (r?.ok === true) {
-        s.ok = true
-        s.text = (upd ? TOOL_INSTALL_TEXT.doneUpdate : TOOL_INSTALL_TEXT.doneInstall) + (r.opened_login === true ? TOOL_INSTALL_TEXT.doneLogin : r.login_manual === true ? TOOL_INSTALL_TEXT.doneManualLogin : '')
-      } else {
-        s.ok = false; s.text = upd ? TOOL_INSTALL_TEXT.failUpdate : TOOL_INSTALL_TEXT.failInstall
-        log(`${toolId} 安裝／更新沒有成功`, r?.message ?? '')
-      }
+      s.ok = r?.ok === true
+      if (!s.ok) log(`${toolId} 安裝／更新沒有成功`, r?.message ?? '')
+      if (r?.plain === true) s.text = r.message
+      else if (s.ok) s.text = (upd ? TOOL_INSTALL_TEXT.doneUpdate : TOOL_INSTALL_TEXT.doneInstall) + (r.opened_login === true ? TOOL_INSTALL_TEXT.doneLogin : r.login_manual === true ? TOOL_INSTALL_TEXT.doneManualLogin : '')
+      else s.text = upd ? TOOL_INSTALL_TEXT.failUpdate : TOOL_INSTALL_TEXT.failInstall
     } catch (e) {
       s.ok = false; s.text = upd ? TOOL_INSTALL_TEXT.failUpdate : TOOL_INSTALL_TEXT.failInstall
       log(`${toolId} 安裝／更新呼叫失敗`, errText(e))

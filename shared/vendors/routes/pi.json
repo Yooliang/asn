@@ -5,8 +5,8 @@
       "status": "done"
     },
     "install": {
-      "status": "todo",
-      "why": "npm 官方有雜湊、簽章和出處證明，等擁有者定能不能照這個一鍵安裝",
+      "status": "partial",
+      "why": "用這台電腦的 npm 裝，先核對 npm 的登記簽章；在 Linux 裝過真的。按鈕還沒開放，也沒在 Windows 試過",
       "issues": [
         6593
       ]
@@ -39,8 +39,7 @@
       "status": "done"
     },
     "slash": {
-      "status": "todo",
-      "why": "只當一般文字送過去，要打開它的終端畫面自己打"
+      "status": "done"
     },
     "rename": {
       "status": "done"
@@ -70,45 +69,41 @@
       ]
     },
     "handover": {
-      "status": "todo",
-      "why": "還沒寫"
+      "status": "done"
     },
     "auto-handover": {
-      "status": "todo",
-      "why": "還沒寫"
+      "status": "done",
+      "why": "MiniMax、DeepSeek、OpenRouter 會自動換班；其他家的額度從 pi 讀不到，只提醒"
     },
     "adopt": {
       "status": "done"
     },
     "interrupt": {
-      "status": "partial",
-      "why": "要打開它的終端畫面按 Esc，選單還不能停"
+      "status": "done"
     },
     "busy": {
       "status": "done"
     },
     "waiting": {
-      "status": "todo",
-      "why": "還沒寫"
+      "status": "done"
     },
     "answer": {
       "status": "partial",
-      "why": "要打開它的終端畫面答"
+      "why": "現在要打開它的終端畫面答；直接答要等 #6446 的畫面種類進主線"
     },
     "terminal": {
       "status": "done"
     },
     "info": {
-      "status": "todo",
-      "why": "選單寫著還沒開放"
+      "status": "done"
     },
     "subagents": {
-      "status": "todo",
-      "why": "還沒寫"
+      "status": "partial",
+      "why": "看得到用 subagent 工具開的；背景指令看不到"
     },
     "stuck": {
-      "status": "todo",
-      "why": "拿不到「最近有進度」的時間"
+      "status": "ready",
+      "why": "電腦端超過十分鐘沒進展就送出時間；後台收下要等 #7107"
     },
     "context": {
       "status": "done"

@@ -80,7 +80,7 @@ export const transport = {
   launch: body => invoke('relay_launch', { body }),
   launchers: ids => invoke('relay_launchers', { ids: ids ?? null }),
   launchCancel: id => invoke('relay_launch_cancel', { id }),
-  accountSwitch: (vendor, email) => invoke(vendor === 'grok' ? 'grok_account_switch' : 'claude_account_switch', { email }),
+  accountSwitch: (vendor, email) => invoke(vendor === 'grok' ? 'grok_account_switch' : vendor === 'codex' ? 'codex_account_switch' : 'claude_account_switch', { email }),
   cliDetect: () => invoke('ai_cli_detect'),
   cliStatus: force => invoke('ai_cli_status', { force: force === true }),
   cliInstall: toolId => invoke('ai_cli_install', { toolId }),
@@ -481,6 +481,7 @@ export const makeAccountsApi = (call = invoke, { roster = 'acct_roster', remoteL
   current: () => call('claude_account_current'),
   grokList: () => call('grok_accounts_list'),
   codexCurrent: () => call('codex_account_current'),
+  codexList: () => call('codex_accounts_list'),
   modReport: () => call('claude_mod_report'),
   modInstall: () => call('claude_mod_check', { again: true }),
   loginFailed: () => call('claude_login_failed'),
@@ -490,6 +491,7 @@ export const makeAccountsApi = (call = invoke, { roster = 'acct_roster', remoteL
   remove: email => call('claude_account_delete', { email }),
   undo: () => call('claude_account_undo'),
   grokSwitch: email => call('grok_account_switch', { email }),
+  codexSwitch: email => call('codex_account_switch', { email }),
   remoteReport: () => call('acct_remote_report'),
   remoteList: node => call(remoteList, { node }),
   remoteAsk: node => call(remoteList, { node, ask: true }),
@@ -648,16 +650,14 @@ export const makeMobilePushApi = (call = invoke) => ({
 })
 export const mobilePushApi = makeMobilePushApi()
 
-// 手機替電腦切換帳號（設備卡的按鈕，m.js；#2106 ⑬）：只下指令，要本人簽章由 Rust 處理。失敗記錄只記指令名不記參數，所以 email 不會進 ui.log
 export const makeMobileAccountApi = (call = invoke) => ({
   list: node => call('android_acct_list', { node }),
   switchTo: (node, email, vendor = 'claude') => call('android_acct_switch', { node, email, vendor }),
   status: ids => call('android_acct_status', { ids }),
-  cancel: id => call('android_acct_cancel', { id }),   // 輪詢切換結果：失敗時出口已記一行，呼叫端不再多記
-  roster: () => call('android_acct_roster'),             // 帳號列表（#374），輪詢用
+  cancel: id => call('android_acct_cancel', { id }),
+  roster: () => call('android_acct_roster'),
 })
 export const mobileAccountApi = makeMobileAccountApi()
-// 讀額度設定與查詢代碼（quota-readers.mjs，#2106 ⑬）：金鑰與代碼都在 Rust，記錄只記指令名不記參數
 export const makeQuotaReadersApi = (call = invoke) => ({
   get: () => call('quota_readers_get'),
   set: (source, on) => call('quota_readers_set', { source, on }),

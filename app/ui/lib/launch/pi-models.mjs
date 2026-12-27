@@ -27,7 +27,7 @@ export const GEMINI_PI_PROVIDERS = Object.freeze(GEMINI_PI_WAYS.map(w => w.provi
 const geminiNote = key => (key === 'plan' ? t('pi.gemini_plan') : t('pi.gemini_key'))
 
 function geminiPiChoice(models, providers) {
-  const tried = GEMINI_PI_WAYS.map(w => ({ ...providerChoice(w.provider, models, providers), note: geminiNote(w.key) }))
+  const tried = GEMINI_PI_WAYS.map(w => ({ ...choiceOf(w.provider, models, providers), note: geminiNote(w.key) }))
   const usable = tried.find(c => c.ok)
   if (usable) return usable
   const last = tried.at(-1)
@@ -38,10 +38,11 @@ export function piChoiceFor(vendorId, models, providers = {}) {
   if (vendorId === 'gemini') return geminiPiChoice(models, providers)
   const provider = VENDOR_PI_PROVIDER[vendorId] ?? ''
   if (!provider) return { provider: '', ok: false, why: '這一家不能經 pi', models: [], defaultModel: '' }
-  return providerChoice(provider, models, providers)
+  const all = [provider, ...(OTHER_REGIONS[vendorId] ?? [])].map(p => choiceOf(p, models, providers))
+  return all.find(c => c.ok) ?? all[0]
 }
 
-function providerChoice(provider, models, providers) {
+function choiceOf(provider, models, providers) {
   const status = providers?.[provider]
   if (status === 'provider_not_found') return { provider, ok: false, why: `這版 pi 沒有 ${provider}`, models: [], defaultModel: '' }
   const mine = cleanPiModels(models).filter(m => m.provider === provider)

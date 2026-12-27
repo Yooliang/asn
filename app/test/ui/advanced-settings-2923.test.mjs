@@ -47,7 +47,7 @@ test('#2923 分類排在「帳號」後面、手機也有；各家與副標照�
   assert.equal(keys.indexOf('advanced'), keys.indexOf('accounts') + 1)
   assert.equal(MOBILE_SETTING_KEYS.indexOf('advanced'), MOBILE_SETTING_KEYS.indexOf('accounts') + 1)
   assert.equal(catSummary('advanced'), '各家 AI 的安裝、登入與專屬設定', '#5998 工具清單搬進各家')
-  assert.deepEqual(ADVANCED_VENDORS.map(v => [v.title, v.sub]), [['Claude', '換帳號、交接、提示、外掛'], ['Codex', '命令列工具的安裝與登入'], ['Gemini', '命令列工具的安裝與登入'], ['Grok', '命令列工具的安裝與登入'], ['DeepSeek', '官方程式的安裝與登入，目前是預覽版'], ['pi', '與 ASN 互通']])
+  assert.deepEqual(ADVANCED_VENDORS.map(v => [v.title, v.sub]), [['Claude', '換帳號、交接、提示、外掛'], ['Codex', '命令列工具的安裝與登入'], ['Gemini', '命令列工具的安裝與登入'], ['Grok', '命令列工具的安裝與登入'], ['DeepSeek', '官方程式的安裝與登入，目前是預覽版'], ['MiniMax', '官方程式的安裝與登入'], ['pi', '與 ASN 互通']])
   assert.equal(panelTitle('setting', 'advanced'), '設定：進階設定')
   assert.equal(panelTitle('setting', 'advanced:claude'), '設定：Claude')
   assert.equal(panelItem('setting', 'advanced:nope'), null, '認不得的家不開')
@@ -56,7 +56,7 @@ test('#2923 分類排在「帳號」後面、手機也有；各家與副標照�
 test('#2923 電腦清單：每家都有「詳情」，按了請樞紐開那一家', async () => {
   const m = desk('advanced')
   try {
-    assert.deepEqual(m.findAll('li.dv-row[data-adv]').map(li => li.getAttribute('data-adv')), ['claude', 'codex', 'gemini', 'grok', 'deepseek', 'pi'])
+    assert.deepEqual(m.findAll('li.dv-row[data-adv]').map(li => li.getAttribute('data-adv')), ['claude', 'codex', 'gemini', 'grok', 'deepseek', 'minimax', 'pi'])
     for (const v of ADVANCED_VENDORS) await m.trigger(m.find(`li[data-adv="${v.key}"] button`), 'click')
     assert.deepEqual(m.emitted('act'), ADVANCED_VENDORS.map(v => ['open-setting', `advanced:${v.key}`]))
   } finally { m.unmount() }
@@ -147,7 +147,7 @@ test('#2923 原位置拿掉：視窗與系統匣沒有那三項；啟動設定�
   } finally { win.unmount() }
   const launch = desk('launch')
   try {
-    assert.deepEqual(launch.findAll('li.dv-row[data-adv]').map(li => li.getAttribute('data-adv')), ['claude', 'codex', 'gemini', 'grok', 'deepseek', 'pi'])
+    assert.deepEqual(launch.findAll('li.dv-row[data-adv]').map(li => li.getAttribute('data-adv')), ['claude', 'codex', 'gemini', 'grok', 'deepseek', 'minimax', 'pi'])
     assert.equal(has(launch, '.launch-set'), false)
   } finally { launch.unmount() }
 })
@@ -161,7 +161,7 @@ const phone = async vendor => {
 test('#2923 手機清單與各家頁：Claude 只有帳號層那一項，pi 寫去哪裡設定，其餘寫工具狀態到各台電腦看（#5998）', async () => {
   const list = await phone('')
   try {
-    assert.deepEqual(list.findAll('li.m-dv-row[data-adv]').map(li => li.getAttribute('data-adv')), ['claude', 'codex', 'gemini', 'grok', 'deepseek', 'pi'])
+    assert.deepEqual(list.findAll('li.m-dv-row[data-adv]').map(li => li.getAttribute('data-adv')), ['claude', 'codex', 'gemini', 'grok', 'deepseek', 'minimax', 'pi'])
     await list.trigger(list.find('li[data-adv="pi"] button'), 'click')
     assert.deepEqual(list.emitted('act'), [['open-setting', 'advanced:pi']])
   } finally { list.unmount() }

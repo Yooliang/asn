@@ -19,8 +19,10 @@ fn grok_quota(now_ms: i64) -> Quota {
 }
 
 fn own_quota(engine: &str) -> Quota {
+    let now_ms = crate::heartbeat::now_ms() as i64;
     match engine {
-        "grok" => grok_quota(crate::heartbeat::now_ms() as i64),
+        "grok" => grok_quota(now_ms),
+        "deepseek" => crate::deepseek_balance::handover_quota(crate::deepseek_balance::desk().usable(now_ms)),
         _ => Quota::Unknown,
     }
 }
@@ -50,6 +52,7 @@ mod tests {
         assert_eq!(weekly_quota(&week("2026-12-27T09:50:00Z"), now), Quota::WeeklyOnly { week: 40.0 });
         assert_eq!(weekly_quota(&week("2026-12-27T09:00:00Z"), now), Quota::Unknown);
         assert_eq!(weekly_quota(&[], now), Quota::Unknown);
-        assert_eq!(own_quota("deepseek"), Quota::Unknown, "沒有額度可讀的只提醒，不自動換");
+        assert_eq!(own_quota("deepseek"), Quota::PaidByUse { usable: true }, "用錢算的不看額度上限，讀不到餘額照常換");
+        assert_eq!(own_quota("gemini"), Quota::Unknown, "沒有額度可讀的只提醒，不自動換");
     }
 }

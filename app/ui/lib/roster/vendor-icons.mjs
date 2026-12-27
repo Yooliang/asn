@@ -1,5 +1,3 @@
-// 名單「分頁依廠商」用小圖示：claude／openai（codex、gpt）／gemini／grok／deepseek／minimax 取自 LobeHub Icons（@lobehub/icons-static-svg 1.95.1，MIT），pi／acp／aegis／other 為自繪。
-// 授權說明見 docs/ASN-VENDOR-ICONS.md
 import { engineKey } from './tabs.mjs'
 import { vendorOfEngine } from '../partner/partner-vendor.mjs'
 

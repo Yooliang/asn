@@ -327,6 +327,19 @@ fn _1917_經_pi_的_gemini_訂閱額度用完_金鑰或登入失效_都分得出
     assert_eq!(classify_failure("tool allowance list is empty"), None);
 }
 
+#[test]
+fn 經_pi_的各家餘額不足算額度用完_key_無效算要登入() {
+    for text in ["Your credit balance is too low to access the Anthropic API.", "You're out of extra usage.", "insufficient balance (1008)", "402 Insufficient Balance", r#"{"type":"insufficient_balance_error"}"#, "insufficient credit (2053)", "usage limit exceeded (2056)", "M Plan rate limit reached (2062)"] {
+        assert_eq!(classify_failure(text), Some("quota"), "{text}");
+    }
+    for text in ["invalid API Key (2049)", r#"{"code":"invalid_api_key"}"#, "login fail: Please carry the API secret key (1004)"] {
+        assert_eq!(classify_failure(text), Some("auth"), "{text}");
+    }
+    for text in ["insufficient permissions to read file", "invalid parameters (2013)", "input content flagged as sensitive (1026)"] {
+        assert_eq!(classify_failure(text), None, "{text}");
+    }
+}
+
 fn s(p: &Path) -> String {
     p.display().to_string()
 }

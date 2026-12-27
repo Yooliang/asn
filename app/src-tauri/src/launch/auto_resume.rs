@@ -112,7 +112,6 @@ pub trait Deps {
     fn sleep(&self, ms: u64);
     fn free_bytes(&self) -> Option<u64>;
     fn login(&self) -> Login;
-    /// 這一位的那段對話已經有活著的視窗（只看對話編號，不看名字）
     fn live(&self, entry: &KnownEntry) -> bool;
     fn launch(&self, entry: &KnownEntry) -> Result<(), String>;
     /// 剛開出來的這位是不是退回系統終端（原生主控台）開的。預設不是
@@ -122,21 +121,16 @@ pub trait Deps {
     fn opened_reset(&self, _entry: &KnownEntry) -> bool { false }
     /// 開了卻一直沒上線：解除「正在開」的登記（見 opening.rs），本人之後手動喚醒才不會被擋。預設什麼都不做
     fn unclaim(&self, _entry: &KnownEntry) {}
-    /// 沒看到上線，但命令列接續這段對話的程序還活著（還在啟動）：不解除登記，讓它自然到期。預設沒有
     fn still_starting(&self, _entry: &KnownEntry) -> bool {
         false
     }
-    /// 開出來的視窗上線了（有活著的、同一段對話的 session 檔）
     fn appeared(&self, entry: &KnownEntry) -> bool;
-    /// 這一輪接回的原因（寫進結果給畫面顯示）。預設空＝重開機
     fn cause(&self) -> &'static str {
         ""
     }
-    /// 接回名單之外、事先就排掉的夥伴（例如本人封存的），寫進結果的 skipped。預設沒有
     fn skipped_before(&self) -> Vec<Skipped> {
         Vec::new()
     }
-    /// 接回失敗、視窗又是隱藏的：把它顯示出來讓本人看得到（回有沒有成功）。只有隱藏的視窗才會被呼叫
     fn reveal(&self, entry: &KnownEntry) -> bool;
     fn report(&self, status: &Status);
     fn began_at(&self) -> Option<u64> {
@@ -637,7 +631,7 @@ impl Deps for RealDeps {
             return crate::bridge::engines::codex_ops::window_of_session(&super::switch::RealOs, &e.facts.session).is_some();
         }
         if is_pi(e) {
-            return pi_side::Pi::real().starting(e);
+            return pi_side::Pi::real().starting(e, self.launched.pid_of(e));
         }
         super::live_process::real_resumes(&e.facts.session)
     }
@@ -647,14 +641,9 @@ impl Deps for RealDeps {
         super::cwds::allow_consented(&mut config, &e.facts.cwd, &self.data_dir);
         super::win_term::clear_native_why();
         self.reset.begin();
-        if codex::back(e) {
-            let pid = codex::open(&config, e, &super::codex_open::desk::RealDesk)?;
-            self.launched.record(&e.facts.session, &e.name, pid);
-            native_note::note(&e.facts.session, &self.native);
-            return Ok(());
-        }
-        if is_pi(e) {
-            if let Some(pid) = pi_side::Pi::real().launch(&config, e, self.now())? {
+        if codex::back(e) || is_pi(e) {
+            let pid = if is_pi(e) { pi_side::Pi::real().launch(&config, e, self.now())? } else { Some(codex::open(&config, e, &super::codex_open::desk::RealDesk)?) };
+            if let Some(pid) = pid {
                 self.launched.record(&e.facts.session, &e.name, pid);
             }
             native_note::note(&e.facts.session, &self.native);
@@ -706,7 +695,6 @@ impl Deps for RealDeps {
     }
 }
 
-/// 接回用的名單：認得的夥伴套上換班接到一半的紀錄（#3070）。開機接回與終端服務中斷接回都從這裡拿
 pub(crate) fn known_entries(known: &crate::bridge::known::Known, data_dir: &Path, projects: impl Into<crate::claude_dirs::Dirs>, now: u64) -> Vec<KnownEntry> {
     crate::bridge::handover_next::apply(data_dir, projects, known.entries(), now)
 }

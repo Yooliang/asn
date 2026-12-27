@@ -7,11 +7,11 @@
       "items": {
         "detect": {
           "status": "partial",
-          "why": "看得出有沒有裝；查不到最新版和登入狀態"
+          "why": "看得出有沒有裝、是不是最新版；它沒有查登入狀態的指令"
         },
         "install": {
-          "status": "todo",
-          "why": "官方程式 DeepSeek Harness（dsh）還是預覽版，一鍵安裝還沒寫"
+          "status": "partial",
+          "why": "用這台電腦的 npm 裝，先核對 npm 的登記簽章；在 Linux 裝過真的。按鈕還沒開放，也沒在 Windows 試過"
         },
         "login": {
           "status": "partial",
@@ -31,7 +31,7 @@
         },
         "pick-model": {
           "status": "todo",
-          "why": "開好以後可以換型號，開的時候還不能選"
+          "why": "開好以後可以換；它要先開一段對話才列得出型號，為了列清單會在使用者的紀錄裡留下空對話，所以開的時候不讓選"
         },
         "mail-in": {
           "status": "done",
@@ -58,8 +58,8 @@
           "why": "沒有用真的金鑰、也沒在 Windows 試過"
         },
         "slash": {
-          "status": "todo",
-          "why": "只當一般文字送過去，也沒有終端可打"
+          "status": "done",
+          "why": "跟 Gemini、Grok 同一套，還沒用真的 dsh 試過"
         },
         "rename": {
           "status": "done",
@@ -86,20 +86,20 @@
           "why": "還沒寫"
         },
         "handover": {
-          "status": "partial",
-          "why": "只會開新對話，不寫交接"
+          "status": "done",
+          "why": "跟 Gemini、Grok 同一套，還沒用真的 dsh 試過"
         },
         "auto-handover": {
           "status": "todo",
-          "why": "還沒寫"
+          "why": "壓縮過幾次它不會告訴 ASN，數不到就不會自動換；額度的規則寫好了，跟經 pi 的同一份"
         },
         "adopt": {
           "status": "todo",
           "why": "它沒有終端版；網頁畫面開的對話能不能接，還沒查"
         },
         "interrupt": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "done",
+          "why": "跟 Gemini、Grok 同一套，還沒用真的 dsh 試過"
         },
         "busy": {
           "status": "done",

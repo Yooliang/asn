@@ -7,6 +7,8 @@ import { SETTING_OPS, SettingsPanel } from '../../ui/lib/settings/settings-panel
 import { AsnDeviceDetail } from '../../ui/parts/device-detail.mjs'
 import { AsnDeviceDesk } from '../../ui/parts/device-desk.mjs'
 import { rosterQuota, rosterView } from '../../ui/lib/account/account-roster.mjs'
+import { host as bootHost, setHost } from '../../ui/lib/core/host.mjs'
+import { invoke as exitInvoke } from '../../ui/lib/core/tauri.mjs'
 import { srcModule } from '../helpers/rs-module.mjs'
 
 const SECRET = 'test-key-value'
@@ -70,6 +72,17 @@ test('MiniMax：沒填不送；滿 2 個不送；存失敗的訊息不含 key', 
   assert.equal(await bad.ui.addMinimax({ email: 'm@x.test', key: SECRET }), false)
   assert.equal(bad.ui.state.msg, QUOTA_TEXT.failGeneric)
   assert.ok(!JSON.stringify(bad.logs).includes(SECRET))
+})
+
+test('MiniMax：系統金鑰圈鎖著時講要解鎖，不叫人等一下再試', async () => {
+  const said = /"(\[[a-z:_]+\]) \{why\}"/.exec(srcModule('quota/quota_readers.rs'))?.[1]
+  const restore = bootHost
+  setHost({ invoke: async () => { throw `${said} 系統金鑰庫鎖著，請解鎖後再試` } })
+  const err = await exitInvoke('quota_minimax_add', {}).catch(e => e).finally(() => setHost(restore))
+  const locked = make({ quota_minimax_add: err })
+  assert.equal(await locked.ui.addMinimax({ email: 'm@x.test', key: SECRET }), false)
+  assert.equal(locked.ui.state.msg, QUOTA_TEXT.failLocked)
+  assert.match(QUOTA_TEXT.failLocked, /解鎖後再按一次「加入」/)
 })
 
 test('移除要按兩次', async () => {
@@ -246,4 +259,21 @@ test('設定頁：Gemini 自動讀取，沒有開關也沒有說明，讀不到�
   assert.ok(!t.includes("source: 'agy'"), '不放開關')
   assert.ok(!t.includes('agyShort') && !('agyShort' in QUOTA_TEXT), '不放說明')
   assert.match(t, /:text="quota\.status\.agy"/)
+})
+
+test('加入 MiniMax 後自己回來看結果：key 被拒就顯示，不用重開畫面；沒事看幾次就停', async () => {
+  const mail = 'm@x.test'
+  const listed = status => ({ ...off, minimax: [{ email: mail, has_key: true }], status: { minimax: status ? { [mail]: status } : {} } })
+  for (const [answers, looks] of [[['', 'MiniMax 不接受這把 key，請移除後重新加入'], 2], [[''], 6]]) {
+    const waits = []
+    let n = 0
+    const invoke = async cmd => (cmd === 'quota_minimax_add' ? listed('') : listed(answers[Math.min(n++, answers.length - 1)]))
+    const ui = createQuotaReaders({ invoke, later: fn => waits.push(fn), log: () => {} })
+    assert.equal(await ui.addMinimax({ email: 'M@x.test', key: SECRET }), true)
+    assert.equal(ui.state.added, 1)
+    while (waits.length) await waits.shift()()
+    assert.equal(n, looks)
+    assert.equal(ui.state.minimax[0].status, answers.at(-1))
+    assert.equal(ui.state.msg, answers.at(-1) ? '' : QUOTA_TEXT.added)
+  }
 })

@@ -1,12 +1,11 @@
 //! 讀取結果的存放：失敗種類、來源、讀取節奏與退避、暫存的窗與列、回報用的附帶資料。
 use super::*;
 
-// ---------- 退避 ----------
-/// 失敗的種類。內容只有固定文字或狀態碼，不含對方回應。
 #[derive(Debug, Clone, PartialEq)]
 pub enum Failure {
-    /// 被拒（401、403）：等憑證變了才再試，不重打
     Auth,
+    WrongKey,
+    Stored(String),
     Other(String),
 }
 
@@ -25,7 +24,8 @@ impl Failure {
     pub fn text(&self) -> String {
         match self {
             Failure::Auth => "登入失效，要重新登入".into(),
-            Failure::Other(s) => s.clone(),
+            Failure::WrongKey => "不是訂閱方案的 key".into(),
+            Failure::Stored(s) | Failure::Other(s) => s.clone(),
         }
     }
 
@@ -35,7 +35,9 @@ impl Failure {
         match (self, who) {
             (Failure::Auth, Source::Grok) => "Grok 登入已過期，請在這台開一次 Grok 或重新登入".into(),
             (Failure::Auth, Source::Gemini) => "Gemini 登入已過期，請在這台開一次 agy 或重新登入".into(),
-            (Failure::Auth, Source::MiniMax) => "MiniMax 登入已過期，請重新輸入 key".into(),
+            (Failure::Auth, Source::MiniMax) => "MiniMax 不接受這把 key，請移除後重新加入".into(),
+            (Failure::Stored(why), _) => key_help(why).into(),
+            (Failure::WrongKey, _) => "這把 key 查不到方案額度，請移除後改用訂閱方案的 key".into(),
             (Failure::Auth, Source::ClaudeExtra(name)) => format!("Claude（{name}）登入已過期，請重新登入這個帳號"),
             (Failure::Other(s), Source::ClaudeExtra(name)) => format!("Claude（{name}）：{}", plain_other(s)),
             (Failure::Other(s), _) => plain_other(s),
@@ -70,13 +72,18 @@ impl Gate {
     pub fn success(&mut self, now_ms: i64) {
         *self = Gate { next_at: now_ms + READ_EVERY_MS, fails: 0, rejected: None };
     }
-    /// 回傳這次要不要記 log：只有第一次失敗或種類變成被拒才記，避免每輪洗版
     pub fn failure(&mut self, f: &Failure, now_ms: i64, mark: Option<i64>) -> bool {
-        let first = self.fails == 0 || (*f == Failure::Auth && self.rejected.is_none());
+        let refused = matches!(f, Failure::Auth | Failure::WrongKey);
+        let first = self.fails == 0 || (refused && self.rejected.is_none());
         self.fails = self.fails.saturating_add(1);
+        if matches!(f, Failure::Stored(_)) {
+            self.next_at = now_ms + STORED_AGAIN_MS;
+            self.rejected = None;
+            return first;
+        }
         let wait = READ_EVERY_MS.saturating_mul(1i64 << (self.fails - 1).min(16)).min(BACKOFF_MAX_MS);
         self.next_at = now_ms + wait;
-        self.rejected = (*f == Failure::Auth).then_some(mark);
+        self.rejected = refused.then_some(mark);
         first
     }
 }

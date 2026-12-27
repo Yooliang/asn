@@ -139,3 +139,36 @@ fn _1917_讀到一半被移除或換掉_遲到的結果不算() {
     desk.settle(late, Ok(parse(&documented(), NOW).unwrap()), NOW);
     assert_eq!(desk.view(NOW)["balance"], Value::Null);
 }
+
+#[tokio::test]
+async fn _1917_核對金鑰的途中按了移除_金鑰和餘額都不寫回去() {
+    let (s, vault, last) = (site(200, documented()), Drawer(StdMutex::new(Some("sk-old".into()))), Mutex::default());
+    let desk = Desk { vault: &vault, url: &s.url, last: &last };
+    let answer_held = s.page.lock().unwrap();
+    let remove_midway = async {
+        while s.seen.lock().unwrap().is_empty() {
+            tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+        }
+        desk.forget();
+        drop(answer_held);
+    };
+    let (saved, ()) = tokio::join!(desk.save(KEY, NOW), remove_midway);
+    assert_eq!((saved, vault.read()), (Err(NOT_SAVED), None));
+    assert_eq!(desk.view(NOW), json!({ "supported": true, "has_key": false, "balance": null, "failure": null }));
+    desk.save(KEY, NOW).await.unwrap();
+    assert_eq!(vault.read().as_deref(), Some(KEY), "之後再加照常存得進去");
+}
+
+#[test]
+fn _1917_自動換班只在讀到餘額用完時才擋_沒讀過或太舊都照換() {
+    let (vault, last) = (Drawer(Default::default()), Mutex::default());
+    let desk = Desk { vault: &vault, url: "", last: &last };
+    let rule = |now: i64| handover_quota(desk.usable(now));
+    assert_eq!(rule(NOW), Quota::PaidByUse { usable: true }, "沒讀過");
+    let used_up = json!({ "is_available": false, "balance_infos": [{ "currency": "CNY", "total_balance": "0.00" }] });
+    desk.settle(desk.turn(), Ok(parse(&used_up, NOW).unwrap()), NOW);
+    assert_eq!(rule(NOW + KEEP_MS - 1), Quota::PaidByUse { usable: false });
+    assert_eq!(rule(NOW + KEEP_MS), Quota::PaidByUse { usable: true }, "太舊的不當成現在的");
+    desk.settle(desk.turn(), Ok(parse(&documented(), NOW).unwrap()), NOW);
+    assert_eq!(rule(NOW), Quota::PaidByUse { usable: true });
+}

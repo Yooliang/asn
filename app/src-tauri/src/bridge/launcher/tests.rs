@@ -157,6 +157,7 @@ fn 可開項目矩陣_claude_pi_視窗_grok_gemini_背景_codex_與自訂背景_
     assert!(remote_allowed("pi", &p("pi", LaunchMode::Window, false)));
     assert!(remote_allowed("grok", &p("acp", LaunchMode::Background, false)));
     assert!(remote_allowed("gemini", &p("acp", LaunchMode::Background, false)));
+    assert!(remote_allowed("minimax", &p("acp", LaunchMode::Background, false)));
     assert!(remote_allowed("deepseek", &p("acp", LaunchMode::Background, false)));
     assert!(!remote_allowed("codex", &p("codex", LaunchMode::Window, false)), "Codex 尚未實機驗證");
     assert!(!remote_allowed("bg", &p("acp", LaunchMode::Background, false)), "自訂 id 的背景設定不開放");

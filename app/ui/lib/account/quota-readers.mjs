@@ -4,6 +4,7 @@
 
 import { quotaShareErrorText } from '../notice/plain-errors.mjs'
 import { makeQuotaReadersApi } from '../core/tauri.mjs'
+import { t } from '../i18n/t.mjs'
 
 export const QUOTA_TEXT = {
   title: '這台讀額度',
@@ -23,7 +24,7 @@ export const QUOTA_TEXT = {
   refreshStopped: '換新失敗就不會再試，請重新登入該帳號，或關閉後再打開。',
   minimax: 'MiniMax',
   minimaxNote: 'key 只存在這台電腦，存好後不會再顯示。最多 2 個帳號。',
-  minimaxUnsupported: '只能在 Windows 電腦設定。',
+  minimaxUnsupported: '這台電腦現在不能存 key。請到 Windows，或有系統金鑰圈的 Linux 電腦設定。',
   minimaxOpen: '加入帳號',
   minimaxCount: n => `已存 ${n} 個帳號。`,
   minimaxEmail: '帳號 email',
@@ -52,12 +53,14 @@ export const QUOTA_TEXT = {
   removed: '已移除。',
   failGeneric: '沒有成功，請稍後再試。',
   failInput: '請確認 email 與 key 都填了。',
+  get failLocked() { return t('quota.key_locked') },
   failFull: '最多 2 個帳號，請先移除一個。',
   failShare: '現在無法變更查詢代碼，請稍後再試。',
   failLogin: '要先登入才能變更查詢代碼。',
   revoked: '已撤銷，這組代碼不能再查了。',
 }
 
+const FOLLOW_MS = 20_000, FOLLOW_TIMES = 6
 const EMPTY = { grok: false, grokInstalled: false, agy: false, minimax: [], minimaxSupported: false, status: { grok: '', agy: '' }, extra: false, extraRefresh: false, extraDirs: [] }
 
 /** Rust 回的設定 → 畫面資料。形狀不對就當全關，不會顯示成已開。 */
@@ -95,14 +98,11 @@ export function shareConfirmOf(confirm, key) {
   return null
 }
 
-export function createQuotaReaders({ invoke, reactive = x => x, onShareChanged = () => {}, clipboard = t => globalThis.navigator.clipboard.writeText(t), log = (...a) => console.info(...a) }) {
-  const api = makeQuotaReadersApi(invoke)   // 指令名與參數形狀都在 lib/core/tauri.mjs 的出口（#2106 ⑬）
-  // msg＝讀額度設定（MiniMax、自動換新）的訊息，只在「設備 → 這台 → 這台讀額度」顯示；
-  // shareMsg＝查詢代碼（產生、撤銷、複製）的訊息 { key, text }，顯示在帳號頁那張帳號卡上。兩邊各寫各的，不共用一個欄位
-  const s = reactive({ ...EMPTY, busy: false, msg: '', shareMsg: null, code: null, copied: false, confirm: '' })
+export function createQuotaReaders({ invoke, reactive = x => x, onShareChanged = () => {}, clipboard = t => globalThis.navigator.clipboard.writeText(t), later = (fn, ms) => { setTimeout(fn, ms)?.unref?.() }, log = (...a) => console.info(...a) }) {
+  const api = makeQuotaReadersApi(invoke)
+  const s = reactive({ ...EMPTY, busy: false, added: 0, msg: '', shareMsg: null, code: null, copied: false, confirm: '' })
   const apply = v => { Object.assign(s, normalizeReaders(v)) }
-  const fail = (text, e) => { s.msg = text; log('[額度來源]', typeof e === 'string' ? e : e?.message ?? String(e)) }
-  // 查詢代碼的失敗：白話寫在那張帳號卡上（shareMsg），原文進 log
+  const fail = (text, e) => { s.msg = e?.code === 'settings:key_locked' ? QUOTA_TEXT.failLocked : text; log('[額度來源]', typeof e === 'string' ? e : e?.message ?? String(e)) }
   const shareFailed = (key, text, e) => { s.shareMsg = { key, text }; log('[額度來源]', typeof e === 'string' ? e : e?.message ?? String(e)) }
   const run = async (failText, work) => {
     if (s.busy) return false
@@ -110,6 +110,12 @@ export function createQuotaReaders({ invoke, reactive = x => x, onShareChanged =
     try { await work(); return true } catch (e) { fail(failText, e); return false } finally { s.busy = false }
   }
   const load = async () => { try { apply(await api.get()) } catch (e) { log('[額度來源]', e) } }
+  const follow = (mail, left) => later(async () => {
+    await load()
+    const mine = s.minimax.find(m => m.email === mail)
+    if (mine?.status && s.msg === QUOTA_TEXT.added) s.msg = ''
+    if (mine && !mine.status && left > 1) follow(mail, left - 1)
+  }, FOLLOW_MS)
   const setSource = (source, on) => run(QUOTA_TEXT.failGeneric, async () => apply(await api.set(source, on === true)))
   const addMinimax = async ({ email, key } = {}) => {
     const mail = String(email ?? '').trim()
@@ -117,7 +123,7 @@ export function createQuotaReaders({ invoke, reactive = x => x, onShareChanged =
     if (!mail || !k) { s.msg = QUOTA_TEXT.failInput; return false }
     if (s.minimax.length >= 2 && !s.minimax.some(m => m.email === mail.toLowerCase())) { s.msg = QUOTA_TEXT.failFull; return false }
     const ok = await run(QUOTA_TEXT.failGeneric, async () => apply(await api.minimaxAdd(mail, k)))
-    if (ok) s.msg = QUOTA_TEXT.added
+    if (ok) { s.msg = QUOTA_TEXT.added; s.added++; follow(mail.toLowerCase(), FOLLOW_TIMES) }
     return ok
   }
   // 按兩次才生效的動作（移除、重新產生、撤銷）：第一次只把按鈕變成確認
@@ -176,6 +182,6 @@ export function quotaReadersView(s) {
   return {
     grok: s.grok, grokInstalled: s.grokInstalled, agy: s.agy, minimax: s.minimax, minimaxSupported: s.minimaxSupported, status: s.status,
     extra: s.extra, extraRefresh: s.extraRefresh, extraDirs: s.extraDirs,
-    busy: s.busy, msg: s.msg, shareMsg: s.shareMsg, code: s.code, copied: s.copied, confirm: s.confirm,
+    busy: s.busy, added: s.added, msg: s.msg, shareMsg: s.shareMsg, code: s.code, copied: s.copied, confirm: s.confirm,
   }
 }

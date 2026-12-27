@@ -74,7 +74,7 @@ export function phoneOpApplies(key, friend, ctx = {}) {
   const engine = partnerEngine(friend)
   if (opNeverWorks(key, friend, ctx)) return false
   if (key === INTERRUPT_OP) return mayBeWorking(friend)
-  if (key === NEW_CHAT_OP) return engine === 'acp' || engine === 'codex'
+  if (key === NEW_CHAT_OP) return ['acp', 'codex', 'pi'].includes(engine)
   if (key === 'resume') return friend.status === 'offline' && engine !== 'acp'
   if (ACP_ONLY_OPS.includes(key)) return engine === 'acp'
   return true

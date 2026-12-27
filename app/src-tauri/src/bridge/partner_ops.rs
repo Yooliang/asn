@@ -188,6 +188,15 @@ pub(crate) trait OpsEnv: Send + Sync {
     fn resume_grok(&self, _config: &LaunchConfig, _cwd: &str, _session_id: &str, _mode: Option<&str>, _titles: &[String]) -> Result<String, String> {
         Err(NO_GROK_TERM.into())
     }
+    fn launch_pi_fresh(&self, config: &LaunchConfig, name: &crate::partner::id::DisplayName, cwd: &str, session_id: &str, first_words: &str) -> Result<u32, String> {
+        crate::launch::local::start_pi_fresh(config, name, cwd, session_id, first_words)
+    }
+    fn pi_can_join(&self) -> Result<(), String> {
+        match crate::launch::pi::resolve_ext_state() {
+            crate::launch::pi::ExtState::Missing => Err(crate::launch::pi::NO_EXTENSION_MSG.into()),
+            _ => Ok(()),
+        }
+    }
     fn session_partners(&self, _session: &str) -> Vec<crate::launch::stuck_resume::PartnerRef> {
         Vec::new()
     }
@@ -201,6 +210,12 @@ pub(crate) trait OpsEnv: Send + Sync {
     }
     fn codex_desk(&self) -> &dyn crate::launch::codex_open::desk::Desk {
         &crate::launch::codex_open::desk::RealDesk
+    }
+    fn minimax_quota(&self, _now_ms: i64) -> Vec<Value> {
+        Vec::new()
+    }
+    fn deepseek_usable(&self, _now_ms: i64) -> Option<bool> {
+        None
     }
     fn relabel_terminal(&self, _old: &str, _new: &str) {}
     fn relabel_pi_terminal(&self, _old: &str, _new: &str) {}
@@ -216,6 +231,12 @@ pub(crate) struct SystemOpsEnv {
 }
 
 impl OpsEnv for SystemOpsEnv {
+    fn minimax_quota(&self, now_ms: i64) -> Vec<Value> {
+        crate::quota_readers::report_extras(now_ms).minimax
+    }
+    fn deepseek_usable(&self, now_ms: i64) -> Option<bool> {
+        crate::deepseek_balance::desk().usable(now_ms)
+    }
     fn os(&self) -> &dyn Os {
         &switch::RealOs
     }
@@ -679,6 +700,8 @@ impl PartnerOps {
 mod addressed;
 mod acp_handover;
 mod compact;
+mod compact_codex;
+mod compact_pi;
 mod dup;
 mod handoff_ask;
 mod handoff_wait;
@@ -688,6 +711,7 @@ mod launch_inherit;
 mod restart_left;
 mod slash_wait;
 mod worker_slash;
+mod codex_slash;
 pub(crate) mod chat_note;
 
 #[cfg(test)]
@@ -701,11 +725,14 @@ mod typed_name;
 use self::typed_name::NameScope;
 pub(crate) use self::handoff_ask::{ask_handoff_text, AskFacts, Notifier};
 mod window_find;
+mod window_info;
 mod takeover;
 mod takeover_perm;
 #[cfg(feature = "gui")]
 pub(crate) use self::takeover::{takeover, takeover_look, TakeoverLookReq, TakeoverReq};
 mod engine_ops;
+mod pi_handover;
+mod pi_self;
 mod codex_handover;
 mod codex_manage;
 mod codex_takeover;

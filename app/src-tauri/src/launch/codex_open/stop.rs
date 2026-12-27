@@ -9,8 +9,10 @@ use serde_json::{json, Value};
 pub(crate) const NOT_WORKING: &str = "它現在沒有在做事，不用停";
 pub(crate) const NOT_REACHABLE: &str = "這個 Codex 視窗不是 ASN 開的，從這裡停不下來；請到它的視窗按 Esc";
 pub(crate) const STILL_GOING: &str = "它還沒停下來，請到它的視窗按 Esc，或稍後再看一次";
+const NOT_TAKEN: &str = "Codex 的背景服務沒有接下這個指令，請到它的視窗打";
+const RECENT: u32 = 20;
 const UNREAD: &str = "讀不到這位 Codex 夥伴現在在做什麼，請稍後再試";
-const PLACEHOLDER: &str = "› Ask Codex to do anything";
+pub(super) const PLACEHOLDER: &str = "› Ask Codex to do anything";
 pub(crate) const GO_ON: &str = "（收發室）剛才那一輪已經照使用者的意思停下來了，不要接著做它。這一句不用處理，回「好」就可以；之後排進來的信照常處理。";
 const TRY_MS: u64 = 3_000;
 const TRIES: usize = 2;
@@ -29,6 +31,8 @@ pub(crate) trait Hands {
     fn daemon_say(&self, text: &str) -> Result<(), String>;
     fn press_esc(&self) -> Result<(), String>;
     fn type_when_empty(&self, placeholder: &str, text: &str) -> Result<bool, String>;
+    fn turns(&self) -> Result<Value, String>;
+    fn daemon_do(&self, method: &'static str, params: Value) -> Result<(), String>;
     fn sleep(&self, ms: u64);
 }
 
@@ -123,19 +127,38 @@ impl Hands for Real<'_> {
         crate::launch::term::type_line_when(self.os, self.pid.ok_or(NOT_REACHABLE)?, placeholder, text)
     }
 
+    fn turns(&self) -> Result<Value, String> {
+        self.srv.turns(self.id, RECENT).map_err(|e| {
+            elog!("[Codex 指令] 讀不到對話 {} 的狀態：{e}", self.id);
+            UNREAD.to_string()
+        })
+    }
+
+    fn daemon_do(&self, method: &'static str, mut params: Value) -> Result<(), String> {
+        params["threadId"] = json!(self.id);
+        daemon::ask(&self.at.env, &[Step { method, params }]).map(|_| ()).map_err(|e| {
+            elog!("[Codex 指令] 背景服務沒有接下 {method}：{e}");
+            NOT_TAKEN.to_string()
+        })
+    }
+
     fn sleep(&self, ms: u64) {
         self.os.sleep(ms);
     }
 }
 
 pub(super) fn stop_real(os: &dyn Os, pid: Option<u32>, id: &str) -> Result<Stopped, String> {
+    with_real(os, pid, id, stop_with)
+}
+
+pub(super) fn with_real<T>(os: &dyn Os, pid: Option<u32>, id: &str, work: impl FnOnce(&dyn Hands) -> Result<T, String>) -> Result<T, String> {
     let at = Place::here();
     let srv = at.server().map_err(|e| {
         elog!("[Codex 停止] app-server 開不起來：{e}");
         UNREAD.to_string()
     })?;
     let mut hands = Real { at, srv, os, pid, id };
-    let out = stop_with(&hands);
+    let out = work(&hands);
     hands.srv.close();
     out
 }
