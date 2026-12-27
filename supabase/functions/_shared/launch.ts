@@ -228,7 +228,6 @@ function capProfiles(list: Json[], dropped: string[]): Json[] {
 const VENDOR_ID_RE = /^[a-z]{1,16}$/;
 const LAUNCH_VENDORS_MAX = 12;
 
-// dropped：丟掉一筆就推一個原因代碼（不含內容原文）
 export function sanitizeLauncher(l: Json, dropped: string[] = []): Json | null | { error: string } {
   if (l === null) return null;
   if (!l || typeof l !== "object" || Array.isArray(l) || !Array.isArray(l.profiles) || !Array.isArray(l.cwd_allow)) return { error: "bad_request" };

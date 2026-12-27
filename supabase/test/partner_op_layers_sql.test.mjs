@@ -1,0 +1,65 @@
+import { closeAtEnd } from './_pglite_close.mjs'
+import { P, PC, PC2, S, T1, U1, boot, files, one, read, skip } from './_partner_sync_boot.mjs'
+import { SNAPSHOT_SQL, compare } from '../tools/schema-lib.mjs'
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import { PARTNER_OPS } from '../functions/_shared/partner_ops.ts'
+import { CAPS_KEYS } from '../functions/_shared/asn_presence.ts'
+
+closeAtEnd()
+const codex = JSON.parse(fs.readFileSync(new URL('../../shared/vendors/codex.json', import.meta.url), 'utf8'))
+const CLAIMED = {
+  interrupt: PARTNER_OPS.includes('interrupt'),
+  new_chat: PARTNER_OPS.includes('new_chat'),
+  codex_resume: codex.routes.local.items.resume.status !== 'todo',
+  cloud_rename: CAPS_KEYS.includes('partner_ops'),
+}
+const NAME = 'function public.asn_relay_partner_op('
+const PATCH = f => /pg_get_functiondef/.test(read(f)) && read(f).includes('asn_relay_partner_op')
+const REWRITES = files.filter(f => read(f).toLowerCase().includes(`create or replace ${NAME}`))
+const LAST_REWRITE = REWRITES.at(-1)
+const rewriteOnly = sql => { const at = sql.indexOf(`create or replace ${NAME}`); return sql.slice(at, sql.indexOf('$function$;', at) + 11) }
+
+const CODEX = P(1), CLOUD = P(2)
+async function seed(db) {
+  await db.exec(`
+    insert into relay.partners(partner_id, tenant_id, node, current_name, current_session, engine) values
+      ('${CODEX}', '${T1}', '${PC}', '小寇', '${S(1)}', 'codex'), ('${CLOUD}', '${T1}', '${PC2}', '小雲', '${S(2)}', 'claude');
+    update relay.nodes set kind = 'cloud', launcher = null where id = '${PC2}';
+    insert into relay.asn_presence(node, window_name, version, status, updated_at) values ('${PC2}', '小雲', '0.5.0', 'online', now());
+    insert into relay.roster(node, name, engine, seen_at) values ('${PC2}', '小雲', 'claude', now());`)
+  await one(db, 'public.asn_relay_set_node_caps($1, $2::jsonb)', [PC2, '{"partner_ops":1}'])
+}
+async function accepted(db) {
+  const ask = async (op, partnerId, called = null, newName = null) =>
+    (await one(db, 'public.asn_relay_partner_op($1, $2, $3, $4, $5, $6, null, null, $7)', [PC, U1, partnerId === CLOUD ? PC2 : PC, called, op, newName, partnerId])).error ?? 'ok'
+  const got = {
+    interrupt: await ask('interrupt', null, '沒有這位') !== 'bad_request',
+    new_chat: await ask('new_chat', null, '沒有這位') !== 'bad_request',
+    codex_resume: await ask('resume', CODEX) !== 'not_claude',
+    cloud_rename: await ask('rename', CLOUD, null, '小雲二號') === 'ok',
+  }
+  assert.equal(await ask('bogus', null, '沒有這位'), 'bad_request')
+  await db.exec('delete from relay.partner_ops')
+  return got
+}
+
+test('#1917 下令的函式：畫面、後台和狀態表說做得到的，照檔名順序套完都還在', { skip }, async () => {
+  const db = await boot(() => true)
+  await seed(db)
+  assert.deepEqual(await accepted(db), CLAIMED)
+})
+
+test('#1917 整支重寫的檔後套：發版前的對帳看得出被蓋掉；把後面那幾支再套一次就一字不差補回來', { skip }, async () => {
+  const patches = files.filter(f => f > LAST_REWRITE && PATCH(f))
+  assert.ok(patches.length > 0)
+  const db = await boot(() => true)
+  const snap = async () => (await db.query(fs.readFileSync(SNAPSHOT_SQL, 'utf8'))).rows[0].snapshot
+  const want = { schema: await snap(), origin: new Map(), removed: new Map() }
+  await db.exec(rewriteOnly(read(LAST_REWRITE)))
+  const lost = compare(want, await snap())
+  assert.deepEqual(lost.map(d => [d.key.split('(')[0], d.kind]), [['public.asn_relay_partner_op', 'different']])
+  for (const f of patches) await db.exec(read(f))
+  assert.deepEqual(compare(want, await snap()), [])
+})
