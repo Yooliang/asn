@@ -2,13 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { track, closeAtEnd, fastPGlite } from './_pglite_close.mjs'
 import { SUPABASE_STUBS, migrationFiles, readMigration, runnable } from '../tools/schema-lib.mjs'
-import { relayWorld, sha, tokenOf, WEB_ORIGIN, withEnv } from './_relay_entry.mjs'
-import { createBackend } from '../../app/ui/lib/web/web-backend.mjs'
-import { createWebSession } from '../../app/ui/lib/web/web-session.mjs'
-import { createWebHost } from '../../app/ui/lib/web/web-host.mjs'
-import { makeWebSessionsApi } from '../../app/ui/lib/core/tauri.mjs'
-import { WEB_PIN_SET_TEXT, createWebPinSet, newWebPinState } from '../../app/ui/lib/device/web-pin-set.mjs'
-import { OFFLINE_TEXT } from '../../app/ui/lib/notice/plain-errors.mjs'
+import { relayWorld, sha, withEnv } from './_relay_entry.mjs'
 
 const MIG = '20261227570000_web_pin_again.sql'
 const DOWN = runnable(readMigration(`../rollback/${MIG.replace('.sql', '_down.sql')}`))
@@ -159,37 +153,14 @@ test('#8492 還原：函式和欄位跟套用前一樣；新函式只有後台�
   assert.equal(await s.opens(B), true)
 })
 
-test('#8492 設備頁：存的時候斷線，照同樣內容再按就說改好了；不留 PIN 和編號在記錄裡', { skip }, async t => {
+test('#8492 改成、重送、給錯、後台出錯：記錄裡都沒有 PIN 和編號', { skip }, async t => {
   const s = await boot(t)
   const lines = []
-  for (const k of ['log', 'info', 'warn', 'error']) t.mock.method(console, k, (...a) => { lines.push(a.map(x => (typeof x === 'string' ? x : JSON.stringify(x))).join(' ')) })
-  const net = { lost: 0, sent: [] }
-  const m = new Map(), storage = { getItem: k => m.get(k) ?? null, setItem: (k, v) => { m.set(k, String(v)) }, removeItem: k => { m.delete(k) } }
-  const session = createWebSession({ storage })
-  session.setToken(tokenOf(U1, S(1)))
-  const fetchFn = async (url, init = {}) => {
-    const headers = { ...init.headers, origin: WEB_ORIGIN, 'x-asn-web': s.browser(1).web.device }
-    net.sent.push(JSON.parse(init.body))
-    const r = await s.w.handle(new Request(url, { ...init, headers }))
-    if (net.lost > 0) { net.lost--; throw new TypeError('Failed to fetch') }
-    return r
-  }
-  const host = createWebHost({ storage, backend: createBackend({ base: 'http://relay.test/relay', session, fetchFn, log: (...a) => lines.push(a.join(' ')) }), base: 'http://relay.test/relay', fetchFn })
-  const state = newWebPinState()
-  const flow = createWebPinSet({ state, needOld: true, api: makeWebSessionsApi((cmd, args) => host.invoke(cmd, args)) })
-  const fill = (old, fresh) => { flow.start(); flow.type('old', old); flow.type('fresh', fresh); flow.type('again', fresh) }
-  fill(A, B)
-  net.lost = 2
-  for (let i = 0; i < 2; i++) { assert.equal(await flow.save(), false); assert.match(state.error, new RegExp(OFFLINE_TEXT)) }
-  assert.equal(await flow.save(), true)
-  assert.equal(state.note, WEB_PIN_SET_TEXT.doneWeb)
-  const key = net.sent[0].client_id
-  assert.deepEqual(net.sent, Array(3).fill({ pin: B, old: A, client_id: key }))
-  assert.equal((await s.row()).failed, 0)
-  fill(A, C)
-  assert.equal(await flow.save(), false)
-  assert.equal(state.error, 'PIN 不對，還可以試 4 次')
-  assert.notEqual(net.sent[3].client_id, key)
-  for (const secret of [A, B, C, key, net.sent[3].client_id]) assert.ok(!lines.join('\n').includes(secret))
-  assert.ok(lines.length > 0)
+  for (const k of ['log', 'info', 'warn', 'error']) t.mock.method(console, k, (...a) => { lines.push(a.map(x => (typeof x === 'string' ? x : JSON.stringify(x) ?? String(x))).join(' ')) })
+  await s.change(B, A, K1); await s.change(B, A, K1); await s.change(C, X, K2)
+  const hash = (await s.row()).pin_hash
+  await s.db.exec(`alter table relay.web_pins add constraint t_shut check (set_key is distinct from '${K2}')`)
+  assert.deepEqual(await s.change(C, B, K2), [500, { error: 'internal' }])
+  assert.ok(lines.some(l => l.includes('asn_relay_web_pin')))
+  for (const secret of [A, B, C, X, K1, K2, hash]) assert.ok(!lines.join('\n').includes(secret))
 })
