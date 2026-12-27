@@ -205,6 +205,17 @@ def read_response(response, config):
     return json.loads(raw.decode("utf-8")) if raw else {}
 
 
+MUST_HAVE = {"send":["id","string"],"room_post":["seq","count"],"list":["members","list"],"room_list":["rooms","list"],"inbox":["messages","list"],"inbox_peek":["messages","list"]}
+SHAPE = {"string": lambda v: isinstance(v, str), "count": lambda v: type(v) is int and v >= 0, "list": lambda v: isinstance(v, list)}
+
+
+def from_backend(action, payload):
+    if action not in MUST_HAVE:
+        return True
+    key, shape = MUST_HAVE[action]
+    return SHAPE[shape](payload.get(key))
+
+
 def api(action, method="GET", body=None, query="", config=None):
     config = config or load_config()
     request = build_request(action, config, method=method, body=body, query=query)
@@ -225,7 +236,7 @@ def api(action, method="GET", body=None, query="", config=None):
         why = str(getattr(exc, "reason", "") or exc)[:200]
         print(f"{action}: {type(exc).__name__} {why}", file=sys.stderr)
         raise Unreachable(action) from exc
-    if not isinstance(payload, dict) or not payload:
+    if not isinstance(payload, dict) or not payload or not from_backend(action, payload):
         print(f"{action}: HTTP {status} not an ASN reply", file=sys.stderr)
         raise Unreachable(action, "收到的不是 ASN 的回應，可能被防火牆或防護頁擋住")
     return status, payload
