@@ -18,7 +18,7 @@ struct Room {
     all: Ranges,
 }
 
-fn bad() -> Value {
+pub(crate) fn bad() -> Value {
     json!({"error": "bad_request"})
 }
 
