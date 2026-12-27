@@ -164,7 +164,6 @@ fn check_one(p: &'static str) -> Value {
     json!({ "provider": p, "state": state })
 }
 
-/// 8 個提供者同時查（各自一條執行緒，單一逾時 10 秒，整體最多約 10 秒），順序照 KNOWN_PROVIDERS
 pub fn providers_real(force: bool) -> Value {
     if !force {
         if let Some(v) = fresh(&PROVIDERS_CACHE, Instant::now()) {

@@ -47,7 +47,7 @@ export const TEXT = {
   view: '看畫面',
   viewTip: '打開這位夥伴的對話頁，按「終端」看它停在哪個畫面；ASN 不會代你按任何確認',
   adopt: '納入管理',
-  adoptTip: '你自己在終端開的 Claude 會走「接手」：關掉原本的視窗，在 ASN 終端接回同一段對話。grok、agy、pi、codex 則是交給 ASN 看狀態、提醒你回答，預設只能看。',
+  adoptTip: '你自己在終端開的 Claude 會走「接手」：關掉原本的視窗，在 ASN 終端接回同一段對話。grok、agy、muse、pi、codex 則是交給 ASN 看狀態、提醒你回答，預設只能看。',
   noCodeTakeover: '這個視窗還沒和名單對上，暫時不能接手，請稍後再試',
   handover: '交接',
   handoverTip: '請這位夥伴寫交接檔、開新視窗接手、關掉這個視窗（不查額度）',

@@ -24,7 +24,7 @@ test('手機看別台電腦的引導卡，照那台電腦的系統決定', () =>
   setNodePlatforms({ L: { platform: 'Linux' }, W: { platform: 'windows' } })
   const d = key => ({ key, vendors: [], missing: GUIDE_VENDORS.map(v => ({ key: v.key, state: STATE.NOT_INSTALLED })) })
   assert.equal(shown(remoteGuideRows(d('L'), false))[1], 0)
-  assert.equal(shown(remoteGuideRows(d('W'), false))[1], 5)
+  assert.equal(shown(remoteGuideRows(d('W'), false))[1], 4)
 })
 
 test('接線：電腦版的引導卡帶這台的系統', () => {

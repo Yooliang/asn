@@ -3,7 +3,7 @@ import { isProcessEntry, isRelayRoom } from '../roster/roster.mjs'
 import { closedReasonOf, modernPageNames } from './partner-launch-ui.mjs'
 import { TERM_STATE_TEXT } from '../term/term-entry.mjs'
 import { DETAIL_TEXT } from './partner-status.mjs'
-import { MUSE_CODE_ENGINE } from './partner-vendor.mjs'
+import { MUSE_CODE_ENGINE, vendorOfEngine } from './partner-vendor.mjs'
 import { sameAsCurrentName } from '../partner-id.mjs'
 import { BAD_REQUEST_TEXT, OFFLINE_TEXT, hasCjk, isOffline, isSignedOut, msgOf } from '../notice/plain-errors.mjs'
 import { formatTokenCount } from '../usage/usage-format.mjs'
@@ -82,7 +82,7 @@ export function piModelWire(input) {
   return w.length <= 100 ? w : ''
 }
 export const ACP_MODEL_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,59}$/
-export const ACP_MODEL_HINT = '請輸入模型代號，例如 grok-4.6 或 gemini-3.8-flash-high（只能用英數與 . _ -，最多 60 字）'
+export const ACP_MODEL_HINT = '請輸入模型代號，例如 grok-4.6、gemini-3.8-flash-high 或 muse-spark-1.2（只能用英數與 . _ -，最多 60 字）'
 export function piModelChoices(models, current = '') {
   const groups = []
   for (const m of Array.isArray(models) ? models : []) {
@@ -513,7 +513,7 @@ function progressOf(row, { op = row?.op, sentAt = 0, now = Date.now() } = {}) {
 
 // ---------- 詳情 ----------
 
-const ENGINE_TEXT = { claude: 'Claude', codex: 'Codex', gemini: 'Gemini', pi: 'Pi' }
+const ENGINE_TEXT = { claude: 'Claude', codex: 'Codex', gemini: 'Gemini', pi: 'Pi', muse: 'Muse' }
 const STATUS_TEXT = DETAIL_TEXT   // 狀態字來自 partner-status.mjs 的唯一對照表
 const pad = n => String(n).padStart(2, '0')
 function timeText(v) {
@@ -568,7 +568,7 @@ export function infoRows(result, friend = null) {
   const model = pick(r, 'model')
   add('模型', model != null ? short(model, 80) : '')
   const engine = pick(r, 'engine')
-  add('引擎', engine != null ? (ENGINE_TEXT[String(engine).toLowerCase()] ?? short(engine, 40)) : '')
+  add('引擎', engine != null ? (ENGINE_TEXT[vendorOfEngine(engine)] ?? short(engine, 40)) : '')
   const cwd = pick(r, 'cwd', 'workdir', 'work_dir')
   const unread = partnerEngine(friend) === 'cloud' ? t('partner.cloud_unread') : ''
   add('工作資料夾', cwd != null ? short(cwd, 260) : unread)

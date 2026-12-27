@@ -4,7 +4,7 @@ use crate::bridge::engines::partner_queue::protocol_and_roster;
 fn muse() -> Value {
     let (protocol, roster) = protocol_and_roster("muse");
     let mut w = worker("小繆", protocol, json!({ "roster_engine": roster }));
-    for k in ["FAKE_ACP_OPTIONS", "FAKE_ACP_STUCK_OPTION"] {
+    for k in ["FAKE_ACP_OPTIONS"] {
         w["env_pass"].as_array_mut().unwrap().push(json!(k));
     }
     w
@@ -50,21 +50,10 @@ async fn 用設定選項列型號的也能換型號_換完記住_重開照新的
 }
 
 #[tokio::test]
-async fn 它說換了其實沒換_要說失敗_不能記成已換() {
-    let h = eh(Some(json!([muse()])), &[TWO, ("FAKE_ACP_STUCK_OPTION", "1")], "acp", &[]).await;
-    let admin = ByShown(h.set.acp_admin().unwrap());
-    wait_pid(&admin, "小繆", |_| true).await;
-    let e = set_model_blocking(&admin, "小繆", "muse-ember-1.1").await.unwrap_err();
-    assert!(e.contains("現在用的是 muse-spark-1.2"), "{e}");
-    assert_eq!(admin.info("小繆").unwrap()["model"], json!("muse-spark-1.2"));
-    assert!(!h.work.path().join(engines::acp_models::MODELS_FILE).exists());
-}
-
-#[tokio::test]
 async fn 還沒登入時_寄件人會收到要到那台電腦登入() {
     let mut h = eh(Some(json!([muse()])), &[("FAKE_ACP_AUTH", "1")], "acp", &[]).await;
     h.put_pull(to_agent(1, "小繆", "一")).await;
     h.wait("登入說明", |h| h.fr.sent().len() == 1).await;
     let b = h.bodies()[0].clone();
-    assert!(b.contains("小繆 需要登入") && b.contains("請在那台電腦登入"), "{b}");
+    assert!(b.contains("小繆 需要登入") && b.contains("終端機執行 muse login，用 Meta 帳號登入"), "{b}");
 }

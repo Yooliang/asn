@@ -1,8 +1,6 @@
-//! 通用 ACP 引擎：由內建橋依 `~/.asn/agents.json` 長駐啟動一批「工作者」（背景 AI，例如 Gemini），
-//! 名單上以工作者名出現（roster 的 engine 欄位＝設定的 roster_engine，例如 gemini）；收到信就送一輪、把回覆寄回。
-//! 對應 engines/acp.mjs 與 acp-driver-acp.mjs。兩種驅動：`acp`（標準 ACP，Gemini CLI 的 --experimental-acp 等）在這個檔案，
-//! `agy-stream`（Antigravity CLI 原生 stream-json）在 acp_agy.rs。
+mod options;
 mod roster;
+use options::{switch_model, ModelOption, Reopen};
 use super::acp_approvals::{parse_mail_text, Approvals};
 use super::acp_admin::{holding, names_clash, Slot};
 use super::acp_client::{AcpClient, AcpOpts};
@@ -31,14 +29,11 @@ struct Shared {
     denied: Mutex<Option<Vec<Denied>>>,
     last_activity: AtomicU64,
     stopped: AtomicBool,
-    /// agent 宣告的 loadSession：0＝還不知道、1＝支援、2＝不支援
     can_load: AtomicU8,
-    /// agent 列出的可選模型與目前的模型（session/new、session/load 回的 models）
     models: Mutex<(Vec<String>, Option<String>)>,
-    model_option: Mutex<Option<String>>,
+    model_option: Mutex<Option<ModelOption>>,
 }
 
-/// 從 session/new、session/load 的回應讀出 (可選的模型, 目前的模型)；沒有 models 回 None
 pub fn session_models(r: &Value) -> Option<(Vec<String>, Option<String>)> {
     let m = r.get("models")?;
     let list = m.get("availableModels").and_then(Value::as_array).into_iter().flatten().filter_map(|x| x.get("modelId").and_then(Value::as_str)).filter(|x| super::acp_models::valid_model(x)).map(String::from).collect();
@@ -61,16 +56,6 @@ impl AcpDriver {
         AcpDriver { a, sh: Arc::new(Shared { sid: Mutex::new(sid), resume_lost: AtomicBool::new(false), client: Mutex::new(None), denied: Mutex::new(None), last_activity: AtomicU64::new(0), stopped: AtomicBool::new(false), can_load: AtomicU8::new(0), models: Mutex::new((vec![], None)), model_option: Mutex::new(None) }) }
     }
 
-    async fn pick_model(&self, client: &AcpClient, sid: &str, model: &str) -> Result<(), RpcError> {
-        let option = self.sh.model_option.lock().unwrap().clone();
-        match option {
-            Some(id) => client.set_model_option(sid, &id, model).await,
-            None => client.set_model(sid, model).await,
-        }
-    }
-
-    /// 設定裡有模型（含切換模型記下的）：在 session/new 或 session/load 之後補一次 session/set_model。
-    /// 不在對方列出的可選模型裡、或切換失敗，就記 log 照預設跑，不讓工作者起不來
     async fn apply_recorded_model(&self, client: &AcpClient, sid: &str) {
         let want = self.a.cfg.model.trim();
         if want.is_empty() {
@@ -84,13 +69,18 @@ impl AcpDriver {
             (self.a.log)(format!("記下的模型 {want} 不在這個 agent 列出的可選模型裡，照預設跑"));
             return;
         }
-        match self.pick_model(client, sid, want).await {
+        match self.send_model(client, sid, want).await {
             Ok(()) => {
                 self.sh.models.lock().unwrap().1 = Some(want.to_string());
                 (self.a.log)(format!("已套用記下的模型 {want}"));
             }
             Err(e) => (self.a.log)(format!("套用記下的模型 {want} 失敗，照預設跑：{}", e.message)),
         }
+    }
+
+    async fn send_model(&self, client: &AcpClient, sid: &str, model: &str) -> Result<(), RpcError> {
+        let option = self.sh.model_option.lock().unwrap().clone();
+        switch_model(client, option.as_ref(), sid, model).await
     }
 
     fn classify(&self, e: &RpcError, ctx: &str) -> WorkerError {
@@ -129,6 +119,9 @@ impl Driver for AcpDriver {
     fn current_model(&self) -> Option<String> {
         self.sh.models.lock().unwrap().1.clone()
     }
+    fn runs_model(&self, model: &str) -> bool {
+        self.a.cfg.roster_engine != "muse-code" || self.current_model().as_deref() == Some(model)
+    }
     fn context_read(&self) -> ContextRead {
         let sid = self.session_id();
         self.sh.client.lock().unwrap().as_ref().filter(|c| c.alive()).map_or(ContextRead::Unheard, |c| c.context_read(&sid))
@@ -140,7 +133,7 @@ impl Driver for AcpDriver {
             if sid.is_empty() {
                 return Err("工作者還沒有對話，稍後再試".into());
             }
-            self.pick_model(&client, &sid, &model).await.map_err(|e| format!("工作者拒絕切換模型：{}", clip_chars(&e.message, 200)))?;
+            self.send_model(&client, &sid, &model).await.map_err(|e| format!("工作者拒絕切換模型：{}", clip_chars(&e.message, 200)))?;
             self.sh.models.lock().unwrap().1 = Some(model);
             Ok(())
         })
@@ -219,7 +212,8 @@ impl Driver for AcpDriver {
                 if !cfg.auth_method.is_empty() {
                     client.authenticate(&cfg.auth_method).await?;
                 }
-                let can_load = init.pointer("/agentCapabilities/loadSession").and_then(Value::as_bool) == Some(true);
+                let reopen = Reopen::of(&init);
+                let can_load = reopen.possible();
                 self.sh.can_load.store(if can_load { 1 } else { 2 }, Ordering::SeqCst);
                 let cwd = cfg.cwd.to_string_lossy().to_string();
                 let mut sid = self.sh.sid.lock().unwrap().clone();
@@ -228,15 +222,15 @@ impl Driver for AcpDriver {
                     if sid.is_empty() || !can_load {
                         return Err(RpcError { message: "這個 agent 沒有宣告能載入既有的對話，沒辦法接手".into(), code: None });
                     }
-                    match client.load_session(&sid, &cwd).await {
+                    match reopen.run(&client, &sid, &cwd).await {
                         Ok(r) => resp = Some(r),
                         Err(e) => return Err(RpcError { message: format!("載入那段對話失敗：{}", e.message), code: e.code }),
                     }
                 } else if !sid.is_empty() && can_load {
-                    match client.load_session(&sid, &cwd).await {
+                    match reopen.run(&client, &sid, &cwd).await {
                         Ok(r) => resp = Some(r),
                         Err(e) => {
-                            (self.a.log)(format!("session/load 失敗，改開新的：{}", e.message));
+                            (self.a.log)(format!("接回對話失敗（{reopen:?}），改開新的：{}", e.message));
                             self.sh.resume_lost.store(true, Ordering::SeqCst);
                             sid.clear();
                         }
@@ -253,10 +247,10 @@ impl Driver for AcpDriver {
                 *self.sh.sid.lock().unwrap() = sid.clone();
                 if let Some(m) = resp.as_ref().and_then(session_models) {
                     *self.sh.models.lock().unwrap() = m;
-                    *self.sh.model_option.lock().unwrap() = None;
-                } else if let Some(o) = resp.as_ref().and_then(super::acp_model_option::read) {
-                    *self.sh.models.lock().unwrap() = (o.models, o.current);
-                    *self.sh.model_option.lock().unwrap() = Some(o.id);
+                }
+                if let Some(o) = resp.as_ref().and_then(ModelOption::of) {
+                    *self.sh.models.lock().unwrap() = o.models();
+                    *self.sh.model_option.lock().unwrap() = Some(o);
                 }
                 self.apply_recorded_model(&client, &sid).await;
                 Ok(())

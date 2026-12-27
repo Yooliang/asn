@@ -4,6 +4,7 @@ import { notify } from '../notice/notify.mjs'
 import { machinesByNode } from '../mobile/mobile-launch.mjs'
 import { createPollMemory } from './poll-trouble.mjs'
 import { opShare } from './op-share.mjs'
+import { vendorOfEngine } from './partner-vendor.mjs'
 import { PARTNER_NAME_MAX } from './partner-name.mjs'
 import { launchersErrorText } from '../launch/launcher-poll.mjs'
 import { ACP_NEWCONV_LABEL, ADOPT_ACK, PI_ADOPT_ACK, LOST_TEXT, OP_LABEL,OP_POLL_MS, OP_PROGRESS_TEXT, PI_MODEL_PICK_ERR, PI_MODEL_REMOTE_NOTE, SELF_PULL_LABEL, buildOpRequest, dialogEngine, infoRows, isRetryUseless, opErrorText, opFormError, opProgressView, piModelChoices, selfPullPid } from './partner-ops.mjs'
@@ -233,12 +234,14 @@ export const PartnerOpStrip = {
 }
 
 // 各動作的對話框文字（給人看；device＝設備名）。confirm＝要先確認；auto＝不用確認直接送出
+const ACP_LIST_LABEL = Object.freeze({ gemini: 'Gemini', muse: 'Muse' })
+const LISTED_ACP_VENDORS = Object.keys(ACP_LIST_LABEL)
 /**
  * 哪一家的內建通道工作者，切換模型時要向這台電腦讀清單（#2355）：只有 Gemini（agy）、而且工作者就在這台；Grok 沒有清單（D6）＝手動輸入。
  * 回廠牌代號（給 agent_models）；不用讀回空字串。
  */
 export function acpListVendor(friend, { selfNode = '', canRead = true } = {}) {
-  return acpListWhere(friend, { selfNode, canReadLocal: canRead }) === 'local' ? 'gemini' : ''
+  return acpListWhere(friend, { selfNode, canReadLocal: canRead }) === 'local' ? vendorOfEngine(friend?.engine) : ''
 }
 
 /**
@@ -246,7 +249,7 @@ export function acpListVendor(friend, { selfNode = '', canRead = true } = {}) {
  * 不是 Gemini 內建通道（Grok 沒有清單）、不知道這台是哪一台、或讀的管道沒有（手機沒有本機命令）＝''（輸入框）。
  */
 export function acpListWhere(friend, { selfNode = '', canReadLocal = true, canReadRemote = false } = {}) {
-  if (dialogEngine(friend) !== 'acp' || String(friend?.engine ?? '').toLowerCase() !== 'gemini' || !selfNode) return ''
+  if (dialogEngine(friend) !== 'acp' || !LISTED_ACP_VENDORS.includes(vendorOfEngine(friend?.engine)) || !selfNode) return ''
   if (friend?.node === selfNode) return canReadLocal ? 'local' : ''
   return canReadRemote ? 'remote' : ''
 }
@@ -267,8 +270,8 @@ export function opDialogText(op, name, device = '', engine = 'claude', { hasList
   const title = { info: `${name} 的詳情`, rename: '改名', close: '關閉視窗', handover: '換班接手', resume: '喚醒', restart: '重開' }[op] ?? OP_LABEL[op] ?? ''
   switch (op) {
     case 'model': if (engine === 'acp') return {
-      title, lead: hasList ? `要把「${name}」${where}內建通道的工作者換成哪個模型？` : `要把「${name}」${where}內建通道的工作者換成哪個模型？請輸入模型代號，例如 grok-4.6 或 gemini-3.8-flash-high。`, ok: '切換', auto: false, placeholder: '例如 grok-4.6',
-      points: ['只能選這個工作者列得出來的模型；不在清單裡會被拒絕，並列出可以選的', 'Grok 直接換，不會重開；Gemini 會帶同一段對話短暫重開（幾秒）', '工作者正在處理信件時不能換，等它做完再試', '選好的會記下來，重開 ASN 也照新的模型'],
+      title, lead: hasList ? `要把「${name}」${where}內建通道的工作者換成哪個模型？` : `要把「${name}」${where}內建通道的工作者換成哪個模型？請輸入模型代號，例如 grok-4.6、gemini-3.8-flash-high 或 muse-spark-1.2。`, ok: '切換', auto: false, placeholder: '例如 grok-4.6',
+      points: ['只能選這個工作者列得出來的模型；不在清單裡會被拒絕，並列出可以選的', 'Grok、Muse 直接換，不會重開；Gemini 會帶同一段對話短暫重開（幾秒）', '工作者正在處理信件時不能換，等它做完再試', '選好的會記下來，重開 ASN 也照新的模型'],
     }
     if (engine === 'claude') return { title, lead: '', points: [], ok: '切換', auto: false }
     return {
@@ -329,14 +332,14 @@ export const PartnerOpDialog = {
     const name = props.friend.agent || props.friend.nick
     // 內建通道（Gemini）的型號清單：工作者在這台就向本機讀；在別台就讀那台回報的摘要（向後台問 launchers）；沒有清單的（Grok）退回輸入框（#2355）
     const acpWhere = props.op === 'model' ? acpListWhere(props.friend, { selfNode: props.selfNode, canReadLocal: typeof props.api?.agentModels === 'function', canReadRemote: typeof props.api?.launchers === 'function' }) : ''
-    const acpVendor = acpWhere ? 'gemini' : ''
+    const acpVendor = acpWhere ? vendorOfEngine(props.friend.engine) : ''
     const fetchRemoteLauncher = async () => machinesByNode(await props.api.launchers())[props.friend.node]?.launcher ?? null
     const acpView = reactive({ models: [], note: '', canRetry: false, retryLabel: '' })
     const acpModels = computed(() => acpView.models)
     const text = computed(() => opDialogText(props.op, name, props.friend.device, dialogEngine(props.friend), { hasList: acpView.models.length > 0 }))
     const form = reactive({ newName: name, note: '', ack: false, model: '' })
     const acpLoader = acpVendor ? createModelLoader({
-      where: acpWhere, fetch: acpWhere === 'remote' ? fetchRemoteLauncher : a => props.api.agentModels(a), vendorLabel: v => (v === 'gemini' ? 'Gemini' : v),
+      where: acpWhere, fetch: acpWhere === 'remote' ? fetchRemoteLauncher : a => props.api.agentModels(a), vendorLabel: v => ACP_LIST_LABEL[v] ?? v,
       onChange: (_v, view) => {
         Object.assign(acpView, { models: view.models, note: view.note, canRetry: view.canRetry && !view.loading, retryLabel: view.retryLabel || '' })
         if (view.models.length && !view.models.some(m => m.id === form.model)) form.model = acpSwitchChoices(props.friend, { list: view.models }).selected

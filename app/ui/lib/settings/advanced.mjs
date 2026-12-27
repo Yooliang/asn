@@ -2,12 +2,13 @@ import { SECURITY_SCOPE_TEXT } from './security.mjs'
 
 export const ADVANCED_KEY = 'advanced'
 
+const CLI_SUB = '命令列工具的安裝與登入'
 export const ADVANCED_VENDORS = Object.freeze([
   { key: 'claude', title: 'Claude', sub: '換帳號、交接、提示、外掛' },
-  { key: 'codex', title: 'Codex', sub: '命令列工具的安裝與登入' },
-  { key: 'gemini', title: 'Gemini', sub: '命令列工具的安裝與登入' },
-  { key: 'grok', title: 'Grok', sub: '命令列工具的安裝與登入' },
-  { key: 'muse', title: 'Muse', sub: '命令列工具的安裝與登入' },
+  { key: 'codex', title: 'Codex', sub: CLI_SUB },
+  { key: 'gemini', title: 'Gemini', sub: CLI_SUB },
+  { key: 'grok', title: 'Grok', sub: CLI_SUB },
+  { key: 'muse', title: 'Muse', sub: CLI_SUB },
   { key: 'pi', title: 'pi', sub: '與 ASN 互通' },
 ].map(v => Object.freeze(v)))
 

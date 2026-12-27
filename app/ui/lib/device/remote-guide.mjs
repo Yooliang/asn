@@ -15,8 +15,9 @@ const guideWindows = d => (d?.buddies ?? []).filter(f => !isNoticeFriend(f) && !
 
 function remoteVendorStates(d) {
   const st = key => vendorOf(d, key)?.state ?? null
-  const seen = key => (d.vendors ?? []).some(v => v.key === key) ? STATE.INSTALLED_LOGGED_OUT : (MAIN.every(k => known(st(k))) ? STATE.NOT_INSTALLED : null)
-  return { claude: st('claude'), codex: st('codex'), gemini: seen('gemini'), grok: st('grok'), muse: seen('muse') }
+  const has = key => (d.vendors ?? []).some(v => v.key === key)
+  const gemini = has('gemini') ? STATE.INSTALLED_LOGGED_OUT : (MAIN.every(k => known(st(k))) ? STATE.NOT_INSTALLED : null)
+  return { claude: st('claude'), codex: st('codex'), gemini, grok: st('grok'), muse: has('muse') ? STATE.INSTALLED_LOGGED_OUT : null }
 }
 
 export function remoteGuideRows(d, installUi) {
@@ -24,7 +25,8 @@ export function remoteGuideRows(d, installUi) {
     install: { claude: vendorOf(d, 'claude')?.action?.kind === 'remote' },
     login: Object.fromEntries(MAIN.map(k => [k, canLogin(k, vendorOf(d, k))])),
   }
-  return guideRows({ states: remoteVendorStates(d), isSelf: false, installUi, remote, platform: platformOf(d.key) })
+  const states = remoteVendorStates(d)
+  return guideRows({ states, isSelf: false, installUi, remote, platform: platformOf(d.key) }).filter(r => r.key !== 'muse' || states.muse !== null)
 }
 
 export function useRemoteGuide({ dev, flow, installUi, unread, act, launch }) {

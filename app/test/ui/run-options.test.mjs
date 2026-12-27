@@ -53,7 +53,7 @@ test('沒有任何一條可走時沒有預設（null），開啟要反灰；壞�
 
 test('pi 是通道不是廠家：廠家清單不列 pi，目錄裡仍留著（經 pi 開時要用 pi 的 profile）', () => {
   assert.ok(MODEL_CATALOG.some(m => m.id === 'pi' && m.channelOnly), '目錄留著 pi')
-  assert.deepEqual(vendorRows(MODEL_CATALOG).map(m => m.id), ['claude', 'codex', 'gemini', 'grok'])
+  assert.deepEqual(vendorRows(MODEL_CATALOG).map(m => m.id), ['claude', 'codex', 'gemini', 'grok', 'muse'])
   assert.deepEqual(vendorRows(null), [])
 })
 

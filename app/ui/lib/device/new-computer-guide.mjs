@@ -56,8 +56,7 @@ export const GUIDE_VENDORS = Object.freeze([
   { key: 'claude', label: 'Claude', tool: 'claude', siteName: 'Claude 官網', url: 'https://claude.com/product/claude-code', missing: '找不到 Claude Code。剛裝好的話，按下面的「重新檢查」。', missingRemote: '找不到 Claude Code。剛裝好的話，請在那台電腦上按「重新檢查」。' },
   { key: 'codex', label: 'Codex', tool: 'codex', siteName: 'Codex 官網', url: 'https://developers.openai.com/codex' },
   { key: 'gemini', label: 'Gemini', tool: 'agy', siteName: 'Gemini 官網', url: 'https://antigravity.google' },
-  { key: 'grok', label: 'Grok', tool: 'grok', siteName: 'Grok 官網', url: 'https://docs.x.ai/build/overview' },
-  { key: 'muse', label: 'Muse', tool: 'muse', siteName: 'Muse 官網', url: 'https://dev.meta.ai/docs/muse-code' },
+  ...[['grok', 'Grok', 'https://docs.x.ai/build/overview'], ['muse', 'Muse', 'https://dev.meta.ai/docs/muse-code']].map(([key, label, url]) => ({ key, label, tool: key, siteName: `${label} 官網`, url })),
 ])
 
 /** 要不要「考慮」顯示（不看有沒有按過「先不用」）：連線中、名單讀到了、沒在搜尋、這台電腦一個視窗也沒有 */

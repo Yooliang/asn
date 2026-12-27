@@ -13,60 +13,72 @@
           "why": "官方只給安裝指令，沒有附簽章說明；能不能一鍵安裝要等簽章規定怎麼定（#6593）"
         },
         "login": {
-          "status": "done"
+          "status": "partial",
+          "why": "用工具清單的登入指令開終端機；還沒在真的 Muse 上試過"
         },
         "phone-login": {
           "status": "todo",
           "why": "還沒寫"
         },
         "open": {
-          "status": "done"
+          "status": "done",
+          "why": "還沒在真的 Muse 上試過"
         },
         "open-remote": {
-          "status": "done"
+          "status": "done",
+          "why": "還沒在真的 Muse 上試過"
         },
         "pick-model": {
-          "status": "done"
+          "status": "partial",
+          "why": "還沒在真的 Muse 上試過"
         },
         "mail-in": {
-          "status": "done"
+          "status": "done",
+          "why": "還沒在真的 Muse 上試過"
         },
         "mail-out": {
           "status": "done",
-          "why": "Mac 不行"
+          "why": "Mac 不行；還沒在真的 Muse 上試過"
         },
         "room": {
-          "status": "done"
+          "status": "done",
+          "why": "還沒在真的 Muse 上試過"
         },
         "file-in": {
-          "status": "done"
+          "status": "done",
+          "why": "還沒在真的 Muse 上試過"
         },
         "file-out": {
           "status": "done",
-          "why": "Mac 不行"
+          "why": "Mac 不行；還沒在真的 Muse 上試過"
         },
         "call": {
-          "status": "done"
+          "status": "done",
+          "why": "還沒在真的 Muse 上試過"
         },
         "slash": {
           "status": "todo",
           "why": "只當一般文字送過去，背景跑時也沒有終端可打"
         },
         "rename": {
-          "status": "done"
+          "status": "done",
+          "why": "還沒在真的 Muse 上試過"
         },
         "close": {
           "status": "done",
-          "why": "忙的時候關不掉"
+          "why": "忙的時候關不掉；還沒在真的 Muse 上試過"
         },
         "resume": {
-          "status": "done"
+          "status": "partial",
+          "why": "還沒在真的 Muse 上試過"
         },
         "come-back": {
-          "status": "done"
+          "status": "partial",
+          "why": "還沒在真的 Muse 上試過"
         },
         "switch-model": {
-          "status": "done"
+          "status": "partial",
+          "why": "還沒在真的 Muse 上試過"
         },
         "effort": {
           "status": "todo",
@@ -89,7 +101,8 @@
           "why": "還沒寫"
         },
         "busy": {
-          "status": "done"
+          "status": "done",
+          "why": "還沒在真的 Muse 上試過"
         },
         "waiting": {
           "status": "todo",
@@ -97,14 +110,15 @@
         },
         "answer": {
           "status": "done",
-          "why": "用回信答，設成先問才會問"
+          "why": "用回信答，設成先問才會問；還沒在真的 Muse 上試過"
         },
         "terminal": {
           "status": "partial",
           "why": "背景跑時沒有畫面，另開終端版看得到但收不到信"
         },
         "info": {
-          "status": "done"
+          "status": "done",
+          "why": "還沒在真的 Muse 上試過"
         },
         "subagents": {
           "status": "todo",
@@ -115,7 +129,8 @@
           "why": "還沒寫"
         },
         "context": {
-          "status": "done"
+          "status": "partial",
+          "why": "還沒在真的 Muse 上試過"
         },
         "tokens": {
           "status": "todo",
@@ -126,7 +141,8 @@
           "why": "它自己的連線協定要跑過一次才有數字，也不說是哪個帳號；要改接那套協定"
         },
         "limit-told": {
-          "status": "done"
+          "status": "partial",
+          "why": "還沒在真的 Muse 上試過"
         },
         "accounts": {
           "status": "todo",
@@ -152,7 +168,8 @@
           "why": "經 pi 使用時讀不到這一家的帳號額度"
         },
         "limit-told": {
-          "status": "done"
+          "status": "partial",
+          "why": "還沒在真的 Muse 上試過"
         },
         "accounts": {
           "status": "na",

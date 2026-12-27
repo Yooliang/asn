@@ -91,6 +91,9 @@ pub trait Driver: Send + Sync {
     fn current_model(&self) -> Option<String> {
         None
     }
+    fn runs_model(&self, _model: &str) -> bool {
+        true
+    }
     fn context_read(&self) -> ContextRead {
         ContextRead::Unheard
     }
@@ -553,7 +556,7 @@ impl Worker {
         if let Err(e) = self.i.events.send(EngineEvent::RosterChanged("acp")) {
             self.log(&format!("通知名單更新失敗：{e}"));
         }
-        self.record_started_model();
+        self.record_started_model(d.as_ref());
         if d.resume_lost() {
             self.st.lock().unwrap().need_preamble = true;
             self.log("先前的對話找不到了，已開新的（之前的上下文遺失）");
@@ -568,7 +571,7 @@ impl Worker {
 
     /// 驅動用佇列項目帶來的型號啟動成功了：把「實際套用的型號」（st.model）記下來（見 acp_models），只寫一次。
     /// 啟動失敗走不到這裡，所以檔案不會被動到；寫不進去只記 log（這次執行照型號跑，重開 ASN 後回到原本的）
-    fn record_started_model(&self) {
+    fn record_started_model(&self, d: &dyn Driver) {
         let (file, model) = {
             let mut s = self.st.lock().unwrap();
             match s.record_model_pending.take() {
@@ -577,6 +580,11 @@ impl Worker {
             }
         };
         if model.is_empty() {
+            return;
+        }
+        if !d.runs_model(&model) {
+            self.st.lock().unwrap().model.clear();
+            self.log(format!("要求的型號 {model} 沒有套上，不記下，照程式自己的型號跑"));
             return;
         }
         match self.record_model(&file, &model) {

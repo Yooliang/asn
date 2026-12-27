@@ -21,6 +21,7 @@ export const roomIdOf = chatId => (isRoomChat(chatId) ? chatId.slice(ROOM_PREFIX
 import { mentionMarks, mentionTargets } from '../chat/mention.mjs'
 import { normalizeSearchQuery } from '../chat/search.mjs'
 import { normalizePhotos, stripPhotoLines } from '../photo/photo.mjs'
+import { vendorOfEngine } from '../partner/partner-vendor.mjs'
 import { modelVendorKey } from '../roster/vendor-icons.mjs'
 import { offlineNames, quotaOutNames } from '../rooms/group-offline.mjs'
 import { LABEL_HIDDEN_MARKS } from '../partner/partner-name.mjs'
@@ -43,7 +44,7 @@ export function speakerStates(members) {
     // pi 只是執行殼：後台帶了提供者（provider）就用它對到廠商，對不到才維持 pi 的圖
     const engine = String(m.engine ?? '').trim().toLowerCase()
     const piVendor = engine === 'pi' && typeof m.provider === 'string' ? modelVendorKey(`${m.provider.trim()}/x`) : null
-    out[m.key] = { vendor: piVendor ?? engine, off: m.online === false }
+    out[m.key] = { vendor: piVendor ?? vendorOfEngine(engine), off: m.online === false }
   }
   return out
 }

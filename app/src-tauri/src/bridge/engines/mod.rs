@@ -11,7 +11,6 @@ pub mod acp_approvals;
 pub mod acp_client;
 pub mod acp_config;
 pub mod agy_quiet;
-pub mod acp_model_option;
 pub mod acp_models;
 pub mod acp_policy;
 pub mod acp_renames;

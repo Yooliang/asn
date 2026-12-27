@@ -18,7 +18,7 @@ impl Worker {
     pub(super) fn explain(&self, e: &WorkerError) -> String {
         let cfg = &self.i.cfg;
         let name = &cfg.name;
-        let how = if cfg.protocol == "agy-stream" { "請在終端機執行 agy 完成 Google 瀏覽器登入".to_string() } else { format!("請在那台電腦登入 {}", program_name(&cfg.command)) };
+        let how = if cfg.protocol == "agy-stream" { "請在終端機執行 agy 完成 Google 瀏覽器登入".to_string() } else if cfg.roster_engine == "muse-code" { "請在那台電腦的終端機執行 muse login，用 Meta 帳號登入".to_string() } else { format!("請在那台電腦登入 {}", program_name(&cfg.command)) };
         let half = |what: String| half_done(name, &what);
         let safe = redact(&e.message);
         let clip = |n: usize| safe.chars().take(n).collect::<String>();
