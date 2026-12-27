@@ -1,5 +1,5 @@
 use super::*;
-use super::fake_backend::ops_on;
+use super::fake_backend::{ops_on, HANG};
 
 async fn pull_until(ops: &Arc<PartnerOps>, st: &Arc<Mutex<Srv>>, n: usize) -> Vec<Value> {
     for _ in 0..200 {
@@ -68,8 +68,8 @@ async fn _8493_後台說那筆已經結束_就丟掉不再送() {
 }
 
 #[tokio::test]
-async fn _8493_換班做完但回報沒送到_重開後補報的是做完_不是沒做成() {
-    let st = Arc::new(Mutex::new(Srv { result_code: 502, ..Default::default() }));
+async fn _8493_換班做完正在回報時重開_補報的是做完_不是沒做成() {
+    let st = Arc::new(Mutex::new(Srv { result_code: HANG, ..Default::default() }));
     let r = rig_with_server(Opt::default(), st.clone());
     write_old_transcript(&r);
     let id = rig_partner(&r, "目標");

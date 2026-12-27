@@ -1,6 +1,8 @@
 //! 輪詢測試用的假後端（127.0.0.1）與接上它的 rig。從 `tests.rs` 搬出來（那個檔只能縮不能長）。
 use super::*;
 
+pub(super) const HANG: u16 = 1;
+
 #[derive(Default)]
 pub(super) struct Srv {
     pub(super) pending_calls: usize,
@@ -59,6 +61,11 @@ fn start_srv(st: Arc<Mutex<Srv>>) -> String {
                     } else {
                         (200, json!({ "ops": std::mem::take(&mut s.ops) }))
                     }
+                }
+                "partner_op_result" if s.result_code == HANG => {
+                    s.results.push(body);
+                    held.push(c);
+                    continue;
                 }
                 "partner_op_result" => {
                     s.results.push(body);
