@@ -247,10 +247,11 @@ mod tests {
         closed_msgs: RefCell<Vec<u32>>,
         own: u32,
         refuse_terminate: bool,
+        talk_at: Option<(&'static str, u32)>,
     }
     impl FakeOs {
         fn new(own: u32) -> Self {
-            FakeOs { procs: RefCell::new(vec![]), cmd: RefCell::new(HashMap::new()), dead: RefCell::new(vec![]), terminated: RefCell::new(vec![]), closed_msgs: RefCell::new(vec![]), own, refuse_terminate: false }
+            FakeOs { procs: RefCell::new(vec![]), cmd: RefCell::new(HashMap::new()), dead: RefCell::new(vec![]), terminated: RefCell::new(vec![]), closed_msgs: RefCell::new(vec![]), own, refuse_terminate: false, talk_at: None }
         }
         fn add(&self, pid: u32, ppid: u32, exe: &str, line: &str) {
             self.procs.borrow_mut().push(Proc { pid, ppid, name: exe.to_string() });
@@ -258,6 +259,9 @@ mod tests {
         }
     }
     impl Os for FakeOs {
+        fn codex_window(&self, talk: &str) -> Option<u32> {
+            self.talk_at.filter(|(t, _)| *t == talk).map(|(_, pid)| pid)
+        }
         fn cmdline(&self, pid: u32) -> Option<String> {
             self.cmd.borrow().get(&pid).cloned()
         }
@@ -329,6 +333,22 @@ mod tests {
         fn first(&self) -> &PartnerId {
             &self.ids[0]
         }
+    }
+
+    #[test]
+    fn _4976_視窗裡打過_new_命令列還寫著舊的那段_照握著對話的程序找_包裝程序取最上層() {
+        let mut os = FakeOs::new(1);
+        os.add(5, 4, "bash", "bash");
+        os.add(10, 5, "node", "node /x/codex.js resume thread-OLD");
+        os.add(11, 10, "codex", "/x/codex resume thread-OLD");
+        os.add(20, 5, "codex", "/x/codex resume thread-NEW");
+        let b = Book::new(&[("小乙", Some("thread-NEW"))]);
+        assert_eq!(resolve(&os, &os.processes(), &b.dir, b.first()).unwrap().pid, 20);
+        os.talk_at = Some(("thread-NEW", 11));
+        assert_eq!(resolve(&os, &os.processes(), &b.dir, b.first()).unwrap().pid, 10, "真正握著這段對話的那一扇才算");
+        assert_eq!(window_of_session(&os, "thread-NEW"), Some(10), "叫停也用同一個找法");
+        os.talk_at = Some(("thread-NEW", 5));
+        assert_eq!(resolve(&os, &os.processes(), &b.dir, b.first()).unwrap().pid, 20, "握著的不是 Codex 就不採信");
     }
 
     #[test]

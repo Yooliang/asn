@@ -1,8 +1,9 @@
 use super::holder::{talks_per_window, Held};
 use super::Inner;
+use crate::bridge::engines::codex_state::every_label_of;
 use crate::key_tables::ThreadIdSet;
 use crate::partner::id::SessionId;
-use serde_json::{json, Value};
+use serde_json::json;
 use std::path::Path;
 use std::sync::Mutex;
 
@@ -28,12 +29,6 @@ fn born_ms(id: &str) -> Option<u64> {
     (head.len() == 13 && head.ends_with('7')).then(|| u64::from_str_radix(&head[..12], 16).ok()).flatten()
 }
 
-fn labels_of(home: &Path, id: &str) -> Vec<String> {
-    let text = std::fs::read_to_string(home.join("session_index.jsonl")).unwrap_or_default();
-    let rows = text.lines().filter_map(|l| serde_json::from_str::<Value>(l).ok()).filter(|j| j["id"] == id);
-    rows.map(|j| j["thread_name"].as_str().unwrap_or_default().trim().to_string()).collect()
-}
-
 impl Inner {
     pub(super) async fn follow_new_talks(&self, held: &ThreadIdSet) -> Followed {
         let mut out = Followed::default();
@@ -55,8 +50,8 @@ impl Inner {
                 out.unspoken.push(now.id.clone());
             }
             let before = spoken.last().filter(|b| born_ms(&now.id).is_some_and(|at| at >= b.since));
-            if let Some((b, label)) = before.and_then(|b| Some((b, labels_of(&self.home, &b.id).pop().filter(|l| !l.is_empty())?))) {
-                if !labels_of(&self.home, &now.id).contains(&label) {
+            if let Some((b, label)) = before.and_then(|b| Some((b, every_label_of(&self.home, &b.id).pop().filter(|l| !l.is_empty())?))) {
+                if !every_label_of(&self.home, &now.id).contains(&label) {
                     if let Err(e) = self.request("thread/name/set", json!({ "threadId": now.id, "name": label })).await {
                         self.once(&format!("follow-{}", now.id), format!("視窗裡換了新對話 {}，但名字移不過去，信先照舊送到 {}：{e}", now.id, b.id));
                         out.behind.push(now.id);
