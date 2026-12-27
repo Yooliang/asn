@@ -98,7 +98,7 @@ test('#8436 切到背景、清單還在讀、換到別的頁、已經無法使�
   assert.deepEqual(w.asked, [], '登入停了就不再問')
 })
 
-test('#8436 即時通知剛讓清單讀過：從那時起再算一分鐘，不緊接著又問', async () => {
+test('#8436 即時通知剛讓清單讀過、自己按過重試：從那時起再算一分鐘，不緊接著又問', async () => {
   const w = await world()
   await w.pass(50_000)
   await w.app.ring({ kind: 'room' })
@@ -107,16 +107,18 @@ test('#8436 即時通知剛讓清單讀過：從那時起再算一分鐘，不�
   assert.equal(w.asked.length, 1)
   await w.pass(10_000)
   assert.deepEqual(w.gaps(), [50, 60])
+  await w.pass(50_000)
+  await w.app.loadRooms()
+  await w.pass(50_000)
+  assert.deepEqual(w.gaps(), [50, 60, 50])
 })
 
 test('#8436 從群組回到清單：照樣每分鐘讀一次，不多開定時器；群組裡先前的失敗次數不帶過來', async () => {
   const w = await world({ path: { kind: 'room', id: 'r1' } })
   w.down = true
   await w.pass(130_000)
-  w.down = false
   await w.app.open({ kind: 'list' })
   w.fresh()
-  w.down = true
-  await w.pass(80_000)
-  assert.deepEqual(w.gaps(), [60, 10])
+  await w.pass(40_000)
+  assert.deepEqual(w.gaps(), [10, 20])
 })

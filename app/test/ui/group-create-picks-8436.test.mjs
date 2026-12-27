@@ -21,7 +21,7 @@ answers.relay_group = async ({ action, body }) => {
   back.ids.push(body.id)
   if (how === 'away') throw new Error('group_create 連線失敗：x')
   if (back.rooms.some(r => r.id === body.id)) throw new Error('group_create HTTP 409 id_taken')
-  back.rooms.push(mk(body.id, body.name, body.ai))
+  back.rooms.push(mk(body.id, body.name, [...body.ai].reverse()))
   if (how === 'lost') throw new Error('group_create 連線失敗：x')
   return { id: body.id }
 }
@@ -136,10 +136,10 @@ test('#8436 勾的一樣，先取消再勾回來也算一樣：照舊直接打�
 test('#8436 按了好幾次、每次勾的不同：照群組裡真的有誰決定說不說', async () => {
   await fresh()
   await send('財務小組', ['財務'], 'away')
-  await send('財務小組', ['審稿'], 'lost')
-  await send('財務小組', ['審稿'])
+  await send('財務小組', ['審稿', '業務'], 'lost')
+  await send('財務小組', ['審稿', '業務'])
   assert.ok(!sheet(), said())
-  assert.deepEqual([active(), inside()], ['財務小組', [['審稿']]])
+  assert.deepEqual([active(), inside()], ['財務小組', [['業務', '審稿']]])
   await fresh()
   await send('財務小組', ['財務'], 'away')
   await send('財務小組', ['審稿'], 'lost')
