@@ -1007,7 +1007,6 @@ async fn 遠端開視窗_取走_開視窗_出現在名單_回報_ok_名單附摘
     assert!(last["agents"].as_array().unwrap().iter().any(|a| a["name"] == "T-英雄-2"), "新視窗要出現在名單上");
     let cwd_norm = crate::launch::cwds::norm_path(&canonical_launch_cwd(&cwd.to_string_lossy()).unwrap().to_string_lossy()).unwrap();
     assert_eq!(last["launcher"], json!({"profiles": [{"id": "claude", "label": "Claude（互動視窗）", "engine": "claude", "mode": "window"}], "cwd_allow": [cwd_norm], "max_per_hour": 6, "launch_model": true, "launch_model_vendors": ["claude", "gemini"]}));
-    // 開放中：原因要送 null（才會清掉後台舊值），平台照送
     assert_eq!(last["launch_closed_reason"], Value::Null);
     assert_eq!(last["platform"], json!(crate::relay::platform_name()));
     assert!(!rosters.iter().any(|r| r.to_string().contains("fake\\\\claude") || r.to_string().contains("remote-control")), "名單不含指令");

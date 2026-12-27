@@ -16,6 +16,8 @@ export function cleanPiModels(list) {
   return out
 }
 
+export const OTHER_REGIONS = Object.freeze({ minimax: ['minimax-cn'] })
+
 const GEMINI_PI_WAYS = Object.freeze([
   { provider: 'google-ai-ultra', key: 'plan' },
   { provider: 'google', key: 'key' },
