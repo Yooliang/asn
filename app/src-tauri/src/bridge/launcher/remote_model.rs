@@ -25,8 +25,7 @@ pub fn remote_model_field(l: &Value) -> Result<Option<String>, String> {
 /// 遠端指定型號 → 怎麼用。先驗格式（統一規則，不信任後台已驗過）、再依 profile 分流：
 /// pi 與 `pi_*` 欄位不並存；Claude 視窗（明寫 engine）→ Arg；Gemini 背景（先核對 agy 清單）→ Record；
 /// Grok、沒寫 engine 的自訂 profile、其他廠牌 → 回中文原因，不退回預設型號。
-/// agy_listed＝這台 agy 列不列得出這個型號（Err＝讀不到清單）
-pub fn remote_model_plan(l: &Value, profile_id: &str, p: &Profile, agy_listed: &dyn Fn(&str) -> Result<bool, String>) -> Result<RemoteModel, String> {
+pub fn remote_model_plan(l: &Value, profile_id: &str, p: &Profile, listed: &dyn Fn(&str) -> Result<bool, String>) -> Result<RemoteModel, String> {
     let Some(m) = remote_model_field(l)? else { return Ok(RemoteModel::None) };
     let has = |k: &str| l.get(k).is_some_and(|v| !v.is_null() && v.as_str().is_none_or(|x| !x.trim().is_empty()));
     if p.engine == "pi" || has("pi_provider") || has("pi_model") {
@@ -40,7 +39,7 @@ pub fn remote_model_plan(l: &Value, profile_id: &str, p: &Profile, agy_listed: &
         if !bg_model_valid(&m) {
             return Err(MODEL_BG_FORMAT.into());
         }
-        return match agy_listed(&m)? {
+        return match listed(&m)? {
             true => Ok(RemoteModel::Record(m)),
             false if profile_id == "muse" => Err(format!("這台電腦的 Muse 沒有「{m}」這個型號（可能清單剛換過），請重新選一次")),
             false => Err(format!("這台電腦的 agy 沒有「{m}」這個型號（可能清單剛換過），請重新選一次")),

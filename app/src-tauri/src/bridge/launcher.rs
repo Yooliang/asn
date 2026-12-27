@@ -47,6 +47,7 @@ pub trait LaunchEnv: Send + Sync {
         Err(AGY_LIST_UNREADABLE.into())
     }
     fn muse_model_listed(&self, _model: &str) -> Result<bool, String> { Err(MUSE_LIST_UNREADABLE.into()) }
+    fn model_listed(&self, profile: &str, model: &str) -> Result<bool, String> { if profile == "muse" { self.muse_model_listed(model) } else { self.agy_model_listed(model) } }
     /// 這台電腦上有沒有同名而且還活著的夥伴視窗（#654）：名單快取之外再即時查一次（程序編號、啟動時間都核對），
     /// 擋住「名單還沒更新、視窗還沒上線」時遠端又開出第二個同名視窗。預設沒有（測試用的環境不用查）
     fn live_window(&self, _engine: &str, _name: &str) -> bool {
@@ -107,10 +108,8 @@ pub trait LaunchEnv: Send + Sync {
     }
 }
 
-/// asn終端的固定項目：（遠端用的 id, 顯示名稱, 終端工具, 本機啟動設定裡的項目編號）。遠端只能指名這兩個 id，別的一律不收
 const TERM_PROFILES: [(&str, &str, &str, &str); 3] = [("gemini-term", "Gemini（asn終端）", "agy", "gemini"), ("grok-term", "Grok（asn終端）", "grok", "grok"), ("muse-term", "Muse（asn終端）", "muse", "muse")];
 
-/// 遠端要開的是 asn終端嗎：是就回終端工具（agy 或 grok），完全相等才算，其他 id 回 None
 pub fn remote_term_tool(id: &str) -> Option<&'static str> {
     TERM_PROFILES.iter().find(|r| r.0 == id).map(|r| r.2)
 }
@@ -601,7 +600,7 @@ impl Launcher {
         // 遠端指定的型號（#2353）：先驗再用；用不上就明確回錯，不退回預設型號。agy 清單在快取裡讀，仍放背景執行緒
         let (me1, l1, prof1, pid1) = (self.clone(), l.clone(), cfg.profiles.get(&profile).cloned(), profile.clone());
         let model_plan = match tokio::task::spawn_blocking(move || match &prof1 {
-            Some(p) => remote_model_plan(&l1, &pid1, p, &|m| if pid1 == "muse" { me1.env.muse_model_listed(m) } else { me1.env.agy_model_listed(m) }),
+            Some(p) => remote_model_plan(&l1, &pid1, p, &|m| me1.env.model_listed(&pid1, m)),
             None => Err("沒有這個啟動設定".to_string()),
         })
         .await

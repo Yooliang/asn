@@ -56,6 +56,30 @@ class RoomPollTest(unittest.TestCase):
             self.assertEqual(["g2"], reads)
             self.assertEqual(["第 2 則"], [m["body"] for m in fresh["new"]])
 
+    def test_another_partner_in_the_room_does_not_take_a_renamed_partners_place(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with open(os.path.join(tmp, "renamed.json"), "w", encoding="utf-8") as f:
+                json.dump({"from": "皮皮", "to": "新皮皮", "former": ["皮皮"], "partner_id": "p_1", "pending": None}, f)
+            with open(os.path.join(tmp, "rooms.json"), "w", encoding="utf-8") as f:
+                json.dump({"g1|n1~皮皮": 500}, f)
+            asked = []
+
+            def helper(config_path, *args):
+                if args[0] == "room_list":
+                    return {"status": 200, "result": {"rooms": [
+                        {"id": "g1", "last_seq": 501, "mine": [{"member": "n1~另一位"}, {"member": "n1~新皮皮"}]}]}}
+                if args[0] == "room_read":
+                    asked.append((args[args.index("--as-agent") + 1], int(args[args.index("--since") + 1])))
+                return {"status": 200, "result": {"messages": []}}
+
+            config = os.path.join(tmp, "config.json")
+            with open(config, "w", encoding="utf-8") as f:
+                json.dump({"state_dir": tmp, "agent_name": "皮皮"}, f)
+            with mock.patch.object(poll, "run_helper", side_effect=helper), mock.patch.object(poll.fcntl, "flock"), \
+                    contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(0, poll.main(["--config", config, "--fast", "--rooms-only"]))
+            self.assertEqual([("另一位", 301), ("新皮皮", 500)], asked)
+
     def test_room_without_last_seq_is_still_read(self):
         with tempfile.TemporaryDirectory() as tmp:
             logs = {"g1": [said(1, for_me=True)]}

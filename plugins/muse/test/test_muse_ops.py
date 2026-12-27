@@ -70,6 +70,18 @@ class RenameTest(unittest.TestCase):
                 ops.finish_rename(asn.load_config(env=self.env))
             self.assertEqual((1, name), (api.call_count, self.name()))
 
+    def test_a_busy_or_locked_backend_is_not_a_refusal(self):
+        for status in (401, 403, 404, 429, 500):
+            with self.subTest(status=status), contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual("unconfirmed", self.rename("夥伴乙", (status, {"error": "x"})))
+                config = asn.load_config(env=self.env)
+                with mock.patch.object(asn, "api", return_value=(status, {})):
+                    self.assertFalse(ops.finish_rename(config))
+                self.assertEqual("夥伴乙", asn.read_renamed(config)["pending"])
+        with mock.patch.object(asn, "api", return_value=(200, {"ok": True})):
+            self.assertTrue(ops.finish_rename(asn.load_config(env=self.env)))
+        self.assertEqual("夥伴乙", self.name())
+
     def test_claiming_again_after_a_rename_asks_for_the_same_partner(self):
         keys = []
 
@@ -146,6 +158,26 @@ class PendingTest(unittest.TestCase):
                 got = ops.run_one(config, {"op": op, "name": "夥伴甲", "new_name": "夥伴丙", "partner_id": "p_" + "b" * 20})
                 self.assertEqual(("failed", ops.NOT_HERE), (got["status"], got["detail"]))
             self.assertEqual("ok", ops.run_one(config, {"op": "info", "name": "別的舊名", "partner_id": PARTNER})["status"])
+
+    def test_order_for_someone_else_is_refused_before_any_rename(self):
+        other = "p_" + "b" * 20
+        with tempfile.TemporaryDirectory() as tmp:
+            env = {"ASN_STATE_DIR": tmp, "ASN_AGENT_NAME": "夥伴甲"}
+
+            def sync(reply, name="夥伴甲"):
+                with mock.patch.dict(os.environ, env), mock.patch.object(asn, "api", return_value=reply), \
+                        contextlib.redirect_stdout(io.StringIO()):
+                    asn.main(["partner_sync", "--name", name, "--partner-id", PARTNER])
+
+            def took(partner_id):
+                config = asn.load_config(env=env)
+                return ops.run_one(config, {"op": "info", "partner_id": partner_id})["status"]
+
+            sync((200, {"refused": [PARTNER]}))
+            sync((200, {"ok": True}), name="別人")
+            self.assertEqual("ok", took(other))
+            sync((200, {"ok": True}))
+            self.assertEqual(["ok", "failed"], [took(PARTNER), took(other)])
 
     def test_folder_is_sent_only_when_it_was_set(self):
         for env, folder in (({}, None), ({"ASN_CWD_LABEL": "work"}, "work")):

@@ -150,9 +150,37 @@ def read_renamed(config):
     return record if record["from"] == config.configured_name else None
 
 
+def own_id_path(config):
+    return os.path.join(config.resolved_state_dir(), "partner.json")
+
+
+def remember_own_id(config, partner_id):
+    os.makedirs(config.resolved_state_dir(), mode=0o700, exist_ok=True)
+    tmp = f"{own_id_path(config)}.{os.getpid()}.tmp"
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        json.dump({"name": config.configured_name, "partner_id": partner_id}, f, ensure_ascii=False)
+    os.replace(tmp, own_id_path(config))
+
+
+def own_id(config):
+    record = read_renamed(config)
+    if record:
+        return record["partner_id"]
+    try:
+        with open(own_id_path(config), encoding="utf-8") as f:
+            data = json.load(f)
+        return data["partner_id"] if data["name"] == config.configured_name else None
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        print(f"partner.json: {type(exc).__name__}", file=sys.stderr)
+        return None
+
+
 def former_names(config):
     record = read_renamed(config)
-    return [config.agent_name, *reversed(record["former"])] if record else []
+    return [n for n in reversed(record["former"]) if n != config.agent_name] if record else []
 
 
 def halt_path(state_dir):
@@ -385,7 +413,7 @@ def write_quota(config, text, now=None):
     reset = parsed["reset"] if parsed else None
     try:
         moment = reset_moment(reset, config, now)
-    except KeyError as exc:
+    except (KeyError, ValueError) as exc:
         print(f"timezone: {type(exc).__name__}", file=sys.stderr)
         moment = None
     os.makedirs(config.resolved_state_dir(), mode=0o700, exist_ok=True)
@@ -965,6 +993,9 @@ def main(argv=None):
             status, out = api("partner_sync", method="POST", config=config,
                               body={"windows": [{"name": args.name, "partner_id": args.partner_id,
                                                  "engine": args.engine}]})
+            if (args.name == config.agent_name and status < 400
+                    and not out.get("refused") and not out.get("dropped")):
+                remember_own_id(config, args.partner_id)
         elif args.cmd == "acct_report":
             text = subscription_status_text(config)
             node_id = None

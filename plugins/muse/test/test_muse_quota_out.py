@@ -54,6 +54,12 @@ class QuotaOutTest(unittest.TestCase):
                 self.assertEqual(("quota", WORDS, "online"),
                                  self.run_asn("roster", "--detail", "免費週額度已用 100%，12/24重置"))
 
+    def test_a_broken_timezone_setting_does_not_stop_mail(self):
+        for zone in ("/Asia/Taipei", "../x", "沒有這區"):
+            with self.subTest(zone=zone), contextlib.redirect_stderr(io.StringIO()):
+                self.config.timezone = zone
+                self.assertEqual("", asn.write_quota(self.config, OUT, now=NOW) or "")
+
     def test_an_explicit_status_is_sent_as_given(self):
         asn.write_quota(self.config, OUT, now=NOW)
         self.assertEqual(("busy", None, "busy"), self.run_asn("roster", "--status", "busy"))

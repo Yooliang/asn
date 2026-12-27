@@ -274,6 +274,29 @@ fn system_env_轉傳型號_開窗_排佇列_agy_核對_都原樣經過() {
     assert!(agy.contains("agy_listed(v.status, v.models.iter().map(|m| m.id.as_str()), model)"), "SystemEnv::agy_model_listed 要經 agy_listed 核對：{agy}");
 }
 
+struct TwoLists;
+impl LaunchEnv for TwoLists {
+    fn config(&self, _fresh: bool) -> Result<LaunchConfig, String> {
+        Err("測試不讀設定".into())
+    }
+    fn start(&self, _c: &LaunchConfig, _p: &str, _n: &str, _cwd: &str, _a: &[String], _m: Option<&str>) -> Result<u32, String> {
+        Err("測試不開視窗".into())
+    }
+    fn agy_model_listed(&self, model: &str) -> Result<bool, String> {
+        Ok(model == "gemini-3.8-flash")
+    }
+    fn muse_model_listed(&self, model: &str) -> Result<bool, String> {
+        Ok(model == "muse-spark")
+    }
+}
+
+#[test]
+fn 遠端指定型號_muse_查_muse_的清單_其他查_agy_的() {
+    let ask = |profile: &str, model: &str| TwoLists.model_listed(profile, model).unwrap();
+    assert!(ask("muse", "muse-spark") && !ask("muse", "gemini-3.8-flash"));
+    assert!(ask("gemini", "gemini-3.8-flash") && !ask("gemini", "muse-spark"));
+}
+
 struct VerifyEnv {
     windowless: bool,
     allow: PathBuf,

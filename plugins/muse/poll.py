@@ -99,15 +99,15 @@ def subscription_detail(config):
         return None
     try:
         asn.write_quota(config, text)
-    except OSError as exc:
+    except (OSError, ValueError) as exc:
         print(f"quota.json: {type(exc).__name__}", file=sys.stderr)
     return detail
 
 
-def carry_cursor(cursors, key, former):
+def carry_cursor(cursors, key, former, taken):
     node = key.partition("~")[0]
     for name in former:
-        if f"{node}~{name}" in cursors:
+        if f"{node}~{name}" in cursors and f"{node}~{name}" not in taken:
             cursors[key] = cursors.pop(f"{node}~{name}")
             return
 
@@ -206,8 +206,6 @@ def main(argv=None):
         print(json.dumps({"status": inbox.get("status") or 0, "error": "inbox failed",
                           "halted": halted, "new": []}, ensure_ascii=False))
         return 5
-    if not args.rooms_only and manage_partner(config):
-        run_helper(args.config, "roster")
     messages = inbox.get("result", {}).get("messages", [])
     new = []
     ack_ids = []
@@ -223,6 +221,8 @@ def main(argv=None):
         ack_ids.append(mid)
     if ack_ids:
         run_helper(args.config, "ack", *ack_ids[:100])
+    if not args.rooms_only and manage_partner(config):
+        run_helper(args.config, "roster")
     try:
         with open(rooms_path, encoding="utf-8") as f:
             cursors = json.load(f)
@@ -236,10 +236,11 @@ def main(argv=None):
         asn.write_recv_halt(state_dir)
     if rooms.get("status") == 200:
         for room in rooms.get("result", {}).get("rooms", []) or []:
+            ours = {f"{room.get('id')}|{m.get('member')}" for m in room.get("mine", []) or []}
             for mine in room.get("mine", []) or []:
                 key = f"{room.get('id')}|{mine.get('member')}"
-                if key not in cursors:
-                    carry_cursor(cursors, key, former)
+                if key not in cursors and key.endswith(f"~{config.agent_name}"):
+                    carry_cursor(cursors, key, former, ours)
                     dirty = True
                 if key not in cursors:
                     cursors[key] = max(0, (room.get("last_seq") or 0) - 200)

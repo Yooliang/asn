@@ -30,8 +30,8 @@ def save_name(config, record):
 def register(config, record):
     status, out = asn.api("partner_sync", method="POST", config=config, body={"windows": [{
         "name": record["pending"], "partner_id": record["partner_id"], "engine": config.engine}]})
-    if status >= 500:
-        raise asn.Unreachable("partner_sync")
+    if status > 400:
+        raise asn.Unreachable(f"partner_sync: HTTP {status}")
     return status < 400 and not out.get("refused") and not out.get("dropped")
 
 
@@ -71,8 +71,12 @@ def finish_rename(config):
     record = asn.read_renamed(config)
     if not record or not record["pending"]:
         return False
-    if settle(config, record):
-        return True
+    try:
+        if settle(config, record):
+            return True
+    except asn.Unreachable as exc:
+        print(f"rename: {exc}", file=sys.stderr)
+        return False
     print("rename: refused later, kept the old name", file=sys.stderr)
     return False
 
@@ -86,8 +90,7 @@ def info(config):
 
 
 def is_me(config, partner_id):
-    record = asn.read_renamed(config)
-    return record is None or record["partner_id"] == partner_id
+    return asn.own_id(config) in (None, partner_id)
 
 
 def run_one(config, op):

@@ -19,6 +19,11 @@ test('#1917 靜態：回復檔逐字＝上一版；上一版到這版之間沒�
   assert.match(mig, /security definer\s+set search_path to ''/i)
 })
 
+test('#1917 靜態：之後再改這支函式的檔，都要留著哪幾家能選型號', () => {
+  const later = files.filter(f => f > F && read(f).toLowerCase().includes(NAME))
+  assert.deepEqual(later.filter(f => !read(f).includes('launch_model_vendors')), [])
+})
+
 const PGlite = await fastPGlite()
 const skip = PGlite ? false : '沒有安裝 @electric-sql/pglite'
 
