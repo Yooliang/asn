@@ -32,7 +32,6 @@ begin
   if v_via_pi then
     v_engine := case when position('/' in v_model) > 0 then
       case split_part(v_model, '/', 1)
-        when 'anthropic' then 'claude'
         when 'openai-codex' then 'codex'
         when 'xai' then 'grok'
         when 'minimax' then 'minimax'
@@ -46,7 +45,7 @@ begin
   if v_user is null then
     return;
   end if;
-  if v_engine = 'claude' and not v_via_pi then
+  if v_engine = 'claude' then
     select s.usage_custom_config into v_custom from relay.partner_sessions s where s.partner_id = p_partner and s.session_id = v_session;
     if v_custom is true then
       return;
