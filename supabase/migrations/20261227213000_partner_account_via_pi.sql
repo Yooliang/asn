@@ -12,6 +12,7 @@ declare
   v_engine text;
   v_model text;
   v_via_pi boolean;
+  v_own_report boolean;
   v_session text;
   v_user uuid;
   v_custom boolean;
@@ -24,6 +25,10 @@ begin
   select p.node, coalesce(p.engine, 'claude'), p.current_session, lower(p.model) into v_node, v_engine, v_session, v_model
     from relay.partners p where p.partner_id = p_partner;
   v_via_pi := v_engine = 'pi';
+  v_own_report := v_engine = 'muse-code';
+  if v_own_report then
+    v_engine := 'muse';
+  end if;
   if v_via_pi then
     v_engine := case when position('/' in v_model) > 0 then
       case split_part(v_model, '/', 1)
@@ -76,6 +81,9 @@ begin
            (select case when count(*) = 1 and not exists (select 1 from used) then array_agg(s.account) else '{}' end from shown s)
       into v_claims, v_fresh, v_read_here, v_lone;
     if not v_fresh then
+      return;
+    end if;
+    if v_own_report and cardinality(v_claims) = 0 then
       return;
     end if;
     v_hits := case when cardinality(v_claims) > 0 then v_claims when cardinality(v_read_here) > 0 then v_read_here else v_lone end;
