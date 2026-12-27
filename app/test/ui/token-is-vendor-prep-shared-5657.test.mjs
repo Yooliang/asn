@@ -5,11 +5,12 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { boundNames, lexJs, makeIsVendorPrep } from '../helpers/js-import-guard-2105.mjs'
 import { bannedNamesOf } from '../helpers/banned-names-2105.mjs'
-import { guardsImporting, strayLocals } from '../helpers/guard-scan-2105.mjs'
+import { guardsImporting, strayLocals, tokenGuards } from '../helpers/guard-scan-2105.mjs'
 import { VENDOR_FILES } from '../../../build/lib/vendor-files.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const splitLines = source => source.split(/\r\n|[\n\r\u2028\u2029]/)
+const copiesVendorList = source => VENDOR_FILES.filter(file => ['\'', '"', '`'].some(quote => source.includes(quote + file + quote))).length > 1
 
 test('#5657 makeIsVendorPrep 共用工廠：vendor 前綴且在清單內才算', () => {
   const isVendorPrep = makeIsVendorPrep(VENDOR_FILES)
@@ -38,4 +39,14 @@ test('#5657 isVendorPrep 已遷守門走共用工廠、本地判定不再存在�
     assert.ok(!boundNames(lexJs(rest).tokens).has('isVendorPrep'), name + ' 不得在工廠行之外綁定 isVendorPrep')
     assert.ok(!boundNames(lexJs(rest).tokens).has('makeIsVendorPrep'), name + ' 不得在匯入與工廠行之外綁定 makeIsVendorPrep')
   }
+})
+
+test('#6930 vendor 清單只在這裡釘一份：新增 vendor 檔要先確認不是自家程式，再改這一行', () => {
+  assert.deepEqual(VENDOR_FILES, ['vue.global.prod.js', 'relay-url.mjs', 'dicebear.mjs', 'dicebear-bottts.mjs', 'dicebear-thumbs.mjs', 'dicebear-lorelei.mjs', 'dicebear-notionists.mjs', 'dicebear-open-peeps.mjs', 'dicebear-pixel-art.mjs', 'dicebear-big-ears-neutral.mjs', 'xterm.js', 'xterm.css', 'liff.mjs', 'webp-encoder.mjs'])
+  assert.equal(Object.isFrozen(VENDOR_FILES), true, 'VENDOR_FILES 要凍結，不准改清單放行自家檔')
+  const using = [...tokenGuards()].filter(([, source]) => source.includes('VENDOR_FILES'))
+  assert.ok(using.length >= 3, `只掃到 ${using.length} 支守門用 VENDOR_FILES，至少要 3 支`)
+  assert.deepEqual(using.filter(([, source]) => copiesVendorList(source)).map(([guard]) => guard), [], '守門不准再各抄一份 vendor 清單')
+  const [[, source]] = using
+  assert.equal(copiesVendorList(source + "\nassert.deepEqual(['vue.global.prod.js', 'xterm.css'], VENDOR_FILES)\n"), true, '抄回去要抓得到')
 })
