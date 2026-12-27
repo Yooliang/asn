@@ -9,6 +9,12 @@ pub fn half_done(who: &str, what: &str) -> String {
     format!("{who} {RECEIVED}沒有做完：{what}{tail}")
 }
 
+pub(super) fn background_lost(who: &str, names: &[String]) -> String {
+    let named: Vec<String> = names.iter().filter(|n| !n.is_empty()).map(|n| format!("「{n}」")).collect();
+    let which = if named.len() == names.len() { named.join("、") } else { format!("{} 件", names.len()) };
+    format!("{who} 的背景工作停了，結果不會寄回來：{which}。要的話請再交代一次。")
+}
+
 pub(in crate::bridge::engines) fn program_name(command: &str) -> &str {
     let file = command.rsplit(['\\', '/']).next().unwrap_or(command);
     [".exe", ".cmd", ".bat", ".ps1"].iter().find_map(|e| file.strip_suffix(e)).unwrap_or(file)

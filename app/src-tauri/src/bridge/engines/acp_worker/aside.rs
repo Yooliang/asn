@@ -55,6 +55,30 @@ impl Worker {
                     self.log("定時工作是誰交代的沒有記到");
                 }
             }
+            Aside::Board => {
+                drop(s);
+                if self.i.events.send(EngineEvent::RosterChanged("acp")).is_err() {
+                    self.log("背景工作的件數變了，名單沒有通知到");
+                }
+            }
+            Aside::Lost(left) => {
+                let mut told: Vec<(Job, Vec<String>)> = vec![];
+                for l in left.iter().filter(|l| !l.timed) {
+                    let Some(job) = s.asides.asked(&l.id).filter(|j| !j.no_reply && !j.id.starts_with(OLD_TIMER)) else { continue };
+                    match told.iter_mut().find(|(j, _)| j.id == job.id) {
+                        Some((_, names)) => names.push(l.name.clone()),
+                        None => told.push((job, vec![l.name.clone()])),
+                    }
+                }
+                drop(s);
+                self.log(format!("程序結束時還有 {} 件背景工作在跑，要告訴 {} 封信的寄件人", left.len(), told.len()));
+                for (job, names) in told {
+                    let text = background_lost(&self.i.cfg.name, &names);
+                    if self.i.events.send(EngineEvent::Later { from: self.i.cfg.name.clone(), id: job.id.clone(), text }).is_err() {
+                        self.log(format!("背景工作停了，沒有告訴到寄件人（信 {}）", job.id));
+                    }
+                }
+            }
             Aside::Said { task, text } => {
                 let job = s.asides.asked(&task);
                 drop(s);

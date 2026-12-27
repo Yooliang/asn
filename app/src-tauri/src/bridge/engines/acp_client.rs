@@ -10,6 +10,7 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use super::acp_aside::{Aside, Talk};
+use super::acp_board::{Board, Live};
 use super::acp_effort::{effort_of, Effort, EFFORT_OPTION};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -43,6 +44,7 @@ pub struct AcpClient {
     usage: Arc<Mutex<SessionIdTable<ContextRead>>>,
     effort: Arc<Mutex<SessionIdTable<Effort>>>,
     turns: Mutex<turn_usage::TurnUsage>,
+    board: Arc<Mutex<Board>>,
 }
 
 const MAX_TOKENS: f64 = 9_007_199_254_740_992.0;
@@ -91,6 +93,8 @@ impl AcpClient {
         let ulog = o.log.clone();
         let effort: Arc<Mutex<SessionIdTable<Effort>>> = Default::default();
         let e2 = effort.clone();
+        let board: Arc<Mutex<Board>> = Default::default();
+        let b2 = board.clone();
         let (perm, plan, act) = (o.on_permission.clone(), o.on_plan.clone(), o.on_activity.clone());
         let rpc = Rpc::spawn(SpawnOpts {
             command: o.command,
@@ -128,6 +132,9 @@ impl AcpClient {
                     if !sid.is_empty() && *main2.lock().unwrap() == sid {
                         let told = c2.lock().unwrap().entry(sid.to_string()).or_default().note(method, params);
                         told.into_iter().for_each(|a| aside(a));
+                        if b2.lock().unwrap().note(params) {
+                            aside(Aside::Board);
+                        }
                     }
                     return;
                 };
@@ -166,7 +173,7 @@ impl AcpClient {
             on_unparsed_line: None,
             on_end: o.on_end,
         })?;
-        Ok(AcpClient { rpc, chunks, main, usage, effort, turns: Default::default() })
+        Ok(AcpClient { rpc, chunks, main, usage, effort, turns: Default::default(), board })
     }
 
     pub fn pid(&self) -> u32 {
@@ -229,6 +236,12 @@ impl AcpClient {
     }
     pub fn effort(&self, sid: &str) -> Option<Effort> {
         self.effort.lock().unwrap().get(sid).cloned()
+    }
+    pub fn background(&self) -> Vec<Live> {
+        self.board.lock().unwrap().list()
+    }
+    pub fn take_background(&self) -> Vec<Live> {
+        self.board.lock().unwrap().take()
     }
     pub fn cancel(&self, sid: &str) {
         self.rpc.notify("session/cancel", json!({ "sessionId": sid }));

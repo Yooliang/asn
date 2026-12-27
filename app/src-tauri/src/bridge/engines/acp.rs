@@ -6,6 +6,7 @@ mod roster;
 use super::acp_approvals::{parse_mail_text, Approvals};
 use super::acp_admin::{holding, names_clash, Slot};
 use super::acp_client::{AcpClient, AcpOpts};
+use super::acp_aside::Aside;
 use super::acp_effort::Effort;
 use super::acp_config::{load_workers_config, WorkerCfg, WorkerKey};
 use super::acp_policy::{describe_acp_request, no_path_note, WorkerError};
@@ -139,6 +140,9 @@ impl Driver for AcpDriver {
             Ok(())
         })
     }
+    fn background(&self) -> Vec<super::acp_board::Live> {
+        self.sh.client.lock().unwrap().as_ref().filter(|c| c.alive()).map(|c| c.background()).unwrap_or_default()
+    }
     fn effort(&self) -> Option<Effort> {
         let sid = self.session_id();
         self.sh.client.lock().unwrap().as_ref().filter(|c| c.alive()).and_then(|c| c.effort(&sid))
@@ -173,6 +177,7 @@ impl Driver for AcpDriver {
             let env = acp_clean_env(&self.a.env, &cfg.env_pass);
             let (sh_perm, guard) = (self.sh.clone(), self.a.guard.clone());
             let (sh_plan, guard_plan, guard_aside) = (self.sh.clone(), self.a.guard.clone(), self.a.guard.clone());
+            let (sh_end, guard_end) = (self.sh.clone(), self.a.guard.clone());
             let lg_perm = self.a.log.clone();
             let (sh_act, sh_exit, on_exit) = (self.sh.clone(), self.sh.clone(), self.a.on_exit.clone());
             let (pids, pid_cell) = (self.a.pids.clone(), Arc::new(AtomicU64::new(0)));
@@ -219,7 +224,13 @@ impl Driver for AcpDriver {
                         on_exit(tail);
                     }
                 }),
-                on_end: Some(Arc::new(move || pids.remove(pid_cell2.load(Ordering::SeqCst) as u32))),
+                on_end: Some(Arc::new(move || {
+                    pids.remove(pid_cell2.load(Ordering::SeqCst) as u32);
+                    let left = sh_end.client.lock().unwrap().as_ref().map(|c| c.take_background()).unwrap_or_default();
+                    if !left.is_empty() {
+                        guard_end.aside(Aside::Lost(left));
+                    }
+                })),
             };
             let client = match AcpClient::spawn(opts) {
                 Ok(c) => Arc::new(c),
@@ -525,9 +536,13 @@ impl AcpEngine {
             Some((used, limit)) => (limit.and_then(|size| usage_pct(used, size)), Some(used), limit),
             None => (None, None, None),
         };
+        let (status, detail) = match (w.status(), w.background().len()) {
+            ("idle", n) if n > 0 => ("busy", Some(format!("背景工作 {n} 件"))),
+            (s, _) => (s, None),
+        };
         Window {
             name: cfg.name.clone(),
-            status: Some(w.status().to_string()),
+            status: Some(status.to_string()),
             cwd: cfg.cwd.to_string_lossy().to_string(),
             pid: w.pid(),
             updated_at: 0,
@@ -536,7 +551,7 @@ impl AcpEngine {
             engine_label: Some(cfg.roster_engine.clone()),
             no_fallback: true,
             cwd_label_override: Some(cfg.label.clone()),
-            detail: None,
+            detail,
             context_pct, context_used, context_limit,
             mod_loaded: false,
             model: Some(w.effective_model()).filter(|m| !m.is_empty()),
@@ -741,6 +756,8 @@ impl Engine for AcpEngine {
             }
             #[cfg(all(feature = "gui", desktop))]
             crate::bridge::usage_totals::acp::set_totals(ws.iter().filter_map(|w| w.spent()));
+            #[cfg(all(feature = "gui", desktop))]
+            crate::launch::tasks::set_told(ws.iter().map(|w| (w.pid(), w.background())));
             Some(ws.iter().filter(|w| w.listed()).map(|w| Self::window_of(w)).collect())
         })
     }

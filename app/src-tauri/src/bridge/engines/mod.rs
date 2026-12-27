@@ -8,6 +8,7 @@ pub mod acp_admin;
 pub mod acp_agy;
 pub mod acp_aside;
 pub mod acp_approvals;
+pub mod acp_board;
 pub mod acp_client;
 pub mod acp_config;
 pub mod acp_effort;

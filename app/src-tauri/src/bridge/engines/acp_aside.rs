@@ -6,6 +6,8 @@ pub enum Aside {
     Timer { task: String, on: bool },
     Running(Option<String>),
     Said { task: String, text: String },
+    Board,
+    Lost(Vec<super::acp_board::Live>),
 }
 
 const KEEP: usize = 50;

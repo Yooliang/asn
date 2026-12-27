@@ -80,9 +80,17 @@ const ask = (sessionId, toolCall) => new Promise(resolve => {
 let planning = false
 const say = (sessionId, promptId, text) => out({ method: 'session/update', params: { sessionId, update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text } }, _meta: { promptId } } })
 const running = (sessionId, runningPromptId, runningText = '') => out({ method: '_x.ai/queue/changed', params: { sessionId, entries: [], runningPromptId, runningText } })
+const tasks = new Map()
+function board(sessionId, task, status) {
+  tasks.set(task, { task_id: task, description: task, kind: 'bash', status })
+  out({ method: '_x.ai/session_notification', params: { sessionId, update: { sessionUpdate: 'background_tasks', tasks: [...tasks.values()] } } })
+}
 async function background(sessionId, task, file) {
   out({ method: '_x.ai/task_backgrounded', params: { sessionId, update: { sessionUpdate: 'task_backgrounded', task_id: task } } })
+  board(sessionId, task, 'running')
   while (!fs.existsSync(file)) await new Promise(r => setTimeout(r, 20))
+  out({ method: '_x.ai/task_completed', params: { sessionId, update: { sessionUpdate: 'task_completed', task_snapshot: { task_id: task }, will_wake: true } } })
+  board(sessionId, task, 'completed')
   finished(sessionId, task)
 }
 const timer = (sessionId, kind, name, more = {}) => out({ method: `_x.ai/scheduled_task_${kind}`, params: { sessionId, update: { sessionUpdate: `scheduled_task_${kind}`, task_id: `定時-${name}`, ...more } } })

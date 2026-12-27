@@ -101,6 +101,9 @@ pub trait Driver: Send + Sync {
     fn set_model(&self, _model: String) -> BoxFut<'_, Result<(), String>> {
         Box::pin(async { Err("這類工作者沒有原生的切換模型".to_string()) })
     }
+    fn background(&self) -> Vec<super::acp_board::Live> {
+        vec![]
+    }
     fn effort(&self) -> Option<Effort> {
         None
     }
@@ -359,6 +362,9 @@ impl Worker {
     #[cfg(all(feature = "gui", desktop))]
     pub fn spent(&self) -> Option<(String, Spent)> {
         self.i.store.spent(&self.i.cfg)
+    }
+    pub fn background(&self) -> Vec<super::acp_board::Live> {
+        self.st.lock().unwrap().driver.as_ref().map(|d| d.background()).unwrap_or_default()
     }
     pub fn context_usage(&self) -> Option<ContextUsage> {
         let stored = self.session_id();
@@ -708,7 +714,7 @@ mod fail_notice;
 pub use self::fail_notice::half_done;
 pub(in crate::bridge) use self::fail_notice::RECEIVED;
 pub(in crate::bridge::engines) use self::fail_notice::program_name;
-use self::fail_notice::requester_for;
+use self::fail_notice::{background_lost, requester_for};
 mod turn_run;
 mod perm_guard;
 mod aside;

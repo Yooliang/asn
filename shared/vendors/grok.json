@@ -135,8 +135,8 @@
           "status": "done"
         },
         "subagents": {
-          "status": "todo",
-          "why": "背景結果會寄回，但看不到清單",
+          "status": "partial",
+          "why": "件數與名稱看得到，重開或關掉時會告訴交代的人；ASN 自己重開時還不會說。沒在真的 Windows 上試過",
           "issues": [
             7988
           ]

@@ -1,0 +1,302 @@
+{
+ "grok": "1.0.116",
+ "left_running": [
+  {
+   "update": {
+    "sessionUpdate": "background_tasks",
+    "tasks": [
+     {
+      "task_id": "717e555b-a922-4f7f-8ee3-793ba8d18cbb",
+      "command": "sleep 1; echo one",
+      "description": "建置",
+      "cwd": "<cwd>",
+      "kind": "bash",
+      "status": "running",
+      "started_at": "2026-12-27T06:20:05.662123160+00:00",
+      "output_file": "<log>"
+     }
+    ]
+   }
+  },
+  {
+   "update": {
+    "sessionUpdate": "turn_completed",
+    "prompt_id": "3c3efc5b-4b7c-44b2-85b4-60609a7d37a7",
+    "stop_reason": "end_turn",
+    "elapsed_ms": 30
+   }
+  },
+  {
+   "update": {
+    "sessionUpdate": "task_completed",
+    "task_snapshot": {
+     "task_id": "717e555b-a922-4f7f-8ee3-793ba8d18cbb",
+     "command": "sleep 1; echo one",
+     "cwd": "<cwd>",
+     "start_time": {
+      "secs_since_epoch": 1798352405,
+      "nanos_since_epoch": 662123160
+     },
+     "end_time": {
+      "secs_since_epoch": 1798352406,
+      "nanos_since_epoch": 667664650
+     },
+     "output": "one\n",
+     "output_file": "<log>",
+     "truncated": false,
+     "output_total_bytes": 4,
+     "exit_code": 0,
+     "signal": null,
+     "completed": true,
+     "kind": "bash",
+     "block_waited": false,
+     "explicitly_killed": false,
+     "kill_result_delivered": false,
+     "owner_session_id": "01a2b628-0472-7480-b035-86e49d518c1e",
+     "description": "建置",
+     "is_backgrounded": true
+    },
+    "will_wake": true
+   }
+  },
+  {
+   "update": {
+    "sessionUpdate": "background_tasks",
+    "tasks": [
+     {
+      "task_id": "717e555b-a922-4f7f-8ee3-793ba8d18cbb",
+      "command": "sleep 1; echo one",
+      "description": "建置",
+      "cwd": "<cwd>",
+      "kind": "bash",
+      "status": "completed",
+      "started_at": "2026-12-27T06:20:05.662123160+00:00",
+      "ended_at": "2026-12-27T06:20:06.667664650+00:00",
+      "output_file": "<log>",
+      "exit_code": 0
+     }
+    ]
+   }
+  },
+  {
+   "update": {
+    "sessionUpdate": "turn_completed",
+    "prompt_id": "task-completed-717e555b-a922-4f7f-8ee3-793ba8d18cbb",
+    "stop_reason": "end_turn",
+    "elapsed_ms": 25
+   }
+  }
+ ],
+ "waited": [
+  {
+   "update": {
+    "sessionUpdate": "background_tasks",
+    "tasks": [
+     {
+      "task_id": "298d85c2-d7ae-440d-8276-1308e640cb9c",
+      "command": "sleep 1; echo done1",
+      "description": "建置",
+      "cwd": "<cwd>",
+      "kind": "bash",
+      "status": "running",
+      "started_at": "2026-12-27T06:20:10.336498571+00:00",
+      "output_file": "<log>"
+     }
+    ]
+   }
+  },
+  {
+   "update": {
+    "sessionUpdate": "task_completed",
+    "task_snapshot": {
+     "task_id": "298d85c2-d7ae-440d-8276-1308e640cb9c",
+     "command": "sleep 1; echo done1",
+     "cwd": "<cwd>",
+     "start_time": {
+      "secs_since_epoch": 1798352410,
+      "nanos_since_epoch": 336498571
+     },
+     "end_time": {
+      "secs_since_epoch": 1798352411,
+      "nanos_since_epoch": 343520299
+     },
+     "output": "done1\n",
+     "output_file": "<log>",
+     "truncated": false,
+     "output_total_bytes": 6,
+     "exit_code": 0,
+     "signal": null,
+     "completed": true,
+     "kind": "bash",
+     "block_waited": true,
+     "explicitly_killed": false,
+     "kill_result_delivered": false,
+     "owner_session_id": "01a2b628-16b2-7943-aead-81ad85f8e440",
+     "description": "建置",
+     "is_backgrounded": true
+    },
+    "will_wake": false
+   }
+  },
+  {
+   "update": {
+    "sessionUpdate": "background_tasks",
+    "tasks": [
+     {
+      "task_id": "298d85c2-d7ae-440d-8276-1308e640cb9c",
+      "command": "sleep 1; echo done1",
+      "description": "建置",
+      "cwd": "<cwd>",
+      "kind": "bash",
+      "status": "completed",
+      "started_at": "2026-12-27T06:20:10.336498571+00:00",
+      "ended_at": "2026-12-27T06:20:11.343520299+00:00",
+      "output_file": "<log>",
+      "exit_code": 0
+     }
+    ]
+   }
+  },
+  {
+   "update": {
+    "sessionUpdate": "turn_completed",
+    "prompt_id": "b0545f60-6efa-47ec-b53a-e3810d171910",
+    "stop_reason": "end_turn",
+    "elapsed_ms": 1045
+   }
+  }
+ ],
+ "timer": [
+  {
+   "update": {
+    "sessionUpdate": "scheduled_task_fired",
+    "task_id": "01a2b628-f44c-7310-a161-defd23c65f0f",
+    "prompt": "查一下",
+    "human_schedule": "every 1 minute",
+    "next_fire_at": "2026-12-27T06:22:07.021374318+00:00",
+    "subagent_id": "01a2b628-f44d-7202-a215-ea9f852923ce"
+   }
+  },
+  {
+   "update": {
+    "sessionUpdate": "subagent_spawned",
+    "subagent_id": "01a2b628-f44d-7202-a215-ea9f852923ce",
+    "child_session_id": "01a2b628-f44d-7202-a215-ea9f852923ce",
+    "subagent_type": "general-purpose",
+    "description": "loop: 查一下 (every 1 minute)",
+    "effective_context_source": "new",
+    "model": "loc-b"
+   }
+  },
+  {
+   "update": {
+    "sessionUpdate": "turn_completed",
+    "prompt_id": "0dda8e07-ee1a-44bd-a388-86843637c9e6",
+    "stop_reason": "end_turn",
+    "elapsed_ms": 45
+   }
+  },
+  {
+   "update": {
+    "sessionUpdate": "subagent_finished",
+    "subagent_id": "01a2b628-f44d-7202-a215-ea9f852923ce",
+    "child_session_id": "01a2b628-f44d-7202-a215-ea9f852923ce",
+    "status": "completed",
+    "tool_calls": 0,
+    "turns": 1,
+    "duration_ms": 40,
+    "tokens_used": 12,
+    "output": "轉述",
+    "will_wake": true
+   }
+  },
+  {
+   "update": {
+    "sessionUpdate": "turn_completed",
+    "prompt_id": "subagent-completed-01a2b628-f44d-7202-a215-ea9f852923ce",
+    "stop_reason": "end_turn",
+    "elapsed_ms": 21
+   }
+  }
+ ],
+ "subagent_waited": [
+  {
+   "update": {
+    "sessionUpdate": "subagent_spawned",
+    "subagent_id": "01a2b629-06a4-7672-8f40-edff6f8cd12e",
+    "parent_prompt_id": "df7127e5-0ffb-4e28-a6c2-59edb7eea9fa",
+    "child_session_id": "01a2b629-06a4-7672-8f40-edff6f8cd12e",
+    "subagent_type": "general-purpose",
+    "description": "查資料",
+    "effective_context_source": "new",
+    "model": "loc-b"
+   }
+  },
+  {
+   "update": {
+    "sessionUpdate": "subagent_finished",
+    "subagent_id": "01a2b629-06a4-7672-8f40-edff6f8cd12e",
+    "child_session_id": "01a2b629-06a4-7672-8f40-edff6f8cd12e",
+    "status": "completed",
+    "tool_calls": 0,
+    "turns": 1,
+    "duration_ms": 35,
+    "tokens_used": 12,
+    "output": "收到",
+    "will_wake": false
+   }
+  },
+  {
+   "update": {
+    "sessionUpdate": "turn_completed",
+    "prompt_id": "df7127e5-0ffb-4e28-a6c2-59edb7eea9fa",
+    "stop_reason": "end_turn",
+    "elapsed_ms": 78
+   }
+  }
+ ],
+ "subagent": [
+  {
+   "update": {
+    "sessionUpdate": "subagent_spawned",
+    "subagent_id": "01a2b629-191e-7722-8107-6773d9ef3136",
+    "parent_prompt_id": "608f4877-ea58-437d-9c6e-eada80ca2941",
+    "child_session_id": "01a2b629-191e-7722-8107-6773d9ef3136",
+    "subagent_type": "general-purpose",
+    "description": "查資料",
+    "effective_context_source": "new",
+    "model": "loc-b"
+   }
+  },
+  {
+   "update": {
+    "sessionUpdate": "turn_completed",
+    "prompt_id": "608f4877-ea58-437d-9c6e-eada80ca2941",
+    "stop_reason": "end_turn",
+    "elapsed_ms": 37
+   }
+  },
+  {
+   "update": {
+    "sessionUpdate": "subagent_finished",
+    "subagent_id": "01a2b629-191e-7722-8107-6773d9ef3136",
+    "child_session_id": "01a2b629-191e-7722-8107-6773d9ef3136",
+    "status": "completed",
+    "tool_calls": 0,
+    "turns": 1,
+    "duration_ms": 41,
+    "tokens_used": 12,
+    "output": "收到",
+    "will_wake": true
+   }
+  },
+  {
+   "update": {
+    "sessionUpdate": "turn_completed",
+    "prompt_id": "subagent-completed-01a2b629-191e-7722-8107-6773d9ef3136",
+    "stop_reason": "end_turn",
+    "elapsed_ms": 22
+   }
+  }
+ ]
+}
