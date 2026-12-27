@@ -186,7 +186,7 @@ export function lock(pidFile, match) {
       try { process.kill(old, 0) } catch (e) { alive = e.code === 'EPERM' }
       if (alive) {
         let ours = true
-        try { ours = fs.readFileSync(`/proc/${old}/cmdline`, 'utf8').includes(match) } catch {}
+        try { ours = fs.readFileSync(`/proc/${old}/cmdline`, 'utf8').split('\0').some(arg => path.basename(arg) === match && fs.realpathSync(path.resolve(fs.readlinkSync(`/proc/${old}/cwd`), arg)) === path.join(HERE, match)) } catch {}
         if (ours) return false
       }
     }
