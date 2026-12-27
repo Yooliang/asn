@@ -2,9 +2,11 @@ use super::attach::{is_note, AFTER_DOWNLOAD};
 use super::engines::BoxFut;
 use crate::attach::is_uuid;
 use crate::relay::Relay;
+use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
+use tokio::sync::oneshot::{channel, error::TryRecvError, Receiver, Sender};
 
 pub type Fetch = Arc<dyn Fn(String) -> BoxFut<'static, Result<PathBuf, String>> + Send + Sync>;
 
@@ -56,6 +58,35 @@ impl AttachReady {
             });
         }
         out.join("\n")
+    }
+}
+
+#[derive(Default)]
+pub struct Lines(Mutex<HashMap<(String, String), Receiver<()>>>);
+
+pub struct Turn {
+    before: Option<Receiver<()>>,
+    _done: Sender<()>,
+}
+
+impl Lines {
+    pub fn join(&self, engine: &str, to: &str, waits: bool) -> Option<Turn> {
+        let mut lines = self.0.lock().unwrap();
+        lines.retain(|_, last| last.try_recv() == Err(TryRecvError::Empty));
+        let who = (engine.to_string(), to.to_string());
+        if !waits && !lines.contains_key(&who) {
+            return None;
+        }
+        let (_done, last) = channel();
+        Some(Turn { before: lines.insert(who, last), _done })
+    }
+}
+
+impl Turn {
+    pub async fn come(&mut self) {
+        if let Some(before) = self.before.take() {
+            let _ = before.await;
+        }
     }
 }
 

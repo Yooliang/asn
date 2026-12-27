@@ -56,12 +56,45 @@ async fn _7795_一位在等下載_別位的信先做完() {
     let cx = codex_fx(d.path(), threads(), &OPEN, true, false, &[("FAKE_CODEX_REPLY", "好")]);
     let mut h = codex_eh(&cx, &[]).await;
     use_files(&h, Arc::new(|_| Box::pin(std::future::pending())));
-    h.fr.put(with_file(1, "視窗甲", "等下載"));
+    h.fr.put(with_file(1, "視窗乙", "等下載"));
     h.fr.put(to_agent(2, "視窗甲", "沒有附件"));
     h.core.pull("test", now()).await;
-    h.wait("第二封先回", |h| !h.fr.sent().is_empty()).await;
+    h.wait("別位的先回", |h| !h.fr.sent().is_empty()).await;
     assert_eq!(h.fr.sent()[0]["reply_to"], json!(uid(2)));
     assert_eq!(cx.queues().len(), 1, "還在下載的那封沒有先送半截");
+}
+
+#[tokio::test]
+async fn _7795_同一位先收照片再收文字_照順序送_文字等照片下載好() {
+    let d = tempfile::tempdir().unwrap();
+    let cx = codex_fx(d.path(), threads(), &OPEN, true, false, &[("FAKE_CODEX_REPLY", "好")]);
+    let mut h = codex_eh(&cx, &[]).await;
+    let gate = Arc::new(tokio::sync::Semaphore::new(0));
+    let g2 = gate.clone();
+    use_files(&h, Arc::new(move |id| {
+        let g = g2.clone();
+        Box::pin(async move {
+            if id == file(1) {
+                g.acquire().await.unwrap().forget();
+            }
+            Ok("/w/attachments/貓.webp".into())
+        })
+    }));
+    h.fr.put(with_file(1, "視窗甲", "第一封"));
+    h.fr.put(to_agent(2, "視窗甲", "第二封"));
+    h.fr.put(with_file(3, "視窗甲", "第三封"));
+    h.core.pull("test", now()).await;
+    tokio::time::sleep(std::time::Duration::from_millis(1500)).await;
+    assert!(cx.queues().is_empty(), "照片還在下載，後面的信不先送：{:?}", cx.queues());
+    gate.add_permits(1);
+    h.wait("三封都回", |h| h.fr.sent().len() == 3).await;
+    let got: Vec<_> = cx.queues().iter().map(Cx::message).collect();
+    assert_eq!(got.len(), 3);
+    for (m, body) in got.iter().zip(["第一封", "第二封", "第三封"]) {
+        assert!(m.contains(body), "順序顛倒：{got:?}");
+    }
+    h.put_pull(to_agent(4, "視窗甲", "第四封")).await;
+    h.wait("前面都送完就直接送", |h| h.fr.sent().len() == 4).await;
 }
 
 #[tokio::test]
