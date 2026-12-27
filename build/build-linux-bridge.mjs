@@ -17,7 +17,6 @@ export const BINS = ['asn-bridge', 'asn-cli']
 const FORBIDDEN = [['webkit', /libwebkit|webkit2gtk|webkit_/], ['gtk', /libgtk|gtk-[234]/], ['libsoup', /libsoup/], ['libssl', /libssl\.so|openssl \d+\.\d+\.\d+/]]
 const FORBIDDEN_CASED = [['gtk', /gtk_[a-z0-9]+_[a-z0-9_]+|(?<![A-Za-z0-9_])gtk_(?:init|main)(?![A-Za-z0-9_])/]]
 const PRINTABLE_RUN = /[\x20-\x7e]{4,}/g
-/** 架構 → ELF e_machine 與給人看的名字 */
 export const MACHINES = { x86_64: { code: 62, name: 'x86-64' }, aarch64: { code: 183, name: 'aarch64' } }
 
 /** 目標三元組的架構（第一段）；不認得就丟錯，不猜。 */
