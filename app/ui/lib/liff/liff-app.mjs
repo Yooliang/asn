@@ -124,8 +124,10 @@ export function createLiffApp({ hostCall, nav, login = null, reactive = x => x, 
   async function readRooms({ quiet = false } = {}) {
     if (!quiet) state.list = 'busy'
     listQuery.mark()
+    poll.mark()
     askedAt = now()
     await hub.refresh()
+    if (state.page === 'list') fails = hub.st.err ? fails + 1 : 0
     if (hub.st.err) {
       if (!quiet) state.list = 'unreadable'
       return
@@ -140,7 +142,7 @@ export function createLiffApp({ hostCall, nav, login = null, reactive = x => x, 
   const listQuery = createPacedQuery({ run: () => (state.page === 'list' ? loadRooms({ quiet: state.list === 'ready' }) : undefined), shownMs: Infinity, now })
   let polling = null
   let fails = 0
-  const poll = createPacedQuery({ run: () => (['room', 'joined'].includes(state.page) ? refreshShown() : undefined), shown: () => screen.visible(), shownMs: () => soonerAfterFails(fails, LIFF_ROOM_POLL_MS), hiddenMs: Infinity, now })
+  const poll = createPacedQuery({ run: () => (['room', 'joined', 'list'].includes(state.page) ? refreshShown() : undefined), shown: () => screen.visible(), shownMs: () => soonerAfterFails(fails, LIFF_ROOM_POLL_MS), hiddenMs: Infinity, now })
   const refreshList = async () => { if (state.page === 'list' && state.list !== 'busy') await loadRooms({ quiet: true }) }
   function refreshShown() {
     running ??= (state.page === 'room' ? refreshRoom() : state.page === 'joined' ? rejoin() : refreshList()).finally(() => {
@@ -262,8 +264,7 @@ export function createLiffApp({ hostCall, nav, login = null, reactive = x => x, 
   let joinedRoom = ''
   const unread = id => {
     state.page = id === joinedRoom ? 'joined' : 'list'
-    if (state.page !== 'joined') return
-    state.text = LIFF_JOINED_FAIL
+    if (state.page === 'joined') state.text = LIFF_JOINED_FAIL
     fails = 1
     startPoll()
   }
@@ -360,6 +361,8 @@ export function createLiffApp({ hostCall, nav, login = null, reactive = x => x, 
     }
     if (route?.kind === 'list') {
       state.page = 'list'
+      fails = 0
+      startPoll()
       await loadRooms()
       return state.page
     }
