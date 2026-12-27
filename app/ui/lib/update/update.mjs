@@ -1,3 +1,4 @@
+import { t } from '../i18n/t.mjs'
 import { plainMessage } from '../notice/plain-errors.mjs'
 
 export const CHECK_MS = 6 * 60 * 60 * 1000
@@ -80,8 +81,8 @@ export const updateStatus = ({ checking, installing, phase, info, lastCheck, err
   if (checking) return { tone: 'busy', head: '檢查中…', lines }
   if (installing || phase === 'installing') return { tone: 'busy', head: '下載安裝中…', lines }
   if (error) return { tone: 'err', head: `檢查失敗：${error}`, lines }
-  if (phase === 'available' && info?.version && hidden) return { tone: 'new', head: `有新版 ${info.version}，按「立即檢查」就會再出現「更新」`, lines }
+  if (phase === 'available' && info?.version && hidden) return { tone: 'new', head: t('update.available_closed', { version: info.version }), lines }
   if (phase === 'available' && info?.version) return { tone: 'new', head: `有新版 ${info.version}，請按名單上方的「更新」`, lines }
-  if (phase === 'failed') return { tone: 'err', head: hidden ? '上次更新失敗，按「立即檢查」再試一次' : '上次更新失敗，可按名單上方的「重試」', lines }
+  if (phase === 'failed') return { tone: 'err', head: hidden ? t('update.failed_closed') : '上次更新失敗，可按名單上方的「重試」', lines }
   return lastCheck ? { tone: 'ok', head: '已是最新版', lines } : { tone: 'idle', head: '按「立即檢查」看有沒有新版', lines }
 }
