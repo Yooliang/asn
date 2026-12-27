@@ -103,7 +103,6 @@ fn exe_stem(exe: &str) -> String {
 
 const RUNTIMES: &[&str] = &["node", "nodejs", "mainthread", "bun", "deno", "python", "python3", "py"];
 
-/// 要不要去讀這個執行檔的命令列（Windows 讀命令列要開程序，只對候選做）
 pub fn is_candidate_exe(exe: &str) -> bool {
     let s = exe_stem(exe);
     engine_of_name(&s).is_some() || RUNTIMES.contains(&s.as_str())
