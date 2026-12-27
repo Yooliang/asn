@@ -20,6 +20,9 @@ pub trait AcpAdmin: Send + Sync {
         Ok(())
     }
     fn stop(&self, key: &WorkerKey) -> Result<Value, String>;
+    fn halt_turn(&self, _key: &WorkerKey) -> Result<Value, String> {
+        Err("這台電腦的 ASN 還不能停下這類工作者的這一輪".into())
+    }
     fn set_model(&self, _key: &WorkerKey, _model: &str) -> Result<Value, String> {
         Err("這台電腦的 ASN 還不能切換這類工作者的模型".into())
     }
@@ -401,6 +404,11 @@ impl AcpAdmin for AcpAdminImpl {
         Ok(json!({ "kind": "acp", "pid": pid, "stopped": true }))
     }
 
+    fn halt_turn(&self, key: &WorkerKey) -> Result<Value, String> {
+        self.find(key).ok_or_else(|| self.missing(key))?.halt_turn()?;
+        Ok(json!({ "kind": "acp", "halted": true }))
+    }
+
     fn set_model(&self, key: &WorkerKey, model: &str) -> Result<Value, String> {
         let w = self.find(key).ok_or_else(|| self.missing(key))?;
         let (pid, restarted, saved) = w.admin_set_model(model, &self.models_file)?;
@@ -562,6 +570,9 @@ pub mod by_shown {
         }
         pub fn stop(&self, shown: &str) -> Result<Value, String> {
             self.0.stop(&self.key(shown))
+        }
+        pub fn halt_turn(&self, shown: &str) -> Result<Value, String> {
+            self.0.halt_turn(&self.key(shown))
         }
         pub fn set_model(&self, shown: &str, model: &str) -> Result<Value, String> {
             self.0.set_model(&self.key(shown), model)
