@@ -21,7 +21,7 @@
 
 ## 1. 共通規則（每張 PR 都要守）
 
-1. **不執行任何下載來的腳本**：不跑 `install.ps1`／`install.sh`，不 `irm | iex`、不 `curl | sh`、不 `npm install -g`（pi 屬 #934 另議）。官方腳本只當「讀的參考」，由 ASN 用 Rust 重做同樣步驟。
+1. **不執行任何下載來的腳本**：不跑 `install.ps1`／`install.sh`，不 `irm | iex`、不 `curl | sh`、不 `npm install -g`（擁有者 2026-12-27 定的例外見第 1.1 節）。官方腳本只當「讀的參考」，由 ASN 用 Rust 重做同樣步驟。
 2. **下載來源釘在程式裡**：每家一組固定網域（https、不跟轉址、限制大小與時間）。清單內容裡的下載網址也必須落在同一組網域，否則拒絕。
 3. **完整性兩層以上**：官方清單提供的雜湊（sha256／sha512）＋ Windows Authenticode（`WinVerifyTrust` 驗整條鏈，簽署者名稱**完全相等**才過）。任何一層不過：刪檔、不執行、回報。
 4. **版本不寫死**：取官方的穩定頻道，把清單裡的確切版本號記下；裝完用 `--version` 對照。不在 ASN 裡釘死版本號，因為各家會自動更新，釘死的版本很快過期，還可能把使用者降版。寫死在程式裡的是**網域、簽署者名稱、雜湊演算法**。每次安裝都記下版本、檔案雜湊、簽署者（第 5 節第 5 點）。
@@ -37,6 +37,20 @@
      - 開始時目標電腦跳通知，可以按「停止」；不用本人在那台再按確認（第 5 節第 3 點）。
      - 不能由信件、asn-cli、夥伴能呼叫的指令觸發。
 9. **給人看的字**：手機與電腦共用一份文字（比照 `launch-run-parity` 的比對測試），不寫議題編號與內部原因。
+
+### 1.1 走 npm 安裝的工具（擁有者 2026-12-27 定）
+
+擁有者選「走 npm 安裝」。官方只用 npm 發行的工具，可以用這台電腦的 npm 一鍵安裝，不用等官方出 Windows 簽章。只放寬第 1 節第 1 點的 `npm install -g` 和第 3 點的 Authenticode，其他規則照舊；手機代為安裝、登入的規則沒有放寬。
+
+共用的做法只有一份，在 `agent_setup/npm_install.rs`：
+
+1. 這台電腦要有 Node.js 和 npm。沒有就請使用者到官網安裝，ASN 不替人裝 Node.js。
+2. 只連 `registry.npmjs.org`，拿最新版的登記資料，用 npm 公布、還沒過期的公鑰核對登記簽章。簽章涵蓋套件名稱、版本和雜湊。不過就不裝。
+3. 照套件自己寫的 Node.js 版本條件檢查。不符就說要哪一版。
+4. 指定那一個版本安裝。套件和它用到的其他套件，下載後由 npm 自己比對雜湊；ASN 只核對主套件的登記簽章。
+5. 安裝腳本預設都不跑。某家一定要跑的，在 `TOOLS` 列出是哪幾個套件，裝完再單獨跑那幾個。
+6. 裝完實際執行一次 `--version`，版本對得上才算成功。
+7. 來源證明是另一回事：套件有附就說有，沒附就說沒有，沒附照樣能裝。ASN 沒有去核對來源證明的內容。
 
 ## 2. 各家下載來源與核對方式
 
@@ -58,7 +72,7 @@ Grok 的規則：實測結果若 `grok.exe` **沒有有效的 Authenticode 簽�
 ### PR-1 關掉舊的「執行網路腳本」安裝路（先做，獨立可合）
 - `agent_tools/install.rs`：刪掉 `irm | iex`、`curl | bash`、`npm install -g` 三段。Claude 照舊走 `claude_install`；其他工具回「這家還不能由 ASN 安裝，請到官網安裝」。
 - `agent_tools/mod.rs`：`ai_cli_install` 只接「驗過再執行」登記過的工具。
-- `shared/agent-tools.catalog.json`：`install` 的 `ps1`、`sh`、`npm` 欄位**整個拿掉**，只剩 `kind`（`verified`／`manual`；認不得的當 `manual`）；`agent_tools/catalog.rs` 同步（#1156 實作）。
+- `shared/agent-tools.catalog.json`：`install` 的 `ps1`、`sh`、`npm` 欄位**整個拿掉**，只剩 `kind`（`verified`／`npm`／`manual`；認不得的當 `manual`）；`agent_tools/catalog.rs` 同步（#1156 實作）。
 - 測試：
   - 原始碼守衛：`src-tauri/src` 不得出現 `| iex`、`irm `、`| bash`、`| sh`、`npm install -g`。
   - 呼叫 `ai_cli_install("codex")` 不會啟動任何子程序（假 Runner）。

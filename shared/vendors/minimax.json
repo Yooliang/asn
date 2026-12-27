@@ -9,8 +9,8 @@
           "status": "done"
         },
         "install": {
-          "status": "todo",
-          "why": "官方程式 MiniMax Code（mcode）用 npm 裝，一鍵安裝還沒寫"
+          "status": "partial",
+          "why": "用這台電腦的 npm 裝，先核對 npm 的登記簽章；在 Linux 裝過真的。按鈕還沒開放，也沒在 Windows 試過"
         },
         "login": {
           "status": "done",
@@ -18,7 +18,7 @@
         },
         "phone-login": {
           "status": "todo",
-          "why": "它有網址加代碼的登入方式，做得到；但手機代登入只准跑驗過簽章的程式，它用 npm 裝，要跟一鍵安裝一起決定"
+          "why": "它有網址加代碼的登入方式，做得到；但手機代登入只准跑驗過簽章的程式，它用 npm 裝，這條規定還沒放寬"
         },
         "open": {
           "status": "done",

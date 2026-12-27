@@ -21,10 +21,12 @@ pub(super) fn resumable(engine: &str) -> bool {
 }
 
 pub(super) fn without_login_first(mut entries: Vec<KnownEntry>) -> Vec<KnownEntry> {
-    entries.sort_by_key(|e| !is_pi(e));
+    let first = entries.len().min(super::MAX_ENTRIES);
+    entries[..first].sort_by_key(|e| e.engine == "claude");
     entries
 }
 
+type Seen = Vec<(String, Option<String>)>;
 type OpenFn<'a> = dyn Fn(&LaunchConfig, &str, &str, &str, bool) -> Result<u32, String> + 'a;
 
 pub(super) struct Pi<'a> {
@@ -33,6 +35,7 @@ pub(super) struct Pi<'a> {
     pub agent_dir: PathBuf,
     pub open: &'a OpenFn<'a>,
     pub parked: &'a dyn Fn() -> bool,
+    pub claude: &'a dyn Fn() -> Seen,
 }
 
 impl Pi<'static> {
@@ -43,6 +46,7 @@ impl Pi<'static> {
             agent_dir: pi_session::agent_dir(),
             open: &super::super::local::start_pi_session,
             parked: &super::super::win_term::take_parked,
+            claude: &super::super::resume_name::live_windows_real,
         }
     }
 }
@@ -52,12 +56,12 @@ impl Pi<'_> {
         pi_session::registered(self.os, &self.home, &e.facts.session, now).is_some()
     }
 
-    pub fn starting(&self, e: &KnownEntry) -> bool {
-        pi_session::find(&self.agent_dir, &e.facts.session).is_some_and(|f| pi_session::held_by_process(self.os, &pi_session::file_arg(&f)))
+    pub fn starting(&self, e: &KnownEntry, opened: Option<u32>) -> bool {
+        opened.is_some_and(|pid| self.os.alive(pid)) || pi_session::find(&self.agent_dir, &e.facts.session).is_some_and(|f| pi_session::held_by_process(self.os, &pi_session::file_arg(&f)))
     }
 
     pub fn live(&self, e: &KnownEntry, now: u64) -> bool {
-        self.online(e, now) || self.starting(e)
+        self.online(e, now) || self.starting(e, None)
     }
 
     pub fn launch(&self, config: &LaunchConfig, e: &KnownEntry, now: u64) -> Result<Option<u32>, String> {
@@ -71,6 +75,12 @@ impl Pi<'_> {
         }
         let mut req = LaunchReq { profile: PI, name: &e.name, cwd: found.cwd.clone() };
         check_launch(config, &mut req, &[], now)?;
+        if super::super::awaiting::real_holds_name(&e.name, false) {
+            return Err(super::super::awaiting::name_taken_msg(&e.name));
+        }
+        let mut seen = (self.claude)();
+        seen.extend(pi_session::open_windows(self.os, &self.home, now).into_iter().map(|w| (w.name, w.session_id)));
+        super::super::resume_name::ensure_name_free(&seen, &e.name, sid)?;
         let file = pi_session::file_arg(&found);
         let who = || Opener::of(e.id.as_ref());
         let opened = open_once(&Steps {

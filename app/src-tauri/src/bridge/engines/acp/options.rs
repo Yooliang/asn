@@ -90,17 +90,6 @@ impl ModelOption {
     }
 }
 
-async fn switch_model(client: &AcpClient, option: Option<&ModelOption>, sid: &str, model: &str) -> Result<Option<ModelOption>, RpcError> {
-    let Some(option) = option else { return client.set_model(sid, model).await.map(|_| None) };
-    let fail = |message: String| Err(RpcError { message, code: None });
-    let Some(value) = option.value_of(model) else { return fail(format!("可選的模型裡沒有 {model}")) };
-    let told = client.set_option(sid, &option.id, value).await?;
-    match ModelOption::of(&told) {
-        Some(o) if o.current.as_deref() == Some(model) => Ok(Some(o)),
-        other => fail(format!("送出 {model} 後，程式回報用的是 {}", other.and_then(|o| o.current).unwrap_or_else(|| "（沒有說）".into()))),
-    }
-}
-
 impl AcpDriver {
     pub(super) async fn apply_recorded_model(&self, client: &AcpClient, sid: &str) {
         let want = self.a.cfg.model.trim();
@@ -128,10 +117,18 @@ impl AcpDriver {
 
     pub(super) async fn send_model(&self, client: &AcpClient, sid: &str, model: &str) -> Result<(), RpcError> {
         let option = self.sh.model_option.lock().unwrap().clone();
-        if let Some(after) = switch_model(client, option.as_ref(), sid, model).await? {
-            self.keep_option(after);
+        let Some(option) = option else { return client.set_model(sid, model).await };
+        let fail = |message: String| Err(RpcError { message, code: None });
+        let Some(value) = option.value_of(model) else { return fail(format!("可選的模型裡沒有 {model}")) };
+        let after = ModelOption::of(&client.set_option(sid, &option.id, value).await?);
+        let runs = after.as_ref().and_then(|o| o.current.clone());
+        if let Some(o) = after {
+            self.keep_option(o);
         }
-        Ok(())
+        if runs.as_deref() == Some(model) {
+            return Ok(());
+        }
+        fail(format!("送出 {model} 後，程式回報用的是 {}", runs.unwrap_or_else(|| "（沒有說）".into())))
     }
 }
 

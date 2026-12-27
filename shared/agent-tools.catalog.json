@@ -68,13 +68,15 @@
       "binary": "dsh",
       "engine": "deepseek",
       "install": {
-        "kind": "manual"
+        "kind": "npm"
       },
       "loginCommand": [
         "dsh",
-        "web"
+        "web",
+        "--port",
+        "0"
       ],
-      "install_blurb": "ASN 還不能替你安裝 DeepSeek Harness，請到 DeepSeek 官網照說明安裝（還是預覽版，需 Node.js 24.22.3+）；裝好後 ASN 會自動偵測。",
+      "install_blurb": "請到 DeepSeek 官網照說明安裝 DeepSeek Harness（還是預覽版，需 Node.js 24.22.3+）；裝好後 ASN 會自動偵測。",
       "login_blurb": "終端機會執行 dsh web 並打開網頁，在網頁登入或貼上 API 金鑰；ASN 不會看到你的登入資料。"
     },
     {
@@ -83,12 +85,12 @@
       "binary": "pi",
       "engine": "other",
       "install": {
-        "kind": "manual"
+        "kind": "npm"
       },
       "loginCommand": [
         "pi"
       ],
-      "install_blurb": "ASN 還不能替你安裝 pi，請照 pi 官網說明安裝（需 Node.js 22.19+）；裝好後 ASN 會自動偵測。",
+      "install_blurb": "請照 pi 官網說明安裝（需 Node.js 22.19+）；裝好後 ASN 會自動偵測。",
       "login_blurb": "在 pi 裡使用 /login 完成各模型提供者登入；ASN 無法代為選提供者。"
     },
     {
@@ -97,13 +99,13 @@
       "binary": "mcode",
       "engine": "minimax",
       "install": {
-        "kind": "manual"
+        "kind": "npm"
       },
       "loginCommand": [
         "mcode",
         "login"
       ],
-      "install_blurb": "ASN 還不能替你安裝 MiniMax Code，請到 MiniMax 官網照說明安裝；裝好後 ASN 會自動偵測。",
+      "install_blurb": "請到 MiniMax 官網照說明安裝 MiniMax Code（需 Node.js 22.19 以上的 22 版，或 24～26 版）；裝好後 ASN 會自動偵測。",
       "login_blurb": "瀏覽器會打開 MiniMax 的登入頁，依畫面完成登入。"
     }
   ]

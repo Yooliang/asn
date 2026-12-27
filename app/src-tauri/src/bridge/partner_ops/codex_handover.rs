@@ -1,5 +1,5 @@
 use super::codex_manage::CODEX_ENGINE;
-use super::handoff_ask::{HANDOFF_DETAIL_RULES, HANDOFF_WAIT_NEXT};
+use super::handoff_ask::ask_handoff_reply_text;
 use super::handover::HandoverSide;
 use super::*;
 use crate::bridge::engines::codex_ops;
@@ -15,14 +15,6 @@ const TOOK_TOO_LONG: &str = "等了很久（最長 3 小時），交接還沒寫
 const GO: &str = "（收發室）你是剛接手的下一任。前面那一則就是前任留給你的交代，照著它把手上的工作接下去。";
 pub(super) const NO_HANDOFF_WORDS: &str = "（收發室）使用者替你換了一段新的對話，前一段沒有留下交接。需要知道之前做到哪，可以讀前一段對話的紀錄";
 const NOT_SEEN: &str = "新的 Codex 視窗開了，但一直沒看到它接上（可能停在確認畫面，請到電腦前看一下）";
-
-fn ask_text(op: &Op) -> String {
-    let who = if op.ask.who == Notifier::System { "系統" } else { "使用者" };
-    let used = op.ask.ctx_pct.map(|p| format!("，目前上下文為 {p}%")).unwrap_or_default();
-    format!(
-        "（收發室）{who}通知該換手了{used}，手上有子代理就讓它做完收尾，再寫交接。請把交接全文直接寫在你這一輪的最後回覆裡，不要存成檔案，也不用另外寄信；ASN 會把它交給下一任。\n{HANDOFF_DETAIL_RULES}\n{HANDOFF_WAIT_NEXT}"
-    )
-}
 
 fn broken(why: &str) -> OpResult {
     let mut r = failed(handoff_wait::fail_text(why));
@@ -96,7 +88,7 @@ impl HandoverSide for CodexSide<'_> {
 
     fn ask(&self, _path: &Path) -> Result<Option<String>, OpResult> {
         let (env, desk) = (&self.ops.env, self.ops.env.codex_desk());
-        let mut asked = desk.ask(&self.sid, &self.op.name, &ask_text(self.op)).map_err(|e| failed(handoff_wait::fail_text(e.trim_end_matches('。'))))?;
+        let mut asked = desk.ask(&self.sid, &self.op.name, &format!("（收發室）{}", ask_handoff_reply_text(self.op.ask.who, self.op.ask.ctx_pct, self.op.ask.compactions))).map_err(|e| failed(handoff_wait::fail_text(e.trim_end_matches('。'))))?;
         let (t0, total, poll) = (env.mono_ms(), env.handoff_wait_ms(), env.handoff_poll_ms());
         let mut last_notice = None;
         loop {

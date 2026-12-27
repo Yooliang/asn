@@ -49,7 +49,25 @@ fn _1917_pi_自動交接_額度看它用哪一家_不知道的不猜() {
     assert_eq!(quota("minimax", vec![row(NOW), row(NOW)]), Quota::Unknown, "有兩個帳號時分不出是哪一個");
     assert_eq!((quota("minimax", vec![]), quota("minimax", vec![row(NOW - 3 * 3_600_000)])), (Quota::Unknown, Quota::Unknown), "沒讀到、太舊都當讀不到");
     assert_eq!(quota("anthropic", vec![row(NOW)]), Quota::Unknown, "別家不能拿 MiniMax 的額度");
-    assert_eq!(quota("deepseek", vec![]), Quota::Known { five: 100.0, week: 100.0 }, "按量計費，沒有額度窗");
+    assert_eq!((quota("deepseek", vec![]), quota("openrouter", vec![])), (Quota::PaidByUse { usable: true }, Quota::PaidByUse { usable: true }), "按量計費，沒有額度窗");
+}
+
+#[tokio::test]
+async fn _1917_deepseek_自動交接_不看額度上限_讀到餘額用完才只提醒() {
+    for (balance, goes) in [(None, true), (Some(true), true), (Some(false), false)] {
+        let r = talking(6, json!({}));
+        *r.env.deepseek.lock().unwrap() = balance;
+        r.ops.compact_round(true, 2, 50, not_this).await;
+        let said = if goes { "開始交接「小丙」" } else { "已告訴「小丙」這次不會自動換班" };
+        for _ in 0..200 {
+            if r.log.has(said) { break; }
+            tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+        }
+        assert!(r.log.has(said), "{balance:?} {:?}", r.log.recent());
+        assert_eq!(r.log.has("開始交接"), goes, "{balance:?}");
+    }
+    let told = super::super::handoff_ask::hold_notice_text(&crate::bridge::compact::Why::NoBalance, 3, None);
+    assert!(told.contains("餘額用完，要先加值") && !told.contains("讀不到額度"), "{told}");
 }
 
 #[tokio::test]

@@ -137,8 +137,6 @@ impl EH {
             tokio::time::sleep(std::time::Duration::from_millis(30)).await;
         }
     }
-    /// 放一封信並拉一次。拉信連不上假後端時（機器忙時偶發：橋 log「inbox 連線失敗：error sending request」），
-    /// 產品會排退避、由 tick 重拉；這裡的 wait 不 tick，所以照同樣的意思直接再拉，直到假後端真的回過 inbox（最多 10 秒，#994）
     async fn put_pull(&mut self, m: Value) {
         self.fr.put(m);
         for _ in 0..100 {
@@ -163,9 +161,6 @@ fn to_agent(n: u32, who: &str, body: &str) -> Value {
     mail(n, json!({"to_agent": who, "body": body}))
 }
 
-// ================================================================================================
-// ACP（標準協定，Gemini CLI 的 --experimental-acp 同一類）
-// ================================================================================================
 
 #[tokio::test]
 async fn acp_名單帶工作者名與引擎名_收信回覆寄回_第二封不再附說明() {
@@ -184,7 +179,6 @@ async fn acp_名單帶工作者名與引擎名_收信回覆寄回_第二封不�
     h.wait("第二封回覆", |h| h.fr.sent().len() == 2).await;
     let b = h.bodies();
     assert!(b[1].contains("收到：再問一個 [第2輪]"), "同一段對話、不重複附說明：{}", b[1]);
-    // 抬頭 engine= 用名單上的名稱
     let head = h.core.log.recent().join("\n");
     assert!(head.contains("handed id=") && head.contains("to=Gemini"));
 }
@@ -205,7 +199,6 @@ async fn acp_子程序的_pid_記在帳本_關掉引擎後行程真的結束() {
         tokio::time::sleep(std::time::Duration::from_millis(100)).await;
     }
     assert!(!crate::heartbeat::pid_alive(pids[0]), "只關記下的 PID，而且真的關掉了");
-    // 帳本是行程結束之後才劃掉的：機器忙時會晚一點，等它空了（最多 8 秒）再檢查
     for _ in 0..80 {
         if std::fs::read_to_string(h.work.path().join("engine.pids")).unwrap_or_default().trim().is_empty() {
             break;
@@ -275,7 +268,6 @@ async fn acp_ask_逾時一律拒絕_並通知已自動拒絕_沒有人可問直�
     assert!(h.bodies()[0].contains("execute:denied"));
     let bodies: Vec<String> = h.notices.lock().unwrap().iter().map(|n| n.body.clone()).collect();
     assert!(bodies.iter().any(|b| b.contains("逾時，已自動拒絕")), "{bodies:?}");
-    // 信不是從節點來的（沒有寄件人）、也沒設 notify 節點：沒有人可問，直接拒絕且不寄任何詢問
     let mut h2 = eh(Some(json!([worker("Gemini", "acp", json!({"permissions": {"execute": "ask"}}))])), &[], "acp", &[]).await;
     h2.put_pull(mail(1, json!({"to_agent": "Gemini", "from_node": "", "from_agent": null, "body": "@@EXEC ls", "trust": "owner"}))).await;
     h2.wait("回覆", |h| h.core.log.has("forwarded id=")).await;
@@ -319,7 +311,6 @@ async fn acp_agent_宣告_loadsession_重啟後接續同一段對話_沒宣告�
     h.wait("回覆2", |h| h.fr.sent().len() == 2).await;
     assert!(h.bodies()[1].contains("[第2輪]"), "接續同一段對話、不再附說明：{}", h.bodies()[1]);
     assert!(session_of(&h, "wid-Gemini").starts_with("sess-"));
-    // 沒宣告 loadSession：重啟後開新 session，並重新附說明
     let state2 = tempfile::tempdir().unwrap();
     let mut h = eh(Some(json!([worker("Gemini", "acp", json!({}))])), &[("FAKE_ACP_STATE", &state2.path().display().to_string())], "acp", &[]).await;
     h.put_pull(to_agent(1, "Gemini", "one")).await;
@@ -394,7 +385,6 @@ async fn acp_不需回覆的信照樣處理但不寄回_抬頭_reply_no_內文�
     h.wait("已轉交", |h| h.fr.acked() == vec![uid(1)]).await;
     tokio::time::sleep(std::time::Duration::from_millis(500)).await;
     assert!(h.fr.sent().is_empty(), "不需回覆：不寄回");
-    // 寄件人是收發室的系統信也不寄回
     h.put_pull(mail(2, json!({"to_agent": "Gemini", "from_agent": "W-收發室", "body": "系統通知"}))).await;
     h.wait("已轉交2", |h| h.fr.acked().contains(&uid(2))).await;
     tokio::time::sleep(std::time::Duration::from_millis(500)).await;
@@ -440,12 +430,10 @@ async fn agy_重開後還是登入失效_存著的舊對話壞了_丟掉改開�
     let state = tempfile::tempdir().unwrap();
     let st = state.path().display().to_string();
     let mut h = eh(Some(json!([worker("Gemini", "agy-stream", json!({"ask": {"notify": [{"node": "PC1"}]}}))])), &[("FAKE_AGY_STATE", &st)], "acp", &[]).await;
-    // 第一封：把這段對話標成壞掉（當下的行程照常回覆）
     h.put_pull(to_agent(1, "Gemini", "@@POISON")).await;
     h.wait("回覆1", |h| h.fr.sent().len() == 1).await;
     let sid = |h: &EH| session_of(h, "wid-Gemini");
     let bad = sid(&h);
-    // 橋重啟：新行程用同一個編號接回壞掉的對話 → 401；自動重開還是接回同一段 → 仍 401 → 丟掉它改開新對話，同一封信成功
     h.restart().await;
     h.put_pull(to_agent(2, "Gemini", "你好")).await;
     h.wait("換新對話後回覆", |h| h.bodies().iter().any(|b| b.contains("收到：") && b.contains("下一任") && b.contains("第1輪"))).await;   // 新對話：第一則附換手說明、第 1 輪

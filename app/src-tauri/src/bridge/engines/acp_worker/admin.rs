@@ -267,7 +267,7 @@ impl Worker {
             let pid = d.pid();
             let m = model.to_string();
             run_blocking(async move { d.set_model(m).await }, SET_MODEL_WAIT)??;
-            self.st.lock().unwrap().model = model.to_string();
+            self.st.lock().unwrap().use_model(model);
             let saved = self.save_model(models_file, model);
             self.log(format!("遠端管理：切換模型為 {model}（原生切換，沒有重開）"));
             let _ = self.i.events.send(crate::bridge::engines::EngineEvent::RosterChanged("acp"));
@@ -280,7 +280,7 @@ impl Worker {
             return Err(crate::bridge::engines::acp_models::not_listed(model, &list));
         }
         let (pid, d) = self.take_driver_for_admin()?;
-        self.st.lock().unwrap().model = model.to_string();
+        self.st.lock().unwrap().use_model(model);
         if let Some(d) = d {
             d.stop();
         }

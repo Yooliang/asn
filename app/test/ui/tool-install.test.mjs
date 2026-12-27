@@ -171,3 +171,27 @@ test('#6619 記住按的是哪一家：後端收到的就是那一家；別列�
   t.decline()
   assert.equal(t.state.toolId, '')
 })
+
+const dsh = { enabled: true, toolId: 'dsh', installKind: 'npm', label: 'DeepSeek Harness', installAvail: true }
+
+test('#1917 走 npm 的工具有鈕，確認和進度寫的是那一家；官網安裝的那幾家還是沒有', () => {
+  assert.equal(installRowView({ ...dsh, installed: false }).label, '進行安裝')
+  assert.equal(installRowView({ ...dsh, installed: true, status: behind }).label, '進行更新')
+  assert.equal(installRowView({ ...dsh, installed: false, installAvail: false }), null, '沒有 Node.js 就不出鈕')
+  assert.equal(installRowView({ ...dsh, installKind: 'manual', installed: false }), null)
+  for (const [kind, said] of [['install', '安裝'], ['update', '更新']]) {
+    const at = stage => installRowView({ ...dsh, installed: false, ui: { toolId: 'dsh', stage, kind } })
+    assert.match(at('confirm').confirm.text, new RegExp(`DeepSeek Harness.*官方簽章.*Node\\.js ${said}`))
+    assert.doesNotMatch(at('confirm').confirm.text, /Claude/)
+    assert.equal(at('running').running, `正在${said} DeepSeek Harness…`)
+  }
+})
+
+test('#1917 走 npm 的工具，後端寫好的白話結果直接給人看；失敗也進記錄', async () => {
+  for (const ok of [true, false]) {
+    const { t, calls } = make(() => ({ ok, plain: true, message: '這台電腦的 Node.js 是 20.1.0，要換成 24.22.3 以上。', opened_login: false }))
+    t.ask({ toolId: 'dsh', kind: 'install' }); await t.confirm()
+    assert.deepEqual([t.state.ok, t.state.text], [ok, '這台電腦的 Node.js 是 20.1.0，要換成 24.22.3 以上。'])
+    assert.equal(calls.log.length, ok ? 0 : 1)
+  }
+})

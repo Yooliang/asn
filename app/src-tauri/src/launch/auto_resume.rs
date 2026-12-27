@@ -631,7 +631,7 @@ impl Deps for RealDeps {
             return crate::bridge::engines::codex_ops::window_of_session(&super::switch::RealOs, &e.facts.session).is_some();
         }
         if is_pi(e) {
-            return pi_side::Pi::real().starting(e);
+            return pi_side::Pi::real().starting(e, self.launched.pid_of(e));
         }
         super::live_process::real_resumes(&e.facts.session)
     }

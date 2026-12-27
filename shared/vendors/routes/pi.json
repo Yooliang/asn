@@ -5,8 +5,8 @@
       "status": "done"
     },
     "install": {
-      "status": "todo",
-      "why": "npm 官方有雜湊、簽章和出處證明，等擁有者定能不能照這個一鍵安裝",
+      "status": "partial",
+      "why": "用這台電腦的 npm 裝，先核對 npm 的登記簽章；在 Linux 裝過真的。按鈕還沒開放，也沒在 Windows 試過",
       "issues": [
         6593
       ]

@@ -188,8 +188,8 @@ fn stale_pid(name: &str) -> Option<u32> {
     pid.parse().ok()
 }
 
-pub fn remove(file: &Path) -> io::Result<()> {
-    match std::fs::remove_file(file) {
+pub fn remove(path: &Path) -> io::Result<()> {
+    match std::fs::remove_file(path) {
         Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e),
         _ => Ok(()),
     }

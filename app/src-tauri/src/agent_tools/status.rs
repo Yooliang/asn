@@ -113,7 +113,7 @@ fn latest_from_vendor(id: &str, fetch: &dyn Fetch) -> Option<Result<String, Stri
         "agy" => Some(agy_install::latest_version(fetch)),
         "pi" => Some(pi_version::latest_version(fetch)),
         "dsh" => Some(preview::dsh_latest(fetch)),
-        "mcode" => Some(crate::agent_setup::npm_latest::latest_version(fetch, "@minimax-ai/code", crate::agent_setup::verified_install::valid_version)),
+        "mcode" => Some(crate::agent_setup::npm_latest::latest_version(fetch, crate::agent_setup::npm_install::MCODE_PACKAGE, crate::agent_setup::verified_install::valid_version)),
         _ => None,
     }
 }

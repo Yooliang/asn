@@ -1,4 +1,4 @@
-use super::pi_adopt::{list_session_files, read_header, session_arg, sessions_dir, split_cmdline, Found, Header, Via};
+use super::pi_adopt::{list_session_files, norm, read_header, session_arg, sessions_dir, split_cmdline, Found, Header, Via};
 use crate::bridge::roster::Window;
 use crate::launch::switch::{exe_stem, Os};
 use std::path::{Path, PathBuf};
@@ -46,15 +46,21 @@ pub fn file_arg(found: &Found) -> String {
     crate::launch::local::strip_verbatim_prefix(&found.path.to_string_lossy())
 }
 
+pub(crate) fn open_windows(os: &dyn Os, home: &Path, now_ms: u64) -> Vec<Window> {
+    let mut all = super::pi::read_windows(&super::pi::windows_dir(home), now_ms, |p| os.alive(p));
+    all.retain(|w| os.started_ms(w.pid).is_some_and(|at| at <= w.updated_at));
+    all
+}
+
 pub(crate) fn registered(os: &dyn Os, home: &Path, sid: &str, now_ms: u64) -> Option<Window> {
-    super::pi_control::live_window(home, sid, now_ms, |p| os.alive(p)).filter(|w| os.started_ms(w.pid).is_some_and(|at| at <= w.updated_at))
+    open_windows(os, home, now_ms).into_iter().find(|w| w.session_id.as_deref() == Some(sid))
 }
 
 pub(crate) fn held_by_process(os: &dyn Os, file: &str) -> bool {
     os.processes()
         .iter()
         .filter(|p| PI_PROC_STEMS.contains(&exe_stem(&p.name).as_str()) && os.alive(p.pid))
-        .any(|p| os.cmdline(p.pid).is_some_and(|line| session_arg(&split_cmdline(&line)).as_deref() == Some(file)))
+        .any(|p| os.cmdline(p.pid).and_then(|line| session_arg(&split_cmdline(&line))).is_some_and(|arg| norm(&arg) == norm(file)))
 }
 
 #[cfg(test)]

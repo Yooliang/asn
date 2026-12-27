@@ -28,10 +28,36 @@ impl Os for Quiet {
     }
 }
 
+struct Awake {
+    pid: u32,
+}
+
+impl Os for Awake {
+    fn cmdline(&self, _pid: u32) -> Option<String> {
+        Some("pi                    ".into())
+    }
+    fn processes(&self) -> Vec<Proc> {
+        vec![Proc { pid: self.pid, ppid: 1, name: "node".into() }]
+    }
+    fn alive(&self, pid: u32) -> bool {
+        pid == self.pid
+    }
+    fn started_ms(&self, _pid: u32) -> Option<u64> {
+        Some(NOW - 1)
+    }
+    fn close_window(&self, _pid: u32) -> bool {
+        false
+    }
+    fn terminate(&self, _pid: u32) -> Result<(), String> {
+        Ok(())
+    }
+}
+
 struct Rig {
     dir: tempfile::TempDir,
     work: PathBuf,
     config: LaunchConfig,
+    claude: Box<dyn Fn() -> Seen>,
 }
 
 fn rig() -> Rig {
@@ -42,7 +68,7 @@ fn rig() -> Rig {
     let mut profiles = std::collections::HashMap::new();
     profiles.insert(PI.to_string(), Profile { label: PI.into(), command: PI.into(), args: vec![], engine: PI.into(), mode: LaunchMode::Window, disabled: false, disabled_reason: String::new() });
     let config = LaunchConfig { profiles: profiles.into_iter().collect(), cwd_allow: vec![work.clone()], max_per_hour: 1 };
-    Rig { dir, work, config }
+    Rig { dir, work, config, claude: Box::new(Vec::new) }
 }
 
 impl Rig {
@@ -56,8 +82,11 @@ impl Rig {
         std::fs::write(&f, format!("{}\n", json!({ "type": "session", "id": sid, "cwd": self.work.to_string_lossy() }))).unwrap();
         f.to_string_lossy().into_owned()
     }
+    fn pi<'a>(&'a self, open: &'a OpenFn<'a>, parked: &'a dyn Fn() -> bool) -> Pi<'a> {
+        Pi { os: &Quiet, home: self.dir.path().to_path_buf(), agent_dir: self.agent_dir(), open, parked, claude: &self.claude }
+    }
     fn launch(&self, e: &KnownEntry, open: &OpenFn<'_>, parked: &dyn Fn() -> bool) -> Result<Option<u32>, String> {
-        Pi { os: &Quiet, home: self.dir.path().to_path_buf(), agent_dir: self.agent_dir(), open, parked }.launch(&self.config, e, NOW)
+        self.pi(open, parked).launch(&self.config, e, NOW)
     }
 }
 
@@ -140,7 +169,52 @@ fn _7863_接不回的講得出原因_而且不開視窗() {
 
 #[test]
 fn _7863_不用登入_claude_的排前面_其餘順序不動() {
-    let mut list = vec![entry("甲"), pi_entry("乙", SID), entry("丙"), pi_entry("丁", SID)];
-    list = without_login_first(list);
-    assert_eq!(list.iter().map(|e| e.name.as_str()).collect::<Vec<_>>(), ["乙", "丁", "甲", "丙"]);
+    let mut codex = entry("戊");
+    codex.engine = crate::bridge::engines::codex::ENGINE_ID.into();
+    let list = without_login_first(vec![entry("甲"), pi_entry("乙", SID), entry("丙"), pi_entry("丁", SID), codex]);
+    assert_eq!(list.iter().map(|e| e.name.as_str()).collect::<Vec<_>>(), ["乙", "丁", "戊", "甲", "丙"]);
+}
+
+#[test]
+fn _7863_超過一次能接的位數時_排在後面的_pi_不擠掉前面的() {
+    let mut list: Vec<KnownEntry> = (0..super::super::MAX_ENTRIES).map(|i| entry(&format!("甲{i}"))).collect();
+    list.push(pi_entry("乙", SID));
+    assert_eq!(without_login_first(list).last().unwrap().name, "乙");
+}
+
+#[test]
+fn _7863_名字已經被別段對話用走_不開第二個同名的_也不留登記() {
+    let never = |_: &LaunchConfig, _: &str, _: &str, _: &str, _: bool| -> Result<u32, String> { panic!("不能開") };
+    let sid = sid_of("a06");
+    let e = pi_entry("小皮", &sid);
+    let mut by_claude = rig();
+    by_claude.claude = Box::new(|| vec![("小皮".into(), Some("別段對話".into()))]);
+    by_claude.talked(&sid);
+    let by_pi = rig();
+    by_pi.talked(&sid);
+    let dir = crate::bridge::engines::pi::windows_dir(by_pi.dir.path());
+    std::fs::create_dir_all(&dir).unwrap();
+    let other = sid_of("a07");
+    std::fs::write(dir.join(format!("{other}.json")), json!({ "v": 1, "engine": "pi", "ext": 5, "sessionId": other, "name": "小皮", "pid": 7, "cwd": "D:/g", "state": "idle", "at": NOW }).to_string()).unwrap();
+    let busy = Awake { pid: 7 };
+    let mut pi = by_pi.pi(&never, &|| false);
+    pi.os = &busy;
+    for got in [by_claude.launch(&e, &never, &|| false), pi.launch(&by_pi.config, &e, NOW)] {
+        assert!(got.unwrap_err().contains("已經有另一個視窗叫「小皮」"));
+    }
+    assert!(opening::claim(&sid, Opener::of(e.id.as_ref())), "沒開就不能留登記");
+    super::super::release_for(&e);
+}
+
+#[test]
+fn _7863_linux_的_pi_會改掉自己的命令列_照開出來的程序看還在不在() {
+    let r = rig();
+    let sid = sid_of("a08");
+    r.talked(&sid);
+    let e = pi_entry("接回戊", &sid);
+    let busy = Awake { pid: 7 };
+    let none = |_: &LaunchConfig, _: &str, _: &str, _: &str, _: bool| -> Result<u32, String> { panic!("不會開") };
+    let mut pi = r.pi(&none, &|| false);
+    pi.os = &busy;
+    assert_eq!((pi.starting(&e, Some(7)), pi.starting(&e, Some(8)), pi.starting(&e, None)), (true, false, false));
 }

@@ -227,10 +227,18 @@ fn roster_status(admin_stopped: bool, health: Health, busy: bool) -> &'static st
     }
 }
 
+impl St {
+    fn use_model(&mut self, model: &str) {
+        self.model = model.to_string();
+        self.model_off = false;
+    }
+}
+
 struct St {
     health: Health,
     health_reason: String,
     last_context: Option<(String, ContextUsage)>,
+    model_off: bool,
     last_try_at: u64,
     starting: bool,
     running: bool,
@@ -339,6 +347,7 @@ impl Worker {
                 net_retried: HashSet::new(),
                 record_model_pending: i.record_model_on_start.clone(),
                 last_context: None,
+                model_off: false,
             }),
             i,
             start_lock: tokio::sync::Mutex::new(()),
@@ -359,7 +368,14 @@ impl Worker {
     }
     pub fn effective_model(&self) -> String {
         let s = self.st.lock().unwrap();
-        s.driver.as_ref().filter(|d| d.alive()).and_then(|d| d.current_model()).unwrap_or_else(|| s.model.clone())
+        let live = s.driver.as_ref().filter(|d| d.alive()).and_then(|d| d.current_model());
+        if let Some(m) = live {
+            return m;
+        }
+        if !s.model_off && !s.model.is_empty() {
+            return s.model.clone();
+        }
+        s.driver.as_ref().and_then(|d| d.current_model()).unwrap_or_default()
     }
     fn log(&self, m: impl AsRef<str>) {
         (self.i.log)(format!("[{}] {}", self.i.cfg.name, m.as_ref()))
@@ -611,14 +627,17 @@ impl Worker {
             return;
         }
         if !d.runs_model(&model) {
+            let told = pending.is_some() || d.current_model().is_some();
             let mut s = self.st.lock().unwrap();
-            if s.model == model && (pending.is_some() || d.current_model().is_some()) {
-                s.model.clear();
+            if s.model == model && told {
+                s.model_off = true;
+                s.record_model_pending = pending;
             }
             drop(s);
-            self.log(format!("型號 {model} 沒有套上，照程式自己的型號跑"));
+            self.log(if told { format!("型號 {model} 沒有套上，照程式自己的型號跑") } else { format!("程式沒說現在用哪個型號，看不出 {model} 有沒有套上") });
             return;
         }
+        self.st.lock().unwrap().model_off = false;
         let Some(file) = pending else { return };
         match self.record_model(&file, &model) {
             Ok(()) => self.log(format!("型號 {model} 啟動成功，已記下")),
