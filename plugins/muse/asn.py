@@ -920,11 +920,13 @@ def main(argv=None):
             out_of_quota = None if explicit else quota_out(config)
             if out_of_quota:
                 agent["status"], detail = "quota", out_of_quota
-            if detail:
-                agent["detail"] = detail
-            stalled = None if explicit else stalled_since(config)
+            stalled = None if explicit or out_of_quota else stalled_since(config)
             if stalled:
                 agent["progress_at"] = stalled
+                last = datetime.fromtimestamp(stalled / 1000, TAIPEI).strftime("%H:%M")
+                detail = merge_detail(f"可能停住了，{last} 之後沒有新進度", detail)
+            if detail:
+                agent["detail"] = detail
             status, out = api("roster", method="POST", config=config,
                               body={"agents": [agent], "platform": config.resolved_platform()})
             try:

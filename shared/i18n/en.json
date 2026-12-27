@@ -1,11 +1,17 @@
 {
   "accounts.count_one": "{count} account",
   "accounts.count_other": "{count} accounts",
+  "accounts.login_window_bad": "That computer can't open the sign-in window. Please sign in on that computer.",
   "call.muse_login_how": "Open a terminal, run muse login, and sign in with a Meta account",
   "chat.no_such_message": "Message {n} isn't in this group yet.",
   "common.cancel": "Cancel",
   "launch.needs_newer_asn": "Update ASN first",
   "partner.cloud_no_slash": "Cloud partners can't run commands like /{command}. Ask in plain words instead.",
   "partner.cloud_offline": "This cloud partner is offline",
-  "partner.cloud_unread": "Not available"
+  "partner.cloud_unread": "Not available",
+  "partner.maybe_stuck": "May be stuck",
+  "partner.maybe_stuck_hint": "No progress for a while. You can check its window.",
+  "partner.subagent_unnamed": "No description",
+  "partner.subagents": "Subagents",
+  "partner.subagents_running": "{count} running: {list}"
 }

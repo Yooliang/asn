@@ -63,25 +63,25 @@ function assertEveryRowHasRun(view, ids) {
 }
 
 test('#6584 替別台開（真回報格式＋真 pi 清單）：每個廠牌一列，右邊都標開法，終端畫面的也有字', async () => {
-  remoteLaunchers.value = { desk2: { profiles: [{ id: 'claude' }, { id: 'gemini' }, { id: 'grok' }, { id: 'pi' }], cwd_allow: ['D:/work'], pi_models: PI_MODELS } }
+  remoteLaunchers.value = { desk2: { profiles: [{ id: 'claude' }, { id: 'gemini' }, { id: 'grok' }, { id: 'muse', mode: 'background' }, { id: 'pi' }], cwd_allow: ['D:/work'], pi_models: PI_MODELS } }
   dlg.partnerDlg.node = 'desk2'
   const ids = dlg.dlgVendors.value.map(v => v.id)
-  assert.deepEqual(ids, ['claude', 'gemini', 'grok', 'deepseek', 'minimax'])
+  assert.deepEqual(ids, ['claude', 'gemini', 'grok', 'muse', 'deepseek', 'minimax'])
   const view = await mountVendors()
   try {
     assertEveryRowHasRun(view, ids)
-    assert.deepEqual(view.brief, [['Claude', '終端畫面'], ['Gemini', '無終端畫面'], ['Grok', '無終端畫面'], ['DeepSeek', '終端畫面'], ['MiniMax', '終端畫面']])
+    assert.deepEqual(view.brief, [['Claude', '終端畫面'], ['Gemini', '無終端畫面'], ['Grok', '無終端畫面'], ['Muse', '無終端畫面'], ['DeepSeek', '終端畫面'], ['MiniMax', '終端畫面']])
     const narrow = launchVendorCards(remoteLaunchers.value.desk2).map(v => v.badge.text)
     assert.deepEqual(view.brief.map(([, tag]) => tag), narrow, '窄版用同一份資料與文字')
   } finally { view.unmount(); dlg.partnerDlg.node = '' }
 })
 
 test('#6584 開在這台（真 pi 清單）：每個廠牌一列，右邊都標開法', async () => {
-  cliTools.value = { claude: { binary_found: true }, codex: { binary_found: true }, agy: { binary_found: true }, grok: { binary_found: true }, pi: { binary_found: true } }
+  cliTools.value = { claude: { binary_found: true }, codex: { binary_found: true }, agy: { binary_found: true }, grok: { binary_found: true }, muse: { binary_found: true }, pi: { binary_found: true } }
   Object.assign(dlg.piInfo, { models: PI_MODELS, providers: { deepseek: 'ready', minimax: 'ready' }, at: Date.now(), done: true })
   dlg.partnerDlg.node = 'self'
   const ids = dlg.dlgVendors.value.map(v => v.id)
-  assert.deepEqual(ids, ['claude', 'codex', 'gemini', 'grok', 'deepseek', 'minimax'])
+  assert.deepEqual(ids, ['claude', 'codex', 'gemini', 'grok', 'muse', 'deepseek', 'minimax'])
   const view = await mountVendors()
   try {
     assertEveryRowHasRun(view, ids)

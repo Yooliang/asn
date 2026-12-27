@@ -7,7 +7,7 @@ closeAtEnd()
 const F = '20261228110000_cloud_partner_ops.sql'
 const mig = read(F)
 const down = read(`../rollback/${F.replace('.sql', '_down.sql')}`)
-const prev = read('20261221930000_room_member_perm_read.sql')
+const prev = read('20261226760000_setup_login_window.sql')
 const boot = () => bootBase(f => f <= F)
 const body = sql => sql.match(/create or replace function public\.asn_relay_set_node_caps[\s\S]*?\$function\$;/)[0]
 const sourceOf = async db => (await rows(db, "select p.prosrc s from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = 'asn_relay_partner_op'"))[0].s
@@ -15,7 +15,7 @@ const NARROW = "if p_op <> 'info' and v_l is null then"
 const WIDE = "if p_op <> 'info' and v_l is null and not (p_op = 'rename' and relay.cloud_takes_ops(p_node)) then"
 
 test('靜態：能力只多一個鍵、其餘逐字不動；回復檔還原；對外權限不變', () => {
-  assert.equal(body(mig), body(prev).replace("'room_perm')", "'room_perm', 'partner_ops')"))
+  assert.equal(body(mig), body(prev).replace("'login_window')", "'login_window', 'partner_ops')"))
   assert.equal(body(down), body(prev))
   assert.equal(files.filter(f => f.startsWith('20261228110000_')).length, 1)
   for (const sql of [mig, down]) {

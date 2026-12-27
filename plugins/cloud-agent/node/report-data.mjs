@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { cfg, ensureDir, writeAtomic } from './lib.mjs'
+import { isAsking, STALL_MS, turnOf } from './doing.mjs'
 
 export const reportFile = path.join(cfg.home, 'report.json')
 const HOUR_MS = 3_600_000, LONGEST_MS = 8 * 24 * HOUR_MS
@@ -52,6 +53,14 @@ export function noteLimit(name, { until, login = false } = {}, now = Date.now())
   })
 }
 
+export function noteQuota(name, windows, now = Date.now()) {
+  const rows = windows.filter(w => Number.isFinite(w.used) && w.used >= 0 && w.used <= 100).map(w => ({
+    window: w.window, left_pct: Math.round(100 - w.used), read_at: new Date(now).toISOString(),
+    ...(Number.isFinite(w.until) && w.until > now ? { resets_at: new Date(w.until).toISOString() } : {}),
+  }))
+  if (rows.length) change(name, old => ({ ...old, quota: rows }))
+}
+
 export function noteOk(name, now = Date.now()) {
   const { limit } = reportOf(name)
   if (limit && !limit.cleared) change(name, old => ({ ...old, limit: { ...old.limit, cleared: Math.min(now, old.limit.until) } }))
@@ -75,6 +84,14 @@ export function limitNotice(name, limit, now = Date.now()) {
   return limit.known ? `${name} 額度用完，約 ${clock(limit.until, now)}（台北）重置；信已收到，重置後會處理。` : `${name} 額度用完，還不知道什麼時候恢復；信已收到，恢復後會處理。`
 }
 
+function doingFields(name, now) {
+  if (isAsking(name, now)) return { status: 'waiting', detail: '等你同意或回答' }
+  const turn = turnOf(name, now)
+  if (!turn) return {}
+  if (now - turn.moved <= STALL_MS) return { status: 'busy' }
+  return { status: 'busy', detail: `可能停住了，${clock(turn.moved, now)} 之後沒有新進度`, progress_at: turn.moved, ...(cfg.engine === 'claude' ? { state_source: 'claude-plugin' } : {}) }
+}
+
 export function rosterFields(name, now = Date.now()) {
   const r = reportOf(name), limit = limitNow(name, now)
   const used = r.context_used, size = r.context_limit
@@ -82,7 +99,7 @@ export function rosterFields(name, now = Date.now()) {
     ...(r.model ? { model: r.model } : {}),
     ...(used == null ? {} : { context_used: used }),
     ...(used == null || !size ? {} : { context_limit: size, context_pct: Math.min(100, Math.round(used * 100 / size)) }),
-    ...(limit ? { status: limit.login ? 'login-required' : 'quota', detail: limitDetail(limit, now) } : {}),
+    ...(limit ? { status: limit.login ? 'login-required' : 'quota', detail: limitDetail(limit, now) } : doingFields(name, now)),
   }
 }
 

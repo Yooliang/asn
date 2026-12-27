@@ -49,7 +49,9 @@ class ProgressTest(unittest.TestCase):
     def test_quiet_for_over_ten_minutes_tells_when_it_last_did_something(self):
         self.busy()
         self.assertIsNone(self.progress_at(10))
+        self.assertEqual("編譯", self.sent["roster"]["agents"][0]["detail"])
         self.assertEqual(START * 1000, self.progress_at(11))
+        self.assertEqual("可能停住了，16:00 之後沒有新進度・編譯", self.sent["roster"]["agents"][0]["detail"])
         self.assertEqual(START * 1000, self.progress_at(40))
         self.assertIsNone(self.progress_at(11, "--status", "busy"))
 

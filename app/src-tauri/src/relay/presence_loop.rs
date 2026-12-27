@@ -28,17 +28,16 @@ where
 }
 
 pub const HEADLESS_NO_SETUP: &str = "這台是無視窗版，暫時不能從遠端安裝，請在這台用 asn-bridge login 登入";
+pub const LOGIN_WINDOW_MODE: &str = "login_window";
+pub const LOGIN_WINDOW_UNAVAILABLE: &str = "那台電腦開不了登入視窗，請到那台電腦登入";
 
-/// 無視窗版不能從手機安裝並登入；但後台收到請求會記成「已取走」，不回報要等 30～40 分鐘才逾時，
-/// 所以有請求就明確回報「不能」，手機那邊馬上看到白話原因。更新請求由 `self_update::Agent` 處理（#2863）
 pub async fn refuse_remote_requests(r: &Relay) {
-    if r.take_setup_request().is_some() {
-        r.report_setup_result(false, HEADLESS_NO_SETUP, None).await;
+    if let Some(ask) = r.take_setup_request() {
+        let why = if ask.mode == LOGIN_WINDOW_MODE { LOGIN_WINDOW_UNAVAILABLE } else { HEADLESS_NO_SETUP };
+        r.report_setup_result(false, why, None).await;
     }
 }
 
-/// 無視窗版啟動在線回報（run 與 run_inbox 都呼叫）；停止時對回傳的把手 abort。
-/// 每次回報後先讓 `on_report` 做事（接更新請求），再回掉安裝請求
 pub fn spawn_headless<F, Fut>(r: std::sync::Arc<Relay>, mut on_report: F) -> crate::rt::JoinHandle<()>
 where
     F: FnMut() -> Fut + Send + 'static,
@@ -186,5 +185,17 @@ mod tests {
         assert!(no_english(HEADLESS_NO_SETUP));
         drop(s);
         assert!(r.take_setup_request().is_none(), "請求已被取走，不重複回報");
+    }
+
+    #[tokio::test]
+    async fn _6602_無視窗版_要求開登入視窗_回到那台登入_不叫人登入_asn() {
+        let (url, seen) = fake_server(200);
+        let r = Relay::new(url, "k".into(), "H".into(), "H-ASN".into());
+        *r.setup_requested.lock().unwrap() = Some(SetupAsk { by: "u".into(), kind: "pi".into(), device: None, mode: LOGIN_WINDOW_MODE.into() });
+        refuse_remote_requests(&r).await;
+        let s = seen.lock().unwrap();
+        assert_eq!(s.len(), 1);
+        assert!(s[0].contains(r#""ok":false"#) && s[0].contains(LOGIN_WINDOW_UNAVAILABLE), "{}", s[0]);
+        assert!(!s[0].contains(HEADLESS_NO_SETUP));
     }
 }
