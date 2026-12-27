@@ -200,7 +200,7 @@ test('#4409 對話頁：停在對話頁時照定時查詢的出口每隔一段�
   const k = list.seen.length
   list.advance(ROOM_POLL_MS)
   await list.app.poll.tick()
-  assert.equal(list.seen.length, k, '在清單頁不輪詢')
+  assert.deepEqual(actions(list).slice(k), ['room_list'], '在清單頁只讀清單')
 })
 
 test('#4409 對話頁：清單讀不到時群組網址停在清單給重試，不當成被移出', async () => {
