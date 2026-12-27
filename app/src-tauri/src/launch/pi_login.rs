@@ -17,8 +17,8 @@ const FOLDER: &str = "pi-login";
 type Open<'a> = &'a dyn Fn(&str, &str, &[String], &Path, &[(String, String)]) -> Result<PiOpened, String>;
 
 fn open_with(config: &LaunchConfig, ext: ExtState, asn_home: &Path, open: Open) -> Result<Value, String> {
-    if !config.profiles.get("pi").is_some_and(|p| !p.disabled) {
-        return Err(super::pi_setup::NO_PI_MSG.into());
+    if let Some(why) = config.profiles.get("pi").ok_or(super::pi_setup::NO_PI_MSG)?.why_disabled() {
+        return Err(why);
     }
     if ext == ExtState::Missing {
         return Err(NO_EXT.into());

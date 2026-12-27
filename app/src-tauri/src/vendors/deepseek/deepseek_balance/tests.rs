@@ -139,3 +139,22 @@ fn _1917_讀到一半被移除或換掉_遲到的結果不算() {
     desk.settle(late, Ok(parse(&documented(), NOW).unwrap()), NOW);
     assert_eq!(desk.view(NOW)["balance"], Value::Null);
 }
+
+#[tokio::test]
+async fn _1917_核對金鑰的途中按了移除_金鑰和餘額都不寫回去() {
+    let (s, vault, last) = (site(200, documented()), Drawer(StdMutex::new(Some("sk-old".into()))), Mutex::default());
+    let desk = Desk { vault: &vault, url: &s.url, last: &last };
+    let answer_held = s.page.lock().unwrap();
+    let remove_midway = async {
+        while s.seen.lock().unwrap().is_empty() {
+            tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+        }
+        desk.forget();
+        drop(answer_held);
+    };
+    let (saved, ()) = tokio::join!(desk.save(KEY, NOW), remove_midway);
+    assert_eq!((saved, vault.read()), (Err(NOT_SAVED), None));
+    assert_eq!(desk.view(NOW), json!({ "supported": true, "has_key": false, "balance": null, "failure": null }));
+    desk.save(KEY, NOW).await.unwrap();
+    assert_eq!(vault.read().as_deref(), Some(KEY), "之後再加照常存得進去");
+}
