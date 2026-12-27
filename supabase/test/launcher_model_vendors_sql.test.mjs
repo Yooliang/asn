@@ -39,6 +39,8 @@ test('#1917 實跑：哪幾家能選型號存得下、讀得回；舊電腦沒�
   assert.deepEqual((await saved({ launch_model_vendors: [] })).launch_model_vendors, [])
   for (const launch_model_vendors of [undefined, null, 'grok', { a: 1 }]) assert.equal('launch_model_vendors' in await saved({ launch_model_vendors }), false)
   assert.equal((await saved(sent)).launch_model, true)
+  const own = { profiles: [{ id: 'minimax', label: 'MiniMax', engine: 'minimax', mode: 'background', login: 'out' }] }
+  assert.deepEqual((await saved(sanitizeLauncher({ ...base, ...own }))).profiles, own.profiles)
   await db.exec(down)
   assert.equal('launch_model_vendors' in await saved(sent), false)
 })

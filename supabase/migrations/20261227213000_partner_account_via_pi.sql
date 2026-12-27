@@ -33,7 +33,6 @@ begin
     v_engine := case when position('/' in v_model) > 0 then
       case split_part(v_model, '/', 1)
         when 'openai-codex' then 'codex'
-        when 'xai' then 'grok'
         when 'minimax' then 'minimax'
         when 'minimax-cn' then 'minimax'
       end end;

@@ -1,5 +1,5 @@
 {
-  "version": 7,
+  "version": 8,
   "vendors": [
     "claude",
     "codex",
@@ -17,7 +17,7 @@
   "statuses": {
     "done": "能用",
     "partial": "部分能用",
-    "ready": "寫好了，還沒進主線",
+    "ready": "寫好了，還用不到",
     "todo": "還沒做",
     "cannot": "這一家做不到",
     "na": "這種開法用不到"
