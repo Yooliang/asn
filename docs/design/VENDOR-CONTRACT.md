@@ -50,6 +50,31 @@ pi 和雲端範本不算廠商。但換班、詳情、重開後自己回來這�
 - 只有「看它的終端畫面」這一項算不適用。等你回答、替你回答、打「/」指令、改名、關閉、叫回來、換班、停下這一輪、詳情，都不靠畫面，沒做就寫 `todo`，不能寫 `na`。測試會擋。
 - 引擎名就用廠商代號 `deepseek`、`minimax`；經 pi 的還是 `pi`，不會混。
 
+## 自己的程式和 pi 都裝了，開新夥伴用哪一種
+
+只有 DeepSeek、MiniMax 會碰到。畫面照舊一家一列，不給使用者選開法。由上往下，第一個符合的就用：
+
+| 順序 | 那台電腦的情況 | 開法 |
+|---|---|---|
+| 1 | pi 裝了，而且這一家在 pi 裡登入了 | 經 pi，跟現在一樣 |
+| 2 | 自己的程式裝了，確定登入了 | 用自己的程式 |
+| 3 | 沒裝 pi，自己的程式裝了，看不出有沒有登入 | 用自己的程式；開的時候才知道沒登入，就照實說並帶去登入 |
+| 4 | 沒裝 pi，自己的程式裝了，確定沒登入 | 不開，標「尚未登入」，帶去登入自己的程式 |
+| 5 | 其他 | 照現在經 pi 的說明走（沒裝、沒登入） |
+
+- 自己的程式要在狀態表的 `open` 寫好了，第 2～4 列才算數；還沒寫好之前一律經 pi。
+- 別台電腦照那台回報的判斷。舊版沒回報自己的程式，就當沒裝。
+- 只管開新的。已經有的夥伴叫回來、換班，都用它原本那一種。
+- 寫成一支共用的判斷，放在 `app/ui/lib/launch/auto-run.mjs`，手機、電腦、網頁同一份；DeepSeek 那條寫，MiniMax 直接用。上表每一列都要有測試。
+
+為什麼先 pi：
+
+- #2354（擁有者 2026-11-26 要拿掉「運行」選項）的表寫明 DeepSeek、MiniMax 經 pi 開在 ASN 終端，比 #931 晚，也直接講這兩家。
+- #931 在 2026-11-07 記下的決定是「預設改為 asn終端（原生 cli）」。「終端、背景、pi」這個順序是程式裡照它寫的，單上沒有這樣一句；當時也還不知道這兩家有自己的程式。
+- 兩種開法登入的可能是不同帳號或金鑰，自動換會換掉扣誰的錢；DeepSeek 換過去還會沒有終端畫面。原本好好的人不能被悄悄換掉。
+
+要改成自己的程式優先，等它在真機上收發信都試過，再問擁有者。
+
 ## 走 ACP 的共用能力
 
 Gemini、Grok、DeepSeek、MiniMax 都走同一個 ACP 引擎。下面三件做在共用的檔裡，看程式自己宣告會什麼來決定，不看是哪一家，各家不要另補一份：
@@ -60,7 +85,7 @@ Gemini、Grok、DeepSeek、MiniMax 都走同一個 ACP 引擎。下面三件做�
 | 換型號 | 開場回應裡有 `models` 就照現在用 `session/set_model`（Grok 兩種都給，走這條才不會改到它原本的行為）。沒有 `models`、但 `configOptions` 有型號那一項（`category` 是 `model`，沒寫 `category` 才看 `id` 是 `model`）就用 `session/set_config_option` | DeepSeek 那條，`acp/options.rs` 的 `ModelOption`、`switch_model` |
 | 思考強度 | 在 `configOptions` 裡找 `category` 是 `thought_level` 的那一項，沒寫才看 `id` 是 `reasoning_effort` | Grok 那條，在已經寫好的 `acp_effort.rs` 補上看 `category` |
 
-目前確定非補不可的只有 DeepSeek 的 `dsh`，所以前兩件由那條寫。第十二路實際連過 `mcode` 0.9.2（接假模型）：`session/load` 就接得上，不必等這兩件；`session/set_model` 換不換得動還沒確認。沒登入時開對話會回「Authentication required」，可以拿來判斷沒登入。
+目前確定非補不可的只有 DeepSeek 的 `dsh`，所以前兩件由那條寫。第十二路實際連過 `mcode` 0.9.2（接假模型）：`session/load` 就接得上，不必等這兩件；換型號用 `session/set_model` 就換得動。沒登入有兩種說法，兩種都要認：開對話時回「Authentication required」；換到 MiniMax 的型號再送信時回「managed OAuth bearer is not synced」。
 
 - 用 `session/set_config_option` 換完，以回應裡的 `currentValue` 為準，不照送出去的算成功；可以選的清單也用回應裡的更新，換了型號清單可能會變。
 - Gemini、Grok 原本的行為不能變，兩條都要留著現有的測試。
