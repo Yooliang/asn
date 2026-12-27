@@ -10,7 +10,7 @@ import { createInviteHold } from '../../lib/rooms/invite-hold.mjs'
 import { createSendAttachTo } from '../../lib/photo/attach-send.mjs'
 import { LEFT_CLOSED_TEXT, createLeftWatch } from '../../lib/photo/attach-left.mjs'
 import { copyText, memberFriendId } from '../../lib/rooms/groups.mjs'
-import { isRoomChat, roomIdOf } from '../../lib/mobile/mobile-rooms.mjs'
+import { isRoomChat, roomIdOf, totalUnreadWithRooms } from '../../lib/mobile/mobile-rooms.mjs'
 import { androidBridge } from '../../shells/android-bridge.mjs'
 import { bindShellEvents } from '../../lib/mobile/shell-events.mjs'
 import { speakerFor } from '../../lib/mobile/mobile-speak.mjs'
@@ -55,7 +55,7 @@ import { dimsToSave } from '../../lib/roster/dims.mjs'
 import { keepsVoiceCfg, normalizeCfg, shouldAutoSpeak } from '../../lib/voice/voice-prefs.mjs'
 import { computed, reactive, ref, watch } from './boot.mjs'
 import {
-  SOUNDS, wakeSounds, autoAddClaude, autoCheck, browserNotify, chatPins, closeTo, devPrefs, frame, info, me, meStore, notifyPrefs,
+  SOUNDS, wakeSounds, autoAddClaude, autoCheck, browserNotify, chatPins, chatPinsOwner, closeTo, devPrefs, frame, info, listPace, me, meStore, notifyPrefs, projectOrder, projects, projectsOwner,
   nowPlaying, saveHealth, savedMe, showNowPlaying, skin, tabTitleBase, uiScale
 } from './startup-prefs.mjs'
 import {
@@ -161,7 +161,11 @@ export const groupFlow = createGroupFlow({
   getRoom: rid => hub.raw(rid),
   logOf: f => core.viewOf(f.id),
   web: isWeb,
+  hasRoom: rid => hub.raw(rid) !== null,
+  spot: () => `${narrowColumn()}|${ui.active}`,
+  watching: () => document.hasFocus(),
 })
+watch(() => hub.raw(groupFlow.state.made?.id), () => groupFlow.syncMade())
 watch(() => [hub.raw(groupFlow.state.roomId), friends.value], () => groupFlow.syncManage())
 const inviteHold = createInviteHold({
   reactive, isMain: () => true,
@@ -444,17 +448,17 @@ async function barPaneShown() {
 export const bellTaps = []
 core.on('relay-bell', p => { const j = bellJobs(p); if (j.mail) void core.pull('bell', p?.mail ?? null); if (j.roster) core.refreshRosterSoon(); roomBells.ring(p); if (j.rest) { refreshLaunchersOnBell(); for (const tap of bellTaps) tap() } })
 core.on('relay-presence', p => core.setPresence(p))
-core.on('relay-pace', p => core.paced.setPace(p))
+core.on('relay-pace', p => { core.paced.setPace(p); listPace.set(p) })
 core.on('window-spool', () => void core.pull('spool'))
 window.addEventListener('focus', () => core.refreshRosterSoon())
 core.on('asn:open', c => void openChat(c.cid))
 await core.ready()
 
-watch([me, chatPins, showNowPlaying, notifyPrefs, skin, frame, uiScale, closeTo, autoAddClaude, autoCheck, dims, devPrefs, () => ui.mode, () => ui.dpMode, () => ui.bubble, () => ui.toolbar, () => ui.collapsed, () => ui.pinnedChat, sizes, () => ui.tabs, () => ui.active, () => ui.panel, () => sess.wins, () => sess.panelWins, () => sess.ready], () => { sync(); saveMe() }, { deep: true })
-export const saveMe = trailingThrottle(() => { const { nick, ...rest } = me; const f = { ...deviceFieldsToSave(devPrefs), chatPins: chatPins.value, me: rest, showNowPlaying: showNowPlaying.value, notify: notifyPrefs.value, skin: skin.value, frame: frame.value, uiScale: uiScale.value, closeTo: closeTo.value, autoAddClaude: autoAddClaude.value, autoUpdate: autoCheck.value, ...dimsToSave(dims), winMode: ui.mode, dpMode: ui.dpMode, bubble: ui.bubble, toolbar: ui.toolbar, dpCollapsed: ui.collapsed, pinnedChat: ui.pinnedChat, splitSize: sizes.split, mergedSize: sizes.merged, guideSize: sizes.guide, settingSize: sizes.setting, session: sess.ready ? currentSession() : sess.saved }; void patchWithFallback(meStore, f, () => ({ ...savedMe, ...f })).catch(e => console.warn('[ASN] 設定沒存成', e?.message ?? e)) }, 600)
+watch([me, chatPins, chatPinsOwner, projects, projectsOwner, projectOrder, showNowPlaying, notifyPrefs, skin, frame, uiScale, closeTo, autoAddClaude, autoCheck, dims, devPrefs, () => ui.mode, () => ui.dpMode, () => ui.bubble, () => ui.toolbar, () => ui.collapsed, () => ui.pinnedChat, sizes, () => ui.tabs, () => ui.active, () => ui.panel, () => sess.wins, () => sess.panelWins, () => sess.ready], () => { sync(); saveMe() }, { deep: true })
+export const saveMe = trailingThrottle(() => { const { nick, ...rest } = me; const f = { ...deviceFieldsToSave(devPrefs), chatPins: chatPins.value, chatPinsOwner: chatPinsOwner.value, projects: projects.value, projectsOwner: projectsOwner.value, projectOrder: projectOrder.value, me: rest, showNowPlaying: showNowPlaying.value, notify: notifyPrefs.value, skin: skin.value, frame: frame.value, uiScale: uiScale.value, closeTo: closeTo.value, autoAddClaude: autoAddClaude.value, autoUpdate: autoCheck.value, ...dimsToSave(dims), winMode: ui.mode, dpMode: ui.dpMode, bubble: ui.bubble, toolbar: ui.toolbar, dpCollapsed: ui.collapsed, pinnedChat: ui.pinnedChat, splitSize: sizes.split, mergedSize: sizes.merged, guideSize: sizes.guide, settingSize: sizes.setting, session: sess.ready ? currentSession() : sess.saved }; void patchWithFallback(meStore, f, () => ({ ...savedMe, ...f })).catch(e => console.warn('[ASN] 設定沒存成', e?.message ?? e)) }, 600)
 saveHealth.saveAgain('me', () => saveMe())
-addEventListener('pagehide', () => saveMe.flush())
-watch(() => totalUnread(friends.value), n => { if (caps.tray) void trayApi.setUnread(n).catch(() => {}); else document.title = unreadTitle(tabTitleBase, n) }, { immediate: true })
+addEventListener('pagehide', () => { saveHealth.saveAll(); saveMe.flush() })
+watch(() => (caps.tray ? totalUnread(friends.value) : totalUnreadWithRooms(totalUnread(friends.value), hub.st.rooms)), n => { if (caps.tray) void trayApi.setUnread(n).catch(() => {}); else document.title = unreadTitle(tabTitleBase, n) }, { immediate: true })
 watch(() => [me.status, me.psm], () => { void trayApi.setPresence(me.status, me.psm ?? '').catch(() => {}) }, { immediate: true })
 watchNowPlaying(core.hub, { isOn: () => showNowPlaying.value, setText: t => { nowPlaying.value = t } })
 watch(showNowPlaying, on => {
