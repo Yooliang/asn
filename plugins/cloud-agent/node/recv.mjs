@@ -1,5 +1,6 @@
-import { api, appendDurable, cfg, ensureDir, lock, makeLog, forgetAnonKey, need, postOnce, publicAnonKey, readJsonl, recordOf, writeAtomic, Fail } from './lib.mjs'
+import { api, appendDurable, cfg, ensureDir, env, lock, makeLog, forgetAnonKey, need, postOnce, publicAnonKey, readJsonl, recordOf, writeAtomic, Fail } from './lib.mjs'
 import { takeOps } from './ops.mjs'
+import { takeAnswers } from './asking.mjs'
 import { limitNotice, limitNow, reportOf, rosterFields, usageRow } from './report-data.mjs'
 import crypto from 'node:crypto'
 import fs from 'node:fs'
@@ -130,7 +131,8 @@ function bellScope(m) {
   const inner = m.payload?.payload
   const kind = inner && typeof inner === 'object' ? inner.kind : undefined
   if (kind === 'room') return 'rooms'
-  if (kind === 'perm_req' || kind === 'term_req' || kind === 'fp_show' || kind === 'roster') return null
+  if (kind === 'perm_req') { void takeAnswers().catch(e => log(`perm_req_take failed: ${e.message}`)); return null }
+  if (kind === 'term_req' || kind === 'fp_show' || kind === 'roster') return null
   if (kind === 'report' && typeof inner.node === 'string') return null
   return 'full'
 }
@@ -175,6 +177,7 @@ async function roster(change) {
   }
   await register(agents)
   await syncUsage(agents)
+  await syncQuota()
 }
 
 let heldUntil
@@ -203,6 +206,22 @@ async function syncUsage(agents) {
     if (!usageWarned) log(`usage report failed: ${e.message}（用量回報失敗不擋收信，下一輪再試）`)
     usageWarned = true
   }
+}
+
+const QUOTA_EVERY_MS = 5 * 60_000
+let quotaSent = '', quotaAt = 0
+async function syncQuota() {
+  const vendor = env('CLOUD_VENDOR'), email = env('CLOUD_ACCOUNT')
+  const latest = cfg.names.flatMap(name => reportOf(name).quota ?? []).sort((a, b) => Date.parse(b.read_at) - Date.parse(a.read_at))
+  const windows = [...new Map(latest.reverse().map(({ window, ...left }) => [window, { name: window, ...left }])).values()].sort((a, b) => (a.name < b.name ? -1 : 1))
+  const mark = JSON.stringify(windows.map(({ read_at, ...left }) => left))
+  if (!vendor || !email || !windows.length || mark === quotaSent || Date.now() - quotaAt < QUOTA_EVERY_MS) return
+  quotaAt = Date.now()
+  try {
+    const r = await api('acct_report', { method: 'POST', body: { accounts: [{ vendor, email, current: true, windows }] } })
+    if (r.dropped?.length) throw new Error('帳號格式不對')
+    quotaSent = mark
+  } catch (e) { log(`quota report failed: ${e.message}（額度回報失敗不擋收信，五分鐘後再試）`) }
 }
 
 const partnerFile = path.join(cfg.home, 'partner.json')

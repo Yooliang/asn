@@ -6,6 +6,8 @@ import { AsnCore } from '../../ui/lib/core/core.mjs'
 import { MENU_SURFACES, buildPartnerMenu } from '../../ui/lib/partner/partner-menu.mjs'
 import { REASON, infoRows, menuItems, opFormError } from '../../ui/lib/partner/partner-ops.mjs'
 import { buildFriends } from '../../ui/lib/roster/roster.mjs'
+import { boxView } from '../../ui/lib/notice/ask-box.mjs'
+import { optionsView } from '../../ui/lib/notice/perm-ask.mjs'
 import { PID } from '../fake-relay.mjs'
 import { memStore } from '../helpers.mjs'
 
@@ -70,4 +72,24 @@ test('傳「/」指令給雲端夥伴：不送出、留著讓人改，並說原�
   assert.equal((await core.send(desk.id, '/compact', { keep: true })).ok, true)
   assert.deepEqual(sent, ['請整理一下對話', '/compact'])
   core.stop?.()
+})
+
+test('詳情的「引擎」：各家經雲端進來都寫正式名稱，不認得的不留小寫', () => {
+  const engineOf = engine => infoRows({ kind: 'cloud', engine }, friendOf(engine)).find(x => x.label === '引擎').value
+  const want = { claude: 'Claude', codex: 'Codex', gemini: 'Gemini', grok: 'Grok', muse: 'Muse', deepseek: 'DeepSeek', minimax: 'MiniMax', pi: 'Pi', agent: '其他', newone: 'Newone' }
+  assert.deepEqual(Object.fromEntries(Object.keys(want).map(e => [e, engineOf(e)])), want)
+})
+
+test('詳情列得出正在跑的子代理；沒有就不列這一列', () => {
+  const row = subagents => infoRows({ kind: 'cloud', engine: 'claude', subagents }, friendOf('claude')).find(x => x.label === '子代理')?.value
+  assert.equal(row([{ id: 'a', kind: 'Explore', description: '查程式' }, { id: 'b', kind: 'Plan', description: '' }, { id: 'c' }]), '3 個在跑：查程式、Plan、沒有寫在做什麼')
+  for (const none of [undefined, [], 'x', [null]]) assert.equal(row(none), undefined)
+})
+
+test('雲端夥伴在等同意：有請求就在對話裡給按鈕，沒有請求才叫人打字回', () => {
+  const f = friendOf('claude'), full = [{ n: 1, label: '同意這一次', kind: 'allow_once' }, { n: 2, label: '拒絕', kind: 'deny' }]
+  const cur = { full, options: [], risk: { codes: [], uncertain: true } }
+  assert.equal(boxView({ friend: { ...f, awaiting: true, cloudNode: true }, ask: { cur } }).mode, 'choose')
+  assert.equal(boxView({ friend: { ...f, awaiting: true, cloudNode: true } }).mode, 'reply')
+  assert.deepEqual(optionsView(cur).map(o => [o.n, o.hold]), [[1, true], [2, false]], '看不出風險時同意要按住')
 })

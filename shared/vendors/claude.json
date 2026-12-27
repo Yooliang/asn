@@ -15,8 +15,8 @@
           "status": "done"
         },
         "phone-login": {
-          "status": "partial",
-          "why": "部分情況走不完",
+          "status": "ready",
+          "why": "寫好了，還沒進主線",
           "issues": [
             8247
           ]
@@ -137,8 +137,8 @@
     "pi": {
       "items": {
         "login": {
-          "status": "partial",
-          "why": "打得開 pi，但要自己輸入登入指令",
+          "status": "ready",
+          "why": "打開 pi 並打好登入指令，寫好了，還沒進主線",
           "issues": [
             6764
           ]
@@ -180,7 +180,7 @@
         },
         "quota": {
           "status": "partial",
-          "why": "要代理自己送數字上來"
+          "why": "有終端的 Claude Code 會自動回報，寫好了，還沒進主線；沒有終端的雲端讀不到數字"
         },
         "limit-told": {
           "status": "ready",

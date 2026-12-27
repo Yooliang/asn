@@ -1,7 +1,9 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { cfg, env, makeLog, nameOf } from './lib.mjs'
-import { noteLimit, noteOk, noteUsage } from './report-data.mjs'
+import { noteLimit, noteOk, noteQuota, noteUsage } from './report-data.mjs'
+import { endAgent, endTurn, startAgent, startTurn } from './doing.mjs'
+import { askOwner } from './asking.mjs'
 
 const log = makeLog(path.join(cfg.home, 'hook.log'))
 const sleep = ms => new Promise(r => setTimeout(r, ms))
@@ -50,8 +52,49 @@ async function resetAt(file, prompt) {
   return NaN
 }
 
+const ONCE = [{ label: '同意這一次', kind: 'allow_once' }, { label: '拒絕', kind: 'deny' }]
+const allow = input => ({ behavior: 'allow', ...(input ? { updatedInput: input } : {}) })
+const DENIED = { behavior: 'deny', message: '主人在 ASN 按了拒絕。不要換別的方法做同一件事，先問清楚。' }
+const inputText = input => Object.entries(input ?? {}).map(([k, v]) => `${k}：${typeof v === 'string' ? v : JSON.stringify(v, null, 2)}`).join('\n')
+
+async function answerQuestions(name, input) {
+  const answers = {}
+  for (const q of input.questions ?? []) {
+    if (q.multiSelect || !q.options?.length || q.options.length > 8) return null
+    const text = [q.question, ...q.options.filter(o => o.description).map(o => `・${o.label}：${o.description}`)].join('\n')
+    const i = await askOwner(name, { text, options: [...q.options.map(o => ({ label: o.label })), { label: '都不是，我自己打字回' }] })
+    if (i === null || i === q.options.length) return null
+    answers[q.question] = q.options[i].label
+  }
+  return Object.keys(answers).length ? allow({ ...input, answers }) : null
+}
+
+async function decide(name, h) {
+  const input = h.tool_input ?? {}, tool = h.tool_name
+  if (tool === 'AskUserQuestion') return await answerQuestions(name, input)
+  const plan = tool === 'ExitPlanMode'
+  const text = plan ? `想照這份計畫開始做：\n${input.plan ?? ''}` : `想用 ${tool}\n${inputText(input)}`
+  const i = await askOwner(name, { text, options: ONCE })
+  return i === null ? null : i === 0 ? allow(plan ? input : null) : DENIED
+}
+
+function quotaFrom(limits) {
+  const pick = (window, key) => { const w = limits[key]; return Number.isFinite(w?.used_percentage) ? [{ window, used: w.used_percentage, until: Number(w.resets_at) * 1000 }] : [] }
+  return [...pick('five_hour', 'five_hour'), ...pick('weekly', 'seven_day')]
+}
+
 async function onHook(h, name) {
   const event = h.hook_event_name
+  if (!event && h.rate_limits) { noteQuota(name, quotaFrom(h.rate_limits)); return }
+  if (event === 'UserPromptSubmit') { startTurn(name, { transcript: h.transcript_path, prompt: h.prompt_id }); return }
+  if (event === 'SubagentStart') { startAgent(name, { id: h.agent_id, kind: h.agent_type, transcript: h.transcript_path }); return }
+  if (event === 'SubagentStop') { endAgent(name, h.agent_id); return }
+  if (event === 'PermissionRequest') {
+    const decision = await decide(name, h).catch(e => { log(`ask failed: ${e.message}`); return null })
+    if (decision) process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: event, decision } }))
+    return
+  }
+  if (event === 'Stop' || event === 'StopFailure') endTurn(name, { prompt: h.prompt_id, background: h.background_tasks })
   const file = String(h.transcript_path ?? '')
   if (event === 'Stop') {
     const usage = usageFrom(file)

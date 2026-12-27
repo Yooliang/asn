@@ -85,8 +85,8 @@
       "status": "done"
     },
     "answer": {
-      "status": "partial",
-      "why": "只能回信，平台自己的確認框看不到"
+      "status": "ready",
+      "why": "Claude 會自動問，別家用 ask.mjs 問；寫好了，還沒進主線"
     },
     "terminal": {
       "status": "na",
@@ -97,12 +97,12 @@
       "why": "寫好了，還沒進主線"
     },
     "subagents": {
-      "status": "partial",
-      "why": "只看得到它自己報的件數"
+      "status": "ready",
+      "why": "在詳情裡看；Claude 會自動填，別家只有件數；寫好了，還沒進主線"
     },
     "stuck": {
-      "status": "todo",
-      "why": "拿不到「最近有進度」的時間"
+      "status": "ready",
+      "why": "Claude 會自動判斷；寫好了，還沒進主線"
     },
     "context": {
       "status": "ready",

@@ -43,14 +43,16 @@ test('#6559 名單灰字、名牌、手機標題都從對照表拿得到字；�
   assert.notEqual(s.note, s.hint)
 })
 
-test('#6559 字只放一份：名稱與說明在畫面程式裡只出現在 partner-status.mjs', () => {
+test('#6559 字只放一份：名稱與說明在字串表，畫面程式裡只有 partner-status.mjs 拿來用', () => {
   const s = SCREEN_STATUS.maybe_stuck
   const files = walk(UI).filter(f => /\.(mjs|js|html)$/.test(f))
   assert.ok(files.length > 100, `只掃到 ${files.length} 個檔`)
   for (const text of [s.label, s.hint]) {
     const hits = files.filter(f => fs.readFileSync(f, 'utf8').includes(text)).map(f => path.relative(UI, f).replaceAll('\\', '/'))
-    assert.deepEqual(hits, ['lib/partner/partner-status.mjs'], text)
+    assert.deepEqual(hits, ['lib/i18n/catalog.mjs'], text)
   }
+  const users = files.filter(f => fs.readFileSync(f, 'utf8').includes("t('partner.maybe_stuck")).map(f => path.relative(UI, f).replaceAll('\\', '/'))
+  assert.deepEqual(users, ['lib/partner/partner-status.mjs'])
 })
 
 test('#6559 屬性：設備算在線、不發「已經登入」、挑夥伴進群組時排在線上與忙碌後面、離線前面', () => {

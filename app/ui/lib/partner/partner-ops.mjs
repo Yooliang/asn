@@ -9,6 +9,7 @@ import { formatTokenCount } from '../usage/usage-format.mjs'
 import { displayDeviceName } from '../device/device-known.mjs'
 import { isValidModelId } from '../launch/model-id.mjs'
 import { t } from '../i18n/t.mjs'
+import { engineLabel } from '../roster/tabs.mjs'
 
 export const OPS = ['info', 'rename', 'model', 'close', 'handover', 'resume', 'restart', 'remove']
 export const ONLINE_OPS = ['info', 'rename', 'model', 'close', 'handover']
@@ -512,7 +513,7 @@ function progressOf(row, { op = row?.op, sentAt = 0, now = Date.now() } = {}) {
 
 // ---------- 詳情 ----------
 
-const ENGINE_TEXT = { claude: 'Claude', codex: 'Codex', gemini: 'Gemini', pi: 'Pi' }
+const engineText = e => engineLabel(e === 'agent' || e === 'cloud' ? 'other' : short(e, 40))
 const STATUS_TEXT = DETAIL_TEXT   // 狀態字來自 partner-status.mjs 的唯一對照表
 const pad = n => String(n).padStart(2, '0')
 function timeText(v) {
@@ -556,6 +557,11 @@ export function claudeModText(mod, loaded = null) {
   }
 }
 
+function subagentText(list) {
+  const rows = Array.isArray(list) ? list.filter(a => a && typeof a === 'object').map(a => short(String(a.description || a.kind || '').trim(), 60)) : []
+  return rows.length ? t('partner.subagents_running', { count: rows.length, list: rows.map(x => x || t('partner.subagent_unnamed')).join('、') }) : ''
+}
+
 // 詳情結果 → 中文標籤列 [{ label, value }]；沒有的欄位不列。外殼只列程式名稱，不列命令列參數
 // friend＝名單上的這位（帶 deviceMod 與 modLoaded；舊後台沒有就維持原本的「ASN 外掛」一列）
 export function infoRows(result, friend = null) {
@@ -567,7 +573,7 @@ export function infoRows(result, friend = null) {
   const model = pick(r, 'model')
   add('模型', model != null ? short(model, 80) : '')
   const engine = pick(r, 'engine')
-  add('引擎', engine != null ? (ENGINE_TEXT[String(engine).toLowerCase()] ?? short(engine, 40)) : '')
+  add('引擎', engine != null ? engineText(String(engine).trim().toLowerCase()) : '')
   const cwd = pick(r, 'cwd', 'workdir', 'work_dir')
   const unread = partnerEngine(friend) === 'cloud' ? t('partner.cloud_unread') : ''
   add('工作資料夾', cwd != null ? short(cwd, 260) : unread)
@@ -575,6 +581,7 @@ export function infoRows(result, friend = null) {
   const st = pick(r, 'status', 'state')
   add('狀態', st != null ? (STATUS_TEXT[String(st).toLowerCase()] ?? (hasCjk(String(st)) ? short(st, 40) : '')) : '')
   const by = pick(r, 'opened_by', 'origin', 'launched_by')
+  add(t('partner.subagents'), subagentText(r.subagents))
   const byAsn = typeof r.by_asn === 'boolean' ? r.by_asn : by != null ? /^asn$/i.test(String(by)) : null
   if (byAsn != null) add('開啟方式', byAsn ? 'ASN 開的' : '自己開的')
   // 終端狀態：和聊天頁上排第 2 格同一份（已接上／暫時接不回／確定不在），不會一邊說 ASN 開的、一邊叫人重開

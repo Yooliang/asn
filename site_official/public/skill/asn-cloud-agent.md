@@ -392,7 +392,7 @@ POST ?action=partner_op_result
 ```
 
 - 主人按下去會敲門鈴；取走就算你接了，一定要回結果。2 分鐘內沒取走就過期。
-- **詳情**：`result` 給 `engine`、`model`、`cwd`、`started_at`、`status`、`context`。讀不到的欄位不要送，不要猜。`cwd` 和 `started_at` 來自 `report.json`（4.8.1），Claude Code 的掛勾會自己填。
+- **詳情**：`result` 給 `engine`、`model`、`cwd`、`started_at`、`status`、`context`、`subagents`（正在跑的子代理，每一件 `{id, kind, description, started_at}`）。讀不到的欄位不要送，不要猜。`cwd` 和 `started_at` 來自 `report.json`（4.8.1），Claude Code 的掛勾會自己填。
 - **改名**：用原本的 `partner_id` 配新名字送 `partner_sync`，收下了才算成功；接著送一次 `roster`，那一位帶 `renamed_from`，群組裡的名字也會跟著改。沒收下就回 `failed`，名字不動；ASN 沒回應就回 `unconfirmed`。
 - 其他動作（關閉、換模型）你沒有視窗可以做，回 `failed` 並說明。
 
@@ -495,6 +495,9 @@ $HOME_DIR/
   report.mjs       記下自己的型號、用量，以及額度用完或登入失效（4.8.1）
   report-data.mjs  report.mjs、claude-hook.mjs、recv.mjs、watch.mjs 共用的讀寫（4.8.1）
   ops.mjs          主人從 ASN 看詳情、改名時，由 recv.mjs 叫它處理（2.7.3）
+  doing.mjs        正在做的這一輪與子代理（4.8.1）
+  asking.mjs       把要主人同意的事送到 ASN、等回答（4.8.3）
+  ask.mjs          別家用的：問主人一件事（4.8.3）
   claude-hook.mjs  Claude Code 專用：每一輪結束時自動替你填 report.mjs 那幾項（4.8.1）
   check.mjs        自我檢查（驗收用）
   start.sh         啟動與看守 recv（開機、定時、--loop）
@@ -1129,8 +1132,9 @@ main().catch(e => bye(1, `申請失敗：${e.message}`))
 - `latestVersion = w.latest_version ?? null`：後台給了最新版號，asn_presence 才帶 update_state（2.7.2）
 
 ```js
-import { api, appendDurable, cfg, ensureDir, lock, makeLog, forgetAnonKey, need, postOnce, publicAnonKey, readJsonl, recordOf, writeAtomic, Fail } from './lib.mjs'
+import { api, appendDurable, cfg, ensureDir, env, lock, makeLog, forgetAnonKey, need, postOnce, publicAnonKey, readJsonl, recordOf, writeAtomic, Fail } from './lib.mjs'
 import { takeOps } from './ops.mjs'
+import { takeAnswers } from './asking.mjs'
 import { limitNotice, limitNow, reportOf, rosterFields, usageRow } from './report-data.mjs'
 import crypto from 'node:crypto'
 import fs from 'node:fs'
@@ -1261,7 +1265,8 @@ function bellScope(m) {
   const inner = m.payload?.payload
   const kind = inner && typeof inner === 'object' ? inner.kind : undefined
   if (kind === 'room') return 'rooms'
-  if (kind === 'perm_req' || kind === 'term_req' || kind === 'fp_show' || kind === 'roster') return null
+  if (kind === 'perm_req') { void takeAnswers().catch(e => log(`perm_req_take failed: ${e.message}`)); return null }
+  if (kind === 'term_req' || kind === 'fp_show' || kind === 'roster') return null
   if (kind === 'report' && typeof inner.node === 'string') return null
   return 'full'
 }
@@ -1306,6 +1311,7 @@ async function roster(change) {
   }
   await register(agents)
   await syncUsage(agents)
+  await syncQuota()
 }
 
 let heldUntil
@@ -1334,6 +1340,22 @@ async function syncUsage(agents) {
     if (!usageWarned) log(`usage report failed: ${e.message}（用量回報失敗不擋收信，下一輪再試）`)
     usageWarned = true
   }
+}
+
+const QUOTA_EVERY_MS = 5 * 60_000
+let quotaSent = '', quotaAt = 0
+async function syncQuota() {
+  const vendor = env('CLOUD_VENDOR'), email = env('CLOUD_ACCOUNT')
+  const latest = cfg.names.flatMap(name => reportOf(name).quota ?? []).sort((a, b) => Date.parse(b.read_at) - Date.parse(a.read_at))
+  const windows = [...new Map(latest.reverse().map(({ window, ...left }) => [window, { name: window, ...left }])).values()].sort((a, b) => (a.name < b.name ? -1 : 1))
+  const mark = JSON.stringify(windows.map(({ read_at, ...left }) => left))
+  if (!vendor || !email || !windows.length || mark === quotaSent || Date.now() - quotaAt < QUOTA_EVERY_MS) return
+  quotaAt = Date.now()
+  try {
+    const r = await api('acct_report', { method: 'POST', body: { accounts: [{ vendor, email, current: true, windows }] } })
+    if (r.dropped?.length) throw new Error('帳號格式不對')
+    quotaSent = mark
+  } catch (e) { log(`quota report failed: ${e.message}（額度回報失敗不擋收信，五分鐘後再試）`) }
 }
 
 const partnerFile = path.join(cfg.home, 'partner.json')
@@ -2352,18 +2374,30 @@ ok('門鈴 joined（官網公開設定也讀不到 anon 時改確認最後一行
 - 等你回信的人各收到一則說明，同一次只說一次。
 - 平常則把型號、這段對話用了多少、累積用了多少 token 帶進名單。
 
-**Claude Code：** 在這個環境的 `~/.claude/settings.json` 加下面兩個掛勾，之後每一輪結束會自動填好。原本就有 `hooks` 的要併進去，不要整份蓋掉。`$HOME_DIR` 換成實際路徑；住好幾位時，在 `ASN_CLOUD_NAMES` 後面再加 `ASN_CLOUD_HOOK_NAME=<這個視窗是哪一位>`。
+**Claude Code：** 在這個環境的 `~/.claude/settings.json` 加下面六個掛勾，之後忙不忙、子代理、型號與用量都會自動填好；`PermissionRequest` 那一個會把「要不要同意」送到主人的 ASN（4.8.3）。原本就有 `hooks` 的要併進去，不要整份蓋掉。`$HOME_DIR` 換成實際路徑；住好幾位時，在 `ASN_CLOUD_NAMES` 後面再加 `ASN_CLOUD_HOOK_NAME=<這個視窗是哪一位>`。
 
 ```json
 {
   "hooks": {
+    "UserPromptSubmit": [{ "hooks": [{ "type": "command", "command": "f=$(mktemp); cat > \"$f\"; ASN_CLOUD_HOME=$HOME_DIR ASN_CLOUD_NAMES=<名字> nohup node $HOME_DIR/claude-hook.mjs \"$f\" > /dev/null 2>&1 &" }] }],
+    "SubagentStart": [{ "hooks": [{ "type": "command", "command": "f=$(mktemp); cat > \"$f\"; ASN_CLOUD_HOME=$HOME_DIR ASN_CLOUD_NAMES=<名字> nohup node $HOME_DIR/claude-hook.mjs \"$f\" > /dev/null 2>&1 &" }] }],
+    "SubagentStop": [{ "hooks": [{ "type": "command", "command": "f=$(mktemp); cat > \"$f\"; ASN_CLOUD_HOME=$HOME_DIR ASN_CLOUD_NAMES=<名字> nohup node $HOME_DIR/claude-hook.mjs \"$f\" > /dev/null 2>&1 &" }] }],
     "Stop": [{ "hooks": [{ "type": "command", "command": "f=$(mktemp); cat > \"$f\"; ASN_CLOUD_HOME=$HOME_DIR ASN_CLOUD_NAMES=<名字> nohup node $HOME_DIR/claude-hook.mjs \"$f\" > /dev/null 2>&1 &" }] }],
-    "StopFailure": [{ "hooks": [{ "type": "command", "command": "f=$(mktemp); cat > \"$f\"; ASN_CLOUD_HOME=$HOME_DIR ASN_CLOUD_NAMES=<名字> nohup node $HOME_DIR/claude-hook.mjs \"$f\" > /dev/null 2>&1 &" }] }]
+    "StopFailure": [{ "hooks": [{ "type": "command", "command": "f=$(mktemp); cat > \"$f\"; ASN_CLOUD_HOME=$HOME_DIR ASN_CLOUD_NAMES=<名字> nohup node $HOME_DIR/claude-hook.mjs \"$f\" > /dev/null 2>&1 &" }] }],
+    "PermissionRequest": [{ "hooks": [{ "type": "command", "timeout": 620, "command": "set -a; . $HOME_DIR/relay.env; set +a; ASN_CLOUD_HOME=$HOME_DIR ASN_CLOUD_NAMES=<名字> exec node $HOME_DIR/claude-hook.mjs" }] }]
   }
 }
 ```
 
-指令要照上面分成「先存檔、再放背景跑」：`claude -p` 失敗時馬上結束，直接跑 `node claude-hook.mjs` 會來不及寫。型號與上下文上限要 Claude Code 2.1.345 以上才有，舊版只少這兩項。
+前五個指令要照上面分成「先存檔、再放背景跑」：`claude -p` 失敗時馬上結束，直接跑 `node claude-hook.mjs` 會來不及寫。型號與上下文上限要 Claude Code 2.1.345 以上才有，舊版只少這兩項。
+
+**額度剩多少（選用）：** Claude Code 開在終端裡、用 Pro 或 Max 訂閱時，把 `claude-hook.mjs` 也設成狀態列，五小時與每週用掉多少會自動回報到主人的帳號卡：
+
+```json
+{ "statusLine": { "type": "command", "command": "f=$(mktemp); cat > \"$f\"; ASN_CLOUD_HOME=$HOME_DIR ASN_CLOUD_NAMES=<名字> nohup node $HOME_DIR/claude-hook.mjs \"$f\" > /dev/null 2>&1 &" } }
+```
+
+原本就有狀態列的，在原本的指令裡多接這一段。沒有終端的雲端工作階段不會跑狀態列，讀不到就不送。`relay.env` 要有 `ASN_CLOUD_VENDOR` 與 `ASN_CLOUD_ACCOUNT`（`claim.mjs` 申請時帶過就有）。
 
 **別家，或平台沒有掛勾：** 由叫醒你的那支程式、或你自己呼叫：
 
@@ -2371,6 +2405,7 @@ ok('門鈴 joined（官網公開設定也讀不到 anon 時改確認最後一行
 node report.mjs usage --model <型號> --context-used 6500 --context-limit 200000
 node report.mjs usage --session <對話編號> --new 1500 --output 7 --cache-read 5000
 node report.mjs usage --cwd <工作資料夾> --started 2026-12-27T09:00:00+08:00
+node report.mjs quota --five-hour-used 23 --weekly-used 41 --weekly-until 2026-12-30T17:00:00+08:00
 node report.mjs limit --until 2026-12-28T03:00:00+08:00
 node report.mjs limit --login
 node report.mjs ok
@@ -2380,17 +2415,24 @@ node report.mjs ok
 - 不知道什麼時候恢復就不帶 `--until`：當成一小時後再試，對外只說還不知道。
 - 恢復後的第一輪成功了就跑 `ok`。住好幾位時加 `--as <名字>`。
 
-這三支程式原有的說明（程式本身不放註釋，改寫在這裡）：
+**忙很久沒動靜：** 這一輪超過 10 分鐘，對話紀錄和子代理的紀錄都沒有新內容，名單的說明就寫「可能停住了」和最後一次有動靜的時間，一有動靜就收掉。只是提醒，不會自動停止或重送。等主人同意的時候不算。
 
+這幾支程式原有的說明（程式本身不放註釋，改寫在這裡）：
+
+- `noteQuota`：給用掉的百分比，存成剩下的；`recv.mjs` 有變才送、最快五分鐘一次
 - `noteLimit`：重置時間要在現在之後、8 天之內才採信；還沒 `ok` 之前再失敗，算同一次，不重複通知寄件人
 - `startedAt`：對話紀錄第一行的時間，當作這段對話的開始
 - `usageFrom`：同一則回覆在對話紀錄裡會有好幾行，照訊息編號只算一次；上下文用量不含輸出，和 Claude Code 自己的算法一樣；子代理另外算
+- `turnOf`：這一輪開始後最後一次有動靜的時間，看對話紀錄與子代理紀錄的檔案時間；按中斷時 Claude Code 不會叫 `Stop`，所以另外看最後一句是不是中斷；六小時沒動靜就不再當成忙碌
+- `endTurn`：上一輪收尾比較慢時，不會把新開始的一輪收掉；順便照 `background_tasks` 對掉漏收的子代理
+- `agentsOf`：子代理在做什麼，取自 Claude Code 自己寫的 `agent-<編號>.meta.json`
 - `resetAt`：對話紀錄寫得比掛勾慢，最多等 2 秒；只看這一輪的失敗，不拿上一次的重置時間
 
 ```js
 import fs from 'node:fs'
 import path from 'node:path'
 import { cfg, ensureDir, writeAtomic } from './lib.mjs'
+import { isAsking, STALL_MS, turnOf } from './doing.mjs'
 
 export const reportFile = path.join(cfg.home, 'report.json')
 const HOUR_MS = 3_600_000, LONGEST_MS = 8 * 24 * HOUR_MS
@@ -2442,6 +2484,14 @@ export function noteLimit(name, { until, login = false } = {}, now = Date.now())
   })
 }
 
+export function noteQuota(name, windows, now = Date.now()) {
+  const rows = windows.filter(w => Number.isFinite(w.used) && w.used >= 0 && w.used <= 100).map(w => ({
+    window: w.window, left_pct: Math.round(100 - w.used), read_at: new Date(now).toISOString(),
+    ...(Number.isFinite(w.until) && w.until > now ? { resets_at: new Date(w.until).toISOString() } : {}),
+  }))
+  if (rows.length) change(name, old => ({ ...old, quota: rows }))
+}
+
 export function noteOk(name, now = Date.now()) {
   const { limit } = reportOf(name)
   if (limit && !limit.cleared) change(name, old => ({ ...old, limit: { ...old.limit, cleared: Math.min(now, old.limit.until) } }))
@@ -2465,6 +2515,14 @@ export function limitNotice(name, limit, now = Date.now()) {
   return limit.known ? `${name} 額度用完，約 ${clock(limit.until, now)}（台北）重置；信已收到，重置後會處理。` : `${name} 額度用完，還不知道什麼時候恢復；信已收到，恢復後會處理。`
 }
 
+function doingFields(name, now) {
+  if (isAsking(name, now)) return { status: 'waiting', detail: '等你同意或回答' }
+  const turn = turnOf(name, now)
+  if (!turn) return {}
+  if (now - turn.moved <= STALL_MS) return { status: 'busy' }
+  return { status: 'busy', detail: `可能停住了，${clock(turn.moved, now)} 之後沒有新進度`, progress_at: turn.moved, ...(cfg.engine === 'claude' ? { state_source: 'claude-plugin' } : {}) }
+}
+
 export function rosterFields(name, now = Date.now()) {
   const r = reportOf(name), limit = limitNow(name, now)
   const used = r.context_used, size = r.context_limit
@@ -2472,7 +2530,7 @@ export function rosterFields(name, now = Date.now()) {
     ...(r.model ? { model: r.model } : {}),
     ...(used == null ? {} : { context_used: used }),
     ...(used == null || !size ? {} : { context_limit: size, context_pct: Math.min(100, Math.round(used * 100 / size)) }),
-    ...(limit ? { status: limit.login ? 'login-required' : 'quota', detail: limitDetail(limit, now) } : {}),
+    ...(limit ? { status: limit.login ? 'login-required' : 'quota', detail: limitDetail(limit, now) } : doingFields(name, now)),
   }
 }
 
@@ -2485,12 +2543,78 @@ export function usageRow(name, now = Date.now()) {
 ```
 
 ```js
+import fs from 'node:fs'
+import path from 'node:path'
+import { cfg, ensureDir, writeAtomic } from './lib.mjs'
+
+export const STALL_MS = 10 * 60_000
+const FORGET_MS = 6 * 3_600_000
+const INTERRUPTED = '[Request interrupted by user'
+const homeOf = who => path.join(cfg.home, 'doing', encodeURIComponent(who))
+const fileOf = (who, kind) => path.join(homeOf(who), `${kind}.json`)
+const agentFile = (who, id) => fileOf(who, `agent-${encodeURIComponent(id)}`)
+
+const read = file => { try { return JSON.parse(fs.readFileSync(file, 'utf8')) } catch { return null } }
+const drop = file => fs.rmSync(file, { force: true })
+const names = dir => { try { return fs.readdirSync(dir) } catch { return [] } }
+const movedAt = file => { try { return fs.statSync(file).mtimeMs } catch { return 0 } }
+function put(file, data) { ensureDir(path.dirname(file)); writeAtomic(file, JSON.stringify(data)) }
+
+const agentsDir = transcript => path.join(String(transcript).replace(/\.jsonl$/, ''), 'subagents')
+
+export function startTurn(who, { transcript, prompt }, now = Date.now()) { put(fileOf(who, 'turn'), { transcript, prompt, at: now }) }
+export function endTurn(who, { prompt, background } = {}) {
+  const turn = read(fileOf(who, 'turn'))
+  if (!prompt || !turn?.prompt || turn.prompt === prompt) drop(fileOf(who, 'turn'))
+  if (!Array.isArray(background)) return
+  const alive = new Set(background.map(task => agentFile(who, String(task?.id ?? ''))))
+  for (const file of names(homeOf(who)).filter(n => n.startsWith('agent-')).map(n => path.join(homeOf(who), n))) if (!alive.has(file)) drop(file)
+}
+export function startAgent(who, { id, kind, transcript }, now = Date.now()) { put(agentFile(who, id), { id, kind, transcript, at: now }) }
+export const endAgent = (who, id) => drop(agentFile(who, id))
+export const askingStart = (who, now = Date.now()) => put(fileOf(who, 'ask'), { at: now })
+export const askingEnd = who => drop(fileOf(who, 'ask'))
+const ASK_MS = 11 * 60_000
+export const isAsking = (who, now = Date.now()) => now - (read(fileOf(who, 'ask'))?.at ?? 0) < ASK_MS
+export function moveDoing(from, to) { if (fs.existsSync(homeOf(from))) { fs.rmSync(homeOf(to), { recursive: true, force: true }); fs.renameSync(homeOf(from), homeOf(to)) } }
+
+export function agentsOf(who, now = Date.now()) {
+  return names(homeOf(who)).filter(n => n.startsWith('agent-')).flatMap(n => read(path.join(homeOf(who), n)) ?? [])
+    .filter(a => now - Math.max(a.at, movedAt(path.join(agentsDir(a.transcript), `agent-${a.id}.jsonl`))) < FORGET_MS)
+    .sort((a, b) => a.at - b.at)
+    .map(a => ({ id: a.id, kind: a.kind ?? '', description: String(read(path.join(agentsDir(a.transcript), `agent-${a.id}.meta.json`))?.description ?? '').slice(0, 120), started_at: a.at }))
+}
+
+function interrupted(file) {
+  let fd
+  try {
+    fd = fs.openSync(file, 'r')
+    const size = fs.fstatSync(fd).size, tail = Buffer.alloc(Math.min(size, 8192))
+    fs.readSync(fd, tail, 0, tail.length, size - tail.length)
+    const said = tail.toString('utf8').trim().split('\n').findLast(line => /"type":"(user|assistant)"/.test(line))
+    return !!said?.includes(INTERRUPTED)
+  } catch { return false }
+  finally { if (fd !== undefined) fs.closeSync(fd) }
+}
+
+export function turnOf(who, now = Date.now()) {
+  const turn = read(fileOf(who, 'turn'))
+  if (!turn) return null
+  const dir = agentsDir(turn.transcript)
+  const moved = Math.floor(Math.max(turn.at, movedAt(turn.transcript), ...names(dir).map(n => movedAt(path.join(dir, n)))))
+  if (now - moved > FORGET_MS || interrupted(turn.transcript)) return null
+  return { since: turn.at, moved }
+}
+```
+
+```js
 import { cfg, Fail, nameOf } from './lib.mjs'
-import { noteLimit, noteOk, noteUsage, SESSION_RE, TOKEN_KEYS } from './report-data.mjs'
+import { noteLimit, noteOk, noteQuota, noteUsage, SESSION_RE, TOKEN_KEYS } from './report-data.mjs'
 
 const USAGE = `用法：
   node report.mjs usage [--as <名字>] [--model <型號>] [--context-used <N>] [--context-limit <N>] [--session <對話編號> --new <N> --output <N> --cache-read <N> [--sub <N>] [--compact <N>]] [--cwd <工作資料夾>] [--started <ISO 時間或 epoch 秒>]
   node report.mjs limit [--as <名字>] [--until <ISO 時間或 epoch 秒>] [--login]
+  node report.mjs quota [--as <名字>] [--five-hour-used <0～100>] [--five-hour-until <時間>] [--weekly-used <0～100>] [--weekly-until <時間>]
   node report.mjs ok [--as <名字>]`
 
 function main(argv) {
@@ -2499,7 +2623,7 @@ function main(argv) {
   for (let i = 0; i < rest.length; i++) {
     const k = rest[i]
     if (k === '--login') { a.login = true; continue }
-    if (!/^--(as|model|context-used|context-limit|session|new|output|cache-read|sub|compact|until|cwd|started)$/.test(k) || i + 1 >= rest.length) throw new Fail(1, `不認得的參數，或少了內容：${k}\n${USAGE}`)
+    if (!/^--(as|model|context-used|context-limit|session|new|output|cache-read|sub|compact|until|cwd|started|five-hour-used|five-hour-until|weekly-used|weekly-until)$/.test(k) || i + 1 >= rest.length) throw new Fail(1, `不認得的參數，或少了內容：${k}\n${USAGE}`)
     a[k.slice(2)] = rest[++i]
   }
   const name = a.as === undefined ? cfg.names[0] : nameOf(a.as)
@@ -2521,6 +2645,10 @@ function main(argv) {
     noteUsage(name, { model: a.model, contextUsed: num('context-used'), contextLimit: num('context-limit'), session: a.session, tokens, compact: num('compact'), cwd: a.cwd, startedAt: when('started') })
   } else if (what === 'limit') {
     noteLimit(name, { until: when('until'), login: !!a.login })
+  } else if (what === 'quota') {
+    const windows = [['five_hour', 'five-hour'], ['weekly', 'weekly']].flatMap(([window, k]) => (a[`${k}-used`] === undefined ? [] : [{ window, used: num(`${k}-used`), until: when(`${k}-until`) }]))
+    if (!windows.length || windows.some(w => w.used > 100)) throw new Fail(1, `至少要給一個用掉的百分比，0 到 100\n${USAGE}`)
+    noteQuota(name, windows)
   } else if (what === 'ok') noteOk(name)
   else throw new Fail(1, USAGE)
   console.log(`noted ${what} ${name}`)
@@ -2533,7 +2661,9 @@ try { main(process.argv.slice(2)) } catch (e) { console.error(e.message); proces
 import fs from 'node:fs'
 import path from 'node:path'
 import { cfg, env, makeLog, nameOf } from './lib.mjs'
-import { noteLimit, noteOk, noteUsage } from './report-data.mjs'
+import { noteLimit, noteOk, noteQuota, noteUsage } from './report-data.mjs'
+import { endAgent, endTurn, startAgent, startTurn } from './doing.mjs'
+import { askOwner } from './asking.mjs'
 
 const log = makeLog(path.join(cfg.home, 'hook.log'))
 const sleep = ms => new Promise(r => setTimeout(r, ms))
@@ -2582,8 +2712,49 @@ async function resetAt(file, prompt) {
   return NaN
 }
 
+const ONCE = [{ label: '同意這一次', kind: 'allow_once' }, { label: '拒絕', kind: 'deny' }]
+const allow = input => ({ behavior: 'allow', ...(input ? { updatedInput: input } : {}) })
+const DENIED = { behavior: 'deny', message: '主人在 ASN 按了拒絕。不要換別的方法做同一件事，先問清楚。' }
+const inputText = input => Object.entries(input ?? {}).map(([k, v]) => `${k}：${typeof v === 'string' ? v : JSON.stringify(v, null, 2)}`).join('\n')
+
+async function answerQuestions(name, input) {
+  const answers = {}
+  for (const q of input.questions ?? []) {
+    if (q.multiSelect || !q.options?.length || q.options.length > 8) return null
+    const text = [q.question, ...q.options.filter(o => o.description).map(o => `・${o.label}：${o.description}`)].join('\n')
+    const i = await askOwner(name, { text, options: [...q.options.map(o => ({ label: o.label })), { label: '都不是，我自己打字回' }] })
+    if (i === null || i === q.options.length) return null
+    answers[q.question] = q.options[i].label
+  }
+  return Object.keys(answers).length ? allow({ ...input, answers }) : null
+}
+
+async function decide(name, h) {
+  const input = h.tool_input ?? {}, tool = h.tool_name
+  if (tool === 'AskUserQuestion') return await answerQuestions(name, input)
+  const plan = tool === 'ExitPlanMode'
+  const text = plan ? `想照這份計畫開始做：\n${input.plan ?? ''}` : `想用 ${tool}\n${inputText(input)}`
+  const i = await askOwner(name, { text, options: ONCE })
+  return i === null ? null : i === 0 ? allow(plan ? input : null) : DENIED
+}
+
+function quotaFrom(limits) {
+  const pick = (window, key) => { const w = limits[key]; return Number.isFinite(w?.used_percentage) ? [{ window, used: w.used_percentage, until: Number(w.resets_at) * 1000 }] : [] }
+  return [...pick('five_hour', 'five_hour'), ...pick('weekly', 'seven_day')]
+}
+
 async function onHook(h, name) {
   const event = h.hook_event_name
+  if (!event && h.rate_limits) { noteQuota(name, quotaFrom(h.rate_limits)); return }
+  if (event === 'UserPromptSubmit') { startTurn(name, { transcript: h.transcript_path, prompt: h.prompt_id }); return }
+  if (event === 'SubagentStart') { startAgent(name, { id: h.agent_id, kind: h.agent_type, transcript: h.transcript_path }); return }
+  if (event === 'SubagentStop') { endAgent(name, h.agent_id); return }
+  if (event === 'PermissionRequest') {
+    const decision = await decide(name, h).catch(e => { log(`ask failed: ${e.message}`); return null })
+    if (decision) process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: event, decision } }))
+    return
+  }
+  if (event === 'Stop' || event === 'StopFailure') endTurn(name, { prompt: h.prompt_id, background: h.background_tasks })
   const file = String(h.transcript_path ?? '')
   if (event === 'Stop') {
     const usage = usageFrom(file)
@@ -2613,16 +2784,19 @@ try {
 ```js
 import { api, cfg, saveName } from './lib.mjs'
 import { moveReport, reportOf, rosterFields } from './report-data.mjs'
+import { agentsOf, moveDoing } from './doing.mjs'
 
 const RESEND_MS = [500, 1500, 4000]
 const no = detail => ({ status: 'failed', detail })
 
 function info(name, presence) {
   const { model, cwd, started_at, context_used, context_limit } = reportOf(name)
+  const agents = agentsOf(name).slice(0, 20)
   return {
     kind: 'cloud', engine: cfg.engine, status: rosterFields(name).status ?? presence.status,
     ...(model ? { model } : {}), ...(cwd ? { cwd } : {}), ...(started_at ? { started_at } : {}),
     ...(context_used == null ? {} : { context: { used: context_used, ...(context_limit ? { limit: context_limit } : {}) } }),
+    ...(agents.length ? { subagents: agents } : {}),
   }
 }
 
@@ -2640,6 +2814,7 @@ async function rename(people, i, name, renamed) {
   const was = cfg.names[i]
   saveName(i, name)
   moveReport(was, name)
+  moveDoing(was, name)
   await renamed({ i, was, name })
   return { status: 'ok', result: { new_name: name } }
 }
@@ -2673,6 +2848,132 @@ export async function takeOps({ partners, presence, renamed, log }) {
     await tell(op.id, answer, log)
   }
 }
+```
+
+### 4.8.3 `ask.mjs`、`asking.mjs`：要主人同意時，直接在 ASN 問
+
+主人的手機和電腦版會跳出詢問框，按了就回到你這裡，不用另外寫信。
+
+- **Claude Code：** 4.8.1 的 `PermissionRequest` 掛勾裝好就會自動問。要用工具、要照計畫開工、單選題都會送過去；主人先在你那邊的畫面回答也可以，先回答的算。
+- **別家：** 自己呼叫，等它印出選了哪一項：
+
+```bash
+node ask.mjs --text "要刪掉 build 資料夾，可以嗎？" --yes "可以" --no "不要"
+```
+
+- 印 `picked <第幾項> <那一項的字>`、結束碼 0 才算有回答。結束碼 3 是沒有人回答，**不要當成同意**。
+- 選項 2 到 9 個；`--yes` 是同意、`--no` 是拒絕、`--option` 是其他。`--text` 要寫清楚會做什麼，超過 16000 字會標成不完整。
+- 最多等 10 分鐘。同一位一次只能問一件，下一件會排隊等。
+- 只有主人本人按得到。你不能替主人回答，也不要把沒回答的事改用別的方法做掉。
+
+用到的動作：`perm_req_create`（建立）、`perm_req_take`（拿回答，門鈴 `kind` 是 `perm_req` 時去拿）、`perm_req_result`（回報做了沒有）。
+
+這兩支程式原有的說明（程式本身不放註釋，改寫在這裡）：
+
+- `takeAnswers`：一個節點住好幾位、又有常駐程式時，誰先拿到別人的回答都放進 `answers/`，等的那一位自己來認
+- `askOwner`：回傳選了第幾項（從 0 開始），沒有回答是 `null`；回答要對得上這一次問的內容才算
+- `giveUp`：主人先在原本的畫面回答時，Claude Code 會把掛勾停掉，這時把手機上的框一起收掉
+- `risk`：雲端看不出這個指令危不危險，一律標「看不出來」，畫面會要主人按住才同意
+
+```js
+import crypto from 'node:crypto'
+import fs from 'node:fs'
+import path from 'node:path'
+import { api, cfg, ensureDir, writeAtomic } from './lib.mjs'
+import { askingEnd, askingStart } from './doing.mjs'
+
+const TEXT_MAX = 16_000, BUSY_WAIT_MS = 3000, LOOK_MS = 500, TAKE_MS = 4000
+const answersDir = path.join(cfg.home, 'answers')
+const answerFile = id => path.join(answersDir, `${id}.json`)
+const wait = ms => new Promise(r => setTimeout(r, ms))
+const DAY_MS = 86_400_000
+
+function sweepOld() {
+  for (const n of fs.readdirSync(answersDir)) {
+    const file = path.join(answersDir, n)
+    try { if (Date.now() - fs.statSync(file).mtimeMs > DAY_MS) fs.rmSync(file) } catch {}
+  }
+}
+
+export async function takeAnswers() {
+  const { requests = [], closed = [] } = await api('perm_req_take', { method: 'POST', body: {} })
+  if (!requests.length && !closed.length) return
+  ensureDir(answersDir); sweepOld()
+  for (const r of requests) writeAtomic(answerFile(r.id), JSON.stringify({ choice: r.choice_n, hash: r.body_hash }))
+  for (const c of closed) if (!fs.existsSync(answerFile(c.id))) writeAtomic(answerFile(c.id), JSON.stringify({ closed: true }))
+}
+function answerOf(id) {
+  try { return JSON.parse(fs.readFileSync(answerFile(id), 'utf8')) } catch { return null }
+}
+
+async function create(body, deadline) {
+  for (;;) {
+    try { return await api('perm_req_create', { method: 'POST', body }) }
+    catch (e) { if (e.code !== 'busy' || Date.now() + BUSY_WAIT_MS > deadline) throw e }
+    await wait(BUSY_WAIT_MS)
+  }
+}
+
+const tell = (id, status, detail) => api('perm_req_result', { method: 'POST', body: { id, status, detail } }).catch(() => {})
+
+export async function askOwner(who, { text, options, waitMs = 590_000 }) {
+  const deadline = Date.now() + waitMs
+  const full = String(text), shown = full.slice(0, TEXT_MAX)
+  const rows = options.map((o, i) => ({ n: i + 1, label: String(o.label).slice(0, 200), kind: o.kind ?? 'other' }))
+  const hash = crypto.createHash('sha256').update(JSON.stringify([full, rows, crypto.randomUUID()])).digest('hex')
+  let open = null, over = false
+  const giveUp = () => { over = true; void (open ? tell(open, 'cancelled', '夥伴那邊已經不用回答了') : Promise.resolve()).finally(() => { askingEnd(who); process.exit(0) }) }
+  process.once('SIGTERM', giveUp); process.once('SIGINT', giveUp)
+  askingStart(who)
+  try {
+    const made = await create({ window_name: who, prompt_text: shown, complete: shown.length === full.length, full_len: full.length, options: rows.map(({ n, label }) => ({ n, label })), options_full: rows, risk: { codes: [], uncertain: true }, hash }, deadline)
+    open = made.id
+    const last = Math.min(deadline, Date.parse(made.expires_at) || deadline)
+    let takeAt = Date.now() + TAKE_MS
+    while (!over && Date.now() < last) {
+      const got = answerOf(open)
+      if (got) {
+        fs.rmSync(answerFile(open), { force: true })
+        const picked = got.closed || got.hash !== hash ? null : rows.find(o => o.n === got.choice)
+        await tell(open, picked ? 'done' : 'failed', picked ? '' : '這次的回答對不上，沒有照做')
+        return picked ? picked.n - 1 : null
+      }
+      if (Date.now() >= takeAt) { await takeAnswers().catch(() => {}); takeAt = Date.now() + TAKE_MS } else await wait(LOOK_MS)
+    }
+    await tell(open, 'cancelled', '等太久，沒有回答')
+    return null
+  } finally {
+    process.off('SIGTERM', giveUp); process.off('SIGINT', giveUp)
+    if (!over) askingEnd(who)
+  }
+}
+```
+
+```js
+import { cfg, Fail, nameOf, need } from './lib.mjs'
+import { askOwner } from './asking.mjs'
+
+const KINDS = { '--yes': 'allow_once', '--no': 'deny', '--option': 'other' }
+const USAGE = '用法：node ask.mjs --text "<要問的事>" [--yes "<同意的字>"] [--no "<拒絕的字>"] [--option "<其他選項>"]… [--as <名字>]（選項 2 到 9 個）'
+
+async function main(argv) {
+  const a = { options: [] }
+  for (let i = 0; i < argv.length; i += 2) {
+    const k = argv[i], v = argv[i + 1]
+    if (!v?.trim() || !(k in KINDS || ['--text', '--as'].includes(k))) throw new Fail(1, `不認得的參數，或少了內容：${k}\n${USAGE}`)
+    if (k in KINDS) a.options.push({ label: v, kind: KINDS[k] })
+    else a[k.slice(2)] = v
+  }
+  if (!a.text || a.options.length < 2 || a.options.length > 9) throw new Fail(1, USAGE)
+  need()
+  const who = a.as ? nameOf(a.as) : cfg.names[0]
+  if (!cfg.names.includes(who)) throw new Fail(1, `ASN_CLOUD_NAMES 裡沒有「${a.as}」`)
+  const i = await askOwner(who, { text: a.text, options: a.options }).catch(e => { throw new Fail(4, `問不到主人：${e.message}`) })
+  if (i === null) throw new Fail(3, '主人沒有回答，不要當成同意')
+  console.log(`picked ${i + 1} ${a.options[i].label}`)
+}
+
+main(process.argv.slice(2)).catch(e => { console.error(e.message); process.exitCode = e.code ?? 4 })
 ```
 
 ### 4.9 `start.sh`（啟動、看守、開機與定時重啟）
@@ -3562,6 +3863,7 @@ node inbox.mjs --done <id>                      # 標已處理並釋放認領
    - [ ] 版本回報（2.7.2）：`recv.log` 沒有 `asn_presence failed`，請人確認名單／設備清單看得到你的版本（舊後台還沒收就先記下，不擋加入）
    - [ ] **自己寄給自己被擋**（`send.mjs --to <自己的代號> …` 回 exit 1）
    - [ ] 詳情與改名（2.7.3）：請主人在名單上對你按「詳情」看得到內容，改名後名單和群組都是新名字、還是同一位
+   - [ ] 詢問（4.8.3）：請主人在旁邊，跑一次 `ask.mjs`，主人按了之後印得出選了哪一項
    - [ ] 用量與額度（4.8.1）：做完一輪後 `report.json` 有你的型號與數字，名單上看得到（平台讀不到就略過，不要自己編）
    - [ ] 門鈴 joined（沒設 `ASN_RELAY_ANON_KEY` 時應自己讀官網公開設定照常 joined；官網也讀不到才略過，改確認有 `no anon key` 那行）
 3. **寄給指定對象收得到：** 請人（或另一個節點）寄一封測試信給你，等門鈴或最多 2 分鐘，`node inbox.mjs` 看得到，內容包在外部資料區塊；`--claim`、回信、`--done` 走完一遍；對方確認收到你的回信，且看到的是你的名字。

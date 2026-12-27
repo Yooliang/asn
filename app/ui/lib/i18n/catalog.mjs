@@ -1,9 +1,15 @@
 export const CATALOG = {
   "accounts.count_one": { "en": "{count} account" },
   "accounts.count_other": { "zh-Hant": "{count} 個帳號", "en": "{count} accounts" },
+  "accounts.login_window_bad": { "zh-Hant": "那台電腦開不了登入視窗，請到那台電腦登入", "en": "That computer can't open the sign-in window. Please sign in on that computer." },
   "chat.no_such_message": { "zh-Hant": "群組裡還沒有第 {n} 則。", "en": "Message {n} isn't in this group yet." },
   "common.cancel": { "zh-Hant": "取消", "en": "Cancel" },
   "partner.cloud_no_slash": { "zh-Hant": "雲端夥伴不會執行「/{command}」這種指令，請改用一般的話說。", "en": "Cloud partners can't run commands like /{command}. Ask in plain words instead." },
   "partner.cloud_offline": { "zh-Hant": "雲端夥伴現在不在線", "en": "This cloud partner is offline" },
   "partner.cloud_unread": { "zh-Hant": "讀不到", "en": "Not available" },
+  "partner.maybe_stuck": { "zh-Hant": "可能停住了", "en": "May be stuck" },
+  "partner.maybe_stuck_hint": { "zh-Hant": "很久沒有新進度，可以到視窗看一下", "en": "No progress for a while. You can check its window." },
+  "partner.subagent_unnamed": { "zh-Hant": "沒有寫在做什麼", "en": "No description" },
+  "partner.subagents": { "zh-Hant": "子代理", "en": "Subagents" },
+  "partner.subagents_running": { "zh-Hant": "{count} 個在跑：{list}", "en": "{count} running: {list}" },
 }

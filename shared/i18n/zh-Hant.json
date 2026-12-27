@@ -1,8 +1,14 @@
 {
   "accounts.count_other": "{count} 個帳號",
+  "accounts.login_window_bad": "那台電腦開不了登入視窗，請到那台電腦登入",
   "chat.no_such_message": "群組裡還沒有第 {n} 則。",
   "common.cancel": "取消",
   "partner.cloud_no_slash": "雲端夥伴不會執行「/{command}」這種指令，請改用一般的話說。",
   "partner.cloud_offline": "雲端夥伴現在不在線",
-  "partner.cloud_unread": "讀不到"
+  "partner.cloud_unread": "讀不到",
+  "partner.maybe_stuck": "可能停住了",
+  "partner.maybe_stuck_hint": "很久沒有新進度，可以到視窗看一下",
+  "partner.subagent_unnamed": "沒有寫在做什麼",
+  "partner.subagents": "子代理",
+  "partner.subagents_running": "{count} 個在跑：{list}"
 }
