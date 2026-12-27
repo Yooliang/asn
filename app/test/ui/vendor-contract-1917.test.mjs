@@ -31,6 +31,7 @@ test('#1917 少寫一項、狀態亂寫、沒寫原因、多一家或少一家�
     [d => { d.vendors.muse.routes.pi = { supported: false, why: '' } }, /muse\.json 的 pi 不支援，要寫 why/],
     [d => { d.vendors.deepseek.routes.local.items.terminal = { status: 'done' } }, /deepseek\.json 的 local 沒有終端畫面，「terminal」要寫 na/],
     [d => { d.vendors.deepseek.routes.local.items.answer = { status: 'na', why: '沒有畫面' } }, /「answer」沒有終端畫面也做得到，不能寫 na/],
+    [d => { delete d.vendors.grok.routes.local.items['secret-read'] }, /grok\.json 的 local 少了「secret-read」/],
     [d => { d.vendors.deepseek.routes.local.items['folder-limit'] = { status: 'na', why: '沒有畫面' } }, /「folder-limit」沒有終端畫面也做得到，不能寫 na/],
     [d => { delete d.shared.pi.items.handover }, /routes\/pi\.json 少了「handover」/],
   ]
@@ -41,18 +42,20 @@ test('#1917 少寫一項、狀態亂寫、沒寫原因、多一家或少一家�
   }
 })
 
-test('#1917 設成都不用問時擋不擋得住：寫好了或部分能用，都要指得到那支測試', () => {
+test('#1917 安全的兩項要有證據：寫好了或部分能用，都要指得到那支測試', () => {
   const told = cap => {
     const d = copy()
     d.vendors.grok.routes.local.items['folder-limit'] = cap
     return checkContract(d).join('\n')
   }
-  const real = 'app/test/ui/vendor-contract-1917.test.mjs#設成都不用問時擋不擋得住'
+  const real = 'app/test/ui/vendor-contract-1917.test.mjs#安全的兩項要有證據'
   assert.match(told({ status: 'done' }), /grok\.json 的 local 的「folder-limit」要在 proof 寫/)
   assert.match(told({ status: 'partial', why: '事後才發現' }), /要在 proof 寫/)
   assert.match(told({ status: 'done', proof: 'app/test/ui/no-such.test.mjs#x' }), /proof 找不到檔案/)
   assert.match(told({ status: 'done', proof: 'app/test/ui/partner-state-4485.test.mjs#沒有這一支' }), /裡沒有「沒有這一支」/)
   assert.equal(told({ status: 'done', proof: real }), '')
+  assert.equal(told({ status: 'done', proof: real, exceptions: ['照你的設定：自己加的可寫資料夾', '由程式自己決定：自動審查'] }), '')
+  for (const bad of [['自動審查'], '由程式自己決定：', [null]]) assert.match(told({ status: 'done', proof: real, exceptions: bad }), /exceptions 每一條要用/)
   assert.equal(told({ status: 'cannot', why: '它不問，也改不回來' }), '')
 })
 

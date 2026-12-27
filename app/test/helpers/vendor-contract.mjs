@@ -5,8 +5,9 @@ import { fileURLToPath } from 'node:url'
 export const ROOT = fileURLToPath(new URL('../../../', import.meta.url))
 export const DIR = 'shared/vendors'
 const NEED_WHY = ['partial', 'ready', 'todo', 'cannot', 'na']
-const WITHOUT_WINDOW_TOO = ['waiting', 'answer', 'slash', 'rename', 'close', 'resume', 'come-back', 'handover', 'interrupt', 'info', 'folder-limit']
+const WITHOUT_WINDOW_TOO = ['waiting', 'answer', 'slash', 'rename', 'close', 'resume', 'come-back', 'handover', 'interrupt', 'info', 'folder-limit', 'secret-read']
 const NEED_PROOF = ['done', 'partial']
+const EXCEPTION_KINDS = ['照你的設定：', '由程式自己決定：']
 const TEXT_FIELDS = ['id', 'group', 'name', 'takes', 'gives', 'cannot']
 
 const json = p => JSON.parse(fs.readFileSync(path.join(ROOT, p), 'utf8'))
@@ -77,6 +78,7 @@ export function checkContract(data, readText = readRepoText) {
     if (NEED_WHY.includes(cap.status) && !String(cap.why ?? '').trim()) errs.push(`${where} 的「${id}」是「${contract.statuses[cap.status]}」，要寫 why`)
     const e = needProof.has(id) && NEED_PROOF.includes(cap.status) ? proofError(cap.proof, readText) : ''
     if (e) errs.push(`${where} 的「${id}」${e}`)
+    for (const x of [cap.exceptions ?? []].flat()) if (!EXCEPTION_KINDS.some(k => String(x).startsWith(k) && x.length > k.length)) errs.push(`${where} 的「${id}」exceptions 每一條要用「照你的設定：」或「由程式自己決定：」開頭`)
   }
   for (const [route, base] of Object.entries(shared)) {
     const want = contract.items.filter(i => i.sharedOn.includes(route)).map(i => i.id)
