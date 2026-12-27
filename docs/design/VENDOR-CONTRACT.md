@@ -2,7 +2,7 @@
 
 七家：Claude、Codex、Gemini、Grok、Muse、DeepSeek、MiniMax。每一家要做齊哪些項目、每項收什麼交什麼、做不到時畫面怎麼講，都定在這裡，只有一份。
 
-- 定義：`shared/vendors/contract.json`，36 項，現在第 9 版。
+- 定義：`shared/vendors/contract.json`，36 項，現在第 12 版。
 - 每一家做到哪：`shared/vendors/<廠商>.json`，一家一個檔，各改各的，不會互相撞。
 - 經 pi、雲端代理共用的那些項目：`shared/vendors/routes/pi.json`、`shared/vendors/routes/cloud.json`，只寫一份。
 
@@ -251,7 +251,9 @@ Claude 的接手（`takeover.rs`）有自己的登記檔可以對，不走這一
 
 忙、閒、等回答、額度用完，由 `app/ui/lib/partner/partner-state.mjs` 的 `STATE_SOURCES` 決定哪個來源說了算。Muse 現在三種都認：忙閒、等回答、額度用完（`status` 送 `quota`）。
 
-最近進度時間 `progress_at` 要等 #7107、#7101 進主線。進了之後，Muse 用同一個欄位名送，那兩張只收 Claude 的那一行要一起放寬。
+最近進度時間的欄位叫 `progress_at`，後台要等 #7107、#7101 進主線才收。畫面這邊只有一份：`rosterEntryReport` 看到這個欄位就用，不分是哪一家，不另列名單。Claude、Codex、MiniMax 三條各寫了一份只認自己的，合併時都改用這一份。#7101 的 `stall-7006` 有一支測試寫「只有 Claude 引擎回報的來源收這個時間」，跟這一份一起進時要把那支改掉；在分支上已經併了 #7101 的（Claude、Muse 兩條）由那條自己改。電腦端只在忙碌而且超過十分鐘沒進展時送。
+
+pi 三種都認：忙閒、等你回答（`waiting`）、要登入或額度用完（`held`）。
 
 ## 資料庫檔與部署先後
 

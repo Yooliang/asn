@@ -82,7 +82,6 @@ function claudeScreenReport(entry) {
   return status ? { source: CLAUDE_SCREEN, status } : null
 }
 
-const TELLS_PROGRESS = Object.freeze(['codex-app-server', 'pi-registry'])
-const progressReport = entry => (TELLS_PROGRESS.includes(entry?.state_source) && Number.isFinite(entry.progress_at) ? { lastProgressAt: entry.progress_at } : null)
+const progressReport = entry => (Number.isFinite(entry?.progress_at) ? { lastProgressAt: entry.progress_at } : null)
 
 export const rosterEntryReport = (entry, online) => ({ partnerId: entry?.partner_id, source: entry?.state_source, online, status: entry?.status, ...progressReport(entry), ...claudeScreenReport(entry) })
