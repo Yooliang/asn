@@ -98,6 +98,8 @@ async fn pi_這一輪出錯_寄件人收到原因_只說一次_名單標出來_�
         (r#"401: {"message":"Incorrect API key provided"}"#, "login-required", "轉交給 小派 失敗：小派 需要登入：帳號登入失效或還沒登入。請在那台電腦登入 pi，好了再寄一次。"),
         ("429: You have exceeded your current quota", "quota", "小派 的額度用完了（或被限流），這封可能沒做完，再寄一次之前先看一下。"),
         ("402: Payment Required", "idle", "小派 的額度用完了（或被限流），這封可能沒做完，再寄一次之前先看一下。"),
+        (r#"400 {"type":"error","error":{"type":"invalid_request_error","message":"Third-party apps now draw from your extra usage, not your plan limits. Add more at claude.ai/settings/usage and keep going."#, "quota", "小派 的額度用完了（或被限流），這封可能沒做完，再寄一次之前先看一下。"),
+        (r#"400 {"type":"error","error":{"type":"invalid_request_error","message":"Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase cr"#, "quota", "小派 的額度用完了（或被限流），這封可能沒做完，再寄一次之前先看一下。"),
         ("模型不認得這個參數", "idle", "轉交給 小派 失敗：小派 這一輪出錯：模型不認得這個參數"),
     ];
     for (n, (error, status, says)) in cases.into_iter().enumerate() {
@@ -122,10 +124,10 @@ async fn pi_這一輪出錯_寄件人收到原因_只說一次_名單標出來_�
         assert_eq!(sent[n]["reply_to"], json!(uid(n as u32 + 1)));
         assert_eq!(sent[n]["body"], json!(format!("[收發室] {says}")));
     }
-    for n in [5, 6] {
+    for n in [7, 8] {
         fr.put(mail(n, json!({"to_agent": "小派", "expects_reply": true, "body": "幫我看"})));
         core.pull("test", now()).await;
-        let (dir, name) = if n == 5 { (work.path().join("replied"), uid(n)) } else { (work.path().join("sent"), crate::bridge::core::sent_mark_name("小派", "W", "W-政策")) };
+        let (dir, name) = if n == 7 { (work.path().join("replied"), uid(n)) } else { (work.path().join("sent"), crate::bridge::core::sent_mark_name("小派", "W", "W-政策")) };
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join(name), (now() + 1_000).to_string()).unwrap();
         put("429 quota", json!([{ "mail": uid(n), "error": "429 quota" }]));
@@ -136,7 +138,7 @@ async fn pi_這一輪出錯_寄件人收到原因_只說一次_名單標出來_�
             core.on_engine_event(ev, now()).await;
         }
         assert_eq!(fails, 1);
-        assert_eq!(fr.sent().len(), 4, "已經回過信，同一輪後面才出錯，不再說失敗：{n}");
+        assert_eq!(fr.sent().len(), 6, "已經回過信，同一輪後面才出錯，不再說失敗：{n}");
     }
     let msg = json!({"seq": 2, "from": "W~W-政策", "from_name": "政策", "trust": "member", "body": "幫我看", "mentions": [], "at": "t", "forMe": {"小派": true}});
     fr.st.lock().unwrap().rooms = vec![json!({"id": "R1", "name": "專案群", "last_seq": 2, "mine": [{"member": "T~小派", "read_seq": 1}], "messages": [msg]})];

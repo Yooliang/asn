@@ -94,7 +94,7 @@
     },
     "info": {
       "status": "partial",
-      "why": "只有基本資料"
+      "why": "型號寫好了，還沒進主線；工作資料夾和開了多久還沒有"
     },
     "subagents": {
       "status": "partial",
@@ -105,12 +105,12 @@
       "why": "拿不到「最近有進度」的時間"
     },
     "context": {
-      "status": "todo",
-      "why": "還沒寫"
+      "status": "ready",
+      "why": "寫好了，還沒進主線"
     },
     "tokens": {
-      "status": "todo",
-      "why": "還沒寫"
+      "status": "ready",
+      "why": "寫好了，還沒進主線"
     }
   }
 }

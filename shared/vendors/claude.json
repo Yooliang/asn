@@ -183,8 +183,8 @@
           "why": "要代理自己送數字上來"
         },
         "limit-told": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "ready",
+          "why": "寫好了，還沒進主線"
         },
         "accounts": {
           "status": "na",
