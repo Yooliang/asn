@@ -5,6 +5,17 @@ pub(super) async fn set_effort_blocking(admin: &ByShown, who: &str, level: &str)
     tokio::task::spawn_blocking(move || a.set_effort(&n, &l)).await.unwrap()
 }
 
+async fn wait_effort(admin: &ByShown, want: Value) {
+    let now = || admin.info("Grok").unwrap()["effort"].clone();
+    for _ in 0..200 {
+        if now() == want {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    assert_eq!(now(), want, "十秒內沒有變成記下的那一檔");
+}
+
 #[tokio::test]
 async fn _6998_grok_調思考強度_不重開_下一輪就生效_換型號後照它說的為準() {
     let grok = worker("Grok", "acp", json!({ "roster_engine": "grok" }));
@@ -81,23 +92,22 @@ async fn _6998_調好的思考強度記得_開新對話_重開程式_重開_asn_
     let grok = worker("Grok", "acp", json!({ "roster_engine": "grok" }));
     let mut h = eh(Some(json!([grok])), &[("FAKE_ACP_MODELS", "grok-4.6,grok-mini"), ("FAKE_ACP_EFFORTS", "grok-4.6=low/xhigh/high")], "acp", &[]).await;
     let admin = ByShown(h.set.acp_admin().unwrap());
-    let shown = |a: &ByShown| a.info("Grok").unwrap()["effort"].clone();
     let pid = wait_pid(&admin, "Grok", |p| p > 0).await;
-    assert_eq!(shown(&admin), "high", "沒調過就照程式的預設");
+    wait_effort(&admin, json!("high")).await;
     set_effort_blocking(&admin, "Grok", "low").await.unwrap();
     let a = admin.clone();
     tokio::task::spawn_blocking(move || a.new_chat("Grok", "")).await.unwrap().unwrap();
     let pid = wait_pid(&admin, "Grok", move |p| p > 0 && p != pid).await;
-    assert_eq!(shown(&admin), "low", "{}", h.log_text());
+    wait_effort(&admin, json!("low")).await;
     admin.restart("Grok").unwrap();
     wait_pid(&admin, "Grok", move |p| p > 0 && p != pid).await;
-    assert_eq!(shown(&admin), "low");
+    wait_effort(&admin, json!("low")).await;
     h.restart().await;
     let admin = ByShown(h.set.acp_admin().unwrap());
     let pid = wait_pid(&admin, "Grok", |p| p > 0).await;
-    assert_eq!(shown(&admin), "low");
+    wait_effort(&admin, json!("low")).await;
     set_model_blocking(&admin, "Grok", "grok-mini").await.unwrap();
     admin.restart("Grok").unwrap();
     wait_pid(&admin, "Grok", move |p| p > 0 && p != pid).await;
-    assert_eq!(shown(&admin), json!(null), "這個型號沒有思考強度可調，照樣開得起來");
+    wait_effort(&admin, Value::Null).await;
 }

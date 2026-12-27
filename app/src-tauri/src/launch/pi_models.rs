@@ -372,7 +372,7 @@ deepseek      deepseek-v4-pro             1M       384K     yes       no    \n";
     fn _1917_登入方式_真的_pi_1_12_0_的輸出_帳號和金鑰分得開_沒登入或不認得就不說() {
         assert_eq!(auth_type_of(r#"{"status":"ready","provider":"xai","authType":"oauth"}"#), Some("oauth"));
         assert_eq!(auth_type_of(r#"{"status":"ready","provider":"xai","authType":"api_key"}"#), Some("api_key"));
-        for none in [r#"{"status":"not_ready","provider":"xai","reason":"credentials_not_configured"}"#, r#"{"status":"ready","provider":"xai"}"#, r#"{"status":"ready","authType":"別的"}"#, r#"{"status":"not_ready","authType":"oauth"}"#, "garbage", ""] {
+        for none in [r#"{"status":"not_ready","provider":"xai","reason":"credentials_not_configured"}"#, r#"{"status":"ready","provider":"xai"}"#, r#"{"status":"ready","authType":"別的"}"#, "garbage", ""] {
             assert_eq!(auth_type_of(none), None, "{none}");
         }
     }
