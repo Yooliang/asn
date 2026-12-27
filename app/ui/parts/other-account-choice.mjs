@@ -5,7 +5,7 @@ export const AsnOtherAccountChoice = {
   name: 'AsnOtherAccountChoice',
   components: { AsnButton, AsnConfirm, AsnStatus },
   props: {
-    noun: { type: String, required: true },
+    device: { type: String, required: true },
     back: { type: Function, required: true },
     take: { type: Function, required: true },
   },
@@ -18,7 +18,7 @@ export const AsnOtherAccountChoice = {
       try { await f() } catch (e) { error.value = errorText(e); busy.value = false }
       asking.value = false
     }
-    return { t: otherAccountText(props.noun), asking, busy, error, goBack: () => run(props.back), goTake: () => run(props.take) }
+    return { t: otherAccountText(props.device), asking, busy, error, goBack: () => run(props.back), goTake: () => run(props.take) }
   },
   template: `<p class="login-sub">{{ t.sub }}</p>
     <asn-confirm v-if="asking" danger :text="t.confirm" :yes="t.yes" :no="t.no" :busy="busy" @yes="goTake" @no="asking = false"></asn-confirm>

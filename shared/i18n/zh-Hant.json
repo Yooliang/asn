@@ -1,5 +1,18 @@
 {
   "accounts.count_other": "{count} 個帳號",
   "chat.no_such_message": "群組裡還沒有第 {n} 則。",
-  "common.cancel": "取消"
+  "common.cancel": "取消",
+  "device.this_browser": "這個瀏覽器",
+  "device.this_computer": "這台電腦",
+  "device.this_phone": "這支手機",
+  "login.other_back": "用回原本的帳號",
+  "login.other_confirm_browser": "這個瀏覽器存的訊息、照片、名字和設定會刪掉，刪了回不來。",
+  "login.other_confirm_computer": "這台電腦存的訊息、照片、名字和設定會刪掉，刪了回不來。夥伴資料夾裡的檔案不會動。原本帳號的設備清單裡，這台電腦會變成離線。",
+  "login.other_confirm_phone": "這支手機存的訊息、照片、名字和設定會刪掉，刪了回不來。原本帳號的設備清單裡，這支手機會變成離線。",
+  "login.other_no": "先不要",
+  "login.other_sub": "你可以用回原本的帳號，或把{device}改成你的。",
+  "login.other_take": "把{device}改成我的",
+  "login.other_title": "{device}是別的帳號的",
+  "login.other_yes": "刪掉，改成我的",
+  "login.welcome": "歡迎使用 ASN"
 }

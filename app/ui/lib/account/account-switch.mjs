@@ -4,7 +4,7 @@ export async function accountMark(readStatus, { subtle, warn = console.warn } = 
   try {
     const email = String((await readStatus())?.email ?? '').trim().toLowerCase()
     return email ? await challengeOf(email, subtle) : ''
-  } catch (e) { warn('[ASN] 讀不到現在是哪個帳號，本機的對話先照舊', String(e?.message ?? e)); return '' }
+  } catch (e) { warn('[ASN] account mark unreadable, local chats kept', String(e?.message ?? e)); return '' }
 }
 
 export async function ownedByOther(chats, mark, { warn = console.warn } = {}) {
@@ -13,7 +13,7 @@ export async function ownedByOther(chats, mark, { warn = console.warn } = {}) {
     const saved = await chats.load()
     if (typeof saved?.account === 'string') return saved.account !== mark
     await chats.save({ ...saved, account: mark })
-  } catch (e) { warn('[ASN] 對不出本機的對話是哪個帳號的，先照舊', String(e?.message ?? e)) }
+  } catch (e) { warn('[ASN] chats owner check failed, local chats kept', String(e?.message ?? e)) }
   return false
 }
 

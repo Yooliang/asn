@@ -311,20 +311,26 @@ pub(crate) fn session_row_gone(sid: &str) -> bool {
     }
 }
 
-/// 夥伴改名後同步終端對照表（見 TermService::relabel_partner）；沒有畫面的建置、測試＝空動作（回 0）
-pub(crate) fn relabel_partner(old: &str, new: &str) -> Relabel {
+fn relabel_on_service(apply: impl FnOnce(&LiveTerms) -> Relabel) -> Relabel {
     #[cfg(all(term_host, not(test)))]
     {
-        GLOBAL.get().map(|t| t.relabel_partner(old, new)).unwrap_or(Relabel::NoRows)
+        GLOBAL.get().map(|t| apply(t)).unwrap_or(Relabel::NoRows)
     }
     #[cfg(not(all(term_host, not(test))))]
     {
-        let _ = (old, new);
+        let _ = apply;
         Relabel::NoRows
     }
 }
 
-/// 對照表裡所有夥伴列標題上的名字（見 TermService::partner_title_names）；沒有畫面的建置、測試＝空
+pub(crate) fn relabel_partner(old: &str, new: &str) -> Relabel {
+    relabel_on_service(|t| t.relabel_partner(old, new))
+}
+
+pub(crate) fn relabel_pi(old: &str, new: &str) -> Relabel {
+    relabel_on_service(|t| t.relabel_pi(old, new))
+}
+
 pub(crate) fn partner_title_names() -> Vec<String> {
     #[cfg(all(term_host, not(test)))]
     {

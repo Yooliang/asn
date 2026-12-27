@@ -1,3 +1,4 @@
+use super::reply_parts::reply_parts;
 use super::*;
 use serde::{Deserialize, Serialize};
 
@@ -84,7 +85,18 @@ impl RoomOutbox {
 }
 
 impl Core {
-    pub(super) async fn post_room_reply(&mut self, from: &str, id: &str, r: &RoomRef, (done, text): (usize, &str)) -> &'static str {
+    pub(super) async fn post_room_parts(&mut self, from: &str, id: &str, r: &RoomRef, text: &str) -> &'static str {
+        let mut ok = "true";
+        for (i, part) in reply_parts(text).into_iter().enumerate() {
+            ok = self.post_room_reply(from, id, r, (i, &part)).await;
+            if ok == "false" {
+                break;
+            }
+        }
+        ok
+    }
+
+    async fn post_room_reply(&mut self, from: &str, id: &str, r: &RoomRef, (done, text): (usize, &str)) -> &'static str {
         let behind = self.room_outbox.waits_for(&r.id);
         let client_id = crate::relay::new_client_id();
         let posted = if behind { Err(String::new()) } else { self.post_room_as(r, text, &client_id).await };

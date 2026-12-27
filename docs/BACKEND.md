@@ -45,6 +45,7 @@ supabase/
 - Edge Function `relay` 不驗 JWT（`verify_jwt = false`），自己用節點金鑰驗證；用 service role 呼叫上述函式。
 - 動作一覽（`?action=`）：`register`、`whoami`、`list`、`roster`、`set_avatar`、`avatar`、`leave`、`invite`、`reissue`、`inbox`、`ack`、`resume`、`sent_status`、`send`、啟動器（`launch_*`）、群組（`room_list／room_read／room_post／room_pin_get` 等）。誰能用哪個動作以 `index.ts` 與 `_shared/` 為準。
 - `send` 與 `room_post` 可帶 `client_id`（UUID，選填）：同一個節點重送時沿用同一個值，後台只收一次、回第一次的結果，不再敲門鈴、不再叫醒、不再推播。`room_post` 的鍵以「群組＋節點」為範圍，跟第一次的回應一起存在 `relay.room_messages` 的 `client_node`、`client_id`、`client_reply`（migration `20261224120500_room_post_client_id.sql`，#6205）；`room_post` 重送時，點名的 AI 因為額度用完沒收到，也照那一則記下的再回一次 `out_of_cards`（migration `20261224496000_room_post_lookup_missed.sql`，#8137）；格式不對回 400 `bad_client_id`，沒帶就照舊每次一則。部署順序：先套 migration 再部署 Edge，反過來也送得出去，只是還不會去重。
+- `group_card_grant`（補卡）也可帶 `client_id`（UUID，選填；#8149）：同一個人在同一個群組重送時沿用同一個值，後台只加一次，記在 relay.room_card_log 的 `client_id`；重送時回第一次的 `remaining`，多帶 `repeat: true` 與第一次的 `kind`、`count`，不敲門鈴、不推播、群組不多一行。沒帶就照舊每次都加，格式不對回 400。部署順序：先套 migration，再發 relay 函式；要退回時先退 relay 函式，再套 `supabase/rollback/20261227120000_card_grant_once_down.sql`。
 
 ### 斷線補漏（`resume`，#6215）
 
@@ -80,7 +81,7 @@ supabase/
 
 敲門鈴的共用出口（`relay/index.ts` 的 `ring`）旁多掛一個背景工作 `_shared/link_push.ts` 的 `pushDownlink`：門鈴照發，另外把新的信與群組訊息推給收件節點所在帳號的常駐物件。兩道開關都開才會推：後台設了 Worker 內部介面的機密與網址（`ASN_LINK_INTERNAL_SECRET`、`ASN_LINK_INTERNAL_URL`，#6212），而且帳號的 `relay.tenants.features` 有 `"link_push": true`；第一道沒開時不多打任何資料庫呼叫。
 
-- 挑哪幾則、給誰、第幾號，由 `public.asn_relay_link_take` 決定（migration `20261224300000_link_push.sql`）：信只給收件節點；群組內文只給還登入著的網頁，而且本人是群組成員。電腦、手機、雲端節點的群組訊息照舊只有門鈴。
+- 挑哪幾則、給誰、第幾號，由 `public.asn_relay_link_take` 決定（migration `20261224300000_link_push.sql`）：信只給收件節點；群組內文只給還登入著的網頁，而且本人是群組成員。後台設了 `ASN_WEB_PIN` 時多帶 `p_pin: true`（migration `20261227200000_link_take_pin.sql`），只送給畫面開著的網頁，鎖住的解鎖後再補；先套 migration 再發 relay 函式，回復檔 `supabase/rollback/20261227200000_link_take_pin_down.sql`。電腦、手機、雲端節點的群組訊息照舊只有門鈴。
 - 一則群組訊息不管有幾個收件節點，只呼叫 `asn_relay_link_take` 一次（掛在第一個門鈴，一次帶齊所有門鈴主題）；同一個人開幾個網頁也只讀一次內文，再配上各節點自己的序號分送。一個人讀失敗或送不到，不影響其他人。
 - 框是 `{ v, t: 'msg', seq, kind, fmt, a, q, b }`：`a` 是對應的 HTTPS 動作（`inbox` 或 `room_read`），`b` 就是那個動作回的內文，只放一則；`fmt` 是內文格式版本。讀不到內容或整框超過 255 KB（Worker 內部介面收 256 KB）時改送沒有序號的 `{ v, t: 'bell', kind }`。
 - 序號每個節點一串（`relay.link_seq`），從那一列建立當下的秒數往上、逐一加一；`relay.link_log` 記哪一號是哪一則（只有編號，沒有內文），保留 3 天。先配號再推，推失敗會留下缺口，端一看到跳號就整批重拉。整套回復再重套後從當下秒數重新起算，要不退回舊號，這段期間推給該節點的則數得少於建立到重套之間經過的秒數。

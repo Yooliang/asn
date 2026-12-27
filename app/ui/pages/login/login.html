@@ -38,7 +38,7 @@
         <path d="M-20 215 C80 160 170 250 270 190 S350 170 390 200 L390 235 C320 215 250 270 160 240 S60 200 -20 250Z" fill="url(#lg-r1)" opacity=".8"/>
       </svg>
     </div></template>
-      <asn-other-account-choice v-if="phase === 'other'" :noun="deviceNoun" :back="back" :take="take"></asn-other-account-choice>
+      <asn-other-account-choice v-if="phase === 'other'" :device="device" :back="back" :take="take"></asn-other-account-choice>
       <template v-else>
       <p class="login-sub">登入後，{{ deviceNoun }}會自動出現在你的名單裡。</p>
       <asn-note v-if="canSkip" role="status">{{ STILL_RUNNING_NOTE }}</asn-note>

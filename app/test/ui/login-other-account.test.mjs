@@ -20,12 +20,12 @@ test('這台是另一個帳號的：停在選擇，不進名單，也不能暫�
 })
 
 test('說明：先講會刪掉什麼、刪了回不來，手機和電腦各用自己的說法', () => {
-  const pc = otherAccountText('這台電腦'), phone = otherAccountText('這支手機')
+  const pc = otherAccountText('computer'), phone = otherAccountText('phone')
   for (const t of [pc, phone]) assert.match(t.confirm, /訊息、照片、名字和設定會刪掉，刪了回不來/)
   assert.match(pc.confirm, /夥伴資料夾裡的檔案不會動/)
   assert.doesNotMatch(phone.confirm, /夥伴資料夾|這台電腦/)
   assert.match(phone.title, /^這支手機是別的帳號的$/)
-  assert.doesNotMatch(otherAccountText('這個瀏覽器').confirm, /離線|夥伴資料夾/)
+  assert.doesNotMatch(otherAccountText('browser').confirm, /離線|夥伴資料夾/)
 })
 
 test('改成自己的之後，只留外觀和這次的登入，名單快取、通知、對話存檔都清掉', () => {
@@ -36,7 +36,7 @@ test('改成自己的之後，只留外觀和這次的登入，名單快取、�
 
 async function choice(back, take) {
   const calls = []
-  const props = { noun: '這台電腦', back: async () => { calls.push('back'); await back?.() }, take: async () => { calls.push('take'); await take?.() } }
+  const props = { device: 'computer', back: async () => { calls.push('back'); await back?.() }, take: async () => { calls.push('take'); await take?.() } }
   const s = AsnOtherAccountChoice.setup(props)
   return { s, calls }
 }
