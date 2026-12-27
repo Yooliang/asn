@@ -252,7 +252,7 @@ test('手機要求切換後的彈窗：Claude 不說要重開、不提已併掉�
   assert.ok(block.includes('不用再到這台確認') === false, '舊選項已整合進「允許別台設備替這台切換帳號」')
   assert.ok(block.includes('「{{ SECURITY_TEXT.allowSwitch }}」'))
   assert.ok(!/Claude 視窗要關掉重開/.test(block), 'Claude 切換不用重開')
-  assert.ok(/Grok 視窗要關掉重開/.test(block), 'Grok 還是要重開')
+  assert.equal(block.match(/v-if="reopensAfterSwitch\(item\.vendor\)">[^<]*\{\{ vendorName\(item\.vendor\) \}\} 視窗要關掉重開/g)?.length, 2, 'Grok、Codex 還是要重開')
 })
 
 test('#1883 只重讀額度查詢狀態：不重抓帳號清單；讀不到（舊版沒有這個指令）維持原樣；形狀不對當作還沒讀到', async () => {

@@ -1,13 +1,3 @@
-//! 本機 OpenAI（Codex）目前登入的帳號：只讀出 email 與方案，其他一律不讀、不留、不記 log。
-//!
-//! Codex CLI 的登入檔是 `<CODEX_HOME 或 ~/.codex>\auth.json`，結構（只列欄位名）：
-//! `OPENAI_API_KEY`、`tokens.{id_token, access_token, refresh_token, account_id}`、`last_refresh`。
-//! email 沒有獨立欄位，只存在 `tokens.id_token`（JWT）的公開聲明 `email` 裡；這裡只把 JWT 的第二段解開、
-//! 取出 `email` 與 `https://api.openai.com/auth.chatgpt_plan_type` 兩個字串，其餘（含所有權杖）讀完即丟，
-//! 不簽章驗證（只是顯示用）、不回給前端、不寫檔。
-//!
-//! 切換帳號尚未支援：Codex 會在使用中自動換新權杖並回寫 auth.json，要安全搬檔得像 Claude 一樣先回存再換、
-//! 並確認 Codex 沒有同時在跑；這部分還沒做，所以目前只顯示現在登入的 email。
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
@@ -26,13 +16,16 @@ pub fn codex_home() -> PathBuf {
     std::env::var_os("CODEX_HOME").map(PathBuf::from).unwrap_or_else(|| crate::identity::home_dir().join(".codex"))
 }
 
+pub fn auth_file(dir: &Path) -> PathBuf {
+    dir.join("auth.json")
+}
+
 fn str_at<'a>(v: &'a serde_json::Value, ptr: &str) -> Option<&'a str> {
     v.pointer(ptr).and_then(|x| x.as_str()).filter(|s| !s.is_empty())
 }
 
-/// 讀 `<dir>\auth.json`；沒有檔案＝沒登入（Ok(None)）。dir 一律由呼叫端傳入（測試指到暫存資料夾）。
 pub fn current(dir: &Path) -> Result<Option<CodexLogin>, String> {
-    let text = match std::fs::read_to_string(dir.join("auth.json")) {
+    let text = match std::fs::read_to_string(auth_file(dir)) {
         Ok(t) => t,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
         Err(e) => return Err(format!("讀不到 Codex 登入檔：{}", e.kind())),

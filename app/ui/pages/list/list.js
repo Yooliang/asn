@@ -453,6 +453,7 @@ const app = createApp({
         case 'relogin-no': reloginFlow.no(); break
         case 'relogin-close': reloginFlow.close(); break
         case 'grok-switch': await accounts.grokSwitch(String(value ?? '')); break
+        case 'codex-switch': await accounts.codexSwitch(String(value ?? '')); break
         case 'device-move': devPrefs.deviceOrder = moveDevice(deviceTree.value.map(d => d.key), String(value?.node ?? ''), value?.dir === -1 ? -1 : 1, { selfNode: info.node, visible: visibleRows(deviceTree.value).map(d => d.key) }); break
         case 'device-reorder': devPrefs.deviceOrder = reorderDevice(deviceTree.value.map(d => d.key), String(value?.drag ?? ''), String(value?.target ?? ''), value?.after === true, { selfNode: info.node }); break
         case 'device-restore': replaceSt.note = ''; devPrefs.deviceRemoved = restoreDevice(devPrefs.deviceRemoved, String(value ?? '')); break

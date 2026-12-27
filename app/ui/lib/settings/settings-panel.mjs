@@ -1,3 +1,4 @@
+import { canSwitchVendor } from '../account/switch-vendors.mjs'
 import { keepListPlace } from './detail-place.mjs'
 import { TEXT as KNOWN, groupFp, createForgetConfirm, isBlockedPeer, isForgottenDevice } from '../device/known-peers.mjs'
 import { KNOWN_PEER_FAILED_TEXT } from '../notice/plain-errors.mjs'
@@ -185,7 +186,7 @@ export const SettingsPanel = {
     const gripKey = (key, ev) => { if (ev.key === 'ArrowUp' || ev.key === 'ArrowDown') { ev.preventDefault(); act('device-move', { node: key, dir: ev.key === 'ArrowUp' ? -1 : 1 }) } }
     const rowLine = d => (d.waiting ? ADD_TEXT.waitingRow : deviceRowLine(d))
     const switchTargets = (vendor, a) => {
-      if (vendor !== 'claude' && vendor !== 'grok') return []
+      if (!canSwitchVendor(vendor)) return []
       const mail = String(a?.account ?? '').trim().toLowerCase()
       const out = []
       for (const d of allDevs.value) {
@@ -195,7 +196,7 @@ export const SettingsPanel = {
         if (!has || has.current || has.incomplete) continue
         if (d.self) {
           if (vendor === 'claude') out.push({ key: d.key, node: d.key, name: d.label, label: '這台', op: 'acct-switch', value: has.email })
-          else if ((v.accounts ?? []).length > 1) out.push({ key: d.key, node: d.key, name: d.label, label: '這台', op: 'grok-switch', value: has.email })
+          else if ((v.accounts ?? []).length > 1) out.push({ key: d.key, node: d.key, name: d.label, label: '這台', op: vendor === 'codex' ? 'codex-switch' : 'grok-switch', value: has.email })
         } else if (v.switchable) out.push({ key: d.key, node: d.key, name: d.label, label: d.label, op: 'device-switch', value: { node: d.key, email: has.email, vendor } })
       }
       return out

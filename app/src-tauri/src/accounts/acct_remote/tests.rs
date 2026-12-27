@@ -292,6 +292,10 @@ fn 指令的廠商只認_claude_與_grok_其他一律拒絕() {
     for bad in ["codex", "gemini", "", "GROK", "claude "] {
         assert!(parse_pending(&row(bad)).is_err(), "{bad}");
     }
+    crate::launch::codex_open::desk::TEST_MANAGE.set(Some(true));
+    assert!(parse_pending(&row("codex")).is_ok(), "入口開了才收");
+    assert_eq!(row_vendor(&row("codex")), "codex");
+    crate::launch::codex_open::desk::TEST_MANAGE.set(None);
     assert_eq!(row_vendor(&row("grok")), "grok");
     assert_eq!(row_vendor(&row("claude")), "claude");
 }
@@ -1013,4 +1017,17 @@ async fn 已登入_照常帶簽章送出() {
     assert_eq!(reqs.len(), 2, "兩個動作各送一次");
     assert!(reqs[0].starts_with("POST /relay?action=acct_list") && reqs[1].starts_with("POST /relay?action=acct_switch"), "{reqs:?}");
     assert!(reqs.iter().all(|r| r.contains("TOK-1")), "帶本人簽章");
+}
+
+#[test]
+fn _1917_codex_存著的帳號一起回報_使用中的不重複_舊後台的退路不帶() {
+    use crate::codex_library::CodexAccount;
+    let saved = |email: &str| CodexAccount { email: email.into(), plan: "plus".into(), current: false };
+    let attempts = report_attempts(&[], Some(&codex("me@x.test", "pro", "chatgpt")), &HashMap::new(), &[], &[], &[]);
+    let out = with_codex_saved(attempts, &[saved("b@x.test"), saved("me@x.test")]);
+    assert_eq!(out[0]["accounts"], json!([{ "vendor": "codex", "email": "me@x.test", "plan": "pro", "current": true }, { "vendor": "codex", "email": "b@x.test", "plan": "plus", "current": false }]));
+    assert_eq!(out.last().unwrap()["accounts"], json!([]), "只認 Claude 的舊後台那一份不帶");
+    let many: Vec<CodexAccount> = (0..30).map(|i| saved(&format!("n{i}@x.test"))).collect();
+    let only_saved = with_codex_saved(report_attempts(&[], None, &HashMap::new(), &[], &[], &[]), &many);
+    assert_eq!(only_saved[0]["accounts"].as_array().unwrap().len(), 5);
 }

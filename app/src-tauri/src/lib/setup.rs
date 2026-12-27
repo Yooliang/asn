@@ -135,7 +135,12 @@ pub(super) fn setup(app: &mut tauri::App, ctx: SetupCtx) -> Result<(), Box<dyn s
             let _ = h.emit("grok-account-auto", o);
         }));
     }
-    // pi 與 ASN 互通（#240 方案 A）預設開啟：啟動後 20 秒，第一次偵測到 pi 且還沒裝就自動安裝；使用者在設定關掉後不再裝回；--shot 截圖模式不動
+    if handle.state::<App>().shot.is_none() {
+        let h = handle.clone();
+        tauri::async_runtime::spawn(codex_library::keep_loop(std::time::Duration::from_secs(25), std::time::Duration::from_secs(60), move |o| {
+            let _ = h.emit("codex-account-auto", o);
+        }));
+    }
     if handle.state::<App>().shot.is_none() {
         tauri::async_runtime::spawn(async {
             tokio::time::sleep(std::time::Duration::from_secs(20)).await;
