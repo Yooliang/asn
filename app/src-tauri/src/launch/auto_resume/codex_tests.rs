@@ -9,8 +9,8 @@ use std::cell::{Cell, RefCell};
 use std::collections::HashSet;
 use std::sync::Mutex;
 
-fn codex(name: &str) -> KnownEntry {
-    let mut e = entry(name);
+fn codex(label: &str) -> KnownEntry {
+    let mut e = entry(label);
     e.engine = "codex".into();
     e.facts.perm = vec![];
     e
@@ -92,7 +92,7 @@ fn _1917_終端服務中斷_codex_照存檔的對話接回_不再列成沒有對
 
 struct Table {
     look: Option<Look>,
-    taken: bool,
+    taken: Option<&'static str>,
     fail: bool,
     opened: Mutex<Vec<(String, String, String)>>,
 }
@@ -100,11 +100,11 @@ struct Table {
 impl Desk for Table {
     fn recorded(&self, _id: &str) -> bool { true }
     fn is_open(&self, _id: &str) -> bool { false }
-    fn name_open(&self, _name: &str, _except: &str) -> bool { self.taken }
+    fn open_labels(&self, _except: &str) -> Vec<String> { self.taken.iter().map(|t| t.to_string()).collect() }
     fn look(&self, _id: &str) -> Result<Option<Look>, String> { Ok(self.look.clone()) }
-    fn rename(&self, _id: &str, _name: &str) -> Result<(), String> { panic!("接回不改名") }
-    fn resume(&self, _c: &LaunchConfig, name: &str, cwd: &str, id: &str) -> Result<u32, String> {
-        self.opened.lock().unwrap().push((name.into(), cwd.into(), id.into()));
+    fn rename(&self, _id: &str, _label: &str) -> Result<(), String> { panic!("接回不改名") }
+    fn resume(&self, _c: &LaunchConfig, label: &str, cwd: &str, id: &str) -> Result<u32, String> {
+        self.opened.lock().unwrap().push((label.into(), cwd.into(), id.into()));
         if self.fail { Err("終端開不起來".into()) } else { Ok(77) }
     }
     fn say(&self, _id: &str, _text: &str) -> Result<(), String> { panic!("接回不送話") }
@@ -115,7 +115,7 @@ impl Desk for Table {
 }
 
 fn table(cwd: &Path) -> Table {
-    Table { look: Some(Look { cwd: cwd.to_string_lossy().into(), model: None, effort: None, started_ms: None, status: "idle", rollout: None }), taken: false, fail: false, opened: Mutex::new(vec![]) }
+    Table { look: Some(Look { cwd: cwd.to_string_lossy().into(), model: None, effort: None, started_ms: None, status: "idle", rollout: None }), taken: None, fail: false, opened: Mutex::new(vec![]) }
 }
 
 fn config(allow: &Path) -> LaunchConfig {
@@ -148,7 +148,7 @@ fn _1917_接回_codex_接不了的各講原因_而且不佔著登記() {
     assert!(why(&ok, Table { look: None, ..table(d.path()) }).contains("對話紀錄"));
     assert!(why(&ok, table(&d.path().join("不見了"))).contains("已經不存在"));
     assert!(why(&config(other.path()), table(d.path())).contains("清單"));
-    assert!(why(&ok, Table { taken: true, ..table(d.path()) }).contains("同名"));
+    assert!(why(&ok, Table { taken: Some("接不回的小寇"), ..table(d.path()) }).contains("同名"));
     assert!(why(&ok, Table { fail: true, ..table(d.path()) }).contains("終端開不起來"));
     let mut none = config(d.path());
     none.profiles.clear();

@@ -537,14 +537,10 @@ impl Inner {
     }
 
     async fn deliver_async(self: &Arc<Self>, id: String, to: String, text: String) {
-        if self.by_name.lock().unwrap().get(&to).is_some_and(|w| mail_hold::is_held(&w.thread_id)) {
-            return self.park((id, to, text));
-        }
-        self.hand_in(id, to, text).await
-    }
-
-    async fn hand_in(self: &Arc<Self>, id: String, to: String, text: String) {
         let Some(w) = self.by_name.lock().unwrap().get(&to).cloned() else { return self.fail(&id, format!("找不到開著的 Codex 視窗「{to}」")) };
+        if mail_hold::is_held(&w.thread_id) {
+            return self.park(mail_hold::Letter { thread: w.thread_id, id, to, text });
+        }
         let h = self.refresh_health(true).await;
         if !h.ok && !h.status.is_empty() {
             return self.fail(&id, h.reason);

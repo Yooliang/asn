@@ -1,30 +1,13 @@
-// 各家 CLI 的型號清單 → 畫面要顯示的狀態（#2355 P1）。純函式，node 與瀏覽器都能跑；不碰畫面、不接線。
-// 資料來源是那台電腦回報的摘要 launcher.models（陣列，每家一筆 { vendor, status, code?, stale?, age_s?, models: [{ id, name }] }），
-// 或本機命令回的同一個形狀。畫面上只放白話；原因代碼、被丟掉的筆數一律進 console。
 import { isValidModelId } from './model-id.mjs'
+import { t } from '../i18n/t.mjs'
 
-/**
- * Claude 沒有清單（CLI 沒有列型號的指令），所以只留別名：別名永遠指向最新版，不會過時（#2355 D1）。
- * 內容取自 `claude --help` 的 --model 說明；test/fixtures/claude-help-model.txt 存那段原文，CLI 說明一改測試就會紅。
- */
 export const CLAUDE_HELP_ALIASES = Object.freeze(['fable', 'opus', 'sonnet'])
-/**
- * 既有別名，保留：`claude --help` 的範例沒列 haiku，但 CLI 的 --model 一直認得它，原本切換模型與手機的按鈕也有它，
- * 拿掉等於讓使用者少一個能選的型號（領隊一審要求）。不跟 fixture 比對；CLI 哪天不認得它再拿掉。
- */
 export const CLAUDE_KEPT_ALIASES = Object.freeze(['haiku'])
 export const CLAUDE_ALIASES = Object.freeze([...CLAUDE_HELP_ALIASES, ...CLAUDE_KEPT_ALIASES])
-/** 畫面上標在 Claude 別名旁邊的說明 */
 export const CLAUDE_ALIAS_LABEL = '別名（最新版）'
 
-/** pending 超過這麼久（以那台電腦回報摘要的時間為準）就當讀不到，不讓畫面一直轉圈（#2355 D8） */
 export const PENDING_TIMEOUT_MS = 10 * 60 * 1000
 
-/**
- * 固定代碼 → 白話，每個代碼分 local（本機，說「這台電腦」）與 remote（別台，說「那台電腦」）兩句。
- * 鍵必須等於 Rust 端 `Code` 的全部值（test/ui/remote-models.test.mjs 讀原始碼守門）。
- * {廠牌} 由 codeText 換成廠牌名稱。不提到電腦的代碼兩句相同。
- */
 const same = (s) => Object.freeze({ local: s, remote: s })
 export const CODE_TEXT = Object.freeze({
   ok: same('沒有可選的型號'),
@@ -116,7 +99,6 @@ function cleanModels(list, narrow) {
 }
 
 export const PARTIAL_LIST_NOTE = '清單來自這台的 Codex，預設用的型號可能不在裡面'
-export const PARTIAL_LIST_NOTE_REMOTE = '清單來自那台的 Codex，預設用的型號可能不在裡面'
 
 const result = (state, models, note, canRetry, hint = '') => ({ state, models, note, canRetry, hint })
 
@@ -158,7 +140,7 @@ export function modelState(source, vendorId, ctx = {}) {
     if (dropped) console.info('[型號清單]', vendorId, `有 ${dropped} 筆格式不正確，已略過`)
     if (narrowed) console.info(`[型號清單] ${vendorId} 有 ${narrowed} 筆因切換模型的格式限制先不列出`)
     if (!models.length) return unavailable(failNote('ok', label, where))
-    const hint = entry.partial !== true ? '' : where === 'local' ? PARTIAL_LIST_NOTE : PARTIAL_LIST_NOTE_REMOTE
+    const hint = entry.partial !== true ? '' : where === 'local' ? PARTIAL_LIST_NOTE : t('models.partial_elsewhere')
     if (entry.stale === true) {
       console.info('[型號清單]', vendorId, '沿用上次的清單', code)
       return result('stale', models, staleNote(entry.age_s), true, hint)

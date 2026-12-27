@@ -4,6 +4,7 @@ import { notify } from '../notice/notify.mjs'
 import { machinesByNode } from '../mobile/mobile-launch.mjs'
 import { createPollMemory } from './poll-trouble.mjs'
 import { opShare } from './op-share.mjs'
+import { t } from '../i18n/t.mjs'
 import { PARTNER_NAME_MAX } from './partner-name.mjs'
 import { launchersErrorText } from '../launch/launcher-poll.mjs'
 import { ADOPT_ACK, PI_ADOPT_ACK, LOST_TEXT, INTERRUPT_OP, NEW_CHAT_OP, OP_LABEL, OP_POLL_MS, OP_PROGRESS_TEXT, PI_MODEL_PICK_ERR, PI_MODEL_REMOTE_NOTE, SELF_PULL_LABEL, buildOpRequest, dialogEngine, infoRows, isRetryUseless, opErrorText, opFormError, opProgressView, piModelChoices, selfPullPid } from './partner-ops.mjs'
@@ -280,7 +281,7 @@ export function opDialogText(op, name, device = '', engine = 'claude', { hasList
       title, lead: `要把「${name}」改成什麼名字？名字只能用英數、連字號、中文，1～${PARTNER_NAME_MAX} 字，不能以連字號開頭。`, ok: '改名', auto: false,
       points: engine === 'pi' ? ['視窗不會關，對話保留；pi 重開、接回同一段對話後名字還在', 'pi 正在工作時會先排隊，做完這一輪就改', '要新版的 pi ASN 擴充；舊的會請你先更新']
         : engine === 'acp' ? ['對話保留，工作者會短暫重開（幾秒）', '寄給舊名字的信，7 天內會轉給新名字', '正在處理信件時不能改，等它做完再試']
-        : engine === 'codex' ? ['視窗不會關，對話保留', '它視窗最下面那行名字，下次重開才會換'] : [],
+        : engine === 'codex' ? [t('rename.codex_keeps_window'), t('rename.codex_footer_later')] : [],
     }
     case 'close': if (engine === 'acp') return { title, lead: `要關閉「${name}」${where}內建通道的工作者嗎？會結束它的程序，這次不再收信；名單上留著、顯示「已停止」，按「重開」或重啟 ASN 後會恢復。`, points: [], ok: '關閉視窗', auto: false }
       return { title, lead: `關掉「${name}」${where}視窗？對話記錄會留著。`, points: [], ok: '關閉視窗', auto: false }

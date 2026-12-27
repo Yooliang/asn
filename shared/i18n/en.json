@@ -3,6 +3,11 @@
   "accounts.count_other": "{count} accounts",
   "chat.no_such_message": "Message {n} isn't in this group yet.",
   "common.cancel": "Cancel",
+  "flags.codex_manage": "Details, rename, close and wake for Codex partners, and picking a model when opening Codex on another computer",
+  "info.effort": "Reasoning effort",
+  "models.partial_elsewhere": "This list comes from Codex on that computer. Its default model may be missing.",
+  "ops.codex_no_model": "This is a Codex window. Switching its model isn't available yet.",
+  "ops.codex_offline": "This Codex window is offline. Wake it first to use “{action}”.",
   "partner.handover_bg_ask": "Hand \"{name}\" over to a fresh conversation?",
   "partner.handover_bg_done": "Handed over. The new conversation has the notes and carries on with the next message",
   "partner.handover_bg_fail": "If it can't write the notes, nothing changes and the current conversation stays",
@@ -27,5 +32,7 @@
   "partner.new_chat_mail": "The new conversation only gets the most recent messages ASN has kept",
   "partner.new_chat_old": "ASN on that computer can't do this yet. Update it first",
   "partner.new_chat_who": "Not available for this kind of partner yet",
-  "partner.new_chat_window": "The current window closes and a new one opens with the same name"
+  "partner.new_chat_window": "The current window closes and a new one opens with the same name",
+  "rename.codex_footer_later": "The name at the bottom of its window changes the next time it is reopened.",
+  "rename.codex_keeps_window": "The window stays open and the conversation is kept."
 }

@@ -4,7 +4,6 @@ use super::succeed::{self, Asked, Seat};
 use super::{add_run_config, append_resume, open_env, real_launch, strip_own_resume};
 use crate::bridge::engines::codex::{codex_home, turn_status};
 use crate::bridge::engines::codex_state::{held_since_ms, locked_thread_ids, read_name_index};
-use crate::bridge::name_gate::same_name;
 use crate::launch::config::{build_spawn_spec, LaunchConfig, LaunchReq};
 use crate::launch::profiles::LaunchMode;
 use crate::launch::switch::Os;
@@ -44,10 +43,13 @@ pub(crate) struct Look {
 pub(crate) trait Desk: Send + Sync {
     fn recorded(&self, id: &str) -> bool;
     fn is_open(&self, id: &str) -> bool;
-    fn name_open(&self, name: &str, except: &str) -> bool;
+    fn open_labels(&self, except: &str) -> Vec<String>;
+    fn label_taken(&self, asked: &str, except: &str) -> bool {
+        crate::bridge::partner_ops::PartnerOps::any_called(&self.open_labels(except), asked)
+    }
     fn look(&self, id: &str) -> Result<Option<Look>, String>;
-    fn rename(&self, id: &str, name: &str) -> Result<(), String>;
-    fn resume(&self, config: &LaunchConfig, name: &str, cwd: &str, id: &str) -> Result<u32, String>;
+    fn rename(&self, id: &str, label: &str) -> Result<(), String>;
+    fn resume(&self, config: &LaunchConfig, label: &str, cwd: &str, id: &str) -> Result<u32, String>;
     fn say(&self, id: &str, text: &str) -> Result<(), String>;
     fn ask(&self, id: &str, who: &str, text: &str) -> Result<Box<dyn Asked>, String>;
     fn start_new(&self, config: &LaunchConfig, seat: &Seat, words: &str, made: &mut dyn FnMut(&str)) -> Result<(u32, String), String>;
@@ -73,8 +75,8 @@ pub(crate) fn look_of(thread: &Value, turns: &Result<Value, String>, held_since:
     }
 }
 
-pub(crate) fn resume_args(base: &[String], command: &str, name: &str, id: &str) -> Result<Vec<String>, String> {
-    let (args, own) = strip_own_resume(base, command, name);
+pub(crate) fn resume_args(base: &[String], command: &str, label: &str, id: &str) -> Result<Vec<String>, String> {
+    let (args, own) = strip_own_resume(base, command, label);
     if own {
         return Err(MSG_OWN_RESUME.into());
     }
@@ -117,11 +119,11 @@ impl Desk for RealDesk {
         held_since_ms(&at.home, id, at.exists_only).is_some()
     }
 
-    fn name_open(&self, name: &str, except: &str) -> bool {
+    fn open_labels(&self, except: &str) -> Vec<String> {
         let at = Place::here();
         let (by_id, _) = read_name_index(&at.home);
         let open = locked_thread_ids(&at.home, at.exists_only);
-        by_id.iter().any(|(id, shown)| id != except && same_name(shown, name) && open.contains(id))
+        by_id.into_iter().filter(|(id, _)| id != except && open.contains(id)).map(|(_, shown)| shown).collect()
     }
 
     fn look(&self, id: &str) -> Result<Option<Look>, String> {
@@ -133,25 +135,25 @@ impl Desk for RealDesk {
         Ok(found.map(|(thread, turns)| look_of(&thread, &turns, held_since_ms(&at.home, id, at.exists_only))))
     }
 
-    fn rename(&self, id: &str, name: &str) -> Result<(), String> {
+    fn rename(&self, id: &str, label: &str) -> Result<(), String> {
         let at = Place::here();
         let mut srv = at.server().map_err(|e| told(MSG_NOT_RENAMED, id, &e))?;
-        let set = srv.set_name(id, name);
+        let set = srv.set_name(id, label);
         srv.close();
         set.map_err(|e| told(MSG_NOT_RENAMED, id, &e))?;
         match read_name_index(&at.home).0.get(id) {
-            Some(now) if now == name => Ok(()),
+            Some(now) if now == label => Ok(()),
             _ => Err(told(MSG_NOT_RENAMED, id, "改名的請求成功了，但名字索引裡還是舊名")),
         }
     }
 
-    fn resume(&self, config: &LaunchConfig, name: &str, cwd: &str, id: &str) -> Result<u32, String> {
+    fn resume(&self, config: &LaunchConfig, label: &str, cwd: &str, id: &str) -> Result<u32, String> {
         let profile = codex_profile(config).ok_or(MSG_NO_PROFILE)?;
-        let (command, args, spawn_cwd) = build_spawn_spec(config, &LaunchReq { profile: &profile, name, cwd: cwd.to_string() })?;
-        let mut args = resume_args(&args, &command, name, id)?;
+        let (command, args, spawn_cwd) = build_spawn_spec(config, &LaunchReq { profile: &profile, name: label, cwd: cwd.to_string() })?;
+        let mut args = resume_args(&args, &command, label, id)?;
         add_run_config(&mut args, &command, cwd, &open_env());
         crate::launch::win_term::clear_native_why();
-        crate::launch::local::start_window_split(name, &command, &args, &spawn_cwd, false, false)
+        crate::launch::local::start_window_split(label, &command, &args, &spawn_cwd, false, false)
     }
 
     fn say(&self, id: &str, text: &str) -> Result<(), String> {

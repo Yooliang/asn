@@ -82,7 +82,7 @@ impl HandoverSide for CodexSide<'_> {
         }
         let mut req = LaunchReq { profile: &profile, name: &self.op.name, cwd: self.look.cwd.clone() };
         check_launch(&config, &mut req, &[], self.ops.env.now_ms()).map_err(|e| format!("{e}，不能換班"))?;
-        if self.ops.env.codex_desk().name_open(&self.op.name, &self.sid) {
+        if self.ops.env.codex_desk().label_taken(&self.op.name, &self.sid) {
             return Err(HANDOVER_SAME_NAME.into());
         }
         Ok(())

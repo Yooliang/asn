@@ -19,8 +19,8 @@ impl Engine for Codex {
     fn stop(&self) {}
 }
 
-fn window(name: &str, session: &str) -> Window {
-    let mut w = Window::claude(name, Some("idle".into()), "/w/p", 0, T0, Some(session.into()));
+fn window(label: &str, session: &str) -> Window {
+    let mut w = Window::claude(label, Some("idle".into()), "/w/p", 0, T0, Some(session.into()));
     w.engine = "codex".into();
     w
 }

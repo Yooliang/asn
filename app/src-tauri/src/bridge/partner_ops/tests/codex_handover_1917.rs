@@ -77,7 +77,7 @@ fn _1917_codex_換班_動手前就看得出不能換的_什麼都不送() {
     assert_eq!(c.run("handover", json!({})).detail, "這台電腦的啟動設定裡沒有可用的 Codex");
     let c = ready(vec![]);
     c.desk.names.lock().unwrap().push(("01a2b5d4-2222-7192-893f-f8e5443265ff".into(), "小寇".into()));
-    c.desk.open.lock().unwrap().insert("01a2b5d4-2222-7192-893f-f8e5443265ff".into());
+    c.desk.open.lock().unwrap().push("01a2b5d4-2222-7192-893f-f8e5443265ff".into());
     assert_eq!(c.run("handover", json!({})).detail, HANDOVER_SAME_NAME);
     let c = ready(vec![]);
     for pid in [610, 611] {

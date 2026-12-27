@@ -3,6 +3,11 @@ export const CATALOG = {
   "accounts.count_other": { "zh-Hant": "{count} 個帳號", "en": "{count} accounts" },
   "chat.no_such_message": { "zh-Hant": "群組裡還沒有第 {n} 則。", "en": "Message {n} isn't in this group yet." },
   "common.cancel": { "zh-Hant": "取消", "en": "Cancel" },
+  "flags.codex_manage": { "zh-Hant": "Codex 夥伴的詳情、改名、關閉、喚醒，和替別台開 Codex 時選型號", "en": "Details, rename, close and wake for Codex partners, and picking a model when opening Codex on another computer" },
+  "info.effort": { "zh-Hant": "思考強度", "en": "Reasoning effort" },
+  "models.partial_elsewhere": { "zh-Hant": "清單來自那台的 Codex，預設用的型號可能不在裡面", "en": "This list comes from Codex on that computer. Its default model may be missing." },
+  "ops.codex_no_model": { "zh-Hant": "這是 Codex 視窗，切換模型還沒開放", "en": "This is a Codex window. Switching its model isn't available yet." },
+  "ops.codex_offline": { "zh-Hant": "這個 Codex 視窗已離線，要先喚醒才能「{action}」", "en": "This Codex window is offline. Wake it first to use “{action}”." },
   "partner.handover_bg_ask": { "zh-Hant": "要讓「{name}」換班接手嗎？", "en": "Hand \"{name}\" over to a fresh conversation?" },
   "partner.handover_bg_done": { "zh-Hant": "已換班，新的對話會帶著交接，下一封信來就接著做", "en": "Handed over. The new conversation has the notes and carries on with the next message" },
   "partner.handover_bg_fail": { "zh-Hant": "寫不出交接就不換，原本的對話留著", "en": "If it can't write the notes, nothing changes and the current conversation stays" },
@@ -28,4 +33,6 @@ export const CATALOG = {
   "partner.new_chat_old": { "zh-Hant": "那台電腦的 ASN 還不能這樣開新對話，請先更新", "en": "ASN on that computer can't do this yet. Update it first" },
   "partner.new_chat_who": { "zh-Hant": "這種夥伴還不能從這裡開新對話", "en": "Not available for this kind of partner yet" },
   "partner.new_chat_window": { "zh-Hant": "會關掉現在的視窗，用同一個名字再開一個", "en": "The current window closes and a new one opens with the same name" },
+  "rename.codex_footer_later": { "zh-Hant": "它視窗最下面那行名字，下次重開才會換", "en": "The name at the bottom of its window changes the next time it is reopened." },
+  "rename.codex_keeps_window": { "zh-Hant": "視窗不會關，對話保留", "en": "The window stays open and the conversation is kept." },
 }

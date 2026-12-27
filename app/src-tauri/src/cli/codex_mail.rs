@@ -2,6 +2,7 @@ use super::caller::Caller;
 use super::env::Env;
 use super::{send, who, Fail, Io, R};
 use crate::bridge::engines::codex_state::read_name_index;
+use crate::bridge::engines::mail_notes::MAIL_HEAD_MARK;
 use crate::bridge::procscan;
 use serde_json::{json, Value};
 use std::io::{BufRead, BufReader, Write};
@@ -72,11 +73,11 @@ fn tools() -> Value {
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "to": { "type": "string", "description": "完整收件位址「節點/視窗名」。回檔案給來信的人，照 [RELAY 來信] 那一行的 from 填；不知道位址先用 find_partner 查" },
+                    "to": { "type": "string", "description": format!("完整收件位址，斜線前面是哪一台、後面是視窗名。回檔案給來信的人，照 {MAIL_HEAD_MARK} 那一行的 from 填；不知道位址先用 {FIND_TOOL} 查") },
                     "body": { "type": "string", "description": "內文；只寄檔案可以留空" },
                     "files": { "type": "array", "items": { "type": "string" }, "maxItems": super::upload::MAX_FILES, "description": "要附的檔案路徑，只能是工作資料夾裡的檔案" },
                     "expects_reply": { "type": "boolean", "description": "要等對方回信填 true，只是告知填 false" },
-                    "reply_to": { "type": "string", "description": "回的是哪一封信的編號（選填）" }
+                    "reply_to": { "type": "string", "description": "回的是哪一封信，填那封信的 id（選填）" }
                 },
                 "required": ["to", "expects_reply"],
                 "additionalProperties": false

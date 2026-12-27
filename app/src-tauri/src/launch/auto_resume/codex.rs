@@ -2,22 +2,29 @@ use super::KnownEntry;
 #[cfg(term_host)]
 use super::RealDeps;
 #[cfg(term_host)]
-use crate::partner::id::SessionId;
-use crate::launch::codex_open::desk::{codex_profile, manage_on, Desk, RealDesk, MSG_NO_PROFILE};
+use crate::launch::codex_open::desk::RealDesk;
+use crate::launch::codex_open::desk::manage_on;
+#[cfg(any(term_host, test))]
+use crate::launch::codex_open::desk::{codex_profile, Desk, MSG_NO_PROFILE};
+#[cfg(any(term_host, test))]
 use crate::launch::config::{check_launch, LaunchConfig, LaunchReq};
+#[cfg(any(term_host, test))]
 use crate::launch::opening::{self, Opener};
+#[cfg(term_host)]
+use crate::partner::id::SessionId;
+#[cfg(any(term_host, test))]
 use std::path::Path;
 
 pub(super) fn back(e: &KnownEntry) -> bool {
     e.engine == crate::bridge::engines::codex::ENGINE_ID && manage_on()
 }
 
-#[cfg_attr(not(term_host), allow(dead_code))]
+#[cfg(term_host)]
 pub(super) fn is_open(e: &KnownEntry) -> bool {
     RealDesk.is_open(&e.facts.session)
 }
 
-#[cfg_attr(not(term_host), allow(dead_code))]
+#[cfg(any(term_host, test))]
 pub(super) fn open(config: &LaunchConfig, e: &KnownEntry, desk: &dyn Desk) -> Result<u32, String> {
     let session = e.facts.session.as_str();
     let look = desk.look(session)?.ok_or("找不到原本的對話紀錄")?;
@@ -27,7 +34,7 @@ pub(super) fn open(config: &LaunchConfig, e: &KnownEntry, desk: &dyn Desk) -> Re
     }
     let mut req = LaunchReq { profile: &profile, name: &e.name, cwd: look.cwd.clone() };
     check_launch(config, &mut req, &[], 0)?;
-    if desk.name_open(&e.name, session) {
+    if desk.label_taken(&e.name, session) {
         return Err("已經有同名的 Codex 視窗開著".into());
     }
     let opener = Opener::of(e.id.as_ref());

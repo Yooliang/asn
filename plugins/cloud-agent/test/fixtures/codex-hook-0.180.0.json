@@ -1,0 +1,273 @@
+{
+ "ok": {
+  "hook": {
+   "session_id": "01a2b615-f0e7-7b50-8fb9-c221d2ef8c33",
+   "turn_id": "01a2b615-f0f4-7ed0-af71-9a6087562ae6",
+   "transcript_path": "rollout.jsonl",
+   "cwd": "/work",
+   "hook_event_name": "UserPromptSubmit",
+   "model": "gpt-6-luna",
+   "permission_mode": "default",
+   "prompt": "你好"
+  },
+  "rollout": [
+   {
+    "timestamp": "2026-12-27T06:00:20.982Z",
+    "ordinal": 0,
+    "type": "session_meta",
+    "payload": {
+     "session_id": "01a2b615-f0e7-7b50-8fb9-c221d2ef8c33",
+     "id": "01a2b615-f0e7-7b50-8fb9-c221d2ef8c33",
+     "source": "exec",
+     "thread_source": "user",
+     "cli_version": "0.180.0",
+     "originator": "codex_exec"
+    }
+   },
+   {
+    "timestamp": "2026-12-27T06:00:20.982Z",
+    "ordinal": 1,
+    "type": "event_msg",
+    "payload": {
+     "type": "task_started",
+     "turn_attribution": {
+      "turn_id": "01a2b615-f0f4-7ed0-af71-9a6087562ae6",
+      "turn_trigger": "exec",
+      "parent_turn_id": null,
+      "initiating_agent_path": null,
+      "root_turn_id": "01a2b615-f0f4-7ed0-af71-9a6087562ae6"
+     },
+     "turn_id": "01a2b615-f0f4-7ed0-af71-9a6087562ae6",
+     "root_turn_id": "01a2b615-f0f4-7ed0-af71-9a6087562ae6",
+     "started_at": 1798351220,
+     "model_context_window": 258400,
+     "collaboration_mode_kind": "default"
+    }
+   },
+   {
+    "timestamp": "2026-12-27T06:00:21.126Z",
+    "ordinal": 16,
+    "type": "event_msg",
+    "payload": {
+     "type": "token_count",
+     "info": {
+      "total_token_usage": {
+       "input_tokens": 100,
+       "cached_input_tokens": 0,
+       "cache_write_input_tokens": 0,
+       "output_tokens": 5,
+       "reasoning_output_tokens": 0,
+       "total_tokens": 105
+      },
+      "last_token_usage": {
+       "input_tokens": 100,
+       "cached_input_tokens": 0,
+       "cache_write_input_tokens": 0,
+       "output_tokens": 5,
+       "reasoning_output_tokens": 0,
+       "total_tokens": 105
+      },
+      "last_usage_includes_reasoning": true,
+      "model_context_window": 258400
+     },
+     "rate_limits": {
+      "limit_id": "codex",
+      "limit_name": null,
+      "primary": {
+       "used_percent": 12.0,
+       "window_minutes": 300,
+       "resets_at": 1798354821
+      },
+      "secondary": {
+       "used_percent": 34.0,
+       "window_minutes": 10080,
+       "resets_at": 1798751221
+      },
+      "credits": null,
+      "individual_limit": null,
+      "spend_control_reached": null,
+      "plan_type": null,
+      "rate_limit_reached_type": null
+     }
+    }
+   },
+   {
+    "timestamp": "2026-12-27T06:00:21.145Z",
+    "ordinal": 17,
+    "type": "event_msg",
+    "payload": {
+     "type": "task_complete",
+     "root_turn_id": "01a2b615-f0f4-7ed0-af71-9a6087562ae6",
+     "turn_id": "01a2b615-f0f4-7ed0-af71-9a6087562ae6",
+     "last_agent_message": "好",
+     "started_at": 1798351220,
+     "completed_at": 1798351221,
+     "duration_ms": 164,
+     "time_to_first_token_ms": 140
+    }
+   }
+  ]
+ },
+ "limit": {
+  "hook": {
+   "session_id": "01a2b615-f311-7883-a638-fef416ef5c0e",
+   "turn_id": "01a2b615-f31c-7e71-97d7-1f6aeebb6381",
+   "transcript_path": "rollout.jsonl",
+   "cwd": "/work",
+   "hook_event_name": "UserPromptSubmit",
+   "model": "gpt-6-luna",
+   "permission_mode": "default",
+   "prompt": "再來一輪"
+  },
+  "rollout": [
+   {
+    "timestamp": "2026-12-27T06:00:21.535Z",
+    "ordinal": 0,
+    "type": "session_meta",
+    "payload": {
+     "session_id": "01a2b615-f311-7883-a638-fef416ef5c0e",
+     "id": "01a2b615-f311-7883-a638-fef416ef5c0e",
+     "source": "exec",
+     "thread_source": "user",
+     "cli_version": "0.180.0",
+     "originator": "codex_exec"
+    }
+   },
+   {
+    "timestamp": "2026-12-27T06:00:21.535Z",
+    "ordinal": 1,
+    "type": "event_msg",
+    "payload": {
+     "type": "task_started",
+     "turn_attribution": {
+      "turn_id": "01a2b615-f31c-7e71-97d7-1f6aeebb6381",
+      "turn_trigger": "exec",
+      "parent_turn_id": null,
+      "initiating_agent_path": null,
+      "root_turn_id": "01a2b615-f31c-7e71-97d7-1f6aeebb6381"
+     },
+     "turn_id": "01a2b615-f31c-7e71-97d7-1f6aeebb6381",
+     "root_turn_id": "01a2b615-f31c-7e71-97d7-1f6aeebb6381",
+     "started_at": 1798351221,
+     "model_context_window": 258400,
+     "collaboration_mode_kind": "default"
+    }
+   },
+   {
+    "timestamp": "2026-12-27T06:00:21.573Z",
+    "ordinal": 13,
+    "type": "event_msg",
+    "payload": {
+     "type": "token_count",
+     "info": null,
+     "rate_limits": {
+      "limit_id": "codex",
+      "limit_name": null,
+      "primary": {
+       "used_percent": 100.0,
+       "window_minutes": 300,
+       "resets_at": 1798358421
+      },
+      "secondary": {
+       "used_percent": 40.0,
+       "window_minutes": 10080,
+       "resets_at": 1798858421
+      },
+      "credits": null,
+      "individual_limit": null,
+      "spend_control_reached": null,
+      "plan_type": null,
+      "rate_limit_reached_type": null
+     }
+    }
+   },
+   {
+    "timestamp": "2026-12-27T06:00:21.576Z",
+    "ordinal": 14,
+    "type": "event_msg",
+    "payload": {
+     "type": "task_complete",
+     "root_turn_id": "01a2b615-f31c-7e71-97d7-1f6aeebb6381",
+     "turn_id": "01a2b615-f31c-7e71-97d7-1f6aeebb6381",
+     "last_agent_message": null,
+     "error": {
+      "message": "You’ve hit your usage limit. Upgrade to Pro (https://chatgpt.com/explore/pro), visit https://chatgpt.com/settings/usage to purchase more credits or try again at 8:00 AM.",
+      "codex_error_info": "usage_limit_exceeded"
+     },
+     "started_at": 1798351221,
+     "completed_at": 1798351221,
+     "duration_ms": 42
+    }
+   }
+  ]
+ },
+ "login": {
+  "hook": {
+   "session_id": "01a2b615-f3dd-7bd2-a83c-949f72858d90",
+   "turn_id": "01a2b615-f3eb-7bb1-a91d-2e692800920f",
+   "transcript_path": "rollout.jsonl",
+   "cwd": "/work",
+   "hook_event_name": "UserPromptSubmit",
+   "model": "gpt-6-luna",
+   "permission_mode": "default",
+   "prompt": "再一輪"
+  },
+  "rollout": [
+   {
+    "timestamp": "2026-12-27T06:00:21.743Z",
+    "ordinal": 0,
+    "type": "session_meta",
+    "payload": {
+     "session_id": "01a2b615-f3dd-7bd2-a83c-949f72858d90",
+     "id": "01a2b615-f3dd-7bd2-a83c-949f72858d90",
+     "source": "exec",
+     "thread_source": "user",
+     "cli_version": "0.180.0",
+     "originator": "codex_exec"
+    }
+   },
+   {
+    "timestamp": "2026-12-27T06:00:21.743Z",
+    "ordinal": 1,
+    "type": "event_msg",
+    "payload": {
+     "type": "task_started",
+     "turn_attribution": {
+      "turn_id": "01a2b615-f3eb-7bb1-a91d-2e692800920f",
+      "turn_trigger": "exec",
+      "parent_turn_id": null,
+      "initiating_agent_path": null,
+      "root_turn_id": "01a2b615-f3eb-7bb1-a91d-2e692800920f"
+     },
+     "turn_id": "01a2b615-f3eb-7bb1-a91d-2e692800920f",
+     "root_turn_id": "01a2b615-f3eb-7bb1-a91d-2e692800920f",
+     "started_at": 1798351221,
+     "model_context_window": 258400,
+     "collaboration_mode_kind": "default"
+    }
+   },
+   {
+    "timestamp": "2026-12-27T06:00:27.719Z",
+    "ordinal": 13,
+    "type": "event_msg",
+    "payload": {
+     "type": "task_complete",
+     "root_turn_id": "01a2b615-f3eb-7bb1-a91d-2e692800920f",
+     "turn_id": "01a2b615-f3eb-7bb1-a91d-2e692800920f",
+     "last_agent_message": null,
+     "error": {
+      "message": "unexpected status 401 Unauthorized: Your authentication token has been invalidated., url: https://chatgpt.com/backend-api/codex/responses",
+      "codex_error_info": {
+       "http_connection_failed": {
+        "http_status_code": 401
+       }
+      }
+     },
+     "started_at": 1798351221,
+     "completed_at": 1798351227,
+     "duration_ms": 5978
+    }
+   }
+  ]
+ }
+}

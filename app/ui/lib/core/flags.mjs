@@ -1,3 +1,5 @@
+import { t } from '../i18n/t.mjs'
+
 export const AGENT_INSTALL_UI = false
 
 export const LAUNCH_INSTALL_BTN = false
@@ -36,7 +38,7 @@ export const FLAGS = Object.freeze([
   Object.freeze({
     name: 'CODEX_MANAGE_UI',
     value: CODEX_MANAGE_UI,
-    purpose: 'Codex 夥伴的詳情、改名、關閉、喚醒，和替別台開 Codex 時選型號',
+    purpose: t('flags.codex_manage'),
     readers: Object.freeze(['ui/lib/launch/model-catalog.mjs', 'ui/lib/partner/partner-ops.mjs']),
     via: Object.freeze(['codexManageOn']),
   }),
