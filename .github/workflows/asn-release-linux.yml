@@ -214,6 +214,13 @@ jobs:
           set -euo pipefail
           xvfb-run -a node ../build/hooks-proof.mjs
 
+      - name: 安裝中文字型（冒煙量版面要用）
+        timeout-minutes: 10
+        run: |
+          set -euo pipefail
+          bash "$GITHUB_WORKSPACE/ci/apt-install.sh" --no-install-recommends fonts-droid-fallback
+          [ -n "$(fc-list :lang=zh)" ] || { echo "裝完仍然沒有中文字型" >&2; exit 1; }
+
       - name: 冒煙測試（畫面啟動）
         run: |
           set -euo pipefail
