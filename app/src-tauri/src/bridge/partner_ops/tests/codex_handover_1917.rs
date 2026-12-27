@@ -48,6 +48,7 @@ fn _1917_codex_換班_這一輪壞了或沒寫東西_舊的留著_並指出可�
         let c = ready(vec![answer]);
         let r = c.run("handover", json!({}));
         assert!(r.status == "failed" && r.detail.contains(want), "{}", r.detail);
+        assert!(r.detail.contains("或從選單按「開新對話」"), "{}", r.detail);
         assert_eq!(r.result.unwrap()["next"], "new_chat");
         assert!(c.r.os().terminated.lock().unwrap().is_empty() && c.desk.started.lock().unwrap().is_empty() && handoff_files(&c).is_empty());
         assert_eq!(*c.desk.held.lock().unwrap(), [true, false], "沒換成，信也要放開");
@@ -130,4 +131,15 @@ fn _1917_codex_叫停_三種結果_把視窗的程序交給停的那一步() {
     assert_eq!((idle.status, idle.detail.as_str()), ("failed", NOT_WORKING));
     assert_eq!(*c.desk.stops.lock().unwrap(), [Some(610), Some(610), Some(610)]);
     assert!(c.r.os().terminated.lock().unwrap().is_empty(), "視窗和對話都留著");
+}
+
+#[test]
+fn _1917_codex_開新對話做到一半壞掉_先留著的信照樣放開() {
+    let c = ready(vec![]);
+    c.desk.blows_up.store(true, Ordering::SeqCst);
+    let op = mk_op("new_chat", json!({ "name": "小寇", "partner_id": c.who.to_string() }));
+    let partner = c.ops.directory_entry(&c.who.to_string()).unwrap().0;
+    let op = Op { session_id: T.into(), ..op };
+    assert!(std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| c.ops.execute_codex_partner(&op, &partner))).is_err());
+    assert_eq!(*c.desk.held.lock().unwrap(), [true, false]);
 }

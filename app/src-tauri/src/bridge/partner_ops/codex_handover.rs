@@ -24,8 +24,10 @@ fn ask_text(op: &Op) -> String {
     )
 }
 
+const NEXT_NEW_CHAT: &str = "換班沒做成，舊視窗還在。可以再試一次，或從選單按「開新對話」：不要交接，直接換一段新的";
+
 fn broken(why: &str) -> OpResult {
-    let mut r = failed(handoff_wait::fail_text(why));
+    let mut r = failed(format!("{why}。{NEXT_NEW_CHAT}"));
     r.result = Some(json!({ "next": "new_chat" }));
     r
 }

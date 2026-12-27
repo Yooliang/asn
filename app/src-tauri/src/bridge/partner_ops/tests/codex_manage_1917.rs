@@ -32,6 +32,7 @@ pub(super) struct FakeDesk {
     pub now: std::sync::atomic::AtomicU64,
     pub released: Mutex<Vec<String>>,
     pub rollout: Mutex<Option<PathBuf>>,
+    pub blows_up: AtomicBool,
     pub lets_go: AtomicBool,
 }
 
@@ -98,6 +99,7 @@ impl Desk for FakeDesk {
         Ok(Box::new(Script(self.answers.clone())))
     }
     fn start_new(&self, _config: &LaunchConfig, seat: &Seat, words: &str, made: &mut dyn FnMut(&str)) -> Result<(u32, String), String> {
+        assert!(!self.blows_up.load(Ordering::SeqCst), "開新對話做到一半壞掉");
         if let Some(e) = self.fails.lock().unwrap().clone() {
             return Err(e);
         }
