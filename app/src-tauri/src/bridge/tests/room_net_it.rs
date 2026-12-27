@@ -4,7 +4,7 @@ use crate::relay::Relay;
 
 const DAY: u64 = 86_400_000;
 
-fn dead() -> Arc<Relay> {
+pub(super) fn dead() -> Arc<Relay> {
     let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let port = l.local_addr().unwrap().port();
     drop(l);
@@ -193,4 +193,61 @@ async fn 很長的回答有一段後台不收_後面幾段不貼_只告訴視窗
     h.core.room_outbox_tick(T0 + 20_000).await;
     let said = h.said()[before..].iter().filter(|s| s.contains("回信沒有送出去")).count();
     assert_eq!((said, posted(&h).len(), h.core.room_outbox_len()), (1, 1, 0));
+}
+
+pub(super) fn wall() -> (std::net::TcpListener, Arc<Relay>) {
+    let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = l.local_addr().unwrap().port();
+    let r = Relay::new(format!("https://127.0.0.1:{port}/relay"), "fake-test-key".into(), "T".into(), "T-ASN".into()).with_connect_retry(&[1, 1, 1]);
+    (l, Arc::new(r))
+}
+
+fn silent() -> (Arc<Relay>, Arc<Mutex<Vec<String>>>) {
+    use std::io::Read;
+    let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = l.local_addr().unwrap().port();
+    let seen = Arc::new(Mutex::new(vec![]));
+    let s2 = seen.clone();
+    std::thread::spawn(move || {
+        let mut open = vec![];
+        for c in l.incoming().flatten() {
+            let (mut c, mut buf) = (c, vec![0u8; 65_536]);
+            let n = c.read(&mut buf).unwrap_or(0);
+            s2.lock().unwrap().push(String::from_utf8_lossy(&buf[..n]).into_owned());
+            open.push(c);
+        }
+    });
+    (Arc::new(Relay::new(format!("http://127.0.0.1:{port}/relay"), "fake-test-key".into(), "T".into(), "T-ASN".into())), seen)
+}
+
+#[tokio::test]
+async fn _8337_外線斷了_連線一直沒接通_回答留著_接回來貼一次() {
+    let (mut h, _) = asked(1).await;
+    let (_l, r) = wall();
+    let live = std::mem::replace(&mut h.core.relay, r);
+    let (before, t) = (h.said().len(), std::time::Instant::now());
+    answer(&mut h, "外線斷掉時答好的", T0 + 2).await;
+    assert!(t.elapsed() < std::time::Duration::from_millis(3_500), "接不通就先收著，不在原地重試：{:?}", t.elapsed());
+    assert_eq!(h.core.room_outbox_len(), 1);
+    h.core.room_outbox_tick(T0 + 20_000).await;
+    assert_eq!(h.core.room_outbox_len(), 1, "還沒好就留著");
+    assert!(!h.said()[before..].iter().any(|s| s.contains("回信沒有送出去")), "{:?}", h.said());
+    h.core.relay = live;
+    h.core.room_outbox_tick(T0 + 20_000 + 60_000).await;
+    h.core.room_outbox_tick(T0 + 300_000).await;
+    assert_eq!(posted(&h), vec!["外線斷掉時答好的".to_string()]);
+}
+
+#[tokio::test]
+async fn _8337_已經送出去等不到回應_照舊不留著_只告訴視窗一次() {
+    let (mut h, _) = asked(1).await;
+    let (r, seen) = silent();
+    let live = std::mem::replace(&mut h.core.relay, r);
+    let before = h.said().len();
+    answer(&mut h, "送到了", T0 + 2).await;
+    assert_eq!((seen.lock().unwrap().len(), h.core.room_outbox_len()), (1, 0));
+    assert_eq!(h.said()[before..].iter().filter(|s| s.contains("回信沒有送出去")).count(), 1, "{:?}", h.said());
+    h.core.relay = live;
+    h.core.room_outbox_tick(T0 + 200_000).await;
+    assert!(posted(&h).is_empty(), "{:?}", posted(&h));
 }
