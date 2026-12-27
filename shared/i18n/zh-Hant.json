@@ -56,6 +56,7 @@
   "settings.security_web_note": "其他項目請在手機或電腦 ASN 的設定裡改。",
   "update.available_closed": "有新版 {version}，按「立即檢查」就會再出現「更新」",
   "update.failed_closed": "上次更新失敗，按「立即檢查」再試一次",
+  "update.on_that_computer": "請在那台電腦上更新",
   "web.invite_bad_code": "網址帶的邀請碼格式不對，當作沒帶（長度 {n}）",
   "web.invite_clear_failed": "網址帶的邀請清不掉：{why}",
   "web.invite_no_session": "分頁暫存打不開，網址帶的邀請只留在這一頁，登入跳轉後就沒了",
