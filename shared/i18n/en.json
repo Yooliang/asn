@@ -1,6 +1,7 @@
 {
   "accounts.count_one": "{count} account",
   "accounts.count_other": "{count} accounts",
+  "chat.line_too_often": "You've opened this too often. Come back in five minutes.",
   "chat.no_such_message": "Message {n} isn't in this group yet.",
   "common.cancel": "Cancel",
   "settings.security_limits_head": "Folders and limits for new partners",
