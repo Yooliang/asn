@@ -2,6 +2,19 @@ use serde_json::{json, Value};
 
 const STATES: [&str; 3] = ["in", "out", "unknown"];
 
+const OWN_TOOLS: [(&str, &str); 2] = [("deepseek", "dsh"), ("minimax", "mcode")];
+
+fn told(tool: &str) -> &'static str {
+    match tool {
+        "mcode" => crate::agent_tools::mcode_login_told(),
+        _ => crate::agent_tools::login_for(tool, false).0,
+    }
+}
+
+pub(super) fn of_this_computer() -> Vec<(String, &'static str)> {
+    OWN_TOOLS.iter().map(|(profile, tool)| (profile.to_string(), told(tool))).collect()
+}
+
 pub(super) fn put(profiles: &mut Value, logins: &[(String, &'static str)]) {
     for p in profiles.as_array_mut().into_iter().flatten() {
         let told = logins.iter().find(|(id, state)| p["id"] == id.as_str() && STATES.contains(state));
@@ -14,6 +27,15 @@ pub(super) fn put(profiles: &mut Value, logins: &[(String, &'static str)]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn _1917_DeepSeek_自己的程式查不出登入狀態_照實回報查不到() {
+        let mut profiles = json!([{ "id": "deepseek" }]);
+        let told = of_this_computer();
+        assert_eq!(told.iter().map(|(id, _)| id.as_str()).collect::<Vec<_>>(), ["deepseek", "minimax"]);
+        put(&mut profiles, &told);
+        assert_eq!(profiles, json!([{ "id": "deepseek", "login": "unknown" }]));
+    }
 
     #[test]
     fn _1917_自己的程式登入了沒_寫在那個開法上_沒說的不寫() {

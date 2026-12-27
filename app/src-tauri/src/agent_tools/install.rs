@@ -243,7 +243,7 @@ mod tests {
 
     #[test]
     fn 請使用者到官網的工具_不安裝也不開登入() {
-        for id in ["codex", "agy", "grok", "pi", "mcode"] {
+        for id in ["codex", "agy", "grok", "dsh", "pi", "mcode"] {
             let r = install_tool(id, true);
             assert!(!r.ok, "{id} 不能由 ASN 安裝");
             assert!(!r.opened_login, "{id} 沒裝成就不開登入終端機");
@@ -318,6 +318,7 @@ mod tests {
         assert_eq!(line("codex"), "codex login");
         assert_eq!(line("grok"), "grok login");
         assert_eq!(line("agy"), "agy");
+        assert_eq!(line("dsh"), "dsh web");
         assert_eq!(line("pi"), "pi");
         assert_eq!(line("mcode"), "mcode login");
         assert_eq!(unix_login_line("/home/me/my tools/claude", login_args(tool("claude").unwrap())), "'/home/me/my tools/claude' auth login");

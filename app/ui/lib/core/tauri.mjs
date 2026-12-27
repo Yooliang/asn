@@ -603,6 +603,12 @@ export const makeDesktopAccountAuthApi = (call = invoke) => Object.freeze({
   remoteRequest: unsupportedCall,
 })
 export const desktopAccountAuthApi = makeDesktopAccountAuthApi()
+export const makePiLoginApi = (call = invoke) => ({
+  open: () => call('pi_login_open'),
+  remoteRequest: node => call('setup_remote_request', { node, mode: 'login_window' }),
+  remoteStatus: () => call('setup_remote_status'),
+})
+export const piLoginApi = makePiLoginApi()
 export const makeDeskKnownPeerApi = (call = invoke) => ({
   challenge: node => call('device_known_challenge', { node }),
   answer: (id, pick) => call('device_known_answer', { id, pick }),
@@ -658,4 +664,10 @@ export const makeQuotaReadersApi = (call = invoke) => ({
   minimaxRemove: email => call('quota_minimax_remove', { email }),
   shareCreate: (vendor, account) => call('quota_share_create', { vendor, account }),
   shareRevoke: (vendor, account) => call('quota_share_revoke', { vendor, account }),
+})
+export const makeDeepseekApi = (call = invoke) => ({
+  get: () => call('deepseek_balance_get'),
+  read: () => call('deepseek_balance_read'),
+  saveKey: key => call('deepseek_key_save', { key }),
+  removeKey: () => call('deepseek_key_remove'),
 })

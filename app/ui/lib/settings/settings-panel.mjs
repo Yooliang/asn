@@ -81,7 +81,7 @@ import { AsnAuthEntry } from '../../parts/auth-entry.mjs'
 import { TERM_SERVER_MISSING_NOTE, termServerWhyLine, keyProtectionNote, termFetchLine, termServerHelp, termServerStateLine, TERM_FIXED_NOTE, termFixedProblem } from '../term/term-server-setting.mjs'
 
 export const SETTING_OPS = [
-  'quota-reload', 'quota-refresh', 'quota-mm-add', 'quota-mm-remove', 'quota-share', 'quota-unshare', 'quota-copy', 'quota-close', 'quota-cancel',
+  'quota-reload', 'quota-refresh', 'quota-mm-add', 'quota-mm-remove', 'deepseek-key-save', 'deepseek-key-remove', 'deepseek-balance-read', 'own-login', 'quota-share', 'quota-unshare', 'quota-copy', 'quota-close', 'quota-cancel',
   'notify', 'push', 'browser-notify', 'now-playing', 'me-status','me-psm', 'avatar-style', 'skin', 'frame', 'uiScale', 'mode', 'dpMode', 'toolbar', 'bubble', 'tabDim', 'groupDim', 'groupOrder', 'projectOrder', 'sortBy',
   'voice-save', 'voice-install', 'voice-preview', 'voice-mic-settings', 'acct-allow-switch', 'relogin-ask', 'relogin-yes', 'relogin-no', 'relogin-close', 'install-yes', 'install-no', 'install-close', 'install-cancel', 'install-terminal', 'row-switch', 'device-move', 'device-reorder', 'device-show', 'device-remove', 'device-restore', 'roster-refresh',
   'closeTo', 'autostart', 'guard', 'guard-resume', 'open-link', 'open-guide', 'open-update', 'open-setting', 'launch-remote-control', 'bridge-launch', 'bridge-auto-resume', 'bridge-compact', 'bridge-compact-n', 'bridge-compact-quota', 'tm-handover', 'known-forget', 'known-restore', 'known-refresh', 'device-rename', 'device-rename-clear', 'replace-pick', 'replace-do', 'replace-keep', 'replace-clear', 'known-login-ok', 'bridge-term-server', 'bridge-term-fetch-retry', 'bridge-screen-watch', 'bridge-status-nudge', 'bridge-perm-phone', 'bridge-mobile-view', 'bridge-unaddressed', 'bridge-takeover', 'bridge-takeover-yes', 'bridge-takeover-no', 'autoCheck', 'check-update', 'open-play', 'releases-retry', 'usage-refresh', 'launch-max', 'launch-cwd-add', 'launch-cwd-remove', 'launch-cwd-suggest', 'launch-recheck', 'launch-install-ask', 'launch-install-yes', 'launch-install-no', 'pi-setup-ask', 'pi-setup-install', 'pi-setup-cancel', 'pi-setup-remove', 'avatar-remove', 'pi-login', 'mod-install', 'open-ui-log', 'tm-open', 'tm-close', 'tm-ask', 'tm-cancel', 'tm-confirm', 'tm-wake', 'tm-adopt', 'tm-view', 'tm-restart-ask', 'tm-restart-cancel', 'tm-restart-confirm',
@@ -404,6 +404,10 @@ export const SettingsPanel = {
                   <asn-status class="launch-install-box" v-if="t.install.running" kind="busy" :text="t.install.running"></asn-status>
                   <asn-status class="launch-install-box" v-if="t.install.result" :kind="t.install.result.ok ? 'ok' : 'fail'" :text="t.install.result.text"></asn-status>
                 </template>
+              </asn-setting-row>
+              <asn-setting-row v-if="t.installed && st.ownLogin?.vendors.includes(t.id)" :label="st.ownLogin.label">
+                <asn-button :disabled="st.ownLogin.busy" @click="act('own-login', t.id)">{{ st.ownLogin.button }}</asn-button>
+                <template #under v-if="st.ownLogin.text"><asn-status :kind="st.ownLogin.kind" :text="st.ownLogin.text"></asn-status></template>
               </asn-setting-row>
             </asn-setting-section>
             <asn-status v-if="!advancedTools(st.launch?.tools, vendor).length" kind="unreadable" :text="ADVANCED_TEXT.unread"></asn-status>

@@ -124,7 +124,7 @@ pub fn remote_allowed(id: &str, p: &Profile) -> bool {
     }
     match p.mode {
         LaunchMode::Window => p.engine.is_empty() || p.engine == "claude" || p.engine == "pi" || crate::launch::codex_open::desk::opens_remotely(&p.engine),
-        LaunchMode::Background => matches!(id, "grok" | "gemini" | "minimax") && p.engine == "acp",
+        LaunchMode::Background => matches!(id, "grok" | "gemini" | "minimax" | "deepseek") && p.engine == "acp",
     }
 }
 
@@ -285,9 +285,6 @@ impl LaunchEnv for SystemEnv {
     fn start_fresh(&self, config: &LaunchConfig, profile: &str, title: &str, cwd: &str, pi_args: &[String], model: Option<&str>, session: &str) -> Result<u32, String> {
         self.open(config, profile, title, cwd, pi_args, model, Some(session))
     }
-    fn own_logins(&self) -> Vec<(String, &'static str)> {
-        vec![("minimax".into(), crate::agent_tools::mcode_login_told())]
-    }
     fn screen_viewable(&self) -> bool {
         crate::headless_view::screen_viewable(&self.data_dir)
     }
@@ -296,6 +293,9 @@ impl LaunchEnv for SystemEnv {
     }
     fn claude_same_window(&self, engine: &str, window_title: &str) -> Option<String> {
         crate::launch::resume_name::ensure_open_not_claude_same(engine, window_title).err()
+    }
+    fn own_logins(&self) -> Vec<(String, &'static str)> {
+        own_login::of_this_computer()
     }
     fn pi_listed(&self, provider: &str, model: &str) -> bool {
         crate::launch::pi_models::models_real(false).iter().any(|m| m.provider == provider && m.model == model)

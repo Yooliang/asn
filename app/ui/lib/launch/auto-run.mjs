@@ -1,11 +1,31 @@
 // 開新夥伴「每個廠牌自動用最好的開法」（#2354）：使用者只選廠牌，開法由這裡決定；手機（m.js）與電腦版（list.js）共用這一份。
 // 純邏輯，node 與瀏覽器都能跑；不碰 DOM、不碰 Tauri。
-import { customRunOptions, runOptions } from './model-catalog.mjs'
+import { MODEL_CATALOG, customRunOptions, runOptions } from './model-catalog.mjs'
 import { STATE } from '../device/device-state.mjs'
+import { t } from '../i18n/t.mjs'
 
 export const BADGE_TEXT = Object.freeze({ missing: '尚未安裝', loggedOut: '尚未登入', noTerm: '無終端畫面', term: '終端畫面' })
 
-export const AUTO_RUN = Object.freeze({ claude: 'term', codex: 'term', gemini: 'acp', grok: 'acp' })
+export const AUTO_RUN = Object.freeze({ claude: 'term', codex: 'term', gemini: 'acp', grok: 'acp', deepseek: 'acp', minimax: 'acp' })
+
+export const OWN_PROGRAM_VENDORS = Object.freeze(['deepseek', 'minimax'])
+
+export const ownToolId = vendor => MODEL_CATALOG.find(m => m.id === vendor)?.toolId ?? vendor
+
+export function ownOrPi({ piInstalled = false, piLoggedIn = false, ownInstalled = false, ownLogin = 'unknown' } = {}) {
+  if (piInstalled && piLoggedIn) return 'pi'
+  if (!ownInstalled) return 'pi'
+  if (ownLogin === 'in') return 'own'
+  if (piInstalled) return 'pi'
+  return ownLogin === 'out' ? 'own-login' : 'own'
+}
+
+export function eitherRow(piRow, ctx = {}) {
+  const own = OWN_PROGRAM_VENDORS.includes(piRow?.id) ? MODEL_CATALOG.find(m => m.id === piRow.id) : null
+  const how = own ? ownOrPi(ctx) : 'pi'
+  if (how === 'pi') return piRow
+  return { ...own, channelOnly: false, label: piRow.label, installed: true, ownLoggedOut: how === 'own-login' }
+}
 
 export function autoRunFor(row, { local = false, piInstalled = false, piReady = false, piWhy = '' } = {}) {
   if (!row) return { run: null, profile: '', ok: false, why: '' }
@@ -13,6 +33,7 @@ export function autoRunFor(row, { local = false, piInstalled = false, piReady = 
     const c = customRunOptions(row)
     return { run: c.selected, profile: row.profileId ?? row.id ?? '', ok: true, why: '' }
   }
+  if (row.ownLoggedOut) return { run: null, profile: row.profileId, ok: false, why: t('launch.own_logged_out', { vendor: row.label }) }
   const viaPi = row.viaPiOnly === true || row.id === 'pi'
   const run = viaPi ? 'pi' : AUTO_RUN[row.id] ?? ''
   if (!run) {   // 目錄裡沒有對照的新廠牌：沿用既有的優先序預設，但收不到信的終端不當預設
@@ -49,7 +70,7 @@ export const sortVendorCards = cards => cards
   .map(x => x.card)
 
 export const vendorCards = (rows, { loggedOut = {} } = {}) => sortVendorCards((Array.isArray(rows) ? rows : []).map(r => {
-  const badge = launchBadge(r, { loggedOut: loggedOut[r.id] === true })
+  const badge = launchBadge(r, { loggedOut: loggedOut[r.id] === true || r.ownLoggedOut === true })
   return { ...r, badge, disabled: badge.disabled }
 }))
 

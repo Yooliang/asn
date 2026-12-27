@@ -33,7 +33,7 @@ const html = fs.readFileSync(new URL('../../ui/pages/list/list.html', import.met
 const piFixture = fs.readFileSync(new URL('../fixtures/pi-list-models-30home.txt', import.meta.url), 'utf8')
 const PI_MODELS = piFixture.split(/\r?\n/).slice(1).filter(l => l.trim()).map(l => { const c = l.trim().split(/\s+/); return { provider: c[0], model: c[1], thinking: c[4] === 'yes', images: c[5] === 'yes' } })
 const NO_DEEPSEEK = PI_MODELS.filter(m => m.provider !== 'deepseek')
-const cat = id => MODEL_CATALOG.find(m => m.id === id) ?? PI_ONLY_VENDORS.find(v => v.id === id)
+const cat = id => MODEL_CATALOG.find(m => m.id === id && !m.channelOnly) ?? PI_ONLY_VENDORS.find(v => v.id === id)
 const card = (id, opts = {}) => { const row = { ...cat(id), installed: opts.installed ?? true }; const badge = launchBadge(row, { loggedOut: opts.loggedOut === true }); return { ...row, badge, disabled: badge.disabled } }
 const brief = cards => cards.map(c => [c.id, c.badge.kind])
 
@@ -100,4 +100,20 @@ test('#6587 開在這台（真 pi 清單）：畫面上能選的在上，尚未�
   try {
     assert.deepEqual(await shownVendors(), [['Claude', '終端畫面'], ['Gemini', '無終端畫面'], ['MiniMax', '終端畫面'], ['Codex', '尚未登入'], ['DeepSeek', '尚未登入'], ['Grok', '尚未安裝']])
   } finally { dlg.partnerDlg.node = ''; dlg.dlgLoginOut.value = {}; cliTools.value = {} }
+})
+
+test('#1917 這台沒裝 pi、裝了 DeepSeek 自己的程式：開新夥伴的 DeepSeek 用自己的程式，還是只有一列', async () => {
+  const { cliStatus } = await import('../../ui/pages/list/launch-state.mjs')
+  const before = [cliTools.value, cliStatus.value]
+  try {
+    dlg.partnerDlg.node = 'self'
+    cliTools.value = { dsh: { id: 'dsh', binary_found: true, cmd: 'C:/npm/dsh.cmd' } }
+    cliStatus.value = { dsh: { id: 'dsh', login: 'out' } }
+    const rows = () => dlg.dlgVendors.value.filter(v => v.id === 'deepseek')
+    assert.deepEqual(rows().map(v => [v.profileId, v.badge.kind]), [['deepseek', 'loggedOut']])
+    cliStatus.value = { dsh: { id: 'dsh', login: 'unknown' } }
+    assert.deepEqual(rows().map(v => [v.profileId, v.disabled]), [['deepseek', false]])
+    cliTools.value = {}
+    assert.deepEqual(rows().map(v => v.profileId), ['pi'])
+  } finally { [cliTools.value, cliStatus.value] = before; dlg.partnerDlg.node = '' }
 })

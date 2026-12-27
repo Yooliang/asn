@@ -6,88 +6,88 @@
       "window": false,
       "items": {
         "detect": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "partial",
+          "why": "看得出有沒有裝；查不到最新版和登入狀態"
         },
         "install": {
           "status": "todo",
           "why": "官方程式 DeepSeek Harness（dsh）還是預覽版，一鍵安裝還沒寫"
         },
         "login": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "partial",
+          "why": "設定的進階設定會執行 dsh web，在它的網頁登入或貼金鑰；看不出登入了沒有"
         },
         "phone-login": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "cannot",
+          "why": "要在那台電腦的網頁登入或貼金鑰，不能用手機替它登入"
         },
         "open": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "partial",
+          "why": "沒裝 pi 時才會用自己的程式開；沒有用真的金鑰、也沒在 Windows 試過"
         },
         "open-remote": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "done",
+          "why": "沒有用真的金鑰、也沒在 Windows 試過"
         },
         "pick-model": {
           "status": "todo",
-          "why": "還沒寫"
+          "why": "開好以後可以換型號，開的時候還不能選"
         },
         "mail-in": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "done",
+          "why": "沒有用真的金鑰、也沒在 Windows 試過"
         },
         "mail-out": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "done",
+          "why": "Mac 不行；沒有用真的金鑰、也沒在 Windows 試過"
         },
         "room": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "done",
+          "why": "沒有用真的金鑰、也沒在 Windows 試過"
         },
         "file-in": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "done",
+          "why": "沒有用真的金鑰、也沒在 Windows 試過"
         },
         "file-out": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "done",
+          "why": "Mac 不行；沒有用真的金鑰、也沒在 Windows 試過"
         },
         "call": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "done",
+          "why": "沒有用真的金鑰、也沒在 Windows 試過"
         },
         "slash": {
           "status": "todo",
-          "why": "還沒寫"
+          "why": "只當一般文字送過去，也沒有終端可打"
         },
         "rename": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "done",
+          "why": "沒有用真的金鑰、也沒在 Windows 試過"
         },
         "close": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "done",
+          "why": "沒有用真的金鑰、也沒在 Windows 試過"
         },
         "resume": {
-          "status": "todo",
-          "why": "背景連線的共用做法寫好了，用真的 dsh 接假模型試過；dsh 還沒接成夥伴，現在還不能用"
+          "status": "done",
+          "why": "沒有用真的金鑰、也沒在 Windows 試過"
         },
         "come-back": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "done",
+          "why": "沒有用真的金鑰、也沒在 Windows 試過"
         },
         "switch-model": {
-          "status": "todo",
-          "why": "背景連線的共用做法寫好了，用真的 dsh 接假模型試過；dsh 還沒接成夥伴，現在還不能用"
+          "status": "done",
+          "why": "沒有用真的金鑰、也沒在 Windows 試過"
         },
         "effort": {
           "status": "todo",
           "why": "還沒寫"
         },
         "handover": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "partial",
+          "why": "只會開新對話，不寫交接"
         },
         "auto-handover": {
           "status": "todo",
@@ -102,24 +102,24 @@
           "why": "還沒寫"
         },
         "busy": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "done",
+          "why": "沒有用真的金鑰、也沒在 Windows 試過"
         },
         "waiting": {
           "status": "todo",
           "why": "還沒寫"
         },
         "answer": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "partial",
+          "why": "它平常不問；要離開工作資料夾時才問，現在一律拒絕"
         },
         "terminal": {
           "status": "na",
           "why": "只有背景執行，沒有終端畫面"
         },
         "info": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "done",
+          "why": "沒有用真的金鑰、也沒在 Windows 試過"
         },
         "subagents": {
           "status": "todo",
@@ -127,11 +127,11 @@
         },
         "stuck": {
           "status": "todo",
-          "why": "還沒寫"
+          "why": "拿不到「最近有進度」的時間"
         },
         "context": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "done",
+          "why": "沒有用真的金鑰、也沒在 Windows 試過"
         },
         "tokens": {
           "status": "todo",
@@ -142,8 +142,8 @@
           "why": "還沒寫"
         },
         "limit-told": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "partial",
+          "why": "沒有金鑰會說清楚去哪裡登入；餘額用完的說法還沒拿真的回應對過"
         },
         "accounts": {
           "status": "todo",
@@ -155,18 +155,22 @@
       "items": {
         "login": {
           "status": "partial",
-          "why": "打得開 pi，但要自己輸入登入指令",
+          "why": "打開的 pi 會先打好 /login，要自己按 Enter、選 DeepSeek；從別台開登入視窗還沒接上畫面",
           "issues": [
-            6764
+            6764,
+            6599
           ]
         },
         "phone-login": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "cannot",
+          "why": "只有 API 金鑰，沒有手機驗證碼登入，要到那台電腦前登入；手機上的登入步驟寫好了，還沒進主線",
+          "issues": [
+            7092
+          ]
         },
         "quota": {
-          "status": "todo",
-          "why": "經 pi 使用時讀不到這一家的帳號額度"
+          "status": "partial",
+          "why": "Windows 電腦的設定頁看得到餘額，要另外貼一次 API 金鑰；別台和手機看不到。沒有用真的金鑰實際試過"
         },
         "limit-told": {
           "status": "done"

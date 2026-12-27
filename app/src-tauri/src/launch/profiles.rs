@@ -117,13 +117,27 @@ pub fn build_default_profiles(home: &Path) -> ProfileTable<Profile> {
     if let Some(cmd) = resolve_binary("mcode") {
         profiles.insert("minimax".into(), mcode_profile(&cmd.to_string_lossy()));
     }
+    if let Some(cmd) = resolve_binary("dsh") {
+        profiles.insert("deepseek".into(), dsh_profile(&cmd.to_string_lossy()));
+    }
     if let Some(cmd) = resolve_binary("pi") {
         profiles.insert("pi".into(), pi_profile(&cmd.to_string_lossy()));
     }
     profiles
 }
 
-/// Grok 官方安裝程式把執行檔放在 ~/.grok/bin，而且不一定加進 PATH：PATH 找不到時看這個固定位置（否則「開新夥伴」永遠沒有 Grok）
+pub(crate) fn dsh_profile(exe: &str) -> Profile {
+    Profile {
+        label: "DeepSeek".into(),
+        mode: LaunchMode::Background,
+        engine: "acp".into(),
+        command: exe.into(),
+        args: vec!["--profile".into(), "acp".into()],
+        disabled: false,
+        disabled_reason: String::new(),
+    }
+}
+
 fn grok_home_binary(home: &Path) -> Option<std::path::PathBuf> {
     ["grok.exe", "grok"].iter().map(|n| home.join(".grok").join("bin").join(n)).find(|p| p.is_file())
 }

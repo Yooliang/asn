@@ -157,7 +157,7 @@ impl handover::HandoverSide for PiSide<'_> {
     }
 
     fn transcript(&self) -> Option<PathBuf> {
-        self.ops.find_pi_session(self.sid()).map(|f| f.path)
+        crate::bridge::engines::pi_session::find(&self.ops.env.pi_agent_dir(), self.sid()).map(|f| f.path)
     }
 
     fn ask(&self, path: &Path) -> Result<Option<String>, OpResult> {

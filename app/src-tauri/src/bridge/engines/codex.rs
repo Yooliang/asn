@@ -784,7 +784,6 @@ mod tests {
         };
         assert_eq!(of(ENGINE_ID, false), Some("codex-app-server"));
         assert_eq!(of(ENGINE_ID, true), Some("codex-app-server"));
-        assert_eq!(of("pi", false), Some("pi-registry"));
         for other in ["acp", "agy", "asn", ""] {
             assert_eq!(of(other, false), None, "{other}");
             assert_eq!(of(other, true), None, "{other}");

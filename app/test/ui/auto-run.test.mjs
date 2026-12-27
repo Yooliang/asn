@@ -17,7 +17,7 @@ const PI_MODELS = [{ provider: 'anthropic', model: 'claude-sonnet-5' }, { provid
 const prof = ids => ids.map(id => ({ id }))
 
 test('autoRunFor 對照表：Claude、Codex 用終端；Gemini、Grok 用背景通道；只能經 pi 的廠牌（DeepSeek、MiniMax）用 pi', () => {
-  assert.deepEqual(AUTO_RUN, { claude: 'term', codex: 'term', gemini: 'acp', grok: 'acp' })
+  assert.deepEqual(AUTO_RUN, { claude: 'term', codex: 'term', gemini: 'acp', grok: 'acp', deepseek: 'acp' })
   const table = [['claude', 'term', 'claude'], ['codex', 'term', 'codex'], ['gemini', 'acp', 'gemini'], ['grok', 'acp', 'grok']]
   for (const local of [true, false]) {
     for (const piInstalled of [true, false]) {

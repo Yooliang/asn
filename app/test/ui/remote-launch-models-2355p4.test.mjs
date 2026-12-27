@@ -400,6 +400,7 @@ test('#1917 自己的程式裝了沒、登入了沒：看那台回報的背景�
   assert.deepEqual(of({ id: 'minimax', engine: 'minimax', mode: 'background', login: 'in' }), { installed: true, login: 'in' })
   assert.deepEqual(of({ id: 'minimax', engine: 'minimax', mode: 'background', login: 'out' }), { installed: true, login: 'out' })
   for (const login of ['unknown', 'yes', undefined]) assert.deepEqual(of({ id: 'minimax', engine: 'minimax', mode: 'background', login }), { installed: true, login: 'unknown' })
-  for (const p of [{ id: 'pi', engine: 'pi', mode: 'window' }, { id: 'x', engine: 'minimax', mode: 'term' }, null]) assert.deepEqual(of(p), { installed: false, login: 'unknown' })
+  for (const p of [{ id: 'pi', engine: 'pi', mode: 'window' }, { id: 'minimax', engine: 'minimax', mode: 'term' }, null]) assert.deepEqual(of(p), { installed: false, login: 'unknown' })
+  assert.deepEqual(of({ id: 'minimax', engine: 'acp', mode: 'background', login: 'in' }), { installed: true, login: 'in' }, '電腦端回報背景程式時 engine 是 acp')
   assert.deepEqual(ownProgramOf(null, 'minimax'), { installed: false, login: 'unknown' })
 })

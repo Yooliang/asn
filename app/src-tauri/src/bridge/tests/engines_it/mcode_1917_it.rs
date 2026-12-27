@@ -45,8 +45,8 @@ async fn mcode_1917_要改工作資料夾外的檔會被擋_執行指令照放�
 async fn mcode_1917_沒登入的兩種說法_都回要登入_mcode() {
     let mut h = eh(Some(json!([mini()])), &[("FAKE_MCODE", "logged-out")], "acp", &[]).await;
     let got = asks(&mut h, 1, "one").await;
-    assert!(got.contains("小迷 需要登入"), "{got}");
+    assert!(got.contains("小迷 需要登入") && got.contains("執行 mcode login"), "{got}");
     let mut h = eh(Some(json!([mini()])), &[], "acp", &[]).await;
     let got = asks(&mut h, 1, "換型號沒登入").await;
-    assert!(got.contains("小迷 需要登入"), "{got}");
+    assert!(got.contains("小迷 需要登入") && got.contains("執行 mcode login"), "{got}");
 }

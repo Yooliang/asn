@@ -1,12 +1,3 @@
-//! 設定頁「已安裝的工具」（#1548 ④）：每家一列的狀態——版本、是不是最新版、登入狀態。只看不裝。
-//!
-//! - 版本：沿用偵測時 `--version` 的結果。
-//! - 最新版：只向安裝流程已在用的官方網址 GET 版本號（Claude stable 頻道、Codex latest 頻道、Gemini 官方 manifest），
-//!   不帶任何使用者資料；有逾時（`TimedFetch`，10 秒）、成功的結果記 6 小時；失敗、逾時、看不懂一律「暫時查不到」，絕不當成「過期」。
-//!   Grok、pi 沒有官方來源，一律「暫時查不到」。
-//! - 登入：只問各 CLI 自己的狀態指令（Claude `auth status`、Codex `login status`、pi `auth check`），絕不讀憑證檔；
-//!   Grok、Gemini 沒有可靠方式，一律「查不到」。
-
 use super::catalog::{tools, ToolDef};
 use crate::agent_setup::net::{Fetch, TimedFetch};
 use serde::Serialize;
@@ -111,27 +102,24 @@ impl LatestCache {
 
 static CACHE: std::sync::LazyLock<LatestCache> = std::sync::LazyLock::new(LatestCache::default);
 
-/// 各家官方版本來源；沒有來源的（Grok、pi）回 None
 fn latest_from_vendor(id: &str, fetch: &dyn Fetch) -> Option<Result<String, String>> {
-    use crate::agent_setup::{agy_install, claude_install, codex_install};
+    use crate::agent_setup::{agy_install, claude_install, codex_install, pi_version};
     match id {
         "claude" => Some(claude_install::latest_version(fetch)),
         "codex" => Some(codex_install::latest_version(fetch)),
         "agy" => Some(agy_install::latest_version(fetch)),
+        "pi" => Some(pi_version::latest_version(fetch)),
         _ => None,
     }
 }
 
-/// 這家目前官方最新版；沒有來源、查不到、逾時、看不懂都是 None
 pub fn latest_for(cache: &LatestCache, id: &str, now: Instant, force: bool, fetch: &dyn Fetch) -> Option<String> {
-    // 先問有沒有來源：沒有來源的家不進快取、不發任何請求
-    if !matches!(id, "claude" | "codex" | "agy") {
+    if !matches!(id, "claude" | "codex" | "agy" | "pi") {
         return None;
     }
     cache.get(id, now, force, || latest_from_vendor(id, fetch).unwrap_or_else(|| Err("沒有官方來源".into())))
 }
 
-/// 版本狀態與要顯示的最新版（只有「有新版」才帶版本號）
 pub fn version_view(installed: &str, latest: Option<&str>) -> (VersionState, String) {
     let Some(l) = latest else { return (VersionState::Unknown, String::new()) };
     let s = compare_versions(installed, l);
@@ -223,6 +211,8 @@ pub fn status_here(force: bool) -> ToolsStatusSnapshot {
 }
 
 #[cfg(test)]
+mod pi_latest_tests;
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::agent_setup::claude_login::LoginState;
@@ -286,12 +276,9 @@ mod tests {
         let t = Instant::now();
         assert_eq!(latest_for(&cache, "claude", t, false, &f).as_deref(), Some("2.0.31"));
         assert_eq!(latest_for(&cache, "codex", t, false, &f).as_deref(), Some("0.48.0"));
-        // Grok、pi 沒有官方來源：不發任何請求
         let before = f.log.borrow().len();
         assert_eq!(latest_for(&cache, "grok", t, false, &f), None);
-        assert_eq!(latest_for(&cache, "pi", t, false, &f), None);
         assert_eq!(f.log.borrow().len(), before);
-        // 只連安裝流程已在用的官方網址
         assert!(f.log.borrow().iter().all(|u| u == CLAUDE_URL || u == CODEX_URL), "{:?}", f.log.borrow());
     }
 

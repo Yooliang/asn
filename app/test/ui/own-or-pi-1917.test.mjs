@@ -1,0 +1,88 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { autoRunFor, eitherRow, localLaunchRequest, ownOrPi, vendorCards } from '../../ui/lib/launch/auto-run.mjs'
+import { PI_ONLY_CHANNELS, buildLaunchRequest, launchVendorCards } from '../../ui/lib/mobile/mobile-launch.mjs'
+
+const viaPi = id => ({ id, label: id === 'deepseek' ? 'DeepSeek' : 'MiniMax', viaPiOnly: true, profileId: 'pi', toolId: 'pi', mode: 'window', channels: PI_ONLY_CHANNELS, installed: true })
+const pi = (id, models = [{ provider: 'deepseek', model: 'deepseek-chat' }]) => ({ profiles: [{ id: 'pi', label: 'pi', mode: 'window', engine: 'pi' }, ...(id ? [{ id, label: 'DeepSeek', mode: 'background', engine: 'acp' }] : [])], pi_models: models })
+const card = (launcher, id = 'deepseek') => launchVendorCards(launcher).find(c => c.id === id)
+
+test('#1917 第 1 列：pi 裝了也登入了這一家，一律經 pi，自己的程式登入了也不換', () => {
+  for (const ownLogin of ['in', 'out', 'unknown', undefined]) assert.equal(ownOrPi({ piInstalled: true, piLoggedIn: true, ownInstalled: true, ownLogin }), 'pi')
+})
+
+test('#1917 第 2 列：pi 沒登入這一家，自己的程式確定登入了，用自己的', () => {
+  for (const piInstalled of [true, false]) assert.equal(ownOrPi({ piInstalled, ownInstalled: true, ownLogin: 'in' }), 'own')
+})
+
+test('#1917 第 3 列：沒裝 pi，看不出自己的程式有沒有登入，用自己的', () => {
+  for (const ownLogin of ['unknown', undefined, '']) assert.notEqual(ownOrPi({ ownInstalled: true, ownLogin }), 'pi')
+  const row = eitherRow({ ...viaPi('deepseek'), installed: false }, { ownInstalled: true })
+  const auto = autoRunFor(row, { local: true })
+  assert.deepEqual(auto, { run: 'acp', profile: 'deepseek', ok: true, why: '' })
+  assert.deepEqual(localLaunchRequest(auto, { name: '小深', cwd: 'D:/work' }), { profile: 'deepseek', name: '小深', cwd: 'D:/work', first_message: '' })
+  assert.equal(vendorCards([row])[0].disabled, false)
+})
+
+test('#1917 第 4 列：沒裝 pi，自己的程式確定沒登入，不開，標尚未登入並說去哪裡登入', () => {
+  const row = eitherRow({ ...viaPi('deepseek'), installed: false }, { ownInstalled: true, ownLogin: 'out' })
+  const auto = autoRunFor(row, { local: true })
+  assert.equal(auto.ok, false)
+  assert.equal(auto.why, 'DeepSeek 還沒登入，請先到設定 → 進階設定登入再開。')
+  assert.equal(vendorCards([row])[0].badge.kind, 'loggedOut')
+})
+
+test('#1917 第 5 列：其他情況照現在經 pi 的樣子', () => {
+  assert.equal(ownOrPi({ piInstalled: true, ownInstalled: true, ownLogin: 'unknown' }), 'pi')
+  assert.equal(ownOrPi({ piInstalled: true, ownInstalled: true, ownLogin: 'out' }), 'pi')
+  assert.equal(ownOrPi({}), 'pi')
+  const before = viaPi('deepseek')
+  assert.equal(eitherRow(before, { piInstalled: true, ownInstalled: true }), before)
+})
+
+test('#1917 自己的程式還沒寫好開新夥伴的那一家，裝了也照舊經 pi', () => {
+  const before = viaPi('aegis')
+  assert.equal(eitherRow(before, { ownInstalled: true, ownLogin: 'in' }), before)
+})
+
+test('#1917 MiniMax 自己的程式：沒有 pi 或 pi 沒登入時用它開；沒登入會說去哪裡登入', () => {
+  const row = eitherRow(viaPi('minimax'), { piInstalled: true, ownInstalled: true, ownLogin: 'in' })
+  const auto = autoRunFor(row, { local: true })
+  assert.deepEqual([auto, row.toolId, vendorCards([row])[0].badge.kind], [{ run: 'acp', profile: 'minimax', ok: true, why: '' }, 'mcode', 'noTerm'])
+  const out = eitherRow({ ...viaPi('minimax'), installed: false }, { ownInstalled: true, ownLogin: 'out' })
+  assert.equal(autoRunFor(out, { local: true }).why, 'MiniMax 還沒登入，請先到設定 → 進階設定登入再開。')
+  const there = { profiles: [{ id: 'minimax', label: 'MiniMax Code', mode: 'background', engine: 'acp', login: 'in' }] }
+  const far = launchVendorCards(there).filter(c => c.id === 'minimax')
+  assert.deepEqual(far.map(c => [c.profileId, c.disabled]), [['minimax', false]])
+  assert.equal(buildLaunchRequest({ node: 'PC', name: '小迷', cwd: 'D:/work', first: '', profile: 'minimax' }, { run: autoRunFor(far[0], {}).run, row: far[0], launcher: there }).profile, 'minimax')
+})
+
+test('#1917 別台：照那台回報的判斷，一家只出現一列', () => {
+  const both = card(pi('deepseek'))
+  assert.equal(both.profileId, 'pi')
+  assert.equal(launchVendorCards(pi('deepseek')).filter(c => c.id === 'deepseek').length, 1)
+  assert.equal(card(pi('')).profileId, 'pi', '舊版沒回報自己的程式，當沒裝')
+  const ownOnly = { profiles: [{ id: 'deepseek', label: 'DeepSeek', mode: 'background', engine: 'acp' }] }
+  const row = card(ownOnly)
+  assert.equal(row.profileId, 'deepseek')
+  assert.equal(row.disabled, false)
+  assert.equal(launchVendorCards(ownOnly).filter(c => c.id === 'deepseek').length, 1)
+  const out = card({ profiles: [{ ...ownOnly.profiles[0], login: 'out' }] })
+  assert.deepEqual([out.profileId, out.badge.kind, autoRunFor(out, {}).ok], ['deepseek', 'loggedOut', false], '那台說自己的程式確定沒登入，就不開')
+  const run = autoRunFor(row, {}).run
+  assert.equal(buildLaunchRequest({ node: 'PC', name: '小深', cwd: 'D:/work', first: '', profile: row.profileId }, { run, row, launcher: ownOnly }).profile, 'deepseek')
+})
+
+test('#1917 開登入網頁：交給電腦端開終端機，成功和失敗都說清楚；別家的不收', async () => {
+  const { createOwnLogin } = await import('../../ui/lib/launch/own-login.mjs')
+  const asked = []
+  const ok = createOwnLogin({ api: { login: async id => { asked.push(id) } } })
+  await ok.open('claude')
+  await ok.open('deepseek')
+  await ok.open('minimax')
+  assert.deepEqual([asked, ok.state.kind, ok.state.busy], [['dsh', 'mcode'], 'ok', false])
+  const bad = createOwnLogin({ api: { login: async () => { throw new Error('尚未安裝 DeepSeek Harness，請先按「安裝」。') } } })
+  await bad.open('deepseek')
+  assert.equal(bad.state.kind, 'fail')
+  assert.match(bad.state.text, /^登入網頁沒有打開：.+安裝/)
+})

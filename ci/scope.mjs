@@ -145,6 +145,7 @@ export const SQL_UI_READS = [
   'app/ui/lib/core/client-id.mjs',
   'app/ui/lib/core/dialog.mjs',
   'app/ui/lib/core/event-hub.mjs',
+  'app/ui/lib/core/flags.mjs',
   'app/ui/lib/core/freshness.mjs',
   'app/ui/lib/core/host.mjs',
   'app/ui/lib/core/merge-sync.mjs',

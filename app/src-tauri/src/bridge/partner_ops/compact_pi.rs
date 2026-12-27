@@ -11,7 +11,8 @@ fn quota_of(provider: &str, minimax: &[Value], now_ms: u64) -> Quota {
     }
     match minimax {
         [only] if provider == "minimax" || provider.starts_with("minimax-") => {
-            let view = json!({ "status": "ok", "read_at": only["windows"][0]["read_at"], "windows": only["windows"] });
+            let mut view = json!({ "read_at": only["windows"][0]["read_at"], "windows": only["windows"] });
+            view["status"] = json!("ok");
             quota_with_reason(&view, None, None, now_ms as i64).0
         }
         _ => Quota::Unknown,

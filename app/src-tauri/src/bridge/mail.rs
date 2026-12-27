@@ -187,6 +187,7 @@ pub fn sender_line(m: &Mail) -> String {
         "gemini" => "Gemini".to_string(),
         "grok" => "Grok".to_string(),
         "minimax" => "MiniMax".to_string(),
+        "deepseek" => "DeepSeek".to_string(),
         "agy" => "Antigravity".to_string(),
         other => clean_label(other),
     };

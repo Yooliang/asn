@@ -3,10 +3,11 @@ import { TEXT as KNOWN } from '../lib/device/known-peers.mjs'
 import { AsnSettingRow, AsnToggle } from './setting-parts.mjs'
 import { FP_MARK_TEXT } from '../lib/device/fp-mark.mjs'
 import { SECURITY_TEXT, loginOkShown } from '../lib/settings/security.mjs'
+import { AsnDeepseekBalance } from './deepseek-balance.mjs'
 
 export const AsnDeviceDesk = {
   name: 'AsnDeviceDesk',
-  components: { AsnButton, AsnNote, AsnStatus, AsnSettingRow, AsnToggle },
+  components: { AsnButton, AsnNote, AsnStatus, AsnSettingRow, AsnToggle, AsnDeepseekBalance },
   props: {
     dev: { type: Object, required: true },
     known: { type: Object, default: null },
@@ -72,6 +73,7 @@ export const AsnDeviceDesk = {
             </template></span>
           <asn-button class="dv-qbtn" v-if="quota.minimaxSupported && quota.minimax.length < 2 && !mmOpen" :disabled="quota.busy" @click="mmOpen = true">{{ QUOTA_TEXT.minimaxOpen }}</asn-button>
         </li>
+        <asn-deepseek-balance v-if="quota.deepseek" :st="quota.deepseek" @act="act"></asn-deepseek-balance>
       </ul>
       <template v-if="quota.minimaxSupported || quota.minimax.length">
         <ul class="dv-accts" v-if="quota.minimax.length">
