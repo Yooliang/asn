@@ -131,6 +131,9 @@ impl AcpClient {
                     if u.get("sessionUpdate").and_then(Value::as_str) == Some("config_option_update") {
                         keep_effort(&e2, m.pointer("/params/sessionId").and_then(Value::as_str).unwrap_or(""), &u);
                     }
+                    if delegated::may_have_changed(&u, &b2) {
+                        crate::rt::spawn(delegated::refresh(rpc, m.pointer("/params/sessionId").and_then(Value::as_str).unwrap_or("").to_string(), b2.clone(), aside.clone()));
+                    }
                     if let Some(read) = usage_of_update(&u) {
                         let sid = m.pointer("/params/sessionId").and_then(Value::as_str).unwrap_or("").to_string();
                         if store_usage(&mut u2.lock().unwrap(), sid, read) {
@@ -307,7 +310,10 @@ impl AcpClient {
 
 const PLAN_READY: &str = "x.ai/exit_plan_mode";
 
+mod delegated;
 mod turn_usage;
 pub use turn_usage::{Compacted, Spent};
 #[cfg(test)]
 mod usage_tests;
+#[cfg(test)]
+mod delegated_tests;

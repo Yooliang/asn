@@ -4,6 +4,8 @@ import readline from 'node:readline'
 const seen = JSON.parse(fs.readFileSync(new URL('./mcode-acp/0.9.2.json', import.meta.url), 'utf8'))
 const withEffort = JSON.parse(fs.readFileSync(new URL('./mcode-acp/effort-0.9.2.json', import.meta.url), 'utf8')).set_m4.configOptions
 const effort = structuredClone(withEffort.find(o => o.category === 'thought_level'))
+const children = JSON.parse(fs.readFileSync(new URL('./mcode-acp/delegation-0.9.2.json', import.meta.url), 'utf8'))
+let child = 0
 const loggedOut = process.env.FAKE_MCODE === 'logged-out'
 const out = o => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...o }) + '\n')
 const opened = structuredClone(seen.session_new.result)
@@ -36,8 +38,18 @@ readline.createInterface({ input: process.stdin }).on('line', line => {
     opened.configOptions = [...opened.configOptions.filter(o => o !== effort), ...(params.value === 'minimax/MiniMax-M4' ? [effort] : [])]
     return out({ id, result: { configOptions: opened.configOptions } })
   }
+  if (method === 'mcode/session/delegation/get') return out({ id, result: children.snapshots[child] })
   if (method === 'session/prompt') {
     const text = params.prompt.map(p => p.text).join('')
+    if (text.includes('開子代理')) {
+      const next = i => {
+        if (i === children.steps.length) return out({ id, result: children.prompt })
+        child = i
+        out({ method: 'session/update', params: { sessionId: opened.sessionId, update: children.steps[i] } })
+        setTimeout(next, 60, i + 1)
+      }
+      return next(0)
+    }
     if (text.includes('換型號沒登入')) return out({ id, error: seen.prompt_not_synced.error })
     const kind = ['permission_write', 'permission_read', 'permission_execute', 'questionnaire'].find(k => text.includes(k))
     if (!kind) {

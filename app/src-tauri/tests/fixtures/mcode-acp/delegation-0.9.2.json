@@ -1,0 +1,295 @@
+{
+ "_說明": "真的 MiniMax Code 0.9.2（模型是假的）開兩個子代理：steps 是它送來的進度，snapshots 是每次進度後問 mcode/session/delegation/get 的回答，prompt 是那一輪的回應。",
+ "steps": [
+  {
+   "sessionUpdate": "session_info_update",
+   "updatedAt": "2026-12-27T11:31:59.749Z"
+  },
+  {
+   "sessionUpdate": "tool_call_update",
+   "toolCallId": "c0",
+   "status": "completed",
+   "rawInput": {
+    "agent_name": "explore",
+    "description": "查設定檔",
+    "prompt": "look"
+   },
+   "rawOutput": {
+    "content": [
+     {
+      "type": "text",
+      "text": "<task_background task_id=\"bg_00000001\" session_id=\"mvs_00000002\" active_child_tasks=\"1\" child_task_limit=\"4\">\nStarted background task bg_00000001. The owning conversation will automatically resume when it finishes; use task_query/task_output to inspect it early and task_stop to cancel it.\n</task_background>"
+     }
+    ],
+    "details": {
+     "agent_name": "explore",
+     "agent_display_name": "Explore",
+     "status": "started",
+     "task_id": "bg_00000001",
+     "sub_session_id": "mvs_00000002",
+     "sub_turn_id": "turn_task_bg_bg_00000001",
+     "active_child_tasks": 1,
+     "child_task_limit": 4
+    }
+   }
+  },
+  {
+   "sessionUpdate": "tool_call_update",
+   "toolCallId": "c1",
+   "status": "completed",
+   "rawInput": {
+    "agent_name": "worker",
+    "description": "改 README",
+    "prompt": "edit"
+   },
+   "rawOutput": {
+    "content": [
+     {
+      "type": "text",
+      "text": "<task_background task_id=\"bg_00000003\" session_id=\"mvs_00000004\" active_child_tasks=\"2\" child_task_limit=\"4\">\nStarted background task bg_00000003. The owning conversation will automatically resume when it finishes; use task_query/task_output to inspect it early and task_stop to cancel it.\n</task_background>"
+     }
+    ],
+    "details": {
+     "agent_name": "worker",
+     "agent_display_name": "Worker",
+     "status": "started",
+     "task_id": "bg_00000003",
+     "sub_session_id": "mvs_00000004",
+     "sub_turn_id": "turn_task_bg_bg_00000003",
+     "active_child_tasks": 2,
+     "child_task_limit": 4
+    }
+   }
+  },
+  {
+   "sessionUpdate": "session_info_update",
+   "updatedAt": "2026-12-27T11:32:02.737Z"
+  },
+  {
+   "sessionUpdate": "session_info_update",
+   "updatedAt": "2026-12-27T11:32:06.675Z"
+  },
+  {
+   "sessionUpdate": "session_info_update",
+   "updatedAt": "2026-12-27T11:32:06.809Z"
+  },
+  {
+   "sessionUpdate": "session_info_update",
+   "updatedAt": "2026-12-27T11:32:07.680Z"
+  },
+  {
+   "sessionUpdate": "session_info_update",
+   "updatedAt": "2026-12-27T11:32:07.829Z"
+  }
+ ],
+ "snapshots": [
+  {
+   "snapshot": {
+    "schemaVersion": 1,
+    "rootSessionId": "mvs_00000005",
+    "members": []
+   }
+  },
+  {
+   "snapshot": {
+    "schemaVersion": 1,
+    "rootSessionId": "mvs_00000005",
+    "members": [
+     {
+      "sessionId": "mvs_00000002",
+      "parentSessionId": "mvs_00000005",
+      "agentName": "explore",
+      "task": "查設定檔",
+      "status": "running",
+      "createdAtMs": 1798371121362,
+      "updatedAtMs": 1798371121399
+     }
+    ]
+   }
+  },
+  {
+   "snapshot": {
+    "schemaVersion": 1,
+    "rootSessionId": "mvs_00000005",
+    "members": [
+     {
+      "sessionId": "mvs_00000004",
+      "parentSessionId": "mvs_00000005",
+      "agentName": "worker",
+      "task": "改 README",
+      "status": "running",
+      "createdAtMs": 1798371122455,
+      "updatedAtMs": 1798371122497
+     },
+     {
+      "sessionId": "mvs_00000002",
+      "parentSessionId": "mvs_00000005",
+      "agentName": "explore",
+      "task": "查設定檔",
+      "status": "running",
+      "createdAtMs": 1798371121362,
+      "updatedAtMs": 1798371121945
+     }
+    ]
+   }
+  },
+  {
+   "snapshot": {
+    "schemaVersion": 1,
+    "rootSessionId": "mvs_00000005",
+    "members": [
+     {
+      "sessionId": "mvs_00000004",
+      "parentSessionId": "mvs_00000005",
+      "agentName": "worker",
+      "task": "改 README",
+      "status": "running",
+      "createdAtMs": 1798371122455,
+      "updatedAtMs": 1798371122497
+     },
+     {
+      "sessionId": "mvs_00000002",
+      "parentSessionId": "mvs_00000005",
+      "agentName": "explore",
+      "task": "查設定檔",
+      "status": "running",
+      "createdAtMs": 1798371121362,
+      "updatedAtMs": 1798371121945
+     }
+    ]
+   }
+  },
+  {
+   "snapshot": {
+    "schemaVersion": 1,
+    "rootSessionId": "mvs_00000005",
+    "members": [
+     {
+      "sessionId": "mvs_00000002",
+      "parentSessionId": "mvs_00000005",
+      "agentName": "explore",
+      "task": "查設定檔",
+      "status": "completed",
+      "createdAtMs": 1798371121362,
+      "updatedAtMs": 1798371126155
+     },
+     {
+      "sessionId": "mvs_00000004",
+      "parentSessionId": "mvs_00000005",
+      "agentName": "worker",
+      "task": "改 README",
+      "status": "running",
+      "createdAtMs": 1798371122455,
+      "updatedAtMs": 1798371123143
+     }
+    ]
+   }
+  },
+  {
+   "snapshot": {
+    "schemaVersion": 1,
+    "rootSessionId": "mvs_00000005",
+    "members": [
+     {
+      "sessionId": "mvs_00000002",
+      "parentSessionId": "mvs_00000005",
+      "agentName": "explore",
+      "task": "查設定檔",
+      "status": "completed",
+      "createdAtMs": 1798371121362,
+      "updatedAtMs": 1798371126155
+     },
+     {
+      "sessionId": "mvs_00000004",
+      "parentSessionId": "mvs_00000005",
+      "agentName": "worker",
+      "task": "改 README",
+      "status": "running",
+      "createdAtMs": 1798371122455,
+      "updatedAtMs": 1798371123143
+     }
+    ]
+   }
+  },
+  {
+   "snapshot": {
+    "schemaVersion": 1,
+    "rootSessionId": "mvs_00000005",
+    "members": [
+     {
+      "sessionId": "mvs_00000004",
+      "parentSessionId": "mvs_00000005",
+      "agentName": "worker",
+      "task": "改 README",
+      "status": "completed",
+      "createdAtMs": 1798371122455,
+      "updatedAtMs": 1798371127304
+     },
+     {
+      "sessionId": "mvs_00000002",
+      "parentSessionId": "mvs_00000005",
+      "agentName": "explore",
+      "task": "查設定檔",
+      "status": "completed",
+      "createdAtMs": 1798371121362,
+      "updatedAtMs": 1798371126155
+     }
+    ]
+   }
+  },
+  {
+   "snapshot": {
+    "schemaVersion": 1,
+    "rootSessionId": "mvs_00000005",
+    "members": [
+     {
+      "sessionId": "mvs_00000004",
+      "parentSessionId": "mvs_00000005",
+      "agentName": "worker",
+      "task": "改 README",
+      "status": "completed",
+      "createdAtMs": 1798371122455,
+      "updatedAtMs": 1798371127304
+     },
+     {
+      "sessionId": "mvs_00000002",
+      "parentSessionId": "mvs_00000005",
+      "agentName": "explore",
+      "task": "查設定檔",
+      "status": "completed",
+      "createdAtMs": 1798371121362,
+      "updatedAtMs": 1798371126155
+     }
+    ]
+   }
+  }
+ ],
+ "prompt": {
+  "stopReason": "end_turn",
+  "usage": {
+   "totalTokens": 75,
+   "inputTokens": 50,
+   "outputTokens": 25
+  },
+  "_meta": {
+   "minimax-code/turn": {
+    "runId": "acp_e7b1a06c-6857-4f3a-bce0-c1e65eb7fe37",
+    "turnId": "e7b1a06c-6857-4f3a-bce0-c1e65eb7fe37",
+    "continuationTurnIds": [
+     "turn_task_delivery_f1f144cc-b5c0-4470-97c4-9f2c100954d0",
+     "turn_task_delivery_6ca8e295-f16e-4701-8c54-ce35e8b1b061"
+    ],
+    "model": {
+     "providerId": "custom_provider:fake",
+     "modelId": "fake-1",
+     "variant": "thinking",
+     "providerSource": "custom_provider",
+     "providerKind": "custom",
+     "protocol": "openai-completions"
+    },
+    "durationMs": 9293,
+    "usageIncomplete": false
+   }
+  }
+ }
+}

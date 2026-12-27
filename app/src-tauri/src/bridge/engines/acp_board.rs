@@ -52,6 +52,18 @@ impl Board {
         }
     }
 
+    pub fn children(&mut self, told: &Value) -> bool {
+        let Some(members) = told.pointer("/snapshot/members").and_then(Value::as_array) else { return false };
+        let ids = |live: &[Live]| live.iter().map(|l| l.id.clone()).collect::<Vec<_>>();
+        let before = ids(&self.live);
+        let running: Vec<&Value> = members.iter().filter(|m| ["running", "waiting"].iter().any(|s| text(m, "/status").starts_with(s))).collect();
+        self.live.retain(|l| running.iter().any(|m| text(m, "/sessionId") == l.id));
+        for m in running {
+            self.put(text(m, "/sessionId"), &text(m, "/task"), "subagent");
+        }
+        ids(&self.live) != before
+    }
+
     pub fn note(&mut self, params: &Value) -> bool {
         let before = self.live.len();
         let will_wake = params.pointer("/update/will_wake").and_then(Value::as_bool) == Some(true);

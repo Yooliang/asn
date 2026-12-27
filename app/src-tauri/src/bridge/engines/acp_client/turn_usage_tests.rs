@@ -1,3 +1,4 @@
+use super::spent_of;
 use crate::bridge::engines::acp_client::{AcpClient, AcpOpts, ContextRead, Spent};
 use crate::bridge::engines::BoxFut;
 use std::sync::Arc;
@@ -123,4 +124,14 @@ async fn _1917_程式說壓縮好了才算一次_失敗不算_用量要看壓縮
     c.new_session(&cwd).await.unwrap();
     assert_eq!(c.compacted(&sid), None, "換了對話就從零算");
     c.stop();
+}
+
+#[test]
+fn _1917_標準欄位回報的一輪用量_快取另外算或算在輸入裡都不重複_對不起來不記() {
+    let v: serde_json::Value = serde_json::from_str(include_str!("../../../../tests/fixtures/mcode-acp/delegation-0.9.2.json")).unwrap();
+    assert_eq!(spent_of(&v["prompt"]), Some(Spent { input: 50, output: 25, cache_write: 0, cache_read: 0 }));
+    let of = |total: u64| spent_of(&serde_json::json!({ "usage": { "inputTokens": 100, "outputTokens": 10, "cachedReadTokens": 60, "cachedWriteTokens": 30, "totalTokens": total } }));
+    assert_eq!(of(200), Some(Spent { input: 100, output: 10, cache_write: 30, cache_read: 60 }), "加起來才是總數，快取是另外的");
+    assert_eq!(of(110), Some(Spent { input: 10, output: 10, cache_write: 30, cache_read: 60 }), "總數已經等於輸入加輸出，快取含在輸入裡");
+    assert_eq!((of(150), of(5)), (None, None));
 }

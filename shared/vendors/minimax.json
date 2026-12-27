@@ -18,7 +18,7 @@
         },
         "phone-login": {
           "status": "todo",
-          "why": "還沒寫"
+          "why": "它有網址加代碼的登入方式，做得到；但手機代登入只准跑驗過簽章的程式，它用 npm 裝，要跟一鍵安裝一起決定"
         },
         "open": {
           "status": "done",
@@ -29,8 +29,8 @@
           "why": "跟這台同一套判斷；真的登入還沒試過"
         },
         "pick-model": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "done",
+          "why": "型號清單是問它自己的；開在別台時，那台的 ASN 要先更新才選得到"
         },
         "mail-in": {
           "status": "done"
@@ -77,16 +77,16 @@
           "status": "done"
         },
         "effort": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "done",
+          "why": "只有它說能調的型號才調得動；真的 MiniMax 型號還沒試過"
         },
         "handover": {
           "status": "done",
           "why": "跟 Gemini、Grok 同一套，還沒真的試過"
         },
         "auto-handover": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "cannot",
+          "why": "它壓縮過不會告訴 ASN，數不出次數；要換就自己按「換班接手」"
         },
         "adopt": {
           "status": "todo",
@@ -114,8 +114,8 @@
           "status": "done"
         },
         "subagents": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "done",
+          "why": "看得到它開的子代理名稱；背景指令看不到"
         },
         "stuck": {
           "status": "todo",
@@ -125,8 +125,8 @@
           "status": "done"
         },
         "tokens": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "done",
+          "why": "背景跑的有，從裝這一版起算；自己在終端開的沒有"
         },
         "quota": {
           "status": "partial",

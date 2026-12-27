@@ -54,3 +54,14 @@ fn _7988_說明太長截短_換行收成一行_同一件不重複列_全部收�
     assert!(b.list()[0].name.starts_with("第一行 第二行") && b.list()[0].name.chars().count() == NAME_MAX);
     assert_eq!((b.take().len(), b.list().len()), (1, 0));
 }
+
+#[test]
+fn _1917_真的_mcode_開的子代理_照它回的名單列著_做完的拿掉() {
+    let v: Value = serde_json::from_str(include_str!("../../../../tests/fixtures/mcode-acp/delegation-0.9.2.json")).unwrap();
+    let mut b = Board::default();
+    let shown: Vec<(bool, Vec<String>)> = v["snapshots"].as_array().unwrap().iter().map(|s| (b.children(s), b.list().into_iter().map(|l| l.name).collect())).collect();
+    let (one, two) = (vec!["查設定檔".to_string()], vec!["查設定檔".to_string(), "改 README".to_string()]);
+    let last = vec!["改 README".to_string()];
+    assert_eq!(shown, [(false, vec![]), (true, one), (true, two.clone()), (false, two), (true, last.clone()), (false, last), (true, vec![]), (false, vec![])]);
+    assert!(!b.children(&serde_json::json!({ "error": 1 })), "答不出來就照上次的");
+}

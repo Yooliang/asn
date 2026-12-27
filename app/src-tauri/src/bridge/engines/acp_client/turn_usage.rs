@@ -47,11 +47,26 @@ fn whole(v: Option<&Value>) -> Option<u64> {
 }
 
 fn spent_of(response: &Value) -> Option<Spent> {
+    if let Some(u) = response.get("usage") {
+        return spent_told(u);
+    }
     let u = response.pointer("/_meta/usage")?;
     let optional = |k: &str| u.get(k).map_or(Some(0), |v| whole(Some(v)));
     let (cache_read, cache_write) = (optional("cachedReadTokens")?, optional("cacheCreationTokens")?);
     let input = whole(u.get("inputTokens"))?.checked_sub(cache_read)?.checked_sub(cache_write)?;
     Some(Spent { input, output: whole(u.get("outputTokens"))?, cache_write, cache_read }).filter(|s| *s != Spent::default())
+}
+
+fn spent_told(u: &Value) -> Option<Spent> {
+    let cached = |k: &str| u.get(k).filter(|v| !v.is_null()).map_or(Some(0), |v| whole(Some(v)));
+    let (input, output, total) = (whole(u.get("inputTokens"))?, whole(u.get("outputTokens"))?, whole(u.get("totalTokens"))?);
+    let (cache_read, cache_write) = (cached("cachedReadTokens")?, cached("cachedWriteTokens")?);
+    let input = match total.checked_sub(input + output)? {
+        0 => input.checked_sub(cache_read + cache_write)?,
+        apart if apart == cache_read + cache_write => input,
+        _ => return None,
+    };
+    Some(Spent { input, output, cache_write, cache_read }).filter(|s| *s != Spent::default())
 }
 
 impl TurnUsage {
