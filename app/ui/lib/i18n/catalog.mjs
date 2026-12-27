@@ -16,4 +16,6 @@ export const CATALOG = {
   "login.other_title": { "zh-Hant": "{device}是別的帳號的", "en": "Another account is using {device}" },
   "login.other_yes": { "zh-Hant": "刪掉，改成我的", "en": "Delete and make it mine" },
   "login.welcome": { "zh-Hant": "歡迎使用 ASN", "en": "Welcome to ASN" },
+  "update.available_closed": { "zh-Hant": "有新版 {version}，按「立即檢查」就會再出現「更新」", "en": "Version {version} is available. Choose \"Check now\" to show \"Update\" again." },
+  "update.failed_closed": { "zh-Hant": "上次更新失敗，按「立即檢查」再試一次", "en": "The last update failed. Choose \"Check now\" to try again." },
 }
