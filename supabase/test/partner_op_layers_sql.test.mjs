@@ -65,16 +65,25 @@ test('#1917 整支重寫的檔後套：發版前的對帳看得出被蓋掉；�
   assert.deepEqual(compare(want, await snap()), [])
 })
 
-test('#1917 從別台切換帳號：後台放行的廠牌和資料庫收的，照檔名順序套完是同一份', { skip }, async () => {
+const TAKES_GROK = /add constraint account_switches_vendor_check check \(vendor in \([^)]*'grok'/
+const GROK_STUCK = files.some(f => TAKES_GROK.test(read(f))) ? [] : ['grok']
+
+test('#1917 從別台切換帳號：後台放行的廠牌，照檔名順序套完真的存得進指令表；沒放行的資料庫也不收', { skip }, async () => {
   const db = await boot(() => true)
   const asked = [...REPORT_VENDORS]
   const edge = asked.filter(vendor => parseSwitch({ node: PC2, vendor, email: 'a@x.tw' }).error !== 'bad_vendor')
-  const kept = []
+  await db.exec(`
+    insert into relay.asn_presence(node, window_name, version, status, updated_at) values ('${PC2}', '小雲', '0.5.0', 'online', now());
+    insert into relay.asn_accounts(node, accounts) values ('${PC2}', '${JSON.stringify(asked.map(vendor => ({ vendor, email: 'a@x.tw' })))}');`)
+  const saved = [], stuck = []
   for (const vendor of asked) {
     const r = await one(db, 'public.asn_relay_acct_switch($1, $2, $3, $4, $5)', [PC, PC2, vendor, 'a@x.tw', U1])
-    assert.ok(['bad_vendor', 'asn_offline'].includes(r.error), JSON.stringify(r))
-    if (r.error !== 'bad_vendor') kept.push(vendor)
+      .catch(e => { assert.match(String(e.message), /account_switches_vendor_check/); return { stuck: true } })
+    if (r.stuck) stuck.push(vendor)
+    else if (r.id) saved.push(vendor)
+    else assert.equal(r.error, 'bad_vendor', `${vendor} ${JSON.stringify(r)}`)
+    await db.exec('delete from relay.account_switches')
   }
-  assert.ok(edge.includes('claude') && !edge.includes('muse'))
-  assert.deepEqual(kept, edge)
+  assert.deepEqual(stuck, GROK_STUCK)
+  assert.deepEqual([...saved, ...stuck].sort(), [...edge].sort())
 })
