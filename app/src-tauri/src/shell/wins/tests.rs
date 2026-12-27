@@ -252,7 +252,7 @@ fn 震動_最大化和全螢幕的視窗不搬() {
 
 #[test]
 fn 震動_還在抖的時候不重來_不然回不到原位() {
-    let s = Shaking::default();
+    let s = shake_guard::Shaking::default();
     assert!(s.begin("list"));
     assert!(!s.begin("list"));
     assert!(s.begin("chat-1"), "別扇不受影響");

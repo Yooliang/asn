@@ -52,9 +52,14 @@ impl PartnerOps {
                 }
                 if op.op == "restart" {
                     self.stage(op, "closing");
-                    return match acp.restart(key) {
-                        Ok(r) => ok("已結束工作者的程序，ASN 會重新啟動它，對話保留", Some(r)),
-                        Err(e) => failed(e),
+                    let r = match acp.restart(key) {
+                        Ok(r) => r,
+                        Err(e) => return failed(e),
+                    };
+                    self.stage(op, "opening");
+                    return match acp.wait_started(key, RESTART_WAIT) {
+                        Ok(()) => ok("已結束工作者的程序，ASN 會重新啟動它，對話保留", Some(r)),
+                        Err(e) => failed(format!("舊的關掉了，但沒有重新開起來：{e}")),
                     };
                 }
                 self.stage(op, "closing");
@@ -399,3 +404,5 @@ impl PartnerOps {
         }
     }
 }
+
+const RESTART_WAIT: std::time::Duration = std::time::Duration::from_secs(10);
