@@ -31,12 +31,14 @@ test('#3835 六家廠商框永遠顯示：沒帳號也六框、順序固定、�
   assert.equal(unknown.vendors.at(-1).key, 'other', '不認得的廠商照舊排最後，不被常駐框吃掉')
 })
 
-test('#3835 能配對的四家含 muse：前端清單、平台名、雲端名前綴、新增設備帳號選項', () => {
-  assert.deepEqual([...CLOUD_PAIR_VENDORS], ['claude', 'codex', 'grok', 'muse'])
+test('#3835 能配對的五家含 muse 與 gemini（#1917）：前端清單、平台名、雲端名前綴、新增設備帳號選項', () => {
+  assert.deepEqual([...CLOUD_PAIR_VENDORS], ['claude', 'codex', 'gemini', 'grok', 'muse'])
   assert.equal(CLAIM_PLATFORM.muse, 'Muse')
   assert.equal(CLOUD_NAME_PREFIX.muse, 'Muse 雲端')
-  const view = rosterView({ accounts: [entry('muse', 'mochi@example.test'), entry('gemini', 'g@example.test')] }, { now: NOW })
-  assert.deepEqual(addAccountOptions(view, null).map(o => o.label), ['Muse・mochi@example.test'], 'gemini 不能配對就不進選項，muse 要進')
+  assert.equal(CLAIM_PLATFORM.gemini, 'Gemini')
+  assert.equal(CLOUD_NAME_PREFIX.gemini, 'Gemini 雲端')
+  const view = rosterView({ accounts: [entry('muse', 'mochi@example.test'), entry('gemini', 'g@example.test'), entry('minimax', 'x@example.test')] }, { now: NOW })
+  assert.deepEqual(addAccountOptions(view, null).map(o => o.label), ['Gemini・g@example.test', 'Muse・mochi@example.test'], 'minimax 不能配對就不進選項，gemini、muse 要進')
 })
 
 test('#3835 手風琴門檻：帳號超過 10 或設備超過 20 任一達到才收疊', () => {
@@ -46,19 +48,19 @@ test('#3835 手風琴門檻：帳號超過 10 或設備超過 20 任一達到才
   assert.equal(accountAccordionOn(), false)
 })
 
-test('#3835 廠商框標題列右側「＋」：只給能配對的四家、按了交出廠牌、空框顯示空狀態（電腦與手機）', async () => {
+test('#3835 廠商框標題列右側「＋」：只給能配對的五家、按了交出廠牌、空框顯示空狀態（電腦與手機）', async () => {
   for (const layout of ['split', 'stack']) {
     const view = rosterView({ accounts: [entry('claude', 'me@example.test')] }, { now: NOW })
     const m = mountComponent(AsnAccountList, { layout, vendors: view.vendors, title: view.title, pairable: true }, { slots })
     await flush(m)
     try {
       const adds = m.findAll(layout === 'split' ? '.dv-vadd' : '.m-dv-vadd')
-      assert.deepEqual(adds.map(b => b.getAttribute('aria-label')), ['新增雲端到Claude', '新增雲端到OpenAI（Codex）', '新增雲端到Grok', '新增雲端到Muse'], layout)
+      assert.deepEqual(adds.map(b => b.getAttribute('aria-label')), ['新增雲端到Claude', '新增雲端到OpenAI（Codex）', '新增雲端到Gemini', '新增雲端到Grok', '新增雲端到Muse'], layout)
       assert.ok(adds.every(b => b.textContent === ACCOUNT_LIST_TEXT.add), layout)
       const museBox = m.find('[data-vendor="muse"]')
       assert.ok(museBox.textContent.includes(ACCOUNT_LIST_TEXT.emptyPair), `${layout} muse 空框講下一步`)
-      const geminiBox = m.find('[data-vendor="gemini"]')
-      assert.ok(geminiBox.textContent.includes(ACCOUNT_LIST_TEXT.empty) && !geminiBox.textContent.includes('＋'), `${layout} gemini 空框沒有假入口`)
+      const minimaxBox = m.find('[data-vendor="minimax"]')
+      assert.ok(minimaxBox.textContent.includes(ACCOUNT_LIST_TEXT.empty) && !minimaxBox.textContent.includes('＋'), `${layout} minimax 空框沒有假入口`)
       await m.trigger(adds.at(-1), 'click')
       assert.deepEqual(m.emitted('add'), [['muse']], layout)
     } finally { m.unmount() }
@@ -260,7 +262,7 @@ test('#4533 廠商列兩顆鈕：有沒有帳號都在，各自交出廠牌；�
       }
       assert.deepEqual(m.emitted('add-pc'), [['claude'], ['muse']], layout)
       assert.deepEqual(m.emitted('add'), [['claude'], ['muse']], layout)
-      assert.equal(m.findAll('[data-vendor="gemini"] [data-adds]').length, 0, `${layout} gemini 接不了配對`)
+      assert.equal(m.findAll('[data-vendor="minimax"] [data-adds]').length, 0, `${layout} minimax 接不了配對`)
       const museBox = m.find('[data-vendor="muse"]')
       assert.ok(museBox.textContent.includes(ACCOUNT_LIST_TEXT.empty) && !museBox.textContent.includes('右上角'), `${layout} 空框不再指向沒有的「＋」`)
     } finally { m.unmount() }
@@ -282,11 +284,11 @@ test('#4533 清單照外層給的展開名單開頁，收放時交回新名單',
 
 test('#3835 雲端技能文件：claim 收 muse、自報身分、共用流程加各廠商段落、Muse 用自己的信箱', () => {
   const doc = read('../../../site_official/public/skill/asn-cloud-agent.md')
-  assert.match(doc, /const VENDORS = \['claude', 'codex', 'grok', 'muse'\]/)
+  assert.match(doc, /const VENDORS = \['claude', 'codex', 'gemini', 'grok', 'muse'\]/)
   assert.match(doc, /--vendor <廠牌> --account <信箱>/)
   assert.match(doc, /account: \{ vendor: claimed\.vendor, email: claimed\.account \}/)
   assert.match(doc, /### 1\.4 共用流程與各廠商差異（身分來源／額度／門鈴）/)
-  for (const h of ['#### Claude（Duet）', '#### Codex（dots）', '#### Grok（Grok Bot）', '#### Muse']) assert.ok(doc.includes(h), h)
+  for (const h of ['#### Claude（Duet）', '#### Codex（dots）', '#### Gemini（Google 的「任務」遠端電腦，或 Google 的受管代理）', '#### Grok（Grok Bot）', '#### Muse']) assert.ok(doc.includes(h), h)
   assert.match(doc, /信箱填 \*\*Muse 代理自己的信箱\*\*/)
   assert.match(doc, /\*\*不要填使用者的個人信箱\*\*/)
   assert.match(doc, /第二個 Muse 用它自己的信箱自報與回報/)

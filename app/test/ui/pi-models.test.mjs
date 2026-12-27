@@ -33,12 +33,12 @@ test('能經 pi：提供者 ready 且有模型；預設選第一個模型', () =
   assert.deepEqual([g.ok, g.provider, g.defaultModel, g.models.length], [true, 'xai', 'grok-4.7', 1])
 })
 
-test('不能經 pi 時寫原因：沒登入、這版 pi 沒有、沒列出模型、Gemini 不建議、不認得的廠牌', () => {
+test('不能經 pi 時寫原因：沒登入、這版 pi 沒有、沒列出模型、Gemini 沒登入、不認得的廠牌', () => {
   assert.match(piChoiceFor('claude', [], { anthropic: 'not_ready' }).why, /還沒登入 anthropic.*\/login/)
   assert.match(piChoiceFor('deepseek', MODELS, { deepseek: 'provider_not_found' }).why, /這版 pi 沒有/)
   assert.match(piChoiceFor('minimax', [], { minimax: 'ready' }).why, /沒有列出/)
   assert.match(piChoiceFor('claude', [], {}).why, /還沒登入/, '沒查到狀態又沒模型：當作沒登入')
-  assert.match(piChoiceFor('gemini', MODELS, READY).why, /不建議/)
+  assert.match(piChoiceFor('gemini', MODELS, READY).why, /Google AI Ultra.*金鑰/)
   assert.equal(piChoiceFor('qwen', MODELS, READY).ok, false)
 })
 

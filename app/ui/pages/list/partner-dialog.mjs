@@ -15,7 +15,7 @@ import {
 } from '../../lib/launch/remote-launch-models.mjs'
 import { launchModelChoices, vendorRows } from '../../lib/launch/model-catalog.mjs'
 import { createModelLoader, viewsSetter } from '../../lib/launch/local-models.mjs'
-import { PI_ONLY_VENDORS, cleanPiModels, piChoiceFor, piVendorState, providerStates } from '../../lib/launch/pi-models.mjs'
+import { PI_ONLY_VENDORS, cleanPiModels, piChoiceFor, piStandIn, piVendorState, providerStates } from '../../lib/launch/pi-models.mjs'
 import { PI_ONLY_CHANNELS, launchPiChoice, launchVendorCards, remotePi } from '../../lib/mobile/mobile-launch.mjs'
 import { autoRunFor, vendorCards } from '../../lib/launch/auto-run.mjs'
 import { deviceNameOf } from '../../lib/device/device-known.mjs'
@@ -65,9 +65,9 @@ export const dlgVendors = computed(() => {
   const own = vendorRows(dlgModels.value)
   if (!PI_VIA_READY) return vendorCards(own, { loggedOut: dlgLoginOut.value })
   const piOut = Object.fromEntries(piOnlyRows.value.filter(r => r.piLoggedOut).map(r => [r.id, true]))
-  return vendorCards([...own, ...piOnlyRows.value], { loggedOut: { ...dlgLoginOut.value, ...piOut } })
+  const pi = { installed: cliInstalled(cliTools.value, 'pi'), models: piInfo.models, providers: piInfo.providers, channels: PI_ONLY_CHANNELS }
+  return vendorCards([...own.map(r => piStandIn(r, pi)), ...piOnlyRows.value], { loggedOut: { ...dlgLoginOut.value, ...piOut } })
 })
-// 這個廠牌自動用的開法（手機同一份 autoRunFor）；經 pi 不能用時，原因用 pi 自己回答的（沒登入、這版 pi 沒有、沒列出模型）
 export const dlgAuto = computed(() => autoRunFor(dlgRow.value, {
   local: partnerDlg.node === info.node,
   piInstalled: dlgRemote.value ? remotePi(dlgRemoteLauncher.value).installed : cliInstalled(cliTools.value, 'pi'),
