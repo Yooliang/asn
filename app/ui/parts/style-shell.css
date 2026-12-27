@@ -163,7 +163,7 @@ html.toast-page,html.toast-page body{background:transparent}
   :root[data-input="touch"] .shell.narrow-frame.only-chat > .chat-area .m-chathead .m-conn{display:none}
 }
 @media (max-height:430px){
-  :root[data-input="touch"] .shell.merged:not(.narrow-frame) > .chat-area :is(.toolbar,.typing),:root[data-input="touch"] #app.win .shell.merged:not(.narrow-frame) > .chat-area .compose-main > .toolbar{display:none}
+  :root[data-input="touch"] .shell.merged:not(.narrow-frame) > .chat-area :is(.toolbar:not(.mc-open),.typing),:root[data-input="touch"] #app.win .shell.merged:not(.narrow-frame) > .chat-area .compose-main > .toolbar:not(.mc-open){display:none}
 }
 .tabbar{position:relative;z-index:2;flex:none;display:flex;gap:2px;align-items:flex-end;height:31px;margin-bottom:-1px;overflow-x:auto;overflow-y:hidden;padding:0 2px 1px 0}
 .tabbar::-webkit-scrollbar{height:0}
