@@ -3,7 +3,7 @@ import { getLocal, setLocal } from '../settings/local-prefs.mjs'
 export const BROWSER_NOTIFY_KEY = 'asnBrowserNotify'
 export const BROWSER_NOTIFY_TEXT = Object.freeze({
   label: '瀏覽器通知',
-  help: '分頁開著、但你在看別的分頁或別的視窗時，有新訊息會跳出瀏覽器通知。分頁關掉就不會有。',
+  help: '分頁開著、但你在看別的分頁或別的視窗時，一對一的新訊息會跳出瀏覽器通知；群組的不會跳。分頁關掉就不會有。',
   denied: '瀏覽器擋下了通知。請在瀏覽器的網站設定允許這個網站顯示通知，再打開這個開關。',
   dismissed: '還沒允許瀏覽器通知。想打開的話再按一次開關，瀏覽器會再問一次。',
   unsupported: '這個瀏覽器不支援通知。',

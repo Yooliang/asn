@@ -121,7 +121,7 @@ export function usePanePhoto({ props, emit, draft, draftKey, drafts, pickerOpen,
     function openAnnot(blob, from) {
       if (!blob || annot.value) return
       if (photoBusy.value) { tell('photo_busy'); return }
-      annot.value = { blob, name: from === 'paste' ? 'paste.png' : shotFileName(), busy: false, msg: '' }
+      annot.value = { blob, name: from === 'paste' ? 'paste.png' : shotFileName(), key: draftKey.value, busy: false, msg: '' }
     }
     async function startShot() {
       if (!props.shotApi || photoBusy.value || annot.value) return
@@ -147,10 +147,12 @@ export function usePanePhoto({ props, emit, draft, draftKey, drafts, pickerOpen,
         focusCompose(composeEl)
       } catch (e) { a.msg = plainMessage(e); a.busy = false }
     }
-    function annotCancel() { clearAndFocus(annot, composeEl) }
-    // ---- 放大看：點縮圖才向收發室換下載網址（Rust 端）；另存時由系統對話框選位置 ----
+    function annotCancel(left, from) {
+      const key = annot.value.key, now = drafts.read(key).trim()
+      if (left) drafts.write(key, now && now !== from ? now + '\n' + left : left)
+      clearAndFocus(annot, composeEl)
+    }
     const viewer = ref(null)
-    // 看大圖縮放（#1498）：每次打開、關掉都回到原本大小
     const zoom = reactive({ s: 1, x: 0, y: 0 })
     const pvTall = ref(false)
     const zoomer = createZoom(zoom, undefined, on => { pvTall.value = on })
