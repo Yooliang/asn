@@ -2257,15 +2257,18 @@ main(process.argv.slice(2)).then(() => {}, e => { console.error(e instanceof Fai
 set -u
 APP="$(cd "$(dirname "$0")" && pwd)"
 load_env() {
-  local line key given=" " at=0
+  local line key value given=" " at=0
   for key in $(compgen -e); do [ -z "${!key:-}" ] || given+="${key/#IRORI_/ASN_} "; done
   while IFS= read -r line || [ -n "$line" ]; do
     at=$((at + 1))
     [[ $line =~ ^[[:space:]]*(export[[:space:]]+)?([A-Za-z_][A-Za-z0-9_]*)=(.*)$ ]] || continue
     key="${BASH_REMATCH[2]}"
     [[ $given != *" ${key/#IRORI_/ASN_} "* ]] || continue
-    if ! (eval "export $key=${BASH_REMATCH[3]}") >/dev/null 2>&1; then echo "[asn] $APP/relay.env 第 $at 行看不懂，先跳過：$key" >&2; continue; fi
-    eval "export $key=${BASH_REMATCH[3]}"
+    if ! value="$(eval "export $key=${BASH_REMATCH[3]}" >/dev/null 2>&1 && printf '%s.' "${!key}")"; then
+      echo "[asn] $APP/relay.env 第 $at 行看不懂，先跳過：$key" >&2
+      continue
+    fi
+    export "$key=${value%.}"
   done < "$APP/relay.env"
 }
 if [ -r "$APP/relay.env" ]; then load_env; fi

@@ -55,3 +55,12 @@ test('#8472 relay.env 有一行寫錯：說出是哪個檔的第幾行，其他�
   assert.deepEqual(r.err.split('\n'), [3, 4].map((n, i) => `[asn] ${path.join(d, 'relay.env')} 第 ${n} 行看不懂，先跳過：${['ASN_CLOUD_LINK', 'ASN_CLOUD_ENGINE'][i]}`))
   assert.match(read(path.join(d, 'recv.log')), /recv starting node=cloudx names=小明$/m)
 }))
+
+test('#8472 relay.env 裡寫指令取值：只跑一次，取到的就是用的那個值；值裡的空白、引號、結尾換行照留', { skip: NO_PROC }, () => machine(async ({ st, h, node, run }) => {
+  const d = node('asn-relay', `ASN_RELAY_URL='${st.url}'\nASN_RELAY_ID="$(echo run >> "$HOME/count"; echo cloud$(wc -l < "$HOME/count" | tr -d ' '))"\nASN_CLOUD_NAMES="小明's 助手"\nASN_NOTE=$'甲 乙\\n'\n`)
+  fs.writeFileSync(path.join(d, 'recv.mjs'), `import fs from 'node:fs'\nimport { cfg } from './lib.mjs'\nfs.writeFileSync(cfg.recvPid, String(process.pid))\nfs.writeFileSync(${JSON.stringify(path.join(h, 'seen.json'))}, JSON.stringify([process.env.ASN_RELAY_ID, process.env.ASN_CLOUD_NAMES, process.env.ASN_NOTE]))\nsetInterval(() => {}, 1000)\n`)
+  const r = await run('bash', [path.join(d, 'start.sh')], { ASN_RELAY_KEY: FAKE_KEY })
+  assert.equal(r.status, 0, r.err)
+  assert.equal(read(path.join(h, 'count')), 'run\n')
+  assert.deepEqual(JSON.parse(read(path.join(h, 'seen.json'))), ['cloud1', "小明's 助手", '甲 乙\n'])
+}))
