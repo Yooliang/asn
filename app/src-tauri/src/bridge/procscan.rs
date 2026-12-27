@@ -101,7 +101,7 @@ fn exe_stem(exe: &str) -> String {
     base
 }
 
-const RUNTIMES: &[&str] = &["node", "nodejs", "bun", "deno", "python", "python3", "py"];
+const RUNTIMES: &[&str] = &["node", "nodejs", "mainthread", "bun", "deno", "python", "python3", "py"];
 
 /// 要不要去讀這個執行檔的命令列（Windows 讀命令列要開程序，只對候選做）
 pub fn is_candidate_exe(exe: &str) -> bool {
@@ -118,6 +118,7 @@ fn engine_of_name(stem: &str) -> Option<&'static str> {
         "agy" => "gemini",
         "grok" => "grok",
         "mcode" => "minimax",
+        "dsh" => "deepseek",
         _ => return None,
     })
 }
@@ -133,6 +134,9 @@ fn engine_of_script(script: &str) -> Option<&'static str> {
     }
     if p.contains("/@minimax-ai/code/") {
         return Some("minimax");
+    }
+    if p.contains("/@deepseek-ai/dsh/") {
+        return Some("deepseek");
     }
     if p.contains("/@google/gemini-cli/") {
         return Some("gemini");
@@ -168,14 +172,19 @@ pub fn mark_unattended(procs: &mut [ProcAgent], on_terminal: &dyn Fn(u32) -> Opt
 }
 
 pub fn runs_in_background(exe: &str, cmdline: &[String]) -> bool {
-    identify(&ProcInfo { pid: 0, ppid: 0, exe: exe.to_string(), cmdline: cmdline.to_vec(), start_secs: None, light: false }).is_some_and(|(_, args)| is_background(&args))
+    identify(&ProcInfo { pid: 0, ppid: 0, exe: exe.to_string(), cmdline: cmdline.to_vec(), start_secs: None, light: false }).is_some_and(|(e, args)| is_background(e, &args))
 }
 
 pub fn run_args(exe: &str, cmdline: &[String]) -> Vec<String> {
     identify(&ProcInfo { pid: 0, ppid: 0, exe: exe.to_string(), cmdline: cmdline.to_vec(), start_secs: None, light: false }).map(|(_, a)| a).unwrap_or_default()
 }
 
+const NAMED_UNLIKE_PROGRAM: &[&str] = &["minimax", "deepseek"];
+
 fn identify(p: &ProcInfo) -> Option<(&'static str, Vec<String>)> {
+    if let Some(e) = NAMED_UNLIKE_PROGRAM.iter().find(|e| p.light && **e == p.exe) {
+        return Some((e, vec![]));
+    }
     let stem = exe_stem(&p.exe);
     let rest: &[String] = p.cmdline.get(1..).unwrap_or(&[]);
     if let Some(e) = engine_of_name(&stem) {
@@ -206,12 +215,23 @@ fn is_invocation(args: &[String]) -> bool {
 }
 
 pub fn interactive_run(p: &ProcInfo) -> Option<(&'static str, Vec<String>)> {
-    identify(p).filter(|(_, args)| is_invocation(args) && !is_background(args))
+    identify(p).filter(|(e, args)| is_invocation(args) && !is_background(e, args))
 }
 
-fn is_background(args: &[String]) -> bool {
+const DSH_WITHOUT_TERMINAL: &[&str] = &["web", "headless", "acp", "sdk", "sdk-minimal"];
+
+fn dsh_profile_of(args: &[String]) -> Option<&str> {
+    let first = args.first()?;
+    if first == "--profile" {
+        return args.get(1).map(String::as_str);
+    }
+    Some(first.strip_prefix("--profile=").unwrap_or(first))
+}
+
+fn is_background(engine: &str, args: &[String]) -> bool {
     let has = |x: &str| args.iter().any(|a| a == x);
-    has("-p")
+    (engine == "deepseek" && dsh_profile_of(args).is_some_and(|p| DSH_WITHOUT_TERMINAL.contains(&p)))
+        || has("-p")
         || has("--print")
         || args.iter().any(|a| a.starts_with("--print="))
         || matches!(args.first().map(|a| a.to_lowercase()).as_deref(), Some("exec") | Some("run") | Some("serve") | Some("acp"))
@@ -417,7 +437,7 @@ pub fn scan_excluding(table: &[ProcInfo], self_pid: u32, skip: &[u32]) -> Vec<Pr
             continue;
         }
         let (model, label) = model_of(args);
-        out.push(ProcAgent { pid: p.pid, engine: engine.to_string(), model, label, background: is_background(args), hidden: None, detail: None, place_unknown: false, partner_id: None });
+        out.push(ProcAgent { pid: p.pid, engine: engine.to_string(), model, label, background: is_background(engine, args), hidden: None, detail: None, place_unknown: false, partner_id: None });
     }
     out.sort_by(|a, b| a.engine.cmp(&b.engine).then(a.pid.cmp(&b.pid)));
     out.truncate(MAX_AGENTS);
