@@ -156,18 +156,18 @@ test('#4485 擋住帶原因：要重新登入、額度用完、已停止、暫�
   assert.equal(heldBy('waiting'), null)
 })
 
-test('#4485 擋住也只認報得出的來源：Codex 額度與登入、ACP 健康狀態、Claude 卡住畫面才算，其餘回 unknown', () => {
+test('#4485 擋住也只認報得出的來源：Codex 額度與登入、ACP 健康狀態、Muse 額度、Claude 卡住畫面才算，其餘回 unknown', () => {
   assert.equal(stateOf({ source: 'claude-screen', status: 'quota' }), 'held')
   assert.equal(stateOf({ source: 'claude-screen', status: 'login-required' }), 'held')
   assert.equal(stateOf({ source: 'codex-app-server', status: 'login-required' }), 'held')
   assert.equal(stateOf({ source: 'acp-worker', status: 'stopped' }), 'held')
-  assert.equal(stateOf({ source: 'muse-heartbeat', status: 'quota' }), 'unknown')
+  assert.equal(stateOf({ source: 'muse-heartbeat', status: 'quota' }), 'held')
   assert.equal(stateOf({ source: 'pi-registry', status: 'login-required' }), 'unknown')
   assert.equal(stateOf({ source: 'claude-plugin', status: 'quota' }), 'unknown')
   assert.equal(stateOf({ source: 'grok-screen', status: 'stopped' }), 'unknown')
-  assert.equal(partnerStateOf(report({ source: 'muse-heartbeat', status: 'quota' }), NOW).heldBy, null)
+  assert.equal(partnerStateOf(report({ source: 'muse-heartbeat', status: 'quota' }), NOW).heldBy, 'quota')
   const tellsHeld = Object.entries(STATE_SOURCES).filter(([, s]) => s.tells.includes('held')).map(([k]) => k).sort()
-  assert.deepEqual(tellsHeld, ['acp-worker', 'claude-screen', 'codex-app-server'])
+  assert.deepEqual(tellsHeld, ['acp-worker', 'claude-screen', 'codex-app-server', 'muse-heartbeat'])
 })
 
 test('#4485 多夥伴同時各自獨立：一起算、倒過來算、單獨算結果都一樣，輸入不被改動', () => {
@@ -202,7 +202,7 @@ test('#6573 Muse 自己回報的忙閒與等使用者：busy 得 busy、away／w
   assert.equal(muse({ status: 'online' }).state, 'idle')
   assert.equal(muse({ status: 'busy' }).via, 'engine')
   for (const status of ['busy', 'away', 'waiting', 'online']) assert.equal(muse({ status, online: false }).state, 'offline', status)
-  assert.equal(muse({ status: 'quota' }).state, 'unknown')
+  assert.deepEqual([muse({ status: 'quota' }).state, muse({ status: 'quota' }).heldBy], ['held', 'quota'])
   assert.equal(muse({ status: 'busy' }).lastProgressAt, null)
 })
 
