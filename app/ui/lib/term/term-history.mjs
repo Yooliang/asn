@@ -1,6 +1,5 @@
 import { sinceMs } from '../core/paced-query.mjs'
 
-/** 一次向後端要幾行歷史（後端夾在 1..1000） */
 export const HISTORY_LINES = 1000
 /** 這次沒有歷史、或讀取失敗之後，多久內不再要 */
 export const HISTORY_COOLDOWN_MS = 5000
