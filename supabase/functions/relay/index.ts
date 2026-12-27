@@ -20,6 +20,7 @@ import { handleDeviceRename } from "../_shared/device_rename.ts";
 import { clientIp } from "../_shared/client_ip.ts";
 import { handleDeviceReplace, handleDeviceReplaceCandidates, handleDeviceReplaceDismiss } from "../_shared/device_replace.ts";
 import { findSentByClientId, parseClientId, sendWithClientId } from "../_shared/send_client_id.ts";
+import { withListQuota } from "../_shared/list_quota.ts";
 import { withMailTips, withRoomTips } from "../_shared/mail_tips.ts";
 import { recipientQuota, withRecipientQuota } from "../_shared/recipient_quota.ts";
 import { bellTopicsOf, handleChatHistory, personArgs, voiceArgs } from "../_shared/account_me.ts";
@@ -457,7 +458,7 @@ async function handle(req: Request, link: LinkCaller | null): Promise<Response> 
     if (error) { console.error(error); return json(500, { error: "internal" }); }
     const statuses = await db.rpc("asn_relay_partner_statuses", { p_node: me.id });
     if (statuses.error) console.error("partner statuses lookup failed");
-    return json(200, { members: withStatuses(data, statuses.data) });
+    return json(200, { members: await withListQuota(async (fn, args) => await db.rpc(fn, args), me.id, withStatuses(data, statuses.data), url.searchParams.get("quota")) });
   }
   if (action === "partner_status" && req.method === "POST") {
     const p = parsePartnerStatus(await req.json().catch(() => null));

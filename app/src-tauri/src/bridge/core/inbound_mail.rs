@@ -206,7 +206,7 @@ impl Core {
         let has_plugin = self.window_has_plugin(Some(&to));
         let section = self.tips_section(m.tips.as_ref(), &pre_engine, has_plugin);
         let body = match m.tips.as_ref().filter(|_| section.is_some()) {
-            Some(tips) => attach::notes_for(&mail::escape_body(&mail::tips::body_without_acts(&m.body, tips)), &m.attachments, self.cfg.attach_cmd.as_deref()),
+            Some(tips) => attach::notes_for(&mail::escape_body(&self.tip_texts.shown_body(&m.body, tips)), &m.attachments, self.cfg.attach_cmd.as_deref()),
             None => typed_body.clone(),
         };
         let pre_body = format!("{}\n{}{}{}", mail_head(&m, &self.engine_label_of(Some(&to))), mail::insert_await_line(mail::preamble_tips(&m, &pre_engine, late, self.held_auth.contains(&m.id), has_plugin, section.as_deref()), await_at), if resend_note.is_empty() { String::new() } else { format!("{resend_note}\n") }, if note.is_empty() { String::new() } else { format!("{note}\n") });

@@ -80,7 +80,7 @@ pub fn parse_mail_text(text: &str) -> (String, String, String) {
             from = s + 1;
         }
     }
-    let mut body = text.to_string();
+    let mut body = crate::bridge::mail::tips::without_section(text);
     for pre in ["[RELAY 來信]", "寄件人：", "【要回信】", "[收發室]"] {
         if body.starts_with(pre) {
             body = match body.find('\n') {

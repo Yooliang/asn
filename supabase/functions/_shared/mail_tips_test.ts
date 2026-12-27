@@ -32,7 +32,7 @@ Deno.test("#1917 群組只問叫醒自己的那幾則", async () => {
   const messages = [{ seq: 1, for_me: false }, { seq: 2, for_me: true }];
   const got = await withRoomTips(db({ asn_relay_room_tips: { "1": TIP, "2": TIP } }, calls), "N", { messages, last_seq: 2 }, { tips: "1", room: "r", as_agent: "甲" });
   assertEquals(got, { messages: [{ seq: 1, for_me: false }, { seq: 2, for_me: true, tips: TIP }], last_seq: 2 });
-  assertEquals(calls, [["asn_relay_room_tips", { p_node: "N", p_agent: "甲", p_room: "r", p_seqs: [2] }]]);
+  assertEquals(calls, [["asn_relay_room_tips", { p_node: "N", p_member: "N~甲", p_room: "r", p_seqs: [2] }]]);
 });
 
 Deno.test("#1917 提示查不到、出錯、太久：信照給", async () => {

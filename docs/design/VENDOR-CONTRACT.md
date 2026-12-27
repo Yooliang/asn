@@ -340,6 +340,7 @@ pi 三種都認：忙閒、等你回答（`waiting`）、要登入或額度用�
 | 8 | `20261228130000_partner_pi_auth.sql` | Grok | 記下經 pi 的是帳號還是金鑰，`partner_account` 跟著改。要在第 1 支、#6355、#7107 之後 |
 | 9 | `20261228140000_partner_op_with_handoff.sql` | Gemini | `partner_ops` 多一欄 `with_handoff`，`asn_relay_partner_op`、`asn_relay_partner_op_pending` 跟著收、跟著給。要在第 5、6 支之後 |
 | 10 | `20261228150000_mail_tips.sql` | 共用接口 | 收信提示的兩張表、三支函式，信箱和群組訊息各一個觸發。不改別支的函式，順序不拘；後台 `relay` 同一張 PR 帶著 |
+| 11 | `20261228160000_list_quotas.sql` | 共用接口 | 名單請求帶 `quota=1` 時，一次查完同一個主人每位夥伴的額度，給 `asn_who` 用。只加一支新函式，順序不拘 |
 
 - 第 7 支改 `relay.device_codes` 的兩個廠牌限制、`asn_device_code_start` 和 `asn_device_code_approve`，上面幾支都不碰。後台的 `BIND_VENDORS` 要一起放行，只改一邊會紅。先套它，再部署後台和官網文件。
 - 第 9 支在第六路的分支上叫 `20261228130000_…`，跟第 8 支撞號，由第六路改成表上的號碼，回復檔和測試一起改。
@@ -352,7 +353,7 @@ pi 三種都認：忙閒、等你回答（`waiting`）、要登入或額度用�
 - #7107 的 `20261224475000_roster_progress_at.sql` 要在 #6355 之後，跟第 1～7 支不碰同一支函式。
 - 後台程式改到的有 `partner_ops.ts`（操作名單、`with_handoff`）、`asn_presence.ts`（雲端夥伴的能力）、`launch.ts`（哪幾家能選型號）。先部署後台、還沒套資料庫的話，叫停和雲端夥伴的能力會被資料庫退回。
 - **新後台配舊資料庫會退回**，所以同一張 PR 裡資料庫檔和後台程式要一起，不要拆成兩張。反過來，雲端範本先更新沒關係：後台不認得的能力只會丟掉那一個，其他照收。範本放在官網，合進主線就上線，本來也保證不了最後。
-- 要退回時順序相反：先退雲端代理範本，再退後台程式，最後從第 10 支往回套 `supabase/rollback/` 的回復檔。
+- 要退回時順序相反：先退雲端代理範本，再退後台程式，最後從第 11 支往回套 `supabase/rollback/` 的回復檔。
 - **同一支資料庫檔只准一條線改。** 別條要帶著它，就原樣拿最新的那一份，回復檔和測試也是。現在 `20261228110000_cloud_partner_ops.sql` 以第九路為準。
 - 再加資料庫檔之前，先看這張表和各條分支用過的號，選一個沒人用的，加進表裡。
 
@@ -372,6 +373,7 @@ pi 三種都認：忙閒、等你回答（`waiting`）、要登入或額度用�
 | `without_login_first`、`record_started_model`、`set_option` | 用第十一路的；第七路的 `send_model` 多的 `client.switched` 一行要留 |
 | `note_native` 和第六路的 `native_note.rs` | 同一件事，留第六路那份 |
 | 換班的 `ask_in_window` | 用第十二路的，Claude 也走它 |
+| 換班的 `told_prompt`（前任用回覆交出全文時的第一句話） | 用第六路 `10c35ffd2` 起的：全文就附在後面，不再叫下一任去讀檔案。`handover.rs` 跟著它，第五路多開放的 `HeldMail` 也留 |
 | `plugins/pi/index.ts` | 第十一、十二路都改過，兩邊都留；帳本進來時再照上面改版本號 |
 | `agent_setup/proc.rs` 的 `start` | 用第十二路的，多一個「一行最長多少字」；別條呼叫它的地方補 `MAX_LINE_CHARS` |
 | `procscan.rs`、`launch/pi_login.rs` | 用第十一路 `00092d087` 起的：認得 dsh，也認得 Linux 上程序名是 MainThread 的新版 Node |

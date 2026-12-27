@@ -48,3 +48,22 @@ async fn 手上沒有那一版的字_跟後台要一次_要不到就照以前的
     let t = letter(&h);
     assert!(t.contains(crate::relay::NUDGE_HINT) && !t.contains("[ASN 提示 變動]"), "{t}");
 }
+
+#[tokio::test]
+async fn 額度用完扣住的信_恢復後送出去前再看一次_不會還寫著用完() {
+    use super::quota_it::{quota_line, HOUR, RESETS_S, TQ};
+    let at = |ms: u64| crate::timeutil::iso_secs(ms as i64);
+    let with = |tips: Value| mail(1, json!({"tips": tips}));
+    let first = json!({"v": 1, "at": at(TQ), "vendor": "claude", "acts": [], "status": [{"who": "self", "quota": {"state": "exhausted"}}]});
+    let mut h = harness(&[("T-乙", "idle")]).await;
+    h.fr.put(with(first.clone()));
+    h.core.pull("test", TQ).await;
+    h.core.on_worker_line(quota_line(RESETS_S), TQ + 1000).await;
+    let mut later = first;
+    later["now"] = json!({"at": at(TQ + HOUR), "status": [{"who": "self", "quota": {"state": "ok"}}]});
+    h.fr.st.lock().unwrap().inbox[0] = with(later);
+    h.core.tick(TQ + 1000 + HOUR).await;
+    let t = letter(&h);
+    assert_eq!(h.said().len(), 2);
+    assert!(t.contains("你自己：額度用完了") && t.contains("又看了一次") && t.contains("你自己：額度還夠"), "原本記的留著，後面是現在的：{t}");
+}

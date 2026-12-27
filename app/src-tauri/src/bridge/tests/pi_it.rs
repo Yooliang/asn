@@ -182,7 +182,7 @@ async fn pi_擴充說看得懂提示才給提示區段_舊擴充照舊給原本�
         let t = serde_json::from_str::<Value>(&std::fs::read_to_string(&f).unwrap()).unwrap()["text"].as_str().unwrap().to_string();
         let old = crate::bridge::mail::responsive_note("pi");
         assert_eq!((t.contains("[ASN 提示 固定]"), t.lines().any(|l| l == old)), (!reads.is_null(), reads.is_null()), "{t}");
-        assert!(t.contains("語音通話中，請簡短口語回答") && t.ends_with("幫我看"), "{t}");
+        assert!(t.contains("語音通話中，請簡短口語回答") && t.contains("[ASN 提示結束]\n幫我看\n"), "{t}");
         set.stop();
     }
 }

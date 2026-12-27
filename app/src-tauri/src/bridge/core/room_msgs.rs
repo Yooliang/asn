@@ -335,7 +335,7 @@ impl Core {
         let section = self.tips_section(msg.get("tips"), &pre_engine, has_plugin);
         let bare = section.as_ref().and(msg.get("tips")).map(|tips| {
             let mut m = msg.clone();
-            m["body"] = json!(mail::tips::body_without_acts(raw_body, tips));
+            m["body"] = json!(self.tip_texts.shown_body(raw_body, tips));
             m
         });
         let msg_shown = bare.as_ref().unwrap_or(msg);

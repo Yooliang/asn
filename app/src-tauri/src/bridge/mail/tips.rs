@@ -1,4 +1,5 @@
 use super::{clean_label, taipei_hm};
+use crate::bridge::engines::aegis::LEGACY_NUDGE_HINT;
 use crate::timeutil::{civil_from_days, parse_ts_ms};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
@@ -7,7 +8,11 @@ use std::sync::OnceLock;
 
 const BUILTIN: &str = include_str!("../../../../../shared/mail-tips.json");
 pub const TIPS_HEAD: &str = "[ASN 提示";
+const TIPS_FOOT: &str = "[ASN 提示結束]";
+const LEGACY_CALL_LINE: &str = "（語音通話中，請簡短口語回答）";
 const ASK_MAX: usize = 10;
+const ASK_AGAIN_MS: u64 = 600_000;
+const FRESH_MS: u64 = 1_800_000;
 
 fn builtin() -> &'static Value {
     static TEXTS: OnceLock<Value> = OnceLock::new();
@@ -31,12 +36,18 @@ pub fn acts_of(tips: &Value) -> Vec<&str> {
     tips.get("acts").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).collect()
 }
 
+pub fn grown_old(tips: &Value, now: u64) -> bool {
+    let at = tips["now"]["at"].as_str().or_else(|| tips["at"].as_str()).and_then(parse_ts_ms).and_then(|t| u64::try_from(t).ok());
+    at.is_some_and(|t| now.saturating_sub(t) > FRESH_MS)
+}
+
 fn usable(texts: &Value) -> bool {
     let has = |path: &[&str]| path.iter().try_fold(texts, |v, k| v.get(*k)).is_some_and(Value::is_string);
     version_of(texts).is_some()
         && texts["fixed"]["common"].is_array()
         && texts["fixed"]["vendors"]["auto"].is_array()
-        && has(&["foot"])
+        && texts["foot"].as_str().is_some_and(|f| f.starts_with(TIPS_FOOT))
+        && ["fixed", "changing"].iter().all(|k| texts[*k]["head"].as_str().is_some_and(|h| h.starts_with(TIPS_HEAD) && !h.starts_with(TIPS_FOOT)))
         && [["fixed", "head"], ["fixed", "about"], ["changing", "head"], ["changing", "about"]].iter().all(|p| has(p))
         && ["line", "line_with_state", "from", "self", "late"].iter().all(|k| has(&["changing", "status", *k]))
         && has(&["changing", "status", "quota", "unknown"])
@@ -45,11 +56,12 @@ fn usable(texts: &Value) -> bool {
 pub struct TipTexts {
     dir: PathBuf,
     kept: BTreeMap<u64, Value>,
+    asked: BTreeMap<u64, u64>,
 }
 
 impl TipTexts {
     pub fn at(asn_home: &Path) -> TipTexts {
-        TipTexts { dir: asn_home.join("ledger").join("tips"), kept: BTreeMap::new() }
+        TipTexts { dir: asn_home.join("ledger").join("tips"), kept: BTreeMap::new(), asked: BTreeMap::new() }
     }
 
     fn read(&self, v: u64) -> Option<Value> {
@@ -86,12 +98,13 @@ impl TipTexts {
         crate::settings::atomic::write(&self.dir.join(format!("{v}.json")), texts.to_string().as_bytes(), crate::settings::atomic::STATE).map_err(|e| e.to_string())
     }
 
-    pub fn missing(&mut self, res: &Value) -> Vec<u64> {
+    pub fn missing(&mut self, res: &Value, now: u64) -> Vec<u64> {
         let mut want: Vec<u64> = res.get("messages").and_then(Value::as_array).into_iter().flatten().filter_map(|m| version_of(m.get("tips")?)).collect();
         want.sort_unstable();
         want.dedup();
-        want.retain(|v| self.get(*v).is_none());
+        want.retain(|v| self.get(*v).is_none() && self.asked.get(v).is_none_or(|t| now.saturating_sub(*t) >= ASK_AGAIN_MS));
         want.truncate(ASK_MAX);
+        self.asked.extend(want.iter().map(|v| (*v, now)));
         want
     }
 
@@ -111,6 +124,11 @@ impl TipTexts {
             self.kept.insert(v, texts.clone());
         }
         failed
+    }
+
+    pub fn shown_body(&mut self, body: &str, tips: &Value) -> String {
+        let of_mail = version_of(tips).and_then(|v| self.get(v)).cloned();
+        body_without_acts(body, tips, &[Some(builtin()), of_mail.as_ref()].into_iter().flatten().collect::<Vec<_>>())
     }
 
     pub fn section(&mut self, tips: &Value, vendor: &str) -> Option<String> {
@@ -184,31 +202,50 @@ fn section_with(tips: &Value, texts: &Value, vendor: &str) -> Option<String> {
     Some(lines.join("\n"))
 }
 
-pub fn body_without_acts(body: &str, tips: &Value) -> String {
+fn act_lines(texts: &[&Value], act: &str) -> Vec<String> {
+    texts.iter().filter_map(|t| t["changing"]["acts"][act].as_str().map(String::from)).collect()
+}
+
+fn body_without_acts(body: &str, tips: &Value, texts: &[&Value]) -> String {
     let acts = acts_of(tips);
     let line = |s: &str| s.trim_end_matches('\r').trim().to_string();
     let mut lines: Vec<&str> = body.split('\n').collect();
-    if acts.contains(&"nudge") && lines.get(1).is_some_and(|l| line(l) == crate::relay::NUDGE_HINT) {
+    let nudge = |l: &str| l == LEGACY_NUDGE_HINT || act_lines(texts, "nudge").iter().any(|n| n == l);
+    let call = |l: &str| l == LEGACY_CALL_LINE || act_lines(texts, "call").iter().any(|c| format!("（{c}）") == l);
+    if acts.contains(&"nudge") && lines.get(1).is_some_and(|l| nudge(&line(l))) {
         lines.remove(1);
     }
-    let call = builtin()["changing"]["acts"]["call"].as_str().map(|c| format!("（{c}）"));
-    if acts.contains(&"call") && lines.len() > 1 && lines.first().is_some_and(|l| Some(line(l)) == call) {
+    if acts.contains(&"call") && lines.len() > 1 && lines.first().is_some_and(|l| call(&line(l))) {
         lines.remove(0);
     }
     lines.join("\n")
 }
 
-pub fn for_old_pi(text: &str) -> Option<String> {
-    let (head, foot) = (builtin()["fixed"]["head"].as_str()?, builtin()["foot"].as_str()?);
+fn section_range(lines: &[&str]) -> Option<(usize, usize)> {
+    let from = lines.iter().position(|l| l.starts_with(TIPS_HEAD))?;
+    let to = from + lines[from..].iter().position(|l| l.starts_with(TIPS_FOOT))?;
+    Some((from, to))
+}
+
+pub fn section_of(text: &str) -> Option<String> {
     let lines: Vec<&str> = text.split('\n').collect();
-    let from = lines.iter().position(|l| l.starts_with(head))?;
-    let to = from + lines[from..].iter().position(|l| *l == foot)?;
-    let acts: Vec<&str> = builtin()["changing"]["acts"].as_object().into_iter().flat_map(|o| o.values()).filter_map(Value::as_str).collect();
-    let mut out: Vec<String> = lines[..from].iter().map(|l| l.to_string()).collect();
-    out.push(super::responsive_note("pi"));
-    out.extend(lines[from..to].iter().filter(|l| acts.contains(*l)).map(|l| l.to_string()));
-    out.extend(lines[to + 1..].iter().map(|l| l.to_string()));
-    Some(out.join("\n"))
+    section_range(&lines).map(|(from, to)| lines[from..=to].join("\n"))
+}
+
+pub fn without_section(text: &str) -> String {
+    let lines: Vec<&str> = text.split('\n').collect();
+    match section_range(&lines) {
+        Some((from, to)) => [&lines[..from], &lines[to + 1..]].concat().join("\n"),
+        None => text.to_string(),
+    }
+}
+
+pub fn for_old_pi(text: &str) -> Option<String> {
+    let lines: Vec<&str> = text.split('\n').collect();
+    let (from, to) = section_range(&lines)?;
+    let changing = lines[from + 1..to].iter().position(|l| l.starts_with(TIPS_HEAD)).map(|i| &lines[from + 1 + i..=to]).unwrap_or_default();
+    let note = super::responsive_note("pi");
+    Some([&lines[..from], &[note.as_str()], changing, &lines[to + 1..]].concat().join("\n"))
 }
 
 #[cfg(test)]

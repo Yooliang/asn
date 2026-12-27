@@ -94,7 +94,7 @@ begin
   if p_partner is null then
     return null;
   end if;
-  select case when n.status = 'active' then n.owner_user end,
+  select case when n.status = 'active' and n.owner_user is not null and public.asn_user_owns_node(n.owner_user, n.id) then n.owner_user end,
          case when n.kind = 'cloud' then case when p.engine = 'muse' then 'muse' else 'cloud' end
               when p.engine is null or p.engine = 'claude' then 'claude'
               when p.engine = 'pi' then 'pi'
@@ -282,7 +282,7 @@ $function$;
 revoke all on function public.asn_relay_mail_tips(text, uuid[]) from public, anon, authenticated;
 grant execute on function public.asn_relay_mail_tips(text, uuid[]) to service_role;
 
-create or replace function public.asn_relay_room_tips(p_node text, p_agent text, p_room text, p_seqs bigint[])
+create or replace function public.asn_relay_room_tips(p_node text, p_member text, p_room text, p_seqs bigint[])
  returns jsonb language plpgsql security definer set search_path to ''
 as $function$
 declare
@@ -292,7 +292,7 @@ declare
   v_out jsonb;
 begin
   select coalesce(b.partner_id, relay.room_member_partner(b.member)), b.visible_from_seq into v_partner, v_since
-    from relay.room_members b where b.room_id = p_room and b.left_at is null and b.member = p_node || '~' || p_agent;
+    from relay.room_members b where b.room_id = p_room and b.left_at is null and b.member = p_member and starts_with(p_member, p_node || '~');
   if v_partner is null then
     return '{}'::jsonb;
   end if;

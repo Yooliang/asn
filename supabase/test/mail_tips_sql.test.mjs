@@ -132,7 +132,7 @@ async function room(db) {
     insert into relay.room_members(room_id, member, visible_from_seq) values ('r1', '${PC}~小甲', 0), ('r1', '${PC2}~小乙', 0), ('r1', '${PC2}~小丙', 0)`)
 }
 const say = (db, { from = `${PC}~小甲`, mentions = [], sup = [], kind = 'ai' } = {}) => one(db, `relay.room_append('r1', $1, 'owner', '大家好', $2::text[], $3, false, null, now(), $4::text[])`, [from, mentions, kind, sup])
-const roomTips = (db, agent, seqs, node = PC2) => one(db, `public.asn_relay_room_tips($1, $2, 'r1', $3::bigint[])`, [node, agent, seqs])
+const roomTips = (db, window, seqs, node = PC2) => one(db, `public.asn_relay_room_tips($1, $2, 'r1', $3::bigint[])`, [node, [node, window].join('~'), seqs])
 
 test('#1917 群組：只替點到又真的叫醒的記，各人看到的是自己那份', { skip }, async () => {
   const db = await world()
@@ -142,6 +142,7 @@ test('#1917 群組：只替點到又真的叫醒的記，各人看到的是自�
   const got = (await roomTips(db, '小乙', [seq]))[seq]
   assert.deepEqual([got.vendor, got.acts, got.status.map(s => [s.who, s.name, s.quota.state])], ['auto', ['group'], [['from', '小甲', 'exhausted'], ['self', undefined, 'ok']]])
   assert.deepEqual(await roomTips(db, '不在群裡', [seq]), {})
+  assert.deepEqual(await one(db, `public.asn_relay_room_tips($1, $2, 'r1', $3::bigint[])`, [PC, `${PC2}~小乙`, [seq]]), {}, '只問得到自己那台的')
   const open = Number(await say(db, { kind: 'human' }))
   assert.equal((await rows(db, 'select count(*)::int c from relay.mail_tips where room_seq = $1', [open]))[0].c, 0)
   const first = (await roomTips(db, '小丙', [open]))[open]

@@ -109,11 +109,12 @@ export async function handleResume(deps: ResumeDeps, me: { id: string }, params:
 
   const messages = await withAttachments({ rpc: deps.rpc }, mail);
   if (!messages) return { status: 500, body: { error: "internal" } };
-  const mailOut = (await withMailTips(deps.rpc, me.id, { messages }, { tips: params.tips })).messages as unknown[];
+  const { messages: mailOut, ...texts } = await withMailTips(deps.rpc, me.id, { messages }, { tips: params.tips, tip_texts: params.tip_texts });
   return {
     status: 200,
     body: {
       v: RESUME_CURSOR_VERSION,
+      ...texts,
       mail: mailOut,
       rooms,
       cursor: { v: RESUME_CURSOR_VERSION, mail: lastMailCursor(mail, cursor.mail), rooms: nextRooms },

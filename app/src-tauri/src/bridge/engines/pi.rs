@@ -90,8 +90,7 @@ fn parse_window(path: &Path, stem: &str, now_ms: u64, alive: &impl Fn(u32) -> bo
 }
 
 fn reads_tips(home: &Path, sid: &str) -> bool {
-    let rec = std::fs::read_to_string(windows_dir(home).join(format!("{sid}.json"))).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok());
-    rec.is_some_and(|v| v["tips"] == 1)
+    read_record(&windows_dir(home).join(format!("{sid}.json"))).is_some_and(|v| v["tips"] == 1)
 }
 
 fn context_fields(v: &Value) -> (Option<u8>, Option<u64>, Option<u64>) {
