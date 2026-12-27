@@ -2,18 +2,21 @@ import { api, cfg, saveName } from './lib.mjs'
 import { moveReport, reportOf, rosterFields } from './report-data.mjs'
 import { agentsOf, moveDoing } from './doing.mjs'
 
+const INFO_MAX = 3800
 const RESEND_MS = [500, 1500, 4000]
 const no = detail => ({ status: 'failed', detail })
 
 function info(name, presence) {
   const { model, cwd, started_at, context_used, context_limit } = reportOf(name)
   const agents = agentsOf(name).slice(0, 20)
-  return {
+  const out = () => ({
     kind: 'cloud', engine: cfg.engine, status: rosterFields(name).status ?? presence.status,
     ...(model ? { model } : {}), ...(cwd ? { cwd } : {}), ...(started_at ? { started_at } : {}),
     ...(context_used == null ? {} : { context: { used: context_used, ...(context_limit ? { limit: context_limit } : {}) } }),
     ...(agents.length ? { subagents: agents } : {}),
-  }
+  })
+  while (agents.length && Buffer.byteLength(JSON.stringify(out())) > INFO_MAX) agents.pop()
+  return out()
 }
 
 async function rename(people, i, name, renamed) {

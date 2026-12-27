@@ -4,6 +4,7 @@ try:
 except ImportError:
     fcntl = None
     import msvcrt
+import contextlib
 import errno
 import hashlib
 import http.client
@@ -113,6 +114,30 @@ def ensure_home():
         os.chmod(HOME, 0o700)
     except OSError:
         pass
+
+
+@contextlib.contextmanager
+def one_at_a_time(path):
+    held, give_up = f"{path}.lock", time.time() + 5
+    while True:
+        try:
+            os.close(os.open(held, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600))
+            break
+        except FileExistsError:
+            try:
+                old = time.time() - os.stat(held).st_mtime > 3 or time.time() > give_up
+            except OSError:
+                continue
+            if old:
+                with contextlib.suppress(OSError):
+                    os.unlink(held)
+            else:
+                time.sleep(0.01)
+    try:
+        yield
+    finally:
+        with contextlib.suppress(OSError):
+            os.unlink(held)
 
 
 def write_json(path, value):
@@ -331,6 +356,8 @@ def tell_senders():
         if m.get("room") or m.get("expects_reply") is not True or m.get("id") in done or key in told or received_ms(m) < limit["at"] - 600_000:
             continue
         status, out = send(m["from_node"], limit_notice(limit, now_ms), False, m.get("from_agent"), m["id"])
+        if status == 429:
+            break
         if status == 200 or out.get("unsure") or 400 <= status < 500:
             told.add(key)
             append_durable(TOLD, {"key": key})
@@ -366,10 +393,11 @@ def keep_name(was, name):
     names, former = renames()
     moved = {old: name if now == was else now for old, now in {**former, was: was}.items() if old != name}
     write_json(RENAMED, {"node": NODE, "names": {**names, WRITTEN_NAME: name}, "former": moved})
-    saved = read_json(REPORT, {})
-    if isinstance(saved, dict) and was in saved:
-        saved[name] = saved.pop(was)
-        write_json(REPORT, saved)
+    with one_at_a_time(REPORT):
+        saved = read_json(REPORT, {})
+        if isinstance(saved, dict) and was in saved:
+            saved[name] = saved.pop(was)
+            write_json(REPORT, saved)
     cursors = read_json(ROOMS, {})
     for key in [k for k in cursors if k.endswith("~" + was)]:
         cursors[key[:-len(was)] + name] = cursors[key]

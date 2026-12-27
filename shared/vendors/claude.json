@@ -110,8 +110,11 @@
           "status": "done"
         },
         "stuck": {
-          "status": "done",
-          "why": "還沒在真機試過"
+          "status": "ready",
+          "why": "電腦和後台都寫好了，等名單畫面那一段進來才看得到",
+          "issues": [
+            6562
+          ]
         },
         "context": {
           "status": "done"
@@ -133,8 +136,11 @@
     "pi": {
       "items": {
         "login": {
-          "status": "done",
-          "why": "打開 pi 並打好登入指令；還沒在真機試過"
+          "status": "ready",
+          "why": "打開 pi 並打好登入指令寫好了，等登入按鈕那一段進來才按得到",
+          "issues": [
+            6602
+          ]
         },
         "phone-login": {
           "status": "todo",
@@ -173,7 +179,7 @@
         },
         "quota": {
           "status": "partial",
-          "why": "有終端的 Claude Code 會自動回報；沒有終端的雲端讀不到數字"
+          "why": "有終端、常駐收信的 Claude Code 會自動回報；沒有終端的讀不到數字，用輪詢的要自己送"
         },
         "limit-told": {
           "status": "done",

@@ -75,10 +75,12 @@
       "why": "跑在別人的平台上，這台電腦沒有它的視窗或程式"
     },
     "busy": {
-      "status": "done"
+      "status": "done",
+      "why": "常駐收信的會自動填；用輪詢的要自己寫；還沒在真的雲端試過"
     },
     "waiting": {
-      "status": "done"
+      "status": "done",
+      "why": "常駐收信的會自動填；用輪詢的要自己寫；還沒在真的雲端試過"
     },
     "answer": {
       "status": "done",
@@ -93,12 +95,12 @@
       "why": "還沒在真的雲端試過"
     },
     "subagents": {
-      "status": "done",
-      "why": "在詳情裡看；Claude 會自動填，別家只有件數；還沒在真的雲端試過"
+      "status": "partial",
+      "why": "在詳情裡看，常駐收信的 Claude 會自動填；別家只有件數，用輪詢的沒有；還沒在真的雲端試過"
     },
     "stuck": {
-      "status": "done",
-      "why": "Claude 會自動判斷；還沒在真的雲端試過"
+      "status": "partial",
+      "why": "常駐收信的 Claude 會自動判斷；別家和用輪詢的沒有；還沒在真的雲端試過"
     },
     "context": {
       "status": "done",

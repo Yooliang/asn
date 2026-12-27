@@ -1,6 +1,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { cfg, env, makeLog, nameOf } from './lib.mjs'
+import { cfg, env, heldNameOf, makeLog, nameOf } from './lib.mjs'
 import { noteLimit, noteOk, noteQuota, noteUsage } from './report-data.mjs'
 import { endAgent, endTurn, startAgent, startTurn } from './doing.mjs'
 import { askOwner } from './asking.mjs'
@@ -103,12 +103,12 @@ async function onHook(h, name) {
   } else if (event === 'StopFailure') {
     log(`turn failed: ${h.error} ${String(h.last_assistant_message ?? '').slice(0, 300)}`)
     if (LOGINS.has(h.error)) noteLimit(name, { login: true })
-    else if (LIMITS.has(h.error)) { const until = await resetAt(file, h.prompt_id); noteLimit(nameOf(name), { until }) }
+    else if (LIMITS.has(h.error)) noteLimit(name, { until: await resetAt(file, h.prompt_id) })
   }
 }
 
 const said = env('CLOUD_HOOK_NAME')
-const name = said ? nameOf(said) : cfg.names[0]
+const name = said ? heldNameOf(said) : cfg.names[0]
 const kept = process.argv[2]
 try {
   const text = fs.readFileSync(kept ?? 0, 'utf8')

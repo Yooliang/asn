@@ -1,5 +1,5 @@
 import fs from 'node:fs'
-import { attachedBody, cfg, EXIT_ATTACH_MISSING, Fail, need, postOnce, prepareFiles, TO_RE, uploadFiles, UUID_RE } from './lib.mjs'
+import { attachedBody, cfg, EXIT_ATTACH_MISSING, Fail, nameOf, need, postOnce, prepareFiles, TO_RE, uploadFiles, UUID_RE } from './lib.mjs'
 
 const MAX_BODY = 20000
 const USAGE = '用法：node send.mjs --to <節點>[/<視窗>]|u:<帳號代號> --body "<內文>"|- (--reply | --no-reply) [--reply-to <編號>] [--from <名字>] [--file <路徑>]…'
@@ -37,7 +37,7 @@ async function main(argv) {
   if (!TO_RE.test(toNode)) throw new Fail(1, `--to ${a.to} 的節點代號或帳號位址格式不對`)
   need()
   if (toNode === cfg.node) throw new Fail(1, '收件人是自己這個節點')
-  const from = (a.from || cfg.names[0]).trim().slice(0, 100)
+  const from = a.from ? nameOf(a.from.trim().slice(0, 100)) : cfg.names[0].slice(0, 100)
   if (!cfg.names.includes(from)) throw new Fail(1, `「${from}」不在自己的名字清單上（${cfg.names.join('、')}）`)
   const ids = await uploadFiles(items)
   let r

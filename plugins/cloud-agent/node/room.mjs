@@ -1,5 +1,5 @@
 import fs from 'node:fs'
-import { api, attachedBody, cfg, EXIT_ATTACH_MISSING, Fail, need, externalBlock, postOnce, prepareFiles, uploadFiles } from './lib.mjs'
+import { api, attachedBody, cfg, EXIT_ATTACH_MISSING, Fail, nameOf, need, externalBlock, postOnce, prepareFiles, uploadFiles } from './lib.mjs'
 
 const WHY = {
   not_member: '：你不在這個群組，或這個名字不是群組成員。用 node room.mjs list 看你在哪些群組、用哪個名字',
@@ -26,7 +26,7 @@ async function main(argv) {
   if (a.files.length && cmd !== 'post') throw new Fail(1, '--file 只有發言（post）能用')
   need()
   const who = async () => {
-    if (a.as) return a.as
+    if (a.as) return nameOf(a.as)
     const mine = ((await api('room_list')).rooms ?? []).find(x => x.id === a.room)?.mine ?? []
     const names = mine.map(m => m.member.split('~').slice(1).join('~'))
     if (names.includes('')) return ''

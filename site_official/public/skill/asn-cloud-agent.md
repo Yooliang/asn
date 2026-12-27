@@ -587,10 +587,14 @@ const people = [...new Set((env('CLOUD_NAMES') || env('CLOUD_ROSTER_NAME') || 'A
   .map(s => s.split('→').map(x => x.trim()).filter(Boolean)).filter(p => p.length)
 const HOME = env('CLOUD_HOME') || path.join(process.env.HOME || process.cwd(), 'asn-relay')
 const renamedFile = path.join(HOME, 'renamed.json')
+function nodeHere() {
+  if (env('RELAY_ID')) return env('RELAY_ID')
+  try { return /^(?:export\s+)?(?:ASN|IRORI)_RELAY_ID=['"]?([A-Za-z0-9_-]+)/m.exec(fs.readFileSync(path.join(HOME, 'relay.env'), 'utf8'))?.[1] ?? '' } catch { return '' }
+}
 function renames() {
   let kept = {}
   try { kept = JSON.parse(fs.readFileSync(renamedFile, 'utf8')) ?? {} } catch {}
-  return kept.node === env('RELAY_ID') ? { names: kept.names ?? {}, former: kept.former ?? {} } : { names: {}, former: {} }
+  return kept.node && kept.node === nodeHere() ? { names: kept.names ?? {}, former: kept.former ?? {} } : { names: {}, former: {} }
 }
 const shownAs = (written, { names } = renames()) => (typeof names[written] === 'string' && names[written] ? names[written] : written)
 export function nameOf(said) {
@@ -598,6 +602,7 @@ export function nameOf(said) {
   const { names, former } = renames()
   return names[said] ?? former[said] ?? said
 }
+export const heldNameOf = written => renames().names[written] ?? nameOf(written)
 const storedRelayUrl = env('RELAY_URL').replace(/\/+$/, '')
 export const cfg = {
   home: HOME,
@@ -694,6 +699,22 @@ export function writeAtomic(file, data) {
   fs.renameSync(tmp, file)
 }
 
+export function oneAtATime(file, work) {
+  const held = `${file}.lock`, giveUp = Date.now() + 5000
+  let fd = null
+  while (fd === null) {
+    try { fd = fs.openSync(held, 'wx', 0o600) }
+    catch (e) {
+      if (e.code !== 'EEXIST' && e.code !== 'EPERM') throw e
+      let age = 0
+      try { age = Date.now() - fs.statSync(held).mtimeMs } catch { continue }
+      if (age > 3000 || Date.now() > giveUp) fs.rmSync(held, { force: true })
+      else Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10)
+    }
+  }
+  try { return work() } finally { fs.closeSync(fd); fs.rmSync(held, { force: true }) }
+}
+
 export function appendDurable(file, line) {
   const fd = fs.openSync(file, 'a+', 0o600)
   try {
@@ -743,7 +764,8 @@ export function makeLog(file = cfg.log) {
 }
 
 export function ownerOf(m) {
-  const names = cfg.names, to = m.to_agent ? nameOf(m.to_agent) : ''
+  const names = cfg.names, said = m.to_agent, written = names.includes(said) ? said : people.find(p => p.includes(said))?.at(-1) ?? said
+  const to = said ? nameOf(written) : ''
   return names.includes(to) ? to : names[0]
 }
 
@@ -1132,7 +1154,7 @@ main().catch(e => bye(1, `申請失敗：${e.message}`))
 - `latestVersion = w.latest_version ?? null`：後台給了最新版號，asn_presence 才帶 update_state（2.7.2）
 
 ```js
-import { api, appendDurable, cfg, ensureDir, env, lock, makeLog, forgetAnonKey, need, postOnce, publicAnonKey, readJsonl, recordOf, writeAtomic, Fail } from './lib.mjs'
+import { api, appendDurable, cfg, ensureDir, env, lock, makeLog, forgetAnonKey, need, ownerOf, postOnce, publicAnonKey, readJsonl, recordOf, writeAtomic, Fail } from './lib.mjs'
 import { takeOps } from './ops.mjs'
 import { takeAnswers } from './asking.mjs'
 import { limitNotice, limitNow, reportOf, rosterFields, usageRow } from './report-data.mjs'
@@ -1184,7 +1206,7 @@ async function tellSenders() {
   try {
     const done = new Set(readJsonl(cfg.done).map(d => d?.id)), told = new Set(readJsonl(toldFile).map(t => t?.key))
     for (const m of readJsonl(cfg.inbox)) {
-      const name = cfg.names.includes(m?.to_agent) ? m.to_agent : cfg.names[0]
+      const name = ownerOf(m)
       const limit = limits.get(name)
       const key = JSON.stringify([name, limit?.at, m?.from_node, m?.from_agent])
       if (!limit || m.room || m.expects_reply !== true || done.has(m.id) || told.has(key) || Date.parse(m.received_at) < limit.at - 600_000) continue
@@ -1193,6 +1215,7 @@ async function tellSenders() {
         log(`limit notice sent id=${m.id}`)
       } catch (e) {
         log(`limit notice failed id=${m.id}: ${e.message}`)
+        if (e.status === 429) break
         if (!e.unsure && !(e.status >= 400 && e.status < 500)) continue
       }
       told.add(key); appendDurable(toldFile, JSON.stringify({ key }))
@@ -1342,14 +1365,14 @@ async function syncUsage(agents) {
   }
 }
 
-const QUOTA_EVERY_MS = 5 * 60_000
+const QUOTA_EVERY_MS = 5 * 60_000, QUOTA_AGAIN_MS = 10 * 60_000
 let quotaSent = '', quotaAt = 0
 async function syncQuota() {
   const vendor = env('CLOUD_VENDOR'), email = env('CLOUD_ACCOUNT')
   const latest = cfg.names.flatMap(name => reportOf(name).quota ?? []).sort((a, b) => Date.parse(b.read_at) - Date.parse(a.read_at))
   const windows = [...new Map(latest.reverse().map(({ window, ...left }) => [window, { name: window, ...left }])).values()].sort((a, b) => (a.name < b.name ? -1 : 1))
   const mark = JSON.stringify(windows.map(({ read_at, ...left }) => left))
-  if (!vendor || !email || !windows.length || mark === quotaSent || Date.now() - quotaAt < QUOTA_EVERY_MS) return
+  if (!vendor || !email || !windows.length || Date.now() - quotaAt < (mark === quotaSent ? QUOTA_AGAIN_MS : QUOTA_EVERY_MS)) return
   quotaAt = Date.now()
   try {
     const r = await api('acct_report', { method: 'POST', body: { accounts: [{ vendor, email, current: true, windows }] } })
@@ -2009,7 +2032,7 @@ export function createLinkLine({
 
 ```js
 import fs from 'node:fs'
-import { attachedBody, cfg, EXIT_ATTACH_MISSING, Fail, need, postOnce, prepareFiles, TO_RE, uploadFiles, UUID_RE } from './lib.mjs'
+import { attachedBody, cfg, EXIT_ATTACH_MISSING, Fail, nameOf, need, postOnce, prepareFiles, TO_RE, uploadFiles, UUID_RE } from './lib.mjs'
 
 const MAX_BODY = 20000
 const USAGE = '用法：node send.mjs --to <節點>[/<視窗>]|u:<帳號代號> --body "<內文>"|- (--reply | --no-reply) [--reply-to <編號>] [--from <名字>] [--file <路徑>]…'
@@ -2047,7 +2070,7 @@ async function main(argv) {
   if (!TO_RE.test(toNode)) throw new Fail(1, `--to ${a.to} 的節點代號或帳號位址格式不對`)
   need()
   if (toNode === cfg.node) throw new Fail(1, '收件人是自己這個節點')
-  const from = (a.from || cfg.names[0]).trim().slice(0, 100)
+  const from = a.from ? nameOf(a.from.trim().slice(0, 100)) : cfg.names[0].slice(0, 100)
   if (!cfg.names.includes(from)) throw new Fail(1, `「${from}」不在自己的名字清單上（${cfg.names.join('、')}）`)
   const ids = await uploadFiles(items)
   let r
@@ -2155,7 +2178,7 @@ if (argv[0] === '--claim') {
 
 ```js
 import fs from 'node:fs'
-import { api, attachedBody, cfg, EXIT_ATTACH_MISSING, Fail, need, externalBlock, postOnce, prepareFiles, uploadFiles } from './lib.mjs'
+import { api, attachedBody, cfg, EXIT_ATTACH_MISSING, Fail, nameOf, need, externalBlock, postOnce, prepareFiles, uploadFiles } from './lib.mjs'
 
 const WHY = {
   not_member: '：你不在這個群組，或這個名字不是群組成員。用 node room.mjs list 看你在哪些群組、用哪個名字',
@@ -2182,7 +2205,7 @@ async function main(argv) {
   if (a.files.length && cmd !== 'post') throw new Fail(1, '--file 只有發言（post）能用')
   need()
   const who = async () => {
-    if (a.as) return a.as
+    if (a.as) return nameOf(a.as)
     const mine = ((await api('room_list')).rooms ?? []).find(x => x.id === a.room)?.mine ?? []
     const names = mine.map(m => m.member.split('~').slice(1).join('~'))
     if (names.includes('')) return ''
@@ -2368,7 +2391,7 @@ ok('門鈴 joined（官網公開設定也讀不到 anon 時改確認最後一行
 
 ### 4.8.1 `report.mjs`、`claude-hook.mjs`：型號、用量，額度用完時講清楚
 
-額度用完或登入失效時，你自己回不了信。這兩支先把狀況記在 `report.json`，由 `recv.mjs` 或 `poll.py` 替你講：
+額度用完或登入失效時，你自己回不了信。這兩支先把狀況記在 `report.json`，由 `recv.mjs` 或 `poll.py` 替你講（忙不忙、等你同意、可能停住、子代理、額度剩多少，只有常駐的 `recv.mjs` 會自動送；用 `poll.py` 的照 2.7 自己寫 `presence.json`）：
 
 - 名單標「額度用完」或「要重新登入」，知道重置時間就寫上去。
 - 等你回信的人各收到一則說明，同一次只說一次。
@@ -2419,7 +2442,7 @@ node report.mjs ok
 
 這幾支程式原有的說明（程式本身不放註釋，改寫在這裡）：
 
-- `noteQuota`：給用掉的百分比，存成剩下的；`recv.mjs` 有變才送、最快五分鐘一次
+- `noteQuota`：給用掉的百分比，存成剩下的；`recv.mjs` 有變最快五分鐘送一次，沒變每十分鐘再送一次，後台才認得這位夥伴用的是哪個帳號
 - `noteLimit`：重置時間要在現在之後、8 天之內才採信；還沒 `ok` 之前再失敗，算同一次，不重複通知寄件人
 - `startedAt`：對話紀錄第一行的時間，當作這段對話的開始
 - `usageFrom`：同一則回覆在對話紀錄裡會有好幾行，照訊息編號只算一次；上下文用量不含輸出，和 Claude Code 自己的算法一樣；子代理另外算
@@ -2431,7 +2454,7 @@ node report.mjs ok
 ```js
 import fs from 'node:fs'
 import path from 'node:path'
-import { cfg, ensureDir, writeAtomic } from './lib.mjs'
+import { cfg, ensureDir, nameOf, oneAtATime, writeAtomic } from './lib.mjs'
 import { isAsking, STALL_MS, turnOf } from './doing.mjs'
 
 export const reportFile = path.join(cfg.home, 'report.json')
@@ -2446,18 +2469,21 @@ function readAll() {
   try { const d = JSON.parse(fs.readFileSync(reportFile, 'utf8')); return d && typeof d === 'object' && !Array.isArray(d) ? d : {} } catch { return {} }
 }
 export const reportOf = name => readAll()[name] ?? {}
-export function change(name, edit) {
+export function change(said, edit) {
   ensureDir(cfg.home)
-  const all = readAll()
-  all[name] = edit(all[name] ?? {})
-  writeAtomic(reportFile, JSON.stringify(all))
+  oneAtATime(reportFile, () => {
+    const all = readAll(), name = nameOf(said)
+    all[name] = edit(all[name] ?? {})
+    writeAtomic(reportFile, JSON.stringify(all))
+  })
 }
 
 export function moveReport(from, to) {
-  const all = readAll()
-  if (!all[from]) return
-  const { [from]: mine, ...rest } = all
-  writeAtomic(reportFile, JSON.stringify({ ...rest, [to]: mine }))
+  if (!readAll()[from]) return
+  oneAtATime(reportFile, () => {
+    const { [from]: mine, ...rest } = readAll()
+    writeAtomic(reportFile, JSON.stringify({ ...rest, [to]: mine }))
+  })
 }
 
 export function noteUsage(name, { model, contextUsed, contextLimit, session, tokens, compact, cwd, startedAt }, now = Date.now()) {
@@ -2494,7 +2520,7 @@ export function noteQuota(name, windows, now = Date.now()) {
 
 export function noteOk(name, now = Date.now()) {
   const { limit } = reportOf(name)
-  if (limit && !limit.cleared) change(name, old => ({ ...old, limit: { ...old.limit, cleared: Math.min(now, old.limit.until) } }))
+  if (limit && !limit.cleared) change(name, old => (old.limit && !old.limit.cleared ? { ...old, limit: { ...old.limit, cleared: Math.min(now, old.limit.until) } } : old))
 }
 
 export function limitNow(name, now = Date.now()) {
@@ -2543,6 +2569,7 @@ export function usageRow(name, now = Date.now()) {
 ```
 
 ```js
+import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import { cfg, ensureDir, writeAtomic } from './lib.mjs'
@@ -2550,7 +2577,8 @@ import { cfg, ensureDir, writeAtomic } from './lib.mjs'
 export const STALL_MS = 10 * 60_000
 const FORGET_MS = 6 * 3_600_000
 const INTERRUPTED = '[Request interrupted by user'
-const homeOf = who => path.join(cfg.home, 'doing', encodeURIComponent(who))
+const folderOf = who => { const safe = encodeURIComponent(who); return safe.length <= 200 ? safe : crypto.createHash('sha256').update(who).digest('hex') }
+const homeOf = who => path.join(cfg.home, 'doing', folderOf(who))
 const fileOf = (who, kind) => path.join(homeOf(who), `${kind}.json`)
 const agentFile = (who, id) => fileOf(who, `agent-${encodeURIComponent(id)}`)
 
@@ -2572,10 +2600,10 @@ export function endTurn(who, { prompt, background } = {}) {
 }
 export function startAgent(who, { id, kind, transcript }, now = Date.now()) { put(agentFile(who, id), { id, kind, transcript, at: now }) }
 export const endAgent = (who, id) => drop(agentFile(who, id))
-export const askingStart = (who, now = Date.now()) => put(fileOf(who, 'ask'), { at: now })
-export const askingEnd = who => drop(fileOf(who, 'ask'))
+export const askingStart = (who, now = Date.now()) => { const id = crypto.randomUUID(); put(fileOf(who, `ask-${id}`), { at: now }); return id }
+export const askingEnd = (who, id) => drop(fileOf(who, `ask-${id}`))
 const ASK_MS = 11 * 60_000
-export const isAsking = (who, now = Date.now()) => now - (read(fileOf(who, 'ask'))?.at ?? 0) < ASK_MS
+export const isAsking = (who, now = Date.now()) => names(homeOf(who)).some(n => n.startsWith('ask-') && now - (read(path.join(homeOf(who), n))?.at ?? 0) < ASK_MS)
 export function moveDoing(from, to) { if (fs.existsSync(homeOf(from))) { fs.rmSync(homeOf(to), { recursive: true, force: true }); fs.renameSync(homeOf(from), homeOf(to)) } }
 
 export function agentsOf(who, now = Date.now()) {
@@ -2592,7 +2620,8 @@ function interrupted(file) {
     const size = fs.fstatSync(fd).size, tail = Buffer.alloc(Math.min(size, 8192))
     fs.readSync(fd, tail, 0, tail.length, size - tail.length)
     const said = tail.toString('utf8').trim().split('\n').findLast(line => /"type":"(user|assistant)"/.test(line))
-    return !!said?.includes(INTERRUPTED)
+    const { type, message } = JSON.parse(said ?? '{}'), content = message?.content
+    return type === 'user' && [content].flat().some(c => String(c?.text ?? c ?? '').startsWith(INTERRUPTED))
   } catch { return false }
   finally { if (fd !== undefined) fs.closeSync(fd) }
 }
@@ -2660,7 +2689,7 @@ try { main(process.argv.slice(2)) } catch (e) { console.error(e.message); proces
 ```js
 import fs from 'node:fs'
 import path from 'node:path'
-import { cfg, env, makeLog, nameOf } from './lib.mjs'
+import { cfg, env, heldNameOf, makeLog, nameOf } from './lib.mjs'
 import { noteLimit, noteOk, noteQuota, noteUsage } from './report-data.mjs'
 import { endAgent, endTurn, startAgent, startTurn } from './doing.mjs'
 import { askOwner } from './asking.mjs'
@@ -2763,12 +2792,12 @@ async function onHook(h, name) {
   } else if (event === 'StopFailure') {
     log(`turn failed: ${h.error} ${String(h.last_assistant_message ?? '').slice(0, 300)}`)
     if (LOGINS.has(h.error)) noteLimit(name, { login: true })
-    else if (LIMITS.has(h.error)) { const until = await resetAt(file, h.prompt_id); noteLimit(nameOf(name), { until }) }
+    else if (LIMITS.has(h.error)) noteLimit(name, { until: await resetAt(file, h.prompt_id) })
   }
 }
 
 const said = env('CLOUD_HOOK_NAME')
-const name = said ? nameOf(said) : cfg.names[0]
+const name = said ? heldNameOf(said) : cfg.names[0]
 const kept = process.argv[2]
 try {
   const text = fs.readFileSync(kept ?? 0, 'utf8')
@@ -2786,18 +2815,21 @@ import { api, cfg, saveName } from './lib.mjs'
 import { moveReport, reportOf, rosterFields } from './report-data.mjs'
 import { agentsOf, moveDoing } from './doing.mjs'
 
+const INFO_MAX = 3800
 const RESEND_MS = [500, 1500, 4000]
 const no = detail => ({ status: 'failed', detail })
 
 function info(name, presence) {
   const { model, cwd, started_at, context_used, context_limit } = reportOf(name)
   const agents = agentsOf(name).slice(0, 20)
-  return {
+  const out = () => ({
     kind: 'cloud', engine: cfg.engine, status: rosterFields(name).status ?? presence.status,
     ...(model ? { model } : {}), ...(cwd ? { cwd } : {}), ...(started_at ? { started_at } : {}),
     ...(context_used == null ? {} : { context: { used: context_used, ...(context_limit ? { limit: context_limit } : {}) } }),
     ...(agents.length ? { subagents: agents } : {}),
-  }
+  })
+  while (agents.length && Buffer.byteLength(JSON.stringify(out())) > INFO_MAX) agents.pop()
+  return out()
 }
 
 async function rename(people, i, name, renamed) {
@@ -2906,10 +2938,10 @@ function answerOf(id) {
   try { return JSON.parse(fs.readFileSync(answerFile(id), 'utf8')) } catch { return null }
 }
 
-async function create(body, deadline) {
+async function create(body, deadline, stopped) {
   for (;;) {
     try { return await api('perm_req_create', { method: 'POST', body }) }
-    catch (e) { if (e.code !== 'busy' || Date.now() + BUSY_WAIT_MS > deadline) throw e }
+    catch (e) { if (e.code !== 'busy' || Date.now() + BUSY_WAIT_MS > deadline || stopped()) throw e }
     await wait(BUSY_WAIT_MS)
   }
 }
@@ -2921,13 +2953,17 @@ export async function askOwner(said, { text, options, waitMs = 590_000 }) {
   const full = String(text), shown = full.slice(0, TEXT_MAX)
   const rows = options.map((o, i) => ({ n: i + 1, label: String(o.label).slice(0, 200), kind: o.kind ?? 'other' }))
   const hash = crypto.createHash('sha256').update(JSON.stringify([full, rows, crypto.randomUUID()])).digest('hex')
-  let open = null, over = false
-  const giveUp = () => { over = true; void (open ? tell(open, 'cancelled', '夥伴那邊已經不用回答了') : Promise.resolve()).finally(() => { askingEnd(nameOf(who)); process.exit(0) }) }
+  let creating = null, over = false
+  const giveUp = () => {
+    over = true
+    void Promise.race([Promise.resolve(creating).catch(() => null), wait(5000)]).then(made => made && tell(made.id, 'cancelled', '夥伴那邊已經不用回答了'))
+      .finally(() => { askingEnd(nameOf(who), asking); process.exit(0) })
+  }
   process.once('SIGTERM', giveUp); process.once('SIGINT', giveUp)
-  askingStart(who)
+  const asking = askingStart(who)
   try {
-    const made = await create({ window_name: who, prompt_text: shown, complete: shown.length === full.length, full_len: full.length, options: rows.map(({ n, label }) => ({ n, label })), options_full: rows, risk: { codes: [], uncertain: true }, hash }, deadline)
-    open = made.id
+    creating = create({ window_name: who, prompt_text: shown, complete: shown.length === full.length, full_len: full.length, options: rows.map(({ n, label }) => ({ n, label })), options_full: rows, risk: { codes: [], uncertain: true }, hash }, deadline, () => over)
+    const made = await creating, open = made.id
     const last = Math.min(deadline, Date.parse(made.expires_at) || deadline)
     let takeAt = Date.now() + TAKE_MS
     while (!over && Date.now() < last) {
@@ -2940,11 +2976,11 @@ export async function askOwner(said, { text, options, waitMs = 590_000 }) {
       }
       if (Date.now() >= takeAt) { await takeAnswers().catch(() => {}); takeAt = Date.now() + TAKE_MS } else await wait(LOOK_MS)
     }
+    if (over) return await new Promise(() => {})
     await tell(open, 'cancelled', '等太久，沒有回答')
     return null
   } finally {
-    process.off('SIGTERM', giveUp); process.off('SIGINT', giveUp)
-    if (!over) askingEnd(nameOf(who))
+    if (!over) { process.off('SIGTERM', giveUp); process.off('SIGINT', giveUp); askingEnd(nameOf(who), asking) }
   }
 }
 ```
@@ -3098,6 +3134,7 @@ try:
 except ImportError:
     fcntl = None
     import msvcrt
+import contextlib
 import errno
 import hashlib
 import http.client
@@ -3207,6 +3244,30 @@ def ensure_home():
         os.chmod(HOME, 0o700)
     except OSError:
         pass
+
+
+@contextlib.contextmanager
+def one_at_a_time(path):
+    held, give_up = f"{path}.lock", time.time() + 5
+    while True:
+        try:
+            os.close(os.open(held, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600))
+            break
+        except FileExistsError:
+            try:
+                old = time.time() - os.stat(held).st_mtime > 3 or time.time() > give_up
+            except OSError:
+                continue
+            if old:
+                with contextlib.suppress(OSError):
+                    os.unlink(held)
+            else:
+                time.sleep(0.01)
+    try:
+        yield
+    finally:
+        with contextlib.suppress(OSError):
+            os.unlink(held)
 
 
 def write_json(path, value):
@@ -3425,6 +3486,8 @@ def tell_senders():
         if m.get("room") or m.get("expects_reply") is not True or m.get("id") in done or key in told or received_ms(m) < limit["at"] - 600_000:
             continue
         status, out = send(m["from_node"], limit_notice(limit, now_ms), False, m.get("from_agent"), m["id"])
+        if status == 429:
+            break
         if status == 200 or out.get("unsure") or 400 <= status < 500:
             told.add(key)
             append_durable(TOLD, {"key": key})
@@ -3460,10 +3523,11 @@ def keep_name(was, name):
     names, former = renames()
     moved = {old: name if now == was else now for old, now in {**former, was: was}.items() if old != name}
     write_json(RENAMED, {"node": NODE, "names": {**names, WRITTEN_NAME: name}, "former": moved})
-    saved = read_json(REPORT, {})
-    if isinstance(saved, dict) and was in saved:
-        saved[name] = saved.pop(was)
-        write_json(REPORT, saved)
+    with one_at_a_time(REPORT):
+        saved = read_json(REPORT, {})
+        if isinstance(saved, dict) and was in saved:
+            saved[name] = saved.pop(was)
+            write_json(REPORT, saved)
     cursors = read_json(ROOMS, {})
     for key in [k for k in cursors if k.endswith("~" + was)]:
         cursors[key[:-len(was)] + name] = cursors[key]

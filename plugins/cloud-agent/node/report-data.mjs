@@ -1,6 +1,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { cfg, ensureDir, writeAtomic } from './lib.mjs'
+import { cfg, ensureDir, nameOf, oneAtATime, writeAtomic } from './lib.mjs'
 import { isAsking, STALL_MS, turnOf } from './doing.mjs'
 
 export const reportFile = path.join(cfg.home, 'report.json')
@@ -15,18 +15,21 @@ function readAll() {
   try { const d = JSON.parse(fs.readFileSync(reportFile, 'utf8')); return d && typeof d === 'object' && !Array.isArray(d) ? d : {} } catch { return {} }
 }
 export const reportOf = name => readAll()[name] ?? {}
-export function change(name, edit) {
+export function change(said, edit) {
   ensureDir(cfg.home)
-  const all = readAll()
-  all[name] = edit(all[name] ?? {})
-  writeAtomic(reportFile, JSON.stringify(all))
+  oneAtATime(reportFile, () => {
+    const all = readAll(), name = nameOf(said)
+    all[name] = edit(all[name] ?? {})
+    writeAtomic(reportFile, JSON.stringify(all))
+  })
 }
 
 export function moveReport(from, to) {
-  const all = readAll()
-  if (!all[from]) return
-  const { [from]: mine, ...rest } = all
-  writeAtomic(reportFile, JSON.stringify({ ...rest, [to]: mine }))
+  if (!readAll()[from]) return
+  oneAtATime(reportFile, () => {
+    const { [from]: mine, ...rest } = readAll()
+    writeAtomic(reportFile, JSON.stringify({ ...rest, [to]: mine }))
+  })
 }
 
 export function noteUsage(name, { model, contextUsed, contextLimit, session, tokens, compact, cwd, startedAt }, now = Date.now()) {
@@ -63,7 +66,7 @@ export function noteQuota(name, windows, now = Date.now()) {
 
 export function noteOk(name, now = Date.now()) {
   const { limit } = reportOf(name)
-  if (limit && !limit.cleared) change(name, old => ({ ...old, limit: { ...old.limit, cleared: Math.min(now, old.limit.until) } }))
+  if (limit && !limit.cleared) change(name, old => (old.limit && !old.limit.cleared ? { ...old, limit: { ...old.limit, cleared: Math.min(now, old.limit.until) } } : old))
 }
 
 export function limitNow(name, now = Date.now()) {

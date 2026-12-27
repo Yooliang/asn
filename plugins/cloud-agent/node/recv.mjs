@@ -1,4 +1,4 @@
-import { api, appendDurable, cfg, ensureDir, env, lock, makeLog, forgetAnonKey, need, postOnce, publicAnonKey, readJsonl, recordOf, writeAtomic, Fail } from './lib.mjs'
+import { api, appendDurable, cfg, ensureDir, env, lock, makeLog, forgetAnonKey, need, ownerOf, postOnce, publicAnonKey, readJsonl, recordOf, writeAtomic, Fail } from './lib.mjs'
 import { takeOps } from './ops.mjs'
 import { takeAnswers } from './asking.mjs'
 import { limitNotice, limitNow, reportOf, rosterFields, usageRow } from './report-data.mjs'
@@ -50,7 +50,7 @@ async function tellSenders() {
   try {
     const done = new Set(readJsonl(cfg.done).map(d => d?.id)), told = new Set(readJsonl(toldFile).map(t => t?.key))
     for (const m of readJsonl(cfg.inbox)) {
-      const name = cfg.names.includes(m?.to_agent) ? m.to_agent : cfg.names[0]
+      const name = ownerOf(m)
       const limit = limits.get(name)
       const key = JSON.stringify([name, limit?.at, m?.from_node, m?.from_agent])
       if (!limit || m.room || m.expects_reply !== true || done.has(m.id) || told.has(key) || Date.parse(m.received_at) < limit.at - 600_000) continue
@@ -59,6 +59,7 @@ async function tellSenders() {
         log(`limit notice sent id=${m.id}`)
       } catch (e) {
         log(`limit notice failed id=${m.id}: ${e.message}`)
+        if (e.status === 429) break
         if (!e.unsure && !(e.status >= 400 && e.status < 500)) continue
       }
       told.add(key); appendDurable(toldFile, JSON.stringify({ key }))
@@ -208,14 +209,14 @@ async function syncUsage(agents) {
   }
 }
 
-const QUOTA_EVERY_MS = 5 * 60_000
+const QUOTA_EVERY_MS = 5 * 60_000, QUOTA_AGAIN_MS = 10 * 60_000
 let quotaSent = '', quotaAt = 0
 async function syncQuota() {
   const vendor = env('CLOUD_VENDOR'), email = env('CLOUD_ACCOUNT')
   const latest = cfg.names.flatMap(name => reportOf(name).quota ?? []).sort((a, b) => Date.parse(b.read_at) - Date.parse(a.read_at))
   const windows = [...new Map(latest.reverse().map(({ window, ...left }) => [window, { name: window, ...left }])).values()].sort((a, b) => (a.name < b.name ? -1 : 1))
   const mark = JSON.stringify(windows.map(({ read_at, ...left }) => left))
-  if (!vendor || !email || !windows.length || mark === quotaSent || Date.now() - quotaAt < QUOTA_EVERY_MS) return
+  if (!vendor || !email || !windows.length || Date.now() - quotaAt < (mark === quotaSent ? QUOTA_AGAIN_MS : QUOTA_EVERY_MS)) return
   quotaAt = Date.now()
   try {
     const r = await api('acct_report', { method: 'POST', body: { accounts: [{ vendor, email, current: true, windows }] } })
