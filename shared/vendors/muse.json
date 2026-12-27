@@ -32,6 +32,10 @@
           "status": "todo",
           "why": "還沒寫"
         },
+        "folder-limit": {
+          "status": "todo",
+          "why": "還沒查：你自己設成都不用問時，擋不擋得住"
+        },
         "mail-in": {
           "status": "todo",
           "why": "還沒寫"
@@ -182,6 +186,10 @@
         "pick-model": {
           "status": "na",
           "why": "跑在別人的平台上，這台電腦沒有它的視窗或程式"
+        },
+        "folder-limit": {
+          "status": "na",
+          "why": "跑在雲端，碰不到你的電腦"
         },
         "mail-in": {
           "status": "done"
