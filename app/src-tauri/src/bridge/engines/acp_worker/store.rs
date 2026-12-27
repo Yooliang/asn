@@ -3,6 +3,7 @@
 //! 以固定編號鍵認人（#2479）：改名不用搬，同名另開的是另一位、接不到舊對話。指令或協定換了也不沿用。
 //! 每筆的 `preamble_fp`（#2351）是上次成功送出的開場說明全文的指紋；接回舊對話時，指紋缺或跟這次要送的不同就重送開場說明，
 //! 免得舊對話裡還留著「你目前是唯讀的」之類過時的說明。
+use crate::bridge::engines::acp_client::Spent;
 use crate::bridge::engines::acp_config::{WorkerCfg, WorkerKey};
 use crate::bridge::engines::rpc::Log;
 use serde_json::{json, Map, Value};
@@ -20,10 +21,10 @@ struct Entry {
     protocol: String,
     command: String,
     preamble_fp: String,
+    spent: Option<Spent>,
 }
 
 impl Entry {
-    /// 這一筆可以給這個設定沿用嗎：協定、指令都相同（是不是同一位由鍵決定）
     fn fits(&self, cfg: &WorkerCfg) -> bool {
         self.protocol == cfg.protocol && self.command == cfg.command
     }
@@ -72,7 +73,7 @@ fn load(file: &Path) -> (Disk, HashMap<WorkerKey, Entry>, Option<String>) {
     }
     let rows = v.get("workers").and_then(Value::as_object).into_iter().flatten().filter_map(|(k, s)| {
         let g = |f: &str| s.get(f).and_then(Value::as_str).unwrap_or("").to_string();
-        Some((WorkerKey::new(k)?, Entry { session_id: g("session_id"), protocol: g("protocol"), command: g("command"), preamble_fp: g("preamble_fp") }))
+        Some((WorkerKey::new(k)?, Entry { session_id: g("session_id"), protocol: g("protocol"), command: g("command"), preamble_fp: g("preamble_fp"), spent: s.get("spent").and_then(|v| serde_json::from_value(v.clone()).ok()) }))
     });
     (Disk::Usable, rows.collect(), None)
 }
@@ -148,9 +149,9 @@ impl Store {
         if g.shared.contains(&key) {
             return;
         }
-        let fp = g.rows.get(&key).filter(|e| e.session_id == id && e.fits(cfg)).map(|e| e.preamble_fp.clone()).unwrap_or_default();
+        let (fp, spent) = g.rows.get(&key).filter(|e| e.session_id == id && e.fits(cfg)).map(|e| (e.preamble_fp.clone(), e.spent)).unwrap_or_default();
         g.cleared.remove(&key);
-        g.rows.insert(key, Entry { session_id: id.to_string(), protocol: cfg.protocol.clone(), command: cfg.command.clone(), preamble_fp: fp });
+        g.rows.insert(key, Entry { session_id: id.to_string(), protocol: cfg.protocol.clone(), command: cfg.command.clone(), preamble_fp: fp, spent });
         self.persist(&g);
     }
 
@@ -166,7 +167,21 @@ impl Store {
         self.persist(&g);
     }
 
-    /// 清掉某個工作者的對話編號（換班接手、移除）。下次啟動時會開全新的對話
+    pub fn spent(&self, cfg: &WorkerCfg) -> Option<(String, Spent)> {
+        self.entry(cfg).and_then(|e| Some((e.session_id, e.spent?)))
+    }
+
+    pub fn spend(&self, cfg: &WorkerCfg, id: &str, n: Spent) {
+        let Some(key) = cfg.key() else { return };
+        let mut g = self.ledger();
+        if g.shared.contains(&key) {
+            return;
+        }
+        let Some(e) = g.rows.get_mut(&key).filter(|e| e.fits(cfg) && e.session_id == id) else { return };
+        e.spent = Some(e.spent.unwrap_or_default().plus(n));
+        self.persist(&g);
+    }
+
     pub fn clear(&self, cfg: &WorkerCfg) {
         let Some(key) = cfg.key() else { return };
         let mut g = self.ledger();
@@ -185,7 +200,7 @@ impl Store {
         let workers: Map<String, Value> = l
             .rows
             .iter()
-            .map(|(k, e)| (k.as_str().to_string(), json!({ "session_id": e.session_id, "protocol": e.protocol, "command": e.command, "preamble_fp": e.preamble_fp, "updated": crate::heartbeat::now_ms() })))
+            .map(|(k, e)| (k.as_str().to_string(), json!({ "session_id": e.session_id, "protocol": e.protocol, "command": e.command, "preamble_fp": e.preamble_fp, "spent": e.spent, "updated": crate::heartbeat::now_ms() })))
             .collect();
         let text = json!({ "version": VERSION, "workers": workers }).to_string();
         if let Err(e) = crate::settings::atomic::write(&self.file, text.as_bytes(), crate::settings::atomic::STATE) {
@@ -268,5 +283,32 @@ mod tests {
         store.set(&keyed("k1"), "s9");
         store.set_preamble_fp(&keyed("k1"), "fp9");
         assert_eq!(std::fs::read_to_string(&file).unwrap(), ONE, "檔案沒動");
+    }
+
+    #[test]
+    fn _7808_用掉的加在同一段對話_存得住_換對話換指令或撞值就不加() {
+        let d = tempfile::tempdir().unwrap();
+        let file = d.path().join(SESSIONS_FILE);
+        std::fs::write(&file, ONE).unwrap();
+        let n = Spent { input: 1, output: 2, cache_write: 3, cache_read: 4 };
+        let store = open(&file);
+        assert_eq!(store.spent(&keyed("k1")), None, "舊帳本沒有這一欄");
+        store.spend(&keyed("k1"), "s1", n);
+        store.spend(&keyed("k1"), "別段", n);
+        store.set(&keyed("k1"), "s1");
+        store.set_preamble_fp(&keyed("k1"), "fp2");
+        let store = open(&file);
+        store.spend(&keyed("k1"), "s1", n);
+        assert_eq!(open(&file).spent(&keyed("k1")), Some(("s1".to_string(), n.plus(n))));
+        assert_eq!(open(&file).preamble_fp(&keyed("k1")), "fp2");
+        let other = WorkerCfg { command: "y".into(), ..keyed("k1") };
+        store.spend(&other, "s1", n);
+        assert_eq!((store.spent(&other), store.spent(&keyed("k1"))), (None, Some(("s1".to_string(), n.plus(n)))));
+        store.set_shared([WorkerKey::new("k1").unwrap()].into_iter().collect());
+        store.spend(&keyed("k1"), "s1", n);
+        store.set_shared(HashSet::new());
+        assert_eq!(store.spent(&keyed("k1")), Some(("s1".to_string(), n.plus(n))), "兩位共用同一個鍵時不加");
+        store.set(&keyed("k1"), "s2");
+        assert_eq!(store.spent(&keyed("k1")), None, "新對話從頭算");
     }
 }

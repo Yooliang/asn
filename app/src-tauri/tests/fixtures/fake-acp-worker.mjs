@@ -30,7 +30,8 @@ const configOptions = () => [
   { id: 'model', name: 'Model', category: 'model', type: 'select', currentValue: curModel, options: models.map(id => ({ value: id, name: id.toUpperCase() })) },
   ...(efforts[curModel] ? [{ id: 'reasoning_effort', name: 'Reasoning Effort', category: 'thought_level', type: 'select', currentValue: curEffort, options: efforts[curModel].map(v => ({ value: v, name: v })) }] : []),
 ]
-const modelsField = () => models.length ? { models: { availableModels: models.map(id => ({ modelId: id, name: id.toUpperCase() })), currentModelId: curModel }, ...(process.env.FAKE_ACP_EFFORTS ? { configOptions: configOptions() } : {}) } : {}
+const limits = (process.env.FAKE_ACP_LIMITS || '').split(',').filter(Boolean).map(Number)
+const modelsField = () => models.length ? { models: { availableModels: models.map((id, i) => ({ modelId: id, name: id.toUpperCase(), ...(i in limits ? { _meta: { totalContextTokens: limits[i] } } : {}) })), currentModelId: curModel }, ...(process.env.FAKE_ACP_EFFORTS ? { configOptions: configOptions() } : {}) } : {}
 
 const rl = readline.createInterface({ input: process.stdin })
 rl.on('line', line => {
@@ -158,5 +159,8 @@ async function prompt(m) {
   if (/@@LATE\s/.test(body)) await new Promise(r => setTimeout(r, 600))
   if (t0) say(sid, promptId, reply)
   else out({ method: 'session/update', params: { sessionId: sid, update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: reply } } } })
-  out({ id: m.id, result: { stopReason: 'end_turn', ...(t0 ? { _meta: { promptId } } : {}) } })
+  const turnTokens = process.env.FAKE_ACP_TURN_TOKENS
+  const turnUsage = process.env.FAKE_ACP_TURN_USAGE
+  const meta = { ...(t0 ? { promptId } : {}), ...(turnTokens ? { totalTokens: Number(turnTokens) } : {}), ...(turnUsage ? { usage: JSON.parse(turnUsage) } : {}) }
+  out({ id: m.id, result: { stopReason: /@@CANCELLED/.test(body) ? 'cancelled' : 'end_turn', ...(Object.keys(meta).length ? { _meta: meta } : {}) } })
 }

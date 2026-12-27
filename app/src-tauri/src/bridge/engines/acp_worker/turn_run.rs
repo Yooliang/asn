@@ -41,12 +41,14 @@ impl Worker {
 ---
 ")).unwrap_or_default()) } else { String::new() }
         };
-        // 這一輪有沒有把開場說明送出去（後面幾條重送的路也算）：整輪成功才記指紋
         let mut sent_preamble = !first.is_empty();
         let remember = |d: &Arc<dyn Driver>| {
             let id = d.session_id();
             if !id.is_empty() && id != self.i.store.get(&cfg) {
                 self.i.store.set(&cfg, &id);
+            }
+            if let Some(n) = d.take_spent() {
+                self.i.store.spend(&cfg, &id, n);
             }
         };
         let mut r = d.turn(format!("{first}{}", job.text), cfg.turn_timeout_ms, cfg.turn_max_ms).await;
@@ -165,9 +167,15 @@ impl Worker {
             let dropped = self.i.store.get(&cfg);
             if r.as_ref().err().map(|e| e.code == "auth").unwrap_or(false) && !dropped.is_empty() {
                 self.log(format!("存著的對話 {dropped} 重開後仍然 401：丟掉它，改開新對話再試一次"));
+                let before = self.i.store.spent(&cfg);
+                let put_back = || {
+                    self.i.store.set(&cfg, &dropped);
+                    if let Some((sid, n)) = &before {
+                        self.i.store.spend(&cfg, sid, *n);
+                    }
+                };
                 self.i.store.clear(&cfg);
                 let (prev_preamble, prev_handover) = {
-                    // 走換班接手同一條路（遠端管理的 admin_handover）：新對話第一則附換手說明，並寫明前任對話壞掉的原因
                     let mut s = self.st.lock().unwrap();
                     let prev = (s.need_preamble, s.handover.clone());
                     s.need_preamble = true;
@@ -181,8 +189,7 @@ impl Worker {
                 d = match self.ensure_driver(self.base_full()).await {
                     Ok(d) => d,
                     Err(e) => {
-                        // 開不起新驅動（多半是暫時的錯）：舊對話編號與狀態放回去，免得因為一次暫時的錯就把對話丟了
-                        self.i.store.set(&cfg, &dropped);
+                        put_back();
                         let mut s = self.st.lock().unwrap();
                         s.need_preamble = prev_preamble;
                         s.handover = prev_handover;
@@ -199,8 +206,7 @@ impl Worker {
                 let ok = r.is_ok();
                 self.log(if ok { "改開新對話後恢復正常" } else { "改開新對話後仍然登入失效" });
                 if !ok {
-                    // 新對話也失效＝是真的沒登入，不是舊對話壞了：把原本的對話編號與狀態放回去，免得白白丟掉前情；下一輪再從舊對話開始
-                    self.i.store.set(&cfg, &dropped);
+                    put_back();
                     let old = self.st.lock().unwrap().driver.take();
                     if let Some(old) = old {
                         old.stop();

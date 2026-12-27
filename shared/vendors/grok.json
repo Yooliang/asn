@@ -140,15 +140,15 @@
           "why": "拿不到「最近有進度」的時間"
         },
         "context": {
-          "status": "ready",
-          "why": "分支已寫好",
+          "status": "done",
+          "why": "背景跑的有；自己在終端開的沒有。沒在真的 Windows 上試過",
           "issues": [
             7762
           ]
         },
         "tokens": {
-          "status": "ready",
-          "why": "分支已寫好",
+          "status": "done",
+          "why": "背景跑的有；自己在終端開的沒有。沒在真的 Windows 上試過",
           "issues": [
             7808
           ]
