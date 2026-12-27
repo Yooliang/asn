@@ -39,6 +39,8 @@ test('改名前寄給舊名字的信，改名後列在同一位名下，不會�
   assert.deepEqual(await listed('小真,小明→小華'), { 1: '小真', 2: '小華（信上寫 小明）', 3: '小華', 4: '小真（信上寫 陌生人）', 5: '（未指定）' })
   assert.deepEqual(await listed('小真,小明→小華', '--agent', '小華'), { 2: '小華（信上寫 小明）', 3: '小華' })
   assert.deepEqual(Object.keys(await listed('小真,小明→小華', '--agent', '小真')), ['1', '4', '5'])
+  assert.equal((await listed('小真,小明→小華,小明'))[2], '小明')
+  assert.deepEqual(Object.keys(await listed('小真,小明→小華,小明', '--agent', '小華')), ['3'])
 }))
 
 test('看門通知：改名前寄給舊名字的信，叫的是改了名的那一位', () => world(async ({ put, until }) => {
