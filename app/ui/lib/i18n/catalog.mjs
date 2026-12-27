@@ -15,7 +15,6 @@ export const CATALOG = {
   "groups.member_note_done": { "zh-Hant": "已更新{name}的身分備註。", "en": "Updated {name}'s identity note." },
   "groups.member_note_not_inviter": { "zh-Hant": "只有邀請這位的人可以改他的身分備註。", "en": "Only the person who invited them can edit their identity note." },
   "groups.member_note_save": { "zh-Hant": "儲存", "en": "Save" },
-  "groups.member_note_web": { "zh-Hant": "請在手機或電腦上操作", "en": "Please do this on your phone or computer" },
   "login.copy_url": { "zh-Hant": "複製登入網址", "en": "Copy sign-in link" },
   "login.copy_url_failed": { "zh-Hant": "複製不了，再按一次試試。", "en": "Couldn't copy it. Try again." },
   "login.expired": { "zh-Hant": "登入過期了，請重新登入。", "en": "Your sign-in has expired. Please sign in again." },

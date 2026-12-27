@@ -15,7 +15,6 @@
   "groups.member_note_done": "Updated {name}'s identity note.",
   "groups.member_note_not_inviter": "Only the person who invited them can edit their identity note.",
   "groups.member_note_save": "Save",
-  "groups.member_note_web": "Please do this on your phone or computer",
   "login.copy_url": "Copy sign-in link",
   "login.copy_url_failed": "Couldn't copy it. Try again.",
   "login.expired": "Your sign-in has expired. Please sign in again.",

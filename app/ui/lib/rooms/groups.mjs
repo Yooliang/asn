@@ -25,7 +25,7 @@ export const MEMBER_NOTE_TEXT = Object.freeze({
   get button() { return t('groups.member_note_button') },
   get save() { return t('groups.member_note_save') },
   get cancel() { return t('login.other_no') },
-  get web() { return t('groups.member_note_web') },
+  web: MEMBER_REMOVE_TEXT.web,
   done: name => t('groups.member_note_done', { name }),
 })
 const quoted = name => (name ? `「${name}」` : '')
