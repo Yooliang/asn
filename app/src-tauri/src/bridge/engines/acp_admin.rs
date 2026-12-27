@@ -10,20 +10,16 @@ use std::sync::{Arc, Mutex};
 pub const ADOPT_WAIT_MS: u64 = 60_000;
 
 pub trait AcpAdmin: Send + Sync {
-    /// 收發室管理的工作者裡有固定編號鍵是這一把的嗎（恰好一位才算）
     fn has_worker(&self, key: &WorkerKey) -> bool;
-    /// 有沒有工作者正叫這個名字：只給擋撞名用，認人一律照固定編號鍵
     fn name_in_use(&self, name: &str) -> bool;
-    /// 測試用：叫這個名字的那一位的固定編號鍵
     #[cfg(test)]
     fn key_of(&self, shown: &str) -> Option<WorkerKey>;
-    /// 詳情（欄位名與 Claude 視窗的詳情一致，另加 permissions、process_running、has_session、load_session）
     fn info(&self, key: &WorkerKey) -> Option<Value>;
-    /// 重開（保留對話）
     fn restart(&self, key: &WorkerKey) -> Result<Value, String>;
-    /// 關閉（停止本次執行）：結束子行程、不再收信、名單上暫時看不到；不改 agents.json。重開或重啟 ASN 恢復
+    fn wait_started(&self, _key: &WorkerKey, _max: std::time::Duration) -> Result<(), String> {
+        Ok(())
+    }
     fn stop(&self, key: &WorkerKey) -> Result<Value, String>;
-    /// 切換模型（模型先比對可選清單；正在處理信件就拒絕，不排隊）
     fn set_model(&self, _key: &WorkerKey, _model: &str) -> Result<Value, String> {
         Err("這台電腦的 ASN 還不能切換這類工作者的模型".into())
     }
@@ -150,8 +146,18 @@ fn rename_adopted(file: &Path, key: &WorkerKey, to: &str) -> Result<(), String> 
     })
 }
 
-/// 把一筆記進接手名冊。讓位的舊筆：同一個固定編號鍵的（同一位），以及同名而沒有固定編號鍵的（認不出是誰、不會載入）。
-/// 有自己的鍵的別位就算同名也原樣留著
+fn mark_handed_over(file: &Path, key: &WorkerKey) -> Result<(), String> {
+    edit_adopted(file, |arr| {
+        arr.iter_mut().filter(|e| key.is_row(e)).for_each(|e| e["handed_over"] = json!(true));
+        Ok(())
+    })
+}
+
+pub fn is_handed_over(file: &Path, key: &WorkerKey) -> bool {
+    let rows = std::fs::read_to_string(file).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok());
+    rows.as_ref().and_then(|v| v["adopted"].as_array()).is_some_and(|a| a.iter().any(|e| key.is_row(e) && e["handed_over"] == true))
+}
+
 fn remember_adopted(file: &Path, row: Value) -> Result<(), String> {
     edit_adopted(file, |arr| {
         let key = WorkerKey::of_row(&row);
@@ -385,6 +391,10 @@ impl AcpAdmin for AcpAdminImpl {
         Ok(json!({ "kind": "acp", "pid": pid, "kept_session": w.snapshot().has_session }))
     }
 
+    fn wait_started(&self, key: &WorkerKey, max: std::time::Duration) -> Result<(), String> {
+        self.find(key).ok_or_else(|| self.missing(key))?.wait_started(max)
+    }
+
     fn stop(&self, key: &WorkerKey) -> Result<Value, String> {
         let w = self.find(key).ok_or_else(|| self.missing(key))?;
         let pid = w.admin_stop()?;
@@ -450,6 +460,13 @@ impl AcpAdmin for AcpAdminImpl {
     fn handover(&self, key: &WorkerKey, note: &str) -> Result<Value, String> {
         let w = self.find(key).ok_or_else(|| self.missing(key))?;
         let pid = w.admin_handover(note)?;
+        if w.cfg().adopted {
+            if let Err(e) = mark_handed_over(&self.adopted_file, key) {
+                if let Some(env) = (self.adopt)() {
+                    env.store.note(format!("acp: 換班後接手名冊沒有更新，重開 ASN 可能接回換班前的對話：{e}"));
+                }
+            }
+        }
         Ok(json!({ "kind": "acp", "pid": pid, "handoff_done": false }))
     }
 
@@ -484,7 +501,7 @@ impl AcpAdmin for AcpAdminImpl {
                 return Err("已經有同名的專屬工作者在用別的對話，沒辦法再開".into());
             }
         }
-        let cfg = Arc::new(super::grok_adopt::adopted_cfg(&base, &name, cwd));
+        let cfg = Arc::new(super::grok_adopt::adopted_cfg(&base, &name, cwd, session_id));
         env.store.set(&cfg, session_id);
         let w = (env.make)(cfg.clone());
         let slot = Slot::of(w.clone()).ok_or("這個工作者的設定不完整，沒辦法開起來")?;

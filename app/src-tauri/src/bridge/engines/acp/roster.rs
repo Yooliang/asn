@@ -58,9 +58,11 @@ impl AcpEngine {
                     }
                 }
             };
-            // 重啟建回來的不是新夥伴：固定編號鍵換回名冊裡記的；要在記帳本之前
-            let cfg = Arc::new(WorkerCfg { worker_id, ..crate::bridge::engines::grok_adopt::adopted_cfg(&base, &name, &cwd) });
-            store.set(&cfg, &sid);
+            let cfg = Arc::new(WorkerCfg { worker_id, ..crate::bridge::engines::grok_adopt::adopted_cfg(&base, &name, &cwd, &sid) });
+            let handed_over = cfg.key().is_some_and(|k| crate::bridge::engines::acp_admin::is_handed_over(&self.ctx.work_dir.join(ADOPTED_FILE), &k));
+            if store.get(&cfg).is_empty() && !handed_over {
+                store.set(&cfg, &sid);
+            }
             let w = self.make_worker(cfg, store.clone());
             self.workers.lock().unwrap().extend(Slot::of(w.clone()));
             w.start();
