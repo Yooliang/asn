@@ -137,7 +137,10 @@ const liffCardTable = exec => ({ ...LIFF_TABLE, relay_room_read: { messages: LIF
 const LIFF_INVITE_CODE = 'Demo1234Invite5678'
 const liff = (id, title, route, wait, text = '', table = LIFF_TABLE) => ({ ...shot(LIFF, id, title, {}, [{ wait, text }], table), route })
 
-export const DEMO = Object.freeze(shot({ ...DESK, me: { ...DESK.me, session: null } }, 'home', '示範', { ...D_SET('accounts'), drelogin: 'healthy', dlaunch: true }, [], { relay_list: { members: MEMBERS_WITH_ASN }, relay_launchers: { machines: [OFFICE_LAUNCHER, ...PHONE_LAUNCHERS] }, ...NOW_ACCT }))
+const DEMO_OFFICE = { ...OFFICE_LAUNCHER, launcher: { ...OFFICE_LAUNCHER.launcher, launch_model: true, models: [{ vendor: 'claude', status: 'ok', models: [] }] } }
+const DEMO_LAUNCHERS = { machines: [DEMO_OFFICE, ...PHONE_LAUNCHERS] }
+
+export const DEMO = Object.freeze(shot({ ...DESK, me: { ...DESK.me, session: null } }, 'home', '示範', { ...D_SET('accounts'), drelogin: 'healthy', dlaunch: true }, [], { relay_list: { members: MEMBERS_WITH_ASN }, relay_launchers: DEMO_LAUNCHERS, android_launchers: DEMO_LAUNCHERS, update_check: null, auth_account_info: { email: 'me@example.com', created: '2026-01-01', node_count: MEMBERS_WITH_ASN.length, this_node_mine: true, name: '測試者' }, ...NOW_ACCT }))
 
 export const SCREENS = Object.freeze([
   { id: 'd-list', title: '清單', states: [

@@ -41,12 +41,12 @@ export const GroupSheet = {
     <div class="gs-body">
 
       <template v-if="made">
-        <p class="gs-lead" role="status">{{ GROUP_MADE_TEXT[made.how](made.name) }}<template v-if="s.step === 'ready'">{{ GROUP_MADE_TEXT.ready }}</template></p>
+        <p class="gs-lead" role="status">{{ GROUP_MADE_TEXT[made.how](made.title, made.typed) }}<template v-if="s.step === 'ready' && (made.typed ?? made.title) === made.title">{{ GROUP_MADE_TEXT.ready }}</template></p>
         <asn-status v-if="s.step === 'made'" :kind="s.busy ? 'busy' : 'unreadable'" :text="s.busy ? '' : GROUP_MADE_TEXT.wait" retry @retry="flow.retryMade()"></asn-status>
       </template>
 
       <template v-else-if="s.view === 'create'">
-        <asn-note v-if="s.made && s.made.how === 'create'" role="status">{{ GROUP_MADE_TEXT.already(s.made.name) }}</asn-note>
+        <asn-note v-if="s.made && s.made.how === 'create'" role="status">{{ GROUP_MADE_TEXT.already(s.made.title) }}</asn-note>
         <label class="gs-field">群組名稱
           <input class="gs-input" v-model="s.name" :maxlength="GROUP_NAME_MAX" autocomplete="off" spellcheck="false" placeholder="例如：財務小組" @keydown.enter.prevent="flow.submitCreate()">
         </label>
