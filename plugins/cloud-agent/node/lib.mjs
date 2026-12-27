@@ -62,11 +62,23 @@ export function savedPartnerFile() {
   return {}
 }
 
+const nowCalled = old => people.find(said => said.includes(old))?.at(-1) ?? savedPartnerFile().former?.[old]
 export function ownerOf(m) {
   const to = m.to_agent
   if (!to || cfg.names.includes(to)) return to || cfg.names[0]
-  const now = people.find(said => said.includes(to))?.at(-1) ?? savedPartnerFile().former?.[to]
+  const now = nowCalled(to)
   return cfg.names.includes(now) ? now : cfg.names[0]
+}
+
+export function takeOldCursor(cursors, room, member) {
+  const lead = `${room.id}|${cfg.node}~`, listed = new Set((room.mine ?? []).map(m => `${room.id}|${m.member}`))
+  const nameOf = key => key.slice(lead.length)
+  const mine = Object.keys(cursors).filter(key => key.startsWith(lead) && !listed.has(key))
+    .filter(key => cfg.names.length === 1 || nowCalled(nameOf(key)) === nameOf(`${room.id}|${member}`))
+  if (!mine.length) return false
+  cursors[`${room.id}|${member}`] = Math.max(...mine.map(key => cursors[key]))
+  for (const key of mine) delete cursors[key]
+  return true
 }
 
 export function relayKey() {
@@ -135,10 +147,15 @@ export async function postOnce(action, body, answered) {
 
 export function ensureDir(d) { fs.mkdirSync(d, { recursive: true, mode: 0o700 }); try { fs.chmodSync(d, 0o700) } catch {} }
 
+function writeAll(fd, text) {
+  const buf = Buffer.from(text)
+  for (let at = 0; at < buf.length;) at += fs.writeSync(fd, buf, at)
+}
+
 export function writeAtomic(file, data) {
   const tmp = `${file}.${process.pid}.tmp`
   const fd = fs.openSync(tmp, 'w', 0o600)
-  try { fs.writeSync(fd, data); fs.fsyncSync(fd) } finally { fs.closeSync(fd) }
+  try { writeAll(fd, data); fs.fsyncSync(fd) } catch (e) { fs.rmSync(tmp, { force: true }); throw e } finally { fs.closeSync(fd) }
   fs.renameSync(tmp, file)
 }
 
@@ -148,7 +165,7 @@ export function appendDurable(file, line) {
     const size = fs.fstatSync(fd).size
     let prefix = ''
     if (size > 0) { const b = Buffer.alloc(1); fs.readSync(fd, b, 0, 1, size - 1); if (b[0] !== 0x0a) prefix = '\n' }
-    fs.writeSync(fd, prefix + line + '\n'); fs.fsyncSync(fd)
+    try { writeAll(fd, prefix + line + '\n'); fs.fsyncSync(fd) } catch (e) { fs.ftruncateSync(fd, size); throw e }
   } finally { fs.closeSync(fd) }
 }
 

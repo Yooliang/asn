@@ -1,4 +1,4 @@
-import { api, appendDurable, cfg, ensureDir, lock, makeLog, forgetAnonKey, need, publicAnonKey, readJsonl, recordOf, savedPartnerFile, writeAtomic, Fail } from './lib.mjs'
+import { api, appendDurable, cfg, ensureDir, lock, makeLog, forgetAnonKey, need, publicAnonKey, readJsonl, recordOf, savedPartnerFile, takeOldCursor, writeAtomic, Fail } from './lib.mjs'
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -47,6 +47,7 @@ async function pullRooms() {
   for (const room of list?.rooms ?? []) {
     for (const mine of room.mine ?? []) {
       const key = `${room.id}|${mine.member}`
+      if (cur[key] === undefined && takeOldCursor(cur, room, mine.member)) dirty = true
       const first = cur[key] === undefined
       if (first) { cur[key] = Math.max(mine.read_seq ?? room.last_seq ?? 0, (room.last_seq ?? 0) - 200); dirty = true }
       const agent = mine.member.includes('~') ? mine.member.split('~').slice(1).join('~') : ''
@@ -116,7 +117,7 @@ function presence() {
   } catch {}
   return { status: 'idle' }
 }
-const ASN_VERSION = '0.4.18'
+const ASN_VERSION = '0.4.22'
 let latestVersion = null, presenceWarned = false
 const verParts = v => /^\d+\.\d+\.\d+$/.test(v ?? '') ? v.split('.').map(Number) : null
 async function asnPresence() {
@@ -227,6 +228,7 @@ async function connectBell(topic) {
     let m; try { m = JSON.parse(ev.data) } catch { return }
     if (m.event === 'phx_reply' && m.topic === 'realtime:' + topic) {
       if (m.payload?.status === 'ok') { backoff = 1000; log('doorbell joined'); void pull('join') }
+      else { try { ws.close() } catch {}; die('join refused') }
     } else if (m.event === 'broadcast' && m.payload?.event === 'bell') { const scope = bellScope(m); if (scope) void pull('bell', scope) }
     else if (m.event === 'phx_error' || m.event === 'phx_close') { try { ws.close() } catch {}; die(m.event) }
   }
