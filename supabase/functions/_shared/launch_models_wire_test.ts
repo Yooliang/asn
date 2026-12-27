@@ -49,6 +49,12 @@ Deno.test("#1917 launch_model_vendors：只留合格的廠商代號；不是清�
   for (const v of ["claude", true, {}, null, undefined]) assertEquals("launch_model_vendors" in get(v), false, JSON.stringify(v));
 });
 
+Deno.test("#1917 每個開法的 login：只收 in、out、unknown；其他的不寫（讀的人當成不知道）", () => {
+  const get = (login: unknown) => (sanitizeLauncher({ profiles: [{ id: "minimax", label: "MiniMax", login }], cwd_allow: ["C:/x"] } as never) as { profiles: Record<string, unknown>[] }).profiles[0];
+  for (const v of ["in", "out", "unknown"]) assertEquals(get(v).login, v);
+  for (const v of ["yes", "", true, null, undefined, {}]) assertEquals("login" in get(v), false, JSON.stringify(v));
+});
+
 Deno.test("launch_model 旗標：只收布林值 true／false，其他型別與沒給的都不進摘要", () => {
   const base = { profiles: [{ id: "claude", label: "Claude" }], cwd_allow: ["C:/x"] };
   const get = (v: unknown) => sanitizeLauncher({ ...base, launch_model: v } as never) as Record<string, unknown>;

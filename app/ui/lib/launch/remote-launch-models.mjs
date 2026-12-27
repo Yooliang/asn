@@ -11,6 +11,11 @@ export const remoteModelVendors = launcher => {
   return Array.isArray(launcher.launch_model_vendors) ? launcher.launch_model_vendors : VENDORS_BEFORE_REPORT
 }
 
+export function ownProgramOf(launcher, vendor) {
+  const own = (Array.isArray(launcher?.profiles) ? launcher.profiles : []).find(p => p?.engine === vendor && p.mode === 'background')
+  return own ? { installed: true, login: ['in', 'out'].includes(own.login) ? own.login : 'unknown' } : { installed: false, login: 'unknown' }
+}
+
 export function remoteLaunchModelChoice(launcher, row, run) {
   const taken = remoteModelVendors(launcher).includes(row?.id)
   const c = launchModelChoices(row?.id, run, { engine: localProfileEngine(row?.profileId, launcher), remote: !taken })
