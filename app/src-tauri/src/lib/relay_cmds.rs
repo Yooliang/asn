@@ -255,6 +255,30 @@ pub(super) async fn report_accounts(relay: Arc<Relay>, work_dir: std::path::Path
 
 #[cfg(feature = "gui")]
 #[cfg(desktop)]
+static LOGIN_FAILED_TOLD: acct_remote::LoginTold = acct_remote::LoginTold::new();
+
+#[cfg(feature = "gui")]
+#[cfg(desktop)]
+async fn login_failed_now(relay: &Arc<Relay>, list: &[claude_accounts::AccountInfo]) -> bool {
+    let ctx = login_watch::NoticeCtx {
+        email: list.iter().find(|a| a.current).map(|a| a.email.clone()).unwrap_or_default(),
+    };
+    let notifier = login_watch::RelayNotifier { relay: relay.clone() };
+    let failed = tauri::async_runtime::spawn_blocking(move || login_watch::tick_real(heartbeat::now_ms() as i64, &ctx, &notifier)).await.unwrap_or(false);
+    failed || claude_screen_says_login()
+}
+
+#[cfg(feature = "gui")]
+#[cfg(desktop)]
+pub(super) async fn login_turned(relay: Arc<Relay>) -> bool {
+    match tauri::async_runtime::spawn_blocking(claude_accounts::local_list).await {
+        Ok(list) => LOGIN_FAILED_TOLD.differs(login_failed_now(&relay, &list).await),
+        Err(_) => true,
+    }
+}
+
+#[cfg(feature = "gui")]
+#[cfg(desktop)]
 pub(super) async fn collect_and_report(relay: Arc<Relay>, work_dir: std::path::PathBuf, write: &(impl Fn(String) + Sync)) -> Result<Value, String> {
     let list = tauri::async_runtime::spawn_blocking(claude_accounts::local_list).await.map_err(|e| e.to_string())?;
     // 使用中帳號的方案有變動就記一行（用這次回報本來就要送的 list，沒有新增讀取；只記方案值與欄位名）
@@ -270,14 +294,7 @@ pub(super) async fn collect_and_report(relay: Arc<Relay>, work_dir: std::path::P
     let others = tauri::async_runtime::spawn_blocking(move || acct_remote::other_logins(&work_dir)).await.unwrap_or_default();
     let quotas = tauri::async_runtime::spawn_blocking(|| claude_quota::report_windows(&claude_accounts::claude_home(), crate::claude_dirs::env_value(), heartbeat::now_ms() as i64)).await.unwrap_or_default();
     let gemini = tauri::async_runtime::spawn_blocking(|| gemini_quota::report_rows(&gemini_quota::load_all(&identity::home_dir()), heartbeat::now_ms() as i64)).await.unwrap_or_default();
-    let ctx = login_watch::NoticeCtx {
-        email: list.iter().find(|a| a.current).map(|a| a.email.clone()).unwrap_or_default(),
-    };
-    let notifier = login_watch::RelayNotifier { relay: relay.clone() };
-    let login_failed = tauri::async_runtime::spawn_blocking(move || login_watch::tick_real(heartbeat::now_ms() as i64, &ctx, &notifier)).await.unwrap_or(false);
-    // 讀畫面認出夥伴視窗要求重新登入（#1512 C）：也算登入失效，手機的設備頁才會出現「重新登入 Claude」（只是入口，放不放行仍由本機決定）
-    let login_failed = login_failed || claude_screen_says_login();
-    // 訂閱狀態（#1646 E）：只對應目前登入的帳號；Unknown 不會被帶出去（見 acct_remote::with_sub_state）
+    let login_failed = login_failed_now(&relay, &list).await;
     let sub = tauri::async_runtime::spawn_blocking(|| {
         let home = claude_accounts::claude_home();
         let cfg_env = crate::claude_dirs::env_value();
@@ -286,5 +303,6 @@ pub(super) async fn collect_and_report(relay: Arc<Relay>, work_dir: std::path::P
     .await
     .unwrap_or((None, claude_accounts::Sub::Unknown));
     let quota_fail = tauri::async_runtime::spawn_blocking(|| claude_quota::report_fail(&claude_accounts::claude_home(), crate::claude_dirs::env_value(), heartbeat::now_ms() as i64)).await.unwrap_or(None);
-    acct_remote::report(relay.as_ref(), &list, others.codex.as_ref(), &quotas, &others.grok, &others.codex_windows, &gemini, login_failed, sub, quota_fail.as_ref(), write).await
+    let sending = acct_remote::report(relay.as_ref(), &list, others.codex.as_ref(), &quotas, &others.grok, &others.codex_windows, &gemini, login_failed, sub, quota_fail.as_ref(), write);
+    LOGIN_FAILED_TOLD.send(login_failed, sending).await
 }

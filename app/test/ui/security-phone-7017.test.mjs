@@ -39,7 +39,7 @@ test('#7017 手機五項的鍵跟後台起始值檔一致，一項不少、不�
     assert.ok(r.help.length > 0, r.key)
   }
   assert.deepEqual(SECURITY_PHONE_SECTIONS.map(s => s.head), [SECURITY_TEXT.launchHead, SECURITY_TEXT.viewHead, SECURITY_TEXT.switchHead], '段落順序跟電腦一樣')
-  assert.ok(ROWS.find(r => r.key === 'remote_launch').help.includes(SECURITY_TEXT.remoteLaunchOff), '關掉會連自己也關在外面，要講清楚')
+  assert.ok(ROWS.find(r => r.key === 'remote_launch').help.endsWith('從這支手機關掉後，這支手機也不能再替電腦開新夥伴；要用時在這裡打開。'), '關掉會連自己也關在外面，要講清楚')
   assert.ok(ROWS.find(r => r.key === 'mobile_view').help.includes('這支手機也一樣'))
 })
 

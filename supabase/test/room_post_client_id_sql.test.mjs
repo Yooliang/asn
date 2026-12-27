@@ -173,3 +173,56 @@ test('#6205 新 Edge 對還沒套這支 migration 的後台、以及回復之後
   const cols = await w.db.query("select column_name from information_schema.columns where table_schema = 'relay' and table_name = 'room_messages' and column_name like 'client%'")
   assert.equal(cols.rows.length, 0)
 })
+
+test('#8137 額度用完的那一則，回應斷掉再送：一樣說是誰沒收到；補了卡再送也一樣；不多一則、不敲門鈴、不動卡片', { skip }, async () => {
+  const w = await world()
+  const real = w.backend.rpc
+  let hide = 0
+  w.backend.rpc = (fn, args) => fn === 'asn_relay_room_post_lookup' && hide-- > 0 ? Promise.resolve({ data: null, error: null }) : real(fn, args)
+  const ask = body => post(guest, { room: w.room, body, client_id: KEY })
+  await w.db.exec('update relay.ai_cards set ask_cards = 0, exec_cards = 0')
+  const first = await w.call('room_post', ask('@p01 沒額度了'))
+  assert.equal(first.status, 200, JSON.stringify(first.body))
+  assert.equal(first.body.out_of_cards?.length, 1, JSON.stringify(first.body))
+  assert.doesNotMatch(JSON.stringify(first.body.out_of_cards), new RegExp(PC), '名字不帶設備代號')
+  for (const [how, set] of [['先查到', () => {}], ['同時到', () => { hide = 1 }], ['主人補了卡', () => w.db.exec('update relay.ai_cards set ask_cards = 5')]]) {
+    await set()
+    const before = await snapshot(w.db)
+    const again = await w.call('room_post', ask('@p01 沒額度了'))
+    assert.deepEqual([again.status, again.body, again.sent], [200, first.body, []], how)
+    assert.deepEqual(changedTables(before, await snapshot(w.db)), [], how)
+  }
+  assert.equal((await says(w, '@p01 沒額度了')).length, 1)
+})
+
+test('#8137 自己點自己的、AI 發話：再送的回應沒有多欄位；別的節點拿同一個編號查不到', { skip }, async () => {
+  const w = await world()
+  await w.db.exec('update relay.ai_cards set ask_cards = 0, exec_cards = 0')
+  for (const [who, body] of [[phone, { body: '@p01 主人問' }], [pc, { as_agent: 'p01', body: '我來回' }]]) {
+    const req = post(who, { room: w.room, client_id: KEY, ...body })
+    const [first, again] = [await w.call('room_post', req), await w.call('room_post', req)]
+    assert.deepEqual([again.status, again.body, 'out_of_cards' in again.body], [200, first.body, false])
+  }
+  await w.ok('room_post', post(guest, { room: w.room, body: '@p01 只有我知道', client_id: OTHER }))
+  assert.equal((await w.db.query('select public.asn_relay_room_post_lookup($1, $2, $3) r', [PC, w.room, OTHER])).rows[0].r, null)
+})
+
+test('#8137 回復檔換回上一版、再套兩次也行；沒套之前再送照樣回送出，只是不多字；只給後台呼叫', { skip }, async () => {
+  const M = '20261224496000_room_post_lookup_missed.sql'
+  const up = readMigration(M), back = readMigration(`../rollback/${M.replace('.sql', '_down.sql')}`)
+  assert.equal(fnOf(back, 'public.asn_relay_room_post_lookup'), fnOf(mig, 'public.asn_relay_room_post_lookup'))
+  for (const sql of [up, back]) assert.doesNotMatch(sql, /--/)
+  const w = await world()
+  await w.db.exec('update relay.ai_cards set ask_cards = 0, exec_cards = 0')
+  await w.db.exec(back)
+  const req = post(guest, { room: w.room, body: '@p01 舊庫', client_id: KEY })
+  const { out_of_cards, ...rest } = (await w.call('room_post', req)).body
+  assert.equal(out_of_cards.length, 1)
+  assert.deepEqual((await w.call('room_post', req)).body, rest)
+  await w.db.exec(up)
+  await w.db.exec(up)
+  assert.deepEqual((await w.call('room_post', req)).body, { ...rest, out_of_cards })
+  for (const [who, ok] of [['anon', false], ['authenticated', false], ['service_role', true]]) {
+    assert.equal((await w.db.query(`select has_function_privilege('${who}', '${LOOKUP}', 'execute') ok`)).rows[0].ok, ok, who)
+  }
+})

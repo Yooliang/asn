@@ -1,15 +1,16 @@
 import { authApi } from '../core/tauri.mjs'
 import { msgOf } from '../notice/plain-errors.mjs'
 import { plainError } from '../device/web-sessions.mjs'
-import { WEB_IDLE_TEXT } from '../device/web-idle.mjs'
+import { t } from '../i18n/t.mjs'
+import { WEB_IDLE_TEXT } from '../device/web-idle-text.mjs'
 
 export const PHOTO_LOCATION_KEY = 'keep_photo_location'
 
 export const ACCOUNT_SECURITY_API = authApi
 
 export const ACCOUNT_SECURITY_TEXT = Object.freeze({
-  unread: '這項設定暫時讀不到，請稍後再試。',
-  saveFailed: '這項設定沒有存成，請稍後再試。',
+  get unread() { return t('settings.security_unread') },
+  get saveFailed() { return t('settings.security_save_failed') },
   webOnly: WEB_IDLE_TEXT.webOnly,
 })
 
@@ -25,7 +26,7 @@ export function accountSecurityState(ref, { api = authApi, editable = true, log 
       values.value = shapeOk(all) ? all : null
       msg.value = values.value ? '' : ACCOUNT_SECURITY_TEXT.unread
       msgKey.value = ''
-    } catch (e) { log('[ASN] 讀不到帳號的安全性設定', msgOf(e)); values.value = null; msgKey.value = ''; msg.value = plainError(e, ACCOUNT_SECURITY_TEXT.unread) }
+    } catch (e) { log('[ASN] account security read failed', msgOf(e)); values.value = null; msgKey.value = ''; msg.value = plainError(e, ACCOUNT_SECURITY_TEXT.unread) }
   }
   const toggle = async (key, want) => {
     if (!editable || busy.value || securityValue(values.value, key) === null) return
@@ -34,7 +35,7 @@ export function accountSecurityState(ref, { api = authApi, editable = true, log 
       const all = await api.setAccountSecurity(key, want)
       if (securityValue(all, key) !== want) throw new Error(ACCOUNT_SECURITY_TEXT.saveFailed)
       values.value = all
-    } catch (e) { log('[ASN] 帳號的安全性設定沒存成', key, msgOf(e)); msg.value = plainError(e, ACCOUNT_SECURITY_TEXT.saveFailed) } finally { busy.value = false }
+    } catch (e) { log('[ASN] account security save failed', key, msgOf(e)); msg.value = plainError(e, ACCOUNT_SECURITY_TEXT.saveFailed) } finally { busy.value = false }
   }
   return { values, busy, msg, msgKey, load, toggle, editable }
 }
@@ -43,7 +44,7 @@ export async function photoLocationWanted({ api = authApi, log = console.warn } 
   try {
     return securityValue(await api.getAccountSecurity(), PHOTO_LOCATION_KEY) === true
   } catch (e) {
-    log('[ASN] 讀不到「傳圖時保留位置」，這張照片先不帶位置', msgOf(e))
+    log('[ASN] keep_photo_location unreadable, sending this photo without its location', msgOf(e))
     return false
   }
 }

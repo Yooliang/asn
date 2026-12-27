@@ -19,21 +19,24 @@ import {
   closeAllChatTabs, closeIdleChatTabs, idleTabIds, withCallState,
   closeChatTab, closeOtherChatTabs, closeRightChatTabs, isPinned, toggleChatPin
 } from '../../lib/roster/ctabs.mjs'
+import { createPageMenuKeys } from '../../lib/roster/page-menu-keys.mjs'
+import { createTabKeys } from '../../lib/roster/tab-keys.mjs'
 import { termIdOf } from '../../lib/term/term-chat.mjs'
 import { plainMessage } from '../../lib/notice/plain-errors.mjs'
 import { playUpdateSummary } from '../../lib/update/play-update.mjs'
 import { reloadOnly } from '../../parts/update-panel.mjs'
-import { NARROW_VIEW_BASE, VIEW_BASE } from '../../lib/core/core.mjs'
 import { authApi, cliLoginApi, invoke, linkApi, makeAccountsApi, mobileAccountApi, PHONE_ACCOUNT_CMDS, voiceApi } from '../../lib/core/tauri.mjs'
 import { accountSwitchApi } from './ops-transport.mjs'
 import { acctRowRun } from '../../lib/mobile/mobile-acct.mjs'
-import { caps, isPhone, shellPorts as shellApi, windowPorts as windowApi } from '../../shells/current-shell.mjs'
+import { caps, isPhone, isWeb, shellPorts as shellApi, windowPorts as windowApi } from '../../shells/current-shell.mjs'
 import { cliInstalled } from '../../lib/partner/partner.mjs'
 import { submenuNext } from '../../lib/roster/menu-place.mjs'
+import { createTabStrip } from '../../lib/roster/tab-strip.mjs'
 import { NOTICE_TAB, isNoticeFriend } from '../../lib/notice/notice.mjs'
 import { activeFriends } from '../../lib/partner/archive.mjs'
 import { loggedOutFromCli, loggedOutFromStates, vendorStatesOf } from '../../lib/launch/auto-run.mjs'
 import { watchAccountEvents } from '../../lib/account/account-events.mjs'
+import { NOTICE_POLL_MS } from '../../lib/partner/partner-notice.mjs'
 import { ROSTER_POLL_MS, rosterAccountCount, rosterView } from '../../lib/account/account-roster.mjs'
 import { codexLine, createAccountsUi } from '../../lib/account/claude-accounts.mjs'
 import { createAgentInstall } from '../../lib/launch/agent-install.mjs'
@@ -46,13 +49,17 @@ import { buildDeviceTree } from '../../lib/device/device-tree.mjs'
 import {
   GUIDE_VENDORS, guideReshowVisible, guideRows, guideVisible, localVendorStates, useGuideHidden
 } from '../../lib/device/new-computer-guide.mjs'
+import { platformOf } from '../../lib/device/node-platform.mjs'
 import { DEVICE_TEXT, moveDevice, visibleRows } from '../../lib/device/device-order.mjs'
 import { narrowPageHead, narrowPageTitle } from '../../lib/roster/narrow-settings.mjs'
+import { withCloudKeys } from '../../lib/settings/wide-device.mjs'
 import { createUsageUi } from '../../lib/account/usage.mjs'
 import { keepsVoiceCfg, saveVoicePatch, sttStatusText } from '../../lib/voice/voice-prefs.mjs'
+import { PROJECT_DIM } from '../../lib/roster/dims.mjs'
+import { openProjectHead } from './project-menu.mjs'
 import { reactive, ref, computed, watch, onBeforeUnmount } from './boot.mjs'
 import {
-  autoCheck, autostart, chatPins, closeTo, devPrefs, frame, info, meStore, notifyPrefs, savedMe, showNowPlaying, skin, trayOk
+  autoCheck, autostart, browserNotify, chatPins, closeTo, devPrefs, frame, info, meStore, notifyPrefs, savedMe, showNowPlaying, skin, trayOk
 } from './startup-prefs.mjs'
 import {
   asnLastMap, asnMap, cloudOnline, cloudStateMap, conn, core, dims, friends,friendsAct, hub, launchUnseen, narrowBack, narrowFourth, narrowFourthSt, narrowSetSt, narrowSheetGate, nodeFacts, nodeKinds, nodeNames, nodeOrder, pane, rosterMiss, rosterReady,
@@ -63,28 +70,28 @@ import {
   stateLog
 } from './launch-state.mjs'
 import {
-  closeLaunchPicker, dlgLoginOut, dlgModels, dlgVendors, launchDeviceRowsList, launchPicker,
+  closeLaunchPicker, dlgLoginOut, dlgModels, dlgVendors, launchDeviceRowsList, launchPicker, launchPickerKey,
   openPartnerDlg, partnerDlg, partnerModels, pickPartnerModel
 } from './partner-dialog.mjs'
-import { buddyMenu, buddyModel, closeBuddyMenu, closeRoomMenu, roomMenu } from './buddy-menu.mjs'
+import { buddyMenu, buddyModel, buddyModelBtn, closeBuddyMenu, closeRoomMenu, roomMenu } from './buddy-menu.mjs'
 import { createRowPress, rowPressBind } from '../../lib/roster/row-press.mjs'
 import { createPointerSort } from '../../lib/core/pointer-sort.mjs'
 import { chatTabSortOptions, deviceTabSortOptions } from '../../lib/roster/tab-sort.mjs'
-import { applyChatTabClose, callBeats, callTick, enterShownChat, mergedCalls, narrowGoto, openChat, phonePrefs, phoneShell, phoneVoice, setDeviceShown, voiceCfg } from './chat-open.mjs'
+import { activateTab, applyChatTabClose, callBeats, callTick, closeOneChatTab, enterShownChat, mergedCalls, narrowGoto, openChat, phonePrefs, phoneShell, phoneVoice, setDeviceShown, voiceCfg } from './chat-open.mjs'
 import { adI, ads, isTermTab, pageFail, termTabItem, terms } from './ads-terms.mjs'
 
 const sortState = () => reactive({ key: '', over: '', after: false })
 
-export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPinned, shown, selfHasUpload, avMenu, playView }) {
+export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPinned, shown, selfHasUpload, avMenu, cloudClaim, playView }) {
     const catSub = key => catSummary(key, {
       devices: visibleRows(deviceTree.value),
       hasUpload: selfHasUpload.value, nowPlayingOn: showNowPlaying.value, accountCount: rosterAccountCount(rosterView(accounts.state.roster), accounts.state.list.length + accounts.state.grok.length + (accounts.state.codex ? 1 : 0)), accountCurrent: accounts.state.current?.email ?? '',
       skin: skin.value, frame: frame.value, mode: ui.mode, dpMode: ui.dpMode, toolbar: ui.toolbar, bubble: ui.bubble, tabDim: dims.tabDim, groupDim: dims.groupDim, groupPicked: dims.groupPicked === true, sortBy: dims.sortBy,
-      notify: notifyPrefs.value, voiceEnabled: caps.shellVoice || ttsVoices.value.enabled, ttsAuto: (caps.shellVoice ? phoneVoice.cfg() : voiceCfg).tts_auto, sttLang: (caps.shellVoice ? phoneVoice.cfg() : voiceCfg).stt_lang,
+      notify: notifyPrefs.value, browserNotifyOn: caps.browserNotify && browserNotify.isOn(), voiceEnabled: caps.shellVoice || ttsVoices.value.enabled, ttsAuto: (caps.shellVoice ? phoneVoice.cfg() : voiceCfg).tts_auto, sttLang: (caps.shellVoice ? phoneVoice.cfg() : voiceCfg).stt_lang,
       closeTo: closeTo.value, trayOk: trayOk.value, autostartSupported: autostart.supported, autostartOn: autostart.on,
       autoCheck: autoCheck.value, version: info.version, reloadOnly: reloadOnly(caps),
       updateText: playUpdateSummary(playView.value), vibrateMsg: normalizePrefs(phonePrefs.value).vibrateMsg, vibrateNudge: normalizePrefs(phonePrefs.value).vibrateNudge,
-    }, { narrow: isNarrow({ mode: ui.mode, width: win.width }), mobile: isPhone })
+    }, { narrow: isNarrow({ mode: ui.mode, width: win.width }), mobile: isPhone, caps })
     const view = computed(() => (ui.tabs.length ? 'chat' : 'home'))
     const paneOnly = computed(() => narrowShell({ mode: ui.mode, width: win.width, active: ui.active, hasTabs: ui.tabs.length > 0, showList: pane.showList }).column)
     const sideFolded = computed(() => ui.collapsed === true || autoFoldSide({ mode: ui.mode, width: win.width }))
@@ -94,7 +101,7 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
     if (caps.perfTrace) perf.install({ core, narrowBack }, { perfLog: phoneShell?.perfLog, context: () => paneOnly.value === 'chat' ? '對話頁' : `${paneOnly.value === 'list' ? '名單頁' : '寬版'}（${TOP_TABS.find(t => t.key === topOf(tab.value))?.label ?? '其他'}分頁）` })
     const fourthViewing = computed(() => narrowFourthSt.viewing && paneOnly.value === 'list')
     const fourthLabel = computed(() => (paneOnly.value === '' ? null : narrowFourthLabel(narrowFourthSt.fourth, narrowSetSt)))
-    const fourthHead = computed(() => narrowPageHead(narrowFourthSt.fourth?.page, { devices: deviceTree.value, hiddenTag: DEVICE_TEXT.hiddenTag }))
+    const fourthHead = computed(() => narrowPageHead(narrowFourthSt.fourth?.page, { devices: withCloudKeys(deviceTree.value, cloudClaim), hiddenTag: DEVICE_TEXT.hiddenTag }))
     const fourthTitle = computed(() => narrowPageTitle(narrowFourthSt.fourth?.page, { acctTab: narrowSetSt.acctTab }))
     const lastChat = ref(normalizeLastChat(savedMe.lastChat))
     const chatTab = createNarrowChatTab({
@@ -106,7 +113,6 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
     })
     watch(() => ui.active, chatTab.remember, { immediate: true })
     watch(paneOnly, chatTab.columnChanged)
-    watch(paneOnly, only => core.setViewBase(only !== '' ? NARROW_VIEW_BASE : VIEW_BASE), { immediate: true })
     watch(() => chatTab.target(), () => void chatTab.arrive())
     window.addEventListener('focus', () => void chatTab.arrive())
     const chatHint = computed(() => chatTabHint({ last: lastChat.value, rosterReady: rosterReady.value, offline: conn.value === 'off', miss: rosterMiss.value, rooms: hub.st }))
@@ -141,8 +147,8 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
     watch(() => noticeLastAt(friends.value), (at, before) => { if (isNewNotice(before, at)) narrowFourth.noticeArrived() })
     watch(() => launchUnseen.st.unseen, on => { if (on) narrowFourth.noticeArrived() })
     watch(() => [fourthViewing.value ? '' : topShown.value, launchUnseen.st.unseen], ([t]) => launchUnseen.viewing(t))
-    watch(tab, t => {
-      narrowFourth.forget()
+    watch(tab, (t, before) => {
+      if (topOf(t) !== topOf(before)) narrowFourth.forget()
       narrowFourth.check()
       if (narrowFourthSt.viewing) narrowFourth.leave({ run: () => { if (topOf(t) === FOURTH_SLOT) narrowFourthSt.fourth = null } })
     })
@@ -219,8 +225,7 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
       if (deviceMenu.value && !el?.closest('.device-menu')) closeDeviceMenu()
       if (avMenu.value && !el?.closest('.me-av')) avMenu.value = false
     }, true)
-    document.addEventListener('keydown', e => { if (e.key === 'Escape' && chatTabMenu.value) closeChatTabMenu(); if (e.key === 'Escape' && roomMenu.value) closeRoomMenu(); if (e.key === 'Escape') avMenu.value = false })
-    // Esc：先收二級選單，再按一次才關主選單
+    document.addEventListener('keydown', e => { if (e.key === 'Escape' && chatTabMenu.value) closeChatTabMenu(); if (e.key === 'Escape' && roomMenu.value) closeRoomMenu(); if (e.key === 'Escape' && deviceMenu.value) closeDeviceMenu(); if (e.key === 'Escape') avMenu.value = false; launchPickerKey(e) })
     document.addEventListener('keydown', e => {
       if (e.key !== 'Escape' || !buddyMenu.value) return
       const r = submenuNext({ open: buddyModel.open }, 'escape')
@@ -258,6 +263,7 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
       applyDeviceMove(key, e.key === 'ArrowUp' ? -1 : 1)
       setTimeout(() => document.querySelector(`[data-dev="${CSS.escape(key)}"]`)?.focus(), 0)
     }
+    const { tabBar, wheelTabs } = createTabStrip({ ref, watch, shown: () => [ui.active, view.value, tabItems.value.length, win.width] })
     const tabDrop = sortState()
     const tabSort = createPointerSort(chatTabSortOptions({ drag: tabDrop, ui, onStart: () => headTabPress.up() }))
     const tabDragClass = id => ({
@@ -265,11 +271,10 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
       'tab-drop-before': tabDrop.over === id && !tabDrop.after,
       'tab-drop-after': tabDrop.over === id && tabDrop.after,
     })
-    // 設定頁「語音」：改了就寫回 Rust 端（驗證在那裡；失敗就還原成存檔的值並提示）
-    const ttsVoices = ref({ enabled: true, voices: [], default: '' }), sttSt = ref(null), voiceMsg = ref('')
+    const ttsVoices = ref({ enabled: true, voices: null, default: '' }), voicesFailed = ref(false), sttSt = ref(null), voiceMsg = ref('')
     const sttText = computed(() => sttStatusText(sttSt.value))
     const refreshVoice = async () => {
-      try { ttsVoices.value = await voiceApi.ttsVoices() } catch (e) { voiceMsg.value = plainMessage(e) }
+      try { ttsVoices.value = await voiceApi.ttsVoices(); voicesFailed.value = false } catch (e) { voicesFailed.value = true; console.warn('[ASN] 念出訊息的聲音清單讀不到', e) }
       if (caps.localSpeech) { try { sttSt.value = await voiceApi.sttStatus() } catch { sttSt.value = null } }
     }
     if (keepsVoiceCfg(caps)) void refreshVoice()
@@ -280,11 +285,12 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
     const accounts = createAccountsUi({
       invoke, transport: accountSwitchApi, reactive,
       devices: () => launchDeviceRowsList.value.filter(d => d.key !== info.node && asnMap.value[d.key]),
-      remoteRun: isPhone ? acctRowRun(mobileAccountApi) : null,
+      remoteRun: isPhone || isWeb ? acctRowRun(mobileAccountApi) : null,
       nodeLabel: n => launchDeviceRowsList.value.find(d => d.key === n)?.label ?? n,
       local: caps.hostAgents,
       rosterOn: caps.accountRoster,
-      ...(isPhone ? { api: makeAccountsApi(invoke, PHONE_ACCOUNT_CMDS), switchVendors: ['claude'] } : {}),
+      selfNode: () => info.node,
+      ...(isPhone || isWeb ? { api: makeAccountsApi(invoke, PHONE_ACCOUNT_CMDS), switchVendors: ['claude'] } : {}),
     })
     watch(() => accounts.state.mod, m => stateLog.claudeMod(m), { deep: true })
     const acctReady = ref(false)
@@ -302,24 +308,22 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
     agentInstall.attach(core.hub)
     onBeforeUnmount(() => agentInstall.detach())
     const { guideHidden, setGuideHidden } = useGuideHidden(ref)
-    const guideMsg = ref('')
+    const guideMsg = ref(null)
     const localWindowCount = computed(() => activeFriends(friendsAct.value).filter(f => f.node === info.node && !isNoticeFriend(f) && !isMergedAway(f)).length + launchPending.value.filter(p => p.node === info.node).length)
     const guideCtx = q => ({ hosts: caps.hostAgents, conn: conn.value, rosterLoaded: rosterReady.value, query: q, localWindows: localWindowCount.value, hidden: guideHidden.value })
     const guideStates = computed(() => localVendorStates({
       detected: Object.keys(cliTools.value).length > 0, accountsReady: acctReady.value,
       installed: Object.fromEntries(GUIDE_VENDORS.map(v => [v.key, cliInstalled(cliTools.value, v.tool)])),
-      accounts: { claude: accounts.state.list, grok: accounts.state.grok, codex: accounts.state.codex ? [{ email: codexLine(accounts.state.codex, accounts.state.codexErr), current: true }] : [] },
+      accounts: { claude: accounts.state.list.length ? accounts.state.list : [accounts.state.current].filter(Boolean), grok: accounts.state.grok, codex: accounts.state.codex ? [{ email: codexLine(accounts.state.codex, accounts.state.codexErr), current: true }] : [] },
     }))
-    const guideRowList = computed(() => guideRows({ states: guideStates.value, installUi: agentInstallUiOn(), installAvail: Object.fromEntries(Object.entries(cliTools.value).map(([id, t]) => [id, t?.install_available === true])) }))
+    const guideRowList = computed(() => guideRows({ states: guideStates.value, installUi: agentInstallUiOn(), installAvail: Object.fromEntries(Object.entries(cliTools.value).map(([id, t]) => [id, t?.install_available === true])), platform: platformOf(info.node) }))
     const guideHereTab = computed(() => dims.tabDim !== 'device' || skin.value === 'line' || tab.value === info.node)
     const guideOnPartners = computed(() => !shown.value.length && guideHereTab.value && guideVisible(guideCtx(query.value)))
     const guideOnChats = computed(() => !chatRowsPinned.value.length && guideVisible(guideCtx(chatQuery.value)))
     const guideReshowPartners = computed(() => !shown.value.length && guideHereTab.value && guideReshowVisible(guideCtx(query.value)))
     const guideReshowChats = computed(() => !chatRowsPinned.value.length && guideReshowVisible(guideCtx(chatQuery.value)))
-    // 「重新檢查」：重新偵測這台裝了哪些 AI（不用重開 ASN）；偵測期間鈕反灰、寫「正在檢查…」
     const guideRechecking = ref(false)
-    const guideRecheck = async () => { guideRechecking.value = true; try { await refreshCliTools() } finally { guideRechecking.value = false } }
-    // 「開一個視窗」：直接開「開新夥伴」對話框，選好這台電腦與那一家（本機偵測還沒好、不能開時停在第 1 頁）
+    const guideRecheck = async () => { guideRechecking.value = true; try { await Promise.all([refreshCliTools(), accounts.refresh()]) } finally { guideRechecking.value = false } }
     function openGuideWindow(vendor) {
       openPartnerDlg(info.node)
       if (partnerDlg.node !== info.node) return
@@ -328,39 +332,34 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
       partnerDlg.step = 2
     }
     async function guideAct(row) {
-      guideMsg.value = ''
+      guideMsg.value = null
       const v = GUIDE_VENDORS.find(x => x.key === row?.key)
       if (!v) return
+      const failed = text => { guideMsg.value = { key: v.key, kind: 'fail', text } }
       if (row.action === 'open') { openGuideWindow(v.key); return }
       if (row.action === 'login') {
-        if (v.key === 'claude') { guideMsg.value = await agentInstall.openTerminal(); return }
-        try { await cliLoginApi.login(v.tool) } catch (e) { guideMsg.value = String(e?.message ?? e) }
+        if (v.key === 'claude') { failed(await agentInstall.openTerminal()); return }
+        try { await cliLoginApi.login(v.tool) } catch (e) { failed(String(e?.message ?? e)) }
         return
       }
-      if (row.action === 'install') { await agentInstall.ask(); await narrowGoto.panel('setting', 'devices') }   // 安裝並登入：跟設備頁同一個確認窗與進度
+      if (row.action === 'install') { await agentInstall.ask(); await narrowGoto.panel('setting', 'devices') }
     }
-    // 官網：用系統瀏覽器開（open_link 只放行 http／https）；只開引導卡列出的那四個網址
     function guideSite(site) {
       if (!GUIDE_VENDORS.some(v => v.url === site?.url)) return
       linkApi.openLink(site.url).catch(e => console.info('[ASN] 開啟官網失敗', String(e?.message ?? e)))
     }
-    // 本機帳號庫清單定期回報給收發室在 Rust 背景工作（report_loop），停在登入畫面也照跑；別台送來的切換指令也在 Rust 背景取（預設要本機按確認才切），這裡只在收到事件、和開起來時讀一次它手上的（asn#2723）。--shot 不讀。
-    // 每 5 分鐘回報時順便重讀這台的額度紀錄，設備卡的額度條才不會停在開機那時的數字
-    // 帳號列表（#374）也跟著這個節奏，但只在「設備與帳號」開著時讀（打開那一刻另讀一次，見下面監看設定頁那段）
     const devicesOpen = () => ['devices', 'accounts'].includes(normalizeCatKey(ui.panel.setting)) || (fourthViewing.value && fourthPage.value?.kind === 'acct')
     setInterval(() => { void accounts.refreshQuota(); if (devicesOpen() && listSeen()) void accounts.refreshRoster() }, ROSTER_POLL_MS)
-    // 帳號類事件走事件中心（#2038 PR-3）；兩處 Rust 送同名 claude-mod-status，前端一個訂閱
+    watch(devicesOpen, on => { if (on) void accounts.refreshLogin() })
+    setInterval(() => { if (devicesOpen() && listSeen()) void accounts.refreshLogin() }, NOTICE_POLL_MS)
     const offAccountEvents = watchAccountEvents(core.hub, accounts)
     onBeforeUnmount(offAccountEvents)
-    if (!info.shot) void core.hub.ready().then(() => accounts.readIncoming())   // 畫面重開前背景已經取到的（訂閱掛好才讀，中間到的不漏）
-    // 有人要求切換這台的帳號：把視窗叫到前面，讓使用者看得到確認框
+    if (!info.shot) void core.hub.ready().then(() => accounts.readIncoming())
     watch(() => accounts.state.incoming.length, n => { if (n) void shellApi.showMain().catch(() => {}) })
-    // 免確認切好之後也叫到前面，讓使用者看得到「已切換／還原」
     watch(() => accounts.state.done.length, n => { if (n) void shellApi.showMain().catch(() => {}) })
-    // 名單設備標題右鍵：切換那台設備的 Claude 帳號
     const deviceMenu = ref('')
     const deviceMenuPos = reactive({ x: 0, y: 0 })
-    const deviceAcct = reactive({ node: '', label: '', selected: '' })   // 右鍵「切換這台的 Claude 帳號」的專屬對話框
+    const deviceAcct = reactive({ node: '', label: '', selected: '' })
     const openDeviceMenu = (g, e) => {
       if (g.kind !== 'device' || g.node === info.node || !asnMap.value[g.node]) return
       closeBuddyMenu(); closeLaunchPicker()
@@ -368,9 +367,20 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
       deviceMenu.value = g.node
     }
     const closeDeviceMenu = () => { deviceMenu.value = '' }
-    const headTabPress = createRowPress({ onLong: (t, at) => (t.avatar ? (avMenu.value = !avMenu.value) : t.tab ? openChatTabMenu(t.tab, at) : openDeviceMenu(t.group, at)) })
-    const groupHeadPressOf = g => (g.kind === 'archived' ? { onContextmenu: e => e.preventDefault() } : rowPressBind(headTabPress, { group: g }))
-    const chatTabPressOf = id => rowPressBind(headTabPress, { tab: id })
+    const pageMenus = createPageMenuKeys([
+      { at: '.av-menu.buddy-subpop', open: () => Boolean(buddyMenu.value) && buddyModel.open, opener: () => buddyModelBtn.value, shut: () => { buddyModel.open = false } },
+      { at: '.av-menu.room-menu', open: () => roomMenu.value, shut: closeRoomMenu },
+      { at: '.av-menu.buddy-menu', open: () => buddyMenu.value, shut: closeBuddyMenu },
+      { at: '.av-menu.ctab-menu', open: () => chatTabMenu.value, shut: closeChatTabMenu },
+      { at: '.av-menu.device-menu', open: () => deviceMenu.value, shut: closeDeviceMenu },
+      { at: '.me-av .av-menu', open: () => avMenu.value, shut: () => { avMenu.value = false } },
+    ], at => document.querySelector(at))
+    document.addEventListener('keydown', pageMenus)
+    const headTabPress = createRowPress({ onLong: (t, at) => (t.group?.kind === PROJECT_DIM ? t.group.project && openProjectHead(t.group.project, at) : t.avatar ? (avMenu.value = !avMenu.value) : t.tab ? openChatTabMenu(t.tab, at) : openDeviceMenu(t.group, at)) })
+    const groupHeadPressOf = g => (g.kind === 'terms' || g.kind === 'archived' ? { onContextmenu: e => e.preventDefault() } : rowPressBind(headTabPress, { group: g }))
+    const tabKeys = createTabKeys({ ids: () => tabItems.value.map(t => t.id), active: () => ui.active, open: id => activateTab(id), close: id => closeOneChatTab(id), canClose: id => !isChatTabPinned(id) })
+    const chatTabPressOf = id => tabKeys.over(id, rowPressBind(headTabPress, { tab: id }))
+    const chatTabCloseIndex = tabKeys.indexOf
     const avPressOf = () => rowPressBind(headTabPress, { avatar: true })
     const openDeviceAcct = async (node, email = '', vendor = 'claude') => {
       if (!node) return
@@ -390,7 +400,7 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
     watch(() => accounts.state.reports, () => authPending.settle(), { deep: true })
     const deviceTree = computed(() => withDeviceBuddies(buildDeviceTree({
       cloudNodes: cloudMem.value,
-      friends: friends.value, nodeNames: nodeNames.value, nodeFacts: nodeFacts.value, nodeKinds: nodeKinds.value, version: info.version ?? '', nodeOrder: nodeOrder.value, deviceOrder: devPrefs.deviceOrder, shown: devPrefs.deviceShown, removed: devPrefs.deviceRemoved, selfNode: info.node, asn: asnMap.value, asnLast: asnLastMap.value, cloudOnline: cloudOnline.value, cloudState: cloudStateMap.value, launchers: {
+      friends: friends.value, nodeNames: nodeNames.value, nodeFacts: nodeFacts.value, nodeKinds: nodeKinds.value, selfIsWeb: isWeb, version: info.version ?? '', nodeOrder: nodeOrder.value, deviceOrder: devPrefs.deviceOrder, shown: devPrefs.deviceShown, removed: devPrefs.deviceRemoved, selfNode: info.node, asn: asnMap.value, asnLast: asnLastMap.value, cloudOnline: cloudOnline.value, cloudState: cloudStateMap.value, launchers: {
         ...remoteLaunchers.value,
         [info.node]: { profiles: partnerModels.value.filter(m => m.installed).map(m => ({ id: m.profileId ?? m.id })), detected: Object.keys(cliTools.value).length > 0 },
       }, machines: remoteMachines.value,
@@ -419,5 +429,5 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
       const missing = otherDeviceNodes().filter(k => !accounts.state.reports[k])
       if (missing.length) void accounts.loadReports(missing)
     }, { immediate: true })
-  return { authPending, catSub, view, paneOnly, sideFolded, sideLocked, toggleDp, backToList, pickTop, chatHint, swipe, swipeStart, swipeMove, swipeEnd, swipeStyle, pagerStyle, pagerMoved, pageStyle, chatPeek, chatPeekStyle, swipeTargetKey, pageSrc, pageDone, pageBroken, tabItems, mergedTabs, chatTabMenu, closeChatTabMenu, chatTabMenuPos, openChatTabMenu, tabPinLabel, menuCloseTab, menuCloseOther, menuCloseRight, menuCloseAll, hasIdleTabs, menuCloseIdle, menuTogglePin, chatTabMenuPanel, isChatTabPinned, deviceDrag, deviceDrop, deviceSort, onDeviceTabKey, tabSort, tabDragClass, ttsVoices, sttSt, voiceMsg, sttText, refreshVoice, saveVoice, accounts, usage, agentInstall, reloginFlow, guideHidden, guideMsg, guideRowList, guideOnPartners, guideOnChats, guideReshowPartners, guideReshowChats, guideRechecking, guideRecheck, setGuideHidden, guideAct, guideSite, devicesOpen, deviceMenu, deviceMenuPos, deviceAcct, openDeviceMenu, closeDeviceMenu, groupHeadPressOf, chatTabPressOf, avPressOf, openDeviceAcct, deviceMenuSwitch, deviceTree, otherDeviceNodes, fourthViewing, fourthLabel, fourthHead, fourthTitle, topShown, fourthPage, fourthBack }
+  return { authPending, catSub, view, paneOnly, sideFolded, sideLocked, toggleDp, backToList, pickTop, chatHint, swipe, swipeStart, swipeMove, swipeEnd, swipeStyle, pagerStyle, pagerMoved, pageStyle, chatPeek, chatPeekStyle, swipeTargetKey, pageSrc, pageDone, pageBroken, tabItems, tabBar, wheelTabs, mergedTabs, chatTabMenu, closeChatTabMenu, chatTabMenuPos, openChatTabMenu, tabPinLabel, menuCloseTab, menuCloseOther, menuCloseRight, menuCloseAll, hasIdleTabs, menuCloseIdle, menuTogglePin, chatTabMenuPanel, isChatTabPinned, deviceDrag, deviceDrop, deviceSort, onDeviceTabKey, tabSort, tabDragClass, ttsVoices, voicesFailed, sttSt, voiceMsg, sttText, refreshVoice, saveVoice, accounts, usage, agentInstall, reloginFlow, guideHidden, guideMsg, guideRowList, guideOnPartners, guideOnChats, guideReshowPartners, guideReshowChats, guideRechecking, guideRecheck, setGuideHidden, guideAct, guideSite, devicesOpen, deviceMenu, deviceMenuPos, deviceAcct, openDeviceMenu, closeDeviceMenu, groupHeadPressOf, chatTabPressOf, chatTabCloseIndex, avPressOf, openDeviceAcct, deviceMenuSwitch, deviceTree, otherDeviceNodes, fourthViewing, fourthLabel, fourthHead, fourthTitle, topShown, fourthPage, fourthBack }
 }

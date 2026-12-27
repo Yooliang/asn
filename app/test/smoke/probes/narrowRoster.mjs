@@ -13,7 +13,7 @@ const ROOMS = [{ id: 'g1', name: '產品小組', members: [{ member: 'Q~demo', n
 const ROOM_MSGS = [{ seq: 1, from: 'Q~小工', at: '2026-11-13T01:00:00Z', body: '明天十點開會。', relation: 'other', from_kind: 'ai', from_name: '小工' }]
 
 const LAST_LINE = '報表整理好了，放在共用資料夾。'
-const HISTORY = [{ id: '00000000-0000-4000-8000-0000000f0001', dir: 'them', body: LAST_LINE, created_at: '2026-11-13T02:00:00.000Z' }]
+const historyAt = now => [{ id: '00000000-0000-4000-8000-0000000f0001', dir: 'them', body: LAST_LINE, created_at: new Date(now - 600_000).toISOString() }]
 
 export const narrowRosterProbeSource = () => `(async () => { try {
   ${SLEEP_JS}
@@ -54,7 +54,7 @@ export default {
         relay_rooms: { rooms: ROOMS },
         relay_room_read: { messages: ROOM_MSGS },
         android_room_read: { messages: ROOM_MSGS },
-        relay_chat_history: { messages: HISTORY },
+        relay_chat_history: { messages: historyAt(Date.now()) },
         relay_group: { by: 'action', values: { group_confirm_list: { confirms: [] } }, fallback: null },
       }
     : undefined),

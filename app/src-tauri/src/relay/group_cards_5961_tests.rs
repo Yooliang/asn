@@ -45,6 +45,15 @@ fn 找人_去頭尾空白_空字太長控制字元都擋() {
     }
 }
 
+#[test]
+fn _7121_補卡張數太多_找的名字太長_退回的話跟協作頁同一句() {
+    let page = std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../ui/lib/rooms/collab.mjs")).unwrap();
+    let words = |key: &str| page.lines().find_map(|l| l.trim().strip_prefix(&format!("{key}: '"))?.strip_suffix("',")).unwrap();
+    let grant = json!({ "room": "g1", "member": "~u:00000000-0000-0000-0000-000000000001", "ai": "p_0123456789abcdef0123", "kind": "ask", "count": GROUP_CARDS_MAX + 1 });
+    assert_eq!(build_group_body("group_card_grant", &grant).unwrap_err(), words("grantRefused"));
+    assert_eq!(build_group_body("group_card_find", &json!({ "q": "字".repeat(GROUP_CARD_FIND_MAX + 1) })).unwrap_err(), words("findRefused"));
+}
+
 fn backend_file(rel: &str) -> String {
     std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../supabase/functions/_shared").join(rel)).unwrap()
 }

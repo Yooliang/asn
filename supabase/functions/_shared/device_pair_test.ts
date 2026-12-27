@@ -65,6 +65,9 @@ Deno.test("通知：只收對方節點、種類、指紋；寄出後敲門鈴", 
   assertEquals(r.body, { notify: "sent" });
   assertEquals(m.calls[0].args, { p_node: me.id, p_peer: "hom7a1", p_kind: "first", p_fp: "0123456789abcdef" });
   assertEquals(m.rung, ["bell-a"]);
+  const again = mk({ ok: true, notify: "sent", bell_topics: [] });
+  assertEquals((await handleDevicePairAction(again.deps, me, "device_key_alert", { peer: "hom7a1", kind: "repaired", fp: "0123456789abcdef" }, null)).status, 200);
+  assertEquals(again.calls[0].args.p_kind, "repaired");
   for (const b of [{ peer: "../x", kind: "first", fp: "0123456789abcdef" }, { peer: "x", kind: "other", fp: "0123456789abcdef" }, { peer: "x", kind: "changed", fp: "XYZ" }, { peer: "x", kind: "first" }]) {
     const bad = mk();
     assertEquals((await handleDevicePairAction(bad.deps, me, "device_key_alert", b, null)).status, 400, JSON.stringify(b));
@@ -87,9 +90,7 @@ Deno.test("#4075 綁定短碼：只用節點代號與請求裡的公鑰；短碼
   assertEquals(m.calls[0], { fn: "asn_device_key_bind_start", args: { p_node: me.id, p_sign_pub: PUB, p_user_hash: "FIXED-HASH" } });
   assertEquals(hashed, ["dc-user:ABCD-2345"]);
   assertEquals(JSON.stringify(m.calls[0].args).includes("ABCD"), false);
-  assertEquals(r.body.user_code, "ABCD-2345");
-  assertEquals(r.body.verify_url, "https://myasn.app/link/");
-  assertEquals(String(r.body.verify_url).includes("ABCD"), false);
+  assertEquals(r.body, { user_code: "ABCD-2345", expires_in: 600 }, "#4161 只能在已登入的 ASN 核准，回應不給核准網址");
   const bad = mk();
   assertEquals((await handleDevicePairAction({ ...bad.deps, newUserCode: () => "ABCD-2345", sha256Hex: async (s: string) => s }, me, "device_key_bind_start", { sign_pub: "x" }, null)).status, 400);
   assertEquals(bad.calls.length, 0);

@@ -13,7 +13,7 @@ export const SecurityAccountPanel = {
     onMounted(async () => {
       try {
         if (!(await props.api.status())?.signed_in) return
-      } catch (e) { console.info('[ASN] 讀不到登入狀態，照樣讀帳號的安全性設定', String(e?.message ?? e)) }
+      } catch (e) { console.info('[ASN] sign-in status unreadable, reading account security anyway', String(e?.message ?? e)) }
       shown.value = true
       await st.load()
     })

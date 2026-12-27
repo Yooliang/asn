@@ -8,8 +8,9 @@ export const CONT_GAP_MS = 10 * 60 * 1000
 const WEEK = ['日', '一', '二', '三', '四', '五', '六']
 const num = t => (typeof t === 'number' ? t : Date.parse(t))
 const dayKey = t => { const d = new Date(num(t)); return d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate() }
+export const sameDay = (a, b) => dayKey(a) === dayKey(b)
+export const DAY_CHECK_MS = 60_000
 
-/** 「下午 3:52」：中午十二點起算下午，零點是上午 12:00 */
 export function clockLabel(t) {
   const d = new Date(num(t))
   if (Number.isNaN(d.getTime())) return ''
@@ -68,7 +69,7 @@ export function lineRows(log, { now = Date.now(), friendNick = '' } = {}) {
   for (const m of Array.isArray(log) ? log : []) {
     if (!m || m.k === 'sys' || m.k === 'local') { out.push(m && timed(m.t) ? { pill: pillFor(m.t) } : {}); prev = null; continue }
     const sameDay = prev && Number.isFinite(num(m.t)) && dayKey(prev.t) === dayKey(m.t)
-    const cont = Boolean(sameDay && prev.k === m.k && speakerOf(prev, friendNick) === speakerOf(m, friendNick)
+    const cont = Boolean(sameDay && prev.k === m.k && speakerOf(prev, friendNick) === speakerOf(m, friendNick) && (prev.from ?? '') === (m.from ?? '')
       && Math.abs(num(m.t) - num(prev.t)) <= CONT_GAP_MS)
     out.push({ cont, pill: pillFor(m.t) })
     prev = m
