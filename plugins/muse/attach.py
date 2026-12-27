@@ -25,6 +25,14 @@ REFUSED = {
 }
 
 
+def text_ok(raw):
+    head = raw[:8192]
+    if head[:2] not in (b"\xff\xfe", b"\xfe\xff"):
+        return b"\0" not in head
+    return len(raw) % 2 == 0 and not any(
+        head[i:i + 2] == b"\0\0" for i in range(0, len(head), 2))
+
+
 def content_matches(mime, raw):
     if mime == "image/webp":
         return raw[:4] == b"RIFF" and raw[8:12] == b"WEBP"
@@ -32,7 +40,7 @@ def content_matches(mime, raw):
         return raw[:5] == b"%PDF-"
     if mime == "application/zip" or mime.startswith(OOXML):
         return raw[:2] == b"PK"
-    return b"\0" not in raw[:8192]
+    return text_ok(raw)
 
 
 def file_name(att_id, name, extension):
