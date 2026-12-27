@@ -49,7 +49,7 @@ const SHOWN = Object.freeze({ visible: () => true })
 const LIFF_READ_CMD = 'relay_room_read'
 export const LIFF_QUIET_BELLS = Object.freeze(['mail', 'roster'])
 
-export function createLiffApp({ hostCall, nav, login = null, reactive = x => x, log = console.warn, every = (fn, ms) => { const t = setInterval(fn, ms); t?.unref?.(); return t }, screen = SHOWN, now = () => Date.now(), photoApi = null, restart = () => {} }) {
+export function createLiffApp({ hostCall, nav, login = null, reactive = x => x, log = console.warn, every = (fn, ms) => { const t = setInterval(fn, ms); t?.unref?.(); return t }, screen = SHOWN, now = () => Date.now(), photoApi = null, restart = () => {}, keep = null }) {
   const state = reactive({ page: 'loading', text: '', retry: false, rooms: [], left: [], list: 'busy', room: '', bar: null, unsentAt: 0, chat: 'busy', chatText: '', consent: { route: null, agree: false, busy: false, lead: '' } })
   let needConsent = false
   let stuck = false
@@ -224,9 +224,15 @@ export function createLiffApp({ hostCall, nav, login = null, reactive = x => x, 
   }
   const unsent = createUnsent({
     post: createPostText({ hub, getCore: () => null }),
-    changed: () => { state.unsentAt += 1 },
+    changed: () => { state.unsentAt += 1; keep?.save(unsent.saved()) },
     now,
   })
+  let restored = !keep
+  function restoreUnsent() {
+    if (restored) return
+    restored = true
+    unsent.restore(keep.load().unsent)
+  }
   async function send(text, opts) {
     const id = state.room
     state.bar = null
@@ -344,6 +350,7 @@ export function createLiffApp({ hostCall, nav, login = null, reactive = x => x, 
     if (stuck) return state.page
     if (route?.kind !== 'invite') flow.close()
     if (needConsent) return openConsent(route)
+    restoreUnsent()
     const mine = ++opening
     if (route?.kind === 'invite') {
       state.page = 'loading'
