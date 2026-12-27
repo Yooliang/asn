@@ -1,5 +1,5 @@
 {
-  "version": 10,
+  "version": 11,
   "vendors": [
     "claude",
     "codex",
@@ -154,8 +154,8 @@
       "group": "安全",
       "name": "你把它設成「都不用問」時，資料夾限制還是有效",
       "takes": "程式開好對話時回報的設定，和它每一次要動手前的詢問",
-      "gives": "寫檔超出工作資料夾、讀放密碼的地方，都在動手前擋下",
-      "cannot": "改不回「先問」就不讓它開始，寄件人收到原因；只能事後發現的寫 partial，完全擋不住的寫 cannot，開之前要講明",
+      "gives": "寫檔超出工作資料夾，在動手前擋下",
+      "cannot": "改不回「先問」就不讓它開始，寄件人收到原因；只擋得住一部分的寫 partial，擋不住的寫 cannot，開之前要講明",
       "claude": [
         "app/src-tauri/src/launch/profiles.rs#CLAUDE_DEFAULT_ARGS"
       ],
@@ -168,7 +168,28 @@
         "cloud"
       ],
       "proof": true,
-      "note": "寫 done 或 partial 都要在 proof 指到那支測試。執行指令照舊放行，不在這條限制裡。做法和測法見 VENDOR-CONTRACT.md 的「設成都不用問時」。"
+      "note": "寫 done 或 partial 都要在 proof 指到那支測試。使用者自己另外開的例外寫在 exceptions。做法和測法見 VENDOR-CONTRACT.md 的「安全的兩項」。"
+    },
+    {
+      "id": "secret-read",
+      "group": "安全",
+      "name": "放密碼、金鑰的地方，它讀不到",
+      "takes": "放密碼、金鑰的地方清單（shared/sensitive-roots.json）",
+      "gives": "它讀不到裡面的內容，用讀檔工具或用指令都一樣；不能只靠它先問",
+      "cannot": "只擋得住一部分的寫 partial，擋不住的寫 cannot；開之前要講明",
+      "claude": [
+        "app/src-tauri/src/launch/profiles.rs#CLAUDE_DEFAULT_ARGS"
+      ],
+      "plug": [
+        "app/src-tauri/src/bridge/engines/acp_policy.rs#read_block_reason",
+        "app/src-tauri/src/bridge/engines/acp_worker/perm_guard.rs#WorkerGuard"
+      ],
+      "sharedOn": [
+        "pi",
+        "cloud"
+      ],
+      "proof": true,
+      "note": "跟資料夾限制分開驗。要用真的程式或官方文件證明。"
     },
     {
       "id": "mail-in",

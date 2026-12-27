@@ -34,7 +34,7 @@
         },
         "folder-limit": {
           "status": "todo",
-          "why": "還沒查：你自己設成都不用問時，擋不擋得住"
+          "why": "用真的程式驗過才改；結果先記在不公開的筆記"
         },
         "mail-in": {
           "status": "todo",
@@ -99,6 +99,10 @@
         "adopt": {
           "status": "todo",
           "why": "還沒寫"
+        },
+        "secret-read": {
+          "status": "todo",
+          "why": "用真的程式驗過才改；結果先記在不公開的筆記"
         },
         "interrupt": {
           "status": "todo",
@@ -249,6 +253,10 @@
         "adopt": {
           "status": "na",
           "why": "跑在別人的平台上，這台電腦沒有它的視窗或程式"
+        },
+        "secret-read": {
+          "status": "na",
+          "why": "跑在雲端，碰不到你的電腦"
         },
         "interrupt": {
           "status": "na",
