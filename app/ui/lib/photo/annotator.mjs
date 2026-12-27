@@ -1,8 +1,9 @@
 import { focusHold } from '../core/dialog.mjs'
 import { AsnActions, AsnButton } from '../core/ui-kit.mjs'
+import { fitField } from '../chat/line-chat.mjs'
 import { COLORS, COLOR_LABEL, SIZES, SIZE_LABEL, TOOLS, TOOL_LABEL, TEXT_TYPE_MAX, createMarkup, drawOp, exportPlan, fitView, mosaicCell, rectOf, placeTextBox, renderAll, strokeWidth, textBackdrop, textFont, textPad, textSize, textStroke, toImagePoint, wrapText } from '../chat/markup.mjs'
 
-const { ref, computed, reactive, onMounted, onBeforeUnmount, nextTick } = Vue
+const { ref, computed, reactive, watch, onMounted, onBeforeUnmount, nextTick } = Vue
 const TEXT_SPARE = 1
 const ICON = {
   pen: { d: 'M4 20l1-4L16.5 4.5a2 2 0 0 1 3 3L8 19z' },
@@ -19,19 +20,21 @@ export const Annotator = {
   name: 'Annotator',
   components: { AsnButton, AsnActions },
   props: {
-    blob: { type: Object, required: true },        // 要標註的圖片（截圖的 PNG，或貼上的圖片）
-    caption: { type: String, default: '' },         // 說明文字的初始值（輸入框裡原本打的字）
-    busy: { type: Boolean, default: false },        // 送出處理中（鎖住按鈕）
-    message: { type: String, default: '' },         // 處理失敗等提示
+    blob: { type: Object, required: true },
+    caption: { type: String, default: '' },
+    enterSends: { type: Boolean, default: true },
+    busy: { type: Boolean, default: false },
+    message: { type: String, default: '' },
   },
   emits: ['done', 'cancel'],
   setup(props, { emit }) {
     const baseEl = ref(null), topEl = ref(null), boxEl = ref(null), textEl = ref(null), capEl = ref(null)
     const tool = ref('pen'), color = ref(COLORS[0]), size = ref(2)
-    const text = reactive({ open: false, px: 0, py: 0, value: '' })   // px／py：點的位置（畫面像素，相對圖片顯示區）
-    const cap = ref(props.caption)
+    const text = reactive({ open: false, px: 0, py: 0, value: '' })
+    const given = props.caption, cap = ref(given)
+    let restarted = false
     const note = ref('')
-    const marks = createMarkup(), tick = ref(0)   // tick：清單變動時讓按鈕狀態重算
+    const marks = createMarkup(), tick = ref(0)
     const state = reactive({ w: 0, h: 0, view: { w: 0, h: 0 } })
     let bmp = null, draft = null, drawing = false
 
@@ -156,8 +159,17 @@ export const Annotator = {
     function cancel() {
       if (props.busy) return
       if ((hasMarks.value || (text.open && text.value.trim())) && note.value !== LEAVE_MARKS_TEXT) { note.value = LEAVE_MARKS_TEXT; return }
-      emit('cancel')
+      const left = cap.value.trim()
+      emit('cancel', left === given ? '' : left, restarted && !left.includes(given) ? '' : given)
     }
+    const noteRestart = ({ target: el }) => { if (el.selectionStart === 0 && el.selectionEnd === el.value.length) restarted = true }
+    function onCapEnter(e) {
+      if (!props.enterSends) return
+      e.preventDefault()
+      void finish()
+    }
+    const fitCap = () => { if (capEl.value) fitField(capEl.value) }
+    watch(cap, fitCap, { flush: 'post' })
 
     function onKey(e) {
       const typing = text.open || e.target === capEl.value
@@ -170,11 +182,12 @@ export const Annotator = {
     onMounted(() => {
       window.addEventListener('keydown', onKey, true)
       ro = new ResizeObserver(fit); ro.observe(boxEl.value)
+      fitCap()
       void load()
     })
     onBeforeUnmount(() => { window.removeEventListener('keydown', onKey, true); ro && ro.disconnect(); bmp && bmp.close && bmp.close() })
 
-    return { hold: focusHold(), TEXT_TYPE_MAX, textStyle, textRows, baseEl, topEl, boxEl, textEl, capEl, tool, color, size, text, cap, note, state, canUndo, canRedo, hasMarks, TOOLS, TOOL_LABEL, COLORS, COLOR_LABEL, SIZES, SIZE_LABEL, ICON, down, move, up, commitText, cancelText, undo, redo, clearAll, finish, cancel }
+    return { hold: focusHold(), TEXT_TYPE_MAX, textStyle, textRows, baseEl, topEl, boxEl, textEl, capEl, tool, color, size, text, cap, note, state, canUndo, canRedo, hasMarks, TOOLS, TOOL_LABEL, COLORS, COLOR_LABEL, SIZES, SIZE_LABEL, ICON, down, move, up, commitText, cancelText, undo, redo, clearAll, finish, cancel, noteRestart, onCapEnter }
   },
   template: `
 <div class="annot" :ref="hold" tabindex="-1" role="dialog" aria-modal="true" aria-label="標註圖片">
@@ -205,7 +218,7 @@ export const Annotator = {
     <div class="an-msg" v-if="note || message" role="status">{{ note || message }}</div>
   </div>
   <div class="an-foot">
-    <input ref="capEl" class="an-cap" type="text" v-model="cap" maxlength="500" placeholder="說明文字（選填）" aria-label="說明文字" @keydown.enter.prevent="finish">
+    <textarea ref="capEl" class="an-cap" rows="1" v-model="cap" maxlength="500" placeholder="說明文字（選填）" aria-label="說明文字" @beforeinput="noteRestart" @keydown.enter.exact="onCapEnter"></textarea>
     <asn-actions>
       <asn-button :disabled="busy" @click="cancel">取消</asn-button>
       <asn-button level="primary" :disabled="busy" @click="finish">{{ busy ? '傳送中…' : '傳送' }}</asn-button>

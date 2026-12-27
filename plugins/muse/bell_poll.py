@@ -57,6 +57,7 @@ def run_poll(config_path, fast=False, rooms_only=False):
     new = []
     for mail in data.get("new", []) or []:
         new.append({
+            "id": mail.get("id"),
             "from_agent": mail.get("from_agent"),
             "room": mail.get("room"),
             "to_agent": mail.get("to_agent"),
