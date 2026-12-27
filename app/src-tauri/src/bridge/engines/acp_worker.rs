@@ -211,10 +211,18 @@ fn roster_status(admin_stopped: bool, health: Health, busy: bool) -> &'static st
     }
 }
 
+impl St {
+    fn use_model(&mut self, model: &str) {
+        self.model = model.to_string();
+        self.model_off = false;
+    }
+}
+
 struct St {
     health: Health,
     health_reason: String,
     last_context: Option<(String, ContextUsage)>,
+    model_off: bool,
     last_try_at: u64,
     starting: bool,
     running: bool,
@@ -323,6 +331,7 @@ impl Worker {
                 net_retried: HashSet::new(),
                 record_model_pending: i.record_model_on_start.clone(),
                 last_context: None,
+                model_off: false,
             }),
             i,
             start_lock: tokio::sync::Mutex::new(()),
@@ -344,7 +353,7 @@ impl Worker {
     /// 實際生效的模型：有指定就是它；沒指定時用 agent 自己說的目前模型（還不知道回空字串）
     pub fn effective_model(&self) -> String {
         let s = self.st.lock().unwrap();
-        if !s.model.is_empty() {
+        if !s.model_off && !s.model.is_empty() {
             return s.model.clone();
         }
         s.driver.as_ref().and_then(|d| d.current_model()).unwrap_or_default()
@@ -590,12 +599,14 @@ impl Worker {
         if !d.runs_model(&model) {
             let mut s = self.st.lock().unwrap();
             if s.model == model && (pending.is_some() || d.current_model().is_some()) {
-                s.model.clear();
+                s.model_off = true;
+                s.record_model_pending = pending;
             }
             drop(s);
             self.log(format!("型號 {model} 沒有套上，照程式自己的型號跑"));
             return;
         }
+        self.st.lock().unwrap().model_off = false;
         let Some(file) = pending else { return };
         match self.record_model(&file, &model) {
             Ok(()) => self.log(format!("型號 {model} 啟動成功，已記下")),
