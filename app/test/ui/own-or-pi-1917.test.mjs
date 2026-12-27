@@ -65,7 +65,7 @@ test('#1917 開登入網頁：交給電腦端開終端機，成功和失敗都�
   const ok = createOwnLogin({ api: { login: async id => { asked.push(id) } } })
   await ok.open('claude')
   await ok.open('deepseek')
-  assert.deepEqual([asked, ok.state.kind, ok.state.busy], [['deepseek'], 'ok', false])
+  assert.deepEqual([asked, ok.state.kind, ok.state.busy], [['dsh'], 'ok', false])
   const bad = createOwnLogin({ api: { login: async () => { throw new Error('尚未安裝 DeepSeek Harness，請先按「安裝」。') } } })
   await bad.open('deepseek')
   assert.equal(bad.state.kind, 'fail')

@@ -101,3 +101,19 @@ test('#6587 開在這台（真 pi 清單）：畫面上能選的在上，尚未�
     assert.deepEqual(await shownVendors(), [['Claude', '終端畫面'], ['Gemini', '無終端畫面'], ['MiniMax', '終端畫面'], ['Codex', '尚未登入'], ['DeepSeek', '尚未登入'], ['Grok', '尚未安裝']])
   } finally { dlg.partnerDlg.node = ''; dlg.dlgLoginOut.value = {}; cliTools.value = {} }
 })
+
+test('#1917 這台沒裝 pi、裝了 DeepSeek 自己的程式：開新夥伴的 DeepSeek 用自己的程式，還是只有一列', async () => {
+  const { cliStatus } = await import('../../ui/pages/list/launch-state.mjs')
+  const before = [cliTools.value, cliStatus.value]
+  try {
+    dlg.partnerDlg.node = 'self'
+    cliTools.value = { dsh: { id: 'dsh', installed: true, found: true, path: 'C:/npm/dsh.cmd' } }
+    cliStatus.value = { dsh: { id: 'dsh', login: 'out' } }
+    const rows = () => dlg.dlgVendors.value.filter(v => v.id === 'deepseek')
+    assert.deepEqual(rows().map(v => [v.profileId, v.badge.kind]), [['deepseek', 'login']])
+    cliStatus.value = { dsh: { id: 'dsh', login: 'unknown' } }
+    assert.deepEqual(rows().map(v => [v.profileId, v.disabled]), [['deepseek', false]])
+    cliTools.value = {}
+    assert.deepEqual(rows().map(v => v.profileId), ['pi'])
+  } finally { [cliTools.value, cliStatus.value] = before; dlg.partnerDlg.node = '' }
+})

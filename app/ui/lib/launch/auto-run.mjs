@@ -10,6 +10,8 @@ export const AUTO_RUN = Object.freeze({ claude: 'term', codex: 'term', gemini: '
 
 export const OWN_PROGRAM_VENDORS = Object.freeze(['deepseek'])
 
+export const ownToolId = vendor => MODEL_CATALOG.find(m => m.id === vendor)?.toolId ?? vendor
+
 export function ownOrPi({ piInstalled = false, piLoggedIn = false, ownInstalled = false, ownLogin = 'unknown' } = {}) {
   if (piInstalled && piLoggedIn) return 'pi'
   if (!ownInstalled) return 'pi'

@@ -63,7 +63,7 @@
       "login_blurb": "終端機會執行 grok login，依畫面完成登入。"
     },
     {
-      "id": "deepseek",
+      "id": "dsh",
       "label": "DeepSeek Harness",
       "binary": "dsh",
       "engine": "deepseek",

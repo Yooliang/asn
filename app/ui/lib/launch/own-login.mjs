@@ -1,4 +1,5 @@
 import { t } from '../i18n/t.mjs'
+import { ownToolId } from './auto-run.mjs'
 import { cliLoginApi } from '../core/tauri.mjs'
 import { plainMessage } from '../notice/plain-errors.mjs'
 
@@ -11,7 +12,7 @@ export function createOwnLogin({ reactive = o => o, api = cliLoginApi } = {}) {
     state.busy = true
     state.text = ''
     try {
-      await api.login(id)
+      await api.login(ownToolId(id))
       Object.assign(state, { kind: 'ok', text: t('own_login.opened') })
     } catch (e) {
       console.info('[ASN] own login window not opened', id, String(e?.message ?? e))
