@@ -9,7 +9,6 @@ import { canSwitchVendor, switchNotice, switchVendorOf } from './switch-vendors.
 import { createSwitchTracker, notAllowedText, notTakenText, switchRowKey } from './switch-result.mjs'
 
 export const CURRENT_UNREADABLE = '讀不到目前登入的帳號'
-export const SWITCH_NOTICE = '已切換，開著的 Claude 視窗不用重開。'
 
 export const INCOMPLETE_LABEL = '登入不完整'
 export const INCOMPLETE_REASON = '這個帳號存的登入不完整，請重新登入一次再加入'
@@ -272,7 +271,7 @@ export function createAccountsUi({ invoke, api = makeAccountsApi(invoke), switch
   const tracker = createSwitchTracker({ state: s.rowSwitch, log, sleep, now, pollMs })
   const switchRow = ({ vendor, email, node, label, self = false, synced }) => tracker.press({
     key: switchRowKey(vendor, email, node), label,
-    run: note => (self ? switchLocalCore(vendor, email) : remoteRun ? remoteRun(node, email, note, { sleep, pollMs, pollMax }) : switchRemoteCore(node, email, vendor, undefined, note)),
+    run: note => (self ? switchLocalCore(vendor, email) : remoteRun ? remoteRun(node, email, note, { vendor, sleep, pollMs, pollMax }) : switchRemoteCore(node, email, vendor, undefined, note)),
     reload: async () => {
       if (self) { await refresh(); void report() } else await loadReports([node])
       await refreshRoster()
@@ -310,7 +309,7 @@ export function createAccountsUi({ invoke, api = makeAccountsApi(invoke), switch
     addCurrent: () => run(async () => { const a = await api.save(); s.savedSeq++; return `已加入 ${a.email}。` }),
     switchTo: async email => {
       if ((s.list ?? []).some(a => a.email === email && loginIncomplete(a))) { say(INCOMPLETE_REASON, 'fail'); return }
-      return run(async () => { const r = await api.switchTo(email); return `已切換到 ${r.email}。${SWITCH_NOTICE}` })
+      return run(async () => { const r = await api.switchTo(email); return `已切換到 ${r.email}。${switchNotice('claude')}` })
     },
     remove: (email, confirmed = false) => {
       if (!confirmed && s.confirmDel !== email) { s.confirmDel = email; say(''); return }

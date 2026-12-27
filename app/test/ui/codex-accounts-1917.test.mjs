@@ -2,6 +2,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createAccountsUi } from '../../ui/lib/account/claude-accounts.mjs'
 import { accountDeviceRows } from '../../ui/lib/account/account-roster.mjs'
+import { PHONE_ACCOUNT_CMDS, makeAccountsApi, makeMobileAccountApi } from '../../ui/lib/core/tauri.mjs'
+import { acctRowRun } from '../../ui/lib/mobile/mobile-acct.mjs'
 import { buildDeviceTree } from '../../ui/lib/device/device-tree.mjs'
 import { switchNotice, switchVendorOf, switchableVendors } from '../../ui/lib/account/switch-vendors.mjs'
 
@@ -52,6 +54,18 @@ test('#1917 Codex 帳號：別台回報兩個以上才給切，送出去帶的�
   await ui.remoteSelect('W', 'codex')
   await ui.remoteSwitch('b@x.test')
   assert.deepEqual(calls.find(([c]) => c === 'acct_remote_request')[1], { node: 'W', email: 'b@x.test', vendor: 'codex' })
+}))
+
+test('#1917 手機切別台的 Codex 帳號：入口開了才列得出來，送出去的是 codex', () => on(async () => {
+  assert.deepEqual(switchableVendors(), ['claude', 'codex', 'grok'])
+  const sent = []
+  const invoke = async (cmd, args) => {
+    if (cmd === 'android_acct_switch') { sent.push(args); return { id: 'S1' } }
+    return cmd === 'android_acct_status' ? { switches: [{ id: 'S1', status: 'ok' }] } : null
+  }
+  const ui = createAccountsUi({ invoke, api: makeAccountsApi(invoke, PHONE_ACCOUNT_CMDS), remoteRun: acctRowRun(makeMobileAccountApi(invoke)), switchVendors: switchableVendors(), reactive: o => o, sleep: async () => {}, local: false })
+  assert.equal((await ui.switchRow({ vendor: 'codex', email: 'b@x.test', node: 'W', label: '工作機', synced: () => true })).phase, 'ok')
+  assert.deepEqual(sent, [{ node: 'W', email: 'b@x.test', vendor: 'codex' }])
 }))
 
 test('#1917 切完的說明：Claude 不用重開，Codex、Grok 要重開；不認得的廠牌當 Claude', () => {

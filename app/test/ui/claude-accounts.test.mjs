@@ -2,7 +2,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { OTHER_VENDORS, SWITCH_NOTICE, accountLine, codexLine, createAccountsUi, isFinalStatus, remoteStatusText } from '../../ui/lib/account/claude-accounts.mjs'
+import { switchNotice } from '../../ui/lib/account/switch-vendors.mjs'
+import { OTHER_VENDORS, accountLine, codexLine, createAccountsUi, isFinalStatus, remoteStatusText } from '../../ui/lib/account/claude-accounts.mjs'
 import { BAD_REQUEST_TEXT } from '../../ui/lib/notice/plain-errors.mjs'
 import { ROSTER_POLL_MS } from '../../ui/lib/account/account-roster.mjs'
 import { acctErrorText } from '../../ui/lib/account/acct-error.mjs'
@@ -43,7 +44,7 @@ test('切換成功要說不用重開 Claude 視窗，指令只帶 email；失敗
   const { f, ui } = mk({ claude_accounts_list: [], claude_account_current: null, codex_account_current: null, claude_account_switch: a => ({ email: a.email }), acct_remote_report: {} })
   await ui.switchTo('b@x.test')
   assert.deepEqual(f.calls[0], ['claude_account_switch', { email: 'b@x.test' }])
-  assert.ok(ui.state.msg.includes(SWITCH_NOTICE) && SWITCH_NOTICE.includes('不用重開'))
+  assert.ok(ui.state.msg.includes(switchNotice('claude')) && switchNotice('claude').includes('不用重開'))
   const ui2 = mk({ claude_account_switch: new Error('目前登入的帳號還沒加入帳號庫'), claude_accounts_list: [], claude_account_current: null, codex_account_current: null }).ui
   await ui2.switchTo('b@x.test')
   assert.match(ui2.state.msg, /還沒加入帳號庫/)
