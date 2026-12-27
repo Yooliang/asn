@@ -46,6 +46,7 @@ mod compact_notice;
 #[cfg(desktop)]
 mod usage_tick;
 mod archive_sync;
+mod clock_back;
 mod wait_notice;
 mod outbox;
 mod room_outbox;
@@ -63,6 +64,7 @@ pub use identity::{InboxSelf, INBOX_WORKER_ID};
 mod partner_round;
 mod term_note;
 mod typed_mail;
+mod status_nudge;
 
 mod construct;
 mod state_files; mod reply_parts;
@@ -248,7 +250,7 @@ impl Config {
             perm_wake: None,
             acct_wake: false,
             engines_pi_added: engines.pi_added,
-            engine_env: std::env::vars().collect(),
+            engine_env: crate::appimage::vars(),
             agents_file: if cfg!(test) { work_dir_agents } else { crate::envc::get_os("ASN_AGENTS_FILE").filter(|s| !s.is_empty()).map(PathBuf::from).unwrap_or_else(|| crate::identity::relay_home().join("agents.json")) },
             home: if cfg!(test) { work_dir_home } else { home },
             engine_refresh_ms: env_u64("ASN_ROSTER_MS", 60_000),
@@ -338,7 +340,7 @@ const QUOTA_JITTER_MAX_MS: u64 = 60_000;
 const QUOTA_RETRY_MS: u64 = 3_600_000;
 const AUTH_FIRST_PROBE_MS: u64 = 300_000;
 const CHANNEL_RESEND_NOTE: &str = "（收發室）這封因收發室重開重送，上一輪可能做到一半，先確認現況再動手。";
-const CHANNEL_GIVE_UP: &str = "收發室重開時這封信沒有處理完，已重送一次仍沒做完。上一輪可能做到一半，請確認現況後再寄";
+const CHANNEL_GIVE_UP: &str = "ASN 中途重開了兩次。";
 
 struct HeldItem {
     mail: Mail,
@@ -461,6 +463,8 @@ pub struct Core {
     persist_failed: bool,
     pruned_at: u64,
     fail_step: usize,
+    rooms_behind: bool,
+    pub(super) rooms_bell: Arc<std::sync::atomic::AtomicBool>,
     pub retry_at: Option<u64>,
     cursors: Cursors,
     held: HeldStore,
@@ -590,6 +594,7 @@ pub struct Core {
     name_rule_told: HashMap<name_notice::ToldKey, String>,
     relabel_told: HashMap<name_notice::ToldKey, (String, String)>,
     terms_noted: (Vec<crate::launch::term::term_ident::TermSeen>, u64, u64),
+    room_gave_up: Vec<String>,
     term_noter: term_note::TermNoter,
     term_layout: term_note::TermLayout,
     typed_book: Arc<typed_mail::TypedBook>,

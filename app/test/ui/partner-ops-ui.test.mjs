@@ -7,7 +7,7 @@ import { mountComponent } from '../helpers/render.mjs'
 import { PENDING_INTERVAL_MS } from '../../ui/lib/launch/local-models.mjs'
 import { PENDING_TEXT } from '../../ui/lib/launch/remote-models.mjs'
 import { sameFriend, wakeButtonView } from '../../ui/lib/chat/actionbar.mjs'
-import { REASON, initialOpsCtx, loginBlock, menuItems } from '../../ui/lib/partner/partner-ops.mjs'
+import { ONLINE_OPS, REASON, initialOpsCtx, loginBlock, menuItems } from '../../ui/lib/partner/partner-ops.mjs'
 import { machinesByNode } from '../../ui/lib/mobile/mobile-launch.mjs'
 import { srcModule } from '../helpers/rs-module.mjs'; import { jsSource } from '../helpers/js-module.mjs'
 
@@ -148,7 +148,7 @@ test('還沒查到登入狀態：喚醒顯示查詢中，不是要先登入', ()
   assert.equal(v.show, true); assert.equal(v.ok, false)
   assert.equal(v.reason, REASON.checking)
   assert.notEqual(v.reason, REASON.needLogin)
-  assert.deepEqual(menuItems(F('H', '小文'), initialOpsCtx()).slice(0, 5).map(i => i.reason), Array(5).fill(REASON.checking))
+  assert.deepEqual(menuItems(F('H', '小文'), initialOpsCtx()).filter(i => ONLINE_OPS.includes(i.key)).map(i => i.reason), Array(5).fill(REASON.checking))
 })
 
 test('登入狀態查詢失敗：顯示真正原因，不當成沒登入；查到真的沒登入才說要先登入', async () => {
@@ -230,7 +230,7 @@ test('已停止（0.2 B3）：名單狀態 stopped 不當成線上；內建通�
   assert.equal(statusOf('idle'), 'online')
   const ctx = { machines: { H: { online: true, launcher: { profiles: [] } } }, loaded: true, signedIn: true }
   const items = menuItems({ node: 'H', agent: 'Grok', engine: 'grok', status: 'stopped' }, ctx)
-  assert.deepEqual(items.filter(i => i.ok).map(i => i.key), ['info', 'restart'])
+  assert.deepEqual(items.filter(i => i.ok).map(i => i.key), ['restart', 'info'])
   assert.match(items.find(i => i.key === 'model').reason, /已停止，先按「重開」/)
 })
 

@@ -18,6 +18,7 @@ use std::future::Future;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 use tokio::sync::Notify;
 
 pub(crate) mod host_state;
@@ -242,8 +243,8 @@ impl InboxCfg {
 
 use crate::heartbeat::now_ms;
 
-async fn roster_once<A: MailApi>(api: &A, cfg: &InboxCfg, blocked_until: &mut u64, warned: &mut bool, own: &mut InboxSelf, log: &(dyn Fn(&str) + Sync)) {
-    if now_ms() < *blocked_until {
+async fn roster_once<A: MailApi>(api: &A, cfg: &InboxCfg, blocked_until: &mut Option<Instant>, warned: &mut bool, own: &mut InboxSelf, log: &(dyn Fn(&str) + Sync)) {
+    if blocked_until.is_some_and(|t| Instant::now() < t) {
         return;
     }
     let (name, engine, sd, st) = (cfg.name.clone(), cfg.engine.clone(), cfg.sessions_dir.clone(), cfg.status_dir.clone());
@@ -280,7 +281,7 @@ async fn roster_once<A: MailApi>(api: &A, cfg: &InboxCfg, blocked_until: &mut u6
         }
         Err(e) => {
             if e.contains("403") {
-                *blocked_until = now_ms() + cfg.roster_403_retry_ms;
+                *blocked_until = Some(Instant::now() + Duration::from_millis(cfg.roster_403_retry_ms));
                 if !*warned {
                     log("roster forbidden (403): 這個節點沒有 can_roster；不再轟炸，每小時才重試一次");
                 }
@@ -295,7 +296,7 @@ async fn roster_once<A: MailApi>(api: &A, cfg: &InboxCfg, blocked_until: &mut u6
 #[derive(Default)]
 struct Retry {
     step: usize,
-    at: Option<u64>,
+    at: Option<Instant>,
 }
 
 impl Retry {
@@ -306,12 +307,12 @@ impl Retry {
         };
         let wait = backoff_ms.get(self.step).or(backoff_ms.last()).copied().unwrap_or(5_000);
         log(&format!("{what} failed ({why}): {e}; retry in {wait}ms"));
-        self.at = Some(now_ms() + wait);
+        self.at = Some(Instant::now() + Duration::from_millis(wait));
         self.step += 1;
     }
 
     fn due(&self) -> bool {
-        self.at.is_some_and(|t| now_ms() >= t)
+        self.at.is_some_and(|t| Instant::now() >= t)
     }
 }
 
@@ -319,7 +320,7 @@ pub async fn run_loop<A: MailApi>(api: Arc<A>, mut store: InboxStore, cfg: Inbox
     let lg = |m: &str| log.line(m);
     let iso = || crate::cli::iso(now_ms());
     let every = |ms: u64| {
-        let mut i = tokio::time::interval(std::time::Duration::from_millis(ms.max(10)));
+        let mut i = tokio::time::interval(Duration::from_millis(ms.max(10)));
         i.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         i
     };
@@ -327,7 +328,7 @@ pub async fn run_loop<A: MailApi>(api: Arc<A>, mut store: InboxStore, cfg: Inbox
     let (mut roster_t, mut tick) = (every(cfg.roster_ms), every(250));
     roster_t.tick().await;
     tick.tick().await;
-    let (mut blocked, mut warned) = (0u64, false);
+    let (mut blocked, mut warned) = (None, false);
     let mut own = InboxSelf::new(&cfg.dir);
     let mut cursors = crate::bridge::rooms::Cursors::load(&cfg.dir);
     let (mut mail_retry, mut room_retry) = (Retry::default(), Retry::default());
@@ -337,13 +338,13 @@ pub async fn run_loop<A: MailApi>(api: Arc<A>, mut store: InboxStore, cfg: Inbox
             let mail = pull_once(&*api, &mut store, &iso, &lg).await;
             host.note(&cfg.dir, now_ms(), &mail);
             mail_retry.settle("pull", $why, mail, &cfg.backoff_ms, &lg);
-            pulled = std::time::Instant::now();
+            pulled = Instant::now();
         };
     }
     macro_rules! room {
         ($why:expr) => {
             room_retry.settle("room pull", $why, rooms::pull(&*api, &mut store, &mut cursors, now_ms(), &iso, &lg).await, &cfg.backoff_ms, &lg);
-            asked = std::time::Instant::now();
+            asked = Instant::now();
         };
     }
     macro_rules! pull {
@@ -354,7 +355,7 @@ pub async fn run_loop<A: MailApi>(api: Arc<A>, mut store: InboxStore, cfg: Inbox
     }
     roster_once(&*api, &cfg, &mut blocked, &mut warned, &mut own, &lg).await;
     pull!("startup");
-    let poll_dur = std::time::Duration::from_millis(cfg.poll_ms.max(10));
+    let poll_dur = Duration::from_millis(cfg.poll_ms.max(10));
     let mut polls = api.polls();
     loop {
         let (slow, rooms_at) = (polls.is_slow(), asked + poll_dur);
