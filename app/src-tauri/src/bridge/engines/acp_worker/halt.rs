@@ -4,7 +4,6 @@ use std::time::{Duration, Instant};
 use tokio::sync::watch;
 
 pub(super) const HALTED: &str = "halted";
-pub const NOTHING_TO_HALT: &str = "它現在沒有在做信，不用停";
 const HALT_GRACE: Duration = Duration::from_secs(3);
 const HALT_WAIT: Duration = Duration::from_secs(8);
 
@@ -82,13 +81,13 @@ impl Worker {
         d.stop();
     }
 
-    pub fn halt_turn(&self) -> Result<(), String> {
+    pub fn halt_turn(&self) -> Result<bool, String> {
         let id = {
             let s = self.st.lock().unwrap();
             if s.admin_stopped || s.stopping {
-                return Err(NOTHING_TO_HALT.into());
+                return Ok(false);
             }
-            let Some(job) = s.running_job.as_ref() else { return Err(NOTHING_TO_HALT.into()) };
+            let Some(job) = s.running_job.as_ref() else { return Ok(false) };
             self.halt.press();
             job.id.clone()
         };
@@ -100,7 +99,7 @@ impl Worker {
                 if self.i.events.send(EngineEvent::RosterChanged("acp")).is_err() {
                     self.log("停下來了，但名單沒有馬上更新");
                 }
-                return Ok(());
+                return Ok(true);
             }
             std::thread::sleep(Duration::from_millis(50));
         }

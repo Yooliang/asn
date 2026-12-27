@@ -405,8 +405,8 @@ impl AcpAdmin for AcpAdminImpl {
     }
 
     fn halt_turn(&self, key: &WorkerKey) -> Result<Value, String> {
-        self.find(key).ok_or_else(|| self.missing(key))?.halt_turn()?;
-        Ok(json!({ "kind": "acp", "halted": true }))
+        let halted = self.find(key).ok_or_else(|| self.missing(key))?.halt_turn()?;
+        Ok(json!({ "kind": "acp", "halted": halted }))
     }
 
     fn set_model(&self, key: &WorkerKey, model: &str) -> Result<Value, String> {

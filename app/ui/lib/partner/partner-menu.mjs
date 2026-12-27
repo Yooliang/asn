@@ -1,7 +1,7 @@
 import { MENU_GROUPS, MENU_KEYS, REASON, CLOSED_REASONS, isNotPairedYetText, opNeverWorks } from './partner-ops.mjs'
 import { modernPageNames } from './partner-launch-ui.mjs'
 import { manageItems } from './archive.mjs'
-import { ACP_ONLY_OPS, phoneOpApplies, phoneOpsRows } from '../mobile/mobile-ops.mjs'
+import { WHEN_FITS_OPS, phoneOpApplies, phoneOpsRows } from '../mobile/mobile-ops.mjs'
 import { DISMISS_PENDING_KEY, DISMISS_PENDING_LABEL } from './partner.mjs'
 
 export const WHY_MAX = 20
@@ -37,7 +37,6 @@ export function briefWhy(reason) {
 export const MENU_SURFACES = Object.freeze(['context', 'panel', 'more', 'phone'])
 
 const NO_DOTS = ['close', 'archive', 'unarchive', 'resume']
-const DESK_FITTED_OPS = ['resume', ...ACP_ONLY_OPS]
 
 function moreRow(item, slots) {
   const key = `p:${item.key}`
@@ -52,7 +51,7 @@ function moreRow(item, slots) {
 
 function deskRows(friend, ctx, surface) {
   const rows = manageItems(friend, ctx)
-    .filter(i => i.key !== 'model' && !opNeverWorks(i.key, friend) && (!DESK_FITTED_OPS.includes(i.key) || phoneOpApplies(i.key, friend)))
+    .filter(i => i.key !== 'model' && !opNeverWorks(i.key, friend) && (!WHEN_FITS_OPS.includes(i.key) || phoneOpApplies(i.key, friend)))
     .map(i => ({ key: `p:${i.key}`, label: `${i.label}${NO_DOTS.includes(i.key) ? '' : '…'}`, ok: i.ok, reason: i.ok ? '' : briefWhy(i.reason) }))
   if (surface === 'context' && friend?.pending === true) rows.push({ key: `p:${DISMISS_PENDING_KEY}`, label: DISMISS_PENDING_LABEL, ok: true, reason: '' })
   return rows

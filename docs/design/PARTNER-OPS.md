@@ -209,6 +209,7 @@ migration → relay 函式 → 發 ASN（電腦版與安卓同一版）。順序
 |---|---|
 | 詳情 | 引擎、模型（實際生效的：切換過就是新的；沒指定時是 agent 自己說的目前模型）、權限（讀取／寫入／執行／上網）、工作資料夾、程序是否在跑與 pid、目前對話是否存了、對方是否能接續（loadSession） |
 | 重開（op＝`restart`，新動作） | 結束該工作者驅動的程序（用收發室記在帳本的那個 pid，絕不用名稱比對），再由收發室重新啟動；對話編號保留，能接續就接續 |
+| 停下這一輪（op＝`interrupt`，#7962） | 停掉正在做的這一輪，夥伴和對話都留著；寄件人收到「中途被停止，可能做了一半」，不自動重做，排著的信接著做。標準 ACP（Grok）先送 `session/cancel`，三秒內停下就不關程式，沒反應才結束程式；agy（Gemini）沒有取消訊息，直接結束程式。結束過的下一封接回同一段對話。結果三種：`{halted:true}` 停下了、`{halted:false}` 本來就沒在做、失敗加原因 |
 | 切換模型（0.2 B4，#420） | 模型代號先比對這個工作者可選的清單，不在清單裡就拒絕並列出可選的。Grok（標準 ACP）：用 agent 原生的 `session/set_model`，不重開、對話不斷；清單＝`session/new`／`session/load` 回的 `models.availableModels`。agy：換模型後帶同一個 `--conversation` 重開（停幾秒），`--model` 是獨立參數；清單＝`agy models`（stdout 一行「代號<Tab>名稱」）。選好的記進工作資料夾的 `acp-model-choices.json`（`{"version":1,"models":{固定編號鍵: 模型}}`，原子寫入），啟動時蓋過三種來源（agents.json、開新夥伴名冊、接手名冊）的 model；檔案壞了當沒有、記 log。Grok 啟動時有記錄就在 `session/new`（或 load）之後補一次 `session/set_model`，不在清單裡就跳過、記 log、照預設跑。移除夥伴（B3）時要一併刪掉那一筆（`acp_models::remove`） |
 | 關閉視窗（停止這次，0.2 B3 起名單上留著；#5890 起跟一般視窗同名） | 結束程序、本次不再收信；名單上留著、狀態「已停止」（`stopped`，燈號灰色比照封存），寄給它的信回「已被關閉」的說明。選單只開詳情、重開與封存（其餘反灰「已停止，先按「重開」才能「…」」）。「重開」或重啟 ASN 後恢復，狀態回到正常。不改任何設定檔 |
 | 移除（op＝`remove`，0.2 B3；#5890 起選單不列，電腦端與後台照舊認得） | 只移除「開新夥伴」與接手開出來的（`acp-partners.json`／`acp-adopted.json` 裡有它的固定編號鍵的，#2479）；寫在 `agents.json` 的回說明、不改檔。順序：結束程序 → 刪名冊 → 刪 `acp-model-choices.json` 那一筆 → 通知名單有變；中途失敗就回報做到哪一步。工作資料夾的檔案留著。檢查與「關閉」同一道 allow_remote。後台要 `20261028100000_partner_ops_remove.sql` 與 relay 函式（#438，已部署） |
@@ -217,6 +218,8 @@ migration → relay 函式 → 發 ASN（電腦版與安卓同一版）。順序
 
 工作者正在處理信件時，重開、換班接手、切換模型、移除與改名拒絕（不打斷進行中的一輪，也不排隊）。同名的 Claude 視窗還活著、收發室名字，一律不動。
 後台：新動作 `restart` 需要 `20261023100000_partner_ops_restart.sql`（擴大動作清單）與 relay 函式一併部署；還沒部署前，手機會得到「送出的內容不合格」。
+新動作 `interrupt` 需要 `20261228100000_partner_op_interrupt.sql`，部署順序：先套 migration，再發 relay 函式，最後發版；舊版電腦端收到會回失敗，畫面請人先更新那台。回復檔 `supabase/rollback/20261228100000_partner_op_interrupt_down.sql`，已有的紀錄留著。
+「停下這一輪」各家共用一顆，只在那一位忙碌、等你回應或狀態不明時列；還停不了的（Claude、pi）變灰寫原因，新的一家接上時在 `partner-ops.mjs` 的 `itemReason` 放行、電腦端實作 `AcpAdmin::halt_turn` 或在 `partner_ops/dispatch.rs` 接自己的取消指令。
 前端依引擎決定項目：Claude 全部；ACP 有詳情、切換模型、關閉視窗、重開、換班接手（已停止的只有詳情、重開；舊版電腦端收到切換模型會回「這類夥伴不支援」）；雲端代理（Grok 等）與其他引擎（Codex 等）沒有管理項目，只剩封存。「重開」只在 ACP 出現，一般視窗的選單不列（電腦與手機同一份判斷，`mobile-ops.mjs` 的 `ACP_ONLY_OPS`）。選單不再有「移除」（擁有者 2026-12-22，#5890）：ACP 跟一般視窗一樣用「關閉視窗」與「封存」；電腦端與後台的 `remove` 動作還在，只是畫面不送。
 
 ## 十一、接手使用者自己開的 pi（0.2 A5，#418）

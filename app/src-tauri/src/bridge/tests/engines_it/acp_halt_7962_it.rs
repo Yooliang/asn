@@ -103,7 +103,7 @@ async fn _7962_正在問要不要放行時也停得掉_之後才到的允許不�
 async fn _7962_沒在做信時按停止_說不用停_下一封照常() {
     let mut h = eh(Some(json!([worker("Gemini", "acp", json!({}))])), &[], "acp", &[]).await;
     let admin = ByShown(h.set.acp_admin().unwrap());
-    assert_eq!(halt(&admin).await.0.unwrap_err(), "它現在沒有在做信，不用停");
+    assert_eq!(halt(&admin).await.0.unwrap()["halted"], false);
     h.put_pull(to_agent(1, "Gemini", "在嗎")).await;
     h.wait("回覆", |h| reply_to(h, 1).is_some()).await;
     assert!(reply_to(&h, 1).unwrap().contains("在嗎"));
