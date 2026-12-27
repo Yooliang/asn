@@ -388,6 +388,6 @@ test('#3893 Linux 建置的 scope 用 ci/scope.mjs 判斷 core，只取出判斷
   assert.equal(String(co['continue-on-error']), 'true', '取不出來時要讓下一步把 core 當成在範圍，不是整個 scope 紅')
   assert.deepEqual(co.with['sparse-checkout'].trim().split('\n').map(l => l.trim()), ['ci', 'build/lib', '.github/workflows'])
   const run = steps.find(st => st.id === 's').run
-  assert.match(run, /env -u GH_TOKEN node ci\/scope\.mjs --workflow \.github\/workflows\/asn-linux-build\.yml/)
+  assert.match(run, /env -u GH_TOKEN node ci\/scope\.mjs --linux-build \.github\/workflows\/asn-linux-build\.yml/)
   assert.doesNotMatch(run, /supabase\/\(migrations/, 'core 的路徑不在 workflow 裡另寫一份')
 })
