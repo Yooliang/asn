@@ -219,8 +219,8 @@
           "why": "要代理自己送數字上來"
         },
         "limit-told": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "done",
+          "why": "要在那個環境裝掛勾；Grok 沒講什麼時候重置，只能說還不知道"
         },
         "accounts": {
           "status": "na",

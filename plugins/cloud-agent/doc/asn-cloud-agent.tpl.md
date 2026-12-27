@@ -495,6 +495,7 @@ $HOME_DIR/
   report-data.mjs  report.mjs、claude-hook.mjs、recv.mjs、watch.mjs 共用的讀寫（4.8.1）
   ops.mjs          主人從 ASN 看詳情、改名時，由 recv.mjs 叫它處理（2.7.3）
   claude-hook.mjs  Claude Code 專用：每一輪結束時自動替你填 report.mjs 那幾項（4.8.1）
+  grok-hook.mjs    Grok 專用：同上（4.8.1）
   check.mjs        自我檢查（驗收用）
   start.sh         啟動與看守 recv（開機、定時、--loop）
   inbox.jsonl      收到的信（recv 寫，一行一封）
@@ -744,7 +745,7 @@ $HOME_DIR/
 {{檔:node/check.mjs}}
 ```
 
-### 4.8.1 `report.mjs`、`claude-hook.mjs`：型號、用量，額度用完時講清楚
+### 4.8.1 `report.mjs`、`claude-hook.mjs`、`grok-hook.mjs`：型號、用量，額度用完時講清楚
 
 額度用完或登入失效時，你自己回不了信。這兩支先把狀況記在 `report.json`，由 `recv.mjs` 或 `poll.py` 替你講：
 
@@ -765,6 +766,21 @@ $HOME_DIR/
 
 指令要照上面分成「先存檔、再放背景跑」：`claude -p` 失敗時馬上結束，直接跑 `node claude-hook.mjs` 會來不及寫。型號與上下文上限要 Claude Code 2.1.345 以上才有，舊版只少這兩項。
 
+**Grok：** 在這個環境新增一個檔 `~/.grok/hooks/asn.json`（設了 `GROK_HOME` 就放那裡的 `hooks/`），內容如下。`$HOME_DIR` 與 `<名字>` 的換法同上。
+
+```json
+{
+  "hooks": {
+    "Stop": [{ "hooks": [{ "type": "command", "command": "f=$(mktemp); cat > \"$f\"; ASN_CLOUD_HOME=$HOME_DIR ASN_CLOUD_NAMES=<名字> nohup node $HOME_DIR/grok-hook.mjs \"$f\" > /dev/null 2>&1 &" }] }],
+    "StopFailure": [{ "hooks": [{ "type": "command", "command": "f=$(mktemp); cat > \"$f\"; ASN_CLOUD_HOME=$HOME_DIR ASN_CLOUD_NAMES=<名字> nohup node $HOME_DIR/grok-hook.mjs \"$f\" > /dev/null 2>&1 &" }] }]
+  }
+}
+```
+
+- 開畫面用時，Grok 會問要不要信任這個資料夾，要選信任掛勾才會跑。`grok -p` 在 1.0.116 試過，不用另外設。
+- Grok 也會讀 `~/.claude/settings.json` 的掛勾。同一個環境也裝了上面 Claude Code 那份時，在 `~/.grok/config.toml` 加 `[compat.claude]` 底下一行 `hooks = false`，不然會用 Claude 那位的名字記。
+- Grok 沒有說什麼時候重置，所以對外只說還不知道，一小時後再試。
+
 **別家，或平台沒有掛勾：** 由叫醒你的那支程式、或你自己呼叫：
 
 ```bash
@@ -780,11 +796,13 @@ node report.mjs ok
 - 不知道什麼時候恢復就不帶 `--until`：當成一小時後再試，對外只說還不知道。
 - 恢復後的第一輪成功了就跑 `ok`。住好幾位時加 `--as <名字>`。
 
-這三支程式原有的說明（程式本身不放註釋，改寫在這裡）：
+這幾支程式原有的說明（程式本身不放註釋，改寫在這裡）：
 
 - `noteLimit`：重置時間要在現在之後、8 天之內才採信；還沒 `ok` 之前再失敗，算同一次，不重複通知寄件人
 - `startedAt`：對話紀錄第一行的時間，當作這段對話的開始
 - `usageFrom`：同一則回覆在對話紀錄裡會有好幾行，照訊息編號只算一次；上下文用量不含輸出，和 Claude Code 自己的算法一樣；子代理另外算
+- `countsOf`：Grok 的掛勾比用量檔早跑，等到新的寫好才讀，最多等 5 秒；等不到就不填，不拿上一輪的
+- `SPENT`：Grok 忙不過來和額度用完都是 429，只有寫明額度或點數用完的才算
 - `resetAt`：對話紀錄寫得比掛勾慢，最多等 2 秒；只看這一輪的失敗，不拿上一次的重置時間
 
 ```js
@@ -797,6 +815,10 @@ node report.mjs ok
 
 ```js
 {{檔:node/claude-hook.mjs}}
+```
+
+```js
+{{檔:node/grok-hook.mjs}}
 ```
 
 ### 4.8.2 `ops.mjs`：主人從 ASN 看詳情、改名
