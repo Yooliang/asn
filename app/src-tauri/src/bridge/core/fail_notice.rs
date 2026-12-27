@@ -3,6 +3,9 @@ use super::*;
 use crate::bridge::engines::acp_policy::upstream_5xx;
 use crate::bridge::engines::acp_worker::RECEIVED;
 
+mod plain_why;
+pub(super) use plain_why::plain_why;
+
 const MAIL_NOTICE_HEAD: &str = "[收發室] ";
 const HELD_NOTICE_HEAD: &str = "（收發室）";
 pub(super) const ROOM_NOTICE_HEAD: &str = "（收發室）群組訊息 #";
