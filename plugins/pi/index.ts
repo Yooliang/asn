@@ -200,7 +200,9 @@ function registerInbox(pi: ExtensionAPI) {
       if (controlBusy || !idle) return
       controlBusy = true
       try {
-        for (const r of nextRequests(controlDir, id, seenControl, 3)) {
+        for (let n = 0; n < 3; n++) {
+          const [r] = nextRequests(controlDir, id, seenControl, 1)
+          if (!r) return
           let result: { ok: boolean; did?: string; model?: string; provider?: string; name?: string; error?: string; providers?: string[] }
           if (r.op === 'run_command') {
             if (r.at < openedAt) continue

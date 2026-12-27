@@ -1,7 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { REREAD_MS, createDeepseekBalance, failText, balanceStale, normalizeDeepseek } from '../../ui/lib/account/deepseek-balance.mjs'
-import { QUOTA_TEXT } from '../../ui/lib/account/quota-readers.mjs'
 import { t } from '../../ui/lib/i18n/t.mjs'
 import { SettingsPanel } from '../../ui/lib/settings/settings-panel.mjs'
 import { withIdentity } from '../helpers/with-identity.mjs'
@@ -117,7 +116,7 @@ test('#1917 DeepSeek 餘額（設定頁）：按了才展開金鑰欄、送出�
     assert.ok(!row.querySelector('form'))
   })
   await shown({ supported: false, has_key: false, balance: null, failure: null }, {}, (m, row) => {
-    assert.ok(row.textContent.includes(QUOTA_TEXT.minimaxUnsupported))
+    assert.ok(row.textContent.includes('請到 Windows 電腦上設定') && !row.textContent.includes('Linux'))
     assert.ok(!row.querySelector('button'))
     assertNoEl(m, 'li[data-reader="deepseek"] input')
   })

@@ -77,8 +77,11 @@
           "status": "done"
         },
         "effort": {
-          "status": "done",
-          "why": "只有它說能調的型號才調得動；真的 MiniMax 型號還沒試過"
+          "status": "partial",
+          "why": "調得動、重開後記得，也看得到目前是哪一檔；畫面和後台還沒有地方可以選。只有它說能調的型號才有",
+          "issues": [
+            6998
+          ]
         },
         "handover": {
           "status": "done",
@@ -93,7 +96,8 @@
           "why": "還沒寫"
         },
         "interrupt": {
-          "status": "done"
+          "status": "done",
+          "why": "它開的子代理會一起停"
         },
         "busy": {
           "status": "done"
@@ -115,7 +119,7 @@
         },
         "subagents": {
           "status": "done",
-          "why": "看得到它開的子代理名稱；背景指令看不到"
+          "why": "看得到它開的子代理名稱，有在做就不會被當成卡住；背景指令看不到"
         },
         "stuck": {
           "status": "todo",

@@ -65,6 +65,20 @@ fn _1917_pi_停下這一輪_沒有回應就把請求收回_擴充太舊直接說
 }
 
 #[test]
+fn _1917_pi_開新對話_還在做事或等人回答就先不開_不動它的視窗() {
+    for (state, extra) in [("busy", json!({})), ("busy", json!({ "asking": { "kind": "confirm", "title": "要執行嗎？" } }))] {
+        let r = rig(Opt::default());
+        let id = put(&r, state, extra);
+        let res = press(&r, &id, "new_chat");
+        assert!(res.status == "failed" && res.detail.contains("先按「停下這一輪」"), "{}", res.detail);
+        assert!(r.os().terminated.lock().unwrap().is_empty(), "做到一半的不能被關掉");
+    }
+    let r = rig(Opt::default());
+    let id = put(&r, "idle", json!({}));
+    assert!(!press(&r, &id, "new_chat").detail.contains("先按「停下這一輪」"), "閒著就不攔");
+}
+
+#[test]
 fn _1917_對_pi_打斜線指令_真的執行_只能在視窗打的講清楚() {
     for (line, reply, want, good) in [
         ("/compact 只留重點", json!({ "ok": true, "did": "compacting" }), "已開始壓縮這段對話", true),

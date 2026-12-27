@@ -74,3 +74,14 @@ async fn mcode_1917_沒登入的兩種說法_都回要登入_mcode() {
     let got = asks(&mut h, 1, "換型號沒登入").await;
     assert!(got.contains("小迷 需要登入") && got.contains("執行 mcode login"), "{got}");
 }
+
+#[tokio::test]
+async fn mcode_1917_子代理做得比沒動靜的上限久_有在做就不中止_真的沒動才中止() {
+    let mut one = mini();
+    one["turn_timeout_ms"] = json!(1200);
+    let mut h = eh(Some(json!([one])), &[], "acp", &[]).await;
+    let got = asks(&mut h, 1, "子代理做很久").await;
+    assert!(got.contains("子代理做完了"), "主對話三秒沒有動靜，但子代理有在做：{got}");
+    let got = asks(&mut h, 2, "子代理做很久 卡住").await;
+    assert!(got.contains("太久沒有動靜"), "{got}");
+}

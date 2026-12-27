@@ -120,6 +120,18 @@ test('「/」指令：忙的時候排著，閒下來才做', async t => {
   assert.equal(s.seen.typed.length, 1)
 })
 
+test('「/」指令：忙的時候連排兩件，兩件都要做到，不能做完第一件就把後面的吃掉', async t => {
+  const s = await open(t, { idle: false, commands: [{ name: 'fix' }, { name: 'more' }] })
+  await s.ask('c1', { op: 'run_command', command: 'compact', at: Date.now() + 1 })
+  await s.ask('c2', { op: 'run_command', command: 'fix', at: Date.now() + 2 })
+  s.seen.idle = true
+  for (let i = 0; i < 3; i++) {
+    t.mock.timers.tick(2000)
+    await new Promise(setImmediate)
+  }
+  assert.deepEqual([s.seen.compacted.length, s.seen.typed.map(x => x[0])], [1, ['/fix']])
+})
+
 test('不合格的指令請求不收', () => {
   const file = path.join(tmpDir('pi-self-ops-'), 'x.json')
   for (const bad of [{ command: 'a b' }, { command: '' }, {}, { command: 'x', args: 3 }, { command: 'x', args: '字'.repeat(2001) }]) {

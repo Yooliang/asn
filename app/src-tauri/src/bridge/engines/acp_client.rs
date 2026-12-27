@@ -46,6 +46,7 @@ pub struct AcpClient {
     effort: Arc<Mutex<SessionIdTable<Effort>>>,
     turns: Arc<Mutex<turn_usage::TurnUsage>>,
     board: Arc<Mutex<Board>>,
+    children: Arc<delegated::Delegated>,
 }
 
 const MAX_TOKENS: f64 = 9_007_199_254_740_992.0;
@@ -109,6 +110,8 @@ impl AcpClient {
         let turns: Arc<Mutex<turn_usage::TurnUsage>> = Default::default();
         let t2 = turns.clone();
         let (perm, plan, act) = (o.on_permission.clone(), o.on_plan.clone(), o.on_activity.clone());
+        let children = delegated::Delegated::new(board.clone(), aside.clone(), act.clone(), o.log.clone());
+        let kids = children.clone();
         let rpc = Rpc::spawn(SpawnOpts {
             command: o.command,
             args: o.args,
@@ -131,8 +134,8 @@ impl AcpClient {
                     if u.get("sessionUpdate").and_then(Value::as_str) == Some("config_option_update") {
                         keep_effort(&e2, m.pointer("/params/sessionId").and_then(Value::as_str).unwrap_or(""), &u);
                     }
-                    if delegated::may_have_changed(&u, &b2) {
-                        crate::rt::spawn(delegated::refresh(rpc, m.pointer("/params/sessionId").and_then(Value::as_str).unwrap_or("").to_string(), b2.clone(), aside.clone()));
+                    if kids.may_have_changed(&u) {
+                        kids.ask(rpc, m.pointer("/params/sessionId").and_then(Value::as_str).unwrap_or("").to_string());
                     }
                     if let Some(read) = usage_of_update(&u) {
                         let sid = m.pointer("/params/sessionId").and_then(Value::as_str).unwrap_or("").to_string();
@@ -196,7 +199,7 @@ impl AcpClient {
             on_unparsed_line: None,
             on_end: o.on_end,
         })?;
-        Ok(AcpClient { rpc, chunks, main, usage, effort, turns, board })
+        Ok(AcpClient { rpc, chunks, main, usage, effort, turns, board, children })
     }
 
     pub fn pid(&self) -> u32 {
@@ -278,6 +281,16 @@ impl AcpClient {
     }
     pub fn cancel(&self, sid: &str) {
         self.rpc.notify("session/cancel", json!({ "sessionId": sid }));
+        if self.children.running() {
+            let (kids, rpc, sid) = (self.children.clone(), self.rpc.clone(), sid.to_string());
+            crate::rt::spawn(async move { kids.stop(rpc, sid).await });
+        }
+    }
+    pub fn look_at_children(&self, sid: &str) {
+        if self.children.running() {
+            let (kids, rpc, sid) = (self.children.clone(), self.rpc.clone(), sid.to_string());
+            crate::rt::spawn(async move { kids.look(rpc, sid).await });
+        }
     }
     pub async fn prompt(&self, sid: &str, text: &str, timeout_ms: u64) -> Result<(String, Option<String>), RpcError> {
         self.chunks.lock().unwrap().entry(sid.to_string()).or_default().begin();

@@ -25,6 +25,7 @@
   "deepseek.removed": "Key removed.",
   "deepseek.saved": "Key added.",
   "deepseek.title": "DeepSeek",
+  "deepseek.unsupported": "This computer can't store a DeepSeek key yet. Please set it up on a Windows computer.",
   "deepseek.used_up": "Your balance is used up. Top up to keep going.",
   "flags.codex_manage": "Details, rename, close, wake, takeover, automatic handover, subagents, slash commands and account switching for Codex partners",
   "handoff.either": "Claude, Codex or pi",

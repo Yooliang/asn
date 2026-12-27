@@ -1,7 +1,6 @@
 import { AsnButton, AsnStatus } from '../lib/core/ui-kit.mjs'
 import { t } from '../lib/i18n/t.mjs'
 import { formatCheckTime } from '../lib/update/update.mjs'
-import { QUOTA_TEXT } from '../lib/account/quota-readers.mjs'
 import { amountsText, failText, balanceStale } from '../lib/account/deepseek-balance.mjs'
 
 export const AsnDeepseekBalance = {
@@ -20,11 +19,11 @@ export const AsnDeepseekBalance = {
       open.value = false
     }
     onMounted(() => { if (balanceStale(props.st)) act('deepseek-balance-read') })
-    return { act, t, QUOTA_TEXT, open, key, save, amountsText, failText, formatCheckTime }
+    return { act, t, open, key, save, amountsText, failText, formatCheckTime }
   },
   template: `<li class="dv-qrow" data-reader="deepseek">
       <span class="dv-qname"><b>{{ t('deepseek.title') }}</b>
-        <small v-if="!st.supported">{{ QUOTA_TEXT.minimaxUnsupported }}</small>
+        <small v-if="!st.supported">{{ t('deepseek.unsupported') }}</small>
         <template v-else>
           <small v-if="!st.hasKey">{{ t('deepseek.note') }}</small>
           <template v-if="st.balance">

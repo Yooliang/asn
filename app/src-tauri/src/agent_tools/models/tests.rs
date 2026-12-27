@@ -66,7 +66,7 @@ fn ok(v: Vendor) -> VendorModels {
 
 #[test]
 fn claude_固定讀不到_不寫死任何清單() {
-    let r = crate::rt::block_on(probe_uncached(Vendor::Claude));
+    let r = crate::rt::block_on(probe_uncached(Vendor::Claude, false));
     assert_eq!((r.status, r.code, r.models.len(), r.vendor.as_str()), (Status::Unavailable, Some(Code::Unsupported), 0, "claude"));
     assert!(r.reason.contains("--model"));
 }

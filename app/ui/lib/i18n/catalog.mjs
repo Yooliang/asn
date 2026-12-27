@@ -25,6 +25,7 @@ export const CATALOG = {
   "deepseek.removed": { "zh-Hant": "已移除。", "en": "Key removed." },
   "deepseek.saved": { "zh-Hant": "已加入。", "en": "Key added." },
   "deepseek.title": { "zh-Hant": "DeepSeek", "en": "DeepSeek" },
+  "deepseek.unsupported": { "zh-Hant": "這台電腦還不能存 DeepSeek 的 key，請到 Windows 電腦上設定", "en": "This computer can't store a DeepSeek key yet. Please set it up on a Windows computer." },
   "deepseek.used_up": { "zh-Hant": "餘額用完，要先加值。", "en": "Your balance is used up. Top up to keep going." },
   "flags.codex_manage": { "zh-Hant": "Codex 夥伴的詳情、改名、關閉、喚醒、接手、自動交接、子代理、「/」指令和切換帳號", "en": "Details, rename, close, wake, takeover, automatic handover, subagents, slash commands and account switching for Codex partners" },
   "handoff.either": { "zh-Hant": "Claude、Codex 或 pi", "en": "Claude, Codex or pi" },

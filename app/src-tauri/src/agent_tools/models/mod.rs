@@ -300,6 +300,7 @@ fn ttl_for(slot: &Slot) -> Duration {
     match (slot.value.status, slot.value.code) {
         (Status::Ok, _) if !slot.value.stale => OK_TTL,
         (Status::Unavailable, Some(Code::NotInstalled)) => NOT_INSTALLED_TTL,
+        (_, Some(code)) if slot.value.vendor == Vendor::Minimax.id() && code != Code::NotLoggedIn => NOT_INSTALLED_TTL,
         _ => FAIL_TTL,
     }
 }
@@ -493,7 +494,7 @@ async fn probe_grok_real() -> VendorModels {
 }
 
 /// 不看快取直接探測一家
-pub async fn probe_uncached(v: Vendor) -> VendorModels {
+pub async fn probe_uncached(v: Vendor, asked_by_user: bool) -> VendorModels {
     let (args, env, merge): (&[&str], _, _) = match v {
         Vendor::Claude => return claude_unsupported(),
         Vendor::Pi => (&["--list-models"], pi_env(), true),
@@ -501,7 +502,7 @@ pub async fn probe_uncached(v: Vendor) -> VendorModels {
         // Grok 先問 --help 確認有 models 子指令才跑 grok models（兩步與逾時都在 probe_grok_real）
         Vendor::Grok => return probe_grok_real().await,
         Vendor::Minimax => {
-            let asked = tokio::task::spawn_blocking(|| super::acp_login::mcode_models(PROBE_TIMEOUT)).await;
+            let asked = tokio::task::spawn_blocking(move || super::acp_login::mcode_models(PROBE_TIMEOUT, asked_by_user)).await;
             return asked.unwrap_or_else(|e| VendorModels::error(v, Code::SpawnFailed, format!("讀取工作中斷：{e}")));
         }
         Vendor::Codex => (&["debug", "models"], codex_env_from(&os_vars()), false),
@@ -521,7 +522,7 @@ pub async fn probe_uncached(v: Vendor) -> VendorModels {
 /// `force` 撞上別人正在查時：等對方做完後**再搶一次旗標、自己真的重讀一次**（最多一次），
 /// 這樣 force 回的一定是「按下重新讀取之後才讀到的」，不會是按之前就開始的那次查詢的結果；非 force 照舊只等不重讀
 pub async fn probe(v: Vendor, force: bool) -> VendorModels {
-    probe_in(global(), v, force, || probe_uncached(v)).await
+    probe_in(global(), v, force, || probe_uncached(v, force)).await
 }
 
 async fn probe_in<F, Fut>(c: &'static ProbeCache, v: Vendor, force: bool, fetch: F) -> VendorModels
@@ -558,7 +559,7 @@ pub fn snapshot(v: Vendor) -> VendorModels {
     let (value, claim) = global().begin(v, Instant::now());
     if let Some(claim) = claim {
         crate::rt::spawn(async move {
-            let r = probe_uncached(v).await;
+            let r = probe_uncached(v, false).await;
             claim.finish(r);
         });
     }

@@ -24,6 +24,7 @@
   "deepseek.removed": "已移除。",
   "deepseek.saved": "已加入。",
   "deepseek.title": "DeepSeek",
+  "deepseek.unsupported": "這台電腦還不能存 DeepSeek 的 key，請到 Windows 電腦上設定",
   "deepseek.used_up": "餘額用完，要先加值。",
   "flags.codex_manage": "Codex 夥伴的詳情、改名、關閉、喚醒、接手、自動交接、子代理、「/」指令和切換帳號",
   "handoff.either": "Claude、Codex 或 pi",

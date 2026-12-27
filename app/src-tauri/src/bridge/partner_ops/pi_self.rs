@@ -5,6 +5,7 @@ use super::*;
 use crate::bridge::engines::pi_control;
 
 const PI_TERMINAL_ONLY: &str = "這個指令只能在它的視窗裡打。這裡能用的是：/model 型號（切換模型）、/name 名字（改名）、/new（開新對話）、/stop（停下這一輪）、/compact（壓縮），還有它裝了的技能和範本";
+const PI_NOT_IDLE: &str = "它還在做事或在等你回答，沒有開新對話，免得做到一半的不見。先按「停下這一輪」，再開新對話";
 const PI_SENT_LATER: &str = "pi 正在忙，已排隊：做完這一輪就會執行";
 
 impl PartnerOps {
@@ -22,6 +23,9 @@ impl PartnerOps {
     }
 
     pub(super) fn new_chat_pi(&self, op: &Op, window: &roster::Window, partner: &Partner) -> OpResult {
+        if matches!(window.status.as_deref(), Some("busy" | "waiting")) {
+            return failed(PI_NOT_IDLE);
+        }
         let side = PiSide { ops: self, op, window };
         if let Err(why) = side.ready() {
             return failed(why);

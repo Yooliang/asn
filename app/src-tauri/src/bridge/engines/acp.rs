@@ -27,6 +27,8 @@ pub(crate) fn listed_models(opened: &Value) -> Vec<String> {
 
 pub(super) const STOPPED_AT_REFUSAL: &str = "（收發室）這封信沒有做完：它想做的事沒有放行，就停在這裡了。要換個做法，再寫一封告訴它。";
 
+const CHILDREN_LOOK_MS: u64 = 30_000;
+
 struct Shared {
     sid: Mutex<String>,
     resume_lost: AtomicBool,
@@ -271,12 +273,15 @@ impl Driver for AcpDriver {
             let prompt = client.prompt(&sid, &text, max_ms + 5000);
             tokio::pin!(prompt);
             let mut too_long = false;
+            let every = std::time::Duration::from_millis((timeout_ms / 4).clamp(1, CHILDREN_LOOK_MS));
+            let mut look = tokio::time::interval_at(tokio::time::Instant::now() + every, every);
             let result = loop {
                 let last = self.sh.last_activity.load(Ordering::SeqCst);
                 let wake = (last + timeout_ms).min(started + max_ms);
                 let wait = wake.saturating_sub(now_ms()).max(1);
                 tokio::select! {
                     r = &mut prompt => break Some(r),
+                    _ = look.tick() => client.look_at_children(&sid),
                     _ = tokio::time::sleep(std::time::Duration::from_millis(wait)) => {
                         let (n, last) = (now_ms(), self.sh.last_activity.load(Ordering::SeqCst));
                         if n >= started + max_ms { too_long = true; break None }

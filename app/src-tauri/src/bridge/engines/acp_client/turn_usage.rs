@@ -47,9 +47,10 @@ fn whole(v: Option<&Value>) -> Option<u64> {
 }
 
 fn spent_of(response: &Value) -> Option<Spent> {
-    if let Some(u) = response.get("usage") {
-        return spent_told(u);
-    }
+    response.get("usage").and_then(spent_told).or_else(|| spent_in_meta(response))
+}
+
+fn spent_in_meta(response: &Value) -> Option<Spent> {
     let u = response.pointer("/_meta/usage")?;
     let optional = |k: &str| u.get(k).map_or(Some(0), |v| whole(Some(v)));
     let (cache_read, cache_write) = (optional("cachedReadTokens")?, optional("cacheCreationTokens")?);

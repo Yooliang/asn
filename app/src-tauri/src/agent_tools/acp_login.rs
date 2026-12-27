@@ -7,6 +7,7 @@ use std::time::{Duration, Instant};
 
 const ASK_ID: u64 = 2;
 const NOT_LOGGED_IN: i64 = -32000;
+const LINE_MAX: usize = 4 * 1024 * 1024;
 
 fn verdict(v: &Value) -> Result<bool, String> {
     match (v.pointer("/result/sessions").is_some_and(Value::is_array), v.pointer("/error/code").and_then(Value::as_i64)) {
@@ -49,7 +50,7 @@ fn ask(spawner: &dyn Spawner, exe: &Path, args: &[&str], (method, params): (&str
 
 fn clean_spawner() -> EnvSpawner {
     let env: Vec<(String, String)> = crate::appimage::vars_os().into_iter().filter_map(|(k, v)| Some((k.into_string().ok()?, v.into_string().ok()?))).collect();
-    EnvSpawner { env: crate::bridge::engines::acp_clean_env(&env, &[]) }
+    EnvSpawner { env: crate::bridge::engines::acp_clean_env(&env, &[]), line_max: LINE_MAX }
 }
 
 fn list_in(nowhere: &str) -> (&'static str, Value) {
@@ -63,6 +64,7 @@ pub(super) fn logged_in(exe: &Path, args: &[&str], timeout: Duration) -> Option<
         Err(NoAnswer::Timeout) => Err("等不到它回答".into()),
         Err(NoAnswer::Other(e)) => Err(e),
     };
+    note(match &told { Ok(true) => "in", Ok(false) => "out", Err(_) => "unknown" });
     told.inspect_err(|e| elog!("[ASN] {} 有沒有登入問不出來（畫面顯示「查不到」）：{e}", exe.display())).ok()
 }
 
@@ -87,20 +89,31 @@ fn models_asked(spawner: &dyn Spawner, exe: &Path, args: &[&str], cwd: &Path, ti
     }
 }
 
-pub(super) fn mcode_models(timeout: Duration) -> VendorModels {
+pub(super) fn mcode_models(timeout: Duration, asked_by_user: bool) -> VendorModels {
     match super::resolve_binary("mcode") {
+        Some(_) if !asked_by_user && known_out(&TOLD, Instant::now()) => VendorModels::unavailable(Vendor::Minimax, Code::NotLoggedIn, "剛才問過，還沒登入"),
         Some(exe) => models_asked(&clean_spawner(), &exe, &["acp"], &std::env::temp_dir(), timeout),
         None => VendorModels::unavailable(Vendor::Minimax, Code::NotInstalled, "這台電腦找不到 mcode"),
     }
 }
 
-const TOLD_TTL: Duration = Duration::from_secs(300);
-const NOT_IN_TTL: Duration = Duration::from_secs(30);
+const TOLD_TTL: Duration = Duration::from_secs(1800);
+const NOT_IN_TTL: Duration = Duration::from_secs(600);
+static TOLD: Mutex<Told> = Mutex::new(Told { asked: None, state: "" });
 
 #[derive(Default)]
 struct Told {
     asked: Option<Instant>,
     state: &'static str,
+}
+
+fn note(state: &'static str) {
+    *TOLD.lock().unwrap_or_else(|e| e.into_inner()) = Told { asked: Some(Instant::now()), state };
+}
+
+fn known_out(told: &Mutex<Told>, now: Instant) -> bool {
+    let g = told.lock().unwrap_or_else(|e| e.into_inner());
+    g.state == "out" && g.asked.is_some_and(|at| now.saturating_duration_since(at) < NOT_IN_TTL)
 }
 
 fn last_told(told: &'static Mutex<Told>, now: Instant, ask: fn() -> &'static str, spawn: &dyn Fn(Box<dyn FnOnce() + Send>)) -> &'static str {
@@ -117,7 +130,6 @@ fn last_told(told: &'static Mutex<Told>, now: Instant, ask: fn() -> &'static str
 }
 
 pub fn mcode_login_told() -> &'static str {
-    static TOLD: Mutex<Told> = Mutex::new(Told { asked: None, state: "" });
     last_told(&TOLD, Instant::now(), || super::status::login_for("mcode", false).0, &|job| {
         std::thread::spawn(job);
     })
@@ -218,6 +230,14 @@ mod tests {
     }
 
     #[test]
+    fn mcode_型號清單_1917_真的開程式來問_回答超過四千字也讀得完() {
+        let fake = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/fake-mcode.mjs").display().to_string();
+        let got = models_asked(&clean_spawner(), Path::new("node"), &[&fake, "acp"], &std::env::temp_dir(), Duration::from_secs(20));
+        assert!(recorded()["session_new"].to_string().len() > 4096, "樣本要夠長才測得到");
+        assert_eq!((got.code, got.models.len()), (Some(Code::Ok), 5), "{:?}", got.reason);
+    }
+
+    #[test]
     fn mcode_登入了沒_1917_報名單不等它問完_隔五分鐘才再問() {
         static TOLD: Mutex<Told> = Mutex::new(Told { asked: None, state: "" });
         let jobs: RefCell<Vec<Box<dyn FnOnce() + Send>>> = RefCell::new(vec![]);
@@ -226,6 +246,8 @@ mod tests {
         assert_eq!((at(t), at(t + Duration::from_secs(29)), jobs.borrow().len()), ("", "", 1), "還沒問到就先不說，也不重複問");
         jobs.borrow_mut().pop().unwrap()();
         assert_eq!((at(t + Duration::from_secs(29)), jobs.borrow().len()), ("out", 0));
+        assert!(known_out(&TOLD, t + Duration::from_secs(60)) && !known_out(&TOLD, t + NOT_IN_TTL), "剛問過沒登入，型號清單就不再開一次程式去問");
+        assert_eq!((at(t + Duration::from_secs(120)), jobs.borrow().len()), ("out", 0), "名單每分鐘報一次，不能每次都開一次程式");
         assert_eq!((at(t + NOT_IN_TTL), jobs.borrow().len()), ("out", 1), "沒登入的快一點再問，再問的時候先給上次的答案");
         TOLD.lock().unwrap().state = "in";
         assert_eq!((at(t + NOT_IN_TTL * 3), jobs.borrow().len()), ("in", 1), "登入了就久一點再問");
