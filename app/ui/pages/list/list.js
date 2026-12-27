@@ -62,7 +62,7 @@ import { CLOSE_CHOICES, CLOSE_LABEL, FRAMES, FRAME_LABEL, notifyWith } from '../
 import { entryLabel } from '../../lib/term/term-chat.mjs'
 import { usageAccountOf } from '../../lib/usage/usage-account.mjs'
 import {
-  RESIZE_DIRS, authApi, cliLoginApi, mobileAskApi, cloudApi, ctl, emit, invoke, linkApi, resizeFrom, shellApi,
+  RESIZE_DIRS, authApi, mobileAskApi, cloudApi, ctl, emit, invoke, linkApi, piLoginApi, resizeFrom, shellApi,
   shotApi, store, termViewApi, usageApi
 } from '../../lib/core/tauri.mjs'
 import { useNarrowSettings } from '../../lib/roster/narrow-settings-view.mjs'
@@ -513,7 +513,7 @@ const app = createApp({
         case 'pi-setup-cancel': piSetup.confirm = false; break
         case 'pi-setup-install': await runPiSetup(() => piLocalApi.piSetupInstall(), PI_SETUP_TEXT.installed); break
         case 'pi-setup-remove': await runPiSetup(() => piLocalApi.piSetupRemove(), PI_SETUP_TEXT.removed); break
-        case 'pi-login': try { await cliLoginApi.login('pi'); sayPiSetup(CONNECT_TEXT.piLoginNote) } catch (e) { sayPiSetup(piSetupError(e), true) } break
+        case 'pi-login': try { await piLoginApi.open(); sayPiSetup(CONNECT_TEXT.piLoginNote) } catch (e) { sayPiSetup(piSetupError(e), true) } break
         case 'open-link': if (isAboutUrl(value) || value === PI_DOC_URL) { try { await linkApi.openLink(value) } catch (e) { console.info('[ASN] 開啟連結失敗', String(e?.message ?? e)); if (value === PI_DOC_URL) sayPiSetup(CONNECT_TEXT.openFail, true) } } break
         case 'open-update': await narrowGoto.panel('setting', 'update'); break
         case 'open-guide': await narrowGoto.panel('guide', ui.panel.guide || GUIDES[0]?.key); break

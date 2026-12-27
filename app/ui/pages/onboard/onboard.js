@@ -5,7 +5,7 @@ import { AsnLoginShell } from '../../parts/login-shell.mjs'
 import { OnboardCard } from '../../lib/onboard/onboard-card.mjs'
 import { ConnectStep } from '../../lib/launch/connect-tools.mjs'
 import { ONBOARD_STORE, TEXT, markOnboarded, onboardFinish, planOnboarding } from '../../lib/onboard/onboard.mjs'
-import { RESIZE_DIRS, authApi, claudeModApi, ctl, invoke, linkApi, makeAgentSetupApi, resizeFrom, shellApi, store } from '../../lib/core/tauri.mjs'
+import { RESIZE_DIRS, authApi, claudeModApi, ctl, invoke, linkApi, piLoginApi, resizeFrom, shellApi, store } from '../../lib/core/tauri.mjs'
 import { caps, initShellFrame as initFrame, isPhone } from '../../shells/current-shell.mjs'
 import { transportsFor } from '../../shells/transports.mjs'
 import { onboardErrorText } from '../../lib/notice/plain-errors.mjs'
@@ -35,7 +35,7 @@ const app = createApp({
       piSetupStatus: () => piLocalApi.piSetupStatus(),
       piInstall: () => piLocalApi.piSetupInstall(),
       modInstall: () => claudeModApi.check(),
-      piLogin: () => makeAgentSetupApi().cliLogin('pi'),
+      piLogin: () => piLoginApi.open(),
       openLink: url => linkApi.openLink(url),
     }
     const named = () => { if (piLocalApi) connect.value = true; else return finish() }

@@ -58,7 +58,7 @@ export function piSetupView(raw, ui = {}) {
     showCancel: confirm,
     showRemove: s.installed,
     showReinstall: s.installed && s.stale > 0 && s.ext,
-    showLogin: s.pi,   // 「登入 pi」：幫使用者開一個終端機跑 pi，讓他自己打 /login（#343）
+    showLogin: s.pi,
     loginLabel: CONNECT_TEXT.piLogin,
     askLabel: PI_SETUP_TEXT.ask,
     agreeLabel: PI_SETUP_TEXT.agree,
