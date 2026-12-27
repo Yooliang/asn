@@ -90,7 +90,7 @@ export const ChatPane = {
       pendingHere, onPendAct, onPendNoPrev, onPendSize
     } = usePanePhoto({ props, emit, draft, draftKey, drafts, pickerOpen, replying, msgsEl, composeEl, tell, untell, fid, termCompose, scrollDown, followTail })
     const {
-      insertEmo, micClick, canReply, startReply, actAt, tapMsg, cancelReply, msgQuote, quoteText, jumpTo,
+      insertEmo, micClick, canReply, startReply, replyAgain, actAt, tapMsg, cancelReply, msgQuote, quoteText, jumpTo,
       onRefDown, onRefMove, onRefUp, onRefMenu, onRefKey, spkOff, spkVendorKey, speakerAv, msgKey, msgTier,
       msgStatusTip, spk, speaking, speakTip, speak, micTip, call, showCallBtn, callActive, startCall, hangUp,
       showDictBtn, showMicBtn, dictPhase, dictTip, dictClick, voiceView, voiceEdit, voiceRetry, voiceSend, shownBody, voiceNote, voiceFail, closeDup, dupPressed, docEl,
@@ -101,7 +101,7 @@ export const ChatPane = {
     })
     useComposeBack({ props, plusOpen, pickerOpen })
     const onUnsent = (m, key) => {
-      if (key === 'edit') { restoreDraft(shownBody(m).text); void nextTick(() => composeEl.value?.focus()) }
+      if (key === 'edit') { replyAgain(m); drafts.back(draftKey.value, shownBody(m).text); void nextTick(() => composeEl.value?.focus()) }
       emit('unsent', m.n, key === 'edit' ? 'remove' : key)
     }
     const paneMenu = { ...usePaneMenu({ props, draft, replying, composeEl, isRoom, canReply, startReply, copyMsg, shownBody, bodyHtml, lay, isLine, tell }), UNSENT_ACTS, UNSENT_TEXT, onUnsent }

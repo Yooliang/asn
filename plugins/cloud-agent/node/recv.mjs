@@ -1,4 +1,4 @@
-import { api, appendDurable, cfg, ensureDir, lock, makeLog, forgetAnonKey, need, publicAnonKey, readJsonl, recordOf, savedPartnerFile, writeAtomic, Fail } from './lib.mjs'
+import { api, appendDurable, cfg, ensureDir, lock, makeLog, forgetAnonKey, need, publicAnonKey, readJsonl, recordOf, savedPartnerFile, takeOldCursor, writeAtomic, Fail } from './lib.mjs'
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -47,6 +47,7 @@ async function pullRooms() {
   for (const room of list?.rooms ?? []) {
     for (const mine of room.mine ?? []) {
       const key = `${room.id}|${mine.member}`
+      if (cur[key] === undefined && takeOldCursor(cur, room, mine.member)) dirty = true
       const first = cur[key] === undefined
       if (first) { cur[key] = Math.max(mine.read_seq ?? room.last_seq ?? 0, (room.last_seq ?? 0) - 200); dirty = true }
       const agent = mine.member.includes('~') ? mine.member.split('~').slice(1).join('~') : ''
@@ -116,7 +117,7 @@ function presence() {
   } catch {}
   return { status: 'idle' }
 }
-const ASN_VERSION = '0.4.18'
+const ASN_VERSION = '0.4.22'
 let latestVersion = null, presenceWarned = false
 const verParts = v => /^\d+\.\d+\.\d+$/.test(v ?? '') ? v.split('.').map(Number) : null
 async function asnPresence() {
@@ -182,11 +183,11 @@ async function partnersOf(agents) {
   }
   return people
 }
-function savePartners(people) {
+function savePartners(people, listed) {
   const ids = {}
   for (const who of people) ids[who.asWritten] = who.partner_id
   for (const who of people) ids[claimKey(who.name)] ??= who.partner_id
-  writeAtomic(cfg.partner, JSON.stringify({ node: cfg.node, partner_id: people.length === 1 ? people[0].partner_id : null, ids, former: formerNames() }))
+  writeAtomic(cfg.partner, JSON.stringify({ node: cfg.node, partner_id: people.length === 1 ? people[0].partner_id : null, ids, listed, former: formerNames() }))
 }
 let registered = false, registerWarned = false
 async function register(agents) {
@@ -197,7 +198,8 @@ async function register(agents) {
     const res = await api('partner_sync', { method: 'POST', body: { windows } })
     registered = true
     const bad = [...(res?.dropped ?? []), ...(res?.refused ?? [])]
-    if (!res.dropped?.length) savePartners(people.filter(who => !res.refused?.includes(who.partner_id)))
+    const given = id => (res.refused?.includes(id) ? null : id)
+    if (!res.dropped?.length) savePartners(people.filter(who => given(who.partner_id)), { names: cfg.names, ids: people.map(who => given(who.partner_id)) })
     log(bad.length ? `partner register rejected（名單上不會出現，請告訴人）: ${JSON.stringify(bad)}` : `partner ids ready: ${windows.map(w => w.name).join('、')}`)
   } catch (e) {
     if (!registerWarned) log(`partner register failed: ${e.message}`)
@@ -227,6 +229,7 @@ async function connectBell(topic) {
     let m; try { m = JSON.parse(ev.data) } catch { return }
     if (m.event === 'phx_reply' && m.topic === 'realtime:' + topic) {
       if (m.payload?.status === 'ok') { backoff = 1000; log('doorbell joined'); void pull('join') }
+      else { try { ws.close() } catch {}; die('join refused') }
     } else if (m.event === 'broadcast' && m.payload?.event === 'bell') { const scope = bellScope(m); if (scope) void pull('bell', scope) }
     else if (m.event === 'phx_error' || m.event === 'phx_close') { try { ws.close() } catch {}; die(m.event) }
   }

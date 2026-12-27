@@ -141,6 +141,8 @@ export const SQL_UI_READS = [
   'app/ui/lib/chat/copy-actions.mjs',
   'app/ui/lib/chat/literal-names.mjs',
   'app/ui/lib/chat/markdown.mjs',
+  'app/ui/lib/chat/mention-match.mjs',
+  'app/ui/lib/chat/pair-transport.mjs',
   'app/ui/lib/chat/reply-quote.mjs',
   'app/ui/lib/chat/text.mjs',
   'app/ui/lib/core/client-id.mjs',
@@ -149,6 +151,7 @@ export const SQL_UI_READS = [
   'app/ui/lib/core/freshness.mjs',
   'app/ui/lib/core/host.mjs',
   'app/ui/lib/core/merge-sync.mjs',
+  'app/ui/lib/core/paced-query.mjs',
   'app/ui/lib/core/report-bus.mjs',
   'app/ui/lib/core/report-reload.mjs',
   'app/ui/lib/core/rust-bridge.mjs',
@@ -198,6 +201,7 @@ export const SQL_UI_READS = [
   'app/ui/lib/photo/doc-preview.mjs',
   'app/ui/lib/photo/photo-inline.mjs',
   'app/ui/lib/photo/photo.mjs',
+  'app/ui/lib/rooms/card-submit.mjs',
   'app/ui/lib/rooms/collab.mjs',
   'app/ui/lib/rooms/groups.mjs',
   'app/ui/lib/roster/projects-sync.mjs',
@@ -218,10 +222,13 @@ export const SQL_UI_READS = [
   'app/ui/lib/term/term-keys.mjs',
   'app/ui/lib/term/term-width.mjs',
   'app/ui/lib/web/web-bell.mjs',
+  'app/ui/lib/web/web-errors.mjs',
+  'app/ui/lib/web/web-presence.mjs',
+  'app/ui/lib/web/web-requests.mjs',
 ]
 
 export const SQL_READS = [
-  /^app\/test\/(helpers\/tmp-dir\.mjs|golden\/op-note-3163\.json)$/,
+  /^app\/test\/(helpers\/(tmp-dir|name-key-strip)\.mjs|golden\/op-note-3163\.json)$/,
   /^docs\/(通知種類|design\/USAGE-VENDORS)\.md$/,
   /^cloudflare\/relay-proxy\/worker\.js$/,
   /^release\/(asn_cli|github_release|migration_risk|site_record_platforms|tmp_dir)\.mjs$/,
@@ -265,13 +272,44 @@ export const pushScope = (yaml, files, name = '') => {
   return { run: hits.length > 0, hits }
 }
 
+export const LINUX_WIN_SKIP = /^app\/src-tauri\/gen\/android\//
+export const LINUX_WIN = /^(app\/src-tauri\/|build\/|ci\/retry-external\.sh$|ci\/rust-dead-code\.mjs$|app\/test\/golden\/rust-dead-code-baseline-windows\.json$|\.github\/workflows\/asn-linux-build\.yml$)/
+export const LINUX_ANDROID = /^(app\/src-tauri\/gen\/android\/|app\/src-tauri\/(Cargo\.toml|Cargo\.lock|build\.rs|tauri[^/]*\.json)$|\.github\/workflows\/asn-linux-build\.yml$)/
+export const LINUX_SMOKE = /^(app\/ui\/|app\/test\/(smoke\/|fake-relay\.mjs$|helpers\/tmp-dir\.mjs$|fixtures\/pi-list-models-30home\.txt$)|app\/src-tauri\/(src\/lib\.rs$|tests\/fixtures\/(agy|codex)-models\/)|app\/package\.json$|app\/package-lock\.json$|build\/|release\/prep\.mjs$|shared\/backend-config\.mjs$|\.github\/workflows\/asn-linux-build\.yml$)/
+export const LINUX_SQL_WITHOUT_CORE = /^(docs\/(通知種類|design\/USAGE-VENDORS)\.md$|supabase\/)/
+
+export const linuxBuildScope = (yaml, files, headRef = '') => {
+  const list = files.filter(Boolean)
+  if (!list.length) return { core: true, rust: true, windows: true, android: true, smoke: true, sql: true, hits: [] }
+  const push = pushScope(yaml, list, 'asn-linux-build.yml')
+  const sql = sqlScopeOf(list)
+  if (!push.run) return { core: false, rust: false, windows: false, android: false, smoke: false, sql: sql.sql && list.some(f => LINUX_SQL_WITHOUT_CORE.test(f)), hits: sql.hits }
+  const rust = rustScopeOf(list)
+  return {
+    core: true,
+    rust: headRef.startsWith('pack/') || rust.rust,
+    windows: list.some(f => !LINUX_WIN_SKIP.test(f) && LINUX_WIN.test(f)),
+    android: list.some(f => LINUX_ANDROID.test(f)),
+    smoke: list.some(f => LINUX_SMOKE.test(f)),
+    sql: sql.sql,
+    hits: [...new Set([...push.hits, ...rust.hits, ...sql.hits])],
+  }
+}
+
+export const linuxBuildLine = ({ core, rust, windows, android, smoke, sql }) => `core=${core} rust=${rust} windows=${windows} android=${android} smoke=${smoke} sql=${sql}`
+
 const workflowArg = process.argv.indexOf('--workflow')
+const linuxArg = process.argv.indexOf('--linux-build')
 
 if (isMainScript(import.meta.url) && workflowArg > 0) {
   const file = process.argv[workflowArg + 1]
   const { run, hits } = pushScope(fs.readFileSync(file, 'utf8'), fs.readFileSync(0, 'utf8').split('\n'), file.split('/').pop())
   for (const f of hits) console.error(`命中這支要跑的路徑：${f}`)
   console.log(`run=${run}`)
+} else if (isMainScript(import.meta.url) && linuxArg > 0) {
+  const got = linuxBuildScope(fs.readFileSync(process.argv[linuxArg + 1], 'utf8'), fs.readFileSync(0, 'utf8').split('\n'), process.env.HEAD_REF)
+  for (const f of got.hits) console.error(`命中這支要看的路徑：${f}`)
+  console.log(linuxBuildLine(got))
 } else if (isMainScript(import.meta.url) && process.argv.includes('--edge')) {
   const { edge, hits } = edgeScopeOf(fs.readFileSync(0, 'utf8').split('\n'))
   for (const f of hits) console.error(`命中後端函式檢查範圍：${f}`)

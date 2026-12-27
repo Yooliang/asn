@@ -91,3 +91,12 @@ test('機器碼或資料裡剛好湊成 g t k 的三個位元組（前後不是�
   }
   assert.deepEqual(verifyElf(fakeElf({ extra: Buffer.from([0x47, 0x54, 0x4b]).toString('latin1') })).problems, [], '大寫也一樣')
 })
+
+test('#8424 環境變數名被寫進指令裡的片段不算連到 GTK；函式符號照擋', () => {
+  for (const extra of ['\0GTK_THEMH\0', '\0GTK_THEME\0', '\0GTK_THEME_VARIANT\0', '\0gtk_themh\0']) {
+    assert.deepEqual(verifyElf(fakeElf({ extra })).problems, [], extra)
+  }
+  for (const extra of ['\0gtk_widget_show\0', '\0gtk_init\0', '\0gtk_main\0', '\0libgtk-3.so.0\0', '\0/usr/lib/GTK-3.0\0']) {
+    assert.deepEqual(verifyElf(fakeElf({ extra })).info.forbidden, ['gtk'], extra)
+  }
+})

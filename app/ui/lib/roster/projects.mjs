@@ -1,4 +1,5 @@
 import { isChatKey } from '../partner-id.mjs'
+import { visibleName } from '../partner/partner-name.mjs'
 import { isPositive, trimmed, uniqueStrings } from '../core/value.mjs'
 
 export const MAX_PROJECTS = 30
@@ -27,7 +28,7 @@ const listOf = v => (Array.isArray(v) ? v : [])
 const byText = (a, b) => (a < b ? -1 : a > b ? 1 : 0)
 
 export const newProjectId = (random = n => globalThis.crypto.getRandomValues(new Uint8Array(n))) => [...random(10)].map(b => ID_CHARS[b % ID_CHARS.length]).join('')
-export const cleanProjectName = raw => trimmed(raw).replace(/[\p{Cc}\p{Cf}]/gu, '').replace(/\s+/g, ' ').trim()
+export const cleanProjectName = raw => visibleName(trimmed(raw).replace(/\p{Cc}/gu, '').replace(/\s+/g, ' '))
 const nameLength = name => Array.from(name).length
 const nameKey = name => name.normalize('NFKC').toLowerCase()
 

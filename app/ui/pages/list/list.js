@@ -7,6 +7,7 @@ import { listTimeText } from '../../lib/chat/line-chat.mjs'
 import { blockContextMenu } from '../../lib/core/nomenu.mjs'
 import { guardBlankScreen } from '../../lib/core/blank-guard.mjs'
 import { guardImeKeys } from '../../lib/core/ime-keys.mjs'
+import { keepHandlersOnClockBack } from '../../lib/core/clock-back.mjs'
 import { createListPaneDrag } from '../../lib/roster/list-pane-drag.mjs'
 import { keepSpot } from '../../lib/roster/keep-spot.mjs'
 import { normalizeSkin } from '../../lib/settings/skin.mjs'
@@ -542,7 +543,7 @@ const app = createApp({
       if (['devices', 'accounts'].includes(normalizeCatKey(k))) { void accounts.openPage() }
       else if (k) void accounts.refreshQuota()
     }
-    watch(() => ui.panel.setting, settingShown, { immediate: true })
+    watch([() => ui.panel.setting, () => ui.settingVisits], ([k], [was]) => { if (k !== was || ['devices', 'accounts'].includes(normalizeCatKey(k))) settingShown(k) }, { immediate: true })
     const narrowSet = reactive(useNarrowSettings({
       fourth: narrowFourth, st: narrowFourthSt, setSt: narrowSetSt, summary: catSub, apply: applySetting,
       wakeDevices: () => void replacePace.wake(), updateWaiting: () => (upd.phase !== 'idle' && !!upd.info) || playNew(), kind: shellKind, phone: isPhone, caps, settle: () => (narrowBack.busy() ? narrowBack.whenSettled() : null), addFlow: cloudClaim.add,
@@ -727,9 +728,10 @@ async function restoreOpenSession(r) {
     ui.tabs = tabs
     if (!ui.active || !tabs.includes(ui.active)) ui.active = (tabs.includes(r.active) ? r.active : '') || (tabs.includes(savedMe.lastChat) ? savedMe.lastChat : '') || tabs.at(-1) || ''
     rooms = tabs.filter(isRoomChat)
-    for (const id of rooms) openedRooms.add(id)   // 群組分頁要持續讀新訊息（不經 openRoomChat：它會把主視窗拉到前面）
+    for (const id of rooms) openedRooms.add(id)
     for (const id of tabs) if (!isPanelTab(id)) pushLog(id)
     if (ui.active && !isPanelTab(ui.active) && !isRoomChat(ui.active)) { core.markRead(ui.active); void core.syncHistory(ui.active) }
+    narrowBack.catchUp()
   } else {
     for (const id of withoutNoticeTabs(r.windows)) await openChat(id)
     for (const kind of r.panelWindows) await openPanel(kind, ui.panel[kind])
@@ -751,3 +753,4 @@ if (!info.shot) {
 if (info.shot) await runShots(root)
 blockContextMenu(document)
 guardImeKeys(window)
+keepHandlersOnClockBack(window)

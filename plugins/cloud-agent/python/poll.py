@@ -31,7 +31,7 @@ ENGINE = os.environ.get("ASN_CLOUD_ENGINE") or os.environ.get("ASN_CLOUD_VENDOR"
 MODEL = os.environ.get("ASN_CLOUD_MODEL") or ""
 DETAIL = os.environ.get("ASN_CLOUD_DETAIL") or ""
 NODE = os.environ.get("ASN_RELAY_ID") or ""
-ASN_VERSION = "0.4.18"
+ASN_VERSION = "0.4.22"
 LEGACY_RELAY_HOST = "etccgmkrosbzpltudlgt.supabase.co"
 LEGACY_RELAY_URL = f"https://{LEGACY_RELAY_HOST}/functions/v1/relay"
 NEW_RELAY_URL = "https://relay.myasn.app"
@@ -263,6 +263,15 @@ def is_recent(at):
         return False
 
 
+def take_old_cursor(cursors, room, member):
+    lead = f"{room.get('id')}|{member.split('~', 1)[0]}~"
+    listed = {f"{room.get('id')}|{m.get('member')}" for m in room.get("mine", []) or []}
+    mine = [k for k in cursors if k.startswith(lead) and k not in listed] if "~" in member else []
+    if mine:
+        cursors[f"{room.get('id')}|{member}"] = max(cursors.pop(k) for k in mine)
+    return bool(mine)
+
+
 def pull_rooms(seen, new):
     status, out = api("room_list")
     if status != 200:
@@ -272,6 +281,8 @@ def pull_rooms(seen, new):
     for room in out.get("rooms", []) or []:
         for mine in room.get("mine", []) or []:
             key = f"{room.get('id')}|{mine.get('member')}"
+            if key not in cursors and take_old_cursor(cursors, room, mine.get("member") or ""):
+                dirty = True
             first = key not in cursors
             since = cursors.get(key)
             if first:
@@ -411,12 +422,52 @@ def room_post(room, body):
     return post_once("room_post", {"room": room, "body": body, "as_agent": NAME}, "seq")
 
 
-USAGE = """用法（內文從標準輸入讀）：
+STATUS_MAX_CHARS = 60
+LOOKS_SECRET = re.compile(
+    r"://[^/\s:@]*:[^/\s@]*@|authorization[\"']?\s*[=:]|\bbearer\s+\S"
+    r"|(?:api[_-]?key|token|secret|password|passwd|passphrase|credential|signature)[\w-]{0,40}[\"']?\s*[=:]|key[\"']?\s*="
+    r"|(?:^|[^A-Za-z0-9])(?:sk-[\w-]{12}|AIza[\w-]{20}|gh[pousr]_[\w-]{20}|github_pat_\w{20}|xox[abprs]-[A-Za-z0-9-]{10}"
+    r"|eyJ[\w-]{15,}\.[\w-]{8,}\.[\w-]{8})", re.IGNORECASE)
+
+
+def tell_status(text):
+    text = re.sub(r"[\s\x00-\x1f\x7f-\x9f]+", " ", text).strip()
+    if len(text) > STATUS_MAX_CHARS:
+        raise ValueError(f"狀態 {len(text)} 字，超過 {STATUS_MAX_CHARS} 字，請寫短一點")
+    if LOOKS_SECRET.search(text):
+        raise ValueError("這句話裡有像金鑰或密碼的字，沒有送出；同群組的人都看得到，請改寫")
+    saved = read_json(PARTNER, {})
+    saved = saved if isinstance(saved, dict) else {}
+    if saved.get("node") != NODE or saved.get("name") != NAME or not saved.get("partner_id"):
+        raise ValueError("還沒有夥伴編號：先跑一輪 python3 poll.py，登記好再回報")
+    return api("partner_status", "POST", {"partner_id": saved["partner_id"], "text": text})
+
+
+USAGE = """用法（send、post 的內文從標準輸入讀）：
   python3 poll.py send <節點>[/<視窗>]|u:<帳號代號> --reply|--no-reply [<來信編號>]
-  python3 poll.py post <群組代號>"""
+  python3 poll.py post <群組代號>
+  python3 poll.py status "<一句話>"|--clear"""
+
+
+def status_command(argv):
+    if len(argv) != 1 or not argv[0].strip() or (argv[0].startswith("--") and argv[0] != "--clear"):
+        print(USAGE, file=sys.stderr)
+        return 1
+    try:
+        status, out = tell_status("" if argv[0] == "--clear" else argv[0])
+    except ValueError as e:
+        print(e, file=sys.stderr)
+        return 1
+    print(json.dumps([status, out], ensure_ascii=False))
+    if status == 200:
+        return 0
+    print(f"狀態沒有更新（HTTP {status} {out.get('error') or ''}）", file=sys.stderr)
+    return 4
 
 
 def command(argv):
+    if argv[0] == "status":
+        return status_command(argv[1:])
     is_send = argv[0] == "send" and len(argv) in (3, 4) and argv[2] in ("--reply", "--no-reply")
     if not is_send and not (argv[0] == "post" and len(argv) == 2):
         print(USAGE, file=sys.stderr)
