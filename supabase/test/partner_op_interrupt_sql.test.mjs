@@ -6,16 +6,12 @@ import fs from 'node:fs'
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const mig = read('../migrations/20261228100000_partner_op_interrupt.sql')
 const down = read('../rollback/20261228100000_partner_op_interrupt_down.sql')
-const prev = read('../migrations/20261208190000_node_online_rule.sql')
+const now = read('../migrations/20261208190000_node_online_rule.sql')
 const OLD = "'info', 'rename', 'model', 'close', 'handover', 'resume', 'restart', 'remove'"
-const code = sql => sql.slice(sql.indexOf('create or replace function public.asn_relay_partner_op('), sql.lastIndexOf('commit;'))
-  .split('\n').map(l => l.replace(/\s*-- .*$/, '').trimEnd()).filter(Boolean).join('\n')
 
-test('#7962 #1917 靜態：只在動作清單加 interrupt、new_chat，等交接時多放行 interrupt，函式其餘、權限與上一版相同；回復檔換回上一版，不刪資料', () => {
-  assert.equal(code(mig), code(prev).replace(OLD, `${OLD}, 'interrupt', 'new_chat'`).replace("p_op = 'close' and op = 'handover'", "p_op in ('close', 'interrupt') and op = 'handover'"))
-  assert.equal(code(down), code(prev))
-  assert.equal((mig.match(/'remove', 'interrupt', 'new_chat'/g) ?? []).length, 2)
-  for (const f of [mig, down]) { assert.match(f, /^begin;$/m); assert.match(f, /^commit;$/m); assert.doesNotMatch(f, /delete |truncate |drop table/i) }
+test('#7962 #1917 靜態：只改動作清單和等交接時放行的動作，不動權限；回復檔不刪資料', () => {
+  assert.equal((mig.replaceAll("''", "'").match(/'remove', 'interrupt', 'new_chat'\)/g) ?? []).length, 2)
+  for (const f of [mig, down]) { assert.match(f, /^begin;$/m); assert.match(f, /^commit;$/m); assert.doesNotMatch(f, /delete |truncate |drop table|grant |revoke /i) }
 })
 
 const PGlite = await fastPGlite()
@@ -45,10 +41,13 @@ async function boot() {
     insert into relay.roster(node, name, engine) values ('H','Gemini','gemini'), ('N','Grok','grok');`)
   await db.exec(read('../migrations/20261022120000_partner_ops.sql'))
   for (const f of ['20261028100000_partner_ops_remove.sql', '20261130600000_partner_ops_partner_id.sql']) await db.exec(read(`../migrations/${f}`))
+  await db.exec(now.slice(now.indexOf('create or replace function public.asn_relay_partner_op('), now.indexOf('$function$;', now.indexOf('create or replace function public.asn_relay_partner_op(')) + 11))
+  const body = async () => (await db.query("select pg_get_functiondef(p.oid) d from pg_proc p where p.proname = 'asn_relay_partner_op'")).rows[0].d
+  const before = await body()
   await db.exec(mig)
   const op = async (o, { node = 'H', name = null, pid = PID, user = U1 } = {}) =>
     (await db.query('select public.asn_relay_partner_op($1,$2,$3,$4,$5,$6,$7,$8,$9) r', ['P', user, node, name, o, null, null, null, pid])).rows[0].r
-  return { db, op }
+  return { db, op, body, before }
 }
 
 test('#7962 實跑：interrupt 收得下並寫進資料表；沒開放遠端管理、不是本人的照樣擋；舊動作照常', { skip }, async () => {
@@ -72,6 +71,21 @@ test('#1917 實跑：等它寫交接的時候收得下停下這一輪，開新�
   assert.ok((await op('interrupt')).id)
   await db.exec("update relay.partner_ops set status = 'ok', done_at = now()")
   assert.ok((await op('new_chat')).id)
+})
+
+test('#7962 #1917 實跑：函式只差那兩處，別張異動檔先改過的留著；重跑不變，回復檔換得回原樣', { skip }, async () => {
+  const { db, body, before } = await boot()
+  const after = await body()
+  assert.equal(after, before.replace(`${OLD})`, `${OLD}, 'interrupt', 'new_chat')`).replace("p_op = 'close' and op = 'handover'", "p_op in ('close', 'interrupt') and op = 'handover'"))
+  await db.exec(mig)
+  assert.equal(await body(), after)
+  await db.exec(down)
+  assert.equal(await body(), before)
+  const other = before.replace("not in ('claude', 'pi')", "not in ('claude', 'pi', 'codex')")
+  assert.notEqual(other, before)
+  await db.exec(other)
+  await db.exec(mig)
+  assert.match(await body(), /not in \('claude', 'pi', 'codex'\)/)
 })
 
 test('#7962 實跑：回復檔在已經有 interrupt 紀錄時也套得上，紀錄留著、之後不再收', { skip }, async () => {
