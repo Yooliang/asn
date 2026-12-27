@@ -2,7 +2,7 @@ mod asks;
 mod options;
 mod roster;
 mod steps;
-use options::{switch_model, ModelOption, Reopen};
+use options::{ModelOption, Reopen};
 use super::acp_approvals::{parse_mail_text, Approvals};
 use super::acp_admin::{holding, names_clash, Slot};
 use super::acp_client::{AcpClient, AcpOpts};
@@ -60,40 +60,6 @@ impl AcpDriver {
         AcpDriver { a, sh: Arc::new(Shared { sid: Mutex::new(sid), resume_lost: AtomicBool::new(false), client: Mutex::new(None), denied: Mutex::new(None), last_activity: AtomicU64::new(0), stopped: AtomicBool::new(false), can_load: AtomicU8::new(0), models: Mutex::new((vec![], None)), model_option: Mutex::new(None), violation: Mutex::new(None), unasked: Mutex::new(None) }) }
     }
 
-    async fn apply_recorded_model(&self, client: &AcpClient, sid: &str) {
-        let want = self.a.cfg.model.trim();
-        if want.is_empty() {
-            return;
-        }
-        let (list, cur) = self.sh.models.lock().unwrap().clone();
-        if cur.as_deref() == Some(want) {
-            return;
-        }
-        if !list.iter().any(|m| m == want) {
-            (self.a.log)(format!("記下的模型 {want} 不在這個 agent 列出的可選模型裡，照預設跑"));
-            return;
-        }
-        match self.send_model(client, sid, want).await {
-            Ok(()) => {
-                self.sh.models.lock().unwrap().1 = Some(want.to_string());
-                (self.a.log)(format!("已套用記下的模型 {want}"));
-            }
-            Err(e) => (self.a.log)(format!("套用記下的模型 {want} 失敗，照預設跑：{}", e.message)),
-        }
-    }
-
-    fn keep_option(&self, o: ModelOption) {
-        *self.sh.models.lock().unwrap() = o.models();
-        *self.sh.model_option.lock().unwrap() = Some(o);
-    }
-
-    async fn send_model(&self, client: &AcpClient, sid: &str, model: &str) -> Result<(), RpcError> {
-        let option = self.sh.model_option.lock().unwrap().clone();
-        let Some((after, told)) = switch_model(client, option.as_ref(), sid, model).await? else { return Ok(()) };
-        self.keep_option(after);
-        asks::keep_asking(client, sid, &self.a.cfg, Some(&told)).await.inspect_err(|_| client.stop())
-    }
-
     fn classify(&self, e: &RpcError, ctx: &str) -> WorkerError {
         let client = self.sh.client.lock().unwrap().clone();
         let tail = client.as_ref().map(|c| c.stderr_tail().join(" | ")).unwrap_or_default();
@@ -144,9 +110,9 @@ impl Driver for AcpDriver {
             if sid.is_empty() {
                 return Err("工作者還沒有對話，稍後再試".into());
             }
-            self.send_model(&client, &sid, &model).await.map_err(|e| format!("工作者拒絕切換模型：{}", clip_chars(&e.message, 200)))?;
+            let told = self.send_model(&client, &sid, &model).await.map_err(|e| format!("工作者拒絕切換模型：{}", clip_chars(&e.message, 200)))?;
             self.sh.models.lock().unwrap().1 = Some(model);
-            Ok(())
+            self.recheck(&client, &sid, told.as_ref()).await.map_err(|e| e.message)
         })
     }
     fn touch(&self) {
@@ -258,14 +224,14 @@ impl Driver for AcpDriver {
                     resp = Some(r);
                 }
                 *self.sh.sid.lock().unwrap() = sid.clone();
-                asks::keep_asking(&client, &sid, &cfg, resp.as_ref()).await?;
+                asks::keep_asking(&client, &sid, &cfg, resp.as_ref(), &self.a.log).await?;
                 if let Some(m) = resp.as_ref().and_then(session_models) {
                     *self.sh.models.lock().unwrap() = m;
                 }
                 if let Some(o) = resp.as_ref().and_then(ModelOption::of) {
                     self.keep_option(o);
                 }
-                self.apply_recorded_model(&client, &sid).await;
+                self.apply_recorded_model(&client, &sid).await?;
                 Ok(())
             }
             .await;
@@ -282,13 +248,16 @@ impl Driver for AcpDriver {
         Box::pin(async move {
             let Some(client) = self.sh.client.lock().unwrap().clone().filter(|c| c.alive()) else { return Err(WorkerError::new("crash", "ACP agent 沒有在跑")) };
             let sid = self.session_id();
-            asks::before_turn(&client, &self.sh, &sid, &self.a.cfg).await.map_err(|e| self.classify(&e, ""))?;
             {
                 let mut d = self.sh.denied.lock().unwrap();
                 if d.is_some() {
                     return Err(WorkerError::new("agent", "上一輪還沒結束"));
                 }
                 *d = Some(vec![]);
+            }
+            if let Err(e) = asks::before_turn(&client, &self.sh, &sid, &self.a.cfg, &self.a.log).await {
+                self.sh.denied.lock().unwrap().take();
+                return Err(steps::violation_of(&self.sh).unwrap_or_else(|| self.classify(&e, "")));
             }
             let started = now_ms();
             self.touch();

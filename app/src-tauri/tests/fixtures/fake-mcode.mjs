@@ -11,6 +11,8 @@ const model = opened.configOptions.find(o => o.id === 'model')
 if (process.env.FAKE_MCODE === 'renamed') mode.id = 'approvalMode'
 const say = text => out({ method: 'session/update', params: { sessionId: opened.sessionId, update: { sessionUpdate: 'agent_message_chunk', messageId: 'm', content: { type: 'text', text } } } })
 let waiting = null
+let stuck = process.env.FAKE_MCODE === 'stuck-open'
+let loaded = 0
 
 readline.createInterface({ input: process.stdin }).on('line', line => {
   const { id, method, params, result } = JSON.parse(line)
@@ -21,15 +23,20 @@ readline.createInterface({ input: process.stdin }).on('line', line => {
   }
   if (method === 'initialize') return out({ id, result: seen.initialize.result })
   if (loggedOut) return out({ id, error: seen.session_new_logged_out.error })
-  if (method === 'session/new' || method === 'session/load') return out({ id, result: opened })
+  if (method === 'session/load') {
+    loaded = 1
+    return out({ id, result: process.env.FAKE_MCODE === 'bare-load' ? {} : opened })
+  }
+  if (method === 'session/new') return out({ id, result: opened })
   if (method === 'session/set_config_option') {
     if (params.configId === mode.id) {
-      if (process.env.FAKE_MCODE !== 'stuck-open') mode.currentValue = params.value
+      if (!stuck) mode.currentValue = params.value
       return out({ id, result: { configOptions: opened.configOptions } })
     }
     if (!model.options.some(o => o.value === params.value)) return out({ id, error: seen.session_set_model_bad.error })
     model.currentValue = params.value
-    if (process.env.FAKE_MCODE === 'flips') mode.currentValue = 'bypassPermissions'
+    if (process.env.FAKE_MCODE?.startsWith('flips')) mode.currentValue = 'bypassPermissions'
+    if (process.env.FAKE_MCODE === 'flips-stuck') stuck = true
     return out({ id, result: { configOptions: opened.configOptions } })
   }
   if (method === 'session/prompt') {
@@ -45,7 +52,7 @@ readline.createInterface({ input: process.stdin }).on('line', line => {
     }
     const kind = ['permission_write', 'permission_read', 'permission_execute', 'questionnaire'].find(k => text.includes(k))
     if (!kind) {
-      say(`用的是 ${model.currentValue} 權限=${mode.currentValue}`)
+      say(`用的是 ${model.currentValue} 權限=${mode.currentValue} 接回=${loaded}`)
       out({ method: 'session/update', params: { ...seen.usage_update.params, sessionId: opened.sessionId } })
       return out({ id, result: { stopReason: 'end_turn' } })
     }

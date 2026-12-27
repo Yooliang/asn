@@ -68,6 +68,24 @@ async fn mcode_1917_換型號後再核對一次權限設定() {
 }
 
 #[tokio::test]
+async fn mcode_1917_套用記下的型號後核對沒過_寄件人看得到原因() {
+    let mut h = eh(Some(json!([mini()])), &[("FAKE_MCODE", "flips-stuck")], "acp", &[]).await;
+    std::fs::write(h.work.path().join(engines::acp_models::MODELS_FILE), r#"{"version":1,"models":{"wid-小迷":"MiniMax-M3-thinking"}}"#).unwrap();
+    h.restart().await;
+    let got = asks(&mut h, 1, "one").await;
+    assert!(got.contains("改不過來，所以沒有讓它開始") && !got.contains("用的是"), "{got}");
+}
+
+#[tokio::test]
+async fn mcode_1917_接回時沒帶權限設定_改一次確認過就照常接回() {
+    let mut h = eh(Some(json!([mini()])), &[("FAKE_MCODE", "bare-load")], "acp", &[]).await;
+    asks(&mut h, 1, "one").await;
+    h.restart().await;
+    let got = asks(&mut h, 2, "two").await;
+    assert!(got.contains("權限=default 接回=1"), "{got}");
+}
+
+#[tokio::test]
 async fn mcode_1917_權限設定中途變了就停_閒著時變的下一封信前核對() {
     let mut h = eh(Some(json!([mini()])), &[], "acp", &[]).await;
     let got = asks(&mut h, 1, "做到一半改設定").await;
