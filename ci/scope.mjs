@@ -201,6 +201,7 @@ export const SQL_UI_READS = [
   'app/ui/lib/photo/doc-preview.mjs',
   'app/ui/lib/photo/photo-inline.mjs',
   'app/ui/lib/photo/photo.mjs',
+  'app/ui/lib/rooms/card-submit.mjs',
   'app/ui/lib/rooms/collab.mjs',
   'app/ui/lib/rooms/groups.mjs',
   'app/ui/lib/roster/projects-sync.mjs',
@@ -227,7 +228,7 @@ export const SQL_UI_READS = [
 ]
 
 export const SQL_READS = [
-  /^app\/test\/(helpers\/tmp-dir\.mjs|golden\/op-note-3163\.json)$/,
+  /^app\/test\/(helpers\/(tmp-dir|name-key-strip)\.mjs|golden\/op-note-3163\.json)$/,
   /^docs\/(通知種類|design\/USAGE-VENDORS)\.md$/,
   /^cloudflare\/relay-proxy\/worker\.js$/,
   /^release\/(asn_cli|github_release|migration_risk|site_record_platforms|tmp_dir)\.mjs$/,

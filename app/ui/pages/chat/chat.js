@@ -2,6 +2,7 @@ import { LineIcon } from '../../lib/chat/line-icons.mjs'
 import { blockContextMenu } from '../../lib/core/nomenu.mjs'
 import { guardBlankScreen } from '../../lib/core/blank-guard.mjs'
 import { guardImeKeys } from '../../lib/core/ime-keys.mjs'
+import { keepHandlersOnClockBack } from '../../lib/core/clock-back.mjs'
 import { ChatPane } from '../../lib/chat/chatpane.mjs'
 import { splitPane } from '../../lib/chat/split-chat.mjs'
 import { avatarSrc, selfAvatarSrc } from '../../lib/avatar/avatar.mjs'
@@ -49,7 +50,7 @@ const app = createApp({
   setup() {
     const snap = ref(null), log = ref([])
     const f = computed(() => snap.value?.friends.find(x => x.id === id) ?? null)
-    const gone = computed(() => goneText(id, snap.value !== null, snap.value?.signedIn, snap.value?.roomsRead))
+    const gone = computed(() => goneText(id, snap.value !== null, snap.value?.signedIn, snap.value?.roomsRead, snap.value?.roomsFail))
     const roster = computed(() => snap.value?.friends ?? [])
     if (id.startsWith('pending:')) watch(f, (now, was) => {
       if (now || !was) return
@@ -165,3 +166,4 @@ app.mount('#app')
 guardBlankScreen(document.getElementById('app'))
 blockContextMenu(document)
 guardImeKeys(window)
+keepHandlersOnClockBack(window)

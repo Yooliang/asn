@@ -6,6 +6,7 @@ import { visibleName } from '../partner/partner-name.mjs'
 import { friendId, isPartnerId } from '../partner-id.mjs'
 import { BAD_REQUEST_TEXT, OFFLINE_TEXT, hasCjk, isOffline, isSignedOut, msgOf } from '../notice/plain-errors.mjs'
 import { byName } from '../core/value.mjs'
+import { t } from '../i18n/t.mjs'
 
 export const SEED_DEFAULT = 40
 export const SEED_MAX = 50
@@ -20,12 +21,20 @@ export const MEMBER_REMOVE_TEXT = Object.freeze({
   web: '請在手機或電腦上操作',
   done: name => `已把${name}移出群組。`,
 })
+export const MEMBER_NOTE_TEXT = Object.freeze({
+  get button() { return t('groups.member_note_button') },
+  get save() { return t('groups.member_note_save') },
+  get cancel() { return t('login.other_no') },
+  web: MEMBER_REMOVE_TEXT.web,
+  done: name => t('groups.member_note_done', { name }),
+})
 const quoted = name => (name ? `「${name}」` : '')
 export const GROUP_MADE_TEXT = Object.freeze({
   create: (title, typed = title) => (title && title !== typed ? `群組已經用「${title}」建好了，沒有改成「${typed}」。要改名，打開後再改。` : `群組${quoted(title)}已經建好了，不用再建一次。`),
   join: name => (name ? `已經加入群組「${name}」了。` : '已經加入群組了。'),
   wait: '名單上還沒讀到它，讀到就會自動打開。',
   ready: '現在名單上有了。',
+  others: which => (which === 'none' ? t('group.made_no_picks') : t('group.made_other_picks')),
   open: '打開',
   close: '關閉',
   already: name => `剛才的群組${quoted(name)}已經建好了，名單上讀到就會出現，不用再建一次。`,
@@ -42,7 +51,7 @@ export const EXEC_CARDS_LABEL = '執行卡'
 export const INVITE_CARDS_HINT = '先帶你在「設定 > 協作」設的張數。有詢問卡就能問你的 AI，有執行卡就能請它動手；填 0 就是不能。對方已經有張數的話，這次的會加上去。'
 export const INVITE_CARDS_BLANK = '照你的預設'
 export const INVITE_CARDS_UNREAD = '目前讀不到你的預設張數；空著送出，就照你在「設定 > 協作」設的張數。'
-export const INVITE_SPENT = '這個邀請已經有人用了，或已經過期，撤銷不了。要請剛加入的人離開，到「成員與設定」移出。'
+export const INVITE_SPENT = '這個邀請已經有人用了，撤銷不了。要請剛加入的人離開，到「成員與設定」移出。'
 export const INVITE_CARDS_REFUSED = '卡片張數要是 0 以上、不超過卡片上限的整數，請改小一點再送。'
 export const INVITE_CONSENT_TEXT = '為了讓溝通更順暢，群組裡的 AI 回答別人的問題時，會使用各 AI 主人的訂閱額度，包括我的。我知道拿個人的 AI 訂閱服務別人，可能違反 AI 廠商的條款。'
 export const INVITE_CONSENT_NEEDED = '要先打開上面的同意，才能產生邀請連結。'
@@ -108,6 +117,7 @@ const ERR = {
   no_account: '請先登入 ASN 並建立帳號。',
   host_must_transfer: '你是主持人，群組裡還有其他真人，要先把他們移出群組，才能退出。',
   not_host_remove: '只有主持人可以把人移出群組。',
+  get not_inviter() { return t('groups.member_note_not_inviter') },
   already_decided: '這個請求已經處理過了。',
   expired: '這個請求已過期。',
   card_empty: CARD_EMPTY_TEXT,
@@ -359,6 +369,7 @@ export function createGroupApi(invoke) {
     inviteAccept: code => act('group_invite_accept', { code }),
     leave: room => act('group_leave', { room }),
     removeMember: (room, member) => act('group_member_remove', { room, member }),
+    updateMemberNote: (room, member, aiNote) => act('group_member_update', { room, member, ai_note: aiNote }),
     rename: (room, name) => act('group_rename', { room, name }),
     aiAdd: (room, keys) => act('group_ai_add', { room, keys }),
     aiRemove: (room, key) => act('group_ai_remove', { room, key }),
