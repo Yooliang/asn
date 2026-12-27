@@ -136,7 +136,7 @@ fn 連不上後台_本人照常進去_不是上次那位就不放行() {
 fn 改成自己的_重開時才清_只清這台存的訊息設定和舊金鑰_夥伴資料夾不動() {
     let (d, h) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
     let (d, h) = (d.path(), h.path());
-    for f in ["asn-chats.json", "asn-me.json", "asn-me.json.bad-1", "asn-onboard.json", "settings.json", "acct-taken.json", "device_key.bin", "device_known.json", "consent/a", "received/照片.jpg", "login.bin", "device_id", "voice.json", "stt/model.bin"] {
+    for f in ["asn-chats.json", "asn-me.json", "asn-me.json.bad-1", "asn-onboard.json", "settings.json", "acct-taken.json", "account-security.json", "device_key.bin", "device_known.json", "consent/a", "received/照片.jpg", "login.bin", "device_id", "voice.json", "stt/model.bin"] {
         put(d, f);
     }
     for f in ["old1.key", "new1.key", "other.key", "agents.json", "inbox/inbox.jsonl", "machine-old1/pending.json", "machine-old1/attachments/a.pdf", "machine-old1/workers/小傑/報告.md", "machine-new1/bridge.log"] {

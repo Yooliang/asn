@@ -17,6 +17,7 @@ on:
       - 'supabase/test/**'
       - 'supabase/tools/**'
       - 'ci/run-root-tests.mjs'
+      - 'supabase/functions/_shared/account_security_start.json'
       - 'supabase/functions/_shared/action_retry.json'
       - 'supabase/functions/_shared/asn_presence.ts'
       - 'supabase/functions/_shared/card_quota.ts'

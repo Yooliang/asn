@@ -295,10 +295,13 @@ pub async fn auth_unlock(auth: State<'_, AuthState>) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || store.unlock()).await.map_err(|e| e.to_string())?
 }
 
+pub fn account_changed(data_dir: &Path) -> Result<(), String> { crate::settings::account_security::forget(data_dir) }
+
 #[tauri::command]
 pub async fn auth_login(app: State<'_, App>, auth: State<'_, AuthState>, handle: AppHandle, provider: String) -> Result<AuthStatus, String> {
     let c = ctx()?;
     let st = auth.login(&c.client, &c.auth_base(), &c.anon, &provider, |u| crate::open_in_browser(&handle, u).or_else(|_| handle.emit("auth-login-url", u).map_err(|e| e.to_string()))).await?;
+    account_changed(&app.data_dir)?;
     crate::clear_attach_cache(&handle);
     let avatar = match auth.session_avatar_url() {
         Some(u) => crate::lastlogin::fetch_avatar(&c.client, &u).await,
@@ -356,6 +359,7 @@ pub async fn auth_logout(app: State<'_, App>, auth: State<'_, AuthState>, handle
     }
     auth.sign_out()?;
     crate::clear_attach_cache(&handle);
+    account_changed(&app.data_dir)?;
     if stop == Some(true) {
         stop_soon(&app, handle);
     } else {

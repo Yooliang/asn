@@ -7,6 +7,7 @@ import { isReservedSender } from "./reserved_sender.ts";
 import { CONTROL_CHARS } from "./control_chars.ts";
 import { NODE_ID_RE, UUID_RE as UUID } from "./id_format.ts";
 import { WEB_IDLE_OPTIONS } from "./web_idle.ts";
+import { type AccountSecurity, accountSecurity, securityPatch } from "./account_security.ts";
 
 export const ACCOUNT_ACTIONS = new Set(["account_bootstrap", "node_create", "node_claim", "node_update_request", "node_update_status", "node_setup_request", "node_setup_status", "node_setup_code_fetch", "node_device_key", "cloud_node_create", "cloud_node_list", "cloud_node_revoke", "cloud_node_rename", "account_name", "account_settings", "account_device_prefs", "account_chat_pins", "account_projects", "account_notice_prefs"]);
 
@@ -253,7 +254,12 @@ export async function handleAccountAction(
       if (typeof o.other_account_auto !== "boolean") return { status: 400, body: { error: "bad_request" } };
       auto = o.other_account_auto;
     }
-    const { data, error } = await deps.rpc("asn_account_settings", { p_user: user.id, p_ai_wake_limit: limit, ...(auto === null ? {} : { p_other_account_auto: auto }) });
+    let security: Partial<AccountSecurity> | null = null;
+    if (o.security !== undefined && o.security !== null) {
+      security = securityPatch(o.security);
+      if (!security) return { status: 400, body: { error: "bad_request" } };
+    }
+    const { data, error } = await deps.rpc("asn_account_settings", { p_user: user.id, p_ai_wake_limit: limit, ...(auto === null ? {} : { p_other_account_auto: auto }), ...(security === null ? {} : { p_security: security }) });
     if (error) { console.error("account_settings", error); return { status: 500, body: { error: "internal" } }; }
     const d = data as Record<string, unknown>;
     if (typeof d?.error === "string") return mapError(d.error);
@@ -262,7 +268,8 @@ export async function handleAccountAction(
     if (idle.error && idleMinutes === null) console.error("account_settings web_idle read", idle.error);
     const idleData = idle.error ? null : (idle.data as Record<string, unknown> | null);
     if (typeof idleData?.error === "string") return mapError(idleData.error);
-    return { status: 200, body: { ai_wake_limit: d.ai_wake_limit, ...(typeof d.other_account_auto === "boolean" ? { other_account_auto: d.other_account_auto } : {}), ...(typeof idleData?.web_idle_minutes === "number" ? { web_idle_minutes: idleData.web_idle_minutes } : {}) } };
+    const stored = accountSecurity(d.security);
+    return { status: 200, body: { ai_wake_limit: d.ai_wake_limit, ...(typeof d.other_account_auto === "boolean" ? { other_account_auto: d.other_account_auto } : {}), ...(typeof idleData?.web_idle_minutes === "number" ? { web_idle_minutes: idleData.web_idle_minutes } : {}), ...(stored ? { security: stored } : {}) } };
   }
 
   if (action === "account_device_prefs") {

@@ -22,6 +22,14 @@
   "login.other_title": "{device}是別的帳號的",
   "login.other_yes": "刪掉，改成我的",
   "login.welcome": "歡迎使用 ASN",
+  "settings.security_limits_head": "開新夥伴的資料夾與次數",
+  "settings.security_not_saved": "安全性沒有存成功：{why}",
+  "settings.security_photo_head": "傳照片",
+  "settings.security_photo_location": "傳圖時保留位置",
+  "settings.security_photo_location_note": "打開後，你傳出的照片會保留拍攝地點，收到的人和 AI 都看得出照片在哪裡拍的。關掉時照片照樣傳出，只是先拿掉拍攝地點。改一次，你所有的設備都照這個做。有些手機選照片時就會先拿掉拍攝地點，這種照片打開了也不會有。",
+  "settings.security_remote_launch_note": "打開後，你自己的其他設備（手機、別台電腦）可以替你的電腦開新夥伴、看畫面。改一次，同一個帳號、已更新到新版 ASN 的電腦都照這個做。",
+  "settings.security_save_failed": "這項設定沒有存成，請稍後再試。",
+  "settings.security_unread": "這項設定暫時讀不到，請稍後再試。",
   "update.available_closed": "有新版 {version}，按「立即檢查」就會再出現「更新」",
   "update.failed_closed": "上次更新失敗，按「立即檢查」再試一次"
 }
