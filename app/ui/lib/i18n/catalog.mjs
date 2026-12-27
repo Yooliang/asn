@@ -116,6 +116,10 @@ export const CATALOG = {
   "subagents.none_pi": { "zh-Hant": "沒有看到 pi 用 subagent 工具開的子代理", "en": "No subagents started with pi's subagent tool" },
   "takeover.codex_closes": { "zh-Hant": "會關掉原本的 Codex 視窗，原本的終端機留著。", "en": "The original Codex window will be closed. Its terminal stays open." },
   "takeover.codex_options": { "zh-Hant": "原本視窗自己加的權限和其他啟動選項帶不過來，會照這台電腦的 Codex 啟動設定開。", "en": "Permissions and other options you added to that window are not carried over. It reopens with this computer's Codex launch settings." },
+  "tool_install.npm_confirm_install": { "zh-Hant": "要在這台電腦安裝 {tool} 嗎？ASN 會先核對 npm 的登記簽章，通過才用這台電腦的 npm 安裝；裝好後會開一個終端機視窗讓你登入。", "en": "Install {tool} on this computer? ASN checks the npm registry signature first and installs with this computer's npm only if it passes. A terminal window then opens for you to sign in." },
+  "tool_install.npm_confirm_update": { "zh-Hant": "要把這台電腦的 {tool} 更新到最新版嗎？ASN 會先核對 npm 的登記簽章，通過才用這台電腦的 npm 更新；完成後若還沒登入（或查不到登入狀態），會開一個終端機視窗讓你登入。", "en": "Update {tool} on this computer to the latest version? ASN checks the npm registry signature first and updates with this computer's npm only if it passes. If you are not signed in, or that can't be checked, a terminal window then opens for you to sign in." },
+  "tool_install.npm_running_install": { "zh-Hant": "正在安裝 {tool}，請稍候…", "en": "Installing {tool}, please wait…" },
+  "tool_install.npm_running_update": { "zh-Hant": "正在更新 {tool}，請稍候…", "en": "Updating {tool}, please wait…" },
   "update.available_closed": { "zh-Hant": "有新版 {version}，按「立即檢查」就會再出現「更新」", "en": "Version {version} is available. Choose \"Check now\" to show \"Update\" again." },
   "update.failed_closed": { "zh-Hant": "上次更新失敗，按「立即檢查」再試一次", "en": "The last update failed. Choose \"Check now\" to try again." },
 }

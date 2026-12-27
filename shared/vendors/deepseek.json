@@ -10,8 +10,8 @@
           "why": "看得出有沒有裝、是不是最新版；它沒有查登入狀態的指令"
         },
         "install": {
-          "status": "todo",
-          "why": "官方程式 DeepSeek Harness（dsh）還是預覽版，一鍵安裝還沒寫"
+          "status": "partial",
+          "why": "用這台電腦的 npm 裝，先核對 npm 的登記簽章；在 Linux 裝過真的。按鈕還沒開放，也沒在 Windows 試過"
         },
         "login": {
           "status": "partial",

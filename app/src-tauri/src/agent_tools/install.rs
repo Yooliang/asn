@@ -1,8 +1,4 @@
 //! 使用者明確按下安裝後，才呼叫安裝流程；成功後可選擇開啟「登入用」終端機（不是一般啟動捷徑）。
-//!
-//! #933：ASN **不執行任何下載來的腳本**（不 `irm 網址 | iex`、不 `curl | sh`、不 `npm install -g`）。
-//! 能一鍵安裝的只有清單標 `verified` 的工具，走 `agent_setup` 裡「下載、比對雜湊、驗數位簽章，通過才執行」的流程；
-//! 其他一律回「請到官網安裝」，不啟動任何子程序。新增一家要先在 `agent_setup` 寫好驗證式安裝，再把清單改成 `verified`。
 
 use super::catalog::{tool, InstallKind, ToolDef};
 use super::detect::binary_on_path;
@@ -67,8 +63,10 @@ pub fn install_tool(tool_id: &str, open_login_after: bool) -> InstallResult {
             message: "不認得這個工具代號".into(),
             opened_login: false,
             login_manual: false,
+            plain: true,
         };
     };
+    let plain = def.install == InstallKind::Npm;
     let was_installed = binary_on_path(&def.binary);
     let msg = match run_install(def) {
         Ok(m) => m,
@@ -78,6 +76,7 @@ pub fn install_tool(tool_id: &str, open_login_after: bool) -> InstallResult {
                 message: e,
                 opened_login: false,
                 login_manual: false,
+                plain,
             };
         }
     };
@@ -95,6 +94,7 @@ pub fn install_tool(tool_id: &str, open_login_after: bool) -> InstallResult {
         message: format!("{msg}{tail}"),
         opened_login: opened,
         login_manual,
+        plain,
     }
 }
 
@@ -119,7 +119,17 @@ fn run_install(def: &ToolDef) -> Result<String, String> {
     match def.install {
         InstallKind::Manual => Err(manual_text(def)),
         InstallKind::Verified => run_verified(def),
+        InstallKind::Npm => run_npm(def),
     }
+}
+
+fn run_npm(def: &ToolDef) -> Result<String, String> {
+    use crate::agent_setup::npm_install;
+    let npm = npm_install::of(&def.id).ok_or_else(|| manual_text(def))?;
+    npm_install::install_here(&def.label, &def.binary, npm).map_err(|e| {
+        elog!("[ASN] {} 沒有安裝成功：{}", def.label, e.raw);
+        e.shown
+    })
 }
 
 /// 驗證式安裝的分派：只認寫好流程的工具，其餘就算清單標了 `verified` 也不裝（清單是資料，流程才是把關）
@@ -243,7 +253,7 @@ mod tests {
 
     #[test]
     fn 請使用者到官網的工具_不安裝也不開登入() {
-        for id in ["codex", "agy", "grok", "dsh", "pi", "mcode"] {
+        for id in super::super::catalog::tools().iter().filter(|t| t.install == InstallKind::Manual).map(|t| t.id.as_str()) {
             let r = install_tool(id, true);
             assert!(!r.ok, "{id} 不能由 ASN 安裝");
             assert!(!r.opened_login, "{id} 沒裝成就不開登入終端機");
@@ -269,6 +279,8 @@ mod tests {
 
     /// 一行程式碼像不像「把下載來的腳本直接執行」或 npm 全域安裝；像的話回原因。
     /// 比對字串用拼接組出來，免得守衛自己被自己抓到；只認真正會執行的寫法，不抓 `confirm `、閉包 `|_| sh` 這類巧合
+    const NPM_GLOBAL: &str = "npm 全域安裝";
+
     fn suspicious(line: &str) -> Option<&'static str> {
         let low = line.to_ascii_lowercase();
         let has = |a: &str, b: &str| low.contains(&[a, b].concat());
@@ -288,9 +300,16 @@ mod tests {
             return Some("下載後管線交給 shell");
         }
         if has("\"install\", ", "\"-g\"") || has("\"i\", ", "\"-g\"") {
-            return Some("npm 全域安裝");
+            return Some(NPM_GLOBAL);
         }
         None
+    }
+
+    #[test]
+    fn 清單標了_npm_但套件表沒有的_也不裝() {
+        let mut fake = tool("codex").unwrap().clone();
+        fake.install = InstallKind::Npm;
+        assert!(run_install(&fake).unwrap_err().contains("請到官網"));
     }
 
     #[test]
@@ -339,10 +358,11 @@ mod tests {
 
     /// 守衛（#933 PR-1）：整個 Rust 程式碼裡不能再有「把下載來的腳本直接執行」或 npm 全域安裝。只看程式碼行（略過 `//` 開頭的註解行）
     #[test]
-    fn 原始碼裡沒有執行下載腳本或_npm_全域安裝() {
+    fn 原始碼裡沒有執行下載腳本_npm_全域安裝只有共用那一份() {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
         let mut stack = vec![root];
         let mut hits = vec![];
+        let npm_home = "agent_setup/npm_install.rs";
         let mut files = 0;
         while let Some(dir) = stack.pop() {
             for e in std::fs::read_dir(&dir).unwrap() {
@@ -364,13 +384,13 @@ mod tests {
                     if line.trim_start().starts_with("//") {
                         continue;
                     }
-                    if let Some(why) = suspicious(line) {
+                    if let Some(why) = suspicious(line).filter(|why| !(p.ends_with(npm_home) && *why == NPM_GLOBAL)) {
                         hits.push(format!("{}:{}：{why}", p.display(), n + 1));
                     }
                 }
             }
         }
         assert!(files > 50, "守衛沒讀到程式碼（{files} 個檔）");
-        assert!(hits.is_empty(), "不能執行下載來的腳本或 npm 全域安裝：\n{}", hits.join("\n"));
+        assert!(hits.is_empty(), "不能執行下載來的腳本；npm 全域安裝只能寫在 npm_install.rs：\n{}", hits.join("\n"));
     }
 }

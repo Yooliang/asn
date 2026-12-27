@@ -31,17 +31,20 @@ fn checked_at() -> String {
 
 fn row(def: &catalog::ToolDef) -> ToolDetectRow {
     let binary_found = binary_on_path(&def.binary);
-    // 只有寫好「驗過再執行」流程的工具、而且在 Windows 上，才算能由 ASN 安裝（#933：不執行下載來的腳本）
-    let install_available = def.install == InstallKind::Verified && cfg!(windows);
+    let install_available = match def.install {
+        InstallKind::Manual => false,
+        InstallKind::Verified => cfg!(windows),
+        InstallKind::Npm => crate::agent_setup::npm_install::ready(),
+    };
     let login_available = binary_found && !def.login_argv.is_empty();
     ToolDetectRow {
         id: def.id.clone(),
         label: def.label.clone(),
         binary_found,
         install_available,
+        install_kind: def.install.name().into(),
         login_available,
-        // 這台不能由 ASN 安裝（例如非 Windows 上的 Claude）就不顯示「ASN 會下載、驗證後安裝」那段，改成請使用者到官網
-        install_blurb: if install_available || def.install == InstallKind::Manual { def.install_blurb.clone() } else { install::manual_text(def) },
+        install_blurb: if install_available || def.install != InstallKind::Verified { def.install_blurb.clone() } else { install::manual_text(def) },
         login_blurb: def.login_blurb.clone(),
         version: String::new(),
     }
@@ -165,9 +168,10 @@ mod tests {
     }
 
     #[test]
-    fn 能安裝的只有_windows_上的_claude() {
+    fn 能安裝的是_windows_上的_claude_和有_npm_的電腦上走_npm_的工具() {
+        let npm = crate::agent_setup::npm_install::ready();
         for def in tools() {
-            let want = cfg!(windows) && def.id == "claude";
+            let want = if def.id == "claude" { cfg!(windows) } else { npm && matches!(def.id.as_str(), "pi" | "dsh") };
             assert_eq!(row(def).install_available, want, "{}", def.id);
         }
     }
@@ -176,7 +180,7 @@ mod tests {
     fn 不能由_asn_安裝時_說明不提下載驗證_改請使用者到官網() {
         for def in tools() {
             let r = row(def);
-            if r.install_available {
+            if r.install_available && def.install == InstallKind::Verified {
                 assert!(r.install_blurb.contains("驗過數位簽章"), "{}：{}", def.id, r.install_blurb);
             } else {
                 assert!(r.install_blurb.contains("官網"), "{}：{}", def.id, r.install_blurb);

@@ -1,7 +1,6 @@
 use super::{compare_versions, VersionState};
-use crate::agent_setup::{net::Fetch, npm_latest, verified_install::valid_version};
+use crate::agent_setup::{net::Fetch, npm_install::DSH_PACKAGE, npm_latest, verified_install::valid_version};
 
-const DSH_PACKAGE: &str = "@deepseek-ai/dsh";
 const STAGES: [&str; 3] = ["alpha", "beta", "rc"];
 
 type Order = ([u64; 3], usize, u64);

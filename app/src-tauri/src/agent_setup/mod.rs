@@ -12,6 +12,7 @@ pub mod device_remote;
 pub mod link;
 pub mod login;
 pub mod net;
+pub mod npm_install;
 pub mod npm_latest;
 pub mod phone;
 pub mod pi_version;

@@ -117,7 +117,7 @@ fn verify_then_run(d: &Deps, guard: &File, path: &Path, want_sum: &str, version:
 }
 
 /// 安裝記錄放在 ASN 自己的資料夾（和下載暫存同一層）：`setup\install.log`
-fn record_dir() -> PathBuf {
+pub fn record_dir() -> PathBuf {
     crate::identity::relay_home().join("setup")
 }
 
