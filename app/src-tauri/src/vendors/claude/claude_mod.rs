@@ -398,13 +398,8 @@ pub fn plugin_cache_root(home: &Path) -> PathBuf {
     home.join(".claude").join("plugins").join("cache").join(MARKETPLACE).join("asn")
 }
 
-/// 安裝資料夾裡的外掛資料夾（執行檔旁邊的 claude-mod）
-pub fn bundled_dir() -> Option<PathBuf> {
-    Some(std::env::current_exe().ok()?.parent()?.join("claude-mod"))
-}
-
 pub fn run_real(data_dir: &Path, again: bool) -> Outcome {
-    let Some(mod_dir) = bundled_dir() else { return Outcome::Failed("找不到安裝資料夾".into()) };
+    let Some(mod_dir) = crate::bundled::dir("claude-mod") else { return Outcome::Failed("找不到安裝資料夾".into()) };
     let runner = RealRunner { env: crate::launch::config::child_env(), timeout: CMD_TIMEOUT };
     let home = crate::identity::home_dir();
     let extra = [home.join(".local").join("bin")];

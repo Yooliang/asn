@@ -95,7 +95,7 @@ test('關掉「有新版」之後去更新又失敗：失敗的橫幅照樣出�
 test('設定的更新頁：橫幅關掉了就不叫人去按名單上方的按鈕', () => {
   const info = { version: '9.9.9' }
   assert.match(updateStatus({ phase: 'available', info }).head, /名單上方的「更新」/)
-  assert.match(updateStatus({ phase: 'available', info, hidden: true }).head, /按「立即檢查」/)
+  assert.match(updateStatus({ phase: 'available', info, hidden: true }).head, /9\.9\.9，按「立即檢查」/)
   assert.doesNotMatch(updateStatus({ phase: 'available', info, hidden: true }).head, /名單上方/)
   assert.match(updateStatus({ phase: 'failed' }).head, /「重試」/)
   assert.doesNotMatch(updateStatus({ phase: 'failed', hidden: true }).head, /名單上方/)

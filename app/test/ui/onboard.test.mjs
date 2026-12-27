@@ -52,7 +52,6 @@ test('進度小字：只有一步不顯示', () => {
 
 test('planOnboarding：沒登入不引導；旗標已設不問後台；不用引導時順手設旗標；取不到帳號資料不擋也不設旗標', async () => {
   const signed = async () => ({ signed_in: true })
-  // 沒登入（暫時不登入）
   let asked = 0
   const f0 = memFlag(null)
   assert.deepEqual((await planOnboarding({ store: f0, status: async () => ({ signed_in: false }), accountInfo: async () => { asked++ }, startup: {} })).steps, [])
