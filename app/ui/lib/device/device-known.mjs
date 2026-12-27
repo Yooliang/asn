@@ -68,8 +68,7 @@ export function sameNameLabels(nodeNames, { friends = [], nodeKinds = null, remo
   const names = {}
   for (const f of friends ?? []) if (f?.node && f.device) names[f.node] ??= f.device
   Object.assign(names, nodeNames)
-  const listed = Object.keys(nodeNames ?? {}).length > 0
-  const inUse = n => (!listed || n in nodeNames) && (n === selfNode || !(removed ?? []).includes(n))
+  const inUse = n => n in (nodeNames ?? {}) && (n === selfNode || !(removed ?? []).includes(n))
   const nodes = Object.keys(names).filter(n => !isWebNode(n, nodeKinds) && displayDeviceName(names[n]))
   const byName = new Map()
   for (const n of nodes) byName.set(displayDeviceName(names[n]), [...(byName.get(displayDeviceName(names[n])) ?? []), n])
