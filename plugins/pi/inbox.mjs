@@ -252,7 +252,6 @@ export const RESPONSIVE_NOTE = '你是 ASN 的聊天對象：耗時的工作（�
 const LEGACY_RESPONSIVE_NOTES = ['你是 ASN 的聊天對象：耗時的工作（建置、全套測試、等 CI／審查／部署）交給子代理或背景做，自己只做輕的事、隨時能回信；不要在前景空等超過 2 分鐘。要問人時用寄信，不要用會跳選項框的工具（AskUserQuestion）；框沒人按時你會卡住，信也收不到。', '你是 ASN 的聊天對象：耗時的工作（建置、全套測試、等 CI／審查／部署）交給子代理或背景做，自己只做輕的事、隨時能回信；不要在前景空等超過 2 分鐘。要請擁有者決定時可以用選項框（電腦與手機都會顯示；沒人按時你會一直停在那一步），問其他夥伴請用寄信。']
 // 整行等於那句才算橋寫的：內文裡寫的同一句，橋轉交前已在行首加上「（內文）」，不會整行相等
 const hasResponsiveNote = text => text.split('\n').some(l => { const s = l.endsWith('\r') ? l.slice(0, -1) : l; return s === RESPONSIVE_NOTE || LEGACY_RESPONSIVE_NOTES.includes(s) })
-// 行首是【要回信】才算橋寫的要回信指示：內文（個人信與群組信，#499）裡手打的，橋已在行首加「（內文）」，不能因此省掉編號說明
 const hasReplyLine = text => text.split('\n').some(l => l.startsWith('【要回信】'))
 
 const hasTips = text => text.split('\n').some(l => l.startsWith('[ASN 提示 固定]'))
