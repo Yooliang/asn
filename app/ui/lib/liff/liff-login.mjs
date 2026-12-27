@@ -5,6 +5,7 @@ import { WEB_DEVICE_HEADER } from '../web/web-backend.mjs'
 import { visibleName } from '../partner/partner-name.mjs'
 import { sessionStore } from '../settings/local-prefs.mjs'
 import { liffStatePath } from './liff-route.mjs'
+import { browserPage } from '../../shells/web-page.mjs'
 
 export const LIFF_LOGIN_ACTION = 'liff_login'
 export const LIFF_PREVIEW_ACTION = 'liff_invite_preview'
@@ -32,7 +33,7 @@ export const canRetry = reason => LIFF_RETRY_REASONS.includes(reason)
 const reasonOf = status => (status === 408 || status === 429 || status >= 500 ? 'busy' : status === 0 ? 'offline' : 'unusable')
 const SDK_UNKNOWN = 'UNKNOWN'
 const SDK_TOKEN_REFUSED = 'INVALID_ID_TOKEN'
-const pageLand = () => { const { location, history } = globalThis; history.replaceState(null, '', liffStatePath(location.search) ?? location.pathname) }
+const pageLand = () => { const page = browserPage(); page.clean(liffStatePath(page.search()) ?? undefined) }
 const initReason = e => (e?.name === 'TypeError' ? 'offline' : e?.code === SDK_UNKNOWN ? 'busy' : reasonOf(Number(e?.code)))
 
 export function createLiffLogin({ sdk, liffId, base, session, fetchFn = (...a) => globalThis.fetch(...a), now = () => Date.now(), reload = () => globalThis.location.reload(), here = () => globalThis.location.origin + globalThis.location.pathname, land = pageLand, trips = sessionStore(), log = console.warn, share = createLiffShare({ log }) }) {
