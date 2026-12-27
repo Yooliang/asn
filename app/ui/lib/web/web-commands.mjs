@@ -55,7 +55,7 @@ export const WEB_BACKEND_COMMANDS = Object.freeze({
 export const WEB_SUPPORTED_COMMANDS = Object.freeze([...WEB_LOCAL_COMMANDS, ...Object.keys(WEB_BACKEND_COMMANDS), ...WEB_CUSTOM_COMMANDS])
 
 export const WEB_UNSUPPORTED_COMMANDS = Object.freeze([
-  'acct_remote_allow_get', 'acct_remote_allow_set', 'acct_remote_apply', 'acct_remote_decline', 'acct_remote_pending', 'acct_remote_report', 'ads_fetch', 'agent_models',
+  'acct_local_quota', 'acct_remote_allow_get', 'acct_remote_allow_set', 'acct_remote_apply', 'acct_remote_decline', 'acct_remote_pending', 'acct_remote_report', 'ads_fetch', 'agent_models',
   'agent_setup_cancel', 'agent_setup_plan', 'agent_setup_remote_allow_get', 'agent_setup_remote_allow_set', 'agent_setup_start', 'ai_cli_detect', 'ai_cli_install',
   'ai_cli_login', 'ai_cli_status', 'android_acct_cancel', 'android_acct_list', 'android_acct_roster', 'android_acct_status', 'android_acct_switch', 'android_known_answer',
   'android_known_challenge', 'android_known_confirm', 'android_known_forget', 'android_known_list', 'android_known_restore', 'android_known_token',
@@ -80,7 +80,7 @@ export const WEB_UNSUPPORTED_COMMANDS = Object.freeze([
   'relay_launch', 'relay_launch_cancel', 'relay_launchers', 'relay_log_paths', 'relay_partner_archive', 'relay_partner_op',
   'relay_partner_ops', 'relay_partner_usage_since', 'relay_set_avatar',
   'secret_req_pending', 'secret_req_reply', 'self_window_default', 'self_window_register', 'set_close_to_tray', 'set_foreground', 'set_frame', 'set_now_playing',
-  'set_presence', 'set_tray_unread', 'setup_device_cancel', 'setup_device_fetch', 'setup_device_request', 'setup_node_key_fetch', 'setup_node_pair_clear',
+  'set_presence', 'set_tray_notes', 'set_tray_unread', 'setup_device_cancel', 'setup_device_fetch', 'setup_device_request', 'setup_node_key_fetch', 'setup_node_pair_clear',
   'setup_node_state', 'setup_progress_snapshot', 'setup_remote_request', 'setup_remote_status', 'shake', 'shareFile', 'shot_begin', 'shot_cancel', 'shot_focus',
   'shot_frontend_log', 'shot_image', 'shot_pick', 'shot_ready', 'shot_supported', 'show_main', 'show_toast', 'stt_cancel',
   'stt_install', 'stt_status', 'stt_transcribe', 'ui_scale_apply', 'ui_scale_set', 'ui_scale_step', 'subagents_query', 'take_shot', 'task_manager_list', 'task_manager_restart_asn', 'task_manager_restart_mux',

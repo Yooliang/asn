@@ -3,10 +3,7 @@ import { engineLabel } from '../roster/tabs.mjs'
 import { rosterQuota } from './account-roster.mjs'
 import { ringLevel } from './quota-ring.mjs'
 
-const windowText = b => {
-  const low = Boolean(b.reset) && ringLevel(b.pct) !== 'ok'
-  return t(low ? 'tray.quota_low' : 'tray.quota_window', { name: b.label, pct: b.pct, reset: b.reset })
-}
+const windowText = ({ label: name, pct, reset }) => (reset && ringLevel(pct) !== 'ok' ? t('tray.quota_low', { name, pct, reset }) : t('tray.quota_window', { name, pct }))
 
 export function trayQuotaLines(rows, now = Date.now()) {
   return (Array.isArray(rows) ? rows : []).filter(r => r?.current === true && r.vendor).flatMap(r => {
