@@ -70,7 +70,7 @@
 - **pi** ＝ Mario Zechner 的 coding agent（原 `badlogic/pi-mono`，2026-05 移到 Earendil Works，套件名 `@earendil-works/pi-coding-agent`，MIT，Node ≥ 22.19，Windows 可用）。官方 [GitHub](https://github.com/earendil-works/pi)。預設只有 read／bash／edit／write 四個工具，靠擴充、skills、prompt 範本、套件客製。
 - **它自己是 agent，不是包裝器**：內建多家模型的統一 API（Pi AI），自己跑工具迴圈。登入方式（本機文件 `docs/providers.md`）：訂閱 OAuth（ChatGPT Plus/Pro＝Codex、Claude Pro/Max、GitHub Copilot、**xAI Grok／X 訂閱**、OpenRouter）、30 幾家的 API 金鑰環境變數、`auth.json`、雲端環境登入。**沒有偵測其他 CLI 或其憑證的功能。**
 - 注意帳務：文件寫明 Claude Pro/Max 在 pi 這類第三方 harness 用的是「extra usage」，**按 token 另計，不扣 Claude 方案額度**。
-- Google 的 Gemini 訂閱（agy 的登入）**不在 pi 的訂閱清單**；Google 官方也說不准把 agy 的憑證抽出來給別的程式用（見第 3 節），所以 pi 解不了 Gemini 的訂閱用法（要用 `GEMINI_API_KEY` 另計費）。
+- Gemini 有兩條路（2026-12-27 在 pi 1.12.0 實際列過提供者）：`google-ai-ultra` 是 Google AI Ultra 訂閱登入（pi 1.9.0 起，每 7 天要重新登入，額度每月一份、和 agy 的額度分開）；`google` 是 `GEMINI_API_KEY`，照用量計費。agy 的登入仍然不能拿給 pi 用：Google 官方不准把 agy 的憑證抽出來給別的程式（見第 3 節）。
 - **外部入口（回答「pi 開的視窗傳得進去嗎」）**：
   - `pi --mode rpc`：stdin／stdout 一行一則 JSON，指令有 `prompt`、`steer`、`follow_up`、`abort`、`get_state`、`get_last_assistant_text`、`new_session`、`switch_session`…，事件有 `agent_end`、`agent_settled`。**實測**：在 `irori-probe` 資料夾用白名單環境啟動，`get_state` 立即回傳（含 `sessionName`、`isStreaming`）。但這是「Irori 啟動的 pi 行程」，文件沒有附著到使用者已開的互動 pi 的方式（[rpc.md](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/rpc.md)）。
   - `--mode json`（單次事件流）、TypeScript SDK、ACP 轉接器（社群 `pi-acp`，登錄表有）。

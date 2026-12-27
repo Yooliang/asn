@@ -639,7 +639,7 @@ async fn 開夥伴開出的_gemini_預設放行_重開與換班接手後仍放�
     let s = wait_spawns(&rec, 2).await;
     assert_eq!((s[1].write, s[1].exec, s[1].full, s[1].flag, s[1].read_only_preamble), (true, true, true, true, false), "重開：{s:?}");
     assert_eq!(admin.info("小雙").unwrap()["permissions"]["execute"], "allow", "詳情也要顯示放行");
-    retry(|| admin.handover("小雙", "")).await;
+    retry(|| admin.new_chat("小雙", "")).await;
     let s = wait_spawns(&rec, 3).await;
     assert_eq!((s[2].write, s[2].exec, s[2].full, s[2].flag, s[2].read_only_preamble), (true, true, true, true, false), "換班接手：{s:?}");
     eng.stop();

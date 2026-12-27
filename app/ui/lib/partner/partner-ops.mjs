@@ -6,16 +6,20 @@ import { DETAIL_TEXT } from './partner-status.mjs'
 import { sameAsCurrentName } from '../partner-id.mjs'
 import { BAD_REQUEST_TEXT, OFFLINE_TEXT, hasCjk, isOffline, isSignedOut, msgOf } from '../notice/plain-errors.mjs'
 import { formatTokenCount } from '../usage/usage-format.mjs'
+import { USAGE_TEXT } from '../usage/usage-model.mjs'
 import { displayDeviceName } from '../device/device-known.mjs'
 import { isValidModelId } from '../launch/model-id.mjs'
 import { t } from '../i18n/t.mjs'
 import { compareVersion, deviceAsn } from '../device/presence.mjs'
+import { codexManageOn } from '../core/flags.mjs'
 
-export const OPS = ['info', 'rename', 'model', 'close', 'handover', 'resume', 'restart', 'remove']
+export const INTERRUPT_OP = 'interrupt'
+export const NEW_CHAT_OP = 'new_chat'
+export const OPS = ['info', 'rename', 'model', 'close', 'handover', 'resume', 'restart', 'remove', 'interrupt', 'new_chat']
 export const ONLINE_OPS = ['info', 'rename', 'model', 'close', 'handover']
-export const ACP_OPS = ['info', 'rename', 'model', 'close', 'restart', 'handover']
+export const ACP_OPS = ['info', 'rename', 'model', 'close', 'restart', 'handover', 'interrupt', 'new_chat']
 export const ACP_STOPPED_OPS = ['info', 'restart']
-export const OP_LABEL = { info: '詳情', rename: '改名', model: '切換模型', close: '關閉視窗', handover: '換班接手', resume: '喚醒', restart: '重開' }
+export const OP_LABEL = { info: '詳情', rename: '改名', model: '切換模型', close: '關閉視窗', handover: '換班接手', resume: '喚醒', restart: '重開', get [INTERRUPT_OP]() { return t('partner.interrupt') }, get [NEW_CHAT_OP]() { return t('partner.new_chat') } }
 export const NOTE_MAX = 1000
 export const OP_TEXT = Object.freeze({ unknownOp: '不認得這個操作', noteTooLong: `補充的話最多 ${NOTE_MAX} 字` })
 export const OP_PROGRESS_TEXT = Object.freeze({
@@ -54,6 +58,10 @@ export const REASON = {
   otherEngine: '這位夥伴用的引擎尚未實機驗證，暫不開放從這裡管理視窗',
   alreadyOnline: '這個視窗在線上，不需要喚醒',
   restartOnlyAcp: '「重開」只用在 ASN 內建通道的工作者；一般視窗請用「換班接手」',
+  get notWorking() { return t('partner.interrupt_idle') },
+  get claudeInterrupt() { return t('partner.interrupt_claude') },
+  get piInterrupt() { return t('partner.interrupt_pi') },
+  get newChatWho() { return t('partner.new_chat_who') },
   webRename: '網頁不能改視窗的名字，請在手機或電腦上改',
 }
 const ACP_WHY = {
@@ -65,6 +73,13 @@ export const PI_OPS = ['rename', 'model', 'close']
 const PI_WHY = {
   info: '這是 pi 視窗，詳情還沒開放',
   handover: '這是 pi 視窗，換班接手還沒開放',
+  get [INTERRUPT_OP]() { return REASON.piInterrupt },
+  get [NEW_CHAT_OP]() { return REASON.newChatWho },
+  restart: REASON.restartOnlyAcp,
+}
+export const CODEX_OPS = ['info', 'rename', 'close', 'handover', 'interrupt', 'new_chat']
+const CODEX_WHY = {
+  get model() { return t('ops.codex_no_model') },
   restart: REASON.restartOnlyAcp,
 }
 const PI_PROVIDER_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,49}$/
@@ -99,7 +114,6 @@ export function piModelChoices(models, current = '') {
 export const PI_MODEL_PICK_ERR = '請從清單選一個模型'
 export const PI_MODEL_REMOTE_NOTE = '查不到這台的模型清單（要在這台的設定打開「允許我的其他設備替這台開新夥伴」才會有），請照 pi 裡的名稱輸入'
 export const PI_MODEL_HINT = '請輸入模型，例如 claude-sonnet-5 或 anthropic/claude-sonnet-5（只能用英數與 . _ : / @ + -，合起來最多 99 字）'
-export const ACP_NEWCONV_LABEL = '開新對話'
 export const STALE_TEXT = 'ASN 版本可能太舊，或沒有在跑'
 export const POLL_FAIL_TEXT = '暫時查不到進度'
 export const LOST_TEXT = '沒有查到結果，請查看名單確認'
@@ -156,10 +170,8 @@ export function sharedWhy(items) {
   return { notes, rows }
 }
 
-/** 能喚醒的引擎（#468）：大按鈕的「喚醒」與名單保留離線列共用 */
-export const WAKE_ENGINES = Object.freeze(['claude', 'pi'])
+export const WAKE_ENGINES = Object.freeze(['claude', 'pi', ...(codexManageOn() ? ['codex'] : [])])
 
-// 這位夥伴屬於哪一類：claude（名單沒寫引擎也算）、acp、cloud、pi，其他（Codex 等）回 other
 export function partnerEngine(friend) {
   const engine = String(friend?.engine ?? '').trim().toLowerCase()
   const kind = String(friend?.kind ?? '').trim().toLowerCase()
@@ -169,6 +181,7 @@ export function partnerEngine(friend) {
   if (!engine || engine === 'claude') return 'claude'
   if (ACP_ENGINES.has(engine) || engine === 'grok') return 'acp'
   if (engine === 'pi') return 'pi'
+  if (engine === 'codex' && codexManageOn()) return 'codex'
   return 'other'
 }
 
@@ -196,13 +209,15 @@ export const cloudTakesOps = (friend, ctx = {}) => Number(ctx.machines?.[friend?
 export function isManageable(friend, ctx = {}) {
   if (!isAiPartner(friend, ctx)) return false
   const e = partnerEngine(friend)
-  return e === 'claude' || e === 'acp' || e === 'pi' || (e === 'cloud' && cloudTakesOps(friend, ctx))
+  return e === 'claude' || e === 'acp' || e === 'pi' || e === 'codex' || (e === 'cloud' && cloudTakesOps(friend, ctx))
 }
 
-export const MENU_GROUPS = Object.freeze([['resume', 'restart'], ['model', 'info', 'rename', 'handover'], ['close']])
+export const MENU_GROUPS = Object.freeze([[INTERRUPT_OP, 'resume', 'restart'], ['model', 'info', 'rename', 'handover', NEW_CHAT_OP], ['close']])
 export const MENU_KEYS = MENU_GROUPS.flat()
 export const opNeverWorks = (key, friend, ctx = {}) => MENU_KEYS.includes(key) && !isProcessEntry(friend) && isAiPartner(friend)
   && (!isManageable(friend, ctx) || (partnerEngine(friend) === 'cloud' && !CLOUD_OPS.includes(key)))
+const MAYBE_WORKING = ['busy', 'away', 'unknown']
+export const mayBeWorking = friend => friend?.pending !== true && MAYBE_WORKING.includes(friend?.status)
 export function menuItems(friend, ctx = {}) {
   if (!isAiPartner(friend, ctx)) return []
   const engine = partnerEngine(friend)
@@ -210,7 +225,7 @@ export function menuItems(friend, ctx = {}) {
   return MENU_KEYS.map(key => {
     const reason = itemReason(key, friend, engine, offline, ctx)
     const adopt = key === 'handover' && isAdoptable(friend)
-    const label = adopt ? (isSelfPullable(friend) ? SELF_PULL_LABEL : ADOPT_LABEL) : key === 'handover' && engine === 'acp' ? ACP_NEWCONV_LABEL : OP_LABEL[key]
+    const label = adopt ? (isSelfPullable(friend) ? SELF_PULL_LABEL : ADOPT_LABEL) : OP_LABEL[key]
     return { key, label, ok: !reason, reason }
   })
 }
@@ -227,15 +242,23 @@ function itemReason(key, friend, engine, offline, ctx) {
     if (offline) return `這個 pi 視窗已離線，現在不能「${label}」`
     return gateReason(key, friend, ctx) || unpairedReason(key, friend, ctx)
   }
+  if (engine === 'codex') {
+    if (key === 'resume') return offline ? resumeReason(friend, ctx) : REASON.alreadyOnline
+    if (!CODEX_OPS.includes(key)) return CODEX_WHY[key]
+    if (offline) return t('ops.codex_offline', { action: label })
+    return gateReason(key, friend, ctx) || unpairedReason(key, friend, ctx) || (key === INTERRUPT_OP && !mayBeWorking(friend) ? REASON.notWorking : '')
+  }
   if (engine === 'acp') {
     if (!ACP_OPS.includes(key)) return ACP_WHY[key]
     if (offline) return `這個內建通道的工作者已離線，現在不能「${label}」`
-    if (friend.status === 'stopped' && !ACP_STOPPED_OPS.includes(key)) return `已停止，先按「重開」才能「${label}」`   // 20 字內（擁有者 #1227）
-    return gateReason(key, friend, ctx)
+    if (friend.status === 'stopped' && !ACP_STOPPED_OPS.includes(key)) return `已停止，先按「重開」才能「${label}」`
+    return gateReason(key, friend, ctx) || (key === INTERRUPT_OP && !mayBeWorking(friend) ? REASON.notWorking : '')
   }
   if (key === 'resume') return offline ? resumeReason(friend, ctx) : REASON.alreadyOnline
   if (key === 'restart') return REASON.restartOnlyAcp
+  if (key === NEW_CHAT_OP) return REASON.newChatWho
   if (offline) return `這個視窗已離線，要先喚醒才能「${label}」`
+  if (key === INTERRUPT_OP) return mayBeWorking(friend) ? REASON.claudeInterrupt : REASON.notWorking
   return gateReason(key, friend, ctx) || unpairedReason(key, friend, ctx)
 }
 
@@ -389,8 +412,9 @@ const DONE_TEXT = {
   handover: '已換班，新視窗接手了',
   resume: '已喚醒，視窗開好了。',
   restart: '已重開，對話保留。',
+  get [INTERRUPT_OP]() { return t('partner.interrupt_done') },
+  get [NEW_CHAT_OP]() { return t('partner.new_chat_done') },
 }
-// 換班接手的三個階段（電腦端用 detail 回報 stage:代號）
 export const HANDOVER_STEPS = [
   { key: 'handoff', text: '請前任寫交接' },
   { key: 'closing', text: '關閉前任視窗' },
@@ -437,9 +461,11 @@ export function isNoRecord(detail) {
   return d === NO_RECORD_TEXT || d === NO_RECORD_CODE
 }
 const REASON_PASSES = /稍後再試|請重新操作|暫時讀不到/
-const REASON_ENOUGH = /請|可選：|換個|不能|只能|無法|不支援|不合|沒有開|找不到這個|不存在了|已經在線上|的一樣/
+const REASON_ENOUGH = /請|可選：|換個|不能|只能|無法|不支援|不合|沒有開|找不到這個|不存在了|已經在線上|的一樣|不用停/
 function reasonText(detail) {
   const d = String(detail ?? '').replace(/\s+/g, ' ').trim()
+  if (d.includes(`「${INTERRUPT_OP}」`)) return t('partner.interrupt_old')
+  if (d.includes(`「${NEW_CHAT_OP}」`)) return t('partner.new_chat_old')
   if (!d) return '沒有說明原因'
   if (d === 'expired') return STALE_TEXT
   return hasCjk(d) ? d.slice(0, 200) : '電腦端回報失敗'
@@ -453,7 +479,7 @@ function handoverLog(result) {
   const lines = []
   if (typeof r.handoff_path === 'string' && r.handoff_path) lines.push(`交接檔：${short(r.handoff_path, 300)}`)
   if (typeof r.model === 'string' && r.model.trim()) lines.push(`新視窗用的模型：${short(r.model.trim(), 80)}${r.model_basis === 'launch' ? '（讀不到前任現在用的，沿用它啟動時的設定）' : '（和前任一樣）'}`)
-  if (r.handoff_done === false) lines.push(r.kind === 'acp' ? '這類夥伴沒有請前任寫交接；新對話第一句是接班說明，並附上收發室替它記的往來記錄當前情。' : '前任沒有寫完交接，新夥伴會以前任的對話紀錄為主。')
+  if (r.handoff_done === false && r.kind !== 'acp') lines.push('前任沒有寫完交接，新夥伴會以前任的對話紀錄為主。')
   return lines
 }
 
@@ -493,6 +519,8 @@ function progressOf(row, { op = row?.op, sentAt = 0, now = Date.now() } = {}) {
         return v
       }
       if (op === 'close' && row.result?.kind === 'acp') { v.text = '已關閉，名單上顯示「已停止」，按「重開」可恢復'; v.log = ['關閉內建通道工作者：只結束這次執行的程序，設定檔沒改；按「重開」或重啟 ASN 後會恢復'] }
+      if (op === INTERRUPT_OP && row.result?.kind !== 'acp' && hasCjk(row.detail)) v.text = short(row.detail, 200)
+      if (op === 'handover' && row.result?.kind === 'acp') v.text = row.result.handoff_done === true ? t('partner.handover_bg_done') : t('partner.handover_bg_old')
       if (op === 'resume' && row.result?.fresh === true) v.text = '已喚醒。之前沒有對話紀錄，從頭開始。'
       if (op === 'model' && row.result?.saved === false) v.text = '已切換模型，但重開 ASN 後會回到原本的模型。'
       if (op === 'handover') { const l = handoverLog(row.result); if (l.length) v.log = l }
@@ -545,6 +573,7 @@ function contextText(c) {
   if (!Number.isFinite(pct) && Number.isFinite(used) && Number.isFinite(limit) && limit > 0) pct = (used / limit) * 100
   const head = Number.isFinite(pct) ? `已用 ${Math.round(pct)}%` : ''
   const tail = Number.isFinite(used) && Number.isFinite(limit) && limit > 0 ? `${formatTokenCount(used)} / ${formatTokenCount(limit)}` : ''
+  if (!head && !tail && used > 0) return USAGE_TEXT.ctxUsedOnly(formatTokenCount(used))
   return head && tail ? `${head}（${tail}）` : head || tail
 }
 const CONTEXT_MISSING_TEXT = '這台沒有回報'
@@ -582,6 +611,8 @@ export function infoRows(result, friend = null) {
   add('PID', Number.isInteger(pid) && pid > 0 ? pid : '')
   const model = pick(r, 'model')
   add('模型', model != null ? short(model, 80) : '')
+  const effort = pick(r, 'effort')
+  add(t('info.effort'), effort != null ? short(effort, 20) : '')
   const engine = pick(r, 'engine')
   add('引擎', engine != null ? (ENGINE_TEXT[String(engine).toLowerCase()] ?? short(engine, 40)) : '')
   const cwd = pick(r, 'cwd', 'workdir', 'work_dir')
@@ -609,8 +640,8 @@ export function infoRows(result, friend = null) {
     const loaded = modOn != null ? modOn : typeof friend.modLoaded === 'boolean' ? friend.modLoaded : null
     add('Claude 外掛', claudeModText(devMod, loaded))
   } else if (modOn != null) add('ASN 外掛', modOn ? '已安裝' : '沒有安裝')
-  add('上下文用量', contextText(pick(r, 'context', 'context_usage')) || (String(engine ?? '').toLowerCase() === 'claude' ? CONTEXT_MISSING_TEXT : ''))
-  // 收發室自己跑的背景工作者（ACP）另有的欄位
+  const noLimit = friend && friend.contextPct == null && friend.contextLimit == null ? { used: friend.contextUsed } : null
+  add('上下文用量', contextText(pick(r, 'context', 'context_usage')) || contextText(noLimit) || (String(engine ?? '').toLowerCase() === 'claude' ? CONTEXT_MISSING_TEXT : ''))
   const perm = r.permissions && typeof r.permissions === 'object' && !Array.isArray(r.permissions) ? r.permissions : null
   if (perm) {
     const text = ['read', 'write', 'execute', 'network'].filter(k => VERDICT_TEXT[perm[k]]).map(k => `${PERM_LABEL[k]}${VERDICT_TEXT[perm[k]]}`).join('、')

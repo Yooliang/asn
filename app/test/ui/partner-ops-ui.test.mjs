@@ -194,12 +194,12 @@ test('三個畫面都用「未知」當初始值，不再寫死 signedIn:false',
   assert.ok(!/props\.friend [!=]== f/.test(read('ui/lib/chat/actionbar.mjs')), '查詢回來要比夥伴 ID，不能比物件')
 })
 
-test('對話框文字：重開要確認、換班接手依引擎說不同的事（ACP 不請前任寫交接）', () => {
+test('對話框文字：重開要確認、換班接手依引擎說不同的事（ACP 用回覆寫交接，換一段新的對話）', () => {
   const r = opDialogText('restart', 'Gemini', '家用機', 'acp')
   assert.equal(r.auto, false); assert.equal(r.title, '重開'); assert.match(r.lead, /內建通道/); assert.match(r.lead, /對話會保留/)
   const acp = opDialogText('handover', 'Gemini', '', 'acp')
-  assert.ok(acp.points.some(p => /不會請前任寫交接/.test(p)))
-  assert.equal(acp.title, '開新對話'); assert.equal(acp.ok, '開新對話'); assert.ok(acp.points.some(p => /往來記錄/.test(p)), '開新對話要說明會帶入往來記錄')
+  assert.ok(acp.points.some(p => /寫成交接/.test(p)) && acp.points.some(p => /寫不出交接就不換/.test(p)))
+  assert.equal(acp.title, '換班接手'); assert.equal(acp.ok, '開始換手')
   const claude = opDialogText('handover', '小文', '')
   assert.ok(claude.points.some(p => /手上有子代理就讓它做完收尾/.test(p) && /把交接寫到一個檔案/.test(p) && /不用回頭問/.test(p)), '#2705：說明手上有子代理就讓它做完收尾，再把交接寫到一個檔案、要寫到接手的人不用回頭問')
   assert.ok(!claude.points.some(p => /先請它把手上的子代理做完|自己判斷怎麼交接|不會強制中斷/.test(p)), '舊說法（強制先等子代理做完、自己判斷怎麼交接）不能留著')

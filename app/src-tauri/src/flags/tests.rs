@@ -172,6 +172,7 @@ fn pinned_value(name: &str, bridge: &crate::bridge::core::Config, aegis: &crate:
         "ASN_ROOM_STAGGER_MS" => bridge.room_stagger_ms.to_string(),
         "ASN_MAILBOX_NAME" => bridge.mailbox_name.replace("NODE", "<節點>"),
         "ASN_MAILBOX_MODEL" => bridge.model.clone(),
+        "ASN_CODEX_MANAGE" => crate::launch::codex_open::desk::manage_on().to_string(),
         "ASN_WAIT_ALERT" => bridge.wait_alert.to_string(),
         "ASN_FORWARD_EXACT_UNVERIFIED" => bridge.forward_exact_unverified.to_string(),
         "ASN_FORWARD_EXACT" => crate::bridge::worker::forward_exact_enabled().to_string(),

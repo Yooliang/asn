@@ -1,10 +1,10 @@
 use super::*;
 use crate::agent_tools::models::Vendor;
 
-pub const REMOTE_MODEL_VENDORS: [&str; 3] = ["claude", "gemini", "grok"];
+pub const REMOTE_MODEL_VENDORS: [&str; 4] = ["claude", "codex", "gemini", "grok"];
 
 pub(super) fn remote_model_vendors() -> Vec<&'static str> {
-    REMOTE_MODEL_VENDORS.to_vec()
+    REMOTE_MODEL_VENDORS.into_iter().filter(|v| *v != super::engines::codex::ENGINE_ID || crate::launch::codex_open::desk::manage_on()).collect()
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -83,6 +83,11 @@ mod tests {
 
     #[test]
     fn 回報能選型號的廠牌_跟真的收不收一致_1917() {
-        told_is_what_we_take();
+        for on in [false, true] {
+            crate::launch::codex_open::desk::TEST_MANAGE.set(Some(on));
+            assert_eq!(remote_model_vendors().contains(&"codex"), on);
+            told_is_what_we_take();
+        }
+        crate::launch::codex_open::desk::TEST_MANAGE.set(None);
     }
 }

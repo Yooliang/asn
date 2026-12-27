@@ -23,7 +23,7 @@ test('#3744 沒配對時雲端列第一行依廠家寫雲端產品名，六家�
   assert.equal(cloudTitleOf('unknown-vendor'), '雲端')
   assert.equal(cloudTitleOf(''), '雲端')
   assert.equal(cloudTitleOf(null), '雲端')
-  assert.deepEqual(CLOUD_PAIR_VENDORS, ['claude', 'codex', 'grok', 'muse'], '#3835 能配對的廠家補 muse')
+  assert.deepEqual(CLOUD_PAIR_VENDORS, ['claude', 'codex', 'gemini', 'grok', 'muse'], '#3835 補 muse、#1917 補 gemini')
 })
 
 test('#4251 已配對的雲端列直接寫代理名稱，連線狀態是小圓點，不寫「已連線」', () => {

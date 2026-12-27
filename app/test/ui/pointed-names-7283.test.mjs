@@ -53,7 +53,7 @@ test('#7283 那台不給切換帳號、手機核對電腦指紋：寫得出哪�
 test('#7283 自動交接沒開的說明、重啟前的提醒：寫的是畫面上那一區、那顆鈕的名字', () => {
   const claude = ADVANCED_VENDORS.find(v => v.key === 'claude').title
   assert.ok(USAGE_TEXT.compactTipLines(null).join('').includes(`設定 → ${ADVANCED_TEXT.title} → ${claude}，打開「${ADVANCED_TEXT.handoff}」裡的「壓縮」`))
-  assert.match(read('ui/lib/settings/settings-panel.mjs'), /:title="ADVANCED_TEXT\.handoff"[\s\S]{0,200}<asn-setting-row label="壓縮">/)
+  assert.match(read('ui/lib/settings/settings-panel.mjs'), /:title="ADVANCED_TEXT\.handoff"[\s\S]{0,200}<asn-setting-row label="壓縮"[ >]/)
   assert.ok(restartAsnText('', 1).includes(`終端服務那一列的「${TREE_TEXT.restart}」`))
 })
 

@@ -27,7 +27,7 @@ impl AcpAdmin for Worker {
     fn stop(&self, _: &WorkerKey) -> Result<Value, String> {
         Err("不該停".into())
     }
-    fn handover(&self, _: &WorkerKey, _: &str) -> Result<Value, String> {
+    fn new_chat(&self, _: &WorkerKey, _: &str) -> Result<Value, String> {
         Err("不該換班".into())
     }
     fn set_model(&self, _: &WorkerKey, model: &str) -> Result<Value, String> {

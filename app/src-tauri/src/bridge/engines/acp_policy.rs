@@ -668,6 +668,7 @@ pub fn classify_failure(text: &str) -> Option<&'static str> {
         || squeezed.contains("exceeded your")
         || squeezed.contains("out of credits")
         || squeezed.contains("extra usage")
+        || (squeezed.contains("allowance") && squeezed.contains("reached"))
         || squeezed.contains("credit balance is too low")
         || squeezed.contains("額度");
     if quota {
@@ -686,6 +687,7 @@ pub fn classify_failure(text: &str) -> Option<&'static str> {
             false
         })
         || squeezed.contains("auth required")
+        || ["api key not valid", "api_key_invalid", "api key expired"].iter().any(|k| squeezed.contains(k))
         || squeezed.contains("authorization required")
         || ["token expired", "token has expired", "token invalid", "token has invalid"].iter().any(|k| squeezed.contains(k))
         || has_word(&squeezed, "401");

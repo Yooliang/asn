@@ -39,11 +39,16 @@ impl Effort {
     }
 }
 
-pub async fn switch(client: Option<Arc<AcpClient>>, sid: String, level: String, log: Arc<dyn Fn(String) + Send + Sync>) -> Result<(), String> {
+pub fn ready(client: Option<Arc<AcpClient>>, sid: String) -> Result<(Arc<AcpClient>, String), String> {
     let client = client.ok_or("工作者沒有在跑")?;
     if sid.is_empty() {
         return Err("工作者還沒有對話，稍後再試".into());
     }
+    Ok((client, sid))
+}
+
+pub async fn switch(client: Option<Arc<AcpClient>>, sid: String, level: String, log: Arc<dyn Fn(String) + Send + Sync>) -> Result<(), String> {
+    let (client, sid) = ready(client, sid)?;
     client.set_effort(&sid, &level).await.map_err(|e| {
         log(format!("調思考強度 {level} 被拒絕：{}", e.message));
         "工作者拒絕調整思考強度".to_string()

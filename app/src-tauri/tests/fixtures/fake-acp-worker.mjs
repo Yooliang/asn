@@ -21,6 +21,7 @@ const stateDir = process.env.FAKE_ACP_STATE || ''
 const sFile = id => path.join(stateDir, `${id}.json`)
 const turnsOf = id => { try { return JSON.parse(fs.readFileSync(sFile(id), 'utf8')).turns } catch { return 0 } }
 const waiters = new Map()
+const holding = []
 let nextReq = 500
 const models = (process.env.FAKE_ACP_MODELS || '').split(',').filter(Boolean)
 let curModel = models[0] || ''
@@ -66,6 +67,7 @@ rl.on('line', line => {
     if (process.env.FAKE_ACP_EFFORT_STUCK !== '1') curEffort = m.params.value
     return out({ id: m.id, result: { configOptions: configOptions() } })
   }
+  if (m.method === 'session/cancel') { for (const stop of holding.splice(0)) stop(); return }
   if (m.method === 'session/prompt') { void prompt(m); return }
   if (m.id != null) out({ id: m.id, error: { code: -32601, message: 'unknown' } })
 })
@@ -124,6 +126,10 @@ async function prompt(m) {
   }
   let t
   if (/@@SLEEP/.test(body)) return
+  if (/@@HOLD/.test(body)) {
+    await new Promise(r => holding.push(r))
+    return out({ id: m.id, result: { stopReason: 'cancelled' } })
+  }
   const promptId = `own-${m.id}`
   const t0 = /@@(BG|LATE)\s/.test(body)
   if ((t = /@@TIMER\s+(\S+)/.exec(body))) {

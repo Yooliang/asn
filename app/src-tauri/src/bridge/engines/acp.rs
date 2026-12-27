@@ -137,11 +137,7 @@ impl Driver for AcpDriver {
     }
     fn set_model(&self, model: String) -> BoxFut<'_, Result<(), String>> {
         Box::pin(async move {
-            let Some(client) = self.sh.client.lock().unwrap().clone().filter(|c| c.alive()) else { return Err("工作者沒有在跑".to_string()) };
-            let sid = self.session_id();
-            if sid.is_empty() {
-                return Err("工作者還沒有對話，稍後再試".into());
-            }
+            let (client, sid) = super::acp_effort::ready(self.sh.client.lock().unwrap().clone().filter(|c| c.alive()), self.session_id())?;
             self.send_model(&client, &sid, &model).await.map_err(|e| format!("工作者拒絕切換模型：{}", clip_chars(&e.message, 200)))?;
             self.sh.models.lock().unwrap().1 = Some(model);
             Ok(())
@@ -343,6 +339,10 @@ impl Driver for AcpDriver {
         if let Some(c) = self.sh.client.lock().unwrap().as_ref() {
             c.stop();
         }
+    }
+    fn interrupt(&self) -> bool {
+        let client = self.sh.client.lock().unwrap().clone().filter(|c| c.alive());
+        client.map(|c| c.cancel(&self.session_id())).is_some()
     }
 }
 

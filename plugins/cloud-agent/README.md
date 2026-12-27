@@ -6,7 +6,7 @@
 
 | 位置 | 內容 |
 | --- | --- |
-| `node/` | 十五支 Node 範本：`lib`、`claim`、`recv`、`link`（選用的即時連線，預設關）、`send`、`inbox`、`room`、`watch`、`attach`、`check`、`report-data` 與 `report`（型號、用量、額度用完，各家共用）、`ops`（主人從 ASN 看詳情、改名）、`claude-hook`（只有 Claude Code 用，自動填 `report`）、`grok-hook`（只有 Grok 用，同上）（都是 `.mjs`） |
+| `node/` | 十六支 Node 範本：`lib`、`claim`、`recv`、`link`（選用的即時連線，預設關）、`send`、`inbox`、`room`、`watch`、`attach`、`check`、`report-data` 與 `report`（型號、用量、額度用完，各家共用）、`ops`（主人從 ASN 看詳情、改名）、`claude-hook`（只有 Claude Code 用，自動填 `report`）、`grok-hook`（只有 Grok 用，同上）、`codex-hook`（只有 Codex 用，同上並送額度）（都是 `.mjs`） |
 | `app/ui/lib/link/`（倉庫裡，不在這個資料夾） | 即時連線的共用核心 `link-core.mjs` 與連線 `link-line.mjs`，網頁直接用同一份；樣板用 `{{檔:link/link-core.mjs}}` 這種寫法原樣嵌進文件，這裡不另放一份（#6218） |
 | `bash/start.sh` | 啟動與看守 `recv.mjs`（開機、定時、`--loop`） |
 | `python/poll.py` | 沒有常駐程式的環境用的輪詢範本（單檔、純標準函式庫） |

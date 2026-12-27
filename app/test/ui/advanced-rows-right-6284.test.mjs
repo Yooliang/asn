@@ -55,6 +55,17 @@ test('#6284 電腦 Claude 頁：每個開關在列的右側控制區，左邊是
   } finally { m.unmount() }
 })
 
+test('#6486 自動交接那一列講明只有 Claude 視窗會，其他夥伴要自己按', async () => {
+  const m = mountComponent(SettingsPanel, { st, catKey: 'advanced:claude', meAv: '' })
+  try {
+    await settle(m)
+    const row = rowOf(m.find('input[aria-label="壓縮幾次"]'))
+    row.querySelector('button.asn-help').click()
+    await settle(m)
+    assert.match(document.body.textContent, /只有 Claude 視窗會自動交接。其他夥伴讀不到壓縮次數，要換就自己按「換班接手」/)
+  } finally { m.unmount() }
+})
+
 test('#6284 手機 Claude 頁：換帳號那一個開關也是標題在左、開關靠右', async () => {
   const m = mountComponent(SettingsPanel, { st, meAv: '', ...narrowPanelProps({ kind: 'setting', cat: 'advanced:claude' }, { phone: true }) })
   try {

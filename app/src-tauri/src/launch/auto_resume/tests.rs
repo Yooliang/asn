@@ -985,7 +985,7 @@ fn 守門_接回的名字只問出口() {
     assert!(wake.contains("ensure_name_free(") && wake.contains("!= Some(sid)"), "喚醒：現名再查一次，等上線比對話編號");
     let sw_all = crate::settings::src_scan::prod_source(crate::settings::src_scan::module_source("launch/switch.rs"));
     assert!(body(&sw_all, "pub(crate) fn run_with_plugin(").contains("is_compliant(&target.name)"), "換模型入口要驗視窗現名");
-    assert!(body(&ops, "fn ready(&self) -> Result<(), String> {").contains("if !is_compliant(&t.name)"), "換班入口要驗視窗現名");
+    assert!(body(&ops, "impl HandoverSide for ClaudeSide<'_>").split("    fn ").find(|f| f.starts_with("ready(")).unwrap().contains("if !is_compliant(&t.name)"), "換班入口要驗視窗現名");
     assert!(body(&ops, "fn rename(&self, op: &Op, t: switch::Target)").contains("is_compliant(new)"), "改名入口要驗新名字");
     assert!(body(&sw_all, "fn rewrite_args_with(").contains("is_compliant(name)"), "重組參數的保險層（#2898：本體是 rewrite_args_with，named／fresh_session 只經由它，守門在 bridge/name_gate.rs）");
     let rd = auto.split("impl Deps for RealDeps").nth(1).unwrap();

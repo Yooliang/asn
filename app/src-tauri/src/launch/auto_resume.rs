@@ -11,12 +11,10 @@ pub mod pending;
 mod pi_side;
 use pi_side::{is_pi, resumable, without_login_first};
 mod reason;
+mod codex;
 pub use reason::{reason_kind, reason_kinds};
 
 #[cfg_attr(not(feature = "gui"), allow(dead_code))]
-/// 這段對話已經有活著的 Claude 視窗在用（共用判斷見 live_process::session_holders）：不再開第二個。
-/// 只認對話編號，不認名字：同名的另一位夥伴（另一段對話）開著，不代表這一位已經開著——
-/// 名字被占用的情形由開窗前的撞名檢查（`resume_name::ensure_name_free`，`start_resumed_window` 內）擋下並講白話原因
 pub(crate) fn already_live(os: &dyn super::switch::Os, sessions: &[Value], session: &str) -> bool {
     !super::live_process::session_holders(os, &os.processes(), sessions, session, None).is_empty()
 }
@@ -157,7 +155,7 @@ pub fn pick(entries: Vec<KnownEntry>, saved_boot: Option<u64>, boot: Option<u64>
 }
 
 fn eligible(entries: Vec<KnownEntry>, archived: &std::collections::HashSet<PartnerId>) -> Vec<KnownEntry> {
-    let opened: Vec<KnownEntry> = entries.into_iter().filter(|e| e.facts.asn_opened && resumable(&e.engine)).collect();
+    let opened: Vec<KnownEntry> = entries.into_iter().filter(|e| e.facts.asn_opened && (resumable(&e.engine) || codex::back(e))).collect();
     latest_per_session(opened).into_iter().filter(|e| !e.id.as_ref().is_some_and(|id| archived.contains(id))).collect()
 }
 
@@ -178,7 +176,7 @@ pub fn run(entries: Vec<KnownEntry>, deps: &dyn Deps) -> Status {
             deps.finished(&entries[i - 1]);
         }
         let mut fail = |st: &mut Status, why: String| st.failed.push(Failed { name: e.name.clone(), reason: why });
-        if !resumable(&e.engine) {
+        if !resumable(&e.engine) && !codex::back(e) {
             fail(&mut st, ENGINE_MANUAL.to_string());
             continue;
         }
@@ -196,7 +194,7 @@ pub fn run(entries: Vec<KnownEntry>, deps: &dyn Deps) -> Status {
         }
         let mut gave_up = None;
         loop {
-            if !is_pi(e) && deps.login() == Login::Out {
+            if e.engine == "claude" && deps.login() == Login::Out {
                 if deps.now() >= deadline {
                     gave_up = Some(NO_LOGIN);
                     break;
@@ -284,20 +282,13 @@ pub(crate) fn resume_lock() -> std::sync::MutexGuard<'static, ()> {
     RESUME_LOCK.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-/// 終端服務中斷時要接回的名單，照夥伴代號挑（#2479）：存檔（known-partners.json）裡這一位的列有對話編號與資料夾就照它接；
-/// 沒有記到（或不是 Claude 視窗）就放一列沒有對話編號的，讓 `run` 把它列進「沒有接回」並寫原因，不無聲略過。
-/// 監看名單帶的名字只給補的那種列用；存檔有的列用存檔的名字開視窗與寫紀錄。
-/// 這條路的對象是 ASN 自己開在共用 mux 裡的夥伴，不看存檔裡「ASN 開的」那一欄
-/// 本人封存的夥伴（`archived`，存檔記的代號）不接回，和重開機的 `pick` 一樣
 pub fn crash_entries(members: &[Member], known: Vec<KnownEntry>, archived: &std::collections::HashSet<PartnerId>) -> Vec<KnownEntry> {
-    // #2475：存檔裡同一段對話有好幾列時一律以最新那一列為準（重開用的 -n 是現名），解出同一位的只接一次；
-    // 不同的列（例如手開的視窗接了同一段對話）各管各的
     let mut taken = std::collections::HashSet::new();
     members
         .iter()
         .filter(|m| !archived.contains(&m.id))
         .filter_map(|m| {
-            let found = known.iter().find(|e| e.id.as_ref() == Some(&m.id) && resumable(&e.engine)).map(|e| newest_row_of_session(&known, e));
+            let found = known.iter().find(|e| e.id.as_ref() == Some(&m.id) && (resumable(&e.engine) || codex::back(e))).map(|e| newest_row_of_session(&known, e));
             let row = found.unwrap_or_else(|| KnownEntry {
                 id: Some(m.id.clone()),
                 name: m.label.clone(),
@@ -305,17 +296,13 @@ pub fn crash_entries(members: &[Member], known: Vec<KnownEntry>, archived: &std:
                 facts: crate::bridge::known::WindowFacts { session: String::new(), cwd: String::new(), asn_opened: true, perm: Vec::new(), hidden: false },
                 seen: 0,
             });
-            // 最新那一列是另一位而且被封存：整段對話不接
             let sealed = row.id.as_ref().is_some_and(|id| archived.contains(id));
             (!sealed && taken.insert(row.id.clone())).then_some(row)
         })
         .collect()
 }
 
-/// 存檔裡跟這一列同一段對話（對話編號相同、不是空的）的列之中，最後看到的時間最晚的那一列（時間相同取排在前面的）；
-/// 沒有對話編號就是它自己
 fn newest_row_of_session(known: &[KnownEntry], e: &KnownEntry) -> KnownEntry {
-    // 只在「ASN 開的」列之間比：手開的視窗接了同一段對話，不能搶走 ASN 開的那一列（也不能被拿來決定名字）；時間相同保留自己
     if e.facts.session.is_empty() || !e.facts.asn_opened {
         return e.clone();
     }
@@ -328,8 +315,6 @@ fn newest_row_of_session(known: &[KnownEntry], e: &KnownEntry) -> KnownEntry {
     best.clone()
 }
 
-/// 同一段對話在存檔裡有好幾列（不同代號接過同一段對話，#2475）：只留最新（最後看到的時間最晚）那一列，其餘拿掉；
-/// 沒有對話編號的各自獨立。順序照原本
 pub fn latest_per_session(entries: Vec<KnownEntry>) -> Vec<KnownEntry> {
     let keep: Vec<bool> = entries.iter().map(|e| e.facts.session.is_empty() || newest_row_of_session(&entries, e).id == e.id).collect();
     entries.into_iter().zip(keep).filter_map(|(e, k)| k.then_some(e)).collect()
@@ -636,6 +621,9 @@ impl Deps for RealDeps {
         }
     }
     fn live(&self, e: &KnownEntry) -> bool {
+        if codex::back(e) {
+            return codex::is_open(e);
+        }
         if is_pi(e) {
             return e.id.as_ref().is_some_and(|id| super::term::global().is_some_and(|t| t.partner_alive(id))) || pi_side::Pi::real().live(e, self.now());
         }
@@ -645,6 +633,9 @@ impl Deps for RealDeps {
         release_for(e);
     }
     fn still_starting(&self, e: &KnownEntry) -> bool {
+        if codex::back(e) {
+            return crate::bridge::engines::codex_ops::window_of_session(&super::switch::RealOs, &e.facts.session).is_some();
+        }
         if is_pi(e) {
             return pi_side::Pi::real().starting(e);
         }
@@ -653,10 +644,15 @@ impl Deps for RealDeps {
     fn launch(&self, e: &KnownEntry) -> Result<(), String> {
         let mut config = super::config::load_launch_config()?;
         super::remote_control::apply(&mut config, super::remote_control::pref_on(&self.data_dir));
-        // 一般使用者從畫面選的資料夾記在本機同意清單（launch-prefs.json），不在 launcher.json；併進來才接得回來
         super::cwds::allow_consented(&mut config, &e.facts.cwd, &self.data_dir);
         super::win_term::clear_native_why();
         self.reset.begin();
+        if codex::back(e) {
+            let pid = codex::open(&config, e, &super::codex_open::desk::RealDesk)?;
+            self.launched.record(&e.facts.session, &e.name, pid);
+            native_note::note(&e.facts.session, &self.native);
+            return Ok(());
+        }
         if is_pi(e) {
             if let Some(pid) = pi_side::Pi::real().launch(&config, e, self.now())? {
                 self.launched.record(&e.facts.session, &e.name, pid);
@@ -688,6 +684,9 @@ impl Deps for RealDeps {
         super::console::show_partner_window(&e.engine, &self.launched.shown_as(e), self.launched.pid_of(e))
     }
     fn appeared(&self, e: &KnownEntry) -> bool {
+        if codex::back(e) {
+            return codex::is_open(e);
+        }
         if is_pi(e) {
             return pi_side::Pi::real().online(e, self.now());
         }
@@ -772,6 +771,8 @@ pub fn start(work_dir: &Path, data_dir: &Path, log: super::mux_watch::LogFn) {
 mod archive_wait;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod codex_tests;
 #[cfg(test)]
 mod boot_tests;
 #[cfg(test)]

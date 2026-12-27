@@ -31,7 +31,9 @@ impl PartnerOps {
         if (self.protect)(name, 0) {
             return failed(PROTECTED);
         }
-        // 2. 已經有活著的視窗同名，或用同一個 sessionId：不能再開（兩個視窗寫同一段對話會互相覆蓋）
+        if unlisted && self.env.codex_manage() && self.env.codex_desk().recorded(sid) {
+            return self.resume_codex(name, &partner, sid, inherit);
+        }
         let os = self.env.os();
         let sessions = console::read_sessions(&self.dirs.sessions);
         let table = os.processes();
