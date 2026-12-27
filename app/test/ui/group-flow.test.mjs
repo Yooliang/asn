@@ -69,6 +69,7 @@ test('#7947 連結已經有人用了才按撤銷：說清楚撤銷不了、人�
   const press = async why => {
     const t = setup({ respond: { group_invite_create: invite, group_invite_revoke: new Error(`group_invite_revoke HTTP ${why}`) } })
     await t.flow.openInvite({ type: 'room', roomId: 'g1', name: '財務小組' })
+    t.flow.state.consent = true
     await t.flow.confirmInvite()
     await t.flow.revokeInvite()
     const { step, error, link, busy } = t.flow.state
