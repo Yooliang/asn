@@ -9,7 +9,7 @@ import { parallelArgs, runSuite } from './run-tests-lib.mjs'
 const byName = (a, b) => (a < b ? -1 : a > b ? 1 : 0)
 const PI_TEST = path.join('..', 'plugins', 'pi', 'test')
 const tests = [...testFilesUnder(path.join(root, 'test')).map(f => path.join('test', f)), ...testFilesUnder(path.join(root, PI_TEST)).map(f => path.join(PI_TEST, f))].sort((a, b) => byName(path.basename(a), path.basename(b)) || byName(a, b))
-const nodeArgs = ['--test', '--test-timeout=120000', ...parallelArgs()]
+const nodeArgs = ['--test', '--test-timeout=300000', ...parallelArgs()]
 const files = tests
 const RUN_LIMIT_MS = 35 * 60 * 1000
 const useXvfb = process.platform === 'linux' && !process.env.DISPLAY

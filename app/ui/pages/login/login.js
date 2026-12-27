@@ -5,7 +5,7 @@ import { AsnOtherAccountChoice } from '../../parts/other-account-choice.mjs'
 import { LAST_USED_LABEL, bindNext, PROVIDERS, STILL_RUNNING_NOTE, canStart, errorText, isLocked, phaseText } from '../../lib/account/login.mjs'
 import { createKeyringLock } from '../../lib/account/keyring-lock.mjs'
 import { createLoginUrl } from '../../lib/account/login-url.mjs'
-import { deviceName, otherAccountText } from '../../lib/account/login-text.mjs'
+import { loginSubText, otherAccountText } from '../../lib/account/login-text.mjs'
 import { t } from '../../lib/i18n/t.mjs'
 import { clearRosterCache } from '../../lib/account/roster-cache.mjs'
 import { forgetAccountLocals } from '../../lib/settings/local-prefs.mjs'
@@ -30,7 +30,7 @@ const app = createApp({
     const { st: manual, clear: dropUrl, press: copyUrl } = createLoginUrl({ reactive, hub: urlHub })
     const note = computed(() => (manual.url ? t('login.no_browser') : '') || phaseText(phase.value, provider.value, isPhone ? 'phone' : ''))
     const device = isPhone ? 'phone' : 'computer'
-    const deviceNoun = computed(() => deviceName(device))
+    const sub = computed(() => loginSubText(location.search, device))
     const stillRunning = !isPhone && info.has_node === true
     const lastProvider = info.last_login?.provider || ''
     const lastAvatar = info.last_login?.avatar || ''
@@ -87,7 +87,7 @@ const app = createApp({
       void mobileStateApi.invitePeek().then(inviteHold.receive).catch(e => console.info('[ASN] 邀請碼只讀查詢失敗', String(e?.message ?? e)))
     }
     const inviteHeld = computed(() => inviteHold.st.held)
-    return { INVITE_HELD_TEXT, inviteHeld, isPhone, device, deviceNoun, STILL_RUNNING_NOTE, LAST_USED_LABEL, lastProvider, lastAvatar, PROVIDERS, RESIZE_DIRS, resizeFrom, ctl, phase, error, note, canStart, stillRunning, start, resume, isLocked, unlock, t, manual, copyUrl, heading, back, take, cancel: () => authApi.cancel(), quit: () => shellApi.quitApp() }
+    return { INVITE_HELD_TEXT, inviteHeld, isPhone, device, sub, STILL_RUNNING_NOTE, LAST_USED_LABEL, lastProvider, lastAvatar, PROVIDERS, RESIZE_DIRS, resizeFrom, ctl, phase, error, note, canStart, stillRunning, start, resume, isLocked, unlock, t, manual, copyUrl, heading, back, take, cancel: () => authApi.cancel(), quit: () => shellApi.quitApp() }
   },
 })
 app.component('asn-login-shell', AsnLoginShell)

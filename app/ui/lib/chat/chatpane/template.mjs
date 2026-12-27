@@ -15,7 +15,6 @@ export const CHATPANE_TEMPLATE = `
         <span class="to-psm" v-if="toPsm" v-html="emo(toPsm)"></span>
         <span class="to-busy to-readonly" v-if="displayOnly">{{ DISPLAY_ONLY_TAG }}</span>
       </div>
-      <asn-status v-if="isRoom && roomUnread && !log.some(m => m.k !== 'unsent')" kind="unreadable" :text="roomUnread" retry @retry="$emit('room-retry')"></asn-status>
       <confirm-cards v-if="isRoom" :cards="roomCards" @decide="(id, ok) => $emit('group-decide', id, ok)"></confirm-cards>
       <asn-card-submit v-if="isRoom && roomCard" :key="roomCard.request.id" :request="roomCard.request" :busy="roomCard.busy" :error="roomCard.error" :gone="roomCard.gone" :layout="roomCardLayout" @decide="(id, ok) => $emit('group-card-submit', id, ok)" @close="id => $emit('group-card-skip', id)"></asn-card-submit>
       <asn-note v-if="warn === 'offline'" banner>{{ plain(friend.nick) }} 目前離線，訊息會先留在 ASN，對方上線後才收得到。</asn-note>
@@ -25,6 +24,7 @@ export const CHATPANE_TEMPLATE = `
       <div class="msgs" ref="msgsEl" aria-live="polite" @scroll.passive="onScroll">
         <asn-status v-if="olderFailed" class="older-note" kind="unreadable" :text="noteText" retry @retry="retryOlder"></asn-status>
         <div class="older-note" v-else-if="noteText">{{ noteText }}</div>
+        <asn-status v-if="isRoom && roomUnread && !log.some(m => m.k !== 'unsent')" kind="unreadable" :text="roomUnread" retry @retry="$emit('room-retry')"></asn-status>
         <template v-for="(m, i) in log" :key="rkeys[i]">
           <div class="l-day" v-if="lrows[i] && lrows[i].pill">{{ lrows[i].pill }}</div>
           <slot v-if="m.k === 'local'" name="local-item" :m="m" :i="i"></slot>

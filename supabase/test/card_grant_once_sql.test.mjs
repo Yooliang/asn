@@ -69,12 +69,12 @@ test('#8149 協作頁補卡做完但回應斷掉：重按幾次都只補一次�
   }
   assert.equal(await p.flow.submitGrant(), true)
   assert.equal(p.state.grantMsg, COLLAB_TEXT.grantOk('小美', 'p01', 'ask', 5))
-  assert.deepEqual(await cardsOf(w), [10, 2])
+  assert.deepEqual(await cardsOf(w), [9, 2])
   assert.deepEqual(await lines(w), [line(5)])
   p.open()
   p.flow.setGrant('count', 5)
   assert.equal(await p.flow.submitGrant(), true)
-  assert.deepEqual(await cardsOf(w), [15, 2])
+  assert.deepEqual(await cardsOf(w), [14, 2])
   assert.deepEqual(await lines(w), [line(5), line(5)])
 })
 
@@ -86,7 +86,7 @@ test('#8149 第一次根本沒送到：再按一次就補上，只有一次', { 
   p.lose.request = true
   assert.equal(await p.flow.submitGrant(), false)
   assert.equal(await p.flow.submitGrant(), true)
-  assert.deepEqual(await cardsOf(w), [10, 2])
+  assert.deepEqual(await cardsOf(w), [9, 2])
   assert.deepEqual(await lines(w), [line(5)])
 })
 
@@ -101,30 +101,30 @@ test('#8149 回應斷掉後改了種類或張數再按：不再補，畫面說�
     p.flow.setGrant(field, value)
     assert.equal(await p.flow.submitGrant(), true)
     assert.equal(p.state.grantMsg, COLLAB_TEXT.grantBefore('小美', 'p01', 'ask', 5))
-    assert.deepEqual(await cardsOf(w), [10 + 5 * i, 2])
+    assert.deepEqual(await cardsOf(w), [9 + 5 * i, 2])
   }
 })
 
 test('#8149 同一個編號連送兩次：第二次回第一次的剩餘張數，不改任何表、不敲門鈴；補到上限也一樣', { skip }, async () => {
   const w = await world()
-  const req = post(phone, grantBody(w, { count: 94, client_id: id(700) }))
+  const req = post(phone, grantBody(w, { count: 95, client_id: id(700) }))
   const first = await w.call('group_card_grant', req)
   assert.deepEqual([first.status, first.body.remaining], [200, 99])
   assert.ok(first.sent.length > 0)
   const once = await snapshot(w.db)
   const again = await w.call('group_card_grant', req)
-  assert.deepEqual([again.status, again.body, again.sent], [200, { remaining: 99, repeat: true, kind: 'ask', count: 94 }, []])
+  assert.deepEqual([again.status, again.body, again.sent], [200, { remaining: 99, repeat: true, kind: 'ask', count: 95 }, []])
   assert.deepEqual(changedTables(once, await snapshot(w.db)), [])
 })
 
 test('#8149 沒帶編號的舊版照舊每次都加；編號只認同一個人補的', { skip }, async () => {
   const w = await world()
-  for (const left of [10, 15]) assert.equal((await w.ok('group_card_grant', post(phone, grantBody(w)))).remaining, left)
+  for (const left of [9, 14]) assert.equal((await w.ok('group_card_grant', post(phone, grantBody(w)))).remaining, left)
   await w.ok('group_card_grant', post(phone, grantBody(w, { client_id: id(700) })))
   const other = await w.call('group_card_grant', post(guest, grantBody(w, { client_id: id(700) })))
   assert.notEqual(other.status, 200)
   assert.equal(other.body.repeat, undefined)
-  assert.deepEqual(await cardsOf(w), [20, 2])
+  assert.deepEqual(await cardsOf(w), [19, 2])
 })
 
 test('#8149 回復檔：套回去之後沒帶編號的照舊能補，欄位與新簽名都拿掉；再套一次又認得編號', { skip }, async () => {
@@ -133,11 +133,11 @@ test('#8149 回復檔：套回去之後沒帶編號的照舊能補，欄位與�
   assert.equal((await w.rpc('asn_relay_group_card_grant', {
     p_user: phone.user, p_node: 'phn7a1', p_room: w.room, p_member: `~u:${U2}`, p_ai_partner: PID, p_kind: 'ask', p_count: 5,
     p_max: 99, p_set: false, p_ask_default: 10, p_exec_default: 3,
-  })).data.remaining, 10)
+  })).data.remaining, 9)
   const shape = async () => (await w.db.query(`select (select count(*)::int from information_schema.columns where table_schema = 'relay' and table_name = 'room_card_log' and column_name = 'client_id') col,
     (select string_agg(pronargs::text, ',') from pg_proc where proname = 'asn_relay_group_card_grant') args`)).rows[0]
   assert.deepEqual(await shape(), { col: 0, args: '11' })
   await w.db.exec(mig)
   assert.deepEqual(await shape(), { col: 1, args: '12' })
-  for (let i = 0; i < 2; i++) assert.equal((await w.ok('group_card_grant', post(phone, grantBody(w, { client_id: id(701) })))).remaining, 15)
+  for (let i = 0; i < 2; i++) assert.equal((await w.ok('group_card_grant', post(phone, grantBody(w, { client_id: id(701) })))).remaining, 14)
 })

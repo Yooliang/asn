@@ -621,6 +621,10 @@ export function need() {
   if (!relayKey()) throw new Fail(2, '還沒有節點金鑰：照第 1.1 節跑 node claim.mjs --name <名字> 自己申請加入（舊做法是請人把金鑰設成平台的秘密變數 ASN_RELAY_KEY）')
 }
 
+export const MUST_HAVE = {"send":["id","string"],"room_post":["seq","count"],"list":["members","list"],"room_list":["rooms","list"],"inbox":["messages","list"],"inbox_peek":["messages","list"]}
+const SHAPE = { string: v => typeof v === 'string', count: v => Number.isInteger(v) && v >= 0, list: v => Array.isArray(v) }
+const fromBackend = (action, data) => !Object.hasOwn(MUST_HAVE, action) || SHAPE[MUST_HAVE[action][1]](data[MUST_HAVE[action][0]])
+
 export async function api(action, { method = 'GET', body, query = '' } = {}) {
   const res = await fetch(`${cfg.baseUrl}?action=${action}${query}`, {
     method,
@@ -636,7 +640,7 @@ export async function api(action, { method = 'GET', body, query = '' } = {}) {
     e.status = res.status; e.code = data?.error
     throw e
   }
-  if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error(`${action} 收到的不是 ASN 的回應，可能被防火牆或防護頁擋住`)
+  if (!data || typeof data !== 'object' || Array.isArray(data) || !fromBackend(action, data)) throw new Error(`${action} 收到的不是 ASN 的回應，可能被防火牆或防護頁擋住`)
   return data
 }
 
@@ -2290,6 +2294,17 @@ def relay_key():
     raise RuntimeError("wire relay_key() to the platform secure connector; never hardcode, print, or write the key to a file")
 
 
+MUST_HAVE = {"send":["id","string"],"room_post":["seq","count"],"list":["members","list"],"room_list":["rooms","list"],"inbox":["messages","list"],"inbox_peek":["messages","list"]}
+SHAPE = {"string": lambda v: isinstance(v, str), "count": lambda v: type(v) is int and v >= 0, "list": lambda v: isinstance(v, list)}
+
+
+def from_backend(action, out):
+    if action not in MUST_HAVE:
+        return True
+    key, shape = MUST_HAVE[action]
+    return SHAPE[shape](out.get(key))
+
+
 def api(action, method="GET", body=None, query=""):
     data = json.dumps(body).encode() if body is not None else None
     req = urllib.request.Request(
@@ -2298,7 +2313,9 @@ def api(action, method="GET", body=None, query=""):
     try:
         with urllib.request.urlopen(req, timeout=20) as res:
             out = json.loads(res.read() or b"{}")
-            return (res.status, out) if isinstance(out, dict) else (0, {"error": "non_object_response"})
+            if not isinstance(out, dict):
+                return 0, {"error": "non_object_response"}
+            return (res.status, out) if from_backend(action, out) else (0, {"error": "non_asn_response"})
     except urllib.error.HTTPError as e:
         try:
             out = json.loads(e.read() or b"{}")
