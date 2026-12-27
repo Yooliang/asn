@@ -3,6 +3,7 @@ pub(crate) mod agents;
 mod daemon;
 mod mail_tool;
 mod server;
+pub(crate) mod slash;
 pub(crate) mod stop;
 pub(crate) mod succeed;
 mod trust;
@@ -10,6 +11,8 @@ mod trust;
 mod desk_tests;
 #[cfg(test)]
 mod talk_tests;
+#[cfg(test)]
+mod slash_tests;
 #[cfg(test)]
 mod trust_tests;
 #[cfg(test)]

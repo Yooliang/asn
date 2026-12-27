@@ -1,4 +1,5 @@
 use super::*;
+use crate::launch::codex_open::slash::Order;
 use crate::launch::codex_open::stop::Stopped;
 use crate::launch::codex_open::succeed::{Answer, Asked, Seat};
 use crate::launch::codex_open::desk::{Desk, Look};
@@ -24,6 +25,7 @@ pub(super) struct FakeDesk {
     pub held: Mutex<Vec<bool>>,
     pub stops: Mutex<Vec<Option<u32>>>,
     pub stop: Mutex<Option<Result<Stopped, String>>>,
+    pub ordered: Mutex<Vec<(Option<u32>, Order)>>,
     pub closes_while_asked: AtomicBool,
     pub talks: Mutex<Vec<OpenTalk>>,
     pub opened_at: std::sync::atomic::AtomicU64,
@@ -106,6 +108,12 @@ impl Desk for FakeDesk {
         assert_eq!(id, T);
         self.stops.lock().unwrap().push(pid);
         self.stop.lock().unwrap().clone().expect("這一步不該叫停")
+    }
+    fn run_slash(&self, _os: &dyn Os, pid: Option<u32>, id: &str, order: &Order, _idle_ms: u64, sent: &mut dyn FnMut()) -> Result<String, String> {
+        assert_eq!(id, T);
+        self.ordered.lock().unwrap().push((pid, order.clone()));
+        sent();
+        self.fails.lock().unwrap().clone().map_or(Ok("做完了".into()), Err)
     }
     fn hold_mail(&self, id: &str, hold: bool) {
         assert_eq!(id, T);

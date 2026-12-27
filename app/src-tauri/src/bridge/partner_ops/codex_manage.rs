@@ -35,7 +35,7 @@ impl PartnerOps {
             return failed(CODEX_GONE);
         }
         match op.op.as_str() {
-            "rename" => return self.rename_codex(op, sid),
+            "rename" => return self.rename_codex(&op.name, &op.new_name, sid),
             "interrupt" => return self.interrupt_codex(sid),
             _ => {}
         }
@@ -76,12 +76,12 @@ impl PartnerOps {
         }
     }
 
-    fn rename_codex(&self, op: &Op, sid: &str) -> OpResult {
-        let new = op.new_name.trim();
+    pub(super) fn rename_codex(&self, now: &str, new: &str, sid: &str) -> OpResult {
+        let new = new.trim();
         if !is_compliant(new) {
             return failed(NEW_NAME_HINT);
         }
-        if Self::window_called(new, &op.name) {
+        if Self::window_called(new, now) {
             return failed("新名字和現在的一樣");
         }
         if !self.env.allow_remote() {
@@ -94,8 +94,8 @@ impl PartnerOps {
         if let Err(e) = desk.rename(sid, new) {
             return failed(e);
         }
-        if !self.typed_name_in_use(&op.name, NameScope::Claude { except_pid: None }) {
-            self.env.relabel_terminal(&op.name, new);
+        if !self.typed_name_in_use(now, NameScope::Claude { except_pid: None }) {
+            self.env.relabel_terminal(now, new);
         }
         ok("已改名，對話保留；它視窗最下面那行名字，下次重開才會換", Some(json!({ "engine": CODEX_ENGINE, "new_name": new })))
     }
@@ -114,7 +114,7 @@ impl PartnerOps {
         ok(detail, Some(json!({ "engine": CODEX_ENGINE, "pid": done["pid"], "kept_terminal": done["kept_terminal"] })))
     }
 
-    fn info_codex(&self, partner: &Partner, sid: &str, look: &Look) -> OpResult {
+    pub(super) fn info_codex(&self, partner: &Partner, sid: &str, look: &Look) -> OpResult {
         let os = self.env.os();
         let table = os.processes();
         let pid = self.codex_target(&partner.id, sid).ok().map(|t| t.pid);

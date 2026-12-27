@@ -71,8 +71,8 @@
           "status": "done"
         },
         "slash": {
-          "status": "todo",
-          "why": "只當一般文字送過去"
+          "status": "ready",
+          "why": "可以用 /compact、/review、/status、/rename，其他的先擋下並說明；跟著 Codex 管理的入口一起先關著"
         },
         "rename": {
           "status": "ready",
