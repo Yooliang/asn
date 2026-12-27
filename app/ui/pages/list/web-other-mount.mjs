@@ -1,7 +1,7 @@
 import { AsnLoginShell } from '../../parts/login-shell.mjs'
 import { AsnOtherAccountChoice } from '../../parts/other-account-choice.mjs'
 import { authApi } from '../../lib/core/tauri.mjs'
-import { otherAccountText } from '../../lib/account/login.mjs'
+import { otherAccountText } from '../../lib/account/login-text.mjs'
 import { clearRosterCache } from '../../lib/account/roster-cache.mjs'
 import { forgetAccountLocals } from '../../lib/settings/local-prefs.mjs'
 

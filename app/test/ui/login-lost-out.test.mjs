@@ -2,7 +2,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { AUTH_LOST_EVENT, createReloginWatch } from '../../ui/lib/account/relogin-bar.mjs'
-import { LOGIN_OUT_URL, loginSubText } from '../../ui/lib/account/login.mjs'
+import { LOGIN_OUT_URL } from '../../ui/lib/account/login.mjs'
+import { loginSubText } from '../../ui/lib/account/login-text.mjs'
 
 const mk = ({ hasNode = true, signedIn = true } = {}) => {
   const cur = { signedIn, fail: false, outs: 0 }

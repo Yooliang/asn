@@ -1,5 +1,5 @@
-import { t } from '../i18n/t.mjs'
-
+// 登入畫面與設定頁「帳號登入」區塊的純邏輯（node 與瀏覽器都能跑，不碰 Tauri）。
+// 權杖與金鑰都在 Rust 端；這裡只處理「現在是什麼狀態、要顯示什麼字」。
 export const PROVIDERS = [
   { key: 'google', label: '用 Google 登入', name: 'Google' },
   { key: 'github', label: '用 GitHub 登入', name: 'GitHub' },
@@ -34,27 +34,6 @@ export function errorText(e) {
   return s || '登入沒有完成，請再試一次'
 }
 
-const DEVICE_NAME = {
-  browser: () => t('device.this_browser'),
-  computer: () => t('device.this_computer'),
-  phone: () => t('device.this_phone'),
-}
-const TAKE_CONFIRM = {
-  browser: () => t('login.other_confirm_browser'),
-  computer: () => t('login.other_confirm_computer'),
-  phone: () => t('login.other_confirm_phone'),
-}
-export const deviceName = device => DEVICE_NAME[device]()
-export const otherAccountText = device => ({
-  get title() { return t('login.other_title', { device: deviceName(device) }) },
-  get sub() { return t('login.other_sub', { device: deviceName(device) }) },
-  get back() { return t('login.other_back') },
-  get take() { return t('login.other_take', { device: deviceName(device) }) },
-  get confirm() { return TAKE_CONFIRM[device]() },
-  get yes() { return t('login.other_yes') },
-  get no() { return t('login.other_no') },
-})
-
 export const canStart = phase => phase === 'idle' || phase === 'error'
 
 export const PENDING_HINT = '這台電腦尚未綁到你的帳號（認領後會自動完成）'
@@ -77,7 +56,6 @@ export function accountView(status, info) {
 export const needsDeviceSetup = (hasNode, status) => !hasNode && status?.signed_in === true
 
 export const LOGIN_OUT_URL = '../login/login.html?out=1'
-export const loginSubText = (search, device) => (new URLSearchParams(search).has('out') ? t('login.expired') : t('login.sub', { device: deviceName(device) }))
 export const STILL_RUNNING_NOTE = '這台電腦還在收發信，夥伴照常工作；登入後才能在這裡打字和管理。'
 export const RELOGIN_BAR_TEXT = '這台電腦還沒登入，收發信照常。'
 export const RELOGIN_BAR_HINT = '收發信和夥伴照常工作，但切換帳號暫停。請重新登入。'

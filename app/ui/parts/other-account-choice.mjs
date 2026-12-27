@@ -1,5 +1,6 @@
 import { AsnButton, AsnConfirm, AsnStatus } from '../lib/core/ui-kit.mjs'
-import { errorText, otherAccountText } from '../lib/account/login.mjs'
+import { errorText } from '../lib/account/login.mjs'
+import { otherAccountText } from '../lib/account/login-text.mjs'
 
 export const AsnOtherAccountChoice = {
   name: 'AsnOtherAccountChoice',
