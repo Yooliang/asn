@@ -25,7 +25,7 @@ fn str_at<'a>(v: &'a serde_json::Value, ptr: &str) -> Option<&'a str> {
 }
 
 pub fn current(dir: &Path) -> Result<Option<CodexLogin>, String> {
-    let text = match std::fs::read_to_string(auth_file(dir)) {
+    let text = match std::fs::read_to_string(dir.join("auth.json")) {
         Ok(t) => t,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
         Err(e) => return Err(format!("讀不到 Codex 登入檔：{}", e.kind())),
