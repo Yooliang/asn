@@ -621,8 +621,7 @@ impl FakeEnv {
             pi_list: vec![],
             pi_args: Mutex::new(vec![]),
             start_models: Mutex::new(vec![]),
-            agy_list: None,
-            grok_list: None,
+            agy_list: None, grok_list: None,
             blank_engine: false,
             term_profiles: false, windowless: false,
             term_consent: std::sync::atomic::AtomicBool::new(false),
@@ -1942,6 +1941,6 @@ fn 守門_啟動端不寫型號記錄_型號只放佇列項目由工作者啟動
     assert!(begin.contains("m2.as_deref()"), "型號要帶進 enqueue_background");
     let w = crate::settings::src_scan::prod_source(include_str!("../engines/acp_worker.rs")).to_string();
     let ens = w.split("let r = d.start().await;").nth(1).unwrap();
-    let (ok, rec) = (ens.find("r?;").unwrap(), ens.find("self.record_started_model(&d);").unwrap());
+    let (ok, rec) = (ens.find("r?;").unwrap(), ens.find("self.record_started_model(").unwrap());
     assert!(ok < rec, "型號要在驅動啟動成功之後才記");
 }

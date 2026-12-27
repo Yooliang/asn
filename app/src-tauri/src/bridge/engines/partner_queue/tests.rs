@@ -4,7 +4,7 @@ use crate::bridge::engines::acp_admin::by_shown::ByShown;
 use crate::bridge::engines::{Engine, EngineCtx, EngineEvent, KeylessList, PidBook};
 use crate::launch::profiles::Profile;
 use std::{collections::HashMap, sync::{atomic::{AtomicBool, Ordering}, Arc, Mutex}};
-mod roster_read; mod model_applied; mod deepseek_1917;
+mod roster_read; mod deepseek_1917; mod model_applied_1917;
 mod fill_keyless;
 mod write_roots;
 mod archived_hold;
@@ -91,12 +91,8 @@ struct ModelDriver {
     alive: AtomicBool,
     hold: Arc<AtomicBool>,
     fail: bool,
-    running: Option<String>,
 }
 impl crate::bridge::engines::acp_worker::Driver for ModelDriver {
-    fn current_model(&self) -> Option<String> {
-        self.running.clone()
-    }
     fn full_access(&self) -> bool {
         self.a.full_access
     }
@@ -130,11 +126,6 @@ impl crate::bridge::engines::acp_worker::Driver for ModelDriver {
 }
 
 fn model_engine(work: &Path, env: &Arc<FakeEnv>, hold: Arc<AtomicBool>, fail: bool) -> (AcpEngine, Arc<Mutex<Vec<String>>>) {
-    model_engine_running(work, env, hold, fail, None)
-}
-
-fn model_engine_running(work: &Path, env: &Arc<FakeEnv>, hold: Arc<AtomicBool>, fail: bool, running: Option<&str>) -> (AcpEngine, Arc<Mutex<Vec<String>>>) {
-    let running = running.map(String::from);
     let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
     std::mem::forget(rx);
     let ctx = EngineCtx {
@@ -153,7 +144,7 @@ fn model_engine_running(work: &Path, env: &Arc<FakeEnv>, hold: Arc<AtomicBool>, 
     let s2 = seen.clone();
     let md: crate::bridge::engines::acp_worker::MakeDriver = Arc::new(move |a| {
         s2.lock().unwrap().push(a.cfg.model.clone());
-        Arc::new(ModelDriver { a, alive: AtomicBool::new(true), hold: hold.clone(), fail, running: running.clone() })
+        Arc::new(ModelDriver { a, alive: AtomicBool::new(true), hold: hold.clone(), fail })
     });
     let eng = AcpEngine::new(ctx, Some(md));
     eng.set_queue_env(env.clone());
@@ -1238,7 +1229,7 @@ fn id_engine(work: &Path, env: &Arc<FakeEnv>) -> (AcpEngine, Ids, Arc<Mutex<Vec<
     let s2 = seen.clone();
     let md: MakeDriver = Arc::new(move |a: DriverArgs| {
         s2.lock().unwrap().push((a.cfg.name.clone(), a.cfg.worker_id.clone()));
-        Arc::new(ModelDriver { a, alive: AtomicBool::new(true), hold: Arc::new(AtomicBool::new(false)), fail: false, running: None })
+        Arc::new(ModelDriver { a, alive: AtomicBool::new(true), hold: Arc::new(AtomicBool::new(false)), fail: false })
     });
     let eng = AcpEngine::new(ctx, Some(md));
     eng.set_queue_env(env.clone());

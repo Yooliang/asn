@@ -92,6 +92,9 @@ pub trait Driver: Send + Sync {
     fn current_model(&self) -> Option<String> {
         None
     }
+    fn runs_model(&self, _model: &str) -> bool {
+        true
+    }
     fn context_read(&self) -> ContextRead {
         ContextRead::Unheard
     }
@@ -576,10 +579,10 @@ impl Worker {
             return Err(WorkerError::new("stopped", "工作者被停止"));
         }
         r?;
+        self.record_started_model(d.as_ref());
         if let Err(e) = self.i.events.send(EngineEvent::RosterChanged("acp")) {
             self.log(&format!("通知名單更新失敗：{e}"));
         }
-        self.record_started_model(&d);
         self.restore_effort(&d).await;
         if d.resume_lost() {
             self.st.lock().unwrap().need_preamble = true;
@@ -593,23 +596,24 @@ impl Worker {
         super::acp_models::set(file, &key, model)
     }
 
-    fn record_started_model(&self, d: &Arc<dyn Driver>) {
-        let (file, model) = {
+    fn record_started_model(&self, d: &dyn Driver) {
+        let (pending, model) = {
             let mut s = self.st.lock().unwrap();
-            match s.record_model_pending.take() {
-                Some(f) => (f, s.model.clone()),
-                None => return,
-            }
+            (s.record_model_pending.take(), s.model.clone())
         };
         if model.is_empty() {
             return;
         }
-        let running = d.current_model();
-        if self.i.cfg.protocol == "acp" && running.as_deref() != Some(model.as_str()) {
-            self.st.lock().unwrap().model.clear();
-            self.log(format!("指定的型號 {model} 沒有套用（目前是 {}），不記下", running.as_deref().unwrap_or("不明")));
+        if !d.runs_model(&model) {
+            let mut s = self.st.lock().unwrap();
+            if s.model == model && (pending.is_some() || d.current_model().is_some()) {
+                s.model.clear();
+            }
+            drop(s);
+            self.log(format!("型號 {model} 沒有套上，照程式自己的型號跑"));
             return;
         }
+        let Some(file) = pending else { return };
         match self.record_model(&file, &model) {
             Ok(()) => self.log(format!("型號 {model} 啟動成功，已記下")),
             Err(e) => self.log(format!("型號 {model} 啟動成功，但沒記下來：{e}")),

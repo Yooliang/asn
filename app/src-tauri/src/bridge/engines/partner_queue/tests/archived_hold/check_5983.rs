@@ -44,7 +44,7 @@ fn engine_checked(work: &Path, env: &Arc<FakeEnv>, checked: bool) -> (AcpEngine,
     let md: MakeDriver = Arc::new(move |a: DriverArgs| {
         s2.lock().unwrap().push((a.cfg.name.clone(), a.cfg.worker_id.clone()));
         c2.lock().unwrap().push((a.cfg.worker_id.clone(), a.cfg.command.clone()));
-        Arc::new(ModelDriver { a, alive: AtomicBool::new(true), hold: Arc::new(AtomicBool::new(false)), fail: false, running: None })
+        Arc::new(ModelDriver { a, alive: AtomicBool::new(true), hold: Arc::new(AtomicBool::new(false)), fail: false })
     });
     let eng = AcpEngine::new(ctx, Some(md));
     eng.set_queue_env(env.clone());
