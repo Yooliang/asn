@@ -25,6 +25,7 @@
 指令	cc	build-essential	機器必備	-	asn-linux-build.yml:bridge-check,asn-linux-build.yml:headless-test,asn-linux-build.yml:android-check,asn-linux-build.yml:android-kotlin,asn-linux-build.yml:rust-check,asn-linux-build.yml:rust-test,asn-linux-build.yml:build,asn-linux-desktop-check.yml:desktop-check	編譯與連結 Rust 程式
 指令	pkg-config	pkg-config	工作自己裝	-	asn-linux-build.yml:rust-check,asn-linux-build.yml:rust-test,asn-linux-build.yml:build,asn-linux-desktop-check.yml:desktop-check	找 GTK 等函式庫；ci/apt-build-packages.txt 會裝
 指令	file	file	機器必備	-	asn-linux-build.yml:build	打包 AppImage 的最後一步；沒有的話整個編完才失敗（#8073）
+指令	objdump	binutils	機器必備	-	asn-linux-build.yml:build	查 AppImage 裡的檔需要哪一版 glibc；build-essential 會一起裝
 指令	google-chrome|google-chrome-stable|chromium|chromium-browser|microsoft-edge|microsoft-edge-stable	google-chrome-stable	機器必備	-	asn-linux-build.yml:smoke-ui,asn-ui-shots.yml:ui-shots,asn-ui-shots.yml:web-preview,asn-ui-shots.yml:web-app,asn-ui-shots.yml:ui-shots-effects,asn-ui-shots.yml:ui-shots-mobile,asn-ui-shots.yml:ui-shots-repeat	開畫面、截圖；有其中一個就行，這個套件在 Google 的套件庫
 指令	fc-list	fontconfig	機器必備	-	asn-linux-build.yml:smoke-ui,asn-ui-shots.yml:ui-shots,asn-ui-shots.yml:web-preview,asn-ui-shots.yml:ui-shots-effects,asn-ui-shots.yml:ui-shots-mobile,asn-ui-shots.yml:ui-shots-repeat	確認有中文字型
 路徑	ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-clang	Android NDK	機器必備	-	asn-linux-build.yml:android-check,asn-linux-build.yml:android-kotlin	編手機版；要設好這個環境變數，GitHub 的機器放在 SDK 的 ndk 資料夾

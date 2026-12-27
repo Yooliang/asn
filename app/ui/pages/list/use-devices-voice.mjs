@@ -59,7 +59,7 @@ import { PROJECT_DIM } from '../../lib/roster/dims.mjs'
 import { openProjectHead } from './project-menu.mjs'
 import { reactive, ref, computed, watch, onBeforeUnmount } from './boot.mjs'
 import {
-  autoCheck, autostart, chatPins, closeTo, devPrefs, frame, info, meStore, notifyPrefs, savedMe, showNowPlaying, skin, trayOk
+  autoCheck, autostart, browserNotify, chatPins, closeTo, devPrefs, frame, info, meStore, notifyPrefs, savedMe, showNowPlaying, skin, trayOk
 } from './startup-prefs.mjs'
 import {
   asnLastMap, asnMap, cloudOnline, cloudStateMap, conn, core, dims, friends,friendsAct, hub, launchUnseen, narrowBack, narrowFourth, narrowFourthSt, narrowSetSt, narrowSheetGate, nodeFacts, nodeKinds, nodeNames, nodeOrder, pane, rosterMiss, rosterReady,
@@ -87,11 +87,11 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
       devices: visibleRows(deviceTree.value),
       hasUpload: selfHasUpload.value, nowPlayingOn: showNowPlaying.value, accountCount: rosterAccountCount(rosterView(accounts.state.roster), accounts.state.list.length + accounts.state.grok.length + (accounts.state.codex ? 1 : 0)), accountCurrent: accounts.state.current?.email ?? '',
       skin: skin.value, frame: frame.value, mode: ui.mode, dpMode: ui.dpMode, toolbar: ui.toolbar, bubble: ui.bubble, tabDim: dims.tabDim, groupDim: dims.groupDim, groupPicked: dims.groupPicked === true, sortBy: dims.sortBy,
-      notify: notifyPrefs.value, voiceEnabled: caps.shellVoice || ttsVoices.value.enabled, ttsAuto: (caps.shellVoice ? phoneVoice.cfg() : voiceCfg).tts_auto, sttLang: (caps.shellVoice ? phoneVoice.cfg() : voiceCfg).stt_lang,
+      notify: notifyPrefs.value, browserNotifyOn: caps.browserNotify && browserNotify.isOn(), voiceEnabled: caps.shellVoice || ttsVoices.value.enabled, ttsAuto: (caps.shellVoice ? phoneVoice.cfg() : voiceCfg).tts_auto, sttLang: (caps.shellVoice ? phoneVoice.cfg() : voiceCfg).stt_lang,
       closeTo: closeTo.value, trayOk: trayOk.value, autostartSupported: autostart.supported, autostartOn: autostart.on,
       autoCheck: autoCheck.value, version: info.version, reloadOnly: reloadOnly(caps),
       updateText: playUpdateSummary(playView.value), vibrateMsg: normalizePrefs(phonePrefs.value).vibrateMsg, vibrateNudge: normalizePrefs(phonePrefs.value).vibrateNudge,
-    }, { narrow: isNarrow({ mode: ui.mode, width: win.width }), mobile: isPhone })
+    }, { narrow: isNarrow({ mode: ui.mode, width: win.width }), mobile: isPhone, caps })
     const view = computed(() => (ui.tabs.length ? 'chat' : 'home'))
     const paneOnly = computed(() => narrowShell({ mode: ui.mode, width: win.width, active: ui.active, hasTabs: ui.tabs.length > 0, showList: pane.showList }).column)
     const sideFolded = computed(() => ui.collapsed === true || autoFoldSide({ mode: ui.mode, width: win.width }))

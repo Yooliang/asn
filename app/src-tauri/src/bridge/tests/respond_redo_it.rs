@@ -81,11 +81,25 @@ async fn 夥伴程式自己掛掉再起來_也再交一次_第二次還沒答完
     let s = r.fr.sent();
     assert_eq!(s.len(), 1);
     assert_eq!(s[0]["reply_to"], uid(1));
-    assert!(s[0]["body"].as_str().unwrap().contains("已重送一次仍沒做完"), "{}", s[0]["body"]);
+    assert_eq!(s[0]["body"], format!("[收發室] {ME} 收到了，但沒有做完：它的程式中途結束了，自動再試一次還是沒有做完。這一輪可能做了一半，再寄一次之前先看一下。"));
     assert!(a.pending.is_empty());
     a.on_worker_line(WorkerLine::Exited(None), T0 + 4_000).await;
     a.on_worker_line(WorkerLine::Started(4), T0 + 4_000).await;
     assert_eq!((said(&sink).len(), r.fr.sent().len()), (2, 1));
+}
+
+#[tokio::test]
+async fn _7978_群組點名_程式兩次中途結束_說收到了沒做完_不說沒轉交() {
+    let r = Rig::new();
+    let (mut a, sink) = r.boot(T0).await;
+    r.mention(2);
+    a.pull("test", T0).await;
+    for n in 2..4u64 {
+        a.on_worker_line(WorkerLine::Exited(None), T0 + n * 1_000).await;
+        a.on_worker_line(WorkerLine::Started(n as u32), T0 + n * 1_000).await;
+    }
+    assert_eq!(said(&sink).len(), 2);
+    assert_eq!(r.posts(), [format!("（收發室）群組訊息 #2 {ME} 收到了，但沒有做完：它的程式中途結束了。這一輪可能做了一半，先看一下再重新點名。")]);
 }
 
 #[tokio::test]
