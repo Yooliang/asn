@@ -50,7 +50,7 @@ const claudeView = (t, o) => installRowView({ enabled: true, toolId: 'claude', i
 
 test('#1548 ⑤ 按下先確認：取消不呼叫安裝；確認文字只講會發生什麼', () => {
   const { t, calls } = make(() => ({ ok: true, message: '', opened_login: false }))
-  t.ask('install')
+  t.ask({ toolId: 'claude', kind: 'install' })
   const v = claudeView(t, { installed: false, status: undefined })
   assert.equal(v.showButton, false)
   assert.equal(v.confirm.yes, '同意並安裝')
@@ -58,22 +58,22 @@ test('#1548 ⑤ 按下先確認：取消不呼叫安裝；確認文字只講會�
   assert.doesNotMatch(v.confirm.text, /[？?]$|怎麼/)
   t.decline()
   assert.deepEqual([t.state.stage, calls.install.length, calls.refresh], ['idle', 0, 0])
-  t.ask('update')
+  t.ask({ toolId: 'claude', kind: 'update' })
   assert.equal(claudeView(t, { installed: true, status: behind }).confirm.yes, '同意並更新')
-  t.ask('codex')   // 不認得的種類不理
-  assert.equal(t.state.kind, 'update')
+  for (const bad of [{ toolId: 'claude', kind: 'codex' }, { kind: 'install' }, undefined]) t.ask(bad)
+  assert.deepEqual([t.state.toolId, t.state.kind], ['claude', 'update'], '不認得的種類、沒說是哪一家的不理')
 })
 
 test('#1548 ⑤ 同意後呼叫 ai_cli_install（只傳 claude）、原位顯示進度與成功、完成後重跑狀態', async () => {
   let release
   const { t, calls } = make(() => new Promise(r => { release = () => r({ ok: true, message: '內部原文', opened_login: true }) }))
-  t.ask('install')
+  t.ask({ toolId: 'claude', kind: 'install' })
   const p = t.confirm()
   assert.equal(t.state.stage, 'running')
   const mid = claudeView(t, { installed: false, status: undefined })
   assert.equal(mid.running, TOOL_INSTALL_TEXT.runningInstall)
   assert.equal(mid.showButton, false, '進行中不能再按')
-  t.ask('install'); assert.equal(t.state.stage, 'running', '進行中再按無效')
+  t.ask({ toolId: 'claude', kind: 'install' }); assert.equal(t.state.stage, 'running', '進行中再按無效')
   release(); await p
   assert.deepEqual(calls.install, ['claude'])
   assert.equal(calls.refresh, 1)
@@ -87,7 +87,7 @@ test('#1548 ⑤ 同意後呼叫 ai_cli_install（只傳 claude）、原位顯示
 test('#1548 ⑤ 失敗（回 ok:false 或丟錯）：白話顯示、原文只進 log、完成後一樣重跑狀態、鈕還在可重試', async () => {
   for (const fail of [() => ({ ok: false, message: 'HTTP 503 C:\\secret\\path', opened_login: false }), () => { throw new Error('boom 0x80070005') }]) {
     const { t, calls } = make(fail)
-    t.ask('install'); await t.confirm()
+    t.ask({ toolId: 'claude', kind: 'install' }); await t.confirm()
     const v = claudeView(t, { installed: false, status: undefined })
     assert.equal(v.result.ok, false)
     assert.equal(v.result.text, TOOL_INSTALL_TEXT.failInstall)
@@ -96,9 +96,8 @@ test('#1548 ⑤ 失敗（回 ok:false 或丟錯）：白話顯示、原文只進
     assert.equal(calls.refresh, 1)
     assert.equal(v.showButton, true)
   }
-  // 重查本身失敗不吞結果
   const { t, calls } = make(() => ({ ok: true, message: '', opened_login: false }), () => { throw new Error('recheck down') })
-  t.ask('update'); await t.confirm()
+  t.ask({ toolId: 'claude', kind: 'update' }); await t.confirm()
   assert.equal(t.state.ok, true)
   assert.match(JSON.stringify(calls.log), /recheck down/)
 })
@@ -116,16 +115,16 @@ test('#1548 ⑤ 接線：命令名、動作登記、不動 AGENT_INSTALL_UI、�
 
 test('#1548 ⑤ 同意關卡：沒按過「進行安裝」就直接 confirm()（殘留事件、連點）不會呼叫後端；進行中、做完後再 confirm() 也不重複安裝', async () => {
   const { t, calls } = make(() => ({ ok: true, message: '', opened_login: false }))
-  await t.confirm()   // idle
+  await t.confirm()
   assert.deepEqual([t.state.stage, calls.install.length, calls.refresh], ['idle', 0, 0])
-  t.ask('install'); t.decline()
-  await t.confirm()   // 按了又取消之後
+  t.ask({ toolId: 'claude', kind: 'install' }); t.decline()
+  await t.confirm()
   assert.deepEqual([t.state.stage, calls.install.length], ['idle', 0])
-  t.ask('install')
+  t.ask({ toolId: 'claude', kind: 'install' })
   const first = t.confirm()
-  await t.confirm()   // running 中連點
+  await t.confirm()
   await first
-  await t.confirm()   // done 之後
+  await t.confirm()
   assert.deepEqual([calls.install.length, calls.refresh, t.state.stage], [1, 1, 'done'])
 })
 
@@ -139,7 +138,7 @@ test('#1548 ⑤ 安裝狀態還不知道（偵測沒回來：installed 為 undef
 
 test('#2100 更新確認文字講明已登入就不開終端機；開不起來時結果叫人自己登入', async () => {
   const { t } = make(() => ({ ok: true, message: '', opened_login: false, login_manual: true }))
-  t.ask('update')
+  t.ask({ toolId: 'claude', kind: 'update' })
   const v = claudeView(t, { installed: true, status: behind })
   assert.match(v.confirm.text, /已經登入就不開/)
   assert.match(v.confirm.text, /還沒登入（或查不到登入狀態）/)
@@ -147,7 +146,28 @@ test('#2100 更新確認文字講明已登入就不開終端機；開不起來�
   assert.match(t.state.text, /已更新完成/)
   assert.match(t.state.text, /請自己開終端機登入 Claude/)
   const done = make(() => ({ ok: true, message: '', opened_login: false, login_manual: false }))
-  done.t.ask('update')
+  done.t.ask({ toolId: 'claude', kind: 'update' })
   await done.t.confirm()
   assert.equal(done.t.state.text, TOOL_INSTALL_TEXT.doneUpdate, '已登入略過登入終端機時只寫更新完成')
+})
+
+test('#6619 記住按的是哪一家：後端收到的就是那一家；別列不會跟著跳出確認、進度、結果', async () => {
+  let release
+  const { t, calls } = make(() => new Promise(r => { release = () => r({ ok: false, message: '內部原文', opened_login: false }) }))
+  t.ask({ toolId: 'codex', kind: 'install' })
+  const claudeRow = () => claudeView(t, { installed: false, status: undefined })
+  const quiet = why => { const v = claudeRow(); assert.deepEqual([v.confirm, v.running, v.result, v.showButton], [null, '', null, true], why) }
+  assert.equal(t.state.stage, 'confirm')
+  quiet('Codex 在確認')
+  const p = t.confirm()
+  quiet('Codex 在安裝')
+  release(); await p
+  quiet('Codex 有結果')
+  assert.deepEqual(calls.install, ['codex'])
+  assert.match(calls.log[0][0], /^codex /, '記錄寫的是那一家')
+  t.ask({ toolId: 'claude', kind: 'install' })
+  assert.equal(claudeRow().confirm.yes, '同意並安裝')
+  assert.equal(claudeRow().toolId, 'claude')
+  t.decline()
+  assert.equal(t.state.toolId, '')
 })

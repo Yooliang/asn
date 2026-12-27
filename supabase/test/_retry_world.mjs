@@ -60,6 +60,8 @@ const baseDump = () => base ??= (async () => {
 
 export async function world() {
   const w = await relayWorld(track(new PGlite({ loadDataDir: await baseDump() })))
+  await w.db.exec(`update relay.partner_ops set created_at = now() where id = '${id(3)}';
+    ${[['term', 5], ['perm', 7], ['secret', 9]].map(([t, n]) => `update relay.${t}_requests set expires_at = now() + interval '5 minutes' where id = '${id(n)}';`).join(' ')}`)
   w.files.set('p/pending.bin', new Uint8Array(3))
   const ok = async (action, req) => { const r = await w.call(action, req); assert.equal(r.status, 200, `${action} ${JSON.stringify(r.body)}`); return r.body }
   const room = (await ok('group_create', post(phone, { name: '專案', ai: [`${PC}~p01`] }))).id

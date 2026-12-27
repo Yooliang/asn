@@ -233,7 +233,7 @@ impl Worker {
         let exec_denied: Vec<Denied> = res.denied.iter().filter(|x| x.category == "execute").cloned().collect();
         if !exec_denied.is_empty() && cfg.permissions.rule("execute") == Verdict::Ask && d.supports_retry_with_grant() && !job.no_reply {
             let summary = exec_denied.iter().take(3).map(|x| x.summary.clone()).collect::<Vec<_>>().join("；");
-            let verdict = self.ask_human(Some(job), "execute", &summary).await;
+            let verdict = self.ask_human(Some(job), "execute", &summary, "").await;
             if verdict == Verdict::Allow {
                 d = self.ensure_driver(true).await?;
                 let r2 = d.turn(format!("（授權已核可）請重新執行剛才被拒絕的動作：{summary}。完成後，把原本信件要的回覆一併給我。"), cfg.turn_timeout_ms, cfg.turn_max_ms).await;
@@ -244,6 +244,14 @@ impl Worker {
             }
         }
         Ok(res)
+    }
+
+    fn not_asked_note(&self, job: &Job) -> String {
+        let left = std::mem::take(&mut self.st.lock().unwrap().not_asked);
+        if left.is_empty() || !job.room {
+            return String::new();
+        }
+        format!("（{} 想做下面的事，要主人允許，但現在問不到主人，所以先沒做：\n{}）", self.i.cfg.name, left.iter().take(5).map(|s| format!("- {s}")).collect::<Vec<_>>().join("\n"))
     }
 
     pub(super) fn pump(self: &Arc<Self>) {
@@ -259,6 +267,8 @@ impl Worker {
             }
             let Some(j) = s.queue.pop_front() else { return };
             s.running = true;
+            s.turn_grant.clear();
+            s.not_asked.clear();
             s.running_job = Some(j.clone());
             j
         };
@@ -278,21 +288,25 @@ impl Worker {
                 }
                 crate::quota_readers::note_agy_reply(&self.i.cfg.roster_engine, now_ms() as i64);
                 ev(EngineEvent::TurnOk { worker: name.clone(), id: job.id.clone() });
-                let text = res.text.trim().to_string();
+                let said = res.text.trim();
+                let text = if job.room { said.trim_end_matches(crate::bridge::engines::acp::STOPPED_AT_REFUSAL).trim_end() } else { said }.to_string();
+                let not_asked = self.not_asked_note(&job);
                 if job.no_reply {
                     self.log(format!("不需回覆的信 {} 處理完（{} 字，不寄回）", job.id, text.chars().count()));
                     ev(EngineEvent::Replied(job.id.clone()));
+                } else if !not_asked.is_empty() {
+                    let text = [text, not_asked].into_iter().filter(|t| !t.is_empty()).collect::<Vec<_>>().join("\n\n");
+                    ev(EngineEvent::Reply { from: name.clone(), text, mail_id: Some(job.id.clone()) });
+                    ev(EngineEvent::Replied(job.id.clone()));
                 } else if text.is_empty() && job.room {
-                    // 群組訊息不一定要回：沒文字＝看過、不回（被政策擋下的動作照樣記在 log，不貼群組）
                     let denied = if res.denied.is_empty() { String::new() } else { format!("；被政策擋下的動作：{}", res.denied.iter().take(3).map(|d| d.summary.clone()).collect::<Vec<_>>().join("；")) };
                     self.log(format!("群組訊息 {} 看過、不回（沒有回覆文字{denied}）", job.id));
                     ev(EngineEvent::Replied(job.id.clone()));
                 } else if text.is_empty() {
                     let why = if res.denied.is_empty() { String::new() } else { format!("（它想做的事被政策拒絕了：{}）", res.denied.iter().take(3).map(|d| d.summary.clone()).collect::<Vec<_>>().join("；")) };
-                    ev(EngineEvent::Fail(job.id.clone(), format!("{name} 沒有產出回覆文字{why}")));
+                    ev(EngineEvent::Fail(job.id.clone(), format!("{name} {RECEIVED}沒有產出回覆文字{why}")));
                 } else {
-                    let body = if text.chars().count() > MAX_REPLY_CHARS { format!("{}\n…（太長，已截斷）", text.chars().take(MAX_REPLY_CHARS).collect::<String>()) } else { text };
-                    ev(EngineEvent::Reply { from: name.clone(), text: format!("{body}{}", self.note_denied(&res.denied)), mail_id: Some(job.id.clone()) });
+                    ev(EngineEvent::Reply { from: name.clone(), text: format!("{text}{}", self.note_denied(&res.denied)), mail_id: Some(job.id.clone()) });
                     ev(EngineEvent::Replied(job.id.clone()));
                 }
             }

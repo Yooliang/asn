@@ -2,7 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { webcrypto } from 'node:crypto'
-import { WEB_IDLE_OPTIONS, WEB_IDLE_TEXT, createWebIdle, newWebIdleState, webIdleChoices } from '../../ui/lib/device/web-idle.mjs'
+import { WEB_IDLE_OPTIONS, createWebIdle, newWebIdleState, webIdleChoices } from '../../ui/lib/device/web-idle.mjs'
+import { WEB_IDLE_TEXT } from '../../ui/lib/device/web-idle-text.mjs'
 import { AsnWebIdle } from '../../ui/parts/web-idle.mjs'
 import { SettingsPanel } from '../../ui/lib/settings/settings-panel.mjs'
 import { createWebSession } from '../../ui/lib/web/web-session.mjs'
@@ -60,7 +61,7 @@ test('#5713 讀取：讀到名單內的值就顯示；讀不到、不在名單�
   const bad = flowOf({ failGet: new Error('尚未登入，請先登入') })
   await bad.flow.load()
   assert.deepEqual([bad.state.value, bad.state.error], [null, '尚未登入，請先登入'])
-  assert.match(bad.logs.join('\n'), /讀不到網頁自動登出的時間.*尚未登入/)
+  assert.match(bad.logs.join('\n'), /讀不到網頁自動鎖住的時間.*尚未登入/)
   const raw = flowOf({ failGet: new Error('account_settings HTTP 500 boom') })
   await raw.flow.load()
   assert.equal(raw.state.error, WEB_IDLE_TEXT.readFailed)

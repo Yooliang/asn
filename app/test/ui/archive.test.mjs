@@ -10,7 +10,7 @@ import { srcModule } from '../helpers/rs-module.mjs'; import { jsSource } from '
 import { PID, fid } from '../fake-relay.mjs'
 
 const read = p => fs.readFileSync(new URL(`../../${p}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
-const FIXED = ['info', 'rename', 'model', 'close', 'handover', 'resume', 'restart', 'archive']
+const FIXED = ['resume', 'restart', 'model', 'info', 'rename', 'handover', 'close', 'archive']
 const F = (node, agent, o = {}) => ({ id: fid(node, agent), partnerId: PID(node, agent), node, agent, nick: agent, device: '家用機', status: 'online', engine: 'claude', ...o })
 const P = (agent, o = {}) => ({ name: agent, partner_id: PID('H', agent), ...o })
 
@@ -149,13 +149,13 @@ test('選單項目固定：每種 AI 夥伴都是同一套同一個順序，只�
   assert.deepEqual(keys(F('G', 'Grok', { engine: 'cloud', archived: true })), UNARCH)
   assert.deepEqual(okKeys(F('G', 'Grok', { engine: 'claude', kind: 'cloud-agent' })), ['archive'])
   assert.deepEqual(keys(F('H', 'Gemini', { engine: 'gemini' })), FIXED)
-  assert.deepEqual(okKeys(F('H', 'Gemini', { engine: 'gemini' })), ['info', 'rename', 'model', 'close', 'handover', 'restart', 'archive'])
-  assert.deepEqual(okKeys(F('H', 'Gemini', { engine: 'agy' })), ['info', 'rename', 'model', 'close', 'handover', 'restart', 'archive'])
-  assert.deepEqual(okKeys(F('H', 'Gemini', { engine: 'gemini', status: 'stopped' })), ['info', 'restart', 'archive'], '已停止的工作者：詳情、重開、封存（#5890 移除拆成關閉視窗與封存）')
+  assert.deepEqual(okKeys(F('H', 'Gemini', { engine: 'gemini' })), ['restart', 'model', 'info', 'rename', 'handover', 'close', 'archive'])
+  assert.deepEqual(okKeys(F('H', 'Gemini', { engine: 'agy' })), ['restart', 'model', 'info', 'rename', 'handover', 'close', 'archive'])
+  assert.deepEqual(okKeys(F('H', 'Gemini', { engine: 'gemini', status: 'stopped' })), ['restart', 'info', 'archive'], '已停止的工作者：詳情、重開、封存（#5890 移除拆成關閉視窗與封存）')
   assert.deepEqual(okKeys(F('H', 'Gemini', { engine: 'gemini', status: 'offline' })), ['archive'], '離線的 ACP 工作者只能封存')
   assert.deepEqual(okKeys(F('H', '小碼', { engine: 'codex' })), ['archive'])
   assert.deepEqual(keys(F('H', '小文')), FIXED)
-  assert.deepEqual(okKeys(F('H', '小文')), ['info', 'rename', 'model', 'close', 'handover', 'archive'])
+  assert.deepEqual(okKeys(F('H', '小文')), ['model', 'info', 'rename', 'handover', 'close', 'archive'])
   for (const f of [F('G', 'Grok', { engine: 'grok' }), F('H', 'Gemini', { engine: 'gemini' }), F('H', '小碼', { engine: 'codex' }), F('H', '小文'), F('H', '小離', { status: 'offline' })])
     for (const i of manageItems(f, ctx)) assert.equal(Boolean(i.reason), !i.ok, `${f.agent} ${i.key}：反灰一定有說明，能用一定沒有`)
   assert.deepEqual(keys(F('P', '手機', { kind: 'phone' })), [], '手機不是 AI 夥伴')

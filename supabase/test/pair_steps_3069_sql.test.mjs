@@ -7,8 +7,8 @@ import { compatWorlds } from './_dm_world.mjs'
 import { one, all, U1, T1, PHN, PC, W1, W2, P1 } from './_dm_fixture.mjs'
 
 closeAtEnd()
-const STEPS = '20261226030000_pair_steps.sql'
-const up = readMigration(STEPS), down = readMigration('../rollback/20261226030000_pair_steps_down.sql')
+const STEPS = '20261227451600_pair_steps.sql'
+const up = readMigration(STEPS), down = readMigration('../rollback/20261227451600_pair_steps_down.sql')
 const { open, skip, world } = await compatWorlds()
 
 const CLAIM = 'public.asn_relay_line_push_claim(text, bigint, integer)', CAPS = 'public.asn_relay_set_node_caps(text, jsonb)'

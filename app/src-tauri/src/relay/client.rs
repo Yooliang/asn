@@ -3,16 +3,25 @@ use crate::link_uplink::Answer;
 
 const CALL_TIMEOUT: Duration = Duration::from_secs(20);
 
+#[derive(Clone, Copy)]
+pub(super) struct RoomLimits {
+    pub connect: Duration,
+    pub total: Duration,
+}
+
+pub(super) const ROOM_LIMITS: RoomLimits = RoomLimits { connect: Duration::from_secs(15), total: CALL_TIMEOUT };
+const TEST_ROOM_LIMITS: RoomLimits = RoomLimits { connect: Duration::from_secs(1), total: Duration::from_secs(3) };
+
 pub(super) const OFFLINE_REQUEST_TIMEOUT: Duration = Duration::from_secs(3);
 pub(super) const OFFLINE_GRACE: Duration = Duration::from_secs(2);
 
 impl Relay {
     pub fn new(base: String, key: String, node: String, window: String) -> Relay {
         Relay {
-            client: reqwest::Client::new(), base, entry: entry::global(), key: std::sync::RwLock::new(key), node, window: Mutex::new(window), old: Mutex::new(vec![]), ack_agent: Mutex::new(HashMap::new()), unaddressed: Mutex::new(vec![]), unaddressed_acked: Mutex::new(vec![]), bridge_on: AtomicBool::new(false), connect_retry_ms: if cfg!(test) { &[][..] } else { &CONNECT_RETRY_MS[..] }, gateway_retry_ms: if cfg!(test) { &[][..] } else { &GATEWAY_RETRY_MS[..] }, log_sink: Mutex::new(None), owner_dir: Mutex::new(None),
+            client: reqwest::Client::new(), room_client: Default::default(), room_limits: if cfg!(test) { TEST_ROOM_LIMITS } else { ROOM_LIMITS }, base, entry: entry::global(), key: std::sync::RwLock::new(key), node, window: Mutex::new(window), old: Mutex::new(vec![]), ack_agent: Mutex::new(HashMap::new()), unaddressed: Mutex::new(vec![]), unaddressed_acked: Mutex::new(vec![]), bridge_on: AtomicBool::new(false), connect_retry_ms: if cfg!(test) { &[][..] } else { &CONNECT_RETRY_MS[..] }, gateway_retry_ms: if cfg!(test) { &[][..] } else { &GATEWAY_RETRY_MS[..] }, log_sink: Mutex::new(None), owner_dir: Mutex::new(None),
             presence: Mutex::new(("online".into(), String::new())), presence_slow: AtomicBool::new(false), presence_ok: AtomicBool::new(false), presence_closed: AtomicBool::new(false), update_requested: AtomicBool::new(false), setup_requested: Mutex::new(None), caps_sources: Mutex::new(Vec::new()),
             presence_wake: tokio::sync::Notify::new(), link: Default::default(), foreground_ms: AtomicU64::new(0), reports_foreground: cfg!(target_os = "android"), now_playing: Default::default(),
-            ui_inbox_ms: AtomicU64::new(0), started_ms: crate::heartbeat::now_ms(), spool: Mutex::new(vec![]), presence_kind: std::sync::OnceLock::new(),
+            ui_inbox_ms: AtomicU64::new(0), started_ms: crate::heartbeat::now_ms(), spool: Mutex::new(vec![]), presence_kind: std::sync::OnceLock::new(), trouble: Mutex::new(None),
             #[cfg(desktop)]
             presence_link: Default::default(),
         }
@@ -25,6 +34,12 @@ impl Relay {
     }
 
     #[cfg(test)]
+    pub(super) fn with_room_limits(mut self, limits: RoomLimits) -> Relay {
+        self.room_limits = limits;
+        self
+    }
+
+    #[cfg(test)]
     pub(crate) fn with_gateway_retry(mut self, ms: &'static [u64]) -> Relay {
         self.gateway_retry_ms = ms;
         self
@@ -33,6 +48,11 @@ impl Relay {
     /// 5xx 時把動作名、狀態碼與回應內容前 200 字寫進 ui.log（工作資料夾還沒設就只印 stderr）
     pub(super) fn log_server_error(&self, name: &str, status: u16, attempt: usize, body: &str) {
         self.log_line(&server_error_line(name, status, attempt, body));
+    }
+
+    fn log_not_backend(&self, action: &str, status: u16, attempt: usize, body: &str) {
+        let shown = if body.trim_start().starts_with('<') { body } else { "（不是網頁，內容不記）" };
+        self.log_server_error(action, status, attempt, shown);
     }
 
     pub(crate) fn log_line(&self, line: &str) {
@@ -129,6 +149,7 @@ impl Relay {
         match self.api_with("asn_presence", Some(body), timeout).await {
             Ok(v) => {
                 self.presence_ok.store(true, Ordering::Relaxed);
+                self.note_trouble(None);
                 #[cfg(desktop)]
                 self.presence_ready_sent(ready_field);
                 if self.presence_slow.swap(false, Ordering::Relaxed) {
@@ -149,7 +170,7 @@ impl Relay {
                 true
             }
             Err(e) => {
-                elog!("asn_presence failed: {e}");
+                self.note_trouble(Some(&e));
                 true
             }
         }
@@ -256,8 +277,11 @@ impl Relay {
         true
     }
 
-    /// 關閉時盡力回報一次離線（失敗、逾時都不擋關閉）；只送一次。在獨立執行緒裡跑，不論從哪個執行緒呼叫都安全。
-    /// 最多等 `OFFLINE_REQUEST_TIMEOUT + OFFLINE_GRACE`：請求自己有逾時，但連線失敗的重試與卡住的工作不准拖住關閉（#3201）
+    pub fn resume_presence(&self) {
+        self.presence_closed.store(false, Ordering::Relaxed);
+        self.presence_wake.notify_one();
+    }
+
     pub fn report_offline_blocking(self: &std::sync::Arc<Self>, version: &str) {
         self.report_offline_within(version, OFFLINE_REQUEST_TIMEOUT, OFFLINE_REQUEST_TIMEOUT + OFFLINE_GRACE);
     }
@@ -332,11 +356,27 @@ impl Relay {
     }
 
     pub async fn api_with(&self, action: &str, body: Option<Value>, timeout: Duration) -> Result<Value, String> {
-        self.api_inner(action, body, timeout, None).await
+        self.api_inner(action, body, timeout, None, false, false).await
     }
 
     pub async fn api_signed(&self, action: &str, body: Option<Value>, token: Option<&str>) -> Result<Value, String> {
-        self.api_inner(action, body, CALL_TIMEOUT, token).await
+        self.api_inner(action, body, CALL_TIMEOUT, token, false, false).await
+    }
+
+    pub async fn api_resend(&self, action: &str, body: Option<Value>, token: Option<&str>) -> Result<Value, String> {
+        self.api_inner(action, body, CALL_TIMEOUT, token.filter(|t| !t.is_empty()), true, false).await
+    }
+
+    pub async fn post_room_tell_unsent(&self, body: Value) -> Result<Value, String> {
+        self.api_inner("room_post", Some(body), self.room_limits.total, None, false, true).await
+    }
+
+    fn fresh_client(&self) -> &reqwest::Client {
+        self.room_client.get_or_init(|| reqwest::Client::builder().connect_timeout(self.room_limits.connect).pool_max_idle_per_host(0).build().expect("開不了連線"))
+    }
+
+    pub fn send_backoff_ms(&self) -> &'static [u64] {
+        self.connect_retry_ms
     }
 
     async fn by_link(&self, action: &str, body: Option<&Value>, timeout: Duration, user_token: Option<&str>) -> Option<Result<(u16, Value), String>> {
@@ -405,7 +445,7 @@ impl Relay {
                 Some(b) => self.client.post(&url).json(b),
                 None => self.client.get(&url),
             };
-            let res = match req.header("x-relay-key", key).timeout(CALL_TIMEOUT).send().await {
+            let res = match req.header("x-relay-key", key).header(gz::HEADER, gz::ACCEPT).timeout(CALL_TIMEOUT).send().await {
                 Ok(r) => r,
                 Err(e) => {
                     if (e.is_connect() || e.is_timeout()) && self.entry_resend(&url, name, None, "", e.is_connect(), &mut switched) {
@@ -415,48 +455,60 @@ impl Relay {
                 }
             };
             let status = res.status().as_u16();
-            let text = res.text().await.unwrap_or_default();
-            if self.entry_resend(&url, name, Some(status), &text, entry::never_reached_backend(status, &text), &mut switched) {
+            let text = gz::text(res).await.ok();
+            let seen = text.as_deref().unwrap_or("");
+            if self.entry_resend(&url, name, Some(status), seen, entry::never_reached_backend(status, seen), &mut switched) {
                 continue;
             }
             break (status, text);
         };
         if status >= 500 {
-            self.log_server_error(name, status, 1, &text);
+            self.log_server_error(name, status, 1, text.as_deref().unwrap_or(""));
         }
-        Ok((status, serde_json::from_str(&text).unwrap_or(Value::Null)))
+        let Some(text) = text else { return Ok((status, Value::Null)) };
+        match reply_json(status, &text) {
+            Some(v) => Ok((status, v)),
+            None => {
+                self.log_not_backend(name, status, 1, &text);
+                Err(crate::err_code::connect_failed(name, crate::err_code::NOT_BACKEND))
+            }
+        }
     }
 
-    pub(super) async fn api_inner(&self, action: &str, body: Option<Value>, timeout: Duration, user_token: Option<&str>) -> Result<Value, String> {
+    pub(super) async fn api_inner(&self, action: &str, body: Option<Value>, timeout: Duration, user_token: Option<&str>, resend: bool, fresh: bool) -> Result<Value, String> {
         let name = action.split('&').next().unwrap_or(action);
-        let (body, idem) = with_client_id(name, body, self.link.door.is_open());
+        let (body, keyed) = with_client_id(name, body, self.link.door.is_open());
+        let idem = keyed || resend;
         if let Some(done) = self.by_link(action, body.as_ref(), timeout, user_token).await {
             let (status, v) = done?;
             return api_result(name, status, v);
         }
+        let client = if fresh { self.fresh_client() } else { &self.client };
         let mut attempt = 0;
         let mut gw_attempt = 0;
         let mut switched = false;
-        let (status, text) = loop {
+        let mut sent = false;
+        let (status, v) = loop {
             let url = format!("{}?action={}", self.base_now(), action);
-            let mut req = if let Some(b) = &body { self.client.post(&url).json(b) } else { self.client.get(&url) };
+            let mut req = if let Some(b) = &body { client.post(&url).json(b) } else { client.get(&url) };
             if let Some(t) = user_token.filter(|t| !t.is_empty()) {
                 req = req.header(SIGN_HEADER, format!("Bearer {t}"));
             }
             let wait = self.connect_retry_ms.get(attempt).copied();
-            match req.header("x-relay-key", self.key()).timeout(timeout).send().await {
+            match req.header("x-relay-key", self.key()).header(gz::HEADER, gz::ACCEPT).timeout(timeout).send().await {
                 Ok(r) => {
                     let status = r.status();
-                    let mut pre_text: Option<Result<String, reqwest::Error>> = None;
+                    let mut pre_text: Option<Result<String, ()>> = None;
                     let mut r = Some(r);
                     if status.is_server_error() || status.as_u16() == 429 {
-                        let t = r.take().expect("剛放進去").text().await;
+                        let t = gz::text(r.take().expect("剛放進去")).await;
                         if status.is_server_error() {
                             self.log_server_error(name, status.as_u16(), attempt + gw_attempt + 1, t.as_deref().unwrap_or(""));
                         }
                         pre_text = Some(t);
                     }
                     let seen = pre_text.as_ref().and_then(|t| t.as_deref().ok()).unwrap_or("");
+                    sent |= !entry::never_reached_backend(status.as_u16(), seen);
                     if self.entry_resend(&url, name, Some(status.as_u16()), seen, idem || is_safe_read(name) || entry::never_reached_backend(status.as_u16(), seen), &mut switched) {
                         continue;
                     }
@@ -475,27 +527,49 @@ impl Relay {
                     }
                     let text_res = match pre_text {
                         Some(t) => t,
-                        None => r.take().expect("沒讀過內容").text().await,
+                        None => gz::text(r.take().expect("沒讀過內容")).await,
                     };
-                    match text_res {
-                        Ok(t) => break (status, t),
-                        Err(_) if idem && wait.is_some() => {
-                            tokio::time::sleep(Duration::from_millis(wait.unwrap_or(0))).await;
+                    let status = status.as_u16();
+                    let why = match text_res {
+                        Ok(t) => match reply_json(status, &t) {
+                            Some(v) => break (status, v),
+                            None => {
+                                self.log_not_backend(name, status, attempt + gw_attempt + 1, &t);
+                                crate::err_code::NOT_BACKEND
+                            }
+                        },
+                        Err(_) if idem => crate::err_code::READ_BROKEN,
+                        Err(_) => break (status, Value::Null),
+                    };
+                    match wait {
+                        Some(ms) if idem => {
+                            tokio::time::sleep(Duration::from_millis(ms)).await;
                             attempt += 1;
                         }
-                        Err(_) if idem => return Err(crate::err_code::connect_failed(name, crate::err_code::READ_BROKEN)),
-                        Err(_) => break (status, String::new()),
+                        _ => return Err(crate::err_code::connect_failed(name, why)),
                     }
                 }
-                Err(e) if (e.is_connect() || e.is_timeout()) && self.entry_resend(&url, name, None, "", e.is_connect() || idem || is_safe_read(name), &mut switched) => {}
-                Err(e) if (e.is_connect() || idem) && wait.is_some() => {
-                    tokio::time::sleep(Duration::from_millis(wait.unwrap_or(0))).await;
-                    attempt += 1;
+                Err(e) => {
+                    let (unsent, late) = (e.is_connect(), e.is_timeout());
+                    sent |= !unsent;
+                    if (unsent || late) && self.entry_resend(&url, name, None, "", unsent || idem || is_safe_read(name), &mut switched) {
+                        continue;
+                    }
+                    let again = if unsent { !(fresh && late) } else { idem };
+                    match wait {
+                        Some(ms) if again => {
+                            tokio::time::sleep(Duration::from_millis(ms)).await;
+                            attempt += 1;
+                        }
+                        _ => {
+                            let why = net_err(e);
+                            return Err(crate::err_code::connect_failed(name, &if unsent && sent { after_sent(&why) } else { why }));
+                        }
+                    }
                 }
-                Err(e) => return Err(crate::err_code::connect_failed(name, &net_err(e))),
             }
         };
-        api_result(name, status.as_u16(), serde_json::from_str(&text).unwrap_or(Value::Null))
+        api_result(name, status, v)
     }
 
     pub async fn api_bytes(&self, action: &str, body: Value, max: usize, timeout: Duration) -> Result<(Vec<u8>, String), String> {
@@ -516,6 +590,14 @@ impl Relay {
             return Err(format!("{name} 回應太大"));
         }
         Ok((bytes.to_vec(), mime))
+    }
+}
+
+fn reply_json(status: u16, text: &str) -> Option<Value> {
+    match serde_json::from_str(text) {
+        Ok(v) => Some(v),
+        Err(_) if (200..300).contains(&status) => None,
+        Err(_) => Some(Value::Null),
     }
 }
 

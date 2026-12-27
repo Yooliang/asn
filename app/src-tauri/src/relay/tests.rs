@@ -151,7 +151,6 @@ async fn 呼叫端自己帶了client_id就沿用_不同次寄信用不同的id()
     assert_ne!(b1.unwrap()["client_id"], b2.unwrap()["client_id"]);
 }
 
-/// 假後端：每個連線都宣告 content-length 11 卻只送 4 個位元組就斷線（回應讀到一半斷了），記下連線數
 fn truncating_server() -> (u16, std::sync::Arc<std::sync::atomic::AtomicUsize>) {
     let hits = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
     let h2 = hits.clone();
@@ -440,13 +439,13 @@ fn 管理視窗_請求只留該動作的欄位_格式擋在前面() {
 b", "op": "close" }),
         json!({ "node": "H", "name": "a", "op": "kill" }), json!({ "node": "H", "name": "a", "op": "rename", "new_name": "-rf" }), json!({ "node": "H", "name": "a", "op": "rename" }),
         json!({ "node": "H", "name": "a", "op": "model", "model": "a b" }), json!({ "node": "H", "name": "a", "op": "model", "model": "x;y" }), json!({ "node": "H", "name": "a", "op": "model" }),
-        json!({ "node": "H", "name": "a", "op": "model", "model": "m".repeat(61) }), json!({ "node": "H", "name": "a", "op": "handover", "note": "字".repeat(1001) }),
+        json!({ "node": "H", "name": "a", "op": "model", "model": "m".repeat(101) }), json!({ "node": "H", "name": "a", "op": "handover", "note": "字".repeat(1001) }),
         json!({ "node": "H", "name": "a", "op": "handover", "note": 5 }), json!([1]),
     ];
     for b in bad {
         assert!(build_partner_op_body(&b).is_err(), "{b}");
     }
-    assert!(valid_model_str("claude-opus-4-1[1m]") && valid_model_str(&"m".repeat(60)) && !valid_model_str("") && !valid_model_str("a b"));
+    assert!(["claude-opus-4-1[1m]", "openrouter[anthropic/claude-x]", &"m".repeat(100)].iter().all(|m| build_partner_op_body(&json!({ "node": "H", "name": "a", "op": "model", "model": m })).unwrap()["model"] == json!(m)));
     let id = "11111111-1111-1111-1111-111111111111".to_string();
     assert_eq!(build_partner_ops_body(&[id.clone()]).unwrap(), json!({ "ids": [id.clone()] }));
     assert!(build_partner_ops_body(&[]).is_err() && build_partner_ops_body(&["x".to_string()]).is_err() && build_partner_ops_body(&vec![id; 21]).is_err());

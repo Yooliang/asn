@@ -16,7 +16,7 @@ import { ADVANCED_TEXT } from '../../ui/lib/settings/advanced.mjs'
 import { TEXT as KNOWN_TEXT } from '../../ui/lib/device/known-peers.mjs'
 import { lookItems } from '../../ui/parts/look-panel.mjs'
 import { NOTIFY_ITEMS } from '../../ui/lib/settings/prefs.mjs'
-import { PLAY_NOTICE_NOT_AUTO } from '../../ui/lib/update/play-update.mjs'
+import { PLAY_UNKNOWN_TEXT } from '../../ui/lib/update/play-update.mjs'
 import { withIdentity } from '../helpers/with-identity.mjs'
 import { rosterView } from '../../ui/lib/account/account-roster.mjs'
 import { createAccountsUi } from '../../ui/lib/account/claude-accounts.mjs'
@@ -122,7 +122,7 @@ const both = async (catKey, check, node = '') => {
 test('#3186 手機的更新頁沒有自己檢查更新的項目，畫的是 Play 商店那一句', async () => {
   await both('update', (m, text, phone) => {
     assert.equal(text.includes('立即檢查'), !phone)
-    assert.equal(text.includes(PLAY_NOTICE_NOT_AUTO), phone)
+    assert.equal(text.includes(PLAY_UNKNOWN_TEXT), phone)
   })
 })
 
@@ -224,7 +224,7 @@ const GATES = {
     'const guideCtx = q => ({ hosts: caps.hostAgents,',
   ],
   'ui/lib/account/login-panel.mjs': ['if (!props.autostart) return;'],
-  'ui/lib/roster/narrow-profile.mjs': ['<logout-panel :autostart="autostart"'],
+  'ui/lib/roster/narrow-profile.mjs': ['<logout-panel :account="acct.signed_in" :autostart="autostart"'],
   'ui/lib/settings/settings-panel.mjs': [':me-av="meAv" :autostart="caps.autostart"'],
   'ui/pages/list/ads-terms.mjs': ['if (isPhone) return\n  if (info.shot) return'],
   'ui/pages/list/chat-open.mjs': [
@@ -239,7 +239,7 @@ const GATES = {
   'ui/pages/list/partner-dialog.mjs': ['hosts: caps.hostAgents, selfNode: info.node, partnerModels', 'launchDeviceRows(friends.value, { hosts: caps.hostAgents,'],
   'ui/pages/list/startup-prefs.mjs': [
     'if (caps.tray) {\n    await settingsApi.setCloseToTray', 'caps.autostart && await autostartApi.supported()', 'if (caps.guard) settingsApi.guardGet()',
-    'if (caps.bridge) applyBridgeStatus(await bridgeApi.status())', 'if (!caps.shellSelfUpdate) return',
+    'if (caps.bridge) applyBridgeStatus(await bridgeApi.status())', 'if (!caps.shellSelfUpdate && !reloadOnly(caps)) return',
   ],
 }
 

@@ -32,7 +32,7 @@ export function normalizeList(raw, nameOf = () => '', nowMs = Date.now()) {
   for (const r of list) {
     if (!r || typeof r.id !== 'string' || !UUID_RE.test(r.id) || typeof r.body_hash !== 'string' || !HASH_RE.test(r.body_hash)) continue
     if (r.kind !== 'send' && r.kind !== 'answer') continue
-    const until = Date.parse(r.expires_at)
+    const until = askUntil(r, nowMs)
     const secondsLeft = Number.isFinite(until) ? Math.floor((until - nowMs) / 1000) : 0
     if (secondsLeft <= 0) continue
     const options = r.kind === 'answer' && Array.isArray(r.options)
@@ -59,6 +59,8 @@ export function decideArgs(cur, decision, choiceN) {
   if (cur.kind === 'answer') return cur.options.some(o => o.n === choiceN) ? { ...base, choiceN } : null
   return { ...base, choiceN: null }
 }
+
+export const askUntil = (row, nowMs = Date.now()) => Number.isFinite(row.seconds_left) ? nowMs + row.seconds_left * 1000 : Date.parse(row.expires_at)
 
 export const TEXT = {
   titleSend: '電腦要替你往終端送字',

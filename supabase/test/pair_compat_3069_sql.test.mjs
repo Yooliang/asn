@@ -9,7 +9,7 @@ import { bare, compatWorlds, fnOf, lastBody, PC_WIN, PHONE_WIN, rowIds, tick } f
 import { one, all, U1, U2, T1, PHN, PC, W1, W2, WEB, CLD, Q2, QW, P1, P2, ME, AI1, AI2 } from './_dm_fixture.mjs'
 
 closeAtEnd()
-const BASE = '20261226010000_pair_compat.sql', IDX = '20261226010100_room_messages_reply_legacy_idx.sql', HOOKS = '20261226010200_pair_compat_hooks.sql', STEPS = '20261226030000_pair_steps.sql'
+const BASE = '20261227451100_pair_compat.sql', IDX = '20261227451200_room_messages_reply_legacy_idx.sql', HOOKS = '20261227451300_pair_compat_hooks.sql', STEPS = '20261227451600_pair_steps.sql'
 const downOf = f => readMigration(`../rollback/${f.replace('.sql', '_down.sql')}`)
 const { open, skip, world } = await compatWorlds()
 const uuid = () => crypto.randomUUID()
@@ -555,7 +555,7 @@ for (const [why, from, to, reds] of [
 
 test('#3069 還原驗證：不看開關就走新路 → 上面那項要紅', { skip }, async () => {
   const w = await world({ on: false })
-  const always = readMigration('20261224020400_pair_api.sql').match(/create or replace function relay\.dm_rooms_on_node[\s\S]*?\$function\$;/)[0].replace(/select coalesce[\s\S]*false\)/, 'select true')
+  const always = readMigration('20261227450600_pair_api.sql').match(/create or replace function relay\.dm_rooms_on_node[\s\S]*?\$function\$;/)[0].replace(/select coalesce[\s\S]*false\)/, 'select true')
   await w.db.exec(always)
   assert.match(await legacyDay(w), /"room"/)
 })
@@ -576,7 +576,7 @@ test('#3069 靜態：舊動作的函式以最後一版為底只加行，改掉�
     for (const line of last.split('\n')) { const i = now.indexOf(line, at); if (i < 0) gone.push(line); else at = i + 1 }
   }
   assert.deepEqual(gone.sort(), [...CHANGED_LINES].sort())
-  const api = readMigration('20261224020400_pair_api.sql')
+  const api = readMigration('20261227450600_pair_api.sql')
   for (const n of ['public.asn_relay_pair_post', 'relay.pair_status']) assert.equal(fnOf(downOf(BASE), n), fnOf(api, n), `${n} 回復檔`)
   for (const f of [BASE, HOOKS]) {
     assert.deepEqual(destructiveParts(readMigration(f)), [], f)

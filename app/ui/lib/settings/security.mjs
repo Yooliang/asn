@@ -1,12 +1,21 @@
+import { t } from '../i18n/t.mjs'
+import { WEB_IDLE_TEXT } from '../device/web-idle-text.mjs'
+
 export const SECURITY_KEY = 'security'
 
-export const SECURITY_SCOPE_TEXT = Object.freeze({ local: '僅限這台電腦' })
+export const SECURITY_SCOPE_TEXT = Object.freeze({ local: '僅限這台電腦', account: '全帳號' })
 
 export const SECURITY_TEXT = Object.freeze({
   title: '安全性',
   summary: '別的設備能對這台做什麼',
-  phoneNote: '這頁的項目存在各台電腦上，請到那台電腦的設定裡改。',
+  phoneNote: '其他項目請到電腦 ASN 的設定裡改。',
+  get photoHead() { return t('settings.security_photo_head') },
+  get photoLocation() { return t('settings.security_photo_location') },
+  get photoLocationNote() { return t('settings.security_photo_location_note') },
   launchHead: '開新夥伴',
+  get remoteLaunchNote() { return t('settings.security_remote_launch_note') },
+  get limitsHead() { return t('settings.security_limits_head') },
+  webIdleHead: WEB_IDLE_TEXT.title,
   viewHead: '遠端查看與操作',
   switchHead: '切換帳號',
   loginHead: '手機替這台登入',
@@ -20,13 +29,15 @@ export const SECURITY_TEXT = Object.freeze({
 })
 
 export const SECURITY_ITEMS = Object.freeze([
-  { key: 'remoteLaunch', ops: ['bridge-launch'], scope: 'local' },
-  { key: 'mobileView', ops: ['bridge-mobile-view'], scope: 'local' },
-  { key: 'remoteControl', ops: ['launch-remote-control'], scope: 'local' },
-  { key: 'permPhone', ops: ['bridge-perm-phone'], scope: 'local' },
-  { key: 'allowSwitch', ops: ['acct-allow-switch'], scope: 'local' },
+  { key: 'remoteLaunch', ops: ['bridge-launch'], scope: 'account' },
+  { key: 'mobileView', ops: ['bridge-mobile-view'], scope: 'account' },
+  { key: 'remoteControl', ops: ['launch-remote-control'], scope: 'account' },
+  { key: 'permPhone', ops: ['bridge-perm-phone'], scope: 'account' },
+  { key: 'allowSwitch', ops: ['acct-allow-switch'], scope: 'account' },
   { key: 'loginOk', ops: ['known-login-ok'], scope: 'local' },
   { key: 'launchLimits', ops: ['launch-cwd-add', 'launch-cwd-remove', 'launch-cwd-suggest', 'launch-max'], scope: 'local' },
+  { key: 'photoLocation', ops: ['app.photo-location'], scope: 'account' },
+  { key: 'webIdle', ops: ['app.web-idle'], scope: 'account' },
 ].map(i => Object.freeze({ ...i, ops: Object.freeze([...i.ops]) })))
 
 export const securityScope = op => SECURITY_SCOPE_TEXT[SECURITY_ITEMS.find(i => i.ops.includes(op))?.scope] ?? ''

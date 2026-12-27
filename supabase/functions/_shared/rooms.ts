@@ -3,14 +3,16 @@
 
 // deno-lint-ignore no-explicit-any
 type Json = any;
+import { rpcMissing } from "./account_me.ts";
 import { noteHeld, type RankInput, type RoomRank } from "./wake_rank.ts";
 import { isReservedSender } from "./reserved_sender.ts";
 import { PARTNER_ID_RE, PARTNER_NAME_MAX } from "./partner_name.ts";
 import { ROOM_ID_RE, UUID_RE } from "./id_format.ts";
+import { storableText } from "./storable_text.ts";
 import { ASK_CARDS_DEFAULT, EXEC_CARDS_DEFAULT, withCardDefaults } from "./card_quota.ts";
 import type { LinkRef } from "./link_push.ts";
-import { rpcMissing } from "./account_me.ts";
 import { NOT_ONE_LINE } from "./groups.ts";
+import { visibleName } from "./visible_name.ts";
 
 export const OWNER_KEY = "~owner";
 export const WINDOW_SEP = "~";
@@ -33,34 +35,36 @@ export type RoomMessage = {
 
 export const keyOf = (node: string, agent?: string | null) => (agent ? `${node}${WINDOW_SEP}${agent}` : node);
 
-// 從內文找 @名字，對應成員 key。名字可含空白與中文（例如「@牧陽 Aegis」），最長的名字優先；
-// 英數結尾的名字後面不能再接英數（@H-主線 不會誤中 @H-主線-3 的前半）。成員可用顯示名或 key 被點名；
-// 帳號擁有者（~owner）的顯示名取租戶的帳號名稱，另可用通用的「主人」被點名；舊租戶的角色節點只能用名稱或 key 被點名。最多 MAX_MENTIONS 位，不含重複
 const MENTION_END = /[\s\p{P}\p{S}]/u;
+const QUOTE_LINE = /^((?:〔(?:照片|檔案)〕[^\n]*\n)*)↩ 回覆 [^：\n]+：[^\n]*(?:\n|$)/u;
+const LINK_BEFORE = /(?:https?:\/\/|www\.)[^\s<>")\]\u3000-\u303f\uff00-\uffef]*$/;
+const insideAddress = (s: string, at: number, end: number) =>
+  LINK_BEFORE.test(s.slice(Math.max(0, at - 300), at)) || (/[a-z0-9._%+-]/.test(s.slice(Math.max(0, at - 1), at)) && /^\.[a-z]/.test(s.slice(end, end + 2)));
+const charAt = (s: string, i: number) => (i < s.length ? String.fromCodePoint(s.codePointAt(i)!) : "");
+export const withoutQuote = (body: string) => body.replace(QUOTE_LINE, "$1");
 
 export function parseMentions(body: string, members: RoomMember[], max = MAX_MENTIONS): string[] {
   const cands: { text: string; key: string }[] = [];
-  // 同名的成員（例如兩位主人各有一個同名 AI）：只認完整標示（label，例如「H-主線（牧陽）」）與成員鍵，不吃只打夥伴名的點名
   const nameCount = new Map<string, number>();
-  for (const m of members) nameCount.set(m.name, (nameCount.get(m.name) ?? 0) + 1);
+  for (const m of members) nameCount.set(visibleName(m.name), (nameCount.get(visibleName(m.name)) ?? 0) + 1);
   for (const m of members) {
     const names = new Set([m.key]);
-    if (m.name && (nameCount.get(m.name) ?? 0) < 2) names.add(m.name);
+    if (m.name && (nameCount.get(visibleName(m.name)) ?? 0) < 2) names.add(m.name);
     if (m.label) names.add(m.label);
-    if (m.display_label) names.add(m.display_label); // 夥伴名（設備名）；舊標示 label 仍認，所以舊版用戶端打的點名照樣解析
-    if (m.key === OWNER_KEY) names.add("主人"); // 顯示名來自租戶的帳號名稱（m.name）；「主人」是通用的備用叫法
+    if (m.display_label) names.add(m.display_label);
+    if (m.key === OWNER_KEY) names.add("主人");
+    for (const n of [...names]) names.add(visibleName(n));
     for (const n of names) if (n) cands.push({ text: n.toLowerCase(), key: m.key });
   }
   cands.sort((a, b) => b.text.length - a.text.length);
-  const lower = body.toLowerCase();
+  const lower = body.replaceAll("＠", "@").toLowerCase();
   const found: string[] = [];
   for (let i = lower.indexOf("@"); i >= 0; i = lower.indexOf("@", i + 1)) {
     for (const c of cands) {
       if (!lower.startsWith(c.text, i + 1)) continue;
-      // 名字必須完全相同：後面只能是結尾、空白或標點（含全形），不做子字串／前綴比對（@I-Irori 不會點到 I-Irori-2）
-      const next = lower[i + 1 + c.text.length];
-      if (next !== undefined && (!MENTION_END.test(next) || next === "-" || next === "_")) continue;
-      if (!found.includes(c.key)) found.push(c.key);
+      const next = charAt(lower, i + 1 + c.text.length);
+      if (next !== "" && (!MENTION_END.test(next) || next === "-" || next === "_")) continue;
+      if (!found.includes(c.key) && !insideAddress(lower, i, i + 1 + c.text.length)) found.push(c.key);
       break;
     }
     if (found.length >= max) break;
@@ -68,16 +72,15 @@ export function parseMentions(body: string, members: RoomMember[], max = MAX_MEN
   return found.slice(0, max);
 }
 
-// #898：內文裡「@名字」對不到任何成員的那些名字（給發言者看「某某不在這個群組」）。
-// 只認開頭或空白、標點後面的 @（a@b.com 這種不算）；名字取到空白或句讀為止，最長 PARTNER_NAME_MAX 字；最多回 MAX_MENTIONS 個、不重複。
-const MENTION_START_OK = /[\s\p{P}\p{S}]/u;
+const NOT_MENTION_START = /[A-Za-z0-9._%+\-/@]/;
 const MENTION_TAIL_PUNCT = /[，。、；：！？,.;:!?]+$/u;
 export function unmatchedMentions(body: string, members: RoomMember[], max = MAX_MENTIONS): string[] {
   const out: string[] = [];
-  for (let i = body.indexOf("@"); i >= 0; i = body.indexOf("@", i + 1)) {
-    if (i > 0 && !MENTION_START_OK.test(body[i - 1])) continue;
-    const rest = body.slice(i + 1);
-    let end = rest.search(/[\s，。、；：！？,;!?]/u); // 名字到空白或句讀為止（全形括號照留，例如「名字（設備）」）
+  const text = body.replaceAll("＠", "@");
+  for (let i = text.indexOf("@"); i >= 0; i = text.indexOf("@", i + 1)) {
+    if (i > 0 && NOT_MENTION_START.test(text[i - 1])) continue;
+    const rest = text.slice(i + 1);
+    let end = rest.search(/[\s，。、；：！？,;!?]/u);
     if (end < 0) end = rest.length;
     const name = rest.slice(0, Math.min(end, PARTNER_NAME_MAX)).replace(MENTION_TAIL_PUNCT, "");
     if (!name) continue;
@@ -113,30 +116,8 @@ const labelCmp = (a: RoomMember, b: RoomMember) => {
   const x = wakeSortKey(a), y = wakeSortKey(b);
   return x < y ? -1 : x > y ? 1 : a.key < b.key ? -1 : a.key > b.key ? 1 : 0;
 };
-/**
- * 退回叫醒（#1656）：真人發的訊息點名了某些 AI，但被點名的全是離線的 AI（沒有任何在線的 AI、也沒有點名真人）時，
- * 就改叫醒群組裡在線的 AI（發言者除外），免得「講完沒人回」。條件刻意收窄：
- * - 只有真人發的訊息（AI 發的不退回，避免 AI 互相叫來叫去）；開頭紀錄、系統訊息不算
- * - 每一個被點名的鍵都對得到成員、而且都是離線的 AI（有點名真人、跨租戶對不到的、在線的 AI，都不退回）
- * - 沒有「純觀察」的成員種類（群組角色只有 owner／admin／member，AI 視窗都是一般成員），所以不另外排除
- */
-export function fallbackWake(msg: WakeMsg, members: RoomMember[], selfKey = ""): boolean {
-  const mentions = msg.mentions ?? [];
-  if (!mentions.length || msg.is_seed || msg.from_kind === "system") return false;
-  if (!senderIsHuman(msg, members)) return false;
-  return mentions.every((k) => {
-    const m = members.find((x) => x.key === k);
-    // 讀者自己正在讀，就是在線（名單的在線時間可能剛好過期）：被點名的是讀者自己就不退回
-    return !!m && isAiMember(m) && !isOnline(m) && m.key !== selfKey;
-  });
-}
-/** 被這則訊息叫醒的 AI（含讀者自己），依固定規則（顯示標示）排序；讀者自己不在叫醒範圍回 null */
 export function wokenAis(msg: WakeMsg, members: RoomMember[], selfKey: string): RoomMember[] | null {
   if (msg.from === selfKey) return null;
-  if (fallbackWake(msg, members, selfKey)) {
-    const on = [...new Map(members.filter((m) => isAiMember(m) && (isOnline(m) || m.key === selfKey) && m.key !== msg.from).map((m) => [m.key, m])).values()].sort(labelCmp);
-    return on.some((m) => m.key === selfKey) ? on : null;
-  }
   if (!shouldRespond(msg, selfKey)) return null;
   const woken = members.filter((m) => (m.key === selfKey || (isAiMember(m) && isOnline(m) && shouldRespond({ ...msg, wake_ok: true }, m.key))));
   const uniq = [...new Map(woken.map((m) => [m.key, m])).values()];
@@ -197,15 +178,10 @@ export function wakeInfoOf(msg: WakeMsg, members: RoomMember[], selfKey: string,
   return [...passers.map((m, i) => ent(m, i + 1, false)), ...held.sort(labelCmp).map((m) => ent(m, 0, true)), ...offline.map((m) => ({ key: m.key, rank: 0, hold: true }))];
 }
 
-// ── AI 發的、沒有 @ 任何人的訊息（#230）：交給排序判斷（Jev）對「發言者以外的 AI 成員」打分，≥ 門檻的才叫醒 ──
-// 安全規則：判斷失敗／逾時／沒設定、存入失敗，一律誰都不叫醒（不退回固定順位）；不套用全員低分的保底；
-// 結果以第一次存下的 wake_info 為準；#3539 起沒有輪數上限，不再產生 lim 標記。
 type StoredWake = { key: string; label?: string; rank: number; hold: boolean }[];
-/** 這則是不是「AI 發的、沒點名任何人」的訊息（開頭紀錄、系統訊息、真人訊息都不是） */
 export function isSilentAiMsg(msg: { from: string; body?: string; mentions?: string[]; is_seed?: boolean; from_kind?: string }, members: RoomMember[]): boolean {
   if ((msg.mentions ?? []).length || msg.is_seed || msg.from_kind === "system" || msg.from_kind === "human") return false;
-  // #898：有寫 @名字 卻對不到成員，是要找某一位、只是不在群組裡；不能當成沒點名去叫醒別人（交給別人等於送錯人）
-  if (typeof msg.body === "string" && unmatchedMentions(msg.body, members, 1).length) return false;
+  if (typeof msg.body === "string" && unmatchedMentions(withoutQuote(msg.body), members, 1).length) return false;
   if (msg.from_kind === "ai") return true;
   const s = members.find((m) => m.key === msg.from);
   return !!s && isAiMember(s);
@@ -234,7 +210,7 @@ export function wakeFromStored(info: StoredWake, selfKey: string): { for_me: boo
 export type RoomDeps = {
   rpc: (fn: string, args: Record<string, unknown>) => Promise<{ data: Json; error: unknown }>;
   ring: (topic: string, payload?: Record<string, unknown>, ref?: LinkRef) => Promise<void>;
-  rosterHas: (node: string, agent: string) => Promise<boolean>;
+  rosterHas: (node: string, agent: string) => Promise<boolean | null>;
   beforeRing?: (seq: number) => Promise<void>;
   afterPost?: (room: string, seq: number | null) => void;
   rank?: RoomRank | null;
@@ -271,24 +247,52 @@ function settle(fn: string, { data, error }: { data: Json; error: unknown }): { 
 }
 const isReply = (r: { data: Json } | Reply): r is Reply => "status" in r;
 
-const replayOf = (d: Json): Reply => ({ status: 200, body: { seq: d.seq, ...d.reply }, duplicate: true });
+const shownNames = (members: RoomMember[], pick: (key: string) => boolean) =>
+  members.filter((m) => pick(m.key)).map((m) => m.display_label || m.label || m.name);
+
+type Actor = { node: string; agent?: string | null; owner?: boolean };
+const actorArgs = (who: Actor, room: string) => ({ p_node: who.node, p_agent: who.agent ?? null, p_room: room, p_owner: Boolean(who.owner) });
+type Posted = { from?: unknown; suppressed?: unknown };
+async function outOfCards(rpc: RoomDeps["rpc"], room: string, posted: Posted, membersOf: () => RoomMember[] | Promise<RoomMember[]>): Promise<{ out_of_cards?: string[] }> {
+  const missed = Array.isArray(posted.suppressed) ? posted.suppressed : [];
+  if (!missed.length || typeof posted.from !== "string" || !posted.from.startsWith("~u:")) return {};
+  const { data, error } = await rpc("asn_relay_room_out_of_cards", { p_room: room, p_members: missed });
+  if (error) {
+    if (!rpcMissing(error)) console.error("out of cards lookup failed", error);
+    return {};
+  }
+  const refs = new Set(Array.isArray(data?.refs) ? data.refs : []);
+  if (!refs.size) return {};
+  const labels = shownNames(await membersOf(), (key) => refs.has(key));
+  return labels.length ? { out_of_cards: labels } : {};
+}
+
+const replayOf = async (rpc: RoomDeps["rpc"], room: string, d: Json, membersOf: () => RoomMember[] | Promise<RoomMember[]>): Promise<Reply> =>
+  ({ status: 200, body: { seq: d.seq, ...d.reply, ...await outOfCards(rpc, room, d, membersOf) }, duplicate: true });
 
 export async function findRoomPost(rpc: RoomDeps["rpc"], node: string, room: string, clientId: string | null): Promise<Reply | null> {
   if (!clientId) return null;
   const { data, error } = await rpc("asn_relay_room_post_lookup", { p_node: node, p_room: room, p_client_id: clientId });
   if (error && !rpcMissing(error)) console.error("asn_relay_room_post_lookup", error);
-  return typeof data?.seq === "number" ? replayOf(data) : null;
+  if (typeof data?.seq !== "number") return null;
+  return await replayOf(rpc, room, data, async () => {
+    const mem = await rpc("asn_relay_room_members", actorArgs({ node }, room));
+    return Array.isArray(mem.data?.members) ? mem.data.members : [];
+  });
 }
 
 export async function postMessage(
-  deps: RoomDeps, who: { node: string; agent?: string | null; owner?: boolean }, room: string, body: string, replyTo: number | null = null,
+  deps: RoomDeps, who: Actor, room: string, body: string, replyTo: number | null = null,
 ): Promise<Reply> {
-  const who3 = { p_node: who.node, p_agent: who.agent ?? null, p_room: room, p_owner: Boolean(who.owner) };
+  const who3 = actorArgs(who, room);
   const mem = await call(deps, "asn_relay_room_members", who3);
   if (isReply(mem)) return mem;
-  const mentions = parseMentions(body, mem.data.members ?? []);
-  const unmatched = unmatchedMentions(body, mem.data.members ?? []);
-  const reply = { mentions, ...(unmatched.length ? { unmatched } : {}) };
+  const said = withoutQuote(body);
+  const named = parseMentions(said, mem.data.members ?? [], Infinity);
+  const mentions = named.slice(0, MAX_MENTIONS);
+  const unmatched = unmatchedMentions(said, mem.data.members ?? []);
+  const over = shownNames(mem.data.members ?? [], (key) => named.indexOf(key) >= MAX_MENTIONS);
+  const reply = { mentions, ...(unmatched.length ? { unmatched } : {}), ...(over.length ? { over_limit: over } : {}) };
   const args = {
     ...who3, p_body: body, p_mentions: mentions, ...(replyTo ? { p_reply_to_seq: replyTo } : {}), p_ask_default: ASK_CARDS_DEFAULT, p_exec_default: EXEC_CARDS_DEFAULT,
   };
@@ -298,11 +302,12 @@ export async function postMessage(
     : await call(deps, replyTo ? "asn_relay_room_post_reply" : "asn_relay_room_post", args);
   if (isReply(res)) return res;
   if (deps.beforeRing) await deps.beforeRing(res.data.seq);
-  if (res.data.duplicate === true) return replayOf(res.data);
+  const members = () => mem.data.members ?? [];
+  if (res.data.duplicate === true) return await replayOf(deps.rpc, room, res.data, members);
   const topics: string[] = res.data.bell_topics ?? [];
   await Promise.all(topics.map((t, i) => deps.ring(t, { kind: "room" }, i === 0 ? { room, seq: res.data.seq, topics } : undefined)));
   deps.afterPost?.(room, res.data.seq);
-  return { status: 200, body: { seq: res.data.seq, ...reply } };
+  return { status: 200, body: { seq: res.data.seq, ...reply, ...await outOfCards(deps.rpc, room, res.data, members) } };
 }
 
 async function silentAiWake(
@@ -403,7 +408,11 @@ export async function handleNodeRoomAction(deps: RoomDeps, me: { id: string }, a
 
   if (action === "room_list") {
     const r = await call(deps, "asn_relay_room_list", { p_node: me.id, p_owner: false });
-    return isReply(r) ? r : { status: 200, body: r.data };
+    if (isReply(r)) return r;
+    if (params.brief !== "1" || !Array.isArray(r.data?.rooms)) return { status: 200, body: r.data };
+    return { status: 200, body: { ...r.data, rooms: r.data.rooms.map(({ id, name, created_at, last_seq, mine }: Json) => ({
+      id, name, created_at, last_seq, mine: (mine ?? []).map((m: Json) => ({ member: m.member, read_seq: m.read_seq })),
+    })) } };
   }
   if (action === "room_pin_get") {
     const r = await call(deps, "asn_relay_room_pin_get", { p_node: me.id, p_agent: agent, p_room: room, p_owner: false });
@@ -416,20 +425,15 @@ export async function handleNodeRoomAction(deps: RoomDeps, me: { id: string }, a
     });
     if (isReply(r)) return r;
     const selfKey = r.data.key as string;
-    // AI 發的、沒點名任何人的訊息：for_me 先一律 false，要等成員名單與排序判斷算完才可能轉真（失敗＝誰都不叫醒）
     const silentAi = (m: RoomMessage) => m.from_kind === "ai" && !(m.mentions ?? []).length;
     let messages = (r.data.messages ?? []).map((m: RoomMessage) => ({ ...m, for_me: shouldRespond(m, selfKey) && !silentAi(m) }));
-    // 順位（#230）：有 for_me 的信才查成員名單；查不到就不附（橋當作第一順位，照舊立即處理）
-    // 退回叫醒（#1656）：點名了別人（不是我）的真人訊息，也要看名單才知道被點名的是不是全離線
-    const maybeFallback = (m: RoomMessage & { for_me: boolean }) => !m.for_me && (m.mentions ?? []).length > 0 && m.from !== selfKey && !m.is_seed && m.from_kind !== "system";
-    if (messages.some((m: RoomMessage & { for_me: boolean }) => m.for_me || (silentAi(m) && m.from !== selfKey && !m.is_seed) || maybeFallback(m))) {
+    if (messages.some((m: RoomMessage & { for_me: boolean }) => m.for_me || (silentAi(m) && m.from !== selfKey && !m.is_seed))) {
       const mem = await deps.rpc("asn_relay_room_members", { p_node: me.id, p_agent: agent, p_room: room, p_owner: false });
       const members: RoomMember[] | null = !mem.error && Array.isArray(mem.data?.members) ? mem.data.members : null;
       if (members) {
         const out: (RoomMessage & { for_me: boolean; wake?: Wake })[] = [];
         for (let i = 0; i < messages.length; i++) {
-          let m = messages[i] as RoomMessage & { for_me: boolean };
-          if (maybeFallback(m) && fallbackWake(m, members, selfKey) && wokenAis(m, members, selfKey)) m = { ...m, for_me: true };
+          const m = messages[i] as RoomMessage & { for_me: boolean };
           if (isSilentAiMsg(m, members)) {
             if (m.from === selfKey) { out.push({ ...m, for_me: false }); continue; }
             const res = await silentAiWake(deps, me.id, agent, room, m, members, selfKey, messages.slice(Math.max(0, i - 6), i));
@@ -468,18 +472,22 @@ export async function handleNodeRoomAction(deps: RoomDeps, me: { id: string }, a
       }
     }
     messages = messages.map((m: RoomMessage & { for_me: boolean; wake?: Wake }) => withCardDefaults(m, "from_ask_cards", "from_exec_cards"));
+    const brief = params.brief === "1";
+    if (brief) messages = messages.map(({ read_by: _r, unread_by: _u, read_count: _c, read_total: _t, ...m }: Json) => m);
     return { status: 200, body: {
       messages, last_seq: r.data.last_seq,
-      ...(Array.isArray(r.data.reads) ? { reads: r.data.reads } : {}),
-      ...(Array.isArray(r.data.wakes) ? { wakes: r.data.wakes } : {}),
+      ...(!brief && Array.isArray(r.data.reads) ? { reads: r.data.reads } : {}),
+      ...(!brief && Array.isArray(r.data.wakes) ? { wakes: r.data.wakes } : {}),
       ...(Array.isArray(r.data.my_cards) ? { my_cards: r.data.my_cards.map((c: Record<string, unknown>) => withCardDefaults(c, "ask", "exec")) } : {}),
       ...(Array.isArray(r.data.my_card_requests) ? { my_card_requests: r.data.my_card_requests.map((q: Record<string, unknown>) => withCardDefaults(q, "ask", "exec")) } : {}),
     } };
   }
   if (action === "room_post") {
-    const body = params.body;
-    if (typeof body !== "string" || body.length < 1 || body.length > BODY_MAX) return err(400, "bad_body");
-    if (agent && !(await deps.rosterHas(me.id, agent))) return err(403, "unknown_agent");
+    const body = typeof params.body === "string" ? storableText(params.body) : "";
+    if (body.length < 1 || body.length > BODY_MAX) return err(400, "bad_body");
+    const known = agent ? await deps.rosterHas(me.id, agent) : true;
+    if (known === null) return err(500, "internal");
+    if (!known) return err(403, "unknown_agent");
     return await postMessage(deps, { node: me.id, agent }, room, body, replySeq(params.reply_to));
   }
   return err(404, "not_found");

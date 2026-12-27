@@ -36,3 +36,19 @@ fn _4528_登入網址走備援時回備援的主機() {
     assert_eq!(c.auth_base_via(e), "http://127.0.0.1:2");
 }
 
+
+#[tokio::test]
+async fn _8148_回的不是後台的內容_代碼是_200_也不當成功() {
+    let client = reqwest::Client::new();
+    let ask = |body: &'static str| {
+        let b = crate::cli::testsupport::Fake::start(move |_, _| crate::cli::testsupport::Resp { status: 200, ctype: "text/html", body: body.into() });
+        let client = client.clone();
+        async move { call(&client, &b.url(), "t", "cloud_node_revoke", None, json!({})).await }
+    };
+    for page in ["<!doctype html><title>Blocked</title>", ""] {
+        let e = ask(page).await.unwrap_err();
+        assert_eq!((e.code.as_str(), e.text.as_str()), ("", "連不上後台，請檢查網路"));
+        assert_eq!(claim_outcome(Err(e)).state, "pending", "不能說這台電腦已連到帳號");
+    }
+    assert_eq!(ask(r#"{"ok":true}"#).await.unwrap(), json!({ "ok": true }));
+}

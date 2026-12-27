@@ -7,9 +7,9 @@ import { SNAPSHOT_SQL, migrationFiles, readMigration, runnable } from '../tools/
 import { dmFixture, rpcOf, one, all, U1, U2, T1, PHN, PC, W1, W2, P1, P2 } from './_dm_fixture.mjs'
 
 closeAtEnd()
-const HOOKS = '20261224020500_pair_hooks.sql'
-const FIRST = '20261224020000_dm_identity.sql'
-const SUCCEED = '20261224476000_pair_succeed.sql', COMPAT = '20261226010000_pair_compat.sql', STEPS = '20261226030000_pair_steps.sql'
+const HOOKS = '20261227450700_pair_hooks.sql'
+const FIRST = '20261227450200_dm_identity.sql'
+const SUCCEED = '20261227450800_pair_succeed.sql', COMPAT = '20261227451100_pair_compat.sql', STEPS = '20261227451600_pair_steps.sql'
 const STACK_END = '20261224030000'
 const downOf = f => readMigration(`../rollback/${f.replace('.sql', '_down.sql')}`)
 const mig = readMigration(HOOKS), down = downOf(HOOKS)
@@ -105,7 +105,7 @@ test('#3069 開關關著：寄讀群組、一對一、附件、送達狀態、�
 })
 
 test('#3069 還原驗證：在線回報與群組列表不看開關 → 上面那項要紅', { skip }, async () => {
-  const always = readMigration('20261224020400_pair_api.sql').match(/create or replace function relay\.dm_rooms_on_node[\s\S]*?\$function\$;/)[0].replace(/select coalesce[\s\S]*false\)/, 'select true')
+  const always = readMigration('20261227450600_pair_api.sql').match(/create or replace function relay\.dm_rooms_on_node[\s\S]*?\$function\$;/)[0].replace(/select coalesce[\s\S]*false\)/, 'select true')
   const { db } = await open()
   await db.exec(always)
   assert.match(await world(db), /"dm_rooms": true/)

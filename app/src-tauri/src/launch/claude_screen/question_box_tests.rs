@@ -356,8 +356,8 @@ fn 新版單選_自由輸入列沒有句點也沒有_submit_選項照給_自由�
     assert!(text.contains("取畫面四") && !text.contains("Type something"), "{text}");
     let on_free = SAMPLE_SINGLE.replace("  ❯ 1. 丙", "    1. 丙").replace("    3. Type", "  ❯ 3. Type");
     let v = classify(&on_free).unwrap();
-    assert_eq!(v.kind, K::QuestionView, "游標在自由輸入列：只看，不給數字鈕");
-    assert!(phone_options(&v, true).is_empty());
+    assert_eq!((v.kind, v.cursor), (K::Question, 2), "游標在自由輸入列：按鈕照給，送出前先移回選項（#7801）");
+    assert_eq!(phone_options(&v, true).iter().map(|o| o.n).collect::<Vec<_>>(), vec![1, 2]);
 }
 
 #[test]

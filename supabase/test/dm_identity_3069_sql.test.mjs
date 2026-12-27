@@ -5,7 +5,7 @@ import { readMigration } from '../tools/schema-lib.mjs'
 import { dmFixture, one, U1, ME, HIM, AI1, AI2, PHN, PC, W1, W2, WEB, CLD, Q2, QW, P1 } from './_dm_fixture.mjs'
 
 closeAtEnd()
-const F = '20261224020000_dm_identity.sql'
+const F = '20261227450200_dm_identity.sql'
 const { open, skip } = await dmFixture()
 const idOf = db => (node, agent = null, user = null) => one(db, 'select relay.dm_identity($1, $2, $3)', [node, agent, user])
 
