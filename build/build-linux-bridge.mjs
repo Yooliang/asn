@@ -19,7 +19,6 @@ const FORBIDDEN_CASED = [['gtk', /gtk_[a-z0-9]+_[a-z0-9_]+|(?<![A-Za-z0-9_])gtk_
 const PRINTABLE_RUN = /[\x20-\x7e]{4,}/g
 export const MACHINES = { x86_64: { code: 62, name: 'x86-64' }, aarch64: { code: 183, name: 'aarch64' } }
 
-/** 目標三元組的架構（第一段）；不認得就丟錯，不猜。 */
 export function archOf(target) {
   const arch = String(target).split('-')[0]
   if (!Object.hasOwn(MACHINES, arch)) throw new Error(`不認得的架構：${target}（只收 ${Object.keys(MACHINES).join('、')}）`)
