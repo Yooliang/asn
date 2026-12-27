@@ -9,7 +9,7 @@ const ME: &str = "p_0000000000000000000a";
 
 #[derive(Default)]
 pub(super) struct FakeDesk {
-    pub open: Mutex<HashSet<String>>,
+    pub open: Mutex<Vec<String>>,
     pub names: Mutex<Vec<(String, String)>>,
     pub look: Mutex<Option<Result<Option<Look>, String>>>,
     pub renamed: Mutex<Vec<(String, String)>>,
@@ -51,25 +51,25 @@ impl Desk for FakeDesk {
         self.names.lock().unwrap().iter().any(|(i, _)| i == id)
     }
     fn is_open(&self, id: &str) -> bool {
-        self.open.lock().unwrap().contains(id)
+        self.open.lock().unwrap().iter().any(|o| o == id)
     }
-    fn name_open(&self, name: &str, except: &str) -> bool {
-        self.names.lock().unwrap().iter().any(|(id, n)| n == name && id != except && self.is_open(id))
+    fn open_labels(&self, except: &str) -> Vec<String> {
+        self.names.lock().unwrap().iter().filter(|(id, _)| id != except && self.is_open(id)).map(|(_, shown)| shown.clone()).collect()
     }
     fn look(&self, _id: &str) -> Result<Option<Look>, String> {
         self.look.lock().unwrap().clone().expect("這一步不該讀對話")
     }
-    fn rename(&self, id: &str, name: &str) -> Result<(), String> {
-        self.renamed.lock().unwrap().push((id.into(), name.into()));
+    fn rename(&self, id: &str, label: &str) -> Result<(), String> {
+        self.renamed.lock().unwrap().push((id.into(), label.into()));
         self.fails.lock().unwrap().clone().map_or(Ok(()), Err)
     }
-    fn resume(&self, _config: &LaunchConfig, name: &str, cwd: &str, id: &str) -> Result<u32, String> {
-        self.resumed.lock().unwrap().push((name.into(), cwd.into(), id.into()));
+    fn resume(&self, _config: &LaunchConfig, label: &str, cwd: &str, id: &str) -> Result<u32, String> {
+        self.resumed.lock().unwrap().push((label.into(), cwd.into(), id.into()));
         if let Some(e) = self.fails.lock().unwrap().clone() {
             return Err(e);
         }
         if !self.never_shows.load(Ordering::SeqCst) {
-            self.open.lock().unwrap().insert(id.into());
+            self.open.lock().unwrap().push(id.into());
         }
         Ok(4321)
     }
@@ -81,7 +81,7 @@ impl Desk for FakeDesk {
         assert_eq!(id, T);
         self.asked.lock().unwrap().push(text.into());
         if self.closes_while_asked.load(Ordering::SeqCst) {
-            self.open.lock().unwrap().remove(T);
+            self.open.lock().unwrap().retain(|o| o != T);
         }
         Ok(Box::new(Script(self.answers.clone())))
     }
@@ -92,7 +92,7 @@ impl Desk for FakeDesk {
         made(NEW);
         self.started.lock().unwrap().push(Started { name: seat.name.into(), cwd: seat.cwd.into(), model: seat.model.map(String::from), effort: seat.effort.map(String::from), words: words.into() });
         if !self.never_shows.load(Ordering::SeqCst) {
-            self.open.lock().unwrap().insert(NEW.into());
+            self.open.lock().unwrap().push(NEW.into());
         }
         Ok((4322, NEW.into()))
     }
@@ -165,7 +165,7 @@ fn ops_with(r: &Rig, desk: &Arc<FakeDesk>, on: bool) -> Arc<PartnerOps> {
     let relay = Arc::new(Relay::new("http://127.0.0.1:1/".into(), "fake-test-key".into(), "T".into(), "T-ASN".into()));
     let dirs = OpsDirs { sessions: (&r.sessions).into(), status: r.status.clone(), control: r.control.clone(), projects: (&r.projects).into() };
     let env = Arc::new(CodexEnv { base: r.env.clone(), desk: desk.clone(), on });
-    let ops = PartnerOps::new(relay, r.log.clone(), r.handoff.clone(), env, dirs, Arc::new(|name, _| name == "T-收發室"));
+    let ops = PartnerOps::new(relay, r.log.clone(), r.handoff.clone(), env, dirs, Arc::new(|typed, _| typed == "T-收發室"));
     ops.set_directory(r.ops.directory.lock().unwrap().clone().unwrap());
     ops
 }
@@ -176,7 +176,7 @@ fn case_on(open: bool, on: bool) -> Case {
     let desk = Arc::new(FakeDesk::default());
     desk.names.lock().unwrap().push((T.into(), "小寇".into()));
     if open {
-        desk.open.lock().unwrap().insert(T.into());
+        desk.open.lock().unwrap().push(T.into());
         r.os().table.lock().unwrap().extend([p(600, 100, "bash"), p(610, 600, "node.exe"), p(611, 610, "codex.exe"), p(620, 600, "codex.exe")]);
         r.os().alive.lock().unwrap().extend([600, 610, 611, 620]);
         r.os().cmd.lock().unwrap().extend([
@@ -237,9 +237,9 @@ fn _1917_codex_改名_各種擋下都講原因_而且沒有真的去改() {
     refused(&c, "別人", "已經有同名的視窗");
     refused(&c, "T-收發室", "已經有同名的視窗");
     c.desk.names.lock().unwrap().push(("other".into(), "另一位".into()));
-    c.desk.open.lock().unwrap().insert("other".into());
+    c.desk.open.lock().unwrap().push("other".into());
     refused(&c, "另一位", "已經有同名的視窗");
-    c.desk.open.lock().unwrap().remove(T);
+    c.desk.open.lock().unwrap().retain(|o| o != T);
     refused(&c, "新寇", "可能已經關了");
     let off = opened();
     off.r.env.allow_first.store(1, Ordering::SeqCst);
@@ -261,7 +261,7 @@ fn _1917_codex_關閉_只結束這一位_終端機和別人的都留著() {
     c.set_look("idle");
     let desk = c.desk.clone();
     *c.r.os().on_sleep.lock().unwrap() = Some(Box::new(move || {
-        desk.open.lock().unwrap().remove(T);
+        desk.open.lock().unwrap().retain(|o| o != T);
     }));
     let r = c.run("close", json!({}));
     assert_eq!(r.status, "ok", "{}", r.detail);
@@ -347,10 +347,10 @@ fn _1917_codex_喚醒_接不回就明講_不開空的頂替() {
     refused(&c, "沒有可用的 Codex");
     let c = closed();
     c.desk.names.lock().unwrap().push(("other".into(), "小寇".into()));
-    c.desk.open.lock().unwrap().insert("other".into());
+    c.desk.open.lock().unwrap().push("other".into());
     refused(&c, "已經有同名的視窗開著");
     let c = closed();
-    c.desk.open.lock().unwrap().insert(T.into());
+    c.desk.open.lock().unwrap().push(T.into());
     refused(&c, "已經在線上");
 }
 

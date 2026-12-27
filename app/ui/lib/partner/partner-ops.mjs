@@ -9,6 +9,7 @@ import { formatTokenCount } from '../usage/usage-format.mjs'
 import { displayDeviceName } from '../device/device-known.mjs'
 import { isValidModelId } from '../launch/model-id.mjs'
 import { codexManageOn } from '../core/flags.mjs'
+import { t } from '../i18n/t.mjs'
 
 export const OPS = ['info', 'rename', 'model', 'close', 'handover', 'resume', 'restart', 'remove']
 export const ONLINE_OPS = ['info', 'rename', 'model', 'close', 'handover']
@@ -68,7 +69,7 @@ const PI_WHY = {
 }
 export const CODEX_OPS = ['info', 'rename', 'close', 'handover']
 const CODEX_WHY = {
-  model: '這是 Codex 視窗，切換模型還沒開放',
+  get model() { return t('ops.codex_no_model') },
   restart: REASON.restartOnlyAcp,
 }
 const PI_PROVIDER_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,49}$/
@@ -223,7 +224,7 @@ function itemReason(key, friend, engine, offline, ctx) {
   if (engine === 'codex') {
     if (key === 'resume') return offline ? resumeReason(friend, ctx) : REASON.alreadyOnline
     if (!CODEX_OPS.includes(key)) return CODEX_WHY[key]
-    if (offline) return `這個 Codex 視窗已離線，要先喚醒才能「${label}」`
+    if (offline) return t('ops.codex_offline', { action: label })
     return gateReason(key, friend, ctx) || unpairedReason(key, friend, ctx)
   }
   if (engine === 'acp') {
@@ -567,7 +568,7 @@ export function infoRows(result, friend = null) {
   const model = pick(r, 'model')
   add('模型', model != null ? short(model, 80) : '')
   const effort = pick(r, 'effort')
-  add('思考強度', effort != null ? short(effort, 20) : '')
+  add(t('info.effort'), effort != null ? short(effort, 20) : '')
   const engine = pick(r, 'engine')
   add('引擎', engine != null ? (ENGINE_TEXT[String(engine).toLowerCase()] ?? short(engine, 40)) : '')
   const cwd = pick(r, 'cwd', 'workdir', 'work_dir')

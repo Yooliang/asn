@@ -311,7 +311,6 @@ pub(crate) fn session_row_gone(sid: &str) -> bool {
     }
 }
 
-#[cfg_attr(not(all(term_host, not(test))), allow(dead_code))]
 const NO_PANE: &str = "這個視窗不在 ASN 的終端裡";
 
 pub(crate) fn press_esc_in(os: &dyn super::switch::Os, pid: u32) -> Result<(), String> {
@@ -347,7 +346,7 @@ pub(crate) fn type_line_when(os: &dyn super::switch::Os, pid: u32, empty: &str, 
     }
 }
 
-#[cfg_attr(not(all(term_host, not(test))), allow(dead_code))]
+#[cfg(any(term_host, test))]
 pub(crate) fn input_is_empty(screen: &str, empty: &str) -> bool {
     let mark = empty.chars().next().unwrap_or_default();
     screen.lines().rev().map(str::trim).find(|l| l.starts_with(mark)).is_some_and(|l| l == empty)

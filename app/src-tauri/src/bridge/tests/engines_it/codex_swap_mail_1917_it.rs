@@ -28,3 +28,25 @@ async fn _1917_codex_換班中進來的信先留著_換好後送到新的那段�
     assert_eq!((q.len(), q[0]["argv"][2].as_str()), (1, Some(new)));
     assert_eq!(h.fr.acked(), vec![uid(1)]);
 }
+
+#[tokio::test]
+async fn _1917_codex_叫停後補的那一句和它的回答不寄給任何人_排著的信只寄自己那一輪的回覆() {
+    let d = tempfile::tempdir().unwrap();
+    let seat = json!({"id": CA, "name": "視窗甲", "cwdName": "proj-a", "updatedAt": 3000, "turns": [{"id": "esc", "status": "interrupted", "startedAt": 5, "completedAt": 9, "items": []}]});
+    let cx = codex_fx(d.path(), vec![seat], &[CA], true, false, &[("FAKE_CODEX_HOLD", "1")]);
+    let mut h = codex_eh(&cx, &[]).await;
+    h.put_pull(to_agent(1, "視窗甲", "幫我看一下")).await;
+    h.wait("排進佇列", |_| !cx.queues().is_empty()).await;
+    let turn = |id: &str, at: u64, said: &str, answer: &str| json!({"id": id, "status": "completed", "startedAt": at, "completedAt": at + 1, "items": [{"type": "userMessage", "content": [{"type": "text", "text": said}]}, {"type": "agentMessage", "text": answer, "phase": "final_answer"}]});
+    let add = |t: Value| cx.set_state(|s| s["threads"][0]["turns"].as_array_mut().unwrap().push(t));
+    add(turn("go", 20, crate::launch::codex_open::stop::GO_ON, "好"));
+    tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+    while let Ok(ev) = h.rx.try_recv() {
+        h.core.on_engine_event(ev, now()).await;
+    }
+    assert!(h.fr.sent().is_empty(), "{:?}", h.fr.sent());
+    add(turn("mail", 30, &Cx::message(&cx.queues()[0]), "看完了"));
+    h.wait("信的回覆", |h| !h.fr.sent().is_empty()).await;
+    let bodies: Vec<String> = h.fr.sent().iter().map(|m| m["body"].as_str().unwrap().to_string()).collect();
+    assert_eq!(bodies, ["看完了"]);
+}

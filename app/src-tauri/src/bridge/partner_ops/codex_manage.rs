@@ -71,7 +71,7 @@ impl PartnerOps {
             return failed(CONSENT_OFF);
         }
         let desk = self.env.codex_desk();
-        if self.typed_name_in_use(new, NameScope::Windows { awaiting: false }) || (self.protect)(new, 0) || desk.name_open(new, sid) {
+        if self.typed_name_in_use(new, NameScope::Windows { awaiting: false }) || (self.protect)(new, 0) || desk.label_taken(new, sid) {
             return failed(CODEX_NAME_TAKEN);
         }
         if let Err(e) = desk.rename(sid, new) {
@@ -128,12 +128,12 @@ impl PartnerOps {
         ok("", Some(r))
     }
 
-    pub(super) fn resume_codex(&self, name: &str, partner: &PartnerId, sid: &str, inherit: Option<SessionId>) -> OpResult {
+    pub(super) fn resume_codex(&self, label: &str, partner: &PartnerId, sid: &str, inherit: Option<SessionId>) -> OpResult {
         if !roster::valid_sid(sid) {
             return failed(NO_SESSION_ID);
         }
-        if !is_compliant(name) {
-            self.log.line(&format!("resume codex refused: session={sid}, closed partner name is not valid (len={})", name.chars().count()));
+        if !is_compliant(label) {
+            self.log.line(&format!("resume codex refused: session={sid}, closed partner name is not valid (len={})", label.chars().count()));
             return failed(crate::launch::resume_name::CLOSED_NAME_RULE_TEXT);
         }
         let desk = self.env.codex_desk();
@@ -153,11 +153,11 @@ impl PartnerOps {
         if !Path::new(&look.cwd).is_dir() {
             return failed("原本的工作資料夾已經不存在了");
         }
-        let mut req = LaunchReq { profile: &profile, name, cwd: look.cwd.clone() };
+        let mut req = LaunchReq { profile: &profile, name: label, cwd: look.cwd.clone() };
         if let Err(e) = check_launch(&config, &mut req, &[], self.env.now_ms()) {
             return failed(format!("{e}，不能從遠端喚醒"));
         }
-        if self.typed_name_in_use(name, NameScope::Windows { awaiting: true }) || desk.name_open(name, sid) {
+        if self.typed_name_in_use(label, NameScope::Windows { awaiting: true }) || desk.label_taken(label, sid) {
             return failed(CODEX_NAME_OPEN);
         }
         if let Some(refused) = self.refuse_foreign_session(partner, inherit.as_ref()) {
@@ -173,7 +173,7 @@ impl PartnerOps {
             self.note_inherit(session, partner);
         }
         let cwd = crate::launch::local::strip_verbatim_prefix(&req.cwd);
-        let pid = match desk.resume(&config, name, &cwd, sid) {
+        let pid = match desk.resume(&config, label, &cwd, sid) {
             Ok(pid) => Some(pid),
             Err(e) if self.env.launch_parked() => {
                 self.log.line(&format!("resume codex: spawn timed out but the pane is parked for background reclaim, keep waiting: {e}"));

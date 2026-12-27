@@ -2,5 +2,12 @@
   "accounts.count_one": "{count} account",
   "accounts.count_other": "{count} accounts",
   "chat.no_such_message": "Message {n} isn't in this group yet.",
-  "common.cancel": "Cancel"
+  "common.cancel": "Cancel",
+  "flags.codex_manage": "Details, rename, close and wake for Codex partners, and picking a model when opening Codex on another computer",
+  "info.effort": "Reasoning effort",
+  "models.partial_elsewhere": "This list comes from Codex on that computer. Its default model may be missing.",
+  "ops.codex_no_model": "This is a Codex window. Switching its model isn't available yet.",
+  "ops.codex_offline": "This Codex window is offline. Wake it first to use “{action}”.",
+  "rename.codex_footer_later": "The name at the bottom of its window changes the next time it is reopened.",
+  "rename.codex_keeps_window": "The window stays open and the conversation is kept."
 }
