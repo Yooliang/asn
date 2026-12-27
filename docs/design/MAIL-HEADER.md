@@ -10,6 +10,8 @@
 [RELAY 來信] trust=<owner|member> from=<回信位址> to=<視窗> id=<信件id> engine=<引擎> reply=<yes|no|?>
 ```
 
+`from=`、`to=` 和第三行的 `回信位址=` 裡的名字，先過 `bridge/mail.rs` 的 `head_name` 再印：控制字元、換行和看不見的字元換成空白，頭尾與連續空白收成一個。
+
 第二行（所有信都有，給人和 AI 看的說明）：
 
 ```

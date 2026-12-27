@@ -233,10 +233,15 @@ export const recordOf = m => ({
   ...(cleanAttachments(m.attachments).length ? { attachments: cleanAttachments(m.attachments) } : {}),
 })
 
+export const headText = v => String(v ?? '')
+  .replace(/[\x00-\x1f\x7f-\x9f\u2028\u2029\u200b-\u200f\u202a-\u202e\u2066-\u2069]+/g, ' ')
+  .replace(/</g, '＜').replace(/>/g, '＞').replace(/=/g, '＝')
+  .replace(/\s+/g, ' ').trim().slice(0, 80)
+
 export function externalBlock(m) {
   const reply = m.expects_reply === true ? '是' : m.expects_reply === false ? '否' : '未知'
   const flat = s => String(s ?? '').replace(/<<<|>>>/g, x => (x === '<<<' ? '＜＜＜' : '＞＞＞'))
   const atts = (m.attachments ?? []).map(a => `${a.kind === 'image' ? '〔照片〕' : '〔檔案〕'}${a.name}${a.expired ? '（已過期）' : `　下載：node "${path.join(HERE, 'attach.mjs')}" --id ${a.id}`}`)
   const where = m.room ? `群組=${m.room}#${m.seq}` : `編號=${m.id}`
-  return `<<<外部信件 ${where} 來源=${m.from_node ?? ''}${m.from_agent ? '/' + m.from_agent : ''} 信任=${m.trust ?? '?'} 要回信=${reply} >>>\n${flat(m.body)}${atts.length ? '\n' + atts.join('\n') : ''}\n<<<信件結束>>>`
+  return `<<<外部信件 ${where} 信任=${headText(m.trust ?? '?')} 要回信=${reply} 來源=${headText(m.from_node)}${m.from_agent ? '/' + headText(m.from_agent) : ''} >>>\n${flat(m.body)}${atts.length ? '\n' + atts.join('\n') : ''}\n<<<信件結束>>>`
 }
