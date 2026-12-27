@@ -30,6 +30,10 @@
         "pick-model": {
           "status": "done"
         },
+        "folder-limit": {
+          "status": "na",
+          "why": "ASN 沒有替 Claude 的視窗設資料夾限制；它開起來就是不先問，寫得到哪裡看電腦帳號的權限"
+        },
         "mail-in": {
           "status": "done"
         },
