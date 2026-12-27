@@ -352,11 +352,13 @@ def main(argv=None):
         mails, done, problems = read_records(state_dir)
         if args.cmd == "claim":
             mail_id, token, problems = claim(state_dir, mails, done, args.id)
+            asn.mark_activity(config)
             return asn.emit(200, {"claimed": mail_id, "token": token,
                                   **skipped_fields(problems)})
         if args.cmd == "done":
             marked, problems = mark_done(
                 state_dir, mails, done, args.ids, token=args.token)
+            asn.mark_activity(config)
             return asn.emit(200, {"done": marked,
                                   **skipped_fields(problems)})
         since = None

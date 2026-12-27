@@ -449,6 +449,8 @@ def upload_attachments(paths, config):
 
 
 PRESENCE_TTL_SECS = 900
+MAYBE_STUCK_AFTER_SECS = 600
+AGENT_ACTS = frozenset(("send", "room_post"))
 STATE_SOURCE = "muse-heartbeat"
 
 
@@ -498,6 +500,38 @@ def write_presence(config, status, detail=None, ttl_secs=PRESENCE_TTL_SECS, now=
         os.fsync(f.fileno())
     os.replace(tmp, presence_path(config))
     return record
+
+
+def activity_path(config):
+    return os.path.join(config.resolved_state_dir(), "activity")
+
+
+def mark_activity(config, now=None):
+    try:
+        os.makedirs(config.resolved_state_dir(), mode=0o700, exist_ok=True)
+        fd = os.open(activity_path(config), os.O_WRONLY | os.O_CREAT, 0o600)
+        os.close(fd)
+        moment = now if now is not None else time.time()
+        os.utime(activity_path(config), (moment, moment))
+    except OSError as exc:
+        print(f"activity: {type(exc).__name__}", file=sys.stderr)
+
+
+def stalled_since(config, now=None):
+    now = now if now is not None else time.time()
+    if read_presence(config, now=now)["status"] != "busy":
+        return None
+    try:
+        acted = os.stat(activity_path(config)).st_mtime
+        with open(presence_path(config), encoding="utf-8") as f:
+            busy_from = json.load(f)["updated_at"]
+    except (OSError, ValueError, KeyError) as exc:
+        if not isinstance(exc, FileNotFoundError):
+            print(f"activity: {type(exc).__name__}", file=sys.stderr)
+        return None
+    if acted < busy_from or now - acted <= MAYBE_STUCK_AFTER_SECS:
+        return None
+    return int(acted * 1000)
 
 
 def merge_detail(presence_detail, other_detail):
@@ -612,6 +646,8 @@ def main(argv=None):
     except Exception as exc:
         return emit(400, {"error": str(exc)})
     args = build_parser(config).parse_args(argv)
+    if args.cmd in AGENT_ACTS:
+        mark_activity(config)
     try:
         if args.cmd == "whoami":
             status, out = api("whoami", config=config)
@@ -650,6 +686,7 @@ def main(argv=None):
                     return emit(400, {"error": "busy needs --detail or --tasks"})
                 write_presence(config, args.state, detail=args.detail,
                                ttl_secs=min(max(60, args.ttl_secs), 3600), tasks=args.tasks)
+                mark_activity(config)
             presence = read_presence(config)
             agent = {"name": getattr(args, "name", config.agent_name),
                      "status": getattr(args, "status", None) or presence["status"],
@@ -664,6 +701,9 @@ def main(argv=None):
                                   if args.cmd == "roster" else None)
             if detail:
                 agent["detail"] = detail
+            stalled = None if explicit else stalled_since(config)
+            if stalled:
+                agent["progress_at"] = stalled
             status, out = api("roster", method="POST", config=config,
                               body={"agents": [agent], "platform": config.resolved_platform()})
             try:
