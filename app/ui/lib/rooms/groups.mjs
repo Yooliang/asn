@@ -34,6 +34,7 @@ export const GROUP_MADE_TEXT = Object.freeze({
   join: name => (name ? `已經加入群組「${name}」了。` : '已經加入群組了。'),
   wait: '名單上還沒讀到它，讀到就會自動打開。',
   ready: '現在名單上有了。',
+  others: which => (which === 'none' ? t('group.made_no_picks') : t('group.made_other_picks')),
   open: '打開',
   close: '關閉',
   already: name => `剛才的群組${quoted(name)}已經建好了，名單上讀到就會出現，不用再建一次。`,
