@@ -76,7 +76,7 @@ test('傳「/」指令給雲端夥伴：不送出、留著讓人改，並說原�
 
 test('詳情的「引擎」：各家經雲端進來都寫正式名稱，不認得的不留小寫', () => {
   const engineOf = engine => infoRows({ kind: 'cloud', engine }, friendOf(engine)).find(x => x.label === '引擎').value
-  const want = { claude: 'Claude', codex: 'Codex', gemini: 'Gemini', grok: 'Grok', muse: 'Muse', deepseek: 'DeepSeek', minimax: 'MiniMax', pi: 'Pi', agent: '其他', newone: 'Newone' }
+  const want = { claude: 'Claude', codex: 'Codex', gemini: 'Gemini', grok: 'Grok', muse: 'Muse', 'muse-code': 'Muse', deepseek: 'DeepSeek', minimax: 'MiniMax', pi: 'Pi', agent: '其他', newone: 'Newone' }
   assert.deepEqual(Object.fromEntries(Object.keys(want).map(e => [e, engineOf(e)])), want)
 })
 

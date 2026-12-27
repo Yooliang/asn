@@ -10,6 +10,7 @@ import { displayDeviceName } from '../device/device-known.mjs'
 import { isValidModelId } from '../launch/model-id.mjs'
 import { t } from '../i18n/t.mjs'
 import { engineLabel } from '../roster/tabs.mjs'
+import { vendorOfEngine } from './partner-vendor.mjs'
 
 export const OPS = ['info', 'rename', 'model', 'close', 'handover', 'resume', 'restart', 'remove']
 export const ONLINE_OPS = ['info', 'rename', 'model', 'close', 'handover']
@@ -513,7 +514,7 @@ function progressOf(row, { op = row?.op, sentAt = 0, now = Date.now() } = {}) {
 
 // ---------- 詳情 ----------
 
-const engineText = e => engineLabel(e === 'agent' || e === 'cloud' ? 'other' : short(e, 40))
+const engineText = e => engineLabel(e === 'agent' || e === 'cloud' ? 'other' : vendorOfEngine(e) || short(e, 40))
 const STATUS_TEXT = DETAIL_TEXT   // 狀態字來自 partner-status.mjs 的唯一對照表
 const pad = n => String(n).padStart(2, '0')
 function timeText(v) {
