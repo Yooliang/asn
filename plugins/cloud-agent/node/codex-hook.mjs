@@ -1,6 +1,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { api, cfg, env, makeLog, writeAtomic } from './lib.mjs'
+import { api, cfg, env, makeLog, nameOf, writeAtomic } from './lib.mjs'
 import { noteLimit, noteOk, noteUsage } from './report-data.mjs'
 
 const log = makeLog(path.join(cfg.home, 'hook.log'))
@@ -79,11 +79,12 @@ async function reportQuota({ limits, limitsAt }) {
   writeAtomic(quotaFile, JSON.stringify({ at: Date.now() }))
 }
 
-async function onHook(h, name) {
+async function onHook(h, said) {
   const event = h.hook_event_name
   if (event !== 'UserPromptSubmit') return
   const seen = await turnEnd(String(h.transcript_path ?? ''), h.turn_id)
   if (seen.child) return
+  const name = nameOf(said)
   if (!seen.end) log(`turn ${h.turn_id} did not finish`)
   if (seen.total) {
     const own = less(seen.total, seen.before)
@@ -97,10 +98,10 @@ async function onHook(h, name) {
   await reportQuota(seen)
 }
 
-const name = env('CLOUD_HOOK_NAME') || cfg.names[0]
+const said = env('CLOUD_HOOK_NAME') || cfg.names[0]
 const kept = process.argv[2]
 try {
   const text = fs.readFileSync(kept ?? 0, 'utf8')
   if (kept) fs.unlinkSync(kept)
-  await onHook(JSON.parse(text), name)
+  await onHook(JSON.parse(text), said)
 } catch (e) { log(`hook failed: ${e.message}`) }

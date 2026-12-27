@@ -23,7 +23,6 @@ const GEMINI_PI_WAYS = Object.freeze([
 ])
 export const GEMINI_PI_PROVIDERS = Object.freeze(GEMINI_PI_WAYS.map(w => w.provider))
 
-
 const geminiNote = key => (key === 'plan' ? t('pi.gemini_plan') : t('pi.gemini_key'))
 
 function geminiPiChoice(models, providers) {
