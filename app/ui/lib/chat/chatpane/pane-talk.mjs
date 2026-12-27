@@ -58,6 +58,13 @@ export function usePaneTalk({
       replying.value = replyTarget(m, { friend: props.friend, meName: selfNameIn(props.friend, props.me), index: i })
       focusCompose(composeEl)
     }
+    function replyAgain(m) {
+      const quote = splitQuote(m.text).quote
+      if (!quote || (replying.value && draft.value.trim())) return
+      const i = Number.isInteger(m.replySeq) ? props.log.findIndex(x => x.seq === m.replySeq) : findQuoted(props.log, props.log.length, quote, { meName: selfNameIn(props.friend, props.me) })
+      if (i >= 0) startReply(props.log[i], i)
+      else replying.value = { ...quote, shown: quoteShown(quote).text, seq: m.replySeq, mention: '' }
+    }
     const actAt = ref(-1)
     function tapMsg(i, e) {
       if (e?.target?.closest?.('a,button,input,textarea,.quote,.msg-ref')) return
@@ -312,7 +319,7 @@ export function usePaneTalk({
       handleLinkClick(ev, url => openLink(url))
     }
     return {
-      insertEmo, micClick, canReply, startReply, actAt, tapMsg, cancelReply, msgQuote, quoteText, jumpTo,
+      insertEmo, micClick, canReply, startReply, replyAgain, actAt, tapMsg, cancelReply, msgQuote, quoteText, jumpTo,
       onRefDown, onRefMove, onRefUp, onRefMenu, onRefKey, spkOff, spkVendorKey, speakerAv, msgKey, msgTier,
       msgStatusTip, spk, speaking, speakTip, speak, micTip, call, showCallBtn, callActive, startCall, hangUp,
       showDictBtn, showMicBtn, dictPhase, dictTip, dictClick, voiceView, voiceEdit, voiceRetry, voiceSend, shownBody, voiceNote, voiceFail, closeDup, dupPressed, docEl,
