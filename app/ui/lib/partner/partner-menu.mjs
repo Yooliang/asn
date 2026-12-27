@@ -51,7 +51,7 @@ function moreRow(item, slots) {
 
 function deskRows(friend, ctx, surface) {
   const rows = manageItems(friend, ctx)
-    .filter(i => i.key !== 'model' && !opNeverWorks(i.key, friend) && (!WHEN_FITS_OPS.includes(i.key) || phoneOpApplies(i.key, friend)))
+    .filter(i => i.key !== 'model' && !opNeverWorks(i.key, friend, ctx) && (!WHEN_FITS_OPS.includes(i.key) || phoneOpApplies(i.key, friend, ctx)))
     .map(i => ({ key: `p:${i.key}`, label: `${i.label}${NO_DOTS.includes(i.key) ? '' : '…'}`, ok: i.ok, reason: i.ok ? '' : briefWhy(i.reason) }))
   if (surface === 'context' && friend?.pending === true) rows.push({ key: `p:${DISMISS_PENDING_KEY}`, label: DISMISS_PENDING_LABEL, ok: true, reason: '' })
   return rows
@@ -72,7 +72,7 @@ export function arrangeMenu(rows, { afterChat = false } = {}) {
 export function buildPartnerMenu(friend, ctx = {}, surface, opts = {}) {
   if (surface === 'context') return deskRows(friend, ctx, surface)
   if (surface === 'panel') return arrangeMenu(deskRows(friend, ctx, surface).filter(i => i.key !== 'p:resume'))
-  if (surface === 'phone') return arrangeMenu(phoneOpsRows(manageItems(friend, { ...ctx, phone: ctx.phone !== false }), friend))
-  if (surface === 'more') return arrangeMenu(phoneOpsRows(manageItems(friend, ctx), friend).map(i => moreRow(i, opts.slots ?? {})))
+  if (surface === 'phone') return arrangeMenu(phoneOpsRows(manageItems(friend, { ...ctx, phone: ctx.phone !== false }), friend, ctx))
+  if (surface === 'more') return arrangeMenu(phoneOpsRows(manageItems(friend, ctx), friend, ctx).map(i => moreRow(i, opts.slots ?? {})))
   throw new Error(`不認得的選單入口：${surface}`)
 }

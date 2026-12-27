@@ -24,23 +24,19 @@
       "status": "done"
     },
     "file-out": {
-      "status": "ready",
-      "why": "寫好了，還沒進主線",
-      "issues": [
-        7084,
-        7098
-      ]
+      "status": "done",
+      "why": "還沒在真的雲端試過"
     },
     "call": {
       "status": "done"
     },
     "slash": {
-      "status": "todo",
-      "why": "只當一般文字送過去"
+      "status": "cannot",
+      "why": "雲端夥伴沒有這種指令可以執行；送出前擋下並說明"
     },
     "rename": {
-      "status": "partial",
-      "why": "要在它自己那邊改"
+      "status": "done",
+      "why": "還沒在真的雲端試過"
     },
     "close": {
       "status": "na",
@@ -79,38 +75,40 @@
       "why": "跑在別人的平台上，這台電腦沒有它的視窗或程式"
     },
     "busy": {
-      "status": "done"
+      "status": "done",
+      "why": "常駐收信的會自動填；用輪詢的要自己寫；還沒在真的雲端試過"
     },
     "waiting": {
-      "status": "done"
+      "status": "done",
+      "why": "常駐收信的會自動填；用輪詢的要自己寫；還沒在真的雲端試過"
     },
     "answer": {
-      "status": "partial",
-      "why": "只能回信，平台自己的確認框看不到"
+      "status": "done",
+      "why": "Claude 會自動問，別家用 ask.mjs 問；還沒在真的雲端試過"
     },
     "terminal": {
       "status": "na",
       "why": "跑在別人的平台上，這台電腦沒有它的視窗或程式"
     },
     "info": {
-      "status": "partial",
-      "why": "型號寫好了，還沒進主線；工作資料夾和開了多久還沒有"
+      "status": "done",
+      "why": "還沒在真的雲端試過"
     },
     "subagents": {
       "status": "partial",
-      "why": "只看得到它自己報的件數"
+      "why": "在詳情裡看，常駐收信的 Claude 會自動填；別家只有件數，用輪詢的沒有；還沒在真的雲端試過"
     },
     "stuck": {
-      "status": "todo",
-      "why": "拿不到「最近有進度」的時間"
+      "status": "partial",
+      "why": "常駐收信的 Claude 會自動判斷；別家和用輪詢的沒有；還沒在真的雲端試過"
     },
     "context": {
-      "status": "ready",
-      "why": "寫好了，還沒進主線"
+      "status": "done",
+      "why": "還沒在真的雲端試過"
     },
     "tokens": {
-      "status": "ready",
-      "why": "寫好了，還沒進主線"
+      "status": "done",
+      "why": "還沒在真的雲端試過"
     }
   }
 }

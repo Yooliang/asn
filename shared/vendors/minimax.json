@@ -169,7 +169,8 @@
     },
     "cloud": {
       "supported": false,
-      "why": "它有自己的雲端代理 MaxClaw，ASN 還沒接，也沒試過接不接得上"
+      "why": "它有自己的雲端代理 MaxClaw，ASN 還沒接，也沒試過接不接得上",
+      "status": "todo"
     }
   }
 }

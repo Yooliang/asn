@@ -1,3 +1,4 @@
+import { t } from '../i18n/t.mjs'
 import { isSignedOut, plainReported } from '../notice/plain-errors.mjs'
 import { t } from '../i18n/t.mjs'
 export const POLL_MS = 5000
@@ -50,7 +51,7 @@ const ERR = [
 ]
 export function setupErrorText(e) {
   const s = isSignedOut(e) ? 'unauthorized' : String(e?.message ?? e ?? '')
-  if (s.includes('login_window_unavailable')) return t('setup.login_window_unavailable')
+  if (s.includes('login_window_unavailable')) return t('accounts.login_window_bad')
   for (const [k, text] of ERR) if (s.includes(k)) return text
   // 連不上之類沒有代碼的錯誤，Rust 端已經是人話
   return /^[一-鿿]/.test(s) && s.length <= 60 ? s : SETUP_TEXT.unknown

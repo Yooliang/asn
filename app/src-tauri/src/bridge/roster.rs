@@ -13,21 +13,13 @@ pub struct Window {
     pub status: Option<String>,
     pub cwd: String,
     pub pid: u32,
-    /// 最後活動時間（毫秒）
     pub updated_at: u64,
-    /// Claude 的 session 編號（session 檔的 sessionId）；夥伴 ID 用它判斷「同一位夥伴換名或換 session」（#109）
     pub session_id: Option<String>,
-    /// 這個視窗由哪個引擎轉交：claude（預設）／acp／codex
     pub engine: String,
-    /// 名單上顯示的引擎名（例如 acp 工作者回報 gemini）；路由仍依 engine
     pub engine_label: Option<String>,
-    /// 沒指定收件人又找不到預設視窗時，不拿它當代收者（背景工作者）
     pub no_fallback: bool,
-    /// 名單上顯示的資料夾標籤（ACP 工作者用設定的 label，不用資料夾名）
     pub cwd_label_override: Option<String>,
-    /// Claude Code 外掛狀態檔給的補充說明（背景工作 2 件／等你回答…，最多 80 字）；沒有外掛或檔案無效就是 None，名單不帶這個欄位
     pub detail: Option<String>,
-    /// 外掛狀態檔 context.percent（上下文已用百分比，0～100 整數）；沒有或不合格就是 None，名單不帶這個欄位
     pub context_pct: Option<u8>,
     pub context_used: Option<u64>,
     pub context_limit: Option<u64>,
@@ -770,6 +762,7 @@ mod tests_ctx;
 mod assemble;
 pub use self::assemble::{assemble_roster_body, RosterBodyParts, UploadMeta};
 mod presence_codes; pub use self::presence_codes::presence_states;
+mod stalled; pub use self::stalled::apply_stalled;
 
 #[cfg(test)]
 mod tests_assemble;

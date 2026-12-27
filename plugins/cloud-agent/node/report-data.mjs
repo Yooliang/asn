@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { cfg, ensureDir, writeAtomic } from './lib.mjs'
+import { cfg, ensureDir, nameOf, oneAtATime, writeAtomic } from './lib.mjs'
+import { isAsking, STALL_MS, turnOf } from './doing.mjs'
 
 export const reportFile = path.join(cfg.home, 'report.json')
 const HOUR_MS = 3_600_000, LONGEST_MS = 8 * 24 * HOUR_MS
@@ -14,17 +15,29 @@ function readAll() {
   try { const d = JSON.parse(fs.readFileSync(reportFile, 'utf8')); return d && typeof d === 'object' && !Array.isArray(d) ? d : {} } catch { return {} }
 }
 export const reportOf = name => readAll()[name] ?? {}
-export function change(name, edit) {
+export function change(said, edit) {
   ensureDir(cfg.home)
-  const all = readAll()
-  all[name] = edit(all[name] ?? {})
-  writeAtomic(reportFile, JSON.stringify(all))
+  oneAtATime(reportFile, () => {
+    const all = readAll(), name = nameOf(said)
+    all[name] = edit(all[name] ?? {})
+    writeAtomic(reportFile, JSON.stringify(all))
+  })
 }
 
-export function noteUsage(name, { model, contextUsed, contextLimit, session, tokens, compact }, now = Date.now()) {
+export function moveReport(from, to) {
+  if (!readAll()[from]) return
+  oneAtATime(reportFile, () => {
+    const { [from]: mine, ...rest } = readAll()
+    writeAtomic(reportFile, JSON.stringify({ ...rest, [to]: mine }))
+  })
+}
+
+export function noteUsage(name, { model, contextUsed, contextLimit, session, tokens, compact, cwd, startedAt }, now = Date.now()) {
   change(name, old => {
     const next = { ...old, at: now }
     if (model) next.model = String(model).slice(0, 60)
+    if (cwd) next.cwd = String(cwd).slice(0, 260)
+    if (Number.isFinite(startedAt)) next.started_at = startedAt
     if (contextUsed !== undefined) next.context_used = whole(contextUsed, COUNT_MAX)
     if (contextLimit !== undefined) next.context_limit = whole(contextLimit, COUNT_MAX) || null
     if (session && tokens) {
@@ -43,9 +56,22 @@ export function noteLimit(name, { until, login = false } = {}, now = Date.now())
   })
 }
 
+const TOO_FAST_MS = 5 * 60_000
+export function noteTooFast(name, now = Date.now()) {
+  change(name, old => ({ ...old, retry: { at: old.retry && !old.retry.cleared && now < old.retry.until + TOO_FAST_MS ? old.retry.at : now, until: now + TOO_FAST_MS } }))
+}
+
+export function noteQuota(name, windows, now = Date.now()) {
+  const rows = windows.filter(w => Number.isFinite(w.used) && w.used >= 0 && w.used <= 100).map(w => ({
+    window: w.window, left_pct: Math.round(100 - w.used), read_at: new Date(now).toISOString(),
+    ...(Number.isFinite(w.until) && w.until > now ? { resets_at: new Date(w.until).toISOString() } : {}),
+  }))
+  if (rows.length) change(name, old => ({ ...old, quota: rows }))
+}
+
 export function noteOk(name, now = Date.now()) {
-  const { limit } = reportOf(name)
-  if (limit && !limit.cleared) change(name, old => ({ ...old, limit: { ...old.limit, cleared: Math.min(now, old.limit.until) } }))
+  const open = r => ['limit', 'retry'].filter(k => r[k] && !r[k].cleared)
+  if (open(reportOf(name)).length) change(name, old => ({ ...old, ...Object.fromEntries(open(old).map(k => [k, { ...old[k], cleared: Math.min(now, old[k].until) }])) }))
 }
 
 export function limitNow(name, now = Date.now()) {
@@ -66,6 +92,14 @@ export function limitNotice(name, limit, now = Date.now()) {
   return limit.known ? `${name} 額度用完，約 ${clock(limit.until, now)}（台北）重置；信已收到，重置後會處理。` : `${name} 額度用完，還不知道什麼時候恢復；信已收到，恢復後會處理。`
 }
 
+function doingFields(name, now) {
+  if (isAsking(name, now)) return { status: 'waiting', detail: '等你同意或回答' }
+  const turn = turnOf(name, now)
+  if (!turn) return {}
+  if (now - turn.moved <= STALL_MS) return { status: 'busy' }
+  return { status: 'busy', detail: `可能停住了，${clock(turn.moved, now)} 之後沒有新進度`, progress_at: turn.moved, ...(cfg.engine === 'claude' ? { state_source: 'claude-plugin' } : {}) }
+}
+
 export function rosterFields(name, now = Date.now()) {
   const r = reportOf(name), limit = limitNow(name, now)
   const used = r.context_used, size = r.context_limit
@@ -73,7 +107,7 @@ export function rosterFields(name, now = Date.now()) {
     ...(r.model ? { model: r.model } : {}),
     ...(used == null ? {} : { context_used: used }),
     ...(used == null || !size ? {} : { context_limit: size, context_pct: Math.min(100, Math.round(used * 100 / size)) }),
-    ...(limit ? { status: limit.login ? 'login-required' : 'quota', detail: limitDetail(limit, now) } : {}),
+    ...(limit ? { status: limit.login ? 'login-required' : 'quota', detail: limitDetail(limit, now) } : doingFields(name, now)),
   }
 }
 

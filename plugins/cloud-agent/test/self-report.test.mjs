@@ -1,12 +1,12 @@
 import { after, before, beforeEach, test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import http from 'node:http'
 import path from 'node:path'
 import { spawn } from 'node:child_process'
 import { cleanEnv, install, pollSource, runNode, runPython, sleep, tmp } from './_helpers.mjs'
-import { closeAtEnd, keepUntilEnd } from '../../../supabase/test/_pglite_close.mjs'
-import { CLD, get, phone, post, skip, world } from '../../../supabase/test/_retry_world.mjs'
+import { realBackend } from './_real_backend.mjs'
+import { closeAtEnd } from '../../../supabase/test/_pglite_close.mjs'
+import { CLD, get, phone, post, skip } from '../../../supabase/test/_retry_world.mjs'
 
 const NAME = '小雲'
 const REAL = JSON.parse(fs.readFileSync(new URL('./fixtures/claude-hook-2.1.358.json', import.meta.url), 'utf8'))
@@ -33,23 +33,7 @@ function hook(kind, resetsAt) {
   })
 }
 
-before(async () => {
-  if (skip) return
-  w = await world()
-  keepUntilEnd(w.db)
-  await w.db.exec('update relay.roster_bell_conf set gap_seconds = 0')
-  let turn = Promise.resolve()
-  server = http.createServer(async (req, res) => {
-    const parts = []
-    for await (const p of req) parts.push(p)
-    const reply = turn.then(() => w.handle(new Request('http://relay.test/relay' + new URL(req.url, 'http://x').search, { method: req.method, headers: { 'x-relay-key': req.headers['x-relay-key'], 'content-type': 'application/json' }, body: req.method === 'POST' ? Buffer.concat(parts).toString('utf8') : undefined })))
-    turn = reply.catch(() => {})
-    const r = await reply.catch(e => new Response(JSON.stringify({ error: e.message }), { status: 500 }))
-    res.writeHead(r.status, { 'content-type': 'application/json', connection: 'close' })
-    res.end(Buffer.from(await r.arrayBuffer()))
-  })
-  await new Promise(ok => server.listen(0, '127.0.0.1', ok))
-})
+before(async () => { if (!skip) ({ w, server } = await realBackend()) })
 after(() => { server?.closeAllConnections(); server?.close() })
 beforeEach(t => {
   d = tmp()
@@ -62,6 +46,7 @@ test('Claude Code 2.1.358 真的交出來的內容：做完一輪記下型號、
   await hook('ok')
   const { model, context_used, context_limit, usage } = saved()
   assert.deepEqual([model, context_used, context_limit], ['claude-opus-5-6', 6500, 1_000_000])
+  assert.deepEqual([saved().cwd, saved().started_at], [REAL.ok.hook.cwd, Date.parse(REAL.ok.transcript.find(r => r.timestamp).timestamp)])
   assert.deepEqual({ ...usage, at: 0 }, { session_id: REAL.ok.hook.session_id, new_tokens: 1500, output_tokens: 7, cache_read_tokens: 5000, sub_tokens: 0, compact: 0, at: 0 })
   const at = soon()
   await hook('limit', at)
@@ -71,10 +56,62 @@ test('Claude Code 2.1.358 真的交出來的內容：做完一輪記下型號、
   assert.equal(saved().limit.login, true)
   await hook('ok')
   assert.ok(saved().limit.cleared)
-  for (const kind of ['credit', 'throttled']) {
-    await hook(kind)
-    assert.deepEqual([saved().limit.known, saved().limit.login, !!saved().limit.cleared], [false, false, false], kind)
+  await hook('credit')
+  assert.deepEqual([saved().limit.known, saved().limit.login, !!saved().limit.cleared], [false, false, false])
+})
+
+test('只是送太快被擋（真的錄下來的 429）不算額度用完：名單照舊、不標額度用完；停五分鐘後把沒做完的信再叫一次，成功就提早叫', async () => {
+  await hook('throttled')
+  assert.equal(saved().limit, undefined)
+  assert.ok(Math.abs(saved().retry.until - Date.now() - 300_000) < 20_000)
+  const { at } = saved().retry
+  await hook('throttled')
+  assert.equal(saved().retry.at, at, '連著被擋算同一次')
+  fs.appendFileSync(path.join(d, 'inbox.jsonl'), JSON.stringify({ id: 'fast-one', from_node: 'w', to_agent: NAME, expects_reply: true, body: 'x', received_at: new Date(Date.now() - 1000).toISOString() }) + '\n')
+  fs.appendFileSync(path.join(d, 'announced.jsonl'), JSON.stringify({ id: 'fast-one' }) + '\n')
+  const watched = async () => {
+    let out = ''
+    const c = spawn(process.execPath, [path.join(d, 'watch.mjs')], { env: envOf(), windowsHide: true })
+    c.stdout.on('data', x => (out += x))
+    await sleep(1500)
+    c.kill(); await new Promise(r => c.on('close', r))
+    return [...out.matchAll(/id=(\S+)/g)].map(m => m[1])
   }
+  assert.deepEqual(await watched(), [])
+  await hook('ok')
+  assert.deepEqual(await watched(), ['fast-one'])
+  assert.deepEqual(await watched(), [], '同一次只再叫一次')
+})
+
+test('對話紀錄還沒寫到時，照掛勾帶的那句話分：額度用完照記，送太快不記', async () => {
+  const bare = kind => new Promise(done => {
+    const c = spawn(process.execPath, [path.join(d, 'claude-hook.mjs')], { env: envOf(), windowsHide: true })
+    c.on('close', done); c.stdin.end(JSON.stringify({ ...REAL[kind].hook, transcript_path: path.join(d, 'none.jsonl') }))
+  })
+  await bare('throttled')
+  assert.equal(saved().limit, undefined)
+  await bare('limit')
+  assert.deepEqual([saved().limit.known, saved().limit.login], [false, false])
+})
+
+test('poll.py：記下真的收到的時間；早就寄出、額度用完後才收到的信也會說明', async () => {
+  const script = `import json, poll, time
+sent = []
+old = '2026-01-01T00:00:00.123456+00:00'
+def api(action, method='GET', body=None, query=''):
+    return 200, {'messages': [{'id': 'm1', 'from_node': 'w', 'from_agent': 'a', 'created_at': old, 'expects_reply': True, 'body': 'x'}]} if action == 'inbox' else {}
+poll.api = api
+poll.send = lambda *a: (sent.append(a[0]), (200, {'id': 's'}))[1]
+poll.pull_mail(set(), [])
+poll.tell_senders()
+row = poll.read_lines(poll.INBOX)[0]
+print(json.dumps([abs(poll.received_ms(row) - time.time() * 1000) < 20000, sent, poll.received_ms({'created_at': '2026-01-01T00:00:00.5Z'})]))
+`
+  assert.equal((await report('limit')).status, 0)
+  fs.writeFileSync(path.join(d, 'probe.py'), script)
+  const r = await runPython([path.join(d, 'probe.py')], envOf({ ASN_RELAY_URL: 'http://127.0.0.1:9' }))
+  assert.equal(r.status, 0, r.stderr)
+  assert.deepEqual(JSON.parse(r.stdout), [true, ['w'], Date.parse('2026-01-01T00:00:00.500Z')])
 })
 
 test('重置時間過去或超過八天不採信，一小時後再試；同一次額度用完再失敗，不算新的一次', async () => {

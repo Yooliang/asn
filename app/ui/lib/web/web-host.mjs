@@ -59,7 +59,7 @@ export const webStartupInfo = ({ signedIn, version }) => ({
   old_names: [WEB_MAIL_AGENT],
   error: null,
   needs_login: !signedIn,
-  can_skip_login: false,
+  has_node: false,
   last_login: null,
   shot: false,
   poll_ms: 120_000,

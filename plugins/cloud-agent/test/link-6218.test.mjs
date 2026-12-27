@@ -30,7 +30,7 @@ for (const value of [undefined, '0', 'true']) {
     assert.deepEqual(ids(w), [U(1)])
     assert.deepEqual([w.count('link_token'), w.conns.length, w.cursor()], [0, 0, null])
     assert.doesNotMatch(w.log(), /即時連線|link unavailable/)
-    assert.deepEqual([...new Set(w.st.reqs.map(r => r.action))].sort(), ['ack', 'asn_presence', 'inbox', 'partner_claim', 'partner_sync', 'room_list', 'roster', 'whoami'])
+    assert.deepEqual([...new Set(w.st.reqs.map(r => r.action))].sort(), ['ack', 'asn_presence', 'inbox', 'partner_claim', 'partner_op_pending', 'partner_sync', 'room_list', 'roster', 'whoami'])
   })
 }
 

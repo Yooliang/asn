@@ -139,8 +139,8 @@
           "why": "讀得到它開了幾個，讀不到叫什麼、做完沒有；要真機的樣本才寫得準"
         },
         "stuck": {
-          "status": "done",
-          "why": "不等人發現：五分鐘沒有動靜就自動中止這一輪，並寫信告訴寄件人"
+          "status": "partial",
+          "why": "五分鐘沒有動靜就自動停下這一輪，並寫信告訴寄件人；名單上不會寫「可能停住了」"
         },
         "context": {
           "status": "partial",
@@ -170,11 +170,13 @@
     },
     "pi": {
       "supported": false,
-      "why": "pi 不支援 Gemini 訂閱登入"
+      "status": "todo",
+      "why": "pi 的 google-ai-ultra 收 AI Ultra 帳號，ASN 這邊寫好了，程式在 Gemini 那條，還沒併進來"
     },
     "cloud": {
       "supported": false,
-      "why": "還沒有 Gemini 的雲端代理接進來過"
+      "why": "還沒有 Gemini 的雲端代理接進來過；程式在 Gemini 那條，還沒併進來",
+      "status": "todo"
     }
   }
 }

@@ -14,7 +14,7 @@ const codex = JSON.parse(fs.readFileSync(new URL('../../shared/vendors/codex.jso
 const CLAIMED = {
   interrupt: PARTNER_OPS.includes('interrupt'),
   new_chat: PARTNER_OPS.includes('new_chat'),
-  codex_resume: codex.routes.local.items.resume.status !== 'todo',
+  codex_resume: ['done', 'partial'].includes(codex.routes.local.items.resume.status),
   cloud_rename: CAPS_KEYS.includes('partner_ops'),
 }
 const NAME = 'function public.asn_relay_partner_op('
@@ -51,6 +51,11 @@ test('#1917 下令的函式：畫面、後台和狀態表說做得到的，照�
   const db = await boot(() => true)
   await seed(db)
   assert.deepEqual(await accepted(db), CLAIMED)
+})
+
+const MAY_REWRITE = ['20261023100000', '20261028100000', '20261028210000', '20261123120000', '20261125410000', '20261129800000', '20261130600000', '20261208170000', '20261208190000']
+test('#1917 下令的函式只准在現有那一版上換一小段：整支重寫的檔晚到，會把後面幾支加的蓋掉而且不報錯', () => {
+  assert.deepEqual(REWRITES.map(f => f.slice(0, 14)), MAY_REWRITE, '新的資料庫檔請用 pg_get_functiondef 換掉一小段，檔號用最新的')
 })
 
 test('#1917 整支重寫的檔後套：發版前的對帳看得出被蓋掉；把後面那幾支再套一次就一字不差補回來', { skip }, async () => {
