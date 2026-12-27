@@ -2,6 +2,7 @@ import { timeoutSignal } from './timeout-signal.mjs'
 import { CONNECT_FAILED, OFFLINE_TEXT } from '../notice/plain-errors.mjs'
 import { PIN_CODE, PIN_TEXT } from './web-pin.mjs'
 import { createUplink } from './web-uplink.mjs'
+import { MUST_HAVE } from './action-retry.mjs'
 
 export const WEB_USER_HEADER = 'x-asn-user'
 export const WEB_DEVICE_HEADER = 'x-asn-web'
@@ -24,6 +25,12 @@ const lost = () => Object.assign(offline(), { lost: true })
 const sameLetter = (action, options) => action === 'send' && typeof options?.body?.client_id === 'string'
 const mayHaveArrived = e => e?.lost === true || (e?.status >= 502 && e?.status <= 504)
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms))
+const SHAPE = Object.freeze({ string: v => typeof v === 'string', count: v => Number.isInteger(v) && v >= 0, list: v => Array.isArray(v) })
+const fromBackend = (action, data) => {
+  if (!Object.hasOwn(MUST_HAVE, action)) return true
+  const [key, shape] = MUST_HAVE[action]
+  return data !== null && typeof data === 'object' && !Array.isArray(data) && SHAPE[shape](data[key])
+}
 
 const queryOf = query => Object.fromEntries(Object.entries(query ?? {}).filter(([, v]) => v !== undefined && v !== null && v !== ''))
 
@@ -94,10 +101,13 @@ export function createBackend({ base, session, fetchFn = (...a) => globalThis.fe
       log('[ASN]', `網頁後台 ${action} 的回應讀到一半斷了：${e?.name ?? 'Error'}`)
       throw lost()
     }
-    if (!text) return null
-    try { return JSON.parse(text) } catch (e) {
-      log('[ASN]', `網頁後台 ${action} 的回應不是 JSON：${String(e?.message ?? e)}`)
-      throw new Error(`${action} 的回應格式不對`)
+    try {
+      const data = text ? JSON.parse(text) : null
+      if (fromBackend(action, data)) return data
+      throw new Error(`no ${MUST_HAVE[action][0]}`)
+    } catch (e) {
+      log('[ASN]', `網頁後台 ${action} 的回應不是 ASN 的回應：${e instanceof SyntaxError ? 'not JSON' : e.message}`)
+      throw new Error(`${CONNECT_FAILED}：收到的不是 ASN 的回應`)
     }
   }
   return {

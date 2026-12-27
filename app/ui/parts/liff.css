@@ -1,7 +1,8 @@
-.liff{display:flex;flex-direction:column;min-height:100vh;min-height:100dvh;background:var(--panel);color:var(--fg)}
+.liff{display:flex;flex-direction:column;height:100vh;height:100dvh;background:var(--panel);color:var(--fg)}
 .liff-bar{display:flex;align-items:center;height:var(--menu-h);flex:none;padding:0 var(--sp-3);border-bottom:1px solid var(--line)}
 .liff-title{margin:0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--fs-2);font-weight:700;color:var(--title-fg)}
-.liff-body{flex:1;display:flex;flex-direction:column;gap:var(--sp-3);padding:var(--sp-3)}
+.liff-body{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:var(--sp-3);padding:var(--sp-3)}
+.liff-body > :not(.liff-g){flex-shrink:0}
 .liff-list{gap:0;padding:0}
 .liff-g{flex:1;display:grid;place-items:center;padding:var(--sp-3)}
 .liff-foot{display:flex;justify-content:flex-end;flex:none;padding:var(--sp-3)}
