@@ -29,6 +29,8 @@ test('#1917 少寫一項、狀態亂寫、沒寫原因、多一家或少一家�
     [d => { delete d.vendors.minimax }, /對不上/],
     [d => { delete d.vendors.muse.routes.pi }, /muse\.json 的 pi 沒寫/],
     [d => { d.vendors.muse.routes.pi.why = '' }, /muse\.json 的 pi 不支援，要寫 why/],
+    [d => { d.vendors.deepseek.routes.local.items.terminal = { status: 'done' } }, /deepseek\.json 的 local 沒有終端畫面，「terminal」要寫 na/],
+    [d => { d.vendors.deepseek.routes.local.items.answer = { status: 'na', why: '沒有畫面' } }, /「answer」沒有終端畫面也做得到，不能寫 na/],
     [d => { delete d.shared.pi.items.handover }, /routes\/pi\.json 少了「handover」/],
   ]
   for (const [spoil, want] of broken) {
@@ -62,7 +64,7 @@ const can = (engine, key) => menuItems(partner(engine, key === 'resume' ? 'offli
 const MENU = { rename: 'rename', close: 'close', 'switch-model': 'model', handover: 'handover', info: 'info' }
 
 test('#1917 表上寫的要和夥伴選單真的按得動的一樣：改名、關閉、切換模型、換班、詳情', () => {
-  const rows = [...['claude', 'codex', 'gemini', 'grok'].map(v => [v, 'local', v]), ['muse', 'local', MUSE_CODE_ENGINE], ['deepseek', 'pi', 'pi']]
+  const rows = [...['claude', 'codex', 'gemini', 'grok'].map(v => [v, 'local', v]), ['muse', 'local', MUSE_CODE_ENGINE], ...['deepseek', 'minimax'].map(v => [v, 'local', v]), ['deepseek', 'pi', 'pi']]
   for (const [vendor, route, engine] of rows) {
     for (const [id, key] of Object.entries(MENU)) assert.equal(can(engine, key), works(vendor, route, id), `${vendor}（${route}）的「${id}」：表和選單對不上，改了程式要一起改表`)
   }
@@ -81,17 +83,17 @@ test('#1917 表上寫的要和「叫回來」真的收的引擎一樣', () => {
 
 test('#1917 表上寫的要和一鍵安裝的工具目錄一樣', () => {
   const tools = JSON.parse(code('shared/agent-tools.catalog.json')).tools
-  for (const [vendor, route, tool] of [['claude', 'local', 'claude'], ['codex', 'local', 'codex'], ['gemini', 'local', 'agy'], ['grok', 'local', 'grok'], ['muse', 'local', 'muse'], ['deepseek', 'pi', 'pi']]) {
+  for (const [vendor, route, tool] of [['claude', 'local', 'claude'], ['codex', 'local', 'codex'], ['gemini', 'local', 'agy'], ['grok', 'local', 'grok'], ['muse', 'local', 'muse'], ['deepseek', 'local', 'deepseek'], ['minimax', 'local', 'minimax'], ['deepseek', 'pi', 'pi']]) {
     assert.equal(tools.find(t => t.id === tool)?.install.kind === 'verified', works(vendor, route, 'install'), tool)
   }
 })
 
 test('#1917 表上寫的要和遠端開窗放行的廠牌、開的時候選型號的廠牌一樣', () => {
   const allowed = body(code('app/src-tauri/src/bridge/launcher.rs'), 'remote_allowed')
-  for (const [vendor, route, name] of [['claude', 'local', 'claude'], ['codex', 'local', 'codex'], ['gemini', 'local', 'gemini'], ['grok', 'local', 'grok'], ['muse', 'local', MUSE_CODE_ENGINE], ['deepseek', 'pi', 'pi']]) {
+  for (const [vendor, route, name] of [['claude', 'local', 'claude'], ['codex', 'local', 'codex'], ['gemini', 'local', 'gemini'], ['grok', 'local', 'grok'], ['muse', 'local', MUSE_CODE_ENGINE], ['deepseek', 'local', 'deepseek'], ['minimax', 'local', 'minimax'], ['deepseek', 'pi', 'pi']]) {
     assert.equal(allowed.includes(`"${name}"`), works(vendor, route, 'open-remote'), name)
   }
-  for (const [vendor, run] of [['claude', 'term'], ['codex', 'term'], ['gemini', 'acp'], ['grok', 'acp'], ['muse', 'acp']]) {
+  for (const [vendor, run] of [['claude', 'term'], ['codex', 'term'], ['gemini', 'acp'], ['grok', 'acp'], ['muse', 'acp'], ['deepseek', 'acp'], ['minimax', 'acp']]) {
     assert.equal(launchModelChoices(vendor, run, { engine: vendor }).show, works(vendor, 'local', 'pick-model'), vendor)
   }
 })
@@ -123,7 +125,7 @@ test('#1917 列缺口：看得出哪一家缺哪一項，共用的有標出來�
   d.shared.pi.items.handover = { status: 'todo', why: '還沒寫' }
   const codex = gapsOf(d, { vendor: 'codex' }).filter(r => r.route === 'local').map(r => r.id)
   assert.ok(codex.includes('rename') && !codex.includes('mail-in'))
-  assert.equal(gapsOf(d, { vendor: 'minimax' }).find(r => r.id === 'handover').shared, true)
+  assert.equal(gapsOf(d, { vendor: 'minimax' }).find(r => r.route === 'pi' && r.id === 'handover').shared, true)
   const run = spawnSync(process.execPath, [path.join(ROOT, 'app/test/tools/vendor-gaps.mjs'), 'codex', '--all'], { encoding: 'utf8' })
   assert.equal(run.status, 0, run.stderr)
   assert.match(run.stdout, /｜rename｜改名/)
