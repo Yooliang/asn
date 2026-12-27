@@ -2296,10 +2296,10 @@ log(`watch starting; wake configured: ${wakeUrl ? 'yes' : 'no'}`)
 const RISKY = /NAS|伺服器|server|刪除|刪檔|rm\s+-|delete|對外寄|寄信給|發信|email|付款|轉帳/i
 const announced = new Map(readJsonl(cfg.announced).map(x => [x?.id, x?.after ?? null]))
 function pausedBy(m, to) {
-  const { limit } = reportOf(to)
-  if (!limit) return { hold: false, after: null }
-  const end = limit.cleared ?? limit.until, got = Date.parse(m.received_at)
-  return { hold: Date.now() < end, after: got >= limit.at - 600_000 && got <= end ? end : null }
+  const { limit, retry } = reportOf(to), got = Date.parse(m.received_at)
+  const waits = [limit, retry].filter(Boolean).map(w => ({ from: w.at, end: w.cleared ?? w.until }))
+  const mine = waits.filter(w => got >= w.from - 600_000 && got <= w.end).map(w => w.end)
+  return { hold: waits.some(w => Date.now() < w.end), after: mine.length ? Math.max(...mine) : null }
 }
 
 async function tick() {
@@ -2455,6 +2455,7 @@ node report.mjs ok
 
 - 讀不到的數字就不要給，不要填 0、不要估。`--session` 的三個數字是**這段對話從頭累計**，不是這一輪的。
 - 不知道什麼時候恢復就不帶 `--until`：當成一小時後再試，對外只說還不知道。
+- 只是送太快被擋（過一下就好的 429）不算額度用完，不要跑 `limit`。
 - 恢復後的第一輪成功了就跑 `ok`。住好幾位時加 `--as <名字>`。
 
 **忙很久沒動靜：** 這一輪超過 10 分鐘，對話紀錄和子代理的紀錄都沒有新內容，名單的說明就寫「可能停住了」和最後一次有動靜的時間，一有動靜就收掉。只是提醒，不會自動停止或重送。等主人同意的時候不算。
@@ -2468,7 +2469,8 @@ node report.mjs ok
 - `turnOf`：這一輪開始後最後一次有動靜的時間，看對話紀錄與子代理紀錄的檔案時間；按中斷時 Claude Code 不會叫 `Stop`，所以另外看最後一句是不是中斷；六小時沒動靜就不再當成忙碌
 - `endTurn`：上一輪收尾比較慢時，不會把新開始的一輪收掉；順便照 `background_tasks` 對掉漏收的子代理
 - `agentsOf`：子代理在做什麼，取自 Claude Code 自己寫的 `agent-<編號>.meta.json`
-- `resetAt`：對話紀錄寫得比掛勾慢，最多等 2 秒；只看這一輪的失敗，不拿上一次的重置時間
+- `errorRow`：對話紀錄寫得比掛勾慢，最多等 2 秒；只看這一輪的失敗，不拿上一次的重置時間
+- `noteTooFast`：Claude Code 對額度用完和送太快都回報 `rate_limit`，看對話紀錄裡有沒有額度用完的記號來分；只是送太快時名單和寄件人都不提，`watch.mjs` 停五分鐘再把沒做完的信叫一次
 
 ```js
 import fs from 'node:fs'
@@ -2529,6 +2531,11 @@ export function noteLimit(name, { until, login = false } = {}, now = Date.now())
   })
 }
 
+const TOO_FAST_MS = 5 * 60_000
+export function noteTooFast(name, now = Date.now()) {
+  change(name, old => ({ ...old, retry: { at: old.retry && !old.retry.cleared && now < old.retry.until + TOO_FAST_MS ? old.retry.at : now, until: now + TOO_FAST_MS } }))
+}
+
 export function noteQuota(name, windows, now = Date.now()) {
   const rows = windows.filter(w => Number.isFinite(w.used) && w.used >= 0 && w.used <= 100).map(w => ({
     window: w.window, left_pct: Math.round(100 - w.used), read_at: new Date(now).toISOString(),
@@ -2538,8 +2545,8 @@ export function noteQuota(name, windows, now = Date.now()) {
 }
 
 export function noteOk(name, now = Date.now()) {
-  const { limit } = reportOf(name)
-  if (limit && !limit.cleared) change(name, old => (old.limit && !old.limit.cleared ? { ...old, limit: { ...old.limit, cleared: Math.min(now, old.limit.until) } } : old))
+  const open = r => ['limit', 'retry'].filter(k => r[k] && !r[k].cleared)
+  if (open(reportOf(name)).length) change(name, old => ({ ...old, ...Object.fromEntries(open(old).map(k => [k, { ...old[k], cleared: Math.min(now, old[k].until) }])) }))
 }
 
 export function limitNow(name, now = Date.now()) {
@@ -2709,7 +2716,7 @@ try { main(process.argv.slice(2)) } catch (e) { console.error(e.message); proces
 import fs from 'node:fs'
 import path from 'node:path'
 import { cfg, env, heldNameOf, makeLog, nameOf } from './lib.mjs'
-import { noteLimit, noteOk, noteQuota, noteUsage } from './report-data.mjs'
+import { noteLimit, noteOk, noteQuota, noteTooFast, noteUsage } from './report-data.mjs'
 import { endAgent, endTurn, startAgent, startTurn } from './doing.mjs'
 import { askOwner } from './asking.mjs'
 
@@ -2749,15 +2756,21 @@ function usageFrom(file) {
   }
 }
 
-async function resetAt(file, prompt) {
+async function errorRow(file, prompt) {
   for (let tries = 0; tries < 8; tries++) {
     const rows = rowsOf(file) ?? []
     const from = rows.findLastIndex(r => r.type === 'user' && r.promptId === prompt)
     const row = from < 0 ? null : rows.slice(from + 1).findLast(r => r.type === 'assistant' && r.isApiErrorMessage)
-    if (row) return Number(row.quotaLimits?.resetsAt ?? row.apiErrorParams?.rate_limit_info?.resetsAt) * 1000
+    if (row) return row
     await sleep(250)
   }
-  return NaN
+  return null
+}
+async function noteRateLimit(name, h, file) {
+  const row = await errorRow(file, h.prompt_id), info = row?.apiErrorParams?.rate_limit_info
+  const spent = h.error === 'billing_error' || row?.apiError === 'usage_limit_reached' || info?.status === 'rejected' || /hit your\b.*\blimit/i.test(String(h.last_assistant_message ?? ''))
+  if (spent) noteLimit(name, { until: Number(row?.quotaLimits?.resetsAt ?? info?.resetsAt) * 1000 })
+  else noteTooFast(name)
 }
 
 const ONCE = [{ label: '同意這一次', kind: 'allow_once' }, { label: '拒絕', kind: 'deny' }]
@@ -2811,7 +2824,7 @@ async function onHook(h, name) {
   } else if (event === 'StopFailure') {
     log(`turn failed: ${h.error} ${String(h.last_assistant_message ?? '').slice(0, 300)}`)
     if (LOGINS.has(h.error)) noteLimit(name, { login: true })
-    else if (LIMITS.has(h.error)) noteLimit(name, { until: await resetAt(file, h.prompt_id) })
+    else if (LIMITS.has(h.error)) await noteRateLimit(name, h, file)
   }
 }
 
@@ -3487,9 +3500,15 @@ def read_lines(path):
     return out
 
 
+def received_now():
+    return datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+
+
 def received_ms(mail):
+    at = str(mail.get("received_at") or mail.get("created_at"))
+    part = re.search(r"\.\d+", at)
     try:
-        return datetime.fromisoformat(re.sub(r"\.\d+", "", str(mail.get("created_at"))).replace("Z", "+00:00")).timestamp() * 1000
+        return (datetime.fromisoformat(re.sub(r"\.\d+", "", at).replace("Z", "+00:00")).timestamp() + float(part.group() if part else 0)) * 1000
     except ValueError:
         return 0
 
@@ -3613,6 +3632,7 @@ def pull_mail(seen, new):
             continue
         if m["id"] not in seen:
             rec = {k: m.get(k) for k in ("id", "trust", "from_node", "from_agent", "to_agent", "reply_to", "created_at", "expects_reply", "body")}
+            rec["received_at"] = received_now()
             if m.get("attachments"):
                 rec["attachments"] = m["attachments"]
             append_durable(INBOX, rec)
@@ -3660,7 +3680,7 @@ def pull_rooms(seen, new):
                     continue
                 rec = {"id": rid, "room": room.get("id"), "seq": m.get("seq"), "trust": m.get("trust"),
                        "from_node": m.get("from"), "from_agent": m.get("from_name"), "to_agent": agent or None,
-                       "reply_to": None, "created_at": m.get("at"), "expects_reply": None, "body": m.get("body")}
+                       "reply_to": None, "created_at": m.get("at"), "expects_reply": None, "body": m.get("body"), "received_at": received_now()}
                 if m.get("attachments"):
                     rec["attachments"] = m["attachments"]
                 append_durable(INBOX, rec)

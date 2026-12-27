@@ -338,9 +338,15 @@ def read_lines(path):
     return out
 
 
+def received_now():
+    return datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+
+
 def received_ms(mail):
+    at = str(mail.get("received_at") or mail.get("created_at"))
+    part = re.search(r"\.\d+", at)
     try:
-        return datetime.fromisoformat(re.sub(r"\.\d+", "", str(mail.get("created_at"))).replace("Z", "+00:00")).timestamp() * 1000
+        return (datetime.fromisoformat(re.sub(r"\.\d+", "", at).replace("Z", "+00:00")).timestamp() + float(part.group() if part else 0)) * 1000
     except ValueError:
         return 0
 
@@ -464,6 +470,7 @@ def pull_mail(seen, new):
             continue
         if m["id"] not in seen:
             rec = {k: m.get(k) for k in ("id", "trust", "from_node", "from_agent", "to_agent", "reply_to", "created_at", "expects_reply", "body")}
+            rec["received_at"] = received_now()
             if m.get("attachments"):
                 rec["attachments"] = m["attachments"]
             append_durable(INBOX, rec)
@@ -511,7 +518,7 @@ def pull_rooms(seen, new):
                     continue
                 rec = {"id": rid, "room": room.get("id"), "seq": m.get("seq"), "trust": m.get("trust"),
                        "from_node": m.get("from"), "from_agent": m.get("from_name"), "to_agent": agent or None,
-                       "reply_to": None, "created_at": m.get("at"), "expects_reply": None, "body": m.get("body")}
+                       "reply_to": None, "created_at": m.get("at"), "expects_reply": None, "body": m.get("body"), "received_at": received_now()}
                 if m.get("attachments"):
                     rec["attachments"] = m["attachments"]
                 append_durable(INBOX, rec)

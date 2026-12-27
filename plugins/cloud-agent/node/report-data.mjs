@@ -56,6 +56,11 @@ export function noteLimit(name, { until, login = false } = {}, now = Date.now())
   })
 }
 
+const TOO_FAST_MS = 5 * 60_000
+export function noteTooFast(name, now = Date.now()) {
+  change(name, old => ({ ...old, retry: { at: old.retry && !old.retry.cleared && now < old.retry.until + TOO_FAST_MS ? old.retry.at : now, until: now + TOO_FAST_MS } }))
+}
+
 export function noteQuota(name, windows, now = Date.now()) {
   const rows = windows.filter(w => Number.isFinite(w.used) && w.used >= 0 && w.used <= 100).map(w => ({
     window: w.window, left_pct: Math.round(100 - w.used), read_at: new Date(now).toISOString(),
@@ -65,8 +70,8 @@ export function noteQuota(name, windows, now = Date.now()) {
 }
 
 export function noteOk(name, now = Date.now()) {
-  const { limit } = reportOf(name)
-  if (limit && !limit.cleared) change(name, old => (old.limit && !old.limit.cleared ? { ...old, limit: { ...old.limit, cleared: Math.min(now, old.limit.until) } } : old))
+  const open = r => ['limit', 'retry'].filter(k => r[k] && !r[k].cleared)
+  if (open(reportOf(name)).length) change(name, old => ({ ...old, ...Object.fromEntries(open(old).map(k => [k, { ...old[k], cleared: Math.min(now, old[k].until) }])) }))
 }
 
 export function limitNow(name, now = Date.now()) {
