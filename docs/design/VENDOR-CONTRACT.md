@@ -373,6 +373,7 @@ pi 三種都認：忙閒、等你回答（`waiting`）、要登入或額度用�
 | 換班的 `ask_in_window` | 用第十二路的，Claude 也走它 |
 | `plugins/pi/index.ts` | 第十一、十二路都改過，兩邊都留；帳本進來時再照上面改版本號 |
 | `agent_setup/proc.rs` 的 `start` | 用第十二路的，多一個「一行最長多少字」；別條呼叫它的地方補 `MAX_LINE_CHARS` |
+| `procscan.rs`、`launch/pi_login.rs` | 用第十一路 `00092d087` 起的：認得 dsh，也認得 Linux 上程序名是 MainThread 的新版 Node |
 | `deepseek-balance.mjs` | 第十一路的為底，第十二路改的留著 |
 | `launcher/open_titles.rs`、`core/tick_ops.rs`、`handover_next.rs`、`auto_resume.rs`、`acct_remote/taken.rs`、`device-tree.mjs` | 第五路也改了，兩邊都留 |
 | `list.js` 的 `switchAccountRow`、`switch-vendors.mjs` 的 `rowSwitchOf` | 用第五路 `4d20b9905` 起的：照那一列的廠牌送。其他條帶的都是舊的那行 |
