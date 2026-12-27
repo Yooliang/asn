@@ -33,9 +33,11 @@ test('更新失敗的每一種原因：畫面上沒有英文原文和網址', ()
 })
 
 test('別台設備更新失敗：滑過去看到的說明也是白話', () => {
-  const v = remoteUpdateView({ W: { state: 'failed', detail: RAW[3] } }, 'W', true)
-  assert.equal(v.title, updateFailText(RAW[3]))
-  assert.equal(remoteUpdateView({ W: { state: 'failed', detail: '' } }, 'W', true).title, '對方更新失敗')
+  const titleOf = detail => remoteUpdateView({ W: { state: 'failed', detail } }, 'W', true).title
+  for (const raw of RAW) assert.doesNotMatch(titleOf(raw).replaceAll('ASN', ''), /[A-Za-z]/, raw)
+  assert.equal(titleOf(RAW[4]), updateFailText(RAW[4]))
+  assert.equal(titleOf(RAW[0]), '檢查更新失敗：連不上，請檢查網路')
+  assert.equal(titleOf(''), '對方更新失敗')
 })
 
 test('更新說明第一行的項目符號不帶進橫幅', () => {

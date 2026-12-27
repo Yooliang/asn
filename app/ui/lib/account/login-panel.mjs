@@ -8,6 +8,7 @@ import { accountDisplayName } from '../mobile/mobile.mjs'
 import { UI_KIT } from '../core/ui-kit.mjs'
 import { otherAccountAutoState } from '../settings/other-account-auto.mjs'
 import { AsnOtherAccountAuto } from '../../parts/other-account-auto.mjs'
+import { plainMessage } from '../notice/plain-errors.mjs'
 
 export const LoginPanel = {
   components: { ...UI_KIT },
@@ -71,13 +72,13 @@ export const OtherAccountAutoPanel = {
   setup() {
     const { ref, onMounted } = globalThis.Vue
     const shown = ref(false)
-    const auto = otherAccountAutoState(ref, authApi, errorText)
+    const auto = otherAccountAutoState(ref, authApi, plainMessage)
     onMounted(async () => {
       try {
         if (!(await authApi.status())?.signed_in) return
         shown.value = true
         await auto.load()
-      } catch (e) { shown.value = true; auto.msg.value = errorText(e) }
+      } catch (e) { shown.value = true; auto.msg.value = plainMessage(e) }
     })
     return { shown, on: auto.on, busy: auto.busy, msg: auto.msg, toggle: auto.toggle }
   },

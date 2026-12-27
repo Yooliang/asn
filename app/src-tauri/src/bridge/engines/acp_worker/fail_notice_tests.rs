@@ -69,5 +69,5 @@ async fn _這一輪出錯_確定沒動手才寫沒有動手做() {
 #[tokio::test]
 async fn _要登入的說明_真的只寫程式名_沒有路徑() {
     let (w, _dir) = worker_with("acp", r"C:\Users\a\npm\gemini.cmd");
-    assert_eq!(w.explain(&WorkerError::new("auth", "401")), "Gem 需要登入：帳號登入失效或還沒登入。請登入 gemini，好了再寄一次。（錯誤：401）");
+    assert_eq!(w.explain(&WorkerError::new("auth", "401")), "Gem 需要登入：帳號登入失效或還沒登入。請在那台電腦登入 gemini，好了再寄一次。");
 }
