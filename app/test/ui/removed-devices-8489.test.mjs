@@ -13,9 +13,9 @@ const require = createRequire(import.meta.url)
 const win = new Window({ url: 'http://localhost/' })
 const Vue = new Function('window', 'document', 'navigator', `${fs.readFileSync(require.resolve('vue/dist/vue.global.prod.js'), 'utf8')}\nreturn Vue`)(win, win.document, win.navigator)
 const realTimeout = globalThis.setTimeout
-for (const name of ['setInterval', 'setTimeout']) {
-  const real = globalThis[name]
-  globalThis[name] = (fn, ms, ...a) => { const t = real(fn, name === 'setTimeout' && ms >= 1000 && ms <= 5000 ? 5 : ms, ...a); t.unref?.(); return t }
+for (const timer of ['setInterval', 'setTimeout']) {
+  const real = globalThis[timer]
+  globalThis[timer] = (fn, ms, ...a) => { const t = real(fn, timer === 'setTimeout' && ms >= 1000 && ms <= 5000 ? 5 : ms, ...a); t.unref?.(); return t }
 }
 for (const k of ['window', 'document', 'navigator', 'location', 'localStorage', 'Node', 'Element', 'HTMLElement', 'Event', 'CustomEvent', 'MouseEvent', 'getComputedStyle', 'addEventListener', 'removeEventListener']) {
   const v = k === 'window' ? win : win[k]
@@ -78,7 +78,7 @@ const chat = n => `HOME/${pid(n)}`
 
 test('#8489 別台移除之後，手上的舊名單和早就在路上的名單都不能讓它回來；之後讀到真的在線才回來，並告訴其他設備', async () => {
   await read()
-  assert.ok(roster.friends.value.some(f => f.nick === '老王' && f.status === 'online'))
+  assert.ok(roster.friends.value.some(f => f.id === `OLD/${pid(9)}` && f.status === 'online'))
   let arrive
   list = () => new Promise(r => { arrive = () => r({ members: [home, old(true), phone(false)] }) })
   const late = core.refreshRoster()
