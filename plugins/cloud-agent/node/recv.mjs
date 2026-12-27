@@ -1,4 +1,5 @@
-import { api, appendDurable, cfg, ensureDir, lock, makeLog, forgetAnonKey, need, publicAnonKey, readJsonl, recordOf, writeAtomic, Fail } from './lib.mjs'
+import { api, appendDurable, cfg, ensureDir, lock, makeLog, forgetAnonKey, need, postOnce, publicAnonKey, readJsonl, recordOf, writeAtomic, Fail } from './lib.mjs'
+import { limitNotice, limitNow, reportOf, rosterFields, usageRow } from './report.mjs'
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -35,6 +36,32 @@ async function pullMail() {
   }
   for (let i = 0; i < ackIds.length; i += 100) await api('ack', { method: 'POST', body: { ids: ackIds.slice(i, i + 100) } })
   if (mark) link.pulled(mark, { stuck, more: fresh > 0 && messages.length >= INBOX_FULL })
+  await tellSenders()
+}
+
+const toldFile = path.join(cfg.home, 'limit-told.jsonl')
+let telling = false
+async function tellSenders() {
+  const limits = new Map(cfg.names.map(name => [name, limitNow(name)]).filter(([, limit]) => limit))
+  if (telling || !limits.size) return
+  telling = true
+  try {
+    const done = new Set(readJsonl(cfg.done).map(d => d?.id)), told = new Set(readJsonl(toldFile).map(t => t?.key))
+    for (const m of readJsonl(cfg.inbox)) {
+      const name = cfg.names.includes(m?.to_agent) ? m.to_agent : cfg.names[0]
+      const limit = limits.get(name)
+      const key = JSON.stringify([name, limit?.at, m?.from_node, m?.from_agent])
+      if (!limit || m.room || m.expects_reply !== true || done.has(m.id) || told.has(key) || Date.parse(m.received_at) < limit.at - 600_000) continue
+      try {
+        await postOnce('send', { to_node: m.from_node, ...(m.from_agent ? { to_agent: m.from_agent } : {}), from_agent: name, reply_to: m.id, expects_reply: false, body: limitNotice(name, limit) }, r => r?.id)
+        log(`limit notice sent id=${m.id}`)
+      } catch (e) {
+        log(`limit notice failed id=${m.id}: ${e.message}`)
+        if (!e.unsure && !(e.status >= 400 && e.status < 500)) continue
+      }
+      told.add(key); appendDurable(toldFile, JSON.stringify({ key }))
+    }
+  } catch (e) { log(`limit notices stopped: ${e.message}`) } finally { telling = false }
 }
 
 const DAY_MS = 86_400_000
@@ -133,8 +160,9 @@ async function asnPresence() {
 async function roster() {
   if (Date.now() < blockedUntil) return
   const pres = presence()
-  const agents = cfg.names.slice(0, 30).map(name => ({ name: name.slice(0, 60), status: pres.status, ...(pres.detail ? { detail: String(pres.detail).slice(0, 80) } : {}), cwd_label: 'cloud', engine: cfg.engine }))
-  try { await api('roster', { method: 'POST', body: { agents } }); if (warned) log('roster ok again'); warned = false }
+  const agents = cfg.names.slice(0, 30).map(name => ({ name: name.slice(0, 60), status: pres.status, ...(pres.detail ? { detail: String(pres.detail).slice(0, 80) } : {}), cwd_label: 'cloud', engine: cfg.engine, ...rosterFields(name) }))
+  const hold = holdFields()
+  try { await api('roster', { method: 'POST', body: { agents, ...hold } }); if (warned) log('roster ok again'); warned = false; if (hold) heldUntil = hold.inbox_hold_until }
   catch (e) {
     if (e.status === 403) { blockedUntil = Date.now() + 3_600_000; if (!warned) log('roster forbidden (403): 沒有 can_roster，每小時才重試') }
     else if (!warned) log(`roster failed: ${e.message}`)
@@ -142,6 +170,35 @@ async function roster() {
     return
   }
   await register(agents)
+  await syncUsage(agents)
+}
+
+let heldUntil
+function holdFields() {
+  if (cfg.engine !== 'claude') return null
+  const limits = cfg.names.map(name => limitNow(name))
+  const limit = limits.every(Boolean) ? limits.reduce((a, b) => (b.until > a.until ? b : a)) : null
+  const until = limit?.until ?? null
+  const leftover = () => cfg.names.some(name => { const past = reportOf(name).limit; return past?.cleared && past.until > Date.now() })
+  if (until === null && !(heldUntil ?? (heldUntil === undefined && leftover()))) return null
+  const waiting = until === null ? 0 : readJsonl(cfg.inbox).filter(m => !m.room && Date.parse(m.received_at) >= limit.at).length
+  return { inbox_hold_until: until, ...(until === null ? {} : { inbox_hold_count: waiting, ...(limit.login ? { inbox_hold_kind: 'auth' } : {}) }) }
+}
+
+let usageSent = '', usageWarned = false
+async function syncUsage(agents) {
+  const rows = new Map(agents.map((agent, i) => [agent.name, usageRow(cfg.names[i])]).filter(([, row]) => row))
+  const mark = JSON.stringify([...rows].map(([name, { age_s, ...row }]) => [name, row]))
+  if (!registered || !rows.size || mark === usageSent) return
+  try {
+    const people = await partnersOf(agents)
+    const windows = people.map(({ name, partner_id, engine, model }) => ({ name, partner_id, engine, ...(model ? { model } : {}), ...(rows.has(name) ? { session_id: rows.get(name).session_id } : {}) }))
+    await api('partner_sync', { method: 'POST', body: { windows, usage: [...rows.values()] } })
+    usageSent = mark; usageWarned = false
+  } catch (e) {
+    if (!usageWarned) log(`usage report failed: ${e.message}（用量回報失敗不擋收信，下一輪再試）`)
+    usageWarned = true
+  }
 }
 
 const partnerFile = path.join(cfg.home, 'partner.json')
@@ -238,7 +295,7 @@ async function main() {
   process.on('unhandledRejection', e => log(`unhandled: ${e?.stack ?? e}`))
   for (const m of readJsonl(cfg.inbox)) if (m?.id) seen.add(m.id)
   log(`recv starting node=${cfg.node} names=${cfg.names.join('、')}`)
-  void roster(); void asnPresence(); setInterval(() => { void roster(); void asnPresence() }, 60_000)
+  void roster(); void asnPresence(); setInterval(() => { void roster(); void asnPresence(); void tellSenders() }, 60_000)
   for (let wait = 2000; ; wait = Math.min(wait * 2, 30_000)) {
     try {
       const w = await api('whoami')
