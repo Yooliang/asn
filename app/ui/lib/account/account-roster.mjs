@@ -62,7 +62,6 @@ export function windowLabel(name) {
 const windowRank = name => (name === 'five_hour' ? 0 : name === 'weekly' ? 1 : 2)
 const windowMinutes = name => { const m = /^w(\d+)$/.exec(String(name ?? '')); return m ? Number(m[1]) : 0 }
 
-/** 設備名截到 max 個字（以字元計，中文一字算一個） */
 export function shortDevice(label, max = DEVICE_MAX, node = '') {
   const chars = Array.from(String(label ?? '').trim())
   if (!chars.length) return unnamedLabelOf(node)
