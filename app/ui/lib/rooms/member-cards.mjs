@@ -39,10 +39,13 @@ export function grantProblem(g) {
   return ''
 }
 
-export const grantBody = (room, g) => ({ room, member: g.ref, ai: g.partnerId, kind: g.kind, count: Number(String(g.count).trim()), set: g.mode === 'set' })
+export const grantBody = (room, g) => ({ room, member: g.ref, ai: g.partnerId, kind: g.kind, count: Number(String(g.count).trim()), set: g.mode === 'set', client_id: g.clientId })
 
 export function grantDoneText(g, res) {
   const left = count(res?.remaining)
+  if (res?.repeat === true && (res.kind !== g.kind || res.count !== Number(g.count) || (g.mode === 'set' && left !== res.count))) {
+    return `剛才那次其實已經補好了，${g.who} 對 ${g.aiName} 的${CARD_KIND_TEXT[res.kind]}那時是 ${shownCount(left)}。這次改的沒有再補，要改請再按一次「${CARD_GRANT}」。`
+  }
   return left === null ? `已幫 ${g.who} 補好 ${g.aiName} 的${CARD_KIND_TEXT[g.kind]}。` : `${g.who} 對 ${g.aiName} 的${CARD_KIND_TEXT[g.kind]}現在有 ${left} 張。`
 }
 

@@ -124,7 +124,7 @@ test('窄版視窗鈕在框外（#3498 第 2 步）：手機框內不放視窗�
   assert.ok(html.indexOf('<header class="titlebar"') < html.indexOf('<div class="shell"'), '標題列是手機框的外層、排在框前面')
   assert.match(html, /<header class="titlebar" data-tauri-drag-region>/)
   assert.match(html, /<nav class="rail" ref="rail" role="tablist" aria-label="設備頁籤" v-if="paneOnly === '' && isDevice && skin !== 'line' && dimTab !== 'none'">/, '左邊設備小頁籤只在寬版，窄版跟手機一樣沒有')
-  assert.match(shell, /#app\.win \.shell\.narrow-frame \.list \.g-head\{font-size:16px;font-weight:700;min-height:44px;padding:0 var\(--sp-3\)\}/, '窄版分組標題是粗體大字')
+  assert.match(shell, /#app\.win \.shell\.narrow-frame \.list \.g-head\{font-size:var\(--fs-4\);font-weight:700;min-height:44px;padding:0 var\(--sp-3\)\}/, '窄版分組標題是粗體大字')
   assert.match(css('themes/base/style.css'), /#app\.win \.shell\.narrow-frame \.list \.g-head\{color:var\(--title-fg\)\}/, '分組標題的字色用標題色')
 })
 
