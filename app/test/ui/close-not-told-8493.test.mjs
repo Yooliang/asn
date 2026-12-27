@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { runPartnerOp } from '../../ui/lib/partner/partner-ops-ui.mjs'
 import { OP_GIVE_UP_MS, STALE_TEXT } from '../../ui/lib/partner/partner-ops.mjs'
-import { rosterLook } from '../../ui/lib/partner/roster-look.mjs'
+import { closedOnRoster, rosterLook } from '../../ui/lib/partner/roster-look.mjs'
 import { runBanner } from '../../ui/lib/mobile/mobile-ops.mjs'
 import { AsnCore } from '../../ui/lib/core/core.mjs'
 import { PID, fid } from '../fake-relay.mjs'
@@ -23,8 +23,10 @@ const ONLY_ASN = [{ id: 'H', name: '書房電腦', agents: [row('H-ASN', { engin
 const DEVICE_DOWN = [{ id: 'H', name: '書房電腦', agents: [], offline_agents: [row('小文', { status: 'offline', online: false }), row('小美', { status: 'offline', online: false })] }]
 const STOPPED = [{ id: 'H', name: '書房電腦', agents: [row('小文', { engine: 'gemini', status: 'stopped' }), row('小美')] }]
 
-async function close({ after, op = 'close', wire = 'list', status = () => ({ status: 'taken' }), listDown = false }) {
-  let t = 0, members = OPEN, down = false
+const OPEN_ACP = [{ id: 'H', name: '書房電腦', agents: [row('小文', { engine: 'gemini' }), row('小美')] }]
+
+async function close({ before = OPEN, after, op = 'close', wire = 'list', status = () => ({ status: 'taken' }), listDown = false }) {
+  let t = 0, members = before, down = false
   const store = { load: async () => null, save: async () => {} }
   const core = new AsnCore({ transport: { list: async () => { if (down) throw new Error('連線失敗'); return { members } } }, store, selfNode: 'P', windowName: 'P-ASN' })
   await core.refreshRoster()
@@ -58,6 +60,18 @@ test('#8493 內建通道的夥伴關掉後列成已停止，也算關好了', as
   const r = await close({ after: STOPPED })
   assert.equal(r.v.phase, 'done')
   assert.match(r.v.text, /已停止/)
+})
+
+test('#8493 整列都從名單消失的也算關好了', async () => {
+  const r = await close({ before: OPEN_ACP, after: OTHER_LEFT })
+  assert.equal(r.v.text, '視窗已關閉，對話記錄還在。')
+})
+
+test('#8493 本機這台的名單從頭就讀不到：記得的夥伴都當離線，不能當成關了', async () => {
+  const store = { load: async () => ({ friends: [{ ...friend, known: true }] }), save: async () => {} }
+  const core = new AsnCore({ transport: { list: async () => { throw new Error('連線失敗') } }, store, selfNode: 'H', windowName: 'H-ASN' })
+  new Function('rosterLook', 'core', LIST_WIRE)(rosterLook, core)
+  assert.equal(await closedOnRoster(friend), null)
 })
 
 test('#8493 後來查不到進度，名單說已經關了就說關了', async () => {
