@@ -16,7 +16,6 @@ import { createModelSwitcher } from '../launch/model-switch.mjs'
 import { createModelLoader } from '../launch/local-models.mjs'
 import { TakeoverElsewhere, showTakeoverElsewhere } from './takeover.mjs'
 import { isWeb } from '../../shells/current-shell.mjs'
-import { t } from '../i18n/t.mjs'
 
 const errText = e => String(e?.message ?? e ?? '').replace(/\s+/g, ' ').trim().slice(0, 80) || '原因不明'
 const rawText = e => String(e?.message ?? e ?? '').trim() || '原因不明'
