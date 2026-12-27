@@ -455,12 +455,16 @@ b", "op": "close" }),
 fn 切換帳號_請求內容只有設備_廠商_email() {
     assert_eq!(build_acct_list_body("W-2_a").unwrap(), json!({ "node": "W-2_a" }));
     assert!(build_acct_list_body("").is_err() && build_acct_list_body("a b").is_err() && build_acct_list_body(&"x".repeat(33)).is_err());
-    assert_eq!(build_acct_switch_body("W", " B@X.test ").unwrap(), json!({ "node": "W", "vendor": "claude", "email": "b@x.test" }));
+    assert_eq!(build_acct_switch_body("W", "claude", " B@X.test ").unwrap(), json!({ "node": "W", "vendor": "claude", "email": "b@x.test" }));
+    assert_eq!(build_acct_switch_body("W", "grok", "b@x.test").unwrap()["vendor"], "grok");
+    for bad in ["", "gemini", "Grok"] {
+        assert!(build_acct_switch_body("W", bad, "b@x.test").is_err(), "{bad}");
+    }
     for bad in ["", "a", "a@", "@b", "a@b@c", "a b@c", "a/b@c", "../x@y", "a
 @b"] {
-        assert!(build_acct_switch_body("W", bad).is_err(), "{bad}");
+        assert!(build_acct_switch_body("W", "claude", bad).is_err(), "{bad}");
     }
-    assert!(build_acct_switch_body("W W", "a@b.c").is_err());
+    assert!(build_acct_switch_body("W W", "claude", "a@b.c").is_err());
     let id = "11111111-1111-1111-1111-111111111111".to_string();
     assert_eq!((build_acct_status_body(&[id.clone()]).unwrap(), build_acct_cancel_body(&id).unwrap()), (json!({ "ids": [id.clone()] }), json!({ "id": id.clone() })));
     assert!(build_acct_status_body(&[]).is_err() && build_acct_status_body(&["x".to_string()]).is_err() && build_acct_cancel_body("x").is_err() && build_acct_cancel_body("").is_err() && build_acct_status_body(&vec![id; 21]).is_err());
@@ -485,10 +489,10 @@ async fn 切換帳號_沒有本人簽章不送出_有簽章帶標頭() {
     let (url, seen) = fake_server(200);
     let r = Relay::new(url, "secret-key".into(), "P".into(), "P-ASN".into());
     assert!(r.acct_list_signed("W", None).await.unwrap_err().contains("尚未登入"));
-    assert!(r.acct_switch_signed("W", "b@x.test", Some("")).await.is_err(), "空憑證等於沒有");
+    assert!(r.acct_switch_signed("W", "claude", "b@x.test", Some("")).await.is_err(), "空憑證等於沒有");
     assert!(seen.lock().unwrap().is_empty(), "沒簽章時完全沒有打後台");
     r.acct_list_signed("W", Some("usertoken-9")).await.unwrap();
-    r.acct_switch_signed("W", "b@x.test", Some("usertoken-9")).await.unwrap();
+    r.acct_switch_signed("W", "claude", "b@x.test", Some("usertoken-9")).await.unwrap();
     let s = seen.lock().unwrap();
     assert_eq!(s.len(), 2);
     assert!(s.iter().all(|x| x.to_lowercase().contains("x-asn-user: bearer usertoken-9")), "{s:?}");

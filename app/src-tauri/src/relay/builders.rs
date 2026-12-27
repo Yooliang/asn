@@ -281,12 +281,17 @@ pub fn build_acct_ask_body(node: &str) -> Result<Value, String> {
     Ok(body)
 }
 
-pub fn build_acct_switch_body(node: &str, email: &str) -> Result<Value, String> {
+const PHONE_SWITCH_VENDORS: [&str; 2] = ["claude", "grok"];
+
+pub fn build_acct_switch_body(node: &str, vendor: &str, email: &str) -> Result<Value, String> {
     if !acct_node_ok(node) {
         return Err("設備代號不對".into());
     }
+    if !PHONE_SWITCH_VENDORS.contains(&vendor) {
+        return Err("這個服務的帳號還不能從這裡切換".into());
+    }
     let email = acct_email(email).ok_or("email 格式不對")?;
-    Ok(json!({ "node": node, "vendor": "claude", "email": email }))
+    Ok(json!({ "node": node, "vendor": vendor, "email": email }))
 }
 
 /// 一到二十個 UUID 的編號清單 → `{ "ids": [...] }`；不合就回 `err`

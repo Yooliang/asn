@@ -272,7 +272,7 @@ export function createAccountsUi({ invoke, api = makeAccountsApi(invoke), switch
   const tracker = createSwitchTracker({ state: s.rowSwitch, log, sleep, now, pollMs })
   const switchRow = ({ vendor, email, node, label, self = false, synced }) => tracker.press({
     key: switchRowKey(vendor, email, node), label,
-    run: note => (self ? switchLocalCore(vendor, email) : remoteRun ? remoteRun(node, email, note, { sleep, pollMs, pollMax }) : switchRemoteCore(node, email, vendor, undefined, note)),
+    run: note => (self ? switchLocalCore(vendor, email) : remoteRun ? remoteRun(node, email, note, { vendor, sleep, pollMs, pollMax }) : switchRemoteCore(node, email, vendor, undefined, note)),
     reload: async () => {
       if (self) { await refresh(); void report() } else await loadReports([node])
       await refreshRoster()
