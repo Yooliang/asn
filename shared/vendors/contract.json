@@ -1,5 +1,5 @@
 {
-  "version": 2,
+  "version": 4,
   "vendors": [
     "claude",
     "codex",
@@ -149,7 +149,8 @@
       "sharedOn": [
         "pi",
         "cloud"
-      ]
+      ],
+      "note": "別台電腦能選哪幾家，看那台回報的 launch_model_vendors；沒回這一項的舊版只當 Claude、Gemini 能選。"
     },
     {
       "id": "mail-in",
@@ -382,9 +383,9 @@
       "id": "effort",
       "group": "管理",
       "name": "調思考強度",
-      "takes": "型號、強度",
-      "gives": "換好的強度",
-      "cannot": "這個型號沒有強度可調時，不顯示那一段",
+      "takes": "effort（那一家自己的檔名，例如 high），可以跟 model 一起送，也可以只送它",
+      "gives": "實際變成的那一檔 effort；詳情（info）帶 effort（目前）與 efforts（可以選的，低到高）",
+      "cannot": "沒有強度可調就不送 effort、efforts，畫面不顯示那一段",
       "claude": [
         "app/src-tauri/src/bridge/partner_ops/basic_ops.rs#model"
       ],
@@ -456,7 +457,8 @@
         "pi",
         "cloud"
       ],
-      "op": "handover"
+      "op": "handover",
+      "note": "各家交一支「程序編號 → 那一段對話」：成功回對話編號與工作資料夾，失敗回白話原因。"
     },
     {
       "id": "interrupt",
@@ -514,7 +516,8 @@
       "sharedOn": [
         "pi",
         "cloud"
-      ]
+      ],
+      "note": "新的一家要讀畫面，先在畫面種類清單加一列，見「看懂終端在問什麼」。"
     },
     {
       "id": "answer",
@@ -608,7 +611,8 @@
       "sharedOn": [
         "pi",
         "cloud"
-      ]
+      ],
+      "note": "最近進度時間的欄位叫 progress_at，等 #7107、#7101 進主線才收；進了之後 Muse 也用同一個名字送。"
     },
     {
       "id": "context",
@@ -653,7 +657,7 @@
       "group": "用量與帳號",
       "name": "帳號額度還剩多少",
       "takes": "這家的登入狀態",
-      "gives": "每個時段用了幾成、何時重置、讀到的時間",
+      "gives": "兩種擇一：用幾成算的交 windows（每個時段剩幾成、何時重置）；用錢算的交 balance（還有沒有得用、每種幣別剩多少）。都帶讀到的時間",
       "cannot": "讀不到寫「讀不到」與原因，不沿用舊數字當現在",
       "claude": [
         "app/src-tauri/src/vendors/claude/claude_quota.rs#query"
@@ -662,7 +666,8 @@
         "app/src-tauri/src/quota/quota_readers.rs",
         "app/src-tauri/src/quota/quota_core.rs"
       ],
-      "sharedOn": []
+      "sharedOn": [],
+      "note": "兩種形狀寫在 docs/design/VENDOR-CONTRACT.md 的「額度的兩種形狀」。"
     },
     {
       "id": "limit-told",
