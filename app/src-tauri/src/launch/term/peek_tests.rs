@@ -70,6 +70,7 @@ fn put_row(svc: &Svc, id: &str, kind: &str, label: &str) {
         cwd: String::new(),
         send_granted: true,
         kind: kind.to_string(),
+        engine: String::new(),
         session_id: None,
         exit_nonce: Some("n0nce".into()),
         partner_id: None,
