@@ -7,27 +7,27 @@
       "items": {
         "detect": {
           "status": "partial",
-          "why": "電腦端認得到，也問得出有沒有登入；設定頁還沒列，查不到最新版"
+          "why": "認得到有沒有裝、有沒有登入；查不到最新版"
         },
         "install": {
           "status": "todo",
           "why": "官方程式 MiniMax Code（mcode）用 npm 裝，一鍵安裝還沒寫"
         },
         "login": {
-          "status": "partial",
-          "why": "電腦端開得了登入視窗，畫面還沒有按鈕"
+          "status": "done",
+          "why": "設定的進階設定打得開它的登入網頁；真的登入還沒試過"
         },
         "phone-login": {
           "status": "todo",
           "why": "還沒寫"
         },
         "open": {
-          "status": "partial",
-          "why": "電腦端開得了，開新夥伴的選單還沒有它"
+          "status": "done",
+          "why": "pi 用不了 MiniMax 時才用它開；真的登入還沒試過"
         },
         "open-remote": {
-          "status": "partial",
-          "why": "電腦端收得了，開新夥伴的選單還沒有它"
+          "status": "done",
+          "why": "跟這台同一套判斷；真的登入還沒試過"
         },
         "pick-model": {
           "status": "todo",
