@@ -319,7 +319,9 @@ test('#6768 網頁版讀得到張數、也能補卡：走網頁主機送到後�
     await s.set('.gs-fs .gs-num', '5')
     await s.click(s.findAll('.gs-fs button').at(-1))
     await settle()
-    assert.deepEqual(sent.find(([a]) => a === 'group_card_grant')?.[1], { room: 'g1', member: KEY, ai: PID, kind: 'ask', count: 5, set: false })
+    const { client_id: id, ...body } = sent.find(([a]) => a === 'group_card_grant')?.[1] ?? {}
+    assert.deepEqual(body, { room: 'g1', member: KEY, ai: PID, kind: 'ask', count: 5, set: false })
+    assert.match(id, /^[0-9a-f-]{36}$/, '網頁版補卡也帶單號，重送不會補兩次')
     assert.ok(s.findAll('.asn-note').some(n => s.text(n) === '王小姐對財務的詢問卡現在有7張。'))
   } finally { s.m.unmount() }
 })
