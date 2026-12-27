@@ -72,8 +72,8 @@ fn 重試_沒有暫存的列就不下任何_cli() {
 fn 重試_同一個通訊檔一輪只讀一次清單() {
     let rig = make(default_profiles(), vec![Some(1_000), Some(1_000)]);
     *rig.runner.inner.fail_substr.borrow_mut() = Some("list".into());
-    let r5 = row("5", "pi", "1000", "");
-    let r6 = row("6", "pi", "1000", "").replace(r#""pane_id":7"#, r#""pane_id":8"#);
+    let r5 = row("5", "grok", "1000", "");
+    let r6 = row("6", "grok", "1000", "").replace(r#""pane_id":7"#, r#""pane_id":8"#);
     write_store(&rig.store, 7, &format!("{r5},{r6}"));
     rig.svc.reclaim().unwrap();
     assert_eq!(rig.svc.waiting_count(), 2);

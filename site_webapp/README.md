@@ -1,6 +1,6 @@
 # ASN 網頁版站台
 
-網頁版本體的站台資料夾：把 `app/ui` 的清單頁（整合模式）建成只靠靜態託管就能開的網站。這裡管建置、安全政策、CI 守門與部署（#4412）；不接後台（指令接後台在 #4394，登入在 #4400）。
+網頁版本體的站台資料夾：把 `app/ui` 的清單頁（整合模式）建成只靠靜態託管就能開的網站。這裡管建置、安全政策、CI 守門與部署（#4412）。後台指令與登入的程式在 `app/ui/lib/web`。
 
 ## 和示範站（`site_demo/`）的差別
 
@@ -30,6 +30,14 @@ node site_webapp/serve.mjs                  # 本機用站台設定的標頭開�
 1. 在子行程裡載入 `app/ui/lib`、`app/ui/parts` 下寫了 `template` 的模組，把匯出的元件（含工廠函式產的、帶變數組出來的）收成一張樣板清單；程式裡每一個純字串寫法的 `template:` 都要在清單裡，少一份建置就停。
 2. 清單與 `list.html` 的根畫面一起用 Vue 附的編譯器編成函式，輸出 `lib/web/web-templates.js`，用 `Vue.registerRuntimeCompiler` 接上：執行期的樣板編譯只查這張表，查不到就丟「網頁版沒有預先編譯這份畫面樣板」。
 3. `pages/list/list.js` 的根元件加上 `render`，`list.html` 的 `#app` 清空。`vendor/vue.global.prod.js` 換成套件附的執行期版本。
+
+## 程式檔怎麼合起來（#7569）
+
+`build/lib/bundle-scripts.mjs` 用 esbuild 把啟動模組和 `pages/list/list.js` 連同它們載入的模組合成 `lib/web/bundle/` 底下幾個檔，`list.html` 改載那幾個。原本的小檔照樣留在輸出裡（`check.mjs` 會單獨載來檢查），頁面不再載它們。
+
+- `vendor/` 的第三方檔不合進來：大頭貼風格是要用才載。
+- 「啟動中…」在輸出裡移到 Vue 前面，電腦寬度也顯示。
+- 頁面上找不到要換的那一行就停止建置。
 
 ## 安全政策與檢查
 

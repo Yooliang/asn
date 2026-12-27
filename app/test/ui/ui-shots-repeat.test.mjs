@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import test from 'node:test'
-import { packRunsOn } from '../helpers/pack-runs-on.mjs'
+import { packRunsOnLong } from '../helpers/pack-runs-on.mjs'
 import { SCENARIOS } from '../smoke/smoke-lib.mjs'
 import { parseShotArgs, shotScenarios, UNSTABLE_SCENARIOS } from '../smoke/shots/ui-shots-lib.mjs'
 import { applyRepeatProbe, diffStats, exactScenarios, formatRepeatReport, parseProbeName, parseRepeatCount, repeatProbeSource, repeatStateSource, summarizeRounds } from '../smoke/shots/ui-shots-repeat.mjs'
@@ -44,7 +44,7 @@ export const repeatWorkflowProblems = src => {
   return p
 }
 
-const RUNS_ON = packRunsOn('ubuntu-24.04')
+const RUNS_ON = packRunsOnLong('ubuntu-24.04')
 
 test('精確比對：list-msg-ref 只命中一個，不命中 -modern、-line；子串寫法仍命中三個（舊行為不變）', () => {
   const pool = shotScenarios(SCENARIOS, [], {})

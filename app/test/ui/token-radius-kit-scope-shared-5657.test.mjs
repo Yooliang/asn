@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { kitScopeDefs } from '../helpers/token-radius-scan-2105.mjs'
 import { boundNames, lexJs } from '../helpers/js-import-guard-2105.mjs'
 import { bannedNamesOf } from '../helpers/banned-names-2105.mjs'
+import { guardsImporting, strayLocals } from '../helpers/guard-scan-2105.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const splitLines = source => source.split(/\r?\n/)
@@ -23,8 +24,11 @@ test('#5657 radius kitScopeDefs 共用出口：巢狀 @media 內的 :root 不算
   assert.deepEqual(kitScopeDefs('@property --radius-1{initial-value:4px}'), { root: {}, mBody: {} })
 })
 
-test('#5657 radius kitScopeDefs 已遷二十二支守門走共用出口、本地定義不再存在', () => {
-  for (const name of ['token-radius-about-panel-2105', 'token-radius-account-card-2105', 'token-radius-choice-card-2105', 'token-radius-style-shell-2105', 'token-radius-update-panel-2105', 'token-radius-voice-screen-2105', 'token-radius-shared-look-2105', 'token-radius-skin-common-2105', 'token-radius-modern-2105', 'token-radius-aero-2105', 'token-radius-ask-box-2105', 'token-radius-chat-media-2105', 'token-radius-group-2105', 'token-radius-kit-2105', 'token-radius-launch-stage-2105', 'token-radius-line-2105', 'token-radius-mobile-css-2105', 'token-radius-mobile-page-2105', 'token-radius-parts-2105', 'token-radius-relogin-drawer-2105', 'token-radius-style-base-2105', 'token-radius-style-settings-2105']) {
+test('#5657 radius kitScopeDefs 已遷守門走共用出口、本地定義不再存在', () => {
+  const migrated = guardsImporting('kitScopeDefs', 'token-radius-scan-2105')
+  assert.ok(migrated.length >= 22, `已遷守門至少 22 支，只掃到 ${migrated.length} 支`)
+  assert.deepEqual(strayLocals('kitScopeDefs'), [], '守門不得自己寫一份 kitScopeDefs，要走共用')
+  for (const name of migrated) {
     const source = fs.readFileSync(path.join(here, name + '.test.mjs'), 'utf8')
     const lines = splitLines(source)
     const importLine = lines.find(line => /^import \{[^}]*\bkitScopeDefs\b[^}]*\} from '\.\.\/helpers\/token-radius-scan-2105\.mjs'$/.test(line))

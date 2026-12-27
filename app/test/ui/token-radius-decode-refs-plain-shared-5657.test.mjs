@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { decodeRefsPlain } from '../helpers/token-radius-scan-2105.mjs'
 import { boundNames, lexJs } from '../helpers/js-import-guard-2105.mjs'
 import { bannedLineOf, bannedNamesOf } from '../helpers/banned-names-2105.mjs'
+import { guardsImporting, strayLocals } from '../helpers/guard-scan-2105.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const splitLines = source => source.split(/\r\n|[\n\r\u2028\u2029]/)
@@ -39,11 +40,10 @@ test('#5657 radius decodeRefsPlain 共用出口：超集版才解的寫法不解
   assert.equal(decodeRefsPlain('plain'), 'plain')
 })
 
-test('#5657 radius decodeRefsPlain 已遷兩支守門走共用出口、本地定義不再存在', () => {
-  const names = ['token-radius-aero-2105', 'token-radius-choice-card-2105']
-  assert.equal(new Set(names).size, names.length)
-  const importers = fs.readdirSync(here).filter(file => /^token-.*-2105\.test\.mjs$/.test(file)).filter(file => splitLines(fs.readFileSync(path.join(here, file), 'utf8')).some(line => /^import \{[^}]*\bdecodeRefsPlain\b[^}]*\} from '\.\.\/helpers\/token-radius-scan-2105\.mjs'$/.test(line))).map(file => file.replace(/\.test\.mjs$/, '')).sort()
-  assert.deepEqual(importers, [...names].sort(), '登記名單要全覆蓋目錄裡真匯入 decodeRefsPlain 的守門、漏登或誤登都紅')
+test('#5657 radius decodeRefsPlain 已遷守門走共用出口、本地定義不再存在（#6847 自己掃，不列檔名）', () => {
+  const names = guardsImporting('decodeRefsPlain', 'token-radius-scan-2105')
+  assert.deepEqual(strayLocals('decodeRefsPlain'), [], '沒走共用 decodeRefsPlain、自己又寫一份：改回本地定義，或新守門沒接共用出口')
+  assert.ok(names.length >= 2, `只掃到 ${names.length} 支匯入 decodeRefsPlain 的守門，至少要 2 支`)
   for (const name of names) {
     const source = fs.readFileSync(path.join(here, name + '.test.mjs'), 'utf8')
     const lines = splitLines(source)

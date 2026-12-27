@@ -12,9 +12,8 @@ import path from 'node:path'
 import { validRename, validSessionId } from './inbox.mjs'
 
 const ID_RE = /^[A-Za-z0-9_-]{1,128}$/
-// 模型代號與提供者：pi 的模型 id 只會有英數與 . _ : @ -（例如 claude-opus-4-8、gpt-5.6-sol、MiniMax-M3.1-Flash）
-export const MODEL_RE = /^[A-Za-z0-9._:@-]{1,100}$/
-export const PROVIDER_RE = /^[A-Za-z0-9._-]{1,50}$/
+export const MODEL_RE = /^(?!.*(?:^|\/)\.{0,2}(?:\/|$))[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,99}$/
+export const PROVIDER_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,49}$/
 export const OPS = ['set_model', 'set_name']
 const RESULT_SUFFIX = '.result.json'
 

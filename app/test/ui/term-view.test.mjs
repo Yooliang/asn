@@ -194,7 +194,8 @@ test('貼上：單行直接送、多行要先問；摘要寫行數與字數', ()
 
 test('守門：貼上由元件自己接手（多行確認），不讓 xterm 自己處理', () => {
   const src = fs.readFileSync(new URL('../../ui/lib/term/term-view.mjs', import.meta.url), 'utf8')
-  assert.ok(src.includes('@paste.capture="onPaste"') && src.includes('ev.preventDefault()') && src.includes('ev.stopPropagation()'))
+  const paste = fs.readFileSync(new URL('../../ui/lib/term/term-paste.mjs', import.meta.url), 'utf8')
+  assert.ok(src.includes('@paste.capture="onPaste"') && src.includes('takePaste(ev)') && paste.includes('ev.preventDefault()') && paste.includes('ev.stopPropagation()'))
   assert.ok(src.includes('pasteNeedsConfirm(text)') && src.includes('confirmPaste') && src.includes('cancelPaste'))
 })
 

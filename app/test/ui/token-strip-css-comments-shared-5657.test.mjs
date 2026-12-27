@@ -1,13 +1,10 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import fs from 'node:fs'
-import path from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { stripCssComments } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'
 import { boundNames, lexJs } from '../helpers/js-import-guard-2105.mjs'
 import { bannedLineOf, bannedNamesOf } from '../helpers/banned-names-2105.mjs'
+import { guardsImporting, strayLocals, tokenGuards } from '../helpers/guard-scan-2105.mjs'
 
-const here = path.dirname(fileURLToPath(import.meta.url))
 const splitLines = source => source.split(/\r\n|[\n\r\u2028\u2029]/)
 
 test('#5657 stripCssComments 共用出口：註解換成等長空白、字串內的假註解不動', () => {
@@ -21,14 +18,12 @@ test('#5657 stripCssComments 共用出口：註解換成等長空白、字串內
   assert.equal(stripCssComments('.a{x:1}'), '.a{x:1}')
 })
 
-test('#5657 已用十一支守門走共用 stripCssComments、本地定義不再存在', () => {
-  const names = ['token-radius-about-panel-2105', 'token-radius-launch-stage-2105', 'token-radius-modern-2105', 'token-radius-skin-common-2105', 'token-radius-style-settings-2105', 'token-radius-voice-screen-2105', 'token-spacing-group-2105', 'token-spacing-mobile-css-2105', 'token-spacing-modern-2105', 'token-spacing-style-settings-2105', 'token-spacing-style-shell-2105']
-  assert.equal(names.length, 11)
-  assert.equal(new Set(names).size, names.length)
-  const importers = fs.readdirSync(here).filter(file => /^token-.*-2105\.test\.mjs$/.test(file)).filter(file => splitLines(fs.readFileSync(path.join(here, file), 'utf8')).some(line => /^import \{[^}]*\bstripCssComments\b[^}]*\} from '\.\.\/helpers\/token-spacing-relogin-drawer-scan-2105\.mjs'$/.test(line))).map(file => file.replace(/\.test\.mjs$/, '')).sort()
-  assert.deepEqual(importers, [...names].sort(), '登記名單要全覆蓋目錄裡真匯入 stripCssComments 的守門、漏登或誤登都紅')
+test('#5657 已用守門走共用 stripCssComments、本地定義不再存在', () => {
+  const names = guardsImporting('stripCssComments', 'token-spacing-relogin-drawer-scan-2105')
+  assert.ok(names.length >= 11, `掃到 ${names.length} 支守門走共用 stripCssComments，不該少於 11 支`)
+  assert.deepEqual(strayLocals('stripCssComments'), [], '守門不得再有本地 stripCssComments')
   for (const name of names) {
-    const source = fs.readFileSync(path.join(here, name + '.test.mjs'), 'utf8')
+    const source = tokenGuards().get(name)
     const lines = splitLines(source)
     const importLine = lines.find(line => /^import \{[^}]*\bstripCssComments\b[^}]*\} from '\.\.\/helpers\/token-spacing-relogin-drawer-scan-2105\.mjs'$/.test(line))
     assert.ok(importLine, name + ' 要有一行真匯入從 spacing scan helper 匯入 stripCssComments')

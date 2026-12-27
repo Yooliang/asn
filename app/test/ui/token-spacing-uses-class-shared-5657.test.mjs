@@ -6,7 +6,9 @@ import { fileURLToPath } from 'node:url'
 import { usesClass } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'
 import { boundNames, lexJs } from '../helpers/js-import-guard-2105.mjs'
 import { bannedLineOf, bannedNamesOf } from '../helpers/banned-names-2105.mjs'
+import { guardsImporting, strayLocals } from '../helpers/guard-scan-2105.mjs'
 
+const LOCAL_OK = []
 const here = path.dirname(fileURLToPath(import.meta.url))
 const splitLines = source => source.split(/\r\n|[\n\r\u2028\u2029]/)
 
@@ -30,10 +32,10 @@ test('#5657 usesClass 共用出口：整詞邊界判定、location.search 不算
   assert.equal(usesClass('location.search', 'location'), true)
 })
 
-test('#5657 已用二十三支 spacing 守門走共用 usesClass、本地定義不再存在', () => {
-  const names = ['token-spacing-about-panel-2105', 'token-spacing-account-card-2105', 'token-spacing-aero-2105', 'token-spacing-ask-box-2105', 'token-spacing-chat-media-2105', 'token-spacing-choice-card-2105', 'token-spacing-group-2105', 'token-spacing-kit-2105', 'token-spacing-launch-stage-2105', 'token-spacing-line-2105', 'token-spacing-mobile-css-2105', 'token-spacing-mobile-page-2105', 'token-spacing-modern-2105', 'token-spacing-open-wait-2105', 'token-spacing-parts-2105', 'token-spacing-relogin-drawer-2105', 'token-spacing-shared-look-2105', 'token-spacing-skin-common-2105', 'token-spacing-style-base-2105', 'token-spacing-style-settings-2105', 'token-spacing-style-shell-2105', 'token-spacing-update-panel-2105', 'token-spacing-voice-screen-2105']
-  assert.equal(names.length, 23)
-  assert.equal(new Set(names).size, names.length)
+test('#5657 spacing 守門走共用 usesClass、本地定義不再存在', () => {
+  const names = guardsImporting('usesClass', 'token-spacing-relogin-drawer-scan-2105')
+  assert.ok(names.length >= 23, `只掃到 ${names.length} 支守門匯入 usesClass`)
+  assert.deepEqual(strayLocals('usesClass', LOCAL_OK), [], '沒列進 LOCAL_OK 的守門不得自己定義 usesClass')
   const importers = fs.readdirSync(here).filter(file => /^token-.*-2105\.test\.mjs$/.test(file)).filter(file => { const source = fs.readFileSync(path.join(here, file), 'utf8'); const maskedLines = splitLines(lexJs(source).masked); return splitLines(source).some((line, index) => /^import \{[^}]*\busesClass\b[^}]*\} from '\.\.\/helpers\/token-spacing-relogin-drawer-scan-2105\.mjs'$/.test(line) && /^import \{[^}]*\busesClass\b[^}]*\} from /.test(maskedLines[index] ?? '')) }).map(file => file.replace(/\.test\.mjs$/, '')).sort()
   assert.deepEqual(importers, [...names].sort(), '登記名單要全覆蓋目錄裡真匯入 usesClass 的守門、漏登或誤登都紅')
   for (const name of names) {

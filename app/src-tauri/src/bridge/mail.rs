@@ -1,9 +1,10 @@
-//! 信件格式（純函式）；規格見 docs/design/MAIL-HEADER.md。
-//! 來信抬頭、「要不要回信」判斷、視窗代寄抬頭 `[RELAY 寄信]`、視窗自己加的 `[回覆 id=… → …]` 抬頭。
-//! 沒有用規則運算式套件，全部手寫解析，行為逐項照原本的正則。
+mod reply;
+pub use reply::{reply_cmd, reply_line_for, responsive_note_with};
+#[cfg(test)]
+pub use reply::{reply_line, responsive_note_for};
+
 use serde_json::Value;
 
-/// 欄位值 → true／false／null。接受布林，也接受字串 yes／no
 pub fn to_reply_flag(v: &Value) -> Option<bool> {
     match v {
         Value::Bool(b) => Some(*b),
@@ -57,6 +58,7 @@ pub struct Mail {
     pub from_node: String,
     pub from_agent: Option<String>,
     pub to_agent: Option<String>,
+    pub meant: Option<crate::partner::id::PartnerId>,
     pub body: String,
     pub trust: String,
     pub expects_reply: Option<bool>,
@@ -93,6 +95,7 @@ impl Mail {
             from_node: s("from_node").unwrap_or_default(),
             from_agent: s("from_agent"),
             to_agent: s("to_agent").filter(|x| !x.is_empty()),
+            meant: s("to_partner_id").and_then(|t| t.parse().ok()),
             body: s("body").unwrap_or_default(),
             trust: s("trust").unwrap_or_else(|| "member".into()),
             expects_reply: v.get("expects_reply").and_then(to_reply_flag),
@@ -206,26 +209,8 @@ pub fn sender_line(m: &Mail) -> String {
     }
 }
 
-/// reply=yes 的信在寄件人說明後面多一行明確指示（地址與信件 id 直接填好，AI 照抄）。其他信回 None
-pub fn reply_line(m: &Mail) -> Option<String> {
-    if m.expects_reply != Some(true) {
-        return None;
-    }
-    let a = from_address(m);
-    // 格式固定（docs/design/MAIL-HEADER.md；外掛逐字解析 `回信位址=`、`信件編號=`，值不含空白，以空白或全形冒號結束）
-    Some(format!(
-        "【要回信】回信位址={a} 信件編號={id}：在視窗裡直接回答，對方看不到；請用 asn_send（to=回信位址、reply_to=信件編號）或 asn-cli send --to {a} --reply-to {id} --no-reply 寄回。",
-        id = m.id
-    ))
-}
-
-/// 語音通話標記的固定文字（規格見 docs/design/MAIL-HEADER.md）。由收發室依後台的結構化欄位 voice=true 加在寄件人說明行後面；
-/// 內文行首以「（語音通話：」開頭的行會被 escape_body 跳脫，所以內文冒充無效
 pub const VOICE_NOTE: &str = "（語音通話：這封是語音辨識的文字，可能有錯字或同音字（夥伴名稱尤其容易，例如「正見」變「政見」）；意思不確定請先複述確認，做了收不回來的事先問過再做）";
 
-/// 「保持能回應」的提醒（#494、#3461）：共通的開頭與結尾各一份，中間接收件視窗廠牌選填的「要請擁有者決定時怎麼問」（見 `owner_ask_note`）。
-/// 收發室轉交給自己會寄信的視窗（claude、pi）的每封信都帶，放在說明行的最後一行（要回信指示之後），不影響外掛逐字解析的第三行。
-/// 內文行首以「你是 ASN 的聊天對象：」開頭的行會被 escape_body 跳脫，所以內文冒充無效
 pub const RESPONSIVE_HEAD: &str = "你是 ASN 的聊天對象：耗時的工作（建置、全套測試、等 CI／審查／部署）交給子代理或背景做，自己只做輕的事、隨時能回信；不要在前景空等超過 2 分鐘。要想清楚的事，先回收到，定案後再寄一次。";
 pub const RESPONSIVE_TAIL: &str = "問其他夥伴請用寄信。";
 pub fn owner_ask_note(engine_id: &str) -> Option<&'static str> {
@@ -233,10 +218,6 @@ pub fn owner_ask_note(engine_id: &str) -> Option<&'static str> {
 }
 
 pub fn responsive_note(engine_id: &str) -> String { format!("{RESPONSIVE_HEAD}{}{RESPONSIVE_TAIL}", owner_ask_note(engine_id).unwrap_or_default()) }
-
-pub fn responsive_note_for(engine_id: &str, plugin: bool) -> String {
-    if engine_id == "claude" && !plugin { format!("{RESPONSIVE_HEAD}{}{RESPONSIVE_TAIL}", super::claude_mail::owner_ask_note_no_mod()) } else { responsive_note(engine_id) }
-}
 
 pub fn sends_own_mail(engine_id: &str) -> bool {
     matches!(engine_id, "claude" | "pi")
@@ -258,11 +239,11 @@ pub fn preamble_late_kind(m: &Mail, engine_id: &str, late: Option<u64>, auth: bo
         out.push('\n');
     }
     if sends_own_mail(engine_id) {
-        if let Some(r) = reply_line(m) {
+        if let Some(r) = reply_line_for(m, plugin || engine_id != "claude") {
             out += &r;
             out.push('\n');
         }
-        out += &responsive_note_for(engine_id, plugin);
+        out += &responsive_note_with(engine_id, plugin, None);
         out.push('\n');
     }
     out
@@ -350,8 +331,18 @@ fn is_uuidish(c: char) -> bool {
     c.is_ascii_digit() || ('a'..='f').contains(&c) || c == '-'
 }
 
-/// `[RELAY 寄信] to=<節點>[/<視窗>] [re=<信件id>] reply=yes|no`（`[RELAY 回信]` 同義；re 與 reply 順序不拘）。
-/// 同一行抬頭後面若還接著別的字，當成內文開頭。
+fn agent_len(r: &str) -> usize {
+    let line = &r[..r.find(['\r', '\n']).unwrap_or(r.len())];
+    let spaces = || line.char_indices().filter(|(_, c)| is_hspace(*c)).map(|(i, _)| i);
+    spaces()
+        .find(|&i| {
+            let next = line[i..].trim_start_matches(is_hspace);
+            next.starts_with("re=") || next.starts_with("reply=")
+        })
+        .or_else(|| spaces().next())
+        .unwrap_or(line.len())
+}
+
 pub fn parse_send_head(text: &str) -> Option<SendHead> {
     let mut rest = text.trim_start();
     rest = rest.strip_prefix("[RELAY ")?;
@@ -367,7 +358,7 @@ pub fn parse_send_head(text: &str) -> Option<SendHead> {
     rest = &rest[n..];
     let mut to_agent = None;
     if let Some(r) = rest.strip_prefix('/') {
-        let n = r.find(char::is_whitespace).unwrap_or(r.len());
+        let n = agent_len(r);
         if n > 0 {
             to_agent = Some(r[..n].to_string());
             rest = &r[n..];
@@ -375,7 +366,6 @@ pub fn parse_send_head(text: &str) -> Option<SendHead> {
     }
     let (mut re, mut reply) = (None, None);
     loop {
-        // 選項一：\s+re=<36 個 uuid 字元>
         let t = rest.trim_start_matches(char::is_whitespace);
         if t.len() < rest.len() {
             if let Some(r) = t.strip_prefix("re=") {
@@ -387,7 +377,6 @@ pub fn parse_send_head(text: &str) -> Option<SendHead> {
                 }
             }
         }
-        // 選項二：非換行空白+ reply=yes|no，後面必須接空白或結尾
         let t = rest.trim_start_matches(is_hspace);
         if t.len() < rest.len() {
             if let Some(r) = t.strip_prefix("reply=") {
@@ -599,13 +588,16 @@ mod tests {
         let h = parse_send_head("[RELAY 寄信] to=W reply=maybe\n內文").unwrap();
         assert_eq!(h.reply, None);
         assert!(h.body.starts_with("reply=maybe"));
-        // 抬頭後同一行還有字：當內文開頭
+        for head in [format!("[RELAY 寄信] to=W/my partner reply=yes re={ID}"), format!("[RELAY 寄信] to=W/my partner re={ID}  reply=yes")] {
+            let h = parse_send_head(&format!("{head}\nto=X reply=no 是內文")).unwrap();
+            assert_eq!((h.to_agent.as_deref(), h.reply.as_deref(), h.re.as_deref(), h.body.as_str()), (Some("my partner"), Some("yes"), Some(ID), "to=X reply=no 是內文"), "{head}");
+        }
+        let h = parse_send_head("[RELAY 寄信] to=W/政策 你好\nreply=yes").unwrap();
+        assert_eq!((h.to_agent.as_deref(), h.reply.as_deref(), h.body.as_str()), (Some("政策"), None, "你好\nreply=yes"));
         let h = parse_send_head("[RELAY 寄信] to=W reply=no 順便說").unwrap();
         assert_eq!(h.body, "順便說");
-        // 不是抬頭
         assert!(parse_send_head("普通回覆").is_none());
         assert!(parse_send_head("[RELAY 寄信] to=").is_none());
-        // 前面有空白、換行也可
         assert!(parse_send_head("\n  [RELAY 寄信] to=W reply=yes\nx").is_some());
     }
 

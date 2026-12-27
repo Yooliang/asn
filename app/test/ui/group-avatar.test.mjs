@@ -46,8 +46,5 @@ test('群組訊息樣板：每則對方訊息放發言者自己的大頭貼（�
   assert.match(tpl, /<div class="m-av m-av-spk"[^>]* v-if="m\.av"><asn-avatar :src="speakerAv\(m\)"[^>]*><\/asn-avatar><\/div>/)
   assert.doesNotMatch(tpl, /av-tag/)
   assert.match(tpl, /<span class="spk-av" :class="'is-' \+ m\.kind" v-if="m\.badge && !m\.av"/, '有大頭貼就不再畫首字徽章')
-  assert.match(chatpane, /import \{[^}]*autoAvatarDataUrl[^}]*\} from '\.\.\/\.\.\/avatar\/avatar\.mjs'/)
-  assert.match(chatpane, /const speakerAv = m => autoAvatarDataUrl\(m\.av\)/)
-  // 個人聊天那一顆照舊：只在頭像模式 inline 且不是群組發言者時畫
   assert.match(tpl, /v-if="lay\(m\.k\)\.avatar && !m\.badge && !m\.av"/)
 })

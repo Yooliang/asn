@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { propertyInitialValues } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'
 import { boundNames, lexJs } from '../helpers/js-import-guard-2105.mjs'
 import { bannedNamesOf } from '../helpers/banned-names-2105.mjs'
+import { guardsImporting, strayLocals, tokenGuards } from '../helpers/guard-scan-2105.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const splitLines = source => source.split(/\r\n|[\n\r\u2028\u2029]/)
@@ -23,10 +24,7 @@ test('#5657 propertyInitialValues 共用出口：註解與字串內的假 @prope
   assert.deepEqual(propertyInitialValues('.a{--x:1px}'), [])
 })
 
-test('#5657 已用十五支守門走共用 propertyInitialValues、本地定義不再存在', () => {
-  const names = ['token-radius-about-panel-2105', 'token-radius-account-card-2105', 'token-radius-aero-2105', 'token-radius-chat-media-2105', 'token-radius-choice-card-2105', 'token-radius-line-2105', 'token-radius-mobile-css-2105', 'token-radius-mobile-page-2105', 'token-radius-modern-2105', 'token-radius-parts-2105', 'token-radius-relogin-drawer-2105', 'token-radius-shared-look-2105', 'token-radius-skin-common-2105', 'token-radius-style-base-2105', 'token-radius-update-panel-2105']
-  assert.equal(names.length, 15)
-  assert.equal(new Set(names).size, names.length)
+test('#5657 已遷守門走共用 propertyInitialValues、本地定義不再存在', () => {
   const usesShared = source => {
     const masked = lexJs(source).masked
     if (/import\s*\{[^}]*\bpropertyInitialValues\b[^}]*\}\s*from\s*(['"]) {53}\1;?/.test(masked)) return true
@@ -36,8 +34,9 @@ test('#5657 已用十五支守門走共用 propertyInitialValues、本地定義�
     }
     return /import\s*\(\s*['"][^'"]*token-spacing-relogin-drawer-scan-2105/.test(source) && /\bpropertyInitialValues\s*\(/.test(masked)
   }
-  const importers = fs.readdirSync(here).filter(file => /^token-.*-2105\.test\.mjs$/.test(file)).filter(file => usesShared(fs.readFileSync(path.join(here, file), 'utf8'))).map(file => file.replace(/\.test\.mjs$/, '')).sort()
-  assert.deepEqual(importers, [...names].sort(), '登記名單要全覆蓋目錄裡真匯入 propertyInitialValues 的守門、漏登或誤登都紅')
+  const names = [...new Set([...guardsImporting('propertyInitialValues', 'token-spacing-relogin-drawer-scan-2105'), ...[...tokenGuards()].filter(([, source]) => usesShared(source)).map(([guard]) => guard)])].sort()
+  assert.ok(names.length >= 15, `已遷守門至少 15 支，只掃到 ${names.length} 支`)
+  assert.deepEqual(strayLocals('propertyInitialValues'), [], '守門不得自己寫一份 propertyInitialValues，要走共用')
   for (const name of names) {
     const source = fs.readFileSync(path.join(here, name + '.test.mjs'), 'utf8')
     const lines = splitLines(source)

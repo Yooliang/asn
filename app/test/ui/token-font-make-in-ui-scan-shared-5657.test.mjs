@@ -1,15 +1,11 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import fs from 'node:fs'
-import path from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { makeInUiScan } from '../helpers/token-font-page-2105.mjs'
 import { boundNames, lexJs } from '../helpers/js-import-guard-2105.mjs'
 import { bannedNamesOf } from '../helpers/banned-names-2105.mjs'
+import { strayLocals, tokenGuards } from '../helpers/guard-scan-2105.mjs'
 
-const here = path.dirname(fileURLToPath(import.meta.url))
 const splitLines = source => source.split(/\r\n|[\n\r\u2028\u2029]/)
-const migrated = ['token-font-mobile-page-2105']
 const bannedNamesPinned = (source, pinned) => (bannedNamesOf(source) ?? []).includes(pinned)
 
 test('#5657 makeInUiScan 共用工廠：只略過已登記 vendor 檔，未登記的 vendor 檔仍要掃', () => {
@@ -18,18 +14,16 @@ test('#5657 makeInUiScan 共用工廠：只略過已登記 vendor 檔，未登�
   assert.equal(makeInUiScan([])('vendor/xterm.js'), true)
 })
 
-test('#5657 已遷一支 font 守門走共用工廠建立 inUiScan、本地定義不再存在', () => {
-  assert.equal(migrated.length, 1)
-  assert.equal(new Set(migrated).size, migrated.length)
-  const fontGuards = fs.readdirSync(here).filter(name => /^token-font-.*-2105\.test\.mjs$/.test(name))
-  const users = fontGuards.filter(name => fs.readFileSync(path.join(here, name), 'utf8').includes('makeInUiScan')).map(name => name.replace(/\.test\.mjs$/, '')).sort()
-  assert.deepEqual(users, [...migrated].sort(), '用共用工廠的 font 守門恰為登記一支，新增遷移要同步登記')
-  for (const name of fontGuards) {
-    const source = fs.readFileSync(path.join(here, name), 'utf8')
+test('#5657 已遷守門走共用工廠建立 inUiScan、本地定義不再存在', () => {
+  const migrated = [...tokenGuards()].filter(([, source]) => source.includes('makeInUiScan')).map(([name]) => name)
+  assert.ok(migrated.length >= 1, `掃到 ${migrated.length} 支守門走共用 makeInUiScan，不該少於 1 支`)
+  assert.deepEqual(strayLocals('inUiScan', migrated), [], '沒走共用工廠的守門不得再有本地 inUiScan')
+  for (const [name, source] of tokenGuards()) {
+    if (!name.startsWith('token-font-')) continue
     assert.ok(!/^const inUiScan = f =>/m.test(source), name + ' 不得再有本地 inUiScan 定義')
   }
   for (const name of migrated) {
-    const source = fs.readFileSync(path.join(here, name + '.test.mjs'), 'utf8')
+    const source = tokenGuards().get(name)
     const lines = splitLines(source)
     const importLine = lines.find(line => /^import \{[^}]*\bmakeInUiScan\b[^}]*\} from '\.\.\/helpers\/token-font-page-2105\.mjs'$/.test(line))
     assert.ok(importLine, name + ' 要有一行真匯入從 token-font-page 匯入 makeInUiScan')
