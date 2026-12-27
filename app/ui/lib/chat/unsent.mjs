@@ -72,7 +72,7 @@ export function createUnsent({ post, changed = () => {}, now = () => Date.now(),
     }
     const after = seq => { if (Number.isInteger(seq)) e.after ??= seq }
     const r = await post(id, e.text, { ...e.opts, sent, after })
-    const ok = r?.ok !== false
+    const ok = r?.ok !== false || e.elsewhere === true
     e.busy = e.first = false
     if (ok) drop(id, e.n)
     else e.why = messageText('send_lost', { text: r.error })
@@ -112,6 +112,7 @@ export function createUnsent({ post, changed = () => {}, now = () => Date.now(),
   function settle(list) {
     const done = new Set(marksIn(list))
     for (const [id, l] of kept) {
+      for (const e of l) if (e.busy && done.has(markOf(e))) e.elsewhere = true
       const left = l.filter(e => e.busy || !done.has(markOf(e)))
       if (left.length === l.length) continue
       kept.set(id, left)

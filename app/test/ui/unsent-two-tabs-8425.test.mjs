@@ -90,8 +90,26 @@ test('#8425 這一頁正在重送時，聽到另一頁已經送到：先等自�
   u.settle(['c1'])
   assert.deepEqual(u.rows(id).map(r => r.busy), [true])
   done({ ok: false, error: '沒連上' }); await flush(5)
-  u.settle(['c1'])
   assert.deepEqual(u.rows(id), [])
+})
+
+test('#8425 兩頁都在重送同一則：另一頁送到、這一頁失敗，那一列自己消失，不用等另一頁再存檔', async t => {
+  const w = browser(t), a = await w.open()
+  w.send = async () => { throw LOST }
+  await a.unsent.send(id, '第三段')
+  await a.save()
+  const b = await w.open()
+  let fail
+  w.send = () => new Promise((_, no) => { fail = no })
+  void b.unsent.act(id, b.rows()[0].n, 'retry'); await flush(5)
+  w.send = async () => ({ id: crypto.randomUUID() })
+  await a.unsent.act(id, a.rows()[0].n, 'retry')
+  await a.save(); await flush(5)
+  assert.deepEqual(b.rows().map(r => r.busy), [true])
+  fail(LOST); await flush(5)
+  assert.deepEqual(b.texts(), [])
+  await b.save()
+  assert.deepEqual([(await w.open()).texts(), w.saved().unsent ?? []], [[], []])
 })
 
 test('#8425 群組猜錯哪一則到了又改回來：那一則照樣存得下來', async () => {
