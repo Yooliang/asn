@@ -6,6 +6,8 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { PARTNER_OPS } from '../functions/_shared/partner_ops.ts'
 import { CAPS_KEYS } from '../functions/_shared/asn_presence.ts'
+import { BIND_VENDORS } from '../functions/_shared/device_code.ts'
+import { REPORT_VENDORS, parseSwitch } from '../functions/_shared/account_switch.ts'
 
 closeAtEnd()
 const codex = JSON.parse(fs.readFileSync(new URL('../../shared/vendors/codex.json', import.meta.url), 'utf8'))
@@ -62,4 +64,43 @@ test('#1917 整支重寫的檔後套：發版前的對帳看得出被蓋掉；�
   assert.deepEqual(lost.map(d => [d.key.split('(')[0], d.kind]), [['public.asn_relay_partner_op', 'different']])
   for (const f of patches) await db.exec(read(f))
   assert.deepEqual(compare(want, await snap()), [])
+})
+
+const TAKES_GROK = /add constraint account_switches_vendor_check check \(vendor in \([^)]*'grok'/
+const GROK_STUCK = files.some(f => TAKES_GROK.test(read(f))) ? [] : ['grok']
+
+test('#1917 從別台切換帳號：後台放行的廠牌，照檔名順序套完真的存得進指令表；沒放行的資料庫也不收', { skip }, async () => {
+  const db = await boot(() => true)
+  const asked = [...REPORT_VENDORS]
+  const edge = asked.filter(vendor => parseSwitch({ node: PC2, vendor, email: 'a@x.tw' }).error !== 'bad_vendor')
+  await db.exec(`
+    insert into relay.asn_presence(node, window_name, version, status, updated_at) values ('${PC2}', '小雲', '0.5.0', 'online', now());
+    insert into relay.asn_accounts(node, accounts) values ('${PC2}', '${JSON.stringify(asked.map(vendor => ({ vendor, email: 'a@x.tw' })))}');`)
+  const saved = [], stuck = []
+  for (const vendor of asked) {
+    const r = await one(db, 'public.asn_relay_acct_switch($1, $2, $3, $4, $5)', [PC, PC2, vendor, 'a@x.tw', U1])
+      .catch(e => { assert.match(String(e.message), /account_switches_vendor_check/); return { stuck: true } })
+    if (r.stuck) stuck.push(vendor)
+    else if (r.id) saved.push(vendor)
+    else assert.equal(r.error, 'bad_vendor', `${vendor} ${JSON.stringify(r)}`)
+    await db.exec('delete from relay.account_switches')
+  }
+  assert.deepEqual(stuck, GROK_STUCK)
+  assert.deepEqual([...saved, ...stuck].sort(), [...edge].sort())
+})
+
+test('#1917 雲端代理登入時自報廠牌：後台放行的，照檔名順序套完開碼和核准都收；沒放行的不收', { skip }, async () => {
+  const db = await boot(() => true)
+  const start = (key, vendor) => one(db, "public.asn_device_code_start(p_ip_hash => $1, p_device_hash => $2, p_user_hash => $3, p_interval => 5, p_kind => 'cloud', p_label => '小雲', p_claim_vendor => $4, p_claim_account => $5)", [`ip-${key}`, `dev-${key}`, `usr-${key}`, vendor, vendor && 'a@x.tw'])
+  const approve = (key, vendor) => one(db, "public.asn_device_code_approve(p_user => $1, p_user_hash => $2, p_node_id => null, p_name => null, p_bell_topic => $3, p_vendor => $4, p_account => 'a@x.tw')", [U1, `usr-${key}`, `bell-${key}`, vendor])
+  const started = [], approved = []
+  for (const vendor of REPORT_VENDORS) {
+    if ((await start(vendor, vendor)).error !== 'bad_request') started.push(vendor)
+    await start(`bind-${vendor}`, null)
+    const r = await approve(`bind-${vendor}`, vendor)
+    if (r.bind_vendor === vendor) approved.push(vendor)
+    else assert.equal(r.error, 'bad_request', `${vendor} ${JSON.stringify(r)}`)
+  }
+  assert.deepEqual(started.sort(), [...BIND_VENDORS].sort())
+  assert.deepEqual(approved.sort(), [...BIND_VENDORS].sort())
 })
