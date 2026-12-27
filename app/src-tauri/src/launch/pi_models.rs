@@ -96,15 +96,11 @@ pub fn parse_auth(text: &str) -> &'static str {
     }
 }
 
-pub fn parse_auth_kind(text: &str) -> Option<&'static str> {
+pub fn auth_type_of(text: &str) -> Option<&'static str> {
     let v = text.lines().find_map(|l| serde_json::from_str::<Value>(l.trim()).ok())?;
-    if v.get("status").and_then(Value::as_str) != Some("ready") {
-        return None;
-    }
-    AUTH_KINDS.into_iter().find(|k| v.get("authType").and_then(Value::as_str) == Some(k))
+    ["oauth", "api_key"].into_iter().find(|k| v.get("authType").and_then(Value::as_str) == Some(k))
 }
 
-const AUTH_KINDS: [&str; 2] = ["oauth", "api_key"];
 const AUTH_KIND_TTL: Duration = Duration::from_secs(600);
 const AUTH_ASK_AGAIN: Duration = Duration::from_secs(60);
 
@@ -141,7 +137,7 @@ pub(crate) fn auth_kind_with(seen: &'static Mutex<Option<AuthKinds>>, provider: 
 }
 
 pub fn auth_kind(provider: &str) -> Option<&'static str> {
-    let ask = |p: &str| super::pi_setup::run_pi(&["auth", "check", "--provider", p, "--json", "--no-refresh"], LIST_TIMEOUT_SECS).ok().and_then(|(_, out)| parse_auth_kind(&out));
+    let ask = |p: &str| super::pi_setup::run_pi(&["auth", "check", "--provider", p, "--json", "--no-refresh"], LIST_TIMEOUT_SECS).ok().and_then(|(_, out)| auth_type_of(&out));
     auth_kind_with(&AUTH_KINDS_SEEN, provider, Instant::now(), ask, &|job| {
         std::thread::spawn(job);
     })
@@ -207,12 +203,19 @@ pub fn models_real(force: bool) -> Vec<PiModel> {
     }
 }
 
+fn provider_row(p: &str, out: &str) -> Value {
+    let mut row = json!({ "provider": p, "state": parse_auth(out) });
+    if let Some(auth) = auth_type_of(out) {
+        row["auth"] = json!(auth);
+    }
+    row
+}
+
 fn check_one(p: &'static str) -> Value {
-    let state = match super::pi_setup::run_pi(&["auth", "check", "--provider", p, "--json", "--no-refresh"], LIST_TIMEOUT_SECS) {
-        Ok((_, out)) => parse_auth(&out),
-        Err(_) => "unknown",
-    };
-    json!({ "provider": p, "state": state })
+    match super::pi_setup::run_pi(&["auth", "check", "--provider", p, "--json", "--no-refresh"], LIST_TIMEOUT_SECS) {
+        Ok((_, out)) => provider_row(p, &out),
+        Err(_) => json!({ "provider": p, "state": "unknown" }),
+    }
 }
 
 pub fn providers_real(force: bool) -> Value {
@@ -234,6 +237,15 @@ pub fn providers_real(force: bool) -> Value {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn 登入狀態_1917_帶出是帳號登入還是金鑰_舊版_pi_沒說就不帶() {
+        let row = |out: &str| super::provider_row("meta", out);
+        assert_eq!(row(r#"{"status":"ready","provider":"meta","authType":"oauth"}"#), serde_json::json!({ "provider": "meta", "state": "ready", "auth": "oauth" }));
+        assert_eq!(row(r#"{"status":"ready","provider":"meta","authType":"api_key"}"#)["auth"], "api_key");
+        assert_eq!(row(r#"{"status":"not_ready","provider":"meta","reason":"credentials_not_configured"}"#), serde_json::json!({ "provider": "meta", "state": "not_ready" }));
+        assert_eq!(row(r#"{"status":"ready","provider":"meta"}"#), serde_json::json!({ "provider": "meta", "state": "ready" }));
+    }
+
     #[test]
     fn 摘要的模型清單_只讀快取不等_過期才在背景重查一次_同時只跑一個_第一次先不帶() {
         use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -358,10 +370,10 @@ deepseek      deepseek-v4-pro             1M       384K     yes       no    \n";
 
     #[test]
     fn _1917_登入方式_真的_pi_1_12_0_的輸出_帳號和金鑰分得開_沒登入或不認得就不說() {
-        assert_eq!(parse_auth_kind(r#"{"status":"ready","provider":"xai","authType":"oauth"}"#), Some("oauth"));
-        assert_eq!(parse_auth_kind(r#"{"status":"ready","provider":"xai","authType":"api_key"}"#), Some("api_key"));
+        assert_eq!(auth_type_of(r#"{"status":"ready","provider":"xai","authType":"oauth"}"#), Some("oauth"));
+        assert_eq!(auth_type_of(r#"{"status":"ready","provider":"xai","authType":"api_key"}"#), Some("api_key"));
         for none in [r#"{"status":"not_ready","provider":"xai","reason":"credentials_not_configured"}"#, r#"{"status":"ready","provider":"xai"}"#, r#"{"status":"ready","authType":"別的"}"#, r#"{"status":"not_ready","authType":"oauth"}"#, "garbage", ""] {
-            assert_eq!(parse_auth_kind(none), None, "{none}");
+            assert_eq!(auth_type_of(none), None, "{none}");
         }
     }
 
