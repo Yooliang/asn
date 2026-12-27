@@ -159,6 +159,8 @@ LINE 使用者代號（userId）：同一個 provider 底下才一致，LINE Log
 
 LINE 註冊同意（#4409，擁有者 12-24 定「先勾同意，才建立 ASN 帳號」）：這個 LINE 使用者還沒有 ASN 帳號時，`liff_login` 要帶 `consent`（現行版本字串 `SIGNUP_CONSENT_VERSION`，在 `supabase/functions/_shared/liff_login.ts`）才建帳號；沒帶或版本不對回 409 `signup_consent_required`，不建帳號、不記身分、不交憑證。已經有帳號的人照舊登入，不看 `consent`。同意版本與時間記在 `relay.line_identities` 的 `consent_version`、`consent_at`（之前就建好的帳號這兩欄是空的）。改同意文字或隱私權政策要換版本字串，前端 `app/ui/lib/liff/liff-login.mjs` 的 `LIFF_SIGNUP_CONSENT_VERSION` 一起改（有測試比對兩邊一樣）。唯一的例外是還沒有任何人同意過：#7149 補上 LINE 那一段時 LINE 登入還沒開放，`relay.line_identities` 是空的，所以沿用 `4409-v1`；#8152 改 LINE 顯示名稱那一句時也還沒開放，同樣沿用。
 
+LINE 裡打開太頻繁（#7802，擁有者 12-27 定）：同一個 LINE 使用者五分鐘內超過 `LIFF_LINE_MAX_PER_5_MIN`（10）次就擋五分鐘，`liff_login` 回 429 `line_too_often`，畫面寫請五分鐘後再來。擋著的時候再試不加時間。每個 IP 一小時的上限另外算，回 `rate_limited`。
+
 LINE 改名後跟著換（#8152）：每次 `liff_login` 都把 LINE 給的名字送進 `asn_relay_line_name_follow`。帳號名還是上次從 LINE 帶來的那個（`relay.line_identities.line_name`）才換成新的，群組裡同一個舊名字的那幾列一起換；自己取過別的名字就不換，只把新的 LINE 名字記下來。自己取的名字剛好和新的 LINE 名字一樣時連記都不記，下次 LINE 再改名才不會蓋掉它。`line_name` 是空的（以前的帳號，遷移也補不出來）時，帳號名和這次的 LINE 名字一樣、或還是預設的「朋友」才算是 LINE 帶來的，其他分不出來的不換、從這次開始記。LINE 名字是空的或不能用的，什麼都不動。這一步失敗只寫 log，不擋登入。
 
 用 LINE 登入的人來信要求查詢、更正或刪除（#7149）：他沒有登入用的信箱，照下面核對，全部符合才處理。隱私權政策第七節寫的是同一套做法，改一邊要一起改。
