@@ -202,11 +202,9 @@ export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd 
     const cur = st.logs[id] ?? []
     if (cur.length && cur[0].seq > oldest) return { found: has(), error: true }
     if (back.length) st.logs[id] = mergeRoomLog(cur, back, ROOM_KEEP_MAX)
-    return has() ? { found: true } : { found: false, tooOld: true }
+    return has() ? { found: true } : { found: false, tooOld: true, ...(back.length && cur.length >= ROOM_KEEP_MAX ? { full: true } : {}) }
   }
 
-  // 沒有新訊息時：自己發的訊息還有人沒讀，就問一次後台「已讀 N」有沒有變（不標已讀、只讀最後一則之後＝不會有訊息內容）
-  // 同一次呼叫也補晚到的叫醒順序（最近 10 分鐘內發出、還沒有順序的訊息）；後台只回已存的結果，不會重新排序
   async function refreshReceipts(id, ident, log, force = false) {
     const wakeWait = !noWakes && hasPendingWakes(log, now())
     if (!hasPendingReads(log) && !wakeWait) return false
@@ -351,7 +349,7 @@ export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd 
     const r = await loadBack(id, Math.max(1, from - ROOM_FIRST_LOAD))
     const added = oldest() < from ? st.logs[id].length - had : 0
     if (r.error && !added) return { more: true, added: 0, error: true }
-    return { more: added > 0 && oldest() > 1, added }
+    return { more: added > 0 && oldest() > 1, added, ...(!added && r.full ? { full: true } : {}) }
   }
 
   return { st, raw, missed, rows, rowOf, identityOf, refresh, read, whenReadAgain: again.when, awaitingReads, take, loadBack, loadOlder, loadCards, open, view, noteFail, post, postAttachment, decide, cardAskOf, cardViewOf, skipCard, cardSubmit }

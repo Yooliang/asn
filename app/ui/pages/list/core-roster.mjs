@@ -38,6 +38,8 @@ import {
 import { caps, isPhone, isWeb, windowPorts as windowApi } from '../../shells/current-shell.mjs'
 import { transportsFor } from '../../shells/transports.mjs'
 import { WEB_SAVE_LIMIT } from '../../lib/web/web-save-limit.mjs'
+import { onOtherTabSaved } from '../../lib/web/web-unsent.mjs'
+import { browserPage } from '../../shells/web-page.mjs'
 import { createRosterFailWatch } from '../../lib/roster/roster-fail-bar.mjs'
 import { createSysAlertWatch } from '../../lib/notice/sys-alert-bar.mjs'
 import { createPartnerSyncWatch } from '../../lib/partner/partner-sync-bar.mjs'
@@ -312,7 +314,7 @@ export const sync = () => {
   unnumberedList.value = core.rosterLoaded === true ? (s.unnumberedList ?? []) : null
   localDismiss.prune({ keyless: keyless.loaded ? keyless : null, unnumberedList: unnumberedList.value })
   launchUnseen.roster(s.friends)
-  emit('asn:state', { ...s, friends: [...s.friends, ...roomFriends.value, ...pendingRows.value], me: { ...me }, ui: { dpMode: lookNow.value.dpMode, bubble: lookNow.value.bubble, toolbar: ui.toolbar, collapsed: ui.collapsed }, usageAccounts: usageShare.value.accounts, compactLimit: usageShare.value.compactLimit, signedIn: reloginBar.signedIn, piModels: piModelsNow(), roomsRead: hub.st.loaded, opsGoing: opShare.list(), beingViewed: beingViewed.value })
+  emit('asn:state', { ...s, friends: [...s.friends, ...roomFriends.value, ...pendingRows.value], me: { ...me }, ui: { dpMode: lookNow.value.dpMode, bubble: lookNow.value.bubble, toolbar: ui.toolbar, collapsed: ui.collapsed }, usageAccounts: usageShare.value.accounts, compactLimit: usageShare.value.compactLimit, signedIn: reloginBar.signedIn, piModels: piModelsNow(), roomsRead: hub.st.loaded, roomsFail: hub.st.err, opsGoing: opShare.list(), beingViewed: beingViewed.value })
 }
 let activityPrev = new Map()
 export const activityTick = ref(0)
@@ -327,6 +329,7 @@ export const unsent = createUnsent({
   changed: id => { pushLog(id); core.saveSoon() },
 })
 core.unsent = unsent
+if (isWeb) browserPage().onStorage(onOtherTabSaved({ unsent, load: chatsStore.load }))
 export const pushLog = id => {
   const room = isRoomChat(id)
   const wide = room ? hub.view(roomIdOf(id)) : core.viewOf(id)

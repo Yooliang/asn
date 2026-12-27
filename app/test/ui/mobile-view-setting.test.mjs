@@ -16,12 +16,10 @@ test('接線：預設開（舊後端沒有欄位也顯示開著）、開關呼�
   assert.match(list, /mobileView: bridge\.mobileView/, '傳給設定面板')
 })
 
-test('Rust：存在 bridge.json 的 mobile_view_off（預設開）；指令有登記', () => {
+test('Rust：bridge.json 的 mobile_view_off 照舊讀得到（退回時用）；寫入只走帳號設定（舊的本機指令由 account-scope-5998 守門掃全 repo，#7019）', () => {
   assert.match(mod, /mobile_view: !s\.mobile_view_off/)
   assert.match(mod, /mobile_view_off: d\.mobile_view_off/)
   assert.match(read('../../src-tauri/src/settings/docs.rs'), /deserialize_with = "lenient"\)\]\s*pub mobile_view_off: bool/, '逐欄容錯與預設（缺欄位＝開）在 BridgeDoc')
-  assert.match(lib, /fn bridge_set_mobile_view\(/)
-  assert.match(lib, /bridge_set_perm_phone, bridge_set_mobile_view,/)
 })
 
 test('守門：進行中的觀看每次都用 view_allowed 重讀本機設定（含移動設備）', () => {

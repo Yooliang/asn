@@ -263,6 +263,15 @@ def is_recent(at):
         return False
 
 
+def take_old_cursor(cursors, room, member):
+    lead = f"{room.get('id')}|{member.split('~', 1)[0]}~"
+    listed = {f"{room.get('id')}|{m.get('member')}" for m in room.get("mine", []) or []}
+    mine = [k for k in cursors if k.startswith(lead) and k not in listed] if "~" in member else []
+    if mine:
+        cursors[f"{room.get('id')}|{member}"] = max(cursors.pop(k) for k in mine)
+    return bool(mine)
+
+
 def pull_rooms(seen, new):
     status, out = api("room_list")
     if status != 200:
@@ -272,6 +281,8 @@ def pull_rooms(seen, new):
     for room in out.get("rooms", []) or []:
         for mine in room.get("mine", []) or []:
             key = f"{room.get('id')}|{mine.get('member')}"
+            if key not in cursors and take_old_cursor(cursors, room, mine.get("member") or ""):
+                dirty = True
             first = key not in cursors
             since = cursors.get(key)
             if first:
