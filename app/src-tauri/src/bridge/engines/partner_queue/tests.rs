@@ -4,7 +4,7 @@ use crate::bridge::engines::acp_admin::by_shown::ByShown;
 use crate::bridge::engines::{Engine, EngineCtx, EngineEvent, KeylessList, PidBook};
 use crate::launch::profiles::Profile;
 use std::{collections::HashMap, sync::{atomic::{AtomicBool, Ordering}, Arc, Mutex}};
-mod roster_read;
+mod roster_read; mod deepseek_1917;
 mod fill_keyless;
 mod write_roots;
 mod archived_hold;

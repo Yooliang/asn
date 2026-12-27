@@ -123,7 +123,7 @@ pub fn remote_allowed(id: &str, p: &Profile) -> bool {
     }
     match p.mode {
         LaunchMode::Window => p.engine.is_empty() || p.engine == "claude" || p.engine == "pi",
-        LaunchMode::Background => (id == "grok" || id == "gemini") && p.engine == "acp",
+        LaunchMode::Background => ["grok", "gemini", "deepseek"].contains(&id) && p.engine == "acp",
     }
 }
 

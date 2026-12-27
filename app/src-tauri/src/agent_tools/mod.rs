@@ -163,7 +163,7 @@ mod tests {
 
     #[test]
     fn 工具清單載入() {
-        assert_eq!(tools().len(), 5);
+        assert_eq!(tools().len(), 6);
     }
 
     #[test]

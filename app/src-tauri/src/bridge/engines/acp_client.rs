@@ -33,6 +33,7 @@ pub struct AcpOpts {
     pub on_end: Option<Arc<dyn Fn() + Send + Sync>>,
     pub on_plan: Arc<dyn Fn(String) -> BoxFut<'static, bool> + Send + Sync>,
     pub on_aside: Arc<dyn Fn(Aside) + Send + Sync>,
+    pub on_update: Arc<dyn Fn(&Value) + Send + Sync>,
 }
 
 pub struct AcpClient {
@@ -73,7 +74,7 @@ impl AcpClient {
         let chunks: Arc<Mutex<SessionIdTable<Talk>>> = Arc::new(Mutex::new(HashMap::new()));
         let c2 = chunks.clone();
         let main: Arc<Mutex<String>> = Default::default();
-        let (main2, aside) = (main.clone(), o.on_aside.clone());
+        let (main2, aside, step) = (main.clone(), o.on_aside.clone(), o.on_update.clone());
         let usage: Arc<Mutex<SessionIdTable<ContextRead>>> = Arc::new(Mutex::new(HashMap::new()));
         let u2 = usage.clone();
         let ulog = o.log.clone();
@@ -90,6 +91,7 @@ impl AcpClient {
                 let method = m.get("method").and_then(Value::as_str).unwrap_or("");
                 if method == "session/update" {
                     let u = m.pointer("/params/update").cloned().unwrap_or(Value::Null);
+                    step(&u);
                     if u.get("sessionUpdate").and_then(Value::as_str) == Some("agent_message_chunk") && u.pointer("/content/type").and_then(Value::as_str) == Some("text") {
                         let sid = m.pointer("/params/sessionId").and_then(Value::as_str).unwrap_or("").to_string();
                         c2.lock().unwrap().entry(sid).or_default().heard(m.get("params").unwrap_or(&Value::Null));

@@ -6,8 +6,9 @@ use super::*;
 pub const SENSITIVE_HOME_DIRS: [&str; 10] = [".gemini", ".ssh", crate::home::NEW_NAME, crate::home::LEGACY_NAME, ".claude", ".codex", ".pi", ".aws", ".config", ".gnupg"];
 
 /// 只有讀取才列的位置（相對於使用者資料夾，可以是檔案或資料夾）
-pub const EXTRA_HOME_PATHS: [&str; 33] = [
+pub const EXTRA_HOME_PATHS: [&str; 34] = [
     ".grok",
+    ".dsh",
     ".claude.json",
     ".netrc",
     ".git-credentials",
@@ -55,7 +56,7 @@ pub(super) const APPDATA_ROOTS: [&str; 2] = ["Microsoft/Credentials", "Microsoft
 pub(super) const SKIP_KEYS: [&str; 9] = ["command", "commandline", "command_line", "commands", "cmd", "script", "scripts", "scriptblock", "script_block"];
 
 /// 環境變數指定的位置（絕對路徑才算；寫入與讀取共用）
-pub(super) const ENV_ROOTS: [&str; 7] = ["CODEX_HOME", "PI_CODING_AGENT_DIR", "ASN_HOME", "IRORI_HOME", "ASN_CLAUDE_HOME", "ASN_GROK_HOME", "CLAUDE_CONFIG_DIR"];
+pub(super) const ENV_ROOTS: [&str; 8] = ["DSH_HOME", "CODEX_HOME", "PI_CODING_AGENT_DIR", "ASN_HOME", "IRORI_HOME", "ASN_CLAUDE_HOME", "ASN_GROK_HOME", "CLAUDE_CONFIG_DIR"];
 
 /// 系統層：這個資料夾底下 `ssh_host_*_key` 樣式的檔
 pub(super) const HOST_KEY_DIR: &str = "/etc/ssh";
