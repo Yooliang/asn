@@ -1,7 +1,5 @@
-mod asks;
 mod options;
 mod roster;
-mod steps;
 use options::{session_models, ModelOption, Reopen};
 use super::acp_approvals::{parse_mail_text, Approvals};
 use super::acp_admin::{holding, names_clash, Slot};
@@ -10,7 +8,7 @@ use super::acp_aside::Aside;
 use super::acp_effort::Effort;
 use super::acp_config::{load_workers_config, WorkerCfg, WorkerKey};
 use super::acp_policy::{describe_acp_request, no_path_note, WorkerError};
-use super::acp_worker::{ContextRead, Denied, Driver, DriverArgs, Job, MakeDriver, Spent, Store, TurnResult, Worker, WorkerHandle, WorkerInit, PLAN, PLAN_SUMMARY, SESSIONS_FILE};
+use super::acp_worker::{Compacted, ContextRead, Denied, Driver, DriverArgs, Job, MakeDriver, Spent, Store, TurnResult, Worker, WorkerHandle, WorkerInit, PLAN, PLAN_SUMMARY, SESSIONS_FILE};
 use super::rpc::RpcError;
 use super::{acp_clean_env, new_worker_id, BoxFut, Engine, EngineCtx, EngineEvent, KeylessList};
 use crate::bridge::mail::{head_reply, wants_reply};
@@ -39,8 +37,6 @@ struct Shared {
     can_load: AtomicU8,
     models: Mutex<(Vec<String>, Option<String>)>,
     model_option: Mutex<Option<ModelOption>>,
-    violation: Mutex<Option<(String, String)>>,
-    unasked: Mutex<Option<Value>>,
 }
 
 pub struct AcpDriver {
@@ -56,7 +52,7 @@ pub(crate) fn roster_session_ok(s: &str) -> bool {
 impl AcpDriver {
     pub fn new(a: DriverArgs) -> AcpDriver {
         let sid = a.session_id.clone();
-        AcpDriver { a, sh: Arc::new(Shared { sid: Mutex::new(sid), resume_lost: AtomicBool::new(false), client: Mutex::new(None), denied: Mutex::new(None), last_activity: AtomicU64::new(0), stopped: AtomicBool::new(false), can_load: AtomicU8::new(0), models: Mutex::new((vec![], None)), model_option: Mutex::new(None), violation: Mutex::new(None), unasked: Mutex::new(None) }) }
+        AcpDriver { a, sh: Arc::new(Shared { sid: Mutex::new(sid), resume_lost: AtomicBool::new(false), client: Mutex::new(None), denied: Mutex::new(None), last_activity: AtomicU64::new(0), stopped: AtomicBool::new(false), can_load: AtomicU8::new(0), models: Mutex::new((vec![], None)), model_option: Mutex::new(None) }) }
     }
 
     fn classify(&self, e: &RpcError, ctx: &str) -> WorkerError {
@@ -102,15 +98,18 @@ impl Driver for AcpDriver {
         let sid = self.session_id();
         self.sh.client.lock().unwrap().as_ref().filter(|c| c.alive()).map_or(ContextRead::Unheard, |c| c.context_read(&sid))
     }
+    fn compacted(&self) -> Option<Compacted> {
+        self.sh.client.lock().unwrap().as_ref().filter(|c| c.alive())?.compacted(&self.session_id())
+    }
     fn take_spent(&self) -> Option<Spent> {
         self.sh.client.lock().unwrap().as_ref().and_then(|c| c.take_spent())
     }
     fn set_model(&self, model: String) -> BoxFut<'_, Result<(), String>> {
         Box::pin(async move {
             let (client, sid) = super::acp_effort::ready(self.sh.client.lock().unwrap().clone().filter(|c| c.alive()), self.session_id())?;
-            let told = self.send_model(&client, &sid, &model).await.map_err(|e| format!("工作者拒絕切換模型：{}", clip_chars(&e.message, 200)))?;
+            self.send_model(&client, &sid, &model).await.map_err(|e| format!("工作者拒絕切換模型：{}", clip_chars(&e.message, 200)))?;
             self.sh.models.lock().unwrap().1 = Some(model);
-            self.recheck(&client, &sid, told.as_ref()).await.map_err(|e| e.message)
+            Ok(())
         })
     }
     fn background(&self) -> Vec<super::acp_board::Live> {
@@ -136,7 +135,6 @@ impl Driver for AcpDriver {
             let (sh_plan, guard_plan, guard_aside) = (self.sh.clone(), self.a.guard.clone(), self.a.guard.clone());
             let (sh_end, guard_end) = (self.sh.clone(), self.a.guard.clone());
             let lg_perm = self.a.log.clone();
-            let (sh_step, guard_step, lg_step) = (self.sh.clone(), self.a.guard.clone(), self.a.log.clone());
             let (sh_act, sh_exit, on_exit) = (self.sh.clone(), self.sh.clone(), self.a.on_exit.clone());
             let (pids, pid_cell) = (self.a.pids.clone(), Arc::new(AtomicU64::new(0)));
             let pid_cell2 = pid_cell.clone();
@@ -163,7 +161,6 @@ impl Driver for AcpDriver {
                     })
                 }),
                 on_aside: Arc::new(move |a| guard_aside.aside(a)),
-                on_update: Arc::new(move |u| steps::watch(&sh_step, &*guard_step, &lg_step, u)),
                 on_plan: Arc::new(move |plan: String| {
                     let (g, sh) = (guard_plan.clone(), sh_plan.clone());
                     Box::pin(async move {
@@ -240,12 +237,11 @@ impl Driver for AcpDriver {
                     resp = Some(r);
                 }
                 *self.sh.sid.lock().unwrap() = sid.clone();
-                asks::keep_asking(&client, &sid, &cfg, resp.as_ref(), &self.a.log).await?;
                 if let Some(m) = resp.as_ref().and_then(session_models) {
                     *self.sh.models.lock().unwrap() = m;
                 }
                 resp.as_ref().and_then(ModelOption::of).into_iter().for_each(|o| self.keep_option(o));
-                self.apply_recorded_model(&client, &sid).await?;
+                self.apply_recorded_model(&client, &sid).await;
                 Ok(())
             }
             .await;
@@ -269,10 +265,6 @@ impl Driver for AcpDriver {
                 }
                 *d = Some(vec![]);
             }
-            if let Err(e) = asks::before_turn(&client, &self.sh, &sid, &self.a.cfg, &self.a.log).await {
-                self.sh.denied.lock().unwrap().take();
-                return Err(steps::violation_of(&self.sh).unwrap_or_else(|| self.classify(&e, "")));
-            }
             let started = now_ms();
             self.touch();
             let prompt = client.prompt(&sid, &text, max_ms + 5000);
@@ -292,9 +284,6 @@ impl Driver for AcpDriver {
                 }
             };
             let denied = self.sh.denied.lock().unwrap().take().unwrap_or_default();
-            if let Some(e) = steps::violation_of(&self.sh) {
-                return Err(e);
-            }
             match result {
                 None => {
                     client.cancel(&sid);

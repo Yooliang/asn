@@ -33,7 +33,7 @@ impl PartnerOps {
             let quota = quota_of(record["provider"].as_str().unwrap_or_default(), &minimax, now);
             let compacted = number("lastCompactAt");
             let context = window.context_pct.map(|pct| Ctx { pct, at: window.updated_at }).or((compacted > 0).then_some(Ctx { pct: 0, at: compacted }));
-            Some(Win { count: number("compactions") as u32, custom_config: false, context, last_compact_ms: compacted, quota: Some(quota), sid, name: shown })
+            Some(Win { count: number("compactions") as u32, custom_config: false, context, last_compact_ms: compacted, own_quota: Some(quota), sid, name: shown })
         };
         directory.list().into_iter().filter(|p| p.engine.0 == "pi" && !matches!(p.presence, Presence::Offline { .. })).filter_map(win).collect()
     }

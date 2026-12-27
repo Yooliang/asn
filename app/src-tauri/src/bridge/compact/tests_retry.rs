@@ -11,7 +11,7 @@ const S1: &str = "sess-0001-aaaa";
 
 pub(super) fn win(count: u32, pct: u8) -> Win {
     let marker = if count == 0 { 0 } else { T0 + u64::from(count) * 10 * MIN };
-    Win { sid: S1.into(), name: "小悠".into(), count, custom_config: false, context: Some(Ctx { pct, at: marker + 30_000 }), last_compact_ms: marker, quota: None }
+    Win { sid: S1.into(), name: "小悠".into(), count, custom_config: false, context: Some(Ctx { pct, at: marker + 30_000 }), last_compact_ms: marker, own_quota: None }
 }
 fn ok_quota() -> Quota {
     Quota::Known { five: 62.0, week: 55.0 }

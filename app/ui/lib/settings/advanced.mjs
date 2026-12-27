@@ -1,5 +1,6 @@
 import { SECURITY_SCOPE_TEXT } from './security.mjs'
 import { t } from '../i18n/t.mjs'
+import { autoHandoverWho } from './compact-handoff.mjs'
 
 export const ADVANCED_KEY = 'advanced'
 

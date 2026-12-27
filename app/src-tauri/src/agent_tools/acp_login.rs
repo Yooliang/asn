@@ -172,7 +172,11 @@ mod tests {
         let r = recorded();
         let mut lines = vec!["啟動中…".to_string(), r["initialize"].to_string()];
         lines.extend(answers.iter().map(|k| match k.strip_suffix("_as_2") {
-            Some(k) => json!({ "id": ASK_ID, "result": r[k]["result"] }).to_string(),
+            Some(k) => {
+                let mut told = r[k].clone();
+                told["id"] = json!(ASK_ID);
+                told.to_string()
+            }
             None => r[k].to_string(),
         }));
         let seen = Rc::new(RefCell::new(vec![]));
@@ -207,7 +211,7 @@ mod tests {
         assert_eq!(got.models.iter().map(|m| m.id.as_str()).collect::<Vec<_>>(), ["MiniMax-M4", "MiniMax-M3-none-thinking", "MiniMax-M3-thinking", "MiniMax-M3.1-Flash", "fake-1"]);
         let methods: Vec<String> = seen[1].lines().map(|l| serde_json::from_str::<Value>(l).unwrap()["method"].as_str().unwrap().to_string()).collect();
         assert_eq!((methods, seen.last().unwrap().as_str()), (vec!["initialize".to_string(), "session/new".into()], "收掉"), "不送話，它就不會留下紀錄");
-        assert_eq!(of(&["session_new_logged_out"], || ReadLine::Eof).1.code, Some(Code::NotLoggedIn));
+        assert_eq!(of(&["session_new_logged_out_as_2"], || ReadLine::Eof).1.code, Some(Code::NotLoggedIn));
         assert_eq!(of(&["session_list_odd"], || ReadLine::Eof).1.code, Some(Code::ParseFailed));
         assert_eq!(of(&[], || ReadLine::Timeout).1.code, Some(Code::Timeout));
         assert_eq!(of(&[], || ReadLine::Eof).1.code, Some(Code::SpawnFailed));

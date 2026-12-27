@@ -157,7 +157,7 @@ test('#4485 擋住帶原因：要重新登入、額度用完、已停止、暫�
   assert.equal(heldBy('waiting'), null)
 })
 
-test('#4485 擋住也只認報得出的來源：Codex 額度與登入、ACP 健康狀態、Muse 額度、Claude 卡住畫面才算，其餘回 unknown', () => {
+test('#4485 擋住也只認報得出的來源：Codex 和 pi 的額度與登入、ACP 健康狀態、Muse 額度、Claude 卡住畫面才算，其餘回 unknown', () => {
   assert.equal(stateOf({ source: 'claude-screen', status: 'quota' }), 'held')
   assert.equal(stateOf({ source: 'claude-screen', status: 'login-required' }), 'held')
   assert.equal(stateOf({ source: 'codex-app-server', status: 'login-required' }), 'held')

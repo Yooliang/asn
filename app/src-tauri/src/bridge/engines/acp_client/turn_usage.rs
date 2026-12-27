@@ -22,11 +22,23 @@ impl Spent {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Compacted {
+    pub times: u32,
+    pub last_ms: u64,
+    pub read_ms: u64,
+}
+
+pub(super) fn is_compacted(params: &Value) -> bool {
+    params.pointer("/update/sessionUpdate").and_then(Value::as_str) == Some("auto_compact_completed")
+}
+
 #[derive(Default)]
 pub(super) struct TurnUsage {
     limits: Vec<(String, u64)>,
     model: Option<String>,
     read: SessionIdTable<ContextRead>,
+    compacted: SessionIdTable<Compacted>,
     spent: Option<Spent>,
 }
 
@@ -54,8 +66,21 @@ impl TurnUsage {
         self.model = Some(model_id.to_string());
     }
 
-    pub(super) fn ended(&mut self, sid: &str, response: &Value) {
+    pub(super) fn compacted(&mut self, sid: &str, now: u64) {
+        let c = self.compacted.entry(sid.to_string()).or_default();
+        c.times = c.times.saturating_add(1);
+        c.last_ms = now;
+    }
+
+    pub(super) fn compacted_of(&self, sid: &str) -> Option<Compacted> {
+        self.compacted.get(sid).copied()
+    }
+
+    pub(super) fn ended(&mut self, sid: &str, response: &Value, now: u64) {
         self.spent = spent_of(response);
+        if let Some(c) = self.compacted.get_mut(sid) {
+            c.read_ms = now;
+        }
         let Some(told) = response.pointer("/_meta/totalTokens") else { return };
         let limit = self.limits.iter().find(|(m, _)| Some(m) == self.model.as_ref()).map(|(_, n)| *n);
         let read = match (whole(Some(told)), limit) {
@@ -76,6 +101,7 @@ impl TurnUsage {
 
     pub(super) fn keep_only(&mut self, sid: &str) {
         self.read.retain(|k, _| k == sid);
+        self.compacted.retain(|k, _| k == sid);
     }
 }
 

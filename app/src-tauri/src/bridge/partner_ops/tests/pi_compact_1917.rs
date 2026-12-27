@@ -42,7 +42,7 @@ fn _1917_pi_自動交接_額度看它用哪一家_不知道的不猜() {
     let quota = |provider: &str, rows: Vec<Value>| {
         let r = talking(6, json!({ "provider": provider }));
         *r.env.minimax.lock().unwrap() = rows;
-        win(&r).unwrap().quota.unwrap()
+        win(&r).unwrap().own_quota.unwrap()
     };
     let known = Quota::Known { five: 70.0, week: 40.0 };
     assert_eq!((quota("minimax", vec![row(NOW)]), quota("minimax-cn", vec![row(NOW)])), (known.clone(), known));

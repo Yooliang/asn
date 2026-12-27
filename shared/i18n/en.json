@@ -82,7 +82,7 @@
   "quota.key_locked": "Your system keyring is locked. Unlock it, then press Add again.",
   "rename.codex_footer_later": "The name at the bottom of its window changes the next time it is reopened.",
   "rename.codex_keeps_window": "The window stays open and the conversation is kept.",
-  "settings.auto_handover_who": "Only {who} windows hand over automatically. ASN can't count compactions for other partners, so use \"Hand over\" for them yourself.",
+  "settings.auto_handover_who": "{who} windows and background Grok partners hand over automatically. ASN can't count compactions for other partners, so use \"Hand over\" for them yourself.",
   "setup.login_window_unavailable": "That computer can't open a sign-in window. Please sign in on that computer.",
   "subagents.none": "No subagents running",
   "subagents.none_pi": "No subagents started with pi's subagent tool",

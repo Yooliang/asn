@@ -225,6 +225,7 @@ impl PartnerOps {
         own.inherits = self.inherits.clone();
         // 「換班等前任」的清單也交到原本那份：等交接期間遠端按「關閉」照換班的規則放行（#2990；操作位由 `run_handover` 在原本那份佔）
         own.handing = self.handing.clone();
+        own.acp = Mutex::new(self.acp_admin());
         if let Some(directory) = self.directory.lock().unwrap().clone() {
             twin.set_directory(directory);
         }
@@ -360,7 +361,7 @@ impl PartnerOps {
                         None => st.custom_why.remove(sid),
                     };
                     let context = roster::read_mod_context(&self.dirs.status, sid, self.env.now_ms()).map(|(pct, at)| compact::Ctx { pct, at });
-                    wins.push(Win { sid: sid.to_string(), name: name.to_string(), count, custom_config: custom, context, last_compact_ms, quota: None })
+                    wins.push(Win { sid: sid.to_string(), name: name.to_string(), count, custom_config: custom, context, last_compact_ms, own_quota: None })
                 }
                 Err(e) => self.log.line(&format!("compact: 讀不到「{}」的對話紀錄：{}", clean(name, PARTNER_NAME_MAX), clean(&e.to_string(), 80))),
             }
@@ -373,6 +374,8 @@ impl PartnerOps {
         // 只把「是不是自訂設定資料夾」的布林交給用量畫面（原因字串可能含路徑，不外傳）
         #[cfg(all(feature = "gui", desktop))]
         crate::bridge::usage_totals::publish_custom(wins.iter().map(|w| (w.sid.clone(), w.custom_config)));
+        drop(st);
+        wins.extend(self.acp_admin().map(|a| a.compact_wins()).unwrap_or_default());
         wins
     }
 
@@ -415,12 +418,12 @@ impl PartnerOps {
         let patrol = tokio::task::spawn_blocking(move || {
             let wins = me.compact_scan();
             let near = |w: &Win| compact::round_of(w.count) >= n;
-            let (quota, quota_why) = if wins.iter().any(|w| near(w) && w.quota.is_none()) { read_quota(now as i64) } else { (compact::Quota::Unknown, None) };
+            let (quota, quota_why) = if wins.iter().any(|w| near(w) && w.own_quota.is_none()) { read_quota(now as i64) } else { (compact::Quota::Unknown, None) };
             let mut st = me.compact.lock().unwrap_or_else(|e| e.into_inner());
             st.flag_recompressed(&wins);
             let prev = std::mem::take(&mut st.reasons);
             for w in wins.iter().filter(|w| near(w)) {
-                let why = if w.custom_config { st.custom_why.get(&w.sid).cloned() } else { quota_why.clone().filter(|_| w.quota.is_none()) };
+                let why = if w.custom_config { st.custom_why.get(&w.sid).cloned() } else { quota_why.clone().filter(|_| w.own_quota.is_none()) };
                 if let Some(r) = why {
                     if r == compact::REASON_WEEKLY_ONLY && prev.get(&w.sid) != Some(&r) {
                         me.log.line(&format!("compact: 額度資料沒有 5 小時窗，只看每週 window={} reason={r}", clean(&w.name, PARTNER_NAME_MAX)));

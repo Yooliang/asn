@@ -670,6 +670,7 @@ pub(crate) fn seed_samples_for_test(agy_text: &str) {
     c.put(Vendor::Claude, claude_unsupported(), now);
     c.put(Vendor::Codex, VendorModels::unavailable(Vendor::Codex, Code::NotInstalled, "沒裝"), now);
     c.put(Vendor::Grok, VendorModels::unavailable(Vendor::Grok, Code::NotInstalled, "沒裝"), now);
+    c.put(Vendor::Minimax, VendorModels::unavailable(Vendor::Minimax, Code::NotInstalled, "沒裝"), now);
     c.put(Vendor::Pi,VendorModels::unavailable(Vendor::Pi, Code::NotInstalled, "沒裝"), now);
 }
 

@@ -4,6 +4,7 @@
 //! 沒宣告的用戶端能力（fs/*、terminal/*）一律回 method not found，所以 agent 只能用自己的工具。
 use super::rpc::{Log, Rpc, RpcError, SpawnOpts};
 use super::BoxFut;
+use crate::heartbeat::now_ms;
 use crate::key_tables::SessionIdTable;
 use serde_json::{json, Value};
 use std::collections::HashMap;
@@ -35,7 +36,6 @@ pub struct AcpOpts {
     pub on_end: Option<Arc<dyn Fn() + Send + Sync>>,
     pub on_plan: Arc<dyn Fn(String) -> BoxFut<'static, bool> + Send + Sync>,
     pub on_aside: Arc<dyn Fn(Aside) + Send + Sync>,
-    pub on_update: Arc<dyn Fn(&Value) + Send + Sync>,
 }
 
 pub struct AcpClient {
@@ -44,7 +44,7 @@ pub struct AcpClient {
     main: Arc<Mutex<String>>,
     usage: Arc<Mutex<SessionIdTable<ContextRead>>>,
     effort: Arc<Mutex<SessionIdTable<Effort>>>,
-    turns: Mutex<turn_usage::TurnUsage>,
+    turns: Arc<Mutex<turn_usage::TurnUsage>>,
     board: Arc<Mutex<Board>>,
 }
 
@@ -98,7 +98,7 @@ impl AcpClient {
         let chunks: Arc<Mutex<SessionIdTable<Talk>>> = Arc::new(Mutex::new(HashMap::new()));
         let c2 = chunks.clone();
         let main: Arc<Mutex<String>> = Default::default();
-        let (main2, aside, step) = (main.clone(), o.on_aside.clone(), o.on_update.clone());
+        let (main2, aside) = (main.clone(), o.on_aside.clone());
         let usage: Arc<Mutex<SessionIdTable<ContextRead>>> = Arc::new(Mutex::new(HashMap::new()));
         let u2 = usage.clone();
         let ulog = o.log.clone();
@@ -106,6 +106,8 @@ impl AcpClient {
         let e2 = effort.clone();
         let board: Arc<Mutex<Board>> = Default::default();
         let b2 = board.clone();
+        let turns: Arc<Mutex<turn_usage::TurnUsage>> = Default::default();
+        let t2 = turns.clone();
         let (perm, plan, act) = (o.on_permission.clone(), o.on_plan.clone(), o.on_activity.clone());
         let rpc = Rpc::spawn(SpawnOpts {
             command: o.command,
@@ -119,7 +121,6 @@ impl AcpClient {
                 let method = m.get("method").and_then(Value::as_str).unwrap_or("");
                 if method == "session/update" {
                     let u = m.pointer("/params/update").cloned().unwrap_or(Value::Null);
-                    step(&u);
                     if u.get("sessionUpdate").and_then(Value::as_str) == Some("agent_message_chunk") && u.pointer("/content/type").and_then(Value::as_str) == Some("text") {
                         let sid = m.pointer("/params/sessionId").and_then(Value::as_str).unwrap_or("").to_string();
                         c2.lock().unwrap().entry(sid).or_default().heard(m.get("params").unwrap_or(&Value::Null));
@@ -142,6 +143,9 @@ impl AcpClient {
                     let params = m.get("params").unwrap_or(&Value::Null);
                     let sid = params.get("sessionId").and_then(Value::as_str).unwrap_or("");
                     if !sid.is_empty() && *main2.lock().unwrap() == sid {
+                        if turn_usage::is_compacted(params) {
+                            t2.lock().unwrap().compacted(sid, now_ms());
+                        }
                         let told = c2.lock().unwrap().entry(sid.to_string()).or_default().note(method, params);
                         told.into_iter().for_each(|a| aside(a));
                         if b2.lock().unwrap().note(params) {
@@ -189,7 +193,7 @@ impl AcpClient {
             on_unparsed_line: None,
             on_end: o.on_end,
         })?;
-        Ok(AcpClient { rpc, chunks, main, usage, effort, turns: Default::default(), board })
+        Ok(AcpClient { rpc, chunks, main, usage, effort, turns, board })
     }
 
     pub fn pid(&self) -> u32 {
@@ -276,13 +280,16 @@ impl AcpClient {
         self.chunks.lock().unwrap().entry(sid.to_string()).or_default().begin();
         *self.main.lock().unwrap() = sid.to_string();
         let r = self.rpc.request("session/prompt", json!({ "sessionId": sid, "prompt": [{ "type": "text", "text": text }] }), timeout_ms).await?;
-        self.turns.lock().unwrap().ended(sid, &r);
+        self.turns.lock().unwrap().ended(sid, &r, now_ms());
         let out = self.chunks.lock().unwrap().entry(sid.to_string()).or_default().take_own(r.pointer("/_meta/promptId").and_then(Value::as_str));
         Ok((out, r.get("stopReason").and_then(Value::as_str).map(String::from)))
     }
     pub fn context_read(&self, sid: &str) -> ContextRead {
         let told = self.usage.lock().unwrap().get(sid).copied();
         told.unwrap_or_else(|| self.turns.lock().unwrap().of(sid))
+    }
+    pub fn compacted(&self, sid: &str) -> Option<Compacted> {
+        self.turns.lock().unwrap().compacted_of(sid)
     }
     pub fn take_spent(&self) -> Option<Spent> {
         self.turns.lock().unwrap().take_spent()
@@ -301,6 +308,6 @@ impl AcpClient {
 const PLAN_READY: &str = "x.ai/exit_plan_mode";
 
 mod turn_usage;
-pub use turn_usage::Spent;
+pub use turn_usage::{Compacted, Spent};
 #[cfg(test)]
 mod usage_tests;

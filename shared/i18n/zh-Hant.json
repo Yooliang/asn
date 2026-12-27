@@ -81,7 +81,7 @@
   "quota.key_locked": "系統金鑰圈鎖著，解鎖後再按一次「加入」。",
   "rename.codex_footer_later": "它視窗最下面那行名字，下次重開才會換",
   "rename.codex_keeps_window": "視窗不會關，對話保留",
-  "settings.auto_handover_who": "只有 {who} 視窗會自動交接。其他夥伴讀不到壓縮次數，要換就自己按「換班接手」。",
+  "settings.auto_handover_who": "{who} 視窗和 Grok 背景夥伴會自動交接。其他夥伴讀不到壓縮次數，要換就自己按「換班接手」。",
   "setup.login_window_unavailable": "那台電腦開不了登入視窗，請到那台電腦登入",
   "subagents.none": "目前沒有子代理在執行",
   "subagents.none_pi": "沒有看到 pi 用 subagent 工具開的子代理",

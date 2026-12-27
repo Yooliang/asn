@@ -29,6 +29,11 @@
           "status": "done",
           "why": "開在別台時，那台的 ASN 要先更新才選得到；沒在真的 Windows 上試過"
         },
+        "folder-limit": {
+          "status": "partial",
+          "why": "設成都不用問、自動判斷，或啟動參數帶了 --always-approve，都改回先問，動手前就擋下（真的 Grok 1.0.116 試過，接回舊對話也一樣）。你另外列了「這些不用問」的規則時改不回來，只能看到它做了就停掉那一輪，那一個檔可能已經寫了",
+          "proof": "app/src-tauri/src/bridge/tests/engines_it/acp_unasked_1917_it.rs#安全_1917_使用者把程式設成都不用問_開新的和接回舊的都改回要問_資料夾外的寫入照樣擋下"
+        },
         "mail-in": {
           "status": "done"
         },
@@ -90,8 +95,8 @@
           "why": "用真的 Grok 接假模型試過，沒在 Windows 試；換好後等下一封信來才接著做"
         },
         "auto-handover": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "done",
+          "why": "Grok 自己壓縮時會講，照這台設定的次數和每週額度走同一套；用真的 Grok 接假模型試過，沒在 Windows 試"
         },
         "adopt": {
           "status": "done",

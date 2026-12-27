@@ -82,7 +82,7 @@ export const CATALOG = {
   "quota.key_locked": { "zh-Hant": "系統金鑰圈鎖著，解鎖後再按一次「加入」。", "en": "Your system keyring is locked. Unlock it, then press Add again." },
   "rename.codex_footer_later": { "zh-Hant": "它視窗最下面那行名字，下次重開才會換", "en": "The name at the bottom of its window changes the next time it is reopened." },
   "rename.codex_keeps_window": { "zh-Hant": "視窗不會關，對話保留", "en": "The window stays open and the conversation is kept." },
-  "settings.auto_handover_who": { "zh-Hant": "只有 {who} 視窗會自動交接。其他夥伴讀不到壓縮次數，要換就自己按「換班接手」。", "en": "Only {who} windows hand over automatically. ASN can't count compactions for other partners, so use \"Hand over\" for them yourself." },
+  "settings.auto_handover_who": { "zh-Hant": "{who} 視窗和 Grok 背景夥伴會自動交接。其他夥伴讀不到壓縮次數，要換就自己按「換班接手」。", "en": "{who} windows and background Grok partners hand over automatically. ASN can't count compactions for other partners, so use \"Hand over\" for them yourself." },
   "setup.login_window_unavailable": { "zh-Hant": "那台電腦開不了登入視窗，請到那台電腦登入", "en": "That computer can't open a sign-in window. Please sign in on that computer." },
   "subagents.none": { "zh-Hant": "目前沒有子代理在執行", "en": "No subagents running" },
   "subagents.none_pi": { "zh-Hant": "沒有看到 pi 用 subagent 工具開的子代理", "en": "No subagents started with pi's subagent tool" },
