@@ -15,10 +15,11 @@ async function main(argv) {
     else throw new Fail(1, `不認得的參數 ${k}`)
   }
   need()
+  let found
+  const room = async () => (found ??= ((await api('room_list')).rooms ?? []).find(x => x.id === a.room) ?? {})
   const who = async () => {
     if (a.as) return a.as
-    const mine = ((await api('room_list')).rooms ?? []).find(x => x.id === a.room)?.mine ?? []
-    const names = mine.map(m => m.member.split('~').slice(1).join('~'))
+    const names = ((await room()).mine ?? []).map(m => m.member.split('~').slice(1).join('~'))
     if (names.includes('')) return ''
     return cfg.names.find(n => names.includes(n)) ?? names[0] ?? ''
   }
@@ -28,7 +29,8 @@ async function main(argv) {
   } else if (cmd === 'read') {
     if (!a.room) throw new Fail(1, '缺少 --room')
     const as = await who()
-    const r = await api('room_read', { query: `&room=${encodeURIComponent(a.room)}${as ? `&as_agent=${encodeURIComponent(as)}` : ''}${a.tail ? '&limit=20' : ''}` })
+    const last20 = a.tail ? `&since=${Math.max(0, ((await room()).last_seq ?? 0) - 20)}&limit=20` : ''
+    const r = await api('room_read', { query: `&room=${encodeURIComponent(a.room)}${as ? `&as_agent=${encodeURIComponent(as)}` : ''}${last20}` })
     for (const m of r.messages ?? []) console.log(`#${m.seq} for_me=${m.for_me}\n${externalBlock({ ...m, room: a.room, from_node: m.from, from_agent: m.from_name })}\n`)
   } else if (cmd === 'post') {
     if (!a.room) throw new Fail(1, '缺少 --room')
