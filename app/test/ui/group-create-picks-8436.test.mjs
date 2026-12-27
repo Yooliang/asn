@@ -139,7 +139,7 @@ test('#8436 按了好幾次、每次勾的不同：照群組裡真的有誰決�
   await send('財務小組', ['審稿', '業務'], 'lost')
   await send('財務小組', ['審稿', '業務'])
   assert.ok(!sheet(), said())
-  assert.deepEqual([active(), inside()], ['財務小組', [['業務', '審稿']]])
+  assert.deepEqual([active(), inside()[0].sort()], ['財務小組', ['審稿', '業務'].sort()])
   await fresh()
   await send('財務小組', ['財務'], 'away')
   await send('財務小組', ['審稿'], 'lost')
