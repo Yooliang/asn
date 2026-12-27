@@ -170,6 +170,7 @@ export const shotApi = {
     return bytes.length ? new Blob([bytes], { type: 'image/png' }) : null
   },
 }
+const accountThen = async (key, on, after) => { await invoke('auth_account_security_set', { key, on }); return after() }
 export const webPinApi = Object.freeze({
   save: pin => invoke('web_pin_save', { pin }),
   open: pin => invoke('web_pin_open', { pin }),
@@ -179,6 +180,8 @@ export const authApi = {
   status: () => invoke('auth_status'),
   login: provider => { shownPhotos.clear(); return invoke('auth_login', { provider }) },
   cancel: () => invoke('auth_cancel'),
+  locked: () => invoke('auth_locked'),
+  unlock: () => invoke('auth_unlock'),
   logout: (stop = false) => { shownPhotos.clear(); return invoke('auth_logout', { stop: stop === true }) },
   accountInfo: () => invoke('auth_account_info'),
   setAccountName: name => invoke('auth_account_name_set', { name }),
@@ -186,15 +189,19 @@ export const authApi = {
   setOtherAccountAuto: on => invoke('auth_other_account_auto_set', { on }),
   getWebIdle: () => invoke('auth_web_idle_get'),
   setWebIdle: minutes => invoke('auth_web_idle_set', { minutes }),
+  getAccountSecurity: () => invoke('auth_account_security_get'),
+  setAccountSecurity: (key, on) => invoke('auth_account_security_set', { key, on }),
   getDevicePrefs: () => invoke('auth_device_prefs_get'),
   getNoticePrefs: () => invoke('auth_notice_prefs_get'),
   setNoticePref: (topic, level) => invoke('auth_notice_prefs_set', { topic, level }),
   getChatPins: () => invoke('auth_chat_pins_get'),
   setChatPins: pins => invoke('auth_chat_pins_set', { pins }),
+  getProjects: have => invoke('auth_projects_get', { have: have ?? null }),
+  setProjects: projects => invoke('auth_projects_set', { projects }),
   setDevicePrefs: prefs => invoke('auth_device_prefs_set', { prefs }),
-  bind: () => invoke('auth_bind'),
+  bind: opts => invoke('auth_bind', opts),
+  takeOver: () => invoke('auth_take_over'),
   setLastAvatar: avatar => invoke('last_login_set_avatar', { avatar }),
-  skip: () => invoke('auth_skip_login'),
 }
 export const makeDeviceReplaceApi = (call = invoke) => ({
   candidates: () => call('relay_device_replace_candidates'),
@@ -440,22 +447,22 @@ export const settingsApi = {
   guardSet: on => invoke('guard_set', { on }),
   guardResume: () => invoke('guard_resume'),
 }
-// 內建收發室橋的設定（狀態以 Rust 端為準）：每個設定都回新的狀態
 export const bridgeApi = {
   status: () => invoke('bridge_status'),
-  setRemoteLaunch: on => invoke('bridge_set_remote_launch', { on }),
+  setRemoteLaunch: on => accountThen('remote_launch', on, () => invoke('bridge_status')),
   setAutoResume: on => invoke('bridge_set_auto_resume', { on }),
   setCompactHandoff: (on, n, quotaPct) => invoke('bridge_set_compact_handoff', { on, n, quotaPct }),
   setTermServer: on => invoke('bridge_set_term_server', { on }),
-  retryRoster: () => invoke('bridge_retry_roster'),   // 主畫面橫幅「名單傳不上去」的重試：橋馬上重傳一次名單，回傳新的狀態（#2504）
-  retrySysAlert: () => invoke('bridge_retry_sys_alert'),   // 主畫面橫幅「系統告警寄不出去」的重試：橋馬上把寄不出去的告警再寄一次，回傳新的狀態（#2440）
-  retryPartnerSync: () => invoke('bridge_retry_partner_sync'),   // 主畫面橫幅「夥伴資料同步不上」的重試：橋馬上再同步一次，回傳新的狀態（#2559）
-  removeKeyless: () => invoke('bridge_remove_keyless'),   // 通知「內建通道夥伴現在不會出現在名單上」的移除全部舊筆（#2479）
-  fillKeyless: () => invoke('bridge_fill_keyless'),   // 同一則通知的「補好編號並重新載入」（#2702）：無參數，回成功補了幾位；失敗回白話字串
+  retryRoster: () => invoke('bridge_retry_roster'),
+  retrySysAlert: () => invoke('bridge_retry_sys_alert'),
+  retryPartnerSync: () => invoke('bridge_retry_partner_sync'),
+  removeKeyless: () => invoke('bridge_remove_keyless'),
+  fillKeyless: () => invoke('bridge_fill_keyless'),
   retryTermFetch: () => invoke('bridge_retry_term_fetch'),
-  setPermPhone: on => invoke('bridge_set_perm_phone', { on }),
-  setMobileView: on => invoke('bridge_set_mobile_view', { on }),
+  setPermPhone: on => accountThen('perm_phone', on, () => invoke('bridge_status')),
+  setMobileView: on => accountThen('mobile_view', on, () => invoke('bridge_status')),
   setScreenWatch: on => invoke('bridge_set_screen_watch', { on }),
+  setStatusNudge: on => invoke('bridge_set_status_nudge', { on }),
   setUnaddressedTo: name => invoke('bridge_set_unaddressed_to', { name }),
   takeover: () => invoke('bridge_takeover', { confirmed: true }),
 }
@@ -492,9 +499,8 @@ export const makeAccountsApi = (call = invoke, { roster = 'acct_roster', remoteL
   remoteApply: (id, confirmed) => call('acct_remote_apply', { id, confirmed }),
   remoteDecline: id => call('acct_remote_decline', { id }),
   allowGet: () => call('acct_remote_allow_get'),
-  allowSet: on => call('acct_remote_allow_set', { on }),
+  allowSet: on => call('auth_account_security_set', { key: 'allow_switch', on }).then(() => undefined),
 })
-// 啟動指引與設定頁的「登入」按鈕：開官方登入終端（list.js）
 export const cliLoginApi = {
   login: toolId => invoke('ai_cli_login', { toolId }),
 }

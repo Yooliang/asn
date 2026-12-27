@@ -117,7 +117,7 @@
               </asn-group-head>
               <ul v-show="!collapsed[g.key]">
                 <li v-for="c in g.items" :key="c.id" v-bind="listRowPressOf(c.roomRow ? { room: c.roomRow } : { friend: c })">
-                  <asn-roster-row :name="emo(g.kind === 'device' ? c.nick : nickWithDevice(c))" name-html :count="c.roomRow ? c.roomRow.count : null" :ctx="contextLabel(c)" :elev="elevatedBadge(c)" :note="c.isNotice ? '' : (statusNote(c.status) || '')" :psm="c.psm ? emo(c.psm, { ai: c.lastAi }) : ''" psm-html :last="c.lastLine || ''" :time="skin === 'line' ? (listTimeText(c.lastAt) || '') : ''" :unread="c.unread" :tone="handOf(c)" :offline="c.status === 'offline'" :pending="!!c.pending" :on="ui.mode === 'merged' && view === 'chat' && ui.active === c.id" @open="openChat(c.id)">
+                  <asn-roster-row :name="emo(g.kind === 'device' ? c.nick : nickWithDevice(c))" name-html :count="c.roomRow ? c.roomRow.count : null" :ctx="contextLabel(c)" :elev="elevatedBadge(c)" :note="c.isNotice ? '' : (statusNote(c.status) || '')" :psm="c.psm ? emo(c.psm, { ai: c.lastAi }) : ''" psm-html :line="c.line || null" :time="skin === 'line' ? (listTimeText(c.lastAt) || '') : ''" :unread="c.unread" :tone="handOf(c)" :offline="c.status === 'offline'" :pending="!!c.pending" :on="ui.mode === 'merged' && view === 'chat' && ui.active === c.id" @open="openChat(c.id)">
                     <template #avatar>
                       <asn-room-avatar v-if="c.roomRow" :name="c.nick" :pinned="isChatPinned(c.id)"></asn-room-avatar>
                       <asn-avatar v-else :src="avOf(c)" :friend="c" :status="g.kind === 'archived' ? 'offline' : c.status" :off="c.status === 'offline'" :say="lampSay(c.status)" :pinned="isChatPinned(c.id)"></asn-avatar>
@@ -125,8 +125,8 @@
                   </asn-roster-row>
                   <asn-ask-box v-if="c.pending && rowAskBox && rowAskBody && rowAskBody.ask.friendId === c.id" :box="rowAskBox" :body="rowAskBody" @pointerdown.stop @contextmenu.stop></asn-ask-box>
                 </li>
-                <template v-if="g.kind === 'device' && g.node === selfNode">
-                  <li v-for="r in termRoster" :key="r.id">
+                <template v-if="g.terms">
+                  <li v-for="r in g.terms" :key="r.id">
                     <asn-roster-row kind="term" :name="r.nick" :tag="r.termBadge" :psm="r.psm || ''" @open="openTermTab(r.termId)">
                       <template #avatar><asn-avatar glyph=">_" :friend="r" :status="r.status" :off="false"></asn-avatar></template>
                     </asn-roster-row>
@@ -136,7 +136,7 @@
             </div>
             <new-guide-card v-if="guideOnPartners" :rows="guideRowList" :hint="guideMsg" :can-recheck="true" :rechecking="guideRechecking" @recheck="guideRecheck" @act="guideAct" @site="guideSite" @hide="setGuideHidden(true)"></new-guide-card>
             <div class="gl-pad" v-else-if="!shown.length && rosterMiss && !query.trim()"><asn-status :kind="rosterBusy ? 'busy' : 'unreadable'" :text="rosterBusy ? '' : rosterMiss" retry @retry="rosterRetry"></asn-status></div>
-            <div class="empty-list" v-else-if="!shown.length">{{ emptyText }}</div>
+            <div class="empty-list" v-else-if="!shown.length && !partnerGroups.some(g => g.terms)">{{ emptyText }}</div>
             <div class="ng-reshow-wrap" v-if="guideReshowPartners"><button type="button" class="ng-reshow" @click="setGuideHidden(false)">{{ GUIDE_TEXT.show }}</button></div>
           </div>
         </template>
@@ -156,7 +156,7 @@
               <asn-roster-row v-if="x.kind === 'room'" kind="room" :name="emo(x.room.name)" name-html :count="x.room.count" :psm="x.room.last ? emo(x.room.last, { ai: x.room.lastAi }) : ''" psm-html :time="skin === 'line' ? (listTimeText(x.at) || '') : ''" :unread="x.room.unread" :on="ui.mode === 'merged' && view === 'chat' && ui.active === x.room.chatId" @open="openChat(x.room.chatId)">
                 <template #avatar><asn-room-avatar :name="x.room.name" :pinned="isChatPinned(x.id)"></asn-room-avatar></template>
               </asn-roster-row>
-              <asn-roster-row v-else :name="emo(nickWithDevice(x.friend))" name-html :note="statusNote(x.friend.status) || ''" :psm="x.last || ''" :time="skin === 'line' ? (listTimeText(x.at || x.friend.lastAt) || '') : ''" :unread="x.friend.unread" :tone="handOf(x.friend)" :offline="x.friend.status === 'offline'" :on="ui.mode === 'merged' && view === 'chat' && ui.active === x.id" @open="openChat(x.id)">
+              <asn-roster-row v-else :name="emo(nickWithDevice(x.friend))" name-html :note="statusNote(x.friend.status) || ''" :line="x.line || null" :time="skin === 'line' ? (listTimeText(x.at || x.friend.lastAt) || '') : ''" :unread="x.friend.unread" :tone="handOf(x.friend)" :offline="x.friend.status === 'offline'" :on="ui.mode === 'merged' && view === 'chat' && ui.active === x.id" @open="openChat(x.id)">
                 <template #avatar><asn-avatar :src="avOf(x.friend)" :friend="x.friend" :status="x.friend.status" :off="x.friend.status === 'offline'" :say="lampSay(x.friend.status)" :pinned="isChatPinned(x.id)"></asn-avatar></template>
               </asn-roster-row>
             </li>
@@ -345,18 +345,21 @@
     <li class="menu-title" role="presentation">{{ buddyMenuTitle }}</li>
     <li><button type="button" role="menuitem" :class="{ off: !buddyPin.ok }" :aria-disabled="buddyPin.ok ? 'false' : 'true'" :aria-describedby="buddyPin.ok ? null : 'buddy-why-pin'" :title="buddyPin.why" @click="buddyMenuTogglePin"><span class="mi-t">{{ buddyPin.label }}</span><small class="asn-why" id="buddy-why-pin" v-if="!buddyPin.ok">{{ buddyPin.why }}</small></button></li>
     <li><button type="button" role="menuitem" @click="buddyMenuOpenChat">開啟對話</button></li>
+    <li v-if="isProjectChat(buddyMenu)"><button type="button" role="menuitem" aria-haspopup="menu" @click="buddyMenuProject">{{ PROJECT_MOVE_LABEL }} ▸</button></li>
     <li class="menu-note menu-shared" v-for="n in buddyMenuView.notes" :key="n" role="note">{{ n }}</li>
-    <template v-if="buddySlots">
-      <li v-if="!buddyModelOp" class="model-sub">
-        <button type="button" role="menuitem" ref="buddyModelBtn" aria-haspopup="true" :aria-expanded="buddyModel.open" :class="{ off: !buddySubEnabled }" :aria-disabled="buddySubEnabled ? 'false' : 'true'" aria-describedby="buddy-why-model" :title="buddyModelWhy" @mouseenter="subEvent('hover')" @mouseleave="subEvent('leave', 180)" @click="subEvent('click')" @keydown.right.prevent="subEvent('right')" @keydown.left.prevent="subEvent('leave')"><span class="mi-t">{{ buddyModelLabel }}</span><small class="asn-why" id="buddy-why-model" v-if="!buddySubEnabled && buddyWhyOf('model')">{{ buddyWhyOf('model') }}</small></button>
+    <template v-for="it in buddyMenuView.rows" :key="it.key">
+      <li class="ab-sep" v-if="it.sep" role="separator"></li>
+      <li v-if="it.key === 'model' && !buddyModelOp" class="model-sub">
+        <button type="button" role="menuitem" :ref="setBuddyModelBtn" aria-haspopup="true" :aria-expanded="buddyModel.open" :class="{ off: !buddySubEnabled }" :aria-disabled="buddySubEnabled ? 'false' : 'true'" aria-describedby="buddy-why-model" :title="buddyModelWhy" @mouseenter="subEvent('hover')" @mouseleave="subEvent('leave', 180)" @click="subEvent('click')" @keydown.right.prevent="subEvent('right')" @keydown.left.prevent="subEvent('leave')"><span class="mi-t">{{ buddyModelLabel }}</span><small class="asn-why" id="buddy-why-model" v-if="!buddySubEnabled && buddyWhyOf('model')">{{ buddyWhyOf('model') }}</small></button>
       </li>
-      <li v-else><button type="button" role="menuitem" :class="{ off: !buddyModelItem.ok }" :aria-disabled="buddyModelItem.ok ? 'false' : 'true'" aria-describedby="buddy-why-model" :title="buddyModelItem.reason" @click="openPartnerOp(buddyModelItem)"><span class="mi-t">切換模型…</span><small class="asn-why" id="buddy-why-model" v-if="!buddyModelItem.ok && buddyWhyOf('model')">{{ buddyWhyOf('model') }}</small></button></li>
+      <li v-else-if="it.key === 'model'"><button type="button" role="menuitem" :class="{ off: !buddyModelItem.ok }" :aria-disabled="buddyModelItem.ok ? 'false' : 'true'" aria-describedby="buddy-why-model" :title="buddyModelItem.reason" @click="openPartnerOp(buddyModelItem)"><span class="mi-t">切換模型…</span><small class="asn-why" id="buddy-why-model" v-if="!buddyModelItem.ok && buddyWhyOf('model')">{{ buddyWhyOf('model') }}</small></button></li>
+      <li v-else><button type="button" role="menuitem" :class="{ off: !it.ok }" :aria-disabled="it.ok ? 'false' : 'true'" :aria-describedby="it.ok ? null : 'buddy-why-' + it.key" :title="it.reason" @click="openPartnerOp(it)"><span class="mi-t">{{ it.label }}</span><small class="asn-why" :id="'buddy-why-' + it.key" v-if="!it.ok && buddyWhyOf(it.key)">{{ buddyWhyOf(it.key) }}</small></button></li>
     </template>
-    <li v-for="it in buddyOpItems" :key="it.key"><button type="button" role="menuitem" :class="{ off: !it.ok }" :aria-disabled="it.ok ? 'false' : 'true'" :aria-describedby="it.ok ? null : 'buddy-why-' + it.key" :title="it.reason" @click="openPartnerOp(it)"><span class="mi-t">{{ it.label }}</span><small class="asn-why" :id="'buddy-why-' + it.key" v-if="!it.ok && buddyWhyOf(it.key)">{{ buddyWhyOf(it.key) }}</small></button></li>
   </ul>
   <ul class="av-menu buddy-menu room-menu" v-if="roomMenu" ref="roomMenuEl" :style="{ left: roomMenuPos.x + 'px', top: roomMenuPos.y + 'px' }" role="menu" @click.stop>
     <li class="menu-title" role="presentation">{{ roomMenu.name }}</li>
     <li><button type="button" role="menuitem" :class="{ off: !roomPin.ok }" :aria-disabled="roomPin.ok ? 'false' : 'true'" :aria-describedby="roomPin.ok ? null : 'room-why-pin'" :title="roomPin.why" @click="roomMenuTogglePin"><span class="mi-t">{{ roomPin.label }}</span><small class="asn-why" id="room-why-pin" v-if="!roomPin.ok">{{ roomPin.why }}</small></button></li>
+    <li v-if="isProjectChat(roomMenu.chatId)"><button type="button" role="menuitem" aria-haspopup="menu" @click="roomMenuProject">{{ PROJECT_MOVE_LABEL }} ▸</button></li>
     <li v-for="it in roomMenuItems" :key="it.key"><button type="button" role="menuitem" :class="{ off: it.ok === false }" :aria-disabled="it.ok === false ? 'true' : 'false'" :aria-describedby="it.ok === false ? 'room-why-' + it.key : null" @click="it.ok === false || roomMenuPick(it.key)"><span class="mi-t">{{ it.label }}</span><small class="asn-why" :id="'room-why-' + it.key" v-if="it.ok === false">{{ it.reason }}</small></button></li>
   </ul>
   <ul class="av-menu buddy-menu buddy-subpop" v-if="buddyMenu && buddyModel.open && buddyModel.items.length" ref="buddySubEl" :style="{ left: buddySubPos.x + 'px', top: buddySubPos.y + 'px', visibility: buddySubPos.ready ? 'visible' : 'hidden' }" role="menu" @click.stop @mouseenter="subEvent('hover')" @mouseleave="subEvent('leave', 180)">
@@ -364,6 +367,8 @@
     <li v-for="m in buddyModel.items" :key="m.id"><button type="button" role="menuitemradio" :aria-checked="m.checked" :disabled="m.disabled" @click="pickBuddyModel(m)">{{ m.checked ? '✓ ' : '　' }}{{ m.label }}</button></li>
     <li class="menu-note" v-if="buddyModel.reason">{{ buddyModel.reason }}</li>
   </ul>
+  <asn-project-menu v-if="projectMenu" :title="projectMenu.title" :items="projectMenuItems" :radio="!projectMenu.project" :at="projectMenu.at" @pick="pickProjectMenu" @close="closeProjectMenu"></asn-project-menu>
+  <asn-project-dlg v-if="projectDlg.open" :dlg="projectDlg" @close="closeProjectDlg" @submit="submitProjectDlg"></asn-project-dlg>
   <partner-op-dialog v-if="opDlg.open" :friend="opDlg.friend" :op="opDlg.op" :item="opDlg.item" :api="opDialogApi" :self-node="selfNode" :taken="opDlg.taken" :pi-models="opDlg.friend.node === selfNode ? piLocalApi?.piModels : remotePiModelsFor(opDlg.friend.node)" @close="closeOpDlg" @done="onPartnerOpDone" @launch-new="launchNewFromOp" @run="onOpRun" @pick-model="openModelConfirm"></partner-op-dialog>
   <asn-term-close v-if="termClose.open" :st="termClose" @cancel="termCloseCancel" @confirm="termCloseConfirm"></asn-term-close>
   <asn-model-dlg v-if="modelDlg.open" :dlg="modelDlg" :text="modelDlgText" @close="closeModelDlg" @copy="copyModelManual" @submit="submitModelDlg"></asn-model-dlg>

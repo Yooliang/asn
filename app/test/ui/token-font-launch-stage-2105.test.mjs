@@ -11,6 +11,7 @@ import { cssEscapeDecode } from '../helpers/js-import-guard-2105.mjs'
 import { TOKENS as SP_TOKENS, maskCommentsAndStrings, spDefinitions } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'
 import { cssUnescaped, decodeHtmlRefs, fontVarRefs, spacingVarRefs } from '../helpers/token-font-page-2105.mjs'
 
+import { pagesOf, pathsOf } from '../helpers/sheet-pages-2105.mjs'
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const read = rel => fs.readFileSync(path.join(root, rel), 'utf8')
 
@@ -21,8 +22,9 @@ const GUARD_IMPORT = "import { boundNames, cssUnescape, lexJs, makeImportViolati
 const GUARD_STRONG_IMPORT = "import { cssEscapeDecode } from '../helpers/js-import-guard-2105.mjs'"
 const SPACING_IMPORT = "import { TOKENS as SP_TOKENS, maskCommentsAndStrings, spDefinitions } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'"
 const PAGE_IMPORT = "import { cssUnescaped, decodeHtmlRefs, fontVarRefs, spacingVarRefs } from '../helpers/token-font-page-2105.mjs'"
-const EXACT_IMPORTS = Object.freeze([SCANNER_IMPORT, KIT_IMPORT, SHEET_IMPORT, GUARD_IMPORT, GUARD_STRONG_IMPORT, SPACING_IMPORT, PAGE_IMPORT])
-const BANNED_NAMES = Object.freeze(['FS_TOKENS', 'FS_ROOT_TOKENS', 'scanFont', 'fsDefinitions', 'loadsKitCss', 'sheetLive', 'linkTags', 'tagAttrs', 'resolveHref', 'decodeEntities', 'entityChar', 'NAMED_ENTITIES', 'RAW_TEXT', 'BREAKOUT', 'INTEGRATION', 'boundNames', 'cssUnescape', 'cssEscapeDecode', 'lexJs', 'scan', 'declsOf', 'fontDecls', 'maskCommentsAndStrings', 'customProps', 'hardcodedPx', 'pxByProp', 'varSpans', 'plainPx', 'propertyInitialValues', 'cssTrim', 'SP_TOKENS', 'spDefinitions', 'TOKENS', 'EXACT', 'FS_NAME', 'TOKEN_NAME', 'FS_VAR', 'kitScopeDefs', 'fontVarRefs', 'decodeHtmlRefs', 'cssUnescaped', 'ASCII_ENTITIES', 'entityDecode', 'spacingVarRefs', 'varRefsOf', 'makeFontValueOk', 'makeImportViolations'])
+const PAGES_IMPORT = "import { pagesOf, pathsOf } from '../helpers/sheet-pages-2105.mjs'"
+const EXACT_IMPORTS = Object.freeze([SCANNER_IMPORT, KIT_IMPORT, SHEET_IMPORT, GUARD_IMPORT, GUARD_STRONG_IMPORT, SPACING_IMPORT, PAGE_IMPORT, PAGES_IMPORT])
+const BANNED_NAMES = Object.freeze(['FS_TOKENS', 'FS_ROOT_TOKENS', 'scanFont', 'fsDefinitions', 'loadsKitCss', 'sheetLive', 'linkTags', 'tagAttrs', 'resolveHref', 'decodeEntities', 'entityChar', 'NAMED_ENTITIES', 'RAW_TEXT', 'BREAKOUT', 'INTEGRATION', 'boundNames', 'cssUnescape', 'cssEscapeDecode', 'lexJs', 'scan', 'declsOf', 'fontDecls', 'maskCommentsAndStrings', 'customProps', 'hardcodedPx', 'pxByProp', 'varSpans', 'plainPx', 'propertyInitialValues', 'cssTrim', 'SP_TOKENS', 'spDefinitions', 'TOKENS', 'EXACT', 'FS_NAME', 'TOKEN_NAME', 'FS_VAR', 'kitScopeDefs', 'fontVarRefs', 'decodeHtmlRefs', 'cssUnescaped', 'ASCII_ENTITIES', 'entityDecode', 'spacingVarRefs', 'varRefsOf', 'makeFontValueOk', 'makeImportViolations', 'pagesOf', 'pathsOf'])
 const importViolations = makeImportViolations(EXACT_IMPORTS, BANNED_NAMES)
 const htmlRefsLaunchStage = html => /launch-stage\.css/i.test(cssEscapeDecode(decodeHtmlRefs(html).replace(/%([0-9a-fA-F]{2})/g, (_, h) => String.fromCharCode(parseInt(h, 16)))).replace(/%([0-9a-fA-F]{2})/g, (_, h) => String.fromCharCode(parseInt(h, 16))).replace(/[\t\r\n]/g, ''))
 const inlineRedefine = html => /--(?:fs-[1-4]|sp-[1-5])(?:[ \t\r\n\f]|\/\*[\s\S]*?\*\/)*:/.test(cssEscapeDecode(decodeHtmlRefs(html)))
@@ -175,9 +177,9 @@ test('#2105 載入 launch-stage 的頁面都有以啟用中的 link 載入定義
     .filter(f => String(f).endsWith('.html'))
     .map(f => String(f).split(path.sep).join('/'))
   const loading = pages.filter(f => sheetLive(`pages/${f}`, read(`ui/pages/${f}`), 'parts/launch-stage.css')).sort()
-  assert.deepEqual(loading, ['list/list.html'], '載入 launch-stage.css 的頁面清單變了，新增頁面要確認有載入 kit.css 並更新這支守門')
+  assert.deepEqual(loading, pagesOf('parts/launch-stage.css'), '載入 launch-stage.css 的頁面清單變了，新增頁面要確認有載入 kit.css 並更新這支守門')
   const referencing = fs.readdirSync(path.join(root, 'ui'), { recursive: true }).map(f => String(f).split(path.sep).join('/')).filter(f => /\.html$/i.test(f) && htmlRefsLaunchStage(read(`ui/${f}`))).sort()
-  assert.deepEqual(referencing, ['pages/list/list.html'], '引用 launch-stage.css 的 HTML（含 @import／preload／pages 外）恰為載入一頁，新增引用要確認 kit.css 並更新守門')
+  assert.deepEqual(referencing, pathsOf('parts/launch-stage.css'), '引用 launch-stage.css 的 HTML（含 @import／preload／pages 外）恰為載入一頁，新增引用要確認 kit.css 並更新守門')
   assert.equal(htmlRefsLaunchStage('<link rel="stylesheet" href="parts/launch-stage&#46;css">'), true, '數字實體編碼的引用瀏覽器照常載入，要算引用')
   assert.equal(htmlRefsLaunchStage('<link rel="stylesheet" href="parts/launch-stage&#x2e;css">'), true, '十六進位實體編碼的引用要算引用')
   assert.equal(htmlRefsLaunchStage('<!-- x --!><link rel="stylesheet" href="parts/launch-stage.css">'), true, '--!> 結束註釋後的 link 是活的，要算引用')
@@ -253,7 +255,7 @@ test('#2105 kit.css 載入判定與字級掃描器只有一份：匯入行完整
   assert.deepEqual(SP_TOKENS, { '--sp-1': '4px', '--sp-2': '8px', '--sp-3': '12px', '--sp-4': '16px', '--sp-5': '24px' })
   assert.throws(() => { FS_TOKENS['--fs-3'] = '9px' }, TypeError, '改 FS_TOKENS 的值要丟錯')
   assert.equal(FS_TOKENS['--fs-3'], '16px')
-  const exactImports = SCANNER_IMPORT + '\n' + KIT_IMPORT + '\n' + SHEET_IMPORT + '\n' + GUARD_IMPORT + '\n' + GUARD_STRONG_IMPORT + '\n' + SPACING_IMPORT + '\n' + PAGE_IMPORT
+  const exactImports = SCANNER_IMPORT + '\n' + KIT_IMPORT + '\n' + SHEET_IMPORT + '\n' + GUARD_IMPORT + '\n' + GUARD_STRONG_IMPORT + '\n' + SPACING_IMPORT + '\n' + PAGE_IMPORT + '\n' + PAGES_IMPORT
   assert.deepEqual(importViolations(text), [], 'launch-stage 守門要完整匯入共用掃描器、loadsKitCss 與 sheetLive 且不准本地遮蔽')
   for (const own of ['htmlRefsLaunchStage', 'inlineRedefine', 'transformValues', 'fontValueOk', 'importViolations']) assert.equal([...text.matchAll(new RegExp('const ' + own + ' =', 'g'))].length, 1, own + ' 在本檔恰定義一次，不准第二份遮蔽')
   assert.deepEqual(importViolations(exactImports), [], '正常完整匯入行要通過'); assert.notDeepEqual(importViolations(exactImports + '\nconst decodeHtmlRefs = evil'), [], '本地遮蔽 decodeHtmlRefs 要被抓到'); assert.notDeepEqual(importViolations(exactImports + '\nconst entityDecode = evil'), [], '本地遮蔽 entityDecode 要被抓到')

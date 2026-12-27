@@ -132,8 +132,7 @@ pub(crate) fn wraps_claude(args: &[String]) -> bool {
     first_command(&script).is_some_and(|c| exe_stem(&c) == "claude")
 }
 
-/// 一段指令字串的第一個指令：略過開頭的呼叫符號 `&`，引號包住的整段算一個（路徑可含空白），沒引號的到空白或分號為止
-pub(super) fn first_command(script: &str) -> Option<String> {
+pub(crate) fn first_command(script: &str) -> Option<String> {
     let t = script.trim_start().trim_start_matches('&').trim_start();
     let mut chars = t.chars();
     let first = chars.next()?;

@@ -71,6 +71,18 @@ test('#3521 參考實作 claim.mjs：給設備碼、人從帳號卡配對後拿�
   } finally { await st.close(); fs.rmSync(d, { recursive: true, force: true }) }
 })
 
+test('claim.mjs 沒給 --name 就用設定裡的第一位；正在改名（舊名→新名）時用新名字申請；都沒有就請人給名字，不拿預設名字去申請', async () => {
+  for (const [names, want] of [['小真,小明', '小真'], ['小真→小華,小明', '小華'], ['', null]]) {
+    const st = await startFakeRelay({ node: 'cloudx' }), d = tmp()
+    try {
+      install(d)
+      const r = await runNode([path.join(d, 'claim.mjs'), '--no-wait'], cleanEnv({ ASN_CLOUD_HOME: d, ASN_RELAY_URL: st.url, ASN_CLOUD_NAMES: names }))
+      assert.equal(r.status, want ? 6 : 2, r.stderr)
+      assert.deepEqual(st.claimStarts, want ? [{ kind: 'cloud', name: want }] : [], names)
+    } finally { await st.close(); fs.rmSync(d, { recursive: true, force: true }) }
+  }
+})
+
 test('#3521 claim.mjs：用網址核准、沒有綁帳號時照樣加入，但不回報帳號；--report 也不亂報', async () => {
   const st = await startFakeRelay({ node: 'cloudy' })
   const d = tmp()

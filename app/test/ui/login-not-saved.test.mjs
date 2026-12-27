@@ -18,7 +18,7 @@ function rig(cur, device = 'desk') {
   registerSink('A', bannerSink(host))
   const out = { goLogin: 0, subs: [] }
   const watch = (get, cb) => { out.subs.push([get, cb, get()]); cb() }
-  out.w = createReloginWatch({ status: async () => cur, canSkipLogin: () => true, reactive: x => x })
+  out.w = createReloginWatch({ status: async () => cur, hasNode: () => true, reactive: x => x })
   const w = out.w
   bindBanner(watch, 'relogin_needed', () => ({ on: w.st.show, slots: { text: reloginBarText(device) } }), { onAction: () => { out.goLogin++ }, onClose: w.dismiss })
   bindBanner(watch, 'login_not_saved', () => ({ on: w.st.notSavedShow }), { onAction: () => { out.goLogin++ }, onClose: w.dismissNotSaved })

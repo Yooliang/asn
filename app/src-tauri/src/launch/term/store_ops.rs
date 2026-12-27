@@ -55,8 +55,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
     pub(super) fn snapshot_raw_p(&self, id: &str, partner_ok: bool) -> Result<SessionSnap, String> {
         let g = self.inner.lock().unwrap();
         if let Some(s) = g.sessions.iter().find(|s| s.id == id) {
-            // 夥伴視窗（claude／window）：讀畫面、送字、代答、改名、從面板關閉都是之後的階段，現在一律拒絕（B2c 的看／關除外）
-            if !s.kind.is_empty() && !partner_ok {
+            if super::open_wait::is_partner_window(&s.profile, &s.kind) && !partner_ok {
                 return Err("這個夥伴視窗還不能從終端面板操作".into());
             }
             return Ok(SessionSnap {

@@ -141,19 +141,37 @@ async function readModel(io: ControlIo): Promise<string> {
   }
 }
 
-type ModelVerdict = { ok: boolean; confirmed: boolean }
+type ModelVerdict = 'switched' | 'kept' | 'unsure'
+
+const saidSwitched = (said: string): boolean => /set model to/i.test(said)
+
+function sameFamily(want: string, now: string): boolean | undefined {
+  const wanted = modelFamily(want)
+  const current = modelFamily(now)
+  return wanted && current ? wanted === current : undefined
+}
 
 function modelVerdict(want: string, before: string, after: string, said: string): ModelVerdict {
-  if (before && after && before !== after) return { ok: true, confirmed: true }
+  if (before && after && before !== after) return 'switched'
   if (before && after) {
-    if (/kept model as/i.test(said)) return { ok: false, confirmed: true }
-    const wantFamily = modelFamily(want)
-    const nowFamily = modelFamily(after)
-    if (wantFamily && nowFamily && wantFamily !== nowFamily) return { ok: false, confirmed: true }
-    return { ok: true, confirmed: !!wantFamily && wantFamily === nowFamily }
+    if (/kept model as/i.test(said) && want.toLowerCase() === after.toLowerCase()) return 'switched'
+    if (said && !saidSwitched(said)) return 'kept'
+    const same = sameFamily(want, after)
+    if (same === undefined) return said ? 'switched' : 'unsure'
+    return same ? 'switched' : 'kept'
   }
-  if (/kept model as|model (?:is )?unchanged|switch.*cancel/i.test(said)) return { ok: false, confirmed: true }
-  return { ok: true, confirmed: false }
+  if (/kept model as|model (?:is )?unchanged|switch.*cancel/i.test(said)) return 'kept'
+  if (said) return saidSwitched(said) ? 'switched' : 'unsure'
+  if (after && after.toLowerCase().includes(want.toLowerCase())) return 'switched'
+  return after && sameFamily(want, after) === false ? 'kept' : 'unsure'
+}
+
+const MODEL_TROUBLE = { kept: '沒有切換模型', unsure: '無法確認有沒有切換模型' } as const
+
+function modelTrouble(verdict: ModelVerdict, after: string, said: string): string {
+  if (verdict === 'switched') return ''
+  if (verdict === 'unsure') return said ? `${MODEL_TROUBLE.unsure}，Claude 說：${said}` : MODEL_TROUBLE.unsure
+  return said ? `${MODEL_TROUBLE.kept}：${said}` : `${MODEL_TROUBLE.kept}（目前還是 ${after}）`
 }
 
 export function createControl(st: Writer, startedAt?: number) {
@@ -256,30 +274,28 @@ export function createControl(st: Writer, startedAt?: number) {
         return
       }
       let result: ControlResult
-      let verdict: ModelVerdict | undefined
-      let said = ''
       const isModel = req.op === 'model' || (req.op === 'command' && req.command === 'model' && req.args !== '')
       const from = isModel ? await readModel(io) : ''
-      let after = ''
       const p: NonNullable<typeof pending> = { id: req.id, command: req.command, args: req.args }
       pending = p
       try {
+        let after = ''
+        let trouble = ''
         const r = await io.run(req.command, req.args)
         const raw = resultText(r)
         for (let i = 0; !raw && !p.heard && io.pause && i < REPLY_LOOKS; i++) await io.pause(REPLY_LOOK_MS)
         const reply = raw || p.heard || ''
-        said = reply.replace(/\s+/g, ' ')
+        const said = reply.replace(/\s+/g, ' ')
         if (isModel) {
           after = await readModel(io)
-          verdict = modelVerdict(req.args, from, after, said)
-          if (!verdict.ok) io.log(`asn 控制檔 ${req.id}：沒有切換模型，Claude 回覆原文：${said || '（空）'}，切換前模型：${from || '（讀不到）'}，切換後模型：${after || '（讀不到）'}`)
+          const verdict = modelVerdict(req.args, from, after, said)
+          trouble = modelTrouble(verdict, after, said)
+          if (verdict !== 'switched') io.log(`asn 控制檔 ${req.id}：${MODEL_TROUBLE[verdict]}，Claude 回覆原文：${said || '（空）'}，切換前模型：${from || '（讀不到）'}，切換後模型：${after || '（讀不到）'}`)
         }
-        if (req.op === 'command') {
-          result = verdict && !verdict.ok
-            ? { id: req.id, ok: false, detail: clip(said ? `沒有切換模型：${said}` : `沒有切換模型（目前還是 ${after}）`) }
-            : { id: req.id, ok: true, detail: raw ? clip(raw, MAX_OUTPUT) : isModel ? `已切換模型為 ${after || req.args}` : reply ? clip(reply, MAX_OUTPUT) : `已執行 /${req.command}` }
-        } else if (verdict && !verdict.ok) {
-          result = { id: req.id, ok: false, detail: clip(said ? `沒有切換模型：${said}` : `沒有切換模型（目前還是 ${after}）`) }
+        if (trouble) {
+          result = { id: req.id, ok: false, detail: clip(trouble) }
+        } else if (req.op === 'command') {
+          result = { id: req.id, ok: true, detail: raw ? clip(raw, MAX_OUTPUT) : isModel ? `已切換模型為 ${after || req.args}` : reply ? clip(reply, MAX_OUTPUT) : `已執行 /${req.command}` }
         } else {
           const base = req.op === 'rename' ? `已改名為「${clip(req.args, 60)}」` : `已切換模型為 ${req.args}`
           result = { id: req.id, ok: true, detail: clip(raw ? `${base}：${said}` : base) }
@@ -291,10 +307,6 @@ export function createControl(st: Writer, startedAt?: number) {
         pending = undefined
       }
       if (!(await stillWanted(io, req.id))) {
-        if (isModel && result.ok && verdict && !verdict.confirmed) {
-          io.log(`asn 控制檔 ${req.id}：${ABANDONED_NOTE}，無法確認有沒有切換模型，Claude 回覆原文：${said || '（空）'}，切換前模型：${from || '（讀不到）'}，切換後模型：${after || '（讀不到）'}`)
-          result = { ...result, ok: false, detail: '無法確認有沒有切換模型' }
-        }
         result = { ...result, detail: clip(`（${ABANDONED_NOTE}）${result.detail}`, req.op === 'command' && result.ok ? MAX_OUTPUT : 200) }
       }
       await st.setControl(io, result)
