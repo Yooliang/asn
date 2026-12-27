@@ -36,13 +36,14 @@ Object.assign(table, {
 ;(0, eval)(injectSource(table))
 const tauri = globalThis.__TAURI__ ?? win.__TAURI__, { core: port } = tauri
 globalThis.__TAURI__ = tauri
-const real = port.invoke, back = { prefs: { order: [], shown: [], removed: [], rev: 1000 }, prefsDown: false, sent: [] }
+const real = port.invoke, back = { prefs: { order: [], shown: [], removed: [], rev: 1000 }, prefsDown: false, inboxDown: false, sent: [] }
 const home = pc('HOME', '家用機', [buddy(1, '小甲'), buddy(2, '小乙'), buddy(3, '小丙'), buddy(4, '阿封', { status: 'offline', archived: true })])
 const old = on => pc('OLD', '舊筆電', [buddy(9, '老王', on ? {} : { status: 'offline' })])
 const phone = on => ({ id: 'TEL', name: '我的手機', kind: 'phone', agents: [], asn: on ? [{ window_name: '我的手機', version: '0.4.19', status: 'online' }] : [] })
 let list = async () => ({ members: [home, old(true), phone(false)] })
 port.invoke = async (cmd, args) => {
   if (cmd === 'relay_list') return list()
+  if (cmd === 'relay_inbox' && back.inboxDown) throw new Error('network')
   if (cmd === 'auth_device_prefs_get') { if (back.prefsDown) throw new Error('HTTP 500'); return { prefs: structuredClone(back.prefs) } }
   if (cmd === 'auth_device_prefs_set') {
     back.sent.push(structuredClone(args.prefs.removed))
@@ -87,8 +88,17 @@ test('#8489 別台移除之後，手上的舊名單和早就在路上的名單�
   assert.deepEqual(prefs.devPrefs.deviceRemoved, ['OLD'])
   arrive(); await late; await rest()
   assert.deepEqual(prefs.devPrefs.deviceRemoved, ['OLD'], '移除之前就發出去的名單')
+  list = () => new Promise(r => { arrive = () => r({ members: [home, old(true), phone(false)] }) })
+  const older = core.refreshRoster()
   await read([home, old(false), phone(false)])
   assert.deepEqual([prefs.devPrefs.deviceRemoved, back.prefs.removed, back.sent], [['OLD'], ['OLD'], []])
+  prefs.devPrefs.deviceRemoved = []
+  await rest()
+  prefs.devPrefs.deviceRemoved = ['OLD']
+  await rest()
+  await read()
+  arrive(); await older; await rest()
+  assert.deepEqual(prefs.devPrefs.deviceRemoved, ['OLD'], '先問的名單比後問的晚到')
   await read([home, old(true), phone(false)])
   assert.deepEqual(prefs.devPrefs.deviceRemoved, [])
   await until(() => back.prefs.removed.length === 0, '後台也解除')
@@ -187,6 +197,7 @@ test('#8489 專案滿 300 個：名單、封存、群組都找不到的最舊那
   const listing = list
   await waits('名單讀不到', async () => { list = async () => { throw new Error('network') }; await core.refreshRoster() }, async () => { list = listing; await read() })
   await waits('名單讀不到但信收得到', async () => { list = async () => { throw new Error('network') }; await core.refreshRoster(); await core.pull('test') }, async () => { list = listing; await read() })
+  await waits('斷線', async () => { back.inboxDown = true; await core.pull('test') }, async () => { back.inboxDown = false; await core.pull('test') })
   await waits('後台回空的名單', () => read([]), async () => { list = listing; await read() })
   await waits('群組讀不到', async () => { roster.hub.st.err = true }, async () => { roster.hub.st.err = false })
   await waits('群組還沒讀', async () => { roster.hub.st.loaded = false }, async () => { roster.hub.st.loaded = true })
@@ -213,6 +224,11 @@ test('#8489 釘滿 50 個：選單沒有變灰，按了就讓最舊的不在名�
   buddyMenu.buddyMenuTogglePin()
   const ids = prefs.chatPins.value.pins.map(p => p.id)
   assert.deepEqual([ids.length, ids.includes(chat(3)), ids.includes(chat(1)), ids.includes(chat(1000)), ids.includes(chat(1001))], [MAX_PINS, true, true, true, false], '後台說封存的那位留著')
+  prefs.chatPins.value = pin([chat(1), ...gone(MAX_PINS - 1)])
+  await buddyMenu.openRoomMenu({ chatId: 'room:g1', name: '產品小組' }, { clientX: 0, clientY: 0 })
+  assert.equal(buddyMenu.roomPin.value.ok, true)
+  buddyMenu.roomMenuTogglePin()
+  assert.equal(prefs.isChatPinned('room:g1'), true)
   prefs.chatPins.value = pin(Array.from({ length: MAX_PINS }, (_, i) => chat(100 + i)))
   await read([{ ...home, agents: [...home.agents, ...Array.from({ length: MAX_PINS }, (_, i) => buddy(100 + i, `夥伴${i}`))] }, old(false), phone(false)])
   await buddyMenu.openBuddyMenu(target, { clientX: 0, clientY: 0 })
