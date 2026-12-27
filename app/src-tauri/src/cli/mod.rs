@@ -16,6 +16,7 @@ mod claude_usage_cmd;
 mod gemini_quota_cmd;
 pub(crate) mod env;
 mod forward_gate_cmd;
+mod respond_gate_cmd;
 mod photo;
 mod recv;
 mod card;
@@ -74,7 +75,7 @@ impl Io<'_> {
     }
 }
 
-pub const SUBCOMMANDS: [&str; 15] = ["send", "status", "recv", "room", "attach", "avatar", "secret", "usage", "inbox", "claude-quota", "claude-usage", "gemini-quota", "who", "site", "forward-gate"];
+pub const SUBCOMMANDS: [&str; 16] = ["send", "status", "recv", "room", "attach", "avatar", "secret", "usage", "inbox", "claude-quota", "claude-usage", "gemini-quota", "who", "site", "forward-gate", "respond-gate"];
 
 pub fn is_subcommand(args: &[String]) -> bool {
     args.first().map(|a| SUBCOMMANDS.contains(&a.as_str())).unwrap_or(false)
@@ -102,6 +103,7 @@ const TOP_USAGE: &str = "用法：
   asn-cli claude-usage --profile-shape   （除錯用：向帳號資料端點查一次，只印欄位結構；只有方案、計費類型等固定代碼欄位印值，email、uuid 一律不印）
   asn claude-quota --chain < 狀態列資料   （舊版的狀態列串接，只剩把輸入交給原本的狀態列；額度已改由 ASN 直接查詢）
   asn forward-gate --dir <worker 資料夾> < hook 輸入   （收發室 worker 的 PreToolUse hook：核對轉交對象，使用者不用自己呼叫）
+  asn respond-gate --dir <worker 資料夾> < hook 輸入   （自動回信的 Claude 動手前核對讀寫的位置，使用者不用自己呼叫）
   asn gemini-quota  < 狀態列資料   （ASN 開的 agy 視窗自動帶上：記下目前 Gemini 帳號的剩餘額度，印一行狀態）
 各子命令加 --help 看詳細說明。身分（節點、寄件視窗名）自動判定，不能自填。";
 
@@ -136,6 +138,7 @@ pub fn run(args: &[String], env: &Env, io: &mut Io) -> i32 {
             "who" => who::main(rest, env, io).await,
             "site" => site_cmd::main(rest, env, io).await,
             "forward-gate" => forward_gate_cmd::main(rest, env, io).await,
+            "respond-gate" => respond_gate_cmd::main(rest, env, io).await,
             // 無視窗版自己更新時，換檔前用它確認新的執行檔跑得起來、版本對（#2863）
             "--version" | "-V" => {
                 io.outln(&format!("asn-cli {}", env!("CARGO_PKG_VERSION")));

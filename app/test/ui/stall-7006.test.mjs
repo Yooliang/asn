@@ -34,11 +34,11 @@ test('#7006 停在等回答、登入、額度的畫面：照讀畫面回報，�
   for (const [code, state] of [['permission', 'waiting_user'], ['login', 'held'], ['usage_limit', 'held']]) assert.equal(stateOf(entry({ detail: labelOf(code) })).state, state, code)
 })
 
-test('#7006 只有 Claude 引擎回報的來源收這個時間：別的來源帶了也不採用', () => {
+test('#1917 每一家回報的最近進度時間都採用；說不出忙不忙的來源帶了也不算停滯', () => {
   const others = Object.keys(STATE_SOURCES).filter(k => STATE_SOURCES[k].engine !== 'claude' && STATE_SOURCES[k].tells.includes('busy'))
   assert.ok(others.length >= 4, others.join())
-  for (const state_source of others) assert.deepEqual(brief(stateOf(entry({ state_source }))), ['busy', null], state_source)
-  assert.deepEqual(brief(stateOf(entry({ state_source: undefined }))), ['unknown', null])
+  for (const state_source of others) assert.deepEqual(brief(stateOf(entry({ state_source }))), ['maybe_stuck', STALLED], state_source)
+  assert.equal(stateOf(entry({ state_source: undefined })).state, 'unknown')
 })
 
 const read = rel => fs.readFileSync(fileURLToPath(new URL(rel, import.meta.url)), 'utf8')

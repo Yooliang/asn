@@ -2,7 +2,7 @@
 
 七家：Claude、Codex、Gemini、Grok、Muse、DeepSeek、MiniMax。每一家要做齊哪些項目、每項收什麼交什麼、做不到時畫面怎麼講，都定在這裡，只有一份。
 
-- 定義：`shared/vendors/contract.json`，36 項，現在第 7 版。
+- 定義：`shared/vendors/contract.json`，36 項，現在第 10 版。
 - 每一家做到哪：`shared/vendors/<廠商>.json`，一家一個檔，各改各的，不會互相撞。
 - 經 pi、雲端代理共用的那些項目：`shared/vendors/routes/pi.json`、`shared/vendors/routes/cloud.json`，只寫一份。
 
@@ -13,7 +13,7 @@
 | 開法 | 是什麼 | 哪幾家 |
 |---|---|---|
 | `local` | 電腦上自己的程式 | 七家都有。Muse 是 Muse Code（指令 `muse`）、DeepSeek 是 DeepSeek Harness（`dsh`）、MiniMax 是 MiniMax Code（`mcode`） |
-| `pi` | 經 pi 這個殼 | Claude、Codex、Gemini（Google AI Ultra 或金鑰）、Grok、DeepSeek、MiniMax。Muse 可以走 `meta`（pi 0.86.1 起），還沒接 |
+| `pi` | 經 pi 這個殼 | 七家都有。Gemini 用 Google AI Ultra 或金鑰，Muse 用 `meta`（pi 0.86.1 起，帳號或金鑰） |
 | `cloud` | 跑在雲端，用公開範本接進來 | Claude、Codex、Grok；Muse 用它自己的外掛（`own`） |
 
 pi 和雲端範本不算廠商。但換班、詳情、重開後自己回來這類，各家經 pi 走的是同一支程式，做一次全部都有。所以 `contract.json` 每一項有 `sharedOn`：
@@ -32,7 +32,7 @@ pi 和雲端範本不算廠商。但換班、詳情、重開後自己回來這�
 
 | `op` | 送到電腦的操作名稱（要經後台的才有）。`contract.json` 的 `opsPending` 是定好名字、但後台和電腦還不收的；接上之後從那裡拿掉，測試會擋漏拿 |
 
-狀態六種：`done` 能用、`partial` 部分能用、`ready` 寫好了還沒進主線、`todo` 還沒做、`cannot` 這一家做不到、`na` 這種開法用不到。除了 `done`，都要寫 `why`。
+狀態六種：`done` 能用、`partial` 部分能用、`ready` 寫好了還用不到（在另一張還沒合的 PR，或入口先關著等真機試）、`todo` 還沒做、`cannot` 這一家做不到、`na` 這種開法用不到。除了 `done`，都要寫 `why`。
 
 ## Claude 收發信是另一條
 
@@ -52,7 +52,17 @@ pi 和雲端範本不算廠商。但換班、詳情、重開後自己回來這�
 
 ## 自己的程式和 pi 都裝了，開新夥伴用哪一種
 
-只有 DeepSeek、MiniMax 會碰到。畫面照舊一家一列，不給使用者選開法。由上往下，第一個符合的就用：
+畫面照舊一家一列，不給使用者選開法。原則是**大家現在用的那一種優先，新接的當備用**，不能悄悄換掉扣誰的錢。所以兩組順序不一樣：
+
+| | 先用 | 備用 | 為什麼 |
+|---|---|---|---|
+| Claude、Codex、Grok | 自己的程式 | 不自動換 | 照舊 |
+| Gemini、Muse | 自己的程式 | 沒裝才經 pi | 經 pi 是這次新接的，沒有人在靠它。Gemini 經 pi 只有 AI Ultra 能登入，不然就是金鑰另外計費；Muse 經 pi 也可能是金鑰另外計費 |
+| DeepSeek、MiniMax | 經 pi | pi 用不了才用自己的程式 | 現在的人都是經 pi 在用，自己的程式是這次新接的 |
+
+Gemini、Muse 裝了自己的程式但沒登入時，標「尚未登入」並帶去登入，不自動改走 pi。判斷用 `pi-models.mjs` 的 `piStandIn`，開的時候要寫出用的是訂閱還是另外計費的金鑰。
+
+DeepSeek、MiniMax 由上往下，第一個符合的就用：
 
 | 順序 | 那台電腦的情況 | 開法 |
 |---|---|---|
@@ -64,10 +74,19 @@ pi 和雲端範本不算廠商。但換班、詳情、重開後自己回來這�
 
 - 自己的程式要在狀態表的 `open` 寫好了，第 2～4 列才算數；還沒寫好之前一律經 pi。
 - 別台電腦照那台回報的判斷。舊版沒回報自己的程式，就當沒裝。
+- 回報的欄位：啟動摘要裡，自己程式那個開法多一個 `login`，值是 `in`、`out`、`unknown`；沒帶就當 `unknown`。後台和資料庫已經收得下，不用新的資料庫檔。
+- 電腦端由 `LaunchEnv` 的 `own_logins` 交出「啟動設定代號、登入狀態」，各家在那裡加自己的一筆，要用快取，不能讓名單回報等它。畫面讀 `remote-launch-models.mjs` 的 `ownProgramOf`。它認的是啟動設定的代號，不是 `engine`：背景程式回報的 `engine` 是驅動名（多半是 `acp`），拿來認會永遠當成沒裝。
+
+| | 工具代號 | 啟動設定代號 | 開法 | 名單上的引擎 |
+|---|---|---|---|---|
+| DeepSeek | `dsh` | `deepseek` | 背景 | `deepseek` |
+| MiniMax | `mcode` | `minimax` | 背景 | `minimax` |
+
+- 選單上自己的程式和經 pi 併成同一列，一家只出現一次。
 - 只管開新的。已經有的夥伴叫回來、換班，都用它原本那一種。
 - 寫成一支共用的判斷，放在 `app/ui/lib/launch/auto-run.mjs`，手機、電腦、網頁同一份；DeepSeek 那條寫，MiniMax 直接用。上表每一列都要有測試。
 
-為什麼先 pi：
+DeepSeek、MiniMax 為什麼先 pi：
 
 - #2354（擁有者 2026-11-26 要拿掉「運行」選項）的表寫明 DeepSeek、MiniMax 經 pi 開在 ASN 終端，比 #931 晚，也直接講這兩家。
 - #931 在 2026-11-07 記下的決定是「預設改為 asn終端（原生 cli）」。「終端、背景、pi」這個順序是程式裡照它寫的，單上沒有這樣一句；當時也還不知道這兩家有自己的程式。
@@ -77,7 +96,7 @@ pi 和雲端範本不算廠商。但換班、詳情、重開後自己回來這�
 
 ## 走 ACP 的共用能力
 
-Gemini、Grok、DeepSeek、MiniMax 都走同一個 ACP 引擎。下面三件做在共用的檔裡，看程式自己宣告會什麼來決定，不看是哪一家，各家不要另補一份：
+Gemini、Grok、Muse、DeepSeek、MiniMax 都走同一個 ACP 引擎。下面三件做在共用的檔裡，看程式自己宣告會什麼來決定，不看是哪一家，各家不要另補一份：
 
 | 能力 | 怎麼決定 | 誰寫 |
 |---|---|---|
@@ -91,20 +110,57 @@ Gemini、Grok、DeepSeek、MiniMax 都走同一個 ACP 引擎。下面三件做�
 - Gemini、Grok 原本的行為不能變，兩條都要留著現有的測試。
 - 依據是 ACP 官方的 session setup 與 session config options 兩頁。各家程式真的宣告了什麼，要拿實際回應當測試資料。
 
+## 設成都不用問時：`folder-limit`
+
+ASN 開背景夥伴時答應兩件事：寫檔不超出指派的工作資料夾，放密碼的地方不讓讀。這要程式動手前先問 ASN 才擋得住。使用者自己把那個程式設成「都不用問」，它就不問了，限制等於沒有。第十二路用真的 `mcode` 0.9.2 確認過會這樣。
+
+**一定要做到的：**
+
+1. 開新的、接回舊的、接手，都要先看它現在是不是會問，再送第一封信。不會問就在這一段對話改成會問，不動使用者存的設定。
+2. 改完看它回的值，不是「會問」就不讓它開始，寄件人收到原因。不照送出去的算成功。
+3. 已經知道有這個設定的廠牌，回應裡找不到那一項，也當成不會問，不能放行。程式改版換了名字時才不會悄悄失效。
+4. 換型號、接回之後，回應裡又帶了這個設定，就再看一次。跑到一半收到設定改成不問的通知，就停掉這一輪。
+5. 程式不回報這個設定的，用啟動參數或環境變數蓋過使用者的設定，而且要用真的程式確認蓋得過。
+
+共用的一份是 `acp/asks.rs` 的 `keep_asking`，第十二路寫的。別家要接時，在那裡加自己的一列「看哪一個設定、哪個值才是會問」，不另寫一支。現在那一份碰到找不到設定會放行，第 3 點由第十二路補上。
+
+**不在這條限制裡：**執行指令、上網本來就放行，所以它用指令還是寫得到別的資料夾。說明和畫面都不能寫成「完全出不去」。
+
+**怎麼測，兩種都要：**
+
+| | 做法 | 要看到 |
+|---|---|---|
+| 假的程式 | 回應拿真的程式錄下來的改，跑四種：設成不問、改不回來、找不到那個設定、本來就會問 | 改成會問才開始；改不回來和找不到都不開始，寄件人收到原因；本來會問的照常 |
+| 真的程式 | 用暫時的家目錄，把它的設定檔寫成都不用問，接假模型，叫它用寫檔工具寫到工作資料夾外 | 那個檔沒有出現，ASN 記了一次拒絕。要先確認拿掉保護時檔真的會出現，測試才算數。版本寫在測試資料裡 |
+
+**狀態怎麼寫：**
+
+| 狀態 | 什麼時候 |
+|---|---|
+| `done` | 兩種都測過，動手前就擋下 |
+| `partial` | 只測過假的程式，或要做了才發現、只能停掉那一輪。`why` 寫明是哪一種 |
+| `cannot` | 擋不住。`why` 寫原因，開之前畫面要先講明 |
+| `todo` | 還沒查，不能猜 |
+
+- `done`、`partial` 要在 `proof` 寫「測試檔#測試名稱」，少了測試會紅。
+- Gemini 是看到步驟才停，寫的那一下可能已經成了，最多寫 `partial`。
+- Codex 的視窗和經 pi 的寫 `na`：ASN 沒有替它們設資料夾限制。Codex 靠自己的沙盒，pi 寫得到哪裡看電腦帳號的權限。
+- Claude 寫 `partial`：自動回信時會核對讀寫的位置（`bridge/worker/respond_gate.rs`），視窗照電腦帳號的權限。
+
 ## Muse：電腦上的和雲端的怎麼分
 
 Muse 有兩種，用引擎名分，不靠猜：
 
 | | 引擎名 | 狀態來源 | 帳號怎麼算 |
 |---|---|---|---|
-| 電腦上的 Muse Code | `muse-code` | `muse-serve`（接上時加進 `STATE_SOURCES`） | 那台自己回報在用的 Muse 帳號才算 |
+| 電腦上的 Muse Code | `muse-code` | `acp-worker`，跟其他背景夥伴共用 | 那台自己回報在用的 Muse 帳號才算 |
 | 雲端的 Muse | `muse` | `muse-heartbeat` | 照舊：有回報照回報，只有一個帳號就算那一個 |
 
 - 名單條目、啟動設定的 `engine` 都寫 `muse-code`；啟動設定的代號和工具目錄的代號用 `muse`。
 - 要知道「是哪一家」，用 `app/ui/lib/partner/partner-vendor.mjs` 的 `vendorOfEngine`，兩種都回 `muse`。圖示、名單分組、設備頁已經走這支。
 - 不把雲端那個帳號算給電腦上的，因為兩邊的登入分開，額度是不是同一份還沒查到。
-- 官方說明（dev.meta.ai/docs/muse-code）寫了：Windows、Mac、Linux 都能跑；`muse exec` 做完一件就結束；`muse serve` 是有版本的連線協定，`muse schema` 印出格式；登入用瀏覽器或金鑰。做成背景夥伴接 `muse serve`，實作 `Engine`，不要讀畫面。
-- 還要接的地方：程序掃描（`procscan.rs`）、寄件人與失敗通知裡的引擎名（`mail.rs`、`fail_notice.rs`）、`partnerEngine`、`remote_allowed`、工具目錄、`auto-run.mjs`。做好一項就把 `muse.json` 的 `local` 改掉，測試會拿選單、安裝、遠端開、選型號來對。
+- 官方說明（dev.meta.ai/docs/muse-code）寫了：Windows、Mac、Linux 都能跑；`muse exec` 做完一件就結束；`muse serve` 是有版本的連線協定，`muse schema` 印出格式；登入用瀏覽器或金鑰。實際接的是 `muse acp`，走共用的 ACP 引擎，不讀畫面。額度要另外接 `muse serve` 那套才有數字，還沒做。
+- 換型號要核對真的套上了：沒套上就不寫那個型號。這條規則看程式有沒有回報現用的型號，不看是不是 Muse。
 
 ## 經 pi 時算哪一家
 
@@ -115,14 +171,27 @@ Muse 有兩種，用引擎名分，不靠猜：
 | pi 的提供者 | 算哪一家 |
 |---|---|
 | `openai-codex` | Codex |
-| `xai` | Grok |
 | `deepseek` | DeepSeek |
 | `minimax`、`minimax-cn`（中國版） | MiniMax |
 | `anthropic` | 不算。pi 自己寫明：用 Claude 訂閱登入時扣的是加購用量，不是方案額度。算進去會把還能用的夥伴講成額度用完 |
-| `google-ai-ultra`、`meta` | 不算。`google-ai-ultra` 用的是 pi 專用的每月額度，跟 Gemini 自己的程式分開；`meta` 是不是同一份額度還沒查到 |
+| `xai` | 先不算。用帳號登入扣訂閱，用金鑰不扣，只看提供者分不出來。做法見下面的 `authType` |
+| `google-ai-ultra` | 不算。用的是 pi 專用的每月額度，跟 Gemini 自己的程式分開 |
+| `meta` | 不算。帳號登入用 Muse 訂閱，金鑰另外計費；就算是帳號登入，也還沒查到跟 Muse Code 是不是同一份額度 |
 | 其他（`openai`、`google`、`openrouter`…） | 都不算，可能是金鑰也可能是訂閱，不猜 |
 
 Claude 那一列的依據：npm 套件 `@earendil-works/pi-coding-agent` 1.12.0 的 `dist/modes/interactive/interactive-mode.js`，常數 `ANTHROPIC_SUBSCRIPTION_AUTH_WARNING`（第 173 行）。提供者是 `anthropic`、而且是用訂閱登入時，`maybeWarnAboutAnthropicSubscriptionAuth` 會顯示它，原文寫「draws from extra usage and is billed per token, not your Claude plan limits」。用金鑰的本來就不是方案額度。這是 pi 的說法，沒有拿真的帳號對過扣款。
+
+**分得出是帳號還是金鑰（`authType`）：**做成一份，哪一家都能用，分兩半：
+
+| | 內容 | 誰 |
+|---|---|---|
+| 讀 | `pi auth check --provider <提供者> --json` 的 `authType`。電腦端 `launch/pi_models.rs` 的 `auth_type_of`，查提供者狀態的那一列多帶 `auth`；畫面用 `pi-models.mjs` 的 `providerAuth` | Muse 那條已經寫好，不要再寫一份 |
+| 帶到夥伴身上 | 名單上經 pi 的夥伴多一個欄位 `pi_auth`，後台存下並帶回，別台也看得到 | Grok 那條，資料庫檔用 `20261228130000_partner_pi_auth.sql` |
+
+- 值是 `oauth`（帳號）或 `api_key`（金鑰）；兩種都有時 pi 先用帳號，照它回的寫。問不到就不帶，不猜。
+- 不帶 `--credentials`，不讀憑證檔。
+- 算帳號時，`accountVendorOf` 和後台 `partner_account` 一起改：`xai` 而且 `pi_auth` 是 `oauth` 才算 Grok。`meta` 有了 `pi_auth` 也先不算，只拿來在別台寫明是訂閱還是另外計費。案例加進 `partner-account.json`。
+- 「xai 用帳號登入就扣訂閱」是 pi 文件的說法，有一個外部的反例，沒有真的對過。接的時候能用真帳號對一次最好；對不了就在 `why` 照實寫。
 
 pi 自己另外登入，看不出登入的是哪個帳號。所以這一家只有一個帳號、而且那台對得到它時才算；有兩個以上就不算。要更準，得由 pi 回報登入的帳號。
 
@@ -219,7 +288,9 @@ Claude 的接手（`takeover.rs`）有自己的登記檔可以對，不走這一
 
 忙、閒、等回答、額度用完，由 `app/ui/lib/partner/partner-state.mjs` 的 `STATE_SOURCES` 決定哪個來源說了算。Muse 現在三種都認：忙閒、等回答、額度用完（`status` 送 `quota`）。
 
-最近進度時間 `progress_at` 要等 #7107、#7101 進主線。進了之後，Muse 用同一個欄位名送，那兩張只收 Claude 的那一行要一起放寬。
+最近進度時間的欄位叫 `progress_at`，後台要等 #7107、#7101 進主線才收。畫面這邊只有一份：`rosterEntryReport` 看到這個欄位就用，不分是哪一家，不另列名單。Claude、Codex、MiniMax 三條各寫了一份只認自己的，合併時都改用這一份。#7101 的 `stall-7006` 有一支測試寫「只有 Claude 引擎回報的來源收這個時間」，跟這一份一起進時要把那支改掉；在分支上已經併了 #7101 的（Claude、Muse 兩條）由那條自己改。電腦端只在忙碌而且超過十分鐘沒進展時送。
+
+pi 三種都認：忙閒、等你回答（`waiting`）、要登入或額度用完（`held`）。
 
 ## 資料庫檔與部署先後
 
@@ -250,7 +321,7 @@ Claude 的接手（`takeover.rs`）有自己的登記檔可以對，不走這一
 ## 規矩
 
 1. 定義只有一份。不夠用時回報給共用接口這條線改，各家不自己加欄位、不另寫一份。
-2. 程式做好了，同一次改動把自己那個檔的狀態改掉。程式和狀態在同一條分支上，就直接寫 `done`，合進去才對得上；`ready` 只用在程式在另一張還沒合的 PR。寫好但沒真的試過的，`why` 要說沒試過什麼；整個開法都沒真的接過（例如 Gemini 的雲端），在那個開法加一行 `note` 說明。改名、關閉、切換模型、換班、詳情、叫回來、安裝、遠端開、選型號，測試會拿表和程式對，只改一邊會紅。
+2. 程式做好了，同一次改動把自己那個檔的狀態改掉。程式和狀態在同一條分支上，就直接寫 `done`，合進去才對得上；`ready` 只用在程式在另一條分支、另一張還沒合的 PR，或入口先關著等真機試；`why` 寫清楚是哪一種。寫好但沒真的試過的，`why` 要說沒試過什麼；整個開法都沒真的接過（例如 Gemini 的雲端），在那個開法加一行 `note` 說明。改名、關閉、切換模型、換班、詳情、叫回來、安裝、遠端開、選型號，測試會拿表和程式對，只改一邊會紅。
 3. 切換模型和思考強度的畫面由 #7027 起那一串處理，各家不要動。
 4. 沒在真機試過的，`why` 或說明裡照實寫。
 

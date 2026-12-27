@@ -28,9 +28,10 @@ test('#1917 少寫一項、狀態亂寫、沒寫原因、多一家或少一家�
     [d => { d.vendors.gemini.routes.local.items.dance = { status: 'done' } }, /沒定義的項目「dance」/],
     [d => { delete d.vendors.minimax }, /對不上/],
     [d => { delete d.vendors.muse.routes.pi }, /muse\.json 的 pi 沒寫/],
-    [d => { d.vendors.muse.routes.pi.why = '' }, /muse\.json 的 pi 不支援，要寫 why/],
+    [d => { d.vendors.muse.routes.pi = { supported: false, why: '' } }, /muse\.json 的 pi 不支援，要寫 why/],
     [d => { d.vendors.deepseek.routes.local.items.terminal = { status: 'done' } }, /deepseek\.json 的 local 沒有終端畫面，「terminal」要寫 na/],
     [d => { d.vendors.deepseek.routes.local.items.answer = { status: 'na', why: '沒有畫面' } }, /「answer」沒有終端畫面也做得到，不能寫 na/],
+    [d => { d.vendors.deepseek.routes.local.items['folder-limit'] = { status: 'na', why: '沒有畫面' } }, /「folder-limit」沒有終端畫面也做得到，不能寫 na/],
     [d => { delete d.shared.pi.items.handover }, /routes\/pi\.json 少了「handover」/],
   ]
   for (const [spoil, want] of broken) {
@@ -38,6 +39,21 @@ test('#1917 少寫一項、狀態亂寫、沒寫原因、多一家或少一家�
     spoil(d)
     assert.match(checkContract(d).join('\n'), want)
   }
+})
+
+test('#1917 設成都不用問時擋不擋得住：寫好了或部分能用，都要指得到那支測試', () => {
+  const told = cap => {
+    const d = copy()
+    d.vendors.grok.routes.local.items['folder-limit'] = cap
+    return checkContract(d).join('\n')
+  }
+  const real = 'app/test/ui/vendor-contract-1917.test.mjs#設成都不用問時擋不擋得住'
+  assert.match(told({ status: 'done' }), /grok\.json 的 local 的「folder-limit」要在 proof 寫/)
+  assert.match(told({ status: 'partial', why: '事後才發現' }), /要在 proof 寫/)
+  assert.match(told({ status: 'done', proof: 'app/test/ui/no-such.test.mjs#x' }), /proof 找不到檔案/)
+  assert.match(told({ status: 'done', proof: 'app/test/ui/partner-state-4485.test.mjs#沒有這一支' }), /裡沒有「沒有這一支」/)
+  assert.equal(told({ status: 'done', proof: real }), '')
+  assert.equal(told({ status: 'cannot', why: '它不問，也改不回來' }), '')
 })
 
 test('#1917 經 pi 和雲端共用的項目只准寫一份：各家自己的檔再寫一次會被擋，各家不同的也不准寫進共用檔', () => {
@@ -71,9 +87,13 @@ test('#1917 表上寫的要和夥伴選單真的按得動的一樣：改名、�
 })
 
 test('#1917 表上寫的要和「叫回來」真的收的引擎一樣', () => {
-  for (const [vendor, route, engine] of [['claude', 'local', 'claude'], ['codex', 'local', 'codex'], ['muse', 'local', MUSE_CODE_ENGINE], ['deepseek', 'pi', 'pi']]) {
+  for (const [vendor, route, engine] of [['claude', 'local', 'claude'], ['codex', 'local', 'codex'], ['deepseek', 'pi', 'pi']]) {
     assert.equal(WAKE_ENGINES.includes(engine), works(vendor, route, 'resume'), engine)
     assert.equal(can(engine, 'resume'), works(vendor, route, 'resume'), engine)
+  }
+  for (const [vendor, engine] of [['gemini', 'gemini'], ['grok', 'grok'], ['muse', MUSE_CODE_ENGINE]]) {
+    const reopen = menuItems({ ...partner(engine), status: 'stopped' }, ctx).find(i => i.key === 'restart')
+    assert.equal(reopen?.ok, works(vendor, 'local', 'resume'), engine)
   }
 })
 

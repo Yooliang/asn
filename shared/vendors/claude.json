@@ -30,6 +30,11 @@
         "pick-model": {
           "status": "done"
         },
+        "folder-limit": {
+          "status": "partial",
+          "why": "自動回信時動手前先核對讀寫的位置；視窗照電腦帳號的權限",
+          "proof": "app/src-tauri/src/bridge/worker/respond_real_tests.rs#_1917_真的_claude_動手前核對讀寫的位置"
+        },
         "mail-in": {
           "status": "done"
         },

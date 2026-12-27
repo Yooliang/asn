@@ -30,7 +30,7 @@ export const STATE_SOURCES = Object.freeze({
   'claude-screen': Object.freeze({ engine: 'claude', via: SCREEN_VIA, tells: Object.freeze(['waiting', 'held']) }),
   'codex-app-server': Object.freeze({ engine: 'codex', via: ENGINE_VIA, tells: Object.freeze(['busy', 'held']) }),
   'grok-screen': Object.freeze({ engine: 'grok', via: SCREEN_VIA, tells: Object.freeze(['busy', 'waiting']) }),
-  'pi-registry': Object.freeze({ engine: 'pi', via: ENGINE_VIA, tells: Object.freeze(['busy']) }),
+  'pi-registry': Object.freeze({ engine: 'pi', via: ENGINE_VIA, tells: Object.freeze(['busy', 'waiting', 'held']) }),
   'pi-screen': Object.freeze({ engine: 'pi', via: SCREEN_VIA, tells: Object.freeze(['waiting']) }),
   'acp-worker': Object.freeze({ engine: 'acp', via: ENGINE_VIA, tells: Object.freeze(['busy', 'waiting', 'held']) }),
   'muse-heartbeat': Object.freeze({ engine: 'muse', via: ENGINE_VIA, tells: Object.freeze(['busy', 'waiting', 'held']) }),
@@ -75,14 +75,14 @@ const CLAUDE_SCREEN = 'claude-screen'
 
 const screenStatusOfDetail = detail => (typeof detail === 'string' ? STUCK_SCREENS.find(s => s.label === detail.trim())?.status ?? null : null)
 
-const isClaudeEngineSource = source => own(STATE_SOURCES, source) && STATE_SOURCES[source].engine === STATE_SOURCES[CLAUDE_SCREEN].engine && STATE_SOURCES[source].via === ENGINE_VIA
+const readsClaudeScreen = source => own(STATE_SOURCES, source) && STATE_SOURCES[source].engine === STATE_SOURCES[CLAUDE_SCREEN].engine && STATE_SOURCES[source].via === ENGINE_VIA
 
 function claudeScreenReport(entry) {
-  if (!isClaudeEngineSource(entry?.state_source)) return null
+  if (!readsClaudeScreen(entry?.state_source)) return null
   const status = screenStatusOfDetail(entry.detail)
   return status ? { source: CLAUDE_SCREEN, status } : null
 }
 
-const progressReport = entry => (isClaudeEngineSource(entry?.state_source) && Number.isFinite(entry.progress_at) ? { lastProgressAt: entry.progress_at } : null)
+const progressReport = entry => (Number.isFinite(entry?.progress_at) ? { lastProgressAt: entry.progress_at } : null)
 
 export const rosterEntryReport = (entry, online) => ({ partnerId: entry?.partner_id, source: entry?.state_source, online, status: entry?.status, ...progressReport(entry), ...claudeScreenReport(entry) })

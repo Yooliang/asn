@@ -632,11 +632,17 @@ async fn supervise(spec: WorkerSpec, sh: Arc<Shared>, line_tx: mpsc::UnboundedSe
     while !sh.stop.load(Ordering::SeqCst) {
         let settings = spec.work_dir.join("mailbox-settings.json");
         let cwd = spec.work_dir.join("cwd");
-        let gate = if spec.respond.is_none() { gate_command(&spec.work_dir) } else { None };
-        let prep = std::fs::create_dir_all(&cwd).and_then(|_| std::fs::write(&settings, worker_settings(gate.as_deref())));
+        let body = match &spec.respond {
+            None => Some(worker_settings(gate_command(&spec.work_dir).as_deref())),
+            Some(_) => respond_gate::command(&spec.work_dir).map(|c| respond_gate::settings(&c)),
+        };
+        let prep = std::fs::create_dir_all(&cwd).and_then(|_| body.as_ref().map_or(Ok(()), |b| std::fs::write(&settings, b)));
         let mut child = None;
         if let Err(e) = prep {
             log(format!("mailbox worker prepare failed: {e}"));
+        } else if body.is_none() {
+            log("auto-reply worker not started: asn-cli not found, file access cannot be checked".into());
+            tell(&line_tx, WorkerLine::CannotStart(CannotStart::Unchecked));
         } else {
             let mut args = build_args(&spec, &settings);
             if spec.respond.is_none() && start::here_refuses_skip() {
@@ -763,11 +769,14 @@ mod to_exact_tests;
 mod together_tests;
 #[cfg(all(test, target_os = "linux"))]
 mod group_tests;
+#[cfg(all(test, target_os = "linux"))]
+mod respond_real_tests;
 
 mod prompts;
 mod tried;
 mod events;
 mod start;
+pub mod respond_gate;
 pub use self::start::CannotStart;
 #[allow(unused_imports)]
 use self::events::{cross_session_batch, cross_session_notice, is_limit_text, quota_of_info};

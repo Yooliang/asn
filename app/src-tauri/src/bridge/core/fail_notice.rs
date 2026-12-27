@@ -15,16 +15,18 @@ const WORKER_FAIL_WARN_EVERY: u32 = 10;
 const SPENT: Option<&str> = Some("額度用完了");
 pub(in crate::bridge) const EXTRA_SPENT: &str = "加購用量用完了";
 
+const EXTRA: Option<&str> = Some("加購用量用完了（Claude 經 pi 扣的是加購用量，不是方案額度，要到 Claude 網站的用量設定加購才能繼續）");
+
+fn spent_words(reason: Option<&'static str>) -> Option<&'static str> {
+    if reason == SPENT { Some("額度用完了（或被限流）") } else { reason.filter(|_| reason == EXTRA) }
+}
+
 pub(super) fn spent_text(why: &str) -> &'static str {
-    if why.contains(EXTRA_SPENT) {
-        "加購用量用完了（Claude 經 pi 扣的是加購用量，不是方案額度，要到 Claude 網站的用量設定加購才能繼續）"
-    } else {
-        "額度用完了（或被限流）"
-    }
+    spent_words(room_fail_reason(why)).unwrap_or("額度用完了（或被限流）")
 }
 
 pub(super) fn quota_spent(why: &str) -> bool {
-    room_fail_reason(why) == SPENT
+    spent_words(room_fail_reason(why)).is_some()
 }
 
 fn unfinished(why: &str) -> Option<&'static str> {
@@ -36,7 +38,9 @@ fn room_fail_reason(why: &str) -> Option<&'static str> {
     let has = |k: &str| why.contains(k) || w.contains(k);
     if has("需要登入") || has("登入失效") {
         Some("需要重新登入")
-    } else if (has("額度用完了") && !has(RECEIVED)) || has(EXTRA_SPENT) || Core::is_payment_error(why) {
+    } else if has(EXTRA_SPENT) {
+        EXTRA
+    } else if (has("額度用完了") && !has(RECEIVED)) || Core::is_payment_error(why) {
         SPENT
     } else if has("超過整輪上限") {
         Some("處理超過整輪上限，已中止")
@@ -89,8 +93,8 @@ fn room_notice_text(seq: u64, shown: &DisplayName, skipped: u32, timed_out: bool
     if why == ELEVATED_WHY {
         return format!("{ROOM_NOTICE_HEAD}{seq} 轉交給 {name} 沒有成功：{why}{more}");
     }
-    if room_fail_reason(why) == SPENT && !reply_blocked && !timed_out {
-        return format!("{ROOM_NOTICE_HEAD}{seq} {name} 的{}，這則可能沒做完，先看一下再重新點名。{more}", spent_text(why));
+    if let Some(spent) = spent_words(room_fail_reason(why)).filter(|_| !reply_blocked && !timed_out) {
+        return format!("{ROOM_NOTICE_HEAD}{seq} {name} 的{spent}，這則可能沒做完，先看一下再重新點名。{more}");
     }
     if !reply_blocked && !timed_out {
         if let Some(code) = upstream_5xx(why) {
