@@ -1,5 +1,5 @@
 import { KIND_BADGE, givenLabel, isAiMember, safeLabel, shownLabel } from '../rooms/groups.mjs'
-import { mentionRe } from './mention-match.mjs'
+import { mentionRe, nameEnds } from './mention-match.mjs'
 import { normalizeSearchQuery } from './search.mjs'
 import { esc } from './text.mjs'
 
@@ -32,7 +32,7 @@ const insideName = (t, at, c, targets) => {
   }
   return at
 }
-const insideDone = (rest, typed, targets) => (Array.isArray(targets) ? targets : []).some(({ label }) => label.length > typed && rest.toLowerCase().startsWith(label.toLowerCase()) && /^(?:$|[\s，。、！？,.!?：:])/.test(rest.slice(label.length)))
+const insideDone = (rest, typed, targets) => (Array.isArray(targets) ? targets : []).some(({ label }) => label.length > typed && rest.toLowerCase().startsWith(label.toLowerCase()) && nameEnds(rest.slice(label.length)))
 export function mentionQuery(text, caret, targets = []) {
   const t = String(text ?? '')
   const c = Number.isInteger(caret) ? Math.min(Math.max(caret, 0), t.length) : t.length

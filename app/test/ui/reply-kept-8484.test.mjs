@@ -26,7 +26,7 @@ const settle = async m => { for (let i = 0; i < 12; i++) { await new Promise(r =
 async function liff(t) {
   const posts = [], wait = {}
   const call = async (cmd, args) => {
-    if (cmd === 'relay_rooms') return { rooms: [G, H].map(id => ({ id, name: id === G ? '客戶群' : '別的群', last_seq: 3, mine: [{ member: '~u:u1', unread: 0 }], members: [me, ai] })), left_rooms: [] }
+    if (cmd === 'relay_rooms') return { rooms: [G, H].map(id => ({ id, name: id === G ? '客戶群' : '別的群', last_seq: 3, mine: wait.nobody ? [] : [{ member: '~u:u1', unread: 0 }], members: [me, ai] })), left_rooms: [] }
     if (cmd === 'relay_room_read') { await wait.read; return { messages: [1, 2, 3].filter(s => s > args.since).map(line), last_seq: 3 } }
     if (/room_post/.test(cmd)) { posts.push(args.body); return { seq: 4 } }
     return {}
@@ -86,6 +86,14 @@ test('#8484 LINE 入口：群組讀得慢，退回清單再點進去照樣轉圈
   assert.deepEqual([p.app.state.chat, !!p.pane()], ['busy', false])
   go(); await settle(p.m)
   assert.deepEqual([p.app.state.chat, p.pane()?.props.log.length], ['ready', 3])
+})
+
+test('#8484 LINE 入口：群組裡沒有自己的身分，寫出原因，不會一直轉圈或變成空白', async t => {
+  const p = await liff(t)
+  p.wait.nobody = true
+  await p.go({ kind: 'room', id: G })
+  assert.equal(p.app.state.chat, 'unreadable')
+  assert.match(p.app.state.chatText, /沒有你的身分/)
 })
 
 const quote = { author: '財務（阿華）', excerpt: '第 2 則', shown: '第 2 則', seq: 2, index: 1, mention: '財務（阿華）' }
@@ -166,6 +174,10 @@ test('#8484 游標點在打好的 @ 名字中間：不跳選單，Enter 照樣�
   const text = '@財務（阿華） 請看這份'
   assert.deepEqual(await at(text, 2), [false, text, ''])
   assert.deepEqual(await at('請 @財務（阿華）', 4), [false, '請 @財務（阿華）', ''])
+  for (const end of ['」請看', '、請看', '；請看', '）請看', '…', '/明天', '-草稿']) {
+    const text = `@財務（阿華）${end}`
+    assert.deepEqual(await at(text, 2), end === '-草稿' ? [true, null, '@財務（阿華） ' + text.slice(2)] : [false, text, ''], end)
+  }
   assert.deepEqual(await at('@財', 2), [true, null, '@財務（阿華） '])
   assert.deepEqual((await at('@財 請看', 2)).slice(0, 2), [true, null])
 })
