@@ -81,9 +81,9 @@ import { TERM_SERVER_MISSING_NOTE, termServerWhyLine, keyProtectionNote, termFet
 
 export const SETTING_OPS = [
   'quota-refresh','quota-mm-add', 'quota-mm-remove', 'quota-share', 'quota-unshare', 'quota-copy', 'quota-close', 'quota-cancel',
-  'notify', 'push', 'browser-notify', 'now-playing', 'me-status','me-psm', 'avatar-style', 'skin', 'frame', 'uiScale', 'mode', 'dpMode', 'toolbar', 'bubble', 'tabDim', 'groupDim', 'groupOrder', 'sortBy',
+  'notify', 'push', 'browser-notify', 'now-playing', 'me-status','me-psm', 'avatar-style', 'skin', 'frame', 'uiScale', 'mode', 'dpMode', 'toolbar', 'bubble', 'tabDim', 'groupDim', 'groupOrder', 'projectOrder', 'sortBy',
   'voice-save', 'voice-install', 'voice-preview', 'voice-mic-settings', 'acct-allow-switch', 'relogin-ask', 'relogin-yes', 'relogin-no', 'relogin-close', 'install-yes', 'install-no', 'install-close', 'install-cancel', 'install-terminal', 'row-switch', 'device-move', 'device-reorder', 'device-show', 'device-remove', 'device-restore', 'roster-refresh',
-  'closeTo', 'autostart', 'guard', 'guard-resume', 'open-link', 'open-guide', 'open-update', 'open-setting', 'launch-remote-control', 'bridge-launch', 'bridge-auto-resume', 'bridge-compact', 'bridge-compact-n', 'bridge-compact-quota', 'tm-handover', 'known-forget', 'known-restore', 'known-refresh', 'device-rename', 'device-rename-clear', 'replace-pick', 'replace-do', 'replace-keep', 'replace-clear', 'known-login-ok', 'bridge-term-server', 'bridge-term-fetch-retry', 'bridge-screen-watch', 'bridge-perm-phone', 'bridge-mobile-view', 'bridge-unaddressed', 'bridge-takeover', 'bridge-takeover-yes', 'bridge-takeover-no', 'autoCheck', 'check-update', 'open-play', 'releases-retry', 'usage-refresh', 'launch-max', 'launch-cwd-add', 'launch-cwd-remove', 'launch-cwd-suggest', 'launch-recheck', 'launch-install-ask', 'launch-install-yes', 'launch-install-no', 'pi-setup-ask', 'pi-setup-install', 'pi-setup-cancel', 'pi-setup-remove', 'avatar-remove', 'pi-login', 'mod-install', 'open-ui-log', 'tm-open', 'tm-close', 'tm-ask', 'tm-cancel', 'tm-confirm', 'tm-wake', 'tm-adopt', 'tm-view', 'tm-restart-ask', 'tm-restart-cancel', 'tm-restart-confirm',
+  'closeTo', 'autostart', 'guard', 'guard-resume', 'open-link', 'open-guide', 'open-update', 'open-setting', 'launch-remote-control', 'bridge-launch', 'bridge-auto-resume', 'bridge-compact', 'bridge-compact-n', 'bridge-compact-quota', 'tm-handover', 'known-forget', 'known-restore', 'known-refresh', 'device-rename', 'device-rename-clear', 'replace-pick', 'replace-do', 'replace-keep', 'replace-clear', 'known-login-ok', 'bridge-term-server', 'bridge-term-fetch-retry', 'bridge-screen-watch', 'bridge-status-nudge', 'bridge-perm-phone', 'bridge-mobile-view', 'bridge-unaddressed', 'bridge-takeover', 'bridge-takeover-yes', 'bridge-takeover-no', 'autoCheck', 'check-update', 'open-play', 'releases-retry', 'usage-refresh', 'launch-max', 'launch-cwd-add', 'launch-cwd-remove', 'launch-cwd-suggest', 'launch-recheck', 'launch-install-ask', 'launch-install-yes', 'launch-install-no', 'pi-setup-ask', 'pi-setup-install', 'pi-setup-cancel', 'pi-setup-remove', 'avatar-remove', 'pi-login', 'mod-install', 'open-ui-log', 'tm-open', 'tm-close', 'tm-ask', 'tm-cancel', 'tm-confirm', 'tm-wake', 'tm-adopt', 'tm-view', 'tm-restart-ask', 'tm-restart-cancel', 'tm-restart-confirm',
 ]
 
 export const SettingsPanel = {
@@ -420,6 +420,10 @@ export const SettingsPanel = {
             <asn-setting-row label="總額度用到" help="用量到 80% 時，如果這個 Claude 視窗已經壓縮過「數字減 1」次、5 小時與每週總額度又還沒用到上面填的百分比，就趕在下一次壓縮之前自動交給新視窗。例如填 2：壓縮過 1 次之後，用量再到 80% 就交接。額度用超過填的百分比、或讀不到額度，就只寄信提醒。關掉也只寄信提醒，不會自動交接。">
               <span class="chk-num"><input class="set-input num" type="number" min="50" max="99" :value="numBox.value('compactQuota')" :disabled="st.bridge.busy" @input="numBox.input('compactQuota', $event)" @blur="numBox.blur('compactQuota')" @change="numBox.change('compactQuota', $event)" aria-label="總額度用到幾趴以前仍自動交接" /><span>% 以前仍自動交接</span></span>
             </asn-setting-row>
+            <asn-setting-row label="近期狀態回報">
+              <asn-toggle :model-value="!!st.bridge.statusNudge" :disabled="st.bridge.busy" aria-label="近期狀態回報" @change="v => act('bridge-status-nudge', v)"></asn-toggle>
+              <template #under><small>夥伴超過 1 小時沒更新狀態、也沒寄信時，在它下一封本來就會收到的信後面請它更新；不另外寄信，每小時最多一次。</small></template>
+            </asn-setting-row>
             <asn-setting-row label="夥伴卡住時跳提示" help="ASN 會定時看夥伴視窗的畫面，停在要你回答的地方時，在這台電腦跳提示；權限詢問可以直接按允許或拒絕。沒傳到其他設備的提示，那邊只看得到「等你回答：權限」這類固定字。只對由 ASN 開的 Claude 夥伴有作用。上面的「換帳號後自動選繼續」開著時，這裡關掉了仍會看畫面，只找換帳號那一種。">
               <asn-toggle :model-value="!!st.bridge.screenWatch" :disabled="st.bridge.busy" aria-label="夥伴卡住時跳提示" @change="v => act('bridge-screen-watch', v)"></asn-toggle>
             </asn-setting-row>
@@ -458,7 +462,8 @@ export const SettingsPanel = {
               <asn-button v-if="st.piSetup.showRemove" :disabled="st.piSetup.busy" @click="act('pi-setup-remove')">{{ st.piSetup.removeLabel }}</asn-button>
               <asn-button v-if="st.piSetup.showLogin" @click="act('pi-login')">{{ st.piSetup.loginLabel }}</asn-button>
             </div>
-            <small v-if="st.piSetup.msg" role="status">{{ st.piSetup.msg }}</small>
+            <asn-status v-if="st.piSetup.msg && st.piSetup.failed" kind="fail" :text="st.piSetup.msg"></asn-status>
+            <small v-else-if="st.piSetup.msg" role="status">{{ st.piSetup.msg }}</small>
           </section>
           <asn-status v-else kind="unreadable" :text="ADVANCED_TEXT.piUnread"></asn-status>
           </template>
@@ -493,7 +498,7 @@ export const SettingsPanel = {
             <asn-web-sessions v-if="hostReady()" :layout="deviceListLayout"><template #idle><asn-web-idle :layout="deviceListLayout"></asn-web-idle></template></asn-web-sessions>
           </template>
           <asn-device-detail v-else :layout="detailLayout" :head="deviceHead" :dev="curDev" :guided="remoteGuide.on" :known="phoneKnown || curKnown" :known-error="peerVerify ? peerVerify.kp.listError : ''" :note="peerVerify ? peerVerify.ownNote() : ''" :device-fp="deskFp" :asn-update="deviceUpdate" :avatar-of="avatarOf" @asn-update="$emit('device-update')" @buddy="$emit('buddy', $event)" :known-st="phone ? null : st.known" :quota="st.quotaReaders" :quota-text="QUOTA_TEXT" :accounts="st.accounts" :pane="view === 'tasks' && !st.taskMgr ? 'info' : view" @pane="setView" :ask-remove="askRemove" :revocable="revocable" :ask-revoke="askRevoke" :revoke-busy="Boolean(addSt && addSt.busy)" :revoke-note="(addSt && addSt.listMsg) || ''" :revoke-kind="(addSt && addSt.listKind) || 'fail'" @revoke-ask="askRevoke = true" @revoke-no="askRevoke = false" @revoke-yes="revokeNow"
-            :renaming="renaming" v-model:name-model="renameText" :name-hint="renameErr" :rename-texts="renameTexts" :name-busy="Boolean(st.known && st.known.busy)" :extra-tabs="!phone && curDev.self && Boolean(st.taskMgr)" :usage-tab="usageTab" :rename-fail="renameFailOf(curDev)" :error="(st.known && st.known.error) || ''" v-model:mm-open-model="mmOpen" v-model:mm-email-model="mmEmail" v-model:mm-key-model="mmKey"
+            :rename-locked="webLock ? WEB_LOCK_TEXT.rename : ''" :renaming="renaming" v-model:name-model="renameText" :name-hint="renameErr" :rename-texts="renameTexts" :name-busy="Boolean(st.known && st.known.busy)" :extra-tabs="!phone && curDev.self && Boolean(st.taskMgr)" :usage-tab="usageTab" :rename-fail="renameFailOf(curDev)" :error="(st.known && st.known.error) || ''" v-model:mm-open-model="mmOpen" v-model:mm-email-model="mmEmail" v-model:mm-key-model="mmKey"
             @back="backToList" @act="act" @rename-start="renameStart" @rename-save="renameSave" @rename-cancel="renameCancel" @show-back="act('device-show', curDev.key)" @remove-ask="askRemove = true" @remove-yes="removeNow" @remove-no="askRemove = false" @mm-add="addMinimax">
             <template #before>
             <asn-peer-blocked v-if="curBlocked && curKnown" :layout="peerBlockedLayout" :notice="KNOWN.reacceptNotice(curDev.identity.title)" :reaccept="KNOWN.reaccept" :busy="st.known.busy" @ask="forget.askReaccept(curKnown)"></asn-peer-blocked>
@@ -513,19 +518,17 @@ export const SettingsPanel = {
               <small v-if="!st.taskMgr.loaded && !st.taskMgr.error">{{ TM.refreshing }}</small>
               <small v-if="st.taskMgr.empty">{{ TM.empty }}</small>
               <task-tree v-if="st.taskMgr.rows.length" :tree="st.taskMgr.tree" :busy="st.taskMgr.busy" @act="act"></task-tree>
-              <asn-note v-if="st.taskMgr.note">{{ st.taskMgr.note }}</asn-note>
               <details class="tm-known" v-if="st.taskMgr.known.length">
                 <summary>認得但目前沒在跑（{{ st.taskMgr.known.length }}）</summary>
                 <ul>
-                  <li v-for="k in st.taskMgr.known" :key="k.name"><span class="tm-kname">{{ k.name }}</span><small>{{ k.engine }}</small><asn-button v-if="k.canWake" :disabled="st.taskMgr.busy" @click="act('tm-wake', k.name)">{{ TM.wake }}</asn-button><small v-else-if="k.why">{{ k.why }}</small></li>
+                  <li v-for="k in st.taskMgr.known" :key="k.who || k.name"><span class="tm-kname">{{ k.name }}</span><small>{{ k.engine }}</small><asn-button v-if="k.canWake" :disabled="st.taskMgr.busy" @click="act('tm-wake', k.who)">{{ k.doing ? TM.waking : TM.wake }}</asn-button><small v-else-if="k.why">{{ k.why }}</small></li>
                 </ul>
                 <small>重開機後會自動接回的名字；要接回請按「喚醒」，不在這裡停止。</small>
               </details>
-              <asn-note v-if="st.taskMgr.wakeNote">{{ st.taskMgr.wakeNote }}</asn-note>
               <asn-dialog v-if="st.taskMgr.confirm" :title="st.taskMgr.confirm.title" @close="act('tm-cancel')">
                 <div class="tm-facts"><p v-for="l in st.taskMgr.confirm.lines" :key="l">{{ l }}</p></div>
                 <asn-note v-for="n in st.taskMgr.confirm.notes" :key="n">{{ n }}</asn-note>
-                <asn-status v-if="st.taskMgr.confirm.result" kind="fail" :text="st.taskMgr.confirm.result"></asn-status>
+                <asn-status v-if="st.taskMgr.confirm.result" :kind="st.taskMgr.confirm.busy ? 'busy' : 'fail'" :text="st.taskMgr.confirm.result"></asn-status>
                 <asn-actions class="partner-actions">
                   <asn-button :disabled="st.taskMgr.confirm.busy" @click="act('tm-cancel')">{{ TM.cancel }}</asn-button>
                   <asn-button state="danger" class="tm-confirm" :disabled="st.taskMgr.confirm.busy" @click="act('tm-confirm')">{{ st.taskMgr.confirm.busy ? TM.stopping : st.taskMgr.confirm.ok }}</asn-button>
@@ -617,11 +620,12 @@ export const SettingsPanel = {
             </asn-setting-row>
           </asn-setting-section>
           <asn-setting-section :title="SECURITY_TEXT.loginHead" :aside="securityAside(['known-login-ok'])">
-            <asn-setting-row v-for="p in phones" :key="p.dev.key" :label="p.dev.label" :help="KNOWN.loginOkWarn">
+            <asn-status v-if="phones.length" kind="warn" :text="KNOWN.loginOkWarn"></asn-status>
+            <asn-setting-row v-for="p in phones" :key="p.dev.key" :label="p.dev.label">
               <asn-toggle :model-value="p.known.loginOk" :disabled="Boolean(st.known && st.known.busy)" :aria-label="KNOWN.loginOk + '：' + p.dev.label" @change="v => act('known-login-ok', { node: p.known.id, on: v })"></asn-toggle>
-              <template #under><asn-status v-if="p.known.loginOk" kind="warn" :text="KNOWN.loginOkWarn"></asn-status></template>
             </asn-setting-row>
             <asn-status v-if="!phones.length" kind="empty" :text="SECURITY_TEXT.noPhones"></asn-status>
+            <asn-status v-if="st.known && st.known.loginFail" kind="fail" :text="st.known.loginFail.text"></asn-status>
           </asn-setting-section>
         </template>
         <asn-setting-section v-else><asn-note>{{ SECURITY_TEXT.phoneNote }}</asn-note></asn-setting-section>
@@ -675,6 +679,9 @@ export const SettingsPanel = {
         <asn-setting-section v-if="st.bridge" title="收發信" :aside="st.bridge.running ? '這台的收發信由 ASN 負責' : ''" aria-label="收發信功能">
           <asn-setting-row label="沒指定收件人的信交給" help="寄來的信沒有指定收件視窗時，預設交給你本人，在對話裡標示「沒有指定收件人」。指定的視窗不在線時也會交給你本人。">
             <asn-text :model-value="st.bridge.unaddressedTo" :maxlength="100" :disabled="st.bridge.busy" placeholder="留空＝交給我本人" label="沒指定收件人的信交給哪個視窗" @change="v => act('bridge-unaddressed', v)"></asn-text>
+            <template v-if="st.bridge.unaddressedMissing" #under>
+              <asn-note data-unaddressed-note>現在沒有叫「{{ st.bridge.unaddressedTo }}」的夥伴開著，信會先交給你本人。</asn-note>
+            </template>
           </asn-setting-row>
           <div class="asn-sec-line" v-if="(!st.bridge.running && st.bridge.legacy) || (st.bridge.legacy && st.bridge.takeoverAllowed) || st.bridge.error">
             <small v-if="!st.bridge.running && st.bridge.legacy">這台的收發信功能目前由舊版收發信小程式負責。</small>

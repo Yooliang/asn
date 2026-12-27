@@ -13,5 +13,6 @@ export function browserPage(win = globalThis) {
     clean: (url = win.location.pathname, state = null) => win.history.replaceState(state, '', url),
     state: () => win.history.state,
     hash: () => win.location.hash,
+    cover: () => { win.document.body.inert = true; win.document.body.style.display = 'none' },
   }
 }

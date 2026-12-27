@@ -367,7 +367,7 @@ impl Known {
             body["archived"] = json!(codes);
         }
         self.write_archived_workers(&mut body);
-        crate::settings::atomic::write(file, body.to_string().as_bytes(), crate::settings::atomic::STATE).map_err(|e| format!("{}：{e}", file.display()))?;
+        crate::settings::atomic::write(file, body.to_string().as_bytes(), crate::settings::atomic::SETTINGS).map_err(|e| format!("{}：{e}", file.display()))?;
         self.dirty = false;
         self.saved_at = now;
         Ok(())
@@ -439,6 +439,7 @@ pub(crate) fn test_id(tag: &str) -> PartnerId {
 }
 
 mod alias;
+pub(super) use alias::collides;
 mod archive_checked;
 mod archived_workers;
 mod modes;

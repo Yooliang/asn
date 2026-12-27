@@ -69,6 +69,7 @@ def run_poll(config_path, fast=False, rooms_only=False):
         "status": data.get("status"),
         "error": data.get("error"),
         "skipped": bool(data.get("skipped")),
+        "rooms_moved": bool(data.get("rooms_moved")),
         "poll_ms": int((time.monotonic() - started) * 1000),
     }
 
@@ -445,7 +446,7 @@ def main(argv=None):
             result = run_poll(args.config, fast=True, rooms_only=rooms_only)
             last_result = result
             for delay in (2, 4):
-                if result["new"] or result.get("halted"):
+                if result["new"] or result.get("halted") or (rooms_only and result.get("rooms_moved")):
                     break
                 time.sleep(delay)
                 result = run_poll(args.config, fast=True,

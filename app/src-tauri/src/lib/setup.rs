@@ -78,11 +78,15 @@ pub(super) fn setup(app: &mut tauri::App, ctx: SetupCtx) -> Result<(), Box<dyn s
     if handle.state::<App>().shot.is_none() {
         let h = handle.clone();
         let dir = handle.state::<App>().work_dir.clone();
+        open_request::take(&dir);
         tauri::async_runtime::spawn(async move {
             loop {
-                tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+                tokio::time::sleep(std::time::Duration::from_secs(1)).await;
                 if let Some(link) = invite_link::take_from_inbox(&dir) {
                     deliver_invite(&h, link);
+                }
+                if open_request::take(&dir) {
+                    wins::show_main(h.clone());
                 }
             }
         });
@@ -92,6 +96,8 @@ pub(super) fn setup(app: &mut tauri::App, ctx: SetupCtx) -> Result<(), Box<dyn s
     let me_flags = settings::me_flags(&frame_data_dir);
     wins::init_frame(&handle, me_flags.native_frame);
     wins::ui_scale_cmds::init_ui_scale(&handle, settings::ui_scale::saved(&frame_data_dir));
+    #[cfg(target_os = "linux")]
+    wins::init_notes(&handle);
     tray::init(&handle, me_flags.close_to_tray);
     tray::build(&handle);
     if handle.state::<App>().shot.is_none() {
@@ -140,8 +146,8 @@ pub(super) fn setup(app: &mut tauri::App, ctx: SetupCtx) -> Result<(), Box<dyn s
             }
         });
     }
-    // Claude Code 外掛：啟動後 5 秒在背景安裝一次（找不到 claude 就略過；有標記檔就不再碰；--shot 截圖模式不動）
     if handle.state::<App>().shot.is_none() {
+        cli::note::note_here();
         let h = handle.clone();
         let dir = auto_acct_dir.clone();
         claude_mod::set_report(Some(serde_json::json!({ "state": "checking" })));
@@ -153,14 +159,10 @@ pub(super) fn setup(app: &mut tauri::App, ctx: SetupCtx) -> Result<(), Box<dyn s
             let _ = h.emit("claude-mod-status", rep);
         });
     }
-    // 開機自動啟動帶 --background：只常駐系統匣，不跳出名單（系統匣建失敗就照常顯示）
-    if background && !handle.state::<tray::TrayFailed>().0.load(std::sync::atomic::Ordering::Relaxed) {
-        if let Some(w) = handle.get_webview_window("list") {
-            let _ = w.hide();
-        }
+    if background {
+        tray::start_hidden(&handle);
     }
     }
-    // 已登入且這台有節點金鑰：每次啟動在背景綁一次到帳號（舊租戶還沒被認領時會失敗，不擋使用，下次啟動再試）
     if relay_obj.is_some() && handle.state::<auth::AuthState>().status().signed_in {
         let h = handle.clone();
         tauri::async_runtime::spawn(async move {
@@ -367,7 +369,7 @@ pub(super) fn setup(app: &mut tauri::App, ctx: SetupCtx) -> Result<(), Box<dyn s
             }
             tauri::async_runtime::spawn(async move {
                 let topic = bell::await_topic(|| r.api("whoami", None), |_| {}).await;
-                link_run::hear(rings, url, topic, move |ring| {
+                link_run::hear_with_bell(rings, url, topic, move |up| r.link.polls.bell(up), move |ring| {
                     for act in bell::ring_actions(ring) {
                         match act {
                             bell::BellAction::EmitBell(kind) => {

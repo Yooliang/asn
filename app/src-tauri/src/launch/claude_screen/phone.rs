@@ -170,7 +170,7 @@ pub fn phone_options_full(screen: &ClaudeScreen) -> Vec<FullOption> {
 fn full_kind(screen: &ClaudeScreen, o: &ClaudeOption) -> Option<OptionKind> {
     Some(match screen.kind {
         ClaudeScreenKind::Permission => {
-            if o.n == 1 && o.label == "Yes" && screen.allow_once == Some(1) {
+            if o.label == "Yes" && Some(o.n) == screen.allow_once {
                 OptionKind::AllowOnce
             } else if Some(o.n) == screen.deny {
                 OptionKind::Deny

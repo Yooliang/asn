@@ -1,14 +1,19 @@
 use super::acp_worker::half_done;
 use super::codex_state::{held_since_ms, is_full_access, locked_thread_ids, read_context_usage, read_name_index, read_policy, ROLLOUT_CHUNK, ROLLOUT_MAX_BYTES};
 use super::rpc::{Rpc, SpawnOpts};
-use super::{codex_child_env, env_get, BoxFut, Engine, EngineCtx, EngineEvent};
+use super::{codex_child_env, env_get, BoxFut, Engine, EngineCtx, EngineEvent, Hold};
 use crate::bridge::roster::Window;
 use crate::nowin::NoWindow;
 use serde_json::{json, Value};
+use held::queue_paused;
+use outstanding::Out;
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
+
+mod held;
+mod outstanding;
 
 pub const TESTED_VERSION: &str = "0.154.0";
 pub const ENGINE_ID: &str = "codex";
@@ -17,6 +22,8 @@ const TURN_OPEN_STATUS: &str = "busy";
 const TURN_CLOSED_STATUS: &str = "idle";
 const TURN_UNREAD_STATUS: &str = "unknown";
 const MIN_MINOR: u64 = 154;
+const PAUSED_DETAIL: &str = "按過中斷，要在它的視窗送出一句話，才會繼續處理信";
+const OUTSTANDING_MAX_MS: u64 = 86_400_000;
 
 pub fn codex_home(env: &[(String, String)], home: &std::path::Path) -> PathBuf {
     env_get(env, "CODEX_HOME").filter(|s| !s.is_empty()).map(PathBuf::from).unwrap_or_else(|| home.join(".codex"))
@@ -213,13 +220,6 @@ struct CW {
     path: Option<String>,
 }
 
-struct Out {
-    thread_id: String,
-    name: String,
-    t0: u64,
-    warned: bool,
-}
-
 struct Inner {
     ctx: EngineCtx,
     bin: CodexBin,
@@ -239,11 +239,10 @@ struct Inner {
     health: Mutex<Health>,
     by_name: Mutex<HashMap<String, CW>>,
     outstanding: Mutex<HashMap<String, Out>>,
+    saved: Mutex<String>,
     polling: AtomicBool,
     reader: tokio::sync::Mutex<Option<Rpc>>,
-    /// 同一個 app-server 的另一個把手：stop() 要當下就叫停（登記要收的群組），不能等 `reader` 的鎖
     live: Mutex<Option<Rpc>>,
-    /// 排進 Codex 佇列一次一封、依收到的順序（對方視窗會照順序處理）：deliver 只把信放進這個通道，由 start 啟動的單一任務處理
     queue_tx: Mutex<Option<tokio::sync::mpsc::UnboundedSender<(String, String, String)>>>,
     warned: Mutex<HashSet<String>>,
     stopped: AtomicBool,
@@ -263,7 +262,7 @@ impl CodexEngine {
             home: codex_home(&env, &ctx.home),
             poll_ms: num(&env, "ASN_CODEX_POLL_MS", 2000),
             health_ttl_ms: num(&env, "ASN_CODEX_HEALTH_TTL_MS", 30_000),
-            outstanding_max_ms: num(&env, "ASN_CODEX_OUTSTANDING_MAX_MS", 3_600_000),
+            outstanding_max_ms: num(&env, "ASN_CODEX_OUTSTANDING_MAX_MS", OUTSTANDING_MAX_MS),
             drain_warn_ms: num(&env, "ASN_CODEX_DRAIN_WARN_MS", 180_000),
             max_mail_chars: num(&env, "ASN_CODEX_MAX_MAIL_CHARS", 12_000) as usize,
             exists_only: flag("ASN_CODEX_LOCK_MODE").as_deref() == Some("exists"),
@@ -275,6 +274,7 @@ impl CodexEngine {
             health: Mutex::new(Health { ok: true, ..Default::default() }),
             by_name: Mutex::new(HashMap::new()),
             outstanding: Mutex::new(HashMap::new()),
+            saved: Mutex::new(String::new()),
             polling: AtomicBool::new(false),
             reader: tokio::sync::Mutex::new(None),
             live: Mutex::new(None),
@@ -458,6 +458,7 @@ impl Inner {
             if let Err(e) = &listed {
                 self.once(&format!("turns-{id}"), format!("讀不到 Codex thread {}… 的 turn，名單標狀態不明：{e}", id.chars().take(8).collect::<String>()));
             }
+            let paused = listed.as_ref().ok().and_then(|r| r.pointer("/data/0")).is_some_and(queue_paused);
             let (context_pct, context_used, context_limit) = match th.get("path").and_then(Value::as_str).and_then(|p| read_context_usage(std::path::Path::new(p), ROLLOUT_CHUNK, ROLLOUT_MAX_BYTES)) {
                 Some((pct, used, limit)) => (Some(pct), Some(used), Some(limit)),
                 None => (None, None, None),
@@ -476,7 +477,7 @@ impl Inner {
                     engine_label: None,
                     no_fallback: false,
                     cwd_label_override: Some(cwd_label(&cwd)),
-                    detail: None,
+                    detail: paused.then(|| PAUSED_DETAIL.to_string()),
                     context_pct, context_used, context_limit,
                     mod_loaded: false,
                     model: None,
@@ -561,9 +562,9 @@ impl Inner {
         if let Err(e) = run_codex(&self.bin, &args, &self.cenv, &self.ctx.work_dir, 30_000).await {
             return self.fail(&id, format!("排進 Codex 佇列失敗：{}", e.chars().take(200).collect::<String>()));
         }
-        // 先回 SENT（橋才會把狀態改成等待回覆），再開始看回覆
         let _ = self.ctx.events.send(EngineEvent::Sent(id.clone()));
-        self.outstanding.lock().unwrap().insert(id, Out { thread_id: w.thread_id, name: to, t0: now_ms(), warned: false });
+        self.outstanding.lock().unwrap().insert(id, Out { thread_id: w.thread_id, name: to, t0: now_ms(), ..Out::default() });
+        self.save_outstanding();
         self.start_polling();
     }
 
@@ -604,6 +605,11 @@ impl Inner {
                 let Some(t) = turns.iter().find(|x| has_mark(&user_text_of(x), &id)) else {
                     let mut g = self.outstanding.lock().unwrap();
                     if let Some(o) = g.get_mut(&id) {
+                        if let Some(hold) = o.hold(turns.first(), held_since, now, self.drain_warn_ms) {
+                            if self.ctx.events.send(EngineEvent::Held(id.clone(), hold)).is_err() {
+                                self.ctx.log(format!("codex 信停在佇列的說明送不出去 id={id}"));
+                            }
+                        }
                         if !o.warned && now.saturating_sub(o.t0) > self.drain_warn_ms {
                             o.warned = true;
                             self.ctx.log(format!("codex 佇列的信還沒被處理 id={id} -> {}（{}s；視窗忙碌中或卡在核准提示？）", o.name, now.saturating_sub(o.t0) / 1000));
@@ -642,6 +648,7 @@ impl Inner {
                     break;
                 }
                 me.poll_tick().await;
+                me.save_outstanding();
                 if !me.polling.load(Ordering::SeqCst) {
                     break;
                 }
@@ -660,6 +667,7 @@ impl Engine for CodexEngine {
         let i = self.i.clone();
         crate::rt::spawn(async move {
             i.ensure_probed().await;
+            i.restore_outstanding();
             while let Some((id, to, text)) = rx.recv().await {
                 if i.stopped.load(Ordering::SeqCst) {
                     break;

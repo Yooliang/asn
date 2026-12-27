@@ -60,7 +60,7 @@ test('#5713 讀取：讀到名單內的值就顯示；讀不到、不在名單�
   const bad = flowOf({ failGet: new Error('尚未登入，請先登入') })
   await bad.flow.load()
   assert.deepEqual([bad.state.value, bad.state.error], [null, '尚未登入，請先登入'])
-  assert.match(bad.logs.join('\n'), /讀不到網頁自動登出的時間.*尚未登入/)
+  assert.match(bad.logs.join('\n'), /讀不到網頁自動鎖住的時間.*尚未登入/)
   const raw = flowOf({ failGet: new Error('account_settings HTTP 500 boom') })
   await raw.flow.load()
   assert.equal(raw.state.error, WEB_IDLE_TEXT.readFailed)

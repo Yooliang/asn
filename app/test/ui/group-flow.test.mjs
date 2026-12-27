@@ -1,9 +1,8 @@
-// 群組各個對話框怎麼走（建立、邀請、加入、成員與設定）與群組對話的資料中樞（讀、發言、主持人同意／拒絕）。
-// 全用假後台：確認呼叫的動作與內容、錯誤變中文、危險操作只經過 group_confirm_decide（本人簽章）。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import fs from 'node:fs'
 import { createGroupFlow } from '../../ui/lib/rooms/group-flow.mjs'
-import { createGroupApi } from '../../ui/lib/rooms/groups.mjs'
+import { createGroupApi, INVITE_SPENT } from '../../ui/lib/rooms/groups.mjs'
 import { createRoomHub } from '../../ui/lib/rooms/room-hub.mjs'
 
 const CODE = 'AbCdEf0123456789_-xyz'
@@ -34,8 +33,9 @@ test('建立群組：勾選自己的夥伴、送出後重抓列表並直接開�
   t.flow.state.name = '  '; await t.flow.submitCreate()
   assert.match(t.flow.state.error, /名字/); assert.equal(t.calls.length, 0, '名稱不對不打後台')
   t.flow.state.name = '財務小組'; t.flow.togglePick('T~財務'); t.flow.togglePick('T~報表'); t.flow.togglePick('T~報表')
+  const id = t.flow.state.newId
   await t.flow.submitCreate()
-  assert.deepEqual(t.calls, [['relay_group', { action: 'group_create', body: { name: '財務小組', ai: ['T~財務'] } }]])
+  assert.deepEqual(t.calls, [['relay_group', { action: 'group_create', body: { name: '財務小組', ai: ['T~財務'], id } }]])
   assert.deepEqual(t.opened, ['g9']); assert.equal(t.refreshed(), 1); assert.equal(t.flow.state.view, '', '建好就關掉對話框')
 })
 
@@ -55,20 +55,40 @@ test('邀請（一對一）：先預覽「對方會看到這些內容」並確�
   assert.deepEqual(t.calls.map(c => c[1].action), ['group_card_empty_list'], '確認前只讀預設張數，不建立邀請')
   t.flow.setSeed(5); assert.equal(s.preview.length, 5); t.flow.setSeed(999); assert.equal(s.seed, 50); assert.equal(s.preview.length, 50); t.flow.setSeed(0); assert.equal(s.preview.length, 0)
   t.flow.setSeed(10)
+  s.consent = true
   await t.flow.confirmInvite()
-  assert.deepEqual(t.calls[1], ['relay_group', { action: 'group_invite_create', body: { kind: 'conversation', node: 'T', agent: '財務', seed: 10 } }])
+  assert.deepEqual(t.calls[1], ['relay_group', { action: 'group_invite_create', body: { kind: 'conversation', node: 'T', agent: '財務', seed: 10, consent: true } }])
   assert.equal(s.step, 'link'); assert.equal(s.link.link, `https://asnmessenger.web.app/i/${CODE}`); assert.match(s.link.note, /一次性.*24 小時/)
   await t.flow.copyLink(); assert.deepEqual(t.copied, [s.link.link]); assert.equal(s.copied, 'asn')
   await t.flow.revokeInvite()
   assert.deepEqual(t.calls.at(-1), ['relay_group', { action: 'group_invite_revoke', body: { id: 'inv1' } }]); assert.equal(s.step, 'revoked'); assert.equal(s.link, null)
 })
 
+test('#7947 連結已經有人用了才按撤銷：說清楚撤銷不了、人到哪裡移出；其他錯誤照舊留在這一步', async () => {
+  const invite = { id: 'inv1', code: CODE, expires_at: '2026-10-24T10:00:00Z' }
+  const press = async why => {
+    const t = setup({ respond: { group_invite_create: invite, group_invite_revoke: new Error(`group_invite_revoke HTTP ${why}`) } })
+    await t.flow.openInvite({ type: 'room', roomId: 'g1', name: '財務小組' })
+    t.flow.state.consent = true
+    await t.flow.confirmInvite()
+    await t.flow.revokeInvite()
+    const { step, error, link, busy } = t.flow.state
+    return { step, error, link: Boolean(link), busy }
+  }
+  assert.deepEqual(await press('404 not_found'), { step: 'spent', error: '', link: false, busy: false })
+  assert.deepEqual(await press('500 internal'), { step: 'link', error: '伺服器發生錯誤，晚點再試。', link: true, busy: false })
+  const sheet = fs.readFileSync(new URL('../../ui/lib/rooms/group-sheet.mjs', import.meta.url), 'utf8')
+  assert.match(sheet, /s\.step === 'spent'">\{\{ INVITE_SPENT \}\}</)
+  assert.match(INVITE_SPENT, /已經有人用了.*成員與設定/)
+})
+
 test('邀請（群組）：只看得到加入後的訊息，不帶紀錄', async () => {
   const t = setup({ respond: { group_invite_create: { id: 'inv2', code: CODE, expires_at: '2026-10-24T10:00:00Z' } } })
   await t.flow.openInvite({ type: 'room', roomId: 'g1', name: '財務小組' })
   assert.match(t.flow.state.lead, /加入後的訊息/); assert.equal(t.flow.state.preview.length, 0)
+  t.flow.state.consent = true
   await t.flow.confirmInvite()
-  assert.deepEqual(t.calls[1][1], { action: 'group_invite_create', body: { kind: 'room', room: 'g1' } })
+  assert.deepEqual(t.calls[1][1], { action: 'group_invite_create', body: { kind: 'room', room: 'g1', consent: true } })
   assert.equal(t.flow.state.link.link, '', '後台沒回連結，前端不自己組')
   assert.equal(t.flow.state.link.share, CODE); assert.equal(t.flow.state.link.shareWhat, '邀請碼')
   await t.flow.copyLink(); assert.deepEqual(t.copied, [CODE])
@@ -76,12 +96,12 @@ test('邀請（群組）：只看得到加入後的訊息，不帶紀錄', async
 
 test('邀請：複製失敗給提示；產生失敗顯示中文', async () => {
   const t = setup({ respond: { group_invite_create: new Error('group_invite_create HTTP 429 rate_limited') } })
-  t.flow.openInvite({ type: 'room', roomId: 'g1' })
+  t.flow.openInvite({ type: 'room', roomId: 'g1' }); t.flow.state.consent = true
   await t.flow.confirmInvite(); assert.match(t.flow.state.error, /頻繁/); assert.equal(t.flow.state.step, 'confirm')
   const t2 = setup({ respond: { group_invite_create: { id: 'i', code: CODE } } })
-  t2.flow.openInvite({ type: 'room', roomId: 'g1' }); await t2.flow.confirmInvite()
+  t2.flow.openInvite({ type: 'room', roomId: 'g1' }); t2.flow.state.consent = true; await t2.flow.confirmInvite()
   const f2 = createGroupFlow({ api: createGroupApi(async () => ({ id: 'i', code: CODE })), copy: async () => { throw new Error('x') }, openRoom() {}, refreshRooms: async () => {}, getFriends: () => [], getRoom: () => null, logOf: () => [] })
-  f2.openInvite({ type: 'room', roomId: 'g' }); await f2.confirmInvite(); await f2.copyLink()
+  f2.openInvite({ type: 'room', roomId: 'g' }); f2.state.consent = true; await f2.confirmInvite(); await f2.copyLink()
   assert.match(f2.state.note, /複製失敗/); assert.equal(f2.state.copied, '')
 })
 
