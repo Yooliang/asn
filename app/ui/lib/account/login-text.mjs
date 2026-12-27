@@ -10,7 +10,7 @@ const TAKE_CONFIRM = {
   computer: () => t('login.other_confirm_computer'),
   phone: () => t('login.other_confirm_phone'),
 }
-export const deviceName = device => DEVICE_NAME[device]()
+const deviceName = device => DEVICE_NAME[device]()
 export const otherAccountText = device => ({
   get title() { return t('login.other_title', { device: deviceName(device) }) },
   get sub() { return t('login.other_sub', { device: deviceName(device) }) },
@@ -20,3 +20,4 @@ export const otherAccountText = device => ({
   get yes() { return t('login.other_yes') },
   get no() { return t('login.other_no') },
 })
+export const loginSubText = (search, device) => (new URLSearchParams(search).has('out') ? t('login.expired') : t('login.sub', { device: deviceName(device) }))
