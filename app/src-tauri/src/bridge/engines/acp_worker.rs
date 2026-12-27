@@ -2,6 +2,7 @@
 //! 對應 engines/acp-worker.mjs。不知道仲介與橋，只透過事件通道（已轉交／失敗／回覆）與 Notifier（寄授權詢問／登入通知）跟外面講話。
 use super::acp_approvals::{ask_text, Answer, Approvals, Target};
 use super::acp_config::{NotifyTo, WorkerCfg};
+use super::acp_effort::{Effort, NO_EFFORT};
 use super::acp_policy::{category_label, decide, inside_agy_conv_dir, is_network_error, paths_block_reason, read_block_reason, redact, upstream_5xx, Req, Verdict, WorkerError, NO_READ_PATH_NOTE};
 use super::acp_sensitive::{roots_for_worker, ReadVerdict};
 use super::mail_notes::{MAIL_EXTERNAL_DATA, MAIL_HEAD_MARK};
@@ -96,6 +97,12 @@ pub trait Driver: Send + Sync {
     }
     fn set_model(&self, _model: String) -> BoxFut<'_, Result<(), String>> {
         Box::pin(async { Err("這類工作者沒有原生的切換模型".to_string()) })
+    }
+    fn effort(&self) -> Option<Effort> {
+        None
+    }
+    fn set_effort(&self, _level: String) -> BoxFut<'_, Result<(), String>> {
+        Box::pin(async { Err(NO_EFFORT.to_string()) })
     }
     /// 有人在等授權：重設「沒動靜」的計時
     fn touch(&self);

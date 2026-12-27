@@ -10,6 +10,7 @@ pub mod acp_aside;
 pub mod acp_approvals;
 pub mod acp_client;
 pub mod acp_config;
+pub mod acp_effort;
 pub mod agy_quiet;
 pub mod acp_models;
 pub mod acp_policy;

@@ -2,6 +2,7 @@
 //! 只動收發室自己啟動、記錄在案的驅動程序：結束的是驅動回報的那個 pid（帳本上的那一個），絕不用名稱比對找程序。
 use super::Worker;
 use crate::bridge::engines::acp_config::WorkerCfg;
+use crate::bridge::engines::acp_effort::{Effort, NO_EFFORT};
 use crate::partner::id::DisplayName;
 use std::path::Path;
 use std::sync::Arc;
@@ -71,6 +72,7 @@ pub struct WorkerSnapshot {
     pub status: &'static str,
     pub has_session: bool,
     pub load_session: Option<bool>,
+    pub effort: Option<Effort>,
 }
 
 impl Worker {
@@ -98,6 +100,7 @@ impl Worker {
             },
             has_session: !self.i.store.get(cfg).is_empty(),
             load_session: d.as_ref().and_then(|d| d.load_session()),
+            effort: d.as_ref().and_then(|d| d.effort()),
         }
     }
 
@@ -314,6 +317,25 @@ impl Worker {
         self.warm();
         let _ = self.i.events.send(crate::bridge::engines::EngineEvent::RosterChanged("acp"));
         Ok((pid, true, saved))
+    }
+
+    pub fn admin_set_effort(self: &Arc<Self>, level: &str) -> Result<u32, String> {
+        let d = {
+            let s = self.st.lock().unwrap();
+            if s.admin_stopped {
+                return Err("這個工作者已經關閉了，先「重開」再調思考強度".into());
+            }
+            Self::admin_busy(&s)?;
+            s.driver.clone().filter(|d| d.alive()).ok_or("工作者沒有在跑，先「重開」再調思考強度")?
+        };
+        let e = d.effort().ok_or(NO_EFFORT)?;
+        if !e.has(level) {
+            return Err(e.not_listed(level));
+        }
+        let (pid, want) = (d.pid(), level.to_string());
+        run_blocking(async move { d.set_effort(want).await }, SET_MODEL_WAIT)??;
+        self.log(format!("遠端管理：思考強度改為 {level}（沒有重開）"));
+        Ok(pid)
     }
 
     fn save_model(&self, file: &Path, model: &str) -> bool {

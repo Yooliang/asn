@@ -1,0 +1,52 @@
+use super::*;
+
+async fn set_effort_blocking(admin: &ByShown, name: &str, level: &str) -> Result<Value, String> {
+    let (a, n, l) = (admin.clone(), name.to_string(), level.to_string());
+    tokio::task::spawn_blocking(move || a.set_effort(&n, &l)).await.unwrap()
+}
+
+#[tokio::test]
+async fn _6998_grok_調思考強度_不重開_下一輪就生效_換型號後照它說的為準() {
+    let grok = worker("Grok", "acp", json!({ "roster_engine": "grok" }));
+    let mut h = eh(Some(json!([grok])), &[("FAKE_ACP_MODELS", "grok-4.6,grok-4.5,grok-mini"), ("FAKE_ACP_EFFORTS", "grok-4.6=low/xhigh/high,grok-4.5=low/high")], "acp", &[]).await;
+    let admin = ByShown(h.set.acp_admin().unwrap());
+    let pid = wait_pid(&admin, "Grok", |_| true).await;
+    let r = set_effort_blocking(&admin, "Grok", "xhigh").await.unwrap();
+    assert_eq!((&r["effort"], &r["restarted"], r["pid"].as_u64()), (&json!("xhigh"), &json!(false), Some(pid)));
+    h.put_pull(to_agent(1, "Grok", "一")).await;
+    h.wait("回覆1", |h| h.fr.sent().len() == 1).await;
+    assert!(h.bodies()[0].contains("模型=grok-4.6 強度=xhigh"), "{}", h.bodies()[0]);
+    assert_eq!(wait_pid(&admin, "Grok", |_| true).await, pid, "沒有重開");
+    set_model_blocking(&admin, "Grok", "grok-4.5").await.unwrap();
+    let e = set_effort_blocking(&admin, "Grok", "xhigh").await.unwrap_err();
+    assert!(e.contains("沒有「xhigh」這一檔") && e.contains("low、high"), "換型號後檔位跟著換：{e}");
+    set_effort_blocking(&admin, "Grok", "low").await.unwrap();
+    set_model_blocking(&admin, "Grok", "grok-mini").await.unwrap();
+    assert_eq!(set_effort_blocking(&admin, "Grok", "low").await.unwrap_err(), engines::acp_effort::NO_EFFORT, "這個型號沒有檔位");
+}
+
+#[tokio::test]
+async fn _6998_grok_調思考強度_它沒換成就說沒換成_沒列檔位的不能調() {
+    let grok = worker("Grok", "acp", json!({ "roster_engine": "grok" }));
+    let h = eh(Some(json!([grok.clone()])), &[("FAKE_ACP_MODELS", "grok-4.6"), ("FAKE_ACP_EFFORTS", "grok-4.6=low/high"), ("FAKE_ACP_EFFORT_STUCK", "1")], "acp", &[]).await;
+    let admin = ByShown(h.set.acp_admin().unwrap());
+    wait_pid(&admin, "Grok", |_| true).await;
+    assert!(set_effort_blocking(&admin, "Grok", "low").await.unwrap_err().contains("沒有換成"));
+    assert!(h.log_text().contains("調思考強度 low 之後，工作者說目前是 high"), "{}", h.log_text());
+    let h2 = eh(Some(json!([grok])), &[("FAKE_ACP_MODELS", "grok-4.6")], "acp", &[]).await;
+    let admin2 = ByShown(h2.set.acp_admin().unwrap());
+    wait_pid(&admin2, "Grok", |_| true).await;
+    assert_eq!(set_effort_blocking(&admin2, "Grok", "low").await.unwrap_err(), engines::acp_effort::NO_EFFORT);
+}
+
+#[tokio::test]
+async fn 記下的型號沒套用成_名單寫它實際在用的那個() {
+    let grok = worker("Grok", "acp", json!({ "roster_engine": "grok" }));
+    let mut h = eh(Some(json!([grok])), &[("FAKE_ACP_MODELS", "grok-4.7,grok-4.6")], "acp", &[]).await;
+    std::fs::write(h.work.path().join(engines::acp_models::MODELS_FILE), r#"{"version":1,"models":{"wid-Grok":"grok-0"}}"#).unwrap();
+    h.restart().await;
+    h.put_pull(to_agent(1, "Grok", "一")).await;
+    h.wait("回覆1", |h| h.fr.sent().len() == 1).await;
+    h.set.refresh_all().await;
+    assert_eq!(h.set.windows().pop().and_then(|w| w.model.clone()).as_deref(), Some("grok-4.7"));
+}

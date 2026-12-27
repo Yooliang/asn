@@ -23,6 +23,9 @@ pub trait AcpAdmin: Send + Sync {
     fn set_model(&self, _key: &WorkerKey, _model: &str) -> Result<Value, String> {
         Err("這台電腦的 ASN 還不能切換這類工作者的模型".into())
     }
+    fn set_effort(&self, _key: &WorkerKey, _level: &str) -> Result<Value, String> {
+        Err(super::acp_effort::NO_EFFORT.into())
+    }
     /// 移除這個夥伴：結束程序，從名冊與記下的模型刪掉；中途失敗就回報做到哪一步
     fn remove(&self, _key: &WorkerKey) -> Result<Value, String> {
         Err("這台電腦的 ASN 還不能移除這類工作者".into())
@@ -407,6 +410,12 @@ impl AcpAdmin for AcpAdminImpl {
         Ok(json!({ "kind": "acp", "pid": pid, "model": model, "restarted": restarted, "saved": saved }))
     }
 
+    fn set_effort(&self, key: &WorkerKey, level: &str) -> Result<Value, String> {
+        let w = self.find(key).ok_or_else(|| self.missing(key))?;
+        let pid = w.admin_set_effort(level)?;
+        Ok(json!({ "kind": "acp", "pid": pid, "effort": level, "restarted": false }))
+    }
+
     fn remove(&self, key: &WorkerKey) -> Result<Value, String> {
         let w = self.find(key).ok_or_else(|| self.missing(key))?;
         let (in_partners, in_adopted) = self.memberships(key, "移除")?;
@@ -565,6 +574,9 @@ pub mod by_shown {
         }
         pub fn set_model(&self, shown: &str, model: &str) -> Result<Value, String> {
             self.0.set_model(&self.key(shown), model)
+        }
+        pub fn set_effort(&self, shown: &str, level: &str) -> Result<Value, String> {
+            self.0.set_effort(&self.key(shown), level)
         }
         pub fn remove(&self, shown: &str) -> Result<Value, String> {
             self.0.remove(&self.key(shown))
