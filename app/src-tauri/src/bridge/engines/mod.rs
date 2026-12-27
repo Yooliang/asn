@@ -34,6 +34,7 @@ pub mod pi_control;
 pub mod pi_adopt;
 pub mod pi_args;
 pub mod grok_args;
+pub mod grok_seen;
 pub mod rpc;
 #[cfg(test)]
 mod golden;
@@ -86,6 +87,7 @@ pub enum EngineEvent {
     Reply { from: String, text: String, mail_id: Option<String> },
     Later { from: String, id: String, text: String },
     Timer { task: String, asked_by: Option<String> },
+    Owing { worker_id: String, mails: Vec<(String, Vec<String>)> },
     RosterChanged(&'static str),
     RosterRefreshed,
     Replied(String),

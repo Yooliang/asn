@@ -1,5 +1,6 @@
 use super::*;
 use crate::bridge::engines::acp_aside::Aside;
+use crate::bridge::engines::acp_board::Live;
 
 const TASKS_MAX: usize = 200;
 pub const OLD_TIMER: &str = "timer:";
@@ -14,6 +15,17 @@ impl Asides {
     fn asked(&self, task: &str) -> Option<Job> {
         self.tasks.iter().find(|(t, _)| t == task).map(|(_, j)| j.clone())
     }
+    fn owed(&self, left: &[Live]) -> Vec<(Job, Vec<String>)> {
+        let mut out: Vec<(Job, Vec<String>)> = vec![];
+        for l in left.iter().filter(|l| !l.timed) {
+            let Some(job) = self.asked(&l.id).filter(|j| !j.no_reply && !j.id.starts_with(OLD_TIMER)) else { continue };
+            match out.iter_mut().find(|(j, _)| j.id == job.id) {
+                Some((_, names)) => names.push(l.name.clone()),
+                None => out.push((job, vec![l.name.clone()])),
+            }
+        }
+        out
+    }
     pub fn now(&self) -> Option<Job> {
         self.now.clone()
     }
@@ -26,6 +38,13 @@ impl super::St {
 }
 
 impl Worker {
+    fn tell_owing(&self, left: &[Live]) {
+        let mails = self.st.lock().unwrap().asides.owed(left).into_iter().map(|(j, names)| (j.id, names)).collect();
+        if self.i.events.send(EngineEvent::Owing { worker_id: self.i.cfg.worker_id.clone(), mails }).is_err() {
+            self.log("還在跑的背景工作沒有記到，ASN 重開時不會告訴交代的人");
+        }
+    }
+
     pub(super) fn aside(&self, a: Aside) {
         let mut s = self.st.lock().unwrap();
         match a {
@@ -39,6 +58,8 @@ impl Worker {
                     s.asides.tasks.remove(0);
                 }
                 s.asides.tasks.push((task, job));
+                drop(s);
+                self.tell_owing(&self.background());
             }
             Aside::Running(task) => {
                 if task.is_none() && !s.running {
@@ -57,20 +78,15 @@ impl Worker {
             }
             Aside::Board => {
                 drop(s);
+                self.tell_owing(&self.background());
                 if self.i.events.send(EngineEvent::RosterChanged("acp")).is_err() {
                     self.log("背景工作的件數變了，名單沒有通知到");
                 }
             }
             Aside::Lost(left) => {
-                let mut told: Vec<(Job, Vec<String>)> = vec![];
-                for l in left.iter().filter(|l| !l.timed) {
-                    let Some(job) = s.asides.asked(&l.id).filter(|j| !j.no_reply && !j.id.starts_with(OLD_TIMER)) else { continue };
-                    match told.iter_mut().find(|(j, _)| j.id == job.id) {
-                        Some((_, names)) => names.push(l.name.clone()),
-                        None => told.push((job, vec![l.name.clone()])),
-                    }
-                }
+                let told = s.asides.owed(&left);
                 drop(s);
+                self.tell_owing(&[]);
                 self.log(format!("程序結束時還有 {} 件背景工作在跑，要告訴 {} 封信的寄件人", left.len(), told.len()));
                 for (job, names) in told {
                     let text = background_lost(&self.i.cfg.name, &names);

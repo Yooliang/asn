@@ -43,6 +43,7 @@ impl Core {
         }
         let saved = pending::read_saved(&self.pending_file());
         self.timers = pending::load_timers(&saved);
+        self.left = later::load_owing(&saved);
         self.respond_load(&saved);
         let n = st.pending.iter().filter(|p| p.state == State::Notified).count();
         if !st.pending.is_empty() || !st.last.is_empty() || st.dropped > 0 {
@@ -161,6 +162,7 @@ impl Core {
         if !self.timers.is_empty() {
             snap["timers"] = self.timers.iter().map(|(t, p)| json!({ "task": t, "mail": pending::to_record(p) })).collect();
         }
+        later::save_owing(&mut snap, self.owing.iter().chain(&self.left));
         if !self.told_only.is_empty() {
             let told: BTreeMap<&str, Value> = self.told_only.iter().map(|(id, (to, o))| (id.as_str(), json!({ "to": to, "from_node": o.as_ref().map(|o| &o.from_node), "from_agent": o.as_ref().map(|o| &o.from_agent) }))).collect();
             snap["toldOnly"] = json!(told);

@@ -536,6 +536,8 @@ pub struct Core {
     recent_forwards: Vec<held_notice::Forwarded>,
     past: std::collections::VecDeque<Pending>,
     timers: Vec<(String, Pending)>,
+    owing: Vec<later::Owed>,
+    left: Vec<later::Owed>,
     held_open: Vec<held_notice::Forwarded>,
     hold_sent: Option<Option<u64>>,
     hold_try_at: u64,

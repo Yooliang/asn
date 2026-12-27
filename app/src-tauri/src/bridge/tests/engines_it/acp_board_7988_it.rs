@@ -9,6 +9,10 @@ async fn shown(h: &mut EH) -> (Option<String>, Option<String>) {
     h.set.windows().pop().map(|w| (w.status, w.detail)).unwrap()
 }
 
+fn owing_kept(h: &EH) -> bool {
+    std::fs::read_to_string(h.work.path().join("pending.json")).unwrap_or_default().contains("owing")
+}
+
 async fn grok_with(tasks: &[(u32, &str, bool)]) -> (EH, ByShown, tempfile::TempDir) {
     let dir = tempfile::tempdir().unwrap();
     let mut h = eh(Some(json!([worker("小格", "acp", json!({ "roster_engine": "grok" }))])), &[], "acp", &[]).await;
@@ -49,5 +53,34 @@ async fn _7988_做完而且結果寄回了_再關掉不多寄() {
     tokio::task::spawn_blocking(move || a.stop("小格")).await.unwrap().unwrap();
     tokio::time::sleep(std::time::Duration::from_millis(2_000)).await;
     h.wait("收完", |_| true).await;
+    assert_eq!(replies_to(&h, 1).len(), 2, "{:?}", h.fr.sent());
+}
+
+#[tokio::test]
+async fn _7988_asn_自己重開_重開前還在跑的_開好之後告訴交代的人_只說一次() {
+    let (mut h, _admin, _dir) = grok_with(&[(1, "建置", true), (2, "悄悄", false)]).await;
+    h.wait("記到檔案", owing_kept).await;
+    h.restart().await;
+    shown(&mut h).await;
+    h.core.refresh_roster(crate::heartbeat::now_ms()).await;
+    h.wait("開好後說一句", |h| replies_to(h, 1).len() == 2).await;
+    assert_eq!(replies_to(&h, 1)[1], "小格 的背景工作停了，結果不會寄回來：「建置」。要的話請再交代一次。");
+    h.restart().await;
+    shown(&mut h).await;
+    h.core.refresh_roster(crate::heartbeat::now_ms()).await;
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    assert_eq!((replies_to(&h, 1).len(), replies_to(&h, 2).len()), (2, 0), "{:?}", h.fr.sent());
+}
+
+#[tokio::test]
+async fn _7988_做完寄回了才重開_asn_不多寄() {
+    let (mut h, _admin, dir) = grok_with(&[(1, "建置", true)]).await;
+    h.wait("記到檔案", owing_kept).await;
+    std::fs::write(dir.path().join("建置"), "").unwrap();
+    h.wait("結果寄回", |h| replies_to(h, 1).len() == 2).await;
+    h.wait("做完就不記", |h| !owing_kept(h)).await;
+    h.restart().await;
+    shown(&mut h).await;
+    h.core.refresh_roster(crate::heartbeat::now_ms()).await;
     assert_eq!(replies_to(&h, 1).len(), 2, "{:?}", h.fr.sent());
 }

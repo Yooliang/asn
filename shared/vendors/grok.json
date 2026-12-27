@@ -135,8 +135,8 @@
           "status": "done"
         },
         "subagents": {
-          "status": "partial",
-          "why": "件數與名稱看得到，重開或關掉時會告訴交代的人；ASN 自己重開時還不會說。沒在真的 Windows 上試過",
+          "status": "done",
+          "why": "件數與名稱看得到，重開、關掉或 ASN 自己重開時都會告訴交代的人。沒在真的 Windows 上試過",
           "issues": [
             7988
           ]
@@ -147,7 +147,7 @@
         },
         "context": {
           "status": "done",
-          "why": "背景跑的有；自己在終端開的沒有。沒在真的 Windows 上試過",
+          "why": "沒在真的 Windows 上試過",
           "issues": [
             7762
           ]

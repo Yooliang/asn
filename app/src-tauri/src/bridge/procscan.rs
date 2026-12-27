@@ -43,6 +43,7 @@ pub struct ProcAgent {
     pub place_unknown: bool,
     /// 這一筆是哪位夥伴（#2479）：只有「在等本人按確認」的條目帶，畫面照它開這位的終端畫面
     pub partner_id: Option<crate::partner::id::PartnerId>,
+    pub context: Option<(u64, u64)>,
 }
 
 /// 名單上限，避免失控時灌爆名單
@@ -72,6 +73,13 @@ impl ProcAgent {
         }
         if let Some(d) = &self.detail {
             o["detail"] = json!(d); // 後台名單本來就收 detail，舊用戶端略過
+        }
+        if let Some((used, limit)) = self.context {
+            o["context_used"] = json!(used);
+            if let Some(pct) = super::roster::usage_pct(used, limit) {
+                o["context_limit"] = json!(limit);
+                o["context_pct"] = json!(pct);
+            }
         }
         if let Some(id) = &self.partner_id {
             o["partner_id"] = json!(id); // 可選欄位：不認得的後台會丟掉
@@ -410,11 +418,11 @@ pub fn scan_excluding(table: &[ProcInfo], self_pid: u32, skip: &[u32]) -> Vec<Pr
         }
         if p.light {
             // 精簡條目（Linux）：沒有參數資訊，不判斷模型與前景背景
-            out.push(ProcAgent { pid: p.pid, engine: engine.to_string(), model: None, label: None, background: false, hidden: None, detail: Some(detected_detail(p.start_secs)), place_unknown: true, partner_id: None });
+            out.push(ProcAgent { pid: p.pid, engine: engine.to_string(), model: None, label: None, background: false, hidden: None, detail: Some(detected_detail(p.start_secs)), place_unknown: true, partner_id: None, context: None });
             continue;
         }
         let (model, label) = model_of(args);
-        out.push(ProcAgent { pid: p.pid, engine: engine.to_string(), model, label, background: is_background(args), hidden: None, detail: None, place_unknown: false, partner_id: None });
+        out.push(ProcAgent { pid: p.pid, engine: engine.to_string(), model, label, background: is_background(args), hidden: None, detail: None, place_unknown: false, partner_id: None, context: None });
     }
     out.sort_by(|a, b| a.engine.cmp(&b.engine).then(a.pid.cmp(&b.pid)));
     out.truncate(MAX_AGENTS);
