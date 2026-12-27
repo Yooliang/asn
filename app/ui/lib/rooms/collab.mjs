@@ -1,5 +1,6 @@
 import { msgOf } from '../notice/plain-errors.mjs'
 import { makeGroupActApi } from '../core/tauri.mjs'
+import { newClientId } from '../core/client-id.mjs'
 import { agoText } from '../account/cloud-invite.mjs'
 import { initial } from '../chat/text.mjs'
 import { GROUP_FAIL_TEXT, groupErrorText } from './groups.mjs'
@@ -23,6 +24,7 @@ export const COLLAB_TEXT = Object.freeze({
   grantKind: '補哪一種卡',
   grantCount: '張數',
   grantOk: (name, ai, kind, n) => `幫 ${name} 對「${ai}」補了${KIND_LABEL[kind] ?? ''} ${n} 張。`,
+  grantBefore: (name, ai, kind, n) => `剛才那次其實已經補好了：幫 ${name} 對「${ai}」補了${KIND_LABEL[kind] ?? ''} ${n} 張。這次改的沒有再補，要多補請再按一次「補卡」。`,
   grantCancel: '取消',
   grantSubmit: '補卡',
   noRoom: '你們現在沒有同在一個有這個 AI 的群組，補不了。',
@@ -179,7 +181,7 @@ export function createCollab({ state, api = makeGroupActApi(), now = () => Date.
     if (!row) return
     const kind = row.kind === 'exec' ? 'exec' : 'ask'
     state.grantMsg = ''
-    state.grant = { row, kind, count: grantDefault(state, kind), busy: false, error: '' }
+    state.grant = { row, kind, count: grantDefault(state, kind), clientId: newClientId(), busy: false, error: '' }
   }
   function setGrant(field, v) {
     if (!state.grant || state.grant.busy) return
@@ -200,9 +202,10 @@ export function createCollab({ state, api = makeGroupActApi(), now = () => Date.
     changed++
     g.busy = true; g.error = ''
     try {
-      await api.act('group_card_grant', { room: g.row.room, member: g.row.member, ai: g.row.partner, kind: g.kind, count: n })
+      const r = await api.act('group_card_grant', { room: g.row.room, member: g.row.member, ai: g.row.partner, kind: g.kind, count: n, client_id: g.clientId })
       state.grant = null
-      state.grantMsg = COLLAB_TEXT.grantOk(g.row.name, g.row.ai, g.kind, n)
+      const other = r?.repeat === true && (r.kind !== g.kind || r.count !== n)
+      state.grantMsg = other ? COLLAB_TEXT.grantBefore(g.row.name, g.row.ai, r.kind, r.count) : COLLAB_TEXT.grantOk(g.row.name, g.row.ai, g.kind, n)
       await load({ refresh: true })
       if (state.q.trim()) await find(state.q)
       return true
