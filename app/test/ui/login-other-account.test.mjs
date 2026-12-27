@@ -31,7 +31,7 @@ test('說明：先講會刪掉什麼、刪了回不來，手機和電腦各用�
 test('改成自己的之後，只留外觀和這次的登入，名單快取、通知、對話存檔都清掉', () => {
   const box = new Map(LOCAL_KEYS.map(k => [k, 'x']))
   forgetAccountLocals({ getItem: k => box.get(k) ?? null, setItem: (k, v) => box.set(k, v), removeItem: k => box.delete(k) })
-  assert.deepEqual([...box.keys()].sort(), ['asnAvatarStyle', 'asnBrowserCredential', 'asnListPaneW', 'asnSkin', 'asnUsageBar', 'asnWebDevice'])
+  assert.deepEqual([...box.keys()].sort(), ['asnAvatarStyle', 'asnBrowserCredential', 'asnListPaneW', 'asnSkin', 'asnUsageBar', 'asnWebDevice', 'asnWebUsedAt'])
 })
 
 async function choice(back, take) {
@@ -119,5 +119,5 @@ test('網頁版接線：先問完才讀個人設定、開始同步；電腦和�
 test('已經停在選擇畫面時，開機不再自己綁一次、不會一直重開', () => {
   const rs = read('src-tauri/src/accounts/account/account_switch.rs')
   assert.match(rs, /pub async fn bind_at_startup\([^{]*{\s*if held\(&app\.data_dir, auth\) {\s*return;\s*}\s*if bind_this\(/)
-  assert.match(read('ui/pages/login/login.js'), /const resumed = info\.needs_login && \(await authApi\.status\(\)[^\n]*signed_in \? vm\.finish\(\)/)
+  assert.match(read('ui/pages/login/login.js'), /const resumed = vm\.resume\(\)/)
 })

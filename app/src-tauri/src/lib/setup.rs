@@ -159,6 +159,9 @@ pub(super) fn setup(app: &mut tauri::App, ctx: SetupCtx) -> Result<(), Box<dyn s
             let _ = h.emit("claude-mod-status", rep);
         });
     }
+    if handle.state::<App>().shot.is_none() {
+        std::thread::spawn(tray::repair_autostart);
+    }
     if background {
         tray::start_hidden(&handle);
     }

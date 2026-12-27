@@ -26,7 +26,7 @@ import { accountMark, chatsOfAccount, ownedByOther } from '../../lib/account/acc
 import { createDeviceSync } from '../../lib/device/device-sync.mjs'
 import { deviceFieldsFromSaved } from '../../lib/device/device-order.mjs'
 import {
-  CHECK_MS, autoCheckFromSaved, initialUpdateState, manualResultText, updateFailText, withAvailable, withFailure,
+  CHECK_MS, autoCheckFromSaved, createCheckRetry, initialUpdateState, manualResultText, updateFailText, withAvailable, withFailure,
   withHidden, withInstalling
 } from '../../lib/update/update.mjs'
 import { reloadOnly } from '../../parts/update-panel.mjs'
@@ -178,6 +178,7 @@ export const upd = reactive({ ...initialUpdateState(), checking: false, manual: 
 export const { releases, reload: reloadReleases } = createReleasesLoader(f => siteApi.siteReleases(f), () => info.shot)
 export const updateFeed = createUpdateFeed(() => siteApi.updateFeed(), releases, () => info.shot)
 export const setUpd = next => Object.assign(upd, next)
+const checkRetry = createCheckRetry({ run: () => { if (autoCheck.value) void checkUpdate() } })
 export const checkUpdate = async (manual = false) => {
   if (!caps.shellSelfUpdate && !reloadOnly(caps)) return
   if (info.shot || upd.checking || upd.phase === 'installing') return
@@ -187,10 +188,12 @@ export const checkUpdate = async (manual = false) => {
     const found = await updateApi.check()
     setUpd(withAvailable(upd, found, manual))
     upd.lastCheck = Date.now(); upd.checkErr = ''
+    checkRetry.ok()
     if (manual) upd.manual = manualResultText(found, info.version)
   } catch (e) {
     upd.checkErr = updateFailText(e)
     if (manual) upd.manual = upd.checkErr
+    else checkRetry.failed()
   } finally { upd.checking = false }
 }
 export const installUpdate = async () => {
