@@ -1,7 +1,7 @@
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
-import { api, cfg, ensureDir, writeAtomic } from './lib.mjs'
+import { api, cfg, ensureDir, nameOf, writeAtomic } from './lib.mjs'
 import { askingEnd, askingStart } from './doing.mjs'
 
 const TEXT_MAX = 16_000, BUSY_WAIT_MS = 3000, LOOK_MS = 500, TAKE_MS = 4000
@@ -38,13 +38,13 @@ async function create(body, deadline) {
 
 const tell = (id, status, detail) => api('perm_req_result', { method: 'POST', body: { id, status, detail } }).catch(() => {})
 
-export async function askOwner(who, { text, options, waitMs = 590_000 }) {
-  const deadline = Date.now() + waitMs
+export async function askOwner(said, { text, options, waitMs = 590_000 }) {
+  const who = nameOf(said), deadline = Date.now() + waitMs
   const full = String(text), shown = full.slice(0, TEXT_MAX)
   const rows = options.map((o, i) => ({ n: i + 1, label: String(o.label).slice(0, 200), kind: o.kind ?? 'other' }))
   const hash = crypto.createHash('sha256').update(JSON.stringify([full, rows, crypto.randomUUID()])).digest('hex')
   let open = null, over = false
-  const giveUp = () => { over = true; void (open ? tell(open, 'cancelled', '夥伴那邊已經不用回答了') : Promise.resolve()).finally(() => { askingEnd(who); process.exit(0) }) }
+  const giveUp = () => { over = true; void (open ? tell(open, 'cancelled', '夥伴那邊已經不用回答了') : Promise.resolve()).finally(() => { askingEnd(nameOf(who)); process.exit(0) }) }
   process.once('SIGTERM', giveUp); process.once('SIGINT', giveUp)
   askingStart(who)
   try {
@@ -66,6 +66,6 @@ export async function askOwner(who, { text, options, waitMs = 590_000 }) {
     return null
   } finally {
     process.off('SIGTERM', giveUp); process.off('SIGINT', giveUp)
-    if (!over) askingEnd(who)
+    if (!over) askingEnd(nameOf(who))
   }
 }

@@ -140,6 +140,34 @@ test('Claude 問選擇題：選項搬到手機，選了就照原題回答；選�
   assert.equal(await say({ ...REAL.PermissionRequest, tool_name: 'AskUserQuestion', tool_input: { questions: [{ ...input.questions[0], multiSelect: true }] } }), null, '複選題搬不過去，不亂問')
 })
 
+async function rename(from, to) {
+  const r = await runNode(['--input-type=module', '-e', `const at = ${JSON.stringify(d)}; const { saveName } = await import(at + '/lib.mjs'); const { moveDoing } = await import(at + '/doing.mjs'); saveName(0, ${JSON.stringify(to)}); moveDoing(${JSON.stringify(from)}, ${JSON.stringify(to)})`], envOf())
+  assert.equal(r.status, 0, r.stderr)
+}
+
+test('等主人回答時被改名：下一題用新名字問，答完就不再寫等你同意', { skip }, async () => {
+  const q = n => ({ question: `第${n}題？`, header: '題', multiSelect: false, options: [{ label: '甲', description: '' }, { label: '乙', description: '' }] })
+  const asked = hook({ ...REAL.PermissionRequest, tool_name: 'AskUserQuestion', tool_input: { questions: [q(1), q(2)] } })
+  const first = await until('第一題', pending)
+  assert.equal(first.window_name, NAME)
+  await rename(NAME, '小雲二號')
+  assert.equal((await press(first, 1)).status, 200)
+  const second = await until('第二題', async () => { const r = await pending(); return r && r.id !== first.id && r })
+  assert.equal(second.window_name, '小雲二號')
+  await rename('小雲二號', '小雲三號')
+  assert.equal((await press(second, 2)).status, 200)
+  assert.deepEqual((await asked.done).decision.updatedInput.answers, { '第1題？': '甲', '第2題？': '乙' })
+  assert.deepEqual(fs.readdirSync(path.join(d, 'doing', encodeURIComponent('小雲三號'))), [])
+})
+
+test('額度用完、還在找重置時間時被改名：記在新名字下', async () => {
+  const failed = hook({ ...REAL.UserPromptSubmit, hook_event_name: 'StopFailure', error: 'rate_limit' })
+  await sleep(900)
+  await rename(NAME, '小雲二號')
+  await failed.done
+  assert.deepEqual(Object.keys(JSON.parse(fs.readFileSync(path.join(d, 'report.json'), 'utf8'))), ['小雲二號'])
+})
+
 test('別家用 ask.mjs 問：印出選了哪一項；內容太長標明不完整；沒回答結束碼不是 0', { skip }, async () => {
   const ask = (...args) => runNode([path.join(d, 'ask.mjs'), ...args], envOf())
   const long = ask('--text', '長'.repeat(16_001), '--yes', '可以', '--no', '不要')

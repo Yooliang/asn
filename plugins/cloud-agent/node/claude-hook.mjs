@@ -103,7 +103,7 @@ async function onHook(h, name) {
   } else if (event === 'StopFailure') {
     log(`turn failed: ${h.error} ${String(h.last_assistant_message ?? '').slice(0, 300)}`)
     if (LOGINS.has(h.error)) noteLimit(name, { login: true })
-    else if (LIMITS.has(h.error)) noteLimit(name, { until: await resetAt(file, h.prompt_id) })
+    else if (LIMITS.has(h.error)) { const until = await resetAt(file, h.prompt_id); noteLimit(nameOf(name), { until }) }
   }
 }
 
