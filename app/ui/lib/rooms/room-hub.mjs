@@ -240,10 +240,11 @@ export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd 
 
   async function open(id, { mark } = {}) { await refresh(); await Promise.all([read(id, { force: true, mark }), loadCards(id)]); recallCards(st, id) }
 
+  const postStop = (text, identity) => (st.loaded ? postError(text, { signedIn: true, identity }) : ROOM_LOAD_FAIL_TEXT)
   const inOrder = createSendOrder()
   async function post(id, text, opts = {}) {
     const ident = identityOf(id)
-    const err = postError(text, { signedIn: true, identity: ident })
+    const err = postStop(text, ident)
     if (err) { st.note = err; return false }
     const reply = Number.isInteger(opts?.replySeq) && opts.replySeq > 0 ? { reply_to: opts.replySeq } : {}
     const key = opts?.clientId ?? postKeyOf(id, text, reply)
@@ -285,7 +286,7 @@ export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd 
 
   async function postAttachment(id, item, caption = '') {
     const ident = identityOf(id)
-    const err = postError('附件', { signedIn: true, identity: ident })
+    const err = postStop('附件', ident)
     if (err) { st.note = err; return false }
     if (!item?.data) { st.note = '沒有內容'; return false }
     try {
