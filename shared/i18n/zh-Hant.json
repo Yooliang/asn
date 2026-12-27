@@ -33,5 +33,9 @@
   "partner.new_chat_who": "這種夥伴還不能從這裡開新對話",
   "partner.new_chat_window": "會關掉現在的視窗，用同一個名字再開一個",
   "rename.codex_footer_later": "它視窗最下面那行名字，下次重開才會換",
-  "rename.codex_keeps_window": "視窗不會關，對話保留"
+  "rename.codex_keeps_window": "視窗不會關，對話保留",
+  "settings.auto_handover_who": "只有 Claude 視窗會自動交接。其他夥伴讀不到壓縮次數，要換就自己按「換班接手」。",
+  "usage.used_only": "已用 {used}",
+  "usage.used_only_about": "內容用量：此刻這個視窗的對話佔了多少。這個模型沒有提供上限，所以只寫用了多少。",
+  "usage.used_only_tip": "已用 {used}，這個模型沒有提供上限"
 }

@@ -34,5 +34,9 @@
   "partner.new_chat_who": "Not available for this kind of partner yet",
   "partner.new_chat_window": "The current window closes and a new one opens with the same name",
   "rename.codex_footer_later": "The name at the bottom of its window changes the next time it is reopened.",
-  "rename.codex_keeps_window": "The window stays open and the conversation is kept."
+  "rename.codex_keeps_window": "The window stays open and the conversation is kept.",
+  "settings.auto_handover_who": "Only Claude windows hand over automatically. ASN can't count compactions for other partners, so use \"Hand over\" for them yourself.",
+  "usage.used_only": "{used} used",
+  "usage.used_only_about": "Context used: how much of this window the conversation takes up right now. This model doesn't report a limit, so only the amount used is shown.",
+  "usage.used_only_tip": "{used} used. This model doesn't report a limit"
 }

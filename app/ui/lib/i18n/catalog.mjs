@@ -35,4 +35,8 @@ export const CATALOG = {
   "partner.new_chat_window": { "zh-Hant": "會關掉現在的視窗，用同一個名字再開一個", "en": "The current window closes and a new one opens with the same name" },
   "rename.codex_footer_later": { "zh-Hant": "它視窗最下面那行名字，下次重開才會換", "en": "The name at the bottom of its window changes the next time it is reopened." },
   "rename.codex_keeps_window": { "zh-Hant": "視窗不會關，對話保留", "en": "The window stays open and the conversation is kept." },
+  "settings.auto_handover_who": { "zh-Hant": "只有 Claude 視窗會自動交接。其他夥伴讀不到壓縮次數，要換就自己按「換班接手」。", "en": "Only Claude windows hand over automatically. ASN can't count compactions for other partners, so use \"Hand over\" for them yourself." },
+  "usage.used_only": { "zh-Hant": "已用 {used}", "en": "{used} used" },
+  "usage.used_only_about": { "zh-Hant": "內容用量：此刻這個視窗的對話佔了多少。這個模型沒有提供上限，所以只寫用了多少。", "en": "Context used: how much of this window the conversation takes up right now. This model doesn't report a limit, so only the amount used is shown." },
+  "usage.used_only_tip": { "zh-Hant": "已用 {used}，這個模型沒有提供上限", "en": "{used} used. This model doesn't report a limit" },
 }
