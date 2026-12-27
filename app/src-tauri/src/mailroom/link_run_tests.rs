@@ -300,7 +300,7 @@ async fn _6221_手機_收到下行就發門鈴事件給畫面() {
 #[test]
 fn _6221_手機與電腦走同一段接線_不分平台() {
     let lib = crate::settings::src_scan::module_source("lib.rs").replace("\r\n", "\n");
-    let block = lib.split("if let Some(url) = anon_url.clone() {").nth(1).expect("有門鈴接線").split("link_run::hear(rings, url, topic, ").next().unwrap();
+    let block = lib.split("if let Some(url) = anon_url.clone() {").nth(1).expect("有門鈴接線").split_once("link_run::hear_with_bell(rings, url, topic, ").expect("有聽門鈴").0;
     let at = block.find("link_run::start(r.clone(), ").expect("有啟動連線層");
     let before: Vec<&str> = block[..at].trim_end().lines().rev().take(2).collect();
     assert!(before.iter().all(|l| !l.contains("cfg(")), "啟動連線層不能只給一個平台：{before:?}");
