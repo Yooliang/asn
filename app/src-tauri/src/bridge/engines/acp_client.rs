@@ -217,7 +217,7 @@ impl AcpClient {
     }
     /// 開新對話，連同回應一起回（回應裡可能有 models：可選的模型與目前的模型）
     pub async fn new_session_full(&self, cwd: &str) -> Result<(String, Value), RpcError> {
-        let r = self.rpc.request("session/new", json!({ "cwd": cwd, "mcpServers": [] }), REQUEST_TIMEOUT_MS).await?;
+        let r = self.rpc.request("session/new", json!({ "cwd": cwd, "mcpServers": [], "_meta": ask_first() }), REQUEST_TIMEOUT_MS).await?;
         let sid = r.get("sessionId").and_then(Value::as_str).map(String::from).ok_or(RpcError { message: "session/new: 沒有回 sessionId".into(), code: None })?;
         self.keep_only(&sid);
         keep_effort(&self.effort, &sid, &r);
@@ -241,7 +241,7 @@ impl AcpClient {
         self.reopen("session/resume", sid, cwd).await
     }
     async fn reopen(&self, method: &str, sid: &str, cwd: &str) -> Result<Value, RpcError> {
-        let r = self.rpc.request(method, json!({ "sessionId": sid, "cwd": cwd, "mcpServers": [] }), REQUEST_TIMEOUT_MS).await?;
+        let r = self.rpc.request(method, json!({ "sessionId": sid, "cwd": cwd, "mcpServers": [], "_meta": ask_first() }), REQUEST_TIMEOUT_MS).await?;
         self.chunks.lock().unwrap().insert(sid.to_string(), Talk::default());
         *self.main.lock().unwrap() = sid.to_string();
         keep_effort(&self.effort, sid, &r);
@@ -291,6 +291,10 @@ impl AcpClient {
     pub fn stop(&self) {
         self.rpc.stop();
     }
+}
+
+fn ask_first() -> Value {
+    json!({ "yoloMode": false, "autoMode": false })
 }
 
 const PLAN_READY: &str = "x.ai/exit_plan_mode";

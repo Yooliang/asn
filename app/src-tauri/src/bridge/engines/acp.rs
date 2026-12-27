@@ -35,6 +35,7 @@ struct Shared {
     models: Mutex<(Vec<String>, Option<String>)>,
     model_option: Mutex<Option<ModelOption>>,
     violation: Mutex<Option<(String, String)>>,
+    steps: Mutex<steps::Steps>,
 }
 
 pub struct AcpDriver {
@@ -50,7 +51,7 @@ pub(crate) fn roster_session_ok(s: &str) -> bool {
 impl AcpDriver {
     pub fn new(a: DriverArgs) -> AcpDriver {
         let sid = a.session_id.clone();
-        AcpDriver { a, sh: Arc::new(Shared { sid: Mutex::new(sid), resume_lost: AtomicBool::new(false), client: Mutex::new(None), denied: Mutex::new(None), last_activity: AtomicU64::new(0), stopped: AtomicBool::new(false), can_load: AtomicU8::new(0), models: Mutex::new((vec![], None)), model_option: Mutex::new(None), violation: Mutex::new(None) }) }
+        AcpDriver { a, sh: Arc::new(Shared { sid: Mutex::new(sid), resume_lost: AtomicBool::new(false), client: Mutex::new(None), denied: Mutex::new(None), last_activity: AtomicU64::new(0), stopped: AtomicBool::new(false), can_load: AtomicU8::new(0), models: Mutex::new((vec![], None)), model_option: Mutex::new(None), violation: Mutex::new(None), steps: Mutex::default() }) }
     }
 
     async fn apply_recorded_model(&self, client: &AcpClient, sid: &str) {
@@ -178,6 +179,7 @@ impl Driver for AcpDriver {
                 env,
                 log: self.a.log.clone(),
                 on_permission: Arc::new(move |params: Value| {
+                    sh_perm.steps.lock().unwrap().asked(&params);
                     let info = describe_acp_request(&params);
                     if let Some(note) = no_path_note(&info) {
                         (lg_perm)(note);
@@ -222,6 +224,7 @@ impl Driver for AcpDriver {
                     }
                 })),
             };
+            self.sh.steps.lock().unwrap().live = false;
             let client = match AcpClient::spawn(opts) {
                 Ok(c) => Arc::new(c),
                 Err(e) => {
@@ -271,6 +274,7 @@ impl Driver for AcpDriver {
                     resp = Some(r);
                 }
                 *self.sh.sid.lock().unwrap() = sid.clone();
+                self.sh.steps.lock().unwrap().live = true;
                 if let Some(m) = resp.as_ref().and_then(session_models) {
                     *self.sh.models.lock().unwrap() = m;
                 }
