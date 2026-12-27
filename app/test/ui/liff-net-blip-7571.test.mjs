@@ -70,6 +70,21 @@ test('#7571 連不上或太忙的畫面有「重試」，按了重新載入；�
   }
 })
 
+test('#7802 開得太頻繁：畫面說五分鐘後再來、有「重試」，不說太忙；其他的 429 還是太忙', async () => {
+  const often = reply(429, { error: 'line_too_often' })
+  assert.deepEqual(await login({ fetchFn: async () => often }).boot(), { ok: false, reason: 'often' })
+  assert.deepEqual(await login({ fetchFn: async () => often }).signup(), { ok: false, reason: 'often' }, '建立帳號')
+  assert.deepEqual(await login({ fetchFn: async () => reply(429, { error: 'rate_limited' }) }).boot(), { ok: false, reason: 'busy' })
+  const { app, where, ...rest } = await openPage('often')
+  const m = mountComponent(LiffApp, { app, ...rest })
+  try {
+    assert.ok(m.container.textContent.includes('開得太頻繁了，請五分鐘後再來'))
+    assert.ok(!m.container.textContent.includes('太忙'))
+    m.find('.asn-status button').click()
+    assert.equal(where.reloads, 1)
+  } finally { m.unmount() }
+})
+
 test('#7571 用到一半才連不上（建立帳號、看邀請）也有「重試」', async () => {
   const login = { signup: async () => ({ ok: false, reason: 'offline' }), invitePreview: async () => ({ ok: false, reason: 'busy' }) }
   const app = () => createLiffApp({ hostCall: async () => ({}), login, nav: quiet, log: quiet, every: quiet })
@@ -97,7 +112,7 @@ const signedInHost = async down => {
   return { host, events, expire: () => { expired = true } }
 }
 
-for (const [name, how, text] of [['斷線', netDown, `${CONNECT_FAILED}：${LIFF_TEXT.offline}`], ['太忙', () => reply(503), LIFF_TEXT.busy]]) {
+for (const [name, how, text] of [['斷線', netDown, `${CONNECT_FAILED}：${LIFF_TEXT.offline}`], ['太忙', () => reply(503), LIFF_TEXT.busy], ['開得太頻繁', () => reply(429, { error: 'line_too_often' }), LIFF_TEXT.often]]) {
   test(`#7571 用到一半登入到期、換新的時候剛好${name}：只有這一次失敗，畫面不收掉，下一次自己接回來`, async () => {
     const down = { on: false, how }
     const { host, events, expire } = await signedInHost(down)

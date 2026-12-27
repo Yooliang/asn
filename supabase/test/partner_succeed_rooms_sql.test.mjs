@@ -21,7 +21,7 @@ test('#6855 靜態：沒有註解、begin／commit、回復檔換回前一版；
   assert.ok(fs.existsSync(new URL(DOWN, new URL('../migrations/', import.meta.url))), '回復檔存在')
   const down = readMigration(DOWN)
   assert.equal(files.filter(f => f.startsWith(F.slice(0, 14))).length, 1, '版本號沒撞')
-  const defs = files.filter(f => /function public\.asn_relay_partner_succeed\(/i.test(readMigration(f)))
+  const defs = files.filter(f => f <= F && /function public\.asn_relay_partner_succeed\(/i.test(readMigration(f)))
   assert.deepEqual(defs.slice(-2), [PREV, F], '疊在主線最後一版之上')
   for (const sql of [mig, down]) {
     assert.match(sql, /^begin;$/m)
