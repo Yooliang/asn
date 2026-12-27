@@ -13,5 +13,13 @@
   "partner.maybe_stuck_hint": "No progress for a while. You can check its window.",
   "partner.subagent_unnamed": "No description",
   "partner.subagents": "Subagents",
-  "partner.subagents_running": "{count} running: {list}"
+  "partner.subagents_running": "{count} running: {list}",
+  "pi.gemini_key": "Runs through pi on your Gemini API key and is billed by usage. It doesn't use your subscription.",
+  "pi.gemini_login": "pi isn't signed in to Gemini. Open pi in a terminal and run /login. Pick \"Google AI Ultra plan\" if you have it, or \"Google\" to use an API key",
+  "pi.gemini_plan": "Runs through pi on your Google AI Ultra plan. Sign in again in pi every 7 days. Google may review what is said.",
+  "pi.muse_either": "Runs Muse through pi. A Meta sign-in uses your subscription and an API key is billed by usage. ASN can't tell which one pi is using here.",
+  "pi.muse_key": "Runs through pi on your Meta API key and is billed by usage. It doesn't use your subscription.",
+  "pi.muse_login": "pi isn't signed in to Muse. Open pi in a terminal and run /login meta. A Meta sign-in uses your subscription, and an API key is billed by usage",
+  "pi.muse_old": "This version of pi can't use Muse yet. Update pi first",
+  "pi.muse_plan": "Runs through pi on your Meta sign-in and counts toward your Muse subscription, according to pi."
 }

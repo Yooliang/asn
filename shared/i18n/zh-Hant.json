@@ -12,5 +12,13 @@
   "partner.maybe_stuck_hint": "很久沒有新進度，可以到視窗看一下",
   "partner.subagent_unnamed": "沒有寫在做什麼",
   "partner.subagents": "子代理",
-  "partner.subagents_running": "{count} 個在跑：{list}"
+  "partner.subagents_running": "{count} 個在跑：{list}",
+  "pi.gemini_key": "經 pi 用你的 Gemini API 金鑰，照用量計費，不是用訂閱額度。",
+  "pi.gemini_login": "pi 還沒登入 Gemini：先在終端開 pi 打 /login。有 Google AI Ultra 選「Google AI Ultra plan」，用金鑰選「Google」",
+  "pi.gemini_plan": "經 pi 用你的 Google AI Ultra 訂閱。每 7 天要在 pi 重新登入一次，Google 可能會查看對話內容。",
+  "pi.muse_either": "經 pi 用 Muse。pi 用 Meta 帳號登入就算訂閱，用金鑰就照用量另外計費；這裡看不出是哪一種。",
+  "pi.muse_key": "經 pi 用你的 Meta API 金鑰，照用量另外計費，不是用訂閱額度。",
+  "pi.muse_login": "pi 還沒登入 Muse：先在終端開 pi 打 /login meta。用 Meta 帳號登入算訂閱，用金鑰照用量另外計費",
+  "pi.muse_old": "這版 pi 還不能用 Muse，請先更新 pi",
+  "pi.muse_plan": "經 pi 用你的 Meta 帳號登入，算在 Muse 訂閱裡（pi 是這樣寫的）。"
 }

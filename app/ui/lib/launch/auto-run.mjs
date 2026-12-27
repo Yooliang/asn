@@ -35,7 +35,7 @@ export function localLaunchRequest(auto, { name = '', cwd = '', firstMessage = '
 }
 
 export function launchBadge(row, { loggedOut = false } = {}) {
-  if (row?.asnTooOld === true) return { text: t('launch.needs_newer_asn'), disabled: true, kind: 'missing' }
+  if (row?.installed === false && row.asnTooOld === true) return { text: t('launch.needs_newer_asn'), disabled: true, kind: 'missing' }
   if (row?.installed === false) return { text: BADGE_TEXT.missing, disabled: true, kind: 'missing' }
   if (loggedOut) return { text: BADGE_TEXT.loggedOut, disabled: false, kind: 'loggedOut' }
   if (!row?.channels) return { text: '', disabled: false, kind: '' }

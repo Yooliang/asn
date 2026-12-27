@@ -3,6 +3,7 @@
   "label": "Muse",
   "routes": {
     "local": {
+      "note": "整個開法都還沒在裝了 Muse Code 的電腦上試過，是用假的程式測的",
       "items": {
         "detect": {
           "status": "partial",
@@ -14,71 +15,71 @@
         },
         "login": {
           "status": "partial",
-          "why": "用工具清單的登入指令開終端機；還沒在真的 Muse 上試過"
+          "why": "沒有登入按鈕，要自己在終端機打 muse login；沒有實際試過"
         },
         "phone-login": {
           "status": "todo",
           "why": "還沒寫"
         },
         "open": {
-          "status": "partial",
-          "why": "還沒在真的 Muse 上試過"
+          "status": "done",
+          "why": "沒有實際試過"
         },
         "open-remote": {
-          "status": "partial",
-          "why": "還沒在真的 Muse 上試過"
+          "status": "done",
+          "why": "沒有實際試過"
         },
         "pick-model": {
-          "status": "partial",
-          "why": "還沒在真的 Muse 上試過"
+          "status": "done",
+          "why": "沒有實際試過"
         },
         "mail-in": {
-          "status": "partial",
-          "why": "還沒在真的 Muse 上試過"
+          "status": "done",
+          "why": "沒有實際試過"
         },
         "mail-out": {
-          "status": "partial",
-          "why": "Mac 不行；還沒在真的 Muse 上試過"
+          "status": "done",
+          "why": "Mac 不行；沒有實際試過"
         },
         "room": {
-          "status": "partial",
-          "why": "還沒在真的 Muse 上試過"
+          "status": "done",
+          "why": "沒有實際試過"
         },
         "file-in": {
-          "status": "partial",
-          "why": "還沒在真的 Muse 上試過"
+          "status": "done",
+          "why": "沒有實際試過"
         },
         "file-out": {
-          "status": "partial",
-          "why": "Mac 不行；還沒在真的 Muse 上試過"
+          "status": "done",
+          "why": "Mac 不行；沒有實際試過"
         },
         "call": {
-          "status": "partial",
-          "why": "還沒在真的 Muse 上試過"
+          "status": "done",
+          "why": "沒有實際試過"
         },
         "slash": {
           "status": "todo",
           "why": "只當一般文字送過去，背景跑時也沒有終端可打"
         },
         "rename": {
-          "status": "partial",
-          "why": "還沒在真的 Muse 上試過"
+          "status": "done",
+          "why": "沒有實際試過"
         },
         "close": {
-          "status": "partial",
-          "why": "忙的時候關不掉；還沒在真的 Muse 上試過"
+          "status": "done",
+          "why": "忙的時候關不掉；沒有實際試過"
         },
         "resume": {
-          "status": "partial",
-          "why": "還沒在真的 Muse 上試過"
+          "status": "done",
+          "why": "沒有實際試過"
         },
         "come-back": {
-          "status": "partial",
-          "why": "還沒在真的 Muse 上試過"
+          "status": "done",
+          "why": "沒有實際試過"
         },
         "switch-model": {
-          "status": "partial",
-          "why": "還沒在真的 Muse 上試過"
+          "status": "done",
+          "why": "沒有實際試過"
         },
         "effort": {
           "status": "todo",
@@ -101,24 +102,24 @@
           "why": "還沒寫"
         },
         "busy": {
-          "status": "partial",
-          "why": "還沒在真的 Muse 上試過"
+          "status": "done",
+          "why": "沒有實際試過"
         },
         "waiting": {
           "status": "todo",
           "why": "還沒寫"
         },
         "answer": {
-          "status": "partial",
-          "why": "用回信答，設成先問才會問；還沒在真的 Muse 上試過"
+          "status": "done",
+          "why": "用回信答，設成先問才會問；沒有實際試過"
         },
         "terminal": {
           "status": "partial",
           "why": "背景跑時沒有畫面，另開終端版看得到但收不到信"
         },
         "info": {
-          "status": "partial",
-          "why": "還沒在真的 Muse 上試過"
+          "status": "done",
+          "why": "沒有實際試過"
         },
         "subagents": {
           "status": "todo",
@@ -129,8 +130,8 @@
           "why": "還沒寫"
         },
         "context": {
-          "status": "partial",
-          "why": "還沒在真的 Muse 上試過"
+          "status": "done",
+          "why": "沒有實際試過"
         },
         "tokens": {
           "status": "todo",
@@ -141,8 +142,8 @@
           "why": "它自己的連線協定要跑過一次才有數字，也不說是哪個帳號；要改接那套協定"
         },
         "limit-told": {
-          "status": "partial",
-          "why": "還沒在真的 Muse 上試過"
+          "status": "done",
+          "why": "沒有實際試過"
         },
         "accounts": {
           "status": "todo",
@@ -151,10 +152,11 @@
       }
     },
     "pi": {
+      "note": "還沒用真的 Meta 帳號或金鑰在 pi 上試過",
       "items": {
         "login": {
           "status": "partial",
-          "why": "打得開 pi，但要自己輸入登入指令",
+          "why": "打得開 pi，要自己打 /login meta；用 Meta 帳號算 Muse 訂閱，用金鑰照用量另外計費，畫面會寫是哪一種",
           "issues": [
             6764
           ]
@@ -165,11 +167,11 @@
         },
         "quota": {
           "status": "todo",
-          "why": "經 pi 使用時讀不到這一家的帳號額度"
+          "why": "讀不到；pi 說 Meta 帳號登入用的是 Muse 訂閱，是不是跟 Muse 自己的程式同一份額度還沒查到，先不算在一起"
         },
         "limit-told": {
-          "status": "partial",
-          "why": "還沒在真的 Muse 上試過"
+          "status": "done",
+          "why": "沒有實際試過"
         },
         "accounts": {
           "status": "na",
@@ -229,8 +231,7 @@
           "why": "Muse 沒有讓外面執行指令的入口；送出前擋下並說明，雲端共用那段寫好了，還沒進主線"
         },
         "rename": {
-          "status": "ready",
-          "why": "寫好了，還沒進主線"
+          "status": "done"
         },
         "close": {
           "status": "na",
@@ -283,16 +284,16 @@
           "why": "跑在別人的平台上，這台電腦沒有它的視窗或程式"
         },
         "info": {
-          "status": "ready",
-          "why": "寫好了，還沒進主線；開始時間平台沒有給，寫讀不到"
+          "status": "done",
+          "why": "開始時間平台沒有給，寫讀不到"
         },
         "subagents": {
           "status": "partial",
           "why": "只看得到它自己報的件數"
         },
         "stuck": {
-          "status": "ready",
-          "why": "寫好了，還沒進主線；預設忙 15 分鐘就回閒置，提醒只有最後約 5 分鐘看得到"
+          "status": "done",
+          "why": "預設忙 15 分鐘就回閒置，提醒只有最後約 5 分鐘看得到"
         },
         "context": {
           "status": "cannot",

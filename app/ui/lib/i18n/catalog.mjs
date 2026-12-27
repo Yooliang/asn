@@ -14,4 +14,12 @@ export const CATALOG = {
   "partner.subagent_unnamed": { "zh-Hant": "沒有寫在做什麼", "en": "No description" },
   "partner.subagents": { "zh-Hant": "子代理", "en": "Subagents" },
   "partner.subagents_running": { "zh-Hant": "{count} 個在跑：{list}", "en": "{count} running: {list}" },
+  "pi.gemini_key": { "zh-Hant": "經 pi 用你的 Gemini API 金鑰，照用量計費，不是用訂閱額度。", "en": "Runs through pi on your Gemini API key and is billed by usage. It doesn't use your subscription." },
+  "pi.gemini_login": { "zh-Hant": "pi 還沒登入 Gemini：先在終端開 pi 打 /login。有 Google AI Ultra 選「Google AI Ultra plan」，用金鑰選「Google」", "en": "pi isn't signed in to Gemini. Open pi in a terminal and run /login. Pick \"Google AI Ultra plan\" if you have it, or \"Google\" to use an API key" },
+  "pi.gemini_plan": { "zh-Hant": "經 pi 用你的 Google AI Ultra 訂閱。每 7 天要在 pi 重新登入一次，Google 可能會查看對話內容。", "en": "Runs through pi on your Google AI Ultra plan. Sign in again in pi every 7 days. Google may review what is said." },
+  "pi.muse_either": { "zh-Hant": "經 pi 用 Muse。pi 用 Meta 帳號登入就算訂閱，用金鑰就照用量另外計費；這裡看不出是哪一種。", "en": "Runs Muse through pi. A Meta sign-in uses your subscription and an API key is billed by usage. ASN can't tell which one pi is using here." },
+  "pi.muse_key": { "zh-Hant": "經 pi 用你的 Meta API 金鑰，照用量另外計費，不是用訂閱額度。", "en": "Runs through pi on your Meta API key and is billed by usage. It doesn't use your subscription." },
+  "pi.muse_login": { "zh-Hant": "pi 還沒登入 Muse：先在終端開 pi 打 /login meta。用 Meta 帳號登入算訂閱，用金鑰照用量另外計費", "en": "pi isn't signed in to Muse. Open pi in a terminal and run /login meta. A Meta sign-in uses your subscription, and an API key is billed by usage" },
+  "pi.muse_old": { "zh-Hant": "這版 pi 還不能用 Muse，請先更新 pi", "en": "This version of pi can't use Muse yet. Update pi first" },
+  "pi.muse_plan": { "zh-Hant": "經 pi 用你的 Meta 帳號登入，算在 Muse 訂閱裡（pi 是這樣寫的）。", "en": "Runs through pi on your Meta sign-in and counts toward your Muse subscription, according to pi." },
 }

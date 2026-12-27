@@ -20,7 +20,7 @@ fn store<T>(slot: &Mutex<Option<(Instant, T)>>, v: T) {
 const LIST_TIMEOUT_SECS: u64 = 10;
 const MAX_MODELS: usize = 300;
 const READ_MAX: usize = 5_000;
-pub const KNOWN_PROVIDERS: [&str; 9] = ["anthropic", "openai-codex", "openai", "xai", "google", "deepseek", "minimax", "meta", "qwen"];
+pub const KNOWN_PROVIDERS: [&str; 10] = ["anthropic", "openai-codex", "openai", "xai", "google", "google-ai-ultra", "deepseek", "minimax", "meta", "qwen"];
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct PiModel {
@@ -96,6 +96,11 @@ pub fn parse_auth(text: &str) -> &'static str {
     }
 }
 
+pub fn auth_type_of(text: &str) -> Option<&'static str> {
+    let v = text.lines().find_map(|l| serde_json::from_str::<Value>(l.trim()).ok())?;
+    ["oauth", "api_key"].into_iter().find(|k| v.get("authType").and_then(Value::as_str) == Some(k))
+}
+
 pub const SUMMARY_TTL: Duration = Duration::from_secs(600);
 static SUMMARY_CACHE: Mutex<Option<(Instant, Vec<PiModel>)>> = Mutex::new(None);
 pub const SUMMARY_MAX: usize = 200;
@@ -156,12 +161,19 @@ pub fn models_real(force: bool) -> Vec<PiModel> {
     }
 }
 
+fn provider_row(p: &str, out: &str) -> Value {
+    let mut row = json!({ "provider": p, "state": parse_auth(out) });
+    if let Some(auth) = auth_type_of(out) {
+        row["auth"] = json!(auth);
+    }
+    row
+}
+
 fn check_one(p: &'static str) -> Value {
-    let state = match super::pi_setup::run_pi(&["auth", "check", "--provider", p, "--json", "--no-refresh"], LIST_TIMEOUT_SECS) {
-        Ok((_, out)) => parse_auth(&out),
-        Err(_) => "unknown",
-    };
-    json!({ "provider": p, "state": state })
+    match super::pi_setup::run_pi(&["auth", "check", "--provider", p, "--json", "--no-refresh"], LIST_TIMEOUT_SECS) {
+        Ok((_, out)) => provider_row(p, &out),
+        Err(_) => json!({ "provider": p, "state": "unknown" }),
+    }
 }
 
 pub fn providers_real(force: bool) -> Value {
@@ -183,6 +195,15 @@ pub fn providers_real(force: bool) -> Value {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn 登入狀態_1917_帶出是帳號登入還是金鑰_舊版_pi_沒說就不帶() {
+        let row = |out: &str| super::provider_row("meta", out);
+        assert_eq!(row(r#"{"status":"ready","provider":"meta","authType":"oauth"}"#), serde_json::json!({ "provider": "meta", "state": "ready", "auth": "oauth" }));
+        assert_eq!(row(r#"{"status":"ready","provider":"meta","authType":"api_key"}"#)["auth"], "api_key");
+        assert_eq!(row(r#"{"status":"not_ready","provider":"meta","reason":"credentials_not_configured"}"#), serde_json::json!({ "provider": "meta", "state": "not_ready" }));
+        assert_eq!(row(r#"{"status":"ready","provider":"meta"}"#), serde_json::json!({ "provider": "meta", "state": "ready" }));
+    }
+
     #[test]
     fn 摘要的模型清單_只讀快取不等_過期才在背景重查一次_同時只跑一個_第一次先不帶() {
         use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};

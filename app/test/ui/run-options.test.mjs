@@ -31,7 +31,8 @@ test('Grok：這台、裝了 pi、pi 已能帶模型 → 預設內建通道；�
 test('經 pi：沒裝 pi、或 ASN 太舊（0.1.90 前）還不能帶模型，都反灰並寫原因', () => {
   assert.match(runOptions(row('grok'), { local: true, piInstalled: false }).options[2].why, /沒偵測到 pi/)
   assert.match(runOptions(row('grok'), { local: true, piInstalled: true, piReady: false }).options[2].why, /更新/)
-  assert.equal(runOptions(row('gemini'), { local: true, piInstalled: true, piReady: true }).options[2].ok, false, 'Gemini 經 pi 不支援')
+  assert.equal(runOptions(row('gemini'), { local: true, piInstalled: true, piReady: true }).options[2].ok, true, '#1917 Gemini 經 pi：訂閱或金鑰都行')
+  assert.equal(runOptions(row('gemini'), { local: true, piInstalled: true, piReady: true }).selected, 'acp', '有 agy 時預設不變')
 })
 
 test('Claude：不支援 acp通道；開在 ASN 終端（別台也能遠端開），所以預設是 asn終端（原生 cli）', () => {

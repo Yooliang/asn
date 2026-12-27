@@ -15,7 +15,7 @@ import {
 } from '../../lib/launch/remote-launch-models.mjs'
 import { launchModelChoices, vendorRows } from '../../lib/launch/model-catalog.mjs'
 import { createModelLoader, viewsSetter } from '../../lib/launch/local-models.mjs'
-import { PI_ONLY_VENDORS, cleanPiModels, piChoiceFor, piVendorState, providerStates } from '../../lib/launch/pi-models.mjs'
+import { PI_ONLY_VENDORS, cleanPiModels, piChoiceFor, piStandIn, piVendorState, providerAuth, providerStates } from '../../lib/launch/pi-models.mjs'
 import { PI_ONLY_CHANNELS, launchPiChoice, launchVendorCards, remotePi } from '../../lib/mobile/mobile-launch.mjs'
 import { autoRunFor, vendorCards } from '../../lib/launch/auto-run.mjs'
 import { deviceNameOf } from '../../lib/device/device-known.mjs'
@@ -38,12 +38,15 @@ export const partnerDlg = reactive({ open: false, node: '', deviceLabel: '', pro
 export const partnerActions = computed(() => (partnerDlg.progress ? launchStage({ progress: partnerDlg.progress, canView: true }).actions : []))
 export const partnerFgOnly = computed(() => partnerDlg.node === info.node && foregroundOnlyProfile(partnerDlg.profile))
 export const dlgRow = computed(() => (partnerDlg.vendor && dlgVendors.value.find(m => m.id === partnerDlg.vendor)) || dlgModels.value.find(m => m.profileId === partnerDlg.profile))
-export const piInfo = reactive({ models: [], providers: {}, at: 0, done: false })
+export const piInfo = reactive({ models: [], providers: {}, auth: {}, at: 0, done: false })
 async function loadPiInfo() {
   if (Date.now() - piInfo.at < 60_000) return
   piInfo.at = Date.now()
   try { piInfo.models = cleanPiModels(await piLocalApi.piModels()) } catch (e) { console.info('[ASN] pi 模型清單', e?.message ?? e); piInfo.models = [] }
-  try { piInfo.providers = providerStates(await piLocalApi.piProviders()) } catch (e) { console.info('[ASN] pi 登入狀態', e?.message ?? e); piInfo.providers = {} }
+  try {
+    const rows = await piLocalApi.piProviders()
+    Object.assign(piInfo, { providers: providerStates(rows), auth: providerAuth(rows) })
+  } catch (e) { console.info('[ASN] pi 登入狀態', e?.message ?? e); Object.assign(piInfo, { providers: {}, auth: {} }) }
   piInfo.done = true
 }
 // 這台（或選的那台）確定沒登入的廠牌：{ 廠牌 id: true }；由 setup 裡的 watch 依本機偵測、帳號回報更新（只在拿到新鮮資料時才標）
@@ -51,7 +54,7 @@ export const dlgLoginOut = ref({})
 // 別台設備（D2 #422）：用那台回報的 pi 模型清單（要開放遠端管理），跟手機同一套
 export const dlgRemote = computed(() => !!partnerDlg.node && partnerDlg.node !== info.node)
 export const dlgRemoteLauncher = computed(() => (dlgRemote.value ? remoteLaunchers.value[partnerDlg.node] ?? null : null))
-export const piChoice = computed(() => (dlgRemote.value ? launchPiChoice(dlgRow.value, dlgRemoteLauncher.value) : piChoiceFor(dlgRow.value?.id, piInfo.models, piInfo.providers)))
+export const piChoice = computed(() => (dlgRemote.value ? launchPiChoice(dlgRow.value, dlgRemoteLauncher.value) : piChoiceFor(dlgRow.value?.id, piInfo.models, piInfo.providers, { auth: piInfo.auth })))
 // 「經 pi」是否就緒的旗標 PI_VIA_READY 在 lib/core/flags.mjs（含原本的說明）
 // 只能經 pi 的廠牌（#351）：永遠列出（#2354），沒有 pi＝尚未安裝、pi 沒登入這家＝尚未登入；遠端開 pi 帶模型還沒做，所以只在選這台時加
 const piOnlyRows = computed(() => (PI_VIA_READY && partnerDlg.node === info.node
@@ -65,9 +68,9 @@ export const dlgVendors = computed(() => {
   const own = vendorRows(dlgModels.value)
   if (!PI_VIA_READY) return vendorCards(own, { loggedOut: dlgLoginOut.value })
   const piOut = Object.fromEntries(piOnlyRows.value.filter(r => r.piLoggedOut).map(r => [r.id, true]))
-  return vendorCards([...own, ...piOnlyRows.value], { loggedOut: { ...dlgLoginOut.value, ...piOut } })
+  const pi = { installed: cliInstalled(cliTools.value, 'pi'), models: piInfo.models, providers: piInfo.providers, channels: PI_ONLY_CHANNELS }
+  return vendorCards([...own.map(r => piStandIn(r, pi)), ...piOnlyRows.value], { loggedOut: { ...dlgLoginOut.value, ...piOut } })
 })
-// 這個廠牌自動用的開法（手機同一份 autoRunFor）；經 pi 不能用時，原因用 pi 自己回答的（沒登入、這版 pi 沒有、沒列出模型）
 export const dlgAuto = computed(() => autoRunFor(dlgRow.value, {
   local: partnerDlg.node === info.node,
   piInstalled: dlgRemote.value ? remotePi(dlgRemoteLauncher.value).installed : cliInstalled(cliTools.value, 'pi'),
