@@ -1,5 +1,6 @@
 import { isDisplayOnly } from '../partner/display-only.mjs'
 import { t } from '../i18n/t.mjs'
+import { MUSE_CODE_ENGINE } from '../partner/partner-vendor.mjs'
 import { warnKindOf } from '../partner/partner-status.mjs'
 // 對話標題列的底色與提醒條（純邏輯，瀏覽器與 node 共用）。
 // 手機版：對方忙碌時標題列改黃底，已經說了一次「忙碌」，就不再另外顯示黃色說明條。
@@ -18,7 +19,7 @@ export function loginNote(friend) {
   const nick = String(friend?.nick ?? '').trim() || '這位夥伴'
   const place = String(friend?.device ?? '').trim() ? `「${String(friend.device).trim()}」` : '它所在的那台電腦'
   const eng = `${friend?.engine ?? ''} ${friend?.agent ?? ''}`.toLowerCase()
-  const how = /gemini|agy|antigravity/.test(eng) ? '打開終端機執行 agy，用 Google 帳號登入一次' : /muse/.test(eng) ? t('call.muse_login_how') : '重新登入它用的服務（在終端機執行該工具的登入指令）'
+  const how = /gemini|agy|antigravity/.test(eng) ? '打開終端機執行 agy，用 Google 帳號登入一次' : String(friend?.engine ?? '').toLowerCase() === MUSE_CODE_ENGINE ? t('call.muse_login_how') : '重新登入它用的服務（在終端機執行該工具的登入指令）'
   return `${nick} 需要重新登入，寄來的信暫時不會處理。請到${place}，${how}；登入後約一分鐘內會自己恢復。`
 }
 

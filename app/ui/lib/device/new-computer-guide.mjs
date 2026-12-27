@@ -51,7 +51,6 @@ export const GUIDE_TEXT = Object.freeze({
   edgeKeep: 'Edge 擋下載的話，按「…」→「保留」→「仍要保留」',
 })
 
-/** 四家，順序固定。tool＝ai_cli_detect 的工具代號；site＝官網（目錄 catalog 沒放網址，這裡是唯一來源） */
 export const GUIDE_VENDORS = Object.freeze([
   { key: 'claude', label: 'Claude', tool: 'claude', siteName: 'Claude 官網', url: 'https://claude.com/product/claude-code', missing: '找不到 Claude Code。剛裝好的話，按下面的「重新檢查」。', missingRemote: '找不到 Claude Code。剛裝好的話，請在那台電腦上按「重新檢查」。' },
   { key: 'codex', label: 'Codex', tool: 'codex', siteName: 'Codex 官網', url: 'https://developers.openai.com/codex' },
@@ -68,11 +67,6 @@ export const guideVisible = (o = {}) => guideApplies(o) && o.hidden !== true
 /** 「顯示新手引導」那一行要不要出現：卡片本來會出現、但被「先不用」收起來了 */
 export const guideReshowVisible = (o = {}) => guideApplies(o) && o.hidden === true
 
-/**
- * 本機四家的狀態（電腦版）。detected：ai_cli_detect 回來了；accountsReady：帳號讀過了；
- * installed：{ claude, codex, gemini, grok } → 布林；accounts：{ claude, codex, grok } → [{ email, current }]（Gemini 偵測不到登入，不看）
- * → { claude, codex, gemini, grok } 各是 STATE 鍵；還沒查好是 null
- */
 export function localVendorStates({ detected = false, accountsReady = false, installed = {}, accounts = {} } = {}) {
   const out = {}
   for (const v of GUIDE_VENDORS) {

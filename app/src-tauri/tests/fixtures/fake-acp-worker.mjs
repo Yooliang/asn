@@ -58,7 +58,7 @@ rl.on('line', line => {
   if (m.method === 'session/set_config_option' && optionModels.length) {
     const { configId, value } = m.params
     if (configId !== 'engine-model' || !optionModels.includes(value)) return out({ id: m.id, error: { code: -32602, message: `bad option ${configId}=${value}` } })
-    curOption = value
+    if (process.env.FAKE_ACP_STUCK_OPTION !== '1') curOption = value
     return out({ id: m.id, result: optionsField() })
   }
   if (m.method === 'session/prompt') { void prompt(m); return }

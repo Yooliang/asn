@@ -21,11 +21,11 @@
           "why": "還沒寫"
         },
         "open": {
-          "status": "done",
+          "status": "partial",
           "why": "還沒在真的 Muse 上試過"
         },
         "open-remote": {
-          "status": "done",
+          "status": "partial",
           "why": "還沒在真的 Muse 上試過"
         },
         "pick-model": {
@@ -33,27 +33,27 @@
           "why": "還沒在真的 Muse 上試過"
         },
         "mail-in": {
-          "status": "done",
+          "status": "partial",
           "why": "還沒在真的 Muse 上試過"
         },
         "mail-out": {
-          "status": "done",
+          "status": "partial",
           "why": "Mac 不行；還沒在真的 Muse 上試過"
         },
         "room": {
-          "status": "done",
+          "status": "partial",
           "why": "還沒在真的 Muse 上試過"
         },
         "file-in": {
-          "status": "done",
+          "status": "partial",
           "why": "還沒在真的 Muse 上試過"
         },
         "file-out": {
-          "status": "done",
+          "status": "partial",
           "why": "Mac 不行；還沒在真的 Muse 上試過"
         },
         "call": {
-          "status": "done",
+          "status": "partial",
           "why": "還沒在真的 Muse 上試過"
         },
         "slash": {
@@ -61,11 +61,11 @@
           "why": "只當一般文字送過去，背景跑時也沒有終端可打"
         },
         "rename": {
-          "status": "done",
+          "status": "partial",
           "why": "還沒在真的 Muse 上試過"
         },
         "close": {
-          "status": "done",
+          "status": "partial",
           "why": "忙的時候關不掉；還沒在真的 Muse 上試過"
         },
         "resume": {
@@ -101,7 +101,7 @@
           "why": "還沒寫"
         },
         "busy": {
-          "status": "done",
+          "status": "partial",
           "why": "還沒在真的 Muse 上試過"
         },
         "waiting": {
@@ -109,7 +109,7 @@
           "why": "還沒寫"
         },
         "answer": {
-          "status": "done",
+          "status": "partial",
           "why": "用回信答，設成先問才會問；還沒在真的 Muse 上試過"
         },
         "terminal": {
@@ -117,7 +117,7 @@
           "why": "背景跑時沒有畫面，另開終端版看得到但收不到信"
         },
         "info": {
-          "status": "done",
+          "status": "partial",
           "why": "還沒在真的 Muse 上試過"
         },
         "subagents": {

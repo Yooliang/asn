@@ -236,17 +236,12 @@ export const PartnerOpStrip = {
 // 各動作的對話框文字（給人看；device＝設備名）。confirm＝要先確認；auto＝不用確認直接送出
 const ACP_LIST_LABEL = Object.freeze({ gemini: 'Gemini', muse: 'Muse' })
 const LISTED_ACP_VENDORS = Object.keys(ACP_LIST_LABEL)
-/**
- * 哪一家的內建通道工作者，切換模型時要向這台電腦讀清單（#2355）：只有 Gemini（agy）、而且工作者就在這台；Grok 沒有清單（D6）＝手動輸入。
- * 回廠牌代號（給 agent_models）；不用讀回空字串。
- */
 export function acpListVendor(friend, { selfNode = '', canRead = true } = {}) {
   return acpListWhere(friend, { selfNode, canReadLocal: canRead }) === 'local' ? vendorOfEngine(friend?.engine) : ''
 }
 
 /**
  * 清單向哪裡讀（#2355 P4）：工作者就在這台＝'local'（本機命令 agent_models）；在別台＝'remote'（那台回報的摘要，經後台 launchers）；
- * 不是 Gemini 內建通道（Grok 沒有清單）、不知道這台是哪一台、或讀的管道沒有（手機沒有本機命令）＝''（輸入框）。
  */
 export function acpListWhere(friend, { selfNode = '', canReadLocal = true, canReadRemote = false } = {}) {
   if (dialogEngine(friend) !== 'acp' || !LISTED_ACP_VENDORS.includes(vendorOfEngine(friend?.engine)) || !selfNode) return ''

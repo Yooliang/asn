@@ -36,6 +36,7 @@ test('經 pi 用 Meta 帳號的算 Muse；別家轉賣的 Llama 不算', () => {
 
 test('要重新登入：講出指令和要用哪個帳號', () => {
   assert.match(loginNote(local), /「工作機」.*muse login.*Meta 帳號/)
+  for (const engine of ['grok', 'muse']) assert.doesNotMatch(loginNote({ ...local, engine, agent: 'muse審稿' }), /muse login/, engine)
 })
 
 const card = launcher => launchVendorCards(launcher).find(c => c.id === 'muse')

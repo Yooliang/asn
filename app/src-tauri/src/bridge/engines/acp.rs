@@ -78,9 +78,18 @@ impl AcpDriver {
         }
     }
 
+    fn keep_option(&self, o: ModelOption) {
+        *self.sh.models.lock().unwrap() = o.models();
+        *self.sh.model_option.lock().unwrap() = Some(o);
+    }
+
     async fn send_model(&self, client: &AcpClient, sid: &str, model: &str) -> Result<(), RpcError> {
         let option = self.sh.model_option.lock().unwrap().clone();
-        switch_model(client, option.as_ref(), sid, model).await
+        let after = switch_model(client, option.as_ref(), sid, model).await?;
+        if let Some(o) = after {
+            self.keep_option(o);
+        }
+        Ok(())
     }
 
     fn classify(&self, e: &RpcError, ctx: &str) -> WorkerError {
@@ -249,8 +258,7 @@ impl Driver for AcpDriver {
                     *self.sh.models.lock().unwrap() = m;
                 }
                 if let Some(o) = resp.as_ref().and_then(ModelOption::of) {
-                    *self.sh.models.lock().unwrap() = o.models();
-                    *self.sh.model_option.lock().unwrap() = Some(o);
+                    self.keep_option(o);
                 }
                 self.apply_recorded_model(&client, &sid).await;
                 Ok(())

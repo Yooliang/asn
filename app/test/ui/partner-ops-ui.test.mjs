@@ -207,7 +207,7 @@ test('內建通道工作者的「切換模型」對話框：說清楚只能選�
   assert.match(t.lead, /內建通道的工作者換成哪個模型/)
   assert.equal(t.placeholder, '例如 grok-4.6')
   const all = t.points.join('\n')
-  for (const re of [/不在清單裡會被拒絕/, /Grok 直接換，不會重開/, /Gemini 會帶同一段對話短暫重開/, /正在處理信件時不能換/, /重開 ASN 也照新的模型/]) assert.match(all, re)
+  for (const re of [/不在清單裡會被拒絕/, /Grok、Muse 直接換，不會重開/, /Gemini 會帶同一段對話短暫重開/, /正在處理信件時不能換/, /重開 ASN 也照新的模型/]) assert.match(all, re)
   assert.doesNotMatch(all, /pi/, '不混進 pi 的說明')
   assert.equal(opDialogText('model', '小甲', '', 'claude').placeholder, undefined, 'Claude 與 pi 的文字不變')
 })
