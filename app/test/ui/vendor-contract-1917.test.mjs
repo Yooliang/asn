@@ -28,7 +28,7 @@ test('#1917 少寫一項、狀態亂寫、沒寫原因、多一家或少一家�
     [d => { d.vendors.gemini.routes.local.items.dance = { status: 'done' } }, /沒定義的項目「dance」/],
     [d => { delete d.vendors.minimax }, /對不上/],
     [d => { delete d.vendors.muse.routes.pi }, /muse\.json 的 pi 沒寫/],
-    [d => { d.vendors.muse.routes.pi.why = '' }, /muse\.json 的 pi 不支援，要寫 why/],
+    [d => { d.vendors.muse.routes.pi = { supported: false, why: '' } }, /muse\.json 的 pi 不支援，要寫 why/],
     [d => { d.vendors.deepseek.routes.local.items.terminal = { status: 'done' } }, /deepseek\.json 的 local 沒有終端畫面，「terminal」要寫 na/],
     [d => { d.vendors.deepseek.routes.local.items.answer = { status: 'na', why: '沒有畫面' } }, /「answer」沒有終端畫面也做得到，不能寫 na/],
     [d => { delete d.shared.pi.items.handover }, /routes\/pi\.json 少了「handover」/],
