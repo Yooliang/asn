@@ -36,12 +36,12 @@ impl Board {
         std::mem::take(&mut self.live)
     }
 
-    fn put(&mut self, id: String, name: &str, kind: &str) {
+    fn put(&mut self, id: String, said: &str, kind: &str) {
         if id.is_empty() || self.live.iter().any(|l| l.id == id) {
             return;
         }
         let timed = self.fired.contains(&id);
-        self.live.push(Live { id, name: one_line(name), kind: kind.into(), timed, telling: false });
+        self.live.push(Live { id, name: one_line(said), kind: kind.into(), timed, telling: false });
     }
 
     fn done(&mut self, id: &str, will_wake: bool) {

@@ -1,12 +1,3 @@
-//! 設定頁「已安裝的工具」（#1548 ④）：每家一列的狀態——版本、是不是最新版、登入狀態。只看不裝。
-//!
-//! - 版本：沿用偵測時 `--version` 的結果。
-//! - 最新版：只向安裝流程已在用的官方網址 GET 版本號（Claude stable 頻道、Codex latest 頻道、Gemini 官方 manifest），
-//!   不帶任何使用者資料；有逾時（`TimedFetch`，10 秒）、成功的結果記 6 小時；失敗、逾時、看不懂一律「暫時查不到」，絕不當成「過期」。
-//!   Grok、pi 沒有官方來源，一律「暫時查不到」。
-//! - 登入：只問各 CLI 自己的狀態指令（Claude `auth status`、Codex `login status`、pi `auth check`），絕不讀憑證檔；
-//!   Grok、Gemini 沒有可靠方式，一律「查不到」。
-
 use super::catalog::{tools, ToolDef};
 use crate::agent_setup::net::{Fetch, TimedFetch};
 use serde::Serialize;
@@ -111,7 +102,6 @@ impl LatestCache {
 
 static CACHE: std::sync::LazyLock<LatestCache> = std::sync::LazyLock::new(LatestCache::default);
 
-/// 各家官方版本來源；沒有來源的（Grok、pi）回 None
 fn latest_from_vendor(id: &str, fetch: &dyn Fetch) -> Option<Result<String, String>> {
     use crate::agent_setup::{agy_install, claude_install, codex_install};
     match id {
@@ -141,16 +131,16 @@ pub fn version_view(installed: &str, latest: Option<&str>) -> (VersionState, Str
 /// 登入狀態：（"in"／"out"／"unknown"，已登入的家數）
 pub type Login = (&'static str, u32);
 
-/// 各 CLI 自己的狀態指令換成統一的三態；Grok、Gemini 沒有可靠方式
 pub fn login_for(id: &str, force: bool) -> Login {
     use crate::agent_setup::{claude_login, device_login};
     let Some(exe) = super::resolve_binary(match id {
-        "claude" | "codex" | "pi" => id,
+        "claude" | "codex" | "grok" | "pi" => id,
         _ => return ("unknown", 0),
     }) else {
         return ("unknown", 0);
     };
     match id {
+        "grok" => login_of(grok::login_here()),
         "claude" => claude_login_view(claude_login::login_state(&exe, &claude_login::RealCapture)),
         "codex" => codex_login_view(device_login::codex_login_check(&exe, LOGIN_TIMEOUT)),
         _ => pi_login_view(&crate::launch::pi_models::providers_real(force)),
@@ -195,7 +185,11 @@ fn row_for(d: &ToolDef, force: bool, fetch: &(dyn Fetch + Sync), cache: &LatestC
     if !det.binary_found {
         return r;
     }
-    let (vs, latest) = version_view(&det.version, latest_for(cache, &d.id, Instant::now(), force, fetch).as_deref());
+    let newest = match d.id.as_str() {
+        "grok" => cache.get("grok", Instant::now(), force, grok::latest_here),
+        id => latest_for(cache, id, Instant::now(), force, fetch),
+    };
+    let (vs, latest) = version_view(&det.version, newest.as_deref());
     r.version_state = vs.as_str().into();
     r.latest = latest;
     let (login, n) = login_for(&d.id, force);
@@ -221,6 +215,7 @@ pub fn status_here(force: bool) -> ToolsStatusSnapshot {
     status_snapshot(force, &TimedFetch, &CACHE)
 }
 
+mod grok;
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -351,8 +346,6 @@ mod tests {
         assert_eq!(pi_login_view(&p(&["unknown", "unknown"])), ("unknown", 0));
         assert_eq!(pi_login_view(&json!([])), ("unknown", 0));
         assert_eq!(pi_login_view(&json!("garbage")), ("unknown", 0));
-        // Grok、Gemini：沒有可靠方式，一律查不到（不跑任何指令）
-        assert_eq!(login_for("grok", false), ("unknown", 0));
         assert_eq!(login_for("agy", false), ("unknown", 0));
     }
 
