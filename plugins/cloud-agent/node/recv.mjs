@@ -1,4 +1,4 @@
-import { api, appendDurable, cfg, ensureDir, lock, makeLog, forgetAnonKey, need, publicAnonKey, readJsonl, recordOf, writeAtomic, Fail } from './lib.mjs'
+import { api, appendDurable, cfg, ensureDir, lock, makeLog, forgetAnonKey, need, publicAnonKey, readJsonl, recordOf, savedPartnerFile, writeAtomic, Fail } from './lib.mjs'
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -116,7 +116,7 @@ function presence() {
   } catch {}
   return { status: 'idle' }
 }
-const ASN_VERSION = '0.4.17'
+const ASN_VERSION = '0.4.18'
 let latestVersion = null, presenceWarned = false
 const verParts = v => /^\d+\.\d+\.\d+$/.test(v ?? '') ? v.split('.').map(Number) : null
 async function asnPresence() {
@@ -144,13 +144,18 @@ async function roster() {
   await register(agents)
 }
 
-const partnerFile = path.join(cfg.home, 'partner.json')
 function savedPartners() {
-  try {
-    const saved = JSON.parse(fs.readFileSync(partnerFile, 'utf8'))
-    if (saved.node === cfg.node) return saved.ids ?? { only: saved.partner_id }
-  } catch {}
-  return {}
+  const saved = savedPartnerFile()
+  return saved.ids ?? (saved.node ? { only: saved.partner_id } : {})
+}
+function formerNames() {
+  const former = { ...savedPartnerFile().former }
+  for (const said of cfg.people) for (const old of said.slice(0, -1)) {
+    for (const name of Object.keys(former)) if (former[name] === old) former[name] = said.at(-1)
+    former[old] = said.at(-1)
+  }
+  for (const name of cfg.names) delete former[name]
+  return former
 }
 function claimKey(name) {
   const claim_key = crypto.createHash('sha256').update(`${cfg.node}/${name}`).digest('hex').slice(0, 32)
@@ -181,7 +186,7 @@ function savePartners(people) {
   const ids = {}
   for (const who of people) ids[who.asWritten] = who.partner_id
   for (const who of people) ids[claimKey(who.name)] ??= who.partner_id
-  writeAtomic(partnerFile, JSON.stringify({ node: cfg.node, partner_id: people.length === 1 ? people[0].partner_id : null, ids }))
+  writeAtomic(cfg.partner, JSON.stringify({ node: cfg.node, partner_id: people.length === 1 ? people[0].partner_id : null, ids, former: formerNames() }))
 }
 let registered = false, registerWarned = false
 async function register(agents) {
