@@ -12,7 +12,7 @@ import { draftsOf } from '../../ui/lib/chat/draft-store.mjs'
 
 const { ChatPane } = await import('../../ui/lib/chat/chatpane.mjs')
 
-const AT = '2026-12-27T00:00:00Z', G = 'g0123456789ab', ME = { key: '~u:me', label: '小良', member_kind: 'human', mine: true }, MING = { key: 'x:1', label: '阿明', member_kind: 'human' }
+const AT = '2026-12-27T00:00:00Z', G = 'g0123456789ab', ME = { key: '~u:me', label: '小寶', member_kind: 'human', mine: true }, MING = { key: 'x:1', label: '阿明', member_kind: 'human' }
 const pal = n => ({ id: `M1/p${n}`, node: 'M1', agent: `a${n}`, nick: `夥伴${n}`, engine: 'claude', status: 'idle', partnerId: 'p_' + String(n).repeat(20) })
 const said = n => ({ seq: n, from: 'x:1', relation: 'other', from_kind: 'human', from_label: '阿明', body: `第 ${n} 則`, at: AT })
 
@@ -20,7 +20,7 @@ function mounted(t, state, wire = {}, Pane = ChatPane) {
   let props = null, pane = null
   const info = console.info
   console.info = () => {}
-  const m = mountComponent({ props: ['s'], setup: p => () => Vue.h(Pane, { ...p.s, ...wire, ref: el => { pane = el ?? pane } }) }, V => ({ s: (props = V.reactive({ me: { nick: '小良', status: 'online' }, noBar: true, active: true, ...state })) }), { globals: { requestAnimationFrame: f => setTimeout(f) } })
+  const m = mountComponent({ props: ['s'], setup: p => () => Vue.h(Pane, { ...p.s, ...wire, ref: el => { pane = el ?? pane } }) }, V => ({ s: (props = V.reactive({ me: { nick: '小寶', status: 'online' }, noBar: true, active: true, ...state })) }), { globals: { requestAnimationFrame: f => setTimeout(f) } })
   let up = true
   const close = () => { if (up) { up = false; m.unmount() } }
   t.after(() => { close(); console.info = info })
