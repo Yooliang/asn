@@ -1,0 +1,19 @@
+{
+ "name": "@deepseek-ai/dsh",
+ "version": "0.3.0-rc.5",
+ "_id": "@deepseek-ai/dsh@0.3.0-rc.5",
+ "bin": {
+  "dsh": "lib/bin.js"
+ },
+ "engines": {
+  "node": "^24.22.3 || >=26.13.1"
+ },
+ "homepage": "https://github.com/deepseek-ai/deepseek-harness#readme",
+ "license": "MIT",
+ "dist": {
+  "shasum": "53759ab96cf5b5e14112cf0b37bb887a01b6ba3b",
+  "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh/-/dsh-0.3.0-rc.5.tgz",
+  "fileCount": 843,
+  "integrity": "sha512-EhmlJGikusfAdsk1JNXL6xZB56KL534ABYAzPFAX+/iRoiJuWrFE1ODtIp3goasOMCK6bVOShf0CNhHvO3K85g=="
+ }
+}

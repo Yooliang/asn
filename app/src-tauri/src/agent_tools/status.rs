@@ -100,6 +100,9 @@ impl LatestCache {
     }
 }
 
+mod preview;
+pub(super) use preview::is_preview;
+
 static CACHE: std::sync::LazyLock<LatestCache> = std::sync::LazyLock::new(LatestCache::default);
 
 fn latest_from_vendor(id: &str, fetch: &dyn Fetch) -> Option<Result<String, String>> {
@@ -109,12 +112,13 @@ fn latest_from_vendor(id: &str, fetch: &dyn Fetch) -> Option<Result<String, Stri
         "codex" => Some(codex_install::latest_version(fetch)),
         "agy" => Some(agy_install::latest_version(fetch)),
         "pi" => Some(pi_version::latest_version(fetch)),
+        "dsh" => Some(preview::dsh_latest(fetch)),
         _ => None,
     }
 }
 
 pub fn latest_for(cache: &LatestCache, id: &str, now: Instant, force: bool, fetch: &dyn Fetch) -> Option<String> {
-    if !matches!(id, "claude" | "codex" | "agy" | "pi") {
+    if !matches!(id, "claude" | "codex" | "agy" | "pi" | "dsh") {
         return None;
     }
     cache.get(id, now, force, || latest_from_vendor(id, fetch).unwrap_or_else(|| Err("沒有官方來源".into())))
@@ -122,7 +126,7 @@ pub fn latest_for(cache: &LatestCache, id: &str, now: Instant, force: bool, fetc
 
 pub fn version_view(installed: &str, latest: Option<&str>) -> (VersionState, String) {
     let Some(l) = latest else { return (VersionState::Unknown, String::new()) };
-    let s = compare_versions(installed, l);
+    let s = preview::compare(installed, l);
     (s, if s == VersionState::Behind { l.to_string() } else { String::new() })
 }
 

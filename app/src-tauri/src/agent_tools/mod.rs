@@ -59,7 +59,7 @@ pub fn parse_version(out: &str) -> Option<String> {
     };
     out.split(|c: char| c.is_whitespace() || matches!(c, ',' | '(' | ')' | '[' | ']' | '"'))
         .map(|t| t.strip_prefix(['v', 'V']).unwrap_or(t))
-        .find(|t| ok(t))
+        .find(|t| ok(t) || status::is_preview(t))
         .map(String::from)
 }
 
