@@ -8,8 +8,8 @@ import { SNAPSHOT_SQL, readMigration } from '../tools/schema-lib.mjs'
 import { dmFixture, one, all, U1, U2, T1, T2, ME, AI1, AI2, PHN, PC, W1, W2, WEB, Q2, QW, P1, P2 } from './_dm_fixture.mjs'
 
 closeAtEnd()
-const F = '20261227451000_dm_migrate.sql'
-const UP_TO_HERE = { upto: '20261227451001' }
+const F = '20261227501000_dm_migrate.sql'
+const UP_TO_HERE = { upto: '20261227501001' }
 const sql = readMigration(F)
 const { open: openRaw, skip } = await dmFixture()
 const TABLES = ['rooms', 'room_members', 'room_messages', 'room_cursors', 'dm_legacy_ids', 'attachments', 'messages', 'read_marks']

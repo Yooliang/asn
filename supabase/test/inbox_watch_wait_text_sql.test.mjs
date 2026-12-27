@@ -77,6 +77,6 @@ test('回復檔：函式換回上一版的寫法，幫手拿掉；再套一次�
   assert.match(await src(), /v_mins \|\| ' 分鐘。/)
   assert.equal((await q("select to_regprocedure('relay.wait_text(integer)') is null gone"))[0].gone, true)
   await db.exec(readMigration(F))
-  await db.exec(readMigration('20261227451600_pair_steps.sql'))
+  await db.exec(readMigration('20261227501600_pair_steps.sql'))
   assert.equal(await src(), now)
 })

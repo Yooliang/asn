@@ -6,8 +6,8 @@ import { destructiveParts } from '../../release/migration_risk.mjs'
 import { SNAPSHOT_SQL, SUPABASE_STUBS, migrationFiles, readMigration, runnable } from '../tools/schema-lib.mjs'
 
 closeAtEnd()
-const F = '20261227450000_dm_room_schema.sql'
-const IDX = '20261227450100_room_messages_client_uidx.sql'
+const F = '20261227500000_dm_room_schema.sql'
+const IDX = '20261227500100_room_messages_client_uidx.sql'
 const downOf = f => readMigration(`../rollback/${f.replace('.sql', '_down.sql')}`)
 const mig = readMigration(F)
 const down = downOf(F)

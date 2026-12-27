@@ -9,7 +9,7 @@ import { bare, compatWorlds, fnOf, lastBody, PC_WIN, PHONE_WIN, rowIds } from '.
 import { one, all, U1, U2, T1, PHN, PC, W1, W2, P1, P2, ME, AI1 } from './_dm_fixture.mjs'
 
 closeAtEnd()
-const BASE = '20261227451400_pair_compat_rest.sql', HOOKS = '20261227451500_pair_compat_rest_hooks.sql'
+const BASE = '20261227501400_pair_compat_rest.sql', HOOKS = '20261227501500_pair_compat_rest_hooks.sql'
 const downOf = f => readMigration(`../rollback/${f.replace('.sql', '_down.sql')}`)
 const { open, skip, world } = await compatWorlds()
 const uuid = () => crypto.randomUUID()
