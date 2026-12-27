@@ -157,8 +157,8 @@
           "why": "還沒寫"
         },
         "stuck": {
-          "status": "todo",
-          "why": "拿不到「最近有進度」的時間"
+          "status": "ready",
+          "why": "對話檔超過十分鐘沒動就送出時間；後台收下要等 #7107，畫面照共用的顯示"
         },
         "context": {
           "status": "done"
