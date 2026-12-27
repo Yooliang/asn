@@ -1,3 +1,4 @@
+import { t } from '../i18n/t.mjs'
 import { createLiffShare } from './liff-share.mjs'
 import { OFFLINE_TEXT } from '../notice/plain-errors.mjs'
 import { WEB_DEVICE_HEADER } from '../web/web-backend.mjs'
@@ -16,7 +17,7 @@ export const LIFF_TEXT = Object.freeze({
   unusable: '無法使用，請聯絡邀請你的人',
   noToken: '讀不到 LINE 的登入資料，請關掉再從 LINE 打開一次',
   busy: 'ASN 現在太忙，請稍後再試一次',
-  often: '開得太頻繁了，請五分鐘後再來',
+  get often() { return t('chat.line_too_often') },
   offline: OFFLINE_TEXT,
   redirecting: 'LINE 要重新登入一次，畫面會自己重新打開',
   consent: '要先同意 ASN 的隱私權政策才能建立帳號，請關掉再從 LINE 打開一次',
