@@ -6,7 +6,6 @@ const max = CARDS_MAX
 export const CARD_LIMIT_TEXT = Object.freeze({
   invite: t('cards.invite_max', { max }),
   inviteBad: t('cards.invite_bad', { max }),
-  grantBad: t('cards.grant_bad', { max }),
   defaultBad: t('cards.default_bad', { max }),
   over: t('cards.over_max', { max }),
 })

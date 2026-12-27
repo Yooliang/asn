@@ -5,7 +5,6 @@
   "accounts.switch_bad": "這次切換帳號的紀錄格式不對",
   "accounts.switch_list_bad": "要查的切換帳號紀錄格式不對",
   "cards.default_bad": "預設張數要是 0 到 {max} 的整數，這次的改動沒有套用。",
-  "cards.grant_bad": "補卡張數要是 1 到 {max} 的整數，請改小一點再補。",
   "cards.invite_bad": "卡片張數要是 0 到 {max} 的整數，請改小一點再送。",
   "cards.invite_max": "每種最多 {max} 張。",
   "cards.over_max": "補完會超過 {max} 張的上限，請少補一點。",

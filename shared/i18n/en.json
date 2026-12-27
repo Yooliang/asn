@@ -6,7 +6,6 @@
   "accounts.switch_bad": "Invalid account switch record",
   "accounts.switch_list_bad": "Invalid list of account switches to look up",
   "cards.default_bad": "Default card counts must be whole numbers from 0 to {max}. This change was not applied.",
-  "cards.grant_bad": "Add between 1 and {max} cards, as a whole number. Lower the number and try again.",
   "cards.invite_bad": "Card counts must be whole numbers from 0 to {max}. Lower the number and try again.",
   "cards.invite_max": "Up to {max} of each kind.",
   "cards.over_max": "That would go over the limit of {max} cards. Add fewer.",

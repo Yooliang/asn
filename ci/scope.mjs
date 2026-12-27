@@ -199,6 +199,7 @@ export const SQL_UI_READS = [
   'app/ui/lib/photo/doc-preview.mjs',
   'app/ui/lib/photo/photo-inline.mjs',
   'app/ui/lib/photo/photo.mjs',
+  'app/ui/lib/rooms/card-limit.mjs',
   'app/ui/lib/rooms/collab.mjs',
   'app/ui/lib/rooms/groups.mjs',
   'app/ui/lib/roster/projects-sync.mjs',

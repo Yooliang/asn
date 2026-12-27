@@ -6,7 +6,6 @@ export const CATALOG = {
   "accounts.switch_bad": { "zh-Hant": "這次切換帳號的紀錄格式不對", "en": "Invalid account switch record" },
   "accounts.switch_list_bad": { "zh-Hant": "要查的切換帳號紀錄格式不對", "en": "Invalid list of account switches to look up" },
   "cards.default_bad": { "zh-Hant": "預設張數要是 0 到 {max} 的整數，這次的改動沒有套用。", "en": "Default card counts must be whole numbers from 0 to {max}. This change was not applied." },
-  "cards.grant_bad": { "zh-Hant": "補卡張數要是 1 到 {max} 的整數，請改小一點再補。", "en": "Add between 1 and {max} cards, as a whole number. Lower the number and try again." },
   "cards.invite_bad": { "zh-Hant": "卡片張數要是 0 到 {max} 的整數，請改小一點再送。", "en": "Card counts must be whole numbers from 0 to {max}. Lower the number and try again." },
   "cards.invite_max": { "zh-Hant": "每種最多 {max} 張。", "en": "Up to {max} of each kind." },
   "cards.over_max": { "zh-Hant": "補完會超過 {max} 張的上限，請少補一點。", "en": "That would go over the limit of {max} cards. Add fewer." },

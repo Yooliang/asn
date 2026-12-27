@@ -217,7 +217,7 @@
     "app/ui/lib/photo/shot.mjs": 1,
     "app/ui/lib/photo/webp-canvas.mjs": 4,
     "app/ui/lib/rooms/card-submit.mjs": 5,
-    "app/ui/lib/rooms/collab.mjs": 39,
+    "app/ui/lib/rooms/collab.mjs": 40,
     "app/ui/lib/rooms/group-flow.mjs": 7,
     "app/ui/lib/rooms/group-offline.mjs": 6,
     "app/ui/lib/rooms/group-sheet.mjs": 55,

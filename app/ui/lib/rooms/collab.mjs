@@ -36,7 +36,7 @@ export const COLLAB_TEXT = Object.freeze({
   noDefaults: '目前讀不到你的預設額度，晚點再試；讀不到的這段時間，別人第一次問你的 AI 時照系統原本的張數開始算。',
   badDefault: CARD_LIMIT_TEXT.defaultBad,
   badCount: '補卡張數要是 1 以上的整數。',
-  grantRefused: CARD_LIMIT_TEXT.grantBad,
+  grantRefused: '補卡張數要是 1 以上、不超過卡片上限的整數，請改小一點再補。',
   findRefused: '要找的名字太長了，請改短一點再找。',
 })
 
@@ -198,7 +198,7 @@ export function createCollab({ state, api = makeGroupActApi(), now = () => Date.
   async function recount(g) {
     try {
       const r = await api.act('group_card_find', { q: g.row.name })
-      const now = foundRows(Array.isArray(r?.people) ? r.people : []).find(x => x.member === g.row.member && x.partner === g.row.partner)?.now
+      const now = foundRows(Array.isArray(r?.people) ? r.people : []).find(x => x.key === g.row.key)?.now
       if (now) g.row = { ...g.row, now }
     } catch (e) { log('[ASN]', t('cards.recount_failed', { why: msgOf(e) })) }
   }

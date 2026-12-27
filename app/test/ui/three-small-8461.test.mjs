@@ -33,15 +33,15 @@ const squash = el => (el?.textContent ?? '').replace(/\s+/g, '')
 const ROOMS = roomItems(['家人', '專案甲', '財務', '測試群', '閒聊'].map((name, i) => ({ id: `g${String(i).padStart(12, '0')}`, name, last_at: new Date(Date.UTC(2026, 11, 27, 10 - i)).toISOString(), last_seq: 3, mine: [], members: [] })))
 const DEVICE = { key: 'H', kind: 'device', label: '書房', items: [] }
 const roomsOnPhone = pins => withPinnedGroup(withUnreadGroup(withRoomsGroup([DEVICE], ROOMS, pins), [], '', () => '', 'device'), pins, rosterOrder(pins, 'recent')).find(g => g.key === 'rooms').items.map(r => r.nick)
-const chatOf = name => ROOMS.find(r => r.name === name).chatId
+const FINANCE = ROOMS[2].chatId, CHITCHAT = ROOMS[4].chatId
 
 test('#8461 手機與窄視窗：釘選的群組排到群組那一組最前面，先釘的在前，取消就回原位', () => {
   assert.deepEqual(roomsOnPhone(EMPTY_PINS), ['家人', '專案甲', '財務', '測試群', '閒聊'])
-  const one = pinChat(EMPTY_PINS, chatOf('財務'), 1000).state
+  const one = pinChat(EMPTY_PINS, FINANCE, 1000).state
   assert.deepEqual(roomsOnPhone(one), ['財務', '家人', '專案甲', '測試群', '閒聊'])
-  const two = pinChat(one, chatOf('閒聊'), 2000).state
+  const two = pinChat(one, CHITCHAT, 2000).state
   assert.deepEqual(roomsOnPhone(two), ['財務', '閒聊', '家人', '專案甲', '測試群'])
-  assert.deepEqual(roomsOnPhone(unpinChat(unpinChat(two, chatOf('財務'), 3000), chatOf('閒聊'), 4000)), roomsOnPhone(EMPTY_PINS))
+  assert.deepEqual(roomsOnPhone(unpinChat(unpinChat(two, FINANCE, 3000), CHITCHAT, 4000)), roomsOnPhone(EMPTY_PINS))
 })
 
 test('#8461 卡片上限跟後台 card_quota.ts 同一個數字；畫面這邊只有 card-limit.mjs 寫', () => {
