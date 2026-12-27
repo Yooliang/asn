@@ -422,8 +422,7 @@ impl Launcher {
                 *self.warned.lock().unwrap() = String::new();
                 let mut s = summary(&c);
                 s["launch_model"] = json!(true);
-                // 能力旗標（#2353 第③階段）：這個版本的電腦端認得 launch 的 `model`；後台依它判斷要不要放行指定型號
-                // 有 pi 的啟動設定：多帶這台 pi 能用的模型，手機與別台電腦的「切換模型」才有下拉選單（#443／#444；舊後台會丟掉這個欄位）
+                s["launch_model_vendors"] = json!(REMOTE_MODEL_VENDORS);
                 if c.profiles.values().any(|p| p.engine == "pi") {
                     let models = crate::launch::pi_models::summary_models();
                     if !models.is_empty() {
@@ -784,7 +783,7 @@ mod stuck;
 #[allow(unused_imports)]
 pub use self::hints::{headless_closed_reason, headless_hint, setup_error, HEADLESS_NO_CONFIG, AGY_LIST_UNREADABLE, HEADLESS_CLOSED_NO_CONSENT, HEADLESS_CLOSED_NO_CWD, CLOSED_INBOX_MODE, CLOSED_RESPOND_MODE, HEADLESS_NO_TERM, BG_HINT, CLOSED_NO_CONSENT, CLOSED_NO_CWD, CLOSED_NO_PROFILE, MODEL_BG_FORMAT, MODEL_BG_UNSUPPORTED, MODEL_TERM, MODEL_WITH_PI, NO_CONFIG, NO_CWD, NO_REMOTE_PROFILE, PI_HINT, TERM_EXTRA, TERM_NO_CONSENT, TERM_NO_SERVICE, TRUST_HINT, BG_CONFIRM_MS, WINDOW_CONFIRM_MS};
 #[allow(unused_imports)]
-use self::remote_model::{bg_model_valid};
+use self::remote_model::{REMOTE_MODEL_VENDORS, bg_model_valid};
 #[allow(unused_imports)]
 pub use self::remote_model::{RemoteModel, confirmed_bg_model, remote_model_field, remote_model_plan};
 
