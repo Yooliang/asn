@@ -46,6 +46,21 @@ pub(crate) fn answer_of(turns: &Value, mark: &str, who: &str, held_since: Option
     Answer::Done(reply_text_of(t))
 }
 
+struct NotSent;
+
+impl Asked for NotSent {
+    fn answer(&mut self) -> Answer {
+        Answer::Paused
+    }
+}
+
+pub(super) fn queue_unless_paused(latest: Result<Value, String>, send: impl FnOnce() -> Result<String, String>) -> Result<Option<String>, String> {
+    if latest?.pointer("/data/0").is_some_and(queue_paused) {
+        return Ok(None);
+    }
+    send().map(Some)
+}
+
 struct RealAsked {
     at: Place,
     srv: AppServer,
@@ -86,8 +101,10 @@ pub(super) fn say_real(id: &str, text: &str) -> Result<(), String> {
 pub(super) fn ask_real(id: &str, who: &str, text: &str) -> Result<Box<dyn Asked>, String> {
     let at = Place::here();
     let srv = at.server().map_err(|e| told(MSG_NOT_ASKED, id, &e))?;
-    let mark = queue(&at, id, text).map_err(|e| told(MSG_NOT_ASKED, id, &e))?;
-    Ok(Box::new(RealAsked { at, srv, id: id.to_string(), mark, who: who.to_string() }))
+    match queue_unless_paused(srv.turns(id, 1), || queue(&at, id, text)).map_err(|e| told(MSG_NOT_ASKED, id, &e))? {
+        Some(mark) => Ok(Box::new(RealAsked { at, srv, id: id.to_string(), mark, who: who.to_string() })),
+        None => Ok(Box::new(NotSent)),
+    }
 }
 
 fn make(srv: &mut AppServer, seat: &Seat, words: &str) -> Result<String, String> {

@@ -136,6 +136,16 @@ pub fn first_row(rollout: &Path) -> Option<serde_json::Value> {
     serde_json::from_str(&line).ok()
 }
 
+pub(crate) fn is_no_rollout(message: &str) -> bool {
+    message.contains("missing source rollout") || message.contains("no rollout found")
+}
+
+pub(crate) const NOT_LOADED: &str = "thread not loaded";
+
+pub(crate) fn never_spoken(message: &str) -> bool {
+    is_no_rollout(message) || message.contains(NOT_LOADED)
+}
+
 pub fn turn_going(rollout: &Path) -> bool {
     let last = scan_tail(rollout, ROLLOUT_CHUNK, ROLLOUT_MAX_BYTES, "\"type\":\"event_msg\"", |j| match j.pointer("/payload/type")?.as_str()? {
         "task_started" => Some(true),

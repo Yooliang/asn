@@ -25,23 +25,29 @@ pub(super) fn is_held(thread: &str) -> bool {
 }
 
 impl Inner {
+    fn waiting_for(&self, thread: &str) -> bool {
+        self.parked.lock().unwrap().iter().any(|l| l.thread == thread)
+    }
+
+    pub(super) fn must_park(&self, thread: &str) -> bool {
+        is_held(thread) || self.waiting_for(thread)
+    }
+
     pub(super) fn park(self: &Arc<Self>, letter: Letter) {
         self.ctx.log(format!("codex 換班中，信先留著 id={} -> {}", letter.id, letter.to));
-        let first = {
-            let mut parked = self.parked.lock().unwrap();
-            parked.push(letter);
-            parked.len() == 1
-        };
+        let thread = letter.thread.clone();
+        let first = !self.waiting_for(&thread);
+        self.parked.lock().unwrap().push(letter);
         if !first {
             return;
         }
         let me = self.clone();
         crate::rt::spawn(async move {
-            while me.parked.lock().unwrap().iter().any(|l| is_held(&l.thread)) {
+            while is_held(&thread) {
                 tokio::time::sleep(Duration::from_millis(LOOK_MS)).await;
             }
             me.list().await;
-            let letters = std::mem::take(&mut *me.parked.lock().unwrap());
+            let letters: Vec<Letter> = me.parked.lock().unwrap().extract_if(.., |l| l.thread == thread).collect();
             for l in letters {
                 let back = match me.queue_tx.lock().unwrap().as_ref() {
                     Some(tx) => tx.send((l.id.clone(), l.to, l.text)).is_ok(),

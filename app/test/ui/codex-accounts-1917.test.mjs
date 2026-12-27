@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { createAccountsUi } from '../../ui/lib/account/claude-accounts.mjs'
+import { codexLine, createAccountsUi } from '../../ui/lib/account/claude-accounts.mjs'
 import { accountDeviceRows } from '../../ui/lib/account/account-roster.mjs'
 import { PHONE_ACCOUNT_CMDS, makeAccountsApi, makeMobileAccountApi } from '../../ui/lib/core/tauri.mjs'
 import { acctRowRun } from '../../ui/lib/mobile/mobile-acct.mjs'
@@ -23,7 +23,7 @@ function screen() {
 }
 
 const tree = (self, reports = {}) => buildDeviceTree({ friends: [{ name: '小寇', node: 'W', engine: 'codex', status: 'idle' }], nodeNames: { H: '桌機', W: '工作機' }, selfNode: 'H', asn: { H: ['H-ASN'], W: ['W-ASN'] }, launchers: {}, reports, roster: null, now: NOW, self: { claude: [], grok: [], codex: self } })
-const mine = { loggedIn: true, text: 'a@x.test', saved: SAVED }
+const mine = { loggedIn: true, text: codexLine({ email: 'a@x.test', plan: 'plus', mode: 'chatgpt' }), saved: SAVED }
 const remote = { W: { asnOnline: true, reportedAt: new Date(NOW).toISOString(), accounts: SAVED.map(a => ({ vendor: 'codex', ...a })) } }
 const rowOf = (devices, node) => accountDeviceRows(devices, 'codex', 'b@x.test', [], { now: NOW }).find(r => r.node === node)
 
@@ -73,3 +73,10 @@ test('#1917 切完的說明：Claude 不用重開，Codex、Grok 要重開；不
   for (const [v, name] of [['codex', 'Codex'], ['grok', 'Grok']]) assert.match(switchNotice(v), new RegExp(`${name} 視窗要關掉重開`))
   assert.equal(switchVendorOf('toString'), 'claude')
 })
+
+test('#1917 這台正在用的 Codex 帳號只列一次，不會又列成可切換；用 API 金鑰登入時存著的都照列', () => on(() => {
+  const codexOf = self => tree(self).find(d => d.key === 'H').vendors.find(v => v.key === 'codex').accounts
+  assert.deepEqual(codexOf(mine).map(a => [a.email, a.current]), [['a@x.test', true], ['b@x.test', false]])
+  const keyed = { loggedIn: true, text: codexLine({ mode: 'api_key' }), saved: SAVED.map(a => ({ ...a, current: false })) }
+  assert.deepEqual(codexOf(keyed).map(a => a.current), [true, false, false])
+}))

@@ -17,10 +17,10 @@ pub(super) trait HandoverSide {
     fn hold_mail(&self, _hold: bool) {}
 }
 
-struct HeldMail<'a>(&'a dyn HandoverSide);
+pub(super) struct HeldMail<'a>(&'a dyn HandoverSide);
 
 impl<'a> HeldMail<'a> {
-    fn start(side: &'a dyn HandoverSide) -> HeldMail<'a> {
+    pub(super) fn start(side: &'a dyn HandoverSide) -> HeldMail<'a> {
         side.hold_mail(true);
         HeldMail(side)
     }

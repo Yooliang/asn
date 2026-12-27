@@ -69,7 +69,7 @@ mod status_nudge;
 mod construct;
 mod state_files; mod reply_parts;
 mod windows_known;
-mod codex_known;
+pub(crate) mod codex_known;
 mod marks;
 mod respond_gap;
 mod send_back_ops;
@@ -570,7 +570,7 @@ pub struct Core {
     pub window_probe: Option<Arc<dyn Fn(u32) -> (bool, Vec<String>) + Send + Sync>>,
     probed: HashMap<u32, (bool, Vec<String>)>,
     pub codex_probe: Option<codex_known::CodexProbe>,
-    codex_probed: crate::key_tables::SessionIdTable<bool>,
+    codex_probed: crate::key_tables::SessionIdTable<codex_known::Opened>,
     seen_run: HashSet<PartnerId>,
     missing: HashMap<PartnerId, u64>,
     started_at: u64,

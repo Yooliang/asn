@@ -10,13 +10,9 @@ use std::time::{Duration, Instant};
 
 /// 每一個請求最久等多久
 const REQUEST_MS: u64 = 15_000;
-/// 關輸入之後等它自己結束多久；逾時才強制結束
 const EXIT_WAIT: Duration = Duration::from_secs(4);
-/// 該段對話不存在時 app-server 回的錯誤碼與字句（0.153.4 實機）。字句不一樣的同碼錯誤（例如 invalid thread id）是真錯誤
 const NOT_FOUND_CODE: i64 = -32600;
-const NOT_FOUND_TEXT: &str = "thread not loaded";
 
-/// 開窗前對 Codex 對話做的事。真的實作是 [`AppServer`]；測試換成假的
 pub(super) trait Server {
     /// 這段對話現在的狀況（認不得的錯誤回 Err＝沒辦法確定）
     fn thread_state(&mut self, id: &str) -> Result<ThreadState, String>;
@@ -30,12 +26,10 @@ pub(super) trait Server {
     fn close(&mut self);
 }
 
-/// 該段對話不存在（而不是別的錯誤）
 pub(super) fn is_not_found(e: &RpcError) -> bool {
-    e.code == Some(NOT_FOUND_CODE) && e.message.contains(NOT_FOUND_TEXT)
+    e.code == Some(NOT_FOUND_CODE) && e.message.contains(NOT_LOADED)
 }
 
-/// 一段既有對話的狀況
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum ThreadState {
     /// 沒有這段對話（索引殘留）
@@ -46,10 +40,7 @@ pub(super) enum ThreadState {
     Ready,
 }
 
-/// 沒有紀錄檔的錯誤字句（0.153.4 實機：turns/list 回 missing source rollout；thread/resume 回 no rollout found）
-pub(super) fn is_no_rollout(message: &str) -> bool {
-    message.contains("missing source rollout") || message.contains("no rollout found")
-}
+pub(super) use crate::bridge::engines::codex_state::{is_no_rollout, NOT_LOADED};
 
 pub(super) struct Launch {
     pub command: String,

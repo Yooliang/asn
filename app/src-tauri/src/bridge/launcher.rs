@@ -777,7 +777,7 @@ mod codex_1917;
 pub(crate) mod cancel;
 mod fresh;
 mod own_login;
-mod open_titles; pub use open_titles::open_titles;
+mod open_titles; pub use open_titles::{codex_titles, open_titles};
 mod late;
 mod self_verify;
 mod remember;

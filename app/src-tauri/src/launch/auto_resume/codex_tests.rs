@@ -33,6 +33,7 @@ struct World {
     now: Cell<u64>,
     login: Login,
     opened: RefCell<Vec<String>>,
+    opened_at: RefCell<Vec<u64>>,
 }
 
 impl Deps for World {
@@ -43,6 +44,7 @@ impl Deps for World {
     fn live(&self, _e: &KnownEntry) -> bool { false }
     fn launch(&self, e: &KnownEntry) -> Result<(), String> {
         self.opened.borrow_mut().push(e.name.clone());
+        self.opened_at.borrow_mut().push(self.now.get());
         Ok(())
     }
     fn appeared(&self, _e: &KnownEntry) -> bool { true }
@@ -51,7 +53,7 @@ impl Deps for World {
 }
 
 fn world(login: Login) -> World {
-    World { now: Cell::new(1_000_000), login, opened: RefCell::new(vec![]) }
+    World { now: Cell::new(1_000_000), login, opened: RefCell::new(vec![]), opened_at: RefCell::new(vec![]) }
 }
 
 #[test]
@@ -69,15 +71,16 @@ fn _1917_重開機後_codex_也接回_開關沒開就照舊不接() {
     assert_eq!(names(all), ["甲", "小寇"], "只接 ASN 開的");
     let w = world(Login::In);
     let st = run(vec![entry("甲"), codex("小寇")], &w);
-    assert_eq!((st.resumed.as_slice(), st.failed.len()), (["甲".to_string(), "小寇".to_string()].as_slice(), 0));
+    assert_eq!((st.resumed.as_slice(), st.failed.len()), (["小寇".to_string(), "甲".to_string()].as_slice(), 0));
 }
 
 #[test]
 fn _1917_claude_沒登入時_codex_不用跟著等() {
     let _on = On::new(true);
     let w = world(Login::Out);
-    let st = run(vec![codex("小寇"), entry("甲")], &w);
+    let st = run(vec![entry("甲"), codex("小寇")], &w);
     assert_eq!(*w.opened.borrow(), ["小寇"]);
+    assert_eq!(*w.opened_at.borrow(), [1_000_000], "一開始就開，不是等到 Claude 逾時");
     assert_eq!(st.failed.iter().map(|f| (f.name.as_str(), f.reason.as_str())).collect::<Vec<_>>(), [("甲", NO_LOGIN)]);
 }
 

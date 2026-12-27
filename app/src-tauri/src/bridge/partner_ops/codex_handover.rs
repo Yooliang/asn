@@ -1,6 +1,6 @@
 use super::codex_manage::CODEX_ENGINE;
 use super::handoff_ask::{HANDOFF_DETAIL_RULES, HANDOFF_WAIT_NEXT};
-use super::handover::HandoverSide;
+use super::handover::{HandoverSide, HeldMail};
 use super::*;
 use crate::bridge::engines::codex_ops;
 use crate::launch::codex_open::desk::{codex_profile, Look, MSG_NO_PROFILE};
@@ -196,9 +196,7 @@ impl PartnerOps {
         if !op.note.trim().is_empty() {
             words.push_str(&format!("\n使用者交代：{}", keep_text(&op.note, 1000)));
         }
-        side.hold_mail(true);
-        let r = side.replace(&partner.id, None, &words);
-        side.hold_mail(false);
-        r
+        let _held = HeldMail::start(&side);
+        side.replace(&partner.id, None, &words)
     }
 }

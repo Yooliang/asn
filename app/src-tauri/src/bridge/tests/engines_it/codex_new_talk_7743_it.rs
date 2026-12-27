@@ -98,3 +98,36 @@ async fn _7743_在視窗裡接回別的舊對話_不把名字套過去_子代理
     let (theirs, still) = (partner_of(&h, &older), partner_of(&h, &mine));
     assert!(theirs.is_some() && still.is_none(), "{theirs:?} {still:?}");
 }
+
+#[tokio::test]
+async fn _7743_連開兩次新對話_中間那段沒套過名字_名字還是跟到最後那段() {
+    let d = tempfile::tempdir().unwrap();
+    let t = ms();
+    let (old, mid, new) = (thread_id(t - 9_000, 6), thread_id(t - 5_000, 7), thread_id(t - 3_000, 8));
+    let cx = codex_fx(d.path(), vec![talk(&old, json!("小寇"))], &[], true, false, &REPLY);
+    let _a = hold(&cx, &old, t - 8_000);
+    let mut h = codex_eh(&cx, &[]).await;
+    let me = partner_of(&h, &old).expect("本來就認得");
+    let _b = hold(&cx, &mid, t - 5_000);
+    let _c = hold(&cx, &new, t - 3_000);
+    speak(&cx, &mid, Value::Null);
+    speak(&cx, &new, Value::Null);
+    let seen = again(&mut h).await;
+    assert_eq!((seen.len(), seen[0]["name"].as_str()), (1, Some("小寇")));
+    assert_eq!(partner_of(&h, &new), Some(me));
+}
+
+#[tokio::test]
+async fn _7743_接回一段沒名字的舊對話_原本那位還在名單上_不會整個不見() {
+    let d = tempfile::tempdir().unwrap();
+    let t = ms();
+    let (mine, older) = (thread_id(t - 9_000, 9), thread_id(t - 90_000, 10));
+    let cx = codex_fx(d.path(), vec![talk(&mine, json!("小寇")), talk(&older, Value::Null)], &[], true, false, &REPLY);
+    let _a = hold(&cx, &mine, t - 8_000);
+    let mut h = codex_eh(&cx, &[]).await;
+    let _b = hold(&cx, &older, t - 500);
+    let seen = again(&mut h).await;
+    assert_eq!((seen.len(), seen.first().and_then(|w| w["name"].as_str())), (1, Some("小寇")));
+    assert!(partner_of(&h, &mine).is_some());
+    assert!(cx.calls().iter().all(|c| c["method"] != "thread/name/set"), "不把名字套到舊對話");
+}

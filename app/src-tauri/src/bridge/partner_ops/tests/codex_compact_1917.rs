@@ -24,8 +24,9 @@ fn talking(lines: &str) -> Case {
     let rollout = c.r.tmp.path().join("rollout-x.jsonl");
     std::fs::write(&rollout, lines).unwrap();
     if let Some(Ok(Some(look))) = c.desk.look.lock().unwrap().as_mut() {
-        look.rollout = Some(rollout);
+        look.rollout = Some(rollout.clone());
     }
+    *c.desk.rollout.lock().unwrap() = Some(rollout);
     c.desk.opened_at.store(OPENED, Ordering::SeqCst);
     c.desk.now.store(OPENED + 600_000, Ordering::SeqCst);
     c
@@ -102,4 +103,11 @@ fn _1917_codex_自動交接_寫交接時又壓縮了_這一輪作罷_視窗留�
     assert_eq!(r.status, "abandoned", "{}", r.detail);
     assert!(c.r.terminated().is_empty());
     assert_eq!(*c.desk.held.lock().unwrap(), [true, false], "信要放開");
+}
+
+#[test]
+fn _1917_codex_自動交接_巡的時候只看紀錄檔_不去問對話服務() {
+    let c = talking(&(compacted(OPENED + 60_000) + &count(OPENED + 120_000, 170_000, 12.0)));
+    *c.desk.look.lock().unwrap() = None;
+    assert_eq!(win(&c).count, 1);
 }

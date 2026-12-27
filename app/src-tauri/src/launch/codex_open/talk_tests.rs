@@ -1,5 +1,5 @@
 use super::stop::{stop_with, Hands, Stopped, NOT_REACHABLE, NOT_WORKING, STILL_GOING};
-use super::succeed::{answer_of, Answer};
+use super::succeed::{answer_of, queue_unless_paused, Answer};
 use serde_json::{json, Value};
 use std::cell::{Cell, RefCell};
 
@@ -103,4 +103,13 @@ fn _1917_輸入框是不是空的_看畫面最下面那一格() {
     assert!(!crate::launch::term::input_is_empty(&screen("› 我正在打的草稿"), empty));
     assert!(!crate::launch::term::input_is_empty(&format!("{empty}\n› 還沒送出的字\n"), empty), "上面捲過去的不算");
     assert!(!crate::launch::term::input_is_empty("什麼都沒有", empty));
+}
+
+#[test]
+fn _1917_按過中斷的視窗_不把交接的請求排進去_免得之後才跑出來() {
+    let turns = |status: &str| Ok(json!({ "data": [{ "status": status, "startedAt": 5, "completedAt": 9, "items": [] }] }));
+    assert_eq!(queue_unless_paused(turns("interrupted"), || panic!("不該排進去")), Ok(None));
+    assert_eq!(queue_unless_paused(turns("completed"), || Ok("m".into())), Ok(Some("m".into())));
+    assert_eq!(queue_unless_paused(Ok(json!({ "data": [] })), || Ok("m".into())), Ok(Some("m".into())));
+    assert_eq!(queue_unless_paused(Err("讀不到".into()), || panic!("狀況不明不排")), Err("讀不到".into()));
 }

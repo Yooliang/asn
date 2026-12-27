@@ -47,6 +47,12 @@ function accountView(rows, { loggedOut = false } = {}) {
   return { text: accountLine(cur), reported: true, extra: others.length ? `另有 ${others.length} 個帳號：${others.map(accountLine).join('、')}` : '' }
 }
 
+function codexAccounts({ text, saved = [] }) {
+  const cur = saved.find(a => a.current === true)
+  const now = cur ? { email: cur.email, plan: cur.plan, current: true } : { email: text, plan: '', current: true }
+  return [now, ...saved.filter(a => a !== cur).map(a => ({ email: a.email, plan: a.plan, current: false }))]
+}
+
 export function buildDeviceTree({ friends: allFriends = [], nodeOrder = [], deviceOrder = [], shown = [], removed = [], selfNode = '', asn = {}, launchers = {}, machines = {}, reports = {}, self = {}, roster = null, claudeState = null, selfIsPhone = false, selfIsWeb = false, now = Date.now(), cloudNodes = [], nodeNames = null, nodeFacts = null, nodeKinds = null, version = '', cloudOnline = [], asnLast = {}, cloudState = {} } = {}) {
   const friends = deviceFriends(allFriends)
   const rows = launchDeviceRows(friends, { selfNode, nodeNames, nodeOrder, deviceOrder, withMembers: true, cloudOnline }).filter(d => !isWebNode(d.key, nodeKinds) && !(selfIsWeb && d.key === selfNode))
@@ -99,7 +105,7 @@ export function buildDeviceTree({ friends: allFriends = [], nodeOrder = [], devi
       if (accts.claude.length) keys.add('claude')
       accts.grok = (self.grok ?? []).map(a => ({ email: a.email, plan: '', current: a.current === true }))
       if (accts.grok.length) keys.add('grok')
-      if (self.codex?.loggedIn) { keys.add('codex'); accts.codex = [{ email: self.codex.text, plan: '', current: true }, ...(self.codex.saved ?? []).filter(a => a.email !== self.codex.text).map(a => ({ email: a.email, plan: a.plan, current: false }))] }
+      if (self.codex?.loggedIn) { keys.add('codex'); accts.codex = codexAccounts(self.codex) }
     } else if (rep && !rep.error) {
       for (const a of rep.accounts ?? []) {
         const k = vendorKey(a?.vendor)

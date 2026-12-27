@@ -1,9 +1,14 @@
 use crate::bridge::{engines, roster::Window};
 use std::path::Path;
 
-pub fn open_titles(claude: Option<Vec<Window>>, inbox: Vec<String>, pi_home: Option<&Path>) -> Option<Vec<String>> {
+pub fn open_titles(claude: Option<Vec<Window>>, inbox: Vec<String>, pi_home: Option<&Path>, codex: Vec<String>) -> Option<Vec<String>> {
     let pi = pi_home.map(|h| engines::pi::read_windows(&engines::pi::windows_dir(h), crate::heartbeat::now_ms(), crate::heartbeat::pid_alive));
-    Some(claude?.into_iter().chain(pi.unwrap_or_default()).map(|w| w.name).chain(inbox).collect())
+    Some(claude?.into_iter().chain(pi.unwrap_or_default()).map(|w| w.name).chain(codex).chain(inbox).collect())
+}
+
+pub fn codex_titles() -> Vec<String> {
+    use crate::launch::codex_open::desk::{manage_on, Desk, RealDesk};
+    if manage_on() { RealDesk.open_labels("") } else { vec![] }
 }
 
 #[cfg(test)]
@@ -24,17 +29,22 @@ mod tests {
     #[test]
     fn _7849_開好的_pi_算在開著的視窗裡_程序不在的不算_pi_關掉的電腦不算() {
         let h = pi_home(std::process::id());
-        let ask = |home: Option<&Path>| open_titles(Some(vec![]), vec!["n1-收發室".into()], home).unwrap();
+        let ask = |home: Option<&Path>| open_titles(Some(vec![]), vec!["n1-收發室".into()], home, vec![]).unwrap();
         assert_eq!(ask(Some(h.path())), ["小派", "n1-收發室"]);
         assert_eq!(ask(None), ["n1-收發室"], "這台把 pi 關掉了");
         assert_eq!(ask(Some(pi_home(u32::MAX - 1).path())), ["n1-收發室"], "程序不在");
-        assert_eq!(open_titles(None, vec![], Some(h.path())), None, "Claude 的視窗讀不到：照舊先不判斷");
+        assert_eq!(open_titles(None, vec![], Some(h.path()), vec![]), None, "Claude 的視窗讀不到：照舊先不判斷");
+    }
+
+    #[test]
+    fn _1917_開好的_codex_也算在開著的視窗裡_從別台開才會回報已開啟() {
+        assert_eq!(open_titles(Some(vec![]), vec!["n1-收發室".into()], None, vec!["小寇".into()]).unwrap(), ["小寇", "n1-收發室"]);
     }
 
     #[test]
     fn _7849_收發橋等新視窗出現時_看的是這一份() {
         let src = include_str!("../mod/start_run.rs").replace("\r\n", "\n");
         let list = src.split("let names: Arc<").nth(1).unwrap().split("Launcher::new(").next().unwrap();
-        assert!(list.contains("open_titles(ws, r2.active_names(), pi_home.as_deref())"), "{list}");
+        assert!(list.contains("open_titles(ws, r2.active_names(), pi_home.as_deref(), launcher::codex_titles())"), "{list}");
     }
 }

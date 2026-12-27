@@ -50,3 +50,69 @@ async fn _1917_codex_叫停後補的那一句和它的回答不寄給任何人_�
     h.wait("信的回覆", |h| !mailed(h).is_empty()).await;
     assert_eq!(mailed(&h), ["看完了"]);
 }
+
+fn swap_window(cx: &Cx, label: &str, old: &str, new: &str) {
+    let home = cx.dir.join("codex-home");
+    std::fs::remove_file(home.join(format!("thread-writer-locks/{old}.lock"))).unwrap();
+    std::fs::write(home.join(format!("thread-writer-locks/{new}.lock")), "").unwrap();
+    let index = home.join("session_index.jsonl");
+    let row = json!({"id": new, "thread_name": label, "updated_at": "x"}).to_string() + "\n";
+    std::fs::write(&index, std::fs::read_to_string(&index).unwrap() + &row).unwrap();
+    let path = cx.dir.join(format!("rollout-{old}.jsonl")).display().to_string();
+    cx.set_state(|s| s["threads"].as_array_mut().unwrap().push(json!({"id": new, "name": label, "cwd": "C:\\proj\\demo", "path": path, "updatedAt": 4000, "turns": []})));
+}
+
+#[tokio::test]
+async fn _1917_codex_剛換好班_名單還沒重讀就來信_送到新的那段_不退信() {
+    let d = tempfile::tempdir().unwrap();
+    let (old, new) = ("00000000-0000-7000-8000-00000000ab01", "00000000-0000-7000-8000-00000000ab02");
+    let cx = codex_fx(d.path(), vec![json!({"id": old, "name": "剛換的", "updatedAt": 3000})], &[old], true, false, &[("FAKE_CODEX_REPLY", "接手的回")]);
+    let mut h = codex_eh(&cx, &[]).await;
+    swap_window(&cx, "剛換的", old, new);
+    h.put_pull(to_agent(1, "剛換的", "在嗎")).await;
+    h.wait("新的那段回覆", |h| !h.fr.sent().is_empty()).await;
+    assert_eq!(h.fr.sent()[0]["body"], "接手的回");
+    assert_eq!(cx.queues()[0]["argv"][2].as_str(), Some(new));
+}
+
+#[tokio::test]
+async fn _1917_codex_兩位同時換班_先好的那位信先送_不用等另一位() {
+    let d = tempfile::tempdir().unwrap();
+    let (a, b) = ("00000000-0000-7000-8000-00000000ac01", "00000000-0000-7000-8000-00000000ac02");
+    let seats = vec![json!({"id": a, "name": "先好的", "updatedAt": 3000}), json!({"id": b, "name": "還在換的", "updatedAt": 2000})];
+    let cx = codex_fx(d.path(), seats, &[a, b], true, false, &[("FAKE_CODEX_REPLY", "收到")]);
+    let mut h = codex_eh(&cx, &[]).await;
+    mail_hold::set(a, true);
+    mail_hold::set(b, true);
+    h.put_pull(to_agent(1, "先好的", "一")).await;
+    h.put_pull(to_agent(2, "還在換的", "二")).await;
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    assert!(cx.queues().is_empty());
+    mail_hold::set(a, false);
+    h.wait("先好的回覆", |h| !h.fr.sent().is_empty()).await;
+    assert_eq!(cx.queues().iter().map(|q| q["argv"][2].as_str().unwrap().to_string()).collect::<Vec<_>>(), [a]);
+    mail_hold::set(b, false);
+    h.wait("另一位回覆", |h| h.fr.sent().len() == 2).await;
+}
+
+#[tokio::test]
+async fn _1917_codex_換了登入的帳號_讀取用的程序要重開_沒換就不動() {
+    let d = tempfile::tempdir().unwrap();
+    let cx = codex_fx(d.path(), vec![json!({"id": CA, "name": "視窗甲", "updatedAt": 3000})], &[CA], true, false, &[]);
+    let login = d.path().join("codex-home/auth.json");
+    std::fs::write(&login, "{}").unwrap();
+    let h = codex_eh(&cx, &[]).await;
+    let started = || cx.calls().iter().filter(|c| c["method"] == "initialize").count();
+    let look = || async {
+        tokio::time::sleep(std::time::Duration::from_millis(30)).await;
+        h.set.refresh_all().await;
+    };
+    look().await;
+    let before = started();
+    look().await;
+    assert_eq!(started(), before, "同一個登入不重開");
+    std::fs::write(&login, "{\"other\":1}").unwrap();
+    look().await;
+    look().await;
+    assert_eq!(started(), before + 1);
+}

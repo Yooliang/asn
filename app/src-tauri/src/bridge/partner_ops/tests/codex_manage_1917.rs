@@ -31,6 +31,7 @@ pub(super) struct FakeDesk {
     pub opened_at: std::sync::atomic::AtomicU64,
     pub now: std::sync::atomic::AtomicU64,
     pub released: Mutex<Vec<String>>,
+    pub rollout: Mutex<Option<PathBuf>>,
     pub lets_go: AtomicBool,
 }
 
@@ -66,6 +67,9 @@ impl Desk for FakeDesk {
     }
     fn look(&self, _id: &str) -> Result<Option<Look>, String> {
         self.look.lock().unwrap().clone().expect("這一步不該讀對話")
+    }
+    fn rollout(&self, _id: &str) -> Option<PathBuf> {
+        self.rollout.lock().unwrap().clone()
     }
     fn rename(&self, id: &str, label: &str) -> Result<(), String> {
         self.renamed.lock().unwrap().push((id.into(), label.into()));

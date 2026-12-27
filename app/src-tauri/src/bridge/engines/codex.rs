@@ -14,6 +14,7 @@ use std::sync::{Arc, Mutex};
 
 mod held;
 pub(crate) mod holder;
+mod login;
 pub(crate) mod mail_hold;
 pub(crate) mod new_talk;
 mod outstanding;
@@ -245,6 +246,7 @@ struct Inner {
     saved: Mutex<String>,
     polling: AtomicBool,
     reader: tokio::sync::Mutex<Option<Rpc>>,
+    login: Mutex<Option<login::Stamp>>,
     live: Mutex<Option<Rpc>>,
     queue_tx: Mutex<Option<tokio::sync::mpsc::UnboundedSender<(String, String, String)>>>,
     warned: Mutex<HashSet<String>>,
@@ -281,6 +283,7 @@ impl CodexEngine {
             saved: Mutex::new(String::new()),
             polling: AtomicBool::new(false),
             reader: tokio::sync::Mutex::new(None),
+            login: Mutex::new(None),
             live: Mutex::new(None),
             queue_tx: Mutex::new(None),
             warned: Mutex::new(HashSet::new()),
@@ -380,24 +383,12 @@ impl Inner {
         rpc.request(method, params, 20_000).await.map_err(|e| e.message)
     }
 
-    // ---- 登入與額度 ----
-    /// 帳號列表（#374）：把這次讀到的額度窗連同當下帳號存進工作資料夾（不在 ~/.codex）。
-    /// 帳號先看 account/read 回的 email；舊版 Codex 沒回 email 才用登入檔裡的 email（codex_accounts，只取 email）。
-    /// 都讀不到就不存；寫不進去只記 log
-    fn save_quota(&self, acc: &Value, rl: &Value) {
-        let from_login = || crate::codex_accounts::current(&self.home).ok().flatten().filter(|c| c.mode == "chatgpt").map(|c| c.email);
-        let Some(email) = crate::codex_quota::email_from_account(acc).or_else(from_login) else { return };
-        let windows = crate::codex_quota::windows_from_rate_limits(rl, now_ms() as i64);
-        if let Err(e) = crate::codex_quota::save(&self.ctx.work_dir, &email, &windows, now_ms() as i64) {
-            self.once("quota-save", format!("Codex 額度存不進工作資料夾（略過）：{e}"));
-        }
-    }
-
     async fn refresh_health(&self, force: bool) -> Health {
         let cur = self.health.lock().unwrap().clone();
         if !force && now_ms().saturating_sub(cur.t) < self.health_ttl_ms {
             return cur;
         }
+        self.renew_reader_after_login().await;
         let mut next = Health { t: now_ms(), ok: true, ..Default::default() };
         match self.request("account/read", json!({ "refreshToken": false })).await {
             Err(e) => {
@@ -543,15 +534,21 @@ impl Inner {
     }
 
     async fn deliver_async(self: &Arc<Self>, id: String, to: String, text: String) {
-        let Some(w) = self.by_name.lock().unwrap().get(&to).cloned() else { return self.fail(&id, format!("找不到開著的 Codex 視窗「{to}」")) };
-        if mail_hold::is_held(&w.thread_id) {
+        let seat = |who: &str| self.by_name.lock().unwrap().get(who).cloned();
+        let Some(mut w) = seat(&to) else { return self.fail(&id, format!("找不到開著的 Codex 視窗「{to}」")) };
+        if self.must_park(&w.thread_id) {
             return self.park(mail_hold::Letter { thread: w.thread_id, id, to, text });
         }
         let h = self.refresh_health(true).await;
         if !h.ok && !h.status.is_empty() {
             return self.fail(&id, h.reason);
         }
-        if !locked_thread_ids(&self.home, self.exists_only).contains(&w.thread_id) {
+        let open = |w: &CW| locked_thread_ids(&self.home, self.exists_only).contains(&w.thread_id);
+        if !open(&w) {
+            self.list().await;
+            w = seat(&to).unwrap_or(w);
+        }
+        if !open(&w) {
             return self.fail(&id, format!("Codex 視窗「{to}」已關閉"));
         }
         let n = text.chars().count();

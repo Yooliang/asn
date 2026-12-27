@@ -1,6 +1,6 @@
 use super::holder::{talks_per_window, Held};
 use super::Inner;
-use crate::bridge::engines::codex_state::{born_ms, every_label_of};
+use crate::bridge::engines::codex_state::{born_ms, every_label_of, never_spoken};
 use crate::key_tables::ThreadIdSet;
 use crate::partner::id::SessionId;
 use serde_json::json;
@@ -24,6 +24,27 @@ pub(crate) fn take_moved(mine: impl Fn(&SessionId) -> bool) -> Vec<(SessionId, S
     take
 }
 
+fn last_label(home: &Path, id: &str) -> Option<String> {
+    every_label_of(home, id).pop().filter(|l| !l.is_empty())
+}
+
+fn carried_from<'a>(home: &Path, spoken: &'a [Held], now: &Held) -> Option<(&'a Held, String)> {
+    let (mut next, mut found) = (now, None);
+    for b in spoken.iter().rev() {
+        if born_ms(&next.id).is_none_or(|at| at < b.since) {
+            break;
+        }
+        next = b;
+        let labels = every_label_of(home, &b.id);
+        let Some(label) = labels.last().filter(|l| !l.is_empty()) else { continue };
+        found = Some((b, label.clone()));
+        if labels.len() > 1 {
+            break;
+        }
+    }
+    found
+}
+
 impl Inner {
     pub(super) async fn follow_new_talks(&self, held: &ThreadIdSet) -> Followed {
         let mut out = Followed::default();
@@ -37,20 +58,26 @@ impl Inner {
                         fresh = false;
                     }
                     Ok(_) => {}
-                    Err(_) => fresh = true,
+                    Err(e) if never_spoken(&e) => fresh = true,
+                    Err(e) => self.once(&format!("follow-read-{}", t.id), format!("讀不到視窗裡的對話 {}，這一輪先不判斷它：{e}", t.id)),
                 }
             }
             let Some(now) = spoken.pop() else { continue };
             if fresh {
                 out.unspoken.push(now.id.clone());
             }
-            let before = spoken.last().filter(|b| born_ms(&now.id).is_some_and(|at| at >= b.since));
-            if let Some((b, label)) = before.and_then(|b| Some((b, every_label_of(&self.home, &b.id).pop().filter(|l| !l.is_empty())?))) {
+            let from = carried_from(&self.home, &spoken, &now);
+            if from.is_none() && last_label(&self.home, &now.id).is_none() {
+                let shown = spoken.iter().rposition(|t| last_label(&self.home, &t.id).is_some());
+                out.behind.extend(spoken.into_iter().enumerate().filter(|(i, _)| Some(*i) != shown).map(|(_, t)| t.id));
+                continue;
+            }
+            if let Some((b, label)) = from {
                 if !every_label_of(&self.home, &now.id).contains(&label) {
                     if let Err(e) = self.request("thread/name/set", json!({ "threadId": now.id, "name": label })).await {
                         self.once(&format!("follow-{}", now.id), format!("視窗裡換了新對話 {}，但名字移不過去，信先照舊送到 {}：{e}", now.id, b.id));
                         out.behind.push(now.id);
-                        out.behind.extend(spoken.iter().rev().skip(1).map(|t| t.id.clone()));
+                        out.behind.extend(spoken.iter().filter(|t| t.id != b.id).map(|t| t.id.clone()));
                         continue;
                     }
                     self.ctx.log(format!("codex 視窗裡換了新對話，跟著換：{} -> {}", b.id, now.id));

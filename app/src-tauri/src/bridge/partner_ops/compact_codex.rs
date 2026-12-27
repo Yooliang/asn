@@ -43,7 +43,7 @@ impl PartnerOps {
             let shown = p.display.to_string();
             let Some(since) = desk.opened_ms(&sid).filter(|_| !(self.protect)(&shown, 0)) else { continue };
             if !progress.contains_key(&sid) {
-                let Some(rollout) = desk.look(&sid).ok().flatten().and_then(|l| l.rollout) else { continue };
+                let Some(rollout) = desk.rollout(&sid) else { continue };
                 progress.insert(sid.clone(), Progress::new(rollout));
             }
             let Some(seen) = progress.get_mut(&sid) else { continue };

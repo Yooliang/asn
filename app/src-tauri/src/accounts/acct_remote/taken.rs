@@ -125,6 +125,9 @@ pub(super) fn taken_restore(data_dir: &Path) -> Vec<(String, String, String, boo
         if !is_uuid(id) || !valid_node(by) || age >= ENTRY_TTL {
             continue;
         }
+        if r.get("vendor").and_then(Value::as_str).is_some_and(|v| switch_vendor(v).is_none()) {
+            continue;
+        }
         let signed = r.get("signed").and_then(Value::as_bool) == Some(true);
         let fresh = with_taken(|m| {
             if m.contains_key(id) {

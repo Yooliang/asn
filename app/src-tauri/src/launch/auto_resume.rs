@@ -167,8 +167,8 @@ fn eligible(entries: Vec<KnownEntry>, archived: &std::collections::HashSet<Partn
     latest_per_session(opened).into_iter().filter(|e| !e.id.as_ref().is_some_and(|id| archived.contains(id))).collect()
 }
 
-/// 依序接回。一位失敗不擋下一位；未登入與記憶體不足是全體都要等
 pub fn run(entries: Vec<KnownEntry>, deps: &dyn Deps) -> Status {
+    let entries = codex::without_login_first(entries);
     let started = deps.began_at().unwrap_or_else(|| deps.now());
     let deadline = started + LIMIT_MS;
     let mut st = Status { state: "running", total: entries.len(), resumed: Vec::new(), failed: Vec::new(), at: started, cause: deps.cause(), native: Vec::new(), reset: Vec::new(), skipped: deps.skipped_before() };
@@ -712,9 +712,8 @@ impl Deps for RealDeps {
     }
 }
 
-/// 接回用的名單：認得的夥伴套上換班接到一半的紀錄（#3070）。開機接回與終端服務中斷接回都從這裡拿
 pub(crate) fn known_entries(known: &crate::bridge::known::Known, data_dir: &Path, projects: impl Into<crate::claude_dirs::Dirs>, now: u64) -> Vec<KnownEntry> {
-    crate::bridge::handover_next::apply(data_dir, projects, known.entries(), now)
+    codex::after_swap(data_dir, crate::bridge::handover_next::apply(data_dir, projects, known.entries(), now), now)
 }
 
 #[cfg(term_host)]
