@@ -113,6 +113,7 @@ impl Core {
         self.login_notice_tick(now).await;
         self.stuck_prompt_tick(now).await;
         self.auto_continue_tick(now).await;
+        self.account_security_tick(now).await;
         self.mux_notice_tick(now).await;
         self.mux_resume_notice_tick(now).await;
         self.compact_handoff_tick().await;

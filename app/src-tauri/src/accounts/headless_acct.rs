@@ -256,32 +256,37 @@ mod tests {
     }
 
     #[test]
-    fn 遠端管理總開關_每次重讀_預設關() {
+    fn 遠端管理總開關_每次重讀_照帳號值_起始開() {
         let d = tempfile::tempdir().unwrap();
         let on = crate::bridge::remote_management_on;
-        assert!(!on(d.path()), "沒設定過＝關");
-        crate::bridge::update_settings(d.path(), |s| s.allow_remote_launch = true).unwrap();
+        assert!(!on(d.path()), "還沒讀到帳號值，這台原本關著就關");
+        assert!(crate::settings::account_security::save_from(d.path(), &serde_json::json!({ "security": {} })));
+        assert!(on(d.path()), "後台回了、帳號沒設過＝照起始值（開）");
+        crate::settings::account_security::put(d.path(), "remote_launch", false).unwrap();
+        assert!(!on(d.path()), "帳號關了下一次就生效");
+        crate::settings::account_security::put(d.path(), "remote_launch", true).unwrap();
         assert!(on(d.path()));
-        crate::bridge::update_settings(d.path(), |s| s.allow_remote_launch = false).unwrap();
+        crate::settings::account_security::put(d.path(), "remote_launch", false).unwrap();
         assert!(!on(d.path()), "關回去下一次就生效");
-        crate::bridge::update_settings(d.path(), |s| s.allow_remote_launch = true).unwrap();
-        std::fs::write(d.path().join("bridge.json"), "{壞掉").unwrap();
-        assert!(!on(d.path()), "設定檔壞了＝關");
+        std::fs::write(crate::settings::account_security::cache_path(d.path()), "{壞掉").unwrap();
+        assert!(!on(d.path()), "帳號值的副本壞了，不比這台原本的寬");
     }
     #[test]
     fn 取指令的閘_同一個閘在呼叫之間翻開關_每次都照當下的設定() {
         let d = tempfile::tempdir().unwrap();
+        crate::settings::account_security::put(d.path(), "remote_launch", false).unwrap();
         let gate = gate_of(d.path().to_path_buf(), |_| {});
-        assert!(!gate(), "預設關");
-        crate::bridge::update_settings(d.path(), |s| s.allow_remote_launch = true).unwrap();
+        assert!(!gate(), "帳號關著");
+        crate::settings::account_security::put(d.path(), "remote_launch", true).unwrap();
         assert!(gate(), "同一個閘，開了就取");
-        crate::bridge::update_settings(d.path(), |s| s.allow_remote_launch = false).unwrap();
+        crate::settings::account_security::put(d.path(), "remote_launch", false).unwrap();
         assert!(!gate(), "再關回去就不取（不是啟動時讀一次）");
     }
 
     #[test]
     fn 取指令的閘_狀態改變才記一行_連續關著只記一行() {
         let d = tempfile::tempdir().unwrap();
+        crate::settings::account_security::put(d.path(), "remote_launch", false).unwrap();
         let logs: std::sync::Arc<Mutex<Vec<String>>> = Default::default();
         let l2 = logs.clone();
         let gate = gate_of(d.path().to_path_buf(), move |l| l2.lock().unwrap().push(l));
@@ -289,10 +294,10 @@ mod tests {
             gate();
         }
         assert_eq!(*logs.lock().unwrap(), [GATE_OFF_LINE], "第一輪記一行，連續關著不重複");
-        crate::bridge::update_settings(d.path(), |s| s.allow_remote_launch = true).unwrap();
+        crate::settings::account_security::put(d.path(), "remote_launch", true).unwrap();
         gate();
         gate();
-        crate::bridge::update_settings(d.path(), |s| s.allow_remote_launch = false).unwrap();
+        crate::settings::account_security::put(d.path(), "remote_launch", false).unwrap();
         gate();
         assert_eq!(*logs.lock().unwrap(), [GATE_OFF_LINE, GATE_ON_LINE, GATE_OFF_LINE]);
         assert!(GATE_OFF_LINE.contains("關著") && GATE_ON_LINE.contains("已開"), "白話");
