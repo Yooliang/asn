@@ -7,6 +7,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { rustProd } from '../helpers/rust-source-scan.mjs'
 
 const SRC = path.join(path.dirname(fileURLToPath(import.meta.url)), '../../src-tauri/src')
 const read = rel => fs.readFileSync(path.join(SRC, rel), 'utf8').replace(/\r\n/g, '\n')
@@ -19,7 +20,7 @@ const fnBody = (text, head) => {
 }
 
 test('收件匣模式啟動那一行：run_inbox 只走 inbox_start_line，沒有另外把收件匣路徑放進 log；函式不收路徑', () => {
-  const src = code(read('headless.rs').split('#[cfg(test)]')[0])
+  const src = code(rustProd(read('headless.rs')))
   const run = fnBody(src, 'fn run_inbox(')
   assert.match(run, /log\.line\(&inbox_start_line\(node, &cfg\.name, store\.len\(\)\)\)/, '啟動那一行走 inbox_start_line')
   const logCalls = run.split('\n').filter(l => /log\.line\(/.test(l))

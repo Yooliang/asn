@@ -32,7 +32,7 @@ export function normalizeList(raw, nameOf = () => '', nowMs = Date.now()) {
   for (const r of list) {
     if (!r || typeof r.id !== 'string' || !UUID_RE.test(r.id) || typeof r.body_hash !== 'string' || !HASH_RE.test(r.body_hash)) continue
     if (r.kind !== 'send' && r.kind !== 'answer') continue
-    const until = Date.parse(r.expires_at)
+    const until = askUntil(r, nowMs)
     const secondsLeft = Number.isFinite(until) ? Math.floor((until - nowMs) / 1000) : 0
     if (secondsLeft <= 0) continue
     const options = r.kind === 'answer' && Array.isArray(r.options)
@@ -60,6 +60,8 @@ export function decideArgs(cur, decision, choiceN) {
   return { ...base, choiceN: null }
 }
 
+export const askUntil = (row, nowMs = Date.now()) => Number.isFinite(row.seconds_left) ? nowMs + row.seconds_left * 1000 : Date.parse(row.expires_at)
+
 export const TEXT = {
   titleSend: '電腦要替你往終端送字',
   titleAnswer: '終端在等你回答',
@@ -69,6 +71,7 @@ export const TEXT = {
   termLabel: '哪個終端',
   folderLabel: '資料夾',
   previewLabel: '要送的字',
+  askLabel: '終端問的',
   optionLabel: '選項',
   enterYes: '送完後會再按一次 Enter',
   enterNo: '只把字打進去，不按 Enter',

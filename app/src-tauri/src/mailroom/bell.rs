@@ -42,6 +42,7 @@ pub enum BellAction {
     WakeView,
     WakeFpShow,
     WakeAcctSwitch,
+    WakeAcctReport,
 }
 
 fn valid_kind(s: &str) -> bool {
@@ -64,16 +65,27 @@ pub fn bell_kind(payload: &Value) -> BellKind {
     }
 }
 
+fn command_action(kind: &str) -> Option<BellAction> {
+    Some(match kind {
+        "perm_req" => BellAction::WakePerm,
+        "term_req" => BellAction::WakeTerm,
+        "fp_show" => BellAction::WakeFpShow,
+        "secret_req" => BellAction::WakeSecret,
+        "acct_switch" => BellAction::WakeAcctSwitch,
+        "acct_ask" => BellAction::WakeAcctReport,
+        "view_req" => BellAction::WakeView,
+        _ => return None,
+    })
+}
+
 pub fn ring_actions(ring: &Ring) -> Vec<BellAction> {
     let all = |kind: Option<&str>| vec![BellAction::EmitBell(kind.map(str::to_string)), BellAction::WakeSecret, BellAction::WakePerm, BellAction::WakeTerm, BellAction::WakeView, BellAction::WakeAcctSwitch];
     match ring {
         Ring::Joined | Ring::Bell(BellKind::Legacy) => all(None),
-        Ring::Bell(BellKind::Scoped(k)) => match k.as_str() {
-            "perm_req" => vec![BellAction::WakePerm],
-            "term_req" => vec![BellAction::WakeTerm],
-            "fp_show" => vec![BellAction::WakeFpShow],
-            "mail" | "roster" | "room" => vec![BellAction::EmitBell(Some(k.clone()))],
-            other => all(Some(other)),
+        Ring::Bell(BellKind::Scoped(k)) => match (command_action(k), k.as_str()) {
+            (Some(wake), _) => vec![wake],
+            (None, "mail" | "roster" | "room") => vec![BellAction::EmitBell(Some(k.clone()))],
+            (None, other) => all(Some(other)),
         },
         Ring::Bell(BellKind::Report { .. }) => vec![],
         Ring::Down => vec![],
@@ -85,7 +97,7 @@ pub fn ring_actions(ring: &Ring) -> Vec<BellAction> {
 pub fn wakes_mail(ring: &Ring) -> bool {
     match ring {
         Ring::Bell(BellKind::Report { .. }) => false,
-        Ring::Bell(BellKind::Scoped(k)) => !matches!(k.as_str(), "perm_req" | "term_req" | "fp_show" | "roster" | "room"),
+        Ring::Bell(BellKind::Scoped(k)) => command_action(k).is_none() && !matches!(k.as_str(), "roster" | "room"),
         _ => true,
     }
 }
@@ -110,6 +122,7 @@ pub fn bridge_pull(ring: &Ring) -> BridgePull {
 #[derive(Debug, PartialEq)]
 pub enum Event<'a> {
     Joined,
+    Down,
     Broadcast { event: &'a str, payload: &'a Value },
 }
 
@@ -207,6 +220,20 @@ pub fn wake_perm(ring: &Ring, wake: &tokio::sync::Notify) {
     wake_on(ring, wake, |a| matches!(a, BellAction::WakePerm));
 }
 
+pub fn wake_acct(ring: &Ring, wake: &tokio::sync::Notify) {
+    wake_only(ring, wake, BellAction::WakeAcctSwitch);
+}
+
+pub fn wake_acct_report(ring: &Ring, wake: &tokio::sync::Notify) {
+    wake_only(ring, wake, BellAction::WakeAcctReport);
+}
+
+fn wake_only(ring: &Ring, wake: &tokio::sync::Notify, only: BellAction) {
+    if ring_actions(ring) == [only] {
+        wake.notify_one();
+    }
+}
+
 fn wake_on(ring: &Ring, wake: &tokio::sync::Notify, want: fn(&BellAction) -> bool) {
     #[cfg(desktop)]
     if ring_actions(ring).iter().any(want) {
@@ -217,8 +244,13 @@ fn wake_on(ring: &Ring, wake: &tokio::sync::Notify, want: fn(&BellAction) -> boo
 }
 
 pub async fn run(url: String, topic: String, on_ring: impl Fn(&Ring) + Send + 'static) {
+    run_with_down(url, topic, move |ring| if *ring != Ring::Down { on_ring(ring) }).await
+}
+
+pub(crate) async fn run_with_down(url: String, topic: String, on_ring: impl Fn(&Ring) + Send + 'static) {
     run_channel(url, topic, false, None, std::future::pending(), move |e| match e {
         Event::Joined => on_ring(&Ring::Joined),
+        Event::Down => on_ring(&Ring::Down),
         Event::Broadcast { event: "bell", payload } => on_ring(&Ring::Bell(bell_kind(payload))),
         Event::Broadcast { .. } => {}
     })
@@ -311,6 +343,9 @@ pub async fn run_channel_via(entry: &'static crate::relay::Entry, url: String, t
                 }
             }
             fail_all(&mut pending, NOT_CONNECTED);
+            if joined {
+                on_event(Event::Down);
+            }
         } else {
             entry.ws_failed(&url);
         }
@@ -588,7 +623,7 @@ pub(crate) mod tests {
     #[test]
     fn 守門_主程式的門鈴回呼走分流_不能退回一響就全叫醒() {
         let lib = crate::settings::src_scan::module_source("lib.rs").replace("\r\n", "\n");
-        let cb = lib.split("link_run::hear(rings, url, topic, move |ring| {").nth(1).expect("有門鈴回呼").split(".await;").next().unwrap();
+        let cb = lib.split("link_run::hear_with_bell(rings, url, topic, move |up| r.link.polls.bell(up), move |ring| {").nth(1).expect("有門鈴回呼").split(".await;").next().unwrap();
         assert!(cb.contains("bell::ring_actions(ring)"), "回呼要依門鈴種類分流");
         assert!(!cb.contains("relay-report-bell"), "回報門鈴沒有前端接，不再 emit 事件（#2161 第 12 項）");
         assert!(cb.contains("BellAction::WakePerm =>") && cb.contains("perm_wake_bell"), "權限框領取要被門鈴叫醒");
@@ -620,7 +655,7 @@ pub(crate) mod tests {
             ("inbox_mode.rs", src(include_str!("../inbox_mode.rs"))),
         ];
         for (name, text) in &files {
-            let calls: Vec<&str> = text.split("url, topic, move |ring| ").skip(1).collect();
+            let calls: Vec<&str> = text.split("url, topic, ").skip(1).filter(|c| c.lines().next().is_some_and(|l| l.contains("move |ring| "))).collect();
             assert!(!calls.is_empty(), "{name} 應該有門鈴聽眾（掃不到代表路徑或寫法變了）");
             for c in calls {
                 let head = c.split(".await").next().unwrap();
@@ -628,7 +663,7 @@ pub(crate) mod tests {
             }
         }
         let lib = src(crate::settings::src_scan::module_source("lib.rs"));
-        assert_eq!(lib.matches("url, topic, move |ring| ").count(), 1, "lib.rs 只有主程式一個門鈴聽眾（多了要登記並走分流）");
+        assert_eq!(lib.lines().filter(|l| l.contains("url, topic, ") && l.contains("move |ring| ")).count(), 1, "lib.rs 只有主程式一個門鈴聽眾（多了要登記並走分流）");
     }
 
     #[test]

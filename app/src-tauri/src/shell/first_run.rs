@@ -206,7 +206,7 @@ mod tests {
         let (data, work, d) = (t.path().join("data"), t.path().join("work"), docs(t.path()));
         let o = run_at_startup(&data, &[&work], Some(d.clone()), NOW);
         assert_eq!(o, Outcome::Fresh { switch: Ok(()), whitelist: Whitelist::Added });
-        assert!(crate::bridge::read_settings(&data).allow_remote_launch);
+        assert!(crate::bridge::read_settings_file(&data).allow_remote_launch);
         assert_eq!(allow_of(&data), vec![expected_doc(&d)]);
         assert_eq!(marker_kind(&data), "fresh");
         assert!(!work.exists(), "決定本身不能在 work_dir 留任何東西");
@@ -221,7 +221,7 @@ mod tests {
         fs::create_dir_all(&work).unwrap();
         let o = run_at_startup(&data, &[&work], Some(docs(t.path())), NOW);
         assert!(matches!(o, Outcome::Fresh { .. }), "{o:?}");
-        assert!(crate::bridge::read_settings(&data).allow_remote_launch);
+        assert!(crate::bridge::read_settings_file(&data).allow_remote_launch);
     }
 
     #[test]
@@ -303,7 +303,7 @@ mod tests {
         let o = run_at_startup(&data, &[], Some(d), NOW + 1000);
         assert_eq!(o, Outcome::AlreadyDecided(Kind::Fresh));
         assert!(log_line(&o).is_none());
-        assert!(!crate::bridge::read_settings(&data).allow_remote_launch);
+        assert!(!crate::bridge::read_settings_file(&data).allow_remote_launch);
         assert!(allow_of(&data).is_empty());
     }
 
@@ -328,7 +328,7 @@ mod tests {
         let data = t.path().join("data");
         let o = run_at_startup(&data, &[], None, NOW);
         assert_eq!(o, Outcome::Fresh { switch: Ok(()), whitelist: Whitelist::NoDocuments });
-        assert!(crate::bridge::read_settings(&data).allow_remote_launch);
+        assert!(crate::bridge::read_settings_file(&data).allow_remote_launch);
         assert!(!data.join("launch-prefs.json").exists());
         assert!(log_line(&o).unwrap().contains("文件資料夾不存在，白名單沒加"));
     }
@@ -338,7 +338,7 @@ mod tests {
         let t = tempfile::tempdir().unwrap();
         let data = t.path().join("data");
         run_at_startup(&data, &[], None, NOW);
-        let got = crate::bridge::read_settings(&data);
+        let got = crate::bridge::read_settings_file(&data);
         assert_eq!(got, crate::bridge::BridgeSettings { enabled: true, allow_remote_launch: true, ..Default::default() });
     }
 

@@ -528,6 +528,7 @@ jobs:
           NEEDS_JSON: ${{ toJSON(needs) }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           GUARD_STEP: ${{ needs.guard.outputs.failed_step }}
+          ASN_CI_PUBLISH: ${{ vars.ASN_CI_PUBLISH == 'true' }}
         run: |
           set -euo pipefail
           node release/notify_run.mjs --out "$RUNNER_TEMP/notify.md"
