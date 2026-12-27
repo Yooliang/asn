@@ -52,8 +52,7 @@
           "status": "done"
         },
         "file-out": {
-          "status": "partial",
-          "why": "只能寄圖片（webp）"
+          "status": "done"
         },
         "call": {
           "status": "done"

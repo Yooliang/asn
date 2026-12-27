@@ -10,29 +10,11 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import asn
 
 ID_PATTERN = re.compile(r"^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$", re.IGNORECASE)
-OOXML = "application/vnd.openxmlformats-officedocument."
-EXTENSIONS = {
-    "image/webp": ".webp", "application/pdf": ".pdf", "text/plain": ".txt",
-    "text/markdown": ".md", "application/json": ".json", "text/csv": ".csv",
-    "application/zip": ".zip",
-    OOXML + "wordprocessingml.document": ".docx",
-    OOXML + "spreadsheetml.sheet": ".xlsx",
-    OOXML + "presentationml.presentation": ".pptx",
-}
+EXTENSIONS = {mime: extension for extension, mime in asn.ATTACH_TYPES.items()}
 REFUSED = {
     404: "找不到這個附件，或你沒有權限",
     410: "附件已過期（超過 30 天，檔案已刪除），請對方重寄",
 }
-
-
-def content_matches(mime, raw):
-    if mime == "image/webp":
-        return raw[:4] == b"RIFF" and raw[8:12] == b"WEBP"
-    if mime == "application/pdf":
-        return raw[:5] == b"%PDF-"
-    if mime == "application/zip" or mime.startswith(OOXML):
-        return raw[:2] == b"PK"
-    return b"\0" not in raw[:8192]
 
 
 def file_name(att_id, name, extension):
@@ -69,7 +51,7 @@ def fetch(att_id, out_path, config):
     result = {"saved": target, "mime": mime, "external": True}
     if os.path.lexists(target):
         return result
-    limit = (5 if mime == "image/webp" else 25) * 1024 * 1024
+    limit = asn.attach_limit_mb(mime) * 1024 * 1024
     try:
         raw = download(info["url"], limit)
     except Exception as exc:
@@ -79,7 +61,7 @@ def fetch(att_id, out_path, config):
         raise ValueError("檔案超過上限，不存檔")
     if isinstance(info.get("bytes"), int) and len(raw) != info["bytes"]:
         raise ValueError("附件下載沒有完成，請再試一次")
-    if not content_matches(mime, raw):
+    if not asn.content_matches(mime, raw):
         raise ValueError("檔案內容跟型別對不上，不存檔")
     if not out_path:
         os.makedirs(folder, mode=0o700, exist_ok=True)

@@ -388,16 +388,47 @@ def upload_url_allowed(url, config):
             and relay.hostname in OFFICIAL_RELAY_HOSTS)
 
 
+OOXML = "application/vnd.openxmlformats-officedocument."
+ATTACH_TYPES = {
+    ".webp": "image/webp", ".pdf": "application/pdf", ".txt": "text/plain",
+    ".md": "text/markdown", ".json": "application/json", ".csv": "text/csv",
+    ".zip": "application/zip",
+    ".docx": OOXML + "wordprocessingml.document",
+    ".xlsx": OOXML + "spreadsheetml.sheet",
+    ".pptx": OOXML + "presentationml.presentation",
+}
+OTHER_IMAGES = frozenset((".png", ".jpg", ".jpeg", ".gif", ".bmp", ".heic", ".heif",
+                          ".tif", ".tiff", ".svg", ".avif"))
+MAX_ATTACH = 4
+ATTACH_NAME_MAX = 80
+COMMIT_RETRY_SECS = (1, 3)
+EXIT_ATTACH_MISSING = 5
+
+
+def attach_limit_mb(mime):
+    return 5 if mime == "image/webp" else 25
+
+
+def content_matches(mime, raw):
+    if mime == "image/webp":
+        return raw[:4] == b"RIFF" and raw[8:12] == b"WEBP"
+    if mime == "application/pdf":
+        return raw[:5] == b"%PDF-"
+    if mime == "application/zip" or mime.startswith(OOXML):
+        return raw[:2] == b"PK"
+    return b"\0" not in raw[:8192]
+
+
 ATTACH_REFUSED_TEXT = {
     "has_metadata": "照片帶著拍攝資訊（可能含拍攝位置），ASN 不收；請先去掉再傳（例如用 cwebp 重新轉一次）",
-    "unsupported_type": "照片內容不是 webp，ASN 不收，換一張再傳",
+    "unsupported_type": "照片內容不是 webp，或這種檔案 ASN 不收，換一個再傳",
     "storage_unavailable": "ASN 暫時讀不到這個附件，請再試一次",
     "size_mismatch": "傳上去的大小跟申報的不一樣，那一筆已作廢，請重新傳一次",
     "not_uploaded": "檔案還沒傳完，請再試一次",
     "expired": "這次上傳已經過期，請重新傳一次",
     "quota_exceeded": "這台設備的附件空間滿了（保存 30 天後自動清掉），晚點再寄",
     "rate_limited": "傳得太頻繁了，請稍後再試",
-    "file_too_large": "檔案太大了（照片上限 5 MB）",
+    "file_too_large": "檔案太大了（照片上限 5 MB、檔案上限 25 MB）",
 }
 
 
@@ -409,43 +440,105 @@ def attach_refused(action, name, status, out):
     return ValueError(f"{action}_failed:{name}" + (f":{code}" if code else "") + (f"：{text}" if text else ""))
 
 
-def upload_attachments(paths, config):
-    if len(paths) > 4:
-        raise ValueError("too_many_attachments")
-    ids = []
-    labels = []
-    for path in paths:
-        name = os.path.basename(path)
+NAME_CONTROL = re.compile("[\x00-\x1f\x7f-\x9f\u2028\u2029\u200b-\u200f\u202a-\u202e\u2066-\u2069]")
+NAME_REFUSED = str.maketrans(dict.fromkeys(
+    "〔〕［］【】「」『』()（）[]{}<>《》`'\"“”‘’\\/|:*?;&$%!#^~=,", " "))
+
+
+def attachment_name(stem, extension):
+    kept = " ".join(NAME_CONTROL.sub(" ", stem).translate(NAME_REFUSED).split()).lstrip(". ")
+    room = ATTACH_NAME_MAX - len(extension)
+    kept = kept.encode("utf-16-le", "ignore")[:room * 2].decode("utf-16-le", "ignore").strip()
+    return (kept or "file") + extension
+
+
+def prepare_attachment(path):
+    shown = os.path.basename(path)
+    stem, ext = os.path.splitext(shown)
+    ext = ext.lower()
+    mime = ATTACH_TYPES.get(ext)
+    if not mime:
+        raise ValueError(f"bad_attachment:{shown}：" + (
+            "照片只收 webp，請先轉成 webp 再寄" if ext in OTHER_IMAGES else
+            "這種檔案不能寄（可寄：webp 照片，或 pdf、txt、md、json、csv、zip、docx、xlsx、pptx）"))
+    if not os.path.isfile(path):
+        raise ValueError(f"bad_attachment:{shown}：找不到這個檔案")
+    limit = attach_limit_mb(mime)
+    try:
         with open(path, "rb") as f:
-            raw = f.read()
-        if not name.lower().endswith(".webp") or len(raw) > 5 * 1024 * 1024 \
-                or raw[:4] != b"RIFF" or raw[8:12] != b"WEBP":
-            raise ValueError(f"bad_attachment:{name}")
-        status, init = api("attach_init", method="POST", config=config,
-                           body={"kind": "image", "mime": "image/webp", "name": name, "bytes": len(raw)})
-        att_id = init.get("id") if isinstance(init, dict) else None
-        url = init.get("upload_url") if isinstance(init, dict) else None
-        if status >= 400:
-            raise attach_refused("attach_init", name, status, init)
-        if not att_id or not upload_url_allowed(url, config):
-            why = "ASN 沒有給附件編號" if not att_id else "上傳網址不在 ASN 的主機上，已取消"
-            print(f"attach_init {name!r}: HTTP {status} {why}", file=sys.stderr)
-            raise ValueError(f"attach_init_failed:{name}：{why}")
-        put = urllib.request.Request(url, data=raw, method="PUT")
-        put.add_header("User-Agent", USER_AGENT)
-        put.add_header("content-type", "image/webp")
-        try:
-            with urllib.request.build_opener(NoRedirect()).open(put, timeout=60) as response:
-                if response.status >= 400:
-                    raise RuntimeError(response.status)
-        except Exception:
-            raise ValueError(f"attach_upload_failed:{name}")
+            raw = f.read(limit * 1024 * 1024 + 1)
+    except OSError as exc:
+        print(f"attachment {shown!r}: {type(exc).__name__}", file=sys.stderr)
+        raise ValueError(f"bad_attachment:{shown}：讀不到這個檔案") from exc
+    if not raw:
+        raise ValueError(f"bad_attachment:{shown}：檔案是空的")
+    if len(raw) > limit * 1024 * 1024:
+        raise ValueError(f"bad_attachment:{shown}：超過上限（至多 {limit} MB）")
+    if not content_matches(mime, raw):
+        raise ValueError(f"bad_attachment:{shown}：檔案內容跟副檔名 {ext} 對不上")
+    return {"kind": "image" if mime == "image/webp" else "file", "mime": mime,
+            "name": attachment_name(stem, ext), "raw": raw}
+
+
+def commit_attachment(att_id, config):
+    for wait in (*COMMIT_RETRY_SECS, None):
         status, out = api("attach_commit", method="POST", config=config, body={"id": att_id})
-        if status >= 400:
-            raise attach_refused("attach_commit", name, status, out)
-        ids.append(att_id)
-        labels.append(f"〔照片〕{name}")
-    return ids, labels
+        again = isinstance(out, dict) and out.get("error") == "storage_unavailable"
+        if not again or wait is None:
+            return status, out
+        time.sleep(wait)
+
+
+def upload_attachment(item, config):
+    name = item["name"]
+    status, init = api("attach_init", method="POST", config=config,
+                       body={"kind": item["kind"], "mime": item["mime"], "name": name,
+                             "bytes": len(item["raw"])})
+    att_id = init.get("id") if isinstance(init, dict) else None
+    url = init.get("upload_url") if isinstance(init, dict) else None
+    if status >= 400:
+        raise attach_refused("attach_init", name, status, init)
+    if not att_id or not upload_url_allowed(url, config):
+        why = "ASN 沒有給附件編號" if not att_id else "上傳網址不在 ASN 的主機上，已取消"
+        print(f"attach_init {name!r}: HTTP {status} {why}", file=sys.stderr)
+        raise ValueError(f"attach_init_failed:{name}：{why}")
+    put = urllib.request.Request(url, data=item["raw"], method="PUT")
+    put.add_header("User-Agent", USER_AGENT)
+    put.add_header("content-type", item["mime"])
+    try:
+        with urllib.request.build_opener(NoRedirect()).open(put, timeout=120) as response:
+            if response.status >= 400:
+                raise RuntimeError(response.status)
+    except Exception as exc:
+        print(f"attach_upload {name!r}: {type(exc).__name__}", file=sys.stderr)
+        raise ValueError(f"attach_upload_failed:{name}：檔案沒有傳完，信還沒寄出，請再試一次") from exc
+    status, out = commit_attachment(att_id, config)
+    if status >= 400:
+        raise attach_refused("attach_commit", name, status, out)
+    return str(att_id).lower()
+
+
+def upload_attachments(paths, config):
+    if len(paths) > MAX_ATTACH:
+        raise ValueError(f"too_many_attachments：一次最多 {MAX_ATTACH} 個附件（給了 {len(paths)} 個）")
+    items = [prepare_attachment(path) for path in paths]
+    ids = [upload_attachment(item, config) for item in items]
+    return ids, [("〔照片〕" if i["kind"] == "image" else "〔檔案〕") + i["name"] for i in items]
+
+
+def attached_body(args, config):
+    if not args.body.strip() and not args.attach:
+        raise ValueError("內文是空的")
+    ids, labels = upload_attachments(args.attach, config)
+    fields = {"body": "\n".join([*labels, *([args.body] if args.body.strip() else [])])}
+    if ids:
+        fields["attachment_ids"] = ids
+    return fields, dict(zip(ids, labels))
+
+
+def missing_note(what, missing, labels):
+    names = "、".join(labels.get(str(i).lower(), "未知附件") for i in missing)
+    return f"{what}，但 {names} 沒附上。不要整份重寄，另外再寄一次沒附上的檔"
 
 
 PRESENCE_TTL_SECS = 900
@@ -539,11 +632,11 @@ def build_parser(config):
     p = sub.add_parser("send")
     p.add_argument("--to-node", required=True)
     p.add_argument("--to-agent", default=None)
-    p.add_argument("--body", required=True)
+    p.add_argument("--body", default="")
     p.add_argument("--reply-to", default=None)
     p.add_argument("--expects-reply", choices=["true", "false"], required=True)
     p.add_argument("--from-agent", default=config.agent_name)
-    p.add_argument("--attach", action="append", default=[])
+    p.add_argument("--attach", "--file", action="append", default=[])
     p = sub.add_parser("roster")
     p.add_argument("--status", default=None, choices=["idle", "busy", "waiting"])
     p.add_argument("--detail", default=None)
@@ -561,7 +654,8 @@ def build_parser(config):
     p.add_argument("--as-agent", default=config.agent_name)
     p = sub.add_parser("room_post")
     p.add_argument("--room", required=True)
-    p.add_argument("--body", required=True)
+    p.add_argument("--body", default="")
+    p.add_argument("--attach", "--file", action="append", default=[])
     p.add_argument("--as-agent", default=config.agent_name)
     p = sub.add_parser("sent_status")
     p.add_argument("ids", nargs="+")
@@ -612,6 +706,7 @@ def main(argv=None):
     except Exception as exc:
         return emit(400, {"error": str(exc)})
     args = build_parser(config).parse_args(argv)
+    attach_note = None
     try:
         if args.cmd == "whoami":
             status, out = api("whoami", config=config)
@@ -627,21 +722,19 @@ def main(argv=None):
         elif args.cmd == "send":
             if is_self_send(args.to_node, own_node_id(config)):
                 return emit(400, {"error": "self_send_blocked"})
-            body = {"to_node": args.to_node, "body": args.body,
-                    "from_agent": args.from_agent,
+            body = {"to_node": args.to_node, "from_agent": args.from_agent,
                     "expects_reply": args.expects_reply == "true"}
             if args.to_agent:
                 body["to_agent"] = args.to_agent
             if args.reply_to:
                 body["reply_to"] = args.reply_to
-            if args.attach:
-                ids, labels = upload_attachments(args.attach, config)
-                body["attachment_ids"] = ids
-                body["body"] = "\n".join(labels) + "\n" + body["body"]
-            status, out = post_once("send", body, "id", config)
+            fields, labels = attached_body(args, config)
+            status, out = post_once("send", {**body, **fields}, "id", config)
             note = quota_note(out)
             if note and isinstance(out, dict):
                 out = {**out, "note": note}
+            if status < 400 and out.get("attachments_missing"):
+                attach_note = missing_note("信已寄出", out["attachments_missing"], labels)
         elif args.cmd in ("roster", "presence"):
             if args.cmd == "presence":
                 if args.state == "waiting" and not args.detail:
@@ -684,8 +777,11 @@ def main(argv=None):
                 query += f"&since={urllib.parse.quote(args.since)}"
             status, out = api("room_read", query=query, config=config)
         elif args.cmd == "room_post":
-            status, out = post_once("room_post", {"room": args.room, "body": args.body,
+            fields, labels = attached_body(args, config)
+            status, out = post_once("room_post", {"room": args.room, **fields,
                                                   "as_agent": args.as_agent}, "seq", config)
+            if status < 400 and out.get("attachments_missing"):
+                attach_note = missing_note("訊息已發出", out["attachments_missing"], labels)
         elif args.cmd == "sent_status":
             status, out = api("sent_status", method="POST", body={"ids": args.ids[:50]}, config=config)
         elif args.cmd == "partner_claim":
@@ -722,6 +818,9 @@ def main(argv=None):
         return emit(400, {"error": str(exc)})
     except RuntimeError as exc:
         return emit(503, {"error": str(exc)})
+    if attach_note:
+        emit(status, {**out, "attach_note": attach_note})
+        return EXIT_ATTACH_MISSING
     return emit(status, out)
 
 

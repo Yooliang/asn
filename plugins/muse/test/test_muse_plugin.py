@@ -399,6 +399,7 @@ class AttachmentTest(unittest.TestCase):
             with open(path, "wb") as f:
                 f.write(b"RIFF\x04\x00\x00\x00WEBP")
             with mock.patch.object(asn, "api", side_effect=fake_api), \
+                    mock.patch.object(asn, "COMMIT_RETRY_SECS", (0, 0)), \
                     mock.patch.object(asn.urllib.request, "build_opener",
                                       return_value=opener):
                 result = asn.upload_attachments([path], config)
