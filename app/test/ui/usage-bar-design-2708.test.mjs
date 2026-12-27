@@ -148,7 +148,7 @@ test('燒橘 Claude 圖示、抽屜頂端把手、抽屜字級列高照設計稿
     assert.doesNotMatch(M, /usage-sheet-grip/); assert.match(M, /\.usage-sheet-acct \.usage-ic-claude\{color:var\(--usage-claude\)\}/)
     assert.match(styleCss().replace(/\s+/g, ' '), /\.usage-pop-since-btn,\.usage-sheet-since-btn\{[^}]*background:var\(--usage-btn-bg\)/, '抽屜的鈕與電腦明細裡的鈕同一組樣式（底色在共用檔，手機檔只放大高與字）')
     assert.match(M, /\.usage-menu-item\{min-height:44px;/)
-    assert.match(M, /\.usage-sheet \.usage-row\{[^}]*min-height:24px[^}]*font-size:12\.5px/); assert.match(M, /\.usage-sheet-since-btn\{[^}]*min-height:44px[^}]*font-size:13\.5px/, '只有重新起算鈕保留 44 觸控目標')
+    assert.match(M, /\.usage-sheet \.usage-row\{[^}]*min-height:24px[^}]*font-size:var\(--fs-1\)/); assert.match(M, /\.usage-sheet-since-btn\{[^}]*min-height:44px[^}]*font-size:var\(--fs-2\)/, '只有重新起算鈕保留 44 觸控目標')
   } finally { s.unmount(); plain.unmount() }
 })
 
@@ -210,14 +210,14 @@ test('手機抽屜：連不上與失敗說明在重新起算鈕上方、確認�
   assert.match(MOBILE.replace(/\s+/g, ' '), /\.usage-sheet-since-btn\{[^}]*min-height:44px/)
 })
 
-test('手機抽屜列距：分區、內文縮 14、長條 10、問號鈕與氣泡', () => {
+test('手機抽屜列距：分區、內文縮 16、長條 10、問號鈕與氣泡', () => {
   const M = MOBILE.replace(/\s+/g, ' ')
   assert.match(M, /\.usage-sec\{[^}]*border-top:1px solid var\(--line\)/)
   assert.doesNotMatch(M, /\.usage-sec:first-child\{[^}]*border-top:0/, '第一區上方也要有分隔線，就在帳號列下面（設計稿 v5 第 2 節）')
   assert.match(M, /\.usage-sheet-since\{[^}]*border-top:1px solid var\(--line\)/, '重新起算上面一條分隔線（設計稿 v5 第 2 節）')
-  assert.match(M, /\.usage-sec>:not\(\.usage-sheet-h\):not\(\.usage-sheet-since\)\{margin-left:14px\}/)
+  assert.match(M, /\.usage-sec>:not\(\.usage-sheet-h\):not\(\.usage-sheet-since\)\{margin-left:var\(--sp-4\)\}/)
   assert.match(M, /\.usage-gauge\{height:10px/)
-  assert.match(M, /\.usage-sheet-h \.asn-note\{justify-content:flex-start;margin-left:14px/)
+  assert.match(M, /\.usage-sheet-h \.asn-note\{justify-content:flex-start;margin-left:var\(--sp-4\)/)
   const html = read('ui/pages/list/list.html')
   assert.match(html, /<asn-dialog v-if="narrow\.usageOpen && narrow\.usageView" layout="stack" class="m-body" :title="narrow\.text\.sheetTitle" @close="narrow\.closeUsage">\s*<usage-sheet /)
   assert.doesNotMatch(html, /usage-panel/)
@@ -334,7 +334,7 @@ test('小項：壓縮膠囊貼著數字、帳號格上限 220、百分比與壓�
   const b = styleCss().replace(/\s+/g, ' '), M = MOBILE.replace(/\s+/g, ' ')
   assert.match(b, /\.usage-compact b\{flex:none;/); assert.match(b, /\.usage-mail\{[^}]*max-width:220px/)
   assert.match(M, /\.usage-menu-item\{[^}]*background:var\(--usage-menu-bg\);font-weight:700/); assert.match(b, /--usage-menu-bg:#d6e8fb/)
-  assert.match(M, /\.m-body \.usage-bar\{[^}]*font-size:12px/)
+  assert.match(M, /\.m-body \.usage-bar\{[^}]*font-size:var\(--fs-1\)/)
   const d = mountComponent(UsageBar, { view: view() }), p = mountComponent(UsageBar, { view: view(), phone: true })
   try {
     for (const sel of ['.usage-ctx', '.usage-compact', '.usage-tokens']) assert.ok(d.find(sel).getAttribute('tabindex') !== null, sel)
