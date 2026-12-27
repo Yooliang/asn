@@ -34,6 +34,7 @@ export const CATALOG = {
   "login.other_yes": { "zh-Hant": "刪掉，改成我的", "en": "Delete and make it mine" },
   "login.sub": { "zh-Hant": "登入後，{device}會自動出現在你的名單裡。", "en": "After you sign in, {device} will show up in your list." },
   "login.welcome": { "zh-Hant": "歡迎使用 ASN", "en": "Welcome to ASN" },
+  "photo.downloading": { "zh-Hant": "下載中…", "en": "Downloading…" },
   "settings.security_allow_switch_note_phone": { "zh-Hant": "開了之後，這支手機或別台設備可以替你的電腦切換 Claude 帳號。", "en": "When this is on, this phone or your other devices can switch the Claude account on your computers." },
   "settings.security_allow_switch_phone": { "zh-Hant": "允許別台設備替你的電腦切換帳號", "en": "Let other devices switch accounts on your computers" },
   "settings.security_limits_head": { "zh-Hant": "開新夥伴的資料夾與次數", "en": "Folders and limits for new partners" },

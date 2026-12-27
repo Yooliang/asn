@@ -34,6 +34,7 @@
   "login.other_yes": "Delete and make it mine",
   "login.sub": "After you sign in, {device} will show up in your list.",
   "login.welcome": "Welcome to ASN",
+  "photo.downloading": "Downloading…",
   "settings.security_allow_switch_note_phone": "When this is on, this phone or your other devices can switch the Claude account on your computers.",
   "settings.security_allow_switch_phone": "Let other devices switch accounts on your computers",
   "settings.security_limits_head": "Folders and limits for new partners",

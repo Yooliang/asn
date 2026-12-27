@@ -33,6 +33,7 @@
   "login.other_yes": "刪掉，改成我的",
   "login.sub": "登入後，{device}會自動出現在你的名單裡。",
   "login.welcome": "歡迎使用 ASN",
+  "photo.downloading": "下載中…",
   "settings.security_allow_switch_note_phone": "開了之後，這支手機或別台設備可以替你的電腦切換 Claude 帳號。",
   "settings.security_allow_switch_phone": "允許別台設備替你的電腦切換帳號",
   "settings.security_limits_head": "開新夥伴的資料夾與次數",

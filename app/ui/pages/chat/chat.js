@@ -31,6 +31,7 @@ import { opShare } from '../../lib/partner/op-share.mjs'
 import { AsnAskBox } from '../../parts/ask-box.mjs'
 import { AsnDropHint } from '../../parts/drop-hint.mjs'
 import { createPaneDrop } from '../../lib/chat/file-drop.mjs'
+import { attachWaitMs } from '../../lib/photo/attach-time.mjs'
 import { pageResult } from '../../lib/notice/notify.mjs'
 import { pageNetwork, pageScreen, windowScreen } from '../../shells/page-screen.mjs'
 import { caps } from '../../shells/current-shell.mjs'
@@ -119,7 +120,7 @@ const app = createApp({
       let off = () => {}, timer = null, over = false
       const finish = r => { if (over) return; over = true; clearTimeout(timer); off(); if (typeof done === 'function') done(r) }
       off = eventHub.subscribe('asn:attach-done', r => { if (r?.token === token) finish({ ok: r.ok !== false, error: r.error ?? '', ...(r.noted === true ? { noted: true } : {}) }) })
-      timer = setTimeout(() => finish({ ok: false, error: '等太久沒有結果，請看對話裡有沒有出現' }), 170_000)
+      timer = setTimeout(() => finish({ ok: false, error: '等太久沒有結果，請看對話裡有沒有出現' }), attachWaitMs(photo))
       try { await eventHub.readyFor(['asn:attach-done']) } catch (e) { console.warn(`[ASN] 事件 asn:attach-done 沒掛好，照送（聽不到就只能等逾時）：${e?.message ?? e}`) }
       if (over) return
       emit('asn:cmd', { op: 'attach', id, photo, caption, token, left })
