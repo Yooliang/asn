@@ -1,11 +1,15 @@
-use super::{quota_with_reason, Ctx, Quota, Win};
+use super::{Ctx, Quota, Win, QUOTA_STALE_MS};
 use crate::bridge::engines::acp_worker::Worker;
 use crate::bridge::roster::usage_pct;
-use serde_json::{json, Value};
+use serde_json::Value;
 
 fn weekly_quota(windows: &[Value], now_ms: i64) -> Quota {
-    let read_at = windows.first().map(|w| w["read_at"].clone());
-    quota_with_reason(&json!({ "status": "ok", "read_at": read_at, "windows": windows }), None, None, now_ms).0
+    let of = |k: &str| windows.first().and_then(|w| w.get(k));
+    let read = of("read_at").and_then(Value::as_str).and_then(crate::quota_core::parse_iso_secs);
+    match (of("left_pct").and_then(Value::as_f64), read) {
+        (Some(week), Some(at)) if (0..=QUOTA_STALE_MS).contains(&(now_ms - at)) => Quota::WeeklyOnly { week },
+        _ => Quota::Unknown,
+    }
 }
 
 fn grok_quota(now_ms: i64) -> Quota {
@@ -33,6 +37,7 @@ impl Worker {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
 
     #[test]
     fn _1917_grok_的額度只有每週那一條_太舊或沒讀到就當不確定() {
