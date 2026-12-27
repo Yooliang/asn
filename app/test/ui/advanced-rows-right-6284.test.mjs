@@ -62,7 +62,7 @@ test('#6486 自動交接那一列講明 Claude 視窗和 Grok 會，其他夥伴
     const row = rowOf(m.find('input[aria-label="壓縮幾次"]'))
     row.querySelector('button.asn-help').click()
     await settle(m)
-    assert.match(document.body.textContent, /Claude 視窗和 Grok 背景夥伴會自動交接。其他夥伴讀不到壓縮次數，要換就自己按「換班接手」/)
+    assert.match(document.body.textContent, /Claude 或 pi 視窗和 Grok 背景夥伴會自動交接。其他夥伴讀不到壓縮次數，要換就自己按「換班接手」/)
   } finally { m.unmount() }
 })
 
