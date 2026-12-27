@@ -367,6 +367,8 @@ def reset_moment(reset, config, now):
     return None
 
 
+OPS_PULL_SECS = 130
+OPS_BURST_SECS = 20
 QUOTA_KEEP_SECS = 3600
 TAIPEI = timezone(timedelta(hours=8))
 
@@ -596,12 +598,49 @@ def merge_detail(presence_detail, other_detail):
 
 
 
+def ops_pull_path(config):
+    return os.path.join(config.resolved_state_dir(), "ops-pull.json")
+
+
+def ops_pulls(config):
+    try:
+        with open(ops_pull_path(config), encoding="utf-8") as f:
+            return [float(at) for at in json.load(f)]
+    except FileNotFoundError:
+        return []
+    except (OSError, ValueError, TypeError) as exc:
+        print(f"ops-pull.json: {type(exc).__name__}", file=sys.stderr)
+        return []
+
+
+def mark_ops_pull(config, now=None):
+    now = now if now is not None else time.time()
+    path = ops_pull_path(config)
+    recent = [at for at in ops_pulls(config) if 0 <= now - at <= OPS_PULL_SECS]
+    try:
+        os.makedirs(config.resolved_state_dir(), mode=0o700, exist_ok=True)
+        tmp = f"{path}.{os.getpid()}.tmp"
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump([*recent, now], f)
+        os.replace(tmp, path)
+    except OSError as exc:
+        print(f"ops-pull.json: {type(exc).__name__}", file=sys.stderr)
+
+
+def takes_ops(config, now=None):
+    now = now if now is not None else time.time()
+    pulls = ops_pulls(config)
+    return (bool(pulls) and 0 <= now - pulls[-1] <= OPS_PULL_SECS
+            and pulls[-1] - pulls[0] >= OPS_BURST_SECS)
+
+
 def build_presence_body(config, name, roster_status, latest_version=None):
     platform_name = {"linux": "linux", "windows": "windows", "win32": "windows",
                      "macos": "macos", "darwin": "macos"}.get(config.resolved_platform())
     body = {"window_name": str(name)[:40], "version": ASN_VERSION,
             "status": {"busy": "busy", "waiting": "away"}.get(roster_status, "online"),
-            "kind": "muse", "caps": {"cloud_presence": 1}}
+            "kind": "muse", "caps": {"cloud_presence": 1, **({"partner_ops": 1} if takes_ops(config) else {})}}
     if platform_name:
         body["platform"] = platform_name
     latest = re.fullmatch(r"(\d+)\.(\d+)\.(\d+)", latest_version or "")

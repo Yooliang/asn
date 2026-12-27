@@ -6,8 +6,10 @@ import os from 'node:os'
 import path from 'node:path'
 import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
+import { buildFriends } from '../../../app/ui/lib/roster/roster.mjs'
+import { infoRows, menuItems } from '../../../app/ui/lib/partner/partner-ops.mjs'
 import { closeAtEnd, keepUntilEnd } from '../../../supabase/test/_pglite_close.mjs'
-import { CLD, get, phone, post, skip, world } from '../../../supabase/test/_retry_world.mjs'
+import { CLD, U2, get, phone, post, skip, world } from '../../../supabase/test/_retry_world.mjs'
 
 const PLUGIN = fileURLToPath(new URL('..', import.meta.url))
 const CLOUD = { as: 'key-cloud' }
@@ -36,7 +38,7 @@ before(async () => {
   await new Promise(ok => server.listen(0, '127.0.0.1', ok))
   state = fs.mkdtempSync(path.join(os.tmpdir(), 'muse-ops-'))
   assert.equal((await run('asn.py', 'partner_sync', '--partner-id', PARTNER)).status, 0)
-  assert.equal((await run('asn.py', 'roster')).status, 0)
+  await beat()
   await w.ok('group_ai_add', post(phone, { room: w.room, keys: [`${CLD}~小雲`] }))
 })
 after(() => { server?.closeAllConnections(); server?.close(); if (state) fs.rmSync(state, { recursive: true, force: true }) })
@@ -50,32 +52,62 @@ const run = (file, ...args) => new Promise(done => {
   c.on('close', status => done({ status, out, err }))
 })
 const ask = (op, more = {}) => w.ok('partner_op', post(phone, { node: CLD, partner_id: PARTNER, op, ...more }))
+const rename = (who, op = 'rename') => w.call('partner_op', post(who, { node: CLD, partner_id: PARTNER, op, new_name: '小雨' }))
 const answer = async id => { const all = await w.ok('partner_ops', get(phone, { ids: id })); return (all.ops ?? all).find(o => o.id === id) }
 const names = async () => (await w.db.query('select name from relay.roster where node = $1', [CLD])).rows.map(r => r.name)
+const beat = async () => { const r = await run('asn.py', 'roster'); assert.equal(r.status, 0, r.out + r.err) }
+const canDo = async () => {
+  const machines = Object.fromEntries((await w.ok('launchers', get(phone))).machines.map(m => [m.node, m]))
+  const friend = buildFriends((await w.ok('list', get(phone))).members, { selfNode: phone.as, selfName: '' }).find(f => f.node === CLD)
+  return { friend, items: menuItems(friend, { signedIn: true, loaded: true, supported: true, asn: {}, machines }).filter(i => i.ok).map(i => i.key) }
+}
 const poll = async () => { const r = await run('poll.py', '--fast'); assert.equal(r.status, 0, r.out + r.err); return r }
 
-test('從 ASN 問詳情：Muse 收信那一輪就回，讀不到的欄位不送', { skip }, async () => {
+test('還沒固定來收指令時，畫面不給按、後台也不收改名', { skip }, async () => {
+  assert.deepEqual((await canDo()).items, [])
+  assert.equal((await rename(phone)).body.error, 'no_launcher')
+  await poll()
+  await beat()
+  assert.deepEqual((await canDo()).items, [], '只來過一次，不知道下次多久')
+  const pulls = path.join(state, 'ops-pull.json')
+  fs.writeFileSync(pulls, JSON.stringify(JSON.parse(fs.readFileSync(pulls, 'utf8')).map(at => at - 60)))
+  await poll()
+  await beat()
+  assert.deepEqual((await canDo()).items, ['info', 'rename'])
+})
+
+test('不是主人的都不能看詳情、不能改名', { skip }, async () => {
+  const guest = { as: 'key-guest', user: U2 }
+  for (const op of ['info', 'rename']) {
+    assert.equal((await rename(guest, op)).body.error, 'not_found', op)
+    assert.equal((await rename({ as: phone.as }, op)).status, 401, op)
+    assert.equal((await rename({ as: phone.as, user: U2 }, op)).body.error, 'forbidden', op)
+  }
+  await poll()
+  assert.deepEqual(await names(), ['小雲'])
+})
+
+test('從 ASN 問詳情：Muse 收信那一輪就回，讀不到的欄位畫面寫讀不到', { skip }, async () => {
   const { id } = await ask('info')
   await poll()
   const got = await answer(id)
   assert.equal(got.status, 'ok', JSON.stringify(got))
-  assert.deepEqual(got.result, { engine: 'muse', model: 'muse-spark', cwd: 'cloud', status: 'idle' })
+  assert.deepEqual(got.result, { kind: 'cloud', engine: 'muse', model: 'muse-spark', status: 'idle' })
+  const rows = Object.fromEntries(infoRows(got.result, (await canDo()).friend).map(r => [r.label, r.value]))
+  assert.deepEqual([rows['模型'], rows['工作資料夾'], rows['開啟時間']], ['muse-spark', '讀不到', '讀不到'])
 })
 
 test('改名前處理過的群組點名，改名後不會再來一次', { skip }, async () => {
-  await w.db.exec(`update relay.nodes set launcher = '{"profiles":[],"cwd_allow":[]}' where id = '${CLD}'`)
   await w.ok('room_post', post(phone, { room: w.room, body: '@小雲 舊的事' }))
   assert.deepEqual(JSON.parse((await poll()).out).new.map(m => m.body), ['@小雲 舊的事'])
   const { id } = await ask('rename', { new_name: '小雨' })
   assert.deepEqual(JSON.parse((await poll()).out).new, [])
   assert.equal((await answer(id)).status, 'ok')
   assert.deepEqual(JSON.parse((await poll()).out).new, [])
-  await w.db.exec(`update relay.nodes set launcher = null where id = '${CLD}'; update relay.partner_ops set done_at = done_at - interval '10 minutes' where done_at is not null`)
+  await w.db.exec(`update relay.partner_ops set done_at = done_at - interval '10 minutes' where done_at is not null`)
 })
 
 test('從 ASN 改名：還是同一位、群組裡也跟著改、下一次報到用新名字', { skip }, async () => {
-  assert.equal((await w.call('partner_op', post(phone, { node: CLD, partner_id: PARTNER, op: 'rename', new_name: '小華' }))).body.error, 'no_launcher')
-  await w.db.exec(`update relay.nodes set launcher = '{"profiles":[],"cwd_allow":[]}' where id = '${CLD}'`)
   const { id } = await ask('rename', { new_name: '小華' })
   await poll()
   assert.equal((await answer(id)).status, 'ok')
@@ -95,13 +127,17 @@ test('改到一半 ASN 出錯：先說不確定，下一輪自己補登記', { s
   await poll()
   down = ''
   assert.equal((await answer(id)).status, 'unconfirmed')
+  const early = (await ask('info')).id
   await poll()
+  assert.equal((await answer(early)).status, 'ok', '指令上寫的還是舊名字，也認得是自己')
   const now = await w.db.query('select current_name from relay.partners where partner_id = $1', [PARTNER])
   assert.deepEqual(now.rows, [{ current_name: '小明' }])
   assert.deepEqual(await names(), ['小明'])
 })
 
-test('雲端夥伴做不到的（關閉、換模型）馬上說不行，不讓人等到逾時', { skip }, async () => {
+test('雲端夥伴做不到的（關閉）馬上說不行，不讓人等到逾時', { skip }, async () => {
+  assert.equal((await w.call('partner_op', post(phone, { node: CLD, partner_id: PARTNER, op: 'close' }))).body.error, 'no_launcher')
+  await w.db.exec(`update relay.nodes set launcher = '{"profiles":[],"cwd_allow":[]}' where id = '${CLD}'`)
   const { id } = await ask('close')
   await poll()
   const got = await answer(id)

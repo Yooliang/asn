@@ -8,8 +8,8 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import asn
 
-NAME_OK = re.compile(r"[A-Za-z0-9\u4e00-\u9fff][A-Za-z0-9\u4e00-\u9fff-]{0,59}")
 PARTNER_ID = re.compile(r"p_[0-9a-f]{20}")
+NOT_HERE = "這個雲端節點上沒有這位夥伴，請重新整理名單"
 CANNOT = "這是雲端夥伴，沒有視窗，不能從這裡操作"
 UNSURE = "ASN 還沒確認新名字，下一輪會再送一次"
 FORMER_MAX = 20
@@ -50,8 +50,8 @@ def settle(config, record):
 
 
 def rename(config, new_name, partner_id):
-    if not NAME_OK.fullmatch(new_name or ""):
-        return "failed", "新名字只能用英數、連字號、中文，1～60 字，不能以連字號開頭"
+    if not isinstance(new_name, str) or not new_name:
+        return "failed", "沒有收到新名字，請再試一次"
     if not PARTNER_ID.fullmatch(partner_id or ""):
         return "failed", "缺夥伴編號，不能改名"
     known = asn.read_renamed(config) or {"to": None, "former": []}
@@ -79,12 +79,20 @@ def finish_rename(config):
 
 def info(config):
     presence = asn.read_presence(config)
-    result = {"engine": config.engine, "model": config.model, "cwd": config.cwd_label,
+    label = config.cwd_label if config.cwd_label != asn.Config.cwd_label else None
+    result = {"kind": "cloud", "engine": config.engine, "model": config.model, "cwd": label,
               "status": "quota" if asn.quota_out(config) else presence["status"]}
     return {k: v for k, v in result.items() if v}
 
 
+def is_me(config, partner_id):
+    record = asn.read_renamed(config)
+    return record is None or record["partner_id"] == partner_id
+
+
 def run_one(config, op):
+    if not is_me(config, op.get("partner_id")):
+        return {"status": "failed", "detail": NOT_HERE}
     if op.get("op") == "info":
         return {"status": "ok", "result": info(config)}
     if op.get("op") == "rename":
@@ -118,6 +126,7 @@ def handle_pending(config):
     if status != 200:
         print(f"partner_op_pending: HTTP {status}", file=sys.stderr)
         return renamed
+    asn.mark_ops_pull(config)
     for op in out.get("ops") or []:
         before = config.agent_name
         try:
