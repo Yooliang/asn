@@ -9,7 +9,7 @@ use super::*;
 fn _2863_經trait問wezterm實作_與直接呼叫既有方法同結果() {
     use crate::launch::term_port::{TermPort, ViewMeta};
     let (rig, _) = mux_rig();
-    let (id, _) = rig.svc.start_pi(Path::new(&rig.cwd), &pi_argv(), &BTreeMap::new()).unwrap();
+    let id = rig.svc.start("grok", &rig.cwd, &rig.config).unwrap();
     let port: &dyn TermPort = &rig.svc;
     *rig.runner.inner.screen.borrow_mut() = "\x1b[31m紅".into();
     assert_eq!(port.text(&id).unwrap(), "\x1b[31m紅");
@@ -136,13 +136,9 @@ fn set(data: &Path, manage: bool, old_input_off: bool, mobile_off: bool) {
     if old_input_off {
         let body = serde_json::json!({"allow_remote_launch": manage, "mobile_view_off": mobile_off, "remote_input_off": true}).to_string();
         crate::settings::atomic::write(&crate::bridge::settings_path(data), body.as_bytes(), crate::settings::atomic::SETTINGS).unwrap();
-        return;
     }
-    crate::bridge::update_settings(data, |s| {
-        s.allow_remote_launch = manage;
-        s.mobile_view_off = mobile_off;
-    })
-    .unwrap();
+    crate::settings::account_security::put(data, "remote_launch", manage).unwrap();
+    crate::settings::account_security::put(data, "mobile_view", !mobile_off).unwrap();
 }
 
 #[test]

@@ -2,7 +2,7 @@ use super::*;
 use crate::bridge::name_gate::{effective_assigned, is_compliant, same_name, to_compliant};
 use crate::bridge::roster::Window;
 
-pub(super) fn collides(a: &str, b: &str) -> bool {
+pub(in crate::bridge) fn collides(a: &str, b: &str) -> bool {
     same_name(&a.to_lowercase(), &b.to_lowercase())
 }
 

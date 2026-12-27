@@ -6,6 +6,13 @@ export type SendInput = {
   body?: string
   expects_reply?: boolean
   reply_to?: string
+  files?: string[]
+}
+
+export const MAX_FILES = 4
+
+export function sendFiles(i: SendInput): string[] {
+  return (Array.isArray(i.files) ? i.files : []).map(f => String(f ?? '').trim()).filter(Boolean)
 }
 
 export type SendConfig = {
@@ -24,7 +31,10 @@ export type BuildResult = { argv: string[] } | { error: string }
 export function buildSendArgv(i: SendInput, c: SendConfig): BuildResult {
   const to = (i.to ?? '').trim()
   const room = (i.room ?? '').trim()
-  if (!i.body || !i.body.trim()) return { error: 'body 必填' }
+  const files = sendFiles(i)
+  const body = i.body?.trim() ? i.body : ''
+  if (!body && !files.length) return { error: 'body 必填（只傳檔案時可以不給，改給 files）' }
+  if (files.length > MAX_FILES) return { error: `一次最多傳 ${MAX_FILES} 個檔案（給了 ${files.length} 個）` }
   if (!!to === !!room) return { error: 'to 與 room 要二選一' }
   if (to && typeof i.expects_reply !== 'boolean') return { error: 'expects_reply 必填（true＝等回信、false＝只是告知）' }
   const cli = (c.asnCliPath ?? '').trim()
@@ -33,21 +43,31 @@ export function buildSendArgv(i: SendInput, c: SendConfig): BuildResult {
   const argv = [cli, 'send']
   if (to) argv.push('--to', to)
   else argv.push('--room', room)
-  argv.push('--body', i.body)
+  if (body) argv.push('--body', body)
   if (to) argv.push(i.expects_reply ? '--reply' : '--no-reply')
   if (i.reply_to && i.reply_to.trim()) argv.push('--reply-to', i.reply_to.trim())
-  // 只檢查旗標與路徑；內文是使用者要寄的文字，不在此限。
   const nonBody = argv.filter((_, idx) => argv[idx - 1] !== '--body')
   if (mentionsPersonSignature(nonBody.join('\n'))) {
     return { error: '拒絕：寄信參數不得含本人簽章相關字樣（as_person／x-asn-user），mod 只能以成員身分寄信' }
   }
+  for (const f of files) argv.push('--file', f)
   return { argv }
+}
+
+export const STATUS_DESCRIPTION = '回報你現在在做什麼（一句話，最多 60 字），同群組的人看得到，像真人的狀態文字。開始做事或換工作時更新；不發通知、不叫醒任何人。text 給空字串＝清掉。'
+export const STATUS_TEXT_HINT = '你現在在做什麼；空字串＝清掉'
+
+export function buildStatusArgv(i: { text?: unknown }, c: SendConfig): BuildResult {
+  if (typeof i.text !== 'string') return { error: 'text 必填（空字串＝清掉狀態）' }
+  const cli = (c.asnCliPath ?? '').trim()
+  if (!cli) return { error: '尚未設定 asn_cli_path，也找不到 ASN 的 asn-cli。先把這台的 ASN 打開，還是不行就到 /plugin 設定頁填 asn-cli 的完整路徑' }
+  const text = i.text.replace(/\s+/g, ' ').trim()
+  if (text.startsWith('--')) return { error: '狀態不能用 -- 開頭' }
+  return { argv: [cli, 'status', text || '--clear'] }
 }
 
 export type CmdSegment = { tokens: string[]; raw: string }
 
-// 把 Bash 命令依 &&、||、;、|、換行切成幾段，每段拆成詞（引號內算同一個詞、去掉引號）。
-// heredoc 內文（<<WORD … WORD）與 PowerShell here-string（@"…"@／@'…'@）整段算同一個詞；引號裡的文字不會被當成運算子。
 export function splitCommand(command: string): CmdSegment[] {
   const out: CmdSegment[] = []
   let tokens: string[] = []

@@ -49,6 +49,7 @@ import { handleWhoami } from "../_shared/whoami.ts";
 import { webLinkCaps } from "../_shared/link_token.ts";
 import { NODE_ID_RE as ID_RE, UUID_RE as UUID } from "../_shared/id_format.ts";
 import { roomPostAgent, touchActive } from "../_shared/last_active.ts";
+import { parsePartnerStatus, parseStatusNudge, withStatuses } from "../_shared/partner_status.ts";
 import { applyLauncher, handleNodeLaunchAction, LAUNCH_ACTIONS } from "../_shared/launch.ts";
 import { handleNodePartnerOpAction, PARTNER_OP_ACTIONS } from "../_shared/partner_ops.ts";
 import { ACCT_ACTIONS, handleAcctAction, requireSignedFlag } from "../_shared/account_switch.ts";
@@ -63,6 +64,7 @@ import { handleTermViewAction, TERM_VIEW_ACTIONS, TERM_VIEW_SIGNED_ACTIONS } fro
 import { handlePushAction, notifyPush, PUSH_ACTIONS } from "../_shared/push_ctl.ts";
 import { pushNoticeIfDue } from "../_shared/notice_push.ts";
 import { handleNodeRotate, NODE_ROTATE_ACTION } from "../_shared/node_rotate.ts";
+import { storableText } from "../_shared/storable_text.ts";
 import { badSenderName } from "../_shared/reserved_sender.ts";
 import { createFcm } from "../_shared/push_fcm.ts";
 import { handleSecretAction, SECRET_ACTIONS } from "../_shared/secret_remote.ts";
@@ -85,6 +87,7 @@ import { type LinkCaller, linkCallerRejected, serveRelay } from "../_shared/link
 import { askNode, linkCommandOf, linkPushWanted, type LinkRef, pushCommand, pushDownlink } from "../_shared/link_push.ts";
 import { handleLinkToken, LINK_PER_HOUR, LINK_PER_MINUTE, linkDisabledResponse, linkEnabled } from "../_shared/link_token.ts";
 import { handlePresenceToken, PRESENCE_PER_HOUR, PRESENCE_PER_MINUTE, presenceDisabledResponse, presenceEnabled } from "../_shared/presence_token.ts";
+import { webPinOn } from "../_shared/web_pin.ts";
 import { announceWebLogin, DEVICE_WEB_ACTIONS, gateWebRequest, handleDeviceWebAction, handleWebAction, memoVerify, registerWebLogin, sessionIdOfToken, WEB_FORBIDDEN, WEB_HEADER, webCredentialCheck, webCredentialTokens, webOrigins, webPreflight, webRequestInfo, webWriteBlocked, type WebDeps, withWebCors } from "../_shared/web_session.ts";
 
 const ttsLimiter = new TtsLimiter();
@@ -188,6 +191,7 @@ const optStr = (v: unknown, n: number) => (typeof v === "string" && v ? v.slice(
 const WEB_ORIGINS = webOrigins((k) => Deno.env.get(k));
 const LIFF_ORIGINS = liffOrigins((k) => Deno.env.get(k));
 const LIFF_INVITE_BASE = liffInviteBase((k) => Deno.env.get(k));
+const WEB_PIN = webPinOn((k) => Deno.env.get(k));
 const GATE_ORIGINS = [...WEB_ORIGINS, ...LIFF_ORIGINS];
 
 const linkDeps: LinkInternalDeps = { env: (k) => Deno.env.get(k), fetch: (url, init) => fetch(url, init), now: Date.now };
@@ -285,16 +289,20 @@ async function handle(req: Request, link: LinkCaller | null): Promise<Response> 
     return json(r.status, r.body);
   }
 
-  const gate = await gateWebRequest(webDeps, webRequestInfo(req, action));
-  if (gate.kind === "reply") return json(gate.status, gate.body);
+  const gate = await gateWebRequest({ ...webDeps, pin: WEB_PIN }, webRequestInfo(req, action));
+  if (gate.kind === "reply") {
+    if (gate.first) await announceWebLogin({ ring, push: { rpc: async (fn, args) => await db.rpc(fn, args), fcm }, background: signal.background }, gate.first);
+    return json(gate.status, gate.body);
+  }
   const web = gate.kind === "web" ? gate : null;
   if (linkCallerRejected(link, web?.me ?? null)) return json(401, { error: "unauthorized" });
   if (web) {
     await announceWebLogin({ ring, push: { rpc: async (fn, args) => await db.rpc(fn, args), fcm }, background: signal.background }, web);
-    const w = await handleWebAction({ rpc: async (fn, args) => await db.rpc(fn, args) }, action ?? "", web, async () => await req.json().catch(() => null));
+    const w = await handleWebAction({ rpc: async (fn, args) => await db.rpc(fn, args), pin: WEB_PIN }, action ?? "", web, async () => await req.json().catch(() => null));
     if (w) {
       if (w.dropLink) await dropWebLink(web.me.tenant_id, w.dropLink);
       for (const t of w.bellTopics) await ring(t);
+      if (w.notice) await announceWebLogin({ ring, push: { rpc: async (fn, args) => await db.rpc(fn, args), fcm }, background: signal.background }, { me: web.me, notice: w.notice });
       return json(w.status, w.body);
     }
   } else {
@@ -444,13 +452,29 @@ async function handle(req: Request, link: LinkCaller | null): Promise<Response> 
     return json(r.status, r.body);
   }
   if (action === "list" && req.method === "GET") {
-    // 網頁自己傳 p_include_web（看得到其他網頁登入）；其他呼叫端不帶＝名單不含網頁節點
     const { data, error } = await db.rpc("asn_relay_list", { p_tenant: me.tenant_id, ...(web ? { p_include_web: true } : {}) });
     if (error) { console.error(error); return json(500, { error: "internal" }); }
-    return json(200, { members: data });
+    const statuses = await db.rpc("asn_relay_partner_statuses", { p_node: me.id });
+    if (statuses.error) console.error("partner statuses lookup failed");
+    return json(200, { members: withStatuses(data, statuses.data) });
   }
-  // 設備大頭貼：list 只帶各節點的 avatar_updated_at（不帶圖，名單輪詢流量不跟著放大）；圖用 avatar 動作按需取（限同租戶）。
-  // set_avatar 只能改金鑰所屬的自己節點（p_node 一律是 me.id，body 裡不接受指定節點）；avatar 為 null＝移除。
+  if (action === "partner_status" && req.method === "POST") {
+    const p = parsePartnerStatus(await req.json().catch(() => null));
+    if (!p.ok) return json(400, { error: p.error });
+    const { text, partner_id } = p.value;
+    const { data, error } = await db.rpc("asn_relay_partner_status", { p_node: me.id, p_partner_id: partner_id, p_text: text });
+    if (error) { console.error("partner status write failed"); return json(500, { error: "internal" }); }
+    if (data?.error === "not_found") return json(404, { error: "not_found" });
+    if (data?.error) return json(400, { error: data.error });
+    return json(200, data);
+  }
+  if (action === "status_nudge" && req.method === "POST") {
+    const p = parseStatusNudge(await req.json().catch(() => null));
+    if (!p) return json(400, { error: "bad_request" });
+    const { data, error } = await db.rpc("asn_relay_status_nudge", { p_node: me.id, p_partner_id: p });
+    if (error) { console.error("status nudge check failed"); return json(500, { error: "internal" }); }
+    return json(200, { nudge: data?.nudge === true });
+  }
   if (action === "set_avatar" && req.method === "POST") {
     const b = await req.json().catch(() => null);
     if (!b || typeof b !== "object" || !("avatar" in b)) return json(400, { error: "bad_request" });
@@ -837,7 +861,7 @@ async function handle(req: Request, link: LinkCaller | null): Promise<Response> 
     return json(r.status, r.body);
   }
   if (action && DEVICE_WEB_ACTIONS.has(action) && req.method === "POST") {
-    const r = await handleDeviceWebAction({ rpc, verifyJwt: accountDeps.verifyJwt }, me, action, req.headers.get(SIGN_HEADER), await req.json().catch(() => null));
+    const r = await handleDeviceWebAction({ rpc, verifyJwt: accountDeps.verifyJwt, pin: WEB_PIN }, me, action, req.headers.get(SIGN_HEADER), await req.json().catch(() => null));
     if (r.dropLink) await dropWebLink(me.tenant_id, r.dropLink);
     for (const t of r.bellTopics) await ring(t);
     return json(r.status, r.body);
@@ -975,7 +999,7 @@ async function handle(req: Request, link: LinkCaller | null): Promise<Response> 
       p_from_agent: str(b.from_agent),
       p_to_node: b.to_node,
       p_to_agent: str(b.to_agent),
-      p_body: b.body,
+      p_body: storableText(b.body),
       p_reply_to: rt,
       ...er,
     });

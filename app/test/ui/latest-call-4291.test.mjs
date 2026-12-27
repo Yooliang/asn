@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import test from 'node:test'
 import { latestCall } from '../../ui/lib/core/latest-call.mjs'
-import { createPacedQuery } from '../../ui/lib/core/paced-query.mjs'
+import { createListPace, createPacedQuery } from '../../ui/lib/core/paced-query.mjs'
 
 const read = p => fs.readFileSync(new URL(`../../ui/${p}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const gate = () => { let go, fail; const p = new Promise((res, rej) => { go = res; fail = rej }); return { p, go, fail } }
@@ -69,7 +69,7 @@ test('#4291 第 14 項 電腦版 refreshLaunchers：舊回應倒序到達不蓋�
   const gates = [gate(), gate()]
   let n = 0
   const env = {
-    createPacedQuery, latestCall, listShown: async () => true, LAUNCHERS_HIDDEN_POLL_MS: 1, LAUNCHERS_LIST_POLL_MS: 1,
+    createPacedQuery, listPace: createListPace(), latestCall, listShown: async () => true, LAUNCHERS_HIDDEN_POLL_MS: 1, LAUNCHERS_LIST_POLL_MS: 1,
     launchApi: { launchers: () => gates[n++].p },
     splitMachines: body => ({ launchers: { [body]: 1 }, machines: { [body]: 2 } }),
     remoteLaunchers: { value: null }, remoteMachines: { value: null }, launchersSeen: { value: 'loading' },

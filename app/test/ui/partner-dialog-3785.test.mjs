@@ -83,6 +83,7 @@ function mountPartnerDialog() {
   return {
     esc: () => press(document.body, win.KeyboardEvent, 'keydown', { key: 'Escape' }),
     x: () => press(document.body.querySelector('.dlg-back .partner-dlg .dlg-x'), win.MouseEvent, 'click'),
+    outside: () => press(document.body.querySelector('.dlg-back'), win.MouseEvent, 'mousedown'),
     shown: () => !!document.body.querySelector('.dlg-back .partner-dlg'),
     done: () => { app.unmount(); box.remove() },
   }
@@ -110,6 +111,25 @@ test('#3785 開新夥伴對話框：有 ✕，Esc 與 ✕ 都能關；正在送�
   } finally {
     dlg.partnerDlg.busy = false
     dlg.partnerDlg.open = false
+    m.done()
+  }
+})
+
+test('#7659 第一句話打了字，按對話框外面不關；沒打字照舊關，✕ 照舊能關', async () => {
+  const m = mountPartnerDialog()
+  try {
+    Object.assign(dlg.partnerDlg, { busy: false, open: true, firstMessage: '幫我看這個專案' })
+    await Vue.nextTick()
+    await m.outside()
+    assert.deepEqual([dlg.partnerDlg.open, dlg.partnerDlg.firstMessage], [true, '幫我看這個專案'])
+    await m.x()
+    assert.equal(dlg.partnerDlg.open, false)
+    Object.assign(dlg.partnerDlg, { open: true, firstMessage: '' })
+    await Vue.nextTick()
+    await m.outside()
+    assert.equal(dlg.partnerDlg.open, false)
+  } finally {
+    Object.assign(dlg.partnerDlg, { open: false, firstMessage: '' })
     m.done()
   }
 })

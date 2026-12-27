@@ -10,8 +10,10 @@ import { hasControl } from "./control_chars.ts";
 import { NODE_ID_RE as NODE_ID, ROOM_ID_RE as ROOM_ID, UUID_RE as UUID } from "./id_format.ts";
 import { liffOrigins } from "./liff_login.ts";
 import { PARTNER_ID_RE } from "./partner_name.ts";
+import { visibleName } from "./visible_name.ts";
 import { ASK_CARDS_DEFAULT, CARDS_MAX, EXEC_CARDS_DEFAULT, withCardDefaults } from "./card_quota.ts";
 import { replySeq } from "./rooms.ts";
+import { parseClientId } from "./send_client_id.ts";
 
 export const GROUP_ACTIONS = new Set([
   "group_create", "group_invite_create", "group_invite_revoke", "group_invite_preview", "group_invite_accept",
@@ -105,6 +107,7 @@ const keyList = (v: unknown, max: number): string[] | null => {
 };
 
 export const NOT_ONE_LINE = /[\p{Cc}\p{Zl}\p{Zp}]/u;
+const newGroupId = (v: unknown) => typeof v === "string" && /^g[0-9a-f]{12}$/.test(v);
 const badGroupName = (name: string) => name.length === 0 || [...name].length > 60 || NOT_ONE_LINE.test(name);
 
 const SIGNED_TARGET: Record<string, string> = {
@@ -126,7 +129,7 @@ export function signedRpc(
 export const inviteLink = (code: string) => INVITE_LINK_BASE + code;
 
 export const AI_NOTE_MAX = 50;
-export const CONSENT_VERSION = "2993-v9";
+export const CONSENT_VERSION = "4398-v1";
 export { ASK_CARDS_DEFAULT, CARDS_MAX, EXEC_CARDS_DEFAULT } from "./card_quota.ts";
 export const LIFF_INVITE_ORIGIN = "https://liff.line.me/";
 export const LIFF_INVITE_PATH = "/i/";
@@ -225,10 +228,10 @@ export async function handleGroupAction(deps: GroupDeps, me: { id: string }, act
 
   switch (action) {
     case "group_create": {
-      const name = typeof b.name === "string" ? b.name.trim() : "";
+      const name = visibleName(b.name);
       const ai = b.ai === undefined ? [] : keyList(b.ai, 20);
-      if (badGroupName(name) || ai === null) return groupFail("bad_request");
-      return await run("asn_relay_group_create", { ...base, p_name: name, p_ai: ai });
+      if (badGroupName(name) || ai === null || (b.id !== undefined && !newGroupId(b.id))) return groupFail("bad_request");
+      return await run("asn_relay_group_create", { ...base, p_name: name, p_ai: ai, ...(b.id === undefined ? {} : { p_id: b.id }) });
     }
     case "group_invite_create": {
       const kind = b.kind;
@@ -288,7 +291,7 @@ export async function handleGroupAction(deps: GroupDeps, me: { id: string }, act
       const agent = b.agent === undefined || b.agent === null || b.agent === "" ? null : b.agent;
       const extra = keyList(b.extra, 10);
       const seed = clampSeed(b.seed);
-      const name = b.name === undefined || b.name === null ? null : typeof b.name === "string" ? b.name.trim() || null : false;
+      const name = b.name === undefined || b.name === null ? null : typeof b.name === "string" ? visibleName(b.name) || null : false;
       if (typeof node !== "string" || !NODE_ID.test(node) || (agent !== null && (typeof agent !== "string" || agent.length > 60 || agent.includes("~")))
         || !extra || extra.length < 1 || seed === null || name === false || (typeof name === "string" && badGroupName(name))) {
         return groupFail("bad_request");
@@ -298,7 +301,7 @@ export async function handleGroupAction(deps: GroupDeps, me: { id: string }, act
     }
     case "group_rename": {
       const r = room(b.room);
-      const name = typeof b.name === "string" ? b.name.trim() : "";
+      const name = visibleName(b.name);
       if (!r || badGroupName(name)) return groupFail("bad_request");
       return posted(await run("asn_relay_group_rename", { ...base, p_room: r, p_title: name }), r);
     }
@@ -380,10 +383,13 @@ export async function handleGroupAction(deps: GroupDeps, me: { id: string }, act
       if (typeof b.ai !== "string" || !PARTNER_ID_RE.test(b.ai)) return groupFail("bad_request");
       const set = b.set === true;
       if (typeof n !== "number" || !Number.isInteger(n) || n < (set ? 0 : 1) || n > CARDS_MAX) return groupFail("bad_request");
-      return posted(await run("asn_relay_group_card_grant", {
+      const cid = parseClientId(b.client_id);
+      if (!cid.ok) return groupFail("bad_request");
+      const done = await run("asn_relay_group_card_grant", {
         ...base, p_room: r, p_member: b.member, p_ai_partner: b.ai, p_kind: b.kind, p_count: n, p_max: CARDS_MAX, p_set: set,
-        p_ask_default: ASK_CARDS_DEFAULT, p_exec_default: EXEC_CARDS_DEFAULT,
-      }), r);
+        p_ask_default: ASK_CARDS_DEFAULT, p_exec_default: EXEC_CARDS_DEFAULT, ...(cid.id ? { p_client_id: cid.id } : {}),
+      });
+      return done.body?.repeat === true ? done : posted(done, r);
     }
     case "group_card_submit": {
       const r = room(b.room);

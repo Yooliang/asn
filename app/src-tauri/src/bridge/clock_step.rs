@@ -1,0 +1,51 @@
+use std::time::Instant;
+
+const SLACK_MS: u64 = 5_000;
+
+pub struct ClockStep {
+    at: Instant,
+    wall: u64,
+}
+
+impl ClockStep {
+    pub fn new(at: Instant, wall: u64) -> Self {
+        Self { at, wall }
+    }
+
+    pub fn back_by(&mut self, at: Instant, wall: u64) -> Option<u64> {
+        let due = self.wall + at.saturating_duration_since(self.at).as_millis() as u64;
+        *self = Self { at, wall };
+        Some(due.saturating_sub(wall)).filter(|ms| *ms > SLACK_MS)
+    }
+}
+
+pub fn in_last(now: u64, at: u64, span_ms: u64) -> bool {
+    now.checked_sub(at).is_some_and(|gone| gone < span_ms)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::Duration;
+
+    const H8: u64 = 8 * 3_600_000;
+
+    #[test]
+    fn 往回跳才算_正常走_往前跳_睡醒_小幅校正都不算() {
+        let t = Instant::now();
+        let s = |n| t + Duration::from_secs(n);
+        let mut c = ClockStep::new(t, H8);
+        assert_eq!(c.back_by(s(1), H8 + 1_000), None);
+        assert_eq!(c.back_by(s(2), H8 * 2), None);
+        assert_eq!(c.back_by(s(3), H8 * 2 - 3_000), None);
+        assert_eq!(c.back_by(s(4), H8), Some(H8 - 2_000));
+        assert_eq!(c.back_by(s(5), H8 + 1_000), None);
+    }
+
+    #[test]
+    fn 最近一小時_不算電腦時間快的時候記的() {
+        let hour = 3_600_000;
+        assert!(in_last(H8, H8, hour) && in_last(H8, H8 - hour + 1, hour));
+        assert!(!in_last(H8, H8 - hour, hour) && !in_last(H8, H8 + 1, hour));
+    }
+}

@@ -128,7 +128,7 @@ async function main() {
   const bin = path.join(home, '.local', 'bin')
   for (const dir of [home, data, records, work, bin]) fs.mkdirSync(dir, { recursive: true })
   fs.writeFileSync(path.join(bin, 'claude'), fakeClaudeScript(records), { mode: 0o755 })
-  fs.writeFileSync(path.join(data, 'login_skipped'), '1')
+  fs.writeFileSync(path.join(data, 'login.bin'), JSON.stringify({ refresh_token: 'ci-refresh', email: 'ci@example.com' }), { mode: 0o600 })
   fs.writeFileSync(path.join(data, 'settings.json'), JSON.stringify({ window_name: 'H-ASN' }))
   fs.writeFileSync(path.join(data, 'asn-me.json'), JSON.stringify(settingMe(SETTINGS_CAT)))
 

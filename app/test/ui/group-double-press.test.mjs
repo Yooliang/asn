@@ -50,7 +50,7 @@ test('群組：沒有邀請連結、沒有邀請碼、不是自己帶的 AI，�
     await press()
     assert.equal(t.flow.state.error, '')
   }
-  assert.deepEqual(t.calls, [])
+  assert.deepEqual(t.calls, ['group_note_list'])
 })
 
 const ROOM = { id: 'g1', name: '群', last_seq: 3, members: [{ key: 'T~w' }], mine: [{ member: 'T~w', unread: 0 }] }

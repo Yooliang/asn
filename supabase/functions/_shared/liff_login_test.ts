@@ -1,5 +1,5 @@
 import { assert, assertEquals } from "jsr:@std/assert@1";
-import { LIFF_IP_MAX_PER_HOUR, LIFF_LINE_MAX_PER_HOUR, type LiffDeps, handleLiffLogin, liffOrigins, SIGNUP_CONSENT_REQUIRED, SIGNUP_CONSENT_VERSION, verifyLineIdToken } from "./liff_login.ts";
+import { LIFF_IP_MAX_PER_HOUR, LIFF_LINE_MAX_PER_5_MIN, type LiffDeps, handleLiffLogin, liffOrigins, SIGNUP_CONSENT_REQUIRED, SIGNUP_CONSENT_VERSION, verifyLineIdToken } from "./liff_login.ts";
 import { gateWebRequest, registerWebLogin, webCorsHeaders, webOrigins, WEB_ALLOWED_ACTIONS, WEB_DENIED_ACTIONS, webCredentialCheck, type WebDeps } from "./web_session.ts";
 
 const LIFF = "https://liff.example.com";
@@ -17,7 +17,7 @@ interface RigOpts {
   deleteFails?: boolean;
   bootFails?: boolean;
   followFails?: boolean;
-  hitError?: "rate_limited";
+  hitError?: "rate_limited" | "line_too_often";
   hitOnlyLine?: boolean;
   existing?: Record<string, { user_id: string; auth_email: string }>;
   exchangeFails?: boolean;
@@ -122,7 +122,7 @@ Deno.test("#4386 LINE 說無效、對象不對、發行者不對、過期、代�
 });
 
 Deno.test("#4386 限流：每個來源與每位 LINE 使用者各一個上限，超過回固定錯誤、不建帳號", async () => {
-  assert(LIFF_IP_MAX_PER_HOUR >= LIFF_LINE_MAX_PER_HOUR);
+  assert(LIFF_IP_MAX_PER_HOUR >= LIFF_LINE_MAX_PER_5_MIN);
   const r = rig({ hitError: "rate_limited" });
   const out = await handleLiffLogin(r.deps, req());
   r.done();
@@ -132,7 +132,17 @@ Deno.test("#4386 限流：每個來源與每位 LINE 使用者各一個上限，
   perLine.done();
   assertEquals([lineOut.status, perLine.created.length, perLine.calls.filter((c) => c.fn === "asn_relay_line_login_hit").length], [429, 0, 2]);
   const hit = r.calls[0];
-  assertEquals([hit.fn, hit.args.p_line_hash, hit.args.p_ip_max, hit.args.p_line_max], ["asn_relay_line_login_hit", null, LIFF_IP_MAX_PER_HOUR, LIFF_LINE_MAX_PER_HOUR]);
+  assertEquals([hit.fn, hit.args.p_line_hash, hit.args.p_ip_max, hit.args.p_line_max], ["asn_relay_line_login_hit", null, LIFF_IP_MAX_PER_HOUR, LIFF_LINE_MAX_PER_5_MIN]);
+});
+
+Deno.test("#7802 同一位 LINE 使用者開得太頻繁：回自己的錯誤代碼、不登入；IP 超過的還是原本的代碼", async () => {
+  for (const code of ["line_too_often", "rate_limited"] as const) {
+    const r = rig({ hitError: code, hitOnlyLine: true });
+    const out = await handleLiffLogin(r.deps, req());
+    r.done();
+    assertEquals([out.status, out.body, r.created.length], [429, { error: code }, 0]);
+  }
+  assertEquals(LIFF_LINE_MAX_PER_5_MIN, 10);
 });
 
 Deno.test("#4386 入口預設關：來源清單或頻道代號少一個就拒絕；只認清單裡的來源，網頁來源與其他來源不收", async () => {
@@ -337,8 +347,8 @@ const TOK = "acc.token.issued-0123456789abcdef";
 const gateInfo = (origin: string, action: string) => ({ action, origin, hasKey: false, device: DEVICE, userHeader: "Bearer " + TOK, userAgent: "ua" });
 
 Deno.test("#4386 LIFF 來源打帳號動作：每個動作的結果都跟網頁版一樣（放行清單照放、禁止清單一律拒）", async () => {
-  const liff = webRig(() => SID).deps;
-  const web = { ...webRig(() => SID).deps, origins: [WEB] };
+  const liff = { ...webRig(() => SID).deps, pin: true };
+  const web = { ...webRig(() => SID).deps, origins: [WEB], pin: true };
   const actions = [...WEB_ALLOWED_ACTIONS, ...WEB_DENIED_ACTIONS, "沒有這個動作"];
   assert(actions.length > 20);
   for (const a of actions) {

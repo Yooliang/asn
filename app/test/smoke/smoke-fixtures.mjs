@@ -7,7 +7,7 @@ import { OK_END_JS, SLEEP_JS } from './smoke-probe-js.mjs'
 import { deskMe, settingMe } from './smoke-me.mjs'
 import { readMinute, toMinute } from './smoke-roster.mjs'
 import { PID, fid } from './smoke-codes.mjs'
-const startup = over => ({ node: 'P', window_name: '測試機', old_names: [], error: null, needs_login: false, can_skip_login: true, last_login: null, shot: false, poll_ms: 600000, roster_ms: 600000, version: '0.0.0', ...over })
+const startup = over => ({ node: 'P', window_name: '測試機', old_names: [], error: null, needs_login: false, has_node: true, last_login: null, shot: false, poll_ms: 600000, roster_ms: 600000, version: '0.0.0', ...over })
 const PUSH_BY_DEFAULT = ['account_continued', 'app_crash', 'handoff_wait']
 const NOTICE_ITEMS = NOTICE_GROUPS.flatMap(g => g.rows).map(r => ({ topic: r.topic, level: PUSH_BY_DEFAULT.includes(r.topic) ? 'push' : 'page' }))
 
@@ -17,6 +17,7 @@ export const fakeTable = ({ signedIn = true, needsLogin = false } = {}) => ({
   auth_account_info: signedIn ? { email: 'me@example.com', created: '2026-01-01', node_count: 1, this_node_mine: true, name: '測試者' } : null,
   auth_other_account_auto_get: true,
   auth_web_idle_get: 240,
+  auth_account_security_get: { keep_photo_location: false },
   auth_notice_prefs_get: NOTICE_ITEMS,
   auth_notice_prefs_set: NOTICE_ITEMS,
   store_load: { by: 'name', values: { onboard: JSON.stringify({ done: true }), chats: JSON.stringify({ friends: [], logs: {} }), me: JSON.stringify({}) }, fallback: null },
@@ -40,10 +41,11 @@ export const fakeTable = ({ signedIn = true, needsLogin = false } = {}) => ({
   autostart_get: false,
   main_visible: true,
   chat_visible: false,
+  window_watched: { by: 'id', values: { undefined: true }, fallback: false },
   main_layout: null,
   invite_pending: null,
   invite_peek: null,
-  open_windows: [],
+  open_windows: [[], []],
   acct_remote_list: { accounts: [] },
   claude_accounts_list: [],
   claude_account_current: null,

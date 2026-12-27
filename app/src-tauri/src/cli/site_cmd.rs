@@ -143,8 +143,7 @@ pub fn parse_item(argv: &[String]) -> R<Option<Value>> {
         if o.contains_key("body") {
             return Err(bad("--body 與 --body-file 只能給一個"));
         }
-        let text = std::fs::read_to_string(&p).map_err(|e| Fail::new(1, format!("讀不到 {p}：{e}")))?;
-        o.insert("body".into(), json!(text.trim_start_matches('\u{feff}').trim_end()));
+        o.insert("body".into(), json!(super::text_in::text_file(&p)?.trim_end()));
     }
     if let Some(r) = refs {
         o.insert("refs".into(), json!(r));

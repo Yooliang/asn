@@ -10,9 +10,6 @@ pub trait NoWindow {
     fn no_window(&mut self) -> &mut Self;
 }
 
-// 背景子程序的標準輸入預設給 null，不要繼承 ASN 自己的：ASN 是 GUI 程式，標準代號可能是沒有的、或被 AttachConsole／FreeConsole
-// 搞成失效的（#596：`taskkill` 因此啟動失敗、錯誤 6「控制代碼無效」，看畫面的 GUI 與空的 mux 都收不掉）。
-// 呼叫端之後再 `.stdin(...)` 會覆蓋這個預設（要餵 stdin 的照常用 piped）。
 impl NoWindow for std::process::Command {
     fn no_window(&mut self) -> &mut Self {
         #[cfg(windows)]
@@ -20,8 +17,7 @@ impl NoWindow for std::process::Command {
             use std::os::windows::process::CommandExt;
             self.creation_flags(NO_WINDOW);
         }
-        self.stdin(std::process::Stdio::null());
-        self
+        crate::appimage::clean(self).stdin(std::process::Stdio::null())
     }
 }
 
@@ -31,6 +27,7 @@ impl NoWindow for tokio::process::Command {
         {
             self.creation_flags(NO_WINDOW);
         }
+        crate::appimage::clean(self.as_std_mut());
         self.stdin(std::process::Stdio::null());
         self
     }

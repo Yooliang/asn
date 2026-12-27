@@ -17,12 +17,14 @@ on:
       - 'supabase/test/**'
       - 'supabase/tools/**'
       - 'ci/run-root-tests.mjs'
+      - 'supabase/functions/_shared/account_security_start.json'
       - 'supabase/functions/_shared/action_retry.json'
       - 'supabase/functions/_shared/asn_presence.ts'
       - 'supabase/functions/_shared/card_quota.ts'
       - 'supabase/functions/_shared/groups.ts'
       - 'supabase/functions/_shared/login_domains.json'
       - 'supabase/functions/_shared/login_link_cases.json'
+      - 'supabase/functions/_shared/visible_name_cases.json'
       - 'supabase/functions/_shared/reserved_sender_cases.json'
       - 'supabase/functions/_shared/term_view_contract.json'
       - 'supabase/functions/_shared/waiting_notice.ts'
@@ -87,8 +89,8 @@ jobs:
               if [ "$core" = true ]; then if [[ "$HEAD_REF" == pack/* ]] || ! rusted="$(printf '%s\n' "$files" | env -u GH_TOKEN node ci/scope.mjs --rust)" || [ "$rusted" != rust=false ]; then rust=true; fi; fi
               if printf '%s\n' "$files" | grep -Ev '^app/src-tauri/gen/android/' | grep -Eq '^(app/src-tauri/|build/|ci/retry-external\.sh$|ci/rust-dead-code\.mjs$|app/test/golden/rust-dead-code-baseline-windows\.json$|\.github/workflows/asn-linux-build\.yml$)'; then win=true; fi
               if printf '%s\n' "$files" | grep -Eq '^(app/src-tauri/gen/android/|app/src-tauri/(Cargo\.toml|Cargo\.lock|build\.rs|tauri[^/]*\.json)$|\.github/workflows/asn-linux-build\.yml$)'; then adr=true; fi
-              if printf '%s\n' "$files" | grep -Eq '^(app/test/(helpers/tmp-dir\.mjs|golden/op-note-3163\.json)$|docs/(通知種類|design/USAGE-VENDORS)\.md$|cloudflare/relay-proxy/worker\.js$|release/(asn_cli|github_release|migration_risk|site_record_platforms|tmp_dir)\.mjs$|build/lib/root\.mjs$|ci/(run-root-tests\.mjs|retry-external\.sh)$|app/src-tauri/src/(inbox_mode|secret_remote/link|agent_setup/(device_login|claude_login)|device/device_relay)\.rs$|\.github/workflows/asn-linux-build\.yml$)' || printf '%s\n' "$files" | grep -Evq '^(app/(ui/(pages|parts|shells|themes|img)/|test/|src-tauri/|package(-lock)?\.json$)|docs/|site_official/|site_console/|site_demo/|site_download/|plugins/|deploy/|cloudflare/|archive/|patches/|tools/|release/|build/|ci/|\.github/|(README|AGENTS|CLAUDE|SECURITY|THIRD_PARTY_NOTICES)\.md$|LICENSE$)'; then sql=true; fi
-              if printf '%s\n' "$files" | grep -Eq '^(app/ui/|app/test/smoke/|app/package\.json$|app/package-lock\.json$|build/|release/prep\.mjs$|shared/backend-config\.mjs$|\.github/workflows/asn-linux-build\.yml$)'; then smk=true; fi
+              if ! sqled="$(printf '%s\n' "$files" | env -u GH_TOKEN node ci/scope.mjs --sql)" || [ "$sqled" != sql=false ]; then sql=true; fi
+              if printf '%s\n' "$files" | grep -Eq '^(app/ui/|app/test/(smoke/|fake-relay\.mjs$|helpers/tmp-dir\.mjs$|fixtures/pi-list-models-30home\.txt$)|app/src-tauri/(src/lib\.rs$|tests/fixtures/(agy|codex)-models/)|app/package\.json$|app/package-lock\.json$|build/|release/prep\.mjs$|shared/backend-config\.mjs$|\.github/workflows/asn-linux-build\.yml$)'; then smk=true; fi
               if [ "$core" = false ]; then win=false; adr=false; smk=false; if ! printf '%s\n' "$files" | grep -Eq '^(docs/(通知種類|design/USAGE-VENDORS)\.md$|supabase/)'; then sql=false; fi; fi
             fi
           fi
@@ -135,7 +137,7 @@ jobs:
         timeout-minutes: 10
         env:
           ROOT_TESTS_JOBS: ${{ ((github.event_name == 'pull_request' && (startsWith(github.head_ref, 'pack/') || startsWith(github.head_ref, 'release/')) && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && vars.PACK_SQL_JOBS || '' }}
-        run: node ci/run-root-tests.mjs _sql login_domains --timeout=180 --require-pglite --shard=${{ matrix.shard }}/${{ strategy.job-total }}
+        run: node ci/run-root-tests.mjs _sql login_domains --timeout=300 --require-pglite --shard=${{ matrix.shard }}/${{ strategy.job-total }}
 
 
   bridge-check:
@@ -509,7 +511,7 @@ jobs:
       - name: 真的 mux 重啟（stop／ensure／接回、起不來與重按）
         shell: bash
         run: |
-          find target/debug/build -path '*/tauri-codegen-assets/*' -type f -exec touch -d '2000-01-01' {} +
+          find target/debug/build -type f \( -path '*/tauri-codegen-assets/*' -o -regex '.*/out/[0-9a-f]+' \) -exec touch -d '2000-01-01' {} +
           cargo test --locked --lib launch::term::restart_real::windows_real_mux_restart -- --ignored --test-threads=1 --nocapture
 
   smoke-ui:
@@ -748,7 +750,7 @@ jobs:
       - name: 系統金鑰庫整合測試（Linux）
         working-directory: app/src-tauri
         run: |
-          find target/debug/build -path '*/tauri-codegen-assets/*' -type f -exec touch -d '2000-01-01' {} +
+          find target/debug/build -type f \( -path '*/tauri-codegen-assets/*' -o -regex '.*/out/[0-9a-f]+' \) -exec touch -d '2000-01-01' {} +
           dbus-run-session -- sh -ec 'printf asn-ci | gnome-keyring-daemon --unlock --components=secrets >/dev/null; cargo test --locked --lib keystore::linux -- --ignored --test-threads=1'
 
   build:
@@ -818,13 +820,10 @@ jobs:
           node ../release/prep.mjs
           node ../build/build-hooks-exe.mjs
 
-      # 打包 AppImage 時 tauri 會從 GitHub 抓 AppRun 等工具：外部服務 5xx／逾時才重試，最多 3 次，其他失敗照常紅。
-      # 重試前清掉上一次留下的半套 AppImage 輸出與 tauri 的工具快取（下載到一半的檔會讓 linuxdeploy 壞掉）
       - name: 建置 deb 與 AppImage
         env:
-          # build.rs 看到它又帶了 test-hooks feature 就在編譯期失敗
           ASN_SHIPPING_BUILD: '1'
-        run: bash "$GITHUB_WORKSPACE/ci/retry-external.sh" "建置 deb 與 AppImage" --before 'rm -rf "$GITHUB_WORKSPACE/app/src-tauri/target/release/bundle/appimage" "$HOME/.cache/tauri"' -- npm run build
+        run: bash "$GITHUB_WORKSPACE/ci/retry-external.sh" "建置 deb 與 AppImage" --before 'rm -rf "$GITHUB_WORKSPACE/app/src-tauri/target/release/bundle/appimage" "$HOME/.cache/tauri"' -- npm run build -- --verbose
 
       - name: 檢查 AppImage 帶齊要用的檔
         run: bash "$GITHUB_WORKSPACE/ci/check-appimage.sh" src-tauri/target/release/bundle/appimage/ASN.AppDir

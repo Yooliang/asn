@@ -85,5 +85,7 @@ test('#7608 問句用問號收尾，中間停頓也是；其他照舊用句號�
     assert.equal(joinSegments(s, '我先準備一下'), `${s}？我先準備一下`)
   }
   for (const s of ['我還在公司忙著呢', '我不知道他是不是', '幫我確認他會不會', '不管他要不要', '明天下午三點開會', '你吃飽了嗎，我先過去', '那個什麼時候都可以']) assert.equal(isAsking(s), false, s)
+  for (const s of ['你吃饱了吗', '你在做什么呢', '这样对不对', '他会不会', '现在怎么办']) assert.equal(isAsking(s), true, s)
+  for (const s of ['我不确定他会不会', '帮我确认他要不要', '他还在忙着呢']) assert.equal(isAsking(s), false, s)
   assert.equal(closeSentence('你要來嗎？好，我等你過來'), '你要來嗎？好，我等你過來。')
 })
