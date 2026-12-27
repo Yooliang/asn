@@ -1,4 +1,5 @@
 import { shownPhotos } from '../photo/photo.mjs'
+import { sendLaunch, sendPartnerOp } from './client-id.mjs'
 import { plainNetwork } from '../notice/plain-errors.mjs'
 import { createWindowHub as makeWindowHub } from './event-hub.mjs'
 import { host, makeHost, isInjected } from './host.mjs'
@@ -70,14 +71,14 @@ export const transport = {
   localWindows: () => invoke('local_windows'),
   partnerRepo: partnerId => invoke('partner_repo', { partnerId }),
   rooms: () => invoke('relay_rooms'),
-  partnerOp: body => invoke('relay_partner_op', { body }),
+  partnerOp: raw => sendPartnerOp(raw, body => invoke('relay_partner_op', { body })),
   selfWindowDefault: taken => invoke('self_window_default', { taken }),
   selfWindowRegister: req => invoke('self_window_register', req),
   partnerOps: ids => invoke('relay_partner_ops', { ids }),
   partnerArchive: body => invoke('relay_partner_archive', { body }),
   partnerUsageSince: body => invoke('relay_partner_usage_since', { body }),
   authStatus: () => invoke('auth_status'),
-  launch: body => invoke('relay_launch', { body }),
+  launch: raw => sendLaunch(raw, body => invoke('relay_launch', { body })),
   launchers: ids => invoke('relay_launchers', { ids: ids ?? null }),
   launchCancel: id => invoke('relay_launch_cancel', { id }),
   accountSwitch: (vendor, email) => invoke(vendor === 'grok' ? 'grok_account_switch' : 'claude_account_switch', { email }),
@@ -547,7 +548,7 @@ const RESIZE_NAME = { n: 'North', s: 'South', e: 'East', w: 'West', ne: 'NorthEa
 export const resizeFrom = dir => { try { return H().window.startResizeDragging(RESIZE_NAME[dir]) } catch { return undefined } }
 
 export const makeMobileOpsApi = (call = invoke) => ({
-  partnerOp: body => call('android_partner_op', { body }),
+  partnerOp: raw => sendPartnerOp(raw, body => call('android_partner_op', { body })),
   partnerOps: ids => call('android_partner_ops', { ids }),
   partnerArchive: body => call('android_partner_archive', { body }),
   partnerUsageSince: body => call('android_partner_usage_since', { body }),
@@ -622,7 +623,7 @@ export const makeLinkRetryApi = (call = invoke) => ({
 export const linkRetryApi = makeLinkRetryApi()
 export const makeMobileLaunchApi = (call = invoke) => ({
   launchers: ids => call('android_launchers', Array.isArray(ids) ? { ids } : {}),
-  launch: body => call('android_launch', { body }),
+  launch: raw => sendLaunch(raw, body => call('android_launch', { body })),
   launchCancel: id => call('android_launch_cancel', { id }),
 })
 export const mobileLaunchApi = makeMobileLaunchApi()
