@@ -200,8 +200,9 @@ export function createLiffApp({ hostCall, nav, login = null, reactive = x => x, 
   }
   async function readRoom(id) {
     state.chat = (hub.st.logs[id] ?? []).length ? 'ready' : 'busy'
-    await hub.read(id, { force: true })
-    if (state.page === 'room' && state.room === id) settle(id, readErr[id])
+    const done = await hub.read(id, { force: true })
+    if (state.page !== 'room' || state.room !== id) return
+    if (done || readErr[id] || !hub.raw(id) || hub.st.logs[id]?.length) settle(id, readErr[id])
   }
   async function enterRoom(id) {
     state.room = id
