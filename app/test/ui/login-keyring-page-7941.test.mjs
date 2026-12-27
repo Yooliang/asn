@@ -6,13 +6,12 @@ import { tableFor } from '../smoke/smoke-inject.mjs'
 
 const base = tableFor({ state: { signedIn: true } })
 const RESTART = '請自己重新開啟'
-const info = { ...base.startup_info, has_node: true, needs_login: true }
 const page = await openPage('pages/login/login.html', { state: { signedIn: true }, table: {
-  startup_info: info,
+  startup_info: { ...base.startup_info, has_node: true, needs_login: true },
   auth_status: { signed_in: false, email: null, login_not_saved: false },
   auth_locked: true, auth_unlock: null, auth_bind: { state: 'bound', restart_failed: RESTART },
 } })
-const button = name => [...page.doc.querySelectorAll('button')].find(b => b.textContent.trim() === name)
+const button = text => [...page.doc.querySelectorAll('button')].find(b => b.textContent.includes(text))
 const asked = () => globalThis.__smokeCalls.map(c => c[0])
 
 test('真的登入頁：金鑰庫鎖著時只有解鎖；解鎖後自動接回原本的登入', async () => {
