@@ -1,8 +1,3 @@
-// 對話名單的「釘選」（純邏輯，node 與瀏覽器共用，不碰 DOM）。全部回新物件，不改傳進來的那份。
-// 存的格式就是之後帳號層同步要用的那一份：{ pins: [{ id, at }], unpinned: [{ id, at }], rev }
-//   - id：一對一用夥伴的對話鍵（節點/夥伴代號，改名不換鍵），群組用 room:<群組代號>；舊格式（節點/名字）的紀錄讀回時整筆丟掉
-//   - at：釘選（或取消釘選）當下的毫秒時間；釘選的排序用它，合併兩份時也看它
-//   - unpinned：取消釘選的紀錄，合併時才知道「這個 id 是被取消的，不是沒釘過」
 import { isChatKey } from '../partner-id.mjs'
 import { isPositive as validAt, oldestGone } from '../core/value.mjs'
 

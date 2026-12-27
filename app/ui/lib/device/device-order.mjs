@@ -126,8 +126,6 @@ export function createRemovedCheck({ prefs, stillOff, asked, answered, latest })
 
 export const canRemoveRow = d => Boolean(d && !d.self && !d.online && !d.removed)
 export const canShowBackRow = d => Boolean(d && d.hidden && !d.removed)
-// 設備的顯示順序只有這一個函式（#2111 ⑥）：這台第一，其餘維持設備樹給的順序（＝手動排序後的「設備」頁順序）。
-// 「設備」頁的列、帳號卡下的設備列都先過它，各張帳號卡的順序就一定一致，不看誰在用
 export const inDevicePageOrder = rows => {
   const list = Array.isArray(rows) ? rows : []
   return [...list.filter(d => d?.self === true), ...list.filter(d => d?.self !== true)]
