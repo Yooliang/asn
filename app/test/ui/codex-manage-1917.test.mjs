@@ -22,8 +22,7 @@ test('#1917 還沒在真機試過：入口關著時，Codex 每一項都是灰�
 
 test('#1917 入口打開：詳情、改名、關閉按得動，離線能喚醒；做不到的各講各的原因', async () => {
   const ops = await load(true)
-  assert.deepEqual(ops.menuItems(codex(), ctx).filter(i => i.ok).map(i => i.key).sort(), ['close', 'info', 'rename'])
-  assert.match(item(ops, codex(), 'handover').reason, /Codex.*換班接手還沒開放/)
+  assert.deepEqual(ops.menuItems(codex(), ctx).filter(i => i.ok).map(i => i.key).sort(), ['close', 'handover', 'info', 'rename'])
   assert.match(item(ops, codex(), 'model').reason, /Codex.*切換模型還沒開放/)
   assert.equal(item(ops, codex(), 'resume').reason, ops.REASON.alreadyOnline)
   const off = codex({ status: 'offline' })

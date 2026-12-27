@@ -1,16 +1,19 @@
 use super::server::{AppServer, Server};
+use super::stop::{self, Stopped};
+use super::succeed::{self, Asked, Seat};
 use super::{add_run_config, append_resume, open_env, real_launch, strip_own_resume};
 use crate::bridge::engines::codex::{codex_home, turn_status};
 use crate::bridge::engines::codex_state::{held_since_ms, locked_thread_ids, read_name_index};
 use crate::bridge::name_gate::same_name;
 use crate::launch::config::{build_spawn_spec, LaunchConfig, LaunchReq};
 use crate::launch::profiles::LaunchMode;
+use crate::launch::switch::Os;
 use serde_json::Value;
 use std::path::PathBuf;
 
 const MSG_UNREAD: &str = "讀不到這位 Codex 夥伴的對話，請稍後再試；詳細原因已記在紀錄裡";
 const MSG_NOT_RENAMED: &str = "Codex 沒有把名字改過去，請稍後再試；詳細原因已記在紀錄裡";
-const MSG_OWN_RESUME: &str = "這台電腦的 Codex 啟動設定自己指定了要接的對話，不能從這裡接回";
+pub(super) const MSG_OWN_RESUME: &str = "這台電腦的 Codex 啟動設定自己指定了要接的對話，不能從這裡接回";
 pub(crate) const MSG_NO_PROFILE: &str = "這台電腦的啟動設定裡沒有可用的 Codex";
 
 #[cfg(test)]
@@ -45,6 +48,11 @@ pub(crate) trait Desk: Send + Sync {
     fn look(&self, id: &str) -> Result<Option<Look>, String>;
     fn rename(&self, id: &str, name: &str) -> Result<(), String>;
     fn resume(&self, config: &LaunchConfig, name: &str, cwd: &str, id: &str) -> Result<u32, String>;
+    fn say(&self, id: &str, text: &str) -> Result<(), String>;
+    fn ask(&self, id: &str, who: &str, text: &str) -> Result<Box<dyn Asked>, String>;
+    fn start_new(&self, config: &LaunchConfig, seat: &Seat, words: &str, made: &mut dyn FnMut(&str)) -> Result<(u32, String), String>;
+    fn stop_turn(&self, os: &dyn Os, pid: Option<u32>, id: &str) -> Result<Stopped, String>;
+    fn hold_mail(&self, id: &str, hold: bool);
 }
 
 pub(crate) fn codex_profile(config: &LaunchConfig) -> Option<String> {
@@ -75,26 +83,26 @@ pub(crate) fn resume_args(base: &[String], command: &str, name: &str, id: &str) 
 
 pub(crate) struct RealDesk;
 
-struct Place {
-    env: Vec<(String, String)>,
-    home: PathBuf,
-    exists_only: bool,
+pub(super) struct Place {
+    pub env: Vec<(String, String)>,
+    pub home: PathBuf,
+    pub exists_only: bool,
 }
 
 impl Place {
-    fn here() -> Place {
+    pub(super) fn here() -> Place {
         let env = open_env();
         let home = codex_home(&env, &crate::identity::home_dir());
         let exists_only = crate::bridge::engines::env_get(&env, "ASN_CODEX_LOCK_MODE").as_deref() == Some("exists");
         Place { env, home, exists_only }
     }
 
-    fn server(&self) -> Result<AppServer, String> {
+    pub(super) fn server(&self) -> Result<AppServer, String> {
         AppServer::open(real_launch(&self.env, &crate::identity::home_dir().to_string_lossy())?)
     }
 }
 
-fn told(shown: &str, id: &str, why: &str) -> String {
+pub(super) fn told(shown: &str, id: &str, why: &str) -> String {
     elog!("[Codex 夥伴] 對話 {id}：{why}");
     shown.to_string()
 }
@@ -144,5 +152,25 @@ impl Desk for RealDesk {
         add_run_config(&mut args, &command, cwd, &open_env());
         crate::launch::win_term::clear_native_why();
         crate::launch::local::start_window_split(name, &command, &args, &spawn_cwd, false, false)
+    }
+
+    fn say(&self, id: &str, text: &str) -> Result<(), String> {
+        succeed::say_real(id, text)
+    }
+
+    fn ask(&self, id: &str, who: &str, text: &str) -> Result<Box<dyn Asked>, String> {
+        succeed::ask_real(id, who, text)
+    }
+
+    fn start_new(&self, config: &LaunchConfig, seat: &Seat, words: &str, made: &mut dyn FnMut(&str)) -> Result<(u32, String), String> {
+        succeed::start_new_real(config, seat, words, made)
+    }
+
+    fn stop_turn(&self, os: &dyn Os, pid: Option<u32>, id: &str) -> Result<Stopped, String> {
+        stop::stop_real(os, pid, id)
+    }
+
+    fn hold_mail(&self, id: &str, hold: bool) {
+        crate::bridge::engines::codex::mail_hold::set(id, hold);
     }
 }

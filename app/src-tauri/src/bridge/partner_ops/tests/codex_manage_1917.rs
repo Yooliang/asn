@@ -1,8 +1,10 @@
 use super::*;
+use crate::launch::codex_open::stop::Stopped;
+use crate::launch::codex_open::succeed::{Answer, Asked, Seat};
 use crate::launch::codex_open::desk::{Desk, Look};
 use crate::launch::profiles::Profile;
 
-const T: &str = "01a2b5d4-c0c5-7192-893f-f8e5443265ff";
+pub(super) const T: &str = "01a2b5d4-c0c5-7192-893f-f8e5443265ff";
 const ME: &str = "p_0000000000000000000a";
 
 #[derive(Default)]
@@ -14,6 +16,34 @@ pub(super) struct FakeDesk {
     pub resumed: Mutex<Vec<(String, String, String)>>,
     pub fails: Mutex<Option<String>>,
     pub never_shows: AtomicBool,
+    pub asked: Mutex<Vec<String>>,
+    pub answers: Arc<Mutex<Vec<Answer>>>,
+    pub said: Mutex<Vec<(String, String)>>,
+    pub started: Mutex<Vec<Started>>,
+    pub held: Mutex<Vec<bool>>,
+    pub stops: Mutex<Vec<Option<u32>>>,
+    pub stop: Mutex<Option<Result<Stopped, String>>>,
+    pub closes_while_asked: AtomicBool,
+}
+
+pub(super) const NEW: &str = "01a2b5d4-1111-7192-893f-f8e5443265ff";
+
+#[derive(Clone, Debug, PartialEq)]
+pub(super) struct Started {
+    pub name: String,
+    pub cwd: String,
+    pub model: Option<String>,
+    pub effort: Option<String>,
+    pub words: String,
+}
+
+struct Script(Arc<Mutex<Vec<Answer>>>);
+
+impl Asked for Script {
+    fn answer(&mut self) -> Answer {
+        let mut left = self.0.lock().unwrap();
+        if left.is_empty() { Answer::Waiting } else { left.remove(0) }
+    }
 }
 
 impl Desk for FakeDesk {
@@ -43,6 +73,38 @@ impl Desk for FakeDesk {
         }
         Ok(4321)
     }
+    fn say(&self, id: &str, text: &str) -> Result<(), String> {
+        self.said.lock().unwrap().push((id.into(), text.into()));
+        Ok(())
+    }
+    fn ask(&self, id: &str, _who: &str, text: &str) -> Result<Box<dyn Asked>, String> {
+        assert_eq!(id, T);
+        self.asked.lock().unwrap().push(text.into());
+        if self.closes_while_asked.load(Ordering::SeqCst) {
+            self.open.lock().unwrap().remove(T);
+        }
+        Ok(Box::new(Script(self.answers.clone())))
+    }
+    fn start_new(&self, _config: &LaunchConfig, seat: &Seat, words: &str, made: &mut dyn FnMut(&str)) -> Result<(u32, String), String> {
+        if let Some(e) = self.fails.lock().unwrap().clone() {
+            return Err(e);
+        }
+        made(NEW);
+        self.started.lock().unwrap().push(Started { name: seat.name.into(), cwd: seat.cwd.into(), model: seat.model.map(String::from), effort: seat.effort.map(String::from), words: words.into() });
+        if !self.never_shows.load(Ordering::SeqCst) {
+            self.open.lock().unwrap().insert(NEW.into());
+        }
+        Ok((4322, NEW.into()))
+    }
+    fn stop_turn(&self, _os: &dyn Os, pid: Option<u32>, id: &str) -> Result<Stopped, String> {
+        assert_eq!(id, T);
+        self.stops.lock().unwrap().push(pid);
+        self.stop.lock().unwrap().clone().expect("這一步不該叫停")
+    }
+    fn hold_mail(&self, id: &str, hold: bool) {
+        assert_eq!(id, T);
+        self.held.lock().unwrap().push(hold);
+    }
 }
 
 struct CodexEnv {
@@ -67,27 +129,29 @@ impl OpsEnv for CodexEnv {
     fn claim_opening(&self, session: &str, who: &PartnerId) -> bool { self.base.claim_opening(session, who) }
     fn release_opening(&self, session: &str, who: &PartnerId) { self.base.release_opening(session, who) }
     fn pi_home(&self) -> PathBuf { self.base.pi_home() }
+    fn mono_ms(&self) -> u64 { self.base.mono_ms() }
+    fn handoff_wait_notice(&self, shown: &DisplayName, agents: Option<usize>, minutes: u64) -> Result<String, String> { self.base.handoff_wait_notice(shown, agents, minutes) }
     fn relabel_terminal(&self, old: &str, new: &str) { self.base.relabel_terminal(old, new) }
     fn codex_manage(&self) -> bool { self.on }
     fn codex_desk(&self) -> &dyn Desk { &*self.desk }
 }
 
-struct Case {
-    r: Rig,
-    desk: Arc<FakeDesk>,
-    ops: Arc<PartnerOps>,
-    who: PartnerId,
+pub(super) struct Case {
+    pub r: Rig,
+    pub desk: Arc<FakeDesk>,
+    pub ops: Arc<PartnerOps>,
+    pub who: PartnerId,
 }
 
 impl Case {
-    fn run(&self, op: &str, extra: Value) -> OpResult {
+    pub fn run(&self, op: &str, extra: Value) -> OpResult {
         let mut v = json!({ "name": "手機記得的舊名", "partner_id": self.who.to_string() });
         for (k, x) in extra.as_object().cloned().unwrap_or_default() {
             v[k] = x;
         }
         self.ops.execute(&mk_op(op, v))
     }
-    fn set_look(&self, status: &'static str) {
+    pub fn set_look(&self, status: &'static str) {
         *self.desk.look.lock().unwrap() = Some(Ok(Some(Look { cwd: self.r.work.to_string_lossy().into(), model: Some("gpt-6-sol".into()), effort: Some("high".into()), started_ms: Some(1_798_346_948_000), status, rollout: None })));
     }
     fn free_to_open(&self) -> bool {
@@ -129,7 +193,7 @@ fn case_on(open: bool, on: bool) -> Case {
     Case { r, desk, ops, who }
 }
 
-fn opened() -> Case {
+pub(super) fn opened() -> Case {
     case_on(true, true)
 }
 
@@ -324,10 +388,7 @@ fn _1917_codex_目錄沒有列的離線夥伴也叫得回來_代號沿用() {
 }
 
 #[test]
-fn _1917_codex_換班和切換模型還沒開放_講得清楚() {
-    for op in ["model", "handover"] {
-        let c = opened();
-        let r = c.run(op, json!({ "model": "gpt-6-sol" }));
-        assert!(r.status == "failed" && r.detail.contains("尚未開放"), "{op}：{}", r.detail);
-    }
+fn _1917_codex_切換模型還沒開放_講得清楚() {
+    let r = opened().run("model", json!({ "model": "gpt-6-sol" }));
+    assert!(r.status == "failed" && r.detail.contains("還不能從這裡切換模型"), "{}", r.detail);
 }

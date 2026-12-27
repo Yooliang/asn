@@ -2,14 +2,16 @@ use super::*;
 use crate::bridge::engines::codex_ops;
 use crate::bridge::engines::codex_state::{read_context_usage, ROLLOUT_CHUNK, ROLLOUT_MAX_BYTES};
 use crate::launch::codex_open::desk::{codex_profile, Look, MSG_NO_PROFILE};
+use crate::launch::codex_open::stop::Stopped;
 use crate::partner::id::SessionId;
 
 pub(super) const CODEX_ENGINE: &str = crate::bridge::engines::codex::ENGINE_ID;
 pub(super) const CODEX_GONE: &str = "找不到這個 Codex 視窗，可能已經關了";
-const CODEX_NOT_YET: &str = "Codex 視窗目前只能看詳情、改名、關閉和喚醒，其他操作尚未開放";
+const CODEX_NOT_YET: &str = "Codex 視窗還不能從這裡切換模型";
 const CODEX_NAME_TAKEN: &str = "這台電腦已經有同名的視窗，換個名字";
 const CODEX_NAME_OPEN: &str = "這台電腦已經有同名的視窗開著，不能喚醒；請先關掉那個視窗，或改它的名字";
 const CODEX_UNCONFIRMED: &str = "Codex 視窗開了，但一直沒看到它接上原本的對話（可能停在確認畫面，請到電腦前看一下）";
+const CODEX_MAIL_WAITS: &str = "停下來了，對話還在；之後的信要等有人在它的視窗送出一句話，才會接著處理";
 const CODEX_LINGERS: &str = "已關閉視窗；Codex 的背景服務還留著這段對話，名單可能晚一點才會更新";
 
 impl PartnerOps {
@@ -24,21 +26,36 @@ impl PartnerOps {
         if op.op == "resume" {
             return self.resume_codex(&op.name, &partner.id, sid, None);
         }
-        if !["info", "rename", "close"].contains(&op.op.as_str()) {
+        if !["info", "rename", "close", "handover", "new_chat", "interrupt"].contains(&op.op.as_str()) {
             return failed(CODEX_NOT_YET);
         }
         let desk = self.env.codex_desk();
         if !roster::valid_sid(sid) || !desk.is_open(sid) {
             return failed(CODEX_GONE);
         }
-        if op.op == "rename" {
-            return self.rename_codex(op, sid);
+        match op.op.as_str() {
+            "rename" => return self.rename_codex(op, sid),
+            "interrupt" => return self.interrupt_codex(sid),
+            _ => {}
         }
         match desk.look(sid) {
             Err(e) => failed(e),
             Ok(None) => failed(CODEX_GONE),
             Ok(Some(look)) if op.op == "info" => self.info_codex(partner, &look),
-            Ok(Some(look)) => self.close_codex(op, partner, sid, &look),
+            Ok(Some(look)) if op.op == "close" => self.close_codex(op, partner, sid, &look),
+            Ok(Some(look)) => self.codex_successor(op, partner, sid, look),
+        }
+    }
+
+    fn interrupt_codex(&self, sid: &str) -> OpResult {
+        if !self.env.allow_remote() {
+            return failed(CONSENT_OFF);
+        }
+        let os = self.env.os();
+        match self.env.codex_desk().stop_turn(os, codex_ops::window_of_session(os, sid), sid) {
+            Ok(Stopped::MailGoesOn) => ok("停下來了，對話還在", None),
+            Ok(Stopped::MailWaits) => ok(CODEX_MAIL_WAITS, None),
+            Err(why) => failed(why),
         }
     }
 

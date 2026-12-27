@@ -1,3 +1,5 @@
+use crate::launch::codex_open::stop::Stopped;
+use crate::launch::codex_open::succeed::{Asked, Seat};
 use super::tests::entry;
 use super::*;
 use crate::launch::codex_open::desk::{Desk, Look, TEST_MANAGE};
@@ -105,6 +107,11 @@ impl Desk for Table {
         self.opened.lock().unwrap().push((name.into(), cwd.into(), id.into()));
         if self.fail { Err("終端開不起來".into()) } else { Ok(77) }
     }
+    fn say(&self, _id: &str, _text: &str) -> Result<(), String> { panic!("接回不送話") }
+    fn ask(&self, _id: &str, _who: &str, _text: &str) -> Result<Box<dyn Asked>, String> { panic!("接回不問話") }
+    fn start_new(&self, _c: &LaunchConfig, _seat: &Seat, _words: &str, _made: &mut dyn FnMut(&str)) -> Result<(u32, String), String> { panic!("接回不開新對話") }
+    fn stop_turn(&self, _os: &dyn crate::launch::switch::Os, _pid: Option<u32>, _id: &str) -> Result<Stopped, String> { panic!("接回不叫停") }
+    fn hold_mail(&self, _id: &str, _hold: bool) { panic!("接回不扣信") }
 }
 
 fn table(cwd: &Path) -> Table {

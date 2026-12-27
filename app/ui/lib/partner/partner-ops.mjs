@@ -66,10 +66,9 @@ const PI_WHY = {
   handover: '這是 pi 視窗，換班接手還沒開放',
   restart: REASON.restartOnlyAcp,
 }
-export const CODEX_OPS = ['info', 'rename', 'close']
+export const CODEX_OPS = ['info', 'rename', 'close', 'handover']
 const CODEX_WHY = {
   model: '這是 Codex 視窗，切換模型還沒開放',
-  handover: '這是 Codex 視窗，換班接手還沒開放',
   restart: REASON.restartOnlyAcp,
 }
 const PI_PROVIDER_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,49}$/
