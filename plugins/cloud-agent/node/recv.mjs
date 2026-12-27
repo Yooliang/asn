@@ -42,6 +42,7 @@ async function pullMail() {
 }
 
 const toldFile = path.join(cfg.home, 'limit-told.jsonl')
+const TRY_LATER = new Set([401, 408, 425, 429])
 let telling = false
 async function tellSenders() {
   const limits = new Map(cfg.names.map(name => [name, limitNow(name)]).filter(([, limit]) => limit))
@@ -59,7 +60,7 @@ async function tellSenders() {
         log(`limit notice sent id=${m.id}`)
       } catch (e) {
         log(`limit notice failed id=${m.id}: ${e.message}`)
-        if (e.status === 429) break
+        if (TRY_LATER.has(e.status)) break
         if (!e.unsure && !(e.status >= 400 && e.status < 500)) continue
       }
       told.add(key); appendDurable(toldFile, JSON.stringify({ key }))

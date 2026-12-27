@@ -111,15 +111,35 @@ test('先用箭頭改過名、又在 ASN 改一次：寄到最早那個名字的
   assert.equal(r.stdout.trim(), [NOW, NOW, NOW, NOW, WAS, WAS, WAS].join())
 })
 
-test('說明寄太快被擋下：沒寄成的下一輪再寄，不當成說過了', async () => {
+const TRY_LATER = [401, 408, 429]
+const failing = status => (c, all) => (all.filter(x => x.action === 'send').length === 2 ? [status, { error: 'x' }] : [200, { id: 'sent' }])
+const three = async () => {
   for (const [i, node] of ['w1', 'w2', 'w3'].entries()) mail(`${i}1111111-1111-4111-8111-111111111111`, WAS, node)
   assert.equal((await runNode([file('report.mjs'), 'limit'], envOf())).status, 0)
-  const world = await relay({ send: (c, all) => (all.filter(x => x.action === 'send').length === 2 ? [429, { error: 'rate_limited' }] : [200, { id: 'sent' }]) })
-  try {
-    await receiving({ ASN_RELAY_URL: world.url }, () => until('三位都說到', () => lines('limit-told.jsonl').length === 3))
-    assert.deepEqual(world.of('send').map(c => c.body.to_node), ['w1', 'w2', 'w2', 'w3'])
-  } finally { world.close() }
-})
+}
+for (const status of [...TRY_LATER, 404]) {
+  const want = status === 404 ? ['w1', 'w2', 'w3'] : ['w1', 'w2', 'w2', 'w3']
+  test(`recv.mjs 寄說明被回 ${status}：${status === 404 ? '再寄也不會成，不重寄' : '下一輪再寄，不當成說過了'}`, async () => {
+    await three()
+    const world = await relay({ send: failing(status) })
+    try {
+      await receiving({ ASN_RELAY_URL: world.url }, () => until('三位都處理完', () => lines('limit-told.jsonl').length === 3))
+      assert.deepEqual(world.of('send').map(c => c.body.to_node), want)
+    } finally { world.close() }
+  })
+  test(`poll.py 寄說明被回 ${status}：跟 recv.mjs 一樣`, async () => {
+    await three()
+    const world = await relay({ send: failing(status) })
+    try {
+      fs.writeFileSync(file('poll.py'), pollSource().replace(/raise RuntimeError\("wire relay_key\(\)[^"]*"\)/, "return os.environ['ASN_RELAY_KEY']") + '\n')
+      fs.writeFileSync(file('told.py'), 'import poll\nfor _ in range(3):\n    poll.tell_senders()\n')
+      const r = await runPython([file('told.py')], envOf({ ASN_RELAY_URL: world.url }))
+      assert.equal(r.status, 0, r.stderr)
+      assert.deepEqual(world.of('send').map(c => c.body.to_node), want)
+      assert.equal(lines('limit-told.jsonl').length, 3)
+    } finally { world.close() }
+  })
+}
 
 test('額度數字沒變也隔一陣子再送一次，讀到的時間照原本的', async () => {
   assert.equal((await runNode([file('report.mjs'), 'quota', '--weekly-used', '41'], envOf())).status, 0)
