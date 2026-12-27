@@ -59,11 +59,11 @@
         },
         "slash": {
           "status": "todo",
-          "why": "只當一般文字送過去"
+          "why": "只當一般文字送過去；Muse 沒有讓外面執行指令的入口，要在送出前擋下，跟雲端共用那段一起做"
         },
         "rename": {
           "status": "partial",
-          "why": "要在它自己那邊改"
+          "why": "Muse 收到就會改；畫面和後台還沒開放改雲端夥伴的名字"
         },
         "close": {
           "status": "na",
@@ -117,7 +117,7 @@
         },
         "info": {
           "status": "partial",
-          "why": "只有基本資料"
+          "why": "Muse 收到就會回型號、位置、忙閒；畫面還沒開放看雲端夥伴的詳情。開始時間平台沒有給"
         },
         "subagents": {
           "status": "partial",
@@ -128,19 +128,19 @@
           "why": "拿不到「最近有進度」的時間"
         },
         "context": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "cannot",
+          "why": "Muse 平台只給每週用掉幾成，沒有每段對話的數字，不編"
         },
         "tokens": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "cannot",
+          "why": "Muse 平台只給每週用掉幾成，沒有 token 數，不編"
         },
         "quota": {
           "status": "done"
         },
         "limit-told": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "partial",
+          "why": "名單會寫額度用完與幾點恢復，寄件人寄信時也會看到提醒；共用狀態要收 Muse 的「額度用完」；還沒另外通知本人。金鑰被拒時連不進 ASN，名單只顯示離線"
         },
         "accounts": {
           "status": "na",

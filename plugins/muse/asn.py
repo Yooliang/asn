@@ -74,6 +74,7 @@ class Config:
     subscription_status_cmd: str = "subscription-status"
     acct_interval_secs: int = 300
     extra: dict = field(default_factory=dict)
+    configured_name: str = ""
 
     def resolved_platform(self):
         if self.platform:
@@ -119,7 +120,39 @@ def load_config(env=None, config_path=None):
             _migration_notice_printed = True
         config.relay_url = migrated
     validate_relay_url(config.relay_url)
+    config.configured_name = config.agent_name
+    renamed = read_renamed(config)
+    if renamed and renamed["to"]:
+        config.agent_name = renamed["to"]
     return config
+
+
+HALT_UNAUTHORIZED = "unauthorized"
+
+
+def renamed_path(config):
+    return os.path.join(config.resolved_state_dir(), "renamed.json")
+
+
+def read_renamed(config):
+    try:
+        with open(renamed_path(config), encoding="utf-8") as f:
+            data = json.load(f)
+        record = {k: data[k] for k in ("from", "to", "former", "partner_id", "pending")}
+        if not (isinstance(record["former"], list)
+                and all(isinstance(n, (str, type(None))) for n in (record["to"], record["pending"]))):
+            raise ValueError("renamed.json")
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        print(f"renamed.json: {type(exc).__name__}", file=sys.stderr)
+        return None
+    return record if record["from"] == config.configured_name else None
+
+
+def former_names(config):
+    record = read_renamed(config)
+    return [config.agent_name, *reversed(record["former"])] if record else []
 
 
 def halt_path(state_dir):
@@ -134,7 +167,7 @@ def write_recv_halt(state_dir):
     os.makedirs(state_dir, mode=0o700, exist_ok=True)
     fd = os.open(halt_path(state_dir), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     with os.fdopen(fd, "w", encoding="utf-8") as f:
-        f.write("unauthorized\n")
+        f.write(HALT_UNAUTHORIZED + "\n")
         f.flush()
         os.fsync(f.fileno())
 
@@ -319,13 +352,7 @@ def reset_timezone(suffix, config):
     return datetime.now().astimezone().tzinfo
 
 
-def build_acct_body(text, config, now=None, email=None, plan=None, node_id=None):
-    parsed = parse_subscription(text)
-    if parsed is None:
-        return None
-    now = now or datetime.now(timezone.utc)
-    resets_at = None
-    reset = parsed["reset"]
+def reset_moment(reset, config, now):
     if reset and reset[0] in MONTHS and reset[2] is not None:
         hour = int(reset[2]) % 12 + (12 if reset[4] == "PM" else 0)
         tz = reset_timezone(reset[5], config)
@@ -336,8 +363,67 @@ def build_acct_body(text, config, now=None, email=None, plan=None, node_id=None)
             except ValueError:
                 continue
             if now - half_year <= moment <= now + half_year:
-                resets_at = moment.isoformat()
-                break
+                return moment
+    return None
+
+
+QUOTA_KEEP_SECS = 3600
+TAIPEI = timezone(timedelta(hours=8))
+
+
+def quota_path(config):
+    return os.path.join(config.resolved_state_dir(), "quota.json")
+
+
+def write_quota(config, text, now=None):
+    parsed = parse_subscription(text)
+    if parsed is None and not (text or "").strip():
+        return
+    now = now or datetime.now(timezone.utc)
+    reset = parsed["reset"] if parsed else None
+    try:
+        moment = reset_moment(reset, config, now)
+    except KeyError as exc:
+        print(f"timezone: {type(exc).__name__}", file=sys.stderr)
+        moment = None
+    os.makedirs(config.resolved_state_dir(), mode=0o700, exist_ok=True)
+    tmp = f"{quota_path(config)}.{os.getpid()}.tmp"
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        json.dump({"used_pct": parsed["used_pct"] if parsed else None,
+                   "resets_at": moment.timestamp() if moment else None,
+                   "reset_day": f"{MONTHS[reset[0]]}/{reset[1]}" if reset and reset[0] in MONTHS else None,
+                   "read_at": now.timestamp()}, f)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(tmp, quota_path(config))
+
+
+def quota_out(config, now=None):
+    try:
+        with open(quota_path(config), encoding="utf-8") as f:
+            data = json.load(f)
+        used, resets_at, read_at = data["used_pct"], data["resets_at"], data["read_at"]
+        now = now if now is not None else time.time()
+        if used < 100 or not -300 <= now - read_at <= QUOTA_KEEP_SECS:
+            return None
+        if resets_at is None:
+            return "額度用完" + (f"，{data['reset_day']} 重置" if data.get("reset_day") else "")
+        if now >= resets_at:
+            return None
+        when, today = (datetime.fromtimestamp(t, TAIPEI) for t in (resets_at, now))
+        day = "" if when.date() == today.date() else f"{when.month}/{when.day} "
+        return f"額度用完，台北時間 {day}{when:%H:%M} 重置"
+    except (OSError, ValueError, KeyError, TypeError, OverflowError):
+        return None
+
+
+def build_acct_body(text, config, now=None, email=None, plan=None, node_id=None):
+    parsed = parse_subscription(text)
+    if parsed is None:
+        return None
+    now = now or datetime.now(timezone.utc)
+    moment = reset_moment(parsed["reset"], config, now)
     resolved_email = email or config.account_email
     if not resolved_email:
         resolved_node = node_id or config.node_id
@@ -351,7 +437,7 @@ def build_acct_body(text, config, now=None, email=None, plan=None, node_id=None)
         "plan": resolved_plan,
         "current": True,
         "windows": [{"name": "weekly", "left_pct": 100 - parsed["used_pct"],
-                     "resets_at": resets_at,
+                     "resets_at": moment.isoformat() if moment else None,
                      "read_at": now.strftime("%Y-%m-%dT%H:%M:%SZ")}],
     }]}
 
@@ -755,6 +841,9 @@ def main(argv=None):
             detail = merge_detail(None if explicit else presence["detail"],
                                   getattr(args, "detail", None)
                                   if args.cmd == "roster" else None)
+            out_of_quota = None if explicit else quota_out(config)
+            if out_of_quota:
+                agent["status"], detail = "quota", out_of_quota
             if detail:
                 agent["detail"] = detail
             status, out = api("roster", method="POST", config=config,
@@ -785,7 +874,8 @@ def main(argv=None):
         elif args.cmd == "sent_status":
             status, out = api("sent_status", method="POST", body={"ids": args.ids[:50]}, config=config)
         elif args.cmd == "partner_claim":
-            key = claim_key(own_node_id(config), args.name)
+            first_name = config.configured_name if args.name == config.agent_name else args.name
+            key = claim_key(own_node_id(config), first_name)
             status, out = api("partner_claim", method="POST", config=config,
                               body={"claim_key": key, "engine": args.engine})
         elif args.cmd == "partner_sync":

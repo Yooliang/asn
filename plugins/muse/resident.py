@@ -35,7 +35,7 @@ def run_bell_poll(config_path, seconds, poll_interval, runner=None):
     command = with_config([sys.executable, BELL_POLL], config_path)
     command += ["--seconds", str(seconds), "--poll-interval", str(poll_interval)]
     run = runner or (lambda cmd: subprocess.run(
-        cmd, capture_output=True, text=True, timeout=seconds + 120))
+        cmd, stdout=subprocess.PIPE, text=True, timeout=seconds + 120))
     try:
         proc = run(command)
         data = json.loads(proc.stdout)
@@ -61,17 +61,30 @@ def summarize(bell, heartbeat_started):
     return summary
 
 
+def halt_notice(state_dir):
+    try:
+        with open(asn.halt_path(state_dir), encoding="utf-8", errors="replace") as f:
+            refused = f.read(40).strip() == asn.HALT_UNAUTHORIZED
+    except OSError as exc:
+        print(f"recv.halt: {type(exc).__name__}", file=sys.stderr)
+        refused = False
+    if refused:
+        return "ASN 不收這把金鑰，已停止收信。換好金鑰後刪掉狀態資料夾的 recv.halt 才會恢復"
+    return "已停止收信。刪掉狀態資料夾的 recv.halt 就會恢復"
+
+
 def tick(config_path=None, seconds=50, poll_interval=60, spawn=None, runner=None):
     config = asn.load_config(config_path=config_path)
     state_dir = config.resolved_state_dir()
     os.makedirs(state_dir, mode=0o700, exist_ok=True)
     heartbeat_started = ensure_heartbeat(config_path, spawn=spawn)
     if asn.recv_halted(state_dir):
-        return summarize({"new": [], "doorbell": "halted", "halted": True},
-                         heartbeat_started)
+        return {**summarize({"new": [], "doorbell": "halted", "halted": True},
+                            heartbeat_started), "notice": halt_notice(state_dir)}
     bell = run_bell_poll(config_path, seconds, poll_interval, runner=runner)
     if bell.get("status") == 401 or bell.get("halted"):
         asn.write_recv_halt(state_dir)
+        return {**summarize(bell, heartbeat_started), "notice": halt_notice(state_dir)}
     return summarize(bell, heartbeat_started)
 
 

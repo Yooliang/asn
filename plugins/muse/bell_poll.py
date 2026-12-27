@@ -49,7 +49,7 @@ def run_poll(config_path, fast=False, rooms_only=False):
     if rooms_only:
         command.append("--rooms-only")
     try:
-        proc = subprocess.run(command, capture_output=True, text=True, timeout=90)
+        proc = subprocess.run(command, stdout=subprocess.PIPE, text=True, timeout=90)
         data = json.loads(proc.stdout)
     except Exception as exc:
         return {"new": [], "status": 0, "error": type(exc).__name__,
