@@ -148,6 +148,7 @@ import { listScreen } from './list-screen.mjs'
 import { pageNetwork } from '../../shells/page-screen.mjs'
 import { PANE_TELL } from '../../lib/chat/chatpane/pane-bar.mjs'
 import { NOTICE_API } from '../../lib/settings/notice-prefs.mjs'
+import { LOGIN_URL_HUB } from '../../lib/account/login-url.mjs'
 import { TAKEOVER_API } from '../../lib/partner/takeover.mjs'
 import { taskManagerApi } from './ops-transport.mjs'
 import { createTermTell } from './term-tell.mjs'
@@ -694,6 +695,7 @@ app.component('asn-roster-row', AsnRosterRow)
 app.component('asn-group-head', AsnGroupHead)
 await loadAvatarStyle(currentAvatarStyle())
 app.provide(NOTICE_API, authApi)
+app.provide(LOGIN_URL_HUB, core.hub)
 app.provide(TAKEOVER_API, taskManagerApi)
 if (!isWeb && !info.shot) setDraftKeeper(await createAppDrafts({ store: store('drafts'), onHide: fn => pageVisibility.watch(shown => { if (!shown) void fn() }) }))
 keepWindowDrafts({ hub: core.hub, emit, drafts: draftsOf(app) })
