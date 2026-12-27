@@ -73,7 +73,7 @@ app.component('asn-button', AsnButton)
 app.component('asn-note', AsnNote)
 app.component('asn-status', AsnStatus)
 const vm = app.mount('#app')
-const resumed = (await authApi.status().catch(() => null))?.signed_in ? vm.finish() : null
+const resumed = info.needs_login && (await authApi.status().catch(() => null))?.signed_in ? vm.finish() : null
 blockContextMenu(document)
 
 if (info.shot) {
