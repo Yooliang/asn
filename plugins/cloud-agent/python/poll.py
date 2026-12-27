@@ -362,7 +362,7 @@ def tell_senders():
         if m.get("room") or m.get("expects_reply") is not True or m.get("id") in done or key in told or received_ms(m) < limit["at"] - 600_000:
             continue
         status, out = send(m["from_node"], limit_notice(limit, now_ms), False, m.get("from_agent"), m["id"])
-        if status == 429:
+        if status in (401, 408, 425, 429):
             break
         if status == 200 or out.get("unsure") or 400 <= status < 500:
             told.add(key)
