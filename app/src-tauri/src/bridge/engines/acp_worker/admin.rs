@@ -266,7 +266,13 @@ impl Worker {
             }
             let pid = d.pid();
             let m = model.to_string();
-            run_blocking(async move { d.set_model(m).await }, SET_MODEL_WAIT)??;
+            let me = self.clone();
+            let switch = async move {
+                d.set_model(m).await?;
+                me.restore_effort(&d).await;
+                Ok::<_, String>(())
+            };
+            run_blocking(switch, SET_MODEL_WAIT)??;
             self.st.lock().unwrap().model = model.to_string();
             let saved = self.save_model(models_file, model);
             self.log(format!("遠端管理：切換模型為 {model}（原生切換，沒有重開）"));

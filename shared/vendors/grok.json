@@ -166,7 +166,8 @@
           "status": "done"
         },
         "accounts": {
-          "status": "done"
+          "status": "partial",
+          "why": "在那台電腦上切得了；從手機或別台切，要等後台更新才行"
         }
       }
     },

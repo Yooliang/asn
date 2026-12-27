@@ -50,7 +50,15 @@ fn _7988_說明太長截短_換行收成一行_同一件不重複列_全部收�
     let mut b = Board::default();
     let p = serde_json::json!({ "update": { "sessionUpdate": "background_tasks", "tasks": [{ "task_id": "t", "description": format!("第一行\n第二行{}", "長".repeat(99)), "kind": "bash", "status": "running" }] } });
     assert!(b.note(&p));
-    assert!(!b.note(&p), "件數沒變就不用通知名單");
+    assert!(!b.note(&p), "內容沒變就不用通知名單");
     assert!(b.list()[0].name.starts_with("第一行 第二行") && b.list()[0].name.chars().count() == NAME_MAX);
     assert_eq!((b.take().len(), b.list().len()), (1, 0));
+}
+
+#[test]
+fn _7988_一件換成另一件_件數一樣也要通知名單() {
+    let running = |id: &str| serde_json::json!({ "update": { "sessionUpdate": "background_tasks", "tasks": [{ "task_id": id, "description": id, "kind": "bash", "status": "running" }] } });
+    let mut b = Board::default();
+    assert!(b.note(&running("建置")) && b.note(&running("打包")));
+    assert_eq!(b.list().into_iter().map(|l| l.id).collect::<Vec<_>>(), ["打包"]);
 }

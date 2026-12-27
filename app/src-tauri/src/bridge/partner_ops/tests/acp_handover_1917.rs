@@ -10,6 +10,7 @@ struct Handing {
     calls: Mutex<Vec<(String, String)>>,
     while_writing: Mutex<Option<Box<dyn Fn() + Send>>>,
     wins: Vec<Win>,
+    working: AtomicBool,
 }
 
 impl Handing {
@@ -62,6 +63,9 @@ impl AcpAdmin for Handing {
     fn compact_wins(&self) -> Vec<Win> {
         self.wins.clone()
     }
+    fn in_the_middle(&self, session: &str) -> bool {
+        session == GROK_TALK && self.working.load(Ordering::SeqCst)
+    }
     fn take_over(&self, _: &WorkerKey, first_words: &str) -> Result<Value, String> {
         self.note("換新對話", first_words);
         self.opened.clone()
@@ -75,7 +79,7 @@ fn hand_over(r: &Rig, extra: Value) -> OpResult {
 }
 
 fn handing(r: &Rig, wrote: Wrote, opened: Result<Value, String>) -> Arc<Handing> {
-    let a = Arc::new(Handing { wrote, opened, calls: Mutex::default(), while_writing: Mutex::default(), wins: vec![] });
+    let a = Arc::new(Handing { wrote, opened, calls: Mutex::default(), while_writing: Mutex::default(), wins: vec![], working: AtomicBool::new(false) });
     r.ops.set_acp(a.clone());
     a
 }
@@ -151,21 +155,44 @@ fn claude_quota_untouched(_now: i64) -> (Quota, Option<String>) {
     panic!("只有背景夥伴要交接時，不讀 Claude 的額度")
 }
 
-async fn patrol(compacted: u32, pct: Option<u8>, left: Quota) -> (Vec<String>, String) {
+fn almost_full(compacted: u32, pct: Option<u8>, left: Quota) -> (Rig, Arc<Handing>) {
     let r = rig(Opt::default());
     rig_engine(&r, "acp", "Gemini", Some(GROK_TALK), None);
     let win = Win { sid: GROK_TALK.into(), name: "Gemini".into(), count: compacted, custom_config: false, context: pct.map(|pct| Ctx { pct, at: NOW - 1_000 }), last_compact_ms: NOW - 2_000, own_quota: Some(left) };
-    let a = Arc::new(Handing { wrote: Ok("做到第三頁".into()), opened: Ok(json!({ "kind": "acp", "pid": 7 })), calls: Mutex::default(), while_writing: Mutex::default(), wins: vec![win] });
+    let a = Arc::new(Handing { wrote: Ok("做到第三頁".into()), opened: Ok(json!({ "kind": "acp", "pid": 7 })), calls: Mutex::default(), while_writing: Mutex::default(), wins: vec![win], working: AtomicBool::new(false) });
     r.ops.set_acp(a.clone());
+    (r, a)
+}
+
+async fn round(r: &Rig, done: impl Fn() -> bool) {
+    r.ops.compact_rewind_throttle();
     r.ops.compact_round_with(vec![], true, 2, 98, claude_quota_untouched).await;
     for _ in 0..40 {
-        if a.steps().last().is_some_and(|s| s == "信放行") {
+        if done() {
             break;
         }
         tokio::time::sleep(std::time::Duration::from_millis(25)).await;
     }
+}
+
+async fn patrol(compacted: u32, pct: Option<u8>, left: Quota) -> (Vec<String>, String) {
+    let (r, a) = almost_full(compacted, pct, left);
+    round(&r, || a.steps().last().is_some_and(|s| s == "信放行")).await;
     let ask = if a.steps().is_empty() { String::new() } else { a.said("請它寫") };
     (a.steps(), ask)
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn _1917_背景夥伴手上還有事_先不自動換班_不寄失敗信_忙完同一輪就換() {
+    let (r, a) = almost_full(1, Some(85), Quota::WeeklyOnly { week: 40.0 });
+    a.working.store(true, Ordering::SeqCst);
+    let said = || r.log.recent().join("\n");
+    round(&r, || said().contains("手上還有事")).await;
+    assert!(said().contains("手上還有事，這次先不交接"), "{}", said());
+    assert!(a.steps().is_empty() && !said().contains("叫了沒成功"), "{:?} {}", a.steps(), said());
+    a.working.store(false, Ordering::SeqCst);
+    round(&r, || a.steps().last().is_some_and(|s| s == "信放行")).await;
+    assert_eq!(a.steps(), ["信先留著", "請它寫", "換新對話", "信放行"]);
 }
 
 #[tokio::test(flavor = "multi_thread")]

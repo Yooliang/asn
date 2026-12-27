@@ -26,6 +26,10 @@ fn own_quota(engine: &str) -> Quota {
 }
 
 impl Worker {
+    pub(crate) fn in_the_middle(&self) -> bool {
+        self.ready_to_hand_over().is_err() || !self.background().is_empty()
+    }
+
     pub(crate) fn compact_win(&self) -> Option<Win> {
         let c = self.compacted()?;
         let cfg = self.cfg();

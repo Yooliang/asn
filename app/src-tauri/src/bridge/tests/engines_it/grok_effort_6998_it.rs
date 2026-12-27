@@ -111,3 +111,17 @@ async fn _6998_調好的思考強度記得_開新對話_重開程式_重開_asn_
     wait_pid(&admin, "Grok", move |p| p > 0 && p != pid).await;
     wait_effort(&admin, Value::Null).await;
 }
+
+#[tokio::test]
+async fn _6998_換去沒有這一檔的型號再換回來_還是調好的那一檔() {
+    let grok = worker("Grok", "acp", json!({ "roster_engine": "grok" }));
+    let h = eh(Some(json!([grok])), &[("FAKE_ACP_MODELS", "grok-4.6,grok-4.5"), ("FAKE_ACP_EFFORTS", "grok-4.6=low/xhigh/high,grok-4.5=max")], "acp", &[]).await;
+    let admin = ByShown(h.set.acp_admin().unwrap());
+    wait_pid(&admin, "Grok", |p| p > 0).await;
+    set_effort_blocking(&admin, "Grok", "low").await.unwrap();
+    set_model_blocking(&admin, "Grok", "grok-4.5").await.unwrap();
+    assert_eq!(admin.info("Grok").unwrap()["effort"], "max");
+    assert!(h.log_text().contains("沒有套用記下的思考強度 low"), "{}", h.log_text());
+    set_model_blocking(&admin, "Grok", "grok-4.6").await.unwrap();
+    assert_eq!(admin.info("Grok").unwrap()["effort"], "low");
+}

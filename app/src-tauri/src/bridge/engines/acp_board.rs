@@ -53,7 +53,8 @@ impl Board {
     }
 
     pub fn note(&mut self, params: &Value) -> bool {
-        let before = self.live.len();
+        let ids = |live: &[Live]| live.iter().map(|l| l.id.clone()).collect::<Vec<_>>();
+        let before = ids(&self.live);
         let will_wake = params.pointer("/update/will_wake").and_then(Value::as_bool) == Some(true);
         match text(params, "/update/sessionUpdate").as_str() {
             "background_tasks" => {
@@ -79,7 +80,7 @@ impl Board {
             }
             _ => {}
         }
-        self.live.len() != before
+        ids(&self.live) != before
     }
 }
 

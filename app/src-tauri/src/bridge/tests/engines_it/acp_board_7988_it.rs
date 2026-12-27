@@ -84,3 +84,21 @@ async fn _7988_做完寄回了才重開_asn_不多寄() {
     h.core.refresh_roster(crate::heartbeat::now_ms()).await;
     assert_eq!(replies_to(&h, 1).len(), 2, "{:?}", h.fr.sent());
 }
+
+#[tokio::test]
+async fn _1917_背景工作還在跑_就還不能自動換班_做完才可以() {
+    let (mut h, admin, dir) = grok_with(&[(1, "建置", true)]).await;
+    let talk = session_of(&h, "wid-小格");
+    wait_not_busy(&admin, "小格").await;
+    assert!(admin.0.ready_to_hand_over(&admin.0.key_of("小格").unwrap()).is_ok(), "人按的照舊可以換");
+    assert!(admin.0.in_the_middle(&talk));
+    std::fs::write(dir.path().join("建置"), "").unwrap();
+    h.wait("結果寄回", |h| replies_to(h, 1).len() == 2).await;
+    for _ in 0..100 {
+        if !admin.0.in_the_middle(&talk) {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(30)).await;
+    }
+    assert!(!admin.0.in_the_middle(&talk) && !admin.0.in_the_middle("別段對話"));
+}

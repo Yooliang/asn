@@ -42,7 +42,10 @@ impl PartnerOps {
         if let Err(why) = self.env.grok_term_ready(&cfg) {
             return failed(format!("{why}；原本的 grok 沒有動"));
         }
-        if (self.protect)(&op.name, pid) || started.is_none() {
+        if started.is_none() {
+            return failed("讀不到這個 grok 是什麼時候開的，沒辦法確認關掉的是同一個，所以沒有接手；原本的 grok 沒有動");
+        }
+        if (self.protect)(&op.name, pid) {
             return failed("守門：這個程序不允許結束，所以沒有接手");
         }
         let allowed = switch::kill_set_with(&table, pid, None, os.own_pid(), &|p| os.started_ms(p));

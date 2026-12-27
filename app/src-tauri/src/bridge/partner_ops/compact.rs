@@ -484,8 +484,9 @@ impl PartnerOps {
         // 按了「交接」、在等答覆的人（自動交接沒有）
         let asked = if auto { None } else { self.compact.lock().unwrap_or_else(|e| e.into_inner()).replies.remove(&sid) }.unwrap_or_default();
         // 和遠端操作搶同一個位子：搶不到就先不交接。不算失敗（不寄信）、不算叫過這一輪，自動的下一次巡檢再看
-        let Some(turn) = self.turn_guard(lock_key(&partner_id)) else {
-            self.log.line(&format!("compact: 「{}」正在處理另一個操作，這次先不交接", clean(&name, PARTNER_NAME_MAX)));
+        let working = auto && self.acp_admin().is_some_and(|a| a.in_the_middle(&sid));
+        let Some(turn) = (!working).then(|| self.turn_guard(lock_key(&partner_id))).flatten() else {
+            self.log.line(&format!("compact: 「{}」{}，這次先不交接", clean(&name, PARTNER_NAME_MAX), if working { "手上還有事" } else { "正在處理另一個操作" }));
             let flush = {
                 let mut st = self.compact.lock().unwrap_or_else(|e| e.into_inner());
                 st.tracker.postpone(&sid);

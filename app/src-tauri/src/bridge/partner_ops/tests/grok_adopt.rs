@@ -203,7 +203,7 @@ fn _6512_查的途中程序編號換成別的程式_或查不到啟動時間_都
     grok_rig(&r, grok_active(&r), true);
     r.os().started.lock().unwrap().remove(&7001);
     let res = adopt_run(&r, "grok #7001（前景）");
-    assert!(res.status == "failed" && res.detail.contains("不允許結束"), "{}", res.detail);
+    assert!(res.status == "failed" && res.detail.contains("讀不到這個 grok 是什麼時候開的") && res.detail.contains("沒有動"), "{}", res.detail);
     untouched(&r, "查不到啟動時間");
 }
 
