@@ -7,6 +7,7 @@ export const CATALOG = {
   "accounts.switch_list_bad": { "zh-Hant": "要查的切換帳號紀錄格式不對", "en": "Invalid list of account switches to look up" },
   "chat.line_too_often": { "zh-Hant": "開得太頻繁了，請五分鐘後再來", "en": "You've opened this too often. Come back in five minutes." },
   "chat.no_such_message": { "zh-Hant": "群組裡還沒有第 {n} 則。", "en": "Message {n} isn't in this group yet." },
+  "chat.older_full": { "zh-Hant": "這裡最多顯示最近 {n} 則，更早的沒有刪掉，只是這裡看不到。", "en": "Only the latest {n} messages are shown here. Older ones haven't been deleted." },
   "common.cancel": { "zh-Hant": "取消", "en": "Cancel" },
   "device.this_browser": { "zh-Hant": "這個瀏覽器", "en": "this browser" },
   "device.this_computer": { "zh-Hant": "這台電腦", "en": "this computer" },
@@ -59,4 +60,9 @@ export const CATALOG = {
   "settings.security_unread": { "zh-Hant": "這項設定暫時讀不到，請稍後再試。", "en": "This setting can't be read right now. Please try again later." },
   "update.available_closed": { "zh-Hant": "有新版 {version}，按「立即檢查」就會再出現「更新」", "en": "Version {version} is available. Choose \"Check now\" to show \"Update\" again." },
   "update.failed_closed": { "zh-Hant": "上次更新失敗，按「立即檢查」再試一次", "en": "The last update failed. Choose \"Check now\" to try again." },
+  "web.invite_bad_code": { "zh-Hant": "網址帶的邀請碼格式不對，當作沒帶（長度 {n}）", "en": "The invite code in the link isn't valid, so it's ignored (length {n})" },
+  "web.invite_clear_failed": { "zh-Hant": "網址帶的邀請清不掉：{why}", "en": "Couldn't clear the invite from the link: {why}" },
+  "web.invite_no_session": { "zh-Hant": "分頁暫存打不開，網址帶的邀請只留在這一頁，登入跳轉後就沒了", "en": "Tab storage isn't available, so the invite from the link stays on this page only and is lost after the sign-in redirect" },
+  "web.invite_read_failed": { "zh-Hant": "網址帶的邀請讀不到：{why}", "en": "Couldn't read the invite from the link: {why}" },
+  "web.invite_save_failed": { "zh-Hant": "網址帶的邀請存不進分頁暫存：{why}", "en": "Couldn't keep the invite from the link in tab storage: {why}" },
 }

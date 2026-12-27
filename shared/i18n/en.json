@@ -7,6 +7,7 @@
   "accounts.switch_list_bad": "Invalid list of account switches to look up",
   "chat.line_too_often": "You've opened this too often. Come back in five minutes.",
   "chat.no_such_message": "Message {n} isn't in this group yet.",
+  "chat.older_full": "Only the latest {n} messages are shown here. Older ones haven't been deleted.",
   "common.cancel": "Cancel",
   "device.this_browser": "this browser",
   "device.this_computer": "this computer",
@@ -58,5 +59,10 @@
   "settings.security_save_failed": "This setting wasn't saved. Please try again later.",
   "settings.security_unread": "This setting can't be read right now. Please try again later.",
   "update.available_closed": "Version {version} is available. Choose \"Check now\" to show \"Update\" again.",
-  "update.failed_closed": "The last update failed. Choose \"Check now\" to try again."
+  "update.failed_closed": "The last update failed. Choose \"Check now\" to try again.",
+  "web.invite_bad_code": "The invite code in the link isn't valid, so it's ignored (length {n})",
+  "web.invite_clear_failed": "Couldn't clear the invite from the link: {why}",
+  "web.invite_no_session": "Tab storage isn't available, so the invite from the link stays on this page only and is lost after the sign-in redirect",
+  "web.invite_read_failed": "Couldn't read the invite from the link: {why}",
+  "web.invite_save_failed": "Couldn't keep the invite from the link in tab storage: {why}"
 }

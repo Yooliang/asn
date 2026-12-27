@@ -408,14 +408,12 @@ async fn run_engine(data_dir: &Path, model: &Model, wav: &[u8], lang: &str, name
     std::fs::write(&wav_path, wav).map_err(|e| format!("寫入暫存失敗：{e}"))?;
     let threads = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4).clamp(1, 8);
     let mut cmd = tokio::process::Command::new(dir.join(engine_cli_name()));
-    cmd.args(build_args(&model_path(data_dir, model), &wav_path, &out_base, lang, threads, names))
+    cmd.no_window()
+        .args(build_args(&model_path(data_dir, model), &wav_path, &out_base, lang, threads, names))
         .current_dir(&dir)
-        .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
         .kill_on_drop(true);
-    #[cfg(windows)]
-    cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW：不要閃出黑視窗
     let res = match run_with_deadline(cmd, RUN_TIMEOUT, &CANCEL, |_| {}).await {
         Err(e) => Err(e),
         Ok(s) if !s.success() => Err("辨識引擎執行失敗".to_string()),

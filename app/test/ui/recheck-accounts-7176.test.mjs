@@ -1,5 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { nextTick, reactive, watch } from 'vue'
+import { closeChatTab, openChatTab } from '../../ui/lib/roster/ctabs.mjs'
+import { panelItem, panelTabId, panelTitle } from '../../ui/lib/settings/panels.mjs'
 import { jsSource } from '../helpers/js-module.mjs'
 import { createAccountsUi } from '../../ui/lib/account/claude-accounts.mjs'
 import { GUIDE_VENDORS, guideRows, localVendorStates } from '../../ui/lib/device/new-computer-guide.mjs'
@@ -44,6 +47,54 @@ test('#7176 進設備頁、帳號頁：重讀這台的帳號；進別頁不讀',
     await new Promise(r => setTimeout(r, 5))
     assert.equal(accounts.state.codex?.email, want, page)
   }
+})
+
+function settingsPage(mode) {
+  const chat = jsSource('ui/pages/list/chat-open.mjs'), list = jsSource('ui/pages/list/list.js')
+  const cut = (src, from, to) => { const at = src.indexOf(from); assert.ok(at >= 0, from); return src.slice(at, src.indexOf(to, at) + to.length) }
+  const line = (src, from) => cut(src, from, '\n')
+  const body = [
+    line(chat, 'watch(() => ui.active === panelTabId'),
+    cut(chat, 'export async function openPanel', '\n}'), cut(chat, 'export async function closePanel', '\n}'), line(chat, 'export const activateTab'),
+    cut(list, 'const settingShown = k => {', '\n    }'), line(list, 'watch([() => ui.panel.setting'),
+  ].join('\n').replace(/^export /gm, '')
+  const ui = reactive({ mode, tabs: [], active: '', pinnedChat: [], panel: { setting: 'look', guide: '' } })
+  const reads = { count: 0 }
+  const none = () => {}
+  const deps = {
+    watch, ui, normalizeCatKey, panelItem, panelTabId, panelTitle, openChatTab, closeChatTab, heldForKey: () => false, sync: none, enterChatPane: none,
+    shellApi: { showMain: async () => {} }, windowApi: { openPanel: async () => {}, closePanels: async () => {} }, emit: none, panelAim: { keep: none }, authWant: () => ({}), sizes: { merged: {}, setting: { w: 1, h: 1 } },
+    replacePace: { wake: none }, launchersPace: { wake: none }, core: { markRead: none }, isRoomChat: () => false, openedRooms: new Set(),
+    taskMgr: { close: none }, advancedVendorOf: () => '', refreshCliStatus: none, loadPiSetup: none, SECURITY_KEY: 'security', accounts: { openPage: async () => { reads.count++ }, refreshQuota: async () => {} },
+  }
+  const page = new Function(...Object.keys(deps), `${body}; return { openPanel, closePanel, activateTab }`)(...Object.values(deps))
+  const after = async act => { const before = reads.count; await act(); await nextTick(); return reads.count - before }
+  return { ui, after, ...page }
+}
+
+for (const mode of ['merged', 'split']) {
+  test(`#7176 帳號頁、設備頁（${mode}）：關掉分頁再開同一頁、再點一次同一頁，都重讀一次`, async () => {
+    for (const key of ['accounts', 'devices']) {
+      const p = settingsPage(mode)
+      assert.equal(await p.after(() => p.openPanel('setting', key)), 1, key + ' 第一次進')
+      await p.closePanel('setting')
+      await nextTick()
+      assert.equal(await p.after(() => p.openPanel('setting', key)), 1, key + ' 關掉再開')
+      assert.equal(await p.after(() => p.openPanel('setting', key)), 1, key + ' 再點一次')
+      assert.equal(await p.after(() => p.openPanel('setting', 'look')), 0, '別頁不讀')
+    }
+  })
+}
+
+test('#7176 帳號頁：切到別的分頁再切回來就重讀；設定分頁停在別頁時不讀', async () => {
+  const p = settingsPage('merged')
+  await p.openPanel('setting', 'accounts')
+  p.ui.tabs.push('chat-1')
+  assert.equal(await p.after(() => p.activateTab('chat-1')), 0)
+  assert.equal(await p.after(() => p.activateTab(panelTabId('setting'))), 1)
+  await p.openPanel('setting', 'look')
+  await p.activateTab('chat-1')
+  assert.equal(await p.after(() => p.activateTab(panelTabId('setting'))), 0)
 })
 
 test('#7176 引導卡「重新檢查」：Claude 登入好、還沒進帳號庫，也變成「開一個視窗」', async () => {
