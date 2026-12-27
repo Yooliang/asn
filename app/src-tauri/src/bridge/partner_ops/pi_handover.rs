@@ -3,6 +3,9 @@ use super::*;
 use crate::launch::pi_models::safe_name;
 use crate::partner::id::SessionId;
 
+const NO_MODEL: &str = "看不出這個 pi 現在用哪個型號，換班後可能會變成別的，所以沒有換班；請先更新 ASN 的 pi 擴充，或在 pi 裡選一次型號";
+const KEY_IN_ARGS: &str = "這個 pi 的 API key 是開的時候用 --api-key 給的，新的 pi 拿不到，所以沒有換班；請先在 pi 裡登入這一家再試";
+
 struct PiSide<'a> {
     ops: &'a PartnerOps,
     op: &'a Op,
@@ -11,9 +14,9 @@ struct PiSide<'a> {
 
 struct Carried {
     args: Vec<String>,
-    model: Option<String>,
+    model: String,
     model_basis: &'static str,
-    dropped: Vec<String>,
+    dropped: Option<Vec<String>>,
 }
 
 fn fresh_pi_session(now_ms: u64) -> Option<SessionId> {
@@ -58,13 +61,29 @@ impl PiSide<'_> {
         self.record(sid)?.get("name")?.as_str().map(|n| n.trim().to_string())
     }
 
+    fn current_name(&self) -> String {
+        self.registered_name(self.sid()).unwrap_or_else(|| self.window.name.clone())
+    }
+
     fn shares_name(&self) -> bool {
         let os = self.ops.env.os();
         let mine = self.registered_name(self.sid());
         let others = pi::read_windows(&pi::windows_dir(&self.ops.env.pi_home()), self.ops.env.now_ms(), |p| os.alive(p));
         others.iter().any(|w| w.session_id != self.window.session_id && w.session_id.as_deref().and_then(|s| self.registered_name(s)) == mine)
-            || self.ops.typed_name_in_use(&self.window.name, NameScope::Claude { except_pid: None })
-            || self.ops.acp_admin().is_some_and(|a| a.name_in_use(&self.window.name))
+            || self.ops.typed_name_in_use(&self.current_name(), NameScope::Claude { except_pid: None })
+            || self.ops.acp_admin().is_some_and(|a| a.name_in_use(&self.current_name()))
+    }
+
+    fn note_trouble(&self, what: &str, done: std::io::Result<()>) {
+        if let Err(e) = done {
+            self.ops.log.line(&format!("handover pi: {what}: {e}"));
+        }
+    }
+
+    fn give_back_mail(&self, home: &Path) -> std::io::Result<()> {
+        let os = self.ops.env.os();
+        pi::release_inbox(home, self.sid());
+        pi::settle_held(home, |sid| pi_control::live_window(home, sid, self.ops.env.now_ms(), |p| os.alive(p)).is_some()).map(|_| ())
     }
 
     fn plan(&self) -> Result<(LaunchConfig, String), String> {
@@ -73,50 +92,64 @@ impl PiSide<'_> {
         if !config.profiles.contains_key("pi") {
             return Err("這台電腦的啟動設定裡沒有 pi，沒辦法開新的，所以沒有換班".into());
         }
-        let mut req = LaunchReq { profile: "pi", name: &self.window.name, cwd: self.window.cwd.clone() };
+        let name = self.current_name();
+        let mut req = LaunchReq { profile: "pi", name: &name, cwd: self.window.cwd.clone() };
         check_launch(&config, &mut req, &[], env.now_ms()).map_err(|e| format!("{e}，所以沒有換班；{}", env.allow_folder_hint()))?;
         env.pi_can_join().map_err(|e| format!("{e}。這次沒有換班"))?;
         Ok((config, req.cwd))
     }
 
-    fn carried(&self, config: &LaunchConfig) -> Carried {
-        let os = self.ops.env.os();
-        let started = os.processes().iter().find(|p| p.pid == self.window.pid).map(|p| super::procscan::run_args(&p.name, &switch::parse_cmdline(&os.cmdline(self.window.pid).unwrap_or_default()))).unwrap_or_default();
-        let kept = pi_args::plan(&without_asn_ext(&started), &config.profiles["pi"].args);
-        let now = self.record(self.sid()).unwrap_or_default();
-        let field = |k: &str| now.get(k).and_then(Value::as_str).map(str::trim).filter(|v| safe_name(v)).map(String::from);
-        match field("provider").zip(field("model")) {
-            Some((provider, model)) => Carried {
-                model: Some(format!("{provider}/{model}")),
-                model_basis: "record",
-                args: ["--provider".into(), provider, "--model".into(), model].into(),
-                dropped: kept.dropped.into_iter().filter(|d| d != "--provider" && d != "--model").collect(),
-            },
-            None => Carried {
-                model: kept.keep.chunks(2).find(|c| c[0] == "--model").map(|c| c[1].clone()),
-                model_basis: "launch",
-                args: kept.keep,
-                dropped: kept.dropped,
-            },
-        }
-    }
-}
-
-impl handover::HandoverSide for PiSide<'_> {
-    fn shown(&self) -> DisplayName {
-        DisplayName::new(&self.window.name)
-    }
-
-    fn ready(&self) -> Result<(), String> {
-        if !is_compliant(&self.window.name) {
+    fn able(&self) -> Result<(Carried, LaunchConfig, String, engine_ops::ClosablePi), String> {
+        if !is_compliant(&self.current_name()) {
             return Err(crate::launch::resume_name::NAME_RULE_TEXT.into());
         }
         self.ops.reopen_preflight()?;
         if self.shares_name() {
             return Err(HANDOVER_SAME_NAME.into());
         }
-        self.plan()?;
-        self.ops.closable_pi(self.window).map(|_| ())
+        let (config, cwd) = self.plan()?;
+        Ok((self.carried(&config)?, config, cwd, self.ops.closable_pi(self.window)?))
+    }
+
+    fn started_with(&self) -> Option<Vec<String>> {
+        let os = self.ops.env.os();
+        let line = os.cmdline(self.window.pid).filter(|l| !matches!(l.trim(), "" | "pi"))?;
+        let exe = os.processes().into_iter().find(|p| p.pid == self.window.pid)?.name;
+        Some(without_asn_ext(&super::procscan::run_args(&exe, &switch::parse_cmdline(&line))))
+    }
+
+    fn carried(&self, config: &LaunchConfig) -> Result<Carried, String> {
+        let profile = &config.profiles["pi"].args;
+        let started = self.started_with();
+        let kept = pi_args::plan(started.as_deref().unwrap_or_default(), profile);
+        if kept.dropped.iter().any(|d| d == "--api-key") {
+            return Err(KEY_IN_ARGS.into());
+        }
+        let now = self.record(self.sid()).unwrap_or_default();
+        let field = |k: &str| now.get(k).and_then(Value::as_str).map(str::trim).filter(|v| safe_name(v)).map(String::from);
+        let (args, model, model_basis) = match field("provider").zip(field("model")) {
+            Some((provider, model)) => {
+                let shown = format!("{provider}/{model}");
+                (vec!["--provider".into(), provider, "--model".into(), model], shown, "record")
+            }
+            None => {
+                let from = |args: &[String]| args.windows(2).rev().find(|w| w[0] == "--model").map(|w| w[1].clone());
+                let model = from(profile).or_else(|| from(&kept.keep)).ok_or(NO_MODEL)?;
+                (kept.keep, model, "launch")
+            }
+        };
+        let dropped = started.map(|_| kept.dropped.into_iter().filter(|d| !args.contains(d)).collect());
+        Ok(Carried { args, model, model_basis, dropped })
+    }
+}
+
+impl handover::HandoverSide for PiSide<'_> {
+    fn shown(&self) -> DisplayName {
+        DisplayName::new(&self.current_name())
+    }
+
+    fn ready(&self) -> Result<(), String> {
+        self.able().map(|_| ())
     }
 
     fn alone(&self) -> Result<(), String> {
@@ -130,27 +163,37 @@ impl handover::HandoverSide for PiSide<'_> {
     fn ask(&self, path: &Path) -> Result<Option<String>, OpResult> {
         let w = self.window;
         let t = switch::Target { pid: w.pid, session_id: self.sid().into(), name: w.name.clone(), cwd: w.cwd.clone(), status: w.status.clone(), args: vec![] };
-        self.ops.ask_in_window(self.op, &t, path)
+        let (home, id) = (self.ops.env.pi_home(), crate::rand_id::uuid_v4());
+        let told = self.ops.ask_in_window(self.op, &t, path, |text| pi::write_past_hold(&home, self.sid(), &id, &w.name, text, self.ops.env.now_ms()));
+        if told.is_err() {
+            self.note_trouble("the unanswered handoff request is still in the inbox", pi::drop_mail(&home, self.sid(), &id));
+        }
+        told
+    }
+
+    fn hold_mail(&self, hold: bool) {
+        let home = self.ops.env.pi_home();
+        let done = if hold { pi::hold_inbox(&home, self.sid()).map(|_| ()) } else { self.give_back_mail(&home) };
+        self.note_trouble(if hold { "mail could not be kept aside" } else { "mail could not be given back yet, will try again" }, done);
     }
 
     fn unchanged(&self) -> Result<(), String> {
         let os = self.ops.env.os();
-        let same = pi_control::live_window(&self.ops.env.pi_home(), self.sid(), self.ops.env.now_ms(), |p| os.alive(p)).is_some_and(|w| w.pid == self.window.pid && w.name == self.window.name);
-        if same { Ok(()) } else { Err("這個視窗在等待交接期間換了，請重新操作".into()) }
+        let here = pi_control::live_window(&self.ops.env.pi_home(), self.sid(), self.ops.env.now_ms(), |p| os.alive(p)).is_some_and(|w| w.pid == self.window.pid);
+        if here { Ok(()) } else { Err("這個視窗在等待交接期間換了，請重新操作".into()) }
     }
 
     fn replace(&self, partner: &PartnerId, _transcript: Option<&Path>, first_words: &str) -> OpResult {
-        let (ops, env, name) = (self.ops, &self.ops.env, self.window.name.as_str());
+        let (ops, env) = (self.ops, &self.ops.env);
         if !env.allow_remote() {
             return failed(CONSENT_OFF);
         }
-        let ready = self.plan().and_then(|plan| Ok((plan, ops.closable_pi(self.window)?)));
-        let ((config, cwd), old) = match ready {
+        let shown = self.shown();
+        let (carried, config, cwd, old) = match self.able() {
             Ok(r) => r,
             Err(why) => return failed(why),
         };
-        let Some(session) = fresh_pi_session(env.now_ms()) else { return failed("新對話的編號產生不出來，沒有換班") };
-        let carried = self.carried(&config);
+        let Some(session) = fresh_pi_session(env.now_ms()) else { return failed("這台電腦現在開不了新對話，所以沒有換班") };
         if let Err(e) = ops.end_pi(self.op, &old) {
             return failed(e);
         }
@@ -162,29 +205,28 @@ impl handover::HandoverSide for PiSide<'_> {
         ops.note_handover_next(partner, self.sid(), &session);
         ops.note_inherit(session.clone(), partner);
         let sid = session.to_string();
-        let pid = match env.launch_pi_fresh(&pi_args::with_extra_args(&config, &carried.args), name, &cwd, &sid, first_words) {
+        let home = env.pi_home();
+        self.note_trouble("cannot note where unread mail goes next", pi::mail_goes_to(&home, self.sid(), Some(&sid)));
+        let pid = match env.launch_pi_fresh(&pi_args::with_extra_args(&config, &carried.args), &shown, &cwd, &sid, first_words) {
             Ok(pid) => Some(pid),
             Err(e) if env.launch_parked() => {
                 ops.log.line(&format!("handover pi: spawn timed out but the pane is parked for background reclaim, keep waiting for the window: {e}"));
                 None
             }
-            Err(e) => return reopen_retry::failed_after_close(format!("原本的 pi 已關閉，新的沒開起來（{e}）。原本的對話還在，可以按「喚醒」接回")),
+            Err(e) => {
+                self.note_trouble("unread mail may wait for the window that never opened", pi::mail_goes_to(&home, self.sid(), None));
+                return reopen_retry::failed_after_close(format!("原本的 pi 已關閉，新的沒開起來（{e}）。原本的對話還在，可以按「喚醒」接回"));
+            }
         };
-        let home = env.pi_home();
         let appeared = switch::wait_until(os, env.timing().appear_wait_ms, env.timing().poll_ms, || pi_control::live_window(&home, &sid, env.now_ms(), |p| os.alive(p)).is_some());
         if !appeared {
             return unconfirmed("原本的 pi 已關閉，新的開了但還沒出現在名單上（可能卡在啟動，或 ASN 的 pi 擴充沒載入）");
         }
-        match pi::carry_inbox(&home, self.sid(), &sid) {
-            Ok(0) => {}
-            Ok(n) => ops.log.line(&format!("handover pi: moved {n} unread mail to the new session")),
-            Err(e) => ops.log.line(&format!("handover pi: unread mail left in the old inbox: {e}")),
-        }
-        if !carried.dropped.is_empty() {
-            ops.log.line(&format!("handover pi: launch args not carried over: {}", carried.dropped.join(" ")));
+        if let Some(lost) = carried.dropped.as_ref().filter(|d| !d.is_empty()) {
+            ops.log.line(&format!("handover pi: launch args not carried over: {}", lost.join(" ")));
         }
         ok(
-            format!("已換班，新的 pi 接手了{}", pi_args::dropped_note(&carried.dropped)),
+            format!("已換班，新的 pi 接手了{}", pi_args::dropped_note(carried.dropped.as_deref().unwrap_or_default())),
             Some(json!({ "engine": "pi", "pid": pid, "model": carried.model, "model_basis": carried.model_basis, "kept_terminal": old.kept_terminal, "dropped_args": carried.dropped })),
         )
     }

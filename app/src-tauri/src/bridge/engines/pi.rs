@@ -170,31 +170,112 @@ pub fn write_inbox(home: &Path, sid: &str, id: &str, to: &str, text: &str, now_m
     if dir.join("done").join(format!("{id}.json")).exists() {
         return Ok(());
     }
-    std::fs::create_dir_all(&dir).map_err(|e| format!("建立收件匣失敗：{e}"))?;
-    let pending = std::fs::read_dir(&dir).map(|r| r.flatten().filter(|e| e.file_name().to_string_lossy().ends_with(".json")).count()).unwrap_or(0);
+    let held = held_now();
+    let place = if held.contains(&dir) { dir.join(HELD_DIR) } else { dir };
+    spool(&place, id, to, text, now_ms)
+}
+
+pub fn write_past_hold(home: &Path, sid: &str, id: &str, to: &str, text: &str, now_ms: u64) -> Result<(), String> {
+    spool(&inbox_dir(home).join(sid), id, to, text, now_ms)
+}
+
+fn spool(dir: &Path, id: &str, to: &str, text: &str, now_ms: u64) -> Result<(), String> {
+    std::fs::create_dir_all(dir).map_err(|e| format!("建立收件匣失敗：{e}"))?;
+    let pending = waiting_mail(dir).map_or(0, |m| m.len());
     let target = dir.join(format!("{id}.json"));
     if pending >= INBOX_MAX_PENDING && !target.exists() {
         return Err(format!("pi 收件匣已積 {pending} 封未處理"));
     }
     let body = json!({ "v": 1, "id": id, "to": to, "text": text, "at": now_ms }).to_string();
-    // 還沒被 pi 取走的信：佇列類（fsync）
     crate::settings::atomic::write(&target, body.as_bytes(), crate::settings::atomic::QUEUE).map_err(|e| format!("寫入收件匣失敗：{e}"))
 }
 
-pub fn carry_inbox(home: &Path, from: &str, to: &str) -> std::io::Result<usize> {
-    let (old, new) = (inbox_dir(home).join(from), inbox_dir(home).join(to));
-    let waiting: Vec<_> = match std::fs::read_dir(&old) {
-        Ok(rd) => rd.flatten().map(|e| e.path()).filter(|p| p.is_file() && p.extension().is_some_and(|x| x == "json")).collect(),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => vec![],
-        Err(e) => return Err(e),
-    };
-    if !waiting.is_empty() {
-        std::fs::create_dir_all(&new)?;
+static HELD: std::sync::Mutex<Vec<PathBuf>> = std::sync::Mutex::new(Vec::new());
+const HELD_DIR: &str = "held";
+const NEXT_FILE: &str = "next";
+
+fn held_now() -> std::sync::MutexGuard<'static, Vec<PathBuf>> {
+    HELD.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+fn waiting_mail(dir: &Path) -> std::io::Result<Vec<PathBuf>> {
+    match std::fs::read_dir(dir) {
+        Ok(rd) => Ok(rd.flatten().map(|e| e.path()).filter(|p| p.is_file() && p.extension().is_some_and(|x| x == "json")).collect()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(vec![]),
+        Err(e) => Err(e),
     }
-    for mail in &waiting {
-        std::fs::rename(mail, new.join(mail.file_name().unwrap_or_default()))?;
+}
+
+fn move_mail(from: &Path, to: &Path) -> std::io::Result<usize> {
+    let mail = waiting_mail(from)?;
+    if !mail.is_empty() {
+        std::fs::create_dir_all(to)?;
     }
-    Ok(waiting.len())
+    for m in &mail {
+        std::fs::rename(m, to.join(m.file_name().unwrap_or_default()))?;
+    }
+    Ok(mail.len())
+}
+
+pub fn hold_inbox(home: &Path, sid: &str) -> std::io::Result<usize> {
+    let dir = inbox_dir(home).join(sid);
+    let mut held = held_now();
+    if !held.contains(&dir) {
+        held.push(dir.clone());
+    }
+    move_mail(&dir, &dir.join(HELD_DIR))
+}
+
+pub fn release_inbox(home: &Path, sid: &str) {
+    let dir = inbox_dir(home).join(sid);
+    held_now().retain(|h| *h != dir);
+}
+
+pub fn mail_goes_to(home: &Path, sid: &str, next: Option<&str>) -> std::io::Result<()> {
+    let file = inbox_dir(home).join(sid).join(NEXT_FILE);
+    match next {
+        Some(next) => crate::settings::atomic::write(&file, next.as_bytes(), crate::settings::atomic::STATE).map_err(|e| std::io::Error::other(e.to_string())),
+        None => gone(&file),
+    }
+}
+
+fn gone(file: &Path) -> std::io::Result<()> {
+    match std::fs::remove_file(file) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e),
+        _ => Ok(()),
+    }
+}
+
+pub fn drop_mail(home: &Path, sid: &str, id: &str) -> std::io::Result<()> {
+    gone(&inbox_dir(home).join(sid).join(format!("{id}.json")))
+}
+
+pub fn settle_held(home: &Path, online: impl Fn(&str) -> bool) -> std::io::Result<usize> {
+    let Ok(rd) = std::fs::read_dir(inbox_dir(home)) else { return Ok(0) };
+    let held = held_now();
+    let mut moved = 0;
+    for dir in rd.flatten().map(|e| e.path()).filter(|d| d.join(HELD_DIR).is_dir() && !held.contains(d)) {
+        let own = dir.file_name().and_then(|n| n.to_str()).unwrap_or_default().to_string();
+        let next = std::fs::read_to_string(dir.join(NEXT_FILE)).ok().filter(|n| valid_sid(n));
+        let Some(to) = next.into_iter().chain([own]).find(|s| online(s)) else { continue };
+        moved += move_mail(&dir.join(HELD_DIR), &inbox_dir(home).join(to))?;
+        std::fs::remove_dir_all(dir.join(HELD_DIR))?;
+        gone(&dir.join(NEXT_FILE))?;
+    }
+    Ok(moved)
+}
+
+fn settle_online(home: &Path, now_ms: u64) {
+    static FAILED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    let online = |sid: &str| read_windows(&windows_dir(home), now_ms, crate::heartbeat::pid_alive).iter().any(|w| w.session_id.as_deref() == Some(sid));
+    let moved = settle_held(home, online);
+    let before = FAILED.swap(moved.is_err(), std::sync::atomic::Ordering::SeqCst);
+    match moved {
+        Ok(0) => {}
+        Ok(n) => elog!("[pi] 換班時先留著的 {n} 封信放回收件匣了"),
+        Err(e) if !before => elog!("[pi] 換班時先留著的信還搬不回收件匣，會一直再試：{e}"),
+        Err(_) => {}
+    }
 }
 
 pub fn cleanup(home: &Path, now_ms: u64, alive: impl Fn(u32) -> bool) -> usize {
@@ -264,6 +345,7 @@ impl Engine for PiEngine {
             let ws = tokio::task::spawn_blocking(move || {
                 let now = PiEngine::now();
                 cleanup(&home, now, crate::heartbeat::pid_alive);
+                settle_online(&home, now);
                 let ws = read_windows(&windows_dir(&home), now, crate::heartbeat::pid_alive);
                 #[cfg(all(feature = "gui", desktop))]
                 crate::bridge::usage_totals::pi::set_totals(usage_totals(&windows_dir(&home), &ws));

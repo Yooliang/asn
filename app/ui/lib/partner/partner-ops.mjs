@@ -1,3 +1,4 @@
+import { t } from '../i18n/t.mjs'
 import { NAME_RE, NAME_RULE_ERR } from '../mobile/mobile-launch.mjs'
 import { isProcessEntry, isRelayRoom } from '../roster/roster.mjs'
 import { closedReasonOf, modernPageNames } from './partner-launch-ui.mjs'
@@ -58,6 +59,7 @@ const ACP_WHY = {
   resume: '這個夥伴由 ASN 內建通道執行，不需要喚醒；要重新啟動請用「重開」',
 }
 export const PI_OPS = ['info', 'rename', 'model', 'handover', 'close']
+const lostArgsText = r => (r.dropped_args?.length ? t('partner.args_lost', { n: r.dropped_args.length }) : r.dropped_args === null && r.kept_terminal === true ? t('partner.args_unread') : '')
 const PI_WHY = { restart: REASON.restartOnlyAcp }
 const PI_PROVIDER_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,49}$/
 const isPiModel = s => isValidModelId(s) && !/[[\]]/.test(s)
@@ -463,7 +465,7 @@ function progressOf(row, { op = row?.op, sentAt = 0, now = Date.now() } = {}) {
       if (op === 'resume' && row.result?.fresh === true) v.text = '已喚醒。之前沒有對話紀錄，從頭開始。'
       if (op === 'model' && row.result?.saved === false) v.text = '已切換模型，但重開 ASN 後會回到原本的模型。'
       if (op === 'handover') { const l = handoverLog(row.result); if (l.length) v.log = l }
-      if (op === 'handover' && row.result?.engine === 'pi' && row.result.dropped_args?.length) v.text += `，有 ${row.result.dropped_args.length} 個啟動參數沒帶過去`
+      if (op === 'handover' && row.result?.engine === 'pi') v.text += lostArgsText(row.result)
       return v
     }
     case 'failed':

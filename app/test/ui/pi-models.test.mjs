@@ -96,3 +96,12 @@ test('接線（#351）：DeepSeek、MiniMax 以「只能經 pi」列進開新夥
   assert.ok(js.includes("partnerDlg.node === info.node"), '只在選這台時加')
   assert.ok(html.includes(':selected="partnerDlg.vendor ? partnerDlg.vendor === m.id : partnerDlg.profile === m.profileId"'))
 })
+
+test('MiniMax 中國版的登入也算 MiniMax：國際版列得到就用國際版，沒有才用中國版', () => {
+  const cn = { provider: 'minimax-cn', model: 'MiniMax-M2.7' }, world = { provider: 'minimax', model: 'MiniMax-M3.1' }
+  assert.deepEqual(piLaunchArgs('minimax', cn.model, [cn], { minimax: 'not_ready' }), cn)
+  assert.equal(piChoiceFor('minimax', [cn, world]).provider, 'minimax')
+  assert.ok(piOnlyVendorRows([cn]).some(v => v.id === 'minimax'))
+  const none = piChoiceFor('minimax', [], { minimax: 'not_ready' })
+  assert.deepEqual([none.ok, none.provider], [false, 'minimax'], '兩邊都沒登入，說的是平常那一家')
+})

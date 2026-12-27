@@ -39,7 +39,9 @@ pub fn plan(run_args: &[String], profile_args: &[String]) -> Reopen {
             continue;
         }
         let Some(flag) = CARRIED.iter().find(|f| **f == a) else {
-            note(&mut out.dropped, a);
+            if !profile_args.iter().any(|p| p == a) {
+                note(&mut out.dropped, a);
+            }
             continue;
         };
         match run_args.get(i) {
@@ -56,6 +58,19 @@ pub fn plan(run_args: &[String], profile_args: &[String]) -> Reopen {
             note(&mut out.dropped, flag);
         } else {
             out.keep.extend([flag.to_string(), value]);
+        }
+    }
+    out
+}
+
+pub fn without_session(args: &[String]) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut rest = args.iter().peekable();
+    while let Some(a) = rest.next() {
+        if !REPLACED.contains(&a.as_str()) {
+            out.push(a.clone());
+        } else if a.starts_with("--session") || a == "--fork" {
+            rest.next_if(|v| !v.starts_with('-'));
         }
     }
     out

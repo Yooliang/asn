@@ -21,13 +21,16 @@ export function cleanPiModels(list) {
   return out
 }
 
-/**
- * 某廠牌經 pi 的狀態。providers：後端 pi_providers 的回應 { [provider]: 'ready'|'not_ready'|'provider_not_found' }（沒查到的當未知）。
- * 回 { provider, ok, why, models: [...], defaultModel }
- */
+const OTHER_REGIONS = Object.freeze({ minimax: ['minimax-cn'] })
+
 export function piChoiceFor(vendorId, models, providers = {}) {
   const provider = VENDOR_PI_PROVIDER[vendorId] ?? ''
   if (!provider) return { provider: '', ok: false, why: vendorId === 'gemini' ? 'pi 已拿掉 Gemini 訂閱登入，不建議經 pi' : '這一家不能經 pi', models: [], defaultModel: '' }
+  const all = [provider, ...(OTHER_REGIONS[vendorId] ?? [])].map(p => choiceOf(p, models, providers))
+  return all.find(c => c.ok) ?? all[0]
+}
+
+function choiceOf(provider, models, providers) {
   const status = providers?.[provider]
   if (status === 'provider_not_found') return { provider, ok: false, why: `這版 pi 沒有 ${provider}`, models: [], defaultModel: '' }
   const mine = cleanPiModels(models).filter(m => m.provider === provider)

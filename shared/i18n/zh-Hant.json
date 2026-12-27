@@ -2,5 +2,7 @@
   "accounts.count_other": "{count} 個帳號",
   "chat.no_such_message": "群組裡還沒有第 {n} 則。",
   "common.cancel": "取消",
+  "partner.args_lost": "，有 {n} 個啟動參數沒帶過去",
+  "partner.args_unread": "，它原本的啟動參數讀不到，沒帶過去",
   "quota.key_locked": "系統金鑰圈鎖著，解鎖後再按一次「加入」。"
 }

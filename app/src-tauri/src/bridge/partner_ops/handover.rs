@@ -55,9 +55,9 @@ impl PartnerOps {
         self.handover_with(op, &ClaudeSide { ops: self, op, seen: RefCell::new(t) })
     }
 
-    pub(super) fn ask_in_window(&self, op: &Op, t: &switch::Target, path: &Path) -> Result<Option<String>, OpResult> {
+    pub(super) fn ask_in_window(&self, op: &Op, t: &switch::Target, path: &Path, tell: impl FnOnce(&str) -> Result<(), String>) -> Result<Option<String>, OpResult> {
         let label = clean(&t.name, PARTNER_NAME_MAX);
-        if let Err(e) = self.env.tell(&t.name, &ask_handoff_text(op.ask.who, op.ask.ctx_pct, op.ask.compactions, path)) {
+        if let Err(e) = tell(&ask_handoff_text(op.ask.who, op.ask.ctx_pct, op.ask.compactions, path)) {
             self.log.line(&format!("partner_op handover: cannot ask {label} to write handoff: {}", clean(&e, 120)));
             return Err(failed(handoff_wait::fail_text("沒能請它寫交接（訊息送不進那個視窗）")));
         }
@@ -155,7 +155,8 @@ impl HandoverSide for ClaudeSide<'_> {
     }
 
     fn ask(&self, path: &Path) -> Result<Option<String>, OpResult> {
-        self.ops.ask_in_window(self.op, &self.seen.borrow(), path)
+        let t = self.seen.borrow();
+        self.ops.ask_in_window(self.op, &t, path, |text| self.ops.env.tell(&t.name, text))
     }
 
     fn unchanged(&self) -> Result<(), String> {

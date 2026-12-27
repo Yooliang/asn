@@ -3,5 +3,7 @@
   "accounts.count_other": "{count} accounts",
   "chat.no_such_message": "Message {n} isn't in this group yet.",
   "common.cancel": "Cancel",
+  "partner.args_lost": ", {n} launch options were not carried over",
+  "partner.args_unread": ", its launch options could not be read and were not carried over",
   "quota.key_locked": "Your system keyring is locked. Unlock it, then press Add again."
 }

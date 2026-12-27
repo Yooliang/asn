@@ -233,7 +233,7 @@ impl OpsEnv for FakeEnv {
     }
     fn pi_agent_dir(&self) -> PathBuf {
         self.pi_home.join(".pi").join("agent")
-    } fn launch_pi_fresh(&self, config: &LaunchConfig, name: &str, _cwd: &str, sid: &str, first: &str) -> Result<u32, String> { pi_handover::open(self, config, name, sid, first) } fn pi_can_join(&self) -> Result<(), String> { pi_handover::joinable() }
+    } fn launch_pi_fresh(&self, config: &LaunchConfig, name: &crate::partner::id::DisplayName, _cwd: &str, sid: &str, first: &str) -> Result<u32, String> { pi_handover::open(self, config, name, sid, first) } fn pi_can_join(&self) -> Result<(), String> { pi_handover::joinable() }
     fn launch_pi_session(&self, config: &LaunchConfig, name: &str, cwd: &str, session_file: &str) -> Result<u32, String> { pi_takeover_4975::record(config);
         if self.pi_launch_fail.load(Ordering::SeqCst) {
             return Err("開不起來".into());

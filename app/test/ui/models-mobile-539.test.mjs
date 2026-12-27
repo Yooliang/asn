@@ -104,7 +104,7 @@ test('手機「⋯」實際項目：永遠用不到的不列，暫時不能用�
   const pi = F({ engine: 'pi' }), piOff = F({ engine: 'pi', status: 'offline' })
   const piRows = phoneOpsRows(manageItems(pi, OPS), pi)
   assert.deepEqual(keys(piRows), ['model', 'info', 'rename', 'handover', 'close', 'archive'])
-  assert.equal(piRows.find(i => i.key === 'info').ok, false)
+  assert.equal(piRows.find(i => i.key === 'info').ok, true)
   assert.equal(keys(phoneOpsRows(manageItems(piOff, OPS), piOff))[0], 'resume')
   const cloud = F({ engine: 'grok-cloud', kind: 'grok' })
   assert.deepEqual(keys(phoneOpsRows(manageItems(cloud, OPS), cloud)), ['archive'])

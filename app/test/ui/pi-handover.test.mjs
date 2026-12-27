@@ -27,5 +27,7 @@ test('pi 換班的結果：沒帶過去的參數有幾個講得出來，沒有�
   const base = { engine: 'pi', model: 'minimax/MiniMax-M3.1', model_basis: 'record', handoff_path: '/h/a.md', handoff_done: true }
   assert.equal(done({ ...base, dropped_args: ['--thinking', '--api-key'] }).text, '已換班，新視窗接手了，有 2 個啟動參數沒帶過去')
   assert.equal(done({ ...base, dropped_args: [] }).text, '已換班，新視窗接手了')
+  assert.equal(done({ ...base, dropped_args: null, kept_terminal: true }).text, '已換班，新視窗接手了，它原本的啟動參數讀不到，沒帶過去')
+  assert.equal(done({ ...base, dropped_args: null, kept_terminal: false }).text, '已換班，新視窗接手了')
   assert.ok(done(base).log.some(l => l.includes('minimax/MiniMax-M3.1')))
 })
