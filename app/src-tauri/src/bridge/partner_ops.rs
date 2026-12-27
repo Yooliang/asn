@@ -670,6 +670,7 @@ mod inherit;
 mod launch_inherit;
 mod restart_left;
 mod slash_wait;
+mod worker_slash;
 pub(crate) mod chat_note;
 
 #[cfg(test)]
