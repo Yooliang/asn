@@ -43,7 +43,7 @@ after(() => { globalThis.setTimeout = later; globalThis.clearTimeout = cancel })
 const due = () => waits.filter(w => w.on)
 const quarter = async () => { for (const w of due()) { w.on = false; w.f() } await settle() }
 const settle = async () => { for (let i = 0; i < 12; i++) await new Promise(r => later(r)) }
-const row = name => [...doc.querySelectorAll('.asn-row')].find(r => r.querySelector('.asn-row-label')?.textContent === name)
+const row = label => [...doc.querySelectorAll('.asn-row')].find(r => r.querySelector('.asn-row-label')?.textContent === label)
 const on = name => row(name)?.querySelector('.asn-toggle').getAttribute('aria-checked')
 const press = name => row(name).querySelector('.asn-toggle').dispatchEvent(new win.Event('click', { bubbles: true }))
 const why = name => row(name).querySelector('.asn-status.k-fail')?.textContent ?? ''
