@@ -20,10 +20,6 @@
     "pick-model": {
       "status": "done"
     },
-    "folder-limit": {
-      "status": "na",
-      "why": "pi 沒有先問再做這種設定，ASN 也沒有替它設資料夾限制；寫得到哪裡看電腦帳號的權限"
-    },
     "mail-in": {
       "status": "done"
     },

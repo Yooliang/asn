@@ -32,10 +32,6 @@
         "pick-model": {
           "status": "done"
         },
-        "folder-limit": {
-          "status": "na",
-          "why": "由程式自己的設定決定，ASN 不另外補"
-        },
         "mail-in": {
           "status": "done"
         },
