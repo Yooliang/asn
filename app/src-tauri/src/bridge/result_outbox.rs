@@ -1,8 +1,8 @@
 use super::core::BridgeLog;
 use crate::heartbeat::now_ms;
+use crate::key_tables::RequestIdSet;
 use crate::relay::Relay;
 use serde_json::Value;
-use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -40,7 +40,7 @@ pub(crate) struct ResultOutbox {
     relay: Arc<Relay>,
     log: Arc<BridgeLog>,
     file: Option<PathBuf>,
-    sending: Mutex<HashSet<String>>,
+    sending: Mutex<RequestIdSet>,
     round: tokio::sync::Mutex<()>,
     again: AtomicBool,
     again_ms: &'static [u64],
@@ -139,7 +139,7 @@ impl ResultOutbox {
         sent
     }
 
-    fn sending(&self) -> std::sync::MutexGuard<'_, HashSet<String>> {
+    fn sending(&self) -> std::sync::MutexGuard<'_, RequestIdSet> {
         self.sending.lock().unwrap_or_else(|e| e.into_inner())
     }
 

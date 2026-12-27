@@ -68,7 +68,7 @@ export async function runPartnerOp(api, friend, op, input, { onUpdate = () => {}
     }
     if (op === 'close' && v.done && !REPORTED.includes(row?.status)) {
       const result = await closedOnRoster(friend)
-      if (result) { console.info('[ASN] 沒收到關閉的回報，名單上已經關了', rawText(row?.status ?? '沒有查到')); v = opProgressView({ status: 'ok', result }, { op }) }
+      if (result) { console.info('[ASN] close: no report, roster says closed', row?.status ?? 'none'); v = opProgressView({ status: 'ok', result }, { op }) }
     }
     if (op === 'info' && row?.status === 'ok') { v.rows = infoRows(row.result, friend); v.result = row.result }
     if (v.done && v.phase !== 'done') console.info('[ASN] 夥伴操作失敗', op, v.phase, rawText(row?.detail ?? row?.status ?? '等太久沒有結果'), poll.fails ? `最後一次查詢失敗：${poll.why}` : '')
