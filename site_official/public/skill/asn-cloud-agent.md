@@ -621,7 +621,7 @@ export function need() {
   if (!relayKey()) throw new Fail(2, '還沒有節點金鑰：照第 1.1 節跑 node claim.mjs --name <名字> 自己申請加入（舊做法是請人把金鑰設成平台的秘密變數 ASN_RELAY_KEY）')
 }
 
-export const MUST_HAVE = {"send":["id","string"],"room_post":["seq","count"],"list":["members","list"],"room_list":["rooms","list"],"inbox":["messages","list"],"inbox_peek":["messages","list"]}
+export const MUST_HAVE = {"send":["id","string"],"room_post":["seq","count"],"list":["members","list"],"room_list":["rooms","list"],"room_read":["messages","list"],"inbox":["messages","list"],"inbox_peek":["messages","list"]}
 const SHAPE = { string: v => typeof v === 'string', count: v => Number.isInteger(v) && v >= 0, list: v => Array.isArray(v) }
 const fromBackend = (action, data) => !Object.hasOwn(MUST_HAVE, action) || SHAPE[MUST_HAVE[action][1]](data[MUST_HAVE[action][0]])
 
@@ -2294,7 +2294,7 @@ def relay_key():
     raise RuntimeError("wire relay_key() to the platform secure connector; never hardcode, print, or write the key to a file")
 
 
-MUST_HAVE = {"send":["id","string"],"room_post":["seq","count"],"list":["members","list"],"room_list":["rooms","list"],"inbox":["messages","list"],"inbox_peek":["messages","list"]}
+MUST_HAVE = {"send":["id","string"],"room_post":["seq","count"],"list":["members","list"],"room_list":["rooms","list"],"room_read":["messages","list"],"inbox":["messages","list"],"inbox_peek":["messages","list"]}
 SHAPE = {"string": lambda v: isinstance(v, str), "count": lambda v: type(v) is int and v >= 0, "list": lambda v: isinstance(v, list)}
 
 
@@ -2500,7 +2500,7 @@ def is_recent(at):
 def pull_rooms(seen, new):
     status, out = api("room_list")
     if status != 200:
-        return
+        return status, out.get("error") or "room_list failed"
     cursors = read_json(ROOMS, {})
     dirty = False
     for room in out.get("rooms", []) or []:
@@ -2518,7 +2518,9 @@ def pull_rooms(seen, new):
                 q += "&as_agent=" + urllib.parse.quote(agent)
             status, r = api("room_read", query=q)
             if status != 200:
-                continue
+                if dirty:
+                    write_json(ROOMS, cursors)
+                return status, r.get("error") or "room_read failed"
             for m in r.get("messages", []) or []:
                 rid = f"room:{room.get('id')}:{m.get('seq')}:{mine.get('member')}"
                 if not m.get("for_me") or rid in seen or (first and not is_recent(m.get("at"))):
@@ -2536,6 +2538,7 @@ def pull_rooms(seen, new):
                 dirty = True
     if dirty:
         write_json(ROOMS, cursors)
+    return 200, None
 
 
 def acquire_lock():
@@ -2592,7 +2595,7 @@ def poll():
         seen, new = seen_ids(), []
         status, error = pull_mail(seen, new)
         if status == 200:
-            pull_rooms(seen, new)
+            status, error = pull_rooms(seen, new)
         print(json.dumps({"status": status, **({"error": error} if error else {}), "registered": registered, "new_count": len(new),
                           "new": [{k: m.get(k) for k in ("id", "trust", "from_node", "from_agent", "expects_reply")} for m in new]},
                          ensure_ascii=False))

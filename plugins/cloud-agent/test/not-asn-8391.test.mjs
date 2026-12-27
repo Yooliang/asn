@@ -52,3 +52,18 @@ test('#8391 後台照常回時兩邊照舊：空群組、空收件匣都是成�
     assert.equal(JSON.parse(poll.stdout.trim().split('\n').at(-1)).status, 200)
   })
 })
+
+test('#8394 後台被擋下時 room.mjs read 與 poll.py 讀群組說沒有成功，不當成沒有新訊息；照常回空訊息是成功', async () => {
+  await world(action => action === 'room_list' ? { rooms: [{ id: 'g1', mine: [{ member: 'n~小真' }] }] } : action === 'inbox' ? { messages: [] } : action === 'room_read' ? { blocked: true } : {}, async (d, env) => {
+    const read = await runNode([path.join(d, 'room.mjs'), 'read', '--room', 'g1'], env)
+    assert.notEqual(read.status, 0, read.stdout + read.stderr)
+    assert.match(read.stderr, /room_read 收到的不是 ASN 的回應/)
+    const poll = await runPython([path.join(d, 'poll.py')], env)
+    assert.equal(poll.status, 4, poll.stdout + poll.stderr)
+    assert.equal(JSON.parse(poll.stdout.trim().split('\n').at(-1)).error, 'non_asn_response')
+  })
+  await world(action => ({ room_list: { rooms: [{ id: 'g1', mine: [{ member: 'n~小真' }] }] }, room_read: { messages: [], last_seq: 0 }, inbox: { messages: [] } })[action] ?? {}, async (d, env) => {
+    const read = await runNode([path.join(d, 'room.mjs'), 'read', '--room', 'g1'], env)
+    assert.equal(read.status, 0, read.stdout + read.stderr)
+  })
+})

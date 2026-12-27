@@ -107,7 +107,7 @@ export function createBackend({ base, session, fetchFn = (...a) => globalThis.fe
       throw new Error(`no ${MUST_HAVE[action][0]}`)
     } catch (e) {
       log('[ASN]', `網頁後台 ${action} 的回應不是 ASN 的回應：${e instanceof SyntaxError ? 'not JSON' : e.message}`)
-      throw new Error(`${CONNECT_FAILED}：收到的不是 ASN 的回應`)
+      throw Object.assign(new Error(`${CONNECT_FAILED}：收到的不是 ASN 的回應${action === 'send' ? '。這封信不確定有沒有寄出，先問對方有沒有收到再重寄' : ''}`), { lost: action === 'send' })
     }
   }
   return {
