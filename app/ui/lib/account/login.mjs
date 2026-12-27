@@ -1,5 +1,5 @@
-import { t } from '../i18n/t.mjs'
-
+// 登入畫面與設定頁「帳號登入」區塊的純邏輯（node 與瀏覽器都能跑，不碰 Tauri）。
+// 權杖與金鑰都在 Rust 端；這裡只處理「現在是什麼狀態、要顯示什麼字」。
 export const PROVIDERS = [
   { key: 'google', label: '用 Google 登入', name: 'Google' },
   { key: 'github', label: '用 GitHub 登入', name: 'GitHub' },
@@ -33,27 +33,6 @@ export function errorText(e) {
   const s = String(e?.message ?? e ?? '').trim()
   return s || '登入沒有完成，請再試一次'
 }
-
-const DEVICE_NAME = {
-  browser: () => t('device.this_browser'),
-  computer: () => t('device.this_computer'),
-  phone: () => t('device.this_phone'),
-}
-const TAKE_CONFIRM = {
-  browser: () => t('login.other_confirm_browser'),
-  computer: () => t('login.other_confirm_computer'),
-  phone: () => t('login.other_confirm_phone'),
-}
-export const deviceName = device => DEVICE_NAME[device]()
-export const otherAccountText = device => ({
-  get title() { return t('login.other_title', { device: deviceName(device) }) },
-  get sub() { return t('login.other_sub', { device: deviceName(device) }) },
-  get back() { return t('login.other_back') },
-  get take() { return t('login.other_take', { device: deviceName(device) }) },
-  get confirm() { return TAKE_CONFIRM[device]() },
-  get yes() { return t('login.other_yes') },
-  get no() { return t('login.other_no') },
-})
 
 export const canStart = phase => phase === 'idle' || phase === 'error'
 
