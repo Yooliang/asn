@@ -1,0 +1,19 @@
+{
+ "name": "@minimax-ai/code",
+ "version": "0.9.2",
+ "_id": "@minimax-ai/code@0.9.2",
+ "bin": {
+  "mcode": "cli.js",
+  "mcode-tools": "mcode-tools.js"
+ },
+ "engines": {
+  "node": ">=22.19 <23 || >=24 <27"
+ },
+ "license": "MIT",
+ "dist": {
+  "shasum": "103d23750b1f5f11614e157b6d71e9a66a82710e",
+  "tarball": "https://registry.npmjs.org/@minimax-ai/code/-/code-0.9.2.tgz",
+  "fileCount": 828,
+  "integrity": "sha512-+dzAssHGD1a425Tp01BcrjjBrxN6mko5agXBIVaOrBBhqtkt18iCd45uncJkmUddvMYHWnpLJR/iPoBkCm5YIA=="
+ }
+}

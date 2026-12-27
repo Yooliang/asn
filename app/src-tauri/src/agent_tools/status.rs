@@ -113,12 +113,13 @@ fn latest_from_vendor(id: &str, fetch: &dyn Fetch) -> Option<Result<String, Stri
         "agy" => Some(agy_install::latest_version(fetch)),
         "pi" => Some(pi_version::latest_version(fetch)),
         "dsh" => Some(preview::dsh_latest(fetch)),
+        "mcode" => Some(crate::agent_setup::npm_latest::latest_version(fetch, "@minimax-ai/code", crate::agent_setup::verified_install::valid_version)),
         _ => None,
     }
 }
 
 pub fn latest_for(cache: &LatestCache, id: &str, now: Instant, force: bool, fetch: &dyn Fetch) -> Option<String> {
-    if !matches!(id, "claude" | "codex" | "agy" | "pi" | "dsh") {
+    if !matches!(id, "claude" | "codex" | "agy" | "pi" | "dsh" | "mcode") {
         return None;
     }
     cache.get(id, now, force, || latest_from_vendor(id, fetch).unwrap_or_else(|| Err("沒有官方來源".into())))

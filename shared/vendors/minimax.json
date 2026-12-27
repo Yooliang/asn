@@ -6,8 +6,7 @@
       "note": "在 Linux 接過真的 mcode 0.9.2，模型是假的。真的 MiniMax 帳號、Windows、Mac 都沒有試過。",
       "items": {
         "detect": {
-          "status": "partial",
-          "why": "認得到有沒有裝、有沒有登入；查不到最新版"
+          "status": "done"
         },
         "install": {
           "status": "todo",
