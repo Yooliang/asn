@@ -197,10 +197,10 @@ test('#8491 別人拿這台電腦的代號來按：不會把這台還在等的�
   assert.deepEqual((await s.rows('select status from relay.launches union all select status from relay.partner_ops')).map(r => r.status), ['pending', 'pending'])
 })
 
-test('#8491 同一個編號拿去開別的名字、做別的動作：退回，不會悄悄回原本那筆', { skip }, async () => {
-  const s = await boot()
+test('#8491 同一個編號拿去開在別台、做別的動作：退回，不會悄悄回原本那筆', { skip }, async () => {
+  const s = await boot(`update relay.nodes set launcher = '${LAUNCHER}' where id = 'phone1';`)
   await raw(s, { ...WANT, client_id: KEY })
-  assert.equal((await raw(s, { ...WANT, name: '別人', client_id: KEY }))[1].error, 'bad_request')
+  assert.equal((await raw(s, { ...WANT, node: 'phone1', client_id: KEY }))[1].error, 'bad_request')
   const op = { action: 'partner_op' }
   await raw(s, { node: 'pc1', op: 'close', partner_id: PID, client_id: KEY }, op)
   assert.equal((await raw(s, { node: 'pc1', op: 'handover', partner_id: PID, client_id: KEY }, op))[1].error, 'bad_request')

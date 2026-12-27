@@ -36,7 +36,7 @@ begin
       where tenant_id = v_t and client_id = p_client_id and status = 'failed' and taken_at is null;
     select * into v_old from relay.launches where tenant_id = v_t and client_id = p_client_id;
     if found then
-      if v_old.node is distinct from p_node or v_old.name is distinct from p_name then
+      if v_old.node is distinct from p_node then
         return jsonb_build_object('error', 'bad_request');
       end if;
       return jsonb_build_object('id', v_old.id, 'bell_topic', (select bell_topic from relay.nodes where id = v_old.node))
