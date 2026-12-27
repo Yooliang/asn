@@ -9,7 +9,7 @@ const GIVE_UP_MS: u64 = 3_600_000;
 pub(super) struct NoPluginNotice {
     since: Option<u64>,
     told: bool,
-    retry_at: u64,
+    pub(super) retry_at: u64,
 }
 
 impl Core {
@@ -23,7 +23,7 @@ impl Core {
     }
 
     pub async fn no_plugin_notice_tick(&mut self, now: u64) {
-        if self.cfg.respond.is_some() {
+        if self.cfg.respond.is_some() || !self.cfg.report_asn_window {
             return;
         }
         if !self.window_without_plugin() {

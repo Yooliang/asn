@@ -2,9 +2,11 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { createGroupFlow } from '../../ui/lib/rooms/group-flow.mjs'
-import { createGroupApi, groupErrorText } from '../../ui/lib/rooms/groups.mjs'
-import { CARD_GRANT_NOTE, CARDS_FOR_YOUR_AI, CARDS_LOAD_FAILED, CARDS_WEB_UNAVAILABLE, grantProblem, memberCards, withAiLabels } from '../../ui/lib/rooms/member-cards.mjs'
-import { FORBIDDEN_CODE, FORBIDDEN_TEXT } from '../../ui/lib/web/web-backend.mjs'
+import { createGroupApi, groupErrorText, INVITE_CARDS_REFUSED } from '../../ui/lib/rooms/groups.mjs'
+import { CARD_GRANT_NOTE, CARDS_FOR_YOUR_AI, CARDS_LOAD_FAILED, grantProblem, memberCards, withAiLabels } from '../../ui/lib/rooms/member-cards.mjs'
+import { FORBIDDEN_CODE, FORBIDDEN_TEXT, createBackend } from '../../ui/lib/web/web-backend.mjs'
+import { createWebHost } from '../../ui/lib/web/web-host.mjs'
+import { createWebSession } from '../../ui/lib/web/web-session.mjs'
 import { mountComponent } from '../helpers/render.mjs'
 
 let GroupSheet
@@ -31,10 +33,10 @@ const NOTES = { notes: [{ key: KEY, name: '王小姐', perm: null, ai_note: '這
   { ai: 'H~報表', name: '報表', partner_id: PID2, ask: 10, exec: 3 },
 ] }] }
 
-function mountSheet({ notes = () => NOTES, grant = () => ({ remaining: 7 }), rooms = { g1: ROOM } } = {}) {
+function mountSheet({ notes = () => NOTES, grant = () => ({ remaining: 7 }), rooms = { g1: ROOM }, invoke = null } = {}) {
   let flow
   const calls = []
-  const invoke = async (cmd, args) => {
+  const fake = async (cmd, args) => {
     calls.push(args)
     if (args.action === 'group_note_list') return notes(args.body)
     if (args.action === 'group_card_grant') return grant(args.body)
@@ -42,7 +44,7 @@ function mountSheet({ notes = () => NOTES, grant = () => ({ remaining: 7 }), roo
   }
   const m = mountComponent(GroupSheet, Vue => {
     flow = createGroupFlow({
-      api: createGroupApi(invoke), copy: async () => {}, openRoom() {}, refreshRooms: async () => {},
+      api: createGroupApi(invoke ?? fake), copy: async () => {}, openRoom() {}, refreshRooms: async () => {},
       getFriends: () => [], getRoom: id => rooms[id], logOf: () => [], reactive: Vue.reactive,
     })
     return { flow }
@@ -54,6 +56,12 @@ function mountSheet({ notes = () => NOTES, grant = () => ({ remaining: 7 }), roo
   const click = async el => { el.click(); await settle() }
   const set = async (sel, v) => { const el = find(sel); el.value = v; el.dispatchEvent(new m.window.Event('input')); await settle() }
   return { m, flow, calls, find, findAll, text, settle, click, set }
+}
+
+const sentGrant = s => {
+  const { client_id: id, ...body } = s.calls.find(c => c.action === 'group_card_grant')?.body ?? {}
+  assert.match(String(id), /^[0-9a-f-]{36}$/)
+  return body
 }
 
 test('#5904 前端不另存卡片上限：上限只在後台 card_quota.ts，畫面不照抄', () => {
@@ -112,7 +120,7 @@ test('#5904 別人邀進群的人（#6060 後台多回 invited_by_me: false、�
     assert.equal(s.text(s.find('.gs-fs legend')), '幫林經理補財務的卡')
     await s.set('.gs-fs .gs-num', '5')
     await s.click(s.findAll('.gs-fs button').at(-1))
-    assert.deepEqual(s.calls.find(c => c.action === 'group_card_grant')?.body, { room: 'g1', member: OTHER, ai: PID, kind: 'ask', count: 5, set: false })
+    assert.deepEqual(sentGrant(s), { room: 'g1', member: OTHER, ai: PID, kind: 'ask', count: 5, set: false })
   } finally { s.m.unmount() }
 })
 
@@ -128,7 +136,7 @@ test('#5904 補卡：用成員清單那把鍵與夥伴編號送出，成功後�
     const submit = s.findAll('.gs-fs button').at(-1)
     assert.equal(submit.disabled, false)
     await s.click(submit)
-    assert.deepEqual(s.calls.find(c => c.action === 'group_card_grant')?.body, { room: 'g1', member: KEY, ai: PID2, kind: 'exec', count: 2, set: false })
+    assert.deepEqual(sentGrant(s), { room: 'g1', member: KEY, ai: PID2, kind: 'exec', count: 2, set: false })
     assert.ok(!s.find('.gs-fs'), '送出後補卡框收起來')
     assert.ok(s.findAll('.asn-note').some(n => s.text(n) === '王小姐對報表的執行卡現在有7張。'))
     assert.equal(s.calls.filter(c => c.action === 'group_note_list').length, 2, '補完重讀張數')
@@ -150,7 +158,7 @@ test('#5904 補卡：改成 0 張也能送；張數不對時按鈕變灰並說�
     assert.equal(submit().disabled, false)
     assert.ok(!s.find('.gs-fs .asn-why'))
     await s.click(submit())
-    assert.deepEqual(s.calls.find(c => c.action === 'group_card_grant')?.body, { room: 'g1', member: KEY, ai: PID, kind: 'ask', count: 0, set: true })
+    assert.deepEqual(sentGrant(s), { room: 'g1', member: KEY, ai: PID, kind: 'ask', count: 0, set: true })
   } finally { s.m.unmount() }
 })
 
@@ -164,6 +172,53 @@ test('#5904 補卡失敗：對話框底部講白話，輸入的留著可以再�
     await s.click(s.findAll('.gs-fs button').at(-1))
     assert.equal(s.text(s.find('.gs-status')), groupErrorText('cards_over_max').replace(/\s+/g, ''))
     assert.equal(s.find('.gs-fs .gs-num').value, '5')
+  } finally { s.m.unmount() }
+})
+
+test('#5904 補卡填太大，後台回 bad_request、電腦端回張數不對：說張數要改小，不叫人更新 ASN；填的留著', async () => {
+  for (const [mode, why] of [[0, 'HTTP 400 bad_request'], [1, 'HTTP 400 bad_request'], [0, '張數不對']]) {
+    const s = mountSheet({ grant: () => { throw new Error(why) } })
+    try {
+      s.flow.openManage('g1')
+      await s.settle()
+      await s.click(s.findAll('.gs-cardrow button')[0])
+      await s.click(s.findAll('.gs-fs input[type=radio]')[2 + mode])
+      await s.set('.gs-fs .gs-num', '120')
+      await s.click(s.findAll('.gs-fs button').at(-1))
+      assert.equal(s.calls.filter(c => c.action === 'group_card_grant').length, 1)
+      assert.equal(s.text(s.find('.gs-status')), INVITE_CARDS_REFUSED.replace(/\s+/g, ''))
+      assert.equal(s.find('.gs-fs .gs-num').value, '120')
+    } finally { s.m.unmount() }
+  }
+})
+
+test('#5904 張數不對時在輸入框按 Enter 也不送', async () => {
+  const s = mountSheet()
+  try {
+    s.flow.openManage('g1')
+    await s.settle()
+    await s.click(s.findAll('.gs-cardrow button')[0])
+    const enter = async () => { s.find('.gs-fs .gs-num').dispatchEvent(new s.m.window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); await s.settle() }
+    const sent = () => s.calls.filter(c => c.action === 'group_card_grant').length
+    for (const v of ['', '0', '-1', '1.5']) { await s.set('.gs-fs .gs-num', v); await enter(); assert.equal(sent(), 0, v) }
+    await s.set('.gs-fs .gs-num', '3')
+    await enter()
+    assert.equal(sent(), 1)
+  } finally { s.m.unmount() }
+})
+
+test('#5904 成員與設定開著時成員有增減：重讀張數', async () => {
+  const rooms = { g1: ROOM }
+  const s = mountSheet({ rooms })
+  try {
+    s.flow.openManage('g1')
+    await s.settle()
+    const reads = () => s.calls.filter(c => c.action === 'group_note_list').length
+    assert.equal(reads(), 1)
+    rooms.g1 = { ...ROOM, members: ROOM.members.filter(m => m.key !== OTHER) }
+    await s.flow.addAi('H~財務')
+    await s.settle()
+    assert.equal(reads(), 2)
   } finally { s.m.unmount() }
 })
 
@@ -239,7 +294,39 @@ test('#5904 補卡送出中換了群組：結果不寫進別的群組', async ()
   } finally { s.m.unmount() }
 })
 
-test('#5904 網頁版不能讀張數：照實說請在電腦或手機打開，不叫人晚點再試', async () => {
+test('#6768 網頁版讀得到張數、也能補卡：走網頁主機送到後台，不再說網頁版看不到', async () => {
+  const sent = []
+  const fetchFn = async (url, init = {}) => {
+    const action = new URL(url).searchParams.get('action')
+    sent.push([action, JSON.parse(init.body ?? 'null')])
+    const json = action === 'group_note_list' ? NOTES : action === 'group_card_grant' ? { remaining: 7 } : {}
+    return { ok: true, status: 200, headers: { get: () => 'application/json' }, json: async () => json, text: async () => JSON.stringify(json) }
+  }
+  const memory = new Map()
+  const storage = { getItem: k => memory.get(k) ?? null, setItem: (k, v) => { memory.set(k, String(v)) }, removeItem: k => { memory.delete(k) } }
+  const session = createWebSession({ storage })
+  session.setToken('header.payload.signature')
+  const base = 'https://relay.example.test'
+  const host = createWebHost({ storage, base, fetchFn, backend: createBackend({ base, session, fetchFn, log() {} }) })
+  const s = mountSheet({ invoke: (cmd, args) => host.invoke(cmd, args) })
+  const settle = async () => { for (let i = 0; i < 10; i++) { await new Promise(r => setTimeout(r, 0)); await s.settle() } }
+  try {
+    s.flow.openManage('g1')
+    await settle()
+    assert.deepEqual(s.findAll('.gs-members li.gs-cardrow').map(s.text), [CARDS_FOR_YOUR_AI.replace(/\s+/g, ''), '財務：詢問2張、執行0張補卡', '報表：詢問10張、執行3張補卡'])
+    assert.doesNotMatch(s.findAll('.asn-note').map(s.text).join(''), /網頁版/)
+    await s.click(s.findAll('.gs-cardrow button')[0])
+    await s.set('.gs-fs .gs-num', '5')
+    await s.click(s.findAll('.gs-fs button').at(-1))
+    await settle()
+    const { client_id: id, ...body } = sent.find(([a]) => a === 'group_card_grant')?.[1] ?? {}
+    assert.deepEqual(body, { room: 'g1', member: KEY, ai: PID, kind: 'ask', count: 5, set: false })
+    assert.match(id, /^[0-9a-f-]{36}$/, '網頁版補卡也帶單號，重送不會補兩次')
+    assert.ok(s.findAll('.asn-note').some(n => s.text(n) === '王小姐對財務的詢問卡現在有7張。'))
+  } finally { s.m.unmount() }
+})
+
+test('#6768 讀不到張數一律說晚點再打開：後台回沒有權限也一樣，不叫人換到電腦或手機', async () => {
   const s = mountSheet({ notes: () => { throw Object.assign(new Error(FORBIDDEN_TEXT), { code: FORBIDDEN_CODE }) } })
   const info = console.info
   console.info = () => {}
@@ -247,6 +334,6 @@ test('#5904 網頁版不能讀張數：照實說請在電腦或手機打開，�
     s.flow.openManage('g1')
     await s.settle()
     assert.equal(s.findAll('.gs-cardrow').length, 0)
-    assert.ok(s.findAll('.asn-note').some(n => s.text(n) === CARDS_WEB_UNAVAILABLE.replace(/\s+/g, '')))
+    assert.ok(s.findAll('.asn-note').some(n => s.text(n) === CARDS_LOAD_FAILED.replace(/\s+/g, '')))
   } finally { console.info = info; s.m.unmount() }
 })

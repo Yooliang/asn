@@ -340,16 +340,16 @@ mod tests {
         let result = (|| -> Result<(), String> {
             let w = found.clone().ok_or("30 秒內沒登記上名單（pi 擴充沒載入？）")?;
             println!("登記上名單：pi pid={} 模型={:?}", w.pid, w.model);
-            let id = svc.list().into_iter().find(|t| t.pid == gui).map(|t| t.id).ok_or("對照表裡沒有")?;
+            let id = svc.partner_term_id(name)?;
             let sock = crate::launch::wezterm::sock_path(&home, gui);
             let cli = std::path::PathBuf::from(std::env::var("ASN_WEZTERM_DIR").unwrap()).join("wezterm.exe");
             let esc = std::process::Command::new(&cli).no_window().env("WEZTERM_UNIX_SOCKET", &sock).args(["cli", "--no-auto-start", "get-text", "--escapes"]).output().map_err(|e| e.to_string())?;
             let colored = String::from_utf8_lossy(&esc.stdout).contains("\u{1b}[");
             println!("畫面有顏色（ANSI 色碼）：{colored}");
-            let before = svc.read(&id, 30)?;
-            svc.confirm_send(&id, "/", false)?;
+            let before = svc.view_text(&id)?;
+            svc.view_input(&id, "/", false)?;
             std::thread::sleep(std::time::Duration::from_millis(1500));
-            let after = svc.read(&id, 30)?;
+            let after = svc.view_text(&id)?;
             println!("送「/」之後畫面有變（按鍵送得進去）：{}", before != after);
             let (owner, cw) = find_for(w.pid, &Os { own: svc.own_gui_pids() })?;
             println!("切換目標：GUI {owner}（{}）", if owner == gui { "就是剛開的那個" } else { "不對！" });

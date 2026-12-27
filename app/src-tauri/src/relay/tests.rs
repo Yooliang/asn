@@ -88,8 +88,7 @@ async fn 送到後台才失敗的不在這裡重試_只送一次() {
     assert_eq!(hits.load(Ordering::SeqCst), 1);
 }
 
-/// 假後端：第一個連線收完請求就掐斷（請求已送達、回應讀失敗），之後的連線回 200 {"id":"m1"}；回傳每個連線收到的請求原文
-fn flaky_server(first_status: Option<u16>) -> (u16, std::sync::Arc<Mutex<Vec<String>>>) {
+pub(super) fn flaky_server(first_status: Option<u16>) -> (u16, std::sync::Arc<Mutex<Vec<String>>>) {
     let seen = std::sync::Arc::new(Mutex::new(Vec::<String>::new()));
     let s2 = seen.clone();
     let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
@@ -111,11 +110,11 @@ fn flaky_server(first_status: Option<u16>) -> (u16, std::sync::Arc<Mutex<Vec<Str
     });
     (port, seen)
 }
-fn client_id_of(req: &str) -> Option<String> {
+pub(super) fn client_id_of(req: &str) -> Option<String> {
     let i = req.find("\"client_id\":\"")? + 13;
     Some(req[i..i + 36].to_string())
 }
-static FAST_RETRY: [u64; 3] = [10, 10, 10];
+pub(super) static FAST_RETRY: [u64; 3] = [10, 10, 10];
 
 #[tokio::test]
 async fn 寄信_回應讀失敗_沿用同一個client_id重試_收到第一次的結果() {
@@ -147,12 +146,11 @@ async fn 呼叫端自己帶了client_id就沿用_不同次寄信用不同的id()
     let mine = "11111111-2222-4333-8444-555555555555";
     r.api("send", Some(json!({"to_node": "x", "body": "y", "client_id": mine}))).await.unwrap();
     assert!(seen.lock().unwrap().iter().all(|q| client_id_of(q).as_deref() == Some(mine)));
-    let (b1, _) = with_client_id("send", Some(json!({"body": "y"})));
-    let (b2, _) = with_client_id("send", Some(json!({"body": "y"})));
+    let (b1, _) = with_client_id("send", Some(json!({"body": "y"})), false);
+    let (b2, _) = with_client_id("send", Some(json!({"body": "y"})), false);
     assert_ne!(b1.unwrap()["client_id"], b2.unwrap()["client_id"]);
 }
 
-/// 假後端：每個連線都宣告 content-length 11 卻只送 4 個位元組就斷線（回應讀到一半斷了），記下連線數
 fn truncating_server() -> (u16, std::sync::Arc<std::sync::atomic::AtomicUsize>) {
     let hits = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
     let h2 = hits.clone();
@@ -215,8 +213,8 @@ async fn 其他動作_回應讀失敗不重試_也不帶client_id() {
     let g = seen.lock().unwrap();
     assert_eq!(g.len(), 1, "ack 不是寄信，維持原行為不重試");
     assert!(!g[0].contains("client_id"));
-    assert_eq!(with_client_id("ack", Some(json!({"ids": []}))), (Some(json!({"ids": []})), false));
-    assert_eq!(with_client_id("send", None), (None, false));
+    assert_eq!(with_client_id("ack", Some(json!({"ids": []})), true), (Some(json!({"ids": []})), false));
+    assert_eq!(with_client_id("send", None, false), (None, false));
 }
 
 #[tokio::test]
@@ -441,13 +439,13 @@ fn 管理視窗_請求只留該動作的欄位_格式擋在前面() {
 b", "op": "close" }),
         json!({ "node": "H", "name": "a", "op": "kill" }), json!({ "node": "H", "name": "a", "op": "rename", "new_name": "-rf" }), json!({ "node": "H", "name": "a", "op": "rename" }),
         json!({ "node": "H", "name": "a", "op": "model", "model": "a b" }), json!({ "node": "H", "name": "a", "op": "model", "model": "x;y" }), json!({ "node": "H", "name": "a", "op": "model" }),
-        json!({ "node": "H", "name": "a", "op": "model", "model": "m".repeat(61) }), json!({ "node": "H", "name": "a", "op": "handover", "note": "字".repeat(1001) }),
+        json!({ "node": "H", "name": "a", "op": "model", "model": "m".repeat(101) }), json!({ "node": "H", "name": "a", "op": "handover", "note": "字".repeat(1001) }),
         json!({ "node": "H", "name": "a", "op": "handover", "note": 5 }), json!([1]),
     ];
     for b in bad {
         assert!(build_partner_op_body(&b).is_err(), "{b}");
     }
-    assert!(valid_model_str("claude-opus-4-1[1m]") && valid_model_str(&"m".repeat(60)) && !valid_model_str("") && !valid_model_str("a b"));
+    assert!(["claude-opus-4-1[1m]", "openrouter[anthropic/claude-x]", &"m".repeat(100)].iter().all(|m| build_partner_op_body(&json!({ "node": "H", "name": "a", "op": "model", "model": m })).unwrap()["model"] == json!(m)));
     let id = "11111111-1111-1111-1111-111111111111".to_string();
     assert_eq!(build_partner_ops_body(&[id.clone()]).unwrap(), json!({ "ids": [id.clone()] }));
     assert!(build_partner_ops_body(&[]).is_err() && build_partner_ops_body(&["x".to_string()]).is_err() && build_partner_ops_body(&vec![id; 21]).is_err());

@@ -6,7 +6,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { AsnReleaseLog, AsnUpdatePanel, PLAY_ITEMS, reloadOnly, updateItems } from '../../ui/parts/update-panel.mjs'
-import { PLAY_BUTTON_LABEL, PLAY_LATEST_TEXT, PLAY_NOTICE_NOT_AUTO, playNewText, playUpdateView } from '../../ui/lib/update/play-update.mjs'
+import { PLAY_BUTTON_LABEL, PLAY_LATEST_TEXT, PLAY_UNKNOWN_TEXT, playNewText, playUpdateView } from '../../ui/lib/update/play-update.mjs'
 import { RETRY_LABEL, UNREADABLE_TEXT } from '../../ui/lib/update/releases.mjs'
 import { settingNeeds } from '../../ui/lib/settings/setting-needs.mjs'
 import { capsDesktop } from '../../ui/shells/caps-desktop.mjs'
@@ -126,7 +126,7 @@ test('手機：不畫勾選與檢查，只有 Play 的說明；有新版＝新�
   try { assert.equal(latest.find('p.asn-status.k-ok').textContent, PLAY_LATEST_TEXT); assert.equal(latest.find('p.asn-status').getAttribute('role'), 'status'); assert.equal(latest.findAll('button').length, 0) } finally { latest.unmount() }
   for (const rel of [{ phase: 'error', entries: [] }, { phase: 'ok', entries: [] }, undefined]) {
     const u = playMount(playUpdateView(rel, '0.2.10'))
-    try { assert.equal(u.findAll('p').length, 1); assert.equal(u.find('p').textContent, PLAY_NOTICE_NOT_AUTO); assert.equal(u.find('p').getAttribute('role'), 'note'); assert.equal(u.findAll('button').length, 0) } finally { u.unmount() }
+    try { assert.equal(u.findAll('p').length, 1); assert.equal(u.find('p').textContent, PLAY_UNKNOWN_TEXT); assert.equal(u.find('p').getAttribute('role'), 'note'); assert.equal(u.findAll('button').length, 0) } finally { u.unmount() }
   }
 })
 
@@ -184,8 +184,9 @@ test('updateItems 的每一項，在三張能力表下有沒有，跟設定值�
   }
 })
 
-test('能力名稱：三張表都是 25 個（#4381 加了 shellVoice、storeUpdate、touchKeyboard，#4954 加了 perfTrace，#4388 加了 notifySound、browserNotify，#4401 加了 knownPeers、accountRoster），更新只有外殼自己更新與走商店兩種', () => {
-  for (const c of [capsDesktop, capsAndroid, capsWeb]) assert.equal(Object.keys(c).length, 25)
+test('能力名稱：三張表的名稱完全一樣（至少 25 個），更新只有外殼自己更新與走商店兩種', () => {
+  for (const [pname, caps] of PLATFORMS) assert.deepEqual(Object.keys(caps), Object.keys(capsDesktop), `${pname} 的能力名稱要跟電腦那張完全一樣`)
+  assert.ok(Object.keys(capsDesktop).length >= 25, `能力只剩 ${Object.keys(capsDesktop).length} 個`)
   assert.deepEqual([capsDesktop.shellSelfUpdate, capsAndroid.shellSelfUpdate, capsWeb.shellSelfUpdate], [true, false, false])
   assert.deepEqual(Object.keys(capsAndroid).filter(k => /play|store|selfUpdate$/i.test(k)), ['shellSelfUpdate', 'storeUpdate'], '更新相關的能力只有這兩個')
   assert.deepEqual([capsDesktop.storeUpdate, capsAndroid.storeUpdate, capsWeb.storeUpdate], [false, true, false], '只有手機走商店更新')

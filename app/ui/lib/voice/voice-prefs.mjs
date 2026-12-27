@@ -21,6 +21,12 @@ export function normalizeCfg(c) {
   }
 }
 
+export async function saveVoicePatch(api, patch) {
+  const next = normalizeCfg({ ...await api.cfgGet(), ...patch })
+  await api.cfgSet(next)
+  return next
+}
+
 export const keepsVoiceCfg = caps => caps?.readAloud === true && caps?.shellVoice !== true
 
 export const shouldAutoSpeak = (notify, cfg, myStatus) => notify?.kind === 'msg' && cfg?.tts_auto === true && myStatus !== 'busy' && !!String(notify.line ?? '').trim()

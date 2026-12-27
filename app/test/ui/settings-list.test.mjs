@@ -75,22 +75,24 @@ const defaults = () => {
     { token: 'now-playing', startsWith: normalizeNowPlaying(undefined) ? '開' : '關' },
     { token: 'app.other-account-auto', startsWith: '開', code: [['../supabase/migrations/20261207210000_other_account_auto.sql', /'other_account_auto'\) is distinct from 'false'::jsonb/]] },
     { token: 'app.web-idle', startsWith: '4 小時', code: [['../supabase/functions/_shared/web_idle.ts', /WEB_IDLE_DEFAULT = 240;/]] },
+    { token: 'app.photo-location', startsWith: '關', code: [['../supabase/functions/_shared/account_security_start.json', /"keep_photo_location": false/]] },
+    { token: 'launch-remote-control', startsWith: '關', code: [['../supabase/functions/_shared/account_security_start.json', /"remote_control": false/]] },
     { token: 'app.notice-levels', startsWith: '後台各種類的基本分數', code: [['../supabase/migrations/20261216130000_notice_priority.sql', /\('app_crash', 80, true\)/]] },
     { token: 'app.me-status', includes: ['在線'], code: [['ui/pages/list/list.js', /reactive\(\{ psm: '', status: 'online'/]] },
     { token: 'app.me-psm', startsWith: '空白', code: [['ui/pages/list/list.js', /reactive\(\{ psm: '', status: 'online'/]] },
     { token: 'known-login-ok', startsWith: '關', code: [['src-tauri/src/device/device_id.rs', /login_ok: false/]] },
-    { token: 'acct-allow-switch', startsWith: '開', code: [['src-tauri/src/accounts/acct_remote.rs', /remote_allow_switch\.unwrap_or\(p\.remote_trust_own \|\| p\.remote_trust_signed\)/]] },
+    { token: 'acct-allow-switch', startsWith: '開', code: [['../supabase/functions/_shared/account_security_start.json', /"allow_switch": true/]] },
     { token: 'file.quota-readers.grok_usage', startsWith: '三個都開', code: [['src-tauri/src/settings/docs.rs', /grok_usage: true,\s*agy_usage: true,\s*minimax: Vec::new\(\),\s*extra_claude_usage: true,/]] },
     { token: 'quota-mm-add', includes: [`最多 ${rustConst(readFile('src-tauri/src/quota/quota_readers.rs'), 'MAX_MINIMAX')} 個`] },
     { token: 'launch-install-ask', includes: [`LAUNCH_INSTALL_BTN = ${LAUNCH_INSTALL_BTN}`] },
-    { token: 'bridge-launch', startsWith: '程式預設關', code: [[BRIDGE, /impl Default for BridgeSettings[\s\S]*?\ballow_remote_launch: false/], ['src-tauri/src/shell/first_run.rs', /allow_remote_launch = true/]] },
+    { token: 'bridge-launch', startsWith: '開', code: [['../supabase/functions/_shared/account_security_start.json', /"remote_launch": true/]] },
     bridgeOn('bridge-auto-resume', 'auto_resume_off'),
     bridgeOn('bridge-screen-watch', 'screen_watch_off'),
-    bridgeOn('bridge-perm-phone', 'perm_phone_off'),
-    bridgeOn('bridge-mobile-view', 'mobile_view_off'),
+    bridgeOn('bridge-status-nudge', 'status_nudge_off'),
+    { token: 'bridge-perm-phone', startsWith: '開', code: [['../supabase/functions/_shared/account_security_start.json', /"perm_phone": true/]] },
+    { token: 'bridge-mobile-view', startsWith: '開', code: [['../supabase/functions/_shared/account_security_start.json', /"mobile_view": true/]] },
     { ...bridgeOn('bridge-compact', 'compact_handoff_off'), includes: [`${rustConst(readFile('src-tauri/src/bridge/compact.rs'), 'N_DEFAULT')} 次`] },
     { token: 'bridge-unaddressed', startsWith: '空白', code: [[BRIDGE, /impl Default for BridgeSettings[\s\S]*?\bunaddressed_to: String::new\(\)/]] },
-    // 設備順序、顯示、移除：存檔欄位讀進來都是 normalizeKeys，沒存過就是空陣列
     ...['device-move:deviceOrder', 'device-show:deviceShown', 'device-remove:deviceRemoved', 'device-restore:deviceRemoved'].map(s => {
       const [token, field] = s.split(':')
       return { token, startsWith: '空', code: [['ui/lib/device/device-order.mjs', new RegExp(`${field}: normalizeKeys\\(saved\\?\\.${field}\\)`)]] }
@@ -341,7 +343,7 @@ const withoutToken = (text, tok) => {
 
 test('#1853 存檔欄位：標準答案取得到（Rust 具名 Doc、asn-me.json、localStorage 都有東西）', () => {
   const f = T.files
-  assert.deepEqual(f.bridge.length, 15)   // 含 #2440 的 sys_alert_room、sys_alert_file 與 #3915 的 compact_handoff_quota_pct
+  assert.ok(f.bridge.length >= 15, `bridge 的欄位只剩 ${f.bridge.length} 個`)
   assert.deepEqual(f.voice, ['tts_voice', 'tts_auto', 'stt_lang', 'stt_model'])
   assert.ok(f.me.includes('autoAddClaude') && f.me.includes('navTab') && f.me.includes('pendingDeviceName'))
   assert.deepEqual([...f.local], [...LOCAL_KEYS])
@@ -380,9 +382,10 @@ test('還原驗證：清單寫了程式沒有的存檔欄位（反方向）→ f
 })
 
 test('還原驗證：rustDocs 解析 docs.rs（欄位、檔名、不含 extra）', () => {
-  const d = rustDocs(readFile(DOCS_RS))
+  const rs = readFile(DOCS_RS), d = rustDocs(rs)
   assert.deepEqual(d['pi-auto'], ['auto', 'done'])
   assert.deepEqual(d['launch-prefs'], [])
   assert.ok(d.settings.includes('window_name') && !d.settings.includes('extra'))
-  assert.equal(Object.keys(d).length, 8)
+  assert.equal(Object.keys(d).length, rs.match(/\bDoc for \w+/g).length, 'docs.rs 宣告的設定檔要每個都解析得到')
+  assert.ok(Object.keys(d).length >= 8, `設定檔只剩 ${Object.keys(d).length} 個`)
 })

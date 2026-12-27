@@ -6,6 +6,7 @@ use crate::launch::term::TermService;
 
 type LiveTerms = TermService<RealRunner, RealFs>;
 use crate::relay::Relay;
+use crate::launch::term::Asked;
 use serde::Serialize;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -328,74 +329,13 @@ pub async fn offer_send(relay: &Relay, terms: &LiveTerms, data_dir: &Path, term_
     }
 }
 
-pub async fn offer_answer(
-    relay: &Relay,
-    terms: &LiveTerms,
-    data_dir: &Path,
-    term_id: &str,
-    prompt_kind: &str,
-    prompt_text: &str,
-    options: &[TermOption],
-) -> Result<String, String> {
-    adopt_write_allowed(terms, term_id, Kind::Answer)?;
-    if options.is_empty() {
-        return Err("沒有可選的項目".into());
-    }
-    let key = format!("{term_id}:{prompt_kind}");
-    if local_by_term(term_id).is_some() {
-        return Ok(key);
-    }
-    let listed = terms.list().into_iter().find(|t| t.id == term_id).ok_or_else(|| "沒有這個終端".to_string())?;
-    let preview = preview_prompt(prompt_text);
-    let hash = hash_answer(prompt_kind, prompt_text, options);
-    let outgoing = Outgoing {
-        payload: Payload {
-            term_id: term_id.to_string(),
-            kind: Kind::Answer,
-            text: String::new(),
-            enter: false,
-            prompt_kind: prompt_kind.to_string(),
-            prompt_text: prompt_text.to_string(),
-            options: options.to_vec(),
-            hash: hash.clone(),
-        },
-        created: Instant::now(),
-        remote_id: None,
-    };
-    register_local(&key, outgoing)?;
-    let body = json!({
-        "kind": "answer",
-        "term_id": term_id,
-        "folder_label": folder_label(&listed.cwd),
-        "preview": preview,
-        "enter": false,
-        "options": options_json(options),
-        "hash": hash,
-    });
-    match api_create(relay, body).await {
-        Ok(v) => {
-            let rid = v.get("id").and_then(Value::as_str).filter(|s| is_uuid(s)).ok_or_else(|| "後端沒回請求編號".to_string())?;
-            with_out(|m| {
-                if let Some(o) = m.get_mut(&key) {
-                    o.remote_id = Some(rid.to_string());
-                }
-            });
-            log_event(data_dir, "create_answer", rid, &hash, prompt_text.len(), term_id);
-            Ok(key)
-        }
-        Err(e) => {
-            let _ = take_local(&key);
-            Err(e)
-        }
-    }
-}
-
 fn execute_send(terms: &LiveTerms, p: &Payload) -> Result<(), String> {
     terms.confirm_send(&p.term_id, &p.text, p.enter)
 }
 
 fn execute_answer(terms: &LiveTerms, p: &Payload, choice_n: u32) -> Result<(), String> {
-    let _ = terms.answer(&p.term_id, &p.prompt_kind, choice_n)?;
+    let _ = terms.answer(&p.term_id, Asked::shown(&p.prompt_kind, &p.prompt_text, &p.options), choice_n)?;
+    answer::wait_before_retry(&p.term_id, &p.hash, answer::SETTLE);
     Ok(())
 }
 
@@ -452,9 +392,10 @@ pub async fn local_confirm_answer(
             let _ = api_result(relay, rid, "cancelled", "本機已確認").await;
             log_event(data_dir, "cancelled", rid, &h, prompt_text.len(), "local_answer");
         }
-        revalidate_hash(&o.payload, &hash_answer(&req.prompt_kind, prompt_text, options))?;
     }
-    terms.answer(&req.id, &req.prompt_kind, req.n)
+    let done = terms.answer(&req.id, Asked::shown(&req.prompt_kind, prompt_text, options), req.n)?;
+    answer::wait_before_retry(&req.id, &hash_answer(&req.prompt_kind, prompt_text, options), answer::SETTLE);
+    Ok(done)
 }
 
 async fn fail_and_result(relay: &Relay, data_dir: &Path, id: &str, detail: &str) {
@@ -526,6 +467,9 @@ async fn execute_taken(relay: &Relay, terms: &LiveTerms, data_dir: &Path, row: &
 async fn handle_closed(data_dir: &Path, row: &Value) {
     let Some(id) = row.get("id").and_then(Value::as_str) else { return };
     let status = row.get("status").and_then(Value::as_str).unwrap_or("");
+    if let Some((_, o)) = find_by_remote(id).filter(|(_, o)| status == "denied" && o.payload.kind == Kind::Answer) {
+        answer::declined(&o.payload.term_id, &o.payload.hash);
+    }
     with_out(|m| {
         m.retain(|_, o| o.remote_id.as_deref() != Some(id));
     });
@@ -605,6 +549,7 @@ pub fn reset_for_test() {
     *OUT.lock().unwrap() = None;
     *BY_TERM.lock().unwrap() = None;
     *HANDLED.lock().unwrap() = None;
+    answer::reset_for_test();
 }
 
 #[cfg(test)]
@@ -670,6 +615,10 @@ pub fn seed_expired_outgoing() {
         },
     );
 }
+
+#[path = "term_remote/answer.rs"]
+mod answer;
+pub use answer::{follow_screen, offer_answer};
 
 #[cfg(test)]
 #[path = "term_remote/tests.rs"]

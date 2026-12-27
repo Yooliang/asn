@@ -23,12 +23,12 @@ const listFiles = dir => {
 }
 const T = textOf
 
-const ALL_JOBS = ['guard', 'desktop', 'attest', 'install-check', 'desktop-sign', 'desktop-publish', 'site-publish', 'site-draft', 'notify', 'site-record']
+const ALL_JOBS = ['guard', 'desktop', 'attest', 'install-check', 'desktop-sign', 'desktop-publish', 'site-publish', 'site-draft', 'notify', 'site-record', 'notify-site-record']
 const NOTIFY_JOBS = ['guard', 'desktop', 'attest', 'install-check', 'site-draft']
 const SIGN_JOB = 'desktop-sign'
 const PUBLISH_JOB = 'desktop-publish'
 const SITE_PUBLISH_JOB = 'site-publish'
-const RECORD_JOB = 'site-record'
+const RECORD_JOB = 'site-record', RECORD_NOTE_JOB = 'notify-site-record'
 const RECORD_SECRET = 'ASN_SITE_RECORD_KEY'
 const JOB_ENVIRONMENT = { [SIGN_JOB]: 'release', [RECORD_JOB]: 'site-record' }, timeoutOf = name => ({ desktop: 120, [RECORD_JOB]: 30 })[name] ?? 20
 const PUBLISH_IF = "if: vars.ASN_CI_PUBLISH == 'true'"
@@ -42,7 +42,7 @@ const TABLE = {
   'desktop-publish': { perms: { contents: 'write' } },
   'site-publish': { perms: { actions: 'write' } },
   'site-draft': { perms: { contents: 'read' } },
-  notify: { perms: { contents: 'read', issues: 'write' } },
+  notify: { perms: { contents: 'read', issues: 'write' } }, [RECORD_NOTE_JOB]: { perms: { contents: 'read', issues: 'write' } },
   'site-record': { perms: { contents: 'read' } },
 }
 const AUTO_IF = "if: needs.guard.outputs.auto == 'true'"
@@ -159,7 +159,7 @@ const checkPerms = (wf, jobs) => {
     else if (Number(tm) !== timeoutOf(name)) bad.push(`job ${name} 的 timeout-minutes 是 ${tm}，不是規格的值`)
   }
   for (const [k, only] of [['id-token', 'attest'], ['attestations', 'attest'], ['issues', 'notify'], ['actions', 'guard']]) {
-    for (const [name, j] of Object.entries(jobs)) if (name !== only && !(k === 'actions' && name === SITE_PUBLISH_JOB) && new RegExp(`^${k}:`, 'm').test(T(j))) bad.push(`${k} 只能在 ${only}，但 ${name} 有`)
+    for (const [name, j] of Object.entries(jobs)) if (name !== only && !(k === 'actions' && name === SITE_PUBLISH_JOB) && !(k === 'issues' && name === RECORD_NOTE_JOB) && new RegExp(`^${k}:`, 'm').test(T(j))) bad.push(`${k} 只能在 ${only}，但 ${name} 有`)
   }
   for (const [name, j] of Object.entries(jobs)) if (name !== SITE_PUBLISH_JOB && /^actions:\s*write\b/m.test(T(j))) bad.push(`actions: write 只有 site-publish 可以，但 ${name} 有`)
   if (/^actions:\s*write\b/m.test(T(wf.perms ?? null))) bad.push('頂層不准 actions: write')
@@ -452,10 +452,10 @@ test('2 secrets：除 asn-release-android.yml 外，其他 workflow 與 .github/
   }
 })
 
-test('3 權限白名單：逐 job 比對 3.2 表；頂層只有 contents: read；全檔 contents: write 只有 desktop-publish 一處（10 個 job 各一份 permissions）', () => {
+test('3 權限白名單：逐 job 比對 3.2 表；頂層只有 contents: read；全檔 contents: write 只有 desktop-publish 一處（11 個 job 各一份 permissions）', () => {
   const w = loadWorkflow(release, RELEASE).wf
   const jobs = w.jobs
-  assert.equal(Object.values(jobs).filter(j => j.permissions !== undefined).length, 10)
+  assert.equal(Object.values(jobs).filter(j => j.permissions !== undefined).length, 11)
   for (const j of ALL_JOBS) assert.equal(sorted(permsOf(jobs[j])), sorted(TABLE[j].perms), j)
   assert.deepEqual(w.perms, { contents: 'read' })
   assert.equal([...T(w.doc).matchAll(/contents:\s*write/g)].length, 1)
@@ -463,9 +463,8 @@ test('3 權限白名單：逐 job 比對 3.2 表；頂層只有 contents: read�
   assert.doesNotMatch(T(w.doc), /write-all/)
   for (const [k, only] of [['id-token', 'attest'], ['attestations', 'attest'], ['issues', 'notify'], ['actions', 'guard']]) {
     const have = Object.entries(jobs).filter(([, j]) => k in (permsOf(j) ?? {})).map(([n]) => n)
-    assert.deepEqual(have, k === 'actions' ? [only, SITE_PUBLISH_JOB] : [only], k)
+    assert.deepEqual(have, k === 'actions' ? [only, SITE_PUBLISH_JOB] : k === 'issues' ? [only, RECORD_NOTE_JOB] : [only], k)
   }
-  // actions: write 只有 site-publish；guard 的 actions 仍是 read
   assert.deepEqual(Object.entries(jobs).filter(([, j]) => permsOf(j)?.actions === 'write').map(([n]) => n), [SITE_PUBLISH_JOB])
   assert.equal(permsOf(jobs.guard).actions, 'read')
 })

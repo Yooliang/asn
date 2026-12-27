@@ -72,6 +72,17 @@ async fn 名單回報_自動回信視窗以_claude_引擎_idle_出現_同名的�
 }
 
 #[tokio::test]
+async fn _8007_自動回信模式的名單報關閉原因_一般模式照舊不報() {
+    let h = respond_harness().await;
+    let body = h.fr.rosters()[0].clone();
+    assert_eq!(body["launch_closed_reason"], json!(crate::bridge::launcher::CLOSED_RESPOND_MODE), "{body}");
+    assert_eq!(body["launcher"], Value::Null, "{body}");
+    assert_eq!(me_in(&body)["status"], "idle", "自動回信視窗照舊在名單上收信");
+    let plain = harness(&[("T-乙", "idle")]).await;
+    assert_eq!(plain.fr.rosters()[0]["launch_closed_reason"], Value::Null);
+}
+
+#[tokio::test]
 async fn 私信寄給自動回信視窗_交給_worker_即_ack_回答照既有信頭規則寄回_from_以設定為準() {
     let mut h = respond_harness().await;
     h.fr.put(mail(1, json!({"to_agent": ME})));
@@ -211,13 +222,13 @@ async fn 忙碌閒置_交辦時回報_busy_答完回報_idle_不插話提醒自�
     h.core.on_worker_line(res(&reply_block(ME, &format!("[回覆 id={} → 對方]\n好了", uid(1)))), T0 + 3_000).await;
     h.core.tick(T0 + 5_000).await;
     assert_eq!(me_in(h.fr.rosters().last().unwrap())["status"], "idle");
-    // 不會叫自己「還沒回覆」：五分鐘沒回也不提醒（提醒是插話給視窗，這個視窗就是 worker 自己）
     h.fr.put(mail(2, json!({"to_agent": ME})));
     h.core.pull("test", T0 + 10_000).await;
-    h.core.on_worker_line(res("（worker 這一輪沒有輸出回答區塊）"), T0 + 11_000).await; // 輪結束但沒答：信還在等
+    h.core.on_worker_line(res("（worker 這一輪沒有輸出回答區塊）"), T0 + 11_000).await;
+    h.core.tick(T0 + 12_000).await;
     h.core.tick(T0 + 10_000 + 400_000).await;
     assert_eq!(h.said().len(), 2, "只有兩封信本身，沒有提醒");
-    assert_eq!(h.core.pending.iter().filter(|p| !p.replied).count(), 1, "第二封確實還在等回覆（提醒條件成立，是自動回信不提醒）");
+    assert!(h.core.pending.iter().all(|p| p.replied) && h.fr.sent().last().unwrap()["body"].as_str().unwrap().contains("沒有寫出回答"), "沒有回答的那封改告訴寄件人");
     assert!(!h.core.log.has("nudged window"));
 }
 
@@ -244,4 +255,67 @@ async fn worker_沒起來_信留在信箱_不_ack_不卡在忙碌() {
     assert!(h.fr.acked().is_empty() && h.core.pending.is_empty());
     h.core.tick(T0 + 2_000).await;
     assert_eq!(me_in(h.fr.rosters().last().unwrap())["status"], "idle", "交不出去不算忙碌");
+}
+
+fn told(h: &H) -> Vec<(String, String)> {
+    h.fr.sent().iter().map(|m| (m["reply_to"].as_str().unwrap_or("").to_string(), m["body"].as_str().unwrap_or("").to_string())).collect()
+}
+
+async fn asked(h: &mut H, n: u32, at: u64) {
+    h.fr.put(mail(n, json!({"to_agent": ME})));
+    h.core.pull("test", at).await;
+}
+
+fn failed(txt: &str) -> WorkerLine {
+    WorkerLine::Line(json!({"type": "result", "result": txt, "is_error": true, "duration_ms": 1, "total_cost_usd": 0}).to_string())
+}
+
+#[tokio::test]
+async fn 沒回成功_root_帳號起不來_寫出原因() {
+    let mut h = respond_harness().await;
+    asked(&mut h, 1, T0).await;
+    h.core.on_worker_line(WorkerLine::CannotStart(crate::bridge::worker::CannotStart::Root), T0 + 10).await;
+    h.core.on_worker_line(WorkerLine::Exited(Some(1)), T0 + 20).await;
+    let t = told(&h);
+    assert!(t.len() == 1 && t[0].1.contains("T-linux 起不來：那台的 ASN 是用 root 帳號跑的"), "{t:?}");
+}
+
+#[tokio::test]
+async fn 沒回成功_這一輪沒寫出回答_安靜一分鐘才通知_還在做的不通知_群組不貼() {
+    let mut h = respond_harness().await;
+    asked(&mut h, 1, T0).await;
+    h.core.tick(T0 + 100_000).await;
+    h.core.tick(T0 + 300_000).await;
+    assert!(told(&h).is_empty(), "這一輪還沒結束");
+    set_room(&h, "T~T-linux", vec![rmsg(2, json!({"forMe": {ME: true}}))]);
+    h.core.pull("test", T0 + 300_500).await;
+    h.core.on_worker_line(res("好的"), T0 + 301_000).await;
+    h.core.tick(T0 + 302_000).await;
+    h.core.tick(T0 + 350_000).await;
+    assert!(told(&h).is_empty());
+    h.core.tick(T0 + 363_000).await;
+    let t = told(&h);
+    assert_eq!((t.len(), t[0].1.as_str()), (1, "[收發室] T-linux 收到了，但沒有寫出回答。需要它處理請再寄一次。"));
+    assert!(posts(&h).is_empty());
+}
+
+#[tokio::test]
+async fn 沒回成功_程式中途結束_先再交一次_用指令直接回過的不再交() {
+    let mut h = respond_harness().await;
+    for n in [1, 2, 3, 4] {
+        asked(&mut h, n, T0 + u64::from(n)).await;
+    }
+    h.core.on_worker_line(res(&reply_block(ME, &format!("[回覆 id={} → 對方]\n好了", uid(1)))), T0 + 10).await;
+    let replied = h.core.cfg.work_dir.join("replied");
+    std::fs::create_dir_all(&replied).unwrap();
+    std::fs::write(replied.join(uid(2)), "").unwrap();
+    let before = h.said().len();
+    h.core.on_worker_line(WorkerLine::Exited(Some(1)), T0 + 20).await;
+    h.core.tick(T0 + 30).await;
+    h.core.tick(T0 + 100_000).await;
+    assert_eq!(told(&h).len(), 1, "還沒重新開好，不急著說沒回答");
+    h.core.on_worker_line(WorkerLine::Started(2), T0 + 100_010).await;
+    let again = h.said()[before..].to_vec();
+    assert!(again.len() == 2 && again[0].contains(&uid(3)) && again[1].contains(&uid(4)), "{again:?}");
+    assert_eq!(told(&h).len(), 1);
 }

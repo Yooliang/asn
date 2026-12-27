@@ -30,7 +30,7 @@ export const dlaunchProbeSource = ({ step = 2, termServer = true } = {}) => `(as
     if (shown.includes('運行')) return { ok: false, why: '對話框畫面上還寫著「運行」：' + shown.slice(0, 160) };
     const cardInfo = c => ({ label: txt(c.querySelector('.asn-choice-lb')), tag: txt(c.querySelector('.asn-choice-tag')), disabled: c.disabled === true })
     const got = cards().map(c => { const i = cardInfo(c); return i.label + '/' + i.tag + '/' + (i.disabled ? '灰' : '可') }).join('、');
-    const wantCards = 'Claude/終端畫面/可、Codex/尚未登入/可、Gemini/無終端畫面/可、Grok/尚未安裝/灰、DeepSeek/尚未安裝/灰、MiniMax/尚未安裝/灰';
+    const wantCards = 'Claude/終端畫面/可、Gemini/無終端畫面/可、Codex/尚未登入/可、Grok/尚未安裝/灰、DeepSeek/尚未安裝/灰、MiniMax/尚未安裝/灰';
     if (got !== wantCards) return { ok: false, why: '廠牌卡與標示不對：' + got + '（應為 ' + wantCards + '）' };
     // 標示在卡片右邊、跟名稱同一行
     for (const c of cards()) {
@@ -45,19 +45,19 @@ export const dlaunchProbeSource = ({ step = 2, termServer = true } = {}) => `(as
     for (const c of cards().filter(x => x.disabled)) { c.click(); await sleep(60) }
     if (!cards()[0].className.includes('on') || cards().filter(c => c.className.includes('on')).length !== 1) return { ok: false, why: '點反灰的卡片之後選取變了' };
     // 尚未登入的（Codex）只標字樣、不反灰：點了選得起來（偵測可能是快取，不能擋人），再點回 Claude；標示用主色、跟反灰的尚未安裝分開
-    const codexTag = cards()[1].querySelector('.asn-choice-tag'), missTag = cards()[3].querySelector('.asn-choice-tag');
-    if (cards()[1].className.includes('off') || getComputedStyle(cards()[1]).opacity !== '1') return { ok: false, why: '尚未登入的 Codex 卡片被反灰了' };
+    const codexTag = cards()[2].querySelector('.asn-choice-tag'), missTag = cards()[3].querySelector('.asn-choice-tag');
+    if (cards()[2].className.includes('off') || getComputedStyle(cards()[2]).opacity !== '1') return { ok: false, why: '尚未登入的 Codex 卡片被反灰了' };
     if (getComputedStyle(codexTag).color === getComputedStyle(missTag).color) return { ok: false, why: '尚未登入與尚未安裝的字樣顏色一樣，分不出來' };
-    cards()[1].click(); await sleep(150);
-    if (!cards()[1].className.includes('on')) return { ok: false, why: '點尚未登入的 Codex 沒有選起來' };
+    cards()[2].click(); await sleep(150);
+    if (!cards()[2].className.includes('on')) return { ok: false, why: '點尚未登入的 Codex 沒有選起來' };
     cards()[0].click(); await sleep(150);
     // 型號：Claude 有，選項是三個別名
     const pick = dlg().querySelector('.partner-model-pick select');
     if (!pick || !vis(pick)) return { ok: false, why: 'Claude 沒有型號下拉' };
     if ([...pick.options].length < 4) return { ok: false, why: '型號下拉選項太少：' + [...pick.options].map(o => o.textContent).join('、') };
     // Gemini：也有型號（內建通道），而且切過去還是只有一個被選
-    cards()[2].click(); await sleep(150);
-    if (!cards()[2].className.includes('on')) return { ok: false, why: '點 Gemini 沒有選起來' };
+    cards()[1].click(); await sleep(150);
+    if (!cards()[1].className.includes('on')) return { ok: false, why: '點 Gemini 沒有選起來' };
     // 清單向本機讀（#2355），讀到才有選項
     await waitFor(() => (dlg().querySelector('.partner-model-pick select')?.options.length ?? 0) > 1, 40);
     const gp = dlg().querySelector('.partner-model-pick select');

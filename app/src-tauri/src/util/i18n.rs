@@ -24,9 +24,15 @@ pub(crate) fn text(lang: &str, key: &str, params: &[(&str, &str)]) -> String {
     text_in(tables(), lang, key, params)
 }
 
+fn sentence<'a>(table: &'a Table, lang: &str, key: &str, params: &[(&str, &str)]) -> Option<&'a String> {
+    let count_is_one = params.iter().find(|(slot, _)| *slot == "count").and_then(|(_, value)| value.parse::<f64>().ok()) == Some(1.0);
+    let plural = if lang == "en" && count_is_one { "one" } else { "other" };
+    table.get(key).or_else(|| table.get(&format!("{key}_{plural}")))
+}
+
 fn text_in(tables: &Tables, lang: &str, key: &str, params: &[(&str, &str)]) -> String {
-    let own = if lang == "en" { tables.en.get(key) } else { None };
-    fill(own.or_else(|| tables.zh_hant.get(key)).map_or(key, String::as_str), params)
+    let own = if lang == "en" { sentence(&tables.en, lang, key, params) } else { None };
+    fill(own.or_else(|| sentence(&tables.zh_hant, "zh-Hant", key, params)).map_or(key, String::as_str), params)
 }
 
 fn fill(template: &str, params: &[(&str, &str)]) -> String {
@@ -62,6 +68,16 @@ mod tests {
         assert_eq!(text("zh-Hant", "chat.no_such_message", &[("n", "12")]), "群組裡還沒有第 12 則。");
         assert_eq!(text("en", "chat.no_such_message", &[("n", "12")]), "Message 12 isn't in this group yet.");
         assert_eq!(text("ja", "common.cancel", &[]), "取消", "不認得的語言用繁中");
+    }
+
+    #[test]
+    fn _6762_畫面與_rust_讀同一份共用案例() {
+        let vectors: serde_json::Value = serde_json::from_str(include_str!("../../../../shared/test-vectors/i18n-text.json")).unwrap();
+        for case in vectors["cases"].as_array().unwrap() {
+            let owned: Vec<(String, String)> = case["params"].as_object().unwrap().iter().map(|(slot, value)| (slot.clone(), value.as_str().map_or_else(|| value.to_string(), str::to_owned))).collect();
+            let params: Vec<(&str, &str)> = owned.iter().map(|(slot, value)| (slot.as_str(), value.as_str())).collect();
+            assert_eq!(text(case["lang"].as_str().unwrap(), case["key"].as_str().unwrap(), &params), case["expect"].as_str().unwrap(), "{case}");
+        }
     }
 
     #[test]

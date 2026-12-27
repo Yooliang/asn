@@ -110,3 +110,20 @@ fn 其他引擎不帶_claude_的來源_pi_有載入外掛也不帶() {
         assert!(roster_body(&[w.clone()], None, Value::Null)["agents"][0].get("state_source").is_none(), "{engine}");
     }
 }
+
+#[test]
+fn 視窗停在自己打開的畫面_外掛說閒置_名單照樣說在等人() {
+    let d = dirs();
+    put(&d.status, "s1", json!({"sessionId":"s1","state":"idle","at":NOW - 1000}));
+    let a = listed(&d, "waiting");
+    assert_eq!((a["status"].as_str(), a["detail"].as_str()), (Some("waiting"), Some("開著一個畫面，關掉才會處理來信")), "{a}");
+    assert_eq!(a["state_source"].as_str(), Some(CLAUDE_PLUGIN_SOURCE), "{a}");
+    let a = listed(&d, "idle");
+    assert_eq!((a["status"].as_str(), a["detail"].as_str()), (Some("idle"), None), "關掉就回閒置：{a}");
+    for (state, status) in [("busy", "busy"), ("waiting_user", "waiting")] {
+        put(&d.status, "s1", json!({"sessionId":"s1","state":state,"at":NOW - 1000}));
+        let a = listed(&d, "waiting");
+        assert_eq!(a["status"].as_str(), Some(status), "{a}");
+        assert_ne!(a["detail"].as_str(), Some("開著一個畫面，關掉才會處理來信"), "{a}");
+    }
+}

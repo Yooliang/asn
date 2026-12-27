@@ -11,7 +11,7 @@
 
 ## 語音辨識：沿用本機 whisper，不用 Web Speech API
 
-- 現有「語音輸入」（`docs/VOICE.md`）已經有 WebView2 麥克風錄音（`mic.mjs`）、人聲偵測（`voice-activity.mjs`）、本機 whisper.cpp 辨識（Rust 指令 `stt_transcribe`）與幻覺過濾簡轉繁（`stt-text.mjs`）。通話直接重用，聲音不離開這台電腦。
+- 現有「語音輸入」（`docs/VOICE.md`）已經有 WebView2 麥克風錄音（`mic.mjs`）、人聲偵測（`voice-activity.mjs`）、本機 whisper.cpp 辨識（Rust 指令 `stt_transcribe`）與幻覺過濾（`stt-text.mjs`）。通話直接重用，聲音不離開這台電腦。
 - 不選 WebView2 的 Web Speech API：它在 Windows 上會把聲音送到微軟雲端、中文辨識與可用性不穩，也與「語音輸入不上傳」的承諾不一致。
 - 辨識不可用時的中文提示：還沒下載引擎或模型 → 不開麥克風，顯示對話區上方現成的下載提示；麥克風沒授權、找不到、被占用 → 沿用 `micErrorText` 的說明；單句辨識失敗 → 通話畫面顯示「這句沒辨識成功」，不中斷通話；辨識引擎中途消失 → 通話結束並說明。
 

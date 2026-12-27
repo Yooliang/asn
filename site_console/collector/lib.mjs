@@ -249,7 +249,7 @@ function owner(run, ctx) {
   return { who: 'pr', pr, old: head !== undefined && head !== run.head_sha, ...(head === undefined ? { closed: true } : {}) };
 }
 
-export function buildNow({ runs, checksBySuite, typical, ctx, now }) {
+export function buildNow({ runs, checksBySuite, spots = new Map(), typical, ctx, now }) {
   const running = [];
   const queued = [];
   let stuck = { n: 0, since: 0 };
@@ -266,7 +266,7 @@ export function buildNow({ runs, checksBySuite, typical, ctx, now }) {
       queued.push({ id: `r${run.id}`, ...who, label: `${flow.label}（整組）`, kind: flow.kind, since: created });
     }
     for (const c of active) {
-      const base = { id: `c${c.id}`, ...who, ...jobInfo(c.workflow || run.name, c.name) };
+      const base = { id: `c${c.id}`, ...who, ...jobInfo(c.workflow || run.name, c.name), ...(spots.has(c.id) ? { own: spots.get(c.id) } : {}) };
       const at = ms(c.startedAt) || created;
       if (c.state === 'queue') queued.push({ ...base, since: at });
       else running.push({ ...base, start: at, typ: typical.get(`${c.workflow || run.name}|${splitShard(c.name).base}`) ?? null });

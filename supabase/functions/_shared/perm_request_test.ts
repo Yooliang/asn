@@ -96,6 +96,20 @@ Deno.test("動作清單：不認得的回 404；不和 term_req 重疊", async (
   for (const a of PERM_REQ_SIGNED_ACTIONS) assertEquals(PERM_REQ_ACTIONS.has(a), true);
 });
 
+Deno.test("靜靜重發：照樣建立與敲門鈴，不推播，並回說照做了；別的值不算", async () => {
+  const m = mk({ id: ID, expires_at: "t", bell_topics: [] });
+  const ids: string[] = [];
+  const deps = { ...m.deps, onCreated: (id: string) => ids.push(id) };
+  const r = await handlePermReqAction(deps, { id: "W" }, "perm_req_create", { ...ok, quiet: true } as never, null);
+  assertEquals([r.status, r.body], [200, { id: ID, expires_at: "t", quiet: true }]);
+  assertEquals(ids, []);
+  for (const quiet of ["true", 1, null, false]) {
+    const other = await handlePermReqAction(deps, { id: "W" }, "perm_req_create", { ...ok, quiet } as never, null);
+    assertEquals(Object.hasOwn(other.body as object, "quiet"), false);
+  }
+  assertEquals(ids.length, 4);
+});
+
 Deno.test("建立成功（新增一筆）才通知推播一次；busy／錯誤不推", async () => {
   const m = mk({ id: ID, expires_at: "t", bell_topics: [] });
   const ids: string[] = [];
