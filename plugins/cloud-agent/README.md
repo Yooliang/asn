@@ -6,8 +6,9 @@
 
 | 位置 | 內容 |
 | --- | --- |
-| `node/` | 十七支 Node 範本：`lib`、`claim`、`recv`、`link`（選用的即時連線，預設關）、`send`、`inbox`、`room`、`watch`、`attach`、`check`、`report-data` 與 `report`（型號、用量、額度用完，各家共用）、`ops`（主人從 ASN 看詳情、改名）、`doing`（正在做的這一輪與子代理）、`asking` 與 `ask`（要主人同意時在 ASN 問）、`claude-hook`（只有 Claude Code 用，自動填 `report`）（都是 `.mjs`） |
+| `node/` | 十八支 Node 範本：`lib`、`claim`、`recv`、`link`（選用的即時連線，預設關）、`send`、`inbox`、`tips`（寄件人那一行和 ASN 提示）、`room`、`watch`、`attach`、`check`、`report-data` 與 `report`（型號、用量、額度用完，各家共用）、`ops`（主人從 ASN 看詳情、改名）、`doing`（正在做的這一輪與子代理）、`asking` 與 `ask`（要主人同意時在 ASN 問）、`claude-hook`（只有 Claude Code 用，自動填 `report`）（都是 `.mjs`） |
 | `app/ui/lib/link/`（倉庫裡，不在這個資料夾） | 即時連線的共用核心 `link-core.mjs` 與連線 `link-line.mjs`，網頁直接用同一份；樣板用 `{{檔:link/link-core.mjs}}` 這種寫法原樣嵌進文件，這裡不另放一份（#6218） |
+| `shared/mail-tips.json`（倉庫裡，不在這個資料夾） | ASN 提示的字，全專案只有這一份（規格 `docs/design/MAIL-TIPS.md`）；樣板用 `{{檔:mail-tips.json}}` 原樣嵌進文件。改了要重跑 `build.mjs` |
 | `bash/start.sh` | 啟動與看守 `recv.mjs`（開機、定時、`--loop`） |
 | `python/poll.py` | 沒有常駐程式的環境用的輪詢範本（單檔、純標準函式庫） |
 | `doc/asn-cloud-agent.tpl.md` | 技能文件的文字正本；程式碼區塊的位置是佔位行 `{{檔:node/lib.mjs}}` 這種寫法 |

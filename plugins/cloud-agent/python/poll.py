@@ -32,6 +32,8 @@ DONE = os.path.join(HOME, "done.jsonl")
 USAGE_SENT = os.path.join(HOME, "usage-sent.json")
 HOLDING = os.path.join(HOME, "holding.json")
 RENAMED = os.path.join(HOME, "renamed.json")
+TIPS = os.path.join(HOME, "tips")
+BUNDLED_TIPS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "mail-tips.json")
 LAST_POLL = os.path.join(HOME, "last-poll.json")
 OPS_WAIT_SECS = 90
 _first = [x.strip() for x in (os.environ.get("ASN_CLOUD_NAMES") or "Agent").split(",")[0].split("→")]
@@ -323,7 +325,7 @@ def roster(was=None):
 
 def read_lines(path):
     try:
-        with open(path, encoding="utf-8") as f:
+        with open(path, encoding="utf-8", errors="replace") as f:
             lines = f.readlines()
     except FileNotFoundError:
         return []
@@ -333,7 +335,7 @@ def read_lines(path):
             row = json.loads(line)
         except ValueError:
             continue
-        if isinstance(row, dict):
+        if isinstance(row, dict) and not isinstance(row.get("id"), (dict, list)):
             out.append(row)
     return out
 
@@ -460,17 +462,43 @@ def take_ops():
             print(f"partner_op_result: HTTP {status}", file=sys.stderr)
 
 
+EXTRAS = ("sender_display", "sender_device", "sender_engine", "kind", "from_owner", "voice", "from_label", "tips")
+
+
+def extras(m):
+    return {k: m[k] for k in EXTRAS if m.get(k) is not None}
+
+
+def is_version(v):
+    return type(v) is int and v > 0
+
+
+def lacking_tips():
+    bundled, done = read_json(BUNDLED_TIPS, {}), {d.get("id") for d in read_lines(DONE)}
+    wanted = [m["tips"].get("v") for m in read_lines(INBOX) if m.get("id") not in done and isinstance(m.get("tips"), dict)]
+    return sorted(v for v in {v for v in wanted if is_version(v)} if v != bundled.get("v") and not os.path.exists(os.path.join(TIPS, f"{v}.json")))
+
+
+def keep_texts(texts):
+    for c in texts if isinstance(texts, list) else []:
+        if isinstance(c, dict) and is_version(c.get("v")) and not os.path.exists(os.path.join(TIPS, f"{c['v']}.json")):
+            os.makedirs(TIPS, mode=0o700, exist_ok=True)
+            write_json(os.path.join(TIPS, f"{c['v']}.json"), c)
+
+
 def pull_mail(seen, new):
-    status, out = api("inbox")
+    lacking = lacking_tips()
+    status, out = api("inbox", query="&tips=1" + ("&tip_texts=" + ",".join(map(str, lacking)) if lacking else ""))
     if status != 200:
         return status, out.get("error")
+    keep_texts(out.get("tip_texts"))
     ack_ids = []
     for m in out.get("messages", []):
         if not m.get("id"):
             continue
         if m["id"] not in seen:
             rec = {k: m.get(k) for k in ("id", "trust", "from_node", "from_agent", "to_agent", "reply_to", "created_at", "expects_reply", "body")}
-            rec["received_at"] = received_now()
+            rec.update(extras(m), received_at=received_now())
             if m.get("attachments"):
                 rec["attachments"] = m["attachments"]
             append_durable(INBOX, rec)
@@ -506,7 +534,7 @@ def pull_rooms(seen, new):
                 read = mine.get("read_seq")
                 since = max(last if read is None else read, last - 200)
             agent = mine["member"].split("~", 1)[1] if "~" in mine.get("member", "") else ""
-            q = "&room=" + urllib.parse.quote(str(room.get("id"))) + f"&since={since}&limit=200"
+            q = "&room=" + urllib.parse.quote(str(room.get("id"))) + f"&since={since}&limit=200&tips=1"
             if agent:
                 q += "&as_agent=" + urllib.parse.quote(agent)
             status, r = api("room_read", query=q)
@@ -518,7 +546,7 @@ def pull_rooms(seen, new):
                     continue
                 rec = {"id": rid, "room": room.get("id"), "seq": m.get("seq"), "trust": m.get("trust"),
                        "from_node": m.get("from"), "from_agent": m.get("from_name"), "to_agent": agent or None,
-                       "reply_to": None, "created_at": m.get("at"), "expects_reply": None, "body": m.get("body"), "received_at": received_now()}
+                       "reply_to": None, "created_at": m.get("at"), "expects_reply": None, "body": m.get("body"), "received_at": received_now(), **extras(m)}
                 if m.get("attachments"):
                     rec["attachments"] = m["attachments"]
                 append_durable(INBOX, rec)
@@ -588,6 +616,8 @@ def poll():
         take_ops()
         if status == 200:
             pull_rooms(seen, new)
+            if any(isinstance(m.get("tips"), dict) for m in new) and lacking_tips():
+                pull_mail(seen, new)
         tell_senders()
         print(json.dumps({"status": status, **({"error": error} if error else {}), "registered": registered, "new_count": len(new),
                           "new": [{k: m.get(k) for k in ("id", "trust", "from_node", "from_agent", "expects_reply")} for m in new]},

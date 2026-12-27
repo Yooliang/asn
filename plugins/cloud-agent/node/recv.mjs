@@ -1,7 +1,8 @@
-import { api, appendDurable, cfg, ensureDir, env, lock, makeLog, forgetAnonKey, need, ownerOf, postOnce, publicAnonKey, readJsonl, recordOf, savedPartnerFile, writeAtomic, Fail } from './lib.mjs'
+import { api, appendDurable, cfg, ensureDir, env, extrasOf, lock, makeLog, forgetAnonKey, need, ownerOf, postOnce, publicAnonKey, readJsonl, recordOf, savedPartnerFile, writeAtomic, Fail } from './lib.mjs'
 import { takeOps } from './ops.mjs'
 import { takeAnswers } from './asking.mjs'
 import { limitNotice, limitNow, reportOf, rosterFields, usageRow } from './report-data.mjs'
+import { askForTips, keepTexts, lackingOf } from './tips.mjs'
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -16,10 +17,20 @@ async function openLink() {
   catch (e) { log(`link unavailable: ${e.message}（照舊用門鈴與輪詢收信）`) }
 }
 
+const lacking = new Set(), asked = new Set()
+const wantTips = mails => lackingOf(mails.map(m => m?.tips?.v)).forEach(v => lacking.add(v))
+async function fillTips() {
+  const fresh = [...lacking].filter(v => !asked.has(v))
+  if (!fresh.length) return
+  fresh.forEach(v => asked.add(v))
+  await pullMail()
+}
+
 function storeMail(m) {
   if (seen.has(m.id)) return false
   appendDurable(cfg.inbox, JSON.stringify(recordOf(m)))
   seen.add(m.id)
+  wantTips([m])
   log(`mail stored id=${m.id} from=${m.from_node}/${m.from_agent ?? ''} expects_reply=${m.expects_reply ?? '?'}`)
   return true
 }
@@ -27,7 +38,10 @@ function storeMail(m) {
 const INBOX_FULL = 50
 async function pullMail() {
   const mark = link?.mark()
-  const { messages = [] } = await api('inbox')
+  const { messages = [], tip_texts } = await api('inbox', { query: askForTips([...lacking]) })
+  keepTexts(tip_texts)
+  const still = lackingOf([...lacking])
+  for (const v of [...lacking]) if (!still.includes(v)) lacking.delete(v)
   const ackIds = []
   let stuck = false, fresh = 0
   for (const m of messages) {
@@ -82,7 +96,7 @@ async function pullRooms() {
       if (first) { cur[key] = Math.max(mine.read_seq ?? room.last_seq ?? 0, (room.last_seq ?? 0) - 200); dirty = true }
       const agent = mine.member.includes('~') ? mine.member.split('~').slice(1).join('~') : ''
       for (let round = 0; round < 5; round++) {
-        const q = `&room=${encodeURIComponent(room.id)}&since=${cur[key]}&limit=200&brief=1${agent ? '&as_agent=' + encodeURIComponent(agent) : ''}`
+        const q = `&room=${encodeURIComponent(room.id)}&since=${cur[key]}&limit=200&brief=1&tips=1${agent ? '&as_agent=' + encodeURIComponent(agent) : ''}`
         const r = await api('room_read', { query: q })
         const msgs = r?.messages ?? []
         for (const m of msgs) {
@@ -92,10 +106,10 @@ async function pullRooms() {
             appendDurable(cfg.inbox, JSON.stringify({
               id, room: room.id, seq: m.seq, trust: m.trust ?? null, from_node: m.from, from_agent: m.from_name ?? null,
               to_agent: agent || null, reply_to: null, created_at: m.at ?? null, expects_reply: null, body: m.body,
-              received_at: new Date().toISOString(), ...(m.attachments?.length ? { attachments: m.attachments } : {}),
+              received_at: new Date().toISOString(), ...extrasOf(m), ...(m.attachments?.length ? { attachments: m.attachments } : {}),
             }))
           } catch (e) { log(`room write failed ${id}: ${e.message}`); return }
-          seen.add(id); log(`room mail stored ${id}`)
+          seen.add(id); wantTips([m]); log(`room mail stored ${id}`)
         }
         if (msgs.length) { cur[key] = msgs[msgs.length - 1].seq; dirty = true }
         if (msgs.length < 200) break
@@ -119,7 +133,7 @@ async function pull(why, scope = 'full') {
   pulling = true
   let failed = false, cur = effectiveScope, pulledFull = false
   try {
-    do { again = null; if (cur === 'full') { pulledFull = true; await pullMail(); await takeOps({ partners: () => partnersOf(agentsNow()), presence, renamed, log }) } await pullRooms(); cur = again } while (cur)
+    do { again = null; if (cur === 'full') { pulledFull = true; await pullMail(); await takeOps({ partners: () => partnersOf(agentsNow()), presence, renamed, log }) } await pullRooms(); await fillTips(); cur = again } while (cur)
     failStep = 0; auth401 = 0
   }
   catch (e) {
@@ -333,7 +347,9 @@ async function main() {
   process.on('SIGINT', () => process.exit(0)); process.on('SIGTERM', () => process.exit(0))
   process.on('uncaughtException', e => log(`uncaught: ${e.stack ?? e}`))
   process.on('unhandledRejection', e => log(`unhandled: ${e?.stack ?? e}`))
-  for (const m of readJsonl(cfg.inbox)) if (m?.id) seen.add(m.id)
+  const kept = readJsonl(cfg.inbox), handled = new Set(readJsonl(cfg.done).map(d => d?.id))
+  for (const m of kept) if (m?.id) seen.add(m.id)
+  wantTips(kept.filter(m => !handled.has(m?.id)))
   log(`recv starting node=${cfg.node} names=${cfg.names.join('、')}`)
   void roster(); void asnPresence(); setInterval(() => { void roster(); void asnPresence(); void tellSenders() }, 60_000)
   for (let wait = 2000; ; wait = Math.min(wait * 2, 30_000)) {

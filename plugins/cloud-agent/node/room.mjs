@@ -1,5 +1,6 @@
 import fs from 'node:fs'
 import { api, attachedBody, cfg, EXIT_ATTACH_MISSING, Fail, nameOf, need, externalBlock, postOnce, prepareFiles, uploadFiles } from './lib.mjs'
+import { senderLine } from './tips.mjs'
 
 const WHY = {
   not_member: '：你不在這個群組，或這個名字不是群組成員。用 node room.mjs list 看你在哪些群組、用哪個名字',
@@ -39,7 +40,10 @@ async function main(argv) {
     if (!a.room) throw new Fail(1, '缺少 --room')
     const as = await who()
     const r = await api('room_read', { query: `&room=${encodeURIComponent(a.room)}${as ? `&as_agent=${encodeURIComponent(as)}` : ''}${a.tail ? '&limit=20' : ''}` })
-    for (const m of r.messages ?? []) console.log(`#${m.seq} for_me=${m.for_me}\n${externalBlock({ ...m, room: a.room, from_node: m.from, from_agent: m.from_name })}\n`)
+    for (const m of r.messages ?? []) {
+      const said = { ...m, room: a.room, from_node: m.from, from_agent: m.from_name }
+      console.log(`#${m.seq} for_me=${m.for_me}\n${senderLine(said)}\n${externalBlock(said)}\n`)
+    }
   } else if (cmd === 'post') {
     if (!a.room) throw new Fail(1, '缺少 --room')
     const text = ((a.body === '-' ? fs.readFileSync(0, 'utf8') : a.body) ?? '').replace(/\s+$/, '')

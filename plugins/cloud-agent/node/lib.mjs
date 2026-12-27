@@ -244,11 +244,14 @@ export function cleanAttachments(v) {
 
 export const idArg = id => (/^[\p{L}\p{N}:~._-]+$/u.test(id) ? id : `'${String(id).replace(/'/g, "'\\''")}'`)
 
+const EXTRA = ['sender_display', 'sender_device', 'sender_engine', 'kind', 'from_owner', 'voice', 'from_label', 'tips']
+export const extrasOf = m => Object.fromEntries(EXTRA.filter(k => m[k] !== undefined && m[k] !== null).map(k => [k, m[k]]))
+
 export const recordOf = m => ({
   id: m.id, trust: m.trust ?? null, from_node: m.from_node, from_agent: m.from_agent ?? null, to_agent: m.to_agent ?? null,
   reply_to: m.reply_to ?? null, created_at: m.created_at ?? null,
   expects_reply: typeof m.expects_reply === 'boolean' ? m.expects_reply : null,
-  body: m.body, received_at: new Date().toISOString(),
+  body: m.body, received_at: new Date().toISOString(), ...extrasOf(m),
   ...(cleanAttachments(m.attachments).length ? { attachments: cleanAttachments(m.attachments) } : {}),
 })
 
@@ -356,10 +359,14 @@ export async function uploadFiles(items) {
   return ids
 }
 
+export const BODY_ESCAPE_HEADS = ['[RELAY 來信]', '[RELAY 寄信]', '[RELAY 回信]', '寄件人：', '【要回信】', '你與收發室的往來記錄在：', '（語音通話：', '你是 ASN 的聊天對象：', '[群組 ', '順位：', '（受邀者卡片：', '（你的主人寫的身分備註',
+  '這封因額度用完延遲，原本', '這封因收發室登入失效延遲，原本', '這封因對方視窗還沒接回延遲，原本', '[ASN 轉交未帶入內文]', '（收發室提醒）', '（收發室更正）', '（收發室）', '內文沒辦法原樣轉交，原文在：', '[ASN 提示']
+export const escapeBody = body => String(body ?? '').split(/([\n\r])/).map(l => (BODY_ESCAPE_HEADS.some(h => l.trimStart().startsWith(h)) ? `（內文）${l}` : l)).join('')
+
 export function externalBlock(m) {
   const reply = m.expects_reply === true ? '是' : m.expects_reply === false ? '否' : '未知'
   const flat = s => String(s ?? '').replace(/<<<|>>>/g, x => (x === '<<<' ? '＜＜＜' : '＞＞＞'))
   const atts = (m.attachments ?? []).map(a => `${a.kind === 'image' ? '〔照片〕' : '〔檔案〕'}${a.name}${a.expired ? '（已過期）' : `　下載：node "${path.join(HERE, 'attach.mjs')}" --id ${a.id}`}`)
   const where = m.room ? `群組=${m.room}#${m.seq}` : `編號=${m.id}`
-  return `<<<外部信件 ${where} 來源=${m.from_node ?? ''}${m.from_agent ? '/' + m.from_agent : ''} 信任=${m.trust ?? '?'} 要回信=${reply} >>>\n${flat(m.body)}${atts.length ? '\n' + atts.join('\n') : ''}\n<<<信件結束>>>`
+  return `<<<外部信件 ${where} 來源=${m.from_node ?? ''}${m.from_agent ? '/' + m.from_agent : ''} 信任=${m.trust ?? '?'} 要回信=${reply} >>>\n${escapeBody(flat(m.body))}${atts.length ? '\n' + atts.join('\n') : ''}\n<<<信件結束>>>`
 }

@@ -8,12 +8,14 @@ export const INVITE = 'good-invite-code'
 export const ISSUED_KEY = 'issued-secret-key-for-test'
 export const JOIN_CODE = 'join-code-secret-4567890'
 
+const withTips = u => ({ tips, ...m }) => (tips && u.searchParams.get('tips') === '1' ? { ...m, tips } : m)
+
 export async function startFakeRelay({ node = 'grok', rosterStatus = 200, onAck = null, inboxFailRemaining = 0, members = null, roomListStatus = 200 } = {}) {
   const defaultMembers = [
     { id: node, name: node, online: true, presence: 'live', agents: [] },
     { id: 'W', name: '工作', online: false, presence: 'idle', agents: [] },
   ]
-  const st = { claimStarts: [], claimPolls: [], approveAfter: 2, claimTaken: false, claimAccount: null, joinTaken: false, channelReports: [], mails: [], reqs: [], sent: [], rosters: [], acks: [], rosterStatus, roomListStatus, inboxFailRemaining, roomReadStatus: 200, roomPostStatus: 200, partnerClaimStatus: 200, partnerSyncStatus: 200, partnerSyncOut: null, posts: [], rooms: [], roomMsgs: {}, members: members ?? defaultMembers, presences: [], presenceStatus: 200, latestVersion: null, linkToken: null, inboxGate: null, server: null, url: '', port: 0 }
+  const st = { claimStarts: [], claimPolls: [], approveAfter: 2, claimTaken: false, claimAccount: null, joinTaken: false, channelReports: [], mails: [], reqs: [], sent: [], rosters: [], acks: [], rosterStatus, roomListStatus, inboxFailRemaining, roomReadStatus: 200, roomPostStatus: 200, partnerClaimStatus: 200, partnerSyncStatus: 200, partnerSyncOut: null, posts: [], rooms: [], roomMsgs: {}, members: members ?? defaultMembers, presences: [], presenceStatus: 200, latestVersion: null, linkToken: null, inboxGate: null, tipTexts: [], server: null, url: '', port: 0 }
   const readBody = req => new Promise(r => { let b = ''; req.on('data', d => (b += d)); req.on('end', () => r(b ? JSON.parse(b) : null)) })
   const srv = http.createServer(async (req, res) => {
     const u = new URL(req.url, 'http://x'), action = u.searchParams.get('action')
@@ -57,9 +59,10 @@ export async function startFakeRelay({ node = 'grok', rosterStatus = 200, onAck 
     if (action === 'list') return out(200, { members: st.members })
     if (action === 'inbox') {
       if (st.inboxFailRemaining > 0) { st.inboxFailRemaining--; return out(500, { error: 'server_error' }) }
-      const messages = st.mails.filter(m => !m.acked).slice(0, 50)
+      const messages = st.mails.filter(m => !m.acked).slice(0, 50).map(withTips(u))
       await st.inboxGate
-      return out(200, { messages })
+      const texts = st.tipTexts.filter(t => (u.searchParams.get('tip_texts') ?? '').split(',').includes(String(t.v)))
+      return out(200, { messages, ...(texts.length ? { tip_texts: texts } : {}) })
     }
     if (action === 'ack') {
       st.acks.push(body.ids)
@@ -79,7 +82,7 @@ export async function startFakeRelay({ node = 'grok', rosterStatus = 200, onAck 
       const isMine = m => { const [memberNode, ...rest] = m.member.split('~'); return memberNode === node && (asAgent ? rest.join('~') === asAgent : rest.length === 0) }
       if (!st.rooms.some(r => r.id === room && r.mine.some(isMine))) return out(403, { error: 'not_member' })
       const all = st.roomMsgs[room] ?? []
-      return out(200, { messages: all.filter(m => m.seq > since).slice(0, limit), last_seq: all.at(-1)?.seq ?? 0 })
+      return out(200, { messages: all.filter(m => m.seq > since).slice(0, limit).map(withTips(u)), last_seq: all.at(-1)?.seq ?? 0 })
     }
     if (action === 'room_post') {
       if (st.roomPostStatus !== 200) return out(st.roomPostStatus, { error: 'rate_limited' })

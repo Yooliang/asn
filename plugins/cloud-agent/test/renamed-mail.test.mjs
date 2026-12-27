@@ -28,7 +28,7 @@ async function world(fn) {
   const recv = async names => { fs.rmSync(log, { force: true }); await until(names, 'recv.mjs', [], () => fs.existsSync(log) && fs.readFileSync(log, 'utf8').includes('partner ids ready')) }
   const listed = async (names, ...args) => {
     const r = await runNode([path.join(d, 'inbox.mjs'), ...args], envOf(names))
-    return Object.fromEntries([...r.stdout.matchAll(/收件=(.+?) 時間=[^\n]*\n<<<外部信件 編號=\S+(\d) /g)].map(m => [m[2], m[1]]))
+    return Object.fromEntries([...r.stdout.matchAll(/收件=(.+?) 時間=[^\n]*\n(?:(?!<<<)[^\n]*\n)*<<<外部信件 編號=\S+(\d) /g)].map(m => [m[2], m[1]]))
   }
   const json = async names => (await runNode([path.join(d, 'inbox.mjs'), '--json'], envOf(names))).stdout.trim().split('\n').map(l => JSON.parse(l))
   try { await fn({ d, put, recv, listed, json, until }) } finally { await st.close(); fs.rmSync(d, { recursive: true, force: true }) }
