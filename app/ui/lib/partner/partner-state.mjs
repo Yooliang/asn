@@ -30,7 +30,7 @@ export const STATE_SOURCES = Object.freeze({
   'claude-screen': Object.freeze({ engine: 'claude', via: SCREEN_VIA, tells: Object.freeze(['waiting', 'held']) }),
   'codex-app-server': Object.freeze({ engine: 'codex', via: ENGINE_VIA, tells: Object.freeze(['busy', 'held']) }),
   'grok-screen': Object.freeze({ engine: 'grok', via: SCREEN_VIA, tells: Object.freeze(['busy', 'waiting']) }),
-  'pi-registry': Object.freeze({ engine: 'pi', via: ENGINE_VIA, tells: Object.freeze(['busy']) }),
+  'pi-registry': Object.freeze({ engine: 'pi', via: ENGINE_VIA, tells: Object.freeze(['busy', 'waiting', 'held']) }),
   'pi-screen': Object.freeze({ engine: 'pi', via: SCREEN_VIA, tells: Object.freeze(['waiting']) }),
   'acp-worker': Object.freeze({ engine: 'acp', via: ENGINE_VIA, tells: Object.freeze(['busy', 'waiting', 'held']) }),
   'muse-heartbeat': Object.freeze({ engine: 'muse', via: ENGINE_VIA, tells: Object.freeze(['busy', 'waiting', 'held']) }),
@@ -83,6 +83,6 @@ function claudeScreenReport(entry) {
   return status ? { source: CLAUDE_SCREEN, status } : null
 }
 
-const progressReport = entry => (isClaudeEngineSource(entry?.state_source) && Number.isFinite(entry.progress_at) ? { lastProgressAt: entry.progress_at } : null)
+const progressReport = entry => (Number.isFinite(entry?.progress_at) ? { lastProgressAt: entry.progress_at } : null)
 
 export const rosterEntryReport = (entry, online) => ({ partnerId: entry?.partner_id, source: entry?.state_source, online, status: entry?.status, ...progressReport(entry), ...claudeScreenReport(entry) })
