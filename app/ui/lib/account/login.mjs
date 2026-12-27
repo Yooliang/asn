@@ -1,5 +1,3 @@
-// 登入畫面與設定頁「帳號登入」區塊的純邏輯（node 與瀏覽器都能跑，不碰 Tauri）。
-// 權杖與金鑰都在 Rust 端；這裡只處理「現在是什麼狀態、要顯示什麼字」。
 import { t } from '../i18n/t.mjs'
 
 export const PROVIDERS = [
