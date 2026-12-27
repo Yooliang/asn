@@ -66,10 +66,11 @@ export function usePaneTalk({
     const cancelReply = () => clearAndFocus(replying, composeEl)
     const msgQuote = m => m?.reply ?? splitQuote(m?.text).quote
     const quoteTexts = new WeakMap()
+    const whoSaid = () => ({ meName: selfNameIn(props.friend, props.me), nick: isRoom.value ? '' : props.friend?.nick })
     function quoteText(m, i) {
       const q = msgQuote(m), kept = quoteTexts.get(m)
       if (kept?.excerpt === q.excerpt && (kept.found || kept.first === props.log[0])) return kept.text
-      const now = { excerpt: q.excerpt, first: props.log[0], ...quoteShown(q, props.log[findQuoted(props.log, i, q, { meName: selfNameIn(props.friend, props.me) })]) }
+      const now = { excerpt: q.excerpt, first: props.log[0], ...quoteShown(q, props.log[findQuoted(props.log, i, q, whoSaid())]) }
       quoteTexts.set(m, now)
       return now.text
     }
@@ -91,7 +92,7 @@ export function usePaneTalk({
         noteFor('這則太舊，載不到。')
         return
       }
-      const find = () => { const now = props.log.indexOf(m); return findQuoted(props.log, now >= 0 ? now : i, q, { meName: selfNameIn(props.friend, props.me) }) }
+      const find = () => { const now = props.log.indexOf(m); return findQuoted(props.log, now >= 0 ? now : i, q, whoSaid()) }
       let at = find()
       if (at < 0 && props.loadOlder && props.friend) {
         const owner = fid()
