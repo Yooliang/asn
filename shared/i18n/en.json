@@ -40,6 +40,7 @@
   "settings.security_unread": "This setting can't be read right now. Please try again later.",
   "update.available_closed": "Version {version} is available. Choose \"Check now\" to show \"Update\" again.",
   "update.failed_closed": "The last update failed. Choose \"Check now\" to try again.",
+  "update.on_that_computer": "Update it on that computer",
   "web.invite_bad_code": "The invite code in the link isn't valid, so it's ignored (length {n})",
   "web.invite_clear_failed": "Couldn't clear the invite from the link: {why}",
   "web.invite_no_session": "Tab storage isn't available, so the invite from the link stays on this page only and is lost after the sign-in redirect",
