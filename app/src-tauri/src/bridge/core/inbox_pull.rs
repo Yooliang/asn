@@ -56,7 +56,7 @@ impl Core {
         let mut exclude = self.relay.active_names();
         let mut done: crate::key_tables::MailIdSet = HashSet::new();
         for round in 0..INBOX_ROUNDS {
-            let v = match self.relay.api(&crate::relay::inbox_action(&exclude), None).await {
+            let v = match self.api_with_tips(&crate::relay::inbox_action(&exclude)).await {
                 Ok(v) => v,
                 Err(e) if round == 0 => return Err(e),
                 Err(e) => {

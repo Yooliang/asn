@@ -160,3 +160,29 @@ async fn pi_這一輪出錯_寄件人收到原因_只說一次_名單標出來_�
     assert_eq!(fr.rosters().last().unwrap()["agents"][0]["status"], "idle");
     set.stop();
 }
+
+#[tokio::test]
+async fn pi_擴充說看得懂提示才給提示區段_舊擴充照舊給原本那一行() {
+    for (reads, sid) in [(json!(1), "019aaaaa-t1p1"), (Value::Null, "019aaaaa-t1p2")] {
+        let fr = FakeRelay::start();
+        let (work, home, sessions) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let (tx, _rx) = tokio::sync::mpsc::unbounded_channel::<EngineEvent>();
+        let ctx = EngineCtx { log: Arc::new(|_| {}), work_dir: work.path().to_path_buf(), home: home.path().to_path_buf(), agents_file: work.path().join("agents.json"), env: Arc::new(vec![]), events: tx, notify: Arc::new(|_| {}), pids: PidBook::new(work.path()), data_dir: None, handoff_dir: None };
+        let set = engines::build(&ctx, Some("pi")).unwrap();
+        let mut core = new_core(&fr, work.path(), sessions.path(), Arc::new(FakeSink::default()), now());
+        core.set_engines(set.clone());
+        let wd = crate::bridge::engines::pi::windows_dir(home.path());
+        std::fs::create_dir_all(&wd).unwrap();
+        std::fs::write(wd.join(format!("{sid}.json")), json!({ "v": 1, "engine": "pi", "sessionId": sid, "name": "小派", "pid": std::process::id(), "cwd": "/g", "state": "idle", "tips": reads, "at": now() }).to_string()).unwrap();
+        set.refresh_all().await;
+        core.refresh_roster(now()).await;
+        fr.put(mail(1, json!({"to_agent": "小派", "expects_reply": true, "body": "幫我看", "tips": {"v": 1, "at": "2026-12-27T12:15:00Z", "vendor": "pi", "acts": ["call"], "status": []}})));
+        core.pull("test", now()).await;
+        let f = home.path().join(".asn").join("pi-inbox").join(sid).join(format!("{}.json", uid(1)));
+        let t = serde_json::from_str::<Value>(&std::fs::read_to_string(&f).unwrap()).unwrap()["text"].as_str().unwrap().to_string();
+        let old = crate::bridge::mail::responsive_note("pi");
+        assert_eq!((t.contains("[ASN 提示 固定]"), t.lines().any(|l| l == old)), (!reads.is_null(), reads.is_null()), "{t}");
+        assert!(t.contains("語音通話中，請簡短口語回答") && t.contains("[ASN 提示結束]\n幫我看\n"), "{t}");
+        set.stop();
+    }
+}

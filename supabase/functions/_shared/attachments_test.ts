@@ -295,7 +295,7 @@ Deno.test("relay/index.ts：附件動作在節點驗證之後；send 寄出前�
   assertEquals((src.match(/withAttachments\(/g) ?? []).length >= 2, true, "兩種 inbox 都要附帶附件");
   assert(src.includes("missing = await bindRoomAttachments(") && src.includes("r.body.attachments_missing = missing"));
   assertEquals((src.match(/await with(Room)?Attachments\(/g) ?? []).length, 4);
-  assertEquals((src.match(/messages \? json\(200, \{[^}]*messages \}\) : json\(500, \{ error: "internal" \}\)/g) ?? []).length, 2, "查附件失敗時收信算失敗");
+  assertEquals((src.match(/if \(!messages\) return json\(500, \{ error: "internal" \}\);/g) ?? []).length, 2, "查附件失敗時收信算失敗");
   assert(src.includes('if (!r.body.messages) return json(500, { error: "internal" });'));
   assert(src.includes('if (error) { console.error("asn_relay_roster_has failed"); return null; }'));
   assert(src.includes('"attachments"') && src.includes("createSignedUploadUrl") && src.includes("createSignedUrl"));

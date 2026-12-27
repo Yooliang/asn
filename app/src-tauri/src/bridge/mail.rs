@@ -1,5 +1,6 @@
 mod reply;
-pub use reply::{reply_cmd, reply_line_for, responsive_note_with};
+pub mod tips;
+pub use reply::{reply_cmd, reply_line_for, responsive_note_with, tips_block};
 #[cfg(test)]
 pub use reply::{reply_line, responsive_note_for};
 
@@ -76,6 +77,7 @@ pub struct Mail {
     pub kind: Option<String>,
     /// 寄件節點是不是帳號擁有者名下的（後台選填布林；舊後台沒有＝None）
     pub from_owner: Option<bool>,
+    pub tips: Option<Value>,
 }
 
 impl Mail {
@@ -107,6 +109,7 @@ impl Mail {
             sent_ms: s("created_at").and_then(|t| parse_sent_ms(&t)),
             kind: s("kind"),
             from_owner: v.get("from_owner").and_then(Value::as_bool),
+            tips: v.get("tips").filter(|t| t.is_object()).cloned(),
         })
     }
 }
@@ -233,7 +236,11 @@ pub fn preamble_late(m: &Mail, engine_id: &str, late: Option<u64>) -> String {
 }
 
 pub fn preamble_late_kind(m: &Mail, engine_id: &str, late: Option<u64>, auth: bool, plugin: bool) -> String {
-    let mut out = format!("{}{}\n", sender_line(m), if m.voice { VOICE_NOTE } else { "" });
+    preamble_tips(m, engine_id, late, auth, plugin, None)
+}
+
+pub fn preamble_tips(m: &Mail, engine_id: &str, late: Option<u64>, auth: bool, plugin: bool, tips: Option<&str>) -> String {
+    let mut out = format!("{}{}\n", sender_line(m), if m.voice && tips.is_none() { VOICE_NOTE } else { "" });
     if let Some(t) = late {
         out += &hold_late_line(t, auth);
         out.push('\n');
@@ -243,8 +250,13 @@ pub fn preamble_late_kind(m: &Mail, engine_id: &str, late: Option<u64>, auth: bo
             out += &r;
             out.push('\n');
         }
-        out += &responsive_note_with(engine_id, plugin, None);
-        out.push('\n');
+        if tips.is_none() {
+            out += &responsive_note_with(engine_id, plugin, None);
+            out.push('\n');
+        }
+    }
+    if let Some(section) = tips {
+        out += &tips_block(section, engine_id, plugin, None);
     }
     out
 }
@@ -289,7 +301,7 @@ pub fn hold_late_line(received_ms: u64, auth: bool) -> String {
 }
 
 pub const BODY_ESCAPE_PREFIX: &str = "（內文）";
-const BODY_ESCAPE_HEADS: [&str; 20] = ["[RELAY 來信]", "[RELAY 寄信]", "[RELAY 回信]", "寄件人：", "【要回信】", "你與收發室的往來記錄在：", "（語音通話：", "你是 ASN 的聊天對象：", "[群組 ", "順位：", super::rooms::CARD_HINT_HEAD, super::rooms::FROM_NOTE_HEAD, QUOTA_LATE_HEAD, AUTH_LATE_HEAD, AWAIT_LATE_HEAD, "[ASN 轉交未帶入內文]", "（收發室提醒）", "（收發室更正）", "（收發室）", super::core::short_fwd::SHORT_LINE];
+const BODY_ESCAPE_HEADS: [&str; 21] = [tips::TIPS_HEAD, "[RELAY 來信]", "[RELAY 寄信]", "[RELAY 回信]", "寄件人：", "【要回信】", "你與收發室的往來記錄在：", "（語音通話：", "你是 ASN 的聊天對象：", "[群組 ", "順位：", super::rooms::CARD_HINT_HEAD, super::rooms::FROM_NOTE_HEAD, QUOTA_LATE_HEAD, AUTH_LATE_HEAD, AWAIT_LATE_HEAD, "[ASN 轉交未帶入內文]", "（收發室提醒）", "（收發室更正）", "（收發室）", super::core::short_fwd::SHORT_LINE];
 
 pub fn escape_body(body: &str) -> String {
     let mut out = String::with_capacity(body.len());
@@ -767,7 +779,7 @@ mod tests {
         };
         let pi = include_str!("../../../../plugins/pi/inbox.mjs");
         assert_eq!(decl(pi, "export const RESPONSIVE_NOTE = "), responsive_note("pi"), "pi 擴充 inbox.mjs");
-        assert_eq!(BODY_ESCAPE_HEADS, ["[RELAY 來信]", "[RELAY 寄信]", "[RELAY 回信]", "寄件人：", "【要回信】", "你與收發室的往來記錄在：", "（語音通話：", "你是 ASN 的聊天對象：", "[群組 ", "順位：", super::super::rooms::CARD_HINT_HEAD, super::super::rooms::FROM_NOTE_HEAD, QUOTA_LATE_HEAD, AUTH_LATE_HEAD, AWAIT_LATE_HEAD, "[ASN 轉交未帶入內文]", concat!("（收", "發室提醒）"), concat!("（收", "發室更正）"), concat!("（收", "發室）"), "內文沒辦法原樣轉交，原文在："]);
+        assert_eq!(BODY_ESCAPE_HEADS, ["[ASN 提示", "[RELAY 來信]", "[RELAY 寄信]", "[RELAY 回信]", "寄件人：", "【要回信】", "你與收發室的往來記錄在：", "（語音通話：", "你是 ASN 的聊天對象：", "[群組 ", "順位：", super::super::rooms::CARD_HINT_HEAD, super::super::rooms::FROM_NOTE_HEAD, QUOTA_LATE_HEAD, AUTH_LATE_HEAD, AWAIT_LATE_HEAD, "[ASN 轉交未帶入內文]", concat!("（收", "發室提醒）"), concat!("（收", "發室更正）"), concat!("（收", "發室）"), "內文沒辦法原樣轉交，原文在："]);
         let doc = include_str!("../../../../docs/design/MAIL-HEADER.md");
         for part in [RESPONSIVE_HEAD, RESPONSIVE_TAIL, owner_ask_note("claude").unwrap(), owner_ask_note("pi").unwrap()] { assert!(doc.contains(part), "MAIL-HEADER.md 要逐字寫出提醒：{part}"); }
         assert!(doc.contains("「你是 ASN 的聊天對象：」"), "MAIL-HEADER.md 的跳脫清單要列這個開頭");
