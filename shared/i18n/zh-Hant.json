@@ -20,5 +20,6 @@
   "deepseek.removed": "已移除。",
   "deepseek.saved": "已加入。",
   "deepseek.title": "DeepSeek",
-  "deepseek.used_up": "餘額用完，要先加值。"
+  "deepseek.used_up": "餘額用完，要先加值。",
+  "setup.login_window_unavailable": "那台電腦開不了登入視窗，請到那台電腦登入"
 }

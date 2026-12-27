@@ -22,4 +22,5 @@ export const CATALOG = {
   "deepseek.saved": { "zh-Hant": "已加入。", "en": "Key added." },
   "deepseek.title": { "zh-Hant": "DeepSeek", "en": "DeepSeek" },
   "deepseek.used_up": { "zh-Hant": "餘額用完，要先加值。", "en": "Your balance is used up. Top up to keep going." },
+  "setup.login_window_unavailable": { "zh-Hant": "那台電腦開不了登入視窗，請到那台電腦登入", "en": "That computer can't open a sign-in window. Please sign in on that computer." },
 }

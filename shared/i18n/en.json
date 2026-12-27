@@ -21,5 +21,6 @@
   "deepseek.removed": "Key removed.",
   "deepseek.saved": "Key added.",
   "deepseek.title": "DeepSeek",
-  "deepseek.used_up": "Your balance is used up. Top up to keep going."
+  "deepseek.used_up": "Your balance is used up. Top up to keep going.",
+  "setup.login_window_unavailable": "That computer can't open a sign-in window. Please sign in on that computer."
 }

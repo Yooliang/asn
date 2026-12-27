@@ -187,24 +187,24 @@ pub(crate) mod cmds {
         crate::heartbeat::now_ms() as i64
     }
 
-    #[tauri::command]
+    #[cfg_attr(feature = "gui", tauri::command)]
     pub fn deepseek_balance_get() -> Value {
         desk().view(now())
     }
 
-    #[tauri::command]
+    #[cfg_attr(feature = "gui", tauri::command)]
     pub async fn deepseek_balance_read() -> Result<Value, String> {
         desk().read(now()).await?;
         Ok(desk().view(now()))
     }
 
-    #[tauri::command]
+    #[cfg_attr(feature = "gui", tauri::command)]
     pub async fn deepseek_key_save(key: String) -> Result<Value, String> {
         desk().save(&key, now()).await?;
         Ok(desk().view(now()))
     }
 
-    #[tauri::command]
+    #[cfg_attr(feature = "gui", tauri::command)]
     pub fn deepseek_key_remove() -> Value {
         desk().forget();
         desk().view(now())
