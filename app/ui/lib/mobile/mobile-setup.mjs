@@ -1,5 +1,5 @@
-import { t } from '../i18n/t.mjs'
 import { isSignedOut, plainReported } from '../notice/plain-errors.mjs'
+import { t } from '../i18n/t.mjs'
 export const POLL_MS = 5000
 export const GIVE_UP_MS = 45 * 60 * 1000
 export const PENDING_WAIT_MS = 90 * 1000
@@ -43,7 +43,6 @@ const ERR = [
   ['asn_outdated', '那台電腦的 ASN 版本太舊，請先在那台電腦更新 ASN'],
   ['asn_offline', '那台電腦的 ASN 目前沒有開著，等它上線再試'],
   ['rate_limited', '要求太頻繁了，請稍候幾分鐘再試'],
-  ['login_window_unavailable', t('accounts.login_window_bad')],
   ['not_found', '找不到這台設備（它不在你的帳號底下）'],
   ['unauthorized', '請先登入 ASN 帳號'],
   ['unsupported', '後台還不支援，請稍後再試'],
@@ -51,7 +50,8 @@ const ERR = [
 ]
 export function setupErrorText(e) {
   const s = isSignedOut(e) ? 'unauthorized' : String(e?.message ?? e ?? '')
-  for (const [k, t] of ERR) if (s.includes(k)) return t
+  if (s.includes('login_window_unavailable')) return t('setup.login_window_unavailable')
+  for (const [k, text] of ERR) if (s.includes(k)) return text
   // 連不上之類沒有代碼的錯誤，Rust 端已經是人話
   return /^[一-鿿]/.test(s) && s.length <= 60 ? s : SETUP_TEXT.unknown
 }

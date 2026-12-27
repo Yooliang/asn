@@ -102,6 +102,9 @@ impl Os for RealOs {
     fn cwd(&self, pid: u32) -> Option<String> {
         std::fs::read_link(format!("/proc/{pid}/cwd")).ok().map(|p| p.to_string_lossy().into_owned())
     }
+    fn codex_window(&self, talk: &str) -> Option<u32> {
+        crate::launch::codex_open::desk::window_here(talk)
+    }
     fn processes(&self) -> Vec<Proc> {
         own_processes(ProcOs::new().processes(), my_uid(), &owner_uid)
     }

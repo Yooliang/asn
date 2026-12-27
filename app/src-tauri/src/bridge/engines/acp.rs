@@ -328,6 +328,10 @@ impl Driver for AcpDriver {
             c.stop();
         }
     }
+    fn interrupt(&self) -> bool {
+        let client = self.sh.client.lock().unwrap().clone().filter(|c| c.alive());
+        client.map(|c| c.cancel(&self.session_id())).is_some()
+    }
 }
 
 pub fn default_make_driver() -> MakeDriver {

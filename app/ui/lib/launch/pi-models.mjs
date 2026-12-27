@@ -23,6 +23,7 @@ const GEMINI_PI_WAYS = Object.freeze([
 ])
 export const GEMINI_PI_PROVIDERS = Object.freeze(GEMINI_PI_WAYS.map(w => w.provider))
 
+
 const geminiNote = key => (key === 'plan' ? t('pi.gemini_plan') : t('pi.gemini_key'))
 
 function geminiPiChoice(models, providers) {
@@ -75,10 +76,13 @@ export function providerAuth(list) {
   return Object.fromEntries(known.map(r => [r.provider, r.auth]))
 }
 
-const STAND_IN_VENDORS = Object.freeze(['gemini', 'muse'])
-export function piStandIn(row, { installed = false, models = [], providers = {}, channels = null } = {}) {
-  if (row?.installed !== false || !installed || !STAND_IN_VENDORS.includes(row.id) || !piChoiceFor(row.id, models, providers).ok) return row
-  return { ...row, viaPiOnly: true, profileId: 'pi', toolId: 'pi', mode: 'window', modeLabel: '', installed: true, channels }
+export const STAND_IN_VENDORS = Object.freeze(['gemini', 'muse'])
+export function piStandIn(row, { installed = false, models = [], providers = {}, channels = null, tellUnread = false } = {}) {
+  if (row?.installed !== false || !installed || !STAND_IN_VENDORS.includes(row.id)) return row
+  const known = models.length > 0 || Object.keys(providers).length > 0
+  const { missing, loggedOut } = piVendorState(row.id, models, providers, { known })
+  if (missing || (!known && !tellUnread)) return row
+  return { ...row, viaPiOnly: true, profileId: 'pi', toolId: 'pi', mode: 'window', modeLabel: '', installed: true, channels, piLoggedOut: loggedOut, piUnread: !known }
 }
 
 export function piOnlyVendorRows(models, providers = {}) {

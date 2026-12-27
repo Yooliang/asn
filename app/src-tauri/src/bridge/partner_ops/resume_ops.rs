@@ -1,13 +1,9 @@
 use super::*;
+use crate::launch::pi_reopen::{NotOpened, Opened};
 
 impl PartnerOps {
-    /// 視窗已經關了：用 `claude --resume <sessionId>` 在原本的工作資料夾重開，同一段對話接回來
-    /// （對話有名字就不帶 -n，名字問 `resume_name` 出口，#2493；對話沒有名字才帶存檔的名字）。
-    /// 每一步都是守門：格式、已在線、對話紀錄（只認檔名）、資料夾白名單、本機開關，任何一關不過就什麼都不開。
     pub(super) fn resume(&self, op: &Op) -> OpResult {
         let (name, sid) = (op.name.as_str(), op.session_id.as_str());
-        // 「正在開」的登記照夥伴代號記（`execute` 已經確認過這一位目錄認得；這裡再擋一次，不退回拿名字登記）。
-        // 目錄沒有列的離線夥伴（升級後沒再開過，#2706）照指令帶的名字與對話放行，後面多兩道守門與一次預先繼承
         let (partner, unlisted) = match (self.partner_of(&op.partner_id), self.unlisted_resume(op)) {
             (Some(partner), _) => (partner, false),
             (None, Ok(Some(partner))) => (partner, true),
@@ -35,7 +31,9 @@ impl PartnerOps {
         if (self.protect)(name, 0) {
             return failed(PROTECTED);
         }
-        // 2. 已經有活著的視窗同名，或用同一個 sessionId：不能再開（兩個視窗寫同一段對話會互相覆蓋）
+        if unlisted && self.env.codex_manage() && self.env.codex_desk().recorded(sid) {
+            return self.resume_codex(name, &partner, sid, inherit);
+        }
         let os = self.env.os();
         let sessions = console::read_sessions(&self.dirs.sessions);
         let table = os.processes();
@@ -65,13 +63,13 @@ impl PartnerOps {
             return failed(crate::claude_dirs::UNSEEN_REFUSAL);
         }
         let Some(cwd) = from else {
-            if let Some(found) = self.find_pi_session(sid) {
+            if let Some(found) = super::engines::pi_session::find(&self.env.pi_agent_dir(), sid) {
                 if let Some(refused) = self.refuse_foreign_session(&partner, inherit.as_ref()) {
                     return refused;
                 }
                 return self.resume_pi(name, &partner, found, inherit);
             }
-            if let Some(why) = self.pi_no_record_reason(sid) {
+            if let Some(why) = super::engines::pi_session::no_record_reason(&self.env.pi_agent_dir(), sid) {
                 return failed(why);
             }
             return failed(NO_RECORD);
@@ -205,37 +203,6 @@ impl PartnerOps {
         self.env.known_names()?.home_of(sid, id)
     }
 
-    pub(super) fn pi_no_record_reason(&self, sid: &str) -> Option<&'static str> {
-        use super::engines::pi_adopt as pa;
-        if !looks_like_pi_sid(sid) {
-            return None;
-        }
-        let dir = pa::sessions_dir(&self.env.pi_agent_dir());
-        if !dir.is_dir() {
-            return Some(PI_NO_AGENT_DIR);
-        }
-        if pa::list_session_files(&dir).iter().any(|f| f.file_id == sid) {
-            return None;
-        }
-        Some(PI_NEVER_TALKED)
-    }
-
-    /// pi 的對話檔：檔名的編號＝sid，而且檔頭的 id 也是 sid（只讀檔頭，不讀對話內容）；找不到或不只一個都回 None
-    pub(super) fn find_pi_session(&self, sid: &str) -> Option<super::engines::pi_adopt::Found> {
-        use super::engines::pi_adopt as pa;
-        let hits: Vec<(PathBuf, pa::Header)> = pa::list_session_files(&pa::sessions_dir(&self.env.pi_agent_dir()))
-            .into_iter()
-            .filter(|f| f.file_id == sid)
-            .filter_map(|f| pa::read_header(&f.path).filter(|h| h.id == sid).map(|h| (f.path, h)))
-            .collect();
-        match hits.as_slice() {
-            [(path, h)] => Some(pa::Found { path: path.clone(), session_id: h.id.clone(), cwd: h.cwd.clone(), via: pa::Via::Arg }),
-            _ => None,
-        }
-    }
-
-    /// 喚醒 pi（#468）：在對話檔記的資料夾、用同一段對話（--session）和原本的名字開一個由 ASN 管理的 pi；
-    /// 檢查照開新夥伴（遠端開關、資料夾白名單、名字規則、同名）。登記上名單才算成功，失敗照實回報並附手動接回的指令
     pub(super) fn resume_pi(&self, name: &str, partner: &PartnerId, found: super::engines::pi_adopt::Found, inherit: Option<crate::partner::id::SessionId>) -> OpResult {
         let manual = super::engines::pi_adopt::manual_command(&found);
         let config = match self.env.launch_config() {
@@ -259,27 +226,26 @@ impl PartnerOps {
         if !self.env.allow_remote() {
             return failed(CONSENT_OFF);
         }
-        // 別條路（Claude 夥伴的喚醒、自動接回）剛登記要開同一位、視窗還沒上線：不開第二個（和 Claude 夥伴共用同一份登記）
-        if !self.env.claim_opening(&found.session_id, partner) {
-            return failed(format!("{}，請稍候幾秒再看名單", crate::launch::opening::BUSY));
-        }
-        let session = crate::launch::local::strip_verbatim_prefix(&found.path.to_string_lossy());
-        // 目錄沒有列的夥伴：開窗前先交給收發橋記下「這段對話是這一位」（理由同 Claude 那條路）
-        if let Some(inherited) = inherit {
-            self.note_inherit(inherited, partner);
-        }
-        // pid＝None：開窗格逾時、窗格已記成「暫時接不回」、背景會自動接回（#2846，同 #2358）。不是失敗，照常往下等它登記上名單，
-        // 開窗的登記（claim_opening）留著，等到、或走下面「還沒確認」分支才放掉
-        let pid = match self.env.launch_pi_session(&config, name, &req.cwd, &session) {
-            Ok(p) => Some(p),
-            Err(e) if self.env.launch_parked() => {
+        let session = super::engines::pi_session::file_arg(&found);
+        let opened = crate::launch::pi_reopen::open_once(&crate::launch::pi_reopen::Steps {
+            claim: &|| self.env.claim_opening(&found.session_id, partner),
+            open: &|| {
+                if let Some(inherited) = inherit.clone() {
+                    self.note_inherit(inherited, partner);
+                }
+                self.env.launch_pi_session(&config, name, &req.cwd, &session)
+            },
+            parked: &|| self.env.launch_parked(),
+            release: &|| self.env.release_opening(&found.session_id, partner),
+        });
+        let pid = match opened {
+            Ok(Opened::Window(p)) => Some(p),
+            Ok(Opened::Parked(e)) => {
                 self.log.line(&format!("resume pi: spawn timed out but the pane is parked for background reclaim, keep waiting for the window: {e}"));
                 None
             }
-            Err(e) => {
-                self.env.release_opening(&found.session_id, partner);
-                return failed(format!("pi 沒開起來（{e}）。對話檔還在，可以手動接回：{manual}"));
-            }
+            Err(NotOpened::Busy) => return failed(format!("{}，請稍候幾秒再看名單", crate::launch::opening::BUSY)),
+            Err(NotOpened::Failed(e)) => return failed(format!("pi 沒開起來（{e}）。對話檔還在，可以手動接回：{manual}")),
         };
         let os = self.env.os();
         let home = self.env.pi_home();

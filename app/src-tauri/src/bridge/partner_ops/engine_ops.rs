@@ -17,7 +17,12 @@ impl PartnerOps {
                 Some(r) => ok("", Some(r)),
                 None => failed(NO_WORKER),
             },
-            "restart" | "handover" | "close" | "model" | "remove" | "rename" => {
+            INTERRUPT => match acp.halt_turn(key) {
+                Ok(r) if r["halted"] == json!(false) => failed("它現在沒有在做事，不用停"),
+                Ok(r) => ok("已停下這一輪，對話留著；寄件人會收到「沒有做完」", Some(r)),
+                Err(e) => failed(e),
+            },
+            "restart" | "handover" | NEW_CHAT | "close" | "model" | "remove" | "rename" => {
                 if op.op == "rename" {
                     return self.rename_acp(op, key, acp);
                 }
@@ -62,14 +67,14 @@ impl PartnerOps {
                         Err(e) => failed(format!("舊的關掉了，但沒有重新開起來：{e}")),
                     };
                 }
-                self.stage(op, "closing");
-                match acp.handover(key, &op.note) {
-                    Ok(r) => {
-                        self.stage(op, "opening");
-                        ok("已清掉前任的對話並重開；這類夥伴沒有請前任寫交接，新對話收到接班說明", Some(r))
-                    }
-                    Err(e) => failed(e),
+                if op.op == NEW_CHAT {
+                    self.stage(op, "opening");
+                    return match acp.new_chat(key, &op.note) {
+                        Ok(r) => ok("已開新對話：沒有請它寫交接，新對話只帶著最近往來的信", Some(r)),
+                        Err(e) => failed(format!("沒有開新對話，原本的還在：{e}")),
+                    };
                 }
+                self.handover_with(op, &acp_handover::AcpSide { ops: self, op, key, acp })
             }
             _ => failed(UNSUPPORTED),
         }
@@ -106,6 +111,10 @@ impl PartnerOps {
     /// 遠端操作裡「名字對不對得上視窗」只有這一處判斷；有夥伴代號的操作不走這裡，照代號找人
     pub(super) fn window_called(shown: &str, asked: &str) -> bool {
         same_name(shown, asked)
+    }
+
+    pub(crate) fn any_called(shown: &[String], asked: &str) -> bool {
+        shown.iter().any(|s| Self::window_called(s, asked))
     }
 
     pub(super) fn relabel_if_ok(&self, op: &Op, old: &str, r: OpResult) -> OpResult {

@@ -20,19 +20,18 @@ impl Core {
         window_probe_when(!cfg!(test))
     }
 
-    /// #767：把 Claude 視窗接回要用的資料記進存檔。程序編號沒變就不重查（查程序表有開銷）
     pub(super) fn note_window_facts(&mut self) {
-        let windows: Vec<(PartnerId, u32, String, String, bool)> = self
+        let windows: Vec<(PartnerId, u32, String, String, bool, bool)> = self
             .roster
             .iter()
-            .filter(|w| w.name != self.cfg.mailbox_name && w.engine == "claude")
+            .filter(|w| w.name != self.cfg.mailbox_name && (w.engine == "claude" || w.engine == "pi"))
             .filter_map(|w| {
                 let id = w.partner_id.clone().filter(|id| !self.identity.is_unreported(id) && !self.just_closed.contains(id))?;
-                Some((id, w.pid, w.session_id.clone().unwrap_or_default(), w.cwd.clone(), w.hidden == Some(true)))
+                Some((id, w.pid, w.session_id.clone().unwrap_or_default(), w.cwd.clone(), w.hidden == Some(true), w.engine == "claude"))
             })
             .collect();
         self.probed.retain(|pid, _| windows.iter().any(|w| w.1 == *pid));
-        for (id, pid, session, cwd, hidden) in windows {
+        for (id, pid, session, cwd, hidden, claude) in windows {
             let cached = self.probed.get(&pid).cloned();
             let (asn_opened, mut perm) = match cached {
                 Some(c) => c,
@@ -42,23 +41,22 @@ impl Core {
                     got
                 }
             };
-            if perm.iter().any(|a| a == crate::launch::auto_resume::PERM_UNREAD) {
+            if !claude || perm.iter().any(|a| a == crate::launch::auto_resume::PERM_UNREAD) {
                 perm.clear();
             } else {
                 self.known.note_mode(&session, &perm);
             }
-            self.known.note_home(&session, &id, &cwd);
+            if claude {
+                self.known.note_home(&session, &id, &cwd);
+            }
             self.known.set_facts(&id, super::known::WindowFacts { session, cwd, asn_opened, perm, hidden });
         }
+        self.note_codex_facts();
     }
 
-    /// 名單更新：記下看得到的視窗；這次收發室跑著的期間看過、現在不見的，先記下不見的時間（寄給它的信照原本的做法立刻退回），
-    /// 收發室繼續跑過 FORGET_AFTER_MS 它都沒回來，才當成本人關掉、從存檔拿掉。關機時視窗比收發室早結束，收發室活不到那時候，名字會留著
     pub(super) fn note_known_windows(&mut self, now: u64) {
-        // 只能自己收信的視窗不記進「認得的夥伴」：它結束後信照一般規則退回，重開收發室也不會當成「還沒接回來」留信
         let rows: Vec<(String, String, Option<PartnerId>)> = self.roster.iter().filter(|w| w.name != self.cfg.mailbox_name && !w.is_self_pull()).map(|w| (w.name.clone(), w.engine.clone(), w.partner_id.clone())).collect();
         let here: HashSet<PartnerId> = rows.iter().filter_map(|(.., id)| id.clone()).collect();
-        // 剛關掉的：這一輪名單還有它就繼續略過（關閉成功到名單掃不到之間的空檔），沒有了或過 120 秒就移出
         self.just_closed.sweep(|id| here.contains(id), now);
         let gone: Vec<PartnerId> = self.seen_run.iter().filter(|id| !here.contains(id)).cloned().collect();
         for id in gone {

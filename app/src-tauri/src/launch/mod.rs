@@ -31,6 +31,7 @@ pub(crate) mod pi_login;
 pub(crate) mod pi_models;
 pub(crate) mod pi_term;
 pub(crate) mod pi_setup;
+pub(crate) mod pi_reopen;
 pub(crate) mod prefs;
 pub(crate) mod profiles;
 pub(crate) mod remote_control;

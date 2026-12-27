@@ -1,13 +1,16 @@
 use super::acp_config::{WorkerCfg, WorkerKey};
 use super::acp_worker::admin::LoadState;
+use super::acp_worker::handoff::NoHandoff;
 use super::acp_worker::{Store, WorkerHandle};
 use super::{EngineEvent, EventTx, KeylessList};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-/// 接手載入對話最多等這麼久（毫秒）：子程序冷啟動加 session/load
 pub const ADOPT_WAIT_MS: u64 = 60_000;
+
+const NO_HANDOVER_YET: &str = "這台電腦的 ASN 還不能替這類工作者換班";
+const NEW_TALK_WAIT: std::time::Duration = std::time::Duration::from_secs(10);
 
 pub trait AcpAdmin: Send + Sync {
     fn has_worker(&self, key: &WorkerKey) -> bool;
@@ -20,6 +23,9 @@ pub trait AcpAdmin: Send + Sync {
         Ok(())
     }
     fn stop(&self, key: &WorkerKey) -> Result<Value, String>;
+    fn halt_turn(&self, _key: &WorkerKey) -> Result<Value, String> {
+        Err("這台電腦的 ASN 還不能停下這類工作者的這一輪".into())
+    }
     fn set_model(&self, _key: &WorkerKey, _model: &str) -> Result<Value, String> {
         Err("這台電腦的 ASN 還不能切換這類工作者的模型".into())
     }
@@ -31,9 +37,17 @@ pub trait AcpAdmin: Send + Sync {
     fn rename(&self, _key: &WorkerKey, _new_name: &str) -> Result<Value, String> {
         Err("這台電腦的 ASN 還不能替這類工作者改名".into())
     }
-    /// 換班接手（清掉對話後重開，第一則提示是接班說明）
-    fn handover(&self, key: &WorkerKey, note: &str) -> Result<Value, String>;
-    /// 接手：另開一個專屬的 Grok 工作者，載入指定的對話（session）。會等到載入成功或失敗才回；只動自己新開的工作者，不碰任何既有程序
+    fn ready_to_hand_over(&self, _key: &WorkerKey) -> Result<(), String> {
+        Err(NO_HANDOVER_YET.into())
+    }
+    fn hold_mail(&self, _key: &WorkerKey, _hold: bool) {}
+    fn write_handoff(&self, _key: &WorkerKey, _ask: &str) -> Result<String, NoHandoff> {
+        Err(NoHandoff { why: NO_HANDOVER_YET.into(), try_new_chat: false })
+    }
+    fn take_over(&self, _key: &WorkerKey, _first_words: &str) -> Result<Value, String> {
+        Err(NO_HANDOVER_YET.into())
+    }
+    fn new_chat(&self, key: &WorkerKey, note: &str) -> Result<Value, String>;
     fn adopt(&self, _session_id: &str, _cwd: &str) -> Result<Value, String> {
         Err("沒有可以接手的 Grok 工作者設定".into())
     }
@@ -352,6 +366,19 @@ impl AcpAdminImpl {
     }
 }
 
+impl AcpAdminImpl {
+    fn left_old_talk(&self, key: &WorkerKey, w: &WorkerHandle) {
+        if !w.cfg().adopted {
+            return;
+        }
+        if let Err(e) = mark_handed_over(&self.adopted_file, key) {
+            if let Some(env) = (self.adopt)() {
+                env.store.note(format!("acp: 換新對話後接手名冊沒有更新，重開 ASN 可能接回之前的對話：{e}"));
+            }
+        }
+    }
+}
+
 impl AcpAdmin for AcpAdminImpl {
     fn has_worker(&self, key: &WorkerKey) -> bool {
         self.find(key).is_some()
@@ -399,6 +426,11 @@ impl AcpAdmin for AcpAdminImpl {
         let w = self.find(key).ok_or_else(|| self.missing(key))?;
         let pid = w.admin_stop()?;
         Ok(json!({ "kind": "acp", "pid": pid, "stopped": true }))
+    }
+
+    fn halt_turn(&self, key: &WorkerKey) -> Result<Value, String> {
+        let halted = self.find(key).ok_or_else(|| self.missing(key))?.halt_turn()?;
+        Ok(json!({ "kind": "acp", "halted": halted }))
     }
 
     fn set_model(&self, key: &WorkerKey, model: &str) -> Result<Value, String> {
@@ -457,17 +489,33 @@ impl AcpAdmin for AcpAdminImpl {
         Ok(json!({ "kind": "acp", "pid": pid, "old_name": current, "new_name": new_name }))
     }
 
-    fn handover(&self, key: &WorkerKey, note: &str) -> Result<Value, String> {
-        let w = self.find(key).ok_or_else(|| self.missing(key))?;
-        let pid = w.admin_handover(note)?;
-        if w.cfg().adopted {
-            if let Err(e) = mark_handed_over(&self.adopted_file, key) {
-                if let Some(env) = (self.adopt)() {
-                    env.store.note(format!("acp: 換班後接手名冊沒有更新，重開 ASN 可能接回換班前的對話：{e}"));
-                }
-            }
+    fn ready_to_hand_over(&self, key: &WorkerKey) -> Result<(), String> {
+        self.find(key).ok_or_else(|| self.missing(key))?.ready_to_hand_over()
+    }
+
+    fn hold_mail(&self, key: &WorkerKey, hold: bool) {
+        if let Some(w) = self.find(key) {
+            w.hold_mail(hold);
         }
-        Ok(json!({ "kind": "acp", "pid": pid, "handoff_done": false }))
+    }
+
+    fn write_handoff(&self, key: &WorkerKey, ask: &str) -> Result<String, NoHandoff> {
+        let w = self.find(key).ok_or_else(|| NoHandoff { why: self.missing(key).to_string(), try_new_chat: false })?;
+        w.write_handoff(ask)
+    }
+
+    fn take_over(&self, key: &WorkerKey, first_words: &str) -> Result<Value, String> {
+        let w = self.find(key).ok_or_else(|| self.missing(key))?;
+        let pid = w.take_over(first_words, NEW_TALK_WAIT)?;
+        self.left_old_talk(key, &w);
+        Ok(json!({ "kind": "acp", "pid": pid }))
+    }
+
+    fn new_chat(&self, key: &WorkerKey, note: &str) -> Result<Value, String> {
+        let w = self.find(key).ok_or_else(|| self.missing(key))?;
+        let pid = w.admin_new_chat(note, NEW_TALK_WAIT)?;
+        self.left_old_talk(key, &w);
+        Ok(json!({ "kind": "acp", "pid": pid }))
     }
 
     fn adopt(&self, session_id: &str, cwd: &str) -> Result<Value, String> {
@@ -563,6 +611,9 @@ pub mod by_shown {
         pub fn stop(&self, shown: &str) -> Result<Value, String> {
             self.0.stop(&self.key(shown))
         }
+        pub fn halt_turn(&self, shown: &str) -> Result<Value, String> {
+            self.0.halt_turn(&self.key(shown))
+        }
         pub fn set_model(&self, shown: &str, model: &str) -> Result<Value, String> {
             self.0.set_model(&self.key(shown), model)
         }
@@ -572,8 +623,8 @@ pub mod by_shown {
         pub fn rename(&self, shown: &str, to: &str) -> Result<Value, String> {
             self.0.rename(&self.key(shown), to)
         }
-        pub fn handover(&self, shown: &str, note: &str) -> Result<Value, String> {
-            self.0.handover(&self.key(shown), note)
+        pub fn new_chat(&self, shown: &str, note: &str) -> Result<Value, String> {
+            self.0.new_chat(&self.key(shown), note)
         }
         pub fn adopt(&self, session_id: &str, cwd: &str) -> Result<Value, String> {
             self.0.adopt(session_id, cwd)

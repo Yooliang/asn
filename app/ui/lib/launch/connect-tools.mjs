@@ -13,7 +13,7 @@ export const CONNECT_TEXT = {
   piDoc: 'pi 的官方說明',
   openFail: '開不了說明頁，請再按一次；還是不行請告訴我們。',
   piLogin: '登入 pi',
-  piLoginNote: '請在打開的視窗輸入 /login，ASN 不會看到你的登入資料',
+  piLoginNote: '打開的視窗已經打好 /login，按 Enter 就開始登入。ASN 不會看到你的登入資料',
   modTitle: 'Claude 外掛',
   modDesc: 'ASN 必要元件，會自動安裝，ASN 更新時一起更新。',
   done: '完成',

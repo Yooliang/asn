@@ -13,6 +13,7 @@ pub mod link;
 pub mod login;
 pub mod net;
 pub mod phone;
+pub mod pi_version;
 pub mod proc;
 pub mod remote;
 pub mod setup;

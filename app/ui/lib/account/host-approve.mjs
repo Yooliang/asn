@@ -11,7 +11,7 @@ export const BIND_TEXT = Object.freeze({
   button: '確認',
 })
 export const HOST_CONFIRM_TEXT = '主機是新版時，核准後會一併登記為你本人的設備。'
-export const CLAIM_PLATFORM = Object.freeze({ claude: 'Claude', codex: 'Codex', grok: 'Grok', muse: 'Muse' })
+export const CLAIM_PLATFORM = Object.freeze({ claude: 'Claude', codex: 'Codex', gemini: 'Gemini', grok: 'Grok', muse: 'Muse' })
 export const CLAIMED_TEXT = Object.freeze({
   note: '廠牌與信箱是代理自己填的，未經驗證，請核對是不是你的帳號。',
   existing: go => `這個帳號已經在帳號頁上了；按${go}會再綁一個雲端對話到它。`,

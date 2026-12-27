@@ -186,11 +186,8 @@ pub fn start_remote_window(config: &super::config::LaunchConfig, profile: &str, 
         args = fresh_session::with_fresh_session(&command, &args, sid, name);
     }
     args = final_remote_args(&prof.engine, &args, model)?;
-    // 同本機開窗：開新夥伴一律算新夥伴，不因為同名去接上一段對話；只有測試用的隱藏視窗不碰真實的 Codex app-server
     if show.real_resume {
-        // Codex：同本機開窗，由唯一出口先建好新對話再用代號接續（#2485）
-        // 遠端這一版不開放 Codex 指定型號（remote_model_args 會先擋掉），這裡一律不帶
-        super::codex_open::apply_codex_open_real(&mut args, &command, prof.engine.as_str(), name, &cwd.to_string_lossy(), None)?;
+        super::codex_open::apply_codex_open_real(&mut args, &command, prof.engine.as_str(), name, &cwd.to_string_lossy(), model)?;
     }
     start_window_split(name, &command, &args, &cwd, show.in_term, show.in_console)
 }
@@ -254,17 +251,14 @@ pub(crate) fn plan_resumed_window(config: &super::config::LaunchConfig, projects
     Ok(ResumedPlan { command, args, spawn_cwd, cwd: req.cwd, rn })
 }
 
-/// 接手使用者自己開的 pi（0.2 A5）：用本機 pi 的啟動設定、載入收信擴充、帶名字，在原本的資料夾用 --session 接回同一段對話。
-/// 驗證（名字、白名單、上限）由呼叫端做完；指令只來自本機的 pi profile。回外層視窗的 PID
-pub fn start_pi_session(config: &super::config::LaunchConfig, name: &str, cwd: &str, session_file: &str) -> Result<u32, String> {
-    // 同一個執行緒上一次沒讀走的「暫時接不回」旗標不能串到這次：下面還沒開窗就失敗的情況，呼叫端要看到的是真的失敗（#2846）
+pub fn start_pi_session(config: &super::config::LaunchConfig, name: &str, cwd: &str, session_file: &str, hidden: bool) -> Result<u32, String> {
     super::win_term::clear_native_why();
     let req = LaunchReq { profile: "pi", name, cwd: cwd.to_string() };
     let (command, mut args, cwd) = build_spawn_spec(config, &req)?;
     args.extend(["--session".to_string(), session_file.to_string()]);
     let files = crate::identity::relay_home().join("pi-first");
     let plan = super::pi::plan(name, &args, super::pi::resolve_ext_state(), "", &files, now_ms())?;
-    super::pi_term::open_pi_real(name, &command, &plan.args, &cwd, false, &plan.env).map(|o| o.pid)
+    super::pi_term::open_pi_real(name, &command, &plan.args, &cwd, hidden, &plan.env).map(|o| o.pid)
 }
 
 use crate::heartbeat::now_ms;

@@ -1,0 +1,84 @@
+use super::holder::{talks_per_window, Held};
+use super::Inner;
+use crate::bridge::engines::codex_state::every_label_of;
+use crate::key_tables::ThreadIdSet;
+use crate::partner::id::SessionId;
+use serde_json::json;
+use std::path::Path;
+use std::sync::Mutex;
+
+pub(super) const UNSPOKEN: &str = "視窗裡開了新對話；在那裡講第一句話之前，信還是送到原本那段";
+static MOVED: Mutex<Vec<(SessionId, SessionId)>> = Mutex::new(vec![]);
+
+#[derive(Default)]
+pub(super) struct Followed {
+    pub behind: Vec<String>,
+    pub unspoken: Vec<String>,
+    pub labels: Vec<(String, String)>,
+}
+
+pub(crate) fn take_moved(mine: impl Fn(&SessionId) -> bool) -> Vec<(SessionId, SessionId)> {
+    let mut all = MOVED.lock().unwrap_or_else(|e| e.into_inner());
+    let (take, keep) = std::mem::take(&mut *all).into_iter().partition(|(from, _)| mine(from));
+    *all = keep;
+    take
+}
+
+fn born_ms(id: &str) -> Option<u64> {
+    let head: String = id.chars().filter(|c| *c != '-').take(13).collect();
+    (head.len() == 13 && head.ends_with('7')).then(|| u64::from_str_radix(&head[..12], 16).ok()).flatten()
+}
+
+impl Inner {
+    pub(super) async fn follow_new_talks(&self, held: &ThreadIdSet) -> Followed {
+        let mut out = Followed::default();
+        for talks in talks_per_window(&self.home, held) {
+            let mut spoken: Vec<Held> = vec![];
+            let mut fresh = false;
+            for t in talks {
+                match self.request("thread/read", json!({ "threadId": t.id, "includeTurns": false })).await {
+                    Ok(v) if super::is_main_talk(&v["thread"]) => {
+                        spoken.push(t);
+                        fresh = false;
+                    }
+                    Ok(_) => {}
+                    Err(_) => fresh = true,
+                }
+            }
+            let Some(now) = spoken.pop() else { continue };
+            if fresh {
+                out.unspoken.push(now.id.clone());
+            }
+            let before = spoken.last().filter(|b| born_ms(&now.id).is_some_and(|at| at >= b.since));
+            if let Some((b, label)) = before.and_then(|b| Some((b, every_label_of(&self.home, &b.id).pop().filter(|l| !l.is_empty())?))) {
+                if !every_label_of(&self.home, &now.id).contains(&label) {
+                    if let Err(e) = self.request("thread/name/set", json!({ "threadId": now.id, "name": label })).await {
+                        self.once(&format!("follow-{}", now.id), format!("視窗裡換了新對話 {}，但名字移不過去，信先照舊送到 {}：{e}", now.id, b.id));
+                        out.behind.push(now.id);
+                        out.behind.extend(spoken.iter().rev().skip(1).map(|t| t.id.clone()));
+                        continue;
+                    }
+                    self.ctx.log(format!("codex 視窗裡換了新對話，跟著換：{} -> {}", b.id, now.id));
+                    out.labels.push((now.id.clone(), label));
+                }
+                let first = self.warned.lock().unwrap().insert(format!("moved-{}-{}", b.id, now.id));
+                if let (true, Ok(from), Ok(to)) = (first, b.id.parse(), now.id.parse()) {
+                    MOVED.lock().unwrap_or_else(|e| e.into_inner()).push((from, to));
+                }
+            }
+            out.behind.extend(spoken.into_iter().map(|t| t.id));
+        }
+        out
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn _7743_對話代號前段就是建立的時間_不是這種代號就不猜() {
+        assert_eq!(born_ms("01a2b61e-abc7-7821-89cb-fd4cc4e52110"), Some(0x01a2b61eabc7));
+        assert_eq!(born_ms("01a2b61e-abc7-4821-89cb-fd4cc4e52110"), None);
+    }
+}

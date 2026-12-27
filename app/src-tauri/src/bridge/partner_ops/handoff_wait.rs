@@ -138,10 +138,8 @@ impl Drop for HandingGuard<'_> {
 }
 
 impl PartnerOps {
-    /// 這個視窗正在處理上一個操作時，新來的操作能不能照樣做：只有「換班正在等前任寫交接」＋「本人按關閉」放行（卡死時的出口）。
-    /// `key`＝`lock_key` 給的鍵（夥伴代號）
     pub(crate) fn close_allowed_during_handoff(&self, op: &str, key: &str) -> bool {
-        op == "close"
+        [INTERRUPT, "close"].contains(&op)
             && self
                 .handing
                 .lock()
@@ -163,8 +161,7 @@ impl PartnerOps {
         agents_from_query(&v)
     }
 
-    /// 等太久：通知擁有者（後台 waiting_notice，kind=handoff_wait）。送不進去、舊後台不認得都只寫 log，換班照常等
-    fn notify_owner_waiting(&self, shown: &DisplayName, agents: Option<usize>, minutes: u64) {
+    pub(super) fn notify_owner_waiting(&self, shown: &DisplayName, agents: Option<usize>, minutes: u64) {
         let label = clean(&shown.to_string(), PARTNER_NAME_MAX);
         match self.env.handoff_wait_notice(shown, agents, minutes) {
             Ok(note) => self.log.line(&format!(

@@ -394,7 +394,7 @@ pub struct KeyStroke(/* 只允許可見字元、數字、方向、Enter、Esc �
   "runs": {
     "acp-channel":      { "status": "ok",      "why": "" },
     "asn-term-native":  { "status": "noinbox", "why": "可以開在 ASN 的終端裡，但收不到信，只能看畫面、送字" },
-    "asn-term-pi":      { "status": "no",      "why": "pi 已不支援 Gemini 訂閱登入" },
+    "asn-term-pi":      { "status": "no",      "why": "先不自動用；電腦沒裝 agy、pi 又登入了 Gemini 時才改走 pi" },
     "raw-cli-window":   { "status": "…" }   // 依 Q3 定案填寫
   },
   "piRoute": null,             // 經 pi 運行時的提供者與模型；agy 無

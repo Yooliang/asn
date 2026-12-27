@@ -663,3 +663,9 @@ export const makeQuotaReadersApi = (call = invoke) => ({
   shareCreate: (vendor, account) => call('quota_share_create', { vendor, account }),
   shareRevoke: (vendor, account) => call('quota_share_revoke', { vendor, account }),
 })
+export const makeDeepseekApi = (call = invoke) => ({
+  get: () => call('deepseek_balance_get'),
+  read: () => call('deepseek_balance_read'),
+  saveKey: key => call('deepseek_key_save', { key }),
+  removeKey: () => call('deepseek_key_remove'),
+})

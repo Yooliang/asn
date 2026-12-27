@@ -37,7 +37,7 @@ test('#1917 電腦沒裝 Gemini 自己的程式、pi 有 Gemini：廠牌卡照�
   const req = buildLaunchRequest({ node: 'H', name: '小雙', cwd: 'D:/w', first: '', profile: 'pi' }, { run: 'pi', row: card, launcher })
   assert.deepEqual([req.profile, req.pi_provider, req.pi_model], ['pi', 'google', KEY.model])
   const without = launchVendorCards({ ...launcher, pi_models: [{ provider: 'xai', model: 'grok-4.7' }] }).find(c => c.id === 'gemini')
-  assert.deepEqual([without.disabled, without.badge.text], [true, '尚未安裝'])
+  assert.deepEqual([without.disabled, without.badge.text], [false, '尚未登入'])
   const own = { id: 'gemini', installed: true }
   assert.equal(piStandIn(own, { installed: true, models: [KEY], channels: PI_ONLY_CHANNELS }), own)
   const grok = { id: 'grok', installed: false }

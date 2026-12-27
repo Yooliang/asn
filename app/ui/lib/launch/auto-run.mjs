@@ -1,5 +1,3 @@
-// 開新夥伴「每個廠牌自動用最好的開法」（#2354）：使用者只選廠牌，開法由這裡決定；手機（m.js）與電腦版（list.js）共用這一份。
-// 純邏輯，node 與瀏覽器都能跑；不碰 DOM、不碰 Tauri。
 import { t } from '../i18n/t.mjs'
 import { customRunOptions, runOptions } from './model-catalog.mjs'
 import { STATE } from '../device/device-state.mjs'
@@ -37,13 +35,14 @@ export function localLaunchRequest(auto, { name = '', cwd = '', firstMessage = '
 export function launchBadge(row, { loggedOut = false } = {}) {
   if (row?.installed === false && row.asnTooOld === true) return { text: t('launch.needs_newer_asn'), disabled: true, kind: 'missing' }
   if (row?.installed === false) return { text: BADGE_TEXT.missing, disabled: true, kind: 'missing' }
+  if (row?.piUnread === true) return { text: t('launch.pi_unread'), disabled: false, kind: 'piUnread' }
   if (loggedOut) return { text: BADGE_TEXT.loggedOut, disabled: false, kind: 'loggedOut' }
   if (!row?.channels) return { text: '', disabled: false, kind: '' }
   if (row.mode === 'background') return { text: BADGE_TEXT.noTerm, disabled: false, kind: 'noTerm' }
   return { text: BADGE_TEXT.term, disabled: false, kind: 'term' }
 }
 
-const BADGE_RANK = Object.freeze({ loggedOut: 1, missing: 2 })
+const BADGE_RANK = Object.freeze({ loggedOut: 1, piUnread: 1, missing: 2 })
 
 export const sortVendorCards = cards => cards
   .map((card, at) => ({ card, at, rank: BADGE_RANK[card.badge?.kind] ?? 0 }))
@@ -51,7 +50,7 @@ export const sortVendorCards = cards => cards
   .map(x => x.card)
 
 export const vendorCards = (rows, { loggedOut = {} } = {}) => sortVendorCards((Array.isArray(rows) ? rows : []).map(r => {
-  const badge = launchBadge(r, { loggedOut: loggedOut[r.id] === true })
+  const badge = launchBadge(r, { loggedOut: loggedOut[r.id] === true || r.piLoggedOut === true })
   return { ...r, badge, disabled: badge.disabled }
 }))
 
