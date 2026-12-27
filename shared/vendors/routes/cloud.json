@@ -24,23 +24,19 @@
       "status": "done"
     },
     "file-out": {
-      "status": "ready",
-      "why": "寫好了，還沒進主線",
-      "issues": [
-        7084,
-        7098
-      ]
+      "status": "done",
+      "why": "還沒在真的雲端試過"
     },
     "call": {
       "status": "done"
     },
     "slash": {
       "status": "cannot",
-      "why": "雲端夥伴沒有這種指令可以執行；送出前擋下並說明，寫好了，還沒進主線"
+      "why": "雲端夥伴沒有這種指令可以執行；送出前擋下並說明"
     },
     "rename": {
-      "status": "ready",
-      "why": "寫好了，還沒進主線"
+      "status": "done",
+      "why": "還沒在真的雲端試過"
     },
     "close": {
       "status": "na",
@@ -85,32 +81,32 @@
       "status": "done"
     },
     "answer": {
-      "status": "ready",
-      "why": "Claude 會自動問，別家用 ask.mjs 問；寫好了，還沒進主線"
+      "status": "done",
+      "why": "Claude 會自動問，別家用 ask.mjs 問；還沒在真的雲端試過"
     },
     "terminal": {
       "status": "na",
       "why": "跑在別人的平台上，這台電腦沒有它的視窗或程式"
     },
     "info": {
-      "status": "ready",
-      "why": "寫好了，還沒進主線"
+      "status": "done",
+      "why": "還沒在真的雲端試過"
     },
     "subagents": {
-      "status": "ready",
-      "why": "在詳情裡看；Claude 會自動填，別家只有件數；寫好了，還沒進主線"
+      "status": "done",
+      "why": "在詳情裡看；Claude 會自動填，別家只有件數；還沒在真的雲端試過"
     },
     "stuck": {
-      "status": "ready",
-      "why": "Claude 會自動判斷；寫好了，還沒進主線"
+      "status": "done",
+      "why": "Claude 會自動判斷；還沒在真的雲端試過"
     },
     "context": {
-      "status": "ready",
-      "why": "寫好了，還沒進主線"
+      "status": "done",
+      "why": "還沒在真的雲端試過"
     },
     "tokens": {
-      "status": "ready",
-      "why": "寫好了，還沒進主線"
+      "status": "done",
+      "why": "還沒在真的雲端試過"
     }
   }
 }

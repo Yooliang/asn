@@ -28,7 +28,7 @@ use std::sync::{Arc, Mutex};
 
 mod dup;
 mod ack_retry;
-mod fail_notice;
+pub(in crate::bridge) mod fail_notice;
 mod upstream_retry;
 mod held_notice;
 mod login_notice;
