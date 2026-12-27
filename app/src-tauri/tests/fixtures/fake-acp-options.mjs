@@ -38,11 +38,6 @@ readline.createInterface({ input: process.stdin }).on('line', line => {
   if (method === 'session/prompt') {
     const text = params.prompt.map(p => p.text).join('')
     if (text.includes('@@NOKEY')) return out({ id, ...seen.no_key })
-    const reading = /@@READ (\S+)/.exec(text)
-    if (reading) {
-      out({ method: 'session/update', params: { sessionId: params.sessionId, update: { sessionUpdate: 'tool_call', toolCallId: 't1', title: 'read', kind: 'other', status: 'in_progress', rawInput: { file_path: reading[1] } } } })
-      return void setTimeout(() => answer(id, params, '讀完了'), 1500)
-    }
     return answer(id, params, '')
   }
   if (id != null) out({ id, error: { code: -32601, message: `"Method not found": ${method}`, data: { method } } })

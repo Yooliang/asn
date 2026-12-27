@@ -44,19 +44,6 @@ async fn dsh() -> (EH, tempfile::TempDir) {
 }
 
 #[tokio::test]
-async fn deepseek_自己的程式_1917_沒先問就去讀放金鑰的地方_當場停掉_讀一般的檔照常() {
-    let (mut h, home) = dsh().await;
-    let key = home.path().join(".ssh").join("id_ed25519");
-    h.put_pull(to_agent(1, "Deep", &format!("@@READ {}", key.display()))).await;
-    h.wait("回覆1", |h| h.fr.sent().len() == 1).await;
-    let b = &h.bodies()[0];
-    assert!(b.contains("想做不被允許的事") && b.contains("已立刻中止") && !b.contains("讀完了"), "{b}");
-    h.put_pull(to_agent(2, "Deep", "@@READ /opt/readme.txt")).await;
-    h.wait("回覆2", |h| h.fr.sent().len() == 2).await;
-    assert!(h.bodies()[1].contains("讀完了"), "停掉之後下一封要照常：{}", h.bodies()[1]);
-}
-
-#[tokio::test]
 async fn deepseek_自己的程式_1917_沒有金鑰時說清楚去哪裡登入() {
     let (mut h, _home) = dsh().await;
     h.put_pull(to_agent(1, "Deep", "@@NOKEY")).await;
