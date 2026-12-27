@@ -15,8 +15,8 @@ const NARROW = "if p_op <> 'info' and v_l is null then"
 const WIDE = "if p_op <> 'info' and v_l is null and not (p_op = 'rename' and relay.cloud_takes_ops(p_node)) then"
 
 test('靜態：能力只多一個鍵、其餘逐字不動；回復檔還原；對外權限不變', () => {
-  assert.equal(body(mig), body(prev).replace("'room_perm')", "'room_perm', 'partner_ops')"))
-  assert.equal(body(down), body(prev))
+  assert.equal(body(mig), body(prev).replace("'room_perm')", "'room_perm', 'partner_ops', 'login_window')"))
+  assert.equal(body(down), body(prev).replace("'room_perm')", "'room_perm', 'login_window')"))
   assert.equal(files.filter(f => f.startsWith('20261228110000_')).length, 1)
   for (const sql of [mig, down]) {
     assert.doesNotMatch(sql, /^\s*--/m)
@@ -36,5 +36,5 @@ test('實跑：下令的函式只換那一行，重套一次不變；回復後�
   assert.equal(await sourceOf(db), now.replace(WIDE, NARROW))
   assert.deepEqual(await one(db, 'public.asn_relay_set_node_caps($1, $2::jsonb)', [PC, '{"partner_ops":1}']), { error: 'bad_request' })
   await db.exec(mig)
-  assert.deepEqual(await one(db, 'public.asn_relay_set_node_caps($1, $2::jsonb)', [PC, '{"partner_ops":1}']), { ok: true })
+  assert.deepEqual(await one(db, 'public.asn_relay_set_node_caps($1, $2::jsonb)', [PC, '{"partner_ops":1,"login_window":1}']), { ok: true }, '晚套的這支不能把開登入視窗那個能力蓋掉')
 })
