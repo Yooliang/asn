@@ -113,7 +113,6 @@ Deno.test("#2355 P4 整條路：Rust 摘要的 models、launch_model → 後台 
   assertEquals(stored.launch_model, true, "旗標過了後台還在");
   assertEquals(stored.launch_model_vendors, golden.launch_model_vendors, "能選的廠牌過了後台還在");
 
-  // 畫面：Gemini（背景夥伴）下拉的清單＝樣本的每一筆，順序不變
   const rows = remoteModelRows(stored) as { id: string; profileId: string }[];
   const gem = rows.find((r) => r.id === "gemini")!;
   const choice = remoteLaunchModelChoice(stored, gem, "acp");

@@ -64,3 +64,14 @@ async fn _6998_grok_的詳情_帶目前這一檔與可以選的_型號沒有檔�
     let v = admin.info("Grok").unwrap();
     assert!(v.get("effort").is_none() && v.get("efforts").is_none(), "{v}");
 }
+
+#[tokio::test]
+async fn _1917_別家走同一個引擎_思考強度那一項叫別的名字_一樣調得動也列得出() {
+    let mini = worker("小米", "acp", json!({ "roster_engine": "minimax" }));
+    let h = eh(Some(json!([mini])), &[("FAKE_ACP_MODELS", "m-3"), ("FAKE_ACP_EFFORTS", "m-3=low/high"), ("FAKE_ACP_EFFORT_ID", "thinking")], "acp", &[]).await;
+    let admin = ByShown(h.set.acp_admin().unwrap());
+    wait_pid(&admin, "小米", |_| true).await;
+    assert_eq!(set_effort_blocking(&admin, "小米", "low").await.unwrap()["effort"], "low");
+    let v = admin.info("小米").unwrap();
+    assert_eq!((&v["effort"], &v["efforts"]), (&json!("low"), &json!(["low", "high"])));
+}

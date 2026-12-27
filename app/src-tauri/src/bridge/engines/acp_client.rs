@@ -11,7 +11,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use super::acp_aside::{Aside, Talk};
 use super::acp_board::{Board, Live};
-use super::acp_effort::{effort_of, Effort, EFFORT_OPTION};
+use super::acp_effort::{effort_of, Effort, NO_EFFORT};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ContextRead {
@@ -230,7 +230,8 @@ impl AcpClient {
         Ok(r)
     }
     pub async fn set_effort(&self, sid: &str, level: &str) -> Result<(), RpcError> {
-        let r = self.rpc.request("session/set_config_option", json!({ "sessionId": sid, "configId": EFFORT_OPTION, "value": level }), REQUEST_TIMEOUT_MS).await?;
+        let option = self.effort(sid).ok_or_else(|| RpcError { message: NO_EFFORT.into(), code: None })?.option;
+        let r = self.rpc.request("session/set_config_option", json!({ "sessionId": sid, "configId": option, "value": level }), REQUEST_TIMEOUT_MS).await?;
         keep_effort(&self.effort, sid, &r);
         Ok(())
     }

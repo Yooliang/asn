@@ -2,10 +2,12 @@ use super::acp_client::AcpClient;
 use serde_json::Value;
 use std::sync::Arc;
 
-pub const EFFORT_OPTION: &str = "reasoning_effort";
+const THOUGHT_LEVEL: &str = "thought_level";
+const EFFORT_ID: &str = "reasoning_effort";
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Effort {
+    pub option: String,
     pub now: String,
     pub levels: Vec<String>,
 }
@@ -17,11 +19,14 @@ fn valid_level(v: &str) -> bool {
 }
 
 pub fn effort_of(options: &Value) -> Option<Effort> {
-    let row = options.as_array()?.iter().find(|o| o.get("id").and_then(Value::as_str) == Some(EFFORT_OPTION))?;
     let text = |v: &Value, k: &str| v.get(k).and_then(Value::as_str).map(String::from);
+    let rows = options.as_array()?;
+    let unnamed = |o: &&Value| text(o, "category").is_none() && text(o, "id").as_deref() == Some(EFFORT_ID);
+    let row = rows.iter().find(|o| text(o, "category").as_deref() == Some(THOUGHT_LEVEL)).or_else(|| rows.iter().find(unnamed))?;
+    let option = text(row, "id").filter(|id| !id.is_empty())?;
     let mut levels: Vec<String> = row.get("options")?.as_array()?.iter().filter_map(|o| text(o, "value").filter(|v| valid_level(v))).collect();
     levels.sort_by_key(|v| LOW_TO_HIGH.iter().position(|k| k == v).unwrap_or(LOW_TO_HIGH.len()));
-    (!levels.is_empty()).then(|| Effort { now: text(row, "currentValue").unwrap_or_default(), levels })
+    (!levels.is_empty()).then(|| Effort { option, now: text(row, "currentValue").unwrap_or_default(), levels })
 }
 
 impl Effort {
@@ -67,7 +72,7 @@ mod tests {
     fn _6998_真的_grok_開場回應_讀得出檔位與目前的值() {
         let r = real();
         let e = effort_of(&r["session_new"]["configOptions"]).unwrap();
-        assert_eq!(e, Effort { now: "high".into(), levels: vec!["low".into(), "high".into()] });
+        assert_eq!(e, Effort { option: "reasoning_effort".into(), now: "high".into(), levels: vec!["low".into(), "high".into()] });
         assert_eq!(effort_of(&r["set_low"]["configOptions"]).unwrap().now, "low");
         assert!(e.has("low") && !e.has("max"));
         assert!(e.not_listed("max").ends_with("可選：low、high"));
@@ -77,8 +82,18 @@ mod tests {
     fn _6998_真的_grok_由高到低列_交出去的由低到高() {
         let told = &real()["session_new"]["models"]["availableModels"][0]["_meta"]["reasoningEfforts"];
         assert_eq!(told[0]["value"], "xhigh");
-        let e = effort_of(&json!([{ "id": "reasoning_effort", "currentValue": "high", "options": told }])).unwrap();
+        let e = effort_of(&json!([{ "id": "reasoning_effort", "category": "thought_level", "currentValue": "high", "options": told }])).unwrap();
         assert_eq!(e.levels, ["low", "medium", "high", "xhigh"]);
+    }
+
+    #[test]
+    fn _1917_看它自己標的類別_不看叫什麼名字_沒標類別才認名字() {
+        let row = |id: &str, category: Value| json!([{ "id": "model", "category": "model", "options": [{ "value": "high" }] }, { "id": id, "category": category, "currentValue": "high", "options": [{ "value": "high" }, { "value": "low" }] }]);
+        let e = effort_of(&row("thinking", json!("thought_level"))).unwrap();
+        assert_eq!((e.option.as_str(), e.levels), ("thinking", vec!["low".to_string(), "high".to_string()]));
+        assert_eq!(effort_of(&row("reasoning_effort", json!(null))).unwrap().option, "reasoning_effort");
+        assert_eq!(effort_of(&row("thinking", json!(null))), None);
+        assert_eq!(effort_of(&row("reasoning_effort", json!("other"))), None, "標了別的類別就不是");
     }
 
     #[test]
@@ -86,7 +101,7 @@ mod tests {
         let r = real();
         let only_model: Vec<Value> = r["session_new"]["configOptions"].as_array().unwrap().iter().filter(|o| o["id"] == "model").cloned().collect();
         assert_eq!(effort_of(&json!(only_model)), None);
-        for bad in [json!(null), json!({}), json!([]), json!([{ "id": "reasoning_effort" }]), json!([{ "id": "reasoning_effort", "options": [] }]), json!([{ "id": "reasoning_effort", "options": [{ "value": "a b" }, { "value": 3 }] }])] {
+        for bad in [json!(null), json!({}), json!([]), json!([{ "id": "x", "category": "thought_level" }]), json!([{ "id": "x", "category": "thought_level", "options": [] }]), json!([{ "category": "thought_level", "options": [{ "value": "low" }] }]), json!([{ "id": "x", "category": "model", "options": [{ "value": "low" }] }]), json!([{ "id": "x", "category": "thought_level", "options": [{ "value": "a b" }, { "value": 3 }] }])] {
             assert_eq!(effort_of(&bad), None, "{bad}");
         }
     }

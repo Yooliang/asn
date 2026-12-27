@@ -25,10 +25,11 @@ let nextReq = 500
 const models = (process.env.FAKE_ACP_MODELS || '').split(',').filter(Boolean)
 let curModel = models[0] || ''
 const efforts = Object.fromEntries((process.env.FAKE_ACP_EFFORTS || '').split(',').filter(Boolean).map(x => x.split('=')).map(([m, l]) => [m, l.split('/')]))
+const effortId = process.env.FAKE_ACP_EFFORT_ID || 'reasoning_effort'
 let curEffort = efforts[curModel]?.at(-1) ?? ''
 const configOptions = () => [
   { id: 'model', name: 'Model', category: 'model', type: 'select', currentValue: curModel, options: models.map(id => ({ value: id, name: id.toUpperCase() })) },
-  ...(efforts[curModel] ? [{ id: 'reasoning_effort', name: 'Reasoning Effort', category: 'thought_level', type: 'select', currentValue: curEffort, options: efforts[curModel].map(v => ({ value: v, name: v })) }] : []),
+  ...(efforts[curModel] ? [{ id: effortId, name: 'Reasoning Effort', category: 'thought_level', type: 'select', currentValue: curEffort, options: efforts[curModel].map(v => ({ value: v, name: v })) }] : []),
 ]
 const limits = (process.env.FAKE_ACP_LIMITS || '').split(',').filter(Boolean).map(Number)
 const modelsField = () => models.length ? { models: { availableModels: models.map((id, i) => ({ modelId: id, name: id.toUpperCase(), ...(i in limits ? { _meta: { totalContextTokens: limits[i] } } : {}) })), currentModelId: curModel }, ...(process.env.FAKE_ACP_EFFORTS ? { configOptions: configOptions() } : {}) } : {}
@@ -61,7 +62,7 @@ rl.on('line', line => {
     return out({ id: m.id, result: {} })
   }
   if (m.method === 'session/set_config_option') {
-    if (m.params.configId !== 'reasoning_effort' || !efforts[curModel]?.includes(m.params.value)) return out({ id: m.id, error: { code: -32602, message: 'Invalid params', data: 'unknown reasoning_effort value' } })
+    if (m.params.configId !== effortId || !efforts[curModel]?.includes(m.params.value)) return out({ id: m.id, error: { code: -32602, message: 'Invalid params', data: 'unknown reasoning_effort value' } })
     if (process.env.FAKE_ACP_EFFORT_STUCK !== '1') curEffort = m.params.value
     return out({ id: m.id, result: { configOptions: configOptions() } })
   }
