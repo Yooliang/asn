@@ -1,7 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { ADOPT_LABEL, GROK_ADOPT_OLD_TEXT, GROK_ADOPT_SINCE, PROCESS_WHY, SELF_PULL_LABEL, dialogEngine, menuItems, opFormError } from '../../ui/lib/partner/partner-ops.mjs'
+import { ADOPT_LABEL, GROK_ADOPT_SINCE, PROCESS_WHY, SELF_PULL_LABEL, dialogEngine, menuItems, opFormError } from '../../ui/lib/partner/partner-ops.mjs'
+import { t } from '../../ui/lib/i18n/t.mjs'
 import { buildFriends } from '../../ui/lib/roster/roster.mjs'
 
 const ROWS = JSON.parse(readFileSync(new URL('../../../shared/test-vectors/scanned-rows-6526.json', import.meta.url), 'utf8'))
@@ -39,15 +40,15 @@ test('#6526 Gemini 的「接進收發室」條件不變：只有寫著前景的�
 
 test('#6526 對方電腦的 ASN 太舊：Grok 的「接手」變灰並說要先更新，pi 不受影響', () => {
   const old = ctx({ asn: { windows: asn('0.4.99'), linux: asn('0.4.99') } })
-  for (const f of [WINDOWS(), LINUX()]) assert.deepEqual([adopt(f, old).label, adopt(f, old).ok, adopt(f, old).reason], [ADOPT_LABEL, false, GROK_ADOPT_OLD_TEXT], f.agent)
+  for (const f of [WINDOWS(), LINUX()]) assert.deepEqual([adopt(f, old).label, adopt(f, old).ok, adopt(f, old).reason], [ADOPT_LABEL, false, t('partner.grok_adopt_old')], f.agent)
   assert.equal(adopt(row('linux', 2236), old).ok, true)
-  assert.equal(opFormError(LINUX(), 'handover', { ack: true }, adopt(LINUX(), old)), GROK_ADOPT_OLD_TEXT, '變灰的送不出去')
+  assert.equal(opFormError(LINUX(), 'handover', { ack: true }, adopt(LINUX(), old)), t('partner.grok_adopt_old'), '變灰的送不出去')
 })
 
 test('#6526 版本從哪裡看：同一台有多個 ASN 取最新的；沒有在線的看最後一次回報；都沒有就交給那台電腦自己擋', () => {
   const reason = extra => adopt(LINUX(), ctx(extra)).reason
   assert.equal(reason({ asn: { linux: [...asn('0.4.1'), ...asn('0.5.2')] } }), '')
-  assert.equal(reason({ asn: {}, asnLast: { linux: { version: '0.4.1' } } }), GROK_ADOPT_OLD_TEXT)
+  assert.equal(reason({ asn: {}, asnLast: { linux: { version: '0.4.1' } } }), t('partner.grok_adopt_old'))
   assert.equal(reason({ asn: {}, asnLast: { linux: { version: '0.5.0' } } }), '')
   assert.equal(reason({ asn: {} }), '')
 })
@@ -56,8 +57,8 @@ test('#6526 自己這台不看版本；沒登入、電腦不在線的原因排�
   const old = { asn: { linux: asn('0.4.1') } }
   assert.equal(adopt(LINUX(), ctx({ ...old, selfNode: 'linux' })).ok, true)
   assert.equal(adopt(LINUX(), ctx({ ...old, selfNode: 'windows' })).ok, false)
-  assert.notEqual(adopt(LINUX(), ctx({ ...old, signedIn: false })).reason, GROK_ADOPT_OLD_TEXT)
-  assert.notEqual(adopt(LINUX(), ctx({ ...old, machines: { linux: { online: false } } })).reason, GROK_ADOPT_OLD_TEXT)
+  assert.notEqual(adopt(LINUX(), ctx({ ...old, signedIn: false })).reason, t('partner.grok_adopt_old'))
+  assert.notEqual(adopt(LINUX(), ctx({ ...old, machines: { linux: { online: false } } })).reason, t('partner.grok_adopt_old'))
 })
 
 test('#6526 名單的管理選單把版本與自己這台交給判斷', () => {

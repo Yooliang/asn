@@ -1,5 +1,7 @@
 {
   "accounts.count_other": "{count} 個帳號",
   "chat.no_such_message": "群組裡還沒有第 {n} 則。",
-  "common.cancel": "取消"
+  "common.cancel": "取消",
+  "partner.grok_adopt_old": "那台電腦的 ASN 版本比較舊，請先更新再接手",
+  "partner.grok_adopt_unticked": "請先勾選確認：會先關掉原本的 grok"
 }

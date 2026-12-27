@@ -1678,7 +1678,6 @@ async fn 遠端指定型號_claude_視窗帶進_start_並回報_model_used_沒�
     assert_eq!(r[0]["model_used"], "opus[1m]", "回報實際傳進去的型號");
     assert_eq!(*l.env.start_models.lock().unwrap(), vec![Some("opus[1m]".to_string())]);
     let _ = l.rx.recv().await;
-    // 日誌只記型號代號
     let log = std::fs::read_to_string(l.h.work.path().join("launch.log")).unwrap();
     assert!(log.contains("\"model\":\"opus[1m]\""), "{log}");
 
@@ -1749,7 +1748,6 @@ async fn 遠端指定型號_asn終端一律拒絕_帶_null_不影響() {
     assert_eq!(r.len(), 3);
     assert!(r.iter().all(|x| x["status"] == "failed" && x["detail"] == launcher::MODEL_TERM), "{r:?}");
     assert!(l.env.term_started.lock().unwrap().is_empty(), "一個都不能開");
-    // model 是 null（舊版手機、沒指定）：照舊開得起來
     l.h.fr.st.lock().unwrap().launches.push(lreq(4, "T-終端4", &cwd, json!({"profile": "gemini-term", "model": null})));
     l.h.core.pull("bell", T0 + 1).await;
     assert_eq!(results(&l.h)[3]["status"], "ok");

@@ -1,7 +1,7 @@
 use super::*;
 
-async fn set_effort_blocking(admin: &ByShown, name: &str, level: &str) -> Result<Value, String> {
-    let (a, n, l) = (admin.clone(), name.to_string(), level.to_string());
+async fn set_effort_blocking(admin: &ByShown, who: &str, level: &str) -> Result<Value, String> {
+    let (a, n, l) = (admin.clone(), who.to_string(), level.to_string());
     tokio::task::spawn_blocking(move || a.set_effort(&n, &l)).await.unwrap()
 }
 

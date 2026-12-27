@@ -2,5 +2,7 @@
   "accounts.count_one": "{count} account",
   "accounts.count_other": "{count} accounts",
   "chat.no_such_message": "Message {n} isn't in this group yet.",
-  "common.cancel": "Cancel"
+  "common.cancel": "Cancel",
+  "partner.grok_adopt_old": "That computer runs an older version of ASN. Update it before taking over.",
+  "partner.grok_adopt_unticked": "Tick the box first: this closes the original grok."
 }
