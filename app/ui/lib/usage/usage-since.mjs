@@ -10,7 +10,6 @@ import { sinceMs } from '../core/paced-query.mjs'
 export const SINCE_CONFIRM_MS = 3000
 export const SINCE_MIN_GAP_MS = 400
 
-/** 送給後台的內容：節點與夥伴代號來自名單（認人只送代號，不送名字） */
 export const buildSinceBody = friend => ({ node: friend?.node, partner_id: friend?.partnerId })
 
 // 傳輸層（Rust）只有真的連不上才用「連線失敗」（"<動作> 連線失敗：…"）；其餘一律當失敗——後台有回話（含 404、409）、格式被擋下、尚未登入，重試也不會變

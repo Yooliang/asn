@@ -13,6 +13,12 @@ import { shouldRetryReport } from '../../ui/lib/device/device-state.mjs'
 import { createSinceFlow } from '../../ui/lib/usage/usage-since.mjs'
 import { createRoomBellGate } from '../../ui/lib/rooms/bell-rooms.mjs'
 import { createSiteReleases } from '../../ui/lib/web/web-site.mjs'
+import { createRemoteUpdateFlow } from '../../ui/lib/update/remote-update-flow.mjs'
+import { ACTIVE_POLL_MS, IDLE_POLL_MS, nextPollMs } from '../../ui/lib/update/remote-update.mjs'
+import { createDeskAskApi } from '../../ui/lib/notice/desk-ask-api.mjs'
+import { nextActivity } from '../../ui/lib/roster/activity.mjs'
+import { createWebPace, PACE_SLOW } from '../../ui/lib/web/web-pace.mjs'
+import { fakes, mine } from '../helpers/desk-ask-rig.mjs'
 
 const HOUR = 3_600_000, T0 = Date.parse('2026-12-27T10:00:00Z')
 const clock = () => { let t = T0; return { now: () => t, pass: ms => { t += ms }, back: () => { t -= HOUR } } }
@@ -118,14 +124,58 @@ test('#8470 時鐘往回：網頁版的版本紀錄會重讀', async () => {
   assert.equal(asked, 2)
 })
 
-const THROTTLE = /(?:\bnow(?:\(\))?|Date\.now\(\)|\bt) - [\w.?[\]]+ < [^\n]*\) (?:return\b|\{[^\n]*\breturn\b)/
+test('#8470 時鐘往回：別台更新的狀態照樣再問一次，也不會一直用 15 秒問', async () => {
+  const c = clock()
+  let asked = 0
+  const flow = createRemoteUpdateFlow({ mine: { value: {} }, errs: {}, api: { remoteStatus: async () => { asked += 1; return { nodes: [] } } }, errorText: String, isHidden: () => false, now: c.now })
+  await flow.owns('w'); await flow.owns('w')
+  assert.equal(asked, 1)
+  c.back()
+  await flow.owns('w')
+  assert.equal(asked, 2)
+  assert.deepEqual([T0 + 1000, T0 - HOUR].map(now => nextPollMs({}, { requestedAt: T0, now })), [ACTIVE_POLL_MS, IDLE_POLL_MS])
+})
+
+test('#8470 時鐘往回：這台的框收掉後不會一直留著；離線的夥伴照樣變成離線', async () => {
+  const c = clock(), f = fakes()
+  const api = createDeskAskApi({ friend: () => mine, selfNode: () => 'me', local: f.local, remote: f.remote, now: c.now })
+  assert.equal((await api.permReqList()).requests.length, 1)
+  f.world.offer = null
+  assert.equal((await api.permReqList()).requests.length, 1, '重畫的空檔先留著')
+  c.back()
+  assert.equal((await api.permReqList()).requests.length, 0)
+  const off = now => nextActivity({ level: 'active', offSince: T0 }, { status: 'offline', lastAt: T0 }, now).level
+  assert.deepEqual([off(T0 + 1000), off(T0 - HOUR)], ['active', 'offline'])
+})
+
+test('#8470 時鐘往回：常駐連線的心跳中斷照樣回到正常收信', () => {
+  const c = clock(), shown = []
+  const pace = createWebPace({ steadyMs: 60_000, now: c.now, show: p => shown.push(p.mail_ms), tell: () => {} })
+  const pong = () => { pace.sent({ t: 'ping' }); pace.heard({ t: 'pong' }) }
+  pace.ready()
+  c.pass(60_000); pong()
+  assert.deepEqual(shown, [PACE_SLOW.mail_ms])
+  c.back(); pong()
+  assert.deepEqual(shown, [PACE_SLOW.mail_ms, null])
+})
+
+const DIFFS = [/(?:\bnow\(\)|\bnow|\bt|\bage|\bago)\)? - (?![A-Z\d])[^;]*?[^=]\s[<>]=?\s/, /\s[<>]=?\s\(?(?:[\w.]+\.)?(?:now\(\)|now|t) - (?![A-Z\d])/]
+const compares = l => DIFFS.some(re => re.test(l))
 const files = dir => fs.readdirSync(dir, { withFileTypes: true }).flatMap(e => e.isDirectory() ? (e.name === 'vendor' ? [] : files(path.join(dir, e.name))) : /\.m?js$/.test(e.name) ? [path.join(dir, e.name)] : [])
 
-test('#8470 守門：「還沒隔夠久就先不做」一律用 sinceMs 算，不直接拿兩個時間相減', () => {
-  assert.match('if (Date.now() - askedAt < GAP) return', THROTTLE)
-  assert.match('if (running !== null && now() - running.at < STUCK) { again = true; return }', THROTTLE)
-  assert.doesNotMatch('if (sinceMs(askedAt, now()) < GAP) return', THROTTLE)
+test('#8470 守門認得的寫法：同一行、反過來比、存成變數、右邊有括號都算；sinceMs 不算', () => {
+  for (const l of ['if (Date.now() - askedAt < GAP) return', 'if (running !== null && now() - running.at < STUCK) { again = true; return }', 'const inGap = t - lastAt < gapMs', 'return now - failedAt >= retryMs',
+    'const waiting = () => now() - at < paceMs(everyMs) - EARLY_MS', 'if (now() - (asked.get(node) ?? -Infinity) >= ASK_AGAIN_MS) {', 'if (now() - this.#at < GAP) continue', 'if (GAP > now() - askedAt) return']) assert.ok(compares(l), l)
+  for (const l of ['if (sinceMs(askedAt, now()) < GAP) return', 'return sinceMs(failedAt, now) >= retryMs', 'const left = until - now()']) assert.ok(!compares(l), l)
+})
+
+test('#8470 守門：拿現在減以前的時間來比，一律用 sinceMs；留著直接相減的，每一處都要寫明為什麼', () => {
   const root = fileURLToPath(new URL('../../ui/', import.meta.url))
-  const hits = files(root).flatMap(f => fs.readFileSync(f, 'utf8').split('\n').flatMap((l, i) => THROTTLE.test(l) ? [`${path.relative(root, f)}:${i + 1} ${l.trim().slice(0, 120)}`] : []))
-  assert.deepEqual(hits, [], '時鐘往回撥時相減是負的，會一直卡著；改用 app/ui/lib/core/paced-query.mjs 的 sinceMs')
+  const hits = {}
+  for (const f of files(root)) for (const l of fs.readFileSync(f, 'utf8').split('\n')) if (compares(l)) (hits[path.relative(root, f).split(path.sep).join('/')] ??= []).push(l.trim().slice(0, 140))
+  const kept = {}
+  for (const [why, list] of Object.entries(JSON.parse(fs.readFileSync(fileURLToPath(new URL('../golden/clock-diff-kept.json', import.meta.url)), 'utf8')))) for (const [f, n] of Object.entries(list)) kept[f] = { n: (kept[f]?.n ?? 0) + n, why }
+  const more = Object.entries(hits).filter(([f, l]) => l.length > (kept[f]?.n ?? 0)), gone = Object.entries(kept).filter(([f, k]) => k.n > (hits[f]?.length ?? 0)).map(([f]) => f)
+  assert.deepEqual(more, [], '時鐘往回撥時相減是負的，會一直卡著；改用 app/ui/lib/core/paced-query.mjs 的 sinceMs。真的該留的，加進 app/test/golden/clock-diff-kept.json 對應的原因底下')
+  assert.deepEqual(gone, [], '這幾個檔少了一處，把 app/test/golden/clock-diff-kept.json 的數字一起改小')
 })

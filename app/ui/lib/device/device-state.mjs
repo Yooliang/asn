@@ -5,11 +5,7 @@ import { sinceMs } from '../core/paced-query.mjs'
 export { REPORT_FRESH_MS } from '../core/freshness.mjs'
 
 export const REPORT_RETRY_MS = 60_000
-/**
- * 這台的帳號回報該不該（重）讀。
- * failedAt：上次讀失敗的時間（毫秒）；沒有就是沒失敗過。讀成功的（沒有 failedAt）不重讀（手機版另有自己的一分鐘間隔，見 createReportPrefetch）。
- * 沒讀過 → true；失敗過且已超過 retryMs → true；失敗但還沒到時間 → false；失敗時間不明（舊紀錄）→ true
- */
+
 export function shouldRetryReport({ read = false, failedAt = null } = {}, now = Date.now(), retryMs = REPORT_RETRY_MS) {
   if (!read) return true
   if (failedAt === null || failedAt === undefined) return false

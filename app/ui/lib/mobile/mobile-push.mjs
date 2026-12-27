@@ -2,8 +2,8 @@ import { sinceMs } from '../core/paced-query.mjs'
 
 export const PUSH_RETRY_MS = 15_000
 export const PUSH_MAX_RETRY = 8
-export const PUSH_UNREGISTER_MS = 5_000   // 登出、關掉時等後台取消的上限：不讓按鈕卡住。取消沒等到也照樣刪 Firebase 的權杖（刪權杖本身就會讓它失效，後台再靠失效回報或每天的清除收）
-export const PUSH_SYNC_MIN_MS = 60_000   // 回到前景很頻繁：同一段時間內不重複同步
+export const PUSH_UNREGISTER_MS = 5_000
+export const PUSH_SYNC_MIN_MS = 60_000
 
 // 設定頁「通知」分頁的文字（只寫白話；內容要打開 App 才看得到）
 export const PUSH_TEXT = {
@@ -60,7 +60,6 @@ export function createPushSync({ native, register, unregister, signedIn = () => 
     if (st === 'ask') native.askPermission()
     else if (st === 'granted') native.requestToken()
   }
-  /** 先取消後台的（最多等 PUSH_UNREGISTER_MS），再刪 Firebase 的權杖。取消失敗或逾時也照樣刪（後台的清除規則會補） */
   async function teardown(skipIfEnabled = false) {
     stopTimer(); retries = 0
     let giveUp = 0
