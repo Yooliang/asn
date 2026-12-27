@@ -29,6 +29,10 @@
           "status": "todo",
           "why": "還沒寫"
         },
+        "folder-limit": {
+          "status": "todo",
+          "why": "還沒查：你自己設成都不用問時，擋不擋得住"
+        },
         "mail-in": {
           "status": "done"
         },
@@ -56,8 +60,8 @@
           "status": "done"
         },
         "slash": {
-          "status": "todo",
-          "why": "只當一般文字送過去，背景跑時也沒有終端可打"
+          "status": "ready",
+          "why": "用真的 Grok 接假模型試過，沒在 Windows 試；程式在 Gemini 那條，還沒併進來"
         },
         "rename": {
           "status": "done"
@@ -87,7 +91,7 @@
         },
         "handover": {
           "status": "partial",
-          "why": "只會開新對話，不寫交接"
+          "why": "現在只會開新對話，不寫交接；會寫交接的那一版用真的 Grok 接假模型試過，沒在 Windows 試，程式在 Gemini 那條，還沒併進來"
         },
         "auto-handover": {
           "status": "todo",
@@ -101,8 +105,8 @@
           ]
         },
         "interrupt": {
-          "status": "todo",
-          "why": "還沒寫",
+          "status": "ready",
+          "why": "用真的 Grok 接假模型試過，沒在 Windows 試；程式在 Gemini 那條，還沒併進來",
           "issues": [
             7962
           ]
@@ -136,8 +140,8 @@
           ]
         },
         "stuck": {
-          "status": "todo",
-          "why": "拿不到「最近有進度」的時間"
+          "status": "ready",
+          "why": "用真的 Grok 接假模型試過，沒在 Windows 試；程式在 Gemini 那條，還沒併進來"
         },
         "context": {
           "status": "ready",
