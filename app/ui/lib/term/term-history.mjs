@@ -1,3 +1,5 @@
+import { sinceMs } from '../core/paced-query.mjs'
+
 // 終端畫面往上看更早的內容（#904 B3）。平常每幅只送畫面；人往上捲到頂、或停在不是底部時，才向後端要「一次」歷史，
 // 拿到之後凍結重畫（新的畫面幅只存起來），直到使用者回到底部或按「回到最新」才恢復。這裡只放純函式與狀態機，不碰 xterm 與 DOM。
 
@@ -67,27 +69,27 @@ export function historyScrollTop({ oldTop, oldMax, histCount, rowHeight, newMax 
  *   release()           → 回 live；原本是凍結就回最新一幅（拿去重畫），否則 null；載入中也取消那次載入
  */
 export function createHistory({ cooldownMs = HISTORY_COOLDOWN_MS } = {}) {
-  let state = 'live', token = 0, coolUntil = 0, latest = null
+  let state = 'live', token = 0, coolAt = -Infinity, latest = null
   return {
     state: () => state,
     frozen: () => state === 'frozen',
     loading: () => state === 'loading',
     latest: () => latest,
     request(now = 0) {
-      if (state !== 'live' || now < coolUntil) return 0
+      if (state !== 'live' || sinceMs(coolAt, now) < cooldownMs) return 0
       state = 'loading'
       return ++token
     },
     loaded(t, histCount, now = 0) {
       if (state !== 'loading' || t !== token) return false
-      if (!(histCount > 0)) { state = 'live'; coolUntil = now + cooldownMs; return false }
+      if (!(histCount > 0)) { state = 'live'; coolAt = now; return false }
       state = 'frozen'
       return true
     },
     failed(t, now = 0) {
       if (state !== 'loading' || t !== token) return
       state = 'live'
-      coolUntil = now + cooldownMs
+      coolAt = now
     },
     frame(f) {
       latest = f

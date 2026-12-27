@@ -15,6 +15,7 @@ import { DAY_CHECK_MS, fitField, lineRows, sameDay } from '../line-chat.mjs'
 import { linkRefs, parseRepo, refRange } from '../msg-ref.mjs'
 import { withCodeCopy } from '../copy-actions.mjs'
 import { focusComposeOnOpen } from './focus.mjs'
+import { sinceMs } from '../../core/paced-query.mjs'
 import { rowKeys, useFollowLatest } from '../follow-latest.mjs'
 import { BOTTOM_SLACK } from '../../term/term-history.mjs'
 
@@ -72,8 +73,8 @@ export function usePaneCompose({
     const scrollDown = follow.goLatest
     onUpdated(follow.noteAsk)
     const older = reactive({})
-    let armed = true, keep = null, holdUntil = 0
-    const getKeep = () => keep, setKeep = v => { keep = v }, setHoldUntil = v => { holdUntil = v }
+    let armed = true, keep = null, heldAt = -Infinity, holdMs = 0
+    const getKeep = () => keep, setKeep = v => { keep = v }, holdFor = ms => { heldAt = Date.now(); holdMs = ms }
     const noteText = computed(() => olderNote(older[props.friend?.id], props.log.length > 0))
     const atEnd = id => ['done', 'full'].includes(older[id])
     const olderFailed = computed(() => older[props.friend?.id] === 'failed')
@@ -109,7 +110,7 @@ export function usePaneCompose({
     }
     async function checkTop() {
       const el = msgsEl.value, f = props.friend
-      if (!el || !f || !props.loadOlder || keep || Date.now() < holdUntil) return
+      if (!el || !f || !props.loadOlder || keep || sinceMs(heldAt, Date.now()) < holdMs) return
       if (!wantsOlder({ top: el.scrollTop, state: olderFailed.value ? undefined : older[f.id], armed, visible: el.clientHeight > 0, hasLog: props.log.length > 0 })) return
       const id = f.id
       const short = el.scrollHeight - el.clientHeight <= TOP_THRESHOLD
@@ -279,7 +280,7 @@ export function usePaneCompose({
     return {
       composeLocked, tvEl, onTermUsed, abEl, canReopen, reopenPartner, termCompose, composeHint, composeTitle, sendLabel,
       collapsed, classes, side, displayOnly, loginText, isNotice, warn, barArrow, foldLocked, foldTip, lay,
-      isLine, lineRow, lrows, rkeys, scrollDown, followTail: follow.followTail, showLatest: follow.showLatest, getKeep, setKeep, setHoldUntil, holdOlder, noteText, olderFailed, retryOlder, onScroll, onRemoteScreen,
+      isLine, lineRow, lrows, rkeys, scrollDown, followTail: follow.followTail, showLatest: follow.showLatest, getKeep, setKeep, holdFor, holdOlder, noteText, olderFailed, retryOlder, onScroll, onRemoteScreen,
       keyRowShown, pendingTerm, keysUsable, pressKey, waitSnap, numberKeyList, urlRow, onUrlRow, copyNote, copyScreen, openLogin,
       restoreDraft, send, mention, menuEl, mentionMore, syncMore, bodyHtml, composeFocus, lcToolsOpen,
       lcTyping, openLcTools, onComposeFocus, onComposeBlur, onDraftInput, pickMention, onComposeKey, onEnter,

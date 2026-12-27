@@ -117,6 +117,20 @@ run('#6205 一次沒回應就先停用上行，直接走 HTTPS；過一陣子再
   assert.deepEqual(w.ways(), { https: ['list'], link: ['account_chat_pins', 'list'] })
 })
 
+run('#8495 停用上行的那段時間裡時鐘往回一小時：馬上再試著從連線送，不會停用一小時', async make => {
+  const w = await make()
+  const [tab] = w.tabs
+  w.uplink = () => {}
+  const lost = failed(tab.host.invoke('auth_chat_pins_set', PINS))
+  await settle()
+  await tab.time.pass(8000)
+  await lost
+  w.uplink = w.serve
+  tab.time.setBack(3_600_000)
+  await tab.host.invoke('relay_list')
+  assert.deepEqual(w.ways(), { https: [], link: ['account_chat_pins', 'list'] })
+})
+
 run('#6205 停用期間重新接上：馬上恢復從連線送，不等停用時間到', async make => {
   const w = await make()
   const [tab] = w.tabs

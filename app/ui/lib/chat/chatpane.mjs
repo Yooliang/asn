@@ -72,7 +72,7 @@ export const ChatPane = {
     const {
       composeLocked, tvEl, onTermUsed, abEl, canReopen, reopenPartner, termCompose, composeHint, composeTitle, sendLabel,
       collapsed, classes, side, displayOnly, loginText, isNotice, warn, barArrow, foldLocked, foldTip, lay,
-      isLine, lineRow, lrows, rkeys, scrollDown, followTail, showLatest, getKeep, setKeep, setHoldUntil, holdOlder, noteText, olderFailed, retryOlder, onScroll, onRemoteScreen,
+      isLine, lineRow, lrows, rkeys, scrollDown, followTail, showLatest, getKeep, setKeep, holdFor, holdOlder, noteText, olderFailed, retryOlder, onScroll, onRemoteScreen,
       keyRowShown, pendingTerm, keysUsable, pressKey, waitSnap, numberKeyList, urlRow, onUrlRow, copyNote, copyScreen, openLogin,
       restoreDraft, send, mention, menuEl, mentionMore, syncMore, bodyHtml, composeFocus, lcToolsOpen,
       lcTyping, openLcTools, onComposeFocus, onComposeBlur, onDraftInput, pickMention, onComposeKey, onEnter,
@@ -97,7 +97,7 @@ export const ChatPane = {
       onBodyClick, copyMsg
     } = usePaneTalk({
       props, emit, draft, draftKey, drafts, pickerOpen, replying, msgsEl, composeEl, isRoom, displayOnly, isNotice, scrollDown,
-      getKeep,setKeep, setHoldUntil, shotOk, viewer, stepViewer, closeViewer, tell, untell, fid, send
+      getKeep,setKeep, holdFor, shotOk, viewer, stepViewer, closeViewer, tell, untell, fid, send
     })
     useComposeBack({ props, plusOpen, pickerOpen })
     const onUnsent = (m, key) => {

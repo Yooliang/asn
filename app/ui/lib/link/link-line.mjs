@@ -1,4 +1,5 @@
 import { LINK_VERSION_NOTES, makeLink } from './link-core.mjs'
+import { neverBack } from '../core/clock-back.mjs'
 
 export const LINK_PROTOCOL = 'asn-link.v1'
 export const LINK_RENEW_MS = 25 * 60_000
@@ -123,7 +124,7 @@ export function createLinkLine({
     return token
   }
   const transport = createLinkTransport({ url: linkUrl(base), fetchToken, makeSocket, setTimer, clearTimer, now, random, spreadMs, pack, unpack, onDial, onOpen, onLost, onSettled, accept, log })
-  const link = makeLink({ transport, sink, store, hello, note, onFallback, clock: { now, after: (ms, fn) => setTimer(fn, ms), cancel: clearTimer } })
+  const link = makeLink({ transport, sink, store, hello, note, onFallback, clock: { now: neverBack(now), after: (ms, fn) => setTimer(fn, ms), cancel: clearTimer } })
   transport.onmessage = through(transport.onmessage)
   return {
     start() { running = true; link.start() },
