@@ -305,7 +305,8 @@ impl Core {
             return;
         };
         let vendor = self.worker_vendor(p.target_id.as_ref());
-        let posted = self.post_room(&room, &room_notice_text(room.seq, &DisplayName::new(&p.target), skipped, timed_out, Self::reply_blocked(why), why, vendor.as_deref())).await;
+        let text = room_notice_text(room.seq, &DisplayName::new(&p.target), skipped, timed_out, Self::reply_blocked(why), why, vendor.as_deref());
+        let posted = if self.room_gave_up.iter().any(|g| g == id) { self.post_room_notice_kept(id, &room, &text).await } else { self.post_room(&room, &text).await };
         self.log.line(&format!("room failure notice room={} #{} -> {} posted={posted}", room.id, room.seq, p.target));
         if posted {
             self.room_fail_notices.insert(key, (self.now, 0));
