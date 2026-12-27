@@ -113,7 +113,7 @@ fn _1917_codex_斜線_出錯_被停掉_還沒做完_分得出來() {
 }
 
 #[test]
-fn _1917_codex_斜線_沒有沙盒或讀不到權限_不把外面的字送去檢查_壓縮照做() {
+fn _1917_codex_斜線_送檢查前核對權限設定() {
     for daemon in [false, true] {
         for (words, told) in [(NoOutsideWords::FullAccess, NO_SANDBOX), (NoOutsideWords::Unread, NO_POLICY)] {
             let w = Window { daemon, words: Err(words), ..window(only(&[COMPACT]), vec![only(&[REVIEW, COMPACT])]) };

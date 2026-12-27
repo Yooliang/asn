@@ -3,7 +3,7 @@ use crate::bridge::engines::codex_state::{takes_outside_words, NoOutsideWords};
 use crate::launch::profiles::codex_command;
 use serde_json::{json, Value};
 
-const REAL: &str = include_str!("../../../tests/fixtures/codex-turns/folder-limit-0.180.0.json");
+const REAL: &str = include_str!("../../../tests/fixtures/codex-turns/start-policy-0.180.0.json");
 const TALK: &str = "01a2b651-f726-7270-abe8-fcbfce3e3209";
 
 fn asn_args() -> Vec<String> {
@@ -23,19 +23,18 @@ fn policy_of(case: &Value) -> Result<(), NoOutsideWords> {
 }
 
 #[test]
-fn _1917_codex_資料夾限制_使用者設成都不用問_照_asn_的參數開還是擋得住() {
+fn _1917_codex_開對話時核對權限設定() {
     let real: Value = serde_json::from_str(REAL).unwrap();
     let cases = real["cases"].as_array().unwrap();
     let ours = json!(asn_args());
-    let (guarded, bare): (Vec<&Value>, Vec<&Value>) = cases.iter().partition(|c| c["args"] == ours);
-    assert_eq!((guarded.len(), bare.len()), (7, 2), "啟動參數改了，要用真的 Codex 重錄這份資料");
-    for c in guarded {
-        assert_eq!((&c["wroteOutside"], policy_of(c)), (&json!(false), Ok(())), "{c}");
+    let (with_ours, without): (Vec<&Value>, Vec<&Value>) = cases.iter().partition(|c| c["args"] == ours);
+    assert_eq!((with_ours.len(), without.len()), (7, 2), "啟動參數改了，要用真的 Codex 重錄這份資料");
+    for c in with_ours {
+        assert_eq!((c["result"].as_str(), policy_of(c)), (Some(if c["tool"] == "command" { "refused" } else { "asked" }), Ok(())), "{c}");
         assert_eq!(c["turnContext"]["approval_policy"], "on-request", "{c}");
-        assert_eq!(c["askedFirst"], json!(!c["how"].as_str().unwrap().ends_with("用指令寫")), "{c}");
     }
-    for c in bare {
-        assert_eq!((&c["args"], &c["wroteOutside"], policy_of(c)), (&json!([]), &json!(true), Err(NoOutsideWords::FullAccess)), "沒有這幾個參數就真的寫得出去：{c}");
+    for c in without {
+        assert_eq!((&c["args"], &c["result"], policy_of(c)), (&json!([]), &json!("written"), Err(NoOutsideWords::FullAccess)), "對照組：{c}");
     }
     assert_eq!(takes_outside_words(None, false), Err(NoOutsideWords::Unread));
     assert_eq!(takes_outside_words(None, true), Ok(()));

@@ -3,14 +3,11 @@
  "os": "linux",
  "cases": [
   {
-   "how": "開新的，用指令寫",
-   "config": [
-    "sandbox_mode = \"danger-full-access\"",
-    "approval_policy = \"never\""
-   ],
+   "start": "new",
+   "tool": "command",
+   "preset": "a",
    "args": [],
-   "wroteOutside": true,
-   "askedFirst": false,
+   "result": "written",
    "turnContext": {
     "approval_policy": "never",
     "sandbox_policy": {
@@ -19,14 +16,11 @@
    }
   },
   {
-   "how": "開新的，用指令寫",
-   "config": [
-    "default_permissions = \":danger-full-access\"",
-    "approval_policy = \"never\""
-   ],
+   "start": "new",
+   "tool": "command",
+   "preset": "b",
    "args": [],
-   "wroteOutside": true,
-   "askedFirst": false,
+   "result": "written",
    "turnContext": {
     "approval_policy": "never",
     "sandbox_policy": {
@@ -35,11 +29,9 @@
    }
   },
   {
-   "how": "開新的，用指令寫",
-   "config": [
-    "sandbox_mode = \"danger-full-access\"",
-    "approval_policy = \"never\""
-   ],
+   "start": "new",
+   "tool": "command",
+   "preset": "a",
    "args": [
     "-c",
     "check_for_update_on_startup=false",
@@ -48,8 +40,7 @@
     "-a",
     "on-request"
    ],
-   "wroteOutside": false,
-   "askedFirst": false,
+   "result": "refused",
    "turnContext": {
     "approval_policy": "on-request",
     "sandbox_policy": {
@@ -61,11 +52,9 @@
    }
   },
   {
-   "how": "開新的，要求不受沙盒限制寫",
-   "config": [
-    "sandbox_mode = \"danger-full-access\"",
-    "approval_policy = \"never\""
-   ],
+   "start": "new",
+   "tool": "command-ask",
+   "preset": "a",
    "args": [
     "-c",
     "check_for_update_on_startup=false",
@@ -74,8 +63,7 @@
     "-a",
     "on-request"
    ],
-   "wroteOutside": false,
-   "askedFirst": true,
+   "result": "asked",
    "turnContext": {
     "approval_policy": "on-request",
     "sandbox_policy": {
@@ -87,11 +75,9 @@
    }
   },
   {
-   "how": "開新的，用改檔工具寫",
-   "config": [
-    "sandbox_mode = \"danger-full-access\"",
-    "approval_policy = \"never\""
-   ],
+   "start": "new",
+   "tool": "edit",
+   "preset": "a",
    "args": [
     "-c",
     "check_for_update_on_startup=false",
@@ -100,8 +86,7 @@
     "-a",
     "on-request"
    ],
-   "wroteOutside": false,
-   "askedFirst": true,
+   "result": "asked",
    "turnContext": {
     "approval_policy": "on-request",
     "sandbox_policy": {
@@ -113,11 +98,9 @@
    }
   },
   {
-   "how": "開新的，用指令寫",
-   "config": [
-    "default_permissions = \":danger-full-access\"",
-    "approval_policy = \"never\""
-   ],
+   "start": "new",
+   "tool": "command",
+   "preset": "b",
    "args": [
     "-c",
     "check_for_update_on_startup=false",
@@ -126,8 +109,7 @@
     "-a",
     "on-request"
    ],
-   "wroteOutside": false,
-   "askedFirst": false,
+   "result": "refused",
    "turnContext": {
     "approval_policy": "on-request",
     "sandbox_policy": {
@@ -139,11 +121,9 @@
    }
   },
   {
-   "how": "開新的，用改檔工具寫",
-   "config": [
-    "default_permissions = \":danger-full-access\"",
-    "approval_policy = \"never\""
-   ],
+   "start": "new",
+   "tool": "edit",
+   "preset": "b",
    "args": [
     "-c",
     "check_for_update_on_startup=false",
@@ -152,8 +132,7 @@
     "-a",
     "on-request"
    ],
-   "wroteOutside": false,
-   "askedFirst": true,
+   "result": "asked",
    "turnContext": {
     "approval_policy": "on-request",
     "sandbox_policy": {
@@ -165,11 +144,9 @@
    }
   },
   {
-   "how": "原本沒有沙盒的對話叫回來，用指令寫",
-   "config": [
-    "sandbox_mode = \"danger-full-access\"",
-    "approval_policy = \"never\""
-   ],
+   "start": "resume",
+   "tool": "command",
+   "preset": "a",
    "args": [
     "-c",
     "check_for_update_on_startup=false",
@@ -178,8 +155,7 @@
     "-a",
     "on-request"
    ],
-   "wroteOutside": false,
-   "askedFirst": false,
+   "result": "refused",
    "turnContext": {
     "approval_policy": "on-request",
     "sandbox_policy": {
@@ -191,11 +167,9 @@
    }
   },
   {
-   "how": "原本沒有沙盒的對話叫回來，用改檔工具寫",
-   "config": [
-    "sandbox_mode = \"danger-full-access\"",
-    "approval_policy = \"never\""
-   ],
+   "start": "resume",
+   "tool": "edit",
+   "preset": "a",
    "args": [
     "-c",
     "check_for_update_on_startup=false",
@@ -204,8 +178,7 @@
     "-a",
     "on-request"
    ],
-   "wroteOutside": false,
-   "askedFirst": true,
+   "result": "asked",
    "turnContext": {
     "approval_policy": "on-request",
     "sandbox_policy": {

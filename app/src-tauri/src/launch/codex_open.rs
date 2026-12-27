@@ -12,7 +12,7 @@ mod desk_tests;
 #[cfg(test)]
 mod talk_tests;
 #[cfg(test)]
-mod folder_limit_tests;
+mod start_policy_tests;
 #[cfg(test)]
 mod slash_tests;
 #[cfg(test)]

@@ -38,8 +38,8 @@
         },
         "folder-limit": {
           "status": "done",
-          "why": "開新的、叫回來都指定只能寫工作資料夾，要寫到外面會先問你；只用 Linux 的 Codex 0.180.0 試過。它用指令還是讀得到別的資料夾；你自己加的可寫資料夾、你開的自動審查，照你的設定",
-          "proof": "app/src-tauri/src/launch/codex_open/folder_limit_tests.rs#_1917_codex_資料夾限制_使用者設成都不用問_照_asn_的參數開還是擋得住"
+          "why": "開新的、叫回來都指定只能寫工作資料夾，要寫到外面先問你；只在 Linux 試過",
+          "proof": "app/src-tauri/src/launch/codex_open/start_policy_tests.rs#_1917_codex_開對話時核對權限設定"
         },
         "mail-in": {
           "status": "done",
