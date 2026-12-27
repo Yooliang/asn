@@ -14,6 +14,7 @@ use std::sync::{Arc, Mutex};
 
 mod held;
 pub(crate) mod mail_hold;
+pub(crate) mod new_talk;
 mod outstanding;
 
 pub const TESTED_VERSION: &str = "0.154.0";
@@ -149,6 +150,9 @@ pub(crate) fn turn_status(listed: &Result<Value, String>, held_since: Option<u64
         Some(_) => TURN_CLOSED_STATUS,
         None => TURN_UNREAD_STATUS,
     }
+}
+fn is_main_talk(th: &Value) -> bool {
+    !th.is_null() && th["ephemeral"] != true && th["parentThreadId"].is_null() && th["agentRole"].is_null()
 }
 pub(crate) fn user_text_of(t: &Value) -> String {
     t.get("items")
@@ -432,12 +436,13 @@ impl Inner {
         next
     }
 
-    // ---- 名單 ----
     async fn open_windows(&self) -> Vec<(Window, CW)> {
-        let (by_id, _) = read_name_index(&self.home);
+        let (mut by_id, _) = read_name_index(&self.home);
         let held = locked_thread_ids(&self.home, self.exists_only);
+        let follow = self.follow_new_talks(&held).await;
+        by_id.extend(follow.labels.iter().cloned());
         let mut wins: Vec<(Window, CW)> = vec![];
-        let mut ids: Vec<&String> = held.iter().collect();
+        let mut ids: Vec<&String> = held.iter().filter(|id| !follow.behind.contains(id)).collect();
         ids.sort();
         for id in ids {
             let Some(name) = by_id.get(id) else {
@@ -451,7 +456,7 @@ impl Inner {
                     continue;
                 }
             };
-            if th.is_null() || th.get("ephemeral").and_then(Value::as_bool) == Some(true) || th.get("parentThreadId").map(|v| !v.is_null()).unwrap_or(false) || th.get("agentRole").map(|v| !v.is_null()).unwrap_or(false) {
+            if !is_main_talk(&th) {
                 continue;
             }
             let listed = self.request("thread/turns/list", json!({ "threadId": id, "limit": 1, "sortDirection": "desc" })).await;
@@ -477,7 +482,7 @@ impl Inner {
                     engine_label: None,
                     no_fallback: false,
                     cwd_label_override: Some(cwd_label(&cwd)),
-                    detail: paused.then(|| PAUSED_DETAIL.to_string()),
+                    detail: paused.then_some(PAUSED_DETAIL).or(follow.unspoken.contains(id).then_some(new_talk::UNSPOKEN)).map(str::to_string),
                     context_pct, context_used, context_limit,
                     mod_loaded: false,
                     model: None,

@@ -2514,7 +2514,8 @@ async function reportQuota({ limits, limitsAt }) {
 }
 
 async function onHook(h, name) {
-  if (h.hook_event_name !== 'UserPromptSubmit') return
+  const event = h.hook_event_name
+  if (event !== 'UserPromptSubmit') return
   const seen = await turnEnd(String(h.transcript_path ?? ''), h.turn_id)
   if (seen.child) return
   if (!seen.end) log(`turn ${h.turn_id} did not finish`)
