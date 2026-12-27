@@ -7,6 +7,7 @@ import { createPinsSync } from '../../ui/lib/chat/pins-sync.mjs'
 import { createProjectsSync } from '../../ui/lib/roster/projects-sync.mjs'
 import { AsnCore } from '../../ui/lib/core/core.mjs'
 import { latestCall } from '../../ui/lib/core/latest-call.mjs'
+import { createDmState, withPairs } from '../../ui/lib/chat/pair-transport.mjs'
 import { createListPace, createPacedQuery, soonerAfterFails, wakeOnForeground } from '../../ui/lib/core/paced-query.mjs'
 import { SYNC_SLOW_MS } from '../../ui/lib/core/sync-loop.mjs'
 import * as launcherPoll from '../../ui/lib/launch/launcher-poll.mjs'
@@ -68,7 +69,7 @@ function openPage(tab) {
     AsnCore: class extends AsnCore { constructor(o) { super({ ...o, now: time.now, log: () => {} }) } },
     transport: { list: hit('list', { members: [] }), inbox: hit('inbox', { messages: [] }), ack: async () => {}, readSync: async () => ({ marks: {} }), sentStatus: async () => [] },
     chatsStore: { load: async () => null, save: async () => {} }, saveHealth: { watchStore: (_, s) => s, saveAgain() {} }, WEB_SAVE_LIMIT: undefined,
-    roomPollCounter: { hit() {} }, openedRooms: new Set([roomChatId('g1')]), sync() {}, pushLog() {}, remoteLaunchers: {}, remoteMachines: {}, launchersSeen: { value: 'loading' },
+    dm: createDmState(), createDmState, withPairs, roomPollCounter: { hit() {} }, openedRooms: new Set([roomChatId('g1')]), sync() {}, pushLog() {}, remoteLaunchers: {}, remoteMachines: {}, launchersSeen: { value: 'loading' },
     launchApi: { launchers: hit('launchers', {}) }, refreshKnown: async () => {}, replacePace: { tick: async () => {}, wake: async () => {} }, setInterval: every, setTimeout: time.set, Date: { now: time.now },
   }
   const page = new Function(...Object.keys(env), CODE)(...Object.values(env))
