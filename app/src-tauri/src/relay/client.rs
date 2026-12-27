@@ -603,14 +603,14 @@ const MUST_HAVE: [(&str, &str, Shape); 6] = [
     ("inbox_peek", "messages", Value::is_array),
 ];
 
-fn from_backend(name: &str, v: &Value) -> bool {
-    MUST_HAVE.iter().find(|(a, _, _)| *a == name).is_none_or(|(_, key, shape)| v.get(key).is_some_and(shape))
+fn from_backend(action: &str, v: &Value) -> bool {
+    MUST_HAVE.iter().find(|(known, _, _)| *known == action).is_none_or(|(_, key, shape)| v.get(key).is_some_and(shape))
 }
 
-fn reply_json(name: &str, status: u16, text: &str) -> Option<Value> {
+fn reply_json(action: &str, status: u16, text: &str) -> Option<Value> {
     let ok = (200..300).contains(&status);
     match serde_json::from_str(text) {
-        Ok(v) if ok && !from_backend(name, &v) => None,
+        Ok(v) if ok && !from_backend(action, &v) => None,
         Ok(v) => Some(v),
         Err(_) if ok => None,
         Err(_) => Some(Value::Null),
