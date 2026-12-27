@@ -1,5 +1,5 @@
 import fs from 'node:fs'
-import { appendDurable, cfg, ensureDir, env, idArg, lock, makeLog, readJsonl, safeText } from './lib.mjs'
+import { appendDurable, cfg, ensureDir, env, idArg, lock, makeLog, ownerOf, readJsonl, safeText } from './lib.mjs'
 import { reportOf } from './report-data.mjs'
 
 ensureDir(cfg.home)
@@ -23,7 +23,7 @@ async function tick() {
   const batch = []
   for (const m of readJsonl(cfg.inbox)) {
     if (!m?.id || done.has(m.id)) continue
-    const to = m.to_agent && cfg.names.includes(m.to_agent) ? m.to_agent : cfg.names[0]
+    const to = ownerOf(m)
     const { hold, after } = pausedBy(m, to)
     if (hold || (announced.has(m.id) && (after === null || announced.get(m.id) === after))) continue
     const risky = RISKY.test(String(m.body ?? ''))

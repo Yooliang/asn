@@ -24,6 +24,8 @@ import { loginNotices } from '../notice/login-notices.mjs'
 import { quietTally } from '../chat/quiet-tally.mjs'
 import { clipRecordLine, recordRow, recordSink } from '../notice/notify-sinks.mjs'
 import { cutText } from './value.mjs'
+import { slashCommandOf } from '../chat/slash.mjs'
+import { t } from '../i18n/t.mjs'
 import { takeChatNote } from '../chat/chat-note.mjs'
 import { createHandedMail } from './handed-mail.mjs'
 import { noticeOf, expiresAt, fileMimeOf, friendlyPhotoError, normalizePhotos, stripPhotoLines, withFileName } from '../photo/photo.mjs'
@@ -468,6 +470,8 @@ export class AsnCore {
     if (!f || !text) return { ok: false, error: '沒有內容或找不到好友' }
     if (isNoticeFriend(f)) return { ok: false, error: '「通知」對話不能回信' }
     if (text.length > MAX_BODY) return { ok: false, error: `內文超過 ${MAX_BODY} 字` }
+    const command = partnerEngine(f) === 'cloud' ? slashCommandOf(text) : ''
+    if (command) return { ok: false, error: t('partner.cloud_no_slash', { command }) }
     const payload = { to_node: f.node, to_agent: f.agent || undefined, body: text, reply_to: f.replyTo || undefined, from_agent: this.windowName, expects_reply: expectsReplyTo(f), ...this.#personFlag(f), ...(voice ? { voice: true } : {}), ...(opts?.clientId ? { client_id: opts.clientId } : {}) }
     let sent
     try { sent = await this.#inOrder(id, () => this.transport.send(payload)) } catch (e) { return opts?.keep === true ? { ok: false, error: e.message } : this.#fail(id, e) }
