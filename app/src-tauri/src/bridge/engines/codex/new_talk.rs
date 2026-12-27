@@ -1,3 +1,4 @@
+use super::holder::{talks_per_window, Held};
 use super::Inner;
 use crate::key_tables::ThreadIdSet;
 use crate::partner::id::SessionId;
@@ -31,38 +32,6 @@ fn labels_of(home: &Path, id: &str) -> Vec<String> {
     let text = std::fs::read_to_string(home.join("session_index.jsonl")).unwrap_or_default();
     let rows = text.lines().filter_map(|l| serde_json::from_str::<Value>(l).ok()).filter(|j| j["id"] == id);
     rows.map(|j| j["thread_name"].as_str().unwrap_or_default().trim().to_string()).collect()
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub(super) struct Held {
-    pub id: String,
-    pub since: u64,
-}
-
-#[cfg(target_os = "linux")]
-pub(super) fn talks_per_window(home: &Path, held: &ThreadIdSet) -> Vec<Vec<Held>> {
-    use std::os::linux::fs::MetadataExt;
-    let Ok(table) = std::fs::read_to_string("/proc/locks") else { return vec![] };
-    let mut windows: Vec<(u32, Vec<Held>)> = vec![];
-    for id in held {
-        let Ok(meta) = std::fs::metadata(home.join("thread-writer-locks").join(format!("{id}.lock"))) else { continue };
-        let end = format!(":{}", meta.st_ino());
-        let on_it = |l: &&str| l.split_whitespace().nth(5).is_some_and(|at| at.ends_with(&end));
-        let Some(pid) = table.lines().find(on_it).and_then(|l| l.split_whitespace().nth(4)?.parse().ok()) else { continue };
-        let since = meta.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_millis() as u64);
-        let talk = Held { id: id.clone(), since };
-        match windows.iter_mut().find(|(p, _)| *p == pid) {
-            Some((_, talks)) => talks.push(talk),
-            None => windows.push((pid, vec![talk])),
-        }
-    }
-    let serves_many = |pid: u32| std::fs::read(format!("/proc/{pid}/cmdline")).map_or(true, |c| c.split(|b| *b == 0).any(|a| a == b"app-server"));
-    windows.retain(|(pid, talks)| talks.len() > 1 && !serves_many(*pid));
-    windows.into_iter().map(|(_, mut talks)| { talks.sort_by_key(|t| t.since); talks }).collect()
-}
-#[cfg(not(target_os = "linux"))]
-pub(super) fn talks_per_window(_home: &Path, _held: &ThreadIdSet) -> Vec<Vec<Held>> {
-    vec![]
 }
 
 impl Inner {

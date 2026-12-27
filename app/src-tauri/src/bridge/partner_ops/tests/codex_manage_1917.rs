@@ -2,6 +2,7 @@ use super::*;
 use crate::launch::codex_open::stop::Stopped;
 use crate::launch::codex_open::succeed::{Answer, Asked, Seat};
 use crate::launch::codex_open::desk::{Desk, Look};
+use crate::bridge::engines::codex_ops::OpenTalk;
 use crate::launch::profiles::Profile;
 
 pub(super) const T: &str = "01a2b5d4-c0c5-7192-893f-f8e5443265ff";
@@ -24,6 +25,9 @@ pub(super) struct FakeDesk {
     pub stops: Mutex<Vec<Option<u32>>>,
     pub stop: Mutex<Option<Result<Stopped, String>>>,
     pub closes_while_asked: AtomicBool,
+    pub talks: Mutex<Vec<OpenTalk>>,
+    pub released: Mutex<Vec<String>>,
+    pub lets_go: AtomicBool,
 }
 
 pub(super) const NEW: &str = "01a2b5d4-1111-7192-893f-f8e5443265ff";
@@ -104,6 +108,15 @@ impl Desk for FakeDesk {
     fn hold_mail(&self, id: &str, hold: bool) {
         assert_eq!(id, T);
         self.held.lock().unwrap().push(hold);
+    }
+    fn open_talks(&self) -> Vec<OpenTalk> {
+        self.talks.lock().unwrap().clone()
+    }
+    fn release(&self, id: &str) {
+        self.released.lock().unwrap().push(id.into());
+        if self.lets_go.load(Ordering::SeqCst) {
+            self.open.lock().unwrap().retain(|o| o != id);
+        }
     }
 }
 

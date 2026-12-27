@@ -1,13 +1,14 @@
 use super::server::{AppServer, Server};
 use super::stop::{self, Stopped};
 use super::succeed::{self, Asked, Seat};
-use super::{add_run_config, append_resume, open_env, real_launch, strip_own_resume};
+use super::{add_run_config, daemon, append_resume, open_env, real_launch, strip_own_resume};
 use crate::bridge::engines::codex::{codex_home, turn_status};
 use crate::bridge::engines::codex_state::{held_since_ms, locked_thread_ids, read_name_index};
 use crate::launch::config::{build_spawn_spec, LaunchConfig, LaunchReq};
 use crate::launch::profiles::LaunchMode;
 use crate::launch::switch::Os;
-use serde_json::Value;
+use crate::bridge::engines::codex_ops::OpenTalk;
+use serde_json::{json, Value};
 use std::path::PathBuf;
 
 const MSG_UNREAD: &str = "讀不到這位 Codex 夥伴的對話，請稍後再試；詳細原因已記在紀錄裡";
@@ -55,6 +56,8 @@ pub(crate) trait Desk: Send + Sync {
     fn start_new(&self, config: &LaunchConfig, seat: &Seat, words: &str, made: &mut dyn FnMut(&str)) -> Result<(u32, String), String>;
     fn stop_turn(&self, os: &dyn Os, pid: Option<u32>, id: &str) -> Result<Stopped, String>;
     fn hold_mail(&self, id: &str, hold: bool);
+    fn open_talks(&self) -> Vec<OpenTalk>;
+    fn release(&self, id: &str);
 }
 
 pub(crate) fn codex_profile(config: &LaunchConfig) -> Option<String> {
@@ -81,6 +84,11 @@ pub(crate) fn resume_args(base: &[String], command: &str, label: &str, id: &str)
         return Err(MSG_OWN_RESUME.into());
     }
     Ok(append_resume(&args, command, id))
+}
+
+#[cfg(target_os = "linux")]
+pub(crate) fn window_here(id: &str) -> Option<u32> {
+    crate::bridge::engines::codex::holder::window_holding(&Place::here().home, id)
 }
 
 pub(crate) struct RealDesk;
@@ -174,5 +182,42 @@ impl Desk for RealDesk {
 
     fn hold_mail(&self, id: &str, hold: bool) {
         crate::bridge::engines::codex::mail_hold::set(id, hold);
+    }
+
+    fn open_talks(&self) -> Vec<OpenTalk> {
+        let at = Place::here();
+        let mut srv = match at.server() {
+            Ok(srv) => srv,
+            Err(e) => {
+                elog!("[Codex 夥伴] 列不出開著的對話：{e}");
+                return vec![];
+            }
+        };
+        let written = |p: &std::path::Path| std::fs::metadata(p).and_then(|m| m.modified()).ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_millis() as u64);
+        let found = locked_thread_ids(&at.home, at.exists_only)
+            .into_iter()
+            .map(|id| {
+                let look = srv.read_thread(&id).ok().flatten().map(|(thread, turns)| look_of(&thread, &turns, None));
+                let locked = written(&at.home.join("thread-writer-locks").join(format!("{id}.lock")));
+                let touched_ms = look.as_ref().and_then(|l| l.rollout.as_deref()).map_or(0, written).max(locked);
+                OpenTalk { cwd: look.map(|l| l.cwd).unwrap_or_default(), id, touched_ms }
+            })
+            .collect();
+        srv.close();
+        found
+    }
+
+    fn release(&self, id: &str) {
+        let env = open_env();
+        if !daemon::holds(&env, id) {
+            return;
+        }
+        let steps = [
+            daemon::Step { method: "thread/resume", params: json!({ "threadId": id, "excludeTurns": true, "config": { "thread_unload_delay_secs": 0 } }) },
+            daemon::Step { method: "thread/unsubscribe", params: json!({ "threadId": id }) },
+        ];
+        if let Err(e) = daemon::ask(&env, &steps) {
+            elog!("[Codex 夥伴] 對話 {id}：請背景服務放開時失敗：{e}");
+        }
     }
 }
