@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import crypto from 'node:crypto'
-import { appendDurable, cfg, ensureDir, externalBlock, idArg, ownerOf, readJsonl } from './lib.mjs'
+import { appendDurable, cfg, ensureDir, externalBlock, idArg, ownerOf as owner, readJsonl } from './lib.mjs'
 
 const CLAIM_TTL_MS = 10 * 60 * 1000
 const dir = path.join(cfg.home, 'processing')
@@ -43,8 +43,8 @@ if (argv[0] === '--claim') {
   const all = argv.includes('--all'), json = argv.includes('--json')
   const ai = argv.indexOf('--agent'), agent = ai >= 0 ? argv[ai + 1] : null
   const seen = new Set()
-  const list = mails.filter(m => m?.id && !seen.has(m.id) && seen.add(m.id)).filter(m => all || !done.has(m.id)).filter(m => !agent || ownerOf(m) === agent)
-  const toLine = m => { const now = ownerOf(m); return !m.to_agent ? '（未指定）' : now === m.to_agent ? now : `${now}（信上寫 ${m.to_agent}）` }
+  const list = mails.filter(m => m?.id && !seen.has(m.id) && seen.add(m.id)).filter(m => all || !done.has(m.id)).filter(m => !agent || owner(m) === agent)
+  const toLine = m => !m.to_agent ? '（未指定）' : cfg.names.includes(m.to_agent) ? m.to_agent : `${owner(m)}（信上寫 ${m.to_agent}）`
   const tag = m => { if (done.has(m.id)) return '[已處理] '; const a = claimedAge(m.id); return a !== null && a <= CLAIM_TTL_MS ? '[處理中] ' : '' }
   if (json) for (const m of list) console.log(JSON.stringify({ ...m, done: done.has(m.id), processing: tag(m) === '[處理中] ' }))
   else if (!list.length) console.log(all ? '（信箱是空的）' : '（沒有未處理的信）')
