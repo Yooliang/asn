@@ -18,8 +18,8 @@ pub const PREFIX: &[u8] = b"ss1:";
 pub const LOCKED: &str = "系統金鑰庫鎖著，請解鎖後再試";
 pub const NOT_FOUND: &str = "系統金鑰庫裡找不到這台的金鑰，需要重新登入或重新配對";
 pub const BROKEN: &str = "存檔解不開";
+pub const NOT_NOW: &str = "系統金鑰庫暫時用不了";
 
-/// 檔案的用途（寫進 AAD）
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Purpose {
     AuthToken,
@@ -50,9 +50,14 @@ pub trait SecretStore: Send + Sync {
     fn get(&self, attrs: &[(String, String)]) -> Result<Option<Zeroizing<Vec<u8>>>, StoreErr>;
     fn create(&self, attrs: &[(String, String)], secret: &[u8]) -> Result<(), StoreErr>;
     fn ready(&self) -> Result<(), StoreErr>;
+    fn locked(&self, attrs: &[(String, String)]) -> Result<bool, StoreErr> {
+        self.get(attrs).map(|_| false).or_else(|e| if e == StoreErr::Locked { Ok(true) } else { Err(e) })
+    }
+    fn unlock(&self, _attrs: &[(String, String)]) -> Result<(), StoreErr> {
+        Ok(())
+    }
 }
 
-/// 包裝金鑰的屬性：app、用途、這個資料夾（雜湊，不把路徑寫進金鑰庫）
 pub fn attrs(data_dir: &Path) -> Vec<(String, String)> {
     let dir = data_dir.to_string_lossy();
     let h = Sha256::digest(format!("asn-wrap-dir-v1\n{dir}").as_bytes());
@@ -146,11 +151,11 @@ fn store_text(e: StoreErr) -> String {
         StoreErr::Unavailable => "這台沒有系統金鑰庫".to_string(),
         StoreErr::NoDefault => {
             elog!("[ASN] 系統金鑰庫錯誤：服務在，但沒有可用的預設集合（result not returned from SS API）");
-            "系統金鑰庫暫時用不了".to_string()
+            NOT_NOW.to_string()
         }
         StoreErr::Other(s) => {
             elog!("[ASN] 系統金鑰庫錯誤：{s}");
-            "系統金鑰庫暫時用不了".to_string()
+            NOT_NOW.to_string()
         }
     }
 }
@@ -158,6 +163,18 @@ fn store_text(e: StoreErr) -> String {
 impl<S: SecretStore> crate::auth::Protector for SecretWrap<S> {
     fn seals(&self) -> bool {
         true
+    }
+    fn try_later(&self, err: &str) -> bool {
+        err == LOCKED || err == NOT_NOW
+    }
+    fn locked(&self, kept: bool) -> bool {
+        self.store.locked(&self.attrs).unwrap_or_else(|e| kept && !unusable(&e))
+    }
+    fn unlock(&self) -> Result<(), String> {
+        match self.store.unlock(&self.attrs) {
+            Err(StoreErr::Locked) => Ok(()),
+            r => r.map_err(store_text),
+        }
     }
     fn protect(&self, plain: &[u8]) -> Result<Vec<u8>, String> {
         seal(&self.wrap_key(true)?, self.purpose, &self.file, plain)
@@ -323,7 +340,10 @@ pub fn device_key_sealed(data_dir: &Path) -> bool {
     std::fs::read(data_dir.join("device_key.bin")).is_ok_and(|b| is_sealed_text(&b))
 }
 
-/// Linux：Secret Service（GNOME 金鑰圈、KWallet 等）。**不叫解鎖、不跳提示：** 鎖著就回 Locked
+#[cfg(target_os = "linux")]
+#[path = "keystore/linux_lock.rs"]
+mod linux_lock;
+
 #[cfg(target_os = "linux")]
 pub mod linux {
     use super::{SecretStore, StoreErr};
@@ -352,7 +372,7 @@ pub mod linux {
         r
     }
 
-    fn map(e: Error) -> StoreErr {
+    pub(super) fn map(e: Error) -> StoreErr {
         match e {
             Error::Unavailable => StoreErr::Unavailable,
             Error::Locked | Error::Prompt | Error::PromptDisconnected => StoreErr::Locked,
@@ -367,11 +387,11 @@ pub mod linux {
         text.starts_with("Failed to connect to address") && text.ends_with("(os error 2)")
     }
 
-    fn connect<'a>() -> Result<SecretService<'a>, StoreErr> {
+    pub(super) fn connect<'a>() -> Result<SecretService<'a>, StoreErr> {
         SecretService::connect(EncryptionType::Dh).map_err(map)
     }
 
-    fn same(found: &HashMap<String, String>, want: &[(String, String)]) -> bool {
+    pub(super) fn same(found: &HashMap<String, String>, want: &[(String, String)]) -> bool {
         super::attrs_match(found, want)
     }
 
@@ -387,6 +407,17 @@ pub mod linux {
         fn ready(&self) -> Result<(), StoreErr> {
             off_runtime(ready_now)
         }
+        fn locked(&self, attrs: &[(String, String)]) -> Result<bool, StoreErr> {
+            let a = attrs.to_vec();
+            off_runtime(move || super::linux_lock::locked_now(&a))
+        }
+        fn unlock(&self, attrs: &[(String, String)]) -> Result<(), StoreErr> {
+            if !self.locked(attrs)? {
+                return Ok(());
+            }
+            let a = attrs.to_vec();
+            std::thread::spawn(move || super::linux_lock::unlock_now(&a)).join().unwrap_or_else(|_| Err(StoreErr::Other("解鎖中斷".to_string())))
+        }
     }
 
     fn ready_now() -> Result<(), StoreErr> {
@@ -394,7 +425,7 @@ pub mod linux {
         ss.get_default_collection().map(|_| ()).map_err(map)
     }
 
-    fn get_now(attrs: &[(String, String)]) -> Result<Option<Zeroizing<Vec<u8>>>, StoreErr> {
+    pub(super) fn get_now(attrs: &[(String, String)]) -> Result<Option<Zeroizing<Vec<u8>>>, StoreErr> {
         {
             let ss = connect()?;
             let q: HashMap<&str, &str> = attrs.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect();
@@ -762,3 +793,7 @@ mod without_secret_service_tests {
 #[cfg(test)]
 #[path = "keystore/label_cache_tests.rs"]
 mod label_cache_tests;
+
+#[cfg(test)]
+#[path = "keystore/locked_tests.rs"]
+mod locked_tests;

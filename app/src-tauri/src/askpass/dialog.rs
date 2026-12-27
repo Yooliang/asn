@@ -115,10 +115,10 @@ impl Confirmer for TauriConfirmer {
             }
             let rx = self.state.register(req);
             let _cleanup = Cleanup { app: self.app.clone(), state: self.state.clone(), id };
-            let built = WebviewWindowBuilder::new(&self.app, label(id), WebviewUrl::App(format!("pages/askpass/askpass.html?id={id}").into()))
+            let ask = WebviewWindowBuilder::new(&self.app, label(id), WebviewUrl::App(format!("pages/askpass/askpass.html?id={id}").into()));
+            let k = crate::wins::ui_scale_cmds::current(&self.app);
+            let built = crate::wins::fixed(ask, k, (460.0, 400.0))
                 .title("ASN 密碼請求")
-                .inner_size(460.0, 400.0)
-                .resizable(false)
                 .always_on_top(true)
                 .center()
                 .focused(true)
@@ -132,7 +132,7 @@ impl Confirmer for TauriConfirmer {
                     return Verdict::Cancelled;
                 }
             };
-            // 使用者按視窗的關閉鈕＝取消
+            crate::wins::fill_fixed(&win, k);
             let (st, wid) = (self.state.clone(), id);
             win.on_window_event(move |ev| {
                 if matches!(ev, tauri::WindowEvent::Destroyed | tauri::WindowEvent::CloseRequested { .. }) {

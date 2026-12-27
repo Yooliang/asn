@@ -2,7 +2,7 @@ import { normalizePhotos, stripPhotoLines } from '../photo/photo.mjs'
 import { tableRecordRow } from '../notice/notify-sinks.mjs'
 import { chatNoteEntry, isChatNote } from './chat-note.mjs'
 import { hasNudge, plain, stripNudge, stripReplyHead, unwrapShell } from './text.mjs'
-import { textOrNull as str } from '../core/value.mjs'
+import { cutText, textOrNull as str } from '../core/value.mjs'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -16,7 +16,7 @@ export function cleanRow(r) {
   if (!Number.isFinite(t)) return null
   const fanoutId = UUID.test(String(r.fanout_id ?? '')) ? r.fanout_id : null
   const ids = [r.id, ...(fanoutId ? [fanoutId] : []), ...(Array.isArray(r.ids) ? r.ids : [])].filter(i => UUID.test(String(i)))
-  const name = typeof r.from_node_name === 'string' ? r.from_node_name.replace(/\s+/g, ' ').trim().slice(0, 40) : ''
+  const name = typeof r.from_node_name === 'string' ? cutText(r.from_node_name.replace(/\s+/g, ' ').trim(), 40) : ''
   return { id: r.id, fanoutId, fromNode: str(r.from_node), fromName: name, ids: [...new Set(ids)], dir: r.dir, body: r.body, t, deliveredAt: str(r.delivered_at), ackedAt: str(r.acked_at), photos: normalizePhotos(r.attachments), replyTo: str(r.reply_to), kind: str(r.kind) }
 }
 
@@ -49,22 +49,36 @@ export function fromDeviceOf(row, selfNode, deviceOf) {
   return (typeof deviceOf === 'function' ? String(deviceOf(row.fromNode) ?? '').trim() : '') || row.fromName || '另一台設備'
 }
 
-// 把後台的信補進本機記錄：本機已有同一則（任何一個複本 id、或同一個 fanout_id）就略過，本機那則優先；後台一次回多列同 fanout_id 也只收一則。
-// 回 { log, added }；log 依時間排好（穩定排序，同時間維持原順序）。selfNode／deviceOf 用來標「從哪台設備寄出」
 export function mergeHistory(log, rows, friendNick = '', { selfNode = '', deviceOf = null } = {}) {
   const have = new Set()
-  for (const m of log) { if (m?.id) have.add(m.id); if (m?.rid) have.add(m.rid) }   // rid＝震動提示列帶的信件 id（它自己沒有文字列可比對）
-  const fresh = []
+  for (const m of log) { if (m?.id) have.add(m.id); if (m?.rid) have.add(m.rid) }
+  const fresh = [], sentAt = new Map()
   for (const raw of Array.isArray(rows) ? rows : []) {
     const row = cleanRow(raw)
-    if (!row || row.ids.some(i => have.has(i))) continue
+    if (!row) continue
+    if (row.ids.some(i => have.has(i))) {
+      if (row.dir === 'me') row.ids.forEach(i => sentAt.set(i, row.t))
+      continue
+    }
     row.ids.forEach(i => have.add(i))
     fresh.push(...entriesOf(row, friendNick, fromDeviceOf(row, selfNode, deviceOf)))
   }
-  if (!fresh.length) return { log, added: 0 }
-  const merged = [...log, ...fresh]
+  const { log: timed, moved } = useServerTime(log, sentAt)
+  if (!fresh.length && !moved) return { log, added: 0, moved }
+  const merged = [...timed, ...fresh]
   merged.sort((a, b) => (a.t ?? 0) - (b.t ?? 0))
-  return { log: merged, added: fresh.length }
+  return { log: merged, added: fresh.length, moved }
+}
+
+function useServerTime(log, sentAt) {
+  let moved = false
+  const out = log.map(m => {
+    const t = sentAt.get(m?.id) ?? sentAt.get(m?.rid)
+    if (t === undefined || t === m.t) return m
+    moved = true
+    return { ...m, t }
+  })
+  return { log: moved ? out : log, moved }
 }
 
 export function mergeMine(log, entry) {
@@ -81,13 +95,41 @@ export function mergeMine(log, entry) {
   return log.map((x, i) => i === at ? merged : x)
 }
 
+const CATCH_UP_ROWS = 200
+const CATCH_UP_PAGES = 10
+
+function rowSpan(rows) {
+  const times = (Array.isArray(rows) ? rows : []).map(cleanRow).filter(Boolean).map(r => r.t)
+  return times.length ? { oldest: Math.min(...times), newest: Math.max(...times) } : { oldest: null, newest: null }
+}
+
+export const lastTalkAt = log => (log ?? []).filter(m => m?.k === 'me' || m?.k === 'them').at(-1)?.t
+
+export async function historySince(ask, seen, onFail) {
+  let rows = (await ask())?.messages ?? []
+  const to = rowSpan(rows).newest
+  for (let i = 0; i < CATCH_UP_PAGES; i++) {
+    const { oldest } = rowSpan(rows)
+    if (!Number.isFinite(seen) || oldest === null || oldest <= seen) break
+    let more
+    try { more = (await ask(olderBeforeIso(oldest), CATCH_UP_ROWS))?.messages } catch (e) {
+      onFail(e)
+      return { rows, to: null }
+    }
+    const got = rowSpan(more).oldest
+    if (got === null || got >= oldest) break
+    rows = [...more, ...rows]
+  }
+  return { rows, to }
+}
+
 export const OLDER_PAGE = 50
 export const hiddenStep = (held, shown) => Math.min(OLDER_PAGE, Math.max(0, held - shown))
 
 export function olderCursor(log) {
   let min = null
   for (const m of Array.isArray(log) ? log : []) {
-    if ((m?.k === 'me' || m?.k === 'them') && Number.isFinite(m.t) && (min === null || m.t < min)) min = m.t
+    if ((m?.k === 'me' || m?.k === 'them' || m?.rid) && Number.isFinite(m.t) && (min === null || m.t < min)) min = m.t
   }
   return min
 }
@@ -107,5 +149,15 @@ export function judgeOlder(rows, cursorMs, page = OLDER_PAGE) {
   return { supported: true, more: list.length >= page }
 }
 
-// 後台不支援（還沒部署）的錯誤：之後這次執行不再問。沒登入／連不上不算，下次打開對話再試
 export const historyUnsupported = msg => /HTTP (404|400)\b/.test(String(msg ?? ''))
+
+export async function untilIdle(busy) {
+  for (let i = 0; i < 100 && busy(); i++) await new Promise(r => setTimeout(r, 100))
+}
+
+export async function firstHistory({ busy, empty, asked, sync }) {
+  await untilIdle(busy)
+  if (asked()) return { more: !empty(), added: 0 }
+  const added = await sync()
+  return asked() ? { more: added > 0, added } : { more: true, added: 0, error: true }
+}

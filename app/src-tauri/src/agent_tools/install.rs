@@ -7,6 +7,7 @@
 use super::catalog::{tool, InstallKind, ToolDef};
 use super::detect::binary_on_path;
 use super::types::InstallResult;
+#[cfg(windows)]
 use std::process::Command;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -101,14 +102,15 @@ pub fn open_login_terminal(def: &ToolDef) -> Result<(), String> {
     if def.login_argv.is_empty() {
         return Err("此工具請在官方應用程式內登入".into());
     }
-    // 偵測得到的可能不在 PATH（官方安裝程式放在 ~/.local/bin）：開終端機要用偵測到的完整路徑，不能再叫裸名字
     let resolved = super::detect::resolve_binary(&def.binary).map(|p| p.to_string_lossy().into_owned());
     let bin = resolved.as_deref().unwrap_or(def.binary.as_str());
-    let args: Vec<String> = def.login_argv.clone();
-    spawn_interactive_terminal(bin, &args)
+    spawn_interactive_terminal(bin, login_args(def))
 }
 
-/// 請使用者到官網安裝時的說明（不啟動任何程式）
+fn login_args(def: &ToolDef) -> &[String] {
+    def.login_argv.get(1..).unwrap_or_default()
+}
+
 pub(super) fn manual_text(def: &ToolDef) -> String {
     format!("ASN 還不能替你安裝 {}，請到官網照說明安裝；裝好後 ASN 會自動偵測。", def.label)
 }
@@ -137,7 +139,6 @@ fn run_verified(def: &ToolDef) -> Result<String, String> {
     }
 }
 
-/// Windows 登入終端機的指令列：程式路徑一律加引號（可能含空白或中文資料夾），含空白的參數也加
 #[cfg_attr(not(windows), allow(dead_code))]
 fn windows_login_cmdline(program: &str, args: &[String]) -> String {
     let mut cmdline = format!("\"{program}\"");
@@ -154,12 +155,17 @@ fn windows_login_cmdline(program: &str, args: &[String]) -> String {
     cmdline
 }
 
+#[cfg(any(not(windows), test))]
+pub(super) fn unix_login_line(program: &str, args: &[String]) -> String {
+    std::iter::once(program).chain(args.iter().map(String::as_str)).map(crate::launch::profiles::shell_quote).collect::<Vec<_>>().join(" ")
+}
+
 fn spawn_interactive_terminal(program: &str, args: &[String]) -> Result<(), String> {
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
-        // 整段再包一層引號交給 cmd /k（cmd 會剝掉最外層），路徑有空白也不會被切開；用 raw_arg 避免 Rust 把內層引號跳脫成 \"
         Command::new("cmd")
+            .current_dir(crate::identity::home_dir())
             .args(["/C", "start", "", "cmd"])
             .raw_arg("/k")
             .raw_arg(format!("\"{}\"", windows_login_cmdline(program, args)))
@@ -169,21 +175,7 @@ fn spawn_interactive_terminal(program: &str, args: &[String]) -> Result<(), Stri
     }
     #[cfg(not(windows))]
     {
-        let joined = args.join(" ");
-        let inner = format!("{program} {joined}; echo; echo '登入完成後可關閉此視窗。'; exec bash");
-        for (term, term_args) in [
-            ("x-terminal-emulator", vec!["-e", "bash", "-lc", &inner]),
-            ("gnome-terminal", vec!["--", "bash", "-lc", &inner]),
-            ("konsole", vec!["-e", "bash", "-lc", &inner]),
-            ("xfce4-terminal", vec!["-e", "bash", "-lc", &inner]),
-            ("xterm", vec!["-e", "bash", "-lc", &inner]),
-        ] {
-            if binary_on_path(term) {
-                Command::new(term).args(term_args).spawn().map_err(|e| format!("無法開啟登入用終端機：{e}"))?;
-                return Ok(());
-            }
-        }
-        Err("找不到圖形終端機；請手動開啟終端機執行登入。".into())
+        super::login_terminal::open(program, args)
     }
 }
 
@@ -313,6 +305,21 @@ mod tests {
         for ok in ["if confirm < begin {", "on_activity: Arc::new(move || sh_act.x())", "prepare_with(a, &c, true, |_| short.map(String::from))", "runner.run(pi, &[\"install\".to_string(), ext])"] {
             assert!(suspicious(ok).is_none(), "不該抓：{ok}");
         }
+    }
+
+    #[test]
+    fn 登入終端機跑的是登入指令_程式名稱不會多打一次() {
+        let line = |id: &str| {
+            let def = tool(id).unwrap();
+            assert_eq!(def.login_argv[0], def.binary, "{id}：第一個字是程式名稱");
+            unix_login_line(&def.binary, login_args(def))
+        };
+        assert_eq!(line("claude"), "claude auth login");
+        assert_eq!(line("codex"), "codex login");
+        assert_eq!(line("grok"), "grok login");
+        assert_eq!(line("agy"), "agy");
+        assert_eq!(line("pi"), "pi");
+        assert_eq!(unix_login_line("/home/me/my tools/claude", login_args(tool("claude").unwrap())), "'/home/me/my tools/claude' auth login");
     }
 
     #[test]

@@ -119,3 +119,7 @@ fn 升級後再降級_新版改過的檔舊讀法讀得到一樣的值() {
     assert_eq!(old_flags(d.path()), (true, false, true));
     assert_eq!(new_flags(d.path()), old_flags(d.path()));
 }
+
+fn load_text(dir: &Path, name: RawName) -> Option<String> {
+    super::load_text(dir, name).unwrap()
+}

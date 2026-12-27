@@ -1,0 +1,21 @@
+{
+  "reason": "#7852 設定「設備」頁：「網頁自動登出」改寫成「網頁自動鎖住」，說明改寫成時間到畫面會鎖住、要重新登入、夥伴照常工作，多半行字，下面的列往下移。",
+  "scenarios": [
+    "devname-d-devices",
+    "devname-d-devices-line",
+    "devname-d-devices-modern",
+    "list-set-devices-aero",
+    "list-set-devices-empty",
+    "list-set-devices-error",
+    "list-set-devices-line",
+    "list-set-devices-modern",
+    "list-set-narrow-devices-aero",
+    "list-set-narrow-devices-line",
+    "list-set-narrow-devices-modern",
+    "m-set-devices-aero",
+    "m-set-devices-empty",
+    "m-set-devices-error",
+    "m-set-devices-line",
+    "m-set-devices-modern"
+  ]
+}

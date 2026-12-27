@@ -4,14 +4,14 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { boundNames, lexJs, makeImportViolations } from '../helpers/js-import-guard-2105.mjs'
+import { bannedNamesOf } from '../helpers/banned-names-2105.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const splitLines = source => source.split(/\r\n|[\n\r\u2028\u2029]/)
-const NOT_MIGRATED = ['token-font-about-panel-2105', 'token-font-ask-box-2105', 'token-font-choice-card-2105', 'token-font-kit-2105', 'token-radius-choice-card-2105', 'token-radius-group-2105', 'token-radius-shared-look-2105', 'token-spacing-open-wait-2105', 'token-spacing-skin-common-2105']
 const OWN_SHARED_OK = ['token-radius-about-panel-2105 decodeRefs', 'token-radius-about-panel-2105 referencesSheet', 'token-radius-about-panel-2105 redefinesToken', 'token-radius-skin-common-2105 radiusVarRefs', 'token-radius-skin-common-2105 decodeRefs', 'token-radius-skin-common-2105 referencesSheet', 'token-radius-skin-common-2105 redefinesToken', 'token-spacing-group-2105 spJsHit', 'token-spacing-mobile-css-2105 spJsHit', 'token-spacing-modern-2105 spJsHit', 'token-spacing-open-wait-2105 decodeEntities', 'token-spacing-style-settings-2105 spJsHit', 'token-spacing-style-shell-2105 spJsHit', 'token-spacing-voice-screen-2105 decodeRefs', 'token-spacing-voice-screen-2105 spJsHit', 'token-spacing-voice-screen-2105 stripCodeComments']
 const readGuards = () => fs.readdirSync(here).filter(file => file.endsWith('.test.mjs') && file !== path.basename(fileURLToPath(import.meta.url))).map(file => [file.slice(0, -'.test.mjs'.length), fs.readFileSync(path.join(here, file), 'utf8')])
 const factoryGuards = guards => guards.filter(([, source]) => source.includes('makeImportViolations') && lexJs(source).tokens.some(token => token.kind === 'name' && token.value === 'makeImportViolations'))
-const unlistedGuards = guards => { const factory = new Set(factoryGuards(guards).map(([guard]) => guard)); return guards.map(([guard]) => guard).filter(guard => /^token-.*-2105$/.test(guard) && !factory.has(guard) && !NOT_MIGRATED.includes(guard)) }
+const unlistedGuards = guards => { const factory = new Set(factoryGuards(guards).map(([guard]) => guard)); return guards.map(([guard]) => guard).filter(guard => /^token-.*-2105$/.test(guard) && !factory.has(guard)) }
 const sharedExits = new Set(fs.readdirSync(path.join(here, '../helpers')).filter(file => file.endsWith('-2105.mjs')).flatMap(file => [...fs.readFileSync(path.join(here, '../helpers', file), 'utf8').matchAll(/^export (?:const|let|function|class) ([\w$]+)/gm)].map(m => m[1])))
 const ownDefsLines = source => { const lines = splitLines(source); return splitLines(lexJs(source).masked).flatMap((line, at) => line.startsWith('const OWN_DEFS =') ? [lines[at]] : []) }
 const ownDefsViolations = (guard, source) => {
@@ -84,15 +84,15 @@ test('#5657 makeImportViolations 共用出口：與已遷守門原本地定義�
 test('#5657 已遷守門走共用 makeImportViolations、本地定義不再存在（#6837 自己掃，不列檔名）', () => {
   const guards = factoryGuards(readGuards())
   assert.ok(guards.length >= 60, `只掃到 ${guards.length} 支走共用工廠的守門，至少要六十支`)
-  assert.deepEqual(unlistedGuards(readGuards()), [], '沒走共用工廠、也不在 NOT_MIGRATED 裡：改回本地定義，或新守門沒接共用工廠')
+  assert.deepEqual(unlistedGuards(readGuards()), [], '沒走共用工廠：改回本地定義，或新守門沒接共用工廠')
   for (const [guard, source] of guards) {
     const lines = splitLines(source)
     const importLine = lines.find(line => /^import \{[^}]*\bmakeImportViolations(?!\s+as\b)[^}]*\} from '\.\.\/helpers\/js-import-guard-2105\.mjs'$/.test(line))
     assert.ok(importLine, guard + ' 要有一行真匯入從 js-import-guard helper 匯入 makeImportViolations')
     const names = importLine.slice(importLine.indexOf('{') + 1, importLine.indexOf('}')).split(',').map(part => part.trim())
     assert.ok(names.includes('makeImportViolations'), guard + ' 匯入清單要有裸名 makeImportViolations、不准別名頂替')
-    const bannedLine = lines.find(line => line.startsWith('const BANNED_NAMES ='))
-    assert.ok(bannedLine && bannedLine.includes("'makeImportViolations'"), guard + ' 的 BANNED_NAMES 那行要釘住 makeImportViolations')
+    const banned = bannedNamesOf(lines.join('\n')) ?? []
+    assert.ok(banned.includes('makeImportViolations'), guard + ' 的 BANNED_NAMES 那行要釘住 makeImportViolations')
     const rest = lines.filter(line => line !== importLine).join('\n')
     assert.ok(!boundNames(lexJs(rest).tokens).has('makeImportViolations'), guard + ' 不得在匯入行之外綁定 makeImportViolations')
     const factoryLine = ownDefsLines(source).length > 0
@@ -121,7 +121,7 @@ test('#6837 自己掃：新守門不用登記就查得到，改回本地定義�
   assert.deepEqual(unlistedGuards([['token-new-guard-2105', banned + '\n' + local + '\n']]), ['token-new-guard-2105'])
   assert.deepEqual(unlistedGuards([['token-new-guard-2105', line + '\n' + banned + '\n']]), [])
   const real = readGuards()
-  const [guard, source] = factoryGuards(real).find(([name]) => !NOT_MIGRATED.includes(name))
+  const [guard, source] = factoryGuards(real)[0]
   const gone = source.replaceAll('makeImportViolations', 'x')
   assert.deepEqual(unlistedGuards(real.map(entry => entry[0] === guard ? [guard, gone] : entry)), [guard])
 })
