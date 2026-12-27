@@ -1,11 +1,12 @@
 import type { Register } from 'claude-code'
-import { MAX_FILES, bashTargets, buildSendArgv, buildStatusArgv, guardBash, isForwarded, planAutoReply, resolveCli, resolveMailbox, sendFiles, startNotice, ownerMailFromText, trackFromText, unwrapDelivery, unwrapForwarded, STATUS_DESCRIPTION, STATUS_TEXT_HINT, type SendConfig, type StopLike, createPace } from './lib'
+import { MAX_FILES, bashTargets, buildSendArgv, buildStatusArgv, buildWhoArgv, guardBash, isForwarded, planAutoReply, resolveCli, resolveMailbox, sendFiles, startNotice, ownerMailFromText, trackFromText, unwrapDelivery, unwrapForwarded, STATUS_DESCRIPTION, STATUS_TEXT_HINT, WHO_DESCRIPTION, WHO_NAME_HINT, type SendConfig, type StopLike, createPace } from './lib'
 import { createOutbox, createTurns, failedText, isOwner, MISSED_BODY, noticeBody, ownerNote, remindText, type Mail, type OutboxIo, type SegmentOutcome } from './turns'
 import { commandReply, createControl, POLL_MS, SUBMIT_AS_USER, SUBMIT_WAIT } from './control'
 import { agentsWithin, createStatus, effortOf, effortSaid, questionDetail, questionPrompt } from './status'
 
 const TOOL = 'mcp__asn__asn_send'
 const STATUS_TOOL = 'mcp__asn__asn_status'
+const WHO_TOOL = 'mcp__asn__asn_who'
 const SENT_LACKS_FILE = 5
 
 const findCli = ($: any, cfg: SendConfig) => resolveCli(cfg, () => $.env.get('LOCALAPPDATA'), async () => (await $.env.get('USERPROFILE')) || (await $.env.get('HOME')), p => $.fs.stat(p) as never, p => $.fs.read(p))
@@ -172,6 +173,12 @@ export const register: Register = (on, options) => {
         required: ['text'],
       },
     })
+    await $.tool.register({
+      name: 'asn_who',
+      isDeferred: false,
+      description: WHO_DESCRIPTION,
+      inputSchema: { type: 'object', properties: { name: { type: 'string', description: WHO_NAME_HINT } } },
+    })
     return next(e)
   })
 
@@ -182,6 +189,14 @@ export const register: Register = (on, options) => {
     if (r.exitCode !== 0) return { result: `asn_status 失敗（exit ${r.exitCode}）：${(r.stderr || r.stdout).trim()}`, isError: true } as never
     return { result: r.stdout.trim() } as never
   }).catch(($, e, next) => (next.called ? next(e) : { deny: 'asn_status 發生內部錯誤' }))
+
+  on('tool.call', { tool: WHO_TOOL }, async ($, e) => {
+    const built = buildWhoArgv(e as never, await findCli($, cfg()))
+    if ('error' in built) return { result: `asn_who 失敗：${built.error}`, isError: true } as never
+    const r = await $.process.run(built.argv, { timeoutMs: 30000 }).catch(err => ({ exitCode: -1, stdout: '', stderr: `asn-cli 跑不起來，${err instanceof Error ? err.message : String(err)}` }))
+    if (r.exitCode !== 0) return { result: `asn_who 失敗（exit ${r.exitCode}）：${(r.stderr || r.stdout).trim()}`, isError: true } as never
+    return { result: r.stdout.trim() } as never
+  }).catch(($, e, next) => (next.called ? next(e) : { deny: 'asn_who 發生內部錯誤' }))
 
   let versionP: Promise<string> | undefined
   on('prompt.compose', async ($, e, next) => {
