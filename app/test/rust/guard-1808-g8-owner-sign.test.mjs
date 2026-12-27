@@ -73,8 +73,9 @@ const ALLOW = {
     ['shell/webview_watch.rs:api:{>.', 1],
   ]),
   nonlit: new Map([
-    ['bridge/core/inbox_pull.rs:api:call:inbox_action', 1],
-    ['bridge/core/room_msgs.rs:api:format:room_read', 3],
+    ['bridge/core/room_msgs.rs:api:format:room_read', 1],
+    ['bridge/core/tip_calls.rs:api:var:asked', 1],
+    ['bridge/core/tip_calls.rs:api:format:', 1],
     ['bridge/core/upstream_retry.rs:api:var:action', 1],
     ['cli/attach_cmd.rs:api:format:attach_url', 1],
     ['cli/card.rs:api:format:room_card_use', 1],

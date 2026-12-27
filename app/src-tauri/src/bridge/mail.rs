@@ -234,11 +234,7 @@ pub fn preamble(m: &Mail, engine_id: &str) -> String {
 }
 
 pub fn preamble_late(m: &Mail, engine_id: &str, late: Option<u64>) -> String {
-    preamble_late_kind(m, engine_id, late, false, true)
-}
-
-pub fn preamble_late_kind(m: &Mail, engine_id: &str, late: Option<u64>, auth: bool, plugin: bool) -> String {
-    preamble_tips(m, engine_id, late, auth, plugin, None)
+    preamble_tips(m, engine_id, late, false, true, None)
 }
 
 pub fn preamble_tips(m: &Mail, engine_id: &str, late: Option<u64>, auth: bool, plugin: bool, tips: Option<&str>) -> String {
