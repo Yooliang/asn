@@ -3,7 +3,11 @@ import { groupsUnread } from '../../ui/lib/roster/tabs.mjs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { AD_CONTACT_URL, ADS, railSlots, AD_MS, AD_PAGE_MS, adImageSrc, adPageUrl, pickAds, DEVICE_TAB_MAX, FIXED_TABS, TOP_TABS, topOf, adClickable, goAd, normalizeTab, openAdWith, prevAd, adUrls, deviceItems, deviceTabs, groupHeading, moreUnread, nextAd, shortOf, statusNote } from '../../ui/lib/roster/tabs.mjs'
+import { capsAndroid } from '../../ui/shells/caps-android.mjs'
+import { capsDesktop } from '../../ui/shells/caps-desktop.mjs'
+import { capsWeb } from '../../ui/shells/caps-web.mjs'
+import { WEB_SUPPORTED_COMMANDS } from '../../ui/lib/web/web-commands.mjs'
+import { adOpener, AD_CONTACT_URL, ADS, railSlots, AD_MS, AD_PAGE_MS, adImageSrc, adPageUrl, pickAds, DEVICE_TAB_MAX, FIXED_TABS, TOP_TABS, topOf, adClickable, goAd, normalizeTab, openAdWith, prevAd, adUrls, deviceItems, deviceTabs, groupHeading, moreUnread, nextAd, shortOf, statusNote } from '../../ui/lib/roster/tabs.mjs'
 import { srcModule } from '../helpers/rs-module.mjs'
 import { styleCss } from '../helpers/ui-css.mjs'; import { jsSource } from '../helpers/js-module.mjs'
 
@@ -279,6 +283,19 @@ test('廣告位招租：聯絡網址還沒給（空字串）時照常輪播，�
   assert.equal(openAdWith({ url: 'https://example.invalid/' }, u => opened.push(u)), true)
 })
 
+test('#7626 點廣告：電腦版走廣告的網域允許清單；網頁版、手機沒有那個指令，走一般開連結；開不了只記下來', async () => {
+  const run = async (caps, over = {}) => {
+    const got = [], logs = []
+    await adOpener(caps, { openUrl: u => { got.push(['open_url', u]) }, openLink: u => { got.push(['open_link', u]) }, ...over }, (...a) => logs.push(a.join(' ')))('https://myasn.app/privacy')
+    return { got, logs }
+  }
+  assert.deepEqual((await run(capsDesktop)).got, [['open_url', 'https://myasn.app/privacy']])
+  assert.deepEqual((await run(capsWeb)).got, [['open_link', 'https://myasn.app/privacy']])
+  assert.deepEqual((await run(capsAndroid)).got, [['open_link', 'https://myasn.app/privacy']])
+  assert.ok(WEB_SUPPORTED_COMMANDS.includes('open_link'))
+  assert.match((await run(capsWeb, { openLink: () => { throw new Error('瀏覽器擋下新分頁') } })).logs[0], /沒有打開 瀏覽器擋下新分頁/)
+})
+
 test('守門：廣告不用任何 AdSense／外部廣告程式碼；點廣告一律走 openAdWith；招租沒網址時按鈕是停用的', () => {
   const dir = new URL('../../ui/', import.meta.url)
   for (const f of ['pages/list/list.html', 'pages/list/list.js', 'pages/toast/toast.html', 'pages/chat/chat.html', 'lib/roster/tabs.mjs']) {
@@ -286,7 +303,7 @@ test('守門：廣告不用任何 AdSense／外部廣告程式碼；點廣告一
     assert.ok(!/adsbygoogle|googlesyndication|pagead|doubleclick|adservice/i.test(t), `${f} 不該有外部廣告程式碼`)
   }
   const js = jsSource('ui/pages/list/list.js')
-  assert.ok(js.includes("openAdWith(a, url => void linkApi.openUrl(url))"))
+  assert.ok(js.includes('const openAdUrl = adOpener(caps, linkApi)') && js.includes('openAdWith(a, openAdUrl)'))
   assert.ok(!js.includes("if (a.url) void linkApi.openUrl("))
   const html = fs.readFileSync(new URL('pages/list/list.html', dir), 'utf8')
   assert.equal(html.split(':disabled="!a.url"').length - 1, 3, '底部小廣告、「開始」頁大幅廣告（樣板與網頁版各一顆）的按鈕，沒網址時都要停用')

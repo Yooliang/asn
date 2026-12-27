@@ -1,6 +1,12 @@
 export const LINK_VERSION = 1
 export const LINK_CLOSE_REPLACED = 4409
-export const LINK_DEFAULTS = { timeoutMs: 8000, pingMs: 30000, pingMisses: 2, connectFails: 3, backoffMs: 1000, backoffMaxMs: 30000, replacedMs: 600000 }
+export const LINK_CLOSE_VERSION = 4426
+export const LINK_VERSION_NOTES = {
+  too_old: '這一版的即時連線太舊，後台已經不支援；先照一般方式收信，更新後會恢復',
+  too_new: '後台的即時連線還沒更新到這一版；先照一般方式收信，後台更新後會恢復',
+  mismatch: '即時連線的版本和後台對不上；先照一般方式收信，版本對上後會恢復',
+}
+export const LINK_DEFAULTS = { timeoutMs: 8000, pingMs: 30000, pingMisses: 2, connectFails: 3, backoffMs: 1000, backoffMaxMs: 30000, replacedMs: 600000, versionMs: 600000 }
 
 export function createLinkCore(config = {}) {
   const cfg = { ...LINK_DEFAULTS, ...config }
@@ -16,6 +22,7 @@ export function createLinkCore(config = {}) {
   const pending = new Map()
 
   const state = () => phase === 'stopped' ? 'stopped' : phase === 'connected' ? 'connected' : fallback ? 'fallback' : 'connecting'
+  const LONG_WAITS = { replaced: cfg.replacedMs, version: cfg.versionMs }
   const backoff = () => Math.min(cfg.backoffMs * 2 ** (fails - 1), cfg.backoffMaxMs)
   const sortedPending = () => [...pending.entries()].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)
 
@@ -27,29 +34,35 @@ export function createLinkCore(config = {}) {
     return out
   }
 
-  function dropConnection(now, reason) {
+  function dropConnection(now, reason, why) {
     phase = 'waiting'
     fails += 1
-    reconnectAt = now + (reason === 'replaced' ? cfg.replacedMs : backoff())
+    reconnectAt = now + (LONG_WAITS[reason] ?? backoff())
     nextPingAt = null
     pingOutstanding = false
     resyncing = false
     const out = []
     if (reason !== 'connect' || fails >= cfg.connectFails) {
       fallback = true
-      out.push({ t: 'fallback', reason })
+      out.push(why ? { t: 'fallback', reason, why } : { t: 'fallback', reason })
     }
     out.push({ t: 'schedule-reconnect', at: reconnectAt })
     out.push(...drainPending('closed'))
     return out
   }
 
+  const refuseVersion = (now, why) => [{ t: 'close' }, ...dropConnection(now, 'version', Object.keys(LINK_VERSION_NOTES).includes(why) ? why : 'mismatch')]
+  const sideOf = (v) => !Number.isInteger(v) ? 'mismatch' : v > LINK_VERSION ? 'too_old' : 'too_new'
+  const greeting = () => cfg.hello ? [{ t: 'send', frame: { v: LINK_VERSION, t: 'hello', kind: cfg.hello.kind, ver: cfg.hello.ver } }] : []
+
   function onFrame(now, frame) {
     if (phase !== 'connected' || !frame || typeof frame !== 'object') return []
-    if (frame.v !== undefined && frame.v !== LINK_VERSION) return [{ t: 'close' }, ...dropConnection(now, 'version')]
+    if (frame.v !== undefined && frame.v !== LINK_VERSION) return refuseVersion(now, sideOf(frame.v))
     if (frame.v !== LINK_VERSION) return [{ t: 'bell' }]
     if (frame.t === 'pong') { pingOutstanding = false; misses = 0; return [] }
     if (frame.t === 'ping') return [{ t: 'send', frame: { v: LINK_VERSION, t: 'pong' } }]
+    if (frame.t === 'hello') return [{ t: 'agreed', v: frame.v }]
+    if (frame.t === 'fallback' && frame.reason === 'version') return refuseVersion(now, frame.why)
     if (frame.t === 'fallback') return [{ t: 'close' }, ...dropConnection(now, 'server')]
     if (frame.t === 'replaced') return [{ t: 'close' }, ...dropConnection(now, 'replaced')]
     if (frame.t === 'res') {
@@ -133,10 +146,11 @@ export function createLinkCore(config = {}) {
       pingOutstanding = false
       resyncing = false
       nextPingAt = now + cfg.pingMs
-      return [{ t: 'send', frame: { v: LINK_VERSION, t: 'resume', cursor } }]
+      return [...greeting(), { t: 'send', frame: { v: LINK_VERSION, t: 'resume', cursor } }]
     }
     if (event.t === 'closed') {
       if (phase === 'stopped' || phase === 'waiting') return []
+      if (event.code === LINK_CLOSE_VERSION) return dropConnection(now, 'version', 'mismatch')
       return dropConnection(now, event.code === LINK_CLOSE_REPLACED ? 'replaced' : 'connect')
     }
     if (event.t === 'request') {
@@ -173,8 +187,8 @@ export function createLinkCore(config = {}) {
   return { handle, snapshot, state }
 }
 
-export function makeLink({ transport, sink, store, clock, fallback, onFallback }) {
-  const core = createLinkCore({ cursor: store.load() })
+export function makeLink({ transport, sink, store, clock, fallback, onFallback, hello, note = () => {} }) {
+  const core = createLinkCore({ cursor: store.load(), hello })
   const waiting = new Map()
   let timer = null
   let seq = 0
@@ -202,7 +216,8 @@ export function makeLink({ transport, sink, store, clock, fallback, onFallback }
       else if (action.t === 'send') transport.send(action.frame)
       else if (action.t === 'deliver') { try { sink(action.frame); store.save(action.seq) } catch (err) { failed.push({ seq: action.seq, err }) } }
       else if (action.t === 'bell') sink({ t: 'bell' })
-      else if (action.t === 'fallback') onFallback?.(action.reason)
+      else if (action.t === 'fallback') { note(action); onFallback?.(action.reason) }
+      else if (action.t === 'agreed') note(action)
       else if (action.t === 'resync') sink({ t: 'resync', cursor: action.cursor })
       else if (action.t === 'resolve') settle(action.id, (e) => action.ok ? e.resolve(action.b ?? null) : e.reject(Object.assign(new Error(String(action.err ?? 'link request failed')), { code: action.err })))
       else if (action.t === 'fail') settle(action.id, (e) => e.reject(Object.assign(new Error(action.reason), { code: action.reason })))
