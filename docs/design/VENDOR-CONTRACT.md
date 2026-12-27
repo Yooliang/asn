@@ -2,7 +2,7 @@
 
 七家：Claude、Codex、Gemini、Grok、Muse、DeepSeek、MiniMax。每一家要做齊哪些項目、每項收什麼交什麼、做不到時畫面怎麼講，都定在這裡，只有一份。
 
-- 定義：`shared/vendors/contract.json`，36 項，現在第 8 版。
+- 定義：`shared/vendors/contract.json`，36 項，現在第 9 版。
 - 每一家做到哪：`shared/vendors/<廠商>.json`，一家一個檔，各改各的，不會互相撞。
 - 經 pi、雲端代理共用的那些項目：`shared/vendors/routes/pi.json`、`shared/vendors/routes/cloud.json`，只寫一份。
 
@@ -13,7 +13,7 @@
 | 開法 | 是什麼 | 哪幾家 |
 |---|---|---|
 | `local` | 電腦上自己的程式 | 七家都有。Muse 是 Muse Code（指令 `muse`）、DeepSeek 是 DeepSeek Harness（`dsh`）、MiniMax 是 MiniMax Code（`mcode`） |
-| `pi` | 經 pi 這個殼 | Claude、Codex、Gemini（Google AI Ultra 或金鑰）、Grok、DeepSeek、MiniMax。Muse 可以走 `meta`（pi 0.86.1 起），還沒接 |
+| `pi` | 經 pi 這個殼 | 七家都有。Gemini 用 Google AI Ultra 或金鑰，Muse 用 `meta`（pi 0.86.1 起，帳號或金鑰） |
 | `cloud` | 跑在雲端，用公開範本接進來 | Claude、Codex、Grok；Muse 用它自己的外掛（`own`） |
 
 pi 和雲端範本不算廠商。但換班、詳情、重開後自己回來這類，各家經 pi 走的是同一支程式，做一次全部都有。所以 `contract.json` 每一項有 `sharedOn`：
@@ -52,7 +52,17 @@ pi 和雲端範本不算廠商。但換班、詳情、重開後自己回來這�
 
 ## 自己的程式和 pi 都裝了，開新夥伴用哪一種
 
-只有 DeepSeek、MiniMax 會碰到。畫面照舊一家一列，不給使用者選開法。由上往下，第一個符合的就用：
+畫面照舊一家一列，不給使用者選開法。原則是**大家現在用的那一種優先，新接的當備用**，不能悄悄換掉扣誰的錢。所以兩組順序不一樣：
+
+| | 先用 | 備用 | 為什麼 |
+|---|---|---|---|
+| Claude、Codex、Grok | 自己的程式 | 不自動換 | 照舊 |
+| Gemini、Muse | 自己的程式 | 沒裝才經 pi | 經 pi 是這次新接的，沒有人在靠它。Gemini 經 pi 只有 AI Ultra 能登入，不然就是金鑰另外計費；Muse 經 pi 也可能是金鑰另外計費 |
+| DeepSeek、MiniMax | 經 pi | pi 用不了才用自己的程式 | 現在的人都是經 pi 在用，自己的程式是這次新接的 |
+
+Gemini、Muse 裝了自己的程式但沒登入時，標「尚未登入」並帶去登入，不自動改走 pi。判斷用 `pi-models.mjs` 的 `piStandIn`，開的時候要寫出用的是訂閱還是另外計費的金鑰。
+
+DeepSeek、MiniMax 由上往下，第一個符合的就用：
 
 | 順序 | 那台電腦的情況 | 開法 |
 |---|---|---|
@@ -65,7 +75,7 @@ pi 和雲端範本不算廠商。但換班、詳情、重開後自己回來這�
 - 自己的程式要在狀態表的 `open` 寫好了，第 2～4 列才算數；還沒寫好之前一律經 pi。
 - 別台電腦照那台回報的判斷。舊版沒回報自己的程式，就當沒裝。
 - 回報的欄位：啟動摘要裡，自己程式那個開法多一個 `login`，值是 `in`、`out`、`unknown`；沒帶就當 `unknown`。後台和資料庫已經收得下，不用新的資料庫檔。
-- 電腦端由 `LaunchEnv` 的 `own_logins` 交出「啟動設定代號、登入狀態」，各家在那裡加自己的一筆，要用快取，不能讓名單回報等它。畫面讀 `remote-launch-models.mjs` 的 `ownProgramOf`。
+- 電腦端由 `LaunchEnv` 的 `own_logins` 交出「啟動設定代號、登入狀態」，各家在那裡加自己的一筆，要用快取，不能讓名單回報等它。畫面讀 `remote-launch-models.mjs` 的 `ownProgramOf`。它認的是啟動設定的代號，不是 `engine`：背景程式回報的 `engine` 是驅動名（多半是 `acp`），拿來認會永遠當成沒裝。
 
 | | 工具代號 | 啟動設定代號 | 開法 | 名單上的引擎 |
 |---|---|---|---|---|
@@ -76,7 +86,7 @@ pi 和雲端範本不算廠商。但換班、詳情、重開後自己回來這�
 - 只管開新的。已經有的夥伴叫回來、換班，都用它原本那一種。
 - 寫成一支共用的判斷，放在 `app/ui/lib/launch/auto-run.mjs`，手機、電腦、網頁同一份；DeepSeek 那條寫，MiniMax 直接用。上表每一列都要有測試。
 
-為什麼先 pi：
+DeepSeek、MiniMax 為什麼先 pi：
 
 - #2354（擁有者 2026-11-26 要拿掉「運行」選項）的表寫明 DeepSeek、MiniMax 經 pi 開在 ASN 終端，比 #931 晚，也直接講這兩家。
 - #931 在 2026-11-07 記下的決定是「預設改為 asn終端（原生 cli）」。「終端、背景、pi」這個順序是程式裡照它寫的，單上沒有這樣一句；當時也還不知道這兩家有自己的程式。
@@ -86,7 +96,7 @@ pi 和雲端範本不算廠商。但換班、詳情、重開後自己回來這�
 
 ## 走 ACP 的共用能力
 
-Gemini、Grok、DeepSeek、MiniMax 都走同一個 ACP 引擎。下面三件做在共用的檔裡，看程式自己宣告會什麼來決定，不看是哪一家，各家不要另補一份：
+Gemini、Grok、Muse、DeepSeek、MiniMax 都走同一個 ACP 引擎。下面三件做在共用的檔裡，看程式自己宣告會什麼來決定，不看是哪一家，各家不要另補一份：
 
 | 能力 | 怎麼決定 | 誰寫 |
 |---|---|---|
@@ -106,14 +116,14 @@ Muse 有兩種，用引擎名分，不靠猜：
 
 | | 引擎名 | 狀態來源 | 帳號怎麼算 |
 |---|---|---|---|
-| 電腦上的 Muse Code | `muse-code` | `muse-serve`（接上時加進 `STATE_SOURCES`） | 那台自己回報在用的 Muse 帳號才算 |
+| 電腦上的 Muse Code | `muse-code` | `acp-worker`，跟其他背景夥伴共用 | 那台自己回報在用的 Muse 帳號才算 |
 | 雲端的 Muse | `muse` | `muse-heartbeat` | 照舊：有回報照回報，只有一個帳號就算那一個 |
 
 - 名單條目、啟動設定的 `engine` 都寫 `muse-code`；啟動設定的代號和工具目錄的代號用 `muse`。
 - 要知道「是哪一家」，用 `app/ui/lib/partner/partner-vendor.mjs` 的 `vendorOfEngine`，兩種都回 `muse`。圖示、名單分組、設備頁已經走這支。
 - 不把雲端那個帳號算給電腦上的，因為兩邊的登入分開，額度是不是同一份還沒查到。
-- 官方說明（dev.meta.ai/docs/muse-code）寫了：Windows、Mac、Linux 都能跑；`muse exec` 做完一件就結束；`muse serve` 是有版本的連線協定，`muse schema` 印出格式；登入用瀏覽器或金鑰。做成背景夥伴接 `muse serve`，實作 `Engine`，不要讀畫面。
-- 還要接的地方：程序掃描（`procscan.rs`）、寄件人與失敗通知裡的引擎名（`mail.rs`、`fail_notice.rs`）、`partnerEngine`、`remote_allowed`、工具目錄、`auto-run.mjs`。做好一項就把 `muse.json` 的 `local` 改掉，測試會拿選單、安裝、遠端開、選型號來對。
+- 官方說明（dev.meta.ai/docs/muse-code）寫了：Windows、Mac、Linux 都能跑；`muse exec` 做完一件就結束；`muse serve` 是有版本的連線協定，`muse schema` 印出格式；登入用瀏覽器或金鑰。實際接的是 `muse acp`，走共用的 ACP 引擎，不讀畫面。額度要另外接 `muse serve` 那套才有數字，還沒做。
+- 換型號要核對真的套上了：沒套上就不寫那個型號。這條規則看程式有沒有回報現用的型號，不看是不是 Muse。
 
 ## 經 pi 時算哪一家
 
@@ -127,18 +137,24 @@ Muse 有兩種，用引擎名分，不靠猜：
 | `deepseek` | DeepSeek |
 | `minimax`、`minimax-cn`（中國版） | MiniMax |
 | `anthropic` | 不算。pi 自己寫明：用 Claude 訂閱登入時扣的是加購用量，不是方案額度。算進去會把還能用的夥伴講成額度用完 |
-| `xai` | 先不算。用帳號登入扣訂閱，用金鑰不扣，只看提供者分不出來。做法見下面「Grok 經 pi」 |
-| `google-ai-ultra`、`meta` | 不算。`google-ai-ultra` 用的是 pi 專用的每月額度，跟 Gemini 自己的程式分開；`meta` 是不是同一份額度還沒查到 |
+| `xai` | 先不算。用帳號登入扣訂閱，用金鑰不扣，只看提供者分不出來。做法見下面的 `authType` |
+| `google-ai-ultra` | 不算。用的是 pi 專用的每月額度，跟 Gemini 自己的程式分開 |
+| `meta` | 不算。帳號登入用 Muse 訂閱，金鑰另外計費；就算是帳號登入，也還沒查到跟 Muse Code 是不是同一份額度 |
 | 其他（`openai`、`google`、`openrouter`…） | 都不算，可能是金鑰也可能是訂閱，不猜 |
 
 Claude 那一列的依據：npm 套件 `@earendil-works/pi-coding-agent` 1.12.0 的 `dist/modes/interactive/interactive-mode.js`，常數 `ANTHROPIC_SUBSCRIPTION_AUTH_WARNING`（第 173 行）。提供者是 `anthropic`、而且是用訂閱登入時，`maybeWarnAboutAnthropicSubscriptionAuth` 會顯示它，原文寫「draws from extra usage and is billed per token, not your Claude plan limits」。用金鑰的本來就不是方案額度。這是 pi 的說法，沒有拿真的帳號對過扣款。
 
-**Grok 經 pi：**由 Grok 那條接。`pi auth check --provider xai --json` 會回 `authType`（`oauth` 或 `api_key`），電腦端的 `launch/pi_models.rs` 已經在跑這一句，現在把它丟掉了。
+**分得出是帳號還是金鑰（`authType`）：**做成一份，哪一家都能用，分兩半：
 
-- 只取 `authType`，不帶 `--credentials`，不讀憑證檔。
-- 名單上經 pi 的夥伴多一個欄位 `pi_auth`：`oauth` 或 `api_key`；問不到就不帶，不猜。
-- `accountVendorOf` 和後台 `partner_account` 一起改：`xai` 而且 `pi_auth` 是 `oauth` 才算 Grok。資料庫檔用 `20261228130000_partner_pi_auth.sql`。案例加進 `partner-account.json`。
-- 「用帳號登入就扣訂閱」是 pi 文件的說法，有一個外部的反例，沒有真的對過。接的時候能用真帳號對一次最好；對不了就在 `why` 照實寫。
+| | 內容 | 誰 |
+|---|---|---|
+| 讀 | `pi auth check --provider <提供者> --json` 的 `authType`。電腦端 `launch/pi_models.rs` 的 `auth_type_of`，查提供者狀態的那一列多帶 `auth`；畫面用 `pi-models.mjs` 的 `providerAuth` | Muse 那條已經寫好，不要再寫一份 |
+| 帶到夥伴身上 | 名單上經 pi 的夥伴多一個欄位 `pi_auth`，後台存下並帶回，別台也看得到 | Grok 那條，資料庫檔用 `20261228130000_partner_pi_auth.sql` |
+
+- 值是 `oauth`（帳號）或 `api_key`（金鑰）；兩種都有時 pi 先用帳號，照它回的寫。問不到就不帶，不猜。
+- 不帶 `--credentials`，不讀憑證檔。
+- 算帳號時，`accountVendorOf` 和後台 `partner_account` 一起改：`xai` 而且 `pi_auth` 是 `oauth` 才算 Grok。`meta` 有了 `pi_auth` 也先不算，只拿來在別台寫明是訂閱還是另外計費。案例加進 `partner-account.json`。
+- 「xai 用帳號登入就扣訂閱」是 pi 文件的說法，有一個外部的反例，沒有真的對過。接的時候能用真帳號對一次最好；對不了就在 `why` 照實寫。
 
 pi 自己另外登入，看不出登入的是哪個帳號。所以這一家只有一個帳號、而且那台對得到它時才算；有兩個以上就不算。要更準，得由 pi 回報登入的帳號。
 
