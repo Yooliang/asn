@@ -1,3 +1,4 @@
+use crate::bridge::compact::Quota;
 use crate::quota_core::iso_secs;
 use crate::quota_readers::{client, get_json, Failure};
 use serde_json::{json, Value};
@@ -122,6 +123,10 @@ async fn fetch(url: &str, key: &str, now_ms: i64) -> Result<Value, &'static str>
     parse(&body, now_ms).ok_or_else(|| told(Failure::Other("回應格式不對".into())))
 }
 
+pub(crate) fn handover_quota(usable: Option<bool>) -> Quota {
+    Quota::PaidByUse { usable: usable != Some(false) }
+}
+
 impl Desk<'_> {
     fn last(&self) -> std::sync::MutexGuard<'_, Last> {
         self.last.lock().unwrap_or_else(|e| e.into_inner())
@@ -142,6 +147,10 @@ impl Desk<'_> {
             Ok(balance) => (Some((balance, now_ms)), None),
             Err(why) => (None, Some(why)),
         };
+    }
+
+    pub fn usable(&self, now_ms: i64) -> Option<bool> {
+        self.last().read.as_ref().filter(|(_, at)| now_ms - at < KEEP_MS).and_then(|(b, _)| b["usable"].as_bool())
     }
 
     pub fn view(&self, now_ms: i64) -> Value {

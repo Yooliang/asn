@@ -91,7 +91,7 @@
         },
         "auto-handover": {
           "status": "todo",
-          "why": "還沒寫"
+          "why": "壓縮過幾次它不會告訴 ASN，數不到就不會自動換；額度的規則寫好了，跟經 pi 的同一份"
         },
         "adopt": {
           "status": "todo",
@@ -126,8 +126,8 @@
           "why": "還沒寫"
         },
         "stuck": {
-          "status": "todo",
-          "why": "拿不到「最近有進度」的時間"
+          "status": "partial",
+          "why": "五分鐘沒有動靜就自動停下這一輪，並寫信告訴寄件人；名單上不會寫「可能停住了」"
         },
         "context": {
           "status": "done",

@@ -46,7 +46,7 @@ fn _1917_codex_自動交接_真的壓縮記錄數得到_用量是壓縮後的新
     assert_eq!((w.name.as_str(), w.count, w.last_compact_ms), ("小寇", 1, 1_798_353_723_538));
     let ctx = w.context.unwrap();
     assert!(ctx.pct < 10 && ctx.at > w.last_compact_ms, "{ctx:?}");
-    assert_eq!(w.quota, Some(Quota::Unknown), "這段紀錄沒有額度，不能當成夠用");
+    assert_eq!(w.own_quota, Some(Quota::Unknown), "這段紀錄沒有額度，不能當成夠用");
 
     let c2 = talking(REAL);
     c2.desk.opened_at.store(1_798_353_800_000, Ordering::SeqCst);
@@ -57,9 +57,9 @@ fn _1917_codex_自動交接_真的壓縮記錄數得到_用量是壓縮後的新
 fn _1917_codex_自動交接_額度讀它自己那段對話的_太舊就當讀不到() {
     let c = talking(&(compacted(OPENED + 60_000) + &count(OPENED + 120_000, 170_000, 12.0)));
     let w = win(&c);
-    assert_eq!((w.count, w.context, w.quota), (1, Some(Ctx { pct: 85, at: OPENED + 120_000 }), Some(Quota::Known { five: 88.0, week: 60.0 })));
+    assert_eq!((w.count, w.context, w.own_quota), (1, Some(Ctx { pct: 85, at: OPENED + 120_000 }), Some(Quota::Known { five: 88.0, week: 60.0 })));
     c.desk.now.store(OPENED + 40 * 60_000, Ordering::SeqCst);
-    assert_eq!(win(&c).quota, Some(Quota::Unknown));
+    assert_eq!(win(&c).own_quota, Some(Quota::Unknown));
     c.desk.open.lock().unwrap().clear();
     assert!(c.ops.compact_scan().iter().all(|w| w.sid != T), "關掉的不巡");
 }

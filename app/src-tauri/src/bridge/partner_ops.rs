@@ -208,6 +208,9 @@ pub(crate) trait OpsEnv: Send + Sync {
     fn minimax_quota(&self, _now_ms: i64) -> Vec<Value> {
         Vec::new()
     }
+    fn deepseek_usable(&self, _now_ms: i64) -> Option<bool> {
+        None
+    }
     fn relabel_terminal(&self, _old: &str, _new: &str) {}
     fn relabel_pi_terminal(&self, _old: &str, _new: &str) {}
 }
@@ -220,6 +223,9 @@ pub(crate) struct SystemOpsEnv {
 impl OpsEnv for SystemOpsEnv {
     fn minimax_quota(&self, now_ms: i64) -> Vec<Value> {
         crate::quota_readers::report_extras(now_ms).minimax
+    }
+    fn deepseek_usable(&self, now_ms: i64) -> Option<bool> {
+        crate::deepseek_balance::desk().usable(now_ms)
     }
     fn os(&self) -> &dyn Os {
         &switch::RealOs

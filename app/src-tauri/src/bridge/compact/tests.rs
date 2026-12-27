@@ -10,7 +10,7 @@ fn boundary(ms: u64) -> String {
     json!({ "type": "system", "subtype": "compact_boundary", "timestamp": iso(ms), "content": "Conversation compacted" }).to_string()
 }
 fn win(sid: &str, name: &str, count: u32) -> Win {
-    Win { sid: sid.into(), name: name.into(), count, custom_config: false, context: None, last_compact_ms: 0, quota: None }
+    Win { sid: sid.into(), name: name.into(), count, custom_config: false, context: None, last_compact_ms: 0, own_quota: None }
 }
 fn ok_quota() -> Quota {
     Quota::Known { five: 62.0, week: 55.0 }
