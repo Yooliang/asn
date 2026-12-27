@@ -169,6 +169,7 @@ export const narrowFourth = createNarrowFourth({
   column: () => narrowNow().column,
   showList: () => { pane.showList = true },
   phone: () => isPhone,
+  caps,
 })
 export const enterChatPane = () => {
   if (!narrowFourthSt.viewing) { narrowBack.enter(); return }
