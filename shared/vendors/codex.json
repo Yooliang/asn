@@ -36,15 +36,6 @@
           "status": "done",
           "why": "在那台電腦前能選；從別台選也寫好了，跟著從別台開的入口一起先關著"
         },
-        "folder-limit": {
-          "status": "done",
-          "why": "開新的、叫回來都指定只能寫工作資料夾，要寫到外面先問你；只在 Linux 試過",
-          "proof": "app/src-tauri/src/launch/codex_open/start_policy_tests.rs#_1917_codex_開對話時核對權限設定",
-          "exceptions": [
-            "照你的設定：你自己加的可寫資料夾",
-            "由程式自己決定：你開了自動審查時，要不要放行"
-          ]
-        },
         "mail-in": {
           "status": "done",
           "why": "在視窗打 /new 後，信會跟到新的那段（Linux 寫好了，還沒進主線；Windows、Mac 還認不出來）",
@@ -127,10 +118,6 @@
           "issues": [
             4976
           ]
-        },
-        "secret-read": {
-          "status": "todo",
-          "why": "用真的程式驗過才改；結果先記在不公開的筆記"
         },
         "interrupt": {
           "status": "ready",

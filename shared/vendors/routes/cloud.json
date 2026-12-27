@@ -11,10 +11,6 @@
       "status": "na",
       "why": "跑在別人的平台上，這台電腦沒有它的視窗或程式"
     },
-    "folder-limit": {
-      "status": "na",
-      "why": "跑在雲端，碰不到你的電腦"
-    },
     "mail-in": {
       "status": "done"
     },
@@ -77,10 +73,6 @@
     "adopt": {
       "status": "na",
       "why": "跑在別人的平台上，這台電腦沒有它的視窗或程式"
-    },
-    "secret-read": {
-      "status": "na",
-      "why": "跑在雲端，碰不到你的電腦"
     },
     "interrupt": {
       "status": "na",

@@ -29,10 +29,6 @@
           "status": "todo",
           "why": "還沒寫"
         },
-        "folder-limit": {
-          "status": "todo",
-          "why": "用真的程式驗過才改；結果先記在不公開的筆記"
-        },
         "mail-in": {
           "status": "done"
         },
@@ -103,10 +99,6 @@
           "issues": [
             6512
           ]
-        },
-        "secret-read": {
-          "status": "todo",
-          "why": "用真的程式驗過才改；結果先記在不公開的筆記"
         },
         "interrupt": {
           "status": "ready",
