@@ -350,7 +350,6 @@ impl Worker {
         }
         Arc::new(WorkerCfg { model, ..(*self.i.cfg).clone() })
     }
-    /// 實際生效的模型：有指定就是它；沒指定時用 agent 自己說的目前模型（還不知道回空字串）
     pub fn effective_model(&self) -> String {
         let s = self.st.lock().unwrap();
         if !s.model_off && !s.model.is_empty() {
