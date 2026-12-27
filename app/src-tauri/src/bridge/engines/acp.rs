@@ -130,6 +130,9 @@ impl Driver for AcpDriver {
     fn current_model(&self) -> Option<String> {
         self.sh.models.lock().unwrap().1.clone()
     }
+    fn runs_model(&self, model: &str) -> bool {
+        self.current_model().as_deref() == Some(model)
+    }
     fn context_read(&self) -> ContextRead {
         let sid = self.session_id();
         self.sh.client.lock().unwrap().as_ref().filter(|c| c.alive()).map_or(ContextRead::Unheard, |c| c.context_read(&sid))
