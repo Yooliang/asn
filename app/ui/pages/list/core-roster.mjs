@@ -169,6 +169,7 @@ export const narrowFourth = createNarrowFourth({
   column: () => narrowNow().column,
   showList: () => { pane.showList = true },
   phone: () => isPhone,
+  caps,
 })
 export const enterChatPane = () => {
   if (!narrowFourthSt.viewing) { narrowBack.enter(); return }
@@ -213,7 +214,7 @@ export const core = new AsnCore({
   transport, store: saveHealth.watchStore('chats', store('chats')), selfNode: info.node, windowName: info.window_name,
   isChatVisible: chatShownId, isChatWatched: chatWatchedId, isActive: () => rosterScreen.visible(), screen: rosterScreen, network: pageNetwork, listPace,
   aliases: info.old_names,
-  pollMs: info.poll_ms, rosterMs: info.roster_ms, backlogAfterMs: isPhone || isWeb ? PHONE_BACKLOG_AFTER_MS : 0,
+  pollMs: info.poll_ms, rosterMs: info.roster_ms, backlogAfterMs: PHONE_BACKLOG_AFTER_MS,
   log: m => console.info('[ASN]', m), ...(isWeb ? { saveLimit: WEB_SAVE_LIMIT } : {}),
 })
 saveHealth.saveAgain('chats', () => core.flush())
@@ -306,7 +307,7 @@ export const sync = () => {
   unnumberedList.value = core.rosterLoaded === true ? (s.unnumberedList ?? []) : null
   localDismiss.prune({ keyless: keyless.loaded ? keyless : null, unnumberedList: unnumberedList.value })
   launchUnseen.roster(s.friends)
-  emit('asn:state', { ...s, friends: [...s.friends, ...roomFriends.value, ...pendingRows.value], me: { ...me }, ui: { dpMode: lookNow.value.dpMode, bubble: lookNow.value.bubble, toolbar: ui.toolbar, collapsed: ui.collapsed }, usageAccounts: usageShare.value.accounts, compactLimit: usageShare.value.compactLimit, signedIn: reloginBar.signedIn, piModels: piModelsNow(), opsGoing: opShare.list(), beingViewed: beingViewed.value })
+  emit('asn:state', { ...s, friends: [...s.friends, ...roomFriends.value, ...pendingRows.value], me: { ...me }, ui: { dpMode: lookNow.value.dpMode, bubble: lookNow.value.bubble, toolbar: ui.toolbar, collapsed: ui.collapsed }, usageAccounts: usageShare.value.accounts, compactLimit: usageShare.value.compactLimit, signedIn: reloginBar.signedIn, piModels: piModelsNow(), roomsRead: hub.st.loaded, opsGoing: opShare.list(), beingViewed: beingViewed.value })
 }
 let activityPrev = new Map()
 export const activityTick = ref(0)
@@ -326,7 +327,7 @@ export const pushLog = id => {
   const wide = room ? hub.view(roomIdOf(id)) : core.viewOf(id)
   const l = room || id === NOTICE_ID ? wide : core.paneViewOf(id)
   const left = unsent.rows(id, wide)
-  logs[id] = [...l, ...left]; wideLogs[id] = wide; emit('asn:log', { id, log: [...wide, ...left] })
+  logs[id] = [...l, ...left]; wideLogs[id] = wide; emit('asn:log', { id, log: [...wide, ...left], unread: room && !hub.st.logs[roomIdOf(id)] })
   if (room) emit('asn:room', { id, cards: hub.st.cards[roomIdOf(id)] ?? [], note: hub.st.note, unreadable: hub.st.readErr[roomIdOf(id)] ?? '', cardView: hub.cardViewOf(roomIdOf(id)) })
 }
 if (!info.shot) startForegroundReread({ screen: pageScreen, relogin: reloginWatch, releases, loadReleases: refreshReleases, syncReads: () => core.syncReads(), readPoll: isPhone })

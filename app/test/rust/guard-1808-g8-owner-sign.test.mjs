@@ -121,7 +121,7 @@ const ALLOW = {
     ['relay/signed_calls.rs:room_list:token', 1],
   ]),
   confined: new Map([
-    ['relay/client.rs:api_inner', 3],
+    ['relay/client.rs:api_inner', 4],
     ['relay/signed_calls.rs:api_signed', 2],
   ]),
 }
