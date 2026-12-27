@@ -2,7 +2,7 @@
 
 七家：Claude、Codex、Gemini、Grok、Muse、DeepSeek、MiniMax。每一家要做齊哪些項目、每項收什麼交什麼、做不到時畫面怎麼講，都定在這裡，只有一份。
 
-- 定義：`shared/vendors/contract.json`，36 項。
+- 定義：`shared/vendors/contract.json`，36 項，現在第 2 版。
 - 每一家做到哪：`shared/vendors/<廠商>.json`，一家一個檔，各改各的，不會互相撞。
 - 經 pi、雲端代理共用的那些項目：`shared/vendors/routes/pi.json`、`shared/vendors/routes/cloud.json`，只寫一份。
 
@@ -30,11 +30,40 @@ pi 和雲端範本不算廠商。但換班、詳情、重開後自己回來這�
 | `claude` | Claude 現在怎麼做，當第一參考。寫法是「檔案#函式」 |
 | `plug` | 新的一家接在哪裡。接這裡，不要另寫一條路 |
 
+| `op` | 送到電腦的操作名稱（要經後台的才有）。`contract.json` 的 `opsPending` 是定好名字、但後台和電腦還不收的；接上之後從那裡拿掉，測試會擋漏拿 |
+
 狀態六種：`done` 能用、`partial` 部分能用、`ready` 寫好了還沒進主線、`todo` 還沒做、`cannot` 這一家做不到、`na` 這種開法用不到。除了 `done`，都要寫 `why`。
 
 ## Claude 收發信是另一條
 
 其他家收信都實作 `app/src-tauri/src/bridge/engines/mod.rs` 的 `Engine`。Claude 走自己的收發室工作者（`app/src-tauri/src/bridge/worker.rs`），不經過 `Engine`，這次不搬。兩條交回來的結果相同：已轉交、失敗加原因、回覆全文。新的一家一律實作 `Engine`，不照抄 Claude 那條。
+
+## 叫停：`interrupt`
+
+停的是正在做的這一輪，夥伴和對話都留著，排著的信接著做。結果三種：停下來了（ok）、它本來就沒在做、停不下來（後兩種是失敗，帶原因）。寄件人收到「收到了，但沒有做完」（`acp_worker/fail_notice.rs` 的 `half_done`）。
+
+每一家只寫「怎麼停」。畫面按鈕、後台允許清單、電腦端收單，各家共用一份，不要各做一顆。
+
+## 換班怎麼接
+
+流程只有一份：`app/src-tauri/src/bridge/partner_ops/handover.rs` 的 `handover_with`。順序是檢查、請前任寫交接、等到寫完、確認還是同一位、關舊開新、第一句話帶上交接。Claude 已經改走這一份，行為不變。
+
+各家實作同一檔的 `HandoverSide`，再從 `dispatch.rs` 呼叫 `handover_with`：
+
+| 函式 | 要做什麼 |
+|---|---|
+| `shown` | 現在的顯示名 |
+| `ready` | 動手前就看得出不能換的：開不了新的、同名分不清。回原因就什麼都不動 |
+| `alone` | 同一段對話沒有別的視窗開著；沒有這種情形就回 `Ok` |
+| `transcript` | 前任對話紀錄的檔案，沒有就 `None` |
+| `ask(path)` | 請它寫交接，等到寫完。自己寫進 `path` 的回 `Ok(None)`；用回覆交出來的回 `Ok(Some(全文))`，流程會存檔，也放進新對話的開頭。寫不成回 `Err(結果)`，舊的留著 |
+| `hold_mail(true／false)` | 等交接時進來的信先留著，換好或沒換成都會放開。自己排佇列的背景夥伴一定要做；視窗型的信本來就留在收發室，用預設就好 |
+| `unchanged` | 等的這段時間沒有換成別的視窗或對話 |
+| `replace` | 關舊的、開新的，第一句話用給的那一段。舊的關不掉或新的開不起來，照實回失敗 |
+
+它的對話壞了、寫不出交接時，`ask` 回失敗，結果帶 `"next": "new_chat"`。畫面看到就給「開新對話」，按了送操作 `new_chat`：不要交接，直接換一段新的。這是本人按的，不自動做。
+
+`handover` 對背景的 Gemini、Grok 現在等於直接開新對話。改成會寫交接之後，原本那個意思就由 `new_chat` 接手，兩個名字不要混用。
 
 ## 規矩
 
