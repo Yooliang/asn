@@ -10,7 +10,7 @@ use tauri::{AppHandle, Manager};
 
 const OWNER_FILE: &str = "login_owner.json";
 const SWITCH_FILE: &str = "account_switch.json";
-const DATA_FILES: [&str; 12] = ["asn-chats", "asn-me", "asn-onboard", "settings.", "acct-", "agent-setup-prefs", "bridge.json", "device_key", "device_known", "device-key", "view_seen", "term-remote"];
+const DATA_FILES: [&str; 13] = ["asn-chats", "asn-me", "asn-onboard", "settings.", "acct-", "account-security.", "agent-setup-prefs", "bridge.json", "device_key", "device_known", "device-key", "view_seen", "term-remote"];
 const DATA_DIRS: [&str; 2] = ["consent", "received"];
 const PARTNER_DIRS: [&str; 2] = ["workers", "cwd"];
 
