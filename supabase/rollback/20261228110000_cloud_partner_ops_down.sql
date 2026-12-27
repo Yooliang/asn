@@ -1,5 +1,7 @@
 begin;
 
+update relay.nodes set caps = nullif(caps - 'partner_ops', '{}'::jsonb) where caps ? 'partner_ops';
+
 do $$
 declare
   v_fn oid;

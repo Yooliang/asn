@@ -586,7 +586,7 @@ struct FakeEnv {
     /// start 收到的型號（#2353）
     start_models: Mutex<Vec<Option<String>>>,
     /// 這台 agy 列得出來的型號；None＝讀不到清單
-    agy_list: Option<Vec<String>>,
+    agy_list: Option<Vec<String>>, muse_list: Option<Vec<String>>,
     /// 設定裡多放一個沒寫 engine 的自訂視窗設定（id＝custom）
     blank_engine: bool,
     /// asn終端（#931）：設定裡放 gemini／grok；同意、終端服務、CLI 偵測三個條件可隨時切換；start_term 收到的（工具, 名稱, 資料夾）
@@ -623,7 +623,7 @@ impl FakeEnv {
             pi_list: vec![],
             pi_args: Mutex::new(vec![]),
             start_models: Mutex::new(vec![]),
-            agy_list: None,
+            agy_list: None, muse_list: None,
             blank_engine: false,
             term_profiles: false, windowless: false,
             term_consent: std::sync::atomic::AtomicBool::new(false),
@@ -665,7 +665,7 @@ impl LaunchEnv for FakeEnv {
         }
         if self.term_profiles {
             profiles.insert("grok".to_string(), Profile { label: "Grok（背景運行、內建通道）".into(), command: "C:\\fake\\grok.exe".into(), args: vec!["agent".into(), "stdio".into()], engine: "acp".into(), mode: LaunchMode::Background, disabled: false, disabled_reason: String::new() });
-            profiles.insert("gemini".to_string(), Profile { label: "Gemini（背景運行、內建通道）".into(), command: "C:\\fake\\agy.exe".into(), args: vec![], engine: "acp".into(), mode: LaunchMode::Background, disabled: false, disabled_reason: String::new() });
+            profiles.insert("gemini".to_string(), Profile { label: "Gemini（背景運行、內建通道）".into(), command: "C:\\fake\\agy.exe".into(), args: vec![], engine: "acp".into(), mode: LaunchMode::Background, disabled: false, disabled_reason: String::new() }); if self.muse_list.is_some() { profiles.insert("muse".to_string(), muse_it::prof("muse-code")); }
         }
         Ok(LaunchConfig { profiles, cwd_allow: self.allow.clone(), max_per_hour: self.max_per_hour })
     }
@@ -725,10 +725,10 @@ impl LaunchEnv for FakeEnv {
     fn pi_listed(&self, provider: &str, model: &str) -> bool {
         self.pi_list.iter().any(|(p, m)| p == provider && m == model)
     }
-    fn agy_model_listed(&self, model: &str) -> Result<bool, String> {
-        match &self.agy_list {
+    fn bg_model_listed(&self, vendor: crate::agent_tools::models::Vendor, model: &str) -> Result<bool, String> {
+        match if vendor == crate::agent_tools::models::Vendor::Muse { &self.muse_list } else { &self.agy_list } {
             Some(l) => Ok(l.iter().any(|m| m == model)),
-            None => Err(launcher::AGY_LIST_UNREADABLE.into()),
+            None => Err(launcher::BG_LIST_UNREADABLE.into()),
         }
     }
     fn start(&self, config: &LaunchConfig, profile: &str, name: &str, cwd: &str, pi_args: &[String], model: Option<&str>) -> Result<u32, String> {
@@ -1243,7 +1243,7 @@ async fn 遠端開_pi_走視窗啟動_不排佇列_沒出現時提示講_pi_的�
     let cwd = g.proj.path().to_path_buf();
     g.h.fr.st.lock().unwrap().launches.push(lreq(1, "小皮", &cwd, json!({"profile": "pi"})));
     g.h.core.pull("bell", T0).await;
-    tokio::time::sleep(std::time::Duration::from_millis(250)).await;
+    wait_until(|| !results(&g.h).is_empty()).await;
     assert_eq!(results(&g.h)[0]["detail"], launcher::PI_HINT);
 }
 
@@ -1431,20 +1431,15 @@ async fn 遠端開視窗_真的開一個隱藏視窗_假視窗程式登記成_se
     assert_eq!(rec["cwd"].as_str().unwrap().to_lowercase(), want.to_lowercase(), "視窗在指定的工作資料夾開");
 }
 
-// ================================================================================================
-// 設定與舊橋退出後接手
-// ================================================================================================
-
 #[test]
-fn 設定_允許遠端開視窗預設關_來回一致() {
+fn 設定_允許遠端開視窗照帳號值_起始開_來回一致() {
     let d = tempfile::tempdir().unwrap();
-    assert!(!super::super::read_settings(d.path()).allow_remote_launch);
-    super::super::write_settings(d.path(), super::super::BridgeSettings { enabled: true, allow_remote_launch: true, ..Default::default() }).unwrap();
-    let s = super::super::read_settings(d.path());
-    assert!(s.enabled && s.allow_remote_launch && !s.allow_takeover);
-    // 舊版寫的檔（沒有這個欄位）當作關
-    std::fs::write(super::super::settings_path(d.path()), r#"{"enabled":true,"allow_takeover":false}"#).unwrap();
-    assert!(!super::super::read_settings(d.path()).allow_remote_launch);
+    assert!(!super::super::read_settings(d.path()).allow_remote_launch && crate::settings::account_security::save_from(d.path(), &json!({ "security": {} })), "#5998 還沒讀到帳號值，這台原本關著就關");
+    assert!(super::super::read_settings(d.path()).allow_remote_launch, "#5998 後台回了、帳號沒設過：照起始值（開）");
+    super::super::write_settings(d.path(), super::super::BridgeSettings { enabled: true, allow_remote_launch: false, ..Default::default() }).unwrap();
+    assert!(super::super::read_settings(d.path()).allow_remote_launch, "#5998 讀到帳號值後，這台舊的開關不再讀");
+    let s = crate::settings::account_security::put(d.path(), "remote_launch", false).map(|()| super::super::read_settings(d.path())).unwrap();
+    assert!(s.enabled && !s.allow_remote_launch && !s.allow_takeover);
 }
 
 #[test]
@@ -1728,7 +1723,7 @@ async fn 遠端指定型號_用不上一律明確回_failed_不開窗不排佇�
     let cwd = l.proj.path().to_path_buf();
     l.h.fr.st.lock().unwrap().launches.push(lreq(1, "小格", &cwd, json!({"profile": "gemini", "model": "gemini-3.8-flash"})));
     l.h.core.pull("bell", T0).await;
-    assert_eq!(results(&l.h)[0]["detail"], launcher::AGY_LIST_UNREADABLE);
+    assert_eq!(results(&l.h)[0]["detail"], launcher::BG_LIST_UNREADABLE);
     assert!(l.env.enqueued.lock().unwrap().is_empty() && !models_file(&l.h).exists());
 }
 
@@ -1913,7 +1908,7 @@ async fn 名單摘要的_launch_model_與_models_跟共用_golden_逐字相同()
 #[test]
 fn 遠端型號_純函式_各_profile_的分流() {
     let prof = |engine: &str, mode: LaunchMode| Profile { label: "x".into(), command: "c".into(), args: vec![], engine: engine.into(), mode, disabled: false, disabled_reason: String::new() };
-    let listed = |m: &str| Ok::<bool, String>(m == "g-1");
+    let listed = |v: crate::agent_tools::models::Vendor, m: &str| Ok::<bool, String>((v, m) == (crate::agent_tools::models::Vendor::Gemini, "g-1"));
     let plan = |l: Value, id: &str, p: &Profile| launcher::remote_model_plan(&l, id, p, &listed);
     use launcher::RemoteModel as R;
     assert_eq!(plan(json!({}), "claude", &prof("claude", LaunchMode::Window)), Ok(R::None));

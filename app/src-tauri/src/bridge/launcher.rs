@@ -41,13 +41,9 @@ pub trait LaunchEnv: Send + Sync {
     fn start_fresh(&self, config: &LaunchConfig, profile: &str, title: &str, cwd: &str, pi_args: &[String], model: Option<&str>, _session: &str) -> Result<u32, String> {
         self.start(config, profile, title, cwd, pi_args, model)
     }
-    /// 這台電腦的 agy 現在列得出這個型號嗎（遠端開 Gemini 背景夥伴帶型號，#2353）：Ok(false)＝清單讀到了但沒有；
-    /// Err＝讀不到清單（沒裝、沒登入、第一次還沒讀完）。預設讀不到＝拒絕，不放行沒核對過的型號
-    fn agy_model_listed(&self, _model: &str) -> Result<bool, String> {
-        Err(AGY_LIST_UNREADABLE.into())
+    fn bg_model_listed(&self, _vendor: crate::agent_tools::models::Vendor, _model: &str) -> Result<bool, String> {
+        Err(BG_LIST_UNREADABLE.into())
     }
-    fn muse_model_listed(&self, _model: &str) -> Result<bool, String> { Err(MUSE_LIST_UNREADABLE.into()) }
-    fn model_listed(&self, profile: &str, model: &str) -> Result<bool, String> { if profile == "muse" { self.muse_model_listed(model) } else { self.agy_model_listed(model) } }
     /// 這台電腦上有沒有同名而且還活著的夥伴視窗（#654）：名單快取之外再即時查一次（程序編號、啟動時間都核對），
     /// 擋住「名單還沒更新、視窗還沒上線」時遠端又開出第二個同名視窗。預設沒有（測試用的環境不用查）
     fn live_window(&self, _engine: &str, _name: &str) -> bool {
@@ -250,7 +246,7 @@ impl SystemEnv {
         let mut cfg = build_remote_config(&file, if consent { crate::launch::profiles::bootstrap_config() } else { None }, extra, consent)?;
         let prefs = crate::launch::prefs::launch_prefs_get_sync(&self.data_dir).unwrap_or(Value::Null);
         cfg.max_per_hour = crate::launch::config::effective_max_per_hour(&prefs, Some(cfg.max_per_hour));
-        crate::launch::remote_control::apply(&mut cfg, crate::launch::remote_control::enabled(&prefs));
+        crate::launch::remote_control::apply(&mut cfg, crate::launch::remote_control::pref_on(&self.data_dir));
         crate::launch::cwds::removed::drop_removed(&prefs, &mut cfg.cwd_allow);
         if cfg.cwd_allow.is_empty() {
             return Err(NO_CWD.into());
@@ -273,13 +269,12 @@ impl LaunchEnv for SystemEnv {
         *self.cache.lock().unwrap() = Some((std::time::Instant::now(), consent, r.clone()));
         r
     }
-    fn agy_model_listed(&self, model: &str) -> Result<bool, String> {
-        use crate::agent_tools::models::{snapshot, Vendor};
+    fn bg_model_listed(&self, vendor: crate::agent_tools::models::Vendor, model: &str) -> Result<bool, String> {
+        use crate::agent_tools::models::snapshot;
         // 讀快取、不等：使用者能選到這個型號，代表清單早就回報過；清單讀不到（沒裝、沒登入、還在第一次讀取）就拒絕，不放行沒核對過的
-        let v = snapshot(Vendor::Gemini);
-        agy_listed(v.status, v.models.iter().map(|m| m.id.as_str()), model)
+        let v = snapshot(vendor);
+        bg_listed(v.status, v.models.iter().map(|m| m.id.as_str()), model)
     }
-    fn muse_model_listed(&self, model: &str) -> Result<bool, String> { muse_listed(&crate::agent_tools::models::snapshot(crate::agent_tools::models::Vendor::Muse), model) }
     fn start(&self, config: &LaunchConfig, profile: &str, name: &str, cwd: &str, pi_args: &[String], model: Option<&str>) -> Result<u32, String> {
         self.open(config, profile, name, cwd, pi_args, model, None)
     }
@@ -355,11 +350,9 @@ impl SystemEnv {
     }
 }
 
-/// agy 型號清單核對（吃快照的純函式，讓清單沒有或讀不到的情況可以直接測）：
-/// 狀態不是 Ok＝讀不到清單，回錯誤；清單裡沒有這個型號回 false
-pub(crate) fn agy_listed<'a>(status: crate::agent_tools::models::Status, ids: impl IntoIterator<Item = &'a str>, model: &str) -> Result<bool, String> {
+pub(crate) fn bg_listed<'a>(status: crate::agent_tools::models::Status, ids: impl IntoIterator<Item = &'a str>, model: &str) -> Result<bool, String> {
     if status != crate::agent_tools::models::Status::Ok {
-        return Err(AGY_LIST_UNREADABLE.into());
+        return Err(BG_LIST_UNREADABLE.into());
     }
     Ok(ids.into_iter().any(|id| id == model))
 }
@@ -597,10 +590,10 @@ impl Launcher {
         }
         let (is_bg, is_pi) = cfg.profiles.get(&profile).map(|p| (p.mode == LaunchMode::Background, p.engine == "pi")).unwrap_or((false, false));
         let claude_window = cfg.profiles.get(&profile).is_some_and(|p| p.mode == LaunchMode::Window && (p.engine.is_empty() || p.engine == "claude"));
-        // 遠端指定的型號（#2353）：先驗再用；用不上就明確回錯，不退回預設型號。agy 清單在快取裡讀，仍放背景執行緒
+        // 遠端指定的型號（#2353）：先驗再用；用不上就明確回錯，不退回預設型號。清單在快取裡讀，仍放背景執行緒
         let (me1, l1, prof1, pid1) = (self.clone(), l.clone(), cfg.profiles.get(&profile).cloned(), profile.clone());
         let model_plan = match tokio::task::spawn_blocking(move || match &prof1 {
-            Some(p) => remote_model_plan(&l1, &pid1, p, &|m| me1.env.model_listed(&pid1, m)),
+            Some(p) => remote_model_plan(&l1, &pid1, p, &|v, m| me1.env.bg_model_listed(v, m)),
             None => Err("沒有這個啟動設定".to_string()),
         })
         .await
@@ -787,9 +780,9 @@ mod remote_model;
 mod report;
 mod stuck;
 #[allow(unused_imports)]
-pub use self::hints::{headless_closed_reason, headless_hint, setup_error, HEADLESS_NO_CONFIG, AGY_LIST_UNREADABLE, HEADLESS_CLOSED_NO_CONSENT, HEADLESS_CLOSED_NO_CWD, CLOSED_INBOX_MODE, CLOSED_RESPOND_MODE, HEADLESS_NO_TERM, BG_HINT, CLOSED_NO_CONSENT, CLOSED_NO_CWD, CLOSED_NO_PROFILE, MODEL_BG_FORMAT, MODEL_BG_UNSUPPORTED, MODEL_TERM, MODEL_WITH_PI, NO_CONFIG, NO_CWD, NO_REMOTE_PROFILE, PI_HINT, TERM_EXTRA, TERM_NO_CONSENT, TERM_NO_SERVICE, TRUST_HINT, BG_CONFIRM_MS, WINDOW_CONFIRM_MS};
+pub use self::hints::{headless_closed_reason, headless_hint, setup_error, HEADLESS_NO_CONFIG, BG_LIST_UNREADABLE, HEADLESS_CLOSED_NO_CONSENT, HEADLESS_CLOSED_NO_CWD, CLOSED_INBOX_MODE, CLOSED_RESPOND_MODE, HEADLESS_NO_TERM, BG_HINT, CLOSED_NO_CONSENT, CLOSED_NO_CWD, CLOSED_NO_PROFILE, MODEL_BG_FORMAT, MODEL_BG_UNSUPPORTED, MODEL_TERM, MODEL_WITH_PI, NO_CONFIG, NO_CWD, NO_REMOTE_PROFILE, PI_HINT, TERM_EXTRA, TERM_NO_CONSENT, TERM_NO_SERVICE, TRUST_HINT, BG_CONFIRM_MS, WINDOW_CONFIRM_MS};
 #[allow(unused_imports)]
-use self::remote_model::{bg_model_valid, muse_listed, remote_model_vendors, MUSE_LIST_UNREADABLE};
+use self::remote_model::{bg_model_valid, remote_model_vendors};
 #[allow(unused_imports)]
 pub use self::remote_model::{RemoteModel, confirmed_bg_model, remote_model_field, remote_model_plan};
 

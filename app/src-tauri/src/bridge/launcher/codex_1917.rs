@@ -17,7 +17,7 @@ fn codex(disabled: bool, mode: LaunchMode) -> Profile {
 fn _1917_入口關著_遠端清單沒有_codex_帶型號也擋() {
     with_manage(false, || {
         assert!(!remote_allowed("codex", &codex(false, LaunchMode::Window)));
-        assert_eq!(remote_model_plan(&json!({ "model": "gpt-6-sol" }), "codex", &codex(false, LaunchMode::Window), &|_| Ok(false)), Err(MODEL_NO_VENDOR.to_string()));
+        assert_eq!(remote_model_plan(&json!({ "model": "gpt-6-sol" }), "codex", &codex(false, LaunchMode::Window), &|_, _| Ok(false)), Err(MODEL_NO_VENDOR.to_string()));
     });
 }
 
@@ -36,7 +36,7 @@ fn _1917_入口打開_遠端能開_codex_視窗_停用的和背景的還是不�
 #[test]
 fn _1917_入口打開_型號交給建新對話那一步_不塞進啟動參數_格式不對照擋() {
     with_manage(true, || {
-        let plan = |m: &str| remote_model_plan(&json!({ "model": m }), "codex", &codex(false, LaunchMode::Window), &|_| Ok(false));
+        let plan = |m: &str| remote_model_plan(&json!({ "model": m }), "codex", &codex(false, LaunchMode::Window), &|_, _| Ok(false));
         assert_eq!(plan("gpt-6-sol"), Ok(RemoteModel::Arg("gpt-6-sol".into())));
         assert_eq!(plan("a b"), Err(MODEL_BAD.to_string()));
         let args = vec!["-s".to_string(), "workspace-write".to_string()];

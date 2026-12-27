@@ -27,10 +27,14 @@ const people = [...new Set((env('CLOUD_NAMES') || env('CLOUD_ROSTER_NAME') || 'A
   .map(s => s.split('→').map(x => x.trim()).filter(Boolean)).filter(p => p.length)
 const HOME = env('CLOUD_HOME') || path.join(process.env.HOME || process.cwd(), 'asn-relay')
 const renamedFile = path.join(HOME, 'renamed.json')
+function nodeHere() {
+  if (env('RELAY_ID')) return env('RELAY_ID')
+  try { return /^(?:export\s+)?(?:ASN|IRORI)_RELAY_ID=['"]?([A-Za-z0-9_-]+)/m.exec(fs.readFileSync(path.join(HOME, 'relay.env'), 'utf8'))?.[1] ?? '' } catch { return '' }
+}
 function renames() {
   let kept = {}
   try { kept = JSON.parse(fs.readFileSync(renamedFile, 'utf8')) ?? {} } catch {}
-  return kept.node === env('RELAY_ID') ? { names: kept.names ?? {}, former: kept.former ?? {} } : { names: {}, former: {} }
+  return kept.node && kept.node === nodeHere() ? { names: kept.names ?? {}, former: kept.former ?? {} } : { names: {}, former: {} }
 }
 const shownAs = (written, { names } = renames()) => (typeof names[written] === 'string' && names[written] ? names[written] : written)
 export function nameOf(said) {
@@ -38,6 +42,7 @@ export function nameOf(said) {
   const { names, former } = renames()
   return names[said] ?? former[said] ?? said
 }
+export const heldNameOf = written => renames().names[written] ?? nameOf(written)
 const storedRelayUrl = env('RELAY_URL').replace(/\/+$/, '')
 export const cfg = {
   home: HOME,
@@ -63,6 +68,23 @@ export const cfg = {
   keyFile: path.join(HOME, 'relay.key'),
   envFile: path.join(HOME, 'relay.env'),
   claim: path.join(HOME, 'claim.json'),
+  partner: path.join(HOME, 'partner.json'),
+}
+
+export function savedPartnerFile() {
+  try {
+    const saved = JSON.parse(fs.readFileSync(cfg.partner, 'utf8'))
+    if (saved.node === cfg.node) return saved
+  } catch {}
+  return {}
+}
+
+export function ownerOf(m) {
+  const names = cfg.names, said = m.to_agent
+  if (!said || names.includes(said)) return said || names[0]
+  const written = people.find(p => p.includes(said))?.at(-1) ?? savedPartnerFile().former?.[said] ?? said
+  const now = nameOf(written)
+  return names.includes(now) ? now : names[0]
 }
 
 export function relayKey() {
@@ -134,6 +156,22 @@ export function writeAtomic(file, data) {
   fs.renameSync(tmp, file)
 }
 
+export function oneAtATime(file, work) {
+  const held = `${file}.lock`, giveUp = Date.now() + 5000
+  let fd = null
+  while (fd === null) {
+    try { fd = fs.openSync(held, 'wx', 0o600) }
+    catch (e) {
+      if (e.code !== 'EEXIST' && e.code !== 'EPERM') throw e
+      let age = 0
+      try { age = Date.now() - fs.statSync(held).mtimeMs } catch { continue }
+      if (age > 3000 || Date.now() > giveUp) fs.rmSync(held, { force: true })
+      else Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10)
+    }
+  }
+  try { return work() } finally { fs.closeSync(fd); fs.rmSync(held, { force: true }) }
+}
+
 export function appendDurable(file, line) {
   const fd = fs.openSync(file, 'a+', 0o600)
   try {
@@ -180,11 +218,6 @@ export function makeLog(file = cfg.log) {
       fs.appendFileSync(file, line, { mode: 0o600 }); size += line.length
     } catch {}
   }
-}
-
-export function ownerOf(m) {
-  const names = cfg.names, to = m.to_agent ? nameOf(m.to_agent) : ''
-  return names.includes(to) ? to : names[0]
 }
 
 export function saveName(i, name) {

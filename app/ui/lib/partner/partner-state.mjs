@@ -75,10 +75,10 @@ const CLAUDE_SCREEN = 'claude-screen'
 
 const screenStatusOfDetail = detail => (typeof detail === 'string' ? STUCK_SCREENS.find(s => s.label === detail.trim())?.status ?? null : null)
 
-const isClaudeEngineSource = source => own(STATE_SOURCES, source) && STATE_SOURCES[source].engine === STATE_SOURCES[CLAUDE_SCREEN].engine && STATE_SOURCES[source].via === ENGINE_VIA
+const readsClaudeScreen = source => own(STATE_SOURCES, source) && STATE_SOURCES[source].engine === STATE_SOURCES[CLAUDE_SCREEN].engine && STATE_SOURCES[source].via === ENGINE_VIA
 
 function claudeScreenReport(entry) {
-  if (!isClaudeEngineSource(entry?.state_source)) return null
+  if (!readsClaudeScreen(entry?.state_source)) return null
   const status = screenStatusOfDetail(entry.detail)
   return status ? { source: CLAUDE_SCREEN, status } : null
 }

@@ -1,16 +1,7 @@
-// 用量列的資料整理（#2708）：把 friend.usage 轉成畫面要的樣子。純函式，電腦版對話底部與手機版對話底部、抽屜共用這一份，可單測。
-// friend.usage 的契約（後台來的原始欄位由 roster.mjs 的 usageOf 轉進來）：
-//   { has, keptOld（本機重算沒讀到舊對話檔、沿用存值）, account: { vendor, email } | null, ctxPct, compact, compactLimit, tokens: { total, here, before, sub, cacheRead } | null,
-//     ageSec（後台算好的「距今幾秒」，不用這台電腦的時鐘）, device, calc: 'idle' | 'running' | 'failed', calcError,
-//     firstAt（有用量記錄的第一天）, sinceAt（最後一次按重新起算）, sinceTotal（起算後的量）：毫秒或數字，沒有就是 null（舊後台沒帶也當 null）（#2731） }
-// 帳號信箱不由後台的用量帶：呼叫端從既有的帳號對照查出來，用 account 參數傳進來（沒有就不顯示，不寫死）。
-// 規則（議題 #2708，不在這裡改；唯獨壓縮次數的琥珀色已和議題字面不同：議題寫「到 N 次」，#2709 併入後改成「到了自動交接的輪」，#2728 再加上用量條件，以 isCompactHot 為準）：內容用量長條 70% 以下綠、70～79% 黃、80% 以上紅，數字照寫；壓縮次數「到了自動交接的輪」換琥珀色底（有用量讀數：輪數＝已壓縮次數＋1 ≥ 設定的 N 而且用量 ≥ 80%；沒讀數：已壓縮次數 ≥ N；與自動交接同一個規則，見 isCompactHot；手機抽屜的「請交接」是同一個旗標）；
-// 累積 token 以「N 萬」「N 億」顯示（寫法在 usage-format.mjs）；超過暫定 30 分鐘沒更新只在累積圖示角落加小黃點、明細裡「校準數字」旁寫資料多舊；沒有用量資料（Codex、Gemini）不放空欄位、不放 0。
-// #2731：「重新起算」（起算點存在後台）與「校準數字」（原名「重新計算」，請夥伴所在的電腦重讀對話記錄）是兩顆鈕；起算相關的畫面資料在 usage-since-view.mjs，操作的狀態機在 usage-since.mjs。
-
 import { USAGE_RECALC_TEXT, usageRecalcErrorText } from '../notice/plain-errors.mjs'
-import { CONTEXT_SHOW_PCT, CONTEXT_WARN_PCT, isCompactHot, pctOf } from '../account/context-usage.mjs'   // pctOf：後台給的百分比（0～100 的有限數字才算，其餘當沒有）全專案只有這一份
-import { countOf, formatTokenCount } from './usage-format.mjs'
+import { CONTEXT_SHOW_PCT, CONTEXT_WARN_PCT, isCompactHot, pctOf } from '../account/context-usage.mjs'
+import { countOf } from './usage-format.mjs'
+import { formatCount } from '../i18n/format.mjs'
 import { t } from '../i18n/t.mjs'
 import { sinceBar, sincePoint, sinceRows, sinceViewOf } from './usage-since-view.mjs'
 import { trimmed as nameOf } from '../core/value.mjs'
@@ -103,13 +94,13 @@ export function usageView(friend, { staleMs = USAGE_STALE_MS, local = null, acco
   const pct = pctOf(friend?.contextPct ?? u?.ctxPct)
   const t0 = u?.tokens && typeof u.tokens === 'object' && countOf(u.tokens.total) !== null ? u.tokens : null
   const ctxUsed = countOf(friend?.contextUsed ?? u?.ctxUsed), ctxLimit = countOf(friend?.contextLimit ?? u?.ctxLimit)
-  const usedOnly = pct === null && ctxUsed && !ctxLimit ? formatTokenCount(ctxUsed) : ''
+  const usedOnly = pct === null && ctxUsed && !ctxLimit ? formatCount(ctxUsed) : ''
   const ctxPresent = pct !== null || usedOnly !== '' || (u !== null && ('ctxPct' in u || 'ctxUsed' in u || 'ctxLimit' in u))
   const compactPresent = u !== null && ('compact' in u || 'compactLimit' in u)
   if (!ctxPresent && !compactPresent && t0 === null && u?.has !== true) return { mode: 'none', account: acct ?? (friend && account !== false ? { vendor: nameOf(friend.engine) || 'unknown', email: USAGE_TEXT.acctUnknown, unknown: true } : null), none: USAGE_TEXT.none, ctx: null, compact: null, tokens: null, ctxDetail: null, compactDetail: null, device: '', calc: 'idle', recalc: null, stale: null, since: null }
   const uu = u ?? { has: true, compact: undefined, compactLimit: undefined, tokens: null, device: '', calc: 'idle', calcError: '', ageSec: null }
   const ctx = usedOnly ? { pct: null, text: USAGE_TEXT.ctxUsedOnly(usedOnly), tone: null, title: USAGE_TEXT.ctxUsedOnlyTip(usedOnly) } : pct === null ? null : { pct, text: `${pct}%`, tone: ctxTone(pct), title: USAGE_TEXT.ctxTip(pct) }
-  const ctxDetail = !ctxPresent ? null : { pct, tone: ctxTone(pct), noGauge: usedOnly !== '', line: usedOnly ? USAGE_TEXT.ctxUsedOnly(usedOnly) : pct === null ? USAGE_TEXT.ctxNone : ctxUsed !== null && ctxLimit ? USAGE_TEXT.ctxLine(formatTokenCount(ctxUsed), formatTokenCount(ctxLimit)) : USAGE_TEXT.ctxLinePct(pct), tip: usedOnly ? USAGE_TEXT.ctxTipUsedOnly : USAGE_TEXT.ctxTipLines }
+  const ctxDetail = !ctxPresent ? null : { pct, tone: ctxTone(pct), noGauge: usedOnly !== '', line: usedOnly ? USAGE_TEXT.ctxUsedOnly(usedOnly) : pct === null ? USAGE_TEXT.ctxNone : ctxUsed !== null && ctxLimit ? USAGE_TEXT.ctxLine(formatCount(ctxUsed), formatCount(ctxLimit)) : USAGE_TEXT.ctxLinePct(pct), tip: usedOnly ? USAGE_TEXT.ctxTipUsedOnly : USAGE_TEXT.ctxTipLines }
   const engine = String(friend?.engine ?? '').trim().toLowerCase()
   const compactShown = compactPresent && (!engine || engine === 'claude')
   const n = countOf(uu.compact), limit = !compactShown ? null : countOf(uu.compactLimit) ?? countOf(compactLimit)
@@ -127,7 +118,7 @@ export function usageView(friend, { staleMs = USAGE_STALE_MS, local = null, acco
   const tokens = !t || calc === 'running' ? null : {
     ...sinceBar(pt, t.total), title: USAGE_TEXT.tokensTip,
     rows: sinceRows(t, pt, now, USAGE_TEXT),
-    cache: countOf(t.cacheRead) !== null ? USAGE_TEXT.cache(formatTokenCount(t.cacheRead)) : '',
+    cache: countOf(t.cacheRead) !== null ? USAGE_TEXT.cache(formatCount(t.cacheRead)) : '',
     tipLines: USAGE_TEXT.tokensTipLines(countOf(t.cacheRead) !== null),
     meta: stale ? '' : USAGE_TEXT.metaLine(device, ageLabel(ageMs)),
   }

@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { cfg, env, makeLog, nameOf } from './lib.mjs'
-import { noteLimit, noteOk, noteQuota, noteUsage } from './report-data.mjs'
+import { cfg, env, heldNameOf, makeLog, nameOf } from './lib.mjs'
+import { noteLimit, noteOk, noteQuota, noteTooFast, noteUsage } from './report-data.mjs'
 import { endAgent, endTurn, startAgent, startTurn } from './doing.mjs'
 import { askOwner } from './asking.mjs'
 
@@ -41,15 +41,21 @@ function usageFrom(file) {
   }
 }
 
-async function resetAt(file, prompt) {
+async function errorRow(file, prompt) {
   for (let tries = 0; tries < 8; tries++) {
     const rows = rowsOf(file) ?? []
     const from = rows.findLastIndex(r => r.type === 'user' && r.promptId === prompt)
     const row = from < 0 ? null : rows.slice(from + 1).findLast(r => r.type === 'assistant' && r.isApiErrorMessage)
-    if (row) return Number(row.quotaLimits?.resetsAt ?? row.apiErrorParams?.rate_limit_info?.resetsAt) * 1000
+    if (row) return row
     await sleep(250)
   }
-  return NaN
+  return null
+}
+async function noteRateLimit(name, h, file) {
+  const row = await errorRow(file, h.prompt_id), info = row?.apiErrorParams?.rate_limit_info
+  const spent = h.error === 'billing_error' || row?.apiError === 'usage_limit_reached' || info?.status === 'rejected' || /hit your\b.*\blimit/i.test(String(h.last_assistant_message ?? ''))
+  if (spent) noteLimit(name, { until: Number(row?.quotaLimits?.resetsAt ?? info?.resetsAt) * 1000 })
+  else noteTooFast(name)
 }
 
 const ONCE = [{ label: '同意這一次', kind: 'allow_once' }, { label: '拒絕', kind: 'deny' }]
@@ -103,12 +109,12 @@ async function onHook(h, name) {
   } else if (event === 'StopFailure') {
     log(`turn failed: ${h.error} ${String(h.last_assistant_message ?? '').slice(0, 300)}`)
     if (LOGINS.has(h.error)) noteLimit(name, { login: true })
-    else if (LIMITS.has(h.error)) noteLimit(name, { until: await resetAt(file, h.prompt_id) })
+    else if (LIMITS.has(h.error)) await noteRateLimit(name, h, file)
   }
 }
 
 const said = env('CLOUD_HOOK_NAME')
-const name = said ? nameOf(said) : cfg.names[0]
+const name = said ? heldNameOf(said) : cfg.names[0]
 const kept = process.argv[2]
 try {
   const text = fs.readFileSync(kept ?? 0, 'utf8')

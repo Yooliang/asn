@@ -53,10 +53,10 @@ fn 遠端管理關著不能被看() {
 #[test]
 fn 真的設定檔_遠端管理開關決定能不能被看() {
     let d = ready();
-    crate::bridge::update_settings(d.path(), |s| s.allow_remote_launch = false).unwrap();
+    crate::settings::account_security::put(d.path(), "remote_launch", false).unwrap();
     assert_eq!(check(d.path()), Err(Refusal::RemoteOff));
     assert!(!can_be_viewed_headless(d.path()));
-    crate::bridge::update_settings(d.path(), |s| s.allow_remote_launch = true).unwrap();
+    crate::settings::account_security::put(d.path(), "remote_launch", true).unwrap();
     assert_eq!(check(d.path()), Ok(()));
     assert!(can_be_viewed_headless(d.path()));
 }

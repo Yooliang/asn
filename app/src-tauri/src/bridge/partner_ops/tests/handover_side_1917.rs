@@ -6,12 +6,13 @@ struct FakeSide {
     ready: Result<(), String>,
     written: Result<Option<String>, OpResult>,
     unchanged: Result<(), String>,
+    second_window: bool,
     seen: Mutex<Vec<String>>,
 }
 
 impl FakeSide {
     fn told(written: Result<Option<String>, OpResult>) -> FakeSide {
-        FakeSide { ready: Ok(()), written, unchanged: Ok(()), seen: Mutex::default() }
+        FakeSide { ready: Ok(()), written, unchanged: Ok(()), second_window: false, seen: Mutex::default() }
     }
     fn note(&self, what: &str) {
         self.seen.lock().unwrap().push(what.to_string());
@@ -29,7 +30,8 @@ impl HandoverSide for FakeSide {
         self.ready.clone()
     }
     fn alone(&self) -> Result<(), String> {
-        Ok(())
+        let asked = self.seen.lock().unwrap().iter().any(|s| s == "請它寫");
+        if self.second_window && asked { Err("等的時候有人另開了一個".into()) } else { Ok(()) }
     }
     fn transcript(&self) -> Option<PathBuf> {
         None
@@ -101,6 +103,7 @@ fn _1917_交接沒寫成就不換_信放回去_原因照講() {
     let blank = FakeSide::told(Ok(Some("  \n".into())));
     let res = hand_over(&r, &blank);
     assert!(res.status == "failed" && res.detail.starts_with("它沒有寫出交接"), "{}", res.detail);
+    assert!(res.result.unwrap()["next"] == "new_chat" && res.detail.contains("開新對話"), "交了白卷也要有出路：{}", res.detail);
     assert!(!blank.steps().contains(&"換上新的".to_string()));
     assert!(saved_handoffs(&r).is_empty());
 }
@@ -114,4 +117,12 @@ fn _1917_一開始就不能換_或等的時候換了人_都不動舊的() {
     let moved = FakeSide { unchanged: Err("換了".into()), ..FakeSide::told(Ok(None)) };
     assert_eq!(hand_over(&r, &moved).detail, "換了");
     assert_eq!(moved.steps(), ["信先留著", "請它寫", "信交給新的"]);
+}
+
+#[test]
+fn _1917_等交接時有人另開同一段對話_不關舊的也不開新的() {
+    let r = rig(Opt::default());
+    let side = FakeSide { second_window: true, ..FakeSide::told(Ok(None)) };
+    assert_eq!(hand_over(&r, &side).detail, "等的時候有人另開了一個");
+    assert_eq!(side.steps(), ["信先留著", "請它寫", "信交給新的"]);
 }

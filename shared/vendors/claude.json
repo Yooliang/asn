@@ -89,7 +89,8 @@
           "status": "done"
         },
         "interrupt": {
-          "status": "done"
+          "status": "partial",
+          "why": "要到它的終端畫面按 Esc，沒有專用按鈕，寄件人也收不到「沒有做完」"
         },
         "busy": {
           "status": "done"
@@ -111,10 +112,9 @@
         },
         "stuck": {
           "status": "ready",
-          "why": "寫好了，還沒進主線",
+          "why": "電腦和後台都寫好了，等名單畫面那一段進來才看得到",
           "issues": [
-            7101,
-            7107
+            6562
           ]
         },
         "context": {
@@ -138,9 +138,9 @@
       "items": {
         "login": {
           "status": "ready",
-          "why": "打開 pi 並打好登入指令，寫好了，還沒進主線",
+          "why": "打開 pi 並打好登入指令寫好了，等登入按鈕那一段進來才按得到",
           "issues": [
-            6764
+            6602
           ]
         },
         "phone-login": {
@@ -149,7 +149,7 @@
         },
         "quota": {
           "status": "todo",
-          "why": "用 pi 時算的是加購用量，不是方案額度；要拿 pi 的登入去查，先決定做不做"
+          "why": "用 pi 扣的是加購用量，不是方案額度；看方案額度會誤導，要看也是看加購用量，先決定做不做"
         },
         "limit-told": {
           "status": "done"
@@ -180,11 +180,11 @@
         },
         "quota": {
           "status": "partial",
-          "why": "有終端的 Claude Code 會自動回報，寫好了，還沒進主線；沒有終端的雲端讀不到數字"
+          "why": "有終端、常駐收信的 Claude Code 會自動回報；沒有終端的讀不到數字，用輪詢的要自己送"
         },
         "limit-told": {
-          "status": "ready",
-          "why": "寫好了，還沒進主線"
+          "status": "done",
+          "why": "還沒在真的雲端試過"
         },
         "accounts": {
           "status": "na",

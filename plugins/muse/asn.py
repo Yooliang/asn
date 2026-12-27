@@ -18,7 +18,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 
 DEFAULT_RELAY_URL = "https://relay.myasn.app"
-ASN_VERSION = "0.4.17"
+ASN_VERSION = "0.4.18"
 USER_AGENT = "asn-client/1"
 LEGACY_RELAY_URL = "https://etccgmkrosbzpltudlgt.supabase.co/functions/v1/relay"
 _migration_notice_printed = False
@@ -814,6 +814,8 @@ def build_parser(config):
     sub.add_parser("room_list")
     p = sub.add_parser("inbox")
     p.add_argument("--agent", default=None)
+    p.add_argument("--tips", action="store_true")
+    p.add_argument("--tip-texts", default="")
     p = sub.add_parser("ack")
     p.add_argument("ids", nargs="+")
     p = sub.add_parser("send")
@@ -839,6 +841,7 @@ def build_parser(config):
     p.add_argument("--since", default=None)
     p.add_argument("--limit", default="50")
     p.add_argument("--as-agent", default=config.agent_name)
+    p.add_argument("--tips", action="store_true")
     p = sub.add_parser("room_post")
     p.add_argument("--room", required=True)
     p.add_argument("--body", default="")
@@ -905,6 +908,8 @@ def main(argv=None):
             status, out = api("room_list", config=config)
         elif args.cmd == "inbox":
             query = f"&agent={urllib.parse.quote(args.agent)}" if args.agent else ""
+            query += "&tips=1" if args.tips else ""
+            query += f"&tip_texts={urllib.parse.quote(args.tip_texts)}" if args.tip_texts else ""
             status, out = api("inbox", query=query, config=config)
         elif args.cmd == "ack":
             status, out = api("ack", method="POST", body={"ids": args.ids[:100]}, config=config)
@@ -975,6 +980,7 @@ def main(argv=None):
                      f"&as_agent={urllib.parse.quote(args.as_agent)}")
             if args.since is not None:
                 query += f"&since={urllib.parse.quote(args.since)}"
+            query += "&tips=1" if args.tips else ""
             status, out = api("room_read", query=query, config=config)
         elif args.cmd == "room_post":
             fields, labels = attached_body(args, config)

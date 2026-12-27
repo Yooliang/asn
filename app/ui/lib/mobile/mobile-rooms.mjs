@@ -24,7 +24,7 @@ import { normalizePhotos, stripPhotoLines } from '../photo/photo.mjs'
 import { vendorOfEngine } from '../partner/partner-vendor.mjs'
 import { modelVendorKey } from '../roster/vendor-icons.mjs'
 import { offlineNames, quotaOutNames } from '../rooms/group-offline.mjs'
-import { LABEL_HIDDEN_MARKS } from '../partner/partner-name.mjs'
+import { LABEL_HIDDEN_MARKS, visibleName } from '../partner/partner-name.mjs'
 import { KIND_BADGE, givenLabel, isAiMember, isGuestRoom, kindOf, memberPartners, roomInitial, safeLabel, shownLabel, speakerAvatarSeed, speakerLabels } from '../rooms/groups.mjs'
 import { cutText } from '../core/value.mjs'
 import { tableRecordRow } from '../notice/notify-sinks.mjs'
@@ -32,6 +32,7 @@ import { markdownPlainText } from '../chat/markdown.mjs'
 import { roomExcerpt, withoutQuote } from '../chat/reply-quote.mjs'
 import { OFFLINE_TEXT, hasCjk, isOffline, isSignedOut, msgOf } from '../notice/plain-errors.mjs'
 
+const NO_NAME = '成員'
 const LAST_BODY_CUT = 120
 const oneLine = (s, n) => cutText(String(s ?? '').replace(/\s+/g, ' ').trim(), n)
 const systemText = s => String(s ?? '').replace(LABEL_HIDDEN_MARKS, '')
@@ -60,12 +61,12 @@ export function roomItems(rooms, { query = '', plainText = s => s } = {}) {
   const rows = []
   for (const r of Array.isArray(rooms) ? rooms : []) {
     if (!r || typeof r.id !== 'string') continue
-    const name = String(r.name || '未命名的群組')
+    const name = visibleName(r.name) || '未命名的群組'
     if (q && !normalizeSearchQuery(plainText(name)).includes(q)) continue
     const count = Array.isArray(r.members) ? r.members.length : memberList(r).length
     rows.push({
       id: r.id, chatId: roomChatId(r.id), name, count, unread: roomUnread(r), lastSeq: Number.isInteger(r.last_seq) ? r.last_seq : 0,
-      last: r.last_body ? `${r.last_from_name && r.last_from_kind !== 'system' ? `${r.last_from_name}：` : ''}${oneLine(r.last_from_kind === 'system' ? systemText(r.last_body) : markdownPlainText(withoutQuote(r.last_body), { ai: r.last_from_kind === 'ai', cut: r.last_body.length >= LAST_BODY_CUT }), 40)}` : '',
+      last: r.last_body ? `${r.last_from_name && r.last_from_kind !== 'system' ? `${visibleName(r.last_from_name) || NO_NAME}：` : ''}${oneLine(r.last_from_kind === 'system' ? systemText(r.last_body) : markdownPlainText(withoutQuote(r.last_body), { ai: r.last_from_kind === 'ai', cut: r.last_body.length >= LAST_BODY_CUT }), 40)}` : '',
       lastAi: r.last_from_kind === 'ai',
       at: Date.parse(r.last_at ?? r.created_at) || 0,
       external: r.external === true, host: r.is_host === true, guest: isGuestRoom(r), mentionable: mentionTargets(r.members), marks: mentionMarks(r.members), spk: speakerStates(r.members), offline: offlineNames(r.members), quotaOut: quotaOutNames(r.members), partners: memberPartners(r.members), myName: myRoomName(r.members),
@@ -99,17 +100,17 @@ const fromLabel = m => {
   if (n) return n
   const f = typeof m?.from === 'string' ? m.from : ''
   const i = f.indexOf('~')
-  return i > 0 ? safeLabel(f.slice(i + 1)) || '成員' : '成員'
+  return i > 0 ? safeLabel(f.slice(i + 1)) || NO_NAME : NO_NAME
 }
 export function wakeTags(info, offlineKeys = null) {
   if (!Array.isArray(info)) return []
-  const tags = info.filter(e => e && typeof e === 'object').map(e => ({ label: (s => (/^x:/.test(s) ? '' : s) || '成員')(givenLabel(e.label)), off: e.hold === true, offline: e.hold === true && typeof e.key === 'string' && !!offlineKeys && offlineKeys.has(e.key), rank: Number.isInteger(e.rank) ? e.rank : 0 }))
+  const tags = info.filter(e => e && typeof e === 'object').map(e => ({ label: (s => (/^x:/.test(s) ? '' : s) || NO_NAME)(givenLabel(e.label)), off: e.hold === true, offline: e.hold === true && typeof e.key === 'string' && !!offlineKeys && offlineKeys.has(e.key), rank: Number.isInteger(e.rank) ? e.rank : 0 }))
   const on = tags.filter(t => !t.off).sort((a, b) => a.rank - b.rank)
   const off = tags.filter(t => t.off)
   if (!off.length && on.length < 2) return []
   return [...on, ...off].map(({ label, off: o, offline }) => ({ label, off: o, ...(offline ? { offline: true } : {}) }))
 }
-const replyOf = (r, labels) => (r && Number.isInteger(r.seq) ? { seq: r.seq, author: shownLabel(r.from_display_label, labels.get(r.from) || r.from_display_label || r.from_label) || '成員', ...roomExcerpt(r.excerpt) } : null)
+const replyOf = (r, labels) => (r && Number.isInteger(r.seq) ? { seq: r.seq, author: shownLabel(r.from_display_label, labels.get(r.from) || r.from_display_label || r.from_label) || NO_NAME, ...roomExcerpt(r.excerpt) } : null)
 export function readInfo(e) {
   if (!e || !Number.isInteger(e.read_count) || !Number.isInteger(e.read_total) || e.read_total < 0) return null
   const names = a => (Array.isArray(a) ? a : []).map(givenLabel).filter(x => x && !/^x:/.test(x))

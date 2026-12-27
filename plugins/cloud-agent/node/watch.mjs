@@ -12,10 +12,10 @@ log(`watch starting; wake configured: ${wakeUrl ? 'yes' : 'no'}`)
 const RISKY = /NAS|伺服器|server|刪除|刪檔|rm\s+-|delete|對外寄|寄信給|發信|email|付款|轉帳/i
 const announced = new Map(readJsonl(cfg.announced).map(x => [x?.id, x?.after ?? null]))
 function pausedBy(m, to) {
-  const { limit } = reportOf(to)
-  if (!limit) return { hold: false, after: null }
-  const end = limit.cleared ?? limit.until, got = Date.parse(m.received_at)
-  return { hold: Date.now() < end, after: got >= limit.at - 600_000 && got <= end ? end : null }
+  const { limit, retry } = reportOf(to), got = Date.parse(m.received_at)
+  const waits = [limit, retry].filter(Boolean).map(w => ({ from: w.at, end: w.cleared ?? w.until }))
+  const mine = waits.filter(w => got >= w.from - 600_000 && got <= w.end).map(w => w.end)
+  return { hold: waits.some(w => Date.now() < w.end), after: mine.length ? Math.max(...mine) : null }
 }
 
 async function tick() {

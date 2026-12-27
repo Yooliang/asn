@@ -1,7 +1,7 @@
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
-import { api, cfg, ensureDir, writeAtomic } from './lib.mjs'
+import { api, cfg, ensureDir, nameOf, writeAtomic } from './lib.mjs'
 import { askingEnd, askingStart } from './doing.mjs'
 
 const TEXT_MAX = 16_000, BUSY_WAIT_MS = 3000, LOOK_MS = 500, TAKE_MS = 4000
@@ -28,28 +28,32 @@ function answerOf(id) {
   try { return JSON.parse(fs.readFileSync(answerFile(id), 'utf8')) } catch { return null }
 }
 
-async function create(body, deadline) {
+async function create(body, deadline, stopped) {
   for (;;) {
     try { return await api('perm_req_create', { method: 'POST', body }) }
-    catch (e) { if (e.code !== 'busy' || Date.now() + BUSY_WAIT_MS > deadline) throw e }
+    catch (e) { if (e.code !== 'busy' || Date.now() + BUSY_WAIT_MS > deadline || stopped()) throw e }
     await wait(BUSY_WAIT_MS)
   }
 }
 
 const tell = (id, status, detail) => api('perm_req_result', { method: 'POST', body: { id, status, detail } }).catch(() => {})
 
-export async function askOwner(who, { text, options, waitMs = 590_000 }) {
-  const deadline = Date.now() + waitMs
+export async function askOwner(said, { text, options, waitMs = 590_000 }) {
+  const who = nameOf(said), deadline = Date.now() + waitMs
   const full = String(text), shown = full.slice(0, TEXT_MAX)
   const rows = options.map((o, i) => ({ n: i + 1, label: String(o.label).slice(0, 200), kind: o.kind ?? 'other' }))
   const hash = crypto.createHash('sha256').update(JSON.stringify([full, rows, crypto.randomUUID()])).digest('hex')
-  let open = null, over = false
-  const giveUp = () => { over = true; void (open ? tell(open, 'cancelled', '夥伴那邊已經不用回答了') : Promise.resolve()).finally(() => { askingEnd(who); process.exit(0) }) }
+  let creating = null, over = false
+  const giveUp = () => {
+    over = true
+    void Promise.race([Promise.resolve(creating).catch(() => null), wait(5000)]).then(made => made && tell(made.id, 'cancelled', '夥伴那邊已經不用回答了'))
+      .finally(() => { askingEnd(nameOf(who), asking); process.exit(0) })
+  }
   process.once('SIGTERM', giveUp); process.once('SIGINT', giveUp)
-  askingStart(who)
+  const asking = askingStart(who)
   try {
-    const made = await create({ window_name: who, prompt_text: shown, complete: shown.length === full.length, full_len: full.length, options: rows.map(({ n, label }) => ({ n, label })), options_full: rows, risk: { codes: [], uncertain: true }, hash }, deadline)
-    open = made.id
+    creating = create({ window_name: who, prompt_text: shown, complete: shown.length === full.length, full_len: full.length, options: rows.map(({ n, label }) => ({ n, label })), options_full: rows, risk: { codes: [], uncertain: true }, hash }, deadline, () => over)
+    const made = await creating, open = made.id
     const last = Math.min(deadline, Date.parse(made.expires_at) || deadline)
     let takeAt = Date.now() + TAKE_MS
     while (!over && Date.now() < last) {
@@ -62,10 +66,10 @@ export async function askOwner(who, { text, options, waitMs = 590_000 }) {
       }
       if (Date.now() >= takeAt) { await takeAnswers().catch(() => {}); takeAt = Date.now() + TAKE_MS } else await wait(LOOK_MS)
     }
+    if (over) return await new Promise(() => {})
     await tell(open, 'cancelled', '等太久，沒有回答')
     return null
   } finally {
-    process.off('SIGTERM', giveUp); process.off('SIGINT', giveUp)
-    if (!over) askingEnd(who)
+    if (!over) { process.off('SIGTERM', giveUp); process.off('SIGINT', giveUp); askingEnd(nameOf(who), asking) }
   }
 }

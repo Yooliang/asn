@@ -87,6 +87,7 @@ pub(super) fn session_to_store(s: &Session) -> StoreTerm {
         cwd: s.cwd.clone(),
         send_granted: s.send_granted,
         kind: s.kind.clone(),
+        engine: s.engine.clone(),
         session_id: s.session_id.clone(),
         mux: s.window.mux,
         exit_nonce: s.exit_nonce.clone(),
@@ -159,10 +160,9 @@ pub(super) fn log_rows_removed(rows: &[String], why: &str) {
 #[derive(Default)]
 pub(super) struct OpenExtra {
     pub(super) kind: String,
+    pub(super) engine: String,
     pub(super) session_id: Option<String>,
-    /// 接在分頁標題 ASN:編號 後面的名字（已過 normalize_title）
     pub(super) label: Option<String>,
-    /// 背景開：視窗一出現就藏（不能等開窗流程做完，後面還有幾秒的結束觀察）
     pub(super) hidden: bool,
 }
 
