@@ -38,7 +38,7 @@ export function createUnsent({ post, changed = () => {}, now = () => Date.now(),
   }
   function rows(id, log = []) {
     noteArrived(id, log)
-    return (kept.get(id) ?? []).filter(e => !e.back && !log.some(m => e.seq && m.seq === e.seq)).map(({ n, text, why, busy, first, t }) => ({ k: 'unsent', id: `unsent-${n}`, n, text, why, busy, first, t }))
+    return (kept.get(id) ?? []).filter(e => !e.back && !log.some(m => e.seq && m.seq === e.seq)).map(({ n, text, why, busy, first, t, opts }) => ({ k: 'unsent', id: `unsent-${n}`, n, text, why, busy, first, t, replySeq: opts.replySeq }))
   }
   const find = (id, n) => kept.get(id)?.find(e => e.n === n)
   const drop = (id, n) => kept.set(id, (kept.get(id) ?? []).filter(e => e.n !== n))
