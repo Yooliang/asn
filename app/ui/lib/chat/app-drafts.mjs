@@ -12,6 +12,7 @@ function newestThatFit(texts, max = DRAFTS_MAX_CHARS) {
 
 export async function createAppDrafts({ store, onHide, timers = globalThis, log = console.warn }) {
   const failed = (what, e) => log('[ASN]', `打到一半的字${what}：${String(e?.message ?? e)}`)
+  const unread = e => failed('讀不回來', e)
   let saved = null, waiting = null, timer = null, reading = true, fill = null
   const typed = new Set()
   const later = () => { timer ??= timers.setTimeout(flush, DRAFTS_WAIT_MS) }
@@ -23,7 +24,7 @@ export async function createAppDrafts({ store, onHide, timers = globalThis, log 
     try { await store.save({ texts }) } catch (e) { failed('存不進去', e) }
   }
   async function read() {
-    try { saved = await store.load() } catch (e) { failed('讀不回來', e) }
+    try { saved = await store.load() } catch (e) { unread(e) }
     reading = false
   }
   function catchUp() {
@@ -38,7 +39,7 @@ export async function createAppDrafts({ store, onHide, timers = globalThis, log 
   await Promise.race([done, new Promise(ok => { giveUp = timers.setTimeout(ok, DRAFTS_LOAD_MS) })])
   timers.clearTimeout(giveUp)
   if (reading) {
-    failed('讀不回來', TIMED_OUT)
+    unread(TIMED_OUT)
     void done.then(catchUp)
   }
   onHide(flush)
