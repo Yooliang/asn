@@ -185,6 +185,7 @@ impl VendorModels {
             Vendor::Claude => return claude_unsupported(),
             Vendor::Pi => parse_pi(text),
             Vendor::Gemini => parse_agy(text),
+            Vendor::Muse => parse::parse_muse(text),
             Vendor::Codex => match parse_codex(text) {
                 Ok(l) => l,
                 Err(e) => return Self::error(v, Code::ParseFailed, e),
@@ -227,18 +228,20 @@ pub enum Vendor {
     /// agy（目錄上的廠牌 id 是 gemini）
     Gemini,
     Grok,
+    Muse,
     Pi,
 }
 
 impl Vendor {
     /// pi 排最後（回報上限的保底額度、wire 向量都是這個順序）
-    pub const ALL: [Vendor; 5] = [Vendor::Claude, Vendor::Codex, Vendor::Gemini, Vendor::Grok, Vendor::Pi];
+    pub const ALL: [Vendor; 6] = [Vendor::Claude, Vendor::Codex, Vendor::Gemini, Vendor::Grok, Vendor::Muse, Vendor::Pi];
     pub fn id(self) -> &'static str {
         match self {
             Vendor::Claude => "claude",
             Vendor::Codex => "codex",
             Vendor::Gemini => "gemini",
             Vendor::Grok => "grok",
+            Vendor::Muse => "muse",
             Vendor::Pi => "pi",
         }
     }
@@ -248,6 +251,7 @@ impl Vendor {
             Vendor::Codex => "codex",
             Vendor::Gemini => "agy",
             Vendor::Grok => "grok",
+            Vendor::Muse => "muse",
             Vendor::Pi => "pi",
         }
     }
@@ -491,6 +495,7 @@ pub async fn probe_uncached(v: Vendor) -> VendorModels {
         Vendor::Claude => return claude_unsupported(),
         Vendor::Pi => (&["--list-models"], pi_env(), true),
         Vendor::Gemini => (&["models"], agy_env_from(&os_vars()), false),
+        Vendor::Muse => (&["exec", "--list-models"], agy_env_from(&os_vars()), false),
         // Grok 先問 --help 確認有 models 子指令才跑 grok models（兩步與逾時都在 probe_grok_real）
         Vendor::Grok => return probe_grok_real().await,
         Vendor::Codex => (&["debug", "models"], codex_env_from(&os_vars()), false),

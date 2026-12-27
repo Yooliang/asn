@@ -3,7 +3,7 @@
 // pi 1.4.0 沒有 Qwen；Gemini 的訂閱登入已被拿掉，所以不建議經 pi（#748）。
 
 /** 廠牌（目錄 id，或只能經 pi 的廠牌 id）→ pi 的提供者名稱 */
-export const VENDOR_PI_PROVIDER = Object.freeze({ claude: 'anthropic', codex: 'openai-codex', grok: 'xai', deepseek: 'deepseek', minimax: 'minimax', aegis: 'aegis' })
+export const VENDOR_PI_PROVIDER = Object.freeze({ claude: 'anthropic', codex: 'openai-codex', grok: 'xai', deepseek: 'deepseek', minimax: 'minimax', muse: 'meta', aegis: 'aegis' })
 /** 只能經 pi 開的廠牌（目錄上沒有自己的 CLI 列）；只有 pi 真的列得到它的模型時才出現在廠牌清單 */
 export const PI_ONLY_VENDORS = Object.freeze([{ id: 'deepseek', label: 'DeepSeek' }, { id: 'minimax', label: 'MiniMax' }])
 

@@ -169,6 +169,16 @@ pub fn parse_grok(text: &str) -> Result<GrokModels, GrokFail> {
     Ok(GrokModels { default, models: out })
 }
 
+pub fn parse_muse(text: &str) -> Vec<ModelEntry> {
+    let mut out = Vec::new();
+    for id in strip_bom(text).lines().map(str::trim).filter(|l| valid_model_id(l)) {
+        if !push_unique(&mut out, id, id) {
+            break;
+        }
+    }
+    out
+}
+
 /// `grok --help` 的「Commands:」段裡有沒有 `models` 這個子指令。嚴格判斷：只看 `Commands:` 那一段（到空行或不縮排的行為止），
 /// 一行要是「縮排＋models＋空白（或行尾）」才算；選項說明、別的指令說明裡剛好出現 models 這個字不算。
 /// 沒有這個子指令的舊版，`grok models` 的 models 會被當成提示詞開一段真的對話，所以一定要先用這個確認

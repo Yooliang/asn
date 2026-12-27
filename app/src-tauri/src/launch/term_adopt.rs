@@ -28,6 +28,7 @@ pub struct ParsedWezClient {
 const KNOWN_CLI: &[(&str, &str)] = &[
     ("claude", "claude"),
     ("grok", "grok"),
+    ("muse", "muse"),
     ("agy", "agy"),
     ("pi", "pi"),
     ("codex", "codex"),

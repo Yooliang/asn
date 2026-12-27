@@ -20,7 +20,7 @@ fn store<T>(slot: &Mutex<Option<(Instant, T)>>, v: T) {
 const LIST_TIMEOUT_SECS: u64 = 10;
 const MAX_MODELS: usize = 300;
 const READ_MAX: usize = 5_000;
-pub const KNOWN_PROVIDERS: [&str; 8] = ["anthropic", "openai-codex", "openai", "xai", "google", "deepseek", "minimax", "qwen"];
+pub const KNOWN_PROVIDERS: [&str; 9] = ["anthropic", "openai-codex", "openai", "xai", "google", "deepseek", "minimax", "meta", "qwen"];
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct PiModel {

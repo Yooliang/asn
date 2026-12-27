@@ -63,6 +63,21 @@
       "login_blurb": "終端機會執行 grok login，依畫面完成登入。"
     },
     {
+      "id": "muse",
+      "label": "Muse Code",
+      "binary": "muse",
+      "engine": "muse",
+      "install": {
+        "kind": "manual"
+      },
+      "loginCommand": [
+        "muse",
+        "login"
+      ],
+      "install_blurb": "ASN 還不能替你安裝 Muse Code，請到 Meta 官網照說明安裝；裝好後 ASN 會自動偵測。",
+      "login_blurb": "終端機會執行 muse login，依畫面用 Meta 帳號登入。"
+    },
+    {
       "id": "pi",
       "label": "pi",
       "binary": "pi",

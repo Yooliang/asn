@@ -60,7 +60,7 @@ export function remoteView(view) {
   return { ...view, note: retry ? [view.note, REMOTE_REFRESH_HINT].filter(Boolean).join('。') : view.note, retryLabel: retry ? REMOTE_RETRY_LABEL : '' }
 }
 
-const VENDOR_LABEL = Object.freeze({ claude: 'Claude', codex: 'Codex', gemini: 'Gemini', pi: 'pi', grok: 'Grok' })
+const VENDOR_LABEL = Object.freeze({ claude: 'Claude', codex: 'Codex', gemini: 'Gemini', pi: 'pi', grok: 'Grok', muse: 'Muse' })
 
 /**
  * 切換模型／遠端開窗的窄規則（#2387 修好前的暫時過濾）：只收英數與 . _ -，開頭英數，最多 60 字。

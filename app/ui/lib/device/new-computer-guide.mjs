@@ -57,6 +57,7 @@ export const GUIDE_VENDORS = Object.freeze([
   { key: 'codex', label: 'Codex', tool: 'codex', siteName: 'Codex 官網', url: 'https://developers.openai.com/codex' },
   { key: 'gemini', label: 'Gemini', tool: 'agy', siteName: 'Gemini 官網', url: 'https://antigravity.google' },
   { key: 'grok', label: 'Grok', tool: 'grok', siteName: 'Grok 官網', url: 'https://docs.x.ai/build/overview' },
+  { key: 'muse', label: 'Muse', tool: 'muse', siteName: 'Muse Code 官網', url: 'https://dev.meta.ai/docs/muse-code' },
 ])
 
 /** 要不要「考慮」顯示（不看有沒有按過「先不用」）：連線中、名單讀到了、沒在搜尋、這台電腦一個視窗也沒有 */
@@ -84,6 +85,7 @@ export function localVendorStates({ detected = false, accountsReady = false, ins
   return out
 }
 
+const LOGIN_UNSEEN = Object.freeze(['gemini', 'muse'])
 const usesEdge = platform => !['linux', 'macos'].includes(platform)
 
 export function guideRows({ states = {}, isSelf = true, installUi = AGENT_INSTALL_UI, installAvail = {}, remote = {}, platform = '' } = {}) {
@@ -97,7 +99,7 @@ export function guideRows({ states = {}, isSelf = true, installUi = AGENT_INSTAL
       const note = (isSelf ? v.missing : v.missingRemote) ?? `還沒裝 ${v.label}，裝好後這裡會出現「開一個視窗」。`
       return { ...base, note, site: { before: '到 ', name: v.siteName, after: ' 下載安裝', url: v.url, edge: usesEdge(platform) } }
     }
-    if (v.key === 'gemini' || st === STATE.LOGGED_IN) return { ...base, action: 'open' }
+    if (LOGIN_UNSEEN.includes(v.key) || st === STATE.LOGGED_IN) return { ...base, action: 'open' }
     if (isSelf) return { ...base, action: 'login' }
     if (canInstall) return { ...base, action: 'install' }
     if (remote.login?.[v.key] === true) return { ...base, action: 'login' }

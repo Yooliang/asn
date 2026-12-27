@@ -34,7 +34,7 @@ pub const TERM_NO_CONSENT: &str = "這台電腦沒有開啟「允許我的其他
 
 pub const TERM_NO_SERVICE: &str = "這台電腦的 asn終端服務目前沒有在使用";
 
-pub const NO_REMOTE_PROFILE: &str = "沒有可以從遠端開啟的設定（目前支援 Claude、pi、Grok、Gemini）";
+pub const NO_REMOTE_PROFILE: &str = "沒有可以從遠端開啟的設定（目前支援 Claude、pi、Grok、Gemini、Muse）";
 
 pub const NO_CWD: &str = "工作資料夾白名單是空的";
 

@@ -15,8 +15,8 @@ const guideWindows = d => (d?.buddies ?? []).filter(f => !isNoticeFriend(f) && !
 
 function remoteVendorStates(d) {
   const st = key => vendorOf(d, key)?.state ?? null
-  const gemini = (d.vendors ?? []).some(v => v.key === 'gemini') ? STATE.INSTALLED_LOGGED_OUT : (MAIN.every(k => known(st(k))) ? STATE.NOT_INSTALLED : null)
-  return { claude: st('claude'), codex: st('codex'), gemini, grok: st('grok') }
+  const seen = key => (d.vendors ?? []).some(v => v.key === key) ? STATE.INSTALLED_LOGGED_OUT : (MAIN.every(k => known(st(k))) ? STATE.NOT_INSTALLED : null)
+  return { claude: st('claude'), codex: st('codex'), gemini: seen('gemini'), grok: st('grok'), muse: seen('muse') }
 }
 
 export function remoteGuideRows(d, installUi) {

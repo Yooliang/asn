@@ -11,8 +11,8 @@ pub(super) struct Sample {
 /// 啟動設定裡 agy 的編號是 gemini（執行檔才是 agy），grok 的編號就是 grok。
 /// 白名單只寫在這一段：其他名稱會對上啟動設定裡的同名項目，所以必須在這裡擋下。
 pub(super) fn resolve_command(profile: &str, config: &LaunchConfig) -> Result<String, String> {
-    if profile != "agy" && profile != "grok" {
-        return Err("終端只允許 agy 與 grok，不能指定其他指令".into());
+    if !matches!(profile, "agy" | "grok" | "muse") {
+        return Err("終端只允許 agy、grok 與 muse，不能指定其他指令".into());
     }
     let key = match profile {
         "agy" => "gemini",
@@ -108,7 +108,7 @@ pub(super) fn reclaim_candidate(t: &StoreTerm) -> bool {
 /// 只寫了 profile "claude" 卻沒有 kind 的列不認（不是這份程式寫的，不猜）
 pub(super) fn profile_reclaimable(profile: &str, kind: &str) -> bool {
     match kind {
-        "" => profile == "agy" || profile == "grok" || profile == "pi",
+        "" => matches!(profile, "agy" | "grok" | "muse" | "pi"),
         super::win_term::KIND_CLAUDE | super::win_term::KIND_WINDOW => profile == kind,
         _ => false,
     }

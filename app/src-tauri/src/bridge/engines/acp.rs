@@ -35,6 +35,7 @@ struct Shared {
     can_load: AtomicU8,
     /// agent 列出的可選模型與目前的模型（session/new、session/load 回的 models）
     models: Mutex<(Vec<String>, Option<String>)>,
+    model_option: Mutex<Option<String>>,
 }
 
 /// 從 session/new、session/load 的回應讀出 (可選的模型, 目前的模型)；沒有 models 回 None
@@ -57,7 +58,15 @@ pub(crate) fn roster_session_ok(s: &str) -> bool {
 impl AcpDriver {
     pub fn new(a: DriverArgs) -> AcpDriver {
         let sid = a.session_id.clone();
-        AcpDriver { a, sh: Arc::new(Shared { sid: Mutex::new(sid), resume_lost: AtomicBool::new(false), client: Mutex::new(None), denied: Mutex::new(None), last_activity: AtomicU64::new(0), stopped: AtomicBool::new(false), can_load: AtomicU8::new(0), models: Mutex::new((vec![], None)) }) }
+        AcpDriver { a, sh: Arc::new(Shared { sid: Mutex::new(sid), resume_lost: AtomicBool::new(false), client: Mutex::new(None), denied: Mutex::new(None), last_activity: AtomicU64::new(0), stopped: AtomicBool::new(false), can_load: AtomicU8::new(0), models: Mutex::new((vec![], None)), model_option: Mutex::new(None) }) }
+    }
+
+    async fn pick_model(&self, client: &AcpClient, sid: &str, model: &str) -> Result<(), RpcError> {
+        let option = self.sh.model_option.lock().unwrap().clone();
+        match option {
+            Some(id) => client.set_model_option(sid, &id, model).await,
+            None => client.set_model(sid, model).await,
+        }
     }
 
     /// 設定裡有模型（含切換模型記下的）：在 session/new 或 session/load 之後補一次 session/set_model。
@@ -75,7 +84,7 @@ impl AcpDriver {
             (self.a.log)(format!("記下的模型 {want} 不在這個 agent 列出的可選模型裡，照預設跑"));
             return;
         }
-        match client.set_model(sid, want).await {
+        match self.pick_model(client, sid, want).await {
             Ok(()) => {
                 self.sh.models.lock().unwrap().1 = Some(want.to_string());
                 (self.a.log)(format!("已套用記下的模型 {want}"));
@@ -131,7 +140,7 @@ impl Driver for AcpDriver {
             if sid.is_empty() {
                 return Err("工作者還沒有對話，稍後再試".into());
             }
-            client.set_model(&sid, &model).await.map_err(|e| format!("工作者拒絕切換模型：{}", clip_chars(&e.message, 200)))?;
+            self.pick_model(&client, &sid, &model).await.map_err(|e| format!("工作者拒絕切換模型：{}", clip_chars(&e.message, 200)))?;
             self.sh.models.lock().unwrap().1 = Some(model);
             Ok(())
         })
@@ -244,6 +253,10 @@ impl Driver for AcpDriver {
                 *self.sh.sid.lock().unwrap() = sid.clone();
                 if let Some(m) = resp.as_ref().and_then(session_models) {
                     *self.sh.models.lock().unwrap() = m;
+                    *self.sh.model_option.lock().unwrap() = None;
+                } else if let Some(o) = resp.as_ref().and_then(super::acp_model_option::read) {
+                    *self.sh.models.lock().unwrap() = (o.models, o.current);
+                    *self.sh.model_option.lock().unwrap() = Some(o.id);
                 }
                 self.apply_recorded_model(&client, &sid).await;
                 Ok(())

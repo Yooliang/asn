@@ -5,7 +5,7 @@ import { STATE } from '../device/device-state.mjs'
 
 export const BADGE_TEXT = Object.freeze({ missing: '尚未安裝', loggedOut: '尚未登入', noTerm: '無終端畫面', term: '終端畫面' })
 
-export const AUTO_RUN = Object.freeze({ claude: 'term', codex: 'term', gemini: 'acp', grok: 'acp' })
+export const AUTO_RUN = Object.freeze({ claude: 'term', codex: 'term', gemini: 'acp', grok: 'acp', muse: 'acp' })
 
 export function autoRunFor(row, { local = false, piInstalled = false, piReady = false, piWhy = '' } = {}) {
   if (!row) return { run: null, profile: '', ok: false, why: '' }

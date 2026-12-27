@@ -7,6 +7,7 @@ export const ADVANCED_VENDORS = Object.freeze([
   { key: 'codex', title: 'Codex', sub: '命令列工具的安裝與登入' },
   { key: 'gemini', title: 'Gemini', sub: '命令列工具的安裝與登入' },
   { key: 'grok', title: 'Grok', sub: '命令列工具的安裝與登入' },
+  { key: 'muse', title: 'Muse', sub: '命令列工具的安裝與登入' },
   { key: 'pi', title: 'pi', sub: '與 ASN 互通' },
 ].map(v => Object.freeze(v)))
 
@@ -27,7 +28,7 @@ export const ADVANCED_TEXT = Object.freeze({
   phonePi: '請在各台電腦上設定。',
 })
 
-const CLI_NAMES = Object.freeze({ claude: 'Claude Code 命令列工具', codex: 'Codex 命令列工具', gemini: 'Gemini 命令列工具', grok: 'Grok 命令列工具', pi: 'pi 命令列工具' })
+const CLI_NAMES = Object.freeze({ claude: 'Claude Code 命令列工具', codex: 'Codex 命令列工具', gemini: 'Gemini 命令列工具', grok: 'Grok 命令列工具', muse: 'Muse Code 命令列工具', pi: 'pi 命令列工具' })
 export const advancedCliName = vendor => CLI_NAMES[vendor] ?? '命令列工具'
 export const advancedToolHead = vendor => `${advancedCliName(vendor)}：安裝與登入`
 export const advancedVendor = vendor => ADVANCED_VENDORS.find(v => v.key === vendor) ?? null

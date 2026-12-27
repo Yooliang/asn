@@ -114,6 +114,9 @@ pub fn build_default_profiles(home: &Path) -> ProfileTable<Profile> {
             },
         );
     }
+    if let Some(cmd) = resolve_binary("muse") {
+        profiles.insert("muse".into(), muse_profile(&cmd.to_string_lossy()));
+    }
     if let Some(cmd) = resolve_binary("pi") {
         profiles.insert("pi".into(), pi_profile(&cmd.to_string_lossy()));
     }
@@ -133,6 +136,18 @@ pub(crate) fn pi_profile(cmd: &str) -> Profile {
         engine: "pi".into(),
         command: cmd.to_string(),
         args: vec![],
+        disabled: false,
+        disabled_reason: String::new(),
+    }
+}
+
+pub(crate) fn muse_profile(cmd: &str) -> Profile {
+    Profile {
+        label: "Muse".into(),
+        mode: LaunchMode::Background,
+        engine: "acp".into(),
+        command: cmd.to_string(),
+        args: vec!["acp".into()],
         disabled: false,
         disabled_reason: String::new(),
     }

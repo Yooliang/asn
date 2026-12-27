@@ -193,6 +193,13 @@ impl AcpClient {
     pub async fn set_model(&self, sid: &str, model_id: &str) -> Result<(), RpcError> {
         self.rpc.request("session/set_model", json!({ "sessionId": sid, "modelId": model_id }), REQUEST_TIMEOUT_MS).await.map(|_| ())
     }
+    pub async fn set_model_option(&self, sid: &str, config_id: &str, model_id: &str) -> Result<(), RpcError> {
+        let r = self.rpc.request("session/set_config_option", json!({ "sessionId": sid, "configId": config_id, "value": model_id }), REQUEST_TIMEOUT_MS).await?;
+        match super::acp_model_option::read(&r) {
+            Some(o) if o.current.as_deref() != Some(model_id) => Err(RpcError { message: format!("換了之後它說現在用的是 {}", o.current.unwrap_or_default()), code: None }),
+            _ => Ok(()),
+        }
+    }
     pub async fn load_session(&self, sid: &str, cwd: &str) -> Result<Value, RpcError> {
         let r = self.rpc.request("session/load", json!({ "sessionId": sid, "cwd": cwd, "mcpServers": [] }), REQUEST_TIMEOUT_MS).await?;
         self.chunks.lock().unwrap().insert(sid.to_string(), Talk::default());

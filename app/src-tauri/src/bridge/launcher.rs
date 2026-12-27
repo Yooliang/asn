@@ -104,7 +104,7 @@ pub trait LaunchEnv: Send + Sync {
 }
 
 /// asn終端的固定項目：（遠端用的 id, 顯示名稱, 終端工具, 本機啟動設定裡的項目編號）。遠端只能指名這兩個 id，別的一律不收
-const TERM_PROFILES: [(&str, &str, &str, &str); 2] = [("gemini-term", "Gemini（asn終端）", "agy", "gemini"), ("grok-term", "Grok（asn終端）", "grok", "grok")];
+const TERM_PROFILES: [(&str, &str, &str, &str); 3] = [("gemini-term", "Gemini（asn終端）", "agy", "gemini"), ("grok-term", "Grok（asn終端）", "grok", "grok"), ("muse-term", "Muse（asn終端）", "muse", "muse")];
 
 /// 遠端要開的是 asn終端嗎：是就回終端工具（agy 或 grok），完全相等才算，其他 id 回 None
 pub fn remote_term_tool(id: &str) -> Option<&'static str> {
@@ -123,7 +123,7 @@ pub fn remote_allowed(id: &str, p: &Profile) -> bool {
     }
     match p.mode {
         LaunchMode::Window => p.engine.is_empty() || p.engine == "claude" || p.engine == "pi",
-        LaunchMode::Background => (id == "grok" || id == "gemini") && p.engine == "acp",
+        LaunchMode::Background => matches!(id, "grok" | "gemini" | "muse") && p.engine == "acp",
     }
 }
 

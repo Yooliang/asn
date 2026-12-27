@@ -120,6 +120,7 @@ fn known_home_binary(home: &std::path::Path, name: &str) -> Option<PathBuf> {
     let (dir, files): (PathBuf, [&str; 2]) = match name {
         "grok" => (home.join(".grok").join("bin"), ["grok.exe", "grok"]),
         "claude" => (home.join(".local").join("bin"), ["claude.exe", "claude"]),
+        "muse" => (home.join(".local").join("bin"), ["muse.exe", "muse"]),
         _ => return None,
     };
     files.iter().map(|n| dir.join(n)).find(|p| p.is_file())
