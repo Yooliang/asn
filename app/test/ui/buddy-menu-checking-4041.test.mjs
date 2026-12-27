@@ -77,8 +77,8 @@ test('#7181 名單右鍵：雲端代理與 Codex 不列「切換模型」；別�
   menu.closeBuddyMenu()
   assert.equal(menu.buddySlots.value, null, '選單收起來就沒有這一列')
   const html = fs.readFileSync(new URL('../../ui/pages/list/list.html', import.meta.url), 'utf8')
-  const row = html.slice(html.indexOf('<template v-if="buddySlots">'))
-  assert.ok(row.indexOf('buddyModelBtn') > 0 && row.indexOf('buddyModelBtn') < row.indexOf('</template>'), '「切換模型」那一列跟著 buddySlots 顯示')
+  const rows = html.slice(html.indexOf('<template v-for="it in buddyMenuView.rows"'))
+  assert.match(rows, /<li v-if="it\.key === 'model' && !buddyModelOp"[^>]*>\s*<button [^>]*:ref="setBuddyModelBtn"/, '「切換模型」那一列跟著選單清單裡的 model 顯示')
 })
 
 test('#8048 名單右鍵：別台的 Claude 夥伴走夥伴管理那條，不查這台；這台自己的照舊', async () => {

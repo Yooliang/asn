@@ -9,14 +9,16 @@ import { RADIUS_TOKENS, allCornerShapeProps, decodeLooseEntities, decodeRefs, ha
 import { boundNames, cssUnescape, lexJs, stripLineComments, makeImportViolations } from '../helpers/js-import-guard-2105.mjs'
 import { TOKENS as SP_TOKENS, customProps, maskCommentsAndStrings, propertyInitialValues, spDefinitions } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'
 import { decodePct } from '../helpers/const-fold-2105.mjs'
+import { pathsOf } from '../helpers/sheet-pages-2105.mjs'
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..'), read = rel => fs.readFileSync(path.join(root, rel), 'utf8')
 const SCANNER_IMPORT = "import { RADIUS_TOKENS, allCornerShapeProps, decodeLooseEntities, decodeRefs, hasImport, kitScopeDefs, radiusDefinitions, scanRadius, tokenPropertyRegistrations, topLevelOnly, makeReferencesReloginDrawer } from '../helpers/token-radius-scan-2105.mjs'"
 const KIT_IMPORT = "import { loadsKitCss } from '../helpers/kit-css-load.mjs'"
 const SHEET_IMPORT = "import { sheetLive } from '../helpers/sheet-live-2105.mjs'"
 const GUARD_IMPORT = "import { boundNames, cssUnescape, lexJs, stripLineComments, makeImportViolations } from '../helpers/js-import-guard-2105.mjs'"
 const SPACING_IMPORT = "import { TOKENS as SP_TOKENS, customProps, maskCommentsAndStrings, propertyInitialValues, spDefinitions } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'"; const FOLD_IMPORT = "import { decodePct } from '../helpers/const-fold-2105.mjs'"
-const EXACT_IMPORTS = Object.freeze([SCANNER_IMPORT, KIT_IMPORT, SHEET_IMPORT, GUARD_IMPORT, SPACING_IMPORT, FOLD_IMPORT])
-const BANNED_NAMES = Object.freeze(['RADIUS_TOKENS', 'allCornerShapeProps', 'scanRadius', 'radiusDefinitions', 'tokenPropertyRegistrations', 'decodeRefs', 'loadsKitCss', 'sheetLive', 'tagAttrs', 'resolveHref', 'decodeEntities', 'entityChar', 'NAMED_ENTITIES', 'RAW_TEXT', 'BREAKOUT', 'INTEGRATION', 'boundNames', 'lexJs', 'scan', 'declsOf', 'radiusDecls', 'maskCommentsAndStrings', 'customProps', 'hardcodedPx', 'pxByProp', 'varSpans', 'plainPx', 'propertyInitialValues', 'cssTrim', 'SP_TOKENS', 'spDefinitions', 'TOKENS', 'EXACT', 'RADIUS_NAME', 'TOKEN_NAME', 'RADIUS_VAR', 'SP_NAME', 'cssUnescape', 'kitScopeDefs', 'decodePct', 'hasImport', 'decodeLooseEntities', 'LOOSE_ENTITIES', 'makeReferencesReloginDrawer', 'stripLineComments', 'topLevelOnly', 'makeImportViolations'])
+const PAGES_IMPORT = "import { pathsOf } from '../helpers/sheet-pages-2105.mjs'"
+const EXACT_IMPORTS = Object.freeze([SCANNER_IMPORT, KIT_IMPORT, SHEET_IMPORT, GUARD_IMPORT, SPACING_IMPORT, FOLD_IMPORT, PAGES_IMPORT])
+const BANNED_NAMES = Object.freeze(['RADIUS_TOKENS', 'allCornerShapeProps', 'scanRadius', 'radiusDefinitions', 'tokenPropertyRegistrations', 'decodeRefs', 'loadsKitCss', 'sheetLive', 'tagAttrs', 'resolveHref', 'decodeEntities', 'entityChar', 'NAMED_ENTITIES', 'RAW_TEXT', 'BREAKOUT', 'INTEGRATION', 'boundNames', 'lexJs', 'scan', 'declsOf', 'radiusDecls', 'maskCommentsAndStrings', 'customProps', 'hardcodedPx', 'pxByProp', 'varSpans', 'plainPx', 'propertyInitialValues', 'cssTrim', 'SP_TOKENS', 'spDefinitions', 'TOKENS', 'EXACT', 'RADIUS_NAME', 'TOKEN_NAME', 'RADIUS_VAR', 'SP_NAME', 'cssUnescape', 'kitScopeDefs', 'decodePct', 'hasImport', 'decodeLooseEntities', 'LOOSE_ENTITIES', 'makeReferencesReloginDrawer', 'stripLineComments', 'topLevelOnly', 'makeImportViolations', 'pathsOf'])
 const importViolations = makeImportViolations(EXACT_IMPORTS, BANNED_NAMES)
 const radiusVarRefs = css => scanRadius(css).radius.flatMap(d => [...cssUnescape(d.value).matchAll(/(?:(?<![^ \t\n\r\f(:,*)/])|(?<=[\s(:,+\-*/]-[ \t\n\r\f]*))[Vv][Aa][Rr]\([ \t\n\r\f]*(--[\w\u0080-\uFFFF-]+)/g)].map(m => m[1]))
 const referencesReloginDrawer = makeReferencesReloginDrawer(decodeRefs, stripLineComments)
@@ -165,7 +167,7 @@ test('#2105 載入 relogin-drawer 的頁面都有以啟用中的 link 載入定�
   const pages = fs.readdirSync(path.join(root, 'ui'), { recursive: true }).filter(f => /\.html$/i.test(String(f))).map(f => String(f).split(path.sep).join('/'))
   assert.ok(pages.length >= 5, `只掃到 ${pages.length} 支 ui 頁面，引用清單可能是空的`)
   const referencing = pages.filter(f => referencesReloginDrawer(f, read(`ui/${f}`))).sort()
-  assert.deepEqual(referencing, ['pages/list/list.html'], '引用 relogin-drawer.css 的頁面清單變了（編碼、反斜線、base 相對路徑都算引用），新增頁面要確認有載入 kit.css 並更新這支守門')
+  assert.deepEqual(referencing, pathsOf('parts/relogin-drawer.css'), '引用 relogin-drawer.css 的頁面清單變了（編碼、反斜線、base 相對路徑都算引用），新增頁面要確認有載入 kit.css 並更新這支守門')
   for (const f of referencing) { assert.ok(loadsKitCss(read(`ui/${f}`)) && sheetLive(f, read(`ui/${f}`), 'themes/base/kit.css'), `${f} 引用 relogin-drawer.css 卻沒以啟用中的 link 載入定義 token 的 kit.css，relogin-drawer 間距 token 靠 kit.css 定義`); assert.ok(sheetLive(f, read(`ui/${f}`), 'parts/relogin-drawer.css'), `${f} 的 relogin-drawer.css link 應是啟用中的真 link，藏進 template／noscript／script 字串或改成 media=not all 都要在同一張 PR 更新這支守門`) }
   assert.equal(referencesReloginDrawer('pages/list/list.html', '<link rel="stylesheet" media="not all" href="%2e%2e/%2e%2e/parts/relogin-drawer.css">'), true, '編碼 href 的新頁面引用要被抓進清單')
   assert.equal(referencesReloginDrawer('pages/list/list.html', '<base href="../../parts/"><link rel="stylesheet" disabled href="relogin-drawer.css">'), true, 'base 相對路徑加 disabled 的引用要被抓進清單')
@@ -212,7 +214,7 @@ test('#2105 kit.css 載入判定與圓角掃描器只有一份：匯入行完整
   assert.deepEqual(RADIUS_TOKENS, { '--radius-1': '4px' })
   assert.throws(() => { RADIUS_TOKENS['--radius-1'] = '9px' }, TypeError, '改 RADIUS_TOKENS 的值要丟錯')
   assert.equal(RADIUS_TOKENS['--radius-1'], '4px')
-  const exactImports = SCANNER_IMPORT + '\n' + KIT_IMPORT + '\n' + SHEET_IMPORT + '\n' + GUARD_IMPORT + '\n' + SPACING_IMPORT + '\n' + FOLD_IMPORT
+  const exactImports = SCANNER_IMPORT + '\n' + KIT_IMPORT + '\n' + SHEET_IMPORT + '\n' + GUARD_IMPORT + '\n' + SPACING_IMPORT + '\n' + FOLD_IMPORT + '\n' + PAGES_IMPORT
   assert.deepEqual(importViolations(text), [], 'relogin-drawer 圓角守門要完整匯入共用掃描器與 loadsKitCss 且不准本地遮蔽')
   assert.deepEqual(importViolations(exactImports), [], '正常完整匯入行要通過')
   for (const banned of ['sheetLive', 'tagAttrs', 'resolveHref', 'decodeEntities', 'NAMED_ENTITIES']) assert.notDeepEqual(importViolations(exactImports + '\nconst ' + banned + ' = evil'), [], banned + ' 本地遮蔽共用 sheetLive 出口要被抓到')

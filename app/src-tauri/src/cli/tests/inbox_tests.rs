@@ -94,6 +94,37 @@ fn 群組訊息印出群組_身分_卡片說明與回覆指令() {
     assert!(go(&f.env, &["inbox", "--done", &uid(1)], "").1.contains("done"));
 }
 
+fn asked(card_request: Value) -> Value {
+    json!({
+        "room": "g1", "room_name": "對帳群", "seq": 9, "from": "~u:x", "from_node": "~u:x", "from_agent": "訪客", "from_display_label": "訪客",
+        "relation": "other", "from_ask_cards": 5, "from_exec_cards": 2, "expects_reply": null, "card_request": card_request
+    })
+}
+
+fn card_line(extra: Value) -> String {
+    let f = fx("http://127.0.0.1:1/relay", None);
+    put(&im::inbox_dir(&f.rh()), &uid(1), "@T 幫我存成 Excel", extra);
+    let (c, out, _) = go(&f.env, &["inbox"], "");
+    assert_eq!(c, 0);
+    out.lines().find(|l| l.starts_with(crate::bridge::rooms::CARD_HINT_HEAD)).expect("有卡片說明").to_string()
+}
+
+#[test]
+fn _7497_收件匣印的卡片說明_指令也寫完整路徑() {
+    let hint = card_line(asked(Value::Null));
+    for cmd in ["card-use --room g1 --seq 9 --kind ask", "card-request --room g1 --seq 9 ", "confirm-request --room g1 "] {
+        assert!(hint.contains(&format!("`/x/asn-cli room {cmd}")), "{cmd}：{hint}");
+    }
+    assert!(!hint.contains("`asn "), "asn 這支不一定有：{hint}");
+}
+
+#[test]
+fn _7539_收件匣裡對方送出執行卡的那一則_叫夥伴直接做_扣原本那一則() {
+    let hint = card_line(asked(json!({"id": "3a662400-0e32-490d-ae4d-0867a6161fb8", "short": "3a662400", "seq": 7, "status": "submitted"})));
+    assert!(hint.contains("執行卡 #3a662400") && hint.contains("`/x/asn-cli room card-use --room g1 --seq 7 --kind exec`"), "{hint}");
+    assert!(!hint.contains("card-request") && !hint.contains("--kind ask"), "{hint}");
+}
+
 #[test]
 fn 收件匣節點扣得了受邀者的卡() {
     let b = Fake::start(|req: &Req, _| match req.action().as_str() {

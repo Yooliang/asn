@@ -34,6 +34,7 @@ export const AsnDeviceDetail = {
     head: { type: Object, default: null },
     askRemove: { type: Boolean, default: false },
     renaming: { type: Boolean, default: false },
+    renameLocked: { type: String, default: '' },
     revocable: { type: Boolean, default: false },
     askRevoke: { type: Boolean, default: false },
     revokeBusy: { type: Boolean, default: false },
@@ -115,13 +116,14 @@ export const AsnDeviceDetail = {
             <asn-actions class="dv-card-act"><asn-button @click="$emit('rename-cancel')">取消</asn-button><asn-button level="primary" type="submit" :disabled="!!deviceNameError(renameText) || (knownSt && knownSt.busy)">儲存</asn-button></asn-actions>
           </form>
           <div class="dv-card-act" v-else>
-            <asn-button @click="$emit('rename-start')">{{ ACTION_TEXT.rename }}</asn-button>
+            <asn-button :disabled="!!renameLocked" @click="$emit('rename-start')">{{ ACTION_TEXT.rename }}</asn-button>
             <template v-if="!dev.self">
               <asn-button v-if="curCanShowBack && !askRemove" @click="$emit('show-back')">{{ DEVICE_TEXT.showBack }}</asn-button>
               <template v-if="!dev.cloudOnly"><asn-button state="danger" v-if="!askRemove" :disabled="!curCanRemove" @click="$emit('remove-ask')">{{ DEVICE_TEXT.remove }}</asn-button></template>
               <asn-button state="danger" class="dv-revoke" v-if="revocable && !askRevoke" :disabled="revokeBusy" @click="$emit('revoke-ask')">{{ ADD_TEXT.revoke }}</asn-button>
             </template>
           </div>
+          <asn-note v-if="renameLocked">{{ renameLocked }}</asn-note>
           <asn-note v-if="!dev.self && !dev.cloudOnly && !curCanRemove">{{ ACTION_TEXT.removeOnline }}</asn-note>
           <asn-confirm v-if="revocable && askRevoke" danger :text="ADD_TEXT.revokeConfirm(dev.identity.title)" :yes="ADD_TEXT.revoke" :no="ADD_TEXT.cancel" :busy="revokeBusy" @yes="$emit('revoke-yes')" @no="$emit('revoke-no')"></asn-confirm>
           <asn-status v-if="revocable && revokeNote" :kind="revokeKind" :text="revokeNote"></asn-status>
@@ -180,12 +182,13 @@ export const AsnDeviceDetail = {
             <span class="m-dv-btns"><asn-button :disabled="nameBusy" @click="$emit('rename-cancel')">{{ renameTexts.cancel }}</asn-button><asn-button level="primary" type="submit" :disabled="nameBusy || !!dnBad">{{ renameTexts.save }}</asn-button></span>
           </form>
           <div class="m-dv-btns m-dv-actions" v-else>
-            <button class="m-dv-refresh" type="button" :disabled="nameBusy" @click="$emit('rename-start')">{{ ACTION_TEXT.rename }}</button>
+            <button class="m-dv-refresh" type="button" :disabled="nameBusy || !!renameLocked" @click="$emit('rename-start')">{{ ACTION_TEXT.rename }}</button>
             <button type="button" class="m-dv-refresh" v-if="curCanShowBack" @click="$emit('show-back')">{{ DEVICE_TEXT.showBack }}</button>
             <template v-if="!dev.cloudOnly"><button type="button" class="m-dv-refresh m-dv-danger" v-if="!dev.self" :disabled="!curCanRemove" @click="$emit('remove-ask')">{{ DEVICE_TEXT.remove }}</button></template>
             <asn-button state="danger" class="dv-revoke" v-if="revocable && !askRevoke" :disabled="revokeBusy" @click="$emit('revoke-ask')">{{ ADD_TEXT.revoke }}</asn-button>
             <asn-help v-if="!dev.self && !dev.cloudOnly && !curCanRemove" :key="dev.key" :text="ACTION_TEXT.removeAfterOffline"></asn-help>
           </div>
+          <asn-note v-if="renameLocked">{{ renameLocked }}</asn-note>
           <asn-confirm v-if="askRemove" danger :text="DEVICE_TEXT.confirmRemove(dev.identity.title) + (revocable ? ADD_TEXT.removeKeeps : '')" :yes="DEVICE_TEXT.removeYes" :yes-off="!curCanRemove" :no="DEVICE_TEXT.cancel" @yes="$emit('remove-yes')" @no="$emit('remove-no')"></asn-confirm>
           <asn-confirm v-if="revocable && askRevoke" danger :text="ADD_TEXT.revokeConfirm(dev.identity.title)" :yes="ADD_TEXT.revoke" :no="ADD_TEXT.cancel" :busy="revokeBusy" @yes="$emit('revoke-yes')" @no="$emit('revoke-no')"></asn-confirm>
           <asn-status v-if="revocable && revokeNote" :kind="revokeKind" :text="revokeNote"></asn-status>

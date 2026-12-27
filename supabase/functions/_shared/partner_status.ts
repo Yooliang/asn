@@ -12,6 +12,11 @@ export function parsePartnerStatus(b: unknown): { ok: true; value: StatusParams 
   return { ok: true, value: { text, partner_id: o.partner_id } };
 }
 
+export function parseStatusNudge(b: unknown): string | null {
+  const id = b && typeof b === "object" ? (b as Record<string, unknown>).partner_id : null;
+  return typeof id === "string" && PARTNER_ID_RE.test(id) ? id : null;
+}
+
 type Row = Record<string, unknown>;
 const LISTS = ["agents", "offline_agents", "archived_agents"];
 

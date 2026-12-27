@@ -518,6 +518,11 @@ pub fn build_group_body(action: &str, raw: &Value) -> Result<Value, String> {
                 Some(Value::String(n)) => b["ai_note"] = json!(n),
                 Some(_) => return Err("身分備註格式不對".into()),
             }
+            match o.get("consent") {
+                None | Some(Value::Null) => {}
+                Some(Value::Bool(c)) => b["consent"] = json!(c),
+                Some(_) => return Err("額度同意格式不對".into()),
+            }
             for k in ["ask_cards", "exec_cards"] {
                 match o.get(k) {
                     None | Some(Value::Null) => {}
@@ -551,9 +556,12 @@ pub fn build_group_body(action: &str, raw: &Value) -> Result<Value, String> {
                 None | Some(Value::Null) => false,
                 Some(v) => v.as_bool().ok_or("補卡方式不對")?,
             };
-            let n = o.get("count").and_then(Value::as_u64).filter(|n| *n >= u64::from(!set) && *n <= GROUP_CARDS_MAX).ok_or("張數不對")?;
+            let n = o.get("count").and_then(Value::as_u64).filter(|n| *n >= u64::from(!set) && *n <= GROUP_CARDS_MAX).ok_or("補卡張數要是 1 以上、不超過卡片上限的整數，請改小一點再補。")?;
             b["count"] = json!(n);
             b["set"] = json!(set);
+            if o.get("client_id").is_some_and(|v| !v.is_null()) {
+                b["client_id"] = json!(uuid("client_id")?);
+            }
         }
         "group_card_empty_list" => {}
         "group_card_default_set" => {
@@ -564,7 +572,7 @@ pub fn build_group_body(action: &str, raw: &Value) -> Result<Value, String> {
         "group_card_find" => {
             let q = o.get("q").and_then(Value::as_str).map(str::trim)
                 .filter(|q| !q.is_empty() && q.chars().count() <= GROUP_CARD_FIND_MAX && !q.chars().any(char::is_control))
-                .ok_or("找人的字要 1 到 40 字")?;
+                .ok_or("要找的名字太長了，請改短一點再找。")?;
             b["q"] = json!(q);
         }
         "group_member_remove" => {
