@@ -331,13 +331,9 @@ impl Worker {
         }
         Arc::new(WorkerCfg { model, ..(*self.i.cfg).clone() })
     }
-    /// 實際生效的模型：有指定就是它；沒指定時用 agent 自己說的目前模型（還不知道回空字串）
     pub fn effective_model(&self) -> String {
         let s = self.st.lock().unwrap();
-        if !s.model.is_empty() {
-            return s.model.clone();
-        }
-        s.driver.as_ref().and_then(|d| d.current_model()).unwrap_or_default()
+        s.driver.as_ref().filter(|d| d.alive()).and_then(|d| d.current_model()).unwrap_or_else(|| s.model.clone())
     }
     fn log(&self, m: impl AsRef<str>) {
         (self.i.log)(format!("[{}] {}", self.i.cfg.name, m.as_ref()))
@@ -553,7 +549,7 @@ impl Worker {
         if let Err(e) = self.i.events.send(EngineEvent::RosterChanged("acp")) {
             self.log(&format!("通知名單更新失敗：{e}"));
         }
-        self.record_started_model();
+        self.record_started_model(&d);
         if d.resume_lost() {
             self.st.lock().unwrap().need_preamble = true;
             self.log("先前的對話找不到了，已開新的（之前的上下文遺失）");
@@ -566,9 +562,7 @@ impl Worker {
         super::acp_models::set(file, &key, model)
     }
 
-    /// 驅動用佇列項目帶來的型號啟動成功了：把「實際套用的型號」（st.model）記下來（見 acp_models），只寫一次。
-    /// 啟動失敗走不到這裡，所以檔案不會被動到；寫不進去只記 log（這次執行照型號跑，重開 ASN 後回到原本的）
-    fn record_started_model(&self) {
+    fn record_started_model(&self, d: &Arc<dyn Driver>) {
         let (file, model) = {
             let mut s = self.st.lock().unwrap();
             match s.record_model_pending.take() {
@@ -577,6 +571,12 @@ impl Worker {
             }
         };
         if model.is_empty() {
+            return;
+        }
+        let running = d.current_model();
+        if self.i.cfg.protocol == "acp" && running.as_deref() != Some(model.as_str()) {
+            self.st.lock().unwrap().model.clear();
+            self.log(format!("指定的型號 {model} 沒有套用（目前是 {}），不記下", running.as_deref().unwrap_or("不明")));
             return;
         }
         match self.record_model(&file, &model) {

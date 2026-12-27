@@ -1,4 +1,4 @@
-use super::*; mod headless_2863; mod stuck_3786; mod late_3815; mod self_verify_3816; mod claude_same_2498; mod from_note_4404; mod card_cmd_7497;
+use super::*; mod headless_2863; mod stuck_3786; mod late_3815; mod self_verify_3816; mod claude_same_2498; mod from_note_4404; mod card_cmd_7497; mod grok_model;
 use crate::nowin::NoWindow;
 use crate::bridge::launcher::{self, LaunchEnv, Launched, Launcher};
 use crate::bridge::rooms::{room_uuid, ROOM_HINT};
@@ -581,12 +581,10 @@ struct FakeEnv {
     live: Vec<String>,
     /// 這台 pi 列得出來的（提供者, 模型）（D2 #422）
     pi_list: Vec<(String, String)>,
-    /// start 收到的 pi 參數
     pi_args: Mutex<Vec<Vec<String>>>,
-    /// start 收到的型號（#2353）
     start_models: Mutex<Vec<Option<String>>>,
-    /// 這台 agy 列得出來的型號；None＝讀不到清單
     agy_list: Option<Vec<String>>,
+    grok_list: Option<Vec<String>>,
     /// 設定裡多放一個沒寫 engine 的自訂視窗設定（id＝custom）
     blank_engine: bool,
     /// asn終端（#931）：設定裡放 gemini／grok；同意、終端服務、CLI 偵測三個條件可隨時切換；start_term 收到的（工具, 名稱, 資料夾）
@@ -624,6 +622,7 @@ impl FakeEnv {
             pi_args: Mutex::new(vec![]),
             start_models: Mutex::new(vec![]),
             agy_list: None,
+            grok_list: None,
             blank_engine: false,
             term_profiles: false, windowless: false,
             term_consent: std::sync::atomic::AtomicBool::new(false),
@@ -725,10 +724,10 @@ impl LaunchEnv for FakeEnv {
     fn pi_listed(&self, provider: &str, model: &str) -> bool {
         self.pi_list.iter().any(|(p, m)| p == provider && m == model)
     }
-    fn agy_model_listed(&self, model: &str) -> Result<bool, String> {
-        match &self.agy_list {
+    fn bg_model_listed(&self, vendor: crate::agent_tools::models::Vendor, model: &str) -> Result<bool, String> {
+        match if vendor == crate::agent_tools::models::Vendor::Grok { &self.grok_list } else { &self.agy_list } {
             Some(l) => Ok(l.iter().any(|m| m == model)),
-            None => Err(launcher::AGY_LIST_UNREADABLE.into()),
+            None => Err(launcher::BG_LIST_UNREADABLE.into()),
         }
     }
     fn start(&self, config: &LaunchConfig, profile: &str, name: &str, cwd: &str, pi_args: &[String], model: Option<&str>) -> Result<u32, String> {
@@ -1650,6 +1649,7 @@ fn model_env(s: &Path, p: &Path, f: impl FnOnce(&mut FakeEnv)) -> Arc<FakeEnv> {
         e.term_profiles = true;
         e.blank_engine = true;
         e.agy_list = Some(vec!["gemini-3.8-flash".into()]);
+        e.grok_list = Some(vec!["grok-4.7".into(), "grok-4.6".into()]);
         e.pi_list = vec![("openrouter".into(), "meta/llama-3:free".into()), ("minimax".into(), "MiniMax-M3.1-Flash".into())];
         f(e);
     })
@@ -1702,7 +1702,8 @@ async fn 遠端指定型號_用不上一律明確回_failed_不開窗不排佇�
         ("claude", json!({"model": ""}), crate::launch::local::MODEL_BAD.into()),
         ("claude", json!({"model": 5}), crate::launch::local::MODEL_BAD.into()),
         ("custom", json!({"model": "opus"}), crate::launch::local::MODEL_NO_ENGINE.into()),
-        ("grok", json!({"model": "grok-4.7"}), launcher::MODEL_BG_UNSUPPORTED.into()),
+        ("grok", json!({"model": "gemini-3.8-flash"}), "這台電腦的 Grok 沒有「gemini-3.8-flash」".into()),
+        ("grok", json!({"model": "a/b"}), launcher::MODEL_BG_FORMAT.into()),
         ("pi", json!({"model": "opus"}), launcher::MODEL_WITH_PI.into()),
         ("claude", json!({"model": "opus", "pi_provider": "minimax", "pi_model": "MiniMax-M3.1-Flash"}), launcher::MODEL_WITH_PI.into()),
         ("gemini", json!({"model": "no-such-model"}), "這台電腦的 agy 沒有「no-such-model」".into()),
@@ -1729,7 +1730,7 @@ async fn 遠端指定型號_用不上一律明確回_failed_不開窗不排佇�
     let cwd = l.proj.path().to_path_buf();
     l.h.fr.st.lock().unwrap().launches.push(lreq(1, "小格", &cwd, json!({"profile": "gemini", "model": "gemini-3.8-flash"})));
     l.h.core.pull("bell", T0).await;
-    assert_eq!(results(&l.h)[0]["detail"], launcher::AGY_LIST_UNREADABLE);
+    assert_eq!(results(&l.h)[0]["detail"], launcher::BG_LIST_UNREADABLE);
     assert!(l.env.enqueued.lock().unwrap().is_empty() && !models_file(&l.h).exists());
 }
 
@@ -1914,7 +1915,8 @@ async fn 名單摘要的_launch_model_與_models_跟共用_golden_逐字相同()
 #[test]
 fn 遠端型號_純函式_各_profile_的分流() {
     let prof = |engine: &str, mode: LaunchMode| Profile { label: "x".into(), command: "c".into(), args: vec![], engine: engine.into(), mode, disabled: false, disabled_reason: String::new() };
-    let listed = |m: &str| Ok::<bool, String>(m == "g-1");
+    use crate::agent_tools::models::Vendor;
+    let listed = |v: Vendor, m: &str| Ok::<bool, String>((v, m) == (Vendor::Gemini, "g-1") || (v, m) == (Vendor::Grok, "x-1"));
     let plan = |l: Value, id: &str, p: &Profile| launcher::remote_model_plan(&l, id, p, &listed);
     use launcher::RemoteModel as R;
     assert_eq!(plan(json!({}), "claude", &prof("claude", LaunchMode::Window)), Ok(R::None));
@@ -1922,7 +1924,8 @@ fn 遠端型號_純函式_各_profile_的分流() {
     assert_eq!(plan(json!({"model": "opus"}), "claude", &prof("claude", LaunchMode::Window)), Ok(R::Arg("opus".into())));
     assert_eq!(plan(json!({"model": "g-1"}), "gemini", &prof("acp", LaunchMode::Background)), Ok(R::Record("g-1".into())));
     assert!(plan(json!({"model": "g-2"}), "gemini", &prof("acp", LaunchMode::Background)).is_err());
-    assert_eq!(plan(json!({"model": "x"}), "grok", &prof("acp", LaunchMode::Background)), Err(launcher::MODEL_BG_UNSUPPORTED.to_string()));
+    assert_eq!(plan(json!({"model": "x-1"}), "grok", &prof("acp", LaunchMode::Background)), Ok(R::Record("x-1".into())));
+    assert!(plan(json!({"model": "g-1"}), "grok", &prof("acp", LaunchMode::Background)).unwrap_err().contains("Grok 沒有「g-1」"), "各家只核對自己的清單");
     assert_eq!(plan(json!({"model": "x"}), "my-custom-bg", &prof("acp", LaunchMode::Background)), Err(launcher::MODEL_BG_UNSUPPORTED.to_string()));
     assert!(!launcher::MODEL_BG_UNSUPPORTED.contains("Grok"), "自訂的背景 profile 也會看到這句，不能點名 Grok");
     assert_eq!(plan(json!({"model": "x"}), "pi", &prof("pi", LaunchMode::Window)), Err(launcher::MODEL_WITH_PI.to_string()));
@@ -1940,9 +1943,8 @@ fn 守門_啟動端不寫型號記錄_型號只放佇列項目由工作者啟動
     assert!(!src.contains("acp_models::set(") && !src.contains("record_background_model") && !src.contains("restore_background_model"), "啟動端（launcher）不能寫型號紀錄");
     let begin = src.split("async fn begin(self: &Arc<Self>").nth(1).unwrap().split("async fn begin_term").next().unwrap();
     assert!(begin.contains("m2.as_deref()"), "型號要帶進 enqueue_background");
-    // 工作者端：啟動成功（ensure_driver 的 r? 之後）才記
     let w = crate::settings::src_scan::prod_source(include_str!("../engines/acp_worker.rs")).to_string();
     let ens = w.split("let r = d.start().await;").nth(1).unwrap();
-    let (ok, rec) = (ens.find("r?;").unwrap(), ens.find("self.record_started_model();").unwrap());
+    let (ok, rec) = (ens.find("r?;").unwrap(), ens.find("self.record_started_model(&d);").unwrap());
     assert!(ok < rec, "型號要在驅動啟動成功之後才記");
 }

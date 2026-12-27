@@ -4,7 +4,7 @@ use crate::bridge::engines::acp_admin::by_shown::ByShown;
 use crate::bridge::engines::{Engine, EngineCtx, EngineEvent, KeylessList, PidBook};
 use crate::launch::profiles::Profile;
 use std::{collections::HashMap, sync::{atomic::{AtomicBool, Ordering}, Arc, Mutex}};
-mod roster_read;
+mod roster_read; mod model_applied;
 mod fill_keyless;
 mod write_roots;
 mod archived_hold;
@@ -82,20 +82,21 @@ fn req(profile: &str, name: &str, cwd: &Path) -> Req {
     Req { profile: profile.into(), name: name.into(), cwd: cwd.to_string_lossy().into(), model: None }
 }
 
-// ---- #2353 第③階段：型號放進佇列項目，工作者啟動成功才照固定編號鍵記下（#2479） ----
-
 fn queue_line_model(profile: &str, name: &str, cwd: &Path, model: &str) -> String {
     json!({ "profile": profile, "name": name, "cwd": cwd.to_string_lossy(), "model": model }).to_string()
 }
 
-/// 測試用驅動：start 可以先卡住（hold）、可以失敗（fail，像指令起不來：工作者變成不可用）；建驅動時把拿到的型號記下來
 struct ModelDriver {
     a: crate::bridge::engines::acp_worker::DriverArgs,
     alive: AtomicBool,
     hold: Arc<AtomicBool>,
     fail: bool,
+    running: Option<String>,
 }
 impl crate::bridge::engines::acp_worker::Driver for ModelDriver {
+    fn current_model(&self) -> Option<String> {
+        self.running.clone()
+    }
     fn full_access(&self) -> bool {
         self.a.full_access
     }
@@ -128,8 +129,12 @@ impl crate::bridge::engines::acp_worker::Driver for ModelDriver {
     }
 }
 
-/// 回 (引擎, 每次建驅動時拿到的型號)
 fn model_engine(work: &Path, env: &Arc<FakeEnv>, hold: Arc<AtomicBool>, fail: bool) -> (AcpEngine, Arc<Mutex<Vec<String>>>) {
+    model_engine_running(work, env, hold, fail, None)
+}
+
+fn model_engine_running(work: &Path, env: &Arc<FakeEnv>, hold: Arc<AtomicBool>, fail: bool, running: Option<&str>) -> (AcpEngine, Arc<Mutex<Vec<String>>>) {
+    let running = running.map(String::from);
     let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
     std::mem::forget(rx);
     let ctx = EngineCtx {
@@ -148,7 +153,7 @@ fn model_engine(work: &Path, env: &Arc<FakeEnv>, hold: Arc<AtomicBool>, fail: bo
     let s2 = seen.clone();
     let md: crate::bridge::engines::acp_worker::MakeDriver = Arc::new(move |a| {
         s2.lock().unwrap().push(a.cfg.model.clone());
-        Arc::new(ModelDriver { a, alive: AtomicBool::new(true), hold: hold.clone(), fail })
+        Arc::new(ModelDriver { a, alive: AtomicBool::new(true), hold: hold.clone(), fail, running: running.clone() })
     });
     let eng = AcpEngine::new(ctx, Some(md));
     eng.set_queue_env(env.clone());
@@ -178,7 +183,6 @@ fn record(work: &Path, key: &str, model: &str) {
     crate::bridge::engines::acp_models::set(&models_file(work), &WorkerKey::new(key).unwrap(), model).unwrap();
 }
 
-/// 名冊裡最後開出的那一位的固定編號鍵
 fn newest_key(work: &Path) -> Option<WorkerKey> {
     read_partners(&work.join(PARTNERS_FILE)).last().and_then(|p| WorkerKey::new(&p.3))
 }
@@ -206,7 +210,6 @@ async fn 佇列項目帶型號_工作者建立時就用它_啟動成功後才照
     eng.poll();
     wait_for(|| !seen.lock().unwrap().is_empty()).await;
     assert_eq!(*seen.lock().unwrap(), vec!["gemini-3.8-flash".to_string()], "工作者建立時用項目的型號");
-    // 驅動還沒啟動成功：記錄不能先寫
     assert_eq!(std::fs::read_to_string(models_file(work.path())).unwrap(), before);
     hold.store(false, Ordering::SeqCst);
     let new = newest_key(work.path()).unwrap();
@@ -329,7 +332,6 @@ fn 處理結果_記進名冊算成功_失敗留中文原因_只看請求之後�
     remember(&w.join(PARTNERS_FILE), "Little", "grok", "C:/x", "k1", None).unwrap();
     assert_eq!(find_outcome(w, "little", before), Some(Ok(WorkerKey::new("k1"))), "帶那一筆的固定編號鍵");
     assert_eq!(find_outcome(w, "little", crate::heartbeat::now_ms() + 60_000), None, "舊的紀錄不算這次請求的結果");
-    // 沒有時間欄位的舊名冊（升級前留下的）不會被當成這次成功
     std::fs::write(w.join(PARTNERS_FILE), r#"{"version":1,"partners":[{"name":"舊的","profile":"grok","cwd":"C:/x"}]}"#).unwrap();
     assert_eq!(find_outcome(w, "舊的", before), None);
     assert_eq!(read_partners(&w.join(PARTNERS_FILE)).len(), 1, "舊格式照樣讀得到");
@@ -448,7 +450,6 @@ async fn 接手_沒有現成的_grok_工作者_改用開新夥伴的_grok_設定
     let e = tokio::task::spawn_blocking(move || a.adopt("sess-grok1", &cwd)).await.unwrap().unwrap_err();
     assert!(!e.contains("沒有設定 Grok 工作者") && !e.contains("沒有可以接手的 Grok 工作者設定"), "{e}");
     assert!(e.contains("載入"), "要走到載入對話那一步：{e}");
-    // 失敗不留痕：沒有專屬工作者、沒有接手名冊
     assert!(!h.work.path().join("acp-adopted.json").exists());
     h.eng.stop();
     let _ = h.rx.try_recv();
@@ -465,7 +466,6 @@ async fn 去重_同名不重複建立_失敗都記_log_有中文原因() {
     let t = h.log_text();
     assert_eq!(t.matches("已經有叫「小格」的工作者").count(), 2, "{t}");
     assert_eq!(read_partners(&h.work.path().join(PARTNERS_FILE)).len(), 1);
-    // 壞請求、profile 不存在、資料夾未授權、指令找不到：都有中文原因，不新增工作者
     let other = tempfile::tempdir().unwrap();
     h.enqueue(&["{壞".into(), queue_line("nope", "甲", h.cwd.path()), queue_line("grok", "乙", other.path())]);
     h.env.bin_ok.store(false, Ordering::SeqCst);
@@ -1258,7 +1258,7 @@ fn id_engine(work: &Path, env: &Arc<FakeEnv>) -> (AcpEngine, Ids, Arc<Mutex<Vec<
     let s2 = seen.clone();
     let md: MakeDriver = Arc::new(move |a: DriverArgs| {
         s2.lock().unwrap().push((a.cfg.name.clone(), a.cfg.worker_id.clone()));
-        Arc::new(ModelDriver { a, alive: AtomicBool::new(true), hold: Arc::new(AtomicBool::new(false)), fail: false })
+        Arc::new(ModelDriver { a, alive: AtomicBool::new(true), hold: Arc::new(AtomicBool::new(false)), fail: false, running: None })
     });
     let eng = AcpEngine::new(ctx, Some(md));
     eng.set_queue_env(env.clone());

@@ -240,17 +240,17 @@ fn 排進佇列_型號寫進那一行_消化端_parse_line_讀得回同一個型
 }
 
 #[test]
-fn agy_清單核對_不是_ok_讀不到_清單沒有回_false_有才放行() {
+fn 背景型號清單核對_不是_ok_讀不到_清單沒有回_false_有才放行() {
     use crate::agent_tools::models::Status;
     for st in [Status::Unavailable, Status::Error, Status::Pending] {
-        assert_eq!(agy_listed(st, ["gemini-3-pro"], "gemini-3-pro").unwrap_err(), AGY_LIST_UNREADABLE, "{st:?} 要回讀不到，就算清單裡有也一樣");
+        assert_eq!(bg_listed(st, ["gemini-3-pro"], "gemini-3-pro").unwrap_err(), BG_LIST_UNREADABLE, "{st:?} 要回讀不到，就算清單裡有也一樣");
     }
-    assert_eq!(agy_listed(Status::Ok, ["a", "b"], "gemini-3-pro"), Ok(false), "清單沒有這個型號不能放行");
-    assert_eq!(agy_listed(Status::Ok, ["a", "gemini-3-pro"], "gemini-3-pro"), Ok(true));
-    assert_eq!(agy_listed(Status::Ok, Vec::<&str>::new(), "x"), Ok(false));
+    assert_eq!(bg_listed(Status::Ok, ["a", "b"], "gemini-3-pro"), Ok(false), "清單沒有這個型號不能放行");
+    assert_eq!(bg_listed(Status::Ok, ["a", "gemini-3-pro"], "gemini-3-pro"), Ok(true));
+    assert_eq!(bg_listed(Status::Ok, Vec::<&str>::new(), "x"), Ok(false));
 }
 
-/// SystemEnv 的轉傳不能在測試裡開真視窗、寫真佇列，用原始碼守門：型號要原樣傳下去，agy 核對要經 agy_listed
+/// SystemEnv 的轉傳不能在測試裡開真視窗、寫真佇列，用原始碼守門：型號要原樣傳下去，清單核對要經 bg_listed
 #[test]
 fn system_env_轉傳型號_開窗_排佇列_agy_核對_都原樣經過() {
     let src = crate::settings::src_scan::module_source("bridge/launcher.rs").replace("\r\n", "\n");
@@ -270,8 +270,8 @@ fn system_env_轉傳型號_開窗_排佇列_agy_核對_都原樣經過() {
     assert!(start.contains("RemoteShow::real(bg), pi_args, model, session)"), "SystemEnv::open 要把 model 原樣傳給 start_remote_window：{start}");
     let enq = fn_body("fn enqueue_background(&self");
     assert!(enq.contains("profile, name, cwd, model, work_dir)"), "SystemEnv::enqueue_background 要把 model 原樣傳給 queue_background：{enq}");
-    let agy = fn_body("fn agy_model_listed(&self");
-    assert!(agy.contains("agy_listed(v.status, v.models.iter().map(|m| m.id.as_str()), model)"), "SystemEnv::agy_model_listed 要經 agy_listed 核對：{agy}");
+    let listed = fn_body("fn bg_model_listed(&self");
+    assert!(listed.contains("bg_listed(v.status, v.models.iter().map(|m| m.id.as_str()), model)") && listed.contains("snapshot(vendor)"), "SystemEnv::bg_model_listed 要經 bg_listed 核對：{listed}");
 }
 
 struct VerifyEnv {
