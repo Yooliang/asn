@@ -28,7 +28,6 @@ pub(crate) fn with_screen(shown: &DisplayName, code: Option<&str>, fallback: &st
     message_for(shown, code).unwrap_or_else(|| fallback.to_string())
 }
 
-/// 讀畫面目前對這一位的判斷（只取這兩種代號），照提醒上記的夥伴代號找，同名的別位不會混進來；
 pub(crate) fn current_code(who: &PartnerId) -> Option<&'static str> {
     #[cfg(term_host)]
     {

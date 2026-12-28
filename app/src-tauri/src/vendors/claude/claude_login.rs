@@ -121,10 +121,8 @@ pub fn wake_report() {
     WAKE.notify_one();
 }
 
-// ---------- log ----------
 log_dir_cell!();
 
-/// 寫一行到 ui.log（還沒設資料夾就只寫 stderr）。只放固定句型與 email，不放檔案內容、不放權杖
 pub fn log(line: &str) {
     elog!("[claude-login] {line}");
     if let Some(dir) = LOG_DIR.get() {
