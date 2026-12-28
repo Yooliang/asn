@@ -224,7 +224,13 @@ impl Book {
         held.filter(|m| &m.to == from).for_each(|m| m.to = to.clone());
     }
 
-    /// 清掉過期的記錄（沒有在排補送的才清）
+    pub fn rewind(&mut self, by_ms: u64, now: u64) {
+        for w in self.waiting.iter_mut().filter(|w| w.due > now) {
+            w.due = w.due.saturating_sub(by_ms).max(now);
+        }
+        self.memos.values_mut().chain(self.stranded.values_mut().map(|(_, m)| m)).for_each(|m| m.born = m.born.min(now));
+    }
+
     pub fn prune(&mut self, now: u64) {
         let waiting: Vec<String> = self.waiting.iter().map(|w| w.id.clone()).collect();
         self.memos.retain(|k, m| waiting.iter().any(|id| id == k.as_str()) || now.saturating_sub(m.born) <= RETRY_TTL_MS);
@@ -356,7 +362,7 @@ impl Core {
         let resend = rec.resend;
         for room in &rec.rooms {
             let resent = resend.as_ref().map(|(_, m)| m.room.id == room.id).unwrap_or(false);
-            let posted = self.post_room(room, &super::fail_notice::room_recovered_text(room.seq, &DisplayName::new(worker), resent)).await;
+            let posted = self.post_room(&self.room_now(room, Some(&to)), &super::fail_notice::room_recovered_text(room.seq, &DisplayName::new(worker), resent)).await;
             self.log.line(&format!("room recovered notice room={} #{} -> {worker} posted={posted}", room.id, room.seq));
         }
         if let Some((rid, memo)) = resend {
@@ -382,11 +388,9 @@ impl Core {
         }
     }
 
-    /// 把記著的點名重新交給工作者（同一個編號，回覆照舊貼回原群組）。reason＝上一次失敗的原因，送不出去時拿來貼說明
     async fn up_resend(&mut self, id: &str, memo: Memo, reason: &str) {
-        // 收件人照代號認：期間改過名就送到現在的名字
         let target = self.shown_of(&memo.to);
-        // 等補送的這段時間，群組裡可能已經有人回了這則（#1828）：有就不補送，免得多回一次
+        let memo = Memo { room: self.room_now(&memo.room, Some(&memo.to)), ..memo };
         if let Some(why) = self.up_room_answered(&memo).await {
             self.log.line(&format!("upstream-retry not resent id={id} room={} #{}: {why}", memo.room.id, memo.room.seq));
             self.up_retry.forget(id);
@@ -468,6 +472,21 @@ mod tests {
     }
     const D: [u64; MAX_DELAYED_RETRIES] = [100, 600];
     const WHY: &str = "API error (attempt 1): request failed (code 502): HTML response";
+
+    #[test]
+    fn _8712_時間往回調_剩下的等待照原本的長度_過期也從現在算() {
+        const H8: u64 = 8 * 3_600_000;
+        let mut b = Book::default();
+        for id in ["a", "b"] {
+            b.remember(id, memo(H8 + 1_000));
+        }
+        b.strand("b");
+        assert_eq!(b.plan("a", H8 + 1_000, WHY, &D), Plan::Wait(H8 + 1_100));
+        b.rewind(H8, 1_040);
+        assert!(b.due(1_099).is_empty());
+        assert_eq!(b.due(1_100).len(), 1);
+        assert_eq!((b.memos["a"].born, b.stranded[&who()].1.born), (1_040, 1_040));
+    }
 
     #[test]
     fn 單號1670_補送最多兩次_第三次失敗就放棄() {

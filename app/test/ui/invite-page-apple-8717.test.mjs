@@ -52,6 +52,13 @@ test('#8717 蘋果設備上連結不完整：照舊只說連結不完整，不�
   for (const id of ['open', 'web', 'copy', 'no-app']) assert.equal(els[id].hidden, true, id)
 })
 
+test('#7437 連結不完整時上面沒有按鈕，教人按按鈕的步驟也收起來，只留「請再要一次」；每一種裝置都一樣', () => {
+  for (const ua of [IPHONE, WINDOWS, LINUX, ANDROID, undefined]) {
+    const els = pageFor(ua, '/i/短')
+    assert.deepEqual(IDS.filter(id => !els[id].hidden), ['bad'], String(ua))
+  }
+})
+
 test('#8717 邀請頁有那一句說明，叫人按「用網頁版加入」；說明清單有 id 可以收起來', () => {
   const html = read('site_official', 'public', 'i', 'index.html')
   assert.match(html, /<p class="invite-no-app" id="no-app" hidden>[^<]*iPhone、iPad 和 Mac[^<]*「用網頁版加入」[^<]*<\/p>/)

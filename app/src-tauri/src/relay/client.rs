@@ -623,18 +623,23 @@ impl Relay {
     }
 }
 
-type Shape = fn(&Value) -> bool;
-const MUST_HAVE: [(&str, &str, Shape); 6] = [
-    ("send", "id", Value::is_string),
-    ("room_post", "seq", Value::is_u64),
-    ("list", "members", Value::is_array),
-    ("room_list", "rooms", Value::is_array),
-    ("inbox", "messages", Value::is_array),
-    ("inbox_peek", "messages", Value::is_array),
-];
+#[derive(serde::Deserialize)]
+struct MustHaveTable {
+    must_have: std::collections::BTreeMap<String, (String, String)>,
+}
+
+fn must_have() -> &'static std::collections::BTreeMap<String, (String, String)> {
+    static TABLE: std::sync::OnceLock<MustHaveTable> = std::sync::OnceLock::new();
+    &TABLE.get_or_init(|| serde_json::from_str(include_str!("../../../../supabase/functions/_shared/action_retry.json")).expect("action_retry.json")).must_have
+}
 
 fn from_backend(action: &str, v: &Value) -> bool {
-    MUST_HAVE.iter().find(|(known, _, _)| *known == action).is_none_or(|(_, key, shape)| v.get(key).is_some_and(shape))
+    must_have().get(action).is_none_or(|(key, shape)| v.get(key).is_some_and(|got| match shape.as_str() {
+        "string" => got.is_string(),
+        "count" => got.is_u64(),
+        "list" => got.is_array(),
+        _ => false,
+    }))
 }
 
 fn reply_json(action: &str, status: u16, text: &str) -> Option<Value> {
@@ -656,5 +661,5 @@ fn api_result(action: &str, status: u16, data: Value) -> Result<Value, String> {
         Some(scope) => format!("{err}:{scope}"),
         None => err.to_string(),
     };
-    Err(format!("{action} HTTP {status} {err}").trim().to_string())
+    Err(format!("{action} HTTP {status} {err}{}", revoked_note(status, &data)).trim().to_string())
 }

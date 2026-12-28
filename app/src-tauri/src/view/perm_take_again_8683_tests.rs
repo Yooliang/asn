@@ -91,3 +91,19 @@ async fn _8683_重開_asn_之前交出的答案不按_改成重新問一次() {
     let offer = [(p.slot.clone(), "a".repeat(64))];
     assert_eq!(p.tracker.plan(&offer, NOW + 1), vec![Action::Create { name: p.slot.clone(), hash: "a".repeat(64), quiet: true }]);
 }
+
+#[tokio::test]
+async fn _8683_手上沒有框但結果還沒送到_排程那層照樣領取補送() {
+    // tick 是領取排程那層：take_due 時靠 waiting() 決定要不要領。只看 has_active() 的話，
+    // 框都答完、只剩結果沒送到時永遠不會再領，補送就斷在這裡（take_step 本身會補也沒用）。
+    let _lock = ASKED_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let b = FakeBackend::answering("perm_req_take", vec![vec![]]);
+    let mut p = pc(&b.url);
+    p.tracker.take(ID);
+    p.tracker.told.keep(ID, "done", "", NOW);
+    assert!(!p.tracker.has_active() && p.tracker.waiting(), "沒有在等答案的框，但還有結果要補");
+    assert!(live::tick(&p.relay, &p.terms, p.dir.path(), &mut p.tracker, true).await, "排程那層要照樣領取");
+    assert_eq!(told(&b), [("done".to_string(), String::new())], "原本的結果補送出去");
+    assert_eq!(b.bodies("perm_req_take").len(), 1, "真的去領了");
+    assert!(!p.tracker.waiting(), "送到就停");
+}

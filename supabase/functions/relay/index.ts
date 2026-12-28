@@ -968,28 +968,24 @@ async function handle(req: Request, link: LinkCaller | null): Promise<Response> 
     if (badSenderName(b.from_agent, me.id)) return json(400, { error: "bad_request" });
     const str = (v: unknown) => (typeof v === "string" ? v.slice(0, 100) : null);
     const rt = typeof b.reply_to === "string" && UUID.test(b.reply_to) ? b.reply_to : null;
-    // expects_reply：寄件人明說要不要等回信（選填 boolean，給了就存；型別不對回 400）。沒給就不帶這個參數，信的欄位是 null（舊寄件工具）
     const er = expectsReplyArgs(b.expects_reply);
     if (!er) return json(400, { error: "bad_expects_reply" });
-    // client_id（選填 UUID）：客戶端重試同一封信時沿用，後台據此去重；格式不對回 400，沒帶＝舊客戶端、行為不變
     const cid = parseClientId(b.client_id);
     if (!cid.ok) return json(400, { error: "bad_client_id" });
-    // 重複送來：回第一次那封的 id、照成功回；不再寄、不敲門鈴。附件走「補綁＋核對」（#1205）：第一次綁到一半斷線時由這次補上，仍缺的回報給客戶端
-    if (cid.id) {
-      const dup = await findSentByClientId(rpc, me.id, cid.id);
-      if (dup) {
-        console.info("send duplicate ignored", dup);
-        const dupIds = parseAttachmentIds(b.attachment_ids) ?? []; // 壞編號在重複路徑照舊不報錯、當沒附件
-        const r = sendReply(dup, await reconcileAttachments({ rpc }, me.id, dupIds, dup));
-        return json(r.status, r.body);
-      }
-    }
-    // 附件（選填 attachment_ids）：寄出前確認都是自己上傳、已確認、沒綁過的；寄出後綁到這封信，再敲門鈴（收信端一響就能看到附件）
+    const replay = async () => {
+      const dup = cid.id ? await findSentByClientId(rpc, me.id, cid.id) : null;
+      if (!dup) return null;
+      console.info("send duplicate ignored", dup);
+      return sendReply(dup, await reconcileAttachments({ rpc }, me.id, parseAttachmentIds(b.attachment_ids) ?? [], dup));
+    };
+    const seen = await replay();
+    if (seen) return json(seen.status, seen.body);
     const att = await prepareAttachments({ rpc }, me.id, b.attachment_ids);
-    if (!att.ok) return json(att.reply.status, att.reply.body);
-    // 本人簽章（選填）：ASN 視窗另帶登入憑證；驗過才傳使用者 id，資料庫再核對擁有關係。沒帶或驗不過＝照舊，不擋寄送
+    if (!att.ok) {
+      const late = await replay() ?? att.reply;
+      return json(late.status, late.body);
+    }
     const signed = await signedUserId(accountDeps.verifyJwt, req.headers.get(SIGN_HEADER));
-    // 以「人」寄出（#108）：新版 ASN 明說 as_person 且簽章有效，資料庫才把寄件視窗名換成人代號；沒說＝與以前完全一樣
     const { data, error } = await sendWithClientId(rpc, cid.id, {
       ...signedArgs(signed),
       ...personArgs(b.as_person, signed),

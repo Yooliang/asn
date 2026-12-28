@@ -168,6 +168,19 @@ fn 讀的人可以同時讀_寫的人要等讀完() {
 }
 
 #[test]
+fn 鎖放開就是放開_剛開出去的程式還拿著同一個檔也一樣() {
+    let d = desk();
+    let path = d.file("lock");
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    let held = super::file_lock::try_exclusive(&path).unwrap().unwrap();
+    let child = held.inherited();
+    assert!(super::file_lock::try_exclusive(&path).unwrap().is_none());
+    drop(held);
+    assert!(super::file_lock::try_exclusive(&path).unwrap().is_some());
+    drop(child);
+}
+
+#[test]
 fn 狀態檔壞掉_讀的人先停住_寫者重建_領走沒做完的還在() {
     let d = desk();
     let w = d.writer();

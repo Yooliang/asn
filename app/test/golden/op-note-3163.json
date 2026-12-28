@@ -30,6 +30,11 @@
     { "code": "fail_unseen", "op": "resume", "detail": "暫時讀不到這段對話有沒有開著，沒有開新夥伴（持續如此請到那台電腦檢查）" },
     { "code": "fail_pi_never_talked", "op": "resume", "detail": "這段對話還沒講過話，pi 沒有留下紀錄檔（pi 要等第一句話才會存檔），沒有東西可以接回；請開新的夥伴" }
   ],
+  "queued": [
+    { "code": "fail_model_not_found", "error": "not_found", "text": "：沒有成功：pi 找不到這個模型" },
+    { "code": "fail_model_no_key", "error": "no_api_key", "text": "：沒有成功：這個模型在這台電腦的 pi 沒有設定金鑰，不能用" },
+    { "code": "fail_model_ambiguous", "error": "ambiguous", "text": "：沒有成功：有好幾個提供者都有這個模型，請用「提供者/模型」指定" }
+  ],
   "ask": [
     { "kind": "allow_once", "label": "Yes", "code": "ask_allowed" },
     { "kind": "deny", "label": "No", "code": "ask_denied" },

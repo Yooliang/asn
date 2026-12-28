@@ -21,6 +21,7 @@ export function createProjectMenu({ vue: { computed, reactive, ref }, projects, 
   const place = (chat, id) => { const r = keep(moveToProject(projects.value, chat, id, Date.now(), gone())); if (!r.ok) fail(r.text) }
   const openDlg = d => Object.assign(dlg, { open: true, id: '', chat: '', name: '', count: 0, error: '', ...d })
   const closeBox = () => { dlg.open = false }
+  const openAdd = () => openDlg({ kind: 'add' })
   function pick(key) {
     const m = menu.value
     closeMenu()
@@ -34,8 +35,9 @@ export function createProjectMenu({ vue: { computed, reactive, ref }, projects, 
     const now = projects.value
     const r = keep(kind === 'add' ? addProject(now, name) : kind === 'rename' ? renameProject(now, id, name) : removeProject(now, id))
     if (!r.ok) { dlg.error = r.text; return }
+    if (kind === 'add' && !chat) { Object.assign(dlg, { kind: 'added', name: projectName(projects.value, r.id), error: '' }); return }
     closeBox()
     if (kind === 'add') place(chat, r.id)
   }
-  return { menu, dlg, items, openPick, openHead, closeMenu, closeBox, pick, submit }
+  return { menu, dlg, items, openPick, openHead, openAdd, closeMenu, closeBox, pick, submit }
 }
