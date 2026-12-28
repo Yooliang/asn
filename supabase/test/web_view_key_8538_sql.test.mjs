@@ -86,6 +86,18 @@ test('#8538 靜態：舊版門檻是第一個會認網頁來源的電腦版本 0
   for (const fn of ['public.asn_relay_term_view_start', 'public.asn_relay_term_view_pending']) assert.equal(body(mig, fn).match(/relay\.web_view_version_ok\(/g).length, 1, fn)
 })
 
+test('#8538 靜態：交公鑰先拿帳號鎖再查登入，跟網頁登入其他動作同一把鎖', () => {
+  const fn = 'public.asn_relay_web_key_publish'
+  const latest = files.filter(f => readMigration(f).toLowerCase().includes(`create or replace function ${fn}(`)).at(-1)
+  const lock = "perform pg_advisory_xact_lock(hashtext('web_touch:' || p_user::text));"
+  const fnBody = squash(body(readMigration(latest), fn))
+  const at = fnBody.indexOf(lock)
+  assert.ok(at > 0, '有拿帳號鎖')
+  assert.ok(at < fnBody.indexOf('from relay.web_sessions'), '拿鎖在查登入之前')
+  const touch = 'public.asn_relay_web_touch'
+  assert.ok(squash(body(readMigration(files.filter(f => readMigration(f).toLowerCase().includes(`create or replace function ${touch}(`)).at(-1)), touch)).includes(lock), '網頁登入用的是同一把')
+})
+
 const PGlite = await fastPGlite()
 const skip = PGlite ? false : '沒有安裝 @electric-sql/pglite'
 
@@ -284,6 +296,30 @@ test('#8538 鎖住的網頁交不了公鑰；輸入 PIN 打開後再交就可以
   assert.equal(await b.keyOf(mine), null)
   assert.equal((await b.one(`public.asn_relay_web_pin($1::uuid, $2::uuid, 'open', $3)`, [U1, S(1), PIN])).ok, true)
   assert.deepEqual(await b.publish(S(1), KEY('C')), { ok: true })
+})
+
+test('#8538 停用的網頁節點交不了公鑰，原本那把也不會被換掉', { skip }, async () => {
+  for (const status of ['revoked', 'left']) {
+    const b = await boot()
+    const node = await b.login(S(1))
+    assert.deepEqual(await b.publish(S(1), KEY('A')), { ok: true })
+    await b.set(`update relay.nodes set status = $2 where id = $1`, [node, status])
+    assert.deepEqual(await b.publish(S(1), KEY('C')), { error: 'forbidden' }, status)
+    assert.equal((await b.keyOf(node)).sign_pub, KEY('A'), status)
+    await b.db.close()
+  }
+})
+
+test('#8538 網頁登入失效時，已經結束的觀看保留原本的結束原因與時間，還在進行的才改成 web_ended', { skip }, async () => {
+  const b = await boot()
+  const node = await watching(b, S(1), H(1), KEY('A'), 10)
+  assert.deepEqual(await b.one(`public.asn_relay_term_view_stop('pc1', $1::uuid, 'target_ended')`, [V(10)]), { ok: true })
+  const done = async () => (await b.rows(`select status, end_reason, ended_at::text from relay.term_views where id = $1`, [V(10)]))[0]
+  const before = await done()
+  assert.deepEqual([before.status, before.end_reason], ['ended', 'target_ended'])
+  await b.one(`public.asn_relay_web_logout_one($1::uuid, $2)`, [U1, node])
+  assert.deepEqual(await done(), before, '已經結束的那筆不動')
+  assert.ok(endedByWeb((await b.views(node)).filter(v => v.id === V(11))), '還在打字的那筆改成 web_ended')
 })
 
 test('#8538 驗收三：別人的網頁登入、已登出、節點已撤銷、不是網頁節點、格式不對都交不了，也不會寫進任何一列', { skip }, async () => {
