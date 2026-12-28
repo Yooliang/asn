@@ -61,14 +61,15 @@ export function createLiffApp({ hostCall, nav, login = null, reactive = x => x, 
     }
   }
   const base = createGroupApi(call)
-  const inviteCall = fn => async code => {
+  const inviteCall = (fn, shut) => async code => {
     const mine = opening
     try { return await fn(code) } catch (e) {
-      if (deadInvite(e) && mine === opening) gone()
+      const why = shut.find(k => groupErrorText(k) === groupErrorText(e))
+      if ((why || deadInvite(e)) && mine === opening) gone(why)
       throw e
     }
   }
-  const api = { ...base, invitePreview: inviteCall(base.invitePreview), inviteAccept: inviteCall(base.inviteAccept) }
+  const api = { ...base, invitePreview: inviteCall(base.invitePreview, ['room_closed', 'member_limit']), inviteAccept: inviteCall(base.inviteAccept, ['room_closed']) }
   const showUnusable = (text, { back = false, retry = false } = {}) => {
     if (!back) stuck = true
     state.page = 'unusable'
@@ -315,7 +316,7 @@ export function createLiffApp({ hostCall, nav, login = null, reactive = x => x, 
       const p = await login.invitePreview(route.id)
       if (stuck || mine !== opening) return state.page
       if (!p.ok || !p.valid) {
-        gone(p.ok ? '' : p.reason)
+        gone(p.reason)
         return state.page
       }
       state.consent.lead = consentLead(p)
