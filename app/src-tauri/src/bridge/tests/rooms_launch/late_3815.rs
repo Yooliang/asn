@@ -78,13 +78,14 @@ async fn _3815_放棄等待後才按確認_沒說過話_補送第一句話一次
     assert_eq!(r.last().unwrap()["status"], "unconfirmed");
     assert_eq!(r.last().unwrap()["detail"], json!("已停止等待，視窗仍開著；第一句話還沒送出，按確認、視窗開好後會自動補送"));
     assert!(drain(&mut p.rx).is_empty(), "還沒開好不送第一句話");
-    assert!(!p.l.busy(), "放棄等待後不再佔著同名開窗");
+    wait_until(|| !p.l.busy()).await;
     *p.env.late.lock().unwrap() = Some(false);
     tokio::time::sleep(std::time::Duration::from_millis(800)).await;
     wait_until(|| results(&p.h).last().unwrap()["status"] == "ok").await;
     let r = results(&p.h);
     assert_eq!(r.last().unwrap()["status"], "ok", "{r:?}");
     assert_eq!(r.last().unwrap()["detail"], json!("T-晚1 已開啟；晚按確認後開好了，第一句話已經補送"));
+    wait_until(|| !p.rx.is_empty()).await;
     let sent = drain(&mut p.rx);
     assert_eq!(sent.len(), 1, "第一句話只送一次");
     assert_eq!(sent[0].first_message.as_deref(), Some("幫我看一下"));
@@ -127,6 +128,7 @@ async fn _3815_晚按確認前已在視窗裡說過話_不再送第一句話() {
     wait_until(|| results(&p.h).last().unwrap()["status"] == "ok").await;
     let r = results(&p.h);
     assert_eq!(r.last().unwrap()["detail"], json!("T-晚2 已開啟；晚按確認後開好了；你已經在視窗裡說過話，第一句話就不再送"));
+    wait_until(|| !p.rx.is_empty()).await;
     let sent = drain(&mut p.rx);
     assert_eq!(sent.len(), 1);
     assert_eq!(sent[0].first_message, None, "說過話就不補送");
@@ -137,9 +139,9 @@ async fn _3815_一直沒按確認_不回_ok_也不送第一句話() {
     let mut p = lharness(true).await;
     launch(&mut p, "T-晚3", json!({"partner_id": PID, "first_message": "幫我看一下"})).await;
     tokio::time::sleep(std::time::Duration::from_millis(900)).await;
+    wait_until(|| p.env.asked.lock().unwrap().len() >= 2).await;
     assert!(results(&p.h).iter().all(|x| x["status"] == "unconfirmed"));
     assert!(drain(&mut p.rx).is_empty());
-    assert!(p.env.asked.lock().unwrap().len() >= 2, "放棄等待後還在盯");
 }
 
 #[tokio::test]
