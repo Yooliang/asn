@@ -43,3 +43,10 @@ test('#8607 無視窗橋也跑各家額度的讀取迴圈，跟電腦版同一�
   assert.match(body, new RegExp(`tokio::join!\\([^\\n]*\\b${readers[1]}\\b`), '建了要真的跑')
   assert.match(code(read('lib/setup.rs')), /quota_readers::run_loop\(/)
 })
+
+test('#8607 登入失效的記錄與馬上重報不分有沒有畫面', () => {
+  const guiOnly = /#\[cfg\([^\n]*"gui"[^\n]*\]\s*(?:if [^\n]*\s*)?crate::login_watch::/
+  for (const f of ['bridge/core/quota.rs', 'bridge/core/tick_ops.rs']) assert.doesNotMatch(code(read(f)), guiOnly, f)
+  assert.match(fnBody(code(read('bridge/core/quota.rs')).replace(/^ {4}/gm, ''), 'fn default_wake_report('), /cfg!\(not\(test\)\)\.then\([^\n]*claude_login::wake_report\)/)
+  assert.doesNotMatch(read('lib.rs'), /login_watch\.rs"\] #\[cfg\(feature = "gui"\)\]/)
+})
