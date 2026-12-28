@@ -8,6 +8,7 @@ import { noteHeld, type RankInput, type RoomRank } from "./wake_rank.ts";
 import { isReservedSender } from "./reserved_sender.ts";
 import { PARTNER_ID_RE, PARTNER_NAME_MAX } from "./partner_name.ts";
 import { ROOM_ID_RE, UUID_RE } from "./id_format.ts";
+import { parseClientId } from "./send_client_id.ts";
 import { storableText } from "./storable_text.ts";
 import { ASK_CARDS_DEFAULT, EXEC_CARDS_DEFAULT, withCardDefaults } from "./card_quota.ts";
 import type { LinkRef } from "./link_push.ts";
@@ -246,6 +247,10 @@ function settle(fn: string, { data, error }: { data: Json; error: unknown }): { 
   if (data?.error) return err(statusOfError(data.error), data.error, data.version !== undefined ? { version: data.version } : {});
   return { data };
 }
+async function callKeyed(deps: RoomDeps, fn: string, args: Record<string, unknown>, clientId: string | null): Promise<{ data: Json } | Reply> {
+  const keyed = clientId ? await deps.rpc(fn, { ...args, p_client_id: clientId }) : null;
+  return keyed && !rpcMissing(keyed.error) ? settle(fn, keyed) : await call(deps, fn, args);
+}
 const isReply = (r: { data: Json } | Reply): r is Reply => "status" in r;
 
 const shownNames = (members: RoomMember[], pick: (key: string) => boolean) =>
@@ -358,17 +363,20 @@ export async function handleNodeRoomAction(deps: RoomDeps, me: { id: string }, a
   const room = typeof params.room === "string" ? params.room : "";
   if (action !== "room_list" && action !== "room_confirm_status" && !ROOM_ID_RE.test(room)) return err(400, "bad_request");
 
-  // 危險操作確認（規格 2.5.1）：AI 發請求、查放行。一定要指定是哪個視窗（as_agent）
   if (action === "room_confirm_request") {
     if (!agent) return err(400, "bad_agent");
     const kind = typeof params.kind === "string" ? params.kind : "";
     const summary = requestSummary(params.summary);
     if (!(CONFIRM_KINDS as readonly string[]).includes(kind)) return err(400, "bad_kind");
     if (summary === null) return err(400, "bad_request");
-    const r = await call(deps, "asn_relay_group_confirm_request", { p_node: me.id, p_agent: agent, p_room: room, p_kind: kind, p_summary: summary });
+    const cid = parseClientId(params.client_id);
+    if (!cid.ok) return err(400, "bad_client_id");
+    const r = await callKeyed(deps, "asn_relay_group_confirm_request", { p_node: me.id, p_agent: agent, p_room: room, p_kind: kind, p_summary: summary }, cid.id);
     if (isReply(r)) return r;
-    await Promise.all((r.data.bell_topics ?? []).map((t: string) => deps.ring(t)));
-    deps.afterPost?.(room, replySeq(r.data.seq));
+    if (r.data.duplicate !== true) {
+      await Promise.all((r.data.bell_topics ?? []).map((t: string) => deps.ring(t)));
+      deps.afterPost?.(room, replySeq(r.data.seq));
+    }
     return { status: 200, body: { id: r.data.id, short: r.data.short, seq: r.data.seq, status: r.data.status } };
   }
   if (action === "room_card_use") {
@@ -390,9 +398,14 @@ export async function handleNodeRoomAction(deps: RoomDeps, me: { id: string }, a
     const summary = requestSummary(params.summary);
     const seq = typeof params.seq === "string" && /^[0-9]{1,15}$/.test(params.seq) ? Number(params.seq) : params.seq;
     if (typeof seq !== "number" || !Number.isSafeInteger(seq) || seq < 1 || summary === null) return err(400, "bad_request");
-    const r = await call(deps, "asn_relay_room_card_request", {
+    const res = await deps.rpc("asn_relay_room_card_request", {
       p_node: me.id, p_partner_id: partner, p_room: room, p_seq: seq, p_summary: summary, p_exec_default: EXEC_CARDS_DEFAULT,
     });
+    if (params.again === true && !res.error && res.data?.error === "already_requested" && typeof res.data.short === "string") {
+      const { id, short, status, seq: at, summary: asked } = res.data;
+      return { status: 200, body: { id, short, status, seq: at, summary: asked, repeat: true } };
+    }
+    const r = settle("asn_relay_room_card_request", res);
     if (isReply(r)) return r;
     if (r.data.free === true) return { status: 200, body: { free: true } };
     await Promise.all((r.data.bell_topics ?? []).map((t: string) => deps.ring(t)));
@@ -403,7 +416,9 @@ export async function handleNodeRoomAction(deps: RoomDeps, me: { id: string }, a
     if (!agent) return err(400, "bad_agent");
     const id = typeof params.id === "string" ? params.id : "";
     if (!UUID_RE.test(id)) return err(400, "bad_request");
-    const r = await call(deps, "asn_relay_group_confirm_status", { p_node: me.id, p_agent: agent, p_id: id, p_consume: params.consume !== "0" && params.consume !== false });
+    const cid = parseClientId(params.client_id);
+    if (!cid.ok) return err(400, "bad_client_id");
+    const r = await callKeyed(deps, "asn_relay_group_confirm_status", { p_node: me.id, p_agent: agent, p_id: id, p_consume: params.consume !== "0" && params.consume !== false }, cid.id);
     return isReply(r) ? r : { status: 200, body: r.data };
   }
 

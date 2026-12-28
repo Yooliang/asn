@@ -276,6 +276,12 @@ pub fn backend(e: String) -> Fail {
     }
 }
 
+pub fn backend_and(e: String, more: &str) -> Fail {
+    let mut f = backend(e);
+    f.msg = format!("{}\n{more}", f.msg);
+    f
+}
+
 pub fn explain(e: String) -> String {
     let words = match (http_status(&e), e.rsplit(' ').next().unwrap_or("")) {
         (_, "unknown_to_node") => "找不到這台設備，或它不是你帳號底下的設備，信沒有寄出。完整位址用 asn who 查",
