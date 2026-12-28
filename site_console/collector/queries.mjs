@@ -93,7 +93,7 @@ export const LABEL = '可合併';
 
 export const OVERVIEW = `query{${IN_REPO}{
   pullRequests(states:OPEN,first:60,orderBy:{field:CREATED_AT,direction:DESC}){nodes{
-    number title isDraft headRefOid headRefName mergeable
+    number title isDraft headRefOid headRefName mergeable baseRefName baseRef{associatedPullRequests(states:OPEN,first:1){nodes{number}}}
     comments(last:60){nodes{${SAID}}} commits(last:1){nodes{commit{${ROLLUP}}}}}}
   labeled:pullRequests(states:OPEN,first:100,labels:["${LABEL}"],orderBy:{field:CREATED_AT,direction:ASC}){nodes{number}}
   labeledNew:pullRequests(states:OPEN,first:100,labels:["${LABEL}"],orderBy:{field:CREATED_AT,direction:DESC}){nodes{number}}
