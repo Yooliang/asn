@@ -22,7 +22,8 @@ test('#8528 登入好了、設定這台電腦時斷線：留在再試一次，�
   press('用 Google 登入')
   await waitFor(shows(CUT), { what: '說連不上' })
   assert.ok(shows('已經登入了，只差把這台電腦設定好')())
-  assert.deepEqual(buttons(), ['再試一次', '用別的帳號登入'])
+  press('用別的帳號登入')
+  await waitFor(() => asked(/^auth_logout$/).length === 1, { what: '登出，換帳號登入' })
   const seen = asked(/^auth_status$/).length
   press('再試一次'); press('再試一次')
   await waitFor(() => asked(/^auth_status$/).length > seen && shows(CUT)(), { what: '再斷一次還在原地' })
