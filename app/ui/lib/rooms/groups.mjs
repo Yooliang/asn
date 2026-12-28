@@ -114,6 +114,7 @@ const ERR = {
   invite_used: '這個邀請已經被使用過了。',
   invite_expired: '這個邀請已過期（只有 24 小時），請邀請人再產生一個。',
   invite_revoked: '這個邀請已被撤銷。',
+  room_closed: t('err.room_closed'),
   own_invite: '不能接受自己發出的邀請。',
   already_member: '你已經在這個群組裡了。',
   no_account: '請先登入 ASN 並建立帳號。',

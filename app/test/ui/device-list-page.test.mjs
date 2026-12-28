@@ -257,7 +257,7 @@ test('電腦版設備列也標「雲端」（和手機同一個 deviceKindLabel�
 test('樞紐：永久移除／恢復寫入 deviceRemoved（本機不可）、活過來自動解除、三處列表都帶 removed', () => {
   const hub = jsSource('ui/pages/list/list.js')
   assert.match(hub, /devPrefs\.deviceRemoved = removeDevice\(devPrefs\.deviceRemoved, String\(value \?\? ''\), \{ selfNode: info\.node \}\)/)
-  assert.match(hub, /pruneRemoved\(devPrefs\.deviceRemoved, friends\.value/)
+  assert.match(hub, /createRemovedCheck\(\{\n  prefs: devPrefs,[^\n]*\n  stillOff: keys => pruneRemoved\(keys, friends\.value/)
   assert.match(hub, /pageTabs\([^\n]*removed: devPrefs\.deviceRemoved/)
   assert.match(hub, /removed: devPrefs\.deviceRemoved, selfNode: info\.node, asn:/)
   assert.match(hub, /devices: visibleRows\(deviceTree\.value\)/, '設定分類摘要不算被移除的')

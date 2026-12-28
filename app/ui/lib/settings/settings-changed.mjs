@@ -6,6 +6,18 @@ export function rememberSaved(store, values) {
   stores.set(store, new Map(Object.entries(values ?? {}).map(([k, v]) => [k, textOf(v)])))
 }
 
+export function lastSaved(store, key, start) {
+  const known = stores.get(store)
+  if (!known?.has(key)) return start
+  const text = known.get(key)
+  return text === UNKNOWN || text === undefined ? null : JSON.parse(text)
+}
+
+export function noteSaved(store, fields) {
+  const known = stores.get(store)
+  if (known) for (const [k, v] of Object.entries(fields)) known.set(k, textOf(v))
+}
+
 export function takeChanged(store, fields) {
   const known = stores.get(store)
   if (!known) return fields
