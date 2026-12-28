@@ -71,8 +71,7 @@ export async function handleWebPinAction(rpc: Rpc, action: string, who: { userId
   const forgot = field(body, "forgot") === true;
   if (forgot && old) return fail("bad_request");
   if (weakPin(pin)) return fail("pin_weak");
-  if (forgot) return await run(rpc, "asn_relay_web_pin", { ...base, p_op: "forgot", p_hash: await pinHash(who.userId, pin) });
-  const args = { ...base, p_op: "set", p_hash: await pinHash(who.userId, pin), p_old: old ? await pinHash(who.userId, old) : null };
+  const args = { ...base, p_hash: await pinHash(who.userId, pin), ...(forgot ? { p_op: "forgot" } : { p_op: "set", p_old: old ? await pinHash(who.userId, old) : null }) };
   const key = parseClientId(field(body, "client_id"));
   return await run(rpc, "asn_relay_web_pin", { ...args, ...(key.ok && key.id ? { p_key: key.id } : {}) }, args);
 }

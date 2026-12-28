@@ -147,5 +147,6 @@
   "web.invite_save_failed": "Couldn't keep the invite from the link in tab storage: {why}",
   "web.pair_body": "This two-person chat request",
   "web.pair_unknown_action": "Unknown two-person chat action",
+  "web.pin_exists": "This account already has a PIN. If the connection dropped while you were setting it, enter the PIN you just chose.",
   "web.too_old": "This device's system is too old to open ASN. Please update it and try again. iPhone and iPad need iOS 15.4 or later."
 }
