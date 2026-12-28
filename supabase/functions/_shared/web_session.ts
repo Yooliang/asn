@@ -247,6 +247,7 @@ export interface WebDeps {
   origins: readonly string[];
   pin?: boolean;
   dropLinks?: (tenant: string, nodes: string[]) => Promise<unknown>;
+  knockViews?: (topics: string[]) => Promise<unknown>;
 }
 
 export interface WebMe {
@@ -316,11 +317,16 @@ function parseNotice(v: unknown): WebNotice | null {
   return { notify: typeof o.notify === "string" ? o.notify : "failed", bell_topics: textsOf(o.bell_topics), mail_id: typeof o.mail_id === "string" ? o.mail_id : null };
 }
 
-function parseEnded(v: unknown): { tenant: string; nodes: string[] } | null {
+function parseEnded(v: unknown): { tenant: string; nodes: string[]; viewTopics: string[] } | null {
   const o = asRecord(v);
   const nodes = textsOf(o?.nodes);
-  return typeof o?.tenant === "string" && nodes.length > 0 ? { tenant: o.tenant, nodes } : null;
+  return typeof o?.tenant === "string" && nodes.length > 0 ? { tenant: o.tenant, nodes, viewTopics: textsOf(o.view_topics) } : null;
 }
+
+const viewTopicsOf = (d: Record<string, unknown>): { viewTopics?: string[] } => {
+  const t = textsOf(d.view_topics);
+  return t.length > 0 ? { viewTopics: t } : {};
+};
 
 export async function announceWebLogin(
   deps: { ring: (topic: string) => Promise<void>; push: PushDeps; background: (p: Promise<unknown>) => void },
@@ -363,6 +369,7 @@ export async function gateWebRequest(deps: WebDeps, r: WebRequestInfo): Promise<
   if (!d) return reply(500, "internal");
   const ended = parseEnded(d.ended);
   if (ended) await deps.dropLinks?.(ended.tenant, ended.nodes);
+  if (ended && ended.viewTopics.length > 0) await deps.knockViews?.(ended.viewTopics);
   switch (d.error) {
     case undefined: break;
     case "signed_out": case "forbidden": case "bad_request": return reply(401, "unauthorized");
@@ -415,7 +422,7 @@ export async function webCredentialCheck(
 const NOT_WEB_TTL_MS = 60_000;
 const sessionKindCache = new Map<string, number>();
 
-type ActionReply = Reply & { bellTopics: string[]; notice?: WebNotice };
+type ActionReply = Reply & { bellTopics: string[]; notice?: WebNotice; viewTopics?: string[] };
 
 const LOGOUT_ERRORS: Record<string, { status: number; message: string }> = {
   not_found: { status: 404, message: "找不到這筆網頁登入，請重新整理登入清單再試。" },
@@ -441,7 +448,7 @@ const dropAllOf = (d: Record<string, unknown>): DropLink => {
 };
 
 const logoutReply = (d: Record<string, unknown>, dropLink: DropLink): ActionReply =>
-  ({ status: 200, body: { ok: true, count: typeof d.count === "number" ? d.count : 0 }, bellTopics: topicsOf(d), dropLink });
+  ({ status: 200, body: { ok: true, count: typeof d.count === "number" ? d.count : 0 }, bellTopics: topicsOf(d), dropLink, ...viewTopicsOf(d) });
 
 const nodeOfBody = (b: unknown): string | null => {
   const n = asRecord(b)?.node;

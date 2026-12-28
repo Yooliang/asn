@@ -64,7 +64,7 @@ import {
   nowPlaying, saveHealth, savedMe, showNowPlaying, skin, tabTitleBase, uiScale
 } from './startup-prefs.mjs'
 import {
-  avatars, beingViewed, core, currentSession, dims, enterChatPane, friends, groupApi, hub, loadOlder, logs, mineViewApi, noticeD, openedRooms, pane, pendingRows,
+  askQuiet, avatars, beingViewed, core, currentSession, dims, enterChatPane, friends, groupApi, hub, loadOlder, logs, mineViewApi, noticeD, openedRooms, pane, pendingRows,
   pushLog, unsent, refreshRooms, roomBells, roomFriends, sess, sizes, sync, ui, win, narrowBack, narrowColumn, narrowFourth, narrowFourthSt, narrowSetSt, modeHere, narrowHangUpOnBack, narrowSheetNav, setChatBack,
   heldForKey, readActive, readIfWatched, readNow, rosterShown
 } from './core-roster.mjs'
@@ -380,6 +380,7 @@ core.hub.on('asn:cmd', async c => {
   else if (c.op === 'room-retry') { if (isRoomChat(c.id)) await retryRoom(c.id) }
   else if (c.op === 'nudge') { if (!isRoomChat(c.id)) await core.nudge(c.id) }
   else if (c.op === 'bar-record') addBarRecord({ friendId: c.id, text: c.text, rid: c.rid, look: c.look })
+  else if (c.op === 'ask-quiet') { if (c.on === true) askQuiet.start(c.id, c.ask); else askQuiet.end(c.id) }
   else if (c.op === 'op-going') { opShare.hear(c.going); sync() }
   else if (c.op === 'forget') { core.forgetFriend({ id: c.id }); unsent.clear(c.id) }
   else if (c.op === 'attach') { const sent = leftFiles.arrived(c.id, c.left); await sendAttachTo(c.id, c.photo, c.caption, r => { if (c.token) emit('asn:attach-done', { id: c.id, token: c.token, ...r }) }); void sent() }

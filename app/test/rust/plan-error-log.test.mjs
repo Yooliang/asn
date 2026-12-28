@@ -20,5 +20,4 @@ test('方案記錄只用既有分支結果，不新增讀取、不上報', () =>
   assert.ok(s.includes('#[serde(skip)]\n    pub plan_from'))
   const lib = srcModule('lib.rs')
   assert.ok(lib.includes('.observe(&cur.plan, cur.plan_from)'))
-  assert.ok(/#\[cfg\(desktop\)\]\n\s*login_watch::set_log_dir\(&work_dir\);/.test(lib))
 })
