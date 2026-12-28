@@ -116,7 +116,7 @@ test('#8682 沒有擠掉人就不多寫：點 7 位加回覆、回覆的就在 8
   const names = await crowd(w)
   const done = await say(w, pc, '我做完了', { from_agent: 'q01' })
   const mine = await say(w, phone, '大家早')
-  const sys = Number((await w.db.query(`select relay.group_system_msg($1, '~system', '有人加入') s`, [w.room])).rows[0].s)
+  const sys = Number((await w.db.query(`select relay.group_system_msg($1, $2, '有人加入') s`, [w.room, `${PC}~q09`])).rows[0].s)
   for (const [list, reply_to] of [[names.slice(1, 8), done.seq], [names.slice(0, 8), done.seq], [names.slice(0, 8), mine.seq], [names.slice(0, 8), sys]]) {
     const r = await say(w, phone, at(list), { reply_to })
     assert.equal('over_limit' in r, false)
@@ -153,6 +153,9 @@ test('#8682 真人發言也不把別人的未讀變已讀；系統訊息不擋�
   const other = await say(w, guest, '我會晚到')
   await say(w, phone, '好')
   assert.deepEqual([await readAt(w, ME), await unreadOf(w, phone, ME)], [other.seq - 1, 1])
+  await w.ok('room_read', get(phone, { room: w.room, since: String(other.seq - 1), limit: '1', mark: '1' }))
+  const last = await say(w, phone, '那開始吧')
+  assert.equal(await readAt(w, ME), last.seq, '中間只剩自己的發言，照樣往前')
 })
 
 test('#8682 電腦版的 AI 從來不回報已讀：發言照舊推到自己那一則；換到別台也一樣', { skip }, async () => {
@@ -160,7 +163,10 @@ test('#8682 電腦版的 AI 從來不回報已讀：發言照舊推到自己那�
   await seen(w, w.asked)
   const own = await say(w, pc, '看好了', { from_agent: 'p01' })
   assert.equal(await readAt(w, AI), own.seq, '帶位置讀不算標已讀')
-  await markRead(w)
+  assert.deepEqual((await markRead(w)).messages, [])
+  const ask = await say(w, guest, '@p01 又來一件')
+  await say(w, pc, '等等', { from_agent: 'p01' })
+  assert.equal(await readAt(w, AI), ask.seq - 1, '標過已讀的電腦，那次沒有新訊息也算標過')
   await w.db.query(`update relay.room_members set read_by_node = 'old1a1' where room_id = $1 and member = $2`, [w.room, AI])
   await say(w, guest, '@p01 再一件')
   const moved = await say(w, pc, '做好了', { from_agent: 'p01' })
