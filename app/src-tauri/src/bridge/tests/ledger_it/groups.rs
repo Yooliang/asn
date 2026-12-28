@@ -1,4 +1,5 @@
 use super::*;
+use crate::bridge::rooms::room_uuid;
 
 async fn with_groups(on: bool) -> H {
     let h = harness(&TWO).await;
@@ -37,11 +38,12 @@ async fn _5162_群組兩位成員一次讀回來_前文從本機拿_只回報已
 }
 
 #[tokio::test]
-async fn _5162_群組重開_關回去_再打開_都不重播() {
+async fn _5162_群組做完了_重開_關回去_再打開_都不重播() {
     let mut h = with_groups(true).await;
     h.group(group(6, &BOTH, &[(5, "T-乙")]));
     h.core.pull("startup", T0 + 1).await;
     assert_eq!(h.said().len(), 1);
+    worker_ok(&mut h.core, &room_uuid(GROUP, 5, "T~T-乙"), T0 + 2).await;
     let mut h = h.reopened(T0 + 60_000).await;
     h.core.pull("startup", T0 + 60_000).await;
     assert!(h.said().is_empty());
@@ -51,6 +53,7 @@ async fn _5162_群組重開_關回去_再打開_都不重播() {
     h.group(group(8, &BOTH, &[(5, "T-乙"), (7, "T-乙")]));
     h.core.pull("poll", T0 + 60_002).await;
     assert_eq!(h.said().len(), 1);
+    worker_ok(&mut h.core, &room_uuid(GROUP, 7, "T~T-乙"), T0 + 60_003).await;
     h.fr.st.lock().unwrap().dm.on = true;
     std::fs::remove_file(h.work.path().join("pending.json")).unwrap();
     let mut h = h.reopened(T0 + 70_000).await;
@@ -77,7 +80,7 @@ async fn _5162_群組一輪只交一則_前一則沒交完就先不推過去() {
     h.group(group(6, &["T~T-乙"], &[(4, "T-乙"), (6, "T-乙")]));
     h.core.pull("startup", T0 + 1).await;
     assert_eq!(h.said().len(), 1);
-    let first = super::super::super::rooms::room_uuid(GROUP, 4, "T~T-乙");
+    let first = room_uuid(GROUP, 4, "T~T-乙");
     worker_ok(&mut h.core, &first, T0 + 2).await;
     h.core.pull_rooms(T0 + 3).await;
     assert_eq!(h.said().len(), 2);
@@ -93,4 +96,23 @@ async fn _5162_被移出群組就停收_不留領到一半的() {
     h.core.pull("poll", T0 + 2).await;
     let state: Value = serde_json::from_str(&std::fs::read_to_string(h.ledger().join("rooms").join(format!("{GROUP}.state.json"))).unwrap()).unwrap();
     assert!(state["seats"].as_object().unwrap().values().all(|s| s["left_at_seq"].is_u64()), "{state}");
+}
+
+#[tokio::test]
+async fn _5162_群組交了還沒回報就重開_再交一次_走帳本和舊路一樣() {
+    for on in [false, true] {
+        let mut h = with_groups(on).await;
+        h.group(group(6, &BOTH, &[(5, "T-乙")]));
+        h.core.pull("startup", T0 + 1).await;
+        let first = h.texts();
+        let mut h = h.reopened(T0 + 60_000).await;
+        h.core.pull("startup", T0 + 60_000).await;
+        h.core.pull("poll", T0 + 60_001).await;
+        assert_eq!(h.texts().len(), 1, "帳本 {on}");
+        assert_eq!(first.len(), 1);
+        worker_ok(&mut h.core, &room_uuid(GROUP, 5, "T~T-乙"), T0 + 60_002).await;
+        let mut h = h.reopened(T0 + 120_000).await;
+        h.core.pull("startup", T0 + 120_000).await;
+        assert!(h.said().is_empty(), "帳本 {on}");
+    }
 }
