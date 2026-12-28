@@ -3,7 +3,7 @@ use crate::ledger_cloud::{ledger_accept, ledger_boot, ledger_report, ledger_repo
 use crate::ledger_desk::{ledger_mark, ledger_read};
 use crate::ledger_files::{Ledger, Writer};
 use crate::ledger_hand::{ledger_keep, ledger_take, ledger_waiting, BRIDGE as BY};
-use crate::ledger_pace::{REFUSED_MS, REFUSED_TIMES, RENEW_MS, SWEEP_MS, TRIM_MS};
+use crate::ledger_pace::{RENEW_MS, SWEEP_MS, TRIM_MS};
 use crate::ledger_upkeep::{ledger_purge, ledger_sweep, ledger_trim, ledger_wipe};
 
 const PAGE: u64 = 100;
@@ -50,7 +50,7 @@ pub(super) struct LedgerMail {
     seats: crate::key_tables::RoomIdTable<Vec<Seat>>,
     sweep_at: u64,
     trim_at: u64,
-    refused: Option<(u64, u32)>,
+    wiped: bool,
     owed: crate::key_tables::RoomIdTable<()>,
     more_coming: bool,
 }
@@ -59,7 +59,7 @@ impl LedgerMail {
     pub(super) fn new(home: &std::path::Path) -> LedgerMail {
         let ledger = Ledger::at(home);
         let used = ledger.root.join("rooms").exists();
-        LedgerMail { ledger, writer: None, on: false, used, told_busy: false, rooms: HashMap::new(), slips: HashMap::new(), windows: HashMap::new(), seats: HashMap::new(), sweep_at: 0, trim_at: 0, refused: None, owed: HashMap::new(), more_coming: false }
+        LedgerMail { ledger, writer: None, on: false, used, told_busy: false, rooms: HashMap::new(), slips: HashMap::new(), windows: HashMap::new(), seats: HashMap::new(), sweep_at: 0, trim_at: 0, wiped: false, owed: HashMap::new(), more_coming: false }
     }
 
     fn off(&mut self) {
@@ -656,16 +656,11 @@ impl Core {
     }
 
     pub(super) async fn ledger_answered(&mut self, inbox: &Result<(), String>) {
-        let refused = inbox.as_ref().err().is_some_and(|e| e.contains(crate::key_bind::UNAUTHORIZED_MARK) && e.contains("unauthorized"));
-        if inbox.is_ok() || !self.ledger_expected() {
-            self.ledger.refused = None;
-        }
-        if !refused || !self.ledger_expected() {
+        let Err(why) = inbox else {
+            self.ledger.wiped = false;
             return;
-        }
-        let (since, times) = self.ledger.refused.map_or((self.now, 1), |(t, n)| (t, n + 1));
-        self.ledger.refused = Some((since, times));
-        if times < REFUSED_TIMES || self.now.saturating_sub(since) < REFUSED_MS {
+        };
+        if self.ledger.wiped || !crate::relay::key_revoked(why) || !self.ledger.ledger.root.join("rooms").exists() {
             return;
         }
         let (held, home) = (self.ledger.writer.clone(), self.ledger.ledger.clone());
@@ -675,11 +670,11 @@ impl Core {
         })
         .await
         .unwrap_or_else(|e| json!({ "error": e.to_string() }));
-        self.log.line(&format!("ledger: this device was removed (refused {times} times since {since}), its letters were cleared: {wiped}"));
+        self.log.line(&format!("ledger: this device was removed ({why}), its letters were cleared: {wiped}"));
         if failed(&wiped).is_none() {
             self.ledger.off();
             self.ledger.used = false;
-            self.ledger.refused = None;
+            self.ledger.wiped = true;
         }
     }
 }
