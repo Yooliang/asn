@@ -19,6 +19,7 @@ export const CATALOG = {
   "chat.room_full": { "zh-Hant": "這個群組的人數已經滿了，請邀請你的人先空出位子，再試一次。", "en": "This group is full. Ask the person who invited you to free up a place, then try again." },
   "common.cancel": { "zh-Hant": "取消", "en": "Cancel" },
   "common.progress_unknown": { "zh-Hant": "暫時查不到進度", "en": "Can't check progress right now" },
+  "device.code_joined_elsewhere": { "zh-Hant": "「{name}」剛才已經用這組設備碼加入了，只是沒有配對到這個帳號。要配對到這裡，請雲端代理重新給你一組設備碼。", "en": "“{name}” has already joined with this code, but it was not paired with this account. To pair it here, ask the cloud agent for a new code." },
   "device.this_browser": { "zh-Hant": "這個瀏覽器", "en": "this browser" },
   "device.this_computer": { "zh-Hant": "這台電腦", "en": "this computer" },
   "device.this_phone": { "zh-Hant": "這支手機", "en": "this phone" },

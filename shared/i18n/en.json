@@ -19,6 +19,7 @@
   "chat.room_full": "This group is full. Ask the person who invited you to free up a place, then try again.",
   "common.cancel": "Cancel",
   "common.progress_unknown": "Can't check progress right now",
+  "device.code_joined_elsewhere": "“{name}” has already joined with this code, but it was not paired with this account. To pair it here, ask the cloud agent for a new code.",
   "device.this_browser": "this browser",
   "device.this_computer": "this computer",
   "device.this_phone": "this phone",
