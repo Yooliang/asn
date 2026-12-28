@@ -163,7 +163,6 @@ export function usePaneTalk({
     const onRefUp = () => { clearTimeout(pressTimer); pressAt = null }
     const onRefMenu = ev => { if (refOf(ev?.target)) ev.preventDefault() }
     const onRefKey = ev => { const r = refOf(ev?.target); if (r) { ev.preventDefault(); openRef(r) } }
-    watch(() => props.friend?.id, () => { replying.value = null })
     const spkOf = m => props.friend?.spk?.[m.fk] ?? null
     const spkOff = m => spkOf(m)?.off === true
     const spkVendorKey = m => String(spkOf(m)?.vendor ?? '') || 'other'
