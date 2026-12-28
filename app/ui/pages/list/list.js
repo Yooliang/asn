@@ -235,7 +235,7 @@ import { AsnLaunchNotice, AsnModelDlg } from '../../parts/launch-dialogs.mjs'
 import { PROJECT_MOVE_LABEL, addProjectParts, closeProjectDlg, closeProjectMenu, isProjectChat, pickProjectMenu, projectDlg, projectMenu, projectMenuItems, submitProjectDlg } from './project-menu.mjs'
 import { LAUNCH_ACTION_TEXT } from '../../lib/launch/launch-stage.mjs'
 
-const phonePush = caps.push && !info.shot ? createPhonePush({ native: phoneShell?.push ?? null, prefs: phonePrefs, state: reactive({ value: 'unavailable' }), save: savePhonePrefs }) : null
+const phonePush = caps.push && !info.shot ? createPhonePush({ node: info.node, native: phoneShell?.push ?? null, prefs: phonePrefs, state: reactive({ value: 'unavailable' }), save: savePhonePrefs }) : null
 const phonePlay = createPhonePlay({ storeUpdate: caps.storeUpdate, rel: releases, version: () => info.version, open: url => linkApi.openLink(url), computed })
 const playNew = () => phonePlay.view.value?.kind === 'new'
 const phoneVibrate = caps.vibrate && !info.shot ? createPhoneVibrate({ caps, prefs: phonePrefs, save: savePhonePrefs, bridge: phoneShell }) : null
