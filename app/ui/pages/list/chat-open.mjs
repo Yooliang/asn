@@ -62,7 +62,7 @@ import {
   nowPlaying, saveHealth, savedMe, showNowPlaying, skin, tabTitleBase, uiScale
 } from './startup-prefs.mjs'
 import {
-  avatars, beingViewed, core, currentSession, dims, enterChatPane, friends, groupApi, hub, loadOlder, logs, mineViewApi, noticeD, openedRooms, pane, pendingRows, noticeView,
+  askQuiet, avatars, beingViewed, core, currentSession, dims, enterChatPane, friends, groupApi, hub, loadOlder, logs, mineViewApi, noticeD, openedRooms, pane, pendingRows, noticeView,
   pushLog, unsent, refreshRooms, roomBells, roomFriends, sess, sizes, sync, ui, win, narrowBack, narrowColumn, narrowFourth, narrowFourthSt, narrowSetSt, modeHere, narrowHangUpOnBack, narrowSheetNav, setChatBack,
   heldForKey, readActive, readIfWatched, readNow, rosterShown
 } from './core-roster.mjs'
@@ -193,8 +193,8 @@ const noticeFriendNow = computed(() => friends.value.find(isNoticeFriend) ?? nul
 export const noticeAll = computed(() => noticeRows(logs[NOTICE_ID] ?? [], { unread: noticeFriendNow.value?.unread ?? 0, chatState: chatStateIn(friends.value) }))
 export const noticeListAll = computed(() => mergeNoticeRows(noticeAll.value, contextRows(noticeD.st.list, { chatState: chatStateIn(friends.value) })))
 export const noticeShown = computed(() => filterNoticeRows(noticeListAll.value, noticeView.cat))
-export const noticeUnreadN = computed(() => noticeUnreadCount(noticeAll.value))
-export const noticeHiddenN = computed(() => noticeUnreadN.value - noticeUnreadCount(filterNoticeRows(noticeAll.value, noticeView.cat)))
+export const noticeUnreadN = computed(() => noticeFriendNow.value?.unread ?? 0)
+export const noticeHiddenN = computed(() => noticeUnreadCount(noticeAll.value) - noticeUnreadCount(filterNoticeRows(noticeAll.value, noticeView.cat)))
 export const noticeSelRow = computed(() => noticeAll.value.find(r => r.key === noticeView.sel) ?? null)
 export const markAllNotices = () => core.markRead(NOTICE_ID)
 function markNoticeOne(key) {
@@ -367,6 +367,7 @@ core.hub.on('asn:cmd', async c => {
   else if (c.op === 'room-retry') { if (isRoomChat(c.id)) await retryRoom(c.id) }
   else if (c.op === 'nudge') { if (!isRoomChat(c.id)) await core.nudge(c.id) }
   else if (c.op === 'bar-record') addBarRecord({ friendId: c.id, text: c.text, rid: c.rid, look: c.look })
+  else if (c.op === 'ask-quiet') { if (c.on === true) askQuiet.start(c.id, c.ask); else askQuiet.end(c.id) }
   else if (c.op === 'op-going') { opShare.hear(c.going); sync() }
   else if (c.op === 'forget') { core.forgetFriend({ id: c.id }); unsent.clear(c.id) }
   else if (c.op === 'attach') { const sent = leftFiles.arrived(c.id, c.left); await sendAttachTo(c.id, c.photo, c.caption, r => { if (c.token) emit('asn:attach-done', { id: c.id, token: c.token, ...r }) }); void sent() }

@@ -4,11 +4,11 @@ import { NOTICE_CAT_ALL, NOTICE_CAT_ICON, noticeTime } from '../lib/notice/notic
 
 export const AsnNoticeHidden = {
   name: 'AsnNoticeHidden',
-  components: { AsnNote },
+  components: { AsnButton, AsnNote },
   props: { count: { type: Number, default: 0 } },
   emits: ['show'],
   setup: () => ({ t }),
-  template: `<asn-note v-if="count" banner role="status" :action-label="t('notice.hidden_show')" @action="$emit('show')">{{ t('notice.hidden', { count }) }}</asn-note>`,
+  template: `<div v-if="count" class="nt-chips nt-hidden"><asn-note role="status">{{ t('notice.hidden', { count }) }}</asn-note><asn-button class="nt-all" @click="$emit('show')">{{ t('notice.hidden_show') }}</asn-button></div>`,
 }
 
 export const AsnNoticeFeedList = {

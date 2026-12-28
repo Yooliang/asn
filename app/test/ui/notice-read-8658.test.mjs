@@ -134,6 +134,22 @@ run('#8658 後台的位子已經被較新的佔走：換一個位子再送，不
   assert.equal(marks['notice:0'], T + 9)
 })
 
+run('#8658 往來記錄被裁短、比未讀數少：同步和篩選只扣真的標到的，按全部已讀才清成零', async ({ device }) => {
+  const phone = await device(), desk = await device()
+  const list = [notice(1, 'login', '登入失效'), notice(2, 'login', '又失效'), notice(3, 'quota', '額度用完'), notice(4, 'quota', '又用完')]
+  await phone.get(...list); await desk.get(...list)
+  phone.core.logOf(NOTICE_ID).splice(0, 2)
+  await phone.sync()
+  assert.equal(phone.count(NOTICE_ID), 4, '別台一則都沒看過')
+  await desk.read(m => m.t === T + 3)
+  await phone.sync()
+  assert.deepEqual([phone.count(NOTICE_ID), phone.unread()], [3, ['又用完']])
+  await phone.read(m => noticeInCat('quota', m.kind))
+  assert.deepEqual([phone.count(NOTICE_ID), phone.unread()], [2, []])
+  await phone.read()
+  assert.equal(phone.count(NOTICE_ID), 0)
+})
+
 test('#8658 位子固定一百個：佔滿了換掉最舊的，比全部都舊的不送，一次最多一百則，看過的不重送', () => {
   const times = Array.from({ length: 130 }, (_, i) => 1000 + i)
   const first = noticeSlots(times, {})

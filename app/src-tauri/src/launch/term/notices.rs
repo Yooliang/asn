@@ -171,7 +171,7 @@ pub fn askable_window_notices() -> Vec<PartnerNotice> {
     askable_windows(&partner_notices())
 }
 
-#[cfg(feature = "gui")]
+#[cfg(term_host)]
 pub fn login_still_needed(logged_in_after: &dyn Fn(u64) -> bool) -> bool {
     LOGIN_SINCE.lock().unwrap_or_else(|e| e.into_inner()).still_needed(logged_in_after)
 }

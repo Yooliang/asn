@@ -101,6 +101,12 @@ fn is_bare(text: &str) -> bool {
     words.iter().any(|w| t == w)
 }
 
+fn answered_id(text: &str) -> Option<String> {
+    let (said, id) = text.trim().rsplit_once(' ')?;
+    let hex = |c: char| c.is_ascii_digit() || ('A'..='F').contains(&c);
+    (["允許", "拒絕", "全部允許"].contains(&said) && id.len() == 4 && id.chars().all(hex)).then(|| id.to_string())
+}
+
 struct Item {
     worker: WorkerKey,
     summary: String,
@@ -171,6 +177,9 @@ impl Approvals {
         let no = Handled { handled: false, note: None };
         let from = Target { node: from_node.into(), agent: Some(from_agent.into()) };
         let mine: Vec<_> = self.pending_for(worker).into_iter().filter(|(_, _, ts)| ts.iter().any(|t| t.hears(&from))).collect();
+        if let Some(id) = answered_id(text).filter(|id| !self.items.lock().unwrap().contains_key(id)) {
+            return Handled { handled: true, note: Some(format!("［授權詢問 {id}］已經結束了，沒有在等回覆。")) };
+        }
         if mine.is_empty() {
             return no;
         }
@@ -285,5 +294,24 @@ mod tests {
         let (_i, rx4) = ap.ask(&h, "x", t, 100);
         assert_eq!(rx4.await.unwrap(), Answer::Timeout);
         ap.cancel_all(&g);
+    }
+
+    #[tokio::test]
+    async fn 按下去時那一次已經結束_回一句說明_不當成新的一封信() {
+        let ap = Approvals::new();
+        let (g, h) = (WorkerKey::new("G").unwrap(), WorkerKey::new("H").unwrap());
+        let (id, rx) = ap.ask(&g, "寫入：a", vec![Target { node: "PC1".into(), agent: None }], 60_000);
+        for (who, node) in [(&g, "別人"), (&h, "PC1")] {
+            assert_eq!(ap.handle_reply(who, node, "", &format!("允許 {id}")), Handled { handled: false, note: None }, "還在等的時候只認對的人回給對的那一位");
+        }
+        assert!(ap.handle_reply(&g, "PC1", "", &format!("拒絕 {id}")).handled);
+        assert_eq!(rx.await.unwrap(), Answer::Deny);
+        for said in ["允許", "拒絕", "全部允許"] {
+            let r = ap.handle_reply(&g, "PC1", "", &format!("{said} {id}"));
+            assert_eq!(r.note.as_deref(), Some(format!("［授權詢問 {id}］已經結束了，沒有在等回覆。").as_str()), "{said}");
+        }
+        for text in ["允許".to_string(), format!("允許 {id} 然後開始"), format!("先不要{id}"), "允許 改名".into(), "允許 12345".into(), "你好 AB12".into()] {
+            assert!(!ap.handle_reply(&g, "PC1", "", &text).handled, "{text}");
+        }
     }
 }

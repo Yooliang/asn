@@ -18,10 +18,10 @@ const source = ({ wide }) => `(async () => {
   const { core } = await import(new URL('./core-roster.mjs', location.href));
   core.markRead('notice:me');
   await sleep(100);
-  if (all('.asn-note').length) return { ok: false, why: '沒有新通知，卻說有沒顯示的' };
+  if (all('.nt-hidden').length) return { ok: false, why: '沒有新通知，卻說有沒顯示的' };
   await core.pull('test', [{ id: '00000009-1111-4111-8111-111111111111', to_agent: core.windowName, from_node: core.selfNode, from_agent: 'ASN 通知', from_owner: true, kind: 'notice:device_key', body: '有別台設備第一次連到這台', created_at: new Date().toISOString() }]);
-  if (!await waitFor(() => all('.asn-note').length === 1)) return { ok: false, why: '篩掉的新通知沒有寫出來' };
-  const note = all('.asn-note')[0], r = note.getBoundingClientRect(), b = note.querySelector('button').getBoundingClientRect();
+  if (!await waitFor(() => all('.nt-hidden').length === 1)) return { ok: false, why: '篩掉的新通知沒有寫出來' };
+  const note = all('.nt-hidden')[0], r = note.getBoundingClientRect(), b = note.querySelector('button').getBoundingClientRect();
   if (note.textContent.trim() !== '有 1 則新通知不在這一類，還沒顯示全部顯示') return { ok: false, why: '字不對：' + note.textContent };
   if (r.left < 0 || r.right > innerWidth || b.right > innerWidth) return { ok: false, why: '那一行超出畫面' };
   const hit = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);

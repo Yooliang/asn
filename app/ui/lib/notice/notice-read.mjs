@@ -30,17 +30,16 @@ export function createNoticeReads({ marks, dirty, queue, moved }) {
     queue()
   }
   const take = (f, log, pick) => {
-    const rows = unreadNotices(log, f.unread)
-    const mine = rows.filter(pick)
+    const mine = unreadNotices(log, f.unread).filter(pick ?? (() => true))
     for (const m of mine) m.seen = true
-    const left = rows.length - mine.length
+    const left = pick ? f.unread - mine.length : 0
     if (left !== f.unread) { f.unread = left; moved() }
     return mine.map(m => m.t)
   }
   return {
     has,
     note,
-    read: (f, log, shows = () => true) => note(take(f, log, shows)),
+    read: (f, log, shows) => note(take(f, log, shows)),
     settle: (f, log) => { const times = noticeReadTimes(marks()); take(f, log, m => times.has(m.t)) },
     resend: (sent, remote) => note(sent.filter(m => isNoticeSlot(m.key) && remote[m.key] > m.at).map(m => m.at)),
   }

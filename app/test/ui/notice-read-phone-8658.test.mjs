@@ -7,7 +7,7 @@ test('#8658 手機通知頁：開著篩選時來了別類的，紅點還在、�
   const inPage = s => p.all(`.nsw-pg[data-page="notice"] ${s}`)
   const tab = key => p.page.doc.querySelector(`.m-tabs button[data-tab="${key}"]`)
   const shows = text => inPage('.msg').some(e => e.textContent.includes(text))
-  const hint = () => inPage('.asn-note').map(e => e.textContent.trim())
+  const hint = () => inPage('.nt-hidden').map(e => e.textContent.trim())
   const dot = () => tab('notice').querySelector('.red') !== null
   const filter = () => p.click(inPage('.m-notice-filter')[0])
 
@@ -22,7 +22,7 @@ test('#8658 手機通知頁：開著篩選時來了別類的，紅點還在、�
 
   await p.arrive([3, 'login', '又登入失效'], [4, 'quota', '又用完'])
   assert.deepEqual([shows('又用完'), shows('又登入失效'), p.unread(), hint()], [true, false, 2, ['有 2 則新通知不在這一類，還沒顯示全部顯示']])
-  await p.click(inPage('.asn-note button')[0])
+  await p.click(inPage('.nt-hidden button')[0])
   assert.deepEqual([shows('登入失效'), shows('又登入失效'), p.unread(), dot(), hint(), p.told().length], [true, true, 0, false, [], 4])
   assert.equal(inPage('.m-notice-filter')[0].classList.contains('on'), false)
 })
