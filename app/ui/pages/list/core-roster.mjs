@@ -55,13 +55,14 @@ import { createReloginWatch, roomsNoteText, rosterUnreadText } from '../../lib/a
 import { NOTICE_ID, NOTICE_TAB, withoutNoticeTabs } from '../../lib/notice/notice.mjs'
 import { waitsChoice } from '../../lib/notice/ask-box.mjs'
 import { withoutAsn } from '../../lib/roster/roster.mjs'
+import { activeFriends, archivedFriends } from '../../lib/partner/archive.mjs'
 import { createNameKeeper, createRowKeeper } from '../../lib/roster/keep-rows.mjs'
 import { watchUpdateProgress } from '../../lib/core/progress-events.mjs'
-import { pruneRemoved } from '../../lib/device/device-order.mjs'
+import { createRemovedCheck, pruneRemoved, withoutRemoved } from '../../lib/device/device-order.mjs'
 import { withProgress } from '../../lib/update/update.mjs'
 import { createDmState, withPairs } from '../../lib/chat/pair-transport.mjs'
 import { computed, reactive, ref, watch } from './boot.mjs'
-import { chatsStore, devPrefs, info, installUpdate, listPace, me, refreshReleases, releases, saveHealth, savedMe, setUpd, skin, upd, updateFeed } from './startup-prefs.mjs'
+import { chatsStore, devPrefs, devSync, info, installUpdate, listPace, me, refreshReleases, releases, saveHealth, savedMe, setUpd, skin, upd, updateFeed } from './startup-prefs.mjs'
 
 let onSignedIn = () => {}
 export function setOnSignedIn(f) { onSignedIn = f }
@@ -279,7 +280,22 @@ const keepNames = createNameKeeper()
 export const friends = ref([])
 const friendNames = computed(() => keepNames(friends.value))
 export const paneNames = f => (f.pending || f.entryKind === 'process' ? friends.value : friendNames.value)
-watch([() => friends.value, () => devPrefs.deviceRemoved], () => { const next = pruneRemoved(devPrefs.deviceRemoved, friends.value, { selfNode: info.node, cloudOnline: cloudOnline.value }); if (next.length !== devPrefs.deviceRemoved.length) devPrefs.deviceRemoved = next }, { deep: true })
+const checkRemoved = createRemovedCheck({
+  prefs: devPrefs, asked: () => core.listAsked, answered: () => core.listAnswered, latest: () => devSync.pull(),
+  stillOff: keys => pruneRemoved(keys, friends.value, { selfNode: info.node, asn: asnMap.value, cloudOnline: cloudOnline.value }),
+})
+watch([() => friends.value, () => devPrefs.deviceRemoved], () => void checkRemoved())
+export const keptDevices = list => withoutRemoved(list, devPrefs.deviceRemoved, { selfNode: info.node })
+export function chatOnList() {
+  const rows = keptDevices(friends.value)
+  const here = new Set([...activeFriends(rows), ...archivedFriends(rows), ...roomFriends.value].map(f => f.id))
+  return chat => here.has(chat)
+}
+export function chatGone() {
+  if (conn.value !== 'on' || !core.listRead || !hub.st.loaded || hub.st.err || !hub.st.signed) return null
+  const here = new Set([...friends.value, ...roomFriends.value].map(f => f.id))
+  return chat => !here.has(chat) && !core.archivedKeys.has(chat.split('/')[1])
+}
 export const nodeOrder = ref([])
 export const asnBadge = node => deviceAsn(asnMap.value[node])
 export const nodeFacts = ref({})
