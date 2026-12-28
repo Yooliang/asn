@@ -468,7 +468,6 @@ export const bridgeApi = {
   takeover: () => invoke('bridge_takeover', { confirmed: true }),
 }
 // 自動更新與遠端更新（updater.rs／account.rs）。remoteStatus／remoteRequest 手機版也註冊了，手機直接用這兩個（check／install 只有電腦版）
-export const messageFindApi = { search: query => invoke('ledger_search', { query }) }
 export const updateApi = {
   check: () => invoke('update_check'),
   install: () => invoke('update_install'),
@@ -476,6 +475,7 @@ export const updateApi = {
   remoteRequest: node => invoke('update_remote_request', { node }),
 }
 
+export const messageFindApi = { search: query => invoke('ledger_search', { query }) }
 export const PHONE_ACCOUNT_CMDS = Object.freeze({ roster: 'android_acct_roster', remoteList: 'android_acct_list', remoteRequest: 'android_acct_switch', remoteStatus: 'android_acct_status' })
 export const makeAccountsApi = (call = invoke, { roster = 'acct_roster', remoteList = 'acct_remote_list', remoteRequest = 'acct_remote_request', remoteStatus = 'acct_remote_status' } = {}) => ({
   roster: () => call(roster),
