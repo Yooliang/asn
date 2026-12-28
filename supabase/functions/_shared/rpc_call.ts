@@ -19,3 +19,7 @@ export function rpcCall<R>(fail: (code: string) => R, emptyAsObject = false, cod
     return { data: emptyAsObject ? data ?? {} : data };
   };
 }
+
+type Args = Record<string, unknown>;
+
+export const againArgs = (args: Args, again: unknown): [Args, Args?] => again === true ? [{ ...args, p_again: true }, args] : [args];

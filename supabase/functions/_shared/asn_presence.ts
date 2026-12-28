@@ -1,4 +1,5 @@
 import { parseSelfName } from "./node_name.ts";
+import { againArgs, rpcCall } from "./rpc_call.ts";
 import { browserLabel } from "./web_session.ts";
 
 export const PSM_MAX = 80;
@@ -23,6 +24,7 @@ export interface AsnPresence {
   caps?: Record<string, number>;
   kind?: AsnKind;
   update_state?: UpdateState;
+  again?: true;
 }
 
 export const CAPS_KEYS = ["login_phone", "ask_serve", "ask_show", "cloud_presence", "room_perm", "dm_sync"] as const;
@@ -58,10 +60,18 @@ export function parseAsnPresence(b: unknown, nodeId: string | null = null): AsnP
   const kind = typeof o.kind === "string" && (KINDS as readonly string[]).includes(o.kind) ? (o.kind as AsnKind) : null;
   const update_state = typeof o.update_state === "string" && (UPDATE_STATES as readonly string[]).includes(o.update_state) ? (o.update_state as UpdateState) : null;
   const presence_ready = typeof o.presence_ready === "boolean" ? o.presence_ready : null;
-  return { window_name, version: o.version, status: o.status as AsnStatus, psm, platform, foreground, ...(caps ? { caps } : {}), ...(kind ? { kind } : {}), ...(update_state ? { update_state } : {}), ...(presence_ready === null ? {} : { presence_ready }) };
+  return { window_name, version: o.version, status: o.status as AsnStatus, psm, platform, foreground, ...(caps ? { caps } : {}), ...(kind ? { kind } : {}), ...(update_state ? { update_state } : {}), ...(presence_ready === null ? {} : { presence_ready }), ...(o.again === true ? { again: true as const } : {}) };
 }
 
 type PresenceRpc = (fn: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: unknown }>;
+
+const askUpdate = rpcCall(() => null);
+
+export async function pollUpdate(rpc: PresenceRpc, node: string, p: Pick<AsnPresence, "version" | "again">): Promise<Record<string, unknown>> {
+  const r = await askUpdate({ rpc }, "asn_relay_asn_update_poll", ...againArgs({ p_node: node, p_version: p.version }, p.again));
+  if (r?.data?.requested !== true) return {};
+  return { update_requested: true, ...(r.data.request ? { update_request: r.data.request } : {}) };
+}
 
 export async function handleWebPresence(
   deps: { rpc: PresenceRpc },

@@ -1,10 +1,6 @@
-// 手機回答 Claude 夥伴的權限框（#853）。資料庫函式見 migrations/20261105130000_perm_requests.sql。這支只做參數檢查與轉送：
-//   節點金鑰的動作（電腦）：perm_req_create、perm_req_take、perm_req_result
-//   本人簽章的動作（手機）：perm_req_list、perm_req_decide；沒簽章一律 403
-// 手機只能選選項，不能建立、不能改內容，也沒有欄位能放要送的文字。通知只敲門鈴，不帶內容。
 import { optionalPartnerId } from "./partners.ts";
 import { fail, HASH_RE, type Json, type Reply, UUID_RE } from "./term_request.ts";
-import { rpcCall } from "./rpc_call.ts";
+import { againArgs, rpcCall } from "./rpc_call.ts";
 import { withSecondsLeft } from "./seconds_left.ts";
 import { CIPHER_MAX, CIPHER_MIN, CIPHER_RE, LINK_MAX, LINK_RE, PUB_RE } from "./secret_remote.ts";
 
@@ -129,7 +125,7 @@ export async function handlePermReqAction(deps: PermReqDeps, me: { id: string },
     return { status: 200, body: { id: r.data.id, expires_at: r.data.expires_at, ...(quiet ? { quiet: true } : {}) } };
   }
   if (action === "perm_req_take") {
-    const r = await call(deps, "asn_relay_perm_req_take", { p_node: me.id });
+    const r = await callQuiet(deps, "asn_relay_perm_req_take", ...againArgs({ p_node: me.id }, params?.again));
     return isReply(r) ? r : { status: 200, body: { requests: r.data.requests ?? [], closed: r.data.closed ?? [] } };
   }
   if (action === "perm_req_result") {
