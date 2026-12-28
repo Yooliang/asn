@@ -167,3 +167,13 @@ Deno.test("#3835 C approve 自報與要綁的不一致：409 account_mismatch，
   const r = await handleDeviceCodeAction(deps, "device_code_approve", { ip: "i", authHeader: AUTH, body: { user_code: "ABCD-2345", account: { vendor: "muse", email: "other@example.test" } } });
   assertEquals([r.status, r.body], [409, { error: "account_mismatch" }]);
 });
+
+Deno.test("#8526 peek：自己剛核准過的碼多帶加好的那一台；只挑代號、名字、綁的帳號，資料庫多給的不帶出去", async () => {
+  const seen = async (joined: unknown) => {
+    const { deps } = mk(() => ({ kind: "cloud", name: "芋圓", age_s: 3, joined }));
+    return (await handleDeviceCodeAction(deps, "device_code_peek", { ip: "i", authHeader: AUTH, body: { user_code: "ABCD-2345" } })).body.joined;
+  };
+  assertEquals(await seen({ id: "n-c1", name: "小芋圓", bind_vendor: "muse", bind_account: "me@example.test", key_hash: "LEAK" }), { id: "n-c1", name: "小芋圓", account: { vendor: "muse", email: "me@example.test" } });
+  assertEquals(await seen({ id: "n-c1", name: "小芋圓", bind_vendor: null, bind_account: null }), { id: "n-c1", name: "小芋圓" });
+  for (const none of [undefined, null, {}, { id: 7, name: "x" }]) assertEquals(await seen(none), undefined);
+});

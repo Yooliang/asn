@@ -4,7 +4,7 @@ use super::*;
 pub(super) fn with_taken<T>(f: impl FnOnce(&mut HashMap<String, (String, Instant)>) -> T) -> T {
     let mut g = TAKEN.lock().unwrap_or_else(|e| e.into_inner());
     let m = g.get_or_insert_with(HashMap::new);
-    m.retain(|_, (_, t)| t.elapsed() < ENTRY_TTL);
+    m.retain(|id, (_, t)| !left(id, *t).is_zero());
     let r = f(m);
     let mut mg = META.lock().unwrap_or_else(|e| e.into_inner());
     if let Some(meta) = mg.as_mut() {
@@ -17,6 +17,23 @@ pub(super) fn with_taken<T>(f: impl FnOnce(&mut HashMap<String, (String, Instant
         a.retain(|id, _| m.contains_key(id));
     }
     r
+}
+
+pub(super) fn left(id: &str, at: Instant) -> Duration {
+    let since = taken_at(id).map(|ms| Duration::from_millis(crate::heartbeat::now_ms().saturating_sub(ms))).unwrap_or_default();
+    ENTRY_TTL.saturating_sub(at.elapsed().max(since))
+}
+
+pub(super) fn taken_at(id: &str) -> Option<u64> {
+    SEEN.lock().unwrap_or_else(|e| e.into_inner()).as_ref().and_then(|m| m.get(id)).copied()
+}
+
+pub(super) fn new_here(id: &str, at_ms: u64) -> bool {
+    let mut g = SEEN.lock().unwrap_or_else(|e| e.into_inner());
+    let m = g.get_or_insert_with(HashMap::new);
+    let now = crate::heartbeat::now_ms();
+    m.retain(|_, at| now.saturating_sub(*at) < SEEN_KEEP_MS);
+    m.insert(id.to_string(), m.get(id).copied().unwrap_or(at_ms)).is_none()
 }
 
 pub(super) fn set_vendor(id: &str, vendor: &str) {
@@ -103,7 +120,7 @@ pub(super) fn taken_persist(data_dir: &Path) {
         m.iter()
             .map(|(id, (email, t))| {
                 let (by, signed) = meta.as_ref().and_then(|x| x.get(id)).cloned().unwrap_or_default();
-                json!({ "id": id, "email": email, "by": by, "signed": signed, "vendor": vendor_of(id), "at": now.saturating_sub(t.elapsed().as_millis() as u64) })
+                json!({ "id": id, "email": email, "by": by, "signed": signed, "vendor": vendor_of(id), "at": taken_at(id).unwrap_or_else(|| now.saturating_sub(t.elapsed().as_millis() as u64)) })
             })
             .collect()
     });
@@ -127,6 +144,7 @@ pub(super) fn taken_restore(data_dir: &Path) -> Vec<(String, String, String, boo
             continue;
         }
         let signed = r.get("signed").and_then(Value::as_bool) == Some(true);
+        new_here(id, at.unwrap_or(0));
         let fresh = with_taken(|m| {
             if m.contains_key(id) {
                 return false;

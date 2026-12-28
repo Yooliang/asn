@@ -114,15 +114,18 @@ export function pickRequest(raw, { node, label, used, shortId = '' }) {
   return rows.find(r => LOGIN_PROGRAMS.includes(r.program) && !carriesShortId(r.purpose) && isClaudeLink(r.link)) ?? null
 }
 
+const ENDED_RE = /expired|already_answered|not_found|已經結束/
 const fresh = () => ({ active: false, node: '', label: '', realLabel: '', account: '', route: 'legacy', step: 'prepare', req: null, left: 0, deadline: 0, code: '', error: '', openErr: '', note: '', reason: '', canBack: false, healthy: false, needsPair: false, trusted: false, options: [], challengeId: '', pairCode: '', pairError: '', picking: false })
 
 export function createReloginDrawer({ setupApi, askApi, authApi = null, verifyApi = null, openPage, readClipboard, notify, onAuthorized = () => {}, onClose = () => {}, reactive = x => x, now = () => Date.now(), setIntervalFn = setInterval, clearIntervalFn = clearInterval }) {
   const setup = setupApi ?? authApi
   const ask = askApi ?? authApi
   const s = reactive(fresh())
-  const used = new Set()          // 送過、回絕過、過期的請求：不再認
-  const abandoned = new Map()     // 第 1 步就按取消的那台：晚到的請求要回絕
-  const refused = new Set()       // 剛按取消回絕了請求的那台：那一輪還在收尾，馬上重開時它的結果不算這次的
+  const used = new Set()
+  const abandoned = new Map()
+  const refused = new Set()
+  const tried = new Set()
+  const parked = new Map()
   let gen = 0, running = false, sending = false, polling = false, renewing = false, waitOld = false, renews = 0
   let watch = { since: 0, saw: false, reached: false, fails: 0 }
   let pollTimer = null, tickTimer = null
@@ -135,7 +138,7 @@ export function createReloginDrawer({ setupApi, askApi, authApi = null, verifyAp
     if (tickTimer === null) tickTimer = setIntervalFn(() => void tick(), 1000)
   }
   const stopIfIdle = () => {
-    if (running || abandoned.size) return
+    if (running || abandoned.size || parked.size) return
     if (pollTimer !== null) { clearIntervalFn(pollTimer); pollTimer = null }
     if (tickTimer !== null) { clearIntervalFn(tickTimer); tickTimer = null }
   }
@@ -148,12 +151,33 @@ export function createReloginDrawer({ setupApi, askApi, authApi = null, verifyAp
     gen++; running = false; sending = false; waitOld = false; dropRid(); shortId = ''; readyUrl = ''; lastCode = ''; Object.assign(s, fresh()); stopIfIdle()
     if (wasActive) try { onClose() } catch (e) { console.info('[ASN] 關抽屜後通知外殼失敗', String(e?.message ?? e)) }
   }
-  const stop = () => { abandoned.clear(); close() }
+  const stop = () => { abandoned.clear(); parked.clear(); close() }
 
   const deny = async id => {
     used.add(id)
-    try { await ask.secretReply(id, null) } catch (e) { console.info('[ASN] 回絕登入請求沒成功', String(e?.message ?? e)) }
+    try { await ask.secretReply(id, null); return '' } catch (e) {
+      const raw = String(e?.message ?? e)
+      console.info('[ASN] 回絕登入請求沒成功', raw)
+      return raw
+    }
   }
+  const takenBefore = (id, raw) => tried.has(id) && ENDED_RE.test(raw) && !/not_found/.test(raw)
+
+  function park() {
+    if (!running || !s.req || !(s.step === 'signing' || !s.active)) return
+    parked.set(s.node, { s: { ...s, active: false }, watch, shortId, readyUrl, lastCode, renews })
+  }
+  function unpark(p) {
+    parked.delete(p.s.node)
+    Object.assign(s, p.s, { active: true })
+    ;({ watch, shortId, readyUrl, lastCode, renews } = p)
+    running = true
+    startTimers()
+  }
+  const authorized = (d, healthy) => {
+    try { onAuthorized({ node: d.node, account: d.account, ...(healthy ? { healthy: true } : {}) }) } catch (e) { console.info('[ASN] 授權後通知外殼失敗', String(e?.message ?? e)) }
+  }
+  const tellOk = (d, healthy) => notify((healthy ? DRAWER_TEXT.noteHealthy : DRAWER_TEXT.noteOk)(d.label), 'ok')
 
   function fail(reason, canBack) {
     Object.assign(s, { step: 'fail', reason, canBack, code: '', error: '', pairCode: '' })
@@ -166,15 +190,18 @@ export function createReloginDrawer({ setupApi, askApi, authApi = null, verifyAp
     const healthy = HEALTHY_TEXTS.includes(text)
     Object.assign(s, { step: 'ok', healthy, req: null, code: '', error: '' })
     running = false
-    if (!s.active) notify((healthy ? DRAWER_TEXT.noteHealthy : DRAWER_TEXT.noteOk)(s.label), 'ok')
-    try { onAuthorized({ node: s.node, account: s.account, ...(healthy ? { healthy: true } : {}) }) } catch (e) { console.info('[ASN] 授權後通知外殼失敗', String(e?.message ?? e)) }
+    if (!s.active) tellOk(s, healthy)
+    authorized(s, healthy)
     stopIfIdle()
   }
 
+  const clearPair = node => {
+    if (authApi) void Promise.resolve(authApi.pairClear(node)).catch(e => console.info('[ASN] 清掉已配對的標記沒成功', String(e?.message ?? e)))
+  }
   function backToPair(note, trusted) {
     dropRid(); shortId = ''; readyUrl = ''; lastCode = ''
     sending = false
-    if (note && authApi) void Promise.resolve(authApi.pairClear(s.node)).catch(e => console.info('[ASN] 清掉已配對的標記沒成功', String(e?.message ?? e)))
+    if (note) clearPair(s.node)
     Object.assign(s, { step: 'pair', req: null, reason: '', canBack: false, code: '', error: '', pairCode: '', pairError: '', note, needsPair: true, trusted })
   }
 
@@ -230,12 +257,42 @@ export function createReloginDrawer({ setupApi, askApi, authApi = null, verifyAp
     await send(device() ? lastCode : undefined)
   }
 
+  function takeRequest(d, r) {
+    const part = isAgainPurpose(r.purpose)
+    const wrong = d.step === 'signing'
+    Object.assign(d, { req: r, left: r.secondsLeft, deadline: now() + r.secondsLeft * 1000, step: 'open', code: '', error: '', openErr: '', reason: '', canBack: false, note: part ? DRAWER_TEXT.partCode : wrong ? DRAWER_TEXT.wrongCode : '' })
+    if ((part || wrong) && !d.active) notify((part ? DRAWER_TEXT.notePartCode : DRAWER_TEXT.noteWrongCode)(d.label), 'fail')
+  }
   function onRequest(r) {
-    const part = isAgainPurpose(r.purpose)   // 電腦說授權碼不完整，同一個登入頁再要一次（#2954）
-    const wrong = s.step === 'signing'   // 授權碼送出後又來一張：電腦認定碼不對、重開了一輪
-    Object.assign(s, { req: r, left: r.secondsLeft, deadline: now() + r.secondsLeft * 1000, step: 'open', code: '', error: '', openErr: '', reason: '', canBack: false, note: part ? DRAWER_TEXT.partCode : wrong ? DRAWER_TEXT.wrongCode : '' })
+    takeRequest(s, r)
     renewing = false; waitOld = false; refused.delete(s.node)
-    if ((part || wrong) && !s.active) notify((part ? DRAWER_TEXT.notePartCode : DRAWER_TEXT.noteWrongCode)(s.label), 'fail')
+  }
+  const withLink = (found, d, url) => (d.route === 'device' ? { ...found, link: url, linkHost: loginLinkHost(url) ?? '' } : found)
+
+  function settleParked(d, view) {
+    if (view.ok) {
+      const healthy = HEALTHY_TEXTS.includes(view.text)
+      tellOk(d, healthy)
+      return authorized(d, healthy)
+    }
+    if (isCancelled(view.text) || (d.step !== 'signing' && TIMED_OUT_TEXTS.includes(view.text))) return
+    if (isNeedPair(view.text)) clearPair(d.node)
+    notify(DRAWER_TEXT.noteFail(d.label, view.text), 'fail')
+  }
+
+  async function pollParked(list) {
+    for (const [node, p] of [...parked]) {
+      const found = list ? pickRequest(list, { node, label: p.s.realLabel, used, shortId: p.shortId }) : null
+      if (found && found.id !== p.s.req.id) { takeRequest(p.s, withLink(found, p.s, p.readyUrl)); continue }
+      let res
+      try { res = { ok: true, st: setupStateOf((await setup.remoteStatus())?.nodes, node) } } catch { res = { ok: false } }
+      if (parked.get(node) !== p) continue
+      const { next, view } = setupStep(p.watch, res, now())
+      p.watch = next
+      if (!view?.done) continue
+      parked.delete(node)
+      settleParked(p.s, view)
+    }
   }
 
   async function pollAbandoned(list) {
@@ -293,8 +350,7 @@ export function createReloginDrawer({ setupApi, askApi, authApi = null, verifyAp
     if (list && device() && matchCount(list, { node: s.node, label: s.realLabel, used, shortId }) > 1) { rid = ''; return fail(FLOW_TEXT.several, false) }
     const found = list ? pickRequest(list, { node: s.node, label: s.realLabel, used, shortId: device() ? shortId : '' }) : null
     if (found) {
-      const linked = device() ? { ...found, link: readyUrl, linkHost: loginLinkHost(readyUrl) ?? '' } : found
-      if (s.req?.id !== found.id) return onRequest(linked)
+      if (s.req?.id !== found.id) return onRequest(withLink(found, s, readyUrl))
       s.deadline = Math.min(s.deadline, now() + found.secondsLeft * 1000)
     }
     if (sending) return
@@ -309,14 +365,16 @@ export function createReloginDrawer({ setupApi, askApi, authApi = null, verifyAp
   }
 
   async function poll() {
-    if (polling || (!running && !abandoned.size)) return
-    if (running && device() && PRE_STEPS.includes(s.step)) return
+    if (polling || (!running && !abandoned.size && !parked.size)) return
+    const pairing = running && device() && PRE_STEPS.includes(s.step)
+    if (pairing && !parked.size) return
     polling = true
     try {
       let list = null
-      try { list = await ask.secretPending() } catch { /* 出口已留警告記錄，下一輪再查 */ }
+      try { list = await ask.secretPending() } catch { list = null }
       await pollAbandoned(list)
-      if (running) await pollFlow(list)
+      await pollParked(list)
+      if (running && !pairing) await pollFlow(list)
     } finally { polling = false; stopIfIdle() }
   }
 
@@ -327,11 +385,18 @@ export function createReloginDrawer({ setupApi, askApi, authApi = null, verifyAp
     if (s.left <= 0) await renew()
   }
 
+  function failParked(p, id, raw) {
+    if (ENDED_RE.test(raw)) { used.add(id); parked.delete(p.s.node) }
+    Object.assign(p.s, { step: 'fail', reason: errorText(raw) })
+    notify(DRAWER_TEXT.noteFail(p.s.label, p.s.reason), 'fail')
+    stopIfIdle()
+  }
+
   async function submit() {
     const value = String(s.code ?? '').trim()
     if (!value) { s.error = DRAWER_TEXT.codeEmpty; return }
     if (new TextEncoder().encode(value).length > SECRET_MAX_BYTES) { s.error = DRAWER_TEXT.codeTooLong; return }
-    const g = gen, id = s.req.id
+    const id = s.req.id
     Object.assign(s, { step: 'signing', code: '', error: '', note: '' })
     try {
       await ask.secretReply(id, value)
@@ -339,22 +404,31 @@ export function createReloginDrawer({ setupApi, askApi, authApi = null, verifyAp
     } catch (e) {
       const raw = String(e?.message ?? e ?? '').split(value).join('（授權碼略）')
       console.info('[ASN] 授權碼沒送出去', raw)
-      if (g !== gen || s.step !== 'signing' || s.req?.id !== id) return
-      const gone = /expired|already_answered|not_found|已經結束/.test(raw)
+      const again = takenBefore(id, raw)
+      tried.add(id)
+      if (again) { used.add(id); return }
+      const behind = [...parked.values()].find(p => p.s.req.id === id && p.s.step === 'signing')
+      if (behind) return failParked(behind, id, raw)
+      if (s.step !== 'signing' || s.req?.id !== id) return
+      const gone = ENDED_RE.test(raw)
       if (gone) used.add(id)
       fail(errorText(raw), !gone)
     }
   }
 
   async function redo() {
-    const pending = s.canBack && s.req ? s.req.id : ''
+    const old = s.req, pending = s.canBack && old ? old.id : ''
     renews = 0; running = true; sending = true
     Object.assign(s, { step: 'prepare', req: null, left: 0, note: '', reason: '', canBack: false })
     renewing = Boolean(pending)
     startTimers()
     const g = gen
-    if (pending) await deny(pending)
+    const refusal = pending ? await deny(pending) : ''
     if (g !== gen) return
+    if (takenBefore(pending, refusal)) {
+      renewing = false; sending = false
+      return Object.assign(s, { step: 'signing', req: old })
+    }
     if (device()) return beginDevice(g)
     await send()
   }
@@ -375,7 +449,11 @@ export function createReloginDrawer({ setupApi, askApi, authApi = null, verifyAp
   async function open(node, label, account = '', { route = 'legacy', realLabel = '' } = {}) {
     if (running && s.node === node && s.step !== 'fail') { s.active = true; return }
     abandoned.delete(node)
+    park()
     close()
+    const back = parked.get(node)
+    if (back && back.s.step !== 'fail') return unpark(back)
+    parked.delete(node)
     const asDevice = route === 'device' && authApi !== null
     Object.assign(s, { active: true, node: String(node ?? ''), label: String(label ?? ''), realLabel: String(realLabel || (label ?? '')), account: String(account ?? ''), route: asDevice ? 'device' : 'legacy' })
     running = true; renewing = false; renews = 0
@@ -493,7 +571,9 @@ export function createReloginDrawer({ setupApi, askApi, authApi = null, verifyAp
 
   const sought = () => ({ node: s.node, label: s.realLabel })
   const claimsDevice = r => r?.program === AUTH_PROGRAM && running && device() && sameDevice(r.nodeName, sought()) && (shortId === '' || String(r.purpose ?? '').endsWith(shortIdMark(shortId)))
-  const claims = r => claimsDevice(r) || (LOGIN_PROGRAMS.includes(r?.program) && !device() && ((running && sameDevice(r.nodeName, sought())) || [...abandoned].some(([node, a]) => sameDevice(r.nodeName, { node, label: a.label }))))
+  const claimsParked = r => [...parked].some(([node, p]) => sameDevice(r?.nodeName ?? '', { node, label: p.s.realLabel })
+    && (p.s.route === 'device' ? r?.program === AUTH_PROGRAM && String(r.purpose ?? '').endsWith(shortIdMark(p.shortId)) : LOGIN_PROGRAMS.includes(r?.program)))
+  const claims = r => claimsDevice(r) || (LOGIN_PROGRAMS.includes(r?.program) && !device() && ((running && sameDevice(r.nodeName, sought())) || [...abandoned].some(([node, a]) => sameDevice(r.nodeName, { node, label: a.label })))) || claimsParked(r)
 
   return { state: s, open, press, dismiss, openLink, paste, choose, claims, poll, tick, stop }
 }

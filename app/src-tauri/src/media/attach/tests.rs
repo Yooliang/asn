@@ -301,7 +301,7 @@ fn 另存_實際路徑_副檔名對齊型別_控制字元去掉_可執行檔擋�
 }
 
 #[derive(Debug, Clone)]
-pub(super) struct Req { method: String, pub(super) path: String, key: Option<String>, user: Option<String>, ctype: Option<String>, pub(super) body: Vec<u8> }
+pub(super) struct Req { method: String, pub(super) path: String, key: Option<String>, pub(super) user: Option<String>, ctype: Option<String>, pub(super) body: Vec<u8> }
 
 pub(super) fn serve(handler: impl Fn(&Req, u16) -> (u16, Vec<u8>, &'static str) + Send + Sync + 'static) -> (u16, Arc<Mutex<Vec<Req>>>) {
     let l = TcpListener::bind("127.0.0.1:0").unwrap();
