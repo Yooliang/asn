@@ -151,7 +151,7 @@ export function acctEmail(raw) {
   return n >= ACCT_EMAIL_MIN && n <= ACCT_EMAIL_MAX && user && host && !host.includes('@') && !EMAIL_BAD_CHAR.test(t) ? t : null
 }
 
-export const acctListBody = ({ node }) => ({ node: acctNode(node) })
+export const acctListBody = ({ node, ask }) => ({ node: acctNode(node), ...(ask === true ? { ask: true } : {}) })
 
 export function acctSwitchBody({ node, email, clientId: again }) {
   const n = acctNode(node)

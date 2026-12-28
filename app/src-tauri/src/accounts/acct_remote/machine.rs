@@ -65,7 +65,14 @@ pub async fn login_turned(relay: &Arc<Relay>, list: &[AccountInfo], log: &impl F
     LOGIN_FAILED_TOLD.differs(login_failed_now(relay, list, log).await)
 }
 
+fn plan_line(list: &[AccountInfo]) -> Option<String> {
+    static PLAN_LOG: Mutex<Option<claude_accounts::PlanLog>> = Mutex::new(None);
+    let cur = list.iter().find(|a| a.current)?;
+    PLAN_LOG.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(Default::default).observe(&cur.plan, cur.plan_from)
+}
+
 pub async fn report_live(relay: &Arc<Relay>, list: &[AccountInfo], work_dir: &Path, log: &impl Fn(String)) -> Result<Value, String> {
+    plan_line(list).into_iter().for_each(log);
     let login_failed = login_failed_now(relay, list, log).await;
     let sending = report_machine(relay, list, Homes::live(), work_dir, login_failed, log);
     LOGIN_FAILED_TOLD.send(login_failed, sending).await
