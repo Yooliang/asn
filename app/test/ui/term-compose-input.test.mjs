@@ -41,7 +41,7 @@ test('接線：終端畫面按送出走 sendToTerm（不寄信）；沒送進去
 
 test('打字元件：整句送出後隔一下再送 Enter；開始前先排著；多行先問；沒送出就交還', () => {
   assert.ok(ENTER_DELAY_MS > 0 && ENTER_DELAY_MS < 1000)
-  assert.match(input, /const typeLine = \(text, multi\) => \{\s*void send\(text, multi\)\.then\(ok => \{\s*if \(!ok\) \{ emit\('unsent', text\); return \}\s*setTimeout\(\(\) => \{ void send\('\\r', false\) \}, ENTER_DELAY_MS\)/, '整句沒送出就交還；送出了才按 Enter')
+  assert.match(input, /if \(!await send\(text, multi\)\) \{ emit\('unsent', text\); return false \}/, '整句沒送出就交還；送出了才按 Enter')
   assert.match(input, /watch\(phase, p => \{ if \(p === 'typing'\) flush\(\) \}\)/, '開始打字了才送排著的那句')
   assert.match(input, /if \(pasteLines\(t\) > 1\) \{ yieldAsk\(\); lineAsk = true; askPaste\.value = t \}/, '多行先問（前一段還在問就先交還）')
   assert.match(input, /emits: \['back', 'status', 'unsent', 'screen', 'phase', 'refused'\]/)

@@ -28,7 +28,7 @@ export const GroupSheet = {
       if (view === 'manage' && focusAdd) nextTick(() => addHead.value?.scrollIntoView({ block: 'start' }))
     })
     const humans = computed(() => s.members.filter(x => x.kind === 'human'))
-    watch(() => (s.view === 'manage' ? `${s.roomId}|${s.members.map(m => m.ref).join(',')}` : ''), (k, was) => { if (k && was && k.split('|')[0] === was.split('|')[0]) props.flow.loadCards() })
+    watch(() => (s.view === 'manage' ? `${s.roomId}|${s.members.map(m => m.ref).join(',')}` : ''), (k, was) => { if (k && was && k.split('|')[0] === was.split('|')[0]) props.flow.syncCards() })
     const grantNum = ref(null)
     watch(() => (s.grant ? `${s.grant.ref}|${s.grant.partnerId}` : ''), k => { if (k) nextTick(() => grantNum.value?.focus()) })
     const anyCards = computed(() => humans.value.some(m => s.cards[m.ref]))
