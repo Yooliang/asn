@@ -1,3 +1,5 @@
+import { heifTiff } from './heif-exif.mjs'
+
 export const GPS_IFD_TAG = 0x8825
 const TYPE_SIZE = Object.freeze({ 1: 1, 2: 1, 3: 2, 4: 4, 5: 8, 6: 1, 7: 1, 8: 2, 9: 4, 10: 8, 11: 4, 12: 8 })
 const MAX_GPS_ENTRIES = 64
@@ -48,7 +50,7 @@ function tiffOf(b) {
       i += 12 + size
     }
   }
-  return null
+  return heifTiff(b)
 }
 
 function reader(t) {
