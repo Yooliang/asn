@@ -43,8 +43,6 @@ mod selftest;
 mod mux_notice;
 mod no_plugin_notice;
 mod compact_notice;
-#[cfg(feature = "gui")]
-#[cfg(desktop)]
 mod usage_tick;
 mod archive_sync;
 mod clock_back;
