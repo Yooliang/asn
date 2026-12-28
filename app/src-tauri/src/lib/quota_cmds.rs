@@ -54,14 +54,58 @@ pub(super) async fn quota_share_revoke(app: State<'_, App>, auth: State<'_, auth
     r.quota_share_signed(false, &vendor, &account, token.as_deref()).await
 }
 
-/// 帳號列表（#374）：本人所有設備回報的各廠牌帳號與額度。要本人簽章；沒登入回錯，不打後台
+#[cfg(feature = "gui")]
+#[cfg(desktop)]
+static ACCOUNTS_DESK: std::sync::LazyLock<ledger_accounts::Desk> = std::sync::LazyLock::new(Default::default);
+
+#[cfg(feature = "gui")]
+#[cfg(desktop)]
+fn accounts_book() -> ledger_accounts::Accounts {
+    ledger_accounts::Accounts::at(&identity::relay_home())
+}
+
+#[cfg(feature = "gui")]
+#[cfg(desktop)]
+pub(super) fn forget_accounts() -> Box<dyn Fn() + Send + Sync> {
+    Box::new(|| {
+        let done = accounts_book().clear();
+        if done["ok"] != true {
+            elog!("[ledger] the accounts book stayed after a login change: {}", done["error"]);
+        }
+    })
+}
+
 #[cfg(feature = "gui")]
 #[cfg(desktop)]
 #[tauri::command]
 pub(super) async fn acct_roster(app: State<'_, App>, auth: State<'_, auth::AuthState>) -> Result<Value, String> {
     let r = relay_of(&app)?;
+    let still = auth.login_watch();
     let token = account::signing_token(&auth).await;
-    r.acct_roster_signed(token.as_deref()).await
+    let roster = r.acct_roster_signed(token.as_deref()).await?;
+    ACCOUNTS_DESK.remember(Box::new(still), &roster, heartbeat::now_ms() as i64);
+    Ok(roster)
+}
+
+#[cfg(feature = "gui")]
+#[cfg(desktop)]
+#[tauri::command]
+pub(super) async fn accounts_ledger_read(app: State<'_, App>) -> Result<Value, String> {
+    if app.shot.is_some() {
+        return Ok(serde_json::json!({"error": "no_snapshot"}));
+    }
+    tauri::async_runtime::spawn_blocking(|| accounts_book().read()).await.map_err(|e| e.to_string())
+}
+
+#[cfg(feature = "gui")]
+#[cfg(desktop)]
+#[tauri::command]
+pub(super) async fn accounts_ledger_save(app: State<'_, App>, rev: Value, quota: Value, partners: Value) -> Result<Value, String> {
+    if app.shot.is_some() {
+        return Ok(serde_json::json!({"ok": true, "kept": true}));
+    }
+    let save = move || ACCOUNTS_DESK.save(&accounts_book(), &rev, &quota, &partners, heartbeat::now_ms() as i64);
+    tauri::async_runtime::spawn_blocking(save).await.map_err(|e| e.to_string())
 }
 
 #[cfg(feature = "gui")]
