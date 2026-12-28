@@ -1,3 +1,4 @@
+import { t } from '../i18n/t.mjs'
 import { TIMED_OUT } from '../notice/plain-errors.mjs'
 import { SILENCE_PEAK, analyze, peakOf, secondsOf, trim } from './voice-activity.mjs'
 import { normalize, isHallucination } from './stt-text.mjs'
@@ -64,6 +65,7 @@ export class VoiceInput {
     this.failure = null
     this.split = false
     this.warned = false
+    this.full = false
     this.#set('starting')
     this.onNote('準備麥克風…再按一下取消')
     try { await this.#race(this.mic.start({ onChunk: c => this.#chunk(c, gen) }), this.startTimeoutMs, '麥克風沒有回應，請再試一次。') }
@@ -77,7 +79,7 @@ export class VoiceInput {
     if (gen !== this.gen) return false
     this.#set('recording')
     this.onNote(LISTENING_NOTE)
-    this.limitTimer = this.setTimer(() => { void this.finish() }, MAX_SECONDS * 1000)
+    this.limitTimer = this.setTimer(() => { this.full = true; void this.finish() }, MAX_SECONDS * 1000)
     return true
   }
 
@@ -177,5 +179,5 @@ export class VoiceInput {
     return 'said'
   }
 
-  #end(note, fail = false) { this.#set('idle'); this.onNote(note, fail); return null }
+  #end(note, fail = false) { this.#set('idle'); this.onNote(this.full ? t('voice.minute_full') + note : note, fail); return null }
 }
