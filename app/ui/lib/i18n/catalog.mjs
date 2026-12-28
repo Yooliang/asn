@@ -141,7 +141,7 @@ export const CATALOG = {
   "view_end.input_off": { "zh-Hant": "那台的版本還關著遠端打字，請先更新那台的 ASN，再重新開始", "en": "That computer's version still has remote typing turned off. Update ASN on that computer, then start again." },
   "view_end.input_stalled": { "zh-Hant": "網路不穩，打字已經停止，最後幾個字可能沒送到", "en": "The network is unstable, so typing has stopped. The last few characters may not have arrived." },
   "view_end.input_untrusted": { "zh-Hant": "這位夥伴的工作資料夾在那台還沒有授權，不能從別台打字。把它「關閉視窗」再「喚醒」一次就可以了。", "en": "This partner's work folder isn't authorized on that computer yet, so you can't type from another device. Close its window and wake it again." },
-  "view_end.mobile_off": { "zh-Hant": "這台電腦不允許移動設備查看終端", "en": "This computer doesn't allow mobile devices to view its terminal." },
+  "view_end.mobile_off": { "zh-Hant": "帳號設定關掉了「允許移動設備查看終端」，所以看不了。要看請在電腦或手機的「設定 → 安全性」把它打開，再看一次", "en": "Your account has \"Let mobile devices view terminals\" turned off, so this can't be viewed. Turn it on in Settings → Security on a computer or phone, then view again." },
   "view_end.not_allowed": { "zh-Hant": "那台電腦剛剛關掉了允許別台查看，這次觀看已經結束", "en": "That computer just turned off viewing by other devices, so viewing has ended." },
   "view_end.other": { "zh-Hant": "這次觀看結束了", "en": "This viewing session has ended." },
   "view_end.read_failed": { "zh-Hant": "那台電腦暫時讀不到畫面，可以試著重新啟動那台的終端服務，或稍後再看一次", "en": "That computer can't read the screen right now. Try restarting its terminal service, or view again later." },
