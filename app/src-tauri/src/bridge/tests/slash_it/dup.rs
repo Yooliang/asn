@@ -2,7 +2,7 @@
 use super::*;
 
 /// rig 的 T-乙（5000，sid-b）之外，再用 /resume 接同一段對話開一個同名視窗 5010
-async fn dup_rig() -> H {
+pub(in crate::bridge::tests) async fn dup_rig() -> H {
     let mut h = rig(10_000).await;
     std::fs::write(h.sessions.path().join("5010.json"), json!({"pid": 5010, "sessionId": "sid-b", "name": "T-乙", "cwd": "D:\\x", "status": "idle", "kind": "interactive", "entrypoint": "cli", "updatedAt": 300}).to_string()).unwrap();
     // 同名的殘檔（程序已不在）不算數
