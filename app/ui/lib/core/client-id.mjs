@@ -1,3 +1,5 @@
+import { sinceMs } from './paced-query.mjs'
+
 export const newClientId = () => globalThis.crypto.randomUUID()
 
 export const SAME_PRESS_MS = 10 * 60 * 1000
@@ -5,7 +7,7 @@ export const SAME_PRESS_MS = 10 * 60 * 1000
 export function createSamePress({ newId = newClientId, now = Date.now } = {}) {
   const waiting = new Map()
   const idFor = (who, key) => {
-    for (const [k, w] of waiting) if (now() - w.at >= SAME_PRESS_MS) waiting.delete(k)
+    for (const [k, w] of waiting) if (sinceMs(w.at, now()) >= SAME_PRESS_MS) waiting.delete(k)
     const id = waiting.get(key)?.id ?? newId()
     waiting.set(key, { who, id, at: now() })
     return id
