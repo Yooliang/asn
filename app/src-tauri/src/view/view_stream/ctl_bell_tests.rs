@@ -1,6 +1,7 @@
 use super::*;
 
 const ACTIVE: Result<Ctl, String> = Ok(Ctl::Active { paused: false, viewer_stale: false });
+const PAUSED: Result<Ctl, String> = Ok(Ctl::Active { paused: true, viewer_stale: false });
 
 fn ended_at(f: &Fake) -> u64 {
     f.now - START_MS
@@ -167,4 +168,18 @@ fn _8672_同時有兩筆觀看_一聲門鈴兩條串流各查一次() {
     let mut late = bell.ear();
     bell.ring();
     assert!(late.take() && one.take() && two.take(), "後來才開的那條也聽得到之後的門鈴");
+}
+
+#[test]
+fn _8726_門鈴響了當輪查到暫停就停送_再響查到繼續就恢復_不等定時查詢() {
+    let (a, _) = pair();
+    let mut f = Fake { ctl: vec![ACTIVE, PAUSED, ACTIVE], rings_at: vec![START_MS + 4_000, START_MS + 10_000], stop_at_ms: Some(START_MS + 14_000), ..fake() };
+    assert_eq!(run_t(&session(), a, &mut f), End::TargetEnded);
+    assert_eq!(ctl_offsets(&f), vec![0, 4_000, 10_000], "兩聲門鈴各當輪查一次");
+    let per = |ms: u64| (ms / FRAME_EVERY_MS) as u32;
+    assert_eq!(f.reads, per(4_000) + per(14_000 - 10_000), "暫停那段（4 到 10 秒）不讀畫面，繼續的那一輪起照常讀");
+    let mut old = Fake { ctl: vec![ACTIVE, PAUSED, ACTIVE], stop_at_ms: Some(START_MS + 14_000), ..fake() };
+    let (a, _) = pair();
+    assert_eq!(run_t(&session(), a, &mut old), End::TargetEnded);
+    assert_eq!((ctl_offsets(&old), old.reads), (vec![0], per(14_000)), "沒有門鈴：照定時查詢，期間照常送");
 }
