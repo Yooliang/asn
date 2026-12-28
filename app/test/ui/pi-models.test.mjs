@@ -73,7 +73,7 @@ test('接線（#351）：經 pi 開新夥伴一律用 pi 的啟動設定，帶 p
   assert.ok(submit.includes('localLaunchRequest(dlgAuto.value,') && submit.includes('viaPi }'), '送出內容由 localLaunchRequest 組，帶驗過的 viaPi')
   assert.ok(lib.includes("profile: 'pi'") && lib.includes('pi_provider: viaPi.provider') && lib.includes('pi_model: viaPi.model'), '帶 pi_provider／pi_model')
   assert.ok(submit.includes("throw new Error('pi 的模型清單裡沒有這個模型"), '清單外不送')
-  assert.ok(js.includes('if (Date.now() - piInfo.at < 60_000) return'), '60 秒內不重查')
+  assert.ok(js.includes('if (sinceMs(piInfo.at, Date.now()) < 60_000) return'), '60 秒內不重查')
   assert.equal(PI_VIA_READY, true, '旗標值在 ui/lib/core/flags.mjs')
   assert.ok(!js.includes('const PI_VIA_READY'), '旗標不在 list.js 宣告')
   assert.ok(js.includes('piReady: PI_VIA_READY && piChoice.value.ok'), 'autoRunFor 的 piReady 看 pi 自己回答的狀態')
