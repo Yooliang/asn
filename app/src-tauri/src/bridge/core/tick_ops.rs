@@ -117,11 +117,15 @@ impl Core {
         self.mux_notice_tick(now).await;
         self.mux_resume_notice_tick(now).await;
         self.compact_handoff_tick().await;
+        if let (None, Some(ops)) = (&self.cfg.respond, self.partner_ops.clone()) {
+            ops.pi_queue_tick(now).await;
+        }
         self.usage_tick(now);
         self.mux_blind_tick(now).await;
         self.no_plugin_notice_tick(now).await;
         self.archive_tick(now).await;
         self.ack_retry_tick(now).await;
+        self.ledger_tick().await;
         self.settle_submits().await;
         self.upstream_retry_tick(now).await;
         self.outbox_bad_notice_tick(now).await;

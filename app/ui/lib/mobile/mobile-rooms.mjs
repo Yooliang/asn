@@ -74,20 +74,37 @@ export function roomItems(rooms, { query = '', plainText = s => s } = {}) {
   return rows.sort((a, b) => b.at - a.at)
 }
 
-// 總未讀 ＝ 夥伴未讀 ＋ 群組未讀
 export const totalUnreadWithRooms = (friendsUnread, rooms) => (Number.isInteger(friendsUnread) ? friendsUnread : 0) + roomItems(rooms).reduce((n, r) => n + r.unread, 0)
 
-// 用哪個成員身分發言／讀取：本人在群組裡有真人身分（~u:<帳號>）就用它（簽章讀寫、不帶視窗名）；
-// 舊群組才找「本機節點~這支手機的視窗名」，其次整個節點，再其次這個節點底下任一身分。
-// 回 { key, agent }：agent 空字串＝以節點本身（或本人）發言
-export function memberIdentity(room, selfNode, windowName) {
-  const keys = memberList(room).map(m => m?.member).filter(k => typeof k === 'string')
-  const human = keys.find(k => k.startsWith('~u:'))
-  if (human) return { key: human, agent: '' }
+const isPerson = key => typeof key === 'string' && key.startsWith('~u:')
+const seatKeys = room => memberList(room).map(m => m?.member).filter(k => typeof k === 'string')
+function nodeSeat(room, selfNode, windowName) {
+  const keys = seatKeys(room)
   const own = k => k === selfNode || k.startsWith(`${selfNode}~`)
   const pick = keys.find(k => k === `${selfNode}~${windowName}`) ?? keys.find(k => k === selfNode) ?? keys.find(own) ?? ''
   if (!pick) return { key: '', agent: '' }
   return { key: pick, agent: pick === selfNode ? '' : pick.slice(selfNode.length + 1) }
+}
+export function memberIdentity(room, selfNode, windowName, signed = true) {
+  const seated = seatKeys(room).find(isPerson)
+  const listed = (Array.isArray(room?.members) ? room.members : []).find(m => m?.mine === true && isPerson(m.key))?.key
+  if (seated || listed) return { key: seated ?? (signed ? '' : listed), agent: '' }
+  return nodeSeat(room, selfNode, windowName)
+}
+export function readerIdentity(room, selfNode, windowName, signed) {
+  const me = memberIdentity(room, selfNode, windowName, signed)
+  if (me.key && (signed || !isPerson(me.key))) return me
+  const seat = nodeSeat(room, selfNode, windowName)
+  return seat.key ? { ...seat, standIn: true } : me
+}
+export const speakerUnknown = (room, identity, signed) => !signed && !isPerson(identity.key) && !Array.isArray(room?.members)
+export const roomsUnsigned = r => r?.signed === false
+export const roomsLoginLost = r => roomsUnsigned(r) && (r?.reason === 'login_expired' || r?.reason === 'not_signed_in')
+export function mergePartRooms(before, part) {
+  const fresh = new Map(part.map(r => [r?.id, r]))
+  const known = new Set(before.map(r => r?.id))
+  const joined = (old, now) => ({ ...old, ...now, is_host: old.is_host, mine: [...memberList(old).filter(m => isPerson(m?.member)), ...memberList(now).filter(m => !isPerson(m?.member))] })
+  return [...before.map(r => (fresh.has(r?.id) ? joined(r, fresh.get(r.id)) : r)), ...part.filter(r => !known.has(r?.id))]
 }
 
 export function roomPseudoFriend(row) {

@@ -52,7 +52,7 @@ import { createLaunchNotice } from '../../lib/launch/launch-notice.mjs'
 import { notify, pageResult } from '../../lib/notice/notify.mjs'
 import { LOGIN_OUT_URL } from '../../lib/account/login.mjs'
 import { createReloginWatch, roomsNoteText, rosterUnreadText } from '../../lib/account/relogin-bar.mjs'
-import { NOTICE_ID, NOTICE_TAB, withoutNoticeTabs } from '../../lib/notice/notice.mjs'
+import { NOTICE_CAT_ALL, NOTICE_ID, NOTICE_TAB, noticeInCat, withoutNoticeTabs } from '../../lib/notice/notice.mjs'
 import { waitsChoice } from '../../lib/notice/ask-box.mjs'
 import { createAskQuiet } from '../../lib/notice/ask-quiet.mjs'
 import { withoutAsn } from '../../lib/roster/roster.mjs'
@@ -122,9 +122,9 @@ export async function confirmLocalNotice() {
   await runLocalConfirm(c, { watch: keylessWatch, keyless, show: (kind, text) => pageResult(text, kind) })
 }
 
-const remoteMine = ref({}), remoteErr = reactive({})
-const remoteFlow = createRemoteUpdateFlow({
-  mine: remoteMine, errs: remoteErr, errorText: plainMessage, isHidden: () => !rosterScreen.visible(),
+const remoteMine = ref({}), remoteErr = reactive({}), remoteUnread = ref(false)
+export const remoteFlow = createRemoteUpdateFlow({
+  mine: remoteMine, errs: remoteErr, unread: remoteUnread, errorText: plainMessage, isHidden: () => !rosterScreen.visible(),
   api: { remoteStatus: () => updateApi.remoteStatus(), remoteRequest: node => updateApi.remoteRequest(node) },
 })
 const refreshRemoteUpd = remoteFlow.refresh
@@ -205,17 +205,17 @@ export async function pollOpenWindows() {
     const [chats, panels] = await windowApi.openWindows()
     if (JSON.stringify(chats) !== JSON.stringify(sess.wins)) sess.wins = chats
     if (JSON.stringify(panels) !== JSON.stringify(sess.panelWins)) sess.panelWins = panels
-  } catch { /* 取不到就維持上次 */ }
+  } catch (e) { console.warn('[ASN] open windows unknown, kept the last list', String(e?.message ?? e)) }
 }
 
-// 整合模式：只有「目前分頁」且主視窗開著沒最小化才算看得到；分開模式：那段對話自己的視窗開著沒最小化（1 對 1 與群組共用）
-// 「通知」對話正在看：左邊選著通知頁籤，或整合模式右邊開著通知內容分頁（主視窗要看得到）。這時新來的通知等於當場看到，
-// 不算未讀、不跳提示（跟以前通知開成對話分頁時一樣，二審）；分離模式照舊看通知對話視窗
-let railTabNow = () => ''   // 名單頁籤的 ref 在下面才建立，建立後換成真的
+let railTabNow = () => ''
 export function setRailTabNow(f) { railTabNow = f }
+export const noticeView = reactive({ cat: NOTICE_CAT_ALL, sel: '' })
+const noticeListed = m => noticeInCat(noticeView.cat, m.kind)
+export const readListedNotices = () => core.markRead(NOTICE_ID, noticeView.cat === NOTICE_CAT_ALL ? undefined : noticeListed)
 const coveredByList = () => narrowColumn() === 'list'
 const noticeOnScreen = () => railTabNow() === 'notice' || (ui.mode === 'merged' && ui.active === NOTICE_TAB && !coveredByList())
-const chatSeenBy = (mainSeen, chatSeen) => async id => (id === NOTICE_ID && noticeOnScreen() ? Boolean(await mainSeen()) : chatShown(ui, id, { mainVisible: mainSeen, chatVisible: chatSeen, listOnly: coveredByList }))
+const chatSeenBy = (mainSeen, chatSeen) => async (id, kind) => (id === NOTICE_ID && noticeOnScreen() && noticeListed({ kind }) ? Boolean(await mainSeen()) : chatShown(ui, id, { mainVisible: mainSeen, chatVisible: chatSeen, listOnly: coveredByList }))
 const chatShownId = chatSeenBy(() => windowApi.mainVisible(), id => windowApi.chatVisible(id))
 const chatWatchedId = chatSeenBy(() => windowApi.mainWatched(), id => windowApi.chatWatched(id))
 const rosterScreen = windowScreen({ ...pageScreen, visible: () => true }, async () => (await windowApi.mainVisible()) !== false || sess.wins.length > 0 || sess.panelWins.length > 0)
@@ -265,7 +265,8 @@ export const readIfWatched = async (id, watched = chatWatchedId(id)) => {
   try { if (await watched) readNow(id) } catch (e) { console.warn('[ASN] chat focus unknown, left unread', String(e?.message ?? e)) }
 }
 export const readNow = id => {
-  core.markRead(id === NOTICE_TAB ? NOTICE_ID : id)
+  if (id === NOTICE_TAB) readListedNotices()
+  else core.markRead(id)
   if (openedRooms.has(id)) void hub.read(roomIdOf(id), { mark: true }).then(() => { pushLog(id); sync() })
 }
 export const readActive = () => { if (!coveredByList() && ui.active && document.hasFocus()) readNow(ui.active) }
@@ -367,7 +368,7 @@ export const pushLog = id => {
 if (!info.shot) startForegroundReread({ screen: pageScreen, relogin: reloginWatch, releases, loadReleases: refreshReleases, syncReads: () => core.syncReads(), readPoll: isPhone })
 const refillViewing = createViewingRefill({
   active: () => ui.active, covered: coveredByList, narrow: () => narrowNow().narrow,
-  markRead: id => core.markRead(id), syncHistory: id => core.syncHistory(id), syncReads: () => core.syncReads(),
+  markRead: id => (id === NOTICE_ID ? readListedNotices() : core.markRead(id)), syncHistory: id => core.syncHistory(id), syncReads: () => core.syncReads(),
   readRoom: plan => hub.read(roomIdOf(plan.id)).then(() => { pushLog(plan.id); sync() }),
   pushLog, noticeId: NOTICE_ID,
 })

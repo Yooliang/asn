@@ -30,6 +30,7 @@ export function usePaneMenu({ props, draft, replying, composeEl, isRoom, canRepl
   const bubbleIn = row => row?.querySelector('.m-body') ?? row?.querySelector('.photos .att-frame, .photos .filecard') ?? null
   const tabMsg = computed(() => (roving.value && props.log.includes(roving.value) && hasMenu(roving.value) ? roving.value : [...props.log].reverse().find(hasMenu) ?? null))
   const menuTab = m => (hasMenu(m) ? (m === tabMsg.value ? 0 : -1) : null)
+  const innerTab = m => (!hasMenu(m) || m === tabMsg.value ? 0 : -1)
   const menuFocus = (m, e) => { if (e.target === e.currentTarget && hasMenu(m)) roving.value = m }
   const bubbleOf = target => {
     if (target?.closest?.('.msg-ref, .md-copy')) return null
@@ -131,5 +132,5 @@ export function usePaneMenu({ props, draft, replying, composeEl, isRoom, canRepl
   watch(() => props.viewActive ?? props.active, on => { if (!on) closeMenu() })
   onBeforeUnmount(closeMenu)
 
-  return { msgMenu, menuItems, menuTargets, hasMenu, menuDown, menuMove: e => press.move(e), menuUp: () => press.up(), menuContext, menuKey, menuTab, menuFocus, menuSwallow, menuTouched, menuRelease, menuBody, menuPick, menuTag, closeMenu }
+  return { msgMenu, menuItems, menuTargets, hasMenu, menuDown, menuMove: e => press.move(e), menuUp: () => press.up(), menuContext, menuKey, menuTab, innerTab, menuFocus, menuSwallow, menuTouched, menuRelease, menuBody, menuPick, menuTag, closeMenu }
 }
