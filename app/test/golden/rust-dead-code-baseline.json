@@ -536,9 +536,6 @@
     "src/util/timeutil.rs": {
       "allow dead_code": 1
     },
-    "src/vendors/claude/claude_accounts.rs": {
-      "allow dead_code": 2
-    },
     "src/view/headless_view.rs": {
       "allow dead_code": 1
     },

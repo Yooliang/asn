@@ -483,3 +483,5 @@ fn _8607_同一輪監看_有人看畫面的那一版_沒對話的視窗過了前
         assert_eq!(usize::from(reads() > first), later);
     }
 }
+
+include!("term_screen_loop_tests.rs");
