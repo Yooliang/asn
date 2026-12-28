@@ -28,6 +28,7 @@ import { installBanner, installNoticeD } from '../../lib/notice/notify-sinks.mjs
 import { pendingHandover } from '../../lib/launch/open-wait.mjs'
 import { setForgetter } from '../../lib/partner/archive.mjs'
 import { opShare } from '../../lib/partner/op-share.mjs'
+import { rosterLook } from '../../lib/partner/roster-look.mjs'
 import { AsnAskBox } from '../../parts/ask-box.mjs'
 import { AsnDropHint } from '../../parts/drop-hint.mjs'
 import { createPaneDrop } from '../../lib/chat/file-drop.mjs'
@@ -79,6 +80,7 @@ const app = createApp({
     eventHub.subscribe('asn:room', p => { if (p.id === id) { cards.value = p.cards ?? []; roomUnread.value = typeof p.unreadable === 'string' ? p.unreadable : '' } })
     opShare.onTell = e => { void emit('asn:cmd', { op: 'op-going', id: e.friendId, going: e }) }
     eventHub.subscribe('asn:state', s => { opShare.load(s.opsGoing) })
+    rosterLook.read = async () => snap.value
     const sayHello = async () => {
       try { await eventHub.readyFor(['asn:avatars', 'asn:state', 'asn:log', 'asn:room']) } catch (e) { console.warn(`[ASN] 對話視窗的事件沒掛好（asn:avatars／asn:state／asn:log／asn:room），照送 hello：${e?.message ?? e}`) }
       emit('asn:cmd', { op: 'hello', id })

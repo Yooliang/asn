@@ -1344,7 +1344,7 @@ main().then(c => process.exit(c), e => { console.error(e instanceof Fail ? e.mes
 7. 走代理的環境：和門鈴一樣要設 `NODE_USE_ENV_PROXY=1`（第 1 節），代理不讓 WebSocket 通過時會退回門鈴與輪詢。
 8. 連上先報自己是哪一種端、範本的主版號與連線的協定版本（`hello`）。舊後台不會回話，不用等，照常收信。後台不認得這個版本時會斷線，`recv.log` 記一行說明（太舊、後台還沒更新、或對不上），收信自動退回門鈴與輪詢，每 10 分鐘才再試一次；說明寫的是太舊，就照第 9 節重讀這份文件、換掉腳本。
 
-`link-core.mjs`、`link-line.mjs` 和 ASN 本體用的是同一份程式，**原樣照抄、不要改**，要更新就整份換成新版文件裡的。內嵌連線層：協定版本 1、內容指紋 944a8561a3fd。
+`link-core.mjs`、`link-line.mjs` 和 ASN 本體用的是同一份程式，**原樣照抄、不要改**，要更新就整份換成新版文件裡的。內嵌連線層：協定版本 1、內容指紋 5d944de98d47。
 
 ```js
 import fs from 'node:fs'
@@ -1713,6 +1713,15 @@ export const socketOrigin = base => {
 }
 export const linkUrl = base => `${socketOrigin(base)}/link`
 
+export function neverBack(now) {
+  let last = -Infinity, shift = 0
+  return () => {
+    const raw = now()
+    if (raw + shift < last) shift = last - raw
+    return (last = raw + shift)
+  }
+}
+
 function createLinkTransport({ url, fetchToken, makeSocket, setTimer, clearTimer, now, random, spreadMs, pack, unpack, onDial, onOpen, onLost, onSettled, accept, log }) {
   let round = 0
   let again = false
@@ -1821,7 +1830,7 @@ export function createLinkLine({
     return token
   }
   const transport = createLinkTransport({ url: linkUrl(base), fetchToken, makeSocket, setTimer, clearTimer, now, random, spreadMs, pack, unpack, onDial, onOpen, onLost, onSettled, accept, log })
-  const link = makeLink({ transport, sink, store, hello, note, onFallback, clock: { now, after: (ms, fn) => setTimer(fn, ms), cancel: clearTimer } })
+  const link = makeLink({ transport, sink, store, hello, note, onFallback, clock: { now: neverBack(now), after: (ms, fn) => setTimer(fn, ms), cancel: clearTimer } })
   transport.onmessage = through(transport.onmessage)
   return {
     start() { running = true; link.start() },
