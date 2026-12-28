@@ -297,18 +297,7 @@ pub(super) async fn collect_and_report(relay: Arc<Relay>, work_dir: std::path::P
             }
         }
     }
-    let others = tauri::async_runtime::spawn_blocking(move || acct_remote::other_logins(&work_dir)).await.unwrap_or_default();
-    let quotas = tauri::async_runtime::spawn_blocking(|| claude_quota::report_windows(&claude_accounts::claude_home(), crate::claude_dirs::env_value(), heartbeat::now_ms() as i64)).await.unwrap_or_default();
-    let gemini = tauri::async_runtime::spawn_blocking(|| gemini_quota::report_rows(&gemini_quota::load_all(&identity::home_dir()), heartbeat::now_ms() as i64)).await.unwrap_or_default();
     let login_failed = login_failed_now(&relay, &list).await;
-    let sub = tauri::async_runtime::spawn_blocking(|| {
-        let home = claude_accounts::claude_home();
-        let cfg_env = crate::claude_dirs::env_value();
-        (claude_quota::live_email(&home, cfg_env.clone()), claude_quota::claude_subscription(&home, cfg_env).0)
-    })
-    .await
-    .unwrap_or((None, claude_accounts::Sub::Unknown));
-    let quota_fail = tauri::async_runtime::spawn_blocking(|| claude_quota::report_fail(&claude_accounts::claude_home(), crate::claude_dirs::env_value(), heartbeat::now_ms() as i64)).await.unwrap_or(None);
-    let sending = acct_remote::report(relay.as_ref(), &list, others.codex.as_ref(), &quotas, &others.grok, &others.codex_windows, &gemini, login_failed, sub, quota_fail.as_ref(), write);
+    let sending = acct_remote::report_machine(relay.as_ref(), &list, acct_remote::Homes::live(), &work_dir, login_failed, write);
     LOGIN_FAILED_TOLD.send(login_failed, sending).await
 }

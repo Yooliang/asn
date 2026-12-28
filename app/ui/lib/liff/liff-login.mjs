@@ -1,7 +1,8 @@
 import { t } from '../i18n/t.mjs'
 import { createLiffShare } from './liff-share.mjs'
 import { OFFLINE_TEXT } from '../notice/plain-errors.mjs'
-import { WEB_DEVICE_HEADER } from '../web/web-backend.mjs'
+import { REQUEST_TIMEOUT_MS, TENANT_INACTIVE_CODE, WEB_DEVICE_HEADER, WEB_FULL_CODE } from '../web/web-backend.mjs'
+import { timeoutSignal } from '../web/timeout-signal.mjs'
 import { visibleName } from '../partner/partner-name.mjs'
 import { sessionStore } from '../settings/local-prefs.mjs'
 import { liffStatePath } from './liff-route.mjs'
@@ -21,6 +22,8 @@ export const LIFF_TEXT = Object.freeze({
   noToken: '讀不到 LINE 的登入資料，請關掉再從 LINE 打開一次',
   busy: 'ASN 現在太忙，請稍後再試一次',
   get often() { return t('chat.line_too_often') },
+  get suspended() { return t('login.suspended') },
+  get full() { return t('login.too_many_places') },
   get room_closed() { return t('err.room_closed') },
   get member_limit() { return t('chat.room_full') },
   offline: OFFLINE_TEXT,
@@ -29,16 +32,18 @@ export const LIFF_TEXT = Object.freeze({
   again: '已經去過 LINE 登入，回來還是沒登入成功。請按「重新登入」再試一次，還是不行就檢查這台的日期和時間',
 })
 
-export const LIFF_RETRY_REASONS = Object.freeze(['busy', 'often', 'member_limit', 'offline'])
+export const LIFF_RETRY_REASONS = Object.freeze(['busy', 'often', 'full', 'member_limit', 'offline'])
 export const canRetry = reason => LIFF_RETRY_REASONS.includes(reason)
 
 const reasonOf = status => (status === 408 || status === 429 || status >= 500 ? 'busy' : status === 0 ? 'offline' : 'unusable')
+const REFUSED = Object.freeze({ [LINE_TOO_OFTEN]: 'often', [WEB_FULL_CODE]: 'full', [TENANT_INACTIVE_CODE]: 'suspended' })
+const refusedWhy = (status, code) => (Object.hasOwn(REFUSED, String(code)) ? REFUSED[code] : reasonOf(status))
 const SDK_UNKNOWN = 'UNKNOWN'
 const SDK_TOKEN_REFUSED = 'INVALID_ID_TOKEN'
 const pageLand = () => { const page = browserPage(); page.clean(liffStatePath(page.search()) ?? undefined) }
 const initReason = e => (e?.name === 'TypeError' ? 'offline' : e?.code === SDK_UNKNOWN ? 'busy' : reasonOf(Number(e?.code)))
 
-export function createLiffLogin({ sdk, liffId, base, session, fetchFn = (...a) => globalThis.fetch(...a), now = () => Date.now(), reload = () => globalThis.location.reload(), here = () => globalThis.location.origin + globalThis.location.pathname, land = pageLand, trips = sessionStore(), log = console.warn, share = createLiffShare({ log }) }) {
+export function createLiffLogin({ sdk, liffId, base, session, fetchFn = (...a) => globalThis.fetch(...a), now = () => Date.now(), reload = () => globalThis.location.reload(), here = () => globalThis.location.origin + globalThis.location.pathname, land = pageLand, trips = sessionStore(), log = console.warn, share = createLiffShare({ log }), timeoutMs = REQUEST_TIMEOUT_MS }) {
   let ready = null
   let renewing = null
   let failure = ''
@@ -109,6 +114,7 @@ export function createLiffLogin({ sdk, liffId, base, session, fetchFn = (...a) =
         method: 'POST',
         headers: { 'content-type': 'application/json', [WEB_DEVICE_HEADER]: session.deviceId() },
         body: JSON.stringify(body),
+        signal: timeoutSignal(timeoutMs),
       })
     } catch (e) {
       return { offline: e?.name ?? 'Error' }
@@ -129,7 +135,7 @@ export function createLiffLogin({ sdk, liffId, base, session, fetchFn = (...a) =
       return { ok: false, reason: LIFF_CONSENT_REASON }
     }
     if (res.status === 401) return onRefused()
-    if (!res.ok) return fail(body?.error === LINE_TOO_OFTEN ? 'often' : reasonOf(res.status), `${res.status} ${typeof body?.error === 'string' ? body.error : ''}`.trim())
+    if (!res.ok) return fail(refusedWhy(res.status, body?.error), `${res.status} ${typeof body?.error === 'string' ? body.error : ''}`.trim())
     if (body === null) return fail('offline', '回應沒有讀完')
     if (typeof body?.access_token !== 'string' || !body.access_token) return fail('unusable', '回應沒有憑證')
     keep(body.access_token, { who: share.whoOf(idToken, session.deviceId()), at: now() })

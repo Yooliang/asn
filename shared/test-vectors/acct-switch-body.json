@@ -37,6 +37,27 @@
     },
     {
       "node": "n_abc123",
+      "email": "x@y",
+      "client_id": "0b8c8c1e-5f0a-4c55-9d0e-7a3f1f2d6c10",
+      "out": {
+        "node": "n_abc123",
+        "vendor": "claude",
+        "email": "x@y",
+        "client_id": "0b8c8c1e-5f0a-4c55-9d0e-7a3f1f2d6c10"
+      }
+    },
+    {
+      "node": "n_abc123",
+      "email": "x@y",
+      "client_id": "不是編號",
+      "out": {
+        "node": "n_abc123",
+        "vendor": "claude",
+        "email": "x@y"
+      }
+    },
+    {
+      "node": "n_abc123",
       "email": "a@@b",
       "error": "email 格式不對"
     },
