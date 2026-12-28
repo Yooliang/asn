@@ -164,7 +164,7 @@
 - `windows-sys`、`windows`（Media_Control 等）：已是 `cfg(windows)` 目標相依，Linux 不編。
 - `nowin.rs`：`.no_window()` 在非 Windows 本來就空操作，無需處理。
 - `partner_ops`（遠端 Claude 帳號／夥伴操作）：需要視窗與本機 Claude，無視窗版不啟用。
-- Claude 帳號回報（#2856）：`build.rs` 在無視窗建置也會補上 `desktop` 條件，所以 `claude_accounts`、`claude_login`、`acct_remote` 其實有編進無視窗版，只是電腦版啟動回報迴圈的 `lib/setup.rs` 是 `gui` 專屬，無視窗版從來沒起過那個迴圈，後台沒有這台的帳號名冊，桌面版看這台夥伴的額度列就寫「帳號不明」。現在 `accounts/headless_acct.rs` 的 `run` 在 `run`、`run_inbox` 兩種模式都起迴圈（啟動後 5 秒、每 5 分鐘）：讀 `.claude.json` 的使用中 email（`CLAUDE_CONFIG_DIR` 優先，同電腦版；不開權杖檔、不上報任何權杖或帳號編號），連同帳號庫裡的帳號送 `acct_report`，並自己讀這台的 Claude 額度、隨帳號回報（#3454）；Grok、Gemini 等其他廠牌的額度也照電腦版定時讀，回報內容兩版走同一支 `acct_remote::report_machine`（#8607）；同一個函式也取別台送來的切換指令（遠端管理關著就不取）；沒登入或讀不到就送空名單，額度列維持「帳號不明」，讀不到的原因（固定字串）寫進 `bridge.log`，送出失敗走電腦版同一個 `ReportLog`。注意：帳號是用跑 `asn-bridge` 的那個使用者的家目錄找，Claude 若登入在別的使用者底下，要用 `ASN_CLAUDE_HOME` 指過去。
+- Claude 帳號回報（#2856）：`build.rs` 在無視窗建置也會補上 `desktop` 條件，所以 `claude_accounts`、`claude_login`、`acct_remote` 其實有編進無視窗版，只是電腦版啟動回報迴圈的 `lib/setup.rs` 是 `gui` 專屬，無視窗版從來沒起過那個迴圈，後台沒有這台的帳號名冊，桌面版看這台夥伴的額度列就寫「帳號不明」。現在 `accounts/headless_acct.rs` 的 `run` 在 `run`、`run_inbox` 兩種模式都起迴圈（啟動後 5 秒、每 5 分鐘）：讀 `.claude.json` 的使用中 email（`CLAUDE_CONFIG_DIR` 優先，同電腦版；不開權杖檔、不上報任何權杖或帳號編號），連同帳號庫裡的帳號送 `acct_report`，並自己讀這台的 Claude 額度、隨帳號回報（#3454）；Grok、Gemini 等其他廠牌的額度也照電腦版定時讀，回報內容兩版走同一支 `acct_remote::report_live`（#8607）；Claude 登入失效也跟電腦版同一份判定（`accounts/login_watch.rs`，每 5 分鐘看一次對話記錄），失效時通知這台的主人、帳號那列標「登入失效」，記錄寫進 `bridge.log`；同一個函式也取別台送來的切換指令（遠端管理關著就不取）；沒登入或讀不到就送空名單，額度列維持「帳號不明」，讀不到的原因（固定字串）寫進 `bridge.log`，送出失敗走電腦版同一個 `ReportLog`。注意：帳號是用跑 `asn-bridge` 的那個使用者的家目錄找，Claude 若登入在別的使用者底下，要用 `ASN_CLAUDE_HOME` 指過去。
 - `Config.sessions_dir`（各 Claude 設定資料夾的 `sessions`，預設 `~/.claude/sessions`）：Aegis／雲端沒有 Claude 視窗，名單為空，不是錯誤。
 
 ## 5. 架構
@@ -484,7 +484,7 @@ GitHub Actions 停擺時，可在 Windows／macOS／Linux 本機直接編出 Lin
 ## 無視窗版接上手機選項框（#2863）
 
 視窗版「夥伴停在選單時，手機對話裡出選項按鈕」的整條路，無視窗版和它共用同一份程式，只是接點在無視窗的地方：
-- 讀畫面：`asn-bridge run` 的畫面監看（launch/term/account_watch.rs 的 HeadlessWatch）每輪讀每扇夥伴視窗，認出的選單種類經 `notices::record_notice`／`publish_notices` 寫進提示表，和視窗版迴圈是同一組函式。
+- 讀畫面：`asn-bridge run` 的畫面監看（launch/term/screen_loop.rs 的 `ScreenLoop`，跟視窗版同一份，#8607）每輪讀每扇夥伴視窗，認出的選單種類寫進提示表；停在登入逾時、停在選單超過 5 分鐘，跟視窗版一樣通知本人手機。只差兩處：這一版沒有畫面可看，所以還沒進到對話的視窗也一直讀，換帳號畫面沒替本人按時多通知一次。
 - 傳到手機：`perm_remote::run_poller`（視窗版與無視窗版同一個迴圈）每 3 秒把現在的框建成請求（perm_req_create，用節點金鑰，不需要本人簽章），手機按了就領回（perm_req_take）、核對雜湊後才送鍵；後台敲門鈴時由橋的門鈴處理（bell::wake_perm）叫醒領取。能力 `ask_serve` 在無視窗版也登記，手機靠它知道這台能回答。
 - 重開：送到手機、還沒有結果的那幾筆存在資料夾的 `asked-boxes.json`（只有編號與雜湊，沒有框裡的字）。重開後框還在就接著領手機的回答，不重問；框不在了就收掉手機那筆。視窗版也一樣（`view/perm_kept.rs`）。
 - 開關：遠端管理開著，而且 `remote perm` 沒關。只有這個框的文字與選項離開這台電腦（夥伴畫面不離開電腦的唯一例外），內容經後台、只給本人。

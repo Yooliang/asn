@@ -18,7 +18,7 @@ export const DUPLICATE_CALL = "duplicate_call";
 export const LINK_HTTPS_ONLY_ACTIONS: ReadonlySet<string> = new Set([
   "register", "reissue", "invite", "liff_login", "liff_invite_preview", "site_record_write",
   "node_create", "node_claim", "node_rotate_key", "node_setup_request", "cloud_node_create", "cloud_channel_invite",
-  "device_code_start", "device_code_poll", "device_code_approve", "device_code_peek", "device_key_publish", "device_key_bind_start",
+  "device_code_start", "device_code_poll", "device_code_approve", "device_code_peek", "device_key_publish", "device_key_bind_start", "web_key_publish",
   "link_token", "presence_token",
   "quota_read", "tts",
   "leave", "web_logout", "web_logout_node", "web_logout_all", "device_web_logout_all",
