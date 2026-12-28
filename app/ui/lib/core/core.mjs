@@ -201,7 +201,7 @@ export class AsnCore {
     this.nodeKinds = nodeKindsOf(members)
     const skipped = []
     const skippedOffline = []
-    const live = buildFriends(members, { selfNode: this.selfNode, selfName: this.windowName }, skipped, skippedOffline)
+    const live = buildFriends(members, { selfNode: this.selfNode, selfName: this.windowName, now: this.now() }, skipped, skippedOffline)
     this.#noteUnnumbered(skipped)
     this.#noteUnnumberedOffline(skippedOffline)
     const prev = new Map([...this.friends].map(([id, f]) => [id, f.status]))

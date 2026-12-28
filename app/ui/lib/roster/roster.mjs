@@ -22,7 +22,7 @@ export function modOf(m) {
 const usageNum = v => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : null)
 const firstNum = (...vs) => { for (const v of vs) { const n = usageNum(v); if (n !== null) return n } return null }
 export const activeAtOf = v => { const t = typeof v === 'string' ? Date.parse(v) : NaN; return Number.isFinite(t) && t > 0 ? t : null }
-export function usageOf(raw) {
+export function usageOf(raw, at = Date.now()) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
   const tk = raw.tokens && typeof raw.tokens === 'object' ? raw.tokens : null
   const here = firstNum(raw.here, tk?.here), before = firstNum(raw.before, tk?.before)
@@ -33,7 +33,7 @@ export function usageOf(raw) {
   const compactFields = 'compact' in raw || 'compact_limit' in raw ? { compact, compactLimit: usageNum(raw.compact_limit) } : {}
   return {
     has: true, account: null, ctxPct: null, ...compactFields, tokens,
-    ageSec: usageNum(raw.age_s ?? raw.age_sec), device: typeof raw.device === 'string' ? raw.device.trim().slice(0, 60) : '',
+    ageSec: usageNum(raw.age_s ?? raw.age_sec), ageAt: at, device: typeof raw.device === 'string' ? raw.device.trim().slice(0, 60) : '',
     calc: 'idle', calcError: '',
     firstAt: activeAtOf(raw.first_at), sinceAt: activeAtOf(raw.since_at), sinceTotal: usageNum(raw.since_total),
     customConfig: typeof raw.custom_config === 'boolean' ? raw.custom_config : null,
@@ -118,7 +118,7 @@ export function piModelNote(a) {
 // 好友一律以「節點/夥伴代號」為鍵（lib/partner-id.mjs）；名字只拿來顯示。名單上沒有代號的條目沒辦法對話、也不能做需要代號的動作，
 // 不列成好友：呼叫端傳 skipped（陣列）就把這些條目（在線的）記進去，畫面據此提示「有幾位暫時沒有編號」；離線的另外記進 skippedOffline（只留記錄，畫面不提示）。
 // 本機程式掃描出來的條目（kind＝process，使用者自己在終端機開的）本來就沒有代號，以「節點/proc:程序編號」為鍵，只顯示。
-export function buildFriends(members, { selfNode, selfName } = {}, skipped = [], skippedOffline = []) {
+export function buildFriends(members, { selfNode, selfName, now = Date.now() } = {}, skipped = [], skippedOffline = []) {
   const out = []
   // 同一個夥伴 ID 只留一筆（改名後後台的離線成員還掛著舊名）：先掃一遍記下「有在線的夥伴 ID」，離線的同夥伴不列
   const livePids = new Set()
@@ -160,7 +160,7 @@ export function buildFriends(members, { selfNode, selfName } = {}, skipped = [],
         ...(aw ? { awaiting: true, awaitName: aw } : {}),
         needsInput: !isOff && RAW_STATUS[a.status]?.needsInput === true,
         ...statusOfRow(a),
-        usage: usageOf(a.usage),
+        usage: usageOf(a.usage, now),
         archived: a.archived === true,
         ...(pid ? { partnerId: pid } : {}),
       })
