@@ -165,7 +165,7 @@
   "view_end.input_off": "That computer's version still has remote typing turned off. Update ASN on that computer, then start again.",
   "view_end.input_stalled": "The network is unstable, so typing has stopped. The last few characters may not have arrived.",
   "view_end.input_untrusted": "This partner's work folder isn't authorized on that computer yet, so you can't type from another device. Close its window and wake it again.",
-  "view_end.mobile_off": "This computer doesn't allow mobile devices to view its terminal.",
+  "view_end.mobile_off": "Your account settings have “Let mobile devices view terminals” turned off, so you can't view it. To view, turn it on in “Settings → Security” on your computer or phone, then view again.",
   "view_end.not_allowed": "That computer just turned off viewing by other devices, so viewing has ended.",
   "view_end.other": "This viewing session has ended.",
   "view_end.read_failed": "That computer can't read the screen right now. Try restarting its terminal service, or view again later.",

@@ -149,7 +149,7 @@ pub fn step_of(report: &serde_json::Value) -> Step {
 pub fn end_text(reason: &str) -> &'static str {
     match reason {
         "rejected" => "那台沒有接受，可能是現在沒有這個夥伴的畫面，或是那台沒有允許別台看",
-        "mobile_off" => "這台電腦不允許移動設備查看終端",
+        "mobile_off" => "帳號設定關掉了「允許移動設備查看終端」，所以看不了。要看請在電腦或手機的「設定 → 安全性」把它打開，再看一次",
         "clock_off" => "那台電腦的時間不準，所以看不了。請在那台的系統設定打開「自動設定時間」，再試一次",
         "busy" => "那台有另一個確認還沒處理，請先到那台電腦把它按掉，再重新開始",
         "input_off" => "那台的版本還關著遠端打字，請先更新那台的 ASN，再重新開始",
@@ -286,7 +286,7 @@ mod tests {
         assert_eq!(step_of(&json!({ "status": "ended", "end_reason": "rejected" })), Step::Ended("rejected".into()));
         assert_eq!(step_of(&json!({ "error": "not_found" })), Step::Ended("gone".into()), "這筆不見了");
         assert_eq!(end_text("expired"), "時間到了，要再看請再按一次");
-        assert_eq!(end_text("mobile_off"), "這台電腦不允許移動設備查看終端");
+        assert_eq!(end_text("mobile_off"), "帳號設定關掉了「允許移動設備查看終端」，所以看不了。要看請在電腦或手機的「設定 → 安全性」把它打開，再看一次");
         assert_eq!(end_text("busy"), "那台有另一個確認還沒處理，請先到那台電腦把它按掉，再重新開始");
         assert_ne!(end_text("busy"), end_text("rejected"), "忙碌要有自己的一句話，不能和沒接受混在一起");
         assert_eq!(end_text("input_off"), "那台的版本還關著遠端打字，請先更新那台的 ASN，再重新開始");
