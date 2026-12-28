@@ -192,3 +192,27 @@ test('#4406 顏色碼只留數字和分號、不超過 64 字的', () => {
   assert.equal(c.filterFrame(`\x1b[${'1;'.repeat(40)}ma`), 'a')
   assert.equal(c.filterFrame('\x1b[?25ma'), 'a')
 })
+
+test('#4406 結束代碼剛好 32 字照收，33 字不收；序號跟收過的一樣也不收', async () => {
+  const key = await freshKey()
+  const rx = c.createReceiver(key, s.id)
+  assert.equal(await rx.receiveEnd(await frameFrom(key, s.id, 1, { end: 'a'.repeat(33) })), null)
+  assert.equal(await rx.receiveEnd(await frameFrom(key, s.id, 2, { end: 'a'.repeat(32) })), 'a'.repeat(32))
+  assert.equal(await rx.receiveEnd(await frameFrom(key, s.id, 2, { end: 'expired' })), null)
+})
+
+test('#4406 畫面列數不是非負整數就丟掉', async () => {
+  const key = await freshKey()
+  const rx = c.createReceiver(key, s.id)
+  assert.equal((await rx.receive(await frameFrom(key, s.id, 1, { ...okFrame, rows: -1 }))).kind, 'dropped')
+  assert.equal((await rx.receive(await frameFrom(key, s.id, 2, { ...okFrame, rows: 1.5 }))).kind, 'dropped')
+  assert.equal((await rx.receive(await frameFrom(key, s.id, 3, { ...okFrame, cols: -1 }))).kind, 'dropped')
+})
+
+test('#4406 顏色碼參數剛好 64 字照留，65 字拿掉；冒號分隔的顏色照留', () => {
+  const p64 = '1;'.repeat(32)
+  assert.equal(p64.length, 64)
+  assert.equal(c.filterFrame(`\x1b[${p64}ma`), `\x1b[${p64}ma`)
+  assert.equal(c.filterFrame(`\x1b[${p64}1ma`), 'a')
+  assert.equal(c.filterFrame('\x1b[38:5:196ma'), '\x1b[38:5:196ma')
+})

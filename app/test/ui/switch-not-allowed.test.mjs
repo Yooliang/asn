@@ -1,5 +1,3 @@
-// 那台沒打開「允許別台設備替這台切換帳號」時，發起端要講的是怎麼打開，不是「使用者沒有同意」。
-// 原因欄那一句從 Rust 原始碼讀（trust.rs 的 NOT_ALLOWED），畫面這邊的常數跟它對不上就紅。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
