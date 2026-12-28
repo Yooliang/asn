@@ -69,12 +69,12 @@ export const AsnProjectDlg = {
     <p class="asn-lead" v-if="dlg.kind === 'remove'">{{ removeProjectText(dlg.name, dlg.count) }}</p>
     <p class="asn-lead" v-else-if="dlg.kind === 'added'" role="status">{{ t('project.added', { name: dlg.name }) }}</p>
     <label class="op-field" v-else>專案名字
-      <input class="set-input" type="text" autocomplete="off" v-model="dlg.name" :aria-invalid="dlg.error ? 'true' : null" @keydown.enter="$event.isComposing || $emit('submit')">
+      <input class="set-input" type="text" autocomplete="off" v-model="dlg.name" :aria-invalid="dlg.error ? 'true' : null" @keydown.enter="$event.isComposing || ($event.preventDefault(), $emit('submit'))">
     </label>
     <asn-note v-if="dlg.kind === 'add' || dlg.kind === 'rename'">最多 {{ MAX_PROJECT_NAME }} 個字，只有你自己看得到。</asn-note>
     <asn-status kind="fail" :text="dlg.error" v-if="dlg.error"></asn-status>
     <asn-actions class="partner-actions" v-if="dlg.kind === 'added'">
-      <asn-button level="primary" @click="$emit('close')">{{ t('common.got_it') }}</asn-button>
+      <asn-button level="primary" @click="$event.detail > 1 || $emit('close')">{{ t('common.got_it') }}</asn-button>
     </asn-actions>
     <asn-actions class="partner-actions" v-else>
       <asn-button @click="$emit('close')">取消</asn-button>

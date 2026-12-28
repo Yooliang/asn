@@ -49,6 +49,31 @@ test('#8544 「＋」新增同名專案：留在框裡說原因，不會多建',
   assertNoEl(win.document.body, '[role="dialog"]')
 })
 
+test('#8544 名字欄按 Enter 會擋掉預設動作，說明頁不被同一下按掉；連按兩下的第二下也不關', async () => {
+  open.value = true
+  await settle()
+  await click('新增專案…')
+  const enter = isComposing => {
+    const e = new win.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })
+    Object.defineProperty(e, 'isComposing', { value: isComposing })
+    box().querySelector('input').dispatchEvent(e)
+    return e
+  }
+  await type('網站')
+  assert.equal(enter(true).defaultPrevented, false)
+  await settle()
+  assert.ok(box().querySelector('input'))
+  assert.equal(enter(false).defaultPrevented, true)
+  await settle()
+  assert.match(box().textContent, /已新增「網站」/)
+  const ok = () => buttons().find(b => b.textContent.trim() === '知道了')
+  ok().dispatchEvent(new win.MouseEvent('click', { bubbles: true, detail: 2 }))
+  await settle()
+  assert.match(box().textContent, /已新增「網站」/)
+  await click('知道了')
+  assertNoEl(win.document.body, '[role="dialog"]')
+})
+
 test('#8544 清單頁把「＋」選單要用的字和動作交給畫面', () => {
   assert.match(jsSource('ui/pages/list/list.js'), /PROJECT_MOVE_LABEL, PROJECT_NEW_LABEL, openProjectAdd, isProjectChat/)
 })
