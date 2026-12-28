@@ -9,7 +9,6 @@
 //! 本檔不使用 tauri，無視窗版也編得進去。
 
 use crate::bridge::core::{BridgeLog, InboxSelf};
-use crate::bridge::mail::head_name;
 use crate::bridge::roster::{self, Window};
 use crate::poll_pace::{Poll, PollWatch};
 use crate::relay::Relay;
@@ -172,8 +171,8 @@ async fn settle<A: MailApi>(api: &A, store: &mut InboxStore, mails: Vec<Value>, 
             }
             log(&format!(
                 "mail stored id={id} from={}/{} expects_reply={}",
-                head_name(m.get("from_node").and_then(Value::as_str).unwrap_or("")),
-                head_name(m.get("from_agent").and_then(Value::as_str).unwrap_or("")),
+                crate::bridge::mail::head_name(m.get("from_node").and_then(Value::as_str).unwrap_or("")),
+                crate::bridge::mail::head_name(m.get("from_agent").and_then(Value::as_str).unwrap_or("")),
                 m.get("expects_reply").and_then(Value::as_bool).map(|b| b.to_string()).unwrap_or_else(|| "?".into())
             ));
         }
