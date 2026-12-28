@@ -61,14 +61,22 @@ test('#8436 清單定時讀失敗：清單留著，越問越慢最多一分鐘�
   assert.deepEqual(w.gaps(), [60, 60])
 })
 
-test('#8436 第一次就沒讀到清單，或從群組網址進來沒讀到：不用按重試，十秒後自己再讀', async () => {
-  for (const path of [{ kind: 'list' }, { kind: 'room', id: 'r1' }]) {
-    const w = await world({ path, down: true })
-    assert.deepEqual([w.app.state.page, w.app.state.list], ['list', 'unreadable'])
-    w.down = false
-    await w.pass(10_000)
-    assert.deepEqual([w.app.state.list, w.unreadShown()], ['ready', [0]])
-  }
+test('#8436 第一次就沒讀到清單：不用按重試，十秒後自己再讀', async () => {
+  const w = await world({ down: true })
+  assert.deepEqual([w.app.state.page, w.app.state.list], ['list', 'unreadable'])
+  w.down = false
+  await w.pass(10_000)
+  assert.deepEqual([w.app.state.list, w.unreadShown()], ['ready', [0]])
+})
+
+test('#8436 #8458 從群組網址進來沒讀到：不用按重試，越問越慢最多一分鐘一次，讀到就打開那個群組', async () => {
+  const w = await world({ path: { kind: 'room', id: 'r1' }, down: true })
+  assert.equal(w.app.state.page, 'waiting')
+  await w.pass(190_000)
+  assert.deepEqual(w.gaps(), [10, 20, 40, 60, 60])
+  w.down = false
+  await w.pass(60_000)
+  assert.deepEqual([w.app.state.page, w.app.state.room], ['room', 'r1'])
 })
 
 test('#8436 切到背景、清單還在讀、換到別的頁、已經無法使用：都不定時讀清單', async () => {

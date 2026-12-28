@@ -163,7 +163,7 @@ pub async fn main(sub: &str, argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i
         let Some(cid) = full_id(&id.work_dir, &want) else {
             return Err(Fail::new(3, format!("這台沒有送過 {want} 這個請求，或已經超過兩天。請給 confirm-request 印出的整串 id；找不到就重新請主人確認")));
         };
-        let ask = GrantAsk::begin(&id.work_dir, &asked_dir(&id.work_dir), &cid, a.peek);
+        let ask = GrantAsk::begin(&asked_dir(&id.work_dir), &cid, a.peek);
         let mut body = json!({ "as_agent": me.name, "id": cid, "consume": !a.peek });
         if let Some(client_id) = &ask.client_id {
             body["client_id"] = json!(client_id);
