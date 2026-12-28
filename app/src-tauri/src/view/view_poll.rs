@@ -753,6 +753,22 @@ pub(crate) mod tests {
     }
 
     #[tokio::test]
+    async fn _4402_網頁有後台擔保但本人在這台移除過它_拒絕_紀錄寫本人不給() {
+        let (_dd, d) = d_key();
+        let rig = start(vec![vec![web_row(&d, true)]], |_| true);
+        device_id::live::trust_signed(rig.dir.path(), "d", "工作機", &d.public_b64(), auth::now_ms()).unwrap();
+        assert!(device_id::live::forget(rig.dir.path(), "d").unwrap());
+        rig.wake.notify_one();
+        until("回報拒絕", || rig.backend.count("term_view_stop") == 1).await;
+        assert_eq!(rig.backend.bodies("term_view_stop")[0], json!({ "id": ID, "reason": "rejected" }));
+        assert_eq!(rig.backend.count("term_view_accept") + rig.backend.count("device_key_alert"), 0);
+        assert!(rig.host.ports.lock().unwrap().is_empty());
+        assert!(device_id::live::known(rig.dir.path()).unwrap().peer("d").is_none());
+        assert!(rig.host.logs.lock().unwrap().iter().any(|l| l.contains("result=rejected") && l.contains("reason=web_declined") && l.ends_with("src=web")), "{:?}", rig.host.logs.lock().unwrap());
+        rig.task.abort();
+    }
+
+    #[tokio::test]
     async fn _4402_關了移動設備查看_網頁來的也拒絕() {
         for signed in [true, false] {
             let (_dd, d) = d_key();
