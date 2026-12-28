@@ -44,7 +44,7 @@ export function createWebLink({
   let shown = 'off'
   let pressedAt = null
   let uplinkOn = false
-  let quietUntil = 0
+  let quietAt = -Infinity
 
   const settle = state => {
     if (late !== null) clearTimer(late)
@@ -97,7 +97,7 @@ export function createWebLink({
         return frame => { receive(frame); pace.heard(frame) }
       },
       onDial: waiting,
-      onOpen: () => { quietUntil = 0; void gate?.start() },
+      onOpen: () => { quietAt = -Infinity; void gate?.start() },
       onLost: () => { pace.lost(); gate?.reset() },
       onRest: refused => { gate?.reset(); if (refused) settle('off') },
       onFallback: reason => { pace.lost(); if (reason === 'replaced') replaced(); if (reason === 'version') { gate?.reset(); settle('off') } },
@@ -106,7 +106,7 @@ export function createWebLink({
     link.start()
   }
   const ask = async (action, parts, retry) => {
-    try { return await link.request(action, parts, { retry }) } catch (e) { quietUntil = now() + LINK_REST_MS; throw e }
+    try { return await link.request(action, parts, { retry }) } catch (e) { quietAt = now(); throw e }
   }
   const watch = () => {
     if (hide !== null) clearTimer(hide)
@@ -150,7 +150,7 @@ export function createWebLink({
     stop: () => stop(),
     wake() { if (link && link.state() !== 'connected' && shown !== 'replaced') { closeLink(); openLink() } },
     retry() { if (link && link.state() !== 'connected') { closeLink(); pressedAt = now(); openLink() } },
-    uplink: () => (uplinkOn && now() >= quietUntil && link?.state() === 'connected' ? { request: ask } : null),
+    uplink: () => (uplinkOn && sinceMs(quietAt, now()) >= LINK_REST_MS && link?.state() === 'connected' ? { request: ask } : null),
     bellLost: () => pace.retell(),
     state: () => link?.state() ?? (seat ? 'waiting' : 'off'),
   }

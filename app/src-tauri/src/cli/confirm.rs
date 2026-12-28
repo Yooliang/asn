@@ -25,7 +25,7 @@ const USAGE: &str = "用法：
     類別：data_change（修改或刪除既有資料）、deploy（部署）、spend（花錢或付款）、external_send（對外寄送）、account_config（動到帳號或設定）、install_software（安裝軟體）、other（其他不可回復的操作）
     --summary 一行、500 字內；會在群組點名你的主人，主人確認前一律不要執行
   asn room confirm-status <id> [--peek]   id 給整串，或群組裡看到的那 8 碼（不要帶 #）
-    approved＝可以做（放行只能用一次，查詢就會用掉；--peek 只看不用掉）；pending 等待中；denied 被拒絕；used 已用過；expired 過期
+    approved＝可以做（放行只能用一次，查詢就會用掉；--peek 只看不用掉）；pending 等待中；denied 被拒絕；used 已用過；expired 過期；left 已經不在那個群組
 結束碼：0 可以執行／請求已送出、10 等待中、11 被拒絕、12 過期或已用掉、3 不是成員或主人不在群組、13 後台查不到主人、4 後端錯誤。";
 
 const NO_ID: &str = "沒有收到編號。群組裡看到的 #e81cbae3 要打成 e81cbae3：# 後面的字會被命令列當成註解丟掉，把 # 拿掉，或整個用引號包起來。";
@@ -139,6 +139,7 @@ pub fn status_line(status: &str, consumed: bool) -> (String, i32) {
         "pending" => ("pending：還在等主人確認，先不要執行；稍後再查".into(), 10),
         "denied" => ("denied：主人拒絕了，不要執行".into(), 11),
         "used" => ("used：這個放行已經用過了，要再做一次要重新請主人確認".into(), 12),
+        "left" => ("left：你已經不在那個群組了，不要執行".into(), 12),
         "expired" => ("expired：請求已過期（24 小時），要做的話重新請主人確認".into(), 12),
         other => (format!("未知的狀態 {other}，不要執行"), 4),
     }
