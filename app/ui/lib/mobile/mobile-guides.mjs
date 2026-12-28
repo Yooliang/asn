@@ -1,7 +1,7 @@
 import { GUIDES, guideByKey } from '../settings/guides.mjs'
 
 export const GUIDE_ENTRY_LABEL = '使用指引'
-export const GUIDE_ENTRY_SUB = '每個功能怎麼用、常見問題，可以搜尋'
+export const GUIDE_ENTRY_SUB = '名字、群組、常見問題等各功能的說明'
 
 const NEEDS = { phone: '要用電腦', web: '要用手機或電腦' }
 
