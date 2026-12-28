@@ -93,21 +93,16 @@ begin
   if not public.asn_user_owns_node(p_signed_user, p_to_node) then
     return jsonb_build_object('error', 'forbidden');
   end if;
-  -- 視窗名經唯一出口換成夥伴編號（只認目前的名字）：下面核對與記錄都用這一個
   v_pid := relay.partner_resolve(p_to_node, p_window_name, true);
-  -- 帶夥伴編號：要是被看那台、同租戶的夥伴，而且簽進握手的視窗名換到的就是它
   if p_partner_id is not null and (relay.partner_name_on(p_to_node, p_partner_id) is null
        or v_pid is distinct from p_partner_id) then
     return jsonb_build_object('error', 'not_found');
   end if;
   perform public.asn_relay_term_view_expire();
-  -- 同一台 T 的發起排隊做：不鎖的話，兩台 D 同時發起都會通過下面的上限檢查（打字每台 T 只能 1 個就沒用了）
   perform pg_advisory_xact_lock(hashtext('term_view_start:' || p_to_node));
   if exists (select 1 from relay.term_views where id = p_id) then
-    return jsonb_build_object('error', 'bad_request');   -- session id 不能重用
+    return jsonb_build_object('error', 'bad_request');
   end if;
-  -- D 重開後再發起同一個視窗、同一種：舊的那筆已經沒有人在用，結束它再開新的
-  -- 沒帶夥伴編號時後面那個比較不成立，只看視窗名
   update relay.term_views
     set status = 'ended', end_reason = 'viewer_ended', ended_at = now(), topic = null, d_eph_pub = null, d_sig = null, t_eph_pub = null, t_sig = null
     where from_node = p_actor and to_node = p_to_node and (window_name = p_window_name or partner_id = p_partner_id) and scope = p_scope and status <> 'ended';
@@ -128,7 +123,6 @@ begin
   end if;
   v_topic := case p_scope when 'input' then 'ti_' else 'tv_' end
     || replace(gen_random_uuid()::text, '-', '') || replace(gen_random_uuid()::text, '-', '');
-  -- 記下夥伴編號（帶編號的上面已經核對過是同一個）；不是同租戶的夥伴就留空
   if relay.partner_name_on(p_to_node, v_pid) is null then
     v_pid := null;
   end if;

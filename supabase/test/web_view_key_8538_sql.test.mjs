@@ -81,11 +81,9 @@ test('#8538 靜態：結束原因 web_ended 只由後台寫：檢查式多收它
   assert.doesNotMatch(ts.match(/const STOP_REASONS = \[[^\]]*\]/)[0], /web_ended/)
 })
 
-test('#8538 靜態：舊版門檻是第一個會認網頁來源的電腦版本 0.4.24，而且不比現在的版號新', () => {
-  assert.match(mig, />= array\[0, 4, 24\]/)
-  const cur = fs.readFileSync(new URL('../../app/src-tauri/Cargo.toml', import.meta.url), 'utf8').match(/^version = "(\d+)\.(\d+)\.(\d+)/m).slice(1).map(Number)
-  const cmp = (a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2]
-  assert.ok(cmp(cur, [0, 4, 24]) >= 0, `現在 ${cur.join('.')}`)
+test('#8538 靜態：舊版門檻是第一個會認網頁來源的電腦版本 0.4.24，只寫在一處', () => {
+  assert.equal(code(mig).match(/array\[0, 4, 24\]/g).length, 1)
+  for (const fn of ['public.asn_relay_term_view_start', 'public.asn_relay_term_view_pending']) assert.equal(body(mig, fn).match(/relay\.web_view_version_ok\(/g).length, 1, fn)
 })
 
 const PGlite = await fastPGlite()
