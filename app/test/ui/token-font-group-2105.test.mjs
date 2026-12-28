@@ -75,12 +75,12 @@ test('#2105 token 前提：kit.css 的字級變數恰定義兩組（:root 與 .m
   assert.deepEqual(fsDefinitions('.a{content:"@property --fs-3{syntax:*}"}'), [])
 })
 
-test('#2105 group 字級：宣告數恰釘（字級 41 條、間距 86 條）、字級值恰為實測 41 值、寫死 px 恰 1 處、等值寫死恰 0 處、token 用處恰 36、間距寫死恰 17 處，新增寫死／間接引用都要更新守門', () => {
+test('#2105 group 字級：宣告數恰釘（字級 41 條、間距 87 條）、字級值恰為實測 41 值、寫死 px 恰 1 處、等值寫死恰 0 處、token 用處恰 36、間距寫死恰 17 處，新增寫死／間接引用都要更新守門', () => {
   const css = read('ui/themes/base/group.css')
   const found = scanFont(css)
-  assert.equal(found.decls.length, 127, `group.css 字級／間距宣告應恰 127 條，掃到 ${found.decls.length} 條`)
+  assert.equal(found.decls.length, 128, `group.css 字級／間距宣告應恰 128 條，掃到 ${found.decls.length} 條`)
   assert.equal(found.font.length, 41, `group.css 應恰有 41 條 font-size／font 宣告，掃到 ${found.font.length} 條`)
-  assert.equal(found.spacing.length, 86, `group.css 應恰有 86 條間距宣告，掃到 ${found.spacing.length} 條`)
+  assert.equal(found.spacing.length, 87, `group.css 應恰有 87 條間距宣告，掃到 ${found.spacing.length} 條`)
   assert.deepEqual(found.font.map(d => d.value), ['var(--fs-2)', 'var(--fs-3)', 'var(--fs-3)', 'var(--fs-3)', 'var(--fs-2)', 'var(--fs-3)', 'var(--fs-1)', 'var(--fs-3)', 'var(--fs-2)', 'var(--fs-2)', 'var(--fs-2)', 'var(--fs-1)', 'var(--fs-3)', 'var(--fs-2)', 'var(--fs-1)', 'var(--fs-2)', 'var(--fs-1)', 'inherit', 'inherit', 'var(--fs-4)', 'var(--fs-4)', 'var(--fs-2)', 'var(--fs-2)', 'var(--fs-2)', 'var(--fs-3)', '.92em', 'var(--fs-3)', 'var(--fs-2)', 'var(--fs-1)', '10px', 'var(--fs-2)', 'var(--fs-3)', 'var(--fs-2)', 'var(--fs-2)', 'var(--fs-1)', 'inherit', 'var(--fs-1)', 'var(--fs-2)', 'var(--fs-1)', 'var(--fs-2)', 'var(--fs-3)'], 'group 字級值恰釘實測 41 值，改值或新增都要更新守門')
   assert.deepEqual(found.px.map(d => d.px), ['10px'], '字級寫死 px 恰 1 處，新增寫死要改 var(--fs-1)～var(--fs-4)（畫面規範第五節）')
   assert.deepEqual(found.exact.map(d => d.px), [], '等於字級 token 值的寫死恰 0 處')
@@ -105,8 +105,8 @@ test('#2105 group 字級：宣告數恰釘（字級 41 條、間距 86 條）、
     assert.equal(fontValueOk({ prop: 'font-size', value: bad }), false, bad + ' 不在字級尺度內')
   }
   for (const good of ['10px', '13px', '16px', '.92em', 'var(--fs-1)', 'var(--fs-2,12px)', 'var(--fs-3,var(--fs-2,12px))', 'inherit']) assert.equal(fontValueOk({ prop: 'font-size', value: good }), true, good)
-  assert.equal(ruleBindings(css).length, 135, 'group.css 規則恰 135 條')
-  assert.equal(ruleBindingsDigest(css), 'b7f2f1a7e28075e0640a88cb0363d58c6af40d9973df0d19597984869b5c4e44', 'group.css 宣告連選擇器與 at-rule 上下文綁定恰釘（sha256 of JSON.stringify(ruleBindings(css))），改選擇器、宣告搬家或整段包 @media／@layer 都要更新守門')
+  assert.equal(ruleBindings(css).length, 137, 'group.css 規則恰 137 條')
+  assert.equal(ruleBindingsDigest(css), 'cca18290e2de59561e23d4967dc85afdc49d8237f032d6adeb707ccfa3bbdffb', 'group.css 宣告連選擇器與 at-rule 上下文綁定恰釘（sha256 of JSON.stringify(ruleBindings(css))），改選擇器、宣告搬家或整段包 @media／@layer 都要更新守門')
   assert.notDeepEqual(ruleBindings('.a{font-size:13px}'), ruleBindings('@media print{.a{font-size:13px}}'), '整段包 @media 算上下文改變')
   assert.notDeepEqual(ruleBindings('.a{font-size:13px}'), ruleBindings('@layer x{.a{font-size:13px}}'), '整段包 @layer 算上下文改變')
   assert.deepEqual(ruleBindings('/* .x{} */ .a[title="{}"]{font-size:13px}'), ['.a[title="{}"]{font-size:13px}'], '註釋與字串裡的大括號不算規則')

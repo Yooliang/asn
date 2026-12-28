@@ -335,6 +335,11 @@ export function confirmCards(list, now = Date.now()) {
   const done = rows.filter(r => r.status !== 'pending' && cardStays(r, now)).sort((a, b) => b.at - a.at).slice(0, 3)
   return [...pending, ...done]
 }
+export const decidedCard = (cards, id, approve) => (cards ?? []).map(c => {
+  if (c.id !== id || c.status !== 'pending') return c
+  const status = approve ? 'approved' : 'denied'
+  return { ...c, status, statusText: CONFIRM_STATUS_TEXT[status], canDecide: false }
+})
 export const pendingCount = list => confirmCards(list).filter(c => c.status === 'pending').length
 
 export const givenLabel = name => baseLabel({ display_label: typeof name === 'string' ? name : '' })
