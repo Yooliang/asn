@@ -5,9 +5,7 @@ use crate::relay::{encode_component, Relay};
 use base64::{engine::general_purpose::STANDARD, Engine};
 use serde_json::{json, Map, Value};
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 
-/// 照片（ASN 在前端壓成 webp）上限 5 MB；一般檔案不壓縮不轉檔，上限 25 MB
 pub const MAX_BYTES: usize = 5 * 1024 * 1024;
 pub const MAX_FILE_BYTES: usize = 25 * 1024 * 1024;
 pub const THUMB_MAX_CHARS: usize = 12_000;
@@ -388,7 +386,8 @@ pub async fn download(relay: &Relay, http: &reqwest::Client, id: &str) -> Result
     if ext_of(&mime).is_none() {
         return Err("不認得的檔案型別，已取消".into());
     }
-    let res = http.get(url).timeout(Duration::from_secs(120)).send().await.map_err(|e| format!("下載失敗：{}", e.without_url()))?;
+    let size = info.get("bytes").and_then(Value::as_u64);
+    let res = http.get(url).timeout(transfer_time(size.unwrap_or(0))).send().await.map_err(|e| format!("下載失敗：{}", e.without_url()))?;
     if !res.status().is_success() {
         return Err(format!("下載失敗（HTTP {}）", res.status().as_u16()));
     }
@@ -396,7 +395,7 @@ pub async fn download(relay: &Relay, http: &reqwest::Client, id: &str) -> Result
     if bytes.len() > limit_of(&mime) {
         return Err(format!("檔案超過 {} MB 上限，已取消", limit_of(&mime) / 1024 / 1024));
     }
-    if let Some(n) = info.get("bytes").and_then(Value::as_u64) {
+    if let Some(n) = size {
         if n as usize != bytes.len() {
             return Err("檔案大小不符，已取消".into());
         }
@@ -537,3 +536,6 @@ mod resend_7944_tests;
 #[path = "attach/upload.rs"]
 mod upload;
 pub use upload::upload_one;
+#[path = "attach/transfer_time.rs"]
+mod transfer_time;
+pub use transfer_time::{size_time, transfer_time};
