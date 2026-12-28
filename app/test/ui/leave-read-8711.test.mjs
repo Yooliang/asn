@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { FID, reopenWithUnread } from '../helpers/unread-reopen-rig.mjs'
-import { settle } from '../helpers/list-page-rig.mjs'
+import { settle } from '../helpers/narrow-sheet-rig.mjs'
 import { waitFor } from '../helpers/wait-for.mjs'
 import { deskMe } from '../smoke/smoke-me.mjs'
 import { roomChatId } from '../../ui/lib/mobile/mobile-rooms.mjs'
