@@ -171,8 +171,10 @@ impl Core {
 
     pub(super) async fn send_reply_parts(&mut self, from: &str, o: &Origin, text: &str, expects: Option<bool>) -> (outbox::ReplyOutcome, (usize, String)) {
         let mut outcome = outbox::ReplyOutcome::Sent;
-        for (i, part) in reply_parts(text).into_iter().enumerate() {
-            match self.send_reply(from, o, &part, expects).await {
+        let parts = reply_parts(text);
+        let last = parts.len() - 1;
+        for (i, part) in parts.into_iter().enumerate() {
+            match self.send_reply(from, o, &part, if i == last { expects } else { Some(false) }).await {
                 outbox::ReplyOutcome::Sent => {}
                 outbox::ReplyOutcome::Stored => outcome = outbox::ReplyOutcome::Stored,
                 outbox::ReplyOutcome::Failed => return (outbox::ReplyOutcome::Failed, (i, part)),

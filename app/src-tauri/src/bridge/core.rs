@@ -74,6 +74,7 @@ mod marks;
 mod respond_gap;
 mod send_back_ops;
 mod hand_again;
+mod seat_ops;
 mod roster_upload;
 mod inbox_pull;
 mod first_line;
@@ -471,6 +472,7 @@ pub struct Core {
     pub retry_at: Option<u64>,
     cursors: Cursors,
     held: HeldStore,
+    seats: super::room_seats::Seats,
     first_lines: first_line::FirstLines,
     cursor_warned: bool,
     launcher: Option<Arc<Launcher>>,

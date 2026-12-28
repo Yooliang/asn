@@ -440,7 +440,7 @@ impl Core {
             self.pending.push(p);
         }
         let why = if reason.is_empty() { "API error: request failed (code 502): HTML response" } else { reason };
-        self.room_forward_failed(id, "room", false, why).await;
+        self.room_forward_failed(id, "room", false, false, why).await;
         self.remove(id);
     }
 }
