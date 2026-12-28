@@ -86,7 +86,7 @@
 | `room_read` | `since`、`limit`、`tail`、`mark`；`pending: 1` 只拿待處理清單 | `kind: "pair"`、`messages`、`last_seq`、`read_seq`、`cursor`（這台處理到哪）、`peer`、`reads`（自己最近寄出的送達、已讀、已回覆時間） |
 | `room_delivered` | `upto` | 這台的書籤 |
 | `room_ack` | `seqs`、`upto` | 這台的書籤；格式壞的編號只丟那一筆，回 `dropped` |
-| `room_list` | 照舊 | 開關開著時多 `dm_rooms: true` 與 `pairs`（每個對話的 `last_seq`、`read_seq`、`unread`、`pending`；這台還沒拉過的 `pending` 是空的，代表要拉一次） |
+| `room_list` | 照舊 | 開關開著時，群組的 `mine` 每一位多 `visible_from_seq`（比這個號碼大的才看得到，#5162），另外多 `dm_rooms: true` 與 `pairs`（每個對話的 `last_seq`、`read_seq`、`unread`、`pending`；這台還沒拉過的 `pending` 是空的，代表要拉一次） |
 
 - 兩人對話的編號固定是 `dm-` 加二十個十六進位字，後台建對話一律走 `relay.pair_room`。
 - 在線回報的回應在開關開著時多 `dm_rooms: true`。

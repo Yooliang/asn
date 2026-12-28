@@ -6,7 +6,7 @@ import { fitSave } from './fit-save.mjs'
 import { isAvatarDataUrl, partnerAvatarKey } from '../avatar/avatar.mjs'
 import { renamedInfo } from '../partner/rename.mjs'
 import { asnByNode, asnLastByNode, cloudOnlineNodes, cloudStateByNode } from '../device/presence.mjs'
-import { deviceNameOf, nodeNamesOf, nodeFactsOf, nodeKindsOf, nodeOrderOf, unnamedLabelOf } from '../device/device-known.mjs'
+import { deviceNameOf, nodeNamesOf, nodeFactsOf, nodeKindsOf, nodeOrderOf, sameNameLabels, unnamedLabelOf, withDeviceLabels } from '../device/device-known.mjs'
 import { WAKE_ENGINES, partnerEngine } from '../partner/partner-ops.mjs'
 import { coalesced, overlayLocal } from '../partner/local-status.mjs'
 import { overlayPresence } from '../partner/presence-status.mjs'
@@ -81,15 +81,16 @@ export class AsnCore {
   #lastStatusAt = null
   #unnumberedOffline = []
   #polledAt = new Map()
+  #badAvatars = new Map()
   #historyFrom = new Map()
   #onVisible = null
   unsent = null
-  constructor({ transport, store, selfNode, windowName, isChatVisible = async () => false, isChatWatched = isChatVisible, isActive = () => typeof document === 'undefined' || document.visibilityState !== 'hidden', now = () => Date.now(), log = () => {}, pollMs = 120_000, rosterMs = 60_000, localMs = 2_000, soonGapMs = 1_000, statusPollMs = STATUS_POLL_MS, aliases = [], backlogAfterMs = 0, stepMs = STEP_MS, hub = null, screen = null, network = null, listPace = null, saveLimit = { size: byteLength, max: SAVE_BUDGET } }) {
+  constructor({ transport, store, selfNode, windowName, isChatVisible = async () => false, isChatWatched = isChatVisible, isActive = () => typeof document === 'undefined' || document.visibilityState !== 'hidden', now = () => Date.now(), log = () => {}, pollMs = 120_000, rosterMs = 60_000, localMs = 2_000, soonGapMs = 1_000, statusPollMs = STATUS_POLL_MS, aliases = [], removedNodes = () => [], backlogAfterMs = 0, stepMs = STEP_MS, hub = null, screen = null, network = null, listPace = null, saveLimit = { size: byteLength, max: SAVE_BUDGET } }) {
     const guarded = { ...transport }
     for (const k of ['list', 'inbox', 'ack', 'sentStatus', 'avatar', 'partnerAvatar', 'history', 'readSync', 'localWindows']) {
       if (typeof transport[k] === 'function') guarded[k] = (...a) => withTimeout(transport[k](...a), k === 'inbox' || k === 'ack' ? stepMs * 2 : k === 'localWindows' ? Math.min(stepMs, 3_000) : stepMs, k)
     }
-    Object.assign(this, { backlogAfterMs, aliases: new Set(aliases), transport: guarded, store, selfNode, windowName, isChatVisible, isChatWatched, isActive, now, log, pollMs, rosterMs, localMs, statusPollMs, stepMs, saveLimit })
+    Object.assign(this, { removedNodes, backlogAfterMs, aliases: new Set(aliases), transport: guarded, store, selfNode, windowName, isChatVisible, isChatWatched, isActive, now, log, pollMs, rosterMs, localMs, statusPollMs, stepMs, saveLimit })
     this.localSeen = new Set()
     this.localUnlisted = new Set()
     this.cwdOf = new Map()
@@ -107,7 +108,7 @@ export class AsnCore {
     this.connWhy = ''
     this.itemFails = new Map()
     this.rosterLoaded = false
-    Object.assign(this, { listFails: 0, listFailWhy: '', inboxOk: false, inboxFails: 0 })
+    Object.assign(this, { listAsked: 0, listAnswered: 0, listRead: false, archivedKeys: new Set(), listFails: 0, listFailWhy: '', inboxOk: false, inboxFails: 0 })
     this.unnumbered = []
     this.contextWatch = createContextWatch()
     this.hub = hub ?? createEventHub({ log: m => this.log(m), warn: m => console.warn('[ASN]', m) })
@@ -191,8 +192,9 @@ export class AsnCore {
 
   async refreshRoster() {
     this.paced.list.mark(); let members
+    const asked = ++this.listAsked
     try { members = (await this.transport.list())?.members; this.#setConn('on') }
-    catch (e) { this.log(`list failed: ${e.message}`); this.listFailed = true; this.listFails++; this.listFailWhy = connReason(e); this.#setConn('off', this.listFailWhy); this.emit('state'); return }
+    catch (e) { this.log(`list failed: ${e.message}`); this.listRead = false; this.listFailed = true; this.listFails++; this.listFailWhy = connReason(e); this.#setConn('off', this.listFailWhy); this.emit('state'); return }
     const locals = await this.#readLocal()
     this.nodeOrder = nodeOrderOf(members)
     this.asn = asnByNode(members); this.asnLast = asnLastByNode(members); this.cloudOnline = cloudOnlineNodes(members); this.cloudState = cloudStateByNode(members)
@@ -206,7 +208,7 @@ export class AsnCore {
     this.#noteUnnumberedOffline(skippedOffline)
     const prev = new Map([...this.friends].map(([id, f]) => [id, f.status]))
     const known = [...this.friends.values()].filter(f => !isNoticeFriend(f) && !isMergedAway(f) && (this.logs.has(f.id) || f.known || keepsOfflineForWake(f)) && !(f.entryKind === 'process' || isProcessName(f.agent)))
-    const merged = mergeFriends(known, live, archivedKeysOf(members))
+    const merged = mergeFriends(known, live, this.archivedKeys = archivedKeysOf(members))
     const next = new Map(), cameOn = []
     for (const m of merged) {
       const old = this.friends.get(m.id)
@@ -216,7 +218,9 @@ export class AsnCore {
     }
     if (cameOn.length) queueMicrotask(() => { for (const n of loginNotices(cameOn)) this.emit('notify', n) })
     for (const f of this.friends.values()) if (isNoticeFriend(f) || isMergedAway(f)) next.set(f.id, f)
-    this.friends = next; markTwins([...next.values()], node => this.#deviceName(node))
+    this.friends = next
+    const labels = sameNameLabels(this.nodeNames, { friends: [...next.values()], nodeKinds: this.nodeKinds, selfNode: this.selfNode, removed: this.removedNodes() })
+    markTwins([...next.values()], node => labels[node] ?? this.#deviceName(node))
     for (const a of this.contextWatch.update([...next.values()].filter(f => !isAsnWindow(f)))) {
       const f = next.get(a.id)
       queueMicrotask(() => this.emit('notify', { kind: 'context', friend: f, line: messageText('context_near_full', { peer: noticePeer(f), pct: a.pct }), pct: a.pct, toast: true }))
@@ -226,6 +230,7 @@ export class AsnCore {
     this.#applyPresence(false)
     this.#applyLocal(locals, true)
     this.rosterLoaded = true
+    Object.assign(this, { listAnswered: asked, listRead: Array.isArray(members) && members.length > 0 })
     this.#mergeLegacyNotice()
     this.emit('state')
     void this.syncReads()
@@ -326,12 +331,13 @@ export class AsnCore {
     }
     let changed = false
     for (const key of [...this.avatars.keys()]) if (!want.has(key)) { this.avatars.delete(key); changed = true }
+    for (const key of [...this.#badAvatars.keys()]) if (!want.has(key)) this.#badAvatars.delete(key)
     for (const [key, [at, fetchOne]] of want) {
-      if (this.avatars.get(key)?.at === at) continue
+      if (this.avatars.get(key)?.at === at || this.#badAvatars.get(key) === at) continue
       try {
         const r = await fetchOne()
-        if (isAvatarDataUrl(r?.avatar)) { this.avatars.set(key, { at, data: r.avatar }); changed = true }
-        else this.log(`avatar ${key}: 格式不合，略過`)
+        if (isAvatarDataUrl(r?.avatar)) { this.avatars.set(key, { at, data: r.avatar }); this.#badAvatars.delete(key); changed = true }
+        else if (typeof r?.avatar === 'string') { this.#badAvatars.set(key, at); this.log(`avatar ${key}: 格式不合，略過`) }
       } catch (e) { this.log(`avatar ${key} failed: ${e.message}`) }
     }
     if (changed) this.emit('avatars')
@@ -771,7 +777,7 @@ export class AsnCore {
   logOf(id) { return this.logs.get(id) ?? [] }
   paneViewOf(id) { return this.logOf(id).slice(-(this.viewBase + (this.olderExtra.get(id) ?? 0))) }
   viewOf(id) { return this.logOf(id).slice(-(VIEW_BASE + (this.olderExtra.get(id) ?? 0))) }
-  snapshot() { return { conn: this.conn, connWhy: this.connWhy, unnumbered: this.unnumbered.length, unnumberedList: this.unnumbered.map(u => ({ node: u.node, name: u.name })), windowName: this.windowName, selfNode: this.selfNode, nodeOrder: [...this.nodeOrder], nodeNames: { ...this.nodeNames }, nodeFacts: { ...this.nodeFacts }, nodeKinds: { ...this.nodeKinds }, asn: this.asn, asnLast: this.asnLast, cloudOnline: this.cloudOnline, cloudState: this.cloudState, friends:[...this.friends.values()].map(f => ({ ...f })) } }
+  snapshot() { return withDeviceLabels({ conn: this.conn, connWhy: this.connWhy, unnumbered: this.unnumbered.length, unnumberedList: this.unnumbered.map(u => ({ node: u.node, name: u.name })), windowName: this.windowName, selfNode: this.selfNode, nodeOrder: [...this.nodeOrder], nodeNames: { ...this.nodeNames }, nodeFacts: { ...this.nodeFacts }, nodeKinds: { ...this.nodeKinds }, asn: this.asn, asnLast: this.asnLast, cloudOnline: this.cloudOnline, cloudState: this.cloudState, friends:[...this.friends.values()].map(f => ({ ...f })) }, { removed: this.removedNodes?.() }) }
 
   saveSoon() { this.#scheduleSave() }
   #scheduleSave() { if (!this.saveTimer) this.saveTimer = setTimeout(() => { this.saveTimer = null; void this.flush() }, 300) }

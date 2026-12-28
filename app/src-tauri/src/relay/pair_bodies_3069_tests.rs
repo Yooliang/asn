@@ -48,6 +48,15 @@ fn 寄_只放行內文引用要回信語音() {
 }
 
 #[test]
+fn 寄_不用回要照樣送出_沒說才不帶() {
+    let no = build_pair_body("room_post", &json!({ "room": ROOM, "body": "嗨", "expects_reply": false })).unwrap();
+    assert_eq!(no, json!({ "room": ROOM, "body": "嗨", "expects_reply": false }));
+    assert_eq!(build_pair_body("room_post", &json!({ "room": ROOM, "body": "嗨", "expects_reply": null })).unwrap(), json!({ "room": ROOM, "body": "嗨" }));
+    assert_eq!(build_pair_body("room_post", &json!({ "room": ROOM, "body": "嗨" })).unwrap(), json!({ "room": ROOM, "body": "嗨" }));
+    assert!(build_pair_body("room_post", &json!({ "room": ROOM, "body": "嗨", "expects_reply": "no" })).is_err());
+}
+
+#[test]
 fn 收下與處理完_要帶編號_一批最多一百() {
     assert_eq!(build_pair_body("room_delivered", &json!({ "room": ROOM, "upto": 4 })).unwrap(), json!({ "room": ROOM, "upto": 4 }));
     assert!(build_pair_body("room_delivered", &json!({ "room": ROOM })).is_err());

@@ -1,3 +1,4 @@
+import { switchRounds, switchStillText } from './switch-wait.mjs'
 import { fetchRoster, normalizeQuotaState, rosterOk, unreportedLogins } from './account-roster.mjs'
 import { loadRosterCache, saveRosterCache } from './roster-cache.mjs'
 import { REPORT_RETRY_MS } from '../device/device-state.mjs'
@@ -202,18 +203,13 @@ export function createAccountsUi({ invoke, api = makeAccountsApi(invoke), switch
     try {
       const sent = await api.remoteRequest(node, email, vendor)
       onMsg(remoteStatusText({ status: 'pending' }))
-      for (let i = 0; i < pollMax; i++) {
-        await sleep(pollMs)
-        const v = await api.remoteStatus([sent.id])
-        const st = (v?.switches ?? []).find(x => x.id === sent.id)
+      for await (const { st, waited, last, tell, trouble, why } of switchRounds({ id: sent.id, read: () => api.remoteStatus([sent.id]), sleep, pollMs, pollMax })) {
         if (!st) { onMsg('查不到這個指令的結果。'); return { ok: false, fail: { code: 'missing' } } }
-        const waited = (i + 1) * pollMs
-        onMsg(remoteStatusText(st, email, waited))
-        onNote(notTakenText(st, waited))
+        onMsg(tell(remoteStatusText(st, email, waited)))
+        onNote(trouble || notTakenText(st, waited))
         if (isFinalStatus(st.status)) return st.status === 'ok' ? { ok: true } : { ok: false, fail: { status: st.status, detail: st.detail } }
-        if (i === pollMax - 1) { onMsg('等太久了，對方電腦沒有回應；稍後再看對方的帳號清單。'); return { ok: false, fail: { code: 'timeout' } } }
+        if (last) { onMsg(switchStillText(st.status)); return { ok: false, fail: { code: 'timeout', status: st.status, detail: why } } }
       }
-      return { ok: false, fail: { code: 'timeout' } }
     } catch (e) { return { ok: false, fail: { error: e } } }
   }
   const remoteSwitch = async email => {
@@ -298,10 +294,12 @@ export function createAccountsUi({ invoke, api = makeAccountsApi(invoke), switch
     await refresh()
     void report()
   }
-  // 讀不到就當預設（開）：不會因為讀取失敗而悄悄變成關（真正擋不擋由 Rust 端照存檔判斷）
-  const loadTrust = async () => {
+  const loadTrust = async (still = () => true) => {
     if (!local) return
-    try { s.allowSwitch = (await api.allowGet()) !== false } catch { s.allowSwitch = true }
+    try {
+      const on = (await api.allowGet()) !== false
+      if (still()) s.allowSwitch = on
+    } catch (e) { log('[ASN] allow-switch unreadable, keeping what is shown', String(e?.message ?? e)) }
   }
   const setAllowSwitch = async on => {
     try { await api.allowSet(on); s.allowSwitch = on === true } catch (e) { say(errText(e), 'fail') }
