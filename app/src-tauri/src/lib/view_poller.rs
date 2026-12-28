@@ -101,15 +101,15 @@ pub(super) async fn term_view_remote_start(window: tauri::WebviewWindow, app: St
     if !device_id::can_be_viewed_here(&app.data_dir) {
         return Err(device_id::NOT_VIEWABLE_HERE.into());
     }
-    if let Some(why) = view_remote::remote_off(&app.data_dir) {
-        return Err(why.into());
-    }
     let machine = view_d::clean_machine(machine);
     // 看畫面或打字（0.2.10）。沒帶是看畫面；其他字一律不收
     // 打字同時只能一個：view_d 發起時占位（滿了就不發起），失敗會放掉
     let scope = view_d::parse_scope(scope.as_deref())?;
     let relay = relay_of(&app)?;
     let backend = LiveBackend { app: window.app_handle().clone(), relay: relay.clone(), data_dir: app.data_dir.clone() };
+    if let Some(why) = view_remote::remote_off(&app.data_dir) {
+        return Err(why.into());
+    }
     let view_d::Begun { id, session: s, eph, topic, target } = view_d::begin(&backend, views.inner(), inputs.inner(), &app.node, to_node, partner, machine, scope, auth::now_ms()).await?;
     let (open, viewing) = (views.inner().clone(), id.clone());
     window.on_window_event(move |ev| {
