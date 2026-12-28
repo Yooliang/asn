@@ -132,7 +132,7 @@ export default [
   },
   {
     key: 'web', title: '網頁版', sub: '用瀏覽器登入，哪些能做、會鎖住',
-    words: '瀏覽器 網頁登入 鎖住 解鎖 PIN 忘記PIN 登出 閒置 自動登出 14天 公用電腦 Safari Chrome',
+    words: '瀏覽器 網頁登入 鎖住 解鎖 PIN 忘記PIN 密碼 忘記密碼 登出 閒置 自動登出 14天 公用電腦 Safari Chrome',
     phone: { fit: 'phone' },
     web: { fit: 'part', note: '這篇大多在網頁版就能做。多久沒用會鎖住，要到手機或電腦的「設定」→「設備」改。' },
     blocks: [
