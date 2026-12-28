@@ -21,6 +21,7 @@ import { normalizeSize, sideAutoFolded, switchMode, toggleCollapsed } from '../.
 import { narrowShell } from '../../lib/roster/narrow-shell.mjs'
 import { friendId } from '../../lib/partner-id.mjs'
 import { opShare } from '../../lib/partner/op-share.mjs'
+import { rosterLook } from '../../lib/partner/roster-look.mjs'
 import { createViewedOpener, viewedBarShown } from '../../lib/term/term-viewed.mjs'
 import { trailingThrottle } from '../../lib/chat/session.mjs'
 import { closeChatTab, openChatTab, orderTabs } from '../../lib/roster/ctabs.mjs'
@@ -53,6 +54,8 @@ import { isCallActive } from '../../lib/call/call-session.mjs'
 import { deviceFieldsToSave } from '../../lib/device/device-order.mjs'
 import { dimsToSave } from '../../lib/roster/dims.mjs'
 import { keepsVoiceCfg, normalizeCfg, shouldAutoSpeak } from '../../lib/voice/voice-prefs.mjs'
+import { createNotifySync, onOtherTabPrefs } from '../../lib/web/web-prefs.mjs'
+import { browserPage } from '../../shells/web-page.mjs'
 import { computed, reactive, ref, watch } from './boot.mjs'
 import {
   SOUNDS, wakeSounds, autoAddClaude, autoCheck, browserNotify, chatPins, chatPinsOwner, closeTo, devPrefs, frame, info, listPace, me, meStore, notifyPrefs, projectOrder, projects, projectsOwner,
@@ -88,7 +91,7 @@ export const phoneVoice = createPhoneVoice({ prefs: phonePrefs, save: savePhoneP
 export const readAloud = speakerFor({ shellVoice: caps.shellVoice, phoneRead: phoneShell?.read, desktop: voice, voice: () => phoneVoice.cfg().tts_voice, reactive, log: m => console.info('[ASN]', m) })
 if (caps.shellVoice) hushWhenAway(window, () => readAloud?.stop(), phoneVoice.stopPreview)
 export const phoneDict = caps.shellVoice ? createPhoneDictApi({ shell: phoneShell, reactive, log: m => console.info('[ASN]', m), lang: () => phoneVoice.cfg().stt_lang }) : null
-export const phoneCall = caps.shellVoice ? createPhoneCallApi({ shell: phoneShell, send: (id, text, opts) => core.send(id, text, opts), reactive, log: m => console.info('[ASN]', m), holdBack: narrowHangUpOnBack.hold, lang: () => phoneVoice.cfg().stt_lang }) : null
+export const phoneCall = caps.shellVoice ? createPhoneCallApi({ shell: phoneShell, send: unsent.send, reactive, log: m => console.info('[ASN]', m), holdBack: narrowHangUpOnBack.hold, lang: () => phoneVoice.cfg().stt_lang }) : null
 export const callTick = ref(0)
 export const mergedCalls = reactive({})
 export const setPaneCall = (id, on) => { if (on) mergedCalls[id] = true; else delete mergedCalls[id]; callTick.value++ }
@@ -101,6 +104,8 @@ if (isWeb) {
 startCallPoll({ anyCall: () => callBeats.anyCall(), pull: why => core.pull(why) })
 export const voiceCfg = reactive(normalizeCfg(keepsVoiceCfg(caps) ? await voiceApi.cfgGet().catch(() => null) : null))
 if (isWeb) onEachGesture(document, () => { wakeSounds(); if (voiceCfg.tts_auto) void primeAudio() })
+export const notifySync = isWeb ? createNotifySync({ store: meStore, prefs: notifyPrefs }) : null
+if (isWeb) browserPage().onStorage(onOtherTabPrefs({ notifySync, browserNotify, skin, voiceCfg, loadVoice: voiceApi.cfgGet }))
 core.on('notify', n => {
   const plan = notifyPlan(n, { caps, notifyPrefs: notifyPrefs.value, status: me.status, browserOn: browserNotify.isOn(), tabHidden: pageAway(document) })
   if (plan.sound) SOUNDS[plan.sound]?.()
@@ -125,7 +130,7 @@ async function openRoomChat(id) {
     await windowApi.openChat(id, `${plain(f.nick)} - 對話`)
     sync(); pushLog(id)
   }
-  await hub.open(rid, { mark: true })
+  await hub.open(rid, { mark: () => ui.mode !== 'merged' || (ui.active === id && narrowColumn() !== 'list') })
   pushLog(id); sync()
 }
 export async function openGroupMenu(chatId, what) {
@@ -141,7 +146,9 @@ export async function openGroupMenu(chatId, what) {
   if (f) groupFlow.openInvite({ type: 'friend', friend: f })
 }
 export async function decideCard(chatId, cardId, approve) {
-  await hub.decide(roomIdOf(chatId), cardId, approve)
+  const done = hub.decide(roomIdOf(chatId), cardId, approve)
+  pushLog(chatId)
+  await done
   pushLog(chatId)
 }
 export async function submitCard(chatId, reqId, submit) {
@@ -352,6 +359,7 @@ const leftFiles = createLeftWatch({
   say: (id, names) => sendAttachTo(id, { name: names, lost: LEFT_CLOSED_TEXT }, ''),
 })
 opShare.onTell = () => sync()
+rosterLook.read = async () => { await core.refreshRoster(); return core.snapshot() }
 core.hub.on('asn:cmd', async c => {
   if (c.op === 'hello') { leftFiles.reopened(c.id); sync(); emit('asn:avatars', avatars.value); core.trimOlder(c.id); pushLog(c.id); core.markRead(c.id) }
   else if (c.op === 'read') { readNow(c.id); if (!isRoomChat(c.id)) void core.syncHistory(c.id) }

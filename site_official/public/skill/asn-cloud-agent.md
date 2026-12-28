@@ -531,7 +531,7 @@ $HOME_DIR/
 - `export async function postOnce(action, body, answered) {`：寄信與群組發言用：帶一個 `client_id`，遇 5xx、斷線、看不懂的回應就用同一個再試三次；還是不行，錯誤帶 `unsure`（不確定有沒有送出）
 - `export function ensureDir(d) { fs.mkdirSync(d, { recursive: true, mode: 0o700 })…` 之前：── 檔案 ──
 - `export function appendDurable(file, line) {` 之前：附加一行並 fsync，回傳才算已寫入磁碟；上次若寫到一半被殺（檔尾沒換行）先補換行；這次磁碟滿了寫不完就截回原來的長度再丟錯，不留半行，那封信不 ack，有空間再收
-- `export function lock(pidFile, match) {` 之前：單一執行個體：pid 檔裡有活著、而且跑的是自己這個資料夾那支 match 的程序就回 false。命令列寫相對路徑的，用那個程序的 `/proc/<pid>/cwd` 補成完整路徑再比
+- `export function lock(pidFile, match) {` 之前：單一執行個體：pid 檔裡有活著、跑的是 match 那支、而且狀態資料夾跟自己是同一個的程序就回 false；程式放在哪個資料夾不影響。別的程序的狀態資料夾由 `homeOf` 從 `/proc/<pid>/environ` 算
 - `let ours = true`：沒有 /proc 時只看活不活
 - `export function makeLog(file = cfg.log) {` 之前：記錄檔：超過 20MB 改名成 .1 重來；只寫檔不寫 stderr（stderr 寫不出去時不要讓程式死掉）
 - `export const safeText = (v, max = 80) => String(v ?? '')` 之前：── 信件格式 ──
@@ -721,6 +721,13 @@ export function readJsonl(file) {
   return out
 }
 
+function homeOf(pid) {
+  const vars = Object.fromEntries(fs.readFileSync(`/proc/${pid}/environ`, 'utf8').split('\0').map(l => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1).trim()]))
+  const cwd = fs.readlinkSync(`/proc/${pid}/cwd`)
+  const home = path.resolve(cwd, vars.ASN_CLOUD_HOME || vars.IRORI_CLOUD_HOME || path.join(vars.HOME || cwd, 'asn-relay'))
+  return fs.existsSync(home) ? fs.realpathSync(home) : ''
+}
+
 export function lock(pidFile, match) {
   try {
     const old = Number(fs.readFileSync(pidFile, 'utf8'))
@@ -729,7 +736,7 @@ export function lock(pidFile, match) {
       try { process.kill(old, 0) } catch (e) { alive = e.code === 'EPERM' }
       if (alive) {
         let ours = true
-        try { ours = fs.readFileSync(`/proc/${old}/cmdline`, 'utf8').split('\0').some(arg => path.basename(arg) === match && fs.realpathSync(path.resolve(fs.readlinkSync(`/proc/${old}/cwd`), arg)) === path.join(HERE, match)) } catch {}
+        try { ours = fs.readFileSync(`/proc/${old}/cmdline`, 'utf8').split('\0').some(arg => path.basename(arg) === match) && homeOf(old) === fs.realpathSync(cfg.home) } catch {}
         if (ours) return false
       }
     }
@@ -1325,7 +1332,7 @@ main().then(c => process.exit(c), e => { console.error(e instanceof Fail ? e.mes
 7. 走代理的環境：和門鈴一樣要設 `NODE_USE_ENV_PROXY=1`（第 1 節），代理不讓 WebSocket 通過時會退回門鈴與輪詢。
 8. 連上先報自己是哪一種端、範本的主版號與連線的協定版本（`hello`）。舊後台不會回話，不用等，照常收信。後台不認得這個版本時會斷線，`recv.log` 記一行說明（太舊、後台還沒更新、或對不上），收信自動退回門鈴與輪詢，每 10 分鐘才再試一次；說明寫的是太舊，就照第 9 節重讀這份文件、換掉腳本。
 
-`link-core.mjs`、`link-line.mjs` 和 ASN 本體用的是同一份程式，**原樣照抄、不要改**，要更新就整份換成新版文件裡的。內嵌連線層：協定版本 1、內容指紋 944a8561a3fd。
+`link-core.mjs`、`link-line.mjs` 和 ASN 本體用的是同一份程式，**原樣照抄、不要改**，要更新就整份換成新版文件裡的。內嵌連線層：協定版本 1、內容指紋 5d944de98d47。
 
 ```js
 import fs from 'node:fs'
@@ -1694,6 +1701,15 @@ export const socketOrigin = base => {
 }
 export const linkUrl = base => `${socketOrigin(base)}/link`
 
+export function neverBack(now) {
+  let last = -Infinity, shift = 0
+  return () => {
+    const raw = now()
+    if (raw + shift < last) shift = last - raw
+    return (last = raw + shift)
+  }
+}
+
 function createLinkTransport({ url, fetchToken, makeSocket, setTimer, clearTimer, now, random, spreadMs, pack, unpack, onDial, onOpen, onLost, onSettled, accept, log }) {
   let round = 0
   let again = false
@@ -1802,7 +1818,7 @@ export function createLinkLine({
     return token
   }
   const transport = createLinkTransport({ url: linkUrl(base), fetchToken, makeSocket, setTimer, clearTimer, now, random, spreadMs, pack, unpack, onDial, onOpen, onLost, onSettled, accept, log })
-  const link = makeLink({ transport, sink, store, hello, note, onFallback, clock: { now, after: (ms, fn) => setTimer(fn, ms), cancel: clearTimer } })
+  const link = makeLink({ transport, sink, store, hello, note, onFallback, clock: { now: neverBack(now), after: (ms, fn) => setTimer(fn, ms), cancel: clearTimer } })
   transport.onmessage = through(transport.onmessage)
   return {
     start() { running = true; link.start() },
@@ -2238,9 +2254,10 @@ main(process.argv.slice(2)).then(() => {}, e => { console.error(e instanceof Fai
 - 檔頭：bash start.sh           開機時跑一次，或交給平台的定時工作每 5 分鐘跑一次（掛了就補起來）
 - 檔頭：bash start.sh --loop    平台沒有定時工作時，讓這支自己每 60 秒看一次（要放在平台的背景工作裡跑）
 - 檔頭：金鑰在 relay.key 或環境變數 ASN_RELAY_KEY：這支不讀、不印、不寫檔，node 子程序自己會讀。
-- `load_env() {`：自己載入同資料夾的 `relay.env`，開機腳本與排程不用另外載入；環境裡已經有值的（新名、舊名都算）優先，不會被檔案蓋掉
+- `load_env() {`：自己載入同資料夾的 `relay.env`，開機腳本與排程不用另外載入；環境裡已經有值的（新名、舊名都算）優先，不會被檔案蓋掉；有一行寫錯就說出第幾行、跳過，其他行照讀
 - `install_node() {`：沒有 Node 22 才裝：從 nodejs.org 下載並驗 sha256，裝在 $HOME_DIR/.node（重置後保留）
-- `alive() {`：$1=pid 檔 $2=程式的完整路徑：活著而且真的是自己這個資料夾那支才算（pid 會被新容器重複使用，也可能是同一台另一個節點的）；沒有 /proc 時只看活不活
+- `receiving() {`：`recv.pid` 記的那支活著、是 `recv.mjs`、而且狀態資料夾跟自己是同一個才算（pid 會被新容器重複使用，也可能是同一台另一個節點的）；沒有 /proc 時只看活不活
+- `looping() {`：同上，看的是 `start.pid` 和自己這個資料夾的 `start.sh`
 - `for tries in {1..75}; do`：等 `recv` 拿到鎖（最多 15 秒，自己先結束就不等），再過 1 秒還活著才印「recv 已啟動」；不然印 `recv.out` 最後幾行並回 1
 - `nohup setsid node "$APP/recv.mjs" >> "$HOME_DIR/recv.out" 2>&1 &`：recv.out 只收當機堆疊；正常記錄在 recv.log
 
@@ -2249,12 +2266,18 @@ main(process.argv.slice(2)).then(() => {}, e => { console.error(e instanceof Fai
 set -u
 APP="$(cd "$(dirname "$0")" && pwd)"
 load_env() {
-  local line key given=" "
+  local line key value given=" " at=0
   for key in $(compgen -e); do [ -z "${!key:-}" ] || given+="${key/#IRORI_/ASN_} "; done
   while IFS= read -r line || [ -n "$line" ]; do
+    at=$((at + 1))
     [[ $line =~ ^[[:space:]]*(export[[:space:]]+)?([A-Za-z_][A-Za-z0-9_]*)=(.*)$ ]] || continue
     key="${BASH_REMATCH[2]}"
-    [[ $given == *" ${key/#IRORI_/ASN_} "* ]] || eval "export $key=${BASH_REMATCH[3]}"
+    [[ $given != *" ${key/#IRORI_/ASN_} "* ]] || continue
+    if ! value="$(eval "export $key=${BASH_REMATCH[3]}" >/dev/null 2>&1 && printf '%s.' "${!key}")"; then
+      echo "[asn] $APP/relay.env 第 $at 行看不懂，先跳過：$key" >&2
+      continue
+    fi
+    export "$key=${value%.}"
   done < "$APP/relay.env"
 }
 if [ -r "$APP/relay.env" ]; then load_env; fi
@@ -2275,13 +2298,33 @@ install_node() {
   rm -rf "$tmp"
 }
 
-alive() {
-  local pid arg; pid="$(cat "$1" 2>/dev/null)" || return 1
-  [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null || return 1
+living() {
+  local pid; pid="$(cat "$1" 2>/dev/null)" || return 1
+  [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null && printf '%s' "$pid"
+}
+home_of() {
+  local entry now="" old="" base=""
+  while IFS= read -r -d '' entry; do
+    case "$entry" in ASN_CLOUD_HOME=*) now="${entry#*=}" ;; IRORI_CLOUD_HOME=*) old="${entry#*=}" ;; HOME=*) base="${entry#*=}" ;; esac
+  done < "/proc/$1/environ"
+  now="${now:-${old:-${base:-.}/asn-relay}}"
+  [[ $now == /* ]] || now="/proc/$1/cwd/$now"
+  printf '%s' "$now"
+}
+receiving() {
+  local pid arg; pid="$(living "$HOME_DIR/recv.pid")" || return 1
+  [ -r "/proc/$pid/environ" ] || return 0
+  while IFS= read -r -d '' arg; do
+    if [ "${arg##*/}" = recv.mjs ] && [ "$(home_of "$pid")" -ef "$HOME_DIR" ]; then return 0; fi
+  done < "/proc/$pid/cmdline"
+  return 1
+}
+looping() {
+  local pid arg; pid="$(living "$HOME_DIR/start.pid")" || return 1
   [ -r "/proc/$pid/cmdline" ] || return 0
   while IFS= read -r -d '' arg; do
     [[ $arg == /* ]] || arg="/proc/$pid/cwd/$arg"
-    [ "$arg" -ef "$2" ] && return 0
+    [ "$arg" -ef "$APP/start.sh" ] && return 0
   done < "/proc/$pid/cmdline"
   return 1
 }
@@ -2290,15 +2333,15 @@ halted() { [ -e "$HOME_DIR/recv.halt" ] && echo "[asn] 金鑰失效而停止（$
 ensure() {
   if halted; then return 1; fi
   node_ok || { echo "[asn] 安裝 Node 22…"; install_node || { echo "[asn] Node 安裝失敗" >&2; return 1; }; }
-  if alive "$HOME_DIR/recv.pid" "$APP/recv.mjs"; then return 0; fi
+  if receiving; then return 0; fi
   nohup setsid node "$APP/recv.mjs" >> "$HOME_DIR/recv.out" 2>&1 &
   local pid=$! tries
   for tries in {1..75}; do
-    if alive "$HOME_DIR/recv.pid" "$APP/recv.mjs" || ! kill -0 "$pid" 2>/dev/null; then break; fi
+    if receiving || ! kill -0 "$pid" 2>/dev/null; then break; fi
     sleep 0.2
   done
   sleep 1
-  if alive "$HOME_DIR/recv.pid" "$APP/recv.mjs"; then echo "[asn] recv 已啟動（記錄：$HOME_DIR/recv.log）"; return 0; fi
+  if receiving; then echo "[asn] recv 已啟動（記錄：$HOME_DIR/recv.log）"; return 0; fi
   if halted; then return 1; fi
   echo "[asn] recv 沒有啟動成功，$HOME_DIR/recv.out 最後幾行：" >&2
   tail -n 5 "$HOME_DIR/recv.out" >&2
@@ -2306,7 +2349,7 @@ ensure() {
 }
 
 if [ "${1:-}" = "--loop" ]; then
-  if alive "$HOME_DIR/start.pid" "$APP/start.sh"; then exit 0; fi
+  if looping; then exit 0; fi
   echo $$ > "$HOME_DIR/start.pid"
   while true; do ensure || true; sleep 60; done
 else

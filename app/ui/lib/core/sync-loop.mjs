@@ -1,3 +1,5 @@
+import { sinceMs } from './paced-query.mjs'
+
 export const SYNC_SLOW_MS = 10 * 60_000
 const EARLY_MS = 5_000
 
@@ -15,10 +17,10 @@ export function createSyncLoop({ schedule, clear, everyMs, paceMs = ms => ms, no
     void pull()
   }
   const slowed = () => paceMs(everyMs) > everyMs
-  const waiting = () => slowed() && now() - at < paceMs(everyMs) - EARLY_MS
+  const waiting = () => slowed() && sinceMs(at, now()) < paceMs(everyMs) - EARLY_MS
   const again = () => { if (!waiting()) void tick(); arm() }
   const arm = () => { st.poll = schedule(again, everyMs) }
-  const late = () => missed || (slowed() && now() - at >= everyMs)
+  const late = () => missed || (slowed() && sinceMs(at, now()) >= everyMs)
   onVisible(async () => {
     if (!shown || !late() || st.stopped) return
     const on = await shown()

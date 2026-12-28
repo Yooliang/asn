@@ -112,6 +112,7 @@ const ERR = {
   invite_used: '這個邀請已經被使用過了。',
   invite_expired: '這個邀請已過期（只有 24 小時），請邀請人再產生一個。',
   invite_revoked: '這個邀請已被撤銷。',
+  room_closed: t('err.room_closed'),
   own_invite: '不能接受自己發出的邀請。',
   already_member: '你已經在這個群組裡了。',
   no_account: '請先登入 ASN 並建立帳號。',
@@ -335,6 +336,11 @@ export function confirmCards(list, now = Date.now()) {
   const done = rows.filter(r => r.status !== 'pending' && cardStays(r, now)).sort((a, b) => b.at - a.at).slice(0, 3)
   return [...pending, ...done]
 }
+export const decidedCard = (cards, id, approve) => (cards ?? []).map(c => {
+  if (c.id !== id || c.status !== 'pending') return c
+  const status = approve ? 'approved' : 'denied'
+  return { ...c, status, statusText: CONFIRM_STATUS_TEXT[status], canDecide: false }
+})
 export const pendingCount = list => confirmCards(list).filter(c => c.status === 'pending').length
 
 export const givenLabel = name => baseLabel({ display_label: typeof name === 'string' ? name : '' })
