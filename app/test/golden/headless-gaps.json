@@ -1,0 +1,261 @@
+{
+  "branches": {
+    "accounts/acct_remote.rs": {
+      "n": 1,
+      "why": "只有電腦版的重新登入畫面會直接問這一支；無畫面版在共用的帳號回報裡用同一個判斷"
+    },
+    "accounts/auth_notice.rs": {
+      "n": 2,
+      "why": "同一行記錄，電腦版寫 ui.log、無畫面版寫自己的記錄檔"
+    },
+    "bridge/core/roster_notice.rs": {
+      "n": 1,
+      "why": "給人看的一行：bridge.log 兩版都寫，ui.log 只有電腦版有"
+    },
+    "bridge/launcher.rs": {
+      "n": 1,
+      "why": "回答「這版有沒有視窗」，用來挑說明文字和收得更嚴的授權判斷"
+    },
+    "bridge/partner_ops.rs": {
+      "n": 2,
+      "why": "本機畫面上「接手這個視窗」的按鈕；壓縮次數到上限自動交接等 #8607 領隊定"
+    },
+    "device/device_id.rs": {
+      "n": 1,
+      "why": "本機畫面記住的「這台信任哪些設備」，由畫面按鈕增減"
+    },
+    "device/fp_show.rs": {
+      "n": 2,
+      "why": "在這台螢幕上跳出指紋視窗給手機核對"
+    },
+    "device/headless_view_gate.rs": {
+      "n": 1,
+      "why": "無畫面版自己的看畫面條件，由遠端管理開關決定"
+    },
+    "device/input_consent.rs": {
+      "n": 13,
+      "why": "在這台螢幕上跳出允許視窗；無畫面版改看遠端管理開關與設備憑證"
+    },
+    "launch/auto_resume.rs": {
+      "n": 1,
+      "why": "本機工作管理員按「重啟終端服務」之後的接回；當掉後的接回兩版都有"
+    },
+    "launch/awaiting.rs": {
+      "n": 1,
+      "why": "本機工作管理員的停止鈕；遠端關視窗走 close_unmatched_here，兩版都有"
+    },
+    "launch/local/headless_open.rs": {
+      "n": 5,
+      "why": "同一件事的說明文字，電腦版叫人看設定頁，無畫面版叫人下指令"
+    },
+    "launch/mux_watch.rs": {
+      "n": 1,
+      "why": "寫 ui.log 的出口；無畫面版傳寫 bridge.log 的那一個"
+    },
+    "launch/stuck_resume.rs": {
+      "n": 1,
+      "why": "本機工作管理員的停止鈕"
+    },
+    "launch/term.rs": {
+      "n": 6,
+      "why": "寫 ui.log 的出口（無畫面版寫 bridge.log），其餘是本機畫面指令的轉出"
+    },
+    "launch/term/facade.rs": {
+      "n": 24,
+      "why": "本機畫面的終端指令與設定頁文字；自己開的 WezTerm 視窗只有電腦版會有，無畫面版一律在共用終端裡"
+    },
+    "launch/term/notices.rs": {
+      "n": 1,
+      "why": "設定頁問「讀畫面有沒有開」"
+    },
+    "launch/term/watch.rs": {
+      "n": 2,
+      "why": "寫 ui.log 的出口；背景夥伴人數只在電腦版關掉終端服務時顯示在設定頁"
+    },
+    "launch/win_term.rs": {
+      "n": 2,
+      "why": "開夥伴的說明文字；自己開 WezTerm 視窗那條路只有電腦版有"
+    },
+    "quota/usage.rs": {
+      "n": 2,
+      "why": "設定頁的用量圖指令；用量巡檢兩版都有"
+    },
+    "relay/trouble.rs": {
+      "n": 1,
+      "why": "同一件事的說明文字，電腦版叫人重新登入，無畫面版叫人下指令"
+    },
+    "vendors/claude/claude_mod.rs": {
+      "n": 2,
+      "why": "設定頁的外掛狀態與重裝按鈕；自動安裝等 #8607 領隊定"
+    },
+    "vendors/gemini/gemini_session.rs": {
+      "n": 1,
+      "why": "電腦版的 agy 面板帶的狀態列設定，靠隨安裝包附的檔案"
+    },
+    "view/perm_remote.rs": {
+      "n": 2,
+      "why": "在這台螢幕上回答詢問；手機回答那條兩版都有"
+    },
+    "view/term_remote.rs": {
+      "n": 2,
+      "why": "在這台螢幕上確認後才送的字與按鍵"
+    }
+  },
+  "modules": {
+    "account": "本機畫面的登入與帳號切換指令",
+    "account_security": "設定頁的安全性指令；值兩版都讀",
+    "ads": "畫面上的廣告",
+    "boottime": "啟動耗時記錄，量的是開視窗",
+    "cloud_invite": "本機畫面的雲端邀請按鈕",
+    "fp_show": "在這台螢幕上跳出指紋視窗給手機核對",
+    "guard": "桌面程式閃退後重開與提示；無畫面版由系統服務重開",
+    "input_method": "輸入法",
+    "known_ask": "在這台螢幕上問要不要信任設備",
+    "known_pick": "本機畫面記住信任哪些設備",
+    "live_partner": "本機畫面指令",
+    "log_report": "設定頁的回報問題按鈕",
+    "presence": "名單畫面顯示誰在線；無畫面版自己的在線回報走 headless.rs",
+    "relaunch": "桌面程式重新啟動自己；無畫面版由系統服務重啟",
+    "setup": "電腦版的啟動；每一項都登記在這份清單的 startup",
+    "shot": "本機截圖",
+    "stt": "語音輸入",
+    "tray": "系統匣",
+    "tts": "念出訊息",
+    "ui_log": "電腦版的記錄檔；兩版都會走到的改用 work_log",
+    "updater": "電腦版的更新器；無畫面版走 self_update",
+    "usage_cmds": "設定頁的用量圖指令",
+    "view_d": "坐在這台前面看別台的畫面",
+    "view_d_input": "坐在這台前面對別台打字",
+    "web_idle": "本機畫面閒置鎖定",
+    "webview_watch": "畫面當掉時重建",
+    "wins": "視窗管理"
+  },
+  "startup": {
+    "account::switch::bind_at_startup": {
+      "why": "電腦版登入的帳號；無畫面版用配對的節點金鑰"
+    },
+    "account::switch::finish_at_startup": {
+      "why": "電腦版切換帳號後的收尾"
+    },
+    "acct_remote::report_loop": {
+      "headless": "accounts/headless_acct.rs"
+    },
+    "askpass::dialog::start": {
+      "why": "在這台螢幕上跳窗收密碼"
+    },
+    "claude_accounts::auto_loop": {
+      "headless": "accounts/headless_acct.rs#claude_accounts::auto_loop_with"
+    },
+    "claude_login::spawn_watch": {
+      "headless": "accounts/headless_acct.rs"
+    },
+    "claude_mod::run_real": {
+      "why": "執行檔沒有附外掛檔案，等 #8607 領隊定"
+    },
+    "claude_quota::run_loop": {
+      "headless": "accounts/headless_acct.rs"
+    },
+    "compact_window::init_on_start": {
+      "headless": "accounts/headless_acct.rs"
+    },
+    "first_run::run_at_startup": {
+      "headless": "headless.rs#first_run::run_at_startup_ignoring"
+    },
+    "fp_show::start": {
+      "why": "在這台螢幕上跳出指紋"
+    },
+    "grok_accounts::auto_loop": {
+      "headless": "accounts/headless_acct.rs"
+    },
+    "guard::crash_notice::on_start": {
+      "why": "桌面程式閃退提示；無畫面版由系統服務重開"
+    },
+    "guard::crash_notice::send_via": {
+      "why": "把上面那則閃退提示送出去"
+    },
+    "home::migrate_at_startup": {
+      "why": "把舊名字的家目錄搬成新名字；無畫面版直接認舊資料夾，不搬"
+    },
+    "launch::auto_resume::start": {
+      "headless": "launch/term/headless.rs"
+    },
+    "launch::mux_watch::start": {
+      "headless": "launch/term/headless.rs"
+    },
+    "launch::pi_setup::auto_install_real": {
+      "why": "執行檔沒有附 pi 擴充，等 #8607 領隊定"
+    },
+    "launch::term::start_background_partner_watch": {
+      "why": "電腦版關掉終端服務時，設定頁顯示背景還有幾位"
+    },
+    "launch::term::start_reclaim_retry": {
+      "headless": "launch/term/headless.rs#start_reclaim_retry"
+    },
+    "launch::term::start_screen_watch": {
+      "headless": "launch/term/headless.rs#start_screen_watch"
+    },
+    "link_run::start": {
+      "headless": "headless.rs#link_run::start_logged"
+    },
+    "node_rotate::run_live": {
+      "why": "只有安卓"
+    },
+    "nowplaying::spawn_poller": {
+      "why": "正在聽的歌，開關在畫面上"
+    },
+    "poll_handoff": {
+      "why": "舊版收發室橋讓步後接手；無畫面版一支程式就是橋"
+    },
+    "presence_run::start": {
+      "headless": "headless.rs#presence_run::start_quiet"
+    },
+    "quota_readers::run_loop": {
+      "headless": "accounts/headless_acct.rs"
+    },
+    "relay::presence_loop": {
+      "headless": "headless.rs#spawn_headless"
+    },
+    "run_remote_setup": {
+      "headless": "headless.rs#login_phone::Agent"
+    },
+    "secret_remote::desktop::start": {
+      "why": "在這台螢幕上確認密碼請求"
+    },
+    "self::window_name::start_names": {
+      "why": "本機 ASN 視窗的名字；無畫面版沒有這個視窗"
+    },
+    "settings::atomic::sweep_stale_in_background": {
+      "headless": "headless.rs"
+    },
+    "start_acct_incoming": {
+      "headless": "accounts/headless_acct.rs#run_incoming_gated"
+    },
+    "start_device_key_publish": {
+      "headless": "headless.rs#key_bind::spawn_publish"
+    },
+    "start_if_enabled": {
+      "headless": "headless.rs#bridge::start_with"
+    },
+    "start_perm_remote_poller": {
+      "headless": "headless.rs#perm_remote::run_poller"
+    },
+    "start_term_remote_poller": {
+      "why": "在這台螢幕上按確認才送的遠端打字；無畫面版不收這種要求"
+    },
+    "start_view_poller": {
+      "headless": "headless.rs#start_view"
+    },
+    "statusline_restore::restore_on_start": {
+      "why": "還原舊電腦版改過的狀態列設定；無畫面版沒有改過"
+    },
+    "tray::repair_autostart": {
+      "why": "電腦版的開機自動啟動；無畫面版由系統服務"
+    },
+    "tray::start_hidden": {
+      "why": "縮在系統匣啟動"
+    },
+    "updater::run_remote": {
+      "headless": "headless.rs#self_update::Agent"
+    }
+  }
+}
