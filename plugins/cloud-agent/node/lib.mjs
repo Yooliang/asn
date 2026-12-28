@@ -128,7 +128,7 @@ export async function api(action, { method = 'GET', body, query = '' } = {}) {
   try { data = JSON.parse(text) } catch {}
   if (!res.ok) {
     const e = new Error(`${action} HTTP ${res.status} ${data?.error ?? ''}`.trim())
-    e.status = res.status; e.code = data?.error
+    e.status = res.status; e.code = data?.error; e.reason = data?.reason
     throw e
   }
   if (!data || typeof data !== 'object' || Array.isArray(data) || !fromBackend(action, data)) throw new Error(`${action} 收到的不是 ASN 的回應，可能被防火牆或防護頁擋住`)
