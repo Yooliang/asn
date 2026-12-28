@@ -727,7 +727,7 @@ fn 守門_遠端打字_enter_前補間隔_交之前先看畫面() {
     let term = crate::settings::src_scan::module_source("launch/term.rs").replace("\r\n", "\n");
     let vi = term.split("pub fn view_input(").nth(1).unwrap().split("pub fn remote_input_guard").next().unwrap();
     assert!(!vi.contains("trim_paste_tail"), "本機看終端共用的入口不動貼上的內容");
-    assert!(crate::settings::src_scan::module_source("lib.rs").contains(r#""keys_dropped": f.keys_dropped"#), "舊版電腦回報的拿掉次數照樣交給畫面");
+    assert!(crate::settings::src_scan::module_source("lib.rs").contains(r#""keys_dropped": f.keys_dropped"#), "被看的那台回報的擋下批數交給畫面");
 }
 
 #[test]
