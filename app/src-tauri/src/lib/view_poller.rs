@@ -101,6 +101,9 @@ pub(super) async fn term_view_remote_start(window: tauri::WebviewWindow, app: St
     if !device_id::can_be_viewed_here(&app.data_dir) {
         return Err(device_id::NOT_VIEWABLE_HERE.into());
     }
+    if let Some(why) = view_remote::remote_off(&app.data_dir) {
+        return Err(why.into());
+    }
     let machine = view_d::clean_machine(machine);
     // 看畫面或打字（0.2.10）。沒帶是看畫面；其他字一律不收
     // 打字同時只能一個：view_d 發起時占位（滿了就不發起），失敗會放掉
