@@ -41,13 +41,13 @@ pub struct LiveTPort<S: PortShell, R: Runner = crate::launch::wezterm::RealRunne
     pub(super) typed: u64,
     /// 看的那台是移動設備（後台登記的平台）：本機關掉「允許移動設備查看終端」時，進行中的也要結束
     pub(super) mobile: bool,
-    /// 上一段一般的字交給窗格的時間：緊接著的 Enter 要隔 ENTER_GAP_MS 再交（#1512 B）
     pub(super) last_text_at: Option<u64>,
+    pub(super) ctl_ear: view_stream::CtlEar,
 }
 
 impl<S: PortShell, R: Runner, F: Fs> LiveTPort<S, R, F> {
     pub fn new(shell: S, relay: Arc<Relay>, terms: Arc<TermService<R, F>>, data_dir: std::path::PathBuf, a: view_poll::PortArgs) -> Self {
-        LiveTPort { shell, relay, terms, data_dir, id: a.id, who: a.who, window: a.window, partner_id: a.partner_id, stop: a.stop, out: a.out, input: a.input, typed: 0, mobile: a.mobile, last_text_at: None }
+        LiveTPort { shell, relay, terms, data_dir, id: a.id, who: a.who, window: a.window, partner_id: a.partner_id, stop: a.stop, out: a.out, input: a.input, typed: 0, mobile: a.mobile, last_text_at: None, ctl_ear: a.ctl_ear }
     }
 }
 
@@ -76,6 +76,9 @@ impl<S: PortShell, R: Runner, F: Fs> view_stream::TPort for LiveTPort<S, R, F> {
         let v = self.shell.block_on(self.relay.api("term_view_pending", Some(serde_json::json!({}))))?;
         let active = v.get("active").and_then(Value::as_array).ok_or("後台回的資料不對")?;
         Ok(view_stream::ctl_from_active(active, &self.id))
+    }
+    fn ctl_rang(&mut self) -> bool {
+        self.ctl_ear.take()
     }
     fn send(&mut self, wire: &str) -> Result<(), String> {
         let Some(tx) = &self.out else { return view_stream::NoTransport.send(wire) };

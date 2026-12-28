@@ -42,9 +42,10 @@ struct Fake {
     disallow_at_ms: Option<u64>,
     logs: Vec<String>,
     reads: u32,
-    /// 結束前送給 D 的結束訊號（#2518）
     ends: Vec<String>,
     end_err: bool,
+    rings_at: Vec<u64>,
+    ctl_at: Vec<u64>,
 }
 
 fn fake() -> Fake {
@@ -79,11 +80,18 @@ impl TPort for Fake {
         }
     }
     fn ctl(&mut self) -> Result<Ctl, String> {
+        self.ctl_at.push(self.now);
         if self.ctl.is_empty() {
             Ok(Ctl::Active { paused: false, viewer_stale: false })
         } else {
             self.ctl.remove(0)
         }
+    }
+    fn ctl_rang(&mut self) -> bool {
+        let now = self.now;
+        let before = self.rings_at.len();
+        self.rings_at.retain(|t| *t > now);
+        self.rings_at.len() != before
     }
     fn send(&mut self, wire: &str) -> Result<(), String> {
         self.calls.push("send".into());
@@ -123,6 +131,7 @@ fn end_code(f: &Fake, b: SessionKey) -> Option<String> {
 }
 
 mod ends_tests;
+mod ctl_bell_tests;
 
 #[test]
 fn 其他結束原因也送_手機已經不在的不送_2518() {

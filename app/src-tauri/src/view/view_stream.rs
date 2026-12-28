@@ -75,6 +75,9 @@ pub trait TPort {
     fn set_watching(&mut self, on: bool);
     fn frame(&mut self) -> Result<Frame, String>;
     fn ctl(&mut self) -> Result<Ctl, String>;
+    fn ctl_rang(&mut self) -> bool {
+        false
+    }
     fn send(&mut self, wire: &str) -> Result<(), String>;
     fn stop_requested(&mut self) -> bool;
     fn allowed(&mut self) -> bool;
@@ -102,6 +105,38 @@ pub const END_NOT_ALLOWED: &str = "not_allowed";
 pub const END_SESSION_GONE: &str = "session_gone";
 pub const END_EXPIRED: &str = "expired";
 pub const END_TARGET_ENDED: &str = "target_ended";
+
+pub const CTL_REFUSED: &str = "HTTP 401 unauthorized";
+
+pub fn ctl_refused(e: &str) -> bool {
+    e.contains(CTL_REFUSED)
+}
+
+#[derive(Clone, Default)]
+pub struct CtlBell(std::sync::Arc<std::sync::atomic::AtomicU64>);
+
+impl CtlBell {
+    pub fn ring(&self) {
+        self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    }
+    pub fn ear(&self) -> CtlEar {
+        CtlEar { bell: self.clone(), heard: self.0.load(std::sync::atomic::Ordering::SeqCst) }
+    }
+}
+
+pub struct CtlEar {
+    bell: CtlBell,
+    heard: u64,
+}
+
+impl CtlEar {
+    pub fn take(&mut self) -> bool {
+        let now = self.bell.0.load(std::sync::atomic::Ordering::SeqCst);
+        let rang = now != self.heard;
+        self.heard = now;
+        rang
+    }
+}
 
 impl End {
     /// 打字的工作階段結束時告訴 D 的原因代碼；其他結束原因在 pump 裡各自送
@@ -165,7 +200,7 @@ fn pump(s: &Session, key: &SessionKey, port: &mut impl TPort) -> End {
             tell_end(port, s, key, seq, END_EXPIRED);
             return End::Expired;
         }
-        if last_ctl.is_none_or(|t| now.saturating_sub(t) >= CTL_EVERY_MS) {
+        if port.ctl_rang() || last_ctl.is_none_or(|t| now.saturating_sub(t) >= CTL_EVERY_MS) {
             last_ctl = Some(now);
             if !port.allowed() {
                 finish(&mut |l| port.log(l), "not_allowed", sent, bytes);
@@ -186,6 +221,11 @@ fn pump(s: &Session, key: &SessionKey, port: &mut impl TPort) -> End {
                     paused = p;
                     ctl_seen = true;
                     ctl_ok_at = now;
+                }
+                Err(e) if ctl_refused(&e) => {
+                    finish(&mut |l| port.log(l), "ctl_refused", sent, bytes);
+                    tell_end(port, s, key, seq, END_SESSION_GONE);
+                    return End::Gone;
                 }
                 Err(_) if now.saturating_sub(ctl_ok_at) > LOST_AFTER_MS => {
                     finish(&mut |l| port.log(l), "ctl_lost", sent, bytes);

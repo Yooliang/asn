@@ -19,11 +19,10 @@ pub struct PortArgs {
     /// 被看的夥伴代號（後台那一筆記的；舊列沒有就是 None）
     pub partner_id: Option<partner::id::PartnerId>,
     pub stop: Arc<std::sync::atomic::AtomicBool>,
-    /// 送畫面的頻道；沒有即時頻道時是 None
     pub out: Option<tokio::sync::mpsc::Sender<bell::Outbound>>,
-    /// 打字的工作階段才有；看畫面是 None
     pub input: Option<Arc<std::sync::Mutex<view_input::TInput>>>,
     pub mobile: bool,
+    pub ctl_ear: view_stream::CtlEar,
 }
 
 /// 輪詢主體跟外界的接口。桌面端用 Tauri 的狀態實作；測試用假的
@@ -61,8 +60,11 @@ pub fn from_bool(can: fn(&std::path::Path) -> bool) -> impl Fn(&std::path::Path)
 pub async fn run_view_poller<H: ViewPollHost>(host: Arc<H>, relay: Arc<Relay>, data_dir: std::path::PathBuf, me_node: String, wake: Arc<tokio::sync::Notify>, can_view: impl Fn(&std::path::Path) -> Result<(), String>) {
     let rt = tokio::runtime::Handle::current();
     let mut polls = relay.link.polls.watch();
+    let ctl_bell = view_stream::CtlBell::default();
     loop {
-        let _ = view_wake::wait_next(std::time::Duration::from_secs(view_wake::POLL_INTERVAL_SECS), &wake, &mut polls).await;
+        if view_wake::wait_next(std::time::Duration::from_secs(view_wake::POLL_INTERVAL_SECS), &wake, &mut polls).await == view_wake::Woke::Bell {
+            ctl_bell.ring();
+        }
         let verdict = can_view(&data_dir);
         host.gate_result(&data_dir, &verdict);
         if verdict.is_err() {
@@ -237,7 +239,7 @@ pub async fn run_view_poller<H: ViewPollHost>(host: Arc<H>, relay: Arc<Relay>, d
                         _ => None,
                     };
                     let partner_id = row.get("partner_id").and_then(Value::as_str).and_then(|s| s.parse::<partner::id::PartnerId>().ok());
-                    let mut port = host.make_port(PortArgs { id: id.clone(), who, window: session.window.clone(), partner_id, stop, out, input, mobile });
+                    let mut port = host.make_port(PortArgs { id: id.clone(), who, window: session.window.clone(), partner_id, stop, out, input, mobile, ctl_ear: ctl_bell.ear() });
                     let relay2 = relay.clone();
                     let rt2 = rt.clone();
                     std::thread::spawn(move || {
@@ -273,6 +275,8 @@ pub(crate) mod tests {
     pub(crate) struct FakeBackend {
         pub(crate) url: String,
         seen: Arc<Mutex<Vec<(String, String)>>>,
+        active: Arc<Mutex<Vec<Value>>>,
+        pending_reply: Arc<Mutex<Option<(&'static str, String)>>>,
     }
     impl FakeBackend {
         pub(crate) fn start(batches: Vec<Vec<Value>>) -> FakeBackend {
@@ -289,6 +293,8 @@ pub(crate) mod tests {
             let url = format!("http://127.0.0.1:{}/relay", l.local_addr().unwrap().port());
             let seen: Arc<Mutex<Vec<(String, String)>>> = Arc::default();
             let (s2, q) = (seen.clone(), Arc::new(Mutex::new(VecDeque::from(batches))));
+            let (active, pending_reply): (Arc<Mutex<Vec<Value>>>, Arc<Mutex<Option<(&'static str, String)>>>) = Default::default();
+            let (a2, p2) = (active.clone(), pending_reply.clone());
             std::thread::spawn(move || {
                 for c in l.incoming() {
                     let Ok(mut c) = c else { break };
@@ -313,16 +319,23 @@ pub(crate) mod tests {
                     let action = text.split("action=").nth(1).and_then(|r| r.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_')).next()).unwrap_or("").to_string();
                     let body = text.split("\r\n\r\n").nth(1).unwrap_or("").to_string();
                     let reply = if action == answered {
-                        json!({ "requests": q.lock().unwrap().pop_front().unwrap_or_default(), "active": [] }).to_string()
+                        json!({ "requests": q.lock().unwrap().pop_front().unwrap_or_default(), "active": a2.lock().unwrap().clone() }).to_string()
                     } else {
                         r#"{"ok":true}"#.to_string()
                     };
-                    let (code, reply) = if refuse.is_some_and(|r| body.contains(r)) { ("400 Bad Request", r#"{"error":"bad_request"}"#.to_string()) } else { ("200 OK", reply) };
+                    let over = if action == "term_view_pending" { p2.lock().unwrap().clone() } else { None };
+                    let (code, reply) = if refuse.is_some_and(|r| body.contains(r)) { ("400 Bad Request", r#"{"error":"bad_request"}"#.to_string()) } else { over.unwrap_or(("200 OK", reply)) };
                     s2.lock().unwrap().push((action, body));
                     let _ = write!(c, "HTTP/1.1 {code}\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{reply}", reply.len());
                 }
             });
-            FakeBackend { url, seen }
+            FakeBackend { url, seen, active, pending_reply }
+        }
+        pub(crate) fn set_active(&self, rows: Vec<Value>) {
+            *self.active.lock().unwrap() = rows;
+        }
+        pub(crate) fn set_pending_reply(&self, reply: Option<(&'static str, &str)>) {
+            *self.pending_reply.lock().unwrap() = reply.map(|(code, body)| (code, body.to_string()));
         }
         pub(crate) fn count(&self, action: &str) -> usize {
             self.seen.lock().unwrap().iter().filter(|(a, _)| a == action).count()
@@ -728,5 +741,9 @@ pub(crate) mod tests {
 
     mod web {
         include!("view_poll_web_tests.rs");
+    }
+
+    mod ctl_bell {
+        include!("view_poll_ctl_bell_tests.rs");
     }
 }
