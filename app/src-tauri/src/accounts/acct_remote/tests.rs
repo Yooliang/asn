@@ -992,8 +992,8 @@ async fn 列出別台帳號_沒登入或過期_不打後台並回白話() {
 async fn 送切換_沒登入或過期_不打後台並回白話() {
     let (url, seen) = fake_server(vec![]);
     let relay = Relay::new(url, "k".into(), "W".into(), "W-ASN".into());
-    assert_eq!(remote_request(&relay, "H", "b@x.test", "claude", Err(SigningFail::NotSignedIn)).await.unwrap_err(), "請先登入");
-    assert_eq!(remote_request(&relay, "H", "b@x.test", "claude", Err(SigningFail::LoginExpired)).await.unwrap_err(), "登入已過期，請重新登入");
+    assert_eq!(remote_request(&relay, "H", "b@x.test", "claude", None, Err(SigningFail::NotSignedIn)).await.unwrap_err(), "請先登入");
+    assert_eq!(remote_request(&relay, "H", "b@x.test", "claude", None, Err(SigningFail::LoginExpired)).await.unwrap_err(), "登入已過期，請重新登入");
     assert_eq!(seen_count(&seen), 0, "沒簽章不能送出任何請求");
 }
 
@@ -1002,9 +1002,9 @@ async fn 已登入_照常帶簽章送出() {
     let (url, seen) = fake_server(vec![]);
     let relay = Relay::new(url, "k".into(), "W".into(), "W-ASN".into());
     remote_list(&relay, "H", Ok("TOK-1".into())).await.unwrap();
-    remote_request(&relay, "H", "b@x.test", "claude", Ok("TOK-1".into())).await.unwrap();
+    remote_request(&relay, "H", "b@x.test", "grok", Some("0b8c8c1e-5f0a-4c55-9d0e-7a3f1f2d6c10"), Ok("TOK-1".into())).await.unwrap();
     let reqs = seen.lock().unwrap();
     assert_eq!(reqs.len(), 2, "兩個動作各送一次");
     assert!(reqs[0].starts_with("POST /relay?action=acct_list") && reqs[1].starts_with("POST /relay?action=acct_switch"), "{reqs:?}");
-    assert!(reqs.iter().all(|r| r.contains("TOK-1")), "帶本人簽章");
+    assert!(reqs.iter().all(|r| r.contains("TOK-1")) && reqs[1].contains("0b8c8c1e-5f0a"), "帶本人簽章與這次按下的編號");
 }
