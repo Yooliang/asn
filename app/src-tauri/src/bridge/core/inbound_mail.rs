@@ -101,11 +101,13 @@ impl Core {
         let mut p = Pending::new(&m.id, &m.from_node, &from_agent, &target, self.now, no_reply);
         p.sender_desc = mail::sender_line(&m).trim_start_matches("寄件人：").to_string();
         p.target_id = to.clone();
+        p.letter = self.ledger_slip(&m.id);
         let offline = if to.is_none() { self.partners_meant(&m, &target) } else { Vec::new() };
         let returning = to.is_none() && self.awaiting_return(&offline);
         let closed = to.is_none() && !returning && self.owner_waits(&m, &offline) && (self.await_first.contains_key(&m.id) || !self.is_awaiting_partner(&target).await);
-        if (returning || closed) && self.hold_for_return(&offline, &m.id) {
-            if returning {
+        let cut = to.is_none() && self.cut_waits(&m.id, &offline);
+        if (returning || closed || cut) && self.hold_for_return(&offline, &m.id) {
+            if returning || cut {
                 self.tell_sender_waiting(&m, &offline).await;
             }
             return Some(target);
@@ -141,6 +143,9 @@ impl Core {
             let sid = if self.engine_of(Some(&to)) == "claude" { po.as_ref().and_then(|po| po.command_target(&to)) } else { None };
             match (po, sid) {
                 (Some(po), Some(sid)) => {
+                    if !self.take_letter(&m.id).await {
+                        return Some(target);
+                    }
                     self.log.line(&format!("id={} from={}/{} is a slash command /{} for {target}: handed to the window's plugin", m.id, m.from_node, from_agent, cmd.command));
                     let sender = p.sender_desc.clone();
                     po.start_command(CommandJob { mail_id: m.id.clone(), partner: to.clone(), window: target.clone(), command: cmd.command, args: cmd.args, from_node: m.from_node.clone(), from_agent: from_agent.clone(), sender, reply_from: self.cfg.mailbox_name.clone() }, sid);
@@ -172,8 +177,10 @@ impl Core {
         if self.submit_must_wait(&m, &to) {
             return Some(target);
         }
+        if !self.take_letter(&m.id).await {
+            return Some(target);
+        }
         let late = self.late_from.take().or_else(|| self.held_first.get(&m.id).copied());
-        // 註明的時間：後台記的寄出時間優先（半夜寄來、早上才接回，不能寫成早上）；沒有才用收發室先留著的時間
         let await_at = self.await_first.remove(&m.id).map(|t| m.sent_ms.unwrap_or(t));
         let origin = Origin::of(&p);
         self.pending.push(p);
@@ -221,7 +228,7 @@ impl Core {
                 if direct.is_some() {
                     self.log.line(&format!("id={} to={target}: another window has a name Claude treats as the same, sent to this window's messaging address", m.id));
                 }
-                self.deliver_at(&m.id, Some(&to), direct.as_deref().unwrap_or(&target), &text)
+                self.deliver_followed(&m, &to, direct.as_deref().unwrap_or(&target), &text)
             }
             Typed::Unsure(why) => {
                 self.log.line(&format!("id={} typed mail unconfirmed in {target}: {why}", m.id));

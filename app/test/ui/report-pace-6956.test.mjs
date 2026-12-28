@@ -68,7 +68,7 @@ test('#6956 電腦版放慢時仍照五分鐘看登入有沒有失效，跟回�
   const body = head => { const i = src.indexOf(head); assert.ok(i >= 0, head); return src.slice(i, src.indexOf('\n}\n', i)) }
   assert.match(body('async fn login_failed_now('), /login_watch::tick_real\([\s\S]*claude_screen_says_login\(\)/)
   assert.match(body('async fn login_turned('), /LOGIN_FAILED_TOLD\.differs\(login_failed_now\(/)
-  assert.match(body('async fn collect_and_report('), /let login_failed = login_failed_now\([\s\S]*let sending = acct_remote::report\([^\n]*login_failed,[^\n]*\n\s*LOGIN_FAILED_TOLD\.send\(login_failed, sending\)\.await/)
+  assert.match(body('async fn collect_and_report('), /let login_failed = login_failed_now\([\s\S]*let sending = acct_remote::report_machine\([^\n]*login_failed,[^\n]*\n\s*LOGIN_FAILED_TOLD\.send\(login_failed, sending\)\.await/)
   const fresh = Number(read('app/src-tauri/src/accounts/login_watch.rs').match(/VERDICT_FRESH_MS: i64 = (\d+) \* 60_000/)[1]) * MIN
   assert.ok(baseMs < fresh, '從手機要求重新登入時，這台的判定還算新')
 })

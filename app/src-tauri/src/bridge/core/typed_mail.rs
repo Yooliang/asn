@@ -1,5 +1,6 @@
 use super::super::mail::{from_address, is_person_mail};
-use super::super::partner_ops::{SUBMIT_NO_RESEND, SUBMIT_REMOVED, TORN_READ_GRACE_MS};
+use super::super::partner_ops::{MailFrom, SUBMIT_NO_RESEND, SUBMIT_REMOVED, TORN_READ_GRACE_MS};
+use super::typed_turn::Turn;
 use super::*;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -35,7 +36,7 @@ impl Stage {
     }
 }
 
-pub(in crate::bridge) type OwnerSubmitter = Arc<dyn Fn(&PartnerId, &str, &str, (&str, bool), &str, &dyn Fn() -> Result<(), String>) -> SubmitOutcome + Send + Sync>;
+pub(in crate::bridge) type OwnerSubmitter = Arc<dyn Fn(&PartnerId, &str, &str, MailFrom<'_>, &str, &dyn Fn() -> Result<(), String>) -> SubmitOutcome + Send + Sync>;
 
 const SUBMIT_IDLE_PATIENCE_MS: u64 = 5 * 60_000;
 
@@ -71,11 +72,12 @@ pub(in crate::bridge) struct SubmitState {
     flights: crate::key_tables::SessionIdTable<Vec<Flight>>,
     by_submit: crate::key_tables::MailIdSet,
     waited: crate::key_tables::MailIdSet,
+    by_worker: crate::key_tables::MailIdSet,
 }
 
 impl SubmitState {
     pub(super) fn use_ops(&mut self, ops: Arc<PartnerOps>) {
-        self.submitter = Some(Arc::new(move |partner: &PartnerId, sid: &str, id: &str, mail_from: (&str, bool), text: &str, mark: &dyn Fn() -> Result<(), String>| ops.submit_owner_mail(partner, sid, id, mail_from, text, mark)));
+        self.submitter = Some(Arc::new(move |partner: &PartnerId, sid: &str, id: &str, mail_from: MailFrom<'_>, text: &str, mark: &dyn Fn() -> Result<(), String>| ops.submit_owner_mail(partner, sid, id, mail_from, text, mark)));
     }
 }
 
@@ -83,9 +85,16 @@ fn sender_of(m: &Mail) -> (String, String) {
     (m.from_node.clone(), m.from_agent.clone().unwrap_or_default())
 }
 
+#[derive(Clone)]
+struct Typing {
+    stage: Stage,
+    at: u64,
+    turn: Option<Turn>,
+}
+
 pub(in crate::bridge) struct TypedBook {
     path: PathBuf,
-    entries: Mutex<HashMap<MailId, (Stage, u64)>>,
+    entries: Mutex<HashMap<MailId, Typing>>,
     unreadable: Option<String>,
 }
 
@@ -106,7 +115,7 @@ impl TypedBook {
             .filter_map(|(id, v)| {
                 let stage = Stage::from_tag(v.get("state")?.as_str()?)?;
                 let at = v.get("at").and_then(Value::as_u64)?;
-                (now.saturating_sub(at) < KEEP_MS).then(|| (MailId::from(id), (stage, at)))
+                (now.saturating_sub(at) < KEEP_MS).then(|| (MailId::from(id), Typing { stage, at, turn: v.get("turn").and_then(Turn::read) }))
             })
             .collect();
         TypedBook { path, entries: Mutex::new(entries), unreadable }
@@ -117,15 +126,38 @@ impl TypedBook {
     }
 
     pub(super) fn stage(&self, id: &str) -> Option<Stage> {
-        self.entries.lock().unwrap().get(id).map(|e| e.0)
+        self.entries.lock().unwrap().get(id).map(|e| e.stage)
+    }
+
+    pub(super) fn turn(&self, id: &str) -> Option<Turn> {
+        self.entries.lock().unwrap().get(id).and_then(|e| e.turn.clone())
+    }
+
+    fn since(&self, id: &str) -> Option<u64> {
+        self.entries.lock().unwrap().get(id).map(|e| e.at)
+    }
+
+    pub(super) fn follow(&self, id: &str, turn: Turn) -> Result<(), String> {
+        let Some(old) = self.entries.lock().unwrap().get(id).cloned() else { return Err("沒有這封的紀錄".into()) };
+        self.put(id, Typing { turn: Some(turn), ..old })
+    }
+
+    pub(super) fn unfollow(&self, id: &str) -> Result<(), String> {
+        let old = self.entries.lock().unwrap().get(id).filter(|e| e.turn.is_some()).cloned();
+        old.map_or(Ok(()), |old| self.put(id, Typing { turn: None, ..old }))
     }
 
     pub(super) fn set(&self, id: &str, stage: Stage, now: u64) -> Result<(), String> {
+        let turn = self.turn(id).filter(|_| stage == Stage::Sent);
+        self.put(id, Typing { stage, at: now, turn })
+    }
+
+    fn put(&self, id: &str, entry: Typing) -> Result<(), String> {
         if let Some(why) = &self.unreadable {
             return Err(format!("{BOOK_FILE} 讀不了：{why}"));
         }
         let mut g = self.entries.lock().unwrap();
-        let before = g.insert(id.into(), (stage, now));
+        let before = g.insert(id.into(), entry);
         if let Err(e) = self.save(&g) {
             match before {
                 Some(old) => g.insert(id.into(), old),
@@ -146,8 +178,15 @@ impl TypedBook {
         Ok(())
     }
 
-    fn save(&self, entries: &HashMap<MailId, (Stage, u64)>) -> Result<(), String> {
-        let all: serde_json::Map<String, Value> = entries.iter().map(|(k, (s, at))| (k.to_string(), json!({ "state": s.tag(), "at": at }))).collect();
+    fn save(&self, entries: &HashMap<MailId, Typing>) -> Result<(), String> {
+        let row = |e: &Typing| {
+            let mut v = json!({ "state": e.stage.tag(), "at": e.at });
+            if let Some(turn) = &e.turn {
+                v["turn"] = turn.save();
+            }
+            v
+        };
+        let all: serde_json::Map<String, Value> = entries.iter().map(|(k, e)| (k.to_string(), row(e))).collect();
         crate::settings::atomic::write(&self.path, Value::Object(all).to_string().as_bytes(), crate::settings::atomic::STATE).map_err(|e| e.to_string())
     }
 }
@@ -165,6 +204,9 @@ impl Core {
         if !is_person_mail(m) || m.is_system_notice() || self.engine_of(Some(to)) != "claude" || self.is_respond(Some(to)) {
             return Typed::Skipped(String::new());
         }
+        if self.owner_submit.by_worker.contains(&m.id) {
+            return Typed::Skipped("外掛剛才沒有送進去，改由收發室轉交".into());
+        }
         if body.trim_start().starts_with(['/', '!']) {
             return Typed::Skipped("內文開頭是 / 或 !，不直接送進視窗".into());
         }
@@ -177,10 +219,12 @@ impl Core {
 
     async fn submit_owner_mail(&mut self, send: OwnerSubmitter, m: &Mail, to: &PartnerId, sid: &str, text: &str) -> Typed {
         let (from, reply) = (from_address(m), m.expects_reply == Some(true));
+        let before = self.turn_before(m, to, sid);
+        let track = before.is_some();
         let (book, partner, id, body, sid_owned, now) = (self.typed_book.clone(), to.clone(), m.id.to_string(), text.to_string(), sid.to_string(), self.now);
         let joined = tokio::task::spawn_blocking(move || {
             let mark = || book.set(&id, Stage::Typing, now);
-            send(&partner, &sid_owned, &id, (from.as_str(), reply), &body, &mark)
+            send(&partner, &sid_owned, &id, MailFrom { from: &from, reply, track }, &body, &mark)
         })
         .await;
         let outcome = match joined {
@@ -189,7 +233,12 @@ impl Core {
             Err(e) => SubmitOutcome::Skipped(e.to_string()),
         };
         match outcome {
-            SubmitOutcome::Resolved => Typed::Sent,
+            SubmitOutcome::Resolved => {
+                if self.follow_turn(&m.id, before) {
+                    self.turn_landed(&m.id).await;
+                }
+                Typed::Sent
+            }
             SubmitOutcome::Refused(why) | SubmitOutcome::Skipped(why) => {
                 self.log.line(&format!("id={} owner mail not submitted by the plugin: {why}", m.id));
                 if let Err(e) = self.typed_book.forget(&m.id) {
@@ -204,9 +253,31 @@ impl Core {
             }
             SubmitOutcome::Pending(why) => {
                 self.log.line(&format!("id={} owner mail handed to the plugin, result not back yet: {why}", m.id));
+                self.follow_turn(&m.id, before);
                 self.note_flight(sid, m, to, false);
                 Typed::Sent
             }
+        }
+    }
+
+    pub(super) fn follow_turn(&mut self, id: &str, turn: Option<Turn>) -> bool {
+        let Some(turn) = turn else { return false };
+        if let Err(e) = self.typed_book.follow(id, turn) {
+            self.log.line(&format!("id={id} cannot note which turn it went into, done as soon as it is sent: {e}"));
+            return false;
+        }
+        true
+    }
+
+    pub(super) fn skip_typing(&mut self, id: &str) {
+        self.owner_submit.by_worker.insert(id.to_string());
+    }
+
+    pub(super) fn resume_flight(&mut self, id: &str) {
+        let Some(turn) = self.typed_book.turn(id).filter(|t| t.landed.is_none() && !t.receipt) else { return };
+        let list = self.owner_submit.flights.entry(turn.sid.clone()).or_default();
+        if !list.iter().any(|f| f.mail_id == *id) {
+            list.push(Flight { mail_id: id.into(), from: turn.from, name: turn.name, sid: turn.sid, at: self.typed_book.since(id).unwrap_or(self.now), told: false, torn_since: None });
         }
     }
 
@@ -246,7 +317,14 @@ impl Core {
         age >= SUBMIT_HARD_MAX_MS || (age >= SUBMIT_IDLE_PATIENCE_MS && state == "idle")
     }
 
+    fn flight_landed(&self, f: &Flight) -> bool {
+        matches!(roster::mod_letter(&self.cfg.status_dir, &f.sid, &f.mail_id), Ok(Some(_)))
+    }
+
     fn flight_released(&self, f: &Flight) -> bool {
+        if self.flight_landed(f) {
+            return true;
+        }
         match roster::mod_flight_view(&self.cfg.status_dir, &f.sid, &f.mail_id) {
             roster::FlightView::Gone | roster::FlightView::Answered(..) => true,
             roster::FlightView::Torn => false,
@@ -255,6 +333,9 @@ impl Core {
     }
 
     fn flight_verdict(&self, f: &Flight) -> Verdict {
+        if self.flight_landed(f) {
+            return Verdict::Sent;
+        }
         match roster::mod_flight_view(&self.cfg.status_dir, &f.sid, &f.mail_id) {
             roster::FlightView::Answered(true, _) => Verdict::Sent,
             roster::FlightView::Answered(false, detail) if detail.contains(SUBMIT_NO_RESEND) || detail.contains(SUBMIT_REMOVED) => Verdict::Unsure,
@@ -295,6 +376,7 @@ impl Core {
                     Verdict::Wait | Verdict::Torn => false,
                     Verdict::Sent => {
                         self.log.line(&format!("id={} plugin confirmed the submit", f.mail_id));
+                        self.turn_landed(&f.mail_id).await;
                         true
                     }
                     Verdict::Unsure => {
@@ -303,7 +385,7 @@ impl Core {
                     }
                     Verdict::Missed(why) => {
                         self.log.line(&format!("id={} plugin refused the submit: {why}", f.mail_id));
-                        f.told || self.tell_flight(&f, SUBMIT_MISSED_TEXT).await
+                        f.told || self.typed_refused(&f.mail_id).await || self.tell_flight(&f, SUBMIT_MISSED_TEXT).await
                     }
                 };
                 if !done {
@@ -325,6 +407,10 @@ impl Core {
     pub(super) async fn settle_typed(&mut self, m: &Mail, stage: Stage) -> Option<String> {
         match stage {
             Stage::Sent | Stage::Told => {
+                self.ack_ids(&[m.id.clone()]).await;
+                None
+            }
+            Stage::Typing | Stage::Unsure if self.typed_after_all(m) => {
                 self.ack_ids(&[m.id.clone()]).await;
                 None
             }

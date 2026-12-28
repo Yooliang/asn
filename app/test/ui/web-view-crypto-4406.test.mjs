@@ -134,3 +134,85 @@ test('#4406 對方給壞掉的金鑰、序號不合法、打字太長或不是�
   assert.throws(() => c.unb64url('AB'), /bad_format/)
   assert.deepEqual([...c.unb64url('AA')], [0])
 })
+
+async function freshKey() {
+  return c.deriveFromShared(globalThis.crypto.getRandomValues(new Uint8Array(32)), s, v.d_eph, v.t_eph)
+}
+const okFrame = { text: 'x', cursor_x: 0, cursor_y: 0, cols: 1, rows: 1 }
+
+test('#4406 網址安全編碼只認規定的字元與長度，錯了一律回格式不對', () => {
+  for (const bad of ['ab+c', 'ab/c', 'abc=', 'ab c', 'a.bc', 'abé=', 'a', 'abcde'])
+    assert.throws(() => c.unb64url(bad), { message: 'bad_format' }, bad)
+})
+
+test('#4406 太短或序號為 0 的密文，回格式不對而不是去解', async () => {
+  const key = await freshKey()
+  await assert.rejects(c.openFrame(key, s.id, c.b64url(new Uint8Array(19).fill(1))), { message: 'bad_format' })
+  const raw = c.unb64url(await frameFrom(key, s.id, 1, okFrame))
+  raw.fill(0, 0, 8)
+  await assert.rejects(c.openFrame(key, s.id, c.b64url(raw)), { message: 'bad_format' })
+})
+
+test('#4406 畫面欄位不對就丟掉；漏掉的按鍵數有就帶出去', async () => {
+  const key = await freshKey()
+  const rx = c.createReceiver(key, s.id)
+  const bads = [{ ...okFrame, text: 7 }, { ...okFrame, cursor_x: 1.5 }, { ...okFrame, cursor_y: '0' }, { ...okFrame, cols: 2 ** 32 }, { ...okFrame, rows: 2 ** 32 }, { ...okFrame, keys_dropped: -1 }]
+  for (let i = 0; i < bads.length; i++) assert.equal((await rx.receive(await frameFrom(key, s.id, i + 1, bads[i]))).kind, i + 1 >= c.BAD_FRAMES_END ? 'too_many_bad' : 'dropped', JSON.stringify(bads[i]))
+  const got = await c.createReceiver(key, s.id).receive(await frameFrom(key, s.id, 1, { ...okFrame, keys_dropped: 3 }))
+  assert.equal(got.frame.keys_dropped, 3)
+})
+
+test('#4406 好的畫面一來，解不開的次數重算', async () => {
+  const key = await freshKey()
+  const rx = c.createReceiver(key, s.id)
+  for (let i = 0; i < c.BAD_FRAMES_END - 1; i++) assert.equal((await rx.receive('AAAA')).kind, 'dropped')
+  assert.equal((await rx.receive(await frameFrom(key, s.id, 1, okFrame))).kind, 'frame')
+  for (let i = 0; i < c.BAD_FRAMES_END - 1; i++) assert.equal((await rx.receive('AAAA')).kind, 'dropped')
+})
+
+test('#4406 結束訊號：代碼太長、有大寫或比收過的舊，都不算', async () => {
+  const key = await freshKey()
+  const rx = c.createReceiver(key, s.id)
+  assert.equal(await rx.receiveEnd(await frameFrom(key, s.id, 1, { end: 'a'.repeat(65) })), null)
+  assert.equal(await rx.receiveEnd(await frameFrom(key, s.id, 2, { end: 'Expired' })), null)
+  assert.equal((await rx.receive(await frameFrom(key, s.id, 5, okFrame))).kind, 'frame')
+  assert.equal(await rx.receiveEnd(await frameFrom(key, s.id, 3, { end: 'expired' })), null)
+  assert.equal(await rx.receiveEnd(await frameFrom(key, s.id, 6, { end: 'expired' })), 'expired')
+})
+
+test('#4406 貼上的字帶貼上記號', async () => {
+  const ik = await c.subKey(await freshKey(), c.INPUT_KEY_LABEL)
+  const raw = c.unb64url(await c.sealInput(ik, s.id, 1, '貼上', true))
+  const plain = await subtle.decrypt({ name: 'AES-GCM', iv: raw.slice(8, 20), additionalData: te.encode(`asn-view-input-v1|${s.id}|d2t|1`), tagLength: 128 }, ik.aes, raw.slice(20))
+  assert.deepEqual(JSON.parse(new TextDecoder().decode(plain)), { d: '貼上', p: true })
+})
+
+test('#4406 顏色碼只留數字和分號、不超過 64 字的', () => {
+  assert.equal(c.filterFrame('\x1b[1;31ma'), '\x1b[1;31ma')
+  assert.equal(c.filterFrame(`\x1b[${'1;'.repeat(40)}ma`), 'a')
+  assert.equal(c.filterFrame('\x1b[?25ma'), 'a')
+})
+
+test('#4406 結束代碼剛好 32 字照收，33 字不收；序號跟收過的一樣也不收', async () => {
+  const key = await freshKey()
+  const rx = c.createReceiver(key, s.id)
+  assert.equal(await rx.receiveEnd(await frameFrom(key, s.id, 1, { end: 'a'.repeat(33) })), null)
+  assert.equal(await rx.receiveEnd(await frameFrom(key, s.id, 2, { end: 'a'.repeat(32) })), 'a'.repeat(32))
+  assert.equal(await rx.receiveEnd(await frameFrom(key, s.id, 2, { end: 'expired' })), null)
+})
+
+test('#4406 畫面列數不是非負整數就丟掉', async () => {
+  const key = await freshKey()
+  const rx = c.createReceiver(key, s.id)
+  assert.equal((await rx.receive(await frameFrom(key, s.id, 1, { ...okFrame, rows: -1 }))).kind, 'dropped')
+  assert.equal((await rx.receive(await frameFrom(key, s.id, 2, { ...okFrame, rows: 1.5 }))).kind, 'dropped')
+  assert.equal((await rx.receive(await frameFrom(key, s.id, 3, { ...okFrame, cols: -1 }))).kind, 'dropped')
+})
+
+test('#4406 顏色碼參數剛好 64 字照留，65 字拿掉；冒號分隔的顏色照留', () => {
+  const p64 = '1;'.repeat(32)
+  assert.equal(p64.length, 64)
+  assert.equal(c.filterFrame(`\x1b[${p64}ma`), `\x1b[${p64}ma`)
+  assert.equal(c.filterFrame(`\x1b[${p64}1ma`), 'a')
+  assert.equal(c.filterFrame('\x1b[38:5:196ma'), '\x1b[38:5:196ma')
+})

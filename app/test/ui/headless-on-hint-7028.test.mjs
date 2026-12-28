@@ -85,6 +85,6 @@ test('#7017 提示說的「允許我的其他設備」開頭那一項，手機�
   const phone = SECURITY_PHONE_SECTIONS.flatMap(s => s.rows)
   assert.deepEqual(phone.filter(r => r.label.startsWith(start)).map(r => r.key), ['remote_launch'])
   const desk = [...read('app/ui/lib/settings/settings-panel.mjs').matchAll(/<asn-setting-row[^>]*? label="([^"]+)"/g)].map(m => m[1])
-  assert.deepEqual(desk.filter(l => l.startsWith(start)), ['允許我的其他設備替這台開新夥伴'])
+  assert.deepEqual(desk.filter(l => l.startsWith(start)), ['允許我的其他設備替你的電腦開新夥伴'])
   assert.ok(!Object.entries(SECURITY_TEXT).some(([k, v]) => typeof v === 'string' && k !== 'remoteLaunchPhone' && v.startsWith(start)))
 })

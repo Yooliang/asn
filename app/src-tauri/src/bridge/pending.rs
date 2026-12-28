@@ -57,6 +57,8 @@ pub struct Pending {
     pub sender_desc: String,
     pub room: Option<RoomRef>,
     pub channel: bool,
+    pub letter: bool,
+    pub chased: bool,
     pub redo: Option<String>,
 }
 
@@ -64,7 +66,7 @@ impl Pending {
     pub fn new(id: &str, from_node: &str, from_agent: &str, target: &str, now: u64, no_reply: bool) -> Pending {
         Pending {
             id: id.into(), from_node: from_node.into(), from_agent: from_agent.into(), target: target.into(),
-            target_id: None, state: State::Forwarding, t0: now, t: now, no_reply, replied: false, notified_at: None, nudged: false, sender_desc: String::new(), room: None, channel: false, redo: None,
+            target_id: None, state: State::Forwarding, t0: now, t: now, no_reply, replied: false, notified_at: None, nudged: false, sender_desc: String::new(), room: None, channel: false, letter: false, chased: false, redo: None,
         }
     }
 }
@@ -86,6 +88,9 @@ pub fn to_record(p: &Pending) -> Value {
     });
     if let Some(text) = &p.redo {
         r["redo"] = json!(text);
+    }
+    for (key, _) in [("letter", p.letter), ("chased", p.chased)].into_iter().filter(|(_, on)| *on) {
+        r[key] = json!(true);
     }
     r
 }
@@ -129,7 +134,7 @@ fn from_record(r: &Value) -> Option<Pending> {
         target_id: s("target_id").and_then(|i| i.parse().ok()),
         state, t0, t, no_reply: r.get("noReply").and_then(Value::as_bool).unwrap_or(false), replied: r.get("replied").and_then(Value::as_bool).unwrap_or(false),
         notified_at: if state == State::Notified { notified_at } else { None }, nudged: r.get("nudged").and_then(Value::as_bool).unwrap_or(false), channel: r.get("channel").and_then(Value::as_bool).unwrap_or(false), sender_desc: String::new(), room,
-        redo: s("redo").map(str::to_string),
+        letter: r["letter"] == true, chased: r["chased"] == true, redo: s("redo").map(str::to_string),
     })
 }
 
@@ -178,7 +183,7 @@ pub fn load_state(file: &Path, now: u64, keep_ms: u64) -> Loaded {
     out.held_auth = data.get("heldAuth").and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_str).map(String::from).take(500).collect()).unwrap_or_default();
     for r in data.get("pending").and_then(Value::as_array).map(Vec::as_slice).unwrap_or(&[]) {
         match from_record(r) {
-            Some(p) if now.saturating_sub(if p.state == State::Notified { p.notified_at.unwrap_or(0) } else { p.t0 }) <= if p.redo.is_some() || p.state == State::Forwarding { keep_ms.max(REDO_KEEP_MS) } else { keep_ms } => out.pending.push(p),
+            Some(p) if now.saturating_sub(if p.state == State::Notified { p.notified_at.unwrap_or(0) } else { p.t0 }) <= if p.redo.is_some() || p.state == State::Forwarding || p.t.saturating_sub(p.t0) >= keep_ms { keep_ms.max(REDO_KEEP_MS) } else { keep_ms } => out.pending.push(p),
             _ => out.dropped += 1,
         }
     }
@@ -260,6 +265,24 @@ mod tests {
         let l = load_state(&f, 100, 1000);
         assert_eq!(l.pending[0].room.as_ref().unwrap().window, "T-視窗甲");
         assert_eq!(l.pending[1].room, Some(RoomRef { id: "R1".into(), seq: 5, window: String::new(), member: String::new() }));
+    }
+
+    #[test]
+    fn 轉交中的群組點名和說過先排著的信_隔幾天重開還在_轉交中的一對一不存() {
+        const DAY: u64 = 86_400_000;
+        let mut room = p("room", State::Forwarding, 10);
+        room.room = Some(RoomRef { id: "R1".into(), seq: 4, window: "小明".into(), member: "T~小明".into() });
+        let mut told = p("held", State::Waiting, 10);
+        told.t = 10 + DAY;
+        let snap = snapshot(&[p("mail", State::Forwarding, 10), room, told, p("plain", State::Waiting, 10)], &HashMap::new());
+        let d = tempfile::tempdir().unwrap();
+        let f = d.path().join("pending.json");
+        std::fs::write(&f, snap.to_string()).unwrap();
+        let ids = |now: u64| load_state(&f, now, DAY).pending.iter().map(|x| x.id.clone()).collect::<Vec<_>>();
+        assert_eq!(ids(20), ["room", "held", "plain"]);
+        assert_eq!(load_state(&f, 20, DAY).pending[0].state, State::Forwarding);
+        assert_eq!(ids(3 * DAY), ["room", "held"]);
+        assert!(ids(9 * DAY).is_empty());
     }
 
     #[test]

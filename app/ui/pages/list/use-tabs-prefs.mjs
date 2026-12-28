@@ -53,7 +53,9 @@ export function useTabsPrefs() {
     setInterval(() => void roomsPace.tick(), 10_000)
     void refreshRooms('start')
     const query = ref('')
-    const collapsed = reactive({ [ARCHIVE_GROUP_KEY]: true })
+    const foldKept = reactive({ [ARCHIVE_GROUP_KEY]: true }), foldFound = ref({})
+    const collapsed = computed(() => (normalizeSearchQuery(query.value) ? foldFound.value : foldKept))
+    watch(query, () => { foldFound.value = {} })
     const dev = pages
     const isDevice = computed(() => !FIXED_TABS.some(t => t.key === tab.value))
     const top = computed(() => topOf(tab.value))

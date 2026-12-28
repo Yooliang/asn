@@ -20,6 +20,7 @@ import { buildLogView } from '../../lib/update/changelog.mjs'
 import { releasesNote } from '../../lib/update/releases.mjs'
 import { SettingsPanel } from '../../lib/settings/settings-panel.mjs'
 import { openUiLog } from '../../lib/settings/view-log.mjs'
+import { shareUiLog } from '../../lib/settings/share-log.mjs'
 import { isAboutUrl } from '../../lib/update/about-info.mjs'
 import { PANEL_KINDS, isPanelTab, normalizePanelSize, panelTabId, panelTitle } from '../../lib/settings/panels.mjs'
 import { winSizeAt } from '../../lib/core/win-size.mjs'
@@ -141,7 +142,7 @@ import { narrowPeerVerifyApi, peerVerifyApi } from './ops-transport.mjs'
 import { remoteSetupApi } from './ops-transport.mjs'
 import {
   asnMap, avOf, avatars,beingViewed, cloudOnline, conn,connWhy, core, dims, dismissNotSaved, dismissReloginBar,
-  askLocalNotice, cancelLocalNotice, confirmLocalNotice, dismissLocalNotice, friends, goLogin, hub, linkReplaced, loadOlder, localConfirm, localNotices, logs, noticeD, wideLogs, lookNow, meAv, mineViewApi, nodeNames, realNames, openedRooms, paneNames,
+  askLocalNotice, cancelLocalNotice, confirmLocalNotice, dismissLocalNotice, friends, goLogin, hub, linkReplaced, loadOlder, localConfirm, localNotices, logs, noticeD, wideLogs, lookNow, meAv, mineViewApi, nodeNames, realNames, openedRooms, paneNames, readIfWatched,
   partnerSync, pollOpenWindows, pushLog, refreshRooms, reloginBar, remoteBtn, deskRemoteInput,
   requestRemoteUpdate, retryPartnerSync, rosterGap, pendingRows, retryLink, retryRoster, retrySysAlert, roomFriends, roomRows, roomsNote,
   narrowBack, narrowFourth, narrowFourthSt, narrowLeave, narrowLeaveSt, narrowSetSt, narrowSheetNav, narrowSheetGate, pushNarrowSheet, launchUnseen, rosterFail, sess, setLaunchGoRoster, setOnSignedIn, sizes, sync, sysAlert, ui, usageShare, rosterBusy, rosterMiss, rosterRetry, rosterUnread
@@ -526,6 +527,7 @@ const app = createApp({
         case 'open-guide': await narrowGoto.panel('guide', ui.panel.guide || GUIDES[0]?.key); break
         case 'open-setting': await narrowGoto.panel('setting', String(value ?? '')); break
         case 'open-ui-log': uiLogMsg.value = ''; uiLogMsg.value = await openUiLog(invoke); break
+        case 'share-ui-log': uiLogMsg.value = ''; uiLogMsg.value = await shareUiLog(); break
         case 'tm-open': taskMgr.open(); break
         case 'tm-close': taskMgr.close(); break
         case 'tm-ask': taskMgr.ask(String(value ?? '')); break
@@ -625,7 +627,7 @@ const app = createApp({
       GUIDE_TEXT, panelGuideNote, guideRechecking, guideRecheck, guideHidden, guideMsg, guideRowList, guideOnPartners, guideOnChats, guideReshowPartners, guideReshowChats, setGuideHidden, guideAct, guideSite,
       tab, adI, hub, roomRows, groupFlow, openGroupMenu, decideCard, submitCard, skipCard, retryRoom, actUnsent, partnerGroups, emptyText, openAd, stepAd, jumpAd, groupHeading, groupUnread, lampSay, statusNote, tabSay, remoteBtn, requestRemoteUpdate,
       narrowDevice, wideDev, wideDevice,
-      GUIDES, view, settingCats: wideSettingCats({ phone: isPhone, caps }), widePanel: widePhonePanelProps({ phone: isPhone, peerVerify, caps }), catSub, PANEL_KINDS, panelTabId, panelGuide, panelTitle, openPanel, closePanel, settingsState, applySetting, pickAvatarFile,
+      view, settingCats: wideSettingCats({ phone: isPhone, caps }), widePanel: widePhonePanelProps({ phone: isPhone, peerVerify, caps }), catSub, PANEL_KINDS, panelTabId, panelGuide, panelTitle, openPanel, closePanel, settingsState, applySetting, pickAvatarFile,
       selfNode: info.node, opDialogApi, chatBarApi, piLocalApi, remotePiModelsFor, emo, initial, openChat, ctl, vendorIcon: vendorIconSvg,
       searchInput, focusSearch, launchPicker, launchPickerPos, launchPickerEl, openLaunchPicker, closeLaunchPicker, LAUNCH_DEVICES_TEXT, launchDeviceRows: launchDeviceRowsList, launchDisableReason: launchDisableReasonFor, pickPartnerDevice, partnerDevKey, partnerCanNext, partnerNext,
       termBarMsg, terms, termPrompt, termWill, termPick, termConfirm, termDismiss,
@@ -748,7 +750,7 @@ async function restoreOpenSession(r) {
     rooms = tabs.filter(isRoomChat)
     for (const id of rooms) openedRooms.add(id)
     for (const id of tabs) if (!isPanelTab(id)) pushLog(id)
-    if (ui.active && !isPanelTab(ui.active) && !isRoomChat(ui.active)) { core.markRead(ui.active); void core.syncHistory(ui.active) }
+    if (ui.active && !isPanelTab(ui.active) && !isRoomChat(ui.active)) { void readIfWatched(ui.active); void core.syncHistory(ui.active) }
     narrowBack.catchUp()
   } else {
     for (const id of withoutNoticeTabs(r.windows)) await openChat(id)

@@ -117,13 +117,12 @@ impl Core {
         self.mux_notice_tick(now).await;
         self.mux_resume_notice_tick(now).await;
         self.compact_handoff_tick().await;
-        #[cfg(feature = "gui")]
-        #[cfg(desktop)]
         self.usage_tick(now);
         self.mux_blind_tick(now).await;
         self.no_plugin_notice_tick(now).await;
         self.archive_tick(now).await;
         self.ack_retry_tick(now).await;
+        self.ledger_tick().await;
         self.settle_submits().await;
         self.upstream_retry_tick(now).await;
         self.outbox_bad_notice_tick(now).await;
@@ -160,13 +159,14 @@ impl Core {
                         continue;
                     }
                 }
+                let unsent = self.never_left(&p);
                 self.pending[i].state = State::Done;
                 self.parser.forget(&id);
                 self.fwd_text.remove(&id);
                 self.write_inflight();
                 if p.room.is_some() {
                     self.log.line(&format!("room forward timeout id={id} -> {}", p.target));
-                    if self.room_forward_failed(&id, "room-timeout", true, "").await {
+                    if self.room_forward_failed(&id, "room-timeout", true, unsent, "").await {
                         self.remove(&id);
                     } else {
                         self.hand_again(&p);
@@ -189,7 +189,7 @@ impl Core {
                     self.log.line(&format!("forward timeout notice not sent id={id}: the failed mail is itself a notice"));
                 } else {
                     let text = format!("轉交給 {} {}（收發室沒有完成轉交）", p.target, crate::err_code::TIMED_OUT);
-                    if !self.tell_timeout(&p, &text).await {
+                    if !self.tell_timeout(&p, &text, unsent).await {
                         self.hand_again(&p);
                         continue;
                     }

@@ -1,5 +1,5 @@
 import { WEB_BACKEND_COMMANDS } from '../web/web-commands.mjs'
-import { SIGNED_OUT_CODE } from '../web/web-backend.mjs'
+import { SIGNED_OUT_CODE, SUSPENDED_CODE } from '../web/web-backend.mjs'
 import { webUnsupported } from '../web/web-errors.mjs'
 import { groupRequest } from '../web/web-requests.mjs'
 import { LINK_REFUSED, POPUP_BLOCKED, linkAllowed, openInNewTab } from '../web/web-host.mjs'
@@ -46,12 +46,13 @@ export function createLiffHost({ backend, login, base = '', fetchFn = undefined,
     for (let own = false; ;) {
       const used = login.turn?.()
       try { return await backend.call(action, options) } catch (e) {
+        if (e?.code === SUSPENDED_CODE) throw giveUp('suspended')
         if (e?.code !== SIGNED_OUT_CODE) throw e
         if (own) throw giveUp('unusable')
       }
       const again = await login.renew(used)
       if (again.reason === 'redirecting') throw liffUnusableError('redirecting')
-      if (canRetry(again.reason)) throw blipError(again.reason)
+      if (again.reason !== 'full' && canRetry(again.reason)) throw blipError(again.reason)
       if (!again.ok) throw giveUp(again.reason)
       own = again.shared !== true
     }

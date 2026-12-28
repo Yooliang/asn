@@ -65,7 +65,8 @@ test('#4383 官網 /i/ 頁：解析模組的前綴與碼格式等於共用案例
   assert.equal(page.appLink(CODE), V.scheme + CODE)
   const html = read('site_official', 'public', 'i', 'index.html')
   assert.match(html, /<script type="module" src="\/i\/i\.js"><\/script>/, 'i.js 用 import，要當模組載入')
-  assert.match(read('site_official', 'public', 'i', 'i.js'), /^import \{ appLink, inviteCodeFromPage \} from '\.\/invite-code\.js'$/m)
+  assert.equal(page.INVITE_HOST, V.hosts[0])
+  assert.match(read('site_official', 'public', 'i', 'i.js'), /^import \{ inviteCodeFromPage, openLink \} from '\.\/invite-code\.js'$/m)
 })
 
 test('#4383 Android 與 tauri 設定的 /i/ 網域等於共用案例的網域清單', () => {

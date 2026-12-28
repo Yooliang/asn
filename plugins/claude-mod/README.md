@@ -51,6 +51,7 @@ mod 把這個視窗的細部狀態寫到本機檔，給 ASN 內建橋讀進 rost
   - `detail`：人看得懂的短字串，例如 `背景工作 2 件`、`背景工作 1 件・閒置 2 件`、`背景工作 0 件・閒置 1 件`（#1368：件數只算在跑的，閒置另外寫）、`ScheduleWakeup 13:20`、`AskUserQuestion：<問題前 80 字>`、`中斷`、`出錯`、`已結束`
   - `at`：寫檔時間（epoch 毫秒）；`turnId`：目前這一輪；`plugin`：`asn@<plugin.json 的 version>`
   - `segment`（選填，#5233）：最近一次 `asn` 區段的寄送結果 `{ id?, ok, detail, at }`；`id` 是回的那封信編號（沒帶編號就沒有），`detail` 是白話原因（不含區段內文，截到 200 字），`at` 是記下的時間。區段沒寄出（不知道本人位址、寄信指令失敗、編號是夥伴的信）寫 `ok:false`，之後寄成功改寫 `ok:true`；橋讀這欄就知道區段有沒有寄出，不必只看視窗內的提醒。
+  - `letters`（選填，#5162）：`[{ id, step }]`，最近 20 封。只有橋在 submit 的 `mail` 帶 `track: true` 時才寫：`in`＝這封進了對話、`over`＝做完了（本人的信要回了才算，沒回的等提醒那一輪結束）、`lost`＝外掛重新載入過，不知道做完沒。接回同一段對話時從上次的檔讀回來。程式在 `hooks/letters.ts`。
   - `model`／`context`／`ctxAt`（選填）：拿得到才寫；`effort`（選填，#6993）：目前的思考強度（`low`｜`medium`｜`high`｜`xhigh`｜`max`），取自 Stop 事件的 `effort.level` 與 `/effort` 執行後的回覆，換了模型就先不寫，等下一輪結束再補；`waitingTool`（選填）：最近一次跳權限框的工具名（只有名字，不寫指令內容），夥伴卡住太久時收發室拿來通知本人。
   - `tasks`（選填，#539 之三）：`state` 為 `background` 時寫，`[{ id, desc, kind?, st }]`，最多 20 筆，在跑的排前面。`command`（指令全文）與 `last_assistant_message` 不存；說明壓成一行、遮掉像金鑰的字串、截到 60 字。ASN 對話頁「工作項目」按鈕讀它列出本機的背景工作。
     - `st` 只有 `run`（在跑）與 `idle`（閒置）兩種（#1368）。Stop hook 的 `background_tasks` 只放 status 為 running／pending 的工作，teammate 一輪結束後 status 仍是 running，所以閒置要另外看：Stop 時（有背景工作才）呼叫 `$.agent.list()`（最多等 300ms；`agent.list`、`$.clock.sleep`、`setTimeout` 一起比，任一個上限先到就算逾時），用 Claude Code 自己換算好的 status：`running`／`waiting`／`pending` 算在跑、`idle` 算閒置、`completed`／`failed`／`killed` 不列不計，沒看過的值算在跑並用 `console.info` 記一筆。

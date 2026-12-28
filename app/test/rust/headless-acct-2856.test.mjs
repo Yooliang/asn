@@ -29,8 +29,17 @@ test('無視窗橋兩種模式都啟動帳號回報迴圈，並寫進 bridge.log
 test('#6956 無視窗橋也盯登入檔，回報內容跟電腦版同一份（Codex、Grok 一起帶）', () => {
   const src = code(rustProd(read('accounts/headless_acct.rs')))
   assert.match(fnBody(src, 'pub async fn run('), /claude_login::spawn_watch\(/, '登入或登出當下就叫醒回報')
-  const loop = fnBody(src, 'async fn report_loop(')
-  assert.match(loop, /acct_remote::other_logins\(/)
-  assert.match(loop, /others\.codex\.as_ref\(\)[^\n]*others\.grok[^\n]*others\.codex_windows/)
-  assert.match(fnBody(code(read('lib/relay_cmds.rs')), 'async fn collect_and_report('), /acct_remote::other_logins\(/, '電腦版走同一支')
+  const same = /acct_remote::report_machine\(/
+  assert.match(fnBody(src, 'async fn report_loop('), same)
+  assert.match(fnBody(code(read('lib/relay_cmds.rs')), 'async fn collect_and_report('), same, '電腦版走同一支')
+  const shared = fnBody(code(rustProd(read('accounts/acct_remote/machine.rs'))), 'pub async fn report_machine(')
+  assert.match(shared, /others\.codex\.as_ref\(\)[^\n]*others\.grok[^\n]*others\.codex_windows[^\n]*gemini/)
+})
+
+test('#8607 無視窗橋也跑各家額度的讀取迴圈，跟電腦版同一支', () => {
+  const body = fnBody(code(rustProd(read('accounts/headless_acct.rs'))), 'pub async fn run(')
+  const readers = body.match(/let (\w+) = crate::quota_readers::run_loop\(/)
+  assert.ok(readers)
+  assert.match(body, new RegExp(`tokio::join!\\([^\\n]*\\b${readers[1]}\\b`), '建了要真的跑')
+  assert.match(code(read('lib/setup.rs')), /quota_readers::run_loop\(/)
 })

@@ -84,7 +84,7 @@ struct FState {
     send_delay_ms: u64,
     sys_alerts: Vec<Value>,
     sys_alert_script: std::collections::VecDeque<(u16, String)>,
-    sys_alert_stall_from: usize, room_lists: usize, op_pending: Option<usize>, room_list_down: bool,
+    sys_alert_stall_from: usize, room_lists: usize, op_pending: Option<usize>, room_list_down: bool, dm: ledger_it::DmFake,
 }
 
 fn pct_decode(s: &str) -> String {
@@ -198,6 +198,7 @@ fn route(st: &Arc<Mutex<FState>>, head: &str, body: Value) -> (u16, Value, Strin
     if action == "send" {
         s.send_attempts.push(body.clone());
     }
+    if let Some((code, out)) = ledger_it::answered(&mut s, &action, &body) { return (code, out, action); }
     let (code, out) = match action.as_str() {
         "send" if s.send_fail_n > 0 => {
             s.send_fail_n -= 1;
@@ -267,10 +268,9 @@ fn route(st: &Arc<Mutex<FState>>, head: &str, body: Value) -> (u16, Value, Strin
                 if s.inbox_page > 0 {
                     msgs.truncate(s.inbox_page);
                 }
-                (200, json!({"messages": msgs}))
+                msgs.extend(s.dm.mails()); (200, json!({"messages": msgs}))
             }
         }
-        // 和真的後台同樣的規則：超過 100 筆或不是 UUID，整批 400
         "ack" if ack_ids_invalid(&body) => {
             s.ack_calls += 1;
             (400, json!({"error": "bad_ids"}))
@@ -2802,11 +2802,10 @@ async fn 夥伴_id_後台回_dropped_記一行_同一份不重複_沒丟就不�
     assert_eq!(core.log.count("partner_sync dropped"), 2, "消失後再出現會再記");
 }
 
-mod ack_it; mod view_flags_2863;
-mod drain_it; mod status_nudge_it;
-mod outbox_it;
+mod ledger_it; mod ack_it; mod view_flags_2863;
+mod drain_it; mod status_nudge_it; mod outbox_it;
 mod sys_alert_it;
-mod reply_fail_it; mod room_net_it; mod odd_names_it; mod lost_mail_8510_it;
+mod reply_fail_it; mod room_net_it; mod odd_names_it; mod lost_mail_8510_it; mod room_rename_8511_it;
 mod aegis_it;
 mod engines_it;
 mod pi_it;
@@ -3439,7 +3438,7 @@ fn _5998_允許移動設備查看終端_照帳號值_還沒讀到不比這台原
 #[test]
 fn _3888_開關回報值_看畫面與打字相同_只看遠端開窗() {
     use super::BridgeSettings as S;
-    assert_eq!(super::roster::remote_flags(&S::default()), (false, false), "沒開「允許我的其他設備替這台開新夥伴」：兩個都不行");
+    assert_eq!(super::roster::remote_flags(&S::default()), (false, false), "沒開「允許我的其他設備替你的電腦開新夥伴」：兩個都不行");
     assert_eq!(super::roster::remote_flags(&S { allow_remote_launch: true, ..Default::default() }), (true, true));
     let data = tempfile::tempdir().unwrap();
     std::fs::write(super::settings_path(data.path()), r#"{"allow_remote_launch":true,"remote_input_off":true}"#).unwrap();
