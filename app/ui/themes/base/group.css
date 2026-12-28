@@ -76,6 +76,9 @@
 .dup-close{border:1px solid #c98a8a;border-radius:var(--radius-1);background:rgba(201,138,138,.12);padding:2px var(--sp-3);font-size:var(--fs-2);color:inherit;cursor:pointer}
 .dup-close:hover:not(:disabled){background:rgba(201,138,138,.28)}
 .dup-close:disabled{opacity:.5;cursor:default}
+.ask-act{display:flex;flex-wrap:wrap;gap:var(--sp-2);margin:var(--sp-2) 0 0 var(--sp-3)}
+.m-chat .ask-act{--btn-h:44px}
+.ask-done{font-size:var(--fs-2);color:var(--muted)}
 .quote{display:grid;grid-template-columns:repeat(2,minmax(0,max-content));align-items:baseline;gap:var(--sp-2);max-width:calc(100% - 12px);margin:2px 0 0 var(--sp-3);padding:2px var(--sp-2);border:0;border-left:3px solid #7aa7d6;border-radius:3px;background:rgba(122,167,214,.16);color:var(--muted);font-size:var(--fs-2);line-height:1.5;text-align:left;cursor:pointer}
 .quote b{max-width:16em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--title-fg);font-weight:600}
 .quote span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
