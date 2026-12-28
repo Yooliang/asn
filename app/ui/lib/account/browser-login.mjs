@@ -66,7 +66,7 @@ export async function startBrowserLogin({ base, provider, storage, origin, pathn
 const FAILED = [
   ['denied', (error, code) => error === 'access_denied' && (code === '' || code === 'access_denied')],
   ['banned', (_, code) => code === 'user_banned'],
-  ['email', (_, code, why) => code === 'provider_email_needs_verification' || (code === 'unexpected_failure' && /\bemail\b/i.test(why))],
+  ['email', (_, code, why) => ['provider_email_needs_verification', 'email_exists'].includes(code) || (code === 'unexpected_failure' && /\bemail\b/i.test(why))],
   ['expired', (_, code) => ['bad_oauth_state', 'flow_state_expired', 'flow_state_not_found'].includes(code)],
 ]
 const failedCode = ({ error, code, why }, other) => {

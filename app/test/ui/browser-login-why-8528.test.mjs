@@ -22,6 +22,7 @@ const CASES = [
   [{ error: 'access_denied', error_code: 'access_denied' }, 'denied', /取消/],
   [{ error: 'server_error', error_code: 'unexpected_failure', error_description: 'Error getting user email from external provider' }, 'email', /電子信箱.*換另一種登入方式/],
   [{ error: 'access_denied', error_code: 'provider_email_needs_verification', error_description: 'Unverified email with github' }, 'email', /驗證信箱/],
+  [{ error: 'access_denied', error_code: 'email_exists' }, 'email', /驗證信箱/],
   [{ error: 'invalid_request', error_code: 'bad_oauth_state', error_description: 'OAuth state has expired' }, 'expired', /停太久.*再登入一次/],
   [{ error: 'invalid_request', error_code: 'flow_state_expired' }, 'expired', /停太久/],
   [{ error: 'access_denied', error_code: 'user_banned', error_description: 'User is banned' }, 'banned', SUSPENDED_TEXT],
