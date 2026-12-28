@@ -29,11 +29,13 @@ import { createHandedMail } from './handed-mail.mjs'
 import { noticeOf, expiresAt, fileMimeOf, friendlyPhotoError, normalizePhotos, stripPhotoLines, withFileName } from '../photo/photo.mjs'
 import { applyStatusRow, chunkIds, collectPollIds } from '../chat/sent-status.mjs'
 import { createSendOrder } from '../chat/send-order.mjs'
+import { lastTrafficAt } from '../roster/recent.mjs'
 import { withoutQuote } from '../chat/reply-quote.mjs'
 import { OLDER_PAGE, firstHistory, firstTalkAt, hiddenStep, historySince, historyUnsupported, judgeOlder, lastTalkAt, mergeHistory, mergeMine, olderBeforeIso, olderCursor, untilIdle } from '../chat/history.mjs'
-import { READ_DEBOUNCE_MS, batchOf, cleanMarks, lastIncomingAt, readKey, readSyncSignedOut, readSyncUnsupported, savedUnread, unreadAfter } from '../chat/read-sync.mjs'
+import { READ_DEBOUNCE_MS, batchOf, cleanMarks, createCounted, lastIncomingAt, readKey, readSyncSignedOut, readSyncUnsupported, savedUnread, unreadAfter } from '../chat/read-sync.mjs'
 import { connReason } from './conn-reason.mjs'
 import { createHistoryRetry } from './history-retry.mjs'
+import { restoredFriendOf, savedFriendOf } from './saved-friend.mjs'
 
 export const MAX_BODY = 20000
 const LOG_KEEP = 2000
@@ -63,18 +65,6 @@ export const SPOOL_QUIET_OVER = 3
 export const BACKLOG_READ_WAIT_MS = 5_000
 export const PHONE_BACKLOG_AFTER_MS = 5 * 60_000
 
-// 舊好友存檔的一筆：畫面離線時還要用的欄位。model（模型）決定 pi 夥伴的廠商小圖示、device（設備名）與 kind（設備種類，手機與否）決定設備分組的名字與圖示；
-// 這三欄名單沒給就不寫（舊存檔本來就沒有，讀回時照舊退回 pi 圖示／未命名設備）。欄位名與名單（buildFriends）一致，讀回直接沿用
-const optStr = (key, v) => (typeof v === 'string' && v.trim() ? { [key]: v.trim() } : {})
-export const savedFriendOf = f => ({
-  id: f.id, node: f.node, agent: f.agent, nick: f.nick, psm: f.psm, engine: f.engine,
-  ...optStr('model', f.model), ...optStr('device', f.device), ...optStr('kind', f.kind),
-  ...(f.partnerId ? { partnerId: f.partnerId } : {}), lastAt: f.lastAt ?? 0, known: true, onRoster: f.onRoster === true, ...(savedUnread(f) ? { unread: savedUnread(f) } : {}),
-  ...(f.cloudNode === true ? { cloudNode: true } : {}),
-  ...(f.isNotice === true ? { isNotice: true } : {}), ...(isMergedAway(f) ? { mergedInto: f.mergedInto } : {}),
-})
-export const restoredFriendOf = ({ model, device, kind, cloudNode, ...rest }) => ({ ...rest, ...optStr('model', model), ...optStr('device', device), ...optStr('kind', kind), ...(cloudNode === true ? { cloudNode: true } : {}) })
-
 export const keepsOfflineForWake = f => Boolean(f?.partnerId) && f.archived !== true && WAKE_ENGINES.includes(partnerEngine(f))
 
 export class AsnCore {
@@ -84,6 +74,7 @@ export class AsnCore {
   #badAvatars = new Map()
   #historyFrom = new Map()
   #onVisible = null
+  #counted = createCounted()
   unsent = null
   constructor({ transport, store, selfNode, windowName, isChatVisible = async () => false, isChatWatched = isChatVisible, isActive = () => typeof document === 'undefined' || document.visibilityState !== 'hidden', now = () => Date.now(), log = () => {}, pollMs = 120_000, rosterMs = 60_000, localMs = 2_000, soonGapMs = 1_000, statusPollMs = STATUS_POLL_MS, aliases = [], removedNodes = () => [], backlogAfterMs = 0, stepMs = STEP_MS, hub = null, screen = null, network = null, listPace = null, saveLimit = { size: byteLength, max: SAVE_BUDGET } }) {
     const guarded = { ...transport }
@@ -148,11 +139,12 @@ export class AsnCore {
     if (moved > 0) this.log(`save: 把 ${moved} 筆舊格式的好友存檔搬成新格式（鍵改成節點/代號，往來記錄一併改鍵）`)
     if (dropped > 0 || droppedLogs > 0) this.log(`save: 丟掉 ${dropped} 筆沒有夥伴代號（或已併進別處）的舊格式好友存檔、${droppedLogs} 份對不到好友的往來記錄`)
     for (const f of currentFriends) if (f.localArchived !== true) this.friends.set(f.id, this.#decorate({ historyTo: lastTalkAt(savedLogs.get(f.id)), ...restoredFriendOf(f), psm: cleanPsm(f.psm, f.node), status: 'offline', unread: savedUnread(f), waiting: false, replyTo: null }))
-    for (const [id, l] of savedLogs) this.logs.set(id, l)
+    for (const [id, l] of savedLogs) { this.logs.set(id, l); this.#talked(id) }
     if (moved > 0) this.#scheduleSave()
     { const nf = this.friends.get(NOTICE_ID); if (nf) nf.status = 'none' }
     this.unsent?.restore(saved?.unsent)
     this.readDirty = cleanMarks(saved?.readDirty)
+    this.#counted.restore(saved?.counted)
     this.emit('state')
     await this.refreshRoster()
     await this.pull('startup')
@@ -408,7 +400,7 @@ export class AsnCore {
           const bad = ids.filter(i => !UUID_RE.test(String(i)))
           if (bad.length) { this.log(`ack skipped ${bad.length} bad id(s): ${bad.slice(0, 3).map(i => String(i).slice(0, 12)).join(',')}`); ids.splice(0, ids.length, ...ids.filter(i => UUID_RE.test(String(i)))) }
           for (let i = 0; i < ids.length; i += ACK_CHUNK) await this.transport.ack(ids.slice(i, i + ACK_CHUNK))
-          ids.forEach(i => this.seen.delete(i)); this.handed.settled(ids)
+          ids.forEach(i => { this.seen.delete(i); this.#counted.drop(i) }); this.handed.settled(ids)
         }
         if (messages.length >= INBOX_PAGE && ids.some(i => !done.has(i))) this.again = true
         ids.forEach(i => done.add(i))
@@ -434,7 +426,8 @@ export class AsnCore {
     if (!cmdChat) f.waiting = false
     const t = Date.parse(m.created_at) || this.now()
     const lg = this.#log(r.id)
-    if (orphan) notify('mail_orphan', { peer: plain(String(m.from_agent ?? '').slice(0, 60) || '不明寄件人') }, this.#recordCtx(r.id, { t }))
+    const counted = this.#counted.has(m.id)
+    if (orphan && !counted) notify('mail_orphan', { peer: plain(String(m.from_agent ?? '').slice(0, 60) || '不明寄件人') }, this.#recordCtx(r.id, { t }))
     const body = stripReplyHead(unwrapShell(m.body))
     const nudge = hasNudge(body)
     const photos = normalizePhotos(m.attachments)
@@ -444,7 +437,7 @@ export class AsnCore {
     const dup = lg.some(x => x.id === rid || x.id === m.id || x.rid === rid)
     if (shown && !nudge && !dup && m.unaddressed === true) notify('mail_unaddressed', { peer: plain(f.nick) }, this.#recordCtx(r.id, { t }))
     if (shown && cmdChat) { if (!dup) notify('command_reply', { text }, this.#recordCtx(r.id, { rid, t })); f.lastAt = t }
-    else if (shown) { if (!dup) lg.push({ k: 'them', text, t, id: rid, ...(inNotice ? { dev: this.#deviceNameOf(m), ...(isNoticeKind(m.kind) ? { kind: m.kind.slice(0, 64) } : {}), ...(typeof m.from_node === 'string' && m.from_node ? { node: m.from_node.slice(0, 64) } : {}), ...(isPartnerId(m.about_partner_id) ? { about: m.about_partner_id } : {}) } : {}), ...(photos.length ? { photos } : {}) }); f.lastAt = t; f.replyTo = m.id; if (f.localArchived) { f.localArchived = false; f.archived = false } }
+    else if (shown) { if (!dup) lg.push({ k: 'them', text, t, id: rid, ...(inNotice ? { dev: this.#deviceNameOf(m), ...(isNoticeKind(m.kind) ? { kind: m.kind.slice(0, 64) } : {}), ...(typeof m.from_node === 'string' && m.from_node ? { node: m.from_node.slice(0, 64) } : {}), ...(isPartnerId(m.about_partner_id) ? { about: m.about_partner_id } : {}) } : {}), ...(photos.length ? { photos } : {}) }); f.lastAt = Math.max(f.lastAt ?? 0, t); f.replyTo = m.id; if (f.localArchived) { f.localArchived = false; f.archived = false } }
     if (t < (this.#historyFrom.get(r.id) ?? -Infinity)) { f.historyTo = Math.min(t, f.historyTo ?? t); this.historyAt.delete(r.id) }
     if (m.reply_to) this.#markReplied(m.reply_to, typeof m.created_at === 'string' ? m.created_at : new Date(t).toISOString())
     const ask = how => withTimeout(this[how](r.id), this.stepMs, how).catch(() => false)
@@ -454,18 +447,20 @@ export class AsnCore {
     const already = (this.readMarks[readKey(f) ?? ''] ?? 0) >= t
     if (nudge) {
       if (!dup) notify('nudge_in', { peer: plain(f.nick) }, this.#recordCtx(r.id, { nudge: true, rid, t }))
-      if (!shown && !visible && !already) f.unread++
+      if (!shown && !visible && !already && !counted) f.unread++
     }
-    if (shown && !cmdChat && !visible && !already) f.unread++
-    if (visible && (shown || nudge)) this.#advanceRead(r.id)   // 對話開著正在看，等於當場讀了：別台設備也跟著消
+    if (shown && !cmdChat && !visible && !already && !counted) f.unread++
+    this.#counted.add(m.id)
+    if (!cmdChat && (shown || nudge) && f.archived === true) this.refreshRosterSoon()
+    if (visible && (shown || nudge)) this.#advanceRead(r.id)
     this.#scheduleSave()
     this.emit('state')
     this.emit('log', r.id)
     if (already && !visible) { if (quiet) return null }
-    else if (shown && !quiet) this.emit('notify', { kind: 'msg', friend: f, line: text ? plain(withoutQuote(text), { ai: true }) : noticeOf(photos), sound: 'msg', toast: !visible, hasFile: photos.some(a => a.kind === 'file'), at: t, mine: m.from_node === this.selfNode })
-    if (nudge && !quiet && !(already && !visible)) this.emit('notify', { kind: 'nudge', friend: f, line: messageText('nudge_in_toast', { peer: noticePeer(f) }), sound: 'nudge', toast: !visible, shake })
+    else if (shown && !quiet && !counted) this.emit('notify', { kind: 'msg', friend: f, line: text ? plain(withoutQuote(text), { ai: true }) : noticeOf(photos), sound: 'msg', toast: !visible, hasFile: photos.some(a => a.kind === 'file'), at: t, mine: m.from_node === this.selfNode })
+    if (nudge && !quiet && !counted && !(already && !visible)) this.emit('notify', { kind: 'nudge', friend: f, line: messageText('nudge_in_toast', { peer: noticePeer(f) }), sound: 'nudge', toast: !visible, shake })
     if (typeof m.fanout_id === 'string') void this.syncHistory(r.id, { force: true })
-    return f
+    return counted ? null : f
   }
 
   #inOrder = createSendOrder()
@@ -482,6 +477,7 @@ export class AsnCore {
     const mid = typeof sent?.id === 'string' ? sent.id : null
     opts?.sent?.(mid ?? undefined)
     this.#pushMine(id, { k: 'me', text, t: this.now(), ...(mid ? { id: mid } : {}), ...(voice ? { voice: true } : {}) })
+    this.#talked(id)
     f = this.friends.get(id) ?? f
     f.waiting = expectsReplyTo(f)
     f.replyTo = null
@@ -516,6 +512,7 @@ export class AsnCore {
     const photos = lack ? [] : normalizePhotos([mine])
     const mid = typeof r?.id === 'string' ? r.id : null
     this.#pushMine(id, { k: 'me', text: lack && !cap ? (r?.name || photo.name || '') : cap, t: now, ...(mid ? { id: mid } : {}), ...(photos.length ? { photos } : {}) })
+    this.#talked(id)
     if (lack) notify('attach_lack', { text: lack }, this.#recordCtx(id, { t: now }))
     f = this.friends.get(id) ?? f
     f.waiting = expectsReplyTo(f)
@@ -543,6 +540,10 @@ export class AsnCore {
     return { ok: true }
   }
 
+  #talked(id) {
+    const f = this.friends.get(id)
+    if (f) f.lastAt = lastTrafficAt(this.logOf(id)) || f.lastAt
+  }
   #pushMine(id, entry) { this.logs.set(id, mergeMine(this.#log(id), entry)) }
 
   #recordCtx(id, { mine = false, ...entry } = {}) {
@@ -582,8 +583,7 @@ export class AsnCore {
       if (!added && !moved) return 0
       this.logs.set(id, log)
       f.known = true
-      const lastThem = [...log].reverse().find(m => m.k === 'them')
-      if (lastThem && (f.lastAt ?? 0) < lastThem.t) f.lastAt = lastThem.t
+      this.#talked(id)
       this.#scheduleSave()
       this.emit('state')
       this.emit('log', id)
@@ -784,7 +784,7 @@ export class AsnCore {
   async flush() {
     if (this.saveTimer) { clearTimeout(this.saveTimer); this.saveTimer = null }
     const withLog = [...this.friends.values()].filter(f => this.logs.has(f.id) || f.known)
-    const base = { friends: withLog.map(f => ({ ...savedFriendOf(f), ...(Number.isFinite(f.historyTo) ? { historyTo: f.historyTo } : {}) })), ...(Object.keys(this.readDirty).length ? { readDirty: this.readDirty } : {}), ...this.unsent?.saved() }
+    const base = { friends: withLog.map(f => ({ ...savedFriendOf(f), ...(Number.isFinite(f.historyTo) ? { historyTo: f.historyTo } : {}) })), ...(Object.keys(this.readDirty).length ? { readDirty: this.readDirty } : {}), ...this.#counted.saved(), ...this.unsent?.saved() }
     try {
       const { data, dropped, keep, trimmed } = fitSave({ base, logs: this.logs, keepMax: LOG_KEEP, keepMin: LOG_KEEP_MIN, limit: this.saveLimit })
       const note = dropped.length ? `save dropped: 存檔仍太大，這幾位的往來記錄先不存（記憶體保留）：${dropped.join('、')}` : trimmed ? `save trimmed: 存檔太大，每位夥伴只存最近 ${keep} 列` : ''
