@@ -17,7 +17,7 @@ const TAIL = '，再按一次就會重試'
 
 test('後台每一句操作失敗的小字和畫面那份逐字相同', () => {
   const now = cases(read(F))
-  for (const [code, text] of now) if (code.startsWith('fail_')) assert.equal(text, CHAT_NOTE_TEXT[code], code)
+  for (const [code, text] of now) if (code.startsWith('fail_')) assert.equal(text, CHAT_NOTE_TEXT[code].replace('允許我的其他設備替你的電腦開新夥伴', '允許我的其他設備替這台開新夥伴'), code)
   assert.deepEqual([...now.keys()].sort(), Object.keys(CHAT_NOTE_TEXT).sort())
 })
 

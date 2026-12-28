@@ -256,7 +256,7 @@
     "app/ui/lib/settings/prefs.mjs": 7,
     "app/ui/lib/settings/profile-fields.mjs": 1,
     "app/ui/lib/settings/save-health.mjs": 7,
-    "app/ui/lib/settings/security.mjs": 14,
+    "app/ui/lib/settings/security.mjs": 13,
     "app/ui/lib/settings/setting-needs.mjs": 1,
     "app/ui/lib/settings/settings-cats.mjs": 26,
     "app/ui/lib/settings/settings-load.mjs": 2,
