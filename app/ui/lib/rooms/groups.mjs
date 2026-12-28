@@ -112,6 +112,7 @@ const ERR = {
   invite_used: '這個邀請已經被使用過了。',
   invite_expired: '這個邀請已過期（只有 24 小時），請邀請人再產生一個。',
   invite_revoked: '這個邀請已被撤銷。',
+  room_closed: t('err.room_closed'),
   own_invite: '不能接受自己發出的邀請。',
   already_member: '你已經在這個群組裡了。',
   no_account: '請先登入 ASN 並建立帳號。',
@@ -317,7 +318,7 @@ export const kindOf = m => (m?.from_kind === 'ai' || m?.from_kind === 'human' ? 
 export const isAiMember = m => m.member_kind === 'ai' || (m.member_kind !== 'human' && (m.kind === 'window' || m.kind === 'ai'))
 export const safeLabel = s => visibleName(String(s ?? '').replace(/\bx:[0-9a-f-]{8,}\b/gi, '').replace(/\S+~\S+/g, t => t.slice(t.indexOf('~') + 1)))
 
-export const CONFIRM_STATUS_TEXT = { pending: '等待主持人確認', approved: '主持人已同意', denied: '主持人已拒絕', expired: '已過期' }
+export const CONFIRM_STATUS_TEXT = { pending: '等待主人確認', approved: '主人已同意', denied: '主人已拒絕', expired: '已過期' }
 export const DECIDED_CARD_MS = 10 * 60_000
 export const EXPIRED_CARD_MS = 48 * 3_600_000
 const cardStays = (r, now) => (r.status === 'expired' ? now - r.at < EXPIRED_CARD_MS : now - r.end < DECIDED_CARD_MS)

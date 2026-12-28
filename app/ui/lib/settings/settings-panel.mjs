@@ -115,6 +115,7 @@ export const SettingsPanel = {
     })
     const askRevoke = ref(false)
     const revocable = computed(() => Boolean(curDev.value) && cloudRows.value.some(r => r.id === curDev.value.key))
+    const bridgeFail = op => ((props.st.bridge?.failAt ?? '') === op ? props.st.bridge?.error || '' : '')
     const revokeNow = async () => {
       const key = curDev.value?.key
       askRevoke.value = false
@@ -261,7 +262,7 @@ export const SettingsPanel = {
     }
     const renaming = ref(false), renameText = ref('')
     const renameErr = computed(() => (renameText.value.trim() === '' ? '' : deviceNameError(renameText.value)))
-    const renameStart = () => { renameText.value = curDev.value?.named ? curDev.value.label : ''; renaming.value = true; clearCloudMsg(); act('device-rename-clear') }
+    const renameStart = () => { renameText.value = curDev.value?.named ? curDev.value.realLabel || curDev.value.label : ''; renaming.value = true; clearCloudMsg(); act('device-rename-clear') }
     const renameCancel = () => { renameText.value = ''; renaming.value = false; clearCloudMsg(); act('device-rename-clear') }
     const renameTexts = { label: PHONE_KNOWN_TEXT.renameLabel, hint: PHONE_KNOWN_TEXT.renameHint, save: PHONE_KNOWN_TEXT.renameSave, cancel: PHONE_KNOWN_TEXT.renameCancel }
     const renameSave = () => {
@@ -332,7 +333,7 @@ export const SettingsPanel = {
       lookList, lookLayout, caps, WEB_LOCK_TEXT, hostReady: () => host.available,
       closeOptions, windowLay,
       ADVANCED_KEY, ADVANCED_TEXT, advancedKey, advancedToolHead, advancedTools, notInstalledText, advVendor, isAdvanced, advancedLayout, AVATAR_STYLE_PAGE,
-      SECURITY_KEY, SECURITY_TEXT, securityAside, phones,
+      SECURITY_KEY, SECURITY_TEXT, securityAside, phones, bridgeFail,
     }
   },
   template: `<div class="list settings panel-set" ref="rootEl">
@@ -437,7 +438,10 @@ export const SettingsPanel = {
             <asn-status v-else kind="unreadable" :text="ADVANCED_TEXT.unread"></asn-status>
             <asn-setting-row :label="SECURITY_TEXT.remoteControl" :help="SECURITY_TEXT.remoteControlNote">
               <asn-toggle :model-value="st.launch?.claudeRemoteControl === true" :aria-label="SECURITY_TEXT.remoteControl" @change="v => act('launch-remote-control', v)"></asn-toggle>
-              <small v-if="st.launch?.accountSecurityPending" role="status">{{ st.launch.accountSecurityPending }}</small>
+              <template #under>
+                <asn-status v-if="st.launch?.remoteControlMsg" kind="fail" :text="st.launch.remoteControlMsg"></asn-status>
+                <small v-if="st.launch?.accountSecurityPending" role="status">{{ st.launch.accountSecurityPending }}</small>
+              </template>
             </asn-setting-row>
           </asn-setting-section>
           <asn-setting-section title="Claude 外掛" aria-label="Claude 外掛" v-if="modLine(st.accounts && st.accounts.mod)">
@@ -575,11 +579,12 @@ export const SettingsPanel = {
         <asn-look-panel :items="lookList" :skin="st.skin" :values="st" :layout="lookLayout" @skin="k => act('skin', k)" @pick="p => act(p.key, p.value)" :usage-bar="usageBar" @usage-bar="on => $emit('usage-bar', on)"></asn-look-panel>
       </template>
       <div v-if="cat === SECURITY_KEY" class="asn-window-set" :class="windowLay">
-        <security-account-panel :editable="!webLock" :phone-rows="!webLock && !caps.hostAgents"></security-account-panel>
+        <security-account-panel :screen="screen" :editable="!webLock" :phone-rows="!webLock && !caps.hostAgents"></security-account-panel>
         <template v-if="caps.hostAgents">
           <asn-setting-section :title="SECURITY_TEXT.launchHead" :aside="securityAside(['bridge-launch'])">
             <asn-setting-row v-if="st.bridge" label="允許我的其他設備替這台開新夥伴" :help="SECURITY_TEXT.remoteLaunchNote">
               <asn-toggle :model-value="!!st.bridge.remoteLaunch" :disabled="st.bridge.busy" aria-label="允許我的其他設備替這台開新夥伴" @change="v => act('bridge-launch', v)"></asn-toggle>
+              <template #under><asn-status v-if="bridgeFail('bridge-launch')" kind="fail" :text="bridgeFail('bridge-launch')"></asn-status></template>
             </asn-setting-row>
             <asn-status v-else kind="unreadable" :text="ADVANCED_TEXT.unread"></asn-status>
           </asn-setting-section>
@@ -587,15 +592,21 @@ export const SettingsPanel = {
             <template v-if="st.bridge">
               <asn-setting-row label="允許移動設備查看終端" help="關掉後，手機就不能看這台電腦上夥伴的終端。">
                 <asn-toggle :model-value="!!st.bridge.mobileView" :disabled="st.bridge.busy" aria-label="允許移動設備查看終端" @change="v => act('bridge-mobile-view', v)"></asn-toggle>
+                <template #under><asn-status v-if="bridgeFail('bridge-mobile-view')" kind="fail" :text="bridgeFail('bridge-mobile-view')"></asn-status></template>
               </asn-setting-row>
               <asn-setting-row :label="SECURITY_TEXT.permPhone" :help="SECURITY_TEXT.permPhoneNote">
                 <asn-toggle :model-value="!!st.bridge.permPhone" :disabled="st.bridge.busy" :aria-label="SECURITY_TEXT.permPhone" @change="v => act('bridge-perm-phone', v)"></asn-toggle>
+                <template #under><asn-status v-if="bridgeFail('bridge-perm-phone')" kind="fail" :text="bridgeFail('bridge-perm-phone')"></asn-status></template>
               </asn-setting-row>
+              <asn-status v-if="bridgeFail('')" kind="fail" :text="bridgeFail('')"></asn-status>
             </template>
             <asn-status v-else kind="unreadable" :text="ADVANCED_TEXT.unread"></asn-status>
             <asn-setting-row :label="SECURITY_TEXT.remoteControl" :help="SECURITY_TEXT.remoteControlNote">
               <asn-toggle :model-value="st.launch?.claudeRemoteControl === true" :aria-label="SECURITY_TEXT.remoteControl" @change="v => act('launch-remote-control', v)"></asn-toggle>
-              <small v-if="st.launch?.accountSecurityPending" role="status">{{ st.launch.accountSecurityPending }}</small>
+              <template #under>
+                <asn-status v-if="st.launch?.remoteControlMsg" kind="fail" :text="st.launch.remoteControlMsg"></asn-status>
+                <small v-if="st.launch?.accountSecurityPending" role="status">{{ st.launch.accountSecurityPending }}</small>
+              </template>
             </asn-setting-row>
           </asn-setting-section>
           <asn-setting-section v-if="st.accounts" :title="SECURITY_TEXT.switchHead" :aside="securityAside(['acct-allow-switch'])">

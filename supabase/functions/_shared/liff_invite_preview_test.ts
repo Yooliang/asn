@@ -41,6 +41,15 @@ Deno.test("#4409 不需登入看邀請：無效（沒這個碼、用過、過期
   assertEquals(out, { status: 200, body: { valid: false } });
 });
 
+Deno.test("#8459 不需登入看邀請：群組結束了、滿了說得出是哪一種", async () => {
+  for (const reason of ["room_closed", "member_limit"]) {
+    const r = rig({ peek: { valid: false, reason, room_name: "案子" } });
+    const out = await handleLiffInvitePreview(r.deps, req());
+    r.done();
+    assertEquals(out, { status: 200, body: { valid: false, reason } });
+  }
+});
+
 Deno.test("#4409 不需登入看邀請：對話邀請沒有群組名回 null；名字不是字串也回 null", async () => {
   const r = rig({ peek: { valid: true, inviter_name: 5, room_name: null } });
   const out = await handleLiffInvitePreview(r.deps, req());

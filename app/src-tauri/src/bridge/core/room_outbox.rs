@@ -123,13 +123,16 @@ impl Core {
         })
     }
 
-    pub(super) async fn post_room_notice_kept(&mut self, id: &str, r: &RoomRef, body: &str) -> bool {
+    pub(super) async fn post_room_notice_kept(&mut self, id: &str, r: &RoomRef, body: &str, keep: bool) -> Option<bool> {
         let client_id = crate::relay::new_client_id();
-        let Err(e) = self.post_room_as(r, body, &client_id).await else { return true };
-        crate::relay::is_transient_api_err(&e) && self.hold_room_item(RoomReply {
+        let Err(e) = self.post_room_as(r, body, &client_id).await else { return Some(true) };
+        if !crate::relay::is_transient_api_err(&e) {
+            return Some(false);
+        }
+        keep.then(|| self.hold_room_item(RoomReply {
             id: id.to_string(), from: String::new(), room: r.id.clone(), seq: r.seq, window: r.window.clone(), member: r.member.clone(),
             body: body.to_string(), done: 0, first_failed_at: self.now, client_id, notice: true,
-        })
+        }))
     }
 
     fn hold_room_item(&mut self, item: RoomReply) -> bool {
