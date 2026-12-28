@@ -479,7 +479,6 @@ pub struct Core {
     pub engines: Option<Arc<EngineSet>>,
     /// Claude 視窗（~/.claude/sessions）；roster ＝ 這個 ＋ 各引擎最近一次的名單
     claude_roster: Vec<Window>,
-    /// 目錄快照檔上一次寫失敗的原因；同一個原因只記一次 log，寫成功就清掉
     snapshot_err: Option<String>,
     corr: CorrLog,
     identity: identity::Identity,
