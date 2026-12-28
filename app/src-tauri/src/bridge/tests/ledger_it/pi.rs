@@ -5,6 +5,7 @@ const PI: &str = "n:T/pi-demo";
 const SID: &str = "019aaaaa-bbbb";
 const MIN: u64 = 60_000;
 const GONE: u32 = 4_000_000;
+const NEW: u64 = engines::pi_letters::LETTERS_EXT;
 
 struct Desk {
     h: H,
@@ -92,7 +93,7 @@ impl Desk {
 #[tokio::test]
 async fn _5162_pi_放進收件匣只算領走_進了對話才已送進_那一輪做完才算做完() {
     let me = std::process::id();
-    let mut d = Desk::new(4).await;
+    let mut d = Desk::new(NEW).await;
     d.say(T0 + 2).await;
     assert_eq!((d.spool().unwrap()["ledger"].clone(), d.steps(), d.acked()), (json!(true), vec!["claimed".to_string()], json!(0)));
     d.h.core.tick(T0 + MIN).await;
@@ -112,7 +113,7 @@ async fn _5162_pi_放進收件匣只算領走_進了對話才已送進_那一輪
 #[tokio::test]
 async fn _5162_pi_做到一半當掉_接回來重給一次_沒拿走的先收回_回過的不重給() {
     for (how, replied, again) in [("in", false, true), ("in", true, false), ("spool", false, true), ("back", false, true)] {
-        let mut d = Desk::new(4).await;
+        let mut d = Desk::new(NEW).await;
         d.say(T0 + 2).await;
         if how != "spool" {
             d.pi_says(how, true, if how == "in" { GONE } else { std::process::id() });
@@ -121,13 +122,13 @@ async fn _5162_pi_做到一半當掉_接回來重給一次_沒拿走的先收回
             d.h.answered_directly(1);
         }
         if how != "back" {
-            d.window(4, GONE).await;
+            d.window(NEW, GONE).await;
             assert_eq!(crate::heartbeat::pid_alive(GONE), false);
         }
         d.h.core.tick(T0 + MIN).await;
         assert!(d.spool().is_none(), "{how}：舊視窗的那一份收回來了");
         assert_eq!(d.steps().last().unwrap(), if again { "failed" } else { "done" }, "{how}");
-        d.window(4, std::process::id()).await;
+        d.window(NEW, std::process::id()).await;
         d.pull(T0 + MIN + 1).await;
         assert_eq!(d.spool().is_some(), again, "{how}");
         d.pi_says("over", true, std::process::id());
@@ -138,7 +139,7 @@ async fn _5162_pi_做到一半當掉_接回來重給一次_沒拿走的先收回
 
 #[tokio::test]
 async fn _5162_pi_做到一半當掉_重給時才發現它不在_信先留著_回來再給一次() {
-    let mut d = Desk::new(4).await;
+    let mut d = Desk::new(NEW).await;
     d.say(T0 + 2).await;
     d.pi_says("in", true, GONE);
     let dir = engines::pi::windows_dir(d.home.path()).join(format!("{SID}.json"));
@@ -154,14 +155,14 @@ async fn _5162_pi_做到一半當掉_重給時才發現它不在_信先留著_�
     let said: Vec<String> = d.h.fr.calls("bridge_notice").iter().map(|b| b["body"].as_str().unwrap_or_default().to_string()).collect();
     assert!(said.len() == 1 && said[0].contains("處理到一半視窗關了；這封先留著"), "{said:?}");
     assert_eq!(d.acked(), json!(0));
-    d.window(4, std::process::id()).await;
+    d.window(NEW, std::process::id()).await;
     d.pull(T0 + 5 * MIN).await;
     assert!(d.spool().is_some(), "回來了就再給一次");
 }
 
 #[tokio::test]
 async fn _5162_pi_做到一半收發室重開_不重給_沒開著時做完的補記() {
-    let mut d = Desk::new(4).await;
+    let mut d = Desk::new(NEW).await;
     d.say(T0 + 2).await;
     d.pi_says("in", true, std::process::id());
     let mut d = d.rebooted(T0 + MIN).await;
@@ -183,7 +184,7 @@ async fn _5162_pi_做到一半收發室重開_不重給_沒開著時做完的補
 
 #[tokio::test]
 async fn _5162_pi_信進了對話卻一直沒開始跑_等滿五分鐘才結案() {
-    let mut d = Desk::new(4).await;
+    let mut d = Desk::new(NEW).await;
     d.say(T0 + 2).await;
     d.pi_says("in", false, std::process::id());
     d.h.core.tick(T0 + MIN).await;
@@ -195,18 +196,20 @@ async fn _5162_pi_信進了對話卻一直沒開始跑_等滿五分鐘才結案(
 
 #[tokio::test]
 async fn _5162_舊的_pi_擴充配新的收發室_照舊放進收件匣就算做完_檔案沒有多欄位() {
-    let mut d = Desk::new(3).await;
-    d.say(T0 + 2).await;
-    let spool = d.spool().unwrap();
-    assert_eq!(spool.as_object().unwrap().keys().collect::<Vec<_>>(), ["v", "id", "to", "text", "at"]);
-    assert_eq!((d.steps().last().unwrap().as_str(), d.acked()), ("done", json!(1)));
-    d.pull(T0 + MIN).await;
-    assert!(!d.h.work.path().join("typed-mails.json").exists());
+    for ext in [3, 5] {
+        let mut d = Desk::new(ext).await;
+        d.say(T0 + 2).await;
+        let spool = d.spool().unwrap();
+        assert_eq!(spool.as_object().unwrap().keys().collect::<Vec<_>>(), ["v", "id", "to", "text", "at"]);
+        assert_eq!((d.steps().last().unwrap().as_str(), d.acked()), ("done", json!(1)));
+        d.pull(T0 + MIN).await;
+        assert!(!d.h.work.path().join("typed-mails.json").exists());
+    }
 }
 
 #[tokio::test]
 async fn _5162_開關關著_新的_pi_擴充也照舊_收件匣與確認都和以前一樣() {
-    let d = Desk::new(4).await;
+    let d = Desk::new(NEW).await;
     let mut old = Desk { h: harness(&[]).await, ..d };
     old.h.core.set_engines(old.set.clone());
     old.h.core.refresh_roster(T0).await;
