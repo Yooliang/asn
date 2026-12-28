@@ -336,7 +336,7 @@ export const SettingsPanel = {
       SECURITY_KEY, SECURITY_TEXT, securityAside, phones, bridgeFail,
     }
   },
-  template: `<div class="list settings panel-set" ref="rootEl">
+  template: `<div class="list settings panel-set" :data-cat="cat" ref="rootEl">
       <h2 :class="['panel-h', 'panel-h-tabbed']" v-if="title && !(catKey === 'devices' && curDev) && !acctViewBar">{{ title }}</h2>
       <div class="panel-hbar" v-else-if="title && acctViewBar"><h2 class="panel-h panel-h-tabbed">{{ title }}</h2><asn-account-view-toggle :value="acctView.value" @pick="pickAcctView"></asn-account-view-toggle></div>
       <!-- 頭像風格（#2826）：「個人」底下的一頁，畫面在共用元件 AsnAvatarStylePage -->
