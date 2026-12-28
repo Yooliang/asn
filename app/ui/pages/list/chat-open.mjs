@@ -61,7 +61,7 @@ import {
 import {
   avatars, beingViewed, core, currentSession, dims, enterChatPane, friends, groupApi, hub, loadOlder, logs, mineViewApi, noticeD, openedRooms, pane, pendingRows,
   pushLog, unsent, refreshRooms, roomBells, roomFriends, sess, sizes, sync, ui, win, narrowBack, narrowColumn, narrowFourth, narrowFourthSt, narrowSetSt, modeHere, narrowHangUpOnBack, narrowSheetNav, setChatBack,
-  heldForKey, readNow
+  heldForKey, readNow, rosterShown
 } from './core-roster.mjs'
 import { afterSheetRecord } from '../../lib/mobile/sheet-back.mjs'
 import { createNarrowGoto } from '../../lib/roster/narrow-goto.mjs'
@@ -167,6 +167,7 @@ export const groupFlow = createGroupFlow({
 })
 watch(() => hub.raw(groupFlow.state.made?.id), () => groupFlow.syncMade())
 watch(() => [hub.raw(groupFlow.state.roomId), friends.value], () => groupFlow.syncManage())
+watch(() => hub.raw(groupFlow.state.roomId)?.last_seq, () => { if (rosterShown()) groupFlow.syncManage() })
 const inviteHold = createInviteHold({
   reactive, isMain: () => true,
   open: code => { void shellApi.showMain().catch(() => {}); groupFlow.openJoin(code) },
