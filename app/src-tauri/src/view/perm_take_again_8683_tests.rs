@@ -94,8 +94,6 @@ async fn _8683_重開_asn_之前交出的答案不按_改成重新問一次() {
 
 #[tokio::test]
 async fn _8683_手上沒有框但結果還沒送到_排程那層照樣領取補送() {
-    // tick 是領取排程那層：take_due 時靠 waiting() 決定要不要領。只看 has_active() 的話，
-    // 框都答完、只剩結果沒送到時永遠不會再領，補送就斷在這裡（take_step 本身會補也沒用）。
     let _lock = ASKED_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let b = FakeBackend::answering("perm_req_take", vec![vec![]]);
     let mut p = pc(&b.url);
