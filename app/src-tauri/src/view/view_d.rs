@@ -663,7 +663,7 @@ mod tests {
 
     #[test]
     fn 開不起來_8531_後台說的每個原因各說各的_原文寫進紀錄_認不得的才用通用那句() {
-        let sql = include_str!("../../../../supabase/migrations/20261130740000_term_perm_notice_partner_id.sql").replace("\r\n", "\n");
+        let sql = include_str!("../../../../supabase/migrations/20261107110000_term_views.sql").replace("\r\n", "\n");
         let start = sql.split("function public.asn_relay_term_view_start(").nth(1).unwrap().split("$function$;").next().unwrap();
         let known: std::collections::BTreeSet<&str> = start.split("'error', '").skip(1).map(|x| x.split('\'').next().unwrap()).collect();
         assert_eq!(known.iter().copied().collect::<Vec<_>>(), ["bad_request", "busy", "forbidden", "no_key", "not_found", "rate_limited"], "後台多了代碼就要補一句");

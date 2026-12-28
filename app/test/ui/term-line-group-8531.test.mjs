@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { rigHub } from '../helpers/rig-hub.mjs'
+import { waitFor } from '../helpers/wait-for.mjs'
 
 const mounted = [], unmount = []
 let watchers = []
@@ -21,7 +22,7 @@ const { ENTER_DELAY_MS, createLineSender } = await import('../../ui/lib/term/ter
 const { createTermViewSession } = await import('../../ui/lib/term/term-view.mjs')
 
 const sleep = ms => new Promise(r => setTimeout(r, ms))
-const until = async (fn, what) => { for (let i = 0; i < 400 && !fn(); i++) await sleep(5); assert.ok(fn(), what) }
+const until = (fn, what) => waitFor(fn, { what, timeout: 8000, step: 5 })
 
 async function remote({ slow = 0, fail = () => false } = {}) {
   mounted.length = 0; watchers = []
@@ -44,7 +45,8 @@ const localLines = send => { const unsent = []; return { unsent, lines: createLi
 test('#8531 網路慢，第一句還沒送完就送第二句：兩句各自成一行，不黏在一起', async () => {
   const r = await remote({ slow: 300 })
   r.st.sendLine('執行測試')
-  await sleep(350)
+  await until(() => r.got() === '執行測試', '第一句的字到了')
+  await sleep(50)
   r.st.sendLine('不要刪檔')
   await until(() => r.got().split('\r').length === 3, '兩次 Enter 都到了')
   assert.equal(r.got(), '執行測試\r不要刪檔\r')
@@ -54,7 +56,8 @@ test('#8531 網路慢，第一句還沒送完就送第二句：兩句各自成�
 test('#8531 送出一句後馬上按方向鍵：方向鍵排在那句的 Enter 後面', async () => {
   const r = await remote({ slow: 100 })
   r.st.sendLine('ls')
-  await sleep(200)
+  await until(() => r.got() === 'ls', '字到了、Enter 還沒按')
+  await sleep(20)
   r.st.sendKey('\x1b[B')
   await until(() => r.got().includes('\x1b[B') && r.got().includes('\r'), '都送到了')
   assert.equal(r.got(), 'ls\r\x1b[B')
@@ -67,8 +70,7 @@ test('#8531 還在連線時先送一句、再按方向鍵：一開始打字就�
   r.st.sendKey('\x1b[A')
   await r.typing('i2')
   r.st.sendKey('\x1b[B')
-  await until(() => r.got().endsWith('\x1b[B') || r.got().split('\r').length > 2, '都送到了')
-  await sleep(100)
+  await until(() => ['\r', '\x1b[A', '\x1b[B'].every(k => r.got().includes(k)), '都送到了')
   assert.equal(r.got(), 'ls\r\x1b[A\x1b[B')
 })
 
@@ -90,25 +92,26 @@ test('#8531 那句的 Enter 沒送出：排在後面的句子照順序放回輸�
   const r = await remote({ slow: 20, fail: d => d === '\r' && once && !(once = false) })
   r.st.sendLine('甲'); r.st.sendLine('乙'); r.st.sendLine('丙')
   await until(() => r.unsent().length > 0, '放回')
-  await sleep(300)
   assert.equal(r.got(), '甲')
   assert.deepEqual(r.unsent(), ['乙\n丙'])
   assert.match(r.st.warn.value, /沒有送出/)
   r.st.sendLine('丁')
   await until(() => r.got().endsWith('丁\r'), '之後的照樣送')
+  assert.equal(r.got(), '甲丁\r')
 })
 
 test('#8531 結束看終端：還沒輪到的句子放回輸入框；重新連上後不補按上一次的 Enter、不送上一次排著的按鍵，也不用等舊的那次', async () => {
   const r = await remote({ slow: 100 })
   r.st.sendLine('甲'); r.st.sendLine('乙'); r.st.sendLine('丙'); r.st.sendKey('\x1b[B')
-  await sleep(120)
+  await until(() => r.got() === '甲', '甲的字到了、Enter 還沒按')
   r.rh.fire(END_EVENT, { id: 'i1', text: '時間到了' })
   assert.deepEqual(r.unsent(), ['乙\n丙'])
   r.st.sendLine('丁')
   await r.typing('i2')
   await until(() => r.got().includes('丁\r'), '新的那句送完')
-  await sleep(300)
-  assert.equal(r.got(), '甲丁\r')
+  r.st.sendKey('x')
+  await until(() => r.got().endsWith('x'), '最後按的也到了')
+  assert.equal(r.got(), '甲丁\rx')
   assert.deepEqual(r.unsent(), ['乙\n丙'])
 })
 
@@ -121,7 +124,7 @@ test('#8531 結束時正在送的那句一直沒回來：重新連上後的句�
   assert.equal(lines.takeLeft(), null)
   stuck = false
   lines.sendLine('新的')
-  await sleep(ENTER_DELAY_MS + 60)
+  await until(() => sent.length === 3, '新的那句送完')
   assert.deepEqual(sent, ['舊的', '新的', '\r'])
 })
 
