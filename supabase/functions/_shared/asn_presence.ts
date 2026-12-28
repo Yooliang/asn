@@ -1,5 +1,5 @@
 import { parseSelfName } from "./node_name.ts";
-import { againArgs, rpcCall } from "./rpc_call.ts";
+import { rpcCall } from "./rpc_call.ts";
 import { browserLabel } from "./web_session.ts";
 
 export const PSM_MAX = 80;
@@ -68,7 +68,7 @@ type PresenceRpc = (fn: string, args: Record<string, unknown>) => Promise<{ data
 const askUpdate = rpcCall(() => null);
 
 export async function pollUpdate(rpc: PresenceRpc, node: string, p: Pick<AsnPresence, "version" | "again">): Promise<Record<string, unknown>> {
-  const r = await askUpdate({ rpc }, "asn_relay_asn_update_poll", ...againArgs({ p_node: node, p_version: p.version }, p.again));
+  const r = await askUpdate({ rpc }, "asn_relay_asn_update_poll", { p_node: node, p_version: p.version, ...(p.again === true ? { p_again: true } : {}) }, { p_node: node, p_version: p.version });
   if (r?.data?.requested !== true) return {};
   return { update_requested: true, ...(r.data.request ? { update_request: r.data.request } : {}) };
 }

@@ -10,7 +10,7 @@ import { isReservedSender } from "./reserved_sender.ts";
 import { isValidModelId } from "./model_id.ts";
 import { PARTNER_ID_RE, PARTNER_NAME_MAX } from "./partner_name.ts";
 import type { LinkRef } from "./link_push.ts";
-import { againArgs, rpcCall } from "./rpc_call.ts";
+import { rpcCall } from "./rpc_call.ts";
 import { NODE_ID_RE, UUID_RE } from "./id_format.ts";
 import { type dbDropped, reasonCounts } from "./read_sync.ts";
 import { clientIdArg } from "./send_client_id.ts";
@@ -298,7 +298,7 @@ export async function handleNodeLaunchAction(deps: LaunchDeps, me: { id: string 
   if (action === "launch") return await requestLaunch(deps, me.id, params, signedUser);
   if (action === "launchers") return await listLaunchers(deps, me.id, params?.ids, signedUser);
   if (action === "launch_pending") {
-    const r = await call(deps, "asn_relay_launch_pending", ...againArgs({ p_node: me.id }, params?.again));
+    const r = await call(deps, "asn_relay_launch_pending", { p_node: me.id, ...(params?.again === true ? { p_again: true } : {}) }, { p_node: me.id });
     if (isReply(r)) return r;
     const c = await deps.rpc("asn_relay_launch_cancels_pending", { p_node: me.id });
     if (c.error) console.warn("launch_cancels_pending", me.id, c.error);

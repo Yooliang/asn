@@ -10,7 +10,7 @@ import { clientIdArg } from "./send_client_id.ts";
 import { isValidModelId } from "./model_id.ts";
 import { isReservedSender } from "./reserved_sender.ts";
 import { PARTNER_ID_RE, PARTNER_NAME_MAX } from "./partner_name.ts";
-import { againArgs, rpcCall } from "./rpc_call.ts";
+import { rpcCall } from "./rpc_call.ts";
 import { hasControl } from "./control_chars.ts";
 import { UUID_RE } from "./id_format.ts";
 
@@ -140,7 +140,7 @@ export async function handleNodePartnerOpAction(deps: LaunchDeps, me: { id: stri
   if (action === "partner_usage_since") return await requestPartnerUsageSince(deps, me.id, params, signedUser);
   if (action === "partner_ops") return await listPartnerOps(deps, me.id, params?.ids, signedUser);
   if (action === "partner_op_pending") {
-    const r = await call(deps, "asn_relay_partner_op_pending", ...againArgs({ p_node: me.id }, params?.again));
+    const r = await call(deps, "asn_relay_partner_op_pending", { p_node: me.id, ...(params?.again === true ? { p_again: true } : {}) }, { p_node: me.id });
     if (isReply(r)) return r;
     return { status: 200, body: { ops: r.data ?? [] } };
   }

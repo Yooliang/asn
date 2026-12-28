@@ -1,6 +1,6 @@
 import { optionalPartnerId } from "./partners.ts";
 import { fail, HASH_RE, type Json, type Reply, UUID_RE } from "./term_request.ts";
-import { againArgs, rpcCall } from "./rpc_call.ts";
+import { rpcCall } from "./rpc_call.ts";
 import { withSecondsLeft } from "./seconds_left.ts";
 import { CIPHER_MAX, CIPHER_MIN, CIPHER_RE, LINK_MAX, LINK_RE, PUB_RE } from "./secret_remote.ts";
 
@@ -125,7 +125,7 @@ export async function handlePermReqAction(deps: PermReqDeps, me: { id: string },
     return { status: 200, body: { id: r.data.id, expires_at: r.data.expires_at, ...(quiet ? { quiet: true } : {}) } };
   }
   if (action === "perm_req_take") {
-    const r = await callQuiet(deps, "asn_relay_perm_req_take", ...againArgs({ p_node: me.id }, params?.again));
+    const r = await callQuiet(deps, "asn_relay_perm_req_take", { p_node: me.id, ...(params?.again === true ? { p_again: true } : {}) }, { p_node: me.id });
     return isReply(r) ? r : { status: 200, body: { requests: r.data.requests ?? [], closed: r.data.closed ?? [] } };
   }
   if (action === "perm_req_result") {
