@@ -1,4 +1,4 @@
-import { appLink, inviteCodeFromPage } from './invite-code.js'
+import { inviteCodeFromPage, openLink } from './invite-code.js'
 
 export function showInvite(doc, loc, nav, win) {
   const $ = id => doc.getElementById(id)
@@ -7,7 +7,7 @@ export function showInvite(doc, loc, nav, win) {
   $('code').textContent = code
   $('code-row').hidden = false
   const open = $('open')
-  open.href = appLink(code)
+  open.href = openLink(code, nav.userAgent)
   open.hidden = false
   const copy = $('copy')
   copy.hidden = false

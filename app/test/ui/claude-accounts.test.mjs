@@ -82,7 +82,8 @@ test('遠端：選設備→列出對方回報的 email→選了送出→輪詢�
   assert.deepEqual(f.calls[0], ['acct_remote_list', { node: 'W' }])
   assert.deepEqual(ui.state.remote.list.map(a => a.email), ['w@x.test'], '只列 Claude 帳號')
   await ui.remoteSwitch('w@x.test')
-  assert.deepEqual(f.calls[1], ['acct_remote_request', { node: 'W', email: 'w@x.test', vendor: 'claude' }], '指令只帶設備與 email')
+  const { clientId, ...asked } = f.calls[1][1]
+  assert.deepEqual([f.calls[1][0], asked, typeof clientId], ['acct_remote_request', { node: 'W', email: 'w@x.test', vendor: 'claude' }, 'string'], '指令只帶設備、email 與這次按下的編號')
   assert.match(ui.state.remote.msg, /對方已切換到 w@x\.test/)
   assert.equal(ui.state.remote.busy, false)
 })
@@ -241,15 +242,16 @@ test('Grok：帳號庫清單進狀態；切換呼叫本機指令並重抓；遠�
   await r.ui.remoteSelect('W', 'grok')
   assert.deepEqual(r.ui.state.remote.list.map(a => a.email), ['g@x.test'])
   await r.ui.remoteSwitch('g@x.test')
-  assert.deepEqual(r.f.calls.find(c => c[0] === 'acct_remote_request'), ['acct_remote_request', { node: 'W', email: 'g@x.test', vendor: 'grok' }])
+  const { clientId, ...asked } = r.f.calls.find(c => c[0] === 'acct_remote_request')[1]
+  assert.deepEqual([asked, typeof clientId], [{ node: 'W', email: 'g@x.test', vendor: 'grok' }, 'string'])
 })
 
-test('手機要求切換後的彈窗：Claude 不說要重開、不提已併掉的舊選項，指到現在的「允許別台設備替這台切換帳號」（Grok 照舊要重開）', async () => {
+test('手機要求切換後的彈窗：Claude 不說要重開、不提已併掉的舊選項，指到現在的「允許別台設備替你的電腦切換帳號」（Grok 照舊要重開）', async () => {
   const fs = await import('node:fs')
   const src = fs.readFileSync(new URL('../../ui/parts/account-dialogs.mjs', import.meta.url), 'utf8')
   const block = src.slice(src.indexOf('export const AsnAcctIncoming'))
   assert.ok(block.length > 0 && block.includes('export const AsnAcctDone'), '找不到兩個彈窗元件')
-  assert.ok(block.includes('不用再到這台確認') === false, '舊選項已整合進「允許別台設備替這台切換帳號」')
+  assert.ok(block.includes('不用再到這台確認') === false, '舊選項已整合進「允許別台設備替你的電腦切換帳號」')
   assert.ok(block.includes('「{{ SECURITY_TEXT.allowSwitch }}」'))
   assert.ok(!/Claude 視窗要關掉重開/.test(block), 'Claude 切換不用重開')
   assert.ok(/Grok 視窗要關掉重開/.test(block), 'Grok 還是要重開')

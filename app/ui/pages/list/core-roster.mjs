@@ -217,6 +217,7 @@ const chatSeenBy = (mainSeen, chatSeen) => async id => (id === NOTICE_ID && noti
 const chatShownId = chatSeenBy(() => windowApi.mainVisible(), id => windowApi.chatVisible(id))
 const chatWatchedId = chatSeenBy(() => windowApi.mainWatched(), id => windowApi.chatWatched(id))
 const rosterScreen = windowScreen({ ...pageScreen, visible: () => true }, async () => (await windowApi.mainVisible()) !== false || sess.wins.length > 0 || sess.panelWins.length > 0)
+export const rosterShown = () => rosterScreen.visible()
 export const dm = createDmState()
 export const core = new AsnCore({
   transport: withPairs(transport, { dm }), store: saveHealth.watchStore('chats', chatsStore), selfNode: info.node, windowName: info.window_name,
@@ -256,11 +257,14 @@ export const roomsNote = computed(() => roomsNoteText(hub.st))
 const keepRooms = createRowKeeper()
 export const roomFriends = computed(() => keepRooms(roomRows.value.map(r => ({ ...roomPseudoFriend(r), unread: r.unread }))))
 export const openedRooms = new Set()
+export const readIfWatched = async (id, watched = chatWatchedId(id)) => {
+  try { if (await watched) readNow(id) } catch (e) { console.warn('[ASN] chat focus unknown, left unread', String(e?.message ?? e)) }
+}
 export const readNow = id => {
   core.markRead(id === NOTICE_TAB ? NOTICE_ID : id)
   if (openedRooms.has(id)) void hub.read(roomIdOf(id), { mark: true }).then(() => { pushLog(id); sync() })
 }
-const readActive = () => { if (!coveredByList() && ui.active && document.hasFocus()) readNow(ui.active) }
+export const readActive = () => { if (!coveredByList() && ui.active && document.hasFocus()) readNow(ui.active) }
 watch(coveredByList, readActive)
 window.addEventListener('focus', readActive)
 export const rosterUnread = ref(false)
@@ -332,7 +336,7 @@ export const sync = () => {
   unnumberedList.value = core.rosterLoaded === true ? (s.unnumberedList ?? []) : null
   localDismiss.prune({ keyless: keyless.loaded ? keyless : null, unnumberedList: unnumberedList.value })
   launchUnseen.roster(s.friends)
-  emit('asn:state', { ...s, friends: [...s.friends, ...roomFriends.value, ...pendingRows.value], me: { ...me }, ui: { dpMode: lookNow.value.dpMode, bubble: lookNow.value.bubble, toolbar: ui.toolbar, collapsed: ui.collapsed }, usageAccounts: usageShare.value.accounts, compactLimit: usageShare.value.compactLimit, signedIn: reloginBar.signedIn, piModels: piModelsNow(), roomsRead: hub.st.loaded, roomsFail: hub.st.err, opsGoing: opShare.list(), beingViewed: beingViewed.value })
+  emit('asn:state', { ...s, friends: [...s.friends, ...roomFriends.value, ...pendingRows.value], me: { ...me }, ui: { dpMode: lookNow.value.dpMode, bubble: lookNow.value.bubble, toolbar: ui.toolbar, collapsed: ui.collapsed }, usageAccounts: usageShare.value.accounts, compactLimit: usageShare.value.compactLimit, signedIn: reloginBar.signedIn, piModels: piModelsNow(), roomsRead: hub.st.loaded && !hub.st.late, roomsFail: hub.st.err || hub.st.late, opsGoing: opShare.list(), beingViewed: beingViewed.value })
 }
 let activityPrev = new Map()
 export const activityTick = ref(0)
@@ -385,7 +389,7 @@ core.on('state', sync)
 core.on('log', pushLog)
 const cardGate = createCardGate({ counter: roomPollCounter })
 export const roomBells = createRoomBellGate({ refresh: () => refreshRooms('bell'), take: rooms => void takeRooms(rooms), counter: roomPollCounter })
-export const roomsPace = createPacedQuery({ run: () => refreshRooms('timer'), shown: async () => { await rosterScreen.refresh(); return rosterScreen.visible() }, shownMs: async () => { const ms = roomFails > 0 ? 60_000 : listPace.ms(60_000); return ms > 60_000 && await hub.awaitingReads() ? 60_000 : soonerAfterFails(roomFails, ms) }, hiddenMs: 5 * 60_000 })
+export const roomsPace = createPacedQuery({ run: () => refreshRooms('timer'), shown: async () => { await rosterScreen.refresh(); return rosterScreen.visible() }, shownMs: async () => { const ms = roomFails > 0 ? 60_000 : listPace.ms(60_000); return ms > 60_000 && (hub.anyUnread() || await hub.awaitingReads()) ? 60_000 : soonerAfterFails(roomFails, ms) }, hiddenMs: () => (hub.anyUnread() ? 60_000 : 5 * 60_000) })
 listPace.onTurn(() => void roomsPace.wake(true))
 let roomFails = 0
 export async function refreshRooms(why = 'other') {

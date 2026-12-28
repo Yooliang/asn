@@ -18,7 +18,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 
 DEFAULT_RELAY_URL = "https://relay.myasn.app"
-ASN_VERSION = "0.4.23"
+ASN_VERSION = "0.4.24"
 USER_AGENT = "asn-client/1"
 LEGACY_RELAY_URL = "https://etccgmkrosbzpltudlgt.supabase.co/functions/v1/relay"
 _migration_notice_printed = False
@@ -270,6 +270,21 @@ def post_once(action, body, answer, config):
         if wait is not None:
             time.sleep(wait)
     raise unsure
+
+
+HIDDEN_IN_NAMES = re.compile("(\U0001f3f4[\U000e0020-\U000e007e]{1,6}\U000e007f)|[\u00ad\u061c\u180e\u200b\u200e\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff\ufff9-\ufffb\U000e0000-\U000e007f]")
+
+
+def name_text(value):
+    if not isinstance(value, str):
+        return None
+    value = re.sub(r"[\ud800-\udfff]", "\ufffd", value)
+    shown = re.sub(r"[\x00-\x1f\x7f-\x9f\u2028\u2029]", " ", HIDDEN_IN_NAMES.sub(lambda m: m[1] or "", value))
+    return " ".join(shown.split())[:200]
+
+
+def clean_names(mail):
+    return {k: name_text(v) if k in ("from_node", "from_agent", "to_agent") else v for k, v in mail.items()}
 
 
 def sanitize(value):

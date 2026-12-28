@@ -69,7 +69,7 @@ export function createCardGate({ counter = null } = {}) {
 
 export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd = 'relay_room_read', postCmd = 'relay_room_post', attachCmd = 'relay_send_attachment', roomApi = null, photos = false, visible = () => true, watched = visible, now = () => Date.now(), reactive = x => x, onRooms = () => {}, onFail = () => {}, counter = null }) {
   const api = roomApi ?? makeRoomApi(invoke, { readCmd, postCmd, attachCmd })
-  const st = reactive({ rooms: [], loaded: false, err: false, signed: true, logs: {}, cards: {}, note: '', deciding: {}, decideErr: {}, notices: {}, readErr: {} })
+  const st = reactive({ rooms: [], loaded: false, err: false, signed: true, late: false, logs: {}, cards: {}, note: '', deciding: {}, decideErr: {}, notices: {}, readErr: {} })
   const raw = id => st.rooms.find(r => r?.id === id) ?? null
   const offlineKeysOf = room => new Set(offlineNames(room?.members).map(n => n.key))
   const missed = ids => st.err || ids.some(id => st.readErr[id] && raw(id))
@@ -84,6 +84,7 @@ export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd 
       st.rooms = (Array.isArray(r?.rooms) ? r.rooms : []).map(x => (pushed.get(x?.id)?.last_seq > x.last_seq ? pushed.get(x.id) : x))
       st.err = false; st.loaded = true
       st.signed = r?.signed !== false
+      st.late = r?.signed === false && r.reason === 'refresh_failed'
       try { onRooms(r) } catch { console.warn('[ASN]', '群組提醒條（onRooms）出錯，不影響群組本身') }
     },
     fail: e => { st.err = true; try { onFail(e) } catch { console.warn('[ASN]', '群組失敗回呼（onFail）出錯，群組維持失敗狀態') } },
@@ -223,6 +224,7 @@ export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd 
   }
 
   const markCards = (id, cards = st.cards[id]) => { st.cards[id] = (cards ?? []).map(c => ({ ...c, error: st.decideErr[c.id] ?? '', busy: st.deciding[c.id] === true })) }
+  const anyUnread = () => rows().some(r => r.unread > 0)
   async function awaitingReads() {
     const since = now() - WAKE_WAIT_MS
     for (const [id, log] of Object.entries(st.logs)) if (raw(id) && hasPendingReads(log.filter(e => e?.t > since)) && await inView(id)) return true
@@ -360,5 +362,5 @@ export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd 
     return { more: added > 0 && oldest() > 1, added, ...(!added && r.full ? { full: true } : {}) }
   }
 
-  return { st, raw, missed, rows, rowOf, identityOf, refresh, read, whenReadAgain: again.when, awaitingReads, take, loadBack, loadOlder, loadCards, open, view, noteFail, post, postAttachment, decide, cardAskOf, cardViewOf, skipCard, cardSubmit }
+  return { st, raw, missed, rows, rowOf, identityOf, refresh, read, whenReadAgain: again.when, anyUnread, awaitingReads, take, loadBack, loadOlder, loadCards, open, view, noteFail, post, postAttachment, decide, cardAskOf, cardViewOf, skipCard, cardSubmit }
 }

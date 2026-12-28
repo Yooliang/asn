@@ -1,4 +1,6 @@
 use super::inbox_ledger::{count, gap_row, is_msg, ledger_advance, ledger_letters, ledger_old_days, ledger_scan, row_end, seq_of, text, LEDGER_VERSION};
+use super::ledger_accounts::Accounts;
+pub(crate) use super::ledger_answer::{failed, flat, lock_failed, passed, refuse, Answer};
 use super::{file_lock, private_fs};
 use crate::inbox_mode::append_line_durable;
 use serde_json::{json, Map, Value};
@@ -8,30 +10,6 @@ use std::io::{ErrorKind, Result as IoResult};
 use std::path::{Path, PathBuf};
 
 const ROWS: &str = ".jsonl";
-
-pub(crate) type Answer<T> = Result<T, Value>;
-
-pub(crate) fn refuse(code: &str) -> Value {
-    json!({"error": code})
-}
-
-pub(crate) fn failed(what: &str, e: std::io::Error) -> Value {
-    elog!("[ledger] {what}: {e}");
-    refuse("io")
-}
-
-fn lock_failed(what: &str, e: std::io::Error) -> Value {
-    elog!("[ledger] cannot lock {what}: {e}");
-    refuse(if e.kind() == ErrorKind::Unsupported { "lock_unsupported" } else { "io" })
-}
-
-pub(crate) fn flat(answer: Answer<Value>) -> Value {
-    answer.unwrap_or_else(|e| e)
-}
-
-pub(crate) fn passed(answer: Value) -> Answer<Value> {
-    if answer["error"].is_null() { Ok(answer) } else { Err(answer) }
-}
 
 #[derive(Clone)]
 pub(crate) struct Ledger {
@@ -77,6 +55,10 @@ pub(crate) struct Room {
 impl Ledger {
     pub(crate) fn at(home: &Path) -> Ledger {
         Ledger { root: home.join("ledger"), step: |_| {} }
+    }
+
+    pub(crate) fn accounts(&self) -> Accounts {
+        Accounts::at(self.root.parent().unwrap_or(&self.root))
     }
 
     pub(crate) fn writer(&self) -> Answer<Writer> {

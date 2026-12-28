@@ -20,15 +20,15 @@ export const dalineProbeSource = () => `(async () => {
   if ([...page.querySelectorAll('.asn-aline, .dv-vendors, .dv-accts')].some(vis)) return { ok: false, why: '電腦詳情不該再有帳號行或廠商卡片' };
   const safety = await wait(() => [...page.querySelectorAll('.set-card')].find(c => vis(c) && c.querySelector('.set-h')?.textContent.trim() === '連線安全'));
   if (!safety) return { ok: false, why: '詳情裡沒有「連線安全」' };
-  const sw = [...safety.querySelectorAll('[role="switch"]')].find(b => b.getAttribute('aria-label') === '允許別台設備替這台切換帳號');
-  if (!sw) return { ok: false, why: '「連線安全」裡沒有「允許別台設備替這台切換帳號」的開關：' + safety.textContent.trim().slice(0, 120) };
-  if (sw.disabled) return { ok: false, why: '「允許別台設備替這台切換帳號」的開關不能按' };
+  const sw = [...safety.querySelectorAll('[role="switch"]')].find(b => b.getAttribute('aria-label') === '允許別台設備替你的電腦切換帳號');
+  if (!sw) return { ok: false, why: '「連線安全」裡沒有「允許別台設備替你的電腦切換帳號」的開關：' + safety.textContent.trim().slice(0, 120) };
+  if (sw.disabled) return { ok: false, why: '「允許別台設備替你的電腦切換帳號」的開關不能按' };
   const before = sw.getAttribute('aria-checked');
   await tap(sw);
-  if (!(await wait(() => sw.getAttribute('aria-checked') !== before, 30))) return { ok: false, why: '點了「允許別台設備替這台切換帳號」，開關沒有變' };
+  if (!(await wait(() => sw.getAttribute('aria-checked') !== before, 30))) return { ok: false, why: '點了「允許別台設備替你的電腦切換帳號」，開關沒有變' };
   await tap(sw);
-  if (!(await wait(() => sw.getAttribute('aria-checked') === before, 30))) return { ok: false, why: '再點一次「允許別台設備替這台切換帳號」，開關沒有回到原本的值' };
-  return { ok: true, why: '電腦：詳情沒有帳號分頁，「允許別台設備替這台切換帳號」在連線安全' };
+  if (!(await wait(() => sw.getAttribute('aria-checked') === before, 30))) return { ok: false, why: '再點一次「允許別台設備替你的電腦切換帳號」，開關沒有回到原本的值' };
+  return { ok: true, why: '電腦：詳情沒有帳號分頁，「允許別台設備替你的電腦切換帳號」在連線安全' };
   ${CATCH_END_JS}`
 
 const ME_DEVICES = settingMe('devices')

@@ -63,10 +63,9 @@ impl Inflow {
 
 pub(super) async fn land<A: MailApi>(api: &A, store: &mut InboxStore, mails: Vec<Value>, now_iso: &(dyn Fn() -> String + Sync), log: &(dyn Fn(&str) + Sync)) -> Result<usize, String> {
     let fresh: Vec<Value> = mails.into_iter().filter(|m| !store.has(id_of(m))).collect();
-    let want = fresh.len();
-    let stored = settle(api, store, fresh, now_iso, log).await?;
-    if stored < want {
-        return Err(format!("{} mail(s) from the link not written", want - stored));
+    let (stored, unwritten) = settle(api, store, fresh, now_iso, log).await?;
+    if unwritten > 0 {
+        return Err(format!("{unwritten} mail(s) from the link not written"));
     }
     Ok(stored)
 }

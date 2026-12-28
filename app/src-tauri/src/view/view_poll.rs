@@ -93,12 +93,23 @@ pub async fn run_view_poller<H: ViewPollHost>(host: Arc<H>, relay: Arc<Relay>, d
             let row_scope = row.get("scope").and_then(Value::as_str).and_then(view_handshake::Scope::parse).unwrap_or(view_handshake::Scope::View);
             let row_tofu = row.get("from_node").and_then(Value::as_str).filter(|_| !peer_pub.is_empty()).map(|n| known.check(n, &peer_pub));
             let own_pub = key.public_b64();
+            let web = row.get("from_platform").and_then(Value::as_str) == Some("web");
             let hs = |tofu: Option<device_id::Tofu>, result: &str, reason: &str| {
-                host.log_line(&format!("{} info [ASN] {}", quota_core::iso_secs(auth::now_ms() as i64), view_log::line(view_log::Side::Target, &id, row_scope, &own_pub, &peer_pub, tofu, result, reason)));
+                let line = view_log::line(view_log::Side::Target, &id, row_scope, &own_pub, &peer_pub, tofu, result, reason);
+                host.log_line(&format!("{} info [ASN] {}", quota_core::iso_secs(auth::now_ms() as i64), if web { view_log::web_line(line) } else { line }));
             };
             let mut rej: &str = "rejected_other";
             let from_node = row.get("from_node").and_then(Value::as_str).unwrap_or("");
             let trial = if row.get("from_signed").and_then(Value::as_bool) == Some(true) { known.with_signed(from_node, &peer_pub, auth::now_ms()) } else { None };
+            if web && trial.is_none() {
+                let signed = row.get("from_signed").and_then(Value::as_bool) == Some(true);
+                let (code, reason) = if !allow_mobile { ("mobile_off", view_stream::MOBILE_OFF) } else if signed { ("web_declined", "rejected") } else { ("web_unsigned", "rejected") };
+                hs(row_tofu, "rejected", code);
+                if let Err(e) = relay.api("term_view_stop", Some(serde_json::json!({ "id": id, "reason": reason }))).await {
+                    elog!("[ASN] 網頁來的看畫面請求拒絕了，但回報後台失敗：{e}");
+                }
+                continue;
+            }
             let trusted = trial.as_ref().unwrap_or(&known);
             let verified = match view_seen::check_unseen(&data_dir, &id, now_s) {
                 Err(e) => {
@@ -151,7 +162,9 @@ pub async fn run_view_poller<H: ViewPollHost>(host: Arc<H>, relay: Arc<Relay>, d
                 }
                 Ok(a) => {
                     let tofu_a = row_tofu.unwrap_or(a.tofu);
-                    let kept = if trial.is_some() {
+                    let kept = if web {
+                        true
+                    } else if trial.is_some() {
                         match device_id::live::trust_signed(&data_dir, &a.session.d_node, &a.from_name, &a.from_pub, auth::now_ms()) {
                             Ok(out) => {
                                 if out == device_id::Accept::Added {
@@ -181,7 +194,7 @@ pub async fn run_view_poller<H: ViewPollHost>(host: Arc<H>, relay: Arc<Relay>, d
                         let _ = relay.api("term_view_stop", Some(serde_json::json!({ "id": id, "reason": "rejected" }))).await;
                         continue;
                     }
-                    let who = host.who_label(trusted, &a.session.d_node, &a.from_name, &a.from_pub, tofu_a);
+                    let who = if web { crate::input_consent::web_bar_label(&a.from_name) } else { host.who_label(trusted, &a.session.d_node, &a.from_name, &a.from_pub, tofu_a) };
                     let mobile = a.mobile;
                     let view_stream::Accepted { session, t_eph, t_sig, key: session_key, .. } = a;
                     let (h, w) = (host.clone(), session.window.clone());
@@ -711,5 +724,9 @@ pub(crate) mod tests {
         let f = lib.split("fn start_view_poller(").nth(1).expect("有 start_view_poller").split("\n}\n").next().unwrap();
         assert!(f.contains("view_poll::run_view_poller(") && f.contains("device_id::can_be_viewed_here"), "桌面輪詢要走共用主體，並傳入能不能被看的判斷");
         assert!(!f.contains("view_wake::wait_next") && !f.contains("accept_request_with") && !f.contains("input_allowed"), "桌面端不能再自己寫一份輪詢");
+    }
+
+    mod web {
+        include!("view_poll_web_tests.rs");
     }
 }

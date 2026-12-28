@@ -203,10 +203,9 @@ test('#4409 對話頁：停在對話頁時照定時查詢的出口每隔一段�
   assert.deepEqual(actions(list).slice(k), ['room_list'], '在清單頁只讀清單')
 })
 
-test('#4409 對話頁：清單讀不到時群組網址停在清單給重試，不當成被移出', async () => {
+test('#4409 #8458 對話頁：清單讀不到時群組網址留著等那個群組，不當成被移出', async () => {
   const w = world({ room_list: { status: 500, body: {} } })
-  assert.equal(await w.app.open(liffRoute('/c/r1')), 'list')
-  assert.equal(w.app.state.list, 'unreadable')
+  assert.equal(await w.app.open(liffRoute('/c/r1')), 'waiting')
 })
 
 test('#4409 LIFF 主機：執行卡送出照網頁的群組動作打到後台', async () => {

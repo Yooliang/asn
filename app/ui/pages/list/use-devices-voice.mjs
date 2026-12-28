@@ -23,11 +23,12 @@ import { createPageMenuKeys } from '../../lib/roster/page-menu-keys.mjs'
 import { createTabKeys } from '../../lib/roster/tab-keys.mjs'
 import { termIdOf } from '../../lib/term/term-chat.mjs'
 import { plainMessage } from '../../lib/notice/plain-errors.mjs'
+import { pageResult } from '../../lib/notice/notify.mjs'
 import { playUpdateSummary } from '../../lib/update/play-update.mjs'
 import { reloadOnly } from '../../parts/update-panel.mjs'
-import { authApi, cliLoginApi, invoke, linkApi, makeAccountsApi, mobileAccountApi, PHONE_ACCOUNT_CMDS, voiceApi } from '../../lib/core/tauri.mjs'
+import { authApi, cliLoginApi, invoke, linkApi, voiceApi } from '../../lib/core/tauri.mjs'
 import { accountSwitchApi } from './ops-transport.mjs'
-import { acctRowRun } from '../../lib/mobile/mobile-acct.mjs'
+import { accountPhoneApi, accountsApi } from './ops-transport.mjs'
 import { caps, isPhone, isWeb, shellPorts as shellApi, windowPorts as windowApi } from '../../shells/current-shell.mjs'
 import { cliInstalled } from '../../lib/partner/partner.mjs'
 import { submenuNext } from '../../lib/roster/menu-place.mjs'
@@ -37,8 +38,9 @@ import { activeFriends } from '../../lib/partner/archive.mjs'
 import { loggedOutFromCli, loggedOutFromStates, vendorStatesOf } from '../../lib/launch/auto-run.mjs'
 import { watchAccountEvents } from '../../lib/account/account-events.mjs'
 import { NOTICE_POLL_MS } from '../../lib/partner/partner-notice.mjs'
-import { ROSTER_POLL_MS, rosterAccountCount, rosterView } from '../../lib/account/account-roster.mjs'
+import { ROSTER_POLL_MS, nodeLabelOf, rosterAccountCount, rosterView } from '../../lib/account/account-roster.mjs'
 import { codexLine, createAccountsUi } from '../../lib/account/claude-accounts.mjs'
+import { createAccountsLedger, keepAccountsLedger } from '../../lib/account/accounts-ledger.mjs'
 import { createAgentInstall } from '../../lib/launch/agent-install.mjs'
 import { agentInstallUiOn } from '../../lib/core/flags.mjs'
 import { createReloginFlow } from '../../lib/account/relogin-flow.mjs'
@@ -282,15 +284,18 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
       try { Object.assign(voiceCfg, await saveVoicePatch(voiceApi, patch)); voiceMsg.value = ''; void refreshVoice() }
       catch (e) { voiceMsg.value = plainMessage(e) }
     }
+    const accountsLedger = caps.hostAgents && caps.accountRoster ? createAccountsLedger({ api: accountsApi }) : null
     const accounts = createAccountsUi({
-      invoke, transport: accountSwitchApi, reactive,
+      invoke, transport: accountSwitchApi, reactive, ledger: accountsLedger,
       devices: () => launchDeviceRowsList.value.filter(d => d.key !== info.node && asnMap.value[d.key]),
-      remoteRun: isPhone || isWeb ? acctRowRun(mobileAccountApi) : null,
+      api: accountsApi,
+      remoteRun: accountPhoneApi?.run ?? null,
+      switchVendors: accountPhoneApi?.switchVendors() ?? null,
       nodeLabel: n => launchDeviceRowsList.value.find(d => d.key === n)?.label ?? n,
       local: caps.hostAgents,
       rosterOn: caps.accountRoster,
       selfNode: () => info.node,
-      ...(isPhone || isWeb ? { api: makeAccountsApi(invoke, PHONE_ACCOUNT_CMDS), switchVendors: ['claude'] } : {}),
+      notify: pageResult,
     })
     watch(() => accounts.state.mod, m => stateLog.claudeMod(m), { deep: true })
     const acctReady = ref(false)
@@ -407,6 +412,7 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
       reports: authPending.mark(accounts.state.reports), roster: accounts.state.roster, claudeState: accounts.state.quotaState,
       self: { claude: accounts.state.list.map(a => (a.current === true && accounts.state.loginFailed === true ? { ...a, login_failed: true } : a)), grok: accounts.state.grok, codex: { loggedIn: Boolean(accounts.state.codex), text: codexLine(accounts.state.codex, accounts.state.codexErr) } },
     }), { friends: friends.value, selfNode: info.node, pins: chatPins.value }))
+    if (accountsLedger) keepAccountsLedger({ watch, computed, state: accounts.state, ledger: accountsLedger, devices: () => deviceTree.value, nodeLabel: () => nodeLabelOf(friends.value, { nodeNames: nodeNames.value }) })
     setDeviceShown(node => visibleRows(deviceTree.value).some(d => d.key === node))
     watch(deviceTree, rows => { const next = nextCloudNodes(cloudMem.value, rows); if (!sameNodes(next, cloudMem.value)) { cloudMem.value = next; saveCloudNodes(next) } })
     const loginAsk = createReportAsk({ reactive, ask: accounts.askReport, reload: node => accounts.loadReports([node]), read: node => accounts.state.reports[node] })

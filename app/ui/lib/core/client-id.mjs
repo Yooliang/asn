@@ -21,5 +21,6 @@ export function createSamePress({ newId = newClientId, now = Date.now } = {}) {
 
 const samePress = createSamePress()
 
+export const sendAcctSwitch = (body, send) => samePress(`switch ${body.node}`, body, send)
 export const sendLaunch = (body, send) => samePress(`launch ${body.node} ${body.name}`, body, send)
 export const sendPartnerOp = (body, send) => (body.op === 'info' ? send(body) : samePress(`op ${body.node} ${body.partner_id ?? body.name}`, body, send))

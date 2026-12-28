@@ -43,8 +43,6 @@ mod selftest;
 mod mux_notice;
 mod no_plugin_notice;
 mod compact_notice;
-#[cfg(feature = "gui")]
-#[cfg(desktop)]
 mod usage_tick;
 mod archive_sync;
 mod clock_back;
@@ -74,6 +72,7 @@ mod marks;
 mod respond_gap;
 mod send_back_ops;
 mod hand_again;
+mod seat_ops;
 mod roster_upload;
 mod inbox_pull;
 mod first_line;
@@ -274,6 +273,7 @@ impl BridgeLog {
         BridgeLog { file, mem: Mutex::new(VecDeque::new()) }
     }
     pub fn line(&self, msg: &str) {
+        let msg = &corrlog::one_line(msg);
         {
             let mut m = self.mem.lock().unwrap();
             if m.len() >= 500 {
@@ -470,6 +470,7 @@ pub struct Core {
     pub retry_at: Option<u64>,
     cursors: Cursors,
     held: HeldStore,
+    seats: super::room_seats::Seats,
     first_lines: first_line::FirstLines,
     cursor_warned: bool,
     launcher: Option<Arc<Launcher>>,

@@ -157,37 +157,41 @@ impl MailApi for Relay {
 
 pub async fn pull_once<A: MailApi>(api: &A, store: &mut InboxStore, now_iso: &(dyn Fn() -> String + Sync), log: &(dyn Fn(&str) + Sync)) -> Result<usize, String> {
     let v = api.call("inbox", None).await?;
-    settle(api, store, v.get("messages").and_then(Value::as_array).cloned().unwrap_or_default(), now_iso, log).await
+    let (acked, unwritten) = settle(api, store, v.get("messages").and_then(Value::as_array).cloned().unwrap_or_default(), now_iso, log).await?;
+    if unwritten > 0 {
+        return Err(format!("{WRITE_FAILED}: {unwritten} mail(s) not written"));
+    }
+    Ok(acked)
 }
 
-async fn settle<A: MailApi>(api: &A, store: &mut InboxStore, mails: Vec<Value>, now_iso: &(dyn Fn() -> String + Sync), log: &(dyn Fn(&str) + Sync)) -> Result<usize, String> {
+pub(crate) const WRITE_FAILED: &str = "inbox write failed";
+
+async fn settle<A: MailApi>(api: &A, store: &mut InboxStore, mails: Vec<Value>, now_iso: &(dyn Fn() -> String + Sync), log: &(dyn Fn(&str) + Sync)) -> Result<(usize, usize), String> {
     let mut ack_ids: Vec<String> = vec![];
+    let mut unwritten = 0;
     for m in mails {
         let Some(id) = m.get("id").and_then(Value::as_str).filter(|s| !s.is_empty()).map(String::from) else { continue };
         if !store.has(&id) {
             if let Err(e) = store.append(&id, &record_of(&m, &now_iso())) {
-                log(&format!("inbox write failed id={id}: {e} (not acked; will retry)"));
+                log(&format!("{WRITE_FAILED} id={id}: {e} (not acked; will retry)"));
+                unwritten += 1;
                 continue;
             }
             log(&format!(
                 "mail stored id={id} from={}/{} expects_reply={}",
-                m.get("from_node").and_then(Value::as_str).unwrap_or(""),
-                m.get("from_agent").and_then(Value::as_str).unwrap_or(""),
+                crate::bridge::mail::head_name(m.get("from_node").and_then(Value::as_str).unwrap_or("")),
+                crate::bridge::mail::head_name(m.get("from_agent").and_then(Value::as_str).unwrap_or("")),
                 m.get("expects_reply").and_then(Value::as_bool).map(|b| b.to_string()).unwrap_or_else(|| "?".into())
             ));
         }
-        ack_ids.push(id); // 已在檔案裡（含先前 ack 失敗的）才 ack
+        ack_ids.push(id);
     }
     for chunk in ack_ids.chunks(100) {
         api.call("ack", Some(json!({ "ids": chunk }))).await?;
     }
-    Ok(ack_ids.len())
+    Ok((ack_ids.len(), unwritten))
 }
 
-// ---- 名單 ---------------------------------------------------------------------------------------
-
-/// 回報用視窗名單：收件匣視窗（閒置）＋本機執行中的 Claude 視窗（pid 以 alive 驗證；Linux 是 /proc；呼叫端的 alive 要自己含「是 claude 程序」）。
-/// 讀不到 sessions 資料夾（不是不存在）時只報收件匣視窗。
 pub fn roster_windows(name: &str, engine: &str, sessions_dir: impl Into<crate::claude_dirs::Dirs>, status_dir: &Path, alive: impl Fn(u32) -> bool, now_ms: u64) -> Vec<Window> {
     let mut list: Vec<Window> = roster::read_local_with(sessions_dir, status_dir, |p, _| alive(p), 0, name, now_ms).unwrap_or_default();
     let mut me = Window::claude(name, Some("idle".into()), "", 0, now_ms, None);
@@ -333,7 +337,7 @@ pub async fn run_loop<A: MailApi>(api: Arc<A>, mut store: InboxStore, cfg: Inbox
     tick.tick().await;
     let (mut blocked, mut warned) = (None, false);
     let mut own = InboxSelf::new(&cfg.dir);
-    let mut cursors = crate::bridge::rooms::Cursors::load(&cfg.dir);
+    let mut read = rooms::Read::load(&cfg.dir, &lg);
     let (mut mail_retry, mut room_retry) = (Retry::default(), Retry::default());
     let (mut pulled, mut asked);
     macro_rules! mail {
@@ -346,7 +350,7 @@ pub async fn run_loop<A: MailApi>(api: Arc<A>, mut store: InboxStore, cfg: Inbox
     }
     macro_rules! room {
         ($why:expr) => {
-            room_retry.settle("room pull", $why, rooms::pull(&*api, &mut store, &mut cursors, now_ms(), &iso, &lg).await, &cfg.backoff_ms, &lg);
+            room_retry.settle("room pull", $why, rooms::pull(&*api, &mut store, &mut read, &|at| own.who(at), now_ms(), &iso, &lg).await, &cfg.backoff_ms, &lg);
             asked = Instant::now();
         };
     }
@@ -439,6 +443,9 @@ mod tests;
 
 #[cfg(test)]
 mod rooms_tests;
+
+#[cfg(test)]
+mod rooms_rename_8511_tests;
 
 #[cfg(test)]
 mod link_rooms_tests;

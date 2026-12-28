@@ -205,7 +205,7 @@ test('#3069 書籤：沒收下的才待處理，收下的、這台沒收到那�
   await db.query(`insert into relay.read_marks(user_id, key, read_at) select $1, $2, date_trunc('milliseconds', created_at) from relay.messages where body = '第3封' limit 1`, [U1, P1])
   await t.migrate()
   assert.deepEqual(await waiting(db, ME, AI1, ME, PHN), ['第2封'])
-  assert.deepEqual(await cursor(db, ME, AI1, ME, PHN), { a: 1, ahead: '{[3,7)}', d: 6 })
+  assert.deepEqual(await cursor(db, ME, AI1, ME, PHN), { a: 1, ahead: '{[3,6)}', d: 5 })
   assert.deepEqual(await waiting(db, ME, AI1, ME, PC), [])
   assert.deepEqual(await waiting(db, ME, AI1, ME, WEB), ['第1封', '第2封', '第3封', '第4封', '第5封'])
   assert.deepEqual(await waiting(db, ME, AI1, ME, W2), [], '沒收到那一列的設備不重收')

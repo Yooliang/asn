@@ -1,3 +1,4 @@
+import { newClientId } from '../core/client-id.mjs'
 import { sinceMs } from '../core/paced-query.mjs'
 import { timeoutSignal } from './timeout-signal.mjs'
 import { LOGIN_CANNOT_STORE, startBrowserLogin, finishBrowserLogin } from '../account/browser-login.mjs'
@@ -6,6 +7,7 @@ import { CONNECT_FAILED, OFFLINE_TEXT } from '../notice/plain-errors.mjs'
 import { accountOfToken, emailOfToken } from './web-session.mjs'
 import { FORBIDDEN_CODE, SIGNED_OUT_CODE, SUSPENDED_CODE, SUSPENDED_TEXT, TENANT_INACTIVE_CODE, WEB_FULL_CODE, signedOutError } from './web-backend.mjs'
 import { PIN_TEXT, pinAnswer, pinState } from './web-pin.mjs'
+import { t } from '../i18n/t.mjs'
 
 export const SIGNED_OUT_NOTICE = '已登出，請重新登入'
 export const LAPSED_NOTICE = { idle_max: '超過 7 天沒有打開，請重新登入', login_max: '登入滿 14 天，請重新登入' }
@@ -19,6 +21,10 @@ export const LOGIN_FAILED_TEXT = {
   denied: '登入被取消了，請再登入一次',
   network: '登入沒有完成：連不上 ASN。網路好了之後，重新整理這一頁就會接著登入',
   token: '登入沒有完成，請再登入一次',
+  banned: SUSPENDED_TEXT,
+  get email() { return t('login.failed_email') },
+  get expired() { return t('login.failed_expired') },
+  get provider() { return t('login.failed_provider') },
 }
 export const LOGIN_TOKEN_FAILED = LOGIN_FAILED_TEXT.token
 export const LOCK_NOTICE = '很久沒有人使用。重新登入就能接著用，夥伴照常工作。'
@@ -41,6 +47,7 @@ export function createWebLogin({ session, store = createCredentialStore(), base,
   let failure = ''
   let halfway = false
   let pin = null
+  let createKey = ''
   let timer = null
   let due = ''
   const watchers = new Set()
@@ -222,11 +229,11 @@ export function createWebLogin({ session, store = createCredentialStore(), base,
       onLogout()
       expire('')
     },
-    setPin: value => pinCall('web_pin_set', value, pin?.kind === 'forgot' ? { forgot: true } : {}),
+    setPin: value => pinCall('web_pin_set', value, pin?.kind === 'forgot' ? { forgot: true, client_id: recall(FORGOT_KEY) } : { client_id: createKey ||= newClientId() }),
     openPin: value => pinCall('web_pin_open', value),
     async forgotPin() {
       if (!pin) return
-      remember('1', FORGOT_KEY)
+      remember(newClientId(), FORGOT_KEY)
       await leavePin(PIN_TEXT.again)
     },
     pinFromBackend(data) {
