@@ -353,9 +353,6 @@
     "src/android/android_keywrap.rs": {
       "allow dead_code": 1
     },
-    "src/bridge/core.rs": {
-      "allow dead_code": 2
-    },
     "src/bridge/core/partner_round.rs": {
       "allow dead_code": 3
     },

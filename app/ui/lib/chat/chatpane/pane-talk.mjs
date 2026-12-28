@@ -7,6 +7,7 @@ import { keyDir } from '../../photo/photo-nav.mjs'
 import { canCallPartner } from '../../mobile/mobile-call.mjs'
 import { splitCallEnd } from '../../call/call-end.mjs'
 import { dupCloseText, shownMine, splitDupMark } from '../../partner/dup-windows.mjs'
+import { askResult, askUnsent, splitAsk } from '../../partner/ask-reply.mjs'
 import { DICT_TIP, appendDictation } from '../../mobile/mobile-dictation.mjs'
 import { buildNameHints } from '../../voice/stt-text.mjs'
 import { statusTip, tierOf } from '../sent-status.mjs'
@@ -268,10 +269,10 @@ export function usePaneTalk({
     const shownBody = m => {
       const b = m?.k === 'them' ? splitCallEnd(m.text) : { text: shownMine(m?.text), ends: false }
       const d = m?.k === 'them' && !isRoom.value ? splitDupMark(b.text) : { text: b.text, wins: [] }
-      const body = splitQuote(d.text).body
+      const { text: body, ask } = m?.k !== 'them' || isRoom.value || isNotice.value ? { text: splitQuote(d.text).body, ask: null } : splitAsk(splitQuote(d.text).body)
       const chat = isNotice.value ? noticeChatBody(m) : null
-      if (chat) return { ...b, text: [chat.title, chat.rest, NOTICE_CHAT_LEAD].filter(Boolean).join('\n\n'), screen: chat.screen, dup: d.wins }
-      return { ...b, text: isNotice.value ? noticeScreen(body)?.markdown ?? body : body, screen: '', dup: d.wins }
+      if (chat) return { ...b, text: [chat.title, chat.rest, NOTICE_CHAT_LEAD].filter(Boolean).join('\n\n'), screen: chat.screen, dup: d.wins, ask: null }
+      return { ...b, text: isNotice.value ? noticeScreen(body)?.markdown ?? body : body, screen: '', dup: d.wins, ask }
     }
     const noting = computed(() => [props.voice?.state, call?.state, dict?.state].find(s => s?.note))
     const noted = computed(() => noting.value?.note || ''), readError = computed(() => spk.value?.state.tts.error || '')
@@ -287,6 +288,19 @@ export function usePaneTalk({
       emit('send', dupCloseText(w.pid))
     }
     const dupPressed = (m, i) => dupDone.value.has(msgKey(m, i))
+    const askSent = ref(new Map())
+    const askView = m => {
+      const { ask } = shownBody(m)
+      return { result: askResult(props.log, m, ask), disabled: displayOnly.value || askSent.value.has(ask.id) || askUnsent(props.log, ask) }
+    }
+    const answerAsk = (m, kind) => {
+      const { ask } = shownBody(m)
+      if (askView(m).disabled) return
+      askSent.value = new Map(askSent.value).set(ask.id, ask.say[kind])
+      emit('send', ask.say[kind])
+    }
+    watch(() => props.log.length, () => { askSent.value = new Map([...askSent.value].filter(([, said]) => !props.log.some(x => x?.k !== 'them' && x?.text === said))) }, { flush: 'post' })
+    watch(() => props.friend?.id, () => { askSent.value = new Map() })
     const takeCompose = () => { if (props.active) focusComposeOnOpen(composeEl) }
     onMounted(() => {
       scrollDown()
@@ -321,7 +335,7 @@ export function usePaneTalk({
       insertEmo, micClick, canReply, startReply, replyAgain, actAt, tapMsg, cancelReply, msgQuote, quoteText, jumpTo,
       onRefDown, onRefMove, onRefUp, onRefMenu, onRefKey, spkOff, spkVendorKey, speakerAv, msgKey, msgTier,
       msgStatusTip, spk, speaking, speakTip, speak, micTip, call, showCallBtn, callActive, startCall, hangUp,
-      showDictBtn, showMicBtn, dictPhase, dictTip, dictClick, voiceView, voiceEdit, voiceRetry, voiceSend, shownBody, voiceNote, voiceFail, closeDup, dupPressed, docEl,
+      showDictBtn, showMicBtn, dictPhase, dictTip, dictClick, voiceView, voiceEdit, voiceRetry, voiceSend, shownBody, voiceNote, voiceFail, closeDup, dupPressed, askView, answerAsk, docEl,
       onBodyClick, copyMsg
     }
 }

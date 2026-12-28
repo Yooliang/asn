@@ -3,7 +3,7 @@ use super::*;
 #[cfg(feature = "gui")]
 #[cfg(desktop)]
 pub(super) fn claude_relogin_evidence() -> Option<&'static str> {
-    login_watch::failed_recently(heartbeat::now_ms() as i64).then_some("對話紀錄判定登入失效").or_else(|| claude_screen_says_login().then_some("夥伴的終端還在等登入"))
+    login_watch::failed_recently(heartbeat::now_ms() as i64).then_some("對話紀錄判定登入失效").or_else(|| acct_remote::claude_screen_says_login().then_some("夥伴的終端還在等登入"))
 }
 
 #[cfg(feature = "gui")]
@@ -11,12 +11,6 @@ pub(super) fn claude_relogin_evidence() -> Option<&'static str> {
 #[tauri::command]
 pub(super) fn claude_login_failed() -> bool {
     claude_relogin_evidence().is_some()
-}
-
-#[cfg(feature = "gui")]
-#[cfg(desktop)]
-pub(super) fn claude_screen_says_login() -> bool {
-    launch::term::login_still_needed(&claude_dirs::logged_in_since)
 }
 
 #[cfg(feature = "gui")]

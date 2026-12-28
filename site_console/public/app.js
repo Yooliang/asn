@@ -1,5 +1,6 @@
 import { alarmText } from './alarm.js';
 import { subscribe } from './feed.js';
+import { GATES, gateOf, ORDER } from './gates.js';
 import { githubJobs, ownMachines, ownNote, ownWaiting, verdictText } from './machines.js';
 import { heading, leftLabel, progressNote } from './progress-title.js';
 import { clockOffset, ago, clock, day, minutes } from './time.js';
@@ -215,31 +216,16 @@ function seats(p) {
     ...all.map((m) => h('i', { class: `seat is-${m}` }, { yes: '✓', no: '退', wait: '審' }[m])));
 }
 
-const GATES = {
-  failed: ['stop', '要修'],
-  rejected: ['hold', '要改'],
-  conflict: ['hold', '撞主線'],
-  running: ['wait', '檢查中'],
-  queued: ['wait', '排隊中'],
-  cancelled: ['hold', '要重跑'],
-  empty: ['wait', '未開始'],
-  review: ['wait', '等審查'],
-  draftReady: ['draft', '等轉正式'],
-  ready: ['go', '可以合併'],
-};
-
 const extra = (p) => [p.conflict && p.stage !== 'conflict' ? '跟主線撞到' : '', p.failed.length ? `沒過：${p.failed.join('、')}` : ''].filter(Boolean).join('；');
 
 function prRow(p) {
-  const [state, word] = GATES[p.stage] ?? ['wait', ''];
+  const { state, word, under } = gateOf(p);
   const note = extra(p);
   return link(prUrl(p.n), { class: `pr${p.draft ? ' is-draft' : ''}` },
     h('p', { class: 'name' }, h('b', {}, `#${p.n}`), p.draft ? h('small', {}, '草稿') : null, h('span', {}, p.title)),
-    h('div', { class: 'route' }, checkBar(p), seats(p), h('span', { class: `gate is-${state}` }, word)),
+    h('div', { class: 'route' }, checkBar(p), seats(p), h('span', { class: `gate is-${state}` }, word, under ? h('small', {}, under) : null)),
     note ? h('p', { class: 'why' }, note) : null);
 }
-
-const ORDER = ['ready', 'failed', 'rejected', 'conflict', 'cancelled', 'review', 'running', 'queued', 'empty', 'draftReady'];
 
 function drawPrs({ prs }) {
   const rank = (p) => ORDER.indexOf(p.stage);
