@@ -19,7 +19,7 @@ const { ref, watch, onBeforeUnmount, computed, onMounted, nextTick } = Vue
 const REMOTE_ROW = Object.freeze({ danger: 'remote_danger', info: 'remote_info', ask: 'remote_ask', warn: 'remote_warn' })
 
 export function usePaneTerm({ props, emit, bar, tell, untell }) {
-    const { draft, draftKey, drafts } = usePerChatDraft(() => props.friend)
+    const { draft, draftKey, drafts, replying } = usePerChatDraft(() => props.friend)
     const pickerOpen = ref(false), nudgeCooling = ref(false)
     const plusOpen = ref(false)
     function onToolbarClick(ev) {
@@ -43,7 +43,6 @@ export function usePaneTerm({ props, emit, bar, tell, untell }) {
       if (document.activeElement?.closest('.picker')) composeEl.value?.focus()
       return true
     })
-    const replying = ref(null)
     const msgsEl = ref(null), composeEl = ref(null)
     const barNote = ref(null)
     const onOpNote = n => { barNote.value = n }

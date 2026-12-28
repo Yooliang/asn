@@ -55,6 +55,7 @@ begin
   if v_key is null then return jsonb_build_object('error', 'forbidden'); end if;
   select * into c from relay.room_confirms where id = p_id and requester = v_key for update;
   if not found then return jsonb_build_object('error', 'not_found'); end if;
+  if not relay.room_member_here(c.room_id, v_key) then return jsonb_build_object('status', 'left'); end if;
   if c.status = 'denied' then return jsonb_build_object('status', 'denied'); end if;
   if c.consumed_at is not null then return jsonb_build_object('status', 'used'); end if;
   if c.expires_at <= now() then return jsonb_build_object('status', 'expired'); end if;
