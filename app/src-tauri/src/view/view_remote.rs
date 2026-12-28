@@ -7,7 +7,7 @@
 //! - 收到的畫面在 `DReceiver` 解密、擋重放、再過濾一次，才交給畫面；畫面那邊只能看。
 //! - 紀錄只有長度和次數，沒有畫面內容。
 #![cfg_attr(not(test), allow(dead_code))]
-use crate::view_handshake::{self, Scope, Session};
+use crate::view_handshake::{self, Session};
 use crate::view_frame::{DReceiver, Frame, Received};
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -171,7 +171,8 @@ pub fn end_text(reason: &str) -> &'static str {
     }
 }
 
-pub fn start_error_text(err: &str, scope: Scope) -> &'static str {
+pub fn start_error_text(err: &str, scope: view_handshake::Scope) -> &'static str {
+    use view_handshake::Scope;
     let code = err.split_whitespace().last().unwrap_or("");
     match (code, scope) {
         ("clock_off", _) => "這台設備的時間不準，所以看不了。請到系統設定打開「自動設定時間」，再試一次",

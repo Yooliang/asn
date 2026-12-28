@@ -2,7 +2,6 @@ import { createKeyChain } from './term-keys.mjs'
 
 export const ENTER_DELAY_MS = 120
 
-/** 貼上的文字有幾行；一行以內不用問 */
 export function pasteLines(text) {
   const s = String(text ?? '').replace(/\r\n?/g, '\n').replace(/\n+$/, '')
   return s ? s.split('\n').length : 0
