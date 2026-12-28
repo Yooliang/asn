@@ -115,7 +115,7 @@ test('封存失敗：畫面講白話，後台給的原文與錯誤內容寫進�
 
 test('接線：電腦版右鍵與手機「⋯」只用 manageItems；已封存另成群組；取消封存有入口；介面名單與 Rust 指令', () => {
   const list = jsSource('ui/pages/list/list.js'), lhtml = read('ui/pages/list/list.html')
-  assert.match(list, /rosterShownGroups\(activeFriends\(friendsAct\.value\), o\)/, '電腦版名單只放沒封存的')
+  assert.match(list, /const rows = keptDevices\(friendsAct\.value\)\n[^\n]*rosterShownGroups\(activeFriends\(rows\), o\)/, '電腦版名單只放沒封存的')
   assert.match(list, /withArchivedGroup\(injectPendingGroups\(/)
   assert.match(list, /collapsed = reactive\(\{ \[ARCHIVE_GROUP_KEY\]: true \}\)/, '已封存預設收合')
   assert.match(list, /it\.key === 'archive' \|\| it\.key === 'unarchive'\) \{ void setArchived\(f, it\.key === 'archive'\)/)

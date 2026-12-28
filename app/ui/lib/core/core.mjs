@@ -81,6 +81,7 @@ export class AsnCore {
   #lastStatusAt = null
   #unnumberedOffline = []
   #polledAt = new Map()
+  #badAvatars = new Map()
   #historyFrom = new Map()
   #onVisible = null
   #counted = createCounted()
@@ -108,7 +109,7 @@ export class AsnCore {
     this.connWhy = ''
     this.itemFails = new Map()
     this.rosterLoaded = false
-    Object.assign(this, { listFails: 0, listFailWhy: '', inboxOk: false, inboxFails: 0 })
+    Object.assign(this, { listAsked: 0, listAnswered: 0, listRead: false, archivedKeys: new Set(), listFails: 0, listFailWhy: '', inboxOk: false, inboxFails: 0 })
     this.unnumbered = []
     this.contextWatch = createContextWatch()
     this.hub = hub ?? createEventHub({ log: m => this.log(m), warn: m => console.warn('[ASN]', m) })
@@ -193,8 +194,9 @@ export class AsnCore {
 
   async refreshRoster() {
     this.paced.list.mark(); let members
+    const asked = ++this.listAsked
     try { members = (await this.transport.list())?.members; this.#setConn('on') }
-    catch (e) { this.log(`list failed: ${e.message}`); this.listFailed = true; this.listFails++; this.listFailWhy = connReason(e); this.#setConn('off', this.listFailWhy); this.emit('state'); return }
+    catch (e) { this.log(`list failed: ${e.message}`); this.listRead = false; this.listFailed = true; this.listFails++; this.listFailWhy = connReason(e); this.#setConn('off', this.listFailWhy); this.emit('state'); return }
     const locals = await this.#readLocal()
     this.nodeOrder = nodeOrderOf(members)
     this.asn = asnByNode(members); this.asnLast = asnLastByNode(members); this.cloudOnline = cloudOnlineNodes(members); this.cloudState = cloudStateByNode(members)
@@ -208,7 +210,7 @@ export class AsnCore {
     this.#noteUnnumberedOffline(skippedOffline)
     const prev = new Map([...this.friends].map(([id, f]) => [id, f.status]))
     const known = [...this.friends.values()].filter(f => !isNoticeFriend(f) && !isMergedAway(f) && (this.logs.has(f.id) || f.known || keepsOfflineForWake(f)) && !(f.entryKind === 'process' || isProcessName(f.agent)))
-    const merged = mergeFriends(known, live, archivedKeysOf(members))
+    const merged = mergeFriends(known, live, this.archivedKeys = archivedKeysOf(members))
     const next = new Map(), cameOn = []
     for (const m of merged) {
       const old = this.friends.get(m.id)
@@ -228,6 +230,7 @@ export class AsnCore {
     this.#applyPresence(false)
     this.#applyLocal(locals, true)
     this.rosterLoaded = true
+    Object.assign(this, { listAnswered: asked, listRead: Array.isArray(members) && members.length > 0 })
     this.#mergeLegacyNotice()
     this.emit('state')
     void this.syncReads()
@@ -328,12 +331,13 @@ export class AsnCore {
     }
     let changed = false
     for (const key of [...this.avatars.keys()]) if (!want.has(key)) { this.avatars.delete(key); changed = true }
+    for (const key of [...this.#badAvatars.keys()]) if (!want.has(key)) this.#badAvatars.delete(key)
     for (const [key, [at, fetchOne]] of want) {
-      if (this.avatars.get(key)?.at === at) continue
+      if (this.avatars.get(key)?.at === at || this.#badAvatars.get(key) === at) continue
       try {
         const r = await fetchOne()
-        if (isAvatarDataUrl(r?.avatar)) { this.avatars.set(key, { at, data: r.avatar }); changed = true }
-        else this.log(`avatar ${key}: 格式不合，略過`)
+        if (isAvatarDataUrl(r?.avatar)) { this.avatars.set(key, { at, data: r.avatar }); this.#badAvatars.delete(key); changed = true }
+        else if (typeof r?.avatar === 'string') { this.#badAvatars.set(key, at); this.log(`avatar ${key}: 格式不合，略過`) }
       } catch (e) { this.log(`avatar ${key} failed: ${e.message}`) }
     }
     if (changed) this.emit('avatars')
