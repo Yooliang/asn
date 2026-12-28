@@ -24,7 +24,7 @@ function memory() {
 }
 
 function backend(t) {
-  const b = { ops: [], sent: [], t: 1_000_000 }
+  const b = { ops: [], sent: [], pages: [], t: 1_000_000 }
   setHost({ available: true, hasEvent: false, window: null, invoke: async (_cmd, args) => {
     if (Array.isArray(args?.ids)) return { ops: b.ops.filter(o => args.ids.includes(o.id)).map(o => ({ ...o })) }
     const body = args.body
@@ -34,7 +34,7 @@ function backend(t) {
     b.ops.push(row)
     return { id: row.id }
   } })
-  t.after(() => { for (const o of b.ops) if (o.status !== 'ok' && o.status !== 'failed') o.status = 'ok'; setHost(realHost) })
+  t.after(() => { for (const p of b.pages) p.gone = true; for (const o of b.ops) if (o.status !== 'ok' && o.status !== 'failed') o.status = 'ok'; setHost(realHost) })
   b.handing = () => Object.assign(b.ops[0], { status: 'taken', detail: 'stage:handoff' })
   b.finish = () => { for (const o of b.ops) if (o.status === 'claimed' || o.status === 'taken') o.status = 'ok' }
   return b
@@ -44,6 +44,7 @@ function page(b, caps, storage) {
   const now = () => b.t, sleep = async ms => { b.t += ms; await tick(1) }
   const real = transportsFor(caps).partnerOps
   const p = { gone: false, state: { runs: {} } }
+  b.pages.push(p)
   const api = { partnerOp: body => (p.gone ? hang() : real.partnerOp(body)), partnerOps: ids => (p.gone ? hang() : real.partnerOps(ids)) }
   const share = createOpShare({ persist: true, storage, now, sleep })
   p.runner = createOpRunner({
@@ -180,4 +181,58 @@ test('#8533 冒煙：前一個情境留下的進行中，下一個情境開頁�
   assert.deepEqual(next.state.runs, {})
   assert.equal(disk.raw(), null)
   assert.ok(clears.some(c => c.includes(`'${OPS_GOING_KEY}'`)))
+})
+
+test('#8533 電腦、手機、網頁：甲換班中、乙另一個操作在關著時做完，重開後顯示甲的進度並接著更新，乙不佔狀態列', async t => {
+  for (const [kind, caps] of SHELLS) {
+    const b = backend(t), disk = memory(), a = who(`甲${kind}`), z = who(`乙${kind}`)
+    const first = page(b, caps, disk)
+    void first.runner.start(a, 'handover', {})
+    await tick()
+    b.handing()
+    await tick()
+    void first.runner.start(z, 'restart', {})
+    await tick()
+    const again = first.reload()
+    b.ops[1].status = 'ok'
+    again.runner.resume([a, z])
+    await tick()
+    assert.match(again.text(a), /第 1／3 步/, `${kind}：重開後看得到甲的進度`)
+    assert.equal(again.text(z), '', kind)
+    b.ops[0].detail = 'stage:closing'
+    await tick()
+    assert.match(again.text(a), /第 2／3 步/, `${kind}：甲的進度接著更新`)
+    assert.deepEqual(b.sent, ['handover', 'restart'], kind)
+    b.finish()
+    await tick()
+  }
+})
+
+test('#8533 電腦、手機、網頁：重開後自己按了丁的操作正在看進度，早就做完或還在做的換班晚一步出現在名單，丁的進度不被清掉也不被搶', async t => {
+  for (const [kind, caps] of SHELLS) {
+    const b = backend(t), disk = memory(), a = who(`甲${kind}`), c = who(`丙${kind}`), d = who(`丁${kind}`)
+    const first = page(b, caps, disk)
+    void first.runner.start(a, 'handover', {})
+    void first.runner.start(c, 'handover', {})
+    await tick()
+    const again = first.reload()
+    b.ops[0].status = 'ok'
+    Object.assign(b.ops[1], { status: 'taken', detail: 'stage:handoff' })
+    again.runner.resume([d])
+    void again.runner.start(d, 'restart', {})
+    await tick()
+    const watching = again.text(d)
+    assert.notEqual(watching, '', kind)
+    again.runner.resume([d, a, c])
+    await tick()
+    assert.equal(again.text(d), watching, `${kind}：丁的進度還在`)
+    assert.equal(again.text(a), '', kind)
+    assert.equal(again.text(c), '', kind)
+    b.ops[2].status = 'taken'
+    await tick()
+    assert.match(again.text(d), /正在處理/, `${kind}：丁的進度接著更新`)
+    assert.deepEqual(b.sent, ['handover', 'handover', 'restart'], kind)
+    b.finish()
+    await tick()
+  }
 })

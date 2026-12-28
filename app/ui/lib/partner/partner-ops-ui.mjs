@@ -138,6 +138,7 @@ export function createOpRunner({ api, state, flights = new Map(), share = flight
     done: (flight, view) => { viewer.hide(flight, view); if (view.phase === 'done') onDone({ op: flight.req.op, view, friend: flight.req.friend, input: flight.req.input }) },
   }
   function watchFlight(flight) {
+    flight.waiting = false
     flight.viewers.add(viewer)
     showOnly(flight.id)
     dropTimer(flight.id)
@@ -170,12 +171,14 @@ export function createOpRunner({ api, state, flights = new Map(), share = flight
   }
   async function go(friend, op, input, flight, from) {
     const id = friend.id
-    watchFlight(flight)
+    if (from) Object.assign(flight, { waiting: true }).viewers.add(viewer)
+    else watchFlight(flight)
     const seq = flight.mine
     const name = friend.nick || friend.agent || ''
     const put = view => {
       if (view?.phase === 'failed') return
       flight.last = { op, name, view, seq }
+      if (flight.waiting && !state.runs?.[current]) watchFlight(flight)
       for (const w of flight.viewers) w.put(flight)
     }
     if (!from) put(opProgressView(null, { op }))
