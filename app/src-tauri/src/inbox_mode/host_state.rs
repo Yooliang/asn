@@ -8,6 +8,7 @@ const TELL_AFTER_MS: u64 = 180_000;
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Bad {
     Login,
+    Write,
     Other,
 }
 
@@ -27,7 +28,15 @@ impl HostState {
     }
 
     pub(crate) fn note<T>(&mut self, dir: &Path, now: u64, res: &Result<T, String>) {
-        let bad = res.as_ref().err().map(|e| if crate::cli::http_status(e) == Some(401) { Bad::Login } else { Bad::Other });
+        let bad = res.as_ref().err().map(|e| {
+            if crate::cli::http_status(e) == Some(401) {
+                Bad::Login
+            } else if e.starts_with(super::WRITE_FAILED) {
+                Bad::Write
+            } else {
+                Bad::Other
+            }
+        });
         let turned = bad != self.bad;
         self.bad = bad;
         match bad {
@@ -44,6 +53,7 @@ impl HostState {
         let bad = match self.bad {
             None => "ok",
             Some(Bad::Login) => "login",
+            Some(Bad::Write) => "write",
             Some(Bad::Other) => "other",
         };
         let text = format!("{} {bad} {}", self.ok_at.unwrap_or(0), self.bad_since.unwrap_or(0));
@@ -61,6 +71,7 @@ fn read(dir: &Path) -> Option<HostState> {
     let bad = match parts.next()? {
         "ok" => None,
         "login" => Some(Bad::Login),
+        "write" => Some(Bad::Write),
         "other" => Some(Bad::Other),
         _ => return None,
     };
@@ -85,6 +96,7 @@ pub(crate) fn trouble(relay_home: &Path, now: u64, running: bool) -> Option<Stri
     let since = now.saturating_sub(s.bad_since?);
     match s.bad? {
         Bad::Login => Some(format!("注意：這台在 ASN 的登入已經失效，收不到新的信。{last}請在這台執行 asn-bridge login，再請主人在已登入的 ASN 核准")),
+        Bad::Write => Some(format!("注意：收到的信寫不進這台的信箱，新的信還留在 ASN 沒有收下。{last}請檢查這台的磁碟空間，和 ASN 資料夾裡 inbox 這個資料夾能不能寫入；修好後會自己補收")),
         Bad::Other if since >= TELL_AFTER_MS => Some(format!("注意：這台已經{}連不上 ASN，新的信可能還沒進來。{last}", span(since))),
         Bad::Other => None,
     }

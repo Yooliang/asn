@@ -63,3 +63,41 @@ async fn _7975_主機收信被拒就記成登入失效() {
     h.await.unwrap();
     assert_eq!(got[1], "login");
 }
+
+#[test]
+fn 收到的信寫不進信箱檔_查信箱時馬上說_寫得進去就不說() {
+    let home = tempfile::tempdir().unwrap();
+    let dir = inbox_dir(home.path());
+    let mut h = HostState::begin(&dir);
+    h.note(&dir, 1_000, &Ok::<usize, String>(0));
+    h.note(&dir, 61_000, &Err::<usize, String>(format!("{}: 1 封", super::WRITE_FAILED)));
+    let t = trouble(home.path(), 61_000, true).unwrap();
+    assert!(t.contains("寫不進這台的信箱") && t.contains("磁碟空間") && t.contains("最後一次收信成功是 1 分鐘前") && !t.contains("連不上"), "{t}");
+    assert_eq!(file(&dir)[1], "write");
+    h.note(&dir, 62_000, &Ok::<usize, String>(1));
+    assert_eq!(trouble(home.path(), 62_000, true), None);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn 主機收到信卻寫不進信箱檔_記成寫不進去() {
+    let d = tempfile::tempdir().unwrap();
+    std::fs::create_dir(d.path().join(super::INBOX_FILE)).unwrap();
+    let fake = Fake::start(|req: &Req, _| match req.action().as_str() {
+        "inbox" => Resp::ok(json!({"messages": [{"id": "aaaaaaaa-0000-0000-0000-000000000001", "from_node": "W", "body": "x"}]})),
+        _ => Resp::ok(json!({"ok": true})),
+    });
+    let (wake, shutdown) = (Arc::new(Notify::new()), Arc::new(Notify::new()));
+    let store = InboxStore::open(d.path()).unwrap();
+    let h = tokio::spawn(run_loop(super::tests::relay(&fake.url()), store, cfg_for(d.path(), "T"), Arc::new(BridgeLog::new(None)), wake, shutdown.clone()));
+    for _ in 0..200 {
+        if d.path().join(HOST_FILE).exists() && file(d.path())[1] == "write" {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    let got = file(d.path());
+    shutdown.notify_one();
+    h.await.unwrap();
+    assert_eq!(got[1], "write");
+    assert!(fake.of("ack").is_empty());
+}

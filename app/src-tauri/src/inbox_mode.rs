@@ -157,16 +157,24 @@ impl MailApi for Relay {
 
 pub async fn pull_once<A: MailApi>(api: &A, store: &mut InboxStore, now_iso: &(dyn Fn() -> String + Sync), log: &(dyn Fn(&str) + Sync)) -> Result<usize, String> {
     let v = api.call("inbox", None).await?;
-    settle(api, store, v.get("messages").and_then(Value::as_array).cloned().unwrap_or_default(), now_iso, log).await
+    let (acked, unwritten) = settle(api, store, v.get("messages").and_then(Value::as_array).cloned().unwrap_or_default(), now_iso, log).await?;
+    if unwritten > 0 {
+        return Err(format!("{WRITE_FAILED}: {unwritten} mail(s) not written"));
+    }
+    Ok(acked)
 }
 
-async fn settle<A: MailApi>(api: &A, store: &mut InboxStore, mails: Vec<Value>, now_iso: &(dyn Fn() -> String + Sync), log: &(dyn Fn(&str) + Sync)) -> Result<usize, String> {
+pub(crate) const WRITE_FAILED: &str = "inbox write failed";
+
+async fn settle<A: MailApi>(api: &A, store: &mut InboxStore, mails: Vec<Value>, now_iso: &(dyn Fn() -> String + Sync), log: &(dyn Fn(&str) + Sync)) -> Result<(usize, usize), String> {
     let mut ack_ids: Vec<String> = vec![];
+    let mut unwritten = 0;
     for m in mails {
         let Some(id) = m.get("id").and_then(Value::as_str).filter(|s| !s.is_empty()).map(String::from) else { continue };
         if !store.has(&id) {
             if let Err(e) = store.append(&id, &record_of(&m, &now_iso())) {
-                log(&format!("inbox write failed id={id}: {e} (not acked; will retry)"));
+                log(&format!("{WRITE_FAILED} id={id}: {e} (not acked; will retry)"));
+                unwritten += 1;
                 continue;
             }
             log(&format!(
@@ -176,12 +184,12 @@ async fn settle<A: MailApi>(api: &A, store: &mut InboxStore, mails: Vec<Value>, 
                 m.get("expects_reply").and_then(Value::as_bool).map(|b| b.to_string()).unwrap_or_else(|| "?".into())
             ));
         }
-        ack_ids.push(id); // 已在檔案裡（含先前 ack 失敗的）才 ack
+        ack_ids.push(id);
     }
     for chunk in ack_ids.chunks(100) {
         api.call("ack", Some(json!({ "ids": chunk }))).await?;
     }
-    Ok(ack_ids.len())
+    Ok((ack_ids.len(), unwritten))
 }
 
 // ---- 名單 ---------------------------------------------------------------------------------------
