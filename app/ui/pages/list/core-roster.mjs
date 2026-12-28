@@ -122,9 +122,9 @@ export async function confirmLocalNotice() {
   await runLocalConfirm(c, { watch: keylessWatch, keyless, show: (kind, text) => pageResult(text, kind) })
 }
 
-const remoteMine = ref({}), remoteErr = reactive({})
-const remoteFlow = createRemoteUpdateFlow({
-  mine: remoteMine, errs: remoteErr, errorText: plainMessage, isHidden: () => !rosterScreen.visible(),
+const remoteMine = ref({}), remoteErr = reactive({}), remoteUnread = ref(false)
+export const remoteFlow = createRemoteUpdateFlow({
+  mine: remoteMine, errs: remoteErr, unread: remoteUnread, errorText: plainMessage, isHidden: () => !rosterScreen.visible(),
   api: { remoteStatus: () => updateApi.remoteStatus(), remoteRequest: node => updateApi.remoteRequest(node) },
 })
 const refreshRemoteUpd = remoteFlow.refresh
