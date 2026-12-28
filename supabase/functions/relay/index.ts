@@ -62,7 +62,7 @@ import { FP_SHOW_ACTIONS, FP_SHOW_SIGNED_ACTIONS, handleFpShowAction } from "../
 import { handleReport, handleReportGet } from "../_shared/report.ts";
 import { DEVICE_PAIR_ACTIONS, DEVICE_PAIR_SIGNABLE_ACTIONS, handleDevicePairAction } from "../_shared/device_pair.ts";
 import { deviceKeyTrusted } from "../_shared/device_trust.ts";
-import { handleTermViewAction, TERM_VIEW_ACTIONS, TERM_VIEW_SIGNED_ACTIONS } from "../_shared/term_view_ctl.ts";
+import { handleTermViewAction, knockViewTargets, TERM_VIEW_ACTIONS, TERM_VIEW_SIGNED_ACTIONS } from "../_shared/term_view_ctl.ts";
 import { handlePushAction, notifyPairPush, notifyPush, PUSH_ACTIONS } from "../_shared/push_ctl.ts";
 import { pushNoticeIfDue } from "../_shared/notice_push.ts";
 import { handleNodeRotate, NODE_ROTATE_ACTION } from "../_shared/node_rotate.ts";
@@ -226,6 +226,7 @@ const webDeps: WebDeps = {
   sha256Hex,
   origins: GATE_ORIGINS,
   dropLinks: (tenant, nodes) => revokeLinks(linkDeps, tenant, nodes),
+  knockViews: (topics) => knockViewTargets(ring, topics),
 };
 
 const liffDeps: LiffDeps = {
@@ -304,6 +305,7 @@ async function handle(req: Request, link: LinkCaller | null): Promise<Response> 
     const w = await handleWebAction({ rpc: async (fn, args) => await db.rpc(fn, args), pin: WEB_PIN }, action ?? "", web, async () => await req.json().catch(() => null));
     if (w) {
       if (w.dropLink) await dropWebLink(web.me.tenant_id, w.dropLink);
+      await knockViewTargets(ring, w.viewTopics ?? []);
       for (const t of w.bellTopics) await ring(t);
       if (w.notice) await announceWebLogin({ ring, push: { rpc: async (fn, args) => await db.rpc(fn, args), fcm }, background: signal.background }, { me: web.me, notice: w.notice });
       return json(w.status, w.body);
@@ -867,6 +869,7 @@ async function handle(req: Request, link: LinkCaller | null): Promise<Response> 
   if (action && DEVICE_WEB_ACTIONS.has(action) && req.method === "POST") {
     const r = await handleDeviceWebAction({ rpc, verifyJwt: accountDeps.verifyJwt, pin: WEB_PIN }, me, action, req.headers.get(SIGN_HEADER), await req.json().catch(() => null));
     if (r.dropLink) await dropWebLink(me.tenant_id, r.dropLink);
+    await knockViewTargets(ring, r.viewTopics ?? []);
     for (const t of r.bellTopics) await ring(t);
     return json(r.status, r.body);
   }

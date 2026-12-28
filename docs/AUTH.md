@@ -227,6 +227,9 @@ auth.users（人）  1 ──< N  relay.nodes（設備／代理）   以 nodes.o
   - 登出全部：`web_logout_all`、`device_web_logout_all`。
   - 失效時網頁節點一併撤銷，常駐層開著時也關掉它的連線（見 [BACKEND.md](BACKEND.md) 的「常駐層：推下行與撤銷連線」）。取代、閒置、單一登出各留一筆 `account_events`（`web_logout`，detail 記原因 replaced／idle／max_age／one、筆數與節點）；登出全部照舊記 `web_logout_all`，只記筆數。
   - 失效（上面每一種）或被鎖住（`web_lock`、有 PIN 時閒置、改 PIN 或設備頁設 PIN 鎖住其他網頁）時，這個網頁進行中的看畫面與打字一起結束（`relay.term_views` 結束原因 `web_ended`，照現有規則清掉一次性欄位），網頁金鑰刪掉；解鎖後網頁要再交一次。登出走 `relay.web_end_sessions`、登出全部走 `asn_relay_web_logout_all`、鎖住走 `relay.web_lock_sessions`，三處都叫同一個內部函式 `relay.web_end_views`，不寫三份（#8538）。`web_ended` 只由後台寫，被看的電腦回報結束（`term_view_stop`）不收。
+  - 帳號停用（`relay.tenants` 狀態從 `active` 改成別的）時，這個帳號每個網頁進行中的看畫面與打字也一起結束、網頁金鑰刪掉，走 `relay.tenants` 上的觸發器叫同一個 `relay.web_end_views`；不替帳號登出，帳號恢復後重新登入、再交一次公鑰就好（#8649）。
+  - 網頁發起看畫面（`term_view_start` 由網頁節點發起）先拿跟交公鑰、登出、鎖住同一把帳號鎖，在鎖裡確認這筆網頁登入沒登出、節點還在、帳號沒停用、沒鎖住，不成立回 `forbidden`（#8649）。
+  - 因為登入失效或鎖住而結束觀看時，回傳多帶 `view_topics`（被看那幾台電腦的門鈴代號，只算這一次結束的），Edge 經 `_shared/term_view_ctl.ts` 的 `knockViewTargets` 從常駐連線送看畫面的指令（`view_req`，跟發起時同一個出口）敲那幾台；連線不在時照舊靠被看的電腦定時查。帳號停用不敲：停用的帳號本來就不經常駐連線收東西，被看的電腦照現有的定時檢查收掉（#8649）。
 - 網頁的設備金鑰（#8538）：網頁看畫面與遠端打字不用代碼、不經手機允許（擁有者 2026-12-28 定）。網頁交出這次登入的簽章公鑰（`web_key_publish`，本文 `{ sign_pub }`，格式同設備金鑰），後台記在這個網頁節點底下（`relay.device_keys`，平台 `web`，`signed_by` 是本人，網頁登入本來就算本人簽章）。記在哪個節點、哪一筆登入只看閘道驗過的這筆網頁登入，不看本文；一次登入一把，同一筆登入再交就取代，不發換金鑰通知；鎖著的網頁交不了。只走 HTTPS，不走常駐連線。
   - 被看的電腦撈請求（`term_view_pending`）時，網頁來的那筆帶平台 `web`、瀏覽器名稱（`from_name`，就是網頁節點名）與這把公鑰，`from_signed` 照設備金鑰的擔保判斷（`_shared/device_trust.ts`）；網頁沒交公鑰的請求撈不到。
   - 舊版電腦：被看的電腦最近一次在線回報（`relay.asn_presence`，雲端代理那種不算）的版本比 0.4.24（第一個會認網頁來源的電腦版本）舊、或還沒回報過，網頁發起回 409 `unsupported`，撈請求也不交網頁來的那筆，免得舊版把網頁記成認得的設備。電腦更新、回報新版本後再按一次就好。電腦與手機看畫面不看版本。
