@@ -21,6 +21,7 @@ import { normalizeSize, sideAutoFolded, switchMode, toggleCollapsed } from '../.
 import { narrowShell } from '../../lib/roster/narrow-shell.mjs'
 import { friendId } from '../../lib/partner-id.mjs'
 import { opShare } from '../../lib/partner/op-share.mjs'
+import { rosterLook } from '../../lib/partner/roster-look.mjs'
 import { createViewedOpener, viewedBarShown } from '../../lib/term/term-viewed.mjs'
 import { trailingThrottle } from '../../lib/chat/session.mjs'
 import { closeChatTab, openChatTab, orderTabs } from '../../lib/roster/ctabs.mjs'
@@ -53,6 +54,8 @@ import { isCallActive } from '../../lib/call/call-session.mjs'
 import { deviceFieldsToSave } from '../../lib/device/device-order.mjs'
 import { dimsToSave } from '../../lib/roster/dims.mjs'
 import { keepsVoiceCfg, normalizeCfg, shouldAutoSpeak } from '../../lib/voice/voice-prefs.mjs'
+import { createNotifySync, onOtherTabPrefs } from '../../lib/web/web-prefs.mjs'
+import { browserPage } from '../../shells/web-page.mjs'
 import { computed, reactive, ref, watch } from './boot.mjs'
 import {
   SOUNDS, wakeSounds, autoAddClaude, autoCheck, browserNotify, chatPins, chatPinsOwner, closeTo, devPrefs, frame, info, listPace, me, meStore, notifyPrefs, projectOrder, projects, projectsOwner,
@@ -101,6 +104,8 @@ if (isWeb) {
 startCallPoll({ anyCall: () => callBeats.anyCall(), pull: why => core.pull(why) })
 export const voiceCfg = reactive(normalizeCfg(keepsVoiceCfg(caps) ? await voiceApi.cfgGet().catch(() => null) : null))
 if (isWeb) onEachGesture(document, () => { wakeSounds(); if (voiceCfg.tts_auto) void primeAudio() })
+export const notifySync = isWeb ? createNotifySync({ store: meStore, prefs: notifyPrefs }) : null
+if (isWeb) browserPage().onStorage(onOtherTabPrefs({ notifySync, browserNotify, skin, voiceCfg, loadVoice: voiceApi.cfgGet }))
 core.on('notify', n => {
   const plan = notifyPlan(n, { caps, notifyPrefs: notifyPrefs.value, status: me.status, browserOn: browserNotify.isOn(), tabHidden: pageAway(document) })
   if (plan.sound) SOUNDS[plan.sound]?.()
@@ -354,6 +359,7 @@ const leftFiles = createLeftWatch({
   say: (id, names) => sendAttachTo(id, { name: names, lost: LEFT_CLOSED_TEXT }, ''),
 })
 opShare.onTell = () => sync()
+rosterLook.read = async () => { await core.refreshRoster(); return core.snapshot() }
 core.hub.on('asn:cmd', async c => {
   if (c.op === 'hello') { leftFiles.reopened(c.id); sync(); emit('asn:avatars', avatars.value); core.trimOlder(c.id); pushLog(c.id); core.markRead(c.id) }
   else if (c.op === 'read') { readNow(c.id); if (!isRoomChat(c.id)) void core.syncHistory(c.id) }
