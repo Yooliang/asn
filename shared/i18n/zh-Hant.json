@@ -78,6 +78,7 @@
   "partner.launch_devices_missing": "這台設備尚未回報啟動設定",
   "partner.launch_devices_none": "還沒有電腦。先在電腦安裝 ASN，用同一個帳號登入，它就會出現在這裡。",
   "photo.downloading": "下載中…",
+  "photo.heic_unreadable": "這張是 HEIC 照片，這台讀不了。請先轉成 JPG 或 PNG 再傳，或改用 Mac、Safari 傳。",
   "push.off_waiting": "還沒關成功，現在可能還會跳通知。連上網路後會自己補關。",
   "settings.security_allow_switch_note_phone": "開了之後，這支手機或別台設備可以替你的電腦切換 Claude 帳號。",
   "settings.security_allow_switch_phone": "允許別台設備替你的電腦切換帳號",

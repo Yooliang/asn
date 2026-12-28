@@ -79,6 +79,7 @@ export const CATALOG = {
   "partner.launch_devices_missing": { "zh-Hant": "這台設備尚未回報啟動設定", "en": "This device hasn't reported its launch settings yet." },
   "partner.launch_devices_none": { "zh-Hant": "還沒有電腦。先在電腦安裝 ASN，用同一個帳號登入，它就會出現在這裡。", "en": "No computers yet. Install ASN on a computer and sign in with the same account, and it will show up here." },
   "photo.downloading": { "zh-Hant": "下載中…", "en": "Downloading…" },
+  "photo.heic_unreadable": { "zh-Hant": "這張是 HEIC 照片，這台讀不了。請先轉成 JPG 或 PNG 再傳，或改用 Mac、Safari 傳。", "en": "This is a HEIC photo, and this device can't read it. Convert it to JPG or PNG first, or send it from a Mac or Safari." },
   "push.off_waiting": { "zh-Hant": "還沒關成功，現在可能還會跳通知。連上網路後會自己補關。", "en": "Not turned off yet, so notifications may still appear. It will finish on its own once you are back online." },
   "settings.security_allow_switch_note_phone": { "zh-Hant": "開了之後，這支手機或別台設備可以替你的電腦切換 Claude 帳號。", "en": "When this is on, this phone or your other devices can switch the Claude account on your computers." },
   "settings.security_allow_switch_phone": { "zh-Hant": "允許別台設備替你的電腦切換帳號", "en": "Let other devices switch accounts on your computers" },

@@ -79,6 +79,7 @@
   "partner.launch_devices_missing": "This device hasn't reported its launch settings yet.",
   "partner.launch_devices_none": "No computers yet. Install ASN on a computer and sign in with the same account, and it will show up here.",
   "photo.downloading": "Downloading…",
+  "photo.heic_unreadable": "This is a HEIC photo, and this device can't read it. Convert it to JPG or PNG first, or send it from a Mac or Safari.",
   "push.off_waiting": "Not turned off yet, so notifications may still appear. It will finish on its own once you are back online.",
   "settings.security_allow_switch_note_phone": "When this is on, this phone or your other devices can switch the Claude account on your computers.",
   "settings.security_allow_switch_phone": "Let other devices switch accounts on your computers",

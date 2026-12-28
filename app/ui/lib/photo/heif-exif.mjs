@@ -1,5 +1,6 @@
 const MAX_BOXES = 4096
 const BRANDS = new Set(['heic', 'heix', 'heim', 'heis', 'hevc', 'hevx', 'mif1', 'msf1', 'avif', 'avis'])
+const HEIC_BRANDS = new Set(['heic', 'heix', 'heim', 'heis', 'hevc', 'hevx', 'mif1', 'msf1'])
 
 const four = (b, at) => String.fromCharCode(b[at], b[at + 1], b[at + 2], b[at + 3])
 
@@ -70,14 +71,21 @@ function locate(b, iloc, want) {
   return null
 }
 
-export function heifTiff(b) {
+function brandsOf(b) {
   if (!(b instanceof Uint8Array) || b.length < 16 || four(b, 4) !== 'ftyp') return null
-  const top = boxes(b, 0, b.length)
-  const ftyp = top[0]
+  const ftyp = boxes(b, 0, b.length)[0]
   if (!ftyp || ftyp.type !== 'ftyp') return null
   const brands = [four(b, ftyp.data)]
   for (let i = ftyp.data + 8; i + 4 <= ftyp.end; i += 4) brands.push(four(b, i))
-  if (!brands.some(x => BRANDS.has(x))) return null
+  return brands
+}
+
+export const isHeicBytes = b => (brandsOf(b) ?? []).some(x => HEIC_BRANDS.has(x))
+
+export function heifTiff(b) {
+  const brands = brandsOf(b)
+  if (!brands || !brands.some(x => BRANDS.has(x))) return null
+  const top = boxes(b, 0, b.length)
   const meta = top.find(x => x.type === 'meta')
   if (!meta) return null
   const inner = boxes(b, meta.data + 4, meta.end)
