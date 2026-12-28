@@ -19,7 +19,7 @@ pub(crate) struct Ledger {
 
 pub(crate) struct Writer {
     pub(crate) ledger: Ledger,
-    _lock: File,
+    _lock: file_lock::Held,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -39,7 +39,7 @@ pub(crate) struct Span {
 pub(crate) struct Room {
     ledger: Ledger,
     pub(crate) id: String,
-    _lock: File,
+    _lock: file_lock::Held,
     pub(crate) kind: Value,
     pub(crate) end: i64,
     pub(crate) cleared_to: i64,
@@ -109,7 +109,7 @@ impl Ledger {
         Ok(file_names(&self.archive_dir(id))?.iter().filter_map(|n| n.strip_suffix(ROWS)).filter(is_day).map(String::from).collect())
     }
 
-    pub(crate) fn hold(&self, id: &str) -> Answer<File> {
+    pub(crate) fn hold(&self, id: &str) -> Answer<file_lock::Held> {
         file_lock::exclusive(&self.file(id, "lock")).map_err(|e| lock_failed(id, e))
     }
 
@@ -246,7 +246,7 @@ fn good_seat(seat: &Value) -> bool {
 }
 
 impl Room {
-    fn load(ledger: &Ledger, id: &str, lock: File, access: Access) -> Answer<Room> {
+    fn load(ledger: &Ledger, id: &str, lock: file_lock::Held, access: Access) -> Answer<Room> {
         let raw = read_text(&ledger.state_file(id)).map_err(|e| failed(&format!("cannot read the state of {id}"), e))?;
         let saved = match &raw {
             Some(raw) => read_saved(raw, id)?,
