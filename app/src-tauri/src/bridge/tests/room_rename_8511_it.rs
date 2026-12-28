@@ -131,3 +131,48 @@ async fn 後台還寫著舊名字_點名照樣交給改名後的它() {
     h.core.pull("test", T0 + 61_000).await;
     assert_eq!((handed(&h, 2), handed(&h, 3)), (1, 1));
 }
+
+#[tokio::test]
+async fn 開著的時候改名_那一則還在轉交就重開_補交一次() {
+    let mut h = asked(false).await;
+    rename(&mut h, T0 + 1_000).await;
+    show(&h, NEW, &[2]);
+    h.core.pull("test", T0 + 2_000).await;
+    assert_eq!(handed(&h, 2), 1);
+    reboot(&mut h, T0 + 10_000).await;
+    for i in 1..4 {
+        h.core.pull("test", T0 + 10_000 + i).await;
+    }
+    assert_eq!(handed(&h, 2), 2);
+}
+
+#[tokio::test]
+async fn 改名的同時換了夥伴編號_同一則不再交() {
+    const MERGED: &str = "p_ffeeddccbbaa99887766";
+    let mut h = asked(true).await;
+    h.fr.st.lock().unwrap().partner_resp = Some(json!({"ok": true, "partners": []}));
+    reboot(&mut h, T0 + 30_000).await;
+    h.core.pull("test", T0 + 31_000).await;
+    let was = h.core.roster[0].partner_id.clone().unwrap().to_string();
+    h.fr.st.lock().unwrap().partner_resp = Some(json!({"ok": true, "partners": [{"name": NEW, "partner_id": MERGED, "replaced": was}]}));
+    rename(&mut h, T0 + 60_000).await;
+    assert_eq!(h.core.roster[0].partner_id.as_ref().unwrap().to_string(), MERGED);
+    show(&h, NEW, &[2, 3]);
+    h.core.pull("test", T0 + 61_000).await;
+    assert_eq!((handed(&h, 2), handed(&h, 3)), (1, 1));
+}
+
+#[tokio::test]
+async fn 升級那一次關著時改了名_名單還沒讀到就先拉信_同一則不再交() {
+    let mut h = asked(true).await;
+    h.core.flush();
+    std::fs::remove_file(h.work.path().join("rooms-seats.json")).unwrap();
+    put_session(h.sessions.path(), 5000, NEW, "idle", 200);
+    h.core = new_core(&h.fr, h.work.path(), h.sessions.path(), h.sink.clone(), T0 + 10_000);
+    show(&h, NEW, &[2, 3]);
+    h.core.pull("test", T0 + 10_001).await;
+    assert!(!h.core.roster_ok);
+    h.core.refresh_roster(T0 + 11_000).await;
+    h.core.pull("test", T0 + 11_001).await;
+    assert_eq!((handed(&h, 2), handed(&h, 3)), (1, 1));
+}
