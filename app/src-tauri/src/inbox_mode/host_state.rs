@@ -1,4 +1,6 @@
-use super::inbox_dir;
+use super::{inbox_dir, INBOX_FILE};
+use std::fs::File;
+use std::io::Write;
 use std::path::Path;
 
 pub(crate) const HOST_FILE: &str = "host-state";
@@ -87,16 +89,52 @@ fn span(ms: u64) -> String {
     }
 }
 
+fn open_check(path: &Path) -> std::io::Result<File> {
+    let mut opts = std::fs::OpenOptions::new();
+    opts.create(true).truncate(true).write(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.mode(0o600);
+    }
+    opts.open(path)
+}
+
+pub(crate) fn writable(dir: &Path, open: &dyn Fn(&Path) -> std::io::Result<File>) -> std::io::Result<()> {
+    let inbox = dir.join(INBOX_FILE);
+    if inbox.symlink_metadata().is_ok() {
+        std::fs::OpenOptions::new().append(true).open(&inbox)?;
+    }
+    let check = dir.join(format!(".write-check.{}.tmp", std::process::id()));
+    let res = open(&check).and_then(|mut f| {
+        f.write_all(&[0u8; 4096])?;
+        f.sync_all()
+    });
+    let _ = std::fs::remove_file(&check);
+    res
+}
+
 pub(crate) fn trouble(relay_home: &Path, now: u64, running: bool) -> Option<String> {
-    let s = read(&inbox_dir(relay_home))?;
-    let last = s.ok_at.map(|t| format!("最後一次收信成功是{}前。", span(now.saturating_sub(t)))).unwrap_or_default();
+    trouble_with(relay_home, now, running, &open_check)
+}
+
+pub(crate) fn trouble_with(relay_home: &Path, now: u64, running: bool, open: &dyn Fn(&Path) -> std::io::Result<File>) -> Option<String> {
+    let dir = inbox_dir(relay_home);
+    let s = read(&dir);
+    let last = s.as_ref().and_then(|s| s.ok_at).map(|t| format!("最後一次收信成功是{}前。", span(now.saturating_sub(t)))).unwrap_or_default();
+    let cant_write = || format!("注意：收到的信寫不進這台的信箱，新的信還留在 ASN 沒有收下。{last}請檢查這台的磁碟空間，和 ASN 資料夾裡 inbox 這個資料夾能不能寫入；修好後會自己補收");
     if !running {
+        s?;
         return Some(format!("注意：這台收信的程式沒有在跑，新的信不會進來。{last}請把它開起來：asn-bridge run --inbox"));
     }
+    if dir.is_dir() && writable(&dir, open).is_err() {
+        return Some(cant_write());
+    }
+    let s = s?;
     let since = now.saturating_sub(s.bad_since?);
     match s.bad? {
         Bad::Login => Some(format!("注意：這台在 ASN 的登入已經失效，收不到新的信。{last}請在這台執行 asn-bridge login，再請主人在已登入的 ASN 核准")),
-        Bad::Write => Some(format!("注意：收到的信寫不進這台的信箱，新的信還留在 ASN 沒有收下。{last}請檢查這台的磁碟空間，和 ASN 資料夾裡 inbox 這個資料夾能不能寫入；修好後會自己補收")),
+        Bad::Write => Some(cant_write()),
         Bad::Other if since >= TELL_AFTER_MS => Some(format!("注意：這台已經{}連不上 ASN，新的信可能還沒進來。{last}", span(since))),
         Bad::Other => None,
     }
