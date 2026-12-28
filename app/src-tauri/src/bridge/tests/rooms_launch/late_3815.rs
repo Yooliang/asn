@@ -51,6 +51,10 @@ async fn lharness(wired: bool) -> LH {
     LH { h, env, l, rx, proj, hooked }
 }
 
+pub(super) async fn settled(h: &H) {
+    wait_until(|| results(h).last().is_some_and(|r| r["status"] != "unconfirmed" || r["detail"].as_str().unwrap_or("").starts_with("已停止等待"))).await;
+}
+
 async fn launch(p: &mut LH, title: &str, extra: Value) {
     let cwd = p.proj.path().to_path_buf();
     p.h.fr.st.lock().unwrap().launches.push(lreq(1, title, &cwd, extra));
