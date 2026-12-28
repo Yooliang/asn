@@ -209,6 +209,15 @@ class PullTest(unittest.TestCase):
         self.ready = True
         self.assertEqual([(True, 1), (True, 0)], [asked(at) for at in (11300, 12000)])
 
+    def test_words_for_a_mail_kept_in_the_ledger_are_asked_too(self):
+        def backend(action, query):
+            return 200, {"messages": []} if action == "inbox" else {"rooms": []} if action == "room_list" else {"ok": True}
+
+        with mock.patch.object(poll.ledger_mail, "ledger_at", return_value=object()), \
+                mock.patch.object(poll.ledger_mail, "letters_of", return_value=[({**MAIL, "tips": {**GIVEN, "v": 2}}, {})]):
+            _, calls = self.poll(backend)
+        self.assertEqual(1, sum("tip_texts=2" in query for _, query in calls))
+
     def test_older_backend_is_not_asked_for_words(self):
         def backend(action, query):
             return 200, {"messages": [MAIL]} if action == "inbox" else {"rooms": []} if action == "room_list" else {"ok": True}
