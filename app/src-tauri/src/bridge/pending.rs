@@ -91,7 +91,7 @@ pub fn to_record(p: &Pending) -> Value {
 }
 
 pub fn snapshot(pending: &[Pending], last: &HashMap<PartnerId, LastReq>) -> Value {
-    let items: Vec<Value> = pending.iter().filter(|p| matches!(p.state, State::Waiting | State::Notified | State::Held)).map(to_record).collect();
+    let items: Vec<Value> = pending.iter().filter(|p| matches!(p.state, State::Waiting | State::Notified | State::Held) || (p.state == State::Forwarding && p.room.is_some())).map(to_record).collect();
     let mut lr = Map::new();
     for (k, v) in last {
         lr.insert(k.to_string(), json!({ "from_node": v.from_node, "from_agent": v.from_agent, "mail_id": v.mail_id, "t": v.t }));
@@ -111,6 +111,7 @@ fn from_record(r: &Value) -> Option<Pending> {
         "waiting" => State::Waiting,
         "notified" => State::Notified,
         "held" => State::Held,
+        "forwarding" if r["room"].is_object() => State::Forwarding,
         _ => return None,
     };
     let (t0, t) = (num(r.get("t0")?)?, num(r.get("t")?)?);
@@ -177,7 +178,7 @@ pub fn load_state(file: &Path, now: u64, keep_ms: u64) -> Loaded {
     out.held_auth = data.get("heldAuth").and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_str).map(String::from).take(500).collect()).unwrap_or_default();
     for r in data.get("pending").and_then(Value::as_array).map(Vec::as_slice).unwrap_or(&[]) {
         match from_record(r) {
-            Some(p) if now.saturating_sub(if p.state == State::Notified { p.notified_at.unwrap_or(0) } else { p.t0 }) <= if p.redo.is_some() { keep_ms.max(REDO_KEEP_MS) } else { keep_ms } => out.pending.push(p),
+            Some(p) if now.saturating_sub(if p.state == State::Notified { p.notified_at.unwrap_or(0) } else { p.t0 }) <= if p.redo.is_some() || p.state == State::Forwarding { keep_ms.max(REDO_KEEP_MS) } else { keep_ms } => out.pending.push(p),
             _ => out.dropped += 1,
         }
     }
