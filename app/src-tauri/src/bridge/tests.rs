@@ -218,7 +218,7 @@ fn route(st: &Arc<Mutex<FState>>, head: &str, body: Value) -> (u16, Value, Strin
             s.bridge_notices.push(body);
             (200, json!({"ok": true, "notify": "sent"}))
         }
-        "partner_op_pending" if s.op_pending.is_some() => { s.op_pending = s.op_pending.map(|n| n + 1); (200, json!({"ops": []})) } "room_list" if s.room_list_down => { s.room_lists += 1; (503, json!({"error": "boom"})) } "room_list" if q.get("brief").is_some_and(|v| v == "1") => { s.room_lists += 1;
+        "partner_op_pending" if s.op_pending.is_some() => { s.op_pending = s.op_pending.map(|n| n + usize::from(body["again"] == true)); (200, json!({"ops": []})) } "room_list" if s.room_list_down => { s.room_lists += 1; (503, json!({"error": "boom"})) } "room_list" if q.get("brief").is_some_and(|v| v == "1") => { s.room_lists += 1;
             let rooms: Vec<Value> = s.rooms.iter().map(|r| json!({"id": r["id"], "name": r["name"], "last_seq": r["last_seq"], "created_at": r["created_at"], "mine": r["mine"]})).collect();
             (200, json!({"rooms": rooms}))
         }
@@ -246,7 +246,7 @@ fn route(st: &Arc<Mutex<FState>>, head: &str, body: Value) -> (u16, Value, Strin
             if s.room_post_status == 0 || s.room_post_status == 200 { (200, json!({"seq": 99})) } else { (s.room_post_status, json!({"error": "rate"})) }
         }
         "launch_pending" => {
-            s.launch_pending_calls += 1; (200, json!({"launches": std::mem::take(&mut s.launches), "cancels": std::mem::take(&mut s.launch_cancels)}))
+            s.launch_pending_calls += usize::from(body["again"] == true); (200, json!({"launches": std::mem::take(&mut s.launches), "cancels": std::mem::take(&mut s.launch_cancels)}))
         }
         "launch_cancel_result" => { s.launch_cancel_results.push(body.clone()); (200, json!({"ok": true})) }
         "launch_result" => {

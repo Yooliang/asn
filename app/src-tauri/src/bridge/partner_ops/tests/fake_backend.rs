@@ -53,7 +53,7 @@ fn start_srv(st: Arc<Mutex<Srv>>) -> String {
             let mut s = st.lock().unwrap();
             let (code, out) = match action.as_str() {
                 "partner_op_pending" => {
-                    s.pending_calls += 1;
+                    s.pending_calls += usize::from(body["again"] == true);
                     if s.unsupported {
                         (404, json!({ "error": "unknown_action" }))
                     } else {

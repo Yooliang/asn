@@ -566,6 +566,7 @@ pub(crate) struct CommandJob {
 pub(crate) struct PartnerOps {
     relay: Arc<Relay>,
     results: Arc<super::result_outbox::ResultOutbox>,
+    handed: crate::handed::Handed,
     log: Arc<BridgeLog>,
     corr: CorrLog,
     handoff_dir: PathBuf,
