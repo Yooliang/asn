@@ -48,9 +48,9 @@ test('#8556 不是 HEIC 的壞圖、AVIF 檔頭：維持原本的一般訊息', 
       e => e.message === '讀不了這個圖片檔，請換一張。',
     )
     const avif = new Uint8Array(32)
-    avif.set([0, 0, 0, 24], 0)
+    avif.set([0, 0, 0, 32], 0)
     avif.set([...'ftypavif'].map(c => c.charCodeAt(0)), 4)
-    avif.set([...'avifavis'].map(c => c.charCodeAt(0)), 16)
+    avif.set([...'avifmif1miafMA1B'].map(c => c.charCodeAt(0)), 16)
     assert.equal(isHeicBytes(avif), false)
     await assert.rejects(
       () => imageFromBlob(new Blob([avif], { type: 'image/avif' }), 'a.avif'),

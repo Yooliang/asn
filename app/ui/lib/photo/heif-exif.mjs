@@ -1,6 +1,6 @@
 const MAX_BOXES = 4096
 const BRANDS = new Set(['heic', 'heix', 'heim', 'heis', 'hevc', 'hevx', 'mif1', 'msf1', 'avif', 'avis'])
-const HEIC_BRANDS = new Set(['heic', 'heix', 'heim', 'heis', 'hevc', 'hevx', 'mif1', 'msf1'])
+const HEIC_BRANDS = new Set(['heic', 'heix', 'heim', 'heis', 'hevc', 'hevx'])
 
 const four = (b, at) => String.fromCharCode(b[at], b[at + 1], b[at + 2], b[at + 3])
 
@@ -80,7 +80,7 @@ function brandsOf(b) {
   return brands
 }
 
-export const isHeicBytes = b => (brandsOf(b) ?? []).some(x => HEIC_BRANDS.has(x))
+export const isHeicBytes = b => { const brands = brandsOf(b) ?? []; return !brands.some(x => x === 'avif' || x === 'avis') && brands.some(x => HEIC_BRANDS.has(x)) }
 
 export function heifTiff(b) {
   const brands = brandsOf(b)
