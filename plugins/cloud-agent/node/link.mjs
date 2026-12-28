@@ -17,7 +17,7 @@ function readCursor(log) {
 
 function mailsOf(frame) {
   const list = frame.a === 'inbox' && frame.fmt === MAIL_FORMAT ? frame.b?.messages : null
-  return Array.isArray(list) && list.length && list.every(m => typeof m?.id === 'string' && typeof m.body === 'string') ? list : null
+  return Array.isArray(list) && list.length && list.every(m => typeof m?.id === 'string' && typeof m.body === 'string' && !m.room) ? list : null
 }
 
 export function startLink({ storeMail, pull, log, version }) {
