@@ -10,15 +10,10 @@ import { sinceMs } from '../core/paced-query.mjs'
 export const BELL_ASKS = 3
 const LOCAL_ROW_MS = 60_000
 
-/**
- * friends：名單；viewing：正在看的那一位（它的內容詢問狀態自己在拿，沒有回 null）
- * local：{ offer(partnerId) }；remote：{ permReqList() }；mark(對話鍵, 'danger'|'normal')：記下顏色
- * 呼叫端定時叫 tick()、收到沒帶種類的門鈴叫 bell()
- */
-export function createDeskHands({ friends, viewing, selfNode, signedIn, screen, local, remote, mark, now = Date.now }) {
-  let batch = new Set()   // 名單上停著等人選的別台夥伴
-  let owed = false        // 多了人、還沒問
-  let rung = false        // 有門鈴還沒處理
+export function createDeskHands({ friends, viewing, selfNode, signedIn, screen, local, remote, mark, asked = () => {}, now = Date.now }) {
+  let batch = new Set()
+  let owed = false
+  let rung = false
   let bellAsks = 0
   let askedAt = -Infinity
   let busy = false
@@ -34,8 +29,9 @@ export function createDeskHands({ friends, viewing, selfNode, signedIn, screen, 
 
   function learn(f, raw) {
     const req = askFor(normalizeList(raw, () => '', now()), f)
-    // 問的期間那位可能已經選完：不在等的不記，免得下一個框一開始就沿用
-    if (req && waiting().some(x => x.id === f.id)) mark(f.id, waitTone(f, [req]))
+    if (!req || !waiting().some(x => x.id === f.id)) return
+    mark(f.id, waitTone(f, [req]))
+    asked(f.id, req.id)
   }
 
   async function readOwn(rows) {

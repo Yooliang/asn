@@ -12,36 +12,36 @@ import {
   AUTOCLOSE_MS as PQ_AUTOCLOSE_MS, optionsView as pqOptionsView, riskView as pqRiskView,
   truncNote as pqTruncNote
 } from './perm-ask.mjs'
-import { QUIET_MS as PQ_QUIET_MS, askFor as pqAskFor, barFor as pqBarFor, recordText as pqRecord, waitsYou } from './ask-box.mjs'
+import { askFor as pqAskFor, barFor as pqBarFor, recordText as pqRecord, waitsYou } from './ask-box.mjs'
 import { LOGIN_CODE_TEXT, pasteErrorText, loginResultOf, replyArgs } from './login-code-ask.mjs'
 import { createHold } from './hold-press.mjs'
+import { createAskQuiet } from './ask-quiet.mjs'
 import { vibratePhone } from '../mobile/mobile.mjs'
 
-export function createAskSession({ api, chat: pqChat, friends, deviceName: pqDeviceName, signedIn, screen, blocked = () => false, say, openPage = async () => LOGIN_CODE_TEXT.openFail }) {
+export function createAskSession({ api, chat: pqChat, friends, deviceName: pqDeviceName, signedIn, screen, blocked = () => false, say, openPage = async () => LOGIN_CODE_TEXT.openFail, quiet = createAskQuiet() }) {
   const { reactive, ref, computed, watch } = globalThis.Vue
   const pq = reactive({ cur: null, armed: false, busy: false, error: '', waiting: false, result: null, friendId: '', choice: 0 })
   const pqDismissed = new Set()
-  const pqQuietId = ref('')
-  let pqArmTimer = 0, pqResultTimer = 0, pqWatchTimer = 0, pqAutoTimer = 0, pqQuietTimer = 0, pqBarTimer = 0
+  let pqAnswers = 0
+  let pqArmTimer = 0, pqResultTimer = 0, pqWatchTimer = 0, pqAutoTimer = 0, pqBarTimer = 0
   const pqWatchStop = () => { clearInterval(pqWatchTimer); pqWatchTimer = 0 }
   const pqClose = () => { pqWatchStop(); clearTimeout(pqAutoTimer); clearTimeout(pqArmTimer); clearInterval(pqResultTimer); Object.assign(pq, { cur: null, armed: false, busy: false, error: '', waiting: false, result: null, friendId: '', choice: 0 }) }
-  const permHeld = computed(() => isHeldOptions(pq.cur?.options))   // 外來訊息確認框：請求不帶種類，靠兩顆按鈕的字認
-  const pqWaiting = ref([])   // 後台目前在等回答、本人還沒按的請求
-  // 過期的在本機也拿掉：查不到清單時（登入掉了、沒網路）不能一直掛著說它還在等
+  const permHeld = computed(() => isHeldOptions(pq.cur?.options))
+  const pqWaiting = ref([])
   const pqNote = list => { pqWaiting.value = list.filter(r => !pqDismissed.has(r.id) && r.until > Date.now()) }
-  // 正在送出／等結果的那一筆不列（按完馬上退出去，上面不該又說它在等）
   const pqBar = computed(() => pqBarFor(pqWaiting.value.filter(r => !(pq.busy && r.id === pq.cur?.id)), friends(), pqChat()?.id ?? ''))
-  // 查一次清單：正在看的那位有請求就接在那則對話裡，其他的由 pqBar 出一條
   async function checkPermReqs() {
     if (!signedIn() || !screen.visible()) return
+    const asked = pqAnswers
     let list
-    try { list = pqList(await api.permReqList(), pqDeviceName) } catch { return /* 出口已留警告記錄，下一輪再查 */ }
+    try { list = pqList(await api.permReqList(), pqDeviceName) } catch { return }
+    if (asked !== pqAnswers) return checkPermReqs()
     pqNote(list)
     const here = pqChat(), mine = here ? pqAskFor(list, here) : null
-    // 正在送出／等結果時不換；密碼框蓋著畫面時先不放（解除延遲啟用的時間要在看得到的時候算）
     if (!mine || mine.id === pq.cur?.id || pq.busy || pq.waiting || blocked()) return
     pqClose()
     Object.assign(pq, { cur: mine, friendId: here.id })
+    quiet.asked(here.id, mine.id)
     pqArmTimer = setTimeout(() => { pq.armed = true }, PQ_ARM_MS)
     pqWatchStart()
   }
@@ -55,11 +55,13 @@ export function createAskSession({ api, chat: pqChat, friends, deviceName: pqDev
   async function pqWatchTick() {
     const cur = pq.cur
     if (!cur || pq.busy || pq.waiting || pq.result || !screen.visible()) return
+    const asked = pqAnswers
     let raw
     try { raw = await api.permReqList() } catch { return }
+    if (asked !== pqAnswers) return
     pqNote(pqList(raw, pqDeviceName))
     const out = pqWatchOutcome(pqStill(raw, cur.id), pqExpired(raw, cur))
-    if (out && pq.cur === cur && !pq.busy && !pq.waiting && !pq.result) { pqWatchStop(); pq.result = out; pqAutoArm() }
+    if (out && pq.cur === cur && !pq.busy && !pq.waiting && !pq.result) { pqWatchStop(); pqAnswers += 1; pq.result = out; pqAutoArm() }
   }
   function pqAutoArm() {
     clearTimeout(pqAutoTimer); pqAutoTimer = 0
@@ -67,12 +69,9 @@ export function createAskSession({ api, chat: pqChat, friends, deviceName: pqDev
     if (!cur || !pq.result?.auto || !screen.visible()) return
     pqAutoTimer = setTimeout(() => { pqAutoTimer = 0; if (pq.cur === cur && pq.result?.auto) pqBoxEnd(pq.result.ok) }, PQ_AUTOCLOSE_MS)
   }
-  function pqBoxEnd(quiet) {
-    if (quiet) {
-      clearTimeout(pqQuietTimer)
-      pqQuietId.value = pq.friendId
-      pqQuietTimer = setTimeout(() => { pqQuietId.value = '' }, PQ_QUIET_MS)
-    } else if (pqQuietId.value === pq.friendId) pqQuietId.value = ''
+  function pqBoxEnd(ok) {
+    if (ok) quiet.start(pq.friendId, pq.cur?.id)
+    else quiet.end(pq.friendId)
     pqClose()
     void checkPermReqs()
   }
@@ -99,7 +98,7 @@ export function createAskSession({ api, chat: pqChat, friends, deviceName: pqDev
     const args = pqDecideArgs(cur, n)
     if (!args) return
     pq.busy = true; pq.error = ''; pq.choice = n
-    try { await api.permReqDecide(args); pqDismissed.add(cur.id); pqNote(pqWaiting.value); pqWaitResult(cur.id) }
+    try { await api.permReqDecide(args); pqAnswers += 1; pqDismissed.add(cur.id); pqNote(pqWaiting.value); pqWaitResult(cur.id) }
     catch (e) { pq.error = pqError(e); pq.busy = false }
   }
   async function sendLoginCode(code) {
@@ -108,7 +107,7 @@ export function createAskSession({ api, chat: pqChat, friends, deviceName: pqDev
     const args = replyArgs(cur, code)
     if (!args) { pq.error = LOGIN_CODE_TEXT.formatBad; return }
     pq.busy = true; pq.error = ''
-    try { await api.permReqReply(args); pqDismissed.add(cur.id); pqNote(pqWaiting.value); pqWaitResult(cur.id) }
+    try { await api.permReqReply(args); pqAnswers += 1; pqDismissed.add(cur.id); pqNote(pqWaiting.value); pqWaitResult(cur.id) }
     catch (e) { pq.error = pasteErrorText(e); pq.busy = false }
   }
   async function openLogin() {
@@ -131,6 +130,7 @@ export function createAskSession({ api, chat: pqChat, friends, deviceName: pqDev
     if (!r.noted) say({ text: pqRecord(pq.cur, pq.choice, r), friendId: pq.friendId, record: true })
     if (!r.auto) pqBoxEnd(r.ok === true)
   })
+  watch(() => (friends() ?? []).map(f => ({ id: f.id, status: f.status, room: f.room, psm: f.psm, awaiting: f.awaiting })), rows => quiet.follow(rows), { immediate: true })
   watch(() => pqChat()?.id ?? '', id => {
     if (pq.friendId && pq.friendId !== id && !pq.busy && !pq.waiting) pqClose()
     if (id) void checkPermReqs()
@@ -140,5 +140,5 @@ export function createAskSession({ api, chat: pqChat, friends, deviceName: pqDev
   const permOn = { sendCode: sendLoginCode, openLogin, press: permPress, holdStart: permHoldStart, holdEnd: () => permHold.cancel(), holdKey: permHoldKey, holdKeyUp: e => permHold.keyUp(e) }
   screen.onVisibility(() => { if (screen.visible()) { pqWatchStart(); pqAutoArm() } else { pqWatchStop(); clearTimeout(pqAutoTimer); pqAutoTimer = 0 } void checkPermReqs() })
   setInterval(() => { void checkPermReqs() }, PQ_POLL_MS)
-  return { pq, pqBar, pqQuietId, pqWaiting, permView, permOn, permHold, decidePermReq, checkPermReqs }
+  return { pq, pqBar, quiet, pqWaiting, permView, permOn, permHold, decidePermReq, checkPermReqs }
 }
