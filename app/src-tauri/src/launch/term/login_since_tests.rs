@@ -152,12 +152,10 @@ fn _7526_在視窗裡登入成功_舊錯誤還看得到也不算() {
 }
 
 #[test]
-fn _7526_守門_兩條監看都把畫面交給它() {
-    for src in [include_str!("watch.rs"), include_str!("account_watch.rs")] {
-        let src = crate::settings::src_scan::prod_source(src);
-        let (mark, publish) = (src.find("super::notices::mark_login(&id, text)").unwrap(), src.find("super::notices::publish_notices(").unwrap());
-        assert!(mark < publish);
-    }
+fn _7526_守門_監看把畫面交給它再發布() {
+    let src = crate::settings::src_scan::prod_source(include_str!("screen_loop.rs"));
+    let (mark, publish) = (src.find("super::notices::mark_login(id, text)").unwrap(), src.find("super::notices::publish_notices(").unwrap());
+    assert!(mark < publish);
 }
 
 #[test]
