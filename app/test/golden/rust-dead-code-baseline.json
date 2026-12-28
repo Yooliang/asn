@@ -60,9 +60,6 @@
       "settings_path": 1,
       "write_settings": 1
     },
-    "src/bridge/partner_ops.rs": {
-      "by": 1
-    },
     "src/bridge/roster.rs": {
       "context_pct": 1,
       "read_local": 1
