@@ -88,10 +88,3 @@ test('#7017 提示說的「允許我的其他設備」開頭那一項，手機�
   assert.deepEqual(desk.filter(l => l.startsWith(start)), ['允許我的其他設備替這台開新夥伴'])
   assert.ok(!Object.entries(SECURITY_TEXT).some(([k, v]) => typeof v === 'string' && k !== 'remoteLaunchPhone' && v.startsWith(start)))
 })
-
-test('#7017 只指到電腦版的上一版句子，新版畫面也換成手機或電腦都能改的句子', () => {
-  const before = '到電腦版 ASN 的「設定 → 安全性」打開「允許我的其他設備替這台開新夥伴」'
-  assert.equal(modernPageNames(`那台沒有開遠端管理，請${before}`), NEW.notManagedText)
-  assert.equal(closedReasonOf({ launch_closed_reason: before }), closedReasonOf({ launch_closed_reason: HEADLESS_ON_HINT }))
-  assert.equal(briefWhy(before), '那台沒開遠端管理')
-})

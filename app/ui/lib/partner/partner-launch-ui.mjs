@@ -16,7 +16,6 @@ const OLD_PAGE_NAMES = Object.freeze([
   ['請執行 asn-bridge remote on 後重新啟動', `請${HEADLESS_ON_HINT}，等這台跟上（約一分鐘）再重新啟動`],
   ['到那台執行 asn-bridge remote on 後', `${HEADLESS_ON_HINT}後`],
   ['到那台執行 asn-bridge remote on', HEADLESS_ON_HINT],
-  ['到電腦版 ASN 的「設定 → 安全性」打開「允許我的其他設備替這台開新夥伴」', HEADLESS_ON_HINT],
 ])
 export const modernPageNames = text => OLD_PAGE_NAMES.reduce((s, [oldText, newText]) => s.replaceAll(oldText, newText), String(text ?? ''))
 export const closedByDevice = reason => `這台設備不開放開新夥伴：${reason}`
