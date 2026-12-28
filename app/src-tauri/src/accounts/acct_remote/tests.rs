@@ -1002,11 +1002,9 @@ async fn 已登入_照常帶簽章送出() {
     let (url, seen) = fake_server(vec![]);
     let relay = Relay::new(url, "k".into(), "W".into(), "W-ASN".into());
     remote_list(&relay, "H", Ok("TOK-1".into())).await.unwrap();
-    let press = "0b8c8c1e-5f0a-4c55-9d0e-7a3f1f2d6c10";
-    remote_request(&relay, "H", "b@x.test", "grok", Some(press), Ok("TOK-1".into())).await.unwrap();
+    remote_request(&relay, "H", "b@x.test", "grok", Some("0b8c8c1e-5f0a-4c55-9d0e-7a3f1f2d6c10"), Ok("TOK-1".into())).await.unwrap();
     let reqs = seen.lock().unwrap();
-    assert!(reqs[1].contains(press), "帶這次按下的編號");
     assert_eq!(reqs.len(), 2, "兩個動作各送一次");
     assert!(reqs[0].starts_with("POST /relay?action=acct_list") && reqs[1].starts_with("POST /relay?action=acct_switch"), "{reqs:?}");
-    assert!(reqs.iter().all(|r| r.contains("TOK-1")), "帶本人簽章");
+    assert!(reqs.iter().all(|r| r.contains("TOK-1")) && reqs[1].contains("0b8c8c1e-5f0a"), "帶本人簽章與這次按下的編號");
 }
