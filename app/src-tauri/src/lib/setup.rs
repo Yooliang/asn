@@ -127,15 +127,12 @@ pub(super) fn setup(app: &mut tauri::App, ctx: SetupCtx) -> Result<(), Box<dyn s
             let _ = h.emit("claude-account-auto", o);
         }));
     }
-    // Grok 帳號自動加入／回存：啟動後 20 秒起每 60 秒一次（沒登入 Grok 就什麼都不動）；--shot 截圖模式不動
     if handle.state::<App>().shot.is_none() {
         let h = handle.clone();
-        let every = std::time::Duration::from_millis(env_ms("ASN_GROK_AUTO_MS", 60_000));
-        tauri::async_runtime::spawn(grok_accounts::auto_loop(std::time::Duration::from_secs(20), every, move |o| {
+        tauri::async_runtime::spawn(grok_accounts::auto_loop(grok_accounts::AUTO_FIRST, grok_accounts::auto_every(), move |o| {
             let _ = h.emit("grok-account-auto", o);
-        }));
+        }, |line| elog!("{line}")));
     }
-    // pi 與 ASN 互通（#240 方案 A）預設開啟：啟動後 20 秒，第一次偵測到 pi 且還沒裝就自動安裝；使用者在設定關掉後不再裝回；--shot 截圖模式不動
     if handle.state::<App>().shot.is_none() {
         tauri::async_runtime::spawn(async {
             tokio::time::sleep(std::time::Duration::from_secs(20)).await;

@@ -1,6 +1,4 @@
-// 已讀多端同步的純函式（電腦版與手機版共用；設計見 docs/design/READ-SYNC.md）。
-// 已讀位置＝該對話「最後一則收到的信」的時間（毫秒，信件自己的時間，不是設備時鐘）；只往前不往後。
-// 後台鍵與資料庫的封存鍵同一套寫法：夥伴代號（p_…），群組「g:群組代號」。舊的「n:節點/名字」鍵不再產生，也不認（讀到就丟掉，已讀位置會重算）。
+import { isNoticeSlot } from '../notice/notice-read.mjs'
 import { isSignedOut } from '../notice/plain-errors.mjs'
 import { isPartnerId } from '../partner-id.mjs'
 
@@ -59,7 +57,7 @@ export function cleanMarks(raw) {
   const out = {}
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out
   for (const [k, v] of Object.entries(raw)) {
-    const known = isPartnerId(k) || (k.startsWith('g:') && ROOM_ID.test(k.slice(2)))   // 舊格式的鍵（n:節點/名字）丟掉
+    const known = isPartnerId(k) || isNoticeSlot(k) || (k.startsWith('g:') && ROOM_ID.test(k.slice(2)))
     if (known && k.length >= READ_KEY_MIN && k.length <= READ_KEY_MAX && Number.isFinite(v) && v > 0 && v < 4102444800000) out[k] = Math.floor(v)
   }
   return out

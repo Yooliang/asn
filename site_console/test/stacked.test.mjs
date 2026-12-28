@@ -59,7 +59,7 @@ test('看板的每一種狀態都有字、都有排序；「等底單」排在�
   assert.deepEqual([...ORDER].sort(), Object.keys(GATES).sort());
   assert.ok(ORDER.indexOf('stacked') > ORDER.indexOf('review'));
   const app = readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
-  assert.match(app, /const ready = count\(\(p\) => p\.stage === 'ready'\)/);
+  assert.match(app, /const ready = perVersion\(d\.prs, \(p\) => p\.stage === 'ready'\)/);
   assert.match(app, /const \{ state, word, under \} = gateOf\(p\)/);
   assert.match(app, /word, under \? h\('small', \{\}, under\) : null/);
 });
