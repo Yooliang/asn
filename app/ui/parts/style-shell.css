@@ -44,7 +44,7 @@ html.toast-page,html.toast-page body{background:transparent}
 .buddy{padding-left:var(--sp-5)}
 :root[data-skin] .chat-list .buddy{padding-left:calc(var(--sp-3) - 1px)}
 .b-line{display:flex;align-items:baseline;gap:var(--sp-1);min-width:0}
-.b-line .b-nick{flex:0 1 auto;min-width:4em}
+.b-line .b-nick{flex:0 1 auto;min-width:min(4em,max-content)}
 .b-st,.b-ctx,.b-line .term-tag{flex:0 10 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .b-st{font-size:var(--fs-2)}
 .b-ctx{font-size:var(--fs-2)}
