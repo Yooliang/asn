@@ -10,6 +10,7 @@ import { createOpRunner, runPartnerOp } from '../../ui/lib/partner/partner-ops-u
 import { OPS_GOING_KEY, createOpShare } from '../../ui/lib/partner/op-share.mjs'
 import { HANDOVER_GIVE_UP_MS } from '../../ui/lib/partner/partner-ops.mjs'
 import { LOCAL_KEYS } from '../../ui/lib/settings/local-prefs.mjs'
+import { injectSource, tableFor } from '../smoke/smoke-inject.mjs'
 
 const SHELLS = Object.entries({ desktop: capsDesktop, phone: capsAndroid, web: capsWeb })
 const tick = async (n = 12) => { for (let i = 0; i < n; i++) await new Promise(r => setTimeout(r, 1)) }
@@ -156,4 +157,27 @@ test('#8533 接線：名單頁的那一份存在本機、名單一變就接回�
   assert.match(read('lib/partner/op-share.mjs'), /^export const opShare = createOpShare\(\{ persist: true \}\)$/m)
   assert.match(read('pages/list/buddy-menu.mjs'), /^watch\(friends, \(\) => opRunner\.resume\(friends\.value\), \{ immediate: true \}\)$/m)
   assert.ok(LOCAL_KEYS.includes(OPS_GOING_KEY))
+})
+
+test('#8533 冒煙：前一個情境留下的進行中，下一個情境開頁前清掉；後台沒設操作的情境，底部列不會變成夥伴操作', async t => {
+  const b = backend(t), disk = memory(), f = who('小藍')
+  const first = page(b, capsDesktop, disk)
+  void first.runner.start(f, 'handover', {})
+  await tick()
+  b.handing()
+  await tick()
+  assert.notEqual(disk.raw(), null)
+  first.gone = true
+  const clears = injectSource(tableFor({ name: 'next', page: 'pages/list/list.html', state: { signedIn: true } })).match(/try \{ localStorage\.removeItem\('\w+'\) \} catch \(e\) \{\}/g) ?? []
+  new Function('localStorage', clears.join('\n'))(disk)
+  setHost({ available: true, hasEvent: false, window: null, invoke: async cmd => { throw `Command ${cmd} not found` } })
+  const next = page(b, capsDesktop, disk)
+  t.after(() => { next.gone = true })
+  next.runner.resume([f])
+  await tick()
+  next.gone = true
+  assert.equal(next.text(f), '')
+  assert.deepEqual(next.state.runs, {})
+  assert.equal(disk.raw(), null)
+  assert.ok(clears.some(c => c.includes(`'${OPS_GOING_KEY}'`)))
 })
