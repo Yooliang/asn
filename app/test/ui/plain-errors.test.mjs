@@ -39,7 +39,7 @@ test('app/ui 每一支：沒有沒註解的空 catch（要嘛 console.warn，要
 const LIST_PART1 = [
   ['const autostart = reactive', 'export const autoCheck = ref('],
   ['const checkUpdate =', 'setInterval(() => { void refreshReleases(); if (autoCheck.value) void checkUpdate() }, CHECK_MS)'], ['let onSignedIn', 'export const mineViewApi = {'],
-  ['const setFrame = async', 'const panelGuide = computed'],
+  ['const tryPref = async', 'const panelGuide = computed'],
   ['const ttsVoices = ref', 'const accountsLedger ='],
 ]
 test('list.js 第一批搬過的區段：沒有沒註解的空 catch、畫面不直接放 e.message', () => {

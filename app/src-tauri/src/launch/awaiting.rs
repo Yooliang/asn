@@ -132,12 +132,10 @@ fn real_awaiting(now_ms: u64) -> Vec<Awaiting> {
     old_enough(real_starting(now_ms), now_ms)
 }
 
-/// 現讀「條件 1～4 成立」的夥伴（不看開了多久；5 秒快取）。沒有畫面的建置與測試一律空
 fn real_starting(now_ms: u64) -> Vec<Awaiting> {
-    #[cfg(all(feature = "gui", not(test)))]
+    #[cfg(all(term_host, not(test)))]
     {
         use std::sync::Mutex;
-        // 短快取：名單每輪都會問，同一批結果 5 秒內直接回上次的（只存成功判斷過的結果）
         static CACHE: Mutex<Option<(u64, Vec<Awaiting>)>> = Mutex::new(None);
         const CACHE_MS: u64 = 5_000;
         if let Ok(g) = CACHE.lock() {
@@ -153,7 +151,7 @@ fn real_starting(now_ms: u64) -> Vec<Awaiting> {
         }
         list
     }
-    #[cfg(not(all(feature = "gui", not(test))))]
+    #[cfg(not(all(term_host, not(test))))]
     {
         let _ = now_ms;
         Vec::new()
