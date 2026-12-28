@@ -29,11 +29,12 @@ export function createDeskAskApi({ friend, selfNode, local, remote, now = Date.n
   let remoteShown = ''
 
   async function ownRows(f) {
+    const before = sent
     const offer = await local.offer(f.partnerId)
     const t = now()
     if (!offer) return shown?.row.partner_id === f.partnerId && sinceMs(shown.seenAt, t) < REDRAW_MS ? [shown.row] : []
     const row = localRow(offer, f, t + LOCAL_TTL_MS)
-    if (sent?.id === row.id && sinceMs(sent.at, t) < SENT_MS) return []
+    if (sent?.id === row.id && (sent !== before || sinceMs(sent.at, t) < SENT_MS)) return []
     ownIds.set(row.id, f.partnerId)
     shown = { row, seenAt: t }
     return [row]

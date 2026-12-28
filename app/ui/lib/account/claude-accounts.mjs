@@ -2,6 +2,7 @@ import { switchRounds, switchStillText } from './switch-wait.mjs'
 import { fetchRoster, normalizeQuotaState, rosterOk, unreportedLogins } from './account-roster.mjs'
 import { loadRosterCache, saveRosterCache } from './roster-cache.mjs'
 import { REPORT_RETRY_MS } from '../device/device-state.mjs'
+import { sendAcctSwitch } from '../core/client-id.mjs'
 import { nextReport, reportsDue } from '../core/report-reload.mjs'
 import { acctErrorText } from './acct-error.mjs'
 import { accountsErrorText as errText } from '../notice/plain-errors.mjs'
@@ -59,7 +60,7 @@ export function remoteStatusText(st, email = '', waitedMs = 0) {
 }
 export const isFinalStatus = s => s === 'ok' || s === 'failed' || s === 'denied'
 
-export function createAccountsUi({ invoke, api = makeAccountsApi(invoke), switchVendors = null, transport = null,reactive, devices = () => [], nodeLabel = n => n, sleep = ms => new Promise(r => setTimeout(r, ms)), pollMs = 3000, pollMax = 80, now = () => Date.now(), retryMs = REPORT_RETRY_MS, log = (...a) => console.info(...a), local = true, rosterOn = true, remoteRun = null, selfNode = () => '', setTimer = (fn, ms) => setTimeout(fn, ms), clearTimer = id => clearTimeout(id), notify = () => {} }) {
+export function createAccountsUi({ invoke, api = makeAccountsApi(invoke), switchVendors = null, transport = null,reactive, devices = () => [], nodeLabel = n => n, sleep = ms => new Promise(r => setTimeout(r, ms)), pollMs = 3000, pollMax = 80, now = () => Date.now(), retryMs = REPORT_RETRY_MS, log = (...a) => console.info(...a), local = true, rosterOn = true, remoteRun = null, selfNode = () => '', ledger = null, setTimer = (fn, ms) => setTimeout(fn, ms), clearTimer = id => clearTimeout(id), notify = () => {} }) {
   const remoteErr = e => {
     log('[帳號切換] 錯誤原文：', errText(e))
     return acctErrorText(e)
@@ -77,22 +78,27 @@ export function createAccountsUi({ invoke, api = makeAccountsApi(invoke), switch
     modFresh: false,
     quotaState: normalizeQuotaState(null),
     rowSwitch: {},
-    roster: loadRosterCache(),
+    roster: ledger ? null : loadRosterCache(),
     rosterLive: false,
+    rosterReads: 0,
     switchVendors,
   })
   const say = (text, kind) => { s.msg = text; s.msgKind = text ? kind : '' }
+  const keepCopy = ledger ? () => {} : saveRosterCache
+  const stored = ledger && rosterOn ? ledger.load().then(r => { if (!s.roster) s.roster = r }) : null
   let rosterLive = false
   const loadRoster = latestCall({
     fetch: async () => {
+      if (stored) await stored
       let live = false
       const next = await fetchRoster(async () => { const v = await api.roster(); live = rosterOk(v); return v }, undefined, s.roster)
       return { next, live }
     },
     apply: ({ next, live }) => {
       rosterLive = live
-      if (live) { saveRosterCache(next); s.rosterLive = true }
+      if (live) { keepCopy(next); s.rosterLive = true }
       s.roster = next
+      if (live) s.rosterReads++
     },
     fail: e => { rosterLive = false; log('[ASN] roster load failed', errText(e)) },
   })
@@ -220,7 +226,7 @@ export function createAccountsUi({ invoke, api = makeAccountsApi(invoke), switch
   }
   const switchRemoteCore = async (node, email, vendor, onMsg = () => {}, onNote = () => {}) => {
     try {
-      const sent = await api.remoteRequest(node, email, vendor)
+      const sent = await sendAcctSwitch({ node, email, vendor }, b => api.remoteRequest(node, email, vendor, b.client_id))
       onMsg(remoteStatusText({ status: 'pending' }))
       for await (const { st, waited, last, tell, trouble, why } of switchRounds({ id: sent.id, read: () => api.remoteStatus([sent.id]), sleep, pollMs, pollMax })) {
         if (!st) { onMsg('查不到這個指令的結果。'); return { ok: false, fail: { code: 'missing' } } }

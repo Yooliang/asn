@@ -192,12 +192,14 @@ pub fn stop(views: &RemoteViews, id: &str) {
     views.set(id, Want::Ended);
 }
 
-/// 前端收到的畫面
 pub fn frame_payload(id: &str, f: &Frame) -> Value {
-    json!({ "id": id, "text": f.text, "meta": { "cursor_x": f.cursor_x, "cursor_y": f.cursor_y, "cols": f.cols, "rows": f.rows } })
+    let mut v = json!({ "id": id, "text": f.text, "meta": { "cursor_x": f.cursor_x, "cursor_y": f.cursor_y, "cols": f.cols, "rows": f.rows } });
+    if let Some(n) = f.keys_dropped {
+        v["meta"]["keys_dropped"] = json!(n);
+    }
+    v
 }
 
-/// 開始（回給前端的）資料
 pub fn started_json(id: &str, expires_s: i64, scope: Scope) -> Value {
     json!({ "id": id, "expires_s": expires_s, "scope": scope.as_str() })
 }
@@ -716,6 +718,8 @@ mod tests {
         assert_eq!((FRAME_EVENT, END_EVENT), ("term-view-remote-frame", "term-view-remote-end"));
         let f = Frame { text: "x".into(), cursor_x: 1, cursor_y: 2, cols: 80, rows: 24, ack: None, keys_dropped: None };
         assert_eq!(frame_payload("i", &f), json!({ "id": "i", "text": "x", "meta": { "cursor_x": 1, "cursor_y": 2, "cols": 80, "rows": 24 } }));
+        let dropped = Frame { keys_dropped: Some(3), ..f.clone() };
+        assert_eq!(frame_payload("i", &dropped)["meta"]["keys_dropped"], json!(3), "手機的畫面也拿得到擋下的批數");
         assert_eq!(started_json("i", 5, Scope::View), json!({ "id": "i", "expires_s": 5, "scope": "view" }));
     }
 

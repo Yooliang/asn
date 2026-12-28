@@ -62,7 +62,7 @@ import { FP_SHOW_ACTIONS, FP_SHOW_SIGNED_ACTIONS, handleFpShowAction } from "../
 import { handleReport, handleReportGet } from "../_shared/report.ts";
 import { DEVICE_PAIR_ACTIONS, DEVICE_PAIR_SIGNABLE_ACTIONS, handleDevicePairAction } from "../_shared/device_pair.ts";
 import { deviceKeyTrusted } from "../_shared/device_trust.ts";
-import { handleTermViewAction, TERM_VIEW_ACTIONS, TERM_VIEW_SIGNED_ACTIONS } from "../_shared/term_view_ctl.ts";
+import { handleTermViewAction, knockViewTargets, TERM_VIEW_ACTIONS, TERM_VIEW_SIGNED_ACTIONS } from "../_shared/term_view_ctl.ts";
 import { handlePushAction, notifyPairPush, notifyPush, PUSH_ACTIONS } from "../_shared/push_ctl.ts";
 import { pushNoticeIfDue } from "../_shared/notice_push.ts";
 import { handleNodeRotate, NODE_ROTATE_ACTION } from "../_shared/node_rotate.ts";
@@ -87,7 +87,7 @@ import { CLOUD_CHANNEL_ACCOUNT_ACTIONS, handleCloudChannelAccountAction, handleC
 import { handleTts, TtsLimiter, ttsVoicesResponse } from "../_shared/tts.ts";
 import { type LinkInternalDeps, linkInternalEnabled, revokeLink, revokeLinks } from "../_shared/link_internal.ts";
 import { type LinkCaller, linkCallerRejected, serveRelay } from "../_shared/link_uplink.ts";
-import { askNode, linkCommandOf, linkPushWanted, type LinkRef, pushCommand, pushDownlink } from "../_shared/link_push.ts";
+import { askNode, linkBellOnly, linkCommandOf, linkPushWanted, type LinkRef, pushCommand, pushDownlink, pushMailBell } from "../_shared/link_push.ts";
 import { handleLinkToken, LINK_PER_HOUR, LINK_PER_MINUTE, linkDisabledResponse, linkEnabled } from "../_shared/link_token.ts";
 import { handlePresenceToken, PRESENCE_PER_HOUR, PRESENCE_PER_MINUTE, presenceDisabledResponse, presenceEnabled } from "../_shared/presence_token.ts";
 import { webPinOn } from "../_shared/web_pin.ts";
@@ -120,6 +120,7 @@ async function ring(topic: string, payload: Record<string, unknown> = {}, ref?: 
   if (linkInternalEnabled(linkDeps.env) && linkPushWanted(payload, ref)) signal.background(pushDownlink({ room: roomDeps(), link: linkDeps }, topic, ref));
   const cmd = linkCommandOf(payload, ref);
   if (cmd && linkInternalEnabled(linkDeps.env)) signal.background(pushCommand({ rpc, link: linkDeps }, topic, cmd));
+  if (linkInternalEnabled(linkDeps.env) && linkBellOnly(payload, ref)) signal.background(pushMailBell({ rpc, link: linkDeps }, topic));
 }
 
 // deno-lint-ignore no-explicit-any
@@ -225,6 +226,7 @@ const webDeps: WebDeps = {
   sha256Hex,
   origins: GATE_ORIGINS,
   dropLinks: (tenant, nodes) => revokeLinks(linkDeps, tenant, nodes),
+  knockViews: (topics) => knockViewTargets(ring, topics),
 };
 
 const liffDeps: LiffDeps = {
@@ -278,9 +280,8 @@ async function handle(req: Request, link: LinkCaller | null): Promise<Response> 
     if (req.method !== "POST") return json(405, { error: "method_not_allowed" });
     const register = async (token: string) => {
       const g = await registerWebLogin(webDeps, { origin: req.headers.get("origin"), device: req.headers.get(WEB_HEADER), userAgent: req.headers.get("user-agent"), token });
-      if (g.kind !== "web") return false;
-      await announceWebLogin({ ring, push: { rpc: async (fn, args) => await db.rpc(fn, args), fcm }, background: signal.background }, g);
-      return true;
+      if (g.kind === "web") await announceWebLogin({ ring, push: { rpc: async (fn, args) => await db.rpc(fn, args), fcm }, background: signal.background }, g);
+      return g;
     };
     const r = await handleLiffLogin(liffDeps, { origin: req.headers.get("origin"), ip: clientIp(req.headers, Deno.env.get("ASN_PROXY_KEY")), device: req.headers.get(WEB_HEADER), body: await req.json().catch(() => null), register });
     return json(r.status, r.body);
@@ -304,6 +305,7 @@ async function handle(req: Request, link: LinkCaller | null): Promise<Response> 
     const w = await handleWebAction({ rpc: async (fn, args) => await db.rpc(fn, args), pin: WEB_PIN }, action ?? "", web, async () => await req.json().catch(() => null));
     if (w) {
       if (w.dropLink) await dropWebLink(web.me.tenant_id, w.dropLink);
+      await knockViewTargets(ring, w.viewTopics ?? []);
       for (const t of w.bellTopics) await ring(t);
       if (w.notice) await announceWebLogin({ ring, push: { rpc: async (fn, args) => await db.rpc(fn, args), fcm }, background: signal.background }, { me: web.me, notice: w.notice });
       return json(w.status, w.body);
@@ -867,6 +869,7 @@ async function handle(req: Request, link: LinkCaller | null): Promise<Response> 
   if (action && DEVICE_WEB_ACTIONS.has(action) && req.method === "POST") {
     const r = await handleDeviceWebAction({ rpc, verifyJwt: accountDeps.verifyJwt, pin: WEB_PIN }, me, action, req.headers.get(SIGN_HEADER), await req.json().catch(() => null));
     if (r.dropLink) await dropWebLink(me.tenant_id, r.dropLink);
+    await knockViewTargets(ring, r.viewTopics ?? []);
     for (const t of r.bellTopics) await ring(t);
     return json(r.status, r.body);
   }

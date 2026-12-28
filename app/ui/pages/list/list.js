@@ -142,7 +142,7 @@ import { narrowPeerVerifyApi, peerVerifyApi } from './ops-transport.mjs'
 import { remoteSetupApi } from './ops-transport.mjs'
 import {
   asnMap, avOf, avatars,beingViewed, cloudOnline, conn,connWhy, core, dims, dismissNotSaved, dismissReloginBar,
-  askLocalNotice, cancelLocalNotice, confirmLocalNotice, dismissLocalNotice, friends, goLogin, hub, linkReplaced, loadOlder, localConfirm, localNotices, logs, noticeD, wideLogs, lookNow, meAv, mineViewApi, nodeNames, realNames, openedRooms, paneNames, readIfWatched,
+  askLocalNotice, askQuiet, cancelLocalNotice, confirmLocalNotice, dismissLocalNotice, friends, goLogin, hub, linkReplaced, loadOlder, localConfirm, localNotices, logs, noticeD, wideLogs, lookNow, meAv, mineViewApi, nodeNames, realNames, openedRooms, paneNames, readIfWatched, noticeView, readListedNotices,
   partnerSync, pollOpenWindows, pushLog, refreshRooms, reloginBar, remoteBtn, deskRemoteInput,
   requestRemoteUpdate, retryPartnerSync, rosterGap, pendingRows, retryLink, retryRoster, retrySysAlert, roomFriends, roomRows, roomsNote,
   narrowBack, narrowFourth, narrowFourthSt, narrowLeave, narrowLeaveSt, narrowSetSt, narrowSheetNav, narrowSheetGate, pushNarrowSheet, launchUnseen, rosterFail, sess, setLaunchGoRoster, setOnSignedIn, sizes, sync, sysAlert, ui, usageShare, rosterBusy, rosterMiss, rosterRetry, rosterUnread
@@ -181,7 +181,7 @@ import {
 } from './buddy-menu.mjs'
 import {
   activateTab, addBarRecord, buddyMenuOpenChat, closeOneChatTab, closePanel, decideCard, goNotice, retryRoom, actUnsent, skipCard, submitCard, groupFlow, narrowGoto, panelHello, setWideDevicePick,
-  markAllNotices, noticeAll, noticeListAll, noticeSelRow, noticeShown, noticeUnreadN, noticeView, nudgeTo, openChat,
+  markAllNotices, noticeAll, noticeListAll, noticeSelRow, noticeHiddenN, noticeShown, noticeUnreadN, nudgeTo, openChat,
   notifySync, openGroupMenu, openMember, openNoticeRow, openPanel, roomMenuPick, saveMe, sendAttachTo, sendMsg, setMode,
   setPaneCall, taskMgr, voice, voiceCfg, phoneShell, readAloud, phoneDict, phoneCall, bellTaps, phonePrefs, savePhonePrefs, phoneVoice, showDeviceSettings
 } from './chat-open.mjs'
@@ -305,7 +305,7 @@ const app = createApp({
       lastOf: id => lastWords(core.viewOf(id) ?? []), syncHistory: id => core.syncHistory(id, { background: true }), signedIn: () => reloginBar.signedIn && paneOnly.value !== ''
     })
     watch([partnerGroups, () => reloginBar.signedIn], () => { void backfillLast() }, { immediate: true })
-    const deskAsk = useDeskAsk({ view, ui, friends, pendingRows, selfNode: info.node, signedIn: () => reloginBar.signedIn, say: addBarRecord, hub: core.hub, paneOnly })
+    const deskAsk = useDeskAsk({ view, ui, friends, pendingRows, selfNode: info.node, signedIn: () => reloginBar.signedIn, say: addBarRecord, hub: core.hub, paneOnly, quiet: askQuiet })
     watch(paneOnly, only => core.setViewBase(only !== '' ? NARROW_VIEW_BASE : VIEW_BASE, deskAsk.paneOf(ui.active)?.holdOlder() ? ui.active : ''), { immediate: true })
     watch(() => reloginBar.signedIn, () => sync())
     const goLoginHere = isPhone ? () => narrowGoto.panel('setting', 'me') : goLogin
@@ -353,7 +353,7 @@ const app = createApp({
     const actLocalNotice = (row, id) => (row.friendId ? openChat(row.friendId) : askLocalNotice(row, id))
     const narrowNotice = reactive(useNarrowNotice({
       paneOnly, tab, fourthViewing, friends, log: computed(() => logs[NOTICE_ID] ?? []), locals: localNotices, context: computed(() => noticeD.st.list), devices: deviceTree, roster: computed(() => (accounts.state.rosterLive ? accounts.state.roster : null)),
-      unread: noticeUnreadN, markAllRead: markAllNotices, refreshRoster: () => accounts.refreshRoster(), caps, replaceState: replaceSt, refreshReplace: () => replacePace.wake(), screen: listScreen,
+      unread: noticeUnreadN, markAllRead: readListedNotices, filter: noticeView, refreshRoster: () => accounts.refreshRoster(), caps, replaceState: replaceSt, refreshReplace: () => replacePace.wake(), screen: listScreen,
     }))
     const quotaReaders = createQuotaReaders({ invoke, onShareChanged: () => { void accounts.refreshRoster() }, reactive })
     if (caps.quotaReader) void quotaReaders.load()
@@ -610,7 +610,7 @@ const app = createApp({
       narrowPtr,
       narrowNotice, rosterGap,
       termOpSlotEl,
-      version: info.version, skin, lookNow, paneOnly, sideFolded, sideLocked, backToList, pickTop, NOTICE_TAB, chatHint, swipe, swipeStart, swipeMove, swipeEnd, swipeStyle, shellEl, shellStyle, listPaneDrag, pagerStyle, pagerMoved, pageStyle, chatPeek, chatPeekStyle, swipeTargetKey, NOTICE_CATS, NOTICE_CAT_ICON, noticeView, noticeShown, noticeAll, noticeListAll, noticeUnreadN, noticeSelRow, goNotice,markAllNotices, openNoticeRow, accounts, accountLine, deviceMenu, deviceMenuPos, openDeviceMenu, closeDeviceMenu, groupHeadPressOf, chatTabPressOf, chatTabCloseIndex, avPressOf, deviceMenuSwitch, deviceAcct, deviceAcctView, deviceAcctTitleText, closeDeviceAcct, deviceAcctSubmit, voice, voiceCfg, ttsVoices, sttSt, sttText, voiceMsg, saveVoice, installFromSettings, AUTO_CHOICES, AUTO_LABEL, STT_LANGS, STT_LANG_LABEL, STT_MODELS, STT_MODEL_LABEL,
+      version: info.version, skin, lookNow, paneOnly, sideFolded, sideLocked, backToList, pickTop, NOTICE_TAB, chatHint, swipe, swipeStart, swipeMove, swipeEnd, swipeStyle, shellEl, shellStyle, listPaneDrag, pagerStyle, pagerMoved, pageStyle, chatPeek, chatPeekStyle, swipeTargetKey, NOTICE_CATS, NOTICE_CAT_ICON, noticeView, noticeShown, noticeAll, noticeListAll, noticeUnreadN, noticeHiddenN, noticeSelRow, goNotice,markAllNotices, openNoticeRow, accounts, accountLine, deviceMenu, deviceMenuPos, openDeviceMenu, closeDeviceMenu, groupHeadPressOf, chatTabPressOf, chatTabCloseIndex, avPressOf, deviceMenuSwitch, deviceAcct, deviceAcctView, deviceAcctTitleText, closeDeviceAcct, deviceAcctSubmit, voice, voiceCfg, ttsVoices, sttSt, sttText, voiceMsg, saveVoice, installFromSettings, AUTO_CHOICES, AUTO_LABEL, STT_LANGS, STT_LANG_LABEL, STT_MODELS, STT_MODEL_LABEL,
       upd, autoCheck, checkUpdate, installUpdate,
       reloginBar, localNotices, localConfirm, dismissLocalNotice, actLocalNotice, askLocalNotice, cancelLocalNotice, confirmLocalNotice, roomsNote, refreshRooms,
       frame, FRAMES, FRAME_LABEL, setFrame, closeTo, CLOSE_CHOICES, CLOSE_LABEL, setCloseTo, trayOk, autostart, setAutostart, RESIZE_DIRS, resizeFrom, avMenu,

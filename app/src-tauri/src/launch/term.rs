@@ -560,6 +560,8 @@ mod notices;
 mod mismatch;
 mod watch;
 mod account_watch;
+#[cfg(any(term_host, test))]
+mod screen_loop;
 mod facade;
 mod helpers;
 mod early_exit;
@@ -603,10 +605,10 @@ use self::facade::{GLOBAL, MUX_OFF_REASON};
 pub use self::facade::{HELD_ANSWER_REFUSED, HELD_LOCAL_REFUSED, SWITCH_ANSWER_REFUSED, SWITCH_LOCAL_REFUSED, Relabel, RemoteGuard, input_would_answer_switch_model, remote_guard_of};
 #[allow(unused_imports)]
 #[cfg(feature = "gui")]
-pub use self::facade::{TermAdoptReq, TermAdoptUnlockReq, TermAnswerReq, TermReadReq, TermRenameReq, TermSendReq, TermStarted, TermStatusReq, TermStopReq, adopt_candidates_live, adopt_live, start_remote};
+pub use self::facade::{TermAdoptReq, TermAdoptUnlockReq, TermAnswerReq, TermReadReq, TermRenameReq, TermSendReq, TermStarted, TermStatusReq, TermStopReq, adopt_candidates_live, adopt_live};
 #[allow(unused_imports)]
 #[cfg(term_host)]
-pub use self::facade::{set_global};
+pub use self::facade::{set_global, start_remote};
 #[allow(unused_imports)]
 pub(crate) use self::facade::{cli_detectable, env_notice_for, hand_directory, mux_console_query, mux_console_set, mux_env_notice, mux_off_reason, own_gui_pids, own_gui_windows, partner_by_session, partner_rows, partner_term_state_of, partner_title_names, relabel_partner, relabel_pi, note_closing, session_row_gone, stop_mux_partner, stop_own_gui};
 #[allow(unused_imports)]
@@ -633,7 +635,7 @@ use self::notices::{PHONE_TEXT_MAX, phone_offer};
 use self::notices::{PARTNER_NOTICES, screen_watch_required};
 #[cfg(term_host)]
 pub use self::notices::{askable_partners, askable_window_notices};
-#[cfg(feature = "gui")]
+#[cfg(term_host)]
 pub use self::notices::login_still_needed;
 pub(crate) use self::mismatch::logged_detail as mismatch_detail;
 #[cfg(test)]
@@ -653,8 +655,7 @@ use self::watch::{BACKGROUND_PARTNERS, collect_at_start};
 #[allow(unused_imports)]
 #[cfg(term_host)]
 use self::watch::{live_with};
-#[allow(unused_imports)]
-#[cfg(feature = "gui")]
+#[cfg(any(term_host, test))]
 use self::watch::write_screen_code;
 #[allow(unused_imports)]
 #[cfg_attr(not(feature = "gui"), allow(dead_code))]
@@ -669,21 +670,17 @@ pub use self::watch::{live_for_test};
 pub use self::watch::{LiveTerms, live};
 #[allow(unused_imports)]
 #[cfg(feature = "gui")]
-pub use self::watch::{start_background_partner_watch, start_screen_watch};
+pub use self::watch::start_background_partner_watch;
+#[cfg(term_host)]
+pub use self::watch::start_screen_watch;
 #[allow(unused_imports)]
 #[cfg(test)]
 pub use self::watch::{set_background_partners_for_test};
-#[allow(unused_imports)]
-#[cfg(all(term_host, not(windows)))]
-pub(crate) use self::watch::{free_memory_bytes};
+pub(crate) use self::watch::free_memory_bytes;
 #[allow(unused_imports)]
 #[cfg(test)]
 pub(crate) use self::watch::mem_available_bytes;
-#[allow(unused_imports)]
-#[cfg(all(feature = "gui", windows))]
-pub(crate) use self::watch::{free_memory_bytes};
 
-// 子模組裡原樣保留的 `super::X::…` 路徑（搬檔前這裡的 super 就是下面這些）
 use super::auto_resume;
 use super::claude_screen;
 use super::cli_gate;

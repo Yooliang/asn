@@ -12,11 +12,10 @@ const CODE = 'AbCdEf0123456789_-xyz'
 const ANDROID = 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36'
 const LINE_ANDROID = `${ANDROID} Line/14.20.0`
 const WINDOWS = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36'
-const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1'
 
 const openHref = (ua, pathname = `/i/${CODE}`) => {
   const els = {}
-  for (const id of ['bad', 'code', 'code-row', 'open', 'copy']) els[id] = { hidden: true, textContent: '', href: '', addEventListener() {} }
+  for (const id of ['bad', 'code', 'code-row', 'open', 'web', 'copy']) els[id] = { hidden: true, textContent: '', href: '', addEventListener() {} }
   showInvite({ getElementById: id => els[id] }, { pathname, search: '', hash: '' }, ua === undefined ? {} : { userAgent: ua }, { prompt() {} })
   return els.open
 }
@@ -49,8 +48,8 @@ test('#8602 安卓（含 LINE 裡的瀏覽器）打開邀請頁：「打開 ASN�
   }
 })
 
-test('#8602 電腦、iPhone 與讀不到瀏覽器資訊時照舊用 asn://invite/', () => {
-  for (const ua of [WINDOWS, IPHONE, undefined]) assert.equal(openHref(ua).href, `asn://invite/${CODE}`, String(ua))
+test('#8602 電腦與讀不到瀏覽器資訊時照舊用 asn://invite/（iPhone 沒有 App，見 #8717）', () => {
+  for (const ua of [WINDOWS, undefined]) assert.equal(openHref(ua).href, `asn://invite/${CODE}`, String(ua))
 })
 
 test('#8602 安卓上連結不完整：一樣不組連結', () => {

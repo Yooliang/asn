@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import * as c from '../../ui/lib/web/web-view-crypto.mjs'
 import { readFileSync } from 'node:fs'
-import { CHANNEL_RETRY_MIN_MS, LOST_AFTER_MS, MAX_OPEN, VIEW_SECS, broadcastOf, createViewChannel, createWebRemoteViews, endText, stepOf } from '../../ui/lib/web/web-view-session.mjs'
+import { CHANNEL_RETRY_MIN_MS, LOST_AFTER_MS, MAX_OPEN, VIEW_SECS, broadcastOf, createViewChannel, createWebRemoteViews, endText, startErrorText, stepOf } from '../../ui/lib/web/web-view-session.mjs'
 import { END_EVENT, FRAME_EVENT } from '../../ui/lib/term/term-remote.mjs'
 import { CATALOG } from '../../ui/lib/i18n/catalog.mjs'
 
@@ -239,4 +239,78 @@ test('#4406 共用字串表的結束與發起失敗的話，跟電腦端 Rust �
   assert.equal(CATALOG['view_start.too_many']['zh-Hant'], rs.match(/pub const TOO_MANY: &str = "([^"]+)"/)[1])
   const vd = readFileSync(new URL('../../src-tauri/src/view/view_d.rs', import.meta.url), 'utf8')
   for (const k of ['clock_off', 'failed']) assert.ok(vd.includes(`"${CATALOG[`view_start.${k}`]['zh-Hant']}"`), k)
+})
+
+function refusing(err) {
+  return createWebRemoteViews({
+    api: async () => { throw err },
+    signKey: async () => (await c.newDeviceKey()).privateKey,
+    meNode: () => 'web-1',
+    openChannel: () => ({ close() {} }),
+    emit: () => {},
+    log: () => {},
+    sleep: async () => {},
+  })
+}
+
+test('#4406 後台不讓發起：照原因講白話與能做的事，名額放掉', async () => {
+  const cases = [
+    [Object.assign(new Error('term_view_start HTTP 409 busy'), { status: 409, backendCode: 'busy' }), '你已經有三個畫面在看那台電腦，請先關掉一個，再試一次'],
+    [Object.assign(new Error('稍後再試'), { status: 429, backendCode: 'rate_limited' }), '這一小時開太多次了，請晚一點再試'],
+    [new Error('term_view_start HTTP 404 not_found'), '找不到那台電腦，可能已經移除或停用了'],
+    [new Error('term_view_start HTTP 409 no_key'), '那台電腦還沒準備好讓別台看，請先在那台打開最新版的 ASN，再試一次'],
+    [new Error('term_view_start HTTP 403 forbidden'), '這個帳號看不了那台電腦，請確認兩台登入的是同一個帳號'],
+    [new Error('term_view_start HTTP 400 clock_off'), CATALOG['view_start.clock_off']['zh-Hant']],
+    [new Error('term_view_start HTTP 500'), '沒有發起成功，請稍後再試'],
+    [Object.assign(new Error('term_view_start HTTP 409 busy:view'), { status: 409, backendCode: 'busy' }), '你已經有三個畫面在看那台電腦，請先關掉一個，再試一次'],
+    [Object.assign(new Error('The operation was aborted'), { code: 20 }), '沒有發起成功，請稍後再試'],
+    [Object.assign(new Error('登入已經過期，請重新登入'), { code: 'signed_out' }), '登入已經過期，請重新登入'],
+    [new Error('連線失敗：網路好像斷了'), '連線失敗：網路好像斷了'],
+  ]
+  for (const [err, text] of cases) {
+    const views = refusing(err)
+    await assert.rejects(views.start('t-node', '小乙', '工作機'), { message: text }, err.message)
+    assert.equal(views.open(), 0, err.message)
+  }
+})
+
+test('#4406 發起失敗的白話，跟電腦端 Rust 看畫面那幾句一字不差', () => {
+  const rs = readFileSync(new URL('../../src-tauri/src/view/view_remote.rs', import.meta.url), 'utf8')
+  const from = rs.indexOf('pub fn start_error_text')
+  const body = rs.slice(from, rs.indexOf('\n}\n', from))
+  const arms = [...body.matchAll(/\("([a-z_]+)", (_|Scope::View)\) => "([^"]+)"/g)]
+  assert.ok(arms.length >= 6, `只讀到 ${arms.length} 條`)
+  for (const [, code, , text] of arms) assert.equal(startErrorText(code), text, code)
+  assert.equal(startErrorText('沒有這種'), body.match(/_ => "([^"]+)"/)[1])
+})
+
+test('#4406 即時頻道送了心跳沒有回音，下一次就重新連線；有回音就照常', () => {
+  const sockets = []
+  const timers = []
+  let beat = null
+  createViewChannel({
+    base: 'https://x.supabase.co',
+    anon: 'anon',
+    topic: 'tv',
+    onEvent: () => {},
+    makeSocket: url => { const s = { url, sent: [], send(m) { this.sent.push(JSON.parse(m)) }, close() { this.closed = true } }; sockets.push(s); return s },
+    setTimer: (f, ms) => { timers.push([f, ms]); return timers.length },
+    clearTimer: () => {},
+    setBeat: f => { beat = f; return 1 },
+    clearBeat: () => {},
+    log: () => {},
+  })
+  const s = sockets[0]
+  s.onopen()
+  s.onmessage({ data: JSON.stringify({ topic: 'realtime:tv', event: 'phx_reply', payload: { status: 'ok' } }) })
+  beat()
+  assert.equal(s.sent.at(-1).event, 'heartbeat')
+  s.onmessage({ data: JSON.stringify({ topic: 'phoenix', event: 'phx_reply', payload: { status: 'ok' } }) })
+  beat()
+  assert.equal(s.sent.filter(m => m.event === 'heartbeat').length, 2)
+  assert.equal(timers.length, 0, '有回音不重連')
+  beat()
+  assert.equal(s.sent.filter(m => m.event === 'heartbeat').length, 2, '沒回音不再送')
+  assert.equal(s.closed, true)
+  assert.deepEqual(timers.map(([, ms]) => ms), [CHANNEL_RETRY_MIN_MS])
 })

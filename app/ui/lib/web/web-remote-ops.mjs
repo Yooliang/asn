@@ -151,13 +151,13 @@ export function acctEmail(raw) {
   return n >= ACCT_EMAIL_MIN && n <= ACCT_EMAIL_MAX && user && host && !host.includes('@') && !EMAIL_BAD_CHAR.test(t) ? t : null
 }
 
-export const acctListBody = ({ node }) => ({ node: acctNode(node) })
+export const acctListBody = ({ node, ask }) => ({ node: acctNode(node), ...(ask === true ? { ask: true } : {}) })
 
-export function acctSwitchBody({ node, email }) {
+export function acctSwitchBody({ node, email, clientId: again }) {
   const n = acctNode(node)
   const e = acctEmail(email)
   if (e === null) throw bad(t('accounts.email_bad'))
-  return { node: n, vendor: 'claude', email: e }
+  return { node: n, vendor: 'claude', email: e, ...clientId({ client_id: again }) }
 }
 
 export function acctStatusBody({ ids }) {
