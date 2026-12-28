@@ -89,23 +89,12 @@ fn span(ms: u64) -> String {
     }
 }
 
-fn open_check(path: &Path) -> std::io::Result<File> {
-    let mut opts = std::fs::OpenOptions::new();
-    opts.create(true).truncate(true).write(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        opts.mode(0o600);
-    }
-    opts.open(path)
-}
-
 pub(crate) fn writable(dir: &Path, open: &dyn Fn(&Path) -> std::io::Result<File>) -> std::io::Result<()> {
     let inbox = dir.join(INBOX_FILE);
     if inbox.symlink_metadata().is_ok() {
         std::fs::OpenOptions::new().append(true).open(&inbox)?;
     }
-    let check = dir.join(format!(".write-check.{}.tmp", std::process::id()));
+    let check = dir.join(format!(".write-check.{}", std::process::id()));
     let res = open(&check).and_then(|mut f| {
         f.write_all(&[0u8; 4096])?;
         f.sync_all()
@@ -115,7 +104,7 @@ pub(crate) fn writable(dir: &Path, open: &dyn Fn(&Path) -> std::io::Result<File>
 }
 
 pub(crate) fn trouble(relay_home: &Path, now: u64, running: bool) -> Option<String> {
-    trouble_with(relay_home, now, running, &open_check)
+    trouble_with(relay_home, now, running, &super::open_append)
 }
 
 pub(crate) fn trouble_with(relay_home: &Path, now: u64, running: bool, open: &dyn Fn(&Path) -> std::io::Result<File>) -> Option<String> {
