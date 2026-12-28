@@ -12,7 +12,7 @@ const CODE = 'AbCdEf0123456789_-xyz'
 
 const fakeDoc = () => {
   const els = {}
-  for (const id of ['bad', 'code', 'code-row', 'open', 'web', 'copy']) els[id] = { hidden: true, href: '#', textContent: '', addEventListener() {} }
+  for (const id of ['bad', 'code', 'code-row', 'open', 'web', 'copy', 'steps']) els[id] = { hidden: true, href: '#', textContent: '', addEventListener() {} }
   return { els, getElementById: id => els[id] }
 }
 
