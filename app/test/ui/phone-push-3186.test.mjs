@@ -24,6 +24,7 @@ const { PUSH_SYNC_MIN_MS } = await import('../../ui/lib/mobile/mobile-push.mjs')
 const { LogoutPanel } = await import('../../ui/lib/account/login-panel.mjs')
 
 const TOKEN = 'a'.repeat(40)
+const network = { onOnline: () => () => {} }
 const fakeEnv = () => {
   const listeners = [], timers = []
   const doc = { visibilityState: 'visible', addEventListener: (name, fn) => listeners.push([name, fn]) }
@@ -50,7 +51,7 @@ const build = (prefs = { value: undefined }) => {
     native, prefs, state: { value: 'unavailable' }, env, log: () => {},
     save: mobilePrefs => did.push(['save', mobilePrefs]),
     api: { register: async t => did.push(['register', t]), unregister: async () => did.push(['unregister']) },
-    stateApi: { foreground: async fg => did.push(['foreground', fg]) },
+    stateApi: { foreground: async fg => did.push(['foreground', fg]) }, network,
   })
   return { push, native, env, did, prefs }
 }
@@ -152,7 +153,7 @@ test('#3186 登出：先解除推播登記，再送登出；解除登記失敗�
   const push = createPhonePush({
     native, prefs: { value: undefined }, state: { value: 'unavailable' }, env: fakeEnv(), log: () => {},
     api: { register: async () => {}, unregister: async () => { order.push(`unregister（auth_logout ${calls.includes('auth_logout') ? '已送' : '未送'}）`); throw new Error('offline') } },
-    stateApi: { foreground: async () => {} },
+    stateApi: { foreground: async () => {} }, network,
   })
   globalThis.location = { reload: () => order.push('reload') }
   const m = mountComponent(LogoutPanel, { autostart: false, beforeLogout: push.release })
