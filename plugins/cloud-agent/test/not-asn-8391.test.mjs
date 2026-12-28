@@ -18,9 +18,12 @@ async function world(reply, work) {
   const d = tmp()
   const server = http.createServer(async (req, res) => {
     for await (const _ of req);
-    const action = new URL(req.url, 'http://x').searchParams.get('action')
-    res.writeHead(200, { 'content-type': 'application/json', connection: 'close' })
-    res.end(JSON.stringify(action === 'whoami' ? { node: 'cloudx' } : reply(action)))
+    const params = new URL(req.url, 'http://x').searchParams
+    const action = params.get('action')
+    const got = action === 'whoami' ? { node: 'cloudx' } : reply(action, params)
+    const [status, body] = Array.isArray(got) ? got : [200, got]
+    res.writeHead(status, { 'content-type': 'application/json', connection: 'close' })
+    res.end(JSON.stringify(body))
   })
   await new Promise(ok => server.listen(0, '127.0.0.1', ok))
   install(d)
@@ -66,4 +69,28 @@ test('#8394 後台被擋下時 room.mjs read 與 poll.py 讀群組說沒有成�
     const read = await runNode([path.join(d, 'room.mjs'), 'read', '--room', 'g1'], env)
     assert.equal(read.status, 0, read.stdout + read.stderr)
   })
+})
+
+test('#8394 poll.py 讀群組遇到真 HTTP 錯誤只跳過那個群組，後面的群組照收、整輪成功', async () => {
+  for (const status of [500, 429]) {
+    await world((action, params) => action === 'room_list' ? { rooms: [{ id: 'g1', mine: [{ member: 'n~小真' }] }, { id: 'g2', mine: [{ member: 'n~小真' }] }] }
+      : action === 'inbox' ? { messages: [] }
+      : action === 'room_read' && params.get('room') === 'g1' ? [status, { error: 'server_error' }]
+      : action === 'room_read' ? { messages: [{ seq: 1, for_me: true, from: 'n', from_name: '小真', at: new Date().toISOString(), body: '後面群組的點名' }], last_seq: 1 } : {}, async (d, env) => {
+      const poll = await runPython([path.join(d, 'poll.py')], env)
+      assert.equal(poll.status, 0, poll.stdout + poll.stderr)
+      assert.equal(JSON.parse(poll.stdout.trim().split('\n').at(-1)).status, 200)
+      assert.match(fs.readFileSync(path.join(d, 'inbox.jsonl'), 'utf8'), /後面群組的點名/)
+    })
+  }
+})
+
+test('#8394 poll.py 列群組遇到 403／404 照舊容忍，不當成整輪失敗', async () => {
+  for (const status of [403, 404]) {
+    await world(action => action === 'room_list' ? [status, { error: 'forbidden' }] : action === 'inbox' ? { messages: [] } : {}, async (d, env) => {
+      const poll = await runPython([path.join(d, 'poll.py')], env)
+      assert.equal(poll.status, 0, poll.stdout + poll.stderr)
+      assert.equal(JSON.parse(poll.stdout.trim().split('\n').at(-1)).status, 200)
+    })
+  }
 })

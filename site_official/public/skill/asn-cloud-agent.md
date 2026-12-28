@@ -2910,8 +2910,10 @@ def take_old_cursor(cursors, room, member):
 def pull_rooms(seen, new, book=None, out=None):
     if out is None:
         status, out = api("room_list")
+        if status in (403, 404):
+            return book, None
         if status != 200:
-            return None, (status, out.get("error") or "room_list failed")
+            return book, (status, out.get("error") or "room_list failed")
         book = pull_ledger(out, seen, new)
     cursors = read_json(ROOMS, {})
     handled = handled_here()
@@ -2935,9 +2937,11 @@ def pull_rooms(seen, new, book=None, out=None):
                 q += "&as_agent=" + urllib.parse.quote(agent)
             status, r = api("room_read", query=q)
             if status != 200:
-                if dirty:
-                    write_json(ROOMS, cursors)
-                return book, (status, r.get("error") or "room_read failed")
+                if status == 0 and r.get("error") == "non_asn_response":
+                    if dirty:
+                        write_json(ROOMS, cursors)
+                    return book, (status, r.get("error") or "room_read failed")
+                continue
             for m in r.get("messages", []) or []:
                 rid = f"room:{room.get('id')}:{m.get('seq')}:{mine.get('member')}"
                 if not m.get("for_me") or rid in seen or rid in handled or (first and not is_recent(m.get("at"))):
