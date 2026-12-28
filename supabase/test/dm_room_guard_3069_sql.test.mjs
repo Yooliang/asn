@@ -7,8 +7,8 @@ import { SNAPSHOT_SQL, readMigration, runnable } from '../tools/schema-lib.mjs'
 import { dmFixture, one, all, U1, T1, W1, W2, PHN, P1, P2, ME, AI1, AI2 } from './_dm_fixture.mjs'
 
 closeAtEnd()
-const F = '20261225005000_room_pair_guard.sql'
-const TABLES = '20261224010000_dm_room_schema.sql'
+const F = '20261227500900_room_pair_guard.sql'
+const TABLES = '20261227500000_dm_room_schema.sql'
 const sql = readMigration(F)
 const down = readMigration(`../rollback/${F.replace('.sql', '_down.sql')}`)
 const { open, skip } = await dmFixture()

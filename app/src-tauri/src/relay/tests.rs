@@ -64,7 +64,7 @@ fn late_server(delay_ms: u64, status: u16) -> (u16, std::sync::Arc<std::sync::at
             h2.fetch_add(1, Ordering::SeqCst);
             let mut buf = [0u8; 4096];
             let _ = c.read(&mut buf).await;
-            let _ = c.write_all(format!("HTTP/1.1 {status} X\r\ncontent-type: application/json\r\ncontent-length: 2\r\nconnection: close\r\n\r\n{{}}").as_bytes()).await;
+            let _ = c.write_all(format!("HTTP/1.1 {status} X\r\ncontent-type: application/json\r\ncontent-length: 15\r\nconnection: close\r\n\r\n{{\"messages\":[]}}").as_bytes()).await;
         }
     });
     (port, hits)
@@ -74,7 +74,7 @@ fn late_server(delay_ms: u64, status: u16) -> (u16, std::sync::Arc<std::sync::at
 async fn 連線階段失敗_退避後重試_後台起來了就送成功() {
     let (port, hits) = late_server(300, 200);
     let r = Relay::new(format!("http://127.0.0.1:{port}/relay"), "k".into(), "n".into(), "w".into()).with_connect_retry(&CONNECT_RETRY_MS);
-    assert_eq!(r.api("inbox", None).await, Ok(json!({})));
+    assert_eq!(r.api("inbox", None).await, Ok(json!({"messages": []})));
     assert_eq!(hits.load(Ordering::SeqCst), 1, "請求只真的送到一次");
 }
 
@@ -103,9 +103,9 @@ pub(super) fn flaky_server(first_status: Option<u16>) -> (u16, std::sync::Arc<Mu
                 if let Some(st) = first_status {
                     let _ = std::io::Write::write_all(&mut c, format!("HTTP/1.1 {st} X\r\ncontent-length: 0\r\nconnection: close\r\n\r\n").as_bytes());
                 }
-                continue; // 沒回應就掐斷
+                continue;
             }
-            let _ = std::io::Write::write_all(&mut c, b"HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: 11\r\nconnection: close\r\n\r\n{\"id\":\"m1\"}");
+            let _ = std::io::Write::write_all(&mut c, b"HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: 19\r\nconnection: close\r\n\r\n{\"id\":\"m1\",\"seq\":1}");
         }
     });
     (port, seen)
@@ -120,7 +120,7 @@ pub(super) static FAST_RETRY: [u64; 3] = [10, 10, 10];
 async fn 寄信_回應讀失敗_沿用同一個client_id重試_收到第一次的結果() {
     let (port, seen) = flaky_server(None);
     let r = Relay::new(format!("http://127.0.0.1:{port}/relay"), "k".into(), "n".into(), "w".into()).with_connect_retry(&FAST_RETRY);
-    assert_eq!(r.api("send", Some(json!({"to_node": "x", "body": "y"}))).await, Ok(json!({"id": "m1"})));
+    assert_eq!(r.api("send", Some(json!({"to_node": "x", "body": "y"}))).await, Ok(json!({"id": "m1", "seq": 1})));
     let g = seen.lock().unwrap();
     assert_eq!(g.len(), 2, "第一次被掐斷、第二次重送");
     let (a, b) = (client_id_of(&g[0]).expect("第一次就帶 client_id"), client_id_of(&g[1]).expect("重試也帶"));
@@ -133,7 +133,7 @@ async fn 寄信_回應讀失敗_沿用同一個client_id重試_收到第一次�
 async fn 寄信_閘道503_沿用同一個client_id重試() {
     let (port, seen) = flaky_server(Some(503));
     let r = Relay::new(format!("http://127.0.0.1:{port}/relay"), "k".into(), "n".into(), "w".into()).with_connect_retry(&FAST_RETRY);
-    assert_eq!(r.api("send", Some(json!({"to_node": "x", "body": "y"}))).await, Ok(json!({"id": "m1"})));
+    assert_eq!(r.api("send", Some(json!({"to_node": "x", "body": "y"}))).await, Ok(json!({"id": "m1", "seq": 1})));
     let g = seen.lock().unwrap();
     assert_eq!(g.len(), 2);
     assert_eq!(client_id_of(&g[0]), client_id_of(&g[1]));
@@ -151,7 +151,6 @@ async fn 呼叫端自己帶了client_id就沿用_不同次寄信用不同的id()
     assert_ne!(b1.unwrap()["client_id"], b2.unwrap()["client_id"]);
 }
 
-/// 假後端：每個連線都宣告 content-length 11 卻只送 4 個位元組就斷線（回應讀到一半斷了），記下連線數
 fn truncating_server() -> (u16, std::sync::Arc<std::sync::atomic::AtomicUsize>) {
     let hits = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
     let h2 = hits.clone();
@@ -440,13 +439,13 @@ fn 管理視窗_請求只留該動作的欄位_格式擋在前面() {
 b", "op": "close" }),
         json!({ "node": "H", "name": "a", "op": "kill" }), json!({ "node": "H", "name": "a", "op": "rename", "new_name": "-rf" }), json!({ "node": "H", "name": "a", "op": "rename" }),
         json!({ "node": "H", "name": "a", "op": "model", "model": "a b" }), json!({ "node": "H", "name": "a", "op": "model", "model": "x;y" }), json!({ "node": "H", "name": "a", "op": "model" }),
-        json!({ "node": "H", "name": "a", "op": "model", "model": "m".repeat(61) }), json!({ "node": "H", "name": "a", "op": "handover", "note": "字".repeat(1001) }),
+        json!({ "node": "H", "name": "a", "op": "model", "model": "m".repeat(101) }), json!({ "node": "H", "name": "a", "op": "handover", "note": "字".repeat(1001) }),
         json!({ "node": "H", "name": "a", "op": "handover", "note": 5 }), json!([1]),
     ];
     for b in bad {
         assert!(build_partner_op_body(&b).is_err(), "{b}");
     }
-    assert!(valid_model_str("claude-opus-4-1[1m]") && valid_model_str(&"m".repeat(60)) && !valid_model_str("") && !valid_model_str("a b"));
+    assert!(["claude-opus-4-1[1m]", "openrouter[anthropic/claude-x]", &"m".repeat(100)].iter().all(|m| build_partner_op_body(&json!({ "node": "H", "name": "a", "op": "model", "model": m })).unwrap()["model"] == json!(m)));
     let id = "11111111-1111-1111-1111-111111111111".to_string();
     assert_eq!(build_partner_ops_body(&[id.clone()]).unwrap(), json!({ "ids": [id.clone()] }));
     assert!(build_partner_ops_body(&[]).is_err() && build_partner_ops_body(&["x".to_string()]).is_err() && build_partner_ops_body(&vec![id; 21]).is_err());
@@ -910,9 +909,8 @@ fn 在線回報帶平台_只用後台認得的值() {
     assert_eq!(body.get("platform").and_then(Value::as_str), p);
 }
 
-/// 本機假後端：每個連線回一個固定狀態碼，並記下請求（只連 127.0.0.1）
 pub(crate) fn fake_server(code: u16) -> (String, std::sync::Arc<Mutex<Vec<String>>>) {
-    fake_server_with(code, r#"{"ok":true}"#)
+    fake_server_with(code, r#"{"ok":true,"id":"m1","seq":1,"members":[],"rooms":[],"messages":[]}"#)
 }
 pub(crate) fn fake_server_with(code: u16, ok_body: &'static str) -> (String, std::sync::Arc<Mutex<Vec<String>>>) {
     use std::io::{Read, Write};

@@ -248,9 +248,9 @@ def present(state_dir, mail, done, with_body, now=None, held=False):
     item = {
         "id": clean_text(mail["id"]),
         "created_at": scalar(mail.get("created_at")),
-        "from_node": scalar(mail.get("from_node")),
-        "from_agent": scalar(mail.get("from_agent")),
-        "to_agent": scalar(mail.get("to_agent")),
+        "from_node": asn.name_text(mail.get("from_node")),
+        "from_agent": asn.name_text(mail.get("from_agent")),
+        "to_agent": asn.name_text(mail.get("to_agent")),
         "trust": scalar(mail.get("trust")),
         "expects_reply": scalar(mail.get("expects_reply")),
         "reply_to": scalar(mail.get("reply_to")),

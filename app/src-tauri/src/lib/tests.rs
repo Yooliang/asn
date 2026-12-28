@@ -58,6 +58,50 @@ fn 視窗名預設值_新電腦用電腦名稱_不含節點代號() {
     assert_eq!(default_window_name_for("n1a2b3c4d", "  "), "我的電腦-ASN");
 }
 
+#[cfg(feature = "gui")]
+#[test]
+fn 沒取過名字的電腦換了預設名稱_舊名只多收一小時_重開不會重新算() {
+    use super::window_name::start_names;
+    let d = tempfile::tempdir().unwrap();
+    let now = 100 * names::OLD_KEEP_MS;
+    let was = |title: &str| settings::update_in::<settings::NamesDoc, _>(d.path(), |x| x.default_title = Some(title.into())).unwrap();
+    let host = |h: &'static str| move |k: &str| (k == "HOSTNAME").then(|| h.to_string());
+    let olds = |v: &[names::OldName]| v.iter().map(|o| o.name.clone()).collect::<Vec<_>>();
+    was("我的電腦-ASN");
+    let (name, old) = start_names(d.path(), "n1a2b3c4d", host("mylaptop"), now);
+    assert_eq!((name.as_str(), olds(&old)), ("mylaptop-ASN", vec!["我的電腦-ASN".to_string()]));
+    let again = |t: u64| olds(&start_names(d.path(), "n1a2b3c4d", host("mylaptop"), t).1);
+    assert_eq!(again(now + 3500 * 1000), ["我的電腦-ASN"]);
+    assert!(again(now + 3601 * 1000).is_empty() && again(now + 9000 * 1000).is_empty(), "重開多少次都不再掛回來");
+    settings::update_in::<settings::NamesDoc, _>(d.path(), |x| x.window_name = Some("小明的筆電".into())).unwrap();
+    assert_eq!(start_names(d.path(), "n1a2b3c4d", host("mylaptop"), now + 9000 * 1000), ("小明的筆電".to_string(), vec![]));
+}
+
+#[cfg(feature = "gui")]
+#[test]
+fn 本來就用電腦名稱的_和手動取代號的_不多收舊名() {
+    use super::window_name::start_names;
+    let now = 100 * names::OLD_KEEP_MS;
+    for (key, node, want) in [("COMPUTERNAME", "n1a2b3c4d", "H-PC-ASN"), ("HOSTNAME", "n1a2b3c4d", "H-PC-ASN"), ("COMPUTERNAME", "H", "H-ASN")] {
+        let d = tempfile::tempdir().unwrap();
+        for t in [now, now + 60_000] {
+            assert_eq!(start_names(d.path(), node, |k| (k == key).then(|| "H-PC".to_string()), t), (want.to_string(), vec![]), "{key} {node}");
+        }
+    }
+}
+
+#[cfg(all(feature = "gui", target_os = "linux"))]
+#[test]
+fn linux_更新後第一次開_原本叫我的電腦的_舊名收一小時() {
+    use super::window_name::start_names;
+    let d = tempfile::tempdir().unwrap();
+    let now = 100 * names::OLD_KEEP_MS;
+    let (name, old) = start_names(d.path(), "n1a2b3c4d", |_| None, now);
+    let real = account::computer_name(|_| None);
+    assert_eq!(name, format!("{real}-ASN"));
+    assert_eq!(old.iter().map(|o| o.name.as_str()).collect::<Vec<_>>().contains(&"我的電腦-ASN"), real != account::DEVICE_FALLBACK);
+}
+
 #[test]
 fn 設定檔讀寫_壞檔或不合格就當沒設() {
     let d = tempfile::tempdir().unwrap();
@@ -106,4 +150,14 @@ fn 守門_set_foreground_指令把前景狀態交給_relay() {
     let body = &body[..body.find("\n}").expect("指令要有結尾")];
     assert!(body.contains("relay_of(&app)?"), "指令要取得這台的 relay：{body}");
     assert!(body.contains("relay.set_foreground(foreground);"), "指令要把前景狀態交給 relay，在線回報才帶得出 foreground：{body}");
+}
+
+#[test]
+fn 交給檔案總管的路徑一律加引號_逗號和等號不會把路徑切斷() {
+    use super::system_cmds::explorer_arg;
+    for p in [r"C:\Users\amy\Downloads\報價,最終.pdf", r"D:\a=b", r"D:\有 空白\x.txt"] {
+        assert_eq!(explorer_arg(Path::new(p)).to_str().unwrap(), format!("\"{p}\""));
+    }
+    let src = crate::settings::src_scan::prod_source(include_str!("system_cmds.rs"));
+    assert!(src.contains(".raw_arg(explorer_arg(path))"), "要用原樣傳，標準庫只有遇到空白才加引號");
 }

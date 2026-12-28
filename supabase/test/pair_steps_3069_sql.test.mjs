@@ -2,19 +2,20 @@ import { closeAtEnd } from './_pglite_close.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { destructiveParts } from '../../release/migration_risk.mjs'
-import { readMigration } from '../tools/schema-lib.mjs'
+import { readMigration, runnable } from '../tools/schema-lib.mjs'
 import { compatWorlds } from './_dm_world.mjs'
 import { one, all, U1, T1, PHN, PC, W1, W2, P1 } from './_dm_fixture.mjs'
 
 closeAtEnd()
-const STEPS = '20261226030000_pair_steps.sql'
-const up = readMigration(STEPS), down = readMigration('../rollback/20261226030000_pair_steps_down.sql')
+const STEPS = '20261227501600_pair_steps.sql'
+const up = readMigration(STEPS), down = readMigration('../rollback/20261227501600_pair_steps_down.sql')
 const { open, skip, world } = await compatWorlds()
 
 const CLAIM = 'public.asn_relay_line_push_claim(text, bigint, integer)', CAPS = 'public.asn_relay_set_node_caps(text, jsonb)'
 const ACK = 'public.asn_relay_ack(text, uuid[])', UPGRADE = 'relay.group_build_upgrade(uuid, text, text, integer, text, text[])'
 const LIST = 'public.asn_relay_group_list(text, boolean, uuid)', WATCH = 'public.asn_relay_inbox_watch(boolean)'
-const FNS = [CLAIM, CAPS, ACK, UPGRADE, LIST, WATCH]
+const STATUS = 'public.asn_relay_sent_status(text, uuid[])'
+const FNS = [CLAIM, CAPS, ACK, UPGRADE, LIST, WATCH, STATUS]
 const ADDED = {
   [CLAIM]: [[" and rr.kind = 'group'"]],
   [CAPS]: [[", 'dm_sync'"]],
@@ -23,6 +24,8 @@ const ADDED = {
   [LIST]: [["r.kind = 'group' and "], [" and r.kind = 'group'"], ["\n    || case when p_owner then '{}'::jsonb else relay.pair_list_part(p_node, v_u) end"]],
   [WATCH]: [['relay.mail_waiting(r.id)', 'relay.messages where to_node = r.id and acked_at is null', 2], ['greatest((select max(', '(select max('],
     [', relay.pair_last_ack(r.id, u.to_agent)) as', ' as'], ['(exists (select', 'exists (select'], ['\n                   or relay.pair_last_ack(r.id, u.to_agent) is not null)']],
+  [STATUS]: [["'replied_at', least((", "'replied_at', ("], ['), relay.dm_replied(m.id))', ')'], [' || relay.pair_sent_status(p_node, p_ids)'],
+    ['\n    and not (relay.dm_rooms_on_node(p_node) and exists (select 1 from relay.dm_legacy_ids l where l.legacy_id = m.id))']],
 }
 const body = (db, fn) => one(db, 'select prosrc from pg_proc where oid = $1::regprocedure', [fn])
 const bodies = async db => Object.fromEntries(await Promise.all(FNS.map(async fn => [fn, await body(db, fn)])))
@@ -30,8 +33,10 @@ const put = async (db, fn, text) => {
   const def = await one(db, 'select pg_get_functiondef($1::regprocedure)', [fn])
   await db.exec(def.replace(await body(db, fn), () => text))
 }
+const WATCH_OPEN = ['relay.mail_waiting(r.id) q\n                     where (q', 'relay.messages q where q.to_node = r.id and q.acked_at is null\n                       and (q', 2]
 const without = (fn, text) => {
-  for (const [now, was = '', times = 1] of ADDED[fn]) {
+  for (const step of ADDED[fn]) {
+    const [now, was = '', times = 1] = fn === WATCH && step[2] && text.includes(WATCH_OPEN[0]) ? WATCH_OPEN : step
     const parts = text.replaceAll("r0.kind = 'group' and ", "r.kind = 'group' and ").split(now)
     assert.equal(parts.length, times + 1, `${fn} ${now}`)
     text = parts.join(was)
@@ -43,13 +48,18 @@ const mainScan = `from relay.rooms r
   left join lateral (`, ownScan = `from (select r0.* from relay.rooms r0 where r0.archived_at is null and r0.id in (select relay.member_room_ids(p_node, p_owner, v_u, v_t)) offset 0) r
   left join lateral (`
 const swap = (s, a, b) => { assert.equal(s.split(a).length, 2, a); return s.replace(a, () => b) }
+const NO_NOTICE = "            and coalesce(r.kind, '') not like 'notice:%'\n"
 const other = (s, fn) => {
   if (fn === LIST && s.includes(mainScan)) return swap(swap(s, mainScan, ownScan), /on true\n  where r\.archived_at is null\n[^;]+?\n    \);\n/.exec(s)[0], 'on true;\n')
+  if (fn === WATCH && !s.includes('q.acked_at is null')) return s.replaceAll(' where to_node = r.id and acked_at is null group by to_agent) u', ` q where q.to_node = r.id and q.acked_at is null
+                       and (q.to_partner_id is null or exists (select 1 from relay.roster w where w.node = r.id and w.partner_id = q.to_partner_id))
+                     group by to_agent) u`)
   if (fn === WATCH && s.includes("v_mins || ' 分鐘。")) return s.replaceAll("v_mins || ' 分鐘。", "relay.wait_text(v_mins) || '。")
+  if (fn === STATUS) return s.includes(NO_NOTICE) ? swap(s, NO_NOTICE, '') : swap(s, 'where r.reply_to = m.id\n', `where r.reply_to = m.id\n${NO_NOTICE}`)
   return swap(s, '\nbegin\n', '\nbegin\n  perform 1;\n')
 }
 
-test('#3069 六支既有函式在現有那一版上各多一步：別張先改過的原樣留著、重跑不再加、回復檔只拿掉自己加的、換行是 CRLF 也接得上', { skip }, async () => {
+test('#3069 七支既有函式在現有那一版上各多一步：別張先改過的原樣留著、重跑不再加、回復檔只拿掉自己加的、換行是 CRLF 也接得上', { skip }, async () => {
   const { db } = await open({ upto: STEPS })
   const before = await bodies(db)
   await db.exec(up)
@@ -84,7 +94,8 @@ for (const [fn, from, to] of [
   [ACK, 'get diagnostics v_n = row_count;', 'v_n := 0;'],
   [UPGRADE, 'if v_n > 0 then', 'if v_n >= 1 then'],
   [LIST, ') x)) end;', ')x)) end;'],
-  [WATCH, 'group by to_agent) u', 'group by to_agent ) u'],
+  [WATCH, 'acked_at is null', 'acked_at isnull'],
+  [STATUS, 'min(r.created_at)', 'max(r.created_at)'],
 ]) {
   test(`#3069 接不上去時整支停下，不會默默漏掉：${fn.replace(/\(.*/, '')}`, { skip }, async () => {
     const { db } = await open({ upto: STEPS })
@@ -172,4 +183,25 @@ test('#3069 還原驗證：四步拿掉以後，兩人對話的信確認不了�
   const bad = await world()
   await bad.db.exec(down)
   assert.deepEqual(await check(bad), [0, [], { error: 'bad_request' }, 1])
+})
+
+const GROUP_ONLY = {
+  'relay.room_is_member': 1, 'relay.room_human_member': 1, 'relay.room_in_tenant': 1, 'relay.room_host': 1,
+  'relay.group_limit_hit': 2, 'relay.report_can_read': 1, 'public.asn_relay_attach_access': 1, 'public.asn_relay_group_list': 2,
+}
+const missingGroupOnly = async db => {
+  const out = []
+  for (const [fn, times] of Object.entries(GROUP_ONLY)) {
+    const [schema, name] = fn.split('.')
+    const rows = await all(db, 'select p.prosrc s from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = $1 and p.proname = $2', [schema, name])
+    if (!rows.length || rows.some(r => r.s.split("kind = 'group'").length - 1 < times)) out.push(fn)
+  }
+  return out
+}
+
+test('#3069 全部更新檔依序套完，八支函式的最後定義都還只看群組；後面的更新檔蓋掉就紅', { skip }, async () => {
+  const { db } = await open()
+  assert.deepEqual(await missingGroupOnly(db), [])
+  await db.exec(runnable(readMigration('20261224488600_no_sitewide_scan.sql')))
+  assert.deepEqual(await missingGroupOnly(db), ['public.asn_relay_group_list'])
 })

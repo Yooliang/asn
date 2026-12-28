@@ -1,3 +1,4 @@
+import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import { repoRoot, isMainScript } from '../../build/lib/root.mjs'
@@ -6,7 +7,9 @@ import { skillVersionInfo } from '../../site_official/make-skill-version.mjs'
 export const SRC = path.join(repoRoot, 'plugins', 'cloud-agent')
 export const TEMPLATE = path.join(SRC, 'doc', 'asn-cloud-agent.tpl.md')
 export const OUT_DIR = path.join(repoRoot, 'site_official', 'public', 'skill')
+export const LINK_FILES = ['link/link-core.mjs', 'link/link-line.mjs']
 export const SHARED_FILES = {
+  ...Object.fromEntries(LINK_FILES.map(f => [f, `app/ui/lib/${f}`])),
   'link/inbox-ledger.mjs': 'app/ui/lib/link/inbox-ledger.mjs',
   'link/room-cursor.mjs': 'app/ui/lib/link/room-cursor.mjs',
   'muse/ledger_rules.py': 'plugins/muse/ledger_rules.py',
@@ -38,6 +41,12 @@ export function versionProblems({ recv, poll, muse }, packageVersion) {
 const sourcePath = (srcDir, name) => (SHARED_FILES[name] ? path.join(repoRoot, SHARED_FILES[name]) : path.join(srcDir, name))
 export const sourceText = (name, srcDir = SRC) => fs.readFileSync(sourcePath(srcDir, name), 'utf8').replace(/\r\n/g, '\n')
 
+export function linkMark(texts = LINK_FILES.map(f => sourceText(f))) {
+  const protocol = /^export const LINK_VERSION = (\d+)$/m.exec(texts[0])?.[1]
+  if (!protocol) throw new Error(`${LINK_FILES[0]} 讀不到 LINK_VERSION`)
+  return `協定版本 ${protocol}、內容指紋 ${crypto.createHash('sha256').update(texts.join('\n')).digest('hex').slice(0, 12)}`
+}
+
 export function renderDoc(srcDir = SRC, asn = asnVersion(srcDir)) {
   const template = fs.readFileSync(path.join(srcDir, 'doc', 'asn-cloud-agent.tpl.md'), 'utf8').replace(/\r\n/g, '\n')
   const used = []
@@ -46,7 +55,7 @@ export function renderDoc(srcDir = SRC, asn = asnVersion(srcDir)) {
     if (!m) return line
     used.push(m[1])
     return sourceText(m[1], srcDir).replace(/\n$/, '')
-  }).join('\n').replaceAll('{{主版號}}', asn)
+  }).join('\n').replaceAll('{{主版號}}', asn).replaceAll('{{連線層標記}}', linkMark())
   return { md, used }
 }
 

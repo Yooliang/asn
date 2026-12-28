@@ -24,6 +24,7 @@ export function androidBridge(win, { log = m => console.info('[ASN]', m) } = {})
     read: readBridge(win, b, { log }),
     keepAwake: on => call('keepAwake', on === true),
     push: pushBridge(win, b, log),
+    photo: photoBridge(win, b, log),
     ...(typeof b.perfLog === 'function' && { perfLog: line => b.perfLog(String(line)) }),
   }
 }
@@ -37,6 +38,21 @@ function pushBridge(win, b, log) {
     requestToken: () => run('pushRequestToken'),
     deleteToken: () => run('pushDeleteToken'),
     onEvent: shellEvents(win, 'shell:push', log),
+  }
+}
+
+const PHOTO_STATES = new Set(['none', 'granted', 'ask', 'denied'])
+
+function photoBridge(win, b, log) {
+  if (typeof b.photoLocationState !== 'function') return null
+  const run = bridgeCaller(b, log)
+  const known = s => (PHOTO_STATES.has(s) ? s : 'unknown')
+  return {
+    state: () => known(run('photoLocationState')),
+    keep: (on, ask = false) => known(run('photoKeepLocation', on === true, ask === true)),
+    openSettings: () => run('photoLocationSettings') === true,
+    onEvent: shellEvents(win, 'shell:photo', log),
+    onForeground: shellEvents(win, 'shell:fg', log),
   }
 }
 

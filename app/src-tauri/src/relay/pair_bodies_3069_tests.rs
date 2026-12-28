@@ -48,6 +48,15 @@ fn 寄_只放行內文引用要回信語音() {
 }
 
 #[test]
+fn 寄_不用回要照樣送出_沒說才不帶() {
+    let no = build_pair_body("room_post", &json!({ "room": ROOM, "body": "嗨", "expects_reply": false })).unwrap();
+    assert_eq!(no, json!({ "room": ROOM, "body": "嗨", "expects_reply": false }));
+    assert_eq!(build_pair_body("room_post", &json!({ "room": ROOM, "body": "嗨", "expects_reply": null })).unwrap(), json!({ "room": ROOM, "body": "嗨" }));
+    assert_eq!(build_pair_body("room_post", &json!({ "room": ROOM, "body": "嗨" })).unwrap(), json!({ "room": ROOM, "body": "嗨" }));
+    assert!(build_pair_body("room_post", &json!({ "room": ROOM, "body": "嗨", "expects_reply": "no" })).is_err());
+}
+
+#[test]
 fn 收下與處理完_要帶編號_一批最多一百() {
     assert_eq!(build_pair_body("room_delivered", &json!({ "room": ROOM, "upto": 4 })).unwrap(), json!({ "room": ROOM, "upto": 4 }));
     assert!(build_pair_body("room_delivered", &json!({ "room": ROOM })).is_err());
@@ -64,7 +73,7 @@ async fn 兩人對話帶了編號_回應讀失敗或閘道503_同一個編號再
     for first in [None, Some(503)] {
         let (port, seen) = flaky_server(first);
         let r = Relay::new(format!("http://127.0.0.1:{port}/relay"), "k".into(), "n".into(), "w".into()).with_connect_retry(&FAST_RETRY);
-        assert_eq!(r.api("room_post", Some(json!({"room": "x", "body": "y", "client_id": CID}))).await, Ok(json!({"id": "m1"})));
+        assert_eq!(r.api("room_post", Some(json!({"room": "x", "body": "y", "client_id": CID}))).await, Ok(json!({"id": "m1", "seq": 1})));
         let g = seen.lock().unwrap();
         assert_eq!(g.iter().map(|q| client_id_of(q)).collect::<Vec<_>>(), vec![Some(CID.to_string()); 2]);
     }

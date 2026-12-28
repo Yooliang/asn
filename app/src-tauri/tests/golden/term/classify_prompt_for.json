@@ -17,6 +17,24 @@
     "grok": "None",
     "pi": "None"
   },
+  "fixture/claude-ask-long-question.txt": {
+    "agy": "None",
+    "claude": "None",
+    "grok": "None",
+    "pi": "None"
+  },
+  "fixture/claude-ask-multi-next.txt": {
+    "agy": "None",
+    "claude": "None",
+    "grok": "None",
+    "pi": "None"
+  },
+  "fixture/claude-ask-multi-submit.txt": {
+    "agy": "None",
+    "claude": "None",
+    "grok": "None",
+    "pi": "None"
+  },
   "fixture/claude-ask-user-question.txt": {
     "agy": "None",
     "claude": "None",
@@ -162,6 +180,12 @@
     "pi": "None"
   },
   "fixture/claude-permission-write.txt": {
+    "agy": "None",
+    "claude": "None",
+    "grok": "None",
+    "pi": "None"
+  },
+  "fixture/claude-plan-approval-short.txt": {
     "agy": "None",
     "claude": "None",
     "grok": "None",

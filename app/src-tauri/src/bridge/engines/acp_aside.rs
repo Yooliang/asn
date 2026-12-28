@@ -1,0 +1,105 @@
+use serde_json::Value;
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Aside {
+    Started { task: String, during: Option<String> },
+    Timer { task: String, on: bool },
+    Running(Option<String>),
+    Said { task: String, text: String },
+}
+
+const KEEP: usize = 50;
+
+#[derive(Default)]
+pub struct Talk {
+    said: Vec<(String, String)>,
+    turns: Vec<(String, String)>,
+    now: String,
+    scheduling: bool,
+}
+
+fn str_at<'a>(v: &'a Value, p: &str) -> &'a str {
+    v.pointer(p).and_then(Value::as_str).unwrap_or("")
+}
+
+fn task_of(prompt: &str, text: &str) -> Option<String> {
+    let named = prompt.strip_prefix("task-completed-").or_else(|| prompt.strip_prefix("subagent-completed-"));
+    let quoted = || prompt.starts_with("notifications-").then(|| text.split_once("task_id=\"")?.1.split('"').next()).flatten();
+    named.or_else(quoted).filter(|t| !t.is_empty()).map(String::from)
+}
+
+impl Talk {
+    pub fn begin(&mut self) {
+        let turns = &self.turns;
+        self.said.retain(|(p, _)| turns.iter().any(|(t, _)| t == p));
+        self.scheduling = false;
+    }
+
+    pub fn heard(&mut self, params: &Value) {
+        let prompt = str_at(params, "/_meta/promptId");
+        let text = str_at(params, "/update/content/text");
+        match self.said.iter_mut().find(|(p, _)| p == prompt) {
+            Some((_, s)) => s.push_str(text),
+            None => self.said.push((prompt.into(), text.into())),
+        }
+    }
+
+    pub fn acted(&mut self, update: &Value) {
+        self.scheduling |= str_at(update, "/rawInput/variant") == "SchedulerCreate";
+    }
+
+    pub fn take_own(&mut self, own: Option<&str>) -> String {
+        let turns = &self.turns;
+        let (mine, rest): (Vec<_>, Vec<_>) = std::mem::take(&mut self.said).into_iter().partition(|(p, _)| own == Some(p) || (own.is_none() || p.is_empty()) && !turns.iter().any(|(t, _)| t == p));
+        self.said = rest;
+        mine.into_iter().map(|(_, s)| s).collect()
+    }
+
+    fn turn_task(&self, prompt: &str) -> Option<String> {
+        self.turns.iter().find(|(p, _)| p == prompt).map(|(_, t)| t.clone())
+    }
+
+    pub fn note(&mut self, method: &str, params: &Value) -> Vec<Aside> {
+        let started = |task: &str, during: Option<String>| if task.is_empty() { vec![] } else { vec![Aside::Started { task: task.into(), during }] };
+        match (method.trim_start_matches('_'), str_at(params, "/update/sessionUpdate")) {
+            ("x.ai/queue/changed", _) => {
+                let prompt = str_at(params, "/runningPromptId");
+                if prompt.is_empty() || prompt == self.now {
+                    return vec![];
+                }
+                self.now = prompt.into();
+                let task = task_of(prompt, str_at(params, "/runningText"));
+                if let Some(t) = &task {
+                    if self.turns.len() >= KEEP {
+                        self.turns.remove(0);
+                    }
+                    self.turns.push((prompt.into(), t.clone()));
+                }
+                vec![Aside::Running(task)]
+            }
+            (_, "scheduled_task_created") if !std::mem::take(&mut self.scheduling) => vec![],
+            (_, "scheduled_task_created") if !str_at(params, "/update/task_id").is_empty() => {
+                let task = str_at(params, "/update/task_id");
+                [started(task, self.turn_task(&self.now)), vec![Aside::Timer { task: task.into(), on: true }]].concat()
+            }
+            (_, "scheduled_task_deleted") => vec![Aside::Timer { task: str_at(params, "/update/task_id").into(), on: false }],
+            (_, "task_backgrounded") => started(str_at(params, "/update/task_id"), self.turn_task(&self.now)),
+            (_, "scheduled_task_fired") => started(str_at(params, "/update/subagent_id"), Some(str_at(params, "/update/task_id").into())),
+            (_, "subagent_spawned") => match str_at(params, "/update/parent_prompt_id") {
+                "" => vec![],
+                parent => started(str_at(params, "/update/subagent_id"), self.turn_task(parent)),
+            },
+            (_, "turn_completed") => {
+                let prompt = str_at(params, "/update/prompt_id");
+                let Some(task) = self.turn_task(prompt) else { return vec![] };
+                self.turns.retain(|(p, _)| p != prompt);
+                let text = self.said.iter().position(|(p, _)| p == prompt).map(|i| self.said.remove(i).1).unwrap_or_default();
+                vec![Aside::Said { task, text }, Aside::Running(None)]
+            }
+            _ => vec![],
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

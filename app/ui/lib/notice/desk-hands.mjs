@@ -5,8 +5,8 @@
 import { askFor, waitTone, waitsChoice } from './ask-box.mjs'
 import { isOwnPartner, localRow } from './desk-ask-api.mjs'
 import { POLL_MS, normalizeList } from './perm-ask.mjs'
+import { sinceMs } from '../core/paced-query.mjs'
 
-/** 同一批在等的別台夥伴，門鈴最多讓這裡再問後台幾次 */
 export const BELL_ASKS = 3
 const LOCAL_ROW_MS = 60_000
 
@@ -49,8 +49,8 @@ export function createDeskHands({ friends, viewing, selfNode, signedIn, screen, 
   }
 
   async function askOthers(rows) {
-    if (!(owed || rung) || !rows.length || !signedIn() || now() - askedAt < POLL_MS) return
-    if (!owed) bellAsks += 1   // 因為多了人而問的不算在門鈴的額度裡
+    if (!(owed || rung) || !rows.length || !signedIn() || sinceMs(askedAt, now()) < POLL_MS) return
+    if (!owed) bellAsks += 1
     askedAt = now(); owed = false; rung = false
     const raw = await remote.permReqList()
     rows.forEach(f => learn(f, raw))

@@ -1,5 +1,5 @@
 import { assert, assertEquals } from "jsr:@std/assert@1";
-import { approveCorsHeaders, approveUrl, type DeviceCodeDeps, handleDeviceCodeAction, parseBind, parseStartClient } from "./device_code.ts";
+import { approveCorsHeaders, type DeviceCodeDeps, handleDeviceCodeAction, parseBind, parseStartClient } from "./device_code.ts";
 import { WEB_DENIED_ACTIONS } from "./web_session.ts";
 
 const AUTH = "Bearer good-token-good-token-good";
@@ -16,12 +16,12 @@ function mk(reply: (fn: string) => unknown, log: Array<[string, Record<string, u
   return { deps, log };
 }
 
-Deno.test("#3521 雲端代理申請配對碼：start 帶種類與自報名字，回認領連結；資料庫不收明文", async () => {
+Deno.test("#3521 雲端代理申請配對碼：start 帶種類與自報名字，只回碼、不回任何網址；資料庫不收明文", async () => {
   const { deps, log } = mk(() => ({ expires_at: "x", interval: 5 }));
   const r = await handleDeviceCodeAction(deps, "device_code_start", { ip: "1.2.3.4", authHeader: null, body: { kind: "cloud", name: " 小真 " } });
   assertEquals(r.status, 200);
   assertEquals(r.body.user_code, "ABCD-2345");
-  assertEquals(r.body.verify_url, "https://myasn.app/link/?code=ABCD-2345");
+  assertEquals(Object.keys(r.body).sort(), ["device_code", "expires_in", "interval", "user_code"], "#4161 只能在已登入的 ASN 核准，回應不給核准網址");
   assertEquals(log[0][1].p_kind, "cloud");
   assertEquals(log[0][1].p_label, "小真");
   assertEquals(r.body.expires_in, 600, "雲端代理的設備碼 10 分鐘內有效");
@@ -30,12 +30,12 @@ Deno.test("#3521 雲端代理申請配對碼：start 帶種類與自報名字，
   assertEquals(sent.includes("DEVICECODE"), false);
 });
 
-Deno.test("#3521 舊主機照舊：start 不帶種類時不送新參數、不回認領連結", async () => {
+Deno.test("#3521 舊主機照舊：start 不帶種類時不送新參數，回應欄位和雲端代理一樣", async () => {
   for (const body of [null, {}, { name: "x" }]) {
     const { deps, log } = mk(() => ({ expires_at: "x", interval: 5 }));
     const r = await handleDeviceCodeAction(deps, "device_code_start", { ip: "i", authHeader: null, body });
     assertEquals(r.status, 200);
-    assertEquals("verify_url" in r.body, false);
+    assertEquals(Object.keys(r.body).sort(), ["device_code", "expires_in", "interval", "user_code"]);
     assertEquals(r.body.expires_in, 600);
     assertEquals("p_kind" in log[0][1] || "p_label" in log[0][1], false);
   }
@@ -97,7 +97,6 @@ Deno.test("#3521 官網核准頁可以跨來源呼叫 peek；start、poll 照舊
   assertEquals(approveCorsHeaders("https://asnmessenger.web.app", "device_code_poll"), null);
   assertEquals(approveCorsHeaders("https://asnmessenger.web.app", null), null);
   assert(WEB_DENIED_ACTIONS.has("device_code_peek"));
-  assertEquals(approveUrl("ABCD-2345"), "https://myasn.app/link/?code=ABCD-2345");
 });
 
 Deno.test("#3521 從帳號卡的「雲端」格配對：approve 帶帳號就綁定，信箱轉小寫；不帶不送新參數；格式不對 400 不碰資料庫", async () => {
@@ -167,4 +166,14 @@ Deno.test("#3835 C approve 自報與要綁的不一致：409 account_mismatch，
   const { deps } = mk(() => ({ error: "account_mismatch" }));
   const r = await handleDeviceCodeAction(deps, "device_code_approve", { ip: "i", authHeader: AUTH, body: { user_code: "ABCD-2345", account: { vendor: "muse", email: "other@example.test" } } });
   assertEquals([r.status, r.body], [409, { error: "account_mismatch" }]);
+});
+
+Deno.test("#8526 peek：自己剛核准過的碼多帶加好的那一台；只挑代號、名字、綁的帳號，資料庫多給的不帶出去", async () => {
+  const seen = async (joined: unknown) => {
+    const { deps } = mk(() => ({ kind: "cloud", name: "芋圓", age_s: 3, joined }));
+    return (await handleDeviceCodeAction(deps, "device_code_peek", { ip: "i", authHeader: AUTH, body: { user_code: "ABCD-2345" } })).body.joined;
+  };
+  assertEquals(await seen({ id: "n-c1", name: "小芋圓", bind_vendor: "muse", bind_account: "me@example.test", key_hash: "LEAK" }), { id: "n-c1", name: "小芋圓", account: { vendor: "muse", email: "me@example.test" } });
+  assertEquals(await seen({ id: "n-c1", name: "小芋圓", bind_vendor: null, bind_account: null }), { id: "n-c1", name: "小芋圓" });
+  for (const none of [undefined, null, {}, { id: 7, name: "x" }]) assertEquals(await seen(none), undefined);
 });

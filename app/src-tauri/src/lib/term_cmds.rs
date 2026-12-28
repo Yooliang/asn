@@ -222,3 +222,10 @@ pub(super) async fn term_adopt_unlock(terms: State<'_, Arc<launch::term::LiveTer
 pub(super) async fn launch_cwd_remove(app: State<'_, App>, cwd: String) -> Result<Vec<String>, String> {
     launch::launch_cwd_remove(app.data_dir.clone(), cwd).await
 }
+
+#[cfg(feature = "gui")]
+#[cfg(desktop)]
+#[tauri::command]
+pub(super) async fn launch_cwd_add(app: State<'_, App>, cwd: String) -> Result<String, String> {
+    launch::launch_cwd_add(app.data_dir.clone(), cwd, false).await
+}

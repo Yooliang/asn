@@ -2,6 +2,7 @@ import { withAttachments, withRoomAttachments } from "./attachments.ts";
 import { signedRpc } from "./groups.ts";
 import { type LinkFrame, type LinkInternalDeps, linkInternalEnabled, pushLink } from "./link_internal.ts";
 import { handleNodeRoomAction, type RoomDeps } from "./rooms.ts";
+import { webPinOn } from "./web_pin.ts";
 
 export const LINK_BODY_FORMAT = 1;
 export const LINK_FRAME_MAX = 255 * 1024;
@@ -31,9 +32,10 @@ export function linkCommandOf(payload: Record<string, unknown>, ref?: LinkRef): 
   return "node" in payload ? undefined : LINK_COMMANDS.find((kind) => kind === payload.kind);
 }
 
-function takeArgs(topic: string, ref?: LinkRef): Record<string, unknown> {
-  if (!ref || "cmd" in ref) return { p_topics: [topic] };
-  return "mail" in ref ? { p_topics: [topic], p_mail: ref.mail } : { p_topics: ref.topics, p_room: ref.room, p_room_seq: ref.seq };
+function takeArgs(topic: string, ref: LinkRef | undefined, pinned: boolean): Record<string, unknown> {
+  const pin = pinned ? { p_pin: true } : {};
+  if (!ref || "cmd" in ref) return { p_topics: [topic], ...pin };
+  return "mail" in ref ? { p_topics: [topic], p_mail: ref.mail, ...pin } : { p_topics: ref.topics, p_room: ref.room, p_room_seq: ref.seq, ...pin };
 }
 
 async function mailBody(deps: LinkPushDeps, item: Item): Promise<Body> {
@@ -79,7 +81,7 @@ async function pushItems(deps: LinkPushDeps, reads: RoomReads, taken: Taken): Pr
 
 export async function pushDownlink(deps: LinkPushDeps, topic: string, ref?: LinkRef): Promise<void> {
   try {
-    const { data, error } = await deps.room.rpc("asn_relay_link_take", takeArgs(topic, ref));
+    const { data, error } = await deps.room.rpc("asn_relay_link_take", takeArgs(topic, ref, webPinOn(deps.link.env)));
     if (error) return console.warn("link_push take_failed");
     if (ref && "mail" in ref && !data?.length) return void await pushMailBell({ rpc: deps.room.rpc, link: deps.link }, topic);
     const reads: RoomReads = new Map();

@@ -142,7 +142,7 @@ test('#4400 畫面：每一台列出來、這個瀏覽器沒有登出鈕、按�
     assert.deepEqual(m.findAll('.ws-list .dv-row .dv-name').length, 2)
     assert.equal(m.find('p.asn-status.k-ok').textContent.trim(), WEB_SESSIONS_TEXT.doneOne('Safari（iPhone）'))
     await m.trigger(m.find('.ws-all'), 'click')
-    assert.equal(m.find('.asn-confirm').textContent.includes(WEB_SESSIONS_TEXT.askAll), true)
+    assert.equal(m.find('.asn-confirm').textContent.includes(WEB_SESSIONS_TEXT.askAll(true)), true)
     await m.trigger(m.findByText(WEB_SESSIONS_TEXT.logoutAll, '.asn-confirm button'), 'click')
     await settle(m)
     assert.equal(f.calls.filter(c => c[0] === 'logoutAll').length, 1)

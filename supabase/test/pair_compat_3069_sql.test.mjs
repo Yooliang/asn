@@ -9,7 +9,7 @@ import { bare, compatWorlds, fnOf, lastBody, PC_WIN, PHONE_WIN, rowIds, tick } f
 import { one, all, U1, U2, T1, PHN, PC, W1, W2, WEB, CLD, Q2, QW, P1, P2, ME, AI1, AI2 } from './_dm_fixture.mjs'
 
 closeAtEnd()
-const BASE = '20261226010000_pair_compat.sql', IDX = '20261226010100_room_messages_reply_legacy_idx.sql', HOOKS = '20261226010200_pair_compat_hooks.sql'
+const BASE = '20261227501100_pair_compat.sql', IDX = '20261227501200_room_messages_reply_legacy_idx.sql', HOOKS = '20261227501300_pair_compat_hooks.sql', STEPS = '20261227501600_pair_steps.sql'
 const downOf = f => readMigration(`../rollback/${f.replace('.sql', '_down.sql')}`)
 const { open, skip, world } = await compatWorlds()
 const uuid = () => crypto.randomUUID()
@@ -122,6 +122,19 @@ test('#3069 新舊版同時收：新版處理完的舊版不再給，舊版處�
   assert.deepEqual(await w.pc.recv(), [], '電腦已用新版處理完')
   assert.equal((await w.web.recv()).length, 1, '別台設備不受影響')
   assert.equal(await one(w.db, `select count(*)::int from relay.rooms where kind = 'pair'`), 1)
+})
+
+test('#3069 讀對話時查不到附件：跟群組一樣算失敗，不當成沒有附件；恢復後照常', { skip }, async () => {
+  const w = await world()
+  const { room } = await w.ok(w.e.call(PHN, U1, 'pair_open', { partner_id: P1 }))
+  await w.ok(w.e.call(PC, U1, 'room_post', { room, body: '看圖' }))
+  const read = () => w.e.call(PHN, U1, 'room_read', { room, since: 0 })
+  const attachFor = await one(w.db, `select pg_get_functiondef('public.asn_relay_attach_for(uuid[], text, bigint[])'::regprocedure)`)
+  await w.db.exec(`create or replace function public.asn_relay_attach_for(p_message_ids uuid[], p_room text, p_seqs bigint[]) returns jsonb language plpgsql as $f$ begin raise exception 'timeout'; end $f$`)
+  const lost = await read()
+  assert.deepEqual([lost.status, lost.body.error], [500, 'internal'])
+  await w.db.exec(attachFor)
+  assert.deepEqual(bodies((await w.ok(read())).messages), ['看圖'])
 })
 
 test('#3069 有回報同步鈴的本人設備：舊版手機寄出後，新版電腦收得到同步鈴；推播照舊只推一次', { skip }, async () => {
@@ -460,12 +473,12 @@ for (const [what, file, from, to, reds] of [
   ['只看不收', HOOKS, 'if relay.dm_rooms_on_node(p_node) then\n    return relay.dm_peek', 'if true then\n    return relay.dm_peek', ['只看不收']],
   ['往來記錄', HOOKS, 'v_on boolean := relay.dm_rooms_on_node(p_node);', 'v_on boolean := true;', ['往來記錄']],
   ['確認數', BASE, 'return case when relay.dm_rooms_on_node(p_node) then v_n else 0 end;', 'return v_n;', ['整台確認數', '指定視窗確認數']],
-  ['送達狀態', HOOKS, 'and not (relay.dm_rooms_on_node(p_node) and exists (select 1 from relay.dm_legacy_ids l where l.legacy_id = m.id));', 'and not exists (select 1 from relay.dm_legacy_ids l where l.legacy_id = m.id);', ['送達狀態']],
+  ['送達狀態', STEPS, 'and not (relay.dm_rooms_on_node(p_node) and exists (select 1 from relay.dm_legacy_ids l where l.legacy_id = m.id));', 'and not exists (select 1 from relay.dm_legacy_ids l where l.legacy_id = m.id);', ['送達狀態']],
 ]) {
   test(`#3069 還原驗證：${what}不看開關 → 上面對應的幾項要紅`, { skip }, async () => {
     const mutate = { [file]: s => {
       assert.equal(s.split(from).length, 2, what)
-      return s.replace(from, () => to).replace(/alter table relay\.room_messages add column [^;]+;/, '')
+      return (file === STEPS ? downOf(STEPS) : '') + s.replace(from, () => to).replace(/alter table relay\.room_messages add column [^;]+;/, '')
     } }
     for (const name of reds) {
       const w = await world({ on: false, mutate })
@@ -555,18 +568,18 @@ for (const [why, from, to, reds] of [
 
 test('#3069 還原驗證：不看開關就走新路 → 上面那項要紅', { skip }, async () => {
   const w = await world({ on: false })
-  const always = readMigration('20261224020400_pair_api.sql').match(/create or replace function relay\.dm_rooms_on_node[\s\S]*?\$function\$;/)[0].replace(/select coalesce[\s\S]*false\)/, 'select true')
+  const always = readMigration('20261227500600_pair_api.sql').match(/create or replace function relay\.dm_rooms_on_node[\s\S]*?\$function\$;/)[0].replace(/select coalesce[\s\S]*false\)/, 'select true')
   await w.db.exec(always)
   assert.match(await legacyDay(w), /"room"/)
 })
 
 const REDEFINED = ['asn_chat_history', ...['ack_agent', 'attach_bind', 'attach_for', 'attach_missing', 'chat_note', 'inbox', 'inbox_agent', 'inbox_peek', 'push_recipient_mail',
-  'send', 'send_idem', 'send_lookup', 'send_voice', 'sent_quota', 'sent_status'].map(n => `asn_relay_${n}`)]
+  'send', 'send_idem', 'send_lookup', 'send_voice', 'sent_quota'].map(n => `asn_relay_${n}`)]
 const CHANGED_LINES = [
-  "  select jsonb_build_object('id', m.id)", '   limit 1;', '      where a.id = s.x and a.owner_node = p_node and a.message_id = p_message_id', "        'replied_at', (", '        )',
+  "  select jsonb_build_object('id', m.id)", '   limit 1;', '      where a.id = s.x and a.owner_node = p_node and a.message_id = p_message_id',
   "          and created_at > now() - interval '1 hour') >= 20 then"]
 
-test('#3069 靜態：舊動作的函式以最後一版為底只加行，改掉的只有六行；回復檔換回上一版', () => {
+test('#3069 靜態：舊動作的函式以最後一版為底只加行，改掉的只有四行；回復檔換回上一版', () => {
   const mig = readMigration(HOOKS), down = downOf(HOOKS), gone = []
   assert.deepEqual([...mig.matchAll(/create or replace function public\.(\w+)\(/gi)].map(m => m[1]).sort(), REDEFINED)
   for (const n of REDEFINED) {
@@ -576,7 +589,7 @@ test('#3069 靜態：舊動作的函式以最後一版為底只加行，改掉�
     for (const line of last.split('\n')) { const i = now.indexOf(line, at); if (i < 0) gone.push(line); else at = i + 1 }
   }
   assert.deepEqual(gone.sort(), [...CHANGED_LINES].sort())
-  const api = readMigration('20261224020400_pair_api.sql')
+  const api = readMigration('20261227500600_pair_api.sql')
   for (const n of ['public.asn_relay_pair_post', 'relay.pair_status']) assert.equal(fnOf(downOf(BASE), n), fnOf(api, n), `${n} 回復檔`)
   for (const f of [BASE, HOOKS]) {
     assert.deepEqual(destructiveParts(readMigration(f)), [], f)

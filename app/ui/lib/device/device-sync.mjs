@@ -41,17 +41,13 @@ export function decide({ local, remote, now }) {
     return { action: 'push', next: unionSeed(remote, local, now) }
   }
   if (same) return remote.rev > lrev ? { action: 'adopt', next: remote } : { action: 'none' }
-  return lrev > remote.rev ? { action: 'push' } : { action: 'adopt', next: remote }   // 一樣新但內容不同：後台的算（跟後台 stale 規則一致）
+  return lrev > remote.rev ? { action: 'push' } : { action: 'adopt', next: remote }
 }
 
-/**
- * 同步控制器。prefs 是會被改的那個 reactive 物件（devPrefs）；api＝{ get(): {prefs}, set(prefs): {prefs, stale} }；
- * canSync()＝有登入才同步。schedule／clear／now 可注入（測試用）。
- */
-export function createDeviceSync({ prefs, api, canSync = async () => true, now = () => Date.now(), schedule = setTimeout, clear = clearTimeout, gapMs = PUSH_GAP_MS, everyMs = PULL_EVERY_MS, retryMs = 2100, onError = () => {}, shown = null, onVisible = () => {} }) {
-  let pending = false   // 本機有還沒推上去的變動
+export function createDeviceSync({ prefs, api, canSync = async () => true, now = () => Date.now(), schedule = setTimeout, clear = clearTimeout, gapMs = PUSH_GAP_MS, everyMs = PULL_EVERY_MS, retryMs = 2100, paceMs, onError = () => {}, shown = null, onVisible = () => {} }) {
+  let pending = false
   let lastCanon = canon(prefs), lastSent = null, lastPushAt = -Infinity, busy = false
-  const { st, start, stop } = createSyncLoop({ schedule, clear, everyMs, pull, shown, onVisible })   // st.stopped／st.timer（排隊中的推送）／st.poll（定時拉取）；start／stop 跟釘選同步共用
+  const { st, start, stop, wake } = createSyncLoop({ schedule, clear, everyMs, paceMs, now, pull, shown, onVisible })
   const apply = next => {
     const o = { deviceOrder: next.order, deviceShown: next.shown, deviceRemoved: next.removed, deviceRev: next.rev }
     Object.assign(prefs, { deviceOrder: normalizeKeys(o.deviceOrder), deviceShown: normalizeKeys(o.deviceShown), deviceRemoved: normalizeKeys(o.deviceRemoved), deviceRev: o.deviceRev, deviceSynced: true })
@@ -104,20 +100,17 @@ export function createDeviceSync({ prefs, api, canSync = async () => true, now =
     requestPush()
   }
   async function pull() {
-    if (st.stopped || busy) return
+    if (st.stopped || busy) return false
     try {
-      if (!(await canSync())) return
+      if (!(await canSync())) return true
       const r = await api.get()
       const d = decide({ local: prefs, remote: r?.prefs ?? null, now: now() })
       if (d.markSynced) prefs.deviceSynced = true
       if (d.action === 'adopt') apply(d.next)
       else if (d.action === 'push') { if (d.next) apply(d.next); requestPush() }
-    } catch (e) { onError(e) }
+      return true
+    } catch (e) { onError(e); return false }
   }
-  /**
-   * 呼叫端剛從後台拿到一份設定（例如取代設備後後台自己改了「已移除」）：比本機新就當成「從後台拉到的新版」採用，
-   * 不經過本機變動監看，所以不會把它當本機改動再推上去（推上去會撞後台的冷卻）。回有沒有採用
-   */
   function adoptRemote(remote) {
     if (st.stopped || !remote) return false
     const d = decide({ local: prefs, remote, now: now() })
@@ -125,5 +118,5 @@ export function createDeviceSync({ prefs, api, canSync = async () => true, now =
     apply(d.next)
     return true
   }
-  return { start, stop, pull, push, noteLocal, requestPush, adoptRemote, flush }
+  return { start, stop, wake, pull, push, noteLocal, requestPush, adoptRemote, flush }
 }

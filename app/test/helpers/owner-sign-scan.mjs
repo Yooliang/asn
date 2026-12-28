@@ -378,7 +378,7 @@ function actionShape(arg) {
   return { shape: 'other:' + a.slice(0, 3).map(t => t.v).join(' ') }
 }
 
-const FAMILY = ['api', 'api_with', 'api_status', 'api_bytes', 'api_signed', 'api_inner', 'signed_optional', 'signed_required']
+const FAMILY = ['api', 'api_with', 'api_status', 'api_bytes', 'api_signed', 'api_inner', 'api_resend', 'signed_optional', 'signed_required']
 
 export function scanProd(sources, signed, allow) {
   const tokenized = new Map([...sources].map(([name, src]) => [name, tokenize(src)]))
@@ -403,7 +403,7 @@ export function scanProd(sources, signed, allow) {
       const ufcs = pv(toks, i - 1, '::')
       const { lit, shape } = actionShape(ufcs ? args[1] : args[0])
       if (t.v === 'api_signed' || t.v === 'api_inner') { bump(actual.confined, `${name}:${t.v}`); continue }
-      if (t.v === 'signed_optional') {
+      if (t.v === 'signed_optional' || t.v === 'api_resend') {
         const token = argText(args[ufcs ? 3 : 2])
         if (lit !== undefined) bump(actual.optionalPairs, `${name}:${lit}:${token}`)
         else bump(actual.nonlit, `${name}:${t.v}:${shape}:${token}`)
@@ -426,7 +426,7 @@ export function scanProd(sources, signed, allow) {
     others: 'api 家族名字非呼叫提及（別名、變數、欄位）只准登記的那幾處（檔案:名字:前一個 token>後一個 token），別名引用守門看不出動作',
     nonlit: '非字面動作只准登記的那幾處（檔案:方法:形狀），新的非字面呼叫要先讓審查者看過再登記',
     signedLit: '用沒簽章的呼叫打要簽章的動作只准登記的那幾處（檔案:方法:動作:最後一個參數），同行寫 token 字樣不算帶簽章',
-    optionalPairs: 'signed_optional 降級配對（檔案:動作:token 參數原文）次數要和登記完全一致，多一支少一支、token 換寫法都紅',
+    optionalPairs: 'signed_optional／api_resend 降級配對（檔案:動作:token 參數原文）次數要和登記完全一致，多一支少一支、token 換寫法都紅',
     confined: 'api_signed／api_inner 呼叫只准登記的那幾處',
   }
   for (const key of Object.keys(labels)) {

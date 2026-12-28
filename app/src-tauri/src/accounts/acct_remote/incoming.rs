@@ -42,6 +42,7 @@ pub struct Switched {
 #[derive(Serialize, Debug, Default)]
 pub struct Inbox {
     pub ask: Vec<Pending>,
+    pub ask_left_ms: Option<u64>,
     pub done: Vec<Switched>,
 }
 
@@ -116,9 +117,8 @@ pub async fn run_incoming_gated(relay: std::sync::Arc<Relay>, data_dir: std::pat
     .await
 }
 
-/// 畫面來讀：要確認的全部給它（記下讀過了，就不會被當成跳不出框），免確認切過的只給一次
 pub fn inbox() -> Inbox {
-    let ask: Vec<Pending> = with_taken(|m| {
+    let (ask, ask_left_ms) = with_taken(|m| {
         let mut waiting = ASK.lock().unwrap_or_else(|e| e.into_inner());
         let meta = META.lock().unwrap_or_else(|e| e.into_inner());
         let mut rows: Vec<(Instant, Pending)> = vec![];
@@ -129,12 +129,12 @@ pub fn inbox() -> Inbox {
             rows.push((*at, Pending { id: id.clone(), email: email.clone(), requested_by, needs_confirm: true, vendor: vendor_of(id) }));
         }
         rows.sort_by_key(|(at, _)| *at);
-        rows.into_iter().map(|(_, p)| p).collect()
+        let soonest = rows.iter().map(|(at, p)| left(&p.id, *at).as_millis() as u64).min();
+        (rows.into_iter().map(|(_, p)| p).collect(), soonest)
     });
-    Inbox { ask, done: std::mem::take(&mut *DONE.lock().unwrap_or_else(|e| e.into_inner())) }
+    Inbox { ask, ask_left_ms, done: std::mem::take(&mut *DONE.lock().unwrap_or_else(|e| e.into_inner())) }
 }
 
-/// 要確認的指令掛了 `ASK_WAIT` 還沒有畫面來讀：拿掉並回報失敗。畫面讀過的、已經處理掉的不動。回傳有沒有放棄
 pub async fn give_up_unread(relay: &Relay, data_dir: &Path, id: &str) -> bool {
     give_up_unread_with(relay, data_dir, id, NO_WINDOW).await
 }

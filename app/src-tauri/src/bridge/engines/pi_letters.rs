@@ -4,7 +4,7 @@ use crate::bridge::roster::valid_sid;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 
-pub const LETTERS_EXT: u64 = 4;
+pub const LETTERS_EXT: u64 = 6;
 
 fn read(path: &Path) -> Option<Value> {
     serde_json::from_str(&std::fs::read_to_string(path).ok()?).ok()

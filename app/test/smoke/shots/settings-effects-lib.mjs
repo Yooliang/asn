@@ -230,7 +230,7 @@ export const baselineMe = (initialMe, baseCalls) => {
   }
   return me
 }
-export const NOISE_CMDS = ['local_windows', 'term_list', 'ui_log', 'snap_max_set', 'snap_max_clear', 'main_visible', 'accounts_ledger_read', 'accounts_ledger_save']
+export const NOISE_CMDS = ['local_windows', 'term_list', 'ui_log', 'snap_max_set', 'snap_max_clear', 'main_visible', 'window_watched', 'accounts_ledger_read', 'accounts_ledger_save']
 export const dropNoise = (calls0, baseCalls) => {
   const calls = calls0.filter(c => !NOISE_CMDS.includes(c.cmd))
   const key = c => c.cmd + '|' + JSON.stringify(c.args)
@@ -350,9 +350,10 @@ export const describeChange = c => {
 }
 
 export const EFFECT_SHARD_CATS = [
-  ['accounts', 'window', 'collab'],
-  ['me', 'advanced', 'security', 'look', 'notices'],
-  ['devices', 'about', 'notify', 'update'],
+  ['accounts', 'advanced', 'about'],
+  ['look'],
+  ['devices', 'collab', 'notify', 'window'],
+  ['me', 'notices', 'security', 'update'],
 ]
 export const EFFECT_SCENARIO_RE = /^(list|m)-set-[a-z]+-aero$/
 export const parseShard = text => {

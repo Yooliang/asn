@@ -3,7 +3,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
-import { sourceText } from '../build.mjs'
+import { SHARED_FILES, sourceText } from '../build.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 export const pluginDir = path.join(here, '..')
@@ -11,10 +11,10 @@ export const repoDir = path.join(here, '../../..')
 export const skillDir = path.join(repoDir, 'site_official/public/skill')
 export const doc = fs.readFileSync(path.join(skillDir, 'asn-cloud-agent.md'), 'utf8').replace(/\r\n/g, '\n')
 
-const NODE_FILES = ['lib', 'claim', 'recv', 'send', 'inbox', 'room', 'watch', 'attach', 'check', 'ledger-files', 'ledger-book', 'ledger-local', 'ledger-mail'].map(n => `${n}.mjs`)
-const LINK_FILES = ['inbox-ledger.mjs', 'room-cursor.mjs']
+const NODE_FILES = ['lib', 'claim', 'recv', 'link', 'send', 'inbox', 'room', 'watch', 'attach', 'check', 'status', 'ledger-files', 'ledger-book', 'ledger-local', 'ledger-mail'].map(n => `${n}.mjs`)
+const LINK_FILES = Object.keys(SHARED_FILES).filter(f => f.startsWith('link/'))
 
-export const blocks = () => Object.fromEntries([...NODE_FILES.map(n => [n, sourceText(`node/${n}`)]), ...LINK_FILES.map(n => [n, sourceText(`link/${n}`)])])
+export const blocks = () => Object.fromEntries([...NODE_FILES.map(n => [n, sourceText(`node/${n}`)]), ...LINK_FILES.map(f => [path.basename(f), sourceText(f)])])
 export const pollSource = () => sourceText('python/poll.py').replace(/\n$/, '')
 
 export const runNode = (args, env) => new Promise(res => {

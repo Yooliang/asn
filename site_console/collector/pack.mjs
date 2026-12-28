@@ -1,7 +1,7 @@
 import { fileURLToPath } from 'node:url';
-import { boardOf, decide, describe, isOwnBranch, mails, memberOf, mergeMessage, newPack, numbersOf, OWN_PREFIX, packBody, packTitle, parseMode, refs, SIZE, toMember, toView, toWatch, withDefaults } from './pack-lib.mjs';
+import { boardOf, decide, describe, isFull, isOwnBranch, labeledOf, mails, memberOf, mergeMessage, newPack, numbersOf, OWN_PREFIX, packBody, packTitle, parseMode, readyAfter, refs, SIZE, toMember, toView, toWatch, withDefaults } from './pack-lib.mjs';
 import { CAN_ALL } from './pack-rules.mjs';
-import { OWNER, packQuery, REPO as FULL_NAME, REPO_NAME } from './queries.mjs';
+import { olderCommentsQuery, OWNER, packQuery, REPO as FULL_NAME, REPO_NAME } from './queries.mjs';
 import { FREE_TURN } from './turn.mjs';
 
 const REPO = `repos/${FULL_NAME}`;
@@ -17,19 +17,44 @@ const isDenied = ({ status, message }) => status === 403 && /workflow|not access
 
 const WRITES = new Set(['open', 'resume', 'gone', 'merge', 'void']);
 
+const MAX_COMMENT_PAGES = 30;
+const unread = (pr) => pr.comments.totalCount > pr.comments.nodes.length && pr.comments.pageInfo?.hasPreviousPage && pr.comments.pageInfo.startCursor;
+
+async function readAllComments(github, prs) {
+  let current = prs;
+  for (let page = 0; page < MAX_COMMENT_PAGES; page += 1) {
+    const missing = current.filter(unread);
+    if (!missing.length) return current;
+    const { repository } = await github.graphql(olderCommentsQuery(missing.map((pr) => ({ number: pr.number, before: pr.comments.pageInfo.startCursor }))));
+    let grew = false;
+    current = current.map((pr) => {
+      const older = repository[`p${pr.number}`]?.comments;
+      if (!unread(pr) || !older) return pr;
+      const known = new Set(pr.comments.nodes.map((c) => c.id));
+      const fresh = older.nodes.filter((c) => !known.has(c.id));
+      grew ||= fresh.length > 0;
+      return { ...pr, comments: { totalCount: older.totalCount, nodes: [...fresh, ...pr.comments.nodes], pageInfo: older.pageInfo } };
+    });
+    if (!grew) return current;
+  }
+  return current;
+}
+
 async function readDetails(github, numbers) {
   const view = toView((await github.graphql(packQuery(numbers))).repository);
-  return { ...view, prs: await github.vouch(view.prs) };
+  return { ...view, prs: await github.vouch(await readAllComments(github, view.prs)) };
 }
 export const readView = (github, overview, state, turn = 0) => readDetails(github, toWatch(overview, state, turn));
 
 export function createPack({ github, config, store, notify, log, now, sleep, can = CAN_ALL, turn = FREE_TURN }) {
   let view = null;
+  let labeled = [];
   let shown = null;
   let fails = 0;
   let pausedUntil = 0;
   let said = '';
   let badConfig = '';
+  let releaser;
 
   const say = (msg) => {
     if (msg !== said) log('INFO', `合併包：${msg}`);
@@ -37,14 +62,15 @@ export function createPack({ github, config, store, notify, log, now, sleep, can
   };
 
   async function readMode() {
-    const { mode, error = '' } = parseMode(await config.read());
+    const { mode, error = '', ...rest } = parseMode(await config.read());
+    releaser = rest.releaser;
     if (error && error !== badConfig) log('ERROR', `合併包：${error}，先當關著`);
     badConfig = error;
     return mode;
   }
 
   const load = () => withDefaults(store.load());
-  const think = () => decide(view, load(), can);
+  const think = () => decide(view, load(), { ...can, releaser });
   const update = (patch) => store.save({ ...load(), ...patch });
 
   async function call(method, path, body, okay = [200, 201, 204]) {
@@ -126,7 +152,7 @@ export function createPack({ github, config, store, notify, log, now, sleep, can
     await call('POST', 'git/refs', { ref: `refs/heads/${start.branch}`, sha: base });
     const { pack, clashed } = await mergeAll(start, picked);
     const moved = pack.head !== start.head;
-    if (!moved || pack.prs.length < SIZE) {
+    if (!moved || !isFull(pack)) {
       await dropBranch(pack.branch);
       await update({ pack: null, conflicts: [...known, ...clashed] });
       log('INFO', moved ? `合併包：只併得進 ${pack.prs.length} 張（${refs(pack.prs)}），不滿 ${SIZE} 張，這一包收掉` : '合併包：這幾張併不出新東西，這一包收掉');
@@ -154,10 +180,10 @@ export function createPack({ github, config, store, notify, log, now, sleep, can
   async function adopt(node) {
     let sha = node.headRefOid;
     let prs = [];
-    for (let i = 0; i < SIZE; i += 1) {
+    for (let i = 0; i <= SIZE; i += 1) {
       const { data } = await call('GET', `git/commits/${sha}`);
       const member = memberOf(data);
-      if (!member) break;
+      if (!member || (!member.sync && isFull({ prs }))) break;
       prs = [member, ...prs];
       sha = data.parents[0].sha;
     }
@@ -195,7 +221,7 @@ export function createPack({ github, config, store, notify, log, now, sleep, can
   }
 
   async function merge(pack) {
-    const again = decide(await readDetails(github, numbersOf(pack)), load(), can);
+    const again = decide(await readDetails(github, numbersOf(pack)), load(), { ...can, releaser });
     if (again.act !== 'merge') return log('INFO', `合併包：動手前再看一次，先不合：${describe(again)}`);
     if ((await readMode()) !== 'on') return log('INFO', '合併包：動手前再看一次，開關已經關掉，先不合');
     const res = await call('PUT', `pulls/${pack.n}/merge`, { merge_method: 'merge', sha: pack.head }, [200, 403]);
@@ -214,7 +240,7 @@ export function createPack({ github, config, store, notify, log, now, sleep, can
   async function act(d, prNodes) {
     if (d.pack?.n && !load().pack.n) await update({ pack: d.pack });
     if (d.main.state === 'green' && load().sent.includes('main')) await update({ sent: load().sent.filter((k) => k !== 'main') });
-    if (d.act === 'open') return open(d.picked, prNodes);
+    if (d.act === 'open') return open(d.ride ? [d.ride, ...d.picked] : d.picked, prNodes);
     if (d.act === 'resume') return resume(d.pack, prNodes);
     if (d.act === 'adopt') return adopt(d.node);
     if (d.act === 'gone') return gone(d.pack);
@@ -236,6 +262,7 @@ export function createPack({ github, config, store, notify, log, now, sleep, can
     try {
       if ((await readMode()) === 'off') shown = null;
       else if (now() >= pausedUntil) {
+        labeled = labeledOf(overview);
         const quiet = toWatch(overview, load()).length === 0 && !load().sent.includes('main');
         view = quiet ? { prs: [], commits: [] } : await readView(github, overview, load(), Math.floor(now() / 1000));
         shown = boardOf(think());
@@ -256,6 +283,8 @@ export function createPack({ github, config, store, notify, log, now, sleep, can
         say(`（試算）${describe(d)}`);
         return;
       }
+      const ready = readyAfter(view, labeled, load(), can);
+      if (String(ready) !== String(load().ready)) await update({ ready });
       const writes = WRITES.has(d.act);
       const wait = writes ? await turn.take() : '';
       say(`${describe(d)}${wait && `\n  先不動手：${wait}`}`);

@@ -4,10 +4,12 @@ import fs from 'node:fs'
 import { RETRY_FILE, retryText, SOURCE_FILE } from '../../../ci/gen-action-retry.mjs'
 import { canResend as backendCanResend } from '../../../supabase/functions/_shared/action_retry.ts'
 import { WEB_ALLOWED_ACTIONS } from '../../../supabase/functions/_shared/web_session.ts'
-import { LINK_REST_MS } from '../../ui/lib/web/web-link.mjs'
-import { WEB_DEVICE_PATTERN } from '../../ui/lib/web/web-session.mjs'
+import { LINK_REST_MS } from '../../ui/lib/link/link-line.mjs'
+import { groupErrorText } from '../../ui/lib/rooms/groups.mjs'
+import { createBackend, SIGNED_OUT_CODE } from '../../ui/lib/web/web-backend.mjs'
+import { createWebSession, WEB_DEVICE_PATTERN } from '../../ui/lib/web/web-session.mjs'
 import { canResend, UPLINK_MAX_BYTES } from '../../ui/lib/web/web-uplink.mjs'
-import { settle } from '../helpers/web-link-rig.mjs'
+import { BASE, memory, settle } from '../helpers/web-link-rig.mjs'
 import { FLAGS, OWN_TRAFFIC, uplinkWorld } from '../helpers/web-uplink-rig.mjs'
 
 const NODE = 'wrk9b2'
@@ -116,6 +118,20 @@ run('#6205 一次沒回應就先停用上行，直接走 HTTPS；過一陣子再
   assert.deepEqual(w.ways(), { https: ['list'], link: ['account_chat_pins', 'list'] })
 })
 
+run('#8495 停用上行的那段時間裡時鐘往回一小時：馬上再試著從連線送，不會停用一小時', async make => {
+  const w = await make()
+  const [tab] = w.tabs
+  w.uplink = () => {}
+  const lost = failed(tab.host.invoke('auth_chat_pins_set', PINS))
+  await settle()
+  await tab.time.pass(8000)
+  await lost
+  w.uplink = w.serve
+  tab.time.setBack(3_600_000)
+  await tab.host.invoke('relay_list')
+  assert.deepEqual(w.ways(), { https: [], link: ['account_chat_pins', 'list'] })
+})
+
 run('#6205 停用期間重新接上：馬上恢復從連線送，不等停用時間到', async make => {
   const w = await make()
   const [tab] = w.tabs
@@ -199,6 +215,21 @@ run('#6205 太大的內容、不是 JSON 的回應、關頁那一下的離線回
   assert.deepEqual(w.ways(), { https: ['group_note_list', 'attach_url', 'read_sync'], link: [] })
 })
 
+run('#6205 連線還開著但已經登出、或送之前才發現登入過期：不從連線送，也不走 HTTPS，回「尚未登入」', async make => {
+  for (const [name, leave] of [['已經登出', s => { s.clearToken(); return null }], ['送之前才發現過期', s => async () => s.clearToken()]]) {
+    const w = await make()
+    const [tab] = w.tabs
+    const session = createWebSession({ storage: memory() })
+    session.setToken('header.payload.web-login')
+    const prepare = leave(session)
+    const https = []
+    const backend = createBackend({ base: BASE, session, prepare, log: () => {}, uplink: () => tab.services.link.uplink(), fetchFn: async url => { https.push(url); return new Response('{}') } })
+    assert.ok(tab.services.link.uplink(), name)
+    const out = [await failed(backend.call('list')), await failed(backend.ping('account_chat_pins', { body: PINS }))]
+    assert.deepEqual([out.map(e => e?.code), w.requests(), https], [[SIGNED_OUT_CODE, SIGNED_OUT_CODE], [], []], name)
+  }
+})
+
 run('#6205 登入憑證與內文只在框裡，不進記錄', async make => {
   const w = await make({ api: answers({ room_post: { status: 400, body: { error: 'bad_request' } } }) })
   const [tab] = w.tabs
@@ -222,5 +253,16 @@ test('#6205 網頁用的重送清單由後台那份產生（只留網頁能用�
   for (const action of [...listed.filter(a => WEB_ALLOWED_ACTIONS.has(a)), 'set_name', 'account_chat_pins', 'toString', 'brand_new_action']) {
     for (const v of values) for (const key of ['client_id', 'claim_key', 'since']) assert.equal(canResend(action, { [key]: v }), backendCanResend(action, { [key]: v }), `${action} ${key}=${v}`)
     assert.equal(canResend(action, null), backendCanResend(action, null), action)
+  }
+})
+
+run('#8451 後台多說的那一段（哪一位夥伴帶不進來）網頁版也看得到，走連線或走 HTTPS 都一樣', async make => {
+  const api = answers({ group_create: { status: 400, body: { error: 'bad_member', scope: 'wrk9b2~p02' } } })
+  for (const env of [{ ...FLAGS, ASN_LINK_WEB_UPLINK: '0' }, FLAGS]) {
+    const w = await make({ env, api })
+    const e = await failed(w.tabs[0].host.invoke('relay_group', { action: 'group_create', body: { name: '新的', members: [] } }))
+    assert.deepEqual([e.message, e.backendCode, e.status], ['group_create HTTP 400 bad_member:wrk9b2~p02', 'bad_member', 400])
+    assert.equal(groupErrorText(e, [{ key: 'wrk9b2~p02', label: '阿土' }]), '「阿土」不在你的名單裡，帶不進來。')
+    assert.equal((env === FLAGS ? w.ways().link : w.ways().https).includes('group_create'), true)
   }
 })

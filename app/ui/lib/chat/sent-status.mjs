@@ -1,10 +1,9 @@
-// 自己寄出訊息的送達／已讀／已回覆狀態（純邏輯，瀏覽器與 node 共用）。
 import { fmt } from './text.mjs'
+import { sinceMs } from '../core/paced-query.mjs'
 import { textOrNull as pick } from '../core/value.mjs'
 
 export const STATUS_LABEL = { sent: '已送出', delivered: '已送達', read: '已讀', replied: '已回覆' }
 
-/** 狀態優先序：已回覆 > 已讀 > 已送達 > 已送出 */
 export function tierOf(msg) {
   if (!msg || msg.k !== 'me') return null
   if (msg.repliedAt) return 'replied'
@@ -56,21 +55,19 @@ export function pollEveryMs(ageMs) {
 
 const msgTime = (m) => (typeof m.t === 'number' ? m.t : Date.parse(m.t))
 
-/** 收這輪要查的 id：needsPoll 為真，且距該 id 上次被查已超過它的間隔（沒記錄的一律收） */
 export function collectPollIds(logs, now = Date.now(), lastPolledById = new Map()) {
   const ids = []
   for (const lg of logs.values()) {
     for (const m of lg) {
       if (!needsPoll(m, now)) continue
       const last = lastPolledById.get(m.id)
-      if (last !== undefined && now - last < pollEveryMs(now - msgTime(m))) continue
+      if (last !== undefined && sinceMs(last, now) < pollEveryMs(now - msgTime(m))) continue
       ids.push(m.id)
     }
   }
   return ids
 }
 
-/** 每批最多 50 個 uuid */
 export function chunkIds(ids, size = 50) {
   const out = []
   for (let i = 0; i < ids.length; i += size) out.push(ids.slice(i, i + size))
