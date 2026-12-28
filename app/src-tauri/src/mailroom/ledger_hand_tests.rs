@@ -1,0 +1,66 @@
+use super::ledger_hand::*;
+use super::ledger_kit_tests::*;
+use serde_json::{json, Value};
+
+fn take(d: &Desk, seq: i64, by: &str, now: i64) -> Value {
+    ledger_take(&d.ledger, &book(), A, seq, by, now)
+}
+
+fn waiting(d: &Desk, by: &str, now: i64) -> Vec<i64> {
+    seqs(&ok(ledger_waiting(&d.ledger, &book(), A, by, now))["letters"])
+}
+
+#[test]
+fn _5162_單封領取_別人領走的不列_自己領的還列_做完就不列() {
+    let d = desk();
+    let w = d.writer();
+    d.with_letters(&w, 3);
+    assert_eq!(waiting(&d, "one", T0), [1, 2, 3]);
+    ok(take(&d, 2, "one", T0));
+    assert_eq!((waiting(&d, "one", T0), waiting(&d, "two", T0)), (vec![1, 2, 3], vec![1, 3]));
+    assert_eq!(take(&d, 2, "two", T0 + MINUTE)["error"], "taken");
+    d.done(A, "one", &[2], T0 + MINUTE);
+    assert_eq!(waiting(&d, "one", T0 + MINUTE), [1, 3]);
+    assert_eq!(take(&d, 2, "one", T0 + MINUTE)["error"], "no_message");
+}
+
+#[test]
+fn _5162_已讀只推到還沒領的那一則前面() {
+    let d = desk();
+    let w = d.writer();
+    d.with_letters(&w, 4);
+    let read = |d: &Desk| d.state()["seats"][A]["read_seq"].clone();
+    ok(take(&d, 2, "one", T0));
+    assert_eq!(read(&d), 0);
+    ok(take(&d, 1, "one", T0));
+    assert_eq!(read(&d), 2);
+    ok(take(&d, 3, "one", T0));
+    ok(take(&d, 4, "one", T0));
+    assert_eq!(read(&d), 4);
+}
+
+#[test]
+fn _5162_領取還很新就不再寫一筆_快到期才續_到期了別人能領() {
+    let d = desk();
+    let w = d.writer();
+    d.with_letters(&w, 1);
+    let lines = |d: &Desk| d.text("ledger.jsonl").lines().count();
+    ok(take(&d, 1, "one", T0));
+    ok(take(&d, 1, "one", T0 + 4 * MINUTE));
+    assert_eq!(lines(&d), 1);
+    ok(take(&d, 1, "one", T0 + 6 * MINUTE));
+    assert_eq!(lines(&d), 2);
+    assert_eq!(take(&d, 1, "two", T0 + 15 * MINUTE)["error"], "taken");
+    ok(take(&d, 1, "two", T0 + 17 * MINUTE));
+}
+
+#[test]
+fn _5162_不是成員_本人_空的領取編號都領不走() {
+    let d = desk();
+    let w = d.writer();
+    d.with_letters(&w, 1);
+    assert_eq!(ledger_take(&d.ledger, &book(), B, 1, "one", T0)["error"], "not_member");
+    assert_eq!(ledger_waiting(&d.ledger, &book(), "u:1", "one", T0)["error"], "not_supported");
+    assert_eq!(take(&d, 1, "", T0)["error"], "bad_request");
+    assert_eq!(take(&d, 9, "one", T0)["error"], "no_message");
+}

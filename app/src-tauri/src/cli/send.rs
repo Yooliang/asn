@@ -122,7 +122,6 @@ pub fn mark_replied(work_dir: &Path, mail_id: &str, now: u64) {
     }
 }
 
-/// 每次寄給某節點／視窗也留記號：橋計時到時，若收件視窗在轉交後曾寄信給原寄件人，就不再寄「沒有回覆」
 pub fn mark_sent(work_dir: &Path, from: &str, to_node: &str, to_agent: &str, now: u64) {
     let d = work_dir.join("sent");
     if std::fs::create_dir_all(&d).is_ok() {
@@ -289,6 +288,7 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
         again.done();
         if let Some(r) = &a.reply_to {
             mark_replied(&id.work_dir, r, now);
+            super::ledger_cmd::answered(env, &id.node, &me, r, io);
         }
         mark_sent(&id.work_dir, &me.name, &to_node, &to_agent, now);
         io.outln(&format!("sent id={} to={shown} from={}/{}", r.get("id").and_then(Value::as_str).unwrap_or("?"), id.node, me.name));

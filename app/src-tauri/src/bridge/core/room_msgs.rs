@@ -27,23 +27,37 @@ impl Core {
         }
     }
 
+    pub(super) async fn list_rooms(&self) -> Result<Value, String> {
+        self.relay.api("room_list&brief=1", None).await.map_err(|e| format!("room_list failed: {e}"))
+    }
+
     pub async fn pull_rooms(&mut self, now: u64) {
         self.now = now;
         self.rooms_behind = true;
-        let list = match self.relay.api("room_list&brief=1", None).await {
-            Ok(v) => v.get("rooms").and_then(Value::as_array).cloned().unwrap_or_default(),
-            Err(e) => {
-                self.log.line(&format!("room_list failed: {e}"));
-                return;
+        match self.list_rooms().await {
+            Ok(list) => {
+                if self.ledger_follow(&list).await {
+                    self.pull_pairs(&list).await;
+                }
+                self.pull_groups(&list, now).await;
             }
-        };
+            Err(e) => self.log.line(&e),
+        }
+    }
+
+    pub(super) async fn pull_groups(&mut self, list: &Value, now: u64) {
         self.rooms_behind = false;
         for id in self.room_gave_up.clone() {
             let Some(who) = self.idx(&id).map(|i| self.pending[i].target.clone()) else { continue };
             self.on_fail(&id, &crate::bridge::engines::acp_worker::half_done(&who, CHANNEL_GIVE_UP)).await;
         }
         self.room_gave_up.clear();
+        let list = list.get("rooms").and_then(Value::as_array).cloned().unwrap_or_default();
+        self.ledger_groups(&list).await;
         for room in list {
+            if self.pull_group(&room).await {
+                continue;
+            }
             let Some(room_id) = room.get("id").and_then(Value::as_str).map(String::from) else { continue };
             let last_seq = json_u64(room.get("last_seq"));
             for mine in room.get("mine").and_then(Value::as_array).cloned().unwrap_or_default() {
@@ -132,7 +146,7 @@ impl Core {
         if let Some(w) = rooms::wake_of(msg) {
             let delay = rooms::stagger_delay_ms(&w, self.cfg.room_stagger_ms);
             if delay > 0 {
-                return self.hold_room_msg(room, member, msg, w, delay);
+                return self.hold_room_msg(room, member, msg, w, delay).await;
             }
         }
         let w = self.member_target("room", member);
@@ -147,12 +161,15 @@ impl Core {
         self.deliver_room_msg(room, member, msg, 0, &[]).await
     }
 
-    pub(super) fn hold_room_msg(&mut self, room: &Value, member: &str, msg: &Value, wake: rooms::Wake, delay_ms: u64) -> bool {
+    pub(super) async fn hold_room_msg(&mut self, room: &Value, member: &str, msg: &Value, wake: rooms::Wake, delay_ms: u64) -> bool {
         let room_id = room.get("id").and_then(Value::as_str).unwrap_or("").to_string();
         let seq = json_u64(msg.get("seq"));
         let id = rooms::room_uuid(&room_id, seq, member);
         if self.idx(&id).is_some() || self.held.contains(&room_id, seq, member) {
             return true;
+        }
+        if !self.take_letter(&id).await {
+            return false;
         }
         let h = Held { room_id: room_id.clone(), room_name: room.get("name").and_then(Value::as_str).unwrap_or("").to_string(), member: member.to_string(), seq, due: self.now + delay_ms, delay_ms, wake: wake.clone(), fails: 0, held_at: 0 };
         match self.held.add(h) {
@@ -314,6 +331,9 @@ impl Core {
             RoomDup::GiveUp => Some(ROOM_DUP_GAVE_UP),
             RoomDup::Deliver => closed_while_held.then_some(ROOM_DUP_CLOSED),
         };
+        if !self.take_letter(&id).await {
+            return false;
+        }
         if let Some(why) = lost {
             self.pending.push(p);
             self.note_if_notice(&id, raw_body, false);
@@ -385,9 +405,11 @@ impl Core {
         }
     }
 
-    /// 某則訊息前面最近 n 則（只讀：一定帶 since，不動後端已讀）；失敗回空陣列，不擋轉交
     pub(super) async fn room_context(&self, room_id: &str, member: &str, seq: u64) -> Vec<Value> {
         let n = rooms::CONTEXT_COUNT as u64;
+        if let Some(near) = self.ledger_context(room_id, member, seq, n).await {
+            return near;
+        }
         let window = rooms::member_window(member);
         let as_agent = if window.is_empty() { String::new() } else { format!("&as_agent={}", crate::relay::encode_component(&window)) };
         let since = seq.saturating_sub(1 + n);

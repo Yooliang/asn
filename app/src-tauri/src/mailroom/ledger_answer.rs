@@ -21,7 +21,6 @@ pub(crate) fn flat(answer: Answer<Value>) -> Value {
     answer.unwrap_or_else(|e| e)
 }
 
-#[cfg(test)]
 pub(crate) fn passed(answer: Value) -> Answer<Value> {
     if answer["error"].is_null() { Ok(answer) } else { Err(answer) }
 }

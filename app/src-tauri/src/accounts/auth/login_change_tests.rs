@@ -1,6 +1,11 @@
 use super::*;
 use crate::cli::testsupport::{Fake, Req, Resp};
 use crate::ledger_accounts::{Accounts, Desk};
+use crate::ledger_cloud::ledger_sync;
+use crate::ledger_desk::ledger_list;
+use crate::ledger_files::Ledger;
+use crate::ledger_kit_tests::{book, members, ok, A, T0};
+use crate::ledger_upkeep::forget_on_login_change;
 use serde_json::json;
 
 #[derive(Default)]
@@ -35,8 +40,7 @@ fn seat() -> Seat {
     let store = Held::default();
     store.save(&StoredLogin { refresh_token: "RT".into(), email: None }).unwrap();
     let mut auth = AuthState::new(Box::new(store));
-    let at = home.path().to_path_buf();
-    auth.on_login_change = Some(Box::new(move || assert_eq!(Accounts::at(&at).clear()["ok"], true)));
+    auth.on_login_change = Some(forget_on_login_change(home.path().to_path_buf()));
     Seat { home, auth, desk: Desk::default() }
 }
 
@@ -75,6 +79,17 @@ async fn 登出_換人登入_被後台拒絕_三條路都清掉額度帳本_之�
         s.read_roster();
         assert_eq!(s.save()["ok"], true, "{way}：之後重新讀到的照常存");
     }
+}
+
+#[tokio::test]
+async fn 登入換人_本人在每個對話的書籤一起刪_夥伴的照舊() {
+    let s = seat();
+    let ledger = Ledger::at(s.home.path());
+    ok(ledger_sync(&ledger.writer().unwrap(), &book(), &members(&[(A, 0), ("u:me", 0)]), T0));
+    let seated = |who: &str| ok(ledger_list(&ledger, who))["rooms"].as_array().unwrap().len();
+    assert_eq!((seated(A), seated("u:me")), (1, 1));
+    s.auth.sign_out().unwrap();
+    assert_eq!((seated(A), seated("u:me")), (1, 0));
 }
 
 #[tokio::test]
