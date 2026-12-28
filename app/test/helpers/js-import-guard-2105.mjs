@@ -454,17 +454,6 @@ export const boundNames = tokens => {
 export const stripLineComments = text => text.replace(/(https?|ftp|file|blob|data):\/\//gi, '$1:\u0001\u0001').replace(/(^|[^\/:])\/\/[^\n\r\u2028\u2029]*/g, '$1')
 
 export const boundText = (source, pattern, exact) => { const at = lexJs(source).masked.search(pattern); return at >= 0 && source.slice(at).startsWith(exact) }
-export const bannedNamesOf = source => {
-  const lines = source.split(/\r\n|[\n\r\u2028\u2029]/), masked = lexJs(source).masked
-  const maskedLines = masked.split(/\r\n|[\n\r\u2028\u2029]/)
-  if (masked.includes('\\') || /(?<![\w$.])BANNED_NAMES[\s)]*(?:\.|\?\.|\[)/.test(masked)) return null
-  const at = maskedLines.flatMap((line, k) => /(?<![\w$.])(?:const|let|var)\s+BANNED_NAMES(?![\w$])/.test(line) ? [k] : [])
-  if (at.length !== 1) return null
-  const m = /^const BANNED_NAMES = (Object\.freeze\()?\[((?:'[A-Za-z_$][\w$]*'(?:, '[A-Za-z_$][\w$]*')*)?)\](\))?;?$/.exec(lines[at[0]])
-  if (!m || !m[1] !== !m[3] || maskedLines[at[0]] !== lines[at[0]].replace(/'[^']*'/g, q => "'" + ' '.repeat(q.length - 2) + "'")) return null
-  return m[2] ? m[2].split(', ').map(q => q.slice(1, -1)) : []
-}
-
 export const makeImportViolations = (exactImports, bannedNames, ownDefs = {}) => source => {
   const { masked, tokens } = lexJs(source)
   const maskedLines = masked.split(/\r\n|[\n\r\u2028\u2029]/), sourceLines = source.split(/\r\n|[\n\r\u2028\u2029]/)

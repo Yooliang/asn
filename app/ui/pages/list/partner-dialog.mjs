@@ -22,12 +22,14 @@ import { deviceNameOf } from '../../lib/device/device-known.mjs'
 import { launchChips, launchStage } from '../../lib/launch/launch-stage.mjs'
 import { caps } from '../../shells/current-shell.mjs'
 import { closeUnlessBusy } from '../../lib/core/dialog.mjs'
+import { leaveMenu, menuKeydown } from '../../lib/core/menu-keys.mjs'
 import { computed, reactive, ref, watch } from './boot.mjs'
 import { bridge, devPrefs, info } from './startup-prefs.mjs'
 import { asnMap, cloudOnline, friends, nodeNames, nodeOrder } from './core-roster.mjs'
+import { sinceMs } from '../../lib/core/paced-query.mjs'
 import {
   cliTools, cwdReason, defaultCwdAllowFromCli, launchPrefs, loadLaunchPrefs, refreshCliStatus,
-  refreshCliTools, refreshLaunchers, remoteLaunchers, remoteMachines, stateLog
+  launchersSeen, refreshCliTools, refreshLaunchers, remoteLaunchers, remoteMachines, stateLog
 } from './launch-state.mjs'
 
 export const launchToolRows = computed(() => MODEL_CATALOG.map(m => modelUiRow(m, cliTools.value[m.toolId ?? m.id])))
@@ -39,7 +41,7 @@ export const partnerFgOnly = computed(() => partnerDlg.node === info.node && for
 export const dlgRow = computed(() => (partnerDlg.vendor && dlgVendors.value.find(m => m.id === partnerDlg.vendor)) || dlgModels.value.find(m => m.profileId === partnerDlg.profile))
 export const piInfo = reactive({ models: [], providers: {}, at: 0, done: false })
 async function loadPiInfo() {
-  if (Date.now() - piInfo.at < 60_000) return
+  if (sinceMs(piInfo.at, Date.now()) < 60_000) return
   piInfo.at = Date.now()
   try { piInfo.models = cleanPiModels(await piLocalApi.piModels()) } catch (e) { console.info('[ASN] pi 模型清單', e?.message ?? e); piInfo.models = [] }
   try { piInfo.providers = providerStates(await piLocalApi.piProviders()) } catch (e) { console.info('[ASN] pi 登入狀態', e?.message ?? e); piInfo.providers = {} }
@@ -105,10 +107,9 @@ export const dlgPiPick = computed(() => dlgAuto.value.run === 'pi' && piChoice.v
 export const partnerChips = computed(() => launchChips({ device: partnerDlg.deviceLabel, vendor: dlgRow.value?.label, model: dlgPiPick.value ? partnerDlg.piModel : launchModel.value.models?.find(m => m.id === partnerDlg.model)?.label, name: partnerDlg.name }))
 export const partnerCanRun = computed(() => dlgAuto.value.ok)
 export const partnerInTermService = computed(() => launchInTermService({ local: partnerDlg.node === info.node, run: dlgAuto.value.run, termServerActive: bridge.termServerActive }))
-const launchCtx = computed(() => ({ hosts: caps.hostAgents, selfNode: info.node, partnerModels: partnerModels.value, remoteLaunchers: remoteLaunchers.value, remoteMachines: remoteMachines.value, friends: friends.value, asn: asnMap.value, cloudOnline: cloudOnline.value }))
+const launchCtx = computed(() => ({ hosts: caps.hostAgents, selfNode: info.node, partnerModels: partnerModels.value, remoteLaunchers: remoteLaunchers.value, remoteMachines: remoteMachines.value, friends: friends.value, asn: asnMap.value, cloudOnline: cloudOnline.value, launchersSeen: launchersSeen.value }))
 export const launchDeviceRowsList = computed(() => launchDeviceRows(friends.value, { hosts: caps.hostAgents, selfNode: info.node, nodeNames: nodeNames.value, nodeOrder: nodeOrder.value, deviceOrder: devPrefs.deviceOrder, removed: devPrefs.deviceRemoved, cloudOnline: cloudOnline.value }))
 export function launchDisableReasonFor(nodeKey) { return launchDisableReason(nodeKey, launchCtx.value) }
-// 本機的候選由 Rust 端合併（白名單＋開著的 Claude 視窗＋信任過的資料夾＋最近用過，去重、略過不存在的、最多 15 筆）
 const localCwdList = ref([])
 export async function refreshCwdCandidates() {
   try {
@@ -148,6 +149,7 @@ export function pickPartnerModel(m) {
 export function openPartnerDlg(nodeKey = '') {
   closeLaunchPicker()
   if (!nodeKey || nodeKey === info.node) { void refreshCliTools(); void refreshCliStatus(false) }
+  if (launchersSeen.value !== 'ok') void refreshLaunchers()
   partnerDlg.open = true
   partnerDlg.node = ''
   partnerDlg.deviceLabel = ''
@@ -159,6 +161,7 @@ export function openPartnerDlg(nodeKey = '') {
   partnerDlg.firstMessage = ''
   const pre = [nodeKey, info.node].find(k => k && !launchDisableReasonFor(k))
   if (pre) pickPartnerDevice(pre)
+  if (!partnerDlg.node || partnerDlg.node === info.node) void refreshLaunchers()
 }
 export function pickPartnerDevice(nodeKey) {
   if (launchDisableReasonFor(nodeKey) || nodeKey === partnerDlg.node) return
@@ -215,5 +218,14 @@ export function focusSearch() { searchInput.value?.focus?.() }
 export const launchPicker = ref(false)
 export const launchPickerPos = reactive({ x: 0, y: 0 })
 export const launchPickerEl = ref(null)
-export const termOpSlotEl = ref(null)   // 終端分頁最下面放夥伴操作狀態列的一格（#1907）
-export function closeLaunchPicker() { launchPicker.value = false }
+export const termOpSlotEl = ref(null)
+export const launchPickerFrom = { el: null }
+export function closeLaunchPicker() {
+  leaveMenu(launchPickerEl.value, launchPickerFrom.el)
+  launchPicker.value = false
+}
+export function launchPickerKey(e) {
+  if (!launchPicker.value) return
+  if (e.key === 'Escape') launchPickerFrom.el?.focus?.()
+  menuKeydown(e, { menu: launchPickerEl.value, opener: launchPickerFrom.el, shut: closeLaunchPicker })
+}

@@ -29,8 +29,7 @@ export function githubUrl(full, n) {
   return p && seqOk(n) && n <= MAX_REF ? `https://github.com/${p.owner}/${p.repo}/issues/${n}` : null
 }
 
-// 「回 #N」「回覆 #N」：#N 前面緊接著這些字；「#N 則」：#N 後面緊接著「則」
-const CUE_BEFORE = /(?:回覆|回)[ \t　]*$/u
+const CUE_BEFORE = /(?:回覆|回|群組訊息)[ \t　]*$/u
 const CUE_AFTER = /^[ \t　]*則/u
 export const groupCue = (before, after) => CUE_BEFORE.test(String(before ?? '')) || CUE_AFTER.test(String(after ?? ''))
 
@@ -97,14 +96,15 @@ const BLOCKED_BEFORE_FULL = /[A-Za-z0-9_/#&.\-:@]$/
 export function linkRefs(html, ctx = {}) {
   const s = String(html ?? '')
   if (!s.includes('#')) return s
-  let skip = 0
+  let skip = 0, named = false
   return s.split(/(<[^>]+>)/).map(seg => {
     if (seg.startsWith('<')) {
+      named = seg === '<span class="mention">'
       if (/^<(code|pre|a)[\s>]/i.test(seg)) skip++
       else if (/^<\/(code|pre|a)>/i.test(seg)) skip = Math.max(0, skip - 1)
       return seg
     }
-    if (skip || !seg.includes('#')) return seg
+    if (skip || named || !seg.includes('#')) return seg
     return replaceRefs(seg, (all, owner, repoName, num, at) => {
       const before = seg.slice(0, at)
       const n = Number(num)

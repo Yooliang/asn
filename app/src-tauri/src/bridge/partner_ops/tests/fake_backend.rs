@@ -60,6 +60,11 @@ fn start_srv(st: Arc<Mutex<Srv>>) -> String {
                         (200, json!({ "ops": std::mem::take(&mut s.ops) }))
                     }
                 }
+                "partner_op_result" if s.result_code == HANG => {
+                    s.results.push(body);
+                    held.push(c);
+                    continue;
+                }
                 "partner_op_result" => {
                     s.results.push(body);
                     match s.result_code {
@@ -102,6 +107,8 @@ pub(super) fn rig_with_server(o: Opt, st: Arc<Mutex<Srv>>) -> Rig {
     r.ops = ops_on(&r, st);
     r
 }
+
+pub(super) const HANG: u16 = 1;
 
 pub(super) async fn wait_results(st: &Arc<Mutex<Srv>>, n: usize) -> Vec<Value> {
     for _ in 0..200 {

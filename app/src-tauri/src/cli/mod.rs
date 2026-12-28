@@ -10,21 +10,27 @@ mod attach_cmd;
 mod avatar_cmd;
 mod inbox_cmd;
 mod ledger_cmd;
-mod caller;
+pub mod note;
+pub(crate) mod caller;
 mod quota;
 mod quota_cmd;
 mod claude_usage_cmd;
 mod gemini_quota_cmd;
 pub(crate) mod env;
 mod forward_gate_cmd;
+mod photo;
 mod recv;
 mod card;
 mod card_request;
 mod confirm;
+mod grant_ask;
 mod room;
 mod secret;
 mod send;
 mod site_cmd;
+mod status_cmd;
+mod text_in;
+mod unsure;
 mod upload;
 mod usage_cmd;
 mod who;
@@ -33,9 +39,12 @@ pub(crate) mod testsupport;
 #[cfg(test)]
 mod tests;
 
+pub use attach_cmd::download as download_attachment;
+pub(crate) use caller::http_status;
 pub use caller::process_table;
 pub use recv::iso;
 pub use env::{Env, ProcTable};
+pub use text_in::args_text;
 
 use std::io::{Read, Write};
 
@@ -69,7 +78,7 @@ impl Io<'_> {
     }
 }
 
-pub const SUBCOMMANDS: [&str; 16] = ["send", "recv", "room", "ledger", "attach", "avatar", "secret", "usage", "inbox", "claude-quota", "claude-usage", "gemini-quota", "quota", "who", "site", "forward-gate"];
+pub const SUBCOMMANDS: [&str; 17] = ["send", "status", "recv", "room", "ledger", "attach", "avatar", "secret", "usage", "inbox", "claude-quota", "claude-usage", "gemini-quota", "quota", "who", "site", "forward-gate"];
 
 pub fn is_subcommand(args: &[String]) -> bool {
     args.first().map(|a| SUBCOMMANDS.contains(&a.as_str())).unwrap_or(false)
@@ -77,13 +86,14 @@ pub fn is_subcommand(args: &[String]) -> bool {
 
 const TOP_USAGE: &str = "用法：
   asn send   --to <成員代號 | 節點/視窗名> --body \"<內文>\" (--reply | --no-reply) [--reply-to <信件id>] [--file <路徑> ...]
-  asn send   --room <群組id> --body \"<內文>\"
+  asn send   --room <群組id|群組名> --body \"<內文>\"
   asn send   --whoami
+  asn status \"<一句話>\" | --clear   （回報自己現在在做什麼，同群組的人看得到）
   asn who    [名字片段] [--json]   （列出所有夥伴的完整收件位址「節點/視窗名」；不確定 --to 怎麼寫先查這個）
   asn quota  [關鍵字] [--json]   （各帳號的額度剩多少、何時重置、哪些夥伴在用；讀這台電腦存的那一份帳號列表）
   asn recv   --once | --watch | --peek [--count-only]
   asn room   --rooms | --room-read <群組id|群組名> [--last N | --since SEQ] [--json]
-  asn room   confirm-request --room <群組id|群組名> --kind <類別> --summary \"<一句話>\"   （危險操作前請主持人確認）
+  asn room   confirm-request --room <群組id|群組名> --kind <類別> --summary \"<一句話>\"   （危險操作前請主人確認）
   asn room   confirm-status <id> [--peek]
   asn room   card-use --room <群組id|群組名> --seq <訊息序號> --kind ask|exec   （AI 扣邀請你的人帶來的受邀者的詢問卡或執行卡）
   asn room   card-request --room <群組id|群組名> --seq <訊息序號> --summary \"<一句話>\"   （要動手前請對方送出執行卡）
@@ -118,6 +128,7 @@ pub fn run(args: &[String], env: &Env, io: &mut Io) -> i32 {
     let res: R<i32> = rt.block_on(async {
         match sub.as_str() {
             "send" => send::main(rest, env, io).await,
+            "status" => status_cmd::main(rest, env, io).await,
             "recv" => recv::main(rest, env, io).await,
             "room" => room::main(rest, env, io).await,
             "ledger" => ledger_cmd::main(rest, env, io).await,
@@ -195,17 +206,19 @@ fn attach_parent_console() {
 #[cfg(not(windows))]
 fn attach_parent_console() {}
 
-// ---- 給橋與設定頁用的「怎麼呼叫我」---------------------------------------------------------------------
-
-/// 命令列執行檔的位置：和目前執行檔同一個資料夾的 asn-cli(.exe)；沒有就退回目前執行檔自己（它也認得子命令）
 pub fn cli_exe() -> Option<std::path::PathBuf> {
-    let me = std::env::current_exe().ok()?;
-    let name = if cfg!(windows) { "asn-cli.exe" } else { "asn-cli" };
-    let sibling = me.parent()?.join(name);
-    Some(if sibling.is_file() { sibling } else { me })
+    cli_beside(&std::env::current_exe().ok()?)
 }
 
-/// 路徑寫進指令：反斜線換成斜線（bash 不會吃掉、PowerShell 與 cmd 也能執行）；含空白或 shell 符號才加雙引號
+fn cli_beside(me: &std::path::Path) -> Option<std::path::PathBuf> {
+    let sibling = me.parent()?.join(if cfg!(windows) { "asn-cli.exe" } else { "asn-cli" });
+    if sibling.is_file() {
+        return Some(sibling);
+    }
+    let headless = me.file_stem().is_some_and(|s| s == "asn-bridge");
+    (!headless).then(|| me.to_path_buf())
+}
+
 pub fn command_path(p: &std::path::Path) -> String {
     let s = p.display().to_string().replace('\\', "/");
     let s = s.strip_prefix("//?/").unwrap_or(&s).to_string();

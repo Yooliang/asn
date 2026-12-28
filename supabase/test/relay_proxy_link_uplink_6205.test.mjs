@@ -349,7 +349,7 @@ test('#6205 守門：名字像發憑證、換金鑰、邀請登記的動作，�
 
 test('#6205 連線憑證只在上行開著時多帶金鑰標記，同一把金鑰標記相同、看不出金鑰雜湊', async () => {
   const { handleLinkToken, LINK_SECRET_ENV } = await import('../functions/_shared/link_token.ts')
-  const mint = async (on, key_hash) => claimsOf((await (await handleLinkToken({ env: k => ({ [LINK_SECRET_ENV]: SECRET, ...(on ? { [LINK_UPLINK_SECRET_ENV]: UPLINK } : {}) })[k], now: Date.now, limiter: { take: () => true } },
+  const mint = async (on, key_hash) => claimsOf((await (await handleLinkToken({ env: k => ({ [LINK_SECRET_ENV]: SECRET, ...(on ? { [LINK_UPLINK_SECRET_ENV]: UPLINK } : {}) })[k], now: Date.now, limiter: { take: () => true }, rpc: async () => ({ data: { current: true }, error: null }) },
     { id: NODE, tenant_id: TENANT, key_hash }, false)).json()).token)
   assert.deepEqual(Object.keys(await mint(false, 'h1')).sort(), ['asn_node', 'asn_scope', 'asn_tenant', 'exp', 'iat', 'jti'])
   const [a, b, c] = [await mint(true, 'h1'), await mint(true, 'h1'), await mint(true, 'h2')]

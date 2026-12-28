@@ -6,14 +6,15 @@ import { playUpdateView } from './play-update.mjs'
 import { createRemoteUpdateFlow } from './remote-update-flow.mjs'
 import { behindSiteLatest, latestFor, remoteUpdateView } from './remote-update.mjs'
 import { releasesNote, releasesStale } from './releases.mjs'
+import { t } from '../i18n/t.mjs'
 
 const button = (label, busy = false) => ({ label, disabled: busy, state: busy ? 'busy' : '' })
 
-export function useDeviceUpdate({ cur, onScreen, rel, feed = null, loadRel, api, errorText, playView, openPlay, visibility = { hidden: () => false, watch: () => {} }, timers = {} }) {
+export function useDeviceUpdate({ cur, onScreen, rel, feed = null, loadRel, api, errorText, playView, openPlay, canRemote = true, visibility = { hidden: () => false, watch: () => {} }, timers = {} }) {
   const { computed, reactive, ref, watch } = globalThis.Vue
   const mine = ref({}), errs = reactive({}), statusUnread = ref(false)
   const shown = computed(() => (onScreen.value && cur.value ? cur.value : null))
-  const remoteKey = computed(() => (shown.value && !shown.value.self && !shown.value.phone && shown.value.cloud !== true ? shown.value.key : ''))
+  const remoteKey = computed(() => (canRemote && shown.value && !shown.value.self && !shown.value.phone && shown.value.cloud !== true ? shown.value.key : ''))
 
   let asked = 0
   const remoteStatus = () => {
@@ -62,6 +63,7 @@ export function useDeviceUpdate({ cur, onScreen, rel, feed = null, loadRel, api,
     if (!version) return null
     if (!behind(version, d.platform)) return { line: noteOrLatest(version, d.platform) }
     const line = TEXT.newer(latest(d.platform))
+    if (!canRemote) return { line, hint: t('update.on_that_computer') }
     return job ? { line, button: button(TEXT.update) } : { line, hint: statusUnread.value ? TEXT.statusUnread : '' }
   }
 

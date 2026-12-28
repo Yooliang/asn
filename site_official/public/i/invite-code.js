@@ -10,3 +10,10 @@ export function inviteCodeFromPage(path) {
 }
 
 export const appLink = code => INVITE_SCHEME + code
+
+export const INVITE_HOST = 'myasn.app'
+export const ANDROID_PACKAGE = 'tw.yooliang.asn'
+const PLAY_URL = `https://play.google.com/store/apps/details?id=${ANDROID_PACKAGE}`
+export const isAndroid = ua => /Android/i.test(String(ua ?? ''))
+export const androidAppLink = code => `intent://${INVITE_HOST}${INVITE_PATH}${code}#Intent;scheme=https;package=${ANDROID_PACKAGE};S.browser_fallback_url=${encodeURIComponent(PLAY_URL)};end`
+export const openLink = (code, ua) => (isAndroid(ua) ? androidAppLink(code) : appLink(code))

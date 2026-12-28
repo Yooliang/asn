@@ -11,22 +11,22 @@ import { isSttMissing } from '../notice/plain-errors.mjs'
 import { SILENCE_PEAK, analyze, peakOf, secondsOf, trim } from '../voice/voice-activity.mjs'
 import { isHallucination, normalize } from '../voice/stt-text.mjs'
 import { takeToWavBase64 } from '../voice/wav.mjs'
-import { speakableText } from '../voice/tts-player.mjs'
 import { createEndpointer, rmsOf } from './call-vad.mjs'
-import { CALL_END_MARKER, CALL_END_NOTE, splitCallEnd } from './call-end.mjs'
+import { CALL_END_MARKER, CALL_END_NOTE } from './call-end.mjs'
+import { createTakeFresh } from './call-fresh.mjs'
+import { callReply } from './call-reply.mjs'
 import { setNote } from '../voice/voice-note.mjs'
 
-/** 每封信前面附的一行，請對方用適合念出來的口氣回答 */
 export const CALL_MARKER = `（語音通話中，請簡短口語回答；談完了想結束通話，就在回覆最後單獨一行寫${CALL_END_MARKER}）`
-export const CALL_SPEAK_MAX = 300           // 通話中一則回覆最多念這麼多字，其餘照常留在對話裡
-export const PRE_ROLL_SECONDS = 0.5         // 開始說話前先留的一小段，不吃掉字頭
-export const START_SKIP_SECONDS = 0.5      // 通話剛開始的這段聲音不收（按「通話」的點擊聲、麥克風剛開的爆音）
-export const MIN_TAKE_SECONDS = 0.5         // 一句短於這個就不送辨識（太短只會讓辨識念出提示詞）
-export const MIN_VOICED_SECONDS_CALL = 0.3   // 有聲音的部分短於這個（一聲喀、碰到麥克風）不送辨識
-export const ECHO_GUARD_MS = 600            // 念完之後再等一下才開始聽，避免喇叭尾音被當成人聲
-export const REPLY_TIMEOUT_MS = 180_000     // 寄出後這麼久對方都沒回，就不再顯示「思考中」
+export const CALL_SPEAK_MAX = 300
+export const PRE_ROLL_SECONDS = 0.5
+export const START_SKIP_SECONDS = 0.5
+export const MIN_TAKE_SECONDS = 0.5
+export const MIN_VOICED_SECONDS_CALL = 0.3
+export const ECHO_GUARD_MS = 600
+export const REPLY_TIMEOUT_MS = 180_000
 export const RECOGNIZE_TIMEOUT_MS = 75_000
-export const START_TIMEOUT_MS = 30_000      // 開麥克風（含授權視窗）最久等多久
+export const START_TIMEOUT_MS = 30_000
 
 export const PHASE_TEXT = {
   starting: '準備麥克風…',
@@ -43,11 +43,7 @@ export function formatCallTime(sec) {
   return s >= 3600 ? `${Math.floor(s / 3600)}:${mm}:${ss}` : `${mm}:${ss}`
 }
 
-/** 一則收到的訊息的識別（有 id 用 id，沒有就用時間加內文） */
-export const logKey = m => (m?.id ? `id:${m.id}` : `${m?.t}|${m?.text}`)
-
 let activeSession = null
-/** 現在有沒有通話在進行（語音輸入的麥克風鈕據此讓路） */
 export const isCallActive = () => activeSession !== null
 
 const concat = chunks => {
@@ -82,8 +78,8 @@ export function createCallSession({
   let preroll = [], prerollLen = 0, utter = null
   let pending = 0, awaiting = 0, chain = Promise.resolve()
   let speakFlag = false, guard = false, guardTimer = null, replyTimer = null, spoken = 0
-  let seen = new Set()
-  let sinceAt = null
+  let takeFresh = null
+  const said = new Set()
   let unsub = null
   let sentCalls = 0, closing = false
 
@@ -143,28 +139,29 @@ export function createCallSession({
     awaiting++; sentCalls++
     clearTimer(replyTimer)
     replyTimer = setTimer(() => { awaiting = 0; setNote(state, '對方還沒回信，你可以繼續說。'); refresh() }, REPLY_TIMEOUT_MS)
-    try { send(`${CALL_MARKER}\n${text}`, { voice: true }) } catch (e) { awaiting = Math.max(0, awaiting - 1); setNote(state, `寄不出去：${e?.message || '失敗'}`, true) }
+    said.add(`${CALL_MARKER}\n${text}`)
     refresh()
+    send(`${CALL_MARKER}\n${text}`, { voice: true })
   }
 
-  /** 對話記錄有變就呼叫：新到的「對方」訊息念出來（已看過的不重念） */
+  function notSent(why) {
+    awaiting = Math.max(0, awaiting - 1)
+    if (!awaiting) clearTimer(replyTimer)
+    setNote(state, why)
+  }
+
   function onLog(entries) {
     if (!state.active || !t0) return
     for (const m of entries ?? []) {
-      if (m?.k !== 'them') continue
-      if (sinceAt !== null && Number.isFinite(m.t) && m.t < sinceAt) continue
-      const key = logKey(m)
-      if (seen.has(key)) continue
-      seen.add(key)
-      const cut = splitCallEnd(m.text)
-      const text = cut.text.trim()
-      if (cut.ends && sentCalls > 0) closing = true   // 通話對象回覆通話中的信、最後一行是結束記號：念完掛斷
-      if (!text) continue
-      awaiting = 0; clearTimer(replyTimer); state.reply = text; setNote(state, '')
-      const say = speakableText(text, CALL_SPEAK_MAX)
+      if (m?.k === 'unsent' && !m.busy && said.has(m.text) && takeFresh(m)) notSent(m.why)
+      if (m?.k !== 'them' || !takeFresh(m)) continue
+      const { ends, shown, say, note } = callReply(m, CALL_SPEAK_MAX)
+      if (ends && sentCalls > 0) closing = true
+      if (!shown && !note) continue
+      awaiting = 0; clearTimer(replyTimer); state.reply = shown; setNote(state, note)
       if (!say) continue
       speakFlag = true; dropUtterance()
-      player.enqueue(`call:${++spoken}`, say, { stream: true })   // 切句分段，第一句好了就先念
+      player.enqueue(`call:${++spoken}`, say, { stream: true })
     }
     refresh()
     maybeFinish()
@@ -198,9 +195,8 @@ export function createCallSession({
     const my = ++gen
     activeSession = api
     Object.assign(state, { active: true, phase: 'starting', muted: false, seconds: 0, level: 0 })
-    seen = new Set((entries ?? []).filter(m => m?.k === 'them').map(logKey))
-    sinceAt = Math.max(-Infinity, ...(entries ?? []).filter(m => m?.k === 'them' && Number.isFinite(m.t)).map(m => m.t))
-    if (sinceAt === -Infinity) sinceAt = null
+    takeFresh = createTakeFresh(entries, now())
+    said.clear()
     const fail = (msg, red = true) => { setNote(state, msg, red); state.active = false; state.phase = 'idle'; if (activeSession === api) activeSession = null; return false }
     let st
     try { st = await sttStatus() } catch (e) { return my === gen ? fail(e?.message || '語音功能沒有回應，請再試一次。') : false }

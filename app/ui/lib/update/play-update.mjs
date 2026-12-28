@@ -8,28 +8,28 @@ export const PLAY_PACKAGE = 'tw.yooliang.asn'
 export const PLAY_WEB_URL = `https://play.google.com/store/apps/details?id=${PLAY_PACKAGE}`
 export const PLAY_BUTTON_LABEL = '到 Play 商店更新'
 export const PLAY_LATEST_TEXT = '已是最新版本'
-export const PLAY_NOTICE_NOT_AUTO = '這個版本不提供自動檢查新版本。'
+export const PLAY_UNKNOWN_TEXT = '暫時查不到有沒有新版'
+export const PLAY_CHECKING_TEXT = '正在看有沒有新版…'
 export const playNewText = v => `有新版本 ${v}`
 
-// rel＝{ phase, entries }（releases.mjs 的 loadReleases 結果，entries 的每筆帶 platforms 字串陣列）→ Play 上最新的版本字串，沒有回 ''
 export const latestPlayVersion = entries => latestVersionOn(entries, PLAY_PLATFORM)
 
-// 有新版 → 回該版本字串；沒有（含讀不到、格式不對）回 ''
 export function playUpdateVersion(rel, current) {
   if (rel?.phase !== 'ok') return ''
   const v = latestPlayVersion(rel.entries)
   return v && compareVersions(v, current) === 1 ? v : ''
 }
 
-// 更新頁（原本寫「不提供自動檢查」的那種）的狀態：{ kind: 'new', version } | { kind: 'latest' } | { kind: 'unknown' }（讀不到／沒有 Play 版本：維持原句）
 export function playUpdateView(rel, current) {
+  if (rel?.phase === 'loading') return { kind: 'checking' }
   if (rel?.phase !== 'ok') return { kind: 'unknown' }
   const nv = playUpdateVersion(rel, current)
   if (nv) return { kind: 'new', version: nv }
   return latestPlayVersion(rel.entries) ? { kind: 'latest' } : { kind: 'unknown' }
 }
 
-export const playUpdateSummary = view => (view?.kind === 'new' ? playNewText(view.version) : view?.kind === 'latest' ? PLAY_LATEST_TEXT : '')
+const PLAY_TEXT = Object.freeze({ latest: PLAY_LATEST_TEXT, checking: PLAY_CHECKING_TEXT })
+export const playUpdateSummary = view => (view?.kind === 'new' && view.version ? playNewText(view.version) : PLAY_TEXT[view?.kind] ?? PLAY_UNKNOWN_TEXT)
 
 export async function openPlayStore(open) {
   try { await open(PLAY_WEB_URL); return true } catch { return false }

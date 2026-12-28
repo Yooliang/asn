@@ -1,4 +1,4 @@
-import { track, closeAtEnd, fastPGlite } from './_pglite_close.mjs'
+import { track, closeAtEnd, fastPGlite, useThenClose } from './_pglite_close.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -21,7 +21,7 @@ test('#6855 靜態：沒有註解、begin／commit、回復檔換回前一版；
   assert.ok(fs.existsSync(new URL(DOWN, new URL('../migrations/', import.meta.url))), '回復檔存在')
   const down = readMigration(DOWN)
   assert.equal(files.filter(f => f.startsWith(F.slice(0, 14))).length, 1, '版本號沒撞')
-  const defs = files.filter(f => /function public\.asn_relay_partner_succeed\(/i.test(readMigration(f)))
+  const defs = files.filter(f => f <= F && /function public\.asn_relay_partner_succeed\(/i.test(readMigration(f)))
   assert.deepEqual(defs.slice(-2), [PREV, F], '疊在主線最後一版之上')
   for (const sql of [mig, down]) {
     assert.match(sql, /^begin;$/m)
@@ -184,7 +184,7 @@ const bothScenarios = {
 const run = async (sql, red) => {
   for (const [list, opt] of [[scenarios, {}], [bothScenarios, { both: true }]]) {
     for (const [name, fn] of Object.entries(list)) {
-      const outcome = await fn(await world(sql, opt)).then(() => 'green', e => {
+      const outcome = await useThenClose(await world(sql, opt), fn).then(() => 'green', e => {
         if (red) return 'red'
         e.message = `${name}：${e.message}`
         throw e
