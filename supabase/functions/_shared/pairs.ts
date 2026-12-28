@@ -69,7 +69,7 @@ async function sentAttachments(deps: PairDeps, node: string, ids: string[], room
 
 const posted = (d: Json, missing: string[]): Reply => ({
   status: 200,
-  body: { room: d.room, seq: d.seq, id: d.id, mentions: [], ...(d.duplicate === true ? { duplicate: true } : {}), ...(missing.length ? { attachments_missing: missing } : {}) },
+  body: { room: d.room, seq: d.seq ?? 0, id: d.id, mentions: [], ...(d.duplicate === true ? { duplicate: true } : {}), ...(missing.length ? { attachments_missing: missing } : {}) },
 });
 
 async function post(deps: PairDeps, who: Who, params: Json): Promise<Reply> {

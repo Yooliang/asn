@@ -167,7 +167,7 @@ impl Core {
             self.room_held_notice(&p, room, hold).await;
         } else if !Self::is_system_notice(&p.from_agent) && !self.bounce_notices.contains(id) {
             let text = format!("（收發室）{} 還沒開始處理這封信：{}信沒有不見，不用再寄一次。", DisplayName::new(&p.target), hold.why());
-            self.send_back(&Origin::of(&p), &text, p.target_id.as_ref(), None).await;
+            self.send_back_kept(&Origin::of(&p), &text, p.target_id.as_ref(), None).await;
         }
     }
 
@@ -251,9 +251,7 @@ impl Core {
             self.log.line(&format!("forward failure notice not sent id={id}: the failed mail is itself a notice"));
         } else {
             let why = if reason.is_empty() { "原因不明" } else { reason };
-            // 失敗通知用「對方視窗」的名義寄回、掛在原信底下：寄件人在跟那個視窗的對話框裡直接看到，不是另一個「收發室」視窗
-            // 認不出是哪一位（沒有代號）就用收發室自己的名義寄
-            self.send_back(&o, &Self::fail_notice_text(&shown, why), target_id.as_ref(), None).await;
+            self.send_back_kept(&o, &Self::fail_notice_text(&shown, why), target_id.as_ref(), None).await;
         }
         self.ack_ids(&[id.to_string()]).await;
         self.remove(id);
@@ -274,7 +272,11 @@ impl Core {
             return;
         };
         let o = Origin { id: lr.mail_id.clone(), from_node: lr.from_node.clone(), from_agent: lr.from_agent.clone() };
-        let ok = self.send_back(&o, &format!("（收發室：這則回覆對不上特定來信，依最近一次交辦轉給你）\n{text}"), at.first(), expects).await;
+        let (sent, (i, part)) = self.send_reply_parts(from, &o, &format!("（收發室：這則回覆對不上特定來信，依最近一次交辦轉給你）\n{text}"), expects).await;
+        let ok = matches!(sent, outbox::ReplyOutcome::Sent);
+        if matches!(sent, outbox::ReplyOutcome::Failed) {
+            self.tell_reply_failed(from, &o, &part, i);
+        }
         if ok {
             self.corr_note(self.partner_seen(from).as_ref(), Dir::Replied, from, &Self::node_agent(&o.from_node, &o.from_agent), &o.id, text, &[]);
         }

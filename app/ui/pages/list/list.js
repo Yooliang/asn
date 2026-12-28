@@ -117,7 +117,7 @@ import {
   isDeviceOnline, moveDevice, removeDevice, reorderDevice, restoreDevice, showDevice, visibleRows
 } from '../../lib/device/device-order.mjs'
 import { dialogTitle as deviceAcctTitle, dialogView as deviceAcctViewOf } from '../../lib/device/device-acct-dialog.mjs'
-import { deviceNameError, deviceNameOf } from '../../lib/device/device-known.mjs'
+import { deviceNameError, deviceNameOf, displayDeviceName } from '../../lib/device/device-known.mjs'
 import { alignDeviceName, syncPendingDeviceName } from '../../lib/device/device-rename.mjs'
 import { progressText, updateBarOn, updateNoticeText, updateStatus } from '../../lib/update/update.mjs'
 import {
@@ -141,7 +141,7 @@ import { narrowPeerVerifyApi, peerVerifyApi } from './ops-transport.mjs'
 import { remoteSetupApi } from './ops-transport.mjs'
 import {
   asnMap, avOf, avatars,beingViewed, cloudOnline, conn,connWhy, core, dims, dismissNotSaved, dismissReloginBar,
-  askLocalNotice, cancelLocalNotice, confirmLocalNotice, dismissLocalNotice, friends, goLogin, hub, linkReplaced, loadOlder, localConfirm, localNotices, logs, noticeD, wideLogs, lookNow, meAv, mineViewApi, nodeNames, openedRooms, paneNames, readIfWatched,
+  askLocalNotice, cancelLocalNotice, confirmLocalNotice, dismissLocalNotice, friends, goLogin, hub, linkReplaced, loadOlder, localConfirm, localNotices, logs, noticeD, wideLogs, lookNow, meAv, mineViewApi, nodeNames, realNames, openedRooms, paneNames, readIfWatched,
   partnerSync, pollOpenWindows, pushLog, refreshRooms, reloginBar, remoteBtn, deskRemoteInput,
   requestRemoteUpdate, retryPartnerSync, rosterGap, pendingRows, retryLink, retryRoster, retrySysAlert, roomFriends, roomRows, roomsNote,
   narrowBack, narrowFourth, narrowFourthSt, narrowLeave, narrowLeaveSt, narrowSetSt, narrowSheetNav, narrowSheetGate, pushNarrowSheet, launchUnseen, rosterFail, sess, setLaunchGoRoster, setOnSignedIn, sizes, sync, sysAlert, ui, usageShare, rosterBusy, rosterMiss, rosterRetry, rosterUnread
@@ -235,7 +235,7 @@ import { AsnLaunchNotice, AsnModelDlg } from '../../parts/launch-dialogs.mjs'
 import { PROJECT_MOVE_LABEL, addProjectParts, closeProjectDlg, closeProjectMenu, isProjectChat, pickProjectMenu, projectDlg, projectMenu, projectMenuItems, submitProjectDlg } from './project-menu.mjs'
 import { LAUNCH_ACTION_TEXT } from '../../lib/launch/launch-stage.mjs'
 
-const phonePush = caps.push && !info.shot ? createPhonePush({ native: phoneShell?.push ?? null, prefs: phonePrefs, state: reactive({ value: 'unavailable' }), save: savePhonePrefs }) : null
+const phonePush = caps.push && !info.shot ? createPhonePush({ node: info.node, native: phoneShell?.push ?? null, prefs: phonePrefs, state: reactive({ value: 'unavailable' }), save: savePhonePrefs }) : null
 const phonePlay = createPhonePlay({ storeUpdate: caps.storeUpdate, rel: releases, version: () => info.version, open: url => linkApi.openLink(url), computed })
 const playNew = () => phonePlay.view.value?.kind === 'new'
 const phoneVibrate = caps.vibrate && !info.shot ? createPhoneVibrate({ caps, prefs: phonePrefs, save: savePhonePrefs, bridge: phoneShell }) : null
@@ -338,7 +338,7 @@ const app = createApp({
     const narrowAsks = reactive(useNarrowAsks({
       reactive, enabled: () => isPhone, drawerEnabled: () => accountAuthApi?.supported?.() === true, askApi: mobileAskApi, accountAuth: accountAuthApi, verifyApi: peerVerifyApi,
       openLink: linkApi.openLink, notify: pageResult, readClipboard: () => navigator.clipboard.readText(), signedIn: () => reloginBar.signedIn, visible: () => listScreen.visible(),
-      deviceName: node => deviceNameOf(node, { nodeNames: nodeNames.value, friends: friends.value }), bellTaps, onAuthorized: ({ node, account, healthy }) => { if (!healthy) authPending.start(node, account); void accounts.refreshRoster(); void accounts.loadReports([node]) },
+      deviceName: node => deviceNameOf(node, { nodeNames: nodeNames.value, friends: friends.value }), realLabel: node => displayDeviceName(realNames.value[node]), bellTaps, onAuthorized: ({ node, account, healthy }) => { if (!healthy) authPending.start(node, account); void accounts.refreshRoster(); void accounts.loadReports([node]) },
       sheetNav: { nav: narrowSheetNav, push: pushNarrowSheet, gate: narrowSheetGate }, onVisible: fn => listScreen.onVisibility(fn),
     }))
     const narrowAccountAuth = Object.freeze({ ...accountAuthApi, authorize: pick => narrowAsks.openRelogin(pick) })
@@ -730,7 +730,7 @@ if (isWeb && !info.shot) openChatLinkWhenReady({
   on: fn => { core.on('state', fn); watch(() => [hub.st.loaded, hub.st.err], fn) },
 })
 
-const restorePlan = () => planRestore(sess.saved, { friends: core.friends, rooms: roomFriends.value, pinned: ui.pinnedChat, rosterLoaded: core.rosterLoaded, roomsLoaded: hub.st.loaded, roomsErr: hub.st.err })
+const restorePlan = () => planRestore(sess.saved, { friends: core.friends, rooms: roomFriends.value, pinned: ui.pinnedChat, rosterLoaded: core.rosterLoaded, roomsLoaded: hub.st.loaded, roomsErr: hub.st.err, roomsLate: hub.st.late, roomsSigned: hub.st.signed })
 async function restoreOpenSession(r) {
   if (JSON.stringify(r.pinned) !== JSON.stringify(ui.pinnedChat)) ui.pinnedChat = r.pinned
   for (const k of PANEL_KINDS) if (!ui.panel[k]) ui.panel[k] = k === 'setting' ? normalizeCatKey(r.panel[k]) : r.panel[k]
@@ -759,7 +759,7 @@ if (!info.shot) {
   let restoring = false
   const go = () => { if (restoring) return; const r = restorePlan(); if (!r) return; restoring = true; void restoreOpenSession(r) }
   go(); core.on('state', go)
-  watch(() => [hub.st.loaded, hub.st.err], go)   // 群組列表載完（或讀取失敗後重抓成功）也試一次
+  watch(() => [hub.st.loaded, hub.st.err, hub.st.late], go)
   setInterval(() => void pollOpenWindows(), 3000)
 }
 

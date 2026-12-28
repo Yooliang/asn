@@ -24,7 +24,7 @@ impl Core {
             self.log.line(&format!("id={} to={to}: self-pull window did not collect it in {} h, bounced", m.id, AWAIT_GRACE_MS / 3_600_000));
             if !quiet {
                 let text = format!("「{to}」要自己收信，這封放了 {} 小時都沒有被收走，退回給你。要找它，請等它上線收信後再寄，或改用別的方式聯絡。", AWAIT_GRACE_MS / 3_600_000);
-                self.send_back(&o, &text, None, Some(false)).await;
+                self.send_back_kept(&o, &text, None, Some(false)).await;
             }
             self.ack_ids(&[m.id.clone()]).await;
             self.self_pull_first.remove(&m.id);
