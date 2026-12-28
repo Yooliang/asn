@@ -157,7 +157,7 @@ test('#7891 小工具：只收數字、全形也收；回答換成看得懂的�
   assert.deepEqual(pinState({ pin: 'wait', seconds: 89.2 }), { kind: 'wait', seconds: 90 }); assert.equal(pinState({ pin: 'x' }), null); assert.equal(pinState(null), null)
   assert.equal(waitText(900), '錯太多次了，15 分鐘後再試'); assert.equal(waitText(5), '錯太多次了，1 分鐘後再試')
   assert.deepEqual(pinAnswer({ backendCode: 'pin_wait', data: { seconds: 900 } }), { kind: 'wait', seconds: 900 })
-  assert.deepEqual(pinAnswer({ backendCode: 'no_pin' }), { kind: 'create' }); assert.deepEqual(pinAnswer({ backendCode: 'pin_exists' }), { kind: 'enter' }); assert.equal(pinAnswer(new Error('x')), null)
+  assert.deepEqual(pinAnswer({ backendCode: 'no_pin' }), { kind: 'create' }); assert.deepEqual(pinAnswer({ backendCode: 'pin_exists' }), { kind: 'enter', text: PIN_TEXT.exists }); assert.equal(pinAnswer(new Error('x')), null)
 })
 
 test('#7891 走即時連線時被要求 PIN：改走 HTTPS 問清楚要建立還是輸入；PIN 自己的動作不走即時連線', async () => {

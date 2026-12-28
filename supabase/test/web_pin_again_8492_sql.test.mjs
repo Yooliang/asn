@@ -11,7 +11,7 @@ const skip = PGlite ? false : '沒有安裝 @electric-sql/pglite'
 const U1 = '11111111-1111-4111-8111-111111111111', U2 = '22222222-2222-4222-8222-222222222222'
 const T1 = 'aaaaaaaa-0000-4000-8000-000000000001', T2 = 'aaaaaaaa-0000-4000-8000-000000000002'
 const S = n => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
-const K1 = '0b8c8c1e-5f0a-4c55-9d0e-7a3f1f2d6c10', K2 = '7f2d9a44-31c6-4e1b-8a52-c0de5b7a9e31'
+const K1 = '0b8c8c1e-5f0a-4c55-9d0e-7a3f1f2d6c10', K2 = '7f2d9a44-31c6-4e1b-8a52-c0de5b7a9e31', K3 = '3c1e5d70-92ab-4f36-b8c4-1d6f0a27e5b9'
 const A = '482913', B = '739105', C = '260847', X = '915374'
 const OK = [200, { ok: true }]
 const wrong = left => [403, { error: 'pin_wrong', left }]
@@ -29,12 +29,14 @@ async function boot(t, { files = () => true, first = A } = {}) {
   const browser = (n, user = U1) => ({ user, web: { device: `browser-device-${String(n).padStart(4, '0')}`, session: S(n) } })
   const send = async (n, action, body, user = U1) => { const r = await w.call(action, { ...browser(n, user), body }); return [r.status, r.body] }
   const change = (pin, old, client_id, n = 1, user = U1) => send(n, 'web_pin_set', { pin, ...(old ? { old } : {}), ...(client_id === undefined ? {} : { client_id }) }, user)
+  const forgot = (pin, client_id, n = 5) => send(n, 'web_pin_set', { pin, forgot: true, ...(client_id === undefined ? {} : { client_id }) })
+  const locked = async n => (await send(n, 'inbox_peek', {}))[1].error === 'web_pin'
   const opens = async (pin, n = 9) => { await send(n, 'whoami', {}); return (await send(n, 'web_pin_open', { pin }))[0] === 200 }
   const row = async (user = U1) => (await db.query('select pin_hash, failed, locked_until, set_key, set_key_at from relay.web_pins where user_id = $1', [user])).rows[0]
   const logged = async () => (await db.query(`select event from relay.account_events where event like 'web_pin%' order by id`)).rows.map(r => r.event)
   await send(1, 'whoami', {})
   if (first) assert.deepEqual(await change(first), OK)
-  return { db, w, browser, send, change, opens, row, logged }
+  return { db, w, browser, send, change, forgot, locked, opens, row, logged }
 }
 
 test('#8492 同一次改 PIN 重送：回原本的成功，不扣次數，也不多記一筆、不動別的', { skip }, async t => {
@@ -71,10 +73,71 @@ test('#8492 編號對、新的 PIN 不一樣：照一般流程，扣次數，那
   assert.equal(await s.opens(C), true)
 })
 
-test('#8492 編號對、沒帶舊的：說已經有 PIN，不當成重送', { skip }, async t => {
+test('#8492 第一次建立 PIN 重送：回原本的成功，不多記一筆；原本那筆登入接著能用', { skip }, async t => {
+  const s = await boot(t, { first: null })
+  assert.deepEqual(await s.change(A, null, K1), OK)
+  const was = [await s.row(), await s.logged()]
+  assert.deepEqual(was[1], ['web_pin_set'])
+  assert.deepEqual(await s.change(A, null, K1), OK)
+  assert.deepEqual([await s.row(), await s.logged()], was)
+  assert.equal(await s.locked(1), false)
+  assert.equal(await s.opens(A), true)
+})
+
+test('#8492 第一次建立 PIN 重送時改了號碼、換了編號、過了十分鐘：說已經有 PIN，那個編號作廢，原本的 PIN 不變', { skip }, async t => {
+  const s = await boot(t, { first: null })
+  const has = [409, { error: 'pin_exists' }]
+  await s.change(A, null, K1)
+  assert.deepEqual(await s.change(A, null, K2), has)
+  assert.deepEqual(await s.change(A, null, K1), OK)
+  assert.deepEqual(await s.change(B, null, K1), has)
+  assert.equal((await s.row()).set_key, null)
+  assert.deepEqual(await s.change(A, null, K1), has)
+  assert.equal(await s.opens(A), true)
+  await s.db.exec(`update relay.web_pins set set_key = '${K1}', set_at = now() - interval '10 minutes', set_key_at = now() - interval '10 minutes'`)
+  assert.deepEqual(await s.change(A, null, K1), has)
+})
+
+test('#8492 忘記 PIN 設新的重送：回原本的成功，不再寄一次通知、不再鎖別的網頁；原本那筆登入接著能用', { skip }, async t => {
   const s = await boot(t)
-  await s.change(B, A, K1)
-  assert.deepEqual(await s.change(B, null, K1), [409, { error: 'pin_exists' }])
+  await s.send(5, 'whoami', {})
+  assert.deepEqual(await s.forgot(B, K1), OK)
+  assert.equal(await s.opens(B, 1), true)
+  const mails = async () => (await s.db.query(`select count(*)::int n from relay.messages where body like '%PIN 重設了%'`)).rows[0].n
+  const was = [await s.row(), await s.logged(), await mails()]
+  assert.deepEqual([was[1].at(-1), was[2] > 0], ['web_pin_reset', true])
+  assert.deepEqual(await s.forgot(B, K1), OK)
+  assert.deepEqual([await s.row(), await s.logged(), await mails()], was)
+  assert.deepEqual([await s.locked(1), await s.locked(5)], [false, false])
+})
+
+test('#8492 忘記 PIN 重送時改了號碼、換了編號、沒帶編號：照舊要重新登入，PIN 不變，那個編號作廢', { skip }, async t => {
+  const s = await boot(t)
+  const stale = [409, { error: 'pin_stale' }]
+  await s.send(5, 'whoami', {})
+  await s.forgot(B, K1)
+  for (const key of [K2, undefined]) assert.deepEqual(await s.forgot(B, key), stale)
+  assert.deepEqual(await s.forgot(C, K1), stale)
+  assert.equal((await s.row()).set_key, null)
+  assert.deepEqual(await s.forgot(B, K1), stale)
+  assert.equal(await s.opens(B), true)
+})
+
+test('#8492 別筆登入拿同一個編號和同一組 PIN 來：只回成功，自己還是鎖著；建立、改、忘記都一樣', { skip }, async t => {
+  const first = {
+    建立: s => s.change(B, null, K1),
+    改: async s => { await s.change(A); return s.change(B, A, K1) },
+    忘記: async s => { await s.change(A); await s.send(5, 'whoami', {}); return s.forgot(B, K1) },
+  }
+  for (const [name, set] of Object.entries(first)) {
+    const s = await boot(t, { first: null })
+    assert.deepEqual(await set(s), OK, name)
+    await s.send(7, 'whoami', {})
+    for (const again of [() => s.change(B, null, K1, 7), () => s.change(B, X, K1, 7), () => s.forgot(B, K1, 7)]) {
+      assert.deepEqual(await again(), OK, name)
+      assert.equal(await s.locked(7), true, name)
+    }
+  }
 })
 
 test('#8492 只認最後一次改的編號：之後又改過、手機重設過、忘記重設過，之前的編號都不算數', { skip }, async t => {
@@ -124,20 +187,19 @@ test('#8492 沒帶編號、格式不對的編號：跟以前一樣，重送還�
   }
 })
 
-test('#8492 第一次建立 PIN 不記編號；忘記、打開帶了編號也不理', { skip }, async t => {
+test('#8492 輸入 PIN 打開網頁時帶編號不算數：照舊比 PIN、照舊扣次數', { skip }, async t => {
   const s = await boot(t, { first: null })
-  assert.deepEqual(await s.change(A, null, K1), OK)
-  assert.deepEqual(await s.change(A, null, K1), [409, { error: 'pin_exists' }])
+  await s.change(A, null, K1)
   assert.deepEqual(await s.send(1, 'web_pin_open', { pin: X, client_id: K1 }), wrong(4))
-  await s.send(5, 'whoami', {})
-  assert.deepEqual(await s.send(5, 'web_pin_set', { pin: B, forgot: true, client_id: K1 }), OK)
-  assert.equal((await s.row()).set_key, null)
 })
 
 test('#8492 資料庫還沒更新時，帶編號照樣改得成', { skip }, async t => {
-  const s = await boot(t, { files: f => f < MIG })
+  const s = await boot(t, { files: f => f < MIG, first: null })
+  assert.deepEqual(await s.change(A, null, K2), OK)
   assert.deepEqual(await s.change(B, A, K1), OK)
-  assert.equal(await s.opens(B), true)
+  await s.send(5, 'whoami', {})
+  assert.deepEqual(await s.forgot(C, K1), OK)
+  assert.equal(await s.opens(C), true)
 })
 
 test('#8492 還原：函式和欄位跟套用前一樣；新函式只有後台能執行', { skip }, async t => {
@@ -158,9 +220,10 @@ test('#8492 改成、重送、給錯、後台出錯：記錄裡都沒有 PIN 和
   const lines = []
   for (const k of ['log', 'info', 'warn', 'error']) t.mock.method(console, k, (...a) => { lines.push(a.map(x => (typeof x === 'string' ? x : JSON.stringify(x) ?? String(x))).join(' ')) })
   await s.change(B, A, K1); await s.change(B, A, K1); await s.change(C, X, K2)
+  await s.send(5, 'whoami', {}); await s.forgot(B, K3); await s.forgot(B, K3)
   const hash = (await s.row()).pin_hash
   await s.db.exec(`alter table relay.web_pins add constraint t_shut check (set_key is distinct from '${K2}')`)
   assert.deepEqual(await s.change(C, B, K2), [500, { error: 'internal' }])
   assert.ok(lines.some(l => l.includes('asn_relay_web_pin')))
-  for (const secret of [A, B, C, X, K1, K2, hash]) assert.ok(!lines.join('\n').includes(secret))
+  for (const secret of [A, B, C, X, K1, K2, K3, hash]) assert.ok(!lines.join('\n').includes(secret))
 })
