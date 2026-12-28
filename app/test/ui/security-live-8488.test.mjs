@@ -50,7 +50,7 @@ const press = name => row(name).querySelector('.asn-toggle').dispatchEvent(new w
 const why = name => row(name).querySelector('.asn-status.k-fail')?.textContent ?? ''
 const { ui } = await import('../../ui/pages/list/core-roster.mjs')
 const go = async (cat, name) => { ui.panel.setting = cat; await waitFor(() => (name ? row(name) : !row(VIEW)), { timeout: 8000, what: cat }); await settle() }
-const fivePlus = () => ['允許我的其他設備替這台開新夥伴', VIEW, SECURITY_TEXT.permPhone, SECURITY_TEXT.remoteControl, SECURITY_TEXT.allowSwitch].map(on)
+const fivePlus = () => ['允許我的其他設備替你的電腦開新夥伴', VIEW, SECURITY_TEXT.permPhone, SECURITY_TEXT.remoteControl, SECURITY_TEXT.allowSwitch].map(on)
 const remote = change => Object.assign(back.account, change)
 
 test('#8488 電腦安全性頁：進來就是手機剛改的值；開著時也跟著變；離開後不再讀', async () => {
@@ -85,7 +85,7 @@ test('#8488 斷線時按開關：開關不動，那一列下面寫原因，重�
   remote({ remote_launch: true, mobile_view: true, perm_phone: true, remote_control: true, allow_switch: true })
   await go('security', VIEW)
   back.down = true
-  for (const name of ['允許我的其他設備替這台開新夥伴', VIEW, SECURITY_TEXT.permPhone, SECURITY_TEXT.remoteControl, SECURITY_TEXT.allowSwitch]) {
+  for (const name of ['允許我的其他設備替你的電腦開新夥伴', VIEW, SECURITY_TEXT.permPhone, SECURITY_TEXT.remoteControl, SECURITY_TEXT.allowSwitch]) {
     press(name)
     await settle()
     assert.match(why(name), /連不上/, name)
