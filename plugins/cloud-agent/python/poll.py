@@ -275,11 +275,11 @@ def ledger_used():
 
 
 def pull_ledger(listed, seen, new):
-    if listed.get("dm_rooms") is not True and not ledger_used():
+    if (listed or {}).get("dm_rooms") is not True and not ledger_used():
         return None
     cursors = read_json(ROOMS, {})
     before = dict(cursors)
-    for room in listed.get("rooms") or []:
+    for room in (listed or {}).get("rooms") or []:
         for mine in room.get("mine") or []:
             if f"{room.get('id')}|{mine.get('member')}" not in cursors:
                 take_old_cursor(cursors, room, mine.get("member") or "")
@@ -404,7 +404,7 @@ def check_removed():
 
 def answer_ask():
     try:
-        got = ledger_module().apply_ask(ledger_module().ledger_at(HOME), json.load(sys.stdin))
+        got = ledger_module().apply_ask(ledger_module().ledger_at(HOME), json.load(sys.stdin), post)
     except (ImportError, OSError, ValueError, AttributeError) as exc:
         got = {"error": type(exc).__name__}
     print(json.dumps(got, ensure_ascii=False))
@@ -466,13 +466,17 @@ def poll():
         new = []
         try:
             seen = seen_ids()
-            listed = book = None
+            listed = book = missed = None
             if ledger_used():
-                status, listed = api("room_list")
-                listed = listed if status == 200 else None
-                book = pull_ledger(listed, seen, new) if listed else None
+                asked, listed = api("room_list")
+                missed = None if asked in (200, 403, 404) else asked
+                listed = listed if asked == 200 else None
+                if asked == 200 or missed is not None:
+                    book = pull_ledger(listed, seen, new)
             status, error = pull_mail(seen, new, book)
-            if status == 200:
+            if status == 200 and missed is not None:
+                status, error = missed, "room_list failed"
+            elif status == 200:
                 book = pull_rooms(seen, new, book, listed)
             if status == 200 and book and book.failed:
                 status, error = book.failed.status, "room_read failed"

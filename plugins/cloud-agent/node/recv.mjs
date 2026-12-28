@@ -144,7 +144,7 @@ async function pull(why, scope = 'full') {
       again = null
       const mark = link?.mark()
       let early, late = null
-      try { early = await pullFirst() } catch (e) { late = e }
+      try { early = await pullFirst() } catch (e) { late = e; ledger?.hold() }
       if (cur === 'full') { pulledFull = true; await pullMail(mark, late !== null) }
       if (late) throw late
       await pullRooms(early)

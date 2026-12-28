@@ -66,7 +66,7 @@ export async function askWriter(ledger, request, waitMs = 10_000) {
 export const ASK_TROUBLE = {
   no_writer: '收信程式沒有在跑，先不能記：跑 bash start.sh 叫起來再試一次',
   no_answer: '收信程式收到了，但還沒回覆結果；等一下用 node inbox.mjs 看這封現在的狀態',
-  taken: '別人正在處理', wait: '剛才沒做成，還沒到可以再試的時間', spent: '已經試了四次都沒做完，不再交出來', no_message: '找不到這封信', not_member: '已經不在這個對話裡',
+  taken: '別人正在處理', wait: '剛才沒做成，還沒到可以再試的時間', spent: '已經試了四次都沒做完，不再交出來', no_message: '找不到這封信', not_holder: '這封信現在不在你手上，先認領再標', not_member: '已經不在這個對話裡',
 }
 export const troubleOf = code => ASK_TROUBLE[code] ?? `本機帳本記不進去（${code}）`
 

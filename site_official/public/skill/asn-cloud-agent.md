@@ -1214,7 +1214,7 @@ async function pull(why, scope = 'full') {
       again = null
       const mark = link?.mark()
       let early, late = null
-      try { early = await pullFirst() } catch (e) { late = e }
+      try { early = await pullFirst() } catch (e) { late = e; ledger?.hold() }
       if (cur === 'full') { pulledFull = true; await pullMail(mark, late !== null) }
       if (late) throw late
       await pullRooms(early)
@@ -2838,11 +2838,11 @@ def ledger_used():
 
 
 def pull_ledger(listed, seen, new):
-    if listed.get("dm_rooms") is not True and not ledger_used():
+    if (listed or {}).get("dm_rooms") is not True and not ledger_used():
         return None
     cursors = read_json(ROOMS, {})
     before = dict(cursors)
-    for room in listed.get("rooms") or []:
+    for room in (listed or {}).get("rooms") or []:
         for mine in room.get("mine") or []:
             if f"{room.get('id')}|{mine.get('member')}" not in cursors:
                 take_old_cursor(cursors, room, mine.get("member") or "")
@@ -2967,7 +2967,7 @@ def check_removed():
 
 def answer_ask():
     try:
-        got = ledger_module().apply_ask(ledger_module().ledger_at(HOME), json.load(sys.stdin))
+        got = ledger_module().apply_ask(ledger_module().ledger_at(HOME), json.load(sys.stdin), post)
     except (ImportError, OSError, ValueError, AttributeError) as exc:
         got = {"error": type(exc).__name__}
     print(json.dumps(got, ensure_ascii=False))
@@ -3029,13 +3029,17 @@ def poll():
         new = []
         try:
             seen = seen_ids()
-            listed = book = None
+            listed = book = missed = None
             if ledger_used():
-                status, listed = api("room_list")
-                listed = listed if status == 200 else None
-                book = pull_ledger(listed, seen, new) if listed else None
+                asked, listed = api("room_list")
+                missed = None if asked in (200, 403, 404) else asked
+                listed = listed if asked == 200 else None
+                if asked == 200 or missed is not None:
+                    book = pull_ledger(listed, seen, new)
             status, error = pull_mail(seen, new, book)
-            if status == 200:
+            if status == 200 and missed is not None:
+                status, error = missed, "room_list failed"
+            elif status == 200:
                 book = pull_rooms(seen, new, book, listed)
             if status == 200 and book and book.failed:
                 status, error = book.failed.status, "room_read failed"
@@ -3802,8 +3806,8 @@ export const ledgerMailbox = answering((ledger, now, { all = false } = {}) => {
     for (const member of room.live().filter(m => !isPerson(m))) {
       const { visible_from_seq: visible, cursor, label } = room.seats[member]
       const mine = room.letters(member)
-      const from = Math.max(cursor.acked_seq, visible)
-      for (const row of room.rowsAfter(from).filter(r => isMsg(r) && r.seq > (all ? visible : from))) {
+      const from = all ? visible : Math.max(cursor.acked_seq, visible)
+      for (const row of room.rowsAfter(from).filter(r => isMsg(r) && r.seq > from)) {
         const letter = mine[row.seq]
         if (row.per[member]?.for_me !== true && !(letter?.tries > 0)) continue
         const over = letter?.end ?? (settled(cursor, row.seq) ? 'done' : null)
@@ -4011,7 +4015,7 @@ export async function askWriter(ledger, request, waitMs = 10_000) {
 export const ASK_TROUBLE = {
   no_writer: '收信程式沒有在跑，先不能記：跑 bash start.sh 叫起來再試一次',
   no_answer: '收信程式收到了，但還沒回覆結果；等一下用 node inbox.mjs 看這封現在的狀態',
-  taken: '別人正在處理', wait: '剛才沒做成，還沒到可以再試的時間', spent: '已經試了四次都沒做完，不再交出來', no_message: '找不到這封信', not_member: '已經不在這個對話裡',
+  taken: '別人正在處理', wait: '剛才沒做成，還沒到可以再試的時間', spent: '已經試了四次都沒做完，不再交出來', no_message: '找不到這封信', not_holder: '這封信現在不在你手上，先認領再標', not_member: '已經不在這個對話裡',
 }
 export const troubleOf = code => ASK_TROUBLE[code] ?? `本機帳本記不進去（${code}）`
 
@@ -4056,7 +4060,7 @@ const byId = seats => [...new Map(seats.map(s => [s.id, s])).values()]
 
 export class LedgerMail {
   constructor({ api, log, ledger = new Ledger(), now = Date.now }) {
-    Object.assign(this, { api, log, ledger, now, on: false, fresh: false, rooms: new Map(), left: new Set(), told: new Map(), reporting: Promise.resolve(), sweepAt: 0, trimAt: 0 })
+    Object.assign(this, { api, log, ledger, now, on: false, fresh: false, rooms: new Map(), held: new Set(), refused: new Set(), left: new Set(), told: new Map(), reporting: Promise.resolve(), sweepAt: 0, trimAt: 0 })
   }
 
   open() {
@@ -4081,15 +4085,31 @@ export class LedgerMail {
   }
 
   follow(list) {
-    const on = list?.dm_rooms === true && this.open()
+    const asked = list?.dm_rooms === true, on = asked && this.open()
+    if (list) this.remember(asked)
     if (on !== this.on) this.log(on ? 'ledger on: 兩人對話與群組改由本機帳本收' : 'ledger off: 照舊收信')
     if (!on) { this.rooms.clear(); this.left.clear() }
+    this.held = new Set(asked && !on ? this.ledger.rooms() : [])
     this.fresh = on && (this.fresh || !this.on)
     this.on = on
     return on
   }
 
-  has(room) { return this.rooms.has(room) }
+  has(room) { return this.rooms.has(room) || this.held.has(room) }
+
+  remember(on) {
+    const was = this.times()
+    if (this.ledger.used() && was.on !== on) writeAtomic(path.join(this.ledger.root, 'times.json'), JSON.stringify({ ...was, on }))
+  }
+
+  times() {
+    try { return JSON.parse(fs.readFileSync(path.join(this.ledger.root, 'times.json'), 'utf8')) ?? {} } catch (e) {
+      if (e.code !== 'ENOENT') this.say('times', `ledger times.json 讀不到：${e.message}`)
+      return {}
+    }
+  }
+
+  hold() { this.held = new Set(this.times().on === false ? [] : this.ledger.rooms().filter(id => !this.refused.has(id))) }
 
   local(act, room, ...rest) {
     const got = act(this.ledger, { room }, ...rest)
@@ -4128,6 +4148,7 @@ export class LedgerMail {
       try {
         const written = await this.collect(id, job.kind === 'group' ? await this.seatGroup(id, job, cursors) : job)
         this.rooms.set(id, job.kind)
+        this.refused.delete(id)
         this.told.delete(`room ${id}`)
         if (job.kind === 'group') for (const s of job.seats) {
           const key = `${id}|${s.label}`
@@ -4138,6 +4159,7 @@ export class LedgerMail {
         if (!refused) { failed = e; if (e.status === 401) break; continue }
         this.say(`room ${id}`, `ledger room=${id} 不能用（${e.message}），這個對話照舊收`)
         this.rooms.delete(id)
+        this.refused.add(id)
       }
     }
     if (failed) throw failed
@@ -6391,11 +6413,11 @@ def mailbox_of(room, now, include_done):
         seat = room.seats[member]
         mine = room.letters(member)
         visible = seat["visible_from_seq"]
-        low = max(seat["cursor"]["acked_seq"], visible)
+        low = visible if include_done else max(
+            seat["cursor"]["acked_seq"], visible)
         for row in room.rows_after(low):
             seq = row["seq"]
-            if (not rules.is_msg(row)
-                    or seq <= (visible if include_done else low)
+            if (not rules.is_msg(row) or seq <= low
                     or not is_todo(row, member, mine)):
                 continue
             letter = rules.letter_of(mine, seq)
@@ -6774,32 +6796,37 @@ def note_replied(home, mail_id):
     return False
 
 
-def apply_ask(ledger, request, now=None):
+def apply_ask(ledger, request, post=None, now=None):
     now = now or files.now_ms()
     room, member = request.get("room"), request.get("member")
     if request.get("op") == "take":
         return files.ledger_take(ledger, room, member, request.get("seq"),
                                  request.get("by"), now)
     if request.get("op") == "mark" and isinstance(request.get("mark"), dict):
-        return files.ledger_mark(ledger, room, member, request["mark"], now)
+        got = files.ledger_mark(ledger, room, member, request["mark"], now)
+        if got.get("gave_up") and post:
+            tell_gave_up(ledger, post, room, member, got["gave_up"])
+        return got
     return {"error": "bad_request"}
 
 
 def open_book(home, post, listed, cursors, done_ids, unread_only=True):
     book = LedgerMail(home, post, unread_only)
+    if listed is None:
+        return book.hold()
     if listed.get("dm_rooms") is not True:
         if book.ledger.used():
             book.turned_off()
         return None
     try:
         if not book.open():
-            return None
+            return book.hold() if book.busy else None
         book.failed = book.pull(listed, cursors, done_ids)
         return book
     except (OSError, ValueError, KeyError, TypeError) as exc:
         files.note(f"這一輪沒有做完，還沒收的照舊收信："
                    f"{type(exc).__name__}: {exc}")
-        return book if book.rooms else None
+        return book.hold()
 
 
 def seat_cursor(seat):
@@ -6853,8 +6880,10 @@ class LedgerMail:
         self.unread_only = unread_only
         self.now = now
         self.rooms = {}
+        self.refused_rooms = set()
         self.stored = []
         self.failed = None
+        self.busy = self.moved = False
         self.times_path = os.path.join(self.ledger.root, "times.json")
 
     def ask(self, action, body):
@@ -6865,13 +6894,21 @@ class LedgerMail:
 
     def open(self):
         if not self.ledger.open_writer():
-            files.note("有別的程式在寫本機帳本，這一輪照舊收信")
+            files.note("有別的程式在寫本機帳本，帳本裡的對話留給它收")
+            self.busy = True
             return False
         boot = files.ledger_boot(self.ledger)
         if boot.get("error") or boot.get("broken"):
             files.note(f"打開時有問題：{boot}")
         files.make_dir(os.path.join(self.ledger.root, "rooms"))
         return "error" not in boot
+
+    def hold(self):
+        if self.times().get("on") is not False:
+            for room in self.ledger.rooms():
+                if room not in self.refused_rooms:
+                    self.rooms.setdefault(room, "held")
+        return self if self.rooms else None
 
     def local(self, act, *args, **more):
         got = act(self.ledger, *args, **more)
@@ -6918,9 +6955,11 @@ class LedgerMail:
                     failed = failed or offline
                     continue
                 files.note(f"對話 {room} 後台不給讀（{offline}），照舊收")
+                self.refused_rooms.add(room)
                 continue
             except Trouble as trouble:
                 files.note(f"對話 {room} 不能用（{trouble}），照舊收")
+                self.refused_rooms.add(room)
                 continue
             self.rooms[room] = job["kind"]
             for seat in job["seats"] if job["kind"] == "group" else []:
@@ -7090,7 +7129,7 @@ class LedgerMail:
     def times(self):
         try:
             return json.loads(files.read_text(self.times_path) or "{}")
-        except ValueError:
+        except (OSError, ValueError):
             return {}
 
     def save_times(self, times):

@@ -104,12 +104,13 @@ def ledger_used(state_dir):
 
 
 def pull_ledger(config, state_dir, listed, new):
-    if listed.get("dm_rooms") is not True and not ledger_used(state_dir):
+    if (listed or {}).get("dm_rooms") is not True \
+            and not ledger_used(state_dir):
         return None
     rooms_path = os.path.join(state_dir, "rooms.json")
     cursors = read_cursors(rooms_path)
     before = dict(cursors)
-    for room in listed.get("rooms") or []:
+    for room in (listed or {}).get("rooms") or []:
         for mine in room.get("mine") or []:
             if f"{room.get('id')}|{mine.get('member')}" not in cursors:
                 take_old_cursor(cursors, room, mine.get("member") or "")
@@ -235,8 +236,9 @@ def main(argv=None):
     early = book = None
     if ledger_used(state_dir):
         early = run_helper(args.config, "room_list")
-        if early.get("status") == 200:
-            book = pull_ledger(config, state_dir, early["result"], new)
+        if early.get("status") not in (403, 404):
+            book = pull_ledger(config, state_dir, early["result"]
+                               if early.get("status") == 200 else None, new)
     inbox = {"status": 200, "result": {"messages": []}} if args.rooms_only \
         else run_helper(args.config, "inbox")
     if inbox.get("status") != 200:

@@ -271,6 +271,7 @@ test('#5162 舊路收過的群組改了名字才打開帳本：接舊名字的�
   const kid = await start({ ASN_CLOUD_NAMES: '小真' })
   const [mail] = await until(async () => { const l = await list(); return l.length && l }, '收到')
   assert.equal(mail.id, `room:g1:3:${NODE}~小真`)
+  await until(() => cursorsOf(home)[`g1${KEY}`] === 3, '記住收到哪')
   assert.deepEqual(cursorsOf(home), { [`g1${KEY}`]: 3 })
   await stop(kid)
   w.seat('g1').win = '小新'
@@ -358,4 +359,51 @@ test('#8498 帳本裡的信：清單與全文都印清理過的名字，欄位�
   assert.equal((await cli('send.mjs', '--to', shown, '--body', '好', '--no-reply', '--reply-to', id)).status, 0)
   assert.equal((await cli('send.mjs', '--to', shown, '--body', '好', '--no-reply')).status, 0)
   assert.deepEqual(got, [from_agent, '小明＝二號 ＜甲＞'])
+}))
+
+for (const [what, down] of [['名單', 'room_list'], ['對話', 'room_read']]) {
+  test(`#5162 認領之後重開，頭幾輪${what}讀不到：不另存一份、不替它確認、不能再認領；恢復後照收`, () => scene({}, async ({ w, home, start, stop, cli, list, inbox }) => {
+    w.pair('dm-1')
+    const first = await start()
+    await until(() => stateOf(home, 'dm-1'), '入座')
+    w.say('dm-1', '一')
+    const [mail] = await until(async () => { const l = await list(); return l.length && l }, '收到')
+    assert.equal((await cli('inbox.mjs', '--claim', mail.id)).status, 0)
+    await stop(first)
+    w.say('dm-1', '二')
+    w.down.add(down); w.calls.length = 0
+    await start()
+    await until(() => w.calls.filter(([a]) => a === 'inbox').length >= 2, '信箱那一路跑過兩輪')
+    assert.deepEqual([inbox(), w.calls.filter(([a]) => a === 'ack')], [[], []])
+    w.down.clear()
+    await until(() => stateOf(home, 'dm-1').written_seq === 2, '恢復後照收')
+    assert.deepEqual([(await list()).map(m => m.body), inbox()], [['一', '二'], []])
+    assert.equal((await cli('inbox.mjs', '--claim', mail.id)).status, 1)
+  }))
+}
+
+test('#5162 後台講過開關關了，重開後名單讀不到：照舊從信箱收', () => scene({}, async ({ w, home, start, stop, inbox }) => {
+  w.pair('dm-1')
+  const first = await start(), times = path.join(home, 'ledger/times.json')
+  await until(() => stateOf(home, 'dm-1'), '入座')
+  w.on = false
+  await until(() => JSON.parse(fs.readFileSync(times, 'utf8')).on === false, '記住關了')
+  await stop(first)
+  w.say('dm-1', '關掉後的')
+  w.down.add('room_list')
+  await start()
+  await until(() => inbox().length, '照舊收')
+  assert.deepEqual(inbox().map(m => m.body), ['關掉後的'])
+}))
+
+test('#5162 有別的程式在寫本機帳本：帳本裡的對話留給它，不從信箱另存一份', () => scene({}, async ({ w, home, start, stop, inbox }) => {
+  w.pair('dm-1')
+  await stop(await start().then(async kid => { await until(() => stateOf(home, 'dm-1'), '入座'); return kid }))
+  const stat = fs.readFileSync(`/proc/${process.pid}/stat`, 'utf8')
+  fs.writeFileSync(path.join(home, 'ledger/node.writer.pid'), JSON.stringify({ pid: process.pid, start: stat.slice(stat.lastIndexOf(')') + 2).split(' ')[19] }))
+  w.say('dm-1', '一'); w.pair('dm-2', '小真', 'p_1'); w.say('dm-2', '不在帳本裡的')
+  w.calls.length = 0
+  await start()
+  await until(() => w.calls.filter(([a]) => a === 'inbox').length >= 2, '跑過兩輪')
+  assert.deepEqual(inbox().map(m => m.body), ['不在帳本裡的'])
 }))

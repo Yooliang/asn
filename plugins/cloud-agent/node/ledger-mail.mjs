@@ -25,7 +25,7 @@ const byId = seats => [...new Map(seats.map(s => [s.id, s])).values()]
 
 export class LedgerMail {
   constructor({ api, log, ledger = new Ledger(), now = Date.now }) {
-    Object.assign(this, { api, log, ledger, now, on: false, fresh: false, rooms: new Map(), left: new Set(), told: new Map(), reporting: Promise.resolve(), sweepAt: 0, trimAt: 0 })
+    Object.assign(this, { api, log, ledger, now, on: false, fresh: false, rooms: new Map(), held: new Set(), refused: new Set(), left: new Set(), told: new Map(), reporting: Promise.resolve(), sweepAt: 0, trimAt: 0 })
   }
 
   open() {
@@ -50,15 +50,31 @@ export class LedgerMail {
   }
 
   follow(list) {
-    const on = list?.dm_rooms === true && this.open()
+    const asked = list?.dm_rooms === true, on = asked && this.open()
+    if (list) this.remember(asked)
     if (on !== this.on) this.log(on ? 'ledger on: 兩人對話與群組改由本機帳本收' : 'ledger off: 照舊收信')
     if (!on) { this.rooms.clear(); this.left.clear() }
+    this.held = new Set(asked && !on ? this.ledger.rooms() : [])
     this.fresh = on && (this.fresh || !this.on)
     this.on = on
     return on
   }
 
-  has(room) { return this.rooms.has(room) }
+  has(room) { return this.rooms.has(room) || this.held.has(room) }
+
+  remember(on) {
+    const was = this.times()
+    if (this.ledger.used() && was.on !== on) writeAtomic(path.join(this.ledger.root, 'times.json'), JSON.stringify({ ...was, on }))
+  }
+
+  times() {
+    try { return JSON.parse(fs.readFileSync(path.join(this.ledger.root, 'times.json'), 'utf8')) ?? {} } catch (e) {
+      if (e.code !== 'ENOENT') this.say('times', `ledger times.json 讀不到：${e.message}`)
+      return {}
+    }
+  }
+
+  hold() { this.held = new Set(this.times().on === false ? [] : this.ledger.rooms().filter(id => !this.refused.has(id))) }
 
   local(act, room, ...rest) {
     const got = act(this.ledger, { room }, ...rest)
@@ -97,6 +113,7 @@ export class LedgerMail {
       try {
         const written = await this.collect(id, job.kind === 'group' ? await this.seatGroup(id, job, cursors) : job)
         this.rooms.set(id, job.kind)
+        this.refused.delete(id)
         this.told.delete(`room ${id}`)
         if (job.kind === 'group') for (const s of job.seats) {
           const key = `${id}|${s.label}`
@@ -107,6 +124,7 @@ export class LedgerMail {
         if (!refused) { failed = e; if (e.status === 401) break; continue }
         this.say(`room ${id}`, `ledger room=${id} 不能用（${e.message}），這個對話照舊收`)
         this.rooms.delete(id)
+        this.refused.add(id)
       }
     }
     if (failed) throw failed

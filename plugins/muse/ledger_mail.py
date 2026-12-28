@@ -129,32 +129,37 @@ def note_replied(home, mail_id):
     return False
 
 
-def apply_ask(ledger, request, now=None):
+def apply_ask(ledger, request, post=None, now=None):
     now = now or files.now_ms()
     room, member = request.get("room"), request.get("member")
     if request.get("op") == "take":
         return files.ledger_take(ledger, room, member, request.get("seq"),
                                  request.get("by"), now)
     if request.get("op") == "mark" and isinstance(request.get("mark"), dict):
-        return files.ledger_mark(ledger, room, member, request["mark"], now)
+        got = files.ledger_mark(ledger, room, member, request["mark"], now)
+        if got.get("gave_up") and post:
+            tell_gave_up(ledger, post, room, member, got["gave_up"])
+        return got
     return {"error": "bad_request"}
 
 
 def open_book(home, post, listed, cursors, done_ids, unread_only=True):
     book = LedgerMail(home, post, unread_only)
+    if listed is None:
+        return book.hold()
     if listed.get("dm_rooms") is not True:
         if book.ledger.used():
             book.turned_off()
         return None
     try:
         if not book.open():
-            return None
+            return book.hold() if book.busy else None
         book.failed = book.pull(listed, cursors, done_ids)
         return book
     except (OSError, ValueError, KeyError, TypeError) as exc:
         files.note(f"這一輪沒有做完，還沒收的照舊收信："
                    f"{type(exc).__name__}: {exc}")
-        return book if book.rooms else None
+        return book.hold()
 
 
 def seat_cursor(seat):
@@ -208,8 +213,10 @@ class LedgerMail:
         self.unread_only = unread_only
         self.now = now
         self.rooms = {}
+        self.refused_rooms = set()
         self.stored = []
         self.failed = None
+        self.busy = self.moved = False
         self.times_path = os.path.join(self.ledger.root, "times.json")
 
     def ask(self, action, body):
@@ -220,13 +227,21 @@ class LedgerMail:
 
     def open(self):
         if not self.ledger.open_writer():
-            files.note("有別的程式在寫本機帳本，這一輪照舊收信")
+            files.note("有別的程式在寫本機帳本，帳本裡的對話留給它收")
+            self.busy = True
             return False
         boot = files.ledger_boot(self.ledger)
         if boot.get("error") or boot.get("broken"):
             files.note(f"打開時有問題：{boot}")
         files.make_dir(os.path.join(self.ledger.root, "rooms"))
         return "error" not in boot
+
+    def hold(self):
+        if self.times().get("on") is not False:
+            for room in self.ledger.rooms():
+                if room not in self.refused_rooms:
+                    self.rooms.setdefault(room, "held")
+        return self if self.rooms else None
 
     def local(self, act, *args, **more):
         got = act(self.ledger, *args, **more)
@@ -273,9 +288,11 @@ class LedgerMail:
                     failed = failed or offline
                     continue
                 files.note(f"對話 {room} 後台不給讀（{offline}），照舊收")
+                self.refused_rooms.add(room)
                 continue
             except Trouble as trouble:
                 files.note(f"對話 {room} 不能用（{trouble}），照舊收")
+                self.refused_rooms.add(room)
                 continue
             self.rooms[room] = job["kind"]
             for seat in job["seats"] if job["kind"] == "group" else []:
@@ -445,7 +462,7 @@ class LedgerMail:
     def times(self):
         try:
             return json.loads(files.read_text(self.times_path) or "{}")
-        except ValueError:
+        except (OSError, ValueError):
             return {}
 
     def save_times(self, times):

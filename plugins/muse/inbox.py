@@ -423,7 +423,12 @@ def main(argv=None):
             mail_id = resolve(mails, args.id)
             if not book.owns(mail_id):
                 raise ValueError("這封在舊信箱，放著 10 分鐘就能再認領")
-            book.mark(mail_id, "failed", args.token, why=args.why)
+            got = book.mark(mail_id, "failed", args.token, why=args.why)
+            if got.get("gave_up"):
+                letter = book.letters[mail_id]
+                ledger_mail.tell_gave_up(
+                    book.ledger, poll.ledger_post(config),
+                    letter["room"], letter["member"], got["gave_up"])
             return asn.emit(200, {"failed": mail_id,
                                   **skipped_fields(problems)})
         if args.cmd == "claim":

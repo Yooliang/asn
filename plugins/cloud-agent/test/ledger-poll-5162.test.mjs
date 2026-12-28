@@ -30,6 +30,7 @@ function cloud(w) {
     count: async () => (await cli('--json')).stdout.split('\n').filter(Boolean).length,
     claim: async id => (await cli('--claim', id)).status === 0,
     done: async id => (await cli('--done', id)).status === 0,
+    fail: id => cli('--fail', id),
     reply: id => new Promise(res => { const c = spawn('python3', [path.join(home, 'poll.py'), 'send', 'W', '--no-reply', id], { env, stdio: ['pipe', 'ignore', 'inherit'] }); c.on('close', status => res({ status })); c.stdin.end('回') }),
   }
 }
@@ -46,6 +47,7 @@ function muse(w) {
     count: async () => (await cli('list')).result.undone_total,
     claim: async id => { const r = await cli('claim', id); if (r.status === 200) tokens.set(id, r.result.token); return r.status === 200 },
     done: async id => (await cli('done', id, '--token', tokens.get(id) ?? 'x')).status === 200,
+    fail: id => cli('fail', id, '--token', tokens.get(id) ?? 'x'),
     reply: id => runPython([path.join(MUSE, 'asn.py'), 'send', '--to-node', 'W', '--body', '回', '--expects-reply', 'false', '--reply-to', id], env),
   }
 }
@@ -224,6 +226,57 @@ for (const [name, make] of [['poll.py', cloud], ['Muse', muse]]) {
     await at.poll()
     assert.deepEqual((await at.list()).map(m => m.body), ['四', '五'], '做完的不再出現')
     assert.deepEqual(linesOf(path.join(at.home, 'inbox.jsonl')), [])
+  }))
+
+  for (const [what, down] of [['名單', 'room_list'], ['對話', 'room_read']]) {
+    test(`#5162 ${name} 認領之後有一輪${what}讀不到：不另存一份、不替它確認、不能再認領，講得出那一輪沒讀到；恢復後照收`, scene({}, async (w, at) => {
+      w.pair('dm-1'); w.group('g1')
+      await at.poll()
+      w.say('dm-1', '一'); w.say('g1', '二')
+      await at.poll()
+      const mails = await at.list()
+      for (const m of mails) assert.equal(await at.claim(m.id), true)
+      w.say('dm-1', '三')
+      w.calls.length = 0
+      w.down.add(down)
+      const bad = await at.poll()
+      assert.deepEqual([bad.status, bad.error], [500, `${down} failed`])
+      assert.deepEqual([linesOf(path.join(at.home, 'inbox.jsonl')), w.calls.filter(([a]) => a === 'ack')], [[], []])
+      w.down.clear()
+      assert.equal((await at.poll()).new.length, 1)
+      assert.deepEqual((await at.list()).map(m => m.body), ['一', '二', '三'])
+      for (const m of mails) assert.equal(await at.claim(m.id), false, '領過的還是領過的')
+    }))
+  }
+
+  test(`#5162 ${name} 後台講過開關關了，之後名單讀不到：照舊從信箱收`, scene({}, async (w, at) => {
+    w.pair('dm-1')
+    await at.poll()
+    w.on = false
+    await at.poll()
+    w.say('dm-1', '關掉後的')
+    w.down.add('room_list')
+    await at.poll()
+    assert.deepEqual(linesOf(path.join(at.home, 'inbox.jsonl')).map(m => m.body), ['關掉後的'])
+  }))
+
+  test(`#5162 ${name} 第四次退回就放棄：替寄件人寄一封失敗通知，前三次不寄`, scene({}, async (w, at) => {
+    w.pair('dm-1')
+    await at.poll()
+    w.say('dm-1', '一封')
+    await at.poll()
+    const [mail] = await at.list(), events = path.join(at.home, 'ledger/rooms/dm-1.ledger.jsonl')
+    for (let n = 1; n <= 4; n++) {
+      assert.equal(await at.claim(mail.id), true, `第 ${n} 次認領`)
+      await at.fail(mail.id)
+      assert.equal(w.st.sent.length, n === 4 ? 1 : 0, `第 ${n} 次退回之後`)
+      fs.writeFileSync(events, linesOf(events).map(e => JSON.stringify({ ...e, at: e.at - 86_400_000, ...(e.until ? { until: e.until - 86_400_000 } : {}) }) + '\n').join(''))
+    }
+    const [told] = w.st.sent
+    assert.deepEqual([told.to_node, told.to_agent, told.reply_to, told.expects_reply, told.from_agent], ['W', 'W-主線', mail.id, false, '小真'])
+    assert.match(told.body, /^\[收發室\] 轉交給 小真 失敗：交出去四次都沒有做完/)
+    await at.poll()
+    assert.equal(w.st.sent.length, 1)
   }))
 
   for (const [reason, left, what] of [['revoked', false, '馬上清掉'], ['unknown', true, '不清、不再問']]) {

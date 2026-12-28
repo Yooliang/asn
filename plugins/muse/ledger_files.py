@@ -777,11 +777,11 @@ def mailbox_of(room, now, include_done):
         seat = room.seats[member]
         mine = room.letters(member)
         visible = seat["visible_from_seq"]
-        low = max(seat["cursor"]["acked_seq"], visible)
+        low = visible if include_done else max(
+            seat["cursor"]["acked_seq"], visible)
         for row in room.rows_after(low):
             seq = row["seq"]
-            if (not rules.is_msg(row)
-                    or seq <= (visible if include_done else low)
+            if (not rules.is_msg(row) or seq <= low
                     or not is_todo(row, member, mine)):
                 continue
             letter = rules.letter_of(mine, seq)

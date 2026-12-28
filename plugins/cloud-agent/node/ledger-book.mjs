@@ -210,8 +210,8 @@ export const ledgerMailbox = answering((ledger, now, { all = false } = {}) => {
     for (const member of room.live().filter(m => !isPerson(m))) {
       const { visible_from_seq: visible, cursor, label } = room.seats[member]
       const mine = room.letters(member)
-      const from = Math.max(cursor.acked_seq, visible)
-      for (const row of room.rowsAfter(from).filter(r => isMsg(r) && r.seq > (all ? visible : from))) {
+      const from = all ? visible : Math.max(cursor.acked_seq, visible)
+      for (const row of room.rowsAfter(from).filter(r => isMsg(r) && r.seq > from)) {
         const letter = mine[row.seq]
         if (row.per[member]?.for_me !== true && !(letter?.tries > 0)) continue
         const over = letter?.end ?? (settled(cursor, row.seq) ? 'done' : null)
