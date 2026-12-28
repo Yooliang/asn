@@ -93,4 +93,5 @@ export const CATALOG = {
   "web.invite_save_failed": { "zh-Hant": "網址帶的邀請存不進分頁暫存：{why}", "en": "Couldn't keep the invite from the link in tab storage: {why}" },
   "web.pair_body": { "zh-Hant": "兩人對話的內容", "en": "This two-person chat request" },
   "web.pair_unknown_action": { "zh-Hant": "不認得的兩人對話動作", "en": "Unknown two-person chat action" },
+  "web.too_old": { "zh-Hant": "這台的系統太舊，打不開 ASN。請更新系統再打開一次，iPhone、iPad 最低要 iOS 15.4。", "en": "This device's system is too old to open ASN. Please update it and try again. iPhone and iPad need iOS 15.4 or later." },
 }

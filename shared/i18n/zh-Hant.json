@@ -91,5 +91,6 @@
   "web.invite_read_failed": "網址帶的邀請讀不到：{why}",
   "web.invite_save_failed": "網址帶的邀請存不進分頁暫存：{why}",
   "web.pair_body": "兩人對話的內容",
-  "web.pair_unknown_action": "不認得的兩人對話動作"
+  "web.pair_unknown_action": "不認得的兩人對話動作",
+  "web.too_old": "這台的系統太舊，打不開 ASN。請更新系統再打開一次，iPhone、iPad 最低要 iOS 15.4。"
 }
