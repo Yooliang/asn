@@ -16,9 +16,8 @@ const localId = (partnerId, hash) => {
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`
 }
 
-/** 本機讀到的框轉成清單列（形狀同後台清單），詢問框與名單大手（desk-hands.mjs）共用。expiresAt：到期的毫秒時間 */
 export const localRow = (offer, f, expiresAt) => ({
-  ...offer, id: localId(f.partnerId, offer.hash), node: f.node, partner_id: f.partnerId, body_hash: offer.hash, expires_at: new Date(expiresAt).toISOString(),
+  ...offer, own: true, id: localId(f.partnerId, offer.hash), node: f.node, partner_id: f.partnerId, body_hash: offer.hash, expires_at: new Date(expiresAt).toISOString(),
 })
 
 export function createDeskAskApi({ friend, selfNode, local, remote, now = Date.now }) {
