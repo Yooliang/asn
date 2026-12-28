@@ -475,7 +475,6 @@ pub struct Core {
     cursor_warned: bool,
     launcher: Option<Arc<Launcher>>,
     partner_ops: Option<Arc<PartnerOps>>,
-    /// 其他引擎（ACP 工作者、Codex）；沒有就只有 Claude
     pub engines: Option<Arc<EngineSet>>,
     claude_roster: Vec<Window>,
     snapshot_err: Option<String>,
