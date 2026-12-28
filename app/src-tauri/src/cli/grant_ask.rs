@@ -3,7 +3,7 @@ use crate::file_lock::try_exclusive;
 use std::fs::File;
 use std::path::{Path, PathBuf};
 
-pub const MAYBE_USED: &str = "主持人可能已經同意，放行也可能已經記成用掉。晚點照原樣再查一次，會拿到同一個結果；沒看到 approved 之前不要做。";
+pub const MAYBE_USED: &str = "主人可能已經同意，放行也可能已經記成用掉。晚點照原樣再查一次，會拿到同一個結果；沒看到 approved 之前不要做。";
 
 pub struct GrantAsk {
     pub client_id: Option<String>,

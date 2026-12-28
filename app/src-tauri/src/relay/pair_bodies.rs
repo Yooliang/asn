@@ -71,8 +71,10 @@ pub fn build_pair_body(action: &str, raw: &Value) -> Result<Value, String> {
             if let Some(n) = seq_field(o, "reply_to")?.filter(|n| *n > 0) {
                 b["reply_to"] = json!(n);
             }
-            if flag(o, "expects_reply")? {
-                b["expects_reply"] = json!(true);
+            match o.get("expects_reply") {
+                None | Some(Value::Null) => {}
+                Some(Value::Bool(v)) => b["expects_reply"] = json!(v),
+                Some(_) => return Err("欄位格式不對".into()),
             }
             if flag(o, "voice")? {
                 b["voice"] = json!(true);

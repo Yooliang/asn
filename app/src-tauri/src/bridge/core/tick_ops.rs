@@ -166,8 +166,11 @@ impl Core {
                 self.write_inflight();
                 if p.room.is_some() {
                     self.log.line(&format!("room forward timeout id={id} -> {}", p.target));
-                    self.room_forward_failed(&id, "room-timeout", true, "").await;
-                    self.remove(&id);
+                    if self.room_forward_failed(&id, "room-timeout", true, "").await {
+                        self.remove(&id);
+                    } else {
+                        self.hand_again(&p);
+                    }
                     continue;
                 }
                 if self.answered_anyway(&p) {
@@ -185,7 +188,11 @@ impl Core {
                 } else if self.bounce_notices.contains(&id) {
                     self.log.line(&format!("forward timeout notice not sent id={id}: the failed mail is itself a notice"));
                 } else {
-                    self.send_back(&Origin::of(&p), &format!("轉交給 {} {}（收發室沒有完成轉交）", p.target, crate::err_code::TIMED_OUT), None, None).await;
+                    let text = format!("轉交給 {} {}（收發室沒有完成轉交）", p.target, crate::err_code::TIMED_OUT);
+                    if !self.tell_timeout(&p, &text).await {
+                        self.hand_again(&p);
+                        continue;
+                    }
                 }
                 self.ack_ids(&[id.clone()]).await;
                 self.remove(&id);

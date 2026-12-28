@@ -266,6 +266,55 @@
         }
       ],
       "error": "開視窗的內容格式不對"
+    },
+    {
+      "in": {
+        "node": "n_abc123",
+        "profile": "claude",
+        "name": "夥伴-1",
+        "cwd": "D:\\Work",
+        "client_id": "0b8c8c1e-5f0a-4c55-9d0e-7a3f1f2d6c10"
+      },
+      "out": {
+        "node": "n_abc123",
+        "profile": "claude",
+        "name": "夥伴-1",
+        "cwd": "D:\\Work",
+        "first_message": null,
+        "client_id": "0b8c8c1e-5f0a-4c55-9d0e-7a3f1f2d6c10"
+      }
+    },
+    {
+      "in": {
+        "node": "n_abc123",
+        "profile": "claude",
+        "name": "夥伴-1",
+        "cwd": "D:\\Work",
+        "client_id": "x"
+      },
+      "out": {
+        "node": "n_abc123",
+        "profile": "claude",
+        "name": "夥伴-1",
+        "cwd": "D:\\Work",
+        "first_message": null
+      }
+    },
+    {
+      "in": {
+        "node": "n_abc123",
+        "profile": "claude",
+        "name": "夥伴-1",
+        "cwd": "D:\\Work",
+        "client_id": null
+      },
+      "out": {
+        "node": "n_abc123",
+        "profile": "claude",
+        "name": "夥伴-1",
+        "cwd": "D:\\Work",
+        "first_message": null
+      }
     }
   ],
   "launchers": [

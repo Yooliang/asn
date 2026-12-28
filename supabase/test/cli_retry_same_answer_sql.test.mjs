@@ -6,11 +6,11 @@ import { guest, id, pc, phone, PID, post, skip, world } from './_retry_world.mjs
 import { migrationFiles, readMigration } from '../tools/schema-lib.mjs'
 
 closeAtEnd()
-const F = '20261227590000_cli_retry_same_answer.sql'
+const F = '20261228140000_cli_retry_same_answer.sql'
 const mig = readMigration(F)
 const down = readMigration(`../rollback/${F.replace('.sql', '_down.sql')}`)
 const REQ = 'public.asn_relay_group_confirm_request', STATUS = 'public.asn_relay_group_confirm_status', CARD = 'public.asn_relay_room_card_request'
-const BEFORE = { [REQ]: '20261227490000_confirm_ask_owner.sql', [STATUS]: '20261227530000_left_confirm_closed_invite.sql', [CARD]: '20261227550000_card_empty_used.sql' }
+const BEFORE = { [REQ]: '20261228100000_confirm_summary_one_line.sql', [STATUS]: '20261227530000_left_confirm_closed_invite.sql', [CARD]: '20261227550000_card_empty_used.sql' }
 const fnOf = (sql, fn) => {
   const i = sql.indexOf(`create or replace function ${fn}(`)
   assert.ok(i >= 0, fn)

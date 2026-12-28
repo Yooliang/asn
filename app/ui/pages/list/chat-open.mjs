@@ -152,7 +152,9 @@ export async function decideCard(chatId, cardId, approve) {
   pushLog(chatId)
 }
 export async function submitCard(chatId, reqId, submit) {
-  await hub.cardSubmit(roomIdOf(chatId), reqId, submit === true)
+  const done = hub.cardSubmit(roomIdOf(chatId), reqId, submit === true)
+  pushLog(chatId)
+  await done
   pushLog(chatId)
 }
 export function skipCard(chatId, reqId) {

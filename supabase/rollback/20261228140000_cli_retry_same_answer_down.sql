@@ -20,7 +20,7 @@ begin
   if p_kind is null or p_kind not in ('data_change', 'deploy', 'spend', 'external_send', 'account_config', 'install_software', 'other') then
     return jsonb_build_object('error', 'bad_kind');
   end if;
-  if char_length(v_sum) not between 1 and 500 then return jsonb_build_object('error', 'bad_request'); end if;
+  if char_length(v_sum) not between 1 and 500 or relay.group_name_has_break(v_sum) then return jsonb_build_object('error', 'bad_request'); end if;
   if (select count(*) from relay.room_confirms c where c.room_id = p_room and c.requester = v_key and c.status = 'pending' and c.expires_at > now()) >= 5 then
     return jsonb_build_object('error', 'rate_limited');
   end if;
