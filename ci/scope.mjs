@@ -224,6 +224,7 @@ export const SQL_UI_READS = [
   'app/ui/lib/term/term-ask.mjs',
   'app/ui/lib/term/term-keys.mjs',
   'app/ui/lib/term/term-width.mjs',
+  'app/ui/lib/web/action-retry.mjs',
   'app/ui/lib/web/web-bell.mjs',
   'app/ui/lib/web/web-errors.mjs',
   'app/ui/lib/web/web-presence.mjs',
