@@ -503,7 +503,6 @@ impl Inner {
                 None => best.push(w),
             }
         }
-        #[cfg(all(feature = "gui", desktop))]
         crate::bridge::usage_totals::codex::set_rollouts(best.iter().filter_map(|(w, cw)| Some((w.session_id.clone()?, std::path::PathBuf::from(cw.path.clone()?)))).collect());
         best
     }
