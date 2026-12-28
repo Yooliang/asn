@@ -118,7 +118,7 @@ export function piModelNote(a) {
 // 好友一律以「節點/夥伴代號」為鍵（lib/partner-id.mjs）；名字只拿來顯示。名單上沒有代號的條目沒辦法對話、也不能做需要代號的動作，
 // 不列成好友：呼叫端傳 skipped（陣列）就把這些條目（在線的）記進去，畫面據此提示「有幾位暫時沒有編號」；離線的另外記進 skippedOffline（只留記錄，畫面不提示）。
 // 本機程式掃描出來的條目（kind＝process，使用者自己在終端機開的）本來就沒有代號，以「節點/proc:程序編號」為鍵，只顯示。
-export function buildFriends(members, { selfNode, selfName, now = Date.now() } = {}, skipped = [], skippedOffline = []) {
+export function buildFriends(members, { selfNode, selfName } = {}, skipped = [], skippedOffline = []) {
   const out = []
   // 同一個夥伴 ID 只留一筆（改名後後台的離線成員還掛著舊名）：先掃一遍記下「有在線的夥伴 ID」，離線的同夥伴不列
   const livePids = new Set()
@@ -160,7 +160,7 @@ export function buildFriends(members, { selfNode, selfName, now = Date.now() } =
         ...(aw ? { awaiting: true, awaitName: aw } : {}),
         needsInput: !isOff && RAW_STATUS[a.status]?.needsInput === true,
         ...statusOfRow(a),
-        usage: usageOf(a.usage, now),
+        usage: usageOf(a.usage),
         archived: a.archived === true,
         ...(pid ? { partnerId: pid } : {}),
       })
