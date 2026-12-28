@@ -97,7 +97,7 @@ test('#7188 窄版「＋」選單同一套', () => {
     await click(m, btn, 0)
     assert.equal(focused(m), '建立群組')
     await press(m, 'ArrowUp')
-    assert.equal(focused(m), '開新夥伴')
+    assert.equal(focused(m), '新增專案…')
     await press(m, 'Escape')
     assert.deepEqual([!menuOf(m), on(m, btn)], [true, true])
     await click(m, btn, 0)

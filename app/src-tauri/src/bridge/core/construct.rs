@@ -10,7 +10,7 @@ impl Core {
         let tip_texts = super::super::mail::tips::TipTexts::at(&if cfg!(test) { cfg.work_dir.clone() } else { crate::identity::relay_home() });
         let (mut outbox, mut outbox_logs, outbox_notify) = outbox::Outbox::load(&cfg.work_dir);
         outbox.apply_tomb(now, &mut outbox_logs);
-        let (room_outbox, room_outbox_note) = room_outbox::RoomOutbox::load(&cfg.work_dir);
+        let (room_outbox, room_outbox_note) = room_outbox::RoomOutbox::load(&cfg.work_dir, &seats);
         outbox_logs.extend(room_outbox_note);
         outbox_logs.extend(seats_note);
         let corr = CorrLog::new(cfg.handoff_dir.clone());

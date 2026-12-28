@@ -38,8 +38,7 @@ struct FState {
     rooms: Vec<Value>,
     room_reads: Vec<Value>,
     room_posts: Vec<Value>,
-    room_post_status: u16,
-    /// 遠端開視窗：待辦佇列（launch_pending 取走）與回報結果
+    room_post_status: u16, room_names: Vec<String>, room_tail_fails: usize,
     launches: Vec<Value>,
     launch_results: Vec<Value>, launch_cancels: Vec<Value>, launch_cancel_results: Vec<Value>,
     launch_pending_calls: usize,
@@ -222,7 +221,7 @@ fn route(st: &Arc<Mutex<FState>>, head: &str, body: Value) -> (u16, Value, Strin
         "partner_op_pending" if s.op_pending.is_some() => { s.op_pending = s.op_pending.map(|n| n + 1); (200, json!({"ops": []})) } "room_list" if s.room_list_down => { s.room_lists += 1; (503, json!({"error": "boom"})) } "room_list" if q.get("brief").is_some_and(|v| v == "1") => { s.room_lists += 1;
             let rooms: Vec<Value> = s.rooms.iter().map(|r| json!({"id": r["id"], "name": r["name"], "last_seq": r["last_seq"], "created_at": r["created_at"], "mine": r["mine"]})).collect();
             (200, json!({"rooms": rooms}))
-        }
+        } "room_read" if s.room_tail_fails > 0 && q.get("since").and_then(|v| v.parse::<u64>().ok()).is_some_and(|n| n >= 100) => { s.room_tail_fails -= 1; (500, json!({"error": "internal"})) }
         "room_read" => {
             let (room, as_agent, since) = (q.get("room").cloned().unwrap_or_default(), q.get("as_agent").cloned(), q.get("since").and_then(|v| v.parse::<u64>().ok()));
             s.room_reads.push(json!({"room": room, "as_agent": as_agent, "since": since, "mark": q.get("mark"), "brief": q.get("brief")}));
@@ -243,8 +242,9 @@ fn route(st: &Arc<Mutex<FState>>, head: &str, body: Value) -> (u16, Value, Strin
         }
         "send" | "room_post" if s.send_fail_reply_to.iter().any(|x| body["reply_to"] == x.as_str() || body["body"].as_str().is_some_and(|b| b.contains(x))) => (400, json!({"error": "bad_request"})),
         "room_post" => {
-            s.room_posts.push(body.clone());
-            if s.room_post_status == 0 || s.room_post_status == 200 { (200, json!({"seq": 99})) } else { (s.room_post_status, json!({"error": "rate"})) }
+            let known = s.room_names.is_empty() || s.room_names.contains(&body["from_agent"].as_str().unwrap_or("").to_string());
+            if known { s.room_posts.push(body.clone()); }
+            if !known { (403, json!({"error": "unknown_agent"})) } else if s.room_post_status == 0 || s.room_post_status == 200 { (200, json!({"seq": 99})) } else { (s.room_post_status, json!({"error": "rate"})) }
         }
         "launch_pending" => {
             s.launch_pending_calls += 1; (200, json!({"launches": std::mem::take(&mut s.launches), "cancels": std::mem::take(&mut s.launch_cancels)}))
@@ -2805,7 +2805,7 @@ async fn 夥伴_id_後台回_dropped_記一行_同一份不重複_沒丟就不�
 mod ledger_it; mod ack_it; mod view_flags_2863;
 mod drain_it; mod status_nudge_it; mod outbox_it;
 mod sys_alert_it;
-mod reply_fail_it; mod room_net_it; mod odd_names_it; mod lost_mail_8510_it; mod room_rename_8511_it;
+mod reply_fail_it; mod room_net_it; mod odd_names_it; mod lost_mail_8510_it; mod room_rename_8511_it; mod room_bridge_8712_it;
 mod aegis_it;
 mod engines_it;
 mod pi_it;

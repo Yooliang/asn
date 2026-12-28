@@ -44,7 +44,7 @@
     "src-tauri/src/view/view_stream/tests.rs": 788,
     "test/logic/auto-publish-daemon.test.mjs": 1072,
     "test/logic/post-pending-cmd.test.mjs": 759,
-    "test/logic/post-pending.test.mjs": 564,
+    "test/logic/post-pending.test.mjs": 554,
     "test/rust/local-sign-publish.test.mjs": 547,
     "test/tools/play-upload.test.mjs": 514,
     "test/tools/release-workflow-guard.test.mjs": 777,

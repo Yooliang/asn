@@ -713,7 +713,7 @@ export function need() {
   if (!relayKey()) throw new Fail(2, '還沒有節點金鑰：照第 1.1 節跑 node claim.mjs --name <名字> 自己申請加入（舊做法是請人把金鑰設成平台的秘密變數 ASN_RELAY_KEY）')
 }
 
-export const MUST_HAVE = {"send":["id","string"],"room_post":["seq","count"],"list":["members","list"],"room_list":["rooms","list"],"inbox":["messages","list"],"inbox_peek":["messages","list"]}
+export const MUST_HAVE = {"send":["id","string"],"room_post":["seq","count"],"list":["members","list"],"room_list":["rooms","list"],"room_read":["messages","list"],"inbox":["messages","list"],"inbox_peek":["messages","list"]}
 const SHAPE = { string: v => typeof v === 'string', count: v => Number.isInteger(v) && v >= 0, list: v => Array.isArray(v) }
 const fromBackend = (action, data) => !Object.hasOwn(MUST_HAVE, action) || SHAPE[MUST_HAVE[action][1]](data[MUST_HAVE[action][0]])
 
@@ -3565,7 +3565,7 @@ def relay_key():
     raise RuntimeError("wire relay_key() to the platform secure connector; never hardcode, print, or write the key to a file")
 
 
-MUST_HAVE = {"send":["id","string"],"room_post":["seq","count"],"list":["members","list"],"room_list":["rooms","list"],"inbox":["messages","list"],"inbox_peek":["messages","list"]}
+MUST_HAVE = {"send":["id","string"],"room_post":["seq","count"],"list":["members","list"],"room_list":["rooms","list"],"room_read":["messages","list"],"inbox":["messages","list"],"inbox_peek":["messages","list"]}
 SHAPE = {"string": lambda v: isinstance(v, str), "count": lambda v: type(v) is int and v >= 0, "list": lambda v: isinstance(v, list)}
 
 
@@ -4089,8 +4089,10 @@ def take_old_cursor(cursors, room, member):
 def pull_rooms(seen, new, book=None, out=None):
     if out is None:
         status, out = api("room_list")
+        if status in (403, 404):
+            return book, None
         if status != 200:
-            return None
+            return book, (status, out.get("error") or "room_list failed")
         book = pull_ledger(out, seen, new)
     cursors = read_json(ROOMS, {})
     handled = handled_here()
@@ -4114,6 +4116,10 @@ def pull_rooms(seen, new, book=None, out=None):
                 q += "&as_agent=" + urllib.parse.quote(agent)
             status, r = api("room_read", query=q)
             if status != 200:
+                if status == 0 and r.get("error") == "non_asn_response":
+                    if dirty:
+                        write_json(ROOMS, cursors)
+                    return book, (status, r.get("error") or "room_read failed")
                 continue
             for m in r.get("messages", []) or []:
                 rid = f"room:{room.get('id')}:{m.get('seq')}:{mine.get('member')}"
@@ -4132,7 +4138,7 @@ def pull_rooms(seen, new, book=None, out=None):
                 dirty = True
     if dirty:
         write_json(ROOMS, cursors)
-    return book
+    return book, None
 
 
 def check_removed():
@@ -4221,7 +4227,9 @@ def poll():
             if status == 200 and missed is not None:
                 status, error = missed, "room_list failed"
             elif status == 200:
-                book = pull_rooms(seen, new, book, listed)
+                book, failed = pull_rooms(seen, new, book, listed)
+                if failed:
+                    status, error = failed
             if status == 200 and book and book.failed:
                 status, error = book.failed.status, "room_read failed"
             tell_senders()

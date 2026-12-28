@@ -80,6 +80,7 @@ impl DmFake {
                     out["views"].as_array_mut()?.iter_mut().for_each(|v| later(&mut v["messages"]));
                     Some((200, out))
                 }
+                "room_read" => Some((200, json!({ "ok": true, "messages": [] }))),
                 a if a.starts_with("room_") => Some((200, json!({ "ok": true }))),
                 _ => None,
             };
@@ -146,7 +147,7 @@ impl DmFake {
                         seat.done.extend(1..=body["upto"].as_u64().unwrap_or(0));
                     }
                 }
-                Some((200, json!({ "ok": true })))
+                Some((200, if action == "room_read" { json!({ "ok": true, "messages": [] }) } else { json!({ "ok": true }) }))
             }
             "ack" => {
                 let ids: Vec<Value> = body["ids"].as_array().cloned().unwrap_or_default();
