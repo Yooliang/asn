@@ -59,7 +59,7 @@ export function remoteStatusText(st, email = '', waitedMs = 0) {
 }
 export const isFinalStatus = s => s === 'ok' || s === 'failed' || s === 'denied'
 
-export function createAccountsUi({ invoke, api = makeAccountsApi(invoke), switchVendors = null, transport = null,reactive, devices = () => [], nodeLabel = n => n, sleep = ms => new Promise(r => setTimeout(r, ms)), pollMs = 3000, pollMax = 80, now = () => Date.now(), retryMs = REPORT_RETRY_MS, log = (...a) => console.info(...a), local = true, rosterOn = true, remoteRun = null, selfNode = () => '', setTimer = (fn, ms) => setTimeout(fn, ms), clearTimer = id => clearTimeout(id), notify = () => {} }) {
+export function createAccountsUi({ invoke, api = makeAccountsApi(invoke), switchVendors = null, transport = null,reactive, devices = () => [], nodeLabel = n => n, sleep = ms => new Promise(r => setTimeout(r, ms)), pollMs = 3000, pollMax = 80, now = () => Date.now(), retryMs = REPORT_RETRY_MS, log = (...a) => console.info(...a), local = true, rosterOn = true, remoteRun = null, selfNode = () => '', ledger = null, setTimer = (fn, ms) => setTimeout(fn, ms), clearTimer = id => clearTimeout(id), notify = () => {} }) {
   const remoteErr = e => {
     log('[帳號切換] 錯誤原文：', errText(e))
     return acctErrorText(e)
@@ -77,22 +77,27 @@ export function createAccountsUi({ invoke, api = makeAccountsApi(invoke), switch
     modFresh: false,
     quotaState: normalizeQuotaState(null),
     rowSwitch: {},
-    roster: loadRosterCache(),
+    roster: ledger ? null : loadRosterCache(),
     rosterLive: false,
+    rosterReads: 0,
     switchVendors,
   })
   const say = (text, kind) => { s.msg = text; s.msgKind = text ? kind : '' }
+  const keepCopy = ledger ? () => {} : saveRosterCache
+  const stored = ledger && rosterOn ? ledger.load().then(r => { if (!s.roster) s.roster = r }) : null
   let rosterLive = false
   const loadRoster = latestCall({
     fetch: async () => {
+      if (stored) await stored
       let live = false
       const next = await fetchRoster(async () => { const v = await api.roster(); live = rosterOk(v); return v }, undefined, s.roster)
       return { next, live }
     },
     apply: ({ next, live }) => {
       rosterLive = live
-      if (live) { saveRosterCache(next); s.rosterLive = true }
+      if (live) { keepCopy(next); s.rosterLive = true }
       s.roster = next
+      if (live) s.rosterReads++
     },
     fail: e => { rosterLive = false; log('[ASN] roster load failed', errText(e)) },
   })
