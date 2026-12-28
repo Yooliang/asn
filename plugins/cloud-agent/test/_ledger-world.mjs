@@ -4,6 +4,7 @@ import { startFakeRelay, FAKE_KEY, U } from '../../../supabase/test/_skill_fake_
 import { cleanEnv, install, repoDir, sleep, tmp } from './_helpers.mjs'
 
 export const NODE = 'cloudx'
+export const ALONE = ['n:cloudx', '小真'].join('/')
 export const SAMPLE = JSON.parse(fs.readFileSync(path.join(repoDir, 'shared/test-vectors/node-read.json'), 'utf8'))
 const settled = (c, seq) => seq <= c.acked_seq || c.acked_ahead.some(([lo, hi]) => seq >= lo && seq <= hi)
 const cursor = () => ({ delivered_seq: 0, acked_seq: 0, acked_ahead: [] })

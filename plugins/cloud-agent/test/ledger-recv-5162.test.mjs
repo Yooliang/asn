@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { spawn } from 'node:child_process'
 import { runNode } from './_helpers.mjs'
-import { ago, CAUGHT_UP, cursorsOf, linesOf, longStanding, NODE, SAMPLE, stateOf, until, world } from './_ledger-world.mjs'
+import { ago, ALONE, CAUGHT_UP, cursorsOf, linesOf, longStanding, NODE, SAMPLE, stateOf, until, world } from './_ledger-world.mjs'
 
 async function scene(opts, act) {
   const w = await world(opts), home = w.home(), kids = []
@@ -287,7 +287,7 @@ test('#5162 舊路收過的群組改了名字才打開帳本：接舊名字的�
 
 test('#5162 同一個名字換了夥伴編號：沒做完的留給新編號，做完的不再出現，也不退回舊信箱', () => scene({}, async ({ w, home, start, cli, list, inbox }) => {
   w.group('g1', [['小真', null]])
-  w.rooms.get('g1').seats[0].id = `n:${NODE}/小真`
+  w.rooms.get('g1').seats[0].id = ALONE
   await start()
   await until(() => stateOf(home, 'g1'), '入座')
   w.say('g1', '零'); w.say('g1', '一')

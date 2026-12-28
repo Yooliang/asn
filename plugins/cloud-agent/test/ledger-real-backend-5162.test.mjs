@@ -66,7 +66,7 @@ for (const name of ['recv.mjs', 'poll.py', 'Muse']) {
       await w.ok('roster', post({ as: KEY }, { agents: [{ name: NAME, status: 'idle', engine: 'claude' }], platform: 'linux' }))
       const claim = await w.ok('partner_claim', post({ as: KEY }, { claim_key: 'a'.repeat(32), engine: 'claude' }))
       await w.ok('partner_sync', post({ as: KEY }, { windows: [{ name: NAME, partner_id: claim.partner_id, engine: 'claude' }] }))
-      await w.ok('group_ai_add', post(phone, { room: w.room, keys: [`${CLD}~${NAME}`] }))
+      await w.ok('group_ai_add', post(phone, { room: w.room, keys: [[CLD, NAME].join('~')] }))
       const { error } = await w.rpc('asn_relay_dm_rooms_set', { p_user: U1, p_on: true })
       assert.equal(error ?? null, null)
       install(d)

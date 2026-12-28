@@ -6,7 +6,7 @@ import { spawn } from 'node:child_process'
 import { FAKE_KEY } from '../../../supabase/test/_skill_fake_relay.mjs'
 import { sourceText } from '../build.mjs'
 import { cleanEnv, pollSource, repoDir, runNode, runPython, tmp } from './_helpers.mjs'
-import { ago, CAUGHT_UP, cursorsOf, linesOf, longStanding, NODE, SAMPLE, stateOf, world } from './_ledger-world.mjs'
+import { ago, ALONE, CAUGHT_UP, cursorsOf, linesOf, longStanding, NODE, SAMPLE, stateOf, world } from './_ledger-world.mjs'
 
 const MUSE = path.join(repoDir, 'plugins/muse')
 const PY = ['ledger_rules.py', 'ledger_files.py', 'ledger_mail.py']
@@ -188,7 +188,7 @@ for (const [name, make] of [['poll.py', cloud], ['Muse', muse]]) {
 
   test(`#5162 ${name} 第一次看到群組：和不用帳本時一樣接上，之後的照收，不重複`, scene({}, async (w, at) => {
     longStanding(w)
-    const got = await at.poll(), whole = name === 'Muse'
+    const got = await at.poll(), whole = make === muse
     const old = whole ? ['已讀過的', '兩天前點名', '看過的'] : []
     assert.equal(got.code, 0, got.err)
     assert.deepEqual(got.new.length, 201 + old.length)
@@ -204,7 +204,7 @@ for (const [name, make] of [['poll.py', cloud], ['Muse', muse]]) {
 
   test(`#5162 ${name} 舊路收過的群組改了名字才打開帳本：接舊名字的位置；同名換了夥伴編號，沒做完的留給新編號`, scene({}, async (w, at) => {
     w.group('g1', [['小真', null]])
-    w.rooms.get('g1').seats[0].id = `n:${NODE}/小真`
+    w.rooms.get('g1').seats[0].id = ALONE
     for (const body of ['一', '二', '三']) w.say('g1', body)
     fs.writeFileSync(path.join(at.home, 'rooms.json'), JSON.stringify({ [`g1|${NODE}~舊名`]: 2 }))
     assert.equal((await at.poll()).new.length, 1)
