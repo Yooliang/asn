@@ -560,6 +560,8 @@ mod notices;
 mod mismatch;
 mod watch;
 mod account_watch;
+#[cfg(any(term_host, test))]
+mod screen_loop;
 mod facade;
 mod helpers;
 mod early_exit;
@@ -653,8 +655,7 @@ use self::watch::{BACKGROUND_PARTNERS, collect_at_start};
 #[allow(unused_imports)]
 #[cfg(term_host)]
 use self::watch::{live_with};
-#[allow(unused_imports)]
-#[cfg(feature = "gui")]
+#[cfg(any(term_host, test))]
 use self::watch::write_screen_code;
 #[allow(unused_imports)]
 #[cfg_attr(not(feature = "gui"), allow(dead_code))]
@@ -669,7 +670,9 @@ pub use self::watch::{live_for_test};
 pub use self::watch::{LiveTerms, live};
 #[allow(unused_imports)]
 #[cfg(feature = "gui")]
-pub use self::watch::{start_background_partner_watch, start_screen_watch};
+pub use self::watch::start_background_partner_watch;
+#[cfg(term_host)]
+pub use self::watch::start_screen_watch;
 #[allow(unused_imports)]
 #[cfg(test)]
 pub use self::watch::{set_background_partners_for_test};

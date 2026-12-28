@@ -93,13 +93,13 @@ pub(crate) fn mem_available_bytes(meminfo: &str) -> Option<u64> {
     }
 }
 
-#[cfg(feature = "gui")]
-fn session_word(dir: &Path, sid: &str, key: &str) -> Option<String> {
+#[cfg(any(term_host, test))]
+pub(super) fn session_word(dir: &Path, sid: &str, key: &str) -> Option<String> {
     let text = std::fs::read_to_string(dir.join(format!("{sid}.json"))).ok()?;
     serde_json::from_str::<serde_json::Value>(&text).ok()?.get(key)?.as_str().map(String::from)
 }
 
-#[cfg(feature = "gui")]
+#[cfg(any(term_host, test))]
 pub(super) fn write_screen_code(dir: &Path, sid: &str, code: Option<&str>, now: u64) {
     let path = dir.join(format!("{sid}.json"));
     let Some(code) = code else {
@@ -112,144 +112,36 @@ pub(super) fn write_screen_code(dir: &Path, sid: &str, code: Option<&str>, now: 
     let _ = crate::settings::atomic::write(&path, body.as_bytes(), crate::settings::atomic::STATE);
 }
 
-#[cfg(feature = "gui")]
+#[cfg(term_host)]
 pub fn start_screen_watch(terms: std::sync::Arc<LiveTerms>, work_dir: &Path) {
-    use super::screen_watch::{pace_of, window_pace, Schedule, ENV_SCREEN_WATCH, TICK_MS};
-    if !super::screen_watch::enabled(crate::flags::switch_raw(ENV_SCREEN_WATCH).as_deref()) || std::env::args().any(|a| a == "--shot") {
+    use super::screen_watch::{enabled, user_off, ENV_SCREEN_WATCH, TICK_MS};
+    use crate::launch::auto_continue as auto;
+    if !enabled(crate::flags::switch_raw(ENV_SCREEN_WATCH).as_deref()) || std::env::args().any(|a| a == "--shot") {
         return;
     }
-    let asn_dir = crate::identity::home_dir().join(".asn");
-    let (screen_dir, control_dir) = (asn_dir.join(crate::bridge::roster::SCREEN_DIR), asn_dir.join("control"));
-    let changing = move |sid: &str| control_dir.join(format!("{sid}.json")).exists();
     let log_dir = work_dir.to_path_buf();
     let spawned = std::thread::Builder::new().name("asn-screen-watch".into()).spawn(move || {
-        let mut schedule = Schedule::default();
-        // 一行說明（退避很久、不再讀沒有紀錄檔的視窗）也寫進 ui.log；只有編號、次數、秒數，沒有畫面內容
-        let note = |now: u64, line: &str| {
-            let _ = crate::ui_log::append(&log_dir, &[format!("{} info [ASN] {line}", crate::quota_core::iso_secs(now as i64))]);
-        };
-        let mut notices: crate::key_tables::TermIdMap<PartnerNotice> = Default::default();
-        let mut attention_logged: crate::key_tables::TermIdKeys = Default::default();
-        let mut unknown_menus: crate::key_tables::TermIdKeys = Default::default();
-        let mut stuck = super::stuck_prompt::StuckWatch::load(&log_dir.join(super::stuck_prompt::STATE_FILE), crate::heartbeat::now_ms());
-        use crate::launch::auto_continue as auto;
-        let mut account = super::account_watch::AccountWatch::default();
-        let mut refresh_at = 0u64;
+        let stuck = super::stuck_prompt::StuckWatch::load(&log_dir.join(super::stuck_prompt::STATE_FILE), crate::heartbeat::now_ms());
+        let mut watch = super::screen_loop::ScreenLoop::new(cfg!(headless_term), Some(crate::identity::home_dir().join(".asn")), Some(stuck));
         loop {
             std::thread::sleep(std::time::Duration::from_millis(TICK_MS));
-            let now = crate::heartbeat::now_ms();
-            account.take_answers(now);
-            let prompts = !super::screen_watch::user_off();
-            if !prompts {
-                notices.clear();
-                unknown_menus.clear();
-                super::notices::clear_published();
-                if now >= refresh_at {
-                    auto::request_refresh();
-                    refresh_at = now + auto::REFRESH_EVERY_MS;
-                }
-            }
-            let read = auto::should_read(prompts, auto::wanted());
-            let all = terms.watched_partners();
-            let rows = terms.row_partners();
-            let matched: Vec<(String, String)> = all
-                .iter()
-                .filter_map(|(id, _)| {
-                    let partner = rows.iter().find(|(row, _)| row == id).map(|(_, partner)| partner)?;
-                    Some((id.clone(), terms.session_of_partner(partner)?))
-                })
-                .filter(|(_, sid)| crate::bridge::roster::valid_sid(sid))
-                .collect();
-            let ids: Vec<&str> = all.iter().map(|(id, _)| id.as_str()).collect();
-            let mut windows: Vec<(String, super::screen_watch::Pace)> = Vec::new();
-            for (id, _) in &all {
-                match matched.iter().find(|(w, _)| w == id) {
-                    Some((_, sid)) => windows.push((id.clone(), window_pace(changing(sid), |dir, key| session_word(&asn_dir.join(dir), sid, key)))),
-                    None if schedule.early(id, now, &ids) => windows.push((id.clone(), schedule.early_pace(id, now))),
-                    None => {
-                        if let Some(line) = schedule.early_stopped(id, &ids) {
-                            note(now, &line);
-                        }
-                    }
-                }
-            }
-            notices.retain(|id, _| windows.iter().any(|(w, _)| w == id));
-            unknown_menus.retain(|id| windows.iter().any(|(w, _)| w == id));
-            let sid_of = |id: &str| matched.iter().find(|(w, _)| w == id).map(|(_, sid)| sid.as_str());
-            let partner_of = |id: &str| rows.iter().find(|(row, _)| row == id).map(|(_, partner)| partner);
-            let noticed = terms.notice_partners();
-            account.retain(&ids);
-            stuck.retain_windows(&all.iter().filter(|(id, _)| windows.iter().any(|(w, _)| w == id)).filter_map(|(id, _)| super::stuck_prompt::key_for(partner_of(id), sid_of(id))).collect::<Vec<_>>());
-            let capped_before = schedule.capped_total();
-            let due = schedule.due(now, &windows, free_memory_bytes());
-            super::cli_gate::global().add_capped(schedule.capped_total().saturating_sub(capped_before));
-            for id in due {
-                let Some(pace) = windows.iter().find(|(w, _)| *w == id).map(|(_, p)| *p) else { continue };
-                let view = super::account_watch::read_view(&*terms, &id);
-                if matches!(&view, Err(e) if super::cli_gate::is_skipped(e)) {
-                    schedule.skipped(&id, now);
-                    continue;
-                }
-                let auto_pressed = match (all.iter().find(|(w, _)| *w == id), view.as_ref()) {
-                    (Some((_, name)), Ok(Some((_, text)))) if read => account.see(&*terms, (&id, name), &noticed, text, now, &note),
-                    (Some((_, name)), Ok(Some((_, text)))) => {
-                        account.tell_only((&id, name), &noticed, text, now, &note);
-                        false
-                    }
-                    _ => false,
-                };
-                if !prompts {
-                    if let Some(line) = schedule.done(&id, pace, view.is_ok(), now) {
-                        note(now, &line);
-                    }
-                    continue;
-                }
-                // 保底（#2256）：畫面停在「Do you want to proceed?」加編號選項超過 5 分鐘，認不認得成權限框都要通知。
-                // 讀到畫面才比對；讀失敗不算框消失（不重置計時）
-                if let (Some((_, name)), Ok(seen)) = (all.iter().find(|(w, _)| *w == id), view.as_ref()) {
-                    let text = seen.as_ref().map(|(_, t)| t.as_str());
-                    stuck.tick_session(&id, &DisplayName::new(name), partner_of(&id), sid_of(&id), text, now, &|line| note(now, line));
-                }
-                if let Ok(Some((_, text))) = view.as_ref() {
-                    super::notices::mark_login(&id, text);
-                }
-                let choosable = view.as_ref().ok().and_then(Option::as_ref).and_then(|(_, text)| super::claude_screen::classify(text)).is_some_and(|s| s.pickable);
-                if choosable {
-                    unknown_menus.insert(id.clone());
-                } else {
-                    unknown_menus.remove(&id);
-                }
-                let result: Result<Option<&'static str>, String> = view.map(|v| v.and_then(|(code, _)| code));
-                let code = result.as_ref().ok().copied().flatten().filter(|code| {
-                    let other_account = super::claude_screen::status_code(super::claude_screen::ClaudeScreenKind::OtherAccount);
-                    *code != other_account || !(auto_pressed || account.pending(&id, now))
-                });
-                if let Some((_, sid)) = matched.iter().find(|(w, _)| *w == id) {
-                    write_screen_code(&screen_dir, sid, code, now);
-                }
-                let shown = all.iter().find(|(w, _)| *w == id).map(|(_, name)| name.as_str());
-                let partner_id = noticed.iter().find(|(row, _)| *row == id).map(|(_, partner)| partner.clone());
-                super::notices::record_notice(&mut notices, &mut attention_logged, &id, shown, code, partner_id, &|line| note(now, line));
-                if result.is_ok() {
-                    schedule.note_asking(&id, notices.get(&id).map(|n| n.code), now);
-                }
-                if let Some(line) = schedule.done(&id, pace, result.is_ok(), now) {
-                    note(now, &line);
-                }
-            }
-            super::notices::publish_notices(&notices, &unknown_menus, &noticed);
-            if schedule.take_wake(now) {
-                super::mux_watch::request_recheck();
-                note(now, "好幾扇視窗同時讀不到畫面，請終端服務監看馬上重看一次");
-            }
-            if let Some(line) = schedule.report(now, windows.len()) {
-                note(now, &line);
-            }
+            let read = auto::should_read(!user_off(), auto::wanted());
+            watch.tick(&*terms, crate::heartbeat::now_ms(), read, free_memory_bytes(), &|now, line| screen_note(&log_dir, now, line));
         }
     });
     if let Err(e) = spawned {
         elog!("讀畫面的背景工作開不了（不影響啟動）：{e}");
     }
+}
+
+#[cfg(feature = "gui")]
+fn screen_note(log_dir: &Path, now: u64, line: &str) {
+    let _ = crate::ui_log::append(log_dir, &[format!("{} info [ASN] {line}", crate::quota_core::iso_secs(now as i64))]);
+}
+
+#[cfg(headless_term)]
+fn screen_note(_log_dir: &Path, _now: u64, line: &str) {
+    super::headless::file_log(line);
 }
 
 /// 啟動時要不要在背景收空的終端服務（純函式）：認回時有當掉類的夥伴就不收（#2578 S0）
