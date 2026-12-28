@@ -122,7 +122,7 @@ export function usePaneMenu({ props, draft, replying, composeEl, isRoom, canRepl
     closeMenu()
     const target = replyTarget(s.m, { friend: props.friend, meName: selfNameIn(props.friend, props.me), index: props.log.indexOf(s.m) })
     if (!target) return
-    replying.value = { ...target, seq: undefined, mention: '' }
+    replying.value = { ...target, seq: undefined, mention: '', quiet: true }
     draft.value = draftWithMention(draft.value, label, menuTargets.value)
     nextTick(() => { const box = composeEl.value; box?.focus(); box?.setSelectionRange?.(box.value.length, box.value.length) })
   }

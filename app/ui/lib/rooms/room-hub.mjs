@@ -1,6 +1,6 @@
 import { confirmCards, decidedCard } from './groups.mjs'
-import { ROOM_BACK_MAX, ROOM_FIRST_LOAD, ROOM_KEEP_MAX, ROOM_LOAD_FAIL_TEXT, ROOM_READ_MAX, WAKE_WAIT_MS, applyReads, applyWakes, hasPendingReads, hasPendingWakes, mergeRoomLog, memberIdentity, needsRead, postError, readSince, roomAttachErrorText, roomErrorText, roomItems, roomLog } from '../mobile/mobile-rooms.mjs'
-import { groupErrorText } from './groups.mjs'
+import { ROOM_BACK_MAX, ROOM_FIRST_LOAD, ROOM_KEEP_MAX, ROOM_LOAD_FAIL_TEXT, ROOM_READ_MAX, WAKE_WAIT_MS, applyReads, applyWakes, currentNames, hasPendingReads, hasPendingWakes, mergeRoomLog, memberIdentity, needsRead, postError, readSince, roomAttachErrorText, roomErrorText, roomItems, roomLog } from '../mobile/mobile-rooms.mjs'
+import { groupErrorText, memberPartners } from './groups.mjs'
 import { offlineNames } from './group-offline.mjs'
 import { newClientId } from '../core/client-id.mjs'
 import { sinceMs } from '../core/paced-query.mjs'
@@ -100,7 +100,7 @@ export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd 
   function absorb(room, r) {
     const id = room.id
     const mine = (room.mine ?? []).map(m => m?.member)
-    st.logs[id] = applyWakes(applyReads(mergeRoomLog(st.logs[id] ?? [], roomLog(r?.messages, mine, room.members, { photos })), r?.reads), r?.wakes, offlineKeysOf(room))
+    st.logs[id] = applyWakes(applyReads(mergeRoomLog(st.logs[id] ?? [], roomLog(r?.messages, mine, room.members, { photos })), r?.reads), r?.wakes, offlineKeysOf(room), memberPartners(room.members))
     lastReceiptsAt[id] = now()
     st.cardAsks[id] = Array.isArray(r?.my_card_requests) ? r.my_card_requests : []
   }
@@ -215,15 +215,22 @@ export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd 
     if (counter) { if (hasPendingReads(log)) counter.hit('receipts:reads', id); if (wakeWait) counter.hit('receipts:wakes', id) }
     try {
       const r = await api.read({ room: id, agent: ident.agent || null, since: log[log.length - 1].seq, limit: 1, mark: false })
-      if (wakeWait && !Array.isArray(r?.wakes)) noWakes = true   // 舊後台沒有這個欄位：不再為順序而問
+      if (wakeWait && !Array.isArray(r?.wakes)) noWakes = true
       const cur = st.logs[id] ?? log
-      const next = applyWakes(applyReads(cur, r?.reads), r?.wakes, offlineKeysOf(raw(id)))
+      const next = applyWakes(applyReads(cur, r?.reads), r?.wakes, offlineKeysOf(raw(id)), memberPartners(raw(id)?.members))
       if (next !== cur) { st.logs[id] = next; return true }
-    } catch { /* 舊後台或暫時連不上：維持原樣；背景補查已讀，出口已把失敗寫進 log，不必再提醒使用者 */ }
+    } catch (e) { console.info('[ASN] room receipts refresh failed', String(e?.message ?? e)) }
     return false
   }
 
-  const markCards = (id, cards = st.cards[id]) => { st.cards[id] = (cards ?? []).map(c => ({ ...c, error: st.decideErr[c.id] ?? '', busy: st.deciding[c.id] === true })) }
+  const markCards = (id, cards = st.cards[id]) => {
+    for (const c of cards ?? []) {
+      if (c.status === 'pending' || !st.decideErr[c.id]) continue
+      if (st.note === st.decideErr[c.id]) st.note = ''
+      delete st.decideErr[c.id]
+    }
+    st.cards[id] = (cards ?? []).map(c => ({ ...c, error: st.decideErr[c.id] ?? '', busy: st.deciding[c.id] === true }))
+  }
   const anyUnread = () => rows().some(r => r.unread > 0)
   async function awaitingReads() {
     const since = now() - WAKE_WAIT_MS
@@ -278,7 +285,7 @@ export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd 
   }
 
   function view(id) {
-    const log = st.logs[id] ?? [], notes = st.notices[id]
+    const log = currentNames(st.logs[id] ?? [], raw(id)?.members), notes = st.notices[id]
     if (!notes?.length) return log
     const placed = notes.map(n => ({ fail: Boolean(n.fail), row: noteRow(n), at: n.fail ? log.findLastIndex(e => e.seq <= n.after) : log.findIndex(e => e.seq === n.seq) }))
     const rows = keep => placed.filter(keep).map(p => p.row)
