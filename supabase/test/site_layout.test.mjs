@@ -25,7 +25,8 @@ const isInstallerLink = r => r.tag === 'a' && r.attr === 'href' && r.url.startsW
 const isLinuxLink = r => r.tag === 'a' && r.attr === 'href' && r.url.startsWith(UPDATE_BASE) && /\/ASN_\d+\.\d+\.\d+_amd64\.(?:AppImage|deb)$/.test(r.url)
 const PLAY_URL = 'https://play.google.com/store/apps/details?id=tw.yooliang.asn'
 const PLAY_ONLINE_URL = 'https://demo.myasn.app/'
-const isPlayLink = r => r.tag === 'a' && r.attr === 'href' && (r.url === PLAY_URL || r.url === PLAY_ONLINE_URL)
+const WEB_URL = 'https://web.myasn.app/'
+const isPlayLink = r => r.tag === 'a' && r.attr === 'href' && (r.url === PLAY_URL || r.url === PLAY_ONLINE_URL || r.url === WEB_URL)
 const disallowedExternal = html => externalRefs(html).filter(r => !isInstallerLink(r) && !isLinuxLink(r) && !isPlayLink(r))
 
 test('各頁的共用區段與 make-layout.mjs 產生的一致（改了選單要重跑 node site_official/make-layout.mjs）', () => {
