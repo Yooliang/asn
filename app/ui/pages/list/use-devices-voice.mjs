@@ -23,6 +23,7 @@ import { createPageMenuKeys } from '../../lib/roster/page-menu-keys.mjs'
 import { createTabKeys } from '../../lib/roster/tab-keys.mjs'
 import { termIdOf } from '../../lib/term/term-chat.mjs'
 import { plainMessage } from '../../lib/notice/plain-errors.mjs'
+import { pageResult } from '../../lib/notice/notify.mjs'
 import { playUpdateSummary } from '../../lib/update/play-update.mjs'
 import { reloadOnly } from '../../parts/update-panel.mjs'
 import { authApi, cliLoginApi, invoke, linkApi, voiceApi } from '../../lib/core/tauri.mjs'
@@ -292,6 +293,7 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
       local: caps.hostAgents,
       rosterOn: caps.accountRoster,
       selfNode: () => info.node,
+      notify: pageResult,
     })
     watch(() => accounts.state.mod, m => stateLog.claudeMod(m), { deep: true })
     const acctReady = ref(false)

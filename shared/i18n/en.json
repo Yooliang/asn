@@ -3,6 +3,7 @@
   "accounts.count_other": "{count} accounts",
   "accounts.device_bad": "Invalid device ID",
   "accounts.email_bad": "Invalid email format",
+  "accounts.incoming_expired": "{from} asked to switch to {email}. No one approved it in time, so it expired and nothing was switched.",
   "accounts.switch_bad": "Invalid account switch record",
   "accounts.switch_list_bad": "Invalid list of account switches to look up",
   "accounts.switch_still_sent": "Sent. Still waiting for that device to respond. Check the account list later to see if it switched.",

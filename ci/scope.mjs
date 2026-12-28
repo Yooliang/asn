@@ -151,6 +151,7 @@ export const SQL_UI_READS = [
   'app/ui/lib/core/event-hub.mjs',
   'app/ui/lib/core/freshness.mjs',
   'app/ui/lib/core/host.mjs',
+  'app/ui/lib/core/latest-call.mjs',
   'app/ui/lib/core/merge-sync.mjs',
   'app/ui/lib/core/paced-query.mjs',
   'app/ui/lib/core/report-bus.mjs',

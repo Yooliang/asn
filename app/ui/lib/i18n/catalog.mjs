@@ -3,6 +3,7 @@ export const CATALOG = {
   "accounts.count_other": { "zh-Hant": "{count} 個帳號", "en": "{count} accounts" },
   "accounts.device_bad": { "zh-Hant": "設備代號不對", "en": "Invalid device ID" },
   "accounts.email_bad": { "zh-Hant": "email 格式不對", "en": "Invalid email format" },
+  "accounts.incoming_expired": { "zh-Hant": "「{from}」要求切換到 {email}，太久沒有按同意，已經過期，沒有切換。", "en": "{from} asked to switch to {email}. No one approved it in time, so it expired and nothing was switched." },
   "accounts.switch_bad": { "zh-Hant": "這次切換帳號的紀錄格式不對", "en": "Invalid account switch record" },
   "accounts.switch_list_bad": { "zh-Hant": "要查的切換帳號紀錄格式不對", "en": "Invalid list of account switches to look up" },
   "accounts.switch_still_sent": { "zh-Hant": "已送出，還在等那台回應。晚點看帳號清單有沒有換過去。", "en": "Sent. Still waiting for that device to respond. Check the account list later to see if it switched." },
