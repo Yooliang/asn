@@ -77,7 +77,7 @@ fn 用量沒存進去不能說成功() {
 }
 
 #[test]
-fn 收件匣節點也能請主持人確認_換頭像照舊要在視窗裡() {
+fn 收件匣節點也能請主人確認_換頭像照舊要在視窗裡() {
     const CID: &str = "0b9c8f3a-1111-4222-8333-444455556666";
     let b = Fake::start(|req: &Req, _| match req.action().as_str() {
         "room_list" => Resp::ok(json!({"rooms": [{"id": "g1", "name": "財務小組", "last_seq": 6, "mine": [{"member": "T~T-收件匣", "read_seq": 2}]}]})),

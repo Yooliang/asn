@@ -2,7 +2,7 @@ import { createReloginDrawer } from '../../lib/account/relogin-drawer.mjs'
 import { SECRET_TEXT, createAskSheets } from '../../lib/notice/ask-sheets.mjs'
 import { bindSheetBack } from '../../lib/mobile/sheet-back.mjs'
 
-export function useNarrowAsks({ reactive, enabled, drawerEnabled = enabled, askApi,accountAuth, verifyApi, openLink, notify, readClipboard, signedIn, visible, deviceName, bellTaps, onAuthorized, sheetNav, setIntervalFn = setInterval, onVisible = () => {} }) {
+export function useNarrowAsks({ reactive, enabled, drawerEnabled = enabled, askApi,accountAuth, verifyApi, openLink, notify, readClipboard, signedIn, visible, deviceName, realLabel = () => '', bellTaps, onAuthorized, sheetNav, setIntervalFn = setInterval, onVisible = () => {} }) {
   const sheet = sheetNav
 
   const openPage = async (url, failText) => {
@@ -33,7 +33,7 @@ export function useNarrowAsks({ reactive, enabled, drawerEnabled = enabled, askA
 
   const openRelogin = ({ node, label = '', account = '', route = '' } = {}) => {
     if (!drawerEnabled()) return
-    const show = () => void reloginDrawer.open(node, label || deviceName(node) || node, account, { route })
+    const show = () => void reloginDrawer.open(node, label || deviceName(node) || node, account, { route, realLabel: realLabel(node) })
     if (!relogin.openSoon(show) && !sheet.nav.sheet && !sheet.gate.busy()) show()
   }
 
