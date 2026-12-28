@@ -110,8 +110,8 @@ pub(crate) fn writable(dir: &Path, open: &dyn Fn(&Path) -> std::io::Result<File>
         f.write_all(&[0u8; 4096])?;
         f.sync_all()
     });
-    let _ = std::fs::remove_file(&check);
-    res
+    let gone = std::fs::remove_file(&check).or_else(|e| if e.kind() == std::io::ErrorKind::NotFound { Ok(()) } else { Err(e) });
+    res.and(gone)
 }
 
 pub(crate) fn trouble(relay_home: &Path, now: u64, running: bool) -> Option<String> {
