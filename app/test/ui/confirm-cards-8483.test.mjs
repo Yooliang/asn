@@ -52,9 +52,9 @@ test('#8483 兩張確認卡都在等：第一張還沒回來就按第二張，�
   await press('c2', '拒絕')
   assert.equal(back.asked.length, 2)
   back.holdDecide.c2.go(); await settle()
-  assert.deepEqual([say('c1'), say('c2'), off('c1')], ['等待主持人確認', '主持人已拒絕', [true, true]])
+  assert.deepEqual([say('c1'), say('c2'), off('c1')], ['等待主人確認', '主人已拒絕', [true, true]])
   back.holdDecide.c1.go(); await settle()
-  assert.deepEqual([say('c1'), say('c2')], ['主持人已同意', '主持人已拒絕'])
+  assert.deepEqual([say('c1'), say('c2')], ['主人已同意', '主人已拒絕'])
 })
 
 test('#8535 時鐘每讀一次就往前走：同一次回來的兩張卡順序不變', async t => {
@@ -71,7 +71,7 @@ test('#8483 按完同意，之前那次更新比較晚回來：卡片不會變�
   await settle()
   await press('c1', '同意')
   slow.go(); await early; await settle()
-  assert.equal(say('c1'), '主持人已同意')
+  assert.equal(say('c1'), '主人已同意')
   assert.deepEqual(off('c1'), [])
 })
 
@@ -79,7 +79,7 @@ test('#8483 同意送到了，重讀清單卻失敗：那張照樣寫已同意�
   await start()
   back.noList = true
   await press('c1', '同意')
-  assert.deepEqual([say('c1'), off('c1'), say('c2'), off('c2')], ['主持人已同意', [], '等待主持人確認', [false, false]])
+  assert.deepEqual([say('c1'), off('c1'), say('c2'), off('c2')], ['主人已同意', [], '等待主人確認', [false, false]])
 })
 
 test('#8483 同意沒送到：寫出原因，鈕恢復可以再按，另一張不受影響', async () => {
@@ -91,7 +91,7 @@ test('#8483 同意沒送到：寫出原因，鈕恢復可以再按，另一張�
   assert.deepEqual([off('c1'), off('c2')], [[false, false], [false, false]])
   back.failDecide = ''
   await press('c1', '同意')
-  assert.equal(say('c1'), '主持人已同意')
+  assert.equal(say('c1'), '主人已同意')
 })
 
 test('#8483 點進群組，名單還沒更新完就切去別的群組：原本那個不標已讀；還在看就標', async () => {
