@@ -334,3 +334,47 @@ test('statusFromNeeds：android-upload 的 outputs.alpha_status／alpha_kind 對
   assert.equal(f.level, 'warning'); has(f, 'play-alpha', '發布權限')
   has(statusFromNeeds(base({ 'android-upload': { result: 'success', outputs: {} } }), { runUrl: RUN }), 'Play 內部測試已就緒'); lacks(statusFromNeeds(base({ 'android-upload': { result: 'success', outputs: {} } }), { runUrl: RUN }), '封閉測試')
 })
+
+test('#6876 自動簽章上架開著：電腦版寫「建置完成，接著自動簽章上架」，不叫人簽；關著照原本那句', () => {
+  const on = d({}, { ciPublish: true })
+  assert.equal(on.level, 'success')
+  assert.equal(on.text, `【CI 完成】v0.2.37：建置完成，接著自動簽章上架\nrun：${RUN}`)
+  assert.equal(d({}, { ciPublish: false }).text, `【CI 完成】v0.2.37：未簽章安裝檔已就緒，尚未上線。CI 好了，14 天內要簽\nrun：${RUN}`)
+  assert.equal(d().text, d({}, { ciPublish: false }).text)
+  has(n({ ciPublish: true }), '建置完成，接著自動簽章上架；Play 內部測試已就緒')
+  lacks(n({ ciPublish: true }), '要簽', '尚未上線')
+})
+
+test('#6876 自動簽章上架開著：Linux 寫「Linux 建置完成，接著自動簽章上架」；關著照原本那句', () => {
+  const on = l({}, { ciPublish: true })
+  assert.equal(on.level, 'success')
+  assert.equal(on.text, `【CI 完成】v0.2.38：Linux 建置完成，接著自動簽章上架\nrun：${RUN}`)
+  assert.equal(l({}, { ciPublish: false }).text, `【CI 完成】v0.2.38：Linux 未簽章安裝檔已就緒，尚未上線。CI 好了，14 天內要簽\nrun：${RUN}`)
+})
+
+test('#6876 失敗、取消、略過與只有 Play 的訊息，開關開或關都一樣', () => {
+  const same = (make, patch) => assert.equal(make(patch, { ciPublish: true }).text, make(patch, { ciPublish: false }).text, JSON.stringify(patch))
+  for (const patch of [{ desktop: 'failure', attest: 'skipped' }, { attest: 'failure' }, { 'site-draft': 'failure' }, { desktop: 'cancelled', attest: 'skipped' }, { 'site-draft': 'skipped' }]) same(d, patch)
+  for (const patch of [{ linux: 'failure', 'attest-linux': 'skipped' }, { 'attest-linux': 'failure' }, { linux: 'cancelled', 'attest-linux': 'skipped' }, { 'attest-linux': 'skipped' }]) same(l, patch)
+  for (const patch of [{}, { 'android-upload': 'failure' }]) same(p, patch)
+})
+
+test('#6876 兩個發版 workflow 的通知都收到開關，條件跟發佈工作的 if 同一句；從環境變數一路到文字', async () => {
+  const { main } = await import('../../../release/notify_run.mjs')
+  const { jobsOf, stepsOf } = await import('../helpers/workflow-model.mjs')
+  const { readFileSync } = await import('node:fs')
+  for (const [file, publishJob, builds] of [['asn-release.yml', 'desktop-publish', DESK], ['asn-release-linux.yml', 'linux-publish', LIN]]) {
+    const jobs = jobsOf(readFileSync(new URL(`../../../.github/workflows/${file}`, import.meta.url), 'utf8'))
+    const step = stepsOf(jobs.notify).find(s => String(s.run).includes('notify_run.mjs'))
+    assert.equal(step.env.ASN_CI_PUBLISH, `\${{ ${jobs[publishJob].if} }}`, `${file} 的通知要拿到跟 ${publishJob} 一樣的開關`)
+    const needs = { guard: { result: 'success', outputs: { auto: 'true', version: '0.2.38' } }, ...Object.fromEntries(builds.map(j => [j, { result: 'success' }])) }
+    const say = flag => {
+      let text = ''
+      assert.equal(main(['--out', 'x'], { NEEDS_JSON: JSON.stringify(needs), RUN_URL: RUN, ASN_CI_PUBLISH: flag }, { writeFile: (_, t) => { text = t }, log: () => {} }), 0)
+      return { text }
+    }
+    has(say('true'), '建置完成，接著自動簽章上架')
+    lacks(say('true'), '要簽')
+    for (const off of ['false', '', undefined]) has(say(off), '14 天內要簽')
+  }
+})

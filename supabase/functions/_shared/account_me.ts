@@ -135,5 +135,6 @@ export async function handleChatHistory(
   const d = data as { error?: string; messages?: unknown } | null;
   if (d?.error === "forbidden") return { status: 403, body: { error: "forbidden" } };
   if (d?.error) return { status: 400, body: { error: d.error } };
-  return { status: 200, body: { messages: await deps.withAttachments(Array.isArray(d?.messages) ? d!.messages : []) } };
+  const messages = await deps.withAttachments(Array.isArray(d?.messages) ? d!.messages : []);
+  return messages ? { status: 200, body: { messages } } : { status: 500, body: { error: "internal" } };
 }

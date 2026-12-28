@@ -11,6 +11,13 @@ impl Core {
     }
 
     pub async fn pull_unpushed(&mut self, now: u64) {
+        self.pull_ops(now).await;
+        if self.rooms_behind || !self.rooms_bell.load(std::sync::atomic::Ordering::Relaxed) {
+            self.pull_rooms(now).await;
+        }
+    }
+
+    async fn pull_ops(&mut self, now: u64) {
         self.now = now;
         if let Some(l) = self.launcher.clone() {
             l.pull().await;
@@ -18,7 +25,6 @@ impl Core {
         if let Some(p) = self.partner_ops.clone() {
             p.pull().await;
         }
-        self.pull_rooms(now).await;
     }
 
     async fn pull_scoped(&mut self, why: &str, now: u64, full: bool) {
@@ -26,10 +32,15 @@ impl Core {
         self.retry_at = None;
         let r = self.pull_once().await;
         if full {
-            self.pull_unpushed(now).await;
+            self.pull_ops(now).await;
+            self.pull_rooms(now).await;
         }
         match r {
-            Ok(_) => self.fail_step = 0,
+            Ok(_) => {
+                if std::mem::take(&mut self.fail_step) > 0 {
+                    self.outbox.back_online(now);
+                }
+            }
             Err(e) => {
                 self.log.line(&format!("pull failed ({why}): {e}"));
                 let steps = &self.cfg.pull_backoff_ms;
@@ -57,8 +68,12 @@ impl Core {
                     break;
                 }
             };
-            let msgs: Vec<Value> = v.get("messages").and_then(Value::as_array).cloned().unwrap_or_default();
+            let mut msgs: Vec<Value> = v.get("messages").and_then(Value::as_array).cloned().unwrap_or_default();
             let full = msgs.len() >= INBOX_PAGE;
+            if round == 0 {
+                self.drop_overdue_first_lines().await;
+                msgs.extend(self.first_lines.letters());
+            }
             let (mut dup, mut held) = (vec![], vec![]);
             for raw in msgs {
                 let Some(m) = Mail::from_json(&raw) else { continue };

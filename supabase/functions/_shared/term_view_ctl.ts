@@ -14,15 +14,14 @@ const D_SIG_RE = /^[A-Za-z0-9_-]{86,700}$/;   // 看的那台用設備金鑰（E
 const T_SIG_RE = /^[A-Za-z0-9_-]{86}$/;
 const NODE_RE = /^[A-Za-z0-9_-]{1,64}$/;
 const WINDOW_MAX = 64;
-const STOP_REASONS = ["target_ended", "rejected", "viewer_gone", "failed", "mobile_off", "held_prompt", "busy", "input_off"];
+const STOP_REASONS = ["target_ended", "rejected", "viewer_gone", "failed", "mobile_off", "held_prompt", "busy", "input_off", "clock_off"];
 const REPORT_STATES = ["watching", "paused", "ended"];
-// 看畫面／打字（0.2.10）。沒帶就是看畫面；範圍兩端簽進握手，這裡只轉交。
-// 看畫面（沒帶夥伴編號）不帶 p_scope，呼叫八個參數的 start（0.2.8 的後台和 20261108100000 之後都有），所以 migration 還沒上時看畫面照常；
-// 打字帶 p_scope，帶夥伴編號的再多帶 p_partner_id（20261130740000 之後才有）
 const SCOPES = ["view", "input"];
 
 const call = rpcCall(fail, true);
 const isReply = (x: { data: Json } | Reply): x is Reply => "status" in x;
+export const VIEW_AHEAD_MAX_MS = 630_000;
+const outOfTime = (expiresAt: string, nowMs = Date.now()) => Date.parse(expiresAt) <= nowMs || Date.parse(expiresAt) > nowMs + VIEW_AHEAD_MAX_MS;
 
 export async function handleTermViewAction(deps: TermViewDeps, me: { id: string }, action: string, params: Json, signedUser: string | null): Promise<Reply> {
   const b = params ?? {};
@@ -62,10 +61,9 @@ export async function handleTermViewAction(deps: TermViewDeps, me: { id: string 
       || typeof window_name !== "string" || window_name.length < 1 || window_name.length > WINDOW_MAX
       || typeof d_eph_pub !== "string" || !PUB_RE.test(d_eph_pub) || typeof d_sig !== "string" || !D_SIG_RE.test(d_sig)
       || typeof expires_at !== "string" || !Number.isFinite(Date.parse(expires_at)) || !SCOPES.includes(scope) || partner === false) return fail("bad_request");
-    // 帶夥伴編號的版本要一起帶 p_scope
     const extra = partner ? { p_scope: scope, p_partner_id: partner } : scope === "view" ? {} : { p_scope: scope };
     const r = await call(deps, "asn_relay_term_view_start", { p_actor: me.id, p_signed_user: signedUser, p_id: id, p_to_node: to_node, p_window_name: window_name, p_d_eph_pub: d_eph_pub, p_d_sig: d_sig, p_expires_at: expires_at, ...extra });
-    if (isReply(r)) return r;
+    if (isReply(r)) return r.body.error === "bad_request" && outOfTime(expires_at) ? fail("clock_off") : r;
     if (typeof r.data.bell_topic === "string") await deps.ring(r.data.bell_topic, {}, { cmd: "view_req" });
     const to_signed = await deviceKeyTrusted(deps.rpc, me.id, to_node, r.data.to_pub);
     return { status: 200, body: { id: r.data.id, topic: r.data.topic, to_pub: r.data.to_pub, to_signed } };

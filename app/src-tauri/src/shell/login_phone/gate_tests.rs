@@ -4,7 +4,7 @@ use crate::bridge;
 use std::time::Duration;
 
 fn set_managed(rig: &Rig, on: bool) {
-    bridge::update_settings(&rig.work, |s| s.allow_remote_launch = on).unwrap();
+    crate::settings::account_security::put(&rig.work, "remote_launch", on).unwrap();
 }
 
 async fn report(rig: &Rig) {

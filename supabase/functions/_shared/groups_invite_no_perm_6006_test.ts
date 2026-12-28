@@ -1,5 +1,5 @@
 import { assert, assertEquals } from "jsr:@std/assert@1";
-import { CONSENT_VERSION, groupErrorText, handleGroupAction, type GroupDeps, inviteCaps, MEMBER_PERM_MAX } from "./groups.ts";
+import { CONSENT_VERSION, groupErrorText, handleGroupAction, type GroupDeps, inviteCaps } from "./groups.ts";
 import * as groups from "./groups.ts";
 
 const U = "11111111-1111-1111-1111-111111111111";
@@ -56,10 +56,9 @@ Deno.test("#6006 舊用戶端不送 perm 照舊成功；舊版送的怪值也照
   }
 });
 
-Deno.test("#6006 權限上限與網頁上限的錯誤碼都拿掉了；whoami 的 perm_max 先照舊帶「只看」", () => {
+Deno.test("#6006 權限上限與網頁上限的錯誤碼都拿掉了；#6852 whoami 也不帶 perm_max", () => {
   assertEquals(groupErrorText("perm_over_max"), "操作失敗");
   assertEquals(groupErrorText("perm_web_denied"), "操作失敗");
-  assert(!("memberPermCheck" in groups) && !("MEMBER_PERMS" in groups) && !("WEB_PERM_MAX" in groups));
-  assertEquals(MEMBER_PERM_MAX, "view");
-  assertEquals(inviteCaps(null).perm_max, "view");
+  assert(!("memberPermCheck" in groups) && !("MEMBER_PERMS" in groups) && !("WEB_PERM_MAX" in groups) && !("MEMBER_PERM_MAX" in groups));
+  assert(!("perm_max" in inviteCaps(null)));
 });

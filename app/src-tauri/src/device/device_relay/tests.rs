@@ -99,8 +99,8 @@ fn _4072_手機要求登入_帶本人證明而且內容全對才記公鑰() {
 
 #[test]
 fn _4072_手機要求登入_記公鑰只走查過本人證明的那一個出口() {
-    let live = crate::settings::src_scan::prod_source(include_str!("../../lib/remote_setup.rs"));
-    assert!(live.contains("if let Some(pk) = device_relay::signed_key_to_record(d, &ask.kind, &relay.node, now)"), "記公鑰前要先查本人證明");
+    let live = crate::settings::src_scan::prod_source(include_str!("../../agent_setup/login_gate.rs"));
+    assert!(live.contains("if let Some(pk) = signed_key_to_record(d, &ask.kind, me, now)"), "記公鑰前要先查本人證明");
     assert_eq!(live.matches("trust_signed_request(").count(), 1, "只有一個地方記");
 }
 
@@ -155,6 +155,12 @@ fn 不認得與沒允許_回給手機的句子一樣_後台分辨不出這台認
     assert_eq!(Refuse::UnknownPhone.text(), Refuse::NotAllowed.text());
     assert_eq!(Refuse::KeyChanged.text(), Refuse::NotAllowed.text(), "金鑰變了也同一句");
     assert_eq!(Refuse::NotAllowed.text(), NOT_ALLOWED_TEXT);
+}
+
+#[test]
+fn 兩台時間差太多_7415_被說過期時要提到時間() {
+    let t = Refuse::Expired.text();
+    assert!(t.starts_with("要求已經過期") && t.contains("時間不準") && t.contains("自動設定時間"), "{t}");
 }
 
 #[test]

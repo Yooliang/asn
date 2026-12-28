@@ -22,6 +22,7 @@ export const LINK_HTTPS_ONLY_ACTIONS: ReadonlySet<string> = new Set([
   "link_token", "presence_token",
   "quota_read", "tts",
   "leave", "web_logout", "web_logout_node", "web_logout_all", "device_web_logout_all",
+  "web_pin_set", "web_pin_open", "web_lock", "device_web_pin_set",
 ]);
 
 export type LinkNode = { id: string; bell_topic: string; role: string; tenant_id: string | null };

@@ -39,10 +39,11 @@ export const runScopeStep = (job, event, files, fail = false, checkedOut = true,
   }
 }
 
-export const runGateStep = (job, needs) => {
+export const runGateStep = (job, needs, extra = {}) => {
+  const fixed = Object.fromEntries(Object.entries(stepsOf(job)[0].env ?? {}).filter(([, v]) => !String(v).includes('${{')))
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gate-'))
   try {
-    const r = spawnSync(BASH, ['-e', '-c', stepsOf(job)[0].run], { cwd: dir, encoding: 'utf8', env: { ...process.env, PATH: `${path.dirname(JQ)}${path.delimiter}${process.env.PATH}`, NEEDS: needs, GITHUB_STEP_SUMMARY: posix(path.join(dir, 'sum')) } })
+    const r = spawnSync(BASH, ['-e', '-c', stepsOf(job)[0].run], { cwd: dir, encoding: 'utf8', env: { ...process.env, PATH: `${path.dirname(JQ)}${path.delimiter}${process.env.PATH}`, ...fixed, ...extra, NEEDS: needs, GITHUB_STEP_SUMMARY: posix(path.join(dir, 'sum')) } })
     return { code: r.status, text: r.stdout }
   } finally {
     fs.rmSync(dir, { recursive: true, force: true })

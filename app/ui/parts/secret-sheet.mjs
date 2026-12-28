@@ -22,6 +22,7 @@ export const AsnSecretSheet = {
       <asn-status kind="fail" v-if="flow.sec.openErr" :text="flow.sec.openErr"></asn-status>
       <label class="m-field">{{ flow.sec.cur.link ? T.codeLabel : T.inputLabel }}<input class="set-input m-ops-input" type="password" v-model="flow.sec.secret" autocomplete="off" autocapitalize="off" spellcheck="false" :disabled="flow.sec.busy" @keydown.enter.prevent="flow.answerSecret(false)"></label>
       <asn-status kind="fail" v-if="flow.sec.error" :text="flow.sec.error"></asn-status>
+      <asn-status kind="ok" v-if="flow.sec.sent" :text="flow.sec.sent"></asn-status>
       <asn-button level="primary" class="m-secret-ok" :disabled="flow.sec.busy" @click="flow.answerSecret(false)">{{ T.ok }}</asn-button>
       <asn-button state="danger" class="m-secret-deny" :disabled="flow.sec.busy" @click="flow.answerSecret(true)">{{ T.deny }}</asn-button>
       <asn-button class="m-secret-later" :disabled="flow.sec.busy" @click="flow.laterSecret()">{{ T.later }}</asn-button>
