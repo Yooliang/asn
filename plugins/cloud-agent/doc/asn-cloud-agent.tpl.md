@@ -531,7 +531,7 @@ $HOME_DIR/
 - `export async function postOnce(action, body, answered) {`：寄信與群組發言用：帶一個 `client_id`，遇 5xx、斷線、看不懂的回應就用同一個再試三次；還是不行，錯誤帶 `unsure`（不確定有沒有送出）
 - `export function ensureDir(d) { fs.mkdirSync(d, { recursive: true, mode: 0o700 })…` 之前：── 檔案 ──
 - `export function appendDurable(file, line) {` 之前：附加一行並 fsync，回傳才算已寫入磁碟；上次若寫到一半被殺（檔尾沒換行）先補換行；這次磁碟滿了寫不完就截回原來的長度再丟錯，不留半行，那封信不 ack，有空間再收
-- `export function lock(pidFile, match) {` 之前：單一執行個體：pid 檔裡有活著、而且跑的是自己這個資料夾那支 match 的程序就回 false。命令列寫相對路徑的，用那個程序的 `/proc/<pid>/cwd` 補成完整路徑再比
+- `export function lock(pidFile, match) {` 之前：單一執行個體：pid 檔裡有活著、跑的是 match 那支、而且狀態資料夾跟自己是同一個的程序就回 false；程式放在哪個資料夾不影響。別的程序的狀態資料夾由 `homeOf` 從 `/proc/<pid>/environ` 算
 - `let ours = true`：沒有 /proc 時只看活不活
 - `export function makeLog(file = cfg.log) {` 之前：記錄檔：超過 20MB 改名成 .1 重來；只寫檔不寫 stderr（stderr 寫不出去時不要讓程式死掉）
 - `export const safeText = (v, max = 80) => String(v ?? '')` 之前：── 信件格式 ──
@@ -756,9 +756,10 @@ $HOME_DIR/
 - 檔頭：bash start.sh           開機時跑一次，或交給平台的定時工作每 5 分鐘跑一次（掛了就補起來）
 - 檔頭：bash start.sh --loop    平台沒有定時工作時，讓這支自己每 60 秒看一次（要放在平台的背景工作裡跑）
 - 檔頭：金鑰在 relay.key 或環境變數 ASN_RELAY_KEY：這支不讀、不印、不寫檔，node 子程序自己會讀。
-- `load_env() {`：自己載入同資料夾的 `relay.env`，開機腳本與排程不用另外載入；環境裡已經有值的（新名、舊名都算）優先，不會被檔案蓋掉
+- `load_env() {`：自己載入同資料夾的 `relay.env`，開機腳本與排程不用另外載入；環境裡已經有值的（新名、舊名都算）優先，不會被檔案蓋掉；有一行寫錯就說出第幾行、跳過，其他行照讀
 - `install_node() {`：沒有 Node 22 才裝：從 nodejs.org 下載並驗 sha256，裝在 $HOME_DIR/.node（重置後保留）
-- `alive() {`：$1=pid 檔 $2=程式的完整路徑：活著而且真的是自己這個資料夾那支才算（pid 會被新容器重複使用，也可能是同一台另一個節點的）；沒有 /proc 時只看活不活
+- `receiving() {`：`recv.pid` 記的那支活著、是 `recv.mjs`、而且狀態資料夾跟自己是同一個才算（pid 會被新容器重複使用，也可能是同一台另一個節點的）；沒有 /proc 時只看活不活
+- `looping() {`：同上，看的是 `start.pid` 和自己這個資料夾的 `start.sh`
 - `for tries in {1..75}; do`：等 `recv` 拿到鎖（最多 15 秒，自己先結束就不等），再過 1 秒還活著才印「recv 已啟動」；不然印 `recv.out` 最後幾行並回 1
 - `nohup setsid node "$APP/recv.mjs" >> "$HOME_DIR/recv.out" 2>&1 &`：recv.out 只收當機堆疊；正常記錄在 recv.log
 
