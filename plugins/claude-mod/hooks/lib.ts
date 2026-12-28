@@ -90,7 +90,10 @@ export function splitCommand(command: string): CmdSegment[] {
   let i = 0
   while (i < n) {
     const c = command[i]
-    if (c === '@' && (command[i + 1] === '"' || command[i + 1] === "'") && (command[i + 2] === '\n' || command[i + 2] === '\r')) {
+    if ((c === '\\' || c === '`') && (command[i + 1] === '\n' || (command[i + 1] === '\r' && command[i + 2] === '\n'))) {
+      endTok()
+      i += command[i + 1] === '\r' ? 3 : 2
+    } else if (c === '@' && (command[i + 1] === '"' || command[i + 1] === "'") && (command[i + 2] === '\n' || command[i + 2] === '\r')) {
       has = true
       const q = command[i + 1]
       let j = command.indexOf('\n', i)

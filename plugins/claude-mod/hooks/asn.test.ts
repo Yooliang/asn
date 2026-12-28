@@ -44,6 +44,18 @@ test('Bash 守門：--to 沒旗標擋、有旗標與 --room 放行', () => {
   expect(guardBash('asn recv --once')).toBeUndefined()
 })
 
+test('Bash 守門：多行續行（Bash \\／PowerShell 反引號）的寄信指令照同一條看（#8736）', () => {
+  const need = '請加 --reply 或 --no-reply，或改用 asn_send 工具'
+  expect(guardBash('asn send --to PC1 \\\n  --no-reply --body hi')).toBeUndefined()
+  expect(guardBash('asn send --to PC1 `\n  --reply --body hi')).toBeUndefined()
+  expect(guardBash('asn send --to PC1 \\\r\n  --no-reply')).toBeUndefined()
+  // 續行後還是沒旗標，照擋；續行後的簽章參數也照擋
+  expect(guardBash('asn send --to PC1 \\\n  --body hi')).toBe(need)
+  expect(guardBash('asn send --to PC1 --no-reply \\\n  --as_person')).toContain('本人簽章')
+  // 真的換行（沒續行符）仍是兩條指令
+  expect(guardBash('asn send --to PC1\n--no-reply')).toBe(need)
+})
+
 test('Bash 守門：本人簽章相關一律擋（即使有旗標）', () => {
   expect(guardBash('node send.mjs --to X --body hi --reply --person')).toContain('本人簽章')
   expect(guardBash('ASN_USER_TOKEN=1 asn send --to X --body hi --no-reply')).toContain('本人簽章')
