@@ -3,7 +3,9 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { mountComponent } from '../helpers/render.mjs'
 import { capsDesktop } from '../../ui/shells/caps-desktop.mjs'
-import { LAUNCH_PREFS_UNREAD, bumpRecentCwd, launchPrefsToSave, maxPerHourInput, normalizeLaunchPrefs } from '../../ui/lib/launch/launch-prefs.mjs'
+import { LAUNCH_PREFS_UNREAD, bumpRecentCwd, clampMaxPerHour, launchPrefsToSave, normalizeLaunchPrefs } from '../../ui/lib/launch/launch-prefs.mjs'
+import { numberBoxValue } from '../../ui/lib/settings/number-box.mjs'
+import { t } from '../../ui/lib/i18n/t.mjs'
 
 const src = fs.readFileSync(new URL('../../ui/pages/list/launch-state.mjs', import.meta.url), 'utf8')
 const cut = (from, to) => { const i = src.indexOf(from), j = src.indexOf(to, i); assert.ok(i >= 0 && j > i, `${from} … ${to}`); return src.slice(i, j).replaceAll('export ', '') }
@@ -17,12 +19,13 @@ function desk({ reads, set = async () => {} }) {
   const launchSetupApi = {
     launchPrefsGet: async () => { const r = reads.shift(); if (r instanceof Error) throw r; return structuredClone(r ?? disk) },
     launchPrefsSet: async prefs => { await set(); disk = structuredClone(prefs) },
+    launchCwdAdd: async p => { await set(); disk = { ...disk, cwdAllow: [...disk.cwdAllow, p] }; return p },
   }
   const ref = value => ({ value })
   const d = { launchPrefs: normalizeLaunchPrefs(null), launchCwdMsg: ref(''), launchMsg: ref('') }
   const body = `${cut('let launchPrefsRead', 'export function defaultCwdAllowFromCli')}\n${cut('export async function saveLaunchPrefs', 'export const cwdReason')}\n${cut('export async function addSuggestedCwd', 'export async function removeLaunchCwd')}\nreturn { loadLaunchPrefs, saveLaunchPrefs, addSuggestedCwd, launchPrefsUnread }`
-  const fns = new Function('ref', 'launchSetupApi', 'launchPrefs', 'launchCwdMsg', 'launchMsg', 'normalizeLaunchPrefs', 'launchPrefsToSave', 'LAUNCH_PREFS_UNREAD', 'plainMessage', 'cwdReason', 'stateLog', 'console', body)(
-    ref, launchSetupApi, d.launchPrefs, d.launchCwdMsg, d.launchMsg, normalizeLaunchPrefs, launchPrefsToSave, LAUNCH_PREFS_UNREAD, e => e.message, e => e.message, { cwdAdded() {}, cwdRejected() {} }, { info() {} })
+  const fns = new Function('ref', 'launchSetupApi', 'launchPrefs', 'launchCwdMsg', 'launchMsg', 'normalizeLaunchPrefs', 'launchPrefsToSave', 'LAUNCH_PREFS_UNREAD', 'plainMessage', 'cwdReason', 'stateLog', 'console', 't', body)(
+    ref, launchSetupApi, d.launchPrefs, d.launchCwdMsg, d.launchMsg, normalizeLaunchPrefs, launchPrefsToSave, LAUNCH_PREFS_UNREAD, e => e.message, e => e.message, { cwdAdded() {}, cwdRejected() {} }, { info() {} }, t)
   return { ...d, ...fns, disk: () => disk }
 }
 
@@ -79,7 +82,7 @@ test('#7390 設定檔壞掉照舊可以改；存失敗時畫面回到原本的�
 })
 
 test('#7390 每小時上限：超出範圍顯示實際存的、清空回原本的數字；讀不到時不寫「還沒有加入資料夾」', async t => {
-  assert.deepEqual(['99', '-3', '7.6', '', '  '].map(v => maxPerHourInput(v, 20)), [20, 1, 8, 20, 20])
+  assert.deepEqual(['99', '-3', '7.6', '', '  '].map(v => numberBoxValue(v, 20, clampMaxPerHour)), [20, 1, 8, 20, 20])
   const launch = { tools: [], cwdList: [], cwdSuggest: [], cwdMsg: '', msg: '', maxPerHour: 20, claudeRemoteControl: false, unread: true }
   let st = null
   const m = mountComponent(SettingsPanel, V => ({ catKey: 'security', caps: capsDesktop, st: st = V.reactive({ launch, bridge: null, accounts: null }) }))

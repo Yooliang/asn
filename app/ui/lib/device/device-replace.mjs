@@ -11,7 +11,7 @@ export const REPLACE_TEXT = {
   intro: name => `「${name}」是第一次連上。它是用來取代哪一台嗎？`,
   keep: '不是，兩台都留',
   replace: name => `取代 ${name}`,
-  explain: name => `取代後，${name} 會移到「已移除的設備」，可以恢復；新的這台沿用「${name}」這個名字。`,
+  explain: (name, renames) => `取代後，${name} 會移到「已移除的設備」，可以恢復；新的這台${renames ? `沿用「${name}」這個名字` : '保留目前的名字'}。`,
   candidateAria: name => `選擇要取代「${name}」`,
   offline: '離線中',
   lastSeen: ago => `離線中 · 最後在線 ${ago}`,
@@ -35,23 +35,23 @@ export function lastSeenText(iso, now = Date.now()) {
   return REPLACE_TEXT.lastSeen(`${Math.floor(days / 365)} 年前`)
 }
 
-/** 後台回的 { cards } 整理成能直接畫的卡片；沒有卡、或卡上沒有候選就不出。pick＝新設備節點 → 選中的舊設備節點（沒選＝第一個） */
-export function replaceCardsView(raw, { now = Date.now(), pick = {} } = {}) {
+export function replaceCardsView(raw, { now = Date.now(), pick = {}, removed = [] } = {}) {
   const cards = Array.isArray(raw?.cards) ? raw.cards : Array.isArray(raw) ? raw : []
   const out = []
   for (const c of cards) {
     const node = str(c?.node)
+    if (removed.includes(node)) continue
     const cands = (Array.isArray(c?.candidates) ? c.candidates : [])
-      .filter(x => str(x?.node))
-      .map(x => ({ id: str(x.node), label: str(x.name) || '舊設備', line: lastSeenText(x.last_seen, now) }))
+      .filter(x => str(x?.node) && !removed.includes(str(x.node)))
+      .map(x => ({ id: str(x.node), label: str(x.name) || '舊設備', line: lastSeenText(x.last_seen, now), renames: x.renames !== false }))
     if (!node || !cands.length) continue
     const name = str(c.name) || '新設備'
     const sel = cands.some(x => x.id === pick[node]) ? pick[node] : cands[0].id
-    const selLabel = cands.find(x => x.id === sel).label
+    const { label: selLabel, renames } = cands.find(x => x.id === sel)
     out.push({
       id: node, phone: isPhoneDevice({ platform: str(c.platform) }), name, sel,
       title: REPLACE_TEXT.title(isPhoneDevice({ platform: str(c.platform) })), intro: REPLACE_TEXT.intro(name),
-      candidates: cands, keepLabel: REPLACE_TEXT.keep, replaceLabel: REPLACE_TEXT.replace(selLabel), explain: REPLACE_TEXT.explain(selLabel),
+      candidates: cands, keepLabel: REPLACE_TEXT.keep, replaceLabel: REPLACE_TEXT.replace(selLabel), explain: REPLACE_TEXT.explain(selLabel, renames),
     })
   }
   return out
@@ -72,11 +72,7 @@ export async function syncAfterReplace({ getPrefs, devSync, refreshRoster, log =
   try { await refreshRoster() } catch (e) { log('[ASN] 取代後重讀名單沒成功', msgOf(e)) }
 }
 
-/**
- * 卡片的操作流程（電腦與手機共用）。state 是會被改的 reactive 物件：{ raw, pick, busy, error, note }。
- * api＝{ candidates(), replace(newNode, oldNode), dismiss(newNode) }；afterReplace(oldNode) 由呼叫端交（同步設定與名單）。
- */
-export function createReplaceFlow({ state, api, beforeReplace = async () => true, afterReplace = async () => {}, log = console.info, now = () => Date.now() }) {
+export function createReplaceFlow({ state, api, beforeReplace = async () => true, afterReplace = async () => {}, log = console.info, now = () => Date.now(), removed = () => [] }) {
   const fail = (what, e) => { log(`[ASN] ${what}沒成功`, msgOf(e)); state.error = msgOf(e) || REPLACE_TEXT.failed }
   async function load() {
     try {
@@ -85,7 +81,7 @@ export function createReplaceFlow({ state, api, beforeReplace = async () => true
       log('[ASN] 讀不到新設備卡片', msgOf(e))
     }
   }
-  const view = () => replaceCardsView(state.raw, { now: now(), pick: state.pick })
+  const view = () => replaceCardsView(state.raw, { now: now(), pick: state.pick, removed: removed() ?? [] })
   const choose = (newNode, oldNode) => { state.pick = { ...state.pick, [newNode]: oldNode } }
   async function replace(newNode, oldNode) {
     if (state.busy) return false

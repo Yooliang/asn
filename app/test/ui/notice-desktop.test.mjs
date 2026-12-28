@@ -139,7 +139,7 @@ test('守門：大分頁有「通知」（最後一格，和手機一樣，#1429
   const js = jsSource('ui/pages/list/list.js'), html = read('pages/list/list.html'), css = styleCss()
   assert.ok(!/withNoticeGroup/.test(js), '電腦版名單不再用 withNoticeGroup')
   assert.match(js, /withoutNoticeItems\(rosterShownGroups\(activeFriends\(friendsAct\.value\), o\)\)/, '名單（含搜尋）拿掉通知對話')
-  assert.match(js, /archivedFriends\(friendsAct\.value\), o\)\.flatMap\(g => g\.items\)\.filter\(f => !isNoticeFriend\(f\)\)/, '已封存組也不放通知')
+  assert.match(js, /archivedFriends\(friendsAct\.value\), \{ \.\.\.o, rooms: \[\] \}\)\.flatMap\(g => g\.items\)\.filter\(f => !isNoticeFriend\(f\)\)/, '已封存組也不放通知')
   const list = html.slice(html.indexOf('<asn-notice-feed-list v-if="tab === \'notice\''), html.indexOf('<div class="c-foot">'))
   const pane = read('parts/notice-detail.mjs')
   for (const [name, part] of [['通知清單', list], ['通知內容', pane]]) {
@@ -178,7 +178,8 @@ test('「通知」分頁不能固定：右鍵選單不給「固定分頁」，�
 test('正在看通知（左邊選著通知頁籤，或右邊開著通知內容）時，新通知不算未讀、不跳提示', () => {
   const js = jsSource('ui/pages/list/list.js')
   assert.match(js, /const noticeOnScreen = \(\) => railTabNow\(\) === 'notice' \|\| \(ui\.mode === 'merged' && ui\.active === NOTICE_TAB && !coveredByList\(\)\)/)
-  assert.match(js, /const chatShownId = async id => \(id === NOTICE_ID && noticeOnScreen\(\) \? Boolean\(await windowApi\.mainVisible\(\)\) : chatShown\(/)
+  assert.match(js, /const chatSeenBy = \(mainSeen, chatSeen\) => async id => \(id === NOTICE_ID && noticeOnScreen\(\) \? Boolean\(await mainSeen\(\)\) : chatShown\(/)
+  assert.match(js, /const chatWatchedId = chatSeenBy\(\(\) => windowApi\.mainWatched\(\)/)
   assert.match(js, /setRailTabNow\(\(\) => shotTab\.value\)/)
 })
 

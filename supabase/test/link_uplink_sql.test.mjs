@@ -1,7 +1,7 @@
 import { closeAtEnd } from './_pglite_close.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { sha } from './_relay_entry.mjs'
+import { sha, tokenOf } from './_relay_entry.mjs'
 import { browser, get, GUEST, guest, id, PC, pc, PHN, phone, post, skip, U1, world } from './_retry_world.mjs'
 import { both, linkedWorld } from './_uplink_world.mjs'
 import { readMigration } from '../tools/schema-lib.mjs'
@@ -20,6 +20,7 @@ const REFUSED = {
   '網頁換節點金鑰以外的禁止動作': [403, 'secret_pending', () => post(browser)],
   '網頁寫唯讀欄位': [403, 'account_settings', () => post(browser, { ai_wake_limit: 9 })],
   '節點已撤銷': [401, 'whoami', () => get(pc), off('nodes', `id = '${PC}'`)],
+  '設備已移除': [401, 'whoami', () => get(pc), w => w.db.exec(`select public.asn_relay_leave(p_node => '${PC}')`)],
   '帳號停用': [401, 'whoami', () => get(pc), off('tenants', `owner_user = '${U1}'`)],
   '換過金鑰，舊的沒有寬限': [401, 'whoami', () => get(pc), w => w.db.exec(`update relay.nodes set key_hash = '${sha('key-pc-2')}', prev_key_hash = null where id = '${PC}'`)],
   '換過金鑰，寬限已過': [401, 'whoami', () => get(pc), w => w.db.exec(`update relay.nodes set prev_key_hash = key_hash, prev_key_until = now() - interval '1 second', key_hash = '${sha('key-pc-2')}' where id = '${PC}'`)],
@@ -32,11 +33,14 @@ const REFUSED = {
   '沒有這個動作': [404, 'no_such_action', () => post(pc)],
 }
 
+const REASON = { '設備已移除': 'revoked', '節點已撤銷': 'unknown', '帳號停用': 'unknown', '換過金鑰，舊的沒有寬限': 'unknown', '換過金鑰，寬限已過': 'unknown' }
 for (const [name, [status, action, req, before]] of Object.entries(REFUSED)) {
   test(`#6205 兩個入口都擋：${name}`, { skip }, async t => {
     const [https, link] = await both(t, action, req, before)
     assert.equal(https.status, status, JSON.stringify(https.body))
-    assert.deepEqual(link, https)
+    const { reason, ...said } = https.body
+    assert.equal(reason, REASON[name], '金鑰被拒才說原因；連線被拒的改走 HTTPS 再問一次就拿得到')
+    assert.deepEqual(link, { ...https, body: said })
     assert.deepEqual(link.tables, [])
   })
 }
@@ -77,6 +81,25 @@ test('#6205 網頁連線：沒帶登入憑證、帶別的瀏覽器的登入、�
   const ok = await link.send(conn, 'send', post(browser, { ...body, body: '本人' }))
   assert.equal(ok.status, 200, JSON.stringify(ok.body))
   assert.equal((await w.db.query("select from_node from relay.messages where body = '本人'")).rows[0].from_node, conn.node)
+})
+
+test('#6215 補漏認身分跟收信同一套：網頁登入不能配設備金鑰、連線只認自己的登入、已撤銷的設備一律 401', { skip }, async t => {
+  const w = await world()
+  const link = linkedWorld(t, w)
+  const conn = await link.connect(browser)
+  const other = { user: U1, web: { device: 'browser-device-0002', session: id(901) } }
+  await w.ok('web_sessions_list', post(other))
+  const same = async (what, send, status) => {
+    const [inbox, resume] = [await send('inbox', get), await send('resume', post)]
+    assert.deepEqual([resume.status, inbox.status], [status, status], what)
+  }
+  await same('網頁自己的連線', (a, req) => link.send(conn, a, req(browser)), 200)
+  await same('別的瀏覽器的登入', (a, req) => link.send(conn, a, req(other)), 401)
+  const headers = { 'x-relay-key': phone.as, 'x-asn-user': `Bearer ${tokenOf(U1, browser.web.session)}` }
+  await same('網頁登入配設備金鑰', (a, req) => w.handle(new Request(`http://relay.test/relay?action=${a}`, { method: req({}).method ?? 'POST', headers })), 403)
+  await same('設備還在', (a, req) => w.call(a, req(pc)), 200)
+  await off('nodes', `id = '${PC}'`)(w)
+  await same('設備已撤銷', (a, req) => w.call(a, req(pc)), 401)
 })
 
 test('#6205 電腦的連線冒不了別的節點：內文裡寫別人的節點、查詢字串夾帶動作名，都照連線的節點與框上的動作', { skip }, async t => {

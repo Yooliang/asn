@@ -7,7 +7,7 @@
 use super::caller::{http_status, identity};
 use super::env::Env;
 use super::{Fail, Io, R};
-use crate::attach::{content_ok, ext_of, is_uuid, limit_of, same_host};
+use crate::attach::{content_ok, ext_of, is_uuid, limit_of, same_host, size_time};
 use crate::bridge::attach::safe_text;
 use crate::relay::Relay;
 use std::path::{Path, PathBuf};
@@ -93,7 +93,8 @@ pub async fn download(rl: &Relay, id: &str, out_dir: &Path, out: Option<&str>) -
         }
         return Ok(Saved { path: target });
     }
-    let res = reqwest::Client::new().get(url).timeout(Duration::from_secs(60)).send().await.map_err(|e| Fail::new(4, format!("下載失敗：{}", e.without_url())))?;
+    let size = info.get("bytes").and_then(|v| v.as_u64());
+    let res = reqwest::Client::new().get(url).timeout(Duration::from_secs(60) + size_time(size.unwrap_or(0))).send().await.map_err(|e| Fail::new(4, format!("下載失敗：{}", e.without_url())))?;
     if !res.status().is_success() {
         return Err(Fail::new(4, format!("下載失敗：HTTP {}", res.status().as_u16())));
     }
@@ -105,7 +106,7 @@ pub async fn download(rl: &Relay, id: &str, out_dir: &Path, out: Option<&str>) -
     if buf.len() > limit {
         return Err(Fail::new(4, format!("檔案超過 {} MB 上限，拒絕存檔", limit / 1024 / 1024)));
     }
-    if let Some(n) = info.get("bytes").and_then(|v| v.as_u64()) {
+    if let Some(n) = size {
         if n as usize != buf.len() {
             return Err(Fail::new(4, format!("檔案大小不符（應為 {n}，收到 {}），拒絕存檔", buf.len())));
         }

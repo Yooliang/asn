@@ -1,7 +1,7 @@
 import { assert, assertEquals } from "jsr:@std/assert@1";
 import {
   AI_NOTE_MAX, cleanAiNote, CONSENT_VERSION, groupErrorText, handleGroupAction, type GroupDeps, INVITE_CODE_RE, inviteCaps, inviteLink,
-  LIFF_INVITE_ORIGIN, LIFF_INVITE_PATH, liffInviteBase, MEMBER_PERM_MAX,
+  LIFF_INVITE_ORIGIN, LIFF_INVITE_PATH, liffInviteBase,
 } from "./groups.ts";
 import { WEB_ACTION_LEVELS, WEB_ALLOWED_ACTIONS, WEB_DENIED_ACTIONS } from "./web_session.ts";
 
@@ -110,9 +110,9 @@ Deno.test("#4392 LIFF 連結前綴：要 LINE Login channel、LIFF 來源、LIFF
   }
 });
 
-Deno.test("#4392 帳號讀取動作帶 line_invite 與 perm_max，給邀請畫面變灰用", async () => {
-  assertEquals(inviteCaps(null), { line_invite: false, perm_max: MEMBER_PERM_MAX, ask_cards_default: 10, exec_cards_default: 3 });
-  assertEquals(inviteCaps(LIFF_BASE), { line_invite: true, perm_max: MEMBER_PERM_MAX, ask_cards_default: 10, exec_cards_default: 3 });
+Deno.test("#4392 帳號讀取動作帶 line_invite 與預設張數；#6852 不再帶 perm_max", async () => {
+  assertEquals(inviteCaps(null), { line_invite: false, ask_cards_default: 10, exec_cards_default: 3 });
+  assertEquals(inviteCaps(LIFF_BASE), { line_invite: true, ask_cards_default: 10, exec_cards_default: 3 });
   const index = await Deno.readTextFile(new URL("../relay/index.ts", import.meta.url));
   const whoami = index.slice(index.indexOf('action === "whoami"'), index.indexOf('action === "account_flags"'));
   assert(whoami.includes("myCardDefaults(whoRpc, me.id)") && whoami.includes("...inviteCaps(LIFF_INVITE_BASE, await mine)"), "whoami 要帶 inviteCaps，預設張數讀本人帳號上的");

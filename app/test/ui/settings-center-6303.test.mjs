@@ -29,9 +29,9 @@ test('#6303 設定頁有寬度上限的區塊撐滿到上限、左右自動留�
   }
 })
 
-test('#6303 區塊之間的上下間距照舊', () => {
+test('#6303 區塊之間的上下間距走共用變數', () => {
   assert.match(rule(read('parts/parts.css'), '.asn-sec').margin, /^0 auto var\(--sp-4\)$/)
-  assert.match(rule(read('parts/style-settings.css'), '.asn-look-sec').margin, /^0 auto 22px$/)
+  assert.match(rule(read('parts/style-settings.css'), '.asn-look-sec').margin, /^0 auto var\(--sp-5\)$/)
 })
 
 test('#6303 設備改名框：電腦寬版與手機的設定都用 m-known-edit 那個表單，置中的規則要下在它身上', () => {

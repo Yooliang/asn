@@ -13,6 +13,7 @@ use super::{Fail, Io, R};
 use crate::one_line::is_one_line;
 use crate::relay::encode_component;
 use serde_json::{json, Value};
+use std::path::{Path, PathBuf};
 
 pub const KINDS: [&str; 7] = ["data_change", "deploy", "spend", "external_send", "account_config", "install_software", "other"];
 pub const KIND_LABEL: [(&str, &str); 7] = [
@@ -25,14 +26,17 @@ pub const KIND_LABEL: [(&str, &str); 7] = [
     ("other", "其他不可回復的操作"),
 ];
 const SUMMARY_MAX: usize = 500;
+const KEEP: std::time::Duration = std::time::Duration::from_secs(48 * 3600);
 
 const USAGE: &str = "用法：
   asn room confirm-request --room <群組id|群組名> --kind <類別> --summary \"<一句話說明要做什麼>\"
     類別：data_change（修改或刪除既有資料）、deploy（部署）、spend（花錢或付款）、external_send（對外寄送）、account_config（動到帳號或設定）、install_software（安裝軟體）、other（其他不可回復的操作）
     --summary 一行、500 字內；會在群組點名主持人，主持人確認前一律不要執行
-  asn room confirm-status <id> [--peek]
+  asn room confirm-status <id> [--peek]   id 給整串，或群組裡看到的那 8 碼（不要帶 #）
     approved＝可以做（放行只能用一次，查詢就會用掉；--peek 只看不用掉）；pending 等待中；denied 被拒絕；used 已用過；expired 過期
 結束碼：0 可以執行／請求已送出、10 等待中、11 被拒絕、12 過期或已用掉、3 不是成員、4 後端錯誤。";
+
+const NO_ID: &str = "沒有收到編號。群組裡看到的 #e81cbae3 要打成 e81cbae3：# 後面的字會被命令列當成註解丟掉，把 # 拿掉，或整個用引號包起來。";
 
 #[derive(Debug, Default, PartialEq)]
 pub struct Req {
@@ -94,11 +98,42 @@ pub fn parse_args(sub: &str, argv: &[String]) -> R<Req> {
         if a.room.is_some() || a.kind.is_some() || a.summary.is_some() {
             return Err(Fail::new(1, format!("--room／--kind／--summary 只用在 confirm-request\n{}", USAGE)));
         }
-        if !a.id.as_deref().map(is_uuid).unwrap_or(false) {
-            return Err(Fail::new(1, format!("請給請求的編號（confirm-request 印出的 id）\n{}", USAGE)));
+        if !a.id.as_deref().is_some_and(|v| is_uuid(v) || short_of(v).is_some()) {
+            return Err(Fail::new(1, format!("{}\n{}", if a.id.is_none() { NO_ID } else { "請給請求的編號（confirm-request 印出的 id）" }, USAGE)));
         }
     }
     Ok(a)
+}
+
+fn short_of(v: &str) -> Option<String> {
+    let v = v.strip_prefix('#').unwrap_or(v);
+    (v.len() == 8 && v.bytes().all(|b| b.is_ascii_hexdigit())).then(|| v.to_ascii_lowercase())
+}
+
+fn asked_dir(work_dir: &Path) -> PathBuf {
+    work_dir.join("confirms")
+}
+
+fn remember(work_dir: &Path, cid: &str) -> std::io::Result<()> {
+    if !is_uuid(cid) {
+        return Ok(());
+    }
+    let dir = asked_dir(work_dir);
+    std::fs::create_dir_all(&dir)?;
+    std::fs::write(dir.join(cid), "")?;
+    for f in std::fs::read_dir(&dir)?.flatten() {
+        let old = f.metadata().and_then(|m| m.modified()).is_ok_and(|t| t.elapsed().is_ok_and(|e| e > KEEP));
+        if old {
+            std::fs::remove_file(f.path())?;
+        }
+    }
+    Ok(())
+}
+
+fn full_id(work_dir: &Path, want: &str) -> Option<String> {
+    let Some(short) = short_of(want) else { return Some(want.to_string()) };
+    let mut hits = std::fs::read_dir(asked_dir(work_dir)).ok()?.flatten().filter_map(|f| f.file_name().into_string().ok()).filter(|n| is_uuid(n) && n.starts_with(&short));
+    hits.next().filter(|_| hits.next().is_none())
 }
 
 fn kind_label(k: &str) -> &'static str {
@@ -130,7 +165,10 @@ pub async fn main(sub: &str, argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i
     let rl = relay(&id, &me.name);
 
     if sub == "confirm-status" {
-        let cid = a.id.clone().unwrap_or_default();
+        let want = a.id.clone().unwrap_or_default();
+        let Some(cid) = full_id(&id.work_dir, &want) else {
+            return Err(Fail::new(3, format!("這台沒有送過 {want} 這個請求，或已經超過兩天。請給 confirm-request 印出的整串 id；找不到就重新請主持人確認")));
+        };
         let body = json!({ "as_agent": me.name, "id": cid, "consume": !a.peek });
         let res = rl.api("room_confirm_status", Some(body)).await.map_err(|e| match http_status(&e) {
             Some(403) => Fail::new(3, "被擋：這個請求不是你（這個視窗）發的"),
@@ -157,6 +195,9 @@ pub async fn main(sub: &str, argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i
     let short = res.get("short").and_then(Value::as_str).unwrap_or("");
     io.outln(&format!("已請主持人確認（#{short}，{}）。確認前不要執行；這段時間只回報「已請主持人確認」。", kind_label(&kind)));
     io.outln(&format!("id={cid}"));
+    if let Err(e) = remember(&id.work_dir, cid) {
+        io.errln(&format!("這台沒記下這個編號（{e}），之後查詢要給整串 id"));
+    }
     io.outln(&format!("之後用 {} confirm-status {cid} 查有沒有放行（approved 才能做，放行只能用一次、24 小時內有效）", env.prefix("room").unwrap_or_else(|| "asn room".into())));
     Ok(0)
 }

@@ -87,3 +87,27 @@ fn 啟用後有_claude_視窗時仍以視窗為準() {
     assert_eq!(go(&f.env, &["send", "--to", "PC1", "--body", "x", "--no-reply"], "").0, 0);
     assert_eq!(b.of("send")[0].json()["from_agent"], "T-視窗甲");
 }
+
+#[test]
+fn 啟用後能回報自己的狀態_代號從收件匣讀_沒啟用照舊拒絕() {
+    let me = "p_aaaaaaaaaaaaaaaaaaaa";
+    let b = Fake::start(move |req: &Req, _| match req.action().as_str() {
+        "partner_status" => Resp::ok(json!({"partner_id": me, "status_at": null})),
+        _ => Resp::json(404, json!({})),
+    });
+    let off = headless(&b.url(), false, Some("T-收件匣"));
+    assert_eq!(go(&off.env, &["status", "收信中"], "").0, 2);
+    let f = headless(&b.url(), true, Some("T-收件匣"));
+    let (c, _, err) = go(&f.env, &["status", "收信中"], "");
+    assert_eq!(c, 2, "還沒有代號就不送");
+    assert!(err.contains("認不出是哪一位"), "{err}");
+    assert_eq!(b.count(), 0);
+    let dir = crate::inbox_mode::inbox_dir(&f.rh());
+    crate::inbox_mode::ensure_dir(&dir).unwrap();
+    std::fs::write(dir.join("partner-directory.json"), json!({"version": 1, "partners": {}, "sessions": {}, "workers": [{"engine": "inbox", "worker_id": "asn-inbox", "partner_id": me}]}).to_string()).unwrap();
+    for (args, text) in [(["status", "收信中"], "收信中"), (["status", "--clear"], "")] {
+        let (c, _, err) = go(&f.env, &args, "");
+        assert_eq!(c, 0, "{err}");
+        assert_eq!(b.of("partner_status").last().unwrap().json(), json!({"partner_id": me, "text": text}));
+    }
+}

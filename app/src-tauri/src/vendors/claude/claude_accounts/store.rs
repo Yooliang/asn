@@ -72,23 +72,25 @@ pub(super) fn account_dir(home: &Path, email: &str) -> R<PathBuf> {
     Ok(d)
 }
 
-/// 資料夾權限只給本人。Windows 用 icacls 拿掉繼承、只授權目前使用者；其他系統用 0700。
-/// 盡力而為（失敗只印固定字串，不影響功能；帳號庫本來就在家目錄底下，不是共享位置）。
+#[cfg(any(windows, test))]
+fn only_owner(who: &str) -> [Vec<String>; 2] {
+    [vec!["/reset".into()], vec!["/inheritance:r".into(), "/grant:r".into(), format!("{who}:(OI)(CI)F")]]
+}
+
 pub(super) fn restrict_dir(dir: &Path) {
     let _ = std::fs::create_dir_all(dir);
     #[cfg(windows)]
     {
-        if let Some(user) = std::env::var_os("USERNAME") {
-            let who = format!("{}:(OI)(CI)F", user.to_string_lossy());
-            let ok = std::process::Command::new("icacls").no_window()
-                .arg(dir)
-                .args(["/inheritance:r", "/grant:r"])
-                .arg(who)
-                .stdout(std::process::Stdio::null())
-                .stderr(std::process::Stdio::null())
-                .status()
-                .map(|s| s.success())
-                .unwrap_or(false);
+        if let Some(who) = crate::private_fs::windows_account() {
+            let ok = only_owner(&who).iter().map(|args| {
+                std::process::Command::new("icacls").no_window()
+                    .arg(dir)
+                    .args(args)
+                    .stdout(std::process::Stdio::null())
+                    .stderr(std::process::Stdio::null())
+                    .status()
+                    .is_ok_and(|s| s.success())
+            }).fold(true, |all, one| all && one);
             if !ok {
                 elog!("claude 帳號庫：無法限縮資料夾權限（沿用家目錄的權限）");
             }
@@ -97,9 +99,42 @@ pub(super) fn restrict_dir(dir: &Path) {
     crate::private_fs::restrict_dir(dir);
 }
 
+pub(super) fn ensure_private(dir: &Path) {
+    let locked_out = matches!(std::fs::read_dir(dir), Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied);
+    if !dir.exists() || locked_out {
+        restrict_dir(dir);
+    }
+}
+
 pub(super) fn ensure_store(home: &Path) {
-    let root = store_root(home);
-    if !root.exists() {
-        restrict_dir(&root);
+    ensure_private(&store_root(home));
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+    use std::fs;
+    use std::os::unix::fs::PermissionsExt as _;
+
+    #[test]
+    fn 設資料夾權限_先清掉原本的設定_再只給本人() {
+        let [first, second] = only_owner(r"PC-1\amy");
+        assert_eq!(first, ["/reset"]);
+        assert_eq!(second, ["/inheritance:r", "/grant:r", r"PC-1\amy:(OI)(CI)F"]);
+    }
+
+    #[test]
+    fn 帳號庫和備份資料夾被鎖住_用到時自己開回來() {
+        let d = tempfile::tempdir().unwrap();
+        for dir in [store_root(d.path()), backup_dir(d.path())] {
+            fs::create_dir_all(&dir).unwrap();
+            fs::set_permissions(&dir, fs::Permissions::from_mode(0o000)).unwrap();
+            let locked = fs::read_dir(&dir).is_err();
+            ensure_private(&dir);
+            if locked {
+                assert_eq!(fs::metadata(&dir).unwrap().permissions().mode() & 0o777, 0o700);
+            }
+            fs::set_permissions(&dir, fs::Permissions::from_mode(0o700)).unwrap();
+        }
     }
 }

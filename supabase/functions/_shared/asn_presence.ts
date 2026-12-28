@@ -25,7 +25,7 @@ export interface AsnPresence {
   update_state?: UpdateState;
 }
 
-export const CAPS_KEYS = ["login_phone", "ask_serve", "ask_show", "cloud_presence", "room_perm"] as const;
+export const CAPS_KEYS = ["login_phone", "ask_serve", "ask_show", "cloud_presence", "room_perm", "dm_sync"] as const;
 const CAPS_MAX = 99;
 
 export function parseNodeCaps(v: unknown): Record<string, number> | null {
@@ -81,5 +81,7 @@ export async function handleWebPresence(
   if (d.error === "not_found") return { status: 404, body: { error: "not_found" } };
   if (d.error === "too_many") return { status: 429, body: { error: "too_many" } };
   if (d.error) return { status: 400, body: { error: "bad_request" } };
-  return { status: 200, body: { ok: true } };
+  return { status: 200, body: { ok: true, ...dmRoomsFlag(d) } };
 }
+
+export const dmRoomsFlag = (d: unknown): { dm_rooms?: true } => ((d as { dm_rooms?: unknown } | null)?.dm_rooms === true ? { dm_rooms: true } : {});
