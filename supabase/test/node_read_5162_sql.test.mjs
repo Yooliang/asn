@@ -118,6 +118,23 @@ test('#5162 兩人對話照節點讀：兩邊都在這台時各有一格，帶�
   assert.deepEqual(listed.pairs.map(p => [p.key, p.visible_from_seq]).sort(), [[LOOSE, 0], [AI1, 0]].sort())
 })
 
+async function namelessPeer(opts) {
+  const w = await world(opts)
+  const open = await w.rpc('asn_relay_pair_open', { p_node: W1, p_label: null, p_signed_user: null, p_peer_person: false, p_peer_partner: P1, p_peer_node: null, p_peer_label: null })
+  assert.equal(open.error ?? null, null)
+  await w.ok(w.e.call(W1, null, 'room_post', { room: open.room, as_agent: 'p01', body: '在嗎' }))
+  const at = { ...w, room: open.room }
+  assert.deepEqual((await byNode(at, 0)).views.map(v => [v.id, v.key]), [[`n:${W1}`, `n:${W1}`], [AI1, AI1]])
+  await w.db.exec(`update relay.partners set current_name = null where partner_id = '${P1}'`)
+  const out = await byNode(at, 0)
+  assert.deepEqual(out.views.map(v => [v.id, v.key]), [[`n:${W1}`, `n:${W1}`]])
+  assert.deepEqual(out.skipped, [{ id: AI1, error: 'not_member' }])
+}
+
+test('#5162 兩人對話：同台那位夥伴的名字讓出去了，他那一格不拿別人的來頂，記成讀不到', { skip }, async () => {
+  await namelessPeer()
+})
+
 async function letters() {
   const w = await pair()
   const meet = await w.rpc('asn_relay_pair_open', { p_node: PHN, p_label: null, p_signed_user: U1, p_peer_person: false, p_peer_partner: P1, p_peer_node: null, p_peer_label: null })
@@ -247,7 +264,7 @@ test('#5162 一般角色叫不動；重跑一樣、回復檔拿得乾淨、內�
   await assert.rejects(db.exec(mig), /內容和預期不同/)
 })
 
-test('#5162 還原驗證：不砍到同一號、起點取錯、讀到底沒說沒有了、不看是不是自己的成員，都要紅', { skip }, async () => {
+test('#5162 還原驗證：不砍到同一號、起點取錯、讀到底沒說沒有了、拿別人的那一格來頂、不看是不是自己的成員，都要紅', { skip }, async () => {
   const cut = (from, to) => ({ mutate: { [FILE]: sql => { if (sql.split(from).length !== 2) throw new Error(`找不到要改壞的那一段：${from}`); return sql.replace(from, () => to) } } })
   const paged = async opts => {
     const w = await group(opts)
@@ -259,6 +276,7 @@ test('#5162 還原驗證：不砍到同一號、起點取錯、讀到底沒說�
   await assert.rejects(paged(cut('where m.seq <= v_top', '')), { code: 'ERR_ASSERTION' })
   await assert.rejects(lateOnly(cut('m.seq > greatest(p_since, v_low)', 'm.seq > p_since')), { code: 'ERR_ASSERTION' })
   await assert.rejects(lateOnly(cut('v_top := v_last;', 'null;')), { code: 'ERR_ASSERTION' })
+  await assert.rejects(namelessPeer(cut("and v_got->>'key' is distinct from s.id", 'and false')), { code: 'ERR_ASSERTION' })
   const start = async opts => sameAsAlone(await group(opts))
   await assert.rejects(start(cut("m.member like '~u:%', m.visible_from_seq", "m.member like '~u:%', 0::bigint")), { code: 'ERR_ASSERTION' })
   await assert.rejects(start(cut("and relay.room_member_is_mine(m.member, p_node, false, p_user, r.tenant_id, relay.node_tenant(p_node))", '')), { code: 'ERR_ASSERTION' })
