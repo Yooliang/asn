@@ -38,10 +38,10 @@ function withLocation(buf, exif, w, h) {
 
 const bytesOf = async blob => new Uint8Array(await blob.arrayBuffer())
 
-const heicNamed = (blob, name) => /\.(?:heic|heif)$/i.test(String(name ?? '')) || /^image\/hei[cf](?:-sequence)?$/i.test(blob?.type ?? '')
+const heicFile = (blob, fileName) => /\.(?:heic|heif)$/i.test(String(fileName ?? '')) || /^image\/hei[cf](?:-sequence)?$/i.test(blob?.type ?? '')
 
 async function unreadableText(blob, name) {
-  if (heicNamed(blob, name)) return t('photo.heic_unreadable')
+  if (heicFile(blob, name)) return t('photo.heic_unreadable')
   try {
     if (isHeicBytes(new Uint8Array(await blob.slice(0, 1024).arrayBuffer()))) return t('photo.heic_unreadable')
   } catch (e) { console.warn('[photo] format check unreadable, using the general message', e) }
@@ -49,7 +49,7 @@ async function unreadableText(blob, name) {
 }
 
 export async function imageFromBlob(blob, name = 'photo', { keepLocation = photoLocationWanted, askEvenWithout = phonePhotoLocation() !== null } = {}) {
-  if (!blob || (!/^image\//.test(blob.type) && !heicNamed(blob, name))) throw new Error('請選一個圖片檔。')
+  if (!blob || (!/^image\//.test(blob.type) && !heicFile(blob, name))) throw new Error('請選一個圖片檔。')
   if (blob.size > PHOTO_PICK_MAX) throw new Error('圖片檔太大了（上限 30 MB），請換一張。')
   const exif = await locationOf(blob, keepLocation, askEvenWithout)
   let bmp
@@ -88,7 +88,7 @@ export async function fileFromBlob(blob, name = 'file') {
   return { kind: 'file', name: clean, data: await blobBase64(blob) }
 }
 
-export const attachmentFromFile = file => (file && (/^image\//.test(file.type) || heicNamed(file, file.name)) ? imageFromBlob(file, file.name) : fileFromBlob(file, file?.name))
+export const attachmentFromFile = file => (file && (/^image\//.test(file.type) || heicFile(file, file.name)) ? imageFromBlob(file, file.name) : fileFromBlob(file, file?.name))
 
 export const photoFromFile = file => imageFromBlob(file, file?.name)
 
