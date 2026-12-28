@@ -62,7 +62,9 @@ mod outbox;
 mod actions;
 #[path = "acct_remote/machine.rs"]
 mod machine;
-pub use self::machine::{report_machine, Homes};
+#[cfg(feature = "gui")]
+pub use self::machine::claude_screen_says_login;
+pub use self::machine::{login_turned, report_live};
 #[path = "acct_remote/incoming.rs"]
 mod incoming;
 #[allow(unused_imports)]

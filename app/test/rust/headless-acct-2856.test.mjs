@@ -29,10 +29,10 @@ test('無視窗橋兩種模式都啟動帳號回報迴圈，並寫進 bridge.log
 test('#6956 無視窗橋也盯登入檔，回報內容跟電腦版同一份（Codex、Grok 一起帶）', () => {
   const src = code(rustProd(read('accounts/headless_acct.rs')))
   assert.match(fnBody(src, 'pub async fn run('), /claude_login::spawn_watch\(/, '登入或登出當下就叫醒回報')
-  const same = /acct_remote::report_machine\(/
+  const same = /acct_remote::report_live\(/
   assert.match(fnBody(src, 'async fn report_loop('), same)
   assert.match(fnBody(code(read('lib/relay_cmds.rs')), 'async fn collect_and_report('), same, '電腦版走同一支')
-  const shared = fnBody(code(rustProd(read('accounts/acct_remote/machine.rs'))), 'pub async fn report_machine(')
+  const shared = fnBody(code(rustProd(read('accounts/acct_remote/machine.rs'))), 'async fn report_machine(')
   assert.match(shared, /others\.codex\.as_ref\(\)[^\n]*others\.grok[^\n]*others\.codex_windows[^\n]*gemini/)
 })
 

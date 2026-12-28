@@ -635,7 +635,7 @@ use self::notices::{PHONE_TEXT_MAX, phone_offer};
 use self::notices::{PARTNER_NOTICES, screen_watch_required};
 #[cfg(term_host)]
 pub use self::notices::{askable_partners, askable_window_notices};
-#[cfg(feature = "gui")]
+#[cfg(term_host)]
 pub use self::notices::login_still_needed;
 pub(crate) use self::mismatch::logged_detail as mismatch_detail;
 #[cfg(test)]
