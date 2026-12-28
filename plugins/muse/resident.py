@@ -55,9 +55,12 @@ def count_to_wake(state_dir, new, now=None):
     wake_path = os.path.join(state_dir, "wake.json")
     with inbox.claim_lock(state_dir):
         mails, done, _ = inbox.read_records(state_dir)
+        book = inbox.LedgerBook(state_dir)
+        mails, done = book.join(mails, done)
         stored = {m["id"] for m in mails}
         waiting = [m["id"] for m in mails if m["id"] not in done
-                   and not inbox.is_claimed(state_dir, m["id"], now=now)]
+                   and (book.open(m["id"]) if book.owns(m["id"])
+                        else not inbox.is_claimed(state_dir, m["id"], now=now))]
         gap, due = inbox.CLAIM_TTL_SECS, True
         try:
             with open(wake_path, encoding="utf-8") as f:
