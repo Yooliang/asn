@@ -7,7 +7,7 @@ export const SECURITY_SCOPE_TEXT = Object.freeze({ local: '僅限這台電腦', 
 
 export const SECURITY_TEXT = Object.freeze({
   title: '安全性',
-  summary: '別的設備能對這台做什麼',
+  summary: '別的設備能對你的電腦做什麼',
   get phoneNote() { return t('settings.security_phone_note') },
   get webNote() { return t('settings.security_web_note') },
   get phoneSync() { return t('settings.security_phone_sync') },
@@ -32,14 +32,14 @@ export const SECURITY_TEXT = Object.freeze({
   get mobileViewNotePhone() { return t('settings.security_mobile_view_note_phone') },
   remoteControl: '遠端控制（Remote Control，/rc）',
   get remoteControlNotePhone() { return t('settings.security_remote_control_note_phone') },
-  remoteControlNote: '只管這台之後新開或重開的 Claude 夥伴：打開後，它們會出現在 claude.ai/code 的最近項目，可以在 claude.ai 遠端接手；換過 Claude 帳號後同一位夥伴可能重複出現；已開著的視窗不受影響。',
+  remoteControlNote: '只管你的電腦之後新開或重開的 Claude 夥伴：打開後，它們會出現在 claude.ai/code 的最近項目，可以在 claude.ai 遠端接手；換過 Claude 帳號後同一位夥伴可能重複出現；已開著的視窗不受影響。',
   permPhone: '權限框傳到其他設備',
   get permPhoneNotePhone() { return t('settings.security_perm_phone_note_phone') },
-  permPhoneNote: '夥伴停著等你選的時候，你的手機和其他電腦開著 ASN 會跳出同一個框，可以直接在那裡回答。框的內容和選項會經過 ASN 的伺服器、只傳給你登入的設備，回答或過期後就清掉；裡面可能有指令、路徑、帳號信箱或計畫內容。關掉就只在這台電腦上問你。',
-  allowSwitch: '允許別台設備替這台切換帳號',
+  permPhoneNote: '夥伴停著等你選的時候，你的手機和其他電腦開著 ASN 會跳出同一個框，可以直接在那裡回答。框的內容和選項會經過 ASN 的伺服器、只傳給你登入的設備，回答或過期後就清掉；裡面可能有指令、路徑、帳號信箱或計畫內容。關掉就只在電腦上問你。',
+  get allowSwitch() { return t('settings.security_allow_switch_phone') },
   get allowSwitchPhone() { return t('settings.security_allow_switch_phone') },
   get allowSwitchNotePhone() { return t('settings.security_allow_switch_note_phone') },
-  allowSwitchNote: '開了之後，手機或別台設備可以替這台切換 Claude 帳號。',
+  allowSwitchNote: '開了之後，手機或別台設備可以替你的電腦切換 Claude 帳號。',
 })
 
 const phoneRow = (key, label, help) => Object.freeze({ key, get label() { return SECURITY_TEXT[label] }, get help() { return SECURITY_TEXT[help] } })

@@ -19,17 +19,20 @@ async function set(body: Record<string, unknown>, answers: { data: unknown; erro
   }
 }
 
-Deno.test("#8492 改 PIN：編號照傳（轉小寫）；沒帶或格式不對就不傳；忘記 PIN 不帶", async () => {
+Deno.test("#8492 改 PIN：編號照傳（轉小寫）；沒帶或格式不對就不傳；第一次建立、忘記 PIN 也一樣", async () => {
   for (const [given, want] of [[KEY.toUpperCase(), KEY], [undefined, undefined], [null, undefined], ["1", undefined], [5, undefined]]) {
     assertEquals((await set({ pin: "482913", old: "739105", client_id: given })).seen, [["set", want]]);
+    assertEquals((await set({ pin: "482913", client_id: given })).seen, [["set", want]]);
+    assertEquals((await set({ pin: "482913", forgot: true, client_id: given })).seen, [["forgot", want]]);
   }
-  assertEquals((await set({ pin: "482913", forgot: true, client_id: KEY })).seen, [["forgot", undefined]]);
 });
 
 Deno.test("#8492 資料庫還沒更新：拿掉編號再叫一次；別的錯不重叫，記錄只留代碼", async () => {
   const body = { pin: "482913", old: "739105", client_id: KEY };
   const old = await set(body, [{ data: null, error: { code: "PGRST202" } }]);
   assertEquals([old.status, old.seen, old.lines], [200, [["set", KEY], ["set", undefined]], ""]);
+  const forgot = await set({ pin: "482913", forgot: true, client_id: KEY }, [{ data: null, error: { code: "PGRST202" } }]);
+  assertEquals([forgot.status, forgot.seen], [200, [["forgot", KEY], ["forgot", undefined]]]);
   const bad = await set(body, [{ data: null, error: { code: "XX000", message: KEY, details: "482913" } }]);
   assertEquals([bad.status, bad.seen, bad.lines], [500, [["set", KEY]], '["asn_relay_web_pin","XX000"]']);
 });

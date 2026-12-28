@@ -23,9 +23,9 @@ export const narrowFourthProbeSource = () => `(async () => {
   const first = onKey();
   if (slotText() !== '通知') return { ok: false, why: '沒有內頁時第 4 格應寫「通知」，實際「' + slotText() + '」' };
   const api = px();
-  if (!api || !api.narrowFourth || !api.GUIDES || !api.GUIDES.length) return { ok: false, why: '拿不到名單頁的 narrowFourth 或指引清單' };
+  if (!api || !api.narrowFourth || !api.narrowSet?.guides?.length) return { ok: false, why: '拿不到名單頁的 narrowFourth 或指引清單' };
   const base = history.length - (reopened ? 1 : 0);
-  if (api.narrowFourth.open({ kind: 'guide', guide: api.GUIDES[0].key }) !== true) return { ok: false, why: 'open 指引單篇回 false' };
+  if (api.narrowFourth.open({ kind: 'guide', guide: api.narrowSet.guides[0].key }) !== true) return { ok: false, why: 'open 指引單篇回 false' };
   if (!await until(() => shown(host()))) return { ok: false, why: '開了內頁，內頁位置沒出現' };
   if (history.length !== base + 2 || depth() !== 2) return { ok: false, why: '兩層的內頁應推兩筆記錄（長度 ' + base + ' → ' + history.length + '，depth ' + depth() + '）' };
   const title2 = slotText();
