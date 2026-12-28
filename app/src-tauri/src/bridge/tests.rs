@@ -2805,7 +2805,7 @@ async fn 夥伴_id_後台回_dropped_記一行_同一份不重複_沒丟就不�
 mod ledger_it; mod ack_it; mod view_flags_2863;
 mod drain_it; mod status_nudge_it; mod outbox_it;
 mod sys_alert_it;
-mod reply_fail_it; mod room_net_it; mod odd_names_it;
+mod reply_fail_it; mod room_net_it; mod odd_names_it; mod lost_mail_8510_it; mod room_rename_8511_it;
 mod aegis_it;
 mod engines_it;
 mod pi_it;

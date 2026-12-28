@@ -217,11 +217,12 @@ const chatSeenBy = (mainSeen, chatSeen) => async id => (id === NOTICE_ID && noti
 const chatShownId = chatSeenBy(() => windowApi.mainVisible(), id => windowApi.chatVisible(id))
 const chatWatchedId = chatSeenBy(() => windowApi.mainWatched(), id => windowApi.chatWatched(id))
 const rosterScreen = windowScreen({ ...pageScreen, visible: () => true }, async () => (await windowApi.mainVisible()) !== false || sess.wins.length > 0 || sess.panelWins.length > 0)
+export const rosterShown = () => rosterScreen.visible()
 export const dm = createDmState()
 export const core = new AsnCore({
   transport: withPairs(transport, { dm }), store: saveHealth.watchStore('chats', chatsStore), selfNode: info.node, windowName: info.window_name,
   isChatVisible: chatShownId, isChatWatched: chatWatchedId, isActive: () => rosterScreen.visible(), screen: rosterScreen, network: pageNetwork, listPace,
-  aliases: info.old_names,
+  aliases: info.old_names, removedNodes: () => devPrefs.deviceRemoved,
   pollMs: info.poll_ms, rosterMs: info.roster_ms, backlogAfterMs: PHONE_BACKLOG_AFTER_MS,
   log: m => console.info('[ASN]', m), ...(isWeb ? { saveLimit: WEB_SAVE_LIMIT } : {}),
 })
@@ -299,6 +300,7 @@ export const nodeOrder = ref([])
 export const asnBadge = node => deviceAsn(asnMap.value[node])
 export const nodeFacts = ref({})
 export const nodeNames = ref({})
+export const realNames = ref({})
 export const nodeKinds = ref({})
 export const asnMap = ref({})
 export const asnLastMap = ref({})
@@ -319,6 +321,7 @@ export const sync = () => {
   nodeOrder.value = s.nodeOrder
   asnMap.value = s.asn ?? {}; asnLastMap.value = s.asnLast ?? {}; cloudOnline.value = s.cloudOnline ?? []; cloudStateMap.value = s.cloudState ?? {}
   nodeNames.value = s.nodeNames ?? {}
+  realNames.value = s.realNames ?? {}
   nodeFacts.value = s.nodeFacts ?? {}
   nodeKinds.value = s.nodeKinds ?? {}
   conn.value = s.conn
@@ -330,7 +333,7 @@ export const sync = () => {
   unnumberedList.value = core.rosterLoaded === true ? (s.unnumberedList ?? []) : null
   localDismiss.prune({ keyless: keyless.loaded ? keyless : null, unnumberedList: unnumberedList.value })
   launchUnseen.roster(s.friends)
-  emit('asn:state', { ...s, friends: [...s.friends, ...roomFriends.value, ...pendingRows.value], me: { ...me }, ui: { dpMode: lookNow.value.dpMode, bubble: lookNow.value.bubble, toolbar: ui.toolbar, collapsed: ui.collapsed }, usageAccounts: usageShare.value.accounts, compactLimit: usageShare.value.compactLimit, signedIn: reloginBar.signedIn, piModels: piModelsNow(), roomsRead: hub.st.loaded, roomsFail: hub.st.err, opsGoing: opShare.list(), beingViewed: beingViewed.value })
+  emit('asn:state', { ...s, friends: [...s.friends, ...roomFriends.value, ...pendingRows.value], me: { ...me }, ui: { dpMode: lookNow.value.dpMode, bubble: lookNow.value.bubble, toolbar: ui.toolbar, collapsed: ui.collapsed }, usageAccounts: usageShare.value.accounts, compactLimit: usageShare.value.compactLimit, signedIn: reloginBar.signedIn, piModels: piModelsNow(), roomsRead: hub.st.loaded && !hub.st.late, roomsFail: hub.st.err || hub.st.late, opsGoing: opShare.list(), beingViewed: beingViewed.value })
 }
 let activityPrev = new Map()
 export const activityTick = ref(0)

@@ -73,6 +73,8 @@ mod windows_known;
 mod marks;
 mod respond_gap;
 mod send_back_ops;
+mod hand_again;
+mod seat_ops;
 mod roster_upload;
 mod inbox_pull;
 mod first_line;
@@ -276,6 +278,7 @@ impl BridgeLog {
         BridgeLog { file, mem: Mutex::new(VecDeque::new()) }
     }
     pub fn line(&self, msg: &str) {
+        let msg = &corrlog::one_line(msg);
         {
             let mut m = self.mem.lock().unwrap();
             if m.len() >= 500 {
@@ -472,6 +475,7 @@ pub struct Core {
     pub retry_at: Option<u64>,
     cursors: Cursors,
     held: HeldStore,
+    seats: super::room_seats::Seats,
     first_lines: first_line::FirstLines,
     cursor_warned: bool,
     launcher: Option<Arc<Launcher>>,
@@ -587,6 +591,7 @@ pub struct Core {
     selftest_src: selftest::SelftestFn,
     not_applied_once: HashSet<MailId>,
     unsent_once: HashSet<MailId>,
+    handed_again: HashSet<MailId>,
     probing: bool,
     self_pull_first: HashMap<MailId, u64>,
     self_pull_told: HashSet<(SenderKey, PartnerId)>,

@@ -43,6 +43,13 @@ impl InboxSelf {
         self.report(api, windows, now, log).await;
     }
 
+    pub fn who(&self, address: &str) -> Option<PartnerId> {
+        match resolved_in(&self.identity.directory, None, address) {
+            Resolve::One(id) => Some(id).filter(|id| !self.identity.is_fleeting(id)),
+            _ => None,
+        }
+    }
+
     fn load(&self, now: u64, log: &(dyn Fn(&str) + Sync)) {
         let identity = &self.identity;
         for (file, note) in identity.directory.load(&identity.token, identity.gen, &self.dir, now) {

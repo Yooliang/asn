@@ -7,7 +7,6 @@
     "lib/account/relogin-flow.mjs": 1,
     "lib/call/call-beats.mjs": 2,
     "lib/chat/follow-latest.mjs": 1,
-    "lib/chat/pair-transport.mjs": 1,
     "lib/launch/remote-models.mjs": 1,
     "lib/link/inbox-ledger.mjs": 2,
     "lib/mobile/mobile-fourth.mjs": 1,

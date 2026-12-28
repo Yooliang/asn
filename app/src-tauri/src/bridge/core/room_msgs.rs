@@ -60,11 +60,16 @@ impl Core {
             }
             let Some(room_id) = room.get("id").and_then(Value::as_str).map(String::from) else { continue };
             let last_seq = json_u64(room.get("last_seq"));
+            self.settle_seats(&room);
             for mine in room.get("mine").and_then(Value::as_array).cloned().unwrap_or_default() {
                 let Some(member) = mine.get("member").and_then(Value::as_str).map(String::from) else { continue };
                 let ck = Cursors::key(&room_id, &member);
                 let mut cur = match self.cursors.get(&ck) {
                     Some(c) => c,
+                    None if !self.roster_ok => {
+                        self.rooms_behind = true;
+                        continue;
+                    }
                     None => {
                         let c = first_cursor(&room, &mine, now);
                         self.save_cursor(&ck, c);
@@ -93,7 +98,7 @@ impl Core {
                         if seq <= cur {
                             continue;
                         }
-                        let skip = self.room_redo.get(&ck).is_some_and(|(hi, ids)| seq <= *hi && !ids.contains(&rooms::room_uuid(&room_id, seq, &member)));
+                        let skip = self.room_redo.get(&ck).is_some_and(|(hi, ids)| seq <= *hi && !ids.contains(&self.seats.mail_id(&room_id, seq, &member)));
                         if msg.get("for_me").and_then(Value::as_bool) == Some(true) && !skip && !self.handle_room_msg(&room, &member, msg).await {
                             self.room_dup_queue(&room_id, &member, seq, &msgs);
                             done = false;
@@ -164,7 +169,7 @@ impl Core {
     pub(super) async fn hold_room_msg(&mut self, room: &Value, member: &str, msg: &Value, wake: rooms::Wake, delay_ms: u64) -> bool {
         let room_id = room.get("id").and_then(Value::as_str).unwrap_or("").to_string();
         let seq = json_u64(msg.get("seq"));
-        let id = rooms::room_uuid(&room_id, seq, member);
+        let id = self.seats.mail_id(&room_id, seq, member);
         if self.idx(&id).is_some() || self.held.contains(&room_id, seq, member) {
             return true;
         }
@@ -186,7 +191,7 @@ impl Core {
 
     pub(super) fn drop_held(&mut self, h: &Held, why: &str) {
         self.log.line(&format!("room={} #{} member={}: held entry dropped ({why})", h.room_id, h.seq, h.member));
-        self.dup_held.remove(&rooms::room_uuid(&h.room_id, h.seq, &h.member));
+        self.dup_held.remove(&self.seats.mail_id(&h.room_id, h.seq, &h.member));
         if let Err(e) = self.held.remove(&h.room_id, h.seq, &h.member) {
             self.log.line(&format!("rooms held save failed: {e}"));
         }
@@ -213,9 +218,8 @@ impl Core {
         }
     }
 
-    /// 轉交一則排隊中的群組訊息（超過額度保留期的放進 expired，由呼叫端發摘要）
     pub(super) async fn release_held_item(&mut self, h: &Held, now: u64, expired: &mut Vec<Held>) -> RelOutcome {
-        if self.idx(&rooms::room_uuid(&h.room_id, h.seq, &h.member)).is_some() {
+        if self.idx(&self.seats.mail_id(&h.room_id, h.seq, &h.member)).is_some() {
             self.drop_held(h, "already handed");
             return RelOutcome::Gone;
         }
@@ -281,7 +285,6 @@ impl Core {
         let target;
         let to;
         if window.is_empty() {
-            // 節點本身的成員沒有對應的視窗：只交給使用者在設定指定的視窗；沒有就留著（游標不前進），不丟給隨便一個 session
             let Some(w) = self.unaddressed_window() else {
                 let key = format!("room:{room_id}:{seq}:{member}");
                 if self.unrouted.insert(key) {
@@ -293,9 +296,9 @@ impl Core {
             to = self.partner_at(&w);
             target = w;
         } else {
-            to = self.partner_at(&window);
+            let called = self.partner_at(&window);
+            to = self.seat_window(&room_id, member).or_else(|| called.clone());
             if to.is_none() {
-                // 重開後夥伴視窗還沒接回來：游標不前進，下一次拉信再來（等太久才略過）
                 let offline = self.partners_seen(&window);
                 if self.awaiting_return(&offline) {
                     if self.unrouted.insert(format!("room-wait:{room_id}:{seq}:{member}")) {
@@ -304,14 +307,14 @@ impl Core {
                     return false;
                 }
                 self.log.line(&format!("room={room_id} #{seq} window {window} not forwardable: skipped{}", self.unreachable_note(&offline)));
-                if self.dup_held.remove(&rooms::room_uuid(&room_id, seq, member)).is_none() {
+                if self.dup_held.remove(&self.seats.mail_id(&room_id, seq, member)).is_none() {
                     return true;
                 }
                 closed_while_held = true;
             }
-            target = window.clone();
+            target = to.as_ref().filter(|at| called.as_ref() != Some(at)).map_or(window, |at| self.shown_of(at));
         }
-        let id = rooms::room_uuid(&room_id, seq, member);
+        let id = self.seats.mail_id(&room_id, seq, member);
         if self.idx(&id).is_some() {
             return true;
         }

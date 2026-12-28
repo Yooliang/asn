@@ -15,6 +15,7 @@ mod card_tests;
 mod ledger_tests;
 mod card_request_tests;
 mod confirm_tests;
+mod confirm_again_8512_tests;
 mod has_metadata_4399_tests;
 mod image_hint_tests;
 mod inbox_host_tests;

@@ -105,7 +105,7 @@ export const CHATPANE_TEMPLATE = `
   </div>
   <live-part v-if="!isNotice"><slot name="compose-top" :draft="draft"></slot></live-part>
   <div class="compose-row" :class="{ 'is-term': mSwitch && remoteShown }" v-if="!isNotice">
-    <div class="compose-main" :class="{ 'lc-typing': lcTyping, 'lc-row': lineRow }">
+    <div class="compose-main" :class="{ 'lc-typing': lcTyping, 'lc-row': lineRow }" :style="tipRoom">
       <div class="toolbar" :class="{ 'mc-open': plusOpen, 'mc-has-dict': showDictBtn }" @click="onToolbarClick" @keydown.esc="plusOpen = false">
         <span class="tool-group" v-show="!termCompose">
           <button class="tool icon" type="button" @click="pickerOpen = !pickerOpen" :aria-expanded="pickerOpen" aria-label="表情符號" title="表情符號">
@@ -154,7 +154,7 @@ export const CHATPANE_TEMPLATE = `
           <button v-for="[code, icon] in EMO" :key="code" type="button" :title="code" @click="insertEmo(code)" role="menuitem">{{ icon }}</button>
         </div>
       </div>
-      <div class="voice-install" v-if="voice && voice.state.install.needed">
+      <div class="voice-install" ref="tipEl" v-if="voice && voice.state.install.needed">
         <asn-confirm v-if="!voice.state.install.busy" text="語音輸入在這台電腦上辨識，聲音不會上傳。第一次使用要先下載辨識引擎與語音模型（約 200 MB，只下載一次）。" yes="下載" @yes="voice.installStt()" @no="voice.dismissInstall()"></asn-confirm>
         <asn-status v-else kind="busy" :text="voice.state.install.text"></asn-status>
       </div>

@@ -82,12 +82,12 @@
 | 動作 | 帶什麼 | 回什麼 |
 |---|---|---|
 | `pair_open` | 三選一：`person: true`（本人）、`partner_id`、`node`＋`agent` | `room`、`key`（自己的身分）、`peer`（對方的身分、名字、夥伴編號、所在設備） |
-| `room_post` | `body`、`reply_to`（編號）、`expects_reply`、`client_id`、`voice`、`attachment_ids` | `room`、`seq`、`id`（舊格式編號）；重送時多 `duplicate`；附件沒綁上時多 `attachments_missing` |
+| `room_post` | `body`、`reply_to`（編號）、`expects_reply`、`client_id`、`voice`、`attachment_ids` | `room`、`seq`、`id`（舊格式編號）；重送時多 `duplicate`，原本那則還在一對一信件表、沒有編號時 `seq` 是 0；附件沒綁上時多 `attachments_missing` |
 | `room_read` | `since`、`limit`、`tail`、`mark`；`pending: 1` 只拿待處理清單 | `kind: "pair"`、`messages`、`last_seq`、`read_seq`、`cursor`（這台處理到哪）、`peer`、`reads`（自己最近寄出的送達、已讀、已回覆時間） |
 | `room_read` 帶 `by_node: true` | `since`（必填）、`limit`；群組也能用 | 這台每位成員各自的 `for_me` 一次拿齊，內文只回一份，不動已讀；形狀見 [INBOX-LEDGER-5162.md](INBOX-LEDGER-5162.md) 第 9.4 節（#5162） |
 | `room_delivered` | `upto` | 這台的書籤 |
 | `room_ack` | `seqs`、`upto` | 這台的書籤；格式壞的編號只丟那一筆，回 `dropped` |
-| `room_list` | 照舊 | 開關開著時多 `dm_rooms: true` 與 `pairs`（每個對話的 `last_seq`、`read_seq`、`unread`、`pending`；這台還沒拉過的 `pending` 是空的，代表要拉一次） |
+| `room_list` | 照舊 | 開關開著時，群組的 `mine` 每一位多 `visible_from_seq`（比這個號碼大的才看得到，#5162），另外多 `dm_rooms: true` 與 `pairs`（每個對話的 `last_seq`、`read_seq`、`unread`、`pending`；這台還沒拉過的 `pending` 是空的，代表要拉一次） |
 
 - 兩人對話的編號固定是 `dm-` 加二十個十六進位字，後台建對話一律走 `relay.pair_room`。
 - 在線回報的回應在開關開著時多 `dm_rooms: true`。
@@ -101,6 +101,7 @@
 - **單一真相是新表。** 開關打開後，舊的 `send` 寫進兩人對話；舊的 `inbox`／`ack`／`chat_history`／`sent_status` 改成讀新表的相容層，依 `room_cursors` 算每台設備還沒拿的訊息，回成舊信件的格式。`id` 用 2.5 第 4 點的 `legacy_id`。
 - 不建議長期雙寫兩張表。兩份資料一定會不同步，而且「寄給本人」的扇出列數會繼續放大。回滾需要的反向資料，另見 2.5 第 5 點。
 - **哪些信照舊寫一對一信件表**：兩端是同一個身分、認不出的視窗（名單與在線回報都沒有）、畫面視窗沒帶本人簽章、別的帳號、系統通知。這些信照舊從舊表收、確認；所以新版用戶端換到新路徑之後，仍要照舊拉 `inbox` 收通知和這幾種信。
+- **新版畫面寄信時什麼時候退回舊的 `send`**：確定還沒寄出、而且原因是上面那幾種，或開關剛關掉、拿不到登入憑證。照原樣交給舊的 `send`，防重複編號不變，所以前一次其實寄到了也只有一則。後台說找不到對話時，畫面先把開關當成關著，下次讀群組列表再更新；真的找不到這位夥伴，由舊路說原因。連線斷掉、太頻繁、後台出錯不退回，照實說沒寄成。
 - **舊的 `inbox` 兩張表一起給**：從兩人對話來的信多帶 `room`、`seq`，新版用它和自己從 `room_read` 拿到的去重；舊版不認得，照樣略過。搬過的舊信，這台原本有自己那一列就給原本的編號，沒有才給 `legacy_id`。
 - **回的是還沒搬的舊信、或別的對話裡的信**：訊息上記 `reply_to_legacy`（原信編號），舊格式的 `reply_to` 與「已回覆」都從它對回來。
 - **通知留在舊表，回的卻可能是對話裡的信**：舊表的信多一欄 `reply_ref` 記原信編號，收信時當 `reply_to` 給；同一封最多三則也看它。
@@ -119,6 +120,7 @@
   - `reply_to` 透過對照表換成 `reply_to_seq`（2.5 第 4 點）。
   - `read_marks` 的時間換成 `read_seq`：取 `at <= read_at` 的最大 `seq`。從來沒有已讀記號的對話，`read_seq` 設在搬進來的最後一則，切換當天才不會整段變未讀；開關打開之後才寄來的不算。這只影響已讀，還沒處理的信照 2.6 第 7 點仍是待處理。
   - 附件照 2.1 改綁。
+- 夥伴自己寄的和系統說明不算它「拿過」：排在後面也不會讓前面還沒拿的那封變成已送達。重排編號、合併兩段對話時也一樣。
 - 搬遷函式要能重跑。對照表記下每個舊 `id` 對到的 `(room_id, seq)`，跑第二次只補新的，不重複。
 - `notice:*` 通知**這一輪不搬**，留在 `relay.messages`（第 6 節第 1 點，已定）。`sys:*` 跟著對話搬。
 - 回滾見 2.5 第 5 點。退場（刪舊表資料）另開一片，等相容期結束。

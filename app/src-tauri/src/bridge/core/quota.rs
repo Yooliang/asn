@@ -249,7 +249,7 @@ impl Core {
     pub(super) async fn quota_hold_room(&mut self, room: &Value, member: &str, msg: &Value) -> bool {
         let room_id = room.get("id").and_then(Value::as_str).unwrap_or("").to_string();
         let seq = json_u64(msg.get("seq"));
-        if self.idx(&rooms::room_uuid(&room_id, seq, member)).is_some() || self.held.contains(&room_id, seq, member) {
+        if self.idx(&self.seats.mail_id(&room_id, seq, member)).is_some() || self.held.contains(&room_id, seq, member) {
             return true;
         }
         if self.quota_held_rooms() >= QUOTA_ROOM_MAX {
@@ -398,7 +398,7 @@ impl Core {
             self.log.line(&format!("quota probe: sending oldest held room message room={} #{}", h.room_id, h.seq));
             let r = self.release_held_item(&h, now, &mut expired).await;
             if matches!(r, RelOutcome::Delivered) {
-                self.probe_id = Some(rooms::room_uuid(&h.room_id, h.seq, &h.member));
+                self.probe_id = Some(self.seats.mail_id(&h.room_id, h.seq, &h.member));
             }
             r
         } else {
@@ -439,10 +439,8 @@ impl Core {
         }
     }
 
-    /// Sent 比額度事件晚到、而那封是群組訊息（已排進 HeldStore）：其實已經轉交成功，從清單拿掉並開始等回覆，恢復後不再轉交一次
     pub(super) fn quota_sent_after_hold_room(&mut self, id: &str) {
-        let Some(h) = self.held.items().iter().find(|h| h.held_at > 0 && rooms::room_uuid(&h.room_id, h.seq, &h.member) == id).cloned() else { return };
-        // RoomRef.window 留後台成員字串裡的名字（之後對後台讀群組用）；收件視窗用名單上的名字
+        let Some(h) = self.held.items().iter().find(|h| h.held_at > 0 && self.seats.mail_id(&h.room_id, h.seq, &h.member) == id).cloned() else { return };
         let window = rooms::member_window(&h.member);
         let to = self.member_target(&format!("room:{}", h.seq), &h.member);
         let target = if to.is_empty() { self.unaddressed_window().unwrap_or_default() } else { to };

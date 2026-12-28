@@ -118,8 +118,9 @@ if (argv[0] === '--version') {
       case 'thread/turns/list': {
         const t = find(m.params.threadId); if (!t) return error(m.id, 'no rollout found')
         if (t.turnsError) return error(m.id, t.turnsError)
-        const data = [...t.turns].reverse().slice(0, m.params.limit ?? 20).map(({ completeAt, willFail, ...x }) => x)
-        return reply(m.id, { data, nextCursor: null })
+        const from = Number(m.params.cursor ?? 0), to = from + (m.params.limit ?? 20)
+        const data = [...t.turns].reverse().slice(from, to).map(({ completeAt, willFail, ...x }) => x)
+        return reply(m.id, { data, nextCursor: to < t.turns.length ? String(to) : null })
       }
       case 'thread/start': {
         const n = st.threads.length + 1
