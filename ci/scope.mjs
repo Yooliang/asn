@@ -181,6 +181,7 @@ export const SQL_UI_READS = [
   'app/ui/lib/mobile/mobile-launch.mjs',
   'app/ui/lib/mobile/mobile-setup.mjs',
   'app/ui/lib/notice/ask-box.mjs',
+  'app/ui/lib/notice/ask-sheets.mjs',
   'app/ui/lib/notice/banner-host.mjs',
   'app/ui/lib/notice/held.mjs',
   'app/ui/lib/notice/login-code-ask.mjs',

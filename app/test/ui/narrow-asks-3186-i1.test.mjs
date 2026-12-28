@@ -121,10 +121,7 @@ test('#3186 i-1 密碼抽屜：沒填不送、填了送出並退掉那一筆記�
     r.history.flush()
     await settle()
     assert.deepEqual(r.calls.replies, [['req-1', 'pw-123']])
-    assertNoEl(r.m, '.m-ops', '送出後抽屜收掉')
-    assert.equal(r.history.depth(), 0)
-    await r.asks.checkSecrets()
-    await settle()
+    assert.deepEqual([r.asks.sec.cur?.id, r.asks.nav.sheet, r.history.depth()], ['req-2', 'secret-ask', 1], '第一筆的抽屜退掉，第二筆接著升起')
     await r.press(SECRET_TEXT.deny)
     r.history.flush()
     await settle()
@@ -240,7 +237,7 @@ test('#3186 i-1 密碼輸入到一半就關掉：返回鍵、先不處理、逾�
   const closers = {
     返回鍵: async r => { r.history.back(); r.history.flush() },
     先不處理: async r => { await r.press(SECRET_TEXT.later); r.history.flush() },
-    逾時: async r => { for (let i = 0; i < 100 && r.asks.sec.cur; i++) await r.tick(); r.history.flush() },
+    逾時: async r => { for (let i = 0; i < 100 && r.asks.sec.cur; i++) { r.queues.secrets = [secretRow({ seconds_left: Math.max(0, 3 - i) })]; await r.tick() } r.history.flush() },
   }
   for (const [how, close] of Object.entries(closers)) {
     const r = rig({ secrets: [secretRow({ seconds_left: 3 })] })
