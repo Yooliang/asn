@@ -10,6 +10,7 @@ export function inviteCodeFromPage(path) {
 }
 
 export const appLink = code => INVITE_SCHEME + code
+export const webLink = code => `https://web.myasn.app/?invite=${encodeURIComponent(code)}`
 
 export const INVITE_HOST = 'myasn.app'
 export const ANDROID_PACKAGE = 'tw.yooliang.asn'

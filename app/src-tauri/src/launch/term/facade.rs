@@ -502,11 +502,7 @@ impl super::pi_term::PiTermHost for LiveTerms {
     }
 }
 
-/// 遠端（同一個人的其他設備）要開 agy／grok 終端的入口。只收 tool、name、cwd：
-/// 指令與參數來自本機啟動設定（TermService::start 內的 resolve_command），資料夾只認傳進來的設定的白名單。
-/// 不替資料夾補授權：遠端沒有人在本機按確認，白名單由呼叫端（bridge/launcher.rs）用遠端設定組好。
-/// name 只用來當分頁標題（改名失敗不影響已開好的終端）。回終端編號
-#[cfg(feature = "gui")]
+#[cfg(term_host)]
 pub fn start_remote(terms: &LiveTerms, tool: &str, name: &str, cwd: &str, config: &LaunchConfig) -> Result<String, String> {
     terms.ensure_config()?;
     let id = terms.start(tool, cwd, config)?;

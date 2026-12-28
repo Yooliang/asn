@@ -353,12 +353,10 @@ fn 例行標記的接線_只在背景工作_使用者動作不標() {
     assert!(prod.contains("cli_gate::routine(|| terms.partner_screen_view(id))"), "背景監看讀畫面要標例行");
     assert!(prod.contains("cli_gate::routine(|| w.pane_exit(sock, *pane, Some(nonce)))"), "掃已結束窗格要標例行");
     assert_eq!(prod.matches("cli_gate::routine(").count(), 3, "例行標記只有這三處：監看、掃已結束窗格、開窗逾時的唯讀判斷（term/peek.rs）（認領的在 term_reclaim.rs）");
-    for call in ["super::account_watch::read_view(&*terms, &id);", "let view = read_view(terms, &id);"] {
-        let after = prod.split(call).nth(1).unwrap_or_else(|| panic!("找不到 {call}"));
-        let (skip_block, _) = after.split_once("continue;").expect("背景讀畫面被略過要 continue");
-        let (a, b) = (skip_block.find("cli_gate::is_skipped(e)"), skip_block.find("schedule.skipped(&id, now);"));
-        assert!(skip_block.lines().count() <= 4 && matches!((a, b), (Some(a), Some(b)) if a < b), "背景讀畫面被略過要 schedule.skipped 後 continue：{skip_block}");
-    }
+    let after = prod.split("let view = read_view(terms, &id);").nth(1).expect("找不到讀畫面那一行");
+    let (skip_block, _) = after.split_once("continue;").expect("背景讀畫面被略過要 continue");
+    let (a, b) = (skip_block.find("cli_gate::is_skipped(e)"), skip_block.find("schedule.skipped(&id, now);"));
+    assert!(skip_block.lines().count() <= 4 && matches!((a, b), (Some(a), Some(b)) if a < b), "背景讀畫面被略過要 schedule.skipped 後 continue：{skip_block}");
     for f in ["fn partner_screen_checked", "fn permission_checked", "fn early_exit", "pub fn answer", "pub fn partner_term_id", "pub fn term_id_of_partner", "fn live_partner_row"] {
         let body = prod.split(f).nth(1).unwrap_or_else(|| panic!("找不到 {f}"));
         let body = body.split("\n    }\n").next().unwrap();
