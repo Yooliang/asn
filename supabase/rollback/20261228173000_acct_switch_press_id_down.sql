@@ -38,6 +38,12 @@ begin
     return jsonb_build_object('error', 'unknown_account');
   end if;
   perform public.asn_relay_acct_expire();
+  select id into v_id from relay.account_switches
+    where node = p_node and requested_by = p_actor and vendor = p_vendor and email = p_email and status in ('pending', 'taken')
+    order by created_at desc limit 1;
+  if v_id is not null then
+    return jsonb_build_object('id', v_id, 'bell_topic', v_topic);
+  end if;
   if exists (select 1 from relay.account_switches where node = p_node and status in ('pending', 'taken')) then
     return jsonb_build_object('error', 'busy');
   end if;

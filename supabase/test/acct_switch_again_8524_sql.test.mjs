@@ -5,7 +5,7 @@ import { SUPABASE_STUBS, migrationFiles, readMigration, runnable } from '../tool
 import { relayWorld, sha } from './_relay_entry.mjs'
 import { sendAcctSwitch } from '../../app/ui/lib/core/client-id.mjs'
 
-const MIG = '20261227620000_acct_switch_again.sql'
+const MIG = '20261228173000_acct_switch_press_id.sql'
 const DOWN = runnable(readMigration(`../rollback/${MIG.replace('.sql', '_down.sql')}`))
 const PGlite = await fastPGlite()
 const skip = PGlite ? false : '沒有安裝 @electric-sql/pglite'
@@ -99,11 +99,23 @@ test('#8524 同一個編號換了設備、帳號或換一支手機送：不接�
   assert.notEqual(theirs.id, id)
 })
 
-test('#8524 舊版沒帶編號照舊：第二次說還在處理中', { skip }, async () => {
+test('#8524 舊版沒帶編號照舊：還沒弄完時再按同一個帳號接回原本那一筆，換別的帳號說還在處理中', { skip }, async () => {
   const s = await boot()
-  assert.equal((await s.raw({ client_id: undefined }))[0], 200)
-  const [status, r] = await s.raw({ client_id: undefined })
+  const [, first] = await s.raw({ client_id: undefined })
+  assert.deepEqual(await s.raw({ client_id: undefined }), [200, first])
+  await s.pc('acct_switch_pending')
+  assert.deepEqual(await s.raw({ client_id: undefined }), [200, first])
+  const [status, r] = await s.raw({ client_id: undefined, email: B })
   assert.deepEqual([status, r.error], [409, 'busy'])
+})
+
+test('#8524 收到回應後又按同一個帳號，還沒弄完：編號是新的，也接回原本那一筆，不多問那台一次', { skip }, async () => {
+  const s = await boot()
+  const { id } = await s.press(A)
+  assert.equal((await s.press(A)).id, id)
+  assert.equal((await s.pc('acct_switch_pending')).requests.length, 1)
+  assert.equal((await s.press(A)).id, id)
+  assert.equal((await s.rows()).length, 1)
 })
 
 test('#8524 回復檔：函式回到前一版、新欄位拿掉，已有的紀錄都在，還能再套一次', { skip }, async () => {
