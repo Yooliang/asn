@@ -131,7 +131,7 @@ impl ScreenLoop {
         }
         let capped_before = self.schedule.capped_total();
         let due = self.schedule.due(now, &windows, free_bytes);
-        cli_gate::global().add_capped(self.schedule.capped_total().saturating_sub(capped_before));
+        super::cli_gate::global().add_capped(self.schedule.capped_total().saturating_sub(capped_before));
         for id in due {
             let Some(pace) = of(&windows, &id).copied() else { continue };
             let view = read_view(terms, &id);
