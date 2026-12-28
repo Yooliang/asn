@@ -253,6 +253,8 @@ fn pump(s: &Session, key: &SessionKey, port: &mut impl TPort) -> End {
             } else {
                 send_ok_at = now;
             }
+        } else {
+            send_ok_at = now;
         }
         port.sleep_ms(if s.scope == crate::view_handshake::Scope::Input { INPUT_FRAME_EVERY_MS } else { FRAME_EVERY_MS });
     }
@@ -359,3 +361,7 @@ impl NoTransport {
 #[path = "view_stream/tests.rs"]
 #[cfg(test)]
 mod tests;
+
+#[path = "view_stream/pause_tests.rs"]
+#[cfg(test)]
+mod pause_tests;
