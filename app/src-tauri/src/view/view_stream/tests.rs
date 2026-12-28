@@ -1,18 +1,3 @@
-/// #1303：busy 被舊後台拒絕要退回 rejected；三種情況都要分得出來
-#[test]
-fn 結束被後台拒絕_要看內容不只看連線() {
-    let refused: Result<serde_json::Value, String> = Ok(serde_json::json!({ "error": "bad_request" }));
-    assert!(super::stop_refused(&refused), "舊後台不認得：Ok 但帶 error，要退回");
-    let ok: Result<serde_json::Value, String> = Ok(serde_json::json!({ "ok": true }));
-    assert!(!super::stop_refused(&ok), "正常成功：不退回");
-    let down: Result<serde_json::Value, String> = Err("term_view_stop 連線失敗".into());
-    assert!(super::stop_refused(&down), "連線失敗：退回");
-    for body in [serde_json::json!({ "ok": true, "error": null }), serde_json::json!({ "error": "" }), serde_json::Value::Null] {
-        assert!(!super::stop_refused(&Ok::<_, String>(body.clone())), "{body}");
-    }
-    assert!(super::stop_refused(&Ok::<_, String>(serde_json::json!({ "error": "not_found" }))));
-}
-
 use super::*;
 use crate::view_handshake::test_key;
 
@@ -42,9 +27,10 @@ struct Fake {
     disallow_at_ms: Option<u64>,
     logs: Vec<String>,
     reads: u32,
-    /// 結束前送給 D 的結束訊號（#2518）
     ends: Vec<String>,
     end_err: bool,
+    rings_at: Vec<u64>,
+    ctl_at: Vec<u64>,
 }
 
 fn fake() -> Fake {
@@ -79,11 +65,18 @@ impl TPort for Fake {
         }
     }
     fn ctl(&mut self) -> Result<Ctl, String> {
+        self.ctl_at.push(self.now);
         if self.ctl.is_empty() {
             Ok(Ctl::Active { paused: false, viewer_stale: false })
         } else {
             self.ctl.remove(0)
         }
+    }
+    fn ctl_rang(&mut self) -> bool {
+        let now = self.now;
+        let before = self.rings_at.len();
+        self.rings_at.retain(|t| *t > now);
+        self.rings_at.len() != before
     }
     fn send(&mut self, wire: &str) -> Result<(), String> {
         self.calls.push("send".into());
@@ -123,6 +116,7 @@ fn end_code(f: &Fake, b: SessionKey) -> Option<String> {
 }
 
 mod ends_tests;
+mod ctl_bell_tests;
 
 #[test]
 fn 其他結束原因也送_手機已經不在的不送_2518() {

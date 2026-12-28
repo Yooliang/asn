@@ -27,7 +27,7 @@ test('看板照原本的位置與格式送，私有的東西不會混進去', as
   const c = cloudWorld({ prs: full() });
   assert.equal(await c.boot()(), 'done');
   const shown = c.db.data.get('console');
-  assert.deepEqual(Object.keys(shown).sort(), ['hour', 'main', 'now', 'pack', 'progress', 'progressAt', 'prs', 'quota', 'release', 'releaseAt', 'updatedAt']);
+  assert.deepEqual(Object.keys(shown).sort(), ['hour', 'main', 'now', 'older', 'pack', 'progress', 'progressAt', 'prs', 'quota', 'release', 'releaseAt', 'updatedAt']);
   assert.deepEqual(shown.updatedAt, { '.sv': 'timestamp' });
   assert.ok([...c.db.data.keys()].every((k) => k === 'console' || k.startsWith('collector/')));
 });
