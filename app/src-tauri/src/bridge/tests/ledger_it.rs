@@ -8,6 +8,12 @@ mod mainline;
 
 pub(super) use fake::DmFake;
 
+pub(super) fn answered(s: &mut FState, action: &str, body: &Value) -> Option<(u16, Value)> {
+    let groups = s.rooms.clone();
+    s.room_lists += usize::from(action == "room_list" && s.dm.on);
+    s.dm.answer(action, body, &groups)
+}
+
 const ROOM: &str = "dm-00000000000000000001";
 const HER: &str = "n:T/T-乙";
 const HIM: &str = "n:T/T-甲";

@@ -84,8 +84,7 @@ struct FState {
     send_delay_ms: u64,
     sys_alerts: Vec<Value>,
     sys_alert_script: std::collections::VecDeque<(u16, String)>,
-    sys_alert_stall_from: usize, room_lists: usize, op_pending: Option<usize>, room_list_down: bool,
-    dm: ledger_it::DmFake,
+    sys_alert_stall_from: usize, room_lists: usize, op_pending: Option<usize>, room_list_down: bool, dm: ledger_it::DmFake,
 }
 
 fn pct_decode(s: &str) -> String {
@@ -199,11 +198,7 @@ fn route(st: &Arc<Mutex<FState>>, head: &str, body: Value) -> (u16, Value, Strin
     if action == "send" {
         s.send_attempts.push(body.clone());
     }
-    let groups = s.rooms.clone();
-    s.room_lists += usize::from(action == "room_list" && s.dm.on);
-    if let Some((code, out)) = s.dm.answer(&action, &body, &groups) {
-        return (code, out, action);
-    }
+    if let Some((code, out)) = ledger_it::answered(&mut s, &action, &body) { return (code, out, action); }
     let (code, out) = match action.as_str() {
         "send" if s.send_fail_n > 0 => {
             s.send_fail_n -= 1;
@@ -273,8 +268,7 @@ fn route(st: &Arc<Mutex<FState>>, head: &str, body: Value) -> (u16, Value, Strin
                 if s.inbox_page > 0 {
                     msgs.truncate(s.inbox_page);
                 }
-                msgs.extend(s.dm.mails());
-                (200, json!({"messages": msgs}))
+                msgs.extend(s.dm.mails()); (200, json!({"messages": msgs}))
             }
         }
         // 和真的後台同樣的規則：超過 100 筆或不是 UUID，整批 400
@@ -2810,8 +2804,7 @@ async fn 夥伴_id_後台回_dropped_記一行_同一份不重複_沒丟就不�
 }
 
 mod ledger_it; mod ack_it; mod view_flags_2863;
-mod drain_it; mod status_nudge_it;
-mod outbox_it;
+mod drain_it; mod status_nudge_it; mod outbox_it;
 mod sys_alert_it;
 mod reply_fail_it; mod room_net_it; mod odd_names_it;
 mod aegis_it;
