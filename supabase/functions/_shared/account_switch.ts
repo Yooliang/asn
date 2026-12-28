@@ -9,6 +9,7 @@ type Json = any;
 import { recordAcct, recordBlocked } from "./auth_observe.ts";
 import type { SigState } from "./owner_sign.ts";
 import { contextPct as pctOrNull } from "./roster.ts";
+import { clientIdArg } from "./send_client_id.ts";
 import { rpcCall } from "./rpc_call.ts";
 import type { LinkRef } from "./link_push.ts";
 import { reasonCounts } from "./read_sync.ts";
@@ -336,7 +337,8 @@ export async function handleAcctAction(deps: AcctDeps, me: { id: string }, actio
   if (action === "acct_switch") {
     const req = parseSwitch(params);
     if ("error" in req) return fail(req.error);
-    const r = await call(deps, "asn_relay_acct_switch", { p_actor: me.id, p_node: req.node, p_vendor: req.vendor, p_email: req.email, ...signedArg });
+    const args = { p_actor: me.id, p_node: req.node, p_vendor: req.vendor, p_email: req.email, ...signedArg };
+    const r = await call(deps, "asn_relay_acct_switch", { ...args, ...clientIdArg(params.client_id) }, args);
     if (isReply(r)) return r;
     await deps.ring(r.data.bell_topic, {}, { cmd: "acct_switch" });
     await recordAcct(deps.rpc, { action, node: me.id, user: signedUser, state: sigState });

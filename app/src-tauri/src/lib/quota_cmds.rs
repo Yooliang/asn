@@ -82,12 +82,12 @@ pub(super) async fn acct_remote_list(app: State<'_, App>, auth: State<'_, auth::
 #[cfg(feature = "gui")]
 #[cfg(desktop)]
 #[tauri::command]
-pub(super) async fn acct_remote_request(app: State<'_, App>, auth: State<'_, auth::AuthState>, node: String, email: String, vendor: Option<String>) -> Result<Value, String> {
+pub(super) async fn acct_remote_request(app: State<'_, App>, auth: State<'_, auth::AuthState>, node: String, email: String, vendor: Option<String>, client_id: Option<String>) -> Result<Value, String> {
     let token = account::signing_token_checked(&auth).await;
     if let Err(f) = &token {
         auth_notice::report_fail(*f);
     }
-    acct_remote::remote_request(relay_of(&app)?.as_ref(), &node, &email, vendor.as_deref().unwrap_or("claude"), token).await
+    acct_remote::remote_request(relay_of(&app)?.as_ref(), &node, &email, vendor.as_deref().unwrap_or("claude"), client_id.as_deref(), token).await
 }
 
 #[cfg(feature = "gui")]

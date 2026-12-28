@@ -139,7 +139,8 @@ test('#2110 電腦：遠端切換成功 → 該列切換中 → 重讀（帳號�
   const p = ui.switchRow({ vendor: 'claude', email: MAIL, node: 'W', label: '工作機', self: false, synced: () => { seen.push(ui.state.rowSwitch[key].phase); return applied } })
   await p
   assert.deepEqual(names(calls).slice(0, 2), ['acct_remote_request', 'acct_remote_status'], '沿用既有的遠端切換指令')
-  assert.deepEqual(calls[0][1], { node: 'W', email: MAIL, vendor: 'claude' })
+  const { clientId, ...asked } = calls[0][1]
+  assert.deepEqual([asked, typeof clientId], [{ node: 'W', email: MAIL, vendor: 'claude' }, 'string'])
   assert.ok(names(calls).includes('acct_remote_list') && names(calls).includes('acct_roster'), '成功後立刻重讀那台的回報與帳號列表')
   assert.deepEqual(seen, ['busy'], '重讀期間那一列還是切換中')
   assert.equal(ui.state.rowSwitch[key].text, '已切換，工作機 現在用這個帳號。')
