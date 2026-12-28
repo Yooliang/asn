@@ -114,8 +114,8 @@ export const devPrefs = reactive(deviceFieldsFromSaved(savedMe))
 export const chatPins = ref(normalizePins(savedMe.chatPins))
 export const chatPinsOwner = ref(trimmed(savedMe.chatPinsOwner))
 export const isChatPinned = id => chatIsPinned(chatPins.value, id)
-export function togglePinChat(id) {
-  const r = togglePin(chatPins.value, id)
+export function togglePinChat(id, gone = null) {
+  const r = togglePin(chatPins.value, id, Date.now(), gone)
   if (r.ok) chatPins.value = r.state
   else notify('page_failed', { text: r.text })
 }
