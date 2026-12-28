@@ -1,5 +1,6 @@
 import { isAwayTempRow, pendingAskRow, waitsYou } from './ask-box.mjs'
 import { normalizeList, resultOf } from './perm-ask.mjs'
+import { sinceMs } from '../core/paced-query.mjs'
 
 export const REMOTE_WAIT_MS = 60_000
 export const REDRAW_MS = 4_000
@@ -31,7 +32,7 @@ export function createDeskAskApi({ friend, selfNode, local, remote, now = Date.n
   async function ownRows(f) {
     const offer = await local.offer(f.partnerId)
     const t = now()
-    if (!offer) return shown?.row.partner_id === f.partnerId && t - shown.seenAt < REDRAW_MS ? [shown.row] : []
+    if (!offer) return shown?.row.partner_id === f.partnerId && sinceMs(shown.seenAt, t) < REDRAW_MS ? [shown.row] : []
     const row = localRow(offer, f, t + LOCAL_TTL_MS)
     if (sent?.id === row.id && t < sent.until) return []
     ownIds.set(row.id, f.partnerId)

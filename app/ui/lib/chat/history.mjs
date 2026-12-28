@@ -98,12 +98,18 @@ export function mergeMine(log, entry) {
 const CATCH_UP_ROWS = 200
 const CATCH_UP_PAGES = 10
 
-function rowSpan(rows) {
-  const times = (Array.isArray(rows) ? rows : []).map(cleanRow).filter(Boolean).map(r => r.t)
+function rowTimes(rows) {
+  const times = rows.map(r => r.t).filter(Number.isFinite)
   return times.length ? { oldest: Math.min(...times), newest: Math.max(...times) } : { oldest: null, newest: null }
 }
 
-export const lastTalkAt = log => (log ?? []).filter(m => m?.k === 'me' || m?.k === 'them').at(-1)?.t
+function rowSpan(rows) {
+  return rowTimes((Array.isArray(rows) ? rows : []).map(cleanRow).filter(Boolean))
+}
+
+const talks = log => (log ?? []).filter(m => m?.k === 'me' || m?.k === 'them')
+export const lastTalkAt = log => talks(log).at(-1)?.t
+export const firstTalkAt = log => rowTimes(talks(log)).oldest
 
 export async function historySince(ask, seen, onFail) {
   let rows = (await ask())?.messages ?? []
@@ -114,13 +120,13 @@ export async function historySince(ask, seen, onFail) {
     let more
     try { more = (await ask(olderBeforeIso(oldest), CATCH_UP_ROWS))?.messages } catch (e) {
       onFail(e)
-      return { rows, to: null }
+      return { rows, to: null, from: oldest }
     }
     const got = rowSpan(more).oldest
     if (got === null || got >= oldest) break
     rows = [...more, ...rows]
   }
-  return { rows, to }
+  return { rows, to, from: rowSpan(rows).oldest }
 }
 
 export const OLDER_PAGE = 50

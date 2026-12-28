@@ -90,7 +90,7 @@ export const phoneVoice = createPhoneVoice({ prefs: phonePrefs, save: savePhoneP
 export const readAloud = speakerFor({ shellVoice: caps.shellVoice, phoneRead: phoneShell?.read, desktop: voice, voice: () => phoneVoice.cfg().tts_voice, reactive, log: m => console.info('[ASN]', m) })
 if (caps.shellVoice) hushWhenAway(window, () => readAloud?.stop(), phoneVoice.stopPreview)
 export const phoneDict = caps.shellVoice ? createPhoneDictApi({ shell: phoneShell, reactive, log: m => console.info('[ASN]', m), lang: () => phoneVoice.cfg().stt_lang }) : null
-export const phoneCall = caps.shellVoice ? createPhoneCallApi({ shell: phoneShell, send: (id, text, opts) => core.send(id, text, opts), reactive, log: m => console.info('[ASN]', m), holdBack: narrowHangUpOnBack.hold, lang: () => phoneVoice.cfg().stt_lang }) : null
+export const phoneCall = caps.shellVoice ? createPhoneCallApi({ shell: phoneShell, send: unsent.send, reactive, log: m => console.info('[ASN]', m), holdBack: narrowHangUpOnBack.hold, lang: () => phoneVoice.cfg().stt_lang }) : null
 export const callTick = ref(0)
 export const mergedCalls = reactive({})
 export const setPaneCall = (id, on) => { if (on) mergedCalls[id] = true; else delete mergedCalls[id]; callTick.value++ }
@@ -131,7 +131,7 @@ async function openRoomChat(id) {
     await windowApi.openChat(id, `${plain(f.nick)} - 對話`)
     sync(); pushLog(id)
   }
-  await hub.open(rid, { mark: true })
+  await hub.open(rid, { mark: () => ui.mode !== 'merged' || (ui.active === id && narrowColumn() !== 'list') })
   pushLog(id); sync()
 }
 export async function openGroupMenu(chatId, what) {
@@ -147,7 +147,9 @@ export async function openGroupMenu(chatId, what) {
   if (f) groupFlow.openInvite({ type: 'friend', friend: f })
 }
 export async function decideCard(chatId, cardId, approve) {
-  await hub.decide(roomIdOf(chatId), cardId, approve)
+  const done = hub.decide(roomIdOf(chatId), cardId, approve)
+  pushLog(chatId)
+  await done
   pushLog(chatId)
 }
 export async function submitCard(chatId, reqId, submit) {
