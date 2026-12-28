@@ -152,8 +152,9 @@ def open_book(home, post, listed, cursors, done_ids, unread_only=True):
         book.failed = book.pull(listed, cursors, done_ids)
         return book
     except (OSError, ValueError, KeyError, TypeError) as exc:
-        files.note(f"這一輪照舊收信：{type(exc).__name__}: {exc}")
-        return None
+        files.note(f"這一輪沒有做完，還沒收的照舊收信："
+                   f"{type(exc).__name__}: {exc}")
+        return book if book.rooms else None
 
 
 def seat_cursor(seat):

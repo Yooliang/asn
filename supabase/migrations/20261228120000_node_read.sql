@@ -62,6 +62,9 @@ begin
   for s in select * from relay.node_seats(p_node, p_room, v_user) k order by k.id collate "C" loop
     if v_kind = 'pair' then
       v_got := public.asn_relay_pair_read(p_node, s.agent, case when s.person then v_user end, p_room, p_since, v_limit, false, false, false);
+      if not v_got ? 'error' and v_got->>'key' is distinct from s.id then
+        v_got := jsonb_build_object('error', 'not_member');
+      end if;
     else
       v_got := public.asn_relay_group_read(p_node, s.agent, p_room, p_since, v_limit, false, false, false, case when s.person then v_user end);
     end if;
@@ -71,7 +74,7 @@ begin
     end if;
     v_views := v_views || (jsonb_strip_nulls(jsonb_build_object('id', s.id, 'agent', s.agent, 'key', v_got->'key', 'visible_from_seq', s.visible_from_seq,
         'read_seq', (select m.read_seq from relay.room_members m where m.room_id = p_room and (m.identity = v_got->>'key' or m.member = v_got->>'key')),
-        'cursor', v_got->'cursor', 'room_perm', v_got->'room_perm'))
+        'cursor', v_got->'cursor'))
       || jsonb_build_object('messages', (select coalesce(jsonb_agg(case when v_kind = 'pair' and x.v->'for_me' = 'true'::jsonb
                then x.v || jsonb_build_object('letter', relay.pair_letter(m, s.id, p_node, s.agent) - array['id', 'to_node', 'body', 'created_at', 'expects_reply', 'fanout_id', 'voice', 'room', 'seq'])
                else x.v end order by x.i), '[]'::jsonb)

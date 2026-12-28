@@ -99,7 +99,6 @@ export const PI_MODEL_REMOTE_NOTE = '查不到這台的模型清單（要在這�
 export const PI_MODEL_HINT = '請輸入模型，例如 claude-sonnet-5 或 anthropic/claude-sonnet-5（只能用英數與 . _ : / @ + -，合起來最多 99 字）'
 export const ACP_NEWCONV_LABEL = '開新對話'
 export const STALE_TEXT = 'ASN 版本可能太舊，或沒有在跑'
-export const POLL_FAIL_TEXT = '暫時查不到進度'
 export const LOST_TEXT = '沒有查到結果，請查看名單確認'
 
 const NON_AI_KINDS = new Set(['owner', 'person', 'human', 'phone', 'mobile', 'android', 'room', 'group'])
@@ -349,16 +348,17 @@ const CODE_TEXT = {
   bad_request: BAD_REQUEST_TEXT,
   internal: 'ASN 暫時有問題，稍後再試',
 }
-// Rust／後台的錯誤字串（例如「partner_op HTTP 409 busy」）→ 給人看的中文
-export function opErrorText(msg) {
+const BUSY_WAIT_TEXT = CODE_TEXT.busy.split('；')[0]
+export function opErrorText(msg, { handing = false } = {}) {
   const m = msgOf(msg)
   if (isUnknownPartner(m)) return UNKNOWN_PARTNER_PLAIN
   if (isSignedOut(msg)) return REASON.needLogin
   if (isOffline(m)) return OFFLINE_TEXT
   const code = /HTTP (\d+) ?(\w*)/.exec(m)
+  if (code?.[2] === 'busy' && handing) return BUSY_WAIT_TEXT
   if (code && CODE_TEXT[code[2]]) return CODE_TEXT[code[2]]
-  if (code && code[1] === '404') return REASON.unsupported   // 舊後台沒有這個動作
-  if (!/HTTP/.test(m) && hasCjk(m) && m.length <= 80) return m   // Rust 端自己擋下的（已經是中文）
+  if (code && code[1] === '404') return REASON.unsupported
+  if (!/HTTP/.test(m) && hasCjk(m) && m.length <= 80) return m
   return '送出失敗，請稍後再試'
 }
 

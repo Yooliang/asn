@@ -22,6 +22,7 @@ export const AsnTermReqSheet = {
       <asn-note v-if="flow.tq.cur.kind === 'send'">{{ flow.tq.cur.enter ? T.enterYes : T.enterNo }}</asn-note>
       <asn-note>{{ T.note }}　{{ flow.tqCountdown }}</asn-note>
       <asn-status kind="fail" v-if="flow.tq.error" :text="flow.tq.error"></asn-status>
+      <asn-status kind="ok" v-if="flow.tq.sent" :text="flow.tq.sent"></asn-status>
       <asn-button level="primary" class="m-term-ok" :disabled="flow.tq.busy || (flow.tq.cur.kind === 'answer' && flow.tq.choice === null)" @click="flow.decideTermReq('approve')">{{ T.ok }}</asn-button>
       <asn-button state="danger" class="m-term-deny" :disabled="flow.tq.busy" @click="flow.decideTermReq('deny')">{{ T.deny }}</asn-button>
       <asn-button class="m-term-later" :disabled="flow.tq.busy" @click="flow.laterTermReq()">{{ T.later }}</asn-button>

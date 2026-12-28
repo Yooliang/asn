@@ -343,7 +343,7 @@ export async function handleAcctAction(deps: AcctDeps, me: { id: string }, actio
     return { status: 200, body: { id: r.data.id } };
   }
   if (action === "acct_switch_pending") {
-    const r = await call(deps, "asn_relay_acct_switch_pending", { p_node: me.id });
+    const r = await call(deps, "asn_relay_acct_switch_pending", { p_node: me.id, ...(params?.again === true ? { p_again: true } : {}) });
     return isReply(r) ? r : { status: 200, body: { requests: r.data?.requests ?? [] } };
   }
   if (action === "acct_switch_result") {

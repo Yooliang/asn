@@ -45,7 +45,7 @@ export async function world({ on = true } = {}) {
     from_node: m.from, from_name: `${m.from}-主線`, from_kind: 'ai', for_me: m.to.includes(s.win ?? ''), ...m.more,
     ...(r.kind === 'pair' ? {
       legacy_id: m.legacy, expects_reply: m.reply, pending: !settled(s.cursor, m.seq),
-      ...(m.to.includes(s.win) ? { letter: { kind: null, trust: 'member', reply_to: null, to_agent: s.win, from_node: m.from, from_agent: `${m.from}-主線`, from_owner: true, sender_device: null, sender_engine: null } } : {}),
+      ...(m.to.includes(s.win) ? { letter: { kind: null, trust: 'member', reply_to: null, to_agent: s.win, from_node: m.from, from_agent: `${m.from}-主線`, from_owner: true, sender_device: null, sender_engine: null, ...m.more.letter } } : {}),
     } : { wake: { rank: 1, total: 1, before: [] } }),
   })
   const pairMails = () => [...w.rooms.values()].filter(r => r.kind === 'pair').flatMap(r => r.seats.flatMap(s => r.messages.filter(m => m.to.includes(s.win) && !settled(s.cursor, m.seq))

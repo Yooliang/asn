@@ -1,7 +1,7 @@
 import { fileURLToPath } from 'node:url';
 import { boardOf, decide, describe, isFull, isOwnBranch, labeledOf, mails, memberOf, mergeMessage, newPack, numbersOf, OWN_PREFIX, packBody, packTitle, parseMode, readyAfter, refs, SIZE, toMember, toView, toWatch, withDefaults } from './pack-lib.mjs';
 import { CAN_ALL } from './pack-rules.mjs';
-import { OWNER, packQuery, REPO as FULL_NAME, REPO_NAME } from './queries.mjs';
+import { olderCommentsQuery, OWNER, packQuery, REPO as FULL_NAME, REPO_NAME } from './queries.mjs';
 import { FREE_TURN } from './turn.mjs';
 
 const REPO = `repos/${FULL_NAME}`;
@@ -17,9 +17,32 @@ const isDenied = ({ status, message }) => status === 403 && /workflow|not access
 
 const WRITES = new Set(['open', 'resume', 'gone', 'merge', 'void']);
 
+const MAX_COMMENT_PAGES = 30;
+const unread = (pr) => pr.comments.totalCount > pr.comments.nodes.length && pr.comments.pageInfo?.hasPreviousPage && pr.comments.pageInfo.startCursor;
+
+async function readAllComments(github, prs) {
+  let current = prs;
+  for (let page = 0; page < MAX_COMMENT_PAGES; page += 1) {
+    const missing = current.filter(unread);
+    if (!missing.length) return current;
+    const { repository } = await github.graphql(olderCommentsQuery(missing.map((pr) => ({ number: pr.number, before: pr.comments.pageInfo.startCursor }))));
+    let grew = false;
+    current = current.map((pr) => {
+      const older = repository[`p${pr.number}`]?.comments;
+      if (!unread(pr) || !older) return pr;
+      const known = new Set(pr.comments.nodes.map((c) => c.id));
+      const fresh = older.nodes.filter((c) => !known.has(c.id));
+      grew ||= fresh.length > 0;
+      return { ...pr, comments: { totalCount: older.totalCount, nodes: [...fresh, ...pr.comments.nodes], pageInfo: older.pageInfo } };
+    });
+    if (!grew) return current;
+  }
+  return current;
+}
+
 async function readDetails(github, numbers) {
   const view = toView((await github.graphql(packQuery(numbers))).repository);
-  return { ...view, prs: await github.vouch(view.prs) };
+  return { ...view, prs: await github.vouch(await readAllComments(github, view.prs)) };
 }
 export const readView = (github, overview, state, turn = 0) => readDetails(github, toWatch(overview, state, turn));
 

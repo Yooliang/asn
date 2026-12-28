@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import crypto from 'node:crypto'
-import { appendDurable, cfg, ensureDir, externalBlock, idArg, ownerOf as owner, readJsonl, safeText } from './lib.mjs'
+import { appendDurable, cfg, ensureDir, externalBlock, headText, idArg, ownerOf as owner, readJsonl, safeText } from './lib.mjs'
 
 const CLAIM_TTL_MS = 10 * 60 * 1000
 const dir = path.join(cfg.home, 'processing')
@@ -78,7 +78,7 @@ if (argv[0] === '--claim') {
   const at = argv.indexOf('--id'), one = at >= 0 ? pick(argv[at + 1] ?? '') : null
   const seen = new Set()
   const list = mails.filter(m => m?.id && !seen.has(m.id) && seen.add(m.id)).filter(m => all || !done.has(m.id)).filter(m => !agent || owner(m) === agent)
-  const toLine = m => !m.to_agent ? '（未指定）' : cfg.names.includes(m.to_agent) ? m.to_agent : `${owner(m)}（信上寫 ${m.to_agent}）`
+  const toLine = m => !m.to_agent ? '（未指定）' : cfg.names.includes(m.to_agent) ? m.to_agent : `${headText(owner(m))}（信上寫 ${headText(m.to_agent)}）`
   if (one) list.splice(0, list.length, ...mails.filter(m => one.length === 1 && m.id === one[0]).slice(0, 1))
   const tag = m => { if (done.has(m.id)) return '[已處理] '; if (bookOnly(m.id)) return inBook.get(m.id).phase === 'held' ? '[處理中] ' : ''; const a = claimedAge(m.id); return a !== null && a <= CLAIM_TTL_MS ? '[處理中] ' : '' }
   const brief = book && !one && list.length > local.FULL_LIST
@@ -86,7 +86,7 @@ if (argv[0] === '--claim') {
   if (brief && json) for (const m of list) console.log(JSON.stringify({ ...shorten(m), done: done.has(m.id), processing: tag(m) === '[處理中] ' }))
   else if (brief) {
     console.log(`共 ${list.length} 封，一次太多，只列清單；看全文：node inbox.mjs --id <編號>`)
-    for (const m of list) console.log(`${tag(m)}編號=${idArg(m.id)} 收件=${safeText(toLine(m))} 來源=${[m.from_node, m.from_agent].map(x => safeText(x, 40)).join('/')} 時間=${m.created_at ?? ''} 要回信=${m.expects_reply === true ? '是' : m.expects_reply === false ? '否' : '未知'} 開頭=${safeText(m.body, 30)}`)
+    for (const m of list) console.log(`${tag(m)}編號=${idArg(m.id)} 收件=${safeText(toLine(m))} 時間=${m.created_at ?? ''} 要回信=${m.expects_reply === true ? '是' : m.expects_reply === false ? '否' : '未知'} 開頭=${safeText(m.body, 30)} 來源=${[m.from_node, m.from_agent].filter(Boolean).map(headText).join('/')}`)
   } else if (json) for (const m of list) console.log(JSON.stringify({ ...m, done: done.has(m.id), processing: tag(m) === '[處理中] ' }))
   else if (!list.length) console.log(all ? '（信箱是空的）' : '（沒有未處理的信）')
   else for (const m of list) console.log(`${tag(m)}收件=${toLine(m)} 時間=${m.created_at ?? ''}${m.reply_to ? ` 回覆的信=${m.reply_to}` : ''}${m.room ? ` 編號=${idArg(m.id)}` : ''}\n${externalBlock(m)}\n`)

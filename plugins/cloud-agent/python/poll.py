@@ -32,7 +32,7 @@ ENGINE = os.environ.get("ASN_CLOUD_ENGINE") or os.environ.get("ASN_CLOUD_VENDOR"
 MODEL = os.environ.get("ASN_CLOUD_MODEL") or ""
 DETAIL = os.environ.get("ASN_CLOUD_DETAIL") or ""
 NODE = os.environ.get("ASN_RELAY_ID") or ""
-ASN_VERSION = "0.4.23"
+ASN_VERSION = "0.4.24"
 LEGACY_RELAY_HOST = "etccgmkrosbzpltudlgt.supabase.co"
 LEGACY_RELAY_URL = f"https://{LEGACY_RELAY_HOST}/functions/v1/relay"
 NEW_RELAY_URL = "https://relay.myasn.app"
@@ -115,15 +115,22 @@ def write_json(path, value):
     ensure_home()
     tmp = f"{path}.{os.getpid()}.tmp"
     fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, "w", encoding="utf-8") as f:
-        if hasattr(os, "fchmod"):
-            try:
-                os.fchmod(f.fileno(), 0o600)
-            except OSError:
-                pass
-        json.dump(value, f, ensure_ascii=False)
-        f.flush()
-        os.fsync(f.fileno())
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            if hasattr(os, "fchmod"):
+                try:
+                    os.fchmod(f.fileno(), 0o600)
+                except OSError:
+                    pass
+            json.dump(value, f, ensure_ascii=False)
+            f.flush()
+            os.fsync(f.fileno())
+    except OSError:
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
+        raise
     os.replace(tmp, path)
 
 
@@ -136,15 +143,20 @@ def append_durable(path, record):
                 os.fchmod(fd, 0o600)
             except OSError:
                 pass
+        size = os.fstat(fd).st_size
         prefix = ""
-        if os.fstat(fd).st_size > 0:
+        if size > 0:
             os.lseek(fd, -1, os.SEEK_END)
             if os.read(fd, 1) != b"\n":
                 prefix = "\n"
         data = memoryview((prefix + json.dumps(record, ensure_ascii=False) + "\n").encode())
-        while data:
-            data = data[os.write(fd, data):]
-        os.fsync(fd)
+        try:
+            while data:
+                data = data[os.write(fd, data):]
+            os.fsync(fd)
+        except OSError:
+            os.ftruncate(fd, size)
+            raise
     finally:
         os.close(fd)
 
@@ -235,6 +247,20 @@ def roster():
     return api("roster", "POST", {"agents": [agent], "platform": "linux"})
 
 
+HIDDEN_IN_NAMES = re.compile("(\U0001f3f4[\U000e0020-\U000e007e]{1,6}\U000e007f)|[\u00ad\u061c\u180e\u200b\u200e\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff\ufff9-\ufffb\U000e0000-\U000e007f]")
+
+
+def name_text(value):
+    if not isinstance(value, str):
+        return None
+    shown = re.sub(r"[\x00-\x1f\x7f-\x9f\u2028\u2029]", " ", HIDDEN_IN_NAMES.sub(lambda m: m[1] or "", value))
+    return " ".join(shown.split())[:200]
+
+
+def clean_names(mail):
+    return {k: name_text(v) if k in ("from_node", "from_agent") else v for k, v in mail.items()}
+
+
 def ledger_module():
     import ledger_mail
     return ledger_mail
@@ -248,7 +274,7 @@ def ledger_used():
     return os.path.isdir(os.path.join(HOME, "ledger", "rooms"))
 
 
-def pull_ledger(listed, new):
+def pull_ledger(listed, seen, new):
     if listed.get("dm_rooms") is not True and not ledger_used():
         return None
     cursors = read_json(ROOMS, {})
@@ -262,10 +288,10 @@ def pull_ledger(listed, new):
     except ImportError as exc:
         print(f"本機帳本打不開，照舊收信：{exc}", file=sys.stderr)
         return None
+    if book:
+        new.extend(m for m in book.new_mails() if m["id"] not in seen)
     if cursors != before:
         write_json(ROOMS, cursors)
-    if book:
-        new.extend(book.new_mails())
     return book
 
 
@@ -323,7 +349,7 @@ def pull_rooms(seen, new, book=None, out=None):
         status, out = api("room_list")
         if status != 200:
             return None
-        book = pull_ledger(out, new)
+        book = pull_ledger(out, seen, new)
     cursors = read_json(ROOMS, {})
     handled = handled_here()
     dirty = False
@@ -437,19 +463,24 @@ def poll():
         registered = register_partner()
         roster()
         asn_presence(who.get("latest_version"))
-        seen, new = seen_ids(), []
-        listed = book = None
-        if ledger_used():
-            status, listed = api("room_list")
-            listed = listed if status == 200 else None
-            book = pull_ledger(listed, new) if listed else None
-        status, error = pull_mail(seen, new, book)
-        if status == 200:
-            book = pull_rooms(seen, new, book, listed)
-        if status == 200 and book and book.failed:
-            status, error = book.failed.status, "room_read failed"
+        new = []
+        try:
+            seen = seen_ids()
+            listed = book = None
+            if ledger_used():
+                status, listed = api("room_list")
+                listed = listed if status == 200 else None
+                book = pull_ledger(listed, seen, new) if listed else None
+            status, error = pull_mail(seen, new, book)
+            if status == 200:
+                book = pull_rooms(seen, new, book, listed)
+            if status == 200 and book and book.failed:
+                status, error = book.failed.status, "room_read failed"
+        except OSError as e:
+            status, error = 0, f"inbox write failed: {e.strerror or type(e).__name__}"
+        new = list({m["id"]: m for m in new}.values())
         print(json.dumps({"status": status, **({"error": error} if error else {}), "registered": registered, "new_count": len(new),
-                          "new": [{k: m.get(k) for k in ("id", "trust", "from_node", "from_agent", "expects_reply")} for m in new]},
+                          "new": [clean_names({k: m.get(k) for k in ("id", "trust", "from_node", "from_agent", "expects_reply")}) for m in new]},
                          ensure_ascii=False))
         return 0 if status == 200 else 4
     finally:

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { describe, decide } from '../collector/pack-lib.mjs';
+import { whyNot } from '../collector/pack-rules.mjs';
 import { readView } from '../collector/pack.mjs';
 import { full, M0, mainCommit, overview, pass, pr, say, sha, TEN, world } from '../test-helpers/pack-world.mjs';
 
@@ -109,4 +110,35 @@ test('讀細節時一定先認人再判', async () => {
   const view = await readView(github, overview([node]), null);
   assert.equal(view.prs[0].vouched, true);
   assert.match(describe(decide({ prs: [node], commits: [mainCommit(M0)] }, null)), /還沒有人簽核|簽核只有 0 位/);
+});
+
+test('#8239 留言超過 60 則往前翻頁讀完：兩席齊能進包，最前面那則退回仍擋得住', async () => {
+  const head = sha(1);
+  const filler = (from, count) => Array.from({ length: count }, (_, i) => ({ id: `c${from + i}`, ...say('討論', from + i) }));
+  const signed = [pass(head, 'asn甲', 200), pass(head, 'asn乙', 201)].map((c, i) => ({ id: `s${i}`, ...c }));
+  const pages = {
+    first: { totalCount: 126, nodes: [...filler(66, 58), ...signed], pageInfo: { hasPreviousPage: true, startCursor: 'cur66' } },
+    cur66: { totalCount: 126, nodes: filler(6, 60), pageInfo: { hasPreviousPage: true, startCursor: 'cur6' } },
+    cur6: { totalCount: 126, nodes: [{ id: 'c0', ...say(`${head}：退回，審了 1 個檔\n審查者：asn丙`, 0) }, ...filler(1, 5)], pageInfo: { hasPreviousPage: false, startCursor: 'cur0' } },
+  };
+  const node = pr(11, { head });
+  const asked = [];
+  const github = {
+    graphql: async (query) => {
+      const before = /before:"(cur\d+)"/.exec(query)?.[1];
+      asked.push(before ?? 'first');
+      const comments = pages[before ?? 'first'];
+      return { repository: before
+        ? { p11: { comments } }
+        : { p11: { state: 'OPEN', ...node, comments }, mainline: { target: { history: { nodes: [] } } } } };
+    },
+    vouch: async (nodes) => nodes,
+  };
+  const view = await readView(github, overview([node]), null);
+  assert.deepEqual(asked, ['first', 'cur66', 'cur6']);
+  assert.equal(view.prs[0].comments.nodes.length, 126);
+  assert.equal(view.prs[0].comments.nodes[0].id, 'c0');
+  assert.match(whyNot(view.prs[0]).join(), /有沒解決的退回/);
+  const clean = { ...view.prs[0], comments: { totalCount: 125, nodes: view.prs[0].comments.nodes.slice(1) } };
+  assert.equal(whyNot(clean).join(), '');
 });

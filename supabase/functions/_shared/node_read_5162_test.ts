@@ -29,6 +29,14 @@ Deno.test("#5162 照節點讀：附件跟著共用的內文只回一份；開關
   assertEquals(await run({ asn_relay_node_read: { error: "dm_rooms_off" } }), null);
 });
 
+Deno.test("#5162 照節點讀：群組裡這台的每一位都讀不到時回 not_member；還有一位讀得到就照回，讀不到的列在 skipped", async () => {
+  const room = "g-0123456789abcdef0123", bad = { id: "p:b", agent: "x".repeat(300), messages: [] }, good = { id: "p:a", agent: "p01", messages: [] };
+  const read = (views: Json[]) => run({ asn_relay_node_read: { ...page, kind: "group", room, views }, asn_relay_attach_for: [] }, { room, since: 0 });
+  assertEquals(await read([bad]), { status: 403, body: { error: "not_member" } });
+  const some = await read([bad, good]);
+  assertEquals([some!.status, some!.body.views.map((v: Json) => v.id), some!.body.skipped], [200, ["p:a"], [{ id: "p:b", error: "bad_agent" }]]);
+});
+
 Deno.test("#5162 照節點讀：只有 room_read 帶 by_node、對話編號合格才走這裡", () => {
   assertEquals(isNodeRead("room_read", { room: ROOM, by_node: true }), true);
   assertEquals(isNodeRead("room_read", { room: ROOM, by_node: "1" }), true);

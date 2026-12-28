@@ -20,6 +20,12 @@ function cloud(w) {
   return {
     home, env,
     poll: async () => { const r = await runPython([path.join(home, 'poll.py')], env); return { code: r.status, err: r.stderr, ...JSON.parse(r.stdout.trim().split('\n').at(-1)) } },
+    pollFull: kb => new Promise((res, rej) => {
+      const c = spawn('bash', ['-c', `trap '' XFSZ; ulimit -f ${kb}; exec python3 "$0"`, path.join(home, 'poll.py')], { env })
+      let out = '', err = ''
+      c.stdout.on('data', x => (out += x)); c.stderr.on('data', x => (err += x))
+      c.on('close', code => { try { res({ code, err, ...JSON.parse(out.trim().split('\n').at(-1)) }) } catch { rej(new Error(`沒有印摘要：${out}${err}`)) } })
+    }),
     list: async () => (await cli('--json')).stdout.split('\n').filter(Boolean).map(l => JSON.parse(l)),
     count: async () => (await cli('--json')).stdout.split('\n').filter(Boolean).length,
     claim: async id => (await cli('--claim', id)).status === 0,
@@ -241,6 +247,78 @@ for (const [name, make] of [['poll.py', cloud], ['Muse', muse]]) {
     }))
   }
 }
+
+const NO_FULL_DISK = process.platform === 'win32' ? '這個系統沒有單一檔案大小上限可以借用' : false
+const LONG = '長信'.repeat(3000)
+const inCloud = act => async () => {
+  const w = await world(), at = cloud(w)
+  try { await act(w, at) } finally { await w.st.close(); fs.rmSync(at.home, { recursive: true, force: true }) }
+}
+
+test('#8601 poll.py 帳本開著、磁碟快滿：摘要照印、先寫進帳本的照樣叫醒、不留半封、寫不進去的不確認；清出空間後只補收沒叫過的', { skip: NO_FULL_DISK }, inCloud(async (w, at) => {
+  w.pair('dm-1'); w.pair('dm-2')
+  await at.poll()
+  w.say('dm-1', '先到的短信'); w.say('dm-2', '同一個對話的短信'); w.say('dm-2', LONG)
+  const [a, b, c] = [...w.rooms.get('dm-1').messages, ...w.rooms.get('dm-2').messages].map(m => m.legacy)
+  const full = await at.pollFull(4)
+  assert.deepEqual([full.code, full.new_count, full.new.map(m => m.id)], [4, 2, [a, b]], full.err)
+  assert.match(full.error, /inbox write failed/)
+  assert.doesNotMatch(full.err, /Traceback/)
+  assert.deepEqual([linesOf(path.join(at.home, 'inbox.jsonl')).map(m => m.id), linesOf(path.join(at.home, 'ledger/rooms/dm-2.jsonl'))], [[b], []])
+  assert.deepEqual(w.seat('dm-2').cursor, { delivered_seq: 0, acked_seq: 0, acked_ahead: [] }, '寫不進去的不能跟後台說收到')
+  const ok = await at.poll()
+  assert.deepEqual([ok.code, ok.new.map(m => m.id)], [0, [c]], ok.err)
+  assert.deepEqual((await at.list()).map(m => m.body), ['先到的短信', '同一個對話的短信', LONG])
+  assert.equal((await at.poll()).new_count, 0)
+}))
+
+test('#8601 poll.py 帳本收好了、群組位置寫不進去：摘要照印、收好的照樣叫醒，清出空間後不再叫一次', { skip: NO_FULL_DISK }, inCloud(async (w, at) => {
+  w.group('g1')
+  await at.poll()
+  fs.writeFileSync(path.join(at.home, 'rooms.json'), JSON.stringify({ [`g1|${NODE}~小真`]: 0, ...Object.fromEntries(Array.from({ length: 300 }, (_, i) => [`old-${i}|${NODE}~小真`, i])) }))
+  w.say('g1', '@小真 幫忙')
+  const full = await at.pollFull(4), id = `room:g1:1:${NODE}~小真`
+  assert.deepEqual([full.code, full.new.map(m => m.id)], [4, [id]], full.err)
+  assert.match(full.error, /inbox write failed/)
+  assert.deepEqual(fs.readdirSync(at.home).filter(n => n.endsWith('.tmp')), [])
+  const ok = await at.poll()
+  assert.deepEqual([ok.code, ok.new], [0, []], ok.err)
+  assert.deepEqual((await at.list()).map(m => m.body), ['@小真 幫忙'])
+}))
+
+test('#8601 poll.py 信都收進帳本之後，帳本自己的時間檔寫不進去：收好的照樣叫醒，不另存一份、不替還沒做的信確認', inCloud(async (w, at) => {
+  w.pair('dm-1')
+  await at.poll()
+  const times = path.join(at.home, 'ledger/times.json'), real = w.st.extra
+  fs.rmSync(times)
+  w.st.extra = (action, p) => { if (action === 'room_read' && p.by_node) fs.mkdirSync(times, { recursive: true }); return real(action, p) }
+  w.say('dm-1', '一封')
+  const got = await at.poll()
+  assert.deepEqual([got.new_count, linesOf(path.join(at.home, 'inbox.jsonl')), w.seat('dm-1').cursor.acked_seq], [1, [], 0], got.err)
+  fs.rmdirSync(times)
+  w.st.extra = real
+  assert.deepEqual([(await at.poll()).new_count, await at.count()], [0, 1])
+}))
+
+test('#5162 poll.py 一個對話收到一半後台不給讀，剩下的照舊收：同一封只報一次', inCloud(async (w, at) => {
+  w.pair('dm-1')
+  await at.poll()
+  for (let i = 1; i <= 120; i++) w.say('dm-1', `信${i}`)
+  const real = w.st.extra
+  w.st.extra = (action, p) => (p.by_node && p.since === 100 ? [403, { error: 'not_member' }] : real(action, p))
+  const got = await at.poll()
+  assert.deepEqual([got.new_count, new Set(got.new.map(m => m.id)).size], [120, 120], got.err)
+}))
+
+test('#8498 poll.py 帳本收的信，印出的寄件人名字一樣先清理，帳本存原本的', inCloud(async (w, at) => {
+  const from_agent = ' 小明\t二號\u200b\n'
+  w.pair('dm-1')
+  await at.poll()
+  w.say('dm-1', '一封', { more: { letter: { kind: null, trust: 'member', reply_to: null, to_agent: '小真', from_node: 'w\u20289', from_agent } } })
+  const [mail] = (await at.poll()).new
+  assert.deepEqual([mail.from_node, mail.from_agent], ['w 9', '小明 二號'])
+  assert.equal((await at.list())[0].from_agent, from_agent)
+}))
 
 test('#5162 poll.py 少放帳本那幾支檔：照舊收信，不漏', async () => {
   const w = await world(), at = cloud(w)
