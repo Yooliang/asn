@@ -104,6 +104,19 @@ test('#8526 配對雲端夥伴：回應斷掉再配對一次，直接說加好�
   assert.equal(f.state.open, false)
 })
 
+test('#8526 兩個畫面都停在確認：一邊加好了，另一邊再按完成也說加好的是同一位，不多加', { skip }, async () => {
+  const s = await boot()
+  const c = await s.start({ kind: 'cloud', name: '雲端阿明' })
+  const [a, b] = [s.claimer(), s.claimer()]
+  await pairInto(a, c.user_code)
+  await pairInto(b, c.user_code)
+  await a.join()
+  await b.join()
+  const [node] = await s.rows('select id from relay.nodes')
+  assert.deepEqual([a.state.open, b.state.stage, b.state.joinedText.includes(node.id)], [false, 'joined', true])
+  assert.equal(await s.count('relay.nodes'), 1)
+})
+
 test('#8526 同一組碼已經加到另一個帳號：說加好的是誰、沒有配對到這裡，不當成配對成功', { skip }, async () => {
   const s = await boot()
   const c = await s.start({ kind: 'cloud', name: '雲端阿明' })
@@ -140,9 +153,12 @@ test('#8526 預覽只對核准的本人說加好的是哪一台：別人、過�
   await s.db.query(`update relay.nodes set status = 'active', owner_user = $2 where id = $1`, [id, U2])
   assert.deepEqual(await s.peek(c.user_code), NO)
   await s.db.query(`update relay.nodes set owner_user = $2 where id = $1`, [id, U1])
+  await s.db.query('update relay.device_codes set approved_user = $1', [U2])
+  assert.deepEqual(await s.peek(c.user_code), NO)
+  await s.db.query('update relay.device_codes set approved_user = $1', [U1])
   await s.db.exec(`update relay.device_codes set expires_at = now() - interval '1 second'`)
   assert.deepEqual(await s.peek(c.user_code), NO)
-  assert.deepEqual(await s.rows('select user_id, count(*)::int n from relay.device_code_attempts group by 1 order by 1'), [{ user_id: U1, n: 3 }, { user_id: U2, n: 1 }])
+  assert.deepEqual(await s.rows('select user_id, count(*)::int n from relay.device_code_attempts group by 1 order by 1'), [{ user_id: U1, n: 4 }, { user_id: U2, n: 1 }])
 })
 
 test('#8526 核准後帳號停用：預覽說帳號停用，不說加好了', { skip }, async () => {
@@ -159,16 +175,20 @@ test('#8526 綁定短碼：本人確認過、回應斷掉再按也直接說好�
   const c = await s.start()
   const { id } = await s.approve(c.user_code)
   const key = (await s.poll(c.device_code)).body.key
+  await s.db.query('select public.asn_relay_device_key_publish($1, $2, $3)', [id, 'c'.repeat(43), 'desktop'])
   const b = await s.w.call('device_key_bind_start', { as: key, body: { sign_pub: pub } })
   assert.equal(b.status, 200, JSON.stringify(b.body))
   const f = s.adder()
   await typeInto(f, 'host', b.body.user_code)
+  assert.equal(f.state.req.replacesKey, true)
   s.cut = true
   await f.confirm()
   await f.confirm()
-  assert.equal(f.state.page, 'joined')
+  assert.deepEqual([f.state.msg, f.state.page], ['', 'joined'])
   assert.ok(f.state.joinedText.includes(`已確認「阿明的主機」（節點代號 ${id}）是你本人的設備`), f.state.joinedText)
-  assert.equal(JSON.stringify(await s.peek(b.body.user_code)).includes(pub), false)
+  const seen = await s.peek(b.body.user_code)
+  assert.deepEqual([seen[1].kind, seen[1].joined], ['bind', { id, name: '阿明的主機' }])
+  assert.equal(JSON.stringify(seen).includes(pub), false)
   await s.db.exec(`update relay.device_keys set sign_pub = '${'b'.repeat(43)}'`)
   assert.deepEqual(await s.peek(b.body.user_code), NO)
 })
