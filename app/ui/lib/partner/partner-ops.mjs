@@ -319,8 +319,8 @@ const NOT_SENT_TEXT = {
 export const opNotSentView = op => ({ phase: 'failed', done: true, text: NOT_SENT_TEXT[op](), noRetry: true })
 
 const QUEUED_TEXT = {
-  rename: () => t('partner.op_rename_queued'),
-  model: () => t('partner.op_model_queued'),
+  rename: told => told ? t('partner.op_rename_queued_told') : t('partner.op_rename_queued'),
+  model: told => told ? t('partner.op_model_queued_told') : t('partner.op_model_queued'),
 }
 
 export const SESSION_OWNED_TEXT = '這位夥伴的對話在這台電腦上屬於另一位夥伴，不能接回，請改開一位新夥伴'
@@ -470,7 +470,7 @@ function progressOf(row, { op = row?.op, sentAt = 0, now = Date.now() } = {}) {
   switch (row?.status) {
     case 'ok': {
       const queued = row.result?.queued === true && QUEUED_TEXT[op]
-      const v = { phase: 'done', done: true, text: queued ? queued() : DONE_TEXT[op] ?? '完成。' }
+      const v = { phase: 'done', done: true, text: queued ? queued(row.result.tells_failure === true) : DONE_TEXT[op] ?? '完成。' }
       if (op === 'handover' && row.result?.kind === 'pi_adopt') {
         const who = typeof row.result.name === 'string' ? short(row.result.name, 60) : ''
         const lost = Array.isArray(row.result.dropped_args) ? row.result.dropped_args.filter(x => typeof x === 'string') : []
