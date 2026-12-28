@@ -34,6 +34,7 @@ import {
   launchPending, launchTrack, launchersLoop, loadLaunchPrefs, loadPiSetup, refreshCliTools,
   showLaunchNotice, showLaunchOkToast
 } from './launch-state.mjs'
+import { sinceMs } from '../../lib/core/paced-query.mjs'
 import {
   closeLaunchPicker, launchPicker, launchPickerEl, launchPickerFrom, launchPickerPos, openPartnerDlg, partnerDlg
 } from './partner-dialog.mjs'
@@ -71,7 +72,7 @@ async function placeBuddyMenu() {
 const opsCtx = reactive(initialOpsCtx())
 let opsCtxAt = 0
 export async function refreshOpsCtx() {
-  if (Date.now() - opsCtxAt < 15000) return
+  if (sinceMs(opsCtxAt, Date.now()) < 15000) return
   opsCtxAt = Date.now()
   const ctx = await loadOpsContext({ authStatus: () => authApi.status(), launchers: ids => launchApi.launchers(ids) })
   Object.assign(opsCtx, ctx)
