@@ -509,7 +509,6 @@ pub fn tick_real(now_ms: i64, ctx: &NoticeCtx, notifier: &dyn OwnerNotifier) -> 
 }
 
 static LAST_VERDICT: Mutex<Option<(bool, i64)>> = Mutex::new(None);
-/// 判定結果多久內算數：帳號回報大約每分鐘一輪，超過就當不知道（不放行）
 pub const VERDICT_FRESH_MS: i64 = 10 * 60_000;
 
 fn note_verdict(failed: bool, now_ms: i64) {

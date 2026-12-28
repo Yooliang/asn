@@ -482,7 +482,6 @@ pub struct Core {
     /// 目錄快照檔上一次寫失敗的原因；同一個原因只記一次 log，寫成功就清掉
     snapshot_err: Option<String>,
     corr: CorrLog,
-    /// 夥伴目錄（#2479）：誰是誰、代號是什麼，只問它
     identity: identity::Identity,
     partner_off: bool,
     partner_warned: bool,
