@@ -81,7 +81,7 @@ impl Core {
             DupStep::Waiting => Some(Some(target.to_string())),
             DupStep::Expired => {
                 if !Self::is_system_notice(&o.from_agent) {
-                    self.send_back(o, &dup_session::expired_text(&DisplayName::new(target)), Some(first), None).await;
+                    self.send_back_kept(o, &dup_session::expired_text(&DisplayName::new(target)), Some(first), None).await;
                 }
                 self.ack_ids(&[m.id.clone()]).await;
                 Some(None)
