@@ -1,8 +1,6 @@
 //! 輪詢測試用的假後端（127.0.0.1）與接上它的 rig。從 `tests.rs` 搬出來（那個檔只能縮不能長）。
 use super::*;
 
-pub(super) const HANG: u16 = 1;
-
 #[derive(Default)]
 pub(super) struct Srv {
     pub(super) pending_calls: usize,
@@ -109,6 +107,8 @@ pub(super) fn rig_with_server(o: Opt, st: Arc<Mutex<Srv>>) -> Rig {
     r.ops = ops_on(&r, st);
     r
 }
+
+pub(super) const HANG: u16 = 1;
 
 pub(super) async fn wait_results(st: &Arc<Mutex<Srv>>, n: usize) -> Vec<Value> {
     for _ in 0..200 {
