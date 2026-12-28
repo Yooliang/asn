@@ -2,8 +2,10 @@ import { visibleName } from '../partner/partner-name.mjs'
 import { newClientId } from '../core/client-id.mjs'
 import { latestCall } from '../core/latest-call.mjs'
 import { CARDS_LOAD_FAILED, grantBody, grantDoneText, grantProblem, memberCards, memberNotes, withAiLabels } from './member-cards.mjs'
-import { INVITE_CARDS_REFUSED, INVITE_CARDS_UNREAD, INVITE_CONSENT_NEEDED, INVITE_NOTE, MEMBER_NOTE_TEXT, MEMBER_REMOVE_TEXT, SEED_DEFAULT, addableAi, aiChoices, buildCreate, cardDefaultsOf, clampSeed, cleanInviteNote, createError, groupErrorText, inviteBody, inviteCardsProblem, inviteCopyFailed, inviteLead, inviteNoteTooLong, inviteView, isIdTaken, isNotMember, memberRows, newGroupId, parseInviteInput, pastedInvite, pastedLine, previewView, seedPreview, sentCards } from './groups.mjs'
+import { INVITE_CARDS_REFUSED, INVITE_CARDS_UNREAD, INVITE_CONSENT_NEEDED, INVITE_NOTE, MEMBER_NOTE_TEXT, MEMBER_REMOVE_TEXT, SEED_DEFAULT, addableAi, aiChoices, buildCreate, cardDefaultsOf, clampSeed, cleanInviteNote, createError, groupErrorText, inviteBody, inviteCardsProblem, inviteCopyFailed, inviteLead, inviteNoteTooLong, inviteView, isIdTaken, isAiMember, isNotMember, memberRows, newGroupId, parseInviteInput, pastedInvite, pastedLine, previewView, seedPreview, sentCards } from './groups.mjs'
 
+const picksKey = keys => JSON.stringify([...new Set(keys)].sort())
+const NO_PICKS = picksKey([])
 export const VIEWS = ['create', 'invite', 'join', 'manage']
 const blank = () => ({
   view: '', busy: false, error: '', note: '',
@@ -34,12 +36,23 @@ export function createGroupFlow({ api, copy, openRoom, refreshRooms, getFriends,
     made.title = getRoom(made.id)?.name || made.title
     return made.title !== made.typed
   }
+  const insideOf = made => {
+    const members = getRoom(made.id)?.members
+    if (Array.isArray(members)) return picksKey(members.filter(m => m?.mine === true && isAiMember(m)).map(m => m.key))
+    return new Set(made.before).size === 1 ? made.before[0] : null
+  }
+  const otherPicks = made => {
+    const inside = made.before?.some(p => p !== made.picks) ? insideOf(made) : null
+    made.others = inside === null || inside === made.picks ? '' : inside === NO_PICKS ? 'none' : 'other'
+    return made.others
+  }
   async function land(live, made) {
     if (made.id && !hasRoom(made.id)) state.made = made
     await refreshRooms()
     if (!live()) return
+    const others = otherPicks(made)
     if (made.id && !hasRoom(made.id)) { state.step = 'made'; return }
-    if (otherName(made)) { state.made = made; state.step = 'ready'; return }
+    if (otherName(made) || others) { state.made = made; state.step = 'ready'; return }
     state.made = null
     close()
     if (made.id) openRoom(made.id)
@@ -53,9 +66,10 @@ export function createGroupFlow({ api, copy, openRoom, refreshRooms, getFriends,
   function syncMade() {
     const made = state.made
     if (!made || !hasRoom(made.id) || state.step === 'ready') return
-    const said = made.title, untold = otherName(made) && made.title !== said
+    const said = made.title, told = made.others
+    const newName = otherName(made) && made.title !== said, newPicks = otherPicks(made) !== '' && made.others !== told
     if (state.step !== 'made') state.made = null
-    else if (!untold && watching() && spot() === made.at) openMade()
+    else if (!newName && !newPicks && watching() && spot() === made.at) openMade()
     else state.step = 'ready'
   }
   const retryMade = () => guard(async () => { await refreshRooms(); syncMade() })
@@ -78,7 +92,8 @@ export function createGroupFlow({ api, copy, openRoom, refreshRooms, getFriends,
   })
   const unanswered = new Map()
   const namesSent = id => [...unanswered].filter(([, sent]) => sent === id).map(([name]) => name)
-  const answered = id => { for (const name of namesSent(id)) unanswered.delete(name) }
+  const picksSent = new Map()
+  const answered = id => { picksSent.delete(id); for (const name of namesSent(id)) unanswered.delete(name) }
   const createProblem = () => createError(state.name, state.picks)
   const submitCreate = () => guard(async (live, at) => {
     const err = createProblem()
@@ -86,8 +101,10 @@ export function createGroupFlow({ api, copy, openRoom, refreshRooms, getFriends,
     const name = state.name.trim(), id = unanswered.get(name) ?? state.newId, sent = namesSent(id)
     state.newId = id
     unanswered.set(name, id)
+    const picks = picksKey(state.picks), before = picksSent.get(id) ?? []
+    picksSent.set(id, [...before, picks])
     const made = await api.create(buildCreate(name, state.picks, id)).then(r => ({ id: r?.id, title: name }), e => {
-      if (isIdTaken(e) && sent.length) return { id, title: sent.length === 1 ? sent[0] : '', typed: name }
+      if (isIdTaken(e) && sent.length) return { id, title: sent.length === 1 ? sent[0] : '', typed: name, picks, before }
       if (isIdTaken(e) && live()) { answered(id); state.newId = newGroupId() }
       throw e
     })
