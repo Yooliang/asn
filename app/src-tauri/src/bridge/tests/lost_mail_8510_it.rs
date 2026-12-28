@@ -236,3 +236,16 @@ async fn 先回我先查_很長的結果切成兩則寄_被拒時告訴視窗() 
     h.core.on_worker_line(res(&reply_block("T-乙", "結果")), T0 + 700_000).await;
     assert!(h.said()[before..].iter().any(|s| s.contains("你剛才的回信沒有寄出去")));
 }
+
+#[tokio::test]
+async fn 視窗已經收下的紀錄還在_斷線也不再交() {
+    let mut h = rig("T-乙").await;
+    h.fr.put(mail(1, json!({})));
+    h.core.pull("test", T0).await;
+    crate::bridge::forward_gate::write_applied(h.work.path(), &uid(1), "收下了").unwrap();
+    offline_tick(&mut h, T0 + 121_000).await;
+    assert_eq!(h.core.outbox_ids().len(), 1);
+    later(&mut h, T0 + 121_000, 5).await;
+    assert_eq!((handed(&h, &uid(1)), h.fr.acked()), (1, vec![uid(1)]));
+    assert_eq!(bodies(&h), ["轉交給 T-乙 逾時（收發室沒有完成轉交）"]);
+}
