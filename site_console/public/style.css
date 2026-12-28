@@ -46,6 +46,7 @@ h1 { font-size: 15px; font-weight: 700; white-space: nowrap; }
 .lamp { padding: 7px 8px 6px; border: 1px solid #4a574f; border-radius: 3px; color: var(--display-2); min-width: 0; }
 .lamp span { display: block; font-size: 12px; white-space: nowrap; }
 .lamp b { display: block; font: 700 16px/1.3 system-ui, 'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', sans-serif; }
+.lamp b small { margin-right: 2px; font-size: 12px; font-weight: 400; white-space: nowrap; }
 .lamp.on { border-color: #f3f6f1; color: #f3f6f1; }
 .lamp.good { background: var(--go); border-color: var(--go); color: #fff; }
 .lamp.bad { background: var(--stop); border-color: var(--stop); color: #fff; }
@@ -65,6 +66,9 @@ main { display: flex; flex-direction: column; padding: 0 var(--gap); }
 h2 { font-size: 19px; font-weight: 800; white-space: nowrap; }
 .sec > header p { font-size: 14px; color: var(--ink-2); text-align: right; }
 h3 { font-size: 15px; font-weight: 700; margin: 18px 0 4px; }
+.version { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin: 26px 0 0; padding-bottom: 5px; border-bottom: 3px solid var(--ink); }
+.version b { font-size: 24px; line-height: 1.1; }
+.version small { font-size: 13px; font-weight: 400; color: var(--ink-2); text-align: right; }
 .clear { padding: 12px 0; color: var(--ink-2); }
 .aside { margin-top: 10px; font-size: 13px; color: var(--ink-2); }
 
@@ -211,13 +215,10 @@ h3 { font-size: 15px; font-weight: 700; margin: 18px 0 4px; }
 .stale .strip::after, .stale .seg.run::after { display: none; }
 
 @media (max-width: 560px) {
+  .lamps { grid-template-columns: repeat(2, 1fr); }
   .headline { justify-content: space-between; }
   .figure { font-size: 15px; }
   .figure b { display: block; margin-right: 0; font-size: clamp(60px, 19vw, 80px); }
-}
-
-@media (max-width: 350px) {
-  .lamps { grid-template-columns: repeat(2, 1fr); }
 }
 
 @media (min-width: 700px) {
