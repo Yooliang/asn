@@ -1,6 +1,6 @@
 import { cleanDisplayName } from "./account.ts";
 import { rpcCall } from "./rpc_call.ts";
-import { parseOrigins, WEB_DEVICE } from "./web_session.ts";
+import { parseOrigins, WEB_DEVICE, type WebGate } from "./web_session.ts";
 
 export const LINE_VERIFY_URL = "https://api.line.me/oauth2/v2.1/verify";
 export const LIFF_IP_MAX_PER_HOUR = 600;
@@ -78,7 +78,7 @@ export async function verifyLineIdToken(deps: Pick<LiffDeps, "fetch" | "now">, i
 
 export async function handleLiffLogin(
   deps: LiffDeps,
-  req: { origin: string | null; ip: string; device: string | null; body: unknown; register: (accessToken: string) => Promise<boolean> },
+  req: { origin: string | null; ip: string; device: string | null; body: unknown; register: (accessToken: string) => Promise<WebGate> },
 ): Promise<Reply> {
   const channelId = (deps.env("ASN_LINE_LOGIN_CHANNEL_ID") ?? "").trim();
   const origins = liffOrigins(deps.env);
@@ -142,6 +142,10 @@ export async function handleLiffLogin(
   const tokenHash = await deps.auth.generateTokenHash(email);
   const session = tokenHash ? await deps.auth.exchange(tokenHash) : null;
   if (!session) return fail(500, "internal");
-  if (!(await req.register(session.access_token))) { console.error("liff_login register"); return fail(500, "internal"); }
+  const gate = await req.register(session.access_token);
+  if (gate.kind !== "web") {
+    console.error("liff_login register");
+    return gate.kind === "reply" && (gate.status === 403 || gate.status === 429) ? { status: gate.status, body: gate.body } : fail(500, "internal");
+  }
   return { status: 200, body: { ...session, user_id: userId } };
 }

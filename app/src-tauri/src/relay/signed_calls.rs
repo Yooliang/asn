@@ -143,8 +143,8 @@ impl Relay {
         self.signed_required(action, Some(json!({ "vendor": vendor, "account": account })), token, crate::err_code::signed_out("無法變更查詢代碼")).await
     }
 
-    pub async fn acct_switch_signed(&self, node: &str, email: &str, token: Option<&str>) -> Result<Value, String> {
-        let b = build_acct_switch_body(node, email)?;
+    pub async fn acct_switch_signed(&self, node: &str, email: &str, client_id: Option<&str>, token: Option<&str>) -> Result<Value, String> {
+        let b = build_acct_switch_body(node, email, client_id)?;
         self.signed_required("acct_switch", Some(b), token, crate::err_code::signed_out("無法切換電腦的帳號")).await
     }
 

@@ -67,7 +67,9 @@ pub async fn run(relay: Arc<Relay>, log: Arc<BridgeLog>, data_dir: std::path::Pa
     let quota = crate::claude_quota::run_loop(crate::claude_accounts::claude_home(), crate::claude_dirs::env_value(), move |l| quota_log.line(&l));
     let auto_log = log.clone();
     let auto = claude_accounts::auto_loop_with(data_dir_auto, claude_accounts::AUTO_FIRST, claude_accounts::auto_every(), claude_accounts::claude_home, |_| {}, move |l| auto_log.line(&l));
-    tokio::join!(report_loop(relay, log, report_dir), incoming, quota, auto);
+    let readers_log = log.clone();
+    let readers = crate::quota_readers::run_loop(crate::identity::home_dir(), crate::grok_accounts::grok_home(), crate::launch::term::free_memory_bytes, move |l| readers_log.line(&l));
+    tokio::join!(report_loop(relay, log, report_dir), incoming, quota, auto, readers);
 }
 
 pub fn gate_of(work_dir: std::path::PathBuf, note: impl Fn(String) + Send + Sync + 'static) -> impl Fn() -> bool + Send + Sync + 'static {
@@ -119,14 +121,7 @@ async fn report_loop(relay: Arc<Relay>, log: Arc<BridgeLog>, data_dir: std::path
                 }
                 *last.lock().unwrap_or_else(|e| e.into_inner()) = now;
             }
-            let (others, quotas, quota_fail) = tokio::task::spawn_blocking(move || {
-                let (home, cfg_env) = live_login_paths();
-                let now = crate::heartbeat::now_ms() as i64;
-                (crate::acct_remote::other_logins(&data_dir), crate::claude_quota::report_windows(&home, cfg_env.clone(), now), crate::claude_quota::report_fail(&home, cfg_env, now))
-            })
-            .await
-            .unwrap_or_default();
-            let r = crate::acct_remote::report(&relay, &accounts, others.codex.as_ref(), &quotas, &others.grok, &others.codex_windows, &[], false, (None, Sub::Unknown), quota_fail.as_ref(), &|l| log.line(&l)).await;
+            let r = crate::acct_remote::report_machine(&relay, &accounts, crate::acct_remote::Homes::live(), &data_dir, false, &|l| log.line(&l)).await;
             if let Some(l) = report_log.lock().unwrap_or_else(|e| e.into_inner()).line(&r) {
                 log.line(&l);
             }
