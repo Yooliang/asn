@@ -1,4 +1,5 @@
 import { jobInfo, short, splitShard, workflowInfo } from './names.mjs';
+import { MAIN } from './queries.mjs';
 
 const FAILED = new Set(['FAILURE', 'TIMED_OUT', 'STARTUP_FAILURE', 'ACTION_REQUIRED']);
 const SKIPPED = new Set(['SKIPPED', 'NEUTRAL']);
@@ -134,7 +135,9 @@ export function reviewStatus(comments, head) {
 }
 
 
-export function prStage({ t, seats, rejected, conflict, draft }) {
+export const underOf = ({ baseRefName, baseRef }) => (baseRefName === MAIN ? null : baseRef?.associatedPullRequests?.nodes[0]?.number ?? null);
+
+export function prStage({ t, seats, rejected, conflict, draft, under }) {
   if (t.fail > 0) return 'failed';
   if (rejected) return 'rejected';
   if (conflict) return 'conflict';
@@ -143,7 +146,8 @@ export function prStage({ t, seats, rejected, conflict, draft }) {
   if (t.cancel > 0) return 'cancelled';
   if (t.pass === 0) return 'empty';
   if (seats < 2) return 'review';
-  return draft ? 'draftReady' : 'ready';
+  if (draft) return 'draftReady';
+  return under ? 'stacked' : 'ready';
 }
 
 export function shortTitle(title) {
@@ -160,6 +164,7 @@ export function buildPr(node, wasConflict = false, review = reviewStatus) {
   const t = tally(rollupChecks(node.commits.nodes[0]?.commit));
   const { seats, rejected } = review(node.comments.nodes, node.headRefOid);
   const conflict = node.mergeable === 'CONFLICTING' || (node.mergeable === 'UNKNOWN' && wasConflict);
+  const under = underOf(node);
   const { failed, ...counts } = t;
   return {
     n: node.number,
@@ -170,7 +175,8 @@ export function buildPr(node, wasConflict = false, review = reviewStatus) {
     seats,
     rejected,
     conflict,
-    stage: prStage({ t, seats, rejected, conflict, draft: node.isDraft }),
+    ...(under ? { under } : {}),
+    stage: prStage({ t, seats, rejected, conflict, draft: node.isDraft, under }),
   };
 }
 
