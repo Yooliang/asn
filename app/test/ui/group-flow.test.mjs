@@ -83,6 +83,15 @@ test('#7947 連結已經有人用了才按撤銷：說清楚撤銷不了、人�
   assert.doesNotMatch(INVITE_SPENT, /過期/)
 })
 
+test('#8459 打開邀請時群組已經結束或滿了：說原因，沒有加入可以按', async () => {
+  for (const [why, text] of [['410 room_closed', '這個群組已經結束了。'], ['409 member_limit', '群組人數已達上限。']]) {
+    const t = setup({ respond: { group_invite_preview: new Error(`group_invite_preview HTTP ${why}`) } })
+    await t.flow.openJoin(CODE)
+    const { step, error, join } = t.flow.state
+    assert.deepEqual({ step, error, join }, { step: 'input', error: text, join: null })
+  }
+})
+
 test('邀請（群組）：只看得到加入後的訊息，不帶紀錄', async () => {
   const t = setup({ respond: { group_invite_create: { id: 'inv2', code: CODE, expires_at: '2026-10-24T10:00:00Z' } } })
   await t.flow.openInvite({ type: 'room', roomId: 'g1', name: '財務小組' })

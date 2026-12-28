@@ -31,23 +31,23 @@ globalThis.__TAURI__ = {
   event: { listen: async () => () => {}, emit: async () => {} },
 }
 
-const { launchMsg, launchPrefs, setRemoteControl } = await import('../../ui/pages/list/launch-state.mjs')
+const { remoteControlMsg, launchPrefs, setRemoteControl } = await import('../../ui/pages/list/launch-state.mjs')
 
 test('#5998 遠端控制：存成功才把畫面改成新值；存失敗畫面留原值、寫沒有存成功，不能看起來像存好了', async () => {
   launchPrefs.claudeRemoteControl = false
   await setRemoteControl(true)
   assert.deepEqual(sent.at(-1), { key: 'remote_control', on: true })
   assert.equal(launchPrefs.claudeRemoteControl, true)
-  assert.equal(launchMsg.value, '')
+  assert.equal(remoteControlMsg.value, '')
   saveFails = true
   await setRemoteControl(false)
   assert.deepEqual(sent.at(-1), { key: 'remote_control', on: false })
   assert.equal(launchPrefs.claudeRemoteControl, true, '沒存成就不改')
-  assert.match(launchMsg.value, /沒有存成功/)
+  assert.match(remoteControlMsg.value, /沒有存成功/)
   saveFails = false
   await setRemoteControl(false)
   assert.equal(launchPrefs.claudeRemoteControl, false)
-  assert.equal(launchMsg.value, '', '下次存好就把錯誤字拿掉')
+  assert.equal(remoteControlMsg.value, '', '下次存好就把錯誤字拿掉')
 })
 
 test('#5998 還沒從帳號讀到安全性設定：設定頁照實寫出來，這句不存進啟動設定檔', async () => {
