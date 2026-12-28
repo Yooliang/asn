@@ -419,14 +419,14 @@ impl FakeRelay {
 struct FakeSink {
     said: Mutex<Vec<String>>,
     killed: AtomicBool,
-    down: AtomicBool,
+    down: AtomicBool, on_said: Mutex<Option<Box<dyn Fn(usize) + Send>>>,
 }
 impl WorkerSink for FakeSink {
     fn say(&self, text: String) -> Result<(), String> {
         if self.down.load(Ordering::SeqCst) {
             return Err("mailbox worker down".into());
         }
-        self.said.lock().unwrap().push(text);
+        let said = { let mut all = self.said.lock().unwrap(); all.push(text); all.len() }; if let Some(act) = self.on_said.lock().unwrap().as_ref() { act(said); }
         Ok(())
     }
     fn kill(&self) {
@@ -3007,7 +3007,7 @@ mod slash_it {
     const PERSON: &str = "u:3cda66252c34";
 
     /// 兩個視窗：T-乙（sid-b）、T-丙（sid-c）；都沒有外掛，要的話用 with_mod 加
-    async fn rig(wait: u64) -> H {
+    pub(super) async fn rig(wait: u64) -> H {
         let mut h = harness(&[("T-乙", "idle"), ("T-丙", "idle")]).await;
         for (i, (n, sid)) in [("T-乙", "sid-b"), ("T-丙", "sid-c")].into_iter().enumerate() {
             let pid = 5000 + i as u32;
@@ -3023,7 +3023,7 @@ mod slash_it {
     fn status_path(h: &H, sid: &str) -> PathBuf {
         h.core.cfg.status_dir.join(format!("{sid}.json"))
     }
-    fn with_mod(h: &H, sid: &str) {
+    pub(super) fn with_mod(h: &H, sid: &str) {
         std::fs::create_dir_all(&h.core.cfg.status_dir).unwrap();
         std::fs::write(status_path(h, sid), json!({"sessionId": sid, "at": T0, "state": "busy"}).to_string()).unwrap();
     }
@@ -3242,7 +3242,7 @@ async fn 名單回報_外掛狀態只在第一次與變化時附_沒有狀態或
     assert!(posts.iter().all(|p| p["agents"][0]["name"] == "T-甲"), "名單內容照舊");
 }
 
-    mod dup; mod by_id; mod same_address_5903; mod room_hold_6128;
+    pub(super) mod dup; mod by_id; mod same_address_5903; mod room_hold_6128;
 }
 
 fn put_mod_state(work: &std::path::Path, sid: &str, state: &str, at: u64) {

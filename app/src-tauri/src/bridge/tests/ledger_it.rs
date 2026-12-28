@@ -3,6 +3,7 @@ use fake::{DmRoom, DmSeat};
 
 mod burst;
 mod fake;
+mod gaps;
 mod groups;
 mod mainline;
 mod renamed;
