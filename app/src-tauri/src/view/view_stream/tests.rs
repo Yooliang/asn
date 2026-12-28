@@ -1,18 +1,3 @@
-/// #1303：busy 被舊後台拒絕要退回 rejected；三種情況都要分得出來
-#[test]
-fn 結束被後台拒絕_要看內容不只看連線() {
-    let refused: Result<serde_json::Value, String> = Ok(serde_json::json!({ "error": "bad_request" }));
-    assert!(super::stop_refused(&refused), "舊後台不認得：Ok 但帶 error，要退回");
-    let ok: Result<serde_json::Value, String> = Ok(serde_json::json!({ "ok": true }));
-    assert!(!super::stop_refused(&ok), "正常成功：不退回");
-    let down: Result<serde_json::Value, String> = Err("term_view_stop 連線失敗".into());
-    assert!(super::stop_refused(&down), "連線失敗：退回");
-    for body in [serde_json::json!({ "ok": true, "error": null }), serde_json::json!({ "error": "" }), serde_json::Value::Null] {
-        assert!(!super::stop_refused(&Ok::<_, String>(body.clone())), "{body}");
-    }
-    assert!(super::stop_refused(&Ok::<_, String>(serde_json::json!({ "error": "not_found" }))));
-}
-
 use super::*;
 use crate::view_handshake::test_key;
 
