@@ -2,10 +2,9 @@
 use super::*;
 
 
-/// 四個條件都成立也開不了 asn終端：名單摘要不放那兩項（按了必失敗），硬送過來回白話拒絕
 #[tokio::test]
-async fn _2863_3c_沒有視窗版_摘要不帶_asn終端_硬送過來就拒絕() {
-    let mut l = lharness(|s, p| term_env(s, p, |e| e.windowless = true), (30_000, 60_000, 20)).await;
+async fn _2863_3c_沒有視窗也沒有內建終端服務_摘要不帶_asn終端_硬送過來就拒絕() {
+    let mut l = lharness(|s, p| term_env(s, p, |e| { e.windowless = true; e.term_active = std::sync::atomic::AtomicBool::new(false); }), (30_000, 60_000, 20)).await;
     let cwd = l.proj.path().to_path_buf();
     l.h.core.refresh_roster(T0).await;
     assert!(term_ids(&l.h).is_empty(), "{:?}", term_ids(&l.h));
@@ -76,4 +75,16 @@ fn _2863_4_config_照本機的遠端管理開關決定開不開放() {
     set(true);
     let on = env.config(true);
     assert!(on.is_ok(), "{:?}", on.err());
+}
+
+#[tokio::test]
+async fn _8607_沒有視窗但內建終端服務在用_遠端開_asn終端照開() {
+    let mut l = lharness(|s, p| term_env(s, p, |e| e.windowless = true), (30_000, 60_000, 20)).await;
+    let cwd = l.proj.path().to_path_buf();
+    l.h.core.refresh_roster(T0).await;
+    assert!(!term_ids(&l.h).is_empty(), "名單摘要要放 asn終端那兩項");
+    l.h.fr.st.lock().unwrap().launches.push(lreq(1, "T-終端1", &cwd, json!({"profile": "gemini-term"})));
+    l.h.core.pull("bell", T0).await;
+    assert!(!results(&l.h).iter().any(|r| r["detail"] == json!(launcher::HEADLESS_NO_TERM)), "{:?}", results(&l.h));
+    assert_eq!(l.env.term_started.lock().unwrap().len(), 1, "{:?}", results(&l.h));
 }
