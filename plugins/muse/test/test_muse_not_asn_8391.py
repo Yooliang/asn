@@ -11,9 +11,9 @@ import asn
 REPO = os.path.dirname(os.path.dirname(ROOT))
 BLOCKED = {"send": ({"ok": True}, {"id": 5}, {"id": None}), "room_post": ({}, {"seq": -1}, {"seq": "7"}, {"seq": True}),
            "list": ({"blocked": True}, {"members": "x"}), "room_list": ({}, {"rooms": None}),
-           "inbox": ({"blocked": True}, {"messages": {}}), "inbox_peek": ({}, {"messages": "x"})}
+           "inbox": ({"blocked": True}, {"messages": {}}), "inbox_peek": ({}, {"messages": "x"}), "room_read": ({"blocked": True}, {"messages": None})}
 REAL = {"send": {"id": "m-1"}, "room_post": {"seq": 7}, "list": {"members": []}, "room_list": {"rooms": []},
-        "inbox": {"messages": []}, "inbox_peek": {"messages": []}}
+        "inbox": {"messages": []}, "inbox_peek": {"messages": []}, "room_read": {"messages": [], "last_seq": 0}}
 
 
 class NotAsnReplyTest(unittest.TestCase):
