@@ -135,6 +135,7 @@ export const SQL_UI_READS = [
   'app/ui/lib/account/login.mjs',
   'app/ui/lib/account/roster-cache.mjs',
   'app/ui/lib/account/switch-result.mjs',
+  'app/ui/lib/account/switch-wait.mjs',
   'app/ui/lib/chat/bare-url.mjs',
   'app/ui/lib/chat/chat-note.mjs',
   'app/ui/lib/chat/chat-pins.mjs',
@@ -177,6 +178,7 @@ export const SQL_UI_READS = [
   'app/ui/lib/link/link-core.mjs',
   'app/ui/lib/link/link-line.mjs',
   'app/ui/lib/mobile/mobile-launch.mjs',
+  'app/ui/lib/mobile/mobile-setup.mjs',
   'app/ui/lib/notice/ask-box.mjs',
   'app/ui/lib/notice/banner-host.mjs',
   'app/ui/lib/notice/held.mjs',
@@ -197,6 +199,7 @@ export const SQL_UI_READS = [
   'app/ui/lib/partner/partner-name.mjs',
   'app/ui/lib/partner/partner-status.mjs',
   'app/ui/lib/partner/partner-sync-bar.mjs',
+  'app/ui/lib/partner/poll-trouble.mjs',
   'app/ui/lib/partner/routing.mjs',
   'app/ui/lib/photo/doc-preview.mjs',
   'app/ui/lib/photo/photo-inline.mjs',
@@ -221,6 +224,7 @@ export const SQL_UI_READS = [
   'app/ui/lib/term/term-ask.mjs',
   'app/ui/lib/term/term-keys.mjs',
   'app/ui/lib/term/term-width.mjs',
+  'app/ui/lib/web/action-retry.mjs',
   'app/ui/lib/web/web-bell.mjs',
   'app/ui/lib/web/web-errors.mjs',
   'app/ui/lib/web/web-presence.mjs',
@@ -262,6 +266,7 @@ export const demoScopeOf = files => {
 export const PR_PATHS_WITHOUT_PUSH = {
   'wezterm-build.yml': ['.github/workflows/wezterm-build.yml', 'build/wezterm/wezterm-*.sh', 'build/wezterm/wezterm-*.mjs', 'patches/wezterm/**'],
   'webapp-deploy.yml': ['.github/workflows/webapp-deploy.yml', 'site_webapp/**', 'release/FIREBASE_TOOLS_VERSION', 'release/online_checks.mjs'],
+  'liff-deploy.yml': ['.github/workflows/liff-deploy.yml', 'site_liff/**', 'site_webapp/deploy.mjs', 'release/FIREBASE_TOOLS_VERSION', 'release/online_checks.mjs'],
 }
 
 export const pushScope = (yaml, files, name = '') => {
