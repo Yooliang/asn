@@ -9,6 +9,10 @@
       "count": 1,
       "why": "解不開網址是要回報的結果（回 null，呼叫端照「不准」處理），不是失敗；訊息裡的網址每則都會走到，記下來會洗版"
     },
+    "app/ui/lib/web/web-view-crypto.mjs": {
+      "count": 2,
+      "why": "驗章失敗（公鑰或簽章格式不對也算）回 false、結束訊號解不開回 null，是要回報的結果不是失敗，和電腦端 device_id::verify、DReceiver::receive_end 同一套；呼叫端照結果拒絕或結束，原因由呼叫端記"
+    },
     "app/ui/themes/skin-boot.js": {
       "count": 2,
       "why": "畫面出來之前就跑的純腳本，那時還沒有紀錄出口；讀不到或訂不到就維持預設外觀"
