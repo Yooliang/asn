@@ -1,4 +1,5 @@
 import { mineFromStatus, nextPollMs } from './remote-update.mjs'
+import { sinceMs } from '../core/paced-query.mjs'
 
 const ASK_AGAIN_MS = 30_000
 
@@ -41,7 +42,7 @@ export function createRemoteUpdateFlow({ mine, errs, api, errorText, isHidden, n
   }
   const asked = new Map()
   const owns = async node => {
-    if (!Object.hasOwn(mine.value, node) && now() - (asked.get(node) ?? -Infinity) >= ASK_AGAIN_MS) {
+    if (!Object.hasOwn(mine.value, node) && sinceMs(asked.get(node) ?? -Infinity, now()) >= ASK_AGAIN_MS) {
       asked.set(node, now())
       await refresh()
     }
