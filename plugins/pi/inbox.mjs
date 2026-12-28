@@ -20,7 +20,6 @@ export function validSessionId(s) {
   return typeof s === 'string' && SID_RE.test(s)
 }
 
-/** 視窗名：控制字元換空白、斜線換減號（斜線是「節點/視窗」位址分隔）、收尾空白、限 MAX_NAME 字 */
 const cutChars = (s, n) => [...String(s)].slice(0, n).join('')
 
 export function cleanWindowName(s) {
