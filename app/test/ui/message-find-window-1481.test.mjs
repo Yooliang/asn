@@ -53,10 +53,11 @@ test('#1481 對話開成獨立視窗：點結果才開的新視窗、早就開�
   const flash = async () => (await win.seen('.msg.flash .m-body')).join()
   await until(win, async () => win.ready && await flash() === '明天開會', '新開的視窗停在那一則')
   await until(win, async () => await flash() === '', '標記自己消掉')
-  const before = jumps().length
+  const logs = () => list.sent.filter(m => m.event === 'asn:log').length
+  const before = jumps().length, told = logs()
   win.act('event', { event: 'focus' })
   list.act('event', { event: 'asn:cmd', payload: { op: 'hello', id: ROOM } })
-  await until(list, async () => list.sent.filter(m => m.event === 'asn:log').length > before, '名單又送一次對話')
+  await until(list, () => logs() > told, '名單又送一次對話')
   assert.equal(jumps().length, before, '停好以後不再帶')
   assert.equal(await flash(), '')
   list.act('press', { sel: '.msg-hit' })

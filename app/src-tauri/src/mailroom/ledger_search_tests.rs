@@ -72,7 +72,9 @@ fn 搜尋_這台沒有帳本要分得出來_不是空清單_也不順手建檔()
 fn 搜尋_群組和一對一都找得到_新的在前() {
     let d = desk();
     let w = d.writer();
-    fill(&w, "r1", &[(ME, 0)], vec![said(1, "早安", T0), said(2, "明天開會", T0 + 1000)]);
+    let mut own = said(3, "會後再說", T0 + 1500);
+    own["from"] = json!(format!("~{ME}"));
+    fill(&w, "r1", &[(ME, 0)], vec![said(1, "早安", T0), said(2, "明天開會", T0 + 1000), own]);
     let mut pair = members(&[(ME, 0)]);
     pair["kind"] = json!("pair");
     let talk = |seq: i64, from: &str, body: &str, ms: i64| {
@@ -91,6 +93,7 @@ fn 搜尋_群組和一對一都找得到_新的在前() {
     assert_eq!(mine["peer"], json!({"id": "p:佩佩", "node": "家裡", "name": "王小明"}));
     assert_eq!((&theirs["mine"], &theirs["from_name"], &theirs["before"], &theirs["at_ms"]), (&json!(false), &json!("王小明"), &json!("明天"), &json!(T0 + 1000)));
     assert_eq!((&got["more"], &got["unread"]), (&json!(false), &json!(0)));
+    assert_eq!(ok(ledger_search(&d.ledger, ME, "會後", LIMIT))["hits"][0]["mine"], true, "群組裡本人的成員代號前面多一個波浪號");
 }
 
 #[test]

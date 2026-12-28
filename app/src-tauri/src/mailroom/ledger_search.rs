@@ -23,7 +23,9 @@ fn is_blank(c: char) -> bool {
 fn fold(piece: &str) -> String {
     let mut chars = piece.chars();
     if let (Some(only @ ('0'..='9' | 'a'..='z' | '\u{4e00}'..='\u{9fff}')), None) = (chars.next(), chars.next()) {
-        return if only == '臺' { "台".into() } else { only.into() };
+        if only != '臺' {
+            return only.into();
+        }
     }
     let even = ComposingNormalizerBorrowed::new_nfkc().normalize(piece);
     even.chars().filter(|c| !is_blank(*c)).collect::<String>().to_lowercase().replace('臺', "台")

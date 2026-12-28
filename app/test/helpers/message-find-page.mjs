@@ -7,7 +7,7 @@ export const PID = 'p_' + '1'.repeat(20)
 export const LAST = 130
 const AT = Date.now() - 86400000
 const stamp = ms => new Date(ms).toISOString()
-const pairAt = n => AT - (200 - n) * 60000
+export const pairAt = n => AT - (200 - n) * 60000
 const members = [{ key: '~u:me', member: '~u:me', label: '我', member_kind: 'human', mine: true }, { key: 'x:1', label: '阿明', member_kind: 'human' }]
 const roomMsg = seq => ({ seq, from: 'x:1', relation: 'other', from_kind: 'human', from_label: '阿明', body: `群組第 ${seq} 句`, at: stamp(AT) })
 const mailId = n => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`

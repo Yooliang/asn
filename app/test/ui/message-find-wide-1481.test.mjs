@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { found, hit, messageFindPage, pairHit } from '../helpers/message-find-page.mjs'
+import { found, hit, messageFindPage, pairAt, pairHit } from '../helpers/message-find-page.mjs'
 import { waitFor } from '../helpers/wait-for.mjs'
 
 test('#1481 電腦：打字列出名稱與訊息兩組，標出對到的字；點下去停在那一則', async t => {
@@ -9,7 +9,7 @@ test('#1481 電腦：打字列出名稱與訊息兩組，標出對到的字；�
   await waitFor(() => p.box().placeholder === '搜尋聊天和訊息...', { what: '提示字換成搜得到訊息' })
   assert.equal(p.box().getAttribute('aria-label'), '搜尋聊天和訊息')
   assert.equal(p.group(), null, '還沒打字不出現訊息這一組')
-  replies.set('句', found([hit('g1', 7, { cut_before: true, after: '早', cut_after: true }), pairHit(20, { mine: true }), hit('g9', 1)], { more: true, unread: 2 }))
+  replies.set('句', found([hit('g1', 7, { cut_before: true, after: '早', cut_after: true }), pairHit(20, { mine: true, at_ms: pairAt(20) + 5 }), hit('g9', 1)], { more: true, unread: 2 }))
 
   await t.test('一組「訊息」：對話名、誰說的、時間、那一句', async () => {
     await type(' 句 ')
