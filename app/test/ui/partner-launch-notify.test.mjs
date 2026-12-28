@@ -94,7 +94,7 @@ test('#3945 第一句話沒送出要講清楚請自己送，不只寫紀錄', ()
 test('#3945 守門：本機第一句話送不出時跳提示，送出失敗也跳，不只寫紀錄', async () => {
   const src = jsSource('ui/pages/list/ads-terms.mjs')
   assert.match(src, /import \{[^}]*sendFirstMessageOrNotice[^}]*\} from '\.\.\/\.\.\/lib\/partner\/partner-launch-notify\.mjs'/, 'ads-terms 要匯入送第一句話的出口')
-  const at = src.indexOf('partnerDlg.firstMessage.trim()')
+  const at = src.indexOf("foregroundOnly ? '' : firstMessage.trim()")
   assert.ok(at > 0, '找不到本機第一句話送出段')
   assert.match(src.slice(at, at + 600), /sendFirstMessageOrNotice\(\{ target, name: first\.name, text: first\.text, send: \(id, text\) => core\.send\(id, text\), show: showLaunchNotice \}\)/)
 
@@ -121,7 +121,7 @@ test('#3945 守門：本機第一句話送不出時跳提示，送出失敗也�
 test('#4084 同名服務夥伴已在跑：照後端的提示講去哪裡看，不說已切到前景', () => {
   const n = existingPartnerNoticeText('小乙', undefined, false, undefined, '在對話裡按「終端」看這位夥伴')
   assert.equal(n.body, '「小乙」已經在跑，沒有另外開新的。在對話裡按「終端」看這位夥伴。')
-  assert.match(jsSource('ui/pages/list/ads-terms.mjs'), /existingPartnerNoticeText\(partnerDlg\.name, opened\.reason, initialMessageDropped\(opened, request, partnerDlg\.firstMessage\), opened\.model_note, opened\.hint\)/)
+  assert.match(jsSource('ui/pages/list/ads-terms.mjs'), /existingPartnerNoticeText\(typed, opened\.reason, initialMessageDropped\(opened, request, firstMessage\), opened\.model_note, opened\.hint\)/)
 })
 
 test('#4214 同名夥伴已在跑：本機前台限定以外的開法沒把第一句話交給後端，也要說沒送出', () => {
@@ -141,7 +141,7 @@ test('#4214 同名夥伴已在跑：本機前台限定以外的開法沒把第�
   const iBefore = src.indexOf('const beforeIds = [...core.friends.keys()]'), iLaunch = src.indexOf('partnerLaunchLocal(request)')
   assert.ok(iBefore > 0 && iLaunch > iBefore, '順序：先記下已有代號，再開新夥伴；挪到開窗之後，新夥伴會被當成舊夥伴漏送第一句話')
   assert.match(src, /find: \(\) => resolveNewTyped\(\[\.\.\.core\.friends\.values\(\)\], first\.node, first\.name, beforeIds\)/, '第一句話只送新出現的那位，不送同名舊夥伴')
-  assert.match(src, /if \(partnerDlg\.node === info\.node && !existingHit\) \{\s+const first = [^\n]*text: foregroundOnly \? '' : partnerDlg\.firstMessage\.trim\(\)/, '已經在跑的那位不等上線：當下已說開場訊息沒送出，3 分鐘後不能再跳一則「還沒上線」；pi 前台的第一句話由命令列帶，不再寄一次')
+  assert.match(src, /if \(!existingHit\) \{\s+const first = [^\n]*text: foregroundOnly \? '' : firstMessage\.trim\(\)/, '已經在跑的那位不等上線：當下已說開場訊息沒送出，3 分鐘後不能再跳一則「還沒上線」；pi 前台的第一句話由命令列帶，不再寄一次')
   assert.match(src, /\n +void sendWhenOnline\(/, '等上線在背景等，對話框不能一直忙到 3 分鐘')
 })
 
