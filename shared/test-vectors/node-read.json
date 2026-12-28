@@ -1,0 +1,472 @@
+{
+ "reads": [
+  {
+   "kind": "pair",
+   "room": "dm-00000000000000000001",
+   "last_seq": 3,
+   "full": false,
+   "messages": [
+    {
+     "at": "2026-12-24T00:00:00.5+00:00",
+     "seq": 1,
+     "body": "甲",
+     "from": "n:wrk9b2/loose",
+     "trust": "member",
+     "voice": false,
+     "is_seed": false,
+     "mentions": [],
+     "relation": "mine_ai",
+     "reply_to": null,
+     "from_kind": "ai",
+     "from_name": "loose",
+     "from_node": "wrk9b2",
+     "legacy_id": "00000000-0000-4000-8000-000000000001",
+     "sys_topic": null,
+     "reply_to_seq": null,
+     "expects_reply": null,
+     "forwarded_from": null,
+     "about_partner_id": null
+    },
+    {
+     "at": "2026-12-24T00:00:01.5+00:00",
+     "seq": 2,
+     "body": "乙",
+     "from": "p:p_00000000000000000001",
+     "trust": "member",
+     "voice": false,
+     "is_seed": false,
+     "mentions": [],
+     "relation": "mine_ai",
+     "reply_to": null,
+     "from_kind": "ai",
+     "from_name": "p01",
+     "from_node": "wrk9b2",
+     "legacy_id": "00000000-0000-4000-8000-000000000002",
+     "sys_topic": null,
+     "reply_to_seq": null,
+     "expects_reply": null,
+     "forwarded_from": null,
+     "about_partner_id": null
+    },
+    {
+     "at": "2026-12-24T00:00:02.5+00:00",
+     "seq": 3,
+     "body": "丙",
+     "from": "n:wrk9b2/loose",
+     "trust": "member",
+     "voice": false,
+     "is_seed": false,
+     "mentions": [],
+     "relation": "mine_ai",
+     "reply_to": null,
+     "from_kind": "ai",
+     "from_name": "loose",
+     "from_node": "wrk9b2",
+     "legacy_id": "00000000-0000-4000-8000-000000000003",
+     "sys_topic": null,
+     "reply_to_seq": null,
+     "expects_reply": null,
+     "forwarded_from": null,
+     "about_partner_id": null
+    }
+   ],
+   "views": [
+    {
+     "id": "n:wrk9b2/loose",
+     "key": "n:wrk9b2/loose",
+     "agent": "loose",
+     "cursor": {
+      "acked_seq": 1,
+      "acked_ahead": [],
+      "delivered_seq": 2
+     },
+     "messages": [
+      {
+       "seq": 1,
+       "for_me": false,
+       "pending": false
+      },
+      {
+       "seq": 2,
+       "for_me": true,
+       "letter": {
+        "kind": null,
+        "trust": "member",
+        "reply_to": null,
+        "to_agent": "loose",
+        "from_node": "wrk9b2",
+        "from_agent": "p01",
+        "from_owner": true,
+        "sender_device": "家用機",
+        "sender_engine": "claude",
+        "to_partner_id": null,
+        "sender_display": null,
+        "from_partner_id": "p_00000000000000000001",
+        "about_partner_id": null
+       },
+       "pending": true
+      },
+      {
+       "seq": 3,
+       "for_me": false,
+       "pending": false
+      }
+     ],
+     "read_seq": 1,
+     "visible_from_seq": 0
+    },
+    {
+     "id": "p:p_00000000000000000001",
+     "key": "p:p_00000000000000000001",
+     "agent": "p01",
+     "cursor": {
+      "acked_seq": 0,
+      "acked_ahead": [],
+      "delivered_seq": 3
+     },
+     "messages": [
+      {
+       "seq": 1,
+       "for_me": true,
+       "letter": {
+        "kind": null,
+        "trust": "member",
+        "reply_to": null,
+        "to_agent": "p01",
+        "from_node": "wrk9b2",
+        "from_agent": "loose",
+        "from_owner": true,
+        "sender_device": "家用機",
+        "sender_engine": "claude",
+        "to_partner_id": "p_00000000000000000001",
+        "sender_display": null,
+        "from_partner_id": null,
+        "about_partner_id": null
+       },
+       "pending": true
+      },
+      {
+       "seq": 2,
+       "for_me": false,
+       "pending": false
+      },
+      {
+       "seq": 3,
+       "for_me": true,
+       "letter": {
+        "kind": null,
+        "trust": "member",
+        "reply_to": null,
+        "to_agent": "p01",
+        "from_node": "wrk9b2",
+        "from_agent": "loose",
+        "from_owner": true,
+        "sender_device": "家用機",
+        "sender_engine": "claude",
+        "to_partner_id": "p_00000000000000000001",
+        "sender_display": null,
+        "from_partner_id": null,
+        "about_partner_id": null
+       },
+       "pending": true
+      }
+     ],
+     "read_seq": 0,
+     "visible_from_seq": 0
+    }
+   ]
+  },
+  {
+   "kind": "pair",
+   "room": "dm-00000000000000000002",
+   "last_seq": 2,
+   "full": false,
+   "messages": [
+    {
+     "at": "2026-12-24T00:00:03.5+00:00",
+     "seq": 1,
+     "body": "本人說的",
+     "from": "u:11111111-1111-1111-1111-111111111111",
+     "trust": "owner",
+     "voice": false,
+     "for_me": true,
+     "letter": {
+      "kind": null,
+      "trust": "owner",
+      "reply_to": null,
+      "to_agent": "p01",
+      "from_node": "phn7a1",
+      "from_agent": "u:69f6b659be10",
+      "from_owner": true,
+      "sender_device": "手機",
+      "sender_engine": null,
+      "to_partner_id": "p_00000000000000000001",
+      "sender_display": "甲",
+      "from_partner_id": null,
+      "about_partner_id": null
+     },
+     "is_seed": false,
+     "pending": true,
+     "mentions": [],
+     "relation": "mine",
+     "reply_to": null,
+     "from_kind": "human",
+     "from_name": "甲",
+     "from_node": "phn7a1",
+     "legacy_id": "00000000-0000-4000-8000-000000000004",
+     "sys_topic": null,
+     "reply_to_seq": null,
+     "expects_reply": true,
+     "forwarded_from": null,
+     "about_partner_id": null
+    },
+    {
+     "at": "2026-12-24T00:00:04.5+00:00",
+     "seq": 2,
+     "body": "講電話說的",
+     "from": "u:11111111-1111-1111-1111-111111111111",
+     "trust": "owner",
+     "voice": true,
+     "for_me": true,
+     "letter": {
+      "kind": null,
+      "trust": "owner",
+      "reply_to": null,
+      "to_agent": "p01",
+      "from_node": "phn7a1",
+      "from_agent": "u:69f6b659be10",
+      "from_owner": true,
+      "sender_device": "手機",
+      "sender_engine": null,
+      "to_partner_id": "p_00000000000000000001",
+      "sender_display": "甲",
+      "from_partner_id": null,
+      "about_partner_id": null
+     },
+     "is_seed": false,
+     "pending": true,
+     "mentions": [],
+     "relation": "mine",
+     "reply_to": null,
+     "from_kind": "human",
+     "from_name": "甲",
+     "from_node": "phn7a1",
+     "legacy_id": "00000000-0000-4000-8000-000000000005",
+     "sys_topic": null,
+     "reply_to_seq": null,
+     "expects_reply": false,
+     "forwarded_from": null,
+     "about_partner_id": null
+    }
+   ],
+   "views": [
+    {
+     "id": "p:p_00000000000000000001",
+     "key": "p:p_00000000000000000001",
+     "agent": "p01",
+     "cursor": {
+      "acked_seq": 0,
+      "acked_ahead": [],
+      "delivered_seq": 2
+     },
+     "messages": [
+      {
+       "seq": 1
+      },
+      {
+       "seq": 2
+      }
+     ],
+     "read_seq": 0,
+     "visible_from_seq": 0
+    }
+   ]
+  }
+ ],
+ "inbox": [
+  {
+   "id": "00000000-0000-4000-8000-000000000001",
+   "seq": 1,
+   "body": "甲",
+   "kind": null,
+   "room": "dm-00000000000000000001",
+   "trust": "member",
+   "voice": false,
+   "to_node": "wrk9b2",
+   "reply_to": null,
+   "to_agent": "p01",
+   "fanout_id": null,
+   "from_node": "wrk9b2",
+   "created_at": "2026-12-24T00:00:00.5+00:00",
+   "from_agent": "loose",
+   "from_owner": true,
+   "expects_reply": null,
+   "sender_device": "家用機",
+   "sender_engine": "claude",
+   "to_partner_id": "p_00000000000000000001",
+   "sender_display": null,
+   "from_partner_id": null,
+   "about_partner_id": null
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000002",
+   "seq": 2,
+   "body": "乙",
+   "kind": null,
+   "room": "dm-00000000000000000001",
+   "trust": "member",
+   "voice": false,
+   "to_node": "wrk9b2",
+   "reply_to": null,
+   "to_agent": "loose",
+   "fanout_id": null,
+   "from_node": "wrk9b2",
+   "created_at": "2026-12-24T00:00:01.5+00:00",
+   "from_agent": "p01",
+   "from_owner": true,
+   "expects_reply": null,
+   "sender_device": "家用機",
+   "sender_engine": "claude",
+   "to_partner_id": null,
+   "sender_display": null,
+   "from_partner_id": "p_00000000000000000001",
+   "about_partner_id": null
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000003",
+   "seq": 3,
+   "body": "丙",
+   "kind": null,
+   "room": "dm-00000000000000000001",
+   "trust": "member",
+   "voice": false,
+   "to_node": "wrk9b2",
+   "reply_to": null,
+   "to_agent": "p01",
+   "fanout_id": null,
+   "from_node": "wrk9b2",
+   "created_at": "2026-12-24T00:00:02.5+00:00",
+   "from_agent": "loose",
+   "from_owner": true,
+   "expects_reply": null,
+   "sender_device": "家用機",
+   "sender_engine": "claude",
+   "to_partner_id": "p_00000000000000000001",
+   "sender_display": null,
+   "from_partner_id": null,
+   "about_partner_id": null
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000004",
+   "seq": 1,
+   "body": "本人說的",
+   "kind": null,
+   "room": "dm-00000000000000000002",
+   "trust": "owner",
+   "voice": false,
+   "to_node": "wrk9b2",
+   "reply_to": null,
+   "to_agent": "p01",
+   "fanout_id": null,
+   "from_node": "phn7a1",
+   "created_at": "2026-12-24T00:00:03.5+00:00",
+   "from_agent": "u:69f6b659be10",
+   "from_owner": true,
+   "expects_reply": true,
+   "sender_device": "手機",
+   "sender_engine": null,
+   "to_partner_id": "p_00000000000000000001",
+   "sender_display": "甲",
+   "from_partner_id": null,
+   "about_partner_id": null
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000005",
+   "seq": 2,
+   "body": "講電話說的",
+   "kind": null,
+   "room": "dm-00000000000000000002",
+   "trust": "owner",
+   "voice": true,
+   "to_node": "wrk9b2",
+   "reply_to": null,
+   "to_agent": "p01",
+   "fanout_id": null,
+   "from_node": "phn7a1",
+   "created_at": "2026-12-24T00:00:04.5+00:00",
+   "from_agent": "u:69f6b659be10",
+   "from_owner": true,
+   "expects_reply": false,
+   "sender_device": "手機",
+   "sender_engine": null,
+   "to_partner_id": "p_00000000000000000001",
+   "sender_display": "甲",
+   "from_partner_id": null,
+   "about_partner_id": null
+  }
+ ],
+ "pairs": [
+  {
+   "key": "p:p_00000000000000000001",
+   "peer": {
+    "key": "u:11111111-1111-1111-1111-111111111111",
+    "kind": "human",
+    "name": "甲"
+   },
+   "room": "dm-00000000000000000002",
+   "cursor": null,
+   "unread": 2,
+   "last_at": "2026-12-24T00:00:04.5+00:00",
+   "pending": null,
+   "last_seq": 2,
+   "read_seq": 0,
+   "last_body": "講電話說的",
+   "last_from": "u:11111111-1111-1111-1111-111111111111",
+   "last_from_kind": "human",
+   "visible_from_seq": 0
+  },
+  {
+   "key": "p:p_00000000000000000001",
+   "peer": {
+    "key": "n:wrk9b2/loose",
+    "kind": "ai",
+    "name": "loose",
+    "node": "wrk9b2",
+    "node_name": "家用機"
+   },
+   "room": "dm-00000000000000000001",
+   "cursor": null,
+   "unread": 2,
+   "last_at": "2026-12-24T00:00:02.5+00:00",
+   "pending": null,
+   "last_seq": 3,
+   "read_seq": 0,
+   "last_body": "丙",
+   "last_from": "n:wrk9b2/loose",
+   "last_from_kind": "ai",
+   "visible_from_seq": 0
+  },
+  {
+   "key": "n:wrk9b2/loose",
+   "peer": {
+    "key": "p:p_00000000000000000001",
+    "kind": "ai",
+    "name": "p01",
+    "node": "wrk9b2",
+    "node_name": "家用機",
+    "partner_id": "p_00000000000000000001"
+   },
+   "room": "dm-00000000000000000001",
+   "cursor": null,
+   "unread": 1,
+   "last_at": "2026-12-24T00:00:02.5+00:00",
+   "pending": null,
+   "last_seq": 3,
+   "read_seq": 1,
+   "last_body": "丙",
+   "last_from": "n:wrk9b2/loose",
+   "last_from_kind": "ai",
+   "visible_from_seq": 0
+  }
+ ]
+}

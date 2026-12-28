@@ -66,7 +66,7 @@ import {
 import {
   avatars, beingViewed, core, currentSession, dims, enterChatPane, friends, groupApi, hub, loadOlder, logs, mineViewApi, noticeD, openedRooms, pane, pendingRows,
   pushLog, unsent, refreshRooms, roomBells, roomFriends, sess, sizes, sync, ui, win, narrowBack, narrowColumn, narrowFourth, narrowFourthSt, narrowSetSt, modeHere, narrowHangUpOnBack, narrowSheetNav, setChatBack,
-  heldForKey, readNow, rosterShown
+  heldForKey, readActive, readIfWatched, readNow, rosterShown
 } from './core-roster.mjs'
 import { afterSheetRecord } from '../../lib/mobile/sheet-back.mjs'
 import { createNarrowGoto } from '../../lib/roster/narrow-goto.mjs'
@@ -136,7 +136,7 @@ async function openRoomChat(id) {
     await windowApi.openChat(id, `${plain(f.nick)} - 對話`)
     sync(); pushLog(id)
   }
-  await hub.open(rid, { mark: () => ui.mode !== 'merged' || (ui.active === id && narrowColumn() !== 'list') })
+  await hub.open(rid, { mark: ui.mode === 'merged' ? () => ui.active === id && narrowColumn() !== 'list' : undefined })
   pushLog(id); sync()
 }
 export async function openGroupMenu(chatId, what) {
@@ -236,7 +236,6 @@ export async function openNoticeRow(key) {
     sync()
     return
   }
-  // 分離模式：打開（或叫出）原本的「通知」對話視窗；視窗一打開就整段標已讀
   await windowApi.openChat(NOTICE_ID, '通知 - 對話')
   noticeView.opened = []
   sync(); pushLog(NOTICE_ID)
@@ -266,17 +265,19 @@ export async function openChat(id) {
   if (id === NOTICE_ID || id === NOTICE_TAB) return openNoticeFromChat()
   if (String(id).startsWith('pending:')) return openPendingChat(id)
   const f = core.friends.get(id); if (!f) return
+  if (ui.mode !== 'merged') return openChatWindow(id, f)
   core.trimOlder(id)
   core.markRead(id)
   void core.syncHistory(id)
-  if (ui.mode === 'merged') {
-    Object.assign(ui, openChatTab(ui, id, ui.pinnedChat))
-    enterChatPane()
-    pushLog(id)
-    await shellApi.showMain()
-    sync()
-    return
-  }
+  Object.assign(ui, openChatTab(ui, id, ui.pinnedChat))
+  enterChatPane()
+  pushLog(id)
+  await shellApi.showMain()
+  sync()
+}
+async function openChatWindow(id, f) {
+  core.trimOlder(id)
+  void core.syncHistory(id)
   await windowApi.openChat(id, `${plain(nickWithDevice(f))} - 對話`)
   sync(); pushLog(id)
 }
@@ -297,12 +298,9 @@ async function openPendingChat(id) {
   } else await windowApi.openChat(id, `${plain(p.nick)} - 對話`)
   sync()
 }
-// 在原地換成那位夥伴的分頁：不叫出主視窗，人可能正在別的程式打字
-// 人沒在看這扇窗就不標已讀（回到視窗時才標）
-const readIfWatching = id => { if (id && document.hasFocus()) core.markRead(id) }
 function swapPendingTab(from, to) {
   Object.assign(ui, { tabs: ui.tabs.map(x => (x === from ? to : x)), active: to })
-  readIfWatching(to)
+  readActive()
   void core.syncHistory(to)
   pushLog(to)
 }
@@ -317,7 +315,7 @@ watch(launchPending, (list, before) => {
     else {
       Object.assign(ui, closeChatTab(ui, from))
       if (to && was) ui.active = to
-      readIfWatching(ui.active)
+      readActive()
     }
   }
   sync()
@@ -370,7 +368,7 @@ const leftFiles = createLeftWatch({
 opShare.onTell = () => sync()
 rosterLook.read = async () => { await core.refreshRoster(); return core.snapshot() }
 core.hub.on('asn:cmd', async c => {
-  if (c.op === 'hello') { leftFiles.reopened(c.id); sync(); emit('asn:avatars', avatars.value); core.trimOlder(c.id); pushLog(c.id); core.markRead(c.id) }
+  if (c.op === 'hello') { leftFiles.reopened(c.id); sync(); emit('asn:avatars', avatars.value); core.trimOlder(c.id); pushLog(c.id); void readIfWatched(c.id, windowApi.chatWatched(c.id)) }
   else if (c.op === 'read') { readNow(c.id); if (!isRoomChat(c.id)) void core.syncHistory(c.id) }
   else if (c.op === 'dp') { if (sideAutoFolded({ mode: ui.mode, width: win.width, collapsed: ui.collapsed })) return; ui.collapsed = toggleCollapsed(ui.collapsed) }
   else if (c.op === 'send') await unsent.send(c.id, c.text, { voice: c.voice === true, replySeq: c.replySeq })
@@ -408,8 +406,8 @@ export const sendAttachTo = async (id, item, caption, done) => {
   return r
 }
 export const activateTab = id => { if (id !== ui.active && heldForKey(() => activateTab(id))) return; ui.active = id; if (id === panelTabId('setting') && ui.panel.setting === 'devices') { void replacePace.wake(); void launchersPace.wake() }; core.markRead(id); sync(); if (isRoomChat(id) && openedRooms.has(id)) { void hub.read(roomIdOf(id)).then(() => { pushLog(id); sync() }); void hub.loadCards(roomIdOf(id), 'activateTab') } }
-export const closeOneChatTab = id => { if (id === ui.active && heldForKey(() => closeOneChatTab(id))) return; Object.assign(ui, closeChatTab(ui, id)); if (ui.active) readNow(ui.active); sync() }
-export const applyChatTabClose = patch => { if ((patch.active ?? ui.active) !== ui.active && heldForKey(() => applyChatTabClose(patch))) return; Object.assign(ui, patch); if (ui.active) readNow(ui.active); sync() }
+export const closeOneChatTab = id => { if (id === ui.active && heldForKey(() => closeOneChatTab(id))) return; Object.assign(ui, closeChatTab(ui, id)); readActive(); sync() }
+export const applyChatTabClose = patch => { if ((patch.active ?? ui.active) !== ui.active && heldForKey(() => applyChatTabClose(patch))) return; Object.assign(ui, patch); readActive(); sync() }
 
 const keepSize = mode => { sizes[mode] = normalizeSize(winSizeAt(winSize(), uiScale.value), mode, sizes[mode]) }
 export async function setMode(to) {
@@ -426,7 +424,7 @@ export async function setMode(to) {
     ui.mode = to
     ui.tabs = orderTabs([...plan.tabs, ...closedPanels.map(panelTabId)], ui.pinnedChat); ui.active = plan.active || ui.tabs.at(-1) || ''
     await windowApi.mainLayout(to === 'merged', sizes[to].w, sizes[to].h, false)
-    if (ui.active) core.markRead(ui.active)
+    readActive()
     for (const id of plan.openWindows) await openChat(id)
     if (to === 'split') for (const kind of panelTabs) await openPanel(kind, ui.panel[kind])
     for (const id of plan.tabs) pushLog(id)

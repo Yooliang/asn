@@ -16,7 +16,7 @@ export const REASON = {
   needLogin: '要先登入，才能替電腦開新夥伴',
   unknown: '還沒查到這台電腦的啟動設定，請稍後再試',
   offline: '這台電腦不在線',
-  closed: '這台電腦沒有開放遠端開新夥伴，請到電腦的設定打開「允許我的其他設備替這台開新夥伴」',
+  closed: '這台電腦沒有開放遠端開新夥伴，請到電腦的設定打開「允許我的其他設備替你的電腦開新夥伴」',
   noModel: '這台電腦還沒有可用的模型',
   noCwd: '這台電腦沒有開放的工作資料夾',
 }
@@ -81,7 +81,7 @@ export function launchFormError(f, elig, opts = {}) {
   return ''
 }
 
-export const PI_REMOTE_NO_LIST = '查不到那台的 pi 模型清單，請到那台電腦的設定打開「允許我的其他設備替這台開新夥伴」'
+export const PI_REMOTE_NO_LIST = '查不到那台的 pi 模型清單，請到那台電腦的設定打開「允許我的其他設備替你的電腦開新夥伴」'
 export const PI_REMOTE_NO_PI = '那台電腦沒有偵測到 pi'
 export const PI_REMOTE_VERSION_NOTE = '那台的 ASN 版本較舊時，會改用 pi 的預設模型開；開好後會寫出實際用的模型'
 export const PI_ONLY_CHANNELS = { acp: { status: 'no', why: '不支援' }, pi: { status: 'ok', why: '只能用 asn終端（pi shell）開' }, term: { status: 'no', why: '只能用 asn終端（pi shell）開' } }

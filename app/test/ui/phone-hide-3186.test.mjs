@@ -173,7 +173,7 @@ test('#3186 手機看自己那台沒有工作管理員、額度讀取與替這�
     assert.equal(!!m.find('.dv-tasks'), !phone, '工作管理員')
     assert.equal(!!m.find('.dv-usage-tab'), !phone, '用量')
     assert.equal(!!m.find('.dv-qread'), !phone, '額度讀取')
-    assert.equal(text.includes('允許別台設備替這台切換帳號'), !phone)
+    assert.equal(text.includes('允許別台設備替你的電腦切換帳號'), !phone)
   }, 'H')
 })
 

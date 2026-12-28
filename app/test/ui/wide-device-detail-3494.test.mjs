@@ -100,14 +100,14 @@ test('#3494 寬版的在線別台：不能移除，原因改成「？」提示�
   } finally { m.unmount() }
 })
 
-test('#3494 寬版的本機（自己這台）詳情：額度讀取器、允許別台設備替這台切換帳號、自己的指紋、工作管理員分頁都還在', async () => {
+test('#3494 寬版的本機（自己這台）詳情：額度讀取器、允許別台設備替你的電腦切換帳號、自己的指紋、工作管理員分頁都還在', async () => {
   const m = wide('H', {}, { taskMgr: { rows: [], tree: [], known: [], busy: false, loaded: true, empty: true, error: '', dupBanner: '', note: '', wakeNote: '', confirm: null } })
   try {
     await settle(m)
     const root = m.container
     assert.ok(root.querySelector('.m-dv-node > .dv-dev-h'))
     assert.ok(root.querySelector('.dv-qread'))
-    assert.ok(root.querySelector('.dv-safety [role="switch"][aria-label="允許別台設備替這台切換帳號"]'))
+    assert.ok(root.querySelector('.dv-safety [role="switch"][aria-label="允許別台設備替你的電腦切換帳號"]'))
     assert.ok(root.querySelector('.dv-safety .pair-fp'))
     assert.ok(root.querySelector('.dv-tabs .dv-tasks'), '工作管理員分頁')
     assert.ok(!root.querySelector('.dvid-actions'))

@@ -110,13 +110,15 @@ function serveLink(st, { bells, layer, upgrade }) {
 
 export const mailFrame = (seq, mail) => ({ v: 1, t: 'msg', seq, kind: 'mail', fmt: 1, a: 'inbox', b: { messages: [mail] } })
 
+export const wholeRows = text => text.split('\n').slice(0, -1).filter(Boolean).map(l => JSON.parse(l))
+
 export async function linkWorld({ env = {}, args = [], omit = [], edit = {}, bell = false, layer = false, upgrade = true, issue = () => handleLinkToken({ env: k => ({ [LINK_SECRET_ENV]: SECRET })[k], now: Date.now, limiter: { take: () => true } }, NODE, false) } = {}) {
   const w = { ackedBeforeStored: [], home: tmp(), child: null }
   const file = name => path.join(w.home, name)
   const text = name => { try { return fs.readFileSync(file(name), 'utf8') } catch { return '' } }
   w.file = file
   w.log = () => text('recv.log')
-  w.rows = () => text('inbox.jsonl').split('\n').filter(Boolean).map(l => JSON.parse(l))
+  w.rows = () => wholeRows(text('inbox.jsonl'))
   w.cursor = () => { const t = text('link.json'); return t ? JSON.parse(t) : null }
   w.st = await startFakeRelay({ node: NODE.id, onAck: ids => { const stored = new Set(w.rows().map(r => r.id)); w.ackedBeforeStored.push(...ids.filter(id => !stored.has(id))) } })
   w.st.linkToken = async () => { const r = await issue(); return { status: r.status, body: await r.json() } }
