@@ -74,6 +74,7 @@
   "guide.search_hint": "Search the user guide...",
   "guide.search_label": "Search the user guide",
   "guide.search_none": "No matching guide. Try a shorter phrase, or clear the search to see everything.",
+  "launch.model_not_taken": "That computer can’t pick a model for this one right now. It will use its own setting.",
   "login.copy_url": "Copy sign-in link",
   "login.copy_url_failed": "Couldn't copy it. Try again.",
   "login.expired": "Your sign-in has expired. Please sign in again.",
