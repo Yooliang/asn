@@ -1,6 +1,3 @@
-// #2871：邀請建的雲端代理（節點種類 other、machine 寫「雲端代理」、視窗引擎是 claude 或 agent）要被夥伴選單、大按鈕、名單保留離線、手機管理列認成雲端代理。
-// 原本只有引擎寫 cloud 的才算：claude 的會出「⋯」與灰色喚醒、原因叫使用者去電腦設定（雲端代理沒有電腦）；agent 的原因寫成「引擎尚未驗證」。
-// 夥伴一律從名單成員（線上真實形狀）走 buildFriends 產生，不手寫 cloudNode。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { keepsOfflineForWake } from '../../ui/lib/core/core.mjs'
