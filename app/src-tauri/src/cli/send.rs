@@ -1,4 +1,4 @@
-use super::caller::{backend, backend_and, find_caller, identity, relay, whoami, Caller};
+use super::caller::{backend, backend_and, find_caller, identity, relay, whoami};
 use super::env::Env;
 use super::upload::{attachment_text, prepare_files, tall_image_hint, upload_items, EXIT_ATTACH_MISSING, MAX_FILES};
 use super::{Fail, Io, R};

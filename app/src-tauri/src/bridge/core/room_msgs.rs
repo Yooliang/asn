@@ -28,8 +28,8 @@ impl Core {
     }
 
     pub(super) async fn list_rooms(&self) -> Result<Value, String> {
-        let action = if self.ledger_expected() { "room_list" } else { "room_list&brief=1" };
-        self.relay.api(action, None).await.map_err(|e| format!("room_list failed: {e}"))
+        let got = if self.ledger_expected() { self.relay.api("room_list", None).await } else { self.relay.api("room_list&brief=1", None).await };
+        got.map_err(|e| format!("room_list failed: {e}"))
     }
 
     pub async fn pull_rooms(&mut self, now: u64) {

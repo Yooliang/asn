@@ -84,8 +84,7 @@ struct FState {
     send_delay_ms: u64,
     sys_alerts: Vec<Value>,
     sys_alert_script: std::collections::VecDeque<(u16, String)>,
-    sys_alert_stall_from: usize, room_lists: usize, op_pending: Option<usize>, room_list_down: bool,
-    dm: ledger_it::DmFake,
+    sys_alert_stall_from: usize, room_lists: usize, op_pending: Option<usize>, room_list_down: bool, room_lists_full: usize, dm: ledger_it::DmFake,
 }
 
 fn pct_decode(s: &str) -> String {
@@ -196,13 +195,9 @@ fn route(st: &Arc<Mutex<FState>>, head: &str, body: Value) -> (u16, Value, Strin
     let action = line.split("action=").nth(1).unwrap_or("").split(&['&', ' '][..]).next().unwrap_or("").to_string();
     let q = query_of(line);
     let mut s = st.lock().unwrap();
-    if action == "send" {
-        s.send_attempts.push(body.clone());
-    }
-    let groups = s.rooms.clone();
-    if let Some((code, out)) = s.dm.answer(&action, &body, &groups) {
-        return (code, out, action);
-    }
+    if action == "send" { s.send_attempts.push(body.clone()); }
+    s.room_lists_full += usize::from(action == "room_list" && q.get("brief").is_none_or(|v| v != "1"));
+    let groups = s.rooms.clone(); if let Some((code, out)) = s.dm.answer(&action, &body, &groups) { return (code, out, action); }
     let (code, out) = match action.as_str() {
         "send" if s.send_fail_n > 0 => {
             s.send_fail_n -= 1;
@@ -226,7 +221,7 @@ fn route(st: &Arc<Mutex<FState>>, head: &str, body: Value) -> (u16, Value, Strin
         "partner_op_pending" if s.op_pending.is_some() => { s.op_pending = s.op_pending.map(|n| n + 1); (200, json!({"ops": []})) } "room_list" if s.room_list_down => { s.room_lists += 1; (503, json!({"error": "boom"})) } "room_list" if q.get("brief").is_some_and(|v| v == "1") => { s.room_lists += 1;
             let rooms: Vec<Value> = s.rooms.iter().map(|r| json!({"id": r["id"], "name": r["name"], "last_seq": r["last_seq"], "created_at": r["created_at"], "mine": r["mine"]})).collect();
             (200, json!({"rooms": rooms}))
-        }
+        } "room_list" => { s.room_lists += 1; (200, json!({"rooms": s.rooms.iter().map(|r| { let mut r = r.clone(); r.as_object_mut().map(|o| o.remove("messages")); r }).collect::<Vec<_>>()})) }
         "room_read" => {
             let (room, as_agent, since) = (q.get("room").cloned().unwrap_or_default(), q.get("as_agent").cloned(), q.get("since").and_then(|v| v.parse::<u64>().ok()));
             s.room_reads.push(json!({"room": room, "as_agent": as_agent, "since": since, "mark": q.get("mark"), "brief": q.get("brief")}));
@@ -272,11 +267,9 @@ fn route(st: &Arc<Mutex<FState>>, head: &str, body: Value) -> (u16, Value, Strin
                 if s.inbox_page > 0 {
                     msgs.truncate(s.inbox_page);
                 }
-                msgs.extend(s.dm.mails());
-                (200, json!({"messages": msgs}))
+                msgs.extend(s.dm.mails()); (200, json!({"messages": msgs}))
             }
         }
-        // 和真的後台同樣的規則：超過 100 筆或不是 UUID，整批 400
         "ack" if ack_ids_invalid(&body) => {
             s.ack_calls += 1;
             (400, json!({"error": "bad_ids"}))
@@ -2808,8 +2801,7 @@ async fn 夥伴_id_後台回_dropped_記一行_同一份不重複_沒丟就不�
     assert_eq!(core.log.count("partner_sync dropped"), 2, "消失後再出現會再記");
 }
 
-mod ledger_it;
-mod ack_it; mod view_flags_2863;
+mod ledger_it; mod ack_it; mod view_flags_2863;
 mod drain_it; mod status_nudge_it;
 mod outbox_it;
 mod sys_alert_it;
