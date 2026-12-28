@@ -31,8 +31,6 @@ pub mod procscan; pub mod attach_ready;
 pub mod roster;
 pub mod roster_health;
 pub mod slash;
-#[cfg(feature = "gui")]
-#[cfg(desktop)]
 pub mod usage_totals;
 pub mod rooms;
 pub mod room_seats;

@@ -121,7 +121,7 @@ async fn 寫檔失敗_不_ack_信留在收發室_修好後下一輪補收() {
         seen: HashSet::new(),
     };
     let (logs, lg) = log_sink();
-    assert_eq!(pull_once(&*api, &mut store, &iso, &lg).await.unwrap(), 0);
+    assert!(pull_once(&*api, &mut store, &iso, &lg).await.is_err(), "寫不進去要算這一輪沒收成");
     assert!(b.fake.of("ack").is_empty(), "寫失敗不可 ack");
     assert!(!store.has(A));
     assert!(logs.lock().unwrap().iter().any(|l| l.contains("not acked")));
@@ -469,4 +469,22 @@ async fn 最後一行截在中文字中間_其他的信照樣讀得到_不重存
         let ids: Vec<Value> = lines(d.path()).iter().map(|m| m["id"].clone()).collect();
         assert_eq!(ids, [json!(A), json!(B)], "{cut}");
     }
+}
+
+#[tokio::test]
+async fn 一封寫不進去_其他寫好的照樣_ack_這一輪算沒收成() {
+    let d = tempfile::tempdir().unwrap();
+    let b = backend(|_| {}, 200);
+    b.mails.lock().unwrap().extend([mail(A, "x"), mail(B, "y")]);
+    let api = relay(&b.fake.url());
+    let mut store = InboxStore::open(d.path()).unwrap();
+    store.append(A, &record_of(&mail(A, "x"), &iso())).unwrap();
+    std::fs::remove_file(d.path().join(INBOX_FILE)).unwrap();
+    std::fs::create_dir(d.path().join(INBOX_FILE)).unwrap();
+    let (_logs, lg) = log_sink();
+    let err = pull_once(&*api, &mut store, &iso, &lg).await.unwrap_err();
+    assert!(err.starts_with(WRITE_FAILED), "{err}");
+    assert_eq!(b.fake.of("ack").len(), 1);
+    assert_eq!(b.fake.of("ack")[0].json()["ids"], json!([A]), "已經在檔案裡的照樣 ack，寫不進去的不 ack");
+    assert!(!store.has(B));
 }
