@@ -13,7 +13,7 @@
     "src-tauri/src/bridge/forward_selftest.rs": 598,
     "src-tauri/src/bridge/partner_ops/tests.rs": 3688,
     "src-tauri/src/bridge/roster/tests.rs": 585,
-    "src-tauri/src/bridge/tests.rs": 3595,
+    "src-tauri/src/bridge/tests.rs": 3594,
     "src-tauri/src/bridge/tests/engines_it.rs": 2875,
     "src-tauri/src/bridge/tests/outbox_it.rs": 671,
     "src-tauri/src/bridge/tests/quota_it.rs": 1014,
