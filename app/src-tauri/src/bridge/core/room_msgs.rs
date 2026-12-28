@@ -163,7 +163,7 @@ impl Core {
         if self.respond_paused(to.as_ref()) {
             return false;
         }
-        self.deliver_room_msg(room, member, msg, 0, &[]).await
+        self.deliver_room_msg(room, member, msg, 0, &rooms::Late::default()).await
     }
 
     pub(super) async fn hold_room_msg(&mut self, room: &Value, member: &str, msg: &Value, wake: rooms::Wake, delay_ms: u64) -> bool {
@@ -218,6 +218,33 @@ impl Core {
         }
     }
 
+    async fn read_since(&self, h: &Held, since: u64, limit: usize) -> Result<(Vec<Value>, u64), String> {
+        let window = rooms::member_window(&h.member);
+        let as_agent = if window.is_empty() { String::new() } else { format!("&as_agent={}", crate::relay::encode_component(&window)) };
+        let r = self.relay.api(&format!("room_read&room={}{as_agent}&since={since}&limit={limit}&brief=1", crate::relay::encode_component(&h.room_id)), None).await?;
+        let mut msgs: Vec<Value> = r.get("messages").and_then(Value::as_array).cloned().unwrap_or_default();
+        msgs.sort_by_key(|m| json_u64(m.get("seq")));
+        Ok((msgs, json_u64(r.get("last_seq"))))
+    }
+
+    async fn read_held(&self, h: &Held) -> Result<(Option<Value>, rooms::Late), String> {
+        let (mut msgs, last) = self.read_since(h, h.seq.saturating_sub(1), ROOM_PAGE).await?;
+        let (full, got) = (msgs.len() >= ROOM_PAGE, msgs.last().map_or(h.seq, |m| json_u64(m.get("seq"))));
+        let orig = msgs.iter().find(|m| json_u64(m.get("seq")) == h.seq).cloned();
+        let mut unread = 0;
+        if orig.is_some() && full && last > got {
+            let since = got.max(last.saturating_sub(ROOM_PAGE as u64));
+            let (tail, _) = self.read_since(h, since, ROOM_PAGE * 2).await?;
+            if since > got {
+                unread = since - h.seq;
+                msgs.clear();
+            }
+            msgs.extend(tail);
+        }
+        msgs.retain(|m| json_u64(m.get("seq")) > h.seq && m.get("from").and_then(Value::as_str) != Some(h.member.as_str()));
+        Ok((orig, rooms::Late { msgs, unread }))
+    }
+
     pub(super) async fn release_held_item(&mut self, h: &Held, now: u64, expired: &mut Vec<Held>) -> RelOutcome {
         if self.idx(&self.seats.mail_id(&h.room_id, h.seq, &h.member)).is_some() {
             self.drop_held(h, "already handed");
@@ -232,26 +259,18 @@ impl Core {
         if !self.roster_ok || self.room_dup_waiting(&h.room_id, h.seq, &h.member) {
             return RelOutcome::Gone;
         }
-        let window = rooms::member_window(&h.member);
-        let as_agent = if window.is_empty() { String::new() } else { format!("&as_agent={}", crate::relay::encode_component(&window)) };
-        let since = h.seq.saturating_sub(1);
-        let res = self.relay.api(&format!("room_read&room={}{as_agent}&since={since}&limit=100&brief=1", crate::relay::encode_component(&h.room_id)), None).await;
         let mut delivered = false;
-        match res {
+        match self.read_held(h).await {
             Err(e) => self.log.line(&format!("held room_read failed room={} #{}: {e}", h.room_id, h.seq)),
-            Ok(r) => {
-                let mut msgs: Vec<Value> = r.get("messages").and_then(Value::as_array).cloned().unwrap_or_default();
-                msgs.sort_by_key(|m| json_u64(m.get("seq")));
-                let Some(orig) = msgs.iter().find(|m| json_u64(m.get("seq")) == h.seq).cloned() else {
+            Ok((orig, late_msgs)) => {
+                let Some(mut orig) = orig else {
                     self.drop_held(h, "message no longer readable");
                     return RelOutcome::Gone;
                 };
-                let extras: Vec<Value> = msgs.into_iter().filter(|m| json_u64(m.get("seq")) > h.seq && m.get("from").and_then(Value::as_str) != Some(h.member.as_str())).collect();
-                let mut orig = orig;
                 orig["wake"] = json!({ "rank": h.wake.rank, "total": h.wake.total, "before": h.wake.before });
                 let room = json!({ "id": h.room_id, "name": h.room_name });
                 self.late_from = (h.held_at > 0).then_some(h.held_at);
-                delivered = self.deliver_room_msg(&room, &h.member, &orig, h.delay_ms.max(1), &extras).await;
+                delivered = self.deliver_room_msg(&room, &h.member, &orig, h.delay_ms.max(1), &late_msgs).await;
                 self.late_from = None;
             }
         }
@@ -265,16 +284,15 @@ impl Core {
         } else if h.fails + 1 >= 120 && !self.awaiting_return(&self.partners_seen(&self.member_target("held", &h.member))) {
             self.drop_held(h, "gave up after repeated failures");
             if h.held_at > 0 {
-                expired.push(h.clone()); // 額度扣住的項目被放棄：改發群組摘要，不無聲丟掉
+                expired.push(h.clone());
             }
-        } else if let Err(e) = self.held.defer(&h.room_id, h.seq, &h.member, now + 30_000) {
+        } else if let Err(e) = self.held.defer(&h.room_id, h.seq, &h.member, now + rooms::HELD_RETRY_MS) {
             self.log.line(&format!("rooms held save failed: {e}"));
         }
         if delivered { RelOutcome::Delivered } else { RelOutcome::Failed }
     }
 
-    /// 實際轉交一則群組訊息給視窗。waited_ms＞0＝這是依順位延遲後的轉交，附上 extras（延遲期間新到的訊息）。true＝處理完
-    pub(super) async fn deliver_room_msg(&mut self, room: &Value, member: &str, msg: &Value, waited_ms: u64, extras: &[Value]) -> bool {
+    pub(super) async fn deliver_room_msg(&mut self, room: &Value, member: &str, msg: &Value, waited_ms: u64, late_msgs: &rooms::Late) -> bool {
         let room_id = room.get("id").and_then(Value::as_str).unwrap_or("").to_string();
         let room_name = rooms::group_label(room.get("name").and_then(Value::as_str).unwrap_or(""));
         let seq = json_u64(msg.get("seq"));
@@ -372,7 +390,7 @@ impl Core {
             body,
             if note.is_empty() { String::new() } else { format!("\n{note}") },
             {
-                let late = rooms::late_text(extras, waited_ms);
+                let late = late_msgs.text(waited_ms);
                 let ctx = rooms::context_text(&room_id, &prev, self.cfg.room_cmd.as_deref());
                 if late.is_empty() { ctx } else { format!("{ctx}\n{late}") }
             }
