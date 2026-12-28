@@ -168,9 +168,9 @@ test('#8656 重新整理後也一樣：同樣的內容接回同一次，不一�
   }
 })
 
-test('#8656 pi 還在忙、電腦說已排隊：畫面與對話記錄寫已排隊，不寫已切換、已改名', async () => {
+test('#8656 #8673 pi 還在忙、電腦說已排隊：畫面與對話記錄寫已排隊，不寫已切換、已改名；只有電腦說會通知才寫會通知', async () => {
   for (const { op, first, ok } of CASES.slice(0, 2)) {
-    for (const [result, want] of [[{ engine: 'pi', queued: true }, /^已排隊：它做完這一輪才會.*不會另外通知。$/], [{ engine: 'pi' }, ok], [{ engine: 'pi', queued: false }, ok]]) {
+    for (const [result, want] of [[{ engine: 'pi', queued: true, tells_failure: true }, /^已排隊：它做完這一輪才會.*會在對話裡告訴你。$/], [{ engine: 'pi', queued: true, tells_failure: false }, /不會另外通知。$/], [{ engine: 'pi', queued: true }, /^已排隊：它做完這一輪才會.*不會另外通知。$/], [{ engine: 'pi' }, ok], [{ engine: 'pi', queued: false }, ok]]) {
       const w = world(), win = w.open(), f = who('小明')
       const a = win.runner.start(f, op, first)
       await tick()

@@ -287,7 +287,7 @@ test('手機列表：每列右邊直接一顆「詳情」（不展開、沒有�
   assert.match(rowStack, /<asn-button v-if="hasDetail" fixed class="m-dv-detail" :aria-label="DEVICE_TEXT\.detailLabel\(d\.label\)" @click="\$emit\('open', d\.key\)">\{\{ DEVICE_TEXT\.detail \}\}<\/asn-button>/)
   assert.match(shellPane, /@open="openInfo"/)
   assert.doesNotMatch(pane, /class="m-dv-own"|KNOWN_TEXT\.ownNameLabel/, '列表最上面沒有「這支手機的名字」改名區塊')
-  assert.match(rowStack, /class="m-dv-grip"[^>]*v-if="!d\.self"/, '本機沒有把手＝固定第一列不可拖')
+  assert.match(rowStack, /class="m-dv-grip"[^>]*v-if="!d\.self && !d\.cloudOnly"/, '本機固定第一列、還沒上線的雲端代理固定最後，都沒有把手')
   assert.match(rowStack, /@pointerdown="\$emit\('grip-down', d\.key, \$event\)"[^>]*@pointermove="\$emit\('grip-move', \$event\)"[^>]*@pointerup="\$emit\('grip-up', \$event\)"[^>]*@pointercancel="\$emit\('grip-cancel', \$event\)"/)
   assert.match(shellPane, /@grip-down="gripDown" @grip-move="gripMove" @grip-up="gripUp" @grip-cancel="gripCancel"/)
   assert.match(rowStack, /@keydown="\$emit\('grip-key', d\.key, \$event\)"/, '把手聚焦後上下鍵也能移動')

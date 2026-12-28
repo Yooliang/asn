@@ -195,6 +195,7 @@ export const SQL_UI_READS = [
   'app/ui/lib/notice/message-remote.mjs',
   'app/ui/lib/notice/message-table.mjs',
   'app/ui/lib/notice/notice-d-store.mjs',
+  'app/ui/lib/notice/notice-read.mjs',
   'app/ui/lib/notice/notice.mjs',
   'app/ui/lib/notice/notify-sinks.mjs',
   'app/ui/lib/notice/notify.mjs',

@@ -260,7 +260,7 @@ pub(super) async fn report_accounts(relay: Arc<Relay>, work_dir: std::path::Path
 #[cfg(feature = "gui")]
 #[cfg(desktop)]
 fn account_note(work_dir: &std::path::Path, line: String) {
-    let _ = ui_log::append(work_dir, &[format!("{} info [ASN] {line}", quota_core::iso_secs(heartbeat::now_ms() as i64))]);
+    work_log::info(work_dir, &line);
 }
 
 #[cfg(feature = "gui")]
@@ -276,15 +276,5 @@ pub(super) async fn login_turned(relay: Arc<Relay>, work_dir: std::path::PathBuf
 #[cfg(desktop)]
 pub(super) async fn collect_and_report(relay: Arc<Relay>, work_dir: std::path::PathBuf, write: &(impl Fn(String) + Sync)) -> Result<Value, String> {
     let list = tauri::async_runtime::spawn_blocking(claude_accounts::local_list).await.map_err(|e| e.to_string())?;
-    // 使用中帳號的方案有變動就記一行（用這次回報本來就要送的 list，沒有新增讀取；只記方案值與欄位名）
-    {
-        static PLAN_LOG: std::sync::Mutex<Option<claude_accounts::PlanLog>> = std::sync::Mutex::new(None);
-        if let Some(cur) = list.iter().find(|a| a.current) {
-            let line = PLAN_LOG.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(Default::default).observe(&cur.plan, cur.plan_from);
-            if let Some(line) = line {
-                write(line);
-            }
-        }
-    }
     acct_remote::report_live(&relay, &list, &work_dir, write).await
 }

@@ -140,3 +140,31 @@ fn _8672_輪詢交給串流的port_打字照原本的port收() {
     let mut p = BellPort { port: Typing(fake()), ear: CtlBell::default().ear() };
     assert_eq!(run_t(&session(), a, &mut p), End::InputIdle);
 }
+
+#[test]
+fn _8672_門鈴和原本port同一輪都響_這輪查一次_兩邊都算聽過_下一輪不再多查() {
+    let bell = CtlBell::default();
+    let mut p = BellPort { port: Fake { rings_at: vec![START_MS], ..fake() }, ear: bell.ear() };
+    bell.ring();
+    assert!(p.ctl_rang(), "同一輪兩邊都響，這輪查");
+    assert!(!p.ctl_rang(), "兩邊都聽過了，下一輪不再多查");
+    let (a, _) = pair();
+    let bell = CtlBell::default();
+    let mut p = BellPort { port: Fake { rings_at: vec![START_MS], stop_at_ms: Some(START_MS + 20_000), ..fake() }, ear: bell.ear() };
+    bell.ring();
+    assert_eq!(run_t(&session(), a, &mut p), End::TargetEnded);
+    assert_eq!(ctl_offsets(&p.port), vec![0, tick(CTL_EVERY_MS)], "一聲門鈴只讓串流多查一次，之後照定時查");
+}
+
+#[test]
+fn _8672_同時有兩筆觀看_一聲門鈴兩條串流各查一次() {
+    let bell = CtlBell::default();
+    let (mut one, mut two) = (bell.ear(), bell.ear());
+    bell.ring();
+    assert!(one.take(), "第一條聽到");
+    assert!(two.take(), "第二條也聽到，不會被第一條吃掉");
+    assert!(!one.take() && !two.take(), "各自只算一次");
+    let mut late = bell.ear();
+    bell.ring();
+    assert!(late.take() && one.take() && two.take(), "後來才開的那條也聽得到之後的門鈴");
+}

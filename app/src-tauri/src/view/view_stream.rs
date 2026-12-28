@@ -90,8 +90,9 @@ pub trait TPort {
     fn input(&mut self, _now_ms: u64) -> Result<Option<u64>, End> {
         Ok(None)
     }
-    /// 結束前把原因告訴看的那一台（#2518）：`wire` 是加密過的結束訊號。送不出去只會被記錄，不影響結束。
-    /// 預設不送（沒有頻道的傳輸、測試用的假傳輸）
+    fn keys_dropped(&mut self) -> Option<u64> {
+        None
+    }
     fn send_end(&mut self, _wire: &str) -> Result<(), String> {
         Ok(())
     }
@@ -218,10 +219,9 @@ fn pump(s: &Session, key: &SessionKey, port: &mut impl TPort) -> End {
         } else {
             None
         };
-        // 控制面還沒查到過就不傳；暫停時不讀窗格
         if ctl_seen && !paused {
             let frame = match port.frame() {
-                Ok(f) => Frame { text: filter_frame(&f.text), ack, ..f },
+                Ok(f) => Frame { text: filter_frame(&f.text), ack, keys_dropped: port.keys_dropped(), ..f },
                 Err(_) => {
                     let why = if port.window_gone() { END_WINDOW_GONE } else { END_READ_FAILED };
                     finish(&mut |l| port.log(l), why, sent, bytes);
@@ -261,6 +261,8 @@ fn pump(s: &Session, key: &SessionKey, port: &mut impl TPort) -> End {
             } else {
                 send_ok_at = now;
             }
+        } else {
+            send_ok_at = now;
         }
         port.sleep_ms(if s.scope == crate::view_handshake::Scope::Input { INPUT_FRAME_EVERY_MS } else { FRAME_EVERY_MS });
     }
@@ -453,3 +455,10 @@ impl<P: TPort> TPort for BellPort<P> {
 #[path = "view_stream/tests.rs"]
 #[cfg(test)]
 mod tests;
+
+#[path = "view_stream/pause_tests.rs"]
+#[cfg(test)]
+mod pause_tests;
+#[path = "view_stream/dropped_tests.rs"]
+#[cfg(test)]
+mod dropped_tests;

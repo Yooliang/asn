@@ -1,5 +1,7 @@
 use super::inbox_ledger::{count, ledger_cut, ledger_letter_phase, ledger_letter_step, ledger_old_days, row_end, seq_of, LEDGER_VERSION};
 use super::ledger_cloud::{each_room, files_by_room, missing_of, remove};
+#[cfg(any(test, feature = "gui"))]
+use super::ledger_desk::is_person;
 use super::ledger_files::{failed, file_names, flat, lines_of, number, passed, read_rows, sync_dir, Access, Answer, Ledger, Room, Span, Writer};
 use super::private_fs;
 use serde_json::{json, Map, Value};
@@ -14,7 +16,7 @@ impl Room {
     fn drop_events(&mut self, over: impl Fn(&Value) -> bool) -> Answer<()> {
         let keep: Vec<Value> = self.events.iter().filter(|ev| !over(ev)).cloned().collect();
         if keep.len() < self.events.len() {
-            private_fs::write_private(&self.ledger().file(&self.id, "ledger.jsonl"), lines_of(&keep).as_bytes()).map_err(|e| failed(&format!("cannot shrink the ledger of {}", self.id), e))?;
+            private_fs::write_private(&self.ledger().events_file(&self.id), lines_of(&keep).as_bytes()).map_err(|e| failed(&format!("cannot shrink the ledger of {}", self.id), e))?;
             self.events = keep;
         }
         self.step("ledger");
@@ -112,27 +114,30 @@ pub(crate) fn ledger_sweep(w: &Writer, now: i64) -> Value {
     }))
 }
 
-pub(crate) enum Wipe<'a> {
-    Device,
-    Account { member: &'a str },
+pub(crate) fn ledger_wipe(w: &Writer) -> Value {
+    flat(passed(w.ledger.accounts().clear()).and_then(|_| wipe_all(&w.ledger)))
 }
 
-pub(crate) fn ledger_wipe(w: &Writer, scope: Wipe) -> Value {
-    flat(wipe(w, scope))
+#[cfg(any(test, feature = "gui"))]
+pub(crate) fn ledger_forget(ledger: &Ledger) -> Value {
+    flat(passed(ledger.accounts().clear()).and_then(|_| {
+        each_room(ledger, |_, book| {
+            let mut room = ledger.room(book, Access::Make)?;
+            room.seats.retain(|member, _| !is_person(member));
+            room.save()?;
+            room.drop_events(|ev| ev["m"].as_str().is_some_and(is_person))?;
+            Ok(None)
+        })
+    }))
 }
 
-fn wipe(w: &Writer, scope: Wipe) -> Answer<Value> {
-    passed(w.ledger.accounts().clear())?;
-    let member = match scope {
-        Wipe::Account { member } => member,
-        Wipe::Device => return wipe_all(&w.ledger),
-    };
-    each_room(&w.ledger, |_, book| {
-        let mut room = w.ledger.room(book, Access::Make)?;
-        room.seats.remove(member);
-        room.save()?;
-        room.drop_events(|ev| ev["m"] == member)?;
-        Ok(None)
+#[cfg(any(test, feature = "gui"))]
+pub(crate) fn forget_on_login_change(home: std::path::PathBuf) -> Box<dyn Fn() + Send + Sync> {
+    Box::new(move || {
+        let done = ledger_forget(&Ledger::at(&home));
+        if done["ok"] != true || done["broken"].as_object().is_some_and(|b| !b.is_empty()) {
+            elog!("[ledger] something of the last login stayed on this computer: {} {}", done["error"], done["broken"]);
+        }
     })
 }
 
