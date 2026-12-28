@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { FID, reopenWithUnread } from '../helpers/unread-reopen-rig.mjs'
+import { settle } from '../helpers/list-page-rig.mjs'
 import { waitFor } from '../helpers/wait-for.mjs'
 import { deskMe } from '../smoke/smoke-me.mjs'
 import { roomChatId } from '../../ui/lib/mobile/mobile-rooms.mjs'
@@ -29,13 +30,13 @@ test('#8711 退出群組後換上來的那位：視窗沒有焦點不算看過�
   groupFlow.openManage('a')
   await groupFlow.leave()
   await waitFor(() => w.ui.active === FID, { what: '換到隔壁那位' })
-  await new Promise(r => setTimeout(r, 100))
+  await settle()
   assert.equal(w.unread(), 3, '視窗沒有焦點')
 
   w.page.answer(only('a'))
   await w.refreshRooms('timer')
   Object.assign(w.ui, { tabs: [FID, roomChatId('a')], active: roomChatId('a') })
-  await new Promise(r => setTimeout(r, 50))
+  await settle()
   assert.equal(w.unread(), 3, '看著群組時那位照樣未讀')
   focused = true
   w.page.answer(only())
