@@ -25,6 +25,7 @@ pub trait PortShell {
 pub struct LiveTPort<S: PortShell, R: Runner = crate::launch::wezterm::RealRunner, F: Fs = crate::launch::wezterm::RealFs> {
     pub(super) shell: S,
     pub(super) relay: Arc<Relay>,
+    pub(super) keys_dropped: u64,
     pub(super) terms: Arc<TermService<R, F>>,
     pub(super) data_dir: std::path::PathBuf,
     pub(super) id: String,
@@ -39,9 +40,10 @@ pub struct LiveTPort<S: PortShell, R: Runner = crate::launch::wezterm::RealRunne
     pub(super) input: Option<Arc<std::sync::Mutex<view_input::TInput>>>,
     /// 這次一共交給窗格幾個字（只記數量，內容不記）
     pub(super) typed: u64,
+    /// 看的那台是移動設備（後台登記的平台）：本機關掉「允許移動設備查看終端」時，進行中的也要結束
     pub(super) mobile: bool,
+    /// 上一段一般的字交給窗格的時間：緊接著的 Enter 要隔 ENTER_GAP_MS 再交（#1512 B）
     pub(super) last_text_at: Option<u64>,
-    pub(super) keys_dropped: u64,
 }
 
 impl<S: PortShell, R: Runner, F: Fs> LiveTPort<S, R, F> {
