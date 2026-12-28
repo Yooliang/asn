@@ -32,7 +32,7 @@ test('節點句子逐字相同：程式名、逾時、授權碼不完整、要�
   assert.equal(constOf(verify, 'NEED_PAIR'), NEED_PAIR_TEXT)
   assert.equal(constOf(verify, 'OLD_KEY'), OLD_KEY_TEXT)
   assert.ok(rust('shell/login_phone/binary.rs').includes(ENTRY_TEXT.notInstalled), '未安裝的句子與節點的逐字相同')
-  assert.ok(rust('shell/login_phone/agent.rs').includes('asn-bridge remote on'))
+  assert.ok(rust('shell/login_phone/agent.rs').includes('pub const NOT_MANAGED_TEXT: &str = concat!("那台沒有開遠端管理，請", headless_on_hint!());'), '#7028 不再叫人執行 asn-bridge remote on')
 })
 
 test('舊字與新字只在資料層認：程式名、逾時句、授權碼不完整的用途；畫面檔沒有第二份', () => {
