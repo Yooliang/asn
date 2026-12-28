@@ -2,7 +2,7 @@ use super::*;
 use crate::ledger_cloud::{ledger_accept, ledger_boot, ledger_report, ledger_reported, ledger_sync};
 use crate::ledger_desk::{ledger_mark, ledger_read};
 use crate::ledger_files::{Ledger, Writer};
-use crate::ledger_hand::{ledger_take, ledger_waiting, BRIDGE as BY};
+use crate::ledger_hand::{ledger_keep, ledger_take, ledger_waiting, BRIDGE as BY};
 use crate::ledger_pace::{REFUSED_MS, REFUSED_TIMES, RENEW_MS, SWEEP_MS, TRIM_MS};
 use crate::ledger_upkeep::{ledger_purge, ledger_sweep, ledger_trim, ledger_wipe};
 
@@ -263,6 +263,7 @@ impl Core {
             last = page.last;
             got = self.ledger_put(room, since, page, None).await?;
         }
+        self.rooms_behind |= kind == Kind::Group && got["written_seq"].as_i64().unwrap_or(0) < last;
         self.fill_gaps(room, got["missing"].clone()).await
     }
 
@@ -286,7 +287,11 @@ impl Core {
             for letter in waiting["letters"].as_array().into_iter().flatten() {
                 match mail_of(room, letter, to.as_deref()) {
                     Some(mail) => {
-                        self.slip(mail["id"].as_str().unwrap_or_default(), room, member, letter["seq"].as_i64().unwrap_or(0));
+                        let id = mail["id"].as_str().unwrap_or_default();
+                        self.slip(id, room, member, letter["seq"].as_i64().unwrap_or(0));
+                        if waiting["mine"].as_array().is_some_and(|m| m.contains(&letter["seq"])) && self.idx(id).is_some_and(|i| self.pending[i].state == State::Held) {
+                            self.ledger.slips.entry(id.into()).and_modify(|s| s.taken_at = s.taken_at.or(Some(0)));
+                        }
                         mails.push(mail);
                     }
                     None => self.log.line(&format!("ledger: room={room} #{} has no sender details, left for the next pull", letter["seq"])),
@@ -496,7 +501,8 @@ impl Core {
             return true;
         }
         let (book, member, seq, now) = (book(&slip.room), slip.member.clone(), slip.seq, self.now as i64);
-        let got = self.ledger_do(move |w| ledger_take(&w.ledger, &book, &member, seq, BY, now)).await;
+        let again = if slip.taken_at.is_some() { ledger_keep } else { ledger_take };
+        let got = self.ledger_do(move |w| again(&w.ledger, &book, &member, seq, BY, now)).await;
         if let Some(why) = failed(&got) {
             self.log.line(&format!("id={id} not taken from the ledger: {why}"));
             self.ledger.slips.remove(id);

@@ -21,3 +21,22 @@ async fn _5162_群組走帳本_交給通道沒做完就重開_只補那一則_�
     assert_eq!((handed(2), handed(3)), (1, 0), "{log:?}");
     assert_eq!(room_cursor(&h), 3);
 }
+
+#[tokio::test]
+async fn _5162_群組走帳本_點名做到一半重開兩次_群組說沒有做完_只說一次() {
+    let mut h = eh(Some(json!([worker("Gemini", "agy-stream", json!({}))])), &[], "acp", &[]).await;
+    h.fr.st.lock().unwrap().dm = super::super::ledger_it::DmFake::switched_on();
+    room_for(&h, vec![(2, "@@SLEEP")]);
+    for _ in 0..2 {
+        h.core.pull_rooms(now()).await;
+        h.wait("交出去了", |h| h.core.log.recent().iter().any(|l| l.contains("handed room=R1 #2"))).await;
+        h.restart().await;
+    }
+    h.core.pull("startup", now()).await;
+    h.core.pull("poll", now()).await;
+    h.restart().await;
+    h.core.pull("startup", now()).await;
+    let posts: Vec<String> = h.fr.st.lock().unwrap().room_posts.iter().map(Value::to_string).collect();
+    assert_eq!(posts.len(), 1, "{posts:?}");
+    assert!(posts[0].contains("收到了，但沒有做完"), "{posts:?}");
+}

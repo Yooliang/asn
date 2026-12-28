@@ -4,6 +4,7 @@ use fake::{DmRoom, DmSeat};
 mod burst;
 mod fake;
 mod groups;
+mod mainline;
 
 pub(super) use fake::DmFake;
 

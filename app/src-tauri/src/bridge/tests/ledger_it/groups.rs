@@ -28,7 +28,7 @@ async fn _5162_群組兩位成員一次讀回來_前文從本機拿_只回報已
     h.core.pull("poll", T0 + 2).await;
     assert_eq!(h.said().len(), 3);
     let reads = h.fr.calls("room_read");
-    assert_eq!(reads.iter().filter(|b| b["by_node"] == true).count(), 1);
+    assert_eq!(reads.iter().filter(|b| b["by_node"] == true && b["since"] != 9).count(), 1);
     let mut marks: Vec<(String, u64)> = reads.iter().filter(|b| b["mark"] == true).map(|b| (b["as_agent"].as_str().unwrap().into(), b["since"].as_u64().unwrap() + 1)).collect();
     marks.sort();
     assert_eq!(marks, [("T-乙".to_string(), 9), ("T-甲".to_string(), 9)]);

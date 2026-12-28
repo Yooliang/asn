@@ -95,7 +95,8 @@ impl DmFake {
             }
             "room_read" if body["by_node"] == true && groups.iter().any(|g| g["id"] == body["room"]) => {
                 let g = groups.iter().find(|g| g["id"] == body["room"])?;
-                let page: Vec<&Value> = g["messages"].as_array()?.iter().filter(|m| m["seq"].as_u64() > body["since"].as_u64()).collect();
+                let after: Vec<&Value> = g["messages"].as_array()?.iter().filter(|m| m["seq"].as_u64() > body["since"].as_u64()).collect();
+                let page: Vec<&Value> = after.iter().take(body["limit"].as_u64()? as usize).copied().collect();
                 let shared: Vec<Value> = page.iter().map(|m| { let mut m = (*m).clone(); m.as_object_mut().unwrap().remove("forMe"); m }).collect();
                 let views: Vec<Value> = g["mine"].as_array()?.iter().map(|k| {
                     let key = k["member"].as_str().unwrap();
@@ -103,7 +104,7 @@ impl DmFake {
                     let own: Vec<Value> = page.iter().map(|m| json!({ "seq": m["seq"], "for_me": m["forMe"].get(label) == Some(&json!(true)) })).collect();
                     json!({ "id": format!("n:{}", key.replacen('~', "/", 1)), "agent": label, "key": key, "visible_from_seq": 0, "read_seq": k["read_seq"], "messages": own })
                 }).collect();
-                Some((200, json!({ "kind": "group", "room": room, "last_seq": g["last_seq"], "full": false, "messages": shared, "views": views })))
+                Some((200, json!({ "kind": "group", "room": room, "last_seq": g["last_seq"], "full": page.len() < after.len(), "messages": shared, "views": views })))
             }
             "room_read" if body["mark"] == true && groups.iter().any(|g| g["id"] == body["room"]) => Some((200, json!({ "messages": [] }))),
             "room_read" if body["by_node"] == true => {
@@ -125,7 +126,7 @@ impl DmFake {
                 Some((200, json!({ "kind": "pair", "room": room, "last_seq": r.last, "full": full, "messages": shared, "views": views })))
             }
             "room_read" | "room_delivered" | "room_ack" => {
-                let seat = self.rooms.get_mut(&room)?.seats.get_mut(&format!("n:T/{}", body["as_agent"].as_str()?))?;
+                let seat = self.rooms.get_mut(&room)?.seats.get_mut(&body["as_agent"].as_str().map_or("n:T".to_string(), |w| format!("n:T/{w}")))?;
                 match action {
                     "room_read" => seat.read = seat.read.max(body["since"].as_u64()? + 1),
                     "room_delivered" => seat.delivered = seat.delivered.max(body["upto"].as_u64()?),

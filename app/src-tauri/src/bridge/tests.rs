@@ -200,6 +200,7 @@ fn route(st: &Arc<Mutex<FState>>, head: &str, body: Value) -> (u16, Value, Strin
         s.send_attempts.push(body.clone());
     }
     let groups = s.rooms.clone();
+    s.room_lists += usize::from(action == "room_list" && s.dm.on);
     if let Some((code, out)) = s.dm.answer(&action, &body, &groups) {
         return (code, out, action);
     }

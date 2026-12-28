@@ -52,16 +52,22 @@ pub(crate) fn ledger_waiting(ledger: &Ledger, book: &Value, member: &str, by: &s
 fn waiting(ledger: &Ledger, book: &Value, member: &str, by: &str, now: i64) -> Answer<Value> {
     let room = ledger.room(book, Access::Look)?;
     let hand = Hand::of(&room, member)?;
-    let rows: Vec<Value> = hand.rows.iter().filter(|r| hand.owed(r, member) && hand.free(seq_of(r), by, now)).map(|r| shown(r, member)).collect();
+    let free: Vec<&Value> = hand.rows.iter().filter(|r| hand.owed(r, member) && hand.free(seq_of(r), by, now)).collect();
+    let mine: Vec<i64> = free.iter().map(|r| seq_of(r)).filter(|seq| hand.letter(*seq)["by"] == by).collect();
+    let rows: Vec<Value> = free.iter().map(|r| shown(r, member)).collect();
     let cursor = &room.seat(member)?["cursor"];
-    Ok(json!({"ok": true, "letters": rows, "acked_seq": cursor["acked_seq"], "end": room.end}))
+    Ok(json!({"ok": true, "letters": rows, "mine": mine, "acked_seq": cursor["acked_seq"], "end": room.end}))
 }
 
 pub(crate) fn ledger_take(ledger: &Ledger, book: &Value, member: &str, seq: i64, by: &str, now: i64) -> Value {
-    flat(take(ledger, book, member, seq, by, now))
+    flat(take(ledger, book, member, seq, by, now, false))
 }
 
-fn take(ledger: &Ledger, book: &Value, member: &str, seq: i64, by: &str, now: i64) -> Answer<Value> {
+pub(crate) fn ledger_keep(ledger: &Ledger, book: &Value, member: &str, seq: i64, by: &str, now: i64) -> Value {
+    flat(take(ledger, book, member, seq, by, now, true))
+}
+
+fn take(ledger: &Ledger, book: &Value, member: &str, seq: i64, by: &str, now: i64, never_let_go: bool) -> Answer<Value> {
     if by.is_empty() {
         return Err(refuse("bad_request"));
     }
@@ -70,7 +76,8 @@ fn take(ledger: &Ledger, book: &Value, member: &str, seq: i64, by: &str, now: i6
     if !hand.rows.iter().any(|r| seq_of(r) == seq && hand.owed(r, member)) {
         return Err(refuse("no_message"));
     }
-    if !hand.free(seq, by, now) {
+    let since = if never_let_go && hand.letter(seq)["by"] == by { now.min(number(&hand.letter(seq)["until"])) } else { now };
+    if !hand.free(seq, by, since) {
         return Err(refuse("taken"));
     }
     let held = |s: i64| s == seq || hand.letter(s)["by"].is_string();
@@ -78,7 +85,7 @@ fn take(ledger: &Ledger, book: &Value, member: &str, seq: i64, by: &str, now: i6
     let read_to = first_left.map_or(room.end, |s| s - 1).max(hand.visible);
     let fresh = hand.letter(seq)["by"] != by || number(&hand.letter(seq)["until"]) - now < RENEW_MS;
     if fresh {
-        room.add_events(vec![json!({"v": LEDGER_VERSION, "e": "claimed", "seq": seq, "m": member, "at": now, "by": by, "until": now + CLAIM_MS})])?;
+        room.add_events(vec![json!({"v": LEDGER_VERSION, "e": "claimed", "seq": seq, "m": member, "at": since, "by": by, "until": now + CLAIM_MS})])?;
     }
     let seat = &mut room.seats[member];
     if read_to > number(&seat["read_seq"]) {

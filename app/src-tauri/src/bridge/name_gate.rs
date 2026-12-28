@@ -351,7 +351,7 @@ mod tests {
         for need in ["env.started)(", "env.alive)(", "env.is_asn)(", "window_started", "bridge_started"] {
             assert!(same.contains(need), "來源確認要核對 {need}");
         }
-        assert_eq!(counts(&["partner_for_reading("]), expect(&[("cli/caller.rs", 1), ("cli/ledger_cmd.rs", 1), ("cli/send.rs", 1)]), "建立時間不夠準也認代號，只准讀這台自己的收信帳本用");
+        assert_eq!(counts(&["partner_for_reading("]), expect(&[("cli/caller.rs", 1), ("cli/ledger_cmd.rs", 2)]), "建立時間不夠準也認代號，只准讀這台自己的收信帳本用");
         let in_use = fn_body("cli/caller.rs", "fn name_in_use_by_live_window(");
         assert!(in_use.contains("same_name("), "「同名」只有 same_name 一份判斷");
         assert!(!in_use.contains("== name"), "不准自己拿 == 比名字");

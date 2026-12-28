@@ -55,6 +55,28 @@ fn _5162_領取還很新就不再寫一筆_快到期才續_到期了別人能領
 }
 
 #[test]
+fn _5162_一直拿著的那封_睡過頭再續不算次數_被別人領走就續不到_沒領過的照一般領取() {
+    let d = desk();
+    let w = d.writer();
+    d.with_letters(&w, 2);
+    let keep = |seq: i64, now: i64| ledger_keep(&d.ledger, &book(), A, seq, "one", now);
+    ok(keep(1, T0));
+    for i in 1..=6 {
+        ok(keep(1, T0 + i * 60 * MINUTE));
+    }
+    assert_eq!(take(&d, 1, "two", T0 + 361 * MINUTE)["error"], "taken");
+    let mine = |now: i64| ok(ledger_waiting(&d.ledger, &book(), A, "one", now))["mine"].clone();
+    assert_eq!(mine(T0 + 500 * MINUTE), json!([1]), "過期了還沒被別人領走，還是自己的");
+    ok(take(&d, 1, "two", T0 + 500 * MINUTE));
+    assert_eq!(keep(1, T0 + 501 * MINUTE)["error"], "taken");
+    ok(take(&d, 2, "one", T0));
+    for i in 1..=3 {
+        ok(take(&d, 2, "one", T0 + i * 60 * MINUTE));
+    }
+    assert_eq!(take(&d, 2, "one", T0 + 300 * MINUTE)["error"], "taken", "重開後再領的照算次數");
+}
+
+#[test]
 fn _5162_不是成員_本人_空的領取編號都領不走() {
     let d = desk();
     let w = d.writer();
