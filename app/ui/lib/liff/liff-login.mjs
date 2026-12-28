@@ -24,13 +24,15 @@ export const LIFF_TEXT = Object.freeze({
   get often() { return t('chat.line_too_often') },
   get suspended() { return t('login.suspended') },
   get full() { return t('login.too_many_places') },
+  get room_closed() { return t('err.room_closed') },
+  get member_limit() { return t('chat.room_full') },
   offline: OFFLINE_TEXT,
   redirecting: 'LINE 要重新登入一次，畫面會自己重新打開',
   consent: '要先同意 ASN 的隱私權政策才能建立帳號，請關掉再從 LINE 打開一次',
   again: '已經去過 LINE 登入，回來還是沒登入成功。請按「重新登入」再試一次，還是不行就檢查這台的日期和時間',
 })
 
-export const LIFF_RETRY_REASONS = Object.freeze(['busy', 'often', 'full', 'offline'])
+export const LIFF_RETRY_REASONS = Object.freeze(['busy', 'often', 'full', 'member_limit', 'offline'])
 export const canRetry = reason => LIFF_RETRY_REASONS.includes(reason)
 
 const reasonOf = status => (status === 408 || status === 429 || status >= 500 ? 'busy' : status === 0 ? 'offline' : 'unusable')
@@ -167,7 +169,7 @@ export function createLiffLogin({ sdk, liffId, base, session, fetchFn = (...a) =
     if (res.offline) return previewFail('offline', `連不上 ${res.offline}`)
     const body = await jsonOf(res, '看邀請')
     if (!res.ok || typeof body?.valid !== 'boolean') return previewFail(!res.ok ? reasonOf(res.status) : body === null ? 'offline' : 'unusable', `${res.status} ${typeof body?.error === 'string' ? body.error : ''}`.trim())
-    return { ok: true, valid: body.valid, inviter: visibleName(body.inviter_name), room: visibleName(body.room_name) }
+    return { ok: true, valid: body.valid, ...(body.reason && { reason: body.reason }), inviter: visibleName(body.inviter_name), room: visibleName(body.room_name) }
   }
   return {
     boot: () => (ready ??= bootOnce()),

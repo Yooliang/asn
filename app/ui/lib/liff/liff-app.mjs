@@ -62,14 +62,15 @@ export function createLiffApp({ hostCall, nav, login = null, reactive = x => x, 
     }
   }
   const base = createGroupApi(call)
-  const inviteCall = fn => async code => {
+  const inviteCall = (fn, shut) => async code => {
     const mine = opening
     try { return await fn(code) } catch (e) {
-      if (deadInvite(e) && mine === opening) gone()
+      const why = shut.find(k => groupErrorText(k) === groupErrorText(e))
+      if ((why || deadInvite(e)) && mine === opening) gone(why)
       throw e
     }
   }
-  const api = { ...base, invitePreview: inviteCall(base.invitePreview), inviteAccept: inviteCall(base.inviteAccept) }
+  const api = { ...base, invitePreview: inviteCall(base.invitePreview, ['room_closed', 'member_limit']), inviteAccept: inviteCall(base.inviteAccept, ['room_closed']) }
   const showUnusable = (text, { back = false, retry = false } = {}) => {
     if (!back) stuck = true
     state.page = 'unusable'
@@ -184,7 +185,7 @@ export function createLiffApp({ hostCall, nav, login = null, reactive = x => x, 
       return
     }
     await hub.read(id, { force: id in readErr })
-    if (state.page === 'room' && state.room === id) settle(id, readErr[id])
+    if (state.page === 'room' && state.room === id) settle(id, readErr[id] ?? hub.st.readErr[id])
   }
   let failSeq = 0
   function settle(id, err, more = 1) {
@@ -203,8 +204,10 @@ export function createLiffApp({ hostCall, nav, login = null, reactive = x => x, 
   }
   async function readRoom(id) {
     state.chat = (hub.st.logs[id] ?? []).length ? 'ready' : 'busy'
-    await hub.read(id, { force: true })
-    if (state.page === 'room' && state.room === id) settle(id, readErr[id])
+    const done = await hub.read(id, { force: true })
+    if (state.page !== 'room' || state.room !== id) return
+    const err = readErr[id] ?? hub.st.readErr[id]
+    if (done || err || !hub.raw(id) || hub.st.logs[id]?.length) settle(id, err)
   }
   async function enterRoom(id) {
     state.room = id
@@ -322,7 +325,7 @@ export function createLiffApp({ hostCall, nav, login = null, reactive = x => x, 
       const p = await login.invitePreview(route.id)
       if (stuck || mine !== opening) return state.page
       if (!p.ok || !p.valid) {
-        gone(p.ok ? '' : p.reason)
+        gone(p.reason)
         return state.page
       }
       state.consent.lead = consentLead(p)

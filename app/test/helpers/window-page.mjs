@@ -2,7 +2,8 @@ import { waitFor } from './wait-for.mjs'
 import { openPage } from './whole-page.mjs'
 
 const [path, query] = process.argv.slice(2)
-const g = globalThis, answers = new Map(), held = []
+const g = globalThis, answers = new Map(), held = [], waits = [], later = g.setTimeout
+g.setTimeout = (fn, ms, ...more) => { if (ms >= 100_000) waits.push(ms); return later(fn, ms, ...more) }
 const answer = async (cmd, args, next) => {
   if (!answers.has(cmd)) return next(cmd, args)
   if (answers.get(cmd) === 'wait') await new Promise(r => held.push(r))
@@ -23,6 +24,12 @@ const acts = {
     await new Promise(r => setTimeout(r, 20))
     box.dispatchEvent(new W.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
   },
+  pick: ({ name, size }) => {
+    const box = W.document.querySelector('input[type="file"][multiple]')
+    Object.defineProperty(box, 'files', { value: [new File([new Uint8Array(size).fill(65)], name, { type: 'text/plain' })], configurable: true })
+    box.dispatchEvent(new W.Event('change', { bubbles: true }))
+  },
+  waits: ({ ask }) => process.send({ ask, look: waits.splice(0) }),
   look: ({ ask }) => process.send({ ask, look: { empty: texts('.empty-chat')[0] ?? '', rows: texts('.msg:not(.unsent) .m-body'), unsent: texts('.msg.unsent') } }),
 }
 process.on('disconnect', () => process.exit(0))

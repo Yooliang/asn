@@ -115,9 +115,7 @@ impl Launcher {
         let why = if code == "no_record" { format!(" {detail}") } else { String::new() };
         self.log.line(&format!("launch cancel {} by={} -> {code}{why}", log_id(&id), log_id(&by)));
         let body = json!({ "id": id, "outcome": kind, "detail": detail });
-        if let Err(e) = self.relay.api("launch_cancel_result", Some(body)).await {
-            self.log.line(&format!("launch_cancel_result failed id={}: {e}", log_id(&id)));
-        }
+        self.results.report("launch_cancel_result", body).await;
     }
 
     async fn decide_cancel(self: &Arc<Self>, id: &str) -> Unmatched {
