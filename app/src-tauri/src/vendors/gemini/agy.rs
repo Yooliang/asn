@@ -3,6 +3,7 @@ use crate::vendor_adapter::{ChannelStart, VendorAdapter};
 pub struct Agy;
 
 impl VendorAdapter for Agy {
+    #[cfg(test)]
     fn id(&self) -> &'static str {
         "gemini"
     }

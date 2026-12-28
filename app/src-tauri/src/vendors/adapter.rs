@@ -8,6 +8,7 @@ pub struct ChannelStart<'a> {
 }
 
 pub trait VendorAdapter: Sync {
+    #[cfg(test)]
     fn id(&self) -> &'static str;
     fn program(&self) -> &'static str;
     fn launch_key(&self) -> &'static str;
