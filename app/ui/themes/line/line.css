@@ -314,7 +314,7 @@
 :root[data-skin="line"] #app.win .tb-bottom .compose-main.lc-row > .toolbar:where(:not(.m-chat *)){padding:0 var(--sp-2) var(--sp-1)}
 :root[data-skin="line"] #app.win .tb-bottom .compose-main.lc-row .composer:where(:not(.m-chat *)){padding:var(--sp-2) var(--sp-2) var(--sp-1)}
 :root[data-skin="line"] #app.win .compose-main.lc-row .mc-plus:where(:not(.m-chat *)),:root[data-skin="line"] #app.win .compose-main.lc-row .lc-photo:where(:not(.m-chat *)),:root[data-skin="line"] #app.win .compose-main.lc-row .lc-emo:where(:not(.m-chat *)),:root[data-skin="line"] #app.win .compose-main.lc-row .lc-more:where(:not(.m-chat *)){display:none}
-:root[data-skin="line"] #app.win .compose-main.lc-row > .reply-bar:where(:not(.m-chat *)),:root[data-skin="line"] #app.win .compose-main.lc-row > .voice-install:where(:not(.m-chat *)){bottom:calc(100% + 8px)}
+:root[data-skin="line"] #app.win .compose-main.lc-row > .reply-bar:where(:not(.m-chat *)){bottom:calc(100% + 8px)}
 :root[data-skin="line"] .l-line{max-width:100%}
 :root[data-skin="line"] .m-chat .msg .m-main{max-width:min(100%,calc(80% + 56px))}
 :root[data-skin="line"] .m-chat .m-head.m-chathead:not(.is-busy):not(.is-offline){background:var(--line-bg)}
