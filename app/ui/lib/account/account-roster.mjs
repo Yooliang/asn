@@ -14,6 +14,7 @@ import { FIVE_HOUR_STALE_MS, STALE_MS } from '../core/freshness.mjs'
 import { inDevicePageOrder } from '../device/device-order.mjs'
 import { unnamedLabelOf } from '../device/device-known.mjs'
 import { pctOf } from './context-usage.mjs'
+import { nodeTail } from '../device/device-identity.mjs'
 
 export const ROSTER_TEXT = {
   title: '我的帳號',
@@ -61,14 +62,14 @@ export function windowLabel(name) {
 const windowRank = name => (name === 'five_hour' ? 0 : name === 'weekly' ? 1 : 2)
 const windowMinutes = name => { const m = /^w(\d+)$/.exec(String(name ?? '')); return m ? Number(m[1]) : 0 }
 
-/** 設備名截到 max 個字（以字元計，中文一字算一個） */
 export function shortDevice(label, max = DEVICE_MAX, node = '') {
   const chars = Array.from(String(label ?? '').trim())
-  if (!chars.length) return unnamedLabelOf(node)   // 沒名字：寫「電腦（X7K2）」這種辨認線索（和通知同一個寫法）；連代號都沒有只寫「電腦」
-  return chars.length > max ? chars.slice(0, max).join('') : chars.join('')
+  if (!chars.length) return unnamedLabelOf(node)
+  const tail = Array.from(nodeTail(node) ? `（${nodeTail(node)}）` : '')
+  const cut = tail.length && chars.join('').endsWith(tail.join('')) ? tail : []
+  return chars.length > max ? [...chars.slice(0, Math.min(chars.length - cut.length, max)), ...cut].join('') : chars.join('')
 }
 
-/** 節點 → 設備名稱：名單裡那台的 device 欄；對不到寫「電腦（代號末 4 碼）」這種辨認線索，本機也一樣（#1829、#1803） */
 export function nodeLabelOf(friends = [], { nodeNames = null } = {}) {
   return node => deviceNameOf(node, { nodeNames, friends }) || unnamedLabelOf(node, { friends })
 }
@@ -416,7 +417,7 @@ export function accountDeviceRows(devices, vendor, email, usedOn, opts = {}) {
     const offline = deviceRowOffline(d, v)
     const current = !offline && (d.self && has ? has.current === true : (u?.current === true || has?.current === true))
     const st = offline ? { state: 'offline', reason: '' } : rowStateOf(d, v ?? { accounts: [] }, has, vendor, current, Array.isArray(opts.vendors) ? opts.vendors : ['claude', 'grok'])
-    const busy = st.state !== 'current' && st.state !== 'offline' && opts.switchingNode === d.key
+    const busy = st.state !== 'current' && st.state !== 'offline' && [opts.switchingNode ?? []].flat().includes(d.key)
     const label = d.label || u?.label || unnamedLabelOf(d.key)
     const quotaNote = offline ? '' : quotaNoteOf(u, now)
     if (auth) {

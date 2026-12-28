@@ -36,7 +36,11 @@ impl Core {
             self.pull_rooms(now).await;
         }
         match r {
-            Ok(_) => self.fail_step = 0,
+            Ok(_) => {
+                if std::mem::take(&mut self.fail_step) > 0 {
+                    self.outbox.back_online(now);
+                }
+            }
             Err(e) => {
                 self.log.line(&format!("pull failed ({why}): {e}"));
                 let steps = &self.cfg.pull_backoff_ms;

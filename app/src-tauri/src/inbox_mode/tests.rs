@@ -56,6 +56,20 @@ fn lines(dir: &Path) -> Vec<Value> {
 }
 
 #[tokio::test]
+async fn 收信紀錄的名字先清理成一行_收件匣存原本的() {
+    let d = tempfile::tempdir().unwrap();
+    let b = backend(|_| {}, 200);
+    let mut odd = mail(A, "第一封");
+    (odd["from_node"], odd["from_agent"]) = (json!("W\u{2028}1"), json!(" 小明\t二號\n"));
+    b.mails.lock().unwrap().push(odd);
+    let mut store = InboxStore::open(d.path()).unwrap();
+    let (said, lg) = log_sink();
+    pull_once(&*relay(&b.fake.url()), &mut store, &iso, &lg).await.unwrap();
+    assert!(said.lock().unwrap().iter().any(|l| l.contains(" from=W 1/小明 二號 expects_reply=")), "{said:?}");
+    assert_eq!(lines(d.path())[0]["from_agent"], json!(" 小明\t二號\n"));
+}
+
+#[tokio::test]
 async fn 新信先寫檔再_ack_且同一封只寫一次() {
     let d = tempfile::tempdir().unwrap();
     let b = backend(|_| {}, 200);

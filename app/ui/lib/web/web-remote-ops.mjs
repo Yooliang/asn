@@ -12,6 +12,7 @@ export const LAUNCHERS_IDS_MAX = 20
 const CONTROL = /[\u0000-\u001f\u007f-\u009f]/
 const chars = s => [...s].length
 const textOf = (o, k) => (typeof o[k] === 'string' ? o[k] : '')
+const clientId = o => (typeof o.client_id === 'string' && UUID.test(o.client_id) ? { client_id: o.client_id } : {})
 const isRecord = v => typeof v === 'object' && v !== null && Array.isArray(v) === false
 const absent = v => v === undefined || v === null
 
@@ -46,7 +47,7 @@ export function launchBody({ body }) {
     first = body.first_message.trim() || null
   }
   if (first !== null && chars(first) > FIRST_MAX) throw bad(CODE_TEXT.bad_first_message)
-  const out = { node, profile, name, cwd, first_message: first }
+  const out = { node, profile, name, cwd, first_message: first, ...clientId(body) }
   const pi = piFields(body)
   if (pi) Object.assign(out, { pi_provider: pi.provider, pi_model: pi.model })
   const model = modelField(body, 'model', '型號格式不對')
@@ -100,7 +101,7 @@ export function partnerOpBody({ body }) {
   const op = textOf(body, 'op')
   if (!OPS.includes(op)) throw bad(OP_TEXT.unknownOp)
   if (op === 'rename') throw bad(REASON.webRename)
-  const out = { node, op, ...ids }
+  const out = { node, op, ...ids, ...clientId(body) }
   if (op === 'model') {
     const m = textOf(body, 'model')
     if (!isValidModelId(m)) throw bad('模型名稱不對')

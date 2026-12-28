@@ -1,4 +1,4 @@
-use super::caller::{backend, find_caller, identity, relay, whoami};
+use super::caller::{backend, backend_and, find_caller, identity, relay, whoami};
 use super::env::Env;
 use super::upload::{attachment_text, prepare_files, tall_image_hint, upload_items, EXIT_ATTACH_MISSING, MAX_FILES};
 use super::{Fail, Io, R};
@@ -152,12 +152,6 @@ async fn post_room(rl: &crate::relay::Relay, node: &str, me: &super::caller::Cal
     Ok((room, r))
 }
 
-fn explain(e: String, more: &str) -> Fail {
-    let mut f = backend(e);
-    f.msg = format!("{}\n{more}", f.msg);
-    f
-}
-
 pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
     let a = parse_args(argv)?;
     if a.help {
@@ -227,7 +221,7 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
     let attachment_ids = if items.is_empty() { None } else if uploaded.is_some() { uploaded } else { Some(upload_items(&rl, &items).await?) };
     let unsent = |e: String| {
         if no_answer(&e) && again.keep(attachment_ids.as_deref().unwrap_or(&[]), now) {
-            return explain(e, if room.is_empty() { MAYBE_SENT } else { MAYBE_POSTED });
+            return backend_and(e, if room.is_empty() { MAYBE_SENT } else { MAYBE_POSTED });
         }
         backend(e)
     };

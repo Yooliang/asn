@@ -123,12 +123,13 @@ async fn begin_on<B: ViewBackend>(b: &B, views: &RemoteViews, inputs: &RemoteInp
     };
     let body = json!({ "id": id, "to_node": to_node, "window_name": partner, "d_eph_pub": eph.public_b64(), "d_sig": d_sig, "expires_at": iso_secs(s.expires_s * 1000), "scope": scope.as_str() });
     let started = b.api("term_view_start", body, &token).await;
-    let clock_off = started.as_ref().is_err_and(|e| e.contains("clock_off"));
+    let refused = started.as_ref().err().cloned().unwrap_or_default();
     let started = started.ok();
     let field = |k: &str| started.as_ref().and_then(|v| v.get(k).and_then(Value::as_str).map(str::to_string));
     let (Some(topic), Some(to_pub)) = (field("topic"), field("to_pub")) else {
         release();
-        return Err(if clock_off { "這台設備的時間不準，所以看不了。請到系統設定打開「自動設定時間」，再試一次" } else { "沒有發起成功，請稍後再試" }.into());
+        b.log(format!("remote-view start refused scope={} {refused}", scope.as_str()));
+        return Err(view_remote::start_error_text(&refused, scope).into());
     };
     if started.as_ref().and_then(|v| v.get("to_signed")).and_then(Value::as_bool) == Some(true) {
         b.trust_signed(&to_node, &machine, &to_pub);
@@ -658,6 +659,40 @@ mod tests {
             let e = run(start_view(&b, &v, &RemoteInputs::default(), "phone", "pc".into(), "夥伴".into(), None, None, NOW)).err().unwrap();
             assert_eq!(e, "這台設備的時間不準，所以看不了。請到系統設定打開「自動設定時間」，再試一次");
         }
+    }
+
+    #[test]
+    fn 開不起來_8531_後台說的每個原因各說各的_原文寫進紀錄_認不得的才用通用那句() {
+        let sql = include_str!("../../../../supabase/migrations/20261107110000_term_views.sql").replace("\r\n", "\n");
+        let start = sql.split("function public.asn_relay_term_view_start(").nth(1).unwrap().split("$function$;").next().unwrap();
+        let known: std::collections::BTreeSet<&str> = start.split("'error', '").skip(1).map(|x| x.split('\'').next().unwrap()).collect();
+        assert_eq!(known.iter().copied().collect::<Vec<_>>(), ["bad_request", "busy", "forbidden", "no_key", "not_found", "rate_limited"], "後台多了代碼就要補一句");
+        let unknown = "沒有發起成功，請稍後再試";
+        let mut k = known_with("pc", "pk");
+        assert!(k.confirm("pc", &crate::device_id::fingerprint("pk"), NOW));
+        let say = |err: &'static str, scope: &str| {
+            let b = Fake { start_err: err, ..Fake::new(None, k.clone()) };
+            let text = run(start_view(&b, &RemoteViews::default(), &RemoteInputs::default(), "phone", "pc".into(), "夥伴".into(), None, Some(scope), NOW)).err().unwrap();
+            assert!(b.logs.lock().unwrap().iter().any(|l| l.contains(err)), "{err} 的原文要留在紀錄");
+            text
+        };
+        for (err, scope, want) in [
+            ("term_view_start HTTP 409 busy", "input", "另一台設備正在那台電腦打字，請先結束那邊"),
+            ("term_view_start HTTP 409 busy", "view", "三個畫面在看那台電腦，請先關掉一個"),
+            ("term_view_start HTTP 429 rate_limited", "input", "這一小時開太多次了，請晚一點再試"),
+            ("term_view_start HTTP 429 rate_limited", "view", "這一小時開太多次了，請晚一點再試"),
+            ("term_view_start HTTP 404 not_found", "input", "找不到那台電腦"),
+            ("term_view_start HTTP 400 no_key", "view", "請先在那台打開最新版的 ASN"),
+            ("term_view_start HTTP 403 forbidden", "input", "同一個帳號"),
+        ] {
+            let text = say(err, scope);
+            assert!(text.contains(want), "{err} {scope}：{text}");
+            assert!(!text.is_empty() && !text.chars().any(|c| c.is_ascii_lowercase()), "不露英文代碼：{text}");
+        }
+        for err in ["term_view_start HTTP 400 bad_request", "term_view_start HTTP 500 internal", "term_view_start HTTP 503", "term_view_start 連線失敗：busy 之後的字"] {
+            assert_eq!(say(err, "view"), unknown, "{err}");
+        }
+        assert_eq!(view_remote::MAX_OPEN, 3, "上面那句寫了三個");
     }
 
     #[test]
