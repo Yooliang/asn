@@ -11,15 +11,15 @@ import { srcModule } from '../helpers/rs-module.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const UI = path.join(here, '../../ui')
-const OLD_CONSENT = '到那台的 設定 → 視窗與系統匣，勾「允許我的其他設備替這台開新夥伴」'
+const OLD_CONSENT = '到那台的 設定 → 視窗與系統匣，勾「允許我的其他設備替你的電腦開新夥伴」'
 const OLD_CWD = '到那台的 設定 → 啟動設定，在「可以開新夥伴的資料夾」加上資料夾'
 const OLD_TAKEOVER = '工作資料夾（/home/u/工作）不在這台電腦允許的清單內，原本的視窗沒有關閉。請到這台的 設定 → 啟動設定，在「可以開新夥伴的資料夾」加上它，再按一次接手'
 
 test('#6018 新句子：開新夥伴被擋、看不到畫面的說明都指向「設定 → 安全性」', () => {
-  assert.equal(CLOSED_REASONS.noConsent, '到那台的 設定 → 安全性，勾「允許我的其他設備替這台開新夥伴」')
+  assert.equal(CLOSED_REASONS.noConsent, '到那台的 設定 → 安全性，勾「允許我的其他設備替你的電腦開新夥伴」')
   assert.equal(CLOSED_REASONS.noCwd, '到那台的 設定 → 安全性，在「可以開新夥伴的資料夾」加上資料夾')
-  assert.match(REASON.closed, /設定 → 安全性，勾「允許我的其他設備替這台開新夥伴」/)
-  assert.match(REMOTE_NO_VIEW_NOTE, /設定 → 安全性，勾「允許我的其他設備替這台開新夥伴」/)
+  assert.match(REASON.closed, /設定 → 安全性，勾「允許我的其他設備替你的電腦開新夥伴」/)
+  assert.match(REMOTE_NO_VIEW_NOTE, /設定 → 安全性，勾「允許我的其他設備替你的電腦開新夥伴」/)
 })
 
 test('#6018 舊版電腦送來的舊句子：照樣顯示成新頁名與原本的短句', () => {

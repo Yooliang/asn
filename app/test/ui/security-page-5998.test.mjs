@@ -40,7 +40,7 @@ const stOf = (over = {}) => ({
 })
 const mount = (catKey, over, props = {}) => mountComponent(SettingsPanel, { st: stOf(over), catKey, meAv: '', ...props })
 const LOGIN_OK_P1 = `${KNOWN.loginOk}：${PHONE.label}`
-const SEVEN = ['允許我的其他設備替這台開新夥伴', '允許移動設備查看終端', SECURITY_TEXT.remoteControl, SECURITY_TEXT.permPhone, SECURITY_TEXT.allowSwitch, LOGIN_OK_P1]
+const SEVEN = ['允許我的其他設備替你的電腦開新夥伴', '允許移動設備查看終端', SECURITY_TEXT.remoteControl, SECURITY_TEXT.permPhone, SECURITY_TEXT.allowSwitch, LOGIN_OK_P1]
 
 test('#5998 設定有「安全性」一類，電腦、手機、網頁都有；七項加「傳圖時保留位置」與「網頁自動登出」；資料夾、上限、手機登入標「僅限這台電腦」，其他標「全帳號」', () => {
   const cat = SETTING_CATS.find(c => c.key === SECURITY_KEY)
@@ -60,6 +60,10 @@ test('#5998 設定有「安全性」一類，電腦、手機、網頁都有；�
   assert.equal(securityAside([]), '')
   assert.equal(catSummary(SECURITY_KEY), SECURITY_TEXT.summary)
   assert.equal(catSummary(SECURITY_KEY, {}, { mobile: true }), SECURITY_TEXT.summary)
+  // #8550 全帳號項目的標題與說明不寫「這台」，跟「全帳號」標籤與手機說法（替你的電腦）一致；本機項目照舊
+  for (const k of ['summary', 'remoteLaunchNote', 'mobileView', 'remoteControlNote', 'permPhoneNote', 'allowSwitch', 'allowSwitchNote', 'photoLocation', 'photoLocationNote']) assert.ok(!SECURITY_TEXT[k].includes('這台'), `#8550 ${k} 是全帳號項目，不該寫這台：${SECURITY_TEXT[k]}`)
+  assert.equal(SECURITY_TEXT.allowSwitch, SECURITY_TEXT.allowSwitchPhone, '#8550 電腦與手機切換帳號說法一致')
+  assert.ok(SECURITY_TEXT.loginHead.includes('這台') && SECURITY_TEXT.noPhones.includes('這台'), '#8550 本機項目照舊寫這台')
 })
 
 test('#5998 電腦的安全性頁：七項都在；全帳號的段排前面，僅限這台的段排後面，範圍標在每個區段標題右邊，不在項目底下另起一行', async () => {
@@ -82,7 +86,7 @@ test('#5998 電腦的安全性頁：七項都在；全帳號的段排前面，�
 test('#5998 允許開新夥伴、查看終端不在「視窗與系統匣」；資料夾與上限不在舊的啟動設定鍵打開的頁', async () => {
   const w = mount('window')
   try {
-    assert.ok(!switchOf(w, '允許我的其他設備替這台開新夥伴'), '允許開新夥伴已搬走')
+    assert.ok(!switchOf(w, '允許我的其他設備替你的電腦開新夥伴'), '允許開新夥伴已搬走')
     assert.ok(!switchOf(w, '允許移動設備查看終端'), '允許查看終端已搬走')
     assert.ok(switchOf(w, '電腦重開後自動接回夥伴'), '同一段其他項目還在')
   } finally { w.unmount() }

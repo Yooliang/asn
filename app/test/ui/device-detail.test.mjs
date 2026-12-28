@@ -288,7 +288,7 @@ test('額度讀取器（電腦）：這台不支援 MiniMax 寫原因；滿 2 �
 })
 
 // ---- 連線安全、信任（電腦） ----
-test('連線安全（電腦）：本機看自己的指紋，別台看認得的；沒有就不畫；「允許別台設備替這台切換帳號」只有本機、送 acct-allow-switch', async () => {
+test('連線安全（電腦）：本機看自己的指紋，別台看認得的；沒有就不畫；「允許別台設備替你的電腦切換帳號」只有本機、送 acct-allow-switch', async () => {
   const me = mountDesk({}, { dev: 'H' })
   try {
     await settle(me)
