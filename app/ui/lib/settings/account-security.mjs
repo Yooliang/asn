@@ -3,6 +3,7 @@ import { msgOf } from '../notice/plain-errors.mjs'
 import { plainError } from '../device/web-sessions.mjs'
 import { t } from '../i18n/t.mjs'
 import { WEB_IDLE_TEXT } from '../device/web-idle-text.mjs'
+import { phonePhotoLocation } from '../photo/phone-photo-location.mjs'
 
 export const PHOTO_LOCATION_KEY = 'keep_photo_location'
 export const ACCOUNT_SECURITY_POLL_MS = 60_000
@@ -53,9 +54,11 @@ export function accountSecurityState(ref, { api = authApi, editable = true, log 
   return { values, busy, msg, msgKey, load, reload, toggle, editable }
 }
 
-export async function photoLocationWanted({ api = authApi, log = console.warn } = {}) {
+export async function photoLocationWanted({ api = authApi, log = console.warn, phone = phonePhotoLocation() } = {}) {
   try {
-    return securityValue(await api.getAccountSecurity(), PHOTO_LOCATION_KEY) === true
+    const on = securityValue(await api.getAccountSecurity(), PHOTO_LOCATION_KEY) === true
+    phone?.keep(on, on)
+    return on
   } catch (e) {
     log('[ASN] keep_photo_location unreadable, sending this photo without its location', msgOf(e))
     return false
