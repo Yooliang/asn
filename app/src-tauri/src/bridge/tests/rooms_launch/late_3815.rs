@@ -51,11 +51,15 @@ async fn lharness(wired: bool) -> LH {
     LH { h, env, l, rx, proj, hooked }
 }
 
+pub(super) async fn settled(h: &H) {
+    wait_until(|| results(h).last().is_some_and(|r| r["status"] != "unconfirmed" || r["detail"].as_str().unwrap_or("").starts_with("已停止等待"))).await;
+}
+
 async fn launch(p: &mut LH, title: &str, extra: Value) {
     let cwd = p.proj.path().to_path_buf();
     p.h.fr.st.lock().unwrap().launches.push(lreq(1, title, &cwd, extra));
     p.h.core.pull("bell", T0).await;
-    tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+    settled(&p.h).await;
 }
 
 fn drain(rx: &mut UnboundedReceiver<Launched>) -> Vec<Launched> {
@@ -74,12 +78,14 @@ async fn _3815_放棄等待後才按確認_沒說過話_補送第一句話一次
     assert_eq!(r.last().unwrap()["status"], "unconfirmed");
     assert_eq!(r.last().unwrap()["detail"], json!("已停止等待，視窗仍開著；第一句話還沒送出，按確認、視窗開好後會自動補送"));
     assert!(drain(&mut p.rx).is_empty(), "還沒開好不送第一句話");
-    assert!(!p.l.busy(), "放棄等待後不再佔著同名開窗");
+    wait_until(|| !p.l.busy()).await;
     *p.env.late.lock().unwrap() = Some(false);
     tokio::time::sleep(std::time::Duration::from_millis(800)).await;
+    wait_until(|| results(&p.h).last().unwrap()["status"] == "ok").await;
     let r = results(&p.h);
     assert_eq!(r.last().unwrap()["status"], "ok", "{r:?}");
     assert_eq!(r.last().unwrap()["detail"], json!("T-晚1 已開啟；晚按確認後開好了，第一句話已經補送"));
+    wait_until(|| !p.rx.is_empty()).await;
     let sent = drain(&mut p.rx);
     assert_eq!(sent.len(), 1, "第一句話只送一次");
     assert_eq!(sent[0].first_message.as_deref(), Some("幫我看一下"));
@@ -100,6 +106,7 @@ async fn _8021_放棄等待後才開好_一樣忘掉開窗編號_同名又開的
     assert_eq!(window_launch::lookup("T-晚忘"), Some(uid(1)), "還沒開好，框要接得到那一扇");
     *p.env.late.lock().unwrap() = Some(false);
     tokio::time::sleep(std::time::Duration::from_millis(800)).await;
+    wait_until(|| results(&p.h).last().unwrap()["status"] == "ok").await;
     assert_eq!(results(&p.h).last().unwrap()["status"], "ok");
     assert_eq!(window_launch::lookup("T-晚忘"), None, "開好了就不再用開窗編號，之後在電腦上另開的同名視窗不算這次開的");
     let mut q = lharness(true).await;
@@ -107,6 +114,7 @@ async fn _8021_放棄等待後才開好_一樣忘掉開窗編號_同名又開的
     window_launch::bind("T-晚又開", &uid(2));
     *q.env.late.lock().unwrap() = Some(false);
     tokio::time::sleep(std::time::Duration::from_millis(800)).await;
+    wait_until(|| results(&q.h).last().unwrap()["status"] == "ok").await;
     assert_eq!(results(&q.h).last().unwrap()["status"], "ok");
     assert_eq!(window_launch::lookup("T-晚又開"), Some(uid(2)), "後來又開的同名視窗還在等，編號不能一起忘掉");
 }
@@ -117,8 +125,10 @@ async fn _3815_晚按確認前已在視窗裡說過話_不再送第一句話() {
     launch(&mut p, "T-晚2", json!({"partner_id": PID, "first_message": "幫我看一下"})).await;
     *p.env.late.lock().unwrap() = Some(true);
     tokio::time::sleep(std::time::Duration::from_millis(800)).await;
+    wait_until(|| results(&p.h).last().unwrap()["status"] == "ok").await;
     let r = results(&p.h);
     assert_eq!(r.last().unwrap()["detail"], json!("T-晚2 已開啟；晚按確認後開好了；你已經在視窗裡說過話，第一句話就不再送"));
+    wait_until(|| !p.rx.is_empty()).await;
     let sent = drain(&mut p.rx);
     assert_eq!(sent.len(), 1);
     assert_eq!(sent[0].first_message, None, "說過話就不補送");
@@ -129,9 +139,9 @@ async fn _3815_一直沒按確認_不回_ok_也不送第一句話() {
     let mut p = lharness(true).await;
     launch(&mut p, "T-晚3", json!({"partner_id": PID, "first_message": "幫我看一下"})).await;
     tokio::time::sleep(std::time::Duration::from_millis(900)).await;
+    wait_until(|| p.env.asked.lock().unwrap().len() >= 2).await;
     assert!(results(&p.h).iter().all(|x| x["status"] == "unconfirmed"));
     assert!(drain(&mut p.rx).is_empty());
-    assert!(p.env.asked.lock().unwrap().len() >= 2, "放棄等待後還在盯");
 }
 
 #[tokio::test]
@@ -179,6 +189,7 @@ async fn _3816_晚按確認才開好_先前被擋過_寫一次_放棄等待時�
     assert!(p.l.held_for_test(), "名字還留著");
     *p.env.late.lock().unwrap() = Some(false);
     tokio::time::sleep(std::time::Duration::from_millis(800)).await;
+    wait_until(|| results(&p.h).last().unwrap()["status"] == "ok").await;
     assert_eq!(results(&p.h).last().unwrap()["status"], "ok");
     wait_until(|| p.h.core.log.count(REOPEN) == 1).await;
     assert!(!p.l.held_for_test());
@@ -192,6 +203,7 @@ async fn _3816_被擋之前啟動的第一個晚按確認開好_不寫_之後真
     p.l.hold_same_name_for_test(&json!({"id": uid(9), "name": "T-晚4"}));
     *p.env.late.lock().unwrap() = Some(false);
     tokio::time::sleep(std::time::Duration::from_millis(800)).await;
+    wait_until(|| results(&p.h).last().unwrap()["status"] == "ok").await;
     assert_eq!(results(&p.h).last().unwrap()["status"], "ok", "第一個晚按確認開好了");
     assert_eq!(p.h.core.log.count(REOPEN), 0, "第一個是被擋之前啟動的，不是關掉重開，不能寫過");
     assert!(p.l.held_for_test(), "名字還留著");

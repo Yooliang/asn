@@ -47,6 +47,7 @@ issue #12 第二期。目標：打開 ASN ＝ 這台設備的收發室就上線�
 | 寄給 ASN 自己視窗的信 | `handle_mail` 直接跳過、不 ack，留給 ASN 畫面收（Node 橋的行為是回「找不到」並 ack，這是刻意修正） | 新增 |
 | `bridge.log`＋上限輪替（`safe-log.mjs`） | `core.rs` `BridgeLog`（2 MB 輪替成 `bridge.log.1`） | 已搬 |
 | 群組轉送（`rooms.mjs`）：`room_list`、游標、只轉 `for_me`、回覆貼回群組、上下文 | `rooms.rs`（格式、游標、確定性編號）＋`core.rs` `pull_rooms`／`handle_room_msg`／`post_room`；`pending.rs` 的 `room` 欄位與 Node 橋同格式 | 第二段已搬 |
+| 群組讀到哪、同一則的編號（改名不斷） | `room_seats.rs`，記在 `rooms-seats.json`：每位夥伴（代號）在每個群組現在用哪個名字、編號用哪個字串算。後台把成員換成新名字時，讀到哪（`rooms-cursor.json`，格式不變）、排順位的、補交清單、等回覆的一起搬到新名字；編號沿用第一次看到的名字，所以改名前後是同一則。互換名字各拿各的；別人接手用過的名字不拿前一位的位置。升級時沒有這個檔：名字沒變就照舊接上；剛好改過名、而且只剩一個對不上的舊位置，就接那一個。收發室和收件匣模式共用。後台還寫著舊名字時，點名照樣交給改名後的那位；夥伴重開後還沒接回來，位置不前進 | 新增（#8440、#8511） |
 | 附件下載提示行（`attach-format.mjs`） | `attach.rs`（清理檔名、白名單欄位、uuid 檢查、最多 4 筆、過期不給指令）；來信與群組訊息都用 | 第二段已搬 |
 | 孤兒清理 `bridge.last`（`self-update.mjs` 的 `orphansOf`／`killTree`） | `orphans.rs` | 第二段已搬（`self-update.mjs` 的 git 自動更新不搬） |
 | 遠端開視窗 `launcher.mjs`（驗證、歷史、紀錄、等視窗出現） | `launcher.rs`；設定與啟動沿用 `launch/`（`config.rs`、`cwds.rs`、`prefs.rs`、`local.rs`） | 第三段已搬（背景夥伴 `partner-*.mjs` 留到第五段） |
