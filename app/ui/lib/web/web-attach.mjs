@@ -89,6 +89,7 @@ const MISSED_KEYS = ['unmatched', 'over_limit', 'out_of_cards']
 const missedOf = sent => Object.fromEntries(MISSED_KEYS.filter(k => sent?.[k] !== undefined).map(k => [k, sent[k]]))
 
 const UPLOADED_MAX = 20
+const NOT_YET = new Set([408, 429])
 const uploaded = new Map()
 const keepUpload = (key, id) => {
   uploaded.set(key, id)
@@ -121,7 +122,7 @@ export async function sendAttachment({ backend, base, fetchFn = (...a) => global
   const id = uploaded.get(key) ?? await uploadPhoto({ backend, base, fetchFn, log }, photo)
   if (key) keepUpload(key, id)
   const deliver = (action, body) => backend.call(action, { body }).then(sent => { uploaded.delete(key); return sent }, e => {
-    if (e?.status >= 400 && e.status < 500) uploaded.delete(key)
+    if (e?.status >= 400 && e.status < 500 && !NOT_YET.has(e.status)) uploaded.delete(key)
     throw new Error(explain(e))
   })
   if (room !== null) {

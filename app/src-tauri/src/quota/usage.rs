@@ -520,7 +520,6 @@ impl Scanner {
 #[cfg(feature = "gui")]
 static SCANNER: Mutex<Option<Scanner>> = Mutex::new(None);
 
-#[cfg(feature = "gui")]
 pub(crate) fn real_roots() -> Vec<PathBuf> {
     if let Some(v) = std::env::var_os("CLAUDE_CONFIG_DIR") {
         let l = crate::compact_window::config_dir_list(&v.to_string_lossy());

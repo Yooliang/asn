@@ -54,6 +54,7 @@ import { LOGIN_OUT_URL } from '../../lib/account/login.mjs'
 import { createReloginWatch, roomsNoteText, rosterUnreadText } from '../../lib/account/relogin-bar.mjs'
 import { NOTICE_ID, NOTICE_TAB, withoutNoticeTabs } from '../../lib/notice/notice.mjs'
 import { waitsChoice } from '../../lib/notice/ask-box.mjs'
+import { createAskQuiet } from '../../lib/notice/ask-quiet.mjs'
 import { withoutAsn } from '../../lib/roster/roster.mjs'
 import { activeFriends, archivedFriends } from '../../lib/partner/archive.mjs'
 import { createNameKeeper, createRowKeeper } from '../../lib/roster/keep-rows.mjs'
@@ -106,10 +107,11 @@ if (!info.shot && caps.bridge) {
 }
 export const localDismiss = createLocalNoticeStore({ reactive })
 export const noticeD = installNoticeD({ reactive })
+export const askQuiet = createAskQuiet()
 let goRosterNow = () => {}
 export const setLaunchGoRoster = f => { goRosterNow = f }
 export const launchUnseen = createLaunchNotice({ reactive, goRoster: () => goRosterNow() })
-export const localNotices = computed(() => buildLocalNotices({ asks: withoutAsn([...friends.value, ...pendingRows.value]).filter(waitsChoice), launch: launchUnseen.st.pending, keyless, unnumberedList: unnumberedList.value ?? [], nodeNames: nodeNames.value, dismissed: localDismiss.st, notified: noticeD.st.list, friends: friends.value }))
+export const localNotices = computed(() => buildLocalNotices({ asks: withoutAsn([...friends.value, ...pendingRows.value]).filter(waitsChoice), quiet: askQuiet.has, launch: launchUnseen.st.pending, keyless, unnumberedList: unnumberedList.value ?? [], nodeNames: nodeNames.value, dismissed: localDismiss.st, notified: noticeD.st.list, friends: friends.value }))
 export const localConfirm = ref(null)
 export const dismissLocalNotice = row => { localDismiss.dismiss(row); launchUnseen.dismiss(row); if (localConfirm.value?.key === row.key) localConfirm.value = null }
 export const askLocalNotice = (row, id) => { if (row.kind === LAUNCH_KIND) { launchUnseen.act(row, id); return } localConfirm.value = { key: row.key, id, ...confirmOf(id, keyless) } }

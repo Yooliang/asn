@@ -70,6 +70,7 @@ export const CHATPANE_TEMPLATE = `
               <div class="dup-act" v-if="shownBody(m).dup.length" aria-label="關掉重複的視窗">
                 <button v-for="w in shownBody(m).dup" :key="w.pid" class="dup-close" type="button" :disabled="dupPressed(m, i) || displayOnly" @click="closeDup(m, i, w)" :title="dupCloseLabel(w.n)">{{ dupCloseLabel(w.n) }}</button>
               </div>
+              <ask-reply v-if="shownBody(m).ask" v-bind="askView(m)" @answer="k => answerAsk(m, k)"></ask-reply>
               <div class="m-act" v-if="m.wake && m.wake.length">
                 <div class="wake-tags" aria-label="叫醒順序"><template v-for="(w, wi) in m.wake" :key="wi"><span v-if="wi > 0 && !w.off && !m.wake[wi - 1].off" class="wake-arrow" aria-hidden="true">→</span><span class="wake-tag" :class="{ off: w.off, offline: w.offline }" :title="w.offline ? '目前離線，上線後會看到' : w.off ? '不通知' : ''">{{ w.label }}<small class="wake-off" v-if="w.offline">（離線）</small></span></template></div>
               </div>

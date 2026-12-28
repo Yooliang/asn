@@ -4639,7 +4639,7 @@ mod mux_mode {
         }
         assert!(attention_log_line(&shown).contains("甲") && attention_log_line(&shown).contains("只記錄、不提醒"));
         let src = crate::settings::src_scan::module_source("launch/term.rs").replace("\r\n", "\n");
-        let body = src.split("pub fn start_screen_watch(").nth(1).unwrap().split("pub fn live(").next().unwrap();
+        let body = include_str!("screen_loop.rs");
         assert!(body.contains("record_notice("), "背景工作要經過共用的記錄函式");
         let record = src.split("fn record_notice(").nth(1).unwrap().split("\n}\n").next().unwrap();
         assert!(record.contains("notice_for(&DisplayName::new(name), code)"), "提醒清單要經過 notice_for");
