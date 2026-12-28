@@ -47,7 +47,8 @@ const failure = (action, status, data, log) => {
   if (status === 403 && code === 'web_forbidden') return Object.assign(new Error(FORBIDDEN_TEXT), { code: FORBIDDEN_CODE })
   if (status === 403 && code === 'web_pin') return Object.assign(new Error(PIN_TEXT.needed), { code: PIN_CODE })
   if (status === 429) return Object.assign(new Error(TOO_MANY_TEXT), { status, backendCode: code, data })
-  return Object.assign(new Error(`${action} HTTP ${status} ${code}`.trim()), { status, backendCode: code, data })
+  const scope = code && typeof data.scope === 'string' && data.scope ? `:${data.scope}` : ''
+  return Object.assign(new Error(`${action} HTTP ${status} ${code}${scope}`.trim()), { status, backendCode: code, data })
 }
 
 export function createBackend({ base, session, fetchFn = (...a) => globalThis.fetch(...a), log = console.warn, timeoutMs = REQUEST_TIMEOUT_MS, prepare = null, onSignedOut = null, onPin = null, uplink = () => null, resendWaitsMs = RESEND_WAITS_MS }) {
@@ -87,7 +88,7 @@ export function createBackend({ base, session, fetchFn = (...a) => globalThis.fe
     const got = await askLink(action, { q: queryOf(query), b: body ?? null, s: session.token(), d: session.deviceId() })
     if (got.go === 'refused') {
       if (suspended(got.status, got.code) && onSignedOut) onSignedOut(got.code)
-      throw failure(action, got.status, { error: got.code }, log)
+      throw failure(action, got.status, got.body, log)
     }
     if (got.go === 'lost') throw lost()
     return got.go === 'done' ? got : null
