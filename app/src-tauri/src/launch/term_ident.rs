@@ -207,8 +207,6 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         g.sessions.iter().find(|s| session_key(s).as_ref() == Some(term)).map(|s| s.id.clone())
     }
 
-    /// 這個程序在共用終端服務裡哪個夥伴窗格（回終端面板編號）。沒開共用終端模式、認不出、
-    /// 認到的是自己視窗的列或不是夥伴視窗的列（`kind` 空）：None
     #[cfg_attr(not(windows), allow(dead_code))]
     pub(crate) fn mux_row_of_process(&self, os: &dyn Os, pid: u32) -> Option<String> {
         if !self.use_mux {
@@ -216,10 +214,9 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         }
         let row = self.row_of_term(&self.term_of_process(os, pid)?)?;
         let g = self.inner.lock().unwrap();
-        g.sessions.iter().any(|s| s.id == row && s.window.mux && !s.kind.is_empty()).then_some(row)
+        g.sessions.iter().any(|s| s.id == row && s.window.mux && super::open_wait::is_partner_window(&s.profile, &s.kind)).then_some(row)
     }
 
-    /// 開窗時帶了這段對話的列（剛好一列才回）
     fn row_of_session(&self, session: &str) -> Option<String> {
         let g = self.inner.lock().unwrap();
         let mut hits = g.sessions.iter().filter(|s| s.session_id.as_deref() == Some(session));
@@ -265,16 +262,16 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         self.inner.lock().unwrap().sessions.iter().find(|s| s.id == row).and_then(session_key)
     }
 
-    /// 收發橋認完人之後：記下每一位在哪一列；認不出的略過。
-    /// - 已進到對話、認到現行的列：代號寫到列上（一位只記在一列，別列上的清掉），有變才存檔。監看認人讀的是這一份
-    /// - 還在等本人按確認的視窗、認到暫時接不回的列：不寫到列上（監看不多算列），只記在看畫面用的那份
-    ///   （`viewable`，只放記憶體，每次整份換掉）
+    pub(super) fn is_codex_row(&self, row: &str) -> bool {
+        self.inner.lock().unwrap().sessions.iter().any(|s| s.id == row && s.engine == crate::bridge::engines::codex::ENGINE_ID)
+    }
+
     pub(crate) fn note_partners(&self, os: &dyn Os, seen: &[TermSeen]) -> Result<(), String> {
         let mut on_rows: Vec<(String, &PartnerId)> = Vec::new();
         let mut viewable: Vec<(TermId, PartnerId)> = Vec::new();
         for s in seen {
             match self.spot_of(os, s) {
-                Some(Spot::Current(row)) if !s.waiting => on_rows.push((row, &s.partner)),
+                Some(Spot::Current(row)) if !s.waiting && !self.is_codex_row(&row) => on_rows.push((row, &s.partner)),
                 Some(Spot::Current(row)) => viewable.extend(self.key_of_row(&row).map(|key| (key, s.partner.clone()))),
                 Some(Spot::Parked(key)) => viewable.push((key, s.partner.clone())),
                 None => {}

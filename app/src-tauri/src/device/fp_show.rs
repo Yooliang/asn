@@ -192,9 +192,11 @@ pub use live::*;
 #[cfg(feature = "gui")]
 mod live {
     use super::*;
+    use crate::poll_pace::Poll;
     use crate::relay::Relay;
     use serde_json::json;
     use std::sync::Arc;
+    use std::time::{Duration, Instant};
     use tauri::{AppHandle, Manager};
     use tokio::sync::{mpsc, Notify};
 
@@ -234,9 +236,10 @@ mod live {
         let (tx, mut rx) = mpsc::unbounded_channel();
         app.manage(UiTx(tx));
         tauri::async_runtime::spawn(async move {
+            let mut polls = relay.link.polls.watch();
             let io = RealIo { app: app.clone(), relay };
             let mut tr = Tracker::default();
-            let base = std::time::Instant::now();
+            let base = Instant::now();
             let now = move || base.elapsed().as_secs();
             let signed_in = |app: &AppHandle| app.state::<crate::auth::AuthState>().status().signed_in;
             if signed_in(&app) {
@@ -244,18 +247,11 @@ mod live {
             }
             loop {
                 let has_open = tr.open.is_some();
-                let poll = async move {
-                    if has_open {
-                        tokio::time::sleep(std::time::Duration::from_secs(OPEN_POLL_SECS)).await
-                    } else {
-                        std::future::pending::<()>().await
-                    }
-                };
                 tokio::select! {
                     _ = wake.notified() => {
                         if signed_in(&app) { step(&io, &mut tr, now()).await }
                     }
-                    _ = poll => {
+                    _ = polls.due(Poll::Command, Duration::from_secs(OPEN_POLL_SECS), Instant::now()), if has_open => {
                         if signed_in(&app) { step(&io, &mut tr, now()).await } else { check_timeout(&io, &mut tr, now()) }
                     }
                     ev = rx.recv() => match ev {

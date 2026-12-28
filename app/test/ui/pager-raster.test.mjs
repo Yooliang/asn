@@ -82,3 +82,12 @@ test('#4306 通知頁探針換到「夥伴」後，等到通知頁收起（最�
   assert.ok(m, `要輪詢到通知頁收起：${seg}`)
   assert.ok(Number(m[1]) * Number(m[2]) > PAGER_SETTLE_MS * 2, `最長等 ${Number(m[1]) * Number(m[2])} 毫秒，要超過滑頁逾時保險 ${PAGER_SETTLE_MS} 毫秒的兩倍`)
 })
+
+test('#7951 設定窄版檢查：每一次按完，都等滑頁停下來才量有沒有跑出視窗', async () => {
+  const { SET_NARROW_JS, SET_NARROW_REOPEN_JS } = await import('../smoke/smoke-set-narrow.mjs')
+  const src = SET_NARROW_JS.replace(SET_NARROW_REOPEN_JS, '')
+  const waits = src.match(/await sleep\(\d+\);( await pagerStill\(\);)?/g)
+  assert.ok(waits.length >= 6)
+  assert.deepEqual(waits.filter(w => !w.includes('pagerStill')), [])
+  assert.match(src, /await pagerStill\(\);\s+const c1 = cut\(/)
+})

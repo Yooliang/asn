@@ -184,6 +184,9 @@ impl OpsEnv for LocalEnv {
     fn headless_viewable(&self) -> Option<bool> {
         self.0.headless_viewable()
     }
+    fn relabel_pi_terminal(&self, old: &str, new: &str) {
+        self.0.relabel_pi_terminal(old, new)
+    }
     fn relabel_terminal(&self, old: &str, new: &str) {
         self.0.relabel_terminal(old, new)
     }

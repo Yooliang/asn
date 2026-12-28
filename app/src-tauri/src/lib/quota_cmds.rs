@@ -67,8 +67,11 @@ pub(super) async fn acct_roster(app: State<'_, App>, auth: State<'_, auth::AuthS
 #[cfg(feature = "gui")]
 #[cfg(desktop)]
 #[tauri::command]
-pub(super) async fn acct_remote_list(app: State<'_, App>, auth: State<'_, auth::AuthState>, node: String) -> Result<Value, String> {
+pub(super) async fn acct_remote_list(app: State<'_, App>, auth: State<'_, auth::AuthState>, node: String, ask: Option<bool>) -> Result<Value, String> {
     let r = relay_of(&app)?;
+    if ask == Some(true) {
+        return r.acct_ask_signed(&node, account::signing_token(&auth).await.as_deref()).await;
+    }
     let token = account::signing_token_checked(&auth).await;
     if let Err(f) = &token {
         auth_notice::report_fail(*f);
@@ -135,13 +138,6 @@ pub(super) async fn acct_remote_decline(app: State<'_, App>, id: String) -> Resu
 #[tauri::command]
 pub(super) fn acct_remote_allow_get(app: State<'_, App>) -> bool {
     acct_remote::allow_switch(&app.data_dir)
-}
-
-#[cfg(feature = "gui")]
-#[cfg(desktop)]
-#[tauri::command]
-pub(super) fn acct_remote_allow_set(app: State<'_, App>, on: bool) -> Result<(), String> {
-    acct_remote::set_allow_switch(&app.data_dir, on)
 }
 
 #[cfg(feature = "gui")]

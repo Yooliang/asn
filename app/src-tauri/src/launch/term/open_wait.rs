@@ -22,7 +22,7 @@ pub(super) fn is_partner_window(profile: &str, kind: &str) -> bool {
     !kind.is_empty() || profile == "pi"
 }
 
-fn is_launch_row(id: &str, title: &str, profile: &str, kind: &str, typed: &str) -> bool {
+pub(super) fn is_launch_row(id: &str, title: &str, profile: &str, kind: &str, typed: &str) -> bool {
     is_partner_window(profile, kind) && partner_label(id, title) == Some(typed)
 }
 

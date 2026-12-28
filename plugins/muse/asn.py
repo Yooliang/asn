@@ -2,6 +2,7 @@
 import argparse
 import base64
 import hashlib
+import http.client
 import json
 import os
 import platform
@@ -12,11 +13,12 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import uuid
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 
 DEFAULT_RELAY_URL = "https://relay.myasn.app"
-ASN_VERSION = "0.4.14"
+ASN_VERSION = "0.4.23"
 USER_AGENT = "asn-client/1"
 LEGACY_RELAY_URL = "https://etccgmkrosbzpltudlgt.supabase.co/functions/v1/relay"
 _migration_notice_printed = False
@@ -203,18 +205,71 @@ def read_response(response, config):
     return json.loads(raw.decode("utf-8")) if raw else {}
 
 
+MUST_HAVE = {"send":["id","string"],"room_post":["seq","count"],"list":["members","list"],"room_list":["rooms","list"],"inbox":["messages","list"],"inbox_peek":["messages","list"]}
+SHAPE = {"string": lambda v: isinstance(v, str), "count": lambda v: type(v) is int and v >= 0, "list": lambda v: isinstance(v, list)}
+
+
+def from_backend(action, payload):
+    if action not in MUST_HAVE:
+        return True
+    key, shape = MUST_HAVE[action]
+    return SHAPE[shape](payload.get(key))
+
+
 def api(action, method="GET", body=None, query="", config=None):
     config = config or load_config()
     request = build_request(action, config, method=method, body=body, query=query)
     try:
         with urllib.request.build_opener(NoRedirect()).open(request, timeout=20) as response:
-            return response.status, read_response(response, config)
+            status = response.status
+            try:
+                payload = read_response(response, config)
+            except ValueError:
+                payload = None
     except urllib.error.HTTPError as e:
         try:
             payload = json.loads(e.read().decode("utf-8"))
         except Exception:
             payload = {"error": "unreadable"}
         return e.code, payload
+    except (OSError, http.client.HTTPException) as exc:
+        why = str(getattr(exc, "reason", "") or exc)[:200]
+        print(f"{action}: {type(exc).__name__} {why}", file=sys.stderr)
+        raise Unreachable(action) from exc
+    if not isinstance(payload, dict) or not payload or not from_backend(action, payload):
+        print(f"{action}: HTTP {status} not an ASN reply", file=sys.stderr)
+        raise Unreachable(action, "收到的不是 ASN 的回應，可能被防火牆或防護頁擋住")
+    return status, payload
+
+
+RESEND_SECS = (0.5, 1.5, 4)
+
+
+class Unreachable(RuntimeError):
+    def __init__(self, action, text="連不到 ASN，或連線中途斷了，請稍後再試"):
+        if action == "send":
+            text += "。這封信不確定有沒有寄出，先問對方有沒有收到再重寄"
+        elif action == "room_post":
+            text += "。這則不確定有沒有貼出去，先問群組裡的人有沒有看到再重貼"
+        super().__init__(text)
+
+
+def post_once(action, body, answer, config):
+    body = {**body, "client_id": str(uuid.uuid4())}
+    unsure = None
+    for wait in (*RESEND_SECS, None):
+        try:
+            status, out = api(action, method="POST", body=body, config=config)
+            if (status < 400 and out.get(answer)) or (400 <= status < 500 and unsure is None):
+                return status, out
+            unsure = Unreachable(action, f"ASN 沒有回覆成功（HTTP {status}）")
+            if 400 <= status < 500:
+                break
+        except Unreachable as exc:
+            unsure = exc
+        if wait is not None:
+            time.sleep(wait)
+    raise unsure
 
 
 def sanitize(value):
@@ -226,6 +281,23 @@ def sanitize(value):
     if isinstance(value, list):
         return [sanitize(v) for v in value]
     return value
+
+
+STATUS_MAX_CHARS = 60
+LOOKS_SECRET = re.compile(
+    r"://[^/\s:@]*:[^/\s@]*@|authorization[\"']?\s*[=:]|\bbearer\s+\S"
+    r"|(?:api[_-]?key|token|secret|password|passwd|passphrase|credential|signature)[\w-]{0,40}[\"']?\s*[=:]|key[\"']?\s*="
+    r"|(?:^|[^A-Za-z0-9])(?:sk-[\w-]{12}|AIza[\w-]{20}|gh[pousr]_[\w-]{20}|github_pat_\w{20}|xox[abprs]-[A-Za-z0-9-]{10}"
+    r"|eyJ[\w-]{15,}\.[\w-]{8,}\.[\w-]{8})", re.IGNORECASE)
+
+
+def status_text(text):
+    text = re.sub(r"[\s\x00-\x1f\x7f-\x9f]+", " ", text).strip()
+    if len(text) > STATUS_MAX_CHARS:
+        raise ValueError(f"狀態 {len(text)} 字，超過 {STATUS_MAX_CHARS} 字，請寫短一點")
+    if LOOKS_SECRET.search(text):
+        raise ValueError("這句話裡有像金鑰或密碼的字，沒有送出；同群組的人都看得到，請改寫")
+    return text
 
 
 def redact_emails(text):
@@ -244,6 +316,8 @@ def own_node_id(config):
     if config.node_id:
         return config.node_id
     status, out = api("whoami", config=config)
+    if status >= 500:
+        raise RuntimeError(f"ASN 暫時沒有回應（HTTP {status}），請稍後再試")
     if status != 200 or not isinstance(out, dict) or not out.get("node"):
         raise RuntimeError("查不到自己的節點編號，先設 ASN_NODE_ID 或確認金鑰")
     return out["node"]
@@ -283,10 +357,15 @@ def build_acct_body(text, config, now=None, email=None, plan=None, node_id=None)
     if reset and reset[0] in MONTHS and reset[2] is not None:
         hour = int(reset[2]) % 12 + (12 if reset[4] == "PM" else 0)
         tz = reset_timezone(reset[5], config)
-        moment = datetime(now.year, MONTHS[reset[0]], int(reset[1]), hour, int(reset[3]), tzinfo=tz)
-        if moment < now:
-            moment = moment.replace(year=now.year + 1)
-        resets_at = moment.isoformat()
+        half_year = timedelta(days=183)
+        for year in (now.year, now.year + 1, now.year - 1):
+            try:
+                moment = datetime(year, MONTHS[reset[0]], int(reset[1]), hour, int(reset[3]), tzinfo=tz)
+            except ValueError:
+                continue
+            if now - half_year <= moment <= now + half_year:
+                resets_at = moment.isoformat()
+                break
     resolved_email = email or config.account_email
     if not resolved_email:
         resolved_node = node_id or config.node_id
@@ -521,6 +600,9 @@ def build_parser(config):
     p.add_argument("--name", default=config.agent_name)
     p.add_argument("--partner-id", required=True)
     p.add_argument("--engine", default=config.engine)
+    p = sub.add_parser("partner_status")
+    p.add_argument("--partner-id", required=True)
+    p.add_argument("--text", required=True)
     p = sub.add_parser("set_partner_avatar")
     p.add_argument("--agent", default=config.agent_name)
     p.add_argument("--partner-id", required=True)
@@ -530,6 +612,22 @@ def build_parser(config):
     p.add_argument("--email", default=None)
     p.add_argument("--dry-run", action="store_true")
     return parser
+
+
+def join_dash_body(parser, argv):
+    options = [option for action in parser._actions if isinstance(action.choices, dict)
+               for command in action.choices.values()
+               if "--body" in command._option_string_actions
+               for option in command._option_string_actions]
+    joined = []
+    for arg in argv:
+        name = arg.split("=", 1)[0]
+        is_option = name not in ("-", "--") and any(option.startswith(name) for option in options)
+        if joined and joined[-1] == "--body" and arg.startswith("-") and not is_option:
+            joined[-1] = f"--body={arg}"
+        else:
+            joined.append(arg)
+    return joined
 
 
 def quota_note(out):
@@ -560,7 +658,8 @@ def main(argv=None):
         config = load_config(config_path=known.config)
     except Exception as exc:
         return emit(400, {"error": str(exc)})
-    args = build_parser(config).parse_args(argv)
+    parser = build_parser(config)
+    args = parser.parse_args(join_dash_body(parser, sys.argv[1:] if argv is None else argv))
     try:
         if args.cmd == "whoami":
             status, out = api("whoami", config=config)
@@ -587,7 +686,7 @@ def main(argv=None):
                 ids, labels = upload_attachments(args.attach, config)
                 body["attachment_ids"] = ids
                 body["body"] = "\n".join(labels) + "\n" + body["body"]
-            status, out = api("send", method="POST", body=body, config=config)
+            status, out = post_once("send", body, "id", config)
             note = quota_note(out)
             if note and isinstance(out, dict):
                 out = {**out, "note": note}
@@ -633,8 +732,8 @@ def main(argv=None):
                 query += f"&since={urllib.parse.quote(args.since)}"
             status, out = api("room_read", query=query, config=config)
         elif args.cmd == "room_post":
-            status, out = api("room_post", method="POST", config=config,
-                              body={"room": args.room, "body": args.body, "as_agent": args.as_agent})
+            status, out = post_once("room_post", {"room": args.room, "body": args.body,
+                                                  "as_agent": args.as_agent}, "seq", config)
         elif args.cmd == "sent_status":
             status, out = api("sent_status", method="POST", body={"ids": args.ids[:50]}, config=config)
         elif args.cmd == "partner_claim":
@@ -645,6 +744,9 @@ def main(argv=None):
             status, out = api("partner_sync", method="POST", config=config,
                               body={"windows": [{"name": args.name, "partner_id": args.partner_id,
                                                  "engine": args.engine}]})
+        elif args.cmd == "partner_status":
+            status, out = api("partner_status", method="POST", config=config,
+                              body={"partner_id": args.partner_id, "text": status_text(args.text)})
         elif args.cmd == "acct_report":
             text = subscription_status_text(config)
             node_id = None
@@ -671,6 +773,8 @@ def main(argv=None):
         return emit(400, {"error": str(exc)})
     except RuntimeError as exc:
         return emit(503, {"error": str(exc)})
+    except OSError as exc:
+        return emit(400, {"error": f"檔案打不開：{exc.filename or exc}（{exc.strerror or type(exc).__name__}）"})
     return emit(status, out)
 
 

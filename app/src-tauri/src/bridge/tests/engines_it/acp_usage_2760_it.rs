@@ -61,3 +61,25 @@ async fn acp_用量百分比_2760_跟其他引擎一樣四捨五入() {
     }
     assert!(roster_agents(&h).contains(&want), "{}", h.last_roster());
 }
+
+#[tokio::test]
+async fn agy_只有已用_6492_名單帶已用_不帶上限與百分比() {
+    let mut h = eh(Some(json!([worker("Gemini", "agy-stream", json!({}))])), &[], "acp", &[]).await;
+    let steps = json!([
+        {"state": "DONE", "step_type": "agent_response", "usage": {"input_tokens": 2954, "cache_read_tokens": 8608, "output_tokens": 300, "total_tokens": 3254}},
+        {"state": "DONE", "step_type": "checkpoint", "usage": {"input_tokens": 2407, "cache_read_tokens": 10119, "output_tokens": 1726}},
+        {"state": "DONE", "step_type": "agent_response", "usage": {"input_tokens": 11886, "cache_read_tokens": 0}}
+    ]);
+    h.put_pull(to_agent(1, "Gemini", &format!("@@STEPS {steps}"))).await;
+    h.wait("回覆寄回", |h| !h.fr.sent().is_empty()).await;
+    let want = json!({"name":"Gemini","status":"idle","cwd_label":"工作者","engine":"gemini","context_used":11886});
+    for _ in 0..100 {
+        h.set.refresh_all().await;
+        h.core.refresh_roster(now()).await;
+        if roster_agents(&h).contains(&want) {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    assert!(roster_agents(&h).contains(&want), "{}", h.last_roster());
+}

@@ -48,17 +48,17 @@ const APP = { id: 77, slug: 'asn-console-yooliang' };
 const HOUR = 3600_000;
 export const rate = (kind, { limit = 5000, left, reset }) => ({ 'x-ratelimit-resource': kind, 'x-ratelimit-limit': String(limit), 'x-ratelimit-remaining': String(left), 'x-ratelimit-reset': String(Math.floor(reset / 1000)) });
 
-export function cloudWorld({ board = 'on', pack = 'plan', prs = [], main = [mainCommit(M0)], runs = [], app = APP, selection = 'selected', tree = {}, ...packOptions } = {}) {
+export function cloudWorld({ board = 'on', pack = 'plan', prs = [], main = [mainCommit(M0)], runs = [], jobs = [{ id: 9, labels: ['ubuntu-24.04'], runner_name: 'GitHub Actions 1' }], app = APP, selection = 'selected', tree = {}, ...packOptions } = {}) {
   const gh = world(packOptions);
   const db = fakeDb({ 'collector/control/board': board, 'collector/control/pack': pack, 'collector/control/writer': 'MEMBER', ...(app ? { 'collector/app': app } : {}), ...tree });
-  const c = { gh, db, prs, main, runs, logs: [], requests: [], clock: T0, tokens: 0, roles: {}, slow: 0, secretReads: 0, down: false, quota: { graphql: { left: 5000, reset: T0 + HOUR }, core: { left: 5000, reset: T0 + HOUR } } };
+  const c = { gh, db, prs, main, runs, jobs, logs: [], requests: [], clock: T0, tokens: 0, roles: {}, slow: 0, secretReads: 0, down: false, quota: { graphql: { left: 5000, reset: T0 + HOUR }, core: { left: 5000, reset: T0 + HOUR } } };
   db.now = () => c.clock;
 
   async function graphql({ query, variables }) {
     if (query === OVERVIEW) {
       const history = c.main.map((m) => ({ committedDate: new Date(T0).toISOString(), associatedPullRequests: { nodes: [] }, ...m }));
-      const { pullRequests, labeled, packs } = overview(c.prs);
-      return { repository: { pullRequests: { nodes: pullRequests.nodes.map(gh.shelf.list) }, labeled, packs, ref: { target: { history: { nodes: history } } } } };
+      const { pullRequests, labeled, riding, packs } = overview(c.prs);
+      return { repository: { pullRequests: { nodes: pullRequests.nodes.map(gh.shelf.list) }, labeled, riding, packs, ref: { target: { history: { nodes: history } } } } };
     }
     if (query.includes('milestone(')) return { repository: { milestone, pullRequests: { pageInfo: { hasNextPage: false }, nodes: [] } } };
     if (query.includes('refs/tags/')) return { repository: { refs: { nodes: [{ name: 'v0.3.55', target: { oid: 'aaa' } }] }, line: { text: '{"floor":"0.4.0"}' } } };
@@ -77,6 +77,7 @@ export function cloudWorld({ board = 'on', pack = 'plan', prs = [], main = [main
       return reply(201, { token: `token-${c.tokens}`, expires_at: new Date(c.clock + 3600_000).toISOString(), repository_selection: selection });
     }
     if (path.includes('/compare/')) return reply(200, { commits: [] });
+    if (/\/actions\/runs\/\d+\/jobs/.test(path)) return c.jobs ? reply(200, { jobs: c.jobs }) : reply(403, { message: 'Resource not accessible by integration' });
     if (path.includes('/actions/runs')) return reply(200, { workflow_runs: c.runs.filter((r) => path.includes(`status=${r.status}`)) });
     if (path.includes('/collaborators/')) return reply(200, { permission: roleOf(decodeURIComponent(path.split('/').at(-2)), c.roles) });
     if (/\/issues\/\d+\/comments$/.test(path)) return reply(201, { id: 1 });
