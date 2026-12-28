@@ -1,5 +1,6 @@
 use super::*;
 use crate::bridge::rooms::room_uuid;
+use crate::ledger_desk::ledger_read;
 use crate::ledger_files::Ledger;
 use crate::ledger_hand::ledger_take;
 
@@ -169,6 +170,95 @@ async fn _5162_群組點名交了_本機一時記不進做完_下一輪補記_�
 }
 
 #[tokio::test]
+async fn _5162_群組點名交了_本機一直記不進做完_後台也讀不到_等回覆等到逾時以後_下一輪和重開都不再交() {
+    let mut h = harness(&TWO).await;
+    h.fr.st.lock().unwrap().dm.on = true;
+    h.group(group(6, &["T~T-乙"], &[(5, "T-乙")]));
+    let (file, aside) = (h.ledger().join("rooms").join(format!("{GROUP}.ledger.jsonl")), h.work.path().join("aside"));
+    let (at, to, st) = (file.clone(), aside.clone(), h.fr.st.clone());
+    acting(&h, move |n| {
+        if n == 1 {
+            swap(&at, &to);
+            st.lock().unwrap().dm.fail = vec!["room_read".into()];
+        }
+    });
+    h.core.pull("startup", T0 + 1).await;
+    worker_ok(&mut h.core, &room_uuid(GROUP, 5, "T~T-乙"), T0 + 2).await;
+    (h.core.cfg.reply_timeout_ms, h.core.cfg.late_keep_ms) = (1_000, 1_000);
+    h.core.tick(T0 + 5_000).await;
+    h.core.tick(T0 + 10_000).await;
+    assert!(!std::fs::read_to_string(h.work.path().join("pending.json")).unwrap_or_default().contains(&room_uuid(GROUP, 5, "T~T-乙")));
+    put_back(&file, &aside);
+    h.fr.st.lock().unwrap().dm.fail.clear();
+    h.core.pull("poll", T0 + 11_000).await;
+    h.core.pull("poll", T0 + 12_000).await;
+    assert_eq!(times(&h.said(), "群組第 5 則"), 1);
+    let mut h = h.reopened(T0 + 60_000).await;
+    h.core.pull("startup", T0 + 60_000).await;
+    h.core.pull("poll", T0 + 61_000).await;
+    assert!(h.said().is_empty(), "{:?}", h.said());
+}
+
+#[tokio::test]
+async fn _5162_做完了還沒報到後台_帳本檔又壞了_退回信箱也不再交一次() {
+    let mut h = harness(&TWO).await;
+    h.fr.pair(&[(HER, "T-乙")]);
+    h.core.pull("startup", T0 + 1).await;
+    h.fr.say(1, letter(1, json!({ "expects_reply": false })));
+    h.core.pull_mail("bell-mail", T0 + 2).await;
+    h.fr.st.lock().unwrap().dm.fail = vec!["room_ack".into(), "room_read".into()];
+    worker_ok(&mut h.core, &uid(1), T0 + 3).await;
+    assert_eq!(h.events().last().unwrap(), &("done".to_string(), 1));
+    let file = h.ledger().join("rooms").join(format!("{ROOM}.ledger.jsonl"));
+    swap(&file, &h.work.path().join("aside"));
+    h.fr.say(2, letter(2, json!({ "expects_reply": false })));
+    h.core.pull("poll", T0 + 4).await;
+    h.core.pull("poll", T0 + 5).await;
+    assert!(h.core.log.has("not usable, its mail comes from the inbox"));
+    assert_eq!((times(&h.said(), &format!("id={} ", uid(1))), times(&h.said(), &format!("id={} ", uid(2)))), (1, 1), "{:?}", h.said());
+}
+
+#[tokio::test]
+async fn _5162_從第三則起才看得到的夥伴_一登記就記著_帳本不露出更早的信() {
+    let mut h = harness(&TWO).await;
+    h.fr.pair(&[(HER, "T-乙")]);
+    for n in 1..=4 {
+        h.fr.say(n, letter(n as u32, json!({})));
+    }
+    {
+        let mut st = h.fr.st.lock().unwrap();
+        let her = st.dm.rooms.get_mut(ROOM).unwrap().seats.get_mut(HER).unwrap();
+        *her = DmSeat { label: "T-乙".into(), from: 2, read: 4, delivered: 4, done: vec![1, 2, 3, 4] };
+    }
+    h.core.pull("startup", T0 + 1).await;
+    assert_eq!((h.state()["written_seq"].as_u64(), h.state()["seats"][HER]["visible_from_seq"].as_u64()), (Some(4), Some(2)), "已經是最新，一頁都不用讀");
+    h.fr.st.lock().unwrap().dm.rooms.get_mut(ROOM).unwrap().seats.insert(HIM.into(), DmSeat { label: "T-甲".into(), ..Default::default() });
+    h.core.pull("poll", T0 + 2).await;
+    let ledger = Ledger::at(&h.work.path().join("ledger-home"));
+    let seen = |who: &str| ledger_read(&ledger, &json!({ "room": ROOM }), who, &json!({ "from": 1, "to": 4 }))["messages"].as_array().unwrap().iter().filter_map(|m| m["seq"].as_u64()).collect::<Vec<_>>();
+    assert_eq!((seen(HIM), seen(HER)), (vec![1, 2, 3, 4], vec![3, 4]));
+}
+
+#[tokio::test]
+async fn _5162_看不到的前文裡_寄給他的信和點名都不會被交出() {
+    let mut h = harness(&TWO).await;
+    h.fr.pair(&[(HER, "T-乙")]);
+    for n in 1..=3 {
+        h.fr.say(n, letter(n as u32, json!({})));
+    }
+    h.fr.st.lock().unwrap().dm.rooms.get_mut(ROOM).unwrap().seats.get_mut(HER).unwrap().from = 2;
+    let mut g = group(8, &["T~T-乙"], &[(3, "T-乙"), (7, "T-乙")]);
+    g["mine"][0]["from"] = json!(4);
+    h.group(g);
+    h.core.pull("startup", T0 + 1).await;
+    h.fr.say(4, letter(4, json!({})));
+    h.core.pull("poll", T0 + 2).await;
+    let handed: Vec<usize> = (1..=4).map(|n| times(&h.said(), &format!("id={} ", uid(n)))).collect();
+    assert_eq!((handed, times(&h.said(), " #3 id="), times(&h.said(), " #7 id=")), (vec![0, 0, 1, 1], 0, 1), "{:?}", h.said());
+    assert!(!h.core.log.has("not usable"));
+}
+
+#[tokio::test]
 async fn _5162_一輪完只跟後台講處理完_不多講一次送達() {
     let mut h = harness(&TWO).await;
     h.fr.pair(&[(HER, "T-乙")]);
@@ -254,6 +344,23 @@ async fn _5162_同名兩個視窗一直沒關_後面那則從一開始就算起_
         for seq in [5, 7] {
             assert!(h.core.log.has(&format!("#{seq} id={} to=T-乙: still duplicate windows after waiting, gave up", room_uuid(GROUP, seq, "T~T-乙"))), "帳本 {on}，第 {seq} 則");
         }
+    }
+}
+
+#[tokio::test]
+async fn _5162_同名兩個視窗擋著時_排在後面又不用通知的那則_過了就不再記著等() {
+    for on in [false, true] {
+        let mut h = slash_it::dup::dup_rig().await;
+        h.fr.st.lock().unwrap().dm.on = on;
+        let mut g = group(8, &["T~T-乙"], &[(5, "T-乙"), (7, "T-乙")]);
+        g["messages"][6]["wake"] = json!({ "hold": true });
+        h.group(g);
+        h.core.pull("test", T0).await;
+        assert_eq!(h.core.dup_waiting_count(), 2, "帳本 {on}");
+        std::fs::remove_file(h.sessions.path().join("5010.json")).unwrap();
+        h.core.refresh_roster(T0 + 120_000).await;
+        h.core.pull("test", T0 + 120_000).await;
+        assert_eq!((times(&h.said(), " #5 id="), times(&h.said(), " #7 id="), h.core.dup_waiting_count()), (1, 0, 0), "帳本 {on}");
     }
 }
 
