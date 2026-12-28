@@ -19,6 +19,7 @@ export const AttPhoto = {
     texts: { type: Object, default: null },
     retryable: { type: Boolean, default: true },
     sharp: { type: Boolean, default: false },
+    tab: { type: Number, default: 0 },
   },
   emits: ['open', 'retry', 'load'],
   setup(props) {
@@ -38,15 +39,15 @@ export const AttPhoto = {
   },
   template: `
     <component :is="clickable() ? 'button' : 'div'" :type="clickable() ? 'button' : null" class="photo att-frame" :class="cls()" :style="style()"
-      :data-att="p.id" :data-state="state" :title="title" :aria-label="aria()" @click="clickable() && $emit('open')">
+      :tabindex="clickable() ? tab : null" :data-att="p.id" :data-state="state" :title="title" :aria-label="aria()" @click="clickable() && $emit('open')">
       <img v-if="src && state !== 'expired'" :src="src" alt="">
       <span class="att-ov" v-if="state === 'loading'"><span class="att-spin" aria-hidden="true"></span><span class="att-t">{{ T.loading }}</span></span>
       <span class="att-ov" v-else-if="state === 'failed'" role="alert">
         <span class="att-t">{{ T.failTitle }}</span><small v-if="T.failHint">{{ T.failHint }}</small>
-        <button v-if="retryable" class="att-pill" type="button" @click.stop="$emit('retry')">{{ T.retry }}</button>
+        <button v-if="retryable" class="att-pill" type="button" :tabindex="tab" @click.stop="$emit('retry')">{{ T.retry }}</button>
       </span>
       <span class="att-ov" v-else-if="state === 'big'">
-        <button class="att-pill alt" type="button" @click.stop="$emit('load')">{{ bigText }}</button><small>{{ T.bigHint }}</small>
+        <button class="att-pill alt" type="button" :tabindex="tab" @click.stop="$emit('load')">{{ bigText }}</button><small>{{ T.bigHint }}</small>
       </span>
       <span class="att-ov" v-else-if="state === 'expired'">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M4 17l5-4.5 3.5 3 3-2.5L20 16"/><path d="M3 3l18 18"/></svg>

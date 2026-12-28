@@ -136,7 +136,7 @@ run('#6214 收到訊息後畫面資料更新：真的信箱欄位、真的核心
   assert.ok(await until(() => cores.every(core => shown(core) === 1)))
   for (const b of w.bells) b.push({ event: 'broadcast', payload: { event: 'bell', payload: { kind: 'mail' } } })
   await settle(40)
-  assert.deepEqual(w.tabs.map(t => t.rings), [[{ kind: 'mail', mail: [MAIL] }, { kind: 'mail' }], [{ kind: 'mail', mail: [MAIL] }, { kind: 'mail' }]])
+  assert.deepEqual(w.tabs.map(t => t.rings), [[{ kind: 'mail', mail: [MAIL] }, { kind: 'mail' }], [{ kind: 'mail', mail: [{ ...MAIL, shared: true }] }, { kind: 'mail' }]])
   assert.deepEqual(cores.map(shown), [1, 1])
 })
 

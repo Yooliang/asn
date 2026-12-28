@@ -9,7 +9,7 @@ import { accountLine, loginIncomplete, loginFailed, usableAtText } from '../acco
 import { deviceIdentity } from './device-identity.mjs'
 import { isPhoneNode } from './node-platform.mjs'
 import { deviceAsn, isCloudAgentDevice } from './presence.mjs'
-import { ROSTER_TEXT, nodeLabelOf, rosterAccountsOn, rosterLookup, rosterQuota, selfClaudeQuota } from '../account/account-roster.mjs'
+import { ROSTER_TEXT, nodeLabelOf, rosterAccountsOn, rosterLookup, rosterQuota, rosterUseOn, selfClaudeQuota } from '../account/account-roster.mjs'
 import { modelVendorKey } from '../roster/vendor-icons.mjs'
 import { CORE_VENDORS, STATE, STATE_TEXT, deviceKindLabel, REPORT_TEXT, deviceReportStatus, deviceStateLine, engineEvidence, installAction, isCloudNode, loginAction, localReloginAction, authorizeAction, rememberCloud, reportFreshness, reportNote, vendorState } from './device-state.mjs'
 
@@ -100,11 +100,12 @@ export function buildDeviceTree({ friends: allFriends = [], nodeOrder = [], devi
       if (accts.grok.length) keys.add('grok')
       if (self.codex?.loggedIn) { keys.add('codex'); accts.codex = [{ email: self.codex.text, plan: '', current: true }] }
     } else if (rep && !rep.error) {
+      const usedNow = rosterUseOn(roster, node)
       for (const a of rep.accounts ?? []) {
         const k = vendorKey(a?.vendor)
         if (SKIP.has(k) || !a?.email) continue
         keys.add(k)
-        ;(accts[k] ??= []).push({ email: a.email, plan: a.plan, current: a.current === true, incomplete: k === 'claude' && loginIncomplete(a), ...(k === 'claude' && loginFailed(a) ? { loginFailed: true } : {}), ...(k === 'claude' && a.auth_state ? { authState: a.auth_state } : {}), ...(k === 'claude' && usableAtText(a) ? { usableAt: usableAtText(a) } : {}), ...remoteQuota(k, a) })
+        ;(accts[k] ??= []).push({ email: a.email, plan: a.plan, ...usedNow(k, a.email, { current: a.current === true, reportedAt: rep.reportedAt }), incomplete: k === 'claude' && loginIncomplete(a), ...(k === 'claude' && loginFailed(a) ? { loginFailed: true } : {}), ...(k === 'claude' && a.auth_state ? { authState: a.auth_state } : {}), ...(k === 'claude' && usableAtText(a) ? { usableAt: usableAtText(a) } : {}), ...remoteQuota(k, a) })
       }
     }
     if (!accts.gemini?.length) {

@@ -64,5 +64,5 @@ async fn _8673_橋的定時檢查會替排隊的_pi_操作下結論() {
     h.core.set_partner_ops(PartnerOps::new(h.core.relay.clone(), h.core.log.clone(), home.join("handoff"), Arc::new(Env(home)), dirs, Arc::new(|_, _| false)));
     h.core.tick(T0 + 1_000).await;
     assert!(h.core.log.has("partner_op op-1") && h.core.log.has("pi 找不到這個模型"));
-    assert!(h.core.log.has("pi queue m1 chat-note op_failed"));
+    assert!(h.core.log.has("pi queue m1 chat-note fail_model_not_found"));
 }
