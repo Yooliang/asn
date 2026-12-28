@@ -274,6 +274,7 @@ impl BridgeLog {
         BridgeLog { file, mem: Mutex::new(VecDeque::new()) }
     }
     pub fn line(&self, msg: &str) {
+        let msg = &corrlog::one_line(msg);
         {
             let mut m = self.mem.lock().unwrap();
             if m.len() >= 500 {

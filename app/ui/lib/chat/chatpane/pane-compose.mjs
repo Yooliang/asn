@@ -272,6 +272,11 @@ export function usePaneCompose({
     const sizeWatch = typeof ResizeObserver === 'function' ? new ResizeObserver(follow.noteSize) : null
     watch(msgsEl, el => { sizeWatch?.disconnect(); if (el) sizeWatch?.observe(el) }, { flush: 'post' })
     onBeforeUnmount(() => sizeWatch?.disconnect())
+    const tipEl = ref(null), tipH = ref(0)
+    const tipWatch = typeof ResizeObserver === 'function' ? new ResizeObserver(([e]) => { tipH.value = Math.ceil(e.target.getBoundingClientRect().height) }) : null
+    watch(tipEl, el => { tipWatch?.disconnect(); tipH.value = 0; if (el) tipWatch?.observe(el) }, { flush: 'post' })
+    onBeforeUnmount(() => tipWatch?.disconnect())
+    const tipRoom = computed(() => (tipH.value ? { '--voice-tip-h': tipH.value + 'px' } : null))
     function nudge() {
       if (nudgeCooling.value) return
       nudgeCooling.value = true; setTimeout(() => { nudgeCooling.value = false }, 2500)
@@ -284,6 +289,6 @@ export function usePaneCompose({
       keyRowShown, pendingTerm, keysUsable, pressKey, waitSnap, numberKeyList, urlRow, onUrlRow, copyNote, copyScreen, openLogin,
       restoreDraft, send, mention, menuEl, mentionMore, syncMore, bodyHtml, composeFocus, lcToolsOpen,
       lcTyping, openLcTools, onComposeFocus, onComposeBlur, onDraftInput, pickMention, onComposeKey, onEnter,
-      nudge
+      nudge, tipEl, tipRoom
     }
 }
