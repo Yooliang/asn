@@ -327,6 +327,7 @@ export const NOT_PAIRED_YET_TEXT = '這個視窗剛開不久，這台電腦還�
 export const NOT_PAIRED_YET_DESKTOP_TEXT = '這個視窗剛開不久，還沒和後台對上號，暫時不能操作'
 /** 剛開不久那句依平台取字：ctx.phone === true（手機的選單設定）＝手機句，其餘（電腦版）＝電腦句。同一份判斷，不另抄 */
 export const notPairedYetText = ctx => (ctx?.phone === true ? NOT_PAIRED_YET_TEXT : NOT_PAIRED_YET_DESKTOP_TEXT)
+/** 是不是剛開不久那句（手機句或電腦句；選單縮短規則放行用） */
 export const isNotPairedYetText = s => s === NOT_PAIRED_YET_TEXT || s === NOT_PAIRED_YET_DESKTOP_TEXT
 
 const CODE_TEXT = {
