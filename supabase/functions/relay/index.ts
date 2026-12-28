@@ -279,9 +279,8 @@ async function handle(req: Request, link: LinkCaller | null): Promise<Response> 
     if (req.method !== "POST") return json(405, { error: "method_not_allowed" });
     const register = async (token: string) => {
       const g = await registerWebLogin(webDeps, { origin: req.headers.get("origin"), device: req.headers.get(WEB_HEADER), userAgent: req.headers.get("user-agent"), token });
-      if (g.kind !== "web") return false;
-      await announceWebLogin({ ring, push: { rpc: async (fn, args) => await db.rpc(fn, args), fcm }, background: signal.background }, g);
-      return true;
+      if (g.kind === "web") await announceWebLogin({ ring, push: { rpc: async (fn, args) => await db.rpc(fn, args), fcm }, background: signal.background }, g);
+      return g;
     };
     const r = await handleLiffLogin(liffDeps, { origin: req.headers.get("origin"), ip: clientIp(req.headers, Deno.env.get("ASN_PROXY_KEY")), device: req.headers.get(WEB_HEADER), body: await req.json().catch(() => null), register });
     return json(r.status, r.body);
