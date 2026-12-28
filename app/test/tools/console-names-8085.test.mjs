@@ -1,13 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
-import { jobInfo, workflowInfo } from '../collector/names.mjs';
+import { jobInfo, workflowInfo } from '../../../site_console/collector/names.mjs';
 
-const dir = new URL('../../.github/workflows/', import.meta.url);
+const dir = new URL('../../../.github/workflows/', import.meta.url);
 const hasChinese = (text) => /[一-鿿]/.test(text);
 
 function flows() {
-  return readdirSync(dir).filter((f) => f.endsWith('.yml')).sort().map((file) => {
+  return readdirSync(dir).filter((f) => f.endsWith('.yml') || f.endsWith('.yaml')).sort().map((file) => {
     const lines = readFileSync(new URL(file, dir), 'utf8').split('\n');
     const name = lines.find((l) => /^name:/.test(l))?.replace(/^name:\s*/, '').replace(/^['"]|['"]$/g, '');
     const jobs = [];
@@ -56,4 +56,11 @@ test('#8085 單上點名的英文代號都換成白話', () => {
     const label = jobInfo(flow, job).label;
     assert.ok(hasChinese(label) && label !== job, `${flow} / ${job} 還是 ${label}`);
   }
+});
+
+test('#8085 這支守門在每次都跑的測試路徑，只改流程檔的 PR 也跑得到', () => {
+  const wf = readFileSync(new URL('asn-node-tests.yml', dir), 'utf8');
+  const job = wf.slice(wf.indexOf('\n  node-test-run:\n'), wf.indexOf('\n  plugin-tests:\n'));
+  assert.ok(job.includes('run: npm test'), 'node-test-run 沒有跑 app 的 npm test，這支守門就不會被跑到');
+  assert.ok(!/^    if:/m.test(job), 'node-test-run 被加了條件，只改流程檔的 PR 可能略過這支守門');
 });
