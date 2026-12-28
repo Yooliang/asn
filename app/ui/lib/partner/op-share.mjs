@@ -7,9 +7,10 @@ export const OPS_GOING_KEY = 'asnOpsGoing'
 const WAIT_STEP_MS = 200
 
 const isText = v => typeof v === 'string' && v !== ''
+const entryOf = ({ friendId, what, opId, sentAt, ask }) => ({ friendId, what, opId, sentAt, ...(isText(ask) ? { ask } : {}) })
 const stillFresh = (list, t) => (Array.isArray(list) ? list : [])
   .filter(x => x && isText(x.friendId) && isText(x.what) && isText(x.opId) && Number.isFinite(x.sentAt) && sinceMs(x.sentAt, t) < HANDOVER_GIVE_UP_MS)
-  .map(({ friendId, what, opId, sentAt }) => ({ friendId, what, opId, sentAt }))
+  .map(entryOf)
 function readSaved(storage, t) {
   try { return stillFresh(JSON.parse(getLocal(OPS_GOING_KEY, storage) ?? '[]'), t) } catch (e) { console.info('[ASN]', OPS_GOING_KEY, String(e?.message ?? e)); return [] }
 }
@@ -23,9 +24,10 @@ export function createOpShare({ now = Date.now, sleep = ms => new Promise(r => s
     onTell: null,
     list: () => going,
     load: list => { going = Array.isArray(list) ? list : [] },
-    hear: ({ friendId, what, opId, sentAt, done }) => {
+    hear: e => {
+      const { friendId, what, opId, done } = e
       if (done && find(friendId, what)?.opId !== opId) return
-      going = [...going.filter(x => !same(x, { friendId, what })), ...(done ? [] : [{ friendId, what, opId, sentAt }])]
+      going = [...going.filter(x => !same(x, { friendId, what })), ...(done ? [] : [entryOf(e)])]
       save()
     },
     tell: e => { share.hear(e); share.onTell?.(e) },
