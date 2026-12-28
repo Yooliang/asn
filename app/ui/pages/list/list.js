@@ -20,6 +20,7 @@ import { buildLogView } from '../../lib/update/changelog.mjs'
 import { releasesNote } from '../../lib/update/releases.mjs'
 import { SettingsPanel } from '../../lib/settings/settings-panel.mjs'
 import { openUiLog } from '../../lib/settings/view-log.mjs'
+import { shareUiLog } from '../../lib/settings/share-log.mjs'
 import { isAboutUrl } from '../../lib/update/about-info.mjs'
 import { PANEL_KINDS, isPanelTab, normalizePanelSize, panelTabId, panelTitle } from '../../lib/settings/panels.mjs'
 import { winSizeAt } from '../../lib/core/win-size.mjs'
@@ -523,6 +524,7 @@ const app = createApp({
         case 'open-guide': await narrowGoto.panel('guide', ui.panel.guide || GUIDES[0]?.key); break
         case 'open-setting': await narrowGoto.panel('setting', String(value ?? '')); break
         case 'open-ui-log': uiLogMsg.value = ''; uiLogMsg.value = await openUiLog(invoke); break
+        case 'share-ui-log': uiLogMsg.value = ''; uiLogMsg.value = await shareUiLog(); break
         case 'tm-open': taskMgr.open(); break
         case 'tm-close': taskMgr.close(); break
         case 'tm-ask': taskMgr.ask(String(value ?? '')); break
