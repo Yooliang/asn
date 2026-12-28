@@ -4,6 +4,7 @@ use crate::key_tables::{RoomIdTable, SeatIdTable};
 #[derive(Default, Clone)]
 pub(in crate::bridge::tests) struct DmSeat {
     pub(in crate::bridge::tests) label: String,
+    pub(in crate::bridge::tests) from: u64,
     pub(in crate::bridge::tests) read: u64,
     pub(in crate::bridge::tests) delivered: u64,
     pub(in crate::bridge::tests) done: Vec<u64>,
@@ -86,7 +87,7 @@ impl DmFake {
         match action {
             "mail_undone_notice" => Some(self.undone.clone().unwrap_or((200, json!({ "ok": true, "notify": "sent" })))),
             "room_list" => {
-                let pairs: Vec<Value> = self.rooms.iter().flat_map(|(id, r)| r.seats.iter().map(move |(key, s)| json!({ "room": id, "key": key, "last_seq": r.last, "read_seq": s.read, "visible_from_seq": 0, "cursor": r.cursor(s) }))).collect();
+                let pairs: Vec<Value> = self.rooms.iter().flat_map(|(id, r)| r.seats.iter().map(move |(key, s)| json!({ "room": id, "key": key, "last_seq": r.last, "read_seq": s.read, "visible_from_seq": s.from, "cursor": r.cursor(s) }))).collect();
                 let rooms: Vec<Value> = groups.iter().map(|g| {
                     let mine: Vec<Value> = g["mine"].as_array().unwrap().iter().map(|m| json!({ "member": m["member"], "read_seq": m["read_seq"] })).collect();
                     json!({ "id": g["id"], "name": g["name"], "created_at": g["created_at"], "last_seq": g["last_seq"], "mine": mine })
@@ -103,7 +104,7 @@ impl DmFake {
                     let label = key.split_once('~').map_or("", |(_, w)| w);
                     let own: Vec<Value> = page.iter().map(|m| json!({ "seq": m["seq"], "for_me": m["forMe"].get(label) == Some(&json!(true)) })).collect();
                     let id = k["id"].as_str().map_or_else(|| format!("n:{}", key.replacen('~', "/", 1)), String::from);
-                    json!({ "id": id, "agent": label, "key": key, "visible_from_seq": 0, "read_seq": k["read_seq"], "messages": own })
+                    json!({ "id": id, "agent": label, "key": key, "visible_from_seq": k["from"].as_u64().unwrap_or(0), "read_seq": k["read_seq"], "messages": own })
                 }).collect();
                 Some((200, json!({ "kind": "group", "room": room, "last_seq": g["last_seq"], "full": page.len() < after.len(), "messages": shared, "views": views })))
             }
@@ -121,7 +122,7 @@ impl DmFake {
                         }
                         m
                     }).collect();
-                    json!({ "id": id, "agent": s.label, "visible_from_seq": 0, "read_seq": s.read, "cursor": r.cursor(s), "messages": own })
+                    json!({ "id": id, "agent": s.label, "visible_from_seq": s.from, "read_seq": s.read, "cursor": r.cursor(s), "messages": own })
                 }).collect();
                 let full = page.last().is_some_and(|l| l["seq"].as_u64() < Some(r.last)) && page.len() == limit;
                 Some((200, json!({ "kind": "pair", "room": room, "last_seq": r.last, "full": full, "messages": shared, "views": views })))
@@ -157,7 +158,7 @@ impl DmFake {
             return vec![];
         }
         self.rooms.iter().flat_map(|(id, r)| {
-            r.seats.iter().flat_map(|(at, s)| r.open(s).into_iter().filter(|l| l["seat"] == json!(at)).collect::<Vec<_>>()).map(move |mut l| {
+            r.seats.iter().flat_map(|(at, s)| r.open(s).into_iter().filter(|l| l["seat"] == json!(at) && l["seq"].as_u64() > Some(s.from)).collect::<Vec<_>>()).map(move |mut l| {
                 l["room"] = json!(id);
                 l
             })
