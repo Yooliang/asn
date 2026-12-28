@@ -348,16 +348,17 @@ const CODE_TEXT = {
   bad_request: BAD_REQUEST_TEXT,
   internal: 'ASN 暫時有問題，稍後再試',
 }
-// Rust／後台的錯誤字串（例如「partner_op HTTP 409 busy」）→ 給人看的中文
-export function opErrorText(msg) {
+const BUSY_WAIT_TEXT = CODE_TEXT.busy.split('；')[0]
+export function opErrorText(msg, { handing = false } = {}) {
   const m = msgOf(msg)
   if (isUnknownPartner(m)) return UNKNOWN_PARTNER_PLAIN
   if (isSignedOut(msg)) return REASON.needLogin
   if (isOffline(m)) return OFFLINE_TEXT
   const code = /HTTP (\d+) ?(\w*)/.exec(m)
+  if (code?.[2] === 'busy' && handing) return BUSY_WAIT_TEXT
   if (code && CODE_TEXT[code[2]]) return CODE_TEXT[code[2]]
-  if (code && code[1] === '404') return REASON.unsupported   // 舊後台沒有這個動作
-  if (!/HTTP/.test(m) && hasCjk(m) && m.length <= 80) return m   // Rust 端自己擋下的（已經是中文）
+  if (code && code[1] === '404') return REASON.unsupported
+  if (!/HTTP/.test(m) && hasCjk(m) && m.length <= 80) return m
   return '送出失敗，請稍後再試'
 }
 

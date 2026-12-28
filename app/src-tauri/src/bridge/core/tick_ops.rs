@@ -31,8 +31,8 @@ impl Core {
             return;
         }
         self.pending[i].nudged = true;
-        let who = if p.sender_desc.is_empty() { if p.from_agent.is_empty() { "對方".to_string() } else { p.from_agent.clone() } } else { p.sender_desc.clone() };
-        let to = if crate::relay::is_person_alias(&p.from_agent) { p.from_agent.to_string() } else { Self::node_agent(&p.from_node, &p.from_agent) };
+        let who = if p.sender_desc.is_empty() { Some(mail::clean_label(&p.from_agent)).filter(|n| !n.is_empty()).unwrap_or_else(|| "對方".to_string()) } else { p.sender_desc.clone() };
+        let to = if crate::relay::is_person_alias(&p.from_agent) { p.from_agent.to_string() } else { Self::node_agent(&mail::head_name(&p.from_node), &mail::head_name(&p.from_agent)) };
         let cmd = mail::reply_cmd(&to, id);
         let how = if self.window_has_plugin(p.target_id.as_ref()) { format!("asn_send（to={to}、reply_to={id}）或 {cmd}") } else { cmd };
         let text = format!("（收發室提醒）你還沒回覆 {who} 的信 {id}，若已處理完請用 {how} 寄回結果");
@@ -160,13 +160,14 @@ impl Core {
                         continue;
                     }
                 }
+                let unsent = self.never_left(&p);
                 self.pending[i].state = State::Done;
                 self.parser.forget(&id);
                 self.fwd_text.remove(&id);
                 self.write_inflight();
                 if p.room.is_some() {
                     self.log.line(&format!("room forward timeout id={id} -> {}", p.target));
-                    if self.room_forward_failed(&id, "room-timeout", true, "").await {
+                    if self.room_forward_failed(&id, "room-timeout", true, unsent, "").await {
                         self.remove(&id);
                     } else {
                         self.hand_again(&p);
@@ -189,7 +190,7 @@ impl Core {
                     self.log.line(&format!("forward timeout notice not sent id={id}: the failed mail is itself a notice"));
                 } else {
                     let text = format!("轉交給 {} {}（收發室沒有完成轉交）", p.target, crate::err_code::TIMED_OUT);
-                    if !self.tell_timeout(&p, &text).await {
+                    if !self.tell_timeout(&p, &text, unsent).await {
                         self.hand_again(&p);
                         continue;
                     }
