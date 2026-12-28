@@ -2631,8 +2631,9 @@ async function noteRateLimit(name, h, file) {
 }
 
 async function onHook(h, name) {
-  if (h.hook_event_name === 'Stop') noteOk(name)
-  else if (h.hook_event_name === 'StopFailure') {
+  const event = h.hook_event_name
+  if (event === 'Stop') noteOk(name)
+  else if (event === 'StopFailure') {
     log(`turn failed: ${h.error} ${String(h.last_assistant_message ?? '').slice(0, 300)}`)
     if (LOGINS.has(h.error)) noteLimit(name, { login: true })
     else if (LIMITS.has(h.error)) await noteRateLimit(name, h, String(h.transcript_path ?? ''))
