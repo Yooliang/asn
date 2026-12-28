@@ -54,6 +54,7 @@ export async function handleNodeRead(deps: RoomDeps, me: { id: string }, signed:
     const read = await Promise.all(views.map((v) => wakeOf(deps, me.id, signed, params, v)));
     views.forEach((v, i) => { if (!read[i]) skipped.push({ id: v.id, error: "bad_agent" }); });
     views = read.filter((v): v is View => v !== null);
+    if (!views.length) return { status: statusOfError("not_member"), body: { error: "not_member" } };
   }
   const split = splitViews(views);
   const messages = await withRoomAttachments({ rpc: deps.rpc }, data.room, split.messages);
