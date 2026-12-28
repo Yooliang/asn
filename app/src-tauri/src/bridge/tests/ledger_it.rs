@@ -5,6 +5,7 @@ mod burst;
 mod fake;
 mod groups;
 mod mainline;
+mod renamed;
 mod revoked;
 
 pub(super) use fake::DmFake;

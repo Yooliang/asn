@@ -102,7 +102,8 @@ impl DmFake {
                     let key = k["member"].as_str().unwrap();
                     let label = key.split_once('~').map_or("", |(_, w)| w);
                     let own: Vec<Value> = page.iter().map(|m| json!({ "seq": m["seq"], "for_me": m["forMe"].get(label) == Some(&json!(true)) })).collect();
-                    json!({ "id": format!("n:{}", key.replacen('~', "/", 1)), "agent": label, "key": key, "visible_from_seq": 0, "read_seq": k["read_seq"], "messages": own })
+                    let id = k["id"].as_str().map_or_else(|| format!("n:{}", key.replacen('~', "/", 1)), String::from);
+                    json!({ "id": id, "agent": label, "key": key, "visible_from_seq": 0, "read_seq": k["read_seq"], "messages": own })
                 }).collect();
                 Some((200, json!({ "kind": "group", "room": room, "last_seq": g["last_seq"], "full": page.len() < after.len(), "messages": shared, "views": views })))
             }
