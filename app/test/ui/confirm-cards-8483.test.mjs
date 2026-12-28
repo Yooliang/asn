@@ -11,7 +11,8 @@ answers.relay_rooms = async () => { const rooms = Object.entries(back.unread).ma
 answers.relay_room_read = q => { back.reads.push([q.room, q.mark]); if (q.mark) back.unread[q.room] = 0; return { last_seq: 3, messages: [1, 2, 3].map(seq => ({ seq, body: '在嗎', from: 'x:1', from_name: '阿華', from_kind: 'human', at: new Date().toISOString() })) } }
 answers.relay_group = async ({ action, body }) => {
   if (action === 'group_confirm_list') {
-    const confirms = Object.entries(back.status).map(([id, status]) => ({ id, kind: 'deploy', kind_label: '部署', summary: `動作 ${id}`, status, is_host: true, created_at: new Date(Date.now() - 60_000).toISOString() }))
+    const created = new Date(Date.now() - 60_000).toISOString()
+    const confirms = Object.entries(back.status).map(([id, status]) => ({ id, kind: 'deploy', kind_label: '部署', summary: `動作 ${id}`, status, is_host: true, created_at: created }))
     const hold = back.holdList
     back.holdList = null
     await hold?.p
@@ -54,6 +55,13 @@ test('#8483 兩張確認卡都在等：第一張還沒回來就按第二張，�
   assert.deepEqual([say('c1'), say('c2'), off('c1')], ['等待主持人確認', '主持人已拒絕', [true, true]])
   back.holdDecide.c1.go(); await settle()
   assert.deepEqual([say('c1'), say('c2')], ['主持人已同意', '主持人已拒絕'])
+})
+
+test('#8535 時鐘每讀一次就往前走：同一次回來的兩張卡順序不變', async t => {
+  let clock = Date.now()
+  t.mock.method(Date, 'now', () => ++clock)
+  await start()
+  assert.deepEqual([...win.document.querySelectorAll('.gc-card')].map(c => c.textContent.match(/動作 (c\d)/)[1]), ['c1', 'c2'])
 })
 
 test('#8483 按完同意，之前那次更新比較晚回來：卡片不會變回等待', async () => {
