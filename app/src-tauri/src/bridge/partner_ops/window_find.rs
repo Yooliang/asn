@@ -46,6 +46,7 @@ impl PartnerOps {
             launch_armed: Mutex::new(Vec::new()),
             compact: Mutex::new(Default::default()),
             record_left: Mutex::new(Default::default()),
+            pi_queue: Mutex::new(Default::default()),
         })
     }
 

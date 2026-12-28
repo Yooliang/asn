@@ -568,6 +568,7 @@ pub(crate) struct PartnerOps {
     results: Arc<super::result_outbox::ResultOutbox>,
     handed: crate::handed::Handed,
     log: Arc<BridgeLog>,
+    pi_queue: Mutex<pi_queue::Watch>,
     corr: CorrLog,
     handoff_dir: PathBuf,
     env: Arc<dyn OpsEnv>,
@@ -664,6 +665,7 @@ mod handoff_ask;
 mod handoff_wait;
 mod inherit;
 mod launch_inherit;
+mod pi_queue;
 mod restart_left;
 mod slash_wait;
 pub(crate) mod chat_note;
