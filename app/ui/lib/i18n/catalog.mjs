@@ -71,6 +71,7 @@ export const CATALOG = {
   "partner.launch_devices_loading": { "zh-Hant": "正在查這台的啟動設定…", "en": "Checking this computer's launch settings…" },
   "partner.launch_devices_missing": { "zh-Hant": "這台設備尚未回報啟動設定", "en": "This device hasn't reported its launch settings yet." },
   "partner.launch_devices_none": { "zh-Hant": "還沒有電腦。先在電腦安裝 ASN，用同一個帳號登入，它就會出現在這裡。", "en": "No computers yet. Install ASN on a computer and sign in with the same account, and it will show up here." },
+  "partner.launch_phone_cannot": { "zh-Hant": "手機不能開夥伴", "en": "Phones can't start partners" },
   "photo.downloading": { "zh-Hant": "下載中…", "en": "Downloading…" },
   "push.off_waiting": { "zh-Hant": "還沒關成功，現在可能還會跳通知。連上網路後會自己補關。", "en": "Not turned off yet, so notifications may still appear. It will finish on its own once you are back online." },
   "settings.security_allow_switch_note_phone": { "zh-Hant": "開了之後，這支手機或別台設備可以替你的電腦切換 Claude 帳號。", "en": "When this is on, this phone or your other devices can switch the Claude account on your computers." },

@@ -37,7 +37,7 @@ export const LAUNCH_DEVICES_TEXT = Object.freeze({
 })
 export function launchDisableReason(nodeKey, { selfNode, partnerModels, remoteLaunchers, remoteMachines = {}, friends, asn = {}, cloudOnline = [], hosts = true, launchersSeen = 'ok' }) {
   if (nodeKey === selfNode) {
-    if (hosts !== true) return '手機不能開夥伴'
+    if (hosts !== true) return t('partner.launch_phone_cannot')
     if (!partnerModels.some(m => m.installed)) return '這台電腦尚未偵測到可開視窗的 AI 指令'
     return ''
   }
