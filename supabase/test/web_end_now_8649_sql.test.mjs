@@ -243,13 +243,13 @@ const ENDINGS = {
   設備頁登出全部: b => b.one(`public.asn_relay_device_web_logout($1::uuid, 'pc9', null, true)`, [U1]),
 }
 
-for (const [name, end] of Object.entries(ENDINGS)) {
-  test(`#8649 驗收三（${name}）：回傳裡帶被看的電腦的門鈴代號，只帶這次結束的；電腦看電腦、別的帳號不帶；再問一次不重帶`, { skip }, async () => {
+for (const [label, end] of Object.entries(ENDINGS)) {
+  test(`#8649 驗收三（${label}）：回傳裡帶被看的電腦的門鈴代號，只帶這次結束的；電腦看電腦、別的帳號不帶；再問一次不重帶`, { skip }, async () => {
     const { b } = await scene()
-    const all = name.includes('全部')
+    const all = label.includes('全部')
     const r = await end(b, S(1), H(1))
     assert.deepEqual(knockOf(r), all ? ['bell-pc1', 'bell-pc9'] : ['bell-pc1'], JSON.stringify(r))
-    if (name === '閒置' || name === '滿十四天') assert.equal(knockOf(await b.touch(S(1), H(1))), null, '已登出的再打一次不再敲')
+    if (['閒置', '滿十四天'].includes(label)) assert.equal(knockOf(await b.touch(S(1), H(1))), null, '已登出的再打一次不再敲')
   })
 }
 
@@ -260,8 +260,8 @@ const LOCKS = {
   設備頁設PIN鎖住全部: { end: b => b.one(`public.asn_relay_device_web_pin_set($1::uuid, 'pc9', $2)`, [U1, NEW_PIN]), want: ['bell-pc1', 'bell-pc9'] },
 }
 
-for (const [name, { end, want }] of Object.entries(LOCKS)) {
-  test(`#8649 驗收三（${name}）：回傳裡帶被看的電腦的門鈴代號`, { skip }, async () => {
+for (const [label, { end, want }] of Object.entries(LOCKS)) {
+  test(`#8649 驗收三（${label}）：回傳裡帶被看的電腦的門鈴代號`, { skip }, async () => {
     const b = await boot()
     await watching(b, S(1), H(1), KEY('A'), 10, { pin: true })
     await watching(b, S(2), H(2), KEY('B'), 20, { input: false, to: 'pc9', pin: true })
