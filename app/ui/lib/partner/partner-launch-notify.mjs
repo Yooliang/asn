@@ -3,6 +3,7 @@ import { STUCK_SCREENS } from '../launch/stuck-screens.mjs'
 import { plainMessage } from '../notice/plain-errors.mjs'
 import { LAUNCH_GIVE_UP_MS } from '../mobile/mobile-launch.mjs'
 import { sameAsCurrentName } from '../partner-id.mjs'
+import { modernPageNames } from './partner-launch-ui.mjs'
 
 export const BACKGROUND_LAUNCH_TIMEOUT_MS = 30_000
 export const FIRST_MESSAGE_POLL_MS = 1000
@@ -102,7 +103,7 @@ export async function sendFirstMessageOrNotice({ target, name, text, send, show 
 
 export function launchFailedNoticeText(partnerName, detail) {
   const name = String(partnerName ?? '').trim() || '夥伴'
-  const reason = String(detail ?? '').trim() || '原因不明'
+  const reason = modernPageNames(String(detail ?? '').trim()) || '原因不明'
   return {
     title: '開新夥伴失敗', hideLogPath: true,
     body: `「${name}」沒有成功啟動。\n${reason}\n詳細原因寫在那台電腦的記錄檔裡。`,

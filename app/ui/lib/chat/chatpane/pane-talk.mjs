@@ -22,7 +22,7 @@ const { nextTick, ref, watch, computed, onBeforeUnmount, onMounted } = Vue
 
 export function usePaneTalk({
   props, emit, draft, draftKey, drafts, pickerOpen, replying, msgsEl, composeEl, isRoom, displayOnly, isNotice, scrollDown,
-  getKeep, setKeep, setHoldUntil, shotOk, viewer, stepViewer, closeViewer, tell, untell, fid, send
+  getKeep, setKeep, holdFor, shotOk, viewer, stepViewer, closeViewer, tell, untell, fid, send
 }) {
     function insertEmo(code) {
       draft.value = (draft.value ? draft.value + ' ' : '') + code
@@ -86,9 +86,9 @@ export function usePaneTalk({
     onBeforeUnmount(() => jumpLand.stop())
     watch(() => props.friend?.id, () => jumpLand.stop())
     const landJump = el => {
-      setHoldUntil(Date.now() + 1500)
+      holdFor(1500)
       el.scrollIntoView({ block: 'center', behavior: 'smooth' })
-      jumpLand.start(msgsEl.value, el, { onActive: () => setHoldUntil(Date.now() + 400) })
+      jumpLand.start(msgsEl.value, el, { onActive: () => holdFor(400) })
       el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 1400)
     }
     const OLDER_TRIES = 8
@@ -163,7 +163,6 @@ export function usePaneTalk({
     const onRefUp = () => { clearTimeout(pressTimer); pressAt = null }
     const onRefMenu = ev => { if (refOf(ev?.target)) ev.preventDefault() }
     const onRefKey = ev => { const r = refOf(ev?.target); if (r) { ev.preventDefault(); openRef(r) } }
-    watch(() => props.friend?.id, () => { replying.value = null })
     const spkOf = m => props.friend?.spk?.[m.fk] ?? null
     const spkOff = m => spkOf(m)?.off === true
     const spkVendorKey = m => String(spkOf(m)?.vendor ?? '') || 'other'
