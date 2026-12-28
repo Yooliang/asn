@@ -310,6 +310,14 @@ test('#5162 poll.py 一個對話收到一半後台不給讀，剩下的照舊收
   assert.deepEqual([got.new_count, new Set(got.new.map(m => m.id)).size], [120, 120], got.err)
 }))
 
+test('#7520 poll.py 第一次看到群組，一天前的點名多到超過一頁：後面一天內的照收', inCloud(async (w, at) => {
+  w.group('g-long')
+  for (let i = 0; i < 130; i++) w.say('g-long', '兩天前點名', { more: { at: ago(48) } })
+  w.say('g-long', '剛剛點名')
+  const got = await at.poll()
+  assert.deepEqual([got.new.map(m => m.id), cursorsOf(at.home)], [[`room:g-long:131:${NODE}~小真`], { [`g-long|${NODE}~小真`]: 131 }], got.err)
+}))
+
 test('#8498 poll.py 帳本收的信，印出的寄件人名字一樣先清理，帳本存原本的', inCloud(async (w, at) => {
   const from_agent = ' 小明\t二號\u200b\n'
   w.pair('dm-1')

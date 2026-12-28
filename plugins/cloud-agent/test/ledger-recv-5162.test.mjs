@@ -328,6 +328,15 @@ test('#5162 退回重試（--fail）：帳本裡的記一次失敗、還沒到�
   assert.equal((await cli('inbox.mjs', '--claim', old)).status, 0)
 }))
 
+test('#7520 第一次看到群組，一天前的點名多到超過一頁：後面一天內的照收', () => scene({}, async ({ w, home, start, list }) => {
+  w.group('g-long')
+  for (let i = 0; i < 130; i++) w.say('g-long', '兩天前點名', { more: { at: ago(48) } })
+  w.say('g-long', '剛剛點名')
+  await start()
+  await until(() => cursorsOf(home)[`g-long${KEY}`] === 131, '接上')
+  assert.deepEqual((await list()).map(textOf), ['剛剛點名'])
+}))
+
 test('#8498 帳本裡的信：清單與全文都印清理過的名字，欄位不會被名字冒充；照抄來源回信寄給原本的名字', () => scene({}, async ({ w, home, start, cli, list }) => {
   const from_agent = '小明=二號 <甲>'
   const letter = more => ({ more: { letter: { kind: null, trust: 'member', reply_to: null, to_agent: '小真', from_node: 'W', from_agent, ...more } } })
