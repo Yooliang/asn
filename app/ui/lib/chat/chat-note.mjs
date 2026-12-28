@@ -17,7 +17,7 @@ export const CHAT_NOTE_TEXT = {
   ask_allowed_always: BOX_TEXT.allowedAlways,
   ask_denied: BOX_TEXT.denied,
   op_failed: '：沒有成功',
-  fail_consent: failed('這台電腦沒有開啟「允許我的其他設備替這台開新夥伴」'),
+  fail_consent: failed('這台電腦沒有開啟「允許我的其他設備替你的電腦開新夥伴」'),
   fail_protected: failed('ASN 通知與 ASN 自己的視窗不能操作'),
   fail_unsupported: failed('這類夥伴不支援這個操作'),
   fail_no_window: failed('找不到這位夥伴的視窗，可能已經關閉了。如果它還在，稍後再操作一次。'),
