@@ -99,7 +99,9 @@ impl TipTexts {
     }
 
     pub fn missing(&mut self, res: &Value, now: u64) -> Vec<u64> {
-        let mut want: Vec<u64> = res.get("messages").and_then(Value::as_array).into_iter().flatten().filter_map(|m| version_of(m.get("tips")?)).collect();
+        let of = |v: &Value| v["messages"].as_array().into_iter().flatten().filter_map(|m| version_of(m.get("tips")?)).collect::<Vec<_>>();
+        let mut want: Vec<u64> = of(res);
+        want.extend(res["views"].as_array().into_iter().flatten().flat_map(of));
         want.sort_unstable();
         want.dedup();
         want.retain(|v| self.get(*v).is_none() && self.asked.get(v).is_none_or(|t| now.saturating_sub(*t) >= ASK_AGAIN_MS));
@@ -124,6 +126,41 @@ impl TipTexts {
             self.kept.insert(v, texts.clone());
         }
         failed
+    }
+
+    pub async fn fetch(&mut self, relay: &crate::relay::Relay, action: &str, body: Option<Value>, now: u64, say: &mut (dyn FnMut(&str) + Send)) -> Result<Value, String> {
+        let ask = |extra: String, body: Option<Value>| async move { relay.api(&format!("{action}{extra}"), body).await };
+        let (first, more) = match body {
+            Some(mut b) => {
+                b["tips"] = json!(1);
+                (String::new(), Some(b))
+            }
+            None => ("&tips=1".to_string(), None),
+        };
+        let res = ask(first.clone(), more.clone()).await?;
+        let want = self.missing(&res, now);
+        if want.is_empty() {
+            return Ok(res);
+        }
+        let list = want.iter().map(u64::to_string).collect::<Vec<_>>().join(",");
+        let again = match more {
+            Some(mut b) => {
+                b["tip_texts"] = json!(list);
+                ask(first, Some(b)).await
+            }
+            None => ask(format!("{first}&tip_texts={list}"), None).await,
+        };
+        match again {
+            Ok(got) => {
+                self.keep(&got).iter().for_each(|why| say(&format!("tip texts: {why}")));
+                let left = want.iter().filter(|v| self.get(**v).is_none()).map(u64::to_string).collect::<Vec<_>>().join(",");
+                if !left.is_empty() {
+                    say(&format!("tip texts {left} not given; mails with them go without tips"));
+                }
+            }
+            Err(e) => say(&format!("tip texts {list} not fetched: {e}")),
+        }
+        Ok(res)
     }
 
     pub fn shown_body(&mut self, body: &str, tips: &Value) -> String {

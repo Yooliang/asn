@@ -1,5 +1,7 @@
 begin;
 
+set local lock_timeout = '5s';
+
 create table if not exists relay.mail_tip_texts (
   v integer not null,
   catalog jsonb not null,
@@ -37,7 +39,7 @@ create table if not exists relay.mail_tips (
   constraint mail_tips_pkey primary key (id),
   constraint mail_tips_ref_check check ((mail_id is not null and room_id is null and room_seq is null) or (mail_id is null and room_id is not null and room_seq is not null)),
   constraint mail_tips_mail_fkey foreign key (mail_id) references relay.messages(id) on delete cascade,
-  constraint mail_tips_room_fkey foreign key (room_id, room_seq) references relay.room_messages(room_id, seq) on delete cascade,
+  constraint mail_tips_room_fkey foreign key (room_id, room_seq) references relay.room_messages(room_id, seq) on update cascade on delete cascade,
   constraint mail_tips_v_fkey foreign key (v) references relay.mail_tip_texts(v)
 );
 create unique index if not exists mail_tips_mail_key on relay.mail_tips (mail_id) where mail_id is not null;
@@ -203,6 +205,13 @@ create or replace function relay.messages_keep_tips()
 as $function$
 begin
   begin
+    insert into relay.mail_tips (mail_id, partner_id, v, at, vendor, acts, status)
+      select new.id, new.to_partner_id, k.v, k.at, k.vendor, k.acts, k.status
+        from relay.dm_legacy_ids l join relay.mail_tips k on k.room_id = l.room_id and k.room_seq = l.seq
+       where l.legacy_id = new.id order by k.at, k.id limit 1;
+    if found or new.acked_at is not null then
+      return null;
+    end if;
     perform relay.mail_tip_keep(new);
   exception when others then
     raise warning 'mail tips failed sqlstate=%', sqlstate;
@@ -240,25 +249,168 @@ create trigger room_messages_keep_tips after insert on relay.room_messages for e
   when (cardinality(new.mentions) > 0)
   execute function relay.room_messages_keep_tips();
 
-create or replace function relay.mail_tip_view(p_tip relay.mail_tips, p_from_partner text, p_from_name text)
+create or replace function relay.pair_tip_partner(p_msg relay.room_messages)
+ returns text language sql stable security definer set search_path to ''
+as $function$
+  select substr(k.identity, 3) from relay.room_members k
+   where k.room_id = (p_msg).room_id and k.identity is distinct from (p_msg).from_identity and k.identity like 'p:%'
+     and (p_msg).legacy_id is not null and (p_msg).from_kind is distinct from 'system'
+$function$;
+revoke all on function relay.pair_tip_partner(relay.room_messages) from public, anon, authenticated;
+
+create or replace function relay.pair_tip_sender(p_msg relay.room_messages)
+ returns text language sql immutable set search_path to ''
+as $function$
+  select case when not coalesce((p_msg).owner_signed, false) and (p_msg).from_identity like 'p:%' then substr((p_msg).from_identity, 3) end
+$function$;
+revoke all on function relay.pair_tip_sender(relay.room_messages) from public, anon, authenticated;
+
+create or replace function relay.pair_tip_keep(p_msg relay.room_messages, p_partner text)
+ returns void language plpgsql security definer set search_path to ''
+as $function$
+declare
+  v_v integer := (select max(t.v) from relay.mail_tip_texts t);
+  v_self jsonb := relay.mail_tip_person(p_partner);
+begin
+  if v_v is null or v_self is null then
+    return;
+  end if;
+  insert into relay.mail_tips (room_id, room_seq, partner_id, v, vendor, acts, status)
+    values (p_msg.room_id, p_msg.seq, p_partner, v_v, v_self->>'vendor', relay.mail_tip_acts(p_msg.body, p_msg.voice, false),
+            relay.mail_tip_status(v_self, relay.mail_tip_person(relay.pair_tip_sender(p_msg)), relay.dm_name(p_msg.from_identity)))
+    on conflict do nothing;
+end;
+$function$;
+revoke all on function relay.pair_tip_keep(relay.room_messages, text) from public, anon, authenticated;
+
+create or replace function relay.pair_messages_keep_tips()
+ returns trigger language plpgsql security definer set search_path to ''
+as $function$
+begin
+  begin
+    perform relay.pair_tip_keep(new, relay.pair_tip_partner(new));
+  exception when others then
+    raise warning 'pair tips failed sqlstate=%', sqlstate;
+  end;
+  return null;
+end;
+$function$;
+revoke all on function relay.pair_messages_keep_tips() from public, anon, authenticated;
+drop trigger if exists pair_messages_keep_tips on relay.room_messages;
+create trigger pair_messages_keep_tips after update of legacy_id on relay.room_messages for each row
+  when (old.legacy_id is null and new.legacy_id is not null)
+  execute function relay.pair_messages_keep_tips();
+
+create or replace function relay.mail_tips_note_voice()
+ returns trigger language plpgsql security definer set search_path to ''
+as $function$
+begin
+  begin
+    if tg_table_name = 'messages' then
+      update relay.mail_tips t set acts = relay.mail_tip_acts(new.body, true, false) where t.mail_id = (to_jsonb(new)->>'id')::uuid;
+    else
+      update relay.mail_tips t set acts = relay.mail_tip_acts(new.body, true, false)
+       where t.room_id = to_jsonb(new)->>'room_id' and t.room_seq = (to_jsonb(new)->>'seq')::bigint;
+    end if;
+  exception when others then
+    raise warning 'voice tips failed sqlstate=%', sqlstate;
+  end;
+  return null;
+end;
+$function$;
+revoke all on function relay.mail_tips_note_voice() from public, anon, authenticated;
+drop trigger if exists messages_tips_voice on relay.messages;
+create trigger messages_tips_voice after update of voice on relay.messages for each row
+  when (new.voice and not old.voice) execute function relay.mail_tips_note_voice();
+drop trigger if exists pair_messages_tips_voice on relay.room_messages;
+create trigger pair_messages_tips_voice after update of voice on relay.room_messages for each row
+  when (new.voice and not old.voice and old.legacy_id is not null) execute function relay.mail_tips_note_voice();
+
+create or replace function relay.mail_tip_views(p_rows jsonb)
  returns jsonb language plpgsql stable security definer set search_path to ''
 as $function$
 declare
-  v_self jsonb;
-  v_out jsonb := jsonb_build_object('v', p_tip.v, 'at', relay.mail_tip_time(p_tip.at), 'vendor', p_tip.vendor, 'acts', to_jsonb(p_tip.acts), 'status', p_tip.status);
+  r record;
+  t relay.mail_tips;
+  v_pid text;
+  v_view jsonb;
+  v_seen jsonb := '{}';
+  v_out jsonb := '{}';
 begin
-  if p_tip.at >= now() - interval '30 minutes' then
-    return v_out;
-  end if;
-  v_self := relay.mail_tip_person(p_tip.partner_id);
-  if v_self is null then
-    return v_out;
-  end if;
-  return v_out || jsonb_build_object('now', jsonb_build_object('at', relay.mail_tip_time(now()),
-    'status', relay.mail_tip_status(v_self, relay.mail_tip_person(p_from_partner), p_from_name)));
+  for r in select * from jsonb_to_recordset(coalesce(p_rows, '[]'::jsonb)) as x(key text, tip jsonb, self text, sender text, name text, waiting boolean) loop
+    t := jsonb_populate_record(null::relay.mail_tips, r.tip);
+    v_view := jsonb_build_object('v', t.v, 'at', relay.mail_tip_time(t.at), 'vendor', t.vendor, 'acts', to_jsonb(t.acts), 'status', t.status);
+    if r.waiting and t.at < now() - interval '30 minutes' then
+      foreach v_pid in array array_remove(array[r.self, r.sender], null) loop
+        if not v_seen ? v_pid then
+          v_seen := v_seen || jsonb_build_object(v_pid, relay.mail_tip_person(v_pid));
+        end if;
+      end loop;
+      if jsonb_typeof(v_seen->r.self) = 'object' then
+        v_view := v_view || jsonb_build_object('now', jsonb_build_object('at', relay.mail_tip_time(now()),
+          'status', relay.mail_tip_status(v_seen->r.self, v_seen->r.sender, r.name)));
+      end if;
+    end if;
+    v_out := v_out || jsonb_build_object(r.key, v_view);
+  end loop;
+  return v_out;
 end;
 $function$;
-revoke all on function relay.mail_tip_view(relay.mail_tips, text, text) from public, anon, authenticated;
+revoke all on function relay.mail_tip_views(jsonb) from public, anon, authenticated;
+
+create or replace function relay.pair_tips(p_node text, p_partner text, p_room text, p_seqs bigint[])
+ returns jsonb language plpgsql security definer set search_path to ''
+as $function$
+declare
+  m relay.room_messages;
+  v_out jsonb;
+begin
+  for m in select x.* from relay.room_messages x
+            where x.room_id = p_room and x.seq = any(p_seqs) and relay.pair_tip_partner(x) = p_partner
+              and not relay.pair_done(p_room, 'p:' || p_partner, p_node, x.seq, x.at)
+              and not exists (select 1 from relay.mail_tips t where t.room_id = x.room_id and t.room_seq = x.seq)
+              and not exists (select 1 from relay.mail_tips t where t.mail_id = x.legacy_id) loop
+    begin
+      perform relay.pair_tip_keep(m, p_partner);
+    exception when others then
+      raise warning 'pair tips failed sqlstate=%', sqlstate;
+    end;
+  end loop;
+  select relay.mail_tip_views(jsonb_agg(jsonb_build_object('key', x.seq, 'tip', to_jsonb(t), 'self', p_partner, 'sender', relay.pair_tip_sender(x),
+           'name', relay.dm_name(x.from_identity), 'waiting', not relay.pair_done(p_room, 'p:' || p_partner, p_node, x.seq, x.at)))) into v_out
+    from relay.room_messages x
+    cross join lateral (select k.* from relay.mail_tips k
+       where (k.room_id = x.room_id and k.room_seq = x.seq) or k.mail_id = x.legacy_id
+       order by k.at, k.id limit 1) t
+   where x.room_id = p_room and x.seq = any(p_seqs) and relay.pair_tip_partner(x) = p_partner;
+  return v_out;
+end;
+$function$;
+revoke all on function relay.pair_tips(text, text, text, bigint[]) from public, anon, authenticated;
+
+create or replace function relay.pair_mail_tips(p_node text, p_ids uuid[])
+ returns jsonb language plpgsql security definer set search_path to ''
+as $function$
+declare
+  r record;
+  v_got jsonb;
+  v_out jsonb := '{}';
+begin
+  for r in
+    select x.room_id, p.partner_id, array_agg(x.seq) as seqs, jsonb_object_agg(x.seq, x.legacy_id) as ids
+      from relay.dm_legacy_ids l
+      join relay.room_messages x on x.room_id = l.room_id and x.seq = l.seq and x.legacy_id = l.legacy_id
+      join relay.partners p on p.partner_id = relay.pair_tip_partner(x) and p.node = p_node
+     where l.legacy_id = any(p_ids) and not exists (select 1 from relay.messages o where o.id = l.legacy_id and o.to_node = p_node)
+     group by x.room_id, p.partner_id
+  loop
+    v_got := relay.pair_tips(p_node, r.partner_id, r.room_id, r.seqs);
+    v_out := v_out || coalesce((select jsonb_object_agg(r.ids->>g.key, g.value) from jsonb_each(v_got) g), '{}'::jsonb);
+  end loop;
+  return v_out;
+end;
+$function$;
+revoke all on function relay.pair_mail_tips(text, uuid[]) from public, anon, authenticated;
 
 create or replace function public.asn_relay_mail_tips(p_node text, p_ids uuid[])
  returns jsonb language plpgsql security definer set search_path to ''
@@ -276,46 +428,84 @@ begin
       raise warning 'mail tips failed sqlstate=%', sqlstate;
     end;
   end loop;
-  select coalesce(jsonb_object_agg(x.id, relay.mail_tip_view(t, relay.mail_tip_sender(x), x.from_agent)), '{}'::jsonb) into v_out
+  select relay.mail_tip_views(jsonb_agg(jsonb_build_object('key', x.id, 'tip', to_jsonb(t), 'self', t.partner_id, 'sender', relay.mail_tip_sender(x),
+           'name', x.from_agent, 'waiting', true))) into v_out
     from relay.messages x join relay.mail_tips t on t.mail_id = x.id
    where x.id = any(p_ids[1:100]) and x.to_node = p_node;
-  return v_out;
+  return v_out || relay.pair_mail_tips(p_node, p_ids[1:100]);
 end;
 $function$;
 revoke all on function public.asn_relay_mail_tips(text, uuid[]) from public, anon, authenticated;
 grant execute on function public.asn_relay_mail_tips(text, uuid[]) to service_role;
 
-create or replace function public.asn_relay_room_tips(p_node text, p_member text, p_room text, p_seqs bigint[])
+create or replace function relay.group_tips(p_partner text, p_room text, p_seqs bigint[], p_since bigint, p_waiting_from bigint)
  returns jsonb language plpgsql security definer set search_path to ''
 as $function$
 declare
   m relay.room_messages;
+  v_out jsonb;
+begin
+  for m in select x.* from relay.room_messages x
+            where x.room_id = p_room and x.seq = any(p_seqs) and x.seq > greatest(p_since, p_waiting_from) and not x.is_seed and x.from_kind is distinct from 'system'
+              and not exists (select 1 from relay.mail_tips t where t.room_id = x.room_id and t.room_seq = x.seq and t.partner_id = p_partner) loop
+    begin
+      perform relay.room_tip_keep(m, array[p_partner]);
+    exception when others then
+      raise warning 'room tips failed sqlstate=%', sqlstate;
+    end;
+  end loop;
+  select relay.mail_tip_views(jsonb_agg(jsonb_build_object('key', x.seq, 'tip', to_jsonb(t), 'self', p_partner, 'sender', relay.room_tip_sender(x, p_partner),
+           'name', relay.room_display_name(p_room, x.from_member), 'waiting', x.seq > p_waiting_from))) into v_out
+    from relay.room_messages x join relay.mail_tips t on t.room_id = x.room_id and t.room_seq = x.seq and t.partner_id = p_partner
+   where x.room_id = p_room and x.seq = any(p_seqs) and x.seq > p_since;
+  return v_out;
+end;
+$function$;
+revoke all on function relay.group_tips(text, text, bigint[], bigint, bigint) from public, anon, authenticated;
+
+create or replace function public.asn_relay_room_tips(p_node text, p_member text, p_room text, p_seqs bigint[])
+ returns jsonb language plpgsql security definer set search_path to ''
+as $function$
+declare
   v_partner text;
   v_since bigint;
-  v_out jsonb;
 begin
   select coalesce(b.partner_id, relay.room_member_partner(b.member)), b.visible_from_seq into v_partner, v_since
     from relay.room_members b where b.room_id = p_room and b.left_at is null and b.member = p_member and starts_with(p_member, p_node || '~');
   if v_partner is null then
     return '{}'::jsonb;
   end if;
-  for m in select x.* from relay.room_messages x
-            where x.room_id = p_room and x.seq = any(p_seqs[1:100]) and x.seq > coalesce(v_since, 0) and not x.is_seed and x.from_kind is distinct from 'system'
-              and not exists (select 1 from relay.mail_tips t where t.room_id = x.room_id and t.room_seq = x.seq and t.partner_id = v_partner) loop
-    begin
-      perform relay.room_tip_keep(m, array[v_partner]);
-    exception when others then
-      raise warning 'room tips failed sqlstate=%', sqlstate;
-    end;
-  end loop;
-  select coalesce(jsonb_object_agg(x.seq, relay.mail_tip_view(t, relay.room_tip_sender(x, v_partner), relay.room_display_name(p_room, x.from_member))), '{}'::jsonb) into v_out
-    from relay.room_messages x join relay.mail_tips t on t.room_id = x.room_id and t.room_seq = x.seq and t.partner_id = v_partner
-   where x.room_id = p_room and x.seq = any(p_seqs[1:100]) and x.seq > coalesce(v_since, 0);
-  return v_out;
+  return relay.group_tips(v_partner, p_room, p_seqs[1:100], coalesce(v_since, 0), 0);
 end;
 $function$;
 revoke all on function public.asn_relay_room_tips(text, text, text, bigint[]) from public, anon, authenticated;
 grant execute on function public.asn_relay_room_tips(text, text, text, bigint[]) to service_role;
+
+create or replace function public.asn_relay_node_tips(p_node text, p_room text, p_want jsonb)
+ returns jsonb language plpgsql security definer set search_path to ''
+as $function$
+declare
+  s record;
+  v_got jsonb;
+  v_out jsonb := '{}';
+begin
+  for s in
+    select k.id, substr(k.id, 3) as partner, coalesce(k.visible_from_seq, 0) as since, r.kind,
+           array(select e.v::bigint from jsonb_array_elements_text(p_want->k.id) e(v) limit 200) as seqs,
+           coalesce((select m.read_seq from relay.room_members m where m.room_id = p_room and m.left_at is null
+                       and k.id = 'p:' || coalesce(m.partner_id, relay.room_member_partner(m.member)) limit 1), 0) as read_seq
+      from relay.node_seats(p_node, p_room, null) k join relay.rooms r on r.id = p_room
+     where k.id like 'p:%' and jsonb_typeof(p_want->k.id) = 'array'
+  loop
+    v_got := case when s.kind = 'pair' then relay.pair_tips(p_node, s.partner, p_room, s.seqs)
+                  else relay.group_tips(s.partner, p_room, s.seqs, s.since, s.read_seq) end;
+    v_out := v_out || jsonb_build_object(s.id, v_got);
+  end loop;
+  return v_out;
+end;
+$function$;
+revoke all on function public.asn_relay_node_tips(text, text, jsonb) from public, anon, authenticated;
+grant execute on function public.asn_relay_node_tips(text, text, jsonb) to service_role;
 
 create or replace function public.asn_relay_tip_texts(p_versions integer[])
  returns jsonb language sql stable security definer set search_path to ''

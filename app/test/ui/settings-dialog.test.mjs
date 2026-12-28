@@ -58,7 +58,7 @@ test('摘要：照目前的值顯示', () => {
   assert.equal(catSummary('window', { closeTo: 'tray', trayOk: true, autostartSupported: true, autostartOn: true }), '關閉時縮到系統匣、開機啟動：開')
   assert.equal(catSummary('window', { closeTo: 'tray', trayOk: false, autostartSupported: false }), '關閉時結束程式', '建不起系統匣＝一律結束')
   assert.equal(catSummary('launch', { maxPerHour: 6, cwdCount: 3 }), catSummary('advanced'), '#5998 舊鍵照進階設定')
-  assert.equal(catSummary('security'), '別的設備能對這台做什麼')
+  assert.equal(catSummary('security'), '別的設備能對你的電腦做什麼')
   assert.equal(catSummary('update', { autoCheck: true }), '自動檢查：開')
   assert.equal(catSummary('about', { version: '0.1.9' }), '版本 0.1.9')
 })
@@ -276,7 +276,7 @@ test('電腦設定第一頁（真的渲染）——登入狀態在最前面、�
   })
   const withIds = fullState(); withIds.devices = withIds.devices.map(withIdentity)
   await withCat('devices', withIds, (m) => {
-    assert.ok(m.findAll('.dv-safety [role="switch"]').some((l) => l.getAttribute('aria-label') === '允許別台設備替這台切換帳號'), '切換帳號的允許選項在這台詳情的連線安全裡（#1860；#2718 換開關）')
+    assert.ok(m.findAll('.dv-safety [role="switch"]').some((l) => l.getAttribute('aria-label') === '允許別台設備替你的電腦切換帳號'), '切換帳號的允許選項在這台詳情的連線安全裡（#1860；#2718 換開關）')
     assertNoEl(m, '.login-set')
     assertNoEl(m, '.logout-set')
   }, { dev: 'H' })

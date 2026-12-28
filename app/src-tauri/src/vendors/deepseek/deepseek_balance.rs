@@ -1,3 +1,5 @@
+#![cfg_attr(not(feature = "gui"), allow(dead_code))]
+
 use crate::bridge::compact::Quota;
 use crate::quota_core::iso_secs;
 use crate::quota_readers::{client, get_json, Failure};

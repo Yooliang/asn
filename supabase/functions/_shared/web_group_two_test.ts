@@ -35,7 +35,7 @@ Deno.test("#4390 網頁仍不放行的群組動作：D 級八個照樣在禁止�
   }
 });
 
-Deno.test("#4390、#4397 群組動作逐一對照：放行的只有這二十二個，其餘 group_ 與 room_ 開頭的動作一個都不放行", () => {
+Deno.test("#4390、#4397 群組動作逐一對照：放行的只有這二十二個與兩人對話的兩個（#3069），其餘 group_ 與 room_ 開頭的動作一個都不放行", () => {
   const groupish = [...WEB_ALLOWED_ACTIONS].filter((a) => a.startsWith("group_") || a.startsWith("room_")).sort();
-  assertEquals(groupish, [...OPENED, ...Object.keys(OPENED_TRUST)].sort());
+  assertEquals(groupish, [...OPENED, ...Object.keys(OPENED_TRUST), "room_delivered", "room_ack"].sort());
 });

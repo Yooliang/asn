@@ -100,6 +100,8 @@ test('兩個殼都把 ABOUT_LOG_VIEWER 的值傳給元件（不寫死、不看 c
   assert.match(read('../../ui/lib/settings/settings-panel.mjs'), /aboutLogViewer = ABOUT_LOG_VIEWER\[props\.phone \? 'mobile' : props\.webLock \? 'web' : 'desktop'\]/)
   assert.match(read('../../ui/lib/settings/settings-panel.mjs'), /:show-log-viewer="aboutLogViewer"/)
   assert.match(read('../../ui/lib/settings/settings-panel.mjs'), /@open-log="act\('open-ui-log'\)"/)
+  assert.match(read('../../ui/lib/settings/settings-panel.mjs'), /aboutLogShare = ABOUT_LOG_SHARE\[props\.phone \? 'mobile' : props\.webLock \? 'web' : 'desktop'\]/)
+  assert.match(read('../../ui/lib/settings/settings-panel.mjs'), /:show-log-share="aboutLogShare"[^\n]*@share-log="act\('share-ui-log'\)"/)
   assert.ok(!/logViewer/.test(read('../../ui/shells/caps-desktop.mjs') + read('../../ui/shells/caps-android.mjs') + read('../../ui/shells/caps-web.mjs')), 'logViewer 不是能力')
 })
 

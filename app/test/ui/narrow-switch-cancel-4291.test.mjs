@@ -35,7 +35,7 @@ test('#4291 第 11 項：窄版帳號卡的切換等太久時有「取消切換�
 })
 
 test('#4291 第 11 項：清單頁在手機上把可取消的切換交給帳號卡，電腦照舊', () => {
-  assert.ok(jsSource('ui/pages/list/use-devices-voice.mjs').includes('remoteRun: isPhone ? acctRowRun(mobileAccountApi) : null,'))
+  assert.ok(jsSource('ui/pages/list/use-devices-voice.mjs').includes('remoteRun: accountPhoneApi?.run ?? null,'))
 })
 
 test('#1917 手機切別台的 Grok 帳號：送出去的是 grok，不會被當成 Claude', async () => {
@@ -47,5 +47,5 @@ test('#1917 手機切別台的 Grok 帳號：送出去的是 grok，不會被當
   const ui = createAccountsUi({ invoke, api: makeAccountsApi(invoke, PHONE_ACCOUNT_CMDS), remoteRun: acctRowRun(makeMobileAccountApi(invoke)), reactive: o => o, sleep: async () => {}, local: false })
   const out = await ui.switchRow({ vendor: 'grok', email: MAIL, node: 'pc', label: '電腦', synced: () => true })
   assert.equal(out.phase, 'ok')
-  assert.deepEqual(sent, [{ node: 'pc', email: MAIL, vendor: 'grok' }])
+  assert.deepEqual(sent.map(({ clientId, ...body }) => [Boolean(clientId), body]), [[true, { node: 'pc', email: MAIL, vendor: 'grok' }]])
 })

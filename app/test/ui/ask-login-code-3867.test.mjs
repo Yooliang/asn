@@ -76,12 +76,11 @@ test('#3867 還沒到可以按的時間，或正在送：送出不作用', async
 })
 
 test('#3867 失敗與取消：講白話原因，並說明終端還停在這一頁時可再貼一次', () => {
+  const again = '。若終端還停在這一頁，框會再出現，可再貼一次'
   const fail = loginResultOf({ recent: [{ id: REMOTE_ID, status: 'failed', detail: '授權碼的格式不對，沒有送進終端' }] }, REMOTE_ID)
-  assert.equal(fail.ok, false)
-  assert.match(fail.text, /授權碼的格式不對，沒有送進終端/)
-  assert.ok(fail.text.includes(LOGIN_CODE_TEXT.retry))
+  assert.deepEqual(fail, { ok: false, text: `授權碼的格式不對，沒有送進終端${again}` })
   const gone = loginResultOf({ recent: [{ id: REMOTE_ID, status: 'cancelled', detail: '' }] }, REMOTE_ID)
-  assert.ok(gone.text.startsWith(LOGIN_CODE_TEXT.cancelled))
+  assert.deepEqual(gone, { ok: false, text: `沒有拿到可用的授權碼，已取消，沒有送進終端${again}` })
   assert.equal(loginResultOf({ recent: [{ id: REMOTE_ID, status: 'expired' }] }, REMOTE_ID).text, LOGIN_CODE_TEXT.noReply)
   assert.equal(loginResultOf({ recent: [{ id: REMOTE_ID, status: 'taken' }] }, REMOTE_ID), null)
   assert.equal(loginResultOf({ recent: [] }, REMOTE_ID), null)

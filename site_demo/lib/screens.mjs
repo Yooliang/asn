@@ -119,7 +119,11 @@ const LIFF = { page: 'pages/liff/liff.html', width: 390, height: 760, skin: 'mod
 const LIFF_AT = '2026-12-23T01:00:00Z'
 const LIFF_ROOM = {
   id: 'g1', name: '週末讀書會', last_body: '我把這週的重點整理成三段了。', last_from_name: '助理', last_seq: 3, read_seq: 1, last_at: LIFF_AT,
-  members: [{ member: '~u:a', name: '阿明' }, { member: '~u:b', name: '阿華' }, { member: 'P~助理', name: '助理', member_kind: 'ai' }],
+  members: [
+    { member: '~u:a', key: '~u:a', name: '阿明', member_kind: 'human', kind: 'human', mine: false, display_label: '阿明' },
+    { member: '~u:b', key: '~u:b', name: '阿華', member_kind: 'human', kind: 'human', mine: true, display_label: '阿華' },
+    { member: 'P~助理', key: 'P~助理', name: '助理', member_kind: 'ai', kind: 'ai', mine: false, owner_name: '阿明', display_label: '助理 · 阿明的 AI' },
+  ],
   mine: [{ member: '~u:b', unread: 2 }],
 }
 const LIFF_MSGS = [
@@ -129,11 +133,11 @@ const LIFF_MSGS = [
 ]
 const LIFF_TABLE = {
   relay_rooms: { rooms: [LIFF_ROOM], left_rooms: [{ id: 'g9', name: '舊專案', left_at: '2026-12-20T00:00:00Z' }] },
-  relay_room_read: { messages: LIFF_MSGS },
+  relay_room_read: { messages: LIFF_MSGS, my_cards: [{ ai: 'P~助理', name: '助理', ask: 0, exec: 2 }] },
   relay_room_post: { seq: 4 },
   relay_group: { by: 'action', values: { group_invite_preview: { kind: 'room', room_name: '週末讀書會', inviter_name: '阿明', expires_at: '2026-12-31T00:00:00Z' } }, fallback: null },
 }
-const liffCardTable = exec => ({ ...LIFF_TABLE, relay_room_read: { messages: LIFF_MSGS, my_card_requests: [{ ...DEMO_CARD_REQUEST, summary: '把三段重點整理成一頁，寄給讀書會的每個人', ai: 'P~助理', ai_name: '助理', exec }] } })
+const liffCardTable = exec => ({ ...LIFF_TABLE, relay_room_read: { messages: LIFF_MSGS, my_cards: [{ ai: 'P~助理', name: '助理', ask: 0, exec }], my_card_requests: [{ ...DEMO_CARD_REQUEST, summary: '把三段重點整理成一頁，寄給讀書會的每個人', ai: 'P~助理', ai_name: '助理', exec }] } })
 const LIFF_INVITE_CODE = 'Demo1234Invite5678'
 const liff = (id, title, route, wait, text = '', table = LIFF_TABLE) => ({ ...shot(LIFF, id, title, {}, [{ wait, text }], table), route })
 

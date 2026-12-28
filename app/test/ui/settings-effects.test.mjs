@@ -23,6 +23,7 @@ const deskCats = SETTING_CATS.map(c => c.key)
 const phoneKeys = narrowSettingKeys({ phone: true })
 
 export const UNDRIVEN = {
+  '關於頁的「傳送記錄」只在手機才畫，按了會叫系統分享面板，效果紀錄不按它；接線由 share-log-6291.test.mjs 與 about-panel.test.mjs 守': ['share-ui-log'],
   '分組依專案、而且已經有專案時才列出來排先後，效果紀錄的假環境沒有專案；接線由 project-groups-5966.test.mjs 守': ['projectOrder'],
   '帳號頁的額度卡與重新登入流程：假後台沒有額度讀取器與多帳號卡的資料，頁面只畫得出「⋯」一顆按鈕': ['quota-reload', 'quota-refresh', 'quota-mm-add', 'quota-mm-remove', 'deepseek-key-save', 'deepseek-key-remove', 'deepseek-balance-read', 'quota-copy', 'quota-close', 'quota-cancel', 'relogin-ask', 'relogin-yes', 'relogin-no', 'relogin-close', 'pi-login', 'own-login', 'pi-setup-ask', 'pi-setup-install', 'pi-setup-cancel', 'pi-setup-remove'],
   '設備頁的排序與移除：拖放（dragstart／dragover／drop）與鍵盤上下鍵不是單純的點選或輸入，要另寫手勢操作': ['device-move', 'device-reorder', 'device-show', 'device-remove', 'device-restore'],

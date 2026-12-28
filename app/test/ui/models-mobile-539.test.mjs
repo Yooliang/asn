@@ -67,7 +67,7 @@ test('開新夥伴接線：第 2 頁有型號下拉（預設不指定），本�
   const html = read('ui/pages/list/list.html'), js = jsSource('ui/pages/list/list.js')
   assert.match(js, /launchModelChoices\(dlgRow\.value\?\.id, dlgAuto\.value\.run, \{ engine: localProfileEngine\(partnerDlg\.profile, remoteLaunchers\.value\[info\.node\]\) \}\)/)
   assert.match(js, /: remoteLaunchModelChoice\(dlgRemoteLauncher\.value, dlgRow\.value, dlgAuto\.value\.run\)/, '別台電腦：清單讀那台回報的摘要（P4）')
-  assert.match(js, /localLaunchRequest\(dlgAuto\.value, \{[^}]*model: launchModelPick\.value,/, '選了型號就帶進送出內容')
+  assert.match(js, /model = launchModelPick\.value\n[\s\S]*localLaunchRequest\(auto, \{[^}]* model,/, '選了型號就帶進送出內容')
   assert.match(read('ui/lib/launch/auto-run.mjs'), /\.\.\.\(model \? \{ model \} : \{\}\)/, '有選才帶 model')
   assert.match(read('ui/lib/partner/partner-ops-ui.mjs'), /<label class="op-field" v-if="op === 'model' && acpView\.models\.length">模型/)
   assert.match(read('src-tauri/src/launch/mod.rs'), /pub model: String,/)

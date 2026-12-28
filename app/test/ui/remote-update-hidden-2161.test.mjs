@@ -16,7 +16,7 @@ function boot(t, mineNow) {
   const remoteMine = { value: mineNow }
   const code = `${block(coreRoster, 'const remoteFlow', '\n})\n')}\nreturn remoteFlow`
   const env = {
-    document: { visibilityState: 'visible' }, createRemoteUpdateFlow, remoteMine, remoteErr: {}, plainMessage: String, rosterScreen,
+    document: { visibilityState: 'visible' }, createRemoteUpdateFlow, remoteMine, remoteErr: {}, remoteUnread: { value: false }, plainMessage: String, rosterScreen,
     updateApi: { remoteStatus: async () => { calls.status++; return { nodes: Object.entries(remoteMine.value).map(([id, v]) => ({ id, update: v })) } }, remoteRequest: async () => {} },
   }
   const flow = new Function(...Object.keys(env), code)(...Object.values(env))

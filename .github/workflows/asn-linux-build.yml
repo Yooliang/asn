@@ -83,15 +83,9 @@ jobs:
           win=true; adr=true; smk=true; sql=true; core=true; rust=true
           if [ "$EVENT" = "pull_request" ]; then
             echo "本輪測的合併提交：pull/$PR/merge=$MERGE_SHA"
-            if files="$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --jq '.[] | .filename, (.previous_filename // empty)')" && [ -n "$files" ]; then
-              win=false; adr=false; smk=false; sql=false; core=false; rust=false
-              if ! scoped="$(printf '%s\n' "$files" | env -u GH_TOKEN node ci/scope.mjs --workflow .github/workflows/asn-linux-build.yml)" || [ "$scoped" != run=false ]; then core=true; fi
-              if [ "$core" = true ]; then if [[ "$HEAD_REF" == pack/* ]] || ! rusted="$(printf '%s\n' "$files" | env -u GH_TOKEN node ci/scope.mjs --rust)" || [ "$rusted" != rust=false ]; then rust=true; fi; fi
-              if printf '%s\n' "$files" | grep -Ev '^app/src-tauri/gen/android/' | grep -Eq '^(app/src-tauri/|build/|ci/retry-external\.sh$|ci/rust-dead-code\.mjs$|app/test/golden/rust-dead-code-baseline-windows\.json$|\.github/workflows/asn-linux-build\.yml$)'; then win=true; fi
-              if printf '%s\n' "$files" | grep -Eq '^(app/src-tauri/gen/android/|app/src-tauri/(Cargo\.toml|Cargo\.lock|build\.rs|tauri[^/]*\.json)$|\.github/workflows/asn-linux-build\.yml$)'; then adr=true; fi
-              if ! sqled="$(printf '%s\n' "$files" | env -u GH_TOKEN node ci/scope.mjs --sql)" || [ "$sqled" != sql=false ]; then sql=true; fi
-              if printf '%s\n' "$files" | grep -Eq '^(app/ui/|app/test/(smoke/|fake-relay\.mjs$|helpers/tmp-dir\.mjs$|fixtures/pi-list-models-30home\.txt$)|app/src-tauri/(src/lib\.rs$|tests/fixtures/(agy|codex)-models/)|app/package\.json$|app/package-lock\.json$|build/|release/prep\.mjs$|shared/backend-config\.mjs$|\.github/workflows/asn-linux-build\.yml$)'; then smk=true; fi
-              if [ "$core" = false ]; then win=false; adr=false; smk=false; if ! printf '%s\n' "$files" | grep -Eq '^(docs/(通知種類|design/USAGE-VENDORS)\.md$|supabase/)'; then sql=false; fi; fi
+            shape='^core=(true|false) rust=(true|false) windows=(true|false) android=(true|false) smoke=(true|false) sql=(true|false)$'
+            if files="$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --jq '.[] | .filename, (.previous_filename // empty)')" && [ -n "$files" ] && scoped="$(printf '%s\n' "$files" | env -u GH_TOKEN node ci/scope.mjs --linux-build .github/workflows/asn-linux-build.yml)" && [[ "$scoped" =~ $shape ]]; then
+              core=${BASH_REMATCH[1]}; rust=${BASH_REMATCH[2]}; win=${BASH_REMATCH[3]}; adr=${BASH_REMATCH[4]}; smk=${BASH_REMATCH[5]}; sql=${BASH_REMATCH[6]}
             fi
           fi
           echo "windows=$win" >> "$GITHUB_OUTPUT"
@@ -192,7 +186,6 @@ jobs:
       - name: 無畫面跑單元測試
         shell: bash
         run: |
-          echo "headless 少驗 7 處斷言（轉交逾時／登入失效紀錄，只有視窗版會產生），見 PR 內文"
           mapfile -t skips < <(tr -d '\r' < ../../ci/headless-test-skip.txt | grep -v '^[[:space:]]*#' | sed '/^[[:space:]]*$/d')
           echo "略過 ${#skips[@]} 條（清單：ci/headless-test-skip.txt）"
           for t in "${skips[@]}"; do echo "  - $t"; done
@@ -820,13 +813,10 @@ jobs:
           node ../release/prep.mjs
           node ../build/build-hooks-exe.mjs
 
-      # 打包 AppImage 時 tauri 會從 GitHub 抓 AppRun 等工具：外部服務 5xx／逾時才重試，最多 3 次，其他失敗照常紅。
-      # 重試前清掉上一次留下的半套 AppImage 輸出與 tauri 的工具快取（下載到一半的檔會讓 linuxdeploy 壞掉）
       - name: 建置 deb 與 AppImage
         env:
-          # build.rs 看到它又帶了 test-hooks feature 就在編譯期失敗
           ASN_SHIPPING_BUILD: '1'
-        run: bash "$GITHUB_WORKSPACE/ci/retry-external.sh" "建置 deb 與 AppImage" --before 'rm -rf "$GITHUB_WORKSPACE/app/src-tauri/target/release/bundle/appimage" "$HOME/.cache/tauri"' -- npm run build
+        run: bash "$GITHUB_WORKSPACE/ci/retry-external.sh" "建置 deb 與 AppImage" --before 'rm -rf "$GITHUB_WORKSPACE/app/src-tauri/target/release/bundle/appimage" "$HOME/.cache/tauri"' -- npm run build -- --verbose
 
       - name: 檢查 AppImage 帶齊要用的檔
         run: bash "$GITHUB_WORKSPACE/ci/check-appimage.sh" src-tauri/target/release/bundle/appimage/ASN.AppDir

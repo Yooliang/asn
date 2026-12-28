@@ -4,8 +4,8 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
-const mig = read('../migrations/20261228100000_partner_op_interrupt.sql')
-const down = read('../rollback/20261228100000_partner_op_interrupt_down.sql')
+const mig = read('../migrations/20261228803000_partner_op_interrupt.sql')
+const down = read('../rollback/20261228803000_partner_op_interrupt_down.sql')
 const now = read('../migrations/20261208190000_node_online_rule.sql')
 const OLD = "'info', 'rename', 'model', 'close', 'handover', 'resume', 'restart', 'remove'"
 

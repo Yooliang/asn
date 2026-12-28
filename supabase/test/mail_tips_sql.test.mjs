@@ -97,6 +97,13 @@ test('#1917 動作：震動要有第二行那句才算；語音、通話各自�
   assert.deepEqual(await acts('你好', { voice: true }), ['voice'])
 })
 
+test('#1917 語音是寄出後才標上去的：標了就補進動作，數字不動', { skip }, async () => {
+  const db = await world()
+  const id = await mail(db), before = await tips(db, id)
+  await db.query('update relay.messages set voice = true where id = $1', [id])
+  assert.deepEqual(await tips(db, id), { ...before, acts: ['voice'] })
+})
+
 test('#1917 廠牌代號：Claude、pi、會自動寄回的、雲端、Muse', { skip }, async () => {
   const db = await world()
   const vendor = async id => (await one(db, 'relay.mail_tip_person($1)', [id])).vendor

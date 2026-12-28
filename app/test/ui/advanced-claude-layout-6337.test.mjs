@@ -49,7 +49,7 @@ test('#6337 Claude 頁：安裝區段與下方同一套版型、交接區段改�
     }
     const helps = m.findAll('button.asn-help')
     assert.ok(helps.length >= 5, `說明鈕數量 ${helps.length}`)
-    for (const [label, note] of [['換帳號後自動選繼續說明', OTHER_ACCOUNT_AUTO_NOTE], ['總額度用到說明', '用量到 80% 時'], ['夥伴卡住時跳提示說明', 'ASN 會定時看夥伴視窗的畫面'], ['權限框傳到其他設備說明', '夥伴停著等你選的時候'], ['遠端控制（Remote Control，/rc）說明', '只管這台之後新開或重開的 Claude 夥伴']]) {
+    for (const [label, note] of [['換帳號後自動選繼續說明', OTHER_ACCOUNT_AUTO_NOTE], ['總額度用到說明', '用量到 80% 時'], ['夥伴卡住時跳提示說明', 'ASN 會定時看夥伴視窗的畫面'], ['權限框傳到其他設備說明', '夥伴停著等你選的時候'], ['遠端控制（Remote Control，/rc）說明', '只管你的電腦之後新開或重開的 Claude 夥伴']]) {
       const help = helps.find(b => b.getAttribute('aria-label') === label)
       assert.ok(help, label)
       await m.trigger(help, 'click')

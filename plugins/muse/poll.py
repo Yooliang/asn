@@ -9,6 +9,7 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import asn
+import ledger_mail
 
 HELPER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "asn.py")
 
@@ -64,8 +65,10 @@ def seal_partial_line(path):
 
 def append_durable(path, record):
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+    with open(path, "rb") as f:
+        cut = f.seek(0, os.SEEK_END) > 0 and f.seek(-1, os.SEEK_END) >= 0 and f.read(1) != b"\n"
     with os.fdopen(fd, "a", encoding="utf-8") as f:
-        f.write(json.dumps(record, ensure_ascii=False) + "\n")
+        f.write(("\n" if cut else "") + json.dumps(record, ensure_ascii=False) + "\n")
         f.flush()
         os.fsync(f.fileno())
 
@@ -96,6 +99,51 @@ def subscription_detail(config):
         return None
 
 
+def ledger_used(state_dir):
+    return os.path.isdir(os.path.join(state_dir, "ledger", "rooms"))
+
+
+def pull_ledger(config, state_dir, listed, new):
+    if (listed or {}).get("dm_rooms") is not True \
+            and not ledger_used(state_dir):
+        return None
+    rooms_path = os.path.join(state_dir, "rooms.json")
+    cursors = read_cursors(rooms_path)
+    before = dict(cursors)
+    for room in (listed or {}).get("rooms") or []:
+        for mine in room.get("mine") or []:
+            if f"{room.get('id')}|{mine.get('member')}" not in cursors:
+                take_old_cursor(cursors, room, mine.get("member") or "")
+    done_ids = {m.get("id") for m in read_jsonl(
+        os.path.join(state_dir, "done.jsonl"))}
+    book = ledger_mail.open_book(state_dir, ledger_post(config), listed,
+                                 cursors, done_ids, unread_only=False)
+    if cursors != before:
+        write_json_durable(rooms_path, cursors)
+    if book:
+        book.moved = cursors != before
+        new.extend(book.new_mails())
+    return book
+
+
+def ledger_post(config):
+    def post(action, body):
+        try:
+            return asn.api(action, method="GET" if body is None else "POST",
+                           body=body, config=config)
+        except OSError as exc:
+            return 0, {"error": type(exc).__name__}
+    return post
+
+
+def read_cursors(path):
+    try:
+        with open(path, encoding="utf-8") as f:
+            return json.load(f)
+    except Exception:
+        return {}
+
+
 def mail_record(message):
     record = {
         "id": message.get("id"), "trust": message.get("trust"),
@@ -107,6 +155,15 @@ def mail_record(message):
     if message.get("attachments"):
         record["attachments"] = message["attachments"]
     return record
+
+
+def take_old_cursor(cursors, room, member):
+    lead = f"{room.get('id')}|{member.split('~', 1)[0]}~"
+    listed = {f"{room.get('id')}|{m.get('member')}" for m in room.get("mine", []) or []}
+    mine = [k for k in cursors if k.startswith(lead) and k not in listed] if "~" in member else []
+    if mine:
+        cursors[f"{room.get('id')}|{member}"] = max(cursors.pop(k) for k in mine)
+    return bool(mine)
 
 
 def main(argv=None):
@@ -125,6 +182,8 @@ def main(argv=None):
     rooms_path = os.path.join(state_dir, "rooms.json")
     acct_state_path = os.path.join(state_dir, "acct_report.json")
     if asn.recv_halted(state_dir):
+        if ledger_used(state_dir):
+            ledger_mail.LedgerMail(state_dir, ledger_post(config)).refused()
         print(json.dumps({"halted": True, "new": []}, ensure_ascii=False))
         return 5
     os.makedirs(state_dir, mode=0o700, exist_ok=True)
@@ -173,6 +232,13 @@ def main(argv=None):
                                        {"last_sent": now_ts, "result": acct_report.get("result")})
         except Exception as exc:
             acct_report = {"status": 0, "result": {"error": type(exc).__name__}}
+    new = []
+    early = book = None
+    if ledger_used(state_dir):
+        early = run_helper(args.config, "room_list")
+        if early.get("status") not in (403, 404):
+            book = pull_ledger(config, state_dir, early["result"]
+                               if early.get("status") == 200 else None, new)
     inbox = {"status": 200, "result": {"messages": []}} if args.rooms_only \
         else run_helper(args.config, "inbox")
     if inbox.get("status") != 200:
@@ -183,13 +249,14 @@ def main(argv=None):
                           "halted": halted, "new": []}, ensure_ascii=False))
         return 5
     messages = inbox.get("result", {}).get("messages", [])
-    new = []
     ack_ids = []
+    handled = ledger_mail.settled_ids(ledger_mail.ledger_at(state_dir)) \
+        if ledger_used(state_dir) else set()
     for message in messages:
         mid = message.get("id")
-        if not mid:
+        if not mid or (book and message.get("room") in book.rooms):
             continue
-        if mid not in seen:
+        if mid not in seen and mid not in handled:
             record = mail_record(message)
             append_durable(inbox_path, record)
             seen.add(mid)
@@ -197,20 +264,22 @@ def main(argv=None):
         ack_ids.append(mid)
     if ack_ids:
         run_helper(args.config, "ack", *ack_ids[:100])
-    try:
-        with open(rooms_path, encoding="utf-8") as f:
-            cursors = json.load(f)
-    except Exception:
-        cursors = {}
-    dirty = False
-    rooms_moved = False
-    rooms = run_helper(args.config, "room_list")
+    rooms = early or run_helper(args.config, "room_list")
     if rooms.get("status") == 401:
         asn.write_recv_halt(state_dir)
+    if rooms.get("status") == 200 and not early:
+        book = pull_ledger(config, state_dir, rooms.get("result", {}), new)
+    cursors = read_cursors(rooms_path)
+    dirty = False
+    rooms_moved = bool(book and book.moved)
     if rooms.get("status") == 200:
         for room in rooms.get("result", {}).get("rooms", []) or []:
+            if book and room.get("id") in book.rooms:
+                continue
             for mine in room.get("mine", []) or []:
                 key = f"{room.get('id')}|{mine.get('member')}"
+                if key not in cursors and take_old_cursor(cursors, room, mine.get("member") or ""):
+                    dirty = True
                 if key not in cursors:
                     cursors[key] = max(0, (room.get("last_seq") or 0) - 200)
                     dirty = True
@@ -229,7 +298,7 @@ def main(argv=None):
                     if not message.get("for_me"):
                         continue
                     rid = f"room:{room.get('id')}:{message.get('seq')}:{member}"
-                    if rid in seen:
+                    if rid in seen or rid in handled:
                         continue
                     record = {
                         "id": rid, "room": room.get("id"), "seq": message.get("seq"),
@@ -257,17 +326,21 @@ def main(argv=None):
                                 *(("--detail", detail) if detail else ()))
         except Exception as exc:
             roster = {"status": 0, "result": {"error": f"presence: {type(exc).__name__}"}}
+    error = None if rooms.get("status") == 200 else "room_list failed"
+    status = 200 if rooms.get("status") == 200 else (rooms.get("status") or 0)
+    if book and book.failed:
+        status, error = book.failed.status, "room_read failed"
     print(json.dumps({
-        "status": 200 if rooms.get("status") == 200 else (rooms.get("status") or 0),
-        "error": None if rooms.get("status") == 200 else "room_list failed",
+        "status": status,
+        "error": error,
         "whoami": asn.sanitize(who.get("result", {})),
         "roster": roster.get("result", {}),
         "acct_report": acct_report.get("result", {}) if acct_report else None,
         "inbox_count": len(messages),
         "rooms_moved": rooms_moved,
-        "new": new,
+        "new": [asn.clean_names(m) for m in new],
     }, ensure_ascii=False))
-    return 0 if rooms.get("status") == 200 else 5
+    return 0 if status == 200 else 5
 
 
 if __name__ == "__main__":

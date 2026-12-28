@@ -93,8 +93,9 @@ export const LABEL = '可合併';
 
 export const OVERVIEW = `query{${IN_REPO}{
   pullRequests(states:OPEN,first:60,orderBy:{field:CREATED_AT,direction:DESC}){nodes{
-    number title isDraft headRefOid headRefName mergeable
+    number title isDraft headRefOid headRefName mergeable baseRefName baseRef{associatedPullRequests(states:OPEN,first:1){nodes{number}}} milestone{title}
     comments(last:60){nodes{${SAID}}} commits(last:1){nodes{commit{${ROLLUP}}}}}}
+  oldest:pullRequests(states:OPEN,first:100,orderBy:{field:CREATED_AT,direction:ASC}){nodes{number milestone{title}}}
   labeled:pullRequests(states:OPEN,first:100,labels:["${LABEL}"],orderBy:{field:CREATED_AT,direction:ASC}){nodes{number}}
   labeledNew:pullRequests(states:OPEN,first:100,labels:["${LABEL}"],orderBy:{field:CREATED_AT,direction:DESC}){nodes{number}}
   riding:pullRequests(states:OPEN,first:5,labels:["${RIDE_LABEL}"],orderBy:{field:CREATED_AT,direction:ASC}){nodes{number}}
@@ -107,11 +108,15 @@ const FOR_PACK = `fragment ForPack on PullRequest{number title body state author
   labels(first:30){nodes{name}} closingIssuesReferences(first:20){nodes{number repository{nameWithOwner}}}
   timelineItems(last:50,itemTypes:[LABELED_EVENT]){nodes{... on LabeledEvent{createdAt actor${WHO} label{name}}}}
   files(first:100){totalCount nodes{path changeType}}
-  comments(last:60){totalCount nodes{${SAID}}} commits(last:1){nodes{commit{${ROLLUP} ${RUNS(40)}}}}}`;
+  comments(last:60){totalCount nodes{${SAID}} pageInfo{hasPreviousPage startCursor}} commits(last:1){nodes{commit{${ROLLUP} ${RUNS(40)}}}}}`;
 export const packQuery = (numbers) => `query{${IN_REPO}{
   ${numbers.map((n) => `p${n}:pullRequest(number:${n}){...ForPack}`).join('\n  ')}
   mainline:ref(qualifiedName:"refs/heads/${MAIN}"){target{... on Commit{history(first:40){nodes{oid messageHeadline ${RUNS(30)}}}}}}
 }} ${numbers.length ? FOR_PACK : ''}`;
+
+export const olderCommentsQuery = (list) => `query{${IN_REPO}{
+  ${list.map(({ number, before }) => `p${number}:pullRequest(number:${number}){comments(last:60,before:${JSON.stringify(before)}){totalCount nodes{${SAID}} pageInfo{hasPreviousPage startCursor}}}`).join('\n  ')}
+}}`;
 
 export const BODIES = `query($ids:[ID!]!){nodes(ids:$ids){... on IssueComment{id body}}}`;
 

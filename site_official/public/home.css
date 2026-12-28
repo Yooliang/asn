@@ -17,8 +17,6 @@ p{margin:0 0 14px;text-wrap:pretty}
 .btn.go:hover{background:#ffc44d}
 .btn.line{border-color:rgba(255,255,255,.75);color:#fff}
 .btn.line:hover{background:rgba(255,255,255,.12)}
-.btn.soon{border:2px dashed rgba(255,255,255,.45);color:#c9d6fb;cursor:default}
-.btn.soon small{font-size:12px;font-weight:700;background:rgba(255,255,255,.16);color:#fff;border-radius:99px;padding:1px 9px}
 .btn.dark{background:var(--ink);color:#fff}
 .btn.dark:hover{background:var(--cobalt)}
 
@@ -86,7 +84,6 @@ footer a:hover{text-decoration:underline}
   nav .btn{display:none}
   .intro{padding-top:26px}
   .actions .btn{flex:1 1 140px}
-  .actions .btn.soon{flex-basis:100%}
   .hero-bg{padding-bottom:180px}
   .stage{margin-top:-140px;padding-bottom:0}
   .stage .main,.stage .pocket{display:none}
@@ -107,8 +104,6 @@ nav a:not(.btn){color:var(--soft)}nav a:not(.btn):hover{color:var(--cobalt)}
 .intro p{color:var(--soft)}
 .btn.line{border-color:var(--cobalt);color:var(--cobalt);background:#fff}
 .btn.line:hover{background:#eaf0fd}
-.btn.soon{border-color:#aab8da;color:var(--soft)}
-.btn.soon small{background:#dde6fa;color:var(--cobalt)}
 .brand i{box-shadow:0 0 0 1px #d5def2}
 .night{background:#f3f6fd;color:var(--ink)}
 .night .text p{color:var(--soft)}

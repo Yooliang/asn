@@ -28,7 +28,7 @@ test('可點名的成員：不含自己、同名只留一個、真人在前；�
   const t = mentionTargets(MEMBERS)
   assert.deepEqual(t, [{ label: '擁有者', kind: 'human' }, { label: '財務（牧陽）', kind: 'ai' }, { label: '報表（擁有者）', kind: 'ai' }])
   assert.deepEqual(mentionTargets(null), [])
-  assert.deepEqual(mentionTargets([{ key: 'x:1', label: '' }, null, { label: 'a b@c', member_kind: 'ai' }]), [], '沒名字、名字含 @ 的不給點')
+  assert.deepEqual(mentionTargets([{ key: 'x:1', label: '' }, null, { label: 'a\nb', member_kind: 'ai' }]), [], '沒名字、名字有換行的不給點')
 })
 
 test('打 @ 的位置：行首或空白後才算；游標前有空白就結束；太長不算', () => {

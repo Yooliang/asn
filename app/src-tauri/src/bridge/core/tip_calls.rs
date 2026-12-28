@@ -2,27 +2,18 @@ use super::*;
 
 impl Core {
     pub(super) async fn api_with_tips(&mut self, action: &str) -> Result<Value, String> {
-        let asked = format!("{action}&tips=1");
-        let res = self.relay.api(&asked, None).await?;
-        let want = self.tip_texts.missing(&res, self.now);
-        if want.is_empty() {
-            return Ok(res);
-        }
-        let list = want.iter().map(u64::to_string).collect::<Vec<_>>().join(",");
-        let got = match self.relay.api(&format!("{asked}&tip_texts={list}"), None).await {
-            Ok(got) => got,
-            Err(e) => {
-                self.log.line(&format!("tip texts {list} not fetched: {e}"));
-                return Ok(res);
-            }
-        };
-        for why in self.tip_texts.keep(&got) {
-            self.log.line(&format!("tip texts: {why}"));
-        }
-        if got.get("tip_texts").is_none() {
-            self.log.line(&format!("tip texts {list} not given; mails with them go without tips"));
-        }
-        Ok(res)
+        self.ask_with_tips(action, None).await
+    }
+
+    pub(super) async fn post_with_tips(&mut self, action: &str, body: Value) -> Result<Value, String> {
+        self.ask_with_tips(action, Some(body)).await
+    }
+
+    async fn ask_with_tips(&mut self, action: &str, body: Option<Value>) -> Result<Value, String> {
+        let mut said = vec![];
+        let res = self.tip_texts.fetch(&self.relay, action, body, self.now, &mut |l: &str| said.push(l.to_string())).await;
+        said.iter().for_each(|l| self.log.line(l));
+        res
     }
 
     pub(super) async fn renew_held_tips(&mut self, ids: &[String]) {
