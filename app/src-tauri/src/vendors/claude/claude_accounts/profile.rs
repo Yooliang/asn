@@ -143,15 +143,14 @@ pub(crate) fn org_of_profile(v: &serde_json::Value) -> OrgInfo {
     OrgInfo { organization_type: get("organization_type"), subscription_status: get("subscription_status") }
 }
 
-/// 訂閱狀態
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Default, Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Sub {
     /// 正常
     Active,
     /// 失效（降成免費方案，或訂閱已取消）
     Lapsed,
-    /// 不明（兩個欄位都拿不到）：絕不能當成失效
+    #[default]
     Unknown,
 }
 
