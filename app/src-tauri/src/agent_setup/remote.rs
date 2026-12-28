@@ -129,7 +129,7 @@ mod tests {
         let lib_lf = lib.replace("\r\n", "\n");
         assert!(lib_lf.contains("\n#[cfg(feature = \"gui\")]\n#[cfg(desktop)]\nasync fn run_remote_setup("), "run_remote_setup 的屬性緊貼著它");
         let ev = lib_lf.split("fn claude_relogin_evidence() -> Option<&'static str> {").nth(1).expect("有證據函式").split("\n}\n").next().unwrap();
-        assert!(ev.contains("login_watch::failed_recently(") && ev.contains(".or_else(|| claude_screen_says_login()"), "入口出現的理由和放行的證據是同一個：對話紀錄，或夥伴的終端還在等登入（#7526）");
+        assert!(ev.contains("login_watch::failed_recently(") && ev.contains(".or_else(|| acct_remote::claude_screen_says_login()"), "入口出現的理由和放行的證據是同一個：對話紀錄，或夥伴的終端還在等登入（#7526）");
         assert!(!ev.contains("partner_notices"), "畫面只透過 claude_screen_says_login 看，登入好了的舊畫面不算");
         assert!(ev.len() < 1200, "只取到證據函式本身");
         for bad in ["ask.", "SetupAsk", "relay.", "payload", "requested_by"] {
