@@ -223,6 +223,7 @@ export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd 
   }
 
   const markCards = (id, cards = st.cards[id]) => { st.cards[id] = (cards ?? []).map(c => ({ ...c, error: st.decideErr[c.id] ?? '', busy: st.deciding[c.id] === true })) }
+  const anyUnread = () => rows().some(r => r.unread > 0)
   async function awaitingReads() {
     const since = now() - WAKE_WAIT_MS
     for (const [id, log] of Object.entries(st.logs)) if (raw(id) && hasPendingReads(log.filter(e => e?.t > since)) && await inView(id)) return true
@@ -360,5 +361,5 @@ export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd 
     return { more: added > 0 && oldest() > 1, added, ...(!added && r.full ? { full: true } : {}) }
   }
 
-  return { st, raw, missed, rows, rowOf, identityOf, refresh, read, whenReadAgain: again.when, awaitingReads, take, loadBack, loadOlder, loadCards, open, view, noteFail, post, postAttachment, decide, cardAskOf, cardViewOf, skipCard, cardSubmit }
+  return { st, raw, missed, rows, rowOf, identityOf, refresh, read, whenReadAgain: again.when, anyUnread, awaitingReads, take, loadBack, loadOlder, loadCards, open, view, noteFail, post, postAttachment, decide, cardAskOf, cardViewOf, skipCard, cardSubmit }
 }
