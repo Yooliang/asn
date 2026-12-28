@@ -178,6 +178,7 @@
   "view_start.not_found": "找不到那台電腦，可能已經移除或停用了",
   "view_start.not_yours": "那台電腦還沒經過你的帳號確認，網頁看不了它的畫面。請先更新那台的 ASN，再試一次",
   "view_start.rate_limited": "這一小時開太多次了，請晚一點再試",
+  "view_start.target_old": "那台電腦還沒更新到能讓網頁看畫面的版本，請先在那台打開最新版的 ASN，再試一次",
   "view_start.too_many": "同時最多看 3 個畫面，請先結束一個",
   "view_start.unsupported": "這個瀏覽器太舊，看不了別台的畫面，請更新瀏覽器再試一次",
   "voice.minute_full": "錄滿一分鐘，先停下來。要繼續請再按一次麥克風。",

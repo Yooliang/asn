@@ -180,6 +180,7 @@ export const CATALOG = {
   "view_start.not_found": { "zh-Hant": "找不到那台電腦，可能已經移除或停用了", "en": "That computer could not be found. It may have been removed or turned off." },
   "view_start.not_yours": { "zh-Hant": "那台電腦還沒經過你的帳號確認，網頁看不了它的畫面。請先更新那台的 ASN，再試一次", "en": "That computer hasn't been confirmed by your account yet, so it can't be viewed from the web. Update ASN on that computer and try again." },
   "view_start.rate_limited": { "zh-Hant": "這一小時開太多次了，請晚一點再試", "en": "Too many tries this hour. Please try again later." },
+  "view_start.target_old": { "zh-Hant": "那台電腦還沒更新到能讓網頁看畫面的版本，請先在那台打開最新版的 ASN，再試一次", "en": "That computer isn't on a version that can be viewed from the web yet. Open the latest ASN on it, then try again." },
   "view_start.too_many": { "zh-Hant": "同時最多看 3 個畫面，請先結束一個", "en": "You can view up to 3 screens at once. End one first." },
   "view_start.unsupported": { "zh-Hant": "這個瀏覽器太舊，看不了別台的畫面，請更新瀏覽器再試一次", "en": "This browser is too old to view other computers' screens. Update your browser and try again." },
   "voice.minute_full": { "zh-Hant": "錄滿一分鐘，先停下來。要繼續請再按一次麥克風。", "en": "That's one minute, so recording stopped. Press the microphone again to continue." },
