@@ -73,7 +73,7 @@ test('#7164 網頁版授權頁：按「切換」就換過去，結果寫在那�
       assert.equal(button('home@example.com').textContent.trim(), DEVICE_ROW_TEXT.switch)
       await m.trigger(button('home@example.com'), 'click')
       await waitFor(() => /已切換/.test(row('home@example.com').textContent), { what: '寫已切換' })
-      assert.deepEqual(server.sent, [{ node: 'W', vendor: 'claude', email: 'home@example.com' }])
+      assert.deepEqual(server.sent.map(({ client_id, ...rest }) => rest), [{ node: 'W', vendor: 'claude', email: 'home@example.com' }])
       assert.match(row('home@example.com').textContent, /使用中/)
       assert.equal(button('work@example.com').textContent.trim(), DEVICE_ROW_TEXT.switch)
     } finally { m.unmount() }

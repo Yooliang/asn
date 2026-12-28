@@ -89,6 +89,7 @@ test('#8513 更新檔重跑兩次、退回再套都能用；兩支函式只給 s
   const w = await setup()
   const perms = async () => (await w.db.query(`select pg_get_function_identity_arguments(p.oid) args, p.prosecdef sec, p.proconfig cfg, has_function_privilege('anon', p.oid, 'execute') anon, has_function_privilege('authenticated', p.oid, 'execute') auth, has_function_privilege('service_role', p.oid, 'execute') svc
     from pg_proc p where p.proname in ('asn_relay_acct_switch', 'asn_relay_acct_switch_pending') order by p.proname, p.pronargs`)).rows
+  await w.db.exec(read('../rollback/20261228173000_acct_switch_press_id_down.sql'))
   await w.db.exec(mig)
   const now = await perms()
   assert.deepEqual(now.map(r => r.args), ['p_actor text, p_node text, p_vendor text, p_email text, p_signed_user uuid', 'p_node text', 'p_node text, p_again boolean'])

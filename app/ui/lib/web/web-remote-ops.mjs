@@ -153,11 +153,11 @@ export function acctEmail(raw) {
 
 export const acctListBody = ({ node }) => ({ node: acctNode(node) })
 
-export function acctSwitchBody({ node, email }) {
+export function acctSwitchBody({ node, email, clientId: again }) {
   const n = acctNode(node)
   const e = acctEmail(email)
   if (e === null) throw bad(t('accounts.email_bad'))
-  return { node: n, vendor: 'claude', email: e }
+  return { node: n, vendor: 'claude', email: e, ...clientId({ client_id: again }) }
 }
 
 export function acctStatusBody({ ids }) {

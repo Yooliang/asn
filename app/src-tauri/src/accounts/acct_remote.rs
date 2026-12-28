@@ -60,6 +60,9 @@ mod reporting;
 mod outbox;
 #[path = "acct_remote/actions.rs"]
 mod actions;
+#[path = "acct_remote/machine.rs"]
+mod machine;
+pub use self::machine::{report_machine, Homes};
 #[path = "acct_remote/incoming.rs"]
 mod incoming;
 #[allow(unused_imports)]

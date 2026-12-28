@@ -196,7 +196,7 @@ pub async fn remote_list(relay: &Relay, node: &str, token: Result<String, crate:
     relay.signed_required("acct_list", Some(json!({ "node": node })), Some(&token), "請先登入").await
 }
 
-pub async fn remote_request(relay: &Relay, node: &str, email: &str, vendor: &str, token: Result<String, crate::auth_notice::SigningFail>) -> Result<Value, String> {
+pub async fn remote_request(relay: &Relay, node: &str, email: &str, vendor: &str, client_id: Option<&str>, token: Result<String, crate::auth_notice::SigningFail>) -> Result<Value, String> {
     let token = require_token(token)?;
     if !valid_node(node) {
         return Err("設備代號不對".into());
@@ -205,7 +205,8 @@ pub async fn remote_request(relay: &Relay, node: &str, email: &str, vendor: &str
         return Err("目前只支援切換 Claude、Grok 帳號".into());
     }
     let email = claude_accounts::normalize_email(email).ok_or("email 格式不對")?;
-    relay.signed_required("acct_switch", Some(json!({ "node": node, "vendor": vendor, "email": email })), Some(&token), "請先登入").await
+    let body = crate::relay::with_press_id(json!({ "node": node, "vendor": vendor, "email": email }), client_id);
+    relay.signed_required("acct_switch", Some(body), Some(&token), "請先登入").await
 }
 
 pub async fn remote_status(relay: &Relay, ids: Vec<String>) -> Result<Value, String> {

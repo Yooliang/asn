@@ -226,8 +226,7 @@ mod updater;
 #[path = "accounts/login_watch.rs"] #[cfg(feature = "gui")]
 #[cfg(desktop)]
 mod login_watch;
-#[path = "quota/usage.rs"] #[cfg(feature = "gui")]
-#[cfg(desktop)]
+#[path = "quota/usage.rs"] #[cfg(desktop)]
 mod usage;
 #[path = "media/voicecfg.rs"] #[cfg(desktop)]
 mod voicecfg;
