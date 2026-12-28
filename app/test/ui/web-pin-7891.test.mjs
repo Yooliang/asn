@@ -6,7 +6,7 @@ import { createCredentialStore, CREDENTIAL_KEY } from '../../ui/lib/account/brow
 import { createWebSession } from '../../ui/lib/web/web-session.mjs'
 import { createBackend, SUSPENDED_TEXT } from '../../ui/lib/web/web-backend.mjs'
 import { createWebHost } from '../../ui/lib/web/web-host.mjs'
-import { pinAnswer, pinDigits, pinField, pinState, waitText } from '../../ui/lib/web/web-pin.mjs'
+import { PIN_TEXT, pinAnswer, pinDigits, pinField, pinState, waitText } from '../../ui/lib/web/web-pin.mjs'
 
 const HOUR = 3_600_000
 const box = () => { const m = new Map(); return { getItem: k => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)), removeItem: k => m.delete(k) } }
