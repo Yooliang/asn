@@ -20,6 +20,7 @@ import { createRowKeeper } from '../../ui/lib/roster/keep-rows.mjs'
 import { usePaneUsage, USAGE_TICK_MS } from '../../ui/lib/chat/chatpane/pane-usage.mjs'
 import { fid, PID } from '../fake-relay.mjs'
 import { mountComponent } from '../helpers/render.mjs'
+import { jsSource } from '../helpers/js-module.mjs'
 import { waitFor } from '../helpers/wait-for.mjs'
 
 const SOON = '剛剛更新失敗，請稍候一分鐘再試'
@@ -34,13 +35,13 @@ function updateRig(status) {
     if (cmd === 'site_releases') return RELEASES
     throw new Error(`command ${cmd} not found`)
   }
-  const mine = { value: {} }, errs = {}
+  const mine = { value: {} }, errs = {}, logged = []
   const old = host
   setHost(makeHost({ core: { invoke } }))
-  const flow = createRemoteUpdateFlow({ mine, errs, errorText: plainMessage, isHidden: () => false, api: updateApi, setTimer: () => 1, clearTimer: () => {}, log: () => {} })
+  const flow = createRemoteUpdateFlow({ mine, errs, errorText: plainMessage, isHidden: () => false, api: updateApi, setTimer: () => 1, clearTimer: () => {}, log: (...a) => logged.push(a.join(' ')) })
   const releases = { entries: RELEASES }
   const button = () => remoteUpdateButton({ mine: mine.value, node: 'Q', version: '0.4.1', releases, platform: 'windows', localErr: errs.Q })
-  return { be, flow, errs, button, done: () => setHost(old) }
+  return { be, flow, errs, logged, button, done: () => setHost(old) }
 }
 const failed = detail => ({ state: 'failed', detail, at: 't1' })
 
@@ -55,6 +56,7 @@ test('#8532 更新失敗一分鐘內按重試：名單的鈕說這次的原因�
   assert.equal(r.button().busy, false)
   for (let i = 0; i < 3; i++) await r.flow.refresh()
   assert.equal(r.button().title, SOON, '後台還是同一筆失敗，這次的原因留著')
+  assert.equal(r.logged.length, 1, '同一筆失敗不重複記')
 })
 
 test('#8532 按下去那台離線：鈕上的字也變了，不用停在上面才知道沒送出去', async t => {
@@ -104,6 +106,8 @@ test('#8532 畫面上的狀態是舊的：按下去才第一次讀到後台那�
   r.be.status = failed('又一次')
   await r.flow.refresh()
   assert.equal(r.button().title, '又一次')
+  await r.flow.request('Q')
+  assert.equal(r.button().title, SOON, '再按一次，又說這次的')
 })
 
 test('#8532 設備詳情：更新失敗按重試，問號裡寫的是這次的原因', async t => {
@@ -234,11 +238,23 @@ test('#8532 開著通知時登出、取消沒成功：不留記號，下一個�
   assert.deepEqual([b.count('register'), b.count('unregister')], [1, 0])
 })
 
+test('#8532 沒關成功就登出：登出之後不再補；開關是開著的就算留著記號也不取消', async () => {
+  const p = phone({ net: { up: false } })
+  p.push.start(); p.push.setOn(false); await settle()
+  await p.push.release()
+  await p.online(); await p.back(); await p.renew()
+  assert.equal(p.count('unregister'), 0)
+  const on = phone({ prefs: { value: { push: true, pushLeft: 'P1' } } })
+  on.push.start(); await on.online(); await on.renew()
+  assert.equal(on.count('unregister'), 0)
+})
+
 test('#8532 關掉之後正在補取消，同時又打開：打開之後不刪權杖', async () => {
   const p = phone({ net: { up: false } })
   p.push.start(); p.push.setOn(false); await settle()
   let release
   p.net.slow = new Promise(r => { release = r })
+  assert.match(p.push.view().denied, /還沒關成功/)
   await p.online(); await p.online()
   const dels = p.count('delete')
   p.push.setOn(true)
@@ -246,6 +262,9 @@ test('#8532 關掉之後正在補取消，同時又打開：打開之後不刪�
   assert.equal(p.count('delete'), dels)
   assert.equal(p.count('unregister'), 1, '正在補的那次沒回來前不重疊')
   assert.equal(p.prefs.value.push, true)
+  p.net.slow = new Promise(() => {})
+  p.push.setOn(false); await settle()
+  assert.equal(p.push.view().denied, '', '這一次還沒有結果，不拿上一次的來講')
 })
 
 test('#8532 沒關成功時設定頁寫出來，補成功就不寫', async () => {
@@ -277,12 +296,13 @@ async function usageRig(t, { ageS = 5, local = null } = {}) {
   t.mock.method(globalThis, 'clearInterval', () => {})
   let friend = null, view = null
   const pull = async (age = ageS) => { relay.members[0].agents[0].usage.age_s = age; await core.refreshRoster(); friend.value = keep(core.snapshot().friends)[0] }
-  const m = mountComponent({ setup() { friend = globalThis.Vue.ref(null); view = usePaneUsage({ props: { get friend() { return friend.value }, selfNode: local ? 'M1' : 'P', get usageApi() { return local ? { usageGet: async () => local() } : null } }, isRoom: { value: false }, isNotice: { value: false }, tell() {} }); return {} }, template: '<i></i>' })
+  const m = mountComponent({ setup() { friend = globalThis.Vue.ref(null); view = usePaneUsage({ props: { get friend() { return friend.value }, selfNode: local ? 'M1' : 'P', get usageApi() { return local ? { usageGet: async () => local(), usageRecalc: async () => ({ total: 100, here: 100, before: 0, age_s: 1 }) } : null } }, isRoom: { value: false }, isNotice: { value: false }, tell() {} }); return {} }, template: '<i></i>' })
   t.after(() => m.unmount())
   await pull()
   return {
     pull, m, friend,
     pass: async ms => { shift += ms; for (const [f, every] of ticks) if (every === USAGE_TICK_MS) f(); await settle(); await m.nextTick() },
+    recalc: () => view.usageRecalc(),
     meta: () => view.usageV.value.tokens.meta, stale: () => view.usageV.value.stale?.age ?? '',
   }
 }
@@ -320,4 +340,20 @@ test('#8532 自己這台的夥伴：照本機讀到的那一刻算，名單很�
   await settle()
   await u.pass(3 * HOUR)
   assert.equal(u.meta(), '工作機・剛剛更新')
+})
+
+test('#8532 自己這台一直讀不出新的（卡住沒回）：照上次讀到、上次校準的那一刻往上加', async t => {
+  let n = 0
+  const u = await usageRig(t, { local: () => (n++ === 0 ? { total: 100, here: 100, before: 0, age_s: 3 } : new Promise(() => {})) })
+  await settle()
+  await u.pass(10 * 60_000)
+  assert.equal(u.meta(), '工作機・10 分鐘前更新')
+  await u.recalc(); await u.pass(0)
+  assert.equal(u.meta(), '工作機・剛剛更新')
+  await u.pass(20 * 60_000)
+  assert.equal(u.meta(), '工作機・20 分鐘前更新')
+})
+
+test('#8532 清單頁把這支手機的節點交給推播，換帳號才分得出來', () => {
+  assert.match(jsSource('ui/pages/list/list.js'), /createPhonePush\(\{ node: info\.node, /)
 })
