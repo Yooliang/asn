@@ -27,8 +27,8 @@ impl Core {
     pub(super) fn tell_user(&self, line: &str) {
         self.log.line(line);
         #[cfg(feature = "gui")]
-        {
-            let _ = crate::ui_log::append(&self.cfg.work_dir, &[format!("{} info {line}", crate::quota_core::iso_secs(crate::heartbeat::now_ms() as i64))]);
+        if let Err(e) = crate::ui_log::append(&self.cfg.work_dir, &[format!("{} info {line}", crate::quota_core::iso_secs(crate::heartbeat::now_ms() as i64))]) {
+            self.log.line(&format!("ui.log write failed: {e}"));
         }
     }
 

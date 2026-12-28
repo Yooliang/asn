@@ -1,8 +1,5 @@
-// 看大圖縮放（#1498）：手機雙指捏合、雙擊放大；電腦滾輪縮放、拖曳平移。關掉看圖就回到原本大小。
-// 純計算（zoomAt、clampPan、wheelScale、tapZoom）在 node 測試；createZoom 把它們接到 Pointer Events（觸控與滑鼠同一條路）。
-// 座標都以「圖片沒縮放時的中心」為原點：畫面上的點 = 中心 + 平移 + 倍率 × 圖上的點。
-
 import { clamp } from '../core/clamp.mjs'
+import { sinceMs } from '../core/paced-query.mjs'
 
 export const ZOOM_MIN = 1
 export const ZOOM_MAX = 8
@@ -108,7 +105,7 @@ export function createZoom(state, now = () => Date.now(), onTall = () => {}) {
     apply(img, zoomAt(cur(), wheelScale(state.s, e.deltaY, e.deltaMode), px, py))
   }
   function onDblClick(e) {
-    if (e.pointerType === 'touch' || now() - touchAt < 1000) return   // 觸控的雙擊由 pointerup 自己判斷，補送的 dblclick 不算
+    if (e.pointerType === 'touch' || sinceMs(touchAt, now()) < 1000) return
     touched = true
     const img = e.currentTarget
     const [px, py] = rel(img, e.clientX, e.clientY)

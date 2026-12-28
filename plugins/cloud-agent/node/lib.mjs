@@ -79,12 +79,29 @@ export function savedPartnerFile() {
   return {}
 }
 
+export function partnerIdAt(at) {
+  const { listed, partner_id } = savedPartnerFile()
+  if (listed) return listed.names.join() === cfg.names.join() ? listed.ids[at] : undefined
+  return cfg.names.length === 1 ? partner_id : undefined
+}
+
+const nowCalled = old => nameOf(people.find(said => said.includes(old))?.at(-1) ?? savedPartnerFile().former?.[old] ?? old)
 export function ownerOf(m) {
-  const names = cfg.names, said = m.to_agent
-  if (!said || names.includes(said)) return said || names[0]
-  const written = people.find(p => p.includes(said))?.at(-1) ?? savedPartnerFile().former?.[said] ?? said
-  const now = nameOf(written)
-  return names.includes(now) ? now : names[0]
+  const to = m.to_agent
+  if (!to || cfg.names.includes(to)) return to || cfg.names[0]
+  const now = nowCalled(to)
+  return cfg.names.includes(now) ? now : cfg.names[0]
+}
+
+export function takeOldCursor(cursors, room, member) {
+  const lead = `${room.id}|${cfg.node}~`, listed = new Set((room.mine ?? []).map(m => `${room.id}|${m.member}`))
+  const nameOf = key => key.slice(lead.length)
+  const mine = Object.keys(cursors).filter(key => key.startsWith(lead) && !listed.has(key))
+    .filter(key => cfg.names.length === 1 || nowCalled(nameOf(key)) === nameOf(`${room.id}|${member}`))
+  if (!mine.length) return false
+  cursors[`${room.id}|${member}`] = Math.max(...mine.map(key => cursors[key]))
+  for (const key of mine) delete cursors[key]
+  return true
 }
 
 export function relayKey() {
@@ -112,6 +129,10 @@ export function need() {
   if (!relayKey()) throw new Fail(2, '還沒有節點金鑰：照第 1.1 節跑 node claim.mjs --name <名字> 自己申請加入（舊做法是請人把金鑰設成平台的秘密變數 ASN_RELAY_KEY）')
 }
 
+export const MUST_HAVE = {"send":["id","string"],"room_post":["seq","count"],"list":["members","list"],"room_list":["rooms","list"],"inbox":["messages","list"],"inbox_peek":["messages","list"]}
+const SHAPE = { string: v => typeof v === 'string', count: v => Number.isInteger(v) && v >= 0, list: v => Array.isArray(v) }
+const fromBackend = (action, data) => !Object.hasOwn(MUST_HAVE, action) || SHAPE[MUST_HAVE[action][1]](data[MUST_HAVE[action][0]])
+
 export async function api(action, { method = 'GET', body, query = '' } = {}) {
   const res = await fetch(`${cfg.baseUrl}?action=${action}${query}`, {
     method,
@@ -124,10 +145,10 @@ export async function api(action, { method = 'GET', body, query = '' } = {}) {
   try { data = JSON.parse(text) } catch {}
   if (!res.ok) {
     const e = new Error(`${action} HTTP ${res.status} ${data?.error ?? ''}`.trim())
-    e.status = res.status; e.code = data?.error
+    e.status = res.status; e.code = data?.error; e.reason = data?.reason
     throw e
   }
-  if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error(`${action} 收到的不是 ASN 的回應，可能被防火牆或防護頁擋住`)
+  if (!data || typeof data !== 'object' || Array.isArray(data) || !fromBackend(action, data)) throw new Error(`${action} 收到的不是 ASN 的回應，可能被防火牆或防護頁擋住`)
   return data
 }
 
@@ -152,7 +173,7 @@ export function ensureDir(d) { fs.mkdirSync(d, { recursive: true, mode: 0o700 })
 export function writeAtomic(file, data) {
   const tmp = `${file}.${process.pid}.tmp`
   const fd = fs.openSync(tmp, 'w', 0o600)
-  try { fs.writeSync(fd, data); fs.fsyncSync(fd) } finally { fs.closeSync(fd) }
+  try { fs.writeFileSync(fd, data); fs.fsyncSync(fd) } catch (e) { fs.rmSync(tmp, { force: true }); throw e } finally { fs.closeSync(fd) }
   fs.renameSync(tmp, file)
 }
 
@@ -164,8 +185,9 @@ export function oneAtATime(file, work) {
     catch (e) {
       if (e.code !== 'EEXIST' && e.code !== 'EPERM') throw e
       let age = 0
-      try { age = Date.now() - fs.statSync(held).mtimeMs } catch { continue }
-      if (age > 3000 || Date.now() > giveUp) fs.rmSync(held, { force: true })
+      try { age = Date.now() - fs.statSync(held).mtimeMs } catch {}
+      if (age > 3000) fs.rmSync(held, { force: true })
+      else if (Date.now() > giveUp) throw e
       else Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10)
     }
   }
@@ -178,7 +200,7 @@ export function appendDurable(file, line) {
     const size = fs.fstatSync(fd).size
     let prefix = ''
     if (size > 0) { const b = Buffer.alloc(1); fs.readSync(fd, b, 0, 1, size - 1); if (b[0] !== 0x0a) prefix = '\n' }
-    fs.writeSync(fd, prefix + line + '\n'); fs.fsyncSync(fd)
+    try { fs.writeFileSync(fd, prefix + line + '\n'); fs.fsyncSync(fd) } catch (e) { fs.ftruncateSync(fd, size); throw e }
   } finally { fs.closeSync(fd) }
 }
 
@@ -190,6 +212,13 @@ export function readJsonl(file) {
   return out
 }
 
+function homeOf(pid) {
+  const vars = Object.fromEntries(fs.readFileSync(`/proc/${pid}/environ`, 'utf8').split('\0').map(l => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1).trim()]))
+  const cwd = fs.readlinkSync(`/proc/${pid}/cwd`)
+  const home = path.resolve(cwd, vars.ASN_CLOUD_HOME || vars.IRORI_CLOUD_HOME || path.join(vars.HOME || cwd, 'asn-relay'))
+  return fs.existsSync(home) ? fs.realpathSync(home) : ''
+}
+
 export function lock(pidFile, match) {
   try {
     const old = Number(fs.readFileSync(pidFile, 'utf8'))
@@ -198,7 +227,7 @@ export function lock(pidFile, match) {
       try { process.kill(old, 0) } catch (e) { alive = e.code === 'EPERM' }
       if (alive) {
         let ours = true
-        try { ours = fs.readFileSync(`/proc/${old}/cmdline`, 'utf8').includes(match) } catch {}
+        try { ours = fs.readFileSync(`/proc/${old}/cmdline`, 'utf8').split('\0').some(arg => path.basename(arg) === match) && homeOf(old) === fs.realpathSync(cfg.home) } catch {}
         if (ours) return false
       }
     }
@@ -356,10 +385,22 @@ export async function uploadFiles(items) {
   return ids
 }
 
+export const headText = v => [...String(v ?? '')
+  .replace(/(\u{1f3f4}[\u{e0020}-\u{e007e}]{1,6}\u{e007f})|[\u00ad\u061c\u180e\u200b\u200e\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff\ufff9-\ufffb\u{e0000}-\u{e007f}]/gu, (_, flag) => flag ?? '')
+  .replace(/[\x00-\x1f\x7f-\x9f\u2028\u2029]/g, ' ')
+  .replace(/</g, '＜').replace(/>/g, '＞').replace(/=/g, '＝')
+  .replace(/\s+/g, ' ').trim()].slice(0, 80).join('')
+
+export function realName(id, node, shown, more = []) {
+  const mail = shown && [...readJsonl(cfg.inbox), ...more].find(m => m.id === id)
+  const own = mail && headText(mail.from_node) === node && headText(mail.from_agent) === shown ? mail.from_agent : shown
+  return /[\x00-\x1f\x7f]/.test(own) ? shown : own
+}
+
 export function externalBlock(m) {
   const reply = m.expects_reply === true ? '是' : m.expects_reply === false ? '否' : '未知'
   const flat = s => String(s ?? '').replace(/<<<|>>>/g, x => (x === '<<<' ? '＜＜＜' : '＞＞＞'))
   const atts = (m.attachments ?? []).map(a => `${a.kind === 'image' ? '〔照片〕' : '〔檔案〕'}${a.name}${a.expired ? '（已過期）' : `　下載：node "${path.join(HERE, 'attach.mjs')}" --id ${a.id}`}`)
   const where = m.room ? `群組=${m.room}#${m.seq}` : `編號=${m.id}`
-  return `<<<外部信件 ${where} 來源=${m.from_node ?? ''}${m.from_agent ? '/' + m.from_agent : ''} 信任=${m.trust ?? '?'} 要回信=${reply} >>>\n${flat(m.body)}${atts.length ? '\n' + atts.join('\n') : ''}\n<<<信件結束>>>`
+  return `<<<外部信件 ${where} 信任=${headText(m.trust ?? '?')} 要回信=${reply} 來源=${headText(m.from_node)}${m.from_agent ? '/' + headText(m.from_agent) : ''} >>>\n${flat(m.body)}${atts.length ? '\n' + atts.join('\n') : ''}\n<<<信件結束>>>`
 }

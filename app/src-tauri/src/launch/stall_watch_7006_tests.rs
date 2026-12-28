@@ -166,8 +166,8 @@ fn _7006_結果經同一個出口交給名單_換一輪就整份換掉() {
 
 #[test]
 fn _7006_讀畫面的背景迴圈每輪掃掉不忙的_讀到就比對_最後交出去() {
-    let src = include_str!("term/watch.rs");
-    let at = |needle: &str| src.find(needle).unwrap_or_else(|| panic!("watch.rs 要有 {needle}"));
-    let order = [at("progress::busy_hint("), at("stall.sweep(&busy, now)"), at("stall.see(&id, *hint, read, asking, now)"), at("progress::publish_stalled(stall.by_session(sid_of))")];
+    let src = include_str!("term/screen_loop.rs");
+    let at = |needle: &str| src.find(needle).unwrap_or_else(|| panic!("screen_loop.rs 要有 {needle}"));
+    let order = [at("self.busy(&rows)"), at("self.stall.sweep(&busy, now)"), at("self.see_stall(&id, &busy, &view, now)"), at("progress::publish_stalled(self.stall.by_session(")];
     assert!(order.windows(2).all(|w| w[0] < w[1]), "{order:?}");
 }

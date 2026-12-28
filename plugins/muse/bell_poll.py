@@ -57,6 +57,7 @@ def run_poll(config_path, fast=False, rooms_only=False):
     new = []
     for mail in data.get("new", []) or []:
         new.append({
+            "id": mail.get("id"),
             "from_agent": mail.get("from_agent"),
             "room": mail.get("room"),
             "to_agent": mail.get("to_agent"),
@@ -313,7 +314,7 @@ def wakes_mail(message):
     if inner is None:
         return False
     kind = inner.get("kind")
-    if kind in ("perm_req", "term_req", "fp_show", "roster"):
+    if kind in ("sync", "perm_req", "term_req", "fp_show", "roster"):
         return False
     if kind == "report" and isinstance(inner.get("node"), str):
         return False

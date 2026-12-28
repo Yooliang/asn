@@ -3,10 +3,10 @@ import { createAskOrigin } from './ask-origin.mjs'
 
 export function createAskView({ friend, friends, session, canOpen, viaRemote = () => false, ops = null, scroll, originOpts = {} }) {
   const { computed, watch, nextTick, shallowRef } = globalThis.Vue
-  const { pq, pqQuietId, pqWaiting, permView, permHold, permOn } = session
+  const { pq, quiet, pqWaiting, permView, permHold, permOn } = session
   const seenRed = shallowRef(new Set())
   watch(
-    () => (friends() ?? []).map(f => ({ id: f.id, tone: waitTone(f, pqWaiting.value, pqQuietId.value), asked: !!askFor(pqWaiting.value, f) })),
+    () => (friends() ?? []).map(f => ({ id: f.id, tone: waitTone(f, pqWaiting.value, quiet.has(f.id)), asked: !!askFor(pqWaiting.value, f) })),
     rows => { seenRed.value = new Set(rows.filter(r => r.tone && (r.asked ? r.tone === 'danger' : seenRed.value.has(r.id))).map(r => r.id)) },
     { immediate: true },
   )
@@ -16,7 +16,7 @@ export function createAskView({ friend, friends, session, canOpen, viaRemote = (
     if (seenRed.value.has(id) !== red) seenRed.value = new Set(red ? [...seenRed.value, id] : [...seenRed.value].filter(x => x !== id))
   }
   const askHere = computed(() => (pq.cur && pq.friendId && pq.friendId === friend()?.id ? pq : null))
-  const quietNow = () => !!pqQuietId.value && pqQuietId.value === friend()?.id
+  const quietNow = () => quiet.has(friend()?.id)
   const origin = createAskOrigin({
     ...originOpts, ops, friend,
     needed: () => viaRemote() && boxView({ friend: friend(), ask: askHere.value, canOpen: canOpen(), quiet: quietNow() })?.mode === 'open',
@@ -27,6 +27,6 @@ export function createAskView({ friend, friends, session, canOpen, viaRemote = (
   })
   const askBody = computed(() => (askHere.value ? { ask: pq, view: permView.value, holding: permHold.state.key, acts: permOn } : null))
   watch(() => (askBox.value ? `${friend()?.id}\n${askHere.value?.cur.id ?? ''}` : ''), key => { if (key) nextTick(scroll) })
-  const handOf = f => redden(f?.id, waitTone(f, pqWaiting.value, pqQuietId.value))
+  const handOf = f => redden(f?.id, waitTone(f, pqWaiting.value, quiet.has(f?.id)))
   return { askBox, askBody, handOf, mark }
 }

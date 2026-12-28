@@ -5,7 +5,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { GUIDES, GUIDE_KEYS } from '../../ui/lib/settings/guides.mjs'
-import { GUIDE_FIT, phoneGuide, phoneGuideList } from '../../ui/lib/mobile/mobile-guides.mjs'
+import { guideListFor, phoneGuide, phoneGuideList } from '../../ui/lib/mobile/mobile-guides.mjs'
 import { guidePage } from '../../ui/lib/mobile/mobile-fourth.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')
@@ -15,15 +15,16 @@ test('篇目：跟電腦版同一份（順序、標題、副標），每一篇�
   const list = phoneGuideList()
   assert.deepEqual(list.map(g => g.key), GUIDE_KEYS)
   assert.deepEqual(list.map(g => g.title), GUIDES.map(g => g.title))
-  assert.deepEqual(Object.keys(GUIDE_FIT).sort(), [...GUIDE_KEYS].sort(), '新增篇目時要決定它在手機上適不適用')
   for (const g of list) assert.ok(['desktop', 'part', 'phone'].includes(g.fit), g.key)
 })
 
-test('電腦才能做的篇目註明「電腦版功能」並說明原因；手機也能用的不亂標', () => {
+test('只能在電腦做的篇目註明「要用電腦」；手機照著就能做的、只差幾步的不標，差在哪寫在說明', () => {
   const by = Object.fromEntries(phoneGuideList().map(g => [g.key, g]))
-  assert.equal(by.bridge.badge, '電腦版功能'); assert.ok(by.bridge.note.length > 10)
-  assert.equal(by.cloud.badge, '部分是電腦版功能'); assert.ok(by.cloud.note.length > 10)   // #756：手機可以邀請雲端代理
-  assert.match(by.start.badge, /電腦版/); assert.equal(by.groups.fit, 'phone'); assert.equal(by.faq.badge, '')
+  for (const k of ['bridge', 'window']) { assert.equal(by[k].badge, '要用電腦'); assert.ok(by[k].note.length > 10) }
+  assert.deepEqual([by.start.badge, by.start.note.length > 10], ['', true])
+  assert.deepEqual([by.chat.badge, by.chat.note], ['', ''])
+  const web = Object.fromEntries(guideListFor('web').map(g => [g.key, g.badge]))
+  assert.deepEqual([web.ask, web.term, web.bridge, web.chat, web.start], ['要用手機或電腦', '要用手機或電腦', '要用電腦', '', ''])
 })
 
 test('單篇：內容就是電腦版那一份（同一個物件），不存在的鍵回 null', () => {

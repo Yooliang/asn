@@ -8,7 +8,7 @@ import { settingNeeds } from '../lib/settings/setting-needs.mjs'
 import { UI_SCALES, UI_SCALE_LABEL, normalizeUiScale } from '../lib/settings/ui-scale.mjs'
 import { useStack } from './layout.mjs'
 import { AsnToggle } from './setting-parts.mjs'
-import { AsnActions, AsnButton, AsnHelp, AsnNote, AsnSegmented } from '../lib/core/ui-kit.mjs'
+import { AsnActions, AsnButton, AsnHelp, AsnNote, AsnSegmented, AsnStatus } from '../lib/core/ui-kit.mjs'
 import { AsnListRow } from './device-list.mjs'
 
 export const LOOK_LAYOUTS = Object.freeze(['split', 'stack'])
@@ -151,7 +151,7 @@ export const AsnLookPreview = {
 
 export const AsnLookPanel = {
   name: 'AsnLookPanel',
-  components: { AsnSkinPicker, AsnToggle, AsnActions, AsnButton, AsnSegmented, AsnHelp, AsnNote, AsnLookPreview, AsnListRow },
+  components: { AsnSkinPicker, AsnToggle, AsnActions, AsnButton, AsnSegmented, AsnHelp, AsnNote, AsnStatus, AsnLookPreview, AsnListRow },
   props: {
     items: { type: Array, default: () => [] },
     skin: { type: String, default: '' },
@@ -199,6 +199,7 @@ export const AsnLookPanel = {
     <div v-for="o in sec.items" :key="o.key" class="asn-look-opt is-split" :class="{ 'is-tab-dim': o.key === 'tabDim' }" :style="'--look-chars:' + o.label.length"><span class="asn-look-opt-lab">{{ o.label }}</span>
       <asn-help :text="helpOf(o.key)" :label="o.label + '說明'"></asn-help>
       <asn-segmented :options="optionsOf(o.key)" :value="valueOf(o.key)" :label="o.label" @pick="v => $emit('pick', { key: o.key, value: v })"></asn-segmented>
+      <asn-status v-if="values.prefFail?.at === o.key" kind="fail" :text="values.prefFail.text"></asn-status>
     </div>
     <div v-if="sec.preview" class="asn-look-prev"><span class="asn-look-opt-lab">預覽</span>
       <asn-look-preview :kind="sec.preview" :values="values"></asn-look-preview>

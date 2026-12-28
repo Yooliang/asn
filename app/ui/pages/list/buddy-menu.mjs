@@ -27,13 +27,14 @@ import { arrangeMenu } from '../../lib/partner/partner-menu.mjs'
 import { pinMenuItem } from '../../lib/chat/chat-pins.mjs'
 import { computed, nextTick, reactive, ref, watch } from './boot.mjs'
 import { bridge, chatPins, info, togglePinChat } from './startup-prefs.mjs'
-import { asnMap, core, friends } from './core-roster.mjs'
+import { asnMap, chatGone, core, friends } from './core-roster.mjs'
 import { isRoomChat } from '../../lib/mobile/mobile-rooms.mjs'
 import { openProjectPick } from './project-menu.mjs'
 import {
   launchPending, launchTrack, launchersLoop, loadLaunchPrefs, loadPiSetup, refreshCliTools,
   showLaunchNotice, showLaunchOkToast
 } from './launch-state.mjs'
+import { sinceMs } from '../../lib/core/paced-query.mjs'
 import {
   closeLaunchPicker, launchPicker, launchPickerEl, launchPickerFrom, launchPickerPos, openPartnerDlg, partnerDlg
 } from './partner-dialog.mjs'
@@ -71,7 +72,7 @@ async function placeBuddyMenu() {
 const opsCtx = reactive(initialOpsCtx())
 let opsCtxAt = 0
 export async function refreshOpsCtx() {
-  if (Date.now() - opsCtxAt < 15000) return
+  if (sinceMs(opsCtxAt, Date.now()) < 15000) return
   opsCtxAt = Date.now()
   const ctx = await loadOpsContext({ authStatus: () => authApi.status(), launchers: ids => launchApi.launchers(ids) })
   Object.assign(opsCtx, ctx)
@@ -174,19 +175,19 @@ export async function submitModelDlg() {
 }
 export const copyModelManual = () => copyManualCommand(modelDlg)
 export const buddyMenuTitle = computed(() => plain(buddyMenuFriend.value?.nick ?? ''))
-export const buddyPin = computed(() => (buddyMenuFriend.value ? pinMenuItem(chatPins.value, buddyMenuFriend.value.id) : { label: '釘選', ok: true, why: '' }))
+export const buddyPin = computed(() => (buddyMenuFriend.value ? pinMenuItem(chatPins.value, buddyMenuFriend.value.id, chatGone()) : { label: '釘選', ok: true, why: '' }))
 export function onBuddyMenuPick(act) {
   const c = buddyMenuFriend.value
   closeBuddyMenu()
   if (c) act(c)
 }
-export function buddyMenuTogglePin() { if (buddyPin.value.ok) onBuddyMenuPick(c => togglePinChat(c.id)) }
+export function buddyMenuTogglePin() { if (buddyPin.value.ok) onBuddyMenuPick(c => togglePinChat(c.id, chatGone())) }
 export function buddyMenuProject() { onBuddyMenuPick(c => openProjectPick(c.id, buddyMenuPos)) }
 export const roomMenu = ref(null)
 export const roomMenuPos = reactive({ x: 0, y: 0 })
 export const roomMenuEl = ref(null)
 export const roomMenuItems = computed(() => groupMenuItems({ room: true, guest: roomMenu.value?.guest === true }))
-export const roomPin = computed(() => (roomMenu.value ? pinMenuItem(chatPins.value, roomMenu.value.chatId) : { label: '釘選', ok: true, why: '' }))
+export const roomPin = computed(() => (roomMenu.value ? pinMenuItem(chatPins.value, roomMenu.value.chatId, chatGone()) : { label: '釘選', ok: true, why: '' }))
 export function closeRoomMenu() { roomMenu.value = null }
 export async function openRoomMenu(room, e) {
   closeBuddyMenu(); closeLaunchPicker()
@@ -197,7 +198,7 @@ export async function openRoomMenu(room, e) {
   const r = roomMenuEl.value?.getBoundingClientRect()
   if (r) Object.assign(roomMenuPos, placeMenu(origin, { w: r.width, h: r.height }, winSize()))
 }
-export function roomMenuTogglePin() { if (!roomPin.value.ok) return; const m = roomMenu.value; closeRoomMenu(); if (m) togglePinChat(m.chatId) }
+export function roomMenuTogglePin() { if (!roomPin.value.ok) return; const m = roomMenu.value; closeRoomMenu(); if (m) togglePinChat(m.chatId, chatGone()) }
 export function roomMenuProject() { const m = roomMenu.value; closeRoomMenu(); if (m) openProjectPick(m.chatId, roomMenuPos) }
 export function onPartnerOpDone() {}
 export async function openBuddyMenu(c, e) {
@@ -253,6 +254,7 @@ async function pollLaunchResults() {
   launchPending.value = still
 }
 watch(friends, () => settlePending(launchPending, friends.value))
+watch(friends, () => opRunner.resume(friends.value), { immediate: true })
 void refreshCliTools()
 void launchersLoop()
 void loadLaunchPrefs()

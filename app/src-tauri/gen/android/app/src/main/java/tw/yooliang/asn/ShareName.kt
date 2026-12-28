@@ -8,7 +8,7 @@ object ShareName {
 
   fun safe(fileName: String): String {
     val last = fileName.substringAfterLast('/').substringAfterLast('\\')
-    val clean = last.filterNot { it.isISOControl() }.takeLast(MAX_CHARS).trim()
+    val clean = last.filterNot { it.isISOControl() }.takeLast(MAX_CHARS).dropWhile { it.isLowSurrogate() }.trim()
     return if (clean.isEmpty() || clean.all { it == '.' }) FALLBACK else clean
   }
 

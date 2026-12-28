@@ -10,11 +10,17 @@ export type TermViewDeps = {
 };
 
 const PUB_RE = /^[A-Za-z0-9_-]{43}$/;
-const D_SIG_RE = /^[A-Za-z0-9_-]{86,700}$/;   // 看的那台用設備金鑰（Ed25519，86 字）；上限和資料庫函式一致，不另外收緊
+const D_SIG_RE = /^[A-Za-z0-9_-]{86,700}$/;
 const T_SIG_RE = /^[A-Za-z0-9_-]{86}$/;
 const NODE_RE = /^[A-Za-z0-9_-]{1,64}$/;
 const WINDOW_MAX = 64;
-const STOP_REASONS = ["target_ended", "rejected", "viewer_gone", "failed", "mobile_off", "held_prompt", "busy", "input_off", "clock_off"];
+export const STOP_REASONS = ["target_ended", "rejected", "viewer_gone", "failed", "mobile_off", "held_prompt", "busy", "input_off", "clock_off"];
+export const WEB_ENDED = "web_ended";
+export const VIEW_KNOCK: LinkRef = { cmd: "view_req" };
+
+export async function knockViewTargets(ring: TermViewDeps["ring"], topics: readonly string[]): Promise<void> {
+  for (const t of new Set(topics.filter((x) => typeof x === "string" && x.length > 0))) await ring(t, {}, VIEW_KNOCK);
+}
 const REPORT_STATES = ["watching", "paused", "ended"];
 const SCOPES = ["view", "input"];
 
@@ -64,7 +70,7 @@ export async function handleTermViewAction(deps: TermViewDeps, me: { id: string 
     const extra = partner ? { p_scope: scope, p_partner_id: partner } : scope === "view" ? {} : { p_scope: scope };
     const r = await call(deps, "asn_relay_term_view_start", { p_actor: me.id, p_signed_user: signedUser, p_id: id, p_to_node: to_node, p_window_name: window_name, p_d_eph_pub: d_eph_pub, p_d_sig: d_sig, p_expires_at: expires_at, ...extra });
     if (isReply(r)) return r.body.error === "bad_request" && outOfTime(expires_at) ? fail("clock_off") : r;
-    if (typeof r.data.bell_topic === "string") await deps.ring(r.data.bell_topic, {}, { cmd: "view_req" });
+    if (typeof r.data.bell_topic === "string") await knockViewTargets(deps.ring, [r.data.bell_topic]);
     const to_signed = await deviceKeyTrusted(deps.rpc, me.id, to_node, r.data.to_pub);
     return { status: 200, body: { id: r.data.id, topic: r.data.topic, to_pub: r.data.to_pub, to_signed } };
   }

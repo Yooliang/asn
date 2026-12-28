@@ -32,7 +32,7 @@
   1. 不是 Windows（Windows 永遠要視窗驗證；在 Windows 上建資料夾加環境變數也繞不過）；
   2. 執行 `asn-cli` 的環境有 `ASN_CLI_UNATTENDED=1`（也認 true／yes／on）。注意是 **cli 這一側**的環境（cron 的 crontab、腳本的 export、代理的環境），不是 systemd 單元的環境；
   3. `<ASN_HOME>/inbox` 資料夾存在（跑過 `asn-bridge run --inbox` 才有，代表這台確實是收件匣節點）。
-  - 放行範圍：`asn-cli send`（`--to`、`--room` 兩種，群組發言就是 `send --room`）、`asn-cli status`（回報自己現在在做什麼，#8301）與 `asn-cli room`（查群組、`confirm-request`／`confirm-status` 請主持人確認與查放行、`card-use`／`card-request` 扣卡與請執行卡）；`status` 與扣卡用的夥伴編號從收件匣的 `partner-directory.json` 讀。`recv` 不開放（免得和橋搶信，收信用 `asn-cli inbox` 讀本機檔案）。
+  - 放行範圍：`asn-cli send`（`--to`、`--room` 兩種，群組發言就是 `send --room`）、`asn-cli status`（回報自己現在在做什麼，#8301）與 `asn-cli room`（查群組、`confirm-request`／`confirm-status` 請主人確認與查放行、`card-use`／`card-request` 扣卡與請執行卡）；`status` 與扣卡用的夥伴編號從收件匣的 `partner-directory.json` 讀。`recv` 不開放（免得和橋搶信，收信用 `asn-cli inbox` 讀本機檔案）。
   - 寄件視窗名：只取 `ASN_INBOX_NAME`，沒設就是節點代號；命令列沒有任何參數能改（`--from-agent` 照舊是不認得的參數）。若行程鏈上找得到 Claude 視窗，仍以該視窗為準，不會被收件匣名蓋掉。
   - 其餘規則不變：信頭由後端依金鑰與 `from_agent` 帶出、信任一律 member；寄給成員仍要 `--reply`／`--no-reply`；寄信不限次數（#3539 拿掉每小時上限）；不能寄給自己這個視窗名。
   - 範例：`ASN_CLI_UNATTENDED=1 asn-cli send --room <群組id> --body "大家好，我是 <節點代號>"`。測試在 `cli/tests/unattended_tests.rs`。
@@ -164,7 +164,7 @@
 - `windows-sys`、`windows`（Media_Control 等）：已是 `cfg(windows)` 目標相依，Linux 不編。
 - `nowin.rs`：`.no_window()` 在非 Windows 本來就空操作，無需處理。
 - `partner_ops`（遠端 Claude 帳號／夥伴操作）：需要視窗與本機 Claude，無視窗版不啟用。
-- Claude 帳號回報（#2856）：`build.rs` 在無視窗建置也會補上 `desktop` 條件，所以 `claude_accounts`、`claude_login`、`acct_remote` 其實有編進無視窗版，只是電腦版啟動回報迴圈的 `lib/setup.rs` 是 `gui` 專屬，無視窗版從來沒起過那個迴圈，後台沒有這台的帳號名冊，桌面版看這台夥伴的額度列就寫「帳號不明」。現在 `accounts/headless_acct.rs` 的 `run` 在 `run`、`run_inbox` 兩種模式都起迴圈（啟動後 5 秒、每 5 分鐘）：讀 `.claude.json` 的使用中 email（`CLAUDE_CONFIG_DIR` 優先，同電腦版；不開權杖檔、不上報任何權杖或帳號編號），連同帳號庫裡的帳號送 `acct_report`，並自己讀這台的 Claude 額度、隨帳號回報（#3454）；同一個函式也取別台送來的切換指令（遠端管理關著就不取）；沒登入或讀不到就送空名單，額度列維持「帳號不明」，讀不到的原因（固定字串）寫進 `bridge.log`，送出失敗走電腦版同一個 `ReportLog`。注意：帳號是用跑 `asn-bridge` 的那個使用者的家目錄找，Claude 若登入在別的使用者底下，要用 `ASN_CLAUDE_HOME` 指過去。
+- Claude 帳號回報（#2856）：`build.rs` 在無視窗建置也會補上 `desktop` 條件，所以 `claude_accounts`、`claude_login`、`acct_remote` 其實有編進無視窗版，只是電腦版啟動回報迴圈的 `lib/setup.rs` 是 `gui` 專屬，無視窗版從來沒起過那個迴圈，後台沒有這台的帳號名冊，桌面版看這台夥伴的額度列就寫「帳號不明」。現在 `accounts/headless_acct.rs` 的 `run` 在 `run`、`run_inbox` 兩種模式都起迴圈（啟動後 5 秒、每 5 分鐘）：讀 `.claude.json` 的使用中 email（`CLAUDE_CONFIG_DIR` 優先，同電腦版；不開權杖檔、不上報任何權杖或帳號編號），連同帳號庫裡的帳號送 `acct_report`，並自己讀這台的 Claude 額度、隨帳號回報（#3454）；Grok、Gemini 等其他廠牌的額度也照電腦版定時讀，回報內容兩版走同一支 `acct_remote::report_live`（#8607）；Claude 登入失效也跟電腦版同一份判定（`accounts/login_watch.rs`，每 5 分鐘看一次對話記錄），失效時通知這台的主人、帳號那列標「登入失效」，記錄寫進 `bridge.log`；Grok 帳號每分鐘自動存進帳號庫、開機檢查 Claude 的壓縮窗（沒設定就補寫），也跟電腦版同一份；同一個函式也取別台送來的切換指令（遠端管理關著就不取）；沒登入或讀不到就送空名單，額度列維持「帳號不明」，讀不到的原因（固定字串）寫進 `bridge.log`，送出失敗走電腦版同一個 `ReportLog`。注意：帳號是用跑 `asn-bridge` 的那個使用者的家目錄找，Claude 若登入在別的使用者底下，要用 `ASN_CLAUDE_HOME` 指過去。
 - `Config.sessions_dir`（各 Claude 設定資料夾的 `sessions`，預設 `~/.claude/sessions`）：Aegis／雲端沒有 Claude 視窗，名單為空，不是錯誤。
 
 ## 5. 架構
@@ -296,8 +296,8 @@
 1. 先讓 Aegis 上有執行檔：照 2-B 跑一次部署腳本。缺金鑰時它會停在檢查那一步，資料夾 `/home/cwen0708/.asn-rs`（權限 700）已建好，成品留在 `/tmp/asn-bridge.new`；在 Aegis 上 `chmod 755 /tmp/asn-bridge.new`。
 2. Aegis 上以服務使用者執行：
    `sudo -u cwen0708 /tmp/asn-bridge.new login --home /home/cwen0708/.asn-rs`
-   它會印出網址與短碼，然後等待核准（15 分鐘內有效）。
-3. 擁有者打開網址（或在 ASN 電腦版「設定 → 帳號 → 雲端代理」按「輸入短碼核准主機」），確認短碼一致，名字填「Aegis（試跑）」，節點代號指定 `aegis-rs`（網頁在「進階：指定節點代號」）。代號被拒（已有人用、開頭不符）時換一個，之後部署腳本加 `--node <代號>`、對照腳本加 `--b <代號>`，單元與下文的 `aegis-rs` 一併換掉。
+   它會印出短碼，然後等待核准（10 分鐘內有效）。
+3. 擁有者在已登入 ASN 的手機或電腦打開「設定 → 設備」，按「＋雲端設備」，再按「下一步」輸入短碼，確認短碼一致，名字填「Aegis（試跑）」，節點代號指定 `aegis-rs`。代號被拒（已有人用、開頭不符）時換一個，之後部署腳本加 `--node <代號>`、對照腳本加 `--b <代號>`，單元與下文的 `aegis-rs` 一併換掉。
 4. 確認：金鑰寫進 `/home/cwen0708/.asn-rs/aegis-rs.key`（寫完讀回比對，不顯示）；`sudo ls -l /home/cwen0708/.asn-rs` 應見它是 `-rw-------`。
 5. 另一個專用寄件節點（建議代號 `asn-tester`，不能有別的收信者，否則會搶信）在「跑對照腳本的那台電腦」用同樣方式建立：`cargo run --manifest-path app/src-tauri/Cargo.toml --no-default-features --bin asn-bridge -- login`，核准時指定代號 `asn-tester`；金鑰存在該電腦的 `~/.asn/asn-tester.key`。
 6. 選配：節點預設沒有 `can_roster`，Rust 版回報名單會得到 403（只記一次 log，不影響收信）；要讓聯絡人看見「Aegis（試跑）」需帳號擁有者在後台開啟，屬寫後台動作，另行決定。
@@ -431,13 +431,13 @@ GitHub Actions 停擺時，可在 Windows／macOS／Linux 本機直接編出 Lin
 - 裝置授權：`device_code_start`（無需金鑰，每網路位址每小時 100 次）→ `device_code_approve`（登入憑證＋短碼＋顯示名＋可選代號；代號規則同 register；每帳號輸錯 5 次鎖 15 分鐘）→ `device_code_poll`（核准後第一次輪詢才由 Edge Function 當場產生金鑰、資料庫只存雜湊；那次回應沒送到時，同一個裝置碼在交出後一分鐘內、裝置碼本身還沒到期、金鑰還沒用過、節點仍在使用中時再問，會拿到同一個節點和一把新金鑰，舊的那把作廢（#8013，雲端代理的加入碼不適用）；其餘與到期都是 410；帳號停用時核准與領取都回 `tenant_inactive`（403），不發金鑰，主機顯示「這個帳號目前停用中」，帳號恢復後同一個裝置碼照常領取，#8283）。節點 `created_via='device-code'`，核准到領取之間金鑰雜湊是不可用的 `pending:` 值；核准後沒領取就到期的節點在下次 start／poll 時作廢。
 - 領取回應若在網路上遺失，主機一分鐘內且裝置碼還沒到期時再問就拿得到新金鑰（見上一行）；超過一分鐘、裝置碼已到期、金鑰已用過或節點已不在使用中就拿不到了（資料庫沒有明文）：請擁有者撤銷該節點後重新 login。
 
-用戶端：`asn-bridge login [--url] [--home]` 印短碼、輪詢、把金鑰寫到 `<ASN_HOME>/<代號>.key`（600、讀回比對、不印金鑰），沒有 `node` 檔時順便寫入。電腦版設定頁「雲端代理」區塊多一個「輸入短碼核准主機」入口（Tauri 指令 `cloud_agent_approve`）。手機端暫無入口（沿用同一指令集，安卓版未開放這個區塊）。
+用戶端：`asn-bridge login [--url] [--home]` 印短碼、輪詢、把金鑰寫到 `<ASN_HOME>/<代號>.key`（600、讀回比對、不印金鑰），沒有 `node` 檔時順便寫入。輸入短碼的地方在電腦與手機的「設定 → 設備 → ＋雲端設備」（Tauri 指令 `cloud_agent_approve`）。只能在已登入的 ASN 核准，主機不印任何網址（#4161）。
 
 部署順序：兩個 migration（先 roster_kind 再 device_code）→ relay Edge Function → 發新版 ASN 與 asn-bridge。舊用戶端不受影響。
 
 ### 網頁核准頁（2026-10-24，尚未部署）
 
-`asn-bridge login` 現在先印網址（`https://myasn.app/link/?code=ABCD-2345`），再印原本的「電腦版輸入短碼」備案與短碼；用手機或電腦開網址、登入、按一次「核准」即可。
+官網核准頁要退役（#4161）：主機已不再印網址，只印短碼，請人在已登入 ASN 的手機或電腦輸入。下面幾條是頁面下線前的現況。
 
 - 頁面：`site_official/public/link/`（index.html、link.css、config.mjs 公開設定、logic.mjs 純邏輯、link.mjs 畫面）。無外部相依；`site_official/firebase.json` 對 `/link` 單獨設 CSP（只開自己的腳本與後台一個來源）、不快取、不送來源網址。
 - 登入：瀏覽器端 Supabase OAuth PKCE（Google／GitHub），與桌面版同一套，回呼為核准頁所在網域的 `/link/?state=…`（myasn.app／www.myasn.app／asnmessenger.web.app 並存）。登入憑證只放頁面記憶體，往返期間 sessionStorage 只暫存驗證碼、state、短碼、名字，回來即清。
@@ -484,7 +484,7 @@ GitHub Actions 停擺時，可在 Windows／macOS／Linux 本機直接編出 Lin
 ## 無視窗版接上手機選項框（#2863）
 
 視窗版「夥伴停在選單時，手機對話裡出選項按鈕」的整條路，無視窗版和它共用同一份程式，只是接點在無視窗的地方：
-- 讀畫面：`asn-bridge run` 的畫面監看（launch/term/account_watch.rs 的 HeadlessWatch）每輪讀每扇夥伴視窗，認出的選單種類經 `notices::record_notice`／`publish_notices` 寫進提示表，和視窗版迴圈是同一組函式。
+- 讀畫面：`asn-bridge run` 的畫面監看（launch/term/screen_loop.rs 的 `ScreenLoop`，跟視窗版同一份，#8607）每輪讀每扇夥伴視窗，認出的選單種類寫進提示表；停在登入逾時、停在選單超過 5 分鐘，跟視窗版一樣通知本人手機。只差兩處：這一版沒有畫面可看，所以還沒進到對話的視窗也一直讀，換帳號畫面沒替本人按時多通知一次。
 - 傳到手機：`perm_remote::run_poller`（視窗版與無視窗版同一個迴圈）每 3 秒把現在的框建成請求（perm_req_create，用節點金鑰，不需要本人簽章），手機按了就領回（perm_req_take）、核對雜湊後才送鍵；後台敲門鈴時由橋的門鈴處理（bell::wake_perm）叫醒領取。能力 `ask_serve` 在無視窗版也登記，手機靠它知道這台能回答。
 - 重開：送到手機、還沒有結果的那幾筆存在資料夾的 `asked-boxes.json`（只有編號與雜湊，沒有框裡的字）。重開後框還在就接著領手機的回答，不重問；框不在了就收掉手機那筆。視窗版也一樣（`view/perm_kept.rs`）。
 - 開關：遠端管理開著，而且 `remote perm` 沒關。只有這個框的文字與選項離開這台電腦（夥伴畫面不離開電腦的唯一例外），內容經後台、只給本人。
@@ -502,7 +502,7 @@ GitHub Actions 停擺時，可在 Windows／macOS／Linux 本機直接編出 Lin
 
 條件，缺一就回白話原因、什麼都不動：
 
-- 遠端管理開著（`asn-bridge remote on`）。
+- 遠端管理開著（全帳號的「允許我的其他設備替你的電腦開新夥伴」，到手機或電腦版 ASN 的「設定 → 安全性」打開；#5998）。
 - 由系統層的 systemd 服務啟動。使用者層服務、手動在終端執行、容器裡直接跑都不支援。
 - 安裝位置與服務設定搬好了（下面的腳本），服務是 `KillMode=process`（重啟不結束夥伴）、失敗會重啟。
 
@@ -520,13 +520,13 @@ GitHub Actions 停擺時，可在 Windows／macOS／Linux 本機直接編出 Lin
 
 無視窗版沒有設定頁，遠端管理（同一個帳號的其他設備看這台的終端畫面、替這台開關視窗）的開關用子命令看與改：
 
-- `asn-bridge remote status`：白話列出三項（遠端管理、手機可看、選項框傳到手機），每項「開／關」與怎麼改。遠端管理關著時，手機可看與選項框傳到手機兩項都顯示「無作用（先 asn-bridge remote on）」。連得過去就能打字，沒有獨立的遠端打字開關（#3888）。
-- `asn-bridge remote on|off`：開或關遠端管理（總開關）。`on` 會先講清楚風險；`off` 會講清楚已經在看的連線不是當場斷掉，最多約 15 秒內結束（正在打字的，下一次按鍵就結束），新的連線馬上不收。不用重新啟動。
+- `asn-bridge remote status`：白話列出三項（遠端管理、手機可看、選項框傳到手機），每項「開／關」與怎麼改。這三項 #5998 起改成全帳號，到手機或電腦版 ASN 的「設定 → 安全性」改，這台約一分鐘內跟上。連得過去就能打字，沒有獨立的遠端打字開關（#3888）。
+- `asn-bridge remote on|off`：#5998 起遠端管理（總開關）改成全帳號，這台不能單獨改，指令只回「到手機或電腦版 ASN 的「設定 → 安全性」改」。帳號關掉後，已經在看的連線不是當場斷掉，最多約 15 秒內結束（正在打字的，下一次按鍵就結束），新的連線馬上不收。不用重新啟動。
 - `asn-bridge remote mobile on|off`：手機可看（預設允許），只管看終端畫面。只有遠端管理開著才有作用。`remote mobile off` 不會關選項框傳到手機，選項框要另外 `remote perm off`（和視窗版相同，兩個開關各管各的）。
 - `asn-bridge remote perm on|off`：夥伴停在權限框、信任資料夾、選項框這類選單時，把框的文字與選項傳到手機，手機直接按選項，電腦（這台）核對雜湊後替那位夥伴送出那個數字鍵（預設開，和視窗版同一個行為）。要遠端管理開著、這一項也開著才傳；`remote status` 第三行印目前開或關與怎麼改，不用重新啟動就生效，已發出去的請求在關掉後幾秒內撤回。
 - `asn-bridge remote pair`：讓手機第一次替這台授權 Claude 登入。請在 SSH 或本機終端執行，不要在夥伴視窗裡執行（偵測到夥伴視窗會拒絕並說明原因）；要用跑 `asn-bridge` 的那個帳號執行，遠端管理要先開。會把這台的設備公鑰上傳、印出指紋與 16 個字元的配對碼（分四組，10 分鐘有效、只能用一次、輸入錯誤累計 5 次作廢）。手機核對指紋、輸入配對碼後，這台才記住那支手機可以授權；之後同一支手機不用再取碼。換了手機金鑰或這台的金鑰，就重新執行一次。那台被標為已擋下時，請到設定 → 設備，開那台的「詳情」按「重新認這台」，再重新配對。
 - `asn-bridge remote fingerprint`：只印這台的指紋（唯讀，沒有金鑰時不會建立）。
-- `asn-bridge remote bind`（#4075）：把這台的設備金鑰登記為你本人的設備，登記後你的電腦和手機連這台不用再核對指紋。請在 SSH 或本機終端執行，不要在夥伴視窗裡執行；要用跑 `asn-bridge` 的那個帳號執行。會向後台要一組 8 碼短碼（10 分鐘有效、只能用一次），印出要打開的網頁（網址不帶短碼）與短碼，請在已登入的 ASN 手機或電腦瀏覽器打開那個網頁、輸入短碼再按「核准」；這台每 5 秒查一次，後台回報已登記就結束。短碼過期就印白話說明，重新執行即可。新加入的主機（`asn-bridge login`）核准時會嘗試一併登記，要後台支援才會成功；login 只存好設備金鑰、不確認結果，啟動後用 `asn-bridge remote status` 看是否已登記，沒有就執行這個命令。
+- `asn-bridge remote bind`（#4075）：把這台的設備金鑰登記為你本人的設備，登記後你的電腦和手機連這台不用再核對指紋。請在 SSH 或本機終端執行，不要在夥伴視窗裡執行；要用跑 `asn-bridge` 的那個帳號執行。會向後台要一組 8 碼短碼（10 分鐘有效、只能用一次），印出短碼，請在已登入 ASN 的手機或電腦打開「設定 → 設備」，按「＋雲端設備」，再按「下一步」輸入短碼；這台每 5 秒查一次，後台回報已登記就結束。短碼過期就印白話說明，重新執行即可。新加入的主機（`asn-bridge login`）核准時會嘗試一併登記，要後台支援才會成功；login 只存好設備金鑰、不確認結果，啟動後用 `asn-bridge remote status` 看是否已登記，沒有就執行這個命令。
 - `asn-bridge remote status` 多一行設備金鑰：已登記為你本人／還沒登記／還沒被你的帳號核准（這台重灌或刪過設備金鑰檔，換了新金鑰，後台不收；這時橋每隔一段時間再試一次，間隔從 10 分鐘起每次加倍、最長 1 小時，請執行 `asn-bridge remote bind` 補核准）。啟動時的結果也寫在 `bridge.log`，狀態存在工作資料夾的 `device-key.state`。
 - `asn-bridge remote status` 最後列出這台已配對的手機（設備名、指紋、配對時間）；只被看過畫面、沒配對過的不列。
 - `asn-bridge remote forget-phone <手機>`（#3477）：忘記一支已配對的手機，`<手機>` 可以是 status 列出的設備名、指紋（前 4 碼以上，空白與大小寫不拘）或節點代號；符合的不只一支或找不到就不動任何一支。忘記之後那支手機要授權這台得重新配對（`asn-bridge remote pair`），其他已配對的手機不受影響。手機不用了或遺失時，先從帳號的設備清單移除那支手機，再到這台執行 forget-phone。
@@ -551,7 +551,7 @@ GitHub Actions 停擺時，可在 Windows／macOS／Linux 本機直接編出 Lin
 - `asn-bridge run`（含 `--engine-only`）在橋啟動前建立終端服務（`launch/term/headless.rs`）；`--inbox` 沒有橋核心、不會開窗，不建；`--respond` 給沒有互動視窗的主機用，也不建（所以不會下載）。
 - 開夥伴視窗（含喚醒、重開、換班）一律開在終端服務（`launch/local/headless_open.rs`）。開不成回白話錯誤、原文寫 bridge.log；不找圖形終端，也不在沒有終端的情況下直接啟動程式。
 - 沒有「共用終端服務」開關：一律開啟。`ASN_TERM_WEZTERM=0`／`ASN_TERM_MUX=0` 照舊能關（關了就不開窗）。
-- 缺 WezTerm 時，只有遠端管理開著，才在 `run` 啟動時背景下載（沿用 `wezterm_fetch`，失敗一天內不重下）；下載好不用重啟。啟動後才 `remote on` 的，要重新啟動 `run` 才會下載。
+- 缺 WezTerm 時，只有遠端管理開著，才在 `run` 啟動時背景下載（沿用 `wezterm_fetch`，失敗一天內不重下）；下載好不用重啟。啟動後才在電腦打開遠端管理的，等這台跟上（約一分鐘）再重新啟動 `run` 才會下載。
 - 3b 沒做：終端服務掛掉自動接回、開機接回（看畫面後來接上，見下面）。
 
 ## 無視窗版接上遠端開窗（#2863 3c）
@@ -559,7 +559,7 @@ GitHub Actions 停擺時，可在 Windows／macOS／Linux 本機直接編出 Lin
 這個服務開出的夥伴，權限等於執行它的帳號。那個帳號能讀、能改、能刪的東西，夥伴都做得到；要縮小範圍，就用一個權限較少的專用帳號跑。
 
 - `asn-bridge run`（含 `--engine-only`）把本機啟動環境交給橋核心，遠端的詳情、開新夥伴、關閉、喚醒、改名、換模型、換班才有人執行；`--respond`、`--inbox` 不接。
-- 遠端管理（`asn-bridge remote on|off`）關著時，除詳情外一律拒絕。
+- 遠端管理（全帳號，#5998）關著時，除詳情外一律拒絕。
 - 開不了新視窗（缺 WezTerm、下載中、被環境變數關掉、終端服務沒啟動，或關舊視窗前實際把終端服務起一次起不來）時，改名與換模型的重開、換班、接手 pi 都在關掉舊視窗之前就停下，舊視窗原樣留著。
 - 仍有的限制：終端服務確認起得來之後，開窗格那一步才失敗（磁碟剛好滿了、服務剛好死掉、程式一開就結束）時，舊視窗已經關了；結果文字照舊講沒開起來，這次不做自動接回。
 - asn終端（agy、grok 的終端版）無視窗版開不了，名單不放這兩項。
@@ -568,7 +568,7 @@ GitHub Actions 停擺時，可在 Windows／macOS／Linux 本機直接編出 Lin
 - 服務單元：`deploy/linux-bridge/asn-bridge.service`。保留非 root 帳號與 `NoNewPrivileges`；不用 `ProtectSystem=strict`、`ReadWritePaths`、`PrivateTmp`（夥伴會繼承）。`KillMode=process`：停止或重啟橋不收掉終端服務與夥伴，橋再起來會認回；代價是停服務後它們仍在跑，要一起收掉得在服務執行中下 `sudo systemctl kill --kill-who=all asn-bridge.service`。`OOMPolicy=continue`：記憶體用完時系統只殺掉吃記憶體的那一個程序（通常是某位夥伴），服務和其他夥伴照常跑；沒寫這一項時預設是整個服務一起停。install.sh 重跑與 `move-install.sh`（含 `--unit` 搬的其他單元）遇到單元和覆寫檔都沒寫這一項，就另外補 `<單元名>.d/40-asn-oom.conf`，本人自己寫過的不動；`asn-inbox.service`、`asn-respond.service` 範本已明寫這一項；手機更新發現這一項不是 continue，會在「已是最新版」後面提示；開著 systemd-oomd 時安裝與搬位置會講白話（它不看這一項，目前只提示）；`KillMode=process` 由搬位置時寫的 `50-asn-self-update.conf` 保證。systemd 243 以前不認得這一項，安裝時會講白話說這台沒有這項保護（#5082）。
 - 範本的用法（原本寫在範本開頭，#4271 照「程式裡不寫註釋」搬到這裡）：官網一行安裝會自己寫好這個單元。要手動裝，就複製成 `/etc/systemd/system/asn-bridge.service`，把 `<USER>`（跑夥伴的帳號，已安裝並登入 claude，不要用 root）、`<HOME>`（該帳號的家目錄，ASN 資料夾放 `<HOME>/.asn`）、`<NODE_ID>`（這台的節點代號）換成實際值，再 `daemon-reload`、`enable --now`；要能從手機更新，啟用之後再用管理者身分跑一次官網的 `move-install.sh`。
 - 權限：這個服務開出的夥伴，權限等於執行它的帳號，那個帳號能讀、能改、能刪的東西夥伴都做得到；同一個帳號登入的其他設備（遠端管理開著時）可以叫這台開夥伴。要縮小範圍就用權限較少的專用帳號跑。`PrivateTmp` 不放的另一個原因：服務重啟後舊的終端服務還留在舊的那一份 `/tmp`。`KillMode=process` 收掉全部時會結束服務底下每一個程序，夥伴沒存的工作會中斷；已經先 stop 就重新 start 再下；disable 或刪掉單元檔也不會收掉它們。
-- 金鑰不寫在單元裡：節點金鑰放 `<HOME>/.asn/<NODE_ID>.key`（權限 600、資料夾 700），或在 `EnvironmentFile` 內設 `ASN_RELAY_KEY`。夥伴視窗不會拿到服務環境裡的 `CLAUDE_CODE_OAUTH_TOKEN` 這類變數，請先用 `<USER>` 執行一次 claude 登入。遠端管理開關用 `<USER>` 執行 `asn-bridge remote status | on | off`。同一個節點只能有一個收信者：和 `asn-inbox.service`、`asn-respond.service` 不要同時啟用。
+- 金鑰不寫在單元裡：節點金鑰放 `<HOME>/.asn/<NODE_ID>.key`（權限 600、資料夾 700），或在 `EnvironmentFile` 內設 `ASN_RELAY_KEY`。夥伴視窗不會拿到服務環境裡的 `CLAUDE_CODE_OAUTH_TOKEN` 這類變數，請先用 `<USER>` 執行一次 claude 登入。遠端管理開著沒有，用 `<USER>` 執行 `asn-bridge remote status` 看。同一個節點只能有一個收信者：和 `asn-inbox.service`、`asn-respond.service` 不要同時啟用。
 - 另外兩個單元（`asn-inbox`、`asn-respond`）跑的模式不接終端服務，不需要為終端服務加可寫路徑。
 - 沒做：終端服務掛掉自動接回、開機接回。
 
@@ -578,7 +578,7 @@ GitHub Actions 停擺時，可在 Windows／macOS／Linux 本機直接編出 Lin
 - 安全檢查全部沿用電腦版：端對端加密握手、設備公鑰比對（金鑰變了就拒絕並通知本人）、重放檢查、通知送不出去就不傳畫面、遠端管理／手機可看每次重讀、停在外來訊息確認框時遠端打字結束。
 - **無視窗版被看與遠端打字的條件**（`device/headless_view_gate.rs` 的 `can_be_viewed_headless`，由 `view/headless_view.rs` 宣告）：遠端管理開著，而且舊判斷（`device_id::can_be_viewed_here`：設備金鑰由系統金鑰庫保護）成立，或設備金鑰檔通過本機權限檢查，兩條路任一條通就放行；主機有系統金鑰庫時會優先使用。權限檢查：金鑰檔是一般檔（不是連結）、權限正好 0600、擁有者是目前執行的帳號；金鑰所在資料夾擁有者是目前帳號、同群組與其他人都不能寫；非 unix 系統沒有這條路，只走舊判斷。每一輪輪詢與每一筆看畫面請求接受前都重新檢查，不合格就拒絕；改好不用重啟。不合格時 `bridge.log` 寫白話原因（只在原因變了才寫），名單回報不能看。連得過去就能打字（沒有獨立的遠端打字開關，#3888），打字仍要同帳號本人簽章。
 - 只看得到、打得進 ASN 內建終端裡的夥伴；其他視窗在接受之前就拒絕。
-- 沒有紅條：誰開始看、誰在打字寫在 `bridge.log`（另有既有的通知信）。要馬上停止用 `asn-bridge remote off`。紀錄不寫打的字與畫面內容。
+- 沒有紅條：誰開始看、誰在打字寫在 `bridge.log`（另有既有的通知信）。要停止，到手機或電腦版 ASN 的「設定 → 安全性」關掉「允許我的其他設備」開頭的那一項，這台約一分鐘內跟上（#7017）。紀錄不寫打的字與畫面內容。
 - 金鑰變了的設備：無視窗版沒有「重新認這台」的操作，一直拒絕。
 
 ## Linux 的行程查詢與結束（#2863）

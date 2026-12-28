@@ -102,7 +102,13 @@ pub(super) async fn relay_room_read(app: State<'_, App>, auth: State<'_, auth::A
     relay_of(&app)?.room_read_as(&room, agent.as_deref(), since, limit, mark, token.as_deref()).await
 }
 
-/// 在群組發言（電腦版對話用）：要本人簽章，沒登入回錯、不打後台
+#[cfg(feature = "gui")]
+#[tauri::command]
+pub(super) async fn relay_pair(app: State<'_, App>, auth: State<'_, auth::AuthState>, action: String, body: Value) -> Result<Value, String> {
+    let token = account::signing_token(&auth).await;
+    relay_of(&app)?.pair_signed(&action, &body, token.as_deref()).await
+}
+
 #[cfg(feature = "gui")]
 #[tauri::command]
 pub(super) async fn relay_room_post(app: State<'_, App>, auth: State<'_, auth::AuthState>, body: Value) -> Result<Value, String> {
@@ -242,9 +248,7 @@ pub(super) async fn acct_remote_report(app: State<'_, App>) -> Result<Value, Str
 #[cfg(desktop)]
 pub(super) async fn report_accounts(relay: Arc<Relay>, work_dir: std::path::PathBuf) -> Result<Value, String> {
     static REPORT_LOG: std::sync::Mutex<acct_remote::ReportLog> = std::sync::Mutex::new(acct_remote::ReportLog::new());
-    let write = |line: String| {
-        let _ = ui_log::append(&work_dir, &[format!("{} info [ASN] {line}", quota_core::iso_secs(heartbeat::now_ms() as i64))]);
-    };
+    let write = |line: String| account_note(&work_dir, line);
     let r = collect_and_report(relay, work_dir.clone(), &write).await;
     let line = REPORT_LOG.lock().unwrap_or_else(|e| e.into_inner()).line(&r);
     if let Some(line) = line {
@@ -255,24 +259,15 @@ pub(super) async fn report_accounts(relay: Arc<Relay>, work_dir: std::path::Path
 
 #[cfg(feature = "gui")]
 #[cfg(desktop)]
-static LOGIN_FAILED_TOLD: acct_remote::LoginTold = acct_remote::LoginTold::new();
-
-#[cfg(feature = "gui")]
-#[cfg(desktop)]
-async fn login_failed_now(relay: &Arc<Relay>, list: &[claude_accounts::AccountInfo]) -> bool {
-    let ctx = login_watch::NoticeCtx {
-        email: list.iter().find(|a| a.current).map(|a| a.email.clone()).unwrap_or_default(),
-    };
-    let notifier = login_watch::RelayNotifier { relay: relay.clone() };
-    let failed = tauri::async_runtime::spawn_blocking(move || login_watch::tick_real(heartbeat::now_ms() as i64, &ctx, &notifier)).await.unwrap_or(false);
-    failed || claude_screen_says_login()
+fn account_note(work_dir: &std::path::Path, line: String) {
+    work_log::info(work_dir, &line);
 }
 
 #[cfg(feature = "gui")]
 #[cfg(desktop)]
-pub(super) async fn login_turned(relay: Arc<Relay>) -> bool {
+pub(super) async fn login_turned(relay: Arc<Relay>, work_dir: std::path::PathBuf) -> bool {
     match tauri::async_runtime::spawn_blocking(claude_accounts::local_list).await {
-        Ok(list) => LOGIN_FAILED_TOLD.differs(login_failed_now(&relay, &list).await),
+        Ok(list) => acct_remote::login_turned(&relay, &list, &|line| account_note(&work_dir, line)).await,
         Err(_) => true,
     }
 }
@@ -281,28 +276,5 @@ pub(super) async fn login_turned(relay: Arc<Relay>) -> bool {
 #[cfg(desktop)]
 pub(super) async fn collect_and_report(relay: Arc<Relay>, work_dir: std::path::PathBuf, write: &(impl Fn(String) + Sync)) -> Result<Value, String> {
     let list = tauri::async_runtime::spawn_blocking(claude_accounts::local_list).await.map_err(|e| e.to_string())?;
-    // 使用中帳號的方案有變動就記一行（用這次回報本來就要送的 list，沒有新增讀取；只記方案值與欄位名）
-    {
-        static PLAN_LOG: std::sync::Mutex<Option<claude_accounts::PlanLog>> = std::sync::Mutex::new(None);
-        if let Some(cur) = list.iter().find(|a| a.current) {
-            let line = PLAN_LOG.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(Default::default).observe(&cur.plan, cur.plan_from);
-            if let Some(line) = line {
-                write(line);
-            }
-        }
-    }
-    let others = tauri::async_runtime::spawn_blocking(move || acct_remote::other_logins(&work_dir)).await.unwrap_or_default();
-    let quotas = tauri::async_runtime::spawn_blocking(|| claude_quota::report_windows(&claude_accounts::claude_home(), crate::claude_dirs::env_value(), heartbeat::now_ms() as i64)).await.unwrap_or_default();
-    let gemini = tauri::async_runtime::spawn_blocking(|| gemini_quota::report_rows(&gemini_quota::load_all(&identity::home_dir()), heartbeat::now_ms() as i64)).await.unwrap_or_default();
-    let login_failed = login_failed_now(&relay, &list).await;
-    let sub = tauri::async_runtime::spawn_blocking(|| {
-        let home = claude_accounts::claude_home();
-        let cfg_env = crate::claude_dirs::env_value();
-        (claude_quota::live_email(&home, cfg_env.clone()), claude_quota::claude_subscription(&home, cfg_env).0)
-    })
-    .await
-    .unwrap_or((None, claude_accounts::Sub::Unknown));
-    let quota_fail = tauri::async_runtime::spawn_blocking(|| claude_quota::report_fail(&claude_accounts::claude_home(), crate::claude_dirs::env_value(), heartbeat::now_ms() as i64)).await.unwrap_or(None);
-    let sending = acct_remote::report(relay.as_ref(), &list, others.codex.as_ref(), &quotas, &others.grok, &others.codex_windows, &gemini, login_failed, sub, quota_fail.as_ref(), write);
-    LOGIN_FAILED_TOLD.send(login_failed, sending).await
+    acct_remote::report_live(&relay, &list, &work_dir, write).await
 }

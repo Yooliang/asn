@@ -20,6 +20,8 @@ pub(super) struct RoomReply {
     pub done: usize,
     pub first_failed_at: u64,
     pub client_id: String,
+    #[serde(default)]
+    pub notice: bool,
 }
 
 impl RoomReply {
@@ -115,14 +117,31 @@ impl Core {
     }
 
     fn hold_room_reply(&mut self, from: &str, id: &str, r: &RoomRef, (done, text): (usize, &str), client_id: String) -> bool {
+        self.hold_room_item(RoomReply {
+            id: id.to_string(), from: from.to_string(), room: r.id.clone(), seq: r.seq, window: r.window.clone(), member: r.member.clone(),
+            body: text.to_string(), done, first_failed_at: self.now, client_id, notice: false,
+        })
+    }
+
+    pub(super) async fn post_room_notice_kept(&mut self, id: &str, r: &RoomRef, body: &str, keep: bool) -> Option<bool> {
+        let client_id = crate::relay::new_client_id();
+        let Err(e) = self.post_room_as(r, body, &client_id).await else { return Some(true) };
+        if !crate::relay::is_transient_api_err(&e) {
+            return Some(false);
+        }
+        keep.then(|| self.hold_room_item(RoomReply {
+            id: id.to_string(), from: String::new(), room: r.id.clone(), seq: r.seq, window: r.window.clone(), member: r.member.clone(),
+            body: body.to_string(), done: 0, first_failed_at: self.now, client_id, notice: true,
+        }))
+    }
+
+    fn hold_room_item(&mut self, item: RoomReply) -> bool {
+        let (id, room) = (item.id.clone(), item.room.clone());
         if self.room_outbox.items.len() >= ROOM_OUTBOX_MAX {
             self.log.line(&format!("room reply outbox full, id={id} not kept"));
             return false;
         }
-        self.room_outbox.items.push(RoomReply {
-            id: id.to_string(), from: from.to_string(), room: r.id.clone(), seq: r.seq, window: r.window.clone(), member: r.member.clone(),
-            body: text.to_string(), done, first_failed_at: self.now, client_id,
-        });
+        self.room_outbox.items.push(item);
         if let Err(e) = self.room_outbox.save() {
             self.room_outbox.items.pop();
             self.log.line(&format!("room reply outbox not saved, id={id} not kept: {e}"));
@@ -132,7 +151,7 @@ impl Core {
             self.room_outbox.attempts = 1;
             self.room_outbox.next_at = self.now + outbox::retry_gap(1);
         }
-        self.log.line(&format!("room reply id={id} room={} kept until the connection is back ({} waiting)", r.id, self.room_outbox.items.len()));
+        self.log.line(&format!("room reply id={id} room={room} kept until the connection is back ({} waiting)", self.room_outbox.items.len()));
         true
     }
 
@@ -144,7 +163,11 @@ impl Core {
             let Some(it) = self.room_outbox.items.first().cloned() else { break };
             let result = self.post_room_as(&it.room_ref(), &it.body, &it.client_id).await;
             if let Err(e) = &result {
-                if crate::relay::never_sent(e) && now.saturating_sub(it.first_failed_at) < ROOM_OUTBOX_GIVE_UP_MS {
+                let again = if it.notice { crate::relay::is_transient_api_err(e) } else { crate::relay::never_sent(e) };
+                if again && now.saturating_sub(it.first_failed_at) < ROOM_OUTBOX_GIVE_UP_MS {
+                    if it.notice {
+                        self.room_outbox.items.rotate_left(1);
+                    }
                     self.room_outbox.attempts += 1;
                     self.room_outbox.next_at = now + outbox::retry_gap(self.room_outbox.attempts.min(3));
                     return;
@@ -158,6 +181,7 @@ impl Core {
                 self.log.line(&format!("room reply outbox not saved after id={}: {e}", it.id));
             }
             match result {
+                result if it.notice => self.log.line(&format!("room notice id={} room={} posted={}", it.id, it.room, result.is_ok())),
                 Ok(()) => {
                     self.log.line(&format!("room reply id={} room={} posted after the connection came back", it.id, it.room));
                     self.corr_note(self.partner_seen(&it.from).as_ref(), Dir::Replied, &it.from, &format!("群組 {}", it.room), &it.id, &it.body, &[]);

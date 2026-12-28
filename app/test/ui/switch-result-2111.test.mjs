@@ -92,7 +92,8 @@ test('#2111 失敗原因逐種白話：不放代碼、狀態碼、英文原文',
     [{ status: 'failed', detail: '那台還沒加入帳號庫' }, '那台沒有完成切換：那台還沒加入帳號庫。'],
     [{ status: 'failed', detail: '一小時內切換太多次，請稍後再試' }, '那台沒有完成切換：一小時內切換太多次，請稍後再試。'],
     [{ status: 'failed', detail: '那台沒有畫面可以確認，請到那台確認' }, '那台沒有完成切換：那台沒有畫面可以確認，請到那台確認。'],
-    [{ code: 'timeout' }, '那台沒有回應，請稍後再試。'],
+    [{ code: 'timeout' }, '已送出，還在等那台回應。晚點看帳號清單有沒有換過去。'],
+    [{ code: 'timeout', status: 'taken' }, '還在等那台按同意，結果還沒回來。晚點看帳號清單有沒有換過去。'],
     [{ code: 'missing' }, '查不到這次切換的結果，請稍後再試。'],
     [undefined, '請稍後再試。'],
   ]
@@ -106,7 +107,7 @@ test('#2111 同一列正在切換時再按不理它；結果只記在被按的�
   let release
   const slow = new Promise(r => { release = r })
   let runs = 0
-  const first = tr.press({ key: kW, label: '工作機', run: async () => { runs++; await slow; return { ok: false, fail: { code: 'timeout' } } } })
+  const first = tr.press({ key: kW, label: '工作機', run: async () => { runs++; await slow; return { ok: false, fail: { code: 'missing' } } } })
   await tr.press({ key: kW, label: '工作機', run: async () => { runs++; return { ok: true } } })
   assert.equal(runs, 1, '切換中再按不會送第二次')
   assert.equal(state[kW].phase, 'busy'); assert.equal(state[kV], undefined, '別台不受影響')
@@ -139,7 +140,8 @@ test('#2110 電腦：遠端切換成功 → 該列切換中 → 重讀（帳號�
   const p = ui.switchRow({ vendor: 'claude', email: MAIL, node: 'W', label: '工作機', self: false, synced: () => { seen.push(ui.state.rowSwitch[key].phase); return applied } })
   await p
   assert.deepEqual(names(calls).slice(0, 2), ['acct_remote_request', 'acct_remote_status'], '沿用既有的遠端切換指令')
-  assert.deepEqual(calls[0][1], { node: 'W', email: MAIL, vendor: 'claude' })
+  const { clientId, ...asked } = calls[0][1]
+  assert.deepEqual([asked, typeof clientId], [{ node: 'W', email: MAIL, vendor: 'claude' }, 'string'])
   assert.ok(names(calls).includes('acct_remote_list') && names(calls).includes('acct_roster'), '成功後立刻重讀那台的回報與帳號列表')
   assert.deepEqual(seen, ['busy'], '重讀期間那一列還是切換中')
   assert.equal(ui.state.rowSwitch[key].text, '已切換，工作機 現在用這個帳號。')
@@ -165,8 +167,8 @@ test('#2110 電腦：對方不同意／逾時／查不到結果，各自說白�
   await none.ui.switchRow({ vendor: 'claude', email: MAIL, node: 'W', label: '工作機', synced: () => true })
   assert.match(none.ui.state.rowSwitch[switchRowKey('claude', MAIL, 'W')].text, /查不到這次切換的結果/)
   const slow = mkAccounts({ acct_remote_request: { id: 'i1' }, acct_remote_status: { switches: [{ id: 'i1', status: 'taken' }] } }, { pollMax: 3 })
-  await slow.ui.switchRow({ vendor: 'claude', email: MAIL, node: 'W', label: '工作機', synced: () => true })
-  assert.match(slow.ui.state.rowSwitch[switchRowKey('claude', MAIL, 'W')].text, /那台沒有回應/)
+  await slow.ui.switchRow({ vendor: 'claude', email: MAIL, node: 'W', label: '工作機', synced: () => false })
+  assert.match(slow.ui.state.rowSwitch[switchRowKey('claude', MAIL, 'W')].text, /^還在等那台按同意/)
 })
 
 test('#2110 電腦：本機切換直接換、不經對話框；失敗講白話；成功後重讀本機帳號與列表', async () => {

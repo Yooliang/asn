@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { mountComponent } from '../helpers/render.mjs'
-import { createLiffApp, LiffApp, LIFF_CONSENT_TEXT, LIFF_JOINED_FAIL, LIFF_LIST_FAIL } from '../../ui/lib/liff/liff-app.mjs'
+import { createLiffApp, LiffApp, LIFF_CONSENT_TEXT, LIFF_JOINED_FAIL } from '../../ui/lib/liff/liff-app.mjs'
 import { createLiffHost } from '../../ui/lib/liff/liff-host.mjs'
 import { createLiffLogin } from '../../ui/lib/liff/liff-login.mjs'
 import { liffRoute } from '../../ui/lib/liff/liff-route.mjs'
@@ -98,7 +98,7 @@ for (const [who, arrive] of Object.entries(paths)) {
     const g = await arrive()
     try {
       await g.list(false)
-      assert.deepEqual([g.text(), g.buttons()], [`${LIFF_JOINED_FAIL}${STATUS_TEXT.retry}`, [STATUS_TEXT.retry]])
+      assert.deepEqual([g.text(), g.buttons()], [`${LIFF_JOINED_FAIL}${STATUS_TEXT.retry}回群組清單`, [STATUS_TEXT.retry, '回群組清單']])
       await g.press(STATUS_TEXT.retry)
       assert.deepEqual([g.text(), g.buttons()], [STATUS_TEXT.loading, []])
       await g.list(false)
@@ -110,15 +110,17 @@ for (const [who, arrive] of Object.entries(paths)) {
   })
 }
 
-test('#8145 不是剛加入的群組讀不到清單，照舊寫讀不到協作群組', async () => {
+test('#8145 #8458 不是剛加入的群組讀不到清單，不說已經加入，說讀到就會自動打開', async () => {
   const g = guest({ account: true })
   try {
     await g.login.boot()
     void g.app.open(liffRoute('/c/r1'))
     await settle()
     await g.list(false)
-    assert.ok(g.text().includes(LIFF_LIST_FAIL))
-    assert.ok(!g.text().includes(LIFF_JOINED_FAIL))
+    assert.equal(g.text(), `現在讀不到這個群組，讀到就會自動打開${STATUS_TEXT.retry}回群組清單`)
+    await g.pass(10_000)
+    await g.list(true)
+    assert.equal(g.m.find('.liff-title')?.textContent, '案子', '不用按重試')
   } finally { g.m.unmount() }
 })
 

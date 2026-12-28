@@ -44,8 +44,10 @@ supabase/
 - 改名（#14 R6）：函式原名 `irori_relay_*`，migration `20261023040000_asn_relay_rename.sql` 改為 `asn_relay_*`，並在舊名留同簽章的薄包裝（只呼叫新名），讓舊版 Edge Function 在部署空檔照常運作；Edge Function 只准用新名（守門 `_shared/rpc_names_test.ts`）。部署順序：先套 migration、再部署 Edge Function、確認沒有舊名呼叫後另開 migration 刪舊名包裝。部署前用 `supabase/migrate/list_irori_functions.sql` 對照線上清單。
 - Edge Function `relay` 不驗 JWT（`verify_jwt = false`），自己用節點金鑰驗證；用 service role 呼叫上述函式。
 - 動作一覽（`?action=`）：`register`、`whoami`、`list`、`roster`、`set_avatar`、`avatar`、`leave`、`invite`、`reissue`、`inbox`、`ack`、`resume`、`sent_status`、`send`、啟動器（`launch_*`）、群組（`room_list／room_read／room_post／room_pin_get` 等）。誰能用哪個動作以 `index.ts` 與 `_shared/` 為準。
+- `send` 的收件人名字（`to_agent`）帶換行或其他控制字元時不收，回 400 `bad_request`。寄件人名字不能用系統通知的保留名（`_shared/reserved_sender.ts`）。
 - `send` 與 `room_post` 可帶 `client_id`（UUID，選填）：同一個節點重送時沿用同一個值，後台只收一次、回第一次的結果，不再敲門鈴、不再叫醒、不再推播。`room_post` 的鍵以「群組＋節點」為範圍，跟第一次的回應一起存在 `relay.room_messages` 的 `client_node`、`client_id`、`client_reply`（migration `20261224120500_room_post_client_id.sql`，#6205）；`room_post` 重送時，點名的 AI 因為額度用完沒收到，也照那一則記下的再回一次 `out_of_cards`（migration `20261224496000_room_post_lookup_missed.sql`，#8137）；格式不對回 400 `bad_client_id`，沒帶就照舊每次一則。部署順序：先套 migration 再部署 Edge，反過來也送得出去，只是還不會去重。
 - `group_card_grant`（補卡）也可帶 `client_id`（UUID，選填；#8149）：同一個人在同一個群組重送時沿用同一個值，後台只加一次，記在 relay.room_card_log 的 `client_id`；重送時回第一次的 `remaining`，多帶 `repeat: true` 與第一次的 `kind`、`count`，不敲門鈴、不推播、群組不多一行。沒帶就照舊每次都加，格式不對回 400。部署順序：先套 migration，再發 relay 函式；要退回時先退 relay 函式，再套 `supabase/rollback/20261227120000_card_grant_once_down.sql`。
+- `room_confirm_request`（請主人確認）與 `room_confirm_status`（查放行）也可帶 `client_id`（UUID，選填；#8512，migration `20261228140000_cli_retry_same_answer.sql`）。請主人確認：同一位夥伴在同一個群組重送時回原本那一張，群組不多一則、不敲門鈴；類別或摘要跟原本那張不一樣回 409 `id_taken`。查放行：把放行用掉的那個編號記在 relay.room_confirms 的 `consumed_client_id`，同一個編號再查還是 `approved`，別的編號或沒帶就是 `used`；過了 24 小時一律 `expired`。沒帶就照舊，格式不對回 400 `bad_client_id`。`room_card_request`（開執行卡）帶 `again: true` 時，同一位夥伴對同一則已經開過，回 200 與那一張的 `id`、`short`、`status`、`summary`，多帶 `repeat: true`；沒帶照舊回 409 `already_requested`。先套 migration 或先部署 Edge 都行，只套一半時照舊的行為。
 
 ### 斷線補漏（`resume`，#6215）
 
@@ -162,6 +164,8 @@ LINE 註冊同意（#4409，擁有者 12-24 定「先勾同意，才建立 ASN �
 
 LINE 裡打開太頻繁（#7802，擁有者 12-27 定）：同一個 LINE 使用者五分鐘內超過 `LIFF_LINE_MAX_PER_5_MIN`（10）次就擋五分鐘，`liff_login` 回 429 `line_too_often`，畫面寫請五分鐘後再來。擋著的時候再試不加時間。每個 IP 一小時的上限另外算，回 `rate_limited`。
 
+換到憑證後要先過網頁閘道才算登入（#8458）：閘道回 403 或 429 時，`liff_login` 把狀態和代碼原樣回（`tenant_inactive`、`web_full`），畫面各說各的原因；閘道的其他回應一律回 500 `internal`，不當成 LINE 登入無效。
+
 LINE 改名後跟著換（#8152）：每次 `liff_login` 都把 LINE 給的名字送進 `asn_relay_line_name_follow`。帳號名還是上次從 LINE 帶來的那個（`relay.line_identities.line_name`）才換成新的，群組裡同一個舊名字的那幾列一起換；自己取過別的名字就不換，只把新的 LINE 名字記下來。自己取的名字剛好和新的 LINE 名字一樣時連記都不記，下次 LINE 再改名才不會蓋掉它。`line_name` 是空的（以前的帳號，遷移也補不出來）時，帳號名和這次的 LINE 名字一樣、或還是預設的「朋友」才算是 LINE 帶來的，其他分不出來的不換、從這次開始記。LINE 名字是空的或不能用的，什麼都不動。這一步失敗只寫 log，不擋登入。
 
 用 LINE 登入的人來信要求查詢、更正或刪除（#7149）：他沒有登入用的信箱，照下面核對，全部符合才處理。隱私權政策第七節寫的是同一套做法，改一邊要一起改。
@@ -268,6 +272,7 @@ node <新版目錄>/release/backend_deploy.mjs fn --record-only
 - 套一支 migration 之後，在對應的 PR 或單上留一行「已套用（時間、驗證結果）」。
 - migration 只新增檔案，已套用的不改；每個 migration 盡量附回復做法（見 `supabase/rollback/` 的寫法）。
 - 名單鈴分流（#5111，`20261219140000_roster_bell_split.sql`）：開關在名單鈴設定表的 `status_skip_ready`，預設關；要關回現況，把它改回 false 即可，不用發版也不用回復檔。回復檔 `supabase/rollback/20261219140000_roster_bell_split_down.sql` 把兩支函式逐字換回 `20261219120000_roster_bell_merge.sql` 的版本並拿掉新欄位；回復後 Edge 的 `asn_relay_set_presence_ready` 會找不到函式，只記 log，不影響在線回報。
+- 兩人對話的表（#3069，`20261227500000_dm_room_schema.sql`）與群組發言冪等鍵（#6825，`20261224120500_room_post_client_id.sql`）共用 `relay.room_messages.client_id`，誰先套都行。回退時先退兩人對話那一整串，再退群組冪等鍵：兩人對話的回復檔看到群組那邊的 `client_node` 還在，就留著共用欄位；群組冪等鍵的回復檔一律刪掉這一欄，兩人對話還在時先退它，會連兩人對話的唯一索引一起刪掉。
 - `supabase/.temp/` 是 CLI 的本機暫存，已列入 `.gitignore`。
 - 後端單元測試：`cd supabase/functions && deno test -A _shared/`。
 - 型別檢查（CI 也跑）：`cd supabase/functions && deno check */index.ts`。

@@ -8,6 +8,7 @@ use serde_json::Value;
 use sha1::{Digest, Sha1};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use super::room_seats::Moved;
 
 pub const ROOM_HINT: &str = "這是一則群組訊息。請先看下面的歷史紀錄，確定這件事跟你有關（被點名、或是在回你剛才說的事）才回覆；跟你無關就不要回。";
 pub const ACP_ROOM_NOTE: &str = "（這是群組訊息：跟你無關就不用回，回空白就好；不要為了這則訊息寫檔或執行指令，有話要說就直接回一段文字。）";
@@ -103,28 +104,9 @@ pub fn room_text(room_name: &str, room_id: &str, msg: &Value, attach_cmd: Option
     room_text_for_window(room_name, room_id, msg, attach_cmd, None, 0, "respond", true)
 }
 
-pub fn room_text_for_window(group: &str, room_id: &str, msg: &Value, attach_cmd: Option<&str>, room_cmd: Option<&str>, waited_ms: u64, engine_id: &str, plugin: bool) -> String {
-    room_text_tips(group, room_id, msg, attach_cmd, room_cmd, waited_ms, engine_id, plugin, None)
-}
-
-#[allow(clippy::too_many_arguments)]
-pub fn room_text_tips(group: &str, room_id: &str, msg: &Value, attach_cmd: Option<&str>, room_cmd: Option<&str>, waited_ms: u64, engine_id: &str, plugin: bool, tips: Option<&str>) -> String {
-    let hint = if has_relation(msg) { format!("{ROOM_HINT}{RELATION_HINT}") } else { ROOM_HINT.to_string() };
-    let who = from_note_line(msg).map(|c| format!("{c}\n")).unwrap_or_default();
-    let card = super::card_hint::card_hint(room_id, msg, room_cmd).map(|c| format!("{c}\n")).unwrap_or_default();
-    let rank_line = wake_of(msg).filter(|w| w.total >= 2).map(|w| format!("{}\n", wake_line(&w, waited_ms))).unwrap_or_default();
-    let section = tips.map(|t| super::mail::tips_block(t, engine_id, plugin, Some(room_id))).unwrap_or_default();
-    let note = if super::mail::sends_own_mail(engine_id) && tips.is_some() {
-        String::new()
-    } else if super::mail::sends_own_mail(engine_id) {
-        format!("{}\n", super::mail::responsive_note_with(engine_id, plugin, Some(room_id)))
-    } else if engine_id == "acp" {
-        format!("{}\n", if card.is_empty() { ACP_ROOM_NOTE } else { ACP_CARD_NOTE })
-    } else {
-        String::new()
-    };
-    format!("{}\n{}\n{who}{}{}{}{}{}", room_header(group, msg), hint, card, rank_line, note, section, room_body(msg, attach_cmd))
-}
+#[path = "rooms/window_text.rs"]
+mod window_text;
+pub use window_text::{room_text_for_window, room_text_tips};
 
 pub fn room_body(msg: &Value, attach_cmd: Option<&str>) -> String {
     let body = msg.get("body").and_then(Value::as_str).unwrap_or("");
@@ -335,7 +317,13 @@ impl HeldStore {
         self.items.retain(|h| !h.same(room_id, seq, member));
         self.save()
     }
-    /// 轉交失敗：記一次失敗並把到期時間往後挪
+    pub fn follow(&mut self, room_id: &str, moved: &[Moved]) -> Result<(), String> {
+        let before = self.items.clone();
+        for h in self.items.iter_mut().filter(|h| h.room_id == room_id) {
+            h.member = moved.iter().find(|m| m.from == h.member).map_or_else(|| h.member.clone(), |m| m.to.clone());
+        }
+        if self.items == before { Ok(()) } else { self.save() }
+    }
     pub fn defer(&mut self, room_id: &str, seq: u64, member: &str, due: u64) -> Result<(), String> {
         if let Some(h) = self.items.iter_mut().find(|h| h.same(room_id, seq, member)) {
             h.due = due;
@@ -368,9 +356,16 @@ impl Cursors {
     pub fn get(&self, key: &str) -> Option<u64> {
         self.map.get(key).copied()
     }
-    /// 設定並存檔；存檔失敗回錯誤字串（呼叫端記 log）
+    pub fn members(&self, room: &str, prefix: &str) -> Vec<(String, u64)> {
+        let lead = Self::key(room, "");
+        self.map.iter().filter_map(|(k, v)| Some((k.strip_prefix(&lead)?.to_string(), *v))).filter(|(m, _)| m.starts_with(prefix)).collect()
+    }
     pub fn set(&mut self, key: &str, v: u64) -> Result<(), String> {
-        self.map.insert(key.to_string(), v);
+        self.shift(&[], vec![(key.to_string(), v)])
+    }
+    pub fn shift(&mut self, gone: &[String], put: Vec<(String, u64)>) -> Result<(), String> {
+        self.map.retain(|k, _| !gone.contains(k));
+        self.map.extend(put);
         let text = serde_json::to_string(&self.map).map_err(|e| e.to_string())?;
         crate::settings::atomic::write(&self.file, text.as_bytes(), crate::settings::atomic::STATE).map_err(|e| e.to_string())
     }

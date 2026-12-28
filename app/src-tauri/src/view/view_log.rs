@@ -86,6 +86,10 @@ pub fn line_with_me(side: Side, id: &str, scope: Scope, me6: &str, peer_pub: &st
     )
 }
 
+pub fn web_line(line: String) -> String {
+    format!("{line} src=web")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
