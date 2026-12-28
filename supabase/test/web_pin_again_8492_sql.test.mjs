@@ -5,7 +5,8 @@ import { SUPABASE_STUBS, migrationFiles, readMigration, runnable } from '../tool
 import { relayWorld, sha, withEnv } from './_relay_entry.mjs'
 
 const MIG = '20261227570000_web_pin_again.sql'
-const DOWN = runnable(readMigration(`../rollback/${MIG.replace('.sql', '_down.sql')}`))
+const SET_AGAIN = '20261227690000_web_pin_set_again.sql'
+const downOf = f => runnable(readMigration(`../rollback/${f.replace('.sql', '_down.sql')}`))
 const PGlite = await fastPGlite()
 const skip = PGlite ? false : '沒有安裝 @electric-sql/pglite'
 const U1 = '11111111-1111-4111-8111-111111111111', U2 = '22222222-2222-4222-8222-222222222222'
@@ -61,6 +62,15 @@ test('#8492 舊的 PIN 給錯：帶不帶編號都說不對、照樣扣次數，
   for (const [i, key] of [K1, K1, undefined, K2].entries()) assert.deepEqual(await s.change(B, X, key), wrong(4 - i))
   assert.equal((await s.row()).set_key, null)
   assert.deepEqual(await s.change(B, X, K1), [429, { error: 'pin_wait', seconds: 900 }])
+})
+
+test('#8526 重送成功不順便清掉輸錯次數，也不解開還鎖著的時間', { skip }, async t => {
+  const s = await boot(t)
+  await s.change(B, A, K1)
+  await s.db.exec(`update relay.web_pins set failed = 3, locked_until = now() + interval '5 minutes'`)
+  const was = await s.row()
+  assert.deepEqual(await s.change(B, A, K1), OK)
+  assert.deepEqual(await s.row(), was)
 })
 
 test('#8492 編號對、新的 PIN 不一樣：照一般流程，扣次數，那個編號也不再算數', { skip }, async t => {
@@ -194,25 +204,29 @@ test('#8492 輸入 PIN 打開網頁時帶編號不算數：照舊比 PIN、照�
 })
 
 test('#8492 資料庫還沒更新時，帶編號照樣改得成', { skip }, async t => {
-  const s = await boot(t, { files: f => f < MIG, first: null })
-  assert.deepEqual(await s.change(A, null, K2), OK)
-  assert.deepEqual(await s.change(B, A, K1), OK)
-  await s.send(5, 'whoami', {})
-  assert.deepEqual(await s.forgot(C, K1), OK)
-  assert.equal(await s.opens(C), true)
+  for (const last of [MIG, SET_AGAIN]) {
+    const s = await boot(t, { files: f => f < last, first: null })
+    assert.deepEqual(await s.change(A, null, K2), OK, last)
+    assert.deepEqual(await s.change(B, A, K1), OK, last)
+    await s.send(5, 'whoami', {})
+    assert.deepEqual(await s.forgot(C, K1), OK, last)
+    assert.equal(await s.opens(C), true, last)
+  }
 })
 
 test('#8492 還原：函式和欄位跟套用前一樣；新函式只有後台能執行', { skip }, async t => {
   const look = async s => (await s.db.query(`select pg_get_functiondef(p.oid) d, p.proacl::text a from pg_proc p where p.proname = 'asn_relay_web_pin'
     union all select column_name, data_type from information_schema.columns where table_schema = 'relay' and table_name = 'web_pins' order by 1`)).rows
-  const before = await boot(t, { files: f => f < MIG })
-  const s = await boot(t, { files: f => f <= MIG })
-  const [fn] = (await look(s)).filter(r => r.d.startsWith('CREATE'))
-  assert.doesNotMatch(fn.a, /anon|authenticated|(^|[{,])=/)
-  assert.deepEqual(await s.change(B, A, K1), OK)
-  await s.db.exec(DOWN)
-  assert.deepEqual(await look(s), await look(before))
-  assert.equal(await s.opens(B), true)
+  for (const last of [MIG, SET_AGAIN]) {
+    const before = await boot(t, { files: f => f < last })
+    const s = await boot(t, { files: f => f <= last })
+    const [fn] = (await look(s)).filter(r => r.d.startsWith('CREATE'))
+    assert.doesNotMatch(fn.a, /anon|authenticated|(^|[{,])=/, last)
+    assert.deepEqual(await s.change(B, A, K1), OK, last)
+    await s.db.exec(downOf(last))
+    assert.deepEqual(await look(s), await look(before), last)
+    assert.equal(await s.opens(B), true, last)
+  }
 })
 
 test('#8492 改成、重送、給錯、後台出錯：記錄裡都沒有 PIN 和編號', { skip }, async t => {
