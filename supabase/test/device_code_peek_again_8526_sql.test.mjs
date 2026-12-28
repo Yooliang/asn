@@ -1,10 +1,14 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { registerHooks } from 'node:module'
+import { RELAY_URL } from '../../shared/backend-config.mjs'
 import { track, closeAtEnd, fastPGlite } from './_pglite_close.mjs'
 import { SUPABASE_STUBS, migrationFiles, readMigration, runnable } from '../tools/schema-lib.mjs'
 import { relayWorld } from './_relay_entry.mjs'
-import { createAddDevice } from '../../app/ui/lib/account/add-device.mjs'
-import { createCloudClaim } from '../../app/ui/lib/account/cloud-claim.mjs'
+
+registerHooks({ resolve: (spec, ctx, next) => (spec.endsWith('/vendor/relay-url.mjs') ? { url: `data:text/javascript,${encodeURIComponent(`export const RELAY_URL = '${RELAY_URL}'`)}`, shortCircuit: true } : next(spec, ctx)) })
+const { createAddDevice } = await import('../../app/ui/lib/account/add-device.mjs')
+const { createCloudClaim } = await import('../../app/ui/lib/account/cloud-claim.mjs')
 
 const MIG = '20261227630000_device_code_peek_again.sql'
 const DOWN = runnable(readMigration(`../rollback/${MIG.replace('.sql', '_down.sql')}`))
