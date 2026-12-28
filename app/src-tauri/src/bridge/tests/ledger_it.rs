@@ -5,6 +5,7 @@ mod burst;
 mod fake;
 mod groups;
 mod mainline;
+mod revoked;
 
 pub(super) use fake::DmFake;
 
@@ -332,42 +333,6 @@ async fn _5162_開關關回去_改回信箱_沒做完的照樣收得到() {
 }
 
 const HOUR: u64 = 3_600_000;
-
-#[tokio::test]
-async fn _5162_設備被撤銷_一直被拒滿一小時才清掉本機的信_鎖檔留著() {
-    let mut h = harness(&TWO).await;
-    h.fr.pair(&[(HER, "T-乙")]);
-    h.core.pull("startup", T0).await;
-    h.fr.say(1, letter(1, json!({})));
-    h.core.pull_mail("bell-mail", T0 + 1).await;
-    let hot = h.ledger().join("rooms").join(format!("{ROOM}.jsonl"));
-    h.fr.st.lock().unwrap().dm.refuse = true;
-    for i in 0..30 {
-        h.core.pull("poll", T0 + 2 + i * 60_000).await;
-    }
-    assert!(hot.exists(), "半小時內不清");
-    h.fr.st.lock().unwrap().dm.refuse = false;
-    h.core.pull("poll", T0 + 31 * 60_000).await;
-    h.fr.st.lock().unwrap().dm.refuse = true;
-    for i in 32..90 {
-        h.core.pull("poll", T0 + i * 60_000).await;
-    }
-    assert!(hot.exists(), "中間通過一次，重新算一小時");
-    h.fr.st.lock().unwrap().dm.refuse = false;
-    h.fr.st.lock().unwrap().fail_inbox = 200;
-    for i in 90..200 {
-        h.core.pull("poll", T0 + i * 60_000).await;
-    }
-    assert!(hot.exists(), "後台壞掉不算撤銷");
-    h.fr.st.lock().unwrap().fail_inbox = 0;
-    h.core.pull("poll", T0 + 200 * 60_000).await;
-    h.fr.st.lock().unwrap().dm.refuse = true;
-    for i in 201..263 {
-        h.core.pull("poll", T0 + i * 60_000).await;
-    }
-    let left: Vec<String> = std::fs::read_dir(h.ledger().join("rooms")).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
-    assert!(left.iter().all(|n| n.ends_with(".lock")), "{left:?}");
-}
 
 #[tokio::test]
 async fn _5162_領了四次都沒做完_記終局_跟寄件人說一次() {
