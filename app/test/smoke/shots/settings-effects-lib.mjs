@@ -230,7 +230,7 @@ export const baselineMe = (initialMe, baseCalls) => {
   }
   return me
 }
-export const NOISE_CMDS = ['local_windows', 'term_list', 'ui_log', 'snap_max_set', 'snap_max_clear', 'main_visible', 'window_watched']
+export const NOISE_CMDS = ['local_windows', 'term_list', 'ui_log', 'snap_max_set', 'snap_max_clear', 'main_visible', 'window_watched', 'ledger_search']
 export const dropNoise = (calls0, baseCalls) => {
   const calls = calls0.filter(c => !NOISE_CMDS.includes(c.cmd))
   const key = c => c.cmd + '|' + JSON.stringify(c.args)

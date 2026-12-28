@@ -12,6 +12,7 @@ import { effectiveLook, initSkin, normalizeSkin } from '../../lib/settings/skin.
 import { plain } from '../../lib/chat/text.mjs'
 import { draftKeyOf, draftsOf } from '../../lib/chat/draft-store.mjs'
 import { followWindowDraft } from '../../lib/chat/window-drafts.mjs'
+import { createJumpTake } from '../../lib/chat/jump-post.mjs'
 import { createHeldLog, goneText, holdRoom } from '../../lib/chat/gone-text.mjs'
 import { nickWithDevice } from '../../lib/roster/twin-device.mjs'
 import { memberFriendId } from '../../lib/rooms/groups.mjs'
@@ -73,7 +74,10 @@ const app = createApp({
     eventHub.subscribe('asn:avatar-style', syncAvatarStyle)
     eventHub.subscribe('asn:state', s => { snap.value = holdRoom(id, s, snap.value) })
     const heldLog = createHeldLog()
-    eventHub.subscribe('asn:log', p => { if (p.id === id) log.value = heldLog(p) })
+    const paneEl = ref(null)
+    const jump = createJumpTake({ pane: () => (f.value ? paneEl.value : null), tell: token => emit('asn:cmd', { op: 'jumped', id, token }) })
+    watch(() => [log.value, f.value, paneEl.value], () => void jump.land(), { flush: 'post' })
+    eventHub.subscribe('asn:log', p => { if (p.id === id) { jump.hear(p); log.value = heldLog(p) } })
     followWindowDraft({ hub: eventHub, emit, drafts: draftsOf(app), key: () => draftKeyOf(f.value), watch })
     const cards = ref([])
     const roomUnread = ref('')
@@ -128,7 +132,6 @@ const app = createApp({
       emit('asn:cmd', { op: 'attach', id, photo, caption, token, left })
     }
     const barRecord = e => emit('asn:cmd', { op: 'bar-record', id: e?.friendId || id, text: e?.text, rid: e?.rid, look: e?.look })
-    const paneEl = ref(null)
     const paneScreen = windowScreen(pageScreen, () => windowApi.chatVisible(id))
     const deskAsk = createDeskAsk({
       friend: () => (f.value && !f.value.room ? f.value : null), friends: () => roster.value,

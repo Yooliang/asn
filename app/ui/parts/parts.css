@@ -65,3 +65,7 @@
 .asn-select:focus-visible,.asn-text:focus-visible{outline:2px solid var(--asn-accent); outline-offset:1px}
 .pin-mask{-webkit-text-security:disc}
 .asn-select:disabled,.asn-text:disabled{color:var(--asn-muted); background:var(--asn-bg-soft)}
+
+.msg-hit .b-psm{display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; white-space:normal; overflow-wrap:anywhere}
+.empty-list:has(+ .msg-hits li){display:none}
+.msg-hit mark{color:var(--asn-accent); background:var(--asn-bg-soft); font-weight:700}

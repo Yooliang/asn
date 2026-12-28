@@ -56,13 +56,13 @@ import { dimsToSave } from '../../lib/roster/dims.mjs'
 import { keepsVoiceCfg, normalizeCfg, shouldAutoSpeak } from '../../lib/voice/voice-prefs.mjs'
 import { createNotifySync, onOtherTabPrefs } from '../../lib/web/web-prefs.mjs'
 import { browserPage } from '../../shells/web-page.mjs'
-import { computed, reactive, ref, watch } from './boot.mjs'
+import { computed, nextTick, reactive, ref, watch } from './boot.mjs'
 import {
   SOUNDS, wakeSounds, autoAddClaude, autoCheck, browserNotify, chatPins, chatPinsOwner, closeTo, devPrefs, frame, info, listPace, me, meStore, notifyPrefs, projectOrder, projects, projectsOwner,
   nowPlaying, saveHealth, savedMe, showNowPlaying, skin, tabTitleBase, uiScale
 } from './startup-prefs.mjs'
 import {
-  avatars, beingViewed, core, currentSession, dims, enterChatPane, friends, groupApi, hub, loadOlder, logs, mineViewApi, noticeD, openedRooms, pane, pendingRows,
+  avatars, beingViewed, core, currentSession, dims, enterChatPane, friends, groupApi, hub, jumpPost, loadOlder, logs, mineViewApi, noticeD, openedRooms, pane, pendingRows,
   pushLog, unsent, refreshRooms, roomBells, roomFriends, sess, sizes, sync, ui, win, narrowBack, narrowColumn, narrowFourth, narrowFourthSt, narrowSetSt, modeHere, narrowHangUpOnBack, narrowSheetNav, setChatBack,
   heldForKey, readNow, rosterShown
 } from './core-roster.mjs'
@@ -275,6 +275,15 @@ export async function openChat(id) {
   sync(); pushLog(id)
 }
 
+export async function openChatAt(id, spot, paneOf) {
+  if (heldForKey(() => openChatAt(id, spot, paneOf))) return
+  if (ui.mode !== 'merged') jumpPost.put(id, spot)
+  await openChat(id)
+  if (ui.mode !== 'merged') return
+  await nextTick()
+  if (ui.active === id) await paneOf(id)?.goMessage(spot)
+}
+
 export function enterShownChat(id) {
   if (ui.mode !== 'merged' || ui.active !== id || isRoomChat(id) || !core.friends.get(id) || !logs[id]) return openChat(id)
   core.markRead(id)
@@ -381,6 +390,7 @@ core.hub.on('asn:cmd', async c => {
   else if (c.op === 'attach') { const sent = leftFiles.arrived(c.id, c.left); await sendAttachTo(c.id, c.photo, c.caption, r => { if (c.token) emit('asn:attach-done', { id: c.id, token: c.token, ...r }) }); void sent() }
   else if (c.op === 'mine-view') emit('asn:mine-view', { node: c.node, ok: await mineViewApi.available(c.node).catch(e => { console.info('[ASN] mine-view check failed', String(e?.message ?? e)); return null }) })
   else if (c.op === 'viewed-stop') { if (typeof c.id === 'string' && c.id) await stopBeingViewed(c.id) }
+  else if (c.op === 'jumped') jumpPost.taken(c.id, c.token)
   else if (c.op === 'open-chat') { if (typeof c.id === 'string' && core.friends.has(c.id)) await openChat(c.id) }
   else if (c.op === 'older') { const r = await loadOlder(c.id, Number.isInteger(c.toSeq) ? { toSeq: c.toSeq } : c.trim === true ? { trim: true } : undefined); emit('asn:older', { id: c.id, toSeq: c.toSeq, ...r }) }
 })

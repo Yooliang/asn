@@ -219,6 +219,8 @@ import { AsnNoticePage, useNarrowNotice } from '../../parts/notice-page.mjs'
 import { AsnNoticeFeedList } from '../../parts/notice-feed-list.mjs'
 import { AsnNoticeDetail } from '../../parts/notice-detail.mjs'
 import { AsnRosterRow } from '../../parts/roster-row.mjs'
+import { AsnMessageHits } from '../../parts/message-hits.mjs'
+import { useMessageFind } from './use-message-find.mjs'
 import { AsnGroupHead } from '../../parts/group-head.mjs'
 import { UsageSheet } from '../../lib/usage/usage-bar.mjs'
 import { AsnUrlsDrawer } from '../../parts/urls-drawer.mjs'
@@ -306,6 +308,7 @@ const app = createApp({
     watch([partnerGroups, () => reloginBar.signedIn], () => { void backfillLast() }, { immediate: true })
     const deskAsk = useDeskAsk({ view, ui, friends, pendingRows, selfNode: info.node, signedIn: () => reloginBar.signedIn, say: addBarRecord, hub: core.hub, paneOnly })
     watch(paneOnly, only => core.setViewBase(only !== '' ? NARROW_VIEW_BASE : VIEW_BASE, deskAsk.paneOf(ui.active)?.holdOlder() ? ui.active : ''), { immediate: true })
+    const messageFind = useMessageFind({ paneOnly, query, chatQuery, signedIn: () => reloginBar.signedIn, paneOf: deskAsk.paneOf })
     watch(() => reloginBar.signedIn, () => sync())
     const goLoginHere = isPhone ? () => narrowGoto.panel('setting', 'me') : goLogin
     bindBanner(watch, 'relogin_needed', () => ({ on: reloginBar.show, slots: { text: reloginBarText('desk') } }), { onAction: goLoginHere, onClose: dismissReloginBar })
@@ -603,6 +606,7 @@ const app = createApp({
       askBox: deskAsk.askBox, askBody: deskAsk.askBody, rowAskBox: deskAsk.rowAskBox, rowAskBody: deskAsk.rowAskBody, openAskTerm: deskAsk.openAskTerm, handOf: deskAsk.handOf, setPane: deskAsk.setPane, paneRef: deskAsk.paneRef,
       narrow,
       narrowAsks, narrowAccountAuth,
+      messageFind,
       narrowRemoteCli,
       peerVerify,
       narrowPtr,
@@ -706,6 +710,7 @@ app.component('asn-notice-list', AsnNoticeList)
 app.component('asn-notice-feed-list', AsnNoticeFeedList)
 app.component('asn-notice-detail', AsnNoticeDetail)
 app.component('asn-roster-row', AsnRosterRow)
+app.component('asn-message-hits', AsnMessageHits)
 app.component('asn-group-head', AsnGroupHead)
 await loadAvatarStyle(currentAvatarStyle())
 app.provide(NOTICE_API, authApi)

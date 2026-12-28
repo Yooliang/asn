@@ -1,5 +1,5 @@
 import { acctRowRun } from '../lib/mobile/mobile-acct.mjs'
-import { desktopAccountAuthApi, makeAccountsApi, mobileAccountApi, PHONE_ACCOUNT_CMDS, mobileAccountAuthApi, mobileLaunchApi, mobileModelsApi, mobileOpsApi, mobilePhotoApi, mobileRoomApi, mobileSetupApi, photoApi, relayApi, remoteInputApi, remoteViewApi, roomApi, siteApi, transport as desktopRelay } from '../lib/core/tauri.mjs'
+import { desktopAccountAuthApi, makeAccountsApi, messageFindApi, mobileAccountApi, PHONE_ACCOUNT_CMDS, mobileAccountAuthApi, mobileLaunchApi, mobileModelsApi, mobileOpsApi, mobilePhotoApi, mobileRoomApi, mobileSetupApi, photoApi, relayApi, remoteInputApi, remoteViewApi, roomApi, siteApi, transport as desktopRelay } from '../lib/core/tauri.mjs'
 import { mobileRemoteInputApi, mobileRemoteViewApi } from '../lib/mobile/mobile-remote-view.mjs'
 import { androidBridge } from './android-bridge.mjs'
 import { webUnsupportedError } from '../lib/web/web-errors.mjs'
@@ -29,6 +29,7 @@ export const DESKTOP_ONLY_METHODS = Object.freeze({
   deskAsk: ['partnerAskOffer', 'partnerAskChoose'],
   taskManager: ['taskManagerList', 'termStop', 'taskManagerRestartAsn', 'taskManagerRestartMux', 'compactHandoffRequest', 'partnerOp', 'partnerOps', 'claudeTakeoverQuery', 'claudeTakeoverRun'],
   accountSwitch: ['accountSwitch'],
+  messageFind: ['search'],
   chatBar: ['subagentsQuery', 'tasksQuery', 'modelSwitchQuery', 'modelSwitchRun', 'claudeTakeoverQuery', 'claudeTakeoverRun', 'partnerRepo', 'partnerUsageSince', 'partnerOp', 'partnerOps', 'partnerArchive', 'authStatus', 'launchers', 'agentModels', 'piModels', 'selfWindowRegister', 'selfWindowDefault'],
 })
 
@@ -50,7 +51,7 @@ const phoneAccounts = makeAccountsApi(undefined, PHONE_ACCOUNT_CMDS)
 const accountPhone = Object.freeze({ run: acctRowRun(mobileAccountApi), switchVendors: () => ['claude'] })
 
 export const DEFAULT_IMPLS = Object.freeze({
-  desktop: Object.freeze({ relay: desktopRelay, remoteView: remoteViewApi, remoteInput: remoteInputApi, partnerOps: desktopRelay, launch: desktopRelay, models: desktopRelay, site: siteApi, rooms: roomApi, accountAuth: desktopAccountAuthApi, photo: photoApi, peerVerify: makeDeskPeerVerify(), accounts: makeAccountsApi(), desktopOnly:Object.freeze({ launchSetup: desktopRelay, localTerm: desktopRelay, partnerNotice: desktopRelay, piLocal: desktopRelay, deskAsk: desktopRelay, taskManager: desktopRelay, accountSwitch: desktopRelay, chatBar: desktopRelay }) }),
+  desktop: Object.freeze({ relay: desktopRelay, remoteView: remoteViewApi, remoteInput: remoteInputApi, partnerOps: desktopRelay, launch: desktopRelay, models: desktopRelay, site: siteApi, rooms: roomApi, accountAuth: desktopAccountAuthApi, photo: photoApi, peerVerify: makeDeskPeerVerify(), accounts: makeAccountsApi(), desktopOnly:Object.freeze({ launchSetup: desktopRelay, localTerm: desktopRelay, partnerNotice: desktopRelay, piLocal: desktopRelay, deskAsk: desktopRelay, taskManager: desktopRelay, accountSwitch: desktopRelay, messageFind: messageFindApi, chatBar: desktopRelay }) }),
   phone: Object.freeze({ relay: relayApi, remoteView: mobileRemoteViewApi, remoteInput: mobileRemoteInputApi, partnerOps: mobileOpsApi, launch: mobileLaunchApi, models: mobileModelsApi, site: siteApi, rooms: mobileRoomApi, accountAuth: mobileAccountAuthApi, photo: createPhonePhotoApi({ phone: mobilePhotoApi, bridge: androidBridge(globalThis), log: m => console.info('[ASN]', m) }), peerVerify: knownPeers, accounts: phoneAccounts, accountPhone, phoneOnly: Object.freeze({ remoteSetup: mobileSetupApi }) }),
   web: Object.freeze({ relay: relayApi, site: siteApi, rooms: roomApi, ...unsupportedSet, launch: mobileLaunchApi, partnerOps: mobileOpsApi, models: mobileModelsApi, accounts: Object.freeze({ ...phoneAccounts, ...unsupportedGroup(['roster']) }), accountPhone }),
 })

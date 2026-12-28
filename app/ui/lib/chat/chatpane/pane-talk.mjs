@@ -17,6 +17,7 @@ import { NOTICE_CHAT_LEAD, noticeChatBody, noticeScreen } from '../../notice/not
 import { createJumpLand } from '../jump-land.mjs'
 import { selfNameIn } from '../../mobile/mobile-rooms.mjs'
 import { keepScroll } from '../scrollback.mjs'
+import { t } from '../../i18n/t.mjs'
 
 const { nextTick, ref, watch, computed, onBeforeUnmount, onMounted } = Vue
 
@@ -99,14 +100,16 @@ export function usePaneTalk({
         noteFor('這則太舊，載不到。')
         return
       }
-      const find = () => { const now = props.log.indexOf(m); return findQuoted(props.log, now >= 0 ? now : i, q, whoSaid()) }
+      return findOlder(() => { const now = props.log.indexOf(m); return findQuoted(props.log, now >= 0 ? now : i, q, whoSaid()) })
+    }
+    async function findOlder(find, { tries = OLDER_TRIES, past = () => false } = {}) {
       let at = find()
       if (at < 0 && props.loadOlder && props.friend) {
         const owner = fid()
         const box = msgsEl.value, mine = !getKeep() && !!box
         if (mine) setKeep({ top: box.scrollTop, h: box.scrollHeight })
         try {
-          for (let n = 0; at < 0 && n < OLDER_TRIES; n++) {
+          for (let n = 0; at < 0 && n < tries && !past(); n++) {
             let r
             try { r = await props.loadOlder(props.friend.id) } catch { r = { error: true } }
             await nextTick(); await new Promise(res => requestAnimationFrame(() => res()))
@@ -122,6 +125,13 @@ export function usePaneTalk({
       landJump(el)
     }
     const flashEl = el => landJump(el)
+    const SPOT_TRIES = 60
+    async function goMessage({ seq, id, at }) {
+      if (isRoom.value) return jumpToSeq(seq)
+      const same = m => (id && (m?.id === id || m?.rid === id)) || (m?.k !== 'sys' && m?.t === at)
+      if (!props.log.some(same)) noteFor(t('search.looking'))
+      return findOlder(() => props.log.findIndex(same), { tries: SPOT_TRIES, past: () => props.log.length > 0 && props.log[0].t < at })
+    }
     const seqEl = n => { const at = props.log.findIndex(m => m?.seq === n); return at >= 0 ? msgsEl.value?.querySelector(`[data-i="${at}"]`) : null }
     let jumpNo = 0
     async function jumpToSeq(n) {
@@ -318,7 +328,7 @@ export function usePaneTalk({
       handleLinkClick(ev, url => openLink(url))
     }
     return {
-      insertEmo, micClick, canReply, startReply, replyAgain, actAt, tapMsg, cancelReply, msgQuote, quoteText, jumpTo,
+      insertEmo, micClick, canReply, startReply, replyAgain, actAt, tapMsg, cancelReply, msgQuote, quoteText, jumpTo, goMessage,
       onRefDown, onRefMove, onRefUp, onRefMenu, onRefKey, spkOff, spkVendorKey, speakerAv, msgKey, msgTier,
       msgStatusTip, spk, speaking, speakTip, speak, micTip, call, showCallBtn, callActive, startCall, hangUp,
       showDictBtn, showMicBtn, dictPhase, dictTip, dictClick, voiceView, voiceEdit, voiceRetry, voiceSend, shownBody, voiceNote, voiceFail, closeDup, dupPressed, docEl,

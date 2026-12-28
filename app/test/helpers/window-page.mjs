@@ -29,6 +29,9 @@ const acts = {
     Object.defineProperty(box, 'files', { value: [new File([new Uint8Array(size).fill(65)], name, { type: 'text/plain' })], configurable: true })
     box.dispatchEvent(new W.Event('change', { bubbles: true }))
   },
+  type: ({ sel, text }) => { const box = W.document.querySelector(sel); box.value = text; box.dispatchEvent(new W.Event('input', { bubbles: true })) },
+  press: ({ sel }) => W.document.querySelector(sel).dispatchEvent(new W.Event('click', { bubbles: true })),
+  seen: ({ ask, sel }) => process.send({ ask, look: texts(sel) }),
   waits: ({ ask }) => process.send({ ask, look: waits.splice(0) }),
   look: ({ ask }) => process.send({ ask, look: { empty: texts('.empty-chat')[0] ?? '', rows: texts('.msg:not(.unsent) .m-body'), unsent: texts('.msg.unsent') } }),
 }
