@@ -4,6 +4,7 @@ import { INPUT_LABEL, INPUT_TEXT, INPUT_TIP, RemoteInput } from './term-remote-i
 import { plain } from '../chat/text.mjs'
 import { TermView } from './term-view.mjs'
 import { AsnButton, AsnNote } from '../core/ui-kit.mjs'
+import { sinceMs } from '../core/paced-query.mjs'
 
 export const RemoteOpen = {
   name: 'RemoteOpen',
@@ -48,7 +49,7 @@ export const OpenWaitPane = {
     let askedAt = 0
     async function probeRemote() {
       if (!remote.value || !props.remoteViewApi || avail.value === true || !props.active) return
-      if (Date.now() - askedAt < REMOTE_AVAIL_RETRY_MS) return
+      if (sinceMs(askedAt, Date.now()) < REMOTE_AVAIL_RETRY_MS) return
       askedAt = Date.now()
       const id = props.friend.id
       const r = await askRemote(props.remoteViewApi, props.friend.node)

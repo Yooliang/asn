@@ -178,6 +178,13 @@ export function readJsonl(file) {
   return out
 }
 
+function homeOf(pid) {
+  const vars = Object.fromEntries(fs.readFileSync(`/proc/${pid}/environ`, 'utf8').split('\0').map(l => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1).trim()]))
+  const cwd = fs.readlinkSync(`/proc/${pid}/cwd`)
+  const home = path.resolve(cwd, vars.ASN_CLOUD_HOME || vars.IRORI_CLOUD_HOME || path.join(vars.HOME || cwd, 'asn-relay'))
+  return fs.existsSync(home) ? fs.realpathSync(home) : ''
+}
+
 export function lock(pidFile, match) {
   try {
     const old = Number(fs.readFileSync(pidFile, 'utf8'))
@@ -186,7 +193,7 @@ export function lock(pidFile, match) {
       try { process.kill(old, 0) } catch (e) { alive = e.code === 'EPERM' }
       if (alive) {
         let ours = true
-        try { ours = fs.readFileSync(`/proc/${old}/cmdline`, 'utf8').split('\0').some(arg => path.basename(arg) === match && fs.realpathSync(path.resolve(fs.readlinkSync(`/proc/${old}/cwd`), arg)) === path.join(HERE, match)) } catch {}
+        try { ours = fs.readFileSync(`/proc/${old}/cmdline`, 'utf8').split('\0').some(arg => path.basename(arg) === match) && homeOf(old) === fs.realpathSync(cfg.home) } catch {}
         if (ours) return false
       }
     }
