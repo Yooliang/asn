@@ -17,9 +17,19 @@ async function loadLedger() {
   if (ledger || ledgerMissing) return ledger
   try {
     const { LedgerMail } = await import('./ledger-mail.mjs')
-    ledger = Object.assign(new LedgerMail({ api, log }), { doneIds: () => new Set(readJsonl(cfg.done).map(d => d?.id)) })
+    ledger = Object.assign(new LedgerMail({ api, log, arrived: cameIn }), { doneIds: () => new Set(readJsonl(cfg.done).map(d => d?.id)) })
   } catch (e) { ledgerMissing = true; log(`本機帳本打不開，照舊收信：${e.code ?? e.message}`) }
   return ledger
+}
+const cameAt = new Map(), placeOf = at => `${at.room} ${at.member} ${at.seq}`
+function cameIn(room, member, messages) {
+  for (const { seq } of messages) cameAt.set(placeOf({ room, member, seq }), new Date().toISOString())
+  wantTips(messages)
+}
+function keptMails() {
+  const kept = readJsonl(cfg.inbox), ids = new Set(kept.map(m => m?.id))
+  const waiting = (ledger?.waiting() ?? []).filter(m => !ids.has(m.id))
+  return [...kept, ...waiting.map(({ at, ...m }) => ({ ...m, received_at: cameAt.get(placeOf(at)) ?? m.created_at }))]
 }
 async function pullLedger(list) {
   if (list?.dm_rooms !== true && !ledger?.on) return
@@ -91,8 +101,8 @@ async function tellSenders() {
   if (telling || !limits.size) return
   telling = true
   try {
-    const done = new Set(readJsonl(cfg.done).map(d => d?.id)), told = new Set(readJsonl(toldFile).map(t => t?.key))
-    for (const m of readJsonl(cfg.inbox)) {
+    const done = new Set([...readJsonl(cfg.done).map(d => d?.id), ...(ledger?.settledIds() ?? [])]), told = new Set(readJsonl(toldFile).map(t => t?.key))
+    for (const m of keptMails()) {
       const name = ownerOf(m)
       const limit = limits.get(name)
       const key = JSON.stringify([name, limit?.at, m?.from_node, m?.from_agent])
@@ -268,7 +278,7 @@ function holdFields() {
   const until = limit?.until ?? null
   const leftover = () => cfg.names.some(name => { const past = reportOf(name).limit; return past?.cleared && past.until > Date.now() })
   if (until === null && !(heldUntil ?? (heldUntil === undefined && leftover()))) return null
-  const waiting = until === null ? 0 : readJsonl(cfg.inbox).filter(m => !m.room && Date.parse(m.received_at) >= limit.at).length
+  const waiting = until === null ? 0 : keptMails().filter(m => !m.room && Date.parse(m.received_at) >= limit.at).length
   return { inbox_hold_until: until, ...(until === null ? {} : { inbox_hold_count: waiting, ...(limit.login ? { inbox_hold_kind: 'auth' } : {}) }) }
 }
 
@@ -414,9 +424,9 @@ async function main() {
   process.on('uncaughtException', e => log(`uncaught: ${e.stack ?? e}`))
   process.on('unhandledRejection', e => log(`unhandled: ${e?.stack ?? e}`))
   if (ledgerUsed()) (await loadLedger())?.open()
-  const kept = readJsonl(cfg.inbox), handled = new Set(readJsonl(cfg.done).map(d => d?.id))
-  for (const m of kept) if (m?.id) seen.add(m.id)
-  wantTips(kept.filter(m => !handled.has(m?.id)))
+  const handled = new Set([...readJsonl(cfg.done).map(d => d?.id), ...(ledger?.settledIds() ?? [])])
+  for (const m of readJsonl(cfg.inbox)) if (m?.id) seen.add(m.id)
+  wantTips(keptMails().filter(m => !handled.has(m?.id)))
   log(`recv starting node=${cfg.node} names=${cfg.names.join('、')}`)
   void roster(); void asnPresence(); setInterval(() => { void roster(); void asnPresence(); void tellSenders() }, 60_000)
   for (let wait = 2000; ; wait = Math.min(wait * 2, 30_000)) {

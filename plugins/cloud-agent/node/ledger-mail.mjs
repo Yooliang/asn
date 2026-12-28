@@ -24,8 +24,8 @@ const cursorsOf = seats => Object.fromEntries(seats.filter(s => isObj(s.cursor))
 const byId = seats => [...new Map(seats.map(s => [s.id, s])).values()]
 
 export class LedgerMail {
-  constructor({ api, log, ledger = new Ledger(), now = Date.now }) {
-    Object.assign(this, { api, log, ledger, now, on: false, fresh: false, rooms: new Map(), held: new Set(), refused: new Set(), left: new Set(), told: new Map(), reporting: Promise.resolve(), sweepAt: 0, trimAt: 0 })
+  constructor({ api, log, ledger = new Ledger(), now = Date.now, arrived = () => {} }) {
+    Object.assign(this, { api, log, ledger, now, arrived, on: false, fresh: false, rooms: new Map(), held: new Set(), refused: new Set(), left: new Set(), told: new Map(), reporting: Promise.resolve(), sweepAt: 0, trimAt: 0 })
   }
 
   open() {
@@ -194,7 +194,7 @@ export class LedgerMail {
   }
 
   async readPage(room, since) {
-    const got = await this.api('room_read', { method: 'POST', body: { room, since, limit: PAGE, by_node: true } })
+    const got = await this.api('room_read', { method: 'POST', body: { room, since, limit: PAGE, by_node: true, tips: 1 } })
     if (!Array.isArray(got?.views)) throw new Trouble('後台還不能照節點讀')
     for (const s of got.skipped ?? []) this.say(`skip ${room} ${s.id}`, `ledger room=${room} member=${s.id} 這次沒讀到：${s.error}`)
     return { ...got, all: got.messages ?? [], seats: got.views.map(({ messages, ...seat }) => seat), views: wholeViews(got) }
@@ -204,7 +204,10 @@ export class LedgerMail {
     const seen_from = Math.min(since, ...page.seats.map(s => s.visible_from_seq ?? 0))
     const views = fill ? { [fill]: page.views[fill] ?? [] } : page.views
     const got = this.local(ledgerAccept, room, { since, seen_from, last_seq: page.last_seq, full: page.full === true, views, ...(fill ? { fill } : {}) })
-    for (const [member, list] of Object.entries(got.woken)) this.log(`ledger stored room=${room} member=${member} seq=${list.join('、')}`)
+    for (const [member, list] of Object.entries(got.woken)) {
+      this.log(`ledger stored room=${room} member=${member} seq=${list.join('、')}`)
+      this.arrived(room, member, page.views[member].filter(m => list.includes(m.seq)))
+    }
     return got
   }
 
@@ -250,6 +253,10 @@ export class LedgerMail {
   settledIds() {
     const got = ledgerMailbox(this.ledger, this.now(), { all: true })
     return (got.letters ?? []).filter(l => l.phase === 'done' || l.phase === 'failed').map(l => mailOf(l).id)
+  }
+
+  waiting() {
+    return (ledgerMailbox(this.ledger, this.now()).letters ?? []).map(l => ({ ...mailOf(l), at: { room: l.room, member: l.member, seq: l.seq } }))
   }
 
   upkeep() {

@@ -5,7 +5,7 @@ import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { ledgerMailbox } from './ledger-book.mjs'
 import { Ledger } from './ledger-files.mjs'
-import { cleanAttachments, ensureDir, recordOf, UUID_RE } from './lib.mjs'
+import { cleanAttachments, ensureDir, extrasOf, recordOf, UUID_RE } from './lib.mjs'
 
 export const FULL_LIST = 20
 const POLL = fileURLToPath(new URL('./poll.py', import.meta.url))
@@ -13,11 +13,12 @@ const sleep = ms => new Promise(r => setTimeout(r, ms))
 export const askDir = ledger => path.join(ledger.root, 'ask')
 export const windowOf = label => (label?.includes('~') ? label.slice(label.indexOf('~') + 1) : '')
 
-function groupMail({ room, member, seq, label, msg }) {
+function groupMail({ room, member, seq, label, msg, own }) {
   const attachments = cleanAttachments(msg.attachments)
   return {
     id: `room:${room}:${seq}:${label ?? member}`, room, seq, trust: msg.trust ?? null, from_node: msg.from, from_agent: msg.from_name ?? null,
     to_agent: windowOf(label) || null, reply_to: null, created_at: msg.at ?? null, expects_reply: null, body: msg.body,
+    ...extrasOf({ ...msg, ...own }),
     ...(attachments.length ? { attachments } : {}),
   }
 }
@@ -25,7 +26,7 @@ function groupMail({ room, member, seq, label, msg }) {
 function pairMail({ room, member, seq, label, msg, own }) {
   const { from_node, from_name: from_agent, trust } = msg
   const { received_at, ...mail } = recordOf({
-    from_node, from_agent, trust, to_agent: label, ...own.letter,
+    ...extrasOf({ ...msg, ...own }), from_node, from_agent, trust, to_agent: label, ...own.letter,
     id: UUID_RE.test(msg.legacy_id ?? '') ? msg.legacy_id : `room:${room}:${seq}:${member}`,
     body: msg.body, created_at: msg.at, expects_reply: msg.expects_reply, attachments: msg.attachments,
   })

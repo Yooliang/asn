@@ -443,7 +443,7 @@ GET ?action=room_read&room=proj&since=40&limit=200&as_agent=小真
 - **不給 `since`**：從伺服器記的已讀位置開始，並**自動標已讀**。給了 `since`：不標已讀（除非加 `mark=1`）。範例程式用 `since`＋自己存的游標（`rooms.json`），不依賴伺服器的已讀。
 - **`for_me`** 是後端算好的「這則該不該由我回」：有點名時只有被點名的人是 true；沒點名時只有 `trust=owner` 發的大家是 true；自己發的是 false。**只處理 `for_me=true` 的**，其餘當背景資料。
 
-- 打開兩人對話之後另有：`by_node:true`（一次拿齊這台每一位的那一份，不動已讀）、`room_delivered`（收到哪）、`room_ack`（做到哪；一次最多 100 則）。範本已經接好，不用自己打。
+- 打開兩人對話之後另有：`by_node:true`（一次拿齊這台每一位的那一份，不動已讀；要帶 `tips:1`（數字），每封才有 ASN 提示，不帶就沒有）、`room_delivered`（收到哪）、`room_ack`（做到哪；一次最多 100 則）。範本已經接好，不用自己打。
 
 **`room_post`**（POST）
 
@@ -1286,9 +1286,19 @@ async function loadLedger() {
   if (ledger || ledgerMissing) return ledger
   try {
     const { LedgerMail } = await import('./ledger-mail.mjs')
-    ledger = Object.assign(new LedgerMail({ api, log }), { doneIds: () => new Set(readJsonl(cfg.done).map(d => d?.id)) })
+    ledger = Object.assign(new LedgerMail({ api, log, arrived: cameIn }), { doneIds: () => new Set(readJsonl(cfg.done).map(d => d?.id)) })
   } catch (e) { ledgerMissing = true; log(`本機帳本打不開，照舊收信：${e.code ?? e.message}`) }
   return ledger
+}
+const cameAt = new Map(), placeOf = at => `${at.room} ${at.member} ${at.seq}`
+function cameIn(room, member, messages) {
+  for (const { seq } of messages) cameAt.set(placeOf({ room, member, seq }), new Date().toISOString())
+  wantTips(messages)
+}
+function keptMails() {
+  const kept = readJsonl(cfg.inbox), ids = new Set(kept.map(m => m?.id))
+  const waiting = (ledger?.waiting() ?? []).filter(m => !ids.has(m.id))
+  return [...kept, ...waiting.map(({ at, ...m }) => ({ ...m, received_at: cameAt.get(placeOf(at)) ?? m.created_at }))]
 }
 async function pullLedger(list) {
   if (list?.dm_rooms !== true && !ledger?.on) return
@@ -1360,8 +1370,8 @@ async function tellSenders() {
   if (telling || !limits.size) return
   telling = true
   try {
-    const done = new Set(readJsonl(cfg.done).map(d => d?.id)), told = new Set(readJsonl(toldFile).map(t => t?.key))
-    for (const m of readJsonl(cfg.inbox)) {
+    const done = new Set([...readJsonl(cfg.done).map(d => d?.id), ...(ledger?.settledIds() ?? [])]), told = new Set(readJsonl(toldFile).map(t => t?.key))
+    for (const m of keptMails()) {
       const name = ownerOf(m)
       const limit = limits.get(name)
       const key = JSON.stringify([name, limit?.at, m?.from_node, m?.from_agent])
@@ -1537,7 +1547,7 @@ function holdFields() {
   const until = limit?.until ?? null
   const leftover = () => cfg.names.some(name => { const past = reportOf(name).limit; return past?.cleared && past.until > Date.now() })
   if (until === null && !(heldUntil ?? (heldUntil === undefined && leftover()))) return null
-  const waiting = until === null ? 0 : readJsonl(cfg.inbox).filter(m => !m.room && Date.parse(m.received_at) >= limit.at).length
+  const waiting = until === null ? 0 : keptMails().filter(m => !m.room && Date.parse(m.received_at) >= limit.at).length
   return { inbox_hold_until: until, ...(until === null ? {} : { inbox_hold_count: waiting, ...(limit.login ? { inbox_hold_kind: 'auth' } : {}) }) }
 }
 
@@ -1683,9 +1693,9 @@ async function main() {
   process.on('uncaughtException', e => log(`uncaught: ${e.stack ?? e}`))
   process.on('unhandledRejection', e => log(`unhandled: ${e?.stack ?? e}`))
   if (ledgerUsed()) (await loadLedger())?.open()
-  const kept = readJsonl(cfg.inbox), handled = new Set(readJsonl(cfg.done).map(d => d?.id))
-  for (const m of kept) if (m?.id) seen.add(m.id)
-  wantTips(kept.filter(m => !handled.has(m?.id)))
+  const handled = new Set([...readJsonl(cfg.done).map(d => d?.id), ...(ledger?.settledIds() ?? [])])
+  for (const m of readJsonl(cfg.inbox)) if (m?.id) seen.add(m.id)
+  wantTips(keptMails().filter(m => !handled.has(m?.id)))
   log(`recv starting node=${cfg.node} names=${cfg.names.join('、')}`)
   void roster(); void asnPresence(); setInterval(() => { void roster(); void asnPresence(); void tellSenders() }, 60_000)
   for (let wait = 2000; ; wait = Math.min(wait * 2, 30_000)) {
@@ -4101,7 +4111,7 @@ def roster(was=None):
     if ENGINE == "claude" and (limit or read_json(HOLDING, False)):
         body["inbox_hold_until"] = limit["until"] if limit else None
         if limit:
-            body["inbox_hold_count"] = sum(1 for m in read_lines(INBOX) if not m.get("room") and received_ms(m) >= limit["at"])
+            body["inbox_hold_count"] = sum(1 for m in kept_mails() if not m.get("room") and received_ms(m) >= limit["at"])
             if limit["login"]:
                 body["inbox_hold_kind"] = "auth"
     status, out = api("roster", "POST", body)
@@ -4140,15 +4150,15 @@ def received_ms(mail):
         return 0
 
 
-def tell_senders():
+def tell_senders(arrived=()):
     now_ms = time.time() * 1000
     limit = limit_now(now_ms)
     if not limit:
         return
-    done, told = {d.get("id") for d in read_lines(DONE)}, {t.get("key") for t in read_lines(TOLD)}
-    for m in read_lines(INBOX):
+    done, told = {d.get("id") for d in read_lines(DONE)} | handled_here(), {t.get("key") for t in read_lines(TOLD)}
+    for m in kept_mails():
         key = json.dumps([NAME, limit["at"], m.get("from_node"), m.get("from_agent")], ensure_ascii=False)
-        if m.get("room") or m.get("expects_reply") is not True or m.get("id") in done or key in told or received_ms(m) < limit["at"] - 600_000:
+        if m.get("room") or m.get("expects_reply") is not True or m.get("id") in done or key in told or (m.get("id") not in arrived and received_ms(m) < limit["at"] - 600_000):
             continue
         try:
             status, out = send(m.get("from_node") or "", limit_notice(limit, now_ms), False, m.get("from_agent"), m["id"])
@@ -4269,7 +4279,7 @@ def is_version(v):
 
 def lacking_tips():
     bundled, done = read_json(BUNDLED_TIPS, {}), {d.get("id") for d in read_lines(DONE)}
-    wanted = [m["tips"].get("v") for m in read_lines(INBOX) if m.get("id") not in done and isinstance(m.get("tips"), dict)]
+    wanted = [m["tips"].get("v") for m in kept_mails() if m.get("id") not in done and isinstance(m.get("tips"), dict)]
     return sorted(v for v in {v for v in wanted if is_version(v)} if v != bundled.get("v") and not os.path.exists(os.path.join(TIPS, f"{v}.json")))
 
 
@@ -4346,6 +4356,21 @@ def handled_here():
     except ImportError as exc:
         print(f"本機帳本讀不到：{exc}", file=sys.stderr)
         return set()
+
+
+def ledger_mails():
+    if not ledger_used():
+        return []
+    try:
+        module = ledger_module()
+        return [mail for mail, _ in module.letters_of(module.ledger_at(HOME))]
+    except (ImportError, OSError) as exc:
+        print(f"本機帳本讀不到：{exc}", file=sys.stderr)
+        return []
+
+
+def kept_mails():
+    return [*{m.get("id"): m for m in [*ledger_mails(), *read_lines(INBOX)]}.values()]
 
 
 def pull_mail(seen, new, book=None, texts=None):
@@ -4539,7 +4564,7 @@ def poll():
             texts = due_tips() if status == 200 else []
             if texts:
                 pull_mail(seen, new, book, texts)
-            tell_senders()
+            tell_senders({m["id"] for m in new})
         except OSError as e:
             status, error = 0, f"inbox write failed: {e.strerror or type(e).__name__}"
         new = list({m["id"]: m for m in new}.values())
@@ -5457,7 +5482,7 @@ import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { ledgerMailbox } from './ledger-book.mjs'
 import { Ledger } from './ledger-files.mjs'
-import { cleanAttachments, ensureDir, recordOf, UUID_RE } from './lib.mjs'
+import { cleanAttachments, ensureDir, extrasOf, recordOf, UUID_RE } from './lib.mjs'
 
 export const FULL_LIST = 20
 const POLL = fileURLToPath(new URL('./poll.py', import.meta.url))
@@ -5465,11 +5490,12 @@ const sleep = ms => new Promise(r => setTimeout(r, ms))
 export const askDir = ledger => path.join(ledger.root, 'ask')
 export const windowOf = label => (label?.includes('~') ? label.slice(label.indexOf('~') + 1) : '')
 
-function groupMail({ room, member, seq, label, msg }) {
+function groupMail({ room, member, seq, label, msg, own }) {
   const attachments = cleanAttachments(msg.attachments)
   return {
     id: `room:${room}:${seq}:${label ?? member}`, room, seq, trust: msg.trust ?? null, from_node: msg.from, from_agent: msg.from_name ?? null,
     to_agent: windowOf(label) || null, reply_to: null, created_at: msg.at ?? null, expects_reply: null, body: msg.body,
+    ...extrasOf({ ...msg, ...own }),
     ...(attachments.length ? { attachments } : {}),
   }
 }
@@ -5477,7 +5503,7 @@ function groupMail({ room, member, seq, label, msg }) {
 function pairMail({ room, member, seq, label, msg, own }) {
   const { from_node, from_name: from_agent, trust } = msg
   const { received_at, ...mail } = recordOf({
-    from_node, from_agent, trust, to_agent: label, ...own.letter,
+    ...extrasOf({ ...msg, ...own }), from_node, from_agent, trust, to_agent: label, ...own.letter,
     id: UUID_RE.test(msg.legacy_id ?? '') ? msg.legacy_id : `room:${room}:${seq}:${member}`,
     body: msg.body, created_at: msg.at, expects_reply: msg.expects_reply, attachments: msg.attachments,
   })
@@ -5562,8 +5588,8 @@ const cursorsOf = seats => Object.fromEntries(seats.filter(s => isObj(s.cursor))
 const byId = seats => [...new Map(seats.map(s => [s.id, s])).values()]
 
 export class LedgerMail {
-  constructor({ api, log, ledger = new Ledger(), now = Date.now }) {
-    Object.assign(this, { api, log, ledger, now, on: false, fresh: false, rooms: new Map(), held: new Set(), refused: new Set(), left: new Set(), told: new Map(), reporting: Promise.resolve(), sweepAt: 0, trimAt: 0 })
+  constructor({ api, log, ledger = new Ledger(), now = Date.now, arrived = () => {} }) {
+    Object.assign(this, { api, log, ledger, now, arrived, on: false, fresh: false, rooms: new Map(), held: new Set(), refused: new Set(), left: new Set(), told: new Map(), reporting: Promise.resolve(), sweepAt: 0, trimAt: 0 })
   }
 
   open() {
@@ -5732,7 +5758,7 @@ export class LedgerMail {
   }
 
   async readPage(room, since) {
-    const got = await this.api('room_read', { method: 'POST', body: { room, since, limit: PAGE, by_node: true } })
+    const got = await this.api('room_read', { method: 'POST', body: { room, since, limit: PAGE, by_node: true, tips: 1 } })
     if (!Array.isArray(got?.views)) throw new Trouble('後台還不能照節點讀')
     for (const s of got.skipped ?? []) this.say(`skip ${room} ${s.id}`, `ledger room=${room} member=${s.id} 這次沒讀到：${s.error}`)
     return { ...got, all: got.messages ?? [], seats: got.views.map(({ messages, ...seat }) => seat), views: wholeViews(got) }
@@ -5742,7 +5768,10 @@ export class LedgerMail {
     const seen_from = Math.min(since, ...page.seats.map(s => s.visible_from_seq ?? 0))
     const views = fill ? { [fill]: page.views[fill] ?? [] } : page.views
     const got = this.local(ledgerAccept, room, { since, seen_from, last_seq: page.last_seq, full: page.full === true, views, ...(fill ? { fill } : {}) })
-    for (const [member, list] of Object.entries(got.woken)) this.log(`ledger stored room=${room} member=${member} seq=${list.join('、')}`)
+    for (const [member, list] of Object.entries(got.woken)) {
+      this.log(`ledger stored room=${room} member=${member} seq=${list.join('、')}`)
+      this.arrived(room, member, page.views[member].filter(m => list.includes(m.seq)))
+    }
     return got
   }
 
@@ -5788,6 +5817,10 @@ export class LedgerMail {
   settledIds() {
     const got = ledgerMailbox(this.ledger, this.now(), { all: true })
     return (got.letters ?? []).filter(l => l.phase === 'done' || l.phase === 'failed').map(l => mailOf(l).id)
+  }
+
+  waiting() {
+    return (ledgerMailbox(this.ledger, this.now()).letters ?? []).map(l => ({ ...mailOf(l), at: { room: l.room, member: l.member, seq: l.seq } }))
   }
 
   upkeep() {
@@ -8198,6 +8231,8 @@ TROUBLE = {
 }
 MAIL_FIELDS = ("id", "trust", "from_node", "from_agent", "to_agent",
                "reply_to", "created_at", "expects_reply", "body")
+EXTRA_FIELDS = ("sender_display", "sender_device", "sender_engine", "kind",
+                "from_owner", "voice", "from_label", "tips")
 
 
 class Trouble(Exception):
@@ -8221,6 +8256,7 @@ def window_of(label):
 def mail_of(letter):
     msg, seq, room = letter["msg"], letter["seq"], letter["room"]
     label = letter["label"]
+    given = {**msg, **letter["own"], **(letter["own"].get("letter") or {})}
     if letter["kind"] == "pair":
         own = letter["own"].get("letter") or {}
         known = {"from_node": msg.get("from_node"), "to_agent": label,
@@ -8244,6 +8280,8 @@ def mail_of(letter):
                 "body": msg["body"]}
     if msg.get("attachments"):
         mail["attachments"] = msg["attachments"]
+    mail.update({key: given[key] for key in EXTRA_FIELDS
+                 if given.get(key) is not None})
     return mail
 
 
@@ -8554,7 +8592,8 @@ class LedgerMail:
 
     def read_page(self, room, since):
         got = self.ask("room_read", {"room": room, "since": since,
-                                     "limit": PAGE, "by_node": True})
+                                     "limit": PAGE, "by_node": True,
+                                     "tips": 1})
         if not isinstance(got.get("views"), list):
             raise Trouble("後台還不能照節點讀")
         for seat in got.get("skipped") or []:

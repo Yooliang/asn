@@ -342,7 +342,7 @@ def roster(was=None):
     if ENGINE == "claude" and (limit or read_json(HOLDING, False)):
         body["inbox_hold_until"] = limit["until"] if limit else None
         if limit:
-            body["inbox_hold_count"] = sum(1 for m in read_lines(INBOX) if not m.get("room") and received_ms(m) >= limit["at"])
+            body["inbox_hold_count"] = sum(1 for m in kept_mails() if not m.get("room") and received_ms(m) >= limit["at"])
             if limit["login"]:
                 body["inbox_hold_kind"] = "auth"
     status, out = api("roster", "POST", body)
@@ -381,15 +381,15 @@ def received_ms(mail):
         return 0
 
 
-def tell_senders():
+def tell_senders(arrived=()):
     now_ms = time.time() * 1000
     limit = limit_now(now_ms)
     if not limit:
         return
-    done, told = {d.get("id") for d in read_lines(DONE)}, {t.get("key") for t in read_lines(TOLD)}
-    for m in read_lines(INBOX):
+    done, told = {d.get("id") for d in read_lines(DONE)} | handled_here(), {t.get("key") for t in read_lines(TOLD)}
+    for m in kept_mails():
         key = json.dumps([NAME, limit["at"], m.get("from_node"), m.get("from_agent")], ensure_ascii=False)
-        if m.get("room") or m.get("expects_reply") is not True or m.get("id") in done or key in told or received_ms(m) < limit["at"] - 600_000:
+        if m.get("room") or m.get("expects_reply") is not True or m.get("id") in done or key in told or (m.get("id") not in arrived and received_ms(m) < limit["at"] - 600_000):
             continue
         try:
             status, out = send(m.get("from_node") or "", limit_notice(limit, now_ms), False, m.get("from_agent"), m["id"])
@@ -510,7 +510,7 @@ def is_version(v):
 
 def lacking_tips():
     bundled, done = read_json(BUNDLED_TIPS, {}), {d.get("id") for d in read_lines(DONE)}
-    wanted = [m["tips"].get("v") for m in read_lines(INBOX) if m.get("id") not in done and isinstance(m.get("tips"), dict)]
+    wanted = [m["tips"].get("v") for m in kept_mails() if m.get("id") not in done and isinstance(m.get("tips"), dict)]
     return sorted(v for v in {v for v in wanted if is_version(v)} if v != bundled.get("v") and not os.path.exists(os.path.join(TIPS, f"{v}.json")))
 
 
@@ -587,6 +587,21 @@ def handled_here():
     except ImportError as exc:
         print(f"本機帳本讀不到：{exc}", file=sys.stderr)
         return set()
+
+
+def ledger_mails():
+    if not ledger_used():
+        return []
+    try:
+        module = ledger_module()
+        return [mail for mail, _ in module.letters_of(module.ledger_at(HOME))]
+    except (ImportError, OSError) as exc:
+        print(f"本機帳本讀不到：{exc}", file=sys.stderr)
+        return []
+
+
+def kept_mails():
+    return [*{m.get("id"): m for m in [*ledger_mails(), *read_lines(INBOX)]}.values()]
 
 
 def pull_mail(seen, new, book=None, texts=None):
@@ -780,7 +795,7 @@ def poll():
             texts = due_tips() if status == 200 else []
             if texts:
                 pull_mail(seen, new, book, texts)
-            tell_senders()
+            tell_senders({m["id"] for m in new})
         except OSError as e:
             status, error = 0, f"inbox write failed: {e.strerror or type(e).__name__}"
         new = list({m["id"]: m for m in new}.values())

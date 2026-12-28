@@ -64,7 +64,10 @@ export async function world({ on = true } = {}) {
   st.extra = (action, p) => {
     if (['room_read', 'room_ack', 'room_delivered', 'ack', 'inbox', 'room_list'].includes(action)) w.calls.push([action, p])
     if (w.down.has(action)) return [500, { error: 'internal' }]
-    if (action === 'inbox') return [200, { messages: [...st.mails.filter(m => !m.acked), ...pairMails()] }]
+    if (action === 'inbox') {
+      const texts = st.tipTexts.filter(t => String(p.tip_texts ?? '').split(',').includes(String(t.v)))
+      return [200, { messages: [...st.mails.filter(m => !m.acked), ...pairMails()], ...(texts.length ? { tip_texts: texts } : {}) }]
+    }
     if (action === 'ack') {
       for (const r of w.rooms.values()) if (r.kind === 'pair') for (const s of r.seats) mark(r, s, r.messages.filter(m => p.ids.includes(m.legacy)).map(m => m.seq))
       return null
@@ -82,7 +85,7 @@ export async function world({ on = true } = {}) {
     if (action === 'room_read' && p.by_node && w.on) {
       const some = r.messages.filter(m => m.seq > since && r.seats.some(s => m.seq > s.visible_from_seq))
       const page = some.slice(0, limit)
-      const views = r.seats.map(s => ({ id: s.id, key: s.key ?? s.id, agent: s.win ?? null, visible_from_seq: s.visible_from_seq, read_seq: s.read_seq, ...(s.cursor ? { cursor: s.cursor } : {}), messages: page.filter(m => m.seq > s.visible_from_seq).map(m => view(r, s, m)) }))
+      const views = r.seats.map(s => ({ id: s.id, key: s.key ?? s.id, agent: s.win ?? null, visible_from_seq: s.visible_from_seq, read_seq: s.read_seq, ...(s.cursor ? { cursor: s.cursor } : {}), messages: page.filter(m => m.seq > s.visible_from_seq).map(m => { const { tips, ...rest } = view(r, s, m); return p.tips === 1 && tips ? { ...rest, tips } : rest }) }))
       return [200, { kind: r.kind, room: r.id, last_seq: last(r), full: some.length > limit, ...split(views) }]
     }
     const seat = seatOf(r, p.as_agent)

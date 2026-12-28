@@ -28,6 +28,8 @@ TROUBLE = {
 }
 MAIL_FIELDS = ("id", "trust", "from_node", "from_agent", "to_agent",
                "reply_to", "created_at", "expects_reply", "body")
+EXTRA_FIELDS = ("sender_display", "sender_device", "sender_engine", "kind",
+                "from_owner", "voice", "from_label", "tips")
 
 
 class Trouble(Exception):
@@ -51,6 +53,7 @@ def window_of(label):
 def mail_of(letter):
     msg, seq, room = letter["msg"], letter["seq"], letter["room"]
     label = letter["label"]
+    given = {**msg, **letter["own"], **(letter["own"].get("letter") or {})}
     if letter["kind"] == "pair":
         own = letter["own"].get("letter") or {}
         known = {"from_node": msg.get("from_node"), "to_agent": label,
@@ -74,6 +77,8 @@ def mail_of(letter):
                 "body": msg["body"]}
     if msg.get("attachments"):
         mail["attachments"] = msg["attachments"]
+    mail.update({key: given[key] for key in EXTRA_FIELDS
+                 if given.get(key) is not None})
     return mail
 
 
@@ -384,7 +389,8 @@ class LedgerMail:
 
     def read_page(self, room, since):
         got = self.ask("room_read", {"room": room, "since": since,
-                                     "limit": PAGE, "by_node": True})
+                                     "limit": PAGE, "by_node": True,
+                                     "tips": 1})
         if not isinstance(got.get("views"), list):
             raise Trouble("後台還不能照節點讀")
         for seat in got.get("skipped") or []:
