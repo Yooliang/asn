@@ -14,11 +14,11 @@ const { skip, world } = await compatWorlds()
 const LOOSE = 'n:wrk9b2/loose'
 const READ = 'public.asn_relay_node_read(text, uuid, text, bigint, integer)'
 
-async function group(opts) {
+async function group(opts, { late = false } = {}) {
   const w = await world(opts)
   await w.db.exec(`update relay.asn_presence set updated_at = now(); insert into relay.asn_presence(node, window_name, version, status, kind) values
     ('${W1}', 'p01', '0.4.0', 'online', 'headless'), ('${W1}', 'loose', '0.4.0', 'online', 'headless'), ('${W2}', 'p02', '0.4.0', 'online', 'headless')`)
-  const g = await w.rpc('asn_relay_group_create', { p_user: U1, p_node: PHN, p_name: '案子', p_ai: [`${W1}~p01`, `${W2}~p02`] })
+  const g = await w.rpc('asn_relay_group_create', { p_user: U1, p_node: PHN, p_name: '案子', p_ai: [...(late ? [] : [`${W1}~p01`]), `${W2}~p02`] })
   const say = (body, x = {}) => w.ok(w.e.call(PHN, U1, 'room_post', { room: g.id, body, ...x }))
   for (const body of ['一', '@p01 二', '三']) await say(body)
   assert.equal((await w.rpc('asn_relay_group_ai_add', { p_user: U1, p_node: PHN, p_room: g.id, p_keys: [`${W1}~loose`] })).error ?? null, null)
@@ -79,6 +79,27 @@ test('#5162 分頁：兩位看得到的起點不同，任一頁都不會越過�
     }
     assert.equal(got[AI1].at(-1), got[LOOSE].at(-1))
   }
+})
+
+async function lateOnly(opts) {
+  const w = await group(opts, { late: true })
+  const want = (await single(w, 'loose', 0)).messages.map(m => m.seq), got = []
+  assert.ok(w.joined > 1 && want.length > 2)
+  for (let since = 0, more = true; more;) {
+    const out = await byNode(w, since, { limit: 2 })
+    assert.deepEqual(out.views.map(v => v.id), [LOOSE])
+    const seqs = out.messages.map(m => m.seq)
+    assert.ok(seqs.length, `從 ${since} 起回了空頁`)
+    got.push(...seqs)
+    since = seqs.at(-1); more = out.full
+  }
+  assert.deepEqual(got, want)
+  const end = await byNode(w, got.at(-1))
+  assert.deepEqual([end.messages, end.full], [[], false])
+}
+
+test('#5162 這台的成員全是後來才加入的：第一頁就有內容、翻得到底；讀到底再問說沒有了', { skip }, async () => {
+  await lateOnly()
 })
 
 test('#5162 兩人對話照節點讀：兩邊都在這台時各有一格，帶各自的書籤', { skip }, async () => {
@@ -226,8 +247,8 @@ test('#5162 一般角色叫不動；重跑一樣、回復檔拿得乾淨、內�
   await assert.rejects(db.exec(mig), /內容和預期不同/)
 })
 
-test('#5162 還原驗證：不砍到同一號、起點取錯、不看是不是自己的成員，都要紅', { skip }, async () => {
-  const cut = (from, to) => ({ mutate: { [FILE]: sql => { assert.equal(sql.split(from).length, 2, from); return sql.replace(from, () => to) } } })
+test('#5162 還原驗證：不砍到同一號、起點取錯、讀到底沒說沒有了、不看是不是自己的成員，都要紅', { skip }, async () => {
+  const cut = (from, to) => ({ mutate: { [FILE]: sql => { if (sql.split(from).length !== 2) throw new Error(`找不到要改壞的那一段：${from}`); return sql.replace(from, () => to) } } })
   const paged = async opts => {
     const w = await group(opts)
     const out = await byNode(w, 1, { limit: 1 })
@@ -235,7 +256,9 @@ test('#5162 還原驗證：不砍到同一號、起點取錯、不看是不是�
     assert.equal(out.full, true)
   }
   await paged()
-  await assert.rejects(paged(cut(" where (x.v->>'seq')::bigint <= v_top", '')), { code: 'ERR_ASSERTION' })
+  await assert.rejects(paged(cut('where m.seq <= v_top', '')), { code: 'ERR_ASSERTION' })
+  await assert.rejects(lateOnly(cut('m.seq > greatest(p_since, v_low)', 'm.seq > p_since')), { code: 'ERR_ASSERTION' })
+  await assert.rejects(lateOnly(cut('v_top := v_last;', 'null;')), { code: 'ERR_ASSERTION' })
   const start = async opts => sameAsAlone(await group(opts))
   await assert.rejects(start(cut("m.member like '~u:%', m.visible_from_seq", "m.member like '~u:%', 0::bigint")), { code: 'ERR_ASSERTION' })
   await assert.rejects(start(cut("and relay.room_member_is_mine(m.member, p_node, false, p_user, r.tenant_id, relay.node_tenant(p_node))", '')), { code: 'ERR_ASSERTION' })
