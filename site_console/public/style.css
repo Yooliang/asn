@@ -177,7 +177,8 @@ h3 { font-size: 15px; font-weight: 700; margin: 18px 0 4px; }
 .totals b { font-size: 44px; line-height: 1.05; font-variant-numeric: tabular-nums; }
 .progress .segs, .release .segs { margin-bottom: 8px; }
 .release .totals { grid-template-columns: repeat(3, auto); justify-content: space-between; }
-.release .totals b { font-size: 30px; }
+.release .totals p { flex-wrap: wrap; column-gap: 7px; row-gap: 0; }
+.release .totals b { font-size: clamp(24px, 8vw, 30px); }
 .step.is-skipped { opacity: .6; }
 .step { border-bottom: 1px solid #a3b1a2; }
 .step summary { display: flex; align-items: baseline; gap: 4px; min-height: 44px; padding: 8px 0; cursor: pointer; list-style: none; }
