@@ -66,6 +66,7 @@ import { handlePushAction, notifyPairPush, notifyPush, PUSH_ACTIONS } from "../_
 import { pushNoticeIfDue } from "../_shared/notice_push.ts";
 import { handleNodeRotate, NODE_ROTATE_ACTION } from "../_shared/node_rotate.ts";
 import { storableText } from "../_shared/storable_text.ts";
+import { hasControl } from "../_shared/control_chars.ts";
 import { badSenderName } from "../_shared/reserved_sender.ts";
 import { createFcm } from "../_shared/push_fcm.ts";
 import { handleSecretAction, SECRET_ACTIONS } from "../_shared/secret_remote.ts";
@@ -966,8 +967,7 @@ async function handle(req: Request, link: LinkCaller | null): Promise<Response> 
   }
   if (action === "send" && req.method === "POST") {
     const b = await req.json().catch(() => null);
-    if (!b || typeof b.to_node !== "string" || typeof b.body !== "string") return json(400, { error: "bad_request" });
-    // 寄件名保留字檢查：用戶端不能把信掛在系統通知的名字下（見 _shared/reserved_sender.ts）
+    if (!b || typeof b.to_node !== "string" || typeof b.body !== "string" || (typeof b.to_agent === "string" && hasControl(b.to_agent))) return json(400, { error: "bad_request" });
     if (badSenderName(b.from_agent, me.id)) return json(400, { error: "bad_request" });
     const str = (v: unknown) => (typeof v === "string" ? v.slice(0, 100) : null);
     const rt = typeof b.reply_to === "string" && UUID.test(b.reply_to) ? b.reply_to : null;

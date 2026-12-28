@@ -67,6 +67,14 @@ fn 內文會被跳脫_附件有下載提示() {
 }
 
 #[test]
+fn 名字含特殊字元時先清理再印() {
+    let f = fx("http://127.0.0.1:1/relay", None);
+    put(&im::inbox_dir(&f.rh()), &uid(1), "內文", json!({"from_node": "W\u{2028}1", "from_agent": " 小明\t二號 ", "to_agent": "阿華\n二號"}));
+    let (_, out, _) = go(&f.env, &["inbox"], "");
+    assert!(out.lines().next().unwrap().ends_with(" to=阿華 二號 from=W 1/小明 二號 (要回信)"), "{out}");
+}
+
+#[test]
 fn 參數錯誤() {
     let f = fx("http://127.0.0.1:1/relay", None);
     assert_eq!(go(&f.env, &["inbox", "--bogus"], "").0, 1);

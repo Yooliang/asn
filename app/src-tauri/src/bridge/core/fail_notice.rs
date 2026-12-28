@@ -43,6 +43,8 @@ fn room_fail_reason(why: &str) -> Option<&'static str> {
         Some("它被停止了")
     } else if has("ASN 中途重開") {
         Some("ASN 中途重開了兩次")
+    } else if has("過了一天") {
+        Some("過了一天，不再等它")
     } else if has("網路斷線") {
         Some("網路斷線")
     } else if has("沒有在跑") || has("被關閉") || has("被停止") || has("正在關閉") || has("起不來") {
@@ -290,9 +292,8 @@ impl Core {
         }
     }
 
-    pub(super) async fn room_forward_failed(&mut self, id: &str, kind: &str, timed_out: bool, why: &str) -> bool {
+    pub(super) async fn room_forward_failed(&mut self, id: &str, kind: &str, timed_out: bool, unsent: bool, why: &str) -> bool {
         let Some(p) = self.idx(id).map(|i| self.pending[i].clone()) else { return true };
-        let again = timed_out && self.never_left(&p);
         let Some(room) = p.room else { return true };
         self.count_forward_fail(kind, id, &DisplayName::new(&p.target));
         if self.bounce_notices.contains(id) {
@@ -306,7 +307,7 @@ impl Core {
         };
         let vendor = self.worker_vendor(p.target_id.as_ref());
         let text = room_notice_text(room.seq, &DisplayName::new(&p.target), skipped, timed_out, Self::reply_blocked(why), why, vendor.as_deref());
-        let Some(posted) = self.post_room_notice_kept(id, &room, &text, !again).await else { return false };
+        let Some(posted) = self.post_room_notice_kept(id, &room, &text, !unsent).await else { return false };
         self.log.line(&format!("room failure notice room={} #{} -> {} posted={posted}", room.id, room.seq, p.target));
         if posted {
             self.room_fail_notices.insert(key, (self.now, 0));

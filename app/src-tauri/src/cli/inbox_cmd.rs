@@ -9,7 +9,7 @@ use super::env::Env;
 use super::{Fail, Io, R};
 use crate::bridge::attach::body_with_notes;
 use crate::bridge::lock;
-use crate::bridge::mail::{escape_body, is_person_mail, sender_line, Mail};
+use crate::bridge::mail::{escape_body, head_name, is_person_mail, sender_line, Mail};
 use crate::bridge::rooms::room_text_for_window;
 use crate::inbox_mode as im;
 use serde_json::{json, Value};
@@ -74,10 +74,10 @@ fn fmt(m: &Value, cmd: Option<&str>) -> String {
     let mail = Mail::from_json(m);
     let from = match &mail {
         Some(x) if is_person_mail(x) => s("from_agent").to_string(),
-        _ if s("from_agent").is_empty() => s("from_node").to_string(),
-        _ => format!("{}/{}", s("from_node"), s("from_agent")),
+        _ if s("from_agent").is_empty() => head_name(s("from_node")),
+        _ => format!("{}/{}", head_name(s("from_node")), head_name(s("from_agent"))),
     };
-    let to = if s("to_agent").is_empty() { "（未指定）" } else { s("to_agent") };
+    let to = if s("to_agent").is_empty() { "（未指定）".to_string() } else { head_name(s("to_agent")) };
     let rt = if s("reply_to").is_empty() { String::new() } else { format!(" reply_to={}", s("reply_to")) };
     let who = mail.as_ref().map(sender_line).unwrap_or_default();
     let voice = if m.get("voice").and_then(Value::as_bool) == Some(true) { "\n（語音通話中寄出，內文是語音辨識的文字）" } else { "" };
