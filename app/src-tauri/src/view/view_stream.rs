@@ -139,7 +139,6 @@ impl CtlEar {
 }
 
 impl End {
-    /// 打字的工作階段結束時告訴 D 的原因代碼；其他結束原因在 pump 裡各自送
     fn input_notice(self) -> Option<&'static str> {
         match self {
             End::InputIdle => Some("input_idle"),

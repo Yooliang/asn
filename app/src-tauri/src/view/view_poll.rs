@@ -16,7 +16,6 @@ pub struct PortArgs {
     /// 紅條上的「誰」（由 [`ViewPollHost::who_label`] 算好）
     pub who: String,
     pub window: String,
-    /// 被看的夥伴代號（後台那一筆記的；舊列沒有就是 None）
     pub partner_id: Option<partner::id::PartnerId>,
     pub stop: Arc<std::sync::atomic::AtomicBool>,
     pub out: Option<tokio::sync::mpsc::Sender<bell::Outbound>>,
@@ -25,7 +24,6 @@ pub struct PortArgs {
     pub ctl_ear: view_stream::CtlEar,
 }
 
-/// 輪詢主體跟外界的接口。桌面端用 Tauri 的狀態實作；測試用假的
 pub trait ViewPollHost: Send + Sync + 'static {
     type Port: view_stream::TPort + Send + 'static;
     /// 寫一行進機器資料夾的 ui.log（整行已含時間與前綴）
