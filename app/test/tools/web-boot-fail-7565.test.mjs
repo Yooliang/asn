@@ -72,7 +72,7 @@ test('#7565 按「重新整理」重新載入；按別處不動', () => {
 
 test('#7565 標記後說明馬上出現，不等 15 秒；蓋在最上面、不佔版面，樣式排在共用樣式之後', () => {
   const css = read(STYLE)
-  assert.match(css, /^\.web-boot-note,\.web-old-note\{display:none;position:fixed;inset:0;/, '佔版面會把登入頁、取名頁擠到視窗外')
+  assert.match(css, /^\.web-boot-note,\.web-old-note\{display:none;position:fixed;top:0;right:0;bottom:0;left:0;/, '佔版面會把登入頁、取名頁擠到視窗外')
   assert.match(css, /#app\[v-cloak\]~\.web-boot-note,:root\[data-boot-failed\] \.web-boot-note\{display:flex\}/)
   assert.match(css, /#app\[v-cloak\]~\.web-boot-note\{animation:boot-fail-show 0s linear 15s both\}/)
   assert.match(css, /:root\[data-boot-failed\] #app~\.web-boot-note\{animation:none\}/)
@@ -92,9 +92,9 @@ test('#8564 系統太舊（沒有 iOS 15.4 才有的功能）：一打開就標�
 test('#8564 說明寫得出最低版本；蓋住「網路不穩」那一份，不會兩份疊在一起', () => {
   assert.match(webTooOldText(), /更新系統.*iOS 15\.4/)
   const css = read(STYLE)
-  assert.match(css, /^\.web-boot-note,\.web-old-note\{display:none;position:fixed;inset:0;/)
   assert.match(css, /:root\[data-too-old\] \.web-old-note\{display:flex\}/)
   assert.match(css, /:root\[data-too-old\] #app~\.web-boot-note\{display:none;animation:none\}/)
+  assert.match(css, /^\.web-boot-note,\.web-old-note\{display:none;position:fixed;top:0;right:0;bottom:0;left:0;/, 'iOS 14.4 以前不認得 inset，四邊要各寫一次')
 })
 
 test('#8564 監看的程式自己不能用新語法，太舊的系統才跑得起來', () => {

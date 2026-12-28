@@ -1,4 +1,4 @@
-.web-boot-note,.web-old-note{display:none;position:fixed;inset:0;z-index:2147483647;flex-direction:column;align-items:center;justify-content:center;gap:var(--sp-3);padding:var(--sp-5);font-size:16px;text-align:center;background:#fff;color:#1a1a1a}
+.web-boot-note,.web-old-note{display:none;position:fixed;top:0;right:0;bottom:0;left:0;z-index:2147483647;flex-direction:column;align-items:center;justify-content:center;gap:var(--sp-3);padding:var(--sp-5);font-size:16px;text-align:center;background:#fff;color:#1a1a1a}
 .web-boot-note p,.web-old-note p{margin:0}
 #app[v-cloak]~.web-boot-note,:root[data-boot-failed] .web-boot-note{display:flex}
 #app[v-cloak]~.web-boot-note{animation:boot-fail-show 0s linear 15s both}
