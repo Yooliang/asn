@@ -8,6 +8,10 @@ export const SRC = path.join(repoRoot, 'plugins', 'cloud-agent')
 export const TEMPLATE = path.join(SRC, 'doc', 'asn-cloud-agent.tpl.md')
 export const OUT_DIR = path.join(repoRoot, 'site_official', 'public', 'skill')
 export const LINK_FILES = ['link/link-core.mjs', 'link/link-line.mjs']
+export const SHARED_FILES = {
+  ...Object.fromEntries([...LINK_FILES, 'link/inbox-ledger.mjs', 'link/room-cursor.mjs'].map(name => [name, `app/ui/lib/${name}`])),
+  ...Object.fromEntries(['ledger_rules.py', 'ledger_files.py', 'ledger_mail.py'].map(name => [`muse/${name}`, `plugins/muse/${name}`])),
+}
 const PLACEHOLDER = /^\{\{檔:([\w./-]+)\}\}$/
 const TEMPLATE_VERSION = {
   recv: /const ASN_VERSION = '(\d+\.\d+\.\d+)'/,
@@ -30,7 +34,7 @@ export function versionProblems({ recv, poll, muse }, packageVersion) {
   return ahead ? [`範本寫的主版號 ${found.recv} 比目前主版號 ${packageVersion} 新`] : []
 }
 
-const sourcePath = (srcDir, name) => LINK_FILES.includes(name) ? path.join(repoRoot, 'app', 'ui', 'lib', name) : path.join(srcDir, name)
+const sourcePath = (srcDir, name) => (SHARED_FILES[name] ? path.join(repoRoot, SHARED_FILES[name]) : path.join(srcDir, name))
 export const sourceText = (name, srcDir = SRC) => fs.readFileSync(sourcePath(srcDir, name), 'utf8').replace(/\r\n/g, '\n')
 
 export function linkMark(texts = LINK_FILES.map(f => sourceText(f))) {

@@ -55,6 +55,7 @@ export function createWebLogin({ session, store = createCredentialStore(), base,
   const stopTimer = () => { if (timer !== null) { timers.clearTimeout(timer); timer = null } }
   const accountOf = token => { try { return accountOfToken(token) } catch (e) { log('[ASN]', `登入憑證裡讀不到帳號：${String(e?.message ?? e)}`); return '' } }
   const otherAccount = access => session.signedIn() && accountOf(access) !== accountOf(session.token())
+  const replacedSince = used => used !== '' && (store.load()?.access ?? used) !== used
   const expire = why => {
     stopTimer()
     store.clear()
@@ -253,7 +254,7 @@ export function createWebLogin({ session, store = createCredentialStore(), base,
       expire(LOCK_NOTICE)
       page.reload()
     },
-    expireFromBackend: code => { if (session.signedIn()) expire(code === WEB_FULL_CODE ? WEB_FULL_NOTICE : code === TENANT_INACTIVE_CODE ? SUSPENDED_TEXT : SIGNED_OUT_NOTICE) },
+    expireFromBackend: (code, used = '') => { if (session.signedIn() && !replacedSince(used)) expire(code === WEB_FULL_CODE ? WEB_FULL_NOTICE : code === TENANT_INACTIVE_CODE ? SUSPENDED_TEXT : SIGNED_OUT_NOTICE) },
     async prepare(action) {
       if (!session.signedIn()) return
       if (locking && action !== 'web_logout') throw signedOutError()

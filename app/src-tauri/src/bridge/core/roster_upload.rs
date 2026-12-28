@@ -302,11 +302,7 @@ impl Core {
                 continue;
             }
             let line = format!("[ASN] 名單同步：{}，這一輪後台不會更新", g.what);
-            self.log.line(&line);
-            #[cfg(feature = "gui")]
-            {
-                let _ = crate::ui_log::append(&self.cfg.work_dir, &[format!("{} info {line}", crate::quota_core::iso_secs(crate::heartbeat::now_ms() as i64))]);
-            }
+            self.tell_user(&line);
         }
     }
 
