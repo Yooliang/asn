@@ -171,8 +171,8 @@ async fn settle<A: MailApi>(api: &A, store: &mut InboxStore, mails: Vec<Value>, 
             }
             log(&format!(
                 "mail stored id={id} from={}/{} expects_reply={}",
-                m.get("from_node").and_then(Value::as_str).unwrap_or(""),
-                m.get("from_agent").and_then(Value::as_str).unwrap_or(""),
+                crate::bridge::mail::head_name(m.get("from_node").and_then(Value::as_str).unwrap_or("")),
+                crate::bridge::mail::head_name(m.get("from_agent").and_then(Value::as_str).unwrap_or("")),
                 m.get("expects_reply").and_then(Value::as_bool).map(|b| b.to_string()).unwrap_or_else(|| "?".into())
             ));
         }

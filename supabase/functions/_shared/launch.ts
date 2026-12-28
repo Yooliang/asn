@@ -13,6 +13,7 @@ import type { LinkRef } from "./link_push.ts";
 import { rpcCall } from "./rpc_call.ts";
 import { NODE_ID_RE, UUID_RE } from "./id_format.ts";
 import { type dbDropped, reasonCounts } from "./read_sync.ts";
+import { clientIdArg } from "./send_client_id.ts";
 export const LAUNCH_NAME_RE = new RegExp(`^[A-Za-z0-9一-鿿][A-Za-z0-9一-鿿-]{0,${PARTNER_NAME_MAX - 1}}$`);
 export const FIRST_MESSAGE_MAX = 4000;
 export { NODE_ID_RE };
@@ -78,14 +79,13 @@ const isReply = (x: { data: Json } | Reply): x is Reply => "status" in x;
 export async function requestLaunch(deps: LaunchDeps, actor: string, raw: Json, signedUser: string | null = null): Promise<Reply> {
   const req = parseLaunch(raw);
   if ("error" in req) return fail(req.error);
-  // 一律呼叫 10 參數版（#2903：預留夥伴編號只在這一版；沒帶型號與 pi 時三個參數都傳 null，檢查與以前相同）
-  const r = await call(deps, "asn_relay_launch", {
+  const args = {
     p_actor: actor, p_node: req.node, p_profile: req.profile, p_name: req.name, p_cwd: req.cwd, p_first: req.first_message,
     p_signed_user: signedUser, p_pi_provider: req.pi_provider, p_pi_model: req.pi_model, p_model: req.model,
-  });
+  };
+  const r = await call(deps, "asn_relay_launch", { ...args, ...clientIdArg(raw.client_id) }, args);
   if (isReply(r)) return r;
   await deps.ring(r.data.bell_topic);
-  // 後台替這個視窗預留的夥伴編號（只有 claude 視窗才有）：格式合格才轉出，其餘丟掉
   const pid = validLaunchPartnerId(r.data.partner_id);
   return { status: 200, body: pid ? { id: r.data.id, partner_id: pid } : { id: r.data.id } };
 }

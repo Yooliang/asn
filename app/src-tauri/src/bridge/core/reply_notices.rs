@@ -61,7 +61,7 @@ impl Core {
     }
 
     pub(super) fn tell_reply_failed(&mut self, from: &str, o: &Origin, text: &str, done: usize) {
-        let to = if o.from_agent.is_empty() { o.from_node.clone() } else { format!("{}/{}", o.from_node, o.from_agent) };
+        let to = Self::node_agent(&mail::head_name(&o.from_node), &mail::head_name(&o.from_agent));
         let head = head_of(text);
         self.log.line(&format!("reply from {from} id={} not sent: told the window", o.id));
         self.tell_window(self.partner_at(from).as_ref(), &format!("[收發室] 你剛才的回信沒有寄出去（寄送失敗）：收件人 {to}，回的是信件 {}。{}，第一行寫 [RELAY 寄信] to={to} re={} reply=no（要等對方回信就寫 reply=yes）。（這是系統通知，不用回覆。）內文開頭：{head}", o.id, again(done), o.id));
@@ -169,17 +169,26 @@ impl Core {
         id
     }
 
+    pub(super) async fn send_reply_parts(&mut self, from: &str, o: &Origin, text: &str, expects: Option<bool>) -> (outbox::ReplyOutcome, (usize, String)) {
+        let mut outcome = outbox::ReplyOutcome::Sent;
+        for (i, part) in reply_parts(text).into_iter().enumerate() {
+            match self.send_reply(from, o, &part, expects).await {
+                outbox::ReplyOutcome::Sent => {}
+                outbox::ReplyOutcome::Stored => outcome = outbox::ReplyOutcome::Stored,
+                outbox::ReplyOutcome::Failed => return (outbox::ReplyOutcome::Failed, (i, part)),
+            }
+        }
+        (outcome, (0, String::new()))
+    }
+
     async fn answer_told_only(&mut self, from: &str, id: &str, text: &str, expects: Option<bool>) {
         let quiet = self.cfg.respond.as_deref() == Some(from) || self.is_engine_window(from);
         let Some(o) = self.told_only.get(id).and_then(|(_, o)| o.clone()).filter(|_| !quiet) else {
             self.log.line(&format!("reply from {from} id={id} dropped: nobody asked for this answer"));
             return;
         };
-        for (i, part) in reply_parts(text).into_iter().enumerate() {
-            if matches!(self.send_reply(from, &o, &part, expects).await, outbox::ReplyOutcome::Failed) {
-                self.tell_reply_failed(from, &o, &part, i);
-                break;
-            }
+        if let (outbox::ReplyOutcome::Failed, (i, part)) = self.send_reply_parts(from, &o, text, expects).await {
+            self.tell_reply_failed(from, &o, &part, i);
         }
         self.log.line(&format!("reply from {from} -> {} id={id}: the mail asked for no reply, sent to its own sender", o.from_node));
     }
@@ -288,17 +297,7 @@ impl Core {
             self.log.line(&format!("reply from {from} id={} not sent: an earlier part failed (mail stays in inbox)", o.id));
             return;
         }
-        let (mut outcome, mut left) = (outbox::ReplyOutcome::Sent, (0, String::new()));
-        for (i, part) in reply_parts(&body).into_iter().enumerate() {
-            match self.send_reply(from, &o, &part, expects).await {
-                outbox::ReplyOutcome::Sent => {}
-                other => outcome = other,
-            }
-            if matches!(outcome, outbox::ReplyOutcome::Failed) {
-                left = (i, part);
-                break;
-            }
-        }
+        let (outcome, left) = self.send_reply_parts(from, &o, &body, expects).await;
         let failed = matches!(outcome, outbox::ReplyOutcome::Failed);
         let ok: &str = match outcome { outbox::ReplyOutcome::Sent => "true", outbox::ReplyOutcome::Stored => "queued", outbox::ReplyOutcome::Failed => "false" };
         if deferred && failed {
