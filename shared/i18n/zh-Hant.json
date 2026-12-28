@@ -55,6 +55,7 @@
   "login.welcome": "歡迎使用 ASN",
   "login_code.again": "{why}。若終端還停在這一頁，框會再出現，可再貼一次",
   "login_code.unsent": "沒有送進終端：{why}",
+  "photo.downloading": "下載中…",
   "settings.security_allow_switch_note_phone": "開了之後，這支手機或別台設備可以替你的電腦切換 Claude 帳號。",
   "settings.security_allow_switch_phone": "允許別台設備替你的電腦切換帳號",
   "settings.security_limits_head": "開新夥伴的資料夾與次數",

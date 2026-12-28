@@ -56,6 +56,7 @@ export const CATALOG = {
   "login.welcome": { "zh-Hant": "歡迎使用 ASN", "en": "Welcome to ASN" },
   "login_code.again": { "zh-Hant": "{why}。若終端還停在這一頁，框會再出現，可再貼一次", "en": "{why}. If the terminal is still on this page, the box will come back and you can paste a code again" },
   "login_code.unsent": { "zh-Hant": "沒有送進終端：{why}", "en": "Not sent to the terminal: {why}" },
+  "photo.downloading": { "zh-Hant": "下載中…", "en": "Downloading…" },
   "settings.security_allow_switch_note_phone": { "zh-Hant": "開了之後，這支手機或別台設備可以替你的電腦切換 Claude 帳號。", "en": "When this is on, this phone or your other devices can switch the Claude account on your computers." },
   "settings.security_allow_switch_phone": { "zh-Hant": "允許別台設備替你的電腦切換帳號", "en": "Let other devices switch accounts on your computers" },
   "settings.security_limits_head": { "zh-Hant": "開新夥伴的資料夾與次數", "en": "Folders and limits for new partners" },

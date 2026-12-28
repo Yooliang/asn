@@ -56,6 +56,7 @@
   "login.welcome": "Welcome to ASN",
   "login_code.again": "{why}. If the terminal is still on this page, the box will come back and you can paste a code again",
   "login_code.unsent": "Not sent to the terminal: {why}",
+  "photo.downloading": "Downloading…",
   "settings.security_allow_switch_note_phone": "When this is on, this phone or your other devices can switch the Claude account on your computers.",
   "settings.security_allow_switch_phone": "Let other devices switch accounts on your computers",
   "settings.security_limits_head": "Folders and limits for new partners",
