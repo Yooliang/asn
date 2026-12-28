@@ -7,7 +7,7 @@
 //! - 收到的畫面在 `DReceiver` 解密、擋重放、再過濾一次，才交給畫面；畫面那邊只能看。
 //! - 紀錄只有長度和次數，沒有畫面內容。
 #![cfg_attr(not(test), allow(dead_code))]
-use crate::view_handshake::{self, Session};
+use crate::view_handshake::{self, Scope, Session};
 use crate::view_frame::{DReceiver, Frame, Received};
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -171,7 +171,20 @@ pub fn end_text(reason: &str) -> &'static str {
     }
 }
 
-/// 收到一則 broadcast：只認 event=frame，內容欄位 w。其他一律丟掉
+pub fn start_error_text(err: &str, scope: Scope) -> &'static str {
+    let code = err.split_whitespace().last().unwrap_or("");
+    match (code, scope) {
+        ("clock_off", _) => "這台設備的時間不準，所以看不了。請到系統設定打開「自動設定時間」，再試一次",
+        ("busy", Scope::Input) => "你的另一台設備正在那台電腦打字，請先結束那邊，再試一次。沒有別台在打字的話，過幾分鐘再試",
+        ("busy", Scope::View) => "你已經有三個畫面在看那台電腦，請先關掉一個，再試一次",
+        ("rate_limited", _) => "這一小時開太多次了，請晚一點再試",
+        ("not_found", _) => "找不到那台電腦，可能已經移除或停用了",
+        ("no_key", _) => "那台電腦還沒準備好讓別台看，請先在那台打開最新版的 ASN，再試一次",
+        ("forbidden", _) => "這個帳號看不了那台電腦，請確認兩台登入的是同一個帳號",
+        _ => "沒有發起成功，請稍後再試",
+    }
+}
+
 pub fn frame_wire(event: &str, payload: &serde_json::Value) -> Option<String> {
     if event != "frame" {
         return None;
