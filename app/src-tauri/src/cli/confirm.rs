@@ -1,6 +1,8 @@
-use super::caller::{backend, find_caller, http_status, identity, relay};
+use super::caller::{backend, backend_and, find_caller, http_status, identity, relay};
 use super::card::{NO_OWNER_CODE, NO_OWNER_TEXT};
 use super::env::Env;
+use super::grant_ask::{GrantAsk, MAYBE_USED};
+use super::unsure::{mark_name, no_answer, Unsure, MAYBE_ASKED};
 use super::{Fail, Io, R};
 use crate::one_line::is_one_line;
 use crate::relay::encode_component;
@@ -112,7 +114,7 @@ fn remember(work_dir: &Path, cid: &str) -> std::io::Result<()> {
     }
     let dir = asked_dir(work_dir);
     std::fs::create_dir_all(&dir)?;
-    std::fs::write(dir.join(cid), "")?;
+    crate::inbox_mode::open_append(&dir.join(cid))?;
     for f in std::fs::read_dir(&dir)?.flatten() {
         let old = f.metadata().and_then(|m| m.modified()).is_ok_and(|t| t.elapsed().is_ok_and(|e| e > KEEP));
         if old {
@@ -161,12 +163,20 @@ pub async fn main(sub: &str, argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i
         let Some(cid) = full_id(&id.work_dir, &want) else {
             return Err(Fail::new(3, format!("這台沒有送過 {want} 這個請求，或已經超過兩天。請給 confirm-request 印出的整串 id；找不到就重新請主人確認")));
         };
-        let body = json!({ "as_agent": me.name, "id": cid, "consume": !a.peek });
+        let ask = GrantAsk::begin(&id.work_dir, &asked_dir(&id.work_dir), &cid, a.peek);
+        let mut body = json!({ "as_agent": me.name, "id": cid, "consume": !a.peek });
+        if let Some(client_id) = &ask.client_id {
+            body["client_id"] = json!(client_id);
+        }
         let res = rl.api("room_confirm_status", Some(body)).await.map_err(|e| match http_status(&e) {
             Some(403) => Fail::new(3, "被擋：這個請求不是你（這個視窗）發的"),
             Some(404) => Fail::new(3, "找不到這個請求"),
+            _ if ask.is_kept() && no_answer(&e) => backend_and(e, MAYBE_USED),
             _ => backend(e),
         })?;
+        if let Err(e) = ask.answered() {
+            io.errln(&format!("這次查詢的編號清不掉（{e}）。放行還是只算一次，做完就不要再拿它做別件事"));
+        }
         let st = res.get("status").and_then(Value::as_str).unwrap_or("");
         let (line, code) = status_line(st, res.get("consumed").and_then(Value::as_bool).unwrap_or(false));
         io.outln(&line);
@@ -177,14 +187,19 @@ pub async fn main(sub: &str, argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i
     let rid = super::room::my_room_id(&rl, &my_key, &me, want.trim()).await?;
     let kind = a.kind.clone().unwrap_or_default();
     let summary = a.summary.clone().unwrap_or_default();
-    let body = json!({ "room": rid, "as_agent": me.name, "kind": kind, "summary": summary.trim() });
+    let now = crate::heartbeat::now_ms();
+    let who = me.partner_id.as_ref().map_or_else(|| me.name.clone(), ToString::to_string);
+    let again = Unsure::find(&id.work_dir, &mark_name(&["confirm-request", &who, &rid, &kind, summary.trim()], &[]), now);
+    let body = json!({ "room": rid, "as_agent": me.name, "kind": kind, "summary": summary.trim(), "client_id": again.client_id });
     let res = rl.api(&format!("room_confirm_request&room={}", encode_component(&rid)), Some(body)).await.map_err(|e| match http_status(&e) {
         Some(403) => Fail::new(3, "被擋：不是這個群組的成員"),
         Some(429) => Fail::new(4, "你在這個群組的待確認請求太多了（最多 5 筆），等主人處理後再送"),
         Some(409) if e.contains("owner_not_member") => Fail::new(3, "你的主人不在這個群組，請不了確認；先不要動手，在群組說一聲，或寄信問你的主人"),
         Some(409) if e.contains("no_owner") => Fail::new(NO_OWNER_CODE, format!("{NO_OWNER_TEXT}，請不了確認；先不要動手，請你的主人確認這台電腦有沒有登入 ASN 帳號")),
+        _ if no_answer(&e) && again.keep(&[], now) => backend_and(e, MAYBE_ASKED),
         _ => backend(e),
     })?;
+    again.done();
     let cid = res.get("id").and_then(Value::as_str).unwrap_or("");
     let short = res.get("short").and_then(Value::as_str).unwrap_or("");
     io.outln(&format!("已請主人確認（#{short}，{}）。確認前不要執行；這段時間只回報「已請主人確認」。", kind_label(&kind)));

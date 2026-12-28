@@ -3,7 +3,7 @@ import { ADD_BUTTON_TEXT, ADD_KIND_TITLE } from './account-roster.mjs'
 import { copyText, readClipboard } from '../rooms/groups.mjs'
 import { authApi, linkApi } from '../core/tauri.mjs'
 import { CLOUD_SKILL_URL, cleanName, cloudErrorText, DEFAULT_NAME, joined, KEY_ENV, rowsFromList } from './cloud-invite.mjs'
-import { CLAIM_TEXT, backKey, claimCodeOf, claimMismatch, cleanBind, cleanVendor, emptyBoxes, hasClaimCode, putChars, sameAccount } from './cloud-claim.mjs'
+import { CLAIM_TEXT, backKey, claimCodeOf, claimMismatch, cleanBind, cleanVendor, emptyBoxes, hasClaimCode, joinedElsewhere, putChars, sameAccount } from './cloud-claim.mjs'
 import { NEED_NAME_TEXT, STALE_CODE, UNKNOWN_KIND_TEXT, approveLabel, confirmLine, describeRequest, doneText, readPeekBody, replaceWarning } from './host-approve.mjs'
 
 export const DOWNLOAD_URL = 'https://www.myasn.app'
@@ -201,6 +201,12 @@ export function createAddDevice({ api, reactive = globalThis.Vue?.reactive ?? (o
     s.page = s.from
   }
 
+  function showJoined(peek, node) {
+    s.joinedText = s.from === 'host' && !peek.cloud && !peek.bind ? ADD_TEXT.hostJoined(node.name) : doneText({ cloud: peek.cloud, bind: peek.bind === true, ...node, list: ADD_TEXT.listName })
+    s.req = null
+    s.page = 'joined'
+  }
+
   async function check() {
     const code = claimCodeOf(s.boxes)
     if (!code || s.busy) return
@@ -212,6 +218,13 @@ export function createAddDevice({ api, reactive = globalThis.Vue?.reactive ?? (o
       if (mine !== ask) return
       if (!res.ok) return reject(res.text)
       if (s.bind && !res.cloud) return reject(CLAIM_TEXT.host, true)
+      if (res.joined) {
+        const other = joinedElsewhere(s.bind, s.vendor, res.joined)
+        if (other) return reject(other, true)
+        s.checking = false
+        showJoined(res, res.joined)
+        return
+      }
       s.checking = false
       s.name = res.name ?? ''
       s.nodeId = ''
@@ -286,16 +299,19 @@ export function createAddDevice({ api, reactive = globalThis.Vue?.reactive ?? (o
       }
       if (mine !== ask) return
       if (!again.ok) { clearCode(UNKNOWN_KIND_TEXT); return }
+      if (again.joined && again.cloud === seen.cloud && again.bind === seen.bind) {
+        const other = joinedElsewhere(account, '', again.joined)
+        if (other) clearCode(other)
+        else showJoined(again, again.joined)
+        return
+      }
       const { name: seenLabel } = seen
       const { name: againLabel } = again
       const claimedChanged = Boolean(again.claimed) !== Boolean(seen.claimed) || (again.claimed && !sameAccount(again.claimed, seen.claimed))
       if (again.cloud !== seen.cloud || again.bind !== seen.bind || againLabel !== seenLabel || again.replacesKey !== seen.replacesKey || claimedChanged || again.accountState !== seen.accountState) { clearCode(CLAIM_TEXT.changed); return }
       const r = account ? await api.claim(seen.code, name, account, nodeId) : await api.approve(seen.code, name, nodeId, bind)
       if (mine !== ask) return
-      const done = { cloud: seen.cloud, bind, name: r?.name || name || seen.name || '', id: r?.id || nodeId }
-      s.joinedText = s.from === 'host' && !seen.cloud && !bind ? ADD_TEXT.hostJoined(done.name) : doneText({ ...done, list: ADD_TEXT.listName })
-      s.req = null
-      s.page = 'joined'
+      showJoined(seen, { name: r?.name || name || seen.name || '', id: r?.id || nodeId })
     } catch (e) {
       if (mine === ask) s.msg = cloudErrorText(e)
     } finally { s.busy = false }

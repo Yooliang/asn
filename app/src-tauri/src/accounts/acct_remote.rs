@@ -20,19 +20,15 @@ use std::path::Path;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-const ENTRY_TTL: Duration = Duration::from_secs(15 * 60);
+const ENTRY_TTL: Duration = Duration::from_secs(9 * 60);
+const SEEN_KEEP_MS: u64 = 15 * 60 * 1000;
 
-/// 待處理的遠端指令：編號 → (email, 取走時間)。只有 `pending`（背景取）與重啟後讀回存檔會放進來。
+static SEEN: Mutex<Option<HashMap<String, u64>>> = Mutex::new(None);
 static TAKEN: Mutex<Option<HashMap<String, (String, Instant)>>> = Mutex::new(None);
-/// 掛著等本機確認的指令：編號 → 畫面讀過了沒。跟 META 一起在處理掉、過期時清掉。鎖的順序：TAKEN 之後才鎖它
 static ASK: Mutex<Option<HashMap<String, bool>>> = Mutex::new(None);
 
-/// TAKEN 每筆指令的附註：編號 → (發起端, 後端是否標了本人簽章)。只有 `pending` 依後端回的 signed=true 標成簽章；
-/// 編號處理掉（切換、拒絕）就一起拿掉，過期的在 `with_taken` 清（只留還在 TAKEN 裡的）。
 static META: Mutex<Option<HashMap<String, (String, bool)>>> = Mutex::new(None);
-/// TAKEN 每筆指令是哪個廠商的：編號 → "claude" 或 "grok"（沒記就是 claude）。跟 META 一起在處理掉、過期時清掉。
 static VENDORS: Mutex<Option<HashMap<String, String>>> = Mutex::new(None);
-/// 這次執行是否已經把上次沒處理完的指令（存在 acct-taken.json）讀回來
 static RESTORED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 #[path = "acct_remote/tests.rs"]
@@ -91,7 +87,7 @@ pub use self::reporting::{LoginTold, OtherLogins, ReportLog, decide, dropped_lin
 #[cfg(test)]
 pub(crate) use self::reporting::report_loop_with;
 #[allow(unused_imports)]
-use self::taken::{AUTO_MAX_PER_HOUR, AUTO_WINDOW_MS, LOG_MAX_BYTES, auto_path, auto_record, auto_times, is_signed, log_event, log_path, row_vendor, set_meta, set_vendor, taken_path, taken_persist, taken_restore, vendor_of, with_taken};
+use self::taken::{AUTO_MAX_PER_HOUR, AUTO_WINDOW_MS, LOG_MAX_BYTES, auto_path, auto_record, auto_times, is_signed, left, log_event, log_path, new_here, row_vendor, set_meta, set_vendor, taken_at, taken_path, taken_persist, taken_restore, vendor_of, with_taken};
 #[allow(unused_imports)]
 pub use self::taken::{auto_allowed};
 #[allow(unused_imports)]
