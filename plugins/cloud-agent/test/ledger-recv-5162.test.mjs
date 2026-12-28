@@ -62,8 +62,9 @@ test('#5162 開關打開：一對一與群組進本機帳本，看、認領、�
   assert.match((await cli('inbox.mjs', '--claim', first.id)).stdout, /已處理過/)
 }))
 
-test('#5162 開關關著：請求的順序與內容、信箱檔的內容都和沒有帳本時一樣，也不建立帳本資料夾', () => scene({ on: false }, async ({ w, home, start, inbox }) => {
+test('#5162 開關關著：請求的順序與內容、信箱檔的內容都和沒有帳本時一樣，也不建立帳本資料夾', () => scene({ on: false }, async ({ w, home, start, inbox, log }) => {
   w.pair('dm-1'); w.group('g1')
+  fs.rmSync(path.join(home, 'ledger-mail.mjs'))
   await start()
   await until(() => fs.existsSync(path.join(home, 'rooms.json')), '群組游標')
   w.say('dm-1', '舊路的信'); w.say('g1', '@小真 舊路')
@@ -73,6 +74,7 @@ test('#5162 開關關著：請求的順序與內容、信箱檔的內容都和�
   const names = w.calls.map(([a]) => a)
   assert.deepEqual(names.slice(0, 2), ['inbox', 'room_list'])
   assert.ok(names.every((a, i) => a !== 'room_list' || names.slice(0, i).lastIndexOf('inbox') >= 0))
+  assert.doesNotMatch(log(), /帳本/, '帳本那幾支檔連載入都不載入')
   assert.ok(!w.calls.some(([a, p]) => p.by_node || a === 'room_ack' || a === 'room_delivered'))
 }))
 
@@ -283,16 +285,17 @@ test('#5162 舊路收過的群組改了名字才打開帳本：接舊名字的�
   await until(() => w.seat('g1').read_seq === 4, '用新名字回報已讀')
 }))
 
-test('#5162 同一個名字換了夥伴編號：沒做完的留給新編號，不漏、也不退回舊信箱', () => scene({}, async ({ w, home, start, list, inbox }) => {
+test('#5162 同一個名字換了夥伴編號：沒做完的留給新編號，做完的不再出現，也不退回舊信箱', () => scene({}, async ({ w, home, start, cli, list, inbox }) => {
   w.group('g1', [['小真', null]])
   w.rooms.get('g1').seats[0].id = `n:${NODE}/小真`
   await start()
   await until(() => stateOf(home, 'g1'), '入座')
-  w.say('g1', '一')
-  await until(async () => (await list()).length === 1, '收到')
+  w.say('g1', '零'); w.say('g1', '一')
+  const [zero] = await until(async () => { const l = await list(); return l.length === 2 && l }, '收到')
+  assert.equal((await cli('inbox.mjs', '--done', zero.id)).status, 0)
   Object.assign(w.seat('g1'), { id: 'p:p_1', partner: 'p_1' })
   w.say('g1', '二')
-  await until(() => stateOf(home, 'g1').seats['p:p_1'], '換成夥伴編號')
+  await until(() => stateOf(home, 'g1').seats['p:p_1'] && stateOf(home, 'g1').written_seq === 3, '換成夥伴編號')
   await until(async () => (await list()).length === 2, '兩封都在')
   assert.deepEqual([(await list()).map(m => m.body), inbox()], [['一', '二'], []])
 }))
