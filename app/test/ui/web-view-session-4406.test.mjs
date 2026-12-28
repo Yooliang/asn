@@ -18,7 +18,8 @@ async function until(what, ok) {
   assert.fail(`等不到：${what}`)
 }
 
-async function rig({ signed = true, badSig = false, failReports = false, clock, nearEnd = false } = {}) {
+async function rig({ signed = true, badSig = false, failReports = false, clock, nearEnd = false, hold = false } = {}) {
+  const advance = failReports || nearEnd
   const t = await subtle.generateKey({ name: 'Ed25519' }, true, ['sign'])
   const calls = []
   const events = []
@@ -57,7 +58,7 @@ async function rig({ signed = true, badSig = false, failReports = false, clock, 
     emit: (name, payload) => events.push([name, payload]),
     log: (...a) => logs.push(a.join(' ')),
     now: () => time,
-    sleep: async ms => { time += nearEnd ? (VIEW_SECS - 2) * 1000 : ms; await tick() },
+    sleep: async ms => { if (hold) await new Promise(() => {}); if (advance) time += nearEnd ? (VIEW_SECS - 2) * 1000 : ms; await tick() },
   })
   const frame = async (seq, obj) => c.sealWire(state.key, te.encode(`asn-view-frame-v1|${state.session.id}|t2d|${seq}`), seq, te.encode(JSON.stringify(obj)))
   return { views, calls, events, logs, state, frame, advance: ms => { time += ms } }
@@ -135,8 +136,9 @@ test('#4406 後台一直連不上，超過時限就結束；那台結束了也�
 })
 
 test('#4406 同時最多看 3 個；打字這一片還沒接上就不發起', async () => {
-  const r = await rig()
+  const r = await rig({ hold: true })
   for (let i = 0; i < MAX_OPEN; i++) await r.views.start('t-node', `夥伴${i}`, '工作機')
+  assert.equal(r.views.open(), MAX_OPEN)
   await assert.rejects(r.views.start('t-node', '再一個', '工作機'), { message: '同時最多看 3 個畫面，請先結束一個' })
   await assert.rejects(r.views.start('t-node', '小乙', '工作機', 'input'), { message: '沒有發起成功，請稍後再試' })
 })
