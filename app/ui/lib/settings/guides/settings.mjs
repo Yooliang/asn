@@ -87,7 +87,7 @@ export default [
   },
   {
     key: 'update', title: '更新 ASN', sub: '更新這台、別台電腦和手機',
-    words: '升級 新版 版本 版號 下載 安裝 遠端更新 Play 商店 deb AppImage 更新失敗 重新整理',
+    words: '升級 新版 版本 版號 下載 安裝 遠端更新 Play 商店 deb AppImage 更新失敗',
     phone: { fit: 'phone' },
     web: { fit: 'part', note: '網頁版重新整理就是最新版。替別台電腦更新要到手機或電腦上做，網頁只看得到那台是不是舊版。' },
     blocks: [

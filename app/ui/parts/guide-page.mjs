@@ -1,7 +1,8 @@
 import { AsnStatus } from '../lib/core/ui-kit.mjs'
+import { t } from '../lib/i18n/t.mjs'
 import { LineIcon } from '../lib/chat/line-icons.mjs'
 import { GuideDoc } from '../lib/settings/guide-doc.mjs'
-import { GUIDE_SEARCH_TEXT, groupGuides, searchGuides } from '../lib/settings/guide-search.mjs'
+import { groupGuides, searchGuides } from '../lib/settings/guide-search.mjs'
 
 const GuideRow = {
   components: { 'line-icon': LineIcon },
@@ -26,15 +27,15 @@ export const AsnGuideList = {
   setup(props) {
     const { computed } = globalThis.Vue
     const asked = computed(() => props.query.trim() !== '')
-    return { GUIDE_SEARCH_TEXT, asked, groups: computed(() => groupGuides(props.guides)), hits: computed(() => (asked.value ? searchGuides(props.guides, props.query) : [])) }
+    return { t, asked, groups: computed(() => groupGuides(props.guides)), hits: computed(() => (asked.value ? searchGuides(props.guides, props.query) : [])) }
   },
-  template: `<div class="search guide-search"><input :value="query" enterkeyhint="search" autocomplete="off" :placeholder="GUIDE_SEARCH_TEXT.hint" :aria-label="GUIDE_SEARCH_TEXT.label" @input="$emit('update:query', $event.target.value)"></div>
+  template: `<div class="search guide-search"><input :value="query" enterkeyhint="search" autocomplete="off" :placeholder="t('guide.search_hint')" :aria-label="t('guide.search_label')" @input="$emit('update:query', $event.target.value)"></div>
   <template v-if="!asked"><section v-for="s in groups" :key="s.key" class="guide-sec" :aria-label="s.title">
     <h3 class="guide-sec-head">{{ s.title }}</h3>
     <ul :class="{ 'm-guide-list': !wide }"><li v-for="g in s.items" :key="g.key"><guide-row :guide="g" :wide="wide" @pick="$emit('pick', $event)"></guide-row></li></ul>
   </section></template>
   <ul v-else-if="hits.length" :class="{ 'm-guide-list': !wide }"><li v-for="g in hits" :key="g.key"><guide-row :guide="g" :wide="wide" @pick="$emit('pick', $event)"><template #title><guide-mark :parts="g.titleParts"></guide-mark></template><template #sub><guide-mark :parts="g.subParts"></guide-mark></template></guide-row></li></ul>
-  <asn-status v-else class="guide-none" kind="empty" :text="GUIDE_SEARCH_TEXT.none"></asn-status>`,
+  <div v-else class="gl-pad"><asn-status kind="empty" :text="t('guide.search_none')"></asn-status></div>`,
 }
 
 export const AsnGuidePage = {

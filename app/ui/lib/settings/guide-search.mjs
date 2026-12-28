@@ -1,13 +1,6 @@
-import { GUIDE_GROUPS, guideByKey } from './guides.mjs'
-
-export const GUIDE_SEARCH_TEXT = Object.freeze({
-  label: '搜尋使用指引',
-  hint: '搜尋使用指引...',
-  none: '找不到符合的說明。換個短一點的說法再試，或清掉搜尋看全部。',
-})
+import { ASK_WORDS, GUIDE_GROUPS, guideByKey } from './guides.mjs'
 
 const LEAD = 12
-const FILLER = /怎麼樣|怎麼|怎樣|如何|為什麼|什麼是|請問|可不可以|可以|嗎|呢|\?/g
 
 export const foldText = text => String(text ?? '').replace(/[！-～]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xfee0)).replaceAll('　', ' ').toLowerCase()
 const termsOf = text => [...new Set(text.split(/\s+/).filter(Boolean))]
@@ -47,7 +40,7 @@ const find = (items, terms) => (terms.length ? items.map(g => hitOf(g, terms)).f
 export function searchGuides(items, query) {
   const text = foldText(query)
   const hits = find(items, termsOf(text))
-  return hits.length ? hits : find(items, termsOf(text.replace(FILLER, ' ')))
+  return hits.length ? hits : find(items, termsOf(text.replace(ASK_WORDS, ' ')))
 }
 
 export const groupGuides = items => GUIDE_GROUPS.map(({ key, title }) => ({ key, title, items: items.filter(g => g.group === key) })).filter(g => g.items.length)

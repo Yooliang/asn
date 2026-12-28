@@ -5,7 +5,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
-  EXCLUDED, addedSinceBase, baselineText, chineseLines, compareCounts, countChineseLines, explainBetter, explainWorse, matchedMovedLines, movedLinesSince, nextBaseline, readBaseline, scanUiChinese, shrinkBaseline,
+  CONTENT_DIRS, EXCLUDED, addedSinceBase, baselineText, chineseLines, compareCounts, countChineseLines, explainBetter, explainWorse, matchedMovedLines, movedLinesSince, nextBaseline, readBaseline, scanUiChinese, shrinkBaseline,
 } from '../../../ci/ui-chinese-ratchet.mjs'
 import { existsAt, resolveBaseRef, showAt } from '../helpers/pr-base.mjs'
 import { renamedSince } from '../../../ci/comment-lines.mjs'
@@ -23,6 +23,9 @@ const moved = baseRef ? movedLinesSince(repoRoot, baseRef, baseBaseline, scan.fi
 test('#6543 前提：掃得到足夠的畫面檔，基準形狀正確，字串表產出檔與簡轉繁字表不算', () => {
   assert.ok(scan.scanned >= Object.keys(baseline).length, `只掃到 ${scan.scanned} 個檔，比基準列的 ${Object.keys(baseline).length} 個還少，守門會是空的`)
   assert.deepEqual([...EXCLUDED], ['app/ui/lib/i18n/catalog.mjs', 'app/ui/lib/voice/s2t-table.mjs'], '不掃的只有字串表產出檔與簡轉繁字表兩支')
+  assert.deepEqual([...CONTENT_DIRS], ['app/ui/lib/settings/guides/'], '整篇都是說明文章的資料夾只有使用指引；按鈕、提示這些畫面字不准放進來')
+  assert.ok(!Object.keys(scan.files).some(file => file.startsWith(CONTENT_DIRS[0])))
+  for (const file of fs.readdirSync(path.join(repoRoot, CONTENT_DIRS[0]))) assert.match(fs.readFileSync(path.join(repoRoot, CONTENT_DIRS[0], file), 'utf8'), /^export default \[\n/, `${file} 只能放文章資料，不放程式`)
   for (const file of EXCLUDED) assert.ok(!(file in scan.files), `${file} 不該算進來`)
   assert.deepEqual(Object.keys(baseline), Object.keys(baseline).sort(), '基準要排序')
   for (const [file, n] of Object.entries(baseline)) {
