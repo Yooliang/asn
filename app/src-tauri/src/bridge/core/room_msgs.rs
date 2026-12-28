@@ -55,12 +55,12 @@ impl Core {
         let list = list.get("rooms").and_then(Value::as_array).cloned().unwrap_or_default();
         self.ledger_groups(&list).await;
         for room in list {
+            self.settle_seats(&room);
             if self.pull_group(&room).await {
                 continue;
             }
             let Some(room_id) = room.get("id").and_then(Value::as_str).map(String::from) else { continue };
             let last_seq = json_u64(room.get("last_seq"));
-            self.settle_seats(&room);
             for mine in room.get("mine").and_then(Value::as_array).cloned().unwrap_or_default() {
                 let Some(member) = mine.get("member").and_then(Value::as_str).map(String::from) else { continue };
                 let ck = Cursors::key(&room_id, &member);

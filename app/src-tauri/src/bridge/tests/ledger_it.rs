@@ -6,6 +6,7 @@ mod fake;
 mod groups;
 mod mainline;
 mod pi;
+mod renamed;
 mod report;
 mod revoked;
 mod typed;

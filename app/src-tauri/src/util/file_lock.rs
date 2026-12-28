@@ -41,7 +41,9 @@ fn let_go(file: &File) {
 
 #[cfg(not(unix))]
 fn let_go(file: &File) {
-    let _ = file.unlock();
+    if let Err(e) = file.unlock() {
+        eprintln!("[ASN] file lock not released: {e}");
+    }
 }
 
 pub(crate) struct Held(File);

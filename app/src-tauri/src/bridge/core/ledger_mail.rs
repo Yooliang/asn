@@ -375,7 +375,7 @@ impl Core {
             return Err(why.to_string());
         }
         for msg in got["messages"].as_array().into_iter().flatten().map(room_msg_of) {
-            let mail_id = rooms::room_uuid(id, json_u64(msg.get("seq")), key);
+            let mail_id = self.seats.mail_id(id, json_u64(msg.get("seq")), key);
             if !ids.contains(&mail_id) || !self.room_redo.get(&ck).is_some_and(|(_, left)| left.contains(&mail_id)) {
                 continue;
             }
@@ -402,7 +402,7 @@ impl Core {
         let msgs: Vec<Value> = waiting["letters"].as_array().into_iter().flatten().map(room_msg_of).collect();
         for msg in &msgs {
             let seq = json_u64(msg.get("seq"));
-            let mail_id = rooms::room_uuid(id, seq, key);
+            let mail_id = self.seats.mail_id(id, seq, key);
             self.slip(&mail_id, id, who, seq as i64);
             if self.ledger.slips.get(mail_id.as_str()).is_some_and(|s| s.handed) {
                 continue;
@@ -518,7 +518,7 @@ impl Core {
     }
 
     pub(super) async fn ledger_context(&self, room: &str, key: &str, seq: u64, n: u64) -> Option<Vec<Value>> {
-        let slip = self.ledger.slips.get(rooms::room_uuid(room, seq, key).as_str())?;
+        let slip = self.ledger.slips.get(self.seats.mail_id(room, seq, key).as_str())?;
         let (book, member, range) = (book(room), slip.member.clone(), json!({ "from": seq.saturating_sub(n), "to": seq - 1 }));
         let got = self.ledger_do(move |w| ledger_read(&w.ledger, &book, &member, &range)).await;
         let whole = got["ok"] == true && got["missing"].as_array().is_some_and(Vec::is_empty);

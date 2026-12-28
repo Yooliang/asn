@@ -1,3 +1,4 @@
+import { newClientId } from '../core/client-id.mjs'
 import { sinceMs } from '../core/paced-query.mjs'
 import { timeoutSignal } from './timeout-signal.mjs'
 import { LOGIN_CANNOT_STORE, startBrowserLogin, finishBrowserLogin } from '../account/browser-login.mjs'
@@ -46,6 +47,7 @@ export function createWebLogin({ session, store = createCredentialStore(), base,
   let failure = ''
   let halfway = false
   let pin = null
+  let createKey = ''
   let timer = null
   let due = ''
   const watchers = new Set()
@@ -227,11 +229,11 @@ export function createWebLogin({ session, store = createCredentialStore(), base,
       onLogout()
       expire('')
     },
-    setPin: value => pinCall('web_pin_set', value, pin?.kind === 'forgot' ? { forgot: true } : {}),
+    setPin: value => pinCall('web_pin_set', value, pin?.kind === 'forgot' ? { forgot: true, client_id: recall(FORGOT_KEY) } : { client_id: createKey ||= newClientId() }),
     openPin: value => pinCall('web_pin_open', value),
     async forgotPin() {
       if (!pin) return
-      remember('1', FORGOT_KEY)
+      remember(newClientId(), FORGOT_KEY)
       await leavePin(PIN_TEXT.again)
     },
     pinFromBackend(data) {
