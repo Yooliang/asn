@@ -4,12 +4,12 @@ import { writeFileDeep } from '../build/lib/file-out.mjs'
 import { isMainScript, repoRoot, root } from '../build/lib/root.mjs'
 import { renamedSince } from './comment-lines.mjs'
 import { CHINESE, baselineText, explainBetter, explainWorse, movedLinesSince, nextBaseline, readBaseline } from './ui-chinese-ratchet.mjs'
-import { isRustTestFile, rustNoComments, rustProductionLines } from '../app/test/helpers/rust-source-scan.mjs'
+import { isRustTestFile, rustNoComments, rustProductionLines, rustShape } from '../app/test/helpers/rust-source-scan.mjs'
 import { existsAt, resolveBaseRef } from '../app/test/helpers/pr-base.mjs'
 
 export const RUST_BASELINE = path.join(root, 'test', 'golden', 'rust-chinese-baseline.json')
 export const RUST_BASELINE_GIT = 'app/test/golden/rust-chinese-baseline.json'
-export const RUST_NOTE = '電腦版 Rust（app/src-tauri/src）每個非測試檔「不是註解、不是記錄、含中文的程式行」數，只准減少：#[cfg(test)] 區塊、elog!／olog!／.line( 那一行與註解不算。把句子搬進字串表之後，用 node ../ci/rust-chinese-ratchet.mjs --update 把基準降下來；新的寫死中文不准加進基準，請改走字串表的 i18n::text；改名沿用舊路徑的基準；拆檔搬到新檔的每一行中文，都要是這張 PR 從原檔刪掉的舊行（逐行對照，對不到的照樣紅），不能拿別處少掉的行數換新的寫死中文。規則見 #6546'
+export const RUST_NOTE = '電腦版 Rust（app/src-tauri/src）每個非測試檔「不是註解、不是記錄、含中文的程式行」數，只准減少：#[cfg(test)] 區塊與它宣告的外部測試模組檔整檔、elog!／olog!／.line( 那一行與註解不算。把句子搬進字串表之後，用 node ../ci/rust-chinese-ratchet.mjs --update 把基準降下來；新的寫死中文不准加進基準，請改走字串表的 i18n::text；改名沿用舊路徑的基準；拆檔搬到新檔的每一行中文，都要是這張 PR 從原檔刪掉的舊行（逐行對照，對不到的照樣紅），不能拿別處少掉的行數換新的寫死中文。規則見 #6546'
 export const RUST_UPDATE_CMD = 'node ../ci/rust-chinese-ratchet.mjs --update'
 const LOG_LINE = /\b(?:elog|olog)!\s*\(|\.line\s*\(/
 
@@ -24,9 +24,87 @@ export function rustChineseLines(text) {
 
 export const countRustChineseLines = text => rustChineseLines(text).length
 
+const cfgIsTestOnly = attrs => {
+  for (const m of attrs.matchAll(/#\[cfg\((.*)\)\]/gs)) {
+    const inner = m[1].trim()
+    if (inner === 'test') return true
+    const all = /^all\((.*)\)$/s.exec(inner)
+    if (all && all[1].split(',').map(x => x.trim()).includes('test')) return true
+  }
+  return false
+}
+
+const moduleDirOf = (file, inline) => {
+  const dir = path.posix.dirname(file)
+  const base = path.posix.basename(file, '.rs')
+  const own = ['mod', 'lib', 'main'].includes(base) ? dir : `${dir}/${base}`
+  return inline.length ? `${own}/${inline.join('/')}` : own
+}
+
+function moduleDecls(file, text) {
+  const shape = rustShape(String(text).replace(/\r\n/g, '\n'))
+  const decls = []
+  const stack = []
+  let depth = 0
+  const token = /((?:#\[[^\]]*\]\s*)*)(?:pub(?:\([^)]*\))?\s+)?mod\s+(\w+)\s*(;|\{)|[{}]/g
+  for (let m = token.exec(shape); m; m = token.exec(shape)) {
+    if (m[0] === '{') { depth++; continue }
+    if (m[0] === '}') {
+      depth--
+      while (stack.length && stack[stack.length - 1].depth > depth) stack.pop()
+      continue
+    }
+    const attrs = text.slice(m.index, m.index + m[0].length)
+    const pathAttr = /#\[path\s*=\s*"([^"]+)"/.exec(attrs)?.[1]
+    const testOnly = cfgIsTestOnly(attrs) || stack.some(x => x.testOnly)
+    if (m[3] === '{') {
+      depth++
+      stack.push({ name: m[2], testOnly, depth })
+      continue
+    }
+    const inline = stack.map(x => x.name)
+    const targets = pathAttr
+      ? [path.posix.normalize(path.posix.join(path.posix.dirname(file), ...inline, pathAttr))]
+      : [`${moduleDirOf(file, inline)}/${m[2]}.rs`, `${moduleDirOf(file, inline)}/${m[2]}/mod.rs`]
+    decls.push({ targets, testOnly })
+  }
+  return decls
+}
+
+export function cfgTestModuleFiles(texts) {
+  const entries = Object.entries(texts)
+  const declsByFile = new Map(entries.map(([file, text]) => [file, moduleDecls(file, text)]))
+  let testOnly = new Set()
+  for (let round = 0; round < entries.length + 1; round++) {
+    const next = new Set()
+    const production = new Set()
+    for (const [file, decls] of declsByFile) {
+      for (const decl of decls) {
+        const bucket = decl.testOnly || testOnly.has(file) ? next : production
+        for (const target of decl.targets) bucket.add(target)
+      }
+    }
+    for (const file of production) next.delete(file)
+    if (next.size === testOnly.size && [...next].every(f => testOnly.has(f))) return next
+    testOnly = next
+  }
+  return testOnly
+}
+
+let cachedTestOnly = null
+function currentTestOnlyFiles() {
+  if (cachedTestOnly) return cachedTestOnly
+  const texts = {}
+  for (const abs of walk(path.join(repoRoot, 'app', 'src-tauri', 'src')).sort()) {
+    texts[path.relative(repoRoot, abs).split(path.sep).join('/')] = fs.readFileSync(abs, 'utf8')
+  }
+  cachedTestOnly = cfgTestModuleFiles(texts)
+  return cachedTestOnly
+}
+
 export const RUST_SCOPE = {
   dir: 'app/src-tauri/src',
-  counted: isCountedRustFile,
+  counted: file => isCountedRustFile(file) && !currentTestOnlyFiles().has(file),
   linesOf: text => rustChineseLines(text),
 }
 
@@ -39,13 +117,17 @@ const walk = (dir, out = []) => {
 }
 
 export function scanRustChinese(dir = path.join(repoRoot, 'app', 'src-tauri', 'src')) {
+  const texts = {}
+  for (const abs of walk(dir).sort()) {
+    texts[path.relative(repoRoot, abs).split(path.sep).join('/')] = fs.readFileSync(abs, 'utf8')
+  }
+  const testOnly = cfgTestModuleFiles(texts)
   const files = {}
   let scanned = 0
-  for (const abs of walk(dir).sort()) {
-    const rel = path.relative(repoRoot, abs).split(path.sep).join('/')
-    if (!isCountedRustFile(rel)) continue
+  for (const [rel, text] of Object.entries(texts)) {
+    if (!isCountedRustFile(rel) || testOnly.has(rel)) continue
     scanned++
-    const n = countRustChineseLines(fs.readFileSync(abs, 'utf8'))
+    const n = countRustChineseLines(text)
     if (n > 0) files[rel] = n
   }
   return { files, scanned }

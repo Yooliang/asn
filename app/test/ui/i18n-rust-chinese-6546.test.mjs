@@ -6,7 +6,7 @@ import path from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import {
-  RUST_BASELINE, RUST_BASELINE_GIT, RUST_SCOPE, countRustChineseLines, explainRustBetter, explainRustWorse, isCountedRustFile, rustChineseLines, scanRustChinese,
+  RUST_BASELINE, RUST_BASELINE_GIT, RUST_SCOPE, cfgTestModuleFiles, countRustChineseLines, explainRustBetter, explainRustWorse, isCountedRustFile, rustChineseLines, scanRustChinese,
 } from '../../../ci/rust-chinese-ratchet.mjs'
 import { addedSinceBase, compareCounts, movedLinesSince, readBaseline } from '../../../ci/ui-chinese-ratchet.mjs'
 import { existsAt, resolveBaseRef, showAt } from '../helpers/pr-base.mjs'
@@ -115,4 +115,26 @@ test('#6546 自證：拆檔逐行對照刪掉的舊行，測試檔刪掉的中�
   } finally {
     fs.rmSync(dir, { recursive: true, force: true })
   }
+})
+
+test('#6546 自證：cfg(test) 宣告的外部測試模組檔整檔不算，正式宣告過的照算', () => {
+  const root = 'app/src-tauri/src'
+  const testOnly = cfgTestModuleFiles({
+    [`${root}/lib.rs`]: '#[cfg(test)] #[path = "util/golden_util.rs"]\nmod golden_util;\n#[cfg(any(test, desktop))] #[path = "util/file_lock.rs"] mod file_lock;\n#[path = "launch/dual.rs"] mod dual;\nmod launch;',
+    [`${root}/launch.rs`]: '#[cfg(test)]\nmod golden;\n#[cfg(all(test, unix))]\nmod live;\nmod term;\n#[cfg(test)]\nmod dual;',
+    [`${root}/launch/term.rs`]: 'mod dual;\n#[cfg(test)]\nmod notice_tests { mod key; }',
+    [`${root}/launch/golden.rs`]: 'mod helper;\nfn t() { let s = "黃金檔的中文"; }',
+    [`${root}/launch/golden/helper.rs`]: 'fn t() { let s = "子模組的中文"; }',
+  })
+  for (const file of ['util/golden_util.rs', 'launch/golden.rs', 'launch/golden/mod.rs', 'launch/golden/helper.rs', 'launch/live.rs', 'launch/term/notice_tests/key.rs']) {
+    assert.ok(testOnly.has(`${root}/${file}`), `${file} 是 cfg(test) 外部測試模組，不該算`)
+  }
+  for (const file of ['util/file_lock.rs', 'launch/term.rs', 'launch/dual.rs', 'launch/term/dual.rs', 'lib.rs']) {
+    assert.ok(!testOnly.has(`${root}/${file}`), `${file} 有正式宣告，照算`)
+  }
+  for (const file of ['launch/term/golden.rs', 'bridge/engines/golden.rs', 'util/golden_util.rs', 'bridge/core/fail_notice/notice_tests/key.rs']) {
+    assert.ok(!(file in scan.files) && !(`${root}/${file}` in baseline), `${file} 不該進基準`)
+    assert.equal(RUST_SCOPE.counted(`${root}/${file}`), false, `${file} 刪掉的中文不能拿去抵新檔`)
+  }
+  assert.equal(RUST_SCOPE.counted(`${root}/lib.rs`), true)
 })
