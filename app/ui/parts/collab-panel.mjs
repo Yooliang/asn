@@ -77,6 +77,7 @@ export const AsnCollabPanel = {
           <input class="set-input" type="number" min="1" :value="state.grant.count" :disabled="state.grant.busy" @input="flow.typeGrant($event.target.value)" @change="flow.setGrant('count', $event.target.value)">
           張
         </label>
+        <asn-note class="collab-room">{{ flow.grantRoom() }}</asn-note>
         <asn-status v-if="state.grant.busy" kind="busy"></asn-status>
         <asn-status v-else-if="state.grant.error" kind="fail" :text="state.grant.error"></asn-status>
         <asn-actions>

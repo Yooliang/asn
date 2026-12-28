@@ -144,6 +144,8 @@ mod input_consent;
 mod ads;
 #[cfg(desktop)]
 mod agent_setup;
+#[path = "logging/work_log.rs"] #[cfg(desktop)]
+mod work_log;
 #[cfg(desktop)]
 mod agent_tools;
 #[cfg(desktop)]

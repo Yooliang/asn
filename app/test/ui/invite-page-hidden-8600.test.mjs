@@ -58,7 +58,7 @@ function shownDisplay(el) {
 
 test('#8600 官網邀請頁：帶 hidden 的元素（連結不完整時的三顆按鈕、邀請碼那行、提示）樣式不會把它們又顯示出來', () => {
   const els = hiddenElements()
-  assert.deepEqual(els.map(e => e.id).sort(), ['bad', 'code-row', 'copy', 'open', 'web'])
+  assert.deepEqual(els.map(e => e.id).sort(), ['bad', 'code-row', 'copy', 'no-app', 'open', 'web'])
   for (const el of els) assert.equal(shownDisplay(el), 'none', `#${el.id} 有 hidden 卻還看得到`)
 })
 
