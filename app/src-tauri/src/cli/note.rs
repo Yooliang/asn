@@ -1,0 +1,31 @@
+use std::path::Path;
+
+pub const FILE: &str = "cli.json";
+
+pub fn note_here() {
+    let Some(cli) = super::cli_exe() else { return };
+    if let Err(e) = note_in(&crate::identity::home_dir().join(crate::home::NEW_NAME), &cli) {
+        elog!("記不下 asn-cli 的位置：{e}");
+    }
+}
+
+fn note_in(dir: &Path, cli: &Path) -> std::io::Result<()> {
+    let Some(cli) = cli.to_str() else { return Ok(()) };
+    crate::settings::atomic::write(&dir.join(FILE), serde_json::json!({ "path": cli }).to_string().as_bytes(), crate::settings::atomic::STATE)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn notes_the_place_and_follows_a_move() {
+        let d = tempfile::tempdir().unwrap();
+        let dir = d.path().join(".asn");
+        for at in ["/tmp/.mount_a/usr/bin/asn-cli", "/tmp/.mount_b/usr/bin/asn-cli", "/opt/牧 陽/asn-cli"] {
+            note_in(&dir, Path::new(at)).unwrap();
+            let v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(dir.join(FILE)).unwrap()).unwrap();
+            assert_eq!(v["path"], at);
+        }
+    }
+}

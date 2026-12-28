@@ -19,6 +19,7 @@ function world(answers: Record<string, Json>, signedUser: string | null = USER) 
     rpc: (fn: string, args: Record<string, unknown>) => {
       calls.push([fn, args]);
       const a = answers[fn];
+      if (a?.failed) return Promise.resolve({ data: null, error: a.failed });
       return Promise.resolve({ data: typeof a === "function" ? a(args) : a ?? null, error: null });
     },
     ring: (t: string, p?: Record<string, unknown>) => { rings.push([t, p]); return Promise.resolve(); },
@@ -49,6 +50,15 @@ Deno.test("#3069 開對話：對象只能指定一種；身分只取自金鑰與
   assertEquals(w.calls.length, 1);
   assertEquals(await world({ asn_relay_pair_open: { error: "dm_rooms_off" } }).run("pair_open", { person: true }), { status: 404, body: { error: "not_found" } });
   assertEquals((await world({ asn_relay_pair_open: { error: "same_identity" } }).run("pair_open", { person: true })).status, 409);
+});
+
+Deno.test("#3069 寄出後查不到附件有沒有附上：說沒附上，不當成齊全", async () => {
+  const w = world({
+    asn_relay_attach_claim: {}, asn_relay_attach_bind: { bound: 1 },
+    asn_relay_pair_post: { room: ROOM, seq: 7, id: "L", from: "u:x" }, asn_relay_pair_sent: { failed: { message: "timeout" } },
+  });
+  const r = await w.run("room_post", { room: ROOM, body: "hi", client_id: CID, attachment_ids: [FILE] });
+  assertEquals([r.status, r.body.attachments_missing], [200, [FILE]]);
 });
 
 Deno.test("#3069 寄信：叫醒鈴只敲後台給的對方、同步鈴另外敲、附件先綁再敲鈴、對方是人才推播", async () => {

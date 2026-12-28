@@ -23,16 +23,16 @@ export function createAccountsLedger({ api, log = (...a) => console.info(...a), 
       const v = await api.ledgerRead()
       clearOld()
       if (rosterOk(v?.data)) return v.data
-      if (v?.error !== 'no_snapshot') log('[額度帳本] 讀不出來，等後台的列表', v?.error ?? '')
-    } catch (e) { log('[額度帳本] 讀不到，等後台的列表', reason(e)) }
+      if (v?.error !== 'no_snapshot') log('[ledger] accounts book unreadable, waiting for the backend roster', v?.error ?? '')
+    } catch (e) { log('[ledger] accounts book read failed, waiting for the backend roster', reason(e)) }
     return null
   }
   const save = async (roster, { devices = [], nodeLabel } = {}) => {
     try {
       const v = await api.ledgerSave(roster.now, ledgerQuota(roster, { nodeLabel }), ledgerPartners(roster, devices))
       if (v?.ok === true) return true
-      log('[額度帳本] 沒有存', v?.error ?? '')
-    } catch (e) { log('[額度帳本] 存不進去', reason(e)) }
+      log('[ledger] accounts book not saved', v?.error ?? '')
+    } catch (e) { log('[ledger] accounts book save failed', reason(e)) }
     return false
   }
   return { load, save }

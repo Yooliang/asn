@@ -1,9 +1,11 @@
 import { focusHold } from '../core/dialog.mjs'
 import { AsnActions, AsnButton } from '../core/ui-kit.mjs'
-import { COLORS, COLOR_LABEL, SIZES, SIZE_LABEL, TOOLS, TOOL_LABEL, createMarkup, drawOp, exportPlan, fitView, mosaicCell, rectOf, placeTextBox, renderAll, strokeWidth, textBackdrop, textSize, textStroke, toImagePoint } from '../chat/markup.mjs'
+import { fitField } from '../chat/line-chat.mjs'
+import { COLORS, COLOR_LABEL, SIZES, SIZE_LABEL, TOOLS, TOOL_LABEL, TEXT_TYPE_MAX, createMarkup, drawOp, exportPlan, fitView, mosaicCell, rectOf, placeTextBox, renderAll, strokeWidth, textBackdrop, textFont, textPad, textSize, textStroke, toImagePoint, wrapText } from '../chat/markup.mjs'
 
-const { ref, computed, reactive, onMounted, onBeforeUnmount, nextTick } = Vue
-const ICON = {   // 每個圖示一條路徑；fill＝實心
+const { ref, computed, reactive, watch, onMounted, onBeforeUnmount, nextTick } = Vue
+const TEXT_SPARE = 1
+const ICON = {
   pen: { d: 'M4 20l1-4L16.5 4.5a2 2 0 0 1 3 3L8 19z' },
   marker: { d: 'M5 19h6M9 15l7-9 3 2.4-7 9L8 17z M3 21.5h18' },
   rect: { d: 'M4 6h16v12H4z' },
@@ -12,23 +14,27 @@ const ICON = {   // 每個圖示一條路徑；fill＝實心
   mosaic: { d: 'M4 4h5v5H4zM14 4h5v5h-5zM9 9h5v5H9zM4 14h5v5H4zM14 14h5v5h-5z', fill: true },
 }
 
+export const LEAVE_MARKS_TEXT = '還沒送出，再按一次就放棄畫好的標註。'
+
 export const Annotator = {
   name: 'Annotator',
   components: { AsnButton, AsnActions },
   props: {
-    blob: { type: Object, required: true },        // 要標註的圖片（截圖的 PNG，或貼上的圖片）
-    caption: { type: String, default: '' },         // 說明文字的初始值（輸入框裡原本打的字）
-    busy: { type: Boolean, default: false },        // 送出處理中（鎖住按鈕）
-    message: { type: String, default: '' },         // 處理失敗等提示
+    blob: { type: Object, required: true },
+    caption: { type: String, default: '' },
+    enterSends: { type: Boolean, default: true },
+    busy: { type: Boolean, default: false },
+    message: { type: String, default: '' },
   },
   emits: ['done', 'cancel'],
   setup(props, { emit }) {
     const baseEl = ref(null), topEl = ref(null), boxEl = ref(null), textEl = ref(null), capEl = ref(null)
     const tool = ref('pen'), color = ref(COLORS[0]), size = ref(2)
-    const text = reactive({ open: false, px: 0, py: 0, value: '' })   // px／py：點的位置（畫面像素，相對圖片顯示區）
-    const cap = ref(props.caption)
+    const text = reactive({ open: false, px: 0, py: 0, value: '' })
+    const given = props.caption, cap = ref(given)
+    let restarted = false
     const note = ref('')
-    const marks = createMarkup(), tick = ref(0)   // tick：清單變動時讓按鈕狀態重算
+    const marks = createMarkup(), tick = ref(0)
     const state = reactive({ w: 0, h: 0, view: { w: 0, h: 0 } })
     let bmp = null, draft = null, drawing = false
 
@@ -71,6 +77,7 @@ export const Annotator = {
     const baseOp = () => ({ color: color.value })
     function down(e) {
       if (e.button !== 0 || props.busy) return
+      note.value = ''
       if (text.open) commitText()
       const p = pointOf(e)
       if (tool.value === 'text') { openText(e, p); return }
@@ -99,16 +106,18 @@ export const Annotator = {
       repaintTop()
     }
 
-    // 文字：在點的位置放一個輸入框，Enter 確定（Shift+Enter 換行）、Esc 取消這一段字
-    // 輸入框放在圖片顯示區（.an-stage）裡，座標與圖片同一個系統；靠邊時往內推，最後畫上去的位置就是輸入框的位置
     const viewScale = () => (state.w ? state.view.w / state.w : 1)
-    const textPx = () => textSize(size.value, state.w) * viewScale()   // 輸入框的字級（畫面像素），與畫上去的大小成比例
-    const textRows = () => text.value.split('\n').length
-    const textBox = computed(() => placeTextBox(text.px, text.py, textRows() * textPx() * 1.25, state.view.w, state.view.h))
+    const textPx = () => textSize(size.value, state.w) * viewScale()
+    const pen = makeCanvas(1, 1).getContext?.('2d')
+    const widthOf = t => { if (!pen) return 0; pen.font = textFont(textPx()); return pen.measureText(t).width }
+    const wrapped = computed(() => wrapText(text.value, state.view.w - textPad(textPx()) - TEXT_SPARE, widthOf))
+    const textRows = () => wrapped.value.split('\n').length
+    const textW = () => Math.max(...wrapped.value.split('\n').map(widthOf)) + textPad(textPx()) + TEXT_SPARE
+    const textBox = computed(() => placeTextBox(text.px, text.py, textRows() * textPx() * 1.25, state.view.w, state.view.h, Math.max(160, textW())))
     const textStyle = computed(() => {
       const b = textBox.value, px = textPx(), c = color.value, st = textStroke(c), o = Math.max(1, px / 14)
       const shadow = [[-o, 0], [o, 0], [0, -o], [0, o], [-o, -o], [o, -o], [-o, o], [o, o]].map(([dx, dy]) => dx + 'px ' + dy + 'px 0 ' + st).join(',')
-      return { left: b.left + 'px', top: b.top + 'px', width: Math.max(0, state.view.w - b.left) + 'px', fontSize: px + 'px', color: c, background: textBackdrop(c), textShadow: shadow }
+      return { left: b.left + 'px', top: b.top + 'px', width: Math.max(0, state.view.w - b.left) + 'px', paddingRight: textPad(px) + 'px', fontSize: px + 'px', color: c, background: textBackdrop(c), textShadow: shadow }
     })
     function openText(e, p) {
       const k = viewScale()
@@ -117,7 +126,7 @@ export const Annotator = {
     }
     function commitText() {
       if (!text.open) return
-      const v = text.value, b = textBox.value, k = viewScale(); text.open = false
+      const v = wrapped.value, b = textBox.value, k = viewScale(); text.open = false
       if (marks.commit({ type: 'text', color: color.value, size: textSize(size.value, state.w), x: b.left / k, y: b.top / k, text: v })) repaint()
     }
     const cancelText = () => { text.open = false }
@@ -128,6 +137,7 @@ export const Annotator = {
 
     async function finish() {
       if (props.busy || !bmp) return
+      note.value = ''
       commitText()
       for (const { w, h } of exportPlan(state.w, state.h)) {
         try {
@@ -146,7 +156,20 @@ export const Annotator = {
       }
       note.value = '這個環境不能輸出圖片。'
     }
-    const cancel = () => { if (!props.busy) emit('cancel') }
+    function cancel() {
+      if (props.busy) return
+      if ((hasMarks.value || (text.open && text.value.trim())) && note.value !== LEAVE_MARKS_TEXT) { note.value = LEAVE_MARKS_TEXT; return }
+      const left = cap.value.trim()
+      emit('cancel', left === given ? '' : left, restarted && !left.includes(given) ? '' : given)
+    }
+    const noteRestart = ({ target: el }) => { if (el.selectionStart === 0 && el.selectionEnd === el.value.length) restarted = true }
+    function onCapEnter(e) {
+      if (!props.enterSends) return
+      e.preventDefault()
+      void finish()
+    }
+    const fitCap = () => { if (capEl.value) fitField(capEl.value) }
+    watch(cap, fitCap, { flush: 'post' })
 
     function onKey(e) {
       const typing = text.open || e.target === capEl.value
@@ -159,11 +182,12 @@ export const Annotator = {
     onMounted(() => {
       window.addEventListener('keydown', onKey, true)
       ro = new ResizeObserver(fit); ro.observe(boxEl.value)
+      fitCap()
       void load()
     })
     onBeforeUnmount(() => { window.removeEventListener('keydown', onKey, true); ro && ro.disconnect(); bmp && bmp.close && bmp.close() })
 
-    return { hold: focusHold(), textStyle, textRows, baseEl, topEl, boxEl, textEl, capEl, tool, color, size, text, cap, note, state, canUndo, canRedo, hasMarks, TOOLS, TOOL_LABEL, COLORS, COLOR_LABEL, SIZES, SIZE_LABEL, ICON, down, move, up, commitText, cancelText, undo, redo, clearAll, finish, cancel }
+    return { hold: focusHold(), TEXT_TYPE_MAX, textStyle, textRows, baseEl, topEl, boxEl, textEl, capEl, tool, color, size, text, cap, note, state, canUndo, canRedo, hasMarks, TOOLS, TOOL_LABEL, COLORS, COLOR_LABEL, SIZES, SIZE_LABEL, ICON, down, move, up, commitText, cancelText, undo, redo, clearAll, finish, cancel, noteRestart, onCapEnter }
   },
   template: `
 <div class="annot" :ref="hold" tabindex="-1" role="dialog" aria-modal="true" aria-label="標註圖片">
@@ -189,12 +213,12 @@ export const Annotator = {
     <div class="an-stage" :style="{ width: state.view.w + 'px', height: state.view.h + 'px' }">
       <canvas ref="baseEl" class="an-cv" aria-label="要標註的圖片"></canvas>
       <canvas ref="topEl" class="an-cv an-top" :class="'tool-' + tool" @pointerdown="down" @pointermove="move" @pointerup="up" @pointercancel="up" @mousedown.prevent></canvas>
-      <textarea v-if="text.open" ref="textEl" class="an-text" :rows="textRows()" wrap="off" spellcheck="false" v-model="text.value" :style="textStyle" aria-label="輸入要放在圖上的文字" @keydown.enter.exact.prevent="commitText" @keydown.esc.stop.prevent="cancelText" @blur="commitText"></textarea>
+      <textarea v-if="text.open" ref="textEl" class="an-text" :rows="textRows()" :maxlength="TEXT_TYPE_MAX" spellcheck="false" v-model="text.value" :style="textStyle" aria-label="輸入要放在圖上的文字" @keydown.enter.exact.prevent="commitText" @keydown.esc.stop.prevent="cancelText" @blur="commitText"></textarea>
     </div>
     <div class="an-msg" v-if="note || message" role="status">{{ note || message }}</div>
   </div>
   <div class="an-foot">
-    <input ref="capEl" class="an-cap" type="text" v-model="cap" maxlength="500" placeholder="說明文字（選填）" aria-label="說明文字" @keydown.enter.prevent="finish">
+    <textarea ref="capEl" class="an-cap" rows="1" v-model="cap" maxlength="500" placeholder="說明文字（選填）" aria-label="說明文字" @beforeinput="noteRestart" @keydown.enter.exact="onCapEnter"></textarea>
     <asn-actions>
       <asn-button :disabled="busy" @click="cancel">取消</asn-button>
       <asn-button level="primary" :disabled="busy" @click="finish">{{ busy ? '傳送中…' : '傳送' }}</asn-button>

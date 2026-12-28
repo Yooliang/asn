@@ -1,3 +1,4 @@
+import { t } from '../i18n/t.mjs'
 import { MODEL_CATALOG, isTermProfile } from '../launch/model-catalog.mjs'
 import { isAsnWindow, isDeviceLiveStatus } from '../roster/roster.mjs'
 import { applyDeviceOrder, isDeviceOnline, isDeviceRemoved, launchDeviceEntries, normalizeKeys } from '../device/device-order.mjs'
@@ -5,12 +6,16 @@ import { deviceNameOf } from '../device/device-known.mjs'
 import { isCloudAgentDevice } from '../device/presence.mjs'
 
 export const LINUX_CLOSED = '這台是 Linux 設備，沒有設定畫面。要開放的話，請在那台的 ~/.asn/launcher.json 寫好 profiles 和 cwd_allow（工作資料夾白名單），或設環境變數 ASN_LAUNCH_AUTO=1 讓它自動偵測，再重啟 ASN 機器橋。沒有桌面時會用 tmux 開（需要 tmux 3.2 以上）'
+export const HEADLESS_ON_HINT = '到手機或電腦版 ASN 的「設定 → 安全性」打開「允許我的其他設備」開頭的那一項'
 const OLD_PAGE_NAMES = Object.freeze([
   ['→ 視窗與系統匣，勾「允許我的其他設備替這台開新夥伴」', '→ 安全性，勾「允許我的其他設備替這台開新夥伴」'],
   ['→ 啟動設定，在「可以開新夥伴的資料夾」', '→ 安全性，在「可以開新夥伴的資料夾」'],
   ['這台電腦的啟動設定裡沒有可用的 Claude', '這台電腦還沒有可用的 Claude'],
   ['→ 啟動設定 加上 Claude 再按一次', '→ 進階設定 → Claude 確認安裝與登入狀態，再按一次'],
   ['→ 啟動設定 確認 Claude 的位置', '→ 進階設定 → Claude 確認安裝狀態'],
+  ['請執行 asn-bridge remote on 後重新啟動', `請${HEADLESS_ON_HINT}，等這台跟上（約一分鐘）再重新啟動`],
+  ['到那台執行 asn-bridge remote on 後', `${HEADLESS_ON_HINT}後`],
+  ['到那台執行 asn-bridge remote on', HEADLESS_ON_HINT],
 ])
 export const modernPageNames = text => OLD_PAGE_NAMES.reduce((s, [oldText, newText]) => s.replaceAll(oldText, newText), String(text ?? ''))
 export const closedByDevice = reason => `這台設備不開放開新夥伴：${reason}`
@@ -23,18 +28,22 @@ export function closedReasonOf(machine, fallback) {
   return fallback
 }
 export const OFFLINE_REASON = '這台設備目前離線，開機並打開 ASN 後才能在上面開夥伴'
-// friends／asn：跟設定「設備」頁籤同一份在線判斷（isDeviceOnline）；沒傳 friends 的舊呼叫端不做在線檢查
-export function launchDisableReason(nodeKey, { selfNode, partnerModels, remoteLaunchers, remoteMachines = {}, friends, asn = {}, cloudOnline = [], hosts = true }) {
+export const LAUNCH_DEVICES_TEXT = Object.freeze({
+  get none() { return t('partner.launch_devices_none') },
+  get loading() { return t('partner.launch_devices_loading') },
+  get failed() { return t('partner.launch_devices_failed') },
+  get missing() { return t('partner.launch_devices_missing') },
+})
+export function launchDisableReason(nodeKey, { selfNode, partnerModels, remoteLaunchers, remoteMachines = {}, friends, asn = {}, cloudOnline = [], hosts = true, launchersSeen = 'ok' }) {
   if (nodeKey === selfNode) {
     if (hosts !== true) return '手機不能開夥伴'
     if (!partnerModels.some(m => m.installed)) return '這台電腦尚未偵測到可開視窗的 AI 指令'
     return ''
   }
-  // 那台最後一次回報的啟動設定關機後還留著，不能當作設備在線
   if (Array.isArray(friends) && !isDeviceOnline(nodeKey, friends, { selfNode, asn, cloudOnline })) return isCloudAgentDevice(nodeKey, friends, cloudOnline) ? CLOUD_OFFLINE : OFFLINE_REASON
   const remote = remoteLaunchers[nodeKey]
-  if (!remote) return isCloudAgentDevice(nodeKey, friends, cloudOnline) ? CLOUD_CLOSED : closedReasonOf(remoteMachines[nodeKey], '這台設備尚未回報啟動設定')
-  if (!remote.profiles?.length) return '這台設備尚未回報啟動設定'
+  if (!remote) return isCloudAgentDevice(nodeKey, friends, cloudOnline) ? CLOUD_CLOSED : closedReasonOf(remoteMachines[nodeKey], LAUNCH_DEVICES_TEXT[launchersSeen] ?? LAUNCH_DEVICES_TEXT.missing)
+  if (!remote.profiles?.length) return LAUNCH_DEVICES_TEXT.missing
   return ''
 }
 

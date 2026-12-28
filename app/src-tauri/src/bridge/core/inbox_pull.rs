@@ -11,12 +11,14 @@ impl Core {
     }
 
     pub async fn pull_unpushed(&mut self, now: u64) {
-        self.now = now;
-        self.pull_orders().await;
-        self.pull_rooms(now).await;
+        self.pull_ops(now).await;
+        if self.rooms_behind || !self.rooms_bell.load(std::sync::atomic::Ordering::Relaxed) {
+            self.pull_rooms(now).await;
+        }
     }
 
-    async fn pull_orders(&self) {
+    async fn pull_ops(&mut self, now: u64) {
+        self.now = now;
         if let Some(l) = self.launcher.clone() {
             l.pull().await;
         }
@@ -40,14 +42,18 @@ impl Core {
         }
         self.ledger_answered(&r).await;
         if full {
-            self.pull_orders().await;
+            self.pull_ops(now).await;
             match &early {
                 Some(Ok(list)) => self.pull_groups(list).await,
                 _ => self.pull_rooms(now).await,
             }
         }
         match r.and(early.map_or(Ok(()), |e| e.map(drop))) {
-            Ok(_) => self.fail_step = 0,
+            Ok(_) => {
+                if std::mem::take(&mut self.fail_step) > 0 {
+                    self.outbox.back_online(now);
+                }
+            }
             Err(e) => {
                 self.log.line(&format!("pull failed ({why}): {e}"));
                 let steps = &self.cfg.pull_backoff_ms;
@@ -74,7 +80,7 @@ impl Core {
         let mut exclude = self.relay.active_names();
         let mut done: crate::key_tables::MailIdSet = HashSet::new();
         for round in 0..INBOX_ROUNDS {
-            let msgs = match &stock {
+            let mut msgs = match &stock {
                 Some(all) => self.stock_page(all, &exclude),
                 None => match self.relay.api(&crate::relay::inbox_action(&exclude), None).await {
                     Ok(v) => v.get("messages").and_then(Value::as_array).cloned().unwrap_or_default(),
@@ -86,6 +92,10 @@ impl Core {
                 },
             };
             let full = msgs.len() >= INBOX_PAGE;
+            if round == 0 && stock.is_none() {
+                self.drop_overdue_first_lines().await;
+                msgs.extend(self.first_lines.letters());
+            }
             let (mut dup, mut held) = (vec![], vec![]);
             for raw in msgs {
                 let Some(m) = Mail::from_json(&raw) else { continue };

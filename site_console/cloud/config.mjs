@@ -12,6 +12,7 @@ export const AT = {
   board: 'collector/control/board',
   pack: 'collector/control/pack',
   writer: 'collector/control/writer',
+  releaser: 'collector/control/releaser',
   localHand: 'collector/hand/local',
   cloudHand: 'collector/hand/cloud',
   app: 'collector/app',

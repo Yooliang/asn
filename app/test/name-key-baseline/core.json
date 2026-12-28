@@ -26,7 +26,7 @@
    "app/src-tauri/src/bridge/core/quota.rs": 1,
    "app/src-tauri/src/bridge/core/roster_upload.rs": 1,
    "app/src-tauri/src/bridge/core/rotate.rs": 1,
-   "app/src-tauri/src/bridge/core/state_files.rs": 4,
+   "app/src-tauri/src/bridge/core/state_files.rs": 3,
    "app/src-tauri/src/bridge/launcher.rs": 1,
    "app/src-tauri/src/bridge/rooms.rs": 2
   },

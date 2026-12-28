@@ -91,14 +91,16 @@ test('#5454 快取的列表照現有新鮮度規則標示：隔很久才打開�
   assert.equal(rosterView(cached, { now: NOW }).vendors[0].accounts[0].quota.stale, false)
 })
 
-test('#5454 登入、登出：快取清掉（換人不會看到上一個人的帳號列表）；三個呼叫處都接了', () => {
+test('#5454 登入、登出：快取清掉（換人不會看到上一個人的帳號列表）；五個呼叫處都接了', () => {
   const read = f => fs.readFileSync(new URL(`../../ui/${f}`, import.meta.url), 'utf8')
-  const panel = read('lib/account/login-panel.mjs'), page = read('pages/login/login.js')
+  const panel = read('lib/account/login-panel.mjs'), page = read('pages/login/login.js'), web = read('pages/list/web-other-mount.mjs')
   assert.match(panel, /clearRosterCache\(\); await authApi\.login\(key\)/)
   assert.match(panel, /clearRosterCache\(\)\n\s*await authApi\.logout\(stop === true\)/)
   assert.match(page, /clearRosterCache\(\); await authApi\.login\(key\)/)
-  const callers = ['lib/account/login-panel.mjs', 'pages/login/login.js'].flatMap(f => read(f).match(/authApi\.(login|logout)\(/g) ?? [])
-  assert.equal(callers.length, 3, '登入登出的呼叫處多了就要一起接上清除')
+  assert.match(page, /clearRosterCache\(\); await authApi\.logout\(false\)/)
+  assert.match(web, /clearCache = clearRosterCache,[\s\S]*clearCache\(\); await auth\.logout\(false\)/)
+  const callers = ['lib/account/login-panel.mjs', 'pages/login/login.js', 'pages/list/web-other-mount.mjs'].flatMap(f => read(f).match(/\bauth(?:Api)?\.(login|logout)\(/g) ?? [])
+  assert.equal(callers.length, 5, '登入登出的呼叫處多了就要一起接上清除')
 })
 
 test('#5454 接線：開設備與帳號時不再因為有快取就不讀後台', () => {
