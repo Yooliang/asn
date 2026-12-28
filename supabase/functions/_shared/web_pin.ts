@@ -1,4 +1,6 @@
 import type { DropLink } from "./account.ts";
+import { rpcMissing } from "./account_me.ts";
+import { parseClientId } from "./send_client_id.ts";
 
 export const WEB_PIN_DIGITS = 6;
 export const WEB_PIN_ROUNDS = 100_000;
@@ -35,10 +37,15 @@ type Rpc = (fn: string, args: Record<string, unknown>) => Promise<{ data: unknow
 const STATUS: Readonly<Record<string, number>> = { bad_request: 400, pin_weak: 400, not_owner: 403, pin_wrong: 403, not_found: 404, no_pin: 409, pin_exists: 409, pin_free: 409, pin_stale: 409, pin_wait: 429 };
 const fail = (error: string, extra: Record<string, unknown> = {}): Reply => ({ status: STATUS[error] ?? 500, body: { error: error in STATUS ? error : "internal", ...extra }, bellTopics: [] });
 
-async function run(rpc: Rpc, fn: string, args: Record<string, unknown>): Promise<Reply> {
-  const { data, error } = await rpc(fn, args);
+async function run(rpc: Rpc, fn: string, args: Record<string, unknown>, before?: Record<string, unknown>): Promise<Reply> {
+  let { data, error } = await rpc(fn, args);
+  if (error && before && rpcMissing(error)) ({ data, error } = await rpc(fn, before));
   const d = data && typeof data === "object" && !Array.isArray(data) ? (data as Record<string, unknown>) : null;
-  if (error || !d) { console.error(fn, error); return fail("internal"); }
+  if (error || !d) {
+    const code = (error as { code?: unknown } | null)?.code;
+    console.error(fn, typeof code === "string" ? code : "error");
+    return fail("internal");
+  }
   if (typeof d.error === "string") {
     return fail(d.error, { ...(typeof d.left === "number" ? { left: d.left } : {}), ...(typeof d.seconds === "number" ? { seconds: d.seconds } : {}) });
   }
@@ -65,7 +72,9 @@ export async function handleWebPinAction(rpc: Rpc, action: string, who: { userId
   if (forgot && old) return fail("bad_request");
   if (weakPin(pin)) return fail("pin_weak");
   if (forgot) return await run(rpc, "asn_relay_web_pin", { ...base, p_op: "forgot", p_hash: await pinHash(who.userId, pin) });
-  return await run(rpc, "asn_relay_web_pin", { ...base, p_op: "set", p_hash: await pinHash(who.userId, pin), p_old: old ? await pinHash(who.userId, old) : null });
+  const args = { ...base, p_op: "set", p_hash: await pinHash(who.userId, pin), p_old: old ? await pinHash(who.userId, old) : null };
+  const key = parseClientId(field(body, "client_id"));
+  return await run(rpc, "asn_relay_web_pin", { ...args, ...(key.ok && key.id ? { p_key: key.id } : {}) }, args);
 }
 
 export async function handleDeviceWebPin(rpc: Rpc, actor: string, userId: string, body: unknown): Promise<Reply> {

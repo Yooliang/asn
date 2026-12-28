@@ -23,7 +23,7 @@ test('#7891 網頁上改要先給現在的 PIN；錯了說還剩幾次、要等�
   const r = rig({ text: 'PIN 不對，還可以試 4 次' }, true)
   r.fill('482913'); assert.equal(r.flow.ready(), false)
   r.fill('482913', '482913', '111112'); assert.equal(await r.flow.save(), false)
-  assert.deepEqual(r.asked, [['482913', '111112']]); assert.equal(r.state.error, 'PIN 不對，還可以試 4 次'); assert.equal(r.state.old, ''); assert.equal(r.state.open, true)
+  assert.deepEqual(r.asked.map(a => a.slice(0, 2)), [['482913', '111112']]); assert.equal(r.state.error, 'PIN 不對，還可以試 4 次'); assert.equal(r.state.old, ''); assert.equal(r.state.open, true)
   const w = rig({ kind: 'wait', seconds: 900 }, true); w.fill('482913', '482913', '111112'); await w.flow.save(); assert.match(w.state.error, /15 分鐘/)
   const odd = rig({ kind: 'create' }, true); odd.fill('482913', '482913', '111112'); await odd.flow.save(); assert.equal(odd.state.error, T.failed)
   const ok = rig({ ok: true }, true); ok.fill('482913', '482913', '111112'); await ok.flow.save(); assert.equal(ok.state.note, T.doneWeb)
