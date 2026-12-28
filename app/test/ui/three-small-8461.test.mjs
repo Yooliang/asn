@@ -2,8 +2,9 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { EMPTY_PINS, pinChat, unpinChat } from '../../ui/lib/chat/chat-pins.mjs'
-import { rosterOrder } from '../../ui/lib/chat/search.mjs'
+import { normalizeSearchQuery, rosterOrder } from '../../ui/lib/chat/search.mjs'
 import { AsnCore } from '../../ui/lib/core/core.mjs'
+import { lastWords } from '../../ui/lib/mobile/mobile.mjs'
 import { roomItems } from '../../ui/lib/mobile/mobile-rooms.mjs'
 import { pageAway } from '../../ui/lib/notice/browser-notify.mjs'
 import { notifyPlan } from '../../ui/lib/notice/notify-plan.mjs'
@@ -11,6 +12,8 @@ import { CARDS_MAX, cardRoomText } from '../../ui/lib/rooms/card-limit.mjs'
 import { AsnCollabPanel } from '../../ui/parts/collab-panel.mjs'
 import { createGroupFlow } from '../../ui/lib/rooms/group-flow.mjs'
 import { INVITE_CARDS_HINT, INVITE_CARDS_REFUSED, cardsRefused, createGroupApi } from '../../ui/lib/rooms/groups.mjs'
+import { placeGroups } from '../../ui/lib/roster/dims.mjs'
+import { isNarrow } from '../../ui/lib/roster/merge.mjs'
 import { withRoomsGroup } from '../../ui/lib/roster/narrow-chat-tab.mjs'
 import { withPinnedGroup } from '../../ui/lib/roster/pinned-group.mjs'
 import { withUnreadGroup } from '../../ui/lib/roster/unread-group.mjs'
@@ -32,7 +35,22 @@ const squash = el => (el?.textContent ?? '').replace(/\s+/g, '')
 
 const ROOMS = roomItems(['家人', '專案甲', '財務', '測試群', '閒聊'].map((name, i) => ({ id: `g${String(i).padStart(12, '0')}`, name, last_at: new Date(Date.UTC(2026, 11, 27, 10 - i)).toISOString(), last_seq: 3, mine: [], members: [] })))
 const DEVICE = { key: 'H', kind: 'device', label: '書房', items: [] }
-const roomsOnPhone = pins => withPinnedGroup(withUnreadGroup(withRoomsGroup([DEVICE], ROOMS, pins), [], '', () => '', 'device'), pins, rosterOrder(pins, 'recent')).find(g => g.key === 'rooms').items.map(r => r.nick)
+const TABS = read('../../ui/pages/list/use-tabs-prefs.mjs').replace(/\r\n/g, '\n')
+const slice = (from, to) => {
+  const start = TABS.indexOf(from), end = TABS.indexOf(to, start + from.length)
+  assert.ok(start >= 0 && end > start, `名單頁找不到「${from}」這一段`)
+  return TABS.slice(start, end)
+}
+const PLACED = [slice('const narrowRooms = computed(', '\n'), slice('const lastOf = id =>', 'const partnerGroups = computed(')].join('\n')
+const roomsOnPhone = pins => {
+  const env = {
+    computed: fn => ({ get value() { return fn() } }), byProject: { value: false }, isNarrow, ui: { mode: 'merged' }, win: { width: 380 },
+    hub: { rows: () => ROOMS }, query: { value: '' }, plain: t => t, lastWords, core: { viewOf: () => [] }, shown: { value: [DEVICE] },
+    chatPins: { value: pins }, chatAll: { value: [] }, shownDim: { value: 'device' }, dims: { groupOrder: [], sortBy: 'recent' },
+    withPinnedGroup, placeGroups, withUnreadGroup, withRoomsGroup, normalizeSearchQuery, rosterOrder,
+  }
+  return new Function(...Object.keys(env), `${PLACED}\nreturn placedGroups()`)(...Object.values(env)).find(g => g.key === 'rooms').items.map(r => r.nick)
+}
 const FINANCE = ROOMS[2].chatId, CHITCHAT = ROOMS[4].chatId
 
 test('#8461 手機與窄視窗：釘選的群組排到群組那一組最前面，先釘的在前，取消就回原位', () => {
