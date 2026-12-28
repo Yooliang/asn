@@ -28,6 +28,8 @@ import { closeChatTab, openChatTab, orderTabs } from '../../lib/roster/ctabs.mjs
 import { totalUnread, unreadTitle } from '../../lib/settings/prefs.mjs'
 import { notifyPlan } from '../../lib/notice/notify-plan.mjs'
 import { pageAway } from '../../lib/notice/browser-notify.mjs'
+import { lookedAtElsewhere, tellLooking } from '../../lib/web/web-looking.mjs'
+import { pageScreen } from '../../shells/page-screen.mjs'
 import { patchWithFallback } from '../../lib/settings/settings-save.mjs'
 import { emit, invoke, linkApi, trayApi, voiceApi } from '../../lib/core/tauri.mjs'
 import { caps, isWeb, shellPorts as shellApi, windowPorts as windowApi } from '../../shells/current-shell.mjs'
@@ -38,7 +40,7 @@ import { createTaskManager, initialState as initialTaskState } from '../../lib/t
 import { createPhoneDictApi } from '../../lib/mobile/phone-dictation.mjs'
 import { createPhoneCallApi } from '../../lib/mobile/phone-call.mjs'
 import {
-  NOTICE_CAT_ALL, NOTICE_ID, NOTICE_TAB, filterNoticeRows, isNoticeFriend, noticeRows, noticeUnreadCount,
+  NOTICE_ID, NOTICE_TAB, filterNoticeRows, isNoticeFriend, noticeRows, noticeUnreadCount, rowKey,
   withoutNoticeTabs
 } from '../../lib/notice/notice.mjs'
 import { chatStateIn } from '../../lib/notice/ask-box.mjs'
@@ -62,9 +64,9 @@ import {
   nowPlaying, saveHealth, savedMe, showNowPlaying, skin, tabTitleBase, uiScale
 } from './startup-prefs.mjs'
 import {
-  avatars, beingViewed, core, currentSession, dims, enterChatPane, friends, groupApi, hub, loadOlder, logs, mineViewApi, noticeD, openedRooms, pane, pendingRows,
+  askQuiet, avatars, beingViewed, core, currentSession, dims, enterChatPane, friends, groupApi, hub, loadOlder, logs, mineViewApi, noticeD, openedRooms, pane, pendingRows, noticeView,
   pushLog, unsent, refreshRooms, roomBells, roomFriends, sess, sizes, sync, ui, win, narrowBack, narrowColumn, narrowFourth, narrowFourthSt, narrowSetSt, modeHere, narrowHangUpOnBack, narrowSheetNav, setChatBack,
-  heldForKey, readNow
+  heldForKey, readActive, readIfWatched, readNow, remoteFlow, rosterShown
 } from './core-roster.mjs'
 import { afterSheetRecord } from '../../lib/mobile/sheet-back.mjs'
 import { createNarrowGoto } from '../../lib/roster/narrow-goto.mjs'
@@ -104,10 +106,14 @@ if (isWeb) {
 startCallPoll({ anyCall: () => callBeats.anyCall(), pull: why => core.pull(why) })
 export const voiceCfg = reactive(normalizeCfg(keepsVoiceCfg(caps) ? await voiceApi.cfgGet().catch(() => null) : null))
 if (isWeb) onEachGesture(document, () => { wakeSounds(); if (voiceCfg.tts_auto) void primeAudio() })
+if (isWeb) {
+  const lookingAt = () => (narrowColumn() === 'list' || pageAway(document) ? '' : ui.active)
+  watch(() => [narrowColumn(), ui.active], tellLooking(lookingAt, { screen: pageScreen }))
+}
 export const notifySync = isWeb ? createNotifySync({ store: meStore, prefs: notifyPrefs }) : null
 if (isWeb) browserPage().onStorage(onOtherTabPrefs({ notifySync, browserNotify, skin, voiceCfg, loadVoice: voiceApi.cfgGet }))
 core.on('notify', n => {
-  const plan = notifyPlan(n, { caps, notifyPrefs: notifyPrefs.value, status: me.status, browserOn: browserNotify.isOn(), tabHidden: pageAway(document) })
+  const plan = notifyPlan(n, { caps, notifyPrefs: notifyPrefs.value, status: me.status, browserOn: browserNotify.isOn(), tabHidden: pageAway(document), seenElsewhere: lookedAtElsewhere(n.friend?.id) })
   if (plan.sound) SOUNDS[plan.sound]?.()
   if (plan.browser) browserNotify.show(plan.browser, { open: id => openChat(id) })
   if (caps.shellVoice ? phoneVoice.autoSpeak(n, { foreground: document.visibilityState === 'visible', calling: callBeats.anyCall() }) : shouldAutoSpeak(n, voiceCfg, me.status) && !callBeats.anyCall()) readAloud?.speakAuto(`auto:${n.friend.id}:${Date.now()}`, n.line)
@@ -130,7 +136,7 @@ async function openRoomChat(id) {
     await windowApi.openChat(id, `${plain(f.nick)} - 對話`)
     sync(); pushLog(id)
   }
-  await hub.open(rid, { mark: () => ui.mode !== 'merged' || (ui.active === id && narrowColumn() !== 'list') })
+  await hub.open(rid, { mark: ui.mode === 'merged' ? () => ui.active === id && narrowColumn() !== 'list' : undefined })
   pushLog(id); sync()
 }
 export async function openGroupMenu(chatId, what) {
@@ -176,6 +182,7 @@ export const groupFlow = createGroupFlow({
 })
 watch(() => hub.raw(groupFlow.state.made?.id), () => groupFlow.syncMade())
 watch(() => [hub.raw(groupFlow.state.roomId), friends.value], () => groupFlow.syncManage())
+watch(() => hub.raw(groupFlow.state.roomId)?.last_seq, () => { if (rosterShown()) groupFlow.syncManage() })
 const inviteHold = createInviteHold({
   reactive, isMain: () => true,
   open: code => { void shellApi.showMain().catch(() => {}); groupFlow.openJoin(code) },
@@ -186,24 +193,19 @@ watchInvite(core.hub, onInviteCode)
 await core.hub.ready()
 void linkApi.invitePending().then(onInviteCode).catch(e => console.warn('[ASN] 讀不到啟動前的邀請', String(e?.message ?? e)))
 
-export const noticeView = reactive({ cat: NOTICE_CAT_ALL, sel: '', opened: [] })
 let setRailTab = () => {}
 export function setSetRailTab(f) { setRailTab = f }
 const noticeFriendNow = computed(() => friends.value.find(isNoticeFriend) ?? null)
-export const noticeAll = computed(() => noticeRows(logs[NOTICE_ID] ?? [], { unread: noticeFriendNow.value?.unread ?? 0, opened: noticeView.opened, chatState: chatStateIn(friends.value) }))
+export const noticeAll = computed(() => noticeRows(logs[NOTICE_ID] ?? [], { unread: noticeFriendNow.value?.unread ?? 0, chatState: chatStateIn(friends.value) }))
 export const noticeListAll = computed(() => mergeNoticeRows(noticeAll.value, contextRows(noticeD.st.list, { chatState: chatStateIn(friends.value) })))
 export const noticeShown = computed(() => filterNoticeRows(noticeListAll.value, noticeView.cat))
-export const noticeUnreadN = computed(() => noticeUnreadCount(noticeAll.value))
+export const noticeUnreadN = computed(() => noticeFriendNow.value?.unread ?? 0)
+export const noticeHiddenN = computed(() => noticeUnreadCount(noticeAll.value) - noticeUnreadCount(filterNoticeRows(noticeAll.value, noticeView.cat)))
 export const noticeSelRow = computed(() => noticeAll.value.find(r => r.key === noticeView.sel) ?? null)
-export function markAllNotices() {
-  core.markRead(NOTICE_ID)
-  noticeView.opened = []
-}
+export const markAllNotices = () => core.markRead(NOTICE_ID)
 function markNoticeOne(key) {
-  const opened = noticeView.opened.includes(key) ? noticeView.opened : [...noticeView.opened, key]
-  const left = noticeUnreadCount(noticeRows(logs[NOTICE_ID] ?? [], { unread: noticeFriendNow.value?.unread ?? 0, opened }))
-  if (left === 0) markAllNotices()
-  else noticeView.opened = opened
+  const row = (logs[NOTICE_ID] ?? []).find((m, i) => rowKey(m, i) === key)
+  if (row) core.markRead(NOTICE_ID, m => m.id === row.id && m.t === row.t)
 }
 let deviceShownNow = () => false
 export function setDeviceShown(f) { deviceShownNow = f }
@@ -229,12 +231,9 @@ export async function openNoticeRow(key) {
     sync()
     return
   }
-  // 分離模式：打開（或叫出）原本的「通知」對話視窗；視窗一打開就整段標已讀
   await windowApi.openChat(NOTICE_ID, '通知 - 對話')
-  noticeView.opened = []
   sync(); pushLog(NOTICE_ID)
 }
-// 別處要求打開「通知」對話（點右下角提示、舊存檔）：整合模式改成切到「通知」分頁、右邊顯示最新一則
 function openNoticeFromChat() {
   if (narrowColumn() !== '') return narrowGoto.noticeList()
   setRailTab('notice')
@@ -259,17 +258,19 @@ export async function openChat(id) {
   if (id === NOTICE_ID || id === NOTICE_TAB) return openNoticeFromChat()
   if (String(id).startsWith('pending:')) return openPendingChat(id)
   const f = core.friends.get(id); if (!f) return
+  if (ui.mode !== 'merged') return openChatWindow(id, f)
   core.trimOlder(id)
   core.markRead(id)
   void core.syncHistory(id)
-  if (ui.mode === 'merged') {
-    Object.assign(ui, openChatTab(ui, id, ui.pinnedChat))
-    enterChatPane()
-    pushLog(id)
-    await shellApi.showMain()
-    sync()
-    return
-  }
+  Object.assign(ui, openChatTab(ui, id, ui.pinnedChat))
+  enterChatPane()
+  pushLog(id)
+  await shellApi.showMain()
+  sync()
+}
+async function openChatWindow(id, f) {
+  core.trimOlder(id)
+  void core.syncHistory(id)
   await windowApi.openChat(id, `${plain(nickWithDevice(f))} - 對話`)
   sync(); pushLog(id)
 }
@@ -290,12 +291,9 @@ async function openPendingChat(id) {
   } else await windowApi.openChat(id, `${plain(p.nick)} - 對話`)
   sync()
 }
-// 在原地換成那位夥伴的分頁：不叫出主視窗，人可能正在別的程式打字
-// 人沒在看這扇窗就不標已讀（回到視窗時才標）
-const readIfWatching = id => { if (id && document.hasFocus()) core.markRead(id) }
 function swapPendingTab(from, to) {
   Object.assign(ui, { tabs: ui.tabs.map(x => (x === from ? to : x)), active: to })
-  readIfWatching(to)
+  readActive()
   void core.syncHistory(to)
   pushLog(to)
 }
@@ -310,7 +308,7 @@ watch(launchPending, (list, before) => {
     else {
       Object.assign(ui, closeChatTab(ui, from))
       if (to && was) ui.active = to
-      readIfWatching(ui.active)
+      readActive()
     }
   }
   sync()
@@ -363,7 +361,7 @@ const leftFiles = createLeftWatch({
 opShare.onTell = () => sync()
 rosterLook.read = async () => { await core.refreshRoster(); return core.snapshot() }
 core.hub.on('asn:cmd', async c => {
-  if (c.op === 'hello') { leftFiles.reopened(c.id); sync(); emit('asn:avatars', avatars.value); core.trimOlder(c.id); pushLog(c.id); core.markRead(c.id) }
+  if (c.op === 'hello') { leftFiles.reopened(c.id); sync(); emit('asn:avatars', avatars.value); core.trimOlder(c.id); pushLog(c.id); void readIfWatched(c.id, windowApi.chatWatched(c.id)) }
   else if (c.op === 'read') { readNow(c.id); if (!isRoomChat(c.id)) void core.syncHistory(c.id) }
   else if (c.op === 'dp') { if (sideAutoFolded({ mode: ui.mode, width: win.width, collapsed: ui.collapsed })) return; ui.collapsed = toggleCollapsed(ui.collapsed) }
   else if (c.op === 'send') await unsent.send(c.id, c.text, { voice: c.voice === true, replySeq: c.replySeq })
@@ -375,12 +373,15 @@ core.hub.on('asn:cmd', async c => {
   else if (c.op === 'room-retry') { if (isRoomChat(c.id)) await retryRoom(c.id) }
   else if (c.op === 'nudge') { if (!isRoomChat(c.id)) await core.nudge(c.id) }
   else if (c.op === 'bar-record') addBarRecord({ friendId: c.id, text: c.text, rid: c.rid, look: c.look })
+  else if (c.op === 'ask-quiet') { if (c.on === true) askQuiet.start(c.id, c.ask); else askQuiet.end(c.id) }
   else if (c.op === 'op-going') { opShare.hear(c.going); sync() }
   else if (c.op === 'forget') { core.forgetFriend({ id: c.id }); unsent.clear(c.id) }
   else if (c.op === 'attach') { const sent = leftFiles.arrived(c.id, c.left); await sendAttachTo(c.id, c.photo, c.caption, r => { if (c.token) emit('asn:attach-done', { id: c.id, token: c.token, ...r }) }); void sent() }
   else if (c.op === 'mine-view') emit('asn:mine-view', { node: c.node, ok: await mineViewApi.available(c.node).catch(e => { console.info('[ASN] mine-view check failed', String(e?.message ?? e)); return null }) })
   else if (c.op === 'viewed-stop') { if (typeof c.id === 'string' && c.id) await stopBeingViewed(c.id) }
   else if (c.op === 'open-chat') { if (typeof c.id === 'string' && core.friends.has(c.id)) await openChat(c.id) }
+  else if (c.op === 'remote-update') { if (typeof c.node === 'string' && c.node) await remoteFlow.request(c.node) }
+  else if (c.op === 'remote-update-look') await remoteFlow.look()
   else if (c.op === 'older') { const r = await loadOlder(c.id, Number.isInteger(c.toSeq) ? { toSeq: c.toSeq } : c.trim === true ? { trim: true } : undefined); emit('asn:older', { id: c.id, toSeq: c.toSeq, ...r }) }
 })
 await core.hub.ready()
@@ -401,8 +402,8 @@ export const sendAttachTo = async (id, item, caption, done) => {
   return r
 }
 export const activateTab = id => { if (id !== ui.active && heldForKey(() => activateTab(id))) return; ui.active = id; if (id === panelTabId('setting') && ui.panel.setting === 'devices') { void replacePace.wake(); void launchersPace.wake() }; core.markRead(id); sync(); if (isRoomChat(id) && openedRooms.has(id)) { void hub.read(roomIdOf(id)).then(() => { pushLog(id); sync() }); void hub.loadCards(roomIdOf(id), 'activateTab') } }
-export const closeOneChatTab = id => { if (id === ui.active && heldForKey(() => closeOneChatTab(id))) return; Object.assign(ui, closeChatTab(ui, id)); if (ui.active) readNow(ui.active); sync() }
-export const applyChatTabClose = patch => { if ((patch.active ?? ui.active) !== ui.active && heldForKey(() => applyChatTabClose(patch))) return; Object.assign(ui, patch); if (ui.active) readNow(ui.active); sync() }
+export const closeOneChatTab = id => { if (id === ui.active && heldForKey(() => closeOneChatTab(id))) return; Object.assign(ui, closeChatTab(ui, id)); readActive(); sync() }
+export const applyChatTabClose = patch => { if ((patch.active ?? ui.active) !== ui.active && heldForKey(() => applyChatTabClose(patch))) return; Object.assign(ui, patch); readActive(); sync() }
 
 const keepSize = mode => { sizes[mode] = normalizeSize(winSizeAt(winSize(), uiScale.value), mode, sizes[mode]) }
 export async function setMode(to) {
@@ -419,7 +420,7 @@ export async function setMode(to) {
     ui.mode = to
     ui.tabs = orderTabs([...plan.tabs, ...closedPanels.map(panelTabId)], ui.pinnedChat); ui.active = plan.active || ui.tabs.at(-1) || ''
     await windowApi.mainLayout(to === 'merged', sizes[to].w, sizes[to].h, false)
-    if (ui.active) core.markRead(ui.active)
+    readActive()
     for (const id of plan.openWindows) await openChat(id)
     if (to === 'split') for (const kind of panelTabs) await openPanel(kind, ui.panel[kind])
     for (const id of plan.tabs) pushLog(id)

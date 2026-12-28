@@ -18,7 +18,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 
 DEFAULT_RELAY_URL = "https://relay.myasn.app"
-ASN_VERSION = "0.4.22"
+ASN_VERSION = "0.4.25"
 USER_AGENT = "asn-client/1"
 LEGACY_RELAY_URL = "https://etccgmkrosbzpltudlgt.supabase.co/functions/v1/relay"
 _migration_notice_printed = False
@@ -270,6 +270,21 @@ def post_once(action, body, answer, config):
         if wait is not None:
             time.sleep(wait)
     raise unsure
+
+
+HIDDEN_IN_NAMES = re.compile("(\U0001f3f4[\U000e0020-\U000e007e]{1,6}\U000e007f)|[\u00ad\u061c\u180e\u200b\u200e\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff\ufff9-\ufffb\U000e0000-\U000e007f]")
+
+
+def name_text(value):
+    if not isinstance(value, str):
+        return None
+    value = re.sub(r"[\ud800-\udfff]", "\ufffd", value)
+    shown = re.sub(r"[\x00-\x1f\x7f-\x9f\u2028\u2029]", " ", HIDDEN_IN_NAMES.sub(lambda m: m[1] or "", value))
+    return " ".join(shown.split())[:200]
+
+
+def clean_names(mail):
+    return {k: name_text(v) if k in ("from_node", "from_agent", "to_agent") else v for k, v in mail.items()}
 
 
 def sanitize(value):
@@ -645,6 +660,17 @@ def quota_note(out):
     return base
 
 
+def note_replied(config, reply_to):
+    state_dir = config.resolved_state_dir()
+    if not os.path.isdir(os.path.join(state_dir, "ledger", "rooms")):
+        return
+    try:
+        import ledger_mail
+        ledger_mail.note_replied(state_dir, reply_to.lower())
+    except (OSError, ValueError) as exc:
+        print(f"信寄出了，但這封來信還沒標成已處理：{exc}", file=sys.stderr)
+
+
 def emit(status, result):
     print(json.dumps({"status": status, "result": sanitize(result)}, ensure_ascii=False))
     return 0 if status < 400 else 1
@@ -687,6 +713,8 @@ def main(argv=None):
                 body["attachment_ids"] = ids
                 body["body"] = "\n".join(labels) + "\n" + body["body"]
             status, out = post_once("send", body, "id", config)
+            if status == 200 and args.reply_to:
+                note_replied(config, args.reply_to)
             note = quota_note(out)
             if note and isinstance(out, dict):
                 out = {**out, "note": note}

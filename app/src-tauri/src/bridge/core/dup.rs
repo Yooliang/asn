@@ -132,7 +132,7 @@ impl Core {
         }
         let direct = self.claude_same_address(to, named, false).is_some();
         let group = self.claude_same_group(to, named);
-        let id = rooms::room_uuid(&room.id, room.seq, &room.member);
+        let id = self.seats.mail_id(&room.id, room.seq, &room.member);
         let target = self.shown_of(to);
         match self.dup_step(&po, &id, &format!("room={} #{} id={id} to={target}", room.id, room.seq), &group, direct).await {
             DupStep::Clear => RoomDup::Deliver,
@@ -148,7 +148,7 @@ impl Core {
     }
 
     pub(super) fn room_dup_waiting(&self, room_id: &str, seq: u64, member: &str) -> bool {
-        let first_seen = self.dup_held.get(&rooms::room_uuid(room_id, seq, member)).copied();
+        let first_seen = self.dup_held.get(&self.seats.mail_id(room_id, seq, member)).copied();
         if first_seen.is_none() || dup_session::hold_state(first_seen, self.now) != Hold::Waiting {
             return false;
         }
@@ -160,21 +160,26 @@ impl Core {
     }
 
     pub(super) fn room_dup_queue(&mut self, room_id: &str, member: &str, head: u64, msgs: &[Value]) {
-        if !self.dup_held.contains_key(&rooms::room_uuid(room_id, head, member)) {
+        if !self.dup_held.contains_key(&self.seats.mail_id(room_id, head, member)) {
             return;
         }
         for msg in msgs.iter().filter(|m| m.get("for_me").and_then(Value::as_bool) == Some(true)) {
             let seq = json_u64(msg.get("seq"));
             if seq > head {
-                self.dup_held.entry(rooms::room_uuid(room_id, seq, member).into()).or_insert(self.now);
+                self.dup_held.entry(self.seats.mail_id(room_id, seq, member).into()).or_insert(self.now);
             }
         }
     }
 
     pub(super) fn room_dup_passed(&mut self, room_id: &str, seq: u64, member: &str) {
         if !self.dup_held.is_empty() && !self.held.contains(room_id, seq, member) {
-            self.dup_held.remove(&rooms::room_uuid(room_id, seq, member));
+            self.dup_held.remove(&self.seats.mail_id(room_id, seq, member));
         }
+    }
+
+    #[cfg(test)]
+    pub(in crate::bridge) fn dup_waiting_count(&self) -> usize {
+        self.dup_held.len()
     }
 
     async fn close_dup_cmd(&mut self, po: &Arc<PartnerOps>, m: &Mail, to: (&PartnerId, &[PartnerId]), args: &str) -> Option<String> {

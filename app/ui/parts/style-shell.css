@@ -44,9 +44,10 @@ html.toast-page,html.toast-page body{background:transparent}
 .buddy{padding-left:var(--sp-5)}
 :root[data-skin] .chat-list .buddy{padding-left:calc(var(--sp-3) - 1px)}
 .b-line{display:flex;align-items:baseline;gap:var(--sp-1);min-width:0}
-.b-line .b-nick{min-width:0}
-.b-st{flex:none;font-size:var(--fs-2)}
-.b-ctx{flex:none;font-size:var(--fs-2)}
+.b-line .b-nick{flex:0 1 auto;min-width:0}
+.b-st,.b-ctx,.b-line .term-tag{flex:0 10 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.b-st{font-size:var(--fs-2)}
+.b-ctx{font-size:var(--fs-2)}
 .b-ctx.danger{font-weight:600}
 .room{display:flex;gap:var(--sp-2);padding:var(--sp-1) var(--sp-2) var(--sp-1) var(--sp-3)}
 .room-ic{flex:none;width:14px;height:14px;margin-top:3px;border-radius:var(--radius-1)}
@@ -285,3 +286,9 @@ html.frame-native .win{padding:var(--sp-1) var(--sp-2);border:0}
 .g-code code{font:var(--fs-2)/1.5 Consolas,"Cascadia Mono",monospace;white-space:pre;-webkit-user-select:text;user-select:text}
 
 #web-login,#web-name{position:fixed;inset:0;z-index:9000;display:flex;flex-direction:column}
+
+.g-point i{flex:none;display:grid;place-items:center;width:20px;height:1.6em}
+.g-point i::before{content:"";width:6px;height:6px;border-radius:50%}
+.guide-search{position:sticky;top:0;z-index:1}
+.guide-hit{font-weight:700;text-decoration:underline;text-underline-offset:2px}
+.guide-sec-head{margin:0;padding:var(--sp-3) var(--sp-2) var(--sp-1);font-size:var(--fs-2)}

@@ -83,19 +83,21 @@ export function cancelFailText(e) {
   return SWITCH_CANCEL_TEXT.fail(switchFailReason({ error: e }))
 }
 
-/** 一列的識別：廠商｜帳號（不分大小寫）｜設備 */
 export const switchRowKey = (vendor, account, node) => `${vendor}|${String(account ?? '').trim().toLowerCase()}|${node}`
 
-/**
- * 切換結果的狀態與流程。state＝一個物件（電腦、手機都傳 reactive({})），key → { phase: 'busy'|'ok'|'fail'|'waiting', text, seq }。
- * press({ key, label, run, reload, synced })：
- *   run(note) → { ok: true } 或 { ok: false, fail }（fail 給 switchFailReason；拋例外也算失敗）；note(字) 在切換中那一列下方寫一句，空字串＝收掉
- *   reload() → 重讀帳號列表（成功後呼叫；失敗只寫 log）；synced() → 那一列現在是不是真的「使用中」了
- * 同一列正在切換時再按不理它；每次按的 seq 不同，舊的計時器不會洗掉新的結果。
- */
 export function createSwitchTracker({ state, log = () => {}, sleep = ms => new Promise(r => setTimeout(r, ms)), now = () => Date.now(), setTimer = (fn, ms) => setTimeout(fn, ms), okMs = SWITCH_RESULT_OK_MS, syncMs = SWITCH_SYNC_MS, pollMs = SWITCH_SYNC_POLL_MS }) {
   let counter = 0
+  const waits = new Map()
   const put = (key, v) => { state[key] = v }
+  const wait = (key, text, seq, inUse) => { put(key, { phase: 'waiting', text, seq }); waits.set(key, inUse) }
+  const settle = () => {
+    for (const [key, inUse] of [...waits]) {
+      const waiting = state[key]?.phase === 'waiting'
+      if (waiting && !inUse()) continue
+      waits.delete(key)
+      if (waiting) delete state[key]
+    }
+  }
   const clearLater = (key, seq) => setTimer(() => { if (state[key]?.seq === seq) delete state[key] }, okMs)
   async function press({ key, label, run, reload = async () => {}, synced = () => true }) {
     if (!key || state[key]?.phase === 'busy') return state[key] ?? null
@@ -118,7 +120,7 @@ export function createSwitchTracker({ state, log = () => {}, sleep = ms => new P
     if (r?.fail?.code === 'timeout') {
       log('[帳號切換] 還沒等到結果：', key, failRaw(r.fail))
       await reread()
-      if (!inUse()) { put(key, { phase: 'waiting', text: switchFailReason(r.fail), seq }); return state[key] }
+      if (!inUse()) { wait(key, switchFailReason(r.fail), seq, inUse); return state[key] }
       r = { ok: true }
     }
     if (!r?.ok) {
@@ -136,11 +138,11 @@ export function createSwitchTracker({ state, log = () => {}, sleep = ms => new P
       await sleep(pollMs)
     }
     if (ok) put(key, { phase: 'ok', text: SWITCH_RESULT_TEXT.ok(label), seq })
-    else { log('[帳號切換] 已送出但列表等不到更新：', key); put(key, { phase: 'waiting', text: SWITCH_RESULT_TEXT.waiting, seq }) }
+    else { log('[帳號切換] 已送出但列表等不到更新：', key); wait(key, SWITCH_RESULT_TEXT.waiting, seq, inUse) }
     clearLater(key, seq)
     return state[key]
   }
-  return { press, state }
+  return { press, settle, state }
 }
 
 export const SWITCH_RESULT_KINDS = Object.freeze({ ok: 'ok', fail: 'fail', waiting: 'empty' })

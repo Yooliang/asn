@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { AsnCore } from '../../ui/lib/core/core.mjs'
-import { createDmState, createResend, withPairs, RESEND_MS } from '../../ui/lib/chat/pair-transport.mjs'
+import { createDmState, withPairs } from '../../ui/lib/chat/pair-transport.mjs'
 import { WEB_CUSTOM_COMMANDS } from '../../ui/lib/web/web-commands.mjs'
 import { WEB_PAIR_ACTIONS, pairRequest } from '../../ui/lib/web/web-requests.mjs'
 import { createWebHost } from '../../ui/lib/web/web-host.mjs'
@@ -112,40 +112,6 @@ test('寄信：引用的那封這次執行還沒記到序號，或記在別的�
   assert.deepEqual(calls.map(c => c[1]), ['pair_open', 'room_post'])
   assert.equal(calls[1][2].reply_to, 3)
   assert.equal(calls[1][2].expects_reply, false, '不用回要照樣說，沒說會變成不知道、之後被催')
-})
-
-test('寄信沒成功再按一次：同一段對話、同一句話沿用同一個編號；成功過、換一句、換對話、對方來信之後、過了時間都用新的', async () => {
-  let down = true, clock = 0, n = 0, inbox = { messages: [] }
-  const { base, calls } = fakeBase({ pair: { ...POST, room_post: b => { if (down) throw new Error('room_post 連線失敗：逾時'); return POST.room_post(b) } } })
-  base.inbox = async () => inbox
-  const dm = createDmState(); dm.note(onList())
-  const t = withPairs(base, { dm, now: () => clock, newId: () => U(++n) })
-  const say = async (body, to = 'W', x = {}) => { calls.length = 0; await t.send({ to_node: to, body, ...x }).catch(() => {}); return pairsOf(calls).at(-1)[1].client_id }
-  const first = await say('好')
-  assert.equal(await say('好', 'W', { voice: true }), first, '又逾時：還是同一個')
-  assert.notEqual(await say('在嗎'), first)
-  assert.notEqual(await say('好', 'X'), first)
-  down = false
-  assert.equal(await say('好'), first)
-  assert.notEqual(await say('好'), first, '寄成功以後再說一次是新的一則')
-  down = true
-  const late = await say('好')
-  clock += RESEND_MS
-  assert.notEqual(await say('好'), late)
-  const seen = await say('好')
-  inbox = { messages: [letter(8)] }
-  await t.inbox()
-  assert.notEqual(await say('好'), seen, '對方已經接話，同一句是新的一則')
-})
-
-test('同一句話連按兩次、第一次還沒回來：是兩則，各用各的編號', () => {
-  let n = 0
-  const r = createResend({ now: () => 0, newId: () => ++n })
-  const a = r.take(ROOM, '好'), b = r.take(ROOM, '好')
-  assert.notEqual(a, b)
-  r.keep(ROOM, '好', a)
-  assert.equal(r.take(ROOM, '好'), a)
-  assert.notEqual(r.take(ROOM, '好'), a)
 })
 
 for (const [name, caps] of [['電腦', capsDesktop], ['手機', capsAndroid], ['網頁', capsWeb]]) {

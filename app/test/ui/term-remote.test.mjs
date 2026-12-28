@@ -136,7 +136,7 @@ test('看別台時上方寫設備名稱，不是節點代號（「正在看「H�
     const line = chat.split('\n').find(l => l.includes(tag))
     assert.ok(line && line.includes(`:machine="friend.device || friend.machine || friend.nodeName || ''"`), `${tag}先用 friend.device`)
   }
-  assert.match(read('../../ui/lib/core/core.mjs'), /optStr\('device', f\.device\)/, '名單上的設備名放在 friend.device')
+  assert.match(read('../../ui/lib/core/saved-friend.mjs'), /optStr\('device', f\.device\)/, '名單上的設備名放在 friend.device')
 })
 
 test('電腦版狀態列：等待、正在看、正在打字（都不寫字）、送不出去（醒目）、快到期、結束的文字與等級', async () => {

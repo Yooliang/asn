@@ -5,7 +5,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { DEFAULT_PANEL_SIZE, MIN_PANEL_SIZE, PANEL_KINDS, isPanelTab, normalizePanelSize, panelItem, panelKindOf, panelTabId, panelTabItem, panelTitle, splitTabs } from '../../ui/lib/settings/panels.mjs'
-import { GUIDES } from '../../ui/lib/settings/guides.mjs'
+import { GUIDES, guideByKey } from '../../ui/lib/settings/guides.mjs'
 import { SETTING_CATS } from '../../ui/lib/settings/settings-cats.mjs'
 import { closeAllChatTabs, closeChatTab, closeOtherChatTabs, moveChatTab, normalizePinned, openChatTab, orderTabs, toggleChatPin } from '../../ui/lib/roster/ctabs.mjs'
 
@@ -34,7 +34,7 @@ test('分頁 id：指引、設定各一個固定 id，不會撞到好友 id', ()
 })
 
 test('標題：「指引：<標題>」「設定：<分類名>」；認不得的鍵只剩種類名', () => {
-  assert.equal(panelTitle('guide', 'bridge'), `指引：${GUIDES[1].title}`)
+  assert.equal(panelTitle('guide', 'bridge'), `指引：${guideByKey('bridge').title}`)
   assert.equal(panelTitle('setting', 'look'), '設定：外觀')
   for (const g of GUIDES) assert.equal(panelTitle('guide', g.key), `指引：${g.title}`)
   for (const c of SETTING_CATS) assert.equal(panelTitle('setting', c.key), `設定：${c.title}`)
@@ -54,7 +54,7 @@ test('整合模式：各最多一個分頁，點另一項是換內容（分頁�
   assert.deepEqual(st, { tabs: ['W/a', '@guide'], active: '@guide' })
   open('guide', 'faq')
   assert.deepEqual(st, { tabs: ['W/a', '@guide'], active: '@guide' }, '再點另一篇＝換內容，不多開分頁')
-  assert.equal(panelTabItem('guide', panel.guide).nick, `指引：${GUIDES.at(-1).title}`)
+  assert.equal(panelTabItem('guide', panel.guide).nick, `指引：${guideByKey('faq').title}`)
   open('setting', 'look')
   open('setting', 'notify')
   assert.deepEqual(st, { tabs: ['W/a', '@guide', '@setting'], active: '@setting' })

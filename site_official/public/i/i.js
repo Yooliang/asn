@@ -1,4 +1,4 @@
-import { appLink, inviteCodeFromPage } from './invite-code.js'
+import { inviteCodeFromPage, noAppHere, openLink, webLink } from './invite-code.js'
 
 export function showInvite(doc, loc, nav, win) {
   const $ = id => doc.getElementById(id)
@@ -6,9 +6,16 @@ export function showInvite(doc, loc, nav, win) {
   if (kind !== 'code') { $('bad').hidden = false; return }
   $('code').textContent = code
   $('code-row').hidden = false
-  const open = $('open')
-  open.href = appLink(code)
-  open.hidden = false
+  if (noAppHere(nav.userAgent)) {
+    $('steps').hidden = true
+    $('no-app').hidden = false
+  } else {
+    const open = $('open')
+    open.href = openLink(code, nav.userAgent)
+    open.hidden = false
+  }
+  const web = $('web')
+  if (web) { web.href = webLink(code); web.hidden = false }
   const copy = $('copy')
   copy.hidden = false
   copy.addEventListener('click', () => {

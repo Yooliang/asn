@@ -1,3 +1,4 @@
+import { unreadNotices } from './notice-read.mjs'
 import { LEGACY_UNNAMED } from '../device/device-known.mjs'
 import { findNumberedOptions, isRuleRow } from '../term/term-keys.mjs'
 import { friendId, isPartnerId } from '../partner-id.mjs'
@@ -189,17 +190,16 @@ export function noticeScreen(text) {
 
 export const rowKey = (m, i) => (typeof m.id === 'string' && m.id ? m.id : `t${m.t}-${i}`)
 export const LEGACY_DEV_NAMES = LEGACY_UNNAMED
-export function noticeRows(log, { unread = 0, opened = [], hideDev = [], chatState = () => null } = {}) {
-  const seen = new Set(Array.isArray(opened) ? opened : [])
+export function noticeRows(log, { unread = 0, hideDev = [], chatState = () => null } = {}) {
   const devOf = m => (typeof m.dev === 'string' && !hideDev.includes(m.dev) && !LEGACY_DEV_NAMES.includes(m.dev) ? m.dev : '')
-  const items = (Array.isArray(log) ? log : []).map((m, i) => [m, i]).filter(([m]) => m && m.k === 'them')
-  const n = Math.max(0, Number(unread) || 0)
-  return items.reverse().map(([m, i], pos) => {
+  const list = Array.isArray(log) ? log : []
+  const fresh = new Set(unreadNotices(list, Math.max(0, Number(unread) || 0)))
+  return list.map((m, i) => [m, i]).filter(([m]) => m && m.k === 'them').reverse().map(([m, i]) => {
     const key = rowKey(m, i)
     const { title, summary } = noticeLines(m.text)
     return {
       key, title, summary, text: String(m.text ?? ''), rest: noticeRest(m.text), screen: noticeScreen(m.text)?.screen ?? '', t: Number(m.t) || 0, dev: devOf(m),
-      kind: typeof m.kind === 'string' ? m.kind : '', node: typeof m.node === 'string' ? m.node.trim() : '', cat: noticeCategory(m.kind), go: noticeGoOf(m.kind, m.node, m.about, chatState), chat: noticeChatBody(m), unread: pos < n && !seen.has(key),
+      kind: typeof m.kind === 'string' ? m.kind : '', node: typeof m.node === 'string' ? m.node.trim() : '', cat: noticeCategory(m.kind), go: noticeGoOf(m.kind, m.node, m.about, chatState), chat: noticeChatBody(m), unread: fresh.has(m),
     }
   })
 }
@@ -224,9 +224,9 @@ export function noticeGoRows(log, { max = 3, now = Date.now(), loginLost = () =>
   }
   return out.slice(0, max)
 }
+export const noticeInCat = (cat, kind) => cat === NOTICE_CAT_ALL || !NOTICE_CAT_LABEL[cat] || noticeCategory(kind) === cat
 export const filterNoticeRows =(rows, cat = NOTICE_CAT_ALL) => (cat === NOTICE_CAT_ALL || !NOTICE_CAT_LABEL[cat] ? rows : rows.filter(r => r.cat === cat))
 export const noticeUnreadCount = rows => rows.reduce((n, r) => n + (r.unread ? 1 : 0), 0)
-// 各分類的小圖示（24×24 的線條路徑，畫面上用 stroke 畫）
 export const NOTICE_CAT_ICON = {
   stuck: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7.5v5M12 16v.5',
   login: 'M10 4h8v16h-8M4 12h10M11 8.5l3.5 3.5-3.5 3.5',

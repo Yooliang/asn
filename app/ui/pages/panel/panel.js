@@ -18,6 +18,7 @@ import { TAKEOVER_API } from '../../lib/partner/takeover.mjs'
 import { takeoverApi } from './takeover-api.mjs'
 import { createReleasesLoader } from '../../lib/update/releases.mjs'
 import { createUpdateFeed } from '../../lib/update/update-feed.mjs'
+import { remoteUpdatesFrom } from '../../lib/update/remote-update-flow.mjs'
 import { usePanelDevice } from './use-panel-device.mjs'
 import { withCloudKeys } from '../../lib/settings/wide-device.mjs'
 import { AsnCloudClaim } from '../../parts/cloud-claim.mjs'
@@ -82,7 +83,7 @@ const app = createApp({
     const updateFeed = createUpdateFeed(() => siteApi.updateFeed(), releases)
     const devices = computed(() => (Array.isArray(settings.value?.devices) ? settings.value.devices : []))
     const cloudClaim = createCloudClaim({ api: cloudApi, reactive })
-    const device = usePanelDevice({ kind, key, devices: computed(() => withCloudKeys(devices.value, cloudClaim)), openChat: id => emit('asn:cmd', { op: 'open-chat', id }), rel: releases, feed: updateFeed, loadRel: reloadReleases })
+    const device = usePanelDevice({ kind, key, devices: computed(() => withCloudKeys(devices.value, cloudClaim)), openChat: id => emit('asn:cmd', { op: 'open-chat', id }), rel: releases, feed: updateFeed, loadRel: reloadReleases, remote: remoteUpdatesFrom({ state: () => settings.value?.remoteUpdates, send: c => emit('asn:cmd', c) }) })
     const avatarOf = f => avatarSrc(f, { avatars: avatars.value })
     eventHub.subscribe('asn:panel', p => { if (p.kind !== kind) return; key.value = p.key; document.title = panelTitle(kind, p.key); if (p.node) device.aim(p.node) })
     eventHub.subscribe('asn:settings', s => { settings.value = s; localMsg.value = '' })

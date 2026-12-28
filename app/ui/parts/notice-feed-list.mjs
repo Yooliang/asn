@@ -1,10 +1,21 @@
-import { AsnButton } from '../lib/core/ui-kit.mjs'
-import { NOTICE_CAT_ICON, noticeTime } from '../lib/notice/notice.mjs'
+import { AsnButton, AsnNote } from '../lib/core/ui-kit.mjs'
+import { t } from '../lib/i18n/t.mjs'
+import { NOTICE_CAT_ALL, NOTICE_CAT_ICON, noticeTime } from '../lib/notice/notice.mjs'
+
+export const AsnNoticeHidden = {
+  name: 'AsnNoticeHidden',
+  components: { AsnButton, AsnNote },
+  props: { count: { type: Number, default: 0 } },
+  emits: ['show'],
+  setup: () => ({ t }),
+  template: `<div v-if="count" class="nt-chips nt-hidden"><asn-note role="status">{{ t('notice.hidden', { count }) }}</asn-note><asn-button class="nt-all" @click="$emit('show')">{{ t('notice.hidden_show') }}</asn-button></div>`,
+}
 
 export const AsnNoticeFeedList = {
   name: 'AsnNoticeFeedList',
-  components: { AsnButton },
+  components: { AsnButton, AsnNoticeHidden },
   props: {
+    hidden: { type: Number, default: 0 },
     cats: { type: Array, default: () => [] },
     cat: { type: String, default: 'all' },
     rows: { type: Array, default: () => [] },
@@ -14,7 +25,7 @@ export const AsnNoticeFeedList = {
   },
   emits: ['update:cat', 'open', 'markAll'],
   setup() {
-    return { NOTICE_CAT_ICON, noticeTime }
+    return { NOTICE_CAT_ALL, NOTICE_CAT_ICON, noticeTime }
   },
   template: `<div class="asn-notice-feed" :class="headOnly ? 'is-head' : 'list'">
   <div class="nt-chips" role="group" aria-label="通知分類">
@@ -23,6 +34,7 @@ export const AsnNoticeFeedList = {
     </div>
     <asn-button v-if="!headOnly" class="nt-all" :disabled="!unreadCount" @click="$emit('markAll')">全部標為已讀</asn-button>
   </div>
+  <asn-notice-hidden v-if="!headOnly" :count="hidden" @show="$emit('update:cat', NOTICE_CAT_ALL)"></asn-notice-hidden>
   <div class="nt-scroll" v-if="!headOnly">
     <slot></slot>
     <ul>

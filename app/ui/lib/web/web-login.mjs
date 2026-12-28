@@ -1,3 +1,4 @@
+import { newClientId } from '../core/client-id.mjs'
 import { sinceMs } from '../core/paced-query.mjs'
 import { timeoutSignal } from './timeout-signal.mjs'
 import { LOGIN_CANNOT_STORE, startBrowserLogin, finishBrowserLogin } from '../account/browser-login.mjs'
@@ -6,6 +7,8 @@ import { CONNECT_FAILED, OFFLINE_TEXT } from '../notice/plain-errors.mjs'
 import { accountOfToken, emailOfToken } from './web-session.mjs'
 import { FORBIDDEN_CODE, SIGNED_OUT_CODE, SUSPENDED_CODE, SUSPENDED_TEXT, TENANT_INACTIVE_CODE, WEB_FULL_CODE, signedOutError } from './web-backend.mjs'
 import { PIN_TEXT, pinAnswer, pinState } from './web-pin.mjs'
+import { t } from '../i18n/t.mjs'
+import { getLocal, removeLocal, setLocal } from '../settings/local-prefs.mjs'
 
 export const SIGNED_OUT_NOTICE = '已登出，請重新登入'
 export const LAPSED_NOTICE = { idle_max: '超過 7 天沒有打開，請重新登入', login_max: '登入滿 14 天，請重新登入' }
@@ -13,19 +16,24 @@ export const WEB_FULL_NOTICE = '這個帳號已經在 10 個瀏覽器登入了�
 export const RENEW_TIMEOUT_MS = 8_000
 export const RENEW_RETRY_MS = 5_000
 export const NOTICE_KEY = 'asnWebLoginNotice'
+export const SHARED_NOTICE_KEY = 'asnWebSignedOutReason'
 export const FORGOT_KEY = 'asnWebPinForgot'
 export const LOGIN_FAILED_TEXT = {
   state: '登入沒有完成：這次登入的驗證對不上，請再登入一次',
   denied: '登入被取消了，請再登入一次',
   network: '登入沒有完成：連不上 ASN。網路好了之後，重新整理這一頁就會接著登入',
   token: '登入沒有完成，請再登入一次',
+  banned: SUSPENDED_TEXT,
+  get email() { return t('login.failed_email') },
+  get expired() { return t('login.failed_expired') },
+  get provider() { return t('login.failed_provider') },
 }
 export const LOGIN_TOKEN_FAILED = LOGIN_FAILED_TEXT.token
 export const LOCK_NOTICE = '很久沒有人使用。重新登入就能接著用，夥伴照常工作。'
 export const LOCK_TITLE = '畫面已鎖住'
 export const LOCK_WAIT_MS = 2_000
 
-export function createWebLogin({ session, store = createCredentialStore(), base, anon, fetchFn, page, backend = null, idle = null, locks = globalThis.navigator?.locks, now = () => Date.now(), timers = globalThis, log = console.warn, onLogout = () => {} }) {
+export function createWebLogin({ session, store = createCredentialStore(), base, anon, fetchFn, page, backend = null, idle = null, locks = globalThis.navigator?.locks, now = () => Date.now(), timers = globalThis, log = console.warn, onLogout = () => {}, local = undefined }) {
   let reason = '', locking = false
   const remember = (why, key = NOTICE_KEY) => { try { if (why) page.session.setItem(key, why); else page.session.removeItem(key) } catch (e) { log('[ASN]', `網頁登入說明存不進分頁暫存：${String(e?.message ?? e)}`) } }
   const recall = (key = NOTICE_KEY) => { try { return page.session.getItem(key) ?? '' } catch (e) { log('[ASN]', `網頁登入說明讀不到：${String(e?.message ?? e)}`); return '' } }
@@ -41,6 +49,7 @@ export function createWebLogin({ session, store = createCredentialStore(), base,
   let failure = ''
   let halfway = false
   let pin = null
+  let createKey = ''
   let timer = null
   let due = ''
   const watchers = new Set()
@@ -48,15 +57,20 @@ export function createWebLogin({ session, store = createCredentialStore(), base,
   const stopTimer = () => { if (timer !== null) { timers.clearTimeout(timer); timer = null } }
   const accountOf = token => { try { return accountOfToken(token) } catch (e) { log('[ASN]', `登入憑證裡讀不到帳號：${String(e?.message ?? e)}`); return '' } }
   const otherAccount = access => session.signedIn() && accountOf(access) !== accountOf(session.token())
+  const sharedReason = () => [SUSPENDED_TEXT, WEB_FULL_NOTICE].includes(getLocal(SHARED_NOTICE_KEY, local)) ? getLocal(SHARED_NOTICE_KEY, local) : ''
+  const shareReason = why => { if ([SUSPENDED_TEXT, WEB_FULL_NOTICE].includes(why)) setLocal(SHARED_NOTICE_KEY, why, local); else removeLocal(SHARED_NOTICE_KEY, local) }
+  const replacedSince = used => used !== '' && (store.load()?.access ?? used) !== used
   const expire = why => {
     stopTimer()
+    if (why === SIGNED_OUT_NOTICE && sharedReason()) why = sharedReason()
+    shareReason(why)
     store.clear()
     session.clearToken()
     reason = why
     remember(why)
     changed()
   }
-  const signedOut = raw => LAPSED_NOTICE[store.lapsed(raw)] ?? SIGNED_OUT_NOTICE
+  const signedOut = raw => LAPSED_NOTICE[store.lapsed(raw)] ?? (sharedReason() || SIGNED_OUT_NOTICE)
   const arm = () => {
     stopTimer()
     const c = store.load()
@@ -128,7 +142,7 @@ export function createWebLogin({ session, store = createCredentialStore(), base,
     const out = why => { remember('', FORGOT_KEY); dropPin(why); return null }
     if (!token) return out(signedOut())
     try { await backend.call(action, { body: { pin: value, ...extra }, token }) } catch (e) {
-      if (e?.code === SIGNED_OUT_CODE) return out(SIGNED_OUT_NOTICE)
+      if (e?.code === SIGNED_OUT_CODE) return out(signedOut())
       if (e?.code === SUSPENDED_CODE) return out(SUSPENDED_TEXT)
       if (e?.backendCode === WEB_FULL_CODE) return out(WEB_FULL_NOTICE)
       const known = pinAnswer(e)
@@ -170,6 +184,7 @@ export function createWebLogin({ session, store = createCredentialStore(), base,
         idle?.begin()
         reason = ''
         remember('')
+        shareReason('')
         if (await pinGate()) return
         session.setToken(out.access)
         arm()
@@ -190,9 +205,10 @@ export function createWebLogin({ session, store = createCredentialStore(), base,
     }
     if (store.needsRenew(c)) {
       if (await renew()) return
-      if (store.load()) { session.setToken(c.access); changed() } else expire(SIGNED_OUT_NOTICE)
+      if (store.load()) { session.setToken(c.access); changed() } else expire(signedOut())
       return
     }
+    shareReason('')
     session.setToken(c.access)
     arm()
     changed()
@@ -205,6 +221,7 @@ export function createWebLogin({ session, store = createCredentialStore(), base,
       failure = ''
       reason = ''
       remember('')
+      shareReason('')
       if (!store.works()) throw new Error(LOGIN_CANNOT_STORE)
       const url = await startBrowserLogin({ base, provider, storage: page.session, origin: page.origin(), pathname: page.pathname() })
       if (!url) throw new Error('不支援這種登入方式')
@@ -222,11 +239,11 @@ export function createWebLogin({ session, store = createCredentialStore(), base,
       onLogout()
       expire('')
     },
-    setPin: value => pinCall('web_pin_set', value, pin?.kind === 'forgot' ? { forgot: true } : {}),
+    setPin: value => pinCall('web_pin_set', value, pin?.kind === 'forgot' ? { forgot: true, client_id: recall(FORGOT_KEY) } : { client_id: createKey ||= newClientId() }),
     openPin: value => pinCall('web_pin_open', value),
     async forgotPin() {
       if (!pin) return
-      remember('1', FORGOT_KEY)
+      remember(newClientId(), FORGOT_KEY)
       await leavePin(PIN_TEXT.again)
     },
     pinFromBackend(data) {
@@ -246,7 +263,7 @@ export function createWebLogin({ session, store = createCredentialStore(), base,
       expire(LOCK_NOTICE)
       page.reload()
     },
-    expireFromBackend: code => { if (session.signedIn()) expire(code === WEB_FULL_CODE ? WEB_FULL_NOTICE : code === TENANT_INACTIVE_CODE ? SUSPENDED_TEXT : SIGNED_OUT_NOTICE) },
+    expireFromBackend: (code, used = '') => { if (session.signedIn() && !replacedSince(used)) expire(code === WEB_FULL_CODE ? WEB_FULL_NOTICE : code === TENANT_INACTIVE_CODE ? SUSPENDED_TEXT : SIGNED_OUT_NOTICE) },
     async prepare(action) {
       if (!session.signedIn()) return
       if (locking && action !== 'web_logout') throw signedOutError()

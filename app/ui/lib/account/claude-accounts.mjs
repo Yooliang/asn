@@ -2,16 +2,18 @@ import { switchRounds, switchStillText } from './switch-wait.mjs'
 import { fetchRoster, normalizeQuotaState, rosterOk, unreportedLogins } from './account-roster.mjs'
 import { loadRosterCache, saveRosterCache } from './roster-cache.mjs'
 import { REPORT_RETRY_MS } from '../device/device-state.mjs'
+import { sendAcctSwitch } from '../core/client-id.mjs'
 import { nextReport, reportsDue } from '../core/report-reload.mjs'
 import { acctErrorText } from './acct-error.mjs'
 import { accountsErrorText as errText } from '../notice/plain-errors.mjs'
 import { makeAccountsApi } from '../core/tauri.mjs'
+import { latestCall } from '../core/latest-call.mjs'
+import { t } from '../i18n/t.mjs'
 import { createSwitchTracker, notAllowedText, notTakenText, switchRowKey } from './switch-result.mjs'
 
-export const CURRENT_UNREADABLE = '讀不到目前登入的帳號'   // 跟 Rust claude_login::UNREADABLE_TEXT 同一句
+export const CURRENT_UNREADABLE = '讀不到目前登入的帳號'
 export const SWITCH_NOTICE = '已切換，開著的 Claude 視窗不用重開。'
 
-// 存的登入不完整（權杖檔缺更新用的權杖）：Rust 只給 login_incomplete 這個布林，切過去整台的 Claude 都會失效，所以不能選
 export const INCOMPLETE_LABEL = '登入不完整'
 export const INCOMPLETE_REASON = '這個帳號存的登入不完整，請重新登入一次再加入'
 export const loginIncomplete = a => a?.login_incomplete === true || a?.incomplete === true
@@ -58,7 +60,7 @@ export function remoteStatusText(st, email = '', waitedMs = 0) {
 }
 export const isFinalStatus = s => s === 'ok' || s === 'failed' || s === 'denied'
 
-export function createAccountsUi({ invoke, api = makeAccountsApi(invoke), switchVendors = null, transport = null,reactive, devices = () => [], nodeLabel = n => n, sleep = ms => new Promise(r => setTimeout(r, ms)), pollMs = 3000, pollMax = 80, now = () => Date.now(), retryMs = REPORT_RETRY_MS, log = (...a) => console.info(...a), local = true, rosterOn = true, remoteRun = null, selfNode = () => '' }) {
+export function createAccountsUi({ invoke, api = makeAccountsApi(invoke), switchVendors = null, transport = null,reactive, devices = () => [], nodeLabel = n => n, sleep = ms => new Promise(r => setTimeout(r, ms)), pollMs = 3000, pollMax = 80, now = () => Date.now(), retryMs = REPORT_RETRY_MS, log = (...a) => console.info(...a), local = true, rosterOn = true, remoteRun = null, selfNode = () => '', ledger = null, setTimer = (fn, ms) => setTimeout(fn, ms), clearTimer = id => clearTimeout(id), notify = () => {} }) {
   const remoteErr = e => {
     log('[帳號切換] 錯誤原文：', errText(e))
     return acctErrorText(e)
@@ -76,18 +78,34 @@ export function createAccountsUi({ invoke, api = makeAccountsApi(invoke), switch
     modFresh: false,
     quotaState: normalizeQuotaState(null),
     rowSwitch: {},
-    roster: loadRosterCache(),
+    roster: ledger ? null : loadRosterCache(),
     rosterLive: false,
+    rosterReads: 0,
     switchVendors,
   })
   const say = (text, kind) => { s.msg = text; s.msgKind = text ? kind : '' }
+  const keepCopy = ledger ? () => {} : saveRosterCache
+  const stored = ledger && rosterOn ? ledger.load().then(r => { if (!s.roster) s.roster = r }) : null
+  let rosterLive = false
+  const loadRoster = latestCall({
+    fetch: async () => {
+      if (stored) await stored
+      let live = false
+      const next = await fetchRoster(async () => { const v = await api.roster(); live = rosterOk(v); return v }, undefined, s.roster)
+      return { next, live }
+    },
+    apply: ({ next, live }) => {
+      rosterLive = live
+      if (live) { keepCopy(next); s.rosterLive = true }
+      s.roster = next
+      if (live) s.rosterReads++
+    },
+    fail: e => { rosterLive = false; log('[ASN] roster load failed', errText(e)) },
+  })
   const refreshRoster = async () => {
     if (!rosterOn) return false
-    let live = false
-    const next = await fetchRoster(async () => { const v = await api.roster(); live = rosterOk(v); return v }, undefined, s.roster)
-    if (live) { saveRosterCache(next); s.rosterLive = true }
-    s.roster = next
-    return live
+    await loadRoster()
+    return rosterLive
   }
   const refreshMod = async () => {
     if (!local || s.mod?.state === 'installing') return
@@ -163,16 +181,23 @@ export function createAccountsUi({ invoke, api = makeAccountsApi(invoke), switch
     }
     r.loading = false
   }
-  const reading = new Set()
-  const loadReports = async nodes => {
-    await Promise.all([...new Set(nodes)].filter(n => n && !reading.has(n)).map(async node => {
-      reading.add(node)
-      try {
-        s.reports[node] = nextReport(s.reports[node], { value: await api.remoteList(node) }, now())
-      } catch (e) {
-        log('[帳號回報] 讀取失敗：', node, String(e?.message ?? e))   // 原始錯誤只進 log；畫面用白話
+  const reading = new Map()
+  const reportCalls = new Map()
+  const reportCall = node => {
+    if (!reportCalls.has(node)) reportCalls.set(node, latestCall({
+      fetch: () => api.remoteList(node),
+      apply: value => { s.reports[node] = nextReport(s.reports[node], { value }, now()) },
+      fail: e => {
+        log('[帳號回報] 讀取失敗：', node, String(e?.message ?? e))
         s.reports[node] = nextReport(s.reports[node], { error: remoteErr(e) }, now())
-      } finally { reading.delete(node) }
+      },
+    }))
+    return reportCalls.get(node)
+  }
+  const loadReports = async (nodes, { again = false } = {}) => {
+    await Promise.all([...new Set(nodes)].filter(n => n && (again || !reading.get(n))).map(async node => {
+      reading.set(node, (reading.get(node) ?? 0) + 1)
+      try { await reportCall(node)() } finally { reading.set(node, reading.get(node) - 1) }
     }))
   }
   const askReport = async node => {
@@ -201,7 +226,7 @@ export function createAccountsUi({ invoke, api = makeAccountsApi(invoke), switch
   }
   const switchRemoteCore = async (node, email, vendor, onMsg = () => {}, onNote = () => {}) => {
     try {
-      const sent = await api.remoteRequest(node, email, vendor)
+      const sent = await sendAcctSwitch({ node, email, vendor }, b => api.remoteRequest(node, email, vendor, b.client_id))
       onMsg(remoteStatusText({ status: 'pending' }))
       for await (const { st, waited, last, tell, trouble, why } of switchRounds({ id: sent.id, read: () => api.remoteStatus([sent.id]), sleep, pollMs, pollMax })) {
         if (!st) { onMsg('查不到這個指令的結果。'); return { ok: false, fail: { code: 'missing' } } }
@@ -228,10 +253,24 @@ export function createAccountsUi({ invoke, api = makeAccountsApi(invoke), switch
     if (remoteKey() === key && !r.msg) r.msg = run.msg
   }
   const incomingRow = row => ({ id: row.id, email: row.email, from: row.requested_by, get fromLabel() { return nodeLabel(row.requested_by) }, vendor: row.vendor === 'grok' ? 'grok' : 'claude' })
+  let expiry = null
+  const dropExpired = (box, held) => {
+    if (!Array.isArray(box?.ask)) return
+    for (const it of s.incoming.filter(x => held.includes(x.id) && !box.ask.some(row => row.id === x.id))) {
+      s.incoming = s.incoming.filter(x => x.id !== it.id)
+      const text = t('accounts.incoming_expired', { from: it.fromLabel, email: it.email })
+      say(text, 'fail')
+      notify(text, 'fail')
+    }
+    if (expiry !== null) clearTimer(expiry)
+    expiry = box.ask_left_ms > 0 ? setTimer(() => { expiry = null; void readIncoming() }, box.ask_left_ms + 500) : null
+  }
   const readIncoming = async () => {
     if (!local) return 0
+    const held = s.incoming.map(x => x.id)
     let box
-    try { box = await api.remotePending() } catch { return 0 }   // 失敗只留出口那一行記錄，這裡不重複
+    try { box = await api.remotePending() } catch { return 0 }
+    dropExpired(box, held)
     const ask = (box?.ask ?? []).filter(row => !s.incoming.some(x => x.id === row.id))
     for (const row of ask) s.incoming.push(incomingRow(row))
     const done = box?.done ?? []
@@ -272,7 +311,7 @@ export function createAccountsUi({ invoke, api = makeAccountsApi(invoke), switch
     key: switchRowKey(vendor, email, node), label,
     run: note => (self ? switchLocalCore(vendor, email) : remoteRun ? remoteRun(node, email, note, { sleep, pollMs, pollMax }) : switchRemoteCore(node, email, vendor, undefined, note)),
     reload: async () => {
-      if (self) { await refresh(); void report() } else await loadReports([node])
+      if (self) { await refresh(); void report() } else await loadReports([node], { again: true })
       await refreshRoster()
     },
     synced,
@@ -306,7 +345,7 @@ export function createAccountsUi({ invoke, api = makeAccountsApi(invoke), switch
   }
   return {
     state: s,
-    refresh, refreshLogin, refreshMod, installMod, refreshQuota, refreshRoster, report, openPage, onAuto, loadReports, askReport, retryReports, remoteNodes, remoteSelect, remoteLoad, remoteSwitch, switchRow, grokSwitch, readIncoming, approve, decline, dismissDone, undo, loadTrust, setAllowSwitch,
+    refresh, refreshLogin, refreshMod, installMod, refreshQuota, refreshRoster, report, openPage, onAuto, loadReports, askReport, retryReports, remoteNodes, remoteSelect, remoteLoad, remoteSwitch, switchRow, settleRows: tracker.settle, grokSwitch, readIncoming, approve, decline, dismissDone, undo, loadTrust, setAllowSwitch,
     addCurrent: () => run(async () => { const a = await api.save(); s.savedSeq++; return `已加入 ${a.email}。` }),
     switchTo: async email => {
       if ((s.list ?? []).some(a => a.email === email && loginIncomplete(a))) { say(INCOMPLETE_REASON, 'fail'); return }

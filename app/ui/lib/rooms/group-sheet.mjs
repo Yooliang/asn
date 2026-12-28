@@ -3,6 +3,7 @@ import { AsnActions, AsnButton, AsnConfirm, AsnHelp, AsnNote, AsnStatus } from '
 import { AsnDialog } from '../core/dialog.mjs'
 import { AsnToggle } from '../../parts/setting-parts.mjs'
 import { CARD_GRANT, CARD_GRANT_NOTE, CARD_KIND_TEXT, CARD_MODE_TEXT, CARDS_FOR_YOUR_AI, cardRowText, grantProblem, grantTitle, shownCount } from './member-cards.mjs'
+import { cardRoomText } from './card-limit.mjs'
 import { initial } from '../chat/text.mjs'
 import { LineIcon } from '../chat/line-icons.mjs'
 import { InvitePreview, inviteTime } from './invite-preview.mjs'
@@ -28,15 +29,16 @@ export const GroupSheet = {
       if (view === 'manage' && focusAdd) nextTick(() => addHead.value?.scrollIntoView({ block: 'start' }))
     })
     const humans = computed(() => s.members.filter(x => x.kind === 'human'))
-    watch(() => (s.view === 'manage' ? `${s.roomId}|${s.members.map(m => m.ref).join(',')}` : ''), (k, was) => { if (k && was && k.split('|')[0] === was.split('|')[0]) props.flow.loadCards() })
+    watch(() => (s.view === 'manage' ? `${s.roomId}|${s.members.map(m => m.ref).join(',')}` : ''), (k, was) => { if (k && was && k.split('|')[0] === was.split('|')[0]) props.flow.syncCards() })
     const grantNum = ref(null)
     watch(() => (s.grant ? `${s.grant.ref}|${s.grant.partnerId}` : ''), k => { if (k) nextTick(() => grantNum.value?.focus()) })
     const anyCards = computed(() => humans.value.some(m => s.cards[m.ref]))
     const grantWhy = computed(() => grantProblem(s.grant))
+    const grantRoom = computed(() => (s.grant ? cardRoomText(s.grant[s.grant.kind], s.grant.mode) : ''))
     const editLen = computed(() => inviteNoteLength(s.noteDraft))
     const editLong = computed(() => editLen.value > AI_NOTE_MAX)
     const made = computed(() => (['made', 'ready'].includes(s.step) ? s.made : null))
-    return { made, GROUP_MADE_TEXT, INVITE_SPENT, s, title, initial, fmtTime, onSeed, noteLen, noteLong, cardsWhy, addHead, inviteCardsText, ASK_CARDS_LABEL, EXEC_CARDS_LABEL, INVITE_CARDS_BLANK, INVITE_CARDS_EACH, INVITE_CARDS_HINT, INVITE_CARDS_LABEL, aiRowInfo, inviteLinkLead, AI_NOTE_HINT, AI_NOTE_LABEL, AI_NOTE_MAX, AI_NOTE_PLACEHOLDER, AI_NOTE_TOO_LONG, INVITE_CONSENT_NEEDED, INVITE_CONSENT_TEXT, INVITE_COPIED, INVITE_COPY, INVITE_DONE, INVITE_FOR_ASN, INVITE_FOR_LINE, INVITE_INPUT_HINT, INVITE_LINE_UNAVAILABLE, INVITE_NOTE, INVITE_USED_UP, MEMBER_REMOVE_TEXT, PRIVACY_NOTE, SEED_MAX, GROUP_NAME_MAX, grantNum, humans, anyCards, grantWhy, editLen, editLong, MEMBER_NOTE_TEXT, cardRowText, grantTitle, shownCount, CARD_GRANT, CARD_GRANT_NOTE, CARD_KIND_TEXT, CARD_MODE_TEXT, CARDS_FOR_YOUR_AI }
+    return { made, GROUP_MADE_TEXT, INVITE_SPENT, s, title, initial, fmtTime, onSeed, noteLen, noteLong, cardsWhy, addHead, inviteCardsText, ASK_CARDS_LABEL, EXEC_CARDS_LABEL, INVITE_CARDS_BLANK, INVITE_CARDS_EACH, INVITE_CARDS_HINT, INVITE_CARDS_LABEL, grantRoom, aiRowInfo, inviteLinkLead, AI_NOTE_HINT, AI_NOTE_LABEL, AI_NOTE_MAX, AI_NOTE_PLACEHOLDER, AI_NOTE_TOO_LONG, INVITE_CONSENT_NEEDED, INVITE_CONSENT_TEXT, INVITE_COPIED, INVITE_COPY, INVITE_DONE, INVITE_FOR_ASN, INVITE_FOR_LINE, INVITE_INPUT_HINT, INVITE_LINE_UNAVAILABLE, INVITE_NOTE, INVITE_USED_UP, MEMBER_REMOVE_TEXT, PRIVACY_NOTE, SEED_MAX, GROUP_NAME_MAX, grantNum, humans, anyCards, grantWhy, editLen, editLong, MEMBER_NOTE_TEXT, cardRowText, grantTitle, shownCount, CARD_GRANT, CARD_GRANT_NOTE, CARD_KIND_TEXT, CARD_MODE_TEXT, CARDS_FOR_YOUR_AI }
   },
   template: `
 <asn-dialog v-if="s.view" class="gs-panel" :title="title" :initial-focus="['create', 'join'].includes(s.view) ? '.gs-input' : ''" @close="flow.close()">
@@ -178,8 +180,9 @@ export const GroupSheet = {
           <label class="gs-pick" v-for="k in ['ask', 'exec']" :key="k"><input type="radio" name="gs-grant-kind" :value="k" v-model="s.grant.kind" :disabled="s.busy">{{ CARD_KIND_TEXT[k] }}（現在 {{ shownCount(s.grant[k]) }}）</label>
           <label class="gs-pick" v-for="k in ['add', 'set']" :key="k"><input type="radio" name="gs-grant-mode" :value="k" v-model="s.grant.mode" :disabled="s.busy">{{ CARD_MODE_TEXT[k] }}</label>
           <label class="gs-seed">張數
-            <input ref="grantNum" class="gs-input gs-num" type="number" inputmode="numeric" min="0" v-model="s.grant.count" :disabled="s.busy" aria-label="張數" @keydown.enter.prevent="flow.submitGrant()">
+            <input ref="grantNum" class="gs-input gs-num" type="number" inputmode="numeric" min="0" v-model="s.grant.count" :disabled="s.busy" aria-label="張數" aria-describedby="gs-grant-room" @keydown.enter.prevent="flow.submitGrant()">
           </label>
+          <asn-note id="gs-grant-room">{{ grantRoom }}</asn-note>
           <small class="asn-why" v-if="grantWhy">{{ grantWhy }}</small>
           <asn-actions>
             <asn-button :disabled="s.busy" @click="flow.cancelGrant()">先不要</asn-button>

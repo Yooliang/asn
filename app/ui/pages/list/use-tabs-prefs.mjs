@@ -53,7 +53,9 @@ export function useTabsPrefs() {
     setInterval(() => void roomsPace.tick(), 10_000)
     void refreshRooms('start')
     const query = ref('')
-    const collapsed = reactive({ [ARCHIVE_GROUP_KEY]: true })
+    const foldKept = reactive({ [ARCHIVE_GROUP_KEY]: true }), foldFound = ref({})
+    const collapsed = computed(() => (normalizeSearchQuery(query.value) ? foldFound.value : foldKept))
+    watch(query, () => { foldFound.value = {} })
     const dev = pages
     const isDevice = computed(() => !FIXED_TABS.some(t => t.key === tab.value))
     const top = computed(() => topOf(tab.value))
@@ -144,7 +146,7 @@ export function useTabsPrefs() {
     const onlyOptions = computed(() => (isNarrow({ mode: ui.mode, width: win.width }) ? onlyViewOptions(dims.tabDim, dev.value.all, skin.value) : []))
     watch(onlyOptions, opts => { onlyView.value = keepOnlyView(onlyView.value, opts) })
     const lastOf = id => lastWords(core.viewOf(id) ?? [])
-    const placedGroups = () => withPinnedGroup(placeGroups(withUnreadGroup(withRoomsGroup(shown.value, narrowRooms.value), chatAll.value, normalizeSearchQuery(query.value), lastOf, shownDim.value), dims.groupOrder), chatPins.value, rosterOrder(chatPins.value, dims.sortBy))
+    const placedGroups = () => withPinnedGroup(placeGroups(withUnreadGroup(withRoomsGroup(shown.value, narrowRooms.value, chatPins.value), chatAll.value, normalizeSearchQuery(query.value), lastOf, shownDim.value), dims.groupOrder), chatPins.value, rosterOrder(chatPins.value, dims.sortBy))
     const partnerGroups = computed(() => {
       const narrow = isNarrow({ mode: ui.mode, width: win.width })
       if (narrow) return withPartnerLines(placedGroups(), lineOf)
@@ -166,18 +168,27 @@ export function useTabsPrefs() {
         if (r.ok) { setLastSyncedAvatar(''); void authApi.setLastAvatar(null).catch(() => {}) }
       } finally { avBusy.value = false }
     }
-    const setFrame = async v => {
-      frame.value = normalizeFrame(v)
-      try { await settingsApi.setFrame(frame.value === 'native') } catch (e) { say(plainMessage(e)) }
+    const prefFail = reactive({ at: '', text: '' })
+    const trying = {}
+    const tryPref = async (key, box, next, send) => {
+      const t = (trying[key] ??= { last: 0, going: 0, kept: null })
+      const mine = ++t.last
+      if (!t.going++) t.kept = box.value
+      box.value = next
+      if (prefFail.at === key) prefFail.at = ''
+      try {
+        await send(next)
+        t.kept = next
+      } catch (e) {
+        if (mine === t.last) {
+          if (box.value === next) box.value = t.kept
+          Object.assign(prefFail, { at: key, text: plainMessage(e) })
+        }
+      } finally { t.going-- }
     }
-    const setUiScale = async v => {
-      uiScale.value = normalizeUiScale(Number(v))
-      try { await uiScaleApi.set(uiScale.value) } catch (e) { say(plainMessage(e)) }
-    }
-    const setCloseTo = async v => {
-      closeTo.value = normalizeClose(v)
-      try { await settingsApi.setCloseToTray(closeTo.value === 'tray') } catch (e) { say(plainMessage(e)) }
-    }
+    const setFrame = v => tryPref('frame', frame, normalizeFrame(v), x => settingsApi.setFrame(x === 'native'))
+    const setUiScale = v => tryPref('uiScale', uiScale, normalizeUiScale(Number(v)), x => uiScaleApi.set(x))
+    const setCloseTo = v => tryPref('closeTo', closeTo, normalizeClose(v), x => settingsApi.setCloseToTray(x === 'tray'))
     const setGuard = async on => {
       guard.busy = true
       try { applyGuard(await settingsApi.guardSet(on)) } catch (e) { say(plainMessage(e)); applyGuard(await settingsApi.guardGet().catch(() => null)) } finally { guard.busy = false }
@@ -211,5 +222,5 @@ export function useTabsPrefs() {
     const takeoverBridge = () => runBridge(() => bridgeApi.takeover())
     const panelGuide = computed(() => panelItem('guide', ui.panel.guide))
     const panelGuideNote = computed(() => guideFor(ui.panel.guide, shellKind)?.note ?? '')
-  return { tab, moreOpen, stepAd, jumpAd, query, collapsed, dev, isDevice, top, moreWrap, morePop, morePos, toggleMore, rail, goTop, chatQuery, chatRows, chatRowsPinned, chatsUnreadN, partnersUnread, moreOn, moreUnreadN, onlyView, onlyOptions, shown, partnerGroups, emptyText, openAd, avBusy, avMsg, avFile, selfHasUpload, say, avMenu, pickAvatar, uploadPicked, removeAvatar, setFrame, setUiScale, setCloseTo, setGuard, resumeGuard, setAutostart, setBridgeRemoteLaunch, setBridgeAutoResume, setBridgeCompact, setBridgeTermServer, retryBridgeTermFetch, readBridge, setBridgePermPhone, setBridgeMobileView, setBridgeScreenWatch, setBridgeStatusNudge, setBridgeUnaddressed, takeoverBridge, panelGuide, panelGuideNote }
+  return { tab, moreOpen, stepAd, jumpAd, query, collapsed, dev, isDevice, top, moreWrap, morePop, morePos, toggleMore, rail, goTop, chatQuery, chatRows, chatRowsPinned, chatsUnreadN, partnersUnread, moreOn, moreUnreadN, onlyView, onlyOptions, shown, partnerGroups, emptyText, openAd, avBusy, avMsg, avFile, selfHasUpload, say, avMenu, pickAvatar, uploadPicked, removeAvatar, prefFail, setFrame, setUiScale, setCloseTo, setGuard, resumeGuard, setAutostart, setBridgeRemoteLaunch, setBridgeAutoResume, setBridgeCompact, setBridgeTermServer, retryBridgeTermFetch, readBridge, setBridgePermPhone, setBridgeMobileView, setBridgeScreenWatch, setBridgeStatusNudge, setBridgeUnaddressed, takeoverBridge, panelGuide, panelGuideNote }
 }

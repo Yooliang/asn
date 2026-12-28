@@ -58,8 +58,16 @@ fn partner_of(env: &Env, pid: u32) -> Option<PartnerId> {
 }
 
 fn source_confirmed(env: &Env, e: &directory_snapshot::Entry, pid: u32) -> bool {
-    env.started_confirm
-        && e.bridge_pid != 0
+    env.started_confirm && matches_note(env, e, pid)
+}
+
+pub(super) fn partner_for_reading(env: &Env, me: &Caller) -> Option<PartnerId> {
+    let work_dir = identity(env, false).ok()?.work_dir;
+    me.partner_id.clone().or_else(|| directory_snapshot::read(&work_dir, me.pid).filter(|e| matches_note(env, e, me.pid)).map(|e| e.partner_id))
+}
+
+fn matches_note(env: &Env, e: &directory_snapshot::Entry, pid: u32) -> bool {
+    e.bridge_pid != 0
         && e.bridge_started != 0
         && e.window_started != 0
         && (env.alive)(e.bridge_pid)
@@ -274,6 +282,12 @@ pub fn backend(e: String) -> Fail {
     } else {
         Fail::new(4, explain(e))
     }
+}
+
+pub fn backend_and(e: String, more: &str) -> Fail {
+    let mut f = backend(e);
+    f.msg = format!("{}\n{more}", f.msg);
+    f
 }
 
 pub fn explain(e: String) -> String {

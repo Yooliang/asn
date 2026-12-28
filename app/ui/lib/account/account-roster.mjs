@@ -107,6 +107,19 @@ export function quotaStateOf(entry, { now = Date.now() } = {}) {
   return { state: live.some(w => windowOld(w, now)) ? 'stale' : 'ok', window: null, resets_at: null, read_at: isoSecs(oldestRead(live).read) }
 }
 
+export function quotaTimeline(entry, { nodeLabel = node => unnamedLabelOf(node) } = {}) {
+  const wins = cleanWindows(entry)
+  const edges = [...new Set(wins.flatMap(w => [w.reset, w.read + staleMsOf(w.name) + 1]).filter(t => t != null))].sort((a, b) => a - b)
+  const from = (start, now) => {
+    const { state, window } = quotaStateOf(entry, { now })
+    return { from_ms: start, state, window, over: wins.filter(w => windowOver(w, now)).map(w => w.name) }
+  }
+  return {
+    windows: wins.map(w => ({ slot: w.name, label: windowLabel(w.name), left_pct: w.pct, resets_at_ms: w.reset, read_at_ms: w.read, read_on: w.node ? shortDevice(nodeLabel(w.node), DEVICE_MAX, w.node) : '' })),
+    states: [from(0, (edges[0] ?? 1) - 1), ...edges.map(t => from(t, t))],
+  }
+}
+
 export function rosterQuota(entry, opts = {}) {
   const q = rosterQuotaInner(entry, opts)
   const fiveNote = cleanWindows(entry, true).length !== cleanWindows(entry).length
@@ -194,6 +207,27 @@ export function rosterLookup(roster) {
   const map = new Map()
   for (const e of roster.accounts) if (e?.vendor && e?.account) map.set(keyOf(e.vendor, e.account), e)
   return (vendor, account) => map.get(keyOf(vendor, account)) ?? null
+}
+
+export function rosterUseOn(roster, node) {
+  const uses = new Map()
+  for (const e of rosterOk(roster) && node ? roster.accounts : []) {
+    const n = (Array.isArray(e?.nodes) ? e.nodes : []).find(x => x?.node === node)
+    if (!n || !e.vendor || !e.account) continue
+    const vendor = String(e.vendor).toLowerCase(), mail = String(e.account).trim().toLowerCase()
+    const use = uses.get(vendor) ?? { at: null, seen: new Set(), current: new Set() }
+    use.at = Math.max(use.at ?? -Infinity, time(n.reported_at) ?? -Infinity)
+    use.seen.add(mail)
+    if (n.current === true) use.current.add(mail)
+    uses.set(vendor, use)
+  }
+  return (vendor, email, { current = false, reportedAt = '' } = {}) => {
+    const use = uses.get(vendor), mail = String(email ?? '').trim().toLowerCase()
+    const told = time(reportedAt)
+    if (!use || told == null || use.at === -Infinity) return { current }
+    const newer = use.at >= Math.floor(told / 1000) * 1000 && (use.seen.has(mail) || use.current.size > 0)
+    return { current: newer ? use.current.has(mail) : current, judged: true }
+  }
 }
 
 export function unreportedLogins(roster, node, { list, grok, codex } = {}) {
@@ -415,9 +449,9 @@ export function accountDeviceRows(devices, vendor, email, usedOn, opts = {}) {
     const usingByBackend = u?.current === true && !v
     if (!has && !unreported && !usingByBackend && !auth) continue
     const offline = deviceRowOffline(d, v)
-    const current = !offline && (d.self && has ? has.current === true : (u?.current === true || has?.current === true))
+    const current = !offline && ((d.self || has?.judged) && has ? has.current === true : u?.current === true || has?.current === true)
     const st = offline ? { state: 'offline', reason: '' } : rowStateOf(d, v ?? { accounts: [] }, has, vendor, current, Array.isArray(opts.vendors) ? opts.vendors : ['claude', 'grok'])
-    const busy = st.state !== 'current' && st.state !== 'offline' && opts.switchingNode === d.key
+    const busy = st.state !== 'current' && st.state !== 'offline' && [opts.switchingNode ?? []].flat().includes(d.key)
     const label = d.label || u?.label || unnamedLabelOf(d.key)
     const quotaNote = offline ? '' : quotaNoteOf(u, now)
     if (auth) {

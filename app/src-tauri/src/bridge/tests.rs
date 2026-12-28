@@ -84,7 +84,7 @@ struct FState {
     send_delay_ms: u64,
     sys_alerts: Vec<Value>,
     sys_alert_script: std::collections::VecDeque<(u16, String)>,
-    sys_alert_stall_from: usize, room_lists: usize, op_pending: Option<usize>, room_list_down: bool,
+    sys_alert_stall_from: usize, room_lists: usize, op_pending: Option<usize>, room_list_down: bool, dm: ledger_it::DmFake,
 }
 
 fn pct_decode(s: &str) -> String {
@@ -198,6 +198,7 @@ fn route(st: &Arc<Mutex<FState>>, head: &str, body: Value) -> (u16, Value, Strin
     if action == "send" {
         s.send_attempts.push(body.clone());
     }
+    if let Some((code, out)) = ledger_it::answered(&mut s, &action, &body) { return (code, out, action); }
     let (code, out) = match action.as_str() {
         "send" if s.send_fail_n > 0 => {
             s.send_fail_n -= 1;
@@ -267,10 +268,9 @@ fn route(st: &Arc<Mutex<FState>>, head: &str, body: Value) -> (u16, Value, Strin
                 if s.inbox_page > 0 {
                     msgs.truncate(s.inbox_page);
                 }
-                (200, json!({"messages": msgs}))
+                msgs.extend(s.dm.mails()); (200, json!({"messages": msgs}))
             }
         }
-        // 和真的後台同樣的規則：超過 100 筆或不是 UUID，整批 400
         "ack" if ack_ids_invalid(&body) => {
             s.ack_calls += 1;
             (400, json!({"error": "bad_ids"}))
@@ -419,14 +419,14 @@ impl FakeRelay {
 struct FakeSink {
     said: Mutex<Vec<String>>,
     killed: AtomicBool,
-    down: AtomicBool,
+    down: AtomicBool, on_said: Mutex<Option<Box<dyn Fn(usize) + Send>>>,
 }
 impl WorkerSink for FakeSink {
     fn say(&self, text: String) -> Result<(), String> {
         if self.down.load(Ordering::SeqCst) {
             return Err("mailbox worker down".into());
         }
-        self.said.lock().unwrap().push(text);
+        let said = { let mut all = self.said.lock().unwrap(); all.push(text); all.len() }; if let Some(act) = self.on_said.lock().unwrap().as_ref() { act(said); }
         Ok(())
     }
     fn kill(&self) {
@@ -2802,11 +2802,10 @@ async fn 夥伴_id_後台回_dropped_記一行_同一份不重複_沒丟就不�
     assert_eq!(core.log.count("partner_sync dropped"), 2, "消失後再出現會再記");
 }
 
-mod ack_it; mod view_flags_2863;
-mod drain_it; mod status_nudge_it;
-mod outbox_it;
+mod ledger_it; mod ack_it; mod view_flags_2863;
+mod drain_it; mod status_nudge_it; mod outbox_it;
 mod sys_alert_it;
-mod reply_fail_it; mod room_net_it; mod odd_names_it; mod lost_mail_8510_it;
+mod reply_fail_it; mod room_net_it; mod odd_names_it; mod lost_mail_8510_it; mod room_rename_8511_it;
 mod aegis_it;
 mod engines_it;
 mod pi_it;
@@ -2817,7 +2816,7 @@ mod gate_it; mod held_together_7968_it;
 mod rotate_it; mod forward_full_it; mod forward_short_it; mod forward_norm_it; mod forward_fail_it; mod first_line_it; mod first_line_quota_7772_it; mod unsent_it; mod forward_exact_default_it; mod forward_reselftest_it; mod forward_notapplied_it;
 mod mux_it; mod claude_dirs_it; mod presence_it;
 mod wait_it;
-mod stuck_prompt_it; mod auto_continue_it; mod owner_submit_it; mod no_plugin_hint_it; mod no_plugin_notice_it;
+mod stuck_prompt_it; mod pi_queue_8673_it; mod auto_continue_it; mod owner_submit_it; mod no_plugin_hint_it; mod no_plugin_notice_it;
 mod respond_it; mod reply_place; mod respond_redo_it; mod respond_pause_it; mod account_security_sync_it;
 mod rooms_launch; mod room_backlog; mod headless_handoff_it;
 mod self_pull_it; mod owner_alias_5671_it; mod mail_spool_it;
@@ -3007,8 +3006,7 @@ mod slash_it {
 
     const PERSON: &str = "u:3cda66252c34";
 
-    /// 兩個視窗：T-乙（sid-b）、T-丙（sid-c）；都沒有外掛，要的話用 with_mod 加
-    async fn rig(wait: u64) -> H {
+    pub(super) async fn rig(wait: u64) -> H {
         let mut h = harness(&[("T-乙", "idle"), ("T-丙", "idle")]).await;
         for (i, (n, sid)) in [("T-乙", "sid-b"), ("T-丙", "sid-c")].into_iter().enumerate() {
             let pid = 5000 + i as u32;
@@ -3024,7 +3022,7 @@ mod slash_it {
     fn status_path(h: &H, sid: &str) -> PathBuf {
         h.core.cfg.status_dir.join(format!("{sid}.json"))
     }
-    fn with_mod(h: &H, sid: &str) {
+    pub(super) fn with_mod(h: &H, sid: &str) {
         std::fs::create_dir_all(&h.core.cfg.status_dir).unwrap();
         std::fs::write(status_path(h, sid), json!({"sessionId": sid, "at": T0, "state": "busy"}).to_string()).unwrap();
     }
@@ -3243,7 +3241,7 @@ async fn 名單回報_外掛狀態只在第一次與變化時附_沒有狀態或
     assert!(posts.iter().all(|p| p["agents"][0]["name"] == "T-甲"), "名單內容照舊");
 }
 
-    mod dup; mod by_id; mod same_address_5903; mod room_hold_6128;
+    pub(super) mod dup; mod by_id; mod same_address_5903; mod room_hold_6128;
 }
 
 fn put_mod_state(work: &std::path::Path, sid: &str, state: &str, at: u64) {
@@ -3439,7 +3437,7 @@ fn _5998_允許移動設備查看終端_照帳號值_還沒讀到不比這台原
 #[test]
 fn _3888_開關回報值_看畫面與打字相同_只看遠端開窗() {
     use super::BridgeSettings as S;
-    assert_eq!(super::roster::remote_flags(&S::default()), (false, false), "沒開「允許我的其他設備替這台開新夥伴」：兩個都不行");
+    assert_eq!(super::roster::remote_flags(&S::default()), (false, false), "沒開「允許我的其他設備替你的電腦開新夥伴」：兩個都不行");
     assert_eq!(super::roster::remote_flags(&S { allow_remote_launch: true, ..Default::default() }), (true, true));
     let data = tempfile::tempdir().unwrap();
     std::fs::write(super::settings_path(data.path()), r#"{"allow_remote_launch":true,"remote_input_off":true}"#).unwrap();

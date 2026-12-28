@@ -54,7 +54,7 @@ const USAGE: &str = "用法：asn-bridge run [--engine-only | --inbox | --respon
 \x20\x20\x20\x20remote mobile on|off  手機可看改成全帳號，同上\n\
 \x20\x20\x20\x20remote perm on|off    選項框傳到手機改成全帳號，同上\n\
 \x20\x20\x20\x20remote pair           印出配對碼，讓手機第一次授權這台（已登記為本人時不用核對指紋；還沒登記時會印指紋請核對。請在 SSH 或本機終端執行，不要在夥伴視窗裡執行）\n\
-\x20\x20\x20\x20remote bind           把這台的設備金鑰登記為你本人的設備：印出要打開的網頁與一組 8 碼短碼，請在已登入的 ASN 輸入核准，核准後你的電腦和手機連這台不用再核對指紋（請在 SSH 或本機終端執行，不要在夥伴視窗裡執行）\n\
+\x20\x20\x20\x20remote bind           把這台的設備金鑰登記為你本人的設備：印出一組 8 碼短碼，請在已登入 ASN 的手機或電腦輸入核准，核准後你的電腦和手機連這台不用再核對指紋（請在 SSH 或本機終端執行，不要在夥伴視窗裡執行）\n\
 \x20\x20\x20\x20remote fingerprint    只印這台的指紋（唯讀）\n\
 \x20\x20\x20\x20remote forget-phone <手機>  忘記一支已配對的手機（設備名或節點代號，remote status 列得出來；或指紋前 4 碼以上，已登記為本人的手機 status 不印指紋），它之後要授權這台得重新配對\n\
   selfcheck      檢查這個執行檔在這台讀得到節點設定（更新換檔前試跑用）\n\
@@ -259,6 +259,8 @@ fn run(o: RunOpts) -> i32 {
     let window = crate::default_window_name(&id.node);
     let relay = Arc::new(crate::relay::Relay::new(id.base_url.clone(), id.key.clone(), id.node.clone(), window));
     relay.set_owner_dir(work_dir.clone());
+    crate::claude_login::set_log_dir(&work_dir);
+    crate::launch::pretrust::set_log_dir(&work_dir);
     crate::cli::note::note_here();
     let anon_url = id.anon.as_deref().and_then(|a| crate::bell::ws_url(relay.base(), a));
     if o.inbox {
