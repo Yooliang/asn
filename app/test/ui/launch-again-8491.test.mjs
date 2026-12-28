@@ -75,6 +75,15 @@ test('#8491 隔十分鐘以上才再按，算新的一次', async () => {
   assert.deepEqual(seen, ['id1', 'id1', 'id1', 'id2'])
 })
 
+test('#8491 時鐘往回撥一小時再按，算新的一次，不會一直接回撥時鐘前那次', async () => {
+  let clock = 5 * SAME_PRESS_MS, n = 0
+  const press = createSamePress({ newId: () => `id${++n}`, now: () => clock })
+  const seen = []
+  const go = () => press('甲', { a: 1 }, async b => { seen.push(b.client_id) })
+  await go(); clock -= 60 * 60 * 1000; await go(); await go()
+  assert.deepEqual(seen, ['id1', 'id2', 'id2'])
+})
+
 function page(name) {
   const src = jsSource('ui/pages/list/ads-terms.mjs')
   const part = head => { const at = src.indexOf(head); assert.ok(at > 0, head); return src.slice(at, src.indexOf('\n}\n', at) + 2).replace('export ', '') }
