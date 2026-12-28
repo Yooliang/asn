@@ -5,6 +5,8 @@ mod burst;
 mod fake;
 mod groups;
 mod mainline;
+mod pi;
+mod report;
 mod revoked;
 mod typed;
 mod undone;

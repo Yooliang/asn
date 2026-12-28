@@ -13,7 +13,7 @@ const MAX_ARGS = 2000
 const MAX_OUTPUT = 1500
 const SEEN_MAX = 200
 
-export type SubmitMail = { from: string; id: string; reply?: boolean }
+export type SubmitMail = { from: string; id: string; reply?: boolean; track?: boolean }
 
 export type ControlRequest =
   | { kind: 'ignore' }
@@ -76,10 +76,11 @@ export function parseControl(text: string, now: number): ControlRequest {
     const from = m && typeof m === 'object' && !Array.isArray(m) ? m.from : undefined
     const mailId = m && typeof m === 'object' && !Array.isArray(m) ? m.id : undefined
     const reply = m && typeof m === 'object' && !Array.isArray(m) ? m.reply : undefined
+    const track = m && typeof m === 'object' && !Array.isArray(m) && m.track === true
     if (typeof from !== 'string' || from === '' || [...from].length > 200 || /[\s\u0000-\u001f\u007f]/.test(from)) return { kind: 'reject', id, detail: '認信資訊的回信位址不合法' }
     if (typeof mailId !== 'string' || !/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/.test(mailId)) return { kind: 'reject', id, detail: '認信資訊的信件編號不合法' }
     if (reply !== undefined && typeof reply !== 'boolean') return { kind: 'reject', id, detail: '認信資訊的要不要回覆必須是是或否' }
-    return { kind: 'submit', id, text: t, at, mail: { from, id: mailId.toLowerCase(), ...(reply === undefined ? {} : { reply }) } }
+    return { kind: 'submit', id, text: t, at, mail: { from, id: mailId.toLowerCase(), ...(reply === undefined ? {} : { reply }), ...(track ? { track } : {}) } }
   }
   if (op === 'command') {
     if (typeof command !== 'string' || !COMMAND_RE.test(command)) return { kind: 'reject', id, detail: '指令名稱不合法（只收英數與 : _ -，上限 64 字，不含開頭斜線）' }

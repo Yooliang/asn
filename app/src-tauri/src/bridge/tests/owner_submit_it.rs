@@ -1,6 +1,6 @@
 use super::*;
 use crate::bridge::mail::Mail;
-use crate::bridge::partner_ops::SubmitOutcome;
+use crate::bridge::partner_ops::{MailFrom, SubmitOutcome};
 
 pub(super) type Calls = Arc<Mutex<Vec<(String, String, (String, bool), String)>>>;
 
@@ -8,9 +8,9 @@ pub(super) fn submitter(h: &mut H, outcomes: Vec<SubmitOutcome>) -> Calls {
     let calls: Calls = Arc::default();
     let into = calls.clone();
     let queue = Arc::new(Mutex::new(outcomes));
-    h.core.set_owner_submitter(Arc::new(move |_: &crate::partner::id::PartnerId, sid: &str, id: &str, mail_from: (&str, bool), text: &str, mark: &dyn Fn() -> Result<(), String>| {
+    h.core.set_owner_submitter(Arc::new(move |_: &crate::partner::id::PartnerId, sid: &str, id: &str, mail_from: MailFrom<'_>, text: &str, mark: &dyn Fn() -> Result<(), String>| {
         mark().unwrap();
-        into.lock().unwrap().push((sid.to_string(), id.to_string(), (mail_from.0.to_string(), mail_from.1), text.to_string()));
+        into.lock().unwrap().push((sid.to_string(), id.to_string(), (mail_from.from.to_string(), mail_from.reply), text.to_string()));
         let mut q = queue.lock().unwrap();
         if q.len() > 1 { q.remove(0) } else { q[0].clone() }
     }));
@@ -432,4 +432,8 @@ async fn 狀態檔一直讀不了超過寬限才當外掛沒了_中途讀得到�
     let told = notices(&h);
     assert_eq!(told.len(), 1);
     assert!(told[0].contains("可能排在選單或這一輪之後"), "{}", told[0]);
+}
+
+pub(super) fn uid_step(n: u32, step: &str) -> Value {
+    json!([{ "id": uid(n), "step": step }])
 }
