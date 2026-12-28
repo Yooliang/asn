@@ -190,16 +190,14 @@ pub(super) async fn relay_sent_status(app: State<'_, App>, ids: Vec<String>) -> 
     Ok(serde_json::json!({ "status": rows }))
 }
 
-/// 寄照片：前端已壓縮成 webp；格式與大小在 attach.rs 檢查，通過才依序要上傳網址、上傳、確認、寄信（金鑰只在這裡）
 #[cfg(feature = "gui")]
 #[tauri::command]
 pub(super) async fn relay_send_attachment(app: State<'_, App>, auth: State<'_, auth::AuthState>, payload: Value) -> Result<Value, String> {
     let r = relay_of(&app)?;
-    let token = account::signing_token(&auth).await;
-    attach::send_attachment_signed(&r, &reqwest::Client::new(), &payload, token.as_deref()).await
+    let auth: &auth::AuthState = &auth;
+    attach::send_attachment_fresh(&r, &reqwest::Client::new(), &payload, move || account::signing_token(auth)).await
 }
 
-/// 附件快取清空了：通知所有視窗把記在記憶體裡的圖丟掉（ui/lib/photo/photo.mjs 的 shownPhotos）
 #[cfg(feature = "gui")]
 pub(crate) const ATTACH_CACHE_CLEARED: &str = "attach-cache-cleared";
 
