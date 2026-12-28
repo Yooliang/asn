@@ -26,10 +26,23 @@ impl Core {
         self.hold_try_at = 0;
         self.retry_at = self.retry_at.map(|t| t.min(now));
         self.rewind_outbox(now, 0);
+        self.up_retry.rewind(by_ms, now);
+        self.room_fail_notices.values_mut().for_each(|(at, _)| *at = (*at).min(now));
+        self.rewind_waits(now);
     }
 
     pub fn trim_waits(&mut self, now: u64) {
         self.rewind_outbox(now, outbox::RETRY_GAPS_MS[outbox::RETRY_GAPS_MS.len() - 1]);
+        self.rewind_waits(now);
+    }
+
+    fn rewind_waits(&mut self, now: u64) {
+        if let Err(e) = self.held.rewind(now) {
+            self.log.line(&format!("rooms held save failed: {e}"));
+        }
+        if let Err(e) = self.room_outbox.rewind(now) {
+            self.log.line(&format!("room reply outbox save failed: {e}"));
+        }
     }
 
     fn rewind_outbox(&mut self, now: u64, keep: u64) {
