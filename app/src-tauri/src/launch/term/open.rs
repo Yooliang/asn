@@ -1,5 +1,6 @@
 use super::*;
 use crate::env_table::EnvVars;
+use crate::vendor_adapter;
 
 impl<R: Runner, F: Fs> TermService<R, F> {
     pub fn start(&self, profile: &str, cwd: &str, config: &LaunchConfig) -> Result<String, String> {
@@ -17,17 +18,12 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         self.agy_args = Some(f);
     }
 
-    /// 執行檔＋額外參數。額外參數只認 `--settings <值>` 這一組，其他一律不帶（避免被當成任意指令的入口）。
     pub(super) fn argv_for(&self, profile: &str, command: String) -> Vec<String> {
         let mut argv = vec![command];
-        if profile == "agy" {
-            if let Some(f) = &self.agy_args {
-                let extra = f();
-                if let [flag, value] = extra.as_slice() {
-                    if flag == "--settings" && !value.trim().is_empty() && !value.chars().any(|c| c.is_control()) {
-                        argv.extend(extra);
-                    }
-                }
+        if let (Some(vendor), Some(f)) = (vendor_adapter::for_asn_terminal(profile), &self.agy_args) {
+            let extra = vendor.terminal_args(f());
+            if !extra.iter().any(|a| a.chars().any(char::is_control)) {
+                argv.extend(extra);
             }
         }
         argv
