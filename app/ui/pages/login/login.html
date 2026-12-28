@@ -44,6 +44,12 @@
       <asn-button class="login-btn" level="primary" :disabled="phase === 'unlocking'" @click="unlock">{{ t('login.keyring_unlock') }}</asn-button>
       <asn-status kind="fail" v-if="error" role="alert" :text="error"></asn-status>
       </template>
+      <template v-else-if="phase === 'unset'">
+      <p class="login-sub">{{ unsetText }}</p>
+      <asn-status kind="fail" role="alert" :text="error"></asn-status>
+      <asn-button class="login-btn" level="primary" @click="again">{{ t('login.setup_retry') }}</asn-button>
+      <asn-button class="login-cancel" level="secondary" @click="back">{{ t('login.setup_switch') }}</asn-button>
+      </template>
       <template v-else>
       <p class="login-sub">{{ sub }}</p>
       <asn-note v-if="stillRunning" role="status">{{ STILL_RUNNING_NOTE }}</asn-note>

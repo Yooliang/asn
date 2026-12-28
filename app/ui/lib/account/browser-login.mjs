@@ -63,14 +63,30 @@ export async function startBrowserLogin({ base, provider, storage, origin, pathn
   return url
 }
 
+const FAILED = [
+  ['denied', (error, code) => error === 'access_denied' && (code === '' || code === 'access_denied')],
+  ['banned', (_, code) => code === 'user_banned'],
+  ['email', (_, code, why) => code === 'provider_email_needs_verification' || (code === 'unexpected_failure' && /\bemail\b/i.test(why))],
+  ['expired', (_, code) => ['bad_oauth_state', 'flow_state_expired', 'flow_state_not_found'].includes(code)],
+]
+const failedCode = ({ error, code, why }, other) => {
+  const [e, c, w] = [error, code, why].map(v => (typeof v === 'string' ? v : ''))
+  return FAILED.find(([, is]) => is(e, c, w))?.[0] ?? other
+}
+
 export async function finishBrowserLogin({ base, anon, storage, search, fetchFn, now = Date.now() }) {
   const params = new URLSearchParams(search)
   const state = params.get('state') || ''
   const authCode = params.get('code') || ''
   if (state === '' && authCode === '' && !params.has('error')) return { ok: false, code: 'none' }
-  if (state === '' && params.has('error')) { dropStash(storage); return { ok: false, code: 'denied' } }
+  const failed = () => {
+    const said = { error: params.get('error'), code: params.get('error_code'), why: params.get('error_description') }
+    warn('', `error=${said.error} error_code=${said.code}`)
+    return failedCode(said, 'provider')
+  }
+  if (state === '' && params.has('error')) { dropStash(storage); return { ok: false, code: failed() } }
   const stash = readStash(storage)
-  const refused = !stash || state === '' || !same(stash.s, state) ? 'state' : authCode === '' ? 'denied' : ''
+  const refused = !stash || state === '' || !same(stash.s, state) ? 'state' : authCode === '' ? failed() : ''
   if (refused) { dropStash(storage); return { ok: false, code: refused } }
   const req = buildTokenRequest({ base, anon, authCode, verifier: stash.v })
   let res
@@ -79,5 +95,6 @@ export async function finishBrowserLogin({ base, anon, storage, search, fetchFn,
   let body = null
   try { body = await res.json() } catch (e) { warn('換權杖回覆讀不懂', e) }
   const tokens = tokensFromReply(res.status, body, now)
-  return tokens ? { ok: true, ...tokens } : { ok: false, code: 'token' }
+  if (tokens) return { ok: true, ...tokens }
+  return { ok: false, code: failedCode({ code: body?.error_code, why: body?.msg }, 'token') }
 }
