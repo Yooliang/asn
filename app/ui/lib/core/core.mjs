@@ -35,6 +35,7 @@ import { OLDER_PAGE, firstHistory, firstTalkAt, hiddenStep, historySince, histor
 import { READ_DEBOUNCE_MS, batchOf, cleanMarks, lastIncomingAt, readKey, readSyncSignedOut, readSyncUnsupported, savedUnread, unreadAfter } from '../chat/read-sync.mjs'
 import { connReason } from './conn-reason.mjs'
 import { createHistoryRetry } from './history-retry.mjs'
+import { restoredFriendOf, savedFriendOf } from './saved-friend.mjs'
 
 export const MAX_BODY = 20000
 const LOG_KEEP = 2000
@@ -63,18 +64,6 @@ export const INBOX_PAGE = 50
 export const SPOOL_QUIET_OVER = 3
 export const BACKLOG_READ_WAIT_MS = 5_000
 export const PHONE_BACKLOG_AFTER_MS = 5 * 60_000
-
-// 舊好友存檔的一筆：畫面離線時還要用的欄位。model（模型）決定 pi 夥伴的廠商小圖示、device（設備名）與 kind（設備種類，手機與否）決定設備分組的名字與圖示；
-// 這三欄名單沒給就不寫（舊存檔本來就沒有，讀回時照舊退回 pi 圖示／未命名設備）。欄位名與名單（buildFriends）一致，讀回直接沿用
-const optStr = (key, v) => (typeof v === 'string' && v.trim() ? { [key]: v.trim() } : {})
-export const savedFriendOf = f => ({
-  id: f.id, node: f.node, agent: f.agent, nick: f.nick, psm: f.psm, engine: f.engine,
-  ...optStr('model', f.model), ...optStr('device', f.device), ...optStr('kind', f.kind),
-  ...(f.partnerId ? { partnerId: f.partnerId } : {}), lastAt: f.lastAt ?? 0, known: true, onRoster: f.onRoster === true, ...(savedUnread(f) ? { unread: savedUnread(f) } : {}),
-  ...(f.cloudNode === true ? { cloudNode: true } : {}),
-  ...(f.isNotice === true ? { isNotice: true } : {}), ...(isMergedAway(f) ? { mergedInto: f.mergedInto } : {}),
-})
-export const restoredFriendOf = ({ model, device, kind, cloudNode, ...rest }) => ({ ...rest, ...optStr('model', model), ...optStr('device', device), ...optStr('kind', kind), ...(cloudNode === true ? { cloudNode: true } : {}) })
 
 export const keepsOfflineForWake = f => Boolean(f?.partnerId) && f.archived !== true && WAKE_ENGINES.includes(partnerEngine(f))
 

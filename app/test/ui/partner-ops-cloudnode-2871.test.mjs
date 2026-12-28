@@ -3,7 +3,8 @@
 // 夥伴一律從名單成員（線上真實形狀）走 buildFriends 產生，不手寫 cloudNode。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { restoredFriendOf, savedFriendOf, keepsOfflineForWake } from '../../ui/lib/core/core.mjs'
+import { keepsOfflineForWake } from '../../ui/lib/core/core.mjs'
+import { restoredFriendOf, savedFriendOf } from '../../ui/lib/core/saved-friend.mjs'
 import { barSlots, wakeButtonView } from '../../ui/lib/chat/actionbar.mjs'
 import { phoneOpsRows } from '../../ui/lib/mobile/mobile-ops.mjs'
 import { MENU_KEYS, REASON, isManageable, menuItems, partnerEngine } from '../../ui/lib/partner/partner-ops.mjs'
