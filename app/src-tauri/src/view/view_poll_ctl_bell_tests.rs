@@ -18,7 +18,6 @@ struct StreamPort {
     relay: Arc<Relay>,
     rt: tokio::runtime::Handle,
     id: String,
-    ear: view_stream::CtlEar,
     seen: Arc<Seen>,
 }
 
@@ -41,9 +40,6 @@ impl view_stream::TPort for StreamPort {
         let v = self.rt.block_on(self.relay.api("term_view_pending", Some(json!({}))))?;
         let active = v.get("active").and_then(Value::as_array).ok_or("後台回的資料不對")?;
         Ok(view_stream::ctl_from_active(active, &self.id))
-    }
-    fn ctl_rang(&mut self) -> bool {
-        self.ear.take()
     }
     fn send(&mut self, _wire: &str) -> Result<(), String> {
         Ok(())
@@ -81,7 +77,7 @@ impl ViewPollHost for StreamHost {
         format!("誰-{d_node}")
     }
     fn make_port(&self, a: PortArgs) -> StreamPort {
-        StreamPort { relay: self.relay.clone(), rt: self.rt.clone(), id: a.id, ear: a.ctl_ear, seen: self.seen.clone() }
+        StreamPort { relay: self.relay.clone(), rt: self.rt.clone(), id: a.id, seen: self.seen.clone() }
     }
     fn load_key(&self, dir: &std::path::Path) -> Result<device_id::DeviceKey, String> {
         device_id::load_or_create(dir, &auth::PlainFile)

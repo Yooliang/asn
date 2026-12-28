@@ -16,14 +16,17 @@ pub struct PortArgs {
     /// 紅條上的「誰」（由 [`ViewPollHost::who_label`] 算好）
     pub who: String,
     pub window: String,
+    /// 被看的夥伴代號（後台那一筆記的；舊列沒有就是 None）
     pub partner_id: Option<partner::id::PartnerId>,
     pub stop: Arc<std::sync::atomic::AtomicBool>,
+    /// 送畫面的頻道；沒有即時頻道時是 None
     pub out: Option<tokio::sync::mpsc::Sender<bell::Outbound>>,
+    /// 打字的工作階段才有；看畫面是 None
     pub input: Option<Arc<std::sync::Mutex<view_input::TInput>>>,
     pub mobile: bool,
-    pub ctl_ear: view_stream::CtlEar,
 }
 
+/// 輪詢主體跟外界的接口。桌面端用 Tauri 的狀態實作；測試用假的
 pub trait ViewPollHost: Send + Sync + 'static {
     type Port: view_stream::TPort + Send + 'static;
     /// 寫一行進機器資料夾的 ui.log（整行已含時間與前綴）
@@ -237,7 +240,7 @@ pub async fn run_view_poller<H: ViewPollHost>(host: Arc<H>, relay: Arc<Relay>, d
                         _ => None,
                     };
                     let partner_id = row.get("partner_id").and_then(Value::as_str).and_then(|s| s.parse::<partner::id::PartnerId>().ok());
-                    let mut port = host.make_port(PortArgs { id: id.clone(), who, window: session.window.clone(), partner_id, stop, out, input, mobile, ctl_ear: ctl_bell.ear() });
+                    let mut port = view_stream::BellPort { port: host.make_port(PortArgs { id: id.clone(), who, window: session.window.clone(), partner_id, stop, out, input, mobile }), ear: ctl_bell.ear() };
                     let relay2 = relay.clone();
                     let rt2 = rt.clone();
                     std::thread::spawn(move || {

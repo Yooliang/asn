@@ -118,15 +118,11 @@ impl crate::live_port::PortShell for LogShell {
 type TestPort = crate::live_port::LiveTPort<LogShell, FakeRunner, FakeFs>;
 
 fn live_port_of(rig: Rig, data: &Path, title: &str, typing: bool, mobile: bool) -> (TestPort, LogShell, FakeRunner, Option<std::sync::Arc<std::sync::Mutex<crate::view_input::TInput>>>, tempfile::TempDir) {
-    live_port_with(rig, data, title, typing, mobile, crate::view_stream::CtlBell::default().ear())
-}
-
-fn live_port_with(rig: Rig, data: &Path, title: &str, typing: bool, mobile: bool, ctl_ear: crate::view_stream::CtlEar) -> (TestPort, LogShell, FakeRunner, Option<std::sync::Arc<std::sync::Mutex<crate::view_input::TInput>>>, tempfile::TempDir) {
     let input = typing.then(|| std::sync::Arc::new(std::sync::Mutex::new(crate::view_input::TInput::new(crate::view_handshake::test_key(7), "s1", 0))));
     let shell = LogShell::default();
     let runner = rig.runner.clone();
     let relay = std::sync::Arc::new(crate::relay::Relay::new("http://127.0.0.1:9/relay".into(), "k".into(), "t".into(), "w".into()));
-    let args = crate::view_poll::PortArgs { id: "s1".into(), who: "誰".into(), window: title.into(), partner_id: None, stop: Default::default(), out: None, input: input.clone(), mobile, ctl_ear };
+    let args = crate::view_poll::PortArgs { id: "s1".into(), who: "誰".into(), window: title.into(), partner_id: None, stop: Default::default(), out: None, input: input.clone(), mobile };
     let (svc, keep) = (rig.svc, rig._dir);
     (crate::live_port::LiveTPort::new(shell.clone(), relay, std::sync::Arc::new(svc), data.to_path_buf(), args), shell, runner, input, keep)
 }
@@ -143,25 +139,6 @@ fn set(data: &Path, manage: bool, old_input_off: bool, mobile_off: bool) {
     }
     crate::settings::account_security::put(data, "remote_launch", manage).unwrap();
     crate::settings::account_security::put(data, "mobile_view", !mobile_off).unwrap();
-}
-
-#[test]
-fn _8672_被看那台的port_看畫面門鈴響過一次就要查一次控制狀態_沒響不查() {
-    use crate::view_stream::TPort;
-    let (rig, _) = mux_rig();
-    open_partner(&rig);
-    let data = tempfile::tempdir().unwrap();
-    let bell = crate::view_stream::CtlBell::default();
-    bell.ring();
-    let (mut port, ..) = live_port_with(rig, data.path(), "小乙", false, false, bell.ear());
-    assert!(!port.ctl_rang(), "組 port 之前響的不算");
-    bell.ring();
-    assert!(port.ctl_rang(), "響了要查");
-    assert!(!port.ctl_rang(), "同一聲只查一次");
-    bell.ring();
-    bell.ring();
-    assert!(port.ctl_rang());
-    assert!(!port.ctl_rang(), "連響兩聲也只多查一次");
 }
 
 #[test]

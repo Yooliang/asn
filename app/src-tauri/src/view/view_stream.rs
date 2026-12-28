@@ -106,39 +106,8 @@ pub const END_SESSION_GONE: &str = "session_gone";
 pub const END_EXPIRED: &str = "expired";
 pub const END_TARGET_ENDED: &str = "target_ended";
 
-pub const CTL_REFUSED: &str = "HTTP 401 unauthorized";
-
-pub fn ctl_refused(e: &str) -> bool {
-    e.contains(CTL_REFUSED)
-}
-
-#[derive(Clone, Default)]
-pub struct CtlBell(std::sync::Arc<std::sync::atomic::AtomicU64>);
-
-impl CtlBell {
-    pub fn ring(&self) {
-        self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-    }
-    pub fn ear(&self) -> CtlEar {
-        CtlEar { bell: self.clone(), heard: self.0.load(std::sync::atomic::Ordering::SeqCst) }
-    }
-}
-
-pub struct CtlEar {
-    bell: CtlBell,
-    heard: u64,
-}
-
-impl CtlEar {
-    pub fn take(&mut self) -> bool {
-        let now = self.bell.0.load(std::sync::atomic::Ordering::SeqCst);
-        let rang = now != self.heard;
-        self.heard = now;
-        rang
-    }
-}
-
 impl End {
+    /// 打字的工作階段結束時告訴 D 的原因代碼；其他結束原因在 pump 裡各自送
     fn input_notice(self) -> Option<&'static str> {
         match self {
             End::InputIdle => Some("input_idle"),
@@ -392,6 +361,92 @@ pub struct NoTransport;
 impl NoTransport {
     pub fn send(&self, _wire: &str) -> Result<(), String> {
         Err("傳輸還沒接上".to_string())
+    }
+}
+
+pub const CTL_REFUSED: &str = "HTTP 401 unauthorized";
+
+pub fn ctl_refused(e: &str) -> bool {
+    e.contains(CTL_REFUSED)
+}
+
+#[derive(Clone, Default)]
+pub struct CtlBell(std::sync::Arc<std::sync::atomic::AtomicU64>);
+
+impl CtlBell {
+    pub fn ring(&self) {
+        self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    }
+    pub fn ear(&self) -> CtlEar {
+        CtlEar { bell: self.clone(), heard: self.0.load(std::sync::atomic::Ordering::SeqCst) }
+    }
+}
+
+pub struct CtlEar {
+    bell: CtlBell,
+    heard: u64,
+}
+
+impl CtlEar {
+    pub fn take(&mut self) -> bool {
+        let now = self.bell.0.load(std::sync::atomic::Ordering::SeqCst);
+        let rang = now != self.heard;
+        self.heard = now;
+        rang
+    }
+}
+
+pub struct BellPort<P> {
+    pub port: P,
+    pub ear: CtlEar,
+}
+
+impl<P: TPort> TPort for BellPort<P> {
+    fn window_ok(&mut self) -> bool {
+        self.port.window_ok()
+    }
+    fn window_gone(&mut self) -> bool {
+        self.port.window_gone()
+    }
+    fn notify(&mut self) -> Result<(), String> {
+        self.port.notify()
+    }
+    fn set_watching(&mut self, on: bool) {
+        self.port.set_watching(on)
+    }
+    fn frame(&mut self) -> Result<Frame, String> {
+        self.port.frame()
+    }
+    fn ctl(&mut self) -> Result<Ctl, String> {
+        self.port.ctl()
+    }
+    fn ctl_rang(&mut self) -> bool {
+        let heard = self.ear.take();
+        self.port.ctl_rang() || heard
+    }
+    fn send(&mut self, wire: &str) -> Result<(), String> {
+        self.port.send(wire)
+    }
+    fn stop_requested(&mut self) -> bool {
+        self.port.stop_requested()
+    }
+    fn allowed(&mut self) -> bool {
+        self.port.allowed()
+    }
+    fn now_ms(&mut self) -> u64 {
+        self.port.now_ms()
+    }
+    fn sleep_ms(&mut self, ms: u64) {
+        self.port.sleep_ms(ms)
+    }
+    fn log(&mut self, line: &str) {
+        self.port.log(line)
+    }
+    fn input(&mut self, now_ms: u64) -> Result<Option<u64>, End> {
+        self.port.input(now_ms)
+    }
+    fn send_end(&mut self, wire: &str) -> Result<(), String> {
+        self.port.send_end(wire)
     }
 }
 

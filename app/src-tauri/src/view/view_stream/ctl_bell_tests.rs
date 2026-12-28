@@ -69,3 +69,74 @@ fn _8672_舊後台不敲門_照定時查詢收掉() {
     assert_eq!(ended_at(&f), tick(CTL_EVERY_MS));
     assert_eq!(end_code(&f, b).as_deref(), Some(END_SESSION_GONE));
 }
+
+#[test]
+fn _8672_輪詢交給串流的port_門鈴每響一聲當輪查一次_其餘照原本的port() {
+    let (a, b) = pair();
+    let bell = CtlBell::default();
+    bell.ring();
+    let mut p = BellPort { port: Fake { ctl: vec![ACTIVE, ACTIVE, Ok(Ctl::Gone)], rings_at: vec![START_MS + 8_000], ..fake() }, ear: bell.ear() };
+    assert!(!p.ctl_rang(), "起觀看之前響的不算");
+    bell.ring();
+    bell.ring();
+    assert!(p.ctl_rang(), "響了要查");
+    assert!(!p.ctl_rang(), "連響兩聲也只多查一次");
+    bell.ring();
+    assert_eq!(run_t(&session(), a, &mut p), End::Gone);
+    assert_eq!(ctl_offsets(&p.port), vec![0, 8_000, tick(8_000 + CTL_EVERY_MS)], "輪詢的門鈴併進第一次查，原本 port 自己的也算");
+    assert_eq!(end_code(&p.port, b).as_deref(), Some(END_SESSION_GONE), "結束訊號照原本的 port 送");
+    assert!(!p.port.sent.is_empty() && p.port.calls.contains(&"watching=true".to_string()) && p.port.logs.iter().any(|l| l.contains("end gone")));
+}
+
+#[test]
+fn _8672_輪詢交給串流的port_打字照原本的port收() {
+    struct Typing(Fake);
+    impl TPort for Typing {
+        fn window_ok(&mut self) -> bool {
+            self.0.window_ok()
+        }
+        fn window_gone(&mut self) -> bool {
+            false
+        }
+        fn notify(&mut self) -> Result<(), String> {
+            Ok(())
+        }
+        fn set_watching(&mut self, on: bool) {
+            self.0.set_watching(on)
+        }
+        fn frame(&mut self) -> Result<Frame, String> {
+            self.0.frame()
+        }
+        fn ctl(&mut self) -> Result<Ctl, String> {
+            self.0.ctl()
+        }
+        fn send(&mut self, wire: &str) -> Result<(), String> {
+            self.0.send(wire)
+        }
+        fn stop_requested(&mut self) -> bool {
+            false
+        }
+        fn allowed(&mut self) -> bool {
+            true
+        }
+        fn now_ms(&mut self) -> u64 {
+            self.0.now
+        }
+        fn sleep_ms(&mut self, ms: u64) {
+            self.0.now += ms;
+        }
+        fn log(&mut self, line: &str) {
+            self.0.log(line)
+        }
+        fn input(&mut self, now_ms: u64) -> Result<Option<u64>, End> {
+            if now_ms >= START_MS + 4_000 {
+                Err(End::InputIdle)
+            } else {
+                Ok(Some(3))
+            }
+        }
+    }
+    let (a, _) = pair();
+    let mut p = BellPort { port: Typing(fake()), ear: CtlBell::default().ear() };
+    assert_eq!(run_t(&session(), a, &mut p), End::InputIdle);
+}
