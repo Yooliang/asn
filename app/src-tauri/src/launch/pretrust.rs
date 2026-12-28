@@ -172,7 +172,6 @@ mod tests {
     fn 寫不進去時回原因並在記錄檔留一行() {
         let tmp = tempfile::tempdir().unwrap();
         let work = tempfile::tempdir().unwrap();
-        // 設定資料夾的位置其實是一個檔案：建不出 .claude.json，兩次都失敗
         let blocker = tmp.path().join("not-a-dir");
         fs::write(&blocker, "x").unwrap();
         assert!(ensure_in(&blocker, work.path()).is_err());

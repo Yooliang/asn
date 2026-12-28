@@ -29,8 +29,6 @@ pub(crate) fn with_screen(shown: &DisplayName, code: Option<&str>, fallback: &st
 }
 
 /// 讀畫面目前對這一位的判斷（只取這兩種代號），照提醒上記的夥伴代號找，同名的別位不會混進來；
-/// 提醒上沒有代號（還沒認到是哪一位）的不算。視窗版電腦端才有背景讀畫面；其他版本或沒讀到一律 None。
-/// 只讀背景工作已經判斷好的結果（記憶體裡的固定代號），不在這裡讀畫面
 pub(crate) fn current_code(who: &PartnerId) -> Option<&'static str> {
     #[cfg(term_host)]
     {
@@ -43,8 +41,6 @@ pub(crate) fn current_code(who: &PartnerId) -> Option<&'static str> {
     }
 }
 
-/// 同 [`current_code`]，照視窗標題上的名字找：只給「剛要開、名單與目錄還沒有這一位」的開窗流程用
-/// （遠端開新夥伴時只有請求裡打的名字）。已經認得的夥伴一律用 [`current_code`]
 pub(crate) fn current_code_by_title(shown: &DisplayName) -> Option<&'static str> {
     #[cfg(term_host)]
     {
