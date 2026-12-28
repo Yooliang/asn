@@ -6,7 +6,7 @@ import { createCredentialStore, CREDENTIAL_KEY } from '../../ui/lib/account/brow
 import { createWebSession } from '../../ui/lib/web/web-session.mjs'
 import { createBackend, SUSPENDED_TEXT } from '../../ui/lib/web/web-backend.mjs'
 import { createWebHost } from '../../ui/lib/web/web-host.mjs'
-import { pinAnswer, pinDigits, pinField, pinState, waitText } from '../../ui/lib/web/web-pin.mjs'
+import { PIN_TEXT, pinAnswer, pinDigits, pinField, pinState, waitText } from '../../ui/lib/web/web-pin.mjs'
 
 const HOUR = 3_600_000
 const box = () => { const m = new Map(); return { getItem: k => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)), removeItem: k => m.delete(k) } }
@@ -14,7 +14,7 @@ const settle = async () => { for (let i = 0; i < 20; i++) await new Promise(r =>
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status })
 
 function server({ pin = null } = {}) {
-  const s = { pin, open: new Set(), asked: [], off: false, down: false, wrong: 0 }
+  const s = { pin, open: new Set(), asked: [], sent: [], by: null, cut: false, off: false, down: false, wrong: 0 }
   const state = token => (s.pin === null ? { pin: 'create' } : s.open.has(token) ? {} : s.wait ? { pin: 'wait', seconds: s.wait } : { pin: 'enter' })
   s.fetch = async (url, init) => {
     const action = new URL(url).searchParams.get('action'), token = init.headers['x-asn-user'].slice(7), body = init.body ? JSON.parse(init.body) : {}
@@ -25,7 +25,7 @@ function server({ pin = null } = {}) {
     if (s.off) return ['web_lock', 'web_pin_set', 'web_pin_open'].includes(action) ? json({ error: 'web_forbidden' }, 403) : json({})
     if (action === 'web_lock') { s.open.delete(token); return json({ ok: true, ...state(token) }) }
     if (action === 'web_logout') return json({ ok: true })
-    if (action === 'web_pin_set') { if (body.forgot && s.pin !== null && s.stale) return json({ error: 'pin_stale' }, 409); if (s.pin !== null && !body.forgot) return json({ error: 'pin_exists' }, 409); s.pin = body.pin; s.open.add(token); return json({ ok: true }) }
+    if (action === 'web_pin_set') { s.sent.push(body.client_id); if (s.pin === body.pin && s.by === body.client_id) { s.open.add(token); return json({ ok: true }) } if (body.forgot && s.pin !== null && s.stale) return json({ error: 'pin_stale' }, 409); if (s.pin !== null && !body.forgot) return json({ error: 'pin_exists' }, 409); s.pin = body.pin; s.by = body.client_id; s.open.add(token); if (s.cut) { s.cut = false; throw new Error('offline') } return json({ ok: true }) }
     if (action === 'web_pin_open') { if (s.pin === null) return json({ error: 'no_pin' }, 409); if (body.pin !== s.pin) return json({ error: 'pin_wrong', left: 4 - s.wrong++ }, 403); s.open.add(token); return json({ ok: true }) }
     const need = state(token)
     return need.pin ? json({ error: 'web_pin', ...need }, 403) : json({ sessions: [] })
@@ -157,7 +157,7 @@ test('#7891 小工具：只收數字、全形也收；回答換成看得懂的�
   assert.deepEqual(pinState({ pin: 'wait', seconds: 89.2 }), { kind: 'wait', seconds: 90 }); assert.equal(pinState({ pin: 'x' }), null); assert.equal(pinState(null), null)
   assert.equal(waitText(900), '錯太多次了，15 分鐘後再試'); assert.equal(waitText(5), '錯太多次了，1 分鐘後再試')
   assert.deepEqual(pinAnswer({ backendCode: 'pin_wait', data: { seconds: 900 } }), { kind: 'wait', seconds: 900 })
-  assert.deepEqual(pinAnswer({ backendCode: 'no_pin' }), { kind: 'create' }); assert.deepEqual(pinAnswer({ backendCode: 'pin_exists' }), { kind: 'enter' }); assert.equal(pinAnswer(new Error('x')), null)
+  assert.deepEqual(pinAnswer({ backendCode: 'no_pin' }), { kind: 'create' }); assert.deepEqual(pinAnswer({ backendCode: 'pin_exists' }), { kind: 'enter', text: PIN_TEXT.exists }); assert.equal(pinAnswer(new Error('x')), null)
 })
 
 test('#7891 走即時連線時被要求 PIN：改走 HTTPS 問清楚要建立還是輸入；PIN 自己的動作不走即時連線', async () => {
@@ -200,6 +200,42 @@ test('#7891 忘記 PIN：按了就登出、回登入頁說明；重新登入後�
   assert.equal(srv.pin, '739156'); assert.equal((await w.again({ sess: w.sess })).session.signedIn(), true)
   srv.open.clear(); const late = await w.again({ sess: w.sess }); await assert.rejects(late.backend.call('web_sessions_list'), { code: 'web:pin' })
   assert.equal((await w.again({ sess: w.sess })).login.status().pin.kind, 'enter', '下次鎖住是輸入，不是再設一次')
+})
+
+test('#8526 建立 PIN 送出時斷線：同一頁再按帶同一個編號就算成功；換一次新的建立就換編號', async () => {
+  const srv = server(), w = tab(srv); await w.boot(); await assert.rejects(w.backend.call('web_sessions_list'), { code: 'web:pin' })
+  const gate = await w.again({ sess: w.sess }); assert.equal(gate.login.status().pin.kind, 'create')
+  srv.cut = true
+  await assert.rejects(gate.host.invoke('web_pin_save', { pin: '482913' }))
+  await gate.host.invoke('web_pin_save', { pin: '482913' })
+  assert.equal(srv.pin, '482913')
+  const [first, second] = srv.sent
+  assert.equal(srv.sent.length, 2); assert.ok(first); assert.equal(second, first)
+  srv.pin = null; srv.open.clear()
+  const next = await w.again({ sess: w.sess }); await assert.rejects(next.backend.call('web_sessions_list'), { code: 'web:pin' })
+  await (await w.again({ sess: w.sess })).host.invoke('web_pin_save', { pin: '482913' })
+  assert.equal(srv.sent.length, 3); assert.ok(srv.sent[2]); assert.notEqual(srv.sent[2], first)
+})
+
+test('#8526 忘記 PIN 送出時斷線：再按、重新整理後再按都帶同一個編號就算成功；再忘記一次就換編號', async () => {
+  const srv = server({ pin: '482913' }); srv.open.add('a.b.c')
+  const w = tab(srv); await w.boot()
+  const forget = async () => {
+    await w.pass(4 * HOUR); srv.open.clear()
+    const gate = await w.again({ sess: w.sess }); await gate.host.invoke('web_pin_forgot')
+    const { back } = await signBack(w, srv); assert.equal(back.login.status().pin.kind, 'forgot')
+    return back
+  }
+  const back = await forget()
+  srv.cut = true
+  await assert.rejects(back.host.invoke('web_pin_save', { pin: '739156' }))
+  srv.cut = true; srv.by = null
+  await assert.rejects(back.host.invoke('web_pin_save', { pin: '739156' }))
+  await (await w.again({ sess: w.sess })).host.invoke('web_pin_save', { pin: '739156' })
+  const [first, ...rest] = srv.sent
+  assert.ok(first); assert.deepEqual(rest, [first, first])
+  await (await forget()).host.invoke('web_pin_save', { pin: '204867' })
+  assert.equal(srv.pin, '204867'); assert.equal(srv.sent.length, 4); assert.ok(srv.sent[3]); assert.notEqual(srv.sent[3], first)
 })
 
 test('#7891 忘記 PIN：登入後隔太久，後台不收就退回輸入；改按登出就不再算忘記；按之前先看得到說明', async () => {
