@@ -201,6 +201,7 @@ export const SQL_UI_READS = [
   'app/ui/lib/partner/partner-status.mjs',
   'app/ui/lib/partner/partner-sync-bar.mjs',
   'app/ui/lib/partner/routing.mjs',
+  'app/ui/lib/photo/attach-time.mjs',
   'app/ui/lib/photo/doc-preview.mjs',
   'app/ui/lib/photo/photo-inline.mjs',
   'app/ui/lib/photo/photo.mjs',
