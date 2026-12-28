@@ -360,17 +360,16 @@ test('接線：手機開新夥伴有型號下拉與「再查一次」、電腦�
   assert.match(track, /label = usedModelLabel\(launcherOf\(\), used\)/, '顯示名用那台的清單查')
   assert.match(list, /trackLaunch\(t, \{\n\s*api, friends: \(\) => friends\.value, launcherOf: \(\) => remoteLaunchers\.value\[t\.node\],/, '清單是那台回報的')
   assert.match(list, /remoteLaunchModelChoice\(dlgRemoteLauncher\.value, dlgRow\.value, dlgAuto\.value\.run\)/)
-  assert.match(list, /model: launchModelPick\.value \}\)/, '電腦版別台送出帶型號')
+  assert.match(list, /model = launchModelPick\.value\n[\s\S]*remoteLaunchRequest\([^\n]*, model \}\)/, '電腦版別台送出帶型號')
   assert.match(read('ui/lib/partner/partner-ops-ui.mjs'), /machinesByNode\(await props\.api\.launchers\(\)\)\[props\.friend\.node\]/, '別台工作者的清單向後台問 launchers')
 })
 
-// ---- 二審：三處「拿掉也全綠」的守門（畫面元件不好單測，照原始碼守門的老作法）----
 test('守門：電腦版送出別台前，選的型號已不在清單裡就擋下（不悄悄改成不指定型號），且擋在組請求之前', () => {
   const list = jsSource('ui/pages/list/list.js')
-  const guard = list.indexOf('if (partnerDlg.model && !launchModelPick.value) throw new Error(MODEL_PICK_ERR)')
+  const guard = list.indexOf('if (partnerDlg.model && !launchModelPick.value) { partnerDlg.error = MODEL_PICK_ERR; return }')
   assert.ok(guard > 0, '送出時要有「選了卻不在清單」的把關')
-  const build = list.indexOf('remoteLaunchRequest({ node: partnerDlg.node', guard)
-  assert.ok(build > guard && build - guard < 400, '把關要緊接在組別台請求之前')
+  const build = list.indexOf('remoteLaunchRequest({ node, profile', guard)
+  assert.ok(build > guard && list.indexOf('localLaunchRequest(auto', guard) > guard, '把關要在組這台、別台的請求之前')
 })
 
 test('守門：換電腦時型號清單重置——電腦版 watch 要盯 partnerDlg.node 並清掉兩個讀取器與兩份結果', () => {

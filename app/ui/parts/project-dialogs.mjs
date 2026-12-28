@@ -1,4 +1,5 @@
 import { AsnDialog } from '../lib/core/dialog.mjs'
+import { t } from '../lib/i18n/t.mjs'
 import { winSize } from '../lib/core/win-size.mjs'
 import { AsnActions, AsnButton, AsnNote, AsnStatus } from '../lib/core/ui-kit.mjs'
 import { placeMenu } from '../lib/roster/menu-place.mjs'
@@ -55,7 +56,7 @@ export const AsnProjectMenu = {
   </ul>`,
 }
 
-const DLG_TITLE = Object.freeze({ add: '新增專案', rename: '專案改名', remove: '刪除專案' })
+const DLG_TITLE = Object.freeze({ add: '新增專案', added: '新增專案', rename: '專案改名', remove: '刪除專案' })
 const DLG_OK = Object.freeze({ add: '新增', rename: '儲存', remove: '刪除' })
 
 export const AsnProjectDlg = {
@@ -63,15 +64,19 @@ export const AsnProjectDlg = {
   components: { AsnDialog, AsnActions, AsnButton, AsnNote, AsnStatus },
   props: { dlg: { type: Object, required: true } },
   emits: ['close', 'submit'],
-  setup: () => ({ DLG_TITLE, DLG_OK, MAX_PROJECT_NAME, removeProjectText }),
-  template: `<asn-dialog layout="split" :title="DLG_TITLE[dlg.kind]" initial-focus="input" @close="$emit('close')">
+  setup: () => ({ DLG_TITLE, DLG_OK, MAX_PROJECT_NAME, removeProjectText, t }),
+  template: `<asn-dialog layout="split" :key="dlg.kind === 'added' ? 'done' : 'form'" :title="DLG_TITLE[dlg.kind]" :initial-focus="dlg.kind === 'added' ? '.partner-actions button' : 'input'" @close="$emit('close')">
     <p class="asn-lead" v-if="dlg.kind === 'remove'">{{ removeProjectText(dlg.name, dlg.count) }}</p>
+    <p class="asn-lead" v-else-if="dlg.kind === 'added'" role="status">{{ t('project.added', { name: dlg.name }) }}</p>
     <label class="op-field" v-else>專案名字
-      <input v-model="dlg.name" :aria-invalid="dlg.error ? 'true' : null" @keydown.enter="$event.isComposing || $emit('submit')">
+      <input class="set-input" type="text" autocomplete="off" v-model="dlg.name" :aria-invalid="dlg.error ? 'true' : null" @keydown.enter="$event.isComposing || ($event.preventDefault(), $emit('submit'))">
     </label>
-    <asn-note v-if="dlg.kind !== 'remove'">最多 {{ MAX_PROJECT_NAME }} 個字，只有你自己看得到。</asn-note>
+    <asn-note v-if="dlg.kind === 'add' || dlg.kind === 'rename'">最多 {{ MAX_PROJECT_NAME }} 個字，只有你自己看得到。</asn-note>
     <asn-status kind="fail" :text="dlg.error" v-if="dlg.error"></asn-status>
-    <asn-actions class="partner-actions">
+    <asn-actions class="partner-actions" v-if="dlg.kind === 'added'">
+      <asn-button level="primary" @click="$event.detail > 1 || $emit('close')">{{ t('common.got_it') }}</asn-button>
+    </asn-actions>
+    <asn-actions class="partner-actions" v-else>
       <asn-button @click="$emit('close')">取消</asn-button>
       <asn-button v-if="dlg.kind === 'remove'" state="danger" @click="$emit('submit')">{{ DLG_OK.remove }}</asn-button>
       <asn-button v-else level="primary" @click="$emit('submit')">{{ DLG_OK[dlg.kind] }}</asn-button>

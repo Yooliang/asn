@@ -28,7 +28,7 @@ impl Core {
             if rooms::is_no_reply(text) {
                 return;
             }
-            let ok = self.post_room_parts(from, &o.id, r, text).await;
+            let ok = self.post_room_parts(from, &o.id, (r, p.target_id.as_ref()), text).await;
             return self.log.line(&format!("later result from {from} id={id} posted={ok}"));
         }
         let to = Self::node_agent(&o.from_node, &o.from_agent);
