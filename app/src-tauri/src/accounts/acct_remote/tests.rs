@@ -710,11 +710,10 @@ async fn 沒簽章_簽章為假_簽章不是布林_一律照舊要確認() {
 
 #[tokio::test]
 async fn 沒允許切換帳號_別台送來的一律拒絕_回報原因_不交給畫面() {
-    // 舊設定兩個都關＝不允許（#371）；簽章的也一樣擋
     const S2: &str = "bbbbbbbb-2222-3333-4444-555555555555";
     let home = two_accounts();
     let data = tempfile::tempdir().unwrap();
-    set_trust_signed(data.path(), false).unwrap();
+    crate::settings::account_security::put(data.path(), "allow_switch", false).unwrap();
     assert!(!allow_switch(data.path()));
     let (url, seen) = fake_server(vec![json!({ "id": S2, "requested_by": "P", "vendor": "claude", "email": "b@x.test", "signed": true })]);
     let relay = Relay::new(url, "k".into(), "W".into(), "W-ASN".into());
@@ -727,29 +726,24 @@ async fn 沒允許切換帳號_別台送來的一律拒絕_回報原因_不交�
 }
 
 #[test]
-fn 允許切換帳號_預設開_舊的兩個有一個開就算允許_新設定優先() {
+fn _5998_允許切換帳號_照帳號值_還沒讀到不比這台原本的寬_讀到後這台舊的設定不再讀() {
     let d = tempfile::tempdir().unwrap();
-    assert!(allow_switch(d.path()), "沒存過＝舊的簽章免確認預設開＝允許");
-    set_trust_signed(d.path(), false).unwrap();
-    assert!(!allow_switch(d.path()), "舊的兩個都關＝不允許");
-    set_trust_own(d.path(), true).unwrap();
-    assert!(allow_switch(d.path()), "舊的信任自己的設備開＝允許");
-    set_allow_switch(d.path(), false).unwrap();
-    assert!(!allow_switch(d.path()), "存過新設定就照新設定");
-    set_allow_switch(d.path(), true).unwrap();
-    set_trust_own(d.path(), false).unwrap();
-    assert!(allow_switch(d.path()));
-    std::fs::write(prefs_path(d.path()), "{壞掉").unwrap();
-    assert!(!allow_switch(d.path()), "壞檔隔離後算不允許");
+    assert!(allow_switch(d.path()), "還沒讀到帳號值、這台原本也允許：照起始值（開）");
+    (trust::set_pref(d.path(), |p| p.remote_allow_switch = Some(false)).unwrap(), set_trust_signed(d.path(), false).unwrap());
+    assert!(!allow_switch(d.path()), "還沒讀到帳號值：這台原本關著就不打開");
+    assert!(std::fs::write(crate::settings::account_security::cache_path(d.path()), "{壞").is_ok() && !allow_switch(d.path()), "副本壞了一樣不放寬");
+    for on in [true, false, true] {
+        crate::settings::account_security::put(d.path(), "allow_switch", on).unwrap();
+        assert_eq!(allow_switch(d.path()), on, "讀到帳號值後，這台舊的設定不再讀");
+    }
 }
 
 #[tokio::test]
 async fn 允許切換帳號_沒簽章的照舊要確認_簽章的直接切() {
-    // 方案 A（#371）：允許只放行本人簽章的；沒簽章的要不要免確認是 #300，還沒定
-    const U2: &str = "fa371000-2222-3333-4444-555555555555";   // 自己一個編號：META 是全域的，跟別的測試共用編號會讀到人家的簽章（並行時偶發失敗）
+    const U2: &str = "fa371000-2222-3333-4444-555555555555";
     let home = two_accounts();
     let data = tempfile::tempdir().unwrap();
-    set_allow_switch(data.path(), true).unwrap();
+    crate::settings::account_security::put(data.path(), "allow_switch", true).unwrap();
     let (url, _seen) = fake_server(vec![json!({ "id": U2, "requested_by": "P", "vendor": "claude", "email": "b@x.test" })]);
     let relay = Relay::new(url, "k".into(), "W".into(), "W-ASN".into());
     let p = pending(&relay, data.path()).await.unwrap();
@@ -998,8 +992,8 @@ async fn 列出別台帳號_沒登入或過期_不打後台並回白話() {
 async fn 送切換_沒登入或過期_不打後台並回白話() {
     let (url, seen) = fake_server(vec![]);
     let relay = Relay::new(url, "k".into(), "W".into(), "W-ASN".into());
-    assert_eq!(remote_request(&relay, "H", "b@x.test", "claude", Err(SigningFail::NotSignedIn)).await.unwrap_err(), "請先登入");
-    assert_eq!(remote_request(&relay, "H", "b@x.test", "claude", Err(SigningFail::LoginExpired)).await.unwrap_err(), "登入已過期，請重新登入");
+    assert_eq!(remote_request(&relay, "H", "b@x.test", "claude", None, Err(SigningFail::NotSignedIn)).await.unwrap_err(), "請先登入");
+    assert_eq!(remote_request(&relay, "H", "b@x.test", "claude", None, Err(SigningFail::LoginExpired)).await.unwrap_err(), "登入已過期，請重新登入");
     assert_eq!(seen_count(&seen), 0, "沒簽章不能送出任何請求");
 }
 
@@ -1008,9 +1002,9 @@ async fn 已登入_照常帶簽章送出() {
     let (url, seen) = fake_server(vec![]);
     let relay = Relay::new(url, "k".into(), "W".into(), "W-ASN".into());
     remote_list(&relay, "H", Ok("TOK-1".into())).await.unwrap();
-    remote_request(&relay, "H", "b@x.test", "claude", Ok("TOK-1".into())).await.unwrap();
+    remote_request(&relay, "H", "b@x.test", "grok", Some("0b8c8c1e-5f0a-4c55-9d0e-7a3f1f2d6c10"), Ok("TOK-1".into())).await.unwrap();
     let reqs = seen.lock().unwrap();
     assert_eq!(reqs.len(), 2, "兩個動作各送一次");
     assert!(reqs[0].starts_with("POST /relay?action=acct_list") && reqs[1].starts_with("POST /relay?action=acct_switch"), "{reqs:?}");
-    assert!(reqs.iter().all(|r| r.contains("TOK-1")), "帶本人簽章");
+    assert!(reqs.iter().all(|r| r.contains("TOK-1")) && reqs[1].contains("0b8c8c1e-5f0a"), "帶本人簽章與這次按下的編號");
 }

@@ -29,7 +29,7 @@ import {
   projectsShown, savedMe, skin, uiScale
 } from './startup-prefs.mjs'
 import {
-  activityTick, avatars, conn, core, dims, friendsAct, hidesOwnTab, hub, nodeKinds, nodeNames, refreshRooms, roomRows, roomsPace, rosterReady,
+  activityTick, avatars, conn, core, dims, friendsAct, hidesOwnTab, hub, keptDevices, nodeKinds, nodeNames, refreshRooms, roomRows, roomsPace, rosterReady,
   setLastSyncedAvatar, ui, win
 } from './core-roster.mjs'
 import { isNarrow } from '../../lib/roster/merge.mjs'
@@ -53,7 +53,9 @@ export function useTabsPrefs() {
     setInterval(() => void roomsPace.tick(), 10_000)
     void refreshRooms('start')
     const query = ref('')
-    const collapsed = reactive({ [ARCHIVE_GROUP_KEY]: true })
+    const foldKept = reactive({ [ARCHIVE_GROUP_KEY]: true }), foldFound = ref({})
+    const collapsed = computed(() => (normalizeSearchQuery(query.value) ? foldFound.value : foldKept))
+    watch(query, () => { foldFound.value = {} })
     const dev = pages
     const isDevice = computed(() => !FIXED_TABS.some(t => t.key === tab.value))
     const top = computed(() => topOf(tab.value))
@@ -134,8 +136,9 @@ export function useTabsPrefs() {
       if (!isDevice.value && !isNarrow({ mode: ui.mode, width: win.width })) return []
       const { flat, tabKey, groupDim } = narrowRosterPlan({ narrow: isNarrow({ mode: ui.mode, width: win.width }), skin: skin.value, tabDim: dims.tabDim, groupDim: dims.groupDim, groupPicked: dims.groupPicked, tab: tab.value, only: keepOnlyView(onlyView.value, onlyOptions.value) })
       const o = { tabDim: dims.tabDim, tabKey, groupDim, selfNode: info.node, selfName: selfDeviceName.value, nodeNames: nodeNames.value, deviceOrder: devPrefs.deviceOrder, groupOrder: dims.groupOrder, sortBy: dims.sortBy, projects: projectsShown.value, rooms: projectRooms.value, searchKey: flat ? tabKey : null, query: query.value, plainText: plain, pins: chatPins.value }
-      const base = withoutNoticeItems(rosterShownGroups(activeFriends(friendsAct.value), o))
-      const archived = rosterShownGroups(archivedFriends(friendsAct.value), { ...o, rooms: [] }).flatMap(g => g.items).filter(f => !isNoticeFriend(f))
+      const rows = keptDevices(friendsAct.value)
+      const base = withoutNoticeItems(rosterShownGroups(activeFriends(rows), o))
+      const archived = rosterShownGroups(archivedFriends(rows), { ...o, rooms: [] }).flatMap(g => g.items).filter(f => !isNoticeFriend(f))
       return withArchivedGroup(injectPendingGroups(base, launchPending.value.filter(p => !tabKey || dims.tabDim !== 'device' || p.node === tabKey), groupDim), archived)
     })
     const narrowRooms = computed(() => (!byProject.value && isNarrow({ mode: ui.mode, width: win.width }) ? hub.rows({ query: query.value, plainText: plain }) : []))
@@ -143,7 +146,7 @@ export function useTabsPrefs() {
     const onlyOptions = computed(() => (isNarrow({ mode: ui.mode, width: win.width }) ? onlyViewOptions(dims.tabDim, dev.value.all, skin.value) : []))
     watch(onlyOptions, opts => { onlyView.value = keepOnlyView(onlyView.value, opts) })
     const lastOf = id => lastWords(core.viewOf(id) ?? [])
-    const placedGroups = () => withPinnedGroup(placeGroups(withUnreadGroup(withRoomsGroup(shown.value, narrowRooms.value), chatAll.value, normalizeSearchQuery(query.value), lastOf, shownDim.value), dims.groupOrder), chatPins.value, rosterOrder(chatPins.value, dims.sortBy))
+    const placedGroups = () => withPinnedGroup(placeGroups(withUnreadGroup(withRoomsGroup(shown.value, narrowRooms.value, chatPins.value), chatAll.value, normalizeSearchQuery(query.value), lastOf, shownDim.value), dims.groupOrder), chatPins.value, rosterOrder(chatPins.value, dims.sortBy))
     const partnerGroups = computed(() => {
       const narrow = isNarrow({ mode: ui.mode, width: win.width })
       if (narrow) return withPartnerLines(placedGroups(), lineOf)
@@ -187,24 +190,23 @@ export function useTabsPrefs() {
     }
     const setAutostart = async on => {
       autostart.busy = true
-      try { await autostartApi.set(on); autostart.on = on } catch (e) { say(plainMessage(e)); autostart.on = await autostartApi.get().catch(() => autostart.on) } finally { autostart.note = (await autostartApi.note().catch(() => null)) || ''; autostart.busy = false }   // 接手後啟動項是這份的，提示要跟著消失
+      try { await autostartApi.set(on); autostart.on = on } catch (e) { say(plainMessage(e)); autostart.on = await autostartApi.get().catch(() => autostart.on) } finally { autostart.note = (await autostartApi.note().catch(() => null)) || ''; autostart.busy = false }
     }
-    // 設定頁「讓 ASN 負責這台的收發室」與「改由 ASN 負責」（停舊版收發室橋，要再按一次確認）
-    const runBridge = async fn => {
+    const runBridge = async (fn, at = 'other') => {
       bridge.busy = true
-      try { applyBridgeStatus(await fn()) } catch (e) { bridge.error = plainMessage(e); say(bridge.error) } finally { bridge.busy = false; bridge.confirm = false }
+      try { applyBridgeStatus(await fn()); bridge.failAt = '' } catch (e) { bridge.error = plainMessage(e); bridge.failAt = at; say(bridge.error) } finally { bridge.busy = false; bridge.confirm = false }
     }
-    const readBridge = async () => {
+    const readBridge = async (still = () => true) => {
       if (!caps.bridge || bridge.busy) return
-      try { const now = await bridgeApi.status(); if (!bridge.busy) applyBridgeStatus(now) } catch (e) { console.warn('[ASN] 設定頁重讀收發室狀態沒成功', e) }
+      try { const now = await bridgeApi.status(); if (!bridge.busy && still()) applyBridgeStatus(now, bridge.failAt ? bridge.error : '') } catch (e) { console.warn('[ASN] 設定頁重讀收發室狀態沒成功', e) }
     }
-    const setBridgeRemoteLaunch = on => runBridge(() => bridgeApi.setRemoteLaunch(on))
+    const setBridgeRemoteLaunch = on => runBridge(() => bridgeApi.setRemoteLaunch(on), 'bridge-launch')
     const setBridgeAutoResume = on => runBridge(() => bridgeApi.setAutoResume(on))
     const setBridgeCompact = (on, n, quotaPct) => runBridge(() => bridgeApi.setCompactHandoff(on, clampCompactN(n, bridge.compactN), clampCompactQuota(quotaPct, bridge.compactQuotaPct)))
     const setBridgeTermServer = on => runBridge(() => bridgeApi.setTermServer(on))
     const retryBridgeTermFetch = () => runBridge(() => bridgeApi.retryTermFetch())
-    const setBridgePermPhone = on => runBridge(() => bridgeApi.setPermPhone(on))
-    const setBridgeMobileView = on => runBridge(() => bridgeApi.setMobileView(on))
+    const setBridgePermPhone = on => runBridge(() => bridgeApi.setPermPhone(on), 'bridge-perm-phone')
+    const setBridgeMobileView = on => runBridge(() => bridgeApi.setMobileView(on), 'bridge-mobile-view')
     const setBridgeScreenWatch = on => runBridge(() => bridgeApi.setScreenWatch(on))
     const setBridgeStatusNudge = on => runBridge(() => bridgeApi.setStatusNudge(on))
     const setBridgeUnaddressed = name => runBridge(() => bridgeApi.setUnaddressedTo(String(name ?? '')))

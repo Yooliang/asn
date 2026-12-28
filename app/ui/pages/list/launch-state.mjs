@@ -38,6 +38,7 @@ import { pageResult } from '../../lib/notice/notify.mjs'
 import { devPrefs, devSync, info, listPace, me, notifyPrefs, reloadReleases } from './startup-prefs.mjs'
 import { core, sess, setPiModelsNow } from './core-roster.mjs'
 import { piModelsOf } from '../../lib/chat/split-chat.mjs'
+import { t } from '../../lib/i18n/t.mjs'
 
 bindPanelWins(() => sess.panelWins.length > 0)
 export const listSeen = () => listScreen.visible() || sess.panelWins.length > 0
@@ -209,10 +210,11 @@ export async function runPiSetup(call, doneText) {
 if (!info.shot) void reloadReleases()
 let launchPrefsRead = false
 export const launchPrefsUnread = ref(false)
-export async function loadLaunchPrefs() {
+export async function loadLaunchPrefs(still = () => true) {
   if (!launchSetupApi) return false
   try {
-    Object.assign(launchPrefs, normalizeLaunchPrefs(await launchSetupApi.launchPrefsGet()))
+    const read = normalizeLaunchPrefs(await launchSetupApi.launchPrefsGet())
+    if (still()) Object.assign(launchPrefs, read)
     launchPrefsRead = true
   } catch (e) {
     console.info('[ASN] 讀不到啟動設定', String(e?.message ?? e))
@@ -235,10 +237,15 @@ export async function saveLaunchPrefs(change) {
   try { await launchSetupApi.launchPrefsSet(launchPrefsToSave(launchPrefs)); launchMsg.value = '' } catch (e) {
     console.info('[ASN] launch prefs', e.message)
     Object.assign(launchPrefs, before)
-    launchMsg.value = `安全性沒有存成功：${plainMessage(e)}`
+    launchMsg.value = t('settings.security_not_saved', { why: plainMessage(e) })
     return
   }
   await loadLaunchPrefs()
+}
+export const remoteControlMsg = ref('')
+export async function setRemoteControl(on) {
+  if (!launchSetupApi) return
+  try { await authApi.setAccountSecurity('remote_control', on === true); launchPrefs.claudeRemoteControl = on === true; remoteControlMsg.value = '' } catch (e) { console.info('[ASN] remote control', e.message); remoteControlMsg.value = t('settings.security_not_saved', { why: plainMessage(e) }) }
 }
 export const cwdReason = rawMessage
 export async function addLaunchCwd() {

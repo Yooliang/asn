@@ -171,7 +171,31 @@ pub fn end_text(reason: &str) -> &'static str {
     }
 }
 
-/// 收到一則 broadcast：只認 event=frame，內容欄位 w。其他一律丟掉
+pub const REMOTE_OFF: &str = "帳號設定關掉了「允許我的其他設備替你的電腦開新夥伴」，所以看不了別台的畫面，也不能遠端打字。要用請在電腦或手機的「設定 → 安全性」把它打開，再按一次「終端」";
+
+pub fn remote_off(data_dir: &std::path::Path) -> Option<&'static str> {
+    use crate::settings::account_security::{read, Known};
+    match read(data_dir) {
+        (a, Known::Read) if !a.remote_launch => Some(REMOTE_OFF),
+        _ => None,
+    }
+}
+
+pub fn start_error_text(err: &str, scope: view_handshake::Scope) -> &'static str {
+    use view_handshake::Scope;
+    let code = err.split_whitespace().last().unwrap_or("");
+    match (code, scope) {
+        ("clock_off", _) => "這台設備的時間不準，所以看不了。請到系統設定打開「自動設定時間」，再試一次",
+        ("busy", Scope::Input) => "你的另一台設備正在那台電腦打字，請先結束那邊，再試一次。沒有別台在打字的話，過幾分鐘再試",
+        ("busy", Scope::View) => "你已經有三個畫面在看那台電腦，請先關掉一個，再試一次",
+        ("rate_limited", _) => "這一小時開太多次了，請晚一點再試",
+        ("not_found", _) => "找不到那台電腦，可能已經移除或停用了",
+        ("no_key", _) => "那台電腦還沒準備好讓別台看，請先在那台打開最新版的 ASN，再試一次",
+        ("forbidden", _) => "這個帳號看不了那台電腦，請確認兩台登入的是同一個帳號",
+        _ => "沒有發起成功，請稍後再試",
+    }
+}
+
 pub fn frame_wire(event: &str, payload: &serde_json::Value) -> Option<String> {
     if event != "frame" {
         return None;
@@ -237,6 +261,21 @@ mod tests {
         assert_eq!(v.want("沒有"), Want::Ended);
         v.remove("s0");
         v.add("新").unwrap();
+    }
+
+    #[test]
+    fn 帳號關掉允許其他設備_看的這一台先擋下_講清楚是哪個開關() {
+        let d = tempfile::tempdir().unwrap();
+        assert_eq!(remote_off(d.path()), None, "還沒讀到帳號設定：照起始值，不擋");
+        crate::settings::account_security::put(d.path(), "remote_launch", false).unwrap();
+        let why = remote_off(d.path()).expect("帳號關掉了：不發起，免得那台不理、這邊等到到期");
+        assert!(why.contains("允許我的其他設備替你的電腦開新夥伴") && why.contains("設定 → 安全性"), "{why}");
+        crate::settings::account_security::put(d.path(), "remote_launch", true).unwrap();
+        assert_eq!(remote_off(d.path()), None);
+        let src = include_str!("../lib/view_poller.rs").replace("\r\n", "\n");
+        let start = src.split("pub(super) async fn term_view_remote_start(").nth(1).expect("有電腦版發起").split("\n}\n").next().unwrap();
+        let gate = start.find("view_remote::remote_off(").expect("電腦版發起前先看帳號的開關");
+        assert!(gate < start.find("view_d::begin(").unwrap(), "擋在打後台之前");
     }
 
     #[test]

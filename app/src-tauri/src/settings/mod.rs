@@ -6,6 +6,7 @@ pub mod atomic;
 mod docs;
 pub mod migrate;
 mod raw;
+pub mod account_security;
 #[cfg(desktop)]
 pub mod screen_fit;
 #[cfg(desktop)]

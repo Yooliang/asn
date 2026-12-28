@@ -1,0 +1,9 @@
+{
+  "reason": "#8658：通知頁開著分類篩選時，來了別類的新通知，清單上面多一行「有幾則新通知不在這一類，還沒顯示」和「全部顯示」。沒有被篩掉的新通知時不出現，既有情境的畫面沒有變。這四個是新加的情境，舊版沒有這一行，探針在舊版走不完。",
+  "scenarios": [
+    "list-390-notice-hidden-aero",
+    "list-390-notice-hidden-line",
+    "list-390-notice-hidden-modern",
+    "list-notice-hidden"
+  ]
+}

@@ -353,15 +353,6 @@
    "test": "test/ui/account-card-2698.test.mjs"
   },
   {
-   "key": "hover|ui/parts/style-shell.css|.login-skip:hover",
-   "kind": "hover",
-   "file": "ui/parts/style-shell.css",
-   "anchor": ".login-skip:hover",
-   "status": "例外",
-   "note": "按鈕本來就可見，hover 只把不透明度補滿",
-   "test": "test/ui/touch-inventory-3184.test.mjs"
-  },
-  {
    "key": "hover|ui/parts/style-shell.css|.me-dp:hover::after,.me-dp:focus-visible::after",
    "kind": "hover",
    "file": "ui/parts/style-shell.css",
@@ -938,6 +929,15 @@
    "test": "test/ui/dialog-shell.test.mjs"
   },
   {
+   "key": "title|ui/lib/settings/settings-panel.mjs|<asn-setting-section title=\"SECURITY_TEXT.limitsHead\">",
+   "kind": "title",
+   "file": "ui/lib/settings/settings-panel.mjs",
+   "anchor": "<asn-setting-section title=\"SECURITY_TEXT.limitsHead\">",
+   "status": "例外",
+   "note": "元件 title prop 是畫面上的可見標題，不是 hover 提示",
+   "test": "test/ui/dialog-shell.test.mjs"
+  },
+  {
    "key": "title|ui/lib/settings/settings-panel.mjs|<asn-setting-section title=\"SECURITY_TEXT.loginHead\">",
    "kind": "title",
    "file": "ui/lib/settings/settings-panel.mjs",
@@ -960,6 +960,15 @@
    "kind": "title",
    "file": "ui/lib/settings/settings-panel.mjs",
    "anchor": "<asn-setting-section title=\"SECURITY_TEXT.viewHead\">",
+   "status": "例外",
+   "note": "元件 title prop 是畫面上的可見標題，不是 hover 提示",
+   "test": "test/ui/dialog-shell.test.mjs"
+  },
+  {
+   "key": "title|ui/lib/settings/settings-panel.mjs|<asn-setting-section title=\"SECURITY_TEXT.webIdleHead\">",
+   "kind": "title",
+   "file": "ui/lib/settings/settings-panel.mjs",
+   "anchor": "<asn-setting-section title=\"SECURITY_TEXT.webIdleHead\">",
    "status": "例外",
    "note": "元件 title prop 是畫面上的可見標題，不是 hover 提示",
    "test": "test/ui/dialog-shell.test.mjs"
@@ -1674,6 +1683,24 @@
    "status": "例外",
    "note": "元件 title prop 是畫面上的可見標題，不是 hover 提示",
    "test": "test/ui/dialog-shell.test.mjs"
+  },
+  {
+   "key": "title|ui/parts/security-account.mjs|<asn-setting-section title=\"SECURITY_TEXT.photoHead\">",
+   "kind": "title",
+   "file": "ui/parts/security-account.mjs",
+   "anchor": "<asn-setting-section title=\"SECURITY_TEXT.photoHead\">",
+   "status": "例外",
+   "note": "元件 title prop 是畫面上的可見標題，不是 hover 提示",
+   "test": "test/ui/dialog-shell.test.mjs"
+  },
+  {
+   "key": "title|ui/parts/security-account.mjs|<asn-setting-section title=\"sec.head\">",
+   "kind": "title",
+   "file": "ui/parts/security-account.mjs",
+   "anchor": "<asn-setting-section title=\"sec.head\">",
+   "status": "例外",
+   "note": "元件 title prop 是畫面上的可見標題，不是 hover 提示",
+   "test": "test/ui/security-phone-7017.test.mjs"
   },
   {
    "key": "title|ui/parts/term-dialogs.mjs|<asn-dialog class=\"term-list-dlg\" title=\"接手既有視窗\">",

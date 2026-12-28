@@ -31,10 +31,10 @@ pub mod procscan; pub mod attach_ready;
 pub mod roster;
 pub mod roster_health;
 pub mod slash;
-#[cfg(feature = "gui")]
-#[cfg(desktop)]
 pub mod usage_totals;
 pub mod rooms;
+pub mod room_seats;
+mod result_outbox;
 mod card_hint;
 pub mod worker;
 
@@ -124,8 +124,32 @@ fn term_fetch_status() -> crate::launch::wezterm_fetch::FetchStatus {
     crate::launch::mux::default_base().map_or(none, |b| crate::launch::wezterm_fetch::status_with_fallback(&b, crate::launch::wezterm::locate(&crate::launch::wezterm::RealFs).is_ok()))
 }
 
+static PERM_NEEDS_MANAGEMENT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+pub fn perm_needs_management() {
+    PERM_NEEDS_MANAGEMENT.store(true, std::sync::atomic::Ordering::SeqCst);
+}
+pub fn perm_phone_off(data_dir: &Path, needs_management: bool) -> bool {
+    let s = read_settings(data_dir);
+    s.perm_phone_off || (needs_management && !s.allow_remote_launch)
+}
+pub fn refresh_perm_phone(data_dir: &Path) {
+    crate::perm_remote::set_user_off(perm_phone_off(data_dir, PERM_NEEDS_MANAGEMENT.load(std::sync::atomic::Ordering::SeqCst)));
+}
+
 pub fn read_settings(data_dir: &Path) -> BridgeSettings {
+    let file = read_settings_file(data_dir);
+    let local = crate::settings::account_security::AccountSecurity { remote_launch: file.allow_remote_launch, mobile_view: !file.mobile_view_off, perm_phone: !file.perm_phone_off, ..crate::settings::account_security::LOCAL_ALL_ON };
+    let a = crate::settings::account_security::no_looser(crate::settings::account_security::read(data_dir), local);
+    with_account(file, a)
+}
+pub fn read_settings_file(data_dir: &Path) -> BridgeSettings {
     doc_to_settings(&crate::settings::peek_in::<crate::settings::BridgeDoc>(data_dir).value)
+}
+pub fn with_account(mut s: BridgeSettings, a: crate::settings::account_security::AccountSecurity) -> BridgeSettings {
+    s.allow_remote_launch = a.remote_launch;
+    s.mobile_view_off = !a.mobile_view;
+    s.perm_phone_off = !a.perm_phone;
+    s
 }
 pub fn remote_management_on(data_dir: &Path) -> bool {
     read_settings(data_dir).allow_remote_launch
@@ -380,11 +404,6 @@ impl Manager {
         Ok(self.status())
     }
 
-    pub fn set_remote_launch(&self, on: bool) -> Result<Status, String> {
-        self.save_setting(|s| s.allow_remote_launch = on)
-    }
-
-    /// 打開／關閉「電腦重開後自動接回夥伴」（#767）。下次開機才用到
     pub fn set_auto_resume(&self, on: bool) -> Result<Status, String> {
         self.save_setting(|s| s.auto_resume_off = !on)
     }
@@ -427,17 +446,6 @@ impl Manager {
         }
         crate::launch::wezterm_fetch::spawn_background(true);
         Ok(self.status())
-    }
-
-    /// 打開／關閉「夥伴卡住時跳提示」（todo-next-162）。這裡只存檔，馬上生效由呼叫端通知背景工作
-    /// 打開／關閉「權限框傳到其他設備」（#853）。這裡只存檔，馬上生效由呼叫端通知背景工作
-    pub fn set_perm_phone(&self, on: bool) -> Result<Status, String> {
-        self.save_setting(|s| s.perm_phone_off = !on)
-    }
-
-    /// 打開／關閉「允許移動設備查看終端」。只存檔：被看的這台每次領請求、每次查控制面都重讀設定，不用通知背景工作
-    pub fn set_mobile_view(&self, on: bool) -> Result<Status, String> {
-        self.save_setting(|s| s.mobile_view_off = !on)
     }
 
 

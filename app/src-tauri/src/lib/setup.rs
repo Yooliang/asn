@@ -127,15 +127,12 @@ pub(super) fn setup(app: &mut tauri::App, ctx: SetupCtx) -> Result<(), Box<dyn s
             let _ = h.emit("claude-account-auto", o);
         }));
     }
-    // Grok 帳號自動加入／回存：啟動後 20 秒起每 60 秒一次（沒登入 Grok 就什麼都不動）；--shot 截圖模式不動
     if handle.state::<App>().shot.is_none() {
         let h = handle.clone();
-        let every = std::time::Duration::from_millis(env_ms("ASN_GROK_AUTO_MS", 60_000));
-        tauri::async_runtime::spawn(grok_accounts::auto_loop(std::time::Duration::from_secs(20), every, move |o| {
+        tauri::async_runtime::spawn(grok_accounts::auto_loop(grok_accounts::AUTO_FIRST, grok_accounts::auto_every(), move |o| {
             let _ = h.emit("grok-account-auto", o);
-        }));
+        }, |line| elog!("{line}")));
     }
-    // pi 與 ASN 互通（#240 方案 A）預設開啟：啟動後 20 秒，第一次偵測到 pi 且還沒裝就自動安裝；使用者在設定關掉後不再裝回；--shot 截圖模式不動
     if handle.state::<App>().shot.is_none() {
         tauri::async_runtime::spawn(async {
             tokio::time::sleep(std::time::Duration::from_secs(20)).await;
@@ -159,6 +156,9 @@ pub(super) fn setup(app: &mut tauri::App, ctx: SetupCtx) -> Result<(), Box<dyn s
             let _ = h.emit("claude-mod-status", rep);
         });
     }
+    if handle.state::<App>().shot.is_none() {
+        std::thread::spawn(tray::repair_autostart);
+    }
     if background {
         tray::start_hidden(&handle);
     }
@@ -167,10 +167,9 @@ pub(super) fn setup(app: &mut tauri::App, ctx: SetupCtx) -> Result<(), Box<dyn s
         let h = handle.clone();
         tauri::async_runtime::spawn(async move {
             tokio::time::sleep(std::time::Duration::from_secs(2)).await;
-            let _ = account::bind_this(&h.state::<App>(), &h.state::<auth::AuthState>()).await;
+            account::switch::bind_at_startup(&h.state::<App>(), &h.state::<auth::AuthState>(), &h).await;
         });
     }
-    // 上次電腦版意外關閉：連得上後台就通知本人一次（記號是 lib.rs 開機時判定寫的；沒有記號什麼都不做，見 guard/crash_notice.rs）
     #[cfg(desktop)]
     if let (Some(r), Some(gd), true) = (handle.state::<App>().relay.clone(), guard::guard_dir(), handle.state::<App>().shot.is_none()) {
         let wd = handle.state::<App>().work_dir.clone();
@@ -231,9 +230,9 @@ pub(super) fn setup(app: &mut tauri::App, ctx: SetupCtx) -> Result<(), Box<dyn s
         }
         #[cfg(desktop)]
         if handle.state::<App>().shot.is_none() {
-            let (r6, r7, wd6) = (r.clone(), r.clone(), work_dir.clone());
+            let (r6, r7, wd6, wd7) = (r.clone(), r.clone(), work_dir.clone(), work_dir.clone());
             let every = std::time::Duration::from_secs(300);
-            tauri::async_runtime::spawn(acct_remote::report_loop(r.link.polls.watch(), std::time::Duration::from_secs(5), every, move || login_turned(r7.clone()), move || report_accounts(r6.clone(), wd6.clone())));
+            tauri::async_runtime::spawn(acct_remote::report_loop(r.link.polls.watch(), std::time::Duration::from_secs(5), every, move || login_turned(r7.clone(), wd7.clone()), move || report_accounts(r6.clone(), wd6.clone())));
         }
         #[cfg(desktop)]
         if handle.state::<App>().shot.is_none() {

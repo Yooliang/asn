@@ -43,6 +43,8 @@ fn room_fail_reason(why: &str) -> Option<&'static str> {
         Some("它被停止了")
     } else if has("ASN 中途重開") {
         Some("ASN 中途重開了兩次")
+    } else if has("過了一天") {
+        Some("過了一天，不再等它")
     } else if has("網路斷線") {
         Some("網路斷線")
     } else if has("沒有在跑") || has("被關閉") || has("被停止") || has("正在關閉") || has("起不來") {
@@ -290,29 +292,29 @@ impl Core {
         }
     }
 
-    /// 群組訊息轉交失敗或逾時：貼一則說明到群組，不經收發室。通知本身失敗就不再通知；同一個收件視窗有冷卻
-    pub(super) async fn room_forward_failed(&mut self, id: &str, kind: &str, timed_out: bool, why: &str) {
-        let Some(p) = self.idx(id).map(|i| self.pending[i].clone()) else { return };
-        let Some(room) = p.room else { return };
+    pub(super) async fn room_forward_failed(&mut self, id: &str, kind: &str, timed_out: bool, unsent: bool, why: &str) -> bool {
+        let Some(p) = self.idx(id).map(|i| self.pending[i].clone()) else { return true };
+        let Some(room) = p.room else { return true };
         self.count_forward_fail(kind, id, &DisplayName::new(&p.target));
         if self.bounce_notices.contains(id) {
             self.log.line(&format!("room failure notice not posted id={id}: the failed message is itself a notice"));
-            return;
+            return true;
         }
         let key = NoticeKey::of(&room.id, "", p.target_id.as_ref(), &p.target);
         let Some(skipped) = self.room_notice_turn(&key) else {
             self.log.line(&format!("room failure notice skipped id={id}: posted recently for {}", p.target));
-            return;
+            return true;
         };
         let vendor = self.worker_vendor(p.target_id.as_ref());
-        let posted = self.post_room(&room, &room_notice_text(room.seq, &DisplayName::new(&p.target), skipped, timed_out, Self::reply_blocked(why), why, vendor.as_deref())).await;
+        let text = room_notice_text(room.seq, &DisplayName::new(&p.target), skipped, timed_out, Self::reply_blocked(why), why, vendor.as_deref());
+        let Some(posted) = self.post_room_notice_kept(id, &room, &text, !unsent).await else { return false };
         self.log.line(&format!("room failure notice room={} #{} -> {} posted={posted}", room.id, room.seq, p.target));
         if posted {
             self.room_fail_notices.insert(key, (self.now, 0));
         }
+        true
     }
 
-    /// 排了自動補送：在群組貼一則過渡說明。冷卻另算（不和最後的失敗說明共用，補送用完時那則照貼）；同一則只貼一次由呼叫端保證
     pub(super) async fn room_retry_wait_notice(&mut self, id: &str, why: &str) {
         let Some(p) = self.idx(id).map(|i| self.pending[i].clone()) else { return };
         let (Some(room), Some(code)) = (p.room, upstream_5xx(why)) else { return };

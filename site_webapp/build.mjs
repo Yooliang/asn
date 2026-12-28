@@ -28,6 +28,15 @@ export const WEBAPP_FORBIDDEN = Object.freeze(GENERIC_FORBIDDEN.filter(r => r.la
 const ROOT_OPTION = 'const app = createApp({'
 const VUE_TAG = '<script src="../../vendor/vue.global.prod.js"></script>'
 const TEMPLATES_TAG = `<script src="../../${TEMPLATE_FILE}"></script>`
+const ICON_SOURCE = 'site_official/public'
+export const ICON_FILES = Object.freeze(['favicon.ico', 'img/favicon-32.png', 'img/apple-touch-icon.png'])
+const TITLE_TAG = '<title>Agent Sync Network Messenger</title>'
+const ICON_TAGS = [
+  '<link rel="icon" href="/img/logo.svg" type="image/svg+xml">',
+  '<link rel="icon" href="/img/favicon-32.png" type="image/png" sizes="32x32">',
+  '<link rel="apple-touch-icon" href="/img/apple-touch-icon.png">',
+  '<meta name="apple-mobile-web-app-title" content="ASN">',
+].join('\n')
 const LIST_SCRIPT_TAG = '<script type="module" src="list.js"></script>'
 const ROOT_SAFE_LIST_SCRIPT_TAG = `<script type="module" src="../../${LIST_SCRIPT}"></script>`
 
@@ -51,8 +60,9 @@ const leftOut = rel => {
 export const prepareListPage = html => {
   if (!html.includes(VUE_TAG)) throw new Error('list.html 找不到載入 Vue 的那一行，網頁版樣板沒地方接')
   if (html.split(LIST_SCRIPT_TAG).length !== 2) throw new Error('list.html 找不到唯一一行載入 list.js，根網址打開時接不上清單頁程式')
+  if (!html.includes(TITLE_TAG)) throw new Error('list.html 找不到標題那一行，網頁版的分頁圖示沒地方接')
   const { inner, html: emptied } = splitRoot(html)
-  return { rootTemplate: inner, html: insertWebBootFail(insertWebBoot(emptied.replace(VUE_TAG, `${VUE_TAG}\n${TEMPLATES_TAG}`).replace(LIST_SCRIPT_TAG, ROOT_SAFE_LIST_SCRIPT_TAG))) }
+  return { rootTemplate: inner, html: insertWebBootFail(insertWebBoot(emptied.replace(TITLE_TAG, `${TITLE_TAG}\n${ICON_TAGS}`).replace(VUE_TAG, `${VUE_TAG}\n${TEMPLATES_TAG}`).replace(LIST_SCRIPT_TAG, ROOT_SAFE_LIST_SCRIPT_TAG))) }
 }
 
 export const prepareListScript = source => {
@@ -79,6 +89,7 @@ export const buildWebapp = async ({ repo = repoRoot, out = DIST, ref = '', prep 
     assertAllCollected({ missing, failed })
     const page = prepareListPage(fs.readFileSync(path.join(ui, LIST_PAGE), 'utf8'))
     copyUi(ui, built)
+    for (const f of ICON_FILES) writeFileDeep(path.join(built, f), fs.readFileSync(path.join(repo, ICON_SOURCE, f)))
     writeFileDeep(path.join(built, LIST_PAGE), useBundled(splashFirst(page.html), [
       [WEB_BOOT_SRC, `../../${BUNDLE_DIR}/boot.js`],
       [`../../${LIST_SCRIPT}`, `../../${BUNDLE_DIR}/list.js`],

@@ -59,14 +59,14 @@ test('#3494 窄版詳情的「更新」鈕與夥伴列：按了把事件交給�
   } finally { m.unmount() }
 })
 
-test('#3494 窄版本機（自己這台）詳情：電腦才有的額度讀取器與「允許別台設備替這台切換帳號」仍在，指紋照原本放在連線安全', async () => {
+test('#3494 窄版本機（自己這台）詳情：電腦才有的額度讀取器與「允許別台設備替你的電腦切換帳號」仍在，指紋照原本放在連線安全', async () => {
   const quota = { grokInstalled: false, grok: false, agy: false, extra: false, extraDirs: [], extraRefresh: false, confirm: '', busy: false, minimaxSupported: false, minimax: [], msg: '', status: {} }
   const m = mountComponent(SettingsPanel, { st: { devices: devices(), accounts: { allowSwitch: true, msg: '' }, quotaReaders: quota, known: { ...known, ownFp: '00112233445566778899aabbccddeeff' }, version: '1' }, meAv: '', ...narrowPanelProps(acctPage('H'), {}), avatarOf: () => '' })
   try {
     await settle(m)
     assert.ok(m.container.querySelector('.m-dv-node'))
     assert.ok(m.container.querySelector('.dv-qread'), '額度讀取器還在')
-    assert.ok(m.container.querySelector('.dv-safety [role="switch"][aria-label="允許別台設備替這台切換帳號"]'), '允許別台設備替這台切換帳號還在（#2718 已換開關）')
+    assert.ok(m.container.querySelector('.dv-safety [role="switch"][aria-label="允許別台設備替你的電腦切換帳號"]'), '允許別台設備替你的電腦切換帳號還在（#2718 已換開關）')
     assert.ok(m.container.querySelector('.dv-safety .pair-fp'), '本機的指紋在連線安全裡')
   } finally { m.unmount() }
 })

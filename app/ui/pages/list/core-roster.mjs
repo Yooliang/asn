@@ -33,11 +33,13 @@ import { normalizeSession, snapshotSession } from '../../lib/chat/session.mjs'
 import { closeChatTab, normalizePinned } from '../../lib/roster/ctabs.mjs'
 import { plainMessage } from '../../lib/notice/plain-errors.mjs'
 import {
-  authApi, bindRustEvents, bridgeApi, emit, invoke, linkRetryApi, updateApi, store
+  authApi, bindRustEvents, bridgeApi, emit, invoke, linkRetryApi, updateApi
 } from '../../lib/core/tauri.mjs'
 import { caps, isPhone, isWeb, windowPorts as windowApi } from '../../shells/current-shell.mjs'
 import { transportsFor } from '../../shells/transports.mjs'
 import { WEB_SAVE_LIMIT } from '../../lib/web/web-save-limit.mjs'
+import { onOtherTabSaved } from '../../lib/web/web-unsent.mjs'
+import { browserPage } from '../../shells/web-page.mjs'
 import { createRosterFailWatch } from '../../lib/roster/roster-fail-bar.mjs'
 import { createSysAlertWatch } from '../../lib/notice/sys-alert-bar.mjs'
 import { createPartnerSyncWatch } from '../../lib/partner/partner-sync-bar.mjs'
@@ -48,26 +50,32 @@ import { installNoticeD } from '../../lib/notice/notify-sinks.mjs'
 import { LAUNCH_KIND, buildLocalNotices, confirmOf, createLocalNoticeStore, runLocalConfirm } from '../../lib/notice/notice-local.mjs'
 import { createLaunchNotice } from '../../lib/launch/launch-notice.mjs'
 import { notify, pageResult } from '../../lib/notice/notify.mjs'
+import { LOGIN_OUT_URL } from '../../lib/account/login.mjs'
 import { createReloginWatch, roomsNoteText, rosterUnreadText } from '../../lib/account/relogin-bar.mjs'
-import { NOTICE_ID, NOTICE_TAB, withoutNoticeTabs } from '../../lib/notice/notice.mjs'
+import { NOTICE_CAT_ALL, NOTICE_ID, NOTICE_TAB, noticeInCat, withoutNoticeTabs } from '../../lib/notice/notice.mjs'
 import { waitsChoice } from '../../lib/notice/ask-box.mjs'
+import { createAskQuiet } from '../../lib/notice/ask-quiet.mjs'
 import { withoutAsn } from '../../lib/roster/roster.mjs'
+import { activeFriends, archivedFriends } from '../../lib/partner/archive.mjs'
 import { createNameKeeper, createRowKeeper } from '../../lib/roster/keep-rows.mjs'
 import { watchUpdateProgress } from '../../lib/core/progress-events.mjs'
-import { pruneRemoved } from '../../lib/device/device-order.mjs'
+import { createRemovedCheck, pruneRemoved, withoutRemoved } from '../../lib/device/device-order.mjs'
 import { withProgress } from '../../lib/update/update.mjs'
+import { createDmState, withPairs } from '../../lib/chat/pair-transport.mjs'
 import { computed, reactive, ref, watch } from './boot.mjs'
-import { devPrefs, info, installUpdate, listPace, me, refreshReleases, releases, saveHealth, savedMe, setUpd, skin, upd, updateFeed } from './startup-prefs.mjs'
+import { chatsStore, devPrefs, devSync, info, installUpdate, listPace, me, refreshReleases, releases, saveHealth, savedMe, setUpd, skin, upd, updateFeed } from './startup-prefs.mjs'
 
 let onSignedIn = () => {}
 export function setOnSignedIn(f) { onSignedIn = f }
-const reloginWatch = createReloginWatch({ status: () => authApi.status(), canSkipLogin: () => info.can_skip_login === true, reactive, onSignedIn: () => onSignedIn() })
+const reloginWatch = createReloginWatch({ status: () => authApi.status(), hasNode: () => info.has_node === true, reactive, onSignedIn: () => onSignedIn(), onOut: isWeb || info.shot ? null : () => void leaveToLogin() })
 export const reloginBar = reloginWatch.st
 export const dismissReloginBar = reloginWatch.dismiss
 export const dismissNotSaved = reloginWatch.dismissNotSaved
 export const goLogin = () => location.replace('../login/login.html')
-// 名單傳不上去的橫幅（#2504）：橋連續上傳失敗滿 5 分鐘才會讓 bridgeApi.status 的 roster_fail 變真，恢復就變回假。
-// 橋沒有主動推事件，所以每分鐘讀一次（跟登入提醒同節奏，各掛一條計時器）；按「重試」才另外短時間追結果（lib/roster/roster-fail-bar.mjs）
+async function leaveToLogin() {
+  await Promise.allSettled([windowApi.closeChats(), windowApi.closeAllPanels()])
+  location.replace(LOGIN_OUT_URL)
+}
 const rosterFailWatch = createRosterFailWatch({ status: () => bridgeApi.status(), retry: () => bridgeApi.retryRoster(), reactive })
 export const rosterFail = rosterFailWatch.st
 export const retryRoster = () => void rosterFailWatch.retry()
@@ -99,10 +107,11 @@ if (!info.shot && caps.bridge) {
 }
 export const localDismiss = createLocalNoticeStore({ reactive })
 export const noticeD = installNoticeD({ reactive })
+export const askQuiet = createAskQuiet()
 let goRosterNow = () => {}
 export const setLaunchGoRoster = f => { goRosterNow = f }
 export const launchUnseen = createLaunchNotice({ reactive, goRoster: () => goRosterNow() })
-export const localNotices = computed(() => buildLocalNotices({ asks: withoutAsn([...friends.value, ...pendingRows.value]).filter(waitsChoice), launch: launchUnseen.st.pending, keyless, unnumberedList: unnumberedList.value ?? [], nodeNames: nodeNames.value, dismissed: localDismiss.st, notified: noticeD.st.list, friends: friends.value }))
+export const localNotices = computed(() => buildLocalNotices({ asks: withoutAsn([...friends.value, ...pendingRows.value]).filter(waitsChoice), quiet: askQuiet.has, launch: launchUnseen.st.pending, keyless, unnumberedList: unnumberedList.value ?? [], nodeNames: nodeNames.value, dismissed: localDismiss.st, notified: noticeD.st.list, friends: friends.value }))
 export const localConfirm = ref(null)
 export const dismissLocalNotice = row => { localDismiss.dismiss(row); launchUnseen.dismiss(row); if (localConfirm.value?.key === row.key) localConfirm.value = null }
 export const askLocalNotice = (row, id) => { if (row.kind === LAUNCH_KIND) { launchUnseen.act(row, id); return } localConfirm.value = { key: row.key, id, ...confirmOf(id, keyless) } }
@@ -196,24 +205,26 @@ export async function pollOpenWindows() {
     const [chats, panels] = await windowApi.openWindows()
     if (JSON.stringify(chats) !== JSON.stringify(sess.wins)) sess.wins = chats
     if (JSON.stringify(panels) !== JSON.stringify(sess.panelWins)) sess.panelWins = panels
-  } catch { /* 取不到就維持上次 */ }
+  } catch (e) { console.warn('[ASN] open windows unknown, kept the last list', String(e?.message ?? e)) }
 }
 
-// 整合模式：只有「目前分頁」且主視窗開著沒最小化才算看得到；分開模式：那段對話自己的視窗開著沒最小化（1 對 1 與群組共用）
-// 「通知」對話正在看：左邊選著通知頁籤，或整合模式右邊開著通知內容分頁（主視窗要看得到）。這時新來的通知等於當場看到，
-// 不算未讀、不跳提示（跟以前通知開成對話分頁時一樣，二審）；分離模式照舊看通知對話視窗
-let railTabNow = () => ''   // 名單頁籤的 ref 在下面才建立，建立後換成真的
+let railTabNow = () => ''
 export function setRailTabNow(f) { railTabNow = f }
+export const noticeView = reactive({ cat: NOTICE_CAT_ALL, sel: '' })
+const noticeListed = m => noticeInCat(noticeView.cat, m.kind)
+export const readListedNotices = () => core.markRead(NOTICE_ID, noticeView.cat === NOTICE_CAT_ALL ? undefined : noticeListed)
 const coveredByList = () => narrowColumn() === 'list'
 const noticeOnScreen = () => railTabNow() === 'notice' || (ui.mode === 'merged' && ui.active === NOTICE_TAB && !coveredByList())
-const chatSeenBy = (mainSeen, chatSeen) => async id => (id === NOTICE_ID && noticeOnScreen() ? Boolean(await mainSeen()) : chatShown(ui, id, { mainVisible: mainSeen, chatVisible: chatSeen, listOnly: coveredByList }))
+const chatSeenBy = (mainSeen, chatSeen) => async (id, kind) => (id === NOTICE_ID && noticeOnScreen() && noticeListed({ kind }) ? Boolean(await mainSeen()) : chatShown(ui, id, { mainVisible: mainSeen, chatVisible: chatSeen, listOnly: coveredByList }))
 const chatShownId = chatSeenBy(() => windowApi.mainVisible(), id => windowApi.chatVisible(id))
 const chatWatchedId = chatSeenBy(() => windowApi.mainWatched(), id => windowApi.chatWatched(id))
 const rosterScreen = windowScreen({ ...pageScreen, visible: () => true }, async () => (await windowApi.mainVisible()) !== false || sess.wins.length > 0 || sess.panelWins.length > 0)
+export const rosterShown = () => rosterScreen.visible()
+export const dm = createDmState()
 export const core = new AsnCore({
-  transport, store: saveHealth.watchStore('chats', store('chats')), selfNode: info.node, windowName: info.window_name,
+  transport: withPairs(transport, { dm }), store: saveHealth.watchStore('chats', chatsStore), selfNode: info.node, windowName: info.window_name,
   isChatVisible: chatShownId, isChatWatched: chatWatchedId, isActive: () => rosterScreen.visible(), screen: rosterScreen, network: pageNetwork, listPace,
-  aliases: info.old_names,
+  aliases: info.old_names, removedNodes: () => devPrefs.deviceRemoved,
   pollMs: info.poll_ms, rosterMs: info.roster_ms, backlogAfterMs: PHONE_BACKLOG_AFTER_MS,
   log: m => console.info('[ASN]', m), ...(isWeb ? { saveLimit: WEB_SAVE_LIMIT } : {}),
 })
@@ -242,17 +253,21 @@ const roomLeft = createRoomLeftWatch({
 })
 export const groupApi = roomLeft.api(createGroupApi(invoke))
 const roomPollCounter = createRoomPollCounter()
-export const hub = createRoomHub({ counter: roomPollCounter, invoke, groupApi, selfNode: info.node, windowName: info.window_name, roomApi: roomsApi, photos: true, reactive, visible: rid => chatShownId(roomChatId(rid)), watched: rid => chatWatchedId(roomChatId(rid)), onRooms: r => { reloginWatch.noteRooms(r); roomLeft.note(r) }, onFail: e => reloginWatch.noteError(e) })
+export const hub = createRoomHub({ counter: roomPollCounter, invoke, groupApi, selfNode: info.node, windowName: info.window_name, roomApi: roomsApi, photos: true, reactive, visible: rid => chatShownId(roomChatId(rid)), watched: rid => chatWatchedId(roomChatId(rid)), onRooms: r => { reloginWatch.noteRooms(r); roomLeft.note(r); dm.note(r) }, onFail: e => reloginWatch.noteError(e) })
 export const roomRows = computed(() => hub.rows())
 export const roomsNote = computed(() => roomsNoteText(hub.st))
 const keepRooms = createRowKeeper()
 export const roomFriends = computed(() => keepRooms(roomRows.value.map(r => ({ ...roomPseudoFriend(r), unread: r.unread }))))
 export const openedRooms = new Set()
+export const readIfWatched = async (id, watched = chatWatchedId(id)) => {
+  try { if (await watched) readNow(id) } catch (e) { console.warn('[ASN] chat focus unknown, left unread', String(e?.message ?? e)) }
+}
 export const readNow = id => {
-  core.markRead(id === NOTICE_TAB ? NOTICE_ID : id)
+  if (id === NOTICE_TAB) readListedNotices()
+  else core.markRead(id)
   if (openedRooms.has(id)) void hub.read(roomIdOf(id), { mark: true }).then(() => { pushLog(id); sync() })
 }
-const readActive = () => { if (!coveredByList() && ui.active && document.hasFocus()) readNow(ui.active) }
+export const readActive = () => { if (!coveredByList() && ui.active && document.hasFocus()) readNow(ui.active) }
 watch(coveredByList, readActive)
 window.addEventListener('focus', readActive)
 export const rosterUnread = ref(false)
@@ -271,11 +286,27 @@ const keepNames = createNameKeeper()
 export const friends = ref([])
 const friendNames = computed(() => keepNames(friends.value))
 export const paneNames = f => (f.pending || f.entryKind === 'process' ? friends.value : friendNames.value)
-watch([() => friends.value, () => devPrefs.deviceRemoved], () => { const next = pruneRemoved(devPrefs.deviceRemoved, friends.value, { selfNode: info.node, cloudOnline: cloudOnline.value }); if (next.length !== devPrefs.deviceRemoved.length) devPrefs.deviceRemoved = next }, { deep: true })
+const checkRemoved = createRemovedCheck({
+  prefs: devPrefs, asked: () => core.listAsked, answered: () => core.listAnswered, latest: () => devSync.pull(),
+  stillOff: keys => pruneRemoved(keys, friends.value, { selfNode: info.node, asn: asnMap.value, cloudOnline: cloudOnline.value }),
+})
+watch([() => friends.value, () => devPrefs.deviceRemoved], () => void checkRemoved())
+export const keptDevices = list => withoutRemoved(list, devPrefs.deviceRemoved, { selfNode: info.node })
+export function chatOnList() {
+  const rows = keptDevices(friends.value)
+  const here = new Set([...activeFriends(rows), ...archivedFriends(rows), ...roomFriends.value].map(f => f.id))
+  return chat => here.has(chat)
+}
+export function chatGone() {
+  if (conn.value !== 'on' || !core.listRead || !hub.st.loaded || hub.st.err || !hub.st.signed) return null
+  const here = new Set([...friends.value, ...roomFriends.value].map(f => f.id))
+  return chat => !here.has(chat) && !core.archivedKeys.has(chat.split('/')[1])
+}
 export const nodeOrder = ref([])
 export const asnBadge = node => deviceAsn(asnMap.value[node])
 export const nodeFacts = ref({})
 export const nodeNames = ref({})
+export const realNames = ref({})
 export const nodeKinds = ref({})
 export const asnMap = ref({})
 export const asnLastMap = ref({})
@@ -296,6 +327,7 @@ export const sync = () => {
   nodeOrder.value = s.nodeOrder
   asnMap.value = s.asn ?? {}; asnLastMap.value = s.asnLast ?? {}; cloudOnline.value = s.cloudOnline ?? []; cloudStateMap.value = s.cloudState ?? {}
   nodeNames.value = s.nodeNames ?? {}
+  realNames.value = s.realNames ?? {}
   nodeFacts.value = s.nodeFacts ?? {}
   nodeKinds.value = s.nodeKinds ?? {}
   conn.value = s.conn
@@ -307,7 +339,7 @@ export const sync = () => {
   unnumberedList.value = core.rosterLoaded === true ? (s.unnumberedList ?? []) : null
   localDismiss.prune({ keyless: keyless.loaded ? keyless : null, unnumberedList: unnumberedList.value })
   launchUnseen.roster(s.friends)
-  emit('asn:state', { ...s, friends: [...s.friends, ...roomFriends.value, ...pendingRows.value], me: { ...me }, ui: { dpMode: lookNow.value.dpMode, bubble: lookNow.value.bubble, toolbar: ui.toolbar, collapsed: ui.collapsed }, usageAccounts: usageShare.value.accounts, compactLimit: usageShare.value.compactLimit, signedIn: reloginBar.signedIn, piModels: piModelsNow(), roomsRead: hub.st.loaded, opsGoing: opShare.list(), beingViewed: beingViewed.value })
+  emit('asn:state', { ...s, friends: [...s.friends, ...roomFriends.value, ...pendingRows.value], me: { ...me }, ui: { dpMode: lookNow.value.dpMode, bubble: lookNow.value.bubble, toolbar: ui.toolbar, collapsed: ui.collapsed }, usageAccounts: usageShare.value.accounts, compactLimit: usageShare.value.compactLimit, signedIn: reloginBar.signedIn, piModels: piModelsNow(), roomsRead: hub.st.loaded && !hub.st.late, roomsFail: hub.st.err || hub.st.late, opsGoing: opShare.list(), beingViewed: beingViewed.value })
 }
 let activityPrev = new Map()
 export const activityTick = ref(0)
@@ -322,6 +354,7 @@ export const unsent = createUnsent({
   changed: id => { pushLog(id); core.saveSoon() },
 })
 core.unsent = unsent
+if (isWeb) browserPage().onStorage(onOtherTabSaved({ unsent, load: chatsStore.load }))
 export const pushLog = id => {
   const room = isRoomChat(id)
   const wide = room ? hub.view(roomIdOf(id)) : core.viewOf(id)
@@ -333,7 +366,7 @@ export const pushLog = id => {
 if (!info.shot) startForegroundReread({ screen: pageScreen, relogin: reloginWatch, releases, loadReleases: refreshReleases, syncReads: () => core.syncReads(), readPoll: isPhone })
 const refillViewing = createViewingRefill({
   active: () => ui.active, covered: coveredByList, narrow: () => narrowNow().narrow,
-  markRead: id => core.markRead(id), syncHistory: id => core.syncHistory(id), syncReads: () => core.syncReads(),
+  markRead: id => (id === NOTICE_ID ? readListedNotices() : core.markRead(id)), syncHistory: id => core.syncHistory(id), syncReads: () => core.syncReads(),
   readRoom: plan => hub.read(roomIdOf(plan.id)).then(() => { pushLog(plan.id); sync() }),
   pushLog, noticeId: NOTICE_ID,
 })
@@ -359,7 +392,7 @@ core.on('state', sync)
 core.on('log', pushLog)
 const cardGate = createCardGate({ counter: roomPollCounter })
 export const roomBells = createRoomBellGate({ refresh: () => refreshRooms('bell'), take: rooms => void takeRooms(rooms), counter: roomPollCounter })
-export const roomsPace = createPacedQuery({ run: () => refreshRooms('timer'), shown: async () => { await rosterScreen.refresh(); return rosterScreen.visible() }, shownMs: async () => { const ms = roomFails > 0 ? 60_000 : listPace.ms(60_000); return ms > 60_000 && await hub.awaitingReads() ? 60_000 : soonerAfterFails(roomFails, ms) }, hiddenMs: 5 * 60_000 })
+export const roomsPace = createPacedQuery({ run: () => refreshRooms('timer'), shown: async () => { await rosterScreen.refresh(); return rosterScreen.visible() }, shownMs: async () => { const ms = roomFails > 0 ? 60_000 : listPace.ms(60_000); return ms > 60_000 && (hub.anyUnread() || await hub.awaitingReads()) ? 60_000 : soonerAfterFails(roomFails, ms) }, hiddenMs: () => (hub.anyUnread() ? 60_000 : 5 * 60_000) })
 listPace.onTurn(() => void roomsPace.wake(true))
 let roomFails = 0
 export async function refreshRooms(why = 'other') {

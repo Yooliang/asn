@@ -96,7 +96,7 @@ test('#7121 補完會超過上限、沒權限、連不上：說的話跟以前�
   over.flow.openGrant(over.state.rows[0])
   over.flow.setGrant('count', 2)
   assert.equal(await over.flow.submitGrant(), false)
-  assert.equal(over.state.grant.error, '補完會超過卡片上限，請少補一點。')
+  assert.equal(over.state.grant.error, `補完會超過 ${CARDS_MAX} 張的上限，請少補一點。`)
   for (const raw of ['forbidden', 'network error', 'relay down: 502']) {
     const e = new Error(raw)
     const { state, flow } = make({ fail: { group_card_grant: e, group_card_find: e } })

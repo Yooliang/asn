@@ -10,6 +10,7 @@ import { hasControl } from "./control_chars.ts";
 import { NODE_ID_RE as NODE_ID, ROOM_ID_RE as ROOM_ID, UUID_RE as UUID } from "./id_format.ts";
 import { liffOrigins } from "./liff_login.ts";
 import { PARTNER_ID_RE } from "./partner_name.ts";
+import { visibleName } from "./visible_name.ts";
 import { ASK_CARDS_DEFAULT, CARDS_MAX, EXEC_CARDS_DEFAULT, withCardDefaults } from "./card_quota.ts";
 import { replySeq } from "./rooms.ts";
 import { parseClientId } from "./send_client_id.ts";
@@ -57,6 +58,7 @@ const ERROR_TEXT: Record<string, string> = {
   invite_used: "這個邀請已經被使用過了",
   invite_expired: "這個邀請已過期（只有 24 小時）",
   invite_revoked: "這個邀請已被撤銷",
+  room_closed: "這個群組已經結束了",
   own_invite: "不能接受自己發出的邀請",
   already_member: "你已經在這個群組裡了",
   no_account: "請先登入 ASN 並建立帳號",
@@ -77,7 +79,7 @@ const ERROR_TEXT: Record<string, string> = {
 export const groupErrorText = (code: string) => ERROR_TEXT[code] ?? "操作失敗";
 const STATUS: Record<string, number> = {
   unauthorized: 401, forbidden: 403, not_member: 403, view_only: 403, not_found: 404, invalid_invite: 404,
-  invite_used: 410, invite_expired: 410, invite_revoked: 410, expired: 410,
+  invite_used: 410, invite_expired: 410, invite_revoked: 410, room_closed: 410, expired: 410,
   id_taken: 409, room_limit: 409, inviter_room_limit: 409, invite_too_many: 409, member_limit: 409, already_member: 409, no_account: 409, host_must_transfer: 409,
   already_decided: 409, no_host: 409, not_host: 403, not_host_remove: 403, not_inviter: 403, rate_limited: 429, internal: 500,
   line_invite_off: 409, consent_required: 400, cards_over_max: 409, card_empty: 409, ai_left: 409,
@@ -227,7 +229,7 @@ export async function handleGroupAction(deps: GroupDeps, me: { id: string }, act
 
   switch (action) {
     case "group_create": {
-      const name = typeof b.name === "string" ? b.name.trim() : "";
+      const name = visibleName(b.name);
       const ai = b.ai === undefined ? [] : keyList(b.ai, 20);
       if (badGroupName(name) || ai === null || (b.id !== undefined && !newGroupId(b.id))) return groupFail("bad_request");
       return await run("asn_relay_group_create", { ...base, p_name: name, p_ai: ai, ...(b.id === undefined ? {} : { p_id: b.id }) });
@@ -290,7 +292,7 @@ export async function handleGroupAction(deps: GroupDeps, me: { id: string }, act
       const agent = b.agent === undefined || b.agent === null || b.agent === "" ? null : b.agent;
       const extra = keyList(b.extra, 10);
       const seed = clampSeed(b.seed);
-      const name = b.name === undefined || b.name === null ? null : typeof b.name === "string" ? b.name.trim() || null : false;
+      const name = b.name === undefined || b.name === null ? null : typeof b.name === "string" ? visibleName(b.name) || null : false;
       if (typeof node !== "string" || !NODE_ID.test(node) || (agent !== null && (typeof agent !== "string" || agent.length > 60 || agent.includes("~")))
         || !extra || extra.length < 1 || seed === null || name === false || (typeof name === "string" && badGroupName(name))) {
         return groupFail("bad_request");
@@ -300,7 +302,7 @@ export async function handleGroupAction(deps: GroupDeps, me: { id: string }, act
     }
     case "group_rename": {
       const r = room(b.room);
-      const name = typeof b.name === "string" ? b.name.trim() : "";
+      const name = visibleName(b.name);
       if (!r || badGroupName(name)) return groupFail("bad_request");
       return posted(await run("asn_relay_group_rename", { ...base, p_room: r, p_title: name }), r);
     }

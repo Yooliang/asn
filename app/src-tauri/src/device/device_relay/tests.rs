@@ -99,8 +99,8 @@ fn _4072_手機要求登入_帶本人證明而且內容全對才記公鑰() {
 
 #[test]
 fn _4072_手機要求登入_記公鑰只走查過本人證明的那一個出口() {
-    let live = crate::settings::src_scan::prod_source(include_str!("../../lib/remote_setup.rs"));
-    assert!(live.contains("if let Some(pk) = device_relay::signed_key_to_record(d, &ask.kind, &relay.node, now)"), "記公鑰前要先查本人證明");
+    let live = crate::settings::src_scan::prod_source(include_str!("../../agent_setup/login_gate.rs"));
+    assert!(live.contains("if let Some(pk) = signed_key_to_record(d, &ask.kind, me, now)"), "記公鑰前要先查本人證明");
     assert_eq!(live.matches("trust_signed_request(").count(), 1, "只有一個地方記");
 }
 

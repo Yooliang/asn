@@ -1,7 +1,9 @@
 import { alarmText } from './alarm.js';
 import { subscribe } from './feed.js';
+import { GATES, gateOf } from './gates.js';
 import { githubJobs, ownMachines, ownNote, ownWaiting, verdictText } from './machines.js';
 import { heading, leftLabel, progressNote } from './progress-title.js';
+import { perVersion, prList } from './versions.js';
 import { clockOffset, ago, clock, day, minutes } from './time.js';
 
 const REPO = 'https://github.com/Yooliang/asn';
@@ -59,6 +61,7 @@ function normalize(raw) {
     shortUntil: raw.quota?.shortUntil ?? 0,
     now: { slots: now.slots ?? 60, own: now.own === true, running: now.running ?? [], queued: now.queued ?? [], stuck: now.stuck ?? { n: 0 } },
     prs: (raw.prs ?? []).map((p) => ({ ...p, failed: p.failed ?? [] })),
+    older: raw.older ?? [],
     pack: raw.pack ? { ...raw.pack, prs: raw.pack.prs ?? [], reason: raw.pack.reason ?? '' } : null,
     main: { rounds: (raw.main?.rounds ?? []).map((r) => ({ ...r, failed: r.failed ?? [] })) },
     hour: { pass: 0, fail: 0, buckets: [], ...(raw.hour ?? {}), fails: raw.hour?.fails ?? [] },
@@ -79,16 +82,16 @@ function drawLamps(d) {
   const mainWord = { fail: '沒過', run: '檢查中', queue: '排隊中', cancel: '被取消', pass: '正常' }[round?.state] ?? '—';
   const lastDone = d.main.rounds.find((r) => r.state === 'pass' || r.state === 'fail');
   const mainBad = round?.state === 'fail' || lastDone?.state === 'fail';
-  const count = (f) => d.prs.filter(f).length;
-  const failed = count((p) => p.fail > 0);
-  const rejected = count((p) => p.rejected);
-  const ready = count((p) => p.stage === 'ready');
-  const lamp = (href, name, value, state) => h('a', { href, class: `lamp ${state}` }, h('span', {}, name), h('b', {}, value));
+  const failed = perVersion(d.prs, (p) => p.fail > 0);
+  const rejected = perVersion(d.prs, (p) => p.rejected);
+  const ready = perVersion(d.prs, (p) => p.stage === 'ready');
+  const lines = (list) => (list.length ? list : [{ name: '', n: 0 }]).map(({ name, n }) => h('b', {}, name ? h('small', {}, name) : null, name ? ' ' : null, `${n} 張`));
+  const lamp = (href, name, value, state) => h('a', { href, class: `lamp ${state}` }, h('span', {}, name), ...[value].flat().map((v) => (typeof v === 'string' ? h('b', {}, v) : v)));
   $('lamps').replaceChildren(
     lamp('#s-main', '主線', mainBad && round.state !== 'fail' ? '上一輪沒過' : mainWord, mainBad ? 'bad' : round?.state === 'pass' ? 'good' : 'on'),
-    lamp('#s-prs', '檢查沒過', `${failed} 張`, failed ? 'bad' : 'off'),
-    lamp('#s-prs', '審查退回', `${rejected} 張`, rejected ? 'on' : 'off'),
-    lamp('#s-prs', '可以合併', `${ready} 張`, ready ? 'good' : 'off'),
+    lamp('#s-prs', '檢查沒過', lines(failed), failed.length ? 'bad' : 'off'),
+    lamp('#s-prs', '審查退回', lines(rejected), rejected.length ? 'on' : 'off'),
+    lamp('#s-prs', '可以合併', lines(ready), ready.length ? 'good' : 'off'),
   );
 }
 
@@ -215,41 +218,24 @@ function seats(p) {
     ...all.map((m) => h('i', { class: `seat is-${m}` }, { yes: '✓', no: '退', wait: '審' }[m])));
 }
 
-const GATES = {
-  failed: ['stop', '要修'],
-  rejected: ['hold', '要改'],
-  conflict: ['hold', '撞主線'],
-  running: ['wait', '檢查中'],
-  queued: ['wait', '排隊中'],
-  cancelled: ['hold', '要重跑'],
-  empty: ['wait', '未開始'],
-  review: ['wait', '等審查'],
-  draftReady: ['draft', '等轉正式'],
-  ready: ['go', '可以合併'],
-};
-
 const extra = (p) => [p.conflict && p.stage !== 'conflict' ? '跟主線撞到' : '', p.failed.length ? `沒過：${p.failed.join('、')}` : ''].filter(Boolean).join('；');
 
 function prRow(p) {
-  const [state, word] = GATES[p.stage] ?? ['wait', ''];
+  const { state, word, under } = gateOf(p);
   const note = extra(p);
   return link(prUrl(p.n), { class: `pr${p.draft ? ' is-draft' : ''}` },
     h('p', { class: 'name' }, h('b', {}, `#${p.n}`), p.draft ? h('small', {}, '草稿') : null, h('span', {}, p.title)),
-    h('div', { class: 'route' }, checkBar(p), seats(p), h('span', { class: `gate is-${state}` }, word)),
+    h('div', { class: 'route' }, checkBar(p), seats(p), h('span', { class: `gate is-${state}` }, word, under ? h('small', {}, under) : null)),
     note ? h('p', { class: 'why' }, note) : null);
 }
 
-const ORDER = ['ready', 'failed', 'rejected', 'conflict', 'cancelled', 'review', 'running', 'queued', 'empty', 'draftReady'];
-
-function drawPrs({ prs }) {
-  const rank = (p) => ORDER.indexOf(p.stage);
-  const sorted = [...prs].sort((a, b) => a.draft - b.draft || rank(a) - rank(b) || b.n - a.n);
-  const drafts = sorted.filter((p) => p.draft);
-  const live = sorted.filter((p) => !p.draft);
-  setText($('prs-note'), `${live.length} 張正式，${drafts.length} 張草稿`);
-  $('prs').replaceChildren(
-    ...(live.length ? live.map(prRow) : [h('p', { class: 'clear' }, '沒有正式的 PR 在等。')]),
-    ...(drafts.length ? [h('h3', {}, `草稿 ${drafts.length} 張`), ...drafts.map(prRow)] : []));
+function drawPrs({ prs, older }) {
+  const { note, groups } = prList(prs, older);
+  setText($('prs-note'), note);
+  $('prs').replaceChildren(...groups.flatMap((g) => [
+    ...(g.name ? [h('h3', { class: 'version' }, h('b', {}, g.name), ' ', h('small', {}, g.note))] : []),
+    ...g.prs.map(prRow),
+  ]), ...(groups.length ? [] : [h('p', { class: 'clear' }, '沒有 PR 在等。')]));
 }
 
 
@@ -385,7 +371,7 @@ function tickRelease() {
   setText($('release-note'), old ? `資料停在 ${clock(releaseAt)}` : release ? `${release.version} → ${release.next}，${counted}／${release.need} 包` : '');
 }
 
-const PARTS = { now: [drawOwn, drawMachines, drawQueue], prs: [drawPrs], pack: [drawPack], main: [drawMain], hour: [drawHour], progress: [drawProgress], release: [drawRelease] };
+const PARTS = { now: [drawOwn, drawMachines, drawQueue], prs: [drawPrs], older: [drawPrs], pack: [drawPack], main: [drawMain], hour: [drawHour], progress: [drawProgress], release: [drawRelease] };
 
 function draw() {
   for (const [key, fns] of Object.entries(PARTS)) {

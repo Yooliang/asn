@@ -14,7 +14,7 @@ const line = src.split('\n').find(l => l.startsWith('export const localNotices =
 function localNoticesOf(friends, pendingRows = []) {
   assert.ok(line, 'core-roster.mjs 找不到 localNotices')
   const deps = {
-    computed: Vue.computed, buildLocalNotices, withoutAsn, waitsChoice, friends: Vue.ref(friends), pendingRows: Vue.ref(pendingRows),
+    computed: Vue.computed, askQuiet: { has: () => false }, buildLocalNotices, withoutAsn, waitsChoice, friends: Vue.ref(friends), pendingRows: Vue.ref(pendingRows),
     launchUnseen: { st: { pending: null } }, keyless: {}, unnumberedList: Vue.ref([]), nodeNames: Vue.ref({}), localDismiss: { st: {} }, noticeD: { st: { list: [] } },
   }
   return new Function(...Object.keys(deps), `${line.replace(/^export /, '')}\nreturn localNotices`)(...Object.values(deps))

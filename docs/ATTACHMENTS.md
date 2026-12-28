@@ -9,8 +9,9 @@
 - 只有寄件節點與收件節點（群組信＝群組成員）能換到下載網址，短效（5 分鐘）；拿到編號的別人打不開。
 - 預設保存 30 天，之後檔案與縮圖都刪；信的文字仍依訊息規則保存 90 天。每台設備有總量上限。
 - 金鑰只在各端的程式裡（ASN 的 Rust、`send/recv` 腳本）；網頁介面與模型拿不到。
-- 照片不帶拍攝資訊（#4399、#5998）：ASN 電腦版、手機與網頁選圖後用畫布重畫成 webp，原圖的 EXIF（含拍攝位置）不會跟過去；後台在 `attach_commit` 再讀回整個檔，先確認檔頭真的是 webp（不是就刪檔、回 `unsupported_type`），再把 `EXIF`／`XMP ` 區塊拿掉（同時改 RIFF 長度、清掉 VP8X 的 EXIF／XMP 旗標，影像區塊不動）寫回原路徑，照片照收、不退回；`attach_init` 的縮圖也一樣清掉再存。自己上傳 webp 的命令列與外掛（`asn-cli`、Muse）不用先去掉。清掉之後存下的檔變小，資料庫記的大小改成存檔大小、申報的 sha256 作廢（設成空值），下載端照常用記下的大小比對。「傳圖時保留位置」開關還沒做，現在一律清掉（#5998）。
+- 照片不帶拍攝資訊（#4399、#5998）：ASN 電腦版、手機與網頁選圖後用畫布重畫成 webp，原圖的 EXIF（含拍攝位置）不會跟過去；後台在 `attach_commit` 再讀回整個檔，先確認檔頭真的是 webp（不是就刪檔、回 `unsupported_type`），再把 `EXIF`／`XMP ` 區塊拿掉（同時改 RIFF 長度、清掉 VP8X 的 EXIF／XMP 旗標，影像區塊不動）寫回原路徑，照片照收、不退回；`attach_init` 的縮圖也一樣清掉再存。自己上傳 webp 的命令列與外掛（`asn-cli`、Muse）不用先去掉。清掉之後存下的檔變小，資料庫記的大小改成存檔大小、申報的 sha256 作廢（設成空值），下載端照常用記下的大小比對。「傳圖時保留位置」（安全性頁，全帳號一個開關，預設關，#5998）打開時：選圖重畫成 webp 後把原圖的拍攝地點（只有拍攝地點，相機型號等不帶）放回去（`app/ui/lib/photo/photo-location.mjs`，原圖是 JPEG、webp、PNG 才取得出來；安卓用系統選照片時系統會先拿掉位置，所以開關打開時手機外殼改用文件選擇器、對選到的照片要原檔〔`MediaStore.setRequireOriginal`，要「讀照片拍攝地點」權限，只在這台打開開關或傳照片時才問；沒給權限、或原檔讀不到，就照原本選到的檔送、不帶位置〕，開關關著時選照片的路完全不變，`PhotoPick.kt`，#7020），後台 `attach_commit` 問上傳那台的帳號設定（`asn_relay_account_flags` 的 security），明確開著就照收、不清；關著、讀不到、出錯一律照上面清掉。縮圖一律清掉。
 - 型別用白名單：照片只收 webp（5 MB；夥伴用 `asn-cli send --file` 給的 png、jpg 先在本機轉成 webp，見「用戶端」）；一般檔案收 pdf、txt、md、json、csv、zip、docx、xlsx、pptx（25 MB，不壓縮、不轉檔），可執行檔一律擋。新增型別只要加白名單一列，不改流程。
+- HEIC 照片（#8556）：取拍攝地點也認得 HEIC 檔裡的 Exif（`app/ui/lib/photo/heif-exif.mjs`，讀 `meta` 裡的 `iinf`／`iloc`，只收單一片段的 Exif 項目），所以解得開 HEIC 的 Mac 電腦版與 Safari，打開「傳圖時保留位置」就帶位置；Windows、安卓與用 Chrome／Edge 開的網頁版還解不開 HEIC，選了會說讀不了這個圖片檔（#8556 第 2 點）。
 
 ## 一般檔案（kind=file）
 
@@ -25,6 +26,15 @@
 - 前端：`photo-canvas.mjs` 的 `imageFromBlob(blob, name)`（任何圖片 Blob → 縮圖、轉 webp、附縮圖）、`fileFromBlob(blob, name)`、`attachmentFromFile(file)`；再交給 `core.sendAttachment(id, item, caption)`。截圖功能只要把標註後的 canvas 轉成 Blob 呼叫這兩步（已實作：`annotator.mjs` 輸出 PNG Blob → `imageFromBlob`，見 `app/README.md` 的「截圖與標註」）。
 - 瀏覽器自己不會輸出 webp 時（Safari、iPhone 上的所有瀏覽器與 LINE，#7128）：`webp-canvas.mjs` 改用自帶的編碼器（`ui/vendor/webp-encoder.mjs`，用到才下載），送出的格式不變。網頁版與 LINE 入口的安全政策因此多一個 `'wasm-unsafe-eval'`，只准跑 WebAssembly，不准 `eval`。
 - Rust：`relay_send_attachment`（payload 見 `attach.rs` 的 `parse_photo`）。
+- 貼上（#7200、#8486）：剪貼簿裡只有一張圖就開標註；一次複製好幾個檔案、裡面有圖，就跟拖放、選檔走同一條（`sendFiles`），一次最多 10 個，照順序傳，打字框裡的字當第一個的說明，一起複製的文件也收。剪貼簿另外帶著文字、而且不只是檔名或網址（例如試算表的格子），照舊貼文字。前一批還在傳、或打字框正連著終端時，不送並說原因。
+
+## 傳檔等多久（#8486）
+
+- 上傳和下載都是 120 秒加上「檔案大小 ÷ 每秒 50 KB」，25 MB 最多約 10 分半；大小不明就是 120 秒。小檔案卡住時照舊兩分鐘左右就說失敗。畫面（網頁、LINE）在 `ui/lib/photo/attach-time.mjs` 的 `transferMs`，Rust（電腦、手機、`asn send --file`）在 `media/attach/transfer_time.rs` 的 `transfer_time`，兩邊讀同一份 `shared/test-vectors/attach-time.json` 對答案。
+- 斷線後的重試也算在同一個時限裡，不會一次一次重新計時。
+- 對話區與獨立對話視窗等結果的時間是 `attachWaitMs`：傳檔的時間再加 5 分鐘（要網址、確認、寄信各自的重試），所以一定是傳檔那一步先說原因，不會外面先說「等太久」。
+- `asn-cli attach` 下載是 60 秒加同一段大小的時間。橋先替夥伴下載附件仍然最多等 45 秒，來不及就給下載指令。
+- 後台的期限都比這長：上傳網址兩小時；還沒確認的上傳滿一小時才當成放棄。下載網址 5 分鐘內要開始下載，畫面拿到網址就馬上開始。要把每秒 50 KB 調低，先算 25 MB 的總時間仍在一小時內。
 
 ## 資料表與 bucket（migration `20261020000500_attachments.sql`）
 
@@ -54,7 +64,7 @@ bucket `attachments`：**私有**、單檔上限 25 MB、`allowed_mime_types` �
 | 動作 | 說明 |
 |---|---|
 | `POST attach_init` | 要上傳網址。body：`kind`（image）、`mime`、`name`、`bytes`、`width`、`height`、`thumb`、`sha256`（可空）。檢查白名單、大小、縮圖格式、**每台設備總量**（未過期的附件合計 ≤ 500 MB 且 ≤ 50000 個）、每分鐘 30 次；另可帶標頭 `x-asn-user` 表示本人（見上，額度依寄件人分開算）。回 `{id, upload_url, expires_in, expires_at}`；`upload_url` 是 Storage 的一次性簽名網址，用 `PUT` 傳檔案位元組（`content-type: image/webp`）。 |
-| `POST attach_commit` | body：`id`。後端向 Storage 查實際大小與型別，一致才把 `pending` 改 `ready`；不一致刪檔並回 400。照片（webp）另外讀回整個檔，檔頭不是 webp 就刪檔並回 400 `unsupported_type`；帶 `EXIF` 或 `XMP ` 區塊（拍攝資訊，可能含拍攝位置）就拿掉後寫回同一路徑，再以原檔大小比對申報、把清掉後的大小以 `p_stored_bytes` 交給 `asn_relay_attach_commit` 記下（同時把 sha256 設成空值），照常 `ready`；寫回失敗回 500 `storage_unavailable`、不放行，原檔還在，直接重試（#5998）。資料庫還沒套用 `20261223620000_attach_commit_stored_bytes.sql`（不認得 `p_stored_bytes`）時記不下新大小，照舊刪檔並回 400 `has_metadata`。`unsupported_type` 與這種 `has_metadata` 刪檔後也把那一筆作廢成 `expired`（`asn_relay_attach_reject`），不再佔額度，之後由清理收掉；後台還沒套用 `20261222410000_attach_reject.sql` 時照舊留在 `pending`、只寫 log（#5957）；讀不到檔回 500 `storage_unavailable`、不放行（#4399）。 |
+| `POST attach_commit` | body：`id`。後端向 Storage 查實際大小與型別，一致才把 `pending` 改 `ready`；不一致刪檔並回 400。照片（webp）另外讀回整個檔，檔頭不是 webp 就刪檔並回 400 `unsupported_type`；帶 `EXIF` 或 `XMP ` 區塊（拍攝資訊，可能含拍攝位置）就拿掉後寫回同一路徑，再以原檔大小比對申報、把清掉後的大小以 `p_stored_bytes` 交給 `asn_relay_attach_commit` 記下（同時把 sha256 設成空值），照常 `ready`；寫回失敗回 500 `storage_unavailable`、不放行，原檔還在，直接重試（#5998）。上傳那台的帳號開著「傳圖時保留位置」（`asn_relay_account_flags` 回的 `security.keep_photo_location` 明確是 true）時不清、不寫回，照常 `ready`。資料庫還沒套用 `20261223620000_attach_commit_stored_bytes.sql`（不認得 `p_stored_bytes`）時記不下新大小，照舊刪檔並回 400 `has_metadata`。`unsupported_type` 與這種 `has_metadata` 刪檔後也把那一筆作廢成 `expired`（`asn_relay_attach_reject`），不再佔額度，之後由清理收掉；後台還沒套用 `20261222410000_attach_reject.sql` 時照舊留在 `pending`、只寫 log（#5957）；讀不到檔回 500 `storage_unavailable`、不放行（#4399）。 |
 | `GET attach_url&id=<編號>` | 換下載網址。回 `{url, expires_in, name, mime, bytes}`；不是寄件人、收件人（群組＝成員）一律 404（不分「不存在」與「沒權限」），過期回 410。 |
 | `POST attach_sweep` | 只有 `owner` 角色節點能呼叫：把過期與放棄的上傳真的從 Storage 刪除。`attach_init` 也會順手清最多 20 筆；電腦回報名單時每三小時順手清一輪，不用等有人傳檔案。 |
 | `POST send`（既有） | 新增選填 `attachment_ids`（uuid 陣列，最多 4）。寄出前驗：每個都是自己上傳、`ready`、尚未綁定、未過期；寄出後綁定到這封信。 |
@@ -110,7 +120,8 @@ bucket `attachments`：**私有**、單檔上限 25 MB、`allowed_mime_types` �
   - **手機的「還在不在」（#2746 手機版）**：手機沒有檔案路徑可查，存好時外殼（`AsnBridge.exportFile`）回 JSON `{"label":"下載/ASN/實際檔名","uri":"content://media/external/downloads/<編號>"}`（label 的檔名是系統實際存下的名字，同名時系統會改成「檔名 (1)」；失敗回 `{"error":"原因代碼","detail":"…"}`，不回空字串〔#2751：原因代碼與去掉路徑檔名的原文由前端寫進 ui.log，畫面只出現白話句，例如安卓版本太舊、空間不夠、找不到檔案；`openDownloads` 打不開也一樣回失敗，由對話區底部那一條說白話〕）。手機入口（`ui/lib/mobile/mobile-saved.mjs` 的 `createPhoneSaved`）把位址以附件編號暫放、畫面存好呼叫 `savedRecord` 時一併交給 Rust 記，取用後刪掉；回給畫面的仍只有 label，對話區不知道位址。顯示附件時，`savedState` 先問 Rust（一批最多 50 個編號），再把有位址的批次問外殼 `exportedStillThere`（輸入 JSON 字串陣列、輸出 `[{"uri","state"}]` 同順序，一批最多 50 個，超過的回 `unknown`；位址先過格式檢查，不合格的不查）：外殼只在系統明確回答「沒有這個項目」時回 `gone`，畫面把它當 `moved`（回到「點一下下載並另存」，可以再存）；有項目回 `here`；權限、系統忙、SDK 太舊、查詢出錯、拿不到結果、外殼不存在、回應看不懂一律 `unknown`（畫面維持上一次的樣子，**絕不當成 moved**）。沒有位址的舊記錄維持 `here`（不要一升級就全部變可下載）。項目被搬到別的資料夾仍是同一個項目、維持 `here`（開資料夾仍是開系統「下載」清單），不追蹤位置。位址的格式檢查 Rust（`saved_loc.rs` 的 `is_download_uri`）與外殼（`ExportedItem.kt` 的 `isItemUri`）各只有一份、寫同一條 `^content://media/external/downloads/[0-9]{1,20}$`。
   - **開啟檔案（#2746 第二版，只有電腦）**：查詢多回一個 `can_open`——檔案還在原位、而且是可以直接開啟的那種才是 true；前端只照它走，不自己看副檔名。「可以直接開啟」由 Rust 用**放行清單**判斷（`saved_loc.rs` 的 `OPENABLE_EXTS` 與 `MARKED_EXTS`，只此兩份；清單外一律只能開資料夾，新增或放寬任何副檔名前要先過審〔一審、二審〕）：`OPENABLE_EXTS` 的 11 種（webp、png、jpg、jpeg、gif、bmp、pdf、txt、md、json、log）直接放行、完全不看標記；`MARKED_EXTS` 的 5 種（docx、xlsx、pptx、csv、zip）要檔案已標記為網路下載才直接開啟，沒有標記就只給「開啟資料夾」。另存寫好之後（`attach::save_as`，對最終寫出的路徑；寫檔失敗不會標記）把檔案標記為網路下載，做法與瀏覽器下載相同，讀、寫都只走 `src-tauri/src/media/download_mark.rs`（只有 Windows 寫；寫不進去，例如不是 NTFS 的磁碟，只寫 log、不影響存檔）；查詢與開檔案時 Rust 讀標記確認（`[ZoneTransfer]` 區段裡第一個 `ZoneId` 剛好是 3 或 4 才算），舊檔、沒有標記、非 Windows 的電腦，這 5 種都只能開資料夾，畫面不用改（照 `can_open`）。標記只是讓 Office 這類程式依它自己的設定決定怎麼開；使用者設定的信任位置或群組原則可能讓它不依標記處理，ASN 看不到。存好的 Office 檔在被編輯、另存之後標記可能消失，之後 ASN 這邊的「開啟」就會變成只開資料夾。查標記與查檔案在不在在同一條背景執行緒、共用 2 秒總時限。路徑與副檔名的規則兩種放行共用一段，看的是存檔路徑最後一段的副檔名（使用者在另存對話框可能改過名字，所以不看附件原名），不分大小寫、先去掉結尾的點與空白；路徑不是完整路徑、沒有副檔名、路徑裡除了磁碟機代號以外還有冒號，一律不給開檔案。開檔案走 `relay_attachment_open(id)`：只收附件編號，路徑由本機記錄查，用系統預設的程式開；開之前再查一次檔案還在原位、是一般檔案（不是連結或資料夾），要標記的那 5 種再確認帶著標記，查不過就回白話原因、不開。手機沒有這個指令，手機的 `can_open` 一律 false。
   - 電腦檔案卡的三種長相（字與點一下做什麼由 `photo-inline.mjs` 的 `fileCardMode` 一處決定，單張圖與看大圖的按鈕組合同理）：存過、還在、可直接開 →「點一下開啟」、點了開檔案、下面「開啟檔案｜開啟資料夾」；存過、還在、不可直接開 →「點一下開啟資料夾」、點了開資料夾、下面「開啟資料夾」；搬走、沒存過或查詢還沒回來 →「點一下下載並另存」、點了另存、下面「另存新檔」（只要沒過期，線上還有檔案就能再下載）；已過期 → 字不變、不能點、沒有動作列。剛存好的附件先當作不可直接開，馬上重問一次這個附件才補上。手機的檔案卡與單張圖一個字都不改（能預覽的檔案除外，見下一段）。
-- **文件預覽（#3000，電腦與手機同一套）**：md 檔點檔案卡是在 ASN 裡看（開在看大圖那一層）。內容走和放大看照片同一支 `relay_attachment_fetch`（同樣的授權、大小與檔頭檢查、快取），Rust 只對 `view_data_url` 放行的型別回內容。上限 512 KB（超過就不下載，請使用者另存），只認 UTF-8。轉畫面用訊息那套 Markdown 渲染與淨化：不執行任何程式、不載入外部圖片或資源、連結一律交給系統瀏覽器；超過一萬字的單一段落原樣顯示；很長的內容整份改當純文字（避免畫面卡住）。卡片第二行與手機的「儲存｜分享」見 `docs/畫面規範.md` 的附件動作列。
+  - 存檔還在跑的時候（#8486）：那張檔案卡第二行寫「下載中…」，下面的動作列反灰，再點同一個檔案不會多存一份（卡片、動作列、看大圖的另存共用一份記錄，離開對話再回來也還在）；存好、失敗、按取消都會恢復。不同的檔案可以同時下載。
+- **文件預覽（#3000，電腦與手機同一套）**：md 檔點檔案卡是在 ASN 裡看（開在看大圖那一層）。內容走和放大看照片同一支 `relay_attachment_fetch`（同樣的授權、大小與檔頭檢查、快取），Rust 只對 `view_data_url` 放行的型別回內容。上限 512 KB（超過就不下載，請使用者另存；太大、壞掉而看不了的檔案照樣能另存），只認 UTF-8。轉畫面用訊息那套 Markdown 渲染與淨化：不執行任何程式、不載入外部圖片或資源、連結一律交給系統瀏覽器；超過一萬字的單一段落原樣顯示；很長的內容整份改當純文字（避免畫面卡住）。卡片第二行與手機的「儲存｜分享」見 `docs/畫面規範.md` 的附件動作列。
 - **Claude 視窗（收發室橋轉交）**：橋把信轉給視窗時，在內文後面加一行 `〔照片〕檔名（image/webp，183 KB，1536×2048）下載：<asn-cli 完整路徑> attach --id <編號>`，與內文一起放在既有的外部資料區塊內（`<<<MAIL … MAIL>>>`）。`asn-cli recv` 的 JSON 行同樣把這行附在 `body` 後面，並多一個 `attachments` 欄位。
 - **Codex 視窗與背景夥伴（Gemini、Grok）**（#7795）：橋先下載好再交給它，那一行改成 `〔照片〕檔名（…）已下載到：<完整路徑>`（`bridge/attach_ready.rs`）。Codex 的沙盒不讓指令連網路，給下載指令它跑不動；背景夥伴的「執行指令」設成先問時，也不用為了下載再問一次。存放位置與檢查跟 `asn-cli attach` 同一支。一封信的附件一起等，最多 45 秒；下載不到就照舊給下載指令，原因寫進記錄。同一位後面的信排在它後面，照收到的順序送；別位的信不用等。
 - **雲端代理**：照官網技能產生的看信腳本顯示附件、用它的下載腳本下載；`inbox.jsonl` 保存原始的 `attachments`（不含縮圖）。

@@ -21,7 +21,9 @@ impl PartnerOps {
     }
 
     pub(crate) fn new(relay: Arc<Relay>, log: Arc<BridgeLog>, handoff_dir: PathBuf, env: Arc<dyn OpsEnv>, dirs: OpsDirs, protect: Arc<dyn Fn(&str, u32) -> bool + Send + Sync>) -> Arc<PartnerOps> {
+        let results = super::super::result_outbox::ResultOutbox::new(relay.clone(), log.clone(), env.handover_record().map(|f| f.with_file_name("unsent-op-results.json")));
         Arc::new(PartnerOps {
+            results,
             relay,
             log,
             corr: CorrLog::new(handoff_dir.clone()),
@@ -43,6 +45,7 @@ impl PartnerOps {
             launch_armed: Mutex::new(Vec::new()),
             compact: Mutex::new(Default::default()),
             record_left: Mutex::new(Default::default()),
+            pi_queue: Mutex::new(Default::default()),
         })
     }
 
