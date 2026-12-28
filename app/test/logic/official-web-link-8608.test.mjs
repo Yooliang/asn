@@ -2,7 +2,6 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 
-// #8608：官網首頁兩處「網頁版」要連到正式網頁版，不能退回灰色「即將推出」。
 const html = fs.readFileSync(new URL('../../../site_official/public/index.html', import.meta.url), 'utf8')
 const css = fs.readFileSync(new URL('../../../site_official/public/home.css', import.meta.url), 'utf8')
 
