@@ -247,10 +247,6 @@ function settle(fn: string, { data, error }: { data: Json; error: unknown }): { 
   if (data?.error) return err(statusOfError(data.error), data.error, data.version !== undefined ? { version: data.version } : {});
   return { data };
 }
-async function callKeyed(deps: RoomDeps, fn: string, args: Record<string, unknown>, clientId: string | null): Promise<{ data: Json } | Reply> {
-  const keyed = clientId ? await deps.rpc(fn, { ...args, p_client_id: clientId }) : null;
-  return keyed && !rpcMissing(keyed.error) ? settle(fn, keyed) : await call(deps, fn, args);
-}
 const isReply = (r: { data: Json } | Reply): r is Reply => "status" in r;
 
 const shownNames = (members: RoomMember[], pick: (key: string) => boolean) =>
@@ -371,7 +367,9 @@ export async function handleNodeRoomAction(deps: RoomDeps, me: { id: string }, a
     if (summary === null) return err(400, "bad_request");
     const cid = parseClientId(params.client_id);
     if (!cid.ok) return err(400, "bad_client_id");
-    const r = await callKeyed(deps, "asn_relay_group_confirm_request", { p_node: me.id, p_agent: agent, p_room: room, p_kind: kind, p_summary: summary }, cid.id);
+    const ask = { p_node: me.id, p_agent: agent, p_room: room, p_kind: kind, p_summary: summary };
+    const keyed = cid.id ? await deps.rpc("asn_relay_group_confirm_request", { ...ask, p_client_id: cid.id }) : null;
+    const r = keyed && !rpcMissing(keyed.error) ? settle("asn_relay_group_confirm_request", keyed) : await call(deps, "asn_relay_group_confirm_request", ask);
     if (isReply(r)) return r;
     if (r.data.duplicate !== true) {
       await Promise.all((r.data.bell_topics ?? []).map((t: string) => deps.ring(t)));
@@ -418,7 +416,9 @@ export async function handleNodeRoomAction(deps: RoomDeps, me: { id: string }, a
     if (!UUID_RE.test(id)) return err(400, "bad_request");
     const cid = parseClientId(params.client_id);
     if (!cid.ok) return err(400, "bad_client_id");
-    const r = await callKeyed(deps, "asn_relay_group_confirm_status", { p_node: me.id, p_agent: agent, p_id: id, p_consume: params.consume !== "0" && params.consume !== false }, cid.id);
+    const look = { p_node: me.id, p_agent: agent, p_id: id, p_consume: params.consume !== "0" && params.consume !== false };
+    const keyed = cid.id ? await deps.rpc("asn_relay_group_confirm_status", { ...look, p_client_id: cid.id }) : null;
+    const r = keyed && !rpcMissing(keyed.error) ? settle("asn_relay_group_confirm_status", keyed) : await call(deps, "asn_relay_group_confirm_status", look);
     return isReply(r) ? r : { status: 200, body: r.data };
   }
 
