@@ -131,7 +131,7 @@ test('#4406 後台一直連不上，超過時限就結束；那台結束了也�
   gone.state.status = 'ended'
   gone.state.endReason = 'mobile_off'
   await until('結束', () => ended(gone).length === 1)
-  assert.equal(ended(gone)[0][1].text, '這台電腦不允許移動設備查看終端')
+  assert.equal(ended(gone)[0][1].text, '帳號設定關掉了「允許移動設備查看終端」，所以看不了。要看請在電腦或手機的「設定 → 安全性」把它打開，再看一次')
   assert.ok(LOST_AFTER_MS > 0)
 })
 
