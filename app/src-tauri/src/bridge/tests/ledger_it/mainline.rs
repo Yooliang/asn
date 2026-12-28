@@ -142,7 +142,7 @@ async fn _5162_電腦睡了好幾次_手上那封不算沒做完_不跟寄件人
 }
 
 #[tokio::test]
-async fn _5162_額度扣住的那封_每天重開電腦_不算沒做完_恢復後交出去() {
+async fn _5162_額度扣住的那封_每天重開電腦又試送_不算沒做完_恢復後交出去() {
     let mut h = harness(&TWO).await;
     h.fr.pair(&[(HER, "T-乙")]);
     h.core.pull("startup", T0 + 1).await;
@@ -156,6 +156,9 @@ async fn _5162_額度扣住的那封_每天重開電腦_不算沒做完_恢復�
         h = h.reopened(now).await;
         h.core.pull("startup", now).await;
         h.core.ledger_tick_for_test(now + 20 * MINUTE).await;
+        h.core.tick(now + 90 * MINUTE).await;
+        assert_eq!(h.said().len(), 1, "第 {day} 天試送一次");
+        h.core.on_worker_line(quota_line(reset), now + 91 * MINUTE).await;
         assert_eq!(h.core.pending[0].state, State::Held, "第 {day} 天");
     }
     assert_eq!(told_gave_up(&h), 0);
@@ -235,4 +238,17 @@ async fn _5162_附件查不到時後台整次回失敗_那個對話改從信箱�
     worker_ok(&mut h.core, &uid(1), T0 + 5).await;
     h.core.pull("poll", T0 + 6).await;
     assert_eq!((h.said().len(), h.fr.seat(HER).done), (1, vec![1]));
+}
+
+#[tokio::test]
+async fn _5162_整輪收信時讀不到對話列表_門鈴接著也不等十分鐘_下一輪就補拉群組() {
+    let mut h = grouped(4, &[], &TWO).await;
+    h.core.rooms_bell.store(true, Ordering::Relaxed);
+    h.core.pull("startup", T0 + 1).await;
+    h.group(group(5, &[YI], &[(5, "T-乙")]));
+    h.fr.st.lock().unwrap().dm.fail = vec!["room_list".into()];
+    h.core.pull("bell", T0 + 2).await;
+    h.fr.st.lock().unwrap().dm.fail.clear();
+    h.core.pull_unpushed(T0 + 3).await;
+    assert_eq!(h.said().len(), 1);
 }
