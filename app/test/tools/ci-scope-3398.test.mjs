@@ -380,6 +380,16 @@ test('#4412 網頁版部署（沒有推主線觸發）：照 scope.mjs 登記的
   assert.equal(cli('docs/a.md\nsite_webapp/README.md\n'), 'run=true\n')
 })
 
+test('#4411 LINE 入口部署（沒有推主線觸發）：流程檔、site_liff、共用的部署零件與固定版本檔改了要跑演練，畫面與文件不跑', () => {
+  const liff = fs.readFileSync(new URL('.github/workflows/liff-deploy.yml', repo), 'utf8')
+  assert.ok(!parseTriggerPaths(liff, 'push').paths, '這支沒有推主線的路徑，PR 範圍只看 scope.mjs 登記的')
+  for (const f of ['.github/workflows/liff-deploy.yml', 'site_liff/firebase.json', 'site_liff/deploy.mjs', 'site_webapp/deploy.mjs', 'release/FIREBASE_TOOLS_VERSION', 'release/online_checks.mjs']) assert.deepEqual(pushScope(liff, ['docs/a.md', f], 'liff-deploy.yml'), { run: true, hits: [f] }, f)
+  for (const f of ['docs/a.md', 'app/ui/pages/liff/liff.js', 'site_webapp/firebase.json', '.github/workflows/webapp-deploy.yml', 'site_demo/build.mjs']) assert.equal(pushScope(liff, [f], 'liff-deploy.yml').run, false, f)
+  const cli = input => spawnSync(process.execPath, ['ci/scope.mjs', '--workflow', '.github/workflows/liff-deploy.yml'], { cwd: repo, input, encoding: 'utf8' }).stdout
+  assert.equal(cli('docs/a.md\n'), 'run=false\n')
+  assert.equal(cli('docs/a.md\nsite_liff/README.md\n'), 'run=true\n')
+})
+
 test('#3893 Linux 建置的 scope 用 ci/scope.mjs 判斷 core，只取出判斷要的三個資料夾，跑的時候不帶 token', () => {
   const steps = stepsOf(loadWorkflow(fs.readFileSync(new URL('.github/workflows/asn-linux-build.yml', repo), 'utf8'), 'asn-linux-build.yml').wf.jobs.scope)
   const co = steps.find(st => /^actions\/checkout@/.test(st.uses ?? ''))

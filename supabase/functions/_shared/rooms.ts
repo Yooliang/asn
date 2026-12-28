@@ -43,19 +43,23 @@ const insideAddress = (s: string, at: number, end: number) =>
 const charAt = (s: string, i: number) => (i < s.length ? String.fromCodePoint(s.codePointAt(i)!) : "");
 export const withoutQuote = (body: string) => body.replace(QUOTE_LINE, "$1");
 
+const mentionText = (name: string) => name.replaceAll("＠", "@").toLowerCase();
+const OTHER_NUMBER = /^(?:（\d{1,2}）|#\d{1,2}（)/;
 type MentionHit = { key: string; at: number; end: number; address: boolean };
 function mentionHits(body: string, members: RoomMember[]): MentionHit[] {
   const cands: { text: string; key: string }[] = [];
-  const nameCount = new Map<string, number>();
-  for (const m of members) nameCount.set(visibleName(m.name), (nameCount.get(visibleName(m.name)) ?? 0) + 1);
+  const sameName = new Map<string, Set<string>>();
+  const seen = (name?: string) => mentionText(visibleName(name));
+  for (const m of members) for (const n of [seen(m.name), seen(m.label)]) if (n) sameName.set(n, (sameName.get(n) ?? new Set()).add(m.key));
+  const alone = (name?: string) => (sameName.get(seen(name))?.size ?? 0) < 2;
   for (const m of members) {
     const names = new Set([m.key]);
-    if (m.name && (nameCount.get(visibleName(m.name)) ?? 0) < 2) names.add(m.name);
-    if (m.label) names.add(m.label);
+    if (m.name && alone(m.name)) names.add(m.name);
+    if (m.label && alone(m.label)) names.add(m.label);
     if (m.display_label) names.add(m.display_label);
     if (m.key === OWNER_KEY) names.add("主人");
     for (const n of [...names]) names.add(visibleName(n));
-    for (const n of names) if (n) cands.push({ text: n.replaceAll("＠", "@").toLowerCase(), key: m.key });
+    for (const n of names) if (n) cands.push({ text: mentionText(n), key: m.key });
   }
   cands.sort((a, b) => b.text.length - a.text.length);
   const lower = body.replaceAll("＠", "@").toLowerCase();
@@ -63,7 +67,7 @@ function mentionHits(body: string, members: RoomMember[]): MentionHit[] {
   for (let i = lower.indexOf("@"); i >= 0; i = lower.indexOf("@", i)) {
     const hit = cands.find((c) => {
       const next = lower.startsWith(c.text, i + 1) ? charAt(lower, i + 1 + c.text.length) : null;
-      return next === "" || (next !== null && MENTION_END.test(next) && next !== "-" && next !== "_");
+      return next === "" || (next !== null && MENTION_END.test(next) && next !== "-" && next !== "_" && !OTHER_NUMBER.test(lower.slice(i + 1 + c.text.length, i + 6 + c.text.length)));
     });
     const end = i + 1 + (hit?.text.length ?? 0);
     if (hit) hits.push({ key: hit.key, at: i, end, address: insideAddress(lower, i, end) });

@@ -32,7 +32,7 @@ test('#2105 群組對話框按鈕走共用 AsnButton：取消次要、建立主�
   } finally { m.unmount() }
 })
 
-test('#2105 待主持人確認卡片按鈕走共用 AsnButton：拒絕次要、同意主要，按了照舊送 decide', async () => {
+test('#2105 待主人確認卡片按鈕走共用 AsnButton：拒絕次要、同意主要，按了照舊送 decide', async () => {
   const cards = [{ id: 'c1', kindLabel: '邀請', status: 'pending', statusText: '待確認', summary: '邀請別人', requester: '財務', canDecide: true }]
   const m = mountComponent(ConfirmCards, { cards })
   try {
