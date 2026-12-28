@@ -1,6 +1,6 @@
 import { isAsnWindow, withoutAsn } from './roster.mjs'
 import { byName, uniqueStrings } from '../core/value.mjs'
-import { applyDeviceOrder } from '../device/device-order.mjs'
+import { applyDeviceOrder, withoutRemoved } from '../device/device-order.mjs'
 import { deviceNameOf, unnamedLabelOf } from '../device/device-known.mjs'
 import { ACTIVITY_LEVELS, PENDING_GROUP_KEYS, STATUS_GROUP_LEVELS, activityRank, levelOf, needsYouFirst } from './activity.mjs'
 import { ARCHIVE_GROUP_KEY, ARCHIVE_GROUP_LABEL, isArchived } from '../partner/archive.mjs'
@@ -129,7 +129,7 @@ const sumTab = (t, friends) => { for (const f of friends) { t.total++; if (onlin
 export function pageTabs(friends, dim, { selfNode, selfName = '', nodeNames = null, nodeOrder = [], deviceOrder = [], shown = [], removed = [], max = DEVICE_TAB_MAX, cloudOnline = [], hideEmptySelf = false, rooms = [] } = {}) {
   let all, hidden = []
   const seen = friends
-  if (dim !== 'device') friends = withoutAsn(friends)
+  if (dim !== 'device') friends = withoutRemoved(withoutAsn(friends), removed, { selfNode })
   if (dim === NO_DIM) {
     all = [sumTab({ key: 'all', label: '全部', short: '', dot: '', unread: 0, online: 0, total: 0 }, friends)]
   } else if (dim === 'status') {

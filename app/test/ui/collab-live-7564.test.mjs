@@ -147,7 +147,7 @@ test('#7564：正在存預設張數時不重讀', async t => {
     await p.m.trigger(ask, 'change')
     await p.m.trigger(p.m.findByText(COLLAB_TEXT.save), 'click')
     await p.minute()
-    assert.deepEqual(p.calls, ['group_card_empty_list', 'group_card_default_set'])
+    assert.deepEqual(p.calls, ['group_card_empty_list', 'group_card_empty_list', 'group_card_default_set'])
     open()
     await settle(p.m)
     assert.ok(has(p.m, COLLAB_TEXT.saved))

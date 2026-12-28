@@ -84,7 +84,8 @@ test('設定頁開著哪一類：分開視窗看設定視窗在不在，窄版�
 
 test('接線：名單頁掛上重讀，寬版、窄版的「視窗與系統匣」都算；本人正在改設定時不蓋掉', () => {
   const src = jsSource('ui/pages/list/list.js')
-  assert.ok(src.includes("watchTermFetch({ watch, onBeforeUnmount, state: bridge, open: () => normalizeCatKey(shownSettingCat({ mode: ui.mode, panelWins: sess.panelWins, paneOnly: paneOnly.value, view: view.value, active: ui.active, tabId: panelTabId('setting'), cat: ui.panel.setting, narrowPanel: narrowSet.panel })) === 'window', read: readBridge })"))
+  assert.ok(src.includes("const shownCat = computed(() => normalizeCatKey(shownSettingCat({ mode: ui.mode, panelWins: sess.panelWins, paneOnly: paneOnly.value, view: view.value, active: ui.active, tabId: panelTabId('setting'), cat: ui.panel.setting, narrowPanel: narrowSet.panel })))"))
+  assert.ok(src.includes("watchTermFetch({ watch, onBeforeUnmount, state: bridge, open: () => shownCat.value === 'window', read: readBridge })"))
   assert.match(src, /import \{[^}]*\bonBeforeUnmount\b[^}]*\} from '\.\/boot\.mjs'/)
-  assert.match(src, /if \(!caps\.bridge \|\| bridge\.busy\) return\n\s*try \{ const now = await bridgeApi\.status\(\); if \(!bridge\.busy\) applyBridgeStatus\(now\)/)
+  assert.match(src, /if \(!caps\.bridge \|\| bridge\.busy\) return\n\s*try \{ const now = await bridgeApi\.status\(\); if \(!bridge\.busy && still\(\)\) applyBridgeStatus\(now, /)
 })

@@ -24,7 +24,7 @@ test('#7891 電腦與手機兩格、網頁三格；填滿才能存，存好收�
       if (needOld) await typeIn(env, 0, '111112')
       await typeIn(env, n - 2, '48x2913'); assert.equal(env.document.querySelectorAll('.wp-box input')[n - 2].value, '482913')
       await typeIn(env, n - 1, '482913'); env.document.querySelector('.wp-save').click(); await settle()
-      assert.deepEqual(asked, [['482913', needOld ? '111112' : null]]); assertNoEl(env.document, '.wp-save'); assert.match(env.document.body.textContent, /要用新的 PIN 打開/)
+      assert.deepEqual(asked.map(a => a.slice(0, 2)), [['482913', needOld ? '111112' : null]]); assertNoEl(env.document, '.wp-save'); assert.match(env.document.body.textContent, /要用新的 PIN 打開/)
     } finally { env.unmount() }
   }
 })
