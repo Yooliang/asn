@@ -49,7 +49,7 @@ pub fn start_background_partner_watch(terms: std::sync::Arc<LiveTerms>) {
     }
 }
 
-#[cfg(all(feature = "gui", windows))]
+#[cfg(windows)]
 pub(crate) fn free_memory_bytes() -> Option<u64> {
     #[repr(C)]
     struct MemoryStatusEx {
@@ -72,17 +72,17 @@ pub(crate) fn free_memory_bytes() -> Option<u64> {
     (unsafe { GlobalMemoryStatusEx(&mut m) } != 0).then_some(m.avail_phys)
 }
 
-#[cfg(all(term_host, target_os = "linux"))]
+#[cfg(target_os = "linux")]
 pub(crate) fn free_memory_bytes() -> Option<u64> {
     mem_available_bytes(&std::fs::read_to_string("/proc/meminfo").ok()?)
 }
 
-#[cfg(all(term_host, not(any(windows, target_os = "linux"))))]
+#[cfg(not(any(windows, target_os = "linux")))]
 pub(crate) fn free_memory_bytes() -> Option<u64> {
     None
 }
 
-#[cfg(any(all(term_host, target_os = "linux"), test))]
+#[cfg(any(target_os = "linux", test))]
 pub(crate) fn mem_available_bytes(meminfo: &str) -> Option<u64> {
     let line = meminfo.lines().find_map(|l| l.strip_prefix("MemAvailable:"))?;
     let mut parts = line.split_whitespace();

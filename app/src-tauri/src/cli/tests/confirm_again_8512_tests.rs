@@ -73,11 +73,23 @@ fn 同一時間另一支也在查_不共用編號_只有一支拿得到放行() 
     let b = grant_backend(1);
     let f = fx(&b.url(), Some("T-視窗甲"));
     assert_eq!(go(&f.env, &STATUS, "").0, 4);
-    let lock = crate::file_lock::try_exclusive(&f.work().join("confirms.lock")).unwrap().unwrap();
+    let lock = crate::file_lock::try_exclusive(&kept(&f).with_extension("lock")).unwrap().unwrap();
     let (c, out, _) = go(&f.env, &STATUS, "");
     assert!(c == 12 && out.starts_with("used"), "{c} {out}");
     drop(lock);
     assert_eq!(go(&f.env, &STATUS, "").0, 0);
+}
+
+#[test]
+fn 另一支正在查別張確認_這張的編號照樣存得下來_重查拿得到放行() {
+    let b = grant_backend(1);
+    let f = fx(&b.url(), Some("T-視窗甲"));
+    let other = kept(&f).with_file_name("1c9c8f3a-1111-4222-8333-444455556666.lock");
+    std::fs::create_dir_all(other.parent().unwrap()).unwrap();
+    let held = [other, f.work().join("confirms.lock")].map(|p| crate::file_lock::try_exclusive(&p).unwrap().unwrap());
+    assert_eq!(go(&f.env, &STATUS, "").0, 4);
+    assert_eq!(go(&f.env, &STATUS, "").0, 0, "搶的是別張的鎖，不影響這張");
+    drop(held);
 }
 
 #[test]

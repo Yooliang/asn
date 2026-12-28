@@ -455,12 +455,12 @@ b", "op": "close" }),
 fn 切換帳號_請求內容只有設備_廠商_email() {
     assert_eq!(build_acct_list_body("W-2_a").unwrap(), json!({ "node": "W-2_a" }));
     assert!(build_acct_list_body("").is_err() && build_acct_list_body("a b").is_err() && build_acct_list_body(&"x".repeat(33)).is_err());
-    assert_eq!(build_acct_switch_body("W", " B@X.test ").unwrap(), json!({ "node": "W", "vendor": "claude", "email": "b@x.test" }));
+    assert_eq!(build_acct_switch_body("W", " B@X.test ", None).unwrap(), json!({ "node": "W", "vendor": "claude", "email": "b@x.test" }));
     for bad in ["", "a", "a@", "@b", "a@b@c", "a b@c", "a/b@c", "../x@y", "a
 @b"] {
-        assert!(build_acct_switch_body("W", bad).is_err(), "{bad}");
+        assert!(build_acct_switch_body("W", bad, None).is_err(), "{bad}");
     }
-    assert!(build_acct_switch_body("W W", "a@b.c").is_err());
+    assert!(build_acct_switch_body("W W", "a@b.c", None).is_err());
     let id = "11111111-1111-1111-1111-111111111111".to_string();
     assert_eq!((build_acct_status_body(&[id.clone()]).unwrap(), build_acct_cancel_body(&id).unwrap()), (json!({ "ids": [id.clone()] }), json!({ "id": id.clone() })));
     assert!(build_acct_status_body(&[]).is_err() && build_acct_status_body(&["x".to_string()]).is_err() && build_acct_cancel_body("x").is_err() && build_acct_cancel_body("").is_err() && build_acct_status_body(&vec![id; 21]).is_err());
@@ -485,10 +485,10 @@ async fn 切換帳號_沒有本人簽章不送出_有簽章帶標頭() {
     let (url, seen) = fake_server(200);
     let r = Relay::new(url, "secret-key".into(), "P".into(), "P-ASN".into());
     assert!(r.acct_list_signed("W", None).await.unwrap_err().contains("尚未登入"));
-    assert!(r.acct_switch_signed("W", "b@x.test", Some("")).await.is_err(), "空憑證等於沒有");
+    assert!(r.acct_switch_signed("W", "b@x.test", None, Some("")).await.is_err(), "空憑證等於沒有");
     assert!(seen.lock().unwrap().is_empty(), "沒簽章時完全沒有打後台");
     r.acct_list_signed("W", Some("usertoken-9")).await.unwrap();
-    r.acct_switch_signed("W", "b@x.test", Some("usertoken-9")).await.unwrap();
+    r.acct_switch_signed("W", "b@x.test", None, Some("usertoken-9")).await.unwrap();
     let s = seen.lock().unwrap();
     assert_eq!(s.len(), 2);
     assert!(s.iter().all(|x| x.to_lowercase().contains("x-asn-user: bearer usertoken-9")), "{s:?}");
@@ -528,12 +528,11 @@ async fn 電腦版查啟動設定與帳號清單_有登入帶簽章_帳號清單
 #[cfg(desktop)]
 #[tokio::test]
 async fn 電腦版送切換帳號_有登入帶簽章_沒登入不打後台() {
-    // 成員角色的電腦（例如 40家用）不帶簽章，後台回 403 forbidden；有登入就要帶。#500：沒登入就不送，就地提示
     let (url, seen) = fake_server(200);
     let r = Relay::new(url, "secret-key".into(), "P".into(), "P-ASN".into());
-    crate::acct_remote::remote_request(&r, "W", "b@x.test", "claude", Ok("usertoken-9".into())).await.unwrap();
-    crate::acct_remote::remote_request(&r, "W", "b@x.test", "grok", Ok("usertoken-9".into())).await.unwrap();
-    assert!(crate::acct_remote::remote_request(&r, "W", "b@x.test", "claude", Err(crate::auth_notice::SigningFail::NotSignedIn)).await.is_err());
+    crate::acct_remote::remote_request(&r, "W", "b@x.test", "claude", None, Ok("usertoken-9".into())).await.unwrap();
+    crate::acct_remote::remote_request(&r, "W", "b@x.test", "grok", None, Ok("usertoken-9".into())).await.unwrap();
+    assert!(crate::acct_remote::remote_request(&r, "W", "b@x.test", "claude", None, Err(crate::auth_notice::SigningFail::NotSignedIn)).await.is_err());
     let s = seen.lock().unwrap();
     assert_eq!(s.len(), 2, "沒登入不打後台");
     assert!(s.iter().all(|x| x.contains("action=acct_switch")), "{s:?}");
