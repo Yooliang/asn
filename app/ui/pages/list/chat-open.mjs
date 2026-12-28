@@ -125,7 +125,7 @@ async function openRoomChat(id) {
     await windowApi.openChat(id, `${plain(f.nick)} - 對話`)
     sync(); pushLog(id)
   }
-  await hub.open(rid, { mark: true })
+  await hub.open(rid, { mark: () => ui.mode !== 'merged' || (ui.active === id && narrowColumn() !== 'list') })
   pushLog(id); sync()
 }
 export async function openGroupMenu(chatId, what) {
@@ -141,7 +141,9 @@ export async function openGroupMenu(chatId, what) {
   if (f) groupFlow.openInvite({ type: 'friend', friend: f })
 }
 export async function decideCard(chatId, cardId, approve) {
-  await hub.decide(roomIdOf(chatId), cardId, approve)
+  const done = hub.decide(roomIdOf(chatId), cardId, approve)
+  pushLog(chatId)
+  await done
   pushLog(chatId)
 }
 export async function submitCard(chatId, reqId, submit) {
