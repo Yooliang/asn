@@ -30,7 +30,7 @@ import { noticeOf, expiresAt, fileMimeOf, friendlyPhotoError, normalizePhotos, s
 import { applyStatusRow, chunkIds, collectPollIds } from '../chat/sent-status.mjs'
 import { createSendOrder } from '../chat/send-order.mjs'
 import { withoutQuote } from '../chat/reply-quote.mjs'
-import { OLDER_PAGE, firstHistory, hiddenStep, historySince, historyUnsupported, judgeOlder, lastTalkAt, mergeHistory, mergeMine, olderBeforeIso, olderCursor, untilIdle } from '../chat/history.mjs'
+import { OLDER_PAGE, firstHistory, firstTalkAt, hiddenStep, historySince, historyUnsupported, judgeOlder, lastTalkAt, mergeHistory, mergeMine, olderBeforeIso, olderCursor, untilIdle } from '../chat/history.mjs'
 import { READ_DEBOUNCE_MS, batchOf, cleanMarks, lastIncomingAt, readKey, readSyncSignedOut, readSyncUnsupported, savedUnread, unreadAfter } from '../chat/read-sync.mjs'
 import { connReason } from './conn-reason.mjs'
 import { createHistoryRetry } from './history-retry.mjs'
@@ -81,6 +81,7 @@ export class AsnCore {
   #lastStatusAt = null
   #unnumberedOffline = []
   #polledAt = new Map()
+  #historyFrom = new Map()
   #onVisible = null
   unsent = null
   constructor({ transport, store, selfNode, windowName, isChatVisible = async () => false, isChatWatched = isChatVisible, isActive = () => typeof document === 'undefined' || document.visibilityState !== 'hidden', now = () => Date.now(), log = () => {}, pollMs = 120_000, rosterMs = 60_000, localMs = 2_000, soonGapMs = 1_000, statusPollMs = STATUS_POLL_MS, aliases = [], removedNodes = () => [], backlogAfterMs = 0, stepMs = STEP_MS, hub = null, screen = null, network = null, listPace = null, saveLimit = { size: byteLength, max: SAVE_BUDGET } }) {
@@ -440,6 +441,7 @@ export class AsnCore {
     if (shown && !nudge && !dup && m.unaddressed === true) notify('mail_unaddressed', { peer: plain(f.nick) }, this.#recordCtx(r.id, { t }))
     if (shown && cmdChat) { if (!dup) notify('command_reply', { text }, this.#recordCtx(r.id, { rid, t })); f.lastAt = t }
     else if (shown) { if (!dup) lg.push({ k: 'them', text, t, id: rid, ...(inNotice ? { dev: this.#deviceNameOf(m), ...(isNoticeKind(m.kind) ? { kind: m.kind.slice(0, 64) } : {}), ...(typeof m.from_node === 'string' && m.from_node ? { node: m.from_node.slice(0, 64) } : {}), ...(isPartnerId(m.about_partner_id) ? { about: m.about_partner_id } : {}) } : {}), ...(photos.length ? { photos } : {}) }); f.lastAt = t; f.replyTo = m.id; if (f.localArchived) { f.localArchived = false; f.archived = false } }
+    if (t < (this.#historyFrom.get(r.id) ?? -Infinity)) { f.historyTo = Math.min(t, f.historyTo ?? t); this.historyAt.delete(r.id) }
     if (m.reply_to) this.#markReplied(m.reply_to, typeof m.created_at === 'string' ? m.created_at : new Date(t).toISOString())
     const ask = how => withTimeout(this[how](r.id), this.stepMs, how).catch(() => false)
     const visible = await ask('isChatWatched')
@@ -566,8 +568,11 @@ export class AsnCore {
     this.historyBusy.set(id, background)
     this.historyAt.set(id, this.now())
     try {
-      const { rows, to } = await historySince((...page) => this.transport.history(f.node, f.agent || '', f.partnerId || null, ...page), f.historyTo, e => this.log(`history catch up ${id} failed: ${e.message}`))
+      const seen = f.historyTo ?? firstTalkAt(this.logOf(id))
+      const { rows, to: newest, from } = await historySince((...page) => this.transport.history(f.node, f.agent || '', f.partnerId || null, ...page), seen, e => this.log(`history catch up ${id} failed: ${e.message}`))
       this.historyRetry.done(id); this.#setHistoryFailed(id, false)
+      if (from !== null) this.#historyFrom.set(id, Math.min(from, this.#historyFrom.get(id) ?? from))
+      const first = firstTalkAt(this.logOf(id)), to = seen === null && first !== null && first < from ? first : newest
       if (to !== null && to !== f.historyTo) { f.historyTo = to; this.#scheduleSave() }
       const { log, added, moved } = mergeHistory(this.logOf(id), rows, f.nick, { selfNode: this.selfNode, deviceOf: node => this.#deviceName(node) })
       if (!added && !moved) return 0
@@ -616,7 +621,9 @@ export class AsnCore {
     try {
       const busy = () => this.historyBusy.has(id), empty = () => olderCursor(this.logOf(id)) === null
       if (empty()) return await firstHistory({ busy, empty, asked: () => this.historyAt.has(id) || this.historyOff, sync: () => this.syncHistory(id, { force: true }) })
-      await untilIdle(busy); const cursor = olderCursor(this.logOf(id))
+      await untilIdle(busy)
+      if (f.historyTo < this.#historyFrom.get(id)) await this.syncHistory(id, { force: true })
+      const cursor = olderCursor(this.logOf(id))
       const r = await this.transport.history(f.node, f.agent || '', f.partnerId || null, olderBeforeIso(cursor), OLDER_PAGE)
       const verdict = judgeOlder(r?.messages, cursor, OLDER_PAGE)
       if (!verdict.supported) { this.olderDone.add(id); this.log(`history older ${id}: 後台忽略 before，停止往上載入`); return { more: false, added: 0 } }

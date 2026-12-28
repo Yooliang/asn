@@ -13,6 +13,7 @@ import { SWITCH_CANCELLED_DETAIL, SWITCH_CANCEL_TEXT, cancelFailText, notTakenTe
 import { switchRounds, switchStillText } from '../account/switch-wait.mjs'
 import { acctErrorText } from '../account/acct-error.mjs'
 import { uniqueStrings } from '../core/value.mjs'
+import { sinceMs } from '../core/paced-query.mjs'
 
 export const ACCT_TEXT = {
   button: '選項',
@@ -190,9 +191,8 @@ export function createReportPrefetch({ read, max = REPORT_PREFETCH_MAX, gapMs = 
   return async function run(nodes, onResult) {
     const t = now()
     const all = uniqueStrings(nodes)
-    const inGap = t - lastAt < gapMs
+    const inGap = sinceMs(lastAt, t) < gapMs
     const queue = inGap ? all.filter(n => failedAt.has(n) && shouldRetryReport({ read: true, failedAt: failedAt.get(n) }, t, retryMs)) : all
-    // 沒有要讀的節點（例如名單還沒載入）就不記時間：不然剛開 App 就進設備頁，接下來一分鐘都不會再讀、別台的帳號列表一分鐘出不來
     if (!queue.length) return !inGap && !all.length
     if (!inGap) lastAt = t
     const worker = async () => {
