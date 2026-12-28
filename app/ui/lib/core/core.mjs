@@ -32,7 +32,7 @@ import { createSendOrder } from '../chat/send-order.mjs'
 import { lastTrafficAt } from '../roster/recent.mjs'
 import { withoutQuote } from '../chat/reply-quote.mjs'
 import { OLDER_PAGE, firstHistory, firstTalkAt, hiddenStep, historySince, historyUnsupported, judgeOlder, lastTalkAt, mergeHistory, mergeMine, olderBeforeIso, olderCursor, untilIdle } from '../chat/history.mjs'
-import { READ_DEBOUNCE_MS, batchOf, cleanMarks, lastIncomingAt, readKey, readSyncSignedOut, readSyncUnsupported, savedUnread, unreadAfter } from '../chat/read-sync.mjs'
+import { READ_DEBOUNCE_MS, batchOf, cleanMarks, createCounted, lastIncomingAt, readKey, readSyncSignedOut, readSyncUnsupported, savedUnread, unreadAfter } from '../chat/read-sync.mjs'
 import { connReason } from './conn-reason.mjs'
 import { createHistoryRetry } from './history-retry.mjs'
 import { restoredFriendOf, savedFriendOf } from './saved-friend.mjs'
@@ -74,6 +74,7 @@ export class AsnCore {
   #badAvatars = new Map()
   #historyFrom = new Map()
   #onVisible = null
+  #counted = createCounted()
   unsent = null
   constructor({ transport, store, selfNode, windowName, isChatVisible = async () => false, isChatWatched = isChatVisible, isActive = () => typeof document === 'undefined' || document.visibilityState !== 'hidden', now = () => Date.now(), log = () => {}, pollMs = 120_000, rosterMs = 60_000, localMs = 2_000, soonGapMs = 1_000, statusPollMs = STATUS_POLL_MS, aliases = [], removedNodes = () => [], backlogAfterMs = 0, stepMs = STEP_MS, hub = null, screen = null, network = null, listPace = null, saveLimit = { size: byteLength, max: SAVE_BUDGET } }) {
     const guarded = { ...transport }
@@ -143,6 +144,7 @@ export class AsnCore {
     { const nf = this.friends.get(NOTICE_ID); if (nf) nf.status = 'none' }
     this.unsent?.restore(saved?.unsent)
     this.readDirty = cleanMarks(saved?.readDirty)
+    this.#counted.restore(saved?.counted)
     this.emit('state')
     await this.refreshRoster()
     await this.pull('startup')
@@ -398,7 +400,7 @@ export class AsnCore {
           const bad = ids.filter(i => !UUID_RE.test(String(i)))
           if (bad.length) { this.log(`ack skipped ${bad.length} bad id(s): ${bad.slice(0, 3).map(i => String(i).slice(0, 12)).join(',')}`); ids.splice(0, ids.length, ...ids.filter(i => UUID_RE.test(String(i)))) }
           for (let i = 0; i < ids.length; i += ACK_CHUNK) await this.transport.ack(ids.slice(i, i + ACK_CHUNK))
-          ids.forEach(i => this.seen.delete(i)); this.handed.settled(ids)
+          ids.forEach(i => { this.seen.delete(i); this.#counted.drop(i) }); this.handed.settled(ids)
         }
         if (messages.length >= INBOX_PAGE && ids.some(i => !done.has(i))) this.again = true
         ids.forEach(i => done.add(i))
@@ -424,7 +426,8 @@ export class AsnCore {
     if (!cmdChat) f.waiting = false
     const t = Date.parse(m.created_at) || this.now()
     const lg = this.#log(r.id)
-    if (orphan) notify('mail_orphan', { peer: plain(String(m.from_agent ?? '').slice(0, 60) || '不明寄件人') }, this.#recordCtx(r.id, { t }))
+    const counted = this.#counted.has(m.id)
+    if (orphan && !counted) notify('mail_orphan', { peer: plain(String(m.from_agent ?? '').slice(0, 60) || '不明寄件人') }, this.#recordCtx(r.id, { t }))
     const body = stripReplyHead(unwrapShell(m.body))
     const nudge = hasNudge(body)
     const photos = normalizePhotos(m.attachments)
@@ -444,18 +447,20 @@ export class AsnCore {
     const already = (this.readMarks[readKey(f) ?? ''] ?? 0) >= t
     if (nudge) {
       if (!dup) notify('nudge_in', { peer: plain(f.nick) }, this.#recordCtx(r.id, { nudge: true, rid, t }))
-      if (!shown && !visible && !already) f.unread++
+      if (!shown && !visible && !already && !counted) f.unread++
     }
-    if (shown && !cmdChat && !visible && !already) f.unread++
-    if (visible && (shown || nudge)) this.#advanceRead(r.id)   // 對話開著正在看，等於當場讀了：別台設備也跟著消
+    if (shown && !cmdChat && !visible && !already && !counted) f.unread++
+    this.#counted.add(m.id)
+    if (!cmdChat && (shown || nudge) && f.archived === true) this.refreshRosterSoon()
+    if (visible && (shown || nudge)) this.#advanceRead(r.id)
     this.#scheduleSave()
     this.emit('state')
     this.emit('log', r.id)
     if (already && !visible) { if (quiet) return null }
-    else if (shown && !quiet) this.emit('notify', { kind: 'msg', friend: f, line: text ? plain(withoutQuote(text), { ai: true }) : noticeOf(photos), sound: 'msg', toast: !visible, hasFile: photos.some(a => a.kind === 'file'), at: t, mine: m.from_node === this.selfNode })
-    if (nudge && !quiet && !(already && !visible)) this.emit('notify', { kind: 'nudge', friend: f, line: messageText('nudge_in_toast', { peer: noticePeer(f) }), sound: 'nudge', toast: !visible, shake })
+    else if (shown && !quiet && !counted) this.emit('notify', { kind: 'msg', friend: f, line: text ? plain(withoutQuote(text), { ai: true }) : noticeOf(photos), sound: 'msg', toast: !visible, hasFile: photos.some(a => a.kind === 'file'), at: t, mine: m.from_node === this.selfNode })
+    if (nudge && !quiet && !counted && !(already && !visible)) this.emit('notify', { kind: 'nudge', friend: f, line: messageText('nudge_in_toast', { peer: noticePeer(f) }), sound: 'nudge', toast: !visible, shake })
     if (typeof m.fanout_id === 'string') void this.syncHistory(r.id, { force: true })
-    return f
+    return counted ? null : f
   }
 
   #inOrder = createSendOrder()
@@ -779,7 +784,7 @@ export class AsnCore {
   async flush() {
     if (this.saveTimer) { clearTimeout(this.saveTimer); this.saveTimer = null }
     const withLog = [...this.friends.values()].filter(f => this.logs.has(f.id) || f.known)
-    const base = { friends: withLog.map(f => ({ ...savedFriendOf(f), ...(Number.isFinite(f.historyTo) ? { historyTo: f.historyTo } : {}) })), ...(Object.keys(this.readDirty).length ? { readDirty: this.readDirty } : {}), ...this.unsent?.saved() }
+    const base = { friends: withLog.map(f => ({ ...savedFriendOf(f), ...(Number.isFinite(f.historyTo) ? { historyTo: f.historyTo } : {}) })), ...(Object.keys(this.readDirty).length ? { readDirty: this.readDirty } : {}), ...this.#counted.saved(), ...this.unsent?.saved() }
     try {
       const { data, dropped, keep, trimmed } = fitSave({ base, logs: this.logs, keepMax: LOG_KEEP, keepMin: LOG_KEEP_MIN, limit: this.saveLimit })
       const note = dropped.length ? `save dropped: 存檔仍太大，這幾位的往來記錄先不存（記憶體保留）：${dropped.join('、')}` : trimmed ? `save trimmed: 存檔太大，每位夥伴只存最近 ${keep} 列` : ''
