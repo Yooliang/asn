@@ -71,11 +71,12 @@ const toneOf = (friend, req) => {
   return !known && (friend?.awaiting === true || shows(friend, DANGER_LABELS)) ? 'danger' : 'normal'
 }
 
-/** 名單那一列右側的手（#3090）：沒在等回空字串。quietId＝剛按過的那一位，名單上的畫面字晚一點才更新，手先收掉 */
-export function waitTone(friend, requests = [], quietId = '') {
+export const waitsListed = f => waitsYou({ ...f, needsInput: false })
+
+export function waitTone(friend, requests = [], quiet = false) {
   if (!friend || friend.room) return ''
   const req = askFor(requests, friend)
-  if (!req && (friend.id === quietId || !waitsYou(friend))) return ''
+  if (!req && (quiet || !waitsYou(friend))) return ''
   return toneOf(friend, req)
 }
 
