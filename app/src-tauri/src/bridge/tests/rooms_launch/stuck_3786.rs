@@ -73,6 +73,7 @@ async fn run_one(p: &mut PH, title: &str, extra: Value, wait_ms: u64) -> Vec<Val
     p.h.fr.st.lock().unwrap().launches.push(lreq(1, title, &cwd, extra));
     p.h.core.pull("bell", T0).await;
     tokio::time::sleep(std::time::Duration::from_millis(wait_ms)).await;
+    settled(&p.h).await;
     results(&p.h)
 }
 

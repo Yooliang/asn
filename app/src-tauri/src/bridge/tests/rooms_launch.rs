@@ -782,6 +782,9 @@ fn lreq(n: u32, name: &str, cwd: &Path, extra: Value) -> Value {
 fn results(h: &H) -> Vec<Value> {
     h.fr.st.lock().unwrap().launch_results.clone()
 }
+async fn settled(h: &H) {
+    wait_until(|| results(h).last().is_some_and(|r| r["status"] != "unconfirmed" || r["detail"].as_str().unwrap_or("").starts_with("已停止等待"))).await;
+}
 async fn wait_until(f: impl Fn() -> bool) {
     let t = std::time::Instant::now();
     while !f() && t.elapsed() < std::time::Duration::from_secs(10) {
@@ -1101,7 +1104,7 @@ async fn 遠端開視窗_太久沒出現先回_unconfirmed_之後出現再補_ok
     let cwd = g.proj.path().to_path_buf();
     g.h.fr.st.lock().unwrap().launches.push(lreq(1, "T-新1", &cwd, json!({})));
     g.h.core.pull("bell", T0).await;
-    tokio::time::sleep(std::time::Duration::from_millis(600)).await;
+    settled(&g.h).await;
     assert_eq!(results(&g.h).iter().map(|x| x["status"].as_str().unwrap()).collect::<Vec<_>>(), vec!["unconfirmed", "unconfirmed"]);
     assert!(g.h.core.log.has("gave-up") || std::fs::read_to_string(g.h.work.path().join("launch.log")).unwrap().contains("gave-up"));
 }
