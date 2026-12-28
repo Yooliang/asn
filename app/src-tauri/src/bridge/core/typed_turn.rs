@@ -99,7 +99,6 @@ impl Core {
         }
         if self.take_letter(id).await {
             self.follow_slip(id);
-            self.resume_flight(id);
         }
         true
     }
@@ -215,7 +214,7 @@ mod tests {
         assert_eq!(end(Some(doc("idle", "t1", T))), TurnEnd::Cut, "還沒開始就沒了");
         assert_eq!(end(Some(doc("idle", "", T))), TurnEnd::Cut, "重開過，那一輪被切斷");
         assert_eq!(end(None), TurnEnd::Cut);
-        assert_eq!(end(Some(ModTurn { ended: true, ..doc("idle", "t2", T) })), TurnEnd::Over);
+        assert_eq!(end(Some(ModTurn { ended: true, ..doc("idle", "", T) })), TurnEnd::Over);
     }
 
     #[test]

@@ -218,7 +218,8 @@ impl Core {
             self.awaiting_told.remove(&told);
             return;
         }
-        if !lost && !cut && self.now.saturating_sub(self.started_at) < TELL_SETTLE_MS {
+        if !lost && self.now.saturating_sub(self.started_at) < TELL_SETTLE_MS {
+            // 剛開好：還不知道它是不是自己結束了。信先留著，下一輪拉信再決定說「先留著」還是退回
             self.awaiting_told.remove(&told);
             return;
         }

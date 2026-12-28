@@ -154,7 +154,7 @@ impl Core {
     }
 
     pub(super) async fn tell_owner_unanswered(&mut self) {
-        let late = |p: &Pending| p.letter && !p.chased && !p.no_reply && !p.replied && p.room.is_none() && matches!(p.state, State::Waiting | State::Notified) && self.now.saturating_sub(p.t) >= NO_REPLY_MS;
+        let late = |p: &Pending| p.letter && !p.chased && !p.replied && matches!(p.state, State::Waiting | State::Notified) && self.now.saturating_sub(p.t) >= NO_REPLY_MS;
         let quiet: Vec<(String, Option<PartnerId>)> = self.pending.iter().filter(|p| late(p) && !self.replied_directly(&p.id) && !self.sent_to_sender(p)).map(|p| (p.id.clone(), p.target_id.clone())).collect();
         let mut by_partner: Vec<(Option<PartnerId>, Vec<String>)> = Vec::new();
         for (id, to) in quiet {

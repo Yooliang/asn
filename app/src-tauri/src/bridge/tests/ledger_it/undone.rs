@@ -41,6 +41,23 @@ async fn _5162_領走了就不提醒() {
 }
 
 #[tokio::test]
+async fn _5162_夥伴自己用指令領走的_不提醒() {
+    let mut h = paired().await;
+    h.core.cfg.one_per_turn = true;
+    for seq in 1..=2 {
+        h.fr.say(seq, letter(seq as u32, json!({})));
+    }
+    h.core.pull("poll", T0 + 1).await;
+    let ledger = crate::ledger_files::Ledger::at(&h.work.path().join("ledger-home"));
+    let took = crate::ledger_hand::ledger_take(&ledger, &json!({ "room": ROOM }), HER, 2, "her", (T0 + 25 * MIN) as i64);
+    assert_eq!(took["ok"], true);
+    h.core.pull("poll", T0 + 26 * MIN).await;
+    let before = h.said().len();
+    h.core.nudge_for_test(T0 + 31 * MIN).await;
+    assert_eq!(h.said().len(), before);
+}
+
+#[tokio::test]
 async fn _5162_四次都沒做完_通知擁有者一次_後台不通就下一輪再寄() {
     let mut h = paired().await;
     h.fr.say(1, letter(1, json!({})));
@@ -85,13 +102,11 @@ async fn _5162_要回的信兩小時沒回_通知擁有者一次_回過的不算
     for n in 1..=3 {
         worker_ok(&mut h.core, &uid(n), T0 + 2).await;
     }
-    let replied = h.work.path().join("replied");
-    std::fs::create_dir_all(&replied).unwrap();
-    std::fs::write(replied.join(uid(2)), "").unwrap();
     for at in [16, 60, 119] {
         h.core.tick(T0 + at * MIN).await;
     }
     assert!(told(&h).is_empty());
+    h.answered_directly(2);
     h.core.tick(T0 + 140 * MIN).await;
     h.core.tick(T0 + 160 * MIN).await;
     let said = told(&h);
@@ -101,6 +116,18 @@ async fn _5162_要回的信兩小時沒回_通知擁有者一次_回過的不算
     h.core.pull("startup", T0 + 170 * MIN).await;
     h.core.tick(T0 + 190 * MIN).await;
     assert_eq!(told(&h).len(), 1, "重開也記得講過了");
+}
+
+#[tokio::test]
+async fn _5162_不在兩人對話裡的信_兩小時沒回照舊不通知() {
+    let mut h = paired().await;
+    h.fr.put(mail(9, json!({ "expects_reply": true })));
+    h.core.pull("poll", T0 + 1).await;
+    worker_ok(&mut h.core, &uid(9), T0 + 2).await;
+    for i in 1..12 {
+        h.core.tick(T0 + i * 16 * MIN).await;
+    }
+    assert_eq!((h.said().len(), told(&h).len()), (1, 0));
 }
 
 #[tokio::test]
