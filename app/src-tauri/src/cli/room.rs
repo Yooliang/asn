@@ -16,12 +16,11 @@ use std::path::{Path, PathBuf};
 
 const MAX_LAST: u64 = 200;
 
-/// 用法說明的樣板：`{MAX_LAST}` 換成上面那個上限（數字只有一份）
 const USAGE: &str = "用法：
   asn room --rooms                                       列出我在的群組與新訊息數
   asn room --room-read <群組id|群組名> [--last N | --since SEQ] [--json]
   asn room confirm-request --room <群組> --kind <類別> --summary \"…\"   危險操作前請主人確認（見 asn room confirm-request --help）
-  asn room confirm-status <id> [--peek]                  查主持人有沒有放行
+  asn room confirm-status <id> [--peek]                  查主人有沒有放行
   asn room card-use --room <群組> --seq <訊息序號> --kind ask|exec   AI 扣受邀者的卡（見 asn room card-use --help）
   asn room card-request --room <群組> --seq <訊息序號> --summary \"…\"   要動手前請對方送出執行卡（見 asn room card-request --help）
     --last N     最近 N 則（預設 20，最多 {MAX_LAST}）
