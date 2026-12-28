@@ -81,6 +81,7 @@ export class AsnCore {
   #lastStatusAt = null
   #unnumberedOffline = []
   #polledAt = new Map()
+  #badAvatars = new Map()
   #historyFrom = new Map()
   #onVisible = null
   unsent = null
@@ -328,12 +329,13 @@ export class AsnCore {
     }
     let changed = false
     for (const key of [...this.avatars.keys()]) if (!want.has(key)) { this.avatars.delete(key); changed = true }
+    for (const key of [...this.#badAvatars.keys()]) if (!want.has(key)) this.#badAvatars.delete(key)
     for (const [key, [at, fetchOne]] of want) {
-      if (this.avatars.get(key)?.at === at) continue
+      if (this.avatars.get(key)?.at === at || this.#badAvatars.get(key) === at) continue
       try {
         const r = await fetchOne()
-        if (isAvatarDataUrl(r?.avatar)) { this.avatars.set(key, { at, data: r.avatar }); changed = true }
-        else this.log(`avatar ${key}: 格式不合，略過`)
+        if (isAvatarDataUrl(r?.avatar)) { this.avatars.set(key, { at, data: r.avatar }); this.#badAvatars.delete(key); changed = true }
+        else if (typeof r?.avatar === 'string') { this.#badAvatars.set(key, at); this.log(`avatar ${key}: 格式不合，略過`) }
       } catch (e) { this.log(`avatar ${key} failed: ${e.message}`) }
     }
     if (changed) this.emit('avatars')
