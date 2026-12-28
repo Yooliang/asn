@@ -481,6 +481,16 @@ GitHub Actions 停擺時，可在 Windows／macOS／Linux 本機直接編出 Lin
 
 單元範本：`deploy/linux-bridge/asn-respond.service`。
 
+## 功能跟電腦版一樣（#8607）
+
+無視窗版要有完整功能，有畫面只是多了介面。電腦版會做、無視窗版不做的，每一處都登記在 `app/test/golden/headless-gaps.json`，附一句理由：
+
+- `branches`：橋和它用到的程式裡，只給電腦版編的分岔，一個檔一列，記處數。
+- `modules`：`lib.rs` 裡只編進電腦版的模組。
+- `startup`：電腦版開機會起的工作。`headless` 寫無視窗版在哪個檔起同一件事，`why` 寫為什麼不起。
+
+新增或拿掉都要跟著改這份清單，`app/test/rust/headless-gaps-8607.test.mjs` 會擋。先想能不能兩版共用，真的只有畫面才需要才登記。
+
 ## 無視窗版接上手機選項框（#2863）
 
 視窗版「夥伴停在選單時，手機對話裡出選項按鈕」的整條路，無視窗版和它共用同一份程式，只是接點在無視窗的地方：

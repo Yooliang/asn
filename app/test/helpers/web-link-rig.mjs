@@ -91,6 +91,7 @@ export function linkWorld({ env = { [LINK_SECRET_ENV]: SECRET, [LINK_WEB_ENV]: '
     if (api) { const got = await api(action, { ...Object.fromEntries(new URL(url).searchParams), ...JSON.parse(init?.body ?? '{}') }, init); if (got) return reply(got.status, got.body) }
     if (action === 'inbox') return reply(200, { messages: inbox() })
     if (action === 'room_list') return reply(200, { rooms: [] })
+    if (action === 'room_read') return reply(200, { messages: [], last_seq: 0 })
     if (action === 'list') return reply(200, { members: [] })
     if (action === 'send') return reply(200, { id: 'sent-1' })
     if (action === 'room_post') return reply(200, { seq: 1 })

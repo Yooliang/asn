@@ -3,6 +3,7 @@ import { emo } from '../lib/chat/text.mjs'
 import { UsageIcon } from '../lib/usage/usage-bar.mjs'
 import { AsnButton, AsnNote } from '../lib/core/ui-kit.mjs'
 import { AsnDialog } from '../lib/core/dialog.mjs'
+import { PROJECT_NEW_LABEL } from '../lib/roster/project-menu.mjs'
 import { focusMenu, leaveMenu, menuKeydown, openedByKey } from '../lib/core/menu-keys.mjs'
 
 export const AsnPhoneTabs = {
@@ -66,7 +67,7 @@ export const AsnPhonePlus = {
       await nextTick()
       focusMenu(menu.value)
     })
-    return { btn, menu, toggle, onKey }
+    return { btn, menu, toggle, onKey, PROJECT_NEW_LABEL }
   },
   template: `<div class="m-plus-wrap" @keydown="onKey">
     <button class="m-icon-btn" type="button" ref="btn" :aria-label="badge ? '新增，' + badge + ' 個終端等你回答' : '新增'" :title="badge ? '新增（' + badge + ' 個終端等你回答）' : null" aria-haspopup="menu" :aria-expanded="open" @click="toggle"><svg class="m-ic" viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><path d="M12 4.5v15M4.5 12h15" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg><span class="term-badge" v-if="badge" aria-hidden="true">{{ badge }}</span></button>
@@ -75,6 +76,7 @@ export const AsnPhonePlus = {
       <button type="button" role="menuitem" @click="$emit('pick', 'create')">建立群組</button>
       <button type="button" role="menuitem" @click="$emit('pick', 'join')">加入群組／貼邀請碼</button>
       <button type="button" role="menuitem" @click="$emit('pick', 'launch')">開新夥伴</button>
+      <button type="button" role="menuitem" @click="$emit('pick', 'project')">{{ PROJECT_NEW_LABEL }}</button>
     </div>
   </div>`,
 }
