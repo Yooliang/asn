@@ -16,14 +16,16 @@ static PIECE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(&format!(r"[\s\u{{FEFF}}--\u{{85}}]+|[\u{{1F1E6}}-\u{{1F1FF}}]{{2}}|{whole}(?:\u{{200D}}{whole})*")).expect("fixed pattern")
 });
 
+const UNCHANGED_HAN: std::ops::Range<u32> = 0x4e00..0xa000;
+
 fn is_blank(c: char) -> bool {
     (c.is_whitespace() && c != '\u{85}') || c == '\u{feff}'
 }
 
 fn fold(piece: &str) -> String {
     let mut chars = piece.chars();
-    if let (Some(only @ ('0'..='9' | 'a'..='z' | '\u{4e00}'..='\u{9fff}')), None) = (chars.next(), chars.next()) {
-        if only != '臺' {
+    if let (Some(only), None) = (chars.next(), chars.next()) {
+        if only.is_ascii_digit() || only.is_ascii_lowercase() || (UNCHANGED_HAN.contains(&u32::from(only)) && only != '臺') {
             return only.into();
         }
     }
