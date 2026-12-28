@@ -98,7 +98,7 @@ async fn _5162_pi_放進收件匣只算領走_進了對話才已送進_那一輪
     assert_eq!((d.spool().unwrap()["ledger"].clone(), d.steps(), d.acked()), (json!(true), vec!["claimed".to_string()], json!(0)));
     d.h.core.tick(T0 + MIN).await;
     d.pull(T0 + MIN).await;
-    assert_eq!(d.acked(), json!(0), "還沒拿走");
+    assert_eq!((d.steps().iter().any(|e| e == "injected"), d.acked()), (false, json!(0)), "還沒拿走");
     d.pi_says("in", true, me);
     d.h.core.tick(T0 + 40 * MIN).await;
     d.pull(T0 + 40 * MIN).await;

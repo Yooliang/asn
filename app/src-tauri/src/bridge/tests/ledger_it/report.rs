@@ -57,6 +57,7 @@ async fn _5162_交給外掛那一刻收發室當掉_重開看到外掛說進去�
     h.core.pull("startup", T0 + 1).await;
     h.core.tick(T0 + 5_000).await;
     assert_eq!((count(&calls), h.said().len(), notices(&h).len(), acked(&h)), (0, 0, 0, json!(0)));
+    assert_eq!(steps(&h), ["claimed", "injected"]);
     says(&h, "idle", "t2", T0 + MIN, "over");
     h.core.tick(T0 + MIN).await;
     assert_eq!((acked(&h), count(&calls)), (json!(1), 0));
