@@ -605,10 +605,10 @@ use self::facade::{GLOBAL, MUX_OFF_REASON};
 pub use self::facade::{HELD_ANSWER_REFUSED, HELD_LOCAL_REFUSED, SWITCH_ANSWER_REFUSED, SWITCH_LOCAL_REFUSED, Relabel, RemoteGuard, input_would_answer_switch_model, remote_guard_of};
 #[allow(unused_imports)]
 #[cfg(feature = "gui")]
-pub use self::facade::{TermAdoptReq, TermAdoptUnlockReq, TermAnswerReq, TermReadReq, TermRenameReq, TermSendReq, TermStarted, TermStatusReq, TermStopReq, adopt_candidates_live, adopt_live, start_remote};
+pub use self::facade::{TermAdoptReq, TermAdoptUnlockReq, TermAnswerReq, TermReadReq, TermRenameReq, TermSendReq, TermStarted, TermStatusReq, TermStopReq, adopt_candidates_live, adopt_live};
 #[allow(unused_imports)]
 #[cfg(term_host)]
-pub use self::facade::{set_global};
+pub use self::facade::{set_global, start_remote};
 #[allow(unused_imports)]
 pub(crate) use self::facade::{cli_detectable, env_notice_for, hand_directory, mux_console_query, mux_console_set, mux_env_notice, mux_off_reason, own_gui_pids, own_gui_windows, partner_by_session, partner_rows, partner_term_state_of, partner_title_names, relabel_partner, relabel_pi, note_closing, session_row_gone, stop_mux_partner, stop_own_gui};
 #[allow(unused_imports)]

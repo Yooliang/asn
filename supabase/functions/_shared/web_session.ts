@@ -3,7 +3,7 @@ import { type AuthUser, bearerToken, type DropLink, type Reply } from "./account
 import { SIGN_HEADER, signedUserId } from "./owner_sign.ts";
 import { pushNoticeIfDue } from "./notice_push.ts";
 import type { PushDeps } from "./push_ctl.ts";
-import { NODE_ID_RE, UUID_RE as UUID } from "./id_format.ts";
+import { NODE_ID_RE, SIGN_PUB_RE, UUID_RE as UUID } from "./id_format.ts";
 import { rpcCall } from "./rpc_call.ts";
 
 export const WEB_HEADER = "x-asn-web";
@@ -41,7 +41,7 @@ export const WEB_ALLOWED_ACTIONS: ReadonlySet<string> = new Set([
   "acct_switch_cancel", "group_confirm_decide", "group_ai_add", "group_allow_others", "term_view_start", "term_view_report",
   "group_invite_create", "group_card_grant", "group_card_submit", "group_card_default_set", "group_card_empty_list", "group_card_find",
   "group_note_list", "pair_open", "room_delivered", "room_ack",
-  "link_token",
+  "link_token", "web_key_publish",
 ]);
 
 export const WEB_READ_ONLY_FIELDS: Readonly<Record<string, readonly string[]>> = {
@@ -105,7 +105,7 @@ export const WEB_ACTION_LEVELS: Readonly<Record<WebActionLevel, readonly string[
     "acct_list", "acct_switch", "acct_switch_status", "acct_switch_cancel",
     "group_confirm_decide", "group_ai_add", "group_allow_others", "term_view_start", "group_card_grant", "group_card_submit",
     "group_card_default_set",
-    "link_token",
+    "link_token", "web_key_publish",
   ],
   C: ["term_view_report", "group_invite_create"],
   D: [
@@ -476,7 +476,20 @@ export async function handleWebAction(
     const r = await callRpc(deps, "asn_relay_web_logout_one", { p_user: who.user.id, p_node: node });
     return "data" in r ? logoutReply(r.data, { node }) : r;
   }
+  if (action === "web_key_publish") return await publishWebKey(deps, who, await body());
   return null;
+}
+
+async function publishWebKey(deps: Pick<WebDeps, "rpc">, who: { user: AuthUser; sessionId: string }, b: unknown): Promise<ActionReply> {
+  const pub = asRecord(b)?.sign_pub;
+  if (typeof pub !== "string" || !SIGN_PUB_RE.test(pub)) return { status: 400, body: { error: "bad_request" }, bellTopics: [] };
+  const { data, error } = await deps.rpc("asn_relay_web_key_publish", { p_user: who.user.id, p_session: who.sessionId, p_sign_pub: pub });
+  const d = asRecord(data);
+  if (!error && d?.ok === true) return { status: 200, body: { ok: true }, bellTopics: [] };
+  if (!error && d?.error === "locked") return { status: 403, body: { error: WEB_PIN_REQUIRED, ...pinNeeded({ pin: "enter" }) }, bellTopics: [] };
+  if (!error && (d?.error === "not_found" || d?.error === "forbidden")) return { status: 401, body: { error: "unauthorized" }, bellTopics: [] };
+  console.error("web_key_publish", error ?? d?.error);
+  return { status: 500, body: { error: "internal" }, bellTopics: [] };
 }
 
 export async function handleDeviceWebAction(
