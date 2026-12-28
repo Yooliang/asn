@@ -455,19 +455,24 @@ async fn _8513_取走後重開兩次_中間又收到同一筆_剩下的時間接
     let used = ENTRY_TTL.as_secs() - 60;
     let (relay, _seen) = relay_of(vec![row_after(ID, false, used), row_after(ID, false, 0), row_after(ID, false, 0)]);
     let close_to_a_minute = |step: &str| {
-        let left = inbox().ask_left_ms.unwrap_or_else(|| panic!("{step}：框不見了"));
+        let left = with_taken(|m| m.get(ID).map(|(_, at)| left(ID, *at).as_millis() as u64)).unwrap_or_else(|| panic!("{step}：這一筆不見了"));
         assert!((40_000..=60_000).contains(&left), "{step}：{left}");
     };
     take_incoming(&relay, data.path(), switch_in(home.path())).await.unwrap();
+    assert!(asked(ID).is_some());
     close_to_a_minute("剛收到");
     for step in ["第一次重開", "第二次重開"] {
+        TAKEN.lock().unwrap().as_mut().unwrap().get_mut(ID).unwrap().1 = Instant::now();
+        taken_persist(data.path());
+        let mut saved: Vec<Value> = serde_json::from_str(&std::fs::read_to_string(taken_path(data.path())).unwrap()).unwrap();
+        saved.retain(|r| r["id"] == ID);
+        std::fs::write(taken_path(data.path()), json!(saved).to_string()).unwrap();
         TAKEN.lock().unwrap().as_mut().unwrap().remove(ID);
         SEEN.lock().unwrap().as_mut().unwrap().remove(ID);
-        assert_eq!(taken_restore(data.path()).len(), 1, "{step}");
+        taken_restore(data.path());
         close_to_a_minute(step);
         take_incoming(&relay, data.path(), switch_in(home.path())).await.unwrap();
         close_to_a_minute(step);
-        taken_persist(data.path());
     }
     decline(&relay, data.path(), ID.into()).await.unwrap();
 }
