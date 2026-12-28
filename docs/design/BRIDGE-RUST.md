@@ -39,8 +39,10 @@ issue #12 第二期。目標：打開 ASN ＝ 這台設備的收發室就上線�
 | 代寄 `[RELAY 寄信]`／`[RELAY 回信]`、缺 `reply=` 的拒絕與通知 | `core.rs` `on_reply`／`send_new`／`refuse_send`／`tell_window` | 已搬 |
 | 逾時通知：timeout／window-closed／busy-idle-grace／busy-max、30 分鐘合併、`replied/`、`sent/` 記號 | `core.rs` `judge_timeout`／`notice_no_reply`／`tick`（記號檔名 sha1 與 `sent-mark.mjs` 位元組一致，測試用 Node 算出的向量鎖住） | 已搬 |
 | 遲到回覆保留期與筆數上限 | `core.rs` `tick`／`evict_notified` | 已搬 |
-| `pending.json` 跨重啟（`pending-store.mjs`） | `pending.rs`，檔案格式相同（新舊橋換手對應表接得上；群組項目本段略過） | 已搬 |
+| `pending.json` 跨重啟（`pending-store.mjs`） | `pending.rs`，檔案格式相同（新舊橋換手對應表接得上） | 已搬 |
 | 遠端開夥伴的第一句話跨重啟 | `core/first_line.rs`，`first-lines.json`（含內文，只有本人讀得到）：後台信箱沒有這句話，交出去之前先存，拉信時跟信箱一起處理，送到就刪；一天送不進去就放棄並告訴開夥伴的那台，等額度恢復的不算 | 新增 |
+| 寄不出去的回信與說明 | `core/outbox.rs`（`reply-outbox.json`）、群組在 `core/room_outbox.rs`（`room-reply-outbox.json`）：斷線或後台暫時出錯就留著，原信照常 ack。給同一位的照先後補；沒連上時最多隔兩分鐘試一次，收信接回來、或有一則寄成功，其他的馬上補。後台一直退的那則不擋後面的。後台明確拒絕（4xx）不留。整封放棄以後才到的後半段不單獨寄。失敗說明用那位夥伴的名義寄、接在原信底下，認不出是哪一位才用收發室的名義 | 新增（#1135、#8337、#8510） |
+| 轉交到一半斷線或重開 | `core/hand_again.rs`：轉交逾時時剛好斷線、而且確定還沒送進視窗的，不 ack、不寄說明，接回來再交一次，只有一次。群組點名靠退游標再交，補交清單 `rooms-redo.json` 先存、游標後退，中間掛掉也不會重複別則。重開時正在轉交的群組點名（`pending.json` 的 `forwarding`）一樣退游標再交；已經換上原文送出的當成送到，不再交 | 新增（#845、#8510） |
 | self-recv 心跳（`self-recv.mjs`） | 沿用 `heartbeat.rs`（ASN 本來就寫同格式心跳）；`handle_mail` 心跳新鮮且 pid 活著就跳過、不 ack。`asn recv --watch` 每 30 秒寫一次；結束碼：1 用法、2 認不出視窗、3 這個視窗已有另一個在收、4 後端錯誤 | 已搬 |
 | 寄給 ASN 自己視窗的信 | `handle_mail` 直接跳過、不 ack，留給 ASN 畫面收（Node 橋的行為是回「找不到」並 ack，這是刻意修正） | 新增 |
 | `bridge.log`＋上限輪替（`safe-log.mjs`） | `core.rs` `BridgeLog`（2 MB 輪替成 `bridge.log.1`） | 已搬 |
@@ -127,7 +129,7 @@ Rust 測試在各模組的 `#[cfg(test)]`，整合測試在 `bridge/tests.rs`（
 4. **寄給 ASN 自己視窗的信**：內建橋不處理（見第 2 節表格）。
 5. **群組、附件、孤兒清理**（第二段已搬）：
    - 群組上下文與附件的「下載指令」第二段暫時沿用 Node，**第四段起換成 ASN 自己的命令列**：`<asn-cli 完整路徑> attach --id …`、`<asn-cli 完整路徑> room --room-read …`（路徑用斜線、含空白才加引號；`asn-cli` 找不到時退回 `asn` 主程式自己）。環境變數 `ASN_ATTACH_CMD`／`ASN_ROOM_CMD` 仍可整串覆寫。
-   - 群組項目的逾時：轉交逾時、等回覆逾時都只記 log 並清掉，不寄通知（與 Node 橋相同）。
+   - 群組項目的逾時：轉交逾時在群組貼一則說明，等回覆逾時只記 log。
    - 孤兒清理多一道限制（見第 3 節）。
 6. **自己更新**：Node 橋的 `self-update.mjs` 是「橋自己 git pull 並重啟」。內建橋跟著 ASN 走，ASN 的更新由 ASN 自己的更新機制（`updater.rs`）負責，所以這一項不搬。
 

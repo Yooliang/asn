@@ -28,7 +28,7 @@ export const GroupSheet = {
       if (view === 'manage' && focusAdd) nextTick(() => addHead.value?.scrollIntoView({ block: 'start' }))
     })
     const humans = computed(() => s.members.filter(x => x.kind === 'human'))
-    watch(() => (s.view === 'manage' ? `${s.roomId}|${s.members.map(m => m.ref).join(',')}` : ''), (k, was) => { if (k && was && k.split('|')[0] === was.split('|')[0]) props.flow.loadCards() })
+    watch(() => (s.view === 'manage' ? `${s.roomId}|${s.members.map(m => m.ref).join(',')}` : ''), (k, was) => { if (k && was && k.split('|')[0] === was.split('|')[0]) props.flow.syncCards() })
     const grantNum = ref(null)
     watch(() => (s.grant ? `${s.grant.ref}|${s.grant.partnerId}` : ''), k => { if (k) nextTick(() => grantNum.value?.focus()) })
     const anyCards = computed(() => humans.value.some(m => s.cards[m.ref]))
@@ -250,7 +250,7 @@ export const ConfirmCards = {
   props: { cards: { type: Array, default: () => [] } },
   emits: ['decide'],
   template: `
-<div class="gc-list" v-if="cards.length" aria-label="待主持人確認的請求">
+<div class="gc-list" v-if="cards.length" aria-label="待主人確認的請求">
   <article class="gc-card" v-for="c in cards" :key="c.id" :class="'is-' + c.status">
     <div class="gc-top"><b class="gc-kind">{{ c.kindLabel }}</b><span class="gc-st">{{ c.statusText }}</span></div>
     <p class="gc-sum">{{ c.summary }}</p>
@@ -260,7 +260,7 @@ export const ConfirmCards = {
       <asn-button :disabled="c.busy" @click="$emit('decide', c.id, false)">拒絕</asn-button>
       <asn-button level="primary" :disabled="c.busy" @click="$emit('decide', c.id, true)">同意</asn-button>
     </div>
-    <div class="gc-wait" v-else-if="c.status === 'pending'">要由主持人確認，確認前這位夥伴不會執行。</div>
+    <div class="gc-wait" v-else-if="c.status === 'pending'">要由這位夥伴的主人確認，確認前不會執行。</div>
   </article>
 </div>`,
 }

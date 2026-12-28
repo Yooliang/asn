@@ -1,4 +1,5 @@
 import { AsnDialog } from '../core/dialog.mjs'
+import { sendPartnerOp } from '../core/client-id.mjs'
 import { AsnActions, AsnButton, AsnNote, AsnStatus } from '../core/ui-kit.mjs'
 import { notify } from '../notice/notify.mjs'
 import { machinesByNode } from '../mobile/mobile-launch.mjs'
@@ -47,7 +48,7 @@ export async function runPartnerOp(api, friend, op, input, { onUpdate = () => {}
   const sentAt = before?.sentAt ?? now()
   let id = before?.opId ?? ''
   onSend(id, sentAt)
-  if (!before) try { id = (await api.partnerOp(buildOpRequest(friend, op, input)))?.id ?? '' } catch (e) {
+  if (!before) try { id = (await sendPartnerOp(buildOpRequest(friend, op, input), body => api.partnerOp(body)))?.id ?? '' } catch (e) {
     console.info('[ASN] 夥伴操作送出失敗', op, rawText(e))
     const v = failView(opErrorText(e))
     if (isRetryUseless(e)) v.noRetry = true
