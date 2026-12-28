@@ -85,4 +85,5 @@ export const CATALOG = {
   "web.invite_save_failed": { "zh-Hant": "網址帶的邀請存不進分頁暫存：{why}", "en": "Couldn't keep the invite from the link in tab storage: {why}" },
   "web.pair_body": { "zh-Hant": "兩人對話的內容", "en": "This two-person chat request" },
   "web.pair_unknown_action": { "zh-Hant": "不認得的兩人對話動作", "en": "Unknown two-person chat action" },
+  "web.pin_exists": { "zh-Hant": "這個帳號已經有 PIN 了。剛才設到一半斷線的話，輸入剛才那一組就能打開", "en": "This account already has a PIN. If the connection dropped while you were setting it, enter the PIN you just chose." },
 }

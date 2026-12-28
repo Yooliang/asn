@@ -84,5 +84,6 @@
   "web.invite_read_failed": "Couldn't read the invite from the link: {why}",
   "web.invite_save_failed": "Couldn't keep the invite from the link in tab storage: {why}",
   "web.pair_body": "This two-person chat request",
-  "web.pair_unknown_action": "Unknown two-person chat action"
+  "web.pair_unknown_action": "Unknown two-person chat action",
+  "web.pin_exists": "This account already has a PIN. If the connection dropped while you were setting it, enter the PIN you just chose."
 }
