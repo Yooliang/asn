@@ -171,7 +171,7 @@ fn 輪詢本體只有一份_視窗版只是呼叫它() {
 
 #[test]
 fn 提示的記錄與發布只有一份_讀畫面的監看都經過它() {
-    let watch = include_str!("../launch/term/watch.rs").replace("\r\n", "\n");
+    let watch = include_str!("../launch/term/screen_loop.rs").replace("\r\n", "\n");
     assert!(watch.contains("super::notices::record_notice("));
     assert!(watch.contains("super::notices::publish_notices("));
     assert!(watch.contains("super::notices::clear_published("));
@@ -188,8 +188,7 @@ fn 無頭版也接上選項框傳到手機_登記能力_叫醒鈴_輪詢_監看�
     assert!(head.contains("perm_remote::run_poller("));
     assert!(head.contains("cfg.perm_wake = perm_wake_for(&o);") && head.contains("perm_wake.and_then(|wake| start_perm("));
     assert!(!head.contains("ASK_SHOW_CAP"), "看的那一端不是無視窗版");
-    let watch = include_str!("../launch/term/account_watch.rs");
-    assert!(watch.contains("super::notices::record_notice(") && watch.contains("super::notices::publish_notices(") && watch.contains("super::notices::clear_published("));
+    assert!(include_str!("../launch/term/headless.rs").contains("start_screen_watch(terms.clone(), work_dir);"));
     let run = include_str!("../bridge/mod/start_run.rs");
     assert!(run.contains("crate::bell::wake_perm(ring, p)"));
 }
