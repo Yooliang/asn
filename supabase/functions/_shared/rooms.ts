@@ -302,8 +302,8 @@ export async function postMessage(
   if (isReply(mem)) return mem;
   const said = withoutQuote(body);
   const named = parseMentions(said, mem.data.members ?? [], Infinity);
-  const target = replyTo && named.length >= MAX_MENTIONS ? await repliedMember(deps, who3, replyTo) : null;
-  const wanted = (mem.data.members ?? []).some((m: RoomMember) => m.key === target) ? [target!, ...named.filter((key) => key !== target)] : named;
+  const repliedKey = replyTo && named.length >= MAX_MENTIONS ? await repliedMember(deps, who3, replyTo) : null;
+  const wanted = (mem.data.members ?? []).some((m: RoomMember) => m.key === repliedKey) ? [repliedKey!, ...named.filter((key) => key !== repliedKey)] : named;
   const mentions = wanted.slice(0, MAX_MENTIONS).filter((key) => named.includes(key));
   const unmatched = unmatchedMentions(said, mem.data.members ?? []);
   const over = shownNames(mem.data.members ?? [], (key) => wanted.indexOf(key) >= MAX_MENTIONS);

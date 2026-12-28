@@ -84,11 +84,12 @@ test('#8682 詢問 0、執行 3：一小時內叫三次就先停，過了一小�
   assert.deepEqual(await wakeTimes(w, 1), [false], '回到舊版就紅')
 })
 
+const seat = n => [PC, n].join('~')
 async function crowd(w) {
   const names = Array.from({ length: 9 }, (_, i) => `q0${i + 1}`)
   for (const [i, n] of names.entries()) await w.db.exec(`insert into relay.partners(partner_id, tenant_id, node, current_name) select 'p_${String(i + 1).padStart(20, '2')}', tenant_id, id, '${n}' from relay.nodes where id = '${PC}';
     insert into relay.roster(node, name, engine, seen_at, partner_id) values ('${PC}', '${n}', 'claude', now(), 'p_${String(i + 1).padStart(20, '2')}');`)
-  await w.ok('group_ai_add', post(phone, { room: w.room, keys: names.map(n => `${PC}~${n}`) }))
+  await w.ok('group_ai_add', post(phone, { room: w.room, keys: names.map(seat) }))
   return names
 }
 const stored = async (w, seq) => (await w.db.query('select mentions from relay.room_messages where room_id = $1 and seq = $2', [w.room, seq])).rows[0].mentions
@@ -103,12 +104,12 @@ test('#8682 回覆某人又點滿 8 位：被回覆的先算一位，擠掉的�
     const r = await say(w, who, `${at(names.slice(0, 8))} 大家看一下`, req)
     assert.equal(r.over_limit.length, 1)
     assert.match(r.over_limit[0], /^q08/)
-    assert.deepEqual([r.mentions.length, await stored(w, r.seq)], [7, [...names.slice(0, 7), 'q09'].map(n => `${PC}~${n}`)])
+    assert.deepEqual([r.mentions.length, await stored(w, r.seq)], [7, [...names.slice(0, 7), 'q09'].map(seat)])
     assert.deepEqual((await say(w, who, `${at(names.slice(0, 8))} 大家看一下`, req)).over_limit, r.over_limit)
   }
   const last = await say(w, phone, at([...names.slice(0, 8), 'q09']), { reply_to: done.seq })
   assert.match(last.over_limit.join(), /^q08/, '被回覆的那位自己也被點名、排在第九：照樣留著')
-  assert.ok(last.mentions.includes(`${PC}~q09`) && last.mentions.length === 8)
+  assert.ok(last.mentions.includes(seat('q09')) && last.mentions.length === 8)
 })
 
 test('#8682 沒有擠掉人就不多寫：點 7 位加回覆、回覆的就在 8 位裡、回覆自己、回覆系統訊息', { skip }, async () => {
@@ -116,7 +117,7 @@ test('#8682 沒有擠掉人就不多寫：點 7 位加回覆、回覆的就在 8
   const names = await crowd(w)
   const done = await say(w, pc, '我做完了', { from_agent: 'q01' })
   const mine = await say(w, phone, '大家早')
-  const sys = Number((await w.db.query(`select relay.group_system_msg($1, $2, '有人加入') s`, [w.room, `${PC}~q09`])).rows[0].s)
+  const sys = Number((await w.db.query(`select relay.group_system_msg($1, $2, '有人加入') s`, [w.room, seat('q09')])).rows[0].s)
   for (const [list, reply_to] of [[names.slice(1, 8), done.seq], [names.slice(0, 8), done.seq], [names.slice(0, 8), mine.seq], [names.slice(0, 8), sys]]) {
     const r = await say(w, phone, at(list), { reply_to })
     assert.equal('over_limit' in r, false)
