@@ -146,9 +146,7 @@ pub(crate) fn org_of_profile(v: &serde_json::Value) -> OrgInfo {
 #[derive(Default, Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Sub {
-    /// 正常
     Active,
-    /// 失效（降成免費方案，或訂閱已取消）
     Lapsed,
     #[default]
     Unknown,
