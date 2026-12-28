@@ -223,8 +223,7 @@ mod ui_log;   // 電腦與手機共用（#2129 ①）：手機的 ui_log 指令�
 #[path = "shell/updater.rs"] #[cfg(feature = "gui")]
 #[cfg(desktop)]
 mod updater;
-#[path = "accounts/login_watch.rs"] #[cfg(feature = "gui")]
-#[cfg(desktop)]
+#[path = "accounts/login_watch.rs"] #[cfg(desktop)]
 mod login_watch;
 #[path = "quota/usage.rs"] #[cfg(desktop)]
 mod usage;
@@ -315,7 +314,7 @@ pub(crate) use self::relay_ui_cmds::{ATTACH_CACHE_CLEARED, attach_cache_of, clea
 #[allow(unused_imports)]
 #[cfg(feature = "gui")]
 #[cfg(desktop)]
-use self::remote_setup::{agent_setup_start, claude_login_failed, claude_relogin_evidence, claude_screen_says_login, remote_setup_log, report_relogin, run_remote_device_login, run_remote_relogin, run_remote_setup};
+use self::remote_setup::{agent_setup_start, claude_login_failed, claude_relogin_evidence, remote_setup_log, report_relogin, run_remote_device_login, run_remote_relogin, run_remote_setup};
 #[allow(unused_imports)]
 #[cfg(feature = "gui")]
 use self::settings_cmds::{device_name_align, quit_app, set_foreground, set_presence, settings_patch, store_load, store_save};
@@ -595,8 +594,6 @@ pub fn run() {
     launch::term::set_ui_log_dir(&work_dir);
     #[cfg(desktop)]
     launch::pretrust::set_log_dir(&work_dir);
-    #[cfg(desktop)]
-    login_watch::set_log_dir(&work_dir);
     #[cfg(desktop)]
     claude_login::set_log_dir(&work_dir);
     #[cfg(windows)]

@@ -24,6 +24,7 @@ import { usageAccountFromShare } from '../../lib/usage/usage-account.mjs'
 import { RESIZE_DIRS, createWindowHub, ctl, emit, initFrame, invoke, permAskApi, photoApi, resizeFrom, shotApi, termViewApi, usageApi, windowApi } from '../../lib/core/tauri.mjs'
 import { installUiLog } from '../../lib/core/ui-log.mjs'
 import { createDeskAsk } from '../../lib/notice/desk-ask.mjs'
+import { createAskQuiet } from '../../lib/notice/ask-quiet.mjs'
 import { roomCardBridge } from '../../lib/rooms/card-submit.mjs'
 import { installBanner, installNoticeD } from '../../lib/notice/notify-sinks.mjs'
 import { pendingHandover } from '../../lib/launch/open-wait.mjs'
@@ -137,6 +138,7 @@ const app = createApp({
       friend: () => (f.value && !f.value.room ? f.value : null), friends: () => roster.value,
       selfNode: () => selfNode.value, signedIn: () => snap.value?.signedIn === true, screen: paneScreen, pane: () => paneEl.value,
       local: { offer: deskAskApi?.partnerAskOffer ?? (async () => null), choose: deskAskApi?.partnerAskChoose ?? (async () => null) }, remote: permAskApi, ops: chatBarApi, say: barRecord, hub: eventHub,
+      quiet: createAskQuiet({ tell: e => emit('asn:cmd', { op: 'ask-quiet', ...e }) }),
     })
     const fileDrop = createPaneDrop({ target: window, shown: () => f.value, paneOf: () => paneEl.value, fail: text => pageResult(text, 'fail') })
     return {

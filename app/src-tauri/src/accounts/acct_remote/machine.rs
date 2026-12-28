@@ -1,5 +1,7 @@
 use super::*;
+use crate::login_watch;
 use std::ffi::OsString;
+use std::sync::Arc;
 
 #[derive(Clone)]
 pub struct Homes {
@@ -35,10 +37,38 @@ fn extras(homes: &Homes, work_dir: &Path) -> Extras {
     }
 }
 
-pub async fn report_machine(relay: &Relay, list: &[AccountInfo], homes: Homes, work_dir: &Path, login_failed: bool, log: &impl Fn(String)) -> Result<Value, String> {
+async fn report_machine(relay: &Relay, list: &[AccountInfo], homes: Homes, work_dir: &Path, login_failed: bool, log: &impl Fn(String)) -> Result<Value, String> {
     let work_dir = work_dir.to_path_buf();
     let x = tokio::task::spawn_blocking(move || extras(&homes, &work_dir)).await.unwrap_or_default();
     report(relay, list, x.others.codex.as_ref(), &x.claude_windows, &x.others.grok, &x.others.codex_windows, &x.gemini, login_failed, x.sub, x.quota_fail.as_ref(), log).await
+}
+
+static LOGIN_FAILED_TOLD: LoginTold = LoginTold::new();
+
+pub fn claude_screen_says_login() -> bool {
+    #[cfg(term_host)]
+    return crate::launch::term::login_still_needed(&crate::claude_dirs::logged_in_since);
+    #[cfg(not(term_host))]
+    false
+}
+
+async fn login_failed_now(relay: &Arc<Relay>, list: &[AccountInfo], log: &impl Fn(String)) -> bool {
+    let email = list.iter().find(|a| a.current).map(|a| a.email.clone()).unwrap_or_default();
+    let notifier = login_watch::RelayNotifier { relay: relay.clone() };
+    let seen = tokio::task::spawn_blocking(move || login_watch::tick_real(crate::heartbeat::now_ms() as i64, &login_watch::NoticeCtx { email }, &notifier)).await;
+    let (failed, lines) = seen.unwrap_or_else(|e| (false, vec![format!("看 Claude 登入有沒有失效時出錯：{e}")]));
+    lines.into_iter().for_each(log);
+    failed || claude_screen_says_login()
+}
+
+pub async fn login_turned(relay: &Arc<Relay>, list: &[AccountInfo], log: &impl Fn(String)) -> bool {
+    LOGIN_FAILED_TOLD.differs(login_failed_now(relay, list, log).await)
+}
+
+pub async fn report_live(relay: &Arc<Relay>, list: &[AccountInfo], work_dir: &Path, log: &impl Fn(String)) -> Result<Value, String> {
+    let login_failed = login_failed_now(relay, list, log).await;
+    let sending = report_machine(relay, list, Homes::live(), work_dir, login_failed, log);
+    LOGIN_FAILED_TOLD.send(login_failed, sending).await
 }
 
 #[cfg(test)]
