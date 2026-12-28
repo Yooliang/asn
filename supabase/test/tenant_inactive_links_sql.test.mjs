@@ -102,7 +102,7 @@ async function world() {
   const take = async (topic, id) => {
     const before = pushed.length
     await pushDownlink({ room, link }, topic, { mail: id })
-    return pushed.slice(before).flatMap(p => p.nodes)
+    return pushed.slice(before).flatMap(p => p.frame?.t === 'bell' ? p.nodes.map(n => `${n} 空門鈴`) : p.nodes)
   }
   const command = async topic => {
     const before = pushed.length
@@ -188,7 +188,7 @@ test('推信：帳號停用後不推給它的設備，停用期間的信在恢�
   assert.deepEqual(await w.take('bell-pc2', await w.mail('pc2b', 'pc2')), ['pc2'])
   await w.status(T1, 'active')
   assert.deepEqual(await w.take('bell-pc1', held), ['pc1'])
-  assert.deepEqual(await w.take('bell-pc1', held), [], '推過的不重推')
+  assert.deepEqual(await w.take('bell-pc1', held), ['pc1 空門鈴'], '推過的內文不重推，頂多敲一聲沒有內文的門鈴')
 })
 
 test('叫本機領指令、問帳號：帳號停用後不叫，恢復後照叫；沒停用的帳號照叫', { skip }, async () => {

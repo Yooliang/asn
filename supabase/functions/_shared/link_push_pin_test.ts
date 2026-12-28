@@ -12,15 +12,15 @@ async function taken(pin: string | undefined, ref?: LinkRef): Promise<Record<str
   return seen;
 }
 
-const REFS: [LinkRef | undefined, Record<string, unknown>][] = [
-  [undefined, { p_topics: ["bell-W1"] }],
-  [{ mail: "m1" }, { p_topics: ["bell-W1"], p_mail: "m1" }],
-  [{ room: "g1", seq: 9, topics: ["bell-W1", "bell-W2"] }, { p_topics: ["bell-W1", "bell-W2"], p_room: "g1", p_room_seq: 9 }],
+const REFS: [LinkRef | undefined, Record<string, unknown>, Record<string, unknown>[]][] = [
+  [undefined, { p_topics: ["bell-W1"] }, []],
+  [{ mail: "m1" }, { p_topics: ["bell-W1"], p_mail: "m1" }, [{ p_topic: "bell-W1" }]],
+  [{ room: "g1", seq: 9, topics: ["bell-W1", "bell-W2"] }, { p_topics: ["bell-W1", "bell-W2"], p_room: "g1", p_room_seq: 9 }, []],
 ];
 
 Deno.test("往下送：網頁的 PIN 打開才多帶 p_pin，沒打開時跟現在一樣", async () => {
-  for (const [ref, args] of REFS) {
-    assertEquals(await taken("1", ref), [{ ...args, p_pin: true }]);
-    for (const off of [undefined, "", "0"]) assertEquals(await taken(off, ref), [args]);
+  for (const [ref, args, bell] of REFS) {
+    assertEquals(await taken("1", ref), [{ ...args, p_pin: true }, ...bell]);
+    for (const off of [undefined, "", "0"]) assertEquals(await taken(off, ref), [args, ...bell]);
   }
 });
