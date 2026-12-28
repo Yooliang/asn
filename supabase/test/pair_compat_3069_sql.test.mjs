@@ -344,7 +344,7 @@ test('#3069 換班小字：進對話，畫面收信與往來記錄都拿得到�
   assert.deepEqual((await w.pc.recv()).map(m => [m.id, m.kind, m.from_partner_id, m.body, m.fanout_id]), [[r.id, 'sys:handover_ok', P1, 'p01 已換班，新視窗接手了。', r.id]])
   await w.pc.ack([r.id])
   assert.deepEqual(await w.pc.recv(), [])
-  assert.deepEqual(await w.web.recv(), [], '沒指定視窗的收信照舊不給小字')
+  assert.deepEqual([(await w.web.recv()).filter(m => m.id === r.id).length, await w.w1.pull()], [1, []], '網頁沒有視窗名，收信就給小字（#8685）；電腦的橋照舊不給')
   const row = (await w.pc.history()).at(-1)
   assert.deepEqual([row.id, row.kind, row.dir], [r.id, 'sys:handover_ok', 'them'])
   for (let i = 0; i < 9; i++) assert.equal((await note()).notify, 'sent')

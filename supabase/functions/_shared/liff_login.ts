@@ -91,7 +91,7 @@ export async function handleLiffLogin(
 
   const ipHash = await deps.sha256Hex("liff-ip:" + req.ip);
   const hit = async (lineHash: string | null): Promise<Reply | null> => {
-    const r = await call(deps, "asn_relay_line_login_hit", { p_ip_hash: ipHash, p_line_hash: lineHash, p_ip_max: LIFF_IP_MAX_PER_HOUR, p_line_max: LIFF_LINE_MAX_PER_5_MIN });
+    const r = await call(deps, "asn_relay_line_login_hit", { p_ip_hash: lineHash ?? ipHash, p_line_hash: lineHash, p_ip_max: LIFF_IP_MAX_PER_HOUR, p_line_max: LIFF_LINE_MAX_PER_5_MIN });
     if (isReply(r)) return r;
     return rec(r.data)?.ok === true ? null : fail(500, "internal");
   };
