@@ -2,6 +2,7 @@
   "accounts.count_other": "{count} 個帳號",
   "accounts.device_bad": "設備代號不對",
   "accounts.email_bad": "email 格式不對",
+  "accounts.incoming_expired": "「{from}」要求切換到 {email}，太久沒有按同意，已經過期，沒有切換。",
   "accounts.switch_bad": "這次切換帳號的紀錄格式不對",
   "accounts.switch_list_bad": "要查的切換帳號紀錄格式不對",
   "chat.line_too_often": "開得太頻繁了，請五分鐘後再來",

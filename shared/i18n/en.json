@@ -3,6 +3,7 @@
   "accounts.count_other": "{count} accounts",
   "accounts.device_bad": "Invalid device ID",
   "accounts.email_bad": "Invalid email format",
+  "accounts.incoming_expired": "{from} asked to switch to {email}. No one approved it in time, so it expired and nothing was switched.",
   "accounts.switch_bad": "Invalid account switch record",
   "accounts.switch_list_bad": "Invalid list of account switches to look up",
   "chat.line_too_often": "You've opened this too often. Come back in five minutes.",

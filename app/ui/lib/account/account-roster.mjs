@@ -416,7 +416,7 @@ export function accountDeviceRows(devices, vendor, email, usedOn, opts = {}) {
     const offline = deviceRowOffline(d, v)
     const current = !offline && (d.self && has ? has.current === true : (u?.current === true || has?.current === true))
     const st = offline ? { state: 'offline', reason: '' } : rowStateOf(d, v ?? { accounts: [] }, has, vendor, current, Array.isArray(opts.vendors) ? opts.vendors : ['claude', 'grok'])
-    const busy = st.state !== 'current' && st.state !== 'offline' && opts.switchingNode === d.key
+    const busy = st.state !== 'current' && st.state !== 'offline' && [opts.switchingNode ?? []].flat().includes(d.key)
     const label = d.label || u?.label || unnamedLabelOf(d.key)
     const quotaNote = offline ? '' : quotaNoteOf(u, now)
     if (auth) {
