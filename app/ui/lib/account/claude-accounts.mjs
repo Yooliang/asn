@@ -298,10 +298,12 @@ export function createAccountsUi({ invoke, api = makeAccountsApi(invoke), switch
     await refresh()
     void report()
   }
-  // 讀不到就當預設（開）：不會因為讀取失敗而悄悄變成關（真正擋不擋由 Rust 端照存檔判斷）
-  const loadTrust = async () => {
+  const loadTrust = async (still = () => true) => {
     if (!local) return
-    try { s.allowSwitch = (await api.allowGet()) !== false } catch { s.allowSwitch = true }
+    try {
+      const on = (await api.allowGet()) !== false
+      if (still()) s.allowSwitch = on
+    } catch (e) { log('[ASN] allow-switch unreadable, keeping what is shown', String(e?.message ?? e)) }
   }
   const setAllowSwitch = async on => {
     try { await api.allowSet(on); s.allowSwitch = on === true } catch (e) { say(errText(e), 'fail') }

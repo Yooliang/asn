@@ -53,6 +53,8 @@ import { isCallActive } from '../../lib/call/call-session.mjs'
 import { deviceFieldsToSave } from '../../lib/device/device-order.mjs'
 import { dimsToSave } from '../../lib/roster/dims.mjs'
 import { keepsVoiceCfg, normalizeCfg, shouldAutoSpeak } from '../../lib/voice/voice-prefs.mjs'
+import { createNotifySync, onOtherTabPrefs } from '../../lib/web/web-prefs.mjs'
+import { browserPage } from '../../shells/web-page.mjs'
 import { computed, reactive, ref, watch } from './boot.mjs'
 import {
   SOUNDS, wakeSounds, autoAddClaude, autoCheck, browserNotify, chatPins, chatPinsOwner, closeTo, devPrefs, frame, info, listPace, me, meStore, notifyPrefs, projectOrder, projects, projectsOwner,
@@ -101,6 +103,8 @@ if (isWeb) {
 startCallPoll({ anyCall: () => callBeats.anyCall(), pull: why => core.pull(why) })
 export const voiceCfg = reactive(normalizeCfg(keepsVoiceCfg(caps) ? await voiceApi.cfgGet().catch(() => null) : null))
 if (isWeb) onEachGesture(document, () => { wakeSounds(); if (voiceCfg.tts_auto) void primeAudio() })
+export const notifySync = isWeb ? createNotifySync({ store: meStore, prefs: notifyPrefs }) : null
+if (isWeb) browserPage().onStorage(onOtherTabPrefs({ notifySync, browserNotify, skin, voiceCfg, loadVoice: voiceApi.cfgGet }))
 core.on('notify', n => {
   const plan = notifyPlan(n, { caps, notifyPrefs: notifyPrefs.value, status: me.status, browserOn: browserNotify.isOn(), tabHidden: pageAway(document) })
   if (plan.sound) SOUNDS[plan.sound]?.()

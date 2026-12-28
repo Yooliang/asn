@@ -187,24 +187,23 @@ export function useTabsPrefs() {
     }
     const setAutostart = async on => {
       autostart.busy = true
-      try { await autostartApi.set(on); autostart.on = on } catch (e) { say(plainMessage(e)); autostart.on = await autostartApi.get().catch(() => autostart.on) } finally { autostart.note = (await autostartApi.note().catch(() => null)) || ''; autostart.busy = false }   // 接手後啟動項是這份的，提示要跟著消失
+      try { await autostartApi.set(on); autostart.on = on } catch (e) { say(plainMessage(e)); autostart.on = await autostartApi.get().catch(() => autostart.on) } finally { autostart.note = (await autostartApi.note().catch(() => null)) || ''; autostart.busy = false }
     }
-    // 設定頁「讓 ASN 負責這台的收發室」與「改由 ASN 負責」（停舊版收發室橋，要再按一次確認）
-    const runBridge = async fn => {
+    const runBridge = async (fn, at = 'other') => {
       bridge.busy = true
-      try { applyBridgeStatus(await fn()) } catch (e) { bridge.error = plainMessage(e); say(bridge.error) } finally { bridge.busy = false; bridge.confirm = false }
+      try { applyBridgeStatus(await fn()); bridge.failAt = '' } catch (e) { bridge.error = plainMessage(e); bridge.failAt = at; say(bridge.error) } finally { bridge.busy = false; bridge.confirm = false }
     }
-    const readBridge = async () => {
+    const readBridge = async (still = () => true) => {
       if (!caps.bridge || bridge.busy) return
-      try { const now = await bridgeApi.status(); if (!bridge.busy) applyBridgeStatus(now) } catch (e) { console.warn('[ASN] 設定頁重讀收發室狀態沒成功', e) }
+      try { const now = await bridgeApi.status(); if (!bridge.busy && still()) applyBridgeStatus(now, bridge.failAt ? bridge.error : '') } catch (e) { console.warn('[ASN] 設定頁重讀收發室狀態沒成功', e) }
     }
-    const setBridgeRemoteLaunch = on => runBridge(() => bridgeApi.setRemoteLaunch(on))
+    const setBridgeRemoteLaunch = on => runBridge(() => bridgeApi.setRemoteLaunch(on), 'bridge-launch')
     const setBridgeAutoResume = on => runBridge(() => bridgeApi.setAutoResume(on))
     const setBridgeCompact = (on, n, quotaPct) => runBridge(() => bridgeApi.setCompactHandoff(on, clampCompactN(n, bridge.compactN), clampCompactQuota(quotaPct, bridge.compactQuotaPct)))
     const setBridgeTermServer = on => runBridge(() => bridgeApi.setTermServer(on))
     const retryBridgeTermFetch = () => runBridge(() => bridgeApi.retryTermFetch())
-    const setBridgePermPhone = on => runBridge(() => bridgeApi.setPermPhone(on))
-    const setBridgeMobileView = on => runBridge(() => bridgeApi.setMobileView(on))
+    const setBridgePermPhone = on => runBridge(() => bridgeApi.setPermPhone(on), 'bridge-perm-phone')
+    const setBridgeMobileView = on => runBridge(() => bridgeApi.setMobileView(on), 'bridge-mobile-view')
     const setBridgeScreenWatch = on => runBridge(() => bridgeApi.setScreenWatch(on))
     const setBridgeStatusNudge = on => runBridge(() => bridgeApi.setStatusNudge(on))
     const setBridgeUnaddressed = name => runBridge(() => bridgeApi.setUnaddressedTo(String(name ?? '')))
