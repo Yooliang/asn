@@ -148,7 +148,7 @@ async fn _5162_視窗做到一半當掉_還沒接回來時信先留著_跟寄件
         } else {
             h.core.pull("poll", T0 + 13 * 60 * MIN).await;
             let said = notices(&h);
-            assert!(said.len() == 2 && said[1].contains("找不到名叫「T-乙」"), "{said:?}");
+            assert!(said.len() == 2 && said[1].contains("「T-乙」12 小時都沒有開") && !said[1].contains("找不到"), "{said:?}");
             assert_eq!(acked(&h), 1);
         }
     }
