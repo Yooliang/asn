@@ -2,9 +2,9 @@ use super::*;
 use crate::bridge::mail::Mail;
 use crate::bridge::partner_ops::SubmitOutcome;
 
-type Calls = Arc<Mutex<Vec<(String, String, (String, bool), String)>>>;
+pub(super) type Calls = Arc<Mutex<Vec<(String, String, (String, bool), String)>>>;
 
-fn submitter(h: &mut H, outcomes: Vec<SubmitOutcome>) -> Calls {
+pub(super) fn submitter(h: &mut H, outcomes: Vec<SubmitOutcome>) -> Calls {
     let calls: Calls = Arc::default();
     let into = calls.clone();
     let queue = Arc::new(Mutex::new(outcomes));
@@ -17,17 +17,17 @@ fn submitter(h: &mut H, outcomes: Vec<SubmitOutcome>) -> Calls {
     calls
 }
 
-const SID: &str = "sess-submit-0001";
+pub(super) const SID: &str = "sess-submit-0001";
 const NEW: &str = "asn@0.3.26";
-const A: &str = "u:3cda66252c34";
+pub(super) const A: &str = "u:3cda66252c34";
 const B: &str = "u:0a1b2c3d4e5f";
-const MIN: u64 = 60_000;
+pub(super) const MIN: u64 = 60_000;
 
-fn own(n: u32, from: &str, reply: bool) -> Value {
+pub(super) fn own(n: u32, from: &str, reply: bool) -> Value {
     mail(n, json!({"trust": "owner", "from_node": "P", "from_agent": from, "sender_display": "擁有者", "body": format!("內文-{n}"), "expects_reply": reply}))
 }
 
-fn put_status(h: &H, doc: Value) {
+pub(super) fn put_status(h: &H, doc: Value) {
     let mut status = doc;
     status["sessionId"] = json!(SID);
     if status.get("at").is_none() {
@@ -37,7 +37,7 @@ fn put_status(h: &H, doc: Value) {
     std::fs::write(h.core.cfg.status_dir.join(format!("{SID}.json")), status.to_string()).unwrap();
 }
 
-fn plugin_says(h: &H, state: &str, at: u64, control: Option<(u32, bool, &str)>) {
+pub(super) fn plugin_says(h: &H, state: &str, at: u64, control: Option<(u32, bool, &str)>) {
     let mut doc = json!({"state": state, "plugin": NEW, "at": at, "turnId": "t9"});
     if let Some((n, ok, detail)) = control {
         doc["control"] = json!({"id": uid(n), "ok": ok, "detail": detail});
@@ -45,7 +45,7 @@ fn plugin_says(h: &H, state: &str, at: u64, control: Option<(u32, bool, &str)>) 
     put_status(h, doc);
 }
 
-async fn ready_with(state: &str, plugin: &str) -> H {
+pub(super) async fn ready_with(state: &str, plugin: &str) -> H {
     let mut h = harness(&[("T-乙", "idle")]).await;
     std::fs::write(h.sessions.path().join("5000.json"), json!({"pid": 5000, "sessionId": SID, "name": "T-乙", "cwd": "D:\\x", "status": "idle", "kind": "interactive", "entrypoint": "cli", "updatedAt": 100}).to_string()).unwrap();
     put_status(&h, json!({"state": state, "plugin": plugin, "turnId": "t1"}));
@@ -63,19 +63,19 @@ async fn pull(h: &mut H, m: Value) {
     h.core.pull("test", T0).await;
 }
 
-fn notices(h: &H) -> Vec<String> {
+pub(super) fn notices(h: &H) -> Vec<String> {
     h.fr.st.lock().unwrap().bridge_notices.iter().map(|n| n.to_string()).collect()
 }
 
-fn count<T>(calls: &Arc<Mutex<Vec<T>>>) -> usize {
+pub(super) fn count<T>(calls: &Arc<Mutex<Vec<T>>>) -> usize {
     calls.lock().unwrap().len()
 }
 
-fn book(h: &H) -> String {
+pub(super) fn book(h: &H) -> String {
     std::fs::read_to_string(h.work.path().join("typed-mails.json")).unwrap_or_default()
 }
 
-fn pending() -> SubmitOutcome {
+pub(super) fn pending() -> SubmitOutcome {
     SubmitOutcome::Pending("等了 3 秒外掛還沒回報送出，先當成已交給外掛，之後再核對".into())
 }
 
