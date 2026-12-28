@@ -24,6 +24,11 @@ impl Core {
             self.room_redo.extend(redo);
             self.save_room_redo();
         }
+        for f in self.fwd_rooms.values_mut().filter(|f| f.room_id == id) {
+            if let Some(m) = moved.iter().find(|m| m.from == f.member) {
+                f.member = m.to.clone();
+            }
+        }
         for m in moved {
             for p in self.pending.iter_mut().filter(|p| p.target_id.as_ref() == Some(&m.who)) {
                 if let Some(r) = p.room.as_mut().filter(|r| r.id == id && r.member == m.from) {
@@ -40,9 +45,41 @@ impl Core {
         self.seats.who(room_id, member).filter(|who| self.window(Some(who)).is_some()).cloned()
     }
 
+    pub(super) fn room_now(&self, r: &RoomRef, who: Option<&PartnerId>) -> RoomRef {
+        let seat = who.filter(|_| !r.window.is_empty()).and_then(|who| self.seats.seat_now(&r.id, who)).filter(|(member, _)| *member != r.member);
+        seat.map_or_else(|| r.clone(), |(member, window)| RoomRef { member, window, ..r.clone() })
+    }
+
+    async fn reseat(&mut self, room_id: &str) {
+        let list = match self.relay.api("room_list&brief=1", None).await {
+            Ok(v) => v.get("rooms").and_then(Value::as_array).cloned().unwrap_or_default(),
+            Err(e) => return self.log.line(&format!("room_list failed: {e}")),
+        };
+        for room in list.iter().filter(|r| r.get("id").and_then(Value::as_str) == Some(room_id)) {
+            self.settle_seats(room);
+        }
+    }
+
+    pub(super) async fn post_room_seated(&mut self, r: &RoomRef, who: Option<&PartnerId>, body: &str, client_id: &str) -> Result<(), String> {
+        let at = self.room_now(r, who);
+        let res = self.post_room_as(&at, body, client_id).await;
+        if !res.as_ref().is_err_and(|e| e.contains("unknown_agent")) {
+            return res;
+        }
+        self.reseat(&r.id).await;
+        let moved = self.room_now(r, who);
+        if moved == at { res } else { self.post_room_as(&moved, body, client_id).await }
+    }
+
     pub(super) fn rekey_seats(&mut self, from: &PartnerId, to: &PartnerId) {
         if let Err(e) = self.seats.rekey(from, to) {
             self.log.line(&format!("rooms seats save failed: {e}"));
+        }
+        for p in self.past.iter_mut().chain(self.timers.iter_mut().map(|(_, p)| p)).filter(|p| p.target_id.as_ref() == Some(from)) {
+            p.target_id = Some(to.clone());
+        }
+        if let Err(e) = self.room_outbox.rekey(from, to) {
+            self.log.line(&format!("room reply outbox save failed: {e}"));
         }
     }
 }
