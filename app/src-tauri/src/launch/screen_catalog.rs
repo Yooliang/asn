@@ -37,7 +37,7 @@ pub(crate) struct TerminalStep {
     pub timeout: &'static str,
 }
 
-pub(crate) const SCREEN_CATALOG: [ScreenEntry; 15] = [
+pub(crate) const SCREEN_CATALOG: [ScreenEntry; 17] = [
     ScreenEntry {
         kind: K::Permission,
         code: "permission",
@@ -78,6 +78,32 @@ pub(crate) const SCREEN_CATALOG: [ScreenEntry; 15] = [
             choices: &[BYPASS_YES, TRUST_NO],
             note: "卡在「是否同意略過權限模式」，打開終端看清楚警告後自己選「{0}」（不同意選「{1}」）",
             timeout: "「{name}」卡在 Claude 第一次問是否同意略過權限模式。請到 ASN 打開這個夥伴的終端，看清楚警告後自己選「{0}」；不同意就選「{1}」。",
+        }),
+    },
+    ScreenEntry {
+        kind: K::FirstRun,
+        code: "first_run",
+        label: "等你回答：第一次用 Claude",
+        notice: Some(("夥伴在等你確認", "「{name}」那台第一次用 Claude，要你看過它的說明才會開始，請打開它的終端確認。")),
+        hint: Some("這台第一次用 Claude：看完下面的畫面，照著按就會開始。"),
+        terminal: Some(TerminalStep {
+            question: "",
+            choices: &[],
+            note: "停在 Claude 第一次開啟的說明，打開終端看完，照畫面按下去就會開始",
+            timeout: "「{name}」停在 Claude 第一次開啟的說明（選顏色、安全說明）。請到 ASN 打開這個夥伴的終端，看完照畫面按下去就會開始。",
+        }),
+    },
+    ScreenEntry {
+        kind: K::StartupAsk,
+        code: "startup_ask",
+        label: "等你回答：開始前的問題",
+        notice: Some(("夥伴在等你回答", "「{name}」開始前 Claude 有事要你決定，請打開它的終端確認。")),
+        hint: Some("它開始前有事要你決定：看清楚內容，直接在下面的畫面選。"),
+        terminal: Some(TerminalStep {
+            question: "",
+            choices: &[],
+            note: "停在 Claude 開始前要你決定的問題，打開終端看清楚後自己選",
+            timeout: "「{name}」停在 Claude 開始前要你決定的問題。請到 ASN 打開這個夥伴的終端，看清楚後自己選。",
         }),
     },
     ScreenEntry {
@@ -187,7 +213,7 @@ pub(crate) fn has_terminal_step(code: &str) -> bool {
 
 pub(crate) fn status_of(kind: K) -> Option<&'static str> {
     match kind {
-        K::Permission | K::TrustFolder | K::ExternalImports | K::Question | K::QuestionView | K::PlanApproval | K::OtherAccount | K::SwitchModel => Some("waiting"),
+        K::Permission | K::TrustFolder | K::ExternalImports | K::Question | K::QuestionView | K::PlanApproval | K::OtherAccount | K::SwitchModel | K::FirstRun | K::StartupAsk => Some("waiting"),
         K::Login | K::LoginCode => Some("login-required"),
         K::UsageLimit | K::UsageMenu => Some("quota"),
         K::BypassWarning | K::Attention | K::HeldMessage => None,
@@ -207,7 +233,7 @@ pub(crate) fn render_frontend_module() -> String {
     for e in &SCREEN_CATALOG {
         let notice = e.notice.map_or("null".to_string(), |(t, b)| format!("{{ title: {}, body: {} }}", q(t), q(b)));
         let terminal = e.terminal.as_ref().map(|t| fill(t.note, t.choices));
-        let confirm = e.terminal.as_ref().map_or("null".to_string(), |t| format!("{{ question: {}, yes: {}, no: {} }}", q(t.question), q(t.choices[0]), q(TRUST_NO)));
+        let confirm = e.terminal.as_ref().filter(|t| !t.choices.is_empty()).map_or("null".to_string(), |t| format!("{{ question: {}, yes: {}, no: {} }}", q(t.question), q(t.choices[0]), q(TRUST_NO)));
         out.push_str(&format!("  {{ code: {}, label: {}, notice: {}, hint: {}, terminal: {}, confirm: {}, status: {} }},\n", q(e.code), q(e.label), notice, opt(e.hint), opt(terminal.as_deref()), confirm, opt(status_of(e.kind))));
     }
     for (code, label) in PEEK_ONLY {
@@ -225,10 +251,10 @@ mod tests {
 
     #[test]
     fn 每個畫面種類都在清單裡_代號不重複() {
-        let all = [K::Permission, K::TrustFolder, K::ExternalImports, K::BypassWarning, K::Login, K::UsageLimit, K::UsageMenu, K::OtherAccount, K::PlanApproval, K::Question, K::QuestionView, K::Attention, K::HeldMessage, K::SwitchModel, K::LoginCode];
+        let all = [K::Permission, K::TrustFolder, K::ExternalImports, K::BypassWarning, K::Login, K::UsageLimit, K::UsageMenu, K::OtherAccount, K::PlanApproval, K::Question, K::QuestionView, K::Attention, K::HeldMessage, K::SwitchModel, K::LoginCode, K::FirstRun, K::StartupAsk];
         for k in all {
             match k {
-                K::Permission | K::TrustFolder | K::ExternalImports | K::BypassWarning | K::Login | K::UsageLimit | K::UsageMenu | K::OtherAccount | K::PlanApproval | K::Question | K::QuestionView | K::Attention | K::HeldMessage | K::SwitchModel | K::LoginCode => {}
+                K::Permission | K::TrustFolder | K::ExternalImports | K::BypassWarning | K::Login | K::UsageLimit | K::UsageMenu | K::OtherAccount | K::PlanApproval | K::Question | K::QuestionView | K::Attention | K::HeldMessage | K::SwitchModel | K::LoginCode | K::FirstRun | K::StartupAsk => {}
             }
             assert_eq!(SCREEN_CATALOG.iter().filter(|e| e.kind == k).count(), 1, "{k:?} 要剛好一列");
         }
@@ -258,7 +284,7 @@ mod tests {
     #[test]
     fn _2277_到終端怎麼選的說明只在清單裡_選項字樣用畫面辨認的那一份() {
         let with: Vec<K> = SCREEN_CATALOG.iter().filter(|e| e.terminal.is_some()).map(|e| e.kind).collect();
-        assert_eq!(with, [K::TrustFolder, K::BypassWarning]);
+        assert_eq!(with, [K::TrustFolder, K::BypassWarning, K::FirstRun, K::StartupAsk]);
         for e in SCREEN_CATALOG.iter() {
             let Some(t) = e.terminal.as_ref() else { continue };
             let timeout = terminal_timeout(e.code, &DisplayName::new("小乙")).expect("有終端步驟就有逾時說明");

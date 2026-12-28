@@ -10,7 +10,6 @@ export const EVIDENCE = {
   partner_avatar: { kind: READ, req: () => get(pc, { partner: PID }), has: b => !!b.avatar },
   tts_voices: { kind: READ, req: () => get(pc), has: b => b.voices.length > 0 },
   inbox: { kind: WRITE, req: () => get(pc), has: b => b.messages.length === 2, writes: ['relay.messages'] },
-  resume: { kind: WRITE, req: w => post(pc, { cursor: { v: 1, mail: null, rooms: { [w.room]: 0 } } }), has: b => b.mail.length === 2, writes: ['relay.messages'] },
   inbox_peek: { kind: READ, req: () => get(pc, { agent: 'p01' }), has: b => JSON.stringify(b).includes('早安') },
   resume: { kind: WRITE, req: () => post(pc, { as_agent: 'p01', cursor: { v: 1, mail: null, rooms: {} } }), has: b => b.mail.length === 2 && b.rooms.length === 1 && b.rooms[0].messages.length > 0, writes: ['relay.messages'], second: (b, a) => assert.deepEqual({ ...b, rooms: b.rooms.map(withoutReceipts) }, { ...a, rooms: a.rooms.map(withoutReceipts) }) },
   ack: { kind: WRITE, req: () => post(pc, { ids: [id(1)] }), has: b => b.acked === 1, writes: ['relay.messages'], second: b => assert.deepEqual(b, { acked: 0 }) },
@@ -32,8 +31,8 @@ export const EVIDENCE = {
   usage_list: { kind: READ, req: () => post(pc), has: b => JSON.stringify(b).includes('tasks_ok') },
   acct_roster: { kind: READ, req: () => post(phone), has: b => JSON.stringify(b).includes('a@x.y'), second: (b, a) => assert.deepEqual(withoutNow(b), withoutNow(a)) },
   acct_switch_status: { kind: WRITE, req: () => post(phone, { ids: [id(4)] }), has: b => b.switches[0].status === 'failed', writes: ['relay.account_switches'] },
-  term_req_list: { kind: WRITE, req: () => post(phone), has: b => b.requests.length === 1, writes: ['relay.term_requests'] },
-  perm_req_list: { kind: WRITE, req: () => post(phone), has: b => b.requests.length === 1, writes: ['relay.perm_requests'] },
+  term_req_list: { kind: WRITE, req: () => post(phone), has: b => b.requests.length === 1, writes: ['relay.term_requests'], second: (b, a) => assert.deepEqual(withoutClock(b), withoutClock(a)) },
+  perm_req_list: { kind: WRITE, req: () => post(phone), has: b => b.requests.length === 1, writes: ['relay.perm_requests'], second: (b, a) => assert.deepEqual(withoutClock(b), withoutClock(a)) },
   fp_show_status: { kind: WRITE, req: () => post(phone, { id: id(11) }), has: b => b.status === 'expired', writes: ['relay.fp_show_requests'] },
   secret_pending: { kind: WRITE, req: () => post(phone), has: b => b.requests.length === 1, writes: ['relay.secret_requests'], second: (b, a) => assert.deepEqual(withoutClock(b), withoutClock(a)) },
   device_replace_candidates: { kind: READ, req: () => post(phone), has: b => !b.error },
@@ -53,4 +52,4 @@ export const EVIDENCE = {
 const withoutNow = ({ now, ...b }) => b
 const withoutSeen = b => b.members.map(({ last_seen_at, ...m }) => m)
 const withoutReceipts = ({ wakes, reads, messages, ...b }) => ({ ...b, messages: messages.map(({ wake_info, read_count, ...m }) => m) })
-const withoutClock = b => ({ requests: b.requests.map(({ seconds_left, ...r }) => r) })
+const withoutClock = ({ requests, ...b }) => ({ ...b, requests: requests.map(({ seconds_left, ...r }) => r) })

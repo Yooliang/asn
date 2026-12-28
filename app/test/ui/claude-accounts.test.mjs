@@ -186,7 +186,7 @@ test('接線守門：設定頁有這一塊、Rust 指令有註冊、前端不碰
     assert.ok(ex.includes(`'${c}'`), c)
   }
   assert.ok(rs.includes('codex_accounts::codex_account_current') && ex.includes("'codex_account_current'"))
-  for (const c of ['acct_remote_report', 'acct_remote_list', 'acct_remote_request', 'acct_remote_status', 'acct_remote_pending', 'acct_remote_apply', 'acct_remote_decline', 'acct_remote_allow_get', 'acct_remote_allow_set', 'claude_account_undo']) {
+  for (const c of ['acct_remote_report', 'acct_remote_list', 'acct_remote_request', 'acct_remote_status', 'acct_remote_pending', 'acct_remote_apply', 'acct_remote_decline', 'acct_remote_allow_get', 'claude_account_undo']) {
     assert.ok(rs.includes(c), `lib.rs 沒註冊 ${c}`)
     assert.ok(ex.includes(`'${c}'`), `前端沒用到 ${c}`)
   }
@@ -279,8 +279,8 @@ test('重讀額度接線：每 5 分鐘重讀、打開設定頁時重讀；帳�
   const js = jsSource('ui/pages/list/list.js')
   assert.match(js, /setInterval\(\(\) => \{ void accounts\.refreshQuota\(\);[^\n]*\}, ROSTER_POLL_MS\)/)
   assert.equal(ROSTER_POLL_MS, 5 * 60_000)
-  assert.doesNotMatch(js, /accounts\.report\(\)/)   // #374 起同一支也順便讀帳號列表
-  assert.match(js, /const settingShown = k => \{[^]*?if \(k\) void accounts\.refreshQuota\(\)[^]*?watch\(\(\) => ui\.panel\.setting, settingShown, \{ immediate: true \}\)/)
+  assert.doesNotMatch(js, /accounts\.report\(\)/)
+  assert.match(js, /const settingShown = k => \{[^]*?if \(k\) void accounts\.refreshQuota\(\)[^]*?watch\(\[\(\) => ui\.panel\.setting, \(\) => ui\.settingVisits\], [^\n]*settingShown\(k\) \}, \{ immediate: true \}\)/)
   assert.match(js, /watch\(\(\) => narrowSet\.panel\?\.catKey, k => \{ if \(k\) settingShown\(k\) \}\)/)
 })
 

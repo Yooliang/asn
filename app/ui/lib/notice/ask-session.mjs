@@ -8,7 +8,7 @@ import {
   ARM_MS as PQ_ARM_MS, POLL_MS as PQ_POLL_MS, RESULT_EVERY_MS as PQ_RESULT_MS,
   RESULT_TRIES as PQ_RESULT_TRIES, TEXT as PERMREQ_TEXT,
   WATCH_MS as PQ_WATCH_MS, decideArgs as pqDecideArgs, errorText as pqError, normalizeList as pqList,
-  resultOf as pqResult, stillPending as pqStill, watchOutcome as pqWatchOutcome,
+  resultOf as pqResult, stillPending as pqStill, watchOutcome as pqWatchOutcome, expiredUnhandled as pqExpired,
   AUTOCLOSE_MS as PQ_AUTOCLOSE_MS, optionsView as pqOptionsView, riskView as pqRiskView,
   truncNote as pqTruncNote
 } from './perm-ask.mjs'
@@ -56,21 +56,17 @@ export function createAskSession({ api, chat: pqChat, friends, deviceName: pqDev
     const cur = pq.cur
     if (!cur || pq.busy || pq.waiting || pq.result || !screen.visible()) return
     let raw
-    try { raw = await api.permReqList() } catch { return /* 出口已留警告記錄，下一輪再查 */ }
+    try { raw = await api.permReqList() } catch { return }
     pqNote(pqList(raw, pqDeviceName))
-    const out = pqWatchOutcome(pqStill(raw, cur.id))
+    const out = pqWatchOutcome(pqStill(raw, cur.id), pqExpired(raw, cur))
     if (out && pq.cur === cur && !pq.busy && !pq.waiting && !pq.result) { pqWatchStop(); pq.result = out; pqAutoArm() }
   }
-  // 電腦那邊已經處理掉、本人沒按過：顯示一行字，約 2 秒後自己收框（只有輪詢這條會走到；按了選項之後的 cancelled 不自動收）。
-  // 計時器到了要確認還是同一筆；切到背景會清掉，回前景再重排
   function pqAutoArm() {
     clearTimeout(pqAutoTimer); pqAutoTimer = 0
     const cur = pq.cur
     if (!cur || !pq.result?.auto || !screen.visible()) return
-    pqAutoTimer = setTimeout(() => { pqAutoTimer = 0; if (pq.cur === cur && pq.result?.auto) pqBoxEnd(true) }, PQ_AUTOCLOSE_MS)
+    pqAutoTimer = setTimeout(() => { pqAutoTimer = 0; if (pq.cur === cur && pq.result?.auto) pqBoxEnd(pq.result.ok) }, PQ_AUTOCLOSE_MS)
   }
-  // 對話裡的框收掉、再看有沒有下一筆（畫面換了就換新框）。quiet＝送成功或電腦自己處理掉了：名單上的畫面字還沒更新，先安靜一下。
-  // 沒送成的不安靜：畫面多半還停在那裡，要馬上有「開啟終端選擇」可按
   function pqBoxEnd(quiet) {
     if (quiet) {
       clearTimeout(pqQuietTimer)
@@ -123,23 +119,18 @@ export function createAskSession({ api, chat: pqChat, friends, deviceName: pqDev
   const permOpts = computed(() => pqOptionsView(pq.cur))
   const permRisk = computed(() => pqRiskView(pq.cur))
   const permTrunc = computed(() => pqTruncNote(pq.cur))
-  const permHold = createHold({ onDone: n => { void decidePermReq(n) }, vibrate: ms => { if (navigator.userActivation?.hasBeenActive !== false) vibratePhone(null, ms) }, state: reactive({ key: null }) })   // 沒真的點過畫面時瀏覽器不准震，也不要叫
+  const permHold = createHold({ onDone: n => { void decidePermReq(n) }, vibrate: ms => { if (navigator.userActivation?.hasBeenActive !== false) vibratePhone(null, ms) }, state: reactive({ key: null }) })
   watch(() => [pq.cur?.id, pq.busy, pq.waiting], () => permHold.cancel())
-  // 按住到一半 App 被切走、失去焦點：取消（不能在背景按滿送出；審查要求）
   screen.onBlur(() => permHold.cancel())
   screen.onVisibility(() => { if (!screen.visible()) permHold.cancel() })
-  const permPress = o => { if (!o.hold) void decidePermReq(o.n) }   // 點一下只算不用按住的；要按住的放開時的 click 不算
+  const permPress = o => { if (!o.hold) void decidePermReq(o.n) }
   function permHoldStart(o) { if (o.hold && !pq.busy && pq.armed) permHold.start(o.n) }
   function permHoldKey(o, e) { if (o.hold && !pq.busy && pq.armed && permHold.keyDown(o.n, e)) e.preventDefault() }
-  // 框裡那筆有結果了：在那位的對話留一行、收框。本人沒按過、電腦自己處理掉的（auto）由 pqAutoArm 收，不留記錄
   watch(() => pq.result, r => {
-    if (!r || r.auto) return
-    // 走對話窗格那一條的固定函式：不給識別鍵＝不上底部條、只在那位的對話尾端留一行
-    // 電腦端已經請後台記了（#3163，各裝置都看得到）：這裡不另寫
+    if (!r || (r.auto && r.ok)) return
     if (!r.noted) say({ text: pqRecord(pq.cur, pq.choice, r), friendId: pq.friendId, record: true })
-    pqBoxEnd(r.ok === true)
+    if (!r.auto) pqBoxEnd(r.ok === true)
   })
-  // 換到別則或離開對話：框收掉（送出中、等結果的留著，結果照樣記回那位的對話）；進到一則一對一對話就查一次，不等下一輪
   watch(() => pqChat()?.id ?? '', id => {
     if (pq.friendId && pq.friendId !== id && !pq.busy && !pq.waiting) pqClose()
     if (id) void checkPermReqs()

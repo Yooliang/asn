@@ -26,9 +26,6 @@ export const CLOUD_EXPIRES_IN_SECONDS = 600;
 export const BIND_EXPIRES_IN_SECONDS = 600;
 export const POLL_INTERVAL_SECONDS = 5;
 
-export const approvePageUrl = (): string => `${WEB_APPROVE_ORIGIN}/link/`;
-export const approveUrl = (userCode: string): string => `${approvePageUrl()}?code=${userCode}`;
-
 export interface DeviceCodeDeps {
   rpc: (fn: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: unknown }>;
   verifyJwt: (token: string) => Promise<AuthUser | null>;
@@ -111,6 +108,13 @@ export function parseStartClient(body: unknown): { kind: "cloud" | null; name: s
 const bindOf = (d: Record<string, unknown>): CloudBind | null =>
   typeof d.bind_vendor === "string" && typeof d.bind_account === "string" ? { vendor: d.bind_vendor as CloudBind["vendor"], email: d.bind_account } : null;
 
+const joinedOf = (v: unknown): Record<string, unknown> | null => {
+  const j = asObj(v);
+  if (typeof j.id !== "string" || typeof j.name !== "string") return null;
+  const bound = bindOf(j);
+  return { id: j.id, name: j.name, ...(bound ? { account: bound } : {}) };
+};
+
 export async function signedInUser(deps: Pick<DeviceCodeDeps, "verifyJwt">, authHeader: string | null): Promise<{ user: AuthUser } | { reply: DeviceCodeReply }> {
   const token = bearerToken(authHeader);
   if (!token) return { reply: { status: 401, body: { error: "unauthorized" } } };
@@ -150,7 +154,6 @@ export async function handleDeviceCodeAction(
         status: 200,
         body: {
           user_code: userCode, device_code: deviceCode, expires_in: client.kind ? CLOUD_EXPIRES_IN_SECONDS : EXPIRES_IN_SECONDS, interval: typeof d.interval === "number" ? d.interval : POLL_INTERVAL_SECONDS,
-          ...(client.kind ? { verify_url: approveUrl(userCode) } : {}),
         },
       };
     }
@@ -168,6 +171,7 @@ export async function handleDeviceCodeAction(
     if (typeof d.error === "string") return { status: ERR_STATUS[d.error] ?? 400, body: { error: d.error } };
     const claimed = typeof d.claim_vendor === "string" && typeof d.claim_account === "string"
       ? { vendor: d.claim_vendor as CloudBind["vendor"], email: d.claim_account } : null;
+    const joined = joinedOf(d.joined);
     return {
       status: 200,
       body: {
@@ -176,6 +180,7 @@ export async function handleDeviceCodeAction(
         age_s: typeof d.age_s === "number" ? d.age_s : null,
         ...(d.kind === "bind" ? { replaces_key: d.replaces_key === true } : {}),
         ...(claimed ? { claimed, account_state: d.account_state === "existing" ? "existing" : "new" } : {}),
+        ...(joined ? { joined } : {}),
       },
     };
   }
@@ -216,7 +221,6 @@ export async function handleDeviceCodeAction(
   if (action === "device_code_poll") {
     const b = asObj(req.body);
     if (typeof b.device_code !== "string" || b.device_code.length < 8 || b.device_code.length > 200) return { status: 400, body: { error: "bad_request" } };
-    // 金鑰在這裡當場產生；只有「核准後第一次輪詢」會被資料庫採用，其餘情形直接丟掉
     const { key } = deps.newSecrets();
     const { data, error } = await deps.rpc("asn_device_code_poll", {
       p_device_hash: await deviceHash(deps, b.device_code), p_key_hash: await deps.sha256Hex(key),

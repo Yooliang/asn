@@ -1,16 +1,18 @@
-import { fetchRoster, normalizeQuotaState, rosterOk } from './account-roster.mjs'
+import { switchRounds, switchStillText } from './switch-wait.mjs'
+import { fetchRoster, normalizeQuotaState, rosterOk, unreportedLogins } from './account-roster.mjs'
 import { loadRosterCache, saveRosterCache } from './roster-cache.mjs'
 import { REPORT_RETRY_MS } from '../device/device-state.mjs'
 import { nextReport, reportsDue } from '../core/report-reload.mjs'
 import { acctErrorText } from './acct-error.mjs'
 import { accountsErrorText as errText } from '../notice/plain-errors.mjs'
 import { makeAccountsApi } from '../core/tauri.mjs'
+import { latestCall } from '../core/latest-call.mjs'
+import { t } from '../i18n/t.mjs'
 import { createSwitchTracker, notAllowedText, notTakenText, switchRowKey } from './switch-result.mjs'
 
-export const CURRENT_UNREADABLE = '讀不到目前登入的帳號'   // 跟 Rust claude_login::UNREADABLE_TEXT 同一句
+export const CURRENT_UNREADABLE = '讀不到目前登入的帳號'
 export const SWITCH_NOTICE = '已切換，開著的 Claude 視窗不用重開。'
 
-// 存的登入不完整（權杖檔缺更新用的權杖）：Rust 只給 login_incomplete 這個布林，切過去整台的 Claude 都會失效，所以不能選
 export const INCOMPLETE_LABEL = '登入不完整'
 export const INCOMPLETE_REASON = '這個帳號存的登入不完整，請重新登入一次再加入'
 export const loginIncomplete = a => a?.login_incomplete === true || a?.incomplete === true
@@ -57,7 +59,7 @@ export function remoteStatusText(st, email = '', waitedMs = 0) {
 }
 export const isFinalStatus = s => s === 'ok' || s === 'failed' || s === 'denied'
 
-export function createAccountsUi({ invoke, api = makeAccountsApi(invoke), switchVendors = null, transport = null,reactive, devices = () => [], nodeLabel = n => n, sleep = ms => new Promise(r => setTimeout(r, ms)), pollMs = 3000, pollMax = 80, now = () => Date.now(), retryMs = REPORT_RETRY_MS, log = (...a) => console.info(...a), local = true, rosterOn = true, remoteRun = null }) {
+export function createAccountsUi({ invoke, api = makeAccountsApi(invoke), switchVendors = null, transport = null,reactive, devices = () => [], nodeLabel = n => n, sleep = ms => new Promise(r => setTimeout(r, ms)), pollMs = 3000, pollMax = 80, now = () => Date.now(), retryMs = REPORT_RETRY_MS, log = (...a) => console.info(...a), local = true, rosterOn = true, remoteRun = null, selfNode = () => '', setTimer = (fn, ms) => setTimeout(fn, ms), clearTimer = id => clearTimeout(id), notify = () => {} }) {
   const remoteErr = e => {
     log('[帳號切換] 錯誤原文：', errText(e))
     return acctErrorText(e)
@@ -72,6 +74,7 @@ export function createAccountsUi({ invoke, api = makeAccountsApi(invoke), switch
     savedSeq: 0,
     autoNote: '',
     mod: null,
+    modFresh: false,
     quotaState: normalizeQuotaState(null),
     rowSwitch: {},
     roster: loadRosterCache(),
@@ -79,12 +82,36 @@ export function createAccountsUi({ invoke, api = makeAccountsApi(invoke), switch
     switchVendors,
   })
   const say = (text, kind) => { s.msg = text; s.msgKind = text ? kind : '' }
+  let rosterLive = false
+  const loadRoster = latestCall({
+    fetch: async () => {
+      let live = false
+      const next = await fetchRoster(async () => { const v = await api.roster(); live = rosterOk(v); return v }, undefined, s.roster)
+      return { next, live }
+    },
+    apply: ({ next, live }) => {
+      rosterLive = live
+      if (live) { saveRosterCache(next); s.rosterLive = true }
+      s.roster = next
+    },
+    fail: e => { rosterLive = false; log('[ASN] roster load failed', errText(e)) },
+  })
   const refreshRoster = async () => {
-    if (!rosterOn) return
-    let live = false
-    const next = await fetchRoster(async () => { const v = await api.roster(); live = rosterOk(v); return v }, undefined, s.roster)
-    if (live) { saveRosterCache(next); s.rosterLive = true }
-    s.roster = next
+    if (!rosterOn) return false
+    await loadRoster()
+    return rosterLive
+  }
+  const refreshMod = async () => {
+    if (!local || s.mod?.state === 'installing') return
+    s.modFresh = false
+    try { s.mod = (await api.modReport()) ?? null } catch { console.warn('[ASN]', '讀外掛狀態沒成功') }
+  }
+  const installMod = async () => {
+    if (!local || s.mod?.state === 'installing') return
+    s.modFresh = false
+    s.mod = { state: 'installing' }
+    try { s.mod = (await api.modInstall()) ?? null } catch { s.mod = { state: 'failed' }; console.warn('[ASN]', '裝 Claude 外掛沒成功') }
+    s.modFresh = s.mod?.state === 'installed'
   }
   const refresh = async () => {
     if (!local) return
@@ -92,15 +119,30 @@ export function createAccountsUi({ invoke, api = makeAccountsApi(invoke), switch
     try { s.current = (await api.current()) ?? null; s.currentErr = '' } catch (e) { s.current = null; s.currentErr = errText(e) || CURRENT_UNREADABLE }
     try { s.grok = (await api.grokList()) ?? [] } catch { s.grok = [] }
     try { s.codex = (await api.codexCurrent()) ?? null; s.codexErr = '' } catch (e) { s.codex = null; s.codexErr = errText(e) }
-    try { s.mod = (await api.modReport()) ?? null } catch { console.warn('[ASN]', '讀外掛狀態沒成功') }
-    try { s.loginFailed = (await api.loginFailed()) === true } catch { s.loginFailed = false }
+    await refreshMod()
+    await refreshLogin()
     await refreshQuota()
+  }
+  const refreshLogin = async () => {
+    if (!local) return
+    try { s.loginFailed = (await api.loginFailed()) === true } catch { s.loginFailed = false }
   }
   const refreshQuota = async () => {
     if (!local) return
     try { s.quotaState = normalizeQuotaState(await api.quotaState()) } catch { console.warn('[ASN]', '讀額度查詢狀態沒成功') }
   }
-  const report = async () => { if (!local) return; try { await api.remoteReport() } catch { console.warn('[ASN]', '回報帳號清單沒成功') } }
+  const report = async () => { if (!local) return false; try { await api.remoteReport(); return true } catch { console.warn('[ASN]', '回報帳號清單沒成功'); return false } }
+  let told = []
+  const openPage = async () => {
+    const [live] = await Promise.all([refreshRoster(), refresh()])
+    if (!live) return
+    const missing = unreportedLogins(s.roster, selfNode(), s)
+    const fresh = missing.some(k => !told.includes(k))
+    told = missing
+    if (!fresh) return
+    if (await report()) await refreshRoster()
+    else told = []
+  }
   const run = async fn => {
     if (s.busy) return
     s.busy = true
@@ -111,32 +153,45 @@ export function createAccountsUi({ invoke, api = makeAccountsApi(invoke), switch
     void report()
   }
   const remoteNodes = () => devices().map(d => ({ key: d.key, label: d.label }))
+  const running = new Map()
+  const remoteKey = () => `${s.remote.vendor}|${s.remote.node}`
+  let loadSeq = 0
   const remoteLoad = async () => {
-    const r = s.remote
-    if (!r.node) { r.list = []; r.msg = ''; return }
+    const r = s.remote, { node, vendor } = r, seq = ++loadSeq
+    if (!node) { Object.assign(r, { list: [], msg: '', loading: false }); return }
     r.loading = true; r.msg = ''
     try {
-      const v = await api.remoteList(r.node)
-      r.list = (v?.accounts ?? []).filter(a => a.vendor === r.vendor)
-      s.reports[r.node] = nextReport(s.reports[r.node], { value: v }, now())
+      const v = await api.remoteList(node)
+      s.reports[node] = nextReport(s.reports[node], { value: v }, now())
+      if (seq !== loadSeq) return
+      r.list = (v?.accounts ?? []).filter(a => a.vendor === vendor)
       r.asnOnline = v?.asn_online === true
       r.reportedAt = v?.reported_at ?? ''
       if (!r.asnOnline) r.msg = '對方電腦的 ASN 目前沒有在線，無法切換。'
       else if (!r.list.length) r.msg = '對方電腦還沒有帳號（請對方電腦開著 ASN，一分鐘內會自動加入目前登入的帳號）。'
-    } catch (e) { r.list = []; r.msg = remoteErr(e) }
+    } catch (e) {
+      if (seq !== loadSeq) return
+      r.list = []; r.msg = remoteErr(e)
+    }
     r.loading = false
   }
-  // 設備分類：一次讀好幾台的帳號回報（讀不到就記錯誤、失敗時間與連續失敗次數；畫面只在連續失敗到門檻才說「讀不到」，見 device-state.mjs 的 deviceReportStatus）
-  const reading = new Set()   // 正在讀的節點：同一台不重複送
-  const loadReports = async nodes => {
-    await Promise.all([...new Set(nodes)].filter(n => n && !reading.has(n)).map(async node => {
-      reading.add(node)
-      try {
-        s.reports[node] = nextReport(s.reports[node], { value: await api.remoteList(node) }, now())
-      } catch (e) {
-        log('[帳號回報] 讀取失敗：', node, String(e?.message ?? e))   // 原始錯誤只進 log；畫面用白話
+  const reading = new Map()
+  const reportCalls = new Map()
+  const reportCall = node => {
+    if (!reportCalls.has(node)) reportCalls.set(node, latestCall({
+      fetch: () => api.remoteList(node),
+      apply: value => { s.reports[node] = nextReport(s.reports[node], { value }, now()) },
+      fail: e => {
+        log('[帳號回報] 讀取失敗：', node, String(e?.message ?? e))
         s.reports[node] = nextReport(s.reports[node], { error: remoteErr(e) }, now())
-      } finally { reading.delete(node) }
+      },
+    }))
+    return reportCalls.get(node)
+  }
+  const loadReports = async (nodes, { again = false } = {}) => {
+    await Promise.all([...new Set(nodes)].filter(n => n && (again || !reading.get(n))).map(async node => {
+      reading.set(node, (reading.get(node) ?? 0) + 1)
+      try { await reportCall(node)() } finally { reading.set(node, reading.get(node) - 1) }
     }))
   }
   const askReport = async node => {
@@ -154,43 +209,62 @@ export function createAccountsUi({ invoke, api = makeAccountsApi(invoke), switch
     if (due.length) await loadReports(due)
     return due.length
   }
-  const remoteSelect = async (node, vendor = 'claude') => { s.remote.node = node || ''; s.remote.vendor = vendor === 'grok' ? 'grok' : 'claude'; await remoteLoad() }
-  // 送出別台的切換並等結果（對話框與帳號卡的設備列共用）。onMsg 收每一步的白話、onNote 收設備列要寫的那句；回 { ok } 或 { ok: false, fail }（fail 給 switchFailReason）
+  const remoteSelect = async (node, vendor = 'claude') => {
+    const r = s.remote, was = remoteKey()
+    r.node = node || ''; r.vendor = vendor === 'grok' ? 'grok' : 'claude'
+    if (remoteKey() !== was) Object.assign(r, { list: [], reportedAt: '', asnOnline: false })
+    const run = running.get(remoteKey())
+    r.busy = Boolean(run)
+    await remoteLoad()
+    if (run && running.get(remoteKey()) === run) r.msg = run.msg
+  }
   const switchRemoteCore = async (node, email, vendor, onMsg = () => {}, onNote = () => {}) => {
     try {
       const sent = await api.remoteRequest(node, email, vendor)
       onMsg(remoteStatusText({ status: 'pending' }))
-      for (let i = 0; i < pollMax; i++) {
-        await sleep(pollMs)
-        const v = await api.remoteStatus([sent.id])
-        const st = (v?.switches ?? []).find(x => x.id === sent.id)
+      for await (const { st, waited, last, tell, trouble, why } of switchRounds({ id: sent.id, read: () => api.remoteStatus([sent.id]), sleep, pollMs, pollMax })) {
         if (!st) { onMsg('查不到這個指令的結果。'); return { ok: false, fail: { code: 'missing' } } }
-        const waited = (i + 1) * pollMs
-        onMsg(remoteStatusText(st, email, waited))
-        onNote(notTakenText(st, waited))
+        onMsg(tell(remoteStatusText(st, email, waited)))
+        onNote(trouble || notTakenText(st, waited))
         if (isFinalStatus(st.status)) return st.status === 'ok' ? { ok: true } : { ok: false, fail: { status: st.status, detail: st.detail } }
-        if (i === pollMax - 1) { onMsg('等太久了，對方電腦沒有回應；稍後再看對方的帳號清單。'); return { ok: false, fail: { code: 'timeout' } } }
+        if (last) { onMsg(switchStillText(st.status)); return { ok: false, fail: { code: 'timeout', status: st.status, detail: why } } }
       }
-      return { ok: false, fail: { code: 'timeout' } }
     } catch (e) { return { ok: false, fail: { error: e } } }
   }
   const remoteSwitch = async email => {
     const r = s.remote
     if (r.busy || !r.node) return
-    r.busy = true; r.msg = '送出中…'
-    const out = await switchRemoteCore(r.node, email, r.vendor, m => { r.msg = m })
-    if (out.fail?.error) r.msg = remoteErr(out.fail.error)
+    const { node, vendor } = r, key = remoteKey(), run = { msg: '' }
+    const tell = m => { run.msg = m; if (remoteKey() === key) r.msg = m }
+    running.set(key, run)
+    r.busy = true; tell('送出中…')
+    const out = await switchRemoteCore(node, email, vendor, tell)
+    if (out.fail?.error) tell(remoteErr(out.fail.error))
+    running.delete(key)
+    if (remoteKey() !== key) { await loadReports([node]); return }
     r.busy = false
-    const finalMsg = r.msg
-    await remoteLoad().catch(() => { /* remoteLoad 自己已把錯誤寫進 r.msg */ })   // 重抓對方的清單（使用中的帳號可能變了）；結果訊息不要被洗掉
-    if (!r.msg) r.msg = finalMsg
+    await remoteLoad()
+    if (remoteKey() === key && !r.msg) r.msg = run.msg
   }
-  // 本機這邊：別台送來的切換指令由 Rust 背景取（asn#2723），這裡只讀它手上的：要確認的跳框、免確認處理過的告訴使用者
-  const incomingRow = row => ({ id: row.id, email: row.email, from: row.requested_by, get fromLabel() { return nodeLabel(row.requested_by) }, vendor: row.vendor === 'grok' ? 'grok' : 'claude' })   // 剛開時名單可能還沒載到，名字顯示時才查
+  const incomingRow = row => ({ id: row.id, email: row.email, from: row.requested_by, get fromLabel() { return nodeLabel(row.requested_by) }, vendor: row.vendor === 'grok' ? 'grok' : 'claude' })
+  let expiry = null
+  const dropExpired = (box, held) => {
+    if (!Array.isArray(box?.ask)) return
+    for (const it of s.incoming.filter(x => held.includes(x.id) && !box.ask.some(row => row.id === x.id))) {
+      s.incoming = s.incoming.filter(x => x.id !== it.id)
+      const text = t('accounts.incoming_expired', { from: it.fromLabel, email: it.email })
+      say(text, 'fail')
+      notify(text, 'fail')
+    }
+    if (expiry !== null) clearTimer(expiry)
+    expiry = box.ask_left_ms > 0 ? setTimer(() => { expiry = null; void readIncoming() }, box.ask_left_ms + 500) : null
+  }
   const readIncoming = async () => {
     if (!local) return 0
+    const held = s.incoming.map(x => x.id)
     let box
-    try { box = await api.remotePending() } catch { return 0 }   // 失敗只留出口那一行記錄，這裡不重複
+    try { box = await api.remotePending() } catch { return 0 }
+    dropExpired(box, held)
     const ask = (box?.ask ?? []).filter(row => !s.incoming.some(x => x.id === row.id))
     for (const row of ask) s.incoming.push(incomingRow(row))
     const done = box?.done ?? []
@@ -231,7 +305,7 @@ export function createAccountsUi({ invoke, api = makeAccountsApi(invoke), switch
     key: switchRowKey(vendor, email, node), label,
     run: note => (self ? switchLocalCore(vendor, email) : remoteRun ? remoteRun(node, email, note, { sleep, pollMs, pollMax }) : switchRemoteCore(node, email, vendor, undefined, note)),
     reload: async () => {
-      if (self) { await refresh(); void report() } else await loadReports([node])
+      if (self) { await refresh(); void report() } else await loadReports([node], { again: true })
       await refreshRoster()
     },
     synced,
@@ -253,17 +327,19 @@ export function createAccountsUi({ invoke, api = makeAccountsApi(invoke), switch
     await refresh()
     void report()
   }
-  // 讀不到就當預設（開）：不會因為讀取失敗而悄悄變成關（真正擋不擋由 Rust 端照存檔判斷）
-  const loadTrust = async () => {
+  const loadTrust = async (still = () => true) => {
     if (!local) return
-    try { s.allowSwitch = (await api.allowGet()) !== false } catch { s.allowSwitch = true }
+    try {
+      const on = (await api.allowGet()) !== false
+      if (still()) s.allowSwitch = on
+    } catch (e) { log('[ASN] allow-switch unreadable, keeping what is shown', String(e?.message ?? e)) }
   }
   const setAllowSwitch = async on => {
     try { await api.allowSet(on); s.allowSwitch = on === true } catch (e) { say(errText(e), 'fail') }
   }
   return {
     state: s,
-    refresh, refreshQuota, refreshRoster, report, onAuto, loadReports, askReport, retryReports, remoteNodes, remoteSelect, remoteLoad, remoteSwitch, switchRow, grokSwitch, readIncoming, approve, decline, dismissDone, undo, loadTrust, setAllowSwitch,
+    refresh, refreshLogin, refreshMod, installMod, refreshQuota, refreshRoster, report, openPage, onAuto, loadReports, askReport, retryReports, remoteNodes, remoteSelect, remoteLoad, remoteSwitch, switchRow, grokSwitch, readIncoming, approve, decline, dismissDone, undo, loadTrust, setAllowSwitch,
     addCurrent: () => run(async () => { const a = await api.save(); s.savedSeq++; return `已加入 ${a.email}。` }),
     switchTo: async email => {
       if ((s.list ?? []).some(a => a.email === email && loginIncomplete(a))) { say(INCOMPLETE_REASON, 'fail'); return }

@@ -10,6 +10,8 @@ use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 
 mod agy_steps;
+mod grok_tools;
+use grok_tools::grok_helper;
 pub use agy_steps::{agy_internal_read, agy_internal_write, agy_own_step_output};
 
 pub const CATEGORIES: [&str; 5] = ["read", "write", "execute", "network", "other"];
@@ -498,30 +500,21 @@ fn sensitive_one(p: &str, user_home: &Path, real_home: &Path, base: &Path, roots
 
 const MASK: &str = "［已遮蔽］";
 
-/// 遮蔽規則：依序套用，每一步都是子字串比對。
-/// 值的寫法：整段引號、或到空白／引號／& # , ; ) 為止。
 fn redact_rules() -> &'static [(regex::Regex, &'static str)] {
     static RULES: std::sync::OnceLock<Vec<(regex::Regex, &'static str)>> = std::sync::OnceLock::new();
     RULES.get_or_init(|| {
-        let val = r#"(?:"[^"]*"|'[^']*'|[^\s"'&#,;)]+)"#;
+        let val = r#"(?:"[^"]*(?:"|$)|'[^']*(?:'|$)|[^\s"'&#,;)]+)"#;
         let list: Vec<(String, &'static str)> = vec![
-            // 網址的 帳號:密碼@
             (r"(?i)(^|[^a-z0-9+.-])([a-z][a-z0-9+.-]{0,19}://)[^/\s:@]*:[^/\s@]*@".into(), "${1}${2}［已遮蔽］@"),
-            // Authorization 標頭（含 Bearer／Basic）：整段只遮一次
             (format!(r#"(?i)(authorization["']?[ \t]*[=:][ \t]*)(?:(?:bearer|basic)[ \t]+)?{val}"#), "${1}［已遮蔽］"),
-            // 單獨出現的 Bearer 憑證
             (r#"(?i)(?-u:\b)bearer[ \t]+[^\s"'`]+"#.into(), "［已遮蔽］"),
-            // key=value／key: value（token、secret、password…，含查詢字串與 JSON 寫法）
             (format!(r#"(?i)((?:(?:api[_-]?key|token|secret|password|passwd|passphrase|credential|signature)[A-Za-z0-9_-]{{0,40}}["']?[ \t]*[=:]|key["']?[ \t]*=)[ \t]*){val}"#), "${1}［已遮蔽］"),
-            // 金鑰樣字串（前面不能緊接英數字，避免誤遮一般詞的尾巴）
             (r"(?i)(^|[^A-Za-z0-9])(?:sk-[A-Za-z0-9_-]{12,}|AIza[0-9A-Za-z_-]{20,}|gh[pousr]_[A-Za-z0-9_-]{20,}|github_pat_[A-Za-z0-9_]{20,}|xox[abprs]-[A-Za-z0-9-]{10,}|eyJ[A-Za-z0-9_-]{15,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,})".into(), "${1}［已遮蔽］"),
         ];
         list.into_iter().map(|(p, r)| (regex::Regex::new(&p).expect("遮蔽規則"), r)).collect()
     })
 }
 
-/// 遮蔽看起來像金鑰的字串（API 金鑰、Authorization／Bearer 憑證、網址帳密、key=value 形式的 token／secret／password）。
-/// 只換掉機密本身，其餘文字（含空白）原樣保留；重複套用結果不變
 pub fn redact(s: &str) -> String {
     let mut t = std::borrow::Cow::Borrowed(s);
     for (re, rep) in redact_rules() {
@@ -553,6 +546,8 @@ pub fn describe_acp_request(params: &Value) -> Req {
     let tc = params.get("toolCall").cloned().unwrap_or(Value::Null);
     let category = category_of_acp_kind(tc.get("kind").and_then(Value::as_str).unwrap_or(""));
     let mut paths: Vec<String> = tc.get("locations").and_then(Value::as_array).into_iter().flatten().filter_map(|l| l.get("path").and_then(Value::as_str)).map(String::from).collect();
+    let helper = grok_helper(&tc);
+    let category = if helper.is_some() { "execute" } else { category };
     for k in ["path", "file_path", "filePath"] {
         if let Some(p) = tc.pointer(&format!("/rawInput/{k}")).and_then(Value::as_str) {
             paths.push(p.to_string());
@@ -580,7 +575,9 @@ pub fn describe_acp_request(params: &Value) -> Req {
     };
     let title = tc.get("title").and_then(Value::as_str).unwrap_or("");
     let paths = uniq(paths);
-    let what = if !cmd.is_empty() {
+    let what = if let Some(h) = helper {
+        h
+    } else if !cmd.is_empty() {
         format!("指令：{}", clip(&cmd, 160))
     } else if let Some(p) = paths.first() {
         format!("檔案：{}", clip(p, 160))
@@ -773,5 +770,7 @@ mod tests_win;
 mod tests_url;
 #[cfg(test)]
 mod tests_abs;
+#[cfg(test)]
+mod tests_grok;
 #[cfg(test)]
 mod tests_steps;

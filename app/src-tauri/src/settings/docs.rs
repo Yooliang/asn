@@ -34,6 +34,8 @@ mod names_doc {
         pub window_name: Option<String>,
         #[serde(deserialize_with = "lenient")]
         pub old_names: Vec<OldName>,
+        #[serde(deserialize_with = "lenient", skip_serializing_if = "Option::is_none")]
+        pub default_title: Option<String>,
         #[serde(deserialize_with = "lenient", skip_serializing_if = "std::ops::Not::not")]
         pub link_enabled: bool,
         #[serde(deserialize_with = "lenient", skip_serializing_if = "std::ops::Not::not")]
@@ -371,6 +373,8 @@ mod launch_bridge {
         #[serde(deserialize_with = "lenient")]
         pub screen_watch_off: bool,
         #[serde(deserialize_with = "lenient")]
+        pub status_nudge_off: bool,
+        #[serde(deserialize_with = "lenient")]
         pub perm_phone_off: bool,
         #[serde(deserialize_with = "lenient")]
         pub mobile_view_off: bool,
@@ -401,6 +405,7 @@ mod launch_bridge {
                 term_server_off: false,
                 term_server_on: false,
                 screen_watch_off: false,
+                status_nudge_off: false,
                 perm_phone_off: false,
                 mobile_view_off: false,
                 compact_handoff_off: false,

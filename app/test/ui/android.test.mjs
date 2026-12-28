@@ -7,6 +7,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { srcModule } from '../helpers/rs-module.mjs'; import { styleCss } from '../helpers/ui-css.mjs'; import { jsSource } from '../helpers/js-module.mjs'
+import { rustProd } from '../helpers/rust-source-scan.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const read = (...p) => fs.readFileSync(path.join(root, ...p), 'utf8').replace(/\r\n/g, '\n')
@@ -14,7 +15,7 @@ const lib = srcModule('lib.rs')
 const cargo = read('src-tauri', 'Cargo.toml')
 
 const DESKTOP_MODS = ['acct_remote', 'statusline_restore', 'term_remote', 'ads', 'agent_tools', 'askpass', 'bridge', 'cli', 'claude_accounts', 'claude_json', 'compact_window','claude_mod', 'claude_quota', 'codex_accounts', 'codex_quota', 'launch', 'shot', 'stt', 'tray', 'tts', 'updater', 'usage', 'voicecfg', 'wins']
-const DESKTOP_CMDS = ['term_viewed_stop', 'device_known_list', 'device_known_forget', 'device_rename', 'device_known_login_ok', 'device_own_fingerprint', 'device_own_fingerprint_qr', 'term_view_available', 'term_view_open', 'term_view_close', 'term_view_set', 'term_view_pane', 'bridge_status', 'bridge_set_enabled', 'bridge_set_remote_launch', 'bridge_set_mobile_view','bridge_set_unaddressed_to', 'bridge_takeover', 'cli_info', 'askpass_info', 'askpass_answer', 'relay_launch', 'relay_launchers', 'partner_launch_local', 'term_send', 'term_read', 'term_list', 'term_stop', 'term_status', 'term_rename', 'term_answer', 'launch_cwd_candidates', 'launch_cwd_browse', 'subagents_query', 'tasks_query', 'model_switch_query', 'model_switch_run', 'claude_takeover_query', 'claude_takeover_run', 'launch_prefs_get', 'launch_prefs_set', 'usage_summary', 'claude_accounts_list', 'claude_account_current', 'claude_account_save', 'claude_account_switch', 'claude_account_delete', 'claude_mod_report', 'claude_mod_check', 'claude_quota_state', 'codex_account_current', 'acct_remote_report', 'acct_remote_list', 'acct_roster', 'acct_remote_request', 'acct_remote_apply', 'ai_cli_detect', 'ai_cli_status', 'ai_cli_install', 'ai_cli_login', 'set_now_playing', 'open_machine_log_dir', 'open_ui_log', 'relay_log_paths', 'open_url', 'ads_fetch', 'tray_available', 'set_close_to_tray', 'set_tray_unread', 'autostart_get', 'autostart_set', 'update_check', 'update_install', 'open_chat', 'open_panel', 'win_ctl', 'frame_native', 'set_frame', 'show_toast', 'shake', 'shot_begin', 'shot_supported', 'stt_transcribe', 'stt_install', 'tts_speak', 'tts_voices', 'voice_cfg_get', 'voice_cfg_set', 'relay_attachment_reveal', 'relay_attachment_open', 'auth_skip_login']
+const DESKTOP_CMDS = ['term_viewed_stop', 'device_known_list', 'device_known_forget', 'device_rename', 'device_known_login_ok', 'device_own_fingerprint', 'device_own_fingerprint_qr', 'term_view_available', 'term_view_open', 'term_view_close', 'term_view_set', 'term_view_pane', 'bridge_status', 'bridge_set_enabled', 'bridge_set_unaddressed_to', 'bridge_takeover', 'cli_info', 'askpass_info', 'askpass_answer', 'relay_launch', 'relay_launchers', 'partner_launch_local', 'term_send', 'term_read', 'term_list', 'term_stop', 'term_status', 'term_rename', 'term_answer', 'launch_cwd_candidates', 'launch_cwd_browse', 'subagents_query', 'tasks_query', 'model_switch_query', 'model_switch_run', 'claude_takeover_query', 'claude_takeover_run', 'launch_prefs_get', 'launch_prefs_set', 'usage_summary', 'claude_accounts_list', 'claude_account_current', 'claude_account_save', 'claude_account_switch', 'claude_account_delete', 'claude_mod_report', 'claude_mod_check', 'claude_quota_state', 'codex_account_current', 'acct_remote_report', 'acct_remote_list', 'acct_roster', 'acct_remote_request', 'acct_remote_apply', 'ai_cli_detect', 'ai_cli_status', 'ai_cli_install', 'ai_cli_login', 'set_now_playing', 'open_machine_log_dir', 'open_ui_log', 'relay_log_paths', 'open_url', 'ads_fetch', 'tray_available', 'set_close_to_tray', 'set_tray_unread', 'autostart_get', 'autostart_set', 'update_check', 'update_install', 'open_chat', 'open_panel', 'win_ctl', 'frame_native', 'set_frame', 'show_toast', 'shake', 'shot_begin', 'shot_supported', 'stt_transcribe', 'stt_install', 'tts_speak', 'tts_voices', 'voice_cfg_get', 'voice_cfg_set', 'relay_attachment_reveal', 'relay_attachment_open']
 
 test('電腦端模組：每一個都掛 cfg(desktop)，手機建置不編譯', () => {
   for (const m of DESKTOP_MODS) {
@@ -88,8 +89,7 @@ test('設定：電腦版識別與視窗不變；安卓套件名固定 tw.yoolian
 test('安卓專案：套件名、權限、關閉備份、登入回來的網址協定；沒有正式簽章金鑰', () => {
   const g = (...p) => read('src-tauri', 'gen', 'android', ...p)
   const manifest = g('app', 'src', 'main', 'AndroidManifest.xml')
-  // 麥克風只為「通話」（#99）要：必須有，而且只有這一個多出來的危險權限
-  assert.deepEqual([...manifest.matchAll(/uses-permission android:name="android\.permission\.(\w+)"/g)].map(m => m[1]).sort(), ['INTERNET', 'POST_NOTIFICATIONS', 'RECORD_AUDIO', 'VIBRATE'], '權限只有網路、通知（推播，#797）、震動、麥克風（另有安裝權限的置換字串）')
+  assert.deepEqual([...manifest.matchAll(/uses-permission android:name="android\.permission\.(\w+)"/g)].map(m => m[1]).sort(), ['ACCESS_MEDIA_LOCATION', 'INTERNET', 'POST_NOTIFICATIONS', 'RECORD_AUDIO', 'VIBRATE'], '權限只有網路、通知（推播，#797）、震動、麥克風、讀照片拍攝地點（#7020，開關打開才問；另有安裝權限的置換字串）')
   assert.match(g('.gitignore'), /keystore\.properties/)
   const kt = fs.readdirSync(path.join(root, 'src-tauri', 'gen', 'android', 'app', 'src', 'main', 'java', 'tw', 'yooliang', 'asn'))
   assert.ok(kt.includes('MainActivity.kt') && kt.includes('AsnBridge.kt'))
@@ -449,7 +449,7 @@ test('掃 QR code（電腦版）：QR 的格子只有電腦版有（cfg(desktop)
   const desk = lib.slice(lib.indexOf('generate_handler!['), lib.indexOf('#[cfg(not(desktop))]\n    let builder = builder.invoke_handler('))
   assert.ok(desk.includes('device_own_fingerprint_qr'))
   assert.ok(!lib.slice(lib.indexOf('#[cfg(not(desktop))]\n    let builder = builder.invoke_handler(')).includes('device_own_fingerprint_qr'))
-  assert.doesNotMatch(read('src-tauri', 'src', 'device/fp_scan.rs').split('\n#[cfg(test)]')[0].replace(/\/\/.*$/gm, ''), /image::|\.render\(/)
+  assert.doesNotMatch(rustProd(read('src-tauri', 'src', 'device/fp_scan.rs')).replace(/\/\/.*$/gm, ''), /image::|\.render\(/)
 })
 
 test('#1944 開新夥伴的選項卡：標題與說明行可縮、英文詞可在任意處換行（Linux 中英混排字寬較大，字放大後會撐出卡片）', () => {
