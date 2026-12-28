@@ -20,6 +20,7 @@ const box = () => win.document.querySelector('[role="dialog"]')
 const type = async name => { const input = box().querySelector('input'); input.value = name; input.dispatchEvent(new win.Event('input')); await settle() }
 
 test('#8544 「＋」選單新增專案：共用樣式的輸入框；建好後在框裡說明怎麼放對話進去', async () => {
+  assert.deepEqual([...win.document.querySelectorAll('.launch-picker .menu-head')].map(li => li.textContent), ['群組'])
   await click('新增專案…')
   assert.equal(open.value, false)
   assert.equal(box().querySelector('input').className, 'set-input')

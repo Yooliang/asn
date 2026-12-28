@@ -381,7 +381,6 @@
   <ul class="av-menu launch-picker" ref="launchPickerEl" v-if="launchPicker" :style="{ left: launchPickerPos.x + 'px', top: launchPickerPos.y + 'px' }" role="menu" @click.stop>
     <li><button type="button" role="menuitem" @click="openPartnerDlg()">新增夥伴…</button></li>
     <li><button type="button" role="menuitem" @click="closeLaunchPicker(); openProjectAdd()">{{ PROJECT_NEW_LABEL }}</button></li>
-    <!-- 「終端」段只在有終端等你回答時出現，不留空標題（#392） -->
     <template v-if="termWaitCount">
       <li class="menu-sep" role="separator"></li>
       <li class="menu-head" role="presentation">終端</li>
