@@ -94,6 +94,17 @@ class RoomMentionTest(Base):
         self.assertIn("attach.py --id", message["attachments_hint"])
 
 
+class NamesTest(Base):
+    def test_names_are_cleaned_in_the_poll_result_and_kept_as_is_in_the_inbox(self):
+        mail = {"id": "mail-names", "from_node": "w\u20289", "from_agent": " 小明\t二號\U000e0041\n",
+                "to_agent": "阿華\u00ad\U0001f469\u200d\U0001f4bb", "body": "第一行\n第二行"}
+        shown = self.poll_with(messages=[mail])[1]["new"][0]
+        self.assertEqual(["w 9", "小明 二號", "阿華\U0001f469\u200d\U0001f4bb", "第一行\n第二行"],
+                         [shown[k] for k in ("from_node", "from_agent", "to_agent", "body")])
+        with open(os.path.join(self.state, "inbox.jsonl"), encoding="utf-8") as f:
+            self.assertEqual(mail["from_agent"], json.loads(f.readlines()[-1])["from_agent"])
+
+
 class HalfLineTest(Base):
     def test_half_written_line_does_not_stop_receiving(self):
         path = os.path.join(self.state, "inbox.jsonl")

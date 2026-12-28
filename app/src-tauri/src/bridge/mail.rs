@@ -117,14 +117,15 @@ fn parse_sent_ms(t: &str) -> Option<u64> {
 }
 
 pub fn clean_label(v: &str) -> String {
-    head_name(v).chars().take(crate::names::PARTNER_NAME_MAX).collect()
+    let kept: String = head_name(v).chars().filter(|c| !crate::names::label_drops(*c)).collect();
+    kept.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(crate::names::PARTNER_NAME_MAX).collect()
 }
 
 pub fn head_name(v: &str) -> String {
     let t: String = v
         .chars()
         .map(|c| if c.is_control() || c == '\u{2028}' || c == '\u{2029}' { ' ' } else { c })
-        .filter(|c| !crate::names::label_drops(*c))
+        .filter(|c| !crate::names::head_drops(*c))
         .collect();
     t.split_whitespace().collect::<Vec<_>>().join(" ")
 }
@@ -503,6 +504,8 @@ mod tests {
         assert!(reply_line(&m).unwrap().starts_with(&format!("【要回信】回信位址=W 1/小明 二號 信件編號={ID}：")));
         let long = "字".repeat(crate::names::PARTNER_NAME_MAX + 5);
         assert_eq!(head_name(&long), long);
+        assert_eq!(head_name("【乙】[甲]=\u{AD}\u{2060}\u{E0041}👩\u{200D}💻"), "【乙】[甲]=👩\u{200D}💻");
+        assert_eq!(clean_label("【乙】 [甲]"), "乙 甲");
         assert_eq!(clean_label(&long).chars().count(), crate::names::PARTNER_NAME_MAX);
     }
 

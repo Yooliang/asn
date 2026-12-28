@@ -783,10 +783,17 @@ export const recordOf = m => ({
   ...(cleanAttachments(m.attachments).length ? { attachments: cleanAttachments(m.attachments) } : {}),
 })
 
-export const headText = v => String(v ?? '')
-  .replace(/[\x00-\x1f\x7f-\x9f\u2028\u2029\u200b-\u200f\u202a-\u202e\u2066-\u2069]+/g, ' ')
+export const headText = v => [...String(v ?? '')
+  .replace(/[\u00ad\u061c\u180e\u200b\u200e\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff\ufff9-\ufffb\u{e0000}-\u{e007f}]/gu, '')
+  .replace(/[\x00-\x1f\x7f-\x9f\u2028\u2029]/g, ' ')
   .replace(/</g, '＜').replace(/>/g, '＞').replace(/=/g, '＝')
-  .replace(/\s+/g, ' ').trim().slice(0, 80)
+  .replace(/\s+/g, ' ').trim()].slice(0, 80).join('')
+
+export function realName(id, node, shown) {
+  const mail = shown && readJsonl(cfg.inbox).find(m => m.id === id)
+  const own = mail && headText(mail.from_node) === node && headText(mail.from_agent) === shown ? mail.from_agent : shown
+  return /[\x00-\x1f\x7f]/.test(own) ? shown : own
+}
 
 export function externalBlock(m) {
   const reply = m.expects_reply === true ? '是' : m.expects_reply === false ? '否' : '未知'
@@ -1847,7 +1854,7 @@ export function createLinkLine({
 
 ```js
 import fs from 'node:fs'
-import { cfg, Fail, need, postOnce, TO_RE, UUID_RE } from './lib.mjs'
+import { cfg, Fail, need, postOnce, realName, TO_RE, UUID_RE } from './lib.mjs'
 
 const MAX_BODY = 20000
 const USAGE = '用法：node send.mjs --to <節點>[/<視窗>]|u:<帳號代號> --body "<內文>"|- (--reply | --no-reply) [--reply-to <編號>] [--from <名字>]'
@@ -1879,12 +1886,13 @@ async function main(argv) {
   if (body.length > MAX_BODY) throw new Fail(1, `內文 ${body.length} 字，超過 ${MAX_BODY} 字`)
   if (a.replyTo && !UUID_RE.test(a.replyTo)) throw new Fail(1, '--reply-to 要是信件編號（uuid）')
   const slash = a.to.indexOf('/')
-  const toNode = slash < 0 ? a.to : a.to.slice(0, slash), toAgent = slash < 0 ? '' : a.to.slice(slash + 1)
+  const toNode = slash < 0 ? a.to : a.to.slice(0, slash), shown = slash < 0 ? '' : a.to.slice(slash + 1)
   if (!TO_RE.test(toNode)) throw new Fail(1, `--to ${a.to} 的節點代號或帳號位址格式不對`)
   need()
   if (toNode === cfg.node) throw new Fail(1, '收件人是自己這個節點')
   const from = (a.from || cfg.names[0]).trim().slice(0, 100)
   if (!cfg.names.includes(from)) throw new Fail(1, `「${from}」不在自己的名字清單上（${cfg.names.join('、')}）`)
+  const toAgent = realName(a.replyTo, toNode, shown)
   let r
   try {
     r = await postOnce('send', { to_node: toNode, to_agent: toAgent || undefined, body, reply_to: a.replyTo || undefined, from_agent: from, expects_reply: !!a.reply }, x => typeof x.id === 'string')
@@ -2649,6 +2657,20 @@ def roster():
     return api("roster", "POST", {"agents": [agent], "platform": "linux"})
 
 
+HIDDEN_IN_NAMES = re.compile("[\u00ad\u061c\u180e\u200b\u200e\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff\ufff9-\ufffb\U000e0000-\U000e007f]")
+
+
+def name_text(value):
+    if not isinstance(value, str):
+        return None
+    shown = re.sub(r"[\x00-\x1f\x7f-\x9f\u2028\u2029]", " ", HIDDEN_IN_NAMES.sub("", value))
+    return " ".join(shown.split())[:200]
+
+
+def clean_names(mail):
+    return {k: name_text(v) if k in ("from_node", "from_agent") else v for k, v in mail.items()}
+
+
 def pull_mail(seen, new):
     status, out = api("inbox")
     if status != 200:
@@ -2786,7 +2808,7 @@ def poll():
         if status == 200:
             pull_rooms(seen, new)
         print(json.dumps({"status": status, **({"error": error} if error else {}), "registered": registered, "new_count": len(new),
-                          "new": [{k: m.get(k) for k in ("id", "trust", "from_node", "from_agent", "expects_reply")} for m in new]},
+                          "new": [clean_names({k: m.get(k) for k in ("id", "trust", "from_node", "from_agent", "expects_reply")}) for m in new]},
                          ensure_ascii=False))
         return 0 if status == 200 else 4
     finally:

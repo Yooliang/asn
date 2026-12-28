@@ -240,10 +240,17 @@ export const recordOf = m => ({
   ...(cleanAttachments(m.attachments).length ? { attachments: cleanAttachments(m.attachments) } : {}),
 })
 
-export const headText = v => String(v ?? '')
-  .replace(/[\x00-\x1f\x7f-\x9f\u2028\u2029\u200b-\u200f\u202a-\u202e\u2066-\u2069]+/g, ' ')
+export const headText = v => [...String(v ?? '')
+  .replace(/[\u00ad\u061c\u180e\u200b\u200e\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff\ufff9-\ufffb\u{e0000}-\u{e007f}]/gu, '')
+  .replace(/[\x00-\x1f\x7f-\x9f\u2028\u2029]/g, ' ')
   .replace(/</g, '＜').replace(/>/g, '＞').replace(/=/g, '＝')
-  .replace(/\s+/g, ' ').trim().slice(0, 80)
+  .replace(/\s+/g, ' ').trim()].slice(0, 80).join('')
+
+export function realName(id, node, shown) {
+  const mail = shown && readJsonl(cfg.inbox).find(m => m.id === id)
+  const own = mail && headText(mail.from_node) === node && headText(mail.from_agent) === shown ? mail.from_agent : shown
+  return /[\x00-\x1f\x7f]/.test(own) ? shown : own
+}
 
 export function externalBlock(m) {
   const reply = m.expects_reply === true ? '是' : m.expects_reply === false ? '否' : '未知'

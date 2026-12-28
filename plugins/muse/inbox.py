@@ -184,14 +184,6 @@ def clean_text(value):
                    for ch in value)
 
 
-def name_text(value):
-    if not isinstance(value, str):
-        return None
-    shown = "".join(" " if unicodedata.category(ch) in ("Cc", "Cf", "Zl", "Zp") else ch
-                    for ch in clean_text(value))
-    return " ".join(shown.split())[:200]
-
-
 def present(state_dir, mail, done, with_body, now=None):
     body = clean_text(mail["body"]) if isinstance(mail.get("body"), str) else ""
     def scalar(value):
@@ -203,9 +195,9 @@ def present(state_dir, mail, done, with_body, now=None):
     item = {
         "id": clean_text(mail["id"]),
         "created_at": scalar(mail.get("created_at")),
-        "from_node": name_text(mail.get("from_node")),
-        "from_agent": name_text(mail.get("from_agent")),
-        "to_agent": name_text(mail.get("to_agent")),
+        "from_node": asn.name_text(mail.get("from_node")),
+        "from_agent": asn.name_text(mail.get("from_agent")),
+        "to_agent": asn.name_text(mail.get("to_agent")),
         "trust": scalar(mail.get("trust")),
         "expects_reply": scalar(mail.get("expects_reply")),
         "reply_to": scalar(mail.get("reply_to")),

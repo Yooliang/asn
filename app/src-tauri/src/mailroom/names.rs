@@ -15,6 +15,10 @@ macro_rules! partner_name_max {
 pub(crate) use partner_name_max;
 pub const PARTNER_NAME_MAX: usize = partner_name_max!();
 
+pub fn head_drops(c: char) -> bool {
+    !"「」『』[]【】".contains(c) && label_drops(c) || matches!(c, '\u{AD}' | '\u{180E}' | '\u{FFF9}'..='\u{FFFB}' | '\u{E0000}'..='\u{E007F}')
+}
+
 pub fn label_drops(c: char) -> bool {
     "「」『』[]【】".contains(c)
         || matches!(c, '\u{061C}' | '\u{200B}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2060}'..='\u{2064}' | '\u{2066}'..='\u{2069}' | '\u{FEFF}')
