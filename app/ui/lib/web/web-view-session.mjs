@@ -66,6 +66,8 @@ export function startErrorText(code) {
       return t('view_start.not_found')
     case 'no_key':
       return t('view_start.no_key')
+    case 'unsupported':
+      return t('view_start.target_old')
     case 'forbidden':
       return t('view_start.forbidden')
     default:
