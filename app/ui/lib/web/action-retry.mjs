@@ -35,6 +35,7 @@ export const MUST_HAVE = Object.freeze({
   room_post: ["seq","count"],
   list: ["members","list"],
   room_list: ["rooms","list"],
+  room_read: ["messages","list"],
   inbox: ["messages","list"],
   inbox_peek: ["messages","list"],
 })

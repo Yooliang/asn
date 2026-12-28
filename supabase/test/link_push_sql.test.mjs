@@ -393,9 +393,9 @@ test('#6213 推過的群組系統訊息不會擋住後面新的那一則', { ski
   assert.deepEqual(w.to('web1').map(f => f.b.messages[0].body), ['甲加入了群組', '乙加入了群組'])
 })
 
-test('#6213 inbox 不回的紀錄信（sys: 開頭）也不推', { skip }, async () => {
+test('#6213 inbox 不回的紀錄信（sys: 開頭、超過一小時）也不推', { skip }, async () => {
   const w = await world()
-  await w.db.exec(`insert into relay.messages(id, from_node, to_node, body, tenant_id, kind) values ('${uuid(3)}', 'pc1', 'web1', '改名紀錄', '${T1}', 'sys:partner_renamed')`)
+  await w.db.exec(`insert into relay.messages(id, from_node, to_node, body, tenant_id, kind, created_at) values ('${uuid(3)}', 'pc1', 'web1', '改名紀錄', '${T1}', 'sys:partner_renamed', now() - interval '61 minutes')`)
   await w.ring('bell-web1')
   await w.ring('bell-web1', { kind: 'mail' }, { mail: uuid(3) })
   assert.deepEqual(w.pushed, [])

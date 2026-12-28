@@ -72,6 +72,10 @@ impl Seats {
         self.at(room, member).map(|s| &s.who)
     }
 
+    pub fn seat_now(&self, room: &str, who: &PartnerId) -> Option<(String, String)> {
+        self.list.iter().find(|s| s.room == room && s.who == *who).map(|s| (s.member.clone(), member_window(&s.member)))
+    }
+
     pub fn mail_id(&self, room: &str, seq: u64, member: &str) -> String {
         room_uuid(room, seq, self.at(room, member).map_or(member, |s| s.id_as.as_str()))
     }

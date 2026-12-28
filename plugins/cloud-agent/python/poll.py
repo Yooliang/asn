@@ -61,7 +61,7 @@ def relay_key():
     raise RuntimeError("wire relay_key() to the platform secure connector; never hardcode, print, or write the key to a file")
 
 
-MUST_HAVE = {"send":["id","string"],"room_post":["seq","count"],"list":["members","list"],"room_list":["rooms","list"],"inbox":["messages","list"],"inbox_peek":["messages","list"]}
+MUST_HAVE = {"send":["id","string"],"room_post":["seq","count"],"list":["members","list"],"room_list":["rooms","list"],"room_read":["messages","list"],"inbox":["messages","list"],"inbox_peek":["messages","list"]}
 SHAPE = {"string": lambda v: isinstance(v, str), "count": lambda v: type(v) is int and v >= 0, "list": lambda v: isinstance(v, list)}
 
 
@@ -347,8 +347,10 @@ def take_old_cursor(cursors, room, member):
 def pull_rooms(seen, new, book=None, out=None):
     if out is None:
         status, out = api("room_list")
+        if status in (403, 404):
+            return book, None
         if status != 200:
-            return None
+            return book, (status, out.get("error") or "room_list failed")
         book = pull_ledger(out, seen, new)
     cursors = read_json(ROOMS, {})
     handled = handled_here()
@@ -372,6 +374,10 @@ def pull_rooms(seen, new, book=None, out=None):
                 q += "&as_agent=" + urllib.parse.quote(agent)
             status, r = api("room_read", query=q)
             if status != 200:
+                if status == 0 and r.get("error") == "non_asn_response":
+                    if dirty:
+                        write_json(ROOMS, cursors)
+                    return book, (status, r.get("error") or "room_read failed")
                 continue
             for m in r.get("messages", []) or []:
                 rid = f"room:{room.get('id')}:{m.get('seq')}:{mine.get('member')}"
@@ -390,7 +396,7 @@ def pull_rooms(seen, new, book=None, out=None):
                 dirty = True
     if dirty:
         write_json(ROOMS, cursors)
-    return book
+    return book, None
 
 
 def check_removed():
@@ -477,7 +483,9 @@ def poll():
             if status == 200 and missed is not None:
                 status, error = missed, "room_list failed"
             elif status == 200:
-                book = pull_rooms(seen, new, book, listed)
+                book, failed = pull_rooms(seen, new, book, listed)
+                if failed:
+                    status, error = failed
             if status == 200 and book and book.failed:
                 status, error = book.failed.status, "room_read failed"
         except OSError as e:
