@@ -220,13 +220,25 @@ export function createGroupFlow({ api, copy, openRoom, refreshRooms, getFriends,
     apply: ({ id, notes }) => {
       if (!onManage(id)) return
       state.cards = withAiLabels(memberCards(notes), state.members); state.notes = memberNotes(notes); state.cardsNote = ''
+      const g = state.grant, now = g && state.cards[g.ref]?.find(c => c.partnerId === g.partnerId)
+      if (now) Object.assign(g, { ask: now.ask, exec: now.exec })
     },
     fail: e => {
       console.info('[ASN] 讀成員卡片張數失敗', String(e?.message ?? e))
       if (onManage(e?.roomId)) state.cardsNote = CARDS_LOAD_FAILED
     },
   })
-  const loadCards = () => (state.view === 'manage' && state.roomId ? fetchCards() : Promise.resolve())
+  let cardsAt = null
+  const cardsKey = () => { const room = getRoom(state.roomId); return { room, seq: room?.last_seq } }
+  const loadCards = () => {
+    if (state.view !== 'manage' || !state.roomId) return Promise.resolve()
+    cardsAt = cardsKey()
+    return fetchCards()
+  }
+  const syncCards = () => {
+    const now = cardsKey()
+    return cardsAt?.room === now.room && cardsAt?.seq === now.seq ? Promise.resolve() : loadCards()
+  }
   function openManage(roomId, { focusAdd = false } = {}) {
     reset({ view: 'manage', roomId, focusAdd })
     loadManage()
@@ -240,6 +252,7 @@ export function createGroupFlow({ api, copy, openRoom, refreshRooms, getFriends,
     loadManage()
     if (typed === before) state.newName = state.roomName
     if (state.removing && !state.members.some(m => m.ref === state.removing)) state.removing = ''
+    return syncCards()
   }
   const afterChange = async live => { await refreshRooms(); if (live()) loadManage() }
   function openGrant(member, card) {
@@ -279,7 +292,10 @@ export function createGroupFlow({ api, copy, openRoom, refreshRooms, getFriends,
   const removeAi = ref => guard(async live => {
     const m = (getRoom(state.roomId)?.members ?? []).find(x => x?.mine === true && x.key === ref)
     if (!m) return
-    await api.aiRemove(state.roomId, m.key); await afterChange(live)
+    const gone = await api.aiRemove(state.roomId, m.key).then(() => null, e => e)
+    if (gone && groupErrorText(gone) !== groupErrorText('not_found')) throw gone
+    await afterChange(live)
+    if (gone && getRoom(state.roomId)?.members?.some(x => x?.mine === true && x.key === ref)) throw gone
   })
   const setAllow = (ref, allow) => guard(async live => {
     const m = (getRoom(state.roomId)?.members ?? []).find(x => x?.mine === true && x.key === ref)
@@ -329,5 +345,5 @@ export function createGroupFlow({ api, copy, openRoom, refreshRooms, getFriends,
     if (live()) close()
   })
 
-  return { state, close, openCreate, togglePick, createProblem, submitCreate, openMade, syncMade, retryMade, openInvite, setSeed, confirmInvite, copyLink, revokeInvite, openJoin, pasteInvite, lookup, acceptInvite, openManage, syncManage, canRename, rename, addAi, removeAi, setAllow, askLeave, cancelLeave, leave, canRemove, askRemove, cancelRemove, removeMember, isInviter, canEditNote, noteOf, openNote, cancelNote, saveNote, loadCards, openGrant, cancelGrant, submitGrant, web, INVITE_NOTE }
+  return { state, close, openCreate, togglePick, createProblem, submitCreate, openMade, syncMade, retryMade, openInvite, setSeed, confirmInvite, copyLink, revokeInvite, openJoin, pasteInvite, lookup, acceptInvite, openManage, syncManage, canRename, rename, addAi, removeAi, setAllow, askLeave, cancelLeave, leave, canRemove, askRemove, cancelRemove, removeMember, isInviter, canEditNote, noteOf, openNote, cancelNote, saveNote, loadCards, syncCards, openGrant, cancelGrant, submitGrant, web, INVITE_NOTE }
 }

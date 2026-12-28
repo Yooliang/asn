@@ -41,6 +41,7 @@ export const COLLAB_TEXT = Object.freeze({
 const KIND_LABEL = { ask: '詢問卡', exec: '執行卡' }
 const KIND_TEXT = { ask: COLLAB_TEXT.ask, exec: COLLAB_TEXT.exec }
 const count = v => (Number.isInteger(v) && v >= 0 ? v : null)
+const FIND_FAILED = '[ASN] 找人補卡失敗'
 const DEFAULT_REFUSED = /\bbad_request\b|預設張數不對/
 const refusedOr = (e, text) => (/\bbad_request\b/.test(msgOf(e)) ? text : groupErrorText(e))
 
@@ -82,6 +83,10 @@ export function createCollab({ state, api = makeGroupActApi(), now = () => Date.
 
   async function load({ refresh = false, quiet = false } = {}) {
     if (quiet && (!state.loaded || state.grant || state.saving)) return
+    await Promise.all([loadList({ refresh, quiet }), quiet ? refind() : null])
+  }
+
+  async function loadList({ refresh, quiet }) {
     const since = changed
     if (!refresh && !quiet) { state.error = ''; state.loaded = false }
     if (!quiet) state.listError = ''
@@ -91,11 +96,7 @@ export function createCollab({ state, api = makeGroupActApi(), now = () => Date.
       state.error = ''
       state.listError = ''
       state.rows = (Array.isArray(r?.rows) ? r.rows : []).map((x, i) => emptyRowView(x, now(), i))
-      const d = r?.defaults ?? {}
-      const ask = count(d.ask), exec = count(d.exec)
-      const keep = dirty()
-      state.saved = ask === null || exec === null ? null : { ask, exec }
-      if (!keep) { state.ask = ask; state.exec = exec }
+      takeDefaults(r?.defaults)
     } catch (e) {
       log('[ASN] 讀不到協作清單', msgOf(e))
       if (quiet) return
@@ -106,7 +107,16 @@ export function createCollab({ state, api = makeGroupActApi(), now = () => Date.
     state.loaded = true
   }
 
-  const dirty = () => state.saved !== null && (state.ask !== state.saved.ask || state.exec !== state.saved.exec)
+  const touched = kind => state.saved !== null && state[kind] !== state.saved[kind]
+  const dirty = () => touched('ask') || touched('exec')
+
+  function takeDefaults(d) {
+    const ask = count(d?.ask), exec = count(d?.exec)
+    const keep = { ask: touched('ask'), exec: touched('exec') }
+    state.saved = ask === null || exec === null ? null : { ask, exec }
+    if (!keep.ask) state.ask = ask
+    if (!keep.exec) state.exec = exec
+  }
 
   function setDefault(kind, raw) {
     if (kind !== 'ask' && kind !== 'exec') return false
@@ -129,6 +139,11 @@ export function createCollab({ state, api = makeGroupActApi(), now = () => Date.
     changed++
     state.saving = true; state.saveMsg = ''; state.saveError = ''
     try {
+      if (touched('ask') !== touched('exec')) {
+        const latest = (await api.act('group_card_empty_list', {}))?.defaults
+        if (count(latest?.ask) === null || count(latest?.exec) === null) { state.saveError = COLLAB_TEXT.readFailed; return false }
+        takeDefaults(latest)
+      }
       const r = await api.act('group_card_default_set', { ask: state.ask, exec: state.exec })
       state.saved = { ask: count(r?.ask) ?? state.ask, exec: count(r?.exec) ?? state.exec }
       state.ask = state.saved.ask; state.exec = state.saved.exec
@@ -171,11 +186,20 @@ export function createCollab({ state, api = makeGroupActApi(), now = () => Date.
       state.found = foundRows(Array.isArray(r?.people) ? r.people : [])
     } catch (e) {
       if (seq !== findSeq) return
-      log('[ASN] 找人補卡失敗', msgOf(e))
+      log(FIND_FAILED, msgOf(e))
       state.findError = refusedOr(e, COLLAB_TEXT.findRefused)
     } finally {
       if (seq === findSeq) state.finding = false
     }
+  }
+
+  async function refind() {
+    const q = state.q.trim(), seq = findSeq
+    if (!q || state.found === null || state.finding) return
+    try {
+      const r = await api.act('group_card_find', { q })
+      if (seq === findSeq && !state.grant) state.found = foundRows(Array.isArray(r?.people) ? r.people : [])
+    } catch (e) { log(FIND_FAILED, msgOf(e)) }
   }
 
   function openGrant(row) {

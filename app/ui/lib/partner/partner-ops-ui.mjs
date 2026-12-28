@@ -5,6 +5,7 @@ import { notify } from '../notice/notify.mjs'
 import { machinesByNode } from '../mobile/mobile-launch.mjs'
 import { createPollMemory } from './poll-trouble.mjs'
 import { opShare } from './op-share.mjs'
+import { closedOnRoster } from './roster-look.mjs'
 import { PARTNER_NAME_MAX } from './partner-name.mjs'
 import { launchersErrorText } from '../launch/launcher-poll.mjs'
 import { ACP_NEWCONV_LABEL, ADOPT_ACK, PI_ADOPT_ACK, LOST_TEXT, OP_LABEL,OP_POLL_MS, OP_PROGRESS_TEXT, PI_MODEL_PICK_ERR, PI_MODEL_REMOTE_NOTE, SELF_PULL_LABEL, buildOpRequest, dialogEngine, infoRows, isRetryUseless, opErrorText, opFormError, opProgressView, piModelChoices, selfPullPid } from './partner-ops.mjs'
@@ -32,6 +33,7 @@ export async function loadOpsContext(api) {
   return out
 }
 
+const REPORTED = ['ok', 'failed', 'unconfirmed']
 const failView = text => ({ phase: 'failed', done: true, text: `沒有成功：${text}` })
 
 async function stillGoing(sent, op, readRow, now, onlyFollow) {
@@ -67,6 +69,10 @@ export async function runPartnerOp(api, friend, op, input, { onUpdate = () => {}
     if (poll.blind()) {
       if (v.done) v = { phase: 'failed', done: true, text: LOST_TEXT, noRetry: true }
       else v.text = poll.note(v.text)
+    }
+    if (op === 'close' && v.done && !REPORTED.includes(row?.status)) {
+      const result = await closedOnRoster(friend)
+      if (result) { console.info('[ASN] close: no report, roster says closed', row?.status ?? 'none'); v = opProgressView({ status: 'ok', result }, { op }) }
     }
     if (op === 'info' && row?.status === 'ok') { v.rows = infoRows(row.result, friend); v.result = row.result }
     if (v.done && v.phase !== 'done') console.info('[ASN] 夥伴操作失敗', op, v.phase, rawText(row?.detail ?? row?.status ?? '等太久沒有結果'), poll.fails ? `最後一次查詢失敗：${poll.why}` : '')

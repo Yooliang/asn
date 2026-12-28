@@ -1,4 +1,5 @@
 use super::core::BridgeLog;
+use super::result_outbox::ResultOutbox;
 use crate::launch::awaiting::Unmatched;
 use crate::launch::config::{check_launch, load_launch_config_from, Bootstrap, LaunchConfig, LaunchReq};
 use crate::launch::profiles::{LaunchMode, Profile};
@@ -385,6 +386,7 @@ pub struct Launcher {
     warned: Mutex<String>,
     inherit: Mutex<Option<fresh::InheritHook>>,
     cancel: cancel::Cancels,
+    results: Arc<ResultOutbox>,
     confirm_ms: u64,
     late_ms: u64,
     poll_ms: u64,
@@ -402,7 +404,9 @@ impl Launcher {
 
     pub fn new_with_grace(relay: Arc<Relay>, log: Arc<BridgeLog>, work_dir: PathBuf, env: Arc<dyn LaunchEnv>, names: Arc<dyn Fn() -> Option<Vec<String>> + Send + Sync>, timing: (u64, u64, u64), bg_model_grace_ms: u64) -> (Arc<Launcher>, mpsc::UnboundedReceiver<Launched>) {
         let (tx, rx) = mpsc::unbounded_channel();
+        let results = ResultOutbox::new(relay.clone(), log.clone(), Some(work_dir.join("unsent-launch-results.json")));
         let l = Launcher {
+            results,
             relay, log, work_dir, env, names, tx, seen: Mutex::new(HashSet::new()), inflight: Mutex::new(HashSet::new()), reopen: Default::default(), warned: Mutex::new(String::new()), inherit: Mutex::new(None), cancel: Default::default(),
             confirm_ms: timing.0, late_ms: timing.1, poll_ms: timing.2, bg_model_grace_ms,
         };
@@ -554,6 +558,7 @@ impl Launcher {
                 return;
             }
         };
+        self.results.resend();
         for l in v.get("launches").and_then(Value::as_array).cloned().unwrap_or_default() {
             self.begin(l).await;
         }
@@ -771,6 +776,8 @@ impl Launcher {
 mod tests;
 #[cfg(test)]
 mod here_7443;
+#[cfg(test)]
+mod report_again_8493_tests;
 pub(crate) mod cancel;
 mod fresh;
 mod open_titles; pub use open_titles::open_titles;
