@@ -10,8 +10,7 @@ export function showInvite(doc, loc, nav, win) {
   open.href = openLink(code, nav.userAgent)
   open.hidden = false
   const web = $('web')
-  web.href = webLink(code)
-  web.hidden = false
+  if (web) { web.href = webLink(code); web.hidden = false }
   const copy = $('copy')
   copy.hidden = false
   copy.addEventListener('click', () => {
