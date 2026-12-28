@@ -19,8 +19,8 @@ test('#6923 靜態：一個交易、沒填上線時間就停、先算被清掉�
   assert.equal(ONEOFF.match(/^commit;$/gm).length, 1)
   assert.equal(ONEOFF.match(/null::timestamptz/g).length, 1)
   const at = k => ONEOFF.indexOf(k)
-  const order = ['create temporary table fixed_at_6923', 'raise exception', 'create temporary table gone_6923', 'create temporary table lost_6923',
-    'update relay.room_members', 'select relay.partner_cards_move', 'insert into relay.ai_cards']
+  const order = ['create temporary table fixed_at_6923', 'raise exception', "actor = 'oneoff-6923'", 'create temporary table gone_6923', 'create temporary table lost_6923',
+    'update relay.room_members', 'select relay.partner_cards_move', 'insert into relay.ai_cards', 'insert into relay.room_card_log']
   for (const k of order) assert.ok(at(k) > 0, k)
   assert.deepEqual(order.map(at), order.map(at).toSorted((a, b) => a - b))
 })
@@ -319,5 +319,33 @@ test('#6923 實跑：受邀者帳號已不在，略過那個人並列出筆數�
     await w.db.query('delete from auth.users where id = $1', [U2])
     const skipped = rowsOf(await w.oneoff()).find(r => r.what === 'lost_6923 受邀者帳號已刪，不補')
     assert.equal(Number(skipped.n), 1)
+  })
+})
+
+test('#6923 實跑：正式跑完會在張數紀錄留一筆「改成」，之後受邀者再用卡、有人再跑一次就停下，用掉的不會被補回', { skip }, async () => {
+  const w = await world()
+  await useThenClose(w, async () => {
+    await old({ before: w => w.use('ask') })(w)
+    assert.deepEqual(await w.cardsOf(KEPT), [1, 1])
+    const marks = (await w.db.query("select card, action, remaining, ai_partner, member from relay.room_card_log where actor = 'oneoff-6923' order by card")).rows
+    assert.deepEqual(marks, [
+      { card: 'ask', action: 'set', remaining: 1, ai_partner: KEPT, member: INVITEE },
+      { card: 'exec', action: 'set', remaining: 1, ai_partner: KEPT, member: INVITEE },
+    ])
+    await w.say('再問一下')
+    assert.deepEqual(await w.cardsOf(KEPT), [0, 1])
+    await assert.rejects(w.oneoff(ONEOFF), /已經正式跑過一次/)
+    await w.db.exec('rollback')
+    assert.deepEqual(await w.cardsOf(KEPT), [0, 1])
+  })
+})
+
+test('#6923 實跑：先換成 rollback 看過名單，再正式跑一次照樣補得上', { skip }, async () => {
+  const w = await world()
+  await useThenClose(w, async () => {
+    await old({ before: w => w.use('ask') })(w, ONEOFF.replace(/\ncommit;\n$/, '\nrollback;\n'))
+    assert.equal(await w.cardsOf(KEPT), null)
+    await w.oneoff(ONEOFF)
+    assert.deepEqual(await w.cardsOf(KEPT), [1, 1])
   })
 })
