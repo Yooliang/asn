@@ -48,7 +48,7 @@ export function createCredentialStore({ storage = undefined, now = () => Date.no
     },
     touch() {
       const t = now()
-      if (t - touched < TOUCH_EVERY_MS) return
+      if (sinceMs(touched, t) < TOUCH_EVERY_MS) return
       const c = read(storage)
       if (!c) return
       const why = expiredReason(c, t)
