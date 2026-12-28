@@ -11,6 +11,7 @@
   "chat.pair_no_seq": "The send didn't return a message number",
   "chat.pair_not_opened": "Couldn't open this conversation",
   "common.cancel": "Cancel",
+  "device.code_joined_elsewhere": "“{name}” has already joined with this code, but it was not paired with this account. To pair it here, ask the cloud agent for a new code.",
   "device.this_browser": "this browser",
   "device.this_computer": "this computer",
   "device.this_phone": "this phone",

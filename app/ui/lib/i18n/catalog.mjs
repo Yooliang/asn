@@ -11,6 +11,7 @@ export const CATALOG = {
   "chat.pair_no_seq": { "zh-Hant": "兩人對話沒有回寄出的序號", "en": "The send didn't return a message number" },
   "chat.pair_not_opened": { "zh-Hant": "兩人對話開不起來", "en": "Couldn't open this conversation" },
   "common.cancel": { "zh-Hant": "取消", "en": "Cancel" },
+  "device.code_joined_elsewhere": { "zh-Hant": "「{name}」剛才已經用這組設備碼加入了，只是沒有配對到這個帳號。要配對到這裡，請雲端代理重新給你一組設備碼。", "en": "“{name}” has already joined with this code, but it was not paired with this account. To pair it here, ask the cloud agent for a new code." },
   "device.this_browser": { "zh-Hant": "這個瀏覽器", "en": "this browser" },
   "device.this_computer": { "zh-Hant": "這台電腦", "en": "this computer" },
   "device.this_phone": { "zh-Hant": "這支手機", "en": "this phone" },

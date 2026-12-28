@@ -10,6 +10,7 @@
   "chat.pair_no_seq": "兩人對話沒有回寄出的序號",
   "chat.pair_not_opened": "兩人對話開不起來",
   "common.cancel": "取消",
+  "device.code_joined_elsewhere": "「{name}」剛才已經用這組設備碼加入了，只是沒有配對到這個帳號。要配對到這裡，請雲端代理重新給你一組設備碼。",
   "device.this_browser": "這個瀏覽器",
   "device.this_computer": "這台電腦",
   "device.this_phone": "這支手機",
