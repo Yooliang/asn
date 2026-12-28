@@ -161,7 +161,7 @@ export function createReloginDrawer({ setupApi, askApi, authApi = null, verifyAp
       return raw
     }
   }
-  const takenBefore = (id, raw) => tried.has(id) && /expired|already_answered|已經結束/.test(raw)
+  const takenBefore = (id, raw) => tried.has(id) && ENDED_RE.test(raw) && !/not_found/.test(raw)
 
   function park() {
     if (!running || !s.req || !(s.step === 'signing' || !s.active)) return
