@@ -17,8 +17,10 @@ import uuid
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 
+from sent_notes import quota_note, room_note
+
 DEFAULT_RELAY_URL = "https://relay.myasn.app"
-ASN_VERSION = "0.4.24"
+ASN_VERSION = "0.4.25"
 USER_AGENT = "asn-client/1"
 LEGACY_RELAY_URL = "https://etccgmkrosbzpltudlgt.supabase.co/functions/v1/relay"
 _migration_notice_printed = False
@@ -645,21 +647,6 @@ def join_dash_body(parser, argv):
     return joined
 
 
-def quota_note(out):
-    q = out.get("recipient_quota") if isinstance(out, dict) else None
-    if not isinstance(q, dict) or q.get("state") != "exhausted":
-        return None
-    base = "這封信已寄出，但對方額度可能不夠、已經停止回應。"
-    at = q.get("resets_at")
-    if isinstance(at, str):
-        try:
-            when = datetime.fromisoformat(at.replace("Z", "+00:00")).astimezone(timezone(timedelta(hours=8)))
-            return base + "預計台北時間 " + f"{when.year}/{when.month}/{when.day} {when:%H:%M:%S}" + " 重置。"
-        except ValueError:
-            pass
-    return base
-
-
 def note_replied(config, reply_to):
     state_dir = config.resolved_state_dir()
     if not os.path.isdir(os.path.join(state_dir, "ledger", "rooms")):
@@ -762,6 +749,9 @@ def main(argv=None):
         elif args.cmd == "room_post":
             status, out = post_once("room_post", {"room": args.room, "body": args.body,
                                                   "as_agent": args.as_agent}, "seq", config)
+            note = room_note(out)
+            if note:
+                out = {**out, "note": note}
         elif args.cmd == "sent_status":
             status, out = api("sent_status", method="POST", body={"ids": args.ids[:50]}, config=config)
         elif args.cmd == "partner_claim":
