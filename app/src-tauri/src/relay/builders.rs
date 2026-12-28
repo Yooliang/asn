@@ -41,6 +41,9 @@ pub fn build_launch_body(raw: &Value) -> Result<Value, String> {
         return Err("第一句話最多 4000 字".into());
     }
     let mut body = json!({ "node": node, "profile": profile, "name": name, "cwd": cwd, "first_message": first });
+    if let Some(c) = client_id_of(o) {
+        body["client_id"] = json!(c);
+    }
     let pi = launch_pi_fields(o)?;
     if let Some((provider, model)) = pi {
         body["pi_provider"] = json!(provider);
@@ -82,6 +85,10 @@ pub(super) fn launch_model_field(o: &serde_json::Map<String, Value>) -> Result<O
 pub(super) fn is_uuid_str(s: &str) -> bool {
     let b = s.as_bytes();
     b.len() == 36 && b.iter().enumerate().all(|(i, c)| if [8, 13, 18, 23].contains(&i) { *c == b'-' } else { c.is_ascii_hexdigit() })
+}
+
+fn client_id_of(o: &serde_json::Map<String, Value>) -> Option<&str> {
+    o.get("client_id").and_then(Value::as_str).filter(|c| is_uuid_str(c))
 }
 
 pub fn build_launchers_body(ids: Option<&[String]>) -> Result<Value, String> {
@@ -137,6 +144,9 @@ pub fn build_partner_op_body(raw: &Value) -> Result<Value, String> {
     }
     if let Some(n) = name {
         b["name"] = json!(n);
+    }
+    if let Some(c) = client_id_of(o) {
+        b["client_id"] = json!(c);
     }
     match op {
         "rename" => {

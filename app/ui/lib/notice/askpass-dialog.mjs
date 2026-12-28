@@ -1,7 +1,5 @@
-// 密碼請求確認窗（#26）的純邏輯：標題、說明文字、倒數秒數。畫面在 askpass.html／askpass.js；Rust 端在 src-tauri/src/askpass/。
-// 同一扇確認窗之後也給 #23 的權限詢問用：kind 為 'permission' 時沒有輸入欄，只有「允許」「拒絕」。
+import { t } from '../i18n/t.mjs'
 
-/** 後端給的內容整理成畫面要顯示的樣子；缺的欄位用中文預設，kind 認不得就當 secret（要輸入、可取消，最保守） */
 export function viewModel(info) {
   const i = info && typeof info === 'object' ? info : {}
   const kind = i.kind === 'permission' ? 'permission' : 'secret'
@@ -16,6 +14,7 @@ export function viewModel(info) {
     program: text(i.program, '（無法辨識）'),
     cwd: text(i.cwd, '（沒有提供）'),
     prompt: text(i.prompt, '（程式沒有提供提示文字）'),
+    again: i.again === true ? t('askpass.again') : '',
     secondsLeft: Number.isFinite(i.seconds_left) ? Math.max(0, Math.floor(i.seconds_left)) : 0,
     okText: kind === 'permission' ? '允許' : '確定',
     cancelText: kind === 'permission' ? '拒絕' : '取消',

@@ -278,7 +278,7 @@ def main(argv=None):
         "acct_report": acct_report.get("result", {}) if acct_report else None,
         "inbox_count": len(messages),
         "rooms_moved": rooms_moved,
-        "new": new,
+        "new": [asn.clean_names(m) for m in new],
     }, ensure_ascii=False))
     return 0 if rooms.get("status") == 200 else 5
 
