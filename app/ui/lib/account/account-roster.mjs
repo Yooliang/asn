@@ -106,6 +106,19 @@ export function quotaStateOf(entry, { now = Date.now() } = {}) {
   return { state: live.some(w => windowOld(w, now)) ? 'stale' : 'ok', window: null, resets_at: null, read_at: isoSecs(oldestRead(live).read) }
 }
 
+export function quotaTimeline(entry, { nodeLabel = node => unnamedLabelOf(node) } = {}) {
+  const wins = cleanWindows(entry)
+  const edges = [...new Set(wins.flatMap(w => [w.reset, w.read + staleMsOf(w.name) + 1]).filter(t => t != null))].sort((a, b) => a - b)
+  const from = (start, now) => {
+    const { state, window } = quotaStateOf(entry, { now })
+    return { from_ms: start, state, window, over: wins.filter(w => windowOver(w, now)).map(w => w.name) }
+  }
+  return {
+    windows: wins.map(w => ({ slot: w.name, label: windowLabel(w.name), left_pct: w.pct, resets_at_ms: w.reset, read_at_ms: w.read, read_on: w.node ? shortDevice(nodeLabel(w.node), DEVICE_MAX, w.node) : '' })),
+    states: [from(0, (edges[0] ?? 1) - 1), ...edges.map(t => from(t, t))],
+  }
+}
+
 export function rosterQuota(entry, opts = {}) {
   const q = rosterQuotaInner(entry, opts)
   const fiveNote = cleanWindows(entry, true).length !== cleanWindows(entry).length
