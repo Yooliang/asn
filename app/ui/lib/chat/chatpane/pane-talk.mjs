@@ -22,7 +22,7 @@ const { nextTick, ref, watch, computed, onBeforeUnmount, onMounted } = Vue
 
 export function usePaneTalk({
   props, emit, draft, draftKey, drafts, pickerOpen, replying, msgsEl, composeEl, isRoom, displayOnly, isNotice, scrollDown,
-  getKeep, setKeep, setHoldUntil, shotOk, viewer, stepViewer, closeViewer, tell, untell, fid, send
+  getKeep, setKeep, holdFor, shotOk, viewer, stepViewer, closeViewer, tell, untell, fid, send
 }) {
     function insertEmo(code) {
       draft.value = (draft.value ? draft.value + ' ' : '') + code
@@ -86,9 +86,9 @@ export function usePaneTalk({
     onBeforeUnmount(() => jumpLand.stop())
     watch(() => props.friend?.id, () => jumpLand.stop())
     const landJump = el => {
-      setHoldUntil(Date.now() + 1500)
+      holdFor(1500)
       el.scrollIntoView({ block: 'center', behavior: 'smooth' })
-      jumpLand.start(msgsEl.value, el, { onActive: () => setHoldUntil(Date.now() + 400) })
+      jumpLand.start(msgsEl.value, el, { onActive: () => holdFor(400) })
       el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 1400)
     }
     const OLDER_TRIES = 8
