@@ -110,8 +110,8 @@ test('#8043 從 LINE 回來還是沒登入：停下來，不再自動跳；按�
   }
 })
 
-test('#8043 在 LINE 按取消、或這台時間快一小時以上：在 LINE 停多久回來都寫沒登入成功，可重新登入；沒去過 LINE 的照舊寫無法使用', async () => {
-  for (const why of [sdkError('INIT_FAILED', 'access_denied: User canceled'), sdkError('INVALID_ID_TOKEN', 'Invalid "exp" value in ID_TOKEN')]) {
+test('#8043 在 LINE 按取消、或登入元件認不得登入資料：在 LINE 停多久回來都寫沒登入成功，可重新登入；沒去過 LINE 的照舊寫無法使用', async () => {
+  for (const why of [sdkError('INIT_FAILED', 'access_denied: User canceled'), sdkError('INVALID_ID_TOKEN', 'Invalid payload in ID_TOKEN')]) {
     for (const stay of [5_000, 10 * MINUTE]) {
       const w = world()
       assert.equal((await w.page().boot()).reason, 'redirecting')

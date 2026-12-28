@@ -164,3 +164,35 @@ async fn _1917_寫交接時斷線_說服務連不上_不叫人開新對話_原�
     wait_not_busy(&admin, "斷線乙").await;
     assert_eq!(write(&admin, "斷線乙", "@@NET").await, offline);
 }
+
+#[tokio::test]
+async fn _5162_走帳本_寫交接時扣住的信還沒做完_這時重開_信再來一次() {
+    const SEAT: &str = "n:T/Gemini";
+    let state = tempfile::tempdir().unwrap();
+    let (mut h, admin) = acp_rig("Gemini", &state).await;
+    {
+        let mut s = h.fr.st.lock().unwrap();
+        s.dm = super::super::ledger_it::DmFake::switched_on();
+        s.dm.rooms.insert("dm-00000000000000000001".into(), Default::default());
+        let room = s.dm.rooms.get_mut("dm-00000000000000000001").unwrap();
+        room.seats.insert(SEAT.into(), Default::default());
+        room.seats.get_mut(SEAT).unwrap().label = "Gemini".into();
+        room.last = 1;
+        let mut one = super::super::mail(2, json!({ "to_agent": "Gemini", "body": "等的時候來的", "created_at": "2023-11-14T22:00:02.000000+00:00", "voice": false }));
+        (one["seq"], one["seat"]) = (json!(1), json!(SEAT));
+        room.letters.push(one);
+    }
+    let done = |h: &EH| h.fr.st.lock().unwrap().dm.rooms["dm-00000000000000000001"].seats[SEAT].done.clone();
+    blocking(&admin, "Gemini", |a, k| a.hold_mail(&k, true)).await;
+    h.core.pull("test", now()).await;
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    assert_eq!(h.fr.st.lock().unwrap().dm.rooms["dm-00000000000000000001"].seats[SEAT].delivered, 1, "已經交到橋手上");
+    h.core.pull("poll", now()).await;
+    assert!(done(&h).is_empty() && answer(&h, 2).is_none(), "還扣著，不能說做完：{:?}", done(&h));
+    h.restart().await;
+    h.core.pull("startup", now()).await;
+    h.wait("扣住的那封又交了一次", |h| answer(h, 2).is_some()).await;
+    h.core.pull("poll", now()).await;
+    assert_eq!(done(&h), vec![1]);
+    assert_eq!(h.fr.sent().iter().filter(|s| s["reply_to"] == uid(2).as_str()).count(), 1, "只回一次");
+}

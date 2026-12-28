@@ -3,6 +3,7 @@ use super::ledger_cloud::*;
 use super::ledger_desk::*;
 use super::ledger_files::{Access, Ledger};
 use super::ledger_kit_tests::*;
+use super::ledger_upkeep::*;
 use super::nowin::NoWindow;
 use serde_json::{json, Value};
 use std::path::Path;
@@ -17,7 +18,7 @@ fn told() -> Vec<String> {
     std::env::args().skip_while(|a| a != "--nocapture").skip(1).collect()
 }
 
-fn child(home: &Path, role: &str, extra: &str) -> Child {
+pub(crate) fn child(home: &Path, role: &str, extra: &str) -> Child {
     Command::new(std::env::current_exe().unwrap())
         .no_window()
         .args(["--exact", "ledger_process_tests::被叫起來的那個程式", "--nocapture", role])
@@ -43,7 +44,7 @@ fn wait_file(path: &Path) {
     while still_running() && !path.exists() {}
 }
 
-fn numbers(path: &Path) -> Vec<i64> {
+pub(crate) fn numbers(path: &Path) -> Vec<i64> {
     std::fs::read_to_string(path).unwrap_or_default().lines().map(|l| l.parse().unwrap()).collect()
 }
 
@@ -111,7 +112,7 @@ fn write_in_turns(home: &Path, ledger: &Ledger, me: &str) {
     note(&home.join(format!("wrote-{me}")), &mine);
 }
 
-fn all_ok(children: Vec<Child>) {
+pub(crate) fn all_ok(children: Vec<Child>) {
     for mut c in children {
         assert!(c.wait().unwrap().success());
     }
@@ -181,14 +182,21 @@ fn crash_at(home: &Path, extra: &str) {
     let w = ledger.writer().expect("writer");
     let b = book();
     let action = extra.split(':').next().unwrap();
-    if action == "fill" {
-        ok(ledger_sync(&w, &b, &members(&[(A, 0), (B, 0)]), T0));
+    match action {
+        "fill" => {
+            ok(ledger_trim(&w, &b, T0));
+            ok(ledger_sync(&w, &b, &members(&[(A, 0), (B, 0)]), T0));
+        }
+        "purge" => drop(ok(ledger_trim(&w, &b, T0))),
+        _ => {}
     }
     ARMED.store(true, Ordering::SeqCst);
     let got = match action {
         "accept" => ledger_accept(&w, &b, &batch(views(A, 7..=8), 6, 8)),
         "claim" => ledger_claim(&ledger, &b, A, "w2", T0 + 11 * MINUTE),
         "mark" => ledger_mark(&ledger, &b, A, &json!({"step": "done", "by": "w1", "seqs": [5, 6], "reply_seq": 7}), T0),
+        "trim" => ledger_trim(&w, &b, T0),
+        "purge" => ledger_purge(&w, T0 + 100 * DAY),
         "sync" => ledger_sync(&w, &b, &json!({"cursors": {A: {"read_seq": 6, "delivered_seq": 6, "acked_seq": 5, "acked_ahead": []}}}), T0),
         "fill" => {
             let mut fill = batch(json!({B: theirs()}), 0, 6);
@@ -206,8 +214,10 @@ fn 每一個中斷點殺掉程式_重開不重不漏() {
         ("accept", vec!["hot", "state"]),
         ("claim", vec!["ledger", "state"]),
         ("mark", vec!["ledger", "state"]),
+        ("trim", vec!["archive", "state", "hot", "ledger"]),
         ("sync", vec!["ledger", "state"]),
-        ("fill", vec!["hot", "state"]),
+        ("fill", vec!["archive", "hot", "state"]),
+        ("purge", vec!["state", "deleted"]),
     ];
     for (action, step) in points.iter().flat_map(|(a, steps)| steps.iter().map(move |s| (*a, *s))) {
         let at = format!("{action}:{step}");
@@ -255,9 +265,13 @@ fn recover(d: &Desk, at: &str) {
         assert_eq!(ok(ledger_accept(&w, &book(), &fill))["missing"], json!({}), "{at}");
         assert_eq!(seqs(&ok(d.claim(B, "w8", late))["claimed"]), vec![2, 4, 6], "{at}");
     }
+    ok(ledger_trim(&w, &book(), T0));
     let room = d.ledger.room(&book(), Access::Look).ok().unwrap();
     let rows = room.rows_after(0).unwrap();
-    assert_eq!(rows.iter().filter(|r| is_msg(r)).map(seq_of).collect::<Vec<_>>(), (1..=8).collect::<Vec<_>>(), "{at}");
+    let first = if at.starts_with("purge") { 4 } else { 1 };
+    assert_eq!(rows.iter().filter(|r| is_msg(r)).map(seq_of).collect::<Vec<_>>(), (first..=8).collect::<Vec<_>>(), "{at}");
     assert!(rows.iter().all(|r| r["unseen"] != true), "{at}");
-    assert_eq!(d.text("jsonl").lines().count(), 8, "{at}：每一則只有一行");
+    let count = |text: String| text.lines().count();
+    let archived: usize = room.archives.iter().map(|a| count(std::fs::read_to_string(d.ledger.archive_file("r1", &a.day)).unwrap())).sum();
+    assert_eq!(count(d.text("jsonl")) + archived, 9 - first as usize, "{at}：熱檔與歸檔合起來每一則只有一行");
 }

@@ -15,6 +15,15 @@ export const socketOrigin = base => {
 }
 export const linkUrl = base => `${socketOrigin(base)}/link`
 
+export function neverBack(now) {
+  let last = -Infinity, shift = 0
+  return () => {
+    const raw = now()
+    if (raw + shift < last) shift = last - raw
+    return (last = raw + shift)
+  }
+}
+
 function createLinkTransport({ url, fetchToken, makeSocket, setTimer, clearTimer, now, random, spreadMs, pack, unpack, onDial, onOpen, onLost, onSettled, accept, log }) {
   let round = 0
   let again = false
@@ -123,7 +132,7 @@ export function createLinkLine({
     return token
   }
   const transport = createLinkTransport({ url: linkUrl(base), fetchToken, makeSocket, setTimer, clearTimer, now, random, spreadMs, pack, unpack, onDial, onOpen, onLost, onSettled, accept, log })
-  const link = makeLink({ transport, sink, store, hello, note, onFallback, clock: { now, after: (ms, fn) => setTimer(fn, ms), cancel: clearTimer } })
+  const link = makeLink({ transport, sink, store, hello, note, onFallback, clock: { now: neverBack(now), after: (ms, fn) => setTimer(fn, ms), cancel: clearTimer } })
   transport.onmessage = through(transport.onmessage)
   return {
     start() { running = true; link.start() },

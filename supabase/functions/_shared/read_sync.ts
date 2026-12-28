@@ -1,8 +1,8 @@
-// 已讀多端同步（設計見 docs/design/READ-SYNC.md；資料庫見 migrations/20261023080000_read_sync.sql）。
-// read_sync：一次呼叫「寫入我這端的已讀位置＋取回整個帳號的已讀位置」。要本人簽章：沒簽章 401、完全不打資料庫。
 // deno-lint-ignore no-explicit-any
 type Json = any;
-import type { LaunchDeps, Reply } from "./launch.ts";
+import { bellTopicsOf } from "./account_me.ts";
+import type { Reply } from "./launch.ts";
+import { type PairDeps, SYNC_BELL } from "./pairs.ts";
 import { PARTNER_ID_RE as PARTNER_ID_KEY } from "./partner_name.ts";
 import { hasControl } from "./control_chars.ts";
 
@@ -52,7 +52,7 @@ export function dbDropped(d: Json): { count: number; reasons: string[] } {
 }
 export const reasonCounts = (rs: string[]): Record<string, number> => rs.reduce((m: Record<string, number>, x) => ({ ...m, [x]: (m[x] ?? 0) + 1 }), {});
 
-export async function requestReadSync(deps: LaunchDeps, actor: string, raw: Json, signedUser: string | null): Promise<Reply> {
+export async function requestReadSync(deps: Pick<PairDeps, "rpc" | "ring">, actor: string, raw: Json, signedUser: string | null): Promise<Reply> {
   if (!signedUser) return fail("unauthorized");
   const req = parseReadSync(raw);
   if ("error" in req) return fail(req.error);
@@ -62,6 +62,7 @@ export async function requestReadSync(deps: LaunchDeps, actor: string, raw: Json
     return fail("internal");
   }
   if (data && typeof data === "object" && typeof data.error === "string") return fail(data.error);
+  for (const t of bellTopicsOf({ bell_topics: data?.sync_topics })) await deps.ring(t, SYNC_BELL);
   const db = dbDropped(data);
   const reasons = [...req.dropped, ...db.reasons].slice(0, READ_SYNC_MAX_MARKS);
   const total = req.dropped.length + db.count;

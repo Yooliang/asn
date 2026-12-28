@@ -274,6 +274,9 @@ class AsnBridge(private val activity: MainActivity) {
     }
     return openShareSheet(send)
   }
+  @JavascriptInterface fun photoLocationState(): String = PhotoPick.state(activity)
+  @JavascriptInterface fun photoKeepLocation(on: Boolean, ask: Boolean): String = PhotoPick.keep(activity, on, ask)
+  @JavascriptInterface fun photoLocationSettings(): Boolean = PhotoPick.openSettings(activity)
   @JavascriptInterface fun callStopListen() = activity.callVoice.stopListen()
   @JavascriptInterface fun callSpeak(id: String, text: String) = activity.callVoice.speak(id, text)
   @JavascriptInterface fun callStopSpeak() = activity.callVoice.stopSpeak()

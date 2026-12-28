@@ -6,6 +6,7 @@
 type Json = any;
 
 import { LAUNCH_NAME_RE, NODE_ID_RE, type LaunchDeps, type Reply } from "./launch.ts";
+import { clientIdArg } from "./send_client_id.ts";
 import { isValidModelId } from "./model_id.ts";
 import { isReservedSender } from "./reserved_sender.ts";
 import { PARTNER_ID_RE, PARTNER_NAME_MAX } from "./partner_name.ts";
@@ -98,11 +99,12 @@ export async function requestPartnerOp(deps: LaunchDeps, actor: string, raw: Jso
   if (!signedUser) return fail("unauthorized");
   const req = parsePartnerOp(raw);
   if ("error" in req) return fail(req.error);
-  const r = await call(deps, "asn_relay_partner_op", {
+  const args = {
     p_actor: actor, p_signed_user: signedUser, p_node: req.node, p_name: req.name, p_op: req.op,
     p_new_name: req.new_name, p_model: req.with_handoff ? "with_handoff" : req.model, p_note: req.note,
     ...(req.partner_id ? { p_partner_id: req.partner_id } : {}),
-  });
+  };
+  const r = await call(deps, "asn_relay_partner_op", { ...args, ...clientIdArg(raw.client_id) }, args);
   if (isReply(r)) return r;
   await deps.ring(r.data.bell_topic);
   return { status: 200, body: { id: r.data.id } };

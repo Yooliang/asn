@@ -1,3 +1,5 @@
+import { sinceMs } from '../core/paced-query.mjs'
+
 export const ROSTER_BELL_GAP_MS = 30_000
 export const REFRESH_STUCK_MS = 5_000
 
@@ -14,7 +16,7 @@ export function createRoomBellGate({ refresh, take = null, counter = null, now =
   let pending = null
   let running = null
   const pull = () => {
-    if (running !== null && now() - running.at < REFRESH_STUCK_MS) { running.again = true; return }
+    if (running !== null && sinceMs(running.at, now()) < REFRESH_STUCK_MS) { running.again = true; return }
     const mine = { at: now(), again: false }
     const done = refresh()
     if (typeof done?.finally !== 'function') return

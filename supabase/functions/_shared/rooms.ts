@@ -8,8 +8,9 @@ import { noteHeld, type RankInput, type RoomRank } from "./wake_rank.ts";
 import { isReservedSender } from "./reserved_sender.ts";
 import { PARTNER_ID_RE, PARTNER_NAME_MAX } from "./partner_name.ts";
 import { ROOM_ID_RE, UUID_RE } from "./id_format.ts";
+import { parseClientId } from "./send_client_id.ts";
 import { storableText } from "./storable_text.ts";
-import { ASK_CARDS_DEFAULT, EXEC_CARDS_DEFAULT, withCardDefaults } from "./card_quota.ts";
+import { ASK_CARDS_DEFAULT, EXEC_CARDS_DEFAULT, withCardDefaults, withPaidAsk } from "./card_quota.ts";
 import type { LinkRef } from "./link_push.ts";
 import { NOT_ONE_LINE } from "./groups.ts";
 import { visibleName } from "./visible_name.ts";
@@ -43,50 +44,55 @@ const insideAddress = (s: string, at: number, end: number) =>
 const charAt = (s: string, i: number) => (i < s.length ? String.fromCodePoint(s.codePointAt(i)!) : "");
 export const withoutQuote = (body: string) => body.replace(QUOTE_LINE, "$1");
 
-export function parseMentions(body: string, members: RoomMember[], max = MAX_MENTIONS): string[] {
+const mentionText = (name: string) => name.replaceAll("＠", "@").toLowerCase();
+const OTHER_NUMBER = /^(?:（\d{1,2}）|#\d{1,2}（)/;
+type MentionHit = { key: string; at: number; end: number; address: boolean };
+function mentionHits(body: string, members: RoomMember[]): MentionHit[] {
   const cands: { text: string; key: string }[] = [];
-  const nameCount = new Map<string, number>();
-  for (const m of members) nameCount.set(visibleName(m.name), (nameCount.get(visibleName(m.name)) ?? 0) + 1);
+  const sameName = new Map<string, Set<string>>();
+  const seen = (name?: string) => mentionText(visibleName(name));
+  for (const m of members) for (const n of [seen(m.name), seen(m.label)]) if (n) sameName.set(n, (sameName.get(n) ?? new Set()).add(m.key));
+  const alone = (name?: string) => (sameName.get(seen(name))?.size ?? 0) < 2;
   for (const m of members) {
     const names = new Set([m.key]);
-    if (m.name && (nameCount.get(visibleName(m.name)) ?? 0) < 2) names.add(m.name);
-    if (m.label) names.add(m.label);
+    if (m.name && alone(m.name)) names.add(m.name);
+    if (m.label && alone(m.label)) names.add(m.label);
     if (m.display_label) names.add(m.display_label);
     if (m.key === OWNER_KEY) names.add("主人");
     for (const n of [...names]) names.add(visibleName(n));
-    for (const n of names) if (n) cands.push({ text: n.toLowerCase(), key: m.key });
+    for (const n of names) if (n) cands.push({ text: mentionText(n), key: m.key });
   }
   cands.sort((a, b) => b.text.length - a.text.length);
   const lower = body.replaceAll("＠", "@").toLowerCase();
-  const found: string[] = [];
-  for (let i = lower.indexOf("@"); i >= 0; i = lower.indexOf("@", i + 1)) {
-    for (const c of cands) {
-      if (!lower.startsWith(c.text, i + 1)) continue;
-      const next = charAt(lower, i + 1 + c.text.length);
-      if (next !== "" && (!MENTION_END.test(next) || next === "-" || next === "_")) continue;
-      if (!found.includes(c.key) && !insideAddress(lower, i, i + 1 + c.text.length)) found.push(c.key);
-      break;
-    }
-    if (found.length >= max) break;
+  const hits: MentionHit[] = [];
+  for (let i = lower.indexOf("@"); i >= 0; i = lower.indexOf("@", i)) {
+    const hit = cands.find((c) => {
+      const next = lower.startsWith(c.text, i + 1) ? charAt(lower, i + 1 + c.text.length) : null;
+      return next === "" || (next !== null && MENTION_END.test(next) && next !== "-" && next !== "_" && !OTHER_NUMBER.test(lower.slice(i + 1 + c.text.length, i + 6 + c.text.length)));
+    });
+    const end = i + 1 + (hit?.text.length ?? 0);
+    if (hit) hits.push({ key: hit.key, at: i, end, address: insideAddress(lower, i, end) });
+    i = end;
   }
-  return found.slice(0, max);
+  return hits;
 }
+export const parseMentions = (body: string, members: RoomMember[], max = MAX_MENTIONS): string[] =>
+  [...new Set(mentionHits(body, members).filter((h) => !h.address).map((h) => h.key))].slice(0, max);
 
 const NOT_MENTION_START = /[A-Za-z0-9._%+\-/@]/;
 const MENTION_TAIL_PUNCT = /[，。、；：！？,.;:!?]+$/u;
 export function unmatchedMentions(body: string, members: RoomMember[], max = MAX_MENTIONS): string[] {
   const out: string[] = [];
   const text = body.replaceAll("＠", "@");
+  const hits = mentionHits(body, members);
   for (let i = text.indexOf("@"); i >= 0; i = text.indexOf("@", i + 1)) {
+    if (hits.some((h) => h.at <= i && i < h.end)) continue;
     if (i > 0 && NOT_MENTION_START.test(text[i - 1])) continue;
     const rest = text.slice(i + 1);
     let end = rest.search(/[\s，。、；：！？,;!?]/u);
     if (end < 0) end = rest.length;
     const name = rest.slice(0, Math.min(end, PARTNER_NAME_MAX)).replace(MENTION_TAIL_PUNCT, "");
     if (!name) continue;
-    // 這個位置有對到成員就不算（用同一套規則判斷：拿到下一個 @ 之前的這一段去解析，名字可以含空白）
-    const nextAt = rest.indexOf("@");
-    if (parseMentions("@" + (nextAt < 0 ? rest : rest.slice(0, nextAt)), members, 1).length) continue;
     if (!out.includes(name)) out.push(name);
     if (out.length >= max) break;
   }
@@ -232,7 +238,7 @@ export function statusOfError(e: string): number {
     case "rate_limited": return 429;
     case "forbidden": case "not_member": case "unknown_agent": case "view_only": return 403;
     case "not_found": return 404;
-    case "id_taken": case "version_conflict": case "no_host": case "card_empty": case "already_requested": case "no_owner": return 409;
+    case "id_taken": case "version_conflict": case "no_host": case "card_empty": case "already_requested": case "no_owner": case "owner_not_member": return 409;
     default: return 400;
   }
 }
@@ -281,6 +287,13 @@ export async function findRoomPost(rpc: RoomDeps["rpc"], node: string, room: str
   });
 }
 
+async function repliedMember(deps: RoomDeps, who3: ReturnType<typeof actorArgs>, seq: number): Promise<string | null> {
+  const { data, error } = await deps.rpc("asn_relay_room_read", { ...who3, p_since: seq - 1, p_limit: 1, p_tail: false, p_mark: false });
+  if (error || data?.error) console.error("reply target lookup failed", error ?? data.error);
+  const m = data?.messages?.[0];
+  return m?.seq === seq && m.from_kind !== "system" && m.from !== data.key ? m.from : null;
+}
+
 export async function postMessage(
   deps: RoomDeps, who: Actor, room: string, body: string, replyTo: number | null = null,
 ): Promise<Reply> {
@@ -289,9 +302,11 @@ export async function postMessage(
   if (isReply(mem)) return mem;
   const said = withoutQuote(body);
   const named = parseMentions(said, mem.data.members ?? [], Infinity);
-  const mentions = named.slice(0, MAX_MENTIONS);
+  const repliedKey = replyTo && named.length >= MAX_MENTIONS ? await repliedMember(deps, who3, replyTo) : null;
+  const wanted = (mem.data.members ?? []).some((m: RoomMember) => m.key === repliedKey) ? [repliedKey!, ...named.filter((key) => key !== repliedKey)] : named;
+  const mentions = wanted.slice(0, MAX_MENTIONS).filter((key) => named.includes(key));
   const unmatched = unmatchedMentions(said, mem.data.members ?? []);
-  const over = shownNames(mem.data.members ?? [], (key) => named.indexOf(key) >= MAX_MENTIONS);
+  const over = shownNames(mem.data.members ?? [], (key) => wanted.indexOf(key) >= MAX_MENTIONS);
   const reply = { mentions, ...(unmatched.length ? { unmatched } : {}), ...(over.length ? { over_limit: over } : {}) };
   const args = {
     ...who3, p_body: body, p_mentions: mentions, ...(replyTo ? { p_reply_to_seq: replyTo } : {}), p_ask_default: ASK_CARDS_DEFAULT, p_exec_default: EXEC_CARDS_DEFAULT,
@@ -343,27 +358,36 @@ function requestSummary(v: unknown): string | null {
   return s.length > 0 && [...s].length <= SUMMARY_MAX && !NOT_ONE_LINE.test(s) ? s : null;
 }
 
+export function agentOf(params: Json, me: { id: string }): string | null | false {
+  const agent = typeof params.as_agent === "string" && params.as_agent ? params.as_agent : typeof params.from_agent === "string" && params.from_agent ? params.from_agent : null;
+  return agent && (agent.includes(WINDOW_SEP) || agent.length > 60 || isReservedSender(agent, me.id)) ? false : agent;
+}
+
 export async function handleNodeRoomAction(deps: RoomDeps, me: { id: string }, action: string, params: Json): Promise<Reply> {
   if (OWNER_ONLY_ACTIONS.has(action)) {
     return err(403, "forbidden", { detail: "建群組、改置頂、加人與移人只有使用者本人能在介面上做" });
   }
-  const agent = typeof params.as_agent === "string" && params.as_agent ? params.as_agent : typeof params.from_agent === "string" && params.from_agent ? params.from_agent : null;
-  if (agent && (agent.includes(WINDOW_SEP) || agent.length > 60)) return err(400, "bad_agent");
-  if (agent && isReservedSender(agent, me.id)) return err(400, "bad_agent"); // 群組裡也不能用系統通知的名字發言（見 reserved_sender.ts）
+  const agent = agentOf(params, me);
+  if (agent === false) return err(400, "bad_agent");
   const room = typeof params.room === "string" ? params.room : "";
   if (action !== "room_list" && action !== "room_confirm_status" && !ROOM_ID_RE.test(room)) return err(400, "bad_request");
 
-  // 危險操作確認（規格 2.5.1）：AI 發請求、查放行。一定要指定是哪個視窗（as_agent）
   if (action === "room_confirm_request") {
     if (!agent) return err(400, "bad_agent");
     const kind = typeof params.kind === "string" ? params.kind : "";
     const summary = requestSummary(params.summary);
     if (!(CONFIRM_KINDS as readonly string[]).includes(kind)) return err(400, "bad_kind");
     if (summary === null) return err(400, "bad_request");
-    const r = await call(deps, "asn_relay_group_confirm_request", { p_node: me.id, p_agent: agent, p_room: room, p_kind: kind, p_summary: summary });
+    const cid = parseClientId(params.client_id);
+    if (!cid.ok) return err(400, "bad_client_id");
+    const ask = { p_node: me.id, p_agent: agent, p_room: room, p_kind: kind, p_summary: summary };
+    const keyed = cid.id ? await deps.rpc("asn_relay_group_confirm_request", { ...ask, p_client_id: cid.id }) : null;
+    const r = keyed && !rpcMissing(keyed.error) ? settle("asn_relay_group_confirm_request", keyed) : await call(deps, "asn_relay_group_confirm_request", ask);
     if (isReply(r)) return r;
-    await Promise.all((r.data.bell_topics ?? []).map((t: string) => deps.ring(t)));
-    deps.afterPost?.(room, replySeq(r.data.seq));
+    if (r.data.duplicate !== true) {
+      await Promise.all((r.data.bell_topics ?? []).map((t: string) => deps.ring(t)));
+      deps.afterPost?.(room, replySeq(r.data.seq));
+    }
     return { status: 200, body: { id: r.data.id, short: r.data.short, seq: r.data.seq, status: r.data.status } };
   }
   if (action === "room_card_use") {
@@ -377,7 +401,7 @@ export async function handleNodeRoomAction(deps: RoomDeps, me: { id: string }, a
     });
     if (isReply(r)) return r;
     if (r.data.free === true) return { status: 200, body: { free: true } };
-    return { status: 200, body: { remaining: r.data.remaining, ...(r.data.repeat === true ? { repeat: true } : {}) } };
+    return { status: 200, body: { remaining: r.data.remaining, ...(r.data.repeat === true ? { repeat: true } : {}), ...(r.data.refunded === true ? { refunded: true } : {}) } };
   }
   if (action === "room_card_request") {
     const partner = params.partner_id;
@@ -385,9 +409,14 @@ export async function handleNodeRoomAction(deps: RoomDeps, me: { id: string }, a
     const summary = requestSummary(params.summary);
     const seq = typeof params.seq === "string" && /^[0-9]{1,15}$/.test(params.seq) ? Number(params.seq) : params.seq;
     if (typeof seq !== "number" || !Number.isSafeInteger(seq) || seq < 1 || summary === null) return err(400, "bad_request");
-    const r = await call(deps, "asn_relay_room_card_request", {
+    const res = await deps.rpc("asn_relay_room_card_request", {
       p_node: me.id, p_partner_id: partner, p_room: room, p_seq: seq, p_summary: summary, p_exec_default: EXEC_CARDS_DEFAULT,
     });
+    if (params.again === true && !res.error && res.data?.error === "already_requested" && typeof res.data.short === "string") {
+      const { id, short, status, seq: at, summary: asked } = res.data;
+      return { status: 200, body: { id, short, status, seq: at, summary: asked, repeat: true } };
+    }
+    const r = settle("asn_relay_room_card_request", res);
     if (isReply(r)) return r;
     if (r.data.free === true) return { status: 200, body: { free: true } };
     await Promise.all((r.data.bell_topics ?? []).map((t: string) => deps.ring(t)));
@@ -398,7 +427,11 @@ export async function handleNodeRoomAction(deps: RoomDeps, me: { id: string }, a
     if (!agent) return err(400, "bad_agent");
     const id = typeof params.id === "string" ? params.id : "";
     if (!UUID_RE.test(id)) return err(400, "bad_request");
-    const r = await call(deps, "asn_relay_group_confirm_status", { p_node: me.id, p_agent: agent, p_id: id, p_consume: params.consume !== "0" && params.consume !== false });
+    const cid = parseClientId(params.client_id);
+    if (!cid.ok) return err(400, "bad_client_id");
+    const look = { p_node: me.id, p_agent: agent, p_id: id, p_consume: params.consume !== "0" && params.consume !== false };
+    const keyed = cid.id ? await deps.rpc("asn_relay_group_confirm_status", { ...look, p_client_id: cid.id }) : null;
+    const r = keyed && !rpcMissing(keyed.error) ? settle("asn_relay_group_confirm_status", keyed) : await call(deps, "asn_relay_group_confirm_status", look);
     return isReply(r) ? r : { status: 200, body: r.data };
   }
 
@@ -467,7 +500,7 @@ export async function handleNodeRoomAction(deps: RoomDeps, me: { id: string }, a
         messages = out;
       }
     }
-    messages = messages.map((m: RoomMessage & { for_me: boolean; wake?: Wake }) => withCardDefaults(m, "from_ask_cards", "from_exec_cards"));
+    messages = messages.map((m: RoomMessage & { for_me: boolean; wake?: Wake }) => withPaidAsk(withCardDefaults(m, "from_ask_cards", "from_exec_cards")));
     const brief = params.brief === "1";
     if (brief) messages = messages.map(({ read_by: _r, unread_by: _u, read_count: _c, read_total: _t, ...m }: Json) => m);
     return { status: 200, body: {

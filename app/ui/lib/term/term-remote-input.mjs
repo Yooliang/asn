@@ -1,9 +1,6 @@
-// 在別台電腦上夥伴的畫面打字（0.2.10）。和「看畫面」（term-remote.mjs，只能看）分開：這裡才有打字的路。
-// 打的字在 Rust 端編序號、加密、補送；畫面這邊只把 xterm 收到的按鍵交給 remoteInputApi.send。
-// 多行的貼上先問一次；送不出去（太快、太多、網路不穩）就在畫面上說，不默默丟掉。
 import { frameToWrite, loadXterm, xtermOptions, pasteSummary, PASTE_TEXT } from './term-view.mjs'
 import { FRAME_EVENT, END_EVENT, WARN_BEFORE_MS, REMOTE_TEXT, openTerm, drawRemoteFrame, pauseOnHidden, remoteBarState, startError } from './term-remote.mjs'
-import { ENTER_DELAY_MS, createLineSender, pasteLines } from './term-line.mjs'
+import { createLineSender, pasteLines } from './term-line.mjs'
 import { createCursorView } from './term-cursor-view.mjs'
 import { KEYS_TEXT, droppedGrew, createKeyChain } from './term-keys.mjs'
 import { clearTermSelection, copyNoteInto } from './term-copy.mjs'
@@ -84,15 +81,10 @@ export const RemoteInput = {
       if (pasteLines(text) > 1) askPaste.value = text
       else send(text, true)
     }
-    // 下方輸入框送來的一整句（#1288）：打進那個視窗再按 Enter。還沒開始打字（等那台同意）就先排著，開始了才送；
-    // 多行的先問一次（和貼上同一個框）。沒送出去就結束（那台拒絕、逾時）時，交還給外層放回輸入框。邏輯和看本機共用（term-line.mjs）
-    const { sendLine, flush, yieldAsk, answer, takeLeft } = createLineSender({
-      send, askPaste, emit, ready: () => phase.value === 'typing', ended: () => phase.value === 'ended', restart: () => { void start() },
-    })
-    // 按鍵列的一顆：跟打字同一條路（那台交給窗格前照樣重讀畫面）。輸入框那句排在前面時，等它的 Enter 送完再送。
-    // 按鍵串成一條：前一顆送出、確認回來了才送下一顆，順序不看 IPC 誰先到（「↓」「Enter」反過來就選錯項，#1561 審查必修）；
-    // 有一顆沒送出，後面排著的全部不送（不能少了「↓」還按 Enter）。結束打字時也一併作廢
     const keyChain = createKeyChain(seq => send(seq, false))
+    const { sendLine, flush, yieldAsk, answer, takeLeft } = createLineSender({
+      send, askPaste, emit, ready: () => phase.value === 'typing', ended: () => phase.value === 'ended', restart: () => { void start() }, chain: keyChain,
+    })
     const chainKey = seq => keyChain.push(seq)
     const flushKeys = () => { const ks = keyQueue; keyQueue = []; ks.forEach(chainKey) }
     const sendKey = seq => {
@@ -104,7 +96,7 @@ export const RemoteInput = {
     watch(phase, p => { if (p === 'typing') reached = true })
     watch(phase, p => { if (p === 'typing') flush() })
     watch(phase, p => emit('phase', p), { immediate: true })
-    watch(phase, p => { if (p === 'typing' && keyQueue.length) setTimeout(flushKeys, ENTER_DELAY_MS + 50) })
+    watch(phase, p => { if (p === 'typing') flushKeys() })
     const askEl = ref(null), askFocus = createAskFocus({ host, askEl, nextTick, focusTerm: () => term?.focus?.() })
     watch(() => !!askPaste.value, askFocus.shown)
     const pasteYes = () => { if (answer(true)) return; const t = askPaste.value; askPaste.value = null; send(t, true) }
@@ -124,7 +116,7 @@ export const RemoteInput = {
       const left = takeLeft(); askPaste.value = null
       if (left) emit('unsent', left)
       if (!reached && alive) emit('refused', text)
-      keyQueue = []; keyChain.cancel()
+      keyQueue = []
     }
     const wireTerm = () => {
       cursor.attach()

@@ -4,9 +4,9 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
-const mig = read('../migrations/20261228140000_partner_op_with_handoff.sql')
-const down = read('../rollback/20261228140000_partner_op_with_handoff_down.sql')
-const now = read('../migrations/20261208190000_node_online_rule.sql')
+const mig = read('../migrations/20261228807000_partner_op_with_handoff.sql')
+const down = read('../rollback/20261228807000_partner_op_with_handoff_down.sql')
+const now = read('../migrations/20261227560000_launch_and_op_again.sql')
 
 const PGlite = await fastPGlite()
 const skip = PGlite ? false : '沒有安裝 @electric-sql/pglite'
@@ -23,6 +23,7 @@ async function boot() {
     create table relay.roster(node text, name text, engine text, seen_at timestamptz default now());
     create function relay.online_window() returns interval language sql immutable as $$ select interval '3 minutes' $$;
     create function relay.node_online(p_node text) returns boolean language sql stable as $$ select true $$;
+    create function relay.valid_model_id(p text) returns boolean language sql immutable as $$ select p ~ '^[a-z]' $$;
     create function relay.partner_resolve(p_node text, p_name text, p_now boolean) returns text language sql stable as $$ select partner_id from relay.partners where node = p_node and current_name = p_name $$;
     create function public.asn_relay_is_reserved_name(p_name text) returns boolean language sql immutable as $$ select false $$;
     create function public.asn_user_owns_node(p_user uuid, p_node text) returns boolean language sql stable as
@@ -33,9 +34,10 @@ async function boot() {
     insert into relay.roster(node, name, engine) values ('H','Gemini','gemini');`)
   await db.exec(read('../migrations/20261022120000_partner_ops.sql'))
   for (const f of ['20261028100000_partner_ops_remove.sql', '20261130600000_partner_ops_partner_id.sql']) await db.exec(read(`../migrations/${f}`))
-  const at = now.indexOf('create or replace function public.asn_relay_partner_op(')
-  await db.exec(now.slice(at, now.indexOf('$function$;', at) + 11))
-  await db.exec(read('../migrations/20261228100000_partner_op_interrupt.sql'))
+  await db.exec(now.match(/alter table relay\.partner_ops add column.*\n.*partner_ops_client_uidx.*\n/)[0])
+  const at = now.indexOf('drop function if exists public.asn_relay_partner_op(')
+  await db.exec(now.slice(at, now.indexOf('commit;', at)))
+  for (const f of ['20261228803000_partner_op_interrupt.sql', '20261228804000_partner_op_new_chat.sql']) await db.exec(read(`../migrations/${f}`))
   const bodies = async () => (await db.query("select proname, pg_get_functiondef(oid) d, proacl::text acl from pg_proc where proname in ('asn_relay_partner_op', 'asn_relay_partner_op_pending') order by 1")).rows
   const send = async (op, model = null) => (await db.query(`select public.asn_relay_partner_op(p_actor => 'P', p_signed_user => $1, p_node => 'H', p_name => null, p_op => $2, p_new_name => null, p_model => $4, p_note => null, p_partner_id => $3) r`, [U1, op, PID, model])).rows[0].r
   const taken = async () => {
@@ -66,6 +68,7 @@ test('#1917 實跑：只有後台能呼叫、別張異動檔先改過的留著�
   const after = await bodies()
   assert.deepEqual(after.map(x => x.proname), ['asn_relay_partner_op', 'asn_relay_partner_op_pending'])
   assert.match(after[0].d, /'interrupt', 'new_chat'/)
+  assert.match(after[0].d, /partner_id, client_id, with_handoff\)[^;]*v_pid, p_client_id, p_op = 'handover'/)
   for (const f of after) {
     assert.match(f.acl, /service_role=X/)
     assert.doesNotMatch(f.acl, /anon=|authenticated=|[{,]=X/)

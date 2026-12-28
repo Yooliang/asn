@@ -569,7 +569,9 @@ pub(crate) struct CommandJob {
 
 pub(crate) struct PartnerOps {
     relay: Arc<Relay>,
+    results: Arc<super::result_outbox::ResultOutbox>,
     log: Arc<BridgeLog>,
+    pi_queue: Mutex<pi_queue::Watch>,
     corr: CorrLog,
     handoff_dir: PathBuf,
     env: Arc<dyn OpsEnv>,
@@ -668,6 +670,7 @@ mod handoff_wait;
 mod handover;
 mod inherit;
 mod launch_inherit;
+mod pi_queue;
 mod restart_left;
 mod slash_wait;
 mod worker_slash;

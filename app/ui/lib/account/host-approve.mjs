@@ -31,6 +31,10 @@ export const claimedOf = body => {
   const claimed = cleanClaimed(body?.claimed)
   return claimed ? { claimed, accountState: body?.account_state === 'existing' ? 'existing' : 'new' } : {}
 }
+export const joinedOf = body => {
+  const { id, name, account } = body?.joined ?? {}
+  return typeof id === 'string' && id ? { joined: { id, name: typeof name === 'string' ? name : '', account: cleanClaimed(account) } } : {}
+}
 export const claimedLine = (peek, go = '核准', binds = false) => (peek?.claimed
   ? `代理自報的帳號是 ${CLAIM_PLATFORM[peek.claimed.vendor] ?? peek.claimed.vendor}「${peek.claimed.account}」。${CLAIMED_TEXT.note}${peek.accountState === 'existing' ? (binds ? CLAIMED_TEXT.existing(go) : CLAIMED_TEXT.existingUnbound(go)) : (binds ? CLAIMED_TEXT.fresh(go) : CLAIMED_TEXT.freshUnbound(go))}`
   : '')
@@ -49,7 +53,7 @@ export function readPeekBody(body) {
     const name = typeof body.name === 'string' && body.name.trim() && !hasControl(body.name) ? [...body.name.trim()].slice(0, 40).join('') : null
     const minutes = Number.isFinite(body.age_s) && body.age_s >= 0 ? Math.floor(body.age_s / 60) : null
     const bind = kind === 'bind' ? { bind: true, replacesKey: body.replaces_key === true } : {}
-    return { ok: true, cloud: kind === 'cloud', name, minutes, ...bind, ...(kind === 'cloud' ? claimedOf(body) : {}) }
+    return { ok: true, cloud: kind === 'cloud', name, minutes, ...bind, ...(kind === 'cloud' ? claimedOf(body) : {}), ...joinedOf(body) }
   }
   logUnknownKind(body)
   return { ok: false, code: 'unknown_kind', text: UNKNOWN_KIND_TEXT }

@@ -47,9 +47,9 @@ test('舊版收發室橋在跑：顯示由舊版負責；開關放行才出現�
 
 test('允許其他設備替這台開新夥伴（#5998 在安全性頁）：預設關，打開後開關亮起；按下去送出 bridge-launch', async () => {
   const off = await render({ ...base(), bridge: bridge() }, 'security')
-  assert.match(off, /role="switch"[^>]*aria-checked="false"[^>]*aria-label="允許我的其他設備替這台開新夥伴"/)
+  assert.match(off, /role="switch"[^>]*aria-checked="false"[^>]*aria-label="允許我的其他設備替你的電腦開新夥伴"/)
   const on = await render({ ...base(), bridge: bridge({ enabled: true, running: true, remoteLaunch: true }) }, 'security')
-  assert.match(on, /role="switch"[^>]*aria-checked="true"[^>]*aria-label="允許我的其他設備替這台開新夥伴"/)
+  assert.match(on, /role="switch"[^>]*aria-checked="true"[^>]*aria-label="允許我的其他設備替你的電腦開新夥伴"/)
   assert.ok(SettingsPanel.template.includes("act('bridge-launch', v)"))
 })
 

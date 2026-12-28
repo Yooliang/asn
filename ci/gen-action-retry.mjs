@@ -7,12 +7,15 @@ import { WEB_ALLOWED_ACTIONS } from '../supabase/functions/_shared/web_session.t
 export const SOURCE_FILE = 'supabase/functions/_shared/action_retry.json'
 export const RETRY_FILE = 'app/ui/lib/web/action-retry.mjs'
 
-export const retryText = ({ safe, keyed }, allowed = WEB_ALLOWED_ACTIONS) => [
+export const retryText = ({ safe, keyed, must_have: mustHave }, allowed = WEB_ALLOWED_ACTIONS) => [
   'export const RETRY_SAFE_ACTIONS = Object.freeze([',
   ...safe.filter(action => allowed.has(action)).map(action => `  ${JSON.stringify(action)},`),
   '])',
   'export const RETRY_KEY_OF = Object.freeze({',
   ...Object.entries(keyed).filter(([action]) => allowed.has(action)).map(([action, key]) => `  ${action}: ${JSON.stringify(key)},`),
+  '})',
+  'export const MUST_HAVE = Object.freeze({',
+  ...Object.entries(mustHave).filter(([action]) => allowed.has(action)).map(([action, need]) => `  ${action}: ${JSON.stringify(need)},`),
   '})',
   '',
 ].join('\n')

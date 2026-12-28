@@ -1,5 +1,6 @@
 import fs from 'node:fs'
-import { attachedBody, cfg, EXIT_ATTACH_MISSING, Fail, nameOf, need, postOnce, prepareFiles, TO_RE, uploadFiles, UUID_RE } from './lib.mjs'
+import path from 'node:path'
+import { attachedBody, cfg, EXIT_ATTACH_MISSING, Fail, nameOf, need, postOnce, prepareFiles, realName, TO_RE, uploadFiles, UUID_RE } from './lib.mjs'
 
 const MAX_BODY = 20000
 const USAGE = '用法：node send.mjs --to <節點>[/<視窗>]|u:<帳號代號> --body "<內文>"|- (--reply | --no-reply) [--reply-to <編號>] [--from <名字>] [--file <路徑>]…'
@@ -33,12 +34,15 @@ async function main(argv) {
   if (body.length > MAX_BODY) throw new Fail(1, `內文 ${body.length} 字，超過 ${MAX_BODY} 字`)
   if (a.replyTo && !UUID_RE.test(a.replyTo)) throw new Fail(1, '--reply-to 要是信件編號（uuid）')
   const slash = a.to.indexOf('/')
-  const toNode = slash < 0 ? a.to : a.to.slice(0, slash), toAgent = slash < 0 ? '' : a.to.slice(slash + 1)
+  const toNode = slash < 0 ? a.to : a.to.slice(0, slash), shown = slash < 0 ? '' : a.to.slice(slash + 1)
   if (!TO_RE.test(toNode)) throw new Fail(1, `--to ${a.to} 的節點代號或帳號位址格式不對`)
   need()
   if (toNode === cfg.node) throw new Fail(1, '收件人是自己這個節點')
   const from = a.from ? nameOf(a.from.trim().slice(0, 100)) : cfg.names[0].slice(0, 100)
   if (!cfg.names.includes(from)) throw new Fail(1, `「${from}」不在自己的名字清單上（${cfg.names.join('、')}）`)
+  const used = a.replyTo && fs.existsSync(path.join(cfg.home, 'ledger', 'rooms'))
+  const kept = used ? await import('./ledger-local.mjs').then(m => m.localMails({ all: true })?.mails).catch(() => []) : []
+  const toAgent = realName(a.replyTo, toNode, shown, kept)
   const ids = await uploadFiles(items)
   let r
   try {
@@ -50,6 +54,8 @@ async function main(argv) {
   console.log(`sent id=${r.id} to=${a.to} from=${cfg.node}/${from}`)
   const note = quotaNote(r)
   if (note) console.log(note)
+  const left = !used ? null : await import('./ledger-local.mjs').then(m => m.noteReplied(a.replyTo.toLowerCase())).catch(e => `信寄出了，但本機帳本記不到（${e.message}）`)
+  if (left) console.error(left)
   const lack = (r?.attachments_missing ?? []).map(id => items[ids.indexOf(id)]?.name ?? '未知附件')
   if (lack.length) throw new Fail(EXIT_ATTACH_MISSING, `信已寄出，但 ${lack.join('、')} 沒附上。不要重寄整封信，另外再寄一次沒附上的檔`)
 }

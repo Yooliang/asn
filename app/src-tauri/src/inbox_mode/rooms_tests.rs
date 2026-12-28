@@ -50,17 +50,17 @@ struct Box_ {
     _d: tempfile::TempDir,
     dir: PathBuf,
     store: InboxStore,
-    cursors: Cursors,
+    read: rooms::Read,
 }
 
 fn open(d: tempfile::TempDir) -> Box_ {
     let dir = d.path().to_path_buf();
-    Box_ { store: InboxStore::open(&dir).unwrap(), cursors: Cursors::load(&dir), dir, _d: d }
+    Box_ { store: InboxStore::open(&dir).unwrap(), read: rooms::Read::load(&dir, &|_| {}), dir, _d: d }
 }
 
 async fn pull(r: &Room, b: &mut Box_) -> Result<usize, String> {
     let api = Relay::new(r.fake.url(), "k".into(), "T".into(), "T".into());
-    rooms::pull(&api, &mut b.store, &mut b.cursors, NOW, &|| "2026-10-24T01:00:00.000Z".into(), &|_| {}).await
+    rooms::pull(&api, &mut b.store, &mut b.read, &|_| None, NOW, &|| "2026-10-24T01:00:00.000Z".into(), &|_| {}).await
 }
 
 fn bodies(b: &Box_) -> Vec<String> {
@@ -82,7 +82,7 @@ async fn 被點名的群組訊息存進收件匣_沒點名的不存_重開不重
     assert_eq!(r.fake.of("room_read").len(), 1, "沒有新訊息就不讀");
     let mut again = open(b._d);
     std::fs::remove_file(again.dir.join("rooms-cursor.json")).unwrap();
-    again.cursors = Cursors::load(&again.dir);
+    again.read.cursors = Cursors::load(&again.dir);
     assert_eq!(pull(&r, &mut again).await, Ok(0), "游標不見也不重存");
     assert_eq!(bodies(&again), ["@T-收件匣 對一下帳"]);
 }

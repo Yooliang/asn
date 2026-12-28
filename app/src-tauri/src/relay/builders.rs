@@ -41,6 +41,9 @@ pub fn build_launch_body(raw: &Value) -> Result<Value, String> {
         return Err("第一句話最多 4000 字".into());
     }
     let mut body = json!({ "node": node, "profile": profile, "name": name, "cwd": cwd, "first_message": first });
+    if let Some(c) = client_id_of(o) {
+        body["client_id"] = json!(c);
+    }
     let pi = launch_pi_fields(o)?;
     if let Some((provider, model)) = pi {
         body["pi_provider"] = json!(provider);
@@ -82,6 +85,17 @@ pub(super) fn launch_model_field(o: &serde_json::Map<String, Value>) -> Result<O
 pub(super) fn is_uuid_str(s: &str) -> bool {
     let b = s.as_bytes();
     b.len() == 36 && b.iter().enumerate().all(|(i, c)| if [8, 13, 18, 23].contains(&i) { *c == b'-' } else { c.is_ascii_hexdigit() })
+}
+
+pub(crate) fn with_press_id(mut body: Value, id: Option<&str>) -> Value {
+    if let Some(c) = id.filter(|c| is_uuid_str(c)) {
+        body["client_id"] = json!(c);
+    }
+    body
+}
+
+fn client_id_of(o: &serde_json::Map<String, Value>) -> Option<&str> {
+    o.get("client_id").and_then(Value::as_str).filter(|c| is_uuid_str(c))
 }
 
 pub fn build_launchers_body(ids: Option<&[String]>) -> Result<Value, String> {
@@ -137,6 +151,9 @@ pub fn build_partner_op_body(raw: &Value) -> Result<Value, String> {
     }
     if let Some(n) = name {
         b["name"] = json!(n);
+    }
+    if let Some(c) = client_id_of(o) {
+        b["client_id"] = json!(c);
     }
     match op {
         "rename" => {
@@ -286,15 +303,14 @@ pub fn build_acct_ask_body(node: &str) -> Result<Value, String> {
     Ok(body)
 }
 
-pub fn build_acct_switch_body(node: &str, email: &str) -> Result<Value, String> {
+pub fn build_acct_switch_body(node: &str, email: &str, client_id: Option<&str>) -> Result<Value, String> {
     if !acct_node_ok(node) {
         return Err("設備代號不對".into());
     }
     let email = acct_email(email).ok_or("email 格式不對")?;
-    Ok(json!({ "node": node, "vendor": "claude", "email": email }))
+    Ok(with_press_id(json!({ "node": node, "vendor": "claude", "email": email }), client_id))
 }
 
-/// 一到二十個 UUID 的編號清單 → `{ "ids": [...] }`；不合就回 `err`
 fn uuid_ids_body(ids: &[String], err: &str) -> Result<Value, String> {
     if (1..=20).contains(&ids.len()) && ids.iter().all(|i| is_uuid_str(i)) {
         Ok(json!({ "ids": ids }))
@@ -304,12 +320,12 @@ fn uuid_ids_body(ids: &[String], err: &str) -> Result<Value, String> {
 }
 
 pub fn build_acct_status_body(ids: &[String]) -> Result<Value, String> {
-    uuid_ids_body(ids, "指令編號不對")
+    uuid_ids_body(ids, "要查的切換帳號紀錄格式不對")
 }
 
 pub fn build_acct_cancel_body(id: &str) -> Result<Value, String> {
     if !is_uuid_str(id) {
-        return Err("指令編號不對".into());
+        return Err("這次切換帳號的紀錄格式不對".into());
     }
     Ok(json!({ "id": id }))
 }
@@ -418,11 +434,11 @@ pub const GROUP_CARDS_MAX: u64 = 99;
 
 pub const GROUP_CARD_FIND_MAX: usize = 40;
 
-pub const GROUP_ACTIONS: [&str; 20] = [
+pub const GROUP_ACTIONS: [&str; 21] = [
     "group_create", "group_invite_create", "group_invite_revoke", "group_invite_preview", "group_invite_accept",
     "group_upgrade", "group_leave", "group_ai_add", "group_ai_remove", "group_allow_others", "group_confirm_decide", "group_confirm_list",
     "group_rename", "group_note_list", "group_card_grant", "group_card_default_set", "group_card_empty_list", "group_card_find",
-    "group_member_remove", "group_card_submit",
+    "group_member_remove", "group_card_submit", "group_member_update",
 ];
 
 pub fn valid_invite_code(s: &str) -> bool {
@@ -584,6 +600,16 @@ pub fn build_group_body(action: &str, raw: &Value) -> Result<Value, String> {
             b["room"] = json!(group_room(o)?);
             let m = o.get("member").and_then(Value::as_str).filter(|m| m.strip_prefix("x:").is_some_and(is_uuid_str)).ok_or("成員格式不對")?;
             b["member"] = json!(m);
+        }
+        "group_member_update" => {
+            b["room"] = json!(group_room(o)?);
+            let m = o.get("member").and_then(Value::as_str).filter(|m| m.strip_prefix("x:").is_some_and(is_uuid_str)).ok_or("成員格式不對")?;
+            b["member"] = json!(m);
+            b["ai_note"] = match o.get("ai_note") {
+                Some(Value::Null) => Value::Null,
+                Some(Value::String(n)) if n.chars().count() <= 50 && !n.chars().any(|c| c.is_control() || matches!(c, '\u{2028}' | '\u{2029}')) => json!(n),
+                _ => return Err("身分備註要 50 字以內、不能有換行".into()),
+            };
         }
         "group_rename" => {
             b["room"] = json!(group_room(o)?);
