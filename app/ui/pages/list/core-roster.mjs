@@ -220,7 +220,7 @@ export const dm = createDmState()
 export const core = new AsnCore({
   transport: withPairs(transport, { dm }), store: saveHealth.watchStore('chats', chatsStore), selfNode: info.node, windowName: info.window_name,
   isChatVisible: chatShownId, isChatWatched: chatWatchedId, isActive: () => rosterScreen.visible(), screen: rosterScreen, network: pageNetwork, listPace,
-  aliases: info.old_names,
+  aliases: info.old_names, removedNodes: () => devPrefs.deviceRemoved,
   pollMs: info.poll_ms, rosterMs: info.roster_ms, backlogAfterMs: PHONE_BACKLOG_AFTER_MS,
   log: m => console.info('[ASN]', m), ...(isWeb ? { saveLimit: WEB_SAVE_LIMIT } : {}),
 })
@@ -283,6 +283,7 @@ export const nodeOrder = ref([])
 export const asnBadge = node => deviceAsn(asnMap.value[node])
 export const nodeFacts = ref({})
 export const nodeNames = ref({})
+export const realNames = ref({})
 export const nodeKinds = ref({})
 export const asnMap = ref({})
 export const asnLastMap = ref({})
@@ -303,6 +304,7 @@ export const sync = () => {
   nodeOrder.value = s.nodeOrder
   asnMap.value = s.asn ?? {}; asnLastMap.value = s.asnLast ?? {}; cloudOnline.value = s.cloudOnline ?? []; cloudStateMap.value = s.cloudState ?? {}
   nodeNames.value = s.nodeNames ?? {}
+  realNames.value = s.realNames ?? {}
   nodeFacts.value = s.nodeFacts ?? {}
   nodeKinds.value = s.nodeKinds ?? {}
   conn.value = s.conn

@@ -81,15 +81,15 @@ export const CHATPANE_TEMPLATE = `
                 <template v-else>
                   <div class="att" v-for="p in imgsOf(m)" :key="p.id">
                     <att-photo :p="p" :state="picState(p)" :src="picSrc(p)" :box="picBox(p)" :title="photoTitle(p)" :big-text="picBig(p)" :texts="picWhy(p)" :can-open="!!photoApi" @open="openPhoto(p)" @retry="wantInline(p, true)" @load="wantInline(p, true)"></att-photo>
-                    <att-actions v-if="photoApi && picActs(p) !== 'none'" :items="attItems(p)" :off="picActs(p) === 'off'" :note="picNote(p)" :label="'照片：' + p.name" @act="k => actPhoto(p, k)"></att-actions>
+                    <att-actions v-if="photoApi && picActs(p) !== 'none'" :items="attItems(p)" :off="picActs(p) === 'off' || isSaving(p)" :note="picNote(p)" :label="'照片：' + p.name" @act="k => actPhoto(p, k)"></att-actions>
                   </div>
                 </template>
                 <div class="att" v-for="p in filesOf(m)" :key="p.id">
-                  <button type="button" class="filecard" :class="{ gone: expired(p) }" :title="photoTitle(p)" :aria-label="'檔案：' + photoTitle(p) + (expired(p) ? '（已過期）' : '，' + fileHint(p))" :disabled="expired(p) || !photoApi" @click="openPhoto(p)">
+                  <button type="button" class="filecard" :class="{ gone: expired(p) }" :title="photoTitle(p)" :aria-label="'檔案：' + photoTitle(p) + (expired(p) ? '（已過期）' : '，' + fileHint(p))" :disabled="expired(p) || !photoApi" :aria-busy="isSaving(p) ? 'true' : null" @click="openPhoto(p)">
                     <svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><path d="M6 2.5h8.5L19 7v14.5H6z" fill="#fff" stroke="#4a5d73" stroke-width="1.4" stroke-linejoin="round"/><path d="M14.5 2.5V7H19" fill="none" stroke="#4a5d73" stroke-width="1.4" stroke-linejoin="round"/></svg>
                     <span class="fc-text"><span class="fc-name">{{ p.name }}</span><span class="fc-sub">{{ expired(p) ? '已過期，檔案已刪除' : formatBytes(p.bytes) + '　' + fileHint(p) }}</span></span>
                   </button>
-                  <att-actions v-if="photoApi && fileItems(p).length" :items="fileItems(p)" :label="'檔案：' + p.name" @act="k => actPhoto(p, k)"></att-actions>
+                  <att-actions v-if="photoApi && fileItems(p).length" :items="fileItems(p)" :off="isSaving(p)" :label="'檔案：' + p.name" @act="k => actPhoto(p, k)"></att-actions>
                 </div>
               </div>
             </div>
@@ -219,7 +219,7 @@ export const CHATPANE_TEMPLATE = `
         <span class="pv-sub" v-if="viewer.at">{{ viewer.at }}</span>
       </div>
       <span class="pv-count" v-if="viewer.total > 1" role="status">第 {{ viewer.n }}／{{ viewer.total }} 張</span>
-      <asn-button v-if="!viewerHere" class="pv-btn pv-save" @click="saveViewer" :disabled="viewer.busy || !(viewer.src || viewer.doc)" aria-label="另存" title="另存">
+      <asn-button v-if="!viewerHere" class="pv-btn pv-save" @click="saveViewer" :disabled="isSaving(viewer) || !(viewer.src || viewer.doc)" aria-label="另存" title="另存">
         <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><defs><linearGradient id="pvgb" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8ec5f2"/><stop offset="1" stop-color="#2f78bd"/></linearGradient></defs><circle cx="12" cy="12" r="10" fill="url(#pvgb)" stroke="#245f96" stroke-width="1.2"/><path d="M12 6.2v7.4M8.6 10.6l3.4 3.4 3.4-3.4M7.4 17h9.2" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
         <line-icon name="save" :size="22"></line-icon>
       </asn-button>

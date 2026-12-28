@@ -116,7 +116,7 @@ import {
   isDeviceOnline, moveDevice, removeDevice, reorderDevice, restoreDevice, showDevice, visibleRows
 } from '../../lib/device/device-order.mjs'
 import { dialogTitle as deviceAcctTitle, dialogView as deviceAcctViewOf } from '../../lib/device/device-acct-dialog.mjs'
-import { deviceNameError, deviceNameOf } from '../../lib/device/device-known.mjs'
+import { deviceNameError, deviceNameOf, displayDeviceName } from '../../lib/device/device-known.mjs'
 import { alignDeviceName, syncPendingDeviceName } from '../../lib/device/device-rename.mjs'
 import { progressText, updateBarOn, updateNoticeText, updateStatus } from '../../lib/update/update.mjs'
 import {
@@ -140,7 +140,7 @@ import { narrowPeerVerifyApi, peerVerifyApi } from './ops-transport.mjs'
 import { remoteSetupApi } from './ops-transport.mjs'
 import {
   asnMap, avOf, avatars,beingViewed, cloudOnline, conn,connWhy, core, dims, dismissNotSaved, dismissReloginBar,
-  askLocalNotice, cancelLocalNotice, confirmLocalNotice, dismissLocalNotice, friends, goLogin, hub, linkReplaced, loadOlder, localConfirm, localNotices, logs, noticeD, wideLogs, lookNow, meAv, mineViewApi, nodeNames, openedRooms, paneNames,
+  askLocalNotice, cancelLocalNotice, confirmLocalNotice, dismissLocalNotice, friends, goLogin, hub, linkReplaced, loadOlder, localConfirm, localNotices, logs, noticeD, wideLogs, lookNow, meAv, mineViewApi, nodeNames, realNames, openedRooms, paneNames,
   partnerSync, pollOpenWindows, pushLog, refreshRooms, reloginBar, remoteBtn, deskRemoteInput,
   requestRemoteUpdate, retryPartnerSync, rosterGap, pendingRows, retryLink, retryRoster, retrySysAlert, roomFriends, roomRows, roomsNote,
   narrowBack, narrowFourth, narrowFourthSt, narrowLeave, narrowLeaveSt, narrowSetSt, narrowSheetNav, narrowSheetGate, pushNarrowSheet, launchUnseen, rosterFail, sess, setLaunchGoRoster, setOnSignedIn, sizes, sync, sysAlert, ui, usageShare, rosterBusy, rosterMiss, rosterRetry, rosterUnread
@@ -337,7 +337,7 @@ const app = createApp({
     const narrowAsks = reactive(useNarrowAsks({
       reactive, enabled: () => isPhone, drawerEnabled: () => accountAuthApi?.supported?.() === true, askApi: mobileAskApi, accountAuth: accountAuthApi, verifyApi: peerVerifyApi,
       openLink: linkApi.openLink, notify: pageResult, readClipboard: () => navigator.clipboard.readText(), signedIn: () => reloginBar.signedIn, visible: () => listScreen.visible(),
-      deviceName: node => deviceNameOf(node, { nodeNames: nodeNames.value, friends: friends.value }), bellTaps, onAuthorized: ({ node, account, healthy }) => { if (!healthy) authPending.start(node, account); void accounts.refreshRoster(); void accounts.loadReports([node]) },
+      deviceName: node => deviceNameOf(node, { nodeNames: nodeNames.value, friends: friends.value }), realLabel: node => displayDeviceName(realNames.value[node]), bellTaps, onAuthorized: ({ node, account, healthy }) => { if (!healthy) authPending.start(node, account); void accounts.refreshRoster(); void accounts.loadReports([node]) },
       sheetNav: { nav: narrowSheetNav, push: pushNarrowSheet, gate: narrowSheetGate }, onVisible: fn => listScreen.onVisibility(fn),
     }))
     const narrowAccountAuth = Object.freeze({ ...accountAuthApi, authorize: pick => narrowAsks.openRelogin(pick) })

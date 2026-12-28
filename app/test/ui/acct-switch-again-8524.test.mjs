@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createAccountsUi } from '../../ui/lib/account/claude-accounts.mjs'
 import { acctRowRun } from '../../ui/lib/mobile/mobile-acct.mjs'
+import { createSamePress } from '../../ui/lib/core/client-id.mjs'
 import { PHONE_ACCOUNT_CMDS, makeAccountsApi, makeMobileAccountApi } from '../../ui/lib/core/tauri.mjs'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
@@ -47,3 +48,14 @@ for (const kind of Object.keys(SHELLS)) {
     assert.equal(two2, two)
   })
 }
+
+test('#8524 沒收到回應的編號只留十分鐘，九分鐘內再按還是同一次', async () => {
+  let clock = 0, n = 0
+  const press = createSamePress({ newId: () => `id${++n}`, now: () => clock })
+  const seen = []
+  for (const wait of [0, 9, 9, 11]) {
+    clock += wait * 60_000
+    await press('那台', { email: 'a@x.test' }, async b => { seen.push(b.client_id) })
+  }
+  assert.deepEqual(seen, ['id1', 'id1', 'id1', 'id2'])
+})

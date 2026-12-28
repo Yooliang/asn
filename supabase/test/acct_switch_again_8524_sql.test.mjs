@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { track, closeAtEnd, fastPGlite } from './_pglite_close.mjs'
 import { SUPABASE_STUBS, migrationFiles, readMigration, runnable } from '../tools/schema-lib.mjs'
 import { relayWorld, sha } from './_relay_entry.mjs'
-import { runAcctSwitch } from '../../app/ui/lib/mobile/mobile-acct.mjs'
+import { sendAcctSwitch } from '../../app/ui/lib/core/client-id.mjs'
 
 const MIG = '20261227620000_acct_switch_again.sql'
 const DOWN = runnable(readMigration(`../rollback/${MIG.replace('.sql', '_down.sql')}`))
@@ -40,37 +40,34 @@ async function boot(files = () => true) {
     return r.body
   }
   const pc = async (action, body) => (await w.call(action, { as: 'k-pc1', body })).body
-  const press = (email, whileWaiting = async () => {}) => runAcctSwitch({
-    acctSwitch: (node, email, client_id) => phone('acct_switch', { node, vendor: 'claude', email, client_id }),
-    acctStatus: async ids => { await whileWaiting(ids[0]); return phone('acct_switch_status', { ids }) },
-  }, 'pc1', email, { sleep: async () => {}, pollMax: 1 })
+  const press = email => sendAcctSwitch({ node: 'pc1', email }, b => phone('acct_switch', { vendor: 'claude', ...b }))
+  const seen = async id => (await phone('acct_switch_status', { ids: [id] })).switches.map(x => x.status)
   const rows = async () => (await db.query('select id, email, status, client_id from relay.account_switches order by created_at')).rows
   const later = mins => db.exec(`update relay.account_switches set created_at = created_at - interval '${mins} minutes', taken_at = taken_at - interval '${mins} minutes'`)
-  return { db, net, raw, pc, press, rows, later }
+  return { db, net, raw, pc, press, seen, rows, later }
 }
-const approve = s => async id => { await s.pc('acct_switch_pending'); await s.pc('acct_switch_result', { id, status: 'ok' }) }
+const lost = p => assert.rejects(p, /Failed to fetch/)
 
 test('#8524 送出時回應斷掉再按：接回原本那一筆、照常等到換好，那台只問一次', { skip }, async () => {
   const s = await boot()
   s.net.lost = 1
-  assert.equal((await s.press(A)).phase, 'failed')
+  await lost(s.press(A))
   const [first] = (await s.pc('acct_switch_pending')).requests
-  const seen = []
-  const done = await s.press(A, async id => { seen.push(id); await s.pc('acct_switch_result', { id, status: 'ok' }) })
-  assert.equal(done.phase, 'done')
-  assert.deepEqual(seen, [first.id])
-  assert.deepEqual((await s.rows()).map(r => [r.id, r.status]), [[first.id, 'ok']])
-  assert.equal((await s.press(A, approve(s))).phase, 'done')
+  const { id } = await s.press(A)
+  assert.equal(id, first.id)
+  assert.deepEqual(await s.seen(id), ['taken'])
+  await s.pc('acct_switch_result', { id, status: 'ok' })
+  assert.deepEqual(await s.seen(id), ['ok'])
+  assert.equal((await s.rows()).length, 1)
+  assert.notEqual((await s.press(A)).id, id)
   assert.equal((await s.rows()).length, 2)
 })
 
 test('#8524 斷線後改按別的帳號：照舊說那台還在處理前一個', { skip }, async () => {
   const s = await boot()
   s.net.lost = 1
-  await s.press(B)
-  const other = await s.press(A)
-  assert.equal(other.phase, 'failed')
-  assert.match(String(other.fail.error), /busy/)
+  await lost(s.press(B))
+  await assert.rejects(s.press(A), /busy/)
   assert.deepEqual((await s.rows()).map(r => r.email), [B])
 })
 

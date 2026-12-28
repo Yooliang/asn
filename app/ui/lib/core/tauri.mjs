@@ -19,7 +19,7 @@ const logFail = (cmd, msg) => {
     const key = `${cmd}\n${text}`
     const now = Date.now()
     const last = recentFail.get(key)
-    if (last !== undefined && now - last < INVOKE_LOG_DEDUP_MS) return
+    if (last !== undefined && Math.abs(now - last) < INVOKE_LOG_DEDUP_MS) return
     if (recentFail.size >= 200) for (const [k, t] of recentFail) if (now - t >= INVOKE_LOG_DEDUP_MS) recentFail.delete(k)
     if (recentFail.size >= 200) recentFail.clear()
     recentFail.set(key, now)
