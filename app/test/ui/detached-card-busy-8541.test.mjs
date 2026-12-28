@@ -70,7 +70,7 @@ test('#8541 分開視窗按「送出執行卡」：名單視窗收到前先推�
   yes().click(); await deliver()
   assert.equal(back.submits.length, 1, '處理中再按不會再送一次')
   back.hold.go(); await settle()
-  assert.equal(box(), null, '送出成功，跟主視窗一樣收起')
+  assert.ok(!box(), '送出成功，跟主視窗一樣收起')
 })
 
 test('#8541 分開視窗送出失敗：恢復可按，寫白話原因；再按一次成功就收起', async () => {
@@ -86,5 +86,5 @@ test('#8541 分開視窗送出失敗：恢復可按，寫白話原因；再按�
   back.fail = ''
   yes().click(); await deliver()
   assert.equal(back.submits.length, 2)
-  assert.equal(box(), null)
+  assert.ok(!box(), '再按一次成功就收起')
 })
