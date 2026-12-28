@@ -4,6 +4,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import * as groups from '../../ui/lib/rooms/groups.mjs'
+import { rustProd } from '../helpers/rust-source-scan.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../../..')
 const read = (...p) => fs.readFileSync(path.join(root, ...p), 'utf8').replace(/\r\n/g, '\n')
@@ -64,7 +65,8 @@ test('#4383 官網 /i/ 頁：解析模組的前綴與碼格式等於共用案例
   assert.equal(page.appLink(CODE), V.scheme + CODE)
   const html = read('site_official', 'public', 'i', 'index.html')
   assert.match(html, /<script type="module" src="\/i\/i\.js"><\/script>/, 'i.js 用 import，要當模組載入')
-  assert.match(read('site_official', 'public', 'i', 'i.js'), /^import \{ appLink, inviteCodeFromPage \} from '\.\/invite-code\.js'$/m)
+  assert.equal(page.INVITE_HOST, V.hosts[0])
+  assert.match(read('site_official', 'public', 'i', 'i.js'), /^import \{ inviteCodeFromPage, openLink \} from '\.\/invite-code\.js'$/m)
 })
 
 test('#4383 Android 與 tauri 設定的 /i/ 網域等於共用案例的網域清單', () => {
@@ -87,7 +89,7 @@ const SCAN = ['app/ui', 'app/src-tauri/src', 'supabase/functions', 'site_officia
 const LINK_RE = /asn:(?:\\?\/){2}invite|\\?\/i\\?\/(?!i\.(?:js|css)\b)/i
 const isTestFile = f => /(_test\.ts|\.test\.m?js|(^|\/)tests?(\.rs|\/))/.test(f)
 function inviteLinkHits(file, text) {
-  const body = file.endsWith('.rs') ? text.split(/^\s*#\[cfg\(test\)\]/m)[0] : text
+  const body = file.endsWith('.rs') ? rustProd(text) : text
   return body.split('\n').map((l, i) => ({ file, line: i + 1, text: l.trim() }))
     .filter(l => !/^(\/\/|\/\*|\*|<!--)/.test(l.text) && LINK_RE.test(l.text))
 }

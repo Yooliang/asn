@@ -4,7 +4,8 @@ import { webUnsupported } from '../web/web-errors.mjs'
 import { groupRequest } from '../web/web-requests.mjs'
 import { LINK_REFUSED, POPUP_BLOCKED, linkAllowed, openInNewTab } from '../web/web-host.mjs'
 import { attachmentInfo, downloadAttachment, fetchAttachment, sendAttachment, triggerDownload } from '../web/web-attach.mjs'
-import { LIFF_TEXT } from './liff-login.mjs'
+import { CONNECT_FAILED, OFFLINE_TEXT } from '../notice/plain-errors.mjs'
+import { canRetry, LIFF_TEXT } from './liff-login.mjs'
 
 export const LIFF_GROUP_ACTIONS = Object.freeze(['group_invite_preview', 'group_invite_accept', 'group_card_submit'])
 export const LIFF_BACKEND_COMMANDS = Object.freeze(['relay_rooms', 'relay_room_read', 'relay_room_post'])
@@ -14,6 +15,8 @@ export const LIFF_UNUSABLE_EVENT = 'asn:liff-unusable'
 export const LIFF_UNUSABLE_CODE = 'liff:unusable'
 
 export const liffUnusableError = reason => Object.assign(new Error(LIFF_TEXT[reason] ?? LIFF_TEXT.unusable), { code: reason === 'redirecting' ? 'liff:redirecting' : LIFF_UNUSABLE_CODE, reason })
+
+const blipError = reason => new Error(reason === 'offline' ? `${CONNECT_FAILED}：${OFFLINE_TEXT}` : LIFF_TEXT[reason])
 
 const groupCall = args => {
   if (!LIFF_GROUP_ACTIONS.includes(args?.action)) throw webUnsupported()
@@ -40,17 +43,17 @@ export function createLiffHost({ backend, login, base = '', fetchFn = undefined,
     return liffUnusableError(reason)
   }
   async function renewing(action, options) {
-    try {
-      return await backend.call(action, options)
-    } catch (e) {
-      if (e?.code !== SIGNED_OUT_CODE) throw e
-      const again = await login.renew()
-      if (again.reason === 'redirecting') throw liffUnusableError('redirecting')
-      if (!again.ok) throw giveUp(again.reason)
-      try { return await backend.call(action, options) } catch (e2) {
-        if (e2?.code === SIGNED_OUT_CODE) throw giveUp('unusable')
-        throw e2
+    for (let own = false; ;) {
+      const used = login.turn?.()
+      try { return await backend.call(action, options) } catch (e) {
+        if (e?.code !== SIGNED_OUT_CODE) throw e
+        if (own) throw giveUp('unusable')
       }
+      const again = await login.renew(used)
+      if (again.reason === 'redirecting') throw liffUnusableError('redirecting')
+      if (canRetry(again.reason)) throw blipError(again.reason)
+      if (!again.ok) throw giveUp(again.reason)
+      own = again.shared !== true
     }
   }
   const openOutside = url => {

@@ -4,7 +4,7 @@ import { RETRY_KEY_OF, RETRY_SAFE_ACTIONS } from './action-retry.mjs'
 export const UPLINK_MAX_BYTES = 240 * 1024
 export const LINK_TOKEN_ACTION = 'link_token'
 
-const UNDONE = new Set(['https_only', 'busy', 'rate_limited', 'too_large'])
+const UNDONE = new Set(['https_only', 'busy', 'rate_limited', 'too_large', 'web_pin'])
 const UNSURE = new Set(['timeout', 'unreachable', 'response_too_large'])
 
 export function canResend(action, params) {
@@ -45,6 +45,6 @@ export function createUplink({ find, log }) {
       log('[ASN]', `網頁後台 ${action} 走常駐連線沒有結果：${code}`)
       return { go: resend ? 'https' : 'lost' }
     }
-    return { go: 'refused', status, code }
+    return { go: 'refused', status, code, body }
   }
 }

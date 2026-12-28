@@ -3,6 +3,18 @@ use std::collections::BTreeMap;
 
 pub(crate) const LINK_VERSION: i64 = 1;
 pub(crate) const LINK_CLOSE_REPLACED: i64 = 4409;
+pub(crate) const LINK_CLOSE_VERSION: i64 = 4426;
+const TOO_OLD: &str = "too_old";
+const TOO_NEW: &str = "too_new";
+const MISMATCH: &str = "mismatch";
+
+pub(crate) fn version_note(why: &str) -> &'static str {
+    match why {
+        TOO_OLD => "這一版的即時連線太舊，後台已經不支援；先照一般方式收信，更新後會恢復",
+        TOO_NEW => "後台的即時連線還沒更新到這一版；先照一般方式收信，後台更新後會恢復",
+        _ => "即時連線的版本和後台對不上；先照一般方式收信，版本對上後會恢復",
+    }
+}
 
 #[derive(Clone, Copy)]
 pub(crate) struct LinkConfig {
@@ -13,12 +25,13 @@ pub(crate) struct LinkConfig {
     pub backoff_ms: i64,
     pub backoff_max_ms: i64,
     pub replaced_ms: i64,
+    pub version_ms: i64,
     pub cursor: i64,
 }
 
 impl Default for LinkConfig {
     fn default() -> Self {
-        LinkConfig { timeout_ms: 8000, ping_ms: 30000, ping_misses: 2, connect_fails: 3, backoff_ms: 1000, backoff_max_ms: 30000, replaced_ms: 600000, cursor: 0 }
+        LinkConfig { timeout_ms: 8000, ping_ms: 30000, ping_misses: 2, connect_fails: 3, backoff_ms: 1000, backoff_max_ms: 30000, replaced_ms: 600000, version_ms: 600000, cursor: 0 }
     }
 }
 
@@ -38,6 +51,7 @@ impl LinkConfig {
         pick("backoffMs", &mut cfg.backoff_ms);
         pick("backoffMaxMs", &mut cfg.backoff_max_ms);
         pick("replacedMs", &mut cfg.replaced_ms);
+        pick("versionMs", &mut cfg.version_ms);
         pick("cursor", &mut cfg.cursor);
         cfg
     }
@@ -53,6 +67,7 @@ struct Pending {
 
 pub(crate) struct LinkCore {
     cfg: LinkConfig,
+    hello: Option<Value>,
     phase: &'static str,
     fallback: bool,
     cursor: i64,
@@ -67,7 +82,12 @@ pub(crate) struct LinkCore {
 
 impl LinkCore {
     pub(crate) fn new(cfg: LinkConfig) -> LinkCore {
-        LinkCore { cfg, phase: "stopped", fallback: false, cursor: cfg.cursor, fails: 0, misses: 0, ping_outstanding: false, resyncing: false, next_ping_at: None, reconnect_at: None, pending: BTreeMap::new() }
+        LinkCore { cfg, hello: None, phase: "stopped", fallback: false, cursor: cfg.cursor, fails: 0, misses: 0, ping_outstanding: false, resyncing: false, next_ping_at: None, reconnect_at: None, pending: BTreeMap::new() }
+    }
+
+    pub(crate) fn with_hello(mut self, kind: &str, ver: &str) -> LinkCore {
+        self.hello = Some(json!({"v": LINK_VERSION, "t": "hello", "kind": kind, "ver": ver}));
+        self
     }
 
     pub(crate) fn state(&self) -> &'static str {
@@ -120,10 +140,10 @@ impl LinkCore {
     fn drop_connection(&mut self, now: i64, reason: &str) -> Vec<Value> {
         self.phase = "waiting";
         self.fails += 1;
-        let delay = if reason == "replaced" {
-            self.cfg.replaced_ms
-        } else {
-            (self.cfg.backoff_ms * 2_i64.pow((self.fails - 1).clamp(0, 10) as u32)).min(self.cfg.backoff_max_ms)
+        let delay = match reason {
+            "replaced" => self.cfg.replaced_ms,
+            "version" => self.cfg.version_ms,
+            _ => (self.cfg.backoff_ms * 2_i64.pow((self.fails - 1).clamp(0, 10) as u32)).min(self.cfg.backoff_max_ms),
         };
         self.reconnect_at = Some(now + delay);
         self.next_ping_at = None;
@@ -139,15 +159,33 @@ impl LinkCore {
         out
     }
 
+    fn refuse_version(&mut self, now: i64, why: &str) -> Vec<Value> {
+        let why = if [TOO_OLD, TOO_NEW].contains(&why) { why } else { MISMATCH };
+        let mut out = vec![json!({"t": "close"})];
+        out.extend(self.drop_for_version(now, why));
+        out
+    }
+
+    fn drop_for_version(&mut self, now: i64, why: &str) -> Vec<Value> {
+        let mut out = self.drop_connection(now, "version");
+        for action in out.iter_mut().filter(|a| a["t"] == "fallback") {
+            action["why"] = json!(why);
+        }
+        out
+    }
+
     fn on_frame(&mut self, now: i64, frame: &Value) -> Vec<Value> {
         if self.phase != "connected" || !frame.is_object() {
             return Vec::new();
         }
         match frame.get("v") {
             Some(v) if v.as_i64() != Some(LINK_VERSION) => {
-                let mut out = vec![json!({"t": "close"})];
-                out.extend(self.drop_connection(now, "version"));
-                return out;
+                let why = match v.as_i64() {
+                    Some(n) if n > LINK_VERSION => TOO_OLD,
+                    Some(_) => TOO_NEW,
+                    None => MISMATCH,
+                };
+                return self.refuse_version(now, why);
             }
             None => return vec![json!({"t": "bell"})],
             _ => {}
@@ -159,6 +197,8 @@ impl LinkCore {
                 Vec::new()
             }
             Some("ping") => vec![json!({"t": "send", "frame": {"v": LINK_VERSION, "t": "pong"}})],
+            Some("hello") => vec![json!({"t": "agreed", "v": frame["v"]})],
+            Some("fallback") if frame["reason"] == "version" => self.refuse_version(now, frame["why"].as_str().unwrap_or_default()),
             Some("fallback") => {
                 let mut out = vec![json!({"t": "close"})];
                 out.extend(self.drop_connection(now, "server"));
@@ -290,14 +330,18 @@ impl LinkCore {
                 self.ping_outstanding = false;
                 self.resyncing = false;
                 self.next_ping_at = Some(now + self.cfg.ping_ms);
-                vec![json!({"t": "send", "frame": {"v": LINK_VERSION, "t": "resume", "cursor": self.cursor}})]
+                let hello = self.hello.iter().map(|frame| json!({"t": "send", "frame": frame}));
+                hello.chain([json!({"t": "send", "frame": {"v": LINK_VERSION, "t": "resume", "cursor": self.cursor}})]).collect()
             }
             Some("closed") => {
                 if self.phase == "stopped" || self.phase == "waiting" {
                     return Vec::new();
                 }
-                let replaced = event.get("code").and_then(Value::as_i64) == Some(LINK_CLOSE_REPLACED);
-                self.drop_connection(now, if replaced { "replaced" } else { "connect" })
+                match event.get("code").and_then(Value::as_i64) {
+                    Some(LINK_CLOSE_VERSION) => self.drop_for_version(now, MISMATCH),
+                    Some(LINK_CLOSE_REPLACED) => self.drop_connection(now, "replaced"),
+                    _ => self.drop_connection(now, "connect"),
+                }
             }
             Some("request") => {
                 let id = event.get("id").and_then(Value::as_str).unwrap_or_default().to_string();

@@ -32,7 +32,7 @@ export function createPhoneCallApi({ shell, send, reactive, log, holdBack, lang 
     keepAwake: on => shell.keepAwake(on),
     newCall: ({ hints, friendId }) => createMobileCall({
       hints, lang, native: shell.call, reactive, log,
-      send: async (text, opts) => { const r = await send(friendId(), text, opts); if (!r.ok) throw new Error(r.error || '寄信失敗') },
+      send: async (text, opts) => { const r = await send(friendId(), text, opts); if (!r.ok) throw new Error(r.why) },
     }),
   }
 }

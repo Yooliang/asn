@@ -35,6 +35,7 @@ pub fn start(app: &AppHandle, relay: Arc<Relay>) -> Arc<Notify> {
             tokio::select! {
                 _ = polls.due(Poll::Command, Duration::from_secs(60), Instant::now()) => {}
                 _ = wake2.notified() => {}
+                _ = seen.until_again() => {}
             }
         }
     });

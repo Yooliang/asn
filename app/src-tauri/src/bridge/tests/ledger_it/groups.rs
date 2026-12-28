@@ -42,6 +42,8 @@ async fn _5162_群組重開_關回去_再打開_都不重播() {
     h.group(group(6, &BOTH, &[(5, "T-乙")]));
     h.core.pull("startup", T0 + 1).await;
     assert_eq!(h.said().len(), 1);
+    let handed = super::super::super::rooms::room_uuid(GROUP, 5, "T~T-乙");
+    crate::bridge::forward_gate::write_applied(h.work.path(), &handed, "收下了").unwrap();
     let mut h = h.reopened(T0 + 60_000).await;
     h.core.pull("startup", T0 + 60_000).await;
     assert!(h.said().is_empty());
@@ -57,6 +59,36 @@ async fn _5162_群組重開_關回去_再打開_都不重播() {
     h.core.pull("startup", T0 + 70_000).await;
     h.core.pull("poll", T0 + 70_001).await;
     assert!(h.said().is_empty(), "關著的時候處理過的，打開後不再交一次");
+}
+
+#[tokio::test]
+async fn _5162_群組轉交到一半重開_視窗沒收下_照_8510_再交一次_收下後不再交() {
+    let mut h = with_groups(true).await;
+    h.group(group(6, &BOTH, &[(5, "T-乙")]));
+    h.core.pull("startup", T0 + 1).await;
+    assert_eq!(h.said().len(), 1);
+    let mut h = h.reopened(T0 + 60_000).await;
+    h.core.pull("startup", T0 + 60_000).await;
+    assert_eq!(h.said().len(), 1);
+    assert!(h.said()[0].contains("群組第 5 則"), "{:?}", h.said());
+    crate::bridge::forward_gate::write_applied(h.work.path(), &super::super::super::rooms::room_uuid(GROUP, 5, "T~T-乙"), "收下了").unwrap();
+    let mut h = h.reopened(T0 + 120_000).await;
+    h.core.pull("startup", T0 + 120_000).await;
+    h.core.pull("poll", T0 + 120_001).await;
+    assert!(h.said().is_empty());
+}
+
+#[tokio::test]
+async fn _5162_開關關著群組清單照主線只拿精簡版_開著才拿整份() {
+    let mut h = with_groups(false).await;
+    h.group(group(6, &BOTH, &[(5, "T-乙")]));
+    h.core.pull("startup", T0 + 1).await;
+    h.core.pull("poll", T0 + 2).await;
+    assert_eq!(h.fr.st.lock().unwrap().room_lists_full, 0);
+    h.fr.st.lock().unwrap().dm.on = true;
+    h.core.pull("poll", T0 + 3).await;
+    h.core.pull("poll", T0 + 4).await;
+    assert!(h.fr.st.lock().unwrap().room_lists_full > 0);
 }
 
 #[tokio::test]

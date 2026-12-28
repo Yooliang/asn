@@ -1,44 +1,79 @@
-//! 確認端（本人的設備：電腦 ASN、手機）：查待確認請求 → 跳窗讓本人看清楚「哪台電腦、哪個程式、要做什麼」→ 本人輸入 →
-//! **在本機**用請求公鑰加密 → 把密文送回後台。明文只存在確認窗、這裡的 `Zeroizing` 緩衝與加密函式裡；後台只收到密文。
-//!
-//! 一定要本人簽章：沒有登入憑證時 [`Backend`] 在送出之前就回錯，一個請求都不會打到後台。
 use super::crypto::{fingerprint, seal, MAX_SECRET};
 use super::wire::{self, Backend, PendingReq};
-// 確認窗型別只在電腦版有（askpass 是電腦版模組）；手機的確認畫面走 list_for_ui／answer_from_ui
 #[cfg(desktop)]
 use crate::askpass::server::{ConfirmKind, ConfirmRequest, Confirmer, Verdict};
-use std::collections::HashSet;
+use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use zeroize::Zeroizing;
 
-/// 遠端請求確認窗編號的標記位元（#2075）。編號會放進視窗網址 `askpass.html?id=…`，前端用 JS 的 Number 解析、而且網址只收最多 16 位數的正整數，
-/// 所以編號必須在 2^53 之內（JS 能精確表示）且不超過 16 位數；原本用 1<<62（19 位數、超過 2^53）會讓視窗顯示「這個視窗的網址不正確」。
-/// 本機 git／ssh 小幫手的編號是從 1 起算的小流水號，到不了 2^40，兩邊不會撞。
 pub const REMOTE_ID_BASE: u64 = 1 << 40;
 
-/// 確認窗最多開多久（也不會超過請求本身剩下的時間）
 pub const DIALOG_MAX: Duration = Duration::from_secs(120);
 
-/// 已經處理（或正在處理）過的請求編號。後台的待確認清單在回覆前都還會出現，不記著就會一直重複跳窗
-#[derive(Default)]
+pub const AGAIN_AFTER_UNSENT: Duration = Duration::from_secs(10);
+pub const AGAIN_AFTER_AWAY: Duration = Duration::from_secs(30);
+
+enum Step {
+    Settled,
+    Again { at: Instant, until: Instant, unsent: bool },
+}
+
 pub struct Seen {
-    ids: Mutex<HashSet<String>>,
+    steps: Mutex<HashMap<String, Step>>,
     next: AtomicU64,
+    after_unsent: Duration,
+    after_away: Duration,
+}
+
+impl Default for Seen {
+    fn default() -> Self {
+        Seen::with_gaps(AGAIN_AFTER_UNSENT, AGAIN_AFTER_AWAY)
+    }
 }
 
 impl Seen {
-    /// 第一次見到才回 true
-    fn first(&self, id: &str) -> bool {
-        self.ids.lock().unwrap().insert(id.to_string())
+    pub fn with_gaps(after_unsent: Duration, after_away: Duration) -> Seen {
+        Seen { steps: Mutex::default(), next: AtomicU64::default(), after_unsent, after_away }
     }
-    /// 後台清單裡已經沒有的編號（過期、別台設備答了）從記錄移除，免得無限長大
+    fn take_due(&self, id: &str) -> Option<bool> {
+        let mut steps = self.steps.lock().unwrap();
+        let unsent = match steps.get(id) {
+            None => false,
+            Some(Step::Again { at, unsent, .. }) if *at <= Instant::now() => *unsent,
+            Some(_) => return None,
+        };
+        steps.insert(id.to_string(), Step::Settled);
+        Some(unsent)
+    }
+    fn ask_again(&self, id: &str, until: Instant, unsent: bool) {
+        let at = Instant::now() + if unsent { self.after_unsent } else { self.after_away };
+        if at + self.after_unsent <= until {
+            self.steps.lock().unwrap().insert(id.to_string(), Step::Again { at, until, unsent });
+        }
+    }
+    pub async fn until_again(&self) {
+        let now = Instant::now();
+        let wait = self
+            .steps
+            .lock()
+            .unwrap()
+            .values()
+            .filter_map(|s| match s {
+                Step::Again { at, until, .. } if *until > now => Some(at.saturating_duration_since(now)),
+                _ => None,
+            })
+            .min();
+        match wait {
+            Some(w) => tokio::time::sleep(w.max(self.after_unsent)).await,
+            None => std::future::pending().await,
+        }
+    }
     fn retain_only(&self, live: &[PendingReq]) {
-        self.ids.lock().unwrap().retain(|i| live.iter().any(|r| &r.id == i));
+        self.steps.lock().unwrap().retain(|i, _| live.iter().any(|r| &r.id == i));
     }
     fn dialog_id(&self) -> u64 {
-        // 與本機小幫手的確認窗編號分開（高位元標記），視窗標籤才不會撞
         REMOTE_ID_BASE | self.next.fetch_add(1, Ordering::SeqCst)
     }
 }
@@ -85,12 +120,15 @@ pub async fn run_round(be: &dyn Backend, token: Option<&str>, confirmer: &dyn Co
 #[cfg(desktop)]
 pub async fn run_round_every(be: &dyn Backend, token: Option<&str>, confirmer: &dyn Confirmer, seen: &Seen, gone_every: Duration) -> Result<Round, String> {
     let list = wire::parse_pending(&be.pending(token).await?);
+    let listed = Instant::now();
     seen.retain_only(&list);
     let mut round = Round::default();
     for req in list {
-        if crate::login_phone::run::code_held(&req.program, &req.node) || !seen.first(&req.id) {
+        if crate::login_phone::run::code_held(&req.program, &req.node) {
             continue;
         }
+        let Some(again) = seen.take_due(&req.id) else { continue };
+        let until = listed + Duration::from_secs(req.seconds_left);
         round.shown += 1;
         let creq = ConfirmRequest {
             id: seen.dialog_id(),
@@ -101,6 +139,7 @@ pub async fn run_round_every(be: &dyn Backend, token: Option<&str>, confirmer: &
             timeout: Duration::from_secs(req.seconds_left).min(DIALOG_MAX),
             origin: Some(req.node_name.clone()),
             fingerprint: Some(fingerprint(&req.pub_b64)),
+            again,
         };
         let asked = tokio::time::timeout(creq.timeout + Duration::from_secs(5), confirmer.ask(creq));
         let verdict = tokio::select! {
@@ -115,19 +154,28 @@ pub async fn run_round_every(be: &dyn Backend, token: Option<&str>, confirmer: &
                 let r = answer(be, token, &req, Some(s.as_bytes())).await;
                 drop(s);
                 round.sent += r.is_ok() as usize;
+                if r.is_err() {
+                    seen.ask_again(&req.id, until, true);
+                }
                 r
             }
-            // 太長或空的：當成沒有確認，不送出任何東西
-            Verdict::Secret(_) => Err("密碼是空的或太長".to_string()),
+            Verdict::Secret(_) => {
+                seen.ask_again(&req.id, until, true);
+                Err("密碼是空的或太長".to_string())
+            }
             Verdict::Cancelled | Verdict::Deny => {
                 let r = answer(be, token, &req, None).await;
                 round.denied += r.is_ok() as usize;
                 r
             }
-            // 逾時／沒有回應：不回覆，請求會自己過期
-            Verdict::TimedOut | Verdict::Allow => Ok(()),
+            Verdict::TimedOut => {
+                seen.ask_again(&req.id, until, false);
+                Ok(())
+            }
+            Verdict::Allow => Ok(()),
         };
-        if res.is_err() {
+        if let Err(e) = res {
+            elog!("[ASN] 要密碼的回覆沒送出去：{e}");
             round.failed += 1;
         }
     }

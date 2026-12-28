@@ -199,7 +199,7 @@ APK 在 `src-tauri/gen/android/app/build/outputs/apk/universal/debug/` 底下。
 - **念**：安卓內建 `TextToSpeech`（`zh-TW`，沒有就退 `Locale.CHINESE`）。**沒有沿用**電腦版的 `tts.rs`＋後台代理：那段 Rust 在 `#[cfg(desktop)]` 模組裡，守門測試（`android.test.mjs`）規定手機不得編進，且手機要另外把金鑰與頻率限制搬一份。系統念出最穩（不用網路、沒有頻率限制），代價是聲音較機械、要手機有中文語音資料（缺的時候畫面會說怎麼裝）。
 - **不同時收音和念出**：只有「聽你說」那一段開辨識；傳送、等回覆、念出時都不收音（不會聽到自己，也避免辨識器反覆嗶聲），念完再等 0.6 秒才聽。代價：等回覆的時候不能插話。
 - **自動結束**：螢幕關閉或切到其他程式（`MainActivity.onStop`）、按返回鍵（掛斷但不離開畫面）、換夥伴、連續約 20 次沒聽到聲音、辨識連續出錯。通話中螢幕保持亮著（`FLAG_KEEP_SCREEN_ON`，結束就放掉）。
-- **權限**：`RECORD_AUDIO`。第一次按「通話」才詢問（不是安裝時）；拒絕了畫面說明怎麼到「設定 → 應用程式 → ASN → 權限」開。另宣告 `microphone` 特性為非必要（沒麥克風的裝置照裝）與 `<queries>`（Android 11 以上才看得到系統的語音辨識與語音合成服務）。
+- **權限**：`RECORD_AUDIO`。第一次按「通話」才詢問（不是安裝時），等使用者回答的那一段和語音輸入共用 `ui/lib/voice/mic-permission.mjs`；拒絕了畫面說明怎麼到「設定 → 應用程式 → ASN → 權限」開。另宣告 `microphone` 特性為非必要（沒麥克風的裝置照裝）與 `<queries>`（Android 11 以上才看得到系統的語音辨識與語音合成服務）。
 - **事件**：Kotlin 以 `window.__asnCallEvent(json 字串)` 推 perm／level／partial／result／error／tts-done／tts-error／background；前端 `androidBridge(win).call` 包起來，外殼太舊（沒有這些方法）或這支手機沒有辨識服務時整顆鈕不出現。
 
 Google Play 資料安全性申報要補：「音訊：語音或聲音錄音」——用途為 App 功能（語音通話）；本 App 不收集、不傳送到自家伺服器，辨識由系統語音服務處理；辨識出的**文字**才當成訊息寄給對方（與一般訊息相同）。權限說明可寫：「麥克風：僅在使用者按下『通話』時用於語音辨識，把說的話轉成文字寄給 AI 夥伴；通話結束或離開 App 立即停止。」

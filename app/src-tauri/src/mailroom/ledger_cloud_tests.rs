@@ -141,6 +141,20 @@ fn 回報_只講還欠的_送成功才算講過() {
 }
 
 #[test]
+fn 回報_說送出的比本機做到的還多_只記到本機做到的那一號_之後做的照樣回報() {
+    let d = desk();
+    let w = d.writer();
+    d.with_letters(&w, 3);
+    ok(d.claim(A, "w1", T0));
+    d.done(A, "w1", &[1], T0);
+    ok(ledger_reported(&w, &book(), &json!({A: {"delivered": 99, "read": 99, "upto": 99, "seqs": []}})));
+    let told = &d.state()["seats"][A]["reported"];
+    assert_eq!((&told["delivered_seq"], &told["read_seq"], &told["acked_seq"]), (&json!(3), &json!(3), &json!(1)));
+    d.done(A, "w1", &[2, 3], T0);
+    assert_eq!(ledger_report(&w, &book())["members"], json!({A: {"delivered": null, "read": null, "upto": 3, "seqs": [], "more": false}}));
+}
+
+#[test]
 fn 名單_拿不到不等於退出_全部退出就停收() {
     let d = desk();
     let w = d.writer();

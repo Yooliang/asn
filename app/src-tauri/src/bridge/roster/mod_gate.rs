@@ -2,6 +2,15 @@ use super::{read_mod_status, valid_sid, MOD_ENDED_DETAIL, MOD_STATUS_MAX_BYTES};
 use serde_json::Value;
 use std::path::Path;
 
+const SCREEN_OPEN_DETAIL: &str = "開著一個畫面，關掉才會處理來信";
+
+pub(super) fn merge_state(seen: Option<String>, state: String, detail: Option<String>) -> (Option<String>, Option<String>) {
+    if state == "idle" && seen.as_deref() == Some("waiting") {
+        return (seen, Some(SCREEN_OPEN_DETAIL.into()));
+    }
+    (Some(state), detail)
+}
+
 pub const SUBMIT_MOD_MIN: [u64; 3] = [0, 3, 26];
 
 pub fn mod_takes_submit(dir: &Path, sid: &str, now_ms: u64) -> bool {

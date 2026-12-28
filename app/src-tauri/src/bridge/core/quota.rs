@@ -84,15 +84,10 @@ impl Core {
         }
     }
 
-    /// 偵測重新登入的預設做法：Claude 登入檔比「扣住開始」新（只有電腦版才有，測試不用）
     pub(super) fn default_relogin_check() -> Option<Arc<dyn Fn(u64) -> bool + Send + Sync>> {
-        #[cfg(all(feature = "gui", not(test)))]
-        return Some(Arc::new(|since| crate::login_watch::credentials_updated_since(since)));
-        #[allow(unreachable_code)]
-        None
+        cfg!(not(test)).then(|| Arc::new(crate::claude_dirs::logged_in_since) as Arc<dyn Fn(u64) -> bool + Send + Sync>)
     }
 
-    /// 叫醒帳號回報的預設做法：走既有出口 claude_login::wake_report（只有電腦版才有，測試不用）
     pub(super) fn default_wake_report() -> Option<Arc<dyn Fn() + Send + Sync>> {
         #[cfg(all(feature = "gui", desktop, not(test)))]
         return Some(Arc::new(crate::claude_login::wake_report));
@@ -107,7 +102,7 @@ impl Core {
         #[cfg(feature = "gui")]
         crate::login_watch::record_worker_login_error(self.now as i64);
         if self.cfg.respond.is_some() {
-            self.log.line("worker reported an authentication failure (respond mode: not held, normal timeout flow)");
+            self.respond_auth().await;
             return;
         }
         self.log.line("worker reported an authentication failure: holding mail until login is restored");
@@ -138,7 +133,7 @@ impl Core {
                 None => self.log.line("worker login failure: no account report to wake (not a desktop build)"),
             }
         }
-        let until = resets_at.map(|s| s * 1000 + QUOTA_MARGIN_MS + (self.quota_jitter)().min(QUOTA_JITTER_MAX_MS)).filter(|u| *u > now).unwrap_or(now + QUOTA_RETRY_MS);
+        let until = resets_at.map(|s| s * 1000 + QUOTA_MARGIN_MS + (self.quota_jitter)().min(QUOTA_JITTER_MAX_MS)).or(was_holding.then_some(self.quota_until)).filter(|u| *u > now).unwrap_or(now + QUOTA_RETRY_MS);
         self.quota_until = self.quota_until.max(until);
         let until = self.quota_until;
         let first_probe = if auth && !was_holding { AUTH_FIRST_PROBE_MS } else { QUOTA_RETRY_MS };
@@ -146,9 +141,10 @@ impl Core {
         self.probe_id = None;
         self.log.line(&format!("worker quota exhausted ({kind}): hold until {} (resets_at={resets_at:?}), next probe {}", taipei_hm(until), taipei_hm(self.next_probe_at)));
         self.quota_ep.get_or_insert_with(Default::default).auth = auth;
-        self.probe_misses = 0; // 收到真的額度事件：試送沒回應的計數歸零
+        self.probe_misses = 0;
         let newly = self.quota_hold_forwarding();
         self.persist();
+        self.hold_first_lines(Some(now));
         for m in newly {
             self.quota_notify_sender(&m).await;
         }
@@ -253,7 +249,7 @@ impl Core {
     pub(super) async fn quota_hold_room(&mut self, room: &Value, member: &str, msg: &Value) -> bool {
         let room_id = room.get("id").and_then(Value::as_str).unwrap_or("").to_string();
         let seq = json_u64(msg.get("seq"));
-        if self.idx(&rooms::room_uuid(&room_id, seq, member)).is_some() || self.held.contains(&room_id, seq, member) {
+        if self.idx(&self.seats.mail_id(&room_id, seq, member)).is_some() || self.held.contains(&room_id, seq, member) {
             return true;
         }
         if self.quota_held_rooms() >= QUOTA_ROOM_MAX {
@@ -288,7 +284,11 @@ impl Core {
                 window = self.unaddressed_window().unwrap_or_default();
             }
             let why = if self.hold_auth { "收發室登入失效" } else { "額度用完" };
-            let text = format!("（收發室）{why}期間群組 {} 有 {n} 則沒有轉交，範圍 #{lo}～#{hi}，要看請讀群組", rooms::group_label(&name));
+            let how = match &self.cfg.room_cmd {
+                Some(cmd) => format!("要看請跑 {cmd} --room-read {room_id} --since {}", lo - 1),
+                None => "要看請到 ASN 的群組查看".to_string(),
+            };
+            let text = format!("（收發室）{why}期間群組 {} 有 {n} 則沒有轉交，範圍 #{lo}～#{hi}，{how}", rooms::group_label(&name));
             let to = self.partner_at(&window);
             if window.is_empty() || to.is_none() {
                 self.log.line(&format!("quota room summary room={room_id} not delivered (no window): {n} messages #{lo}-#{hi}"));
@@ -395,7 +395,7 @@ impl Core {
             self.log.line(&format!("quota probe: sending oldest held room message room={} #{}", h.room_id, h.seq));
             let r = self.release_held_item(&h, now, &mut expired).await;
             if matches!(r, RelOutcome::Delivered) {
-                self.probe_id = Some(rooms::room_uuid(&h.room_id, h.seq, &h.member));
+                self.probe_id = Some(self.seats.mail_id(&h.room_id, h.seq, &h.member));
             }
             r
         } else {
@@ -436,10 +436,8 @@ impl Core {
         }
     }
 
-    /// Sent 比額度事件晚到、而那封是群組訊息（已排進 HeldStore）：其實已經轉交成功，從清單拿掉並開始等回覆，恢復後不再轉交一次
     pub(super) fn quota_sent_after_hold_room(&mut self, id: &str) {
-        let Some(h) = self.held.items().iter().find(|h| h.held_at > 0 && rooms::room_uuid(&h.room_id, h.seq, &h.member) == id).cloned() else { return };
-        // RoomRef.window 留後台成員字串裡的名字（之後對後台讀群組用）；收件視窗用名單上的名字
+        let Some(h) = self.held.items().iter().find(|h| h.held_at > 0 && self.seats.mail_id(&h.room_id, h.seq, &h.member) == id).cloned() else { return };
         let window = rooms::member_window(&h.member);
         let to = self.member_target(&format!("room:{}", h.seq), &h.member);
         let target = if to.is_empty() { self.unaddressed_window().unwrap_or_default() } else { to };
