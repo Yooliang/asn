@@ -444,3 +444,30 @@ async fn _8513_切好了結果還沒送到_重開後再收到同一筆_不再切
     assert_eq!((took.ask.len(), took.switched), (0, 0));
     assert!(creds(home.path()).contains("FAKE-A"));
 }
+
+#[tokio::test]
+#[allow(clippy::await_holding_lock)]
+async fn _8513_取走後重開兩次_中間又收到同一筆_剩下的時間接著算() {
+    let _g = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+    const ID: &str = "85130007-2222-3333-4444-555555555555";
+    let home = two_accounts();
+    let data = tempfile::tempdir().unwrap();
+    let used = ENTRY_TTL.as_secs() - 60;
+    let (relay, _seen) = relay_of(vec![row_after(ID, false, used), row_after(ID, false, 0), row_after(ID, false, 0)]);
+    let close_to_a_minute = |step: &str| {
+        let left = inbox().ask_left_ms.unwrap_or_else(|| panic!("{step}：框不見了"));
+        assert!((40_000..=60_000).contains(&left), "{step}：{left}");
+    };
+    take_incoming(&relay, data.path(), switch_in(home.path())).await.unwrap();
+    close_to_a_minute("剛收到");
+    for step in ["第一次重開", "第二次重開"] {
+        TAKEN.lock().unwrap().as_mut().unwrap().remove(ID);
+        SEEN.lock().unwrap().as_mut().unwrap().remove(ID);
+        assert_eq!(taken_restore(data.path()).len(), 1, "{step}");
+        close_to_a_minute(step);
+        take_incoming(&relay, data.path(), switch_in(home.path())).await.unwrap();
+        close_to_a_minute(step);
+        taken_persist(data.path());
+    }
+    decline(&relay, data.path(), ID.into()).await.unwrap();
+}
