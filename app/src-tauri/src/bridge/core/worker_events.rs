@@ -239,7 +239,7 @@ impl Core {
         }
         self.log.line(&format!("forward failed id={id}: {reason}"));
         if self.pending[i].room.is_some() {
-            self.room_forward_failed(id, "room", false, reason).await;
+            self.room_forward_failed(id, "room", false, false, reason).await;
             self.remove(id);
             return;
         }

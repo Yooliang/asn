@@ -134,3 +134,19 @@ async fn 說明過了一天還是寄不出去_就不再試() {
     assert!(h.core.outbox_ids().is_empty() && got(&h).is_empty());
     assert!(h.core.log.has("undeliverable for 24h"));
 }
+
+#[tokio::test]
+async fn 前面還有待寄給同一個人的_說明排在後面() {
+    let mut h = harness(&[("T-乙", "idle")]).await;
+    h.fr.put(mail(1, json!({})));
+    h.core.pull("test", T0).await;
+    h.core.outbox_test_push(&uid(9), vec![], T0, T0 + 60_000);
+    h.core.on_worker_line(res(&format!("FAIL {} 視窗關了", uid(1))), T0 + 1_000).await;
+    assert_eq!((got(&h).len(), h.core.outbox_ids().len()), (0, 2));
+    for i in 1..=5 {
+        h.core.tick(T0 + i * 60_000).await;
+    }
+    assert_eq!(got(&h).len(), 2);
+    assert_eq!(got(&h)[0], "附件信");
+    assert!(got(&h)[1].contains("視窗關了"), "{:?}", got(&h));
+}
