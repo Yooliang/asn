@@ -257,7 +257,7 @@ const keepRooms = createRowKeeper()
 export const roomFriends = computed(() => keepRooms(roomRows.value.map(r => ({ ...roomPseudoFriend(r), unread: r.unread }))))
 export const openedRooms = new Set()
 export const readIfWatched = async (id, watched = chatWatchedId(id)) => {
-  try { if (await watched) readNow(id) } catch (e) { console.warn('[ASN] 問不到這段對話是不是在最前面，先不標已讀', String(e?.message ?? e)) }
+  try { if (await watched) readNow(id) } catch (e) { console.warn('[ASN] chat focus unknown, left unread', String(e?.message ?? e)) }
 }
 export const readNow = id => {
   core.markRead(id === NOTICE_TAB ? NOTICE_ID : id)
