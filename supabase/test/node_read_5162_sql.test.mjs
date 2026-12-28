@@ -187,6 +187,17 @@ test('#5162 開關關著：多帶 by_node 和沒帶逐字相同，列表也沒�
   assert.equal(await seen(), now)
 })
 
+test('#5162 用過兩人對話再關回去：by_node 沒有作用，讀信與列表和沒有這張時逐字相同', { skip }, async () => {
+  const w = await pair()
+  await w.turn(false)
+  const seen = async x => JSON.stringify([await w.e.call(W1, null, 'room_read', { room: w.room, since: 0, as_agent: 'p01', ...x }), await w.e.call(W1, null, 'room_list')])
+  const now = await seen({ by_node: true })
+  assert.equal(now, await seen({}))
+  assert.doesNotMatch(now, /"views"|visible_from_seq/)
+  await w.db.exec(down)
+  assert.equal(await seen({}), now)
+})
+
 test('#5162 一般角色叫不動；重跑一樣、回復檔拿得乾淨、內容不認得就停', { skip }, async () => {
   assert.deepEqual(destructiveParts(mig), [])
   const { db } = await world()
