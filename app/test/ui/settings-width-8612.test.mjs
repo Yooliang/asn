@@ -19,13 +19,15 @@ test('#8612 設備、帳號、進階、協作、更新、關於與安全性、�
   const panel = read('lib/settings/settings-panel.mjs')
   assert.match(panel, /class="list settings panel-set" :data-cat="cat"/, '根元素要帶目前分類，樣式才分得出是哪一頁')
   const css = read('parts/style-settings.css')
-  for (const cat of CATS) {
-    assert.ok(css.includes(`.list.settings.panel-set[data-cat="${cat}"]`), `${cat} 要在限寬名單`)
-    assert.ok(css.includes(`.list.settings.panel-set[data-cat="${cat}"] .asn-sec`), `${cat} 的區塊也要跟著放寬到同一上限`)
-  }
-  assert.ok(css.includes('.list.settings.panel-set[data-cat^="advanced"]'), '進階與其廠商子頁要用前綴涵蓋')
-  assert.ok(css.includes('.list.settings.panel-set[data-cat^="advanced"] .asn-sec'))
-  const outer = css.match(/\.list\.settings\.panel-set\[data-cat="me"\][^{]*\{([^}]*)\}/)[1]
+  const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(m => [m[1].split(',').map(x => x.trim()), m[2]])
+  const outerRule = rules.find(([, body]) => body.includes('margin-inline:auto') && body.includes('max-width:var(--set-page-max)'))
+  assert.ok(outerRule, '要有外層限寬置中那條規則')
+  const want = [...CATS.map(cat => `.list.settings.panel-set[data-cat="${cat}"]`), '.list.settings.panel-set[data-cat^="advanced"]']
+  assert.deepEqual([...outerRule[0]].sort(), [...want].sort(), '外層限寬名單要逐頁恰好齊全，拿掉任一頁就紅')
+  const secRule = rules.find(([sels, body]) => body.trim() === 'max-width:var(--set-page-max)' && sels.every(x => x.endsWith(' .asn-sec')))
+  assert.ok(secRule, '要有區塊跟著放寬那條規則')
+  assert.deepEqual([...secRule[0]].sort(), want.map(x => `${x} .asn-sec`).sort(), '區塊放寬名單要逐頁恰好齊全')
+  const outer = outerRule[1]
   assert.match(outer, /width:100%/)
   assert.match(outer, /max-width:var\(--set-page-max\)/)
   assert.match(outer, /margin-inline:auto/)
