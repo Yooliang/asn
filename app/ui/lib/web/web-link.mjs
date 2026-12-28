@@ -5,6 +5,7 @@ import { createWebPace, PACE_EVENT, withList } from './web-pace.mjs'
 import { createResume, createResumeGate, createResumeStore, newsOf, newsOfFrame } from './web-resume.mjs'
 import { createTabSeat } from './web-tab.mjs'
 import { incoming, LINK_TOKEN_ACTION, outgoing } from './web-uplink.mjs'
+import { sinceMs } from '../core/paced-query.mjs'
 
 export const LINK_CURSOR_KEY = 'asnLinkCursor'
 export const LINK_HIDDEN_MS = 10 * 60_000
@@ -57,7 +58,7 @@ export function createWebLink({
     late = setTimer(() => { log('[ASN]', '常駐連線超過五分鐘沒接上，先靠門鈴與定時拉信，背景繼續重連'); settle('down') }, LINK_LATE_MS)
   }
   const replaced = () => {
-    const again = pressedAt !== null && now() - pressedAt < LINK_STEADY_MS
+    const again = pressedAt !== null && sinceMs(pressedAt, now()) < LINK_STEADY_MS
     pressedAt = null
     gate?.reset()
     log('[ASN]', again ? '剛重新連線，常駐連線又換到別處，過一陣子再自己連' : '常駐連線換到別處，先只用門鈴，過一陣子再自己連')
