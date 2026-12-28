@@ -7,6 +7,7 @@ import { friendId, isPartnerId } from '../partner-id.mjs'
 import { BAD_REQUEST_TEXT, OFFLINE_TEXT, hasCjk, isOffline, isSignedOut, msgOf } from '../notice/plain-errors.mjs'
 import { byName } from '../core/value.mjs'
 import { t } from '../i18n/t.mjs'
+import { CARD_LIMIT_TEXT } from './card-limit.mjs'
 
 export const SEED_DEFAULT = 40
 export const SEED_MAX = 50
@@ -48,11 +49,12 @@ export const INVITE_CARDS_LABEL = '給對方的卡片'
 export const INVITE_CARDS_EACH = '（你在群組裡的每個 AI 各一份）'
 export const ASK_CARDS_LABEL = '詢問卡'
 export const EXEC_CARDS_LABEL = '執行卡'
-export const INVITE_CARDS_HINT = '先帶你在「設定 > 協作」設的張數。有詢問卡就能問你的 AI，有執行卡就能請它動手；填 0 就是不能。對方已經有張數的話，這次的會加上去。'
+export const INVITE_CARDS_HINT = '先帶你在「設定 > 協作」設的張數。有詢問卡就能問你的 AI，有執行卡就能請它動手；填 0 就是不能。對方已經有張數的話，這次的會加上去。' + CARD_LIMIT_TEXT.invite
 export const INVITE_CARDS_BLANK = '照你的預設'
 export const INVITE_CARDS_UNREAD = '目前讀不到你的預設張數；空著送出，就照你在「設定 > 協作」設的張數。'
 export const INVITE_SPENT = '這個邀請已經有人用了，撤銷不了。要請剛加入的人離開，到「成員與設定」移出。'
-export const INVITE_CARDS_REFUSED = '卡片張數要是 0 以上、不超過卡片上限的整數，請改小一點再送。'
+export const INVITE_CARDS_REFUSED = CARD_LIMIT_TEXT.inviteBad
+export const cardsRefused = e => /\bbad_request\b|張數不對|張數要是/.test(msgOf(e))
 export const INVITE_CONSENT_TEXT = '為了讓溝通更順暢，群組裡的 AI 回答別人的問題時，會使用各 AI 主人的訂閱額度，包括我的。我知道拿個人的 AI 訂閱服務別人，可能違反 AI 廠商的條款。'
 export const INVITE_CONSENT_NEEDED = '要先打開上面的同意，才能產生邀請連結。'
 export const INVITE_TWO_LINKS = '對方用哪一種，就傳哪一條。兩條是同一份邀請，只能有一個人用。'
@@ -107,7 +109,7 @@ const ERR = {
   invite_too_many: '一小時最多發 10 條邀請，過一陣子再發。',
   member_limit: '群組人數已達上限。',
   rate_limited: '操作太頻繁，稍後再試。',
-  cards_over_max: '補完會超過卡片上限，請少補一點。',
+  cards_over_max: CARD_LIMIT_TEXT.over,
   invalid_invite: '邀請碼不正確。',
   invite_used: '這個邀請已經被使用過了。',
   invite_expired: '這個邀請已過期（只有 24 小時），請邀請人再產生一個。',
