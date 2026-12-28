@@ -17,6 +17,11 @@ impl PartnerOps {
                 Some(r) => ok("", Some(r)),
                 None => failed(NO_WORKER),
             },
+            INTERRUPT => match acp.halt_turn(key) {
+                Ok(r) if r["halted"] == json!(false) => failed("它現在沒有在做事，不用停"),
+                Ok(r) => ok("已停下這一輪，對話留著；寄件人會收到「沒有做完」", Some(r)),
+                Err(e) => failed(e),
+            },
             "restart" | "handover" | "close" | "model" | "remove" | "rename" => {
                 if op.op == "rename" {
                     return self.rename_acp(op, key, acp);
