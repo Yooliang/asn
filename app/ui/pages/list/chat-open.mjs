@@ -21,6 +21,7 @@ import { normalizeSize, sideAutoFolded, switchMode, toggleCollapsed } from '../.
 import { narrowShell } from '../../lib/roster/narrow-shell.mjs'
 import { friendId } from '../../lib/partner-id.mjs'
 import { opShare } from '../../lib/partner/op-share.mjs'
+import { rosterLook } from '../../lib/partner/roster-look.mjs'
 import { createViewedOpener, viewedBarShown } from '../../lib/term/term-viewed.mjs'
 import { trailingThrottle } from '../../lib/chat/session.mjs'
 import { closeChatTab, openChatTab, orderTabs } from '../../lib/roster/ctabs.mjs'
@@ -358,6 +359,7 @@ const leftFiles = createLeftWatch({
   say: (id, names) => sendAttachTo(id, { name: names, lost: LEFT_CLOSED_TEXT }, ''),
 })
 opShare.onTell = () => sync()
+rosterLook.read = async () => { await core.refreshRoster(); return core.snapshot() }
 core.hub.on('asn:cmd', async c => {
   if (c.op === 'hello') { leftFiles.reopened(c.id); sync(); emit('asn:avatars', avatars.value); core.trimOlder(c.id); pushLog(c.id); core.markRead(c.id) }
   else if (c.op === 'read') { readNow(c.id); if (!isRoomChat(c.id)) void core.syncHistory(c.id) }
