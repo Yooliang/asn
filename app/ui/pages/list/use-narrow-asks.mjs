@@ -1,6 +1,6 @@
 import { createReloginDrawer } from '../../lib/account/relogin-drawer.mjs'
 import { SECRET_TEXT, createAskSheets } from '../../lib/notice/ask-sheets.mjs'
-import { bindSheetBack } from '../../lib/mobile/sheet-back.mjs'
+import { afterSheetRecord, bindSheetBack } from '../../lib/mobile/sheet-back.mjs'
 
 export function useNarrowAsks({ reactive, enabled, drawerEnabled = enabled, askApi,accountAuth, verifyApi, openLink, notify, readClipboard, signedIn, visible, deviceName, realLabel = () => '', bellTaps, onAuthorized, sheetNav, setIntervalFn = setInterval, onVisible = () => {} }) {
   const sheet = sheetNav
@@ -21,6 +21,7 @@ export function useNarrowAsks({ reactive, enabled, drawerEnabled = enabled, askA
     reactive, askApi, signedIn, visible, deviceName, openPage, setIntervalFn,
     claims: r => reloginDrawer.claims(r),
     sheetOpen: () => sheet.nav.sheet !== '',
+    afterSheet: (record, run) => afterSheetRecord(sheet.nav, record, run),
     openSheet: record => {
       if (sheet.nav.sheet) return false
       return sheet.push(record) !== false

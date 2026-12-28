@@ -5,6 +5,8 @@ use std::path::{Path, PathBuf};
 pub const KEEP_MS: u64 = 10 * 60 * 1000;
 pub const MAYBE_SENT: &str = "這封信可能已經送到了。要重寄的話，十分鐘內照原樣再跑一次同一個指令，對方只會收到一份。";
 pub const MAYBE_POSTED: &str = "這則可能已經貼出去了。要重貼的話，十分鐘內照原樣再跑一次同一個指令，群組裡只會有一則。";
+pub const MAYBE_ASKED: &str = "確認請求可能已經送出去了。要再送的話，十分鐘內照原樣再跑一次同一個指令，群組裡只會有一張。";
+pub const MAYBE_CARD: &str = "執行卡請求可能已經開了。照原樣再跑一次同一個指令，已經開過就會告訴你那一張的短碼，不會再開一張。";
 
 pub struct Unsure {
     file: PathBuf,

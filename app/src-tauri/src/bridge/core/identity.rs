@@ -369,6 +369,7 @@ impl Core {
                 self.notice_windows.insert(to.clone(), t);
             }
             self.known.rekey(from, to);
+            self.rekey_seats(from, to);
             self.just_closed.rekey(from, to);
             self.rekey_reminders(from, to);
             for p in self.pending.iter_mut().filter(|p| p.target_id.as_ref() == Some(from)) {

@@ -108,6 +108,13 @@ export function parseStartClient(body: unknown): { kind: "cloud" | null; name: s
 const bindOf = (d: Record<string, unknown>): CloudBind | null =>
   typeof d.bind_vendor === "string" && typeof d.bind_account === "string" ? { vendor: d.bind_vendor as CloudBind["vendor"], email: d.bind_account } : null;
 
+const joinedOf = (v: unknown): Record<string, unknown> | null => {
+  const j = asObj(v);
+  if (typeof j.id !== "string" || typeof j.name !== "string") return null;
+  const bound = bindOf(j);
+  return { id: j.id, name: j.name, ...(bound ? { account: bound } : {}) };
+};
+
 export async function signedInUser(deps: Pick<DeviceCodeDeps, "verifyJwt">, authHeader: string | null): Promise<{ user: AuthUser } | { reply: DeviceCodeReply }> {
   const token = bearerToken(authHeader);
   if (!token) return { reply: { status: 401, body: { error: "unauthorized" } } };
@@ -164,6 +171,7 @@ export async function handleDeviceCodeAction(
     if (typeof d.error === "string") return { status: ERR_STATUS[d.error] ?? 400, body: { error: d.error } };
     const claimed = typeof d.claim_vendor === "string" && typeof d.claim_account === "string"
       ? { vendor: d.claim_vendor as CloudBind["vendor"], email: d.claim_account } : null;
+    const joined = joinedOf(d.joined);
     return {
       status: 200,
       body: {
@@ -172,6 +180,7 @@ export async function handleDeviceCodeAction(
         age_s: typeof d.age_s === "number" ? d.age_s : null,
         ...(d.kind === "bind" ? { replaces_key: d.replaces_key === true } : {}),
         ...(claimed ? { claimed, account_state: d.account_state === "existing" ? "existing" : "new" } : {}),
+        ...(joined ? { joined } : {}),
       },
     };
   }

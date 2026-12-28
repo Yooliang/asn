@@ -1,4 +1,4 @@
-import { api, appendDurable, cfg, ensureDir, lock, makeLog, forgetAnonKey, need, publicAnonKey, readJsonl, recordOf, savedPartnerFile, takeOldCursor, writeAtomic, Fail } from './lib.mjs'
+import { api, appendDurable, cfg, ensureDir, lock, makeLog, forgetAnonKey, headText, need, publicAnonKey, readJsonl, recordOf, savedPartnerFile, takeOldCursor, writeAtomic, Fail } from './lib.mjs'
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -17,7 +17,7 @@ function storeMail(m) {
   if (seen.has(m.id)) return false
   appendDurable(cfg.inbox, JSON.stringify(recordOf(m)))
   seen.add(m.id)
-  log(`mail stored id=${m.id} from=${m.from_node}/${m.from_agent ?? ''} expects_reply=${m.expects_reply ?? '?'}`)
+  log(`mail stored id=${m.id} from=${headText(m.from_node)}/${headText(m.from_agent)} expects_reply=${m.expects_reply ?? '?'}`)
   return true
 }
 
@@ -117,7 +117,7 @@ function presence() {
   } catch {}
   return { status: 'idle' }
 }
-const ASN_VERSION = '0.4.22'
+const ASN_VERSION = '0.4.23'
 let latestVersion = null, presenceWarned = false
 const verParts = v => /^\d+\.\d+\.\d+$/.test(v ?? '') ? v.split('.').map(Number) : null
 async function asnPresence() {

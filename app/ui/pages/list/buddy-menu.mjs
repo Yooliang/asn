@@ -254,6 +254,7 @@ async function pollLaunchResults() {
   launchPending.value = still
 }
 watch(friends, () => settlePending(launchPending, friends.value))
+watch(friends, () => opRunner.resume(friends.value), { immediate: true })
 void refreshCliTools()
 void launchersLoop()
 void loadLaunchPrefs()

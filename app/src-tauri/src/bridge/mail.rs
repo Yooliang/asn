@@ -117,12 +117,13 @@ fn parse_sent_ms(t: &str) -> Option<u64> {
 }
 
 pub fn clean_label(v: &str) -> String {
-    let t: String = v
-        .chars()
-        .map(|c| if c.is_control() || c == '\u{2028}' || c == '\u{2029}' { ' ' } else { c })
-        .filter(|c| !crate::names::label_drops(*c))
-        .collect();
-    t.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(crate::names::PARTNER_NAME_MAX).collect()
+    let kept: String = head_name(v).chars().filter(|c| !crate::names::label_drops(*c)).collect();
+    kept.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(crate::names::PARTNER_NAME_MAX).collect()
+}
+
+pub fn head_name(v: &str) -> String {
+    let t: String = crate::names::drop_hidden(v).chars().map(|c| if c.is_control() || c == '\u{2028}' || c == '\u{2029}' { ' ' } else { c }).collect();
+    t.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 fn label(v: &Option<String>) -> String {
@@ -137,7 +138,7 @@ pub fn from_address(m: &Mail) -> String {
     if is_person_mail(m) {
         m.from_agent.clone().unwrap_or_default()
     } else {
-        format!("{}/{}", m.from_node, m.from_agent.as_deref().unwrap_or(""))
+        format!("{}/{}", head_name(&m.from_node), head_name(m.from_agent.as_deref().unwrap_or("")))
     }
 }
 
@@ -152,7 +153,7 @@ pub fn mail_head(m: &Mail, engine: &str) -> String {
         "[RELAY 來信] trust={} from={} to={} id={} engine={} reply={}",
         m.trust,
         from_address(m),
-        m.to_agent.as_deref().unwrap_or(""),
+        head_name(m.to_agent.as_deref().unwrap_or("")),
         m.id,
         engine,
         flag
@@ -490,6 +491,20 @@ mod tests {
         let old = Mail::from_json(&json!({"id": ID, "from_node": "W", "body": "x"})).unwrap();
         assert!(mail_head(&old, "claude").ends_with("engine=claude reply=?"));
         assert!(Mail::from_json(&json!({"from_node": "W"})).is_none());
+    }
+
+    #[test]
+    fn 名字含特殊字元時先清理再印() {
+        let m = Mail::from_json(&json!({"id": ID, "from_node": "W\u{2028}1", "from_agent": " 小明\t二號\u{200b} ", "to_agent": "阿華\n二號", "trust": "member", "expects_reply": true, "body": "x"})).unwrap();
+        assert_eq!(mail_head(&m, "claude"), format!("[RELAY 來信] trust=member from=W 1/小明 二號 to=阿華 二號 id={ID} engine=claude reply=yes"));
+        assert!(reply_line(&m).unwrap().starts_with(&format!("【要回信】回信位址=W 1/小明 二號 信件編號={ID}：")));
+        let long = "字".repeat(crate::names::PARTNER_NAME_MAX + 5);
+        assert_eq!(head_name(&long), long);
+        assert_eq!(head_name("【乙】[甲]=\u{AD}\u{2060}\u{E0041}👩\u{200D}💻"), "【乙】[甲]=👩\u{200D}💻");
+        assert_eq!(clean_label("【乙】 [甲]"), "乙 甲");
+        let flag = "🏴\u{E0067}\u{E0062}\u{E0065}\u{E006E}\u{E0067}\u{E007F}";
+        assert_eq!(head_name(&format!("{flag}甲\u{E0067}\u{E007F}")), format!("{flag}甲"));
+        assert_eq!(clean_label(&long).chars().count(), crate::names::PARTNER_NAME_MAX);
     }
 
     #[test]
