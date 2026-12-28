@@ -150,7 +150,7 @@ async fn _5162_離開很久才回來的視窗_信還沒交就不先催它() {
         h.fr.say(seq, letter(seq as u32, json!({})));
     }
     h.core.pull("poll", T0 + 2_000).await;
-    let (file, away) = (window_file(&h, "T-乙"), h.work.path().join("away.json"));
+    let (file, away) = (h.sessions.path().join("5001.json"), h.work.path().join("away.json"));
     std::fs::rename(&file, &away).unwrap();
     h.core.refresh_roster(T0 + MIN).await;
     h.core.nudge_for_test(T0 + 120 * MIN).await;
@@ -161,11 +161,6 @@ async fn _5162_離開很久才回來的視窗_信還沒交就不先催它() {
     assert_eq!(h.said().len(), before, "剛回來，信馬上會交給它");
     h.core.nudge_for_test(T0 + 151 * MIN).await;
     assert_eq!(h.said().len(), before + 1, "回來三十分鐘還沒領才催");
-}
-
-fn window_file(h: &H, name: &str) -> std::path::PathBuf {
-    let files = std::fs::read_dir(h.sessions.path()).unwrap().map(|e| e.unwrap().path());
-    files.into_iter().find(|p| std::fs::read_to_string(p).unwrap_or_default().contains(name)).unwrap()
 }
 
 #[tokio::test]
