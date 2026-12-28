@@ -6,6 +6,7 @@ export function createHandedMail() {
   return {
     add: list => { waiting.push(...list) },
     waiting: () => waiting.length > 0,
+    again: m => m.shared === true && done.has(m.id),
     take() {
       if (!waiting.length) return null
       const messages = waiting.filter(m => !done.has(m.id))

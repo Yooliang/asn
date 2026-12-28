@@ -8,8 +8,8 @@ import { SNAPSHOT_SQL, readMigration } from '../tools/schema-lib.mjs'
 import { dmFixture, one, all, U1, U2, T1, T2, ME, AI1, AI2, PHN, PC, W1, W2, WEB, Q2, QW, P1, P2 } from './_dm_fixture.mjs'
 
 closeAtEnd()
-const F = '20261225010000_dm_migrate.sql'
-const UP_TO_HERE = { upto: '20261225010001' }
+const F = '20261227501000_dm_migrate.sql'
+const UP_TO_HERE = { upto: '20261227501001' }
 const sql = readMigration(F)
 const { open: openRaw, skip } = await dmFixture()
 const TABLES = ['rooms', 'room_members', 'room_messages', 'room_cursors', 'dm_legacy_ids', 'attachments', 'messages', 'read_marks']
@@ -205,7 +205,7 @@ test('#3069 書籤：沒收下的才待處理，收下的、這台沒收到那�
   await db.query(`insert into relay.read_marks(user_id, key, read_at) select $1, $2, date_trunc('milliseconds', created_at) from relay.messages where body = '第3封' limit 1`, [U1, P1])
   await t.migrate()
   assert.deepEqual(await waiting(db, ME, AI1, ME, PHN), ['第2封'])
-  assert.deepEqual(await cursor(db, ME, AI1, ME, PHN), { a: 1, ahead: '{[3,7)}', d: 6 })
+  assert.deepEqual(await cursor(db, ME, AI1, ME, PHN), { a: 1, ahead: '{[3,6)}', d: 5 })
   assert.deepEqual(await waiting(db, ME, AI1, ME, PC), [])
   assert.deepEqual(await waiting(db, ME, AI1, ME, WEB), ['第1封', '第2封', '第3封', '第4封', '第5封'])
   assert.deepEqual(await waiting(db, ME, AI1, ME, W2), [], '沒收到那一列的設備不重收')

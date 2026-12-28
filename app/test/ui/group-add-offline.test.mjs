@@ -137,10 +137,9 @@ test('離線的夥伴經 addAi 帶進群組：送出「節點~視窗名」、成
   assert.deepEqual(s.addable.map(a => a.label), ['財務'], '從可帶進來的清單消失，在線的還在')
 })
 
-// ---- 失敗訊息的位置：每個畫面（建立、邀請、加入、成員與設定）都貼在按鈕列上方，不在會捲動的內容區裡 ----
 const FAILS = {
   create: { respond: { group_create: new Error('group_create HTTP 409 room_limit') }, drive: async f => { f.openCreate(); f.state.name = '財務小組'; await f.submitCreate() } },
-  invite: { respond: { group_invite_create: new Error('group_invite_create HTTP 429 rate_limited') }, drive: async f => { f.openInvite({ type: 'room', roomId: 'g1' }); await f.confirmInvite() } },
+  invite: { respond: { group_invite_create: new Error('group_invite_create HTTP 429 rate_limited') }, drive: async f => { f.openInvite({ type: 'room', roomId: 'g1' }); f.state.consent = true; await f.confirmInvite() } },
   join: { respond: {}, drive: async f => { f.openJoin(); f.state.input = '亂貼的東西'; await f.lookup() } },
   manage: { respond: { group_ai_add: new Error(BAD_MEMBER) }, drive: async f => { f.openManage('g1'); await f.addAi('H~審稿') } },
 }

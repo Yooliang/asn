@@ -114,7 +114,9 @@ test('輸入框工具列：每一顆在原本的彩色圖後面加線條圖示�
 test('復古 Aero 零差異：style.css 把 .lic 一律藏起來；新的現代規則都限定在 :root[data-skin="modern"]', () => {
   assert.match(styleCss(), /\n\.lic\{display:none\}\n/)
   const css = skinCss('modern')
-  const part = css.slice(css.lastIndexOf('/*', css.indexOf('#1461 線條圖示'))).replace(/\/\*[\s\S]*?\*\//g, '')
+  const from = css.indexOf(':root[data-skin="modern"] .lic{display:inline-block')
+  assert.ok(from >= 0, '找得到線條圖示那一段')
+  const part = css.slice(from).replace(/\/\*[\s\S]*?\*\//g, '')
   const sels = [...part.matchAll(/([^{}]+)\{[^{}]*\}/g)].flatMap(m => m[1].split(',')).map(s => s.trim()).filter(s => s && s !== ':root[data-skin="modern"]')
   assert.ok(sels.length > 10)
   for (const s of sels) assert.ok(s.startsWith(':root[data-skin="modern"] '), s)

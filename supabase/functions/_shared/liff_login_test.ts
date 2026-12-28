@@ -1,5 +1,5 @@
 import { assert, assertEquals } from "jsr:@std/assert@1";
-import { LIFF_IP_MAX_PER_HOUR, LIFF_LINE_MAX_PER_HOUR, type LiffDeps, handleLiffLogin, liffOrigins, SIGNUP_CONSENT_REQUIRED, SIGNUP_CONSENT_VERSION, verifyLineIdToken } from "./liff_login.ts";
+import { LIFF_IP_MAX_PER_HOUR, LIFF_LINE_MAX_PER_5_MIN, type LiffDeps, handleLiffLogin, liffOrigins, SIGNUP_CONSENT_REQUIRED, SIGNUP_CONSENT_VERSION, verifyLineIdToken } from "./liff_login.ts";
 import { gateWebRequest, registerWebLogin, webCorsHeaders, webOrigins, WEB_ALLOWED_ACTIONS, WEB_DENIED_ACTIONS, webCredentialCheck, type WebDeps } from "./web_session.ts";
 
 const LIFF = "https://liff.example.com";
@@ -16,7 +16,8 @@ interface RigOpts {
   lineStatus?: number;
   deleteFails?: boolean;
   bootFails?: boolean;
-  hitError?: "rate_limited";
+  followFails?: boolean;
+  hitError?: "rate_limited" | "line_too_often";
   hitOnlyLine?: boolean;
   existing?: Record<string, { user_id: string; auth_email: string }>;
   exchangeFails?: boolean;
@@ -37,6 +38,7 @@ function rig(o: RigOpts = {}) {
       if (fn === "asn_relay_line_login_hit") return Promise.resolve({ data: o.hitError && (!o.hitOnlyLine || args.p_line_hash) ? { error: o.hitError } : { ok: true }, error: null });
       if (fn === "asn_relay_line_identity_find") return Promise.resolve({ data: store[args.p_line_user_id as string] ?? { user_id: null, auth_email: null }, error: null });
       if (fn === "asn_account_bootstrap") return Promise.resolve(o.bootFails ? { data: null, error: { code: "XX000" } } : { data: { ok: true }, error: null });
+      if (fn === "asn_relay_line_name_follow") return Promise.resolve(o.followFails ? { data: null, error: { code: "42883" } } : { data: { changed: true }, error: null });
       if (fn === "asn_relay_line_identity_bind") {
         const user_id = o.bindWinner ?? (args.p_user_id as string);
         store[args.p_line_user_id as string] = { user_id, auth_email: args.p_auth_email as string };
@@ -120,7 +122,7 @@ Deno.test("#4386 LINE 說無效、對象不對、發行者不對、過期、代�
 });
 
 Deno.test("#4386 限流：每個來源與每位 LINE 使用者各一個上限，超過回固定錯誤、不建帳號", async () => {
-  assert(LIFF_IP_MAX_PER_HOUR >= LIFF_LINE_MAX_PER_HOUR);
+  assert(LIFF_IP_MAX_PER_HOUR >= LIFF_LINE_MAX_PER_5_MIN);
   const r = rig({ hitError: "rate_limited" });
   const out = await handleLiffLogin(r.deps, req());
   r.done();
@@ -130,7 +132,17 @@ Deno.test("#4386 限流：每個來源與每位 LINE 使用者各一個上限，
   perLine.done();
   assertEquals([lineOut.status, perLine.created.length, perLine.calls.filter((c) => c.fn === "asn_relay_line_login_hit").length], [429, 0, 2]);
   const hit = r.calls[0];
-  assertEquals([hit.fn, hit.args.p_line_hash, hit.args.p_ip_max, hit.args.p_line_max], ["asn_relay_line_login_hit", null, LIFF_IP_MAX_PER_HOUR, LIFF_LINE_MAX_PER_HOUR]);
+  assertEquals([hit.fn, hit.args.p_line_hash, hit.args.p_ip_max, hit.args.p_line_max], ["asn_relay_line_login_hit", null, LIFF_IP_MAX_PER_HOUR, LIFF_LINE_MAX_PER_5_MIN]);
+});
+
+Deno.test("#7802 同一位 LINE 使用者開得太頻繁：回自己的錯誤代碼、不登入；IP 超過的還是原本的代碼", async () => {
+  for (const code of ["line_too_often", "rate_limited"] as const) {
+    const r = rig({ hitError: code, hitOnlyLine: true });
+    const out = await handleLiffLogin(r.deps, req());
+    r.done();
+    assertEquals([out.status, out.body, r.created.length], [429, { error: code }, 0]);
+  }
+  assertEquals(LIFF_LINE_MAX_PER_5_MIN, 10);
 });
 
 Deno.test("#4386 入口預設關：來源清單或頻道代號少一個就拒絕；只認清單裡的來源，網頁來源與其他來源不收", async () => {
@@ -335,8 +347,8 @@ const TOK = "acc.token.issued-0123456789abcdef";
 const gateInfo = (origin: string, action: string) => ({ action, origin, hasKey: false, device: DEVICE, userHeader: "Bearer " + TOK, userAgent: "ua" });
 
 Deno.test("#4386 LIFF 來源打帳號動作：每個動作的結果都跟網頁版一樣（放行清單照放、禁止清單一律拒）", async () => {
-  const liff = webRig(() => SID).deps;
-  const web = { ...webRig(() => SID).deps, origins: [WEB] };
+  const liff = { ...webRig(() => SID).deps, pin: true };
+  const web = { ...webRig(() => SID).deps, origins: [WEB], pin: true };
   const actions = [...WEB_ALLOWED_ACTIONS, ...WEB_DENIED_ACTIONS, "沒有這個動作"];
   assert(actions.length > 20);
   for (const a of actions) {
@@ -429,4 +441,34 @@ Deno.test("#4409 沒同意也照樣先驗 LINE、照樣算限流：LINE 說無�
   await handleLiffLogin(r.deps, req({ body: { id_token: TOKEN } }));
   r.done();
   assertEquals(r.calls.filter((c) => c.fn === "asn_relay_line_login_hit").length, 2);
+});
+
+Deno.test("#8152 每次登入都把這次的 LINE 名字送去比對，第一次登入排在建租戶後面；送的是整理過的名字", async () => {
+  for (const [line, want] of [["新名字", "新名字"], [" 小\u0007美 ", "小美"], ["長".repeat(50), "長".repeat(40)], ["😀🎉", "😀🎉"]]) {
+    for (const existing of [{ ...OLD_USER }, undefined]) {
+      const r = rig({ existing, line: { name: line } });
+      const out = await handleLiffLogin(r.deps, req());
+      r.done();
+      assertEquals(out.status, 200);
+      const order = r.calls.map((c) => c.fn).filter((f) => f === "asn_account_bootstrap" || f === "asn_relay_line_name_follow");
+      assertEquals(order, ["asn_account_bootstrap", "asn_relay_line_name_follow"]);
+      assertEquals(r.calls.find((c) => c.fn === "asn_relay_line_name_follow")?.args, { p_user_id: out.body.user_id, p_line_name: want });
+    }
+  }
+});
+
+Deno.test("#8152 LINE 沒給名字、名字是空的、是系統保留的名字：不送，原本的名字不動", async () => {
+  for (const name of [undefined, null, "", "  ", "收發室"]) {
+    const r = rig({ existing: { ...OLD_USER }, line: { name } });
+    const out = await handleLiffLogin(r.deps, req());
+    r.done();
+    assertEquals([out.status, r.calls.filter((c) => c.fn === "asn_relay_line_name_follow").length], [200, 0], String(name));
+  }
+});
+
+Deno.test("#8152 換名字這一步失敗：照樣登入，log 只記函式名與代碼，不記名字", async () => {
+  const r = rig({ existing: { ...OLD_USER }, followFails: true });
+  const out = await handleLiffLogin(r.deps, req());
+  r.done();
+  assertEquals([out.status, r.logs], [200, ["asn_relay_line_name_follow 42883"]]);
 });

@@ -12,7 +12,7 @@ fn 哪些錯誤算暫時性() {
 
 #[test]
 fn t1249_has_reply_待送項與待通知項都算() {
-    let mk = |rt: &str, gave: Option<&str>| OutboxItem { client_id: rt.into(), to_node: "W".into(), to_agent: "A".into(), body: "x".into(), reply_to: rt.into(), from_agent: "T".into(), expects_reply: None, attachment_ids: vec![], first_failed_at: 0, attempts: 0, next_at: 0, gave_up: gave.map(str::to_string) };
+    let mk = |rt: &str, gave: Option<&str>| OutboxItem { client_id: rt.into(), to_node: "W".into(), to_agent: "A".into(), body: "x".into(), reply_to: rt.into(), from_agent: "T".into(), gave_up: gave.map(str::to_string), ..Default::default() };
     let ob = Outbox { items: vec![mk("live", None), mk("gone", Some("原因"))], ..Default::default() };
     assert!(ob.has_reply("live") && ob.has_reply("gone") && !ob.has_reply("none"));
     assert!(ob.has_gave_up("gone") && !ob.has_gave_up("live"));

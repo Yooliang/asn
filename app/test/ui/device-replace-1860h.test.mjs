@@ -294,3 +294,24 @@ test('#1860H 出口的命令都在 Rust 兩份指令清單裡', () => {
     assert.equal((lib.match(new RegExp(`[ ,]${c}[,\\n]`, 'g')) ?? []).length, 2, `${c} 電腦與手機各一份清單`)
   }
 })
+
+test('#7764 自己取過名字的新電腦不會改名：卡片寫保留目前的名字；換選另一台跟著變；舊後台沒帶就照舊', () => {
+  const raw = REAL()
+  Object.assign(raw.cards[0].candidates[0], { renames: false })
+  Object.assign(raw.cards[0].candidates[1], { renames: true })
+  assert.match(replaceCardsView(raw, { now: NOW })[0].explain, /新的這台保留目前的名字。$/)
+  assert.match(replaceCardsView(raw, { now: NOW, pick: { [NEW_NODE]: OLD2 } })[0].explain, /新的這台沿用「舊筆電」這個名字。$/)
+  assert.match(replaceCardsView(REAL(), { now: NOW })[0].explain, /新的這台沿用「40家用」這個名字。$/)
+})
+
+test('#7764 剛移除的設備馬上不能選、自己也不出卡，不用等後台重查；恢復後又出現；名單頁把已移除清單交進去', () => {
+  let gone = []
+  const flow = createReplaceFlow({ state: { raw: REAL(), pick: {}, busy: '', error: '', note: '' }, api: {}, now: () => NOW, removed: () => gone })
+  const left = () => flow.view().map(c => c.candidates.map(x => x.id))
+  assert.deepEqual(left(), [[OLD1, OLD2]])
+  gone = [OLD1]; assert.deepEqual(left(), [[OLD2]])
+  gone = [OLD1, OLD2]; assert.deepEqual(left(), [])
+  gone = [NEW_NODE]; assert.deepEqual(left(), [])
+  gone = []; assert.deepEqual(left(), [[OLD1, OLD2]])
+  assert.match(src('pages/list/launch-state.mjs'), /createReplaceFlow\(\{\n  state: replaceSt, api: deviceReplaceApi, removed: \(\) => devPrefs\.deviceRemoved,/)
+})

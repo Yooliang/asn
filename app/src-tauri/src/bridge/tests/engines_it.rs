@@ -3,9 +3,9 @@ use crate::bridge::engines::{self, EngineCtx, EngineEvent, EngineSet, Notice, Pi
 use crate::bridge::engines::acp_admin::by_shown::ByShown;
 use std::path::{Path, PathBuf};
 use tokio::sync::mpsc::UnboundedReceiver;
-mod agy_steps_it; mod rename_3951_it;
-mod reply_id_it;
-mod codex_usage_2760_it; mod acp_usage_2760_it; mod codex_state_4488_it;
+mod agy_steps_it; mod attach_ready_7795_it; mod rename_3951_it; mod acp_down_it; mod acp_refused_7748_it; mod grok_handover_7824_it;
+mod reply_id_it; mod half_done_it; mod long_reply_it; mod acp_plan_it; mod acp_later_it; mod reopen_twice_it;
+mod codex_usage_2760_it; mod acp_usage_2760_it; mod codex_state_4488_it; mod codex_closed_7689_it; mod codex_paused_7690_it; mod codex_restart_7708_it; mod quota_spent_8277_it; mod lost_notice_8510_it; mod codex_late_8511_it;
 fn now() -> u64 {
     crate::heartbeat::now_ms()
 }
@@ -255,9 +255,9 @@ async fn acp_ask_寄給原寄件人_回_允許_編號_放行_確認信與最後�
     h.wait("授權詢問寄出", |h| !h.notices.lock().unwrap().is_empty()).await;
     let n = h.notices.lock().unwrap()[0].clone();
     assert_eq!((n.to_node.as_str(), n.to_agent.as_deref(), n.from_agent.as_str()), ("W", Some("W-政策"), "Gemini"));
-    assert!(n.body.contains("授權詢問") && n.body.contains("指令：ls -la") && n.body.contains("W/W-政策"), "{}", n.body);
+    assert!(n.body.contains("授權詢問") && n.body.contains("指令：ls -la") && n.body.contains("起因：你的來信"), "{}", n.body);
     let id: String = n.body.split("［授權詢問 ").nth(1).unwrap().chars().take(4).collect();
-    // 被問的人用一般信回覆給工作者：引擎攔下，不送進模型
+
     h.put_pull(mail(2, json!({"to_agent": "Gemini", "body": format!("允許 {id}"), "expects_reply": true}))).await;
     h.wait("最後回覆", |h| h.bodies().iter().any(|b| b.contains("execute:allowed"))).await;
     let b = h.bodies();
@@ -333,7 +333,7 @@ async fn acp_啟動時要求登入_名單標_login_required_寄信得到說明_�
     h.put_pull(to_agent(1, "Gemini", "在嗎")).await;
     h.wait("失敗說明", |h| h.bodies().iter().any(|b| b.contains("需要登入"))).await;
     let b = h.bodies().into_iter().find(|b| b.contains("需要登入")).unwrap();
-    assert!(b.starts_with("[收發室] 轉交給 Gemini 失敗：") && b.contains("請登入 node"), "{b}");
+    assert!(b.starts_with("[收發室] 轉交給 Gemini 失敗：") && b.contains("請在那台電腦登入 node，好了再寄一次。") && !b.contains("錯誤"), "{b}");
     assert!(h.fr.acked().contains(&uid(1)), "信沒有被吞：已通知寄件人並 ack");
 }
 
@@ -402,12 +402,8 @@ async fn acp_指令不存在_名單上不出現_寄信得到明確說明() {
     }
     assert!(h.core.roster.is_empty(), "起不來的工作者不列入名單：{}", h.log_text());
     h.put_pull(to_agent(1, "Gemini", "在嗎")).await;
-    assert!(h.bodies().iter().any(|b| b.contains("找不到名叫「Gemini」的 session")), "{:?}", h.bodies());
+    assert!(h.bodies().iter().any(|b| b.contains("Gemini 工作者目前沒有在跑：起不來：這台電腦找不到 irori-no-such-command-xyz")), "{:?}", h.bodies());
 }
-
-// ================================================================================================
-// agy 原生 stream-json
-// ================================================================================================
 
 #[tokio::test]
 async fn agy_收信回覆_同一段對話_重啟後_resume() {
@@ -491,7 +487,7 @@ async fn agy_網路暫時斷線_等一下自動再試一次_成功就當沒事_�
 }
 
 #[tokio::test]
-async fn agy_上游回5xx加HTML錯誤頁_等一下自動再試一次_成功就當沒事_還是502就保留原文_不改成連不上() {
+async fn agy_上游回5xx加HTML錯誤頁_等一下自動再試一次_成功就當沒事_還是502就說出錯_原文留在記錄檔_不改成連不上() {
     crate::bridge::engines::acp_worker::set_net_retry_ms_for_test(400);
     let dir = tempfile::tempdir().unwrap();
     let m1 = dir.path().join("up1").display().to_string();
@@ -501,9 +497,9 @@ async fn agy_上游回5xx加HTML錯誤頁_等一下自動再試一次_成功就�
     h.wait("再試後成功", |h| h.bodies().iter().any(|b| b.contains("收到：") && b.contains("UP502_ONCE"))).await;
     assert!(!h.bodies().iter().any(|b| b.contains("(code 502)") || b.contains("出錯")), "{:?}", h.bodies());
     assert!(h.log_text().contains("上游暫時出錯（502）：等") && h.log_text().contains("再試一次後恢復正常"), "{}", h.log_text());
-    // 第二封：每次都 502 → 只再試一次，之後照舊回錯誤原文（群組通知靠 (code 502)＋HTML response 認出來，不能被改寫）
     h.put_pull(to_agent(2, "Gemini", "@@UP502")).await;
-    h.wait("回錯誤", |h| h.bodies().iter().any(|b| b.contains("(code 502)") && b.contains("HTML response"))).await;
+    h.wait("回錯誤", |h| h.bodies().iter().any(|b| b == "[收發室] Gemini 收到了，但這一輪出錯，沒有動手做。請先看一下它的狀況，再寄一次。")).await;
+    assert_eq!(half_done_it::failed_as(&h), Some(502));
     assert!(!h.bodies().iter().any(|b| b.contains("暫時連不上") || b.contains("需要登入")), "{:?}", h.bodies());
     assert_eq!(h.log_text().matches("上游暫時出錯（502）：等").count(), 2, "每封各再試一次、不是無限重試：{}", h.log_text());
 }
@@ -514,10 +510,8 @@ async fn agy_上游502前這一輪已經動過手_不整封重送_檔案只寫�
     let mut h = eh(Some(json!([worker("Gemini", "agy-stream", json!({}))])), &[], "acp", &[]).await;
     let mark = h.work.path().join("workers").join("Gemini").join("steps502.txt");
     h.put_pull(to_agent(1, "Gemini", &format!("@@WRITE_UP502 {}", mark.display()))).await;
-    h.wait("可能做了一半", |h| h.bodies().iter().any(|b| b.contains("(code 502)") && b.contains("HTML response") && b.contains("這一輪可能做了一半"))).await;
-    // 原文要留著：群組通知靠它認出是上游出錯（#1366），不能退回「沒有轉交」
-    let body = h.bodies().into_iter().find(|b| b.contains("這一輪可能做了一半")).unwrap();
-    assert!(crate::bridge::engines::acp_policy::upstream_5xx(&body) == Some(502), "{body}");
+    h.wait("可能做了一半", |h| h.bodies().iter().any(|b| b == "[收發室] Gemini 收到了，但沒有做完：這一輪出錯（這一輪可能做了一半）。")).await;
+    assert_eq!(half_done_it::failed_as(&h), Some(502));
     tokio::time::sleep(std::time::Duration::from_millis(600)).await;
     assert_eq!(std::fs::read_to_string(&mark).unwrap().lines().count(), 1, "只動手一次，沒有被重送");
     assert!(!h.log_text().contains("上游暫時出錯（502）：等"), "{}", h.log_text());
@@ -829,7 +823,7 @@ async fn agy_指令明寫_deny_被拒_回報沒有回覆內容加被政策拒絕
     h.put_pull(to_agent(1, "Gemini", "@@RUN dir")).await;
     h.wait("失敗說明", |h| h.bodies().iter().any(|b| b.contains("沒有產出回覆文字"))).await;
     let b = h.bodies().remove(0);
-    assert!(b.contains("被政策拒絕") && b.contains("指令：dir"), "{b}");
+    assert!(b.starts_with("[收發室] Gemini 收到了，但沒有產出回覆文字") && b.contains("被政策拒絕") && b.contains("指令：dir"), "{b}");
     let mut h2 = eh(Some(json!([worker("Gemini", "agy-stream", json!({}))])), &[], "acp", &[]).await;
     h2.put_pull(to_agent(1, "Gemini", "@@RUN dir")).await;
     h2.wait("放行", |h| h.bodies().iter().any(|b| b.contains("ran: dir (full)"))).await;
@@ -1283,10 +1277,9 @@ async fn codex_轉交失敗_找不到視窗_佇列指令失敗_信太長_都有�
     let cx = codex_fx(d.path(), threads(), &OPEN, true, false, &[("FAKE_CODEX_QUEUE_FAIL", "boom queue"), ("IRORI_CODEX_MAX_MAIL_CHARS", "300")]);
     let mut h = codex_eh(&cx, &[]).await;
     h.put_pull(to_agent(1, "視窗甲", "x")).await;
-    h.wait("佇列失敗", |h| h.bodies().iter().any(|b| b.contains("排進 Codex 佇列失敗：boom queue"))).await;
+    h.wait("佇列失敗", |h| h.bodies().iter().any(|b| b == "[收發室] 轉交給 視窗甲 失敗：排進 Codex 佇列失敗。請先看一下它的狀況，再寄一次。")).await;
     h.put_pull(to_agent(2, "視窗甲", &"長".repeat(400))).await;
     h.wait("太長", |h| h.bodies().iter().any(|b| b.contains("信太長"))).await;
-    // 視窗關閉：鎖檔不見
     std::fs::remove_file(std::path::Path::new(&cx.env.iter().find(|(k, _)| k == "CODEX_HOME").unwrap().1).join("thread-writer-locks").join(format!("{CA}.lock"))).unwrap();
     h.put_pull(to_agent(3, "視窗甲", "y")).await;
     h.wait("已關閉", |h| h.bodies().iter().any(|b| b.contains("已關閉") || b.contains("找不到開著的 Codex 視窗"))).await;
@@ -1313,8 +1306,7 @@ async fn codex_沒登入_額度用完_名單標示_轉交明確失敗() {
     let a = h.last_roster()["agents"].as_array().unwrap().clone();
     assert!(a.iter().any(|x| x["name"] == "視窗甲" && x["status"] == "limit"), "{a:?}");
     h.put_pull(to_agent(2, "視窗甲", "x")).await;
-    h.wait("額度失敗說明", |h| h.bodies().iter().any(|b| b.contains("Codex 額度用完了"))).await;
-    // 恢復後名單回到 idle
+    h.wait("額度失敗說明", |h| h.bodies().iter().any(|b| b.contains("視窗甲 的額度用完了"))).await;
     cx.set_state(|s| s["limit"] = json!(false));
     tokio::time::sleep(std::time::Duration::from_millis(50)).await;
     h.set.refresh_all().await;
@@ -1329,7 +1321,7 @@ async fn codex_turn_失敗_額度在處理中用完_回報原因() {
     let cx = codex_fx(d.path(), threads(), &OPEN, true, false, &[("FAKE_CODEX_TURN", "fail")]);
     let mut h = codex_eh(&cx, &[]).await;
     h.put_pull(to_agent(1, "視窗甲", "x")).await;
-    h.wait("失敗原因", |h| h.bodies().iter().any(|b| b.contains("轉交給 視窗甲 失敗：Codex 額度用完了"))).await;
+    h.wait("失敗原因", |h| h.bodies().iter().any(|b| b.contains("視窗甲 的額度用完了"))).await;
 }
 
 #[tokio::test]
@@ -2542,7 +2534,7 @@ async fn 通道信_重送一次還沒做完_通知寄件人_不再重送() {
     h.restart().await;
     h.core.pull("test", now()).await;
     h.wait("通知寄件人", |h| h.fr.sent().len() == 1).await;
-    assert!(h.bodies()[0].contains("沒有處理完"), "{}", h.bodies()[0]);
+    assert_eq!(h.bodies()[0], "[收發室] Gemini 收到了，但沒有做完：ASN 中途重開了兩次。這一輪可能做了一半，再寄一次之前先看一下。");
     h.wait("ack", |h| h.fr.acked() == vec![uid(1)]).await;
     assert!(!crate::bridge::channel_turns::resent(h.work.path(), &uid(1)));
     let log = bridge_log(&h);
@@ -2580,9 +2572,9 @@ async fn guard_1486_群組訊息交給通道時_提示它不一定要回_不要�
     room_for(&h, vec![(2, "@@ECHO_PROMPT")]);
     h.core.pull_rooms(now()).await;
     h.wait("交出去了", |h| h.core.log.recent().iter().any(|l| l.contains("handed room=R1 #2"))).await;
-    let text = crate::bridge::rooms::room_text_for_window("專案群", "R1", &json!({"seq": 2, "from": "W~W-政策", "trust": "member", "body": "x"}), None, 0, "acp", true);
+    let text = crate::bridge::rooms::room_text_for_window("專案群", "R1", &json!({"seq": 2, "from": "W~W-政策", "trust": "member", "body": "x"}), None, None, 0, "acp", true);
     assert!(text.contains(crate::bridge::rooms::ACP_ROOM_NOTE), "{text}");
-    let claude = crate::bridge::rooms::room_text_for_window("專案群", "R1", &json!({"seq": 2, "from": "W~W-政策", "trust": "member", "body": "x"}), None, 0, "claude", true);
+    let claude = crate::bridge::rooms::room_text_for_window("專案群", "R1", &json!({"seq": 2, "from": "W~W-政策", "trust": "member", "body": "x"}), None, None, 0, "claude", true);
     assert!(!claude.contains(crate::bridge::rooms::ACP_ROOM_NOTE), "Claude 視窗不加這行");
 }
 

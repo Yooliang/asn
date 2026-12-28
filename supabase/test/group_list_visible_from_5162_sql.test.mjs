@@ -6,7 +6,7 @@ import { readMigration } from '../tools/schema-lib.mjs'
 import { dmFixture, one, U1, U2, PHN, W1, W2, Q2 } from './_dm_fixture.mjs'
 
 closeAtEnd()
-const FILE = '20261224478000_group_list_visible_from.sql'
+const FILE = '20261228110000_group_list_visible_from.sql'
 const mig = readMigration(FILE), down = readMigration(`../rollback/${FILE.replace('.sql', '_down.sql')}`)
 const { open, skip } = await dmFixture()
 const SIG = 'public.asn_relay_group_list(text, boolean, uuid)'
