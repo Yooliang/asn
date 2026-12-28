@@ -86,6 +86,7 @@
   "partner.launch_devices_none": "還沒有電腦。先在電腦安裝 ASN，用同一個帳號登入，它就會出現在這裡。",
   "partner.launch_phone_cannot": "手機不能開夥伴",
   "photo.downloading": "下載中…",
+  "photo.heic_unreadable": "這張是 HEIC 照片，這台讀不了。請先轉成 JPG 或 PNG 再傳，或改用 Mac、Safari 傳。",
   "push.off_waiting": "還沒關成功，現在可能還會跳通知。連上網路後會自己補關。",
   "settings.log_share": "傳送記錄",
   "settings.log_share_empty": "這支手機還沒有記錄可以傳",

@@ -87,6 +87,7 @@
   "partner.launch_devices_none": "No computers yet. Install ASN on a computer and sign in with the same account, and it will show up here.",
   "partner.launch_phone_cannot": "Phones can't start partners",
   "photo.downloading": "Downloading…",
+  "photo.heic_unreadable": "This is a HEIC photo, and this device can't read it. Convert it to JPG or PNG first, or send it from a Mac or Safari.",
   "push.off_waiting": "Not turned off yet, so notifications may still appear. It will finish on its own once you are back online.",
   "settings.log_share": "Send log",
   "settings.log_share_empty": "This phone has no log to send yet",

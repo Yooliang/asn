@@ -87,6 +87,7 @@ export const CATALOG = {
   "partner.launch_devices_none": { "zh-Hant": "還沒有電腦。先在電腦安裝 ASN，用同一個帳號登入，它就會出現在這裡。", "en": "No computers yet. Install ASN on a computer and sign in with the same account, and it will show up here." },
   "partner.launch_phone_cannot": { "zh-Hant": "手機不能開夥伴", "en": "Phones can't start partners" },
   "photo.downloading": { "zh-Hant": "下載中…", "en": "Downloading…" },
+  "photo.heic_unreadable": { "zh-Hant": "這張是 HEIC 照片，這台讀不了。請先轉成 JPG 或 PNG 再傳，或改用 Mac、Safari 傳。", "en": "This is a HEIC photo, and this device can't read it. Convert it to JPG or PNG first, or send it from a Mac or Safari." },
   "push.off_waiting": { "zh-Hant": "還沒關成功，現在可能還會跳通知。連上網路後會自己補關。", "en": "Not turned off yet, so notifications may still appear. It will finish on its own once you are back online." },
   "settings.log_share": { "zh-Hant": "傳送記錄", "en": "Send log" },
   "settings.log_share_empty": { "zh-Hant": "這支手機還沒有記錄可以傳", "en": "This phone has no log to send yet" },
