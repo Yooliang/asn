@@ -160,6 +160,14 @@ export function shortTitle(title) {
 const rollupChecks = (commit) =>
   (commit?.statusCheckRollup?.contexts?.nodes ?? []).filter((n) => n.name || n.context).map(toCheck);
 
+const versionOf = (node) => node.milestone?.title ?? '';
+
+export function olderByVersion(oldest, prs) {
+  const listed = new Set(prs.map((p) => p.n));
+  const left = oldest.filter((node) => !listed.has(node.number)).map(versionOf);
+  return [...new Set(left)].map((version) => ({ version, n: left.filter((v) => v === version).length }));
+}
+
 export function buildPr(node, wasConflict = false, review = reviewStatus) {
   const t = tally(rollupChecks(node.commits.nodes[0]?.commit));
   const { seats, rejected } = review(node.comments.nodes, node.headRefOid);
@@ -170,6 +178,7 @@ export function buildPr(node, wasConflict = false, review = reviewStatus) {
     n: node.number,
     title: shortTitle(node.title),
     draft: node.isDraft,
+    version: versionOf(node),
     ...counts,
     failed,
     seats,
