@@ -102,7 +102,13 @@ pub(super) async fn relay_room_read(app: State<'_, App>, auth: State<'_, auth::A
     relay_of(&app)?.room_read_as(&room, agent.as_deref(), since, limit, mark, token.as_deref()).await
 }
 
-/// 在群組發言（電腦版對話用）：要本人簽章，沒登入回錯、不打後台
+#[cfg(feature = "gui")]
+#[tauri::command]
+pub(super) async fn relay_pair(app: State<'_, App>, auth: State<'_, auth::AuthState>, action: String, body: Value) -> Result<Value, String> {
+    let token = account::signing_token(&auth).await;
+    relay_of(&app)?.pair_signed(&action, &body, token.as_deref()).await
+}
+
 #[cfg(feature = "gui")]
 #[tauri::command]
 pub(super) async fn relay_room_post(app: State<'_, App>, auth: State<'_, auth::AuthState>, body: Value) -> Result<Value, String> {
