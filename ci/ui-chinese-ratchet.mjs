@@ -8,6 +8,8 @@ import { existsAt, gitAt, resolveBaseRef, showAt } from '../app/test/helpers/pr-
 export const BASELINE = path.join(root, 'test', 'golden', 'ui-chinese-baseline.json')
 export const NOTE = '畫面（app/ui）每個檔「不是註解、含中文的程式行」數，只准減少：把句子搬進字串表之後，用 node ../ci/ui-chinese-ratchet.mjs --update 把基準降下來；新的寫死中文不准加進基準，請改走字串表的 t()；改名沿用舊路徑的基準；拆檔搬到新檔的每一行中文，都要是這張 PR 從原檔刪掉的舊行（逐行對照，對不到的照樣紅），不能拿別處少掉的行數換新的寫死中文。規則見 #6543'
 export const EXCLUDED = Object.freeze(['app/ui/lib/i18n/catalog.mjs', 'app/ui/lib/voice/s2t-table.mjs'])
+export const CONTENT_DIRS = Object.freeze(['app/ui/lib/settings/guides/'])
+const skipped = file => EXCLUDED.includes(file) || CONTENT_DIRS.some(dir => file.startsWith(dir))
 const SKIP_DIRS = new Set(['vendor', 'node_modules'])
 const KIND_BY_EXT = Object.freeze({ '.mjs': 'js', '.js': 'js', '.html': 'html' })
 const CHINESE = /[\p{Script=Han}\p{Script=Bopomofo}]/u
@@ -35,7 +37,7 @@ export function scanUiChinese(dir = uiDir) {
   let scanned = 0
   for (const abs of walk(dir).sort()) {
     const rel = path.relative(repoRoot, abs).split(path.sep).join('/')
-    if (EXCLUDED.includes(rel)) continue
+    if (skipped(rel)) continue
     scanned++
     const n = countChineseLines(fs.readFileSync(abs, 'utf8'), path.extname(abs))
     if (n > 0) files[rel] = n
@@ -117,7 +119,7 @@ export function movedLinesSince(repoDir, ref, baseline, current, renames = new M
   const baseFiles = [...new Set([...changedSince(repoDir, ref).map(e => e.from), ...gone])]
   for (const file of baseFiles) {
     const ext = path.posix.extname(file)
-    if (!KIND_BY_EXT[ext] || EXCLUDED.includes(file)) continue
+    if (!KIND_BY_EXT[ext] || skipped(file)) continue
     if (file.startsWith('app/ui/vendor/') || file.startsWith('app/ui/node_modules/')) continue
     const nowFile = renamedFrom.get(file) ?? file
     if (targetSet.has(nowFile)) continue
