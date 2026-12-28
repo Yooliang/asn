@@ -10,6 +10,7 @@ import { createWebLogin } from './web-login.mjs'
 import { createIdleWatch } from './web-idle-watch.mjs'
 import { browserPage } from '../../shells/web-page.mjs'
 import { createWebTabs, tabScope } from './web-tabs.mjs'
+import { setLookingTabs } from './web-looking.mjs'
 import { stopIosFocusZoom } from '../../shells/ios-viewport.mjs'
 import { cleanedChatUrl, takeChatLink } from './web-chat-link.mjs'
 import { cleanedInviteUrl, createInviteBox, takeInviteLink } from './web-invite-link.mjs'
@@ -23,6 +24,7 @@ const backend = createBackend({ base: config.RELAY_URL, session: webSession, pre
 const login = typeof document === 'undefined' ? null : createWebLogin({ session: webSession, base: config.RELAY_URL, anon: config.ANON_KEY, fetchFn: (...a) => globalThis.fetch(...a), page: browserPage(), backend, idle, onLogout: () => hooks.drafts?.clear() })
 hooks.login = login
 const tabs = typeof document === 'undefined' ? null : createWebTabs({ scope: () => tabScope(webSession) })
+setLookingTabs(tabs)
 if (login) {
   hooks.drafts = createWebDrafts({ storage: browserPage().session, owner: () => login.status().email })
   setDraftKeeper(hooks.drafts)

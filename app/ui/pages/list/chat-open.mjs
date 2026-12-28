@@ -28,6 +28,8 @@ import { closeChatTab, openChatTab, orderTabs } from '../../lib/roster/ctabs.mjs
 import { totalUnread, unreadTitle } from '../../lib/settings/prefs.mjs'
 import { notifyPlan } from '../../lib/notice/notify-plan.mjs'
 import { pageAway } from '../../lib/notice/browser-notify.mjs'
+import { lookedAtElsewhere, tellLooking } from '../../lib/web/web-looking.mjs'
+import { pageScreen } from '../../shells/page-screen.mjs'
 import { patchWithFallback } from '../../lib/settings/settings-save.mjs'
 import { emit, invoke, linkApi, trayApi, voiceApi } from '../../lib/core/tauri.mjs'
 import { caps, isWeb, shellPorts as shellApi, windowPorts as windowApi } from '../../shells/current-shell.mjs'
@@ -104,10 +106,14 @@ if (isWeb) {
 startCallPoll({ anyCall: () => callBeats.anyCall(), pull: why => core.pull(why) })
 export const voiceCfg = reactive(normalizeCfg(keepsVoiceCfg(caps) ? await voiceApi.cfgGet().catch(() => null) : null))
 if (isWeb) onEachGesture(document, () => { wakeSounds(); if (voiceCfg.tts_auto) void primeAudio() })
+if (isWeb) {
+  const lookingAt = () => (narrowColumn() === 'list' || pageAway(document) ? '' : ui.active)
+  watch(() => [narrowColumn(), ui.active], tellLooking(lookingAt, { screen: pageScreen }))
+}
 export const notifySync = isWeb ? createNotifySync({ store: meStore, prefs: notifyPrefs }) : null
 if (isWeb) browserPage().onStorage(onOtherTabPrefs({ notifySync, browserNotify, skin, voiceCfg, loadVoice: voiceApi.cfgGet }))
 core.on('notify', n => {
-  const plan = notifyPlan(n, { caps, notifyPrefs: notifyPrefs.value, status: me.status, browserOn: browserNotify.isOn(), tabHidden: pageAway(document) })
+  const plan = notifyPlan(n, { caps, notifyPrefs: notifyPrefs.value, status: me.status, browserOn: browserNotify.isOn(), tabHidden: pageAway(document), seenElsewhere: lookedAtElsewhere(n.friend?.id) })
   if (plan.sound) SOUNDS[plan.sound]?.()
   if (plan.browser) browserNotify.show(plan.browser, { open: id => openChat(id) })
   if (caps.shellVoice ? phoneVoice.autoSpeak(n, { foreground: document.visibilityState === 'visible', calling: callBeats.anyCall() }) : shouldAutoSpeak(n, voiceCfg, me.status) && !callBeats.anyCall()) readAloud?.speakAuto(`auto:${n.friend.id}:${Date.now()}`, n.line)
