@@ -1,4 +1,5 @@
 use super::core::BridgeLog;
+use super::result_outbox::ResultOutbox;
 use crate::launch::awaiting::Unmatched;
 use crate::launch::config::{check_launch, load_launch_config_from, Bootstrap, LaunchConfig, LaunchReq};
 use crate::launch::profiles::{LaunchMode, Profile};
@@ -221,18 +222,22 @@ impl SystemEnv {
     pub fn new(data_dir: PathBuf) -> SystemEnv {
         SystemEnv { data_dir, file: crate::launch::config::launcher_config_path(), cache: Mutex::new(None) }
     }
+    pub(crate) fn config_here(&self) -> Result<LaunchConfig, String> {
+        self.build(true)
+    }
     fn build(&self, consent: bool) -> Result<LaunchConfig, String> {
         self.build_from(self.file.clone(), consent)
     }
-    /// 無視窗版的遠端管理關著就一律不開窗，本機有 launcher.json 也一樣（#2863）；視窗版照舊把那個檔當同意
     pub(crate) fn build_from(&self, file: PathBuf, consent: bool) -> Result<LaunchConfig, String> {
+        self.build_at(file, consent, &crate::identity::home_dir())
+    }
+    pub(crate) fn build_at(&self, file: PathBuf, consent: bool, home: &Path) -> Result<LaunchConfig, String> {
         if self.windowless() && !consent {
             return Err(NO_CONFIG.into());
         }
         let extra = if consent {
             let base = crate::launch::config::load_launch_config_from(&file, None).map(|c| c.cwd_allow).unwrap_or_default();
-            let mut v = crate::launch::cwds::candidates(&crate::identity::home_dir(), &self.data_dir, &base);
-            // 啟動偏好裡使用者明確加過的資料夾（「瀏覽…」）也算
+            let mut v = crate::launch::cwds::candidates(home, &self.data_dir, &base);
             if let Ok(prefs) = crate::launch::prefs::launch_prefs_get_sync(&self.data_dir) {
                 if let Some(a) = prefs.get("cwdAllow").and_then(Value::as_array) {
                     v.extend(a.iter().filter_map(|x| x.as_str().map(String::from)));
@@ -243,10 +248,13 @@ impl SystemEnv {
             vec![]
         };
         let mut cfg = build_remote_config(&file, if consent { crate::launch::profiles::bootstrap_config() } else { None }, extra, consent)?;
-        // 每小時上限只有一個來源（#1548）：設定頁改過的 maxPerHourSet 優先，沒改過才用 launcher.json／預設（舊的 maxPerHour 不看）（launch/config.rs 的 effective_max_per_hour）
         let prefs = crate::launch::prefs::launch_prefs_get_sync(&self.data_dir).unwrap_or(Value::Null);
         cfg.max_per_hour = crate::launch::config::effective_max_per_hour(&prefs, Some(cfg.max_per_hour));
-        crate::launch::remote_control::apply(&mut cfg, crate::launch::remote_control::enabled(&prefs));
+        crate::launch::remote_control::apply(&mut cfg, crate::launch::remote_control::pref_on(&self.data_dir));
+        crate::launch::cwds::removed::drop_removed(&prefs, &mut cfg.cwd_allow);
+        if cfg.cwd_allow.is_empty() {
+            return Err(NO_CWD.into());
+        }
         Ok(cfg)
     }
 }
@@ -324,13 +332,12 @@ impl LaunchEnv for SystemEnv {
     }
     fn close_unmatched(&self, session: &str, paired: &dyn Fn(&str) -> bool) -> Unmatched { crate::launch::awaiting::close_unmatched_here(session, paired) }
     fn start_term(&self, config: &LaunchConfig, tool: &str, name: &str, cwd: &str) -> Result<String, String> {
-        // 用畫面那一層交進來的同一份終端服務（term::global）；不經本機點按的那條路，也不替資料夾補授權
-        #[cfg(feature = "gui")]
+        #[cfg(term_host)]
         {
             let terms = crate::launch::term::global().ok_or_else(|| "終端服務還沒準備好".to_string())?;
             crate::launch::term::start_remote(&terms, tool, name, cwd, config)
         }
-        #[cfg(not(feature = "gui"))]
+        #[cfg(not(term_host))]
         {
             let _ = (config, tool, name, cwd);
             Err("這個版本沒有 asn終端".into())
@@ -378,6 +385,7 @@ pub struct Launcher {
     warned: Mutex<String>,
     inherit: Mutex<Option<fresh::InheritHook>>,
     cancel: cancel::Cancels,
+    results: Arc<ResultOutbox>,
     confirm_ms: u64,
     late_ms: u64,
     poll_ms: u64,
@@ -395,7 +403,9 @@ impl Launcher {
 
     pub fn new_with_grace(relay: Arc<Relay>, log: Arc<BridgeLog>, work_dir: PathBuf, env: Arc<dyn LaunchEnv>, names: Arc<dyn Fn() -> Option<Vec<String>> + Send + Sync>, timing: (u64, u64, u64), bg_model_grace_ms: u64) -> (Arc<Launcher>, mpsc::UnboundedReceiver<Launched>) {
         let (tx, rx) = mpsc::unbounded_channel();
+        let results = ResultOutbox::new(relay.clone(), log.clone(), Some(work_dir.join("unsent-launch-results.json")));
         let l = Launcher {
+            results,
             relay, log, work_dir, env, names, tx, seen: Mutex::new(HashSet::new()), inflight: Mutex::new(HashSet::new()), reopen: Default::default(), warned: Mutex::new(String::new()), inherit: Mutex::new(None), cancel: Default::default(),
             confirm_ms: timing.0, late_ms: timing.1, poll_ms: timing.2, bg_model_grace_ms,
         };
@@ -457,8 +467,7 @@ impl Launcher {
     }
     fn write_history(&self, h: &[u64]) {
         let now = now_ms();
-        let keep: Vec<u64> = h.iter().copied().filter(|t| now.saturating_sub(*t) < HOUR_MS).collect();
-        // 一小時內的開窗次數（限流用），掉了只是重新計：純狀態
+        let keep: Vec<u64> = h.iter().copied().filter(|t| super::clock_step::in_last(now, *t, HOUR_MS)).collect();
         let _ = crate::settings::atomic::write(&self.history_file(), serde_json::to_string(&keep).unwrap_or_default().as_bytes(), crate::settings::atomic::STATE);
     }
     fn record(&self, l: &Value, status: &str, detail: &str) {
@@ -507,7 +516,7 @@ impl Launcher {
             return Err(format!("已經有叫「{name}」的視窗"));
         }
         let recent = self.read_history();
-        if recent.iter().filter(|t| now.saturating_sub(**t) < HOUR_MS).count() >= cfg.max_per_hour as usize {
+        if recent.iter().filter(|t| super::clock_step::in_last(now, **t, HOUR_MS)).count() >= cfg.max_per_hour as usize {
             return Err(format!("這個小時已經開了 {} 個視窗，超過上限", cfg.max_per_hour));
         }
         Ok(req.cwd)
@@ -524,8 +533,7 @@ impl Launcher {
         if !self.env.remote_consent() {
             return Err(TERM_NO_CONSENT.into());
         }
-        // 摘要用同一個閘門：沒有視窗版就不把 asn終端放進可選項目（按了必失敗）
-        if self.env.windowless() {
+        if self.env.windowless() && !self.env.term_service_active() {
             return Err(HEADLESS_NO_TERM.into());
         }
         if !self.env.term_service_active() {
@@ -548,6 +556,7 @@ impl Launcher {
                 return;
             }
         };
+        self.results.resend();
         for l in v.get("launches").and_then(Value::as_array).cloned().unwrap_or_default() {
             self.begin(l).await;
         }
@@ -635,6 +644,7 @@ impl Launcher {
                 return self.report(&l, "failed", &format!("開不起來：{e}")).await;
             }
             self.record(&l, "queued", "");
+            self.note_opened(&l, None);
             let me = self.clone();
             tokio::spawn(async move {
                 me.wait_for_background(l, since, bg_model).await;
@@ -762,8 +772,13 @@ impl Launcher {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod here_7443;
+#[cfg(test)]
+mod report_again_8493_tests;
 pub(crate) mod cancel;
 mod fresh;
+mod open_titles; pub use open_titles::open_titles;
 mod late;
 mod self_verify;
 mod remember;
@@ -772,7 +787,7 @@ mod remote_model;
 mod report;
 mod stuck;
 #[allow(unused_imports)]
-pub use self::hints::{headless_closed_reason, headless_hint, setup_error, HEADLESS_NO_CONFIG, AGY_LIST_UNREADABLE, HEADLESS_CLOSED_NO_CONSENT, HEADLESS_CLOSED_NO_CWD, CLOSED_INBOX_MODE, HEADLESS_NO_TERM, BG_HINT, CLOSED_NO_CONSENT, CLOSED_NO_CWD, CLOSED_NO_PROFILE, MODEL_BG_FORMAT, MODEL_BG_UNSUPPORTED, MODEL_TERM, MODEL_WITH_PI, NO_CONFIG, NO_CWD, NO_REMOTE_PROFILE, PI_HINT, TERM_EXTRA, TERM_NO_CONSENT, TERM_NO_SERVICE, TRUST_HINT, BG_CONFIRM_MS, WINDOW_CONFIRM_MS};
+pub use self::hints::{headless_closed_reason, headless_hint, setup_error, HEADLESS_NO_CONFIG, AGY_LIST_UNREADABLE, HEADLESS_CLOSED_NO_CONSENT, HEADLESS_CLOSED_NO_CWD, CLOSED_INBOX_MODE, CLOSED_RESPOND_MODE, HEADLESS_NO_TERM, BG_HINT, CLOSED_NO_CONSENT, CLOSED_NO_CWD, CLOSED_NO_PROFILE, MODEL_BG_FORMAT, MODEL_BG_UNSUPPORTED, MODEL_TERM, MODEL_WITH_PI, NO_CONFIG, NO_CWD, NO_REMOTE_PROFILE, PI_HINT, TERM_EXTRA, TERM_NO_CONSENT, TERM_NO_SERVICE, TRUST_HINT, BG_CONFIRM_MS, WINDOW_CONFIRM_MS};
 #[allow(unused_imports)]
 use self::remote_model::{bg_model_valid};
 #[allow(unused_imports)]

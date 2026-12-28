@@ -1,4 +1,4 @@
-import { closeAtEnd } from './_pglite_close.mjs'
+import { closeAtEnd, useThenClose } from './_pglite_close.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { skip, U1, U2, PC, PH, PH_OLD, OTHER, OTHER_PH, HASH, HASH2, boot, rpc, caps, list, decide, take, read } from './_perm_ask_boot.mjs'
@@ -244,8 +244,7 @@ const MUTANTS = {
   '上限改六十': s => s.replace('select 30;', 'select 60;'),
 }
 const t = async f => { try { return await f() } catch { return 'throws' } }
-const probe = async mutate => {
-  const db = await boot({ upTo: () => true, mutate: { [F]: mutate } })
+const probe = async mutate => useThenClose(await boot({ upTo: () => true, mutate: { [F]: mutate } }), async db => {
   await caps(db, PC, { ask_serve: 1 })
   await caps(db, PH, { ask_show: 2 })
   await caps(db, PH_OLD, { ask_show: 1 })
@@ -277,7 +276,7 @@ const probe = async mutate => {
   await fill(db, 'login_code', 30)
   out.rate = await t(() => mk(db, { name: '戊', hash: HASH2 }))
   return out
-}
+})
 
 test('還原驗證：拿掉任何一道保護，探測結果都和正版不同', { skip }, async () => {
   const good = await probe(s => s)

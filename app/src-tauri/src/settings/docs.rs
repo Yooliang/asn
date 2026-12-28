@@ -30,12 +30,18 @@ mod names_doc {
     #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
     #[serde(default)]
     pub struct NamesDoc {
-        /// 本人取過的視窗名；沒有或不合法＝沒取過（`lib::read_settings_name`）
         #[serde(deserialize_with = "lenient", skip_serializing_if = "Option::is_none")]
         pub window_name: Option<String>,
-        /// 舊名稱清單：任何一筆壞掉整份當空的（跟舊的 `read_old_names` 一致）
         #[serde(deserialize_with = "lenient")]
         pub old_names: Vec<OldName>,
+        #[serde(deserialize_with = "lenient", skip_serializing_if = "Option::is_none")]
+        pub default_title: Option<String>,
+        #[serde(deserialize_with = "lenient", skip_serializing_if = "std::ops::Not::not")]
+        pub link_enabled: bool,
+        #[serde(deserialize_with = "lenient", skip_serializing_if = "std::ops::Not::not")]
+        pub link_uplink: bool,
+        #[serde(deserialize_with = "lenient", skip_serializing_if = "std::ops::Not::not")]
+        pub link_slow_poll: bool,
         #[serde(flatten)]
         pub extra: Map<String, Value>,
     }
@@ -367,6 +373,8 @@ mod launch_bridge {
         #[serde(deserialize_with = "lenient")]
         pub screen_watch_off: bool,
         #[serde(deserialize_with = "lenient")]
+        pub status_nudge_off: bool,
+        #[serde(deserialize_with = "lenient")]
         pub perm_phone_off: bool,
         #[serde(deserialize_with = "lenient")]
         pub mobile_view_off: bool,
@@ -397,6 +405,7 @@ mod launch_bridge {
                 term_server_off: false,
                 term_server_on: false,
                 screen_watch_off: false,
+                status_nudge_off: false,
                 perm_phone_off: false,
                 mobile_view_off: false,
                 compact_handoff_off: false,

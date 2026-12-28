@@ -9,6 +9,7 @@ import { RADIUS_TOKENS, kitScopeDefs, radiusDefinitions, radiusVarRefs, scanRadi
 import { boundNames, cssUnescape, lexJs, makeImportViolations } from '../helpers/js-import-guard-2105.mjs'
 import { TOKENS as SP_TOKENS, maskCommentsAndStrings, spDefinitions } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'
 
+import { pagesOf } from '../helpers/sheet-pages-2105.mjs'
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const read = rel => fs.readFileSync(path.join(root, rel), 'utf8')
 
@@ -17,8 +18,9 @@ const KIT_IMPORT = "import { loadsKitCss } from '../helpers/kit-css-load.mjs'"
 const SHEET_IMPORT = "import { sheetLive } from '../helpers/sheet-live-2105.mjs'"
 const GUARD_IMPORT = "import { boundNames, cssUnescape, lexJs, makeImportViolations } from '../helpers/js-import-guard-2105.mjs'"
 const SPACING_IMPORT = "import { TOKENS as SP_TOKENS, maskCommentsAndStrings, spDefinitions } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'"
-const EXACT_IMPORTS = Object.freeze([SCANNER_IMPORT, KIT_IMPORT, SHEET_IMPORT, GUARD_IMPORT, SPACING_IMPORT])
-const BANNED_NAMES = Object.freeze(['RADIUS_TOKENS', 'scanRadius', 'radiusDefinitions', 'tokenPropertyRegistrations', 'loadsKitCss', 'sheetLive', 'tagAttrs', 'resolveHref', 'decodeEntities', 'entityChar', 'NAMED_ENTITIES', 'RAW_TEXT', 'BREAKOUT', 'INTEGRATION', 'boundNames', 'cssUnescape', 'lexJs', 'scan', 'declsOf', 'radiusDecls', 'maskCommentsAndStrings', 'customProps', 'hardcodedPx', 'pxByProp', 'varSpans', 'plainPx', 'propertyInitialValues', 'cssTrim', 'SP_TOKENS', 'spDefinitions', 'TOKENS', 'EXACT', 'RADIUS_NAME', 'TOKEN_NAME', 'RADIUS_VAR', 'SP_NAME', 'kitScopeDefs', 'radiusVarRefs', 'makeImportViolations'])
+const PAGES_IMPORT = "import { pagesOf } from '../helpers/sheet-pages-2105.mjs'"
+const EXACT_IMPORTS = Object.freeze([SCANNER_IMPORT, KIT_IMPORT, SHEET_IMPORT, GUARD_IMPORT, SPACING_IMPORT, PAGES_IMPORT])
+const BANNED_NAMES = Object.freeze(['RADIUS_TOKENS', 'scanRadius', 'radiusDefinitions', 'tokenPropertyRegistrations', 'loadsKitCss', 'sheetLive', 'tagAttrs', 'resolveHref', 'decodeEntities', 'entityChar', 'NAMED_ENTITIES', 'RAW_TEXT', 'BREAKOUT', 'INTEGRATION', 'boundNames', 'cssUnescape', 'lexJs', 'scan', 'declsOf', 'radiusDecls', 'maskCommentsAndStrings', 'customProps', 'hardcodedPx', 'pxByProp', 'varSpans', 'plainPx', 'propertyInitialValues', 'cssTrim', 'SP_TOKENS', 'spDefinitions', 'TOKENS', 'EXACT', 'RADIUS_NAME', 'TOKEN_NAME', 'RADIUS_VAR', 'SP_NAME', 'kitScopeDefs', 'radiusVarRefs', 'makeImportViolations', 'pagesOf'])
 const importViolations = makeImportViolations(EXACT_IMPORTS, BANNED_NAMES)
 test('#2105 token 前提：kit.css 的 --radius-1 恰定義一處、在 :root 且為 4px，全樹其他 CSS 不重定義，間距 token 定義恰釘', () => {
   const defs = radiusDefinitions(read('ui/themes/base/kit.css'))
@@ -62,7 +64,7 @@ test('#2105 token 前提：kit.css 的 --radius-1 恰定義一處、在 :root �
   assert.deepEqual(radiusDefinitions('@property --radius\\-1{initial\\-value:9px}'), [{ token: '--radius-1', value: '9px' }])
 })
 
-test('#2105 ask-box 圓角：宣告數恰釘（圓角 3 條、間距 21 條）、圓角值恰為實測 6px／10px／50%、寫死 px 恰兩處、等值 4px 寫死零處、非 px 白名單恰 50% 一處、間距寫死恰十四處，新增寫死／非 px／間接引用都要更新守門', () => {
+test('#2105 ask-box 圓角：宣告數恰釘（圓角 3 條、間距 21 條）、圓角值恰為實測 6px／10px／50%、寫死 px 恰兩處、等值 4px 寫死零處、非 px 白名單恰 50% 一處、間距寫死恰兩處，新增寫死／非 px／間接引用都要更新守門', () => {
   const css = read('ui/parts/ask-box.css')
   const found = scanRadius(css)
   assert.equal(found.decls.length, 24, `ask-box.css 圓角／間距宣告應恰為實測 24 條，掃到 ${found.decls.length} 條，新增宣告（非 px 圓角、scroll 間距都算）要在同一張 PR 更新這支守門`)
@@ -74,8 +76,8 @@ test('#2105 ask-box 圓角：宣告數恰釘（圓角 3 條、間距 21 條）�
   assert.deepEqual(found.exact, [], '等於 --radius-1 的寫死 4px 應恰為零處，新增的要改 var(--radius-1)')
   assert.equal(found.tokenUses, 0, `圓角 token 用處應恰為實測 0 處，掃到 ${found.tokenUses} 處，遷移時要在同一張 PR 更新這支守門`)
   assert.deepEqual(found.radius.map(d => d.value).filter(v => !/px/i.test(v)), ['50%'], 'ask-box.css 非 px 圓角白名單應恰為實測 50% 一處，新增 rem／%／關鍵字圓角要在同一張 PR 更新這支守門')
-  assert.deepEqual(found.spacingPx.map(d => d.px), ['6px', '6px', '6px', '10px', '20px', '2px', '2px', '10px', '6px', '7px', '7px', '10px', '6px', '10px'], 'ask-box.css 間距寫死 px 應恰為實測十四處，換值、換成非 px 單位或新增都要在同一張 PR 更新這支守門')
-  assert.deepEqual(found.spacing.map(d => `${d.prop}:${d.value}`), ['margin:6px 0', 'gap:6px', 'margin:6px 0', 'margin:var(--sp-1) 0 var(--sp-2)', 'padding:var(--sp-2) 10px', 'margin:var(--sp-1) 0 0', 'padding-left:20px', 'margin:var(--sp-1) 0 0', 'gap:2px', 'gap:2px', 'margin:10px 0 6px', 'gap:7px', 'margin:0', 'padding:7px 10px', 'margin-left:6px', 'padding:var(--sp-2) 10px', 'margin-top:0', 'margin-bottom:0', 'padding:var(--sp-1) 0', 'gap:var(--sp-2)', 'gap:var(--sp-1)'], 'ask-box.css 間距宣告屬性與值應恰為實測二十一處，換成非 px 值、calc 縮放、引用其他變數或換屬性（clip-path／scroll 間距）都要在同一張 PR 更新這支守門')
+  assert.deepEqual(found.spacingPx.map(d => d.px), ['2px', '2px'], 'ask-box.css 間距寫死 px 應恰為實測兩處，換值、換成非 px 單位或新增都要在同一張 PR 更新這支守門')
+  assert.deepEqual(found.spacing.map(d => `${d.prop}:${d.value}`), ['margin:var(--sp-1) 0', 'gap:var(--sp-2)', 'margin:var(--sp-1) 0', 'margin:var(--sp-1) 0 var(--sp-2)', 'padding:var(--sp-2) var(--sp-3)', 'margin:var(--sp-1) 0 0', 'padding-left:var(--sp-5)', 'margin:var(--sp-1) 0 0', 'gap:2px', 'gap:2px', 'margin:var(--sp-2) 0 var(--sp-1)', 'gap:var(--sp-2)', 'margin:0', 'padding:var(--sp-2) var(--sp-3)', 'margin-left:var(--sp-2)', 'padding:var(--sp-2) var(--sp-3)', 'margin-top:0', 'margin-bottom:0', 'padding:var(--sp-1) 0', 'gap:var(--sp-2)', 'gap:var(--sp-1)'], 'ask-box.css 間距宣告屬性與值應恰為實測二十一處，換成非 px 值、calc 縮放、引用其他變數或換屬性（clip-path／scroll 間距）都要在同一張 PR 更新這支守門')
   assert.doesNotMatch(maskCommentsAndStrings(css), /@import(?![\w-])/i, 'ask-box.css 不應以 @import 帶入未掃的樣式')
   assert.deepEqual(radiusVarRefs(css).filter(ref => ref !== '--radius-1'), [], 'ask-box 圓角宣告只准引用 var(--radius-1)，引用其他變數（跨檔定義的自訂變數、間距 --sp-*、字級 --fs-*）都算繞過圓角尺度')
   assert.deepEqual(radiusVarRefs('.a{border-radius:var(--brand-radius)}'), ['--brand-radius'])
@@ -164,7 +166,7 @@ test('#2105 載入 ask-box 的頁面都有以啟用中的 link 載入定義 toke
     .filter(f => String(f).endsWith('.html'))
     .map(f => String(f).split(path.sep).join('/'))
   const loading = pages.filter(f => sheetLive(`pages/${f}`, read(`ui/pages/${f}`), 'parts/ask-box.css')).sort()
-  assert.deepEqual(loading, ['chat/chat.html', 'list/list.html'], '載入 ask-box.css 的頁面清單變了，新增頁面要確認有載入 kit.css 並更新這支守門')
+  assert.deepEqual(loading, pagesOf('parts/ask-box.css'), '載入 ask-box.css 的頁面清單變了，新增頁面要確認有載入 kit.css 並更新這支守門')
   for (const f of loading) {
     assert.ok(loadsKitCss(read(`ui/pages/${f}`)), `${f} 用了 var(--radius-1) 卻沒以 link href 載入 kit.css`)
     assert.ok(sheetLive(`pages/${f}`, read(`ui/pages/${f}`), 'themes/base/kit.css'), `${f} 的 kit.css 連結要是啟用中的 stylesheet（rel 含 stylesheet 且非 alternate、無 disabled、media 缺省或 all／screen、href 解析後恰為 themes/base/kit.css）`)
@@ -211,7 +213,7 @@ test('#2105 kit.css 載入判定與圓角掃描器只有一份：匯入行完整
   assert.deepEqual(RADIUS_TOKENS, { '--radius-1': '4px' })
   assert.throws(() => { RADIUS_TOKENS['--radius-1'] = '9px' }, TypeError, '改 RADIUS_TOKENS 的值要丟錯')
   assert.equal(RADIUS_TOKENS['--radius-1'], '4px')
-  const exactImports = SCANNER_IMPORT + '\n' + KIT_IMPORT + '\n' + SHEET_IMPORT + '\n' + GUARD_IMPORT + '\n' + SPACING_IMPORT
+  const exactImports = SCANNER_IMPORT + '\n' + KIT_IMPORT + '\n' + SHEET_IMPORT + '\n' + GUARD_IMPORT + '\n' + SPACING_IMPORT + '\n' + PAGES_IMPORT
   assert.deepEqual(importViolations(text), [], 'ask-box 圓角守門要完整匯入共用掃描器與 loadsKitCss 且不准本地遮蔽')
   assert.deepEqual(importViolations(exactImports), [], '正常完整匯入行要通過')
   for (const exact of EXACT_IMPORTS) {

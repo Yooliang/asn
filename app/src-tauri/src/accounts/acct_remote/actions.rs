@@ -1,17 +1,12 @@
-//! 取走待辦、執行切換、拒絕與婉拒。
 use super::*;
 
-/// 取走自己的待辦。格式不對的當場回報失敗；合格的記進 TAKEN（之後只能憑編號處理）。
 pub async fn pending(relay: &Relay, data_dir: &Path) -> Result<Vec<Pending>, String> {
-    flush_outbox(relay, data_dir).await;   // 之前沒送達的結果先補報
-    let v = relay.api("acct_switch_pending", Some(json!({}))).await?;
-    // 沒允許切換帳號（#371）：別台送來的一律拒絕、不交給畫面
+    flush_outbox(relay, data_dir).await;
+    let v = relay.api("acct_switch_pending", Some(json!({ "again": true }))).await?;
     let allow = allow_switch(data_dir);
-    // 簽章免確認要再看頻率：同一小時內已經自動切太多次，後面的改成要確認。設定讀不到：全部要確認
     let free = allow && prefs_readable(data_dir);
     let (own, signed_ok) = (free && trust_own(data_dir), free && auto_allowed(data_dir, crate::heartbeat::now_ms()));
     let mut out = vec![];
-    // 上次重啟前取走、還沒處理的指令：第一次輪詢時讀回來，重新交給畫面（後端那邊已是 taken，不會再發第二次）
     if !RESTORED.swap(true, std::sync::atomic::Ordering::SeqCst) {
         for (id, email, by, signed) in taken_restore(data_dir) {
             log_event(data_dir, "restored", &id, &format!("{by} {email}"));
@@ -26,9 +21,13 @@ pub async fn pending(relay: &Relay, data_dir: &Path) -> Result<Vec<Pending>, Str
     for row in v.get("requests").and_then(Value::as_array).cloned().unwrap_or_default() {
         match parse_pending(&row) {
             Ok((id, email, by)) => {
-                // 只認後端明確回 signed=true（布林）；沒有欄位、別的型別一律當沒簽章
+                let age = Duration::from_secs(row.get("taken_sec").and_then(Value::as_u64).unwrap_or(0));
+                let unsent = outbox_read(data_dir).iter().any(|r| r.get("id").and_then(Value::as_str) == Some(id.as_str()));
+                if !new_here(&id, crate::heartbeat::now_ms().saturating_sub(age.as_millis() as u64)) || unsent || age >= ENTRY_TTL {
+                    continue;
+                }
                 let signed = row.get("signed").and_then(Value::as_bool) == Some(true);
-                with_taken(|m| m.insert(id.clone(), (email.clone(), Instant::now())));
+                with_taken(|m| m.insert(id.clone(), (email.clone(), Instant::now().checked_sub(age).unwrap_or_else(Instant::now))));
                 set_meta(&id, &by, signed);
                 let vendor = row_vendor(&row).to_string();
                 set_vendor(&id, &vendor);

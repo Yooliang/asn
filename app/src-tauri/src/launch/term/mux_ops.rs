@@ -19,6 +19,10 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         })
     }
 
+    pub fn mux_program_missing(&self) -> bool {
+        self.dir().is_err()
+    }
+
     pub fn mux_snapshot(&self) -> Option<super::mux_watch::Observed> {
         self.mux_snapshot_at(Instant::now())
     }
@@ -141,9 +145,8 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         }
         let partners = {
             let g = self.inner.lock().unwrap();
-            // 現行的 mux 還活著時只算屬於它的夥伴（換掉的舊 mux 留下的列不算）；認人看列上的代號，同一位只留一筆，還沒認到代號的列不算
             super::mux_watch::first_of_each(g.sessions.iter().filter_map(|s| {
-                live_partner_label(live, s.window.mux, &s.kind, (s.window.gui_pid, s.window.started_ms), &s.id, &s.title)?;
+                live_partner_label(live, s.window.mux, (&s.profile, &s.kind), (s.window.gui_pid, s.window.started_ms), &s.id, &s.title)?;
                 row_member(s.partner_id.as_ref(), &s.id, &s.title)
             }))
         };
@@ -159,12 +162,10 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         Some(super::mux_watch::Observed { live, partners, keyless, stopped: super::mux::stopped_mark(&m.paths.dir), record: m.recorded(), hb, hb_at })
     }
 
-    /// 對照表裡開在 mux 的夥伴列（含暫時接不回的）中，認不出是哪位（`row_member` 回 None：還沒有代號或標題沒名字）的有幾列。
-    /// 這些列不在監看名單內，服務中斷時不會被接回；只拿來在事故紀錄補數量，不放代號與名字（#2479）
     fn keyless_rows(&self) -> usize {
         let g = self.inner.lock().unwrap();
-        let live_rows = g.sessions.iter().filter(|s| s.window.mux && !s.kind.is_empty()).filter(|s| row_member(s.partner_id.as_ref(), &s.id, &s.title).is_none()).count();
-        let parked_rows = g.parked.iter().filter(|t| t.mux && !t.kind.is_empty()).filter(|t| row_member(t.partner_id.as_ref(), &t.id, &t.title).is_none()).count();
+        let live_rows = g.sessions.iter().filter(|s| s.window.mux && super::open_wait::is_partner_window(&s.profile, &s.kind)).filter(|s| row_member(s.partner_id.as_ref(), &s.id, &s.title).is_none()).count();
+        let parked_rows = g.parked.iter().filter(|t| t.mux && super::open_wait::is_partner_window(&t.profile, &t.kind)).filter(|t| row_member(t.partner_id.as_ref(), &t.id, &t.title).is_none()).count();
         live_rows + parked_rows
     }
 
@@ -265,7 +266,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         };
         let rows: Vec<(String, u64, PathBuf, bool)> = {
             let g = self.inner.lock().unwrap();
-            g.sessions.iter().filter(|s| s.window.mux && !s.kind.is_empty()).map(|s| (s.id.clone(), s.pane_id, s.window.sock.clone(), s.window.gui_pid == lp && s.window.started_ms == Some(lb))).collect()
+            g.sessions.iter().filter(|s| s.window.mux && super::open_wait::is_partner_window(&s.profile, &s.kind)).map(|s| (s.id.clone(), s.pane_id, s.window.sock.clone(), s.window.gui_pid == lp && s.window.started_ms == Some(lb))).collect()
         };
         let w = self.wez(dir);
         let mut lists: BTreeMap<PathBuf, Option<std::collections::BTreeSet<u64>>> = BTreeMap::new();

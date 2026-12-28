@@ -18,6 +18,7 @@ pub fn stepped(cur: u32, delta: i32) -> u32 {
 }
 
 pub const LIST_MIN: (f64, f64) = (280.0, 420.0);
+pub const MERGED_MIN: (f64, f64) = (360.0, 480.0);
 pub const CHAT_MIN: (f64, f64) = (520.0, 440.0);
 pub const FP_SHOW_MIN: (f64, f64) = (360.0, 460.0);
 pub const PANEL_MIN: (f64, f64) = (360.0, 320.0);
@@ -32,9 +33,17 @@ pub fn design_min(label: &str) -> Option<(f64, f64)> {
     }
 }
 
-pub fn scaled_min(label: &str, pct: u32) -> Option<(f64, f64)> {
+fn scaled((w, h): (f64, f64), pct: u32) -> (f64, f64) {
     let f = f64::from(normalize(pct)) / 100.0;
-    design_min(label).map(|(w, h)| ((w * f).round(), (h * f).round()))
+    ((w * f).round(), (h * f).round())
+}
+
+pub fn scaled_min(label: &str, pct: u32) -> Option<(f64, f64)> {
+    design_min(label).map(|m| scaled(m, pct))
+}
+
+pub fn main_min(merged: bool, pct: u32) -> (f64, f64) {
+    scaled(if merged { MERGED_MIN } else { LIST_MIN }, pct)
 }
 
 pub fn saved(dir: &Path) -> u32 {
@@ -54,6 +63,15 @@ mod tests {
         for bad in [0, 99, 111, 130, 175, 200, 1000, u32::MAX] {
             assert_eq!(normalize(bad), 100, "{bad}");
         }
+    }
+
+    #[test]
+    fn 主視窗最小尺寸_兩種模式都跟著介面大小() {
+        assert_eq!(main_min(false, 100), LIST_MIN);
+        assert_eq!(main_min(true, 100), MERGED_MIN);
+        assert_eq!(main_min(false, 150), (420.0, 630.0));
+        assert_eq!(main_min(true, 150), (540.0, 720.0));
+        assert_eq!(main_min(true, 133), MERGED_MIN, "壞值當一百");
     }
 
     #[test]

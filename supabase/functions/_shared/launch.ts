@@ -9,16 +9,18 @@ type Json = any;
 import { isReservedSender } from "./reserved_sender.ts";
 import { isValidModelId } from "./model_id.ts";
 import { PARTNER_ID_RE, PARTNER_NAME_MAX } from "./partner_name.ts";
+import type { LinkRef } from "./link_push.ts";
 import { rpcCall } from "./rpc_call.ts";
 import { NODE_ID_RE, UUID_RE } from "./id_format.ts";
 import { type dbDropped, reasonCounts } from "./read_sync.ts";
+import { clientIdArg } from "./send_client_id.ts";
 export const LAUNCH_NAME_RE = new RegExp(`^[A-Za-z0-9一-鿿][A-Za-z0-9一-鿿-]{0,${PARTNER_NAME_MAX - 1}}$`);
 export const FIRST_MESSAGE_MAX = 4000;
 export { NODE_ID_RE };
 
 export type LaunchDeps = {
   rpc: (fn: string, args: Record<string, unknown>) => Promise<{ data: Json; error: unknown }>;
-  ring: (topic: string) => Promise<void>;
+  ring: (topic: string, payload?: Record<string, unknown>, ref?: LinkRef) => Promise<void>;
 };
 export type Reply = { status: number; body: Json };
 
@@ -77,14 +79,13 @@ const isReply = (x: { data: Json } | Reply): x is Reply => "status" in x;
 export async function requestLaunch(deps: LaunchDeps, actor: string, raw: Json, signedUser: string | null = null): Promise<Reply> {
   const req = parseLaunch(raw);
   if ("error" in req) return fail(req.error);
-  // 一律呼叫 10 參數版（#2903：預留夥伴編號只在這一版；沒帶型號與 pi 時三個參數都傳 null，檢查與以前相同）
-  const r = await call(deps, "asn_relay_launch", {
+  const args = {
     p_actor: actor, p_node: req.node, p_profile: req.profile, p_name: req.name, p_cwd: req.cwd, p_first: req.first_message,
     p_signed_user: signedUser, p_pi_provider: req.pi_provider, p_pi_model: req.pi_model, p_model: req.model,
-  });
+  };
+  const r = await call(deps, "asn_relay_launch", { ...args, ...clientIdArg(raw.client_id) }, args);
   if (isReply(r)) return r;
   await deps.ring(r.data.bell_topic);
-  // 後台替這個視窗預留的夥伴編號（只有 claude 視窗才有）：格式合格才轉出，其餘丟掉
   const pid = validLaunchPartnerId(r.data.partner_id);
   return { status: 200, body: pid ? { id: r.data.id, partner_id: pid } : { id: r.data.id } };
 }
@@ -116,16 +117,15 @@ export async function listLaunchers(deps: LaunchDeps, actor: string, ids?: unkno
   return { status: 200, body: r.data };
 }
 
-// 機器橋回報的啟動設定摘要：只留 profile 的 id／label、cwd 白名單、每小時上限（指令內容一律不上傳）
-// 啟動設定摘要裡「這台 pi 能用的模型」（#443／#444）：只留 { provider, model }，格式照 pi-models.mjs 的 SAFE，最多 200 筆；不合格的筆數丟掉，不整份拒收
 export const PI_MODELS_MAX = 200;
-export function sanitizePiModels(v: unknown): { provider: string; model: string }[] | null {
+type PiModel = { provider: string; model: string; thinking?: boolean };
+export function sanitizePiModels(v: unknown): PiModel[] | null {
   if (!Array.isArray(v)) return null;
-  const out: { provider: string; model: string }[] = [];
+  const out: PiModel[] = [];
   for (const e of v) {
     if (out.length >= PI_MODELS_MAX) break;
-    const provider = (e as Json)?.provider, model = (e as Json)?.model;
-    if (typeof provider === "string" && typeof model === "string" && isValidModelId(provider) && isValidModelId(model)) out.push({ provider, model });
+    const provider = (e as Json)?.provider, model = (e as Json)?.model, thinking = (e as Json)?.thinking;
+    if (typeof provider === "string" && typeof model === "string" && isValidModelId(provider) && isValidModelId(model)) out.push({ provider, model, ...(typeof thinking === "boolean" ? { thinking } : {}) });
   }
   return out;
 }

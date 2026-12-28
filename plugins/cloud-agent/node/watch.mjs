@@ -1,5 +1,6 @@
 import fs from 'node:fs'
-import { appendDurable, cfg, ensureDir, env, lock, makeLog, readJsonl, safeText } from './lib.mjs'
+import path from 'node:path'
+import { appendDurable, cfg, ensureDir, env, idArg, lock, makeLog, ownerOf, readJsonl, safeText } from './lib.mjs'
 
 ensureDir(cfg.home)
 if (!lock(cfg.watchPid, 'watch.mjs')) { console.error('另一個 watch 正在執行'); process.exit(3) }
@@ -11,15 +12,26 @@ log(`watch starting; wake configured: ${wakeUrl ? 'yes' : 'no'}`)
 const RISKY = /NAS|伺服器|server|刪除|刪檔|rm\s+-|delete|對外寄|寄信給|發信|email|付款|轉帳/i
 const announced = new Set(readJsonl(cfg.announced).map(x => x?.id))
 
+const ledgerRooms = path.join(cfg.home, 'ledger', 'rooms')
+let ledgerWatch = null
+async function ledgerMails() {
+  if (!fs.existsSync(ledgerRooms)) return []
+  if (!ledgerWatch) try { ledgerWatch = fs.watch(ledgerRooms, () => kick()) } catch (e) { log(`fs.watch unavailable: ${e.code}`) }
+  try {
+    const { localMails } = await import('./ledger-local.mjs')
+    return localMails()?.mails.filter(m => m.phase === 'open') ?? []
+  } catch (e) { log(`ledger read failed: ${e.code ?? e.message}`); return [] }
+}
+
 async function tick() {
   const done = new Set(readJsonl(cfg.done).map(d => d?.id))
   const batch = []
-  for (const m of readJsonl(cfg.inbox)) {
+  for (const m of [...readJsonl(cfg.inbox), ...await ledgerMails()]) {
     if (!m?.id || done.has(m.id) || announced.has(m.id)) continue
-    const to = m.to_agent && cfg.names.includes(m.to_agent) ? m.to_agent : cfg.names[0]
+    const to = ownerOf(m)
     const risky = RISKY.test(String(m.body ?? ''))
     const reply = m.expects_reply === true ? '要回信' : m.expects_reply === false ? '只是告知' : '未說明'
-    console.log(`NEW_MAIL id=${m.id.slice(0, 8)} to=${safeText(to, 40)} from=${safeText(m.from_node, 40)}${m.from_agent ? '/' + safeText(m.from_agent, 40) : ''} trust=${m.trust ?? '?'} ${reply}${m.room ? ' 群組=' + safeText(m.room, 40) : ''}${risky ? ' needs-user-approval' : ''} → node inbox.mjs`)
+    console.log(`NEW_MAIL id=${m.room ? idArg(m.id) : m.id.slice(0, 8)} to=${safeText(to, 40)} from=${safeText(m.from_node, 40)}${m.from_agent ? '/' + safeText(m.from_agent, 40) : ''} trust=${m.trust ?? '?'} ${reply}${m.room ? ' 群組=' + safeText(m.room, 40) : ''}${risky ? ' needs-user-approval' : ''} → node inbox.mjs`)
     try { appendDurable(cfg.announced, JSON.stringify({ id: m.id })) } catch (e) { log(`announce write failed: ${e.message}`); continue }
     announced.add(m.id)
     batch.push({ id: m.id, to_agent: to, trust: m.trust ?? null, needs_user_approval: risky })

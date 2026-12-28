@@ -7,7 +7,15 @@ const INTERNAL = [
   /\b[a-z][a-z0-9]*_[a-z0-9_]+\b/,
   /\b[a-z]+[A-Z][A-Za-z0-9]*\b/,
   /守門|基準|還原驗證|冒煙|訊息表|宿主|子代理|worktree|ratchet|migration|golden|註釋|重構|唯一出口|共用函式|共用元件|拆掉|搬進|搬到|bindBanner|notify/i,
+  /契約|矩陣|純函式|純邏輯|地基|測試向量|常駐層|實測用具|探測工具|量測|字串表|（機器）|接線|\b(?:Rust|JS|HTML5|whoami)\b/,
+  /\d\s*[／/]\s*\d+\s*[：:]/,
 ]
+
+export const dropTicketPrefix = text => String(text)
+  .replace(/^[#＃]\d+\s*[：:]?\s*/, '')
+  .replace(/第[一二三四五六七八九十\d]+片(?=[：:])/, '')
+  .replace(/^[：:]\s*/, '')
+  .trim()
 
 export const hasInternalTerm = text => INTERNAL.some(re => re.test(String(text)))
 

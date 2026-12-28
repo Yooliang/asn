@@ -57,8 +57,8 @@ export default {
   'plugins/claude-mod/skills/asn/SKILL.md': [
     { op: 'match', pat: /^---\r?\nname: asn\r?\ndescription: .+/m, why: 'asn 技能：SKILL.md 檔頭齊全，ASN 的 CHANGELOG.md 跟著打包進技能資料夾', from: 'claude-mod-bundle.test.mjs:49', msg: 'SKILL.md 檔頭要有 name: asn 與 description' },
     { op: 'has', pat: 'CHANGELOG.md', why: 'asn 技能：SKILL.md 檔頭齊全，ASN 的 CHANGELOG.md 跟著打包進技能資料夾', from: 'claude-mod-bundle.test.mjs:50', msg: 'SKILL.md 要指向更新說明' },
-    { op: 'match', pat: /\| 群組裡做危險操作前，請主持人確認 \| `asn-cli room confirm-request --room/, why: '技能文件：被別人點名時創建性的事直接做；危險操作先請主持人確認、放行才做、只能用一次；有對應的 asn-cli 指令', from: 'groups-skill.test.mjs:25', lf: true },
-    { op: 'match', pat: /\| 查主持人有沒有放行 \| `asn-cli room confirm-status/, why: '技能文件：被別人點名時創建性的事直接做；危險操作先請主持人確認、放行才做、只能用一次；有對應的 asn-cli 指令', from: 'groups-skill.test.mjs:26', lf: true },
+    { op: 'match', pat: /\| 群組裡做危險操作前，請主人確認 \| `asn-cli room confirm-request --room/, why: '技能文件：被別人點名時創建性的事直接做；危險操作先請主人確認、放行才做、只能用一次；有對應的 asn-cli 指令', from: 'groups-skill.test.mjs:25', lf: true },
+    { op: 'match', pat: /\| 查主人有沒有放行 \| `asn-cli room confirm-status/, why: '技能文件：被別人點名時創建性的事直接做；危險操作先請主人確認、放行才做、只能用一次；有對應的 asn-cli 指令', from: 'groups-skill.test.mjs:26', lf: true },
     { op: 'match', pat: /\| 要本人給密碼或一次性代碼 \| `asn-cli secret request --purpose [^\n]*一定用管線接給程式；直接執行會把密碼印進你自己的對話[^\n]*不要用選項框/, why: '技能文件：要本人給密碼或一次性代碼走密碼請求，一定接管線、不用選項框、不貼在信裡', from: '#2848', lf: true },
   ],
   'site_official/public/i/index.html': [
@@ -76,7 +76,7 @@ export default {
   ],
   'supabase/functions/relay/index.ts': [
     { op: 'has', pat: 'const ringRoster = (t: string) => ring(t, ROSTER_BELL);', why: '接線：後台寄信、名單、群組發言各一處帶種類；確認卡與群組管理不帶', from: 'bell-rooms-2161.test.mjs:148' },
-    { op: 'has', pat: 'for (const t of bellTopicsOf(sent)) await ring(t, MAIL_BELL);', why: '接線：後台寄信、名單、群組發言各一處帶種類；確認卡與群組管理不帶', from: 'bell-rooms-2161.test.mjs:149' },
+    { op: 'has', pat: 'for (const t of bellTopicsOf(sent)) await ring(t, MAIL_BELL, { mail: sent.id });', why: '接線：後台寄信、名單、群組發言各一處帶種類；確認卡與群組管理不帶', from: 'bell-rooms-2161.test.mjs:149' },
     { op: 'match', pat: /action === "read_sync"\) \{[\s\S]*?signedUserId\(accountDeps\.verifyJwt, req\.headers\.get\(SIGN_HEADER\)\)[\s\S]*?requestReadSync\(/, why: '守門：兩端 transport、Rust 指令（電腦與手機清單都有）、本人簽章、後台只對 read_sync 讀簽章', from: 'read-sync.test.mjs:206', lf: true },
   ],
   'supabase/migrations/20261021070000_asn_remote_update.sql': [

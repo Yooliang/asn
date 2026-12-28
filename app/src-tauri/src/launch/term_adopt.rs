@@ -46,6 +46,7 @@ pub struct TermAdoptCandidate {
     pub version_verified: bool,
     pub version_note: String,
     pub already_adopted: bool,
+    pub term_id: String,
 }
 
 #[derive(Clone, Debug)]
@@ -155,7 +156,7 @@ pub fn scan_candidates(
     fs: &dyn Fs,
     runner: &dyn Runner,
     config: &LaunchConfig,
-    adopted_keys: &[(u32, u64)],
+    adopted: &[(u32, u64, String)],
 ) -> Vec<TermAdoptCandidate> {
     let (version_verified, version_note) = wezterm_version_verified(w);
     let mut out = Vec::new();
@@ -176,6 +177,7 @@ pub fn scan_candidates(
                     version_verified,
                     version_note: format!("無法讀取窗格清單：{e}"),
                     already_adopted: false,
+                    term_id: String::new(),
                 });
                 continue;
             }
@@ -188,7 +190,7 @@ pub fn scan_candidates(
                 Ok(c) => cwd_in_allow(&c, &config.cwd_allow),
                 Err(_) => false,
             };
-            let already = adopted_keys.iter().any(|(p, id)| *p == pid && *id == pane.pane_id);
+            let term_id = adopted.iter().find(|(p, pane_id, _)| *p == pid && *pane_id == pane.pane_id).map(|(_, _, id)| id.clone());
             out.push(TermAdoptCandidate {
                 pid,
                 pane_id: pane.pane_id,
@@ -199,7 +201,8 @@ pub fn scan_candidates(
                 cwd_authorized: cwd_auth,
                 version_verified,
                 version_note: if version_verified { String::new() } else { version_note.clone() },
-                already_adopted: already,
+                already_adopted: term_id.is_some(),
+                term_id: term_id.unwrap_or_default(),
             });
         }
     }

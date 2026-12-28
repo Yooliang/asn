@@ -122,11 +122,14 @@ async fn begin_on<B: ViewBackend>(b: &B, views: &RemoteViews, inputs: &RemoteInp
         }
     };
     let body = json!({ "id": id, "to_node": to_node, "window_name": partner, "d_eph_pub": eph.public_b64(), "d_sig": d_sig, "expires_at": iso_secs(s.expires_s * 1000), "scope": scope.as_str() });
-    let started = b.api("term_view_start", body, &token).await.ok();
+    let started = b.api("term_view_start", body, &token).await;
+    let refused = started.as_ref().err().cloned().unwrap_or_default();
+    let started = started.ok();
     let field = |k: &str| started.as_ref().and_then(|v| v.get(k).and_then(Value::as_str).map(str::to_string));
     let (Some(topic), Some(to_pub)) = (field("topic"), field("to_pub")) else {
         release();
-        return Err("沒有發起成功，請稍後再試".into());
+        b.log(format!("remote-view start refused scope={} {refused}", scope.as_str()));
+        return Err(view_remote::start_error_text(&refused, scope).into());
     };
     if started.as_ref().and_then(|v| v.get("to_signed")).and_then(Value::as_bool) == Some(true) {
         b.trust_signed(&to_node, &machine, &to_pub);
@@ -189,12 +192,14 @@ pub fn stop(views: &RemoteViews, id: &str) {
     views.set(id, Want::Ended);
 }
 
-/// 前端收到的畫面
 pub fn frame_payload(id: &str, f: &Frame) -> Value {
-    json!({ "id": id, "text": f.text, "meta": { "cursor_x": f.cursor_x, "cursor_y": f.cursor_y, "cols": f.cols, "rows": f.rows } })
+    let mut v = json!({ "id": id, "text": f.text, "meta": { "cursor_x": f.cursor_x, "cursor_y": f.cursor_y, "cols": f.cols, "rows": f.rows } });
+    if let Some(n) = f.keys_dropped {
+        v["meta"]["keys_dropped"] = json!(n);
+    }
+    v
 }
 
-/// 開始（回給前端的）資料
 pub fn started_json(id: &str, expires_s: i64, scope: Scope) -> Value {
     json!({ "id": id, "expires_s": expires_s, "scope": scope.as_str() })
 }
@@ -369,6 +374,7 @@ mod tests {
     struct Fake {
         dir: tempfile::TempDir,
         started: Option<Value>,
+        start_err: &'static str,
         known: KnownPeers,
         calls: Mutex<Vec<(String, Value)>>,
         alerts: Mutex<Vec<(String, String)>>,
@@ -378,7 +384,7 @@ mod tests {
 
     impl Fake {
         fn new(started: Option<Value>, known: KnownPeers) -> Fake {
-            Fake { dir: tempfile::tempdir().unwrap(), started, known, calls: Mutex::new(vec![]), alerts: Mutex::new(vec![]), logs: Mutex::new(vec![]), trusted: Mutex::new(vec![]) }
+            Fake { dir: tempfile::tempdir().unwrap(), started, start_err: "壞了", known, calls: Mutex::new(vec![]), alerts: Mutex::new(vec![]), logs: Mutex::new(vec![]), trusted: Mutex::new(vec![]) }
         }
         fn actions(&self) -> Vec<String> {
             self.calls.lock().unwrap().iter().map(|c| c.0.clone()).collect()
@@ -395,7 +401,7 @@ mod tests {
         }
         fn api(&self, action: &str, body: Value, _token: &str) -> impl Future<Output = Result<Value, String>> + Send {
             self.calls.lock().unwrap().push((action.to_string(), body));
-            let out = if action == "term_view_start" { self.started.clone().ok_or_else(|| "壞了".to_string()) } else { Ok(json!({})) };
+            let out = if action == "term_view_start" { self.started.clone().ok_or_else(|| self.start_err.to_string()) } else { Ok(json!({})) };
             async move { out }
         }
         fn known(&self) -> Result<KnownPeers, String> {
@@ -648,6 +654,50 @@ mod tests {
     }
 
     #[test]
+    fn 這台時間不準_7415_後台說期限不對_發起失敗要說是時間() {
+        let b = Fake { start_err: "term_view_start HTTP 400 clock_off", ..Fake::new(None, KnownPeers::default()) };
+        let v = RemoteViews::default();
+        for _ in 0..(view_remote::MAX_OPEN + 1) {
+            let e = run(start_view(&b, &v, &RemoteInputs::default(), "phone", "pc".into(), "夥伴".into(), None, None, NOW)).err().unwrap();
+            assert_eq!(e, "這台設備的時間不準，所以看不了。請到系統設定打開「自動設定時間」，再試一次");
+        }
+    }
+
+    #[test]
+    fn 開不起來_8531_後台說的每個原因各說各的_原文寫進紀錄_認不得的才用通用那句() {
+        let sql = include_str!("../../../../supabase/migrations/20261107110000_term_views.sql").replace("\r\n", "\n");
+        let start = sql.split("function public.asn_relay_term_view_start(").nth(1).unwrap().split("$function$;").next().unwrap();
+        let known: std::collections::BTreeSet<&str> = start.split("'error', '").skip(1).map(|x| x.split('\'').next().unwrap()).collect();
+        assert_eq!(known.iter().copied().collect::<Vec<_>>(), ["bad_request", "busy", "forbidden", "no_key", "not_found", "rate_limited"], "後台多了代碼就要補一句");
+        let unknown = "沒有發起成功，請稍後再試";
+        let mut k = known_with("pc", "pk");
+        assert!(k.confirm("pc", &crate::device_id::fingerprint("pk"), NOW));
+        let say = |err: &'static str, scope: &str| {
+            let b = Fake { start_err: err, ..Fake::new(None, k.clone()) };
+            let text = run(start_view(&b, &RemoteViews::default(), &RemoteInputs::default(), "phone", "pc".into(), "夥伴".into(), None, Some(scope), NOW)).err().unwrap();
+            assert!(b.logs.lock().unwrap().iter().any(|l| l.contains(err)), "{err} 的原文要留在紀錄");
+            text
+        };
+        for (err, scope, want) in [
+            ("term_view_start HTTP 409 busy", "input", "另一台設備正在那台電腦打字，請先結束那邊"),
+            ("term_view_start HTTP 409 busy", "view", "三個畫面在看那台電腦，請先關掉一個"),
+            ("term_view_start HTTP 429 rate_limited", "input", "這一小時開太多次了，請晚一點再試"),
+            ("term_view_start HTTP 429 rate_limited", "view", "這一小時開太多次了，請晚一點再試"),
+            ("term_view_start HTTP 404 not_found", "input", "找不到那台電腦"),
+            ("term_view_start HTTP 400 no_key", "view", "請先在那台打開最新版的 ASN"),
+            ("term_view_start HTTP 403 forbidden", "input", "同一個帳號"),
+        ] {
+            let text = say(err, scope);
+            assert!(text.contains(want), "{err} {scope}：{text}");
+            assert!(!text.is_empty() && !text.chars().any(|c| c.is_ascii_lowercase()), "不露英文代碼：{text}");
+        }
+        for err in ["term_view_start HTTP 400 bad_request", "term_view_start HTTP 500 internal", "term_view_start HTTP 503", "term_view_start 連線失敗：busy 之後的字"] {
+            assert_eq!(say(err, "view"), unknown, "{err}");
+        }
+        assert_eq!(view_remote::MAX_OPEN, 3, "上面那句寫了三個");
+    }
+
+    #[test]
     fn 暫停_繼續_結束() {
         let v = RemoteViews::default();
         v.add("a").unwrap();
@@ -668,6 +718,8 @@ mod tests {
         assert_eq!((FRAME_EVENT, END_EVENT), ("term-view-remote-frame", "term-view-remote-end"));
         let f = Frame { text: "x".into(), cursor_x: 1, cursor_y: 2, cols: 80, rows: 24, ack: None, keys_dropped: None };
         assert_eq!(frame_payload("i", &f), json!({ "id": "i", "text": "x", "meta": { "cursor_x": 1, "cursor_y": 2, "cols": 80, "rows": 24 } }));
+        let dropped = Frame { keys_dropped: Some(3), ..f.clone() };
+        assert_eq!(frame_payload("i", &dropped)["meta"]["keys_dropped"], json!(3), "手機的畫面也拿得到擋下的批數");
         assert_eq!(started_json("i", 5, Scope::View), json!({ "id": "i", "expires_s": 5, "scope": "view" }));
     }
 

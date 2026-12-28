@@ -140,7 +140,7 @@ struct FakeEnv {
 }
 
 impl OpsEnv for FakeEnv {
-    fn claude_remote_control(&self) -> crate::launch::remote_control::Reopen { crate::launch::remote_control::reopen_mode_from(self.remote_control.load(Ordering::SeqCst), &self.cfg.lock().unwrap()) } fn allow_folder_hint(&self) -> &'static str { "假環境的做法" } fn headless_viewable(&self) -> Option<bool> { self.auto_off.load(Ordering::SeqCst).then_some(false) } fn auto_handoff(&self) -> bool { !self.auto_off.load(Ordering::SeqCst) } fn relaunch_blocked(&self) -> Option<String> { if self.blocked_after.fetch_update(Ordering::SeqCst, Ordering::SeqCst, |n| n.checked_sub(1)).is_ok() { None } else { self.blocked.lock().unwrap().clone() } } fn relabel_terminal(&self, old: &str, new: &str) {
+    fn claude_remote_control(&self) -> crate::launch::remote_control::Reopen { crate::launch::remote_control::reopen_mode_from(self.remote_control.load(Ordering::SeqCst), &self.cfg.lock().unwrap()) } fn allow_folder_hint(&self) -> &'static str { "假環境的做法" } fn headless_viewable(&self) -> Option<bool> { self.auto_off.load(Ordering::SeqCst).then_some(false) } fn auto_handoff(&self) -> bool { !self.auto_off.load(Ordering::SeqCst) } fn relaunch_blocked(&self) -> Option<String> { if self.blocked_after.fetch_update(Ordering::SeqCst, Ordering::SeqCst, |n| n.checked_sub(1)).is_ok() { None } else { self.blocked.lock().unwrap().clone() } } fn relabel_pi_terminal(&self, old: &str, new: &str) { self.relabeled.lock().unwrap().push((format!("pi:{old}"), new.to_string())); } fn relabel_terminal(&self, old: &str, new: &str) {
         self.relabeled.lock().unwrap().push((old.to_string(), new.to_string()));
     }
     fn mono_ms(&self) -> u64 {
@@ -2337,7 +2337,7 @@ impl AcpAdmin for FakeAcp {
             None => Ok(json!({ "kind": "acp", "pid": 4321, "kept_session": true })),
         }
     }
-    fn stop(&self, key: &WorkerKey) -> Result<Value, String> {
+    fn wait_started(&self, key: &WorkerKey, _: std::time::Duration) -> Result<(), String> { if self.shown(key) == "起不來" { Err("找不到 grok".into()) } else { Ok(()) } } fn stop(&self, key: &WorkerKey) -> Result<Value, String> {
         self.calls.lock().unwrap().push(format!("stop {}", self.shown(key)));
         match self.fail_with.lock().unwrap().clone() {
             Some(e) => Err(e),
@@ -2891,8 +2891,7 @@ fn _2471_pi_改名成功_要同步終端對照表_失敗不同步() {
     put_pi_window_ext(&r, "小丙", 4001, "idle");
     *r.env.pi_reply.lock().unwrap() = Some(json!({ "ok": true, "name": "小丁", "at": NOW }));
     assert_eq!(r.run("rename", json!({ "name": "小丙", "new_name": "小丁" })).status, "ok");
-    assert_eq!(*r.env.relabeled.lock().unwrap(), vec![("小丙".to_string(), "小丁".to_string())], "pi 改名成功要同步終端對照表");
-    // 失敗（名字不合規則、遠端開關關著）：不同步
+    assert_eq!(*r.env.relabeled.lock().unwrap(), vec![("pi:小丙".to_string(), "小丁".to_string())], "pi 改名成功要同步終端對照表，只改 pi 的列");
     let f = rig(Opt::default());
     put_pi_window_ext(&f, "小丙", 4001, "idle");
     assert_eq!(f.run("rename", json!({ "name": "小丙", "new_name": "-x" })).status, "failed");
@@ -3447,7 +3446,7 @@ fn claude_的編號找不到紀錄_照舊一句() {
     assert_eq!(resume(&r, "離線夥伴", "aaaaaaaa-1111-4222-8333-444444444444").detail, NO_RECORD, "不是 pi 的編號就不提 pi");
 }
 
-mod owner_submit; mod paired_3891; mod dup; mod compact; mod names; mod resume_names; mod resume_perm_4814; mod lock_identity;mod corr_names; mod opening_by_id; mod resume_unlisted; mod context_window; mod spawn_parked_2358; mod handover_inherit_2898; mod handover_retry_3065; mod handover_next_3070; mod pending_pairing_2903; mod relaunch_blocked_2863; mod restart_left_2284; mod chat_note_3066; mod chat_note_3163; mod chat_note_3201; mod claude_dirs_3061; mod headless_info_2863; mod remote_control_2426; mod known_names_2622; mod fake_backend; use fake_backend::{rig_with_server, wait_results, Srv}; mod never_talked_4039; mod local_model_4039; mod model_wiring_4188; mod model_timeout_4213; mod late_restore_4216; mod adopt_folder; mod takeover_4974; mod takeover_perm_5230; mod takeover_local_4974; mod pi_adopt_bg_4975; mod pi_takeover_4975;
+mod owner_submit; mod report_again_8493; mod pi_queue_8673; mod slash_dialog; mod paired_3891; mod dup; mod compact; mod names; mod resume_names; mod resume_perm_4814; mod lock_identity;mod corr_names; mod opening_by_id; mod resume_unlisted; mod context_window; mod spawn_parked_2358; mod handover_inherit_2898; mod handover_retry_3065; mod handover_next_3070; mod pending_pairing_2903; mod relaunch_blocked_2863; mod restart_left_2284; mod chat_note_3066; mod chat_note_3163; mod chat_note_3201; mod claude_dirs_3061; mod headless_info_2863; mod remote_control_2426; mod known_names_2622; mod fake_backend; use fake_backend::{rig_with_server, wait_results, Srv}; mod never_talked_4039; mod local_model_4039; mod local_effort_6993; mod model_wiring_4188; mod model_timeout_4213; mod late_restore_4216; mod adopt_folder; mod takeover_4974; mod takeover_switch_7443; mod takeover_perm_5230; mod takeover_local_4974; mod pi_adopt_bg_4975; mod pi_takeover_4975; mod acp_restart_down; mod pi_model_slash_6635;
 
 
 #[test]

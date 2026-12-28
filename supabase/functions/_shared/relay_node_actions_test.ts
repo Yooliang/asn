@@ -45,9 +45,9 @@ Deno.test("list 用租戶、whoami 回金鑰的節點；inbox／ack／sent_statu
   });
   assertEquals((await relayCall(f.deps, WHO, "list")).body, { members: [{ id: "H" }] });
   assertEquals(f.calls[0].args, { p_tenant: "ta" });
-  assertEquals((await relayCall(f.deps, WHO, "whoami")).body, { node: "ROLE1", bell_topic: "b", update_channel: "stable", line_invite: false, perm_max: "view", ask_cards_default: 10, exec_cards_default: 3 });
+  assertEquals((await relayCall(f.deps, WHO, "whoami")).body, { node: "ROLE1", bell_topic: "b", update_channel: "stable", line_invite: false, ask_cards_default: 10, exec_cards_default: 3 });
   const withLatest = fake({ asn_relay_latest_version: () => "0.3.53" });
-  assertEquals((await relayCall(withLatest.deps, WHO, "whoami")).body, { node: "ROLE1", bell_topic: "b", latest_version: "0.3.53", update_channel: "stable", line_invite: false, perm_max: "view", ask_cards_default: 10, exec_cards_default: 3 });
+  assertEquals((await relayCall(withLatest.deps, WHO, "whoami")).body, { node: "ROLE1", bell_topic: "b", latest_version: "0.3.53", update_channel: "stable", line_invite: false, ask_cards_default: 10, exec_cards_default: 3 });
   await relayCall(f.deps, WHO, "inbox");
   assertEquals(f.of("asn_relay_inbox").at(-1)!.args, { p_node: "ROLE1" });
   assertEquals((await relayCall(f.deps, WHO, "ack", { ids: [UUID] })).body, { acked: 1 });
@@ -139,6 +139,6 @@ Deno.test("send：expects_reply（寄件人明說要不要等回信）true／fal
 
 Deno.test("inbox：資料庫回來的信帶 expects_reply（true／false／null）原樣交給呼叫端，不加工", async () => {
   const mails = [{ id: UUID, body: "a", expects_reply: true }, { id: UUID, body: "b", expects_reply: false }, { id: UUID, body: "舊信", expects_reply: null }];
-  const f = fake({ asn_relay_inbox: () => mails });
+  const f = fake({ asn_relay_inbox: () => mails, asn_relay_attach_for: () => [] });
   assertEquals((await relayCall(f.deps, WHO, "inbox")).body, { messages: mails });
 });

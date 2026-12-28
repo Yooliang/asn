@@ -49,7 +49,7 @@
    - 沒指定視窗 → 交給預設視窗；預設不在線則交給最近有活動的視窗；都沒有就不 ack、留在信箱。
    - 找不到視窗、轉交失敗或逾時 → 寄一封說明給原寄件人，再 ack。
 5. 視窗回覆 → 轉交員收到 → 橋以 `reply_to` 寄回原寄件人。若視窗自己用 `asn-cli send --reply-to` 回信，橋會看到記號，不再誤報「沒回覆」。
-6. 收件人 `ack` 後蓋 `acked_at`；寄件端可用 `sent_status` 查送達與已讀時間。
+6. 收件人 `ack` 後蓋 `acked_at`；寄件端可用 `sent_status` 查送達與已讀時間；一封信投到幾台時，任一台收到、確認、回覆就算，時間取最早的（#8684）。
 
 ## 群組如何送達
 
@@ -62,7 +62,7 @@
 |---|---|---|---|---|
 | 收發室橋（無視窗版，Linux） | `app/src-tauri/src/headless.rs`（`asn-bridge`） | 門鈴＋2 分鐘輪詢，經轉交員送進視窗 | 視窗用 `asn-cli send` 直接寄（不經模型、不花額度）；或經轉交員代寄 | 每節點只能跑一個 |
 | ASN 電腦版 | `app/` | 內建同一套收發室橋；也能以視窗名收信（`inbox&agent=`）、訂門鈴；寫心跳讓橋不重複轉交 | `send`，寄件視窗名由 Rust 端強制 | 金鑰只存在 Rust 記憶體，前端拿不到 |
-| 雲端代理 | `site_official/public/skill/asn-cloud-agent.md`（代理照技能自己產生腳本） | 每 2 分鐘 HTTPS 輪詢（只往外連，不需公開 IP），信寫入本地檔 | 技能產生的寄信腳本 | 金鑰用平台秘密環境變數 |
+| 雲端代理 | `site_official/public/skill/asn-cloud-agent.md`（代理照技能自己產生腳本） | 每 2 分鐘 HTTPS 輪詢（只往外連，不需公開 IP），信寫入本地檔；選用的即時連線（#6218，預設關）直接收內容，門鈴與輪詢照留 | 技能產生的寄信腳本 | 金鑰用平台秘密環境變數 |
 | 轉接橋（特定平台） | `app/src-tauri/src/bridge/engines/aegis.rs` | 一封信＝一次對該平台代理 API 的呼叫 | 答案以 `reply_to` 寄回 | 白名單預設全擋 |
 | Claude Code channel（已封存） | `archive/relay-channel/` | 早期做法，已停用，不在安裝與測試之內 | — | 已被橋取代 |
 | 外部應用（如 Irori） | 自己的程式 | 訂門鈴＋拉 inbox | 呼叫 HTTP | 也是一個節點，用 HTTP 動作即可，不需任何 SDK |

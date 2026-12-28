@@ -54,19 +54,19 @@ test('名字：改了就存後台，存成的值同時交給殼與草稿，錯�
   assert.deepEqual(calls.filter(c => c[0] === 'setName'), [['setName', '小華（已存）']])
 })
 
-test('名字：後台失敗就還原草稿並顯示白話錯誤，不留成「看起來存好了」', async () => {
+test('名字：後台失敗就留著打的字並顯示白話錯誤，錯誤不會自己消失，可以再存一次', async () => {
   const { f, state, timers } = setup({ api: { setAccountName: async () => { throw new Error('連線逾時') } } })
   f.nameDraft.value = '小華'
   await f.commitName()
   assert.equal(f.nameErr.value, '錯:連線逾時')
-  assert.equal(f.nameDraft.value, '小明')
+  assert.equal(f.nameDraft.value, '小華')
   assert.equal(state.name, '小明')
-  assert.equal(timers.length, 1)
+  assert.deepEqual([f.nameUnsaved.value, f.nameBusy.value, timers.length], [true, false, 0])
 })
 
 test('叫醒上限已拿掉（#3539）：共用狀態只剩名字，不讀也不存叫醒上限', async () => {
   const { f, calls } = setup()
-  assert.deepEqual(Object.keys(f).sort(), ['commitName', 'nameDraft', 'nameErr'])
+  assert.deepEqual(Object.keys(f).sort(), ['commitName', 'nameBusy', 'nameDraft', 'nameErr', 'nameUnsaved'])
   f.nameDraft.value = '小華'
   await f.commitName()
   assert.equal(calls.some(c => /AiWakeLimit/.test(c[0])), false)
@@ -94,9 +94,9 @@ const flush = () => new Promise(r => setTimeout(r, 0))
 async function runScenario(make, steps) {
   const calls = []
   const timers = []
-  const state = { account: '小明', failName: false }
+  const state = { account: '小明' }
   const api = {
-    setAccountName: async v => { calls.push(['setAccountName', v]); if (state.failName) throw new Error('名字存不了'); return `${v}`.trim() },
+    setAccountName: async v => { calls.push(['setAccountName', v]); return `${v}`.trim() },
   }
   const pending = []
   const later = (fn, ms) => { timers.push(ms); pending.push(fn) }
@@ -105,7 +105,6 @@ async function runScenario(make, steps) {
   for (const [kind, value] of steps) {
     while (pending.length) pending.shift()()
     if (kind === 'name') { f.nameDraft.value = value; await f.commitName() }
-    else Object.assign(state, value)
     await flush()
     trace.push(JSON.stringify({ kind, nameDraft: f.nameDraft.value, nameErr: f.nameErr.value, account: state.account, calls: [...calls], timers: [...timers] }))
   }
@@ -113,11 +112,11 @@ async function runScenario(make, steps) {
 }
 
 const SCENARIO = [
-  ['name', '   '], ['name', '小明'], ['name', '小華'], ['name', ' 阿華 '], ['flag', { failName: true }], ['name', '小美'], ['flag', { failName: false }],
+  ['name', '   '], ['name', '小明'], ['name', '小華'], ['name', ' 阿華 '], ['name', '小美'],
   ['name', 'x'.repeat(80)],
 ]
 
-test('手機零差異：共用的 profileFieldsState 與搬家前 m.js 裡的名字程式，逐步比對狀態、後台呼叫與清錯誤的計時，完全一樣', async () => {
+test('手機零差異：存得成的時候，共用的 profileFieldsState 與搬家前 m.js 裡的名字程式，逐步比對狀態、後台呼叫與清錯誤的計時，完全一樣', async () => {
   const before = await runScenario(legacyPhoneProfile, SCENARIO)
   const after = await runScenario(env => profileFieldsState(ref, env.api, env.errorText, { accountName: () => env.state.account, setAccountName: v => { env.state.account = v }, later: env.later }), SCENARIO)
   assert.equal(before.length, SCENARIO.length)

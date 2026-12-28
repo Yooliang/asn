@@ -1,8 +1,7 @@
-// Tauri 前端小橋：invoke／事件。錯誤一律包成 Error(字串)，讓 AsnCore 用 e.message 處理。
 import { shownPhotos } from '../photo/photo.mjs'
+import { plainNetwork } from '../notice/plain-errors.mjs'
 import { createWindowHub as makeWindowHub } from './event-hub.mjs'
 import { host, makeHost, isInjected } from './host.mjs'
-// 主機：本模組載入當下建一份（和以前載入時讀主機物件的時機一樣）；有人用 setHost 換過就走換進來的，每次呼叫才讀
 const loadedHost = makeHost()
 const H = () => (isInjected() ? host : loadedHost)
 
@@ -20,7 +19,7 @@ const logFail = (cmd, msg) => {
     const key = `${cmd}\n${text}`
     const now = Date.now()
     const last = recentFail.get(key)
-    if (last !== undefined && now - last < INVOKE_LOG_DEDUP_MS) return
+    if (last !== undefined && Math.abs(now - last) < INVOKE_LOG_DEDUP_MS) return
     if (recentFail.size >= 200) for (const [k, t] of recentFail) if (now - t >= INVOKE_LOG_DEDUP_MS) recentFail.delete(k)
     if (recentFail.size >= 200) recentFail.clear()
     recentFail.set(key, now)
@@ -32,7 +31,7 @@ export const invoke = async (cmd, args) => {
     const msg = typeof e === 'string' ? e : (e?.message ?? String(e))
     logFail(cmd, msg)
     const m = /^\s*\[(settings|report|rename|auth|stt|web):([a-z_]+)\]\s*/.exec(msg)
-    const err = new Error(m ? msg.slice(m[0].length) : msg)
+    const err = new Error(plainNetwork(m ? msg.slice(m[0].length) : msg))
     if (m) err.code = `${m[1]}:${m[2]}`
     throw err
   }
@@ -60,6 +59,8 @@ export const makeRelayApi = (call = invoke) => ({
   partnerAvatar: partner => call('relay_partner_avatar', { partner }),
   setAvatar: avatar => call('relay_set_avatar', { avatar }),
   sendAttachment: payload => call('relay_send_attachment', { payload }),
+  rooms: () => call('relay_rooms'),
+  pair: (action, body) => call('relay_pair', { action, body }),
 })
 export const relayApi = makeRelayApi()
 
@@ -70,7 +71,6 @@ export const transport = {
   taskManagerRestartMux: (confirmed = false) => invoke('task_manager_restart_mux', { confirmed }),
   localWindows: () => invoke('local_windows'),
   partnerRepo: partnerId => invoke('partner_repo', { partnerId }),
-  rooms: () => invoke('relay_rooms'),
   partnerOp: body => invoke('relay_partner_op', { body }),
   selfWindowDefault: taken => invoke('self_window_default', { taken }),
   selfWindowRegister: req => invoke('self_window_register', req),
@@ -111,6 +111,7 @@ export const transport = {
   launchCwdCandidates: () => invoke('launch_cwd_candidates'),
   launchCwdBrowse: () => invoke('launch_cwd_browse'),
   launchCwdRemove: cwd => invoke('launch_cwd_remove', { cwd }),
+  launchCwdAdd: cwd => invoke('launch_cwd_add', { cwd }),
   launchPrefsGet: () => invoke('launch_prefs_get'),
   launchPrefsSet: prefs => invoke('launch_prefs_set', { prefs }),
   claudeQuotaState: () => invoke('claude_quota_state'),
@@ -170,10 +171,18 @@ export const shotApi = {
     return bytes.length ? new Blob([bytes], { type: 'image/png' }) : null
   },
 }
+const accountThen = async (key, on, after) => { await invoke('auth_account_security_set', { key, on }); return after() }
+export const webPinApi = Object.freeze({
+  save: pin => invoke('web_pin_save', { pin }),
+  open: pin => invoke('web_pin_open', { pin }),
+  forgot: () => invoke('web_pin_forgot'),
+})
 export const authApi = {
   status: () => invoke('auth_status'),
   login: provider => { shownPhotos.clear(); return invoke('auth_login', { provider }) },
   cancel: () => invoke('auth_cancel'),
+  locked: () => invoke('auth_locked'),
+  unlock: () => invoke('auth_unlock'),
   logout: (stop = false) => { shownPhotos.clear(); return invoke('auth_logout', { stop: stop === true }) },
   accountInfo: () => invoke('auth_account_info'),
   setAccountName: name => invoke('auth_account_name_set', { name }),
@@ -181,15 +190,19 @@ export const authApi = {
   setOtherAccountAuto: on => invoke('auth_other_account_auto_set', { on }),
   getWebIdle: () => invoke('auth_web_idle_get'),
   setWebIdle: minutes => invoke('auth_web_idle_set', { minutes }),
+  getAccountSecurity: () => invoke('auth_account_security_get'),
+  setAccountSecurity: (key, on) => invoke('auth_account_security_set', { key, on }),
   getDevicePrefs: () => invoke('auth_device_prefs_get'),
   getNoticePrefs: () => invoke('auth_notice_prefs_get'),
   setNoticePref: (topic, level) => invoke('auth_notice_prefs_set', { topic, level }),
   getChatPins: () => invoke('auth_chat_pins_get'),
   setChatPins: pins => invoke('auth_chat_pins_set', { pins }),
+  getProjects: have => invoke('auth_projects_get', { have: have ?? null }),
+  setProjects: projects => invoke('auth_projects_set', { projects }),
   setDevicePrefs: prefs => invoke('auth_device_prefs_set', { prefs }),
-  bind: () => invoke('auth_bind'),
+  bind: opts => invoke('auth_bind', opts),
+  takeOver: () => invoke('auth_take_over'),
   setLastAvatar: avatar => invoke('last_login_set_avatar', { avatar }),
-  skip: () => invoke('auth_skip_login'),
 }
 export const makeDeviceReplaceApi = (call = invoke) => ({
   candidates: () => call('relay_device_replace_candidates'),
@@ -201,6 +214,7 @@ export const makeWebSessionsApi = (call = invoke) => ({
   list: () => call('relay_device_web_sessions'),
   logout: node => call('relay_device_web_logout', { node }),
   logoutAll: () => call('relay_device_web_logout_all'),
+  setPin: (pin, old = null, clientId = null) => call('relay_device_web_pin_set', { pin, ...(old === null ? {} : { old }), ...(clientId === null ? {} : { client_id: clientId }) }),
 })
 export const webSessionsApi = makeWebSessionsApi()
 export const cloudApi = {
@@ -321,8 +335,9 @@ export const windowApi = {
   openWindows: () => invoke('open_windows'),
   mainVisible: () => invoke('main_visible'),
   chatVisible: id => invoke('chat_visible', { id }),
+  mainWatched: () => invoke('window_watched'),
+  chatWatched: id => invoke('window_watched', { id }),
 }
-// 引導第 3 步「連接你的 AI 工具」：檢查／安裝 Claude 的擴充
 export const claudeModApi = {
   check: () => invoke('claude_mod_check'),
 }
@@ -433,22 +448,22 @@ export const settingsApi = {
   guardSet: on => invoke('guard_set', { on }),
   guardResume: () => invoke('guard_resume'),
 }
-// 內建收發室橋的設定（狀態以 Rust 端為準）：每個設定都回新的狀態
 export const bridgeApi = {
   status: () => invoke('bridge_status'),
-  setRemoteLaunch: on => invoke('bridge_set_remote_launch', { on }),
+  setRemoteLaunch: on => accountThen('remote_launch', on, () => invoke('bridge_status')),
   setAutoResume: on => invoke('bridge_set_auto_resume', { on }),
   setCompactHandoff: (on, n, quotaPct) => invoke('bridge_set_compact_handoff', { on, n, quotaPct }),
   setTermServer: on => invoke('bridge_set_term_server', { on }),
-  retryRoster: () => invoke('bridge_retry_roster'),   // 主畫面橫幅「名單傳不上去」的重試：橋馬上重傳一次名單，回傳新的狀態（#2504）
-  retrySysAlert: () => invoke('bridge_retry_sys_alert'),   // 主畫面橫幅「系統告警寄不出去」的重試：橋馬上把寄不出去的告警再寄一次，回傳新的狀態（#2440）
-  retryPartnerSync: () => invoke('bridge_retry_partner_sync'),   // 主畫面橫幅「夥伴資料同步不上」的重試：橋馬上再同步一次，回傳新的狀態（#2559）
-  removeKeyless: () => invoke('bridge_remove_keyless'),   // 通知「內建通道夥伴現在不會出現在名單上」的移除全部舊筆（#2479）
-  fillKeyless: () => invoke('bridge_fill_keyless'),   // 同一則通知的「補好編號並重新載入」（#2702）：無參數，回成功補了幾位；失敗回白話字串
+  retryRoster: () => invoke('bridge_retry_roster'),
+  retrySysAlert: () => invoke('bridge_retry_sys_alert'),
+  retryPartnerSync: () => invoke('bridge_retry_partner_sync'),
+  removeKeyless: () => invoke('bridge_remove_keyless'),
+  fillKeyless: () => invoke('bridge_fill_keyless'),
   retryTermFetch: () => invoke('bridge_retry_term_fetch'),
-  setPermPhone: on => invoke('bridge_set_perm_phone', { on }),
-  setMobileView: on => invoke('bridge_set_mobile_view', { on }),
+  setPermPhone: on => accountThen('perm_phone', on, () => invoke('bridge_status')),
+  setMobileView: on => accountThen('mobile_view', on, () => invoke('bridge_status')),
   setScreenWatch: on => invoke('bridge_set_screen_watch', { on }),
+  setStatusNudge: on => invoke('bridge_set_status_nudge', { on }),
   setUnaddressedTo: name => invoke('bridge_set_unaddressed_to', { name }),
   takeover: () => invoke('bridge_takeover', { confirmed: true }),
 }
@@ -457,37 +472,38 @@ export const updateApi = {
   check: () => invoke('update_check'),
   install: () => invoke('update_install'),
   remoteStatus: () => invoke('update_remote_status'),
-  remoteRequest: node => invoke('update_remote_request', { node }),   // 請別台設備自己更新
+  remoteRequest: node => invoke('update_remote_request', { node }),
 }
 
-// 帳號卡（claude-accounts.mjs，#2106 ⑫）：Claude／Grok／Codex 帳號與遠端設備切換。檔案操作全在 Rust，帳號以 email 識別，權杖不經過前端。
-// 失敗記錄只記指令名不記參數，所以 email 不會進 ui.log
 export const PHONE_ACCOUNT_CMDS = Object.freeze({ roster: 'android_acct_roster', remoteList: 'android_acct_list', remoteRequest: 'android_acct_switch', remoteStatus: 'android_acct_status' })
 export const makeAccountsApi = (call = invoke, { roster = 'acct_roster', remoteList = 'acct_remote_list', remoteRequest = 'acct_remote_request', remoteStatus = 'acct_remote_status' } = {}) => ({
-  roster: () => call(roster),                                          // 後台的帳號列表
+  roster: () => call(roster),
+  ledgerRead: () => call('accounts_ledger_read'),
+  ledgerSave: (rev, quota, partners) => call('accounts_ledger_save', { rev, quota, partners }),
   list: () => call('claude_accounts_list'),
   current: () => call('claude_account_current'),
-  grokList: () => call('grok_accounts_list'),                                 // 舊版 Rust 沒有這個指令
+  grokList: () => call('grok_accounts_list'),
   codexCurrent: () => call('codex_account_current'),
-  modReport: () => call('claude_mod_report'),                                 // 舊版 Rust 沒有這個指令
+  modReport: () => call('claude_mod_report'),
+  modInstall: () => call('claude_mod_check', { again: true }),
   loginFailed: () => call('claude_login_failed'),
   quotaState: () => call('claude_quota_state'),
-  save: () => call('claude_account_save'),                                    // 加入目前登入的帳號 → { email }
-  switchTo: email => call('claude_account_switch', { email }),                // → { email }
+  save: () => call('claude_account_save'),
+  switchTo: email => call('claude_account_switch', { email }),
   remove: email => call('claude_account_delete', { email }),
-  undo: () => call('claude_account_undo'),                                    // 還原到切換前
-  grokSwitch: email => call('grok_account_switch', { email }),                // → { notice }
+  undo: () => call('claude_account_undo'),
+  grokSwitch: email => call('grok_account_switch', { email }),
   remoteReport: () => call('acct_remote_report'),
   remoteList: node => call(remoteList, { node }),
-  remoteRequest: (node, email, vendor) => call(remoteRequest, { node, email, vendor }),   // → { id }
+  remoteAsk: node => call(remoteList, { node, ask: true }),
+  remoteRequest: (node, email, vendor, clientId) => call(remoteRequest, { node, email, vendor, ...(clientId ? { clientId } : {}) }),
   remoteStatus: ids => call(remoteStatus, { ids }),
   remotePending: () => call('acct_remote_pending'),
   remoteApply: (id, confirmed) => call('acct_remote_apply', { id, confirmed }),
   remoteDecline: id => call('acct_remote_decline', { id }),
   allowGet: () => call('acct_remote_allow_get'),
-  allowSet: on => call('acct_remote_allow_set', { on }),
+  allowSet: on => call('auth_account_security_set', { key: 'allow_switch', on }).then(() => undefined),
 })
-// 啟動指引與設定頁的「登入」按鈕：開官方登入終端（list.js）
 export const cliLoginApi = {
   login: toolId => invoke('ai_cli_login', { toolId }),
 }
@@ -499,6 +515,7 @@ export async function initFrame(hub = createWindowHub()) {
   hub.on('asn:ui-scale', pct => uiScaleListeners.forEach(fn => fn(pct)))
   try { await uiScaleApi.apply() } catch (e) { console.info('[ASN] 介面大小套不上', String(e?.message ?? e)) }
   installScaleKeys()
+  holdPageOnReloadKeys()
   await hub.ready()
 }
 const uiScaleListeners = new Set()
@@ -521,6 +538,11 @@ export function installScaleKeys(target = globalThis, step = uiScaleApi.step) {
     if (delta === null) return
     e.preventDefault()
     void Promise.resolve(step(delta)).catch(err => console.info('[ASN] 介面大小改不了', String(err?.message ?? err)))
+  }, true)
+}
+export function holdPageOnReloadKeys(target = globalThis) {
+  target.addEventListener?.('keydown', e => {
+    if (e.key === 'F5' || (e.ctrlKey && !e.altKey && e.key?.toLowerCase() === 'r')) e.preventDefault()
   }, true)
 }
 export const RESIZE_DIRS = ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw']
@@ -596,6 +618,11 @@ export const makeMobileStateApi = (call = invoke) => ({
   invitePeek: () => call('invite_peek'),
 })
 export const mobileStateApi = makeMobileStateApi()
+export const makeLinkRetryApi = (call = invoke) => ({
+  replaced: () => call('link_replaced'),
+  retry: () => call('link_retry'),
+})
+export const linkRetryApi = makeLinkRetryApi()
 export const makeMobileLaunchApi = (call = invoke) => ({
   launchers: ids => call('android_launchers', Array.isArray(ids) ? { ids } : {}),
   launch: body => call('android_launch', { body }),
@@ -618,16 +645,14 @@ export const makeMobilePushApi = (call = invoke) => ({
 })
 export const mobilePushApi = makeMobilePushApi()
 
-// 手機替電腦切換帳號（設備卡的按鈕，m.js；#2106 ⑬）：只下指令，要本人簽章由 Rust 處理。失敗記錄只記指令名不記參數，所以 email 不會進 ui.log
 export const makeMobileAccountApi = (call = invoke) => ({
   list: node => call('android_acct_list', { node }),
-  switchTo: (node, email) => call('android_acct_switch', { node, email }),
+  switchTo: (node, email, clientId) => call('android_acct_switch', { node, email, ...(clientId ? { clientId } : {}) }),
   status: ids => call('android_acct_status', { ids }),
-  cancel: id => call('android_acct_cancel', { id }),   // 輪詢切換結果：失敗時出口已記一行，呼叫端不再多記
-  roster: () => call('android_acct_roster'),             // 帳號列表（#374），輪詢用
+  cancel: id => call('android_acct_cancel', { id }),
+  roster: () => call('android_acct_roster'),
 })
 export const mobileAccountApi = makeMobileAccountApi()
-// 讀額度設定與查詢代碼（quota-readers.mjs，#2106 ⑬）：金鑰與代碼都在 Rust，記錄只記指令名不記參數
 export const makeQuotaReadersApi = (call = invoke) => ({
   get: () => call('quota_readers_get'),
   set: (source, on) => call('quota_readers_set', { source, on }),

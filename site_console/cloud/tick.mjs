@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { createMilestone } from '../collector/milestone.mjs';
 import { createRelease } from '../collector/release.mjs';
 import { createPack } from '../collector/pack.mjs';
-import { createMeter, foldCalls, REPO, unfoldCalls } from '../collector/queries.mjs';
+import { createMeter, REPO, unfoldCalls } from '../collector/queries.mjs';
 import { BUSY_MS, changes, createCollector, IDLE_MS, summary, waitAfter } from '../collector/round.mjs';
 import { cloudTurn } from '../collector/turn.mjs';
 import { AT, BOARD } from './config.mjs';
@@ -53,15 +53,15 @@ export function createTick({ id, db, fetch, readPem, now, sleep, log }) {
   };
   const config = {
     async read() {
-      const [board, mode] = await Promise.all([db.get(AT.board), db.get(AT.pack)]);
+      const [board, mode, releaser] = await Promise.all([db.get(AT.board), db.get(AT.pack), db.get(AT.releaser)]);
       if (mode === null || !['on', 'test'].includes(board)) return null;
-      return JSON.stringify({ mode: board === 'test' && mode === 'on' ? 'plan' : mode });
+      return JSON.stringify({ mode: board === 'test' && mode === 'on' ? 'plan' : mode, releaser });
     },
   };
 
 
   async function build(app, memo) {
-    const meter = createMeter({ seed: unfoldCalls(memo?.calls), now });
+    const meter = createMeter({ seed: unfoldCalls(memo?.calls), quota: memo?.quota, holdUntil: memo?.holdUntil, now });
     const token = appToken({ fetch, appId: app.id, readPem, meter, now });
     const github = createAppGithub({ fetch, token, meter, now, alive, log });
     const notify = async (text, { n }) => {
@@ -83,7 +83,7 @@ export function createTick({ id, db, fetch, readPem, now, sleep, log }) {
       },
       log,
     });
-    return { app: app.id, meter, github, packer, collector: createCollector({ github, readMilestone, readRelease: createRelease({ github, log }), packer, log, conflicts: memo?.conflicts }), callsLastHour: github.callsLastHour };
+    return { app: app.id, meter, github, packer, collector: createCollector({ github, meter, readMilestone, readRelease: createRelease({ github, log }), packer, log, conflicts: memo?.conflicts, ownMachines: memo?.ownMachines }) };
   }
 
 
@@ -99,6 +99,7 @@ export function createTick({ id, db, fetch, readPem, now, sleep, log }) {
 
   async function round(board, app, memo) {
     if (!core || core.app !== app.id || memo?.id !== id) core = await build(app, memo);
+    core.meter.begin();
     await probe();
     const data = await core.collector.collect(now());
     const fresh = memo?.sentAt && now() - memo.sentAt < STALE_MS;
@@ -109,12 +110,12 @@ export function createTick({ id, db, fetch, readPem, now, sleep, log }) {
     }
     const done = board === 'on' ? { sent: next, sentAt: now() } : { sent: {}, sentAt: 0 };
     await core.packer.round();
-    log('INFO', `${board === 'on' ? '' : '（試跑，沒有送上看板）'}${summary(data, changed, core.callsLastHour())}`);
-    return { ...done, fails: 0, next: now() + waitAfter(data) };
+    log('INFO', `${board === 'on' ? '' : '（試跑，沒有送上看板）'}${summary(data, changed, core.meter.tell())}`);
+    return { ...done, fails: 0, next: now() + core.meter.pace(waitAfter(data)) };
   }
 
   async function remember(memo, patch) {
-    const kept = core ? { conflicts: core.collector.conflicts(), calls: foldCalls(core.meter.memo()) } : {};
+    const kept = core ? { conflicts: core.collector.conflicts(), ownMachines: core.collector.ownMachines(), ...core.meter.memo() } : {};
     await save(AT.memo, JSON.stringify({ ...(memo ?? {}), ...kept, ...patch, id }));
   }
 

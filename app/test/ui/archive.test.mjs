@@ -10,7 +10,7 @@ import { srcModule } from '../helpers/rs-module.mjs'; import { jsSource } from '
 import { PID, fid } from '../fake-relay.mjs'
 
 const read = p => fs.readFileSync(new URL(`../../${p}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
-const FIXED = ['info', 'rename', 'model', 'close', 'handover', 'resume', 'restart', 'archive']
+const FIXED = ['resume', 'restart', 'model', 'info', 'rename', 'handover', 'close', 'archive']
 const F = (node, agent, o = {}) => ({ id: fid(node, agent), partnerId: PID(node, agent), node, agent, nick: agent, device: '家用機', status: 'online', engine: 'claude', ...o })
 const P = (agent, o = {}) => ({ name: agent, partner_id: PID('H', agent), ...o })
 
@@ -115,9 +115,9 @@ test('封存失敗：畫面講白話，後台給的原文與錯誤內容寫進�
 
 test('接線：電腦版右鍵與手機「⋯」只用 manageItems；已封存另成群組；取消封存有入口；介面名單與 Rust 指令', () => {
   const list = jsSource('ui/pages/list/list.js'), lhtml = read('ui/pages/list/list.html')
-  assert.match(list, /rosterShownGroups\(activeFriends\(friendsAct\.value\), o\)/, '電腦版名單只放沒封存的')
+  assert.match(list, /const rows = keptDevices\(friendsAct\.value\)\n[^\n]*rosterShownGroups\(activeFriends\(rows\), o\)/, '電腦版名單只放沒封存的')
   assert.match(list, /withArchivedGroup\(injectPendingGroups\(/)
-  assert.match(list, /collapsed = reactive\(\{ \[ARCHIVE_GROUP_KEY\]: true \}\)/, '已封存預設收合')
+  assert.match(list, /foldKept = reactive\(\{ \[ARCHIVE_GROUP_KEY\]: true \}\)/, '已封存預設收合')
   assert.match(list, /it\.key === 'archive' \|\| it\.key === 'unarchive'\) \{ void setArchived\(f, it\.key === 'archive'\)/)
   assert.match(read('ui/lib/partner/partner-menu.mjs'), /const NO_DOTS = \['close', 'archive', 'unarchive', 'resume'\]/, '封存與取消封存不加刪節號（直接執行；右鍵與「管理」共用 buildPartnerMenu，#1559）')
   assert.match(list, /partnerMenuItems\(buddyMenuFriend\.value/)
@@ -149,13 +149,13 @@ test('選單項目固定：每種 AI 夥伴都是同一套同一個順序，只�
   assert.deepEqual(keys(F('G', 'Grok', { engine: 'cloud', archived: true })), UNARCH)
   assert.deepEqual(okKeys(F('G', 'Grok', { engine: 'claude', kind: 'cloud-agent' })), ['archive'])
   assert.deepEqual(keys(F('H', 'Gemini', { engine: 'gemini' })), FIXED)
-  assert.deepEqual(okKeys(F('H', 'Gemini', { engine: 'gemini' })), ['info', 'rename', 'model', 'close', 'handover', 'restart', 'archive'])
-  assert.deepEqual(okKeys(F('H', 'Gemini', { engine: 'agy' })), ['info', 'rename', 'model', 'close', 'handover', 'restart', 'archive'])
-  assert.deepEqual(okKeys(F('H', 'Gemini', { engine: 'gemini', status: 'stopped' })), ['info', 'restart', 'archive'], '已停止的工作者：詳情、重開、封存（#5890 移除拆成關閉視窗與封存）')
+  assert.deepEqual(okKeys(F('H', 'Gemini', { engine: 'gemini' })), ['restart', 'model', 'info', 'rename', 'handover', 'close', 'archive'])
+  assert.deepEqual(okKeys(F('H', 'Gemini', { engine: 'agy' })), ['restart', 'model', 'info', 'rename', 'handover', 'close', 'archive'])
+  assert.deepEqual(okKeys(F('H', 'Gemini', { engine: 'gemini', status: 'stopped' })), ['restart', 'info', 'archive'], '已停止的工作者：詳情、重開、封存（#5890 移除拆成關閉視窗與封存）')
   assert.deepEqual(okKeys(F('H', 'Gemini', { engine: 'gemini', status: 'offline' })), ['archive'], '離線的 ACP 工作者只能封存')
   assert.deepEqual(okKeys(F('H', '小碼', { engine: 'codex' })), ['archive'])
   assert.deepEqual(keys(F('H', '小文')), FIXED)
-  assert.deepEqual(okKeys(F('H', '小文')), ['info', 'rename', 'model', 'close', 'handover', 'archive'])
+  assert.deepEqual(okKeys(F('H', '小文')), ['model', 'info', 'rename', 'handover', 'close', 'archive'])
   for (const f of [F('G', 'Grok', { engine: 'grok' }), F('H', 'Gemini', { engine: 'gemini' }), F('H', '小碼', { engine: 'codex' }), F('H', '小文'), F('H', '小離', { status: 'offline' })])
     for (const i of manageItems(f, ctx)) assert.equal(Boolean(i.reason), !i.ok, `${f.agent} ${i.key}：反灰一定有說明，能用一定沒有`)
   assert.deepEqual(keys(F('P', '手機', { kind: 'phone' })), [], '手機不是 AI 夥伴')
