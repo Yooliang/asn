@@ -11,6 +11,7 @@
 - 金鑰只在各端的程式裡（ASN 的 Rust、`send/recv` 腳本）；網頁介面與模型拿不到。
 - 照片不帶拍攝資訊（#4399、#5998）：ASN 電腦版、手機與網頁選圖後用畫布重畫成 webp，原圖的 EXIF（含拍攝位置）不會跟過去；後台在 `attach_commit` 再讀回整個檔，先確認檔頭真的是 webp（不是就刪檔、回 `unsupported_type`），再把 `EXIF`／`XMP ` 區塊拿掉（同時改 RIFF 長度、清掉 VP8X 的 EXIF／XMP 旗標，影像區塊不動）寫回原路徑，照片照收、不退回；`attach_init` 的縮圖也一樣清掉再存。自己上傳 webp 的命令列與外掛（`asn-cli`、Muse）不用先去掉。清掉之後存下的檔變小，資料庫記的大小改成存檔大小、申報的 sha256 作廢（設成空值），下載端照常用記下的大小比對。「傳圖時保留位置」（安全性頁，全帳號一個開關，預設關，#5998）打開時：選圖重畫成 webp 後把原圖的拍攝地點（只有拍攝地點，相機型號等不帶）放回去（`app/ui/lib/photo/photo-location.mjs`，原圖是 JPEG、webp、PNG 才取得出來；安卓用系統選照片時系統會先拿掉位置，所以開關打開時手機外殼改用文件選擇器、對選到的照片要原檔〔`MediaStore.setRequireOriginal`，要「讀照片拍攝地點」權限，只在這台打開開關或傳照片時才問；沒給權限、或原檔讀不到，就照原本選到的檔送、不帶位置〕，開關關著時選照片的路完全不變，`PhotoPick.kt`，#7020），後台 `attach_commit` 問上傳那台的帳號設定（`asn_relay_account_flags` 的 security），明確開著就照收、不清；關著、讀不到、出錯一律照上面清掉。縮圖一律清掉。
 - 型別用白名單：照片只收 webp（5 MB；夥伴用 `asn-cli send --file` 給的 png、jpg 先在本機轉成 webp，見「用戶端」）；一般檔案收 pdf、txt、md、json、csv、zip、docx、xlsx、pptx（25 MB，不壓縮、不轉檔），可執行檔一律擋。新增型別只要加白名單一列，不改流程。
+- HEIC 照片（#8556）：取拍攝地點也認得 HEIC 檔裡的 Exif（`app/ui/lib/photo/heif-exif.mjs`，讀 `meta` 裡的 `iinf`／`iloc`，只收單一片段的 Exif 項目），所以解得開 HEIC 的 Mac 電腦版與 Safari，打開「傳圖時保留位置」就帶位置；Windows、安卓與用 Chrome／Edge 開的網頁版還解不開 HEIC，選了會說讀不了這個圖片檔（#8556 第 2 點）。
 
 ## 一般檔案（kind=file）
 
