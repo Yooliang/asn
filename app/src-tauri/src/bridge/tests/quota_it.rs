@@ -216,7 +216,6 @@ async fn 試送沒回應不是額度用完的證據_連續兩次沒回應就解�
     assert_eq!(held_ids(&h), vec![uid(1)], "第一次沒回應：回到扣住");
     assert_eq!(h.core.inbox_hold_until(), until, "沒回應不延長暫停");
     assert_eq!(crate::login_watch::forward_timeouts_between(TQ as i64 - 1, TQ as i64 + 10 * HOUR as i64), 0);
-    // 第二次試送（一小時後，仍沒到暫停時間）：連續第二次沒回應 → 解除，信走一般流程（轉交逾時通知、ack、記轉交逾時）
     let p2 = p1 + HOUR;
     h.core.tick(p2).await;
     assert_eq!(h.said().len(), 3, "一小時後再試一次");
@@ -807,7 +806,6 @@ async fn 登入失效_信留著不退_不連續失敗_寄件人同一段只通�
     assert_eq!(auth_notices_to(&h, "W", "W-政策"), 1, "通知一次：登入失效、信留著、重新登入後送出");
     assert!(h.core.inbox_hold_until().is_some(), "和額度一樣，名單回報帶暫停時間");
     assert!(crate::login_watch::worker_errors_since(TQ as i64) >= 1, "worker 回報的登入失效已記給本人通知用");
-    // 這一輪結束後 #726 會馬上再拉：後面來的信直接扣住，不再一封一封試
     h.fr.put(mail(2, json!({})));
     h.fr.put(mail(3, json!({"from_agent": "W-別人"})));
     h.fr.put(mail(4, json!({})));
@@ -845,7 +843,6 @@ async fn 登入失效_每小時試送_又失效就繼續留著_好了就依原�
     assert!(h.fr.acked().is_empty());
     assert_eq!(auth_notices_to(&h, "W", "W-政策"), 1, "不重複通知");
     assert!(crate::login_watch::worker_errors_since(TQ as i64) >= 2, "worker 回報的登入失效記了兩筆，間隔 5 分鐘");
-    // 之後每小時試送一次；這次成功（worker 回報 SENT）＝登入好了：依原收到順序重送其餘，照 one_per_turn 一封一封來
     let probe2 = probe + 1000 + HOUR;
     h.core.tick(probe2).await;
     assert_eq!(h.said().len(), 3);

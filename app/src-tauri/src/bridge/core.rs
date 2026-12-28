@@ -477,7 +477,6 @@ pub struct Core {
     partner_ops: Option<Arc<PartnerOps>>,
     /// 其他引擎（ACP 工作者、Codex）；沒有就只有 Claude
     pub engines: Option<Arc<EngineSet>>,
-    /// Claude 視窗（~/.claude/sessions）；roster ＝ 這個 ＋ 各引擎最近一次的名單
     claude_roster: Vec<Window>,
     snapshot_err: Option<String>,
     corr: CorrLog,
