@@ -1,7 +1,7 @@
 import { sinceMs } from '../core/paced-query.mjs'
 
 export const PRESENCE_MS = 60_000
-export const PRESENCE_HIDDEN_MS = 300_000
+export const PRESENCE_HIDDEN_MS = 240_000
 export const STAY_AGAIN_MS = 3000
 export const WEB_WINDOW_NAME = '網頁'
 export const WEB_MAIL_AGENT = 'web'

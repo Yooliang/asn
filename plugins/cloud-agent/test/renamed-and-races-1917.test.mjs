@@ -27,7 +27,7 @@ async function relay(answers = {}) {
       const url = new URL(req.url, 'http://x'), action = url.searchParams.get('action') ?? url.pathname.split('/').pop()
       const call = { action, body: raw ? JSON.parse(raw) : null, query: Object.fromEntries(url.searchParams) }
       calls.push(call)
-      const [status, body] = answers[action]?.(call, calls) ?? [200, {}]
+      const [status, body] = answers[action]?.(call, calls) ?? [200, action === 'inbox' ? { messages: [] } : {}]
       res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body))
     })
   })
@@ -140,6 +140,31 @@ for (const status of [...TRY_LATER, 404]) {
     } finally { world.close() }
   })
 }
+
+test('poll.py：信的寄件節點是空的或就是自己，說明寄不出去也不會整支停掉，後面的照寄，也不重撞', async () => {
+  mail('11111111-1111-4111-8111-111111111111', WAS, '')
+  mail('22222222-2222-4222-8222-222222222222', WAS, NODE)
+  mail('33333333-3333-4333-8333-333333333333', WAS, 'w3')
+  assert.equal((await runNode([file('report.mjs'), 'limit'], envOf())).status, 0)
+  const world = await relay({ send: () => [200, { id: 'sent' }] })
+  try {
+    fs.writeFileSync(file('poll.py'), pollSource().replace(/raise RuntimeError\("wire relay_key\(\)[^"]*"\)/, "return os.environ['ASN_RELAY_KEY']") + '\n')
+    fs.writeFileSync(file('told.py'), 'import poll\nfor _ in range(2):\n    poll.tell_senders()\n')
+    const r = await runPython([file('told.py')], envOf({ ASN_RELAY_URL: world.url }))
+    assert.equal(r.status, 0, r.stderr)
+    assert.deepEqual(world.of('send').map(c => c.body.to_node), ['w3'])
+    assert.equal(r.stderr.match(/沒有寄出/g).length, 2)
+  } finally { world.close() }
+})
+
+test('鎖檔一直開不了、又看不到它：等幾秒就講出來，不會空轉', async () => {
+  const r = await script(`import fsx from 'node:fs'
+let tries = 0
+const open = fsx.openSync
+fsx.openSync = (p, ...x) => { if (String(p).endsWith('.lock')) { tries++; throw Object.assign(new Error('no'), { code: 'EPERM' }) } return open(p, ...x) }
+try { lib.oneAtATime(${JSON.stringify(file('x.json'))}, () => 1) } catch (e) { console.log(e.code, tries < 2000) }`)
+  assert.equal(r.stdout.trim(), 'EPERM true', r.stderr)
+})
 
 test('額度數字沒變也隔一陣子再送一次，讀到的時間照原本的', async () => {
   assert.equal((await runNode([file('report.mjs'), 'quota', '--weekly-used', '41'], envOf())).status, 0)

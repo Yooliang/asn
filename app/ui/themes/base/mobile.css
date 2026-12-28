@@ -10,6 +10,8 @@
 .m-icon-btn .m-ic{width:28px;height:28px;display:block}
 .m-icon-btn:active:not(:disabled){background:rgba(255,255,255,.55)}
 .m-icon-btn:disabled{opacity:.5}
+.m-notice-filter .m-ic{width:24px;height:24px}
+.m-notice-filter.on,.m-notice-filter.on:active:not(:disabled){border:5px solid transparent;background:var(--accent) padding-box;color:#fff}
 .m-plus-wrap{position:relative;flex:none}
 .m-plus-wrap .term-badge{top:2px;right:2px}
 .m-plus-back{position:fixed;inset:0;z-index:30}

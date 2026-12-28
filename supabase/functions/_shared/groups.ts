@@ -58,6 +58,7 @@ const ERROR_TEXT: Record<string, string> = {
   invite_used: "這個邀請已經被使用過了",
   invite_expired: "這個邀請已過期（只有 24 小時）",
   invite_revoked: "這個邀請已被撤銷",
+  room_closed: "這個群組已經結束了",
   own_invite: "不能接受自己發出的邀請",
   already_member: "你已經在這個群組裡了",
   no_account: "請先登入 ASN 並建立帳號",
@@ -78,7 +79,7 @@ const ERROR_TEXT: Record<string, string> = {
 export const groupErrorText = (code: string) => ERROR_TEXT[code] ?? "操作失敗";
 const STATUS: Record<string, number> = {
   unauthorized: 401, forbidden: 403, not_member: 403, view_only: 403, not_found: 404, invalid_invite: 404,
-  invite_used: 410, invite_expired: 410, invite_revoked: 410, expired: 410,
+  invite_used: 410, invite_expired: 410, invite_revoked: 410, room_closed: 410, expired: 410,
   id_taken: 409, room_limit: 409, inviter_room_limit: 409, invite_too_many: 409, member_limit: 409, already_member: 409, no_account: 409, host_must_transfer: 409,
   already_decided: 409, no_host: 409, not_host: 403, not_host_remove: 403, not_inviter: 403, rate_limited: 429, internal: 500,
   line_invite_off: 409, consent_required: 400, cards_over_max: 409, card_empty: 409, ai_left: 409,

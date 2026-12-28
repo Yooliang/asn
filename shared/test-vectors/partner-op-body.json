@@ -221,6 +221,33 @@
     {
       "in": "close",
       "error": "管理視窗的內容格式不對"
+    },
+    {
+      "in": {
+        "node": "n_abc123",
+        "partner_id": "p_0123456789abcdef0123",
+        "op": "handover",
+        "client_id": "0b8c8c1e-5f0a-4c55-9d0e-7a3f1f2d6c10"
+      },
+      "out": {
+        "node": "n_abc123",
+        "partner_id": "p_0123456789abcdef0123",
+        "op": "handover",
+        "client_id": "0b8c8c1e-5f0a-4c55-9d0e-7a3f1f2d6c10"
+      }
+    },
+    {
+      "in": {
+        "node": "n_abc123",
+        "partner_id": "p_0123456789abcdef0123",
+        "op": "handover",
+        "client_id": "x"
+      },
+      "out": {
+        "node": "n_abc123",
+        "partner_id": "p_0123456789abcdef0123",
+        "op": "handover"
+      }
     }
   ],
   "ops": [

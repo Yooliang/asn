@@ -1,3 +1,5 @@
+import { sinceMs } from '../core/paced-query.mjs'
+
 export const PACE_EVENT = 'relay-pace'
 export const PACE_SLOW = Object.freeze({ mail_ms: 10 * 60_000, for_ms: 150_000, pull: false })
 
@@ -44,7 +46,7 @@ export function createWebPace({ steadyMs, now, show, tell }) {
       if (frame?.t !== 'pong') return
       unanswered = false
       if (calmFrom === null) return
-      if (now() - beatAt > PACE_SLOW.for_ms) shaken()
+      if (sinceMs(beatAt, now()) > PACE_SLOW.for_ms) shaken()
       beatAt = now()
       if (beatAt - calmFrom < steadyMs) return
       leading = true

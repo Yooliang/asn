@@ -148,8 +148,8 @@
           "why": "Anthropic 不准別的程式代做 Claude 帳號登入，擁有者 2026-12-27 決定先不做"
         },
         "quota": {
-          "status": "todo",
-          "why": "用 pi 扣的是加購用量，不是方案額度；看方案額度會誤導，擁有者 2026-12-27 決定先不做"
+          "status": "partial",
+          "why": "算 Claude 那一份額度（擁有者定），只有一個 Claude 帳號時帳號頁看得到；pi 自己寫明扣的是加購用量，加購還剩多少讀不到"
         },
         "limit-told": {
           "status": "done"

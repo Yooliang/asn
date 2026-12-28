@@ -358,6 +358,8 @@ async fn 授權回覆_現況字串() {
     push("多筆_指定第二筆拒絕", ap.handle_reply(&g,"PC1", "", &format!("拒絕 {id2}")), &ids);
     push("多筆_剩一筆時單純表態", ap.handle_reply(&g,"PC1", "", "允許"), &ids);
 
+    push("已經結束的編號", ap.handle_reply(&g, "PC1", "", &format!("允許 {id2}")), &ids);
+
     golden!("acp/handle_reply.json", &to_golden(&rows));
 }
 

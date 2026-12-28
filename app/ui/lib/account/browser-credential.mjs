@@ -48,7 +48,7 @@ export function createCredentialStore({ storage = undefined, now = () => Date.no
     },
     touch() {
       const t = now()
-      if (t - touched < TOUCH_EVERY_MS) return
+      if (sinceMs(touched, t) < TOUCH_EVERY_MS) return
       const c = read(storage)
       if (!c) return
       const why = expiredReason(c, t)
@@ -90,6 +90,8 @@ export async function renewCredential({ base, anon, store, fetchFn, locks = glob
     try { res = await fetchFn(req.url, req.init) } catch (e) { warn('續期連不上', e); return { ok: false, code: 'network' } }
     let body = null
     try { body = await res.json() } catch (e) { warn('續期回覆讀不懂', e) }
+    const held = store.load()
+    if (held?.refresh !== c.refresh) return held ? { ok: true, access: held.access, renewed: false } : { ok: false, code: 'signed_out' }
     if (res.status === 200 && typeof body?.access_token === 'string' && body.access_token !== '') {
       const seconds = Number.isFinite(body.expires_in) && body.expires_in > 0 ? body.expires_in : 3600
       store.save({ access: body.access_token, refresh: typeof body.refresh_token === 'string' ? body.refresh_token : c.refresh, expiresAt: now() + seconds * 1000 }, { keepLoginAt: c.loginAt })

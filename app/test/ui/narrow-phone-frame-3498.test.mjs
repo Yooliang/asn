@@ -56,7 +56,7 @@ test('窄版頁頭與「＋」選擇（#3498 第 2 步）：夥伴、設定、�
   assert.equal(narrowHeadKind({ paneOnly: 'list', fourthViewing: true, isDevice: true, tab: 'settings' }), '')
   assert.equal(narrowHeadKind({ paneOnly: 'chat', fourthViewing: false, isDevice: true, tab: 'chats' }), '')
   assert.equal(narrowHeadKind({ paneOnly: '', fourthViewing: false, isDevice: true, tab: 'chats' }), '')
-  assert.deepEqual(['create', 'join', 'launch', 'term', ''].map(narrowPlusPick), ['create', 'join', 'launch', '', ''])
+  assert.deepEqual(['create', 'join', 'launch', 'project', 'term', ''].map(narrowPlusPick), ['create', 'join', 'launch', 'project', '', ''])
 })
 
 test('手機框元件補窄版要的接點（#3498 第 2 步）：分頁帶 data-tab，「＋」終端等待紅點與說明', async () => {

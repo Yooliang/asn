@@ -178,7 +178,7 @@
 :root[data-skin="line"] .buddy > .l-time,:root[data-skin="line"] .room-btn > .l-time,:root[data-skin="line"] .m-buddy > .l-time{position:absolute;top:12px;right:12px;font-size:var(--fs-2);line-height:16px;color:var(--muted);white-space:nowrap;pointer-events:none}
 :root[data-skin="line"] .buddy .unread,:root[data-skin="line"] .room-btn .unread,:root[data-skin="line"] .m-buddy .unread{position:absolute;right:12px;bottom:12px;box-sizing:border-box;min-width:20px;height:20px;margin:0;padding:0 var(--sp-2);border-radius:10px;font-size:var(--fs-2);font-weight:600;line-height:20px;text-align:center;background:var(--accent);color:#fff}
 :root[data-skin="line"] .buddy:has(> .l-time) > .b-text,:root[data-skin="line"] .room-btn:has(> .l-time) > .b-text,:root[data-skin="line"] .m-buddy:has(> .l-time) > .b-text,:root[data-skin="line"] .buddy:has(> .unread) > .b-text,:root[data-skin="line"] .room-btn:has(> .unread) > .b-text,:root[data-skin="line"] .m-buddy:has(> .unread) > .b-text{padding-right:58px}
-:root[data-skin="line"] .buddy > .asn-waithand,:root[data-skin="line"] .m-buddy > .asn-waithand{margin-right:58px}
+:root[data-skin="line"] .buddy:has(> .l-time) > .asn-waithand,:root[data-skin="line"] .m-buddy:has(> .l-time) > .asn-waithand,:root[data-skin="line"] .buddy:has(> .unread) > .asn-waithand,:root[data-skin="line"] .m-buddy:has(> .unread) > .asn-waithand{margin-right:58px}
 :root[data-skin="line"] .buddy:has(> .asn-waithand) > .b-text,:root[data-skin="line"] .m-buddy:has(> .asn-waithand) > .b-text{padding-right:0}
 
 :root[data-skin="line"] .search input{border:0;border-radius:999px;background-color:#eef0f3;padding-left:38px;
@@ -268,8 +268,10 @@
 :root[data-skin="line"] .m-chat .m-plate-head .m-plate-name{font-size:var(--fs-4);font-weight:700}
 :root[data-skin="line"] .m-chat.is-room .m-plate-head .m-plate-sub{display:none}
 :root[data-skin="line"] .m-chat .m-plate-head .m-plate.is-offline .m-plate-name{color:var(--fg)}
-:root[data-skin="line"] .m-chat .m-plate-head .m-plate.is-offline .m-plate-sub{color:var(--muted)}
-:root[data-skin="line"] .m-chat .m-plate-head .m-plate-count{flex:none;font-size:var(--fs-2);color:var(--muted)}
+:root[data-skin="line"] .m-chat .m-plate-head .m-plate-sub,:root[data-skin="line"] .m-chat .m-plate-head .m-plate.is-offline .m-plate-sub{color:var(--line-bg-ink)}
+:root[data-skin="line"] .m-chat .m-plate-head .m-plate-count{flex:none;font-size:var(--fs-2);color:var(--line-bg-ink)}
+:root[data-skin="line"] .msgs .asn-status.k-unreadable,:root[data-skin="line"] .msgs .asn-status-retry{color:var(--line-bg-ink)}
+:root[data-skin="line"] .msgs .asn-status-retry{text-decoration:underline}
 :root[data-skin="line"] .m-chat .m-plate-head .m-head-term,:root[data-skin="line"] .m-chat .m-plate-head .m-head-call,:root[data-skin="line"] .m-chat .m-plate-head > .m-head-more{display:grid;place-items:center;flex:none;width:40px;height:40px;margin:0;border:0;border-radius:50%;background:transparent;color:var(--fg)}
 :root[data-skin="line"] .m-chat .m-plate-head .m-head-term.on{background:var(--ls-soft);color:var(--accent)}
 :root[data-skin="line"] .m-chat .m-plate-head .m-head-call:disabled{opacity:.45}
@@ -312,7 +314,7 @@
 :root[data-skin="line"] #app.win .tb-bottom .compose-main.lc-row > .toolbar:where(:not(.m-chat *)){padding:0 var(--sp-2) var(--sp-1)}
 :root[data-skin="line"] #app.win .tb-bottom .compose-main.lc-row .composer:where(:not(.m-chat *)){padding:var(--sp-2) var(--sp-2) var(--sp-1)}
 :root[data-skin="line"] #app.win .compose-main.lc-row .mc-plus:where(:not(.m-chat *)),:root[data-skin="line"] #app.win .compose-main.lc-row .lc-photo:where(:not(.m-chat *)),:root[data-skin="line"] #app.win .compose-main.lc-row .lc-emo:where(:not(.m-chat *)),:root[data-skin="line"] #app.win .compose-main.lc-row .lc-more:where(:not(.m-chat *)){display:none}
-:root[data-skin="line"] #app.win .compose-main.lc-row > .reply-bar:where(:not(.m-chat *)),:root[data-skin="line"] #app.win .compose-main.lc-row > .voice-install:where(:not(.m-chat *)){bottom:calc(100% + 8px)}
+:root[data-skin="line"] #app.win .compose-main.lc-row > .reply-bar:where(:not(.m-chat *)){bottom:calc(100% + 8px)}
 :root[data-skin="line"] .l-line{max-width:100%}
 :root[data-skin="line"] .m-chat .msg .m-main{max-width:min(100%,calc(80% + 56px))}
 :root[data-skin="line"] .m-chat .m-head.m-chathead:not(.is-busy):not(.is-offline){background:var(--line-bg)}

@@ -37,7 +37,7 @@ const attach = (messages: Row[], by: unknown, key: string): Row[] => {
   return messages.map((m) => (Object.hasOwn(tips, String(m[key])) ? { ...m, tips: tips[String(m[key])] } : m));
 };
 
-async function withTexts(rpc: RpcFn, body: Body, asked: unknown, waitMs: number): Promise<Body> {
+export async function withTexts(rpc: RpcFn, body: Body, asked: unknown, waitMs = TIPS_WAIT_MS): Promise<Body> {
   const versions = tipVersions(asked);
   if (!versions.length) return body;
   const texts = await askOrSkip(rpc, "asn_relay_tip_texts", { p_versions: versions }, waitMs);
@@ -58,4 +58,14 @@ export async function withRoomTips(rpc: RpcFn, nodeId: string, body: Body, asked
   const mine = new Set(seqs);
   const messages = by ? body.messages.map((m) => (mine.has(m?.seq as number) ? attach([m], by, "seq")[0] : m)) : body.messages;
   return await withTexts(rpc, { ...body, messages }, asked.tip_texts, waitMs);
+}
+
+type Seat = Row & { id: string; messages: Row[] };
+
+export async function withNodeTips<T extends Seat>(rpc: RpcFn, nodeId: string, room: string, views: T[], asked: { tips?: unknown }, waitMs = TIPS_WAIT_MS): Promise<T[]> {
+  if (!wantsTips(asked.tips)) return views;
+  const wanted = views.filter((v) => v.id.startsWith("p:")).map((v) => [v.id, v.messages.filter((m) => m?.for_me === true).map((m) => m.seq)] as const).filter(([, seqs]) => seqs.length);
+  if (!wanted.length) return views;
+  const by = await askOrSkip(rpc, "asn_relay_node_tips", { p_node: nodeId, p_room: room, p_want: Object.fromEntries(wanted) }, waitMs) as Record<string, unknown> | null;
+  return by ? views.map((v) => ({ ...v, messages: attach(v.messages, by[v.id], "seq") })) : views;
 }

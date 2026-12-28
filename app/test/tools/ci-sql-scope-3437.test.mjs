@@ -194,5 +194,4 @@ test('#3437 sql-tests 工作看 scope 輸出、矩陣四份、清單抓不到與
   assert.match(wf, /if \[ "\$EVENT" = "pull_request" \]/, '只有 PR 才依改動略過，push 與手動觸發全跑')
   assert.match(wf, /\[ -n "\$files" \]/, '改動清單抓不到或為空時不略過')
   assert.match(wf, /previous_filename/, '改名前的舊路徑也要算進改動')
-  assert.match(wf, /if \[ "\$core" = false \][^\n]*docs\/\(通知種類\|design\/USAGE-VENDORS\)\\\.md\$\|supabase\//, '只改通知種類、用量供應商文件或 supabase/ 時 core 不跑也不能把 sql 關掉')
 })

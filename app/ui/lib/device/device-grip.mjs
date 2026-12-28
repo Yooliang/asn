@@ -1,6 +1,6 @@
 import { createPointerSort } from '../core/pointer-sort.mjs'
 
-const ROW = '.dv-row[data-dev], .m-dv-row[data-dev]'
+const ROW = '.dv-row[data-dev]:not([data-still]), .m-dv-row[data-dev]:not([data-still])'
 
 export function createGripDrag({ drag, canStart, reorder }) {
   return createPointerSort({

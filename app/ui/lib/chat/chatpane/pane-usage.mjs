@@ -3,6 +3,7 @@ import { runRecalc } from '../../usage/usage-recalc.mjs'
 import { createSinceFlow, runSince } from '../../usage/usage-since.mjs'
 
 export const USAGE_TICK_MS = 60_000
+const gotNow = usage => (usage ? { ...usage, got_at: Date.now() } : null)
 
 export function usePaneUsage({ props, isRoom, isNotice, tell }) {
   const { ref, computed, watch, onMounted, onBeforeUnmount } = globalThis.Vue
@@ -22,8 +23,8 @@ export function usePaneUsage({ props, isRoom, isNotice, tell }) {
   async function loadLocal() {
     const get = localGet(), pid = props.friend?.partnerId
     if (!get) { localUsage.value = null; return }
-    try { const r = await get(pid); logged = ''; if (pid === props.friend?.partnerId) localUsage.value = r ?? null }
-    catch (e) {   // 讀不到就沿用後台那份，不上畫面
+    try { const r = await get(pid); logged = ''; if (pid === props.friend?.partnerId) localUsage.value = gotNow(r) }
+    catch (e) {
       if (pid === props.friend?.partnerId) localUsage.value = null
       const why = typeof e === 'string' ? e : e?.message ?? String(e)
       if (logged !== `${pid}\n${why}`) console.info('[ASN] [用量] 讀本機用量失敗：', why)
@@ -56,7 +57,7 @@ export function usePaneUsage({ props, isRoom, isNotice, tell }) {
     calcMap.value = { ...calcMap.value, [k]: { running: true, error: '' } }
     const api = props.usageApi || props.agentApi
     const r = await runRecalc({ api, partnerId: props.friend?.partnerId || '' })
-    if (r.ok && r.usage) localUsage.value = r.usage
+    if (r.ok && r.usage) localUsage.value = gotNow(r.usage)
     calcMap.value = { ...calcMap.value, [k]: { running: false, error: r.ok ? '' : r.error } }
     if (!r.ok) tell('usage_recalc_failed', { text: r.error })
     if (r.ok && !r.usage) await loadLocal()

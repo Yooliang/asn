@@ -64,10 +64,20 @@ pub async fn run(relay: Arc<Relay>, log: Arc<BridgeLog>, data_dir: std::path::Pa
     let (gate_dir, log3) = (data_dir.clone(), log.clone());
     let incoming = crate::acct_remote::run_incoming_gated(relay.clone(), data_dir, crate::acct_remote::ASK_NO_SCREEN, move |l| log2.line(&l), || {}, gate_of(gate_dir, move |l| log3.line(&l)));
     let quota_log = log.clone();
-    let quota = crate::claude_quota::run_loop(crate::claude_accounts::claude_home(), crate::claude_dirs::env_value(), move |l| quota_log.line(&l));
+    let quota = async move {
+        match tokio::task::spawn_blocking(crate::compact_window::init_on_start).await {
+            Ok(line) => quota_log.line(&line),
+            Err(e) => quota_log.line(&format!("壓縮窗沒有檢查成：{e}")),
+        }
+        crate::claude_quota::run_loop(crate::claude_accounts::claude_home(), crate::claude_dirs::env_value(), move |l| quota_log.line(&l)).await
+    };
+    let grok_log = log.clone();
+    let grok = crate::grok_accounts::auto_loop(crate::grok_accounts::AUTO_FIRST, crate::grok_accounts::auto_every(), |_| {}, move |l| grok_log.line(&l));
     let auto_log = log.clone();
     let auto = claude_accounts::auto_loop_with(data_dir_auto, claude_accounts::AUTO_FIRST, claude_accounts::auto_every(), claude_accounts::claude_home, |_| {}, move |l| auto_log.line(&l));
-    tokio::join!(report_loop(relay, log, report_dir), incoming, quota, auto);
+    let readers_log = log.clone();
+    let readers = crate::quota_readers::run_loop(crate::identity::home_dir(), crate::grok_accounts::grok_home(), crate::launch::term::free_memory_bytes, move |l| readers_log.line(&l));
+    tokio::join!(report_loop(relay, log, report_dir), incoming, quota, auto, grok, readers);
 }
 
 pub fn gate_of(work_dir: std::path::PathBuf, note: impl Fn(String) + Send + Sync + 'static) -> impl Fn() -> bool + Send + Sync + 'static {
@@ -95,43 +105,44 @@ pub fn gather(home: &Path, cfg_env: Option<OsString>, library: impl FnOnce() -> 
     (login, list)
 }
 
+async fn list_now(log: &BridgeLog, last: &Mutex<Option<String>>) -> Result<Vec<AccountInfo>, String> {
+    let read = tokio::task::spawn_blocking(|| {
+        let (home, cfg_env) = live_login_paths();
+        gather(&home, cfg_env, claude_accounts::local_list)
+    });
+    let (login, accounts) = read.await.map_err(|e| {
+        let msg = format!("讀不到這台的 Claude 登入（背景工作失敗）：{e}");
+        log.line(&msg);
+        msg
+    })?;
+    let now = unreadable_line(&login);
+    let mut last = last.lock().unwrap_or_else(|e| e.into_inner());
+    if *last != now {
+        now.iter().for_each(|l| log.line(l));
+        *last = now;
+    }
+    Ok(accounts)
+}
+
 async fn report_loop(relay: Arc<Relay>, log: Arc<BridgeLog>, data_dir: std::path::PathBuf) {
-    let report_log = Arc::new(Mutex::new(crate::acct_remote::ReportLog::new()));
-    let last_unreadable: Arc<Mutex<Option<String>>> = Arc::new(Mutex::new(None));
+    let report_log = Mutex::new(crate::acct_remote::ReportLog::new());
+    let last_unreadable = Mutex::new(None);
     let polls = relay.link.polls.watch();
-    crate::acct_remote::report_loop(polls, Duration::from_secs(5), Duration::from_secs(300), || async { false }, move || {
-        let (relay, log, report_log, last, data_dir) = (relay.clone(), log.clone(), report_log.clone(), last_unreadable.clone(), data_dir.clone());
-        async move {
-            let (login, accounts) = tokio::task::spawn_blocking(|| {
-                let (home, cfg_env) = live_login_paths();
-                gather(&home, cfg_env, claude_accounts::local_list)
-            })
-            .await.map_err(|e| {
-                let msg = format!("讀不到這台的 Claude 登入（背景工作失敗）：{e}");
-                log.line(&msg);
-                msg
-            })?;
-            // 讀不到的原因同一句只記一次，恢復後再讀不到會再記
-            let now = unreadable_line(&login);
-            if *last.lock().unwrap_or_else(|e| e.into_inner()) != now {
-                if let Some(l) = &now {
-                    log.line(l);
-                }
-                *last.lock().unwrap_or_else(|e| e.into_inner()) = now;
-            }
-            let (others, quotas, quota_fail) = tokio::task::spawn_blocking(move || {
-                let (home, cfg_env) = live_login_paths();
-                let now = crate::heartbeat::now_ms() as i64;
-                (crate::acct_remote::other_logins(&data_dir), crate::claude_quota::report_windows(&home, cfg_env.clone(), now), crate::claude_quota::report_fail(&home, cfg_env, now))
-            })
-            .await
-            .unwrap_or_default();
-            let r = crate::acct_remote::report(&relay, &accounts, others.codex.as_ref(), &quotas, &others.grok, &others.codex_windows, &[], false, (None, Sub::Unknown), quota_fail.as_ref(), &|l| log.line(&l)).await;
-            if let Some(l) = report_log.lock().unwrap_or_else(|e| e.into_inner()).line(&r) {
-                log.line(&l);
-            }
-            r
+    let (relay, log, report_log, last, data_dir) = (&relay, &log, &report_log, &last_unreadable, &data_dir);
+    let note = &|l: String| log.line(&l);
+    let turned = move || async move {
+        match list_now(log, last).await {
+            Ok(accounts) => crate::acct_remote::login_turned(relay, &accounts, note).await,
+            Err(_) => true,
         }
+    };
+    crate::acct_remote::report_loop(polls, Duration::from_secs(5), Duration::from_secs(300), turned, move || async move {
+        let accounts = list_now(log, last).await?;
+        let r = crate::acct_remote::report_live(relay, &accounts, data_dir, note).await;
+        if let Some(l) = report_log.lock().unwrap_or_else(|e| e.into_inner()).line(&r) {
+            log.line(&l);
+        }
+        r
     })
     .await
 }

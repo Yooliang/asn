@@ -75,6 +75,9 @@ pub trait TPort {
     fn set_watching(&mut self, on: bool);
     fn frame(&mut self) -> Result<Frame, String>;
     fn ctl(&mut self) -> Result<Ctl, String>;
+    fn ctl_rang(&mut self) -> bool {
+        false
+    }
     fn send(&mut self, wire: &str) -> Result<(), String>;
     fn stop_requested(&mut self) -> bool;
     fn allowed(&mut self) -> bool;
@@ -87,8 +90,9 @@ pub trait TPort {
     fn input(&mut self, _now_ms: u64) -> Result<Option<u64>, End> {
         Ok(None)
     }
-    /// 結束前把原因告訴看的那一台（#2518）：`wire` 是加密過的結束訊號。送不出去只會被記錄，不影響結束。
-    /// 預設不送（沒有頻道的傳輸、測試用的假傳輸）
+    fn keys_dropped(&mut self) -> Option<u64> {
+        None
+    }
     fn send_end(&mut self, _wire: &str) -> Result<(), String> {
         Ok(())
     }
@@ -165,7 +169,7 @@ fn pump(s: &Session, key: &SessionKey, port: &mut impl TPort) -> End {
             tell_end(port, s, key, seq, END_EXPIRED);
             return End::Expired;
         }
-        if last_ctl.is_none_or(|t| now.saturating_sub(t) >= CTL_EVERY_MS) {
+        if port.ctl_rang() || last_ctl.is_none_or(|t| now.saturating_sub(t) >= CTL_EVERY_MS) {
             last_ctl = Some(now);
             if !port.allowed() {
                 finish(&mut |l| port.log(l), "not_allowed", sent, bytes);
@@ -186,6 +190,11 @@ fn pump(s: &Session, key: &SessionKey, port: &mut impl TPort) -> End {
                     paused = p;
                     ctl_seen = true;
                     ctl_ok_at = now;
+                }
+                Err(e) if ctl_refused(&e) => {
+                    finish(&mut |l| port.log(l), "ctl_refused", sent, bytes);
+                    tell_end(port, s, key, seq, END_SESSION_GONE);
+                    return End::Gone;
                 }
                 Err(_) if now.saturating_sub(ctl_ok_at) > LOST_AFTER_MS => {
                     finish(&mut |l| port.log(l), "ctl_lost", sent, bytes);
@@ -210,10 +219,9 @@ fn pump(s: &Session, key: &SessionKey, port: &mut impl TPort) -> End {
         } else {
             None
         };
-        // 控制面還沒查到過就不傳；暫停時不讀窗格
         if ctl_seen && !paused {
             let frame = match port.frame() {
-                Ok(f) => Frame { text: filter_frame(&f.text), ack, ..f },
+                Ok(f) => Frame { text: filter_frame(&f.text), ack, keys_dropped: port.keys_dropped(), ..f },
                 Err(_) => {
                     let why = if port.window_gone() { END_WINDOW_GONE } else { END_READ_FAILED };
                     finish(&mut |l| port.log(l), why, sent, bytes);
@@ -253,6 +261,8 @@ fn pump(s: &Session, key: &SessionKey, port: &mut impl TPort) -> End {
             } else {
                 send_ok_at = now;
             }
+        } else {
+            send_ok_at = now;
         }
         port.sleep_ms(if s.scope == crate::view_handshake::Scope::Input { INPUT_FRAME_EVERY_MS } else { FRAME_EVERY_MS });
     }
@@ -356,6 +366,99 @@ impl NoTransport {
     }
 }
 
+pub const CTL_REFUSED: &str = "HTTP 401 unauthorized";
+
+pub fn ctl_refused(e: &str) -> bool {
+    e.contains(CTL_REFUSED)
+}
+
+#[derive(Clone, Default)]
+pub struct CtlBell(std::sync::Arc<std::sync::atomic::AtomicU64>);
+
+impl CtlBell {
+    pub fn ring(&self) {
+        self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    }
+    pub fn ear(&self) -> CtlEar {
+        CtlEar { bell: self.clone(), heard: self.0.load(std::sync::atomic::Ordering::SeqCst) }
+    }
+}
+
+pub struct CtlEar {
+    bell: CtlBell,
+    heard: u64,
+}
+
+impl CtlEar {
+    pub fn take(&mut self) -> bool {
+        let now = self.bell.0.load(std::sync::atomic::Ordering::SeqCst);
+        let rang = now != self.heard;
+        self.heard = now;
+        rang
+    }
+}
+
+pub struct BellPort<P> {
+    pub port: P,
+    pub ear: CtlEar,
+}
+
+impl<P: TPort> TPort for BellPort<P> {
+    fn window_ok(&mut self) -> bool {
+        self.port.window_ok()
+    }
+    fn window_gone(&mut self) -> bool {
+        self.port.window_gone()
+    }
+    fn notify(&mut self) -> Result<(), String> {
+        self.port.notify()
+    }
+    fn set_watching(&mut self, on: bool) {
+        self.port.set_watching(on)
+    }
+    fn frame(&mut self) -> Result<Frame, String> {
+        self.port.frame()
+    }
+    fn ctl(&mut self) -> Result<Ctl, String> {
+        self.port.ctl()
+    }
+    fn ctl_rang(&mut self) -> bool {
+        let heard = self.ear.take();
+        self.port.ctl_rang() || heard
+    }
+    fn send(&mut self, wire: &str) -> Result<(), String> {
+        self.port.send(wire)
+    }
+    fn stop_requested(&mut self) -> bool {
+        self.port.stop_requested()
+    }
+    fn allowed(&mut self) -> bool {
+        self.port.allowed()
+    }
+    fn now_ms(&mut self) -> u64 {
+        self.port.now_ms()
+    }
+    fn sleep_ms(&mut self, ms: u64) {
+        self.port.sleep_ms(ms)
+    }
+    fn log(&mut self, line: &str) {
+        self.port.log(line)
+    }
+    fn input(&mut self, now_ms: u64) -> Result<Option<u64>, End> {
+        self.port.input(now_ms)
+    }
+    fn send_end(&mut self, wire: &str) -> Result<(), String> {
+        self.port.send_end(wire)
+    }
+}
+
 #[path = "view_stream/tests.rs"]
 #[cfg(test)]
 mod tests;
+
+#[path = "view_stream/pause_tests.rs"]
+#[cfg(test)]
+mod pause_tests;
+#[path = "view_stream/dropped_tests.rs"]
+#[cfg(test)]
+mod dropped_tests;

@@ -1,9 +1,6 @@
-// 記住開著的分頁與對話視窗，重啟後回到原狀態。純邏輯（序列化、還原、對應不存在的對象），電腦版與手機版共用，
-// 不碰 DOM、不碰 Tauri。存在 asn-me.json 的 session 欄位（跟其他偏好同一份存檔）。
-// 對象用夥伴 ID（partnerId）對應：夥伴改名後「節點/視窗名」變了，但夥伴 ID 不變，所以改名也找得回來；
-// 找不到（已刪除、已封存、後台沒這位）就略過，不產生空白分頁。
 import { isPanelTab, panelItem, panelKindOf, PANEL_KINDS } from '../settings/panels.mjs'
 import { normalizePinned, orderTabs } from '../roster/ctabs.mjs'
+import { isRoomChat } from '../mobile/mobile-rooms.mjs'
 
 export const SESSION_VERSION = 1
 const MAX_TABS = 60
@@ -124,22 +121,19 @@ export function restoreTargets(friends, rooms = []) {
   return [...list, ...(Array.isArray(rooms) ? rooms : [])]
 }
 
-/** 現在能不能還原：1 對 1 名單與群組列表都載完才行；群組列表讀取失敗（roomsErr）先不還原，等之後重抓成功 */
-export const canRestore = ({ rosterLoaded, roomsLoaded, roomsErr } = {}) => rosterLoaded === true && roomsLoaded === true && roomsErr !== true
+export const canRestore = ({ rosterLoaded, roomsLoaded, roomsErr, roomsLate } = {}) => rosterLoaded === true && roomsLoaded === true && roomsErr !== true && roomsLate !== true
 
-/**
- * 開機還原的計畫：還不能還原回 null（呼叫端維持存檔不動、不設 ready，免得把群組分頁洗掉）；
- * 可以就回 restoreSession 的結果（對照名單含群組；已退出的群組照規則略過）。
- */
-export function planRestore(saved, { friends = [], rooms = [], pinned = [], rosterLoaded, roomsLoaded, roomsErr } = {}) {
-  if (!canRestore({ rosterLoaded, roomsLoaded, roomsErr })) return null
-  return restoreSession(saved, { friends: restoreTargets(friends, rooms), pinned })
+const savedRooms = saved => { const s = normalizeSession(saved); return [...s.tabs, ...s.windows].map(r => r.id).filter(isRoomChat) }
+
+export function planRestore(saved, { friends = [], rooms = [], pinned = [], rosterLoaded, roomsLoaded, roomsErr, roomsLate, roomsSigned } = {}) {
+  if (!canRestore({ rosterLoaded, roomsLoaded, roomsErr, roomsLate })) return null
+  const unseen = roomsSigned === false ? savedRooms(saved).filter(id => !rooms.some(r => r.id === id)) : []
+  const plan = restoreSession(saved, { friends: restoreTargets(friends, [...rooms, ...unseen.map(id => ({ id }))]), pinned })
+  return unseen.includes(plan.active) ? { ...plan, active: plan.tabs.filter(id => !unseen.includes(id)).at(-1) ?? '' } : plan
 }
 
-/** 兩份整理過的狀態是否一樣（沒變就不必寫檔） */
 export const sameSession = (a, b) => JSON.stringify(a) === JSON.stringify(b)
 
-/** 尾端節流：連續呼叫只在安靜 ms 之後執行最後一次；flush 立刻執行還沒執行的 */
 export function trailingThrottle(fn, ms, timers = { set: (f, ms) => setTimeout(f, ms), clear: t => clearTimeout(t) }) {
   let t = null
   const run = () => { t = null; fn() }

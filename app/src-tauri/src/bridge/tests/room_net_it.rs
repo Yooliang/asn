@@ -251,3 +251,16 @@ async fn _8337_已經送出去等不到回應_照舊不留著_只告訴視窗一
     h.core.room_outbox_tick(T0 + 200_000).await;
     assert!(posted(&h).is_empty(), "{:?}", posted(&h));
 }
+
+#[tokio::test]
+async fn 補說一直貼不出去_不擋住排在後面的回答() {
+    let (mut h, _) = asked(1).await;
+    let item = |body: &str, notice: bool| json!({ "id": body, "from": "", "room": body, "seq": 1, "window": "", "member": "", "body": body, "done": 0, "first_failed_at": T0, "client_id": crate::relay::new_client_id(), "notice": notice });
+    let file = json!([item("補說", true), item("回答", false)]);
+    std::fs::write(h.work.path().join("room-reply-outbox.json"), file.to_string()).unwrap();
+    h.core = new_core(&h.fr, h.work.path(), h.sessions.path(), h.sink.clone(), T0 + 5_000);
+    h.fr.st.lock().unwrap().room_post_status = 503;
+    h.core.room_outbox_tick(T0 + 5_001).await;
+    h.core.room_outbox_tick(T0 + 200_000).await;
+    assert_eq!(posted(&h)[..2], ["補說".to_string(), "回答".to_string()]);
+}
