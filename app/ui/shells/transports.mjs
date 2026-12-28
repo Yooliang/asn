@@ -48,7 +48,7 @@ export const PHONE_ONLY_METHODS = Object.freeze({
 
 export const ACCOUNT_PHONE_METHODS = Object.freeze(['run', 'switchVendors'])
 const phoneAccounts = makeAccountsApi(undefined, PHONE_ACCOUNT_CMDS)
-const accountPhone = Object.freeze({ run: acctRowRun(mobileAccountApi), switchVendors: () => switchableVendors() })
+const accountPhone = Object.freeze({ run: acctRowRun(mobileAccountApi), switchVendors: switchableVendors })
 
 export const DEFAULT_IMPLS = Object.freeze({
   desktop: Object.freeze({ relay: desktopRelay, remoteView: remoteViewApi, remoteInput: remoteInputApi, partnerOps: desktopRelay, launch: desktopRelay, models: desktopRelay, site: siteApi, rooms: roomApi, accountAuth: desktopAccountAuthApi, photo: photoApi, peerVerify: makeDeskPeerVerify(), accounts: makeAccountsApi(), desktopOnly:Object.freeze({ launchSetup: desktopRelay, localTerm: desktopRelay, partnerNotice: desktopRelay, piLocal: desktopRelay, deskAsk: desktopRelay, taskManager: desktopRelay, accountSwitch: desktopRelay, chatBar: desktopRelay }) }),

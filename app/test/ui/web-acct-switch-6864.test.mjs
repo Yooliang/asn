@@ -63,6 +63,8 @@ test('#6864 送給後台的內容和手機相同：跟 Rust 讀同一份向量�
   const r = webRig(() => ({ json: { id: SW_ID } }))
   await makeAccountsApi(invoke, PHONE_ACCOUNT_CMDS).remoteRequest(NODE, 'a@b.c', 'claude')
   assert.deepEqual(r.calls[0].body, { node: NODE, vendor: 'claude', email: 'a@b.c' })
+  await makeAccountsApi(invoke, PHONE_ACCOUNT_CMDS).remoteRequest(NODE, 'a@b.c', 'grok')
+  assert.deepEqual(r.calls[1].body, { node: NODE, vendor: 'grok', email: 'a@b.c' }, '網頁切 Grok 帳號，送出去的是 grok')
 })
 
 test('#6864 設備詳情：網頁讀得出選到那台的帳號，切換後顯示結果', async () => {
