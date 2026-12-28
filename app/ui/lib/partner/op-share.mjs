@@ -11,7 +11,7 @@ const stillFresh = (list, t) => (Array.isArray(list) ? list : [])
   .filter(x => x && isText(x.friendId) && isText(x.what) && isText(x.opId) && Number.isFinite(x.sentAt) && sinceMs(x.sentAt, t) < HANDOVER_GIVE_UP_MS)
   .map(({ friendId, what, opId, sentAt }) => ({ friendId, what, opId, sentAt }))
 function readSaved(storage, t) {
-  try { return stillFresh(JSON.parse(getLocal(OPS_GOING_KEY, storage) ?? '[]'), t) } catch { return [] }
+  try { return stillFresh(JSON.parse(getLocal(OPS_GOING_KEY, storage) ?? '[]'), t) } catch (e) { console.info('[ASN]', OPS_GOING_KEY, String(e?.message ?? e)); return [] }
 }
 
 export function createOpShare({ now = Date.now, sleep = ms => new Promise(r => setTimeout(r, ms)), persist = false, storage } = {}) {
