@@ -52,8 +52,8 @@ const app = createApp({
       try {
         go(await authApi.bind())
       } catch (e) {
-        const signedOut = (await authApi.status().catch(() => null))?.signed_in === false
-        error.value = errorText(e); phase.value = signedOut ? 'error' : 'unset'
+        const status = await authApi.status().catch(why => { console.info('[ASN] login status unknown', String(why?.message ?? why)); return null })
+        error.value = errorText(e); phase.value = status?.signed_in === false ? 'error' : 'unset'
       }
     }
     const again = async () => { if (phase.value === 'unset') { error.value = ''; await finish() } }
