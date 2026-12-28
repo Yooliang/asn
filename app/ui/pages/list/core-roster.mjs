@@ -60,6 +60,7 @@ import { createNameKeeper, createRowKeeper } from '../../lib/roster/keep-rows.mj
 import { watchUpdateProgress } from '../../lib/core/progress-events.mjs'
 import { createRemovedCheck, pruneRemoved, withoutRemoved } from '../../lib/device/device-order.mjs'
 import { withProgress } from '../../lib/update/update.mjs'
+import { createDmState, withPairs } from '../../lib/chat/pair-transport.mjs'
 import { computed, reactive, ref, watch } from './boot.mjs'
 import { chatsStore, devPrefs, devSync, info, installUpdate, listPace, me, refreshReleases, releases, saveHealth, savedMe, setUpd, skin, upd, updateFeed } from './startup-prefs.mjs'
 
@@ -216,8 +217,9 @@ const chatSeenBy = (mainSeen, chatSeen) => async id => (id === NOTICE_ID && noti
 const chatShownId = chatSeenBy(() => windowApi.mainVisible(), id => windowApi.chatVisible(id))
 const chatWatchedId = chatSeenBy(() => windowApi.mainWatched(), id => windowApi.chatWatched(id))
 const rosterScreen = windowScreen({ ...pageScreen, visible: () => true }, async () => (await windowApi.mainVisible()) !== false || sess.wins.length > 0 || sess.panelWins.length > 0)
+export const dm = createDmState()
 export const core = new AsnCore({
-  transport, store: saveHealth.watchStore('chats', chatsStore), selfNode: info.node, windowName: info.window_name,
+  transport: withPairs(transport, { dm }), store: saveHealth.watchStore('chats', chatsStore), selfNode: info.node, windowName: info.window_name,
   isChatVisible: chatShownId, isChatWatched: chatWatchedId, isActive: () => rosterScreen.visible(), screen: rosterScreen, network: pageNetwork, listPace,
   aliases: info.old_names,
   pollMs: info.poll_ms, rosterMs: info.roster_ms, backlogAfterMs: PHONE_BACKLOG_AFTER_MS,
@@ -248,7 +250,7 @@ const roomLeft = createRoomLeftWatch({
 })
 export const groupApi = roomLeft.api(createGroupApi(invoke))
 const roomPollCounter = createRoomPollCounter()
-export const hub = createRoomHub({ counter: roomPollCounter, invoke, groupApi, selfNode: info.node, windowName: info.window_name, roomApi: roomsApi, photos: true, reactive, visible: rid => chatShownId(roomChatId(rid)), watched: rid => chatWatchedId(roomChatId(rid)), onRooms: r => { reloginWatch.noteRooms(r); roomLeft.note(r) }, onFail: e => reloginWatch.noteError(e) })
+export const hub = createRoomHub({ counter: roomPollCounter, invoke, groupApi, selfNode: info.node, windowName: info.window_name, roomApi: roomsApi, photos: true, reactive, visible: rid => chatShownId(roomChatId(rid)), watched: rid => chatWatchedId(roomChatId(rid)), onRooms: r => { reloginWatch.noteRooms(r); roomLeft.note(r); dm.note(r) }, onFail: e => reloginWatch.noteError(e) })
 export const roomRows = computed(() => hub.rows())
 export const roomsNote = computed(() => roomsNoteText(hub.st))
 const keepRooms = createRowKeeper()
@@ -328,7 +330,7 @@ export const sync = () => {
   unnumberedList.value = core.rosterLoaded === true ? (s.unnumberedList ?? []) : null
   localDismiss.prune({ keyless: keyless.loaded ? keyless : null, unnumberedList: unnumberedList.value })
   launchUnseen.roster(s.friends)
-  emit('asn:state', { ...s, friends: [...s.friends, ...roomFriends.value, ...pendingRows.value], me: { ...me }, ui: { dpMode: lookNow.value.dpMode, bubble: lookNow.value.bubble, toolbar: ui.toolbar, collapsed: ui.collapsed }, usageAccounts: usageShare.value.accounts, compactLimit: usageShare.value.compactLimit, signedIn: reloginBar.signedIn, piModels: piModelsNow(), roomsRead: hub.st.loaded, opsGoing: opShare.list(), beingViewed: beingViewed.value })
+  emit('asn:state', { ...s, friends: [...s.friends, ...roomFriends.value, ...pendingRows.value], me: { ...me }, ui: { dpMode: lookNow.value.dpMode, bubble: lookNow.value.bubble, toolbar: ui.toolbar, collapsed: ui.collapsed }, usageAccounts: usageShare.value.accounts, compactLimit: usageShare.value.compactLimit, signedIn: reloginBar.signedIn, piModels: piModelsNow(), roomsRead: hub.st.loaded, roomsFail: hub.st.err, opsGoing: opShare.list(), beingViewed: beingViewed.value })
 }
 let activityPrev = new Map()
 export const activityTick = ref(0)
