@@ -846,7 +846,7 @@ async fn 登入失效_每小時試送_又失效就繼續留著_好了就依原�
     assert_eq!(auth_notices_to(&h, "W", "W-政策"), 1, "不重複通知");
     assert!(crate::login_watch::worker_errors_since(TQ as i64) >= 2, "worker 回報的登入失效記了兩筆，間隔 5 分鐘");
     // 之後每小時試送一次；這次成功（worker 回報 SENT）＝登入好了：依原收到順序重送其餘，照 one_per_turn 一封一封來
-    let probe2 = probe + 1000 + HOUR; // 第一次試送失敗後改成每小時
+    let probe2 = probe + 1000 + HOUR;
     h.core.tick(probe2).await;
     assert_eq!(h.said().len(), 3);
     worker_ok(&mut h.core, &uid(1), probe2 + 1000).await;
