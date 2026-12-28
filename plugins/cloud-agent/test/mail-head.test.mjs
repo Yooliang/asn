@@ -25,7 +25,7 @@ test('信件開頭：寄件人名字含特殊字元時先清理再印', async ()
 })
 
 test('信件開頭：看不見的字拿掉，組合表情留著，太長的截到 80 字', async () => {
-  const family = '👩‍💻'
+  const family = '👩‍💻🏴\u{e0067}\u{e0062}\u{e0065}\u{e006e}\u{e0067}\u{e007f}'
   assert.ok((await show({ from_agent: `小\u00ad明\u061c\u2060${family}\u{e0041}` })).includes(`來源=w9/小明${family} >>>`))
   const long = '😀'.repeat(81)
   assert.ok((await show({ from_agent: long })).includes(`來源=w9/${'😀'.repeat(80)} >>>`))
@@ -70,7 +70,8 @@ test('回信：照抄信件開頭的來源，寄給原本的名字；沒帶來�
     await send(shown, '--reply-to', ID)
     await send('w9/小華', '--reply-to', ID)
     await send(shown)
-    assert.deepEqual(got.map(b => b.to_agent), [from_agent, '小華', '小明＝二號 ＜甲＞'])
+    await send('w8/小明＝二號 ＜甲＞', '--reply-to', ID)
+    assert.deepEqual(got.map(b => b.to_agent), [from_agent, '小華', '小明＝二號 ＜甲＞', '小明＝二號 ＜甲＞'])
   })
 })
 
@@ -83,12 +84,12 @@ test('回信：原本的名字帶換行時，寄給印出來的那個名字', as
 })
 
 test('poll.py 印出的寄件人名字先清理，收件匣存原本的', async () => {
-  const from_agent = ' 小明\t二號\u{e0041}\n'
+  const flag = '🏴\u{e0067}\u{e0062}\u{e0065}\u{e006e}\u{e0067}\u{e007f}', from_agent = ` 小明\t二號${flag}\u{e0041}\n`
   await backend({ inbox: { messages: [{ id: ID, trust: 'member', from_node: 'w\u20289', from_agent, body: '內文' }] } }, async (d, env) => {
     const poll = await runPython([path.join(d, 'poll.py')], env)
     assert.equal(poll.status, 0, poll.stdout + poll.stderr)
     const mail = JSON.parse(poll.stdout.trim().split('\n').at(-1)).new[0]
-    assert.deepEqual([mail.id, mail.from_node, mail.from_agent], [ID, 'w 9', '小明 二號'])
+    assert.deepEqual([mail.id, mail.from_node, mail.from_agent], [ID, 'w 9', `小明 二號${flag}`])
     assert.equal(JSON.parse(fs.readFileSync(path.join(d, 'inbox.jsonl'), 'utf8')).from_agent, from_agent)
   })
 })

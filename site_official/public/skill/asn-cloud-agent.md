@@ -784,7 +784,7 @@ export const recordOf = m => ({
 })
 
 export const headText = v => [...String(v ?? '')
-  .replace(/[\u00ad\u061c\u180e\u200b\u200e\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff\ufff9-\ufffb\u{e0000}-\u{e007f}]/gu, '')
+  .replace(/(\u{1f3f4}[\u{e0020}-\u{e007e}]{1,6}\u{e007f})|[\u00ad\u061c\u180e\u200b\u200e\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff\ufff9-\ufffb\u{e0000}-\u{e007f}]/gu, (_, flag) => flag ?? '')
   .replace(/[\x00-\x1f\x7f-\x9f\u2028\u2029]/g, ' ')
   .replace(/</g, '＜').replace(/>/g, '＞').replace(/=/g, '＝')
   .replace(/\s+/g, ' ').trim()].slice(0, 80).join('')
@@ -2657,13 +2657,13 @@ def roster():
     return api("roster", "POST", {"agents": [agent], "platform": "linux"})
 
 
-HIDDEN_IN_NAMES = re.compile("[\u00ad\u061c\u180e\u200b\u200e\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff\ufff9-\ufffb\U000e0000-\U000e007f]")
+HIDDEN_IN_NAMES = re.compile("(\U0001f3f4[\U000e0020-\U000e007e]{1,6}\U000e007f)|[\u00ad\u061c\u180e\u200b\u200e\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff\ufff9-\ufffb\U000e0000-\U000e007f]")
 
 
 def name_text(value):
     if not isinstance(value, str):
         return None
-    shown = re.sub(r"[\x00-\x1f\x7f-\x9f\u2028\u2029]", " ", HIDDEN_IN_NAMES.sub("", value))
+    shown = re.sub(r"[\x00-\x1f\x7f-\x9f\u2028\u2029]", " ", HIDDEN_IN_NAMES.sub(lambda m: m[1] or "", value))
     return " ".join(shown.split())[:200]
 
 

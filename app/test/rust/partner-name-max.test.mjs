@@ -34,7 +34,7 @@ const SPOTS = {
   [`${RS}/launch/claude_screen/held.rs`]: [/const HELD_SENDER_MAX/],
   [`${RS}/bridge/engines/acp_config.rs`]: [/s\.chars\(\)\.count\(\) <=/, /name 只能是字母、數字、中文、連字號/],
   [`${RS}/bridge/engines/pi.rs`]: [/t\.trim\(\)\.chars\(\)\.take\(/],
-  [`${RS}/bridge/mail.rs`]: [/head_name\(v\)\.chars\(\)\.take\(/],
+  [`${RS}/bridge/mail.rs`]: [/split_whitespace\(\)\.collect::<Vec<_>>\(\)\.join\(" "\)\.chars\(\)\.take\(/],
   [`${RS}/bridge/rooms.rs`]: [/join\("_"\)\.chars\(\)\.take\(/],
   [`${RS}/relay/builders.rs`]: [/\.contains\(&n\) && s\.chars\(\)\.enumerate/, /^(?:pub\(super\) )?const LAUNCH_NAME_HINT/],
   [`${RS}/bridge/partner_ops.rs`]: [/^const NEW_NAME_HINT/, /clean\((?:&self\.new_name|&op\.name|&job\.window|new|&t\.name), [^)]*\)/g],

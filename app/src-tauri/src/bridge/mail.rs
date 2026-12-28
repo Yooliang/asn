@@ -122,11 +122,7 @@ pub fn clean_label(v: &str) -> String {
 }
 
 pub fn head_name(v: &str) -> String {
-    let t: String = v
-        .chars()
-        .map(|c| if c.is_control() || c == '\u{2028}' || c == '\u{2029}' { ' ' } else { c })
-        .filter(|c| !crate::names::head_drops(*c))
-        .collect();
+    let t: String = crate::names::drop_hidden(v).chars().map(|c| if c.is_control() || c == '\u{2028}' || c == '\u{2029}' { ' ' } else { c }).collect();
     t.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
@@ -506,6 +502,8 @@ mod tests {
         assert_eq!(head_name(&long), long);
         assert_eq!(head_name("【乙】[甲]=\u{AD}\u{2060}\u{E0041}👩\u{200D}💻"), "【乙】[甲]=👩\u{200D}💻");
         assert_eq!(clean_label("【乙】 [甲]"), "乙 甲");
+        let flag = "🏴\u{E0067}\u{E0062}\u{E0065}\u{E006E}\u{E0067}\u{E007F}";
+        assert_eq!(head_name(&format!("{flag}甲\u{E0067}\u{E007F}")), format!("{flag}甲"));
         assert_eq!(clean_label(&long).chars().count(), crate::names::PARTNER_NAME_MAX);
     }
 

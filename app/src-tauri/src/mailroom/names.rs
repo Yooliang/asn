@@ -15,8 +15,12 @@ macro_rules! partner_name_max {
 pub(crate) use partner_name_max;
 pub const PARTNER_NAME_MAX: usize = partner_name_max!();
 
-pub fn head_drops(c: char) -> bool {
-    !"「」『』[]【】".contains(c) && label_drops(c) || matches!(c, '\u{AD}' | '\u{180E}' | '\u{FFF9}'..='\u{FFFB}' | '\u{E0000}'..='\u{E007F}')
+pub fn drop_hidden(raw: &str) -> String {
+    static HIDDEN: std::sync::OnceLock<regex::Regex> = std::sync::OnceLock::new();
+    let re = HIDDEN.get_or_init(|| {
+        regex::Regex::new(r"(\x{1F3F4}[\x{E0020}-\x{E007E}]{1,6}\x{E007F})|[\x{AD}\x{61C}\x{180E}\x{200B}\x{200E}\x{200F}\x{202A}-\x{202E}\x{2060}-\x{2064}\x{2066}-\x{2069}\x{FEFF}\x{FFF9}-\x{FFFB}\x{E0000}-\x{E007F}]").expect("固定的正規式")
+    });
+    re.replace_all(raw, "$1").into_owned()
 }
 
 pub fn label_drops(c: char) -> bool {
