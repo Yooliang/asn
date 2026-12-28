@@ -8,6 +8,7 @@ import { createWebHost } from '../../ui/lib/web/web-host.mjs'
 import { setHost } from '../../ui/lib/core/host.mjs'
 import { PHONE_ACCOUNT_CMDS, invoke, makeAccountsApi, mobileAccountApi } from '../../ui/lib/core/tauri.mjs'
 import { capsWeb } from '../../ui/shells/caps-web.mjs'
+import { DEFAULT_IMPLS, transportsFor } from '../../ui/shells/transports.mjs'
 import { createAccountsUi } from '../../ui/lib/account/claude-accounts.mjs'
 import { acctRowRun } from '../../ui/lib/mobile/mobile-acct.mjs'
 import { acctErrorText } from '../../ui/lib/account/acct-error.mjs'
@@ -107,6 +108,10 @@ test('#6864 整個帳號的總清單網頁仍不能讀：不打後台，帳號�
 
 test('#6864 清單頁在網頁上跟手機一樣用手機那張帳號指令表與可取消的切換', () => {
   const src = read('../../ui/pages/list/use-devices-voice.mjs')
-  assert.ok(src.includes('remoteRun: isPhone || isWeb ? acctRowRun(mobileAccountApi) : null,'))
-  assert.ok(src.includes("...(isPhone || isWeb ? { api: makeAccountsApi(invoke, PHONE_ACCOUNT_CMDS), switchVendors: ['claude'] } : {}),"))
+  assert.ok(src.includes('api: accountsApi,'))
+  assert.ok(src.includes('remoteRun: accountPhoneApi?.run ?? null,'))
+  assert.ok(src.includes('switchVendors: accountPhoneApi?.switchVendors() ?? null,'))
+  const web = transportsFor(capsWeb)
+  assert.equal(web.accountPhone, DEFAULT_IMPLS.phone.accountPhone)
+  for (const name of ['remoteList', 'remoteAsk', 'remoteRequest', 'remoteStatus']) assert.equal(web.accounts[name], DEFAULT_IMPLS.phone.accounts[name], name)
 })
