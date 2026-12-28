@@ -142,6 +142,7 @@ export const ITEM_NEEDS = build(
   group([], 'file.local.asnBrowserCredential'),
   group([], 'file.local.asnLinkCursor'),
   group([], 'file.local.asnResumeCursor'),
+  group([], 'file.local.asnOpsGoing'),
   group([], 'file.onboard.done'),
   group([], 'file.settings.old_names', 'file.settings.default_title', 'file.settings.link_enabled', 'file.settings.link_uplink', 'file.settings.link_slow_poll'),
   group(['quotaReader'], 'file.quota-readers.grok_usage', 'file.quota-readers.agy_usage', 'file.quota-readers.extra_claude_usage'),

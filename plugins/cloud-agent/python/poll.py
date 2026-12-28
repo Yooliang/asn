@@ -31,7 +31,7 @@ ENGINE = os.environ.get("ASN_CLOUD_ENGINE") or os.environ.get("ASN_CLOUD_VENDOR"
 MODEL = os.environ.get("ASN_CLOUD_MODEL") or ""
 DETAIL = os.environ.get("ASN_CLOUD_DETAIL") or ""
 NODE = os.environ.get("ASN_RELAY_ID") or ""
-ASN_VERSION = "0.4.22"
+ASN_VERSION = "0.4.23"
 LEGACY_RELAY_HOST = "etccgmkrosbzpltudlgt.supabase.co"
 LEGACY_RELAY_URL = f"https://{LEGACY_RELAY_HOST}/functions/v1/relay"
 NEW_RELAY_URL = "https://relay.myasn.app"
@@ -114,15 +114,22 @@ def write_json(path, value):
     ensure_home()
     tmp = f"{path}.{os.getpid()}.tmp"
     fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, "w", encoding="utf-8") as f:
-        if hasattr(os, "fchmod"):
-            try:
-                os.fchmod(f.fileno(), 0o600)
-            except OSError:
-                pass
-        json.dump(value, f, ensure_ascii=False)
-        f.flush()
-        os.fsync(f.fileno())
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            if hasattr(os, "fchmod"):
+                try:
+                    os.fchmod(f.fileno(), 0o600)
+                except OSError:
+                    pass
+            json.dump(value, f, ensure_ascii=False)
+            f.flush()
+            os.fsync(f.fileno())
+    except OSError:
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
+        raise
     os.replace(tmp, path)
 
 
@@ -135,15 +142,20 @@ def append_durable(path, record):
                 os.fchmod(fd, 0o600)
             except OSError:
                 pass
+        size = os.fstat(fd).st_size
         prefix = ""
-        if os.fstat(fd).st_size > 0:
+        if size > 0:
             os.lseek(fd, -1, os.SEEK_END)
             if os.read(fd, 1) != b"\n":
                 prefix = "\n"
         data = memoryview((prefix + json.dumps(record, ensure_ascii=False) + "\n").encode())
-        while data:
-            data = data[os.write(fd, data):]
-        os.fsync(fd)
+        try:
+            while data:
+                data = data[os.write(fd, data):]
+            os.fsync(fd)
+        except OSError:
+            os.ftruncate(fd, size)
+            raise
     finally:
         os.close(fd)
 
@@ -232,6 +244,20 @@ def roster():
     if detail:
         agent["detail"] = detail[:80]
     return api("roster", "POST", {"agents": [agent], "platform": "linux"})
+
+
+HIDDEN_IN_NAMES = re.compile("(\U0001f3f4[\U000e0020-\U000e007e]{1,6}\U000e007f)|[\u00ad\u061c\u180e\u200b\u200e\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff\ufff9-\ufffb\U000e0000-\U000e007f]")
+
+
+def name_text(value):
+    if not isinstance(value, str):
+        return None
+    shown = re.sub(r"[\x00-\x1f\x7f-\x9f\u2028\u2029]", " ", HIDDEN_IN_NAMES.sub(lambda m: m[1] or "", value))
+    return " ".join(shown.split())[:200]
+
+
+def clean_names(mail):
+    return {k: name_text(v) if k in ("from_node", "from_agent") else v for k, v in mail.items()}
 
 
 def pull_mail(seen, new):
@@ -366,12 +392,16 @@ def poll():
         registered = register_partner()
         roster()
         asn_presence(who.get("latest_version"))
-        seen, new = seen_ids(), []
-        status, error = pull_mail(seen, new)
-        if status == 200:
-            pull_rooms(seen, new)
+        new = []
+        try:
+            seen = seen_ids()
+            status, error = pull_mail(seen, new)
+            if status == 200:
+                pull_rooms(seen, new)
+        except OSError as e:
+            status, error = 0, f"inbox write failed: {e.strerror or type(e).__name__}"
         print(json.dumps({"status": status, **({"error": error} if error else {}), "registered": registered, "new_count": len(new),
-                          "new": [{k: m.get(k) for k in ("id", "trust", "from_node", "from_agent", "expects_reply")} for m in new]},
+                          "new": [clean_names({k: m.get(k) for k in ("id", "trust", "from_node", "from_agent", "expects_reply")}) for m in new]},
                          ensure_ascii=False))
         return 0 if status == 200 else 4
     finally:

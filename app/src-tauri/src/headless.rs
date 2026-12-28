@@ -50,11 +50,11 @@ const USAGE: &str = "用法：asn-bridge run [--engine-only | --inbox | --respon
                  （視窗名取 ASN_INBOX_NAME，預設節點代號；也可設環境變數 ASN_RESPOND=1；與 --inbox、--engine-only 互斥）\n\
   remote         遠端管理開關（這台沒有設定頁，用它看現在的值）：\n\
 \x20\x20\x20\x20remote status         列出遠端管理、手機可看、選項框傳到手機三項現在是開還是關、怎麼改，這台的設備金鑰是否已登記為你本人，以及這台已配對的手機\n\
-\x20\x20\x20\x20remote on|off         遠端管理改成全帳號，這台不能單獨改（請到電腦版 ASN 的「設定 → 安全性」改）\n\
+\x20\x20\x20\x20remote on|off         遠端管理改成全帳號，這台不能單獨改（請到手機或電腦版 ASN 的「設定 → 安全性」改）\n\
 \x20\x20\x20\x20remote mobile on|off  手機可看改成全帳號，同上\n\
 \x20\x20\x20\x20remote perm on|off    選項框傳到手機改成全帳號，同上\n\
 \x20\x20\x20\x20remote pair           印出配對碼，讓手機第一次授權這台（已登記為本人時不用核對指紋；還沒登記時會印指紋請核對。請在 SSH 或本機終端執行，不要在夥伴視窗裡執行）\n\
-\x20\x20\x20\x20remote bind           把這台的設備金鑰登記為你本人的設備：印出要打開的網頁與一組 8 碼短碼，請在已登入的 ASN 輸入核准，核准後你的電腦和手機連這台不用再核對指紋（請在 SSH 或本機終端執行，不要在夥伴視窗裡執行）\n\
+\x20\x20\x20\x20remote bind           把這台的設備金鑰登記為你本人的設備：印出一組 8 碼短碼，請在已登入 ASN 的手機或電腦輸入核准，核准後你的電腦和手機連這台不用再核對指紋（請在 SSH 或本機終端執行，不要在夥伴視窗裡執行）\n\
 \x20\x20\x20\x20remote fingerprint    只印這台的指紋（唯讀）\n\
 \x20\x20\x20\x20remote forget-phone <手機>  忘記一支已配對的手機（設備名或節點代號，remote status 列得出來；或指紋前 4 碼以上，已登記為本人的手機 status 不印指紋），它之後要授權這台得重新配對\n\
   selfcheck      檢查這個執行檔在這台讀得到節點設定（更新換檔前試跑用）\n\
@@ -218,10 +218,10 @@ fn prepare_work_dir(home: &crate::home::HomeInfo, node: &str, work_dir: &std::pa
 fn login_hint(dir: &std::path::Path, id: &str) -> String {
     let work_dir = crate::identity::work_dir(dir, id);
     if crate::settings::account_security::known(&work_dir) != crate::settings::account_security::Known::Read {
-        return "還沒從帳號讀到遠端管理的設定，橋跑起來連上後台就照帳號的值；要改請到電腦版 ASN 的「設定 → 安全性」".into();
+        return "還沒從帳號讀到遠端管理的設定，橋跑起來連上後台就照帳號的值；要改請到手機或電腦版 ASN 的「設定 → 安全性」".into();
     }
     if crate::bridge::remote_management_on(&work_dir) {
-        return "遠端管理已開啟（全帳號）；要關閉請到電腦版 ASN 的「設定 → 安全性」改".into();
+        return "遠端管理已開啟（全帳號）；要關閉請到手機或電腦版 ASN 的「設定 → 安全性」改".into();
     }
     concat!("要從手機或電腦遠端管理這台，請", headless_on_hint!(), "（全帳號）").into()
 }
