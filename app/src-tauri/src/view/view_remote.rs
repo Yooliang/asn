@@ -171,6 +171,16 @@ pub fn end_text(reason: &str) -> &'static str {
     }
 }
 
+pub const REMOTE_OFF: &str = "帳號設定關掉了「允許我的其他設備替你的電腦開新夥伴」，所以看不了別台的畫面，也不能遠端打字。要用請在電腦或手機的「設定 → 安全性」把它打開，再按一次「終端」";
+
+pub fn remote_off(data_dir: &std::path::Path) -> Option<&'static str> {
+    use crate::settings::account_security::{read, Known};
+    match read(data_dir) {
+        (a, Known::Read) if !a.remote_launch => Some(REMOTE_OFF),
+        _ => None,
+    }
+}
+
 pub fn start_error_text(err: &str, scope: view_handshake::Scope) -> &'static str {
     use view_handshake::Scope;
     let code = err.split_whitespace().last().unwrap_or("");
@@ -251,6 +261,21 @@ mod tests {
         assert_eq!(v.want("沒有"), Want::Ended);
         v.remove("s0");
         v.add("新").unwrap();
+    }
+
+    #[test]
+    fn 帳號關掉允許其他設備_看的這一台先擋下_講清楚是哪個開關() {
+        let d = tempfile::tempdir().unwrap();
+        assert_eq!(remote_off(d.path()), None, "還沒讀到帳號設定：照起始值，不擋");
+        crate::settings::account_security::put(d.path(), "remote_launch", false).unwrap();
+        let why = remote_off(d.path()).expect("帳號關掉了：不發起，免得那台不理、這邊等到到期");
+        assert!(why.contains("允許我的其他設備替你的電腦開新夥伴") && why.contains("設定 → 安全性"), "{why}");
+        crate::settings::account_security::put(d.path(), "remote_launch", true).unwrap();
+        assert_eq!(remote_off(d.path()), None);
+        let src = include_str!("../lib/view_poller.rs").replace("\r\n", "\n");
+        let start = src.split("pub(super) async fn term_view_remote_start(").nth(1).expect("有電腦版發起").split("\n}\n").next().unwrap();
+        let gate = start.find("view_remote::remote_off(").expect("電腦版發起前先看帳號的開關");
+        assert!(gate < start.find("view_d::begin(").unwrap(), "擋在打後台之前");
     }
 
     #[test]

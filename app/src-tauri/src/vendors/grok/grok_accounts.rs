@@ -179,8 +179,21 @@ pub fn auto_tick(home: &Path) -> Result<AutoOutcome, String> {
     auto_sync(home)
 }
 
-/// 背景工作：先等 first，之後每 every 同步一次；有動作就叫 on_event
-pub async fn auto_loop(first: std::time::Duration, every: std::time::Duration, on_event: impl Fn(&AutoOutcome) + Send + 'static) {
+pub const AUTO_FIRST: std::time::Duration = std::time::Duration::from_secs(20);
+
+pub fn auto_every() -> std::time::Duration {
+    std::time::Duration::from_millis(crate::env_ms("ASN_GROK_AUTO_MS", 60_000))
+}
+
+fn auto_line(out: &AutoOutcome) -> Option<String> {
+    match out {
+        AutoOutcome::Added(e) => Some(format!("已自動加入 Grok 帳號 {e}")),
+        AutoOutcome::Updated(e) => Some(format!("已更新 Grok 帳號 {e} 的登入資料")),
+        AutoOutcome::Nothing | AutoOutcome::External(_) => None,
+    }
+}
+
+pub async fn auto_loop(first: std::time::Duration, every: std::time::Duration, on_event: impl Fn(&AutoOutcome) + Send + 'static, on_line: impl Fn(String) + Send + 'static) {
     tokio::time::sleep(first).await;
     let mut steady = Steady::default();
     loop {
@@ -193,10 +206,8 @@ pub async fn auto_loop(first: std::time::Duration, every: std::time::Duration, o
         .await;
         if let Ok((out, st)) = r {
             steady = st;
-            match &out {
-                AutoOutcome::Added(e) => elog!("已自動加入 Grok 帳號 {e}"),
-                AutoOutcome::Updated(e) => elog!("已更新 Grok 帳號 {e} 的登入資料"),
-                AutoOutcome::Nothing | AutoOutcome::External(_) => {}
+            if let Some(line) = auto_line(&out) {
+                on_line(line);
             }
             if out != AutoOutcome::Nothing {
                 on_event(&out);

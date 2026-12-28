@@ -18,6 +18,7 @@ import { routeMail, stubFriend } from '../partner/routing.mjs'
 import { NOTICE_ID, isLegacyNoticeFriend, isMergedAway, isNoticeFriend, isNoticeKind, isSystemNotice, noticeFriend } from '../notice/notice.mjs'
 import { hasNudge, hueOf, initial, plain, stripNudge, stripReplyHead, unwrapShell } from '../chat/text.mjs'
 import { friendlySendError } from '../partner/display-only.mjs'
+import { createNoticeReads } from '../notice/notice-read.mjs'
 import { notify, messageText } from '../notice/notify.mjs'
 import { noticePeer } from '../notice/toast-notify.mjs'
 import { loginNotices } from '../notice/login-notices.mjs'
@@ -75,6 +76,7 @@ export class AsnCore {
   #historyFrom = new Map()
   #onVisible = null
   #counted = createCounted()
+  #noticeReads = createNoticeReads({ marks: () => this.readMarks, dirty: () => this.readDirty, queue: () => { this.#scheduleReadSync(); this.#scheduleSave() }, moved: () => { this.#scheduleSave(); this.emit('state') } })
   unsent = null
   constructor({ transport, store, selfNode, windowName, isChatVisible = async () => false, isChatWatched = isChatVisible, isActive = () => typeof document === 'undefined' || document.visibilityState !== 'hidden', now = () => Date.now(), log = () => {}, pollMs = 120_000, rosterMs = 60_000, localMs = 2_000, soonGapMs = 1_000, statusPollMs = STATUS_POLL_MS, aliases = [], removedNodes = () => [], backlogAfterMs = 0, stepMs = STEP_MS, hub = null, screen = null, network = null, listPace = null, saveLimit = { size: byteLength, max: SAVE_BUDGET } }) {
     const guarded = { ...transport }
@@ -255,10 +257,6 @@ export class AsnCore {
     if (fresh && !justPulled) this.refreshRosterSoon()
   }
 
-  // 寄件節點是不是同一個帳號的（只在信上沒有 from_owner 時用，也就是舊後台）：名單（後台只列同租戶的節點）有這個節點，或就是本機。
-  // 這條退路的前提是「租戶＝帳號」（目前每個租戶只有一個擁有者，2026-11-07 查證）。名單還沒載入＝不知道：
-  // 除了本機一律先當一般信（長出聯絡人列），名單載入後由 #mergeLegacyNotice 併進「通知」。
-  // #mergeLegacyNotice 處理的舊列沒有 from_owner（只有節點），所以仍然看名單
   #sameAccountNode(node) {
     if (!this.rosterLoaded && !this.nodeOrder.length) return node === this.selfNode
     return node === this.selfNode || this.nodeOrder.includes(node)
@@ -268,11 +266,8 @@ export class AsnCore {
     if (own) return own
     return deviceNameOf(m.from_node, { nodeNames: this.nodeNames, friends: [...this.friends.values()] }) || unnamedLabelOf(m.from_node, { friends: [...this.friends.values()] })
   }
-  // 舊版自動長出來的「○○收發室」「ASN 通知」聯絡人列併進固定的「通知」對話（#848）：
-  // 往來記錄依時間合併（有信件 id 的去重）、未讀相加；舊列不刪、本機的原始記錄也不動，只標 mergedInto 讓畫面不再列出。
-  // 已併過的（有 mergedInto）不會再併第二次；沒有舊列就不建立「通知」對話（從沒收過通知的帳號名單上不會多一列）
   #mergeLegacyNotice() {
-    const olds = [...this.friends.values()].filter(f => isLegacyNoticeFriend(f) && !isMergedAway(f) && this.#sameAccountNode(f.node))   // 別帳號節點的同名列不併，照一般聯絡人
+    const olds = [...this.friends.values()].filter(f => isLegacyNoticeFriend(f) && !isMergedAway(f) && this.#sameAccountNode(f.node))
     if (!olds.length) return
     let to = this.friends.get(NOTICE_ID)
     if (!to) { to = this.#decorate({ ...noticeFriend(), unread: 0, waiting: false, replyTo: null }); this.friends.set(NOTICE_ID, to) }
@@ -436,15 +431,18 @@ export class AsnCore {
     const rid = m.fanout_id ?? m.id
     const dup = lg.some(x => x.id === rid || x.id === m.id || x.rid === rid)
     if (shown && !nudge && !dup && m.unaddressed === true) notify('mail_unaddressed', { peer: plain(f.nick) }, this.#recordCtx(r.id, { t }))
+    let row = null
     if (shown && cmdChat) { if (!dup) notify('command_reply', { text }, this.#recordCtx(r.id, { rid, t })); f.lastAt = t }
-    else if (shown) { if (!dup) lg.push({ k: 'them', text, t, id: rid, ...(inNotice ? { dev: this.#deviceNameOf(m), ...(isNoticeKind(m.kind) ? { kind: m.kind.slice(0, 64) } : {}), ...(typeof m.from_node === 'string' && m.from_node ? { node: m.from_node.slice(0, 64) } : {}), ...(isPartnerId(m.about_partner_id) ? { about: m.about_partner_id } : {}) } : {}), ...(photos.length ? { photos } : {}) }); f.lastAt = Math.max(f.lastAt ?? 0, t); f.replyTo = m.id; if (f.localArchived) { f.localArchived = false; f.archived = false } }
+    else if (shown) { row = { k: 'them', text, t, id: rid, ...(inNotice ? { dev: this.#deviceNameOf(m), ...(isNoticeKind(m.kind) ? { kind: m.kind.slice(0, 64) } : {}), ...(typeof m.from_node === 'string' && m.from_node ? { node: m.from_node.slice(0, 64) } : {}), ...(isPartnerId(m.about_partner_id) ? { about: m.about_partner_id } : {}) } : {}), ...(photos.length ? { photos } : {}) }; if (!dup) lg.push(row); f.lastAt = Math.max(f.lastAt ?? 0, t); f.replyTo = m.id; if (f.localArchived) { f.localArchived = false; f.archived = false } }
     if (t < (this.#historyFrom.get(r.id) ?? -Infinity)) { f.historyTo = Math.min(t, f.historyTo ?? t); this.historyAt.delete(r.id) }
     if (m.reply_to) this.#markReplied(m.reply_to, typeof m.created_at === 'string' ? m.created_at : new Date(t).toISOString())
-    const ask = how => withTimeout(this[how](r.id), this.stepMs, how).catch(() => false)
+    const ask = how => withTimeout(this[how](r.id, m.kind), this.stepMs, how).catch(() => false)
     const visible = await ask('isChatWatched')
     const shake = nudge && (visible || await ask('isChatVisible'))
     f = this.friends.get(r.id) ?? f
-    const already = (this.readMarks[readKey(f) ?? ''] ?? 0) >= t
+    const inNotices = isNoticeFriend(f)
+    const already = inNotices ? this.#noticeReads.has(t) : (this.readMarks[readKey(f) ?? ''] ?? 0) >= t
+    if (inNotices && row && (visible || already)) row.seen = true
     if (nudge) {
       if (!dup) notify('nudge_in', { peer: plain(f.nick) }, this.#recordCtx(r.id, { nudge: true, rid, t }))
       if (!shown && !visible && !already && !counted) f.unread++
@@ -452,7 +450,7 @@ export class AsnCore {
     if (shown && !cmdChat && !visible && !already && !counted) f.unread++
     this.#counted.add(m.id)
     if (!cmdChat && (shown || nudge) && f.archived === true) this.refreshRosterSoon()
-    if (visible && (shown || nudge)) this.#advanceRead(r.id)
+    if (visible && (shown || nudge)) { if (inNotices) this.#noticeReads.note([t]); else this.#advanceRead(r.id) }
     this.#scheduleSave()
     this.emit('state')
     this.emit('log', r.id)
@@ -720,9 +718,9 @@ export class AsnCore {
     }
   }
 
-  // ---------- 讀取 ----------
-  markRead(id) {
+  markRead(id, shows) {
     const f = this.friends.get(id)
+    if (isNoticeFriend(f)) { this.#noticeReads.read(f, this.logOf(id), shows); return }
     if (f) this.#advanceRead(id)
     if (f && f.unread) { f.unread = 0; this.#scheduleSave(); this.emit('state') }
   }
@@ -741,7 +739,7 @@ export class AsnCore {
     if (this.readOff || this.readTimer || typeof this.transport.readSync !== 'function') return
     this.readTimer = setTimeout(() => { this.readTimer = null; void this.syncReads() }, READ_DEBOUNCE_MS)
   }
-  #readsDue() { return Object.keys(this.readDirty).length > 0 || [...this.friends.values()].some(f => f.unread > 0 && !f.archived && readKey(f)) }
+  #readsDue() { return Object.keys(this.readDirty).length > 0 || [...this.friends.values()].some(f => f.unread > 0 && !f.archived && (isNoticeFriend(f) || readKey(f))) }
   async syncReads(force = false) {
     if (this.readOff || this.readBusy || typeof this.transport.readSync !== 'function') return
     if (!force && this.readSynced && !this.#readsDue()) return
@@ -751,7 +749,9 @@ export class AsnCore {
       const r = await this.transport.readSync({ marks })
       for (const m of marks) if (this.readDirty[m.key] === m.at) delete this.readDirty[m.key]
       if (marks.length) this.#scheduleSave()
-      this.#applyRemoteMarks(cleanMarks(r?.marks))
+      const remote = cleanMarks(r?.marks)
+      this.#applyRemoteMarks(remote)
+      this.#noticeReads.resend(marks, remote)
       this.readSynced = true
       if (Object.keys(this.readDirty).length) this.#scheduleReadSync()
     } catch (e) {
@@ -765,6 +765,7 @@ export class AsnCore {
     for (const [k, v] of Object.entries(remote)) if (v > (this.readMarks[k] ?? 0)) this.readMarks[k] = v
     for (const f of this.friends.values()) {
       if (!f.unread) continue
+      if (isNoticeFriend(f)) { this.#noticeReads.settle(f, this.logOf(f.id)); continue }
       const key = readKey(f)
       const mark = key ? this.readMarks[key] : 0
       if (!mark) continue

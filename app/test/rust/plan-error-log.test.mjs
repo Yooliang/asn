@@ -1,5 +1,5 @@
 import { rustProd } from '../helpers/rust-source-scan.mjs'
-import { srcModule, srcProdModule } from '../helpers/rs-module.mjs'
+import { srcProdModule } from '../helpers/rs-module.mjs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -18,6 +18,5 @@ test('方案記錄只用既有分支結果，不新增讀取、不上報', () =>
   const s = srcProdModule('vendors/claude/claude_accounts.rs')
   assert.equal(s.split('read_to_string(cred_file)').length - 1, 1, 'info_of 內讀權杖檔仍只有一處')
   assert.ok(s.includes('#[serde(skip)]\n    pub plan_from'))
-  const lib = srcModule('lib.rs')
-  assert.ok(lib.includes('.observe(&cur.plan, cur.plan_from)'))
+  assert.ok(prod('accounts/acct_remote/machine.rs').includes('.observe(&cur.plan, cur.plan_from)'))
 })
