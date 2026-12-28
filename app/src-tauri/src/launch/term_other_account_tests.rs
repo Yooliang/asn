@@ -463,3 +463,23 @@ fn _8607_登入逾時和停在選單_兩版讀同一份監看結果() {
         assert!(src.contains("cfg(all(term_host, not(test)))") && !src.contains("feature = \"gui\""));
     }
 }
+
+#[test]
+fn _8607_同一輪監看_有人看畫面的那一版_沒對話的視窗過了前期就不讀_提示開著不問帳號設定() {
+    let _queue = queue_guard();
+    use crate::launch::auto_continue as auto;
+    let rig = permission_rig();
+    *rig.runner.inner.screen.borrow_mut() = SESSION_SCREEN.into();
+    let reads = || rig.runner.args().iter().filter(|a| a.iter().any(|x| x == "get-text")).count();
+    let quiet = |_: u64, _: &str| {};
+    for (unattended, later) in [(false, 0), (true, 1)] {
+        let mut watch = super::super::super::screen_loop::ScreenLoop::new(unattended, None, None);
+        let before = reads();
+        watch.tick(&rig.svc, 1_000_000, true, None, &quiet);
+        assert!(reads() > before, "剛開的都讀");
+        assert_eq!(auto::take_refresh(), unattended);
+        let first = reads();
+        watch.tick(&rig.svc, 1_000_000 + 60 * 60_000, true, None, &quiet);
+        assert_eq!(usize::from(reads() > first), later);
+    }
+}

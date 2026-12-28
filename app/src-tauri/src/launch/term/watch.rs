@@ -144,7 +144,6 @@ fn screen_note(_log_dir: &Path, _now: u64, line: &str) {
     super::headless::file_log(line);
 }
 
-/// 啟動時要不要在背景收空的終端服務（純函式）：認回時有當掉類的夥伴就不收（#2578 S0）
 pub(super) fn collect_at_start(background: bool, mux: bool, shot: bool, crashed: bool) -> bool {
     background && mux && !shot && !crashed
 }

@@ -6,7 +6,6 @@ use super::*;
 const RETRY_MS: u64 = 60_000;
 
 impl Core {
-    /// 讀畫面（背景工作）最新判成 login 的視窗名；沒有桌面或測試時為空
     fn login_windows() -> Vec<String> {
         #[cfg(all(term_host, not(test)))]
         {

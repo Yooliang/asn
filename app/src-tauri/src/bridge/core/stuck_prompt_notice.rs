@@ -14,7 +14,6 @@ pub(super) struct StuckItem {
 }
 
 impl Core {
-    /// 背景讀畫面排進佇列的卡住視窗；沒有桌面或測試時為空
     fn stuck_prompts() -> Vec<StuckPrompt> {
         #[cfg(all(term_host, not(test)))]
         {
