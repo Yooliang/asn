@@ -66,7 +66,7 @@ import {
 import {
   askQuiet, avatars, beingViewed, core, currentSession, dims, enterChatPane, friends, groupApi, hub, loadOlder, logs, mineViewApi, noticeD, openedRooms, pane, pendingRows, noticeView,
   pushLog, unsent, refreshRooms, roomBells, roomFriends, sess, sizes, sync, ui, win, narrowBack, narrowColumn, narrowFourth, narrowFourthSt, narrowSetSt, modeHere, narrowHangUpOnBack, narrowSheetNav, setChatBack,
-  heldForKey, readActive, readIfWatched, readNow, rosterShown
+  heldForKey, readActive, readIfWatched, readNow, remoteFlow, rosterShown
 } from './core-roster.mjs'
 import { afterSheetRecord } from '../../lib/mobile/sheet-back.mjs'
 import { createNarrowGoto } from '../../lib/roster/narrow-goto.mjs'
@@ -380,6 +380,8 @@ core.hub.on('asn:cmd', async c => {
   else if (c.op === 'mine-view') emit('asn:mine-view', { node: c.node, ok: await mineViewApi.available(c.node).catch(e => { console.info('[ASN] mine-view check failed', String(e?.message ?? e)); return null }) })
   else if (c.op === 'viewed-stop') { if (typeof c.id === 'string' && c.id) await stopBeingViewed(c.id) }
   else if (c.op === 'open-chat') { if (typeof c.id === 'string' && core.friends.has(c.id)) await openChat(c.id) }
+  else if (c.op === 'remote-update') { if (typeof c.node === 'string' && c.node) await remoteFlow.request(c.node) }
+  else if (c.op === 'remote-update-look') await remoteFlow.look()
   else if (c.op === 'older') { const r = await loadOlder(c.id, Number.isInteger(c.toSeq) ? { toSeq: c.toSeq } : c.trim === true ? { trim: true } : undefined); emit('asn:older', { id: c.id, toSeq: c.toSeq, ...r }) }
 })
 await core.hub.ready()

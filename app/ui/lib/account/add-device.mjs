@@ -2,6 +2,7 @@ import { RELAY_URL } from '../../vendor/relay-url.mjs'
 import { ADD_BUTTON_TEXT, ADD_KIND_TITLE } from './account-roster.mjs'
 import { copyText, readClipboard } from '../rooms/groups.mjs'
 import { authApi, linkApi } from '../core/tauri.mjs'
+import { latestCall } from '../core/latest-call.mjs'
 import { CLOUD_SKILL_URL, cleanName, cloudErrorText, DEFAULT_NAME, joined, KEY_ENV, rowsFromList } from './cloud-invite.mjs'
 import { CLAIM_TEXT, backKey, claimCodeOf, claimMismatch, cleanBind, cleanVendor, emptyBoxes, hasClaimCode, joinedElsewhere, putChars, sameAccount } from './cloud-claim.mjs'
 import { NEED_NAME_TEXT, STALE_CODE, UNKNOWN_KIND_TEXT, approveLabel, confirmLine, describeRequest, doneText, readPeekBody, replaceWarning } from './host-approve.mjs'
@@ -142,15 +143,24 @@ export function createAddDevice({ api, reactive = globalThis.Vue?.reactive ?? (o
     if (!await clearClipboard()) say(had ? ADD_TEXT.droppedSecret + ADD_TEXT.clipFail : ADD_TEXT.clipFail)
   }
 
-  async function load() {
-    try {
+  const loadFailed = e => { loadMsg = cloudErrorText(e); say(loadMsg, 'fail') }
+  const load = latestCall({
+    fetch: async () => {
       const st = await status()
-      s.signedIn = st?.signed_in === true
-      s.rows = s.signedIn && cloudAdd ? rowsFromList(await api.list(), now()) : []
+      const signedIn = st?.signed_in === true
+      try {
+        return { signedIn, list: signedIn && cloudAdd ? await api.list() : null }
+      } catch (error) { return { signedIn, error } }
+    },
+    apply: r => {
+      s.signedIn = r.signedIn
+      if (r.error !== undefined) return loadFailed(r.error)
+      s.rows = r.list ? rowsFromList(r.list, now()) : []
       if (loadMsg && s.listMsg === loadMsg) say('')
       loadMsg = ''
-    } catch (e) { loadMsg = cloudErrorText(e); say(loadMsg, 'fail') }
-  }
+    },
+    fail: loadFailed,
+  })
 
   async function rename(id, name) {
     const next = cleanName(name)
