@@ -68,6 +68,7 @@ export function createWebLink({
   const ring = news => { void emit(BELL_EVENT, news) }
   const take = news => { ring(news); if (news.rooms) kept?.advance(news.rooms) }
   const announce = news => { take(news); seat?.tell(news) }
+  const lentNews = news => (news.mail ? { ...news, mail: news.mail.map(m => ({ ...m, shared: true })) } : news)
   const closeLink = () => {
     pace.lost()
     const old = link
@@ -138,7 +139,7 @@ export function createWebLink({
       kept = createResumeStore({ node, storage, log })
       pace.joined()
       try {
-        seat = createTabSeat({ name: seatName(node), locks, makeChannel, onTaken: () => { pace.taken(); openLink() }, onLeft: closeLink, onNews: news => (news?.pace ? pace.hear(news.pace) : take(newsOf(news))), log })
+        seat = createTabSeat({ name: seatName(node), locks, makeChannel, onTaken: () => { pace.taken(); openLink() }, onLeft: closeLink, onNews: news => (news?.pace ? pace.hear(news.pace) : take(lentNews(newsOf(news)))), log })
         unwatch = screen.onVisibility(watch)
         seat.queue()
         watch()

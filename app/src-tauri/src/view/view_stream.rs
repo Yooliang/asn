@@ -261,6 +261,8 @@ fn pump(s: &Session, key: &SessionKey, port: &mut impl TPort) -> End {
             } else {
                 send_ok_at = now;
             }
+        } else {
+            send_ok_at = now;
         }
         port.sleep_ms(if s.scope == crate::view_handshake::Scope::Input { INPUT_FRAME_EVERY_MS } else { FRAME_EVERY_MS });
     }
@@ -454,6 +456,9 @@ impl<P: TPort> TPort for BellPort<P> {
 #[cfg(test)]
 mod tests;
 
+#[path = "view_stream/pause_tests.rs"]
+#[cfg(test)]
+mod pause_tests;
 #[path = "view_stream/dropped_tests.rs"]
 #[cfg(test)]
 mod dropped_tests;

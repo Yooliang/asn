@@ -177,6 +177,11 @@ impl Core {
         }
     }
 
+    #[cfg(test)]
+    pub(in crate::bridge) fn dup_waiting_count(&self) -> usize {
+        self.dup_held.len()
+    }
+
     async fn close_dup_cmd(&mut self, po: &Arc<PartnerOps>, m: &Mail, to: (&PartnerId, &[PartnerId]), args: &str) -> Option<String> {
         let target = self.shown_of(to.0);
         let target = target.as_str();
