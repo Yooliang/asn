@@ -49,11 +49,11 @@ test('Bash 守門：多行續行（Bash \\／PowerShell 反引號）的寄信指
   expect(guardBash('asn send --to PC1 \\\n  --no-reply --body hi')).toBeUndefined()
   expect(guardBash('asn send --to PC1 `\n  --reply --body hi')).toBeUndefined()
   expect(guardBash('asn send --to PC1 \\\r\n  --no-reply')).toBeUndefined()
-  // 續行後還是沒旗標，照擋；續行後的簽章參數也照擋
   expect(guardBash('asn send --to PC1 \\\n  --body hi')).toBe(need)
   expect(guardBash('asn send --to PC1 --no-reply \\\n  --as_person')).toContain('本人簽章')
-  // 真的換行（沒續行符）仍是兩條指令
   expect(guardBash('asn send --to PC1\n--no-reply')).toBe(need)
+  expect(guardBash('asn send --to PC1 \\\\\n  --no-reply')).toBe(need)
+  expect(guardBash('asn send --to PC1 ``\n  --no-reply')).toBe(need)
 })
 
 test('Bash 守門：本人簽章相關一律擋（即使有旗標）', () => {
