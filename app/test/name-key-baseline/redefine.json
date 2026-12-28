@@ -110,6 +110,7 @@
     {"file": "supabase/migrations/20261227100000_partner_status_nudge.sql", "fn": "public.asn_relay_touch_active", "count": 6, "reason": "重定義：寄信與群組發言成功時另記最後寄出時間（#8301）；簽名不變，認人寫法沿用前一版（20261028180000），併在原本那一句更新裡，處數不增加", "task": "E2"},
   { "file": "supabase/migrations/20261227480000_group_upgrade_by_partner.sql", "fn": "relay.group_build_upgrade", "count": 4, "reason": "重定義：找開頭紀錄改用夥伴代號（#7581），沒記到代號的舊信才照名字；p_src_agent 只剩換成代號與寫群組名兩種用途，處數比前一版（20261023170200）少", "task": "E2" },
   { "file": "supabase/migrations/20261227480000_group_upgrade_by_partner.sql", "fn": "public.asn_relay_group_invite_create", "count": 2, "reason": "重定義：邀請多記夥伴代號（#7581），名字進來就換成代號；處數比前一版（20261225090000）少", "task": "E2" },
-  { "file": "supabase/migrations/20261227490000_confirm_ask_owner.sql", "fn": "public.asn_relay_group_confirm_request", "count": 2, "reason": "重定義：要按同意的人從群組主持人換成提出請求的 AI 的主人、主人不在群組回 owner_not_member、小字改「主人」（#6853）；p_agent 與 room_caller_key 沿用前一版（20261102150000），簽名不變，處數不增加", "task": "E2" }
-  ]
+  { "file": "supabase/migrations/20261227490000_confirm_ask_owner.sql", "fn": "public.asn_relay_group_confirm_request", "count": 2, "reason": "重定義：要按同意的人從群組主持人換成提出請求的 AI 的主人、主人不在群組回 owner_not_member、小字改「主人」（#6853）；p_agent 與 room_caller_key 沿用前一版（20261102150000），簽名不變，處數不增加", "task": "E2" },
+  { "file": "supabase/migrations/20261228100000_confirm_summary_one_line.sql", "fn": "public.asn_relay_group_confirm_request", "count": 2, "reason": "重定義：摘要多擋斷行與控制字元，跟入口同一個範圍（#6951）；p_agent 與 room_caller_key 沿用前一版（20261227490000），簽名不變，處數不增加", "task": "E2" }
+]
 }
