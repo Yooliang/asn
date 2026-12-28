@@ -42,7 +42,7 @@ fn let_go(file: &File) {
 #[cfg(not(unix))]
 fn let_go(file: &File) {
     if let Err(e) = file.unlock() {
-        eprintln!("[ASN] file lock not released: {e}");
+        elog!("[ASN] file lock not released: {e}");
     }
 }
 
