@@ -39,10 +39,10 @@ import { CLOSED_REASONS } from '../../ui/lib/partner/partner-ops.mjs'
 import { REMOTE_NO_VIEW_NOTE } from '../../ui/lib/launch/open-wait.mjs'
 
 test('#4088 設定開關與引用它的提示講開新夥伴不講開新視窗', () => {
-  assert.ok(CHAT_NOTE_TEXT.fail_consent.includes('「允許我的其他設備替這台開新夥伴」'), CHAT_NOTE_TEXT.fail_consent)
-  assert.ok(CLOSED_REASONS.noConsent.includes('「允許我的其他設備替這台開新夥伴」'), CLOSED_REASONS.noConsent)
+  assert.ok(CHAT_NOTE_TEXT.fail_consent.includes('「允許我的其他設備替你的電腦開新夥伴」'), CHAT_NOTE_TEXT.fail_consent)
+  assert.ok(CLOSED_REASONS.noConsent.includes('「允許我的其他設備替你的電腦開新夥伴」'), CLOSED_REASONS.noConsent)
   assert.ok(!CHAT_NOTE_TEXT.fail_consent.includes('開新視窗') && !CLOSED_REASONS.noConsent.includes('開新視窗'))
-  assert.ok(REMOTE_NO_VIEW_NOTE.includes('勾「允許我的其他設備替這台開新夥伴」') && !REMOTE_NO_VIEW_NOTE.includes('開新視窗'), REMOTE_NO_VIEW_NOTE)
+  assert.ok(REMOTE_NO_VIEW_NOTE.includes('勾「允許我的其他設備替你的電腦開新夥伴」') && !REMOTE_NO_VIEW_NOTE.includes('開新視窗'), REMOTE_NO_VIEW_NOTE)
   assert.ok(CHAT_NOTE_TEXT.fail_unseen.includes('沒有開新夥伴') && !CHAT_NOTE_TEXT.fail_unseen.includes('開新視窗'), CHAT_NOTE_TEXT.fail_unseen)
 })
 
@@ -60,7 +60,7 @@ test('#4088 文件與示意稿裡的開關名講開新夥伴不講開新視窗',
   for (const doc of docs) {
     const text = readFileSync(new URL(`../../../${doc}`, import.meta.url), 'utf8')
     assert.ok(!text.includes('允許我的其他設備替這台開新視窗'), doc)
-    assert.ok(text.includes('允許我的其他設備替這台開新夥伴'), doc)
+    assert.ok(text.includes('允許我的其他設備替你的電腦開新夥伴'), doc)
   }
   const partnerOps = readFileSync(new URL('../../../app/src-tauri/src/bridge/partner_ops.rs', import.meta.url), 'utf8')
   assert.ok(!partnerOps.includes('允許遠端開視窗'))

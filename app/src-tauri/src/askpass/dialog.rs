@@ -20,9 +20,9 @@ pub struct DialogInfo {
     pub cwd: String,
     pub prompt: String,
     pub seconds_left: u64,
-    /// 遠端請求才有：請求設備名稱與公鑰指紋（本機小幫手為 null）
     pub origin: Option<String>,
     pub fingerprint: Option<String>,
+    pub again: bool,
 }
 
 struct Slot {
@@ -60,6 +60,7 @@ impl DialogState {
             seconds_left: s.deadline.saturating_duration_since(Instant::now()).as_secs(),
             origin: s.req.origin.clone(),
             fingerprint: s.req.fingerprint.clone(),
+            again: s.req.again,
         })
     }
 

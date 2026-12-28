@@ -187,7 +187,6 @@
     "app/ui/lib/account/claude-accounts.mjs": 2,
     "app/ui/lib/account/cloud-memory.mjs": 2,
     "app/ui/lib/account/relogin-bar.mjs": 2,
-    "app/ui/lib/account/relogin-drawer.mjs": 1,
     "app/ui/lib/call/call-poll.mjs": 2,
     "app/ui/lib/call/call-session.mjs": 4,
     "app/ui/lib/chat/chatpane/pane-talk.mjs": 1,

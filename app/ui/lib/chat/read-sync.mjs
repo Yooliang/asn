@@ -38,6 +38,23 @@ export function unreadAfter(log, mark) {
 
 export const savedUnread = f => (Number.isSafeInteger(f?.unread) && f.unread > 0 ? f.unread : 0)
 
+export const COUNTED_KEEP = 500
+export function createCounted() {
+  const ids = new Set()
+  const add = id => {
+    if (typeof id !== 'string' || !id || id.length > 64) return
+    ids.add(id)
+    if (ids.size > COUNTED_KEEP) ids.delete(ids.values().next().value)
+  }
+  return {
+    has: id => ids.has(id),
+    add,
+    drop: id => ids.delete(id),
+    restore: raw => { if (Array.isArray(raw)) raw.forEach(add) },
+    saved: () => (ids.size ? { counted: [...ids] } : {}),
+  }
+}
+
 export function cleanMarks(raw) {
   const out = {}
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out
