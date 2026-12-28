@@ -1,4 +1,4 @@
-use super::chat_note::{reason_code, send_chat_note, OP_FAILED};
+use super::chat_note::{queued_model_code, reason_code, send_note_or_plain, OP_FAILED};
 use super::engines::pi_control::{control_outcome, read_control_result, rename_outcome, spot, withdraw_request, Spot, NO_ANSWER};
 use super::*;
 use crate::key_tables::{RequestIdSet, RequestIdTable};
@@ -118,7 +118,11 @@ impl PartnerOps {
     fn pi_queue_verdict(&self, q: &mut Queued, now: u64) -> Option<OpResult> {
         let home = self.env.pi_home();
         if let Some(v) = read_control_result(&home, &q.sid, &q.request) {
-            let outcome = if Op::parse(&q.order).op == "rename" { rename_outcome(&v) } else { control_outcome(&v) };
+            let rename = Op::parse(&q.order).op == "rename";
+            let outcome = if rename { rename_outcome(&v) } else { control_outcome(&v) };
+            if outcome.is_err() && !rename {
+                q.tell = queued_model_code(&v).map(str::to_string);
+            }
             return Some(outcome.map_or_else(failed, |_| ok("排隊的已經做完", None)));
         }
         if let Some(why) = &q.withdrawn {
@@ -164,7 +168,7 @@ impl PartnerOps {
                 };
                 changed = true;
                 if r.status != "ok" {
-                    q.tell = Some(reason_code(&r.detail).unwrap_or(OP_FAILED).to_string());
+                    q.tell.get_or_insert_with(|| reason_code(&r.detail).unwrap_or(OP_FAILED).to_string());
                     q.tell_from = now;
                 }
                 over.push((Op::parse(&q.order), r));
@@ -196,12 +200,16 @@ impl PartnerOps {
         for q in due {
             let code = q.tell.as_deref().unwrap_or(OP_FAILED);
             if !self.watch().told.contains(&q.request) {
-                if let Err(why) = send_chat_note(&self.relay, &Op::parse(&q.order).partner_id, code).await {
-                    let give_up = now.saturating_sub(q.tell_from) >= TELL_FOR_MS;
-                    self.log.line(&format!("pi queue {} chat-note {code}: {why}{}", q.request, if give_up { " (gave up)" } else { " (will retry)" }));
-                    if !give_up {
-                        self.watch().again_at = self.env.mono_ms() + TELL_AGAIN_MS;
-                        return;
+                match send_note_or_plain(&self.relay, &Op::parse(&q.order).partner_id, code).await {
+                    Ok(sent) if sent != code => self.log.line(&format!("pi queue {} chat-note {code} refused by backend, sent {sent}", q.request)),
+                    Ok(_) => {}
+                    Err(why) => {
+                        let give_up = now.saturating_sub(q.tell_from) >= TELL_FOR_MS;
+                        self.log.line(&format!("pi queue {} chat-note {code}: {why}{}", q.request, if give_up { " (gave up)" } else { " (will retry)" }));
+                        if !give_up {
+                            self.watch().again_at = self.env.mono_ms() + TELL_AGAIN_MS;
+                            return;
+                        }
                     }
                 }
                 self.watch().told.insert(q.request.clone());

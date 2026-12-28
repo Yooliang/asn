@@ -74,7 +74,7 @@ async fn _8673_排隊後沒換成_告訴本人一次_原因寫進紀錄() {
     let id = q.queue("model", json!({ "model": "anthropic[nope]" }));
     assert!(q.tick().await.is_empty(), "還在忙，不說話");
     q.answer(&id, json!({ "ok": false, "error": "no_api_key" }));
-    assert_eq!(q.tick().await, ["op_failed"]);
+    assert_eq!(q.tick().await, ["fail_model_no_key"]);
     assert!(q.r.log.has("沒有設定金鑰"));
     assert_eq!(q.tick().await.len(), 1, "只說一次");
     assert_eq!(q.left(), "[]");
@@ -205,7 +205,7 @@ async fn _8673_又排了一次_前一次收回_只對最後那次下結論() {
     assert!(q.tick().await.is_empty(), "被取代的不說");
     q.answer(&named, json!({ "ok": true, "name": "小丁" }));
     q.answer(&b, json!({ "ok": false, "error": "not_found" }));
-    assert_eq!(q.tick().await, ["op_failed"]);
+    assert_eq!(q.tick().await, ["fail_model_not_found"]);
 
     let q = Q::new();
     let a = q.queue("model", json!({ "model": "a" }));
@@ -257,4 +257,67 @@ async fn _8673_記不下來的_不說之後會通知() {
     std::fs::create_dir(q.r.tmp.path().join(QUEUE_FILE)).unwrap();
     let res = q.run("model", json!({ "model": "m" }));
     assert_eq!(res.result.unwrap()["tells_failure"], json!(false));
+}
+
+const REASONS: [(&str, &str); 3] = [("not_found", "fail_model_not_found"), ("no_api_key", "fail_model_no_key"), ("ambiguous", "fail_model_ambiguous")];
+
+#[tokio::test]
+async fn _8686_排隊後沒換成_三種原因各寫各的_別的照舊只說沒成功() {
+    let golden: Value = serde_json::from_str(include_str!("../../../../../test/golden/op-note-3163.json")).unwrap();
+    let listed: Vec<(&str, &str)> = golden["queued"].as_array().unwrap().iter().map(|c| (c["error"].as_str().unwrap(), c["code"].as_str().unwrap())).collect();
+    assert_eq!(listed, REASONS, "和畫面、後台同一份清單");
+    for (error, code) in REASONS.into_iter().chain([("failed", "op_failed")]) {
+        let q = Q::new();
+        let id = q.queue("model", json!({ "model": "m" }));
+        q.answer(&id, json!({ "ok": false, "error": error, "providers": ["a", "b"] }));
+        assert_eq!(q.tick().await, [code], "{error}");
+        assert_eq!(q.tick().await.len(), 1, "只說一次");
+    }
+    let q = Q::new();
+    let id = q.queue("rename", json!({ "new_name": "小丁" }));
+    q.answer(&id, json!({ "ok": false, "error": "not_found" }));
+    assert_eq!(q.tick().await, ["op_failed"], "改名不會說找不到模型");
+}
+
+#[tokio::test]
+async fn _8686_舊後台不收新代號_當場改寫沒成功_只寫一次() {
+    for (error, code) in REASONS {
+        let q = Q::new();
+        q.st.lock().unwrap().refused_codes = vec![code];
+        let id = q.queue("model", json!({ "model": "m" }));
+        q.answer(&id, json!({ "ok": false, "error": error }));
+        assert_eq!(q.tick().await, ["op_failed"], "{error}");
+        q.later(TELL_AGAIN_MS);
+        assert_eq!(q.tick().await.len(), 1);
+        assert_eq!((q.st.lock().unwrap().refused, q.left().as_str()), (1, "[]"));
+    }
+}
+
+#[tokio::test]
+async fn _8686_不是後台不認得的_不改寫_晚點用原本的原因再寄() {
+    let q = Q::new();
+    q.st.lock().unwrap().refused_codes = vec!["fail_model_not_found"];
+    q.st.lock().unwrap().refuse_with = 500;
+    let id = q.queue("model", json!({ "model": "m" }));
+    q.answer(&id, json!({ "ok": false, "error": "not_found" }));
+    assert!(q.tick().await.is_empty(), "後台一時出錯，不要把原因丟掉");
+    q.st.lock().unwrap().refused_codes.clear();
+    q.later(TELL_AGAIN_MS);
+    assert_eq!(q.tick().await, ["fail_model_not_found"]);
+}
+
+#[tokio::test]
+async fn _8686_兩種都不收_不連打_一小時後放棄() {
+    for (error, tries) in [("not_found", 2), ("failed", 1)] {
+        let q = Q::new();
+        q.st.lock().unwrap().refused_codes = vec!["fail_model_not_found", "op_failed"];
+        let id = q.queue("model", json!({ "model": "m" }));
+        q.answer(&id, json!({ "ok": false, "error": error }));
+        q.tick().await;
+        q.tick().await;
+        assert_eq!(q.st.lock().unwrap().refused, tries, "一分鐘內只試一輪：{error}");
+        q.later(TELL_AGAIN_MS);
+        assert!(q.tick_at(NOW + TELL_FOR_MS).await.is_empty());
+        assert_eq!(q.left(), "[]");
+    }
 }
