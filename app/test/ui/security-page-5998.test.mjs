@@ -60,7 +60,6 @@ test('#5998 設定有「安全性」一類，電腦、手機、網頁都有；�
   assert.equal(securityAside([]), '')
   assert.equal(catSummary(SECURITY_KEY), SECURITY_TEXT.summary)
   assert.equal(catSummary(SECURITY_KEY, {}, { mobile: true }), SECURITY_TEXT.summary)
-  // #8550 全帳號項目的標題與說明不寫「這台」，跟「全帳號」標籤與手機說法（替你的電腦）一致；本機項目照舊
   for (const k of ['summary', 'remoteLaunchNote', 'mobileView', 'remoteControlNote', 'permPhoneNote', 'allowSwitch', 'allowSwitchNote', 'photoLocation', 'photoLocationNote']) assert.ok(!SECURITY_TEXT[k].includes('這台'), `#8550 ${k} 是全帳號項目，不該寫這台：${SECURITY_TEXT[k]}`)
   assert.equal(SECURITY_TEXT.allowSwitch, SECURITY_TEXT.allowSwitchPhone, '#8550 電腦與手機切換帳號說法一致')
   assert.ok(SECURITY_TEXT.loginHead.includes('這台') && SECURITY_TEXT.noPhones.includes('這台'), '#8550 本機項目照舊寫這台')

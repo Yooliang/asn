@@ -11,7 +11,9 @@ import { srcModule } from '../helpers/rs-module.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const UI = path.join(here, '../../ui')
-const OLD_CONSENT = '到那台的 設定 → 視窗與系統匣，勾「允許我的其他設備替你的電腦開新夥伴」'
+const OLD_CONSENT = '到那台的 設定 → 視窗與系統匣，勾「允許我的其他設備替這台開新夥伴」'
+const OLD_CONSENT_SECURITY = '到那台的 設定 → 安全性，勾「允許我的其他設備替這台開新夥伴」'
+const OLD_HEADLESS = '到電腦版 ASN 的「設定 → 安全性」打開「允許我的其他設備替這台開新夥伴」'
 const OLD_CWD = '到那台的 設定 → 啟動設定，在「可以開新夥伴的資料夾」加上資料夾'
 const OLD_TAKEOVER = '工作資料夾（/home/u/工作）不在這台電腦允許的清單內，原本的視窗沒有關閉。請到這台的 設定 → 啟動設定，在「可以開新夥伴的資料夾」加上它，再按一次接手'
 
@@ -24,10 +26,16 @@ test('#6018 新句子：開新夥伴被擋、看不到畫面的說明都指向�
 
 test('#6018 舊版電腦送來的舊句子：照樣顯示成新頁名與原本的短句', () => {
   assert.equal(closedWhy({ launch_closed_reason: OLD_CONSENT }), CLOSED_REASONS.noConsent)
+  assert.equal(closedWhy({ launch_closed_reason: OLD_CONSENT_SECURITY }), CLOSED_REASONS.noConsent)
+  assert.equal(closedWhy({ launch_closed_reason: OLD_HEADLESS }), CLOSED_REASONS.headlessNoConsent)
   assert.equal(closedWhy({ launch_closed_reason: OLD_CWD }), CLOSED_REASONS.noCwd)
   assert.equal(briefWhy(OLD_CONSENT), '那台沒勾開新夥伴的允許')
+  assert.equal(briefWhy(OLD_CONSENT_SECURITY), '那台沒勾開新夥伴的允許')
+  assert.equal(briefWhy(OLD_HEADLESS), '那台沒開遠端管理')
   assert.equal(briefWhy(OLD_CWD), '那台白名單是空的')
   assert.equal(closedReasonOf({ launch_closed_reason: OLD_CONSENT }, 'x'), closedByDevice(CLOSED_REASONS.noConsent))
+  assert.equal(closedReasonOf({ launch_closed_reason: OLD_CONSENT_SECURITY }, 'x'), closedByDevice(CLOSED_REASONS.noConsent))
+  assert.equal(closedReasonOf({ launch_closed_reason: OLD_HEADLESS }, 'x'), closedByDevice(CLOSED_REASONS.headlessNoConsent))
   assert.equal(closedReasonOf({ launch_closed_reason: OLD_CWD }, 'x'), closedByDevice(CLOSED_REASONS.noCwd))
   assert.equal(modernPageNames(OLD_TAKEOVER), OLD_TAKEOVER.replace('設定 → 啟動設定', '設定 → 安全性'))
 })

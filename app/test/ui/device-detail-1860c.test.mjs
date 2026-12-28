@@ -1,5 +1,3 @@
-// #1860 PR-C 設備詳情：拿掉「帳號」（分頁、帳號行）、「允許別台設備替你的電腦切換帳號」搬進連線安全、
-// 詳情不列節點代號末 4 碼、「忘記這台」改成只在被擋下時才出現的「重新認這台」（電腦、手機一起）。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -45,7 +43,6 @@ test('設備詳情的帳號相關程式與樣式沒人用就刪掉（setAcctSub�
   assert.ok(!read('ui/pages/list/list.js').includes("case 'open-accounts'"))
 })
 
-// ---------- 2. 允許別台設備替你的電腦切換帳號：在連線安全 ----------
 test('這台的詳情：「允許別台設備替你的電腦切換帳號」在「連線安全」那張卡裡，設定值（acct-allow-switch）與行為不變', async () => {
   const html = await render({ dev: 'H' })
   const card = /<div class="set-card dv-safety">[\s\S]*?<\/div><!---->|<div class="set-card dv-safety">[\s\S]*?(?=<div class="set-card)/.exec(html)?.[0] ?? ''
