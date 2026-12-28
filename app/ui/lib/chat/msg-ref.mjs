@@ -90,9 +90,6 @@ const BLOCKED_BEFORE = /[A-Za-z0-9_/#&]$/
 // 全名：前面還不能是 . - : @（網址、網域、帳號裡的片段，例如 x.com/foo/bar#12）
 const BLOCKED_BEFORE_FULL = /[A-Za-z0-9_/#&.\-:@]$/
 
-// 在 renderMarkdown（＋markMentions）輸出的安全 HTML 裡，把可以點的編號包成標記。只動標籤之間的文字；code／pre／a 裡面不動。
-// ctx：{ room, lo, hi, repo, tab }，tab 是編號標記的 tabindex（預設 0；長對話只讓可 Tab 的那一則是 0、其餘 -1，#8641）。輸出的標記只有固定的 class／role／tabindex 與 data-ref（group|github）、data-n（數字）、
-// data-repo（已驗過的擁有者/repo，只有 github）、title（固定句子加驗過的 repo）。
 export function linkRefs(html, ctx = {}) {
   const s = String(html ?? '')
   if (!s.includes('#')) return s
