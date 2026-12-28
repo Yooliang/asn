@@ -284,7 +284,7 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
       try { Object.assign(voiceCfg, await saveVoicePatch(voiceApi, patch)); voiceMsg.value = ''; void refreshVoice() }
       catch (e) { voiceMsg.value = plainMessage(e) }
     }
-    const accountsLedger = caps.hostAgents && caps.accountRoster ? createAccountsLedger({ api: makeAccountsApi(invoke) }) : null
+    const accountsLedger = caps.hostAgents && caps.accountRoster ? createAccountsLedger({ api: accountsApi }) : null
     const accounts = createAccountsUi({
       invoke, transport: accountSwitchApi, reactive, ledger: accountsLedger,
       devices: () => launchDeviceRowsList.value.filter(d => d.key !== info.node && asnMap.value[d.key]),
