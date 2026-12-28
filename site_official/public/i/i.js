@@ -3,7 +3,7 @@ import { inviteCodeFromPage, noAppHere, openLink, webLink } from './invite-code.
 export function showInvite(doc, loc, nav, win) {
   const $ = id => doc.getElementById(id)
   const { kind, code } = inviteCodeFromPage(`${loc.pathname}${loc.search ?? ''}${loc.hash ?? ''}`)
-  if (kind !== 'code') { $('bad').hidden = false; return }
+  if (kind !== 'code') { $('bad').hidden = false; $('steps').hidden = true; return }
   $('code').textContent = code
   $('code-row').hidden = false
   if (noAppHere(nav.userAgent)) {
