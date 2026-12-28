@@ -673,17 +673,11 @@ pub use self::watch::{start_background_partner_watch, start_screen_watch};
 #[allow(unused_imports)]
 #[cfg(test)]
 pub use self::watch::{set_background_partners_for_test};
-#[allow(unused_imports)]
-#[cfg(all(term_host, not(windows)))]
-pub(crate) use self::watch::{free_memory_bytes};
+pub(crate) use self::watch::free_memory_bytes;
 #[allow(unused_imports)]
 #[cfg(test)]
 pub(crate) use self::watch::mem_available_bytes;
-#[allow(unused_imports)]
-#[cfg(all(feature = "gui", windows))]
-pub(crate) use self::watch::{free_memory_bytes};
 
-// 子模組裡原樣保留的 `super::X::…` 路徑（搬檔前這裡的 super 就是下面這些）
 use super::auto_resume;
 use super::claude_screen;
 use super::cli_gate;
