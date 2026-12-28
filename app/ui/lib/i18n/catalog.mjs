@@ -58,6 +58,8 @@ export const CATALOG = {
   "login.welcome": { "zh-Hant": "歡迎使用 ASN", "en": "Welcome to ASN" },
   "login_code.again": { "zh-Hant": "{why}。若終端還停在這一頁，框會再出現，可再貼一次", "en": "{why}. If the terminal is still on this page, the box will come back and you can paste a code again" },
   "login_code.unsent": { "zh-Hant": "沒有送進終端：{why}", "en": "Not sent to the terminal: {why}" },
+  "notice.filter": { "zh-Hant": "篩選通知", "en": "Filter notices" },
+  "notice.filter_on": { "zh-Hant": "篩選通知，現在只看「{name}」", "en": "Filter notices, showing only {name}" },
   "partner.launch_devices_failed": { "zh-Hant": "暫時查不到這台的啟動設定，請稍後再試", "en": "Can't check this computer's launch settings right now. Please try again later." },
   "partner.launch_devices_loading": { "zh-Hant": "正在查這台的啟動設定…", "en": "Checking this computer's launch settings…" },
   "partner.launch_devices_missing": { "zh-Hant": "這台設備尚未回報啟動設定", "en": "This device hasn't reported its launch settings yet." },
