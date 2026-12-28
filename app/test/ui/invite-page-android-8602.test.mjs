@@ -16,7 +16,7 @@ const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebK
 
 const openHref = (ua, pathname = `/i/${CODE}`) => {
   const els = {}
-  for (const id of ['bad', 'code', 'code-row', 'open', 'copy']) els[id] = { hidden: true, textContent: '', href: '', addEventListener() {} }
+  for (const id of ['bad', 'code', 'code-row', 'open', 'web', 'copy']) els[id] = { hidden: true, textContent: '', href: '', addEventListener() {} }
   showInvite({ getElementById: id => els[id] }, { pathname, search: '', hash: '' }, ua === undefined ? {} : { userAgent: ua }, { prompt() {} })
   return els.open
 }

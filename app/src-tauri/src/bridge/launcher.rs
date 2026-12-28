@@ -332,13 +332,12 @@ impl LaunchEnv for SystemEnv {
     }
     fn close_unmatched(&self, session: &str, paired: &dyn Fn(&str) -> bool) -> Unmatched { crate::launch::awaiting::close_unmatched_here(session, paired) }
     fn start_term(&self, config: &LaunchConfig, tool: &str, name: &str, cwd: &str) -> Result<String, String> {
-        // 用畫面那一層交進來的同一份終端服務（term::global）；不經本機點按的那條路，也不替資料夾補授權
-        #[cfg(feature = "gui")]
+        #[cfg(term_host)]
         {
             let terms = crate::launch::term::global().ok_or_else(|| "終端服務還沒準備好".to_string())?;
             crate::launch::term::start_remote(&terms, tool, name, cwd, config)
         }
-        #[cfg(not(feature = "gui"))]
+        #[cfg(not(term_host))]
         {
             let _ = (config, tool, name, cwd);
             Err("這個版本沒有 asn終端".into())
@@ -534,8 +533,7 @@ impl Launcher {
         if !self.env.remote_consent() {
             return Err(TERM_NO_CONSENT.into());
         }
-        // 摘要用同一個閘門：沒有視窗版就不把 asn終端放進可選項目（按了必失敗）
-        if self.env.windowless() {
+        if self.env.windowless() && !self.env.term_service_active() {
             return Err(HEADLESS_NO_TERM.into());
         }
         if !self.env.term_service_active() {

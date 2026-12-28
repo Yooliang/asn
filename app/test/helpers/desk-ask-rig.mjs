@@ -4,6 +4,7 @@ import { mountComponent } from './render.mjs'
 import { POLL_MS } from '../../ui/lib/notice/perm-ask.mjs'
 import { STUCK_SCREENS } from '../../ui/lib/launch/stuck-screens.mjs'
 import { LOCAL_ASK_MS, createDeskAsk } from '../../ui/lib/notice/desk-ask.mjs'
+import { createAskQuiet } from '../../ui/lib/notice/ask-quiet.mjs'
 import { pageScreen, windowScreen } from '../../ui/shells/page-screen.mjs'
 
 export const H = 'a'.repeat(64)
@@ -54,13 +55,14 @@ export function start(t, { friend = mine, roster = null, signedIn = () => true, 
     onVisibility: fn => { pageScreen.onVisibility(fn); offs.push(() => document.removeEventListener('visibilitychange', fn)) },
     onBlur: fn => { pageScreen.onBlur(fn); offs.push(() => window.removeEventListener('blur', fn)) },
   }, async () => win.shown)
-  let ask, current, list
+  let ask, current, list, quiet
   const m = mountComponent({
     setup() {
       current = globalThis.Vue.shallowRef(friend)
       list = globalThis.Vue.shallowRef(roster)
+      quiet = createAskQuiet()
       const linked = wire ? wire({ remote: f.remote, boxOn: () => ask?.boxOn() ?? '' }) : { friend: () => current.value, remote: f.remote }
-      ask = createDeskAsk({ friend: linked.friend, friends: () => list.value ?? [current.value], selfNode: () => 'me', signedIn, screen, pane: () => pane, local: f.local, remote: linked.remote, say: x => said.push(x), openPage: async url => { f.seen.pages.push(url); return '' }, hub, hands, entry: entry ? { shownId: () => current.value?.id ?? '', open: id => opened.push(id) } : null })
+      ask = createDeskAsk({ friend: linked.friend, friends: () => list.value ?? [current.value], selfNode: () => 'me', signedIn, screen, pane: () => pane, local: f.local, remote: linked.remote, say: x => said.push(x), openPage: async url => { f.seen.pages.push(url); return '' }, hub, hands, quiet, entry: entry ? { shownId: () => current.value?.id ?? '', open: id => opened.push(id) } : null })
       return () => null
     },
   })
@@ -69,5 +71,5 @@ export function start(t, { friend = mine, roster = null, signedIn = () => true, 
   const bell = async p => { for (const fn of bells) fn(p); await flush() }
   const show = async next => { current.value = next; await flush() }
   const rosterIs = async next => { list.value = next; await flush() }
-  return { ...f, ask, said, toggled, opened, tick,bell, show, rosterIs, win }
+  return { ...f, ask, quiet, said, toggled, opened, tick,bell, show, rosterIs, win }
 }
