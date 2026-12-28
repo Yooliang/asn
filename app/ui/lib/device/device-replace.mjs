@@ -6,6 +6,7 @@ import { agoText } from '../account/cloud-invite.mjs'
 import { msgOf } from '../notice/plain-errors.mjs'
 import { trimmed as str } from '../core/value.mjs'
 import { nameWithTail } from './device-known.mjs'
+import { latestCall } from '../core/latest-call.mjs'
 
 export const REPLACE_TEXT = {
   title: phone => `有一台新的${phone ? '手機' : '電腦'}連上了`,
@@ -78,13 +79,11 @@ export async function syncAfterReplace({ getPrefs, devSync, refreshRoster, log =
 
 export function createReplaceFlow({ state, api, beforeReplace = async () => true, afterReplace = async () => {}, log = console.info, now = () => Date.now(), removed = () => [] }) {
   const fail = (what, e) => { log(`[ASN] ${what}沒成功`, msgOf(e)); state.error = msgOf(e) || REPLACE_TEXT.failed }
-  async function load() {
-    try {
-      state.raw = await api.candidates(); state.rawAt = now()
-    } catch (e) {
-      log('[ASN] 讀不到新設備卡片', msgOf(e))
-    }
-  }
+  const load = latestCall({
+    fetch: () => api.candidates(),
+    apply: raw => { state.raw = raw; state.rawAt = now() },
+    fail: e => log('[ASN] 讀不到新設備卡片', msgOf(e)),
+  })
   const view = () => replaceCardsView(state.raw, { now: now(), pick: state.pick, removed: removed() ?? [] })
   const choose = (newNode, oldNode) => { state.pick = { ...state.pick, [newNode]: oldNode } }
   async function replace(newNode, oldNode) {

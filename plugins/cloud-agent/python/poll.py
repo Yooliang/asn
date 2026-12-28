@@ -500,6 +500,7 @@ def poll():
 
 RESEND_SECS = (0.5, 1.5, 4)
 MAX_BODY = 20000
+MAIL_ID = re.compile(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
 
 
 def post_once(action, body, answer):
@@ -528,6 +529,11 @@ def send(to_node, body, expects_reply, to_agent=None, reply_to=None):
     to_agent = to_agent or window
     if to_node == NODE:
         raise ValueError("收件人是自己這個節點，沒有寄出")
+    if reply_to and not MAIL_ID.fullmatch(reply_to):
+        room = reply_to.split(":")[1] if reply_to.startswith("room:") and reply_to.count(":") >= 3 else ""
+        if re.fullmatch(r"[A-Za-z0-9_-]{1,32}", room):
+            raise ValueError(f"這是群組裡的訊息編號，不是信件編號，沒有寄出；要回在群組裡：echo \"回覆內容\" | python3 poll.py post {room}")
+        raise ValueError("來信編號要是信件編號（uuid），沒有寄出")
     if not re.fullmatch(r"(u:)?[A-Za-z0-9_-]{1,64}", to_node):
         raise ValueError("收件人格式不對，要寫 節點/視窗、節點，或 u:<帳號代號>")
     payload = {"to_node": to_node, "body": body, "from_agent": NAME, "expects_reply": bool(expects_reply)}
