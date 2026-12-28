@@ -47,10 +47,12 @@ export function fakeLocks() {
 
 export function fakeTime() {
   let at = 0
+  let set = 0
   let id = 0
   const rows = new Map()
   return {
-    now: () => at,
+    now: () => at + set,
+    setBack: ms => { set -= ms },
     set: (fn, ms) => { id += 1; rows.set(id, { fn, due: at + ms }); return id },
     clear: n => { rows.delete(n) },
     jump: ms => { at += ms },
