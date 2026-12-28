@@ -6,8 +6,8 @@ import fs from 'node:fs'
 closeAtEnd()
 
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
-const mig = read('../migrations/20261228120000_cloud_claim_gemini.sql')
-const down = read('../rollback/20261228120000_cloud_claim_gemini_down.sql')
+const mig = read('../migrations/20261228805000_cloud_claim_gemini.sql')
+const down = read('../rollback/20261228805000_cloud_claim_gemini_down.sql')
 
 const PGlite = await fastPGlite()
 const skip = PGlite ? false : '沒有安裝 @electric-sql/pglite（pglite）'
@@ -16,7 +16,7 @@ const T1 = 'aaaaaaaa-0000-0000-0000-000000000001'
 
 test('#1917 靜態：只放寬廠牌清單，不動權限、不刪資料，版本號沒撞', () => {
   for (const f of [mig, down]) { assert.match(f, /^begin;$/m); assert.match(f, /^commit;$/m); assert.doesNotMatch(f, /delete |truncate |drop table|grant |revoke /i) }
-  assert.equal(fs.readdirSync(new URL('../migrations/', import.meta.url)).filter(f => f.startsWith('20261228120000_')).length, 1)
+  assert.equal(fs.readdirSync(new URL('../migrations/', import.meta.url)).filter(f => f.startsWith('20261228805000_')).length, 1)
 })
 
 const fnFrom = (file, name) => {

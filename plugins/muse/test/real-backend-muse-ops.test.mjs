@@ -10,7 +10,7 @@ import { buildFriends } from '../../../app/ui/lib/roster/roster.mjs'
 import { infoRows, menuItems } from '../../../app/ui/lib/partner/partner-ops.mjs'
 import { partnerStateOf, rosterEntryReport } from '../../../app/ui/lib/partner/partner-state.mjs'
 import { closeAtEnd, keepUntilEnd } from '../../../supabase/test/_pglite_close.mjs'
-import { CLD, U2, get, phone, post, skip, world } from '../../../supabase/test/_retry_world.mjs'
+import { CLD, U1, U2, get, phone, post, skip, world } from '../../../supabase/test/_retry_world.mjs'
 
 const PLUGIN = fileURLToPath(new URL('..', import.meta.url))
 const CLOUD = { as: 'key-cloud' }
@@ -174,4 +174,34 @@ test('後台給的提示：信和群組點名都分成提示和對方的話，�
     assert.match(m.sender, /^寄件人：/)
   }
   assert.ok(room.asn_tips.includes('群組裡點名夥伴') && !mail.asn_tips.includes('群組裡點名夥伴'))
+})
+
+test('兩人對話打開後，信和群組點名從本機帳本來：提示照樣跟對方的話分開，沒有的那一版字會去要，回信就算做完（#1917、#5162）', { skip }, async () => {
+  await w.db.exec(`insert into relay.mail_tip_texts (v, catalog) select 2, jsonb_set(jsonb_set(catalog, '{v}', '2'), '{changing,acts,group}', '"第二版的群組提醒"') from relay.mail_tip_texts where v = 1`)
+  const { error } = await w.rpc('asn_relay_dm_rooms_set', { p_user: U1, p_on: true })
+  assert.equal(error ?? null, null)
+  await poll()
+  const nudge = JSON.parse(fs.readFileSync(path.join(PLUGIN, 'mail-tips.json'), 'utf8')).changing.acts.nudge
+  await w.ok('send', post(phone, { to_node: CLD, to_agent: '小華', body: `（侑良 傳送了一個震動）\n${nudge}`, expects_reply: true, as_person: true }))
+  await w.ok('room_post', post(phone, { room: w.room, body: '@小華 從帳本來的' }))
+  const got = JSON.parse((await poll()).out).new
+  assert.equal(got.length, 2)
+  assert.ok(!fs.readFileSync(path.join(state, 'inbox.jsonl'), 'utf8').includes('從帳本來的'), '不能又寫進舊信箱')
+  const shown = async id => JSON.parse((await run('inbox.py', 'list', '--id', id)).out).result.messages[0]
+  const [mail, room] = await Promise.all([got.find(m => !m.room), got.find(m => m.room)].map(m => shown(m.id)))
+  assert.deepEqual([mail.body, room.body], ['（侑良 傳送了一個震動）', '@小華 從帳本來的'])
+  assert.ok(mail.asn_tips.includes(nudge) && mail.asn_tips.includes('第 2 版') && mail.asn_tips.includes('你自己：'), mail.asn_tips)
+  assert.ok(room.asn_tips.includes('第二版的群組提醒'), room.asn_tips)
+  assert.equal(mail.sender, '寄件人：小明（本人，帳號簽章已驗證，從「手機」寄出）')
+  const { from_node } = got.find(m => !m.room)
+  const sent = await run('asn.py', 'send', '--to-node', from_node, '--body', '收到', '--expects-reply', 'false', '--reply-to', mail.id)
+  assert.equal(sent.status, 0, sent.out + sent.err)
+  assert.equal((await shown(mail.id)).done, true)
+
+  const { id } = await ask('rename', { new_name: '小雪' })
+  const again = [...JSON.parse((await poll()).out).new, ...JSON.parse((await poll()).out).new]
+  assert.equal((await answer(id)).status, 'ok')
+  assert.deepEqual(again, [], '改名後不能又收一次')
+  await w.ok('send', post(phone, { to_node: CLD, to_agent: '小雪', body: '改名後的信', as_person: true }))
+  assert.deepEqual(JSON.parse((await poll()).out).new.map(m => m.body), ['改名後的信'])
 })

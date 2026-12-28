@@ -3,6 +3,7 @@
 import { BOX_TEXT } from '../notice/ask-box.mjs'
 import { routeMail } from '../partner/routing.mjs'
 import { plain } from './text.mjs'
+import { t } from '../i18n/t.mjs'
 import { tableRecordRow } from '../notice/notify-sinks.mjs'
 
 const failed = reason => `：沒有成功：${reason}`
@@ -17,7 +18,7 @@ export const CHAT_NOTE_TEXT = {
   ask_allowed_always: BOX_TEXT.allowedAlways,
   ask_denied: BOX_TEXT.denied,
   op_failed: '：沒有成功',
-  fail_consent: failed('這台電腦沒有開啟「允許我的其他設備替這台開新夥伴」'),
+  fail_consent: failed('這台電腦沒有開啟「允許我的其他設備替你的電腦開新夥伴」'),
   fail_protected: failed('ASN 通知與 ASN 自己的視窗不能操作'),
   fail_unsupported: failed('這類夥伴不支援這個操作'),
   fail_no_window: failed('找不到這位夥伴的視窗，可能已經關閉了。如果它還在，稍後再操作一次。'),
@@ -46,6 +47,9 @@ export const CHAT_NOTE_TEXT = {
   fail_no_pi: failed('這台電腦的啟動設定裡沒有 pi，無法喚醒'),
   fail_unseen: again('暫時讀不到這段對話有沒有開著，沒有開新夥伴（持續如此請到那台電腦檢查）'),
   fail_pi_never_talked: failed('這段對話還沒講過話，pi 沒有留下紀錄檔（pi 要等第一句話才會存檔），沒有東西可以接回；請開新的夥伴'),
+  get fail_model_not_found() { return t('chat.note_model_not_found') },
+  get fail_model_no_key() { return t('chat.note_model_no_key') },
+  get fail_model_ambiguous() { return t('chat.note_model_ambiguous') },
 }
 
 const isEventCode = code => code === 'op_failed' || code.startsWith('handover_') || code.startsWith('fail_')

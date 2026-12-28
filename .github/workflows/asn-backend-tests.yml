@@ -100,6 +100,18 @@ jobs:
       - name: Edge Function 型別檢查（deno check）
         run: deno check */index.ts
 
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+
+      - name: 安裝 pglite（固定版本，不寫 package 檔）
+        working-directory: .
+        run: npm i --no-save --no-package-lock @electric-sql/pglite@0.5.13
+
+      - name: 後台呼叫資料庫的參數對得上資料庫函式
+        working-directory: .
+        run: node --test --test-timeout=120000 supabase/test/rpc_args_match_sql.test.mjs
+
   edge-functions-gate:
     name: edge-functions
     needs: [scope, edge-functions-run]

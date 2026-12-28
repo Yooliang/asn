@@ -1,5 +1,4 @@
 import contextlib
-import fcntl
 import io
 import json
 import os
@@ -84,7 +83,6 @@ class WakeMissedTest(unittest.TestCase):
                                  "created_at": "2026-12-27T05:00:00Z"})
 
     def run_round(self, command):
-        self.seconds = command[command.index("--seconds") + 1]
         self.relay.round = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                                             text=True, start_new_session=True)
         try:
@@ -95,13 +93,12 @@ class WakeMissedTest(unittest.TestCase):
         return subprocess.CompletedProcess(command, 0, out)
 
     def wake(self):
-        out, err = io.StringIO(), io.StringIO()
+        out = io.StringIO()
         with mock.patch.object(resident, "ensure_heartbeat", return_value=True), \
                 mock.patch.object(resident.subprocess, "run",
                                   side_effect=lambda command, **kw: self.run_round(command)), \
-                contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
             resident.main(["--config", self.path])
-        self.err = err.getvalue()
         return json.loads(out.getvalue())["new_count"]
 
     def usage(self, text, age=0):
@@ -119,36 +116,21 @@ class WakeMissedTest(unittest.TestCase):
         mails, done, _ = inbox.read_records(self.state)
         inbox.mark_done(self.state, mails, done, [mail_id])
 
-    def test_mail_saved_by_a_killed_round_still_wakes_once(self):
+    def later(self, minutes):
+        return mock.patch.object(resident.time, "time", return_value=time.time() + minutes * 60)
+
+    def test_mail_told_by_a_killed_round_is_told_again_ten_minutes_later(self):
         self.assertEqual(0, self.wake())
         self.interrupted("m1")
         self.assertEqual((["m1"], []), (self.relay.acked, self.relay.mails))
-        self.assertEqual(1, self.wake())
-        self.assertEqual("20", self.seconds)
-        self.assertEqual("上一輪有 1 封信收下了還沒叫醒過，這一輪補叫\n", self.err)
-        self.assertEqual((0, "50"), (self.wake(), self.seconds))
-
-    def test_first_round_ever_can_be_the_killed_one(self):
-        self.interrupted("m1")
-        self.assertEqual(1, self.wake())
+        with self.later(11):
+            self.assertEqual([1, 0], [self.wake(), self.wake()])
 
     def test_poll_that_dies_in_this_round_wakes_in_this_round(self):
         self.wake()
         self.mail("m1")
         self.relay.kill_after_ack = True
         self.assertEqual(1, self.wake())
-
-    def test_old_pile_stays_quiet_and_handled_mail_is_not_repeated(self):
-        os.makedirs(self.state)
-        with open(os.path.join(self.state, "inbox.jsonl"), "w", encoding="utf-8") as f:
-            f.write("".join(json.dumps({"id": f"old{i}"}) + "\n" for i in range(60)))
-        self.assertEqual(0, self.wake())
-        self.interrupted("m1")
-        self.handle("m1")
-        self.interrupted("m2")
-        mails, done, _ = inbox.read_records(self.state)
-        inbox.claim(self.state, mails, done, "m2")
-        self.assertEqual(0, self.wake())
 
     def two_mails_then_quota_out(self):
         self.wake()
@@ -174,52 +156,6 @@ class WakeMissedTest(unittest.TestCase):
         self.assertEqual(0, self.wake())
         with mock.patch.object(resident.time, "time", return_value=time.time() + 3 * 86400):
             self.assertEqual([1, 0], [self.wake(), self.wake()])
-
-    def test_second_round_at_the_same_time_does_not_wake_again(self):
-        self.wake()
-        self.interrupted("m1")
-        with open(os.path.join(self.state, "bell_poll.lock"), "w") as lock:
-            fcntl.flock(lock, fcntl.LOCK_EX)
-            self.assertEqual(0, self.wake())
-        self.assertEqual(1, self.wake())
-
-    def test_broken_note_and_trimmed_mailbox_keep_the_old_pile_quiet(self):
-        os.makedirs(self.state)
-        box = os.path.join(self.state, "inbox.jsonl")
-        pile = [json.dumps({"id": f"old{i}"}) + "\n" for i in range(9)]
-        for broken in ("{", "[]", '{"first": "x"}', '{"first": 0, "told": 99, "quota_out": false, "resets_at": null}'):
-            with open(box, "w", encoding="utf-8") as f, \
-                    open(resident.told_path(self.state), "w", encoding="utf-8") as g:
-                f.writelines(pile)
-                g.write(broken)
-            with contextlib.redirect_stderr(io.StringIO()) as err:
-                self.assertEqual((9, 9), (resident.load_told(self.state)["first"],
-                                          resident.load_told(self.state)["told"]))
-            self.assertEqual("99" not in broken, "told.json: " in err.getvalue())
-        with open(box, "w", encoding="utf-8") as f:
-            f.writelines(pile[:5])
-        self.interrupted("m3")
-        self.assertEqual(1, self.wake())
-
-    def test_files_that_cannot_be_used_do_not_stop_mail_or_wake_every_round(self):
-        self.wake()
-        for name in ("done.jsonl", "told.json"):
-            with self.subTest(name=name):
-                path = os.path.join(self.state, name)
-                if os.path.exists(path):
-                    os.unlink(path)
-                os.mkdir(path)
-                self.mail(name)
-                self.assertEqual(1, self.wake())
-                self.assertIn("told.json: IsADirectoryError", self.err)
-                self.assertEqual(0, self.wake())
-                os.rmdir(path)
-
-    def test_note_that_cannot_be_saved_leaves_no_scraps(self):
-        os.makedirs(resident.told_path(self.state))
-        with self.assertRaises(OSError):
-            resident.save_told(self.state, {})
-        self.assertEqual(["told.json"], os.listdir(self.state))
 
 
 if __name__ == "__main__":

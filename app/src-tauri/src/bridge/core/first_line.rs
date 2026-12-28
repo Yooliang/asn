@@ -120,7 +120,7 @@ impl Core {
         for x in self.first_lines.overdue(self.now, &self.pending) {
             let Some(m) = Mail::from_json(&x) else { continue };
             self.log.line(&format!("first line of launch {} not delivered in a day: given up", m.id));
-            self.send_back(&Origin { id: m.id.clone(), from_node: m.from_node, from_agent: String::new() }, GAVE_UP, None, Some(false)).await;
+            self.send_back_kept(&Origin { id: m.id.clone(), from_node: m.from_node, from_agent: String::new() }, GAVE_UP, None, Some(false)).await;
             self.first_line_done(&[m.id]);
         }
     }

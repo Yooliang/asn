@@ -96,14 +96,15 @@ const BLOCKED_BEFORE_FULL = /[A-Za-z0-9_/#&.\-:@]$/
 export function linkRefs(html, ctx = {}) {
   const s = String(html ?? '')
   if (!s.includes('#')) return s
-  let skip = 0
+  let skip = 0, named = false
   return s.split(/(<[^>]+>)/).map(seg => {
     if (seg.startsWith('<')) {
+      named = seg === '<span class="mention">'
       if (/^<(code|pre|a)[\s>]/i.test(seg)) skip++
       else if (/^<\/(code|pre|a)>/i.test(seg)) skip = Math.max(0, skip - 1)
       return seg
     }
-    if (skip || !seg.includes('#')) return seg
+    if (skip || named || !seg.includes('#')) return seg
     return replaceRefs(seg, (all, owner, repoName, num, at) => {
       const before = seg.slice(0, at)
       const n = Number(num)

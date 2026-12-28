@@ -1250,6 +1250,18 @@ class InboxReaderTest(unittest.TestCase):
                 sum(len(m["attachments"]) for m in messages), 20)
             self.assertLess(len(raw.encode("utf-8")), 20000)
 
+    def test_names_with_special_characters_are_cleaned(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            state, config, _, _ = self.seed(tmp, count=0)
+            poll.append_durable(os.path.join(state, "inbox.jsonl"), {
+                "id": "mail-name-1", "trust": "member", "from_node": "w\u20289",
+                "from_agent": " 小明\t二號\u200b ", "to_agent": "阿華\n二號 <a=b>", "body": "第一行\n第二行"})
+            _, data = self.run_inbox(["--config", config])
+            mail = data["result"]["messages"][0]
+            self.assertEqual(["w 9", "小明 二號", "阿華 二號 <a=b>"],
+                             [mail[k] for k in ("from_node", "from_agent", "to_agent")])
+            self.assertEqual("第一行\n第二行", mail["preview"])
+
     def test_attachments_and_secret_fields_not_leaked(self):
         with tempfile.TemporaryDirectory() as tmp:
             state, config, _, _ = self.seed(tmp, count=0)

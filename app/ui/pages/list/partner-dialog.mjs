@@ -26,21 +26,22 @@ import { leaveMenu, menuKeydown } from '../../lib/core/menu-keys.mjs'
 import { computed, reactive, ref, watch } from './boot.mjs'
 import { bridge, devPrefs, info } from './startup-prefs.mjs'
 import { asnMap, cloudOnline, friends, nodeNames, nodeOrder } from './core-roster.mjs'
+import { sinceMs } from '../../lib/core/paced-query.mjs'
 import {
   cliTools, cwdReason, defaultCwdAllowFromCli, launchPrefs, loadLaunchPrefs, refreshCliStatus,
-  launchersSeen, refreshCliTools, refreshLaunchers, remoteLaunchers, remoteMachines, stateLog
+  launchPending, launchersSeen, refreshCliTools, refreshLaunchers, remoteLaunchers, remoteMachines, stateLog
 } from './launch-state.mjs'
 
 export const launchToolRows = computed(() => MODEL_CATALOG.map(m => modelUiRow(m, cliTools.value[m.toolId ?? m.id])))
 export const partnerModels = computed(() => launchToolRows.value)
 export const dlgModels = computed(() => (partnerDlg.node && partnerDlg.node !== info.node ? remoteModelRows(remoteLaunchers.value[partnerDlg.node]) : partnerModels.value))
-export const partnerDlg = reactive({ open: false, node: '', deviceLabel: '', profile: 'claude', name: '', cwd: '', firstMessage: '', busy: false, error: '', modeLabel: '', step: 1, piModel: '', vendor: '', model: '', progress: null, friendId: '' })
+export const partnerDlg = reactive({ open: false, node: '', deviceLabel: '', profile: 'claude', name: '', cwd: '', firstMessage: '', busy: false, error: '', modeLabel: '', step: 1, piModel: '', vendor: '', model: '', progress: null, friendId: '', named: false, round: 0 })
 export const partnerActions = computed(() => (partnerDlg.progress ? launchStage({ progress: partnerDlg.progress, canView: true }).actions : []))
 export const partnerFgOnly = computed(() => partnerDlg.node === info.node && foregroundOnlyProfile(partnerDlg.profile))
 export const dlgRow = computed(() => (partnerDlg.vendor && dlgVendors.value.find(m => m.id === partnerDlg.vendor)) || dlgModels.value.find(m => m.profileId === partnerDlg.profile))
 export const piInfo = reactive({ models: [], providers: {}, auth: {}, at: 0, done: false })
 async function loadPiInfo() {
-  if (Date.now() - piInfo.at < 60_000) return
+  if (sinceMs(piInfo.at, Date.now()) < 60_000) return
   piInfo.at = Date.now()
   try { piInfo.models = cleanPiModels(await piLocalApi.piModels()) } catch (e) { console.info('[ASN] pi 模型清單', e?.message ?? e); piInfo.models = [] }
   try {
@@ -140,13 +141,16 @@ export function pickPartnerModel(m) {
   partnerDlg.model = ''
   partnerDlg.piModel = ''
   partnerDlg.modeLabel = m.modeLabel
-  partnerDlg.name = defaultPartnerName(friends.value, m.viaPiOnly ? m.id : m.profileId)
+  if (!partnerDlg.named || !partnerDlg.name.trim()) partnerDlg.name = defaultPartnerName([...friends.value, ...launchPending.value], m.viaPiOnly ? m.id : m.profileId)
 }
 export function openPartnerDlg(nodeKey = '') {
   closeLaunchPicker()
   if (!nodeKey || nodeKey === info.node) { void refreshCliTools(); void refreshCliStatus(false) }
   if (launchersSeen.value !== 'ok') void refreshLaunchers()
   partnerDlg.open = true
+  partnerDlg.round += 1
+  partnerDlg.name = ''
+  partnerDlg.named = false
   partnerDlg.node = ''
   partnerDlg.deviceLabel = ''
   partnerDlg.error = ''

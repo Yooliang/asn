@@ -1,7 +1,7 @@
 use super::config::{build_spawn_spec, LaunchConfig, LaunchReq};
 use super::pi::ExtState;
 use super::pi_term::PiOpened;
-use crate::agent_setup::remote::{gate_relogin, Gate, REFUSE_BAD_REQUEST};
+use crate::agent_setup::remote::{gate_login, Gate, REFUSE_BAD_REQUEST};
 use crate::bridge::launcher::TERM_NO_CONSENT;
 use crate::relay::{Relay, SetupAsk, LOGIN_WINDOW_MODE, LOGIN_WINDOW_UNAVAILABLE};
 use serde_json::{json, Value};
@@ -55,7 +55,7 @@ pub(crate) fn caps_real(data_dir: &Path) -> Option<Value> {
 
 pub(crate) async fn answer(relay: &Relay, ask: &SetupAsk, launch_on: bool, token: Option<&str>, open: impl FnOnce() -> Result<Value, String> + Send + 'static) {
     let verdict = match (ask.kind.as_str(), launch_on) {
-        ("pi", true) => gate_relogin(token, &ask.by),
+        ("pi", true) => gate_login(token, &ask.by),
         ("pi", false) => Gate::Refuse(TERM_NO_CONSENT),
         _ => Gate::Refuse(REFUSE_BAD_REQUEST),
     };

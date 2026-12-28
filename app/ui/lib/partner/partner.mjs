@@ -87,9 +87,9 @@ export function injectPendingGroups(groups, pending, groupDim = '') {
   return loose.length ? [{ key: 'pending', label: '待處理', items: loose }, ...out] : out
 }
 
-// 還沒出現在名單上的啟動中列（使用者打的名字 → 名單上有沒有這位：partner-id.mjs 的打字入口）
 export function resolvePending(pending, friends) {
-  return pending.filter(p => !hasTyped(friends, p.node, p.agent))
+  const live = friends.filter(f => f?.status !== 'offline')
+  return pending.filter(p => !hasTyped(live, p.node, p.agent))
 }
 
 export function settlePending(pending, friends) {

@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 import argparse
-import contextlib
 import json
 import os
 import subprocess
@@ -15,7 +14,8 @@ import poll
 HERE = os.path.dirname(os.path.abspath(__file__))
 HEARTBEAT = os.path.join(HERE, "heartbeat.py")
 BELL_POLL = os.path.join(HERE, "bell_poll.py")
-CATCH_UP_SECS = 20
+WAKE_GAP_MAX_SECS = 86400
+WAKE_KEYS = ("at", "gap", "ids")
 
 
 def with_config(command, config_path):
@@ -51,21 +51,6 @@ def run_bell_poll(config_path, seconds, poll_interval, runner=None):
         return {"new": [], "doorbell": "error", "error": type(exc).__name__}
 
 
-def summarize(bell, heartbeat_started):
-    new = bell.get("new") if isinstance(bell.get("new"), list) else []
-    summary = {
-        "new_count": len(new),
-        "doorbell": bell.get("doorbell") or "unknown",
-        "halted": bool(bell.get("halted")) or bell.get("status") == 401,
-        "heartbeat_started": bool(heartbeat_started),
-    }
-    if bell.get("status") not in (None, 200):
-        summary["status"] = bell["status"]
-    if bell.get("error"):
-        summary["error"] = str(bell["error"])[:80]
-    return summary
-
-
 def halt_notice(state_dir):
     try:
         with open(asn.halt_path(state_dir), encoding="utf-8", errors="replace") as f:
@@ -78,62 +63,6 @@ def halt_notice(state_dir):
     return "已停止收信。刪掉狀態資料夾的 recv.halt 就會恢復"
 
 
-def told_path(state_dir):
-    return os.path.join(state_dir, "told.json")
-
-
-def mailbox_lines(state_dir):
-    records, problems = inbox.read_jsonl_tolerant(os.path.join(state_dir, "inbox.jsonl"))
-    return max([line for line, _ in records] + [line for _, line, _ in problems], default=0)
-
-
-def unhandled_after(state_dir, line_no):
-    _, done, _ = inbox.read_records(state_dir)
-    records, _ = inbox.read_jsonl_tolerant(os.path.join(state_dir, "inbox.jsonl"))
-    ids = {record.get("id") for line, record in records
-           if line > line_no and inbox.valid_id(record.get("id"))}
-    return sum(1 for mail_id in ids - done if not inbox.is_claimed(state_dir, mail_id))
-
-
-def save_told(state_dir, note):
-    tmp = f"{told_path(state_dir)}.{os.getpid()}.tmp"
-    try:
-        poll.write_json_durable(tmp, note)
-        os.replace(tmp, told_path(state_dir))
-    except OSError:
-        with contextlib.suppress(OSError):
-            os.unlink(tmp)
-        raise
-
-
-def load_told(state_dir):
-    lines = mailbox_lines(state_dir)
-    note = {"first": lines, "told": lines, "quota_out": False, "resets_at": None}
-    try:
-        with open(told_path(state_dir), encoding="utf-8") as f:
-            data = json.load(f)
-        old = {"first": int(data["first"]), "told": int(data["told"]),
-               "quota_out": bool(data["quota_out"]),
-               "resets_at": float(data["resets_at"]) if data["resets_at"] else None}
-        if old["told"] <= lines:
-            note = old
-    except FileNotFoundError:
-        pass
-    except (ValueError, KeyError, TypeError) as exc:
-        print(f"told.json: {type(exc).__name__}", file=sys.stderr)
-    save_told(state_dir, note)
-    return note
-
-
-def quota_back(config, note):
-    if asn.quota_out(config):
-        return False
-    if note["resets_at"] and time.time() >= note["resets_at"]:
-        return True
-    used = read_quota(config).get("used_pct")
-    return isinstance(used, (int, float)) and used < 100
-
-
 def read_quota(config):
     try:
         with open(asn.quota_path(config), encoding="utf-8") as f:
@@ -143,18 +72,66 @@ def read_quota(config):
         return {}
 
 
-def count_waiting(config, state_dir, note):
-    back = note["quota_out"] and quota_back(config, note)
-    lines = mailbox_lines(state_dir)
-    waiting = unhandled_after(state_dir, note["first"] if back else note["told"])
+def quota_since(config, last, now):
     if asn.quota_out(config):
-        quota = {"quota_out": True, "resets_at": read_quota(config).get("resets_at")}
-    else:
-        quota = {"quota_out": note["quota_out"] and not back, "resets_at": note["resets_at"]}
-    return waiting, {**note, "told": lines, **quota}
+        return {"quota_out": True, "resets_at": read_quota(config).get("resets_at")}, False
+    if not last.get("quota_out"):
+        return {}, False
+    resets, used = last.get("resets_at"), read_quota(config).get("used_pct")
+    if (isinstance(resets, (int, float)) and now >= resets) or (isinstance(used, (int, float)) and used < 100):
+        return {}, True
+    return {"quota_out": True, "resets_at": resets}, False
 
 
-def tick(config_path=None, seconds=50, poll_interval=60, spawn=None, runner=None, after=None):
+def read_wake(path):
+    try:
+        with open(path, encoding="utf-8") as f:
+            last = json.load(f)
+        at, gap, ids = (last[key] for key in WAKE_KEYS)
+        return last if at + gap > 0 and set(ids) else {}
+    except (OSError, ValueError, KeyError, TypeError):
+        return {}
+
+
+def count_to_wake(state_dir, new, now=None, config=None):
+    now = now if now is not None else time.time()
+    wake_path = os.path.join(state_dir, "wake.json")
+    with inbox.claim_lock(state_dir):
+        mails, done, _ = inbox.read_records(state_dir)
+        book = inbox.LedgerBook(state_dir)
+        mails, done = book.join(mails, done)
+        stored = {m["id"] for m in mails}
+        waiting = [m["id"] for m in mails if m["id"] not in done
+                   and (book.open(m["id"]) if book.owns(m["id"])
+                        else not inbox.is_claimed(state_dir, m["id"], now=now))]
+        last = read_wake(wake_path)
+        quota, back = quota_since(config, last, now) if config else ({}, False)
+        gap, due = inbox.CLAIM_TTL_SECS, True
+        if last and not back and set(waiting) <= set(last["ids"]):
+            due = not -60 <= now - last["at"] < last["gap"]
+            gap = min(last["gap"] * 2, WAKE_GAP_MAX_SECS)
+        told = {"at": now, "gap": gap, "ids": waiting} if due else {key: last[key] for key in WAKE_KEYS}
+        if waiting and {**told, **quota} != last:
+            poll.write_json_durable(wake_path, {**told, **quota})
+    unstored = [m for m in new if m.get("id") not in stored]
+    return len(unstored) + (len(waiting) if due else 0)
+
+
+def summarize(bell, heartbeat_started, new_count=0):
+    summary = {
+        "new_count": new_count,
+        "doorbell": bell.get("doorbell") or "unknown",
+        "halted": bool(bell.get("halted")) or bell.get("status") == 401,
+        "heartbeat_started": bool(heartbeat_started),
+    }
+    if bell.get("status") not in (None, 200):
+        summary["status"] = bell["status"]
+    if bell.get("error"):
+        summary["error"] = str(bell["error"])[:80]
+    return summary
+
+
+def tick(config_path=None, seconds=50, poll_interval=60, spawn=None, runner=None):
     config = asn.load_config(config_path=config_path)
     state_dir = config.resolved_state_dir()
     os.makedirs(state_dir, mode=0o700, exist_ok=True)
@@ -162,31 +139,17 @@ def tick(config_path=None, seconds=50, poll_interval=60, spawn=None, runner=None
     if asn.recv_halted(state_dir):
         return {**summarize({"new": [], "doorbell": "halted", "halted": True},
                             heartbeat_started), "notice": halt_notice(state_dir)}
-    note = None
-    try:
-        note = load_told(state_dir)
-        left = unhandled_after(state_dir, note["told"])
-        if left:
-            print(f"上一輪有 {left} 封信收下了還沒叫醒過，這一輪補叫", file=sys.stderr)
-            seconds = min(seconds, CATCH_UP_SECS)
-    except OSError as exc:
-        print(f"told.json: {type(exc).__name__}", file=sys.stderr)
     bell = run_bell_poll(config_path, seconds, poll_interval, runner=runner)
     if bell.get("status") == 401 or bell.get("halted"):
         asn.write_recv_halt(state_dir)
-        return {**summarize(bell, heartbeat_started), "notice": halt_notice(state_dir)}
-    summary = summarize(bell, heartbeat_started)
-    if note is None or bell.get("locked"):
-        return summary
+    new = bell.get("new") if isinstance(bell.get("new"), list) else []
     try:
-        waiting, note = count_waiting(config, state_dir, note)
+        new_count = count_to_wake(state_dir, new, config=config)
     except OSError as exc:
-        print(f"told.json: {type(exc).__name__}", file=sys.stderr)
-        return summary
-    summary["new_count"] = max(summary["new_count"], waiting)
-    if after:
-        after(state_dir, note)
-    return summary
+        new_count = len(new)
+        bell = {**bell, "error": bell.get("error") or type(exc).__name__}
+    summary = summarize(bell, heartbeat_started, new_count)
+    return {**summary, "notice": halt_notice(state_dir)} if summary["halted"] else summary
 
 
 def main(argv=None):
@@ -195,16 +158,9 @@ def main(argv=None):
     parser.add_argument("--seconds", type=float, default=50)
     parser.add_argument("--poll-interval", type=float, default=60)
     args = parser.parse_args(argv)
-    told = []
     summary = tick(config_path=args.config, seconds=max(1, args.seconds),
-                   poll_interval=max(5, args.poll_interval),
-                   after=lambda *note: told.append(note))
-    print(json.dumps(summary, ensure_ascii=False), flush=True)
-    for state_dir, note in told:
-        try:
-            save_told(state_dir, note)
-        except OSError as exc:
-            print(f"told.json: {type(exc).__name__}", file=sys.stderr)
+                   poll_interval=max(5, args.poll_interval))
+    print(json.dumps(summary, ensure_ascii=False))
     failed = (summary["doorbell"] == "error" or summary["halted"]
               or summary.get("error")
               or summary.get("status") not in (None, 200))

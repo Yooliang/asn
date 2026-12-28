@@ -426,6 +426,9 @@ html.frame-native .win{box-shadow:none}
 .hero-art i:nth-child(2){filter:hue-rotate(40deg)}
 .hero-art i:nth-child(3){filter:hue-rotate(-40deg)}
 .guide-article h3{color:var(--accent)}
+.g-point i::before{background:var(--accent)}
+.guide-sec-head{color:var(--muted)}
+.guide-hit{background:none;color:var(--accent)}
 .g-code{border-color:var(--line);background:var(--panel-soft)}
 .photo:hover:not(:disabled){border-color:var(--accent)}
 .att-frame.blur>img{filter:blur(7px) brightness(.85)}

@@ -96,13 +96,10 @@ export function shareConfirmOf(confirm, key) {
 }
 
 export function createQuotaReaders({ invoke, reactive = x => x, onShareChanged = () => {}, clipboard = t => globalThis.navigator.clipboard.writeText(t), log = (...a) => console.info(...a) }) {
-  const api = makeQuotaReadersApi(invoke)   // 指令名與參數形狀都在 lib/core/tauri.mjs 的出口（#2106 ⑬）
-  // msg＝讀額度設定（MiniMax、自動換新）的訊息，只在「設備 → 這台 → 這台讀額度」顯示；
-  // shareMsg＝查詢代碼（產生、撤銷、複製）的訊息 { key, text }，顯示在帳號頁那張帳號卡上。兩邊各寫各的，不共用一個欄位
-  const s = reactive({ ...EMPTY, busy: false, msg: '', shareMsg: null, code: null, copied: false, confirm: '' })
+  const api = makeQuotaReadersApi(invoke)
+  const s = reactive({ ...EMPTY, busy: false, msg: '', shareMsg: null, code: null, copied: false, confirm: '', minimaxTry: null })
   const apply = v => { Object.assign(s, normalizeReaders(v)) }
   const fail = (text, e) => { s.msg = text; log('[額度來源]', typeof e === 'string' ? e : e?.message ?? String(e)) }
-  // 查詢代碼的失敗：白話寫在那張帳號卡上（shareMsg），原文進 log
   const shareFailed = (key, text, e) => { s.shareMsg = { key, text }; log('[額度來源]', typeof e === 'string' ? e : e?.message ?? String(e)) }
   const run = async (failText, work) => {
     if (s.busy) return false
@@ -111,7 +108,7 @@ export function createQuotaReaders({ invoke, reactive = x => x, onShareChanged =
   }
   const load = async () => { try { apply(await api.get()) } catch (e) { log('[額度來源]', e) } }
   const setSource = (source, on) => run(QUOTA_TEXT.failGeneric, async () => apply(await api.set(source, on === true)))
-  const addMinimax = async ({ email, key } = {}) => {
+  const saveMinimax = async (email, key) => {
     const mail = String(email ?? '').trim()
     const k = String(key ?? '').trim()
     if (!mail || !k) { s.msg = QUOTA_TEXT.failInput; return false }
@@ -120,7 +117,11 @@ export function createQuotaReaders({ invoke, reactive = x => x, onShareChanged =
     if (ok) s.msg = QUOTA_TEXT.added
     return ok
   }
-  // 按兩次才生效的動作（移除、重新產生、撤銷）：第一次只把按鈕變成確認
+  const addMinimax = async ({ email, key } = {}) => {
+    const ok = await saveMinimax(email, key)
+    s.minimaxTry = { n: (s.minimaxTry?.n ?? 0) + 1, email, ok }
+    return ok
+  }
   const confirmed = id => { if (s.confirm === id) { s.confirm = ''; return true } s.confirm = id; s.msg = ''; s.shareMsg = null; return false }
   const removeMinimax = async email => {
     if (!confirmed(`minimax\n${email}`)) return false
@@ -176,6 +177,6 @@ export function quotaReadersView(s) {
   return {
     grok: s.grok, grokInstalled: s.grokInstalled, agy: s.agy, minimax: s.minimax, minimaxSupported: s.minimaxSupported, status: s.status,
     extra: s.extra, extraRefresh: s.extraRefresh, extraDirs: s.extraDirs,
-    busy: s.busy, msg: s.msg, shareMsg: s.shareMsg, code: s.code, copied: s.copied, confirm: s.confirm,
+    busy: s.busy, msg: s.msg, shareMsg: s.shareMsg, code: s.code, copied: s.copied, confirm: s.confirm, minimaxTry: s.minimaxTry,
   }
 }

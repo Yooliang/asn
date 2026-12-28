@@ -24,12 +24,14 @@ const memory = () => { const m = new Map(); return { getItem: k => m.get(k) ?? n
 const until = async (cond, ms = 3000) => { const end = Date.now() + ms; while (!cond() && Date.now() < end) await new Promise(res => setTimeout(res, 2)); return cond() }
 const WEBP = new Uint8Array([0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0, 0x57, 0x45, 0x42, 0x50, 1, 2, 3])
 
+const REAL = { send: { id: 'm1' }, room_post: { seq: 1 }, list: { members: [] }, room_list: { rooms: [] }, inbox: { messages: [] }, inbox_peek: { messages: [] } }
+
 function rig({ replies = {}, logs = [] } = {}) {
   const calls = []
   const fetchFn = async (url, init = {}) => {
     const u = new URL(url)
     calls.push({ url, action: u.searchParams.get('action'), query: Object.fromEntries(u.searchParams), method: init.method ?? 'GET', headers: init.headers ?? {}, body: init.body, keepalive: init.keepalive === true })
-    const r = replies[u.searchParams.get('action')] ?? {}
+    const r = replies[u.searchParams.get('action')] ?? { json: REAL[u.searchParams.get('action')] }
     const status = r.status ?? 200
     return { ok: status < 400, status, headers: { get: () => r.mime ?? 'application/json' }, json: async () => r.json ?? {}, text: async () => JSON.stringify(r.json ?? {}), arrayBuffer: async () => (r.bytes ?? new Uint8Array([1, 2])).buffer }
   }
@@ -79,6 +81,10 @@ const ROWS = [
   ['android_partner_ops', { ids: [UUID1] }, 'partner_ops', 'POST'],
   ['android_partner_archive', { body: { node: NODE, partner_id: 'p_0123456789abcdef0123', archived: true } }, 'partner_archive', 'POST'],
   ['android_partner_usage_since', { body: { node: NODE, partner_id: 'p_0123456789abcdef0123' } }, 'partner_usage_since', 'POST'],
+  ['android_acct_list', { node: NODE }, 'acct_list', 'POST'],
+  ['android_acct_switch', { node: NODE, email: 'a@b.c' }, 'acct_switch', 'POST'],
+  ['android_acct_status', { ids: [UUID1] }, 'acct_switch_status', 'POST'],
+  ['android_acct_cancel', { id: UUID1 }, 'acct_switch_cancel', 'POST'],
 ]
 
 test('#4394 指令對照表：每個「對到後台」的指令打對動作名與方法，一律帶登入與瀏覽器代號、不帶節點金鑰', async () => {

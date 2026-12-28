@@ -2,6 +2,7 @@ import { LineIcon } from '../../lib/chat/line-icons.mjs'
 import { blockContextMenu } from '../../lib/core/nomenu.mjs'
 import { guardBlankScreen } from '../../lib/core/blank-guard.mjs'
 import { guardImeKeys } from '../../lib/core/ime-keys.mjs'
+import { keepHandlersOnClockBack } from '../../lib/core/clock-back.mjs'
 import { ChatPane } from '../../lib/chat/chatpane.mjs'
 import { splitPane } from '../../lib/chat/split-chat.mjs'
 import { avatarSrc, selfAvatarSrc } from '../../lib/avatar/avatar.mjs'
@@ -22,14 +23,17 @@ import { usageAccountFromShare } from '../../lib/usage/usage-account.mjs'
 import { RESIZE_DIRS, createWindowHub, ctl, emit, initFrame, invoke, permAskApi, photoApi, resizeFrom, shotApi, termViewApi, usageApi, windowApi } from '../../lib/core/tauri.mjs'
 import { installUiLog } from '../../lib/core/ui-log.mjs'
 import { createDeskAsk } from '../../lib/notice/desk-ask.mjs'
+import { createAskQuiet } from '../../lib/notice/ask-quiet.mjs'
 import { roomCardBridge } from '../../lib/rooms/card-submit.mjs'
 import { installBanner, installNoticeD } from '../../lib/notice/notify-sinks.mjs'
 import { pendingHandover } from '../../lib/launch/open-wait.mjs'
 import { setForgetter } from '../../lib/partner/archive.mjs'
 import { opShare } from '../../lib/partner/op-share.mjs'
+import { rosterLook } from '../../lib/partner/roster-look.mjs'
 import { AsnAskBox } from '../../parts/ask-box.mjs'
 import { AsnDropHint } from '../../parts/drop-hint.mjs'
 import { createPaneDrop } from '../../lib/chat/file-drop.mjs'
+import { attachWaitMs } from '../../lib/photo/attach-time.mjs'
 import { pageResult } from '../../lib/notice/notify.mjs'
 import { pageNetwork, pageScreen, windowScreen } from '../../shells/page-screen.mjs'
 import { caps } from '../../shells/current-shell.mjs'
@@ -49,7 +53,7 @@ const app = createApp({
   setup() {
     const snap = ref(null), log = ref([])
     const f = computed(() => snap.value?.friends.find(x => x.id === id) ?? null)
-    const gone = computed(() => goneText(id, snap.value !== null, snap.value?.signedIn, snap.value?.roomsRead))
+    const gone = computed(() => goneText(id, snap.value !== null, snap.value?.signedIn, snap.value?.roomsRead, snap.value?.roomsFail))
     const roster = computed(() => snap.value?.friends ?? [])
     if (id.startsWith('pending:')) watch(f, (now, was) => {
       if (now || !was) return
@@ -77,6 +81,7 @@ const app = createApp({
     eventHub.subscribe('asn:room', p => { if (p.id === id) { cards.value = p.cards ?? []; roomUnread.value = typeof p.unreadable === 'string' ? p.unreadable : '' } })
     opShare.onTell = e => { void emit('asn:cmd', { op: 'op-going', id: e.friendId, going: e }) }
     eventHub.subscribe('asn:state', s => { opShare.load(s.opsGoing) })
+    rosterLook.read = async () => snap.value
     const sayHello = async () => {
       try { await eventHub.readyFor(['asn:avatars', 'asn:state', 'asn:log', 'asn:room']) } catch (e) { console.warn(`[ASN] 對話視窗的事件沒掛好（asn:avatars／asn:state／asn:log／asn:room），照送 hello：${e?.message ?? e}`) }
       emit('asn:cmd', { op: 'hello', id })
@@ -118,7 +123,7 @@ const app = createApp({
       let off = () => {}, timer = null, over = false
       const finish = r => { if (over) return; over = true; clearTimeout(timer); off(); if (typeof done === 'function') done(r) }
       off = eventHub.subscribe('asn:attach-done', r => { if (r?.token === token) finish({ ok: r.ok !== false, error: r.error ?? '', ...(r.noted === true ? { noted: true } : {}) }) })
-      timer = setTimeout(() => finish({ ok: false, error: '等太久沒有結果，請看對話裡有沒有出現' }), 170_000)
+      timer = setTimeout(() => finish({ ok: false, error: '等太久沒有結果，請看對話裡有沒有出現' }), attachWaitMs(photo))
       try { await eventHub.readyFor(['asn:attach-done']) } catch (e) { console.warn(`[ASN] 事件 asn:attach-done 沒掛好，照送（聽不到就只能等逾時）：${e?.message ?? e}`) }
       if (over) return
       emit('asn:cmd', { op: 'attach', id, photo, caption, token, left })
@@ -130,6 +135,7 @@ const app = createApp({
       friend: () => (f.value && !f.value.room ? f.value : null), friends: () => roster.value,
       selfNode: () => selfNode.value, signedIn: () => snap.value?.signedIn === true, screen: paneScreen, pane: () => paneEl.value,
       local: { offer: deskAskApi?.partnerAskOffer ?? (async () => null), choose: deskAskApi?.partnerAskChoose ?? (async () => null) }, remote: permAskApi, ops: chatBarApi, say: barRecord, hub: eventHub,
+      quiet: createAskQuiet({ tell: e => emit('asn:cmd', { op: 'ask-quiet', ...e }) }),
     })
     const fileDrop = createPaneDrop({ target: window, shown: () => f.value, paneOf: () => paneEl.value, fail: text => pageResult(text, 'fail') })
     return {
@@ -165,3 +171,4 @@ app.mount('#app')
 guardBlankScreen(document.getElementById('app'))
 blockContextMenu(document)
 guardImeKeys(window)
+keepHandlersOnClockBack(window)

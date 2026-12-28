@@ -6,7 +6,8 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { NOT_SEEN_TEXT, trackLaunch } from '../../ui/lib/mobile/launch-track.mjs'
 import { LAUNCH_GIVE_UP_MS, LAUNCH_POLL_MS, initialLaunch, launchInProgress } from '../../ui/lib/mobile/mobile-launch.mjs'
-import { LOST_TEXT, POLL_FAIL_TEXT } from '../../ui/lib/partner/partner-ops.mjs'
+import { LOST_TEXT } from '../../ui/lib/partner/partner-ops.mjs'
+import { pollFailText } from '../../ui/lib/partner/poll-trouble.mjs'
 import { setHost } from '../../ui/lib/core/host.mjs'
 import { makeMobileLaunchApi } from '../../ui/lib/core/tauri.mjs'
 import { PID, fid } from '../fake-relay.mjs'
@@ -16,7 +17,7 @@ import { AsnLaunchStage } from '../../ui/parts/launch-stage.mjs'
 import { AsnButton } from '../../ui/lib/core/ui-kit.mjs'
 import { LAUNCH_ACTION_TEXT, launchStage } from '../../ui/lib/launch/launch-stage.mjs'
 
-const NOTE = `・${POLL_FAIL_TEXT}`
+const NOTE = `・${pollFailText()}`
 const OPENING = '那台設備正在啟動…'
 const SENDING = '正在發送指令…'
 

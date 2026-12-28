@@ -60,7 +60,7 @@
   "PULL_EVERY_MS": {
     "copies": 2,
     "files": [
-      "ui/lib/chat/pins-sync.mjs",
+      "ui/lib/core/merge-sync.mjs",
       "ui/lib/device/device-sync.mjs"
     ]
   },

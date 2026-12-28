@@ -21,6 +21,7 @@ from datetime import datetime, timedelta, timezone
 
 HOME = os.environ.get("ASN_CLOUD_HOME") or os.path.expanduser("~/asn-relay")
 INBOX = os.path.join(HOME, "inbox.jsonl")
+DONE = os.path.join(HOME, "done.jsonl")
 ROOMS = os.path.join(HOME, "rooms.json")
 HALT = os.path.join(HOME, "recv.halt")
 LOCK = os.path.join(HOME, "poll.lock")
@@ -40,7 +41,7 @@ ENGINE = os.environ.get("ASN_CLOUD_ENGINE") or os.environ.get("ASN_CLOUD_VENDOR"
 MODEL = os.environ.get("ASN_CLOUD_MODEL") or ""
 DETAIL = os.environ.get("ASN_CLOUD_DETAIL") or ""
 NODE = os.environ.get("ASN_RELAY_ID") or ""
-ASN_VERSION = "0.4.18"
+ASN_VERSION = "0.4.25"
 LEGACY_RELAY_HOST = "etccgmkrosbzpltudlgt.supabase.co"
 LEGACY_RELAY_URL = f"https://{LEGACY_RELAY_HOST}/functions/v1/relay"
 NEW_RELAY_URL = "https://relay.myasn.app"
@@ -69,6 +70,17 @@ def relay_key():
     raise RuntimeError("wire relay_key() to the platform secure connector; never hardcode, print, or write the key to a file")
 
 
+MUST_HAVE = {"send":["id","string"],"room_post":["seq","count"],"list":["members","list"],"room_list":["rooms","list"],"room_read":["messages","list"],"inbox":["messages","list"],"inbox_peek":["messages","list"]}
+SHAPE = {"string": lambda v: isinstance(v, str), "count": lambda v: type(v) is int and v >= 0, "list": lambda v: isinstance(v, list)}
+
+
+def from_backend(action, out):
+    if action not in MUST_HAVE:
+        return True
+    key, shape = MUST_HAVE[action]
+    return SHAPE[shape](out.get(key))
+
+
 def api(action, method="GET", body=None, query=""):
     data = json.dumps(body).encode() if body is not None else None
     req = urllib.request.Request(
@@ -77,7 +89,9 @@ def api(action, method="GET", body=None, query=""):
     try:
         with urllib.request.urlopen(req, timeout=20) as res:
             out = json.loads(res.read() or b"{}")
-            return (res.status, out) if isinstance(out, dict) else (0, {"error": "non_object_response"})
+            if not isinstance(out, dict):
+                return 0, {"error": "non_object_response"}
+            return (res.status, out) if from_backend(action, out) else (0, {"error": "non_asn_response"})
     except urllib.error.HTTPError as e:
         try:
             out = json.loads(e.read() or b"{}")
@@ -144,15 +158,22 @@ def write_json(path, value):
     ensure_home()
     tmp = f"{path}.{os.getpid()}.tmp"
     fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, "w", encoding="utf-8") as f:
-        if hasattr(os, "fchmod"):
-            try:
-                os.fchmod(f.fileno(), 0o600)
-            except OSError:
-                pass
-        json.dump(value, f, ensure_ascii=False)
-        f.flush()
-        os.fsync(f.fileno())
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            if hasattr(os, "fchmod"):
+                try:
+                    os.fchmod(f.fileno(), 0o600)
+                except OSError:
+                    pass
+            json.dump(value, f, ensure_ascii=False)
+            f.flush()
+            os.fsync(f.fileno())
+    except OSError:
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
+        raise
     os.replace(tmp, path)
 
 
@@ -165,24 +186,29 @@ def append_durable(path, record):
                 os.fchmod(fd, 0o600)
             except OSError:
                 pass
+        size = os.fstat(fd).st_size
         prefix = ""
-        if os.fstat(fd).st_size > 0:
+        if size > 0:
             os.lseek(fd, -1, os.SEEK_END)
             if os.read(fd, 1) != b"\n":
                 prefix = "\n"
         data = memoryview((prefix + json.dumps(record, ensure_ascii=False) + "\n").encode())
-        while data:
-            data = data[os.write(fd, data):]
-        os.fsync(fd)
+        try:
+            while data:
+                data = data[os.write(fd, data):]
+            os.fsync(fd)
+        except OSError:
+            os.ftruncate(fd, size)
+            raise
     finally:
         os.close(fd)
 
 
-def seen_ids():
+def seen_ids(path=INBOX):
     out = set()
     bad = 0
     try:
-        with open(INBOX, encoding="utf-8", errors="replace") as f:
+        with open(path, encoding="utf-8", errors="replace") as f:
             for line in f:
                 if not line.strip():
                     continue
@@ -198,7 +224,7 @@ def seen_ids():
     except FileNotFoundError:
         pass
     if bad:
-        print(f"seen_ids: skipped {bad} bad line(s) in inbox.jsonl", file=sys.stderr)
+        print(f"seen_ids: skipped {bad} bad line(s) in {os.path.basename(path)}", file=sys.stderr)
     return out
 
 
@@ -361,12 +387,17 @@ def tell_senders():
         key = json.dumps([NAME, limit["at"], m.get("from_node"), m.get("from_agent")], ensure_ascii=False)
         if m.get("room") or m.get("expects_reply") is not True or m.get("id") in done or key in told or received_ms(m) < limit["at"] - 600_000:
             continue
-        status, out = send(m["from_node"], limit_notice(limit, now_ms), False, m.get("from_agent"), m["id"])
+        try:
+            status, out = send(m.get("from_node") or "", limit_notice(limit, now_ms), False, m.get("from_agent"), m["id"])
+        except ValueError as exc:
+            status, out = 400, {"error": str(exc)}
         if status in (401, 408, 425, 429):
             break
         if status == 200 or out.get("unsure") or 400 <= status < 500:
             told.add(key)
             append_durable(TOLD, {"key": key})
+        if status != 200:
+            print(f"額度用完的通知沒有寄出：HTTP {status}", file=sys.stderr)
 
 
 def sync_usage():
@@ -383,6 +414,8 @@ def sync_usage():
     status, _ = api("partner_sync", "POST", {"windows": [window], "usage": [row]})
     if status == 200:
         write_json(USAGE_SENT, usage)
+    else:
+        print(f"用量沒有回報成功：HTTP {status}", file=sys.stderr)
 
 
 def info():
@@ -460,15 +493,74 @@ def take_ops():
             print(f"partner_op_result: HTTP {status}", file=sys.stderr)
 
 
-def pull_mail(seen, new):
+HIDDEN_IN_NAMES = re.compile("(\U0001f3f4[\U000e0020-\U000e007e]{1,6}\U000e007f)|[\u00ad\u061c\u180e\u200b\u200e\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff\ufff9-\ufffb\U000e0000-\U000e007f]")
+
+
+def name_text(value):
+    if not isinstance(value, str):
+        return None
+    shown = re.sub(r"[\x00-\x1f\x7f-\x9f\u2028\u2029]", " ", HIDDEN_IN_NAMES.sub(lambda m: m[1] or "", value))
+    return " ".join(shown.split())[:200]
+
+
+def clean_names(mail):
+    return {k: name_text(v) if k in ("from_node", "from_agent") else v for k, v in mail.items()}
+
+
+def ledger_module():
+    import ledger_mail
+    return ledger_mail
+
+
+def post(action, body):
+    return api(action, "GET" if body is None else "POST", body)
+
+
+def ledger_used():
+    return os.path.isdir(os.path.join(HOME, "ledger", "rooms"))
+
+
+def pull_ledger(listed, seen, new):
+    if (listed or {}).get("dm_rooms") is not True and not ledger_used():
+        return None
+    cursors = read_json(ROOMS, {})
+    before = dict(cursors)
+    for room in (listed or {}).get("rooms") or []:
+        for mine in room.get("mine") or []:
+            if f"{room.get('id')}|{mine.get('member')}" not in cursors:
+                take_old_cursor(cursors, room, mine.get("member") or "")
+    try:
+        book = ledger_module().open_book(HOME, post, listed, cursors, seen_ids(DONE))
+    except ImportError as exc:
+        print(f"本機帳本打不開，照舊收信：{exc}", file=sys.stderr)
+        return None
+    if book:
+        new.extend(m for m in book.new_mails() if m["id"] not in seen)
+    if cursors != before:
+        write_json(ROOMS, cursors)
+    return book
+
+
+def handled_here():
+    if not ledger_used():
+        return set()
+    try:
+        return ledger_module().settled_ids(ledger_module().ledger_at(HOME))
+    except ImportError as exc:
+        print(f"本機帳本讀不到：{exc}", file=sys.stderr)
+        return set()
+
+
+def pull_mail(seen, new, book=None):
     status, out = api("inbox")
     if status != 200:
         return status, out.get("error")
     ack_ids = []
+    handled = handled_here()
     for m in out.get("messages", []):
-        if not m.get("id"):
+        if not m.get("id") or (book and m.get("room") in book.rooms):
             continue
-        if m["id"] not in seen:
+        if m["id"] not in seen and m["id"] not in handled:
             rec = {k: m.get(k) for k in ("id", "trust", "from_node", "from_agent", "to_agent", "reply_to", "created_at", "expects_reply", "body")}
             rec["received_at"] = received_now()
             if m.get("attachments"):
@@ -490,15 +582,33 @@ def is_recent(at):
         return False
 
 
-def pull_rooms(seen, new):
-    status, out = api("room_list")
-    if status != 200:
-        return
+def take_old_cursor(cursors, room, member):
+    lead = f"{room.get('id')}|{member.split('~', 1)[0]}~"
+    listed = {f"{room.get('id')}|{m.get('member')}" for m in room.get("mine", []) or []}
+    mine = [k for k in cursors if k.startswith(lead) and k not in listed] if "~" in member else []
+    if mine:
+        cursors[f"{room.get('id')}|{member}"] = max(cursors.pop(k) for k in mine)
+    return bool(mine)
+
+
+def pull_rooms(seen, new, book=None, out=None):
+    if out is None:
+        status, out = api("room_list")
+        if status in (403, 404):
+            return book, None
+        if status != 200:
+            return book, (status, out.get("error") or "room_list failed")
+        book = pull_ledger(out, seen, new)
     cursors = read_json(ROOMS, {})
+    handled = handled_here()
     dirty = False
     for room in out.get("rooms", []) or []:
+        if book and room.get("id") in book.rooms:
+            continue
         for mine in room.get("mine", []) or []:
             key = f"{room.get('id')}|{mine.get('member')}"
+            if key not in cursors and take_old_cursor(cursors, room, mine.get("member") or ""):
+                dirty = True
             first = key not in cursors
             since = cursors.get(key)
             if first:
@@ -511,10 +621,14 @@ def pull_rooms(seen, new):
                 q += "&as_agent=" + urllib.parse.quote(agent)
             status, r = api("room_read", query=q)
             if status != 200:
+                if status == 0 and r.get("error") == "non_asn_response":
+                    if dirty:
+                        write_json(ROOMS, cursors)
+                    return book, (status, r.get("error") or "room_read failed")
                 continue
             for m in r.get("messages", []) or []:
                 rid = f"room:{room.get('id')}:{m.get('seq')}:{mine.get('member')}"
-                if not m.get("for_me") or rid in seen or (first and not is_recent(m.get("at"))):
+                if not m.get("for_me") or rid in seen or rid in handled or (first and not is_recent(m.get("at"))):
                     continue
                 rec = {"id": rid, "room": room.get("id"), "seq": m.get("seq"), "trust": m.get("trust"),
                        "from_node": m.get("from"), "from_agent": m.get("from_name"), "to_agent": agent or None,
@@ -529,6 +643,25 @@ def pull_rooms(seen, new):
                 dirty = True
     if dirty:
         write_json(ROOMS, cursors)
+    return book, None
+
+
+def check_removed():
+    if not ledger_used():
+        return
+    try:
+        ledger_module().LedgerMail(HOME, post).refused()
+    except (ImportError, OSError) as exc:
+        print(f"本機帳本沒有清：{exc}", file=sys.stderr)
+
+
+def answer_ask():
+    try:
+        got = ledger_module().apply_ask(ledger_module().ledger_at(HOME), json.load(sys.stdin), post)
+    except (ImportError, OSError, ValueError, AttributeError) as exc:
+        got = {"error": type(exc).__name__}
+    print(json.dumps(got, ensure_ascii=False))
+    return 0
 
 
 def acquire_lock():
@@ -556,6 +689,7 @@ def acquire_lock():
 
 def poll():
     if os.path.exists(HALT):
+        check_removed()
         print(json.dumps({"halted": True}))
         return 5
     try:
@@ -583,14 +717,32 @@ def poll():
         roster()
         sync_usage()
         asn_presence(who.get("latest_version"))
-        seen, new = seen_ids(), []
-        status, error = pull_mail(seen, new)
-        take_ops()
-        if status == 200:
-            pull_rooms(seen, new)
-        tell_senders()
+        new = []
+        try:
+            seen = seen_ids()
+            listed = book = missed = None
+            if ledger_used():
+                asked, listed = api("room_list")
+                missed = None if asked in (200, 403, 404) else asked
+                listed = listed if asked == 200 else None
+                if asked == 200 or missed is not None:
+                    book = pull_ledger(listed, seen, new)
+            status, error = pull_mail(seen, new, book)
+            take_ops()
+            if status == 200 and missed is not None:
+                status, error = missed, "room_list failed"
+            elif status == 200:
+                book, failed = pull_rooms(seen, new, book, listed)
+                if failed:
+                    status, error = failed
+            if status == 200 and book and book.failed:
+                status, error = book.failed.status, "room_read failed"
+            tell_senders()
+        except OSError as e:
+            status, error = 0, f"inbox write failed: {e.strerror or type(e).__name__}"
+        new = list({m["id"]: m for m in new}.values())
         print(json.dumps({"status": status, **({"error": error} if error else {}), "registered": registered, "new_count": len(new),
-                          "new": [{k: m.get(k) for k in ("id", "trust", "from_node", "from_agent", "expects_reply")} for m in new]},
+                          "new": [clean_names({k: m.get(k) for k in ("id", "trust", "from_node", "from_agent", "expects_reply")}) for m in new]},
                          ensure_ascii=False))
         return 0 if status == 200 else 4
     finally:
@@ -599,6 +751,7 @@ def poll():
 
 RESEND_SECS = (0.5, 1.5, 4)
 MAX_BODY = 20000
+MAIL_ID = re.compile(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
 
 
 def post_once(action, body, answer):
@@ -627,6 +780,11 @@ def send(to_node, body, expects_reply, to_agent=None, reply_to=None):
     to_agent = to_agent or window
     if to_node == NODE:
         raise ValueError("收件人是自己這個節點，沒有寄出")
+    if reply_to and not MAIL_ID.fullmatch(reply_to):
+        room = reply_to.split(":")[1] if reply_to.startswith("room:") and reply_to.count(":") >= 3 else ""
+        if re.fullmatch(r"[A-Za-z0-9_-]{1,32}", room):
+            raise ValueError(f"這是群組裡的訊息編號，不是信件編號，沒有寄出；要回在群組裡：echo \"回覆內容\" | python3 poll.py post {room}")
+        raise ValueError("來信編號要是信件編號（uuid），沒有寄出")
     if not re.fullmatch(r"(u:)?[A-Za-z0-9_-]{1,64}", to_node):
         raise ValueError("收件人格式不對，要寫 節點/視窗、節點，或 u:<帳號代號>")
     payload = {"to_node": to_node, "body": body, "from_agent": NAME, "expects_reply": bool(expects_reply)}
@@ -634,19 +792,67 @@ def send(to_node, body, expects_reply, to_agent=None, reply_to=None):
         payload["to_agent"] = to_agent
     if reply_to:
         payload["reply_to"] = reply_to
-    return post_once("send", payload, "id")
+    status, out = post_once("send", payload, "id")
+    if status == 200 and reply_to and ledger_used():
+        try:
+            ledger_module().note_replied(HOME, reply_to.lower())
+        except (ImportError, OSError, ValueError) as exc:
+            print(f"信寄出了，但這封來信還沒標成已處理：{exc}", file=sys.stderr)
+    return status, out
 
 
 def room_post(room, body):
     return post_once("room_post", {"room": room, "body": body, "as_agent": NAME}, "seq")
 
 
-USAGE = """用法（內文從標準輸入讀）：
+STATUS_MAX_CHARS = 60
+LOOKS_SECRET = re.compile(
+    r"://[^/\s:@]*:[^/\s@]*@|authorization[\"']?\s*[=:]|\bbearer\s+\S"
+    r"|(?:api[_-]?key|token|secret|password|passwd|passphrase|credential|signature)[\w-]{0,40}[\"']?\s*[=:]|key[\"']?\s*="
+    r"|(?:^|[^A-Za-z0-9])(?:sk-[\w-]{12}|AIza[\w-]{20}|gh[pousr]_[\w-]{20}|github_pat_\w{20}|xox[abprs]-[A-Za-z0-9-]{10}"
+    r"|eyJ[\w-]{15,}\.[\w-]{8,}\.[\w-]{8})", re.IGNORECASE)
+
+
+def tell_status(text):
+    text = re.sub(r"[\s\x00-\x1f\x7f-\x9f]+", " ", text).strip()
+    if len(text) > STATUS_MAX_CHARS:
+        raise ValueError(f"狀態 {len(text)} 字，超過 {STATUS_MAX_CHARS} 字，請寫短一點")
+    if LOOKS_SECRET.search(text):
+        raise ValueError("這句話裡有像金鑰或密碼的字，沒有送出；同群組的人都看得到，請改寫")
+    saved = read_json(PARTNER, {})
+    saved = saved if isinstance(saved, dict) else {}
+    if saved.get("node") != NODE or saved.get("name") != NAME or not saved.get("partner_id"):
+        raise ValueError("還沒有夥伴編號：先跑一輪 python3 poll.py，登記好再回報")
+    return api("partner_status", "POST", {"partner_id": saved["partner_id"], "text": text})
+
+
+USAGE = """用法（send、post 的內文從標準輸入讀）：
   python3 poll.py send <節點>[/<視窗>]|u:<帳號代號> --reply|--no-reply [<來信編號>]
-  python3 poll.py post <群組代號>"""
+  python3 poll.py post <群組代號>
+  python3 poll.py status "<一句話>"|--clear"""
+
+
+def status_command(argv):
+    if len(argv) != 1 or not argv[0].strip() or (argv[0].startswith("--") and argv[0] != "--clear"):
+        print(USAGE, file=sys.stderr)
+        return 1
+    try:
+        status, out = tell_status("" if argv[0] == "--clear" else argv[0])
+    except ValueError as e:
+        print(e, file=sys.stderr)
+        return 1
+    print(json.dumps([status, out], ensure_ascii=False))
+    if status == 200:
+        return 0
+    print(f"狀態沒有更新（HTTP {status} {out.get('error') or ''}）", file=sys.stderr)
+    return 4
 
 
 def command(argv):
+    if argv == ["ledger"]:
+        return answer_ask()
+    if argv[0] == "status":
+        return status_command(argv[1:])
     is_send = argv[0] == "send" and len(argv) in (3, 4) and argv[2] in ("--reply", "--no-reply")
     if not is_send and not (argv[0] == "post" and len(argv) == 2):
         print(USAGE, file=sys.stderr)
