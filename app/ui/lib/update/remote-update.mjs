@@ -2,6 +2,7 @@ import { compareVersion } from '../device/presence.mjs'
 import { latestVersionOn } from './releases.mjs'
 import { plainNetwork } from '../notice/plain-errors.mjs'
 import { updateFailText } from './update.mjs'
+import { sinceMs } from '../core/paced-query.mjs'
 
 export const ACTIVE_POLL_MS = 15000
 export const IDLE_POLL_MS = 300000
@@ -10,7 +11,7 @@ export const POLL_MS = ACTIVE_POLL_MS
 
 export function nextPollMs(mine, { hidden = false, requestedAt = 0, now = Date.now() } = {}) {
   const busy = Object.values(mine && typeof mine === 'object' ? mine : {}).some(u => u?.state === 'pending' || u?.state === 'taken')
-    || (requestedAt > 0 && now - requestedAt < ACTIVE_GRACE_MS)
+    || (requestedAt > 0 && sinceMs(requestedAt, now) < ACTIVE_GRACE_MS)
   if (busy) return ACTIVE_POLL_MS
   return hidden ? null : IDLE_POLL_MS
 }

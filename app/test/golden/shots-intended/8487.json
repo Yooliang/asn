@@ -1,0 +1,9 @@
+{
+  "reason": "#8487：引用列改成兩欄各最多一半（.quote 由 flex 改 grid），長名字不再把引用的話擠到看不見；有離線成員的窄版群組標題列加上定位基準，離線名單改成貼著標題列、不超出畫面。這四個情境只有排版屬性變了，畫面一個像素都沒差。",
+  "scenarios": [
+    "list-group-offline-long-narrow-modern",
+    "list-long-word",
+    "list-long-word-line",
+    "list-long-word-modern"
+  ]
+}

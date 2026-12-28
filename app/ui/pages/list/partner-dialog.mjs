@@ -26,6 +26,7 @@ import { leaveMenu, menuKeydown } from '../../lib/core/menu-keys.mjs'
 import { computed, reactive, ref, watch } from './boot.mjs'
 import { bridge, devPrefs, info } from './startup-prefs.mjs'
 import { asnMap, cloudOnline, friends, nodeNames, nodeOrder } from './core-roster.mjs'
+import { sinceMs } from '../../lib/core/paced-query.mjs'
 import {
   cliTools, cwdReason, defaultCwdAllowFromCli, launchPrefs, loadLaunchPrefs, refreshCliStatus,
   launchersSeen, refreshCliTools, refreshLaunchers, remoteLaunchers, remoteMachines, stateLog
@@ -40,7 +41,7 @@ export const partnerFgOnly = computed(() => partnerDlg.node === info.node && for
 export const dlgRow = computed(() => (partnerDlg.vendor && dlgVendors.value.find(m => m.id === partnerDlg.vendor)) || dlgModels.value.find(m => m.profileId === partnerDlg.profile))
 export const piInfo = reactive({ models: [], providers: {}, at: 0, done: false })
 async function loadPiInfo() {
-  if (Date.now() - piInfo.at < 60_000) return
+  if (sinceMs(piInfo.at, Date.now()) < 60_000) return
   piInfo.at = Date.now()
   try { piInfo.models = cleanPiModels(await piLocalApi.piModels()) } catch (e) { console.info('[ASN] pi 模型清單', e?.message ?? e); piInfo.models = [] }
   try { piInfo.providers = providerStates(await piLocalApi.piProviders()) } catch (e) { console.info('[ASN] pi 登入狀態', e?.message ?? e); piInfo.providers = {} }
