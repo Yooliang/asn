@@ -1,6 +1,6 @@
 import { NAME_RE, NAME_RULE_ERR } from '../mobile/mobile-launch.mjs'
 import { isProcessEntry, isRelayRoom } from '../roster/roster.mjs'
-import { closedReasonOf, modernPageNames } from './partner-launch-ui.mjs'
+import { HEADLESS_ON_HINT, closedReasonOf, modernPageNames } from './partner-launch-ui.mjs'
 import { TERM_STATE_TEXT } from '../term/term-entry.mjs'
 import { DETAIL_TEXT } from './partner-status.mjs'
 import { sameAsCurrentName } from '../partner-id.mjs'
@@ -33,7 +33,7 @@ export const CLOSED_REASONS = Object.freeze({
   noConsent: '到那台的 設定 → 安全性，勾「允許我的其他設備替這台開新夥伴」',
   noProfile: '那台還找不到 Claude，裝好後約一分鐘會自動更新',
   noCwd: '到那台的 設定 → 安全性，在「可以開新夥伴的資料夾」加上資料夾',
-  headlessNoConsent: '到那台執行 asn-bridge remote on',
+  headlessNoConsent: HEADLESS_ON_HINT,
   headlessNoCwd: '到那台進要用的資料夾執行一次 claude 並按信任，約一分鐘後會自動更新',
   inboxMode: '收件匣模式不提供遠端管理，請改用 asn-bridge run',
   respondMode: '自動回信模式不提供遠端管理，請改用 asn-bridge run',
@@ -419,7 +419,7 @@ export function isNoRecord(detail) {
 const REASON_PASSES = /稍後再試|請重新操作|暫時讀不到/
 const REASON_ENOUGH = /請|可選：|換個|不能|只能|無法|不支援|不合|沒有開|找不到這個|不存在了|已經在線上|的一樣/
 function reasonText(detail) {
-  const d = String(detail ?? '').replace(/\s+/g, ' ').trim()
+  const d = modernPageNames(String(detail ?? '').replace(/\s+/g, ' ').trim())
   if (!d) return '沒有說明原因'
   if (d === 'expired') return STALE_TEXT
   return hasCjk(d) ? d.slice(0, 200) : '電腦端回報失敗'
