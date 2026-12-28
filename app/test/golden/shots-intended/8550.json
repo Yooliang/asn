@@ -184,6 +184,9 @@
     "m-set-update-360",
     "m-set-update-aero",
     "m-set-update-line",
-    "m-set-update-modern"
+    "m-set-update-modern",
+    "list-390-notice-filter-aero",
+    "list-390-notice-filter-modern",
+    "list-390-notice-filter-line"
   ]
 }
