@@ -3006,7 +3006,6 @@ mod slash_it {
 
     const PERSON: &str = "u:3cda66252c34";
 
-    /// 兩個視窗：T-乙（sid-b）、T-丙（sid-c）；都沒有外掛，要的話用 with_mod 加
     pub(super) async fn rig(wait: u64) -> H {
         let mut h = harness(&[("T-乙", "idle"), ("T-丙", "idle")]).await;
         for (i, (n, sid)) in [("T-乙", "sid-b"), ("T-丙", "sid-c")].into_iter().enumerate() {
