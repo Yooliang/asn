@@ -3438,7 +3438,7 @@ fn _5998_允許移動設備查看終端_照帳號值_還沒讀到不比這台原
 #[test]
 fn _3888_開關回報值_看畫面與打字相同_只看遠端開窗() {
     use super::BridgeSettings as S;
-    assert_eq!(super::roster::remote_flags(&S::default()), (false, false), "沒開「允許我的其他設備替這台開新夥伴」：兩個都不行");
+    assert_eq!(super::roster::remote_flags(&S::default()), (false, false), "沒開「允許我的其他設備替你的電腦開新夥伴」：兩個都不行");
     assert_eq!(super::roster::remote_flags(&S { allow_remote_launch: true, ..Default::default() }), (true, true));
     let data = tempfile::tempdir().unwrap();
     std::fs::write(super::settings_path(data.path()), r#"{"allow_remote_launch":true,"remote_input_off":true}"#).unwrap();

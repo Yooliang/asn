@@ -256,7 +256,7 @@ impl Core {
             self.quota_cap_hit(&format!("room={room_id} #{seq}"), QUOTA_ROOM_MAX).await;
             return false;
         }
-        if !self.take_letter(&rooms::room_uuid(&room_id, seq, member)).await {
+        if !self.take_letter(&self.seats.mail_id(&room_id, seq, member)).await {
             return false;
         }
         let h = Held { room_id: room_id.clone(), room_name: room.get("name").and_then(Value::as_str).unwrap_or("").to_string(), member: member.to_string(), seq, due: self.quota_until, delay_ms: 0, wake: Wake { rank: 1, total: 1, before: vec![] }, fails: 0, held_at: self.now };
