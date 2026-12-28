@@ -12,6 +12,8 @@ use std::sync::Mutex;
 pub const MAX_BODY_BYTES: usize = 4096;
 pub const MAX_ENTRIES: usize = 200;
 pub const MAX_FILE_BYTES: usize = 1024 * 1024;
+const KEEP_ENTRIES: usize = MAX_ENTRIES * 3 / 4;
+const KEEP_FILE_BYTES: usize = MAX_FILE_BYTES * 3 / 4;
 pub const TRUNC_MARK: &str = "（以下省略）";
 const MARK: char = '▌';
 /// 檔頭行（#109）：記這份記錄是哪位夥伴、目前叫什麼
@@ -296,15 +298,14 @@ impl CorrLog {
         crate::settings::atomic::write(&file, text.as_bytes(), crate::settings::atomic::STATE).map_err(|e| format!("存不了往來記錄 {}：{e}", file.display()))
     }
 
-    /// 超過 1 MB 或 200 筆：舊的整段先寫進 archive，活檔只留最近的
     fn rotate(&self, stem: &str, text: String, now_ms: u64) -> Result<String, String> {
         let entries = split_entries(&text);
         if text.len() <= MAX_FILE_BYTES && entries.len() <= MAX_ENTRIES {
             return Ok(text);
         }
-        let mut keep_from = entries.len().saturating_sub(MAX_ENTRIES);
+        let mut keep_from = if entries.len() > MAX_ENTRIES { entries.len() - KEEP_ENTRIES } else { 0 };
         let mut size: usize = entries[keep_from..].iter().map(|s| s.len()).sum();
-        while size > MAX_FILE_BYTES && keep_from + 1 < entries.len() {
+        while size > KEEP_FILE_BYTES && keep_from + 1 < entries.len() {
             size -= entries[keep_from].len();
             keep_from += 1;
         }
@@ -313,7 +314,6 @@ impl CorrLog {
         }
         let old: String = entries[..keep_from].concat();
         let live: String = entries[keep_from..].concat();
-        // 同一秒內再次輪替就接在同一個封存檔後面（不另開檔）
         let arch = self.dir.join("archive").join(format!("{}-{}.md", safe_name(stem), stamp_compact(now_ms)));
         let old = format!("{}{old}", read_existing(&arch)?);
         crate::settings::atomic::write(&arch, old.as_bytes(), crate::settings::atomic::STATE).map_err(|e| format!("存不了往來記錄封存 {}：{e}", arch.display()))?;
@@ -443,7 +443,7 @@ mod tests {
     }
 
     #[test]
-    fn 超過兩百筆輪替_舊的進_archive_活檔留最近兩百筆() {
+    fn 超過兩百筆輪替_舊的進_archive_活檔一次退到一百五十筆() {
         let t = tempfile::tempdir().unwrap();
         let c = CorrLog::new(t.path().join("handoff"));
         for i in 0..205u32 {
@@ -451,7 +451,7 @@ mod tests {
         }
         let live = std::fs::read_to_string(pid_file_of(c.dir(), &pid(1))).unwrap();
         let n = split_entries(&live).len();
-        assert!(n <= MAX_ENTRIES && n >= MAX_ENTRIES - 5, "n={n}");
+        assert!(n <= MAX_ENTRIES && n >= KEEP_ENTRIES, "n={n}");
         assert!(live.contains("id=id-204") && !live.contains("id=id-000"));
         let arch: Vec<_> = std::fs::read_dir(c.dir().join("archive")).unwrap().flatten().collect();
         assert_eq!(arch.len(), 1);
@@ -461,6 +461,22 @@ mod tests {
         assert!(a.contains("id=id-000"));
         // 封存＋活檔＝全部，沒有掉也沒有重複
         assert_eq!(split_entries(&a).len() + n, 205);
+    }
+
+    #[test]
+    fn 輪替一次多搬一些_8734_滿兩百筆後不是每封一個封存檔() {
+        let t = tempfile::tempdir().unwrap();
+        let c = CorrLog::new(t.path().join("handoff"));
+        for i in 0..260u32 {
+            c.append(&who(1), "乙", &e(1_700_000_000_000 + u64::from(i) * 1000, Dir::Received, &format!("id-{i:03}"), "x")).unwrap();
+        }
+        let arch: Vec<_> = std::fs::read_dir(c.dir().join("archive")).unwrap().flatten().collect();
+        assert!(arch.len() <= 2, "封存檔 {} 個", arch.len());
+        let live = std::fs::read_to_string(pid_file_of(c.dir(), &pid(1))).unwrap();
+        let kept = split_entries(&live).len();
+        assert!(kept <= MAX_ENTRIES, "活檔 {kept} 筆");
+        let archived: usize = arch.iter().map(|f| split_entries(&std::fs::read_to_string(f.path()).unwrap()).len()).sum();
+        assert_eq!(archived + kept, 260);
     }
 
     #[test]
