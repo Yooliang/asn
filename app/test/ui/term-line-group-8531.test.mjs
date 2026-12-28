@@ -138,6 +138,19 @@ test('#8531 結束時正在送的那句後來失敗：放回輸入框，不連�
   assert.deepEqual(r.unsent(), ['甲'])
 })
 
+test('#8531 上一次的 Enter 在重新連上後才回報沒送出：不把這一次排著的句子退回去', async () => {
+  let fail
+  const { lines, unsent } = localLines(d => (d === '\r' && !fail ? new Promise(r => { fail = () => r(false) }) : sleep(40).then(() => true)))
+  lines.sendLine('舊的')
+  await until(() => fail, '舊的 Enter 送出、還沒回')
+  assert.equal(lines.takeLeft(), null)
+  lines.sendLine('新一'); lines.sendLine('新二')
+  await sleep(5)
+  fail()
+  await sleep(20)
+  assert.deepEqual(unsent, [])
+})
+
 test('#8531 多行照樣先問一次，按送出後和前後的句子排同一條', async () => {
   const r = await remote({ slow: 60 })
   r.st.sendLine('前一句')
