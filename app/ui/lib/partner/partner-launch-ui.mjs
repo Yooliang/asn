@@ -6,7 +6,7 @@ import { deviceNameOf } from '../device/device-known.mjs'
 import { isCloudAgentDevice } from '../device/presence.mjs'
 
 export const LINUX_CLOSED = '這台是 Linux 設備，沒有設定畫面。要開放的話，請在那台的 ~/.asn/launcher.json 寫好 profiles 和 cwd_allow（工作資料夾白名單），或設環境變數 ASN_LAUNCH_AUTO=1 讓它自動偵測，再重啟 ASN 機器橋。沒有桌面時會用 tmux 開（需要 tmux 3.2 以上）'
-export const HEADLESS_ON_HINT = '到電腦版 ASN 的「設定 → 安全性」打開「允許我的其他設備替這台開新夥伴」'
+export const HEADLESS_ON_HINT = '到手機或電腦版 ASN 的「設定 → 安全性」打開「允許我的其他設備」開頭的那一項'
 const OLD_PAGE_NAMES = Object.freeze([
   ['→ 視窗與系統匣，勾「允許我的其他設備替這台開新夥伴」', '→ 安全性，勾「允許我的其他設備替這台開新夥伴」'],
   ['→ 啟動設定，在「可以開新夥伴的資料夾」', '→ 安全性，在「可以開新夥伴的資料夾」'],
@@ -16,6 +16,7 @@ const OLD_PAGE_NAMES = Object.freeze([
   ['請執行 asn-bridge remote on 後重新啟動', `請${HEADLESS_ON_HINT}，等這台跟上（約一分鐘）再重新啟動`],
   ['到那台執行 asn-bridge remote on 後', `${HEADLESS_ON_HINT}後`],
   ['到那台執行 asn-bridge remote on', HEADLESS_ON_HINT],
+  ['到電腦版 ASN 的「設定 → 安全性」打開「允許我的其他設備替這台開新夥伴」', HEADLESS_ON_HINT],
 ])
 export const modernPageNames = text => OLD_PAGE_NAMES.reduce((s, [oldText, newText]) => s.replaceAll(oldText, newText), String(text ?? ''))
 export const closedByDevice = reason => `這台設備不開放開新夥伴：${reason}`
