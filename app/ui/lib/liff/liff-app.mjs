@@ -51,7 +51,7 @@ const LIFF_READ_CMD = 'relay_room_read'
 export const LIFF_QUIET_BELLS = Object.freeze(['mail', 'roster'])
 
 export function createLiffApp({ hostCall, nav, login = null, reactive = x => x, log = console.warn, every = (fn, ms) => { const t = setInterval(fn, ms); t?.unref?.(); return t }, screen = SHOWN, now = () => Date.now(), photoApi = null, restart = () => {}, back = null, keep = null }) {
-  const state = reactive({ page: 'loading', text: '', retry: false, rooms: [], left: [], list: 'busy', room: '', bar: null, unsentAt: 0, chat: 'busy', chatText: '', consent: { route: null, agree: false, busy: false, lead: '' } })
+  const state = reactive({ page: 'loading', text: '', retry: false, leave: false, rooms: [], left: [], list: 'busy', room: '', bar: null, unsentAt: 0, chat: 'busy', chatText: '', consent: { route: null, agree: false, busy: false, lead: '' } })
   let needConsent = false
   let stuck = false
   let opening = 0
@@ -71,14 +71,15 @@ export function createLiffApp({ hostCall, nav, login = null, reactive = x => x, 
     }
   }
   const api = { ...base, invitePreview: inviteCall(base.invitePreview, ['room_closed', 'member_limit']), inviteAccept: inviteCall(base.inviteAccept, ['room_closed']) }
-  const showUnusable = (text, { back = false, retry = false } = {}) => {
+  const showUnusable = (text, { back = false, retry = false, leave = false } = {}) => {
     if (!back) stuck = true
     state.page = 'unusable'
     state.text = text || LIFF_TEXT.unusable
     state.retry = retry
+    state.leave = back && leave
   }
   const unusable = reason => showUnusable(LIFF_TEXT[reason], { retry: canRetry(reason) })
-  const gone = reason => showUnusable(LIFF_TEXT[reason], { back: true, retry: canRetry(reason) })
+  const gone = (reason, leave = !needConsent) => showUnusable(LIFF_TEXT[reason], { back: true, retry: canRetry(reason), leave })
   let leftRaw = []
   const readErr = {}
   const hubCall = async (cmd, args) => {
@@ -383,7 +384,7 @@ export function createLiffApp({ hostCall, nav, login = null, reactive = x => x, 
       await loadRooms()
       return state.page
     }
-    gone()
+    gone(undefined, false)
     return state.page
   }
   function go(route, { replace = false } = {}) {
@@ -471,6 +472,7 @@ export const LiffApp = {
       <chat-pane :friend="room.friend" :log="room.log" v-bind="LIFF_PANE_PROPS" :me-av="room.meAv" :photo-api="app.photoApi" :load-older="loadOlder" :room-card="room.card" room-card-layout="stack" :op-note="room.bar" ref="pane" :menu-hold="menuHold" @viewer="onViewer" @send="(text, opts) => app.send(text, opts)" @unsent="(n, key) => app.actUnsent(n, key)" @attach="(p, cap, done, owner) => app.attach(p, cap, done, owner)" @group-card-submit="(rid, ok) => app.cardSubmit(rid, ok)" @group-card-skip="rid => app.cardSkip(rid)"><template #compose-top="top"><asn-room-cards v-if="room.cards" :rows="room.cards" :warn="warnOf(top.draft)"></asn-room-cards></template></chat-pane>
     </div>
   </template>
+  <footer class="liff-foot" v-if="s.page === 'unusable' && s.leave"><asn-button @click="app.toList()">{{ t('chat.back_to_rooms') }}</asn-button></footer>
   <footer class="liff-foot" v-if="s.page === 'unusable' && app.needLogin()"><asn-button level="primary" @click="app.loginAgain()">重新登入</asn-button></footer>
 </main>`,
 }
