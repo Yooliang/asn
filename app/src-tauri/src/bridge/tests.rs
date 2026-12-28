@@ -271,7 +271,6 @@ fn route(st: &Arc<Mutex<FState>>, head: &str, body: Value) -> (u16, Value, Strin
                 msgs.extend(s.dm.mails()); (200, json!({"messages": msgs}))
             }
         }
-        // 和真的後台同樣的規則：超過 100 筆或不是 UUID，整批 400
         "ack" if ack_ids_invalid(&body) => {
             s.ack_calls += 1;
             (400, json!({"error": "bad_ids"}))
