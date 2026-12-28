@@ -19,25 +19,20 @@ const shrinkOf = rule => {
   return parts.length > 1 ? Number(parts[1]) : 1
 }
 
-const nickMinOf = (rule, basis) => {
-  const value = String(rule['min-width'] || '0')
-  const capped = value.match(/^min\(([\d.]+)em,max-content\)$/)
-  if (capped) return Math.min(Number(capped[1]) * 14, basis)
-  const plain = value.match(/^([\d.]+)em$/)
+const plainMinOf = rule => {
+  const plain = String(rule['min-width'] || '0').match(/^([\d.]+)em$/)
   return plain ? Number(plain[1]) * 14 : 0
 }
 
-test('#8379 清單拖到最窄時名字先保住：狀態、上下文百分比與標籤先縮，名字至少留四個字寬', () => {
+test('#8379 清單拖到最窄時名字先保住：狀態、上下文百分比與標籤的收縮比例遠大於名字，先讓位', () => {
   const nick = ruleOf('.b-line .b-nick')
-  assert.equal(nick['min-width'], 'min(4em,max-content)', '名字保底四個字，但比四字短的名字不能被撐成四字寬')
-  for (const selector of ['.b-st,.b-ctx,.b-line .term-tag']) {
-    const rule = ruleOf(selector)
-    assert.ok(shrinkOf(rule) > shrinkOf(nick), selector + ' 要比名字先縮，不能寫死不讓位')
-    assert.equal(rule['min-width'], '0', selector + ' 要縮得下去')
-    assert.equal(rule.overflow, 'hidden', selector)
-    assert.equal(rule['text-overflow'], 'ellipsis', selector + ' 縮掉的部分要用刪節號表示')
-    assert.equal(rule['white-space'], 'nowrap', selector)
-  }
+  assert.equal(nick['min-width'], '0', '名字不設下限：瀏覽器不認 min() 裡的 max-content，寫了整條宣告會被丟掉；保住名字靠的是旁邊小字先縮')
+  const side = ruleOf('.b-st,.b-ctx,.b-line .term-tag')
+  assert.ok(shrinkOf(side) >= shrinkOf(nick) * 10, '狀態、百分比、標籤要比名字先縮十倍，不能寫死不讓位')
+  assert.equal(side['min-width'], '0', '小字要縮得下去')
+  assert.equal(side.overflow, 'hidden')
+  assert.equal(side['text-overflow'], 'ellipsis', '縮掉的部分要用刪節號表示')
+  assert.equal(side['white-space'], 'nowrap')
 })
 
 test('#8379 最窄清單的寬度分配：名字旁有狀態與上下文百分比時，名字仍分得到四個字寬', () => {
@@ -46,7 +41,7 @@ test('#8379 最窄清單的寬度分配：名字旁有狀態與上下文百分�
   const lineW = 170
   const gap = 8
   const items = [
-    { basis: 120, shrink: shrinkOf(nick), min: nickMinOf(nick, 120) },
+    { basis: 120, shrink: shrinkOf(nick), min: plainMinOf(nick) },
     { basis: 72, shrink: shrinkOf(side), min: 0 },
     { basis: 70, shrink: shrinkOf(side), min: 0 },
   ]
@@ -65,8 +60,8 @@ test('#8379 最窄清單的寬度分配：名字旁有狀態與上下文百分�
   assert.ok(widths[0] >= 4 * 14, '名字寬度 ' + widths[0].toFixed(1) + ' 要至少四個字')
 })
 
-test('#8379 清單夠寬時短名字照原寬：名字框不被保底寬度撐開，狀態不被往右推', () => {
+test('#8379 清單夠寬時短名字照原寬：名字框不被下限撐開，狀態不被往右推', () => {
   const nick = ruleOf('.b-line .b-nick')
-  const nameW = Math.max(28, nickMinOf(nick, 28))
-  assert.equal(nameW, 28, '兩字名字在寬清單下名字框要是兩字寬，不是四字寬')
+  const nameW = Math.max(28, plainMinOf(nick))
+  assert.equal(nameW, 28, '兩字名字在寬清單下名字框要是兩字寬，不是被下限撐成的四字寬')
 })
