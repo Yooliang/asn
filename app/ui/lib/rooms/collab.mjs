@@ -41,6 +41,7 @@ export const COLLAB_TEXT = Object.freeze({
 const KIND_LABEL = { ask: '詢問卡', exec: '執行卡' }
 const KIND_TEXT = { ask: COLLAB_TEXT.ask, exec: COLLAB_TEXT.exec }
 const count = v => (Number.isInteger(v) && v >= 0 ? v : null)
+const FIND_FAILED = '[ASN] 找人補卡失敗'
 const DEFAULT_REFUSED = /\bbad_request\b|預設張數不對/
 const refusedOr = (e, text) => (/\bbad_request\b/.test(msgOf(e)) ? text : groupErrorText(e))
 
@@ -82,6 +83,10 @@ export function createCollab({ state, api = makeGroupActApi(), now = () => Date.
 
   async function load({ refresh = false, quiet = false } = {}) {
     if (quiet && (!state.loaded || state.grant || state.saving)) return
+    await Promise.all([loadList({ refresh, quiet }), quiet ? refind() : null])
+  }
+
+  async function loadList({ refresh, quiet }) {
     const since = changed
     if (!refresh && !quiet) { state.error = ''; state.loaded = false }
     if (!quiet) state.listError = ''
@@ -181,11 +186,20 @@ export function createCollab({ state, api = makeGroupActApi(), now = () => Date.
       state.found = foundRows(Array.isArray(r?.people) ? r.people : [])
     } catch (e) {
       if (seq !== findSeq) return
-      log('[ASN] 找人補卡失敗', msgOf(e))
+      log(FIND_FAILED, msgOf(e))
       state.findError = refusedOr(e, COLLAB_TEXT.findRefused)
     } finally {
       if (seq === findSeq) state.finding = false
     }
+  }
+
+  async function refind() {
+    const q = state.q.trim(), seq = findSeq
+    if (!q || state.found === null || state.finding) return
+    try {
+      const r = await api.act('group_card_find', { q })
+      if (seq === findSeq && !state.grant) state.found = foundRows(Array.isArray(r?.people) ? r.people : [])
+    } catch (e) { log(FIND_FAILED, msgOf(e)) }
   }
 
   function openGrant(row) {

@@ -1,5 +1,6 @@
 import { gpsExif, webpWithExif } from './photo-location.mjs'
 import { photoLocationWanted } from '../settings/account-security.mjs'
+import { phonePhotoLocation } from './phone-photo-location.mjs'
 import { FILE_EXT_TEXT, FILE_MAX_BYTES, PHOTO_MAX_BYTES, PHOTO_PICK_MAX, THUMB_EDGE, cleanPhotoName, fileMimeOf, fitSize, isThumb, photoPlan, webpName } from './photo.mjs'
 import { createWebpCanvas, blobBase64 } from './webp-canvas.mjs'
 import { toBase64 } from '../voice/wav.mjs'
@@ -15,10 +16,11 @@ function drawTo(bmp, w, h) {
   return cv
 }
 
-async function locationOf(blob, wanted) {
+async function locationOf(blob, wanted, always) {
   try {
     const exif = gpsExif(new Uint8Array(await blob.arrayBuffer()))
-    return exif && (await wanted()) ? exif : null
+    if (!exif && !always) return null
+    return (await wanted()) && exif ? exif : null
   } catch (e) {
     console.warn('[photo] location unreadable, sending without it', e)
     return null
@@ -34,10 +36,10 @@ function withLocation(buf, exif, w, h) {
 
 const bytesOf = async blob => new Uint8Array(await blob.arrayBuffer())
 
-export async function imageFromBlob(blob, name = 'photo', { keepLocation = photoLocationWanted } = {}) {
+export async function imageFromBlob(blob, name = 'photo', { keepLocation = photoLocationWanted, askEvenWithout = phonePhotoLocation() !== null } = {}) {
   if (!blob || !/^image\//.test(blob.type)) throw new Error('請選一個圖片檔。')
   if (blob.size > PHOTO_PICK_MAX) throw new Error('圖片檔太大了（上限 30 MB），請換一張。')
-  const exif = await locationOf(blob, keepLocation)
+  const exif = await locationOf(blob, keepLocation, askEvenWithout)
   let bmp
   try { bmp = await createImageBitmap(blob) } catch { throw new Error('讀不了這個圖片檔，請換一張。') }
   try {

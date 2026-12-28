@@ -73,6 +73,7 @@ mod windows_known;
 mod marks;
 mod respond_gap;
 mod send_back_ops;
+mod hand_again;
 mod roster_upload;
 mod inbox_pull;
 mod first_line;
@@ -584,6 +585,7 @@ pub struct Core {
     selftest_src: selftest::SelftestFn,
     not_applied_once: HashSet<MailId>,
     unsent_once: HashSet<MailId>,
+    handed_again: HashSet<MailId>,
     probing: bool,
     self_pull_first: HashMap<MailId, u64>,
     self_pull_told: HashSet<(SenderKey, PartnerId)>,
