@@ -508,7 +508,6 @@ pub fn tick_real(now_ms: i64, ctx: &NoticeCtx, notifier: &dyn OwnerNotifier) -> 
     (failed, lines)
 }
 
-/// 最近一次判定的結果與時間（#1512 C）：只給「手機要求重新登入時，這台本機有沒有失效證據」用，不另外讀檔
 static LAST_VERDICT: Mutex<Option<(bool, i64)>> = Mutex::new(None);
 /// 判定結果多久內算數：帳號回報大約每分鐘一輪，超過就當不知道（不放行）
 pub const VERDICT_FRESH_MS: i64 = 10 * 60_000;

@@ -484,7 +484,6 @@ pub struct Core {
     corr: CorrLog,
     /// 夥伴目錄（#2479）：誰是誰、代號是什麼，只問它
     identity: identity::Identity,
-    /// 後台還沒支援夥伴 ID（只有 404；400 是這一批被擋，不算不支援，#2505）：靜默停止，直到下次啟動
     partner_off: bool,
     partner_warned: bool,
     usage_sent_gen: u64,
