@@ -54,7 +54,9 @@ test('#1917 Codex 帳號：別台回報兩個以上才給切，送出去帶的�
   const { ui, calls } = screen()
   await ui.remoteSelect('W', 'codex')
   await ui.remoteSwitch('b@x.test')
-  assert.deepEqual(calls.find(([c]) => c === 'acct_remote_request')[1], { node: 'W', email: 'b@x.test', vendor: 'codex' })
+  const { clientId, ...asked } = calls.find(([c]) => c === 'acct_remote_request')[1]
+  assert.match(clientId, /^[0-9a-f-]{36}$/)
+  assert.deepEqual(asked, { node: 'W', email: 'b@x.test', vendor: 'codex' })
 }))
 
 test('#1917 手機切別台的 Codex 帳號：入口開了才列得出來，送出去的是 codex', () => on(async () => {
@@ -66,7 +68,9 @@ test('#1917 手機切別台的 Codex 帳號：入口開了才列得出來，送�
   }
   const ui = createAccountsUi({ invoke, api: makeAccountsApi(invoke, PHONE_ACCOUNT_CMDS), remoteRun: acctRowRun(makeMobileAccountApi(invoke)), switchVendors: switchableVendors(), reactive: o => o, sleep: async () => {}, local: false })
   assert.equal((await ui.switchRow({ vendor: 'codex', email: 'b@x.test', node: 'W', label: '工作機', synced: () => true })).phase, 'ok')
-  assert.deepEqual(sent, [{ node: 'W', email: 'b@x.test', vendor: 'codex' }])
+  const [{ clientId, ...asked }] = sent
+  assert.match(clientId, /^[0-9a-f-]{36}$/)
+  assert.deepEqual([sent.length, asked], [1, { node: 'W', email: 'b@x.test', vendor: 'codex' }])
 }))
 
 test('#1917 切完的說明：Claude 不用重開，Codex、Grok 要重開；不認得的廠牌當 Claude', () => {

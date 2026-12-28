@@ -18,6 +18,7 @@ mod login;
 pub(crate) mod mail_hold;
 pub(crate) mod new_talk;
 mod outstanding;
+mod turns;
 
 pub const TESTED_VERSION: &str = "0.154.0";
 pub const ENGINE_ID: &str = "codex";
@@ -499,7 +500,6 @@ impl Inner {
                 None => best.push(w),
             }
         }
-        #[cfg(all(feature = "gui", desktop))]
         crate::bridge::usage_totals::codex::set_rollouts(best.iter().filter_map(|(w, cw)| Some((w.session_id.clone()?, std::path::PathBuf::from(cw.path.clone()?)))).collect());
         best
     }
@@ -576,13 +576,7 @@ impl Inner {
         let now = now_ms();
         let mut by_thread: Vec<(String, Vec<String>)> = vec![];
         {
-            let mut g = self.outstanding.lock().unwrap();
-            let expired: Vec<String> = g.iter().filter(|(_, o)| now.saturating_sub(o.t0) > self.outstanding_max_ms).map(|(k, _)| k.clone()).collect();
-            for id in expired {
-                if let Some(o) = g.remove(&id) {
-                    self.ctx.log(format!("codex 回覆等太久，不再追蹤 id={id} -> {}", o.name));
-                }
-            }
+            let g = self.outstanding.lock().unwrap();
             let mut ids: Vec<(&String, &Out)> = g.iter().collect();
             ids.sort_by_key(|(_, o)| o.t0);
             for (id, o) in ids {
@@ -593,9 +587,12 @@ impl Inner {
             }
         }
         for (thread_id, ids) in by_thread {
-            let turns = match self.request("thread/turns/list", json!({ "threadId": thread_id, "limit": 10, "sortDirection": "desc" })).await {
-                Ok(v) => v.get("data").and_then(Value::as_array).cloned().unwrap_or_default(),
+            let turns = match self.turns_for(&thread_id, &ids).await {
+                Ok(turns) => turns,
                 Err(e) => {
+                    for id in &ids {
+                        self.give_up_old(id, now);
+                    }
                     self.once(&format!("turns-{thread_id}"), format!("讀 Codex 回覆失敗（會再試）：{e}"));
                     continue;
                 }
@@ -619,10 +616,13 @@ impl Inner {
                             self.ctx.log(format!("codex 佇列的信還沒被處理 id={id} -> {}（{}s；視窗忙碌中或卡在核准提示？）", o.name, now.saturating_sub(o.t0) / 1000));
                         }
                     }
+                    drop(g);
+                    self.give_up_old(&id, now);
                     continue;
                 };
                 let cut = cut_off(t, held_since);
                 if turn_open(t) && !cut {
+                    self.give_up_old(&id, now);
                     continue;
                 }
                 self.outstanding.lock().unwrap().remove(&id);

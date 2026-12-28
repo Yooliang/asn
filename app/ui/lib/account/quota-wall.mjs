@@ -53,7 +53,7 @@ function deviceAccountOf(group, d, { guess = true } = {}) {
   return evidence.length === 1 ? evidence[0] : ''
 }
 
-const ownLogin = f => accountVendorOf(f) === 'claude' && f?.usage?.customConfig === true
+const ownLogin = f => !isViaPi(f) && accountVendorOf(f) === 'claude' && f?.usage?.customConfig === true
 
 export function accountPartners(vendors, cell, devices) {
   const group = (Array.isArray(vendors) ? vendors : []).find(v => v.key === cell?.vendor)

@@ -15,7 +15,7 @@ pub(crate) fn start_headless(work_dir: &Path) {
     let terms = std::sync::Arc::new(live(work_dir));
     set_global(terms.clone());
     start_reclaim_retry(terms.clone());
-    super::account_watch::start(terms.clone());
+    start_screen_watch(terms.clone(), work_dir);
     crate::launch::mux_watch::start(terms, work_dir, work_dir, std::sync::Arc::new(file_log));
     crate::launch::auto_resume::start(work_dir, work_dir, std::sync::Arc::new(file_log));
 }

@@ -100,10 +100,9 @@ test('開窗結果的 model_note：接舊對話沒套用時顯示一句白話；
   const ex = existingPartnerNoticeText('小乙', '', false, note)
   assert.equal(ex.title, '夥伴已在跑'); assert.ok(ex.body.endsWith(`${note}。`))
   assert.equal(existingPartnerNoticeText('小乙', '', false).body, '「小乙」已經在跑，已切到前景。', '沒有 model_note 不變')
-  // 開窗結果的出口真的有接上
   const js = jsSource('ui/pages/list/list.js')
   assert.match(js, /opened\.model_note/)
-  assert.match(js, /modelNotAppliedNoticeText\(partnerDlg\.name, opened\.model_note\)/)
+  assert.match(js, /modelNotAppliedNoticeText\(typed, opened\.model_note\)/)
 })
 
 test('後端說明字串與前端用的是同一句（讀 Rust 原始碼比對）', () => {

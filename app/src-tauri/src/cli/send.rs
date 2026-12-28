@@ -1,4 +1,4 @@
-use super::caller::{backend, find_caller, identity, relay, whoami, Caller};
+use super::caller::{backend, backend_and, find_caller, identity, relay, whoami, Caller};
 use super::env::Env;
 use super::upload::{attachment_text, prepare_files, tall_image_hint, upload_items, EXIT_ATTACH_MISSING, MAX_FILES};
 use super::{Fail, Io, R};
@@ -122,7 +122,6 @@ pub fn mark_replied(work_dir: &Path, mail_id: &str, now: u64) {
     }
 }
 
-/// 每次寄給某節點／視窗也留記號：橋計時到時，若收件視窗在轉交後曾寄信給原寄件人，就不再寄「沒有回覆」
 pub fn mark_sent(work_dir: &Path, from: &str, to_node: &str, to_agent: &str, now: u64) {
     let d = work_dir.join("sent");
     if std::fs::create_dir_all(&d).is_ok() {
@@ -150,12 +149,6 @@ async fn post_room(rl: &crate::relay::Relay, node: &str, me: &super::caller::Cal
     b["room"] = json!(room);
     let r = rl.api("room_post", Some(b)).await.map_err(unsent)?;
     Ok((room, r))
-}
-
-fn explain(e: String, more: &str) -> Fail {
-    let mut f = backend(e);
-    f.msg = format!("{}\n{more}", f.msg);
-    f
 }
 
 pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
@@ -230,7 +223,7 @@ pub async fn post(argv: &[String], env: &Env, io: &mut Io<'_>, sender: &dyn Fn()
     let attachment_ids = if items.is_empty() { None } else if uploaded.is_some() { uploaded } else { Some(upload_items(&rl, &items).await?) };
     let unsent = |e: String| {
         if no_answer(&e) && again.keep(attachment_ids.as_deref().unwrap_or(&[]), now) {
-            return explain(e, if room.is_empty() { MAYBE_SENT } else { MAYBE_POSTED });
+            return backend_and(e, if room.is_empty() { MAYBE_SENT } else { MAYBE_POSTED });
         }
         backend(e)
     };
@@ -292,6 +285,7 @@ pub async fn post(argv: &[String], env: &Env, io: &mut Io<'_>, sender: &dyn Fn()
         again.done();
         if let Some(r) = &a.reply_to {
             mark_replied(&id.work_dir, r, now);
+            super::ledger_cmd::answered(env, &id.node, &me, r, io);
         }
         mark_sent(&id.work_dir, &me.name, &to_node, &to_agent, now);
         io.outln(&format!("sent id={} to={shown} from={}/{}", r.get("id").and_then(Value::as_str).unwrap_or("?"), id.node, me.name));

@@ -19,7 +19,7 @@ const logFail = (cmd, msg) => {
     const key = `${cmd}\n${text}`
     const now = Date.now()
     const last = recentFail.get(key)
-    if (last !== undefined && now - last < INVOKE_LOG_DEDUP_MS) return
+    if (last !== undefined && Math.abs(now - last) < INVOKE_LOG_DEDUP_MS) return
     if (recentFail.size >= 200) for (const [k, t] of recentFail) if (now - t >= INVOKE_LOG_DEDUP_MS) recentFail.delete(k)
     if (recentFail.size >= 200) recentFail.clear()
     recentFail.set(key, now)
@@ -59,6 +59,8 @@ export const makeRelayApi = (call = invoke) => ({
   partnerAvatar: partner => call('relay_partner_avatar', { partner }),
   setAvatar: avatar => call('relay_set_avatar', { avatar }),
   sendAttachment: payload => call('relay_send_attachment', { payload }),
+  rooms: () => call('relay_rooms'),
+  pair: (action, body) => call('relay_pair', { action, body }),
 })
 export const relayApi = makeRelayApi()
 
@@ -69,7 +71,6 @@ export const transport = {
   taskManagerRestartMux: (confirmed = false) => invoke('task_manager_restart_mux', { confirmed }),
   localWindows: () => invoke('local_windows'),
   partnerRepo: partnerId => invoke('partner_repo', { partnerId }),
-  rooms: () => invoke('relay_rooms'),
   partnerOp: body => invoke('relay_partner_op', { body }),
   selfWindowDefault: taken => invoke('self_window_default', { taken }),
   selfWindowRegister: req => invoke('self_window_register', req),
@@ -213,7 +214,7 @@ export const makeWebSessionsApi = (call = invoke) => ({
   list: () => call('relay_device_web_sessions'),
   logout: node => call('relay_device_web_logout', { node }),
   logoutAll: () => call('relay_device_web_logout_all'),
-  setPin: (pin, old = null) => call('relay_device_web_pin_set', { pin, ...(old === null ? {} : { old }) }),
+  setPin: (pin, old = null, clientId = null) => call('relay_device_web_pin_set', { pin, ...(old === null ? {} : { old }), ...(clientId === null ? {} : { client_id: clientId }) }),
 })
 export const webSessionsApi = makeWebSessionsApi()
 export const cloudApi = {
@@ -477,6 +478,8 @@ export const updateApi = {
 export const PHONE_ACCOUNT_CMDS = Object.freeze({ roster: 'android_acct_roster', remoteList: 'android_acct_list', remoteRequest: 'android_acct_switch', remoteStatus: 'android_acct_status' })
 export const makeAccountsApi = (call = invoke, { roster = 'acct_roster', remoteList = 'acct_remote_list', remoteRequest = 'acct_remote_request', remoteStatus = 'acct_remote_status' } = {}) => ({
   roster: () => call(roster),
+  ledgerRead: () => call('accounts_ledger_read'),
+  ledgerSave: (rev, quota, partners) => call('accounts_ledger_save', { rev, quota, partners }),
   list: () => call('claude_accounts_list'),
   current: () => call('claude_account_current'),
   grokList: () => call('grok_accounts_list'),
@@ -495,7 +498,7 @@ export const makeAccountsApi = (call = invoke, { roster = 'acct_roster', remoteL
   remoteReport: () => call('acct_remote_report'),
   remoteList: node => call(remoteList, { node }),
   remoteAsk: node => call(remoteList, { node, ask: true }),
-  remoteRequest: (node, email, vendor) => call(remoteRequest, { node, email, vendor }),
+  remoteRequest: (node, email, vendor, clientId) => call(remoteRequest, { node, email, vendor, ...(clientId ? { clientId } : {}) }),
   remoteStatus: ids => call(remoteStatus, { ids }),
   remotePending: () => call('acct_remote_pending'),
   remoteApply: (id, confirmed) => call('acct_remote_apply', { id, confirmed }),
@@ -652,7 +655,7 @@ export const mobilePushApi = makeMobilePushApi()
 
 export const makeMobileAccountApi = (call = invoke) => ({
   list: node => call('android_acct_list', { node }),
-  switchTo: (node, email, vendor = 'claude') => call('android_acct_switch', { node, email, vendor }),
+  switchTo: (node, email, vendor = 'claude', clientId) => call('android_acct_switch', { node, email, vendor, ...(clientId ? { clientId } : {}) }),
   status: ids => call('android_acct_status', { ids }),
   cancel: id => call('android_acct_cancel', { id }),
   roster: () => call('android_acct_roster'),

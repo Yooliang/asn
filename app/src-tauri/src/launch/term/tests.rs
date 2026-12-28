@@ -4248,10 +4248,10 @@ mod mux_mode {
     }
 
     #[test]
-    fn 送鍵入口_開關關著直接回錯_四條都先檢查() {
+    fn 送鍵入口_開關關著直接回錯_每一條都先檢查() {
         let src = crate::settings::src_scan::module_source("launch/term.rs").replace("\r\n", "\n");
-        for head in ["pub fn partner_phone_offer(terms", "pub fn partner_phone_answer(terms", "pub fn window_phone_offer(terms", "pub fn window_phone_answer(terms"] {
-            let i = src.find(head).expect(head);
+        for head in ["partner_phone_offer", "partner_phone_answer", "window_phone_offer", "window_phone_answer", "partner_login_url", "partner_login_code_send", "window_login_url", "window_login_code_send"].map(|f| ["pub fn ", f, "(terms"].concat()) {
+            let (head, i) = (head.as_str(), src.find(&head).unwrap_or_else(|| panic!("{head}")));
             let body = &src[i..i + src[i..].find("\n}\n").unwrap()];
             let (gate, call) = (body.find("screen_watch_required()?").expect(head), body.find("terms.").unwrap());
             assert!(gate < call, "要先檢查開關：{head}");
@@ -4638,7 +4638,7 @@ mod mux_mode {
         }
         assert!(attention_log_line(&shown).contains("甲") && attention_log_line(&shown).contains("只記錄、不提醒"));
         let src = crate::settings::src_scan::module_source("launch/term.rs").replace("\r\n", "\n");
-        let body = src.split("pub fn start_screen_watch(").nth(1).unwrap().split("pub fn live(").next().unwrap();
+        let body = include_str!("screen_loop.rs");
         assert!(body.contains("record_notice("), "背景工作要經過共用的記錄函式");
         let record = src.split("fn record_notice(").nth(1).unwrap().split("\n}\n").next().unwrap();
         assert!(record.contains("notice_for(&DisplayName::new(name), code)"), "提醒清單要經過 notice_for");

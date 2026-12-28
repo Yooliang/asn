@@ -1,5 +1,5 @@
 import { TIMED_OUT } from '../notice/plain-errors.mjs'
-import { cleanDrafts } from './draft-store.mjs'
+import { cleanDrafts, textKey } from './draft-store.mjs'
 
 export const DRAFTS_WAIT_MS = 1000
 export const DRAFTS_LOAD_MS = 2000
@@ -28,7 +28,7 @@ export async function createAppDrafts({ store, onHide, timers = globalThis, log 
     reading = false
   }
   function catchUp() {
-    const untouched = Object.fromEntries(Object.entries(cleanDrafts(saved?.texts)).filter(([key]) => !typed.has(key)))
+    const untouched = Object.fromEntries(Object.entries(cleanDrafts(saved?.texts)).filter(([key]) => !typed.has(textKey(key))))
     fill?.(untouched)
     if (!waiting) return
     waiting = { ...untouched, ...waiting }
@@ -47,7 +47,7 @@ export async function createAppDrafts({ store, onHide, timers = globalThis, log 
     load: () => cleanDrafts(saved?.texts),
     onLate: fn => { fill = fn },
     save(texts) {
-      if (reading) for (const key of Object.keys(texts)) typed.add(key)
+      if (reading) for (const key of Object.keys(texts)) typed.add(textKey(key))
       waiting = texts
       later()
     },

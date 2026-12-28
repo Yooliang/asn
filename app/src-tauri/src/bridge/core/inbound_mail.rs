@@ -118,7 +118,7 @@ impl Core {
             } else {
                 let awaiting = self.is_awaiting_partner(&target).await;
                 let text = awaiting.then(|| crate::launch::awaiting::mail_reply_for(&target, self.headless_viewable())).or_else(|| self.engines.as_ref()?.down_reply(&target)).or_else(|| self.engine_only_reply(|e| e.unreachable_reply(&target))).or_else(|| self.owner_unreachable(&m, &offline, &target)).unwrap_or_else(|| format!("找不到名叫「{target}」的 session（目前可達：{names}）{}", self.unreachable_note(&offline)));
-                self.send_back(&Origin::of(&p), &text, None, None).await;
+                self.send_back_kept(&Origin::of(&p), &text, None, None).await;
             }
             self.ack_ids(&[m.id.clone()]).await;
             return None;
@@ -146,6 +146,9 @@ impl Core {
             let sid = if self.engine_of(Some(&to)) == "claude" { po.as_ref().and_then(|po| po.command_target(&to)) } else { None };
             match (po, sid) {
                 (Some(po), Some(sid)) => {
+                    if !self.take_letter(&m.id).await {
+                        return Some(target);
+                    }
                     self.log.line(&format!("id={} from={}/{} is a slash command /{} for {target}: handed to the window's plugin", m.id, m.from_node, from_agent, cmd.command));
                     let sender = p.sender_desc.clone();
                     po.start_command(CommandJob { mail_id: m.id.clone(), partner: to.clone(), window: target.clone(), command: cmd.command, args: cmd.args, from_node: m.from_node.clone(), from_agent: from_agent.clone(), sender, reply_from: self.cfg.mailbox_name.clone() }, sid);
@@ -177,8 +180,10 @@ impl Core {
         if self.submit_must_wait(&m, &to) {
             return Some(target);
         }
+        if !self.take_letter(&m.id).await {
+            return Some(target);
+        }
         let late = self.late_from.take().or_else(|| self.held_first.get(&m.id).copied());
-        // 註明的時間：後台記的寄出時間優先（半夜寄來、早上才接回，不能寫成早上）；沒有才用收發室先留著的時間
         let await_at = self.await_first.remove(&m.id).map(|t| m.sent_ms.unwrap_or(t));
         let origin = Origin::of(&p);
         self.pending.push(p);
@@ -203,15 +208,21 @@ impl Core {
             self.last_requester.insert(to.clone(), LastReq { from_node: m.from_node.clone(), from_agent: from_agent.clone(), mail_id: m.id.clone(), t: self.now });
         }
         self.persist();
-        let body = attach::notes_for(&mail::escape_body(&m.body), &m.attachments, self.cfg.attach_cmd.as_deref());
+        let typed_body = attach::notes_for(&mail::escape_body(&m.body), &m.attachments, self.cfg.attach_cmd.as_deref());
         let pre_engine = if self.is_respond(Some(&to)) { "respond".to_string() } else { self.engine_of(Some(&to)) };
         if let Some(line) = self.status_nudge_note(&to, m.trust == "owner").await {
             note = if note.is_empty() { line.to_string() } else { format!("{note}\n{line}") };
         }
-        let pre_body = format!("{}\n{}{}{}", mail_head(&m, &self.engine_label_of(Some(&to))), mail::insert_await_line(mail::preamble_late_kind(&m, &pre_engine, late, self.held_auth.contains(&m.id), self.window_has_plugin(Some(&to))), await_at), if resend_note.is_empty() { String::new() } else { format!("{resend_note}\n") }, if note.is_empty() { String::new() } else { format!("{note}\n") });
+        let has_plugin = self.window_has_plugin(Some(&to));
+        let section = self.tips_section(m.tips.as_ref(), &pre_engine, has_plugin);
+        let body = match m.tips.as_ref().filter(|_| section.is_some()) {
+            Some(tips) => attach::notes_for(&mail::escape_body(&self.tip_texts.shown_body(&m.body, tips)), &m.attachments, self.cfg.attach_cmd.as_deref()),
+            None => typed_body.clone(),
+        };
+        let pre_body = format!("{}\n{}{}{}", mail_head(&m, &self.engine_label_of(Some(&to))), mail::insert_await_line(mail::preamble_tips(&m, &pre_engine, late, self.held_auth.contains(&m.id), has_plugin, section.as_deref()), await_at), if resend_note.is_empty() { String::new() } else { format!("{resend_note}\n") }, if note.is_empty() { String::new() } else { format!("{note}\n") });
         let text = self.with_path_line(format!("{pre_body}{body}"), Some(&to));
         let mut typed = false;
-        let delivered = match self.owner_mail_into_window(&m, &to, &body).await {
+        let delivered = match self.owner_mail_into_window(&m, &to, &typed_body).await {
             Typed::Sent => {
                 typed = true;
                 self.record_typed(&m.id, Stage::Sent);

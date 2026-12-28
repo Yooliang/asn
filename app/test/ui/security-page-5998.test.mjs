@@ -14,7 +14,7 @@ globalThis.__TAURI__ = {
 const { SettingsPanel } = await import('../../ui/lib/settings/settings-panel.mjs')
 const { SETTING_CATS, catSummary } = await import('../../ui/lib/settings/settings-cats.mjs')
 const { CAT_NEEDS, catsFor } = await import('../../ui/lib/settings/setting-needs.mjs')
-const { SECURITY_ITEMS, SECURITY_KEY, SECURITY_SCOPE_TEXT, SECURITY_TEXT, securityAside, securityScope, trustedPhones, loginOkShown } = await import('../../ui/lib/settings/security.mjs')
+const { SECURITY_ITEMS, SECURITY_KEY, SECURITY_PHONE_SECTIONS, SECURITY_SCOPE_TEXT, SECURITY_TEXT, securityAside, securityScope, trustedPhones, loginOkShown } = await import('../../ui/lib/settings/security.mjs')
 const { AsnDeviceDesk } = await import('../../ui/parts/device-desk.mjs')
 const { TEXT: KNOWN } = await import('../../ui/lib/device/known-peers.mjs')
 const { capsDesktop } = await import('../../ui/shells/caps-desktop.mjs')
@@ -40,7 +40,7 @@ const stOf = (over = {}) => ({
 })
 const mount = (catKey, over, props = {}) => mountComponent(SettingsPanel, { st: stOf(over), catKey, meAv: '', ...props })
 const LOGIN_OK_P1 = `${KNOWN.loginOk}：${PHONE.label}`
-const SEVEN = ['允許我的其他設備替這台開新夥伴', '允許移動設備查看終端', SECURITY_TEXT.remoteControl, SECURITY_TEXT.permPhone, SECURITY_TEXT.allowSwitch, LOGIN_OK_P1]
+const SEVEN = ['允許我的其他設備替你的電腦開新夥伴', '允許移動設備查看終端', SECURITY_TEXT.remoteControl, SECURITY_TEXT.permPhone, SECURITY_TEXT.allowSwitch, LOGIN_OK_P1]
 
 test('#5998 設定有「安全性」一類，電腦、手機、網頁都有；七項加「傳圖時保留位置」與「網頁自動登出」；資料夾、上限、手機登入標「僅限這台電腦」，其他標「全帳號」', () => {
   const cat = SETTING_CATS.find(c => c.key === SECURITY_KEY)
@@ -60,6 +60,9 @@ test('#5998 設定有「安全性」一類，電腦、手機、網頁都有；�
   assert.equal(securityAside([]), '')
   assert.equal(catSummary(SECURITY_KEY), SECURITY_TEXT.summary)
   assert.equal(catSummary(SECURITY_KEY, {}, { mobile: true }), SECURITY_TEXT.summary)
+  for (const k of ['summary', 'remoteLaunchNote', 'mobileView', 'remoteControlNote', 'permPhoneNote', 'allowSwitch', 'allowSwitchNote', 'photoLocation', 'photoLocationNote']) assert.ok(!SECURITY_TEXT[k].includes('這台'), `#8550 ${k} 是全帳號項目，不該寫這台：${SECURITY_TEXT[k]}`)
+  assert.equal(SECURITY_TEXT.allowSwitch, SECURITY_TEXT.allowSwitchPhone, '#8550 電腦與手機切換帳號說法一致')
+  assert.ok(SECURITY_TEXT.loginHead.includes('這台') && SECURITY_TEXT.noPhones.includes('這台'), '#8550 本機項目照舊寫這台')
 })
 
 test('#5998 電腦的安全性頁：七項都在；全帳號的段排前面，僅限這台的段排後面，範圍標在每個區段標題右邊，不在項目底下另起一行', async () => {
@@ -82,7 +85,7 @@ test('#5998 電腦的安全性頁：七項都在；全帳號的段排前面，�
 test('#5998 允許開新夥伴、查看終端不在「視窗與系統匣」；資料夾與上限不在舊的啟動設定鍵打開的頁', async () => {
   const w = mount('window')
   try {
-    assert.ok(!switchOf(w, '允許我的其他設備替這台開新夥伴'), '允許開新夥伴已搬走')
+    assert.ok(!switchOf(w, '允許我的其他設備替你的電腦開新夥伴'), '允許開新夥伴已搬走')
     assert.ok(!switchOf(w, '允許移動設備查看終端'), '允許查看終端已搬走')
     assert.ok(switchOf(w, '電腦重開後自動接回夥伴'), '同一段其他項目還在')
   } finally { w.unmount() }
@@ -172,14 +175,16 @@ test('#5998 讀不到這台的橋設定時，安全性頁原位寫讀不到，�
   } finally { m.unmount() }
 })
 
-test('#5998 手機與網頁的安全性頁：同一份畫面，只有全帳號的「傳圖時保留位置」，其他項目存在各台電腦上、只寫去哪裡改', async () => {
-  for (const props of [{ phone: true, caps: capsAndroid }, { caps: capsWeb }]) {
+test('#5998 手機與網頁的安全性頁：同一份畫面；手機另有五項全帳號開關（#7017），網頁只有「傳圖時保留位置」，各寫剩下的去哪裡改', async () => {
+  const PHONE_LABELS = SECURITY_PHONE_SECTIONS.flatMap(sec => sec.rows.map(r => r.label))
+  for (const [props, want, note] of [[{ phone: true, caps: capsAndroid }, [SECURITY_TEXT.photoLocation, ...PHONE_LABELS], SECURITY_TEXT.phoneNote], [{ caps: capsWeb, webLock: true }, [SECURITY_TEXT.photoLocation], SECURITY_TEXT.webNote]]) {
     const m = mount(SECURITY_KEY, { bridge: undefined, launch: undefined }, props)
     try {
       await settle(m)
-      assert.ok(textOf(m).includes(SECURITY_TEXT.phoneNote))
+      assert.ok(textOf(m).includes(note), note)
+      assert.ok(!textOf(m).includes('其他項目請到電腦 ASN 的設定裡改'), '不再叫人到電腦改這五項')
       assert.ok(!textOf(m).includes('這頁決定你的其他設備能對這台電腦做什麼'), '手機與網頁也不再有頂端說明')
-      assert.deepEqual(labels(m), [SECURITY_TEXT.photoLocation])
+      assert.deepEqual(labels(m), want)
     } finally { m.unmount() }
   }
 })

@@ -8,6 +8,7 @@ import { sheetLive } from '../helpers/sheet-live-2105.mjs'
 import { RADIUS_TOKENS, decodeEntLoose, decodeHrefLoose, looseLinkHtml, hasImport, kitScopeDefs, radiusDefinitions, radiusVarRefs, resolveLoose, scanRadius, styleImportHrefs, tokenPropertyRegistrations, makeSheetLoadedLoose } from '../helpers/token-radius-scan-2105.mjs'
 import { boundNames, cssUnescape, lexJs, makeImportViolations } from '../helpers/js-import-guard-2105.mjs'
 import { TOKENS as SP_TOKENS, maskCommentsAndStrings, spDefinitions } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'
+import { pagesOf } from '../helpers/sheet-pages-2105.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const read = rel => fs.readFileSync(path.join(root, rel), 'utf8')
@@ -17,8 +18,9 @@ const KIT_IMPORT = "import { loadsKitCss } from '../helpers/kit-css-load.mjs'"
 const SHEET_IMPORT = "import { sheetLive } from '../helpers/sheet-live-2105.mjs'"
 const GUARD_IMPORT = "import { boundNames, cssUnescape, lexJs, makeImportViolations } from '../helpers/js-import-guard-2105.mjs'"
 const SPACING_IMPORT = "import { TOKENS as SP_TOKENS, maskCommentsAndStrings, spDefinitions } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'"
-const EXACT_IMPORTS = Object.freeze([SCANNER_IMPORT, KIT_IMPORT, SHEET_IMPORT, GUARD_IMPORT, SPACING_IMPORT])
-const BANNED_NAMES = Object.freeze(['decodeEntLoose', 'decodeHrefLoose', 'looseLinkHtml', 'RADIUS_TOKENS', 'styleImportHrefs', 'radiusDefinitions', 'scanRadius', 'tokenPropertyRegistrations', 'loadsKitCss', 'sheetLive', 'linkTags', 'tagAttrs', 'resolveHref', 'decodeEntities', 'entityChar', 'NAMED_ENTITIES', 'RAW_TEXT', 'BREAKOUT', 'INTEGRATION', 'parseTags', 'boundNames', 'lexJs', 'SP_TOKENS', 'maskCommentsAndStrings', 'spDefinitions', 'scan', 'radiusDecls', 'customProps', 'hardcodedPx', 'pxByProp', 'varSpans', 'plainPx', 'propertyInitialValues', 'cssTrim', 'TOKENS', 'EXACT', 'RADIUS_NAME', 'TOKEN_NAME', 'RADIUS_VAR', 'SP_NAME', 'resolveLoose', 'cssUnescape', 'kitScopeDefs', 'hasImport', 'radiusVarRefs', 'makeSheetLoadedLoose', 'makeImportViolations'])
+const PAGES_IMPORT = "import { pagesOf } from '../helpers/sheet-pages-2105.mjs'";
+const EXACT_IMPORTS = Object.freeze([SCANNER_IMPORT, KIT_IMPORT, SHEET_IMPORT, GUARD_IMPORT, SPACING_IMPORT, PAGES_IMPORT])
+const BANNED_NAMES = Object.freeze(['decodeEntLoose', 'decodeHrefLoose', 'looseLinkHtml', 'RADIUS_TOKENS', 'styleImportHrefs', 'radiusDefinitions', 'scanRadius', 'tokenPropertyRegistrations', 'loadsKitCss', 'sheetLive', 'linkTags', 'tagAttrs', 'resolveHref', 'decodeEntities', 'entityChar', 'NAMED_ENTITIES', 'RAW_TEXT', 'BREAKOUT', 'INTEGRATION', 'parseTags', 'boundNames', 'lexJs', 'SP_TOKENS', 'maskCommentsAndStrings', 'spDefinitions', 'scan', 'radiusDecls', 'customProps', 'hardcodedPx', 'pxByProp', 'varSpans', 'plainPx', 'propertyInitialValues', 'cssTrim', 'TOKENS', 'EXACT', 'RADIUS_NAME', 'TOKEN_NAME', 'RADIUS_VAR', 'SP_NAME', 'resolveLoose', 'cssUnescape', 'kitScopeDefs', 'hasImport', 'radiusVarRefs', 'makeSheetLoadedLoose', 'makeImportViolations', 'pagesOf'])
 const importViolations = makeImportViolations(EXACT_IMPORTS, BANNED_NAMES)
 const kitRootDefs = css => { const root = kitScopeDefs(css.replace(/(--radius-1[ \t\n\r\f]*:)([;}])/g, '$1 $2')).root; return '--radius-1' in root ? { '--radius-1': root['--radius-1'] } : {} }
 const stripRaw = html => html.replace(/<plaintext(?=[\s/>])(?:[^>"']|"[^"]*"|'[^']*')*>[\s\S]*$/i, '').replace(/<!-->|<!--->|<!--[\s\S]*?(?:--!?>|$)/g, '').replace(/<(script|textarea|title|template|noscript|xmp|iframe|noembed|noframes|select|frameset)(?=[\s/>])(?:[^>"']|"[^"]*"|'[^']*')*>(?:[\s\S]*?<\/\1(?=[\s/>])(?:[^>"']|"[^"]*"|'[^']*')*>|[\s\S]*$)/gi, '')
@@ -76,12 +78,12 @@ test('#2105 token 前提：kit.css 的 --radius-1 恰定義一次且為 4px、�
   assert.deepEqual(radiusDefinitions('@property --radius\\-1{initial\\-value:9px}'), [{ token: '--radius-1', value: '9px' }])
 })
 
-test('#2105 group 圓角：宣告數恰釘（圓角 27 條、間距 86 條）、圓角值恰為實測、等值寫死 4px 歸零、token 恰 3 處，非 px 圓角宣告新增或換值也要更新守門', () => {
+test('#2105 group 圓角：宣告數恰釘（圓角 27 條、間距 87 條）、圓角值恰為實測、等值寫死 4px 歸零、token 恰 3 處，非 px 圓角宣告新增或換值也要更新守門', () => {
   const css = read('ui/themes/base/group.css')
   const found = scanRadius(css)
-  assert.equal(found.decls.length, 113, `group.css 圓角／間距宣告應恰為實測 113 條，掃到 ${found.decls.length} 條，新增宣告（非 px 圓角、scroll 間距都算）要在同一張 PR 更新這支守門`)
+  assert.equal(found.decls.length, 114, `group.css 圓角／間距宣告應恰為實測 114 條，掃到 ${found.decls.length} 條，新增宣告（非 px 圓角、scroll 間距都算）要在同一張 PR 更新這支守門`)
   assert.equal(found.radius.length, 27, `group.css 圓角宣告應恰為實測 27 條，掃到 ${found.radius.length} 條，新增非 px 圓角宣告（rem／%／關鍵字／calc 縮放）也要在同一張 PR 更新這支守門`)
-  assert.equal(found.spacing.length, 86, `group.css 間距宣告應恰為實測 86 條，掃到 ${found.spacing.length} 條，新增 scroll 間距等宣告也要在同一張 PR 更新這支守門`)
+  assert.equal(found.spacing.length, 87, `group.css 間距宣告應恰為實測 87 條，掃到 ${found.spacing.length} 條，新增 scroll 間距等宣告也要在同一張 PR 更新這支守門`)
   assert.deepEqual(found.radius.map(d => d.value), ['14px 14px 0 0', '14px 14px 0 0', '10px', '10px', 'var(--radius-1)', '6px', 'var(--radius-1)', '3px', '6px', '9px', '50%', '7px', '6px', '6px', '12px', '17px', 'var(--radius-1)', '3px', '3px', '9px', '8px', '5px', '0 0 7px 7px', '8px', '6px', '9px', '6px'], 'group.css 圓角宣告值應恰為實測 27 處，換成 rem／%／關鍵字等非 px 寫法或新增都要在同一張 PR 更新這支守門，新增的 4px 要改 var(--radius-1)')
   assert.deepEqual(found.px.map(d => d.px), ['14px', '14px', '14px', '14px', '10px', '10px', '6px', '3px', '6px', '9px', '7px', '6px', '6px', '12px', '17px', '3px', '3px', '9px', '8px', '5px', '7px', '7px', '8px', '6px', '9px', '6px'], 'group.css 圓角寫死 px 應恰為實測 26 處（遷移前 29 處），換值或新增都要在同一張 PR 更新這支守門')
   assert.deepEqual(found.exact, [], 'border-radius 的 4px 要改 var(--radius-1)')
@@ -142,7 +144,7 @@ test('#2105 載入 group.css 的頁面都有以 link href 載入定義 token 的
     .filter(f => String(f).toLowerCase().endsWith('.html'))
     .map(f => String(f).split(path.sep).join('/'))
   const loading = pages.filter(f => sheetLoaded(`pages/${f}`, read(`ui/pages/${f}`), 'themes/base/group.css')).sort()
-  assert.deepEqual(loading, ['chat/chat.html', 'liff/liff.html', 'list/list.html'])
+  assert.deepEqual(loading, pagesOf('themes/base/group.css'))
   const cssSet = new Set(fs.readdirSync(path.join(root, 'ui'), { recursive: true })
     .map(x => String(x).split(path.sep).join('/')).filter(x => x.toLowerCase().endsWith('.css')))
   for (const f of pages) {

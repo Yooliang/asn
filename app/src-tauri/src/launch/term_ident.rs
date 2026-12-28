@@ -12,15 +12,11 @@ use crate::partner::record::TermId;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-/// 從起點往上最多讀幾層的命令列找包裝殼
 const WRAPPER_DEPTH: usize = 8;
-/// `sh -c` 版包裝殼接在腳本後面的固定參數（組法見 `local::mux_wrapped_argv_sh`）
 const SH_WRAP_NAME: &str = "asn-wrap";
 
-/// 收發橋交來的一位：拿來認他在哪一列
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct TermSeen {
-    /// 程序編號（沒有程序可看的是 0）
     pub pid: u32,
     pub session: Option<String>,
     pub partner: PartnerId,
@@ -30,7 +26,6 @@ pub(crate) struct TermSeen {
 
 enum Spot {
     Current(String),
-    /// 暫時接不回的列（終端鍵）
     Parked(TermId),
 }
 

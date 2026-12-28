@@ -1,4 +1,5 @@
 import fs from 'node:fs'
+import path from 'node:path'
 import { appendDurable, cfg, ensureDir, env, idArg, lock, makeLog, ownerOf, readJsonl, safeText } from './lib.mjs'
 import { reportOf } from './report-data.mjs'
 
@@ -18,10 +19,21 @@ function pausedBy(m, to) {
   return { hold: waits.some(w => Date.now() < w.end), after: mine.length ? Math.max(...mine) : null }
 }
 
+const ledgerRooms = path.join(cfg.home, 'ledger', 'rooms')
+let ledgerWatch = null
+async function ledgerMails() {
+  if (!fs.existsSync(ledgerRooms)) return []
+  if (!ledgerWatch) try { ledgerWatch = fs.watch(ledgerRooms, () => kick()) } catch (e) { log(`fs.watch unavailable: ${e.code}`) }
+  try {
+    const { localMails } = await import('./ledger-local.mjs')
+    return localMails()?.mails.filter(m => m.phase === 'open') ?? []
+  } catch (e) { log(`ledger read failed: ${e.code ?? e.message}`); return [] }
+}
+
 async function tick() {
   const done = new Set(readJsonl(cfg.done).map(d => d?.id))
   const batch = []
-  for (const m of readJsonl(cfg.inbox)) {
+  for (const m of [...readJsonl(cfg.inbox), ...await ledgerMails()]) {
     if (!m?.id || done.has(m.id)) continue
     const to = ownerOf(m)
     const { hold, after } = pausedBy(m, to)

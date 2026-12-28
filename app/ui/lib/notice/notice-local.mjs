@@ -92,10 +92,10 @@ const askRow = f => {
   return { key: `local:${ASK_KIND}:${f.id}`, kind: ASK_KIND, level: 'A', batch: f.id, title, lines: [], text: title, note: '', actions: [{ id: 'open', label: ASK_ACTION, disabled: false }], dismissible: false, friendId: f.id }
 }
 
-export function buildLocalNotices({ asks = [], launch = null, keyless = null, unnumberedList = [], nodeNames = {}, dismissed = {}, notified = [], friends = [], now = Date.now() } = {}) {
+export function buildLocalNotices({ asks = [], launch = null, keyless = null, unnumberedList = [], nodeNames = {}, dismissed = {}, notified = [], friends = [], quiet = () => false, now = Date.now() } = {}) {
   const seenAsk = new Set()
   const askList = (Array.isArray(asks) ? asks : []).filter(f => f && f.id)
-  const rows = [...askList.filter(f => (f.pending !== true || !resolveTyped(askList, f.node, f.agent)) && !seenAsk.has(f.id) && seenAsk.add(f.id)).map(askRow), ...(launch ? [launchRow(launch)] : [])]
+  const rows = [...askList.filter(f => (f.pending !== true || !resolveTyped(askList, f.node, f.agent)) && !quiet(f.id) && !seenAsk.has(f.id) && seenAsk.add(f.id)).map(askRow), ...(launch ? [launchRow(launch)] : [])]
   const removable = [...new Set(keyless?.removable ?? [])], config = [...new Set(keyless?.config ?? [])], sameName = [...new Set(keyless?.sameName ?? [])]
   const stuck = keyless?.stuck && Array.isArray(keyless.stuck.names) ? keyless.stuck : null
   const all = [...new Set([...removable, ...config, ...sameName, ...(stuck?.names ?? [])])]

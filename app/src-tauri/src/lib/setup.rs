@@ -127,13 +127,11 @@ pub(super) fn setup(app: &mut tauri::App, ctx: SetupCtx) -> Result<(), Box<dyn s
             let _ = h.emit("claude-account-auto", o);
         }));
     }
-    // Grok 帳號自動加入／回存：啟動後 20 秒起每 60 秒一次（沒登入 Grok 就什麼都不動）；--shot 截圖模式不動
     if handle.state::<App>().shot.is_none() {
         let h = handle.clone();
-        let every = std::time::Duration::from_millis(env_ms("ASN_GROK_AUTO_MS", 60_000));
-        tauri::async_runtime::spawn(grok_accounts::auto_loop(std::time::Duration::from_secs(20), every, move |o| {
+        tauri::async_runtime::spawn(grok_accounts::auto_loop(grok_accounts::AUTO_FIRST, grok_accounts::auto_every(), move |o| {
             let _ = h.emit("grok-account-auto", o);
-        }));
+        }, |line| elog!("{line}")));
     }
     if handle.state::<App>().shot.is_none() {
         let h = handle.clone();
@@ -242,9 +240,9 @@ pub(super) fn setup(app: &mut tauri::App, ctx: SetupCtx) -> Result<(), Box<dyn s
         if handle.state::<App>().shot.is_none() {
             let dir = handle.state::<App>().data_dir.clone();
             r.set_caps_source(relay::LOGIN_WINDOW_MODE, Arc::new(move || launch::pi_login::caps_real(&dir)));
-            let (r6, r7, wd6) = (r.clone(), r.clone(), work_dir.clone());
+            let (r6, r7, wd6, wd7) = (r.clone(), r.clone(), work_dir.clone(), work_dir.clone());
             let every = std::time::Duration::from_secs(300);
-            tauri::async_runtime::spawn(acct_remote::report_loop(r.link.polls.watch(), std::time::Duration::from_secs(5), every, move || login_turned(r7.clone()), move || report_accounts(r6.clone(), wd6.clone())));
+            tauri::async_runtime::spawn(acct_remote::report_loop(r.link.polls.watch(), std::time::Duration::from_secs(5), every, move || login_turned(r7.clone(), wd7.clone()), move || report_accounts(r6.clone(), wd6.clone())));
         }
         #[cfg(desktop)]
         if handle.state::<App>().shot.is_none() {

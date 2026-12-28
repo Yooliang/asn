@@ -119,17 +119,13 @@ impl PartnerOps {
         r
     }
 
-    /// pi 視窗：開放「切換模型」「改名」（走擴充的控制檔管道，見 engines/pi_control.rs；pi 忙碌時排隊）與「關閉」
     pub(super) fn execute_pi(&self, op: &Op, window: &roster::Window) -> OpResult {
         if op.op == "close" {
             return self.close_pi(op, window);
         }
+        self.pi_queue_settle(self.env.now_ms());
         if op.op == "rename" {
-            let r = self.rename_pi(op, window);
-            if r.status == "ok" {
-                self.env.relabel_pi_terminal(&op.name, &op.new_name);
-            }
-            return r;
+            return self.rename_pi(op, window);
         }
         if op.op != "model" {
             return failed("pi 視窗目前只能切換模型、改名和關閉，其他操作尚未開放");
@@ -139,9 +135,12 @@ impl PartnerOps {
         match super::engines::pi_control::set_model(&self.env.pi_home(), window.session_id.as_deref().unwrap_or_default(), &pi_model_spec(&op.model), &env) {
             Ok(v) if v.get("queued").and_then(Value::as_bool) == Some(true) => ok(
                 "pi 正在忙，已排隊：做完這一輪就會切換模型",
-                Some(json!({ "engine": "pi", "queued": true, "model": v.get("model"), "provider": v.get("provider") })),
+                Some(json!({ "engine": "pi", "queued": true, "tells_failure": self.pi_queue_note(op, window, &v), "model": v.get("model"), "provider": v.get("provider") })),
             ),
-            Ok(v) => ok("已切換模型", Some(json!({ "engine": "pi", "model": v.get("model"), "provider": v.get("provider") }))),
+            Ok(v) => {
+                self.pi_queue_replaced(op);
+                ok("已切換模型", Some(json!({ "engine": "pi", "model": v.get("model"), "provider": v.get("provider") })))
+            }
             Err(e) => failed(e),
         }
     }
@@ -165,8 +164,14 @@ impl PartnerOps {
         }
         let env = super::engines::pi_control::SetModelEnv { now: &|| self.env.now_ms(), alive: &|p| os.alive(p), sleep: &|ms| self.env.pi_sleep(ms), wait_ms: self.env.pi_wait_ms(), poll_ms: 500 };
         match super::engines::pi_control::set_name(&self.env.pi_home(), window.session_id.as_deref().unwrap_or_default(), new, &env) {
-            Ok(v) if v.get("queued").and_then(Value::as_bool) == Some(true) => ok("pi 正在忙，已排隊：做完這一輪就會改名", Some(json!({ "engine": "pi", "queued": true, "new_name": new }))),
-            Ok(_) => ok("已改名", Some(json!({ "engine": "pi", "new_name": new }))),
+            Ok(v) if v.get("queued").and_then(Value::as_bool) == Some(true) => {
+                ok("pi 正在忙，已排隊：做完這一輪就會改名", Some(json!({ "engine": "pi", "queued": true, "tells_failure": self.pi_queue_note(op, window, &v), "new_name": new })))
+            }
+            Ok(_) => {
+                self.pi_queue_replaced(op);
+                self.env.relabel_pi_terminal(&op.name, new);
+                ok("已改名", Some(json!({ "engine": "pi", "new_name": new })))
+            }
             Err(e) => failed(e),
         }
     }

@@ -21,7 +21,7 @@ const NAME = 'function public.asn_relay_partner_op('
 const PATCH = f => /pg_get_functiondef/.test(read(f)) && read(f).includes('asn_relay_partner_op')
 const REWRITES = files.filter(f => read(f).toLowerCase().includes(`create or replace ${NAME}`))
 const LAST_REWRITE = REWRITES.at(-1)
-const rewriteOnly = sql => { const at = sql.indexOf(`create or replace ${NAME}`); return sql.slice(at, sql.indexOf('$function$;', at) + 11) }
+const rewriteOnly = sql => { const at = sql.toLowerCase().indexOf(`create or replace ${NAME}`); return sql.slice(at, sql.indexOf('$function$;', at) + 11) }
 
 const CODEX = P(1), CLOUD = P(2)
 async function seed(db) {
@@ -53,7 +53,7 @@ test('#1917 下令的函式：畫面、後台和狀態表說做得到的，照�
   assert.deepEqual(await accepted(db), CLAIMED)
 })
 
-const MAY_REWRITE = ['20261023100000', '20261028100000', '20261028210000', '20261123120000', '20261125410000', '20261129800000', '20261130600000', '20261208170000', '20261208190000']
+const MAY_REWRITE = ['20261023100000', '20261028100000', '20261028210000', '20261123120000', '20261125410000', '20261129800000', '20261130600000', '20261208170000', '20261208190000', '20261227560000']
 test('#1917 下令的函式只准在現有那一版上換一小段：整支重寫的檔晚到，會把後面幾支加的蓋掉而且不報錯', () => {
   assert.deepEqual(REWRITES.map(f => f.slice(0, 14)), MAY_REWRITE, '新的資料庫檔請用 pg_get_functiondef 換掉一小段，檔號用最新的')
 })

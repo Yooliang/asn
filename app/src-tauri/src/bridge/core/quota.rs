@@ -59,8 +59,6 @@ impl Core {
         if self.quota_until == 0 {
             return;
         }
-        // 登入失效的扣住：worker 真的在工作了（不是「沒東西等」或試送沒回應），告訴登入失效偵測它好了，失效狀態才會解除（不然一時失敗會一直標失效、每 6 小時再提醒）
-        #[cfg(feature = "gui")]
         if self.hold_auth && matches!(why, "worker reported sent" | "worker reported fail" | "worker reported misrouted" | "worker replied") {
             crate::login_watch::record_worker_recovered(self.now as i64);
         }
@@ -89,17 +87,10 @@ impl Core {
     }
 
     pub(super) fn default_wake_report() -> Option<Arc<dyn Fn() + Send + Sync>> {
-        #[cfg(all(feature = "gui", desktop, not(test)))]
-        return Some(Arc::new(crate::claude_login::wake_report));
-        #[allow(unreachable_code)]
-        None
+        cfg!(not(test)).then(|| Arc::new(crate::claude_login::wake_report) as Arc<dyn Fn() + Send + Sync>)
     }
 
-    /// 收發室 worker 自己的 Claude 登入失效（todo-next-197）：照額度用完的做法扣住——這輪交辦的信放回去、不 ack、不再一封一封試，
-    /// 寄件人同一段失效期間只通知一次；恢復靠每小時試送最舊的一封，或偵測到重新登入就提早試送，worker 能工作就依序重送。
-    /// 同時記進登入失效偵測，讓本人收到通知（worker 明確回報的登入失效一筆就算，見 login_watch 的 WorkerAuth；試送成功就告訴偵測它好了）。自動回信模式沒有「轉交中」可扣，照原本的逾時流程
     pub(super) async fn on_worker_auth_failed(&mut self) {
-        #[cfg(feature = "gui")]
         crate::login_watch::record_worker_login_error(self.now as i64);
         if self.cfg.respond.is_some() {
             self.respond_auth().await;
@@ -130,7 +121,7 @@ impl Core {
                     wake();
                     self.log.line("worker login failure: woke the account report");
                 }
-                None => self.log.line("worker login failure: no account report to wake (not a desktop build)"),
+                None => self.log.line("worker login failure: no account report to wake"),
             }
         }
         let until = resets_at.map(|s| s * 1000 + QUOTA_MARGIN_MS + (self.quota_jitter)().min(QUOTA_JITTER_MAX_MS)).or(was_holding.then_some(self.quota_until)).filter(|u| *u > now).unwrap_or(now + QUOTA_RETRY_MS);
@@ -249,11 +240,14 @@ impl Core {
     pub(super) async fn quota_hold_room(&mut self, room: &Value, member: &str, msg: &Value) -> bool {
         let room_id = room.get("id").and_then(Value::as_str).unwrap_or("").to_string();
         let seq = json_u64(msg.get("seq"));
-        if self.idx(&rooms::room_uuid(&room_id, seq, member)).is_some() || self.held.contains(&room_id, seq, member) {
+        if self.idx(&self.seats.mail_id(&room_id, seq, member)).is_some() || self.held.contains(&room_id, seq, member) {
             return true;
         }
         if self.quota_held_rooms() >= QUOTA_ROOM_MAX {
             self.quota_cap_hit(&format!("room={room_id} #{seq}"), QUOTA_ROOM_MAX).await;
+            return false;
+        }
+        if !self.take_letter(&self.seats.mail_id(&room_id, seq, member)).await {
             return false;
         }
         let h = Held { room_id: room_id.clone(), room_name: room.get("name").and_then(Value::as_str).unwrap_or("").to_string(), member: member.to_string(), seq, due: self.quota_until, delay_ms: 0, wake: Wake { rank: 1, total: 1, before: vec![] }, fails: 0, held_at: self.now };
@@ -335,6 +329,7 @@ impl Core {
         }
         order.sort();
         self.log.line(&format!("quota over: resending {} held mails in received order", order.len()));
+        self.renew_held_tips(&order.iter().map(|(_, _, id)| id.clone()).collect::<Vec<_>>()).await;
         for (_, _, id) in order {
             let Some(it) = self.held_items.remove(&id) else { continue };
             self.pending.retain(|p| p.id != id);
@@ -373,6 +368,7 @@ impl Core {
         self.probing = true;
         let mut expired: Vec<Held> = vec![];
         let outcome = if let (true, Some((_, _, id))) = (pick_mail, mail) {
+            self.renew_held_tips(std::slice::from_ref(&id)).await;
             match self.held_items.remove(&id) {
                 Some(it) => {
                     self.log.line(&format!("quota probe: sending oldest held mail id={id}"));
@@ -395,7 +391,7 @@ impl Core {
             self.log.line(&format!("quota probe: sending oldest held room message room={} #{}", h.room_id, h.seq));
             let r = self.release_held_item(&h, now, &mut expired).await;
             if matches!(r, RelOutcome::Delivered) {
-                self.probe_id = Some(rooms::room_uuid(&h.room_id, h.seq, &h.member));
+                self.probe_id = Some(self.seats.mail_id(&h.room_id, h.seq, &h.member));
             }
             r
         } else {
@@ -436,10 +432,8 @@ impl Core {
         }
     }
 
-    /// Sent 比額度事件晚到、而那封是群組訊息（已排進 HeldStore）：其實已經轉交成功，從清單拿掉並開始等回覆，恢復後不再轉交一次
     pub(super) fn quota_sent_after_hold_room(&mut self, id: &str) {
-        let Some(h) = self.held.items().iter().find(|h| h.held_at > 0 && rooms::room_uuid(&h.room_id, h.seq, &h.member) == id).cloned() else { return };
-        // RoomRef.window 留後台成員字串裡的名字（之後對後台讀群組用）；收件視窗用名單上的名字
+        let Some(h) = self.held.items().iter().find(|h| h.held_at > 0 && self.seats.mail_id(&h.room_id, h.seq, &h.member) == id).cloned() else { return };
         let window = rooms::member_window(&h.member);
         let to = self.member_target(&format!("room:{}", h.seq), &h.member);
         let target = if to.is_empty() { self.unaddressed_window().unwrap_or_default() } else { to };

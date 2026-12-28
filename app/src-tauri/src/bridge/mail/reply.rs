@@ -55,9 +55,16 @@ pub fn responsive_note_with(engine_id: &str, plugin: bool, room_id: Option<&str>
     if engine_id != "claude" || plugin {
         return responsive_note(engine_id);
     }
-    let how = match room_id {
+    format!("{RESPONSIVE_HEAD}{}{}{RESPONSIVE_TAIL}", crate::bridge::claude_mail::owner_ask_note_no_mod(), send_how(room_id))
+}
+
+fn send_how(room_id: Option<&str>) -> String {
+    match room_id {
         Some(room) => format!("回這個群組：{} --room {room} --body \"內文\"。", send_cmd()),
         None => format!("寄信：{} --to <回信位址> --body \"內文\" --no-reply。", send_cmd()),
-    };
-    format!("{RESPONSIVE_HEAD}{}{how}{RESPONSIVE_TAIL}", crate::bridge::claude_mail::owner_ask_note_no_mod())
+    }
+}
+
+pub fn tips_block(section: &str, engine_id: &str, plugin: bool, room_id: Option<&str>) -> String {
+    if engine_id == "claude" && !plugin { format!("{}\n{section}\n", send_how(room_id)) } else { format!("{section}\n") }
 }

@@ -1,5 +1,6 @@
 import { isChatKey } from '../partner-id.mjs'
-import { isPositive, trimmed, uniqueStrings } from '../core/value.mjs'
+import { visibleName } from '../partner/partner-name.mjs'
+import { isPositive, oldestGone, trimmed, uniqueStrings } from '../core/value.mjs'
 
 export const MAX_PROJECTS = 30
 export const MAX_PROJECT_CHATS = 300
@@ -27,7 +28,7 @@ const listOf = v => (Array.isArray(v) ? v : [])
 const byText = (a, b) => (a < b ? -1 : a > b ? 1 : 0)
 
 export const newProjectId = (random = n => globalThis.crypto.getRandomValues(new Uint8Array(n))) => [...random(10)].map(b => ID_CHARS[b % ID_CHARS.length]).join('')
-export const cleanProjectName = raw => trimmed(raw).replace(/[\p{Cc}\p{Cf}]/gu, '').replace(/\s+/g, ' ').trim()
+export const cleanProjectName = raw => visibleName(trimmed(raw).replace(/\p{Cc}/gu, '').replace(/\s+/g, ' '))
 const nameLength = name => Array.from(name).length
 const nameKey = name => name.normalize('NFKC').toLowerCase()
 
@@ -146,7 +147,7 @@ export const projectOverText = over => {
 export const chatProjects = state => new Map(listOf(state?.members).filter(m => m.project !== NO_PROJECT).map(m => [m.chat, m.project]))
 export const projectOf = (state, chat) => listOf(state?.members).find(m => m.chat === chat)?.project ?? NO_PROJECT
 export const projectName = (state, id) => listOf(state?.projects).find(p => p.id === id)?.name ?? ''
-export const projectChatCount = (state, id) => listOf(state?.members).filter(m => m.project === id).length
+export const projectChatCount = (state, id, onList = () => true) => listOf(state?.members).filter(m => m.project === id && onList(m.chat)).length
 
 export function projectNameProblem(state, raw, selfId = '') {
   const name = cleanProjectName(raw)
@@ -186,14 +187,17 @@ export function removeProject(state, id, at = Date.now()) {
   return accept(cur, { projects: cur.projects.filter(p => p.id !== id), removed: [...cur.removed, { id, at: after(at, old.at) }] })
 }
 
-export function moveToProject(state, chat, id, at = Date.now()) {
+export function moveToProject(state, chat, id, at = Date.now(), gone = null) {
   const cur = normalizeProjects(state)
   if (!isProjectChat(chat)) return refuse(cur, PROJECT_CHAT_BAD_TEXT)
   if (id !== NO_PROJECT && !cur.projects.some(p => p.id === id)) return refuse(cur, PROJECT_GONE_TEXT)
   const old = cur.members.find(m => m.chat === chat)
   if ((old?.project ?? NO_PROJECT) === id) return { ok: true, state: cur, text: '' }
-  if (id !== NO_PROJECT && !old?.project && chatProjects(cur).size >= MAX_PROJECT_CHATS) return refuse(cur, PROJECT_CHATS_FULL_TEXT)
-  return accept(cur, { members: [...cur.members.filter(m => m.chat !== chat), { chat, project: id, at: after(at, old?.at) }] })
+  const over = id !== NO_PROJECT && !old?.project ? chatProjects(cur).size + 1 - MAX_PROJECT_CHATS : 0
+  const out = oldestGone(cur.members.filter(m => m.project !== NO_PROJECT), m => gone?.(m.chat), over)
+  if (out.length < over) return refuse(cur, PROJECT_CHATS_FULL_TEXT)
+  const members = cur.members.map(m => (out.includes(m) ? { ...m, project: NO_PROJECT, at: after(at, m.at) } : m))
+  return accept(cur, { members: [...members.filter(m => m.chat !== chat), { chat, project: id, at: after(at, old?.at) }] })
 }
 
 export const orderedProjects = (state, order) => {

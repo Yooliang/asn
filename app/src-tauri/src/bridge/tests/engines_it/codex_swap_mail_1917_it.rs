@@ -1,5 +1,6 @@
 use super::*;
 use crate::bridge::engines::codex::mail_hold;
+use crate::bridge::tests::ledger_it::{letter, steps_in};
 
 #[tokio::test]
 async fn _1917_codex_換班中進來的信先留著_換好後送到新的那段對話_不送進舊的() {
@@ -115,4 +116,35 @@ async fn _1917_codex_換了登入的帳號_讀取用的程序要重開_沒換就
     look().await;
     look().await;
     assert_eq!(started(), before + 1);
+}
+
+#[tokio::test]
+async fn _1917_codex_信走帳本_換班中扣著的只記領走_這時重開也會再來_送到新的那段才記做完() {
+    let d = tempfile::tempdir().unwrap();
+    let (old, new) = ("00000000-0000-7000-8000-00000000ad01", "00000000-0000-7000-8000-00000000ad02");
+    let cx = codex_fx(d.path(), vec![json!({"id": old, "name": "換班的", "updatedAt": 3000})], &[old], true, false, &[("FAKE_CODEX_REPLY", "接手的回")]);
+    let mut h = codex_eh(&cx, &[]).await;
+    let seat = "n:T/換班的";
+    h.fr.pair(&[(seat, "換班的")]);
+    h.core.pull("startup", now()).await;
+    mail_hold::set(old, true);
+    h.fr.say_to(seat, 1, letter(1, json!({"to_agent": "換班的", "body": "等一下再看"})));
+    h.core.pull_mail("bell-mail", now()).await;
+    tokio::time::sleep(std::time::Duration::from_millis(700)).await;
+    while let Ok(ev) = h.rx.try_recv() {
+        h.core.on_engine_event(ev, now()).await;
+    }
+    let claimed = ("claimed".to_string(), 1);
+    assert_eq!(steps_in(h.work.path()), [claimed.clone()], "扣著的信不能記成做完");
+    assert!(cx.queues().is_empty());
+
+    h.restart().await;
+    swap_window(&cx, "換班的", old, new);
+    mail_hold::set(old, false);
+    h.core.pull("startup", now()).await;
+    h.wait("新的那段回覆", |h| !h.fr.sent().is_empty()).await;
+    h.core.pull("poll", now()).await;
+    assert_eq!(cx.queues().iter().map(|q| q["argv"][2].as_str().unwrap().to_string()).collect::<Vec<_>>(), [new], "只送一次，送進新的那段");
+    let steps = steps_in(h.work.path());
+    assert_eq!(steps.iter().filter(|s| **s == ("done".to_string(), 1)).count(), 1, "{steps:?}");
 }

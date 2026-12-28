@@ -26,7 +26,7 @@ fn read_request(c: &mut TcpStream) -> String {
 }
 
 fn say_ok(c: &mut TcpStream) {
-    c.write_all(b"HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: 11\r\n\r\n{\"ok\":true}").unwrap();
+    c.write_all(b"HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: 9\r\n\r\n{\"seq\":1}").unwrap();
 }
 
 #[tokio::test]

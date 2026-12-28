@@ -86,8 +86,8 @@ test('#1917 表上寫的要和「叫回來」真的收的引擎一樣', () => {
 
 test('#1917 表上寫的要和一鍵安裝的工具目錄一樣', () => {
   const tools = JSON.parse(code('shared/agent-tools.catalog.json')).tools
-  for (const [vendor, route, tool] of [['claude', 'local', 'claude'], ['codex', 'local', 'codex'], ['gemini', 'local', 'agy'], ['grok', 'local', 'grok'], ['muse', 'local', 'muse'], ['deepseek', 'local', 'deepseek'], ['minimax', 'local', 'minimax'], ['deepseek', 'pi', 'pi']]) {
-    assert.equal(tools.find(t => t.id === tool)?.install.kind === 'verified', works(vendor, route, 'install'), tool)
+  for (const [vendor, route, tool] of [['claude', 'local', 'claude'], ['codex', 'local', 'codex'], ['gemini', 'local', 'agy'], ['grok', 'local', 'grok'], ['muse', 'local', 'muse'], ['deepseek', 'local', 'dsh'], ['minimax', 'local', 'mcode'], ['deepseek', 'pi', 'pi']]) {
+    assert.equal(['verified', 'npm'].includes(tools.find(t => t.id === tool)?.install.kind), works(vendor, route, 'install'), tool)
   }
 })
 
@@ -114,7 +114,7 @@ test('#1917 定義裡的操作名稱要跟程式收的一樣；還沒接上的�
 test('#1917 叫停：操作還沒接上時沒有一家能寫能用；接上之後，選單按得動的才寫能用', () => {
   const pending = data.contract.opsPending.includes('interrupt')
   for (const [vendor, engine] of [['claude', 'claude'], ['codex', 'codex'], ['gemini', 'gemini'], ['grok', 'grok'], ['muse', MUSE_CODE_ENGINE], ['deepseek', 'deepseek'], ['minimax', 'minimax']]) {
-    const item = menuItems(partner(engine), ctx).find(i => i.key === 'interrupt')
+    const item = menuItems(partner(engine, 'busy'), ctx).find(i => i.key === 'interrupt')
     const done = capsOf(data, vendor, 'local').interrupt.status === 'done'
     if (pending || !item?.ok) assert.equal(done, false, `${vendor} 的「interrupt」：畫面上按不動，不能寫能用`)
   }
@@ -148,7 +148,7 @@ test('#1917 列缺口：看得出哪一家缺哪一項，共用的有標出來�
   const codex = gapsOf(d, { vendor: 'codex' }).filter(r => r.route === 'local').map(r => r.id)
   assert.ok(codex.includes('rename') && !codex.includes('mail-in'))
   assert.equal(gapsOf(d, { vendor: 'minimax' }).find(r => r.route === 'pi' && r.id === 'handover').shared, true)
-  const off = gapsOf(copy(), { vendor: 'minimax' }).filter(r => r.route === 'cloud')
+  const off = gapsOf(copy(), { vendor: 'deepseek' }).filter(r => r.route === 'cloud')
   assert.deepEqual(off.map(r => [r.id, r.status]), [['*', 'cannot']], '整種開法用不到的也要列，不能看起來像沒缺')
   assert.ok(off[0].why)
   const run = spawnSync(process.execPath, [path.join(ROOT, 'app/test/tools/vendor-gaps.mjs'), 'codex', '--all'], { encoding: 'utf8' })

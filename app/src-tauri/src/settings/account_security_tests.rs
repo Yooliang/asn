@@ -76,3 +76,18 @@ fn 登入與登出都清掉帳號安全性設定的副本() {
     let helper = src.split("pub fn account_changed(").nth(1).and_then(|r| r.split("\n}\n").next()).unwrap();
     assert!(helper.contains("account_security::forget(data_dir)"));
 }
+
+#[cfg(unix)]
+#[test]
+fn 同步回來的值跟副本一樣就不重寫檔_不一樣才寫() {
+    use std::os::unix::fs::MetadataExt;
+    let d = tempfile::tempdir().unwrap();
+    let reply = json!({ "security": { "remote_launch": true, "perm_phone": false } });
+    assert!(save_from(d.path(), &reply));
+    let ino = std::fs::metadata(cache_path(d.path())).unwrap().ino();
+    assert!(save_from(d.path(), &reply));
+    assert_eq!(std::fs::metadata(cache_path(d.path())).unwrap().ino(), ino, "內容沒變不重寫");
+    assert!(save_from(d.path(), &json!({ "security": { "remote_launch": true, "perm_phone": true } })));
+    assert_ne!(std::fs::metadata(cache_path(d.path())).unwrap().ino(), ino, "內容變了才寫");
+    assert!(current(d.path()).perm_phone);
+}
