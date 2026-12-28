@@ -1,4 +1,3 @@
-//! asn room confirm-request／confirm-status：危險操作前請主持人確認、查放行（假後端，不碰真實後端）
 use super::*;
 use crate::cli::confirm::{parse_args, status_line};
 
@@ -14,6 +13,12 @@ fn confirm_backend(status: &'static str, consumed: bool) -> Fake {
             let b = req.json();
             if b["kind"] == "spend" && b["summary"].as_str().unwrap_or("").contains("太多") {
                 return Resp::json(429, json!({"error": "rate_limited"}));
+            }
+            if b["summary"] == "主人不在" {
+                return Resp::json(409, json!({"error": "owner_not_member"}));
+            }
+            if b["summary"] == "查不到主人" {
+                return Resp::json(409, json!({"error": "no_owner"}));
             }
             Resp::ok(json!({"id": CID, "short": "0b9c8f3a", "seq": 7, "status": "pending"}))
         }
@@ -67,7 +72,7 @@ fn 請求_用我在的群組送出_內容帶視窗名_印出編號() {
     let f = fx(&b.url(), Some("T-視窗甲"));
     let (c, out, err) = go(&f.env, &["room", "confirm-request", "--room", "財務小組", "--kind", "data_change", "--summary", "沖銷 12 筆既有帳目"], "");
     assert_eq!(c, 0, "{err}");
-    assert!(out.contains("已請主持人確認（#0b9c8f3a，修改或刪除既有資料）") && out.contains(&format!("id={CID}")) && out.contains("confirm-status"), "{out}");
+    assert!(out.contains("已請主人確認（#0b9c8f3a，修改或刪除既有資料）") && out.contains(&format!("id={CID}")) && out.contains("confirm-status"), "{out}");
     let post = b.of("room_confirm_request").into_iter().next().unwrap();
     let body = post.json();
     assert_eq!((body["room"].as_str(), body["as_agent"].as_str(), body["kind"].as_str(), body["summary"].as_str()), (Some("g1"), Some("T-視窗甲"), Some("data_change"), Some("沖銷 12 筆既有帳目")));
@@ -125,6 +130,20 @@ fn 請求_不在的群組被擋_太多筆待確認有提示() {
 }
 
 #[test]
+fn 請求_主人不在群組或查不到主人_講白話_叫它先不要動手() {
+    let b = confirm_backend("pending", false);
+    let f = fx(&b.url(), Some("T-視窗甲"));
+    let (c, out, err) = go(&f.env, &["room", "confirm-request", "--room", "g1", "--kind", "spend", "--summary", "主人不在"], "");
+    assert_eq!(c, 3, "{err}");
+    assert!(err.contains("你的主人不在這個群組") && err.contains("先不要動手") && !err.contains("owner_not_member"), "{err}");
+    assert!(!out.contains("已請主人確認"), "{out}");
+    let (c, out, err) = go(&f.env, &["room", "confirm-request", "--room", "g1", "--kind", "spend", "--summary", "查不到主人"], "");
+    assert_eq!(c, 13, "{err}");
+    assert!(err.contains("後台查不到這台電腦的主人") && err.contains("先不要動手") && !err.contains("no_owner"), "{err}");
+    assert!(!out.contains("已請主人確認"), "{out}");
+}
+
+#[test]
 fn 查放行_approved_用掉一次_peek_不用掉_其他狀態有各自的結束碼() {
     for (status, consumed, code, text) in [("approved", true, 0, "approved"), ("pending", false, 10, "pending"), ("denied", false, 11, "denied"), ("used", false, 12, "used"), ("expired", false, 12, "expired")] {
         let b = confirm_backend(status, consumed);
@@ -157,7 +176,7 @@ fn 查放行_群組裡看到的短編號也可以_這台沒送過就說清楚() 
     let f = fx(&b.url(), Some("T-視窗甲"));
     let ask = |id: &str| go(&f.env, &["room", "confirm-status", id], "");
     let (c, _, err) = ask("#0b9c8f3a");
-    assert!(c == 3 && err.contains("這台沒有送過 #0b9c8f3a 這個請求") && err.contains("重新請主持人確認"), "{err}");
+    assert!(c == 3 && err.contains("這台沒有送過 #0b9c8f3a 這個請求") && err.contains("重新請主人確認"), "{err}");
     assert!(b.of("room_confirm_status").is_empty());
 
     let (c, _, err) = go(&f.env, &["room", "confirm-request", "--room", "財務小組", "--kind", "deploy", "--summary", "部署"], "");
