@@ -1,4 +1,6 @@
 const BOUNDARY = '(?![-_])(?=$|[\\s\\p{P}\\p{S}])'
+const DONE = new RegExp(`^${BOUNDARY}`, 'u')
+export const nameEnds = rest => DONE.test(rest)
 export function mentionRe(labels, aiNames = []) {
   const names = [...new Set([...labels, ...aiNames].filter(Boolean))].sort((a, b) => b.length - a.length)
   const tail = n => (aiNames.includes(n) ? `(?:（[^（）<]{1,60}）)${labels.includes(n) ? '?' : ''}` : '')
