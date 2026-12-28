@@ -21,12 +21,13 @@ export function validSessionId(s) {
 }
 
 /** 視窗名：控制字元換空白、斜線換減號（斜線是「節點/視窗」位址分隔）、收尾空白、限 MAX_NAME 字 */
+const cutChars = (s, n) => [...String(s)].slice(0, n).join('')
+
 export function cleanWindowName(s) {
-  return String(s ?? '')
+  return cutChars(String(s ?? '')
     .replace(/[\u0000-\u001f\u007f]/g, ' ')
     .replace(/[/\\]/g, '-')
-    .trim()
-    .slice(0, MAX_NAME)
+    .trim(), MAX_NAME)
     .trim()
 }
 
@@ -109,8 +110,8 @@ export function usageTotalsOf(entries, header) {
 
 export function windowRecord({ sessionId, name, pid, cwd, state, model, provider, context, totals, error, failedMails, at }) {
   const rec = { v: 1, engine: 'pi', ext: EXT_VERSION, sessionId, name, pid, cwd: String(cwd ?? ''), state: state === 'busy' ? 'busy' : 'idle' }
-  if (model) rec.model = String(model).slice(0, 80)
-  if (model && provider) rec.provider = String(provider).slice(0, 40)
+  if (model) rec.model = cutChars(model, 80)
+  if (model && provider) rec.provider = cutChars(provider, 40)
   const used = typeof context?.tokens === 'number' ? Math.round(context.tokens) : NaN
   const limit = typeof context?.contextWindow === 'number' ? Math.round(context.contextWindow) : NaN
   if (Number.isFinite(used) && used > 0 && Number.isFinite(limit) && limit > 0) {
@@ -127,7 +128,7 @@ export function windowRecord({ sessionId, name, pid, cwd, state, model, provider
 
 export function turnError(messages) {
   const last = (Array.isArray(messages) ? messages : []).findLast(m => m?.role === 'assistant')
-  return last?.stopReason === 'error' ? String(last.errorMessage || '沒有說明原因').slice(0, 200) : ''
+  return last?.stopReason === 'error' ? cutChars(last.errorMessage || '沒有說明原因', 200) : ''
 }
 
 function writeJsonAtomic(file, obj) {
