@@ -128,7 +128,7 @@ export async function api(action, { method = 'GET', body, query = '' } = {}) {
   try { data = JSON.parse(text) } catch {}
   if (!res.ok) {
     const e = new Error(`${action} HTTP ${res.status} ${data?.error ?? ''}`.trim())
-    e.status = res.status; e.code = data?.error
+    e.status = res.status; e.code = data?.error; e.reason = data?.reason
     throw e
   }
   if (!data || typeof data !== 'object' || Array.isArray(data) || !fromBackend(action, data)) throw new Error(`${action} 收到的不是 ASN 的回應，可能被防火牆或防護頁擋住`)
@@ -246,8 +246,8 @@ export const headText = v => [...String(v ?? '')
   .replace(/</g, '＜').replace(/>/g, '＞').replace(/=/g, '＝')
   .replace(/\s+/g, ' ').trim()].slice(0, 80).join('')
 
-export function realName(id, node, shown) {
-  const mail = shown && readJsonl(cfg.inbox).find(m => m.id === id)
+export function realName(id, node, shown, more = []) {
+  const mail = shown && [...readJsonl(cfg.inbox), ...more].find(m => m.id === id)
   const own = mail && headText(mail.from_node) === node && headText(mail.from_agent) === shown ? mail.from_agent : shown
   return /[\x00-\x1f\x7f]/.test(own) ? shown : own
 }

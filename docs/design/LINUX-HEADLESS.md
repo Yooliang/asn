@@ -484,7 +484,7 @@ GitHub Actions 停擺時，可在 Windows／macOS／Linux 本機直接編出 Lin
 ## 無視窗版接上手機選項框（#2863）
 
 視窗版「夥伴停在選單時，手機對話裡出選項按鈕」的整條路，無視窗版和它共用同一份程式，只是接點在無視窗的地方：
-- 讀畫面：`asn-bridge run` 的畫面監看（launch/term/account_watch.rs 的 HeadlessWatch）每輪讀每扇夥伴視窗，認出的選單種類經 `notices::record_notice`／`publish_notices` 寫進提示表，和視窗版迴圈是同一組函式。
+- 讀畫面：`asn-bridge run` 的畫面監看（launch/term/screen_loop.rs 的 `ScreenLoop`，跟視窗版同一份，#8607）每輪讀每扇夥伴視窗，認出的選單種類寫進提示表；停在登入逾時、停在選單超過 5 分鐘，跟視窗版一樣通知本人手機。只差兩處：這一版沒有畫面可看，所以還沒進到對話的視窗也一直讀，換帳號畫面沒替本人按時多通知一次。
 - 傳到手機：`perm_remote::run_poller`（視窗版與無視窗版同一個迴圈）每 3 秒把現在的框建成請求（perm_req_create，用節點金鑰，不需要本人簽章），手機按了就領回（perm_req_take）、核對雜湊後才送鍵；後台敲門鈴時由橋的門鈴處理（bell::wake_perm）叫醒領取。能力 `ask_serve` 在無視窗版也登記，手機靠它知道這台能回答。
 - 重開：送到手機、還沒有結果的那幾筆存在資料夾的 `asked-boxes.json`（只有編號與雜湊，沒有框裡的字）。重開後框還在就接著領手機的回答，不重問；框不在了就收掉手機那筆。視窗版也一樣（`view/perm_kept.rs`）。
 - 開關：遠端管理開著，而且 `remote perm` 沒關。只有這個框的文字與選項離開這台電腦（夥伴畫面不離開電腦的唯一例外），內容經後台、只給本人。

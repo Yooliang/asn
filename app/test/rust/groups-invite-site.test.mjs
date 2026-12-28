@@ -31,7 +31,7 @@ const { showInvite } = await import(pathToFileURL(path.join(root, 'site_official
 function runPage(pathname, search = '', hash = '') {
   const els = {}
   const el = () => ({ hidden: true, textContent: '', href: '', listeners: {}, addEventListener(e, f) { this.listeners[e] = f } })
-  for (const id of ['bad', 'code', 'code-row', 'open', 'copy']) els[id] = el()
+  for (const id of ['bad', 'code', 'code-row', 'open', 'web', 'copy']) els[id] = el()
   showInvite({ getElementById: id => els[id] }, { pathname, search, hash }, {}, { prompt() {} })
   return els
 }

@@ -1,4 +1,5 @@
 import fs from 'node:fs'
+import path from 'node:path'
 import { cfg, Fail, need, postOnce, realName, TO_RE, UUID_RE } from './lib.mjs'
 
 const MAX_BODY = 20000
@@ -37,7 +38,9 @@ async function main(argv) {
   if (toNode === cfg.node) throw new Fail(1, '收件人是自己這個節點')
   const from = (a.from || cfg.names[0]).trim().slice(0, 100)
   if (!cfg.names.includes(from)) throw new Fail(1, `「${from}」不在自己的名字清單上（${cfg.names.join('、')}）`)
-  const toAgent = realName(a.replyTo, toNode, shown)
+  const used = a.replyTo && fs.existsSync(path.join(cfg.home, 'ledger', 'rooms'))
+  const kept = used ? await import('./ledger-local.mjs').then(m => m.localMails({ all: true })?.mails).catch(() => []) : []
+  const toAgent = realName(a.replyTo, toNode, shown, kept)
   let r
   try {
     r = await postOnce('send', { to_node: toNode, to_agent: toAgent || undefined, body, reply_to: a.replyTo || undefined, from_agent: from, expects_reply: !!a.reply }, x => typeof x.id === 'string')
@@ -48,6 +51,9 @@ async function main(argv) {
   console.log(`sent id=${r.id} to=${a.to} from=${cfg.node}/${from}`)
   const note = quotaNote(r)
   if (note) console.log(note)
+  if (!used) return
+  const left = await import('./ledger-local.mjs').then(m => m.noteReplied(a.replyTo.toLowerCase())).catch(e => `信寄出了，但本機帳本記不到（${e.message}）`)
+  if (left) console.error(left)
 }
 
 main(process.argv.slice(2)).then(() => {}, e => { console.error(e instanceof Fail ? e.message : `錯誤：${e.message}`); process.exitCode = e instanceof Fail ? e.code : 4 })
