@@ -141,6 +141,8 @@ h3 { font-size: 15px; font-weight: 700; margin: 18px 0 4px; }
 .gate.is-stop { color: #b02114; border-color: var(--stop); font-weight: 700; border-radius: 2px; }
 .gate.is-hold { color: var(--ink); border-color: var(--ink); font-weight: 700; border-radius: 2px; }
 .gate.is-draft { border: 1.5px dashed var(--go); color: var(--go); font-weight: 700; border-radius: 2px; }
+.gate:has(small) { height: auto; }
+.gate small { display: block; font: 700 13px/1.2 var(--num); color: var(--ink); }
 .why { font-size: 13px; margin-top: 3px; }
 #pack { margin: -10px 0 10px; }
 #pack .in-pack { font: 600 16px/1.2 var(--num); white-space: normal; }
