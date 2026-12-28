@@ -5,6 +5,7 @@ import { t } from '../i18n/t.mjs'
 import { WEB_IDLE_TEXT } from '../device/web-idle-text.mjs'
 
 export const PHOTO_LOCATION_KEY = 'keep_photo_location'
+export const ACCOUNT_SECURITY_POLL_MS = 60_000
 
 export const ACCOUNT_SECURITY_API = authApi
 
@@ -20,6 +21,7 @@ const shapeOk = all => Boolean(all) && typeof all === 'object' && !Array.isArray
 
 export function accountSecurityState(ref, { api = authApi, editable = true, log = console.info } = {}) {
   const values = ref(null), busy = ref(false), msg = ref(''), msgKey = ref('')
+  let edits = 0
   const load = async () => {
     try {
       const all = await api.getAccountSecurity()
@@ -28,8 +30,19 @@ export function accountSecurityState(ref, { api = authApi, editable = true, log 
       msgKey.value = ''
     } catch (e) { log('[ASN] account security read failed', msgOf(e)); values.value = null; msgKey.value = ''; msg.value = plainError(e, ACCOUNT_SECURITY_TEXT.unread) }
   }
+  const reload = async () => {
+    if (busy.value) return
+    const at = edits
+    try {
+      const all = await api.getAccountSecurity()
+      if (at !== edits || !shapeOk(all)) return
+      values.value = all
+      if (!msgKey.value) msg.value = ''
+    } catch (e) { log('[ASN] account security reread failed', msgOf(e)) }
+  }
   const toggle = async (key, want) => {
     if (!editable || busy.value || securityValue(values.value, key) === null) return
+    edits++
     busy.value = true; msg.value = ''; msgKey.value = key
     try {
       const all = await api.setAccountSecurity(key, want)
@@ -37,7 +50,7 @@ export function accountSecurityState(ref, { api = authApi, editable = true, log 
       values.value = all
     } catch (e) { log('[ASN] account security save failed', key, msgOf(e)); msg.value = plainError(e, ACCOUNT_SECURITY_TEXT.saveFailed) } finally { busy.value = false }
   }
-  return { values, busy, msg, msgKey, load, toggle, editable }
+  return { values, busy, msg, msgKey, load, reload, toggle, editable }
 }
 
 export async function photoLocationWanted({ api = authApi, log = console.warn } = {}) {
