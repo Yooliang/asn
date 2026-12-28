@@ -125,7 +125,7 @@ impl Core {
             "expired" => format!("你寄給 {shown} 的這封信沒有送進去：對方視窗的確認框太久沒有人按，已經收掉了。收發室不會重送，要送請再寄一次。"),
             _ => format!("你寄給 {shown} 的這封信可能卡在對方視窗的確認框，對方還沒看到。需要有人在那台電腦上按確認；收發室不會重送。"),
         };
-        self.send_back(&f.origin, &text, None, Some(false)).await;
+        self.send_back_kept(&f.origin, &text, None, Some(false)).await;
     }
 }
 

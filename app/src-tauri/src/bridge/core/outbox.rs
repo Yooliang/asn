@@ -22,7 +22,7 @@ const REPLY_SEND_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(8
 const REPLY_SEND_TIMEOUT: std::time::Duration = std::time::Duration::from_millis(300);
 const ATTACH_GONE_TRAILER: &str = "（附件已過期，沒有附上）";
 
-#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
 pub(super) struct OutboxItem {
     pub client_id: String,
     pub to_node: String,
@@ -36,10 +36,14 @@ pub(super) struct OutboxItem {
     pub first_failed_at: u64,
     pub attempts: u32,
     pub next_at: u64,
-    /// 不是 None＝這封信已放棄（值是原因），這筆只代表「還欠原寄件人一則放棄通知」：body 已清空、不再重寄回信。
-    /// 通知送達才真正移除。舊版存檔沒有這個欄位，讀回來當 None（serde default），新舊檔案互通
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gave_up: Option<String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub notice: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub behalf: Option<PartnerId>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub reached: bool,
 }
 
 impl OutboxItem {
@@ -362,20 +366,15 @@ impl Core {
             reply_to: o.id.clone(),
             from_agent: from.to_string(),
             expects_reply: expects,
-            // 目前橋的回信一律不帶附件，這裡永遠是空的；附件過期改寄那段（outbox_resend）是給之後有附件時用的
-            attachment_ids: vec![],
             first_failed_at: self.now,
-            attempts: 0,
-            next_at: 0,
-            gave_up: None,
+            ..Default::default()
         };
         if self.outbox.has_gave_up(&o.id) {
-            // 這封信已經放棄並通知了對方：後來才來的後段不能單獨寄出（對方會收到沒頭沒尾的半封信），丟掉只記 log，原信照常 ack
             self.log.line(&format!("reply id={} later part dropped: the mail was already given up", o.id));
             return ReplyOutcome::Stored;
         }
         if self.outbox.has_reply(&o.id) {
-            return match self.outbox_store(item).await {
+            return match self.outbox_store(item, true).await {
                 ReplyOutcome::Failed => {
                     self.log.line(&format!("reply id={} later part cannot be stored: giving up the whole mail", o.id));
                     self.outbox_give_up(&o.id, "回信存不進寄件匣").await;
@@ -384,15 +383,19 @@ impl Core {
                 r => r,
             };
         }
+        if self.outbox.waits_for(&o.sender()) && matches!(self.outbox_store(item.clone(), true).await, ReplyOutcome::Stored) {
+            return ReplyOutcome::Stored;
+        }
         match self.relay.api_with("send", Some(item.request_body()), REPLY_SEND_TIMEOUT).await {
             Ok(v) => {
                 self.log_attach_missing(&o.id, &v);
+                self.outbox.sent_one(self.now);
                 ReplyOutcome::Sent
             }
             Err(e) => {
                 self.log.line(&format!("send back failed id={}: {e}", o.id));
                 if crate::relay::is_transient_api_err(&e) {
-                    self.outbox_store(item).await
+                    self.outbox_store(OutboxItem { reached: !crate::relay::never_sent(&e), ..item }, false).await
                 } else {
                     self.notify_reply_rejected(from, o, &e).await;
                     ReplyOutcome::Failed
@@ -421,15 +424,9 @@ impl Core {
             client_id: crate::relay::new_client_id(),
             to_node: o.from_node.clone(),
             to_agent: o.from_agent.clone(),
-            body: String::new(),
             reply_to: o.id.clone(),
             from_agent: from.to_string(),
-            expects_reply: None,
-            attachment_ids: vec![],
-            first_failed_at: self.now,
-            attempts: 0,
-            next_at: self.now,
-            gave_up: None,
+            ..Default::default()
         }
         .into_pending_notice(reason, self.now);
         let mut next = self.outbox.items.clone();
@@ -452,10 +449,10 @@ impl Core {
         }
     }
 
-    async fn outbox_store(&mut self, mut item: OutboxItem) -> ReplyOutcome {
+    async fn outbox_store(&mut self, mut item: OutboxItem, behind: bool) -> ReplyOutcome {
         item.first_failed_at = self.now;
-        item.attempts = 1;
-        item.next_at = self.now + retry_gap(1);
+        item.attempts = u32::from(!behind);
+        item.next_at = if behind { self.now } else { self.now + item.gap() };
         let now = self.now;
         let first_of_mail = !self.outbox.has_reply(&item.reply_to);
         let mut next = self.outbox.items.clone();
@@ -506,7 +503,7 @@ impl Core {
             self.log.line(&format!("outbox full: gave up oldest reply id={} client_id={}", ev.reply_to, ev.client_id));
             self.outbox_notify_pending(&ev).await;
         }
-        if first_of_mail && !self.is_engine_window(&item.from_agent) {
+        if first_of_mail && !behind && !item.notice && !self.is_engine_window(&item.from_agent) {
             let w = item.from_agent.clone();
             self.tell_window(self.partner_at(&w).as_ref(), "[收發室] 你剛才的回信暫時寄不出去，收發室會自動重寄，不用再寄一次。（這是系統通知，不用回覆。）");
         }
@@ -526,7 +523,7 @@ impl Core {
             if let Err(e) = self.outbox.note_notified(&it.reply_to) {
                 self.log.line(&format!("reply outbox: give-up marker not updated id={}: {e}", it.reply_to));
             }
-            if !self.is_engine_window(&it.from_agent) {
+            if !it.notice && !self.is_engine_window(&it.from_agent) {
                 let w = it.from_agent.clone();
                 self.tell_window(self.partner_at(&w).as_ref(), &format!("[收發室] 你之前對信件 {} 的回信一直沒能送出，已放棄，並已通知對方。（這是系統通知，不用回覆。）", it.reply_to));
             }
@@ -577,7 +574,7 @@ impl Core {
 
     async fn outbox_resend(&mut self, mut it: OutboxItem) -> Resend {
         let now = self.now;
-        let mut res = self.relay.api_with("send", Some(it.request_body()), REPLY_SEND_TIMEOUT).await;
+        let mut res = if it.notice { self.send_notice(&it).await } else { self.relay.api_with("send", Some(it.request_body()), REPLY_SEND_TIMEOUT).await };
         if let Err(e) = &res {
             if !it.attachment_ids.is_empty() && attach_gone(e) {
                 self.log.line(&format!("reply id={} attachments expired: resending without them", it.reply_to));
@@ -590,17 +587,21 @@ impl Core {
         match res {
             Ok(v) => {
                 self.log_attach_missing(&it.reply_to, &v);
-                self.outbox.items.retain(|x| x.client_id != it.client_id);
-                if let Err(e) = self.outbox.persist() {
-                    self.log.line(&format!("reply outbox save failed: {e}"));
+                self.outbox_remove(&it.client_id);
+                self.outbox.sent_one(now);
+                if !it.notice {
+                    self.corr_note(self.partner_seen(&it.from_agent).as_ref(), Dir::Replied, &it.from_agent, &Self::node_agent(&it.to_node, &it.to_agent), &it.reply_to, &it.body, &[]);
                 }
-                self.corr_note(self.partner_seen(&it.from_agent).as_ref(), Dir::Replied, &it.from_agent, &Self::node_agent(&it.to_node, &it.to_agent), &it.reply_to, &it.body, &[]);
                 self.log.line(&format!("reply id={} resent from outbox client_id={} after {} attempt(s) ({} left)", it.reply_to, it.client_id, it.attempts, self.outbox.items.len()));
                 Resend::Done
             }
             Err(e) if crate::relay::is_transient_api_err(&e) => {
-                it.attempts += 1;
-                it.next_at = now + retry_gap(it.attempts);
+                it.failed(&e, now);
+                if it.notice && now.saturating_sub(it.first_failed_at) > OUTBOX_GIVE_UP_MS {
+                    self.log.line(&format!("notice for id={} undeliverable for 24h: dropped", it.reply_to));
+                    self.outbox_remove(&it.client_id);
+                    return Resend::Retry;
+                }
                 self.outbox_update(&it);
                 self.log.line(&format!("reply id={} resend failed (attempt {}): {e}", it.reply_to, it.attempts));
                 Resend::Retry
@@ -655,6 +656,7 @@ impl Core {
         }
         let ids: Vec<String> = self.outbox.items.iter().map(|i| i.client_id.clone()).collect();
         let mut blocked: MailIdSet = MailIdSet::new();
+        let mut held: HashSet<SenderKey> = HashSet::new();
         let mut tries = 0usize;
         for cid in ids {
             if tries >= OUTBOX_TICK_MAX {
@@ -679,18 +681,21 @@ impl Core {
                 }
                 continue;
             }
-            if blocked.contains(&it.reply_to) {
+            if blocked.contains(&it.reply_to) || held.contains(&it.to()) {
                 continue;
             }
             blocked.insert(it.reply_to.clone());
-            if now.saturating_sub(it.first_failed_at) > OUTBOX_GIVE_UP_MS {
+            if !it.notice && now.saturating_sub(it.first_failed_at) > OUTBOX_GIVE_UP_MS {
                 tries += 1;
                 if !self.outbox_give_up(&it.reply_to, "網路一直不通").await {
                     break;
                 }
                 continue;
             }
-            if it.next_at > now || !self.outbox.busy.insert(cid.clone()) {
+            if !self.outbox.is_due(&it, now) || !self.outbox.busy.insert(cid.clone()) {
+                if !it.reached {
+                    held.insert(it.to());
+                }
                 continue;
             }
             tries += 1;
@@ -701,6 +706,7 @@ impl Core {
                     blocked.remove(&it.reply_to);
                 }
                 Resend::Retry => break,
+                Resend::GiveUp(_) if it.notice => self.outbox_remove(&cid),
                 Resend::GiveUp(why) => {
                     tries += 1;
                     if !self.outbox_give_up(&it.reply_to, why).await {
@@ -724,10 +730,9 @@ impl Core {
     pub(crate) fn outbox_pending_notices(&self) -> usize {
         self.outbox.items.iter().filter(|i| i.gave_up.is_some()).count()
     }
-    /// 測試用：直接塞一筆待通知項（已放棄、只欠通知）
     #[cfg(test)]
     pub(crate) fn outbox_test_push_pending(&mut self, reply_to: &str, first_failed_at: u64, next_at: u64) {
-        let it = OutboxItem { client_id: crate::relay::new_client_id(), to_node: "W".into(), to_agent: "W-政策".into(), body: String::new(), reply_to: reply_to.into(), from_agent: "T-乙".into(), expects_reply: None, attachment_ids: vec![], first_failed_at, attempts: 0, next_at, gave_up: Some("網路一直不通".into()) };
+        let it = OutboxItem { client_id: crate::relay::new_client_id(), to_node: "W".into(), to_agent: "W-政策".into(), body: String::new(), reply_to: reply_to.into(), from_agent: "T-乙".into(), first_failed_at, next_at, gave_up: Some("網路一直不通".into()), ..Default::default() };
         self.outbox.items.push(it);
         self.outbox.persist().unwrap();
     }
@@ -739,11 +744,12 @@ impl Core {
     #[cfg(test)]
     pub(crate) fn outbox_test_push(&mut self, reply_to: &str, attachment_ids: Vec<String>, first_failed_at: u64, next_at: u64) -> String {
         let client_id = crate::relay::new_client_id();
-        self.outbox.items.push(OutboxItem { client_id: client_id.clone(), to_node: "W".into(), to_agent: "W-政策".into(), body: "附件信".into(), reply_to: reply_to.into(), from_agent: "T-乙".into(), expects_reply: None, attachment_ids, first_failed_at, attempts: 1, next_at, gave_up: None });
+        self.outbox.items.push(OutboxItem { client_id: client_id.clone(), to_node: "W".into(), to_agent: "W-政策".into(), body: "附件信".into(), reply_to: reply_to.into(), from_agent: "T-乙".into(), attachment_ids, first_failed_at, attempts: 1, next_at, ..Default::default() });
         self.outbox.persist().unwrap();
         client_id
     }
 }
 
+mod order;
 #[cfg(test)]
 mod tests;

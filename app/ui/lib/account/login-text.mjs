@@ -21,3 +21,4 @@ export const otherAccountText = device => ({
   get no() { return t('login.other_no') },
 })
 export const loginSubText = (search, device) => (new URLSearchParams(search).has('out') ? t('login.expired') : t('login.sub', { device: deviceName(device) }))
+export const setupLeftText = device => t('login.setup_left', { device: deviceName(device) })
