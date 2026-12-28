@@ -333,7 +333,7 @@ pub async fn run_loop<A: MailApi>(api: Arc<A>, mut store: InboxStore, cfg: Inbox
     tick.tick().await;
     let (mut blocked, mut warned) = (None, false);
     let mut own = InboxSelf::new(&cfg.dir);
-    let mut cursors = crate::bridge::rooms::Cursors::load(&cfg.dir);
+    let mut read = rooms::Read::load(&cfg.dir, &lg);
     let (mut mail_retry, mut room_retry) = (Retry::default(), Retry::default());
     let (mut pulled, mut asked);
     macro_rules! mail {
@@ -346,7 +346,7 @@ pub async fn run_loop<A: MailApi>(api: Arc<A>, mut store: InboxStore, cfg: Inbox
     }
     macro_rules! room {
         ($why:expr) => {
-            room_retry.settle("room pull", $why, rooms::pull(&*api, &mut store, &mut cursors, now_ms(), &iso, &lg).await, &cfg.backoff_ms, &lg);
+            room_retry.settle("room pull", $why, rooms::pull(&*api, &mut store, &mut read, &|at| own.who(at), now_ms(), &iso, &lg).await, &cfg.backoff_ms, &lg);
             asked = Instant::now();
         };
     }
@@ -439,6 +439,9 @@ mod tests;
 
 #[cfg(test)]
 mod rooms_tests;
+
+#[cfg(test)]
+mod rooms_rename_8511_tests;
 
 #[cfg(test)]
 mod link_rooms_tests;
