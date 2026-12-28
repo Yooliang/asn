@@ -64,9 +64,9 @@ impl Core {
         self.outbox_store(it, behind).await;
     }
 
-    pub(in crate::bridge::core) async fn tell_timeout(&mut self, p: &Pending, text: &str) -> bool {
+    pub(in crate::bridge::core) async fn tell_timeout(&mut self, p: &Pending, text: &str, unsent: bool) -> bool {
         let o = Origin::of(p);
-        if self.never_left(p) {
+        if unsent {
             let it = self.notice_item(&o, text, None, None);
             return !self.send_notice(&it).await.is_err_and(|e| crate::relay::is_transient_api_err(&e));
         }

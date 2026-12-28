@@ -292,9 +292,8 @@ impl Core {
         }
     }
 
-    pub(super) async fn room_forward_failed(&mut self, id: &str, kind: &str, timed_out: bool, why: &str) -> bool {
+    pub(super) async fn room_forward_failed(&mut self, id: &str, kind: &str, timed_out: bool, unsent: bool, why: &str) -> bool {
         let Some(p) = self.idx(id).map(|i| self.pending[i].clone()) else { return true };
-        let again = timed_out && self.never_left(&p);
         let Some(room) = p.room else { return true };
         self.count_forward_fail(kind, id, &DisplayName::new(&p.target));
         if self.bounce_notices.contains(id) {
@@ -308,7 +307,7 @@ impl Core {
         };
         let vendor = self.worker_vendor(p.target_id.as_ref());
         let text = room_notice_text(room.seq, &DisplayName::new(&p.target), skipped, timed_out, Self::reply_blocked(why), why, vendor.as_deref());
-        let Some(posted) = self.post_room_notice_kept(id, &room, &text, !again).await else { return false };
+        let Some(posted) = self.post_room_notice_kept(id, &room, &text, !unsent).await else { return false };
         self.log.line(&format!("room failure notice room={} #{} -> {} posted={posted}", room.id, room.seq, p.target));
         if posted {
             self.room_fail_notices.insert(key, (self.now, 0));

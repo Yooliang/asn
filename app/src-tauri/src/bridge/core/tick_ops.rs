@@ -160,13 +160,14 @@ impl Core {
                         continue;
                     }
                 }
+                let unsent = self.never_left(&p);
                 self.pending[i].state = State::Done;
                 self.parser.forget(&id);
                 self.fwd_text.remove(&id);
                 self.write_inflight();
                 if p.room.is_some() {
                     self.log.line(&format!("room forward timeout id={id} -> {}", p.target));
-                    if self.room_forward_failed(&id, "room-timeout", true, "").await {
+                    if self.room_forward_failed(&id, "room-timeout", true, unsent, "").await {
                         self.remove(&id);
                     } else {
                         self.hand_again(&p);
@@ -189,7 +190,7 @@ impl Core {
                     self.log.line(&format!("forward timeout notice not sent id={id}: the failed mail is itself a notice"));
                 } else {
                     let text = format!("轉交給 {} {}（收發室沒有完成轉交）", p.target, crate::err_code::TIMED_OUT);
-                    if !self.tell_timeout(&p, &text).await {
+                    if !self.tell_timeout(&p, &text, unsent).await {
                         self.hand_again(&p);
                         continue;
                     }
