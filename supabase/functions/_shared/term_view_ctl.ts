@@ -10,11 +10,12 @@ export type TermViewDeps = {
 };
 
 const PUB_RE = /^[A-Za-z0-9_-]{43}$/;
-const D_SIG_RE = /^[A-Za-z0-9_-]{86,700}$/;   // 看的那台用設備金鑰（Ed25519，86 字）；上限和資料庫函式一致，不另外收緊
+const D_SIG_RE = /^[A-Za-z0-9_-]{86,700}$/;
 const T_SIG_RE = /^[A-Za-z0-9_-]{86}$/;
 const NODE_RE = /^[A-Za-z0-9_-]{1,64}$/;
 const WINDOW_MAX = 64;
-const STOP_REASONS = ["target_ended", "rejected", "viewer_gone", "failed", "mobile_off", "held_prompt", "busy", "input_off", "clock_off"];
+export const STOP_REASONS = ["target_ended", "rejected", "viewer_gone", "failed", "mobile_off", "held_prompt", "busy", "input_off", "clock_off"];
+export const WEB_ENDED = "web_ended";
 const REPORT_STATES = ["watching", "paused", "ended"];
 const SCOPES = ["view", "input"];
 
