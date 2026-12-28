@@ -71,6 +71,7 @@ export function createBrowserNotify({ reactive = o => o, N = () => globalThis.No
       if (note === null && permissionOf(N()) === 'granted') { setLocal(BROWSER_NOTIFY_KEY, '0', storage); st.on = false; st.note = BROWSER_NOTIFY_TEXT.unsupported }
       return note
     },
+    reread() { st.on = readBrowserNotify(storage); st.note = '' },
     async set(want) {
       try {
         const r = await setBrowserNotify(want, { N: N(), storage })

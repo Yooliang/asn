@@ -1,5 +1,5 @@
 import { KIND_BADGE, givenLabel, isAiMember, safeLabel, shownLabel } from '../rooms/groups.mjs'
-import { mentionRe } from './mention-match.mjs'
+import { mentionRe, nameEnds } from './mention-match.mjs'
 import { normalizeSearchQuery } from './search.mjs'
 import { esc } from './text.mjs'
 
@@ -32,6 +32,7 @@ const insideName = (t, at, c, targets) => {
   }
   return at
 }
+const insideDone = (rest, typed, targets) => (Array.isArray(targets) ? targets : []).some(({ label }) => label.length > typed && rest.toLowerCase().startsWith(label.toLowerCase()) && nameEnds(rest.slice(label.length)))
 export function mentionQuery(text, caret, targets = []) {
   const t = String(text ?? '')
   const c = Number.isInteger(caret) ? Math.min(Math.max(caret, 0), t.length) : t.length
@@ -39,7 +40,7 @@ export function mentionQuery(text, caret, targets = []) {
   const at = insideName(t, last, c, targets)
   if (at < 0 || (at > 0 && (NOT_BEFORE.test(t[at - 1]) || LINK_BEFORE.test(t.slice(Math.max(0, at - 300), at))))) return null
   const q = t.slice(at + 1, c)
-  if (/\s/.test(q) || [...q].length > MENTION_MAX_QUERY) return null
+  if (/\s/.test(q) || [...q].length > MENTION_MAX_QUERY || insideDone(t.slice(at + 1), q.length, targets)) return null
   return { start: at, query: q }
 }
 
