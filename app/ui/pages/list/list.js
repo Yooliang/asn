@@ -579,7 +579,7 @@ const app = createApp({
     const phoneTabIcon = t => narrowPhoneIcon(t, fourthPage.value, narrowSet.acctTab)
     const phoneTabDot = t => narrowPhoneDot(t, { chats: chatsUnreadN.value, partners: partnersUnread.value, notice: noticeUnreadN.value + Number(launchUnseen.st.unseen), update: upd.phase === 'available' || playNew() })
     const pickPhoneTab = t => pickTop(deskTabOf(t))
-    const plus = usePlusMenu({ nav: narrowSheetNav, push: pushNarrowSheet, gate: narrowSheetGate }, op => { const pick = narrowPlusPick(op); if (pick === 'create') groupFlow.openCreate(); else if (pick === 'join') groupFlow.openJoin(); else if (pick === 'launch') openPartnerDlg() })
+    const plus = usePlusMenu({ nav: narrowSheetNav, push: pushNarrowSheet, gate: narrowSheetGate }, op => { const pick = narrowPlusPick(op); if (pick === 'create') groupFlow.openCreate(); else if (pick === 'join') groupFlow.openJoin(); else if (pick === 'launch') openPartnerDlg(); else if (pick === 'project') openProjectAdd() })
     const narrowHead = computed(() => narrowHeadKind({ paneOnly: paneOnly.value, fourthViewing: fourthViewing.value, isDevice: isDevice.value, tab: tab.value }))
     const narrowHeadSub = computed(() => (conn.value === 'on' ? MY_STATUS_OPTIONS[me.status] + (me.psm ? ' · ' + me.psm : '') : CONN_LABEL[conn.value]))
     watch([paneOnly, narrowHead], plus.close)

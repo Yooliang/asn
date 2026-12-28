@@ -2,7 +2,9 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { Vue, listHtml, settle, win } from '../helpers/list-page-rig.mjs'
 import { jsSource } from '../helpers/js-module.mjs'
-import { assertNoEl } from '../helpers/render.mjs'
+import { assertNoEl, mountComponent } from '../helpers/render.mjs'
+import { AsnPhonePlus } from '../../ui/parts/phone-frame.mjs'
+import { narrowPlusPick } from '../../ui/lib/roster/narrow-phone-frame.mjs'
 
 const menu = await import('../../ui/pages/list/project-menu.mjs')
 const { projects } = await import('../../ui/pages/list/startup-prefs.mjs')
@@ -72,6 +74,19 @@ test('#8544 名字欄按 Enter 會擋掉預設動作，說明頁不被同一下�
   assert.match(box().textContent, /已新增「網站」/)
   await click('知道了')
   assertNoEl(win.document.body, '[role="dialog"]')
+})
+
+test('#8544 手機與窄版的「＋」也有新增專案…，點了開同一個框', async () => {
+  const picked = []
+  const phone = mountComponent(AsnPhonePlus, { open: true })
+  try {
+    const item = phone.findAll('.m-plus-menu button[role="menuitem"]').find(b => b.textContent === '新增專案…')
+    await phone.trigger(item, 'click')
+    picked.push(...phone.emitted('pick'))
+  } finally { phone.unmount() }
+  assert.deepEqual(picked, [['project']])
+  assert.equal(narrowPlusPick('project'), 'project')
+  assert.match(jsSource('ui/pages/list/list.js'), /else if \(pick === 'project'\) openProjectAdd\(\)/)
 })
 
 test('#8544 清單頁把「＋」選單要用的字和動作交給畫面', () => {
