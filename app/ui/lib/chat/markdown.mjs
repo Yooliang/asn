@@ -215,7 +215,7 @@ function cells(line, loose = false, BAR = ANY_BAR) {
     if (t[i] === '\\' && BAR(t[i + 1])) { cur += t[i + 1]; i++ }
     else if (t[i] === '`') {
       const j = t.indexOf('`', i + 1)
-      if (j > -1) { cur += t.slice(i, j + 1); i = j } else cur += t[i]
+      if (j > -1) { cur += t.slice(i, j + 1).replace(/\\(?=[|\uFF5C])/g, (m, k, code) => (BAR(code[k + 1]) ? '' : m)); i = j } else cur += t[i]
     } else if (BAR(t[i]) && loose && (BAR(t[i - 1]) || BAR(t[i + 1]))) cur += t[i]
     else if (BAR(t[i])) { out.push(cur.trim()); cur = '' }
     else cur += t[i]

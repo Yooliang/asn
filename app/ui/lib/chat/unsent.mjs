@@ -8,7 +8,7 @@ export const UNSENT_TEXT = Object.freeze({ busy: PEND_TEXT.busy, unknown: '現�
 const [RETRY, REMOVE] = PEND_ACTS
 export const UNSENT_ACTS = Object.freeze([RETRY, Object.freeze({ key: 'edit', label: '修改' }), REMOVE])
 
-const CLOCK_OFF_MS = 600_000
+export const CLOCK_OFF_MS = 600_000
 const KEEP_ROWS = 50
 const KEEP_CHARS = 200_000
 const keptOpts = ({ voice, replySeq, clientId } = {}) => ({ ...(voice === true ? { voice } : {}), ...(Number.isInteger(replySeq) ? { replySeq } : {}), ...(typeof clientId === 'string' && clientId ? { clientId } : {}) })
