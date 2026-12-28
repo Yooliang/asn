@@ -63,13 +63,9 @@ pub(crate) fn run_in(dir: &Path, cwd: &Path, log_dir: Option<&Path>) {
     if let Err(why) = ensure_in(dir, cwd) {
         let line = failure_line(&why);
         elog!("{line}");
-        // ui.log 只有有畫面的版本才有（無視窗的橋只寫 stderr）
-        #[cfg(feature = "gui")]
         if let Some(d) = log_dir {
-            let _ = crate::ui_log::append(d, &[format!("{} info [ASN] {line}", crate::quota_core::iso_secs(crate::heartbeat::now_ms() as i64))]);
+            crate::work_log::info(d, &line);
         }
-        #[cfg(not(feature = "gui"))]
-        let _ = log_dir;
     }
 }
 
@@ -172,9 +168,8 @@ mod tests {
         assert!(!crate::launch::resume::is_claude_command("codex") && !crate::launch::resume::is_claude_command("cmd.exe"));
     }
 
-    #[cfg(feature = "gui")]
     #[test]
-    fn 寫不進去時回原因並在_ui_log_留一行() {
+    fn 寫不進去時回原因並在記錄檔留一行() {
         let tmp = tempfile::tempdir().unwrap();
         let work = tempfile::tempdir().unwrap();
         // 設定資料夾的位置其實是一個檔案：建不出 .claude.json，兩次都失敗
@@ -185,19 +180,18 @@ mod tests {
         let logs = tmp.path().join("logs");
         fs::create_dir_all(&logs).unwrap();
         run_in(&blocker, work.path(), Some(&logs));
-        let text = fs::read_to_string(crate::ui_log::path(&logs)).unwrap();
+        let text = fs::read_to_string(logs.join(crate::work_log::FILE)).unwrap();
         assert!(text.contains("開夥伴前沒能把工作資料夾標成已信任："), "{text}");
         assert!(!text.contains(&*work.path().to_string_lossy()), "記錄不寫工作資料夾路徑");
     }
 
-    #[cfg(feature = "gui")]
     #[test]
-    fn 成功時不寫_ui_log() {
+    fn 成功時不寫記錄檔() {
         let home = tempfile::tempdir().unwrap();
         let work = tempfile::tempdir().unwrap();
         let logs = tempfile::tempdir().unwrap();
         run_in(home.path(), work.path(), Some(logs.path()));
-        assert!(!crate::ui_log::path(logs.path()).exists());
+        assert!(!logs.path().join(crate::work_log::FILE).exists());
     }
 
     #[test]

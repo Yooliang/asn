@@ -91,12 +91,10 @@ const PLAN_KEYS: [&str; 3] = ["subscriptionType", "organizationType", "billingTy
 
 /// 使用中帳號方案變動的記錄狀態：記住上次的值，只有值變了才產生一行
 #[derive(Default)]
-#[cfg_attr(not(feature = "gui"), allow(dead_code))]
 pub struct PlanLog {
     last: Option<String>,
 }
 
-#[cfg_attr(not(feature = "gui"), allow(dead_code))]
 impl PlanLog {
     /// 觀察目前方案；第一次回「初始」行，之後只有值變了才回一行。行內只有方案值與欄位名，不含帳號與其他欄位
     pub fn observe(&mut self, plan: &str, from: &str) -> Option<String> {

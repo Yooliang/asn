@@ -122,15 +122,13 @@ pub fn wake_report() {
 }
 
 // ---------- log ----------
-// 不是視窗版（gui＋電腦）時沒人讀也沒人設，由 lib.rs 開頭的 allow(dead_code) 涵蓋
 log_dir_cell!();
 
 /// 寫一行到 ui.log（還沒設資料夾就只寫 stderr）。只放固定句型與 email，不放檔案內容、不放權杖
 pub fn log(line: &str) {
     elog!("[claude-login] {line}");
-    #[cfg(all(feature = "gui", desktop))]
     if let Some(dir) = LOG_DIR.get() {
-        let _ = crate::ui_log::append(dir, &[format!("{} info [ASN] {line}", crate::quota_core::iso_secs(crate::heartbeat::now_ms() as i64))]);
+        crate::work_log::info(dir, line);
     }
 }
 

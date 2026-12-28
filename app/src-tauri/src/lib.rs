@@ -160,6 +160,8 @@ pub mod headless;
 #[cfg(desktop)]
 pub mod inbox_mode;
 // 往資料夾裡的記錄檔加一行、超過上限只留後半（安裝記錄與 mux 記錄共用）
+#[path = "logging/work_log.rs"] #[cfg(desktop)]
+mod work_log;
 #[path = "logging/capped_log.rs"] #[cfg(desktop)]
 mod capped_log;
 #[cfg(desktop)]
