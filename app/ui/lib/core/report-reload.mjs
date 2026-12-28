@@ -1,20 +1,10 @@
-// 別台帳號回報的「自動重讀」（#2158，電腦版、手機版共用這一份判斷與排程；node 與瀏覽器都能跑）。
-// 以前別台的回報只在第一次出現時讀一次，之後不重讀，開超過 15 分鐘（REPORT_FRESH_MS）每台在線的別台都變成「沒收到回報」。
-// 現在：設備頁（含帳號頁）開著時，每 REPORT_RELOAD_MS（5 分鐘）把各台的回報重讀一次；讀失敗的照舊 REPORT_RETRY_MS（1 分鐘）後再讀。
-// 排程只在頁面開著時跑，頁面關掉就停；同一台正在讀就不再發。畫面上的四種狀態看 device-state.mjs 的 deviceReportStatus。
 import { REPORT_RELOAD_MS, REPORT_RETRY_MS, reportFreshness, shouldRetryReport } from '../device/device-state.mjs'
 import { docVisible } from './report-bus.mjs'
+import { sinceMs } from './paced-query.mjs'
 
-/**
- * 讀完一台的回報，算出要存的新紀錄（純函式）。
- * prev：上一筆紀錄；outcome：{ value }（後台回的 { asn_online, reported_at, accounts }）或 { error }（給畫面的白話）
- * failCount＝連續沒讀到新回報的次數：讀失敗、或讀到的回報仍然過期（那台在線卻沒在回報）都算；讀到新的就歸零。
- * 計次要間隔：距上次計次滿 REPORT_RELOAD_MS（5 分鐘）才再 +1（countedAt 記上次計次的時間）。失敗後每分鐘照樣重試，讀到就恢復，
- * 但畫面要等第一次失敗後約 5 分鐘仍讀不到才說「讀不到」（設計定案），不會因為每分鐘重試而 2 分鐘就跳出來
- */
 export function nextReport(prev, outcome, now) {
   const before = prev?.failCount ?? 0
-  const due = !before || !Number.isFinite(prev?.countedAt) || now - prev.countedAt >= REPORT_RELOAD_MS
+  const due = !before || !Number.isFinite(prev?.countedAt) || sinceMs(prev.countedAt, now) >= REPORT_RELOAD_MS
   const failCount = due ? before + 1 : before
   const countedAt = due ? now : prev.countedAt
   if (outcome?.error !== undefined) return { error: String(outcome.error) || '讀取失敗', failedAt: now, asnOnline: false, reportedAt: '', accounts: [], readAt: now, failCount, countedAt }
@@ -33,7 +23,7 @@ export function reportsDue({ nodes = [], reports = {}, now = Date.now(), retryMs
     if (!isOnline(n)) return false
     if (rep.loading === true) return false
     if (failedOf(rep)) return force || shouldRetryReport({ read: true, failedAt: rep.failedAt ?? Number.NaN }, now, retryMs)
-    return now - (rep.readAt ?? 0) >= reloadMs || oldSoon(rep, now, retryMs * 2)
+    return sinceMs(rep.readAt ?? 0, now) >= reloadMs || oldSoon(rep, now, retryMs * 2)
   })
 }
 

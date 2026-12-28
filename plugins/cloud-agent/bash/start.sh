@@ -2,12 +2,18 @@
 set -u
 APP="$(cd "$(dirname "$0")" && pwd)"
 load_env() {
-  local line key given=" "
+  local line key value given=" " at=0
   for key in $(compgen -e); do [ -z "${!key:-}" ] || given+="${key/#IRORI_/ASN_} "; done
   while IFS= read -r line || [ -n "$line" ]; do
+    at=$((at + 1))
     [[ $line =~ ^[[:space:]]*(export[[:space:]]+)?([A-Za-z_][A-Za-z0-9_]*)=(.*)$ ]] || continue
     key="${BASH_REMATCH[2]}"
-    [[ $given == *" ${key/#IRORI_/ASN_} "* ]] || eval "export $key=${BASH_REMATCH[3]}"
+    [[ $given != *" ${key/#IRORI_/ASN_} "* ]] || continue
+    if ! value="$(eval "export $key=${BASH_REMATCH[3]}" >/dev/null 2>&1 && printf '%s.' "${!key}")"; then
+      echo "[asn] $APP/relay.env 第 $at 行看不懂，先跳過：$key" >&2
+      continue
+    fi
+    export "$key=${value%.}"
   done < "$APP/relay.env"
 }
 if [ -r "$APP/relay.env" ]; then load_env; fi
@@ -28,13 +34,33 @@ install_node() {
   rm -rf "$tmp"
 }
 
-alive() {
-  local pid arg; pid="$(cat "$1" 2>/dev/null)" || return 1
-  [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null || return 1
+living() {
+  local pid; pid="$(cat "$1" 2>/dev/null)" || return 1
+  [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null && printf '%s' "$pid"
+}
+home_of() {
+  local entry now="" old="" base=""
+  while IFS= read -r -d '' entry; do
+    case "$entry" in ASN_CLOUD_HOME=*) now="${entry#*=}" ;; IRORI_CLOUD_HOME=*) old="${entry#*=}" ;; HOME=*) base="${entry#*=}" ;; esac
+  done < "/proc/$1/environ"
+  now="${now:-${old:-${base:-.}/asn-relay}}"
+  [[ $now == /* ]] || now="/proc/$1/cwd/$now"
+  printf '%s' "$now"
+}
+receiving() {
+  local pid arg; pid="$(living "$HOME_DIR/recv.pid")" || return 1
+  [ -r "/proc/$pid/environ" ] || return 0
+  while IFS= read -r -d '' arg; do
+    if [ "${arg##*/}" = recv.mjs ] && [ "$(home_of "$pid")" -ef "$HOME_DIR" ]; then return 0; fi
+  done < "/proc/$pid/cmdline"
+  return 1
+}
+looping() {
+  local pid arg; pid="$(living "$HOME_DIR/start.pid")" || return 1
   [ -r "/proc/$pid/cmdline" ] || return 0
   while IFS= read -r -d '' arg; do
     [[ $arg == /* ]] || arg="/proc/$pid/cwd/$arg"
-    [ "$arg" -ef "$2" ] && return 0
+    [ "$arg" -ef "$APP/start.sh" ] && return 0
   done < "/proc/$pid/cmdline"
   return 1
 }
@@ -43,15 +69,15 @@ halted() { [ -e "$HOME_DIR/recv.halt" ] && echo "[asn] 金鑰失效而停止（$
 ensure() {
   if halted; then return 1; fi
   node_ok || { echo "[asn] 安裝 Node 22…"; install_node || { echo "[asn] Node 安裝失敗" >&2; return 1; }; }
-  if alive "$HOME_DIR/recv.pid" "$APP/recv.mjs"; then return 0; fi
+  if receiving; then return 0; fi
   nohup setsid node "$APP/recv.mjs" >> "$HOME_DIR/recv.out" 2>&1 &
   local pid=$! tries
   for tries in {1..75}; do
-    if alive "$HOME_DIR/recv.pid" "$APP/recv.mjs" || ! kill -0 "$pid" 2>/dev/null; then break; fi
+    if receiving || ! kill -0 "$pid" 2>/dev/null; then break; fi
     sleep 0.2
   done
   sleep 1
-  if alive "$HOME_DIR/recv.pid" "$APP/recv.mjs"; then echo "[asn] recv 已啟動（記錄：$HOME_DIR/recv.log）"; return 0; fi
+  if receiving; then echo "[asn] recv 已啟動（記錄：$HOME_DIR/recv.log）"; return 0; fi
   if halted; then return 1; fi
   echo "[asn] recv 沒有啟動成功，$HOME_DIR/recv.out 最後幾行：" >&2
   tail -n 5 "$HOME_DIR/recv.out" >&2
@@ -59,7 +85,7 @@ ensure() {
 }
 
 if [ "${1:-}" = "--loop" ]; then
-  if alive "$HOME_DIR/start.pid" "$APP/start.sh"; then exit 0; fi
+  if looping; then exit 0; fi
   echo $$ > "$HOME_DIR/start.pid"
   while true; do ensure || true; sleep 60; done
 else
