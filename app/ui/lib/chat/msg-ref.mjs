@@ -85,9 +85,7 @@ function replaceRefs(seg, cb) {
   }
   return out + seg.slice(last)
 }
-// 單獨 #N：前面不能是英文字母數字、底線、/、#、&（C#12、網址片段、HTML 實體、##）；中文字後面可以直接接（「見#12」）
 const BLOCKED_BEFORE = /[A-Za-z0-9_/#&]$/
-// 全名：前面還不能是 . - : @（網址、網域、帳號裡的片段，例如 x.com/foo/bar#12）
 const BLOCKED_BEFORE_FULL = /[A-Za-z0-9_/#&.\-:@]$/
 
 export function linkRefs(html, ctx = {}) {
