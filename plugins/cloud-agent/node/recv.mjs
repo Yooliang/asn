@@ -1,4 +1,4 @@
-import { api, appendDurable, cfg, ensureDir, lock, makeLog, forgetAnonKey, headText, need, publicAnonKey, readJsonl, recordOf, savedPartnerFile, takeOldCursor, writeAtomic, Fail } from './lib.mjs'
+import { api, appendDurable, cfg, ensureDir, lock, makeLog, forgetAnonKey, headText, need, publicAnonKey, readJsonl, recordOf, roomSender, savedPartnerFile, takeOldCursor, writeAtomic, Fail } from './lib.mjs'
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -92,7 +92,7 @@ async function pullRooms(early) {
           if (!m.for_me || seen.has(id) || handled(id) || (first && !(Date.now() - Date.parse(m.at) < DAY_MS))) continue
           try {
             appendDurable(cfg.inbox, JSON.stringify({
-              id, room: room.id, seq: m.seq, trust: m.trust ?? null, from_node: m.from, from_agent: m.from_name ?? null,
+              id, room: room.id, seq: m.seq, trust: m.trust ?? null, from_node: m.from, from_agent: roomSender(m),
               to_agent: agent || null, reply_to: null, created_at: m.at ?? null, expects_reply: null, body: m.body,
               received_at: new Date().toISOString(), ...(m.attachments?.length ? { attachments: m.attachments } : {}),
             }))
