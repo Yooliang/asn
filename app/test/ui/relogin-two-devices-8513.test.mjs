@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import fs from 'node:fs'
 import { AGAIN_PURPOSE, DRAWER_TEXT, HEALTHY_TEXT, LOGIN_PROGRAM, TIMED_OUT_TEXT, createReloginDrawer } from '../../ui/lib/account/relogin-drawer.mjs'
 import { CANCELLED_TEXT } from '../../ui/lib/account/auth-words.mjs'
 import { SID, mark, ready, rig as deviceRig, row } from '../helpers/relogin-rig.mjs'
@@ -8,7 +9,9 @@ const LINK = 'https://claude.ai/oauth/authorize?abc'
 const NAMES = { H: '家用', W: '工作機' }
 const ask = (id, node, extra = {}) => ({ id, node_name: NAMES[node], program: LOGIN_PROGRAM, purpose: 'p', fingerprint: 'c156-67ee', link: LINK, seconds_left: 500, ...extra })
 
-function rig() {
+const GONE = ['secret_reply HTTP 409 already_answered', /ok_or\("(這筆密碼請求已經結束[^"]*)"\)/.exec(fs.readFileSync(new URL('../../src-tauri/src/secret_remote/confirm.rs', import.meta.url), 'utf8'))[1]]
+
+function rig(gone = GONE[0]) {
   const w = { pending: [], nodes: {}, answered: new Set(), replies: [], requests: [], notes: [], done: [], now: 1e6, reply: null }
   const api = {
     remoteRequest: async node => { w.requests.push(node); w.nodes[node] = { state: 'taken', detail: '' }; w.pending.push(ask(`req-${node}`, node)); return { already: false } },
@@ -16,7 +19,7 @@ function rig() {
     secretPending: async () => ({ requests: w.pending }),
     secretReply: async (id, value) => {
       w.replies.push([id, value])
-      if (w.answered.has(id)) throw new Error('secret_reply HTTP 409 already_answered')
+      if (w.answered.has(id)) throw new Error(gone)
       const how = w.reply; w.reply = null
       if (typeof how === 'function') return how()
       if (how !== 'refused') { w.answered.add(id); w.pending = w.pending.filter(p => p.id !== id) }
@@ -124,8 +127,8 @@ test('#8513 送授權碼還沒回應就先關掉、去弄第二台：真的沒�
   assert.deepEqual(r.w.requests, ['H', 'W', 'H'])
 })
 
-test('#8513 送授權碼時回應斷掉、按上一步再送：回去等結果，授權好了就說好了', async () => {
-  const r = rig()
+for (const gone of GONE) test(`#8513 送授權碼時回應斷掉、按上一步再送：回去等結果，授權好了就說好了（${gone}）`, async () => {
+  const r = rig(gone)
   r.w.reply = 'lost'
   await toSigning(r, 'H')
   assert.deepEqual([r.s.step, r.s.canBack], ['fail', true])
@@ -136,8 +139,8 @@ test('#8513 送授權碼時回應斷掉、按上一步再送：回去等結果�
   assert.deepEqual(r.w.done, ['H'])
 })
 
-test('#8513 送授權碼時回應斷掉、按重來：那筆其實收下了就回去等，不重送要求', async () => {
-  const r = rig()
+for (const gone of GONE) test(`#8513 送授權碼時回應斷掉、按重來：那筆其實收下了就回去等，不重送要求（${gone}）`, async () => {
+  const r = rig(gone)
   r.w.reply = 'lost'
   await toSigning(r, 'H')
   await r.flow.press('next')
