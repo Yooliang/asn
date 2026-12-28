@@ -235,7 +235,7 @@ import { AsnLaunchNotice, AsnModelDlg } from '../../parts/launch-dialogs.mjs'
 import { PROJECT_MOVE_LABEL, addProjectParts, closeProjectDlg, closeProjectMenu, isProjectChat, pickProjectMenu, projectDlg, projectMenu, projectMenuItems, submitProjectDlg } from './project-menu.mjs'
 import { LAUNCH_ACTION_TEXT } from '../../lib/launch/launch-stage.mjs'
 
-const phonePush = caps.push && !info.shot ? createPhonePush({ native: phoneShell?.push ?? null, prefs: phonePrefs, state: reactive({ value: 'unavailable' }), save: savePhonePrefs }) : null
+const phonePush = caps.push && !info.shot ? createPhonePush({ node: info.node, native: phoneShell?.push ?? null, prefs: phonePrefs, state: reactive({ value: 'unavailable' }), save: savePhonePrefs }) : null
 const phonePlay = createPhonePlay({ storeUpdate: caps.storeUpdate, rel: releases, version: () => info.version, open: url => linkApi.openLink(url), computed })
 const playNew = () => phonePlay.view.value?.kind === 'new'
 const phoneVibrate = caps.vibrate && !info.shot ? createPhoneVibrate({ caps, prefs: phonePrefs, save: savePhonePrefs, bridge: phoneShell }) : null
@@ -730,7 +730,7 @@ if (isWeb && !info.shot) openChatLinkWhenReady({
   on: fn => { core.on('state', fn); watch(() => [hub.st.loaded, hub.st.err], fn) },
 })
 
-const restorePlan = () => planRestore(sess.saved, { friends: core.friends, rooms: roomFriends.value, pinned: ui.pinnedChat, rosterLoaded: core.rosterLoaded, roomsLoaded: hub.st.loaded, roomsErr: hub.st.err })
+const restorePlan = () => planRestore(sess.saved, { friends: core.friends, rooms: roomFriends.value, pinned: ui.pinnedChat, rosterLoaded: core.rosterLoaded, roomsLoaded: hub.st.loaded, roomsErr: hub.st.err, roomsLate: hub.st.late, roomsSigned: hub.st.signed })
 async function restoreOpenSession(r) {
   if (JSON.stringify(r.pinned) !== JSON.stringify(ui.pinnedChat)) ui.pinnedChat = r.pinned
   for (const k of PANEL_KINDS) if (!ui.panel[k]) ui.panel[k] = k === 'setting' ? normalizeCatKey(r.panel[k]) : r.panel[k]
@@ -759,7 +759,7 @@ if (!info.shot) {
   let restoring = false
   const go = () => { if (restoring) return; const r = restorePlan(); if (!r) return; restoring = true; void restoreOpenSession(r) }
   go(); core.on('state', go)
-  watch(() => [hub.st.loaded, hub.st.err], go)   // 群組列表載完（或讀取失敗後重抓成功）也試一次
+  watch(() => [hub.st.loaded, hub.st.err, hub.st.late], go)
   setInterval(() => void pollOpenWindows(), 3000)
 }
 

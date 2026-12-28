@@ -290,7 +290,7 @@
     "app/ui/lib/update/play-update.mjs": 5,
     "app/ui/lib/update/releases.mjs": 4,
     "app/ui/lib/update/remote-update-flow.mjs": 1,
-    "app/ui/lib/update/remote-update.mjs": 9,
+    "app/ui/lib/update/remote-update.mjs": 8,
     "app/ui/lib/update/update-feed.mjs": 1,
     "app/ui/lib/update/update.mjs": 22,
     "app/ui/lib/usage/usage-bar.mjs": 4,
