@@ -1,14 +1,36 @@
-//! 在一對一對話記一行系統小字（#3066，後台 chat_note）：本人的每一台裝置都看得到，不進任何 AI 視窗。
-//! 電腦端寄這種小字只有這個出口；只給夥伴代號與代碼，寄件名與句子由後台填。代碼清單在後台 `relay.chat_note_text`。
-//! 使用者：Claude 換班的結果（遠端下令、本機交接、重啟後補報）、遠端操作失敗與詢問框的允許／拒絕（#3163）。
 use super::*;
 
-/// 寄一則。`Ok`＝後台確實寄了，內容是那則的編號（舊的後台函式沒帶就是空字串）；`Err`＝沒寄成的原因（含舊後台 404）
-pub(crate) async fn send_chat_note(relay: &Relay, partner_id: &str, code: &str) -> Result<String, String> {
+struct NotSent {
+    refused: bool,
+    why: String,
+}
+
+async fn post_note(relay: &Relay, partner_id: &str, code: &str) -> Result<String, NotSent> {
     match relay.api_status("chat_note", json!({ "partner_id": partner_id, "code": code })).await {
         Ok((200, v)) if v.get("notify").and_then(Value::as_str) == Some("sent") => Ok(v.get("id").and_then(Value::as_str).unwrap_or("").to_string()),
-        Ok((status, v)) => Err(format!("not sent, backend {status} {}", clean(&v.to_string(), 120))),
-        Err(e) => Err(format!("failed: {}", clean(&e, 120))),
+        Ok((status, v)) => Err(NotSent { refused: status == 400, why: format!("not sent, backend {status} {}", clean(&v.to_string(), 120)) }),
+        Err(e) => Err(NotSent { refused: false, why: format!("failed: {}", clean(&e, 120)) }),
+    }
+}
+
+pub(crate) async fn send_chat_note(relay: &Relay, partner_id: &str, code: &str) -> Result<String, String> {
+    post_note(relay, partner_id, code).await.map_err(|e| e.why)
+}
+
+pub(super) async fn send_note_or_plain<'a>(relay: &Relay, partner_id: &str, code: &'a str) -> Result<&'a str, String> {
+    match post_note(relay, partner_id, code).await {
+        Ok(_) => Ok(code),
+        Err(e) if e.refused && code != OP_FAILED => send_chat_note(relay, partner_id, OP_FAILED).await.map(|_| OP_FAILED),
+        Err(e) => Err(e.why),
+    }
+}
+
+pub(super) fn queued_model_code(result: &Value) -> Option<&'static str> {
+    match result.get("error").and_then(Value::as_str)? {
+        "not_found" => Some("fail_model_not_found"),
+        "no_api_key" => Some("fail_model_no_key"),
+        "ambiguous" => Some("fail_model_ambiguous"),
+        _ => None,
     }
 }
 

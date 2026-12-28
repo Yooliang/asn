@@ -12,6 +12,7 @@ mod acp_caller_tests;
 mod attach_tests;
 mod avatar_tests;
 mod card_tests;
+mod ledger_tests;
 mod card_request_tests;
 mod confirm_tests;
 mod confirm_again_8512_tests;
