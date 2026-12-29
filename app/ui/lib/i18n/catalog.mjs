@@ -202,6 +202,8 @@ export const CATALOG = {
   "partner.launch_devices_missing": { "zh-Hant": "這台設備尚未回報啟動設定", "en": "This device hasn't reported its launch settings yet." },
   "partner.launch_devices_none": { "zh-Hant": "還沒有電腦。先在電腦安裝 ASN，用同一個帳號登入，它就會出現在這裡。", "en": "No computers yet. Install ASN on a computer and sign in with the same account, and it will show up here." },
   "partner.launch_phone_cannot": { "zh-Hant": "手機不能開夥伴", "en": "Phones can't start partners" },
+  "partner.maybe_stuck": { "zh-Hant": "可能停住了", "en": "May be stuck" },
+  "partner.maybe_stuck_hint": { "zh-Hant": "很久沒有新進度，可以到視窗看一下", "en": "No new progress for a while. You can check its window." },
   "partner.new_chat": { "zh-Hant": "開新對話", "en": "New conversation" },
   "partner.new_chat_ask": { "zh-Hant": "要替「{name}」開一段新的對話嗎？", "en": "Start a new conversation for \"{name}\"?" },
   "partner.new_chat_done": { "zh-Hant": "已開新對話，它不記得之前聊過的內容", "en": "New conversation started. It doesn't remember what was said before" },

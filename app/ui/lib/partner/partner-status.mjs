@@ -1,13 +1,5 @@
-// 夥伴狀態的唯一一份對照表（#2441）。純資料與純函式，瀏覽器與 node 共用。
-// 過去名單轉換、對話標題、名牌、名單灰字、群組排序、詳情各寫一份清單，橋多送一種狀態、前端就悄悄當成線上；
-// 現在所有地方都從這裡取，test/ui/partner-status-contract.test.mjs 會和 Rust 原始碼雙向比對。
+import { t } from '../i18n/t.mjs'
 
-/**
- * 橋或其他來源回報的原始狀態值 → 畫面狀態。
- * origin：bridge＝Rust 橋會送（守門測試要求 Rust 真的有送、而且這裡有登記）；
- *         external＝橋不送，只有舊版或別的工具回報過的別名（Claude 外掛、第三方），保留相容；守門測試要求 Rust 不能送這幾個。
- * text：夥伴詳情「狀態」一列的白話字。
- */
 export const RAW_STATUS = Object.freeze({
   idle: { to: 'online', text: '閒置', origin: 'bridge' },
   online: { to: 'online', text: '閒置', origin: 'external' },
@@ -47,15 +39,24 @@ export const SCREEN_STATUS = Object.freeze({
   quota: { label: '額度用完', plate: '額度用完', note: '額度用完', rank: null, live: true, announces: false },
   unknown: { label: '狀態不明', plate: '狀態不明', note: '狀態不明', rank: null, live: true, announces: false },
   unavailable: { label: '暫時不可用', plate: '暫時不可用', note: '', rank: null, live: true, announces: false },
-  maybe_stuck: { label: '可能停住了', plate: '可能停住了', note: '可能停住了', hint: '很久沒有新進度，可以到視窗看一下', look: 'away', rank: 2, live: true, announces: false },
+  maybe_stuck: {
+    get label() { return t('partner.maybe_stuck') },
+    get plate() { return t('partner.maybe_stuck') },
+    get note() { return t('partner.maybe_stuck') },
+    get hint() { return t('partner.maybe_stuck_hint') },
+    look: 'away', rank: 2, live: true, announces: false,
+  },
 })
 
 const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k)
 const keysWhere =pick => Object.keys(SCREEN_STATUS).filter(k => pick(SCREEN_STATUS[k]))
 export const LIVE_SCREEN_STATUSES = Object.freeze(keysWhere(s => s.live))
-export const STATUS_LABEL = Object.freeze(Object.fromEntries(Object.entries(SCREEN_STATUS).map(([k, v]) => [k, v.label])))
-export const PLATE_LABEL = Object.freeze(Object.fromEntries(Object.entries(SCREEN_STATUS).map(([k, v]) => [k, v.plate])))
-export const STATUS_NOTE = Object.freeze(Object.fromEntries(Object.entries(SCREEN_STATUS).filter(([, v]) => v.note).map(([k, v]) => [k, v.note])))
+const wordsOf = field => Object.freeze(Object.defineProperties({}, Object.fromEntries(Object.entries(SCREEN_STATUS)
+  .map(([k, v]) => [k, Object.getOwnPropertyDescriptor(v, field)])
+  .filter(([, word]) => word.value !== ''))))
+export const STATUS_LABEL = wordsOf('label')
+export const PLATE_LABEL = wordsOf('plate')
+export const STATUS_NOTE = wordsOf('note')
 export const STATUS_RANK = Object.freeze(Object.fromEntries(Object.entries(SCREEN_STATUS).filter(([, v]) => v.rank != null).map(([k, v]) => [k, v.rank])))
 export const DETAIL_TEXT = Object.freeze(Object.fromEntries(Object.entries(RAW_STATUS).map(([k, v]) => [k, v.text])))
 

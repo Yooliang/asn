@@ -7,7 +7,8 @@ import { DEVICE_LIVE_STATUSES } from '../../ui/lib/roster/roster.mjs'
 import { statusNote } from '../../ui/lib/roster/tabs.mjs'
 import { aiChoices } from '../../ui/lib/rooms/groups.mjs'
 import { nameplateView } from '../../ui/lib/chat/actionbar.mjs'
-import { MY_STATUS_OPTIONS, RAW_STATUS, SCREEN_STATUS, announcesLogin, friendStatusText, screenStatusOf } from '../../ui/lib/partner/partner-status.mjs'
+import { MY_STATUS_OPTIONS, PLATE_LABEL, RAW_STATUS, SCREEN_STATUS, STATUS_LABEL, STATUS_NOTE, announcesLogin, friendStatusText, screenStatusOf } from '../../ui/lib/partner/partner-status.mjs'
+import { DEFAULT_LANG, setLang } from '../../ui/lib/i18n/lang.mjs'
 import { MAYBE_STUCK_AFTER_MS, SCREEN_TO_STATE, partnerStateOf } from '../../ui/lib/partner/partner-state.mjs'
 
 const UI = fileURLToPath(new URL('../../ui/', import.meta.url))
@@ -43,14 +44,25 @@ test('#6559 名單灰字、名牌、手機標題都從對照表拿得到字；�
   assert.notEqual(s.note, s.hint)
 })
 
-test('#6559 字只放一份：名稱與說明在畫面程式裡只出現在 partner-status.mjs', () => {
+test('#6559 字只放一份：名稱與說明在畫面程式裡只出現在字串表的產出檔', () => {
   const s = SCREEN_STATUS.maybe_stuck
   const files = walk(UI).filter(f => /\.(mjs|js|html)$/.test(f))
   assert.ok(files.length > 100, `只掃到 ${files.length} 個檔`)
   for (const text of [s.label, s.hint]) {
     const hits = files.filter(f => fs.readFileSync(f, 'utf8').includes(text)).map(f => path.relative(UI, f).replaceAll('\\', '/'))
-    assert.deepEqual(hits, ['lib/partner/partner-status.mjs'], text)
+    assert.deepEqual(hits, ['lib/i18n/catalog.mjs'], text)
   }
+})
+
+test('#6559 換成英文後，名稱、名牌、灰字、說明跟著換，換回來也是', t => {
+  t.after(() => setLang(DEFAULT_LANG))
+  const s = SCREEN_STATUS.maybe_stuck
+  const words = () => [s.label, s.plate, s.note, s.hint, STATUS_LABEL.maybe_stuck, PLATE_LABEL.maybe_stuck, STATUS_NOTE.maybe_stuck, statusNote('maybe_stuck'), friendStatusText({ status: 'maybe_stuck' })]
+  const before = words()
+  setLang('en')
+  for (const word of words()) assert.match(word, /^[\x20-\x7e]+$/)
+  setLang(DEFAULT_LANG)
+  assert.deepEqual(words(), before)
 })
 
 test('#6559 屬性：設備算在線、不發「已經登入」、挑夥伴進群組時排在線上與忙碌後面、離線前面', () => {

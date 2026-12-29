@@ -202,6 +202,8 @@
   "partner.launch_devices_missing": "This device hasn't reported its launch settings yet.",
   "partner.launch_devices_none": "No computers yet. Install ASN on a computer and sign in with the same account, and it will show up here.",
   "partner.launch_phone_cannot": "Phones can't start partners",
+  "partner.maybe_stuck": "May be stuck",
+  "partner.maybe_stuck_hint": "No new progress for a while. You can check its window.",
   "partner.new_chat": "New conversation",
   "partner.new_chat_ask": "Start a new conversation for \"{name}\"?",
   "partner.new_chat_done": "New conversation started. It doesn't remember what was said before",
