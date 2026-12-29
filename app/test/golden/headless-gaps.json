@@ -48,9 +48,17 @@
       "n": 5,
       "why": "同一件事的說明文字，電腦版叫人看設定頁，無畫面版叫人下指令"
     },
+    "launch/mod.rs": {
+      "n": 1,
+      "why": "pi 的登入視窗只編進電腦版；理由同 launch/pi_login.rs"
+    },
     "launch/mux_watch.rs": {
       "n": 1,
       "why": "寫 ui.log 的出口；無畫面版傳寫 bridge.log 的那一個"
+    },
+    "launch/pi_login.rs": {
+      "n": 1,
+      "why": "登入視窗開在這台的螢幕上，要有人在電腦前操作；無畫面版沒有螢幕，也不回報自己能開"
     },
     "launch/stuck_resume.rs": {
       "n": 1,
