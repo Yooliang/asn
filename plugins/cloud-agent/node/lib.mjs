@@ -112,7 +112,7 @@ export function need() {
   if (!relayKey()) throw new Fail(2, '還沒有節點金鑰：照第 1.1 節跑 node claim.mjs --name <名字> 自己申請加入（舊做法是請人把金鑰設成平台的秘密變數 ASN_RELAY_KEY）')
 }
 
-export const MUST_HAVE = {"send":["id","string"],"room_post":["seq","count"],"list":["members","list"],"room_list":["rooms","list"],"inbox":["messages","list"],"inbox_peek":["messages","list"]}
+export const MUST_HAVE = {"send":["id","string"],"room_post":["seq","count"],"list":["members","list"],"room_list":["rooms","list"],"room_read":["messages","list"],"inbox":["messages","list"],"inbox_peek":["messages","list"]}
 const SHAPE = { string: v => typeof v === 'string', count: v => Number.isInteger(v) && v >= 0, list: v => Array.isArray(v) }
 const fromBackend = (action, data) => !Object.hasOwn(MUST_HAVE, action) || SHAPE[MUST_HAVE[action][1]](data[MUST_HAVE[action][0]])
 
@@ -158,6 +158,23 @@ export function writeAtomic(file, data) {
   const fd = fs.openSync(tmp, 'w', 0o600)
   try { fs.writeFileSync(fd, data); fs.fsyncSync(fd) } catch (e) { fs.rmSync(tmp, { force: true }); throw e } finally { fs.closeSync(fd) }
   fs.renameSync(tmp, file)
+}
+
+export function oneAtATime(file, work) {
+  const held = `${file}.lock`, giveUp = Date.now() + 5000
+  let fd = null
+  while (fd === null) {
+    try { fd = fs.openSync(held, 'wx', 0o600) }
+    catch (e) {
+      if (e.code !== 'EEXIST' && e.code !== 'EPERM') throw e
+      let age = 0
+      try { age = Date.now() - fs.statSync(held).mtimeMs } catch {}
+      if (age > 3000) fs.rmSync(held, { force: true })
+      else if (Date.now() > giveUp) throw e
+      else Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10)
+    }
+  }
+  try { return work() } finally { fs.closeSync(fd); fs.rmSync(held, { force: true }) }
 }
 
 export function appendDurable(file, line) {
