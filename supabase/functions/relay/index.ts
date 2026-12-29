@@ -15,7 +15,7 @@ import { handleLiffInvitePreview, LIFF_PREVIEW_ACTION } from "../_shared/liff_in
 import { ACCOUNT_ACTIONS, type AccountDeps, cleanDisplayName, type DropLink, handleAccountAction } from "../_shared/account.ts";
 import { expectsReplyArgs } from "../_shared/expects_reply.ts";
 import { parseSelfName } from "../_shared/node_name.ts";
-import { dmRoomsFlag, handleWebPresence, parseAsnPresence, pollUpdate } from "../_shared/asn_presence.ts";
+import { dmRoomsFlag, handleWebPresence, liveSecondsOf, parseAsnPresence, pollUpdate, writePresence } from "../_shared/asn_presence.ts";
 import { handleJevPair, pairAllowed } from "../_shared/jev_pair.ts";
 import { handlePartnerClaim, handlePartnerList, handlePartnerSucceed, handlePartnerSync } from "../_shared/partners.ts";
 import { handleDeviceRename } from "../_shared/device_rename.ts";
@@ -755,10 +755,8 @@ async function handle(req: Request, link: LinkCaller | null): Promise<Response> 
   if (action === "asn_presence" && req.method === "POST") {
     const p = parseAsnPresence(await req.json().catch(() => null), me.id);
     if (p === null) return json(400, { error: "bad_request" });
-    const { data, error } = await db.rpc("asn_relay_asn_presence_set", {
-      p_node: me.id, p_window: p.window_name, p_version: p.version, p_status: p.status, p_psm: p.psm, p_foreground: p.foreground,
-      p_kind: p.kind ?? null, p_update_state: p.update_state ?? null,
-    });
+    const { data: written, error } = await writePresence(async (fn, args) => await db.rpc(fn, args), me.id, p, false);
+    const data = written as { error?: string } | null;
     if (error) { console.error(error); return json(500, { error: "internal" }); }
     if (data?.error === "not_found") return json(404, { error: "not_found" });
     if (data?.error === "too_many") return json(429, { error: "too_many" });
@@ -794,6 +792,7 @@ async function handle(req: Request, link: LinkCaller | null): Promise<Response> 
     return json(200, {
       ok: true,
       ...dmRoomsFlag(data),
+      ...liveSecondsOf(data),
       ...update,
       ...(setup ?? {}),
     });
