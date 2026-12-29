@@ -22,9 +22,6 @@
     "app/ui/lib/launch/model-id.mjs": [
       "isValidModelId"
     ],
-    "app/ui/lib/launch/pi-models.mjs": [
-      "cleanPiModels"
-    ],
     "app/ui/lib/mobile/mobile-guides.mjs": [
       "GUIDE_ENTRY_LABEL"
     ],
@@ -49,7 +46,6 @@
       "withoutAsn"
     ],
     "app/ui/lib/roster/vendor-icons.mjs": [
-      "modelVendorKey",
       "vendorIconSvg"
     ],
     "app/ui/lib/settings/guide-doc.mjs": [
