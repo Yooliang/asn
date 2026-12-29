@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { isRustTestFile, rustNoComments, rustProd } from './rust-source-scan.mjs'
 
-export const RUST_SCOPE = ['bridge', 'cli', 'inbox_mode', 'mailroom', 'inbox_mode.rs', 'headless.rs'].map(p => `app/src-tauri/src/${p}`)
+export const RUST_SCOPE = ['agent_setup', 'bridge', 'cli', 'device', 'inbox_mode', 'mailroom', 'partner', 'relay', 'vendors', 'inbox_mode.rs', 'headless.rs'].map(p => `app/src-tauri/src/${p}`)
 export const PLUGIN_SCOPE = 'plugins'
 const SCRIPT = /\.(mjs|cjs|js|mts|ts|py|sh|ps1|go)$/
 const TEST_DIRS = new Set(['test', 'tests', '__tests__', 'node_modules'])
@@ -50,7 +50,7 @@ export const namesIn = text => [...new Set([...text.matchAll(NAME)].map(m => m[2
 const oldUses = text => Object.keys(RETIRING_USES).filter(n => RETIRING_USES[n].test(text) && !OTHER_CONST.test(text))
 
 export function scanStores(root) {
-  const read = rel => ({ rel, text: fs.readFileSync(path.join(root, rel), 'utf8').replace(/\r\n/g, '\n') })
+  const read = rel => ({ rel, text: fs.readFileSync(path.join(root, rel), 'utf8') })
   const seen = (rel, text) => ({ rel, names: [...new Set([...namesIn(text), ...oldUses(text)])] })
   const rust = RUST_SCOPE.flatMap(p => walk(root, p)).filter(f => f.endsWith('.rs')).map(read)
   const skip = testOnly(rust)

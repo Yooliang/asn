@@ -56,7 +56,7 @@ pub(crate) fn ledger_undone(w: &Writer, now: i64) -> Value {
         each_room(&w.ledger, |id, book| {
             let room = w.ledger.room(book, Access::Look)?;
             let mut owed = Map::new();
-            for member in room.live().into_iter().filter(|m| !is_person(m)) {
+            for member in room.partners() {
                 let one = owed_to(&room, &member, &told[id][&member], now)?;
                 if one != json!({"gave_up": [], "heard": [], "behind": []}) {
                     owed.insert(member, one);

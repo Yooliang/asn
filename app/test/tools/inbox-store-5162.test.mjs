@@ -78,12 +78,16 @@ test('#5162 還原驗證：新外掛自己開一個信箱檔、照編號一封�
     put('plugins/newbot/recv.py', 'BOX = os.path.join(HOME, "mails.jsonl")\nOLD = f"{HOME}/state/inbox.jsonl"\n')
     put('plugins/newbot/one.ts', 'write(join(dir, `${key(room, seq)}.json`), body)\nget("https://x.test/version.json")\nneed("package.json")\n')
     put('plugins/newbot/two.mjs', "add(cfg.inbox, m)\nadd(cfg.done, m)\nsave(cfg.rooms)\nmark(path.join(home, 'processing'))\n")
+    for (const ext of ['cjs', 'js', 'mts', 'sh', 'ps1', 'go']) put(`plugins/exts/recv.${ext}`, `"by-${ext}.json"\n`)
+    for (const dir of ['agent_setup', 'cli', 'device', 'inbox_mode', 'mailroom', 'partner', 'relay', 'vendors/newai']) put(`app/src-tauri/src/${dir}/zz.rs`, `const T: &str = "in-${dir.split('/')[0]}.json";\n`)
     put('plugins/newbot/test/recv.py', 'X = "only-test.json"\n')
     put('app/src-tauri/src/bridge/newbox.rs', 'fn f() { w("new-box.jsonl"); d.join(crate::inbox_mode::INBOX_FILE); Cursors::load(d); w("pending.json") } // "said.json"\n#[cfg(test)]\nmod probe;\n#[cfg(test)]\nmod tests { const T: &str = "in-test.json"; }\n')
     put('app/src-tauri/src/bridge/newbox/probe.rs', 'const T: &str = "probe-only.json";\n')
     put('app/src-tauri/src/bridge/newbox/probe/deep.rs', 'const T: &str = "deep-only.json";\n')
     put('app/src-tauri/src/mailroom/invite_link.rs', 'pub const INBOX_FILE: &str = "invite-inbox.txt";\nfn f() { d.join(INBOX_FILE) }\n')
-    const got = scanStores(root), rs = 'app/src-tauri/src/bridge/newbox.rs', two = 'plugins/newbot/two.mjs'
+    const all = scanStores(root), extra = [...all.fixed.keys()].filter(n => /^(by|in)-/.test(n)).sort()
+    assert.deepEqual(extra, ['by-cjs.json', 'by-go.json', 'by-js.json', 'by-mts.json', 'by-ps1.json', 'by-sh.json', 'in-agent_setup.json', 'in-cli.json', 'in-device.json', 'in-inbox_mode.json', 'in-mailroom.json', 'in-partner.json', 'in-relay.json', 'in-vendors.json'])
+    const got = { ...all, fixed: new Map([...all.fixed].filter(([n]) => !extra.includes(n))) }, rs = 'app/src-tauri/src/bridge/newbox.rs', two = 'plugins/newbot/two.mjs'
     assert.deepEqual(Object.fromEntries(got.fixed), { 'mails.jsonl': ['plugins/newbot/recv.py'], 'inbox.jsonl': [rs, 'plugins/newbot/recv.py', two], 'done.jsonl': [two], 'rooms.json': [two], 'processing/': [two], 'new-box.jsonl': [rs], 'pending.json': [rs], 'rooms-cursor.json': [rs] })
     assert.deepEqual([...got.varies], [['plugins/newbot/one.ts', ['${key(room, seq)}.json']]])
     const errors = checkStores(got, real.rows, real.list)

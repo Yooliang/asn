@@ -8,7 +8,7 @@ fn host(state: String) -> Fx {
     let dir = im::inbox_dir(&f.rh());
     im::ensure_dir(&dir).unwrap();
     std::fs::write(dir.join(im::host_state::HOST_FILE), state).unwrap();
-    im::append_line_durable(&dir.join(im::INBOX_FILE), &json!({"id": uid(1), "body": "第一封"}).to_string()).unwrap();
+    crate::private_fs::append_line_durable(&dir.join(im::INBOX_FILE), &json!({"id": uid(1), "body": "第一封"}).to_string()).unwrap();
     f
 }
 

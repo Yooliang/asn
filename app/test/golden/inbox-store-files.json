@@ -95,6 +95,7 @@
     }
   },
   "other": {
+    "account.json": "Claude 帳號庫：帳號資訊",
     "acct_report.json": "帳號回報上次送了什麼",
     "acp-adopted.json": "接手的內建通道夥伴",
     "acp-former-names.json": "內建通道夥伴以前的名字",
@@ -103,27 +104,43 @@
     "acp-sessions.json": "內建通道的對話編號",
     "action_retry.json": "共用的重試表，只讀",
     "active_sessions.json": "Grok 自己的對話清單，只讀",
+    "agent-setup-prefs.json": "准不准從手機安裝與登入的設定，測試用的路徑",
     "agents.json": "內建通道夥伴的設定",
     "alert.json": "自動發版的告警，只讀",
     "asn.config.json": "pi 擴充的設定，只讀",
+    "auth.json": "Codex、Grok 自己的登入檔",
     "bell_metrics.json": "Muse 門鈴的計數",
     "bridge.json": "橋的設定",
     "claim.json": "雲端代理申請加入時的設備碼，加入後就刪",
+    "claude-extra-stops.json": "其他 Claude 帳號的額度先停讀到什麼時候",
+    "claude-mod.json": "Claude 外掛裝了哪一版",
+    "claude.json": "切換 Claude 帳號前的備份",
     "cli.json": "asn 指令裝在哪",
     "codex-outstanding.json": "Codex 還沒結束的輪",
+    "codex-quota.json": "Codex 額度",
     "compact-handoff.json": "壓縮太多次交接到哪",
+    "credentials.json": "切換 Claude 帳號前的備份",
+    "device_known.json": "記住的設備",
     "first-lines.json": "新夥伴的第一句話，還沒交出去的先記著",
     "forward-selftest.json": "轉交自我檢查的結果",
+    "gemini-quota-seen.json": "Gemini 額度上次看到的數值",
+    "gemini-quota.json": "Gemini 額度",
+    "gemini-session-settings.json": "交給 Gemini 視窗的設定",
     "handover-next.json": "換班的下一步",
     "heartbeat.json": "Muse 的心跳",
     "holding.json": "雲端代理額度扣住沒有",
+    "installed_plugins.json": "Claude 自己的外掛清單，只讀",
     "known-partners.json": "認得的夥伴",
     "launch-history.json": "開過哪些夥伴",
     "limit-told.jsonl": "跟哪幾位說過額度用完",
     "login-alerts.json": "登入失效通知過哪些",
+    "login_seen.json": "遠端登入要求處理過哪些",
     "mailbox-settings.json": "收發室視窗的設定",
+    "manifest.json": "官方下載點的版本清單，網址",
+    "partner-directory.json": "夥伴編號的目錄",
     "partner-queue-failed.jsonl": "開不起來的夥伴",
     "partner-queue.jsonl": "等著開的夥伴",
+    "partner-sessions.json": "舊的夥伴編號對照，只讀",
     "partner.json": "雲端代理自己的夥伴編號",
     "plugin.json": "Claude 外掛自己的版本，只讀",
     "presence.json": "忙碌或等待的狀態",
@@ -134,6 +151,7 @@
     "report.json": "雲端代理要回報的狀態",
     "retry-pending.json": "上游忙線：之後再試的那一輪",
     "room-reply-outbox.json": "寄件：群組回覆沒寄成的重送",
+    "rotation.json": "換節點金鑰做到哪，不含金鑰",
     "sender-settings.json": "轉交自我檢查用的設定",
     "session_index.jsonl": "Codex 自己的對話索引，只讀",
     "settings.json": "Claude 自己的設定，只換回預設型號與強度",
@@ -257,6 +275,44 @@
         "{pid}-{started_ms}.json"
       ],
       "use": "自己收信的視窗登記"
+    },
+    "app/src-tauri/src/vendors/claude/claude_accounts.rs": {
+      "names": [
+        ".credentials.json",
+        ".credentials.unverified.json"
+      ],
+      "use": "Claude 帳號庫"
+    },
+    "app/src-tauri/src/vendors/claude/claude_accounts/store.rs": {
+      "names": [
+        ".claude.json"
+      ],
+      "use": "Claude 自己的設定"
+    },
+    "app/src-tauri/src/vendors/claude/claude_dirs.rs": {
+      "names": [
+        ".credentials.json",
+        "{pid}.json"
+      ],
+      "use": "看 Claude 登入檔的時間；Claude 視窗的狀態檔，只讀"
+    },
+    "app/src-tauri/src/vendors/claude/claude_extra.rs": {
+      "names": [
+        ".credentials.json"
+      ],
+      "use": "其他 Claude 帳號讀額度用的登入"
+    },
+    "app/src-tauri/src/vendors/claude/claude_json.rs": {
+      "names": [
+        ".claude.json"
+      ],
+      "use": "Claude 自己的設定"
+    },
+    "app/src-tauri/src/vendors/claude/claude_login.rs": {
+      "names": [
+        ".claude.json"
+      ],
+      "use": "看現在登入哪個 Claude 帳號，只讀"
     },
     "plugins/claude-mod/hooks/control.ts": {
       "names": [
