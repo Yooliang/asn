@@ -164,6 +164,7 @@ impl Core {
                 }
             }
         }
+        let print = body.to_string();
         let due = roster::mod_report_due((self.mod_src)(), self.mod_sent.as_ref(), now);
         if let Some(m) = &due {
             body["mod"] = m.clone();
@@ -188,8 +189,7 @@ impl Core {
         }
         // 名字不在這裡判斷（全部照傳，後台才知道有東西被丟）；被丟的名字由回應的 dropped 通知。這裡只記 status／cwd_label 被截斷
         self.note_roster_clips();
-        let print = body.to_string();
-        if self.relay.roster_may_rest() && super::resting(self.roster_sent.as_ref(), &print) {
+        if due.is_none() && !hold_due && self.relay.roster_may_rest() && super::resting(self.roster_sent.as_ref(), &print) {
             self.sync_partners(asn.as_deref(), now).await;
             return;
         }
