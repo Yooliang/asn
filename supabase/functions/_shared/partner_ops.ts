@@ -103,7 +103,7 @@ export async function requestPartnerOp(deps: LaunchDeps, actor: string, raw: Jso
   };
   const r = await call(deps, "asn_relay_partner_op", { ...args, ...clientIdArg(raw.client_id) }, args);
   if (isReply(r)) return r;
-  await deps.ring(r.data.bell_topic);
+  await deps.ring(r.data.bell_topic, {}, { cmd: "partner_op" });
   return { status: 200, body: { id: r.data.id } };
 }
 
