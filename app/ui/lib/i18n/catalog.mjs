@@ -1,9 +1,13 @@
 export const CATALOG = {
   "accounts.count_one": { "en": "{count} account" },
   "accounts.count_other": { "zh-Hant": "{count} 個帳號", "en": "{count} accounts" },
+  "accounts.delete_account": { "zh-Hant": "刪除這個帳號", "en": "Delete this account" },
+  "accounts.delete_current_why": { "zh-Hant": "這是目前正在使用的帳號，先切換到其他帳號再刪除。", "en": "This account is currently in use. Switch to another account before deleting it." },
+  "accounts.delete_warn": { "zh-Hant": "只會從這台移除這個帳號，其他設備不受影響。之後重新登入即可恢復。", "en": "This only removes the account from this computer. Other devices are not affected, and you can sign in again later to restore it." },
   "accounts.device_bad": { "zh-Hant": "設備代號不對", "en": "Invalid device ID" },
   "accounts.email_bad": { "zh-Hant": "email 格式不對", "en": "Invalid email format" },
   "accounts.incoming_expired": { "zh-Hant": "「{from}」要求切換到 {email}，太久沒有按同意，已經過期，沒有切換。", "en": "{from} asked to switch to {email}. No one approved it in time, so it expired and nothing was switched." },
+  "accounts.menu_busy_why": { "zh-Hant": "查詢代碼還沒處理完，選單先不能開。", "en": "A query code request is in progress. Please wait before opening the menu." },
   "accounts.switch_bad": { "zh-Hant": "這次切換帳號的紀錄格式不對", "en": "Invalid account switch record" },
   "accounts.switch_list_bad": { "zh-Hant": "要查的切換帳號紀錄格式不對", "en": "Invalid list of account switches to look up" },
   "accounts.switch_still_sent": { "zh-Hant": "已送出，還在等那台回應。晚點看帳號清單有沒有換過去。", "en": "Sent. Still waiting for that device to respond. Check the account list later to see if it switched." },
