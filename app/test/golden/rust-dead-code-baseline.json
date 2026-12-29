@@ -60,9 +60,6 @@
       "settings_path": 1,
       "write_settings": 1
     },
-    "src/bridge/partner_ops.rs": {
-      "by": 1
-    },
     "src/bridge/roster.rs": {
       "context_pct": 1,
       "read_local": 1
@@ -356,9 +353,6 @@
     "src/android/android_keywrap.rs": {
       "allow dead_code": 1
     },
-    "src/bridge/core.rs": {
-      "allow dead_code": 2
-    },
     "src/bridge/core/partner_round.rs": {
       "allow dead_code": 3
     },
@@ -541,9 +535,6 @@
     },
     "src/util/timeutil.rs": {
       "allow dead_code": 1
-    },
-    "src/vendors/claude/claude_accounts.rs": {
-      "allow dead_code": 2
     },
     "src/view/headless_view.rs": {
       "allow dead_code": 1

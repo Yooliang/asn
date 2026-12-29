@@ -8,12 +8,14 @@ import { BAD_REQUEST_TEXT, OFFLINE_TEXT, hasCjk, isOffline, isSignedOut, msgOf }
 import { formatCount } from '../i18n/format.mjs'
 import { displayDeviceName } from '../device/device-known.mjs'
 import { isValidModelId } from '../launch/model-id.mjs'
+import { t } from '../i18n/t.mjs'
 
-export const OPS = ['info', 'rename', 'model', 'close', 'handover', 'resume', 'restart', 'remove']
+export const INTERRUPT_OP = 'interrupt'
+export const OPS = ['info', 'rename', 'model', 'close', 'handover', 'resume', 'restart', 'remove', 'interrupt']
 export const ONLINE_OPS = ['info', 'rename', 'model', 'close', 'handover']
-export const ACP_OPS = ['info', 'rename', 'model', 'close', 'restart', 'handover']
+export const ACP_OPS = ['info', 'rename', 'model', 'close', 'restart', 'handover', 'interrupt']
 export const ACP_STOPPED_OPS = ['info', 'restart']
-export const OP_LABEL = { info: '詳情', rename: '改名', model: '切換模型', close: '關閉視窗', handover: '換班接手', resume: '喚醒', restart: '重開' }
+export const OP_LABEL = { info: '詳情', rename: '改名', model: '切換模型', close: '關閉視窗', handover: '換班接手', resume: '喚醒', restart: '重開', get [INTERRUPT_OP]() { return t('partner.interrupt') } }
 export const NOTE_MAX = 1000
 export const OP_TEXT = Object.freeze({ unknownOp: '不認得這個操作', noteTooLong: `補充的話最多 ${NOTE_MAX} 字` })
 export const OP_PROGRESS_TEXT = Object.freeze({
@@ -52,6 +54,9 @@ export const REASON = {
   otherEngine: '這位夥伴用的引擎尚未實機驗證，暫不開放從這裡管理視窗',
   alreadyOnline: '這個視窗在線上，不需要喚醒',
   restartOnlyAcp: '「重開」只用在 ASN 內建通道的工作者；一般視窗請用「換班接手」',
+  get notWorking() { return t('partner.interrupt_idle') },
+  get claudeInterrupt() { return t('partner.interrupt_claude') },
+  get piInterrupt() { return t('partner.interrupt_pi') },
   webRename: '網頁不能改視窗的名字，請在手機或電腦上改',
 }
 const ACP_WHY = {
@@ -63,6 +68,7 @@ export const PI_OPS = ['rename', 'model', 'close']
 const PI_WHY = {
   info: '這是 pi 視窗，詳情還沒開放',
   handover: '這是 pi 視窗，換班接手還沒開放',
+  get [INTERRUPT_OP]() { return REASON.piInterrupt },
   restart: REASON.restartOnlyAcp,
 }
 const PI_PROVIDER_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,49}$/
@@ -186,9 +192,11 @@ export function isManageable(friend, ctx = {}) {
   return e === 'claude' || e === 'acp' || e === 'pi'
 }
 
-export const MENU_GROUPS = Object.freeze([['resume', 'restart'], ['model', 'info', 'rename', 'handover'], ['close']])
+export const MENU_GROUPS = Object.freeze([[INTERRUPT_OP, 'resume', 'restart'], ['model', 'info', 'rename', 'handover'], ['close']])
 export const MENU_KEYS = MENU_GROUPS.flat()
 export const opNeverWorks = (key, friend) => MENU_KEYS.includes(key) && !isProcessEntry(friend) && isAiPartner(friend) && !isManageable(friend)
+const MAYBE_WORKING = ['busy', 'away', 'unknown']
+export const mayBeWorking = friend => friend?.pending !== true && MAYBE_WORKING.includes(friend?.status)
 export function menuItems(friend, ctx = {}) {
   if (!isAiPartner(friend, ctx)) return []
   const engine = partnerEngine(friend)
@@ -217,12 +225,13 @@ function itemReason(key, friend, engine, offline, ctx) {
   if (engine === 'acp') {
     if (!ACP_OPS.includes(key)) return ACP_WHY[key]
     if (offline) return `這個內建通道的工作者已離線，現在不能「${label}」`
-    if (friend.status === 'stopped' && !ACP_STOPPED_OPS.includes(key)) return `已停止，先按「重開」才能「${label}」`   // 20 字內（擁有者 #1227）
-    return gateReason(key, friend, ctx)
+    if (friend.status === 'stopped' && !ACP_STOPPED_OPS.includes(key)) return `已停止，先按「重開」才能「${label}」`
+    return gateReason(key, friend, ctx) || (key === INTERRUPT_OP && !mayBeWorking(friend) ? REASON.notWorking : '')
   }
   if (key === 'resume') return offline ? resumeReason(friend, ctx) : REASON.alreadyOnline
   if (key === 'restart') return REASON.restartOnlyAcp
   if (offline) return `這個視窗已離線，要先喚醒才能「${label}」`
+  if (key === INTERRUPT_OP) return mayBeWorking(friend) ? REASON.claudeInterrupt : REASON.notWorking
   return gateReason(key, friend, ctx) || unpairedReason(key, friend, ctx)
 }
 
@@ -301,10 +310,27 @@ export function buildOpRequest(friend, op, input = {}) {
   return req
 }
 
-// ---------- 錯誤與進度 ----------
+export function opAsk(friend, op, input) {
+  const { new_name: newName, model, note } = buildOpRequest(friend, op, input)
+  const text = newName || model || note || ''
+  let mark = 0x811c9dc5
+  for (let i = 0; i < text.length; i++) mark = Math.imul(mark ^ text.charCodeAt(i), 0x01000193) >>> 0
+  return text && `${text.length}.${mark.toString(36)}`
+}
+export const sameAsk = (doing, wanted) => !wanted || doing === wanted
 
-// 喚醒的對話在這台電腦記在另一位夥伴名下（#2706）：電腦端回報的原句（與 src-tauri/src/bridge/partner_ops.rs 的 SESSION_OWNED 逐字相同，測試會對照）。
-// 後台沒有對應的代號，這句只會從電腦端經輪詢回來。再按一次也沒用（對話不會變成這一位的），和找不到對話紀錄一樣不接重試句；要改開新夥伴
+const NOT_SENT_TEXT = {
+  rename: () => t('partner.op_rename_not_sent'),
+  model: () => t('partner.op_model_not_sent'),
+  handover: () => t('partner.op_note_not_sent'),
+}
+export const opNotSentView = op => ({ phase: 'failed', done: true, text: NOT_SENT_TEXT[op](), noRetry: true })
+
+const QUEUED_TEXT = {
+  rename: told => told ? t('partner.op_rename_queued_told') : t('partner.op_rename_queued'),
+  model: told => told ? t('partner.op_model_queued_told') : t('partner.op_model_queued'),
+}
+
 export const SESSION_OWNED_TEXT = '這位夥伴的對話在這台電腦上屬於另一位夥伴，不能接回，請改開一位新夥伴'
 export function isSessionOwned(detail) {
   return String(detail ?? '').replace(/\s+/g, ' ').trim() === SESSION_OWNED_TEXT
@@ -370,8 +396,8 @@ const DONE_TEXT = {
   handover: '已換班，新視窗接手了',
   resume: '已喚醒，視窗開好了。',
   restart: '已重開，對話保留。',
+  get [INTERRUPT_OP]() { return t('partner.interrupt_done') },
 }
-// 換班接手的三個階段（電腦端用 detail 回報 stage:代號）
 export const HANDOVER_STEPS = [
   { key: 'handoff', text: '請前任寫交接' },
   { key: 'closing', text: '關閉前任視窗' },
@@ -418,9 +444,10 @@ export function isNoRecord(detail) {
   return d === NO_RECORD_TEXT || d === NO_RECORD_CODE
 }
 const REASON_PASSES = /稍後再試|請重新操作|暫時讀不到/
-const REASON_ENOUGH = /請|可選：|換個|不能|只能|無法|不支援|不合|沒有開|找不到這個|不存在了|已經在線上|的一樣/
+const REASON_ENOUGH = /請|可選：|換個|不能|只能|無法|不支援|不合|沒有開|找不到這個|不存在了|已經在線上|的一樣|不用停/
 function reasonText(detail) {
   const d = modernPageNames(String(detail ?? '').replace(/\s+/g, ' ').trim())
+  if (d.includes(`「${INTERRUPT_OP}」`)) return t('partner.interrupt_old')
   if (!d) return '沒有說明原因'
   if (d === 'expired') return STALE_TEXT
   return hasCjk(d) ? d.slice(0, 200) : '電腦端回報失敗'
@@ -451,7 +478,8 @@ function progressOf(row, { op = row?.op, sentAt = 0, now = Date.now() } = {}) {
   const limit = row?.status !== 'taken' ? OP_GIVE_UP_MS : op === 'handover' ? HANDOVER_GIVE_UP_MS : op === 'rename' || op === 'model' ? QUEUE_GIVE_UP_MS : OP_GIVE_UP_MS
   switch (row?.status) {
     case 'ok': {
-      const v = { phase: 'done', done: true, text: DONE_TEXT[op] ?? '完成。' }
+      const queued = row.result?.queued === true && QUEUED_TEXT[op]
+      const v = { phase: 'done', done: true, text: queued ? queued(row.result.tells_failure === true) : DONE_TEXT[op] ?? '完成。' }
       if (op === 'handover' && row.result?.kind === 'pi_adopt') {
         const who = typeof row.result.name === 'string' ? short(row.result.name, 60) : ''
         const lost = Array.isArray(row.result.dropped_args) ? row.result.dropped_args.filter(x => typeof x === 'string') : []

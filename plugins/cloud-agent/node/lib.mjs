@@ -112,7 +112,7 @@ export function need() {
   if (!relayKey()) throw new Fail(2, '還沒有節點金鑰：照第 1.1 節跑 node claim.mjs --name <名字> 自己申請加入（舊做法是請人把金鑰設成平台的秘密變數 ASN_RELAY_KEY）')
 }
 
-export const MUST_HAVE = {"send":["id","string"],"room_post":["seq","count"],"list":["members","list"],"room_list":["rooms","list"],"inbox":["messages","list"],"inbox_peek":["messages","list"]}
+export const MUST_HAVE = {"send":["id","string"],"room_post":["seq","count"],"list":["members","list"],"room_list":["rooms","list"],"room_read":["messages","list"],"inbox":["messages","list"],"inbox_peek":["messages","list"]}
 const SHAPE = { string: v => typeof v === 'string', count: v => Number.isInteger(v) && v >= 0, list: v => Array.isArray(v) }
 const fromBackend = (action, data) => !Object.hasOwn(MUST_HAVE, action) || SHAPE[MUST_HAVE[action][1]](data[MUST_HAVE[action][0]])
 
@@ -128,7 +128,7 @@ export async function api(action, { method = 'GET', body, query = '' } = {}) {
   try { data = JSON.parse(text) } catch {}
   if (!res.ok) {
     const e = new Error(`${action} HTTP ${res.status} ${data?.error ?? ''}`.trim())
-    e.status = res.status; e.code = data?.error
+    e.status = res.status; e.code = data?.error; e.reason = data?.reason
     throw e
   }
   if (!data || typeof data !== 'object' || Array.isArray(data) || !fromBackend(action, data)) throw new Error(`${action} 收到的不是 ASN 的回應，可能被防火牆或防護頁擋住`)
@@ -158,6 +158,23 @@ export function writeAtomic(file, data) {
   const fd = fs.openSync(tmp, 'w', 0o600)
   try { fs.writeFileSync(fd, data); fs.fsyncSync(fd) } catch (e) { fs.rmSync(tmp, { force: true }); throw e } finally { fs.closeSync(fd) }
   fs.renameSync(tmp, file)
+}
+
+export function oneAtATime(file, work) {
+  const held = `${file}.lock`, giveUp = Date.now() + 5000
+  let fd = null
+  while (fd === null) {
+    try { fd = fs.openSync(held, 'wx', 0o600) }
+    catch (e) {
+      if (e.code !== 'EEXIST' && e.code !== 'EPERM') throw e
+      let age = 0
+      try { age = Date.now() - fs.statSync(held).mtimeMs } catch {}
+      if (age > 3000) fs.rmSync(held, { force: true })
+      else if (Date.now() > giveUp) throw e
+      else Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10)
+    }
+  }
+  try { return work() } finally { fs.closeSync(fd); fs.rmSync(held, { force: true }) }
 }
 
 export function appendDurable(file, line) {
@@ -246,8 +263,8 @@ export const headText = v => [...String(v ?? '')
   .replace(/</g, '＜').replace(/>/g, '＞').replace(/=/g, '＝')
   .replace(/\s+/g, ' ').trim()].slice(0, 80).join('')
 
-export function realName(id, node, shown) {
-  const mail = shown && readJsonl(cfg.inbox).find(m => m.id === id)
+export function realName(id, node, shown, more = []) {
+  const mail = shown && [...readJsonl(cfg.inbox), ...more].find(m => m.id === id)
   const own = mail && headText(mail.from_node) === node && headText(mail.from_agent) === shown ? mail.from_agent : shown
   return /[\x00-\x1f\x7f]/.test(own) ? shown : own
 }

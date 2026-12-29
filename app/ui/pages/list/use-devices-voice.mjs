@@ -38,8 +38,9 @@ import { activeFriends } from '../../lib/partner/archive.mjs'
 import { loggedOutFromCli, loggedOutFromStates, vendorStatesOf } from '../../lib/launch/auto-run.mjs'
 import { watchAccountEvents } from '../../lib/account/account-events.mjs'
 import { NOTICE_POLL_MS } from '../../lib/partner/partner-notice.mjs'
-import { ROSTER_POLL_MS, rosterAccountCount, rosterView } from '../../lib/account/account-roster.mjs'
+import { ROSTER_POLL_MS, nodeLabelOf, rosterAccountCount, rosterView } from '../../lib/account/account-roster.mjs'
 import { codexLine, createAccountsUi } from '../../lib/account/claude-accounts.mjs'
+import { createAccountsLedger, keepAccountsLedger } from '../../lib/account/accounts-ledger.mjs'
 import { createAgentInstall } from '../../lib/launch/agent-install.mjs'
 import { agentInstallUiOn } from '../../lib/core/flags.mjs'
 import { createReloginFlow } from '../../lib/account/relogin-flow.mjs'
@@ -57,6 +58,7 @@ import { withCloudKeys } from '../../lib/settings/wide-device.mjs'
 import { createUsageUi } from '../../lib/account/usage.mjs'
 import { keepsVoiceCfg, saveVoicePatch, sttStatusText } from '../../lib/voice/voice-prefs.mjs'
 import { PROJECT_DIM } from '../../lib/roster/dims.mjs'
+import { needsAccounts } from '../../lib/partner/row-line.mjs'
 import { openProjectHead } from './project-menu.mjs'
 import { reactive, ref, computed, watch, onBeforeUnmount } from './boot.mjs'
 import {
@@ -87,7 +89,7 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
     const catSub = key => catSummary(key, {
       devices: visibleRows(deviceTree.value),
       hasUpload: selfHasUpload.value, nowPlayingOn: showNowPlaying.value, accountCount: rosterAccountCount(rosterView(accounts.state.roster), accounts.state.list.length + accounts.state.grok.length + (accounts.state.codex ? 1 : 0)), accountCurrent: accounts.state.current?.email ?? '',
-      skin: skin.value, frame: frame.value, mode: ui.mode, dpMode: ui.dpMode, toolbar: ui.toolbar, bubble: ui.bubble, tabDim: dims.tabDim, groupDim: dims.groupDim, groupPicked: dims.groupPicked === true, sortBy: dims.sortBy,
+      skin: skin.value, frame: frame.value, mode: ui.mode, dpMode: ui.dpMode, toolbar: ui.toolbar, bubble: ui.bubble, tabDim: dims.tabDim, groupDim: dims.groupDim, groupPicked: dims.groupPicked === true, sortBy: dims.sortBy, rowLine: dims.rowLine,
       notify: notifyPrefs.value, browserNotifyOn: caps.browserNotify && browserNotify.isOn(), voiceEnabled: caps.shellVoice || ttsVoices.value.enabled, ttsAuto: (caps.shellVoice ? phoneVoice.cfg() : voiceCfg).tts_auto, sttLang: (caps.shellVoice ? phoneVoice.cfg() : voiceCfg).stt_lang,
       closeTo: closeTo.value, trayOk: trayOk.value, autostartSupported: autostart.supported, autostartOn: autostart.on,
       autoCheck: autoCheck.value, version: info.version, reloadOnly: reloadOnly(caps),
@@ -283,8 +285,9 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
       try { Object.assign(voiceCfg, await saveVoicePatch(voiceApi, patch)); voiceMsg.value = ''; void refreshVoice() }
       catch (e) { voiceMsg.value = plainMessage(e) }
     }
+    const accountsLedger = caps.hostAgents && caps.accountRoster ? createAccountsLedger({ api: accountsApi }) : null
     const accounts = createAccountsUi({
-      invoke, transport: accountSwitchApi, reactive,
+      invoke, transport: accountSwitchApi, reactive, ledger: accountsLedger,
       devices: () => launchDeviceRowsList.value.filter(d => d.key !== info.node && asnMap.value[d.key]),
       api: accountsApi,
       remoteRun: accountPhoneApi?.run ?? null,
@@ -352,7 +355,8 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
       linkApi.openLink(site.url).catch(e => console.info('[ASN] 開啟官網失敗', String(e?.message ?? e)))
     }
     const devicesOpen = () => ['devices', 'accounts'].includes(normalizeCatKey(ui.panel.setting)) || (fourthViewing.value && fourthPage.value?.kind === 'acct')
-    setInterval(() => { void accounts.refreshQuota(); if (devicesOpen() && listSeen()) void accounts.refreshRoster() }, ROSTER_POLL_MS)
+    setInterval(() => { void accounts.refreshQuota(); if ((devicesOpen() || needsAccounts(dims.rowLine)) && listSeen()) void accounts.refreshRoster() }, ROSTER_POLL_MS)
+    watch(() => needsAccounts(dims.rowLine), on => { if (on && listSeen()) void accounts.refreshRoster() })
     watch(devicesOpen, on => { if (on) void accounts.refreshLogin() })
     setInterval(() => { if (devicesOpen() && listSeen()) void accounts.refreshLogin() }, NOTICE_POLL_MS)
     const offAccountEvents = watchAccountEvents(core.hub, accounts)
@@ -410,6 +414,7 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
       reports: authPending.mark(accounts.state.reports), roster: accounts.state.roster, claudeState: accounts.state.quotaState,
       self: { claude: accounts.state.list.map(a => (a.current === true && accounts.state.loginFailed === true ? { ...a, login_failed: true } : a)), grok: accounts.state.grok, codex: { loggedIn: Boolean(accounts.state.codex), text: codexLine(accounts.state.codex, accounts.state.codexErr) } },
     }), { friends: friends.value, selfNode: info.node, pins: chatPins.value }))
+    if (accountsLedger) keepAccountsLedger({ watch, computed, state: accounts.state, ledger: accountsLedger, devices: () => deviceTree.value, nodeLabel: () => nodeLabelOf(friends.value, { nodeNames: nodeNames.value }) })
     setDeviceShown(node => visibleRows(deviceTree.value).some(d => d.key === node))
     watch(deviceTree, rows => { const next = nextCloudNodes(cloudMem.value, rows); if (!sameNodes(next, cloudMem.value)) { cloudMem.value = next; saveCloudNodes(next) } })
     const loginAsk = createReportAsk({ reactive, ask: accounts.askReport, reload: node => accounts.loadReports([node]), read: node => accounts.state.reports[node] })

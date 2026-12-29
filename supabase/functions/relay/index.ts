@@ -15,13 +15,15 @@ import { handleLiffInvitePreview, LIFF_PREVIEW_ACTION } from "../_shared/liff_in
 import { ACCOUNT_ACTIONS, type AccountDeps, cleanDisplayName, type DropLink, handleAccountAction } from "../_shared/account.ts";
 import { expectsReplyArgs } from "../_shared/expects_reply.ts";
 import { parseSelfName } from "../_shared/node_name.ts";
-import { dmRoomsFlag, handleWebPresence, parseAsnPresence } from "../_shared/asn_presence.ts";
+import { dmRoomsFlag, handleWebPresence, parseAsnPresence, pollUpdate } from "../_shared/asn_presence.ts";
 import { handleJevPair, pairAllowed } from "../_shared/jev_pair.ts";
 import { handlePartnerClaim, handlePartnerList, handlePartnerSucceed, handlePartnerSync } from "../_shared/partners.ts";
 import { handleDeviceRename } from "../_shared/device_rename.ts";
+import { withListQuota } from "../_shared/list_quota.ts";
 import { clientIp } from "../_shared/client_ip.ts";
 import { handleDeviceReplace, handleDeviceReplaceCandidates, handleDeviceReplaceDismiss } from "../_shared/device_replace.ts";
 import { findSentByClientId, parseClientId, sendWithClientId } from "../_shared/send_client_id.ts";
+import { withMailTips, withRoomTips } from "../_shared/mail_tips.ts";
 import { recipientQuota, withRecipientQuota } from "../_shared/recipient_quota.ts";
 import { bellTopicsOf, handleChatHistory, personArgs, voiceArgs } from "../_shared/account_me.ts";
 import { normalizeRosterAgents, planRosterGroupSync, rosterBellTopics, rosterDropped } from "../_shared/roster.ts";
@@ -62,7 +64,7 @@ import { FP_SHOW_ACTIONS, FP_SHOW_SIGNED_ACTIONS, handleFpShowAction } from "../
 import { handleReport, handleReportGet } from "../_shared/report.ts";
 import { DEVICE_PAIR_ACTIONS, DEVICE_PAIR_SIGNABLE_ACTIONS, handleDevicePairAction } from "../_shared/device_pair.ts";
 import { deviceKeyTrusted } from "../_shared/device_trust.ts";
-import { handleTermViewAction, TERM_VIEW_ACTIONS, TERM_VIEW_SIGNED_ACTIONS } from "../_shared/term_view_ctl.ts";
+import { handleTermViewAction, knockViewTargets, TERM_VIEW_ACTIONS, TERM_VIEW_SIGNED_ACTIONS } from "../_shared/term_view_ctl.ts";
 import { handlePushAction, notifyPairPush, notifyPush, PUSH_ACTIONS } from "../_shared/push_ctl.ts";
 import { pushNoticeIfDue } from "../_shared/notice_push.ts";
 import { handleNodeRotate, NODE_ROTATE_ACTION } from "../_shared/node_rotate.ts";
@@ -87,7 +89,7 @@ import { CLOUD_CHANNEL_ACCOUNT_ACTIONS, handleCloudChannelAccountAction, handleC
 import { handleTts, TtsLimiter, ttsVoicesResponse } from "../_shared/tts.ts";
 import { type LinkInternalDeps, linkInternalEnabled, revokeLink, revokeLinks } from "../_shared/link_internal.ts";
 import { type LinkCaller, linkCallerRejected, serveRelay } from "../_shared/link_uplink.ts";
-import { askNode, linkCommandOf, linkPushWanted, type LinkRef, pushCommand, pushDownlink } from "../_shared/link_push.ts";
+import { askNode, linkBellOnly, linkCommandOf, linkPushWanted, type LinkRef, pushCommand, pushDownlink, pushMailBell } from "../_shared/link_push.ts";
 import { handleLinkToken, LINK_PER_HOUR, LINK_PER_MINUTE, linkDisabledResponse, linkEnabled } from "../_shared/link_token.ts";
 import { handlePresenceToken, PRESENCE_PER_HOUR, PRESENCE_PER_MINUTE, presenceDisabledResponse, presenceEnabled } from "../_shared/presence_token.ts";
 import { webPinOn } from "../_shared/web_pin.ts";
@@ -120,6 +122,7 @@ async function ring(topic: string, payload: Record<string, unknown> = {}, ref?: 
   if (linkInternalEnabled(linkDeps.env) && linkPushWanted(payload, ref)) signal.background(pushDownlink({ room: roomDeps(), link: linkDeps }, topic, ref));
   const cmd = linkCommandOf(payload, ref);
   if (cmd && linkInternalEnabled(linkDeps.env)) signal.background(pushCommand({ rpc, link: linkDeps }, topic, cmd));
+  if (linkInternalEnabled(linkDeps.env) && linkBellOnly(payload, ref)) signal.background(pushMailBell({ rpc, link: linkDeps }, topic));
 }
 
 // deno-lint-ignore no-explicit-any
@@ -225,6 +228,7 @@ const webDeps: WebDeps = {
   sha256Hex,
   origins: GATE_ORIGINS,
   dropLinks: (tenant, nodes) => revokeLinks(linkDeps, tenant, nodes),
+  knockViews: (topics) => knockViewTargets(ring, topics),
 };
 
 const liffDeps: LiffDeps = {
@@ -278,9 +282,8 @@ async function handle(req: Request, link: LinkCaller | null): Promise<Response> 
     if (req.method !== "POST") return json(405, { error: "method_not_allowed" });
     const register = async (token: string) => {
       const g = await registerWebLogin(webDeps, { origin: req.headers.get("origin"), device: req.headers.get(WEB_HEADER), userAgent: req.headers.get("user-agent"), token });
-      if (g.kind !== "web") return false;
-      await announceWebLogin({ ring, push: { rpc: async (fn, args) => await db.rpc(fn, args), fcm }, background: signal.background }, g);
-      return true;
+      if (g.kind === "web") await announceWebLogin({ ring, push: { rpc: async (fn, args) => await db.rpc(fn, args), fcm }, background: signal.background }, g);
+      return g;
     };
     const r = await handleLiffLogin(liffDeps, { origin: req.headers.get("origin"), ip: clientIp(req.headers, Deno.env.get("ASN_PROXY_KEY")), device: req.headers.get(WEB_HEADER), body: await req.json().catch(() => null), register });
     return json(r.status, r.body);
@@ -304,6 +307,7 @@ async function handle(req: Request, link: LinkCaller | null): Promise<Response> 
     const w = await handleWebAction({ rpc: async (fn, args) => await db.rpc(fn, args), pin: WEB_PIN }, action ?? "", web, async () => await req.json().catch(() => null));
     if (w) {
       if (w.dropLink) await dropWebLink(web.me.tenant_id, w.dropLink);
+      await knockViewTargets(ring, w.viewTopics ?? []);
       for (const t of w.bellTopics) await ring(t);
       if (w.notice) await announceWebLogin({ ring, push: { rpc: async (fn, args) => await db.rpc(fn, args), fcm }, background: signal.background }, { me: web.me, notice: w.notice });
       return json(w.status, w.body);
@@ -459,7 +463,7 @@ async function handle(req: Request, link: LinkCaller | null): Promise<Response> 
     if (error) { console.error(error); return json(500, { error: "internal" }); }
     const statuses = await db.rpc("asn_relay_partner_statuses", { p_node: me.id });
     if (statuses.error) console.error("partner statuses lookup failed");
-    return json(200, { members: withStatuses(data, statuses.data) });
+    return json(200, { members: await withListQuota(async (fn, args) => await db.rpc(fn, args), me.id, withStatuses(data, statuses.data), url.searchParams.get("quota")) });
   }
   if (action === "partner_status" && req.method === "POST") {
     const p = parsePartnerStatus(await req.json().catch(() => null));
@@ -758,14 +762,7 @@ async function handle(req: Request, link: LinkCaller | null): Promise<Response> 
     if (data?.error === "not_found") return json(404, { error: "not_found" });
     if (data?.error === "too_many") return json(429, { error: "too_many" });
     if (data?.error) return json(400, { error: data.error });
-    // 順便回報「本人有沒有要這台更新」（遠端更新；失敗不影響在線回報）。offline 不問
-    let update_requested = false;
-    if (p.status !== "offline") {
-      const u = await db.rpc("asn_relay_asn_update_poll", { p_node: me.id, p_version: p.version });
-      if (u.error) console.error(u.error);
-      else update_requested = u.data?.requested === true;
-    }
-    // 這台設備的平台（選填；電腦版與安卓版帶）：只改自己節點的 platform，不碰機器橋回報的 launch_closed_reason。失敗只記 log，不影響在線回報
+    const update = p.status === "offline" ? {} : await pollUpdate(async (fn, args) => await db.rpc(fn, args), me.id, p);
     if (p.platform) {
       const pl = await db.rpc("asn_relay_set_node_platform", { p_node: me.id, p_platform: p.platform });
       if (pl.error) console.warn("set_node_platform", me.id, pl.error.message ?? pl.error);
@@ -795,7 +792,7 @@ async function handle(req: Request, link: LinkCaller | null): Promise<Response> 
     return json(200, {
       ok: true,
       ...dmRoomsFlag(data),
-      ...(update_requested ? { update_requested: true } : {}),
+      ...update,
       ...(setup ?? {}),
     });
   }
@@ -867,6 +864,7 @@ async function handle(req: Request, link: LinkCaller | null): Promise<Response> 
   if (action && DEVICE_WEB_ACTIONS.has(action) && req.method === "POST") {
     const r = await handleDeviceWebAction({ rpc, verifyJwt: accountDeps.verifyJwt, pin: WEB_PIN }, me, action, req.headers.get(SIGN_HEADER), await req.json().catch(() => null));
     if (r.dropLink) await dropWebLink(me.tenant_id, r.dropLink);
+    await knockViewTargets(ring, r.viewTopics ?? []);
     for (const t of r.bellTopics) await ring(t);
     return json(r.status, r.body);
   }
@@ -928,7 +926,8 @@ async function handle(req: Request, link: LinkCaller | null): Promise<Response> 
     const r = await handleAgentInbox({ rpc: async (fn, args) => await db.rpc(fn, args) }, me, "inbox", url.searchParams.get("agent"), undefined, url.searchParams.get("partner_id"));
     if (r.status !== 200) return json(r.status, r.body);
     const messages = await withAttachments({ rpc }, (r.body as { messages: unknown }).messages);
-    return messages ? json(200, { ...(r.body as object), messages }) : json(500, { error: "internal" });
+    if (!messages) return json(500, { error: "internal" });
+    return json(200, await withMailTips(rpc, me.id, { ...(r.body as object), messages }, Object.fromEntries(url.searchParams)));
   }
   if (action === "inbox_peek" && req.method === "GET") {
     const r = await handleAgentInbox({ rpc: async (fn, args) => await db.rpc(fn, args) }, me, "inbox_peek", url.searchParams.get("agent"), undefined, url.searchParams.get("partner_id"));
@@ -943,7 +942,8 @@ async function handle(req: Request, link: LinkCaller | null): Promise<Response> 
     const { data, error } = await readNodeInbox((fn, args) => db.rpc(fn, args), me.id, url.searchParams.get("exclude"));
     if (error) { console.error(error); return json(500, { error: "internal" }); }
     const messages = await withAttachments({ rpc }, data ?? []);
-    return messages ? json(200, { messages }) : json(500, { error: "internal" });
+    if (!messages) return json(500, { error: "internal" });
+    return json(200, await withMailTips(rpc, me.id, { messages }, Object.fromEntries(url.searchParams)));
   }
   if (action === "ack" && req.method === "POST") {
     const b = await req.json().catch(() => null);
@@ -972,28 +972,24 @@ async function handle(req: Request, link: LinkCaller | null): Promise<Response> 
     if (badSenderName(b.from_agent, me.id)) return json(400, { error: "bad_request" });
     const str = (v: unknown) => (typeof v === "string" ? v.slice(0, 100) : null);
     const rt = typeof b.reply_to === "string" && UUID.test(b.reply_to) ? b.reply_to : null;
-    // expects_reply：寄件人明說要不要等回信（選填 boolean，給了就存；型別不對回 400）。沒給就不帶這個參數，信的欄位是 null（舊寄件工具）
     const er = expectsReplyArgs(b.expects_reply);
     if (!er) return json(400, { error: "bad_expects_reply" });
-    // client_id（選填 UUID）：客戶端重試同一封信時沿用，後台據此去重；格式不對回 400，沒帶＝舊客戶端、行為不變
     const cid = parseClientId(b.client_id);
     if (!cid.ok) return json(400, { error: "bad_client_id" });
-    // 重複送來：回第一次那封的 id、照成功回；不再寄、不敲門鈴。附件走「補綁＋核對」（#1205）：第一次綁到一半斷線時由這次補上，仍缺的回報給客戶端
-    if (cid.id) {
-      const dup = await findSentByClientId(rpc, me.id, cid.id);
-      if (dup) {
-        console.info("send duplicate ignored", dup);
-        const dupIds = parseAttachmentIds(b.attachment_ids) ?? []; // 壞編號在重複路徑照舊不報錯、當沒附件
-        const r = sendReply(dup, await reconcileAttachments({ rpc }, me.id, dupIds, dup));
-        return json(r.status, r.body);
-      }
-    }
-    // 附件（選填 attachment_ids）：寄出前確認都是自己上傳、已確認、沒綁過的；寄出後綁到這封信，再敲門鈴（收信端一響就能看到附件）
+    const replay = async () => {
+      const dup = cid.id ? await findSentByClientId(rpc, me.id, cid.id) : null;
+      if (!dup) return null;
+      console.info("send duplicate ignored", dup);
+      return sendReply(dup, await reconcileAttachments({ rpc }, me.id, parseAttachmentIds(b.attachment_ids) ?? [], dup));
+    };
+    const seen = await replay();
+    if (seen) return json(seen.status, seen.body);
     const att = await prepareAttachments({ rpc }, me.id, b.attachment_ids);
-    if (!att.ok) return json(att.reply.status, att.reply.body);
-    // 本人簽章（選填）：ASN 視窗另帶登入憑證；驗過才傳使用者 id，資料庫再核對擁有關係。沒帶或驗不過＝照舊，不擋寄送
+    if (!att.ok) {
+      const late = await replay() ?? att.reply;
+      return json(late.status, late.body);
+    }
     const signed = await signedUserId(accountDeps.verifyJwt, req.headers.get(SIGN_HEADER));
-    // 以「人」寄出（#108）：新版 ASN 明說 as_person 且簽章有效，資料庫才把寄件視窗名換成人代號；沒說＝與以前完全一樣
     const { data, error } = await sendWithClientId(rpc, cid.id, {
       ...signedArgs(signed),
       ...personArgs(b.as_person, signed),
@@ -1210,6 +1206,7 @@ async function handle(req: Request, link: LinkCaller | null): Promise<Response> 
     if (action === "room_read" && r.status === 200 && typeof params.room === "string") {
       r.body.messages = await withRoomAttachments({ rpc }, params.room, r.body.messages);
       if (!r.body.messages) return json(500, { error: "internal" });
+      r.body = await withRoomTips(rpc, me.id, r.body, params);
     }
     if (missing.length && r.status === 200) r.body.attachments_missing = missing;
     return json(r.status, r.body);

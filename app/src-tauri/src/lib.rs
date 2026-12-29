@@ -28,15 +28,15 @@ mod attach_cache;
 #[path = "accounts/auth.rs"] mod auth;
 #[path = "accounts/auth_notice.rs"] mod auth_notice;
 #[path = "media/avatar.rs"] mod avatar;
-#[path = "mailroom/bell.rs"] mod bell; #[path = "mailroom/link_core.rs"] mod link_core; #[path = "mailroom/link_run.rs"] mod link_run; #[path = "mailroom/link_uplink.rs"] mod link_uplink; #[path = "mailroom/poll_pace.rs"] mod poll_pace; #[cfg(test)] #[path = "mailroom/poll_pace_tests.rs"] mod poll_pace_tests; #[cfg(test)] #[path = "mailroom/link_core_tests.rs"] mod link_core_tests; #[cfg(test)] #[path = "mailroom/link_run_tests.rs"] mod link_run_tests; #[cfg(test)] #[path = "mailroom/room_cursor.rs"] mod room_cursor; #[cfg(test)] #[path = "mailroom/room_cursor_tests.rs"] mod room_cursor_tests;
-#[cfg(test)] #[path = "mailroom/inbox_ledger.rs"] mod inbox_ledger; #[cfg(test)] #[path = "mailroom/inbox_ledger_tests.rs"] mod inbox_ledger_tests; #[cfg(any(test, desktop))] #[path = "util/file_lock.rs"] mod file_lock; #[cfg(test)] #[path = "mailroom/ledger_files.rs"] mod ledger_files; #[cfg(test)] #[path = "mailroom/ledger_cloud.rs"] mod ledger_cloud; #[cfg(test)] #[path = "mailroom/ledger_desk.rs"] mod ledger_desk; #[cfg(test)] #[path = "mailroom/ledger_upkeep.rs"] mod ledger_upkeep; #[cfg(test)] #[path = "mailroom/ledger_kit_tests.rs"] mod ledger_kit_tests; #[cfg(test)] #[path = "mailroom/ledger_files_tests.rs"] mod ledger_files_tests; #[cfg(test)] #[path = "mailroom/ledger_cloud_tests.rs"] mod ledger_cloud_tests; #[cfg(test)] #[path = "mailroom/ledger_desk_tests.rs"] mod ledger_desk_tests; #[cfg(test)] #[path = "mailroom/ledger_process_tests.rs"] mod ledger_process_tests; #[cfg(test)] #[path = "mailroom/ledger_upkeep_tests.rs"] mod ledger_upkeep_tests;
+#[path = "mailroom/bell.rs"] mod bell; #[path = "mailroom/link_core.rs"] mod link_core; #[path = "mailroom/link_run.rs"] mod link_run; #[path = "mailroom/link_uplink.rs"] mod link_uplink; #[path = "mailroom/poll_pace.rs"] mod poll_pace; #[cfg(test)] #[path = "mailroom/poll_pace_tests.rs"] mod poll_pace_tests; #[cfg(test)] #[path = "mailroom/link_core_tests.rs"] mod link_core_tests; #[cfg(test)] #[path = "mailroom/link_run_tests.rs"] mod link_run_tests; #[cfg(desktop)] #[path = "mailroom/room_cursor.rs"] mod room_cursor; #[cfg(test)] #[path = "mailroom/room_cursor_tests.rs"] mod room_cursor_tests;
+#[cfg(desktop)] #[path = "mailroom/inbox_ledger.rs"] mod inbox_ledger; #[cfg(test)] #[path = "mailroom/inbox_ledger_tests.rs"] mod inbox_ledger_tests; #[cfg(any(test, desktop))] #[path = "util/file_lock.rs"] mod file_lock; #[cfg(any(test, desktop))] #[path = "util/handed.rs"] mod handed; #[cfg(desktop)] #[path = "mailroom/ledger_answer.rs"] mod ledger_answer; #[cfg(desktop)] #[path = "mailroom/ledger_accounts.rs"] mod ledger_accounts; #[cfg(test)] #[path = "mailroom/ledger_accounts_tests.rs"] mod ledger_accounts_tests; #[cfg(desktop)] #[path = "mailroom/ledger_files.rs"] mod ledger_files; #[cfg(desktop)] #[path = "mailroom/ledger_cloud.rs"] mod ledger_cloud; #[cfg(desktop)] #[path = "mailroom/ledger_desk.rs"] mod ledger_desk; #[cfg(desktop)] #[path = "mailroom/ledger_hand.rs"] mod ledger_hand; #[cfg(test)] #[path = "mailroom/ledger_hand_tests.rs"] mod ledger_hand_tests; #[cfg(desktop)] #[path = "mailroom/ledger_upkeep.rs"] mod ledger_upkeep; #[cfg(desktop)] #[path = "mailroom/ledger_pace.rs"] mod ledger_pace; #[cfg(test)] #[path = "mailroom/ledger_kit_tests.rs"] mod ledger_kit_tests; #[cfg(test)] #[path = "mailroom/ledger_files_tests.rs"] mod ledger_files_tests; #[cfg(test)] #[path = "mailroom/ledger_cloud_tests.rs"] mod ledger_cloud_tests; #[cfg(test)] #[path = "mailroom/ledger_desk_tests.rs"] mod ledger_desk_tests; #[cfg(test)] #[path = "mailroom/ledger_process_tests.rs"] mod ledger_process_tests; #[cfg(test)] #[path = "mailroom/ledger_upkeep_tests.rs"] mod ledger_upkeep_tests;
 #[cfg(desktop)] #[path = "mailroom/presence_conn.rs"] mod presence_conn; #[cfg(desktop)] #[path = "mailroom/presence_wire.rs"] mod presence_wire; #[cfg(desktop)] #[path = "mailroom/presence_pace.rs"] mod presence_pace; #[cfg(desktop)] #[path = "mailroom/presence_view.rs"] mod presence_view; #[cfg(desktop)] #[path = "mailroom/presence_run.rs"] mod presence_run;
 #[cfg(test)] #[path = "mailroom/presence_conn_tests.rs"] mod presence_conn_tests; #[cfg(test)] #[path = "mailroom/presence_wire_tests.rs"] mod presence_wire_tests; #[cfg(test)] #[path = "mailroom/presence_pace_tests.rs"] mod presence_pace_tests; #[cfg(test)] #[path = "mailroom/presence_view_tests.rs"] mod presence_view_tests; #[cfg(test)] #[path = "mailroom/presence_run_tests.rs"] mod presence_run_tests;
 #[path = "paths/datadir.rs"] mod datadir;
 #[cfg(test)] #[path = "util/test_guard.rs"]
 mod test_guard;
 #[path = "device/device_login.rs"] mod device_login;
-#[path = "util/envc.rs"] mod envc; #[cfg(test)] #[path = "util/i18n.rs"] mod i18n;
+#[path = "util/envc.rs"] mod envc; #[path = "util/i18n.rs"] mod i18n;
 #[path = "util/private_fs.rs"] mod private_fs;
 mod flags;
 #[path = "shell/first_run.rs"] #[cfg(desktop)]
@@ -144,6 +144,8 @@ mod input_consent;
 mod ads;
 #[cfg(desktop)]
 mod agent_setup;
+#[path = "logging/work_log.rs"] #[cfg(desktop)]
+mod work_log;
 #[cfg(desktop)]
 mod agent_tools;
 #[cfg(desktop)]
@@ -192,6 +194,7 @@ mod gemini_quota;
 mod quota_readers;
 #[path = "vendors/claude/claude_extra.rs"] #[cfg(desktop)]
 mod claude_extra;
+#[path = "vendors/adapter.rs"] #[cfg(desktop)] mod vendor_adapter; #[path = "vendors/gemini/agy.rs"] #[cfg(desktop)] mod vendor_agy; #[path = "vendors/adapter_tests.rs"] #[cfg(test)] mod vendor_adapter_tests;
 #[path = "vendors/gemini/gemini_session.rs"] #[cfg(desktop)]
 mod gemini_session;
 #[path = "vendors/grok/grok_accounts.rs"] #[cfg(desktop)]
@@ -223,11 +226,9 @@ mod ui_log;   // 電腦與手機共用（#2129 ①）：手機的 ui_log 指令�
 #[path = "shell/updater.rs"] #[cfg(feature = "gui")]
 #[cfg(desktop)]
 mod updater;
-#[path = "accounts/login_watch.rs"] #[cfg(feature = "gui")]
-#[cfg(desktop)]
+#[path = "accounts/login_watch.rs"] #[cfg(desktop)]
 mod login_watch;
-#[path = "quota/usage.rs"] #[cfg(feature = "gui")]
-#[cfg(desktop)]
+#[path = "quota/usage.rs"] #[cfg(desktop)]
 mod usage;
 #[path = "media/voicecfg.rs"] #[cfg(desktop)]
 mod voicecfg;
@@ -313,7 +314,7 @@ pub(crate) use self::relay_ui_cmds::{ATTACH_CACHE_CLEARED, attach_cache_of, clea
 #[allow(unused_imports)]
 #[cfg(feature = "gui")]
 #[cfg(desktop)]
-use self::remote_setup::{agent_setup_start, claude_login_failed, claude_relogin_evidence, claude_screen_says_login, remote_setup_log, report_relogin, run_remote_device_login, run_remote_relogin, run_remote_setup};
+use self::remote_setup::{agent_setup_start, claude_login_failed, claude_relogin_evidence, remote_setup_log, report_relogin, run_remote_device_login, run_remote_relogin, run_remote_setup};
 #[allow(unused_imports)]
 #[cfg(feature = "gui")]
 use self::settings_cmds::{device_name_align, quit_app, set_foreground, set_presence, settings_patch, store_load, store_save};
@@ -594,8 +595,6 @@ pub fn run() {
     #[cfg(desktop)]
     launch::pretrust::set_log_dir(&work_dir);
     #[cfg(desktop)]
-    login_watch::set_log_dir(&work_dir);
-    #[cfg(desktop)]
     claude_login::set_log_dir(&work_dir);
     #[cfg(windows)]
     auth::set_dpapi_log_dir(&exit_log_dir);
@@ -620,13 +619,12 @@ pub fn run() {
         #[cfg(not(desktop))]
         let log = auth_notice::file_signout_logger(if shot.is_some() { PathBuf::new() } else { work_dir.clone() });
         auth_state.on_signout = Some(auth_notice::signout_hook(log, emit));
-        // 沒清掉登入、但值得留一行的事（不確定的錯誤、存檔失敗與重試）；連續好幾次不確定的錯誤時發同一個事件，畫面提示重新登入（#1764 B）
+        #[cfg(desktop)]
+        { auth_state.on_login_change = shot.is_none().then(|| ledger_upkeep::forget_on_login_change(identity::relay_home())); }
         auth_state.on_note = Some(auth_notice::note_logger(if shot.is_some() { PathBuf::new() } else { work_dir.clone() }));
         auth_state.on_trouble = Some(Box::new(emit_auth_lost));
-        // 拿不到簽章憑證的原因也記進同一個 ui.log
         auth_notice::set_log_dir(&if shot.is_some() { PathBuf::new() } else { work_dir.clone() });
     }
-    // 端到端測試用：--shot 模式下假裝已登入（只連本機假後端；正式執行沒有這條路）
     if shot.is_some() {
         if let Some(email) = crate::flags::test_var("ASN_SHOT_LOGIN") {
             if !email.trim().is_empty() {
@@ -695,7 +693,7 @@ pub fn run() {
             claude_accounts::claude_accounts_list, claude_accounts::claude_account_current, claude_accounts::claude_account_save, claude_accounts::claude_account_switch, claude_accounts::claude_account_delete, claude_accounts::claude_account_undo, claude_mod::claude_mod_report, claude_mod::claude_mod_check, claude_quota::claude_quota_state,
             codex_accounts::codex_account_current, grok_accounts::grok_accounts_list, grok_accounts::grok_account_current, grok_accounts::grok_account_switch, usage::usage_summary,
             quota_cmds::quota_readers_get, quota_cmds::quota_readers_set, quota_cmds::quota_minimax_add, quota_cmds::quota_minimax_remove, quota_cmds::quota_share_create, quota_cmds::quota_share_revoke,
-            relay_cmds::acct_remote_report, quota_cmds::acct_remote_list, quota_cmds::acct_roster, quota_cmds::acct_remote_request, quota_cmds::acct_remote_status, quota_cmds::acct_remote_pending, quota_cmds::acct_remote_apply, quota_cmds::acct_remote_decline, quota_cmds::acct_remote_allow_get, quota_cmds::agent_setup_remote_allow_get, remote_setup::claude_login_failed, quota_cmds::agent_setup_remote_allow_set, remote_setup::agent_setup_start, quota_cmds::agent_setup_plan, quota_cmds::agent_setup_cancel,
+            relay_cmds::acct_remote_report, quota_cmds::acct_remote_list, quota_cmds::acct_roster, quota_cmds::accounts_ledger_read, quota_cmds::accounts_ledger_save, quota_cmds::acct_remote_request, quota_cmds::acct_remote_status, quota_cmds::acct_remote_pending, quota_cmds::acct_remote_apply, quota_cmds::acct_remote_decline, quota_cmds::acct_remote_allow_get, quota_cmds::agent_setup_remote_allow_get, remote_setup::claude_login_failed, quota_cmds::agent_setup_remote_allow_set, remote_setup::agent_setup_start, quota_cmds::agent_setup_plan, quota_cmds::agent_setup_cancel,
             settings_cmds::voice_cfg_get, settings_cmds::voice_cfg_set, tts::tts_voices, tts::tts_speak, stt::stt_status, stt::stt_install, stt::stt_transcribe,
             agent_tools::ai_cli_detect, agent_tools::ai_cli_status, agent_tools::ai_cli_install, agent_tools::ai_cli_login, stt::stt_cancel,
             wins::open_chat, wins::open_panel, wins::ui_scale_cmds::ui_scale_apply, wins::ui_scale_cmds::ui_scale_set, wins::ui_scale_cmds::ui_scale_step, wins::close_panels, wins::chat_visible, wins::window_watched, wins::close_chats, wins::open_windows, wins::main_visible, wins::show_main, wins::main_layout, wins::shake, wins::show_toast, wins::toast_painted, wins::toast_click, wins::setup_progress_snapshot, wins::win_ctl, wins::frame_native, wins::set_frame, wins::take_shot, system_cmds::capture_ui_ready,

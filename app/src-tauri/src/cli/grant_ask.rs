@@ -1,13 +1,12 @@
 use crate::attach::is_uuid;
-use crate::file_lock::try_exclusive;
-use std::fs::File;
+use crate::file_lock::{try_exclusive, Held};
 use std::path::{Path, PathBuf};
 
 pub const MAYBE_USED: &str = "主人可能已經同意，放行也可能已經記成用掉。晚點照原樣再查一次，會拿到同一個結果；沒看到 approved 之前不要做。";
 
 pub struct GrantAsk {
     pub client_id: Option<String>,
-    kept: Option<(File, PathBuf)>,
+    kept: Option<(Held, PathBuf)>,
 }
 
 fn kept_id(file: &Path) -> Option<String> {
@@ -22,11 +21,11 @@ fn kept_id(file: &Path) -> Option<String> {
     }
 }
 
-fn keep(work_dir: &Path, file: PathBuf, new_id: &str) -> std::io::Result<Option<(String, File, PathBuf)>> {
+fn keep(file: PathBuf, new_id: &str) -> std::io::Result<Option<(String, Held, PathBuf)>> {
     if let Some(dir) = file.parent() {
         std::fs::create_dir_all(dir)?;
     }
-    let Some(lock) = try_exclusive(&work_dir.join("confirms.lock"))? else { return Ok(None) };
+    let Some(lock) = try_exclusive(&file.with_extension("lock"))? else { return Ok(None) };
     let id = match kept_id(&file) {
         Some(id) => id,
         None => {
@@ -38,13 +37,13 @@ fn keep(work_dir: &Path, file: PathBuf, new_id: &str) -> std::io::Result<Option<
 }
 
 impl GrantAsk {
-    pub fn begin(work_dir: &Path, asked_dir: &Path, confirm_id: &str, peek: bool) -> Self {
+    pub fn begin(asked_dir: &Path, confirm_id: &str, peek: bool) -> Self {
         let file = asked_dir.join(confirm_id.to_ascii_lowercase());
         if peek {
             return Self { client_id: kept_id(&file), kept: None };
         }
         let new_id = crate::relay::new_client_id();
-        match keep(work_dir, file, &new_id) {
+        match keep(file, &new_id) {
             Ok(Some((id, lock, file))) => Self { client_id: Some(id), kept: Some((lock, file)) },
             Ok(None) => Self { client_id: Some(new_id), kept: None },
             Err(e) => {

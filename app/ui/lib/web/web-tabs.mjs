@@ -1,4 +1,5 @@
 import { accountOfToken } from './web-session.mjs'
+import { LOOK_KEEP_MS } from './web-looking.mjs'
 
 export const TABS_CHANNEL = 'asn-web-tabs'
 export const GIVEN_MAX = 1000
@@ -18,8 +19,10 @@ export function tabScope(session, log = console.warn) {
   } catch (e) { log('[ASN]', `登入憑證裡讀不到帳號，分頁之間先不互通：${String(e?.message ?? e)}`); return '' }
 }
 
-export function createWebTabs({ channel = openChannel(), scope, log = console.warn } = {}) {
+export function createWebTabs({ channel = openChannel(), scope, log = console.warn, clock = Date.now } = {}) {
   const given = new Set(), borrowed = new Set()
+  const self = Math.random(), others = new Map()
+  let looking = ''
   let waiting = []
   let reading = false
   let owner = ''
@@ -27,7 +30,7 @@ export function createWebTabs({ channel = openChannel(), scope, log = console.wa
   let onLeave = () => {}
   const mine = () => {
     const now = scope()
-    if (now && now !== owner) { owner = now; waiting = []; given.clear(); borrowed.clear() }
+    if (now && now !== owner) { owner = now; waiting = []; given.clear(); borrowed.clear(); others.clear() }
     return now
   }
   const post = data => { const from = mine(); if (from) try { channel?.postMessage({ ...data, scope: from }) } catch (e) { log('[ASN]', `通知其他分頁失敗：${String(e?.message ?? e)}`) } }
@@ -38,7 +41,8 @@ export function createWebTabs({ channel = openChannel(), scope, log = console.wa
   if (channel) channel.onmessage = ({ data }) => {
     const here = mine()
     if (!here || data?.scope !== here) return
-    if (data.leaving === true) { onLeave(); return }
+    if (data.leaving === true) { others.delete(data.tab); onLeave(); return }
+    if (typeof data.looking === 'string') { others.set(data.tab, { id: data.looking, at: clock() }); return }
     const known = new Set(waiting.map(m => m.id))
     const fresh = mailRows(data.mail).filter(m => !given.has(m.id) && !known.has(m.id))
     if (!fresh.length) return
@@ -48,7 +52,13 @@ export function createWebTabs({ channel = openChannel(), scope, log = console.wa
   return {
     onMail(fn) { onMail = fn },
     onLeave(fn) { onLeave = fn },
-    leaving() { post({ leaving: true }) },
+    leaving() { looking = ''; post({ leaving: true, tab: self }) },
+    look(id) {
+      if (!id && !looking) return
+      looking = id
+      post({ looking, tab: self })
+    },
+    lookedAt: id => [...others.values()].some(o => o.id === id && clock() - o.at < LOOK_KEEP_MS),
     async inbox(read) {
       reading = true
       const before = mine()

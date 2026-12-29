@@ -10,7 +10,7 @@ import { PARTNER_ID_RE, PARTNER_NAME_MAX } from "./partner_name.ts";
 import { ROOM_ID_RE, UUID_RE } from "./id_format.ts";
 import { parseClientId } from "./send_client_id.ts";
 import { storableText } from "./storable_text.ts";
-import { ASK_CARDS_DEFAULT, EXEC_CARDS_DEFAULT, withCardDefaults } from "./card_quota.ts";
+import { ASK_CARDS_DEFAULT, EXEC_CARDS_DEFAULT, withCardDefaults, withPaidAsk } from "./card_quota.ts";
 import type { LinkRef } from "./link_push.ts";
 import { NOT_ONE_LINE } from "./groups.ts";
 import { visibleName } from "./visible_name.ts";
@@ -287,6 +287,13 @@ export async function findRoomPost(rpc: RoomDeps["rpc"], node: string, room: str
   });
 }
 
+async function repliedMember(deps: RoomDeps, who3: ReturnType<typeof actorArgs>, seq: number): Promise<string | null> {
+  const { data, error } = await deps.rpc("asn_relay_room_read", { ...who3, p_since: seq - 1, p_limit: 1, p_tail: false, p_mark: false });
+  if (error || data?.error) console.error("reply target lookup failed", error ?? data.error);
+  const m = data?.messages?.[0];
+  return m?.seq === seq && m.from_kind !== "system" && m.from !== data.key ? m.from : null;
+}
+
 export async function postMessage(
   deps: RoomDeps, who: Actor, room: string, body: string, replyTo: number | null = null,
 ): Promise<Reply> {
@@ -295,9 +302,11 @@ export async function postMessage(
   if (isReply(mem)) return mem;
   const said = withoutQuote(body);
   const named = parseMentions(said, mem.data.members ?? [], Infinity);
-  const mentions = named.slice(0, MAX_MENTIONS);
+  const repliedKey = replyTo && named.length >= MAX_MENTIONS ? await repliedMember(deps, who3, replyTo) : null;
+  const wanted = (mem.data.members ?? []).some((m: RoomMember) => m.key === repliedKey) ? [repliedKey!, ...named.filter((key) => key !== repliedKey)] : named;
+  const mentions = wanted.slice(0, MAX_MENTIONS).filter((key) => named.includes(key));
   const unmatched = unmatchedMentions(said, mem.data.members ?? []);
-  const over = shownNames(mem.data.members ?? [], (key) => named.indexOf(key) >= MAX_MENTIONS);
+  const over = shownNames(mem.data.members ?? [], (key) => wanted.indexOf(key) >= MAX_MENTIONS);
   const reply = { mentions, ...(unmatched.length ? { unmatched } : {}), ...(over.length ? { over_limit: over } : {}) };
   const args = {
     ...who3, p_body: body, p_mentions: mentions, ...(replyTo ? { p_reply_to_seq: replyTo } : {}), p_ask_default: ASK_CARDS_DEFAULT, p_exec_default: EXEC_CARDS_DEFAULT,
@@ -491,7 +500,7 @@ export async function handleNodeRoomAction(deps: RoomDeps, me: { id: string }, a
         messages = out;
       }
     }
-    messages = messages.map((m: RoomMessage & { for_me: boolean; wake?: Wake }) => withCardDefaults(m, "from_ask_cards", "from_exec_cards"));
+    messages = messages.map((m: RoomMessage & { for_me: boolean; wake?: Wake }) => withPaidAsk(withCardDefaults(m, "from_ask_cards", "from_exec_cards")));
     const brief = params.brief === "1";
     if (brief) messages = messages.map(({ read_by: _r, unread_by: _u, read_count: _c, read_total: _t, ...m }: Json) => m);
     return { status: 200, body: {

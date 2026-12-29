@@ -5,9 +5,7 @@ use std::path::Path;
 
 #[derive(Clone, Copy)]
 enum Want {
-    #[cfg(test)]
     Alone,
-    #[cfg(test)]
     Together,
     AloneNow,
 }
@@ -16,9 +14,7 @@ enum Want {
 fn ask(file: &File, want: Want) -> Result<()> {
     use std::os::fd::AsRawFd;
     let how = match want {
-        #[cfg(test)]
         Want::Alone => libc::LOCK_EX,
-        #[cfg(test)]
         Want::Together => libc::LOCK_SH,
         Want::AloneNow => libc::LOCK_EX | libc::LOCK_NB,
     };
@@ -31,36 +27,60 @@ fn ask(file: &File, want: Want) -> Result<()> {
 #[cfg(not(unix))]
 fn ask(file: &File, want: Want) -> Result<()> {
     match want {
-        #[cfg(test)]
         Want::Alone => file.lock(),
-        #[cfg(test)]
         Want::Together => file.lock_shared(),
         Want::AloneNow => file.try_lock().map_err(std::io::Error::from),
     }
 }
 
-fn open_locked(path: &Path, want: Want) -> Result<File> {
+#[cfg(unix)]
+fn let_go(file: &File) {
+    use std::os::fd::AsRawFd;
+    unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_UN) };
+}
+
+#[cfg(not(unix))]
+fn let_go(file: &File) {
+    if let Err(e) = file.unlock() {
+        elog!("[ASN] file lock not released: {e}");
+    }
+}
+
+pub(crate) struct Held(File);
+
+impl Drop for Held {
+    fn drop(&mut self) {
+        let_go(&self.0);
+    }
+}
+
+#[cfg(test)]
+impl Held {
+    pub(crate) fn inherited(&self) -> File {
+        self.0.try_clone().expect("same open file")
+    }
+}
+
+fn open_locked(path: &Path, want: Want) -> Result<Held> {
     let file = open_append(path)?;
     loop {
         match ask(&file, want) {
-            Ok(()) => return Ok(file),
+            Ok(()) => return Ok(Held(file)),
             Err(e) if e.kind() == ErrorKind::Interrupted => continue,
             Err(e) => return Err(e),
         }
     }
 }
 
-#[cfg(test)]
-pub(crate) fn exclusive(path: &Path) -> Result<File> {
+pub(crate) fn exclusive(path: &Path) -> Result<Held> {
     open_locked(path, Want::Alone)
 }
 
-#[cfg(test)]
-pub(crate) fn shared(path: &Path) -> Result<File> {
+pub(crate) fn shared(path: &Path) -> Result<Held> {
     open_locked(path, Want::Together)
 }
 
-pub(crate) fn try_exclusive(path: &Path) -> Result<Option<File>> {
+pub(crate) fn try_exclusive(path: &Path) -> Result<Option<Held>> {
     match open_locked(path, Want::AloneNow) {
         Ok(file) => Ok(Some(file)),
         Err(e) if e.kind() == ErrorKind::WouldBlock => Ok(None),

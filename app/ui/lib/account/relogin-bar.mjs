@@ -1,5 +1,5 @@
 import { isSignedOut, msgOf } from '../notice/plain-errors.mjs'
-import { ROOM_LOAD_FAIL_TEXT, ROOMS_NEED_LOGIN_TEXT } from '../mobile/mobile-rooms.mjs'
+import { ROOM_LOAD_FAIL_TEXT, ROOMS_NEED_LOGIN_TEXT, roomsLoginLost } from '../mobile/mobile-rooms.mjs'
 import { RELOGIN_BAR_TEXT, showReloginBar } from './login.mjs'
 
 export const AUTH_LOST_EVENT = 'auth-signed-out'
@@ -11,8 +11,6 @@ export const ROSTER_LOAD_FAIL_TEXT = '連不上 ASN，請檢查網路。'
 export const ROSTER_CONNECTING_TEXT = '正在連上 ASN…'
 export const rosterUnreadText = why => `讀不到夥伴名單${why ? `：${why}` : '，請重試'}。`
 
-export const roomsUnsigned = r => r?.signed === false
-export const roomsLoginLost = r => r?.signed === false && (r?.reason === 'login_expired' || r?.reason === 'not_signed_in')
 export const looksLikeLoginLost = e => isSignedOut(e) || /\b401\b|登入已過期|請重新登入/.test(msgOf(e))
 
 export function createReloginWatch({ status, hub = null, hasNode, reactive = x => x, onSignedIn = () => {}, onOut = null }) {

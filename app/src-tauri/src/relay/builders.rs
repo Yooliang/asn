@@ -87,6 +87,13 @@ pub(super) fn is_uuid_str(s: &str) -> bool {
     b.len() == 36 && b.iter().enumerate().all(|(i, c)| if [8, 13, 18, 23].contains(&i) { *c == b'-' } else { c.is_ascii_hexdigit() })
 }
 
+pub(crate) fn with_press_id(mut body: Value, id: Option<&str>) -> Value {
+    if let Some(c) = id.filter(|c| is_uuid_str(c)) {
+        body["client_id"] = json!(c);
+    }
+    body
+}
+
 fn client_id_of(o: &serde_json::Map<String, Value>) -> Option<&str> {
     o.get("client_id").and_then(Value::as_str).filter(|c| is_uuid_str(c))
 }
@@ -103,7 +110,7 @@ pub fn build_launch_cancel_body(id: &str) -> Result<Value, String> {
     if is_uuid_str(id) { Ok(json!({ "id": id })) } else { Err("這次開窗的紀錄格式不對".into()) }
 }
 
-pub const PARTNER_OPS: [&str; 8] = ["info", "rename", "model", "close", "handover", "resume", "restart", "remove"];
+pub const PARTNER_OPS: [&str; 9] = ["info", "rename", "model", "close", "handover", "resume", "restart", "remove", "interrupt"];
 
 fn partner_id_field(o: &serde_json::Map<String, Value>) -> Result<Option<&str>, String> {
     match o.get("partner_id") {
@@ -291,15 +298,14 @@ pub fn build_acct_ask_body(node: &str) -> Result<Value, String> {
     Ok(body)
 }
 
-pub fn build_acct_switch_body(node: &str, email: &str) -> Result<Value, String> {
+pub fn build_acct_switch_body(node: &str, email: &str, client_id: Option<&str>) -> Result<Value, String> {
     if !acct_node_ok(node) {
         return Err("設備代號不對".into());
     }
     let email = acct_email(email).ok_or("email 格式不對")?;
-    Ok(json!({ "node": node, "vendor": "claude", "email": email }))
+    Ok(with_press_id(json!({ "node": node, "vendor": "claude", "email": email }), client_id))
 }
 
-/// 一到二十個 UUID 的編號清單 → `{ "ids": [...] }`；不合就回 `err`
 fn uuid_ids_body(ids: &[String], err: &str) -> Result<Value, String> {
     if (1..=20).contains(&ids.len()) && ids.iter().all(|i| is_uuid_str(i)) {
         Ok(json!({ "ids": ids }))

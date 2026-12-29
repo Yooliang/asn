@@ -1,5 +1,5 @@
 import { assert, assertEquals } from "jsr:@std/assert@1";
-import { parseAsnPresence, parseNodeCaps, PSM_MAX } from "./asn_presence.ts";
+import { parseAsnPresence, parseNodeCaps, pollUpdate, PSM_MAX } from "./asn_presence.ts";
 
 const ok = { window_name: "H-ASN", version: "0.1.13", status: "online" as const };
 
@@ -105,4 +105,18 @@ Deno.test("parseNodeCaps：雲端代理的 cloud_presence 收得進來", () => {
 Deno.test("relay asn_presence 動作：把 kind 與 update_state 傳給資料庫函式", async () => {
   const src = await Deno.readTextFile(new URL("../relay/index.ts", import.meta.url));
   assert(src.includes("p_kind: p.kind ?? null, p_update_state: p.update_state ?? null"), "要把解析後的兩欄傳進 asn_relay_asn_presence_set");
+});
+
+Deno.test("#8683 在線回報帶 again 才留；更新要求再給一次時連同那一筆的編號交給電腦，問不到只當沒有", async () => {
+  const base = { window_name: "W-ASN", version: "0.4.20", status: "online" };
+  assertEquals(parseAsnPresence({ ...base, again: true })?.again, true);
+  for (const again of [false, "true", 1, null]) assertEquals("again" in parseAsnPresence({ ...base, again })!, false);
+  const seen: Record<string, unknown>[] = [];
+  const answer = (data: unknown, error: unknown = null) => (_fn: string, args: Record<string, unknown>) => { seen.push(args); return Promise.resolve({ data, error }); };
+  const request = { id: "17.5", again: true, taken_sec: 60 };
+  assertEquals(await pollUpdate(answer({ requested: true, request }), "W", { version: "0.4.20", again: true }), { update_requested: true, update_request: request });
+  assertEquals(await pollUpdate(answer({ requested: true }), "W", { version: "0.4.20" }), { update_requested: true });
+  assertEquals(await pollUpdate(answer({ requested: false }), "W", { version: "0.4.20" }), {});
+  assertEquals(await pollUpdate(answer(null, { code: "XX000" }), "W", { version: "0.4.20", again: true }), {});
+  assertEquals(seen.map((a) => "p_again" in a), [true, false, false, true]);
 });

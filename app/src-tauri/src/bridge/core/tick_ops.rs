@@ -117,13 +117,15 @@ impl Core {
         self.mux_notice_tick(now).await;
         self.mux_resume_notice_tick(now).await;
         self.compact_handoff_tick().await;
-        #[cfg(feature = "gui")]
-        #[cfg(desktop)]
+        if let (None, Some(ops)) = (&self.cfg.respond, self.partner_ops.clone()) {
+            ops.pi_queue_tick(now).await;
+        }
         self.usage_tick(now);
         self.mux_blind_tick(now).await;
         self.no_plugin_notice_tick(now).await;
         self.archive_tick(now).await;
         self.ack_retry_tick(now).await;
+        self.ledger_tick().await;
         self.settle_submits().await;
         self.upstream_retry_tick(now).await;
         self.outbox_bad_notice_tick(now).await;
@@ -180,8 +182,6 @@ impl Core {
                     self.remove(&id);
                     continue;
                 }
-                // 登入失效通知附「轉交逾時 N 次」的佐證；無視窗橋沒有登入失效判定（login_watch 只在 gui 建置才有），不用記
-                #[cfg(feature = "gui")]
                 crate::login_watch::record_forward_timeout(now as i64);
                 self.count_forward_fail("mail-timeout", &id, &DisplayName::new(&p.target));
                 if Self::is_system_notice(&p.from_agent) {

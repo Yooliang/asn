@@ -208,10 +208,10 @@
           </div>
         </section>
         <section class="m-pgin m-chat" aria-label="通知" v-if="paneOnly !== '' && !fourthViewing">
-          <asn-notice-page :rows="localNotices" :confirm="localConfirm" :chat="narrowNotice.chat" :me="me" :log="narrowNotice.log" :friend-av="narrowNotice.chat ? avOf(narrowNotice.chat) : ''" :me-av="meAv" :pane="narrowNotice.pane" :photo-api="photoApi" :hint-names="friends" :load-older="loadOlder" :unread-count="noticeUnreadN"
+          <asn-notice-page :rows="localNotices" :confirm="localConfirm" :chat="narrowNotice.chat" :me="me" :log="narrowNotice.log" :friend-av="narrowNotice.chat ? avOf(narrowNotice.chat) : ''" :me-av="meAv" :pane="narrowNotice.pane" :photo-api="photoApi" :hint-names="friends" :load-older="loadOlder" :unread-count="noticeUnreadN" :filter="noticeView" :hidden="noticeHiddenN"
             @avatar="pickTop('settings')" @mark-all="markAllNotices" @action="actLocalNotice" @dismiss="dismissLocalNotice" @yes="confirmLocalNotice" @no="cancelLocalNotice" @go="goNotice"></asn-notice-page>
         </section>
-        <asn-notice-feed-list v-if="tab === 'notice' && paneOnly === ''" v-model:cat="noticeView.cat" :cats="NOTICE_CATS" :rows="noticeShown" :unread-count="noticeUnreadN" :sel-key="ui.mode === 'merged' && ui.active === NOTICE_TAB ? noticeView.sel : ''" @open="openNoticeRow" @mark-all="markAllNotices">
+        <asn-notice-feed-list v-if="tab === 'notice' && paneOnly === ''" v-model:cat="noticeView.cat" :cats="NOTICE_CATS" :rows="noticeShown" :unread-count="noticeUnreadN" :hidden="noticeHiddenN" :sel-key="ui.mode === 'merged' && ui.active === NOTICE_TAB ? noticeView.sel : ''" @open="openNoticeRow" @mark-all="markAllNotices">
             <template v-if="noticeView.cat === 'all'"><asn-notice-list :rows="localNotices" :confirm="localConfirm" @action="actLocalNotice" @dismiss="dismissLocalNotice" @yes="confirmLocalNotice" @no="cancelLocalNotice"></asn-notice-list></template>
             <div class="empty-list" v-if="!noticeShown.length && !(noticeView.cat === 'all' && localNotices.length)">{{ noticeListAll.length || localNotices.length ? '這一類目前沒有通知。' : '目前沒有通知。' }}</div>
         </asn-notice-feed-list>
@@ -373,7 +373,7 @@
   <asn-acct-done v-if="accounts.state.done.length" :item="accounts.state.done[0]" @undo="accounts.undo($event)" @dismiss="accounts.dismissDone($event)"></asn-acct-done>
   <ul class="av-menu launch-picker" ref="launchPickerEl" v-if="launchPicker" :style="{ left: launchPickerPos.x + 'px', top: launchPickerPos.y + 'px' }" role="menu" @click.stop>
     <li><button type="button" role="menuitem" @click="openPartnerDlg()">新增夥伴…</button></li>
-    <!-- 「終端」段只在有終端等你回答時出現，不留空標題（#392） -->
+    <li><button type="button" role="menuitem" @click="closeLaunchPicker(); openProjectAdd()">{{ PROJECT_NEW_LABEL }}</button></li>
     <template v-if="termWaitCount">
       <li class="menu-sep" role="separator"></li>
       <li class="menu-head" role="presentation">終端</li>
@@ -412,6 +412,7 @@
         <select class="set-sel" v-model="partnerDlg.model" aria-label="型號">
           <option value="">不指定（照預設）</option>
           <option v-for="m in launchModel.models" :key="m.id" :value="m.id">{{ m.label }}</option>
+          <option v-if="partnerDlg.model &amp;&amp; !launchModelPick" :value="partnerDlg.model" disabled>{{ partnerDlg.model }}</option>
         </select>
       </label>
       <asn-note kind="info" aria-label="型號清單說明" v-if="!dlgPiPick &amp;&amp; launchModel.show &amp;&amp; launchModel.hint">{{ launchModel.hint }}</asn-note>
@@ -421,7 +422,7 @@
       <asn-status kind="warn" v-else-if="!dlgAuto.ok &amp;&amp; dlgAuto.why" :text="dlgAuto.why"></asn-status>
       </div>
       <div v-show="!partnerDlg.progress &amp;&amp; partnerDlg.step === 3" class="partner-step">
-      <label>名字<input class="set-input" v-model="partnerDlg.name" :maxlength="PARTNER_NAME_MAX" aria-label="夥伴名字"></label>
+      <label>名字<input class="set-input" v-model="partnerDlg.name" @input="partnerDlg.named = true" :maxlength="PARTNER_NAME_MAX" aria-label="夥伴名字"></label>
       <label>工作資料夾
         <span class="partner-cwd-row">
           <select class="set-sel" v-model="partnerDlg.cwd" aria-label="工作資料夾">
@@ -441,7 +442,7 @@
       </asn-actions>
       <asn-actions class="partner-actions" v-else>
         <asn-button v-if="partnerDlg.step === 1" @click="closePartnerDlg">取消</asn-button>
-        <asn-button v-else @click="partnerDlg.step -= 1">〈 上一步</asn-button>
+        <asn-button v-else :disabled="partnerDlg.busy" @click="partnerDlg.step -= 1">〈 上一步</asn-button>
         <asn-button level="primary" :state="partnerDlg.step === 3 &amp;&amp; partnerDlg.busy ? 'busy' : ''" :disabled="partnerDlg.step < 3 ? !partnerCanNext : !partnerCanRun" @click="partnerDlg.step < 3 ? partnerNext() : submitPartnerDlg()">{{ partnerDlg.step < 3 ? '下一步 〉' : partnerDlg.busy ? '送出中…' : '開始' }}</asn-button>
       </asn-actions>
   </asn-dialog>

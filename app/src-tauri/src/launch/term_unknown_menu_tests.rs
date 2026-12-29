@@ -17,7 +17,7 @@ fn 對話框要問的夥伴_認得的框加上有選項可按的認不出的框(
     let got = askable(&[notice("permission", "甲"), notice("login", "乙")], &[code_of("丙")]);
     assert_eq!(got, vec![code_of("甲"), code_of("乙"), code_of("丙")]);
     let watch = crate::settings::src_scan::module_source("launch/term.rs");
-    assert!(watch.contains("unknown_menus.insert(id.clone())") && watch.contains("UNKNOWN_MENUS.lock()"), "巡檢要記下有選項可按的認不出的框");
+    assert!(watch.contains("unknown_menus.insert(id.to_string())") && watch.contains("UNKNOWN_MENUS.lock()"), "巡檢要記下有選項可按的認不出的框");
     for src in [include_str!("../view/perm_remote.rs"), include_str!("../view/ask_local.rs")] {
         assert!(src.contains("askable_partners()"), "手機和本機對話框讀同一份名單");
     }

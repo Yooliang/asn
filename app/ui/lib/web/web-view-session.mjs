@@ -1,6 +1,7 @@
 import { CATALOG } from '../i18n/catalog.mjs'
 import { t } from '../i18n/t.mjs'
 import { sinceMs } from '../core/paced-query.mjs'
+import { isConnectFailed } from '../notice/plain-errors.mjs'
 import { END_EVENT, FRAME_EVENT } from '../term/term-remote.mjs'
 import { heartbeatFrame, joinFrame, realtimeUrl } from './web-bell.mjs'
 import { createReceiver, dFinish, dStart } from './web-view-crypto.mjs'
@@ -53,6 +54,27 @@ export function broadcastOf(text, topic) {
   return { kind: 'other' }
 }
 
+export function startErrorText(code) {
+  switch (code) {
+    case 'clock_off':
+      return t('view_start.clock_off')
+    case 'busy':
+      return t('view_start.busy')
+    case 'rate_limited':
+      return t('view_start.rate_limited')
+    case 'not_found':
+      return t('view_start.not_found')
+    case 'no_key':
+      return t('view_start.no_key')
+    case 'unsupported':
+      return t('view_start.target_old')
+    case 'forbidden':
+      return t('view_start.forbidden')
+    default:
+      return t('view_start.failed')
+  }
+}
+
 export function createViewChannel({ base, anon, topic, onEvent, makeSocket = url => new globalThis.WebSocket(url), setTimer = setTimeout, clearTimer = clearTimeout, setBeat = setInterval, clearBeat = clearInterval, log = console.warn }) {
   let socket = null
   let beat = null
@@ -60,6 +82,7 @@ export function createViewChannel({ base, anon, topic, onEvent, makeSocket = url
   let closed = false
   let backoff = CHANNEL_RETRY_MIN_MS
   let ref = 1
+  let unanswered = false
   const drop = () => {
     if (beat !== null) clearBeat(beat)
     beat = null
@@ -83,6 +106,15 @@ export function createViewChannel({ base, anon, topic, onEvent, makeSocket = url
     }, backoff)
     backoff = Math.min(backoff * 2, CHANNEL_RETRY_MAX_MS)
   }
+  const beatOn = s => {
+    if (unanswered) {
+      log('[ASN]', 'web view channel heartbeat unanswered, reconnecting')
+      again()
+      return
+    }
+    unanswered = true
+    s.send(heartbeatFrame(ref++))
+  }
   function connect() {
     if (closed) return
     let s
@@ -94,12 +126,14 @@ export function createViewChannel({ base, anon, topic, onEvent, makeSocket = url
       return
     }
     socket = s
+    unanswered = false
     s.onopen = () => s.send(joinFrame(topic, ref++))
     s.onmessage = ev => {
+      unanswered = false
       const r = broadcastOf(String(ev.data), topic)
       if (r.kind === 'joined') {
         backoff = CHANNEL_RETRY_MIN_MS
-        if (beat === null) beat = setBeat(() => s.send(heartbeatFrame(ref++)), CHANNEL_HEARTBEAT_MS)
+        if (beat === null) beat = setBeat(() => beatOn(s), CHANNEL_HEARTBEAT_MS)
       } else if (r.kind === 'broadcast') onEvent(r.event, r.payload)
       else if (r.kind === 'down') again()
     }
@@ -253,7 +287,8 @@ export function createWebRemoteViews({ api, signKey, meNode, openChannel, emit, 
       } catch (e) {
         const msg = String(e?.message ?? e)
         log('[ASN]', `web view start rejected: ${msg}`)
-        throw msg.includes('clock_off') ? fail(t('view_start.clock_off')) : failed()
+        if (typeof e?.code === 'string' || isConnectFailed(msg)) throw fail(msg)
+        throw fail(startErrorText(e?.backendCode || msg.trim().split(/\s+/).at(-1)))
       }
       const topic = typeof started?.topic === 'string' ? started.topic : ''
       const toPub = typeof started?.to_pub === 'string' ? started.to_pub : ''

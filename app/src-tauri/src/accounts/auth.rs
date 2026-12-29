@@ -253,6 +253,7 @@ pub struct AuthState {
     pub on_signout: Option<Box<dyn Fn(&str) + Send + Sync>>,
     pub on_note: Option<Arc<dyn Fn(&str) + Send + Sync>>,
     pub on_trouble: Option<Box<dyn Fn() + Send + Sync>>,
+    pub on_login_change: Option<Box<dyn Fn() + Send + Sync>>,
     doubtful_streak: std::sync::atomic::AtomicU32,
     pending_save: Mutex<Option<StoredLogin>>,
     gate: Arc<Gate>,
@@ -276,7 +277,7 @@ impl Drop for BusyGuard<'_> {
 
 impl AuthState {
     pub fn new(store: Box<dyn TokenStore>) -> Self {
-        Self { store: Arc::from(store), mem: Mutex::new(None), refresh_task: tokio::sync::Mutex::new(None), retry_after_ms: std::sync::atomic::AtomicI64::new(0), good_until_ms: std::sync::atomic::AtomicI64::new(0), retry_wait_ms: if cfg!(test) { 0 } else { RETRY_WAIT_MS }, cancel: Arc::new(AtomicBool::new(false)), busy: AtomicBool::new(false), on_signout: None, on_note: None, on_trouble: None, doubtful_streak: std::sync::atomic::AtomicU32::new(0), pending_save: Mutex::new(None), gate: Arc::new(Gate::new()) }
+        Self { store: Arc::from(store), mem: Mutex::new(None), refresh_task: tokio::sync::Mutex::new(None), retry_after_ms: std::sync::atomic::AtomicI64::new(0), good_until_ms: std::sync::atomic::AtomicI64::new(0), retry_wait_ms: if cfg!(test) { 0 } else { RETRY_WAIT_MS }, cancel: Arc::new(AtomicBool::new(false)), busy: AtomicBool::new(false), on_signout: None, on_note: None, on_trouble: None, on_login_change: None, doubtful_streak: std::sync::atomic::AtomicU32::new(0), pending_save: Mutex::new(None), gate: Arc::new(Gate::new()) }
     }
 
     pub fn seed_shot_session(&self, email: &str) {
@@ -348,9 +349,21 @@ impl AuthState {
         self.set_pending(if ok { None } else { Some(l) });
     }
 
+    pub(crate) fn login_watch(&self) -> impl Fn() -> bool + Send + Sync + 'static {
+        let (gate, epoch) = (self.gate.clone(), self.gate.epoch());
+        move || gate.epoch() == epoch
+    }
+
+    fn login_changed(&self) {
+        self.gate.epoch.fetch_add(1, Ordering::SeqCst);
+        if let Some(f) = &self.on_login_change {
+            f();
+        }
+    }
+
     fn set_session(&self, s: Session) -> Result<(), String> {
         let _g = self.gate.guard();
-        self.gate.epoch.fetch_add(1, Ordering::SeqCst); // 重新登入：換到一半的舊憑證不能再寫檔
+        self.login_changed();
         self.set_pending(None);
         self.retry_after_ms.store(0, Ordering::SeqCst);
         self.store.save(&StoredLogin { refresh_token: s.refresh_token.clone(), email: s.email.clone() })?;
@@ -358,10 +371,9 @@ impl AuthState {
         Ok(())
     }
 
-    /// 登出：清記憶體與存檔（只清登入，不碰節點金鑰）
     pub fn sign_out(&self) -> Result<(), String> {
         let _g = self.gate.guard();
-        self.gate.epoch.fetch_add(1, Ordering::SeqCst);
+        self.login_changed();
         self.set_pending(None);
         if let Ok(mut g) = self.mem.lock() {
             *g = None;
@@ -527,6 +539,10 @@ mod tests;
 #[path = "auth/clock_tests.rs"]
 #[cfg(test)]
 mod clock_tests;
+
+#[path = "auth/login_change_tests.rs"]
+#[cfg(test)]
+mod login_change_tests;
 
 #[path = "auth/pkce_loopback.rs"]
 mod pkce_loopback;

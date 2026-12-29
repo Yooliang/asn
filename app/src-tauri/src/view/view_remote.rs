@@ -149,7 +149,7 @@ pub fn step_of(report: &serde_json::Value) -> Step {
 pub fn end_text(reason: &str) -> &'static str {
     match reason {
         "rejected" => "那台沒有接受，可能是現在沒有這個夥伴的畫面，或是那台沒有允許別台看",
-        "mobile_off" => "這台電腦不允許移動設備查看終端",
+        "mobile_off" => "帳號設定關掉了「允許移動設備查看終端」，所以看不了。要看請在電腦或手機的「設定 → 安全性」把它打開，再看一次",
         "clock_off" => "那台電腦的時間不準，所以看不了。請在那台的系統設定打開「自動設定時間」，再試一次",
         "busy" => "那台有另一個確認還沒處理，請先到那台電腦把它按掉，再重新開始",
         "input_off" => "那台的版本還關著遠端打字，請先更新那台的 ASN，再重新開始",
@@ -168,6 +168,16 @@ pub fn end_text(reason: &str) -> &'static str {
         "session_gone" => "那台電腦找不到這次觀看，已經結束，請再看一次",
         "input_idle" => "太久沒有打字，這次已經結束",
         _ => "這次觀看結束了",
+    }
+}
+
+pub const REMOTE_OFF: &str = "帳號設定關掉了「允許我的其他設備替你的電腦開新夥伴」，所以看不了別台的畫面，也不能遠端打字。要用請在電腦或手機的「設定 → 安全性」把它打開，再按一次「終端」";
+
+pub fn remote_off(data_dir: &std::path::Path) -> Option<&'static str> {
+    use crate::settings::account_security::{read, Known};
+    match read(data_dir) {
+        (a, Known::Read) if !a.remote_launch => Some(REMOTE_OFF),
+        _ => None,
     }
 }
 
@@ -254,6 +264,21 @@ mod tests {
     }
 
     #[test]
+    fn 帳號關掉允許其他設備_看的這一台先擋下_講清楚是哪個開關() {
+        let d = tempfile::tempdir().unwrap();
+        assert_eq!(remote_off(d.path()), None, "還沒讀到帳號設定：照起始值，不擋");
+        crate::settings::account_security::put(d.path(), "remote_launch", false).unwrap();
+        let why = remote_off(d.path()).expect("帳號關掉了：不發起，免得那台不理、這邊等到到期");
+        assert!(why.contains("允許我的其他設備替你的電腦開新夥伴") && why.contains("設定 → 安全性"), "{why}");
+        crate::settings::account_security::put(d.path(), "remote_launch", true).unwrap();
+        assert_eq!(remote_off(d.path()), None);
+        let src = include_str!("../lib/view_poller.rs").replace("\r\n", "\n");
+        let start = src.split("pub(super) async fn term_view_remote_start(").nth(1).expect("有電腦版發起").split("\n}\n").next().unwrap();
+        let gate = start.find("view_remote::remote_off(").expect("電腦版發起前先看帳號的開關");
+        assert!(gate < start.find("view_d::begin(").unwrap(), "擋在打後台之前");
+    }
+
+    #[test]
     fn 回報結果_等待_接受_結束() {
         assert_eq!(step_of(&json!({ "status": "requested" })), Step::Waiting);
         assert_eq!(step_of(&json!({ "status": "accepted" })), Step::Waiting, "還沒有公鑰");
@@ -261,7 +286,7 @@ mod tests {
         assert_eq!(step_of(&json!({ "status": "ended", "end_reason": "rejected" })), Step::Ended("rejected".into()));
         assert_eq!(step_of(&json!({ "error": "not_found" })), Step::Ended("gone".into()), "這筆不見了");
         assert_eq!(end_text("expired"), "時間到了，要再看請再按一次");
-        assert_eq!(end_text("mobile_off"), "這台電腦不允許移動設備查看終端");
+        assert_eq!(end_text("mobile_off"), "帳號設定關掉了「允許移動設備查看終端」，所以看不了。要看請在電腦或手機的「設定 → 安全性」把它打開，再看一次");
         assert_eq!(end_text("busy"), "那台有另一個確認還沒處理，請先到那台電腦把它按掉，再重新開始");
         assert_ne!(end_text("busy"), end_text("rejected"), "忙碌要有自己的一句話，不能和沒接受混在一起");
         assert_eq!(end_text("input_off"), "那台的版本還關著遠端打字，請先更新那台的 ASN，再重新開始");

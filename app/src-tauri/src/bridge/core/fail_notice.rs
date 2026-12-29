@@ -307,7 +307,7 @@ impl Core {
         };
         let vendor = self.worker_vendor(p.target_id.as_ref());
         let text = room_notice_text(room.seq, &DisplayName::new(&p.target), skipped, timed_out, Self::reply_blocked(why), why, vendor.as_deref());
-        let Some(posted) = self.post_room_notice_kept(id, &room, &text, !unsent).await else { return false };
+        let Some(posted) = self.post_room_notice_kept(id, (&room, p.target_id.as_ref()), &text, !unsent).await else { return false };
         self.log.line(&format!("room failure notice room={} #{} -> {} posted={posted}", room.id, room.seq, p.target));
         if posted {
             self.room_fail_notices.insert(key, (self.now, 0));
@@ -338,7 +338,7 @@ impl Core {
             self.log.line(&format!("room delivery {kind} notice skipped room={} #{}: posted recently for {target}", room.id, room.seq));
             return;
         };
-        let posted = self.post_room(room, &room_delivery_text(room.seq, &DisplayName::new(target), kind, skipped)).await;
+        let posted = self.post_room(&self.room_now(room, to), &room_delivery_text(room.seq, &DisplayName::new(target), kind, skipped)).await;
         self.log.line(&format!("room delivery {kind} notice room={} #{} -> {target} posted={posted}", room.id, room.seq));
         if posted {
             self.room_fail_notices.insert(key, (self.now, 0));

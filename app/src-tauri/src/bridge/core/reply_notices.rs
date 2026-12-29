@@ -139,13 +139,7 @@ impl Core {
         };
         let Some(address) = self.socket_address(pid, w.session_id.as_deref()) else {
             self.log.line(&format!("notice to pid={pid} not delivered: {twins} windows share the name {} and its session file has no messaging socket", w.name));
-            #[cfg(feature = "gui")]
-            {
-                let line = format!("[ASN] 有 {twins} 個視窗都叫「{}」，收發室有一則系統提醒要給其中一個，但分不出是哪一個，所以沒有寄出。請把其中一個改成不同的名字", w.name);
-                if let Err(e) = crate::ui_log::append(&self.cfg.work_dir, &[format!("{} info {line}", crate::quota_core::iso_secs(crate::heartbeat::now_ms() as i64))]) {
-                    self.log.line(&format!("ui.log write failed for the notice to pid={pid}: {e}"));
-                }
-            }
+            self.tell_user(&format!("[ASN] 有 {twins} 個視窗都叫「{}」，收發室有一則系統提醒要給其中一個，但分不出是哪一個，所以沒有寄出。請把其中一個改成不同的名字", w.name));
             return;
         };
         let id = self.note_notice(&to);
@@ -276,9 +270,9 @@ impl Core {
         let late = self.pending[i].state == State::Notified;
         self.pending[i].replied = true;
         let (o, t0) = (Origin::of(&self.pending[i]), self.pending[i].t0);
-        let room = self.pending[i].room.clone();
+        let (room, to) = (self.pending[i].room.clone(), self.pending[i].target_id.clone());
         if late {
-            self.remove(&o.id); // 遲到的回覆寄回後就清掉
+            self.remove(&o.id);
         } else {
             self.persist();
         }
@@ -288,7 +282,7 @@ impl Core {
                 self.respond_done(&o.id);
                 return;
             }
-            let ok = self.post_room_parts(from, &o.id, &r, &text).await;
+            let ok = self.post_room_parts(from, &o.id, (&r, to.as_ref()), &text).await;
             self.log.line(&format!("room reply from {from} -> room={} #{} posted={ok}", r.id, r.seq));
             self.respond_done(&o.id);
             return;

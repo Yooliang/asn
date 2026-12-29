@@ -30,6 +30,8 @@
   { "file": "supabase/migrations/20261208190000_node_online_rule.sql", "fn": "public.asn_relay_partner_op", "count": 10, "reason": "重定義：只把喚醒的「那台電腦在線」判斷換成呼叫 relay.node_online（#2161）；其餘逐字沿用前一版（20261208170000），處數不增加", "task": "E2" },
   { "file": "supabase/migrations/20261227560000_launch_and_op_again.sql", "fn": "public.asn_relay_launch", "count": 7, "reason": "重定義：重按認得同一次、兩分鐘沒人取走的不再擋（#8491）；視窗名是使用者打的字，撞名檢查與寫入沿用前一版（20261208120000），處數不增加", "task": "E2" },
   { "file": "supabase/migrations/20261227560000_launch_and_op_again.sql", "fn": "public.asn_relay_partner_op", "count": 10, "reason": "重定義：重按認得同一次、兩分鐘沒人取走的不再擋（#8491）；其餘沿用前一版（20261208190000、20261226496000），處數不增加", "task": "E2" },
+  { "file": "supabase/migrations/20261228683000_perm_req_take_again.sql", "fn": "public.asn_relay_perm_req_create", "count": 2, "reason": "重定義：同一扇視窗同一個框過期重開不算每小時次數（#8683）；只帶視窗名的呼叫照收", "task": "E2" },
+  { "file": "supabase/migrations/20261228683100_launch_pending_again.sql", "fn": "public.asn_relay_launch", "count": 7, "reason": "重定義：領走五分鐘沒結果就放開名字（#8683）；視窗名是使用者打的字，撞名檢查沿用前一版，處數不增加", "task": "E2" },
   { "file": "supabase/migrations/20261208230000_handoff_wait_notice_topic.sql", "fn": "public.asn_relay_waiting_notice", "count": 2, "reason": "重定義：只改換班等待那則的通知種類（#3062）；p_window 與 v_name 沿用前一版（20261207210000），處數不增加", "task": "E2" },
   { "file": "supabase/migrations/20261208233000_chat_note.sql", "fn": "public.asn_relay_inbox", "count": 1, "reason": "重定義：只多一行不拉系統小字（#3066）；排除視窗名那一處沿用前一版，處數不增加", "task": "E2" },
   { "file": "supabase/migrations/20261208233000_chat_note.sql", "fn": "public.asn_relay_compact_notice", "count": 2, "reason": "重定義：只多 auto_noshow 一種（#3065）；p_window 與 v_name 沿用前一版（20261208160000），處數不增加", "task": "E2" },
@@ -113,6 +115,13 @@
   { "file": "supabase/migrations/20261227490000_confirm_ask_owner.sql", "fn": "public.asn_relay_group_confirm_request", "count": 2, "reason": "重定義：要按同意的人從群組主持人換成提出請求的 AI 的主人、主人不在群組回 owner_not_member、小字改「主人」（#6853）；p_agent 與 room_caller_key 沿用前一版（20261102150000），簽名不變，處數不增加", "task": "E2" },
   { "file": "supabase/migrations/20261228100000_confirm_summary_one_line.sql", "fn": "public.asn_relay_group_confirm_request", "count": 2, "reason": "重定義：摘要多擋斷行與控制字元，跟入口同一個範圍（#6951）；p_agent 與 room_caller_key 沿用前一版（20261227490000），簽名不變，處數不增加", "task": "E2" },
   { "file": "supabase/migrations/20261228140000_cli_retry_same_answer.sql", "fn": "public.asn_relay_group_confirm_request", "count": 2, "reason": "重定義：多一個選填的重送編號（#8512），先 drop 舊簽名；p_agent 與 room_caller_key 沿用前一版（20261228100000），處數不增加", "task": "E2" },
-  { "file": "supabase/migrations/20261228140000_cli_retry_same_answer.sql", "fn": "public.asn_relay_group_confirm_status", "count": 2, "reason": "重定義：多一個選填的查詢編號，同一個編號再查回同一個結果（#8512），先 drop 舊簽名；p_agent 與 room_caller_key 沿用前一版（20261023170200），處數不增加", "task": "E2" }
+  { "file": "supabase/migrations/20261228140000_cli_retry_same_answer.sql", "fn": "public.asn_relay_group_confirm_status", "count": 2, "reason": "重定義：多一個選填的查詢編號，同一個編號再查回同一個結果（#8512），先 drop 舊簽名；p_agent 與 room_caller_key 沿用前一版（20261023170200），處數不增加", "task": "E2" },
+  { "file": "supabase/migrations/20261228538000_web_view_key.sql", "fn": "public.asn_relay_term_view_start", "count": 6, "reason": "重定義：網頁發起時多看被看那台的版本（#8538），簽名不變；p_window_name 沿用前一版（20261130740000），處數不增加", "task": "E2" },
+  { "file": "supabase/migrations/20261228649000_web_end_now.sql", "fn": "public.asn_relay_term_view_start", "count": 6, "reason": "重定義：網頁發起時先拿帳號鎖、在鎖裡查這筆網頁登入（#8649），簽名不變；p_window_name 沿用前一版（20261228538000），處數不增加", "task": "E2" },
+  { "file": "supabase/migrations/20261228682100_own_post_unread.sql", "fn": "public.asn_relay_room_post", "count": 5, "reason": "重定義：自己發言時前面有別人的未讀就不推進已讀（#8682），簽名不變；認發言者與成員檢查沿用前一版（20261222600000），處數不增加", "task": "E2" },
+  { "file": "supabase/migrations/20261228682100_own_post_unread.sql", "fn": "public.asn_relay_group_read", "count": 2, "reason": "重定義：標已讀時記下是哪台電腦替 AI 標的（#8682），簽名不變；認讀者沿用前一版（20261227470000），處數不增加", "task": "E2" },
+  { "file": "supabase/migrations/20261228684000_chat_history_same_name.sql", "fn": "public.asn_chat_history", "count": 3, "reason": "重定義：帶夥伴代號時，名字只認沒記代號的舊信（#8684），簽名不變；名字比對沿用前一版（20261227501300），處數不增加", "task": "E2" },
+  { "file": "supabase/migrations/20261228684200_unarchive_old_name_key.sql", "fn": "public.asn_relay_partner_archive", "count": 2, "reason": "重定義：取消封存時連這個名字的舊鍵一起拿掉（#8684），名字現在是不是別人在用問 relay.partner_resolve，簽名不變；p_name 沿用前一版（20261208170000），處數不增加", "task": "E2" },
+  { "file": "supabase/migrations/20261228685000_web_chat_notes.sql", "fn": "public.asn_relay_inbox", "count": 1, "reason": "重定義：網頁節點收得到最近一小時的對話小字（#8685），簽名不變；p_exclude_agents 沿用前一版（20261227501300），處數不增加", "task": "E2" }
   ]
 }

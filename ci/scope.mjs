@@ -195,6 +195,7 @@ export const SQL_UI_READS = [
   'app/ui/lib/notice/message-remote.mjs',
   'app/ui/lib/notice/message-table.mjs',
   'app/ui/lib/notice/notice-d-store.mjs',
+  'app/ui/lib/notice/notice-read.mjs',
   'app/ui/lib/notice/notice.mjs',
   'app/ui/lib/notice/notify-sinks.mjs',
   'app/ui/lib/notice/notify.mjs',
@@ -214,6 +215,7 @@ export const SQL_UI_READS = [
   'app/ui/lib/photo/doc-preview.mjs',
   'app/ui/lib/photo/photo-inline.mjs',
   'app/ui/lib/photo/photo.mjs',
+  'app/ui/lib/rooms/card-limit.mjs',
   'app/ui/lib/rooms/card-submit.mjs',
   'app/ui/lib/rooms/collab.mjs',
   'app/ui/lib/rooms/groups.mjs',
@@ -250,7 +252,7 @@ export const SQL_UI_READS = [
 ]
 
 export const SQL_READS = [
-  /^app\/test\/(helpers\/(tmp-dir|name-key-strip)\.mjs|golden\/op-note-3163\.json)$/,
+  /^app\/test\/(helpers\/(tmp-dir|name-key-strip|mail-tips)\.mjs|golden\/op-note-3163\.json)$/,
   /^docs\/(通知種類|design\/USAGE-VENDORS)\.md$/,
   /^cloudflare\/relay-proxy\/worker\.js$/,
   /^release\/(asn_cli|github_release|migration_risk|site_record_platforms|tmp_dir)\.mjs$/,
