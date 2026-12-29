@@ -13,7 +13,7 @@ const CAPS_PREV = rd('migrations/20261221930000_room_member_perm_read.sql')
 const STEPS = rd('migrations/20261227501600_pair_steps.sql')
 const CAPS_STEP = "('public.asn_relay_set_node_caps(text, jsonb)', '''dm_sync''', 1,\n        array['''room_perm'''],\n        array['''room_perm'', ''dm_sync''']),"
 const UNAVAILABLE = '那台電腦開不了登入視窗，請到那台電腦登入'
-const FNS = [['public.asn_setup_request', PHONE], ['public.asn_relay_setup_poll', PHONE]]
+const FNS = [['public.asn_setup_request', PHONE]]
 const fn = (sql, name) => grab(sql, `create or replace function ${name}(`)
 const CAPS_NOW = fn(CAPS_PREV, 'public.asn_relay_set_node_caps').replace("'room_perm')", "'room_perm', 'dm_sync')")
 
@@ -31,9 +31,9 @@ async function ready({ caps, version = '0.4.14', down = false } = {}) {
 }
 const CAN = { login_window: 1 }
 
-test('#6602 靜態：回復檔放回上一版的兩個函式；能力鍵只就地加減，不整支重寫；都只給 service_role；沒有註釋', () => {
+test('#6602 靜態：回復檔放回上一版的請求函式；能力鍵與電腦取請求那支只就地加減，不整支重寫；都只給 service_role；沒有註釋', () => {
   assert.ok(STEPS.includes(CAPS_STEP), '主線補 dm_sync 那一步的寫法變了，CAPS_NOW 要跟著改')
-  for (const sql of [MIG, DOWN]) assert.doesNotMatch(sql, /create or replace function public\.asn_relay_set_node_caps/i)
+  for (const sql of [MIG, DOWN]) for (const name of ['asn_relay_set_node_caps', 'asn_relay_setup_poll']) assert.doesNotMatch(sql, new RegExp(`create or replace function public\\.${name}`, 'i'))
   for (const [name, prev] of FNS) {
     assert.equal(fn(DOWN, name), fn(prev, name), name)
     assert.notEqual(fn(MIG, name), fn(prev, name), name)
@@ -42,8 +42,8 @@ test('#6602 靜態：回復檔放回上一版的兩個函式；能力鍵只就�
   for (const sql of [MIG, DOWN]) {
     assert.doesNotMatch(sql, /--/)
     assert.doesNotMatch(sql, /grant execute[^;]*to (anon|authenticated|public)/)
-    assert.equal(sql.match(/revoke all on function/g).length, 2)
-    assert.equal(sql.match(/grant execute on function[^;]*to service_role;/g).length, 2)
+    assert.equal(sql.match(/revoke all on function/g).length, 1)
+    assert.equal(sql.match(/grant execute on function[^;]*to service_role;/g).length, 1)
   }
 })
 
@@ -123,4 +123,42 @@ test('#6602 實跑：加 login_window 時對話帳本要的 dm_sync 照收；回
   await h.db.exec(DOWN)
   assert.deepEqual(await h.call('asn_relay_set_node_caps', ['PC', { dm_sync: 1, room_perm: 1 }]), { ok: true })
   assert.deepEqual(await h.call('asn_relay_set_node_caps', ['PC', { login_window: 1 }]), { error: 'bad_request' })
+})
+
+const RESULT_CODES = [
+  ["detail = '電腦沒有回報結果，已逾時', updated_at", "detail = '電腦沒有回報結果，已逾時', code = 'setup:no_report', params = null, replaced_code = null, updated_at"],
+  ["detail = '這台電腦的 ASN 版本太舊，不支援從手機重新登入，請先更新 ASN', updated_at", "detail = '這台電腦的 ASN 版本太舊，不支援從手機重新登入，請先更新 ASN', code = 'setup:relogin_outdated', params = null, replaced_code = null, updated_at"],
+]
+const pollDef = async h => (await h.q("select pg_get_functiondef('public.asn_relay_setup_poll(text, text)'::regprocedure) d"))[0].d.replace(/\r/g, '')
+async function patchResultCodes(h) {
+  await h.db.exec('alter table relay.setup_requests add column if not exists code text, add column if not exists params jsonb, add column if not exists replaced_code text')
+  let def = await pollDef(h)
+  for (const [was, now] of RESULT_CODES) {
+    assert.equal(def.split(was).length, 2, was)
+    def = def.replace(was, now)
+  }
+  await h.db.exec(def)
+}
+const hasBoth = async h => {
+  const def = await pollDef(h)
+  return { window: def.includes("v_r.mode = 'login_window'"), codes: RESULT_CODES.every(([, now]) => def.includes(now)) }
+}
+
+test('#6602 實跑：電腦取請求那支先被別張就地改過（結果代碼，#6743 那種），再套這張：兩邊的改動都在', { skip }, async () => {
+  const h = await boot('gate')
+  await h.db.exec(FRESH)
+  await h.db.exec(CAPS_NOW)
+  await patchResultCodes(h)
+  await h.db.exec(MIG)
+  assert.deepEqual(await hasBoth(h), { window: true, codes: true })
+  await h.db.exec(DOWN)
+  assert.deepEqual(await hasBoth(h), { window: false, codes: true })
+})
+
+test('#6602 實跑：先套這張，別張再就地改結果代碼：登入視窗那段不會被蓋掉，取請求照常', { skip }, async () => {
+  const h = await ready({ caps: CAN })
+  await patchResultCodes(h)
+  assert.deepEqual(await hasBoth(h), { window: true, codes: true })
+  await h.ask()
+  assert.deepEqual(await h.poll('PC', '0.4.14'), { requested: true, requested_by: U1, kind: 'pi', mode: 'login_window' })
 })

@@ -130,49 +130,23 @@ $function$;
 revoke all on function public.asn_setup_request(uuid, text, text, text, text, text, text, text) from public, anon, authenticated;
 grant execute on function public.asn_setup_request(uuid, text, text, text, text, text, text, text) to service_role;
 
-create or replace function public.asn_relay_setup_poll(p_node text, p_version text)
- returns jsonb
- language plpgsql
- security definer
- set search_path to ''
-as $function$
+do $poll$
 declare
-  v_r relay.setup_requests%rowtype;
-  v_pub text;
+  v_def text := replace(pg_catalog.pg_get_functiondef('public.asn_relay_setup_poll(text, text)'::regprocedure), E'\r', '');
+  v_now text := E'  if not relay.setup_kind_version_ok(p_version, v_r.kind) then\n';
+  v_was text := E'  if v_r.mode = ''login_window'' and not relay.node_cap_fresh(p_node, ''login_window'') then\n'
+    || E'    update relay.setup_requests set status = ''failed'', detail = ''那台電腦開不了登入視窗，請到那台電腦登入'', updated_at = now(), requester_phone = null where node = p_node;\n'
+    || E'    return jsonb_build_object(''requested'', false);\n'
+    || E'  end if;\n'
+    || E'  if v_r.mode <> ''login_window'' and not relay.setup_kind_version_ok(p_version, v_r.kind) then\n';
 begin
-  delete from relay.setup_requests where node = p_node and status = 'pending'
-    and (requested_at <= now() - interval '10 minutes' or (expires_at is not null and expires_at <= now()));
-  update relay.setup_requests set status = 'failed', detail = '電腦沒有回報結果，已逾時', updated_at = now(), requester_phone = null
-    where node = p_node and status = 'taken' and updated_at <= now() - interval '40 minutes';
-  update relay.setup_requests set cipher = null where node = p_node and cipher is not null and expires_at <= now();
-  if exists (select 1 from relay.nodes where id = p_node and (platform in ('android', 'ios') or coalesce(kind, '') = 'web')) then
-    return jsonb_build_object('requested', false);
+  if position('v_r.mode = ''login_window''' in v_def) > 0 then
+    if char_length(v_def) - char_length(replace(v_def, v_was, '')) <> char_length(v_was) then
+      raise exception 'asn_relay_setup_poll 的內容和預期不同，登入視窗拿不掉';
+    end if;
+    execute replace(v_def, v_was, v_now);
   end if;
-  select * into v_r from relay.setup_requests where node = p_node for update;
-  if not found or v_r.status <> 'pending' then
-    return jsonb_build_object('requested', false);
-  end if;
-  if not relay.setup_kind_version_ok(p_version, v_r.kind) then
-    return jsonb_build_object('requested', false);
-  end if;
-  if v_r.mode = 'relogin' and not relay.setup_relogin_version_ok(p_version) then
-    update relay.setup_requests set status = 'failed', detail = '這台電腦的 ASN 版本太舊，不支援從手機重新登入，請先更新 ASN', updated_at = now(), requester_phone = null where node = p_node;
-    return jsonb_build_object('requested', false);
-  end if;
-  if v_r.mode = 'relogin_phone' and not relay.setup_relogin_phone_version_ok(p_version) then
-    return jsonb_build_object('requested', false);
-  end if;
-  update relay.setup_requests set status = 'taken', updated_at = now() where node = p_node;
-  if v_r.kind not in ('codex', 'grok') and v_r.mode <> 'relogin_phone' then
-    return jsonb_build_object('requested', true, 'requested_by', v_r.requested_by, 'kind', v_r.kind, 'mode', v_r.mode);
-  end if;
-  select sign_pub into v_pub from relay.device_keys where node = v_r.req_p_node;
-  return jsonb_build_object('requested', true, 'requested_by', v_r.requested_by, 'kind', v_r.kind, 'mode', v_r.mode,
-    'rid', v_r.rid, 'payload', v_r.req_payload, 'sig', v_r.req_sig, 'p_node', v_r.req_p_node, 'p_sign_pub', v_pub,
-    'expires_at', floor(extract(epoch from v_r.expires_at)));
-end;
-$function$;
-revoke all on function public.asn_relay_setup_poll(text, text) from public, anon, authenticated;
-grant execute on function public.asn_relay_setup_poll(text, text) to service_role;
+end
+$poll$;
 
 commit;
