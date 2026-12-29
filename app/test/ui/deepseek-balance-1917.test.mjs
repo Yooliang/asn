@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { REREAD_MS, createDeepseekBalance, failText, needsRead, normalizeDeepseek } from '../../ui/lib/account/deepseek-balance.mjs'
+import { REREAD_MS, createDeepseekBalance, failText, balanceStale, normalizeDeepseek } from '../../ui/lib/account/deepseek-balance.mjs'
 import { QUOTA_TEXT } from '../../ui/lib/account/quota-readers.mjs'
 import { t } from '../../ui/lib/i18n/t.mjs'
 import { SettingsPanel } from '../../ui/lib/settings/settings-panel.mjs'
@@ -67,11 +67,11 @@ test('#1917 DeepSeek 餘額：移除要按兩次', async () => {
 test('#1917 DeepSeek 餘額：打開設定頁才讀；十分鐘內讀過的不重讀', () => {
   const st = normalizeDeepseek(reply())
   const at = st.balance.readAt
-  assert.equal(needsRead(st, at + REREAD_MS - 1), false)
-  assert.equal(needsRead(st, at + REREAD_MS), true)
-  assert.equal(needsRead({ ...st, balance: null }, at), true)
-  assert.equal(needsRead({ ...st, busy: true }, at + REREAD_MS), false)
-  assert.equal(needsRead(normalizeDeepseek(EMPTY), at), false)
+  assert.equal(balanceStale(st, at + REREAD_MS - 1), false)
+  assert.equal(balanceStale(st, at + REREAD_MS), true)
+  assert.equal(balanceStale({ ...st, balance: null }, at), true)
+  assert.equal(balanceStale({ ...st, busy: true }, at + REREAD_MS), false)
+  assert.equal(balanceStale(normalizeDeepseek(EMPTY), at), false)
 })
 
 const pc = withIdentity({ key: 'H', label: '家用機', self: true, kind: '電腦', online: true, onlineText: '在線', hidden: false, removed: false, reportedText: '', empty: '', vendors: [] })
@@ -98,9 +98,10 @@ test('#1917 DeepSeek 餘額（設定頁）：讀不到寫原因與重新讀取�
   await shown(reply({ balance: null, failure: 'rejected' }), {}, async (m, row) => {
     assert.ok(row.querySelector('.asn-status.k-fail').textContent.includes(t('deepseek.fail_rejected')))
     assert.ok(!row.querySelector('[data-balance]'))
-    assert.deepEqual(m.emitted('act').map(a => a[0]), ['deepseek-balance-read'], '打開就先讀一次')
+    const reads = () => m.emitted('act').map(a => a[0]).filter(k => k.startsWith('deepseek'))
+    assert.deepEqual(reads(), ['deepseek-balance-read'], '打開就先讀一次')
     await m.trigger(m.findByText(t('deepseek.read_again')), 'click')
-    assert.deepEqual(m.emitted('act').map(a => a[0]), ['deepseek-balance-read', 'deepseek-balance-read'])
+    assert.deepEqual(reads(), ['deepseek-balance-read', 'deepseek-balance-read'])
   })
 })
 

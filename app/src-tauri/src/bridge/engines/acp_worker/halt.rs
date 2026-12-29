@@ -1,4 +1,5 @@
 use super::*;
+use crate::i18n;
 use std::future::Future;
 use std::time::{Duration, Instant};
 use tokio::sync::watch;
@@ -35,7 +36,7 @@ impl Halt {
 }
 
 fn halted() -> WorkerError {
-    WorkerError::new(HALTED, "這一輪被停止")
+    WorkerError::new(HALTED, i18n::text("zh-Hant", "partner.interrupt_stopped", &[]))
 }
 
 impl Worker {
@@ -67,7 +68,7 @@ impl Worker {
         if !kept {
             self.let_go(d);
         }
-        self.log(if kept { "這一輪停下來了，程式沒有關" } else { "這一輪停下來了，程式已結束，下一封會接回同一段對話" });
+        self.log(if kept { "turn halted, process kept" } else { "turn halted, process ended; the next mail resumes the same session" });
         Err(halted())
     }
 
@@ -103,17 +104,17 @@ impl Worker {
             job.id.clone()
         };
         self.cancel_approvals();
-        self.log(format!("停止這一輪 id={id}"));
+        self.log(format!("halting turn id={id}"));
         let t0 = Instant::now();
         while t0.elapsed() < HALT_WAIT {
             if self.st.lock().unwrap().running_job.as_ref().is_none_or(|j| j.id != id) {
                 if self.i.events.send(EngineEvent::RosterChanged("acp")).is_err() {
-                    self.log("停下來了，但名單沒有馬上更新");
+                    self.log("turn halted, but the roster was not refreshed");
                 }
                 return Ok(true);
             }
             std::thread::sleep(Duration::from_millis(50));
         }
-        Err("還沒停下來，稍後再看一次名單".into())
+        Err(i18n::text("zh-Hant", "partner.interrupt_slow", &[]))
     }
 }

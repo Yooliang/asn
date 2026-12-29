@@ -419,7 +419,7 @@ test('接線：電腦打開「設備」或「帳號」讀一次、開著時跟 5
   const list = jsSource('ui/pages/list/list.js'), lhtml = read('ui/pages/list/list.html')
   assert.match(list, /\['devices', 'accounts'\]\.includes\(normalizeCatKey\(k\)\)\) \{ void accounts\.openPage\(\) \}/)
   assert.match(list, /ROSTER_POLL_MS\)/)
-  assert.match(list, /if \(devicesOpen\(\) && listSeen\(\)\) void accounts\.refreshRoster\(\)/)
+  assert.match(list, /if \(\(devicesOpen\(\) \|\| needsAccounts\(dims\.rowLine\)\) && listSeen\(\)\) void accounts\.refreshRoster\(\)/)
   assert.match(list, /roster: accounts\.state\.roster/)
   assert.match(list, /myAccounts: myAccounts\.value/)
   assert.match(read('ui/lib/core/tauri.mjs'), /roster: \(\) => call\('android_acct_roster'\)/)

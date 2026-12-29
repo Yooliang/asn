@@ -1,13 +1,17 @@
 use super::*;
+use crate::i18n;
 
 const SLASH_MODEL: &str = "model";
 const SLASH_NEW: [&str; 2] = ["new", "clear"];
 const SLASH_STOP: &str = "stop";
-const SLASH_CAN: &str = "這裡能用的是：/model 型號（切換模型）、/new（開新對話）、/stop（停下這一輪）";
-const SLASH_AS_TEXT: &str = "這一句沒有送給它；要當一般文字送，前面多打一個字就好";
+const LANG: &str = "zh-Hant";
 
 fn not_here(command: &str) -> String {
-    format!("沒執行 /{command}：它在背景跑，沒有終端可以打這個指令。{SLASH_CAN}。{SLASH_AS_TEXT}")
+    i18n::text(LANG, "partner.slash_not_here", &[("command", command)])
+}
+
+fn not_run(command: &str, why: &str) -> String {
+    i18n::text(LANG, "partner.slash_failed", &[("command", command), ("why", why)])
 }
 
 impl PartnerOps {
@@ -16,7 +20,7 @@ impl PartnerOps {
     }
 
     pub(crate) fn start_worker_command(self: &Arc<Self>, job: CommandJob) {
-        let (j2, fail_prefix) = (job.clone(), format!("沒執行 /{}：", job.command));
+        let (j2, fail_prefix) = (job.clone(), not_run(&job.command, ""));
         self.spawn_job(job, fail_prefix, move |me| me.worker_command(&j2));
     }
 
@@ -30,16 +34,16 @@ impl PartnerOps {
             c => return (false, not_here(c)),
         };
         let r = self.worker_op(job, op);
-        if r.status == "ok" { (true, r.detail) } else { (false, format!("沒執行 /{}：{}", job.command, r.detail)) }
+        if r.status == "ok" { (true, r.detail) } else { (false, not_run(&job.command, &r.detail)) }
     }
 
     fn model_in_use(&self, job: &CommandJob) -> (bool, String) {
         let r = self.worker_op(job, "info");
         if r.status != "ok" {
-            return (false, format!("沒執行 /{}：{}", job.command, r.detail));
+            return (false, not_run(&job.command, &r.detail));
         }
-        let now = r.result.as_ref().and_then(|v| v["model"].as_str()).map_or_else(|| "看不出現在用哪個型號".to_string(), |m| format!("現在用的型號是 {m}"));
-        (true, format!("{now}。要換就打 /model 型號"))
+        let now = r.result.as_ref().and_then(|v| v["model"].as_str());
+        (true, now.map_or_else(|| i18n::text(LANG, "partner.slash_model_unknown", &[]), |m| i18n::text(LANG, "partner.slash_model_now", &[("model", m)])))
     }
 
     fn worker_op(&self, job: &CommandJob, what: &str) -> OpResult {
@@ -47,7 +51,7 @@ impl PartnerOps {
         let keys = [job.partner.to_string()];
         let first = self.claim(&keys);
         if !first && !self.close_allowed_during_handoff(what, &keys[0]) {
-            return failed("它正在處理上一個操作，請稍後再試");
+            return failed(i18n::text(LANG, "partner.slash_busy", &[]));
         }
         let r = self.execute(&op);
         if first {

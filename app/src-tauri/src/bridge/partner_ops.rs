@@ -59,7 +59,7 @@ pub(crate) fn handover_prompt(shown: &DisplayName, note: &str, transcript: Optio
 
 pub(crate) fn told_prompt(shown: &DisplayName, note: &str, handoff: &str) -> String {
     let note = left_word(note);
-    format!("你是『{shown}』的下一任，前任的上下文用完了。前任的交接全文附在最後，不用另外找檔案，照著把手上的工作接著做下去。\n交接裡若列有只存在前任那邊的排程，第一件事先把它們排回去，再做別的。{note}\n\n以下是前任交出來的交接：\n{}", super::mail::escape_body(handoff))
+    crate::i18n::text("zh-Hant", "handoff.next_words", &[("name", &shown.to_string()), ("note", &note), ("handoff", &super::mail::escape_body(handoff))])
 }
 
 fn left_word(note: &str) -> String {
@@ -400,8 +400,8 @@ impl Op {
             "handover" => "換班接手".into(),
             "resume" => "喚醒視窗".into(),
             "restart" => "重開".into(),
-            INTERRUPT => "停下這一輪".into(),
-            NEW_CHAT => "開新對話".into(),
+            INTERRUPT => crate::i18n::text("zh-Hant", "partner.interrupt", &[]),
+            NEW_CHAT => crate::i18n::text("zh-Hant", "partner.new_chat", &[]),
             o => format!("不認得的動作 {}", clean(o, 20)),
         }
     }
@@ -570,6 +570,7 @@ pub(crate) struct CommandJob {
 pub(crate) struct PartnerOps {
     relay: Arc<Relay>,
     results: Arc<super::result_outbox::ResultOutbox>,
+    handed: crate::handed::Handed,
     log: Arc<BridgeLog>,
     pi_queue: Mutex<pi_queue::Watch>,
     corr: CorrLog,

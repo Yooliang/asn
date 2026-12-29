@@ -4,6 +4,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { spawn } from 'node:child_process'
 import { cleanEnv, install, pollSource, runNode, runPython, sleep, tmp } from './_helpers.mjs'
+import { runHook } from './_limit-world.mjs'
 import { realBackend } from './_real_backend.mjs'
 import { closeAtEnd } from '../../../supabase/test/_pglite_close.mjs'
 import { CLD, get, phone, post, skip } from '../../../supabase/test/_retry_world.mjs'
@@ -22,16 +23,7 @@ const report = (...args) => runNode([path.join(d, 'report.mjs'), ...args], envOf
 const lines = file => (fs.existsSync(path.join(d, file)) ? fs.readFileSync(path.join(d, file), 'utf8').trim().split('\n').filter(Boolean).map(x => JSON.parse(x)) : [])
 const until = async (what, check) => { for (let i = 0; i < 150; i++) { const got = await check(); if (got) return got; await sleep(100) } assert.fail(`等不到：${what}`) }
 
-function hook(kind, resetsAt) {
-  const { hook: h, transcript } = structuredClone(REAL[kind])
-  for (const row of transcript) if (row.quotaLimits) row.quotaLimits.resetsAt = resetsAt
-  const file = path.join(d, 'transcript.jsonl')
-  fs.writeFileSync(file, transcript.map(r => JSON.stringify(r)).join('\n') + '\n')
-  return new Promise(done => {
-    const c = spawn(process.execPath, [path.join(d, 'claude-hook.mjs')], { env: envOf(), windowsHide: true })
-    c.on('close', done); c.stdin.end(JSON.stringify({ ...h, transcript_path: file }))
-  })
-}
+const hook = (kind, resetsAt) => runHook(d, envOf(), REAL[kind], resetsAt)
 
 before(async () => { if (!skip) ({ w, server } = await realBackend()) })
 after(() => { server?.closeAllConnections(); server?.close() })

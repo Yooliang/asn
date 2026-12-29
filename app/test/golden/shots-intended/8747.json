@@ -1,0 +1,10 @@
+{
+  "reason": "#8747：清新外觀的群組列，留給名字的高度改成跟著字走。窄版從 20 變 22.4，名字的下緣不再被切；電腦版從 20 變 19.6，第二行跟著上移不到半個像素。三個 list-room-row-name 是新加的情境，舊版名字被切，窄版那兩個的探針在舊版走不完。",
+  "scenarios": [
+    "list-chat-pins-line",
+    "list-gjump-line",
+    "list-room-row-name-1100",
+    "list-room-row-name-360",
+    "list-room-row-name-420"
+  ]
+}

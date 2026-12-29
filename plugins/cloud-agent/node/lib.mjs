@@ -281,6 +281,8 @@ export const recordOf = m => ({
   ...(cleanAttachments(m.attachments).length ? { attachments: cleanAttachments(m.attachments) } : {}),
 })
 
+export const roomSender = m => (typeof m.from_display_label === 'string' && m.from_display_label.trim() ? m.from_display_label : m.from_name ?? null)
+
 const RELAY_HOST = 'relay.myasn.app'
 export const officialHosts = baseHost => (baseHost === RELAY_HOST ? [RELAY_HOST] : baseHost === LEGACY_RELAY_HOST ? [RELAY_HOST, LEGACY_RELAY_HOST] : [baseHost])
 export function onRelayHost(url, baseUrl = cfg.baseUrl) {

@@ -16,6 +16,8 @@ where
             continue;
         }
         on_ok().await;
+        #[cfg(desktop)]
+        r.report_unsure_update().await;
         if r.presence_slowed() {
             tokio::time::sleep(every * PRESENCE_SLOW_FACTOR).await;
             continue;
@@ -29,12 +31,14 @@ where
 
 pub const HEADLESS_NO_SETUP: &str = "這台是無視窗版，暫時不能從遠端安裝，請在這台用 asn-bridge login 登入";
 pub const LOGIN_WINDOW_MODE: &str = "login_window";
-pub const LOGIN_WINDOW_UNAVAILABLE: &str = "那台電腦開不了登入視窗，請到那台電腦登入";
+pub fn login_window_unavailable() -> String {
+    crate::i18n::text("zh-Hant", "accounts.login_window_bad", &[])
+}
 
 pub async fn refuse_remote_requests(r: &Relay) {
     if let Some(ask) = r.take_setup_request() {
-        let why = if ask.mode == LOGIN_WINDOW_MODE { LOGIN_WINDOW_UNAVAILABLE } else { HEADLESS_NO_SETUP };
-        r.report_setup_result(false, why, None).await;
+        let why = if ask.mode == LOGIN_WINDOW_MODE { login_window_unavailable() } else { HEADLESS_NO_SETUP.to_string() };
+        r.report_setup_result(false, &why, None).await;
     }
 }
 
@@ -195,7 +199,7 @@ mod tests {
         refuse_remote_requests(&r).await;
         let s = seen.lock().unwrap();
         assert_eq!(s.len(), 1);
-        assert!(s[0].contains(r#""ok":false"#) && s[0].contains(LOGIN_WINDOW_UNAVAILABLE), "{}", s[0]);
+        assert!(s[0].contains(r#""ok":false"#) && s[0].contains(&login_window_unavailable()), "{}", s[0]);
         assert!(!s[0].contains(HEADLESS_NO_SETUP));
     }
 }

@@ -6,6 +6,7 @@ import path from 'node:path'
 import { spawn } from 'node:child_process'
 import { pathToFileURL } from 'node:url'
 import { cleanEnv, doc, install, pollSource, runNode, runPython, sleep, tmp } from './_helpers.mjs'
+import { fakeRelay as relay } from './_limit-world.mjs'
 
 const NODE = 'cloudx', WAS = '小雲', NOW = '小雨'
 let d
@@ -19,22 +20,6 @@ const renamed = (names, former = {}) => fs.writeFileSync(file('renamed.json'), J
 const envOf = extra => cleanEnv({ ASN_CLOUD_HOME: d, ASN_CLOUD_NAMES: WAS, ASN_CLOUD_ENGINE: 'claude', ASN_RELAY_ID: NODE, ASN_RELAY_KEY: 'key-cloud', ASN_RELAY_ANON_KEY: 'fake-anon', ASN_RECV_POLL_MS: '200', PYTHONIOENCODING: 'utf-8', ...extra })
 const script = (code, env = envOf()) => runNode(['--input-type=module', '-e', `const lib = await import(${JSON.stringify(pathToFileURL(file('lib.mjs')).href)}), data = await import(${JSON.stringify(pathToFileURL(file('report-data.mjs')).href)}), doing = await import(${JSON.stringify(pathToFileURL(file('doing.mjs')).href)}), ops = await import(${JSON.stringify(pathToFileURL(file('ops.mjs')).href)});\n${code}`], env)
 
-async function relay(answers = {}) {
-  const calls = []
-  const server = http.createServer((req, res) => {
-    let raw = ''
-    req.on('data', x => (raw += x)); req.on('end', () => {
-      const url = new URL(req.url, 'http://x'), action = url.searchParams.get('action') ?? url.pathname.split('/').pop()
-      const call = { action, body: raw ? JSON.parse(raw) : null, query: Object.fromEntries(url.searchParams) }
-      calls.push(call)
-      const [status, body] = answers[action]?.(call, calls) ?? [200, action === 'inbox' ? { messages: [] } : {}]
-      res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body))
-    })
-  })
-  await new Promise(r => server.listen(0, '127.0.0.1', r))
-  const of = action => calls.filter(c => c.action === action)
-  return { url: `http://127.0.0.1:${server.address().port}`, of, close: () => { server.closeAllConnections(); server.close() } }
-}
 async function receiving(env, work, preload = '') {
   if (preload) fs.writeFileSync(file('preload.mjs'), preload)
   const c = spawn(process.execPath, [...(preload ? ['--import', pathToFileURL(file('preload.mjs')).href] : []), file('recv.mjs')], { env: envOf(env), stdio: 'ignore', windowsHide: true })

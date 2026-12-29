@@ -1,5 +1,5 @@
-import { makeDeepseekApi } from '../core/tauri.mjs'
 import { sinceMs } from '../core/paced-query.mjs'
+import { makeDeepseekApi } from '../core/tauri.mjs'
 import { t } from '../i18n/t.mjs'
 
 export const REREAD_MS = 10 * 60 * 1000
@@ -34,7 +34,7 @@ export function normalizeDeepseek(v) {
 
 export const amountsText = balance => balance.amounts.map(a => `${a.left} ${a.currency}`).join(' · ')
 
-export const needsRead = (st, now = Date.now()) => st.supported && st.hasKey && !st.busy && !(st.balance && sinceMs(st.balance.readAt, now) < REREAD_MS)
+export const balanceStale = (st, now = Date.now()) => st.supported && st.hasKey && !st.busy && !(st.balance && sinceMs(st.balance.readAt, now) < REREAD_MS)
 
 export function createDeepseekBalance({ invoke, reactive = x => x, log = (...a) => console.info(...a) }) {
   const api = makeDeepseekApi(invoke)

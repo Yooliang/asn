@@ -325,3 +325,17 @@ async fn _1917_新對話等太久沒開起來_換回原本那一段_遲到的那
     let s = r.w.st.lock().unwrap();
     assert!(s.driver.is_none() && s.handover.is_none() && !s.held);
 }
+
+#[tokio::test]
+async fn _7962_程式還在開的時候按停下_馬上停_不等它開好() {
+    let mut r = rig();
+    r.w.enqueue(Job { id: "m1".into(), text: "做事".into(), sender_node: String::new(), sender_agent: String::new(), no_reply: false, room: false });
+    wait_until("驅動開始啟動", || r.started.load(Ordering::SeqCst)).await;
+    let w = r.w.clone();
+    let got = tokio::task::spawn_blocking(move || w.halt_turn()).await.unwrap();
+    assert_eq!(got, Ok(true));
+    let told = std::iter::from_fn(|| r.rx.try_recv().ok()).any(|e| matches!(e, EngineEvent::Fail(id, why) if id == "m1" && why.contains("中途被停止")));
+    assert!(told, "寄件人要知道沒有做完");
+    r.gate.notify_one();
+    wait_until("那支開好了", || !r.w.st.lock().unwrap().starting).await;
+}

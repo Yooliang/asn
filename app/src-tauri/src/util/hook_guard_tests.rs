@@ -28,6 +28,8 @@ const HOOKS: &[(&str, &str, Hook, &str)] = &[
     ("src/settings/mod.rs", "PEEK_LOGS", Hook::Record, "在 peek_log 通過節流判斷之後才加一，節流不看它（#2435）"),
     ("src/settings/mod.rs", "PEEK_CLOCK_SKEW", Hook::Inject, "只取代 peek_now() 的「現在」，60 秒節流判斷照正式版（#2435）"),
     ("src/device/secret_file.rs", "HOLD_HOOK", Hook::Record, "只在 drop_stale_plain 放進記憶體之後、放鎖之前呼叫測試掛的檢查，讓測試在這個時間點看記憶體、叫另一條執行緒來搶鎖；沒有回傳值，正式版的條件與順序都不讀它（#2611）"),
+    ("src/mailroom/link_run.rs", "mid_turn", Hook::Record, "struct 欄位：只在改完前景狀態之後、放鎖之前呼叫測試掛的檢查，讓測試把寫的一方停在這個時間點、叫另一條執行緒來讀；沒有回傳值，正式版的條件與順序都不讀它（#8775）"),
+    ("src/mailroom/link_run.rs", "mid_read", Hook::Record, "struct 欄位：只在 Front 標掉已看過的通知之後、讀前景狀態之前呼叫測試掛的檢查，讓測試在這個時間點切前景；沒有回傳值，正式版的條件與順序都不讀它（#8775）"),
     ("src/vendors/claude/claude_accounts/store.rs", "TEST_HOME", Hook::Inject, "只取代 claude_home() 的家目錄（只換目前執行緒）；之後讀哪些資料夾、擋不擋照正式版（#3061）"),
     ("src/launch/codex_open.rs", "TEST_ENV", Hook::Inject, "只取代 open_env() 拿到的環境（只換目前執行緒），讓測試把 Codex 的設定目錄指到暫存資料夾；開不開、帶什麼參數照正式版（#3128 跟進）"),
     ("src/launch/codex_open/desk.rs", "TEST_MANAGE", Hook::Inject, "只取代 manage_on() 讀到的開關值（只換目前執行緒，不改程序環境）；開了之後能做什麼照正式版（#1917）"),
