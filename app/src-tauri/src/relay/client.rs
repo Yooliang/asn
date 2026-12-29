@@ -246,6 +246,10 @@ impl Relay {
         if let Some(names) = self.roster_names() {
             b["roster_names"] = json!(names);
         }
+        let mine: Vec<String> = self.active_names().into_iter().filter(|n| !n.is_empty() && !n.contains(',')).collect();
+        if !mine.is_empty() {
+            b["exclude"] = json!(mine.join(","));
+        }
         let ask = self.presence_live_wait().and_then(|_| self.presence_ask(env!("CARGO_PKG_VERSION")));
         if let Some(ask) = &ask {
             b["presence"] = ask.body.clone();
