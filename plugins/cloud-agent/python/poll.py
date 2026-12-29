@@ -99,6 +99,13 @@ def api(action, method="GET", body=None, query=""):
         return 0, {"error": type(e).__name__}
 
 
+PAUSED_TEXT = "這個帳號目前停用中，恢復後會自己接上，不用重新申請"
+
+
+def account_paused(status, out):
+    return status == 401 and out.get("error") == "unauthorized" and out.get("code") == "tenant_inactive"
+
+
 def read_json(path, fallback):
     try:
         with open(path, encoding="utf-8") as f:
@@ -559,6 +566,9 @@ def poll():
         return 0
     try:
         status, who = api("whoami")
+        if account_paused(status, who):
+            print(json.dumps({"status": 401, "error": "tenant_inactive", "note": PAUSED_TEXT}, ensure_ascii=False))
+            return 4
         if status == 401:
             write_json(HALT, {"at": datetime.now(timezone.utc).isoformat()})
             print(json.dumps({"status": 401, "error": "unauthorized; halted, notify the owner"}))

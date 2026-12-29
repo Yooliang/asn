@@ -183,7 +183,8 @@ async function pull(why, scope = 'full') {
   }
   catch (e) {
     failed = true; log(`pull failed (${why}): ${e.message}`)
-    if (e.status === 401 && ++auth401 >= 3) halt('連續 401')
+    if (e.paused) auth401 = 0
+    else if (e.status === 401 && ++auth401 >= 3) halt('連續 401')
   }
   finally { pulling = false; if (pulledFull) armPoll() }
   if (failed) { const retryScope = cur === 'full' || again === 'full' ? 'full' : effectiveScope; pendingRetryScope = retryScope; retryTimer = setTimeout(() => void pull('retry', retryScope), STEPS[Math.min(failStep, STEPS.length - 1)]); failStep++ }
@@ -358,7 +359,7 @@ async function main() {
       log(`whoami node=${w.node}`); void connectBell(w.bell_topic); if (cfg.link) void openLink(); break
     } catch (e) {
       log(`whoami failed: ${e.message}`)
-      if (e.status === 401) { halt('whoami 401'); return await new Promise(() => {}) }
+      if (e.status === 401 && !e.paused) { halt('whoami 401'); return await new Promise(() => {}) }
       await sleep(wait)
     }
   }
