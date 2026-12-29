@@ -18,6 +18,7 @@ const ALLOW = {
   '20261208170000_reserved_name_fn.sql': '剛改好名的視窗，沿用上一版的 3 分鐘',
   '20261208190000_node_online_rule.sql': '剛改好名的視窗，沿用上一版的 3 分鐘',
   '20261227560000_launch_and_op_again.sql': '剛開好、剛改好名的視窗，沿用上一版的 3 分鐘',
+  '20261229832000_presence_live.sql': '剛開好、剛改好名的視窗，沿用上一版的 3 分鐘；這支只換在線判斷',
 }
 
 export function stripSqlComments(sql) {
