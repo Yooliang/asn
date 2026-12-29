@@ -90,11 +90,15 @@ impl Relay {
     }
 
     pub(crate) fn set_foreground_at(&self, fg: bool, now_ms: u64) {
-        let was = self.foreground_at(now_ms);
-        self.foreground_ms.store(if fg { now_ms.max(1) } else { 0 }, Ordering::SeqCst);
-        if was != fg {
+        let turned = self.link.turn_foreground(|| {
+            let was = self.foreground_at(now_ms);
+            self.foreground_ms.store(if fg { now_ms.max(1) } else { 0 }, Ordering::SeqCst);
+            #[cfg(test)]
+            crate::link_run::Rings::hold(&self.link.mid_turn);
+            was != fg
+        });
+        if turned {
             self.presence_wake.notify_one();
-            self.link.foreground_turned();
         }
     }
 

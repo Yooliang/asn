@@ -104,8 +104,8 @@
           ]
         },
         "interrupt": {
-          "status": "todo",
-          "why": "還沒寫",
+          "status": "done",
+          "why": "沒有在真機試過",
           "issues": [
             7962
           ]
