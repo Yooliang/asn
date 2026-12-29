@@ -38,10 +38,13 @@ where
             }
             continue;
         };
-        let due = tokio::time::Instant::now() + live;
+        let mut due = tokio::time::Instant::now() + live;
         loop {
             tokio::select! {
-                _ = tokio::time::sleep_until(due) => break,
+                _ = tokio::time::sleep_until(due) => match (r.presence_covered_after(due - live), r.presence_live_wait()) {
+                    (Some(covered), Some(live)) => due = covered + live,
+                    _ => break,
+                },
                 _ = r.presence_wake.notified() => break,
                 _ = pace.turned() => if !pace.is_slow() {
                     break;

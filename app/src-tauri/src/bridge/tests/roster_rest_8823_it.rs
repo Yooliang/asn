@@ -82,9 +82,9 @@ async fn _8823_名單一樣也最多一小時整份報一次() {
 async fn _8823_補漏帶上報過的名單名字_後台回的名單沒變記下來_只有補漏那支會帶() {
     let h = desk(true).await;
     let r = &h.core.relay;
-    assert_eq!(r.resume_asking("resume", Some(json!({"cursor": {}}))), Some(json!({"cursor": {}})), "還沒報過名單就不帶");
+    assert!(r.resume_asking("resume", Some(json!({"cursor": {}}))).unwrap().get("roster_names").is_none(), "還沒報過名單就不帶");
     r.note_roster_names(vec!["小幫手".into(), "T-ASN".into()]);
-    assert_eq!(r.resume_asking("resume", Some(json!({"cursor": {}}))), Some(json!({"cursor": {}, "roster_names": ["小幫手", "T-ASN"]})));
+    assert_eq!(r.resume_asking("resume", Some(json!({"cursor": {}}))).unwrap()["roster_names"], json!(["小幫手", "T-ASN"]));
     assert_eq!(r.resume_asking("room_list", None), None);
     r.resume_heard("room_list", &Ok(json!({"roster_kept": true})));
     assert!(!r.roster_may_rest(), "別支的回覆不算");

@@ -1,0 +1,97 @@
+use super::*;
+use std::sync::Arc;
+use std::time::Duration;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+async fn backend(calls: Arc<Mutex<Vec<String>>>) -> String {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move {
+        while let Ok((mut sock, _)) = listener.accept().await {
+            let calls = calls.clone();
+            tokio::spawn(async move {
+                let mut buf = vec![];
+                let mut tmp = [0u8; 8192];
+                loop {
+                    let Some(end) = buf.windows(4).position(|w| w == b"\r\n\r\n") else {
+                        match sock.read(&mut tmp).await {
+                            Ok(0) | Err(_) => return,
+                            Ok(n) => buf.extend_from_slice(&tmp[..n]),
+                        }
+                        continue;
+                    };
+                    let head = String::from_utf8_lossy(&buf[..end]).to_lowercase();
+                    let len = head.lines().find_map(|l| l.strip_prefix("content-length:").and_then(|v| v.trim().parse::<usize>().ok())).unwrap_or(0);
+                    while buf.len() < end + 4 + len {
+                        match sock.read(&mut tmp).await {
+                            Ok(0) | Err(_) => return,
+                            Ok(n) => buf.extend_from_slice(&tmp[..n]),
+                        }
+                    }
+                    let path = head.split(' ').nth(1).unwrap_or("").to_string();
+                    buf.drain(..end + 4 + len);
+                    calls.lock().unwrap().push(path);
+                    let text = r#"{"ok":true,"live_seconds":600}"#;
+                    let out = format!("HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\n\r\n{text}", text.len());
+                    if sock.write_all(out.as_bytes()).await.is_err() {
+                        return;
+                    }
+                }
+            });
+        }
+    });
+    url
+}
+
+async fn riding() -> (Arc<Relay>, Arc<Mutex<Vec<String>>>, tokio::task::JoinHandle<()>) {
+    let calls = Arc::new(Mutex::new(vec![]));
+    let url = backend(calls.clone()).await;
+    let r = Arc::new(Relay::new(url, "k".into(), "H".into(), "H-ASN".into()).with_presence_live());
+    r.link.polls.set(crate::poll_pace::Health::Well, || true);
+    let r2 = r.clone();
+    let h = tokio::spawn(async move { presence_loop(&r2, "0.4.26", Duration::from_secs(1), Duration::from_secs(60), || async {}).await });
+    tokio::time::sleep(Duration::from_secs(2)).await;
+    (r, calls, h)
+}
+
+fn reports(calls: &Arc<Mutex<Vec<String>>>) -> usize {
+    calls.lock().unwrap().iter().filter(|p| p.contains("asn_presence")).count()
+}
+
+#[tokio::test(start_paused = true)]
+async fn _8823_補漏那次帶了在線回報_後台收了_自己那次就照補漏的時間往後延() {
+    let (r, calls, h) = riding().await;
+    assert_eq!(reports(&calls), 1, "開頭先自己報一次，拿到十分鐘");
+    tokio::time::sleep(Duration::from_secs(300)).await;
+    let body = r.resume_asking("resume", Some(json!({"cursor": {}}))).unwrap();
+    assert_eq!(body["presence"]["next_within"], json!(600), "補漏帶上一樣的在線回報");
+    assert_eq!(body["presence"]["status"], json!("online"));
+    r.resume_heard("resume", &Ok(json!({"v": 1, "presence": {"ok": true, "live_seconds": 600}})));
+    tokio::time::sleep(Duration::from_secs(400)).await;
+    assert_eq!(reports(&calls), 1, "原本第十分鐘那次不用自己報");
+    tokio::time::sleep(Duration::from_secs(201)).await;
+    assert_eq!(reports(&calls), 2, "沒有再搭補漏，照補漏那次往後十分鐘自己報");
+    h.abort();
+}
+
+#[tokio::test(start_paused = true)]
+async fn _8823_補漏失敗或後台沒收在線那段_自己照原本的十分鐘報() {
+    for answer in [Err("resume HTTP 500".to_string()), Ok(json!({"v": 1})), Ok(json!({"v": 1, "presence": {"error": "internal", "status": 500}}))] {
+        let (r, calls, h) = riding().await;
+        tokio::time::sleep(Duration::from_secs(300)).await;
+        assert!(r.resume_asking("resume", Some(json!({}))).unwrap().get("presence").is_some());
+        r.resume_heard("resume", &answer);
+        tokio::time::sleep(Duration::from_secs(301)).await;
+        assert_eq!(reports(&calls), 2, "{answer:?}");
+        h.abort();
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn _8823_沒放慢或後台沒給有效期_補漏不帶在線回報() {
+    let calls = Arc::new(Mutex::new(vec![]));
+    let url = backend(calls).await;
+    let r = Relay::new(url, "k".into(), "H".into(), "H-ASN".into()).with_presence_live();
+    assert!(r.resume_asking("resume", Some(json!({}))).unwrap().get("presence").is_none(), "還沒拿到有效期");
+    assert!(r.resume_asking("room_list", None).is_none());
+}

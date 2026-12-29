@@ -21,7 +21,7 @@ impl Relay {
             client: reqwest::Client::new(), room_client: Default::default(), room_limits: if cfg!(test) { TEST_ROOM_LIMITS } else { ROOM_LIMITS }, base, entry: entry::global(), key: std::sync::RwLock::new(key), node, window: Mutex::new(window), old: Mutex::new(vec![]), ack_agent: Mutex::new(HashMap::new()), unaddressed: Mutex::new(vec![]), unaddressed_acked: Mutex::new(vec![]), bridge_on: AtomicBool::new(false), connect_retry_ms: if cfg!(test) { &[][..] } else { &CONNECT_RETRY_MS[..] }, gateway_retry_ms: if cfg!(test) { &[][..] } else { &GATEWAY_RETRY_MS[..] }, log_sink: Mutex::new(None), owner_dir: Mutex::new(None),
             presence: Mutex::new(("online".into(), String::new())), presence_slow: AtomicBool::new(false), presence_ok: AtomicBool::new(false), presence_closed: AtomicBool::new(false), update_requested: AtomicBool::new(false), setup_requested: Mutex::new(None), caps_sources: Mutex::new(Vec::new()),
             presence_wake: tokio::sync::Notify::new(), link: Default::default(), foreground_ms: AtomicU64::new(0), reports_foreground: cfg!(target_os = "android"), now_playing: Default::default(),
-            ui_inbox_ms: AtomicU64::new(0), started_ms: crate::heartbeat::now_ms(), spool: Mutex::new(vec![]), presence_kind: std::sync::OnceLock::new(), trouble: Mutex::new(None), presence_live_ms: AtomicU64::new(0), presence_live_on: super::presence_loop::SETUP_UPDATE_BY_LINK, roster_names: Mutex::new(None), roster_kept_at: Mutex::new(None),
+            ui_inbox_ms: AtomicU64::new(0), started_ms: crate::heartbeat::now_ms(), spool: Mutex::new(vec![]), presence_kind: std::sync::OnceLock::new(), trouble: Mutex::new(None), presence_live_ms: AtomicU64::new(0), presence_live_on: super::presence_loop::SETUP_UPDATE_BY_LINK, roster_names: Mutex::new(None), roster_kept_at: Mutex::new(None), presence_riding: Mutex::new(None), presence_covered_at: Mutex::new(None),
             #[cfg(desktop)]
             presence_link: Default::default(),
             #[cfg(desktop)]
@@ -133,11 +133,18 @@ impl Relay {
         self
     }
 
-    /// 回報一次在線狀態；回傳 false＝不用再回報了（已送過離線）。失敗只記 log，下一輪再試；
-    /// 404／400 另外記成「放慢」（只在進入與恢復時各寫一行），不停掉：這條回報還帶著遠端更新與安裝請求的取件（#3025）。
     pub async fn report_presence(&self, version: &str, timeout: Duration) -> bool {
-        if self.presence_closed.load(Ordering::Relaxed) {
+        let Some(ask) = self.presence_ask(version) else {
             return false;
+        };
+        let got = self.api_with("asn_presence", Some(ask.body.clone()), timeout).await;
+        self.presence_answered(&ask, got);
+        true
+    }
+
+    fn presence_ask(&self, version: &str) -> Option<PresenceAsk> {
+        if self.presence_closed.load(Ordering::Relaxed) {
+            return None;
         }
         let (status, psm) = self.presence.lock().unwrap().clone();
         let psm = crate::nowplaying::compose_psm(&psm, &self.now_playing.current());
@@ -153,10 +160,10 @@ impl Relay {
             body["kind"] = json!(kind);
         }
         #[cfg(desktop)]
-        let ready_field = self.presence_ready_field();
+        let ready = self.presence_ready_field();
         #[cfg(desktop)]
-        if let Some(ready) = ready_field {
-            body["presence_ready"] = json!(ready);
+        if let Some(r) = ready {
+            body["presence_ready"] = json!(r);
         }
         #[cfg(desktop)]
         let asked = crate::handed::asking();
@@ -164,38 +171,46 @@ impl Relay {
         {
             body["again"] = json!(true);
         }
-        match self.api_with("asn_presence", Some(body), timeout).await {
+        Some(PresenceAsk {
+            body,
+            live_wanted,
+            #[cfg(desktop)]
+            ready,
+            #[cfg(desktop)]
+            asked,
+        })
+    }
+
+    fn presence_answered(&self, ask: &PresenceAsk, got: Result<Value, String>) {
+        match got {
             Ok(v) => {
-                self.presence_live_ms.store(if live_wanted { super::presence_loop::live_ms_of(&v) } else { 0 }, Ordering::Relaxed);
+                self.presence_live_ms.store(if ask.live_wanted { super::presence_loop::live_ms_of(&v) } else { 0 }, Ordering::Relaxed);
                 self.presence_ok.store(true, Ordering::Relaxed);
                 self.note_trouble(None);
                 #[cfg(desktop)]
-                self.presence_ready_sent(ready_field);
+                self.presence_ready_sent(ask.ready);
                 if self.presence_slow.swap(false, Ordering::Relaxed) {
                     self.log_line("asn_presence recovered: back to normal interval");
                 }
                 if v.get("update_requested").and_then(Value::as_bool) == Some(true) {
                     #[cfg(desktop)]
-                    self.note_update(v.get("update_request"), asked);
+                    self.note_update(v.get("update_request"), ask.asked);
                     #[cfg(not(desktop))]
                     self.update_requested.store(true, Ordering::SeqCst);
                 }
-                if let Some(ask) = setup_ask_of(&v) {
-                    *self.setup_requested.lock().unwrap() = Some(ask);
+                if let Some(setup) = setup_ask_of(&v) {
+                    *self.setup_requested.lock().unwrap() = Some(setup);
                 }
-                true
             }
             Err(e) if set_name_unsupported(&e) => {
                 self.presence_live_ms.store(0, Ordering::Relaxed);
                 if !self.presence_slow.swap(true, Ordering::Relaxed) {
                     self.log_line(&format!("asn_presence rejected, retrying slowly: {e}"));
                 }
-                true
             }
             Err(e) => {
                 self.presence_live_ms.store(0, Ordering::Relaxed);
                 self.note_trouble(Some(&e));
-                true
             }
         }
     }
@@ -227,19 +242,31 @@ impl Relay {
     }
 
     pub(crate) fn resume_asking(&self, action: &str, body: Option<Value>) -> Option<Value> {
-        match (action, body, self.roster_names()) {
-            ("resume", Some(mut b), Some(names)) => {
-                b["roster_names"] = json!(names);
-                Some(b)
-            }
-            (_, b, _) => b,
+        let (Some(mut b), "resume") = (body.clone(), action) else { return body };
+        if let Some(names) = self.roster_names() {
+            b["roster_names"] = json!(names);
         }
+        let ask = self.presence_live_wait().and_then(|_| self.presence_ask(env!("CARGO_PKG_VERSION")));
+        if let Some(ask) = &ask {
+            b["presence"] = ask.body.clone();
+        }
+        *self.presence_riding.lock().unwrap() = ask;
+        Some(b)
     }
 
     pub(crate) fn resume_heard(&self, action: &str, got: &Result<Value, String>) {
-        if action == "resume" {
-            self.note_roster_kept(got.as_ref().ok().and_then(|v| v.get("roster_kept")).and_then(Value::as_bool));
+        if action != "resume" {
+            return;
         }
+        self.note_roster_kept(got.as_ref().ok().and_then(|v| v.get("roster_kept")).and_then(Value::as_bool));
+        let Some(ask) = self.presence_riding.lock().unwrap().take() else { return };
+        let Some(answer) = got.as_ref().ok().and_then(|v| v.get("presence")).filter(|p| p.is_object() && p.get("error").is_none()) else { return };
+        self.presence_answered(&ask, Ok(answer.clone()));
+        *self.presence_covered_at.lock().unwrap() = Some(tokio::time::Instant::now());
+    }
+
+    pub(super) fn presence_covered_after(&self, at: tokio::time::Instant) -> Option<tokio::time::Instant> {
+        self.presence_covered_at.lock().unwrap().filter(|c| *c > at)
     }
 
     fn remote_asked(&self) -> bool {
@@ -742,4 +769,13 @@ fn api_result(action: &str, status: u16, data: Value) -> Result<Value, String> {
         None => err.to_string(),
     };
     Err(format!("{action} HTTP {status} {err}{}", revoked_note(status, &data)).trim().to_string())
+}
+
+pub(super) struct PresenceAsk {
+    body: Value,
+    live_wanted: bool,
+    #[cfg(desktop)]
+    ready: Option<bool>,
+    #[cfg(desktop)]
+    asked: Duration,
 }
