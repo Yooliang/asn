@@ -95,6 +95,7 @@ fn completed(t: &mut Talk, task: &str, will_wake: bool) {
 #[test]
 fn _7988_程式停掉時_還在跑的與結果還沒說的算沒做完() {
     let mut t = Talk::default();
+    t.begin();
     running(&mut t, "own", "問");
     for task in ["在跑", "等到了", "做完等著說"] {
         backgrounded(&mut t, task);
@@ -127,6 +128,24 @@ fn _7988_結果說到一半停掉也算沒做完_說完就不算_盯著的說了
     running(&mut t, "notifications-x", "<monitor-event task_id=\"T1\">");
     done(&mut t, "notifications-x");
     assert_eq!(t.lost(), ["T1"]);
+}
+
+#[test]
+fn _7988_分身的結果當輪就讀過_排好的那一輪被丟掉_閒下來就不算沒做完() {
+    let read_in_turn = || {
+        let mut t = Talk::default();
+        t.begin();
+        running(&mut t, "own", "問");
+        event(&mut t, json!({ "sessionUpdate": "subagent_spawned", "subagent_id": "S1", "parent_prompt_id": "own" }));
+        event(&mut t, json!({ "sessionUpdate": "subagent_finished", "subagent_id": "S1", "status": "completed", "will_wake": true }));
+        t.over();
+        t
+    };
+    assert!(read_in_turn().lost().is_empty(), "閒著時重開");
+    let mut t = read_in_turn();
+    t.begin();
+    backgrounded(&mut t, "T1");
+    assert_eq!(t.lost(), ["T1"], "處理下一封時當掉");
 }
 
 #[test]

@@ -205,7 +205,11 @@ impl AcpClient {
     pub async fn prompt(&self, sid: &str, text: &str, timeout_ms: u64) -> Result<(String, Option<String>), RpcError> {
         self.chunks.lock().unwrap().entry(sid.to_string()).or_default().begin();
         *self.main.lock().unwrap() = sid.to_string();
-        let r = self.rpc.request("session/prompt", json!({ "sessionId": sid, "prompt": [{ "type": "text", "text": text }] }), timeout_ms).await?;
+        let r = self.rpc.request("session/prompt", json!({ "sessionId": sid, "prompt": [{ "type": "text", "text": text }] }), timeout_ms).await;
+        if self.alive() {
+            self.chunks.lock().unwrap().entry(sid.to_string()).or_default().over();
+        }
+        let r = r?;
         let out = self.chunks.lock().unwrap().entry(sid.to_string()).or_default().take_own(r.pointer("/_meta/promptId").and_then(Value::as_str));
         Ok((out, r.get("stopReason").and_then(Value::as_str).map(String::from)))
     }

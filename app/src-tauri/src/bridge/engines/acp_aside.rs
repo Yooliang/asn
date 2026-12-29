@@ -12,13 +12,19 @@ pub enum Aside {
 const KEEP: usize = 50;
 const LIVE_MAX: usize = 200;
 
+struct Live {
+    task: String,
+    telling: bool,
+}
+
 #[derive(Default)]
 pub struct Talk {
     said: Vec<(String, String)>,
     turns: Vec<(String, String)>,
     now: String,
     scheduling: bool,
-    live: Vec<String>,
+    live: Vec<Live>,
+    asking: bool,
 }
 
 fn str_at<'a>(v: &'a Value, p: &str) -> &'a str {
@@ -37,9 +43,15 @@ fn task_of(prompt: &str, text: &str) -> Option<String> {
 
 impl Talk {
     pub fn begin(&mut self) {
+        self.live = self.unfinished();
+        self.asking = true;
         let turns = &self.turns;
         self.said.retain(|(p, _)| turns.iter().any(|(t, _)| t == p));
         self.scheduling = false;
+    }
+
+    pub fn over(&mut self) {
+        self.asking = false;
     }
 
     pub fn heard(&mut self, params: &Value) {
@@ -67,21 +79,34 @@ impl Talk {
     }
 
     fn alive(&mut self, task: &str) {
-        if task.is_empty() || self.live.iter().any(|t| t == task) {
+        if task.is_empty() || self.live.iter().any(|l| l.task == task) {
             return;
         }
         if self.live.len() >= LIVE_MAX {
             self.live.remove(0);
         }
-        self.live.push(task.into());
+        self.live.push(Live { task: task.into(), telling: false });
     }
 
     fn gone(&mut self, task: &str) {
-        self.live.retain(|t| t != task);
+        self.live.retain(|l| l.task != task);
+    }
+
+    fn ended(&mut self, task: &str, will_wake: bool) {
+        if will_wake {
+            self.live.iter_mut().filter(|l| l.task == task).for_each(|l| l.telling = true);
+        } else {
+            self.gone(task);
+        }
+    }
+
+    fn unfinished(&mut self) -> Vec<Live> {
+        let idle = !self.asking && self.turn_task(&self.now).is_none();
+        std::mem::take(&mut self.live).into_iter().filter(|l| !(idle && l.telling)).collect()
     }
 
     pub fn lost(&mut self) -> Vec<String> {
-        std::mem::take(&mut self.live)
+        self.unfinished().into_iter().map(|l| l.task).collect()
     }
 
     pub fn note(&mut self, method: &str, params: &Value) -> Vec<Aside> {
@@ -113,13 +138,12 @@ impl Talk {
                 self.alive(task);
                 started(task, self.turn_task(&self.now))
             }
-            (_, "task_completed" | "subagent_finished") if will_wake(params) => vec![],
             (_, "task_completed") => {
-                self.gone(str_at(params, "/update/task_snapshot/task_id"));
+                self.ended(str_at(params, "/update/task_snapshot/task_id"), will_wake(params));
                 vec![]
             }
             (_, "subagent_finished") => {
-                self.gone(str_at(params, "/update/subagent_id"));
+                self.ended(str_at(params, "/update/subagent_id"), will_wake(params));
                 vec![]
             }
             (_, "scheduled_task_fired") => started(str_at(params, "/update/subagent_id"), Some(str_at(params, "/update/task_id").into())),
