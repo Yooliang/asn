@@ -109,7 +109,6 @@ pub struct Relay {
     ui_inbox_ms: AtomicU64,
     started_ms: u64,
     spool: Mutex<Vec<Value>>,
-    pub(crate) acct_sent: Mutex<Option<crate::acct_remote::SentReport>>,
     presence_kind: std::sync::OnceLock<&'static str>,
     trouble: Mutex<Option<String>>,
     #[cfg(desktop)]
@@ -118,6 +117,8 @@ pub struct Relay {
     update_handed: crate::handed::Handed,
     #[cfg(desktop)]
     update_unsure: AtomicBool,
+    #[cfg(desktop)]
+    pub(crate) acct_sent: Mutex<Option<crate::acct_remote::SentReport>>,
 }
 
 pub const UI_STALE_MS: u64 = 300_000;
