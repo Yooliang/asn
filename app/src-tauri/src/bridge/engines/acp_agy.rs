@@ -12,21 +12,11 @@ use std::sync::{Arc, Mutex};
 use tokio::sync::oneshot;
 
 use crate::heartbeat::now_ms;
+use crate::vendor_adapter::{ChannelStart, VendorAdapter};
+use crate::vendor_agy::Agy;
 
-/// cfg.args 放最前面（可放額外旗標；測試時放假 agy 的腳本路徑），後面才是這個驅動需要的旗標
 pub fn agy_args(cfg: &WorkerCfg, session_id: &str, full_access: bool) -> Vec<String> {
-    let mut a = cfg.args.clone();
-    a.extend(["--input-format", "stream-json", "--output-format", "stream-json"].map(String::from));
-    if !cfg.model.is_empty() {
-        a.extend(["--model".to_string(), cfg.model.clone()]);
-    }
-    if !session_id.is_empty() {
-        a.extend(["--conversation".to_string(), session_id.to_string()]);
-    }
-    if full_access {
-        a.push("--dangerously-skip-permissions".into());
-    }
-    a
+    Agy.channel_args(&ChannelStart { before: &cfg.args, model: &cfg.model, session_id, full_access })
 }
 
 struct Cur {

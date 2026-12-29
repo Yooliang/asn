@@ -282,7 +282,10 @@ export function speakerLabels(messages, members) {
   for (const m of Array.isArray(messages) ? messages : []) if (m?.from_kind !== 'system' && m?.relation !== 'system') add(m?.from, baseLabel(m))
   return out
 }
-// 大頭貼種子：自己名下的 AI（節點~視窗）換成個人名單的 id 寫法（節點/視窗），兩邊同一位夥伴同一張圖；真人與別人的 AI 用原本的對外代號
+export function memberNames(members) {
+  const labels = speakerLabels([], members)
+  return Object.fromEntries((Array.isArray(members) ? members : []).filter(m => labels.has(m?.key)).map(m => [m.key, shownLabel(m.display_label, labels.get(m.key))]))
+}
 export function speakerAvatarSeed(from) {
   if (typeof from !== 'string' || !from) return ''
   if (from.startsWith('~') || from.startsWith('x:')) return from
