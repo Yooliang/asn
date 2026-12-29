@@ -101,7 +101,15 @@ impl PartnerOps {
         });
     }
 
-    /// 這一筆做完了（回報送沒送到都算：重啟後不能拿「沒做成」去蓋掉已經做完的事）
+    pub(super) fn left_behind(&self, id: &str) -> bool {
+        let mut found = false;
+        self.with_record(|all| {
+            found = all.iter().any(|x| x.id == id);
+            false
+        });
+        found
+    }
+
     pub(super) fn handover_done(&self, id: &str) {
         self.with_record(|all| {
             let before = all.len();
