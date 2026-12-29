@@ -89,7 +89,7 @@ import { CLOUD_CHANNEL_ACCOUNT_ACTIONS, handleCloudChannelAccountAction, handleC
 import { handleTts, TtsLimiter, ttsVoicesResponse } from "../_shared/tts.ts";
 import { type LinkInternalDeps, linkInternalEnabled, revokeLink, revokeLinks } from "../_shared/link_internal.ts";
 import { type LinkCaller, linkCallerRejected, serveRelay } from "../_shared/link_uplink.ts";
-import { askNode, linkBellOnly, linkCommandOf, linkPushWanted, type LinkNews, type LinkRef, type NewsTo, pushCommand, pushDownlink, pushMailBell, pushNews, pushPrefsAgain } from "../_shared/link_push.ts";
+import { askNode, linkBellOnly, linkCommandOf, linkPushWanted, type LinkNews, type LinkRef, type NewsTo, pushCommand, pushDownlink, pushMailBell, pushNews, pushPrefsAgain, ROSTER_NEWS } from "../_shared/link_push.ts";
 import { handleLinkToken, LINK_PER_HOUR, LINK_PER_MINUTE, linkDisabledResponse, linkEnabled } from "../_shared/link_token.ts";
 import { handlePresenceToken, PRESENCE_PER_HOUR, PRESENCE_PER_MINUTE, presenceDisabledResponse, presenceEnabled } from "../_shared/presence_token.ts";
 import { webPinOn } from "../_shared/web_pin.ts";
@@ -129,7 +129,7 @@ async function ring(topic: string, payload: Record<string, unknown> = {}, ref?: 
   const cmd = linkCommandOf(payload, ref);
   if (cmd && linkInternalEnabled(linkDeps.env)) signal.background(pushCommand({ rpc, link: linkDeps }, topic, cmd));
   if (linkInternalEnabled(linkDeps.env) && linkBellOnly(payload, ref)) signal.background(pushMailBell({ rpc, link: linkDeps }, topic));
-  if (payload.kind === ROSTER_BELL.kind) tellOthers({ topics: [topic] }, { kind: "roster" });
+  if (payload.kind === ROSTER_BELL.kind) tellOthers({ topics: [topic] }, ROSTER_NEWS);
 }
 
 // deno-lint-ignore no-explicit-any

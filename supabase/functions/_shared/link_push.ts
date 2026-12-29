@@ -20,6 +20,7 @@ export type LinkPushDeps = { room: RoomDeps; link: LinkInternalDeps };
 export const LINK_NEWS_NODES_MAX = 200;
 
 export type LinkNews = { kind: "roster" | "launchers" } | { kind: "device_prefs" | "chat_pins"; rev: number } | { kind: "room_seen"; room: string; read_seq: number };
+export const ROSTER_NEWS: LinkNews = { kind: "roster" };
 export type NewsTo = { topics: string[] } | { from: string } | { user: string; from?: string };
 
 type Item = { seq: number; mail?: Record<string, unknown>; room?: string; room_seq?: number };
