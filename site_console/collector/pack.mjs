@@ -40,7 +40,7 @@ const CHECKS = {
 const FILES = {
   query: moreFilesQuery,
   listOf: (pr) => pr.files,
-  pageOf: (got, pr) => (got.headRefOid === pr.headRefOid ? got.files : null),
+  pageOf: (got, pr) => (got.headRefOid === pr.headRefOid && got.files.totalCount === pr.files.totalCount ? got.files : null),
   cursor: ({ pageInfo }) => pageInfo?.hasNextPage && pageInfo.endCursor,
   idOf: (f) => f.path,
   join: (pr, page, fresh) => ({ ...pr, files: { ...page, nodes: [...pr.files.nodes, ...fresh] } }),
