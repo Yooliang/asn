@@ -1,3 +1,5 @@
+import { t } from '../i18n/t.mjs'
+
 export const NOTICE_API = Symbol('noticeApi')
 
 export const NOTICE_LEVELS = Object.freeze([
@@ -42,6 +44,7 @@ export const NOTICE_GROUPS = Object.freeze([
     help: '',
     rows: Object.freeze([
       row('quota', 'Claude 額度用完、信件暫扣', 'Claude 額度用完開始扣住信件，或扣住的信到了上限。'),
+      Object.freeze({ topic: 'line_push_quota', get label() { return t('settings.notice_line_push_quota_label') }, get help() { return t('settings.notice_line_push_quota_help') } }),
       row('bridge', '收發室回覆給你的話', '收發室有話要回給寄信的人，例如轉交失敗、回信沒送出。'),
     ]),
   }),

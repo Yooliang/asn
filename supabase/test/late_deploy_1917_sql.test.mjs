@@ -6,15 +6,9 @@ import assert from 'node:assert/strict'
 closeAtEnd()
 
 const LATE = [
-  '20261223610000_roster_state_source.sql',
-  '20261224475000_roster_progress_at.sql',
-  '20261228110100_cloud_partner_ops.sql',
-  '20261228801000_partner_op_resume_codex.sql',
-  '20261228802000_acct_switch_codex.sql',
-  '20261228805000_cloud_claim_gemini.sql',
-  '20261228806000_partner_pi_auth.sql',
-  '20261229110000_setup_login_window.sql',
-].filter(f => files.includes(f))
+  'cloud_partner_ops', 'partner_op_resume_codex', 'cloud_claim_gemini', 'roster_state_source', 'roster_progress_at',
+  'setup_login_window', 'acct_switch_codex', 'partner_pi_auth',
+].flatMap(name => files.filter(f => f.endsWith(`_${name}.sql`))).sort()
 
 const functions = async db => Object.fromEntries((await rows(db, `
   select p.oid::regprocedure::text fn, p.proacl::text acl, pg_get_functiondef(p.oid) def
@@ -27,9 +21,25 @@ test('#1917 實跑：主線的先部署、這幾支後補，函式和照號碼�
   const late = await boot(f => !LATE.includes(f))
   for (const f of LATE) await late.exec(read(f))
   const [a, b] = [await functions(inOrder), await functions(late)]
+  const bodyOf = fn => Object.entries(a).find(([sig]) => sig.startsWith(`${fn}(`))[1].def
+  for (const key of ['state_source', 'progress_at']) {
+    assert.equal(bodyOf('asn_relay_list').split(`'${key}', r.${key}`).length - 1, 2, `名單要帶 ${key}`)
+    assert.ok(bodyOf('asn_relay_roster').includes(`a.v->>'${key}'`), `名單要收 ${key}`)
+  }
+  assert.ok(bodyOf('asn_setup_request').includes("'login_window_unavailable'"))
   assert.deepEqual(Object.keys(b).sort(), Object.keys(a).sort())
   for (const fn of Object.keys(a)) {
     assert.equal(b[fn].acl, a[fn].acl, fn)
     assert.equal(b[fn].def, a[fn].def, fn)
+  }
+})
+
+test('#1917 實跑：照號碼順序套完之後，這幾支改的東西都還在，沒有被排在後面的整支重寫蓋掉', { skip }, async () => {
+  const db = await boot(() => true)
+  const before = await functions(db)
+  for (const f of LATE) {
+    await db.exec(read(f))
+    const now = await functions(db)
+    for (const fn of Object.keys(now)) assert.equal(before[fn]?.def, now[fn].def, `${f} 改的 ${fn} 被後面的檔蓋掉了，檔號要換到它後面`)
   }
 })

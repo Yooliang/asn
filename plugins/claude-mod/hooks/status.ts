@@ -1,11 +1,4 @@
-// 視窗狀態檔（#134 寫檔那半）：~/.asn/status/<sessionId>.json。
-// 只看主迴圈；hook 在 register.ts 登記（引擎只認 register.ts 裡直接寫的 on(...)），全部純觀察、一律 next(e)；
-// 這支只放狀態與寫檔，寫檔失敗吞掉。
-// 引擎沒有 $.fs 刪除／改名：直接覆蓋（讀的一方讀到半份當沒有），session.end 寫 state:idle＋「已結束」。
-//
-// classic.Stop 與 turn.complete 的先後型別檔沒保證，所以不依賴順序：
-// - turn.start 清空本輪暫存；classic.Stop 記下 background_tasks／session_crons；
-// - turn.complete 立刻依「目前已收到的 Stop 資料」寫一次；之後若 Stop 才到（且該輪正常結束），重算再寫一次覆蓋。
+import { carriedMarks, mergeMarks, type LetterMark } from './letters'
 
 export type WinState = 'busy' | 'idle' | 'waiting_user' | 'background' | 'scheduled'
 
@@ -22,6 +15,7 @@ export type StatusDoc = {
   ctxAt?: number
   control?: ControlResult
   segment?: SegmentResult
+  letters?: LetterMark[]
   tasks?: TaskItem[]
   prompt?: QuestionPrompt
   waitingTool?: string
@@ -193,7 +187,7 @@ export function statusPath(home: string, sessionId: string): string {
 export function buildStatus(
   p: { sessionId: string; state: WinState; detail?: string; turnId?: string; version?: string },
   now: number,
-  extra: { model?: string; effort?: Effort; context?: ContextUsage; contextAt?: number; control?: ControlResult; segment?: SegmentResult; tasks?: TaskItem[]; prompt?: QuestionPrompt; waitingTool?: string } = {},
+  extra: { model?: string; effort?: Effort; context?: ContextUsage; contextAt?: number; control?: ControlResult; segment?: SegmentResult; letters?: LetterMark[]; tasks?: TaskItem[]; prompt?: QuestionPrompt; waitingTool?: string } = {},
 ): StatusDoc {
   return {
     sessionId: p.sessionId,
@@ -207,6 +201,7 @@ export function buildStatus(
     ...(extra.context ? { context: extra.context, ctxAt: extra.contextAt ?? now } : {}),
     ...(extra.control ? { control: extra.control } : {}),
     ...(extra.segment ? { segment: extra.segment } : {}),
+    ...(extra.letters && extra.letters.length ? { letters: extra.letters } : {}),
     ...(extra.prompt ? { prompt: extra.prompt } : {}),
     ...(extra.waitingTool ? { waitingTool: extra.waitingTool } : {}),
     ...(extra.tasks && extra.tasks.length ? { tasks: extra.tasks } : {}),
@@ -312,6 +307,7 @@ export function createStatus(clock: () => number = Date.now) {
   let ended: string | undefined
   let control: ControlResult | undefined
   let segment: SegmentResult | undefined
+  let letters: { sid: string; marks: LetterMark[] } | undefined
   let effort: { level: Effort; model: string } | undefined
   let last: { state: WinState; detail: string; tasks?: TaskItem[]; prompt?: QuestionPrompt; waitingTool?: string } = { state: 'idle', detail: '' }
   let kept: { path: string; doc: StatusDoc } | undefined
@@ -329,11 +325,12 @@ export function createStatus(clock: () => number = Date.now) {
             .catch(() => '')
         }
         const sid = await io.sid()
+        const path = statusPath(home, sid)
+        if (letters?.sid !== sid) letters = { sid, marks: await io.read(path).then(t => carriedMarks(String(t)), () => []) }
         const model = await Promise.resolve().then(() => io.model?.()).then(m => (typeof m === 'string' ? m : ''), () => '')
         const readAt = clock()
         const context = await Promise.resolve().then(() => io.usage?.()).then(contextOf, () => undefined)
-        const doc = buildStatus({ sessionId: sid, state, detail, turnId, version }, clock(), { model, effort: effort?.model === model ? effort.level : undefined, context, contextAt: readAt, control, segment, tasks, prompt, waitingTool })
-        const path = statusPath(home, sid)
+        const doc = buildStatus({ sessionId: sid, state, detail, turnId, version }, clock(), { model, effort: effort?.model === model ? effort.level : undefined, context, contextAt: readAt, control, segment, letters: letters.marks, tasks, prompt, waitingTool })
         await io.write(path, JSON.stringify(doc))
         kept = { path, doc }
       })
@@ -368,6 +365,14 @@ export function createStatus(clock: () => number = Date.now) {
     },
     setSegment(io: Io, r: { id?: string; ok: boolean; detail: string }): Promise<unknown> {
       segment = { ...(r.id ? { id: r.id } : {}), ok: r.ok, detail: clip(r.detail.replace(/\s+/g, ' ').trim(), 200), at: clock() }
+      return write(io, last.state, last.detail, last.tasks, last.prompt, last.waitingTool)
+    },
+    setLetters(io: Io, marks: readonly LetterMark[]): Promise<unknown> {
+      if (marks.length === 0) return chain
+      chain = chain.then(async () => {
+        const sid = await io.sid()
+        if (letters?.sid === sid) letters = { sid, marks: mergeMarks(letters.marks, marks) }
+      }).catch((err: unknown) => io.log(`asn 記不下哪封信做完了：${err instanceof Error ? err.message : String(err)}`))
       return write(io, last.state, last.detail, last.tasks, last.prompt, last.waitingTool)
     },
     clearWaitingTool(io: Io): Promise<unknown> {
