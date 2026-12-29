@@ -503,9 +503,9 @@ impl Core {
         self.ack_ids(&[id.to_string()]).await;
     }
 
-    pub(super) async fn fail_letter(&mut self, id: &str, why: &str) -> bool {
+    pub(super) async fn fail_letter(&mut self, id: &str, why: &str, soon: bool) -> bool {
         let Some(slip) = self.ledger.slips.get(id).cloned() else { return false };
-        match self.mark_step(&slip, json!({ "step": "failed", "soon": true, "why": why })).await {
+        match self.mark_step(&slip, json!({ "step": "failed", "soon": soon, "why": why })).await {
             Ok(got) => {
                 self.ledger.slips.remove(id);
                 if got["gave_up"].as_array().is_some_and(|g| !g.is_empty()) {

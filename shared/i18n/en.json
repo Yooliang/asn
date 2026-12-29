@@ -123,6 +123,7 @@
   "mail.nudge_more": "{n} more conversations are waiting. Run asn ledger list to see them.",
   "mail.nudge_pair": "Direct conversation",
   "mail.turn_cut": "The window closed before this turn was finished",
+  "mail.turn_failed": "This turn hit an error and didn't finish",
   "mail.typed_by_worker": "The plugin did not put it in just now, so the mail room will pass it on",
   "mail.typed_not_in": "The plugin did not put it into the window",
   "notice.filter": "Filter notices",

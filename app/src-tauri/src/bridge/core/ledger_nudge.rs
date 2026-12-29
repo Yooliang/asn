@@ -85,12 +85,16 @@ impl Core {
                 room["unclaimed"] = json!(waiting(id));
                 rooms.push((room, self.ledger.titles.get(id).cloned().unwrap_or_default()));
             }
-            for slip in self.ledger.slips.values_mut().filter(|s| s.member == member && ripe.contains(&s.room)) {
-                slip.nudged = true;
-            }
-            if !rooms.is_empty() {
+            let told = !rooms.is_empty() && self.told_window(Some(&to), &nudge_text(&rooms));
+            if told {
                 self.log.line(&format!("ledger: told {member} about {} rooms not claimed for a while", rooms.len()));
-                self.tell_window(Some(&to), &nudge_text(&rooms));
+            }
+            for slip in self.ledger.slips.values_mut().filter(|s| s.member == member && s.taken_at.is_none() && ripe.contains(&s.room)) {
+                if told && rooms.iter().any(|(room, _)| room["room"] == slip.room) {
+                    slip.nudged = true;
+                } else if !slip.nudged {
+                    slip.seen_at = now;
+                }
             }
         }
     }

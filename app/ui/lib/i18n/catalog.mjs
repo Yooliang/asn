@@ -123,6 +123,7 @@ export const CATALOG = {
   "mail.nudge_more": { "zh-Hant": "另外還有 {n} 個對話，用 asn ledger list 看。", "en": "{n} more conversations are waiting. Run asn ledger list to see them." },
   "mail.nudge_pair": { "zh-Hant": "兩人對話", "en": "Direct conversation" },
   "mail.turn_cut": { "zh-Hant": "視窗中途結束，這一輪沒有做完", "en": "The window closed before this turn was finished" },
+  "mail.turn_failed": { "zh-Hant": "這一輪出錯，沒有做完", "en": "This turn hit an error and didn't finish" },
   "mail.typed_by_worker": { "zh-Hant": "外掛剛才沒有送進去，改由收發室轉交", "en": "The plugin did not put it in just now, so the mail room will pass it on" },
   "mail.typed_not_in": { "zh-Hant": "外掛沒有把它送進視窗", "en": "The plugin did not put it into the window" },
   "notice.filter": { "zh-Hant": "篩選通知", "en": "Filter notices" },

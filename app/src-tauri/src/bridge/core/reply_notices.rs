@@ -112,19 +112,25 @@ impl Core {
 
     /// 通知信的編號／收件夥伴記一下（TTL 10 分鐘）：他若回了這則通知，那則回覆不是給任何人的，丟掉
     pub(super) fn tell_window(&mut self, to: Option<&PartnerId>, text: &str) {
+        self.told_window(to, text);
+    }
+
+    pub(super) fn told_window(&mut self, to: Option<&PartnerId>, text: &str) -> bool {
         let Some(to) = to else {
             self.log.line("notice not delivered: the window is not on the roster");
-            return;
+            return false;
         };
         let name = self.shown_of(to);
         if self.is_respond(Some(to)) {
             self.log.line(&format!("notice to {name} not delivered: it is the bridge's own auto-reply window"));
-            return;
+            return false;
         }
         let id = self.note_notice(to);
-        if let Err(e) = self.deliver(&id, &name, text) {
+        let sent = self.deliver(&id, &name, text);
+        if let Err(e) = &sent {
             self.log.line(&format!("cannot tell window {name}: {e}"));
         }
+        sent.is_ok()
     }
 
     pub(super) fn tell_window_pid(&mut self, pid: u32, text: &str) {

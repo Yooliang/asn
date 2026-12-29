@@ -39,6 +39,7 @@ pub(super) enum TurnEnd {
     Open,
     Over,
     Cut,
+    Failed,
     Gone,
 }
 
@@ -55,7 +56,11 @@ pub(super) fn turn_end(doc: Option<&ModTurn>, hand: &Turn, landed: u64, alive: b
         return TurnEnd::Cut;
     }
     if hand.busy || doc.turn != hand.before {
-        return if now.saturating_sub(doc.at) >= TURN_SETTLE_MS { TurnEnd::Over } else { TurnEnd::Open };
+        return match now.saturating_sub(doc.at) >= TURN_SETTLE_MS {
+            false => TurnEnd::Open,
+            true if doc.failed => if alive { TurnEnd::Failed } else { TurnEnd::Cut },
+            true => TurnEnd::Over,
+        };
     }
     if alive && now.saturating_sub(landed) >= TURN_START_MS { TurnEnd::Over } else { gone }
 }
@@ -102,13 +107,22 @@ impl Core {
         true
     }
 
+    async fn turn_failed(&mut self, id: &str) {
+        if self.replied_directly(id) {
+            self.log.line(&format!("id={id} was answered before its turn failed, not given again"));
+            self.finish_typed(id).await;
+        } else {
+            self.requeue_typed(id, &text("zh-Hant", "mail.turn_failed", &[]), false, false).await;
+        }
+    }
+
     async fn cut_turn(&mut self, id: &str) {
         if self.replied_directly(id) {
             self.log.line(&format!("id={id} was answered before its turn was cut short, not given again"));
             self.finish_typed(id).await;
         } else {
             self.note_cut(id);
-            self.requeue_typed(id, &text("zh-Hant", "mail.turn_cut", &[]), false).await;
+            self.requeue_typed(id, &text("zh-Hant", "mail.turn_cut", &[]), false, true).await;
         }
     }
 
@@ -135,6 +149,7 @@ impl Core {
                     self.finish_typed(&id).await;
                 }
                 TurnEnd::Cut => self.cut_turn(&id).await,
+                TurnEnd::Failed => self.turn_failed(&id).await,
             }
         }
     }
@@ -154,7 +169,7 @@ impl Core {
     pub(super) async fn typed_refused(&mut self, id: &str) -> bool {
         let ours = self.waits_for_turn(id);
         if ours {
-            self.requeue_typed(id, &text("zh-Hant", "mail.typed_not_in", &[]), true).await;
+            self.requeue_typed(id, &text("zh-Hant", "mail.typed_not_in", &[]), true, true).await;
         }
         ours
     }
@@ -168,9 +183,9 @@ impl Core {
         self.settle_typed_letter(id, replied).await;
     }
 
-    async fn requeue_typed(&mut self, id: &str, why: &str, by_worker: bool) {
+    async fn requeue_typed(&mut self, id: &str, why: &str, by_worker: bool, soon: bool) {
         self.log.line(&format!("id={id} goes back to the ledger: {why}"));
-        if !self.fail_letter(id, why).await {
+        if !self.fail_letter(id, why, soon).await {
             return;
         }
         if let Err(e) = self.typed_book.forget(id) {
@@ -195,7 +210,7 @@ mod tests {
     }
 
     fn doc(state: &str, turn: &str, at: u64) -> ModTurn {
-        ModTurn { state: state.into(), turn: turn.into(), at, ended: false }
+        ModTurn { state: state.into(), turn: turn.into(), at, ended: false, failed: false }
     }
 
     #[test]
@@ -216,6 +231,17 @@ mod tests {
             assert_eq!(turn_end(Some(&doc("busy", turn, T)), &hand("t1", true), T, true, T + 60_000), TurnEnd::Open, "{turn}");
             assert_eq!(turn_end(Some(&doc("idle", turn, T)), &hand("t1", true), T, true, T + 60_000), TurnEnd::Over, "{turn}");
         }
+    }
+
+    #[test]
+    fn 那一輪出錯停下來_不算做完_還沒輪到它的不算它出錯() {
+        let end = |busy, turn: &str, alive, now| turn_end(Some(&ModTurn { failed: true, ..doc("idle", turn, T) }), &hand("t1", busy), T, alive, now);
+        for (busy, turn) in [(false, "t2"), (true, "t1"), (true, "t2")] {
+            assert_eq!(end(busy, turn, true, T + 4_000), TurnEnd::Open, "剛停下來，可能自己接著做");
+            assert_eq!(end(busy, turn, true, T + 5_000), TurnEnd::Failed, "{busy} {turn}");
+            assert_eq!(end(busy, turn, false, T + 5_000), TurnEnd::Cut, "視窗也關了，跟做到一半當掉一樣等它回來");
+        }
+        assert_eq!(end(false, "t1", true, T + 60_000), TurnEnd::Open, "出錯的是送進去之前那一輪");
     }
 
     #[test]

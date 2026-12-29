@@ -188,8 +188,8 @@ pub fn read_mod_question(dir: &Path, sid: &str) -> Option<String> {
     Some(if options.is_empty() { format!("問題：{question}") } else { format!("問題：{question}；選項：{}", options.join("、")) })
 }
 
-/// 外掛在 session 結束時寫的說明（外掛刪不了檔，只能寫 idle＋這句）；看到它就不採用，名單照 sessions/<pid>.json
 pub const MOD_ENDED_DETAIL: &str = "已結束";
+pub const MOD_FAILED_DETAIL: &str = "\u{51fa}\u{932f}";
 
 pub fn valid_sid(sid: &str) -> bool {
     !sid.is_empty() && sid.len() <= 128 && sid.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
