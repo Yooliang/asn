@@ -93,3 +93,31 @@ async fn _8823_補漏帶上報過的名單名字_後台回的名單沒變記下�
     r.resume_heard("resume", &Ok(json!({"v": 1})));
     assert!(!r.roster_may_rest(), "舊後台沒回這欄就不算");
 }
+
+#[tokio::test]
+async fn _8823_名單靜著的時候_外掛狀態變了或開始暫停收信_那次照樣整份報() {
+    for case in ["外掛狀態", "暫停收信"] {
+        let mut h = desk(true).await;
+        let report = Arc::new(Mutex::new(json!({"ok": true})));
+        let r = report.clone();
+        h.core.set_mod_source(Arc::new(move || Some(r.lock().unwrap().clone())));
+        h.core.refresh_roster(T0).await;
+        h.core.refresh_roster(T0 + 60_000).await;
+        h.core.relay.note_roster_kept(Some(true));
+        for i in 2..4 {
+            h.core.refresh_roster(T0 + i * 60_000).await;
+        }
+        assert_eq!(posts(&h).0, 2, "{case}：前提，名單沒變就不報");
+        match case {
+            "外掛狀態" => *report.lock().unwrap() = json!({"ok": false}),
+            _ => h.core.on_worker_line(super::quota_it::quota_line((T0 + 3_600_000) / 1000), T0 + 4 * 60_000).await,
+        }
+        h.core.refresh_roster(T0 + 5 * 60_000).await;
+        let last = h.fr.rosters().last().cloned().unwrap();
+        assert_eq!(posts(&h).0, 3, "{case}：那兩欄到期要報，名單照樣整份報");
+        match case {
+            "外掛狀態" => assert_eq!(last["mod"], json!({"ok": false}), "{last}"),
+            _ => assert!(last["inbox_hold_until"].is_u64(), "{last}"),
+        }
+    }
+}
