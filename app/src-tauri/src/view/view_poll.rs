@@ -261,7 +261,6 @@ pub async fn run_view_poller<H: ViewPollHost>(host: Arc<H>, relay: Arc<Relay>, d
     }
 }
 
-/// 這些測試不掛 gui：`cargo test --no-default-features` 也會編進去、跑起來（輪詢主體以前在 gui 後面，無視窗橋用不到）
 #[cfg(test)]
 #[path = "view_asks_tests.rs"]
 mod asks_tests;
@@ -366,7 +365,6 @@ pub(crate) mod tests {
         }
     }
 
-    /// 假的 port：認不得視窗，`run_t` 一開頭就結束並記一行（證明 run_t 真的被起了），沒有 Tauri
     pub(crate) struct FakePort(Arc<Mutex<Vec<String>>>);
     impl view_stream::TPort for FakePort {
         fn window_ok(&mut self) -> bool {
@@ -405,12 +403,9 @@ pub(crate) mod tests {
 
     #[derive(Default)]
     pub(crate) struct FakeHost {
-        /// 輪詢寫進 ui.log 的行
         logs: Mutex<Vec<String>>,
-        /// run_t 透過 port 記的行
         port_logs: Arc<Mutex<Vec<String>>>,
         ports: Mutex<Vec<(String, String)>>,
-        /// 每次組 port 時收到的 `PortArgs.mobile`（#2862 補測）
         port_mobile: Mutex<Vec<bool>>,
     }
     impl ViewPollHost for FakeHost {

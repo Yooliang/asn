@@ -12,6 +12,7 @@ mod inbox_cmd;
 pub mod note;
 pub(crate) mod caller;
 mod ledger_cmd;
+mod recv_ledger;
 mod quota;
 mod quota_cmd;
 mod claude_usage_cmd;

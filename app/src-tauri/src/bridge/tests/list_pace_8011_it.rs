@@ -288,3 +288,26 @@ async fn _8860_推送漏掉_補漏說在等_經門鈴那條路叫醒橋去領_�
     assert_eq!(fr.st.lock().unwrap().launch_results.len(), 1, "後台重複列同一筆也只回報一次");
     ear.abort();
 }
+
+#[tokio::test]
+async fn _8860_通知來了去領剛好失敗_照原間隔一直問到後台回答_領到以後才等通知() {
+    let (desk, _) = Desk::told().await;
+    let ask = json!({ "id": "88600004-2222-3333-4444-555555555555", "requested_by": "U1", "profile": "claude", "name": "T-小文", "cwd": "/x" });
+    {
+        let mut st = desk.fr.st.lock().unwrap();
+        (st.asks_down, st.launches) = (true, vec![ask]);
+    }
+    let was = desk.asked();
+    desk.wake.notify_one();
+    desk.until(|a| a.launches >= was.launches + 3 && a.ops >= was.ops + 3).await;
+    desk.fr.st.lock().unwrap().asks_down = false;
+    let t0 = Instant::now();
+    while desk.fr.st.lock().unwrap().launch_results.is_empty() {
+        assert!(t0.elapsed() < Duration::from_secs(20), "後台好了還是沒領到");
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    let done = desk.until(|a| a.launches >= was.launches + 5).await;
+    tokio::time::sleep(ROUND * 4).await;
+    let now = desk.asked();
+    assert!(now.launches <= done.launches + 1, "領到、又問到空的，就等通知：{done:?} → {now:?}");
+}

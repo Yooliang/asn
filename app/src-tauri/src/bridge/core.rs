@@ -63,7 +63,7 @@ pub use identity::{InboxSelf, INBOX_WORKER_ID};
 mod partner_round;
 mod term_note;
 mod typed_mail;
-mod status_nudge; mod ledger_mail;
+mod status_nudge; mod ledger_mail; pub(crate) use ledger_mail::gave_up_notice;
 
 mod construct;
 mod state_files; mod reply_parts;
