@@ -456,14 +456,14 @@ async fn agy_舊對話壞了改開新對話_名下的往來記錄當前情帶進
     let mut h = eh(Some(json!([worker("Gemini", "agy-stream", json!({}))])), &[("FAKE_AGY_STATE", &st)], "acp", &[]).await;
     let hist = h.work.path().join("handoff");
     std::fs::create_dir_all(&hist).unwrap();
-    std::fs::write(hist.join("Gemini.md"), "▌ 2026-10-28 09:00 收到｜擁有者 → Gemini｜id=a1\n預算表放在 D 槽的財務資料夾\n\n").unwrap();
-    h.put_pull(to_agent(1, "Gemini", "@@POISON")).await;
+    std::fs::write(hist.join("Gemini.md"), "▌ 2026-10-28 09:00 收到｜擁有者 → Gemini｜id=a1\n舊版同名檔的信\n\n").unwrap();
+    h.put_pull(to_agent(1, "Gemini", "預算表放在 D 槽的財務資料夾 @@POISON")).await;
     h.wait("回覆1", |h| h.fr.sent().len() == 1).await;
     h.restart().await;
     h.put_pull(to_agent(2, "Gemini", "@@ECHO_ALL")).await;
     h.wait("新對話的第一則", |h| h.bodies().iter().any(|b| b.contains("下一任"))).await;
     let got = h.bodies().into_iter().find(|b| b.contains("下一任")).unwrap();
-    assert!(got.contains("往來記錄") && got.contains("預算表放在 D 槽的財務資料夾"), "換新對話要把往來記錄帶進去：{got}");
+    assert!(got.contains("往來記錄") && got.contains("預算表放在 D 槽的財務資料夾") && !got.contains("舊版同名檔的信"), "換新對話要把往來記錄帶進去：{got}");
 }
 
 #[tokio::test]
