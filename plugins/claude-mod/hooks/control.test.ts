@@ -655,6 +655,35 @@ test('#8736 電腦時鐘往回撥後手機傳進來的 submit：不比時間，�
   await flush()
   expect(r.submits).toEqual(['嗨'])
   expect(ctrlOf(r, 's1')[0].ok).toBe(true)
+  let now2 = NOW
+  let file2: string | undefined = sub({ id: 'old', at: NOW - 5000 })
+  const r2 = rig({ clock: () => now2, control: () => { if (file2 === undefined) throw new Error('ENOENT'); return file2 } })
+  await r2.ctl.snapshot(r2.io)
+  now2 = NOW - 60 * 60 * 1000
+  file2 = sub({ id: 'new', at: now2 - 1000 })
+  await r2.ctl.poll(r2.io)
+  await flush()
+  expect(r2.submits).toEqual(['嗨'])
+  expect(ctrlOf(r2, 'new')[0].ok).toBe(true)
+})
+
+test('#8736 啟動時控制檔讀不到或寫一半：不算記好，下一輪重讀，舊 submit 不重送', async () => {
+  let stage = 0
+  const r = rig({ control: () => { if (stage === 0) { stage = 1; throw new Error('暫時讀不到') } if (stage === 1) return '{寫一半'; return sub({ at: NOW - 5000 }) } })
+  expect(await r.ctl.snapshot(r.io)).toBe(false)
+  stage = 2
+  expect(await r.ctl.snapshot(r.io)).toBe(true)
+  await r.ctl.poll(r.io)
+  await flush()
+  expect(r.submits).toEqual([])
+  expect(ctrlOf(r, 's1')[0].ok).toBe(false)
+  const both = rig({ control: sub({ at: NOW - 5000 }) })
+  const [a, b] = await Promise.all([both.ctl.snapshot(both.io), both.ctl.snapshot(both.io)])
+  expect([a, b]).toEqual([true, true])
+  expect(both.reads.filter(p => p.includes('control')).length).toBe(1)
+  await both.ctl.poll(both.io)
+  await flush()
+  expect(both.submits).toEqual([])
 })
 
 test('submit 的文字清理後仍認得來信標頭：寄件人不同的 reply=yes 照樣記下追蹤', () => {

@@ -36,7 +36,8 @@ export const register: Register = (on, options) => {
   const st = createStatus()
   const ctl = createControl(st)
   let ctlTimer: { cancel: () => void } | undefined
-  let pollControl: (() => void) | undefined
+  let pollControl: (() => Promise<void>) | undefined
+  let ctlReady = false
   const turns = createTurns()
   const pace = createPace()
   const outbox = createOutbox(turns)
@@ -143,9 +144,10 @@ export const register: Register = (on, options) => {
           throw err
         }
         }, now: () => Date.now() }
-        void ctl.snapshot(io).then(() => ctl.poll(io))
+        if (ctlReady) return ctl.poll(io)
+        return ctl.snapshot(io).then(ok => { if (ok) { ctlReady = true; return ctl.poll(io) } return undefined })
       }
-      pollControl()
+      await pollControl()
     } catch (err) {
       $.ui.log(`asn 控制檔輪詢啟動失敗：${err instanceof Error ? err.message : String(err)}`)
     }

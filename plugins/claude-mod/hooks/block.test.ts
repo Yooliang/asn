@@ -14,15 +14,15 @@ const mail = (id: string, from = OWNER) =>
 const block = (body: string, id?: string, fence = FENCE) => `${fence}asn${id ? ` ${id}` : ''}\n${body}\n${fence}`
 const sendArgv = (body: string, id?: string, to = OWNER) => [CLI, 'send', '--to', to, '--body', body, '--no-reply', ...(id ? ['--reply-to', id] : [])]
 
-type Opts = { hold?: Promise<unknown>; sid?: string; store?: Record<string, unknown>; fail?: boolean; brokenStore?: boolean }
+type Opts = { hold?: Promise<unknown>; sid?: string; store?: Record<string, unknown>; fail?: boolean; brokenStore?: boolean; control?: string }
 
 const rig = async ($: any, on: any, o: Opts = {}) => {
   const ran: string[][] = []
   const prompts: string[] = []
   const logs: string[] = []
   const rows: string[] = []
-  const writes: { path: string; doc: { segment?: { id?: string; ok: boolean; detail: string } } }[] = []
-  const state: { control?: string; fail: boolean; drop?: string } = { fail: !!o.fail }
+  const writes: { path: string; doc: { segment?: { id?: string; ok: boolean; detail: string }; control?: { id: string; ok: boolean; detail: string } } }[] = []
+  const state: { control?: string; fail: boolean; drop?: string } = { fail: !!o.fail, control: o.control }
   const clock = mock.clock(on, { now: Date.now() })
   if (o.brokenStore) {
     on('store.get', () => {
@@ -113,6 +113,15 @@ const phoneIn = async ($: any, r: Awaited<ReturnType<typeof rig>>, text: string,
   r.state.control = JSON.stringify({ id: `c-${++serial}`, op: 'submit', text, at: Date.now() + 5, ...(withMail ? { mail: { from: OWNER, id: withMail, ...(reply === undefined ? {} : { reply }) } } : {}) })
   await r.clock.advance(1600)
 }
+
+test('#8736 視窗開啟時就在的 submit 不重送，開啟後新到的照送', OPT, async ($, on) => {
+  const r = await rig($, on, { control: JSON.stringify({ id: 'old-1', op: 'submit', text: '舊的話', at: Date.now() - 1000 }) })
+  await r.clock.advance(1600)
+  expect(r.prompts).toEqual([])
+  expect(r.writes.map(w => w.doc.control).filter(c => c?.id === 'old-1')[0]?.ok).toBe(false)
+  await phoneIn($, r, '新的話')
+  expect(r.prompts).toContain('新的話')
+})
 
 test('掛著定時工作的視窗：本人一句話、夥伴用區段回，寫出當下就寄一封', OPT, async ($, on) => {
   const r = await rig($, on)

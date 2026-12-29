@@ -177,7 +177,8 @@ function modelTrouble(verdict: ModelVerdict, after: string, said: string): strin
 export function createControl(st: Writer) {
   const seen: string[] = []
   let atStart: string | undefined
-  let baselineDone = false
+  let baseline: Promise<boolean> | undefined
+  let baselineFails = 0
   const flying = new Set<string>()
   let held: { text: string; at: number } | undefined
   let busy = false
@@ -323,20 +324,34 @@ export function createControl(st: Writer) {
     }
   }
 
-  const snapshot = async (io: Io): Promise<void> => {
-    if (baselineDone) return
-    try {
-      const home = await io.home()
-      if (!home) return
-      const sid = await io.sid()
-      if (!validSessionId(sid)) return
-      const text = await io.read(controlPath(home, sid)).catch(() => undefined)
-      baselineDone = true
-      const o = typeof text === 'string' ? (JSON.parse(text) as Record<string, unknown>) : undefined
-      if (o?.op === 'submit' && typeof o.id === 'string') atStart = o.id
-    } catch {
-      atStart = undefined
-    }
+  const snapshot = (io: Io): Promise<boolean> => {
+    baseline ??= (async (): Promise<boolean> => {
+      try {
+        const home = await io.home()
+        if (!home) throw new Error('拿不到家目錄')
+        const sid = await io.sid()
+        if (!validSessionId(sid)) throw new Error('拿不到視窗編號')
+        let text: string | undefined
+        try {
+          text = await io.read(controlPath(home, sid))
+        } catch {
+          text = await io.read(controlPath(home, sid)).catch(() => undefined)
+        }
+        const o = typeof text === 'string' ? (JSON.parse(text) as Record<string, unknown>) : undefined
+        if (o?.op === 'submit' && typeof o.id === 'string') atStart = o.id
+        return true
+      } catch (err) {
+        io.log(`asn 控制檔啟動讀取失敗：${err instanceof Error ? err.message : String(err)}`)
+        baselineFails++
+        if (baselineFails >= 3) {
+          io.log(`asn 控制檔啟動時讀不到（${err instanceof Error ? err.message : String(err)}），先照沒有舊請求處理`)
+          return true
+        }
+        baseline = undefined
+        return false
+      }
+    })()
+    return baseline
   }
 
   return { poll, heard, snapshot, inFlight: () => flying.size }
