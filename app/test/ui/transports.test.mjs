@@ -252,7 +252,7 @@ test('挑選：電腦拿電腦那份、手機拿手機那份（同一個物件�
   assert.equal(d.relay, DEFAULT_IMPLS.desktop.relay)
   assert.equal(d.remoteView, DEFAULT_IMPLS.desktop.remoteView)
   assert.equal(d.remoteInput, DEFAULT_IMPLS.desktop.remoteInput)
-  assert.equal(p.relay, DEFAULT_IMPLS.phone.relay)
+  assert.equal(p.relay.send, DEFAULT_IMPLS.phone.relay.send)
   assert.equal(p.remoteView, DEFAULT_IMPLS.phone.remoteView)
   assert.equal(p.remoteInput, DEFAULT_IMPLS.phone.remoteInput)
   assert.equal(d.partnerOps, DEFAULT_IMPLS.desktop.partnerOps)

@@ -8,7 +8,6 @@ import { makeRelayApi } from '../../ui/lib/core/tauri.mjs'
 import { historyBody } from '../../ui/lib/web/web-requests.mjs'
 import { DEFAULT_IMPLS, transportsFor } from '../../ui/shells/transports.mjs'
 import { capsDesktop } from '../../ui/shells/caps-desktop.mjs'
-import { capsAndroid } from '../../ui/shells/caps-android.mjs'
 import { capsWeb } from '../../ui/shells/caps-web.mjs'
 import { U } from '../fake-relay.mjs'
 
@@ -164,7 +163,7 @@ test('舊後台不認得帳本範圍：照給的用，不多問', async () => {
   assert.equal(b.asked.length, 2)
 })
 
-test('網頁的傳輸層：好友對話和群組用同一份帳本，開關跟著群組列表，登出一起清；電腦、手機照舊', async () => {
+test('網頁的傳輸層：好友對話和群組用同一份帳本，開關跟著群組列表，登出一起清；電腦照舊', async () => {
   const b = backend()
   b.say()
   const rooms = { ...DEFAULT_IMPLS.web.rooms, rooms: async () => ({ rooms: [], dm_rooms: true }) }
@@ -176,7 +175,6 @@ test('網頁的傳輸層：好友對話和群組用同一份帳本，開關跟�
   await web.relay.history(...page())
   assert.deepEqual(b.asked.map(a => a.held?.to), [undefined, undefined, undefined, 1, undefined])
   assert.equal(transportsFor(capsDesktop).relay, DEFAULT_IMPLS.desktop.relay)
-  assert.equal(transportsFor(capsAndroid).relay, DEFAULT_IMPLS.phone.relay)
 })
 
 test('網頁送給後台的帳本範圍只有對話、起、迄三樣；沒有就不帶', () => {

@@ -1,23 +1,5 @@
-//! 手機觸發的「安裝並登入」在這台電腦上的把關（#628 第 4b 段，條件 E）。
-//! 請求由後台轉來（presence 的回應帶 `setup_requested_by`＝送出請求的使用者代號）；後台只有「登入憑證的本人」建得了請求。
-//! 這裡再做三道本機把關，缺一不可：
-//!   1. 本機開關「允許從手機安裝並登入」要開著（預設關；設定檔是一般檔案，夥伴 AI 也寫得到，所以開關是第二道，不是唯一防線）
-//!   2. 這台電腦的 ASN 要登入著帳號（登入網址要靠本人簽章才送得到手機）
-//!   3. 這台登入的帳號要和送出請求的是同一個人（同一個人有多台電腦也只能裝自己的）
-//! 把關過了才開始；過程中視窗要跳出看得見的通知（附「取消」），結果回報到手機。
-
-/// JWT 的 `sub`（使用者代號）。只用來比對「我是誰」，不驗簽——權杖是這台自己登入拿到的，真正的驗證在後台：
-/// 帶網址的密碼請求後台會再驗簽章者擁有請求端節點
-pub fn jwt_sub(token: &str) -> Option<String> {
-    use base64::Engine as _;
-    let payload = token.split('.').nth(1)?;
-    let bytes = base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(payload.trim_end_matches('=')).ok()?;
-    let v: serde_json::Value = serde_json::from_slice(&bytes).ok()?;
-    let sub = v.get("sub")?.as_str()?;
-    is_uuid(sub).then(|| sub.to_ascii_lowercase())
-}
-
 use crate::attach::is_uuid;
+use crate::auth::jwt_sub;
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Gate {

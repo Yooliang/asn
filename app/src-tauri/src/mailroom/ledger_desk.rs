@@ -89,7 +89,7 @@ fn letters_in(ledger: &Ledger, id: &str, now: i64, all: bool) -> Answer<Vec<Valu
         room => room?,
     };
     let mut letters = Vec::new();
-    for member in room.live().into_iter().filter(|m| !is_person(m)) {
+    for member in room.partners() {
         letters.extend(letters_of(&room, id, &member, now, all)?);
     }
     Ok(letters)
@@ -136,7 +136,10 @@ fn read(ledger: &Ledger, book: &Value, member: &str, range: &Value) -> Answer<Va
     if *book == "accounts" {
         return passed(ledger.accounts().read());
     }
-    let room = ledger.room(book, Access::Look)?;
+    read_room(&ledger.room(book, Access::Look)?, member, range)
+}
+
+pub(crate) fn read_room(room: &Room, member: &str, range: &Value) -> Answer<Value> {
     let visible = number(&room.seat(member)?["visible_from_seq"]);
     let (Some(from), Some(to)) = (count(&range["from"]), count(&range["to"])) else { return Err(refuse("bad_request")) };
     let from = from.max(visible + 1);
