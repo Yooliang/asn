@@ -2540,13 +2540,12 @@ async fn 往來記錄_超過兩百筆輪替_活檔留最近的_舊的進_archive
     let log = h.core.log.recent().join("\n");
     let live = corr_text(&h, "T-乙");
     assert!(live.contains("第 204 則") && !live.contains("第 0 則\n"), "--- 橋 log ---\n{log}");
-    assert_eq!(live.lines().filter(|l| l.starts_with('▌')).count(), 200, "--- 橋 log ---\n{log}");
+    let live_n = live.lines().filter(|l| l.starts_with('▌')).count();
+    assert!((150..=160).contains(&live_n), "活檔 {live_n} 筆，輪替應一次退到 150 筆一帶\n--- 橋 log ---\n{log}");
     let arch = h.core.cfg.handoff_dir.join("archive");
     let n: usize = std::fs::read_dir(&arch).unwrap().flatten().map(|e| std::fs::read_to_string(e.path()).unwrap().lines().filter(|l| l.starts_with('▌')).count()).sum();
-    assert_eq!(n, 5, "--- 橋 log ---\n{log}");
+    assert_eq!(live_n + n, 205, "活檔 {live_n} 筆、封存 {n} 筆，合計應為 205 筆不漏\n--- 橋 log ---\n{log}");
 }
-
-// ---- 夥伴 ID（#109）----------------------------------------------------------------------------
 
 const PID_B: &str = "p_00112233445566778899";
 
@@ -2802,7 +2801,7 @@ async fn 夥伴_id_後台回_dropped_記一行_同一份不重複_沒丟就不�
     assert_eq!(core.log.count("partner_sync dropped"), 2, "消失後再出現會再記");
 }
 
-mod ledger_it; mod ack_it; mod view_flags_2863;
+mod ledger_it; mod ack_it; mod view_flags_2863; #[cfg(headless_term)] mod same_report_8607_it;
 mod drain_it; mod status_nudge_it; mod outbox_it;
 mod sys_alert_it;
 mod reply_fail_it; mod room_net_it; mod odd_names_it; mod lost_mail_8510_it; mod room_rename_8511_it; mod room_bridge_8712_it;
@@ -2817,12 +2816,12 @@ mod rotate_it; mod forward_full_it; mod forward_short_it; mod forward_norm_it; m
 mod mux_it; mod claude_dirs_it; mod presence_it;
 mod wait_it;
 mod stuck_prompt_it; mod mail_tips_1917_it; mod pi_queue_8673_it; mod auto_continue_it; mod owner_submit_it; mod no_plugin_hint_it; mod no_plugin_notice_it;
-mod respond_it; mod reply_place; mod respond_redo_it; mod respond_pause_it; mod account_security_sync_it;
+mod respond_it; mod reply_place; mod reply_closed_8733_it; mod respond_redo_it; mod respond_pause_it; mod account_security_sync_it;
 mod rooms_launch; mod room_backlog; mod headless_handoff_it;
 mod self_pull_it; mod owner_alias_5671_it; mod mail_spool_it;
 mod elevated_it; mod worker_cannot_start_7700_it; mod plain_fail_it;
 mod awaiting_it; mod owner_offline_7919_it; mod wake_mode_4814;
-mod rename_it; mod bell_pull_4927_it; mod link_ring_6221_it; mod roster_changed_3029_it; mod poll_offset_4927_it; mod slow_poll_6208_it; mod clock_back_7950_it; mod list_pace_8011_it;
+mod rename_it; mod bell_pull_4927_it; mod link_ring_6221_it; mod roster_changed_3029_it; mod poll_offset_4927_it; mod slow_poll_6208_it; mod clock_back_7950_it; mod clock_back_8734_it; mod list_pace_8011_it;
 mod name_gate_it;
 mod directory_snapshot_it;
 mod close_known_it; mod archive_retry_5983_it; mod acp_admin_lazy_3952_it; mod identity_it; mod claim_it; mod reply_same_name_it; mod pending_unbound_it; mod corrlog_header_it; mod room_notice_absent_it; mod keyless_fill_it; mod launch_partner_id_it; mod launch_cancel_3891_it; mod rekey_followup_it; mod launch_guard_it; mod hold_forwards_it; mod launcher_reply_it; mod owner_replied_mark_it; mod pi_first_line_7849_it; mod nudge_address_it;

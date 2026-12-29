@@ -40,7 +40,7 @@ test('登入檔的盯看與信任資料夾的失敗，沒畫面的橋寫進 brid
 })
 
 test('方案變動的那一行跟著共用的帳號回報走', () => {
-  assert.match(fnBody(src('accounts/acct_remote/machine.rs'), 'pub async fn report_live('), /plan_line\(list\)\.into_iter\(\)\.for_each\(log\);/)
+  assert.match(fnBody(src('accounts/acct_remote/machine.rs'), 'async fn report_live('), /plan_line\(list\)\.into_iter\(\)\.for_each\(log\);/)
 })
 
 test('畫面監看啟動時，把卡住計時和寫畫面代號的資料夾都交給那一輪', () => {

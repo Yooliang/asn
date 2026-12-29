@@ -88,7 +88,7 @@ supabase/
 - 框是 `{ v, t: 'msg', seq, kind, fmt, a, q, b }`：`a` 是對應的 HTTPS 動作（`inbox` 或 `room_read`），`b` 就是那個動作回的內文，只放一則；`fmt` 是內文格式版本。讀不到內容或整框超過 255 KB（Worker 內部介面收 256 KB）時改送沒有序號的 `{ v, t: 'bell', kind }`。
 - 序號每個節點一串（`relay.link_seq`），從那一列建立當下的秒數往上、逐一加一；`relay.link_log` 記哪一號是哪一則（只有編號，沒有內文），保留 3 天。先配號再推，推失敗會留下缺口，端一看到跳號就整批重拉。整套回復再重套後從當下秒數重新起算，要不退回舊號，這段期間推給該節點的則數得少於建立到重套之間經過的秒數。
 - 推送走 `_shared/link_internal.ts` 的 `pushLink`，逾時 3 秒；沒有連線或送不到就停在那一則。整段在背景跑，失敗只記 `link_push`、`link_internal` 加固定字樣，不影響寄信與發言。
-- 叫本機來領指令（#6222、#6223、#6224）：權限回答、終端核准、遠端密碼、帳號切換、看畫面、指紋核對六種，`ring` 旁另走 `pushCommand`，推一個 `{ v: 1, t: "cmd", kind }`，只有種類、沒有序號與內容。`public.asn_relay_link_cmd_target`（migration `20261224350000_link_cmd.sql`，唯讀）只給電腦、手機、無畫面節點，網頁與雲端節點不推；開關與上面相同。本機收到後照舊用節點金鑰走 HTTPS 領取，授權檢查都在那裡。
+- 叫本機來領指令（#6222、#6223、#6224、#8821）：權限回答、終端核准、遠端密碼、帳號切換、看畫面、指紋核對、夥伴操作（叫停、換班、改名這類）、開新夥伴八種，`ring` 旁另走 `pushCommand`，推一個 `{ v: 1, t: "cmd", kind }`，只有種類、沒有序號與內容。`public.asn_relay_link_cmd_target`（migration `20261224350000_link_cmd.sql`，唯讀）只給電腦、手機、無畫面節點，網頁與雲端節點不推；開關與上面相同。本機收到後照舊用節點金鑰走 HTTPS 領取，授權檢查都在那裡。
 - 選到別台時當場問登入狀態（#6956）：`acct_list` 帶 `ask: true`，授權照讀清單那一套（`asn_relay_acct_list`），過了才由 `askNode` 推一個 `{ v: 1, t: "cmd", kind: "acct_ask" }` 給那一台，那台立刻多回報一次帳號，不敲門鈴。給誰由 `public.asn_relay_link_cmd_node`（migration `20261224440000_link_cmd_node.sql`，唯讀，用設備代號查上一條那支函式）決定。回應是原本那份清單多一欄 `asked`：`true` 有送到、`false` 那台沒連著或送不到；後台或帳號沒開就沒有這一欄。部署順序：先套 migration，再發 relay 函式。回復檔 `supabase/rollback/20261224440000_link_cmd_node_down.sql`。
 - 部署順序：先套 migration，再發 relay 函式。回復檔 `supabase/rollback/20261224300000_link_push_down.sql`。
 
@@ -126,7 +126,7 @@ migration `20261219130000_presence_channel_policy.sql` 在 `realtime.messages` �
 
 動作 `presence_token`（POST，不讀請求內文），邏輯在 `_shared/presence_token.ts`。身分只取自節點金鑰查到的節點（帳號代號、設備代號都不來自請求）；網頁節點、沒有帳號的節點一律 403，網頁級別 D。環境變數 `ASN_PRESENCE_JWT_SECRET` 沒設時回 404，且在金鑰驗證與任何資料庫呼叫之前就回，行為與動作不存在相同；設了才用 HS256 簽憑證。憑證宣告：`role`（authenticated）、`sub` 與 `asn_node`（設備代號）、`asn_tenant`（帳號代號）、`asn_scope`（presence）、`iat`、`exp`（三十分鐘），不放 `nbf`。回應 `{ token, expires_in, topic }`，不准快取；頻道名是 `asn-pres-` 加帳號代號。每節點每分鐘 6 次、每小時 60 次，超過回 429（記憶體限流，實例之間不共用，是軟限）。log 只記節點代號與結果（`presence_token ok`、`rate_limited`、`no_tenant`、`sign_failed`），不記憑證與秘密。
 
-動作 `link_token`（POST，不讀請求內文，#6787），邏輯在 `_shared/link_token.ts`，簽法沿用 `presence_token` 的 `signHs256`。身分只取自節點金鑰查到的節點，網頁則取自這筆網頁登入查到的節點；沒有帳號的節點一律 403。網頁級別 B（#6214），而且要環境變數 `ASN_LINK_WEB` 恰好是 `1` 才發給網頁，沒開回 403 `web_forbidden`（預設關）。環境變數 `ASN_LINK_TOKEN_SECRET` 沒設時回 404，且在金鑰驗證與任何資料庫呼叫之前就回；這把機密跟忙閒頻道那把不同，不沿用專案的 JWT 驗證金鑰，只放後台與 `relay.myasn.app` 的 Worker 兩邊的機密變數，不進 repo、log、文件。憑證宣告只有 `asn_scope`（link）、`asn_tenant`、`asn_node`、`jti`（每張不同的編號，Worker 靠它讓一張只收一次，#6939）、`iat`、`exp`（九十秒，Worker 只收效期不超過一百二十秒的）；上行開著時設備節點另帶 `asn_key`（金鑰標記，#6205），網頁節點另有 `asn_until`（登入滿 14 天的時間，取自 `asn_relay_web_touch` 回的 `node.ends_at`；Worker 把連線到期設成 30 分鐘與它取早，沒有這一欄就是 30 分鐘；閒置最短一檔 1 小時，比連線壽命長，不用帶，#6843），沒有 `role` 與 `sub`，所以不能拿去連忙閒頻道，忙閒憑證也過不了 Worker。回應 `{ token, expires_in }`，不准快取；電腦、手機、雲端節點領的時候，帳號的 `features.link_push` 開著、而且後台設好推下行的 `ASN_LINK_INTERNAL_SECRET` 與 `ASN_LINK_INTERNAL_URL` 才多帶 `push: true`，沒帶（沒開、沒設、查不到、舊後台）時用戶端連線照開，但保底輪詢不放慢（#6187）。每節點每分鐘 12 次、每小時 120 次，超過回 429（記憶體限流）。log 只記節點代號與結果，不記憑證。換機密時 Worker 另外認選用的 `ASN_LINK_TOKEN_SECRET_PREVIOUS`（兩把並存、簽發只用 `ASN_LINK_TOKEN_SECRET`），步驟見 `cloudflare/relay-proxy/README.md`「常駐層連線憑證換機密」（#6794）。
+動作 `link_token`（POST，不讀請求內文，#6787），邏輯在 `_shared/link_token.ts`，簽法沿用 `presence_token` 的 `signHs256`。身分只取自節點金鑰查到的節點，網頁則取自這筆網頁登入查到的節點；沒有帳號的節點一律 403。網頁級別 B（#6214），而且要環境變數 `ASN_LINK_WEB` 恰好是 `1` 才發給網頁，沒開回 403 `web_forbidden`（預設關）。環境變數 `ASN_LINK_TOKEN_SECRET` 沒設時回 404，且在金鑰驗證與任何資料庫呼叫之前就回；這把機密跟忙閒頻道那把不同，不沿用專案的 JWT 驗證金鑰，只放後台與 `relay.myasn.app` 的 Worker 兩邊的機密變數，不進 repo、log、文件。憑證宣告只有 `asn_scope`（link）、`asn_tenant`、`asn_node`、`jti`（每張不同的編號，Worker 靠它讓一張只收一次，#6939）、`iat`、`exp`（九十秒，Worker 只收效期不超過一百二十秒的）；上行開著時設備節點另帶 `asn_key`（金鑰標記，#6205），網頁節點另有 `asn_until`（登入滿 14 天的時間，取自 `asn_relay_web_touch` 回的 `node.ends_at`；Worker 把連線到期設成 30 分鐘與它取早，沒有這一欄就是 30 分鐘；閒置最短一檔 1 小時，比連線壽命長，不用帶，#6843），沒有 `role` 與 `sub`，所以不能拿去連忙閒頻道，忙閒憑證也過不了 Worker。回應 `{ token, expires_in }`，不准快取；電腦、手機、雲端節點領的時候（#8817），帳號的 `features.link_push` 開著、而且後台設好推下行的 `ASN_LINK_INTERNAL_SECRET` 與 `ASN_LINK_INTERNAL_URL` 才發憑證並多帶 `push: true`；帳號沒開、沒設內部機密、查不到都回 403 `link_off`，用戶端照「後台沒有開放這台的即時連線」退避（電腦 5 分鐘起倍增到 30 分鐘），保底輪詢照舊；查旗標本身出錯回 503 `unavailable`：電腦版當暫時不通、照一般失敗重試；雲端代理與網頁共用的連線層（`app/ui/lib/link/link-line.mjs`）看到任何帶錯誤代號的回應都當被拒絕，一樣歇 5 分鐘再試（#8817 之後的雲端代理那張再看要不要只認 401、403、404）。鑰匙已被換掉的 401 排在這道檢查前面。這樣帳號旗標管得住所有端，要全關就拿掉 `ASN_LINK_TOKEN_SECRET`（`link_token` 回 404）。每節點每分鐘 12 次、每小時 120 次，超過回 429（記憶體限流）。log 只記節點代號與結果，不記憑證。換機密時 Worker 另外認選用的 `ASN_LINK_TOKEN_SECRET_PREVIOUS`（兩把並存、簽發只用 `ASN_LINK_TOKEN_SECRET`），步驟見 `cloudflare/relay-proxy/README.md`「常駐層連線憑證換機密」（#6794）。
 
 設備用節點金鑰領連線憑證時，後台多問一次 `asn_relay_link_key_until`（`20261226500000_link_key_until.sql`，回復檔在 `supabase/rollback/`，只給 `service_role`）這把是不是現用的（#6187）：現用的照舊；換鑰後還在十分鐘寬限的，憑證帶 `asn_until`＝寬限結束的時間，換鑰後，舊的連線在寬限結束時一起收掉。查不到（例如 migration 還沒套）先發最長十分鐘的連線，不擋。網頁不問這一支，`link_token` 沒開時也不會呼叫。
 
@@ -294,12 +294,32 @@ node <新版目錄>/release/backend_deploy.mjs fn --record-only
 - 套一支 migration 之後，在對應的 PR 或單上留一行「已套用（時間、驗證結果）」。
 - migration 只新增檔案，已套用的不改；每個 migration 盡量附回復做法（見 `supabase/rollback/` 的寫法）。
 - 名單鈴分流（#5111，`20261219140000_roster_bell_split.sql`）：開關在名單鈴設定表的 `status_skip_ready`，預設關；要關回現況，把它改回 false 即可，不用發版也不用回復檔。回復檔 `supabase/rollback/20261219140000_roster_bell_split_down.sql` 把兩支函式逐字換回 `20261219120000_roster_bell_merge.sql` 的版本並拿掉新欄位；回復後 Edge 的 `asn_relay_set_presence_ready` 會找不到函式，只記 log，不影響在線回報。
+- 名單鈴多敲幾種變動（#8821，`20261229821000_roster_bell_more.sql`）：ASN 在線回報的狀態、說明、版本、種類、更新狀態真的變了，或剛上線、正常關閉，在線回報函式自己敲名單鈴，回應多 `bell_topics`（和 `bell_due_ms`）；只換前景、同樣內容再報不敲。設備頭像、夥伴頭像、設備改名寫入成功後，Edge 再呼叫新函式 `asn_relay_roster_ring` 敲同一個名單鈴。都走名單鈴原本的 30 秒合併，只敲同帳號別台、不敲送出的那台；分流開著也照敲，因為分流頻道只帶夥伴忙閒，不帶 ASN 自己的狀態。部署順序反過來：**先發 relay 函式、再套 migration**。新 relay 配舊資料庫完全照舊（在線回報沒有 `bell_topics` 就不敲，`asn_relay_roster_ring` 找不到只記 log）；舊 relay 配新資料庫不行，在線回報會把別台名單變動留下的待敲領走、回給不會敲的舊 relay，那些變動就沒人敲了。要退回只套回復檔，relay 函式不用退。回復檔 `supabase/rollback/20261229821000_roster_bell_more_down.sql` 把在線回報函式逐字換回 `20261227500700_pair_hooks.sql` 的版本並拿掉新函式。
 - 兩人對話的表（#3069，`20261227500000_dm_room_schema.sql`）與群組發言冪等鍵（#6825，`20261224120500_room_post_client_id.sql`）共用 `relay.room_messages.client_id`，誰先套都行。回退時先退兩人對話那一整串，再退群組冪等鍵：兩人對話的回復檔看到群組那邊的 `client_node` 還在，就留著共用欄位；群組冪等鍵的回復檔一律刪掉這一欄，兩人對話還在時先退它，會連兩人對話的唯一索引一起刪掉。
 - `supabase/.temp/` 是 CLI 的本機暫存，已列入 `.gitignore`。
 - 後端單元測試：`cd supabase/functions && deno test -A _shared/`。
 - 型別檢查（CI 也跑）：`cd supabase/functions && deno check */index.ts`。
 - 冒煙測試：用假金鑰與不帶金鑰呼叫 `?action=whoami`，兩者都應回 401。
 - 不要在 SQL 查詢或 log 中輸出 `key_hash`、金鑰或訊息內文。
+
+### 打開與關回 `dm_rooms`（一對一改走兩人聊天室，#3069）
+
+在正式環境打開、關回、搬舊信，都要先問擁有者。下面用部署的那個後台角色跑，`帳號` 是使用者的 uuid。搬信、寫回那兩支一次只做一批：把回傳的 `next` 原樣帶進下一次，直到 `done` 是 `true`；中途停掉就從頭再跑，不會重複。
+
+打開：
+
+1. 開關還關著時搬舊信：`select relay.dm_migrate_step('帳號');`，之後 `select relay.dm_migrate_step('帳號', '上一次的 next');`。
+2. 核對：`select * from relay.dm_migration_check('帳號');`，`missing_letters` 要是 0 才往下。
+3. 打開：`select public.asn_relay_dm_rooms_set('帳號', true);`。
+4. 馬上照第 1 步再搬一次，補上搬完到打開之間寄的信，再核對一次。
+
+關回（兩步當成同一個動作，中間不要停）：
+
+1. 關掉：`select public.asn_relay_dm_rooms_set('帳號', false);`。
+2. **馬上寫回舊表**：`select relay.dm_rollback_step('帳號');`，一樣帶 `next` 跑到 `done`。開關還開著時它會回 `still_on`，不會動。
+3. 核對：`relay.dm_migration_check('帳號')` 的 `unreturned_letters` 要是 0。
+
+只關開關、沒寫回的話，打開期間寄出、還沒收的信只在新表，收信端看不到，也不會報錯。之後補跑寫回就會收到。
 
 ## 與舊後台的差異
 

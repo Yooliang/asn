@@ -85,7 +85,7 @@ export async function requestLaunch(deps: LaunchDeps, actor: string, raw: Json, 
   };
   const r = await call(deps, "asn_relay_launch", { ...args, ...clientIdArg(raw.client_id) }, args);
   if (isReply(r)) return r;
-  await deps.ring(r.data.bell_topic);
+  await deps.ring(r.data.bell_topic, {}, { cmd: "launch" });
   const pid = validLaunchPartnerId(r.data.partner_id);
   return { status: 200, body: pid ? { id: r.data.id, partner_id: pid } : { id: r.data.id } };
 }
@@ -309,7 +309,7 @@ export async function handleNodeLaunchAction(deps: LaunchDeps, me: { id: string 
     const r = await call(deps, "asn_relay_launch_cancel", { p_actor: me.id, p_id: id, ...(signedUser ? { p_signed_user: signedUser } : {}) });
     if (isReply(r)) return r;
     const { bell_topic, ...body } = r.data;
-    if (typeof bell_topic === "string" && body.cancel_status === "pending") await deps.ring(bell_topic);
+    if (typeof bell_topic === "string" && body.cancel_status === "pending") await deps.ring(bell_topic, {}, { cmd: "launch" });
     return { status: 200, body };
   }
   if (action === "launch_cancel_result") {
