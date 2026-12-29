@@ -1,4 +1,5 @@
 import { KIND_BADGE, givenLabel, isAiMember, safeLabel, shownLabel } from '../rooms/groups.mjs'
+import { mentionRe, nameEnds } from './mention-match.mjs'
 import { normalizeSearchQuery } from './search.mjs'
 import { esc } from './text.mjs'
 
@@ -14,7 +15,7 @@ export function mentionTargets(members) {
     const kind = isAiMember(m) ? 'ai' : 'human'
     if (kind === 'human' && m.mine === true) continue
     const label = memberMentionLabel(m)
-    if (!label || /\s{2,}|[@\n]/.test(label) || seen.has(label) || isKeyOfOther(label, m)) continue
+    if (!label || label.includes('\n') || seen.has(label) || isKeyOfOther(label, m)) continue
     seen.add(label); out.push({ label, kind })
   }
   return out.sort((a, b) => (a.kind === b.kind ? 0 : a.kind === 'human' ? -1 : 1))
@@ -22,13 +23,24 @@ export function mentionTargets(members) {
 
 const NOT_BEFORE = /[A-Za-z0-9._%+\-/@＠]/
 export const LINK_BEFORE = /(?:https?:\/\/|www\.)[^\s<>")\]\u3000-\u303f\uff00-\uffef]*$/
-export function mentionQuery(text, caret) {
+const insideName = (t, at, c, targets) => {
+  const names = (Array.isArray(targets) ? targets : []).map(x => x.label.toLowerCase()).filter(n => /[@＠]/.test(n))
+  for (let p = at - 1; names.length && p >= 0; p--) {
+    if (t[p] !== '@' && t[p] !== '＠') continue
+    const typed = t.slice(p + 1, c).toLowerCase()
+    if (names.some(n => n.startsWith(typed))) return p
+  }
+  return at
+}
+const insideDone = (rest, typed, targets) => (Array.isArray(targets) ? targets : []).some(({ label }) => label.length > typed && rest.toLowerCase().startsWith(label.toLowerCase()) && nameEnds(rest.slice(label.length)))
+export function mentionQuery(text, caret, targets = []) {
   const t = String(text ?? '')
   const c = Number.isInteger(caret) ? Math.min(Math.max(caret, 0), t.length) : t.length
-  const at = c > 0 ? Math.max(t.lastIndexOf('@', c - 1), t.lastIndexOf('＠', c - 1)) : -1
+  const last = c > 0 ? Math.max(t.lastIndexOf('@', c - 1), t.lastIndexOf('＠', c - 1)) : -1
+  const at = insideName(t, last, c, targets)
   if (at < 0 || (at > 0 && (NOT_BEFORE.test(t[at - 1]) || LINK_BEFORE.test(t.slice(Math.max(0, at - 300), at))))) return null
   const q = t.slice(at + 1, c)
-  if (/\s/.test(q) || [...q].length > MENTION_MAX_QUERY) return null
+  if (/\s/.test(q) || [...q].length > MENTION_MAX_QUERY || insideDone(t.slice(at + 1), q.length, targets)) return null
   return { start: at, query: q }
 }
 
@@ -50,7 +62,6 @@ export function applyMention(text, q, label) {
   return { text: t.slice(0, q.start) + ins + gap + next, caret: q.start + ins.length + 1 }
 }
 
-const BOUNDARY = '(?![-_])(?=$|[\\s\\p{P}\\p{S}])'
 export function mentionMarks(members) {
   const all = (Array.isArray(members) ? members : []).filter(Boolean)
   const rows = all.map(m => ({ ai: isAiMember(m), name: shownLabel(m.display_label, m.name), shown: [memberMentionLabel(m), shownLabel(m.display_label, m.label)] }))
@@ -60,21 +71,10 @@ export function mentionMarks(members) {
   return { labels: uniq(rows.flatMap(r => [...r.shown, alone(r.name) && r.name])), aiNames: uniq(rows.filter(r => r.ai).map(r => r.name)) }
 }
 
-function mentionRe(labels, aiNames = []) {
-  const names = [...new Set([...labels, ...aiNames].filter(Boolean))].sort((a, b) => b.length - a.length)
-  const tail = n => (aiNames.includes(n) ? `(?:（[^（）<]{1,60}）)${labels.includes(n) ? '?' : ''}` : '')
-  return names.length ? new RegExp(`@(${names.map(n => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + tail(n)).join('|')})${BOUNDARY}`, 'giu') : null
-}
-
-export function hasMention(text, label, labels) {
-  const re = mentionRe([label, ...labels])
-  return re !== null && [...String(text).matchAll(re)].some(m => m[1].toLowerCase() === label.toLowerCase())
-}
-
 export function markMentions(html, labels, aiNames) {
   const escAll = list => (Array.isArray(list) ? list : []).map(n => esc(n ?? ''))
   const re = mentionRe(escAll(labels), escAll(aiNames))
-  if (!re || !String(html).includes('@')) return String(html)
+  if (!re || !/[@＠]/.test(String(html))) return String(html)
   let skip = 0
   return String(html).split(/(<[^>]+>)/).map(seg => {
     if (seg.startsWith('<')) {
@@ -82,14 +82,8 @@ export function markMentions(html, labels, aiNames) {
       else if (/^<\/(code|pre|a)>/i.test(seg)) skip = Math.max(0, skip - 1)
       return seg
     }
-    return skip ? seg : seg.replace(re, (all, name) => `<span class="mention">@${name}</span>`)
+    return skip ? seg : seg.replace(re, all => `<span class="mention">${all}</span>`)
   }).join('')
 }
 
 export const memberMentionLabel = m => givenLabel(m?.display_label) || safeLabel(m?.label || m?.name)
-
-export function mentionedIn(text, labels) {
-  const t = String(text ?? '')
-  if (!t.includes('@')) return []
-  return (Array.isArray(labels) ? labels : []).filter(n => typeof n === 'string' && n && new RegExp(`@${n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}${BOUNDARY}`, 'iu').test(t))
-}

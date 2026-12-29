@@ -5,9 +5,7 @@ use crate::relay::{encode_component, Relay};
 use base64::{engine::general_purpose::STANDARD, Engine};
 use serde_json::{json, Map, Value};
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 
-/// 照片（ASN 在前端壓成 webp）上限 5 MB；一般檔案不壓縮不轉檔，上限 25 MB
 pub const MAX_BYTES: usize = 5 * 1024 * 1024;
 pub const MAX_FILE_BYTES: usize = 25 * 1024 * 1024;
 pub const THUMB_MAX_CHARS: usize = 12_000;
@@ -271,13 +269,26 @@ pub async fn send_attachment(relay: &Relay, http: &reqwest::Client, payload: &Va
     send_attachment_signed(relay, http, payload, None).await
 }
 
-/// 同上；token＝登入憑證（有的話最後那封信標成本人）。只有 ASN 視窗的寄照片指令會帶
 pub async fn send_attachment_signed(relay: &Relay, http: &reqwest::Client, payload: &Value, token: Option<&str>) -> Result<Value, String> {
+    send_attachment_fresh(relay, http, payload, || std::future::ready(token.map(String::from))).await
+}
+
+pub const LAPSED_AFTER_UPLOAD: &str = "登入過期了，這則沒有送出。請重新登入後再按一次重送，已經傳好的檔案不用重傳";
+
+fn lapsed(e: &str) -> bool {
+    e.contains("HTTP 401")
+}
+
+pub async fn send_attachment_fresh<F, Fut>(relay: &Relay, http: &reqwest::Client, payload: &Value, token_now: F) -> Result<Value, String>
+where
+    F: Fn() -> Fut,
+    Fut: std::future::Future<Output = Option<String>>,
+{
+    let first = token_now().await;
+    let token = first.as_deref();
     let photo = parse_photo(payload)?;
     let caption = payload.get("caption").and_then(Value::as_str).unwrap_or("");
-    // 先把寄信欄位檢查完（收件人、說明文字長度），免得白傳一張圖才發現信寄不出去
     let text = photo_text(photo.kind, &photo.name, caption);
-    // 群組（payload.room）：走群組發言，一定要本人簽章；內文與一般信同一個替代文字，附件編號在上傳後才加
     let room = payload.get("room").and_then(Value::as_str).filter(|r| !r.is_empty()).map(String::from);
     let signed = token.map_or(false, |t| !t.is_empty());
     let mut body = if room.is_some() {
@@ -314,6 +325,8 @@ pub async fn send_attachment_signed(relay: &Relay, http: &reqwest::Client, paylo
             m.insert("client_id".into(), json!(c));
         }
     }
+    let fresh = if signed { token_now().await.filter(|t| !t.is_empty()).or(first.clone()) } else { None };
+    let token = fresh.as_deref();
     let sent = if room.is_some() {
         relay.signed_optional("room_post", Some(body), token).await
     } else {
@@ -321,11 +334,11 @@ pub async fn send_attachment_signed(relay: &Relay, http: &reqwest::Client, paylo
         relay.signed_optional("send", Some(body), token).await
     };
     if let Some(k) = &key {
-        if !sent.as_ref().is_err_and(|e| crate::relay::is_transient_api_err(e)) {
+        if !sent.as_ref().is_err_and(|e| crate::relay::is_transient_api_err(e) || lapsed(e)) {
             forget_upload(k);
         }
     }
-    let sent = sent.map_err(|e| explain(&e))?;
+    let sent = sent.map_err(|e| if room.is_some() && lapsed(&e) { LAPSED_AFTER_UPLOAD.to_string() } else { explain(&e) })?;
     if room.is_some() {
         let mut out = room_sent(&sent, &id, &photo);
         if let Some(msg) = room_missing_message(&missing_attachment_names(&[photo.name.clone()], &[id.clone()], &sent)) {
@@ -388,7 +401,8 @@ pub async fn download(relay: &Relay, http: &reqwest::Client, id: &str) -> Result
     if ext_of(&mime).is_none() {
         return Err("不認得的檔案型別，已取消".into());
     }
-    let res = http.get(url).timeout(Duration::from_secs(120)).send().await.map_err(|e| format!("下載失敗：{}", e.without_url()))?;
+    let size = info.get("bytes").and_then(Value::as_u64);
+    let res = http.get(url).timeout(transfer_time(size.unwrap_or(0))).send().await.map_err(|e| format!("下載失敗：{}", e.without_url()))?;
     if !res.status().is_success() {
         return Err(format!("下載失敗（HTTP {}）", res.status().as_u16()));
     }
@@ -396,7 +410,7 @@ pub async fn download(relay: &Relay, http: &reqwest::Client, id: &str) -> Result
     if bytes.len() > limit_of(&mime) {
         return Err(format!("檔案超過 {} MB 上限，已取消", limit_of(&mime) / 1024 / 1024));
     }
-    if let Some(n) = info.get("bytes").and_then(Value::as_u64) {
+    if let Some(n) = size {
         if n as usize != bytes.len() {
             return Err("檔案大小不符，已取消".into());
         }
@@ -534,6 +548,12 @@ mod upload_tests;
 #[path = "attach/resend_7944_tests.rs"]
 #[cfg(test)]
 mod resend_7944_tests;
+#[path = "attach/token_expire_8545_tests.rs"]
+#[cfg(test)]
+mod token_expire_8545_tests;
 #[path = "attach/upload.rs"]
 mod upload;
 pub use upload::upload_one;
+#[path = "attach/transfer_time.rs"]
+mod transfer_time;
+pub use transfer_time::{size_time, transfer_time};

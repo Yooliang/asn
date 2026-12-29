@@ -10,8 +10,11 @@ import { withDeviceBuddies } from '../device/device-buddies.mjs'
 import { REPORT_RETRY_MS, shouldRetryReport } from '../device/device-state.mjs'
 import { nextReport } from '../core/report-reload.mjs'
 import { SWITCH_CANCELLED_DETAIL, SWITCH_CANCEL_TEXT, cancelFailText, notTakenText, switchFailReason } from '../account/switch-result.mjs'
+import { switchRounds, switchStillText } from '../account/switch-wait.mjs'
 import { acctErrorText } from '../account/acct-error.mjs'
 import { uniqueStrings } from '../core/value.mjs'
+import { sendAcctSwitch } from '../core/client-id.mjs'
+import { sinceMs } from '../core/paced-query.mjs'
 
 export const ACCT_TEXT = {
   button: '選項',
@@ -78,7 +81,7 @@ export async function runAcctSwitch(transport, node, email, { vendor, onUpdate =
   const emit = v => { onUpdate(v); return v }
   emit({ phase: 'sending', text: '送出中…', done: false })
   let sent
-  try { sent = await transport.acctSwitch(node, email, vendor) } catch (e) { return emit({ phase: 'failed', text: acctErrorText(e), done: true, fail: { error: e } }) }
+  try { sent = await sendAcctSwitch({ node, email, ...(vendor ? { vendor } : {}) }, b => transport.acctSwitch(node, email, vendor, b.client_id)) } catch (e) { return emit({ phase: 'failed', text: acctErrorText(e), done: true, fail: { error: e } }) }
   if (!sent?.id) return emit({ phase: 'failed', text: switchFailReason({ code: 'no_id' }), done: true, fail: { code: 'no_id' } })
   let last = { phase: 'waiting', text: remoteStatusText({ status: 'pending' }), done: false }
   emit(last)
@@ -105,27 +108,22 @@ export async function runAcctSwitch(transport, node, email, { vendor, onUpdate =
       } finally { asking = false }
     },
   } : null
-  for (let i = 0; i < pollMax; i++) {
-    await sleep(pollMs)
-    if (stopped) return emit(stopped)
-    let st
-    try { st = ((await transport.acctStatus([sent.id]))?.switches ?? []).find(x => x.id === sent.id) } catch (e) { return emit({ phase: 'failed', text: acctErrorText(e), done: true, fail: { error: e } }) }
+  const read = () => (stopped ? null : transport.acctStatus([sent.id]))
+  for await (const { st, waited, last: end, tell, trouble, why } of switchRounds({ id: sent.id, read, sleep, pollMs, pollMax })) {
     if (stopped) return emit(stopped)
     if (!st) return emit({ phase: 'failed', text: '查不到這個指令的結果。', done: true, fail: { code: 'missing' } })
     if (st.status === 'failed' && st.detail === SWITCH_CANCELLED_DETAIL) return emit(cancelled)
-    const waited = (i + 1) * pollMs
-    const text = remoteStatusText(st, email, waited)
+    const text = tell(remoteStatusText(st, email, waited))
     if (isFinalStatus(st.status)) return emit({ phase: st.status === 'ok' ? 'done' : 'failed', text, done: true, ...(st.status === 'ok' ? {} : { fail: { status: st.status, detail: st.detail } }) })
+    if (end) return emit({ phase: 'waiting', text: switchStillText(st.status), done: true, fail: { code: 'timeout', status: st.status, detail: why } })
     const slow = notTakenText(st, waited)
     const offer = cancel && slow && cancelNote !== SWITCH_CANCEL_TEXT.taken && cancelNote !== SWITCH_CANCEL_TEXT.over
     last = { phase: 'waiting', text, done: false, ...(offer ? { cancel } : {}) }
     if (asking) continue
-    emit({ ...last, note: cancelNote ? (st.status === 'taken' ? SWITCH_CANCEL_TEXT.taken : cancelNote) : slow })
+    emit({ ...last, note: cancelNote ? (st.status === 'taken' ? SWITCH_CANCEL_TEXT.taken : cancelNote) : trouble || slow })
   }
-  return emit({ phase: 'failed', text: '等太久了，那台電腦沒有回應；稍後再看它的帳號清單。', done: true, fail: { code: 'timeout' } })
 }
 
-// 「設備與帳號」內頁上方的兩個分頁（#650）；預設「設備」
 export const ACCT_TABS = Object.freeze([{ key: 'devices', label: '設備' }, { key: 'accounts', label: '帳號' }])
 export const acctTabOf = v => (v === 'accounts' ? 'accounts' : 'devices')
 
@@ -192,9 +190,8 @@ export function createReportPrefetch({ read, max = REPORT_PREFETCH_MAX, gapMs = 
   return async function run(nodes, onResult) {
     const t = now()
     const all = uniqueStrings(nodes)
-    const inGap = t - lastAt < gapMs
+    const inGap = sinceMs(lastAt, t) < gapMs
     const queue = inGap ? all.filter(n => failedAt.has(n) && shouldRetryReport({ read: true, failedAt: failedAt.get(n) }, t, retryMs)) : all
-    // 沒有要讀的節點（例如名單還沒載入）就不記時間：不然剛開 App 就進設備頁，接下來一分鐘都不會再讀、別台的帳號列表一分鐘出不來
     if (!queue.length) return !inGap && !all.length
     if (!inGap) lastAt = t
     const worker = async () => {

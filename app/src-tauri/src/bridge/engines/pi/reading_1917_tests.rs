@@ -6,7 +6,7 @@ const SID: &str = "11111111-1111-4111-8111-111111111111";
 fn put(home: &Path, extra: Value) {
     let dir = windows_dir(home);
     std::fs::create_dir_all(&dir).unwrap();
-    let mut v = json!({ "v": 1, "engine": "pi", "ext": 6, "sessionId": SID, "name": "小丙", "pid": 7, "cwd": "D:/g/x", "state": "busy", "at": NOW });
+    let mut v = json!({ "v": 1, "engine": "pi", "ext": 7, "sessionId": SID, "name": "小丙", "pid": 7, "cwd": "D:/g/x", "state": "busy", "at": NOW });
     v.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
     std::fs::write(dir.join(format!("{SID}.json")), v.to_string()).unwrap();
 }

@@ -4,7 +4,7 @@ use crate::bridge::engines::{pi, pi_control};
 const SID: &str = "psid";
 
 fn put(r: &Rig, state: &str, extra: Value) -> PartnerId {
-    put_ext(r, 6, state, extra)
+    put_ext(r, 7, state, extra)
 }
 
 fn put_ext(r: &Rig, ext: u64, state: &str, extra: Value) -> PartnerId {
@@ -59,7 +59,7 @@ fn _1917_pi_停下這一輪_沒有回應就把請求收回_擴充太舊直接說
     assert!(asked(&r).is_empty(), "留著的話，之後會停掉不相干的一輪");
 
     let r = rig(Opt::default());
-    let id = put_ext(&r, 5, "busy", json!({}));
+    let id = put_ext(&r, 6, "busy", json!({}));
     assert_eq!(press(&r, &id, "interrupt").detail, pi_control::OLD_EXT_SELF_OPS);
     assert!(asked(&r).is_empty());
 }

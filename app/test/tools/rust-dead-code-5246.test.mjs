@@ -6,6 +6,7 @@ import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { BASELINE, BASELINE_WINDOWS, TARGETS, assertCanWrite, baselineText, compareCounts, parseCargoJson, platformNote, readBaseline, reportLines, targetOf } from '../../../ci/rust-dead-code.mjs'
 import { resolveBaseRef, existsAt, showAt } from '../helpers/pr-base.mjs'
+import { LINUX_WIN } from '../../../ci/scope.mjs'
 
 const APP = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const REPO = path.join(APP, '..')
@@ -104,10 +105,6 @@ test('#5246 CI 的 windows-check 工作在測試之後跑 Windows 棘輪，前�
 })
 
 test('#5246 只改棘輪腳本或 Windows 基準的 PR 也會跑 windows-check', () => {
-  const wf = readLf(path.join(REPO, '.github/workflows/asn-linux-build.yml'))
-  const line = wf.split('\n').find(l => /then win=true; fi\s*$/.test(l))
-  assert.ok(line, '找不到 scope 決定 windows 的那一行')
-  const re = new RegExp(line.match(/grep -Eq '([^']+)'; then win=true/)[1])
-  for (const f of ['ci/rust-dead-code.mjs', 'app/test/golden/rust-dead-code-baseline-windows.json', 'app/src-tauri/src/lib.rs']) assert.ok(re.test(f), `${f} 改了要跑 windows-check`)
-  assert.ok(!re.test('app/test/golden/rust-dead-code-baseline.json'), 'Linux 基準跟 Windows 無關')
+  for (const f of ['ci/rust-dead-code.mjs', 'app/test/golden/rust-dead-code-baseline-windows.json', 'app/src-tauri/src/lib.rs']) assert.ok(LINUX_WIN.test(f), `${f} 改了要跑 windows-check`)
+  assert.ok(!LINUX_WIN.test('app/test/golden/rust-dead-code-baseline.json'), 'Linux 基準跟 Windows 無關')
 })

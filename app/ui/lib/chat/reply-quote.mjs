@@ -2,6 +2,7 @@ import { LABEL_HIDDEN_MARKS, PARTNER_NAME_MAX } from '../partner/partner-name.mj
 import { FILE_LABEL, PHOTO_LABEL, photoLines } from '../photo/photo.mjs'
 import { cutText } from '../core/value.mjs'
 import { flatMarkdownText, markdownPlainText } from './markdown.mjs'
+import { hasMention } from './mention-match.mjs'
 
 export const QUOTE_PREFIX = '↩ 回覆 '
 export const EXCERPT_MAX = 40
@@ -56,20 +57,18 @@ export function replyTarget(m, { friend, meName, index } = {}) {
   const mine = m.k === 'me'
   const author = mine ? String(meName || '我') : String(m.who || friend?.nick || '對方')
   const can = friend?.room === true && !mine && (friend.mentionable ?? []).some(t => t.label === author)
-  return { author, excerpt, shown: quoteShown({ excerpt }, m).text, seq: Number.isInteger(m.seq) ? m.seq : undefined, index, mention: can ? author : '' }
+  return { author, excerpt, shown: quoteShown({ excerpt }, m).text, seq: Number.isInteger(m.seq) ? m.seq : undefined, index, mention: can ? author : '', ...(can ? { names: friend.mentionable.map(t => t.label) } : {}) }
 }
 
 export function composeReply(target, draft) {
   let d = String(draft ?? '').trim()
   if (!d) return ''
   if (!target) return d
-  if (target.mention && !d.includes(`@${target.mention}`)) d = `@${target.mention} ${d}`
+  if (target.mention && !hasMention(d, target.mention, target.names ?? [])) d = `@${target.mention} ${d}`
   return `${QUOTE_PREFIX}${cleanAuthor(target.author) || '對方'}：${target.excerpt}\n${d}`
 }
 
-// 點引用找回原訊息，回記錄裡的位置（-1＝找不到，可能在更早、還沒載入的紀錄）。
-// 有序號（群組）用序號；否則在這則之前找作者相符、內文以摘要開頭的最近一則
-export function findQuoted(log, index, quote, { meName } = {}) {
+export function findQuoted(log, index, quote, { meName, nick } = {}) {
   if (!quote || !Array.isArray(log)) return -1
   if (Number.isInteger(quote.seq)) {
     const i = log.findIndex(m => m?.seq === quote.seq)
@@ -78,12 +77,13 @@ export function findQuoted(log, index, quote, { meName } = {}) {
   const ex = String(quote.excerpt ?? '').replace(/…$/, '').trim()
   if (!ex) return -1
   const author = cleanAuthor(quote.author)
-  const byMe = meName != null && author === cleanAuthor(meName)
+  const byMe = meName != null && author === cleanAuthor(meName), byThem = !byMe && !!nick && author === cleanAuthor(nick)
+  const said = []
   for (let i = Math.min(index, log.length) - 1; i >= 0; i--) {
     const m = log[i]
-    if (!m || m.k === 'sys') continue
-    if (byMe ? m.k !== 'me' : m.k !== 'them' || (m.who && cleanAuthor(m.who) !== author)) continue
-    if (excerptOf(quotable(m), 1e9).startsWith(ex)) return i
+    if ((m?.k === 'me' || m?.k === 'them') && excerptOf(quotable(m), 1e9).startsWith(ex)) said.push(i)
   }
-  return -1
+  const named = m => (m.k === 'me' ? byMe || (!byThem && !!m.from && cleanAuthor(m.from) === author) : !byMe && cleanAuthor(m.who || nick) === author)
+  const unnamed = m => (m.k === 'me' ? !!nick && !byThem : !byMe && !m.who)
+  return said.find(i => named(log[i])) ?? said.find(i => unnamed(log[i])) ?? -1
 }

@@ -6,8 +6,8 @@ import fs from 'node:fs'
 closeAtEnd()
 
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
-const mig = read('../migrations/20261228120000_cloud_claim_gemini.sql')
-const down = read('../rollback/20261228120000_cloud_claim_gemini_down.sql')
+const mig = read('../migrations/20261228805000_cloud_claim_gemini.sql')
+const down = read('../rollback/20261228805000_cloud_claim_gemini_down.sql')
 
 const PGlite = await fastPGlite()
 const skip = PGlite ? false : '沒有安裝 @electric-sql/pglite（pglite）'
@@ -73,7 +73,7 @@ test('#1917 實跑：套用前 gemini 被擋；套用後自報、核准、綁定
 })
 
 test('#1917 線上現行的兩支函式各只有一處廠牌清單，套得上', () => {
-  for (const [file, name] of [['20261223600000_ip_limits_x10.sql', 'asn_device_code_start'], ['20261221400000_limit_tables.sql', 'asn_device_code_approve']]) {
+  for (const [file, name] of [['20261223600000_ip_limits_x10.sql', 'asn_device_code_start'], ['20261227540000_device_code_approve_again.sql', 'asn_device_code_approve']]) {
     assert.equal(fnFrom(file, name).split("('claude', 'codex', 'grok', 'muse')").length, 2, name)
     const later = fs.readdirSync(new URL('../migrations/', import.meta.url)).filter(f => f.endsWith('.sql') && f > file && read(`../migrations/${f}`).includes(`create or replace function public.${name}(`))
     assert.deepEqual(later, [], `${name} 有更新的版本，這裡要改對那一版`)

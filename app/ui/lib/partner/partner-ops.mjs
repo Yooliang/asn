@@ -1,6 +1,6 @@
 import { NAME_RE, NAME_RULE_ERR } from '../mobile/mobile-launch.mjs'
 import { isProcessEntry, isRelayRoom } from '../roster/roster.mjs'
-import { closedReasonOf, modernPageNames } from './partner-launch-ui.mjs'
+import { HEADLESS_ON_HINT, closedReasonOf, modernPageNames } from './partner-launch-ui.mjs'
 import { TERM_STATE_TEXT } from '../term/term-entry.mjs'
 import { DETAIL_TEXT } from './partner-status.mjs'
 import { sameAsCurrentName } from '../partner-id.mjs'
@@ -38,10 +38,10 @@ export const QUEUE_GIVE_UP_MS = 15 * 60 * 1000
 export const HANDOVER_GIVE_UP_MS = 3 * 60 * 60 * 1000 + 10 * 60 * 1000
 
 export const CLOSED_REASONS = Object.freeze({
-  noConsent: '到那台的 設定 → 安全性，勾「允許我的其他設備替這台開新夥伴」',
+  noConsent: '到那台的 設定 → 安全性，勾「允許我的其他設備替你的電腦開新夥伴」',
   noProfile: '那台還找不到 Claude，裝好後約一分鐘會自動更新',
   noCwd: '到那台的 設定 → 安全性，在「可以開新夥伴的資料夾」加上資料夾',
-  headlessNoConsent: '到那台執行 asn-bridge remote on',
+  headlessNoConsent: HEADLESS_ON_HINT,
   headlessNoCwd: '到那台進要用的資料夾執行一次 claude 並按信任，約一分鐘後會自動更新',
   inboxMode: '收件匣模式不提供遠端管理，請改用 asn-bridge run',
   respondMode: '自動回信模式不提供遠端管理，請改用 asn-bridge run',
@@ -52,7 +52,7 @@ export const REASON = {
   unknown: '還沒查到這台電腦的設定，請稍後再試',
   checking: '查詢中，請稍候…',
   offline: '這台電腦或這個視窗不在線',
-  closed: '這台電腦沒有開放遠端管理（要到電腦的 設定 → 安全性，勾「允許我的其他設備替這台開新夥伴」）',
+  closed: '這台電腦沒有開放遠端管理（要到電腦的 設定 → 安全性，勾「允許我的其他設備替你的電腦開新夥伴」）',
   deviceOffline: '電腦現在不在線，叫不醒（要讓電腦的 ASN 開著）',
   notClaude: '這位夥伴用的引擎還不能喚醒',
   unsupported: '電腦端或 ASN 服務還不支援，請先更新',
@@ -106,10 +106,9 @@ export function piModelChoices(models, current = '') {
   return { groups, selected: all.includes(cur) ? cur : all[0] ?? '' }
 }
 export const PI_MODEL_PICK_ERR = '請從清單選一個模型'
-export const PI_MODEL_REMOTE_NOTE = '查不到這台的模型清單（要在這台的設定打開「允許我的其他設備替這台開新夥伴」才會有），請照 pi 裡的名稱輸入'
+export const PI_MODEL_REMOTE_NOTE = '查不到這台的模型清單（要在這台的設定打開「允許我的其他設備替你的電腦開新夥伴」才會有），請照 pi 裡的名稱輸入'
 export const PI_MODEL_HINT = '請輸入模型，例如 claude-sonnet-5 或 anthropic/claude-sonnet-5（只能用英數與 . _ : / @ + -，合起來最多 99 字）'
 export const STALE_TEXT = 'ASN 版本可能太舊，或沒有在跑'
-export const POLL_FAIL_TEXT = '暫時查不到進度'
 export const LOST_TEXT = '沒有查到結果，請查看名單確認'
 
 const NON_AI_KINDS = new Set(['owner', 'person', 'human', 'phone', 'mobile', 'android', 'room', 'group'])
@@ -334,10 +333,27 @@ export function buildOpRequest(friend, op, input = {}) {
   return req
 }
 
-// ---------- 錯誤與進度 ----------
+export function opAsk(friend, op, input) {
+  const { new_name: newName, model, note } = buildOpRequest(friend, op, input)
+  const text = newName || model || note || ''
+  let mark = 0x811c9dc5
+  for (let i = 0; i < text.length; i++) mark = Math.imul(mark ^ text.charCodeAt(i), 0x01000193) >>> 0
+  return text && `${text.length}.${mark.toString(36)}`
+}
+export const sameAsk = (doing, wanted) => !wanted || doing === wanted
 
-// 喚醒的對話在這台電腦記在另一位夥伴名下（#2706）：電腦端回報的原句（與 src-tauri/src/bridge/partner_ops.rs 的 SESSION_OWNED 逐字相同，測試會對照）。
-// 後台沒有對應的代號，這句只會從電腦端經輪詢回來。再按一次也沒用（對話不會變成這一位的），和找不到對話紀錄一樣不接重試句；要改開新夥伴
+const NOT_SENT_TEXT = {
+  rename: () => t('partner.op_rename_not_sent'),
+  model: () => t('partner.op_model_not_sent'),
+  handover: () => t('partner.op_note_not_sent'),
+}
+export const opNotSentView = op => ({ phase: 'failed', done: true, text: NOT_SENT_TEXT[op](), noRetry: true })
+
+const QUEUED_TEXT = {
+  rename: told => told ? t('partner.op_rename_queued_told') : t('partner.op_rename_queued'),
+  model: told => told ? t('partner.op_model_queued_told') : t('partner.op_model_queued'),
+}
+
 export const SESSION_OWNED_TEXT = '這位夥伴的對話在這台電腦上屬於另一位夥伴，不能接回，請改開一位新夥伴'
 export function isSessionOwned(detail) {
   return String(detail ?? '').replace(/\s+/g, ' ').trim() === SESSION_OWNED_TEXT
@@ -381,16 +397,17 @@ const CODE_TEXT = {
   bad_request: BAD_REQUEST_TEXT,
   internal: 'ASN 暫時有問題，稍後再試',
 }
-// Rust／後台的錯誤字串（例如「partner_op HTTP 409 busy」）→ 給人看的中文
-export function opErrorText(msg) {
+const BUSY_WAIT_TEXT = CODE_TEXT.busy.split('；')[0]
+export function opErrorText(msg, { handing = false } = {}) {
   const m = msgOf(msg)
   if (isUnknownPartner(m)) return UNKNOWN_PARTNER_PLAIN
   if (isSignedOut(msg)) return REASON.needLogin
   if (isOffline(m)) return OFFLINE_TEXT
   const code = /HTTP (\d+) ?(\w*)/.exec(m)
+  if (code?.[2] === 'busy' && handing) return BUSY_WAIT_TEXT
   if (code && CODE_TEXT[code[2]]) return CODE_TEXT[code[2]]
-  if (code && code[1] === '404') return REASON.unsupported   // 舊後台沒有這個動作
-  if (!/HTTP/.test(m) && hasCjk(m) && m.length <= 80) return m   // Rust 端自己擋下的（已經是中文）
+  if (code && code[1] === '404') return REASON.unsupported
+  if (!/HTTP/.test(m) && hasCjk(m) && m.length <= 80) return m
   return '送出失敗，請稍後再試'
 }
 
@@ -453,7 +470,7 @@ export function isNoRecord(detail) {
 const REASON_PASSES = /稍後再試|請重新操作|暫時讀不到/
 const REASON_ENOUGH = /請|可選：|換個|不能|只能|無法|不支援|不合|沒有開|找不到這個|不存在了|已經在線上|的一樣|不用停/
 function reasonText(detail) {
-  const d = String(detail ?? '').replace(/\s+/g, ' ').trim()
+  const d = modernPageNames(String(detail ?? '').replace(/\s+/g, ' ').trim())
   if (d.includes(`「${INTERRUPT_OP}」`)) return t('partner.interrupt_old')
   if (d.includes(`「${NEW_CHAT_OP}」`)) return t('partner.new_chat_old')
   if (!d) return '沒有說明原因'
@@ -488,7 +505,8 @@ function progressOf(row, { op = row?.op, sentAt = 0, now = Date.now() } = {}) {
   const limit = row?.status !== 'taken' ? OP_GIVE_UP_MS : op === 'handover' ? HANDOVER_GIVE_UP_MS : op === 'rename' || op === 'model' ? QUEUE_GIVE_UP_MS : OP_GIVE_UP_MS
   switch (row?.status) {
     case 'ok': {
-      const v = { phase: 'done', done: true, text: DONE_TEXT[op] ?? '完成。' }
+      const queued = row.result?.queued === true && QUEUED_TEXT[op]
+      const v = { phase: 'done', done: true, text: queued ? queued(row.result.tells_failure === true) : DONE_TEXT[op] ?? '完成。' }
       if (op === 'handover' && row.result?.kind === 'pi_adopt') {
         const who = typeof row.result.name === 'string' ? short(row.result.name, 60) : ''
         const lost = droppedArgs(row.result)

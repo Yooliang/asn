@@ -7,6 +7,7 @@ import { createPinsSync } from '../../ui/lib/chat/pins-sync.mjs'
 import { createProjectsSync } from '../../ui/lib/roster/projects-sync.mjs'
 import { AsnCore } from '../../ui/lib/core/core.mjs'
 import { latestCall } from '../../ui/lib/core/latest-call.mjs'
+import { createDmState, withPairs } from '../../ui/lib/chat/pair-transport.mjs'
 import { createListPace, createPacedQuery, soonerAfterFails, wakeOnForeground } from '../../ui/lib/core/paced-query.mjs'
 import { SYNC_SLOW_MS } from '../../ui/lib/core/sync-loop.mjs'
 import * as launcherPoll from '../../ui/lib/launch/launcher-poll.mjs'
@@ -53,9 +54,9 @@ function openPage(tab) {
   const watchers = new Set()
   const talk = { messages: [{ seq: 1, from: 'x:amei', relation: 'other', from_kind: 'human', body: '早', at: '1969-12-31T00:00:00Z' }], readBy: 0 }
   const hit = (k, v) => async () => { n[k] += 1; return typeof v === 'function' ? v() : v }
-  const room = () => ({ id: 'g1', name: '小組', last_seq: talk.messages.length, mine: [{ member: HUMAN, unread: 0 }], members: [{ member: HUMAN, label: '我', member_kind: 'human', mine: true }] })
+  const room = () => ({ id: 'g1', name: '小組', last_seq: talk.messages.length, mine: [{ member: HUMAN, unread: talk.unread ?? 0 }], members: [{ member: HUMAN, label: '我', member_kind: 'human', mine: true }] })
   const readRoom = args => { n.reads += 1; return { messages: talk.messages.filter(m => m.seq > args.since), reads: talk.messages.filter(m => m.relation === 'mine').map(m => ({ seq: m.seq, read_count: talk.readBy, read_total: 2 })), wakes: [] } }
-  const hub = createRoomHub({ invoke: async () => ({}), groupApi: { confirmList: async () => { n.cards += 1; return { confirms: [] } } }, selfNode: ME.id, windowName: '網頁', now: time.now, visible: async () => tab.visible, roomApi: { rooms: hit('rooms', () => { if (talk.down) throw new Error('HTTP 500'); return { rooms: [room()] } }), read: async args => readRoom(args), post: async () => ({}) } })
+  const hub = createRoomHub({ invoke: async () => ({}), groupApi: { confirmList: async () => { n.cards += 1; return { confirms: [] } } }, selfNode: ME.id, windowName: '網頁', now: time.now, visible: async () => tab.visible, watched: async () => tab.visible && talk.unread === undefined, roomApi: { rooms: hit('rooms', () => { if (talk.down) throw new Error('HTTP 500'); return { rooms: [room()] } }), read: async args => readRoom(args), post: async () => ({}) } })
   const every = (fn, ms) => { const again = () => { fn(); time.set(again, ms) }; time.set(again, ms) }
   const synced = make => o => make({ ...o, now: time.now, schedule: time.set, clear: time.clear })
   const env = {
@@ -68,7 +69,7 @@ function openPage(tab) {
     AsnCore: class extends AsnCore { constructor(o) { super({ ...o, now: time.now, log: () => {} }) } },
     transport: { list: hit('list', { members: [] }), inbox: hit('inbox', { messages: [] }), ack: async () => {}, readSync: async () => ({ marks: {} }), sentStatus: async () => [] },
     chatsStore: { load: async () => null, save: async () => {} }, saveHealth: { watchStore: (_, s) => s, saveAgain() {} }, WEB_SAVE_LIMIT: undefined,
-    roomPollCounter: { hit() {} }, openedRooms: new Set([roomChatId('g1')]), sync() {}, pushLog() {}, remoteLaunchers: {}, remoteMachines: {}, launchersSeen: { value: 'loading' },
+    dm: createDmState(), createDmState, withPairs, roomPollCounter: { hit() {} }, openedRooms: new Set([roomChatId('g1')]), sync() {}, pushLog() {}, remoteLaunchers: {}, remoteMachines: {}, launchersSeen: { value: 'loading' },
     launchApi: { launchers: hit('launchers', {}) }, refreshKnown: async () => {}, replacePace: { tick: async () => {}, wake: async () => {} }, setInterval: every, setTimeout: time.set, Date: { now: time.now },
   }
   const page = new Function(...Object.keys(env), CODE)(...Object.values(env))
@@ -77,7 +78,7 @@ function openPage(tab) {
   return {
     ...page, tab, n, paces, talk, pace: p => page.core.emit('relay-pace', p),
     pulls: () => Object.fromEntries(PULLS.map(k => [k, n[k]])),
-    slow: () => paces.at(-1)?.list_ms > 0,
+    unread: () => hub.rowOf('g1').unread, slow: () => paces.at(-1)?.list_ms > 0,
     say: async () => { talk.messages.push({ seq: talk.messages.length + 1, from: HUMAN, relation: 'mine', from_kind: 'human', body: '嗨', at: new Date(time.now()).toISOString() }); talk.readBy = 1; await hub.refresh(); await hub.read('g1', { force: true }) },
     show: on => { tab.show(on); for (const fn of [...watchers]) fn() },
   }
@@ -194,6 +195,19 @@ test('#8010 十分鐘內自己發過言、還有人沒讀：群組照每分鐘�
   assert.deepEqual([got.rooms, got.reads, got.list], [9, 9, 2])
   await w.pass(6 * MIN)
   assert.equal((await w.during(p, 20 * MIN)).rooms, 4)
+})
+
+test('#8529 放慢中有群組未讀：照每分鐘看群組清單，別台讀完最慢一分鐘就消；都讀完回五分鐘', async t => {
+  const w = await slowed(t)
+  const [p] = w.pages
+  p.talk.unread = 2
+  await w.during(p, 0, () => ring(w.bells[0], 'roster'))
+  const got = await w.during(p, 10 * MIN)
+  assert.deepEqual([got.rooms, got.list], [10, 2])
+  p.talk.unread = 0
+  await w.pass(MIN + 10_000)
+  assert.equal(p.unread(), 0)
+  assert.equal((await w.during(p, HOUR)).rooms, 12)
 })
 
 test('#8010 放慢中群組讀不到：10 秒起再試、最慢每分鐘一次；讀到了回五分鐘一次', async t => {

@@ -1,4 +1,3 @@
-use super::reply_parts::reply_parts;
 use super::*;
 use crate::bridge::engines::acp_worker::{background_lost, OLD_TIMER};
 
@@ -52,17 +51,11 @@ impl Core {
             if rooms::is_no_reply(text) {
                 return;
             }
-            let ok = self.post_room_parts(from, &o.id, r, text).await;
+            let ok = self.post_room_parts(from, &o.id, (r, p.target_id.as_ref()), text).await;
             return self.log.line(&format!("later result from {from} id={id} posted={ok}"));
         }
         let to = Self::node_agent(&o.from_node, &o.from_agent);
-        let mut sent = true;
-        for part in reply_parts(text) {
-            sent = !matches!(self.send_reply(from, &o, &part, None).await, outbox::ReplyOutcome::Failed);
-            if !sent {
-                break;
-            }
-        }
+        let sent = !matches!(self.send_reply_parts(from, &o, text, None).await.0, outbox::ReplyOutcome::Failed);
         if sent {
             self.corr_note(who.as_ref(), Dir::Replied, from, &to, &o.id, text, &[]);
         }

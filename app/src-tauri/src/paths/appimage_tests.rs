@@ -104,6 +104,20 @@ fn 再開一次_asn_開的是安裝檔本身() {
     assert_eq!(file_from(Some(Path::new(DIR)), Some(d.path().join("不在了").into()), exe.clone()), exe);
 }
 
+fn reads_env(src: &str) -> bool {
+    src.contains("env::vars") || src.split("env::{").skip(1).any(|part| part.split('}').next().unwrap().contains("vars"))
+}
+
+#[test]
+fn 讀整份環境的幾種寫法都認得() {
+    for bad in ["std::env::vars()", "use std::env;\nfn a() { env::vars_os(); }", "use std::env::vars;", "use std::env::{self, vars_os};"] {
+        assert!(reads_env(bad), "{bad}");
+    }
+    for fine in ["std::env::var(\"HOME\")", "crate::appimage::vars()", "use std::env::{self, temp_dir};\nlet vars = 1;"] {
+        assert!(!reads_env(fine), "{fine}");
+    }
+}
+
 #[test]
 fn 交給子程式的環境只從這裡讀() {
     fn walk(d: &Path, out: &mut Vec<PathBuf>) {
@@ -123,12 +137,13 @@ fn 交給子程式的環境只從這裡讀() {
         .iter()
         .map(|f| (f.strip_prefix(&root).unwrap().to_string_lossy().replace('\\', "/"), f))
         .filter(|(rel, _)| rel != "paths/appimage.rs" && !rel.contains("test"))
-        .filter(|(_, f)| crate::settings::src_scan::prod_source(&std::fs::read_to_string(f).unwrap()).contains("std::env::vars"))
+        .filter(|(_, f)| reads_env(&crate::settings::src_scan::prod_source(std::fs::read_to_string(f).unwrap())))
         .map(|(rel, _)| rel)
         .collect();
     assert!(bad.is_empty(), "這些地方要改用 crate::appimage::vars／vars_os：{bad:?}");
-    for (file, needle) in [("lib/system_cmds.rs", "::new(\"xdg-open\")"), ("agent_tools/install.rs", "::new(term)")] {
+    for (file, needle) in [("lib/system_cmds.rs", "::new(\"xdg-open\")"), ("agent_tools/login_terminal.rs", "::new(terminal)")] {
         let src = std::fs::read_to_string(root.join(file)).unwrap();
+        assert!(src.contains(needle), "{file} 找不到 {needle}：搬家或改寫法時這裡要跟著改");
         for part in src.split(needle).skip(1) {
             assert!(part.split(".spawn()").next().unwrap().contains("appimage::clean("), "{file} 的 {needle} 要先清環境");
         }

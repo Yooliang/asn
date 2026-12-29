@@ -75,11 +75,21 @@ test('#7947 連結已經有人用了才按撤銷：說清楚撤銷不了、人�
     const { step, error, link, busy } = t.flow.state
     return { step, error, link: Boolean(link), busy }
   }
-  assert.deepEqual(await press('404 not_found'), { step: 'spent', error: '', link: false, busy: false })
+  for (const why of ['410 invite_used', '404 not_found']) assert.deepEqual(await press(why), { step: 'spent', error: '', link: false, busy: false })
   assert.deepEqual(await press('500 internal'), { step: 'link', error: '伺服器發生錯誤，晚點再試。', link: true, busy: false })
   const sheet = fs.readFileSync(new URL('../../ui/lib/rooms/group-sheet.mjs', import.meta.url), 'utf8')
   assert.match(sheet, /s\.step === 'spent'">\{\{ INVITE_SPENT \}\}</)
   assert.match(INVITE_SPENT, /已經有人用了.*成員與設定/)
+  assert.doesNotMatch(INVITE_SPENT, /過期/)
+})
+
+test('#8459 打開邀請時群組已經結束或滿了：說原因，沒有加入可以按', async () => {
+  for (const [why, text] of [['410 room_closed', '這個群組已經結束了。'], ['409 member_limit', '群組人數已達上限。']]) {
+    const t = setup({ respond: { group_invite_preview: new Error(`group_invite_preview HTTP ${why}`) } })
+    await t.flow.openJoin(CODE)
+    const { step, error, join } = t.flow.state
+    assert.deepEqual({ step, error, join }, { step: 'input', error: text, join: null })
+  }
 })
 
 test('邀請（群組）：只看得到加入後的訊息，不帶紀錄', async () => {

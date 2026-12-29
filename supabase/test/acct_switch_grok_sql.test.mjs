@@ -7,7 +7,7 @@ const dir = new URL('../migrations/', import.meta.url)
 const read = f => fs.readFileSync(new URL(f, dir), 'utf8').replace(/\r+\n/g, '\n')
 const base = read('20261021040000_asn_account_switch.sql').replace(/irori_relay_/g, 'asn_relay_').split('-- 90 天清理')[0] + 'commit;'
 const later = ['20261023160000_acct_report_vendors.sql', '20261024130000_acct_switch_signed.sql', '20261026100000_acct_switch_signed_flag.sql', '20261026200000_acct_vendor_grok.sql']
-const widened = '20261227216000_acct_switch_codex.sql'
+const widened = '20261228802000_acct_switch_codex.sql'
 
 closeAtEnd()
 const PGlite = await fastPGlite()

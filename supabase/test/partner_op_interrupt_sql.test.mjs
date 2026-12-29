@@ -4,13 +4,13 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
-const mig = read('../migrations/20261228100000_partner_op_interrupt.sql')
-const down = read('../rollback/20261228100000_partner_op_interrupt_down.sql')
+const mig = read('../migrations/20261228803000_partner_op_interrupt.sql')
+const down = read('../rollback/20261228803000_partner_op_interrupt_down.sql')
 const now = read('../migrations/20261208190000_node_online_rule.sql')
 const OLD = "'info', 'rename', 'model', 'close', 'handover', 'resume', 'restart', 'remove'"
 
-test('#7962 #1917 靜態：只改動作清單和等交接時放行的動作，不動權限；回復檔不刪資料', () => {
-  assert.equal((mig.replaceAll("''", "'").match(/'remove', 'interrupt', 'new_chat'\)/g) ?? []).length, 2)
+test('#7962 靜態：只改動作清單和等交接時放行的動作，不動權限；回復檔不刪資料', () => {
+  assert.equal((mig.replaceAll("''", "'").match(/'remove', 'interrupt'\)/g) ?? []).length, 2)
   for (const f of [mig, down]) { assert.match(f, /^begin;$/m); assert.match(f, /^commit;$/m); assert.doesNotMatch(f, /delete |truncate |drop table|grant |revoke /i) }
 })
 
@@ -63,20 +63,18 @@ test('#7962 實跑：interrupt 收得下並寫進資料表；沒開放遠端管�
   assert.equal((await op('bogus')).error, 'bad_request')
 })
 
-test('#1917 實跑：等它寫交接的時候收得下停下這一輪，開新對話要等；平常 new_chat 收得下', { skip }, async () => {
+test('#7962 實跑：等它寫交接的時候也收得下停下這一輪', { skip }, async () => {
   const { db, op } = await boot()
   assert.ok((await op('handover')).id)
   await db.exec("update relay.partner_ops set status = 'taken'")
-  assert.equal((await op('new_chat')).error, 'busy')
+  assert.equal((await op('restart')).error, 'busy')
   assert.ok((await op('interrupt')).id)
-  await db.exec("update relay.partner_ops set status = 'ok', done_at = now()")
-  assert.ok((await op('new_chat')).id)
 })
 
-test('#7962 #1917 實跑：函式只差那兩處，別張異動檔先改過的留著；重跑不變，回復檔換得回原樣', { skip }, async () => {
+test('#7962 實跑：函式只差那兩處，別張異動檔先改過的留著；重跑不變，回復檔換得回原樣', { skip }, async () => {
   const { db, body, before } = await boot()
   const after = await body()
-  assert.equal(after, before.replace(`${OLD})`, `${OLD}, 'interrupt', 'new_chat')`).replace("p_op = 'close' and op = 'handover'", "p_op in ('close', 'interrupt') and op = 'handover'"))
+  assert.equal(after, before.replace(`${OLD})`, `${OLD}, 'interrupt')`).replace("p_op = 'close' and op = 'handover'", "p_op in ('close', 'interrupt') and op = 'handover'"))
   await db.exec(mig)
   assert.equal(await body(), after)
   await db.exec(down)

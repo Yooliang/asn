@@ -5,6 +5,7 @@ import { formatCount } from '../i18n/format.mjs'
 import { t } from '../i18n/t.mjs'
 import { sinceBar, sincePoint, sinceRows, sinceViewOf } from './usage-since-view.mjs'
 import { trimmed as nameOf } from '../core/value.mjs'
+import { sinceMs } from '../core/paced-query.mjs'
 import { ADVANCED_TEXT } from '../settings/advanced.mjs'
 
 import { USAGE_STALE_MS } from '../core/freshness.mjs'
@@ -66,6 +67,10 @@ export function ageText(ms) {
 }
 
 const ageMsOf = sec => (typeof sec === 'number' && Number.isFinite(sec) && sec >= 0 ? sec * 1000 : null)
+const passedMs = (at, now) => {
+  const ms = typeof at === 'number' ? sinceMs(at, now) : 0
+  return Number.isFinite(ms) ? Math.max(0, ms) : 0
+}
 const ageLabel = ms => (ms === null || ms < 120_000 ? '剛剛' : ageText(ms))
 export function ageStep(sec) {
   const ms = ageMsOf(sec)
@@ -84,7 +89,7 @@ export function mergeLocalUsage(synced, local) {
   const customConfig = typeof local.custom_config === 'boolean' ? local.custom_config : typeof base.customConfig === 'boolean' ? base.customConfig : null
   const syncedTotal = countOf(st?.total), since = countOf(base.sinceTotal)
   const sinceTotal = since === null || syncedTotal === null ? since : since + Math.max(0, tokens.total - syncedTotal)
-  return { ...base, has: true, tokens, sinceTotal, customConfig, ageSec: countOf(local.age_s) ?? base.ageSec ?? null, keptOld: local.kept_old === true }
+  return { ...base, has: true, tokens, sinceTotal, customConfig, ageSec: countOf(local.age_s) ?? base.ageSec ?? null, ageAt: (countOf(local.age_s) === null ? base.ageAt : local.got_at) ?? null, keptOld: local.kept_old === true }
 }
 
 export function usageView(friend, { staleMs = USAGE_STALE_MS, local = null, account = null, isLocal = true, compactLimit = null, since = null, now = Date.now() } = {}) {
@@ -111,7 +116,7 @@ export function usageView(friend, { staleMs = USAGE_STALE_MS, local = null, acco
 
   const calc = local?.running ? 'running' : local?.error ? 'failed' : uu.calc === 'running' || uu.calc === 'failed' ? uu.calc : 'idle'
   const failText = calc === 'failed' ? (local?.error ? local.error : calcFailText(uu.calcError)) : ''
-  const ageMs = ageMsOf(uu.ageSec)
+  const saidMs = ageMsOf(uu.ageSec), ageMs = saidMs === null ? null : saidMs + passedMs(uu.ageAt, now)
   const device = nameOf(uu.device)
   const stale = calc !== 'running' && ageMs !== null && ageMs > staleMs ? { age: ageText(ageMs), device, title: USAGE_TEXT.stale(ageText(ageMs), device), note: USAGE_TEXT.staleNote(ageText(ageMs), device) } : null
   const pt = sincePoint(uu)

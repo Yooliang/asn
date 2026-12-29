@@ -21,6 +21,21 @@ test('Windows 路徑照原樣顯示，反斜線一個都不少', () => {
   ])
 })
 
+test('#7917 復發：路徑前面緊接中文、或中間有空格再接星號、底線、中文時也照原樣', () => {
+  same([
+    'C:\\Program Files (x86)\\*.exe',
+    'C:\\Program Files\\_old\\a.txt',
+    'C:\\Users\\王 小明\\.claude',
+    '請開\\\\nas\\共用\\a.txt',
+    '在%APPDATA%\\.asn',
+    '在~\\.ssh',
+    '放到 C:\\a b\\*\\c 和 C:\\a b\\_x.txt',
+  ])
+  assert.equal(show('C:\\a 說明\\*不是\\*'), 'C:\\a 說明*不是*')
+  assert.equal(show('C:\\a b\\_重點\\_'), 'C:\\a b_重點_')
+  assert.equal(show('中文\\*星\\* 和\\_底線 和\\\\不是'), '中文*星* 和_底線 和\\不是')
+})
+
 test('路徑裡的括號、星號、底線不變成表情、粗體、斜體', () => {
   same(['D:\\(備份)\\a', 'C:\\(Y)\\a', 'C:\\src\\**\\*.js', 'C:\\**\\_a 和 D:\\**\\_b', '搬 C:\\a\\*.txt 到 D:\\b\\*.txt', 'C:\\a\\__x__\\b'])
   assert.doesNotMatch(renderMarkdown('D:\\(備份)\\a'), /emo/)
@@ -70,7 +85,7 @@ test('iOS 16.4 以前的 Safari 讀得進來：不用往前看的寫法', () => 
 })
 
 test('很長、一直重複的內容不會卡住畫面', () => {
-  for (const s of ['C:\\ a b c d ', '\\\\a', '%a', '__a_', 'C:\\**', '~\\', ' (x86)', 'C:\\a b c d e f '].map(x => x.repeat(4000).slice(0, 50000)))  {
+  for (const s of ['C:\\ a b c d ', '\\\\a', '%a', '__a_', 'C:\\**', '~\\', ' (x86)', 'C:\\a b c d e f ', '請開\\\\nas\\ 王 小明 ', '在~\\王 a '].map(x => x.repeat(4000).slice(0, 50000)))  {
     const t = performance.now()
     renderMarkdown(s)
     assert.ok(performance.now() - t < 1500, `${s.slice(0, 12)} 花了 ${Math.round(performance.now() - t)} 毫秒`)

@@ -67,6 +67,7 @@ test('#1917 DeepSeek 餘額：移除要按兩次', async () => {
 test('#1917 DeepSeek 餘額：打開設定頁才讀；十分鐘內讀過的不重讀', () => {
   const st = normalizeDeepseek(reply())
   const at = st.balance.readAt
+  assert.equal(balanceStale(st, at - 60 * 60 * 1000), true)
   assert.equal(balanceStale(st, at + REREAD_MS - 1), false)
   assert.equal(balanceStale(st, at + REREAD_MS), true)
   assert.equal(balanceStale({ ...st, balance: null }, at), true)

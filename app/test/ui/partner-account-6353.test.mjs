@@ -1,7 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { NO_NODE, reportAt, rosterJson } from '../../../supabase/test/_partner_account_cases.mjs'
+import { rosterJson } from '../../../supabase/test/_partner_account_cases.mjs'
+import { casePage } from '../helpers/partner-page.mjs'
 import { rosterView } from '../../ui/lib/account/account-roster.mjs'
 import { accountPartners } from '../../ui/lib/account/quota-wall.mjs'
 import { OTHER_REGIONS, VENDOR_PI_PROVIDER } from '../../ui/lib/launch/pi-models.mjs'
@@ -9,25 +10,13 @@ import { accountVendorOf, needsOwnReport, PI_NOT_COUNTED } from '../../ui/lib/pa
 import { displayVendorKey } from '../../ui/lib/roster/tabs.mjs'
 import { vendorBadgeHtml, vendorIconSvg } from '../../ui/lib/roster/vendor-icons.mjs'
 import { buildDeviceTree } from '../../ui/lib/device/device-tree.mjs'
-import { withDeviceBuddies } from '../../ui/lib/device/device-buddies.mjs'
 import { usageAccountOf } from '../../ui/lib/usage/usage-account.mjs'
-import { usageOf } from '../../ui/lib/roster/roster.mjs'
 
 const V = JSON.parse(fs.readFileSync(new URL('../../../shared/test-vectors/partner-account.json', import.meta.url), 'utf8'))
 const now = Date.parse('2026-12-24T02:00:00Z')
 
 function pageAccounts(c, devices) {
-  const roster = rosterJson(c, now)
-  const online = n => c.device?.[n]?.online !== false
-  const friends = c.partners.map(p => ({
-    id: p.id, nick: p.id, node: p.node, engine: p.engine ?? '', ...(p.model ? { model: p.model } : {}), ...(p.pi_auth ? { piAuth: p.pi_auth } : {}), status: online(p.node) ? 'online' : 'offline',
-    usage: usageOf({ compact: 0, ...(typeof p.custom === 'boolean' ? { custom_config: p.custom } : {}) }),
-  }))
-  const reports = Object.fromEntries(devices.map(n => [n, {
-    asnOnline: online(n), reportedAt: reportAt(c, n, now),
-    accounts: c.accounts.filter(a => !NO_NODE.includes(a.vendor)).flatMap(a => (a.on ?? []).filter(o => o.node === n).map(o => ({ vendor: a.vendor, email: a.account, plan: '', current: o.current }))),
-  }]))
-  const tree = withDeviceBuddies(buildDeviceTree({ friends, selfNode: 'Z', roster, reports, now }), { friends, selfNode: 'Z' })
+  const { roster, tree } = casePage(c, devices, now)
   const vendors = rosterView(roster, { now }).vendors
   const out = Object.fromEntries(c.partners.map(p => [p.id, null]))
   for (const v of vendors) for (const a of v.accounts) for (const p of accountPartners(vendors, { vendor: v.key, account: a.account }, tree)) {
@@ -43,7 +32,7 @@ test('#6353 夥伴用哪個帳號：帳號頁抽屜照共用案例逐筆答對',
 
 test('#1917 用量那一格寫的帳號：經 pi 用 Codex、Grok 的和電腦上的 Muse Code，跟帳號頁同一條規則', () => {
   let checked = 0
-  for (const c of V.cases) for (const p of c.partners.map(p => ({ ...p, piAuth: p.pi_auth })).filter(p => needsOwnReport(p) || (String(p.engine ?? '').toLowerCase() === 'pi' && ['codex', 'grok', ''].includes(accountVendorOf(p))))) {
+  for (const c of V.cases) for (const p of c.partners.map(p => ({ ...p, piAuth: p.pi_auth })).filter(p => needsOwnReport(p) || (String(p.engine ?? '').toLowerCase() === 'pi' && ['codex', 'claude', 'grok', ''].includes(accountVendorOf(p))))) {
     const got = usageAccountOf(p, rosterJson(c, now))
     assert.equal(got.email || null, c.expect[p.id], `${c.name}：${p.id}`)
     assert.equal(got.unknown === true, c.expect[p.id] === null)
@@ -67,7 +56,7 @@ const PROVIDERS = Object.entries(VENDOR_PI_PROVIDER).filter(([vendor]) => !PI_NO
 test('#1917 經 pi 時算哪一家：照提供者對回廠商，對不到就空白', () => {
   for (const [provider, vendor] of PROVIDERS) assert.equal(accountVendorOf({ engine: 'pi', model: `${provider}/x`, piAuth: 'oauth' }), vendor)
   for (const piAuth of ['api_key', '', undefined]) assert.equal(accountVendorOf({ engine: 'pi', model: 'xai/grok-4', piAuth }), '', `Grok 用金鑰或問不到：${piAuth}`)
-  for (const model of ['anthropic/claude-opus-5-6', 'xai/grok-4', 'openai/gpt-5', 'openrouter/deepseek/deepseek-chat', 'deepseek-chat', '/x', '', null]) assert.equal(accountVendorOf({ engine: ' PI ', model }), '', String(model))
+  for (const model of ['xai/grok-4', 'openai/gpt-5', 'openrouter/deepseek/deepseek-chat', 'deepseek-chat', '/x', '', null]) assert.equal(accountVendorOf({ engine: ' PI ', model }), '', String(model))
   assert.equal(accountVendorOf({ engine: '', model: 'xai/grok-4' }), 'claude')
   assert.equal(accountVendorOf({ engine: 'Codex' }), 'codex')
 })
