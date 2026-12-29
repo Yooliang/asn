@@ -1,7 +1,8 @@
 import { BUBBLES, DP_MODES, MODES, TOOLBARS, TOOLBAR_LABEL, hasSideCol, msgLayout, normalizeMode, sideOf } from '../lib/roster/merge.mjs'
+import { t } from '../lib/i18n/t.mjs'
 import { SKINS, SKIN_LABEL } from '../lib/settings/skin.mjs'
 import { FRAMES, FRAME_LABEL, isNativeFrame } from '../lib/settings/prefs.mjs'
-import { GROUP_DIMS, PROJECT_DIM, TAB_DIMS, groupOptions, groupOrderRows, moveGroupOrder, normalizeSortBy, projectGroupKey, rosterAtDefault, rosterResetPicks, shownGroupDim, sortByChoices, sortByUsedBy } from '../lib/roster/dims.mjs'
+import { GROUP_DIMS, PROJECT_DIM, ROW_LINES, TAB_DIMS, groupOptions, groupOrderRows, moveGroupOrder, normalizeRowLine, normalizeSortBy, projectGroupKey, rosterAtDefault, rosterResetPicks, shownGroupDim, sortByChoices, sortByUsedBy } from '../lib/roster/dims.mjs'
 import { moveProjectOrder } from '../lib/roster/projects.mjs'
 import { lookShows } from '../lib/settings/settings-cats.mjs'
 import { settingNeeds } from '../lib/settings/setting-needs.mjs'
@@ -24,9 +25,10 @@ const LOOK_ALL = [
   { key: 'tabDim', label: '分頁依' },
   { key: 'groupDim', label: '分組依' },
   { key: 'sortBy', label: '排序依' },
+  { key: 'rowLine', get label() { return t('row_line.title') } },
 ]
 
-export const LOOK_EVERYWHERE = Object.freeze(['skin', 'tabDim', 'groupDim', 'sortBy'])
+export const LOOK_EVERYWHERE = Object.freeze(['skin', 'tabDim', 'groupDim', 'sortBy', 'rowLine'])
 
 export function lookItems(caps, custom) {
   return LOOK_ALL
@@ -50,6 +52,7 @@ const OPTIONS = {
   toolbar: () => TOOLBARS.map(v => ({ value: v, label: TOOLBAR_LABEL[v] })),
   bubble: () => BUBBLES.map(v => ({ value: v, label: LOOK_SHORT.bubble[v] })),
   tabDim: () => TAB_DIMS.map(d => ({ value: d.key, label: d.label })),
+  rowLine: () => ROW_LINES.map(l => ({ value: l.key, label: l.label })),
 }
 
 export const AsnSkinPicker = {
@@ -86,6 +89,7 @@ export const LOOK_HELP = Object.freeze({
   tabDim: '名單切成幾頁。寬版的頁籤在名單左邊一列；窄版沒有左邊那一列，改在搜尋框左邊的選單挑一頁看。選「不分頁」時寬窄都是同一種單欄名單。',
   groupDim: '名單分成幾段，標題顯示段名與人數。',
   sortBy: '每一段裡夥伴的先後。最後對話＝最近有訊息的在上面（預設）；名字＝照名字；狀態＝活躍、閒置、離線，分頁依或分組依已經照狀態分時不能選。釘選的排在每一段前面，等你回應的夥伴仍排最先。',
+  get rowLine() { return t('row_line.help') },
 })
 export const LOOK_GROUP_NOT_TAB = '不能與分頁依相同。'
 export const LOOK_USED_BY_TAB = '已用在分頁依'
@@ -166,7 +170,7 @@ export const AsnLookPanel = {
     const shown = computed(() => props.items.filter(i => i.key !== 'skin' && lookShows(props.skin, i.key)))
     const narrow = computed(() => props.layout === 'stack')
     const groupDim = computed(() => shownGroupDim({ ...props.values, narrow: narrow.value, skin: props.skin }))
-    const valueOf = key => (key === 'groupDim' ? groupDim.value : key === 'sortBy' ? normalizeSortBy(props.values.sortBy) : key === 'uiScale' ? String(normalizeUiScale(props.values.uiScale)) : props.values[key])
+    const valueOf = key => (key === 'groupDim' ? groupDim.value : key === 'sortBy' ? normalizeSortBy(props.values.sortBy) : key === 'rowLine' ? normalizeRowLine(props.values.rowLine) : key === 'uiScale' ? String(normalizeUiScale(props.values.uiScale)) : props.values[key])
     const groupChoices = () => {
       const free = (narrow.value ? GROUP_DIMS : groupOptions(props.values.tabDim, props.skin)).map(d => d.key)
       return GROUP_DIMS.map(d => ({ value: d.key, label: d.label, disabled: !free.includes(d.key), title: free.includes(d.key) ? '' : LOOK_USED_BY_TAB }))
@@ -174,7 +178,7 @@ export const AsnLookPanel = {
     const tabLimits = () => !narrow.value && lookShows(props.skin, 'tabDim')
     const sortChoices = () => sortByChoices(sortByUsedBy({ tabDim: tabLimits() ? props.values.tabDim : '', groupDim: groupDim.value }))
     const optionsOf = key => (key === 'groupDim' ? groupChoices() : key === 'sortBy' ? sortChoices() : OPTIONS[key]())
-    const SECTIONS = [['名單', ['tabDim', 'groupDim', 'sortBy']], ['視窗', ['frame', 'uiScale', 'mode'], 'win'], ['對話框設定', ['dpMode', 'toolbar', 'bubble'], 'chat']]
+    const SECTIONS = [['名單', ['tabDim', 'groupDim', 'sortBy', 'rowLine']], ['視窗', ['frame', 'uiScale', 'mode'], 'win'], ['對話框設定', ['dpMode', 'toolbar', 'bubble'], 'chat']]
     const previewOf = (kind, items) => (kind && items.some(i => PREVIEW_OF[kind].includes(i.key)) ? kind : '')
     const sections = computed(() => SECTIONS.map(([title, keys, kind]) => {
       const items = shown.value.filter(i => keys.includes(i.key))

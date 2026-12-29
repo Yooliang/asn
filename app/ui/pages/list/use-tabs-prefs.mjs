@@ -1,9 +1,11 @@
 import { chatListRows, chatRowsUnread, filterChatRows, lastTrafficAt } from '../../lib/roster/recent.mjs'
-import { withPartnerLines, withUnreadGroup } from '../../lib/roster/unread-group.mjs'
+import { withPartnerLines, withRowLines, withUnreadGroup } from '../../lib/roster/unread-group.mjs'
 import { placeGroups } from '../../lib/roster/dims.mjs'
 import { withPinnedGroup } from '../../lib/roster/pinned-group.mjs'
 import { lastWords, lastWordsAt } from '../../lib/mobile/mobile.mjs'
 import { partnerLine } from '../../lib/partner/partner-line.mjs'
+import { rowLineOf } from '../../lib/partner/row-line.mjs'
+import { nodeLabelOf } from '../../lib/account/account-roster.mjs'
 import { isMergedAway } from '../../lib/notice/notice.mjs'
 import { AD_MS, FIXED_TABS, createFirstLook, firstTabKey, topOf, goAd, moreUnread, nextAd, normalizeTab, adOpener, openAdWith, prevAd, railSlots } from '../../lib/roster/tabs.mjs'
 import { panelItem } from '../../lib/settings/panels.mjs'
@@ -107,8 +109,17 @@ export function useTabsPrefs() {
     const lineNow = ref(Date.now())
     setInterval(() => { lineNow.value = Date.now() }, 60_000)
     const lineOf = f => partnerLine(f, lastWordsAt(core.viewOf(f.id) ?? []), lineNow.value)
+    const accountRoster = ref(null)
+    const setAccountRoster = v => { accountRoster.value = v }
+    const friendById = computed(() => new Map(friendsAct.value.map(f => [f.id, f])))
+    const rowNode = computed(() => nodeLabelOf(friendsAct.value, { nodeNames: nodeNames.value }))
+    const pickedLineOf = row => {
+      const f = friendById.value.get(row.id) ?? row
+      return rowLineOf(dims.rowLine, f, { words: lastWordsAt(core.viewOf(f.id) ?? []), now: lineNow.value, roster: accountRoster.value, device: rowNode.value(f.node) })
+    }
+    const rowLine = f => (dims.rowLine ? pickedLineOf(f) : lineOf(f))
     const chatRows = computed(() => filterChatRows(chatAll.value, normalizeSearchQuery(chatQuery.value), (f, q) => friendMatchesQuery(f, q, plain))
-      .map(x => (x.kind === 'room' ? x : { ...x, line: lineOf(x.friend) })))
+      .map(x => (x.kind === 'room' ? x : { ...x, line: rowLine(x.friend) })))
     const pinnedExtra = computed(() => {
       const have = new Set(chatAll.value.map(x => x.id))
       const out = []
@@ -116,7 +127,7 @@ export function useTabsPrefs() {
       for (const t of pinnedTargets(chatPins.value, activeFriends(friendsAct.value).filter(f => !isNoticeFriend(f) && !isMergedAway(f)), roomRows.value)) {
         if (have.has(t.id)) continue
         const f = t.friend, r = t.room
-        if (f) out.push({ kind: 'friend', id: f.id, at: lastTrafficAt(core.viewOf(f.id) ?? []), friend: f, line: lineOf(f) })
+        if (f) out.push({ kind: 'friend', id: f.id, at: lastTrafficAt(core.viewOf(f.id) ?? []), friend: f, line: rowLine(f) })
         else out.push({ kind: 'room', id: r.chatId, at: Number.isFinite(r.at) ? r.at : 0, room: r })
       }
       return filterChatRows(out, normalizeSearchQuery(chatQuery.value), (f, q) => friendMatchesQuery(f, q, plain))
@@ -149,6 +160,7 @@ export function useTabsPrefs() {
     const placedGroups = () => withPinnedGroup(placeGroups(withUnreadGroup(withRoomsGroup(shown.value, narrowRooms.value, chatPins.value), chatAll.value, normalizeSearchQuery(query.value), lastOf, shownDim.value), dims.groupOrder), chatPins.value, rosterOrder(chatPins.value, dims.sortBy))
     const partnerGroups = computed(() => {
       const narrow = isNarrow({ mode: ui.mode, width: win.width })
+      if (dims.rowLine) return narrow || isDevice.value ? withRowLines(placedGroups(), pickedLineOf) : []
       if (narrow) return withPartnerLines(placedGroups(), lineOf)
       return isDevice.value ? placedGroups() : []
     })
@@ -222,5 +234,5 @@ export function useTabsPrefs() {
     const takeoverBridge = () => runBridge(() => bridgeApi.takeover())
     const panelGuide = computed(() => panelItem('guide', ui.panel.guide))
     const panelGuideNote = computed(() => guideFor(ui.panel.guide, shellKind)?.note ?? '')
-  return { tab, moreOpen, stepAd, jumpAd, query, collapsed, dev, isDevice, top, moreWrap, morePop, morePos, toggleMore, rail, goTop, chatQuery, chatRows, chatRowsPinned, chatsUnreadN, partnersUnread, moreOn, moreUnreadN, onlyView, onlyOptions, shown, partnerGroups, emptyText, openAd, avBusy, avMsg, avFile, selfHasUpload, say, avMenu, pickAvatar, uploadPicked, removeAvatar, prefFail, setFrame, setUiScale, setCloseTo, setGuard, resumeGuard, setAutostart, setBridgeRemoteLaunch, setBridgeAutoResume, setBridgeCompact, setBridgeTermServer, retryBridgeTermFetch, readBridge, setBridgePermPhone, setBridgeMobileView, setBridgeScreenWatch, setBridgeStatusNudge, setBridgeUnaddressed, takeoverBridge, panelGuide, panelGuideNote }
+  return { tab, moreOpen, stepAd, jumpAd, query, collapsed, dev, isDevice, top, moreWrap, morePop, morePos, toggleMore, rail, goTop, chatQuery, chatRows, chatRowsPinned, chatsUnreadN, partnersUnread, moreOn, moreUnreadN, onlyView, onlyOptions, shown, partnerGroups, emptyText, setAccountRoster, openAd, avBusy, avMsg, avFile, selfHasUpload, say, avMenu, pickAvatar, uploadPicked, removeAvatar, prefFail, setFrame, setUiScale, setCloseTo, setGuard, resumeGuard, setAutostart, setBridgeRemoteLaunch, setBridgeAutoResume, setBridgeCompact, setBridgeTermServer, retryBridgeTermFetch, readBridge, setBridgePermPhone, setBridgeMobileView, setBridgeScreenWatch, setBridgeStatusNudge, setBridgeUnaddressed, takeoverBridge, panelGuide, panelGuideNote }
 }

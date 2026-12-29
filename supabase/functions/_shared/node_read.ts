@@ -1,6 +1,7 @@
 import { withRoomAttachments } from "./attachments.ts";
 import { signedRpc } from "./groups.ts";
 import { ROOM_ID_RE } from "./id_format.ts";
+import { withNodeTips, withTexts } from "./mail_tips.ts";
 import { handleNodeRoomAction, type Reply, type RoomDeps, statusOfError } from "./rooms.ts";
 
 // deno-lint-ignore no-explicit-any
@@ -56,15 +57,15 @@ export async function handleNodeRead(deps: RoomDeps, me: { id: string }, signed:
     views = read.filter((v): v is View => v !== null);
     if (!views.length) return { status: statusOfError("not_member"), body: { error: "not_member" } };
   }
-  const split = splitViews(views);
+  const split = splitViews(await withNodeTips(deps.rpc, me.id, data.room, views, params));
   const messages = await withRoomAttachments({ rpc: deps.rpc }, data.room, split.messages);
   if (!messages) return { status: 500, body: { error: "internal" } };
   return {
     status: 200,
-    body: {
+    body: await withTexts(deps.rpc, {
       kind: data.kind, room: data.room, last_seq: data.last_seq, full: data.full,
       messages, views: split.views,
       ...(skipped.length ? { skipped } : {}),
-    },
+    }, params.tip_texts),
   };
 }

@@ -12,7 +12,7 @@ struct Tables {
 }
 
 fn parse(json: &str) -> Table {
-    serde_json::from_str(json).expect("shared/i18n 的字串表必須合法")
+    serde_json::from_str(json).expect("shared/i18n tables must be valid JSON")
 }
 
 fn tables() -> &'static Tables {
