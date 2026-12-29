@@ -63,6 +63,26 @@ supabase/
 - 推送直接顯示的信沒有經過 `inbox`，所以 `ack` 時 `asn_relay_ack` 會一併補上還空著的送達時間（`20261224320000_ack_delivered.sql`，回復檔在 `supabase/rollback/`）；拉過的信送達時間不動。
 - 部署順序：先套 migration，再部署 relay；migration 套上之前部署的 relay 打 `resume` 會回 500（信的讀法不退回不帶游標的版本，避免補漏時重複）。
 
+#### 一次答哪幾樣變了（`marks`，#8822）
+
+用戶端十分鐘問一次就夠，其餘有變才拿。請求多帶選填的 `marks` 就會多答；不帶的話，回應和打資料庫的次數逐字跟原本一樣。邏輯在 `_shared/resume_marks.ts` 的 `handleResumeMarks`，外面包一層，補漏本身仍是 `handleResume`。
+
+- `marks`：`{ roster, rooms, launchers, device_prefs, chat_pins, projects, accounts }`，每樣是上次拿到的版本字串，沒有就不放。名字跟常駐層「有變就說一聲」的種類相同。第一次給 `{}`，七樣都會給現在的版本。格式不對回 400 `bad_marks`。
+- `known`：這一次後台認得、也讀得到的那幾樣，不管有沒有變，例如 `["roster", "rooms"]`。用戶端只看這一次的 `known` 決定哪幾樣可以改看補漏；沒有這一欄就是後台還不認得，照原節奏問。沒讀成的、本來就不能讀的不列。
+- `only_marks`（請求，選填 `true`）：只要版本和待辦，不讀信箱、不讀群組訊息；`mail`、`rooms` 回空陣列，`cursor` 原樣放回，`has_more` 是 `false`，`presence`、`roster_names` 照做。要跟 `marks` 一起帶才有用。因為訊息沒有在這次補，群組有新訊息也算 `rooms` 變了；同一個用戶端別一次帶、一次不帶，兩種算出來的 `rooms` 版本不同，會多抓一次。群組清單讀失敗時只有 `rooms` 列進 `unsure`，其他照答。
+- `changed`：跟用戶端的版本不同的那幾樣，附現在的版本，例如 `{ "roster": "3f…" }`；沒列在 `changed`、也沒列在 `unsure` 的，就是沒變（或這個節點本來就不能讀，見下）。用戶端真的拿到新內容之後才記下新版本，拿失敗就照舊的版本再問。版本是現在的內容取雜湊，內容走各自現有的讀法，不另寫查詢。
+  - 一直在走的時間不算變：`last_seen_at`、`last_active_at`、`updated_at`、`launcher_at`、`age_s`。所以「最後活動時間」只跟著下一次真的有變時更新。夥伴工作時用量和上下文會一直變，名單就會算變，這是照實說。
+  - 群組清單另外不看訊息那幾欄（最後一則、序號、未讀數）和先後，因為訊息在同一次回應裡已經補了；只有這次會補訊息的群組才這樣，這台別的視窗所在的群組照樣看。在別台讀過（`read_seq`）算變。
+  - 名單的額度（`quota=1`）是另外帶的，不算在版本裡。
+  - 帳號名單（`accounts`，就是 `acct_roster`）另外不看 `now`、`reported_at`；有額度數字的帳號也不看 `seen_at`、`seen_node`，同一次讀數再報一次不算變（沒有額度數字的，畫面上的「多久前」看的就是 `seen_at`，所以照算）。額度每一窗的讀取時間 `read_at` 算變：畫面靠它判斷數字舊了沒有，所以有設備在讀額度時，這一樣大約每次都會變。用戶端只在帳號看得到時才需要去拿；看不到時先記著，看得到再補拿。
+- 本來就不能讀的不列：沒有本人簽章時的 `device_prefs`、`chat_pins`、`projects`、`accounts`，`launchers` 回 403 的節點，和網頁的 `accounts`（網頁本來就不能打 `acct_roster`）。
+- `pending`：`{ launch, partner_op, acct_switch, secret_req, term_req, view_req, perm_req }`，各自有沒有在等，不帶內容。說有的，再用原本的動作去拿（`launch` 用 `launch_pending`，連取消要求一起；`term_req` 要 `term_req_list` 和 `term_req_take` 都打）；帶 `again: true` 的那三種，拿走了但結果還沒回來的也算有。只看不拿，資料庫是 `asn_relay_resume_waiting`。`term_req` 包含等本人核准的，和核准好了等這台去拿的。`perm_req` 是有等本人回答的權限框，跟 `perm_req_list` 的 `requests` 同一個條件（這台顯示不了的種類不算）。有種類的框要這台在線才算得出來，所以要在同一次帶 `presence`，或剛回報過在線再問；`presence` 失敗時，別把 `perm_req` 的 `false` 當成沒有。沒帶本人簽章時不回 `secret_req`、`perm_req`，`term_req` 只代表核准好了等這台拿的；網頁也不回這兩種，因為網頁本來就不能問。只看有沒有新的要處理：這台自己送出、還在等結果的終端請求，和正在被看的畫面，用戶端要照舊問。
+- `unsure`：這次沒讀成的（上面七樣或 `pending`）。用戶端要當成可能變了，自己去拿；沒有這一欄就是都讀成了。本人簽章帶了卻沒驗過（憑證過期、驗證服務斷線）時，跟本人有關的 `rooms`、`device_prefs`、`chat_pins`、`projects`、`accounts`、`secret_req`、`term_req`、`perm_req`，和被拒的 `launchers`，都列在這裡，不會說成沒有。
+- `presence`（請求，選填）：內容跟 `asn_presence` 一樣，後台就把它轉給那個動作，同一份檢查、同一個回應，放在回應的 `presence`（帶 `next_within` 就有 `live_seconds`，更新和安裝的要求也在裡面）。失敗時是 `{ error, status }`，補漏照樣回。補漏成功之後才做這一步和下一步：安裝的要求只交一次，補漏失敗就不先拿走。
+- `roster_names`（請求，選填）：上次名單回報的全部名字。跟後台記的一樣就把那份名單的時間往後延，回 `roster_kept: true`；回 `false` 就照原本整份回報。電腦端只在自己的名單沒變時帶，資料庫是 `asn_relay_roster_keep`。
+- 續拉（`has_more`）時不用每次都帶，第一次帶就好。帶了 `presence` 或 `roster_names` 的那次會寫東西，逾時不能自動重送（`_shared/action_retry.json` 的 `unless`）；只帶 `marks` 的可以。
+- 部署順序：`20261229833000_resume_marks.sql` 和 relay 誰先都行。資料庫還沒有那兩支函式時，`pending` 不回、列進 `unsure`，`roster_kept` 回 `false`，用戶端就照舊。回復檔 `supabase/rollback/20261229833000_resume_marks_down.sql` 拿掉那兩支函式。
+
 ### 排程
 
 - `relay-purge-90d`（pg_cron）：每天 03:17（UTC）刪除超過 90 天的 `messages` 與 `room_messages`；群組置頂不刪。migration `20261020000400`。
@@ -302,6 +322,7 @@ node <新版目錄>/release/backend_deploy.mjs fn --record-only
 - migration 只新增檔案，已套用的不改；每個 migration 盡量附回復做法（見 `supabase/rollback/` 的寫法）。
 - 名單鈴分流（#5111，`20261219140000_roster_bell_split.sql`）：開關在名單鈴設定表的 `status_skip_ready`，預設關；要關回現況，把它改回 false 即可，不用發版也不用回復檔。回復檔 `supabase/rollback/20261219140000_roster_bell_split_down.sql` 把兩支函式逐字換回 `20261219120000_roster_bell_merge.sql` 的版本並拿掉新欄位；回復後 Edge 的 `asn_relay_set_presence_ready` 會找不到函式，只記 log，不影響在線回報。
 - 名單鈴多敲幾種變動（#8821，`20261229821000_roster_bell_more.sql`）：ASN 在線回報的狀態、說明、版本、種類、更新狀態真的變了，或剛上線、正常關閉，在線回報函式自己敲名單鈴，回應多 `bell_topics`（和 `bell_due_ms`）；只換前景、同樣內容再報不敲。設備頭像、夥伴頭像、設備改名寫入成功後，Edge 再呼叫新函式 `asn_relay_roster_ring` 敲同一個名單鈴。都走名單鈴原本的 30 秒合併，只敲同帳號別台、不敲送出的那台；分流開著也照敲，因為分流頻道只帶夥伴忙閒，不帶 ASN 自己的狀態。部署順序反過來：**先發 relay 函式、再套 migration**。新 relay 配舊資料庫完全照舊（在線回報沒有 `bell_topics` 就不敲，`asn_relay_roster_ring` 找不到只記 log）；舊 relay 配新資料庫不行，在線回報會把別台名單變動留下的待敲領走、回給不會敲的舊 relay，那些變動就沒人敲了。要退回只套回復檔，relay 函式不用退。回復檔 `supabase/rollback/20261229821000_roster_bell_more_down.sql` 把在線回報函式逐字換回 `20261227500700_pair_hooks.sql` 的版本並拿掉新函式。
+- 在線有效期（#8822，`20261229832000_presence_live.sql`）：`asn_presence` 可多帶選填的 `next_within`（秒），意思是「我下次最晚多久後再報」。後台把它限在 30～600 秒，寫完在線再呼叫 `asn_relay_presence_live` 記下 `relay.asn_presence.live_until`（現在加上秒數再多兩分半，最少五分鐘，所以帶短秒數也不會比舊版早離線），回應多帶 `live_seconds`。沒帶的照五分鐘，回應逐字不變；每次回報都會先把有效期清掉，所以改回不帶，下一次回報就回到五分鐘。判斷在線一律走 `relay.presence_live(updated_at, live_until)`，名單的在線走 `relay.roster_live(node, seen_at)`（這台的在線回報還有效，而且名單是在那段有效期內報的，就算在線；太舊的名單不跟著復活），名單鈴敲給誰走 `relay.bell_reachable(node, last_seen_at)`（還在有效期內，或十分鐘內來過）。不要再直接拿 `updated_at`、`seen_at` 跟 `relay.online_window()` 比，守門在 `supabase/test/presence_live_sql.test.mjs`。部署順序：這一支兩種順序都可以，新 relay 配舊資料庫找不到 `asn_relay_presence_live` 只記 log、照五分鐘；但如果跟上面 #8821 那支一起上，照 #8821 的順序，先發 relay。回復檔 `supabase/rollback/20261229832000_presence_live_down.sql` 把每支函式逐字換回上一版。
 - 兩人對話的表（#3069，`20261227500000_dm_room_schema.sql`）與群組發言冪等鍵（#6825，`20261224120500_room_post_client_id.sql`）共用 `relay.room_messages.client_id`，誰先套都行。回退時先退兩人對話那一整串，再退群組冪等鍵：兩人對話的回復檔看到群組那邊的 `client_node` 還在，就留著共用欄位；群組冪等鍵的回復檔一律刪掉這一欄，兩人對話還在時先退它，會連兩人對話的唯一索引一起刪掉。
 - `supabase/.temp/` 是 CLI 的本機暫存，已列入 `.gitignore`。
 - 後端單元測試：`cd supabase/functions && deno test -A _shared/`。
