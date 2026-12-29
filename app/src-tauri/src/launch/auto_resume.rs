@@ -9,7 +9,7 @@ mod perm;
 pub(crate) use perm::{with_recorded_perm, PERM_UNREAD};
 pub mod pending;
 mod pi_side;
-use pi_side::{is_pi, resumable, without_login_first};
+use pi_side::{is_pi, resumable};
 mod reason;
 mod codex;
 pub use reason::{reason_kind, reason_kinds};
@@ -157,7 +157,7 @@ fn eligible(entries: Vec<KnownEntry>, archived: &std::collections::HashSet<Partn
 }
 
 pub fn run(entries: Vec<KnownEntry>, deps: &dyn Deps) -> Status {
-    let entries = without_login_first(entries);
+    let entries = codex::without_login_first(entries);
     let started = deps.began_at().unwrap_or_else(|| deps.now());
     let deadline = started + LIMIT_MS;
     let mut st = Status { state: "running", total: entries.len(), resumed: Vec::new(), failed: Vec::new(), at: started, cause: deps.cause(), native: Vec::new(), reset: Vec::new(), skipped: deps.skipped_before() };

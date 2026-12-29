@@ -1,5 +1,6 @@
 use super::super::super::profiles::{LaunchMode, Profile};
 use super::super::super::switch::Proc;
+use super::super::codex::without_login_first;
 use super::super::tests::entry;
 use super::*;
 use serde_json::json;

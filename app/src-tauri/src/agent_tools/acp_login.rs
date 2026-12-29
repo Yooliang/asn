@@ -15,7 +15,7 @@ fn verdict(line: &str) -> Option<Result<bool, String>> {
     Some(match (v.pointer("/result/sessions").is_some_and(Value::is_array), v.pointer("/error/code").and_then(Value::as_i64)) {
         (true, None) => Ok(true),
         (_, Some(NOT_LOGGED_IN)) => Ok(false),
-        _ => Err(format!("看不懂它的回答：{}", line.chars().take(200).collect::<String>())),
+        _ => Err(crate::i18n::text("zh-Hant", "mcode.odd_answer", &[("answer", &line.chars().take(200).collect::<String>())])),
     })
 }
 
@@ -32,8 +32,8 @@ fn ask(spawner: &dyn Spawner, exe: &Path, args: &[&str], nowhere: &str, timeout:
                     break v;
                 }
             }
-            ReadLine::Timeout => break Err("等不到它回答".into()),
-            ReadLine::Eof => break Err("它沒回答就結束了".into()),
+            ReadLine::Timeout => break Err(crate::i18n::text("zh-Hant", "mcode.no_answer", &[])),
+            ReadLine::Eof => break Err(crate::i18n::text("zh-Hant", "mcode.quit_early", &[])),
         }
     });
     p.kill_tree();

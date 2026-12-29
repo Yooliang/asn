@@ -19,6 +19,12 @@ pub(super) fn back(e: &KnownEntry) -> bool {
     e.engine == crate::bridge::engines::codex::ENGINE_ID && manage_on()
 }
 
+pub(super) fn without_login_first(mut entries: Vec<KnownEntry>) -> Vec<KnownEntry> {
+    let first = entries.len().min(super::MAX_ENTRIES);
+    entries[..first].sort_by_key(|e| e.engine == "claude");
+    entries
+}
+
 #[cfg(term_host)]
 pub(super) fn is_open(e: &KnownEntry) -> bool {
     RealDesk.is_open(&e.facts.session)

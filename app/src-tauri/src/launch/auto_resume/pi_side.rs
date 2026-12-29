@@ -22,12 +22,6 @@ pub(super) fn resumable(engine: &str) -> bool {
     engine == "claude" || engine == PI
 }
 
-pub(super) fn without_login_first(mut entries: Vec<KnownEntry>) -> Vec<KnownEntry> {
-    let first = entries.len().min(super::MAX_ENTRIES);
-    entries[..first].sort_by_key(|e| e.engine == "claude");
-    entries
-}
-
 type Seen = Vec<(String, Option<String>)>;
 type OpenFn<'a> = dyn Fn(&LaunchConfig, &str, &str, &str, bool) -> Result<u32, String> + 'a;
 

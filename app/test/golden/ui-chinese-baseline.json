@@ -40,7 +40,7 @@
     "app/ui/lib/call/head-tone.mjs": 4,
     "app/ui/lib/chat/actionbar.mjs": 70,
     "app/ui/lib/chat/app-drafts.mjs": 3,
-    "app/ui/lib/chat/chat-note.mjs": 35,
+    "app/ui/lib/chat/chat-note.mjs": 34,
     "app/ui/lib/chat/chat-pins.mjs": 4,
     "app/ui/lib/chat/chatpane.mjs": 1,
     "app/ui/lib/chat/chatpane/pane-bar.mjs": 1,
