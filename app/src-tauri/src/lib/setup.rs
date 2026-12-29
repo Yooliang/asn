@@ -171,7 +171,9 @@ pub(super) fn setup(app: &mut tauri::App, ctx: SetupCtx) -> Result<(), Box<dyn s
             guard::crash_notice::send_via(&r, gd, |l| ui_log::log_info(&wd, l)).await;
         });
     }
-    // 手機換一把新的節點金鑰（只有安卓；背景、不擋啟動；成功後直接換上，不必重啟。見 node_rotate.rs）
+    if let (Some(r), true) = (handle.state::<App>().relay.clone(), handle.state::<App>().shot.is_none()) {
+        tauri::async_runtime::spawn(ledger_screen_cmds::keep_ledger(r));
+    }
     #[cfg(target_os = "android")]
     if let Some(r) = handle.state::<App>().relay.clone() {
         let node = handle.state::<App>().node.clone();

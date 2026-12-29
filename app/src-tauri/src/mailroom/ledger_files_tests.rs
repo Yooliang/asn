@@ -62,7 +62,7 @@ fn 熱檔寫到一半斷電_斷在哪一個位元組都不會少也不會重() {
 
 #[test]
 fn 加行_寫完才落盤() {
-    let f = include_str!("../inbox_mode.rs").split("fn append_line_durable(").nth(1).unwrap().split("\n}").next().unwrap();
+    let f = include_str!("../util/private_fs.rs").split("fn append_line_durable(").nth(1).unwrap().split("\n}").next().unwrap();
     assert!(f.find("f.write_all(").unwrap() < f.find("f.sync_all()").unwrap());
 }
 

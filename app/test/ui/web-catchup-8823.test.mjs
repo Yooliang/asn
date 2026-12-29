@@ -189,3 +189,20 @@ test('#8918 網頁：補漏接住後連線斷了，畫面馬上不看補漏；�
   assert.equal(w.count('resume'), before, '斷著的時候不補漏')
   assert.ok(w.paces[0].slice(from).every(p => p.resume_ms === undefined), `斷著的時候一直不看補漏：${JSON.stringify(w.paces[0].slice(from))}`)
 })
+
+test('#8823 雲端代理用同一份節奏：不傳 freshKinds、不叫 caught，放慢時照舊十分鐘收信，不會跟著網頁變兩小時', async () => {
+  const { createLinkPace, PACE_SLOW: SLOW } = await import('../../ui/lib/link/link-line.mjs')
+  assert.equal(SLOW.mail_ms, 10 * MIN)
+  let now = 0
+  const shown = []
+  const told = []
+  const pace = createLinkPace({ steadyMs: MIN, now: () => now, show: p => shown.push(p), tell: p => told.push(p) })
+  const pong = () => { pace.sent({ t: 'ping' }); pace.heard({ t: 'pong' }) }
+  pace.ready()
+  for (let i = 0; i < 6; i += 1) { now += 30_000; pong() }
+  assert.deepEqual(shown.at(-1), SLOW, '放慢時是十分鐘')
+  assert.ok([...shown, ...told].every(p => p.resume_ms === undefined && p.changed === undefined), '沒有補漏就不帶兩小時、不叫重抓')
+  now += HOUR
+  for (let i = 0; i < 4; i += 1) { now += 30_000; pong() }
+  assert.ok(shown.filter(p => p.mail_ms !== undefined).every(p => p.mail_ms === null || p.mail_ms === 10 * MIN), JSON.stringify(shown))
+})
