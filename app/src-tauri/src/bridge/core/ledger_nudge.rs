@@ -1,9 +1,10 @@
-use super::ledger_mail::{failed, Slip};
+use super::ledger_mail::Slip;
 use super::*;
 use crate::i18n::text;
 use crate::key_tables::SeatIdTable;
 use crate::ledger_desk::ledger_list;
 use crate::ledger_pace::{BEHIND_MS, HOUR_MS, NO_REPLY_MS, NUDGE_AFTER_MS, NUDGE_MERGE_MS, NUDGE_ROOMS};
+use crate::ledger_rooms::failed;
 use crate::ledger_undone::{ledger_undone, ledger_undone_told};
 
 const ZH: &str = "zh-Hant";

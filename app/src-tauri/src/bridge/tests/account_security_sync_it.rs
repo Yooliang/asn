@@ -56,6 +56,7 @@ fn 同步間隔_讀到後一分鐘一次_還沒讀到或副本壞了十秒再試
     use crate::bridge::core::account_security_sync::due;
     assert!(due(5, 0, true), "開機第一次馬上讀");
     assert!(!due(60_999, 1_000, true) && due(61_000, 1_000, true));
+    assert!(due(1_000, 28_800_000, true), "時間往回調，不等時鐘追上（#8734）");
     assert!(!due(10_999, 1_000, false) && due(11_000, 1_000, false));
 }
 

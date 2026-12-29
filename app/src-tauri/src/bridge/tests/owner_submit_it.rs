@@ -436,6 +436,36 @@ async fn 狀態檔一直讀不了超過寬限才當外掛沒了_中途讀得到�
     assert!(told[0].contains("可能排在選單或這一輪之後"), "{}", told[0]);
 }
 
+#[tokio::test]
+async fn _8734_時間往回調_等外掛回報的那封照樣五分鐘後放行後面的信() {
+    const H8: u64 = 480 * MIN;
+    let mut h = ready_with("busy", NEW).await;
+    let calls = submitter(&mut h, vec![pending(), SubmitOutcome::Resolved]);
+    plugin_says(&h, "busy", T0 + H8, None);
+    for (n, from) in [(1, A), (2, B)] {
+        h.fr.put(own(n, from, true));
+        h.core.pull("test", T0 + H8).await;
+    }
+    assert_eq!(count(&calls), 1);
+    h.core.clock_back(H8, T0);
+    plugin_says(&h, "idle", T0 + 6 * MIN, None);
+    h.core.pull("test", T0 + 6 * MIN).await;
+    assert_eq!(count(&calls), 2);
+}
+
+#[tokio::test]
+async fn _8734_時間往回調_狀態檔一直讀不成照樣結案通知() {
+    const H8: u64 = 480 * MIN;
+    let mut h = ready_with("busy", NEW).await;
+    submitter(&mut h, vec![pending()]);
+    pull(&mut h, own(1, A, true)).await;
+    tear(&h);
+    h.core.tick(T0 + H8).await;
+    h.core.clock_back(H8, T0);
+    h.core.tick(T0 + MIN).await;
+    assert_eq!(notices(&h).len(), 1);
+}
+
 pub(super) fn uid_step(n: u32, step: &str) -> Value {
     json!([{ "id": uid(n), "step": step }])
 }

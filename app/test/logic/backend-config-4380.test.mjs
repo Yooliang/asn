@@ -27,6 +27,15 @@ test('原始檔在 shared/backend-config.mjs，匯出照舊五個；官網目錄
   assert.ok(fs.readFileSync(COPY).equals(fs.readFileSync(SOURCE)), `${path.relative(root, COPY)} 是 shared/backend-config.mjs 的副本，兩份要一樣。要換內容就改 shared/backend-config.mjs，再把它複製成這份副本（或跑 node release/site_predeploy.mjs，它也會上網核對安裝檔），兩份一起提交`)
 })
 
+test('公開設定與 Rust 內建值相同；登入與讀資料走收發室自家網域（#5118）', async () => {
+  const c = await import(new URL('../../../shared/backend-config.mjs', import.meta.url).href)
+  const rs = fs.readFileSync(path.join(root, 'app/src-tauri/src/device/identity.rs'), 'utf8')
+  assert.ok(rs.includes(`"${c.RELAY_URL}"`), '後台網址要和 identity.rs 的 DEFAULT_URL 相同')
+  assert.ok(rs.includes(`"${c.ANON_KEY}"`), '公開金鑰要和 identity.rs 的 BUILTIN_ANON 相同')
+  assert.equal(c.AUTH_BASE, c.RELAY_URL)
+  assert.equal(c.RELAY_URL, 'https://relay.myasn.app')
+})
+
 test('官網部署前步驟會產生公開檔：沒有就寫、壞了就蓋回、已經一樣就不動', async () => {
   const site = tmpSite()
   try {
