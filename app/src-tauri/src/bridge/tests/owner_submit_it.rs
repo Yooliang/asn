@@ -2,6 +2,8 @@ use super::*;
 use crate::bridge::mail::Mail;
 use crate::bridge::partner_ops::SubmitOutcome;
 
+mod reload_8734;
+
 type Calls = Arc<Mutex<Vec<(String, String, (String, bool), String)>>>;
 
 fn submitter(h: &mut H, outcomes: Vec<SubmitOutcome>) -> Calls {
