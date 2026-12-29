@@ -22,7 +22,7 @@ test('#6602 那台開不了時，後台的代碼換成「請到那台電腦登�
 
 test('#6602 開不了時的那一句，資料庫、電腦版、畫面是同一句', () => {
   const read = f => fs.readFileSync(new URL(`../../../${f}`, import.meta.url), 'utf8')
-  assert.ok(read('supabase/migrations/20261226760000_setup_login_window.sql').includes(`detail = '${CANNOT}'`))
+  assert.ok(read('supabase/migrations/20261229916000_setup_login_window.sql').includes(`detail = ''${CANNOT}''`))
   assert.equal(JSON.parse(read('shared/i18n/zh-Hant.json'))['accounts.login_window_bad'], CANNOT)
   assert.ok(/fn login_window_unavailable\(\) -> String \{\s*crate::i18n::text\("zh-Hant", "accounts\.login_window_bad"/.test(read('app/src-tauri/src/relay/presence_loop.rs')))
 })

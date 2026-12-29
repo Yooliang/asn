@@ -17,7 +17,7 @@ async function loadLedger() {
   if (ledger || ledgerMissing) return ledger
   try {
     const { LedgerMail } = await import('./ledger-mail.mjs')
-    ledger = Object.assign(new LedgerMail({ api, log, arrived: cameIn }), { doneIds: () => new Set(readJsonl(cfg.done).map(d => d?.id)) })
+    ledger = Object.assign(new LedgerMail({ api, log, onLeft, arrived: cameIn }), { doneIds: () => new Set(readJsonl(cfg.done).map(d => d?.id)) })
   } catch (e) { ledgerMissing = true; log(`本機帳本打不開，照舊收信：${e.code ?? e.message}`) }
   return ledger
 }
@@ -51,7 +51,7 @@ function handledIds() {
 
 let link = null
 async function openLink() {
-  try { link = (await import('./link.mjs')).startLink({ storeMail, pull, log, version: ASN_VERSION }) }
+  try { link = (await import('./link.mjs')).startLink({ storeMail, pull, log, version: ASN_VERSION, onPace: ms => repace(() => { slowMs = ms }), onLeft }) }
   catch (e) { log(`link unavailable: ${e.message}（照舊用門鈴與輪詢收信）`) }
 }
 
@@ -85,11 +85,13 @@ async function pullMail(mark, late) {
   for (const m of messages) {
     if (!m || typeof m.id !== 'string' || ledger?.has(m.room)) continue
     try { if (!handled(m.id) && storeMail(m)) fresh++ }
-    catch (e) { stuck = true; log(`inbox write failed id=${m.id}: ${e.message} (not acked; will retry)`); continue }
+    catch (e) { stuck = true; onLeft(); log(`inbox write failed id=${m.id}: ${e.message} (not acked; will retry)`); continue }
     ackIds.push(m.id)
   }
   for (let i = 0; i < ackIds.length; i += 100) await api('ack', { method: 'POST', body: { ids: ackIds.slice(i, i + 100) } })
-  if (mark) link.pulled(mark, { stuck: stuck || late, more: fresh > 0 && messages.length >= INBOX_FULL })
+  const more = fresh > 0 && messages.length >= INBOX_FULL
+  if (more) onLeft()
+  if (mark) link.pulled(mark, { stuck: stuck || late, more })
   await tellSenders()
 }
 
@@ -152,11 +154,12 @@ async function pullRooms(early) {
               to_agent: agent || null, reply_to: null, created_at: m.at ?? null, expects_reply: null, body: m.body,
               received_at: new Date().toISOString(), ...extrasOf(m), ...(m.attachments?.length ? { attachments: m.attachments } : {}),
             }))
-          } catch (e) { log(`room write failed ${id}: ${e.message}`); return }
+          } catch (e) { log(`room write failed ${id}: ${e.message}`); onLeft(); return }
           seen.add(id); wantTips([m]); log(`room mail stored ${id}`)
         }
         if (msgs.length) { cur[key] = msgs[msgs.length - 1].seq; dirty = true }
         if (msgs.length < 200) break
+        if (round === 4) onLeft()
       }
     }
   }
@@ -176,7 +179,7 @@ async function wipeIfRemoved() {
     if (!fs.existsSync(cfg.halt)) process.exit(0)
     if (Date.now() < at) continue
     at = Date.now() + cfg.pollMs * 3
-    try { await api('whoami'); process.exit(5) } catch (e) { if (e.status === 401) { refused++; reason = e.reason } }
+    try { await api('whoami'); process.exit(5) } catch (e) { if (e.paused) refused = 0; else if (e.status === 401) { refused++; reason = e.reason } }
     if (reason === 'unknown') { log('後台不認得這把金鑰，沒有說這台被撤銷，本機的信留著'); process.exit(5) }
     if (reason === 'revoked' || refused >= REMOVED_TIMES) break
   }
@@ -187,7 +190,21 @@ async function wipeIfRemoved() {
 const REMOVED_TIMES = 11
 const STEPS =[5000, 10000, 20000, 40000, 60000]
 let pulling = false, again = null, failStep = 0, retryTimer = null, pendingRetryScope = null, pollTimer = null
-function armPoll() { clearTimeout(pollTimer); pollTimer = setTimeout(() => void pull('poll'), cfg.pollMs) }
+let slowMs = 0, bellUp = false, left = false
+const pollEvery = () => (bellUp && !left ? Math.max(cfg.pollMs, slowMs) : cfg.pollMs)
+function repace(change) {
+  const was = pollEvery()
+  change()
+  if (pollEvery() === was) return
+  log(pollEvery() > was ? '保底收信放慢：即時連線和門鈴都正常' : '保底收信回到原節奏')
+  if (pollEvery() < was) void pull('pace')
+}
+function onLeft() {
+  const was = pollEvery()
+  left = true
+  if (pollEvery() !== was) armPoll()
+}
+function armPoll() { clearTimeout(pollTimer); pollTimer = setTimeout(() => void pull('poll'), pollEvery()) }
 async function pull(why, scope = 'full') {
   if (halted) return
   if (pulling) { again = again === 'full' || scope === 'full' ? 'full' : 'rooms'; return }
@@ -198,6 +215,7 @@ async function pull(why, scope = 'full') {
   try {
     do {
       again = null
+      if (cur === 'full') left = false
       const mark = link?.mark()
       let early, late = null
       try { early = await pullFirst() } catch (e) { late = e; ledger?.hold() }
@@ -236,7 +254,7 @@ function presence() {
   } catch {}
   return { status: 'idle' }
 }
-const ASN_VERSION = '0.4.25'
+const ASN_VERSION = '0.4.26'
 let latestVersion = null, presenceWarned = false
 const verParts = v => /^\d+\.\d+\.\d+$/.test(v ?? '') ? v.split('.').map(Number) : null
 async function asnPresence() {
@@ -245,7 +263,7 @@ async function asnPresence() {
   const platform = { linux: 'linux', win32: 'windows', darwin: 'macos' }[process.platform]
   const body = { window_name: String(cfg.names[0] ?? 'Agent').slice(0, 40), version: ASN_VERSION,
     ...(platform ? { platform } : {}), status: pres.status === 'busy' ? 'busy' : pres.status === 'waiting' ? 'away' : 'online',
-    kind: 'cloud-agent-node', caps: { cloud_presence: 1, ...(belled || cfg.pollMs <= OPS_WAIT_MS ? { partner_ops: 1 } : {}) } }
+    kind: 'cloud-agent-node', caps: { cloud_presence: 1, ...(bellUp || cfg.pollMs <= OPS_WAIT_MS ? { partner_ops: 1 } : {}) } }
   const latest = verParts(latestVersion), mine = verParts(ASN_VERSION)
   if (latest && mine) body.update_state = latest.some((n, i) => n > mine[i] && latest.slice(0, i).every((m, j) => m === mine[j])) ? 'available' : 'current'
   try { await api('asn_presence', { method: 'POST', body }); presenceWarned = false }
@@ -387,28 +405,30 @@ async function renamed(change) {
 }
 
 const OPS_WAIT_MS = 90_000
-let backoff = 1000, belled = false
+let backoff = 1000
 async function connectBell(topic) {
   const anonKey = await publicAnonKey()
   if (!anonKey) { log(`no anon key: doorbell off, polling only; retry in ${backoff}ms`); setTimeout(() => void connectBell(topic), backoff); backoff = Math.min(backoff * 2, 30_000); return }
   const url = `wss://${new URL(cfg.baseUrl).host}/realtime/v1/websocket?apikey=${encodeURIComponent(anonKey)}&vsn=1.0.0`
-  let ref = 0, closed = false, hb = null, ws = null
+  let ref = 0, closed = false, hb = null, ws = null, joined = false, unanswered = false
   const send = (t, event, payload = {}) => ws.send(JSON.stringify({ topic: t, event, payload, ref: String(++ref), join_ref: '1' }))
   const die = why => {
     if (closed) return
-    closed = true; belled = false; clearInterval(hb)
+    closed = true; clearInterval(hb); repace(() => { bellUp = false })
     log(`doorbell down (${why}); retry in ${backoff}ms`)
     forgetAnonKey(); setTimeout(() => void connectBell(topic), backoff); backoff = Math.min(backoff * 2, 30_000)
   }
   try { ws = new WebSocket(url) } catch (e) { die(String(e)); return }
   ws.onopen = () => {
     send('realtime:' + topic, 'phx_join', { config: { broadcast: { self: false, ack: false }, presence: { key: '' }, postgres_changes: [], private: false } })
-    hb = setInterval(() => { try { send('phoenix', 'heartbeat') } catch {} }, 25_000)
+    hb = setInterval(() => { if (unanswered) repace(() => { bellUp = false }); unanswered = true; try { send('phoenix', 'heartbeat') } catch {} }, 25_000)
   }
   ws.onmessage = ev => {
+    unanswered = false
+    if (joined && !closed) repace(() => { bellUp = true })
     let m; try { m = JSON.parse(ev.data) } catch { return }
     if (m.event === 'phx_reply' && m.topic === 'realtime:' + topic) {
-      if (m.payload?.status === 'ok') { backoff = 1000; belled = true; log('doorbell joined'); void asnPresence(); void pull('join') }
+      if (m.payload?.status === 'ok') { backoff = 1000; joined = true; repace(() => { bellUp = true }); log('doorbell joined'); void asnPresence(); void pull('join') }
       else { try { ws.close() } catch {}; die('join refused') }
     } else if (m.event === 'broadcast' && m.payload?.event === 'bell') { const scope = bellScope(m); if (scope) void pull('bell', scope) }
     else if (m.event === 'phx_error' || m.event === 'phx_close') { try { ws.close() } catch {}; die(m.event) }

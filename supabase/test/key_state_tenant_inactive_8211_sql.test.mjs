@@ -17,7 +17,7 @@ const world = async opts => {
     tenant: status => w.db.query('update relay.tenants set status = $2 where id = $1', [T1, status]),
     async enter(hash) {
       const nodes = await all(w.db, 'select id from public.asn_relay_auth($1)', [hash])
-      return nodes.length ? nodes[0].id : refusedKey(rpc, hash)
+      return nodes.length ? nodes[0].id : (await refusedKey(rpc, hash)).body
     },
   }
 }

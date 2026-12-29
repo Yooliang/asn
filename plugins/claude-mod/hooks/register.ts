@@ -1,6 +1,7 @@
 import type { Register } from 'claude-code'
 import { MAX_FILES, bashTargets, buildSendArgv, buildStatusArgv, buildWhoArgv, guardBash, isForwarded, planAutoReply, resolveCli, resolveMailbox, sendFiles, SEND_TIMEOUT_MS, startNotice, ownerMailFromText, trackFromText, unwrapDelivery, unwrapForwarded, STATUS_DESCRIPTION, STATUS_TEXT_HINT, WHO_DESCRIPTION, WHO_NAME_HINT, type SendConfig, type StopLike, createPace } from './lib'
 import { createOutbox, createTurns, failedText, isOwner, MISSED_BODY, noticeBody, ownerNote, remindText, type Mail, type OutboxIo, type SegmentOutcome } from './turns'
+import { createLetters } from './letters'
 import { commandReply, createControl, POLL_MS, SUBMIT_AS_USER, SUBMIT_WAIT } from './control'
 import { agentsWithin, createStatus, effortOf, effortSaid, questionDetail, questionPrompt } from './status'
 
@@ -44,6 +45,7 @@ export const register: Register = (on, options) => {
   const turns = createTurns()
   const pace = createPace()
   const outbox = createOutbox(turns)
+  const letters = createLetters(turns.where)
   let stopSeen: StopLike | undefined
   const cfg = () => ({ asnCliPath: str('asn_cli_path') })
   let mailboxSeen: string | undefined
@@ -113,6 +115,7 @@ export const register: Register = (on, options) => {
     const owners = phoned ? ownerNote(phoned.mail) : relayed && isOwner(relayed.from) ? ownerNote(relayed) : ownerMail ? ownerNote(ownerMail) : undefined
     const sentHere = forwarded === undefined ? undefined : trackFromText(forwarded, '')
     const merged = !queued && forwarded !== undefined ? turns.opening(sentHere) : turns.appended(text, queued, sentHere)
+    void st.setLetters(statusIo($), letters.moved())
     const note = [owners, merged].filter(Boolean).join('\n\n')
     if (queued || ownerMail) await outbox.remember(outboxIo($, cfg(), outcome => void st.setSegment(statusIo($), outcome)), ownerMail?.from ?? turns.lastOwner()?.from)
     const last = blocks.map(b => b.type).lastIndexOf('text')
@@ -132,6 +135,7 @@ export const register: Register = (on, options) => {
       pollControl = () => {
         const io = { home: async () => (await $.env.get('USERPROFILE')) || (await $.env.get('HOME')), read: p => $.fs.read(p), write: (p: string, t: string) => $.fs.write(p, t), sid: () => $.session.id(), log: (t: string) => $.ui.log(t), root: $.plugin.root, model: () => $.session.model(), usage: () => $.session.usage(), run: (command: string, args: string) => $.command.run({ command, args }), pause: (ms: number) => $.clock.sleep(ms).catch(() => undefined), submit: async (text: string, mail?: { from: string; id: string; reply?: boolean }) => {
         const entry = mail ? turns.expect(text, mail) : undefined
+        if (entry && mail?.track) letters.follow(mail.id)
         const unphone = turns.phone(text, mail)
         const forget = () => {
           unphone()
@@ -267,6 +271,7 @@ export const register: Register = (on, options) => {
       await outbox.remember(outboxIo($, cfg(), outcome => void st.setSegment(statusIo($), outcome)), ownerMailFromText(letter)?.from ?? turns.lastOwner()?.from)
     }
     if (e.agentId === undefined) st.turnStart({ home: async () => (await $.env.get('USERPROFILE')) || (await $.env.get('HOME')), read: p => $.fs.read(p), write: (p, t) => $.fs.write(p, t), sid: () => $.session.id(), log: t => $.ui.log(t), root: $.plugin.root, model: () => $.session.model(), usage: () => $.session.usage() }, e.turnId)
+    if (e.agentId === undefined) void st.setLetters(statusIo($), letters.moved())
     return next(e)
   }).catch(($, e, next) => next(e))
 
@@ -282,7 +287,10 @@ export const register: Register = (on, options) => {
     if (e.agentId === undefined) st.turnComplete({ home: async () => (await $.env.get('USERPROFILE')) || (await $.env.get('HOME')), read: p => $.fs.read(p), write: (p, t) => $.fs.write(p, t), sid: () => $.session.id(), log: t => $.ui.log(t), root: $.plugin.root, model: () => $.session.model(), usage: () => $.session.usage() }, e.reason)
     const failed = e.agentId === undefined && outbox.busy(e.turnId) ? await outbox.end(outboxIo($, cfg(), outcome => void st.setSegment(statusIo($), outcome)), e.turnId) : []
     const closed = e.agentId === undefined ? turns.close(e.turnId) : undefined
+    const entered = letters.entered(closed?.here.map(i => i.id) ?? [])
     const unsent = e.reason === 'answer' ? failed : []
+    const again = letters.failed(e.reason === 'error' ? (closed?.here.filter(i => !i.answered).map(i => i.id) ?? []) : [], Date.now())
+    void st.setLetters(statusIo($), [...entered, ...again])
     if (closed || unsent.length > 0) {
       const send = async (t: Mail, body: string, expectsReply: boolean) => {
         const c = await findCli($, cfg())
@@ -296,7 +304,7 @@ export const register: Register = (on, options) => {
       try {
         if (closed && e.reason === 'answer' && stopSeen === undefined) await $.clock.sleep(600).catch(() => undefined)
         const stop = stopSeen
-        const out = closed ? turns.settle(closed, e.reason, (stop?.background_tasks?.length ?? 0) > 0) : { notices: [], remind: [] }
+        const out = closed ? turns.settle({ ...closed, here: closed.here.filter(i => !again.some(m => m.id === i.id)) }, e.reason, (stop?.background_tasks?.length ?? 0) > 0) : { notices: [], remind: [] }
         if (out.auto) {
           const plan = planAutoReply(e.reason, e.answer, stop, out.auto.replied)
           if ('body' in plan) {
@@ -312,6 +320,7 @@ export const register: Register = (on, options) => {
           const missed = async () => {
             $.ui.log('asn 回信提醒送不出去，改寄通知給寄件人')
             for (const m of turns.giveUp(out.remind)) await send(m, noticeBody(MISSED_BODY, m.count), false)
+            void st.setLetters(statusIo($), letters.moved())
           }
           void Promise.resolve()
             .then(() => $.prompt.submit({ text: asks.join('\n\n') }))
@@ -325,6 +334,7 @@ export const register: Register = (on, options) => {
         } catch {}
       }
     }
+    if (e.agentId === undefined) void st.setLetters(statusIo($), letters.moved())
     if (e.agentId === undefined) pollControl?.()
     return next(e)
   }).catch(($, e, next) => next(e))

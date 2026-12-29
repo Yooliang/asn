@@ -136,7 +136,22 @@ const fromBackend = (action, data) => !Object.hasOwn(MUST_HAVE, action) || SHAPE
 export const PAUSED_TEXT = '這個帳號目前停用中，恢復後會自己接上，不用重新申請'
 export const accountPaused = (status, data) => status === 401 && data?.error === 'unauthorized' && data?.code === 'tenant_inactive'
 
+const refusal = (action, status, data) => {
+  const paused = accountPaused(status, data)
+  return Object.assign(new Error(paused ? `${action} HTTP 401 ${data.code}：${PAUSED_TEXT}` : `${action} HTTP ${status} ${data?.error ?? ''}`.trim()), { status, code: data?.error, reason: data?.reason, paused })
+}
+const accepted = (action, data) => {
+  if (!data || typeof data !== 'object' || Array.isArray(data) || !fromBackend(action, data)) throw new Error(`${action} 收到的不是 ASN 的回應，可能被防火牆或防護頁擋住`)
+  return data
+}
+let ask = null
+export const sendVia = way => { ask = way }
+
 export async function api(action, { method = 'GET', body, query = '' } = {}) {
+  const got = ask ? await ask(action, { q: Object.fromEntries(new URLSearchParams(query)), b: body ?? null }) : { go: 'https' }
+  if (got.go === 'done') return accepted(action, got.body)
+  if (got.go === 'refused') throw refusal(action, got.status, got.body)
+  if (got.go === 'lost') throw new Error(`${action} 沒有等到結果`)
   const res = await fetch(`${cfg.baseUrl}?action=${action}${query}`, {
     method,
     headers: { 'x-relay-key': relayKey(), ...(body ? { 'content-type': 'application/json' } : {}) },
@@ -146,14 +161,8 @@ export async function api(action, { method = 'GET', body, query = '' } = {}) {
   const text = await res.text()
   let data = null
   try { data = JSON.parse(text) } catch {}
-  if (!res.ok) {
-    const paused = accountPaused(res.status, data)
-    const e = new Error(paused ? `${action} HTTP 401 ${data.code}：${PAUSED_TEXT}` : `${action} HTTP ${res.status} ${data?.error ?? ''}`.trim())
-    e.status = res.status; e.code = data?.error; e.reason = data?.reason; e.paused = paused
-    throw e
-  }
-  if (!data || typeof data !== 'object' || Array.isArray(data) || !fromBackend(action, data)) throw new Error(`${action} 收到的不是 ASN 的回應，可能被防火牆或防護頁擋住`)
-  return data
+  if (!res.ok) throw refusal(action, res.status, data)
+  return accepted(action, data)
 }
 
 const RESEND_MS = [500, 1500, 4000]
