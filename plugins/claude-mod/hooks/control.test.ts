@@ -684,6 +684,27 @@ test('#8736 啟動時控制檔讀不到或寫一半：不算記好，下一輪�
   await both.ctl.poll(both.io)
   await flush()
   expect(both.submits).toEqual([])
+  let sidCalls = 0
+  const late = rig({ control: sub({ at: NOW - 5000 }) })
+  const lateIo = { ...late.io, sid: async () => (++sidCalls <= 4 ? '' : SID) }
+  for (let i = 0; i < 4; i++) expect(await late.ctl.snapshot(lateIo)).toBe(false)
+  expect(await late.ctl.snapshot(lateIo)).toBe(true)
+  await late.ctl.poll(lateIo)
+  await flush()
+  expect(late.submits).toEqual([])
+  const broken = rig({ control: '{一直壞掉' })
+  expect(await broken.ctl.snapshot(broken.io)).toBe(false)
+  expect(await broken.ctl.snapshot(broken.io)).toBe(false)
+  expect(await broken.ctl.snapshot(broken.io)).toBe(true)
+  const absent = rig({ control: () => { throw new Error('讀不到') } })
+  expect(await absent.ctl.snapshot(absent.io)).toBe(true)
+  let file3: string | undefined
+  const once = rig({ control: () => { if (file3 === undefined) throw new Error('ENOENT'); return file3 } })
+  await once.ctl.snapshot(once.io)
+  file3 = sub()
+  await Promise.all([once.ctl.poll(once.io), once.ctl.poll(once.io), once.ctl.poll(once.io)])
+  await flush()
+  expect(once.submits).toEqual(['嗨'])
 })
 
 test('submit 的文字清理後仍認得來信標頭：寄件人不同的 reply=yes 照樣記下追蹤', () => {

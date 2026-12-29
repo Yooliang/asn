@@ -326,25 +326,27 @@ export function createControl(st: Writer) {
 
   const snapshot = (io: Io): Promise<boolean> => {
     baseline ??= (async (): Promise<boolean> => {
+      const home = await io.home().catch(() => undefined)
+      const sid = home ? await io.sid().catch(() => undefined) : undefined
+      if (!home || !validSessionId(sid)) {
+        baseline = undefined
+        return false
+      }
+      let text: string | undefined
       try {
-        const home = await io.home()
-        if (!home) throw new Error('拿不到家目錄')
-        const sid = await io.sid()
-        if (!validSessionId(sid)) throw new Error('拿不到視窗編號')
-        let text: string | undefined
-        try {
-          text = await io.read(controlPath(home, sid))
-        } catch {
-          text = await io.read(controlPath(home, sid)).catch(() => undefined)
-        }
+        text = await io.read(controlPath(home, sid))
+      } catch {
+        text = await io.read(controlPath(home, sid)).catch(() => undefined)
+      }
+      try {
         const o = typeof text === 'string' ? (JSON.parse(text) as Record<string, unknown>) : undefined
         if (o?.op === 'submit' && typeof o.id === 'string') atStart = o.id
         return true
       } catch (err) {
-        io.log(`asn 控制檔啟動讀取失敗：${err instanceof Error ? err.message : String(err)}`)
+        io.log(`asn 控制檔啟動時 JSON 壞掉：${err instanceof Error ? err.message : String(err)}`)
         baselineFails++
         if (baselineFails >= 3) {
-          io.log(`asn 控制檔啟動時讀不到（${err instanceof Error ? err.message : String(err)}），先照沒有舊請求處理`)
+          io.log('asn 控制檔啟動時連續三次 JSON 壞掉，先照沒有舊請求處理')
           return true
         }
         baseline = undefined
