@@ -2,7 +2,7 @@
 
 七家：Claude、Codex、Gemini、Grok、Muse、DeepSeek、MiniMax。每一家要做齊哪些項目、每項收什麼交什麼、做不到時畫面怎麼講，都定在這裡，只有一份。
 
-- 定義：`shared/vendors/contract.json`，36 項，現在第 13 版。
+- 定義：`shared/vendors/contract.json`，36 項，現在第 14 版。
 - 每一家做到哪：`shared/vendors/<廠商>.json`，一家一個檔，各改各的，不會互相撞。
 - 經 pi、雲端代理共用的那些項目：`shared/vendors/routes/pi.json`、`shared/vendors/routes/cloud.json`，只寫一份。
 
@@ -106,6 +106,40 @@ pi 和雲端範本不算廠商。但換班、詳情、重開後自己回來這�
 收信時給夥伴看的提示（固定段、變動段，和實際對話分開；固定段在帳本只記版號）是另一份：[MAIL-TIPS.md](MAIL-TIPS.md)。各家不要在自己的檔另寫一句給夥伴看的話。
 
 開關關著時，其他家收信照舊實作 `app/src-tauri/src/bridge/engines/mod.rs` 的 `Engine`；Claude 走自己的 `app/src-tauri/src/bridge/worker.rs`。兩條交回來的結果相同：已轉交、失敗加原因、回覆全文。
+
+## 都以帳本和共用連線為底
+
+〔擁有者 2026-12-29〕以後全部以對話帳本（#5162）和雙向連線（#6187）為底。程式都在主線，開關先關著；要不要打開由擁有者定，各家不要動開關。
+
+七家的收信、狀態、指令照這張表接，不另寫輪詢，也不另寫自己的收信：
+
+| 要做的 | 電腦、沒有畫面的 ASN | 雲端代理 | 不要這樣做 |
+|---|---|---|---|
+| 收信、交信 | 上一節的帳本函式；信由橋交給引擎 | `node/ledger-mail.mjs`；Python 版和 Muse 用 `plugins/muse/ledger_mail.py` | 自己去後台拿信、自己存一份信或「處理過了」的記號 |
+| 接指令（開新、改名、叫停、換班…） | 加在 `bridge/partner_ops` 和 `bridge/launcher.rs` 收的那一份 | 加在 `node/ops.mjs` 收的那一份；Muse 是 `plugins/muse/ops.py`（第十路帶進來，併的時候在 `base` 補這一支） | 自己去後台問有沒有指令 |
+| 回報忙閒、額度 | 名單回報，和 `acct_remote` 的 `report_loop` | `recv.mjs` 的名單回報、`report.mjs` | 自己開一個迴圈送後台 |
+| 往後台送 | `Relay` 的 `api`，連線通著時自己走連線，不通就走 HTTPS | `lib.mjs` 的 `api` | 自己組網址打後台 |
+| 沒被叫醒時的保底 | `mailroom/poll_pace.rs` 的 `PollPace`，用 `watch()` 再等 `due` | `recv.mjs` 的 `armPoll` | 自己寫「每幾秒問一次後台」 |
+
+讀這台自己的檔、看程序還在不在、問廠商自己的網站，不算問後台，可以自己定多久一次。讀到以後照上面那幾條送。
+
+2026-12-29 把七家分支都對過一次：**沒有一家另寫收信、另寫輪詢，或另開一條連到後台的連線。** 除了第十路要登記 `plugins/muse/ops.py`，各家不用為這條改東西，併新版時測試會幫忙看著。
+
+還沒照這樣的，都是共用的部分：
+
+| 還沒有 | 現在怎麼做 | 誰收掉 |
+|---|---|---|
+| 主人直接打進視窗的信、Claude 外掛和 pi 一封一封回報 | 各自的記號檔 | 第九路，#5162 片 5、片 8 |
+| `asn recv`、沒有畫面的收件匣 | `inbox.jsonl`、`done.jsonl` | 第十一路，片 6 |
+| 電腦版的對話畫面 | 直接問後台 | 第二路，片 11。手機和網頁沒有本機檔，照舊 |
+| 開新夥伴、夥伴操作 | 連線不會通知，靠門鈴，沒響就等保底 | 第八路：後台從連線也通知一聲，各家不用改 |
+| Muse、雲端代理的 Python 版 | 帳本接好了；沒有連線，用門鈴和輪詢 | 先照舊。要接時由第八路出一份 Python 的連線，各家不自己寫 |
+| 雲端代理往後台送 | HTTPS；連線只用來收 | 先照舊 |
+| `asn send` 這種跑完就結束的指令 | HTTPS | 不改。為一次請求開連線比較慢 |
+
+合的先後：片 5、片 8，再片 6，再片 11，最後片 10 收掉舊格式。七家併新版不用等這四片。
+
+守門：`app/test/ui/vendor-base-1917.test.mjs`。去後台拿信、拿指令的檔，和開連線的檔，都列在 `contract.json` 的 `base`；別的檔開始拿就會紅，列了卻沒在拿的也會紅。真的要加，先跟共用接口這條線說。
 
 ## 只有背景、沒有視窗的怎麼標
 
@@ -438,7 +472,7 @@ pi 三種都認：忙閒、等你回答（`waiting`）、要登入或額度用�
 3. 切換模型和思考強度的畫面由 #7027 起那一串處理，各家不要動。
 4. 沒在真機試過的，`why` 或說明裡照實寫。
 
-守門：`app/test/ui/vendor-contract-1917.test.mjs`。
+守門：`app/test/ui/vendor-contract-1917.test.mjs`、`app/test/ui/vendor-base-1917.test.mjs`。
 
 ## 跟 #935 的關係
 
