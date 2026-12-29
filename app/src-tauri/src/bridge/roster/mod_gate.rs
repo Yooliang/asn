@@ -145,11 +145,12 @@ pub fn mod_turn(dir: &Path, sid: &str) -> Result<Option<ModTurn>, Torn> {
 pub fn mod_flight_view(dir: &Path, sid: &str, id: &str) -> FlightView {
     let v = match status_doc(dir, sid) {
         Err(Torn) => return FlightView::Torn,
-        Ok(Some(v)) if !has_ended(&v) => v,
-        Ok(_) => return FlightView::Gone,
+        Ok(Some(v)) => v,
+        Ok(None) => return FlightView::Gone,
     };
     match v.get("control").filter(|c| c.get("id").and_then(Value::as_str) == Some(id)) {
         Some(c) => FlightView::Answered(c.get("ok").and_then(Value::as_bool).unwrap_or(false), c.get("detail").and_then(Value::as_str).unwrap_or("").to_string()),
+        None if has_ended(&v) => FlightView::Gone,
         None => FlightView::Waiting(v.get("state").and_then(Value::as_str).unwrap_or("").to_string()),
     }
 }
