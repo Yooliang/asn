@@ -33,7 +33,6 @@ pub async fn report(relay: &Relay, list: &[AccountInfo], codex: Option<&CodexLog
         (Ok(v), Some(b)) => Some(super::report_rest::sent(&b, v.clone(), now)),
         _ => None,
     };
-    // 後台把壞的帳號丟掉、其餘照收（#2510）：回的還是成功，只記一行 log（筆數與原因代碼），不當失敗、不停用回報，下一輪照常
     if let Ok(v) = &r {
         if let Some(line) = dropped_line(v) {
             log(line);
