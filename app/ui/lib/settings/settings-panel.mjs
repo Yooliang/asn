@@ -623,7 +623,7 @@ export const SettingsPanel = {
           </asn-setting-section>
           <asn-setting-section v-if="st.accounts" :title="SECURITY_TEXT.switchHead" :aside="securityAside(['acct-allow-switch'])">
             <asn-setting-row :label="SECURITY_TEXT.allowSwitch" :help="SECURITY_TEXT.allowSwitchNote">
-              <asn-toggle :model-value="st.accounts.allowSwitch" :aria-label="SECURITY_TEXT.allowSwitch" @change="v => act('acct-allow-switch', 'acct-remove', 'acct-remove-cancel', v)"></asn-toggle>
+              <asn-toggle :model-value="st.accounts.allowSwitch" :aria-label="SECURITY_TEXT.allowSwitch" @change="v => act('acct-allow-switch', v)"></asn-toggle>
               <template #under><asn-status v-if="st.accounts.msg" :kind="st.accounts.msgKind" :text="st.accounts.msg"></asn-status></template>
             </asn-setting-row>
           </asn-setting-section>

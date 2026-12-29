@@ -56,7 +56,6 @@ test('#2111 帳號卡上沒有獨立的產生／重新產生／撤銷鈕；「�
   assert.equal((html.match(/class="asn-more-btn"/g) ?? []).length, 3, '每張卡右上一個「⋯」')
   assert.deepEqual(accountMenuItems(false).map(i => i.label), ['產生查詢代碼'])
   assert.deepEqual(accountMenuItems(true).map(i => [i.label, i.danger === true]), [['重新產生查詢代碼', false], ['撤銷代碼', true]])
-  // 動作說法：不是疑問句、沒有括號自白
   for (const i of [...accountMenuItems(false), ...accountMenuItems(true)]) assert.doesNotMatch(i.label, /[？?（(]/)
   const panel = read('ui/lib/settings/settings-panel.mjs')
   assert.ok(!accountMenuItems(true).some(i => /刪除/.test(i.label)), '不在本機帳號庫的帳號不放刪除（#2150 只刪這台）')

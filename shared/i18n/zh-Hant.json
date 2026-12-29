@@ -1,5 +1,7 @@
 {
   "accounts.count_other": "{count} 個帳號",
+  "accounts.delete_account": "刪除這個帳號",
+  "accounts.delete_warn": "只會從這台移除這個帳號，其他設備不受影響。之後重新登入即可恢復。",
   "accounts.device_bad": "設備代號不對",
   "accounts.email_bad": "email 格式不對",
   "accounts.incoming_expired": "「{from}」要求切換到 {email}，太久沒有按同意，已經過期，沒有切換。",

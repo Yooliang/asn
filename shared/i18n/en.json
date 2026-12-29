@@ -1,6 +1,8 @@
 {
   "accounts.count_one": "{count} account",
   "accounts.count_other": "{count} accounts",
+  "accounts.delete_account": "Delete this account",
+  "accounts.delete_warn": "This only removes the account from this computer. Other devices are not affected, and you can sign in again later to restore it.",
   "accounts.device_bad": "Invalid device ID",
   "accounts.email_bad": "Invalid email format",
   "accounts.incoming_expired": "{from} asked to switch to {email}. No one approved it in time, so it expired and nothing was switched.",
