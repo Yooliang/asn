@@ -143,10 +143,14 @@ fn create_tmp(path: &Path, bytes: &[u8], o: Opts, keep: Option<u32>, next: &mut 
 }
 
 pub fn write(path: &Path, bytes: &[u8], o: Opts) -> io::Result<()> {
-    write_with(path, bytes, o, &mut tmp_path)
+    write_with(path, bytes, o, true, &mut tmp_path)
 }
 
-fn write_with(path: &Path, bytes: &[u8], o: Opts, next: &mut dyn FnMut(&Path) -> PathBuf) -> io::Result<()> {
+pub fn write_new(path: &Path, bytes: &[u8], o: Opts) -> io::Result<()> {
+    write_with(path, bytes, o, false, &mut tmp_path)
+}
+
+fn write_with(path: &Path, bytes: &[u8], o: Opts, replace: bool, next: &mut dyn FnMut(&Path) -> PathBuf) -> io::Result<()> {
     if o.create_dirs {
         if let Some(p) = path.parent() {
             if !p.as_os_str().is_empty() {
@@ -154,13 +158,29 @@ fn write_with(path: &Path, bytes: &[u8], o: Opts, next: &mut dyn FnMut(&Path) ->
             }
         }
     }
-    // 先讀原檔的權限、再建 tmp：讀不到（不是「不存在」）就在這裡回原錯誤，還沒建任何東西
     let keep = target_mode(path, o)?;
     let tmp = create_tmp(path, bytes, o, keep, next)?;
-    if let Err(e) = rename_retry(&tmp, path) {
-        let _ = std::fs::remove_file(&tmp);
-        return Err(e);
+    let published = if replace {
+        rename_retry(&tmp, path)
+    } else {
+        match std::fs::hard_link(&tmp, path) {
+            Ok(()) => Ok(()),
+            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => Err(e),
+            Err(e) => match std::fs::symlink_metadata(path) {
+                Ok(_) => Err(io::Error::from(io::ErrorKind::AlreadyExists)),
+                Err(m) if m.kind() == io::ErrorKind::NotFound => rename_retry(&tmp, path).map_err(|_| e),
+                Err(_) => Err(e),
+            },
+        }
+    };
+    if !replace || published.is_err() {
+        if let Err(e) = std::fs::remove_file(&tmp) {
+            if published.is_ok() && e.kind() != io::ErrorKind::NotFound {
+                elog!("[ASN] 原子寫入：清不掉暫存檔：{e}");
+            }
+        }
     }
+    published?;
     #[cfg(not(windows))]
     if o.fsync {
         if let Some(p) = path.parent() {
@@ -329,7 +349,7 @@ mod tests {
             calls += 1;
             if calls <= 2 { s2.clone() } else { p2.clone() }
         };
-        write_with(&p, b"new", SETTINGS, &mut next).unwrap();
+        write_with(&p, b"new", SETTINGS, true, &mut next).unwrap();
         assert_eq!(std::fs::read_to_string(&p).unwrap(), "new");
         assert_eq!(std::fs::read_to_string(&stale).unwrap(), "殘留");
     }
@@ -341,10 +361,22 @@ mod tests {
         let stale = PathBuf::from(format!("{}.stale.tmp", p.display()));
         std::fs::write(&stale, "殘留").unwrap();
         let s2 = stale.clone();
-        let e = write_with(&p, b"new", SETTINGS, &mut |_: &Path| s2.clone()).unwrap_err();
+        let e = write_with(&p, b"new", SETTINGS, true, &mut |_: &Path| s2.clone()).unwrap_err();
         assert_eq!(e.kind(), io::ErrorKind::AlreadyExists);
         assert_eq!(std::fs::read_to_string(&stale).unwrap(), "殘留");
         assert!(!p.exists());
+    }
+
+    #[test]
+    fn _8735_write_new_目標已存在就不覆蓋_不存在才整份出現() {
+        let d = tempfile::tempdir().unwrap();
+        let p = d.path().join("x.pdf");
+        write_new(&p, b"full", SETTINGS).unwrap();
+        assert_eq!(std::fs::read(&p).unwrap(), b"full");
+        let e = write_new(&p, b"other", SETTINGS).unwrap_err();
+        assert_eq!(e.kind(), io::ErrorKind::AlreadyExists);
+        assert_eq!(std::fs::read(&p).unwrap(), b"full");
+        assert!(tmps(d.path()).is_empty());
     }
 
     #[test]
