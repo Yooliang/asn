@@ -48,9 +48,6 @@
       "isProcessEntry",
       "withoutAsn"
     ],
-    "app/ui/lib/roster/tabs.mjs": [
-      "engineKey"
-    ],
     "app/ui/lib/roster/vendor-icons.mjs": [
       "modelVendorKey",
       "vendorIconSvg"
