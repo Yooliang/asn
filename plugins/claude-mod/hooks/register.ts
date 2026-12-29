@@ -1,10 +1,11 @@
 import type { Register } from 'claude-code'
-import { MAX_FILES, bashTargets, buildSendArgv, guardBash, isForwarded, planAutoReply, resolveCli, resolveMailbox, sendFiles, startNotice, ownerMailFromText, trackFromText, unwrapDelivery, unwrapForwarded, type SendConfig, type StopLike, createPace } from './lib'
+import { MAX_FILES, bashTargets, buildSendArgv, buildStatusArgv, guardBash, isForwarded, planAutoReply, resolveCli, resolveMailbox, sendFiles, SEND_TIMEOUT_MS, startNotice, ownerMailFromText, trackFromText, unwrapDelivery, unwrapForwarded, STATUS_DESCRIPTION, STATUS_TEXT_HINT, type SendConfig, type StopLike, createPace } from './lib'
 import { createOutbox, createTurns, failedText, isOwner, MISSED_BODY, noticeBody, ownerNote, remindText, type Mail, type OutboxIo, type SegmentOutcome } from './turns'
 import { commandReply, createControl, POLL_MS, SUBMIT_AS_USER, SUBMIT_WAIT } from './control'
 import { agentsWithin, createStatus, effortOf, effortSaid, questionDetail, questionPrompt } from './status'
 
 const TOOL = 'mcp__asn__asn_send'
+const STATUS_TOOL = 'mcp__asn__asn_status'
 const SENT_LACKS_FILE = 5
 
 const findCli = ($: any, cfg: SendConfig) => resolveCli(cfg, () => $.env.get('LOCALAPPDATA'), async () => (await $.env.get('USERPROFILE')) || (await $.env.get('HOME')), p => $.fs.stat(p) as never, p => $.fs.read(p))
@@ -15,8 +16,10 @@ function outboxIo($: any, cfg: SendConfig, report?: (outcome: SegmentOutcome) =>
       const c = await findCli($, cfg)
       const built = buildSendArgv(input, c)
       if ('error' in built) return built.error
-      const r = await $.process.run(built.argv, { timeoutMs: 60000 })
-      return r.exitCode === 0 ? undefined : `exit ${r.exitCode}`
+      const r = await $.process.run(built.argv, { timeoutMs: SEND_TIMEOUT_MS })
+      if (r.exitCode === 0) return undefined
+      const detail = (r.stderr || r.stdout).trim()
+      return detail ? `exit ${r.exitCode}：${detail}` : `exit ${r.exitCode}`
     },
     sid: () => $.session.id(),
     load: key => $.store.get(key),
@@ -33,9 +36,10 @@ function statusIo($: any) {
 export const register: Register = (on, options) => {
   const str = (k: string): string => (typeof options[k] === 'string' ? (options[k] as string) : '')
   const st = createStatus()
-  const ctl = createControl(st, Date.now())
+  const ctl = createControl(st)
   let ctlTimer: { cancel: () => void } | undefined
-  let pollControl: (() => void) | undefined
+  let pollControl: (() => Promise<void>) | undefined
+  let ctlReady = false
   const turns = createTurns()
   const pace = createPace()
   const outbox = createOutbox(turns)
@@ -124,7 +128,8 @@ export const register: Register = (on, options) => {
         void st.heartbeat({ home: async () => (await $.env.get('USERPROFILE')) || (await $.env.get('HOME')), read: p => $.fs.read(p), write: (p, t) => $.fs.write(p, t), sid: () => $.session.id(), log: t => $.ui.log(t), root: $.plugin.root, model: () => $.session.model(), usage: () => $.session.usage() })
         pollControl?.()
       })
-      pollControl = () => void ctl.poll({ home: async () => (await $.env.get('USERPROFILE')) || (await $.env.get('HOME')), read: p => $.fs.read(p), write: (p, t) => $.fs.write(p, t), sid: () => $.session.id(), log: t => $.ui.log(t), root: $.plugin.root, model: () => $.session.model(), usage: () => $.session.usage(), run: (command, args) => $.command.run({ command, args }), pause: ms => $.clock.sleep(ms).catch(() => undefined), submit: async (text, mail) => {
+      pollControl = () => {
+        const io = { home: async () => (await $.env.get('USERPROFILE')) || (await $.env.get('HOME')), read: p => $.fs.read(p), write: (p: string, t: string) => $.fs.write(p, t), sid: () => $.session.id(), log: (t: string) => $.ui.log(t), root: $.plugin.root, model: () => $.session.model(), usage: () => $.session.usage(), run: (command: string, args: string) => $.command.run({ command, args }), pause: (ms: number) => $.clock.sleep(ms).catch(() => undefined), submit: async (text: string, mail?: { from: string; id: string; reply?: boolean }) => {
         const entry = mail ? turns.expect(text, mail) : undefined
         const unphone = turns.phone(text, mail)
         const forget = () => {
@@ -140,7 +145,11 @@ export const register: Register = (on, options) => {
           forget()
           throw err
         }
-      }, now: () => Date.now() })
+        }, now: () => Date.now() }
+        if (ctlReady) return ctl.poll(io)
+        return ctl.snapshot(io).then(ok => { if (ok) { ctlReady = true; return ctl.poll(io) } return undefined })
+      }
+      await pollControl()
     } catch (err) {
       $.ui.log(`asn 控制檔輪詢啟動失敗：${err instanceof Error ? err.message : String(err)}`)
     }
@@ -161,10 +170,27 @@ export const register: Register = (on, options) => {
         },
       },
     })
+    await $.tool.register({
+      name: 'asn_status',
+      isDeferred: false,
+      description: STATUS_DESCRIPTION,
+      inputSchema: {
+        type: 'object',
+        properties: { text: { type: 'string', description: STATUS_TEXT_HINT } },
+        required: ['text'],
+      },
+    })
     return next(e)
   })
 
-  // 這台有 ASN 與 asn 技能的提示：放系統提示（每次請求都帶；/clear 後 session.start 不再觸發、append 的列也會被清掉或壓縮摘掉）
+  on('tool.call', { tool: STATUS_TOOL }, async ($, e) => {
+    const built = buildStatusArgv(e as never, await findCli($, cfg()))
+    if ('error' in built) return { result: `asn_status 失敗：${built.error}`, isError: true } as never
+    const r = await $.process.run(built.argv, { timeoutMs: 30000 })
+    if (r.exitCode !== 0) return { result: `asn_status 失敗（exit ${r.exitCode}）：${(r.stderr || r.stdout).trim()}`, isError: true } as never
+    return { result: r.stdout.trim() } as never
+  }).catch(($, e, next) => (next.called ? next(e) : { deny: 'asn_status 發生內部錯誤' }))
+
   let versionP: Promise<string> | undefined
   on('prompt.compose', async ($, e, next) => {
     const r = await next(e)
@@ -184,7 +210,7 @@ export const register: Register = (on, options) => {
     const files = sendFiles(e as never)
     let r = { exitCode: 0, stdout: '', stderr: '' }
     const run = async () => {
-      r = await $.process.run(built.argv, { timeoutMs: files.length ? 300000 : 60000 })
+      r = await $.process.run(built.argv, { timeoutMs: files.length ? 300000 : SEND_TIMEOUT_MS })
       return r.exitCode === 0 || r.exitCode === SENT_LACKS_FILE
     }
     const to = (sent.to ?? '').trim()
@@ -248,7 +274,7 @@ export const register: Register = (on, options) => {
         const built = buildSendArgv({ to: t.from, body, expects_reply: expectsReply, reply_to: t.id }, c)
         if ('error' in built) $.ui.log(`asn 自動回信略過：${built.error}`)
         else {
-          const r = await $.process.run(built.argv, { timeoutMs: 60000 })
+          const r = await $.process.run(built.argv, { timeoutMs: SEND_TIMEOUT_MS })
           if (r.exitCode !== 0) $.ui.log(`asn 自動回信失敗（exit ${r.exitCode}）`)
         }
       }
@@ -265,7 +291,8 @@ export const register: Register = (on, options) => {
         }
         const why = planAutoReply(e.reason, '', undefined, false)
         for (const m of out.notices) await send(m, noticeBody(e.reason !== 'answer' && 'body' in why ? why.body : MISSED_BODY, m.count), false)
-        const asks = [...(out.remind.length > 0 ? [remindText(out.remind)] : []), ...(unsent.length > 0 ? [failedText(unsent)] : [])]
+        const unanswered = out.remind.filter(m => !unsent.some(f => f.id === m.id))
+        const asks = [...(unanswered.length > 0 ? [remindText(unanswered)] : []), ...(unsent.length > 0 ? [failedText(unsent.map(f => f.text))] : [])]
         if (asks.length > 0) {
           const missed = async () => {
             $.ui.log('asn 回信提醒送不出去，改寄通知給寄件人')

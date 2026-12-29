@@ -21,6 +21,7 @@ const stateDir = process.env.FAKE_ACP_STATE || ''
 const sFile = id => path.join(stateDir, `${id}.json`)
 const turnsOf = id => { try { return JSON.parse(fs.readFileSync(sFile(id), 'utf8')).turns } catch { return 0 } }
 const waiters = new Map()
+const holding = []
 let nextReq = 500
 const models = (process.env.FAKE_ACP_MODELS || '').split(',').filter(Boolean)
 let curModel = models[0] || ''
@@ -49,6 +50,7 @@ rl.on('line', line => {
     curModel = m.params.modelId
     return out({ id: m.id, result: {} })
   }
+  if (m.method === 'session/cancel') { for (const stop of holding.splice(0)) stop(); return }
   if (m.method === 'session/prompt') { void prompt(m); return }
   if (m.id != null) out({ id: m.id, error: { code: -32601, message: 'unknown' } })
 })
@@ -99,6 +101,10 @@ async function prompt(m) {
   }
   let t
   if (/@@SLEEP/.test(body)) return
+  if (/@@HOLD/.test(body)) {
+    await new Promise(r => holding.push(r))
+    return out({ id: m.id, result: { stopReason: 'cancelled' } })
+  }
   const promptId = `own-${m.id}`
   const t0 = /@@(BG|LATE)\s/.test(body)
   if ((t = /@@TIMER\s+(\S+)/.exec(body))) {
@@ -114,13 +120,18 @@ async function prompt(m) {
     running(sid, promptId)
     void background(sid, t[1], t[2])
   }
+  if (/@@ECHO_ALL/.test(body)) {
+    out({ method: 'session/update', params: { sessionId: sid, update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text } } } })
+    return out({ id: m.id, result: { stopReason: 'end_turn' } })
+  }
+  if (/@@MUTE/.test(body)) return out({ id: m.id, result: { stopReason: 'end_turn' } })
   if (/@@UP502/.test(body)) return out({ id: m.id, error: { code: -32603, message: 'API error (attempt 1): request failed (code 502): HTML response' } })
   if ((t = /@@ERR\s+(.+)/.exec(body))) return out({ id: m.id, error: { code: -32603, message: t[1] } })
   if (/@@NET/.test(body)) return out({ id: m.id, error: { code: -32603, message: 'request failed: Post "https://example.googleapis.com/v1:stream": read tcp 192.168.0.101:5->1.2.3.4:443: wsarecv: A connection attempt failed' } })
   if ((t = /@@GATE\s+(\S+)/.exec(body))) while (!fs.existsSync(t[1])) await new Promise(r => setTimeout(r, 20))
-  if ((t = /@@PLAN(?:[ \t]+(.+))?/.exec(body))) {
+  for (const p of body.matchAll(/@@PLAN(?:[ \t]+(.+))?/g)) {
     planning = true
-    const { outcome } = (await askPlan(sid, t[1] ?? null)) ?? {}
+    const { outcome } = (await askPlan(sid, p[1] ?? null)) ?? {}
     planning = !['approved', 'abandoned'].includes(outcome)
     if (planning) return out({ id: m.id, result: { stopReason: 'cancelled' } })
     results.push(`plan:${outcome}`)
@@ -131,6 +142,10 @@ async function prompt(m) {
   if ((t = /@@EXEC\s+(.+)/.exec(body))) await req('execute', { rawInput: { command: t[1].trim() } })
   if ((t = /@@FETCH\s+(\S+)/.exec(body))) await req('fetch', { rawInput: { url: t[1] } })
   if (/@@MULTI/.test(body)) for (const c of ['a', 'b', 'c']) await req('execute', { rawInput: { command: `cmd-${c}` } })
+  if (/@@STOP/.test(body)) {
+    out({ method: 'session/update', params: { sessionId: sid, update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: '先看一下資料夾。' } } } })
+    if (results.some(r => r.endsWith(':denied')) || !results.length) return out({ id: m.id, result: { stopReason: 'cancelled' } })
+  }
   const n = turnsOf(sid) + 1
   if (stateDir) fs.writeFileSync(sFile(sid), JSON.stringify({ turns: n }))
   const reply = `收到：${body.replace(/^\[RELAY 來信\][^\n]*\n?/, '').replace(/^寄件人：[^\n]*\n?/, '').replace(/^【要回信】[^\n]*\n?/, '').trim().slice(0, 60)} [${[`第${n}輪`, results.join(','), text.includes('背景工作者') ? '含說明' : '', text.includes('下一任') ? '接班' : '', curModel ? `模型=${curModel}` : ''].filter(Boolean).join(' ')}]${introOf(text)}`

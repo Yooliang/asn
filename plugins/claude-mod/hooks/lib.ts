@@ -10,6 +10,7 @@ export type SendInput = {
 }
 
 export const MAX_FILES = 4
+export const SEND_TIMEOUT_MS = 120000
 
 export function sendFiles(i: SendInput): string[] {
   return (Array.isArray(i.files) ? i.files : []).map(f => String(f ?? '').trim()).filter(Boolean)
@@ -54,10 +55,20 @@ export function buildSendArgv(i: SendInput, c: SendConfig): BuildResult {
   return { argv }
 }
 
+export const STATUS_DESCRIPTION = '回報你現在在做什麼（一句話，最多 60 字），同群組的人看得到，像真人的狀態文字。開始做事或換工作時更新；不發通知、不叫醒任何人。text 給空字串＝清掉。'
+export const STATUS_TEXT_HINT = '你現在在做什麼；空字串＝清掉'
+
+export function buildStatusArgv(i: { text?: unknown }, c: SendConfig): BuildResult {
+  if (typeof i.text !== 'string') return { error: 'text 必填（空字串＝清掉狀態）' }
+  const cli = (c.asnCliPath ?? '').trim()
+  if (!cli) return { error: '尚未設定 asn_cli_path，也找不到 ASN 的 asn-cli。先把這台的 ASN 打開，還是不行就到 /plugin 設定頁填 asn-cli 的完整路徑' }
+  const text = i.text.replace(/\s+/g, ' ').trim()
+  if (text.startsWith('--')) return { error: '狀態不能用 -- 開頭' }
+  return { argv: [cli, 'status', text || '--clear'] }
+}
+
 export type CmdSegment = { tokens: string[]; raw: string }
 
-// 把 Bash 命令依 &&、||、;、|、換行切成幾段，每段拆成詞（引號內算同一個詞、去掉引號）。
-// heredoc 內文（<<WORD … WORD）與 PowerShell here-string（@"…"@／@'…'@）整段算同一個詞；引號裡的文字不會被當成運算子。
 export function splitCommand(command: string): CmdSegment[] {
   const out: CmdSegment[] = []
   let tokens: string[] = []
@@ -80,7 +91,10 @@ export function splitCommand(command: string): CmdSegment[] {
   let i = 0
   while (i < n) {
     const c = command[i]
-    if (c === '@' && (command[i + 1] === '"' || command[i + 1] === "'") && (command[i + 2] === '\n' || command[i + 2] === '\r')) {
+    if ((c === '\\' || c === '`') && command[i - 1] !== c && (command[i + 1] === '\n' || (command[i + 1] === '\r' && command[i + 2] === '\n'))) {
+      endTok()
+      i += command[i + 1] === '\r' ? 3 : 2
+    } else if (c === '@' && (command[i + 1] === '"' || command[i + 1] === "'") && (command[i + 2] === '\n' || command[i + 2] === '\r')) {
       has = true
       const q = command[i + 1]
       let j = command.indexOf('\n', i)
@@ -225,8 +239,16 @@ export function asnBlocks(text: string): AsnBlock[] {
 }
 
 export function capBody(text: string): string {
-  const chars = [...text]
-  return chars.length > BODY_LIMIT ? `${chars.slice(0, BODY_LIMIT - 30).join('')}\n…（內容過長，已截斷）` : text
+  if (text.length <= BODY_LIMIT) return text
+  const suffix = '\n…（內容過長，已截斷）'
+  let used = 0
+  let out = ''
+  for (const ch of text) {
+    if (used + ch.length > BODY_LIMIT - suffix.length) break
+    used += ch.length
+    out += ch
+  }
+  return `${out}${suffix}`
 }
 
 const ASKING = '（對方在問）'

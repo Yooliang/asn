@@ -21,7 +21,12 @@ pub struct PartnerFail {
     told: bool,
 }
 
-/// 錯誤字串（`partner_sync HTTP 500 internal`、`partner_sync 連線失敗：…`）裡的狀態碼；沒有就空字串
+impl PartnerFail {
+    pub(super) fn clock_back(&mut self, now: u64) {
+        self.since = self.since.map(|t| t.min(now));
+    }
+}
+
 fn http_status_of(err: &str) -> String {
     err.split(" HTTP ").nth(1).and_then(|r| r.split_whitespace().next()).filter(|c| c.len() == 3 && c.chars().all(|d| d.is_ascii_digit())).unwrap_or("").to_string()
 }
@@ -51,8 +56,7 @@ impl Core {
         self.partner_fail_reset(false);
     }
 
-    /// 一輪 partner_sync 失敗（原文已由呼叫端第一次失敗時記過 log）；連續失敗滿門檻才提醒一次
-    pub(super) fn note_partner_fail(&mut self, err: &str, now: u64) {
+    pub(in crate::bridge) fn note_partner_fail(&mut self, err: &str, now: u64) {
         let f = &mut self.partner_fail;
         let since = *f.since.get_or_insert(now);
         f.count = f.count.saturating_add(1);

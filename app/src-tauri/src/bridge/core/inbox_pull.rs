@@ -11,6 +11,13 @@ impl Core {
     }
 
     pub async fn pull_unpushed(&mut self, now: u64) {
+        self.pull_ops(now).await;
+        if self.rooms_behind || !self.rooms_bell.load(std::sync::atomic::Ordering::Relaxed) {
+            self.pull_rooms(now).await;
+        }
+    }
+
+    async fn pull_ops(&mut self, now: u64) {
         self.now = now;
         if let Some(l) = self.launcher.clone() {
             l.pull().await;
@@ -18,18 +25,33 @@ impl Core {
         if let Some(p) = self.partner_ops.clone() {
             p.pull().await;
         }
-        self.pull_rooms(now).await;
     }
 
     async fn pull_scoped(&mut self, why: &str, now: u64, full: bool) {
         self.now = now;
         self.retry_at = None;
-        let r = self.pull_once().await;
-        if full {
-            self.pull_unpushed(now).await;
+        let early = if self.ledger_expected() { Some(self.list_rooms().await) } else { None };
+        if let Some(Ok(list)) = &early {
+            if self.ledger_follow(list).await {
+                self.pull_pairs(list).await;
+            }
         }
-        match r {
-            Ok(_) => self.fail_step = 0,
+        let r = self.pull_once().await;
+        self.ledger_answered(&r).await;
+        if full {
+            self.pull_ops(now).await;
+            match &early {
+                Some(Ok(list)) => self.pull_groups(list, now).await,
+                Some(Err(_)) => self.rooms_behind = true,
+                None => self.pull_rooms(now).await,
+            }
+        }
+        match r.and(early.map_or(Ok(()), |e| e.map(drop))) {
+            Ok(_) => {
+                if std::mem::take(&mut self.fail_step) > 0 {
+                    self.outbox.back_online(now);
+                }
+            }
             Err(e) => {
                 self.log.line(&format!("pull failed ({why}): {e}"));
                 let steps = &self.cfg.pull_backoff_ms;
@@ -45,21 +67,30 @@ impl Core {
     }
 
     pub(super) async fn pull_once(&mut self) -> Result<(), String> {
-        // 寄給 ASN 自己視窗（含 7 天內舊名）的信橋不收（留給 ASN 畫面收），一律請後台別放進這份信箱，免得它們塞滿一頁、擋住後面寄給別人的信
+        self.pull_pages(None).await
+    }
+
+    pub(super) async fn pull_stock(&mut self, stock: Vec<Value>) {
+        drop(self.pull_pages(Some(stock)).await);
+    }
+
+    async fn pull_pages(&mut self, stock: Option<Vec<Value>>) -> Result<(), String> {
         let mut exclude = self.relay.active_names();
         let mut done: crate::key_tables::MailIdSet = HashSet::new();
         for round in 0..INBOX_ROUNDS {
-            let v = match self.relay.api(&crate::relay::inbox_action(&exclude), None).await {
-                Ok(v) => v,
-                Err(e) if round == 0 => return Err(e),
-                Err(e) => {
-                    self.log.line(&format!("inbox refetch failed: {e}"));
-                    break;
-                }
+            let mut msgs = match &stock {
+                Some(all) => self.stock_page(all, &exclude),
+                None => match self.api_with_tips(&crate::relay::inbox_action(&exclude)).await {
+                    Ok(v) => v.get("messages").and_then(Value::as_array).cloned().unwrap_or_default(),
+                    Err(e) if round == 0 => return Err(e),
+                    Err(e) => {
+                        self.log.line(&format!("inbox refetch failed: {e}"));
+                        break;
+                    }
+                },
             };
-            let mut msgs: Vec<Value> = v.get("messages").and_then(Value::as_array).cloned().unwrap_or_default();
             let full = msgs.len() >= INBOX_PAGE;
-            if round == 0 {
+            if round == 0 && stock.is_none() {
                 self.drop_overdue_first_lines().await;
                 msgs.extend(self.first_lines.letters());
             }
@@ -67,6 +98,10 @@ impl Core {
             for raw in msgs {
                 let Some(m) = Mail::from_json(&raw) else { continue };
                 if done.contains(&m.id) {
+                    continue;
+                }
+                if stock.is_none() && self.ledger_has(&raw) {
+                    held.extend(m.to_agent);
                     continue;
                 }
                 if self.seen.contains(&m.id) {

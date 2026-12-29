@@ -38,7 +38,7 @@ class MainActivity : TauriActivity() {
   override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
     super.onRequestPermissionsResult(requestCode, permissions, grantResults)
     if (requestCode == CallVoice.REQ_MIC) callVoice.onPermissionResult(grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED)
-    // 通知權限的回答（只問一次，被拒之後不再問）：給了就請網頁去取權杖
+    if (requestCode == PhotoPick.REQ_LOCATION) PhotoPick.onPermissionResult(this, grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED)
     if (requestCode == AsnPush.REQ_NOTIF) pushEvent("{\"t\":\"perm\",\"granted\":${grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED}}")
   }
 
@@ -64,6 +64,11 @@ class MainActivity : TauriActivity() {
     super.onStart()
     fgEvent(true)
     AsnPush.clearShown(this)
+  }
+
+  fun photoEvent(json: String) {
+    val w = webView ?: return
+    w.post { w.evaluateJavascript("window.__asnPhotoEvent && window.__asnPhotoEvent(${org.json.JSONObject.quote(json)})", null) }
   }
 
   override fun onCreate(savedInstanceState: Bundle?) {
@@ -94,5 +99,6 @@ class MainActivity : TauriActivity() {
     webView.settings.setSupportZoom(false)
     webView.settings.builtInZoomControls = false
     webView.settings.displayZoomControls = false
+    PhotoPick.install(this, webView)
   }
 }

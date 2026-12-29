@@ -50,17 +50,17 @@ struct Box_ {
     _d: tempfile::TempDir,
     dir: PathBuf,
     store: InboxStore,
-    cursors: Cursors,
+    read: rooms::Read,
 }
 
 fn open(d: tempfile::TempDir) -> Box_ {
     let dir = d.path().to_path_buf();
-    Box_ { store: InboxStore::open(&dir).unwrap(), cursors: Cursors::load(&dir), dir, _d: d }
+    Box_ { store: InboxStore::open(&dir).unwrap(), read: rooms::Read::load(&dir, &|_| {}), dir, _d: d }
 }
 
 async fn pull(r: &Room, b: &mut Box_) -> Result<usize, String> {
     let api = Relay::new(r.fake.url(), "k".into(), "T".into(), "T".into());
-    rooms::pull(&api, &mut b.store, &mut b.cursors, NOW, &|| "2026-10-24T01:00:00.000Z".into(), &|_| {}).await
+    rooms::pull(&api, &mut b.store, &mut b.read, &|_| None, NOW, &|| "2026-10-24T01:00:00.000Z".into(), &|_| {}).await
 }
 
 fn bodies(b: &Box_) -> Vec<String> {
@@ -82,9 +82,21 @@ async fn 被點名的群組訊息存進收件匣_沒點名的不存_重開不重
     assert_eq!(r.fake.of("room_read").len(), 1, "沒有新訊息就不讀");
     let mut again = open(b._d);
     std::fs::remove_file(again.dir.join("rooms-cursor.json")).unwrap();
-    again.cursors = Cursors::load(&again.dir);
+    again.read.cursors = Cursors::load(&again.dir);
     assert_eq!(pull(&r, &mut again).await, Ok(0), "游標不見也不重存");
     assert_eq!(bodies(&again), ["@T-收件匣 對一下帳"]);
+}
+
+#[tokio::test]
+async fn _7539_對方送出執行卡的那一則_存進收件匣時留著是哪一張卡() {
+    let r = room_with(0, "2026-10-26T00:00:00Z");
+    let card = json!({"id": "3a662400-0e32-490d-ae4d-0867a6161fb8", "short": "3a662400", "seq": 1, "status": "submitted"});
+    let mut m = say(2, "@T-收件匣 做「存成 Excel」", true);
+    m["card_request"] = card.clone();
+    r.msgs.lock().unwrap().push(m);
+    let mut b = open(tempfile::tempdir().unwrap());
+    assert_eq!(pull(&r, &mut b).await, Ok(1));
+    assert_eq!(all_mails(&b.dir)[0]["card_request"], card);
 }
 
 #[tokio::test]

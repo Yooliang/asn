@@ -3,6 +3,9 @@ use crate::poll_pace::{Poll, PollWatch, RESTORED, SLOWED};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::Instant;
 
+#[path = "link_list_pace_tests.rs"]
+mod list_pace;
+
 const BASE: Duration = Duration::from_secs(120);
 const SLOW: Duration = Duration::from_secs(600);
 
@@ -39,8 +42,16 @@ struct Far {
 }
 
 async fn far(settings: Option<Value>, on_phone: bool, pace: Pace) -> Far {
+    far_with(vec![token("tok-1"), token("tok-2")], settings, on_phone, pace).await
+}
+
+fn no_push(text: &str) -> (u16, Value) {
+    (200, json!({"token": text, "expires_in": 90}))
+}
+
+async fn far_with(tokens: Vec<(u16, Value)>, settings: Option<Value>, on_phone: bool, pace: Pace) -> Far {
     let (answer, code) = (Arc::new(AtomicBool::new(true)), Arc::new(Mutex::new(None)));
-    let server = server(vec![token("tok-1"), token("tok-2")], pongs(answer.clone(), code.clone())).await;
+    let server = server(tokens, pongs(answer.clone(), code.clone())).await;
     let rig = if on_phone { phone(&server.base, settings, pace) } else { rig(&server.base, settings, pace) };
     let polls = rig.relay.link.polls.watch();
     Far { answer, code, _server: server, rig, polls }
@@ -74,12 +85,30 @@ impl Far {
 
 #[tokio::test]
 async fn _6208_旗標沒開_連線再健康也照原節奏_不記也不補拉() {
-    for settings in [on(), None, Some(json!({"version": 1, "link_slow_poll": true})), Some(json!({"link_enabled": true, "link_slow_poll": "true"}))] {
+    for settings in [on(), None, Some(json!({"version": 1, "link_enabled": false, "link_slow_poll": true})), Some(json!({"link_enabled": true, "link_slow_poll": "true"}))] {
         let mut far = far(settings.clone(), false, quick()).await;
         tokio::time::sleep(Duration::from_millis(400)).await;
         assert_eq!(far.polls.every(Poll::Mail, BASE), BASE, "{settings:?}");
         assert!(!far.refilled().await && far.said().is_empty(), "{settings:?}");
     }
+}
+
+#[tokio::test]
+async fn _6187_後台說這個帳號不推下行_連線再健康也照原節奏() {
+    let mut far = far_with(vec![no_push("tok-1")], slow_on(), false, quick()).await;
+    tokio::time::sleep(Duration::from_millis(400)).await;
+    assert_eq!(far.polls.every(Poll::Mail, BASE), BASE);
+    assert!(!far.refilled().await && far.said().is_empty());
+}
+
+#[tokio::test]
+async fn _6187_用到一半帳號不推了_續期拿到的憑證沒帶推送_就回原節奏並補拉() {
+    let pace = Pace { life: Duration::from_millis(600), ..quick() };
+    let mut far = far_with(vec![token("tok-1"), no_push("tok-2"), no_push("tok-3"), no_push("tok-4")], slow_on(), false, pace).await;
+    far.until(SLOW).await;
+    far.until(BASE).await;
+    assert!(far.refilled().await);
+    far.heard(&[SLOWED, RESTORED], "").await;
 }
 
 #[tokio::test]

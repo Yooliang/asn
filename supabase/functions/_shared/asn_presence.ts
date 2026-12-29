@@ -1,4 +1,5 @@
 import { parseSelfName } from "./node_name.ts";
+import { rpcCall } from "./rpc_call.ts";
 import { browserLabel } from "./web_session.ts";
 
 export const PSM_MAX = 80;
@@ -23,9 +24,10 @@ export interface AsnPresence {
   caps?: Record<string, number>;
   kind?: AsnKind;
   update_state?: UpdateState;
+  again?: true;
 }
 
-export const CAPS_KEYS = ["login_phone", "ask_serve", "ask_show", "cloud_presence", "room_perm"] as const;
+export const CAPS_KEYS = ["login_phone", "ask_serve", "ask_show", "cloud_presence", "dm_sync"] as const;
 const CAPS_MAX = 99;
 
 export function parseNodeCaps(v: unknown): Record<string, number> | null {
@@ -58,13 +60,21 @@ export function parseAsnPresence(b: unknown, nodeId: string | null = null): AsnP
   const kind = typeof o.kind === "string" && (KINDS as readonly string[]).includes(o.kind) ? (o.kind as AsnKind) : null;
   const update_state = typeof o.update_state === "string" && (UPDATE_STATES as readonly string[]).includes(o.update_state) ? (o.update_state as UpdateState) : null;
   const presence_ready = typeof o.presence_ready === "boolean" ? o.presence_ready : null;
-  return { window_name, version: o.version, status: o.status as AsnStatus, psm, platform, foreground, ...(caps ? { caps } : {}), ...(kind ? { kind } : {}), ...(update_state ? { update_state } : {}), ...(presence_ready === null ? {} : { presence_ready }) };
+  return { window_name, version: o.version, status: o.status as AsnStatus, psm, platform, foreground, ...(caps ? { caps } : {}), ...(kind ? { kind } : {}), ...(update_state ? { update_state } : {}), ...(presence_ready === null ? {} : { presence_ready }), ...(o.again === true ? { again: true as const } : {}) };
 }
 
 type PresenceRpc = (fn: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: unknown }>;
 
+const askUpdate = rpcCall(() => null);
+
+export async function pollUpdate(rpc: PresenceRpc, node: string, p: Pick<AsnPresence, "version" | "again">): Promise<Record<string, unknown>> {
+  const r = await askUpdate({ rpc }, "asn_relay_asn_update_poll", { p_node: node, p_version: p.version, ...(p.again === true ? { p_again: true } : {}) }, { p_node: node, p_version: p.version });
+  if (r?.data?.requested !== true) return {};
+  return { update_requested: true, ...(r.data.request ? { update_request: r.data.request } : {}) };
+}
+
 export async function handleWebPresence(
-  deps: { rpc: PresenceRpc },
+  deps: { rpc: PresenceRpc; afterSet?: (data: unknown) => void },
   nodeId: string,
   body: unknown,
   userAgent: string | null,
@@ -81,5 +91,8 @@ export async function handleWebPresence(
   if (d.error === "not_found") return { status: 404, body: { error: "not_found" } };
   if (d.error === "too_many") return { status: 429, body: { error: "too_many" } };
   if (d.error) return { status: 400, body: { error: "bad_request" } };
-  return { status: 200, body: { ok: true } };
+  deps.afterSet?.(d);
+  return { status: 200, body: { ok: true, ...dmRoomsFlag(d) } };
 }
+
+export const dmRoomsFlag = (d: unknown): { dm_rooms?: true } => ((d as { dm_rooms?: unknown } | null)?.dm_rooms === true ? { dm_rooms: true } : {});

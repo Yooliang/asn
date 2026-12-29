@@ -63,6 +63,8 @@ pub fn setup_ask_of(v: &Value) -> Option<SetupAsk> {
 
 pub struct Relay {
     client: reqwest::Client,
+    room_client: std::sync::OnceLock<reqwest::Client>,
+    room_limits: client::RoomLimits,
     base: String,
     entry: &'static Entry,
     key: std::sync::RwLock<String>,
@@ -111,6 +113,10 @@ pub struct Relay {
     trouble: Mutex<Option<String>>,
     #[cfg(desktop)]
     presence_link: presence_state::Link,
+    #[cfg(desktop)]
+    update_handed: crate::handed::Handed,
+    #[cfg(desktop)]
+    update_unsure: AtomicBool,
 }
 
 pub const UI_STALE_MS: u64 = 300_000;
@@ -122,6 +128,10 @@ impl Relay {
         if self.presence_kind.set(kind).is_err() {
             self.log_line(&format!("presence kind already set, ignoring {kind}"));
         }
+    }
+
+    pub(crate) fn link_kind(&self) -> &'static str {
+        self.presence_kind.get().copied().unwrap_or("app")
     }
 }
 
@@ -136,6 +146,8 @@ mod partner_op_contract_tests;
 #[cfg(test)]
 mod usage_since_tests;
 #[cfg(test)]
+mod room_unsent_8337_tests;
+#[cfg(test)]
 mod room_again_tests;
 #[cfg(test)]
 mod signed_calls_1812_tests;
@@ -146,19 +158,35 @@ mod not_json_8148_tests;
 #[cfg(test)]
 mod group_rename_tests;
 #[cfg(test)]
+mod group_create_once_7838_tests;
+#[cfg(test)]
 mod group_cards_5904_tests;
 #[cfg(test)]
 mod group_cards_5961_tests;
 #[cfg(test)]
 mod group_member_remove_4407_tests;
 #[cfg(test)]
+mod group_member_update_4407_tests;
+#[cfg(test)]
+mod card_grant_once_8149_tests;
+#[cfg(test)]
 mod group_invite_note_6062_tests;
 #[cfg(test)]
 mod launch_body_6862_tests;
 #[cfg(test)]
+mod pair_bodies_3069_tests;
+#[cfg(test)]
+mod key_revoked_5162_tests;
+#[cfg(test)]
+mod tenant_inactive_8211_tests;
+#[cfg(test)]
 mod partner_op_body_6863_tests;
 #[cfg(test)]
+mod acct_switch_body_6864_tests;
+#[cfg(test)]
 mod group_invite_cards_5901_tests;
+#[cfg(test)]
+mod group_invite_consent_6854_tests;
 #[cfg(test)]
 mod closed_port_3031_tests;
 #[cfg(test)]
@@ -171,6 +199,8 @@ mod presence_token_tests;
 mod presence_kind_5653_tests;
 #[cfg(test)]
 mod send_again_7111_tests;
+#[cfg(all(test, desktop))]
+mod update_again_8683_tests;
 #[cfg(test)]
 mod presence_state_tests;
 
@@ -181,6 +211,7 @@ mod gz;
 mod errors;
 mod bodies;
 mod builders;
+mod pair_bodies;
 mod client;
 mod inbox_calls;
 mod presence_loop;
@@ -201,11 +232,15 @@ use self::builders::{LAUNCH_NAME_HINT, acct_node_ok, group_node_agent, group_roo
 #[allow(unused_imports)]
 pub(crate) use self::builders::acct_email;
 #[allow(unused_imports)]
+pub use self::pair_bodies::{PAIR_ACK_MAX, PAIR_ACTIONS, build_pair_body, valid_pair_room};
+#[allow(unused_imports)]
 pub use self::builders::{GROUP_ACTIONS, LAUNCH_CWD_MAX_CHARS, PARTNER_OPS, build_acct_ask_body, build_acct_cancel_body, build_acct_list_body, build_acct_status_body, build_acct_switch_body, build_group_body, build_launch_body, build_launch_cancel_body, build_launchers_body, build_partner_archive_body, build_partner_op_body, build_partner_ops_body, build_partner_usage_since_body, build_perm_decide_body, build_read_sync_body, build_room_post_body, build_room_read_action, build_term_decide_body, split_read_sync_marks, system_alert_body, valid_invite_code, valid_launch_name, valid_room_id};
+pub(crate) use self::builders::with_press_id;
 #[allow(unused_imports)]
-use self::errors::{CONNECT_RETRY_MS, GATEWAY_RETRY_MS};
+use self::errors::{CONNECT_RETRY_MS, GATEWAY_RETRY_MS, code_of};
 #[allow(unused_imports)]
-pub use self::errors::{BAD_REQUEST_TEXT, CODE_RENAME_FAILED, CODE_RENAME_INVALID_NAME, CODE_RENAME_LOGIN_EXPIRED, CODE_RENAME_RATE_LIMITED, CODE_RENAME_UNSIGNED, CODE_RENAME_UNSUPPORTED, DEVICE_RENAME_LOGIN, DEVICE_REPLACE_LOGIN, MAX_BODY, NUDGE_HINT, SIGN_HEADER, TENANT_INACTIVE_TEXT, device_rename_error, device_replace_error, device_web_error, encode_component, fallback_due, ui_seen_text, web_pin_error};
+pub(crate) use self::errors::{TENANT_INACTIVE, is_tenant_inactive, key_tenant_inactive};
+pub use self::errors::{BAD_REQUEST_TEXT, CODE_RENAME_FAILED, CODE_RENAME_INVALID_NAME, CODE_RENAME_LOGIN_EXPIRED, CODE_RENAME_RATE_LIMITED, CODE_RENAME_UNSIGNED, CODE_RENAME_UNSUPPORTED, DEVICE_RENAME_LOGIN, DEVICE_REPLACE_LOGIN, MAX_BODY, NUDGE_HINT, SIGN_HEADER, TENANT_INACTIVE_TEXT, device_rename_error, device_replace_error, device_web_error, encode_component, fallback_due, key_revoked, revoked_note, ui_seen_text, web_pin_error};
 #[allow(unused_imports)]
-pub(crate) use self::errors::{BODY_LOG_CHARS, body_excerpt, is_safe_read, is_transient_api_err, jitter_rand, jittered_ms, long_token_ranges, mask_group_keep_lines, mask_long_tokens, net_err, new_client_id, server_error_line, with_client_id};
+pub(crate) use self::errors::{BODY_LOG_CHARS, body_excerpt, is_safe_read, is_transient_api_err, jitter_rand, jittered_ms, long_token_ranges, mask_group_keep_lines, mask_long_tokens, after_sent, net_err, never_sent, new_client_id, server_error_line, with_client_id};
 

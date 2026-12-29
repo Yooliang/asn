@@ -93,7 +93,7 @@ async fn _6205_電腦與手機_連線接通後同一個出口改走連線_欄位
 
 #[tokio::test]
 async fn _6205_旗標沒開_連線接著也一個請求都不送_群組發言不多帶欄位() {
-    for settings in [on(), Some(json!({"link_uplink": true})), Some(json!({"link_enabled": true, "link_uplink": "true"}))] {
+    for settings in [on(), Some(json!({"link_enabled": false, "link_uplink": true})), Some(json!({"link_enabled": true, "link_uplink": "true"}))] {
         let mut s = uplink(|r| done(r, 200, json!({}))).await;
         let rig = rig(&s.base, settings.clone(), pace());
         if rig.task.is_some() {
@@ -122,9 +122,9 @@ async fn _6205_常駐層還沒開上行_問候沒回就照舊走原本的路() {
     let rig = rig(&s.base, both(), quick());
     let mut rings = listen(&rig);
     next(&mut rings).await;
-    assert_eq!(rig.relay.api("partner_archive", Some(json!({}))).await.unwrap(), json!({"via": "https"}));
+    assert_eq!(rig.relay.api("partner_archive", Some(json!({}))).await.unwrap(), via_https());
     tokio::time::sleep(Duration::from_millis(600)).await;
-    assert_eq!(rig.relay.api("partner_archive", Some(json!({}))).await.unwrap(), json!({"via": "https"}));
+    assert_eq!(rig.relay.api("partner_archive", Some(json!({}))).await.unwrap(), via_https());
     let got = sent(&mut s);
     assert_eq!((got.link.len(), got.https.len()), (0, 2));
     assert_eq!(rig.logs.lock().unwrap().iter().filter(|l| l.contains("還不能送請求")).count(), 1);
@@ -152,7 +152,7 @@ async fn _6205_逾時_可重送的重送一次再改走原本的路_寄信與發
         let mut s = uplink(|_| vec![]).await;
         let rig = rig(&s.base, both(), quick());
         ready(&rig).await;
-        assert_eq!(rig.relay.api(action, Some(body.clone())).await.unwrap(), json!({"via": "https"}));
+        assert_eq!(rig.relay.api(action, Some(body.clone())).await.unwrap(), via_https());
         let got = sent(&mut s);
         assert_eq!((got.link.len(), got.https.len()), (2, 1), "{action}");
         assert_eq!(got.link[0], got.link[1], "同一個編號、同一份內容");
@@ -182,7 +182,7 @@ async fn _6205_常駐層說等不到後台_當成逾時處理() {
         let mut s = uplink(move |r| done(r, status, json!({"error": why}))).await;
         let rig = rig(&s.base, both(), pace());
         ready(&rig).await;
-        assert_eq!(rig.relay.api("inbox", None).await.unwrap(), json!([]), "可重送的改走原本的路");
+        assert_eq!(rig.relay.api("inbox", None).await.unwrap(), json!({"messages": []}), "可重送的改走原本的路");
         assert!(rig.relay.api("launch", Some(json!({}))).await.unwrap_err().contains("連線失敗：逾時"));
         let got = sent(&mut s);
         assert_eq!((got.link.len(), got.https.len()), (2, 0), "launch 沒有再送");
@@ -211,7 +211,7 @@ async fn _6205_後台還沒做就退回的_任何動作都改走原本的路_只
         let rig = rig(&s.base, both(), pace());
         ready(&rig).await;
         for _ in 0..2 {
-            assert_eq!(rig.relay.api("node_create", Some(json!({}))).await.unwrap(), json!({"via": "https"}), "{why}");
+            assert_eq!(rig.relay.api("node_create", Some(json!({}))).await.unwrap(), via_https(), "{why}");
         }
         let got = sent(&mut s);
         assert_eq!((got.link.len(), got.https.len()), (asks, 2), "{why}");
@@ -236,11 +236,11 @@ async fn _6205_送出後連線斷掉_可重送的改走原本的路_不可重送
         let rig = rig(&s.base, both(), Pace { rest: |_, _| Duration::from_secs(60), ..pace() });
         ready(&rig).await;
         let got = tokio::time::timeout(Duration::from_secs(3), rig.relay.api(action, Some(json!({})))).await.expect("斷線就要有結果，不等逾時");
-        assert_eq!(got, if resend { Ok(json!({"via": "https"})) } else { Err(format!("{action} 連線失敗：逾時")) });
+        assert_eq!(got, if resend { Ok(via_https()) } else { Err(format!("{action} 連線失敗：逾時")) });
         let got = sent(&mut s);
         assert_eq!((got.link.len(), got.https.len()), (1, usize::from(resend)), "{action}");
         assert!(!rig.relay.link.door.is_open(), "斷了就關");
-        assert_eq!(rig.relay.api("launch", Some(json!({}))).await.unwrap(), json!({"via": "https"}), "連線不在時照舊");
+        assert_eq!(rig.relay.api("launch", Some(json!({}))).await.unwrap(), via_https(), "連線不在時照舊");
     }
 }
 
@@ -249,7 +249,7 @@ async fn _6205_太大_太急_太慢的與檔案類_不塞進連線() {
     let mut s = uplink(|r| done(r, 200, json!({"via": "link"}))).await;
     let rig = rig(&s.base, both(), pace());
     ready(&rig).await;
-    let https = json!({"via": "https"});
+    let https = via_https();
     assert_eq!(rig.relay.api("report", Some(json!({"x": "a".repeat(250 * 1024)}))).await.unwrap(), https);
     for secs in [3, 60] {
         assert_eq!(rig.relay.api_with("asn_presence", Some(json!({})), Duration::from_secs(secs)).await.unwrap(), https, "{secs} 秒");

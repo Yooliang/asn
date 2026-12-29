@@ -1,5 +1,10 @@
+import { sinceMs } from '../core/paced-query.mjs'
+
 export const PACE_EVENT = 'relay-pace'
 export const PACE_SLOW = Object.freeze({ mail_ms: 10 * 60_000, for_ms: 150_000, pull: false })
+
+export const LIST_SLOW_MS = 5 * 60_000
+export const withList = (p, bellUp) => (p.mail_ms > 0 && bellUp ? { ...p, list_ms: LIST_SLOW_MS } : p)
 
 const normal = pull => ({ mail_ms: null, for_ms: 0, pull })
 
@@ -30,6 +35,7 @@ export function createWebPace({ steadyMs, now, show, tell }) {
     },
     taken() { leading = true; restore(true) },
     ready() { if (calmFrom === null) { calmFrom = now(); beatAt = calmFrom } },
+    retell() { if (slow) show(PACE_SLOW) },
     lost(pull = true) { calmFrom = null; unanswered = false; restore(pull) },
     sent(frame) {
       if (frame?.t !== 'ping') return
@@ -40,7 +46,7 @@ export function createWebPace({ steadyMs, now, show, tell }) {
       if (frame?.t !== 'pong') return
       unanswered = false
       if (calmFrom === null) return
-      if (now() - beatAt > PACE_SLOW.for_ms) shaken()
+      if (sinceMs(beatAt, now()) > PACE_SLOW.for_ms) shaken()
       beatAt = now()
       if (beatAt - calmFrom < steadyMs) return
       leading = true

@@ -29,8 +29,12 @@ pub struct Session {
 
 pub use crate::heartbeat::now_ms;
 
+fn mono_ms() -> i64 {
+    static START: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
+    1_000 + START.get_or_init(Instant::now).elapsed().as_millis() as i64
+}
+
 impl Session {
-    /// 還有至少 margin_ms 才過期
     pub fn fresh(&self, now: u64, margin_ms: u64) -> bool {
         self.expires_at_ms > now + margin_ms
     }
@@ -233,34 +237,25 @@ pub async fn refresh(client: &reqwest::Client, auth_base: &str, anon: &str, refr
 pub const ERR_NOT_SIGNED_IN: &str = "還沒有登入";
 pub const ERR_LOGIN_EXPIRED: &str = "登入已過期，請重新登入";
 
-/// 登入服務暫時失敗後，等這麼久才再試：畫面每 15 秒會查一次遠端更新，斷線時不該跟著每 15 秒打登入服務
 const RETRY_WAIT_MS: i64 = 60_000;
 
-/// 進行中的憑證輪替：背景工作回傳「用哪一把換的」和結果
-/// 第三欄：換到新憑證時，存檔成功了沒有
-type RefreshTask = tokio::task::JoinHandle<(String, Result<Session, AuthFail>, bool)>;
+type RefreshTask = tokio::task::JoinHandle<(String, Result<Session, AuthFail>, bool, u64)>;
 
 pub struct AuthState {
     pub store: Arc<dyn TokenStore>,
     mem: Mutex<Option<Session>>,
-    /// 同時只換一次：後台會輪替更新憑證，同時換或換到一半放棄，舊憑證都會作廢
     refresh_task: tokio::sync::Mutex<Option<RefreshTask>>,
-    /// 暫時失敗後，這個時間（毫秒）之前不再打登入服務；0 表示沒有在等
     retry_after_ms: std::sync::atomic::AtomicI64,
     retry_wait_ms: i64,
+    good_until_ms: std::sync::atomic::AtomicI64,
     pub cancel: Arc<AtomicBool>,
     busy: AtomicBool,
-    /// 因更新憑證被拒絕而清掉登入時呼叫（參數只有狀態碼與錯誤代碼）：正式版接到 ui.log，安裝版的 stderr 看不到
     pub on_signout: Option<Box<dyn Fn(&str) + Send + Sync>>,
-    /// 沒清掉登入、但值得留一行記錄的事（不確定的 4xx、新憑證存檔失敗與重試）：參數只有狀態碼、錯誤代碼等，不含任何憑證
     pub on_note: Option<Arc<dyn Fn(&str) + Send + Sync>>,
-    /// 連續好幾次不確定的 4xx 時呼叫一次（正式版發「登入有問題」事件，畫面提示重新登入）
     pub on_trouble: Option<Box<dyn Fn() + Send + Sync>>,
-    /// 連續不確定的 4xx 次數
+    pub on_login_change: Option<Box<dyn Fn() + Send + Sync>>,
     doubtful_streak: std::sync::atomic::AtomicU32,
-    /// 換到了新憑證但存檔失敗：留在這裡，之後每次取憑證都再試著存；後台已作廢舊的，丟掉就只能重新登入
     pending_save: Mutex<Option<StoredLogin>>,
-    /// 登入世代閘（見 Gate）
     gate: Arc<Gate>,
 }
 
@@ -282,13 +277,17 @@ impl Drop for BusyGuard<'_> {
 
 impl AuthState {
     pub fn new(store: Box<dyn TokenStore>) -> Self {
-        Self { store: Arc::from(store), mem: Mutex::new(None), refresh_task: tokio::sync::Mutex::new(None), retry_after_ms: std::sync::atomic::AtomicI64::new(0), retry_wait_ms: if cfg!(test) { 0 } else { RETRY_WAIT_MS }, cancel: Arc::new(AtomicBool::new(false)), busy: AtomicBool::new(false), on_signout: None, on_note: None, on_trouble: None, doubtful_streak: std::sync::atomic::AtomicU32::new(0), pending_save: Mutex::new(None), gate: Arc::new(Gate::new()) }
+        Self { store: Arc::from(store), mem: Mutex::new(None), refresh_task: tokio::sync::Mutex::new(None), retry_after_ms: std::sync::atomic::AtomicI64::new(0), good_until_ms: std::sync::atomic::AtomicI64::new(0), retry_wait_ms: if cfg!(test) { 0 } else { RETRY_WAIT_MS }, cancel: Arc::new(AtomicBool::new(false)), busy: AtomicBool::new(false), on_signout: None, on_note: None, on_trouble: None, on_login_change: None, doubtful_streak: std::sync::atomic::AtomicU32::new(0), pending_save: Mutex::new(None), gate: Arc::new(Gate::new()) }
     }
 
-    /// 只給 `--shot` 測試用：假裝已登入（記憶體裡放一組假權杖，不寫存檔），讓端到端測試能走「已登入」的情境。
-    /// 呼叫端必須確認在 `--shot` 模式（只連本機假後端）。
     pub fn seed_shot_session(&self, email: &str) {
         let s = Session { access_token: "shot-access".into(), refresh_token: "shot-refresh".into(), expires_at_ms: now_ms() + 24 * 3600 * 1000, email: Some(email.to_string()), avatar_url: None };
+        self.hold(s);
+    }
+
+    fn hold(&self, s: Session) {
+        let life = i64::try_from(s.expires_at_ms.saturating_sub(now_ms())).unwrap_or(i64::MAX / 2);
+        self.good_until_ms.store(mono_ms().saturating_add(life), Ordering::SeqCst);
         if let Ok(mut g) = self.mem.lock() {
             *g = Some(s);
         }
@@ -341,9 +340,7 @@ impl AuthState {
         self.retry_after_ms.store(0, Ordering::SeqCst);
         let epoch = self.gate.epoch();
         let l = StoredLogin { refresh_token: s.refresh_token.clone(), email: s.email.clone() };
-        if let Ok(mut g) = self.mem.lock() {
-            *g = Some(s);
-        }
+        self.hold(s);
         let ok = saved || save_with_retry(&self.store, &l, &self.on_note, &self.gate, epoch).await;
         let _g = self.gate.guard();
         if self.gate.epoch() != epoch {
@@ -352,22 +349,31 @@ impl AuthState {
         self.set_pending(if ok { None } else { Some(l) });
     }
 
+    pub(crate) fn login_watch(&self) -> impl Fn() -> bool + Send + Sync + 'static {
+        let (gate, epoch) = (self.gate.clone(), self.gate.epoch());
+        move || gate.epoch() == epoch
+    }
+
+    fn login_changed(&self) {
+        self.gate.epoch.fetch_add(1, Ordering::SeqCst);
+        if let Some(f) = &self.on_login_change {
+            f();
+        }
+    }
+
     fn set_session(&self, s: Session) -> Result<(), String> {
         let _g = self.gate.guard();
-        self.gate.epoch.fetch_add(1, Ordering::SeqCst); // 重新登入：換到一半的舊憑證不能再寫檔
+        self.login_changed();
         self.set_pending(None);
         self.retry_after_ms.store(0, Ordering::SeqCst);
         self.store.save(&StoredLogin { refresh_token: s.refresh_token.clone(), email: s.email.clone() })?;
-        if let Ok(mut g) = self.mem.lock() {
-            *g = Some(s);
-        }
+        self.hold(s);
         Ok(())
     }
 
-    /// 登出：清記憶體與存檔（只清登入，不碰節點金鑰）
     pub fn sign_out(&self) -> Result<(), String> {
         let _g = self.gate.guard();
-        self.gate.epoch.fetch_add(1, Ordering::SeqCst);
+        self.login_changed();
         self.set_pending(None);
         if let Ok(mut g) = self.mem.lock() {
             *g = None;
@@ -393,7 +399,7 @@ impl AuthState {
                     Some(l) => l,
                     None => self.store.load()?.ok_or(ERR_NOT_SIGNED_IN)?,
                 };
-                if (now_ms() as i64) < self.retry_after_ms.load(Ordering::SeqCst) {
+                if mono_ms() < self.retry_after_ms.load(Ordering::SeqCst) {
                     if self.doubtful_streak.load(Ordering::SeqCst) >= DOUBTFUL_LIMIT {
                         return Err(ERR_LOGIN_EXPIRED.into());
                     }
@@ -405,10 +411,12 @@ impl AuthState {
             let Some(task) = slot.as_mut() else { continue };
             let joined = task.await;
             *slot = None;
-            let (used, res, saved) = joined.map_err(|e| format!("背景工作失敗：{e}"))?;
-            let current = self.store.load()?;
+            let (used, res, saved, epoch) = joined.map_err(|e| format!("背景工作失敗：{e}"))?;
+            let current = match self.store.load() {
+                Err(_) if res.is_ok() && self.gate.epoch() == epoch => Some(StoredLogin { refresh_token: used.clone(), email: None }),
+                r => r?,
+            };
             let pending_rt = self.pending().map(|l| l.refresh_token);
-            // 「這把還是現在的登入」：存檔裡是它，或它就是存檔失敗而留在記憶體的那把
             let still_current = |cur: &Option<StoredLogin>| cur.as_ref().is_some_and(|l| l.refresh_token == used) || pending_rt.as_deref() == Some(used.as_str());
             match res {
                 Ok(s) => {
@@ -445,10 +453,9 @@ impl AuthState {
                     }
                 }
                 Err(AuthFail::Doubtful(m, detail)) => {
-                    // 不確定的 4xx：保留登入、退避後重試；連續好幾次交給畫面提示重新登入，但不清登入檔
                     self.note(&format!("登入服務回了不確定的錯誤，保留登入、稍後重試：{detail}"));
                     let n = self.doubtful_streak.fetch_add(1, Ordering::SeqCst) + 1;
-                    self.retry_after_ms.store(now_ms() as i64 + self.retry_wait_ms, Ordering::SeqCst);
+                    self.retry_after_ms.store(mono_ms() + self.retry_wait_ms, Ordering::SeqCst);
                     if n == DOUBTFUL_LIMIT {
                         if let Some(t) = &self.on_trouble {
                             t();
@@ -457,7 +464,7 @@ impl AuthState {
                     return Err(if n >= DOUBTFUL_LIMIT { ERR_LOGIN_EXPIRED.into() } else { m });
                 }
                 Err(AuthFail::Transient(m)) => {
-                    self.retry_after_ms.store(now_ms() as i64 + self.retry_wait_ms, Ordering::SeqCst);
+                    self.retry_after_ms.store(mono_ms() + self.retry_wait_ms, Ordering::SeqCst);
                     return Err(m);
                 }
             }
@@ -467,10 +474,10 @@ impl AuthState {
 
     fn fresh_token(&self) -> Option<String> {
         let s = self.mem.lock().ok().and_then(|g| g.clone())?;
-        s.fresh(now_ms(), 60_000).then_some(s.access_token)
+        let alive = s.fresh(now_ms(), 60_000) && self.good_until_ms.load(Ordering::SeqCst) > mono_ms() + 60_000;
+        alive.then_some(s.access_token)
     }
 
-    /// 在背景換憑證：新憑證一拿到就存檔，呼叫端走掉或程式接著結束都不會弄丟
     fn spawn_refresh(&self, client: &reqwest::Client, auth_base: &str, anon: &str, stored: StoredLogin, from_pending: bool) -> RefreshTask {
         let (client, auth_base, anon, store, note) = (client.clone(), auth_base.to_string(), anon.to_string(), self.store.clone(), self.on_note.clone());
         let (gate, epoch) = (self.gate.clone(), self.gate.epoch());
@@ -488,7 +495,7 @@ impl AuthState {
                     saved = save_with_retry(&store, &StoredLogin { refresh_token: s.refresh_token.clone(), email: s.email.clone() }, &note, &gate, epoch).await;
                 }
             }
-            (used, res, saved)
+            (used, res, saved, epoch)
         })
     }
 
@@ -528,6 +535,14 @@ impl AuthState {
 #[path = "auth/tests.rs"]
 #[cfg(test)]
 mod tests;
+
+#[path = "auth/clock_tests.rs"]
+#[cfg(test)]
+mod clock_tests;
+
+#[path = "auth/login_change_tests.rs"]
+#[cfg(test)]
+mod login_change_tests;
 
 #[path = "auth/pkce_loopback.rs"]
 mod pkce_loopback;

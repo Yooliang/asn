@@ -1,5 +1,5 @@
 use crate::poll_pace::{Poll, PollWatch};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 use tokio::sync::Notify;
 
 pub const POLL_INTERVAL_SECS: u64 = 30;
@@ -14,7 +14,7 @@ pub enum Woke {
 
 pub(crate) async fn wait_next(interval: Duration, wake: &Notify, polls: &mut PollWatch) -> Woke {
     tokio::select! {
-        _ = polls.due(Poll::Command, interval, Instant::now()) => Woke::Timer,
+        _ = polls.due(Poll::Command, interval, tokio::time::Instant::now()) => Woke::Timer,
         _ = wake.notified() => Woke::Bell,
     }
 }
@@ -22,6 +22,7 @@ pub(crate) async fn wait_next(interval: Duration, wake: &Notify, polls: &mut Pol
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::time::Instant;
 
     #[tokio::test]
     async fn 門鈴響了不用等輪詢間隔() {
@@ -87,7 +88,7 @@ mod tests {
         assert!(f.contains("view_wake::wait_next("), "輪詢要用 wait_next，不能只 sleep");
         assert!(f.contains("view_wake::POLL_INTERVAL_SECS"), "備援輪詢還在");
         assert!(!f.contains("tokio::time::sleep(std::time::Duration::from_secs(10)).await;\n            // 放行條件"), "不能退回純 sleep");
-        let bell = lib.split("link_run::hear(rings, url, topic, move |ring| {").nth(1).expect("有門鈴回呼").split(".await;").next().unwrap();
+        let bell = lib.split("link_run::hear_with_bell(rings, url, topic, move |up| r.link.polls.bell(up), move |ring| {").nth(1).expect("有門鈴回呼").split(".await;").next().unwrap();
         assert!(bell.contains("view_notify_bell") || bell.contains("view_wake_bell"), "門鈴要叫醒看畫面的輪詢");
         assert!(bell.contains("w.notify_one()"));
     }

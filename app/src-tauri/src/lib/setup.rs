@@ -96,6 +96,8 @@ pub(super) fn setup(app: &mut tauri::App, ctx: SetupCtx) -> Result<(), Box<dyn s
     let me_flags = settings::me_flags(&frame_data_dir);
     wins::init_frame(&handle, me_flags.native_frame);
     wins::ui_scale_cmds::init_ui_scale(&handle, settings::ui_scale::saved(&frame_data_dir));
+    #[cfg(target_os = "linux")]
+    wins::init_notes(&handle);
     tray::init(&handle, me_flags.close_to_tray);
     tray::build(&handle);
     if handle.state::<App>().shot.is_none() {
@@ -125,22 +127,16 @@ pub(super) fn setup(app: &mut tauri::App, ctx: SetupCtx) -> Result<(), Box<dyn s
             let _ = h.emit("claude-account-auto", o);
         }));
     }
-    // Grok 帳號自動加入／回存：啟動後 20 秒起每 60 秒一次（沒登入 Grok 就什麼都不動）；--shot 截圖模式不動
     if handle.state::<App>().shot.is_none() {
         let h = handle.clone();
-        let every = std::time::Duration::from_millis(env_ms("ASN_GROK_AUTO_MS", 60_000));
-        tauri::async_runtime::spawn(grok_accounts::auto_loop(std::time::Duration::from_secs(20), every, move |o| {
+        tauri::async_runtime::spawn(grok_accounts::auto_loop(grok_accounts::AUTO_FIRST, grok_accounts::auto_every(), move |o| {
             let _ = h.emit("grok-account-auto", o);
-        }));
+        }, |line| elog!("{line}")));
     }
-    // pi 與 ASN 互通（#240 方案 A）預設開啟：啟動後 20 秒，第一次偵測到 pi 且還沒裝就自動安裝；使用者在設定關掉後不再裝回；--shot 截圖模式不動
     if handle.state::<App>().shot.is_none() {
         tauri::async_runtime::spawn(async {
-            tokio::time::sleep(std::time::Duration::from_secs(20)).await;
-            match tauri::async_runtime::spawn_blocking(launch::pi_setup::auto_install_real).await {
-                Ok(Some(Ok(_))) => elog!("pi 與 ASN 互通：已自動安裝擴充"),
-                Ok(Some(Err(e))) => elog!("pi 與 ASN 互通：自動安裝沒成功：{e}"),
-                _ => {}
+            if let Some(line) = launch::pi_setup::install_at_start().await {
+                elog!("{line}");
             }
         });
     }
@@ -148,31 +144,25 @@ pub(super) fn setup(app: &mut tauri::App, ctx: SetupCtx) -> Result<(), Box<dyn s
         cli::note::note_here();
         let h = handle.clone();
         let dir = auto_acct_dir.clone();
-        claude_mod::set_report(Some(serde_json::json!({ "state": "checking" })));
         tauri::async_runtime::spawn(async move {
-            tokio::time::sleep(std::time::Duration::from_secs(5)).await;
-            let out = tauri::async_runtime::spawn_blocking(move || claude_mod::run_real(&dir, false)).await.unwrap_or_else(|_| claude_mod::Outcome::Failed("背景工作中斷".into()));
-            let rep = out.report();
-            claude_mod::set_report(Some(rep.clone()));
+            let rep = claude_mod::check_at_start(dir).await.report();
             let _ = h.emit("claude-mod-status", rep);
         });
     }
-    // 開機自動啟動帶 --background：只常駐系統匣，不跳出名單（系統匣建失敗就照常顯示）
-    if background && !handle.state::<tray::TrayFailed>().0.load(std::sync::atomic::Ordering::Relaxed) {
-        if let Some(w) = handle.get_webview_window("list") {
-            let _ = w.hide();
-        }
+    if handle.state::<App>().shot.is_none() {
+        std::thread::spawn(tray::repair_autostart);
+    }
+    if background {
+        tray::start_hidden(&handle);
     }
     }
-    // 已登入且這台有節點金鑰：每次啟動在背景綁一次到帳號（舊租戶還沒被認領時會失敗，不擋使用，下次啟動再試）
     if relay_obj.is_some() && handle.state::<auth::AuthState>().status().signed_in {
         let h = handle.clone();
         tauri::async_runtime::spawn(async move {
             tokio::time::sleep(std::time::Duration::from_secs(2)).await;
-            let _ = account::bind_this(&h.state::<App>(), &h.state::<auth::AuthState>()).await;
+            account::switch::bind_at_startup(&h.state::<App>(), &h.state::<auth::AuthState>(), &h).await;
         });
     }
-    // 上次電腦版意外關閉：連得上後台就通知本人一次（記號是 lib.rs 開機時判定寫的；沒有記號什麼都不做，見 guard/crash_notice.rs）
     #[cfg(desktop)]
     if let (Some(r), Some(gd), true) = (handle.state::<App>().relay.clone(), guard::guard_dir(), handle.state::<App>().shot.is_none()) {
         let wd = handle.state::<App>().work_dir.clone();
@@ -233,9 +223,9 @@ pub(super) fn setup(app: &mut tauri::App, ctx: SetupCtx) -> Result<(), Box<dyn s
         }
         #[cfg(desktop)]
         if handle.state::<App>().shot.is_none() {
-            let (r6, r7, wd6) = (r.clone(), r.clone(), work_dir.clone());
+            let (r6, r7, wd6, wd7) = (r.clone(), r.clone(), work_dir.clone(), work_dir.clone());
             let every = std::time::Duration::from_secs(300);
-            tauri::async_runtime::spawn(acct_remote::report_loop(r.link.polls.watch(), std::time::Duration::from_secs(5), every, move || login_turned(r7.clone()), move || report_accounts(r6.clone(), wd6.clone())));
+            tauri::async_runtime::spawn(acct_remote::report_loop(r.link.polls.watch(), std::time::Duration::from_secs(5), every, move || login_turned(r7.clone(), wd7.clone()), move || report_accounts(r6.clone(), wd6.clone())));
         }
         #[cfg(desktop)]
         if handle.state::<App>().shot.is_none() {
@@ -371,7 +361,7 @@ pub(super) fn setup(app: &mut tauri::App, ctx: SetupCtx) -> Result<(), Box<dyn s
             }
             tauri::async_runtime::spawn(async move {
                 let topic = bell::await_topic(|| r.api("whoami", None), |_| {}).await;
-                link_run::hear(rings, url, topic, move |ring| {
+                link_run::hear_with_bell(rings, url, topic, move |up| r.link.polls.bell(up), move |ring| {
                     for act in bell::ring_actions(ring) {
                         match act {
                             bell::BellAction::EmitBell(kind) => {

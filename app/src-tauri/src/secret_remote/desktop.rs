@@ -3,7 +3,7 @@ use crate::askpass::dialog::{DialogState, TauriConfirmer};
 use crate::poll_pace::Poll;
 use crate::relay::Relay;
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 use tauri::{AppHandle, Manager};
 use tokio::sync::Notify;
 
@@ -33,8 +33,9 @@ pub fn start(app: &AppHandle, relay: Arc<Relay>) -> Arc<Notify> {
                 }
             }
             tokio::select! {
-                _ = polls.due(Poll::Command, Duration::from_secs(60), Instant::now()) => {}
+                _ = polls.due(Poll::Command, Duration::from_secs(60), tokio::time::Instant::now()) => {}
                 _ = wake2.notified() => {}
+                _ = seen.until_again() => {}
             }
         }
     });

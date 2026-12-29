@@ -52,13 +52,15 @@ async function sendBoth(impls, run) {
   return out
 }
 
-test('relay：電腦與手機送出的指令與參數逐筆相同（11 個方法）', async () => {
+test('relay：電腦與手機送出的指令與參數逐筆相同（每個方法）', async () => {
   const both = await sendBoth(phoneImpls(), async t => {
     await t.relay.list(); await t.relay.inbox(); await t.relay.ack(['a', 'b']); await t.relay.send({ to: 'x', body: 'hi' })
     await t.relay.history('N', 'claude', 'p1', 5, 20); await t.relay.sentStatus(['m1']); await t.relay.readSync({ ids: ['m1'] })
     await t.relay.avatar('N'); await t.relay.partnerAvatar('p1'); await t.relay.setAvatar('data:image/png;base64,AA'); await t.relay.sendAttachment({ name: 'f' })
+    await t.relay.rooms(); await t.relay.pair('pair_open', { node: 'N' })
   })
-  assert.equal(both.desktop.length, TRANSPORT_METHODS.relay.length, '11 個方法各送一筆')
+  assert.equal(both.desktop.length, TRANSPORT_METHODS.relay.length, '每個方法各送一筆')
+  assert.deepEqual(both.phone.at(-1), ['relay_pair', { action: 'pair_open', body: { node: 'N' } }])
   assert.deepEqual(both.phone, both.desktop)
 })
 
@@ -264,7 +266,7 @@ test('挑選：電腦拿電腦那份、手機拿手機那份（同一個物件�
   assert.notEqual(d.relay, p.relay)
   assert.equal(transportKindOf(capsWeb), 'web')
   assert.equal(transportsFor(capsWeb).kind, 'web')
-  assert.equal(transportsFor(capsWeb).relay, DEFAULT_IMPLS.web.relay)
+  assert.equal(transportsFor(capsWeb).relay.send, DEFAULT_IMPLS.web.relay.send)
   assert.throws(() => transportsFor({ ...capsWeb }, { ...DEFAULT_IMPLS, web: null }), /web.*還沒做/)
   assert.throws(() => transportsFor({}, { ...DEFAULT_IMPLS, web: null }), /還沒做/)
   assert.throws(() => transportsFor(undefined, { ...DEFAULT_IMPLS, web: null }), /還沒做/)

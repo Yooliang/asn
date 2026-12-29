@@ -18,7 +18,9 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
-const KNOWN_OPS: [&str; 8] = ["info", "rename", "model", "close", "handover", "resume", "restart", "remove"];
+const INTERRUPT: &str = "interrupt";
+const NEW_CHAT: &str = "new_chat";
+const KNOWN_OPS: [&str; 10] = ["info", "rename", "model", "close", "handover", "resume", "restart", "remove", "interrupt", "new_chat"];
 pub(crate) const DETAIL_MAX: usize = 500;
 const NEW_NAME_HINT: &str = concat!("新名字只能用英數、連字號、中文，1～", partner_name_max!(), " 字，不能以連字號開頭");
 pub(crate) const RESULT_MAX_BYTES: usize = 4096;
@@ -48,16 +50,22 @@ pub(crate) fn handover_prompt(shown: &DisplayName, note: &str, transcript: Optio
         s.push_str("\n注意：前任沒有寫完交接，上面的交接檔可能不存在或不完整，請以對話紀錄為主。");
     }
     s.push_str("\n交接檔裡若列有只存在前任視窗裡的排程（CronCreate 這類），第一件事先把它們排回去，再做別的。");
-    let note = note.trim();
-    if !note.is_empty() {
-        s.push_str("\n前任交代：");
-        s.push_str(&note.chars().take(1000).collect::<String>());
-    }
+    s.push_str(&left_word(note));
     s
 }
 
-/// 夥伴 ID（沒有就用視窗名）轉成資料夾名：只留英數、中文、- 與 _，其他一律換成 _，最長 60 字
-/// 受保護的視窗：收發室、目前的 ASN 視窗名、ASN 自己的工作者程序（遠端管理不得關閉／清除）
+pub(crate) fn told_prompt(shown: &DisplayName, note: &str, handoff: &str) -> String {
+    let note = left_word(note);
+    crate::i18n::text("zh-Hant", "handoff.next_words", &[("name", &shown.to_string()), ("note", &note), ("handoff", &super::mail::escape_body(handoff))])
+}
+
+fn left_word(note: &str) -> String {
+    match note.trim() {
+        "" => String::new(),
+        note => format!("\n前任交代：{}", note.chars().take(1000).collect::<String>()),
+    }
+}
+
 pub(crate) fn is_protected(name: &str, pid: u32, mailbox: &str, asn_window: &str, worker_pid: u32) -> bool {
     name == mailbox || name == asn_window || (pid != 0 && pid == worker_pid)
 }
@@ -92,16 +100,9 @@ pub(crate) trait OpsEnv: Send + Sync {
     fn parked_spawn_dropped(&self, _session: &str) -> bool {
         false
     }
-    /// 現在開不了新視窗的白話原因（#2863 3c）：「先關舊的再開新的」這類操作要在關**之前**問。
-    /// 只有沒有視窗版會有（它只能開在內建終端，沒有退路）；視窗版開不成會退回原生主控台，預設開得成
     fn relaunch_blocked(&self) -> Option<String> {
         None
     }
-    /// 這台做不做「壓縮次數到上限自動交接」。沒有視窗版不做（#2863 3c）：它會關掉使用者自己開的 Claude 視窗，那一版也沒有開關可關
-    fn auto_handoff(&self) -> bool {
-        true
-    }
-    /// 沒有視窗版回「這台現在能不能被看畫面」，說明句照它換；視窗版是 None（照原句）
     fn headless_viewable(&self) -> Option<bool> {
         None
     }
@@ -188,8 +189,8 @@ pub(crate) trait OpsEnv: Send + Sync {
     fn screen_code(&self, _partner: &PartnerId) -> Option<&'static str> {
         None
     }
-    /// 夥伴改名成功後，把終端對照表裡的名字（分頁標題）一起改掉（#2471）。沒有終端列就是空動作。預設什麼都不做
     fn relabel_terminal(&self, _old: &str, _new: &str) {}
+    fn relabel_pi_terminal(&self, _old: &str, _new: &str) {}
 }
 
 pub(crate) struct SystemOpsEnv {
@@ -212,9 +213,6 @@ impl OpsEnv for SystemOpsEnv {
     }
     fn relaunch_blocked(&self) -> Option<String> {
         crate::launch::local::relaunch_blocked()
-    }
-    fn auto_handoff(&self) -> bool {
-        cfg!(feature = "gui")
     }
     #[cfg(headless_term)]
     fn headless_viewable(&self) -> Option<bool> {
@@ -278,6 +276,16 @@ impl OpsEnv for SystemOpsEnv {
     }
     fn screen_code(&self, partner: &PartnerId) -> Option<&'static str> {
         crate::launch::stuck_notice::current_code(partner)
+    }
+    fn relabel_pi_terminal(&self, old: &str, new: &str) {
+        #[cfg(desktop)]
+        {
+            crate::launch::term::relabel_pi(old, new);
+        }
+        #[cfg(not(desktop))]
+        {
+            let _ = (old, new);
+        }
     }
     fn relabel_terminal(&self, old: &str, new: &str) {
         #[cfg(desktop)]
@@ -344,6 +352,7 @@ pub(crate) struct Op {
     pub model: String,
     pub session_id: String,
     pub note: String,
+    pub with_handoff: bool,
     pub by: String,
     pub by_label: String,
     pub created_at: String,
@@ -360,7 +369,7 @@ pub(crate) struct Op {
 impl Op {
     fn parse(v: &Value) -> Op {
         let s = |k: &str| v.get(k).and_then(Value::as_str).unwrap_or("").trim().to_string();
-        Op { id: s("id"), name: s("name"), op: s("op"), new_name: s("new_name"), model: s("model"), session_id: s("session_id"), note: s("note"), by: s("requested_by"), by_label: s("requested_by_label"), created_at: s("created_at"), partner_id: s("partner_id"), ask: AskFacts::default(), abandon: None }
+        Op { id: s("id"), name: s("name"), op: s("op"), new_name: s("new_name"), model: s("model"), session_id: s("session_id"), note: s("note"), with_handoff: v.get("with_handoff") == Some(&json!(true)), by: s("requested_by"), by_label: s("requested_by_label"), created_at: s("created_at"), partner_id: s("partner_id"), ask: AskFacts::default(), abandon: None }
     }
     fn who(&self) -> String {
         let l = clean(&self.by_label, 40);
@@ -375,6 +384,8 @@ impl Op {
             "handover" => "換班接手".into(),
             "resume" => "喚醒視窗".into(),
             "restart" => "重開".into(),
+            INTERRUPT => crate::i18n::text("zh-Hant", "partner.interrupt", &[]),
+            NEW_CHAT => crate::i18n::text("zh-Hant", "partner.new_chat", &[]),
             o => format!("不認得的動作 {}", clean(o, 20)),
         }
     }
@@ -555,7 +566,10 @@ pub(crate) struct CommandJob {
 
 pub(crate) struct PartnerOps {
     relay: Arc<Relay>,
+    results: Arc<super::result_outbox::ResultOutbox>,
+    handed: crate::handed::Handed,
     log: Arc<BridgeLog>,
+    pi_queue: Mutex<pi_queue::Watch>,
     corr: CorrLog,
     handoff_dir: PathBuf,
     env: Arc<dyn OpsEnv>,
@@ -646,12 +660,15 @@ impl PartnerOps {
 }
 
 mod addressed;
+mod acp_handover;
 mod compact;
 mod dup;
 mod handoff_ask;
 mod handoff_wait;
+mod handover;
 mod inherit;
 mod launch_inherit;
+mod pi_queue;
 mod restart_left;
 mod slash_wait;
 pub(crate) mod chat_note;

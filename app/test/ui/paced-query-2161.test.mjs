@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import test from 'node:test'
-import { createPacedQuery, soonerAfterFails, wakeOnForeground } from '../../ui/lib/core/paced-query.mjs'
+import { createListPace, createPacedQuery, soonerAfterFails, wakeOnForeground } from '../../ui/lib/core/paced-query.mjs'
 import { latestCall } from '../../ui/lib/core/latest-call.mjs'
 import * as lp from '../../ui/lib/launch/launcher-poll.mjs'
 import { pageScreen, windowScreen } from '../../ui/shells/page-screen.mjs'
@@ -46,13 +46,13 @@ async function boot({ visible = true, launchersFail = null, roomsFail = null } =
   const add = repeat => (f, ms) => { timers.push({ f, ms, at: t + ms, repeat }); return timers.length }
   const sess = { wins: [], panelWins: [] }, ui = { mode: 'merged', panel: {}, active: '' }
   const env = {
-    createPacedQuery, soonerAfterFails, roomIdOf: id => id, wakeOnForeground, latestCall, windowScreen, pageScreen, ...lp,
+    createPacedQuery, listPace: createListPace(), soonerAfterFails, roomIdOf: id => id, wakeOnForeground, latestCall, windowScreen, pageScreen, ...lp,
     windowApi: { mainVisible: async () => win.visible, openPanel: async () => {} },
     sess, ui, info: { shot: false }, setInterval: add(true), setTimeout: add(false),
     refreshKnown: async () => {}, replaceFlow: { load: async () => { n.candidates++ } },
     launchApi: { launchers: async () => { n.launchers++; if (launchersFail?.on) throw new Error('launchers HTTP 403 forbidden'); return {} } },
     splitMachines: () => ({ launchers: {}, machines: {} }), remoteLaunchers: {}, remoteMachines: {}, launchersSeen: {},
-    roomPollCounter: { hit() {} }, roomBells: { noteRefresh() {} }, hub: { refresh: async () => { n.rooms++ }, read: async () => {}, missed: () => roomsFail?.on === true },
+    roomPollCounter: { hit() {} }, roomBells: { noteRefresh() {} }, hub: { refresh: async () => { n.rooms++ }, read: async () => {}, missed: () => roomsFail?.on === true, anyUnread: () => false },
     cardGate: async () => new Set(), openedRooms: new Set(), chatShownId: async () => false, sync() {}, pushLog() {},
     panelItem: () => true, normalizeCatKey: k => k, panelTabId: k => `panel:${k}`, openChatTab: () => ({}), enterChatPane: () => {}, pane: {}, heldForKey: () => false,
     shellApi: { showMain: async () => {} }, sizes: { setting: {} }, panelTitle: () => '', emit() {},
@@ -232,8 +232,8 @@ test('#4927 啟動設定被後台擋：定時器切細檢查也不破壞退避�
 
 test('#4927 啟動設定定時查詢接線：shownMs 每次重算退避間隔，10 秒計時器呼叫 launchersPace.tick', () => {
   const pace = line(launchState, 'export const launchersPace')
-  assert.ok(pace.includes('shownMs: () => launchersDelay'), '看得到時間隔跟退避走，門鈴重抓抵扣地板')
-  assert.ok(pace.includes('hiddenMs: LAUNCHERS_HIDDEN_POLL_MS'), '藏起來 5 分鐘')
+  assert.ok(pace.includes('shownMs: () => listPace.ms(launchersDelay)'), '看得到時間隔跟退避走，門鈴重抓抵扣地板')
+  assert.ok(pace.includes('hiddenMs: () => listPace.floor(LAUNCHERS_HIDDEN_POLL_MS)'), '藏起來 5 分鐘，補漏模式跟著放慢（#8823）')
   assert.ok(launchState.includes('setTimeout(() => void launchersLoop(), LAUNCHERS_TICK_MS)'), '定時器切細，抵扣後最晚約 65 秒補抓')
   assert.ok(launchState.includes('export async function refreshLaunchers() {\n  launchersPace.mark()'), '門鈴等所有重抓入口都先 mark，抵扣才成立')
 })

@@ -97,12 +97,14 @@ pub trait Driver: Send + Sync {
     fn set_model(&self, _model: String) -> BoxFut<'_, Result<(), String>> {
         Box::pin(async { Err("這類工作者沒有原生的切換模型".to_string()) })
     }
-    /// 有人在等授權：重設「沒動靜」的計時
     fn touch(&self);
     fn start(&self) -> BoxFut<'_, Result<(), WorkerError>>;
-    /// timeout_ms：這麼久完全沒有動靜就中止；max_ms：一輪的總上限
     fn turn(&self, text: String, timeout_ms: u64, max_ms: u64) -> BoxFut<'_, Result<TurnResult, WorkerError>>;
     fn stop(&self);
+    fn interrupt(&self) -> bool {
+        self.stop();
+        false
+    }
 }
 
 #[derive(Clone)]
@@ -213,8 +215,10 @@ struct St {
     last_try_at: u64,
     starting: bool,
     running: bool,
+    held: bool,
     running_job: Option<Job>,
     asides: aside::Asides,
+    not_asked: Vec<String>,
     queue: VecDeque<Job>,
     need_preamble: bool,
     stopping: bool,
@@ -264,6 +268,7 @@ pub struct Worker {
     i: WorkerInit,
     st: Mutex<St>,
     start_lock: tokio::sync::Mutex<()>,
+    halt: halt::Halt,
 }
 
 pub type WorkerHandle = Arc<Worker>;
@@ -286,7 +291,8 @@ impl Worker {
         let mut c = (*i.cfg).clone();
         c.permissions.sensitive = Some(Arc::new(roots));
         i.cfg = Arc::new(c);
-        let need = i.store.get(&i.cfg).is_empty();
+        let intro = Some(i.store.intro(&i.cfg)).filter(|t| !t.is_empty());
+        let need = intro.is_some() || i.store.get(&i.cfg).is_empty();
         Arc::new(Worker {
             st: Mutex::new(St {
                 health: Health::Ok,
@@ -294,6 +300,7 @@ impl Worker {
                 last_try_at: 0,
                 starting: false,
                 running: false,
+                held: false,
                 running_job: None,
                 asides: Default::default(),
                 queue: VecDeque::new(),
@@ -302,10 +309,11 @@ impl Worker {
                 admin_stopped: false,
                 owner_notice_at: HashMap::new(),
                 turn_grant: HashSet::new(),
+                not_asked: vec![],
                 driver: None,
                 driver_gen: 0,
                 pending: None,
-                handover: None,
+                handover: intro,
                 start_error: String::new(),
                 model: i.cfg.model.clone(),
                 auth_retry_at: 0,
@@ -315,6 +323,7 @@ impl Worker {
             }),
             i,
             start_lock: tokio::sync::Mutex::new(()),
+            halt: Default::default(),
         })
     }
 
@@ -396,7 +405,10 @@ impl Worker {
         for t in &self.i.cfg.ask.notify {
             match t {
                 NotifyTo::Sender => {
-                    if let Some(j) = job.filter(|j| !j.sender_node.is_empty()) {
+                    let Some(j) = job else { continue };
+                    if j.room {
+                        out.push(Target::owner());
+                    } else if !j.sender_node.is_empty() {
                         out.push(Target { node: j.sender_node.clone(), agent: Some(j.sender_agent.clone()).filter(|a| !a.is_empty()) });
                     }
                 }
@@ -406,8 +418,17 @@ impl Worker {
         out
     }
 
-    fn send_notice(&self, t: &Target, body: String) {
-        (self.i.notify)(Notice { to_node: t.node.clone(), to_agent: t.agent.clone(), body, from_agent: self.i.cfg.name.clone() });
+    fn send_notice(&self, t: &Target, body: String) -> Arc<tokio::sync::Notify> {
+        let lost = Arc::new(tokio::sync::Notify::new());
+        (self.i.notify)(Notice { to_node: t.node.clone(), to_agent: t.agent.clone(), body, from_agent: self.i.cfg.name.clone(), lost: lost.clone() });
+        lost
+    }
+
+    fn not_asked(&self, job: Option<&Job>, summary: &str) -> Verdict {
+        if job.is_some_and(|j| j.room) {
+            self.st.lock().unwrap().not_asked.push(summary.to_string());
+        }
+        Verdict::Deny
     }
 
     async fn ask_human(self: &Arc<Self>, job: Option<&Job>, category: &str, summary: &str, detail: &str) -> Verdict {
@@ -415,23 +436,34 @@ impl Worker {
         let targets = self.targets_for(job);
         if targets.is_empty() {
             self.log(format!("ask: 沒有可以問的人（信不是從節點來的、也沒設 ask.notify），拒絕：{summary}"));
-            return Verdict::Deny;
+            return self.not_asked(job, summary);
         }
-        // 回覆照固定編號鍵認是誰在等；同一個鍵有兩位以上在用時分不出來
         let Some(key) = self.i.cfg.key().filter(|k| !self.i.store.is_shared(k)) else {
             self.log(format!("ask: 這位工作者沒有自己的固定編號鍵，分不出回覆是給誰的，拒絕：{summary}"));
-            return Verdict::Deny;
+            return self.not_asked(job, summary);
         };
+        if job.is_some() && self.halt.is_pressed() {
+            return Verdict::Deny;
+        }
         let timeout = self.i.cfg.ask.timeout_ms;
         let (id, mut rx) = self.i.approvals.ask(&key, summary, targets.clone(), timeout);
+        let mut lost = tokio::task::JoinSet::new();
         for t in &targets {
-            self.send_notice(t, ask_text(&name, &id, &format!("{summary}{detail}"), &requester_for(job, t), timeout));
+            let gone = self.send_notice(t, ask_text(&name, &id, &format!("{summary}{detail}"), &requester_for(job, t), timeout));
+            lost.spawn(async move { gone.notified().await });
         }
         self.log(format!("等授權 {id}：{summary}"));
         let mut keep = tokio::time::interval_at(tokio::time::Instant::now() + std::time::Duration::from_millis(KEEPALIVE_MS), std::time::Duration::from_millis(KEEPALIVE_MS));
         let verdict = loop {
             tokio::select! {
                 v = &mut rx => break v.unwrap_or(Answer::Deny),
+                _ = lost.join_next(), if !lost.is_empty() => {
+                    if lost.is_empty() {
+                        self.i.approvals.finish(&id, Answer::Deny);
+                        self.log(format!("ask: 詢問 {id} 沒寄出去，拒絕：{summary}"));
+                        return self.not_asked(job, summary);
+                    }
+                }
                 _ = keep.tick() => { let d = self.st.lock().unwrap().driver.clone(); if let Some(d) = d { d.touch() } }
             }
         };
@@ -618,7 +650,7 @@ impl Worker {
         };
         let name = &self.i.cfg.name;
         if unavailable {
-            let _ = self.i.events.send(EngineEvent::Fail(job.id, format!("{name} 工作者目前沒有在跑：{reason}")));
+            let _ = self.i.events.send(EngineEvent::Fail(job.id, self.down_text(&reason)));
             return;
         }
         if outstanding >= self.i.cfg.queue_max {
@@ -671,8 +703,11 @@ mod context_tests;
 mod fail_notice;
 pub use self::fail_notice::half_done;
 pub(in crate::bridge) use self::fail_notice::RECEIVED;
+pub(in crate::bridge::engines) use self::fail_notice::program_name;
 use self::fail_notice::requester_for;
 mod turn_run;
+mod halt;
+pub mod handoff;
 mod perm_guard;
 mod aside;
 pub use self::aside::OLD_TIMER;

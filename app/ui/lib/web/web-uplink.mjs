@@ -45,6 +45,6 @@ export function createUplink({ find, log }) {
       log('[ASN]', `網頁後台 ${action} 走常駐連線沒有結果：${code}`)
       return { go: resend ? 'https' : 'lost' }
     }
-    return { go: 'refused', status, code }
+    return { go: 'refused', status, code, body }
   }
 }

@@ -8,7 +8,7 @@ export const SLOW_OPEN_TEXT = '超過 1 分鐘還沒連上，可能停在登入�
 export const OPEN_TERM_LABEL = '終端'
 export const LOOKUP_FAIL_TEXT = '查不到它的終端視窗，稍後會再試。'
 export const REMOTE_OPENING_NOTE = '那台還在開啟中。按「終端」可以看它的畫面。'
-export const REMOTE_NO_VIEW_NOTE = '這台現在不能看那台的畫面。請確認兩台登入同一個帳號、都連得上網路，並到那台的 設定 → 安全性，勾「允許我的其他設備替這台開新夥伴」。'
+export const REMOTE_NO_VIEW_NOTE = '這台現在不能看那台的畫面。請確認兩台登入同一個帳號、都連得上網路，並到那台的 設定 → 安全性，勾「允許我的其他設備替你的電腦開新夥伴」。'
 export const REMOTE_ASKING_NOTE = '正在查這台能不能看那台的畫面……'
 export const REMOTE_NO_INPUT_NOTE = '這裡不能在那台打字，只能看畫面；打字鈕與按鍵區先不能按。'
 export const REMOTE_NO_API_NOTE = '這裡看不了別台的畫面，請改用電腦版或手機版的 ASN 看。'
@@ -16,7 +16,7 @@ export const REMOTE_AVAIL_RETRY_MS = 10_000
 const PANE_BY_PROCESS = ['codex', 'pi']
 
 export const pendingHandover = (before, after, friends) =>
-  (before ?? []).filter(p => !after.some(x => x.id === p.id)).map(p => ({ from: p.id, to: resolveTyped(friends, p.node, p.agent)?.id ?? null }))
+  (before ?? []).filter(p => !after.some(x => x.id === p.id)).map(p => ({ from: p.id, to: resolveTyped(friends, p.node, p.agent, { live: true })?.id ?? null }))
 
 export function createPendingRecordCarry(limit = 20) {
   const held = new Map(), moved = new Map()

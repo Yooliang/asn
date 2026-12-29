@@ -24,12 +24,14 @@ const memory = () => { const m = new Map(); return { getItem: k => m.get(k) ?? n
 const until = async (cond, ms = 3000) => { const end = Date.now() + ms; while (!cond() && Date.now() < end) await new Promise(res => setTimeout(res, 2)); return cond() }
 const WEBP = new Uint8Array([0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0, 0x57, 0x45, 0x42, 0x50, 1, 2, 3])
 
+const REAL = { send: { id: 'm1' }, room_post: { seq: 1 }, list: { members: [] }, room_list: { rooms: [] }, inbox: { messages: [] }, inbox_peek: { messages: [] } }
+
 function rig({ replies = {}, logs = [] } = {}) {
   const calls = []
   const fetchFn = async (url, init = {}) => {
     const u = new URL(url)
     calls.push({ url, action: u.searchParams.get('action'), query: Object.fromEntries(u.searchParams), method: init.method ?? 'GET', headers: init.headers ?? {}, body: init.body, keepalive: init.keepalive === true })
-    const r = replies[u.searchParams.get('action')] ?? {}
+    const r = replies[u.searchParams.get('action')] ?? { json: REAL[u.searchParams.get('action')] }
     const status = r.status ?? 200
     return { ok: status < 400, status, headers: { get: () => r.mime ?? 'application/json' }, json: async () => r.json ?? {}, text: async () => JSON.stringify(r.json ?? {}), arrayBuffer: async () => (r.bytes ?? new Uint8Array([1, 2])).buffer }
   }
@@ -57,10 +59,13 @@ const ROWS = [
   ['auth_device_prefs_set', { prefs: { order: [] } }, 'account_device_prefs', 'POST'],
   ['auth_chat_pins_get', {}, 'account_chat_pins', 'POST'],
   ['auth_chat_pins_set', { pins: { pins: [], unpinned: [], rev: 1 } }, 'account_chat_pins', 'POST'],
+  ['auth_projects_get', { have: null }, 'account_projects', 'POST'],
+  ['auth_projects_set', { projects: { projects: [], removed: [], members: [], rev: 1 } }, 'account_projects', 'POST'],
   ['tts_voices', {}, 'tts_voices', 'GET'],
   ['relay_device_web_sessions', {}, 'web_sessions_list', 'GET'],
   ['auth_other_account_auto_get', {}, 'account_settings', 'POST'],
   ['auth_web_idle_get', {}, 'account_settings', 'POST'],
+  ['auth_account_security_get', {}, 'account_settings', 'POST'],
   ['auth_account_info', {}, 'account_name', 'POST'],
   ['auth_account_name_set', { name: '小明' }, 'account_name', 'POST'],
   ['relay_device_web_logout', { node: NODE }, 'web_logout_node', 'POST'],
@@ -76,6 +81,10 @@ const ROWS = [
   ['android_partner_ops', { ids: [UUID1] }, 'partner_ops', 'POST'],
   ['android_partner_archive', { body: { node: NODE, partner_id: 'p_0123456789abcdef0123', archived: true } }, 'partner_archive', 'POST'],
   ['android_partner_usage_since', { body: { node: NODE, partner_id: 'p_0123456789abcdef0123' } }, 'partner_usage_since', 'POST'],
+  ['android_acct_list', { node: NODE }, 'acct_list', 'POST'],
+  ['android_acct_switch', { node: NODE, email: 'a@b.c' }, 'acct_switch', 'POST'],
+  ['android_acct_status', { ids: [UUID1] }, 'acct_switch_status', 'POST'],
+  ['android_acct_cancel', { id: UUID1 }, 'acct_switch_cancel', 'POST'],
 ]
 
 test('#4394 指令對照表：每個「對到後台」的指令打對動作名與方法，一律帶登入與瀏覽器代號、不帶節點金鑰', async () => {
@@ -149,6 +158,21 @@ test('#4394 沒登入就不打後台：回「尚未登入」並帶代號；登�
 test('#4394 釘選寫入被後台限流時照電腦版回 rate_limited，不當錯誤', async () => {
   const r = rig({ replies: { account_chat_pins: { status: 429, json: { error: 'rate_limited' } } } })
   assert.deepEqual(await r.host.invoke('auth_chat_pins_set', { pins: { pins: [], unpinned: [], rev: 2 } }), { pins: null, stale: false, rate_limited: true })
+})
+
+test('#5966 專案寫入被限流或太大時各回一個記號，不當錯誤；讀取帶手上那份的時間、沒變就只回沒變', async () => {
+  for (const [status, error, want] of [[429, 'rate_limited', { rate_limited: true, too_large: false }], [413, 'too_large', { rate_limited: false, too_large: true }]]) {
+    const r = rig({ replies: { account_projects: { status, json: { error } } } })
+    assert.deepEqual(await r.host.invoke('auth_projects_set', { projects: { projects: [], removed: [], members: [], rev: 2 } }), { projects: null, stale: false, ...want })
+  }
+  const r = rig({ replies: { account_projects: { json: { projects: null, owner: 'account-a', same: true } } } })
+  assert.deepEqual(await r.host.invoke('auth_projects_get', { have: 55 }), { projects: null, owner: 'account-a', same: true })
+  assert.deepEqual(JSON.parse(r.calls[0].body), { have: 55 })
+})
+
+test('#5966 讀釘選帶回是哪個帳號的', async () => {
+  const r = rig({ replies: { account_chat_pins: { json: { pins: null, owner: 'account-a' } } } })
+  assert.deepEqual(await r.host.invoke('auth_chat_pins_get', {}), { pins: null, owner: 'account-a' })
 })
 
 test('#4394 傳照片：先要上傳網址、傳上去、確認、再寄信；上傳網址不在後台主機就取消；大小與內容不對不打後台', async () => {

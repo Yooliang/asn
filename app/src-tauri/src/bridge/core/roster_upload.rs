@@ -58,8 +58,8 @@ impl Core {
         if let Some(all) = all {
             let l = roster::without_excluded(&all, self.sink.pid(), &self.cfg.mailbox_name);
             let live: Vec<String> = l.iter().filter_map(|w| w.session_id.clone()).collect();
-            // 有 Claude 資料夾讀不開時，名單上沒有不代表結束了：狀態檔先不清（asn#3061）
             if crate::claude_dirs::complete(&self.cfg.sessions_dir) {
+                self.settle_submits().await;
                 roster::cleanup_mod_status(&self.cfg.status_dir, &live, now);
                 roster::cleanup_mod_status(&self.cfg.status_dir.with_file_name(roster::SCREEN_DIR), &live, now);
             }
@@ -229,10 +229,7 @@ impl Core {
         self.note_sync_dups();
         self.note_withheld();
         let own = self.asn_partner_id();
-        #[cfg(all(feature = "gui", desktop))]
         let usage = self.usage_report_rows(now);
-        #[cfg(not(all(feature = "gui", desktop)))]
-        let usage: Vec<serde_json::Value> = Vec::new();
         let body = roster::partner_body_with_usage(&self.reportable_windows(), asn.map(|n| (n, own.as_ref())), &usage);
         let sent = identity::sent_codes(&body);
         match self.relay.api("partner_sync", Some(body)).await {
@@ -305,11 +302,7 @@ impl Core {
                 continue;
             }
             let line = format!("[ASN] 名單同步：{}，這一輪後台不會更新", g.what);
-            self.log.line(&line);
-            #[cfg(feature = "gui")]
-            {
-                let _ = crate::ui_log::append(&self.cfg.work_dir, &[format!("{} info {line}", crate::quota_core::iso_secs(crate::heartbeat::now_ms() as i64))]);
-            }
+            self.tell_user(&line);
         }
     }
 

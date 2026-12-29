@@ -166,17 +166,14 @@ test('實跑：典型情境——擁有者與工作機 AI「財務」→ 邀財�
   const req = await rpc(db, 'asn_relay_group_confirm_request', { p_node: W1, p_agent: '財務', p_room: room, p_kind: 'data_change', p_summary: '把第三季應收帳款沖銷 12 筆' })
   assert.equal(req.status, 'pending')
   const hostRead = await readAs(db, { node: P1, room, signed: U1 })
-  const reqMsg = hostRead.messages.find(m => m.body.includes('待主持人確認'))
+  const reqMsg = hostRead.messages.find(m => m.body.includes('待主人確認'))
   assert.ok(reqMsg.body.includes('沖銷 12 筆') && reqMsg.body.includes('財務（擁有者）'))
   assert.deepEqual(reqMsg.mentions, ['~u:' + U1], '點名主持人')
-  // 確認前不能放行
   assert.equal((await rpc(db, 'asn_relay_group_confirm_status', { p_node: W1, p_agent: '財務', p_id: req.id })).status, 'pending')
-  // 財務人員不是主持人
   assert.equal((await rpc(db, 'asn_relay_group_confirm_decide', { p_user: U2, p_node: Q2, p_room: room, p_id: req.id, p_approve: true })).error, 'forbidden')
-  // 擁有者本人確認
   const dec = await rpc(db, 'asn_relay_group_confirm_decide', { p_user: U1, p_node: P1, p_room: room, p_id: req.id, p_approve: true })
   assert.equal(dec.status, 'approved')
-  const okMsg = (await readAs(db, { node: W1, agent: '財務', room })).messages.find(m => m.body.includes('主持人已確認'))
+  const okMsg = (await readAs(db, { node: W1, agent: '財務', room })).messages.find(m => m.body.includes('主人已確認'))
   assert.equal(okMsg.trust, 'owner', '主持人是財務 AI 的主人，確認訊息對它是 owner')
   assert.equal(okMsg.relation, 'mine')
   assert.deepEqual(await rpc(db, 'asn_relay_group_confirm_status', { p_node: W1, p_agent: '財務', p_id: req.id }), { status: 'approved', consumed: true })
@@ -214,6 +211,70 @@ test('實跑：邀請——一人使用、24 小時、用掉／過期／撤銷�
   for (let i = 0; i < 10; i++) assert.ok((await invite(db2, {})).r.id)
   assert.equal((await invite(db2, {})).r.error, 'invite_too_many')
   assert.equal((await invite(db2, { by: U2, node: P1 })).r.error, 'forbidden')
+})
+
+test('#8459 夥伴離開後，它等確認的請求不再列、按同意說已經離開、群組不多一則、自己查也不能做；按拒絕照舊；清單跟訊息一樣只列加入之後的', { skip }, async () => {
+  const db = await boot(); await seedConversation(db, 2)
+  const g = await rpc(db, 'asn_relay_group_create', { p_user: U1, p_node: P1, p_name: '財務討論', p_ai: [`${W1}~財務`] })
+  const ask = summary => rpc(db, 'asn_relay_group_confirm_request', { p_node: W1, p_agent: '財務', p_room: g.id, p_kind: 'spend', p_summary: summary })
+  const list = async (u, n) => (await rpc(db, 'asn_relay_group_confirm_list', { p_user: u, p_node: n, p_room: g.id })).confirms.map(c => `${c.summary} ${c.status}`)
+  const decide = (id, p_approve) => rpc(db, 'asn_relay_group_confirm_decide', { p_user: U1, p_node: P1, p_room: g.id, p_id: id, p_approve })
+  const status = id => rpc(db, 'asn_relay_group_confirm_status', { p_node: W1, p_agent: '財務', p_id: id })
+  const lastSeq = async () => (await q(db, `select last_seq from relay.rooms where id = '${g.id}'`))[0].last_seq
+  const first = await ask('第一筆')
+  const inv = await invite(db, { kind: 'room', room: g.id })
+  assert.ok(!(await accept(db, inv.h)).error)
+  const yes = await ask('同意過的'), no = await ask('要拒絕的'), wait = await ask('還在等的')
+  assert.deepEqual(await list(U1, P1), ['還在等的 pending', '要拒絕的 pending', '同意過的 pending', '第一筆 pending'])
+  assert.deepEqual(await list(U2, Q2), ['還在等的 pending', '要拒絕的 pending', '同意過的 pending'])
+  assert.equal((await decide(yes.id, true)).status, 'approved')
+  await db.exec(`update relay.room_members set left_at = now() where room_id = '${g.id}' and member = '${W1}~財務'`)
+  assert.deepEqual(await list(U1, P1), ['同意過的 approved'])
+  const before = await lastSeq()
+  assert.deepEqual(await decide(wait.id, true), { error: 'ai_left' })
+  assert.equal(await lastSeq(), before)
+  assert.deepEqual([await status(yes.id), await status(first.id)], [{ status: 'left' }, { status: 'left' }])
+  assert.equal((await decide(no.id, false)).status, 'denied')
+  await db.exec(`update relay.room_members set left_at = null where room_id = '${g.id}' and member = '${W1}~財務'`)
+  assert.deepEqual(await status(yes.id), { status: 'approved', consumed: true })
+})
+
+test('#8459 邀請發出後群組滿了或結束了：打開就說原因，按加入也一樣，不用登入的那一頁也是；有人離開後同一條還能用；已經在裡面的照舊直接進去', { skip }, async () => {
+  const db = await boot(); await seedConversation(db, 2)
+  const g = await rpc(db, 'asn_relay_group_create', { p_user: U1, p_node: P1, p_name: '財務討論', p_ai: [] })
+  const see = (h, u = U2, n = Q2) => rpc(db, 'asn_relay_group_invite_preview', { p_user: u, p_node: n, p_code_hash: h })
+  const peek = h => rpc(db, 'asn_relay_group_invite_peek', { p_code_hash: h })
+  const inv = await invite(db, { kind: 'room', room: g.id }), later = await invite(db, { kind: 'room', room: g.id })
+  assert.equal((await see(inv.h)).room_name, '財務討論')
+  await db.exec(`insert into relay.room_members(room_id, member) select '${g.id}', '~u:' || gen_random_uuid() from generate_series(1, 9)`)
+  assert.deepEqual([await see(inv.h), await accept(db, inv.h), await peek(inv.h)], [{ error: 'member_limit' }, { error: 'member_limit' }, { valid: false, reason: 'member_limit' }])
+  await db.exec(`update relay.room_members set left_at = now() where room_id = '${g.id}' and member <> '~u:${U1}'`)
+  assert.equal((await peek(inv.h)).valid, true)
+  assert.equal((await accept(db, inv.h)).room_id, g.id)
+  await db.exec(`update relay.room_members set left_at = null where room_id = '${g.id}'`)
+  assert.equal((await peek(later.h)).reason, 'member_limit')
+  assert.deepEqual([(await see(inv.h)).joined, (await see(later.h)).joined], [true, true])
+  await db.exec(`update relay.rooms set archived_at = now() where id = '${g.id}'`)
+  assert.deepEqual([await see(later.h, U3, R3), await accept(db, later.h, U3, R3), await peek(later.h)], [{ error: 'room_closed' }, { error: 'room_closed' }, { valid: false, reason: 'room_closed' }])
+  const talk = await invite(db, {})
+  assert.equal((await peek(talk.h)).valid, true)
+})
+
+test('#8437 撤銷邀請：同一個撤銷兩次都說已撤銷；過期沒人用的也撤銷得掉；有人用了才說有人用了；別人的說找不到', { skip }, async () => {
+  const db = await boot(); await seedConversation(db, 2)
+  const revoke = (id, who = { p_user: U1, p_node: P1 }) => rpc(db, 'asn_relay_group_invite_revoke', { ...who, p_id: id })
+  const at = async id => (await q(db, `select revoked_at from relay.person_invites where id = '${id}'`))[0].revoked_at
+  const twice = (await invite(db, {})).r.id
+  assert.deepEqual(await revoke(twice), { ok: true })
+  const first = await at(twice)
+  assert.deepEqual([await revoke(twice), await at(twice)], [{ ok: true }, first])
+  const late = (await invite(db, {})).r.id
+  await db.exec(`update relay.person_invites set expires_at = now() - interval '1 hour' where id = '${late}'`)
+  assert.deepEqual(await revoke(late), { ok: true })
+  const used = await invite(db, {})
+  assert.ok(!(await accept(db, used.h)).error)
+  assert.deepEqual([await revoke(used.r.id), await at(used.r.id)], [{ error: 'invite_used' }, null])
+  assert.deepEqual(await revoke((await invite(db, {})).r.id, { p_user: U2, p_node: Q2 }), { error: 'not_found' })
 })
 
 test('實跑：群組邀請（來源是既有群組）——一次性；加入後只看得到加入之後的訊息', { skip }, async () => {
@@ -402,17 +463,14 @@ test('實跑：確認流程——拒絕、重複、過期、非成員、壞類�
   assert.equal((await ask('spend', '財務', W1, '  ')).error, 'bad_request')
   assert.equal((await rpc(db, 'asn_relay_group_confirm_request', { p_node: R3, p_agent: '路人AI', p_room: room, p_kind: 'spend', p_summary: 'x' })).error, 'not_member')
   assert.equal((await rpc(db, 'asn_relay_group_confirm_request', { p_node: W1, p_agent: null, p_room: room, p_kind: 'spend', p_summary: 'x' })).error, 'forbidden', '一定是 AI 視窗')
-  // 別租戶的 AI（助理）也能請求，仍是請「主持人」確認
   const r1 = await ask('external_send', '助理', Q2, '寄出對帳信給客戶')
-  assert.equal((await q(db, `select host_user from relay.room_confirms where id = $1`, [r1.id]))[0].host_user, U1)
-  // 拒絕
-  const d = await rpc(db, 'asn_relay_group_confirm_decide', { p_user: U1, p_node: P1, p_room: room, p_id: r1.id, p_approve: false })
+  assert.equal((await q(db, `select host_user from relay.room_confirms where id = $1`, [r1.id]))[0].host_user, U2, '別租戶的 AI 請它自己的主人確認')
+  assert.equal((await rpc(db, 'asn_relay_group_confirm_decide', { p_user: U1, p_node: P1, p_room: room, p_id: r1.id, p_approve: false })).error, 'forbidden', '主持人不能替別人的 AI 按')
+  const d = await rpc(db, 'asn_relay_group_confirm_decide', { p_user: U2, p_node: Q2, p_room: room, p_id: r1.id, p_approve: false })
   assert.equal(d.status, 'denied')
   assert.equal((await rpc(db, 'asn_relay_group_confirm_status', { p_node: Q2, p_agent: '助理', p_id: r1.id })).status, 'denied')
-  assert.equal((await rpc(db, 'asn_relay_group_confirm_decide', { p_user: U1, p_node: P1, p_room: room, p_id: r1.id, p_approve: true })).error, 'already_decided')
-  // 別的 AI 查不到別人的請求
+  assert.equal((await rpc(db, 'asn_relay_group_confirm_decide', { p_user: U2, p_node: Q2, p_room: room, p_id: r1.id, p_approve: true })).error, 'already_decided')
   assert.equal((await rpc(db, 'asn_relay_group_confirm_status', { p_node: W1, p_agent: '財務', p_id: r1.id })).error, 'not_found')
-  // 過期
   const r2 = await ask()
   await db.exec(`update relay.room_confirms set expires_at = now() - interval '1 second' where id = '${r2.id}'`)
   assert.equal((await rpc(db, 'asn_relay_group_confirm_decide', { p_user: U1, p_node: P1, p_room: room, p_id: r2.id, p_approve: true })).error, 'expired')
@@ -541,7 +599,7 @@ test('還原驗證：拿掉 trust 重算 → 跨租戶的 trust 測試要變紅'
     const a = `case when s.trust = 'owner' and relay.member_tenant(s.from_member, v_rt) is not distinct from v_reader then 'owner' else 'member' end`
     assert.ok(s.includes(a), '找不到 trust 重算運算式'); return s.replace(a, 's.trust')
   }
-  const db = await boot({ mutate: { [M_ROOMS]: cut, '20261024140000_reply_quote.sql': cut, '20261024150000_wake_info.sql': cut, '20261024160000_member_device_label.sql': cut, '20261024190000_group_read_receipts.sql': cut, '20261024210000_group_read_wakes.sql': cut, '20261221930000_room_member_perm_read.sql': cut, '20261222120000_card_read.sql': cut, '20261222300000_card_request.sql': cut } })
+  const db = await boot({ mutate: { [M_ROOMS]: cut, '20261024140000_reply_quote.sql': cut, '20261024150000_wake_info.sql': cut, '20261024160000_member_device_label.sql': cut, '20261024190000_group_read_receipts.sql': cut, '20261024210000_group_read_wakes.sql': cut, '20261221930000_room_member_perm_read.sql': cut, '20261222120000_card_read.sql': cut, '20261222300000_card_request.sql': cut, '20261227460000_card_ledger.sql': cut, '20261227470000_room_perm_read_stop.sql': cut, '20261228682100_own_post_unread.sql': cut, '20261229140000_link_news.sql': cut } })
   const room = await twoTenantRoom(db)
   await post(db, { node: Q2, room, signed: U2, body: '財務員的話' })
   const m = (await readAs(db, { node: W1, agent: '財務', room })).messages.find(x => x.body === '財務員的話')
@@ -564,7 +622,7 @@ test('還原驗證：拿掉一次性 → 同一個邀請能被第二個人接受
     const a = `if i.used_at is not null then return jsonb_build_object('error', 'invite_used'); end if;\n  if i.expires_at <= now() then return jsonb_build_object('error', 'invite_expired'); end if;\n  if i.created_by_user = p_user`
     assert.ok(s.includes(a)); return s.replace(a, `if i.expires_at <= now() then return jsonb_build_object('error', 'invite_expired'); end if;\n  if i.created_by_user = p_user`)
   }
-  const db = await boot({ mutate: { [M_ACTIONS]: cut, '20261208235500_group_cap_all_paths.sql': cut, '20261221920000_invite_perm.sql': cut, '20261221940000_invite_rejoin.sql': cut, '20261222100000_invite_cards.sql': cut, '20261225090000_invite_limit_words.sql': cut } })
+  const db = await boot({ mutate: { [M_ACTIONS]: cut, '20261208235500_group_cap_all_paths.sql': cut, '20261221920000_invite_perm.sql': cut, '20261221940000_invite_rejoin.sql': cut, '20261227480000_group_upgrade_by_partner.sql': cut, '20261227530000_left_confirm_closed_invite.sql': cut, '20261222100000_invite_cards.sql': cut, '20261225090000_invite_limit_words.sql': cut } })
   await seedConversation(db, 4)
   const inv = await invite(db, {})
   assert.ok((await accept(db, inv.h)).room_id)
@@ -606,7 +664,7 @@ test('實跑：沒有外部成員的群組恢復附件——本人的其他設�
 
 test('還原驗證：拿掉 allow_others 欄位／下載授權補丁 → 上面兩個測試要變紅', { skip }, async () => {
   const cutAo = s => s.replace(/^\s*'allow_others'.*$/gm, '').replace(/or exists \(select 1 from relay.room_members rm join relay.rooms r[\s\S]*?is not distinct from v_t\);/, ';')
-  const db = await boot({ mutate: { [M_P1C]: cutAo, '20261024160000_member_device_label.sql': cutAo, '20261025000000_room_member_presence.sql': cutAo, '20261204110000_room_partner_id.sql': cutAo, '20261223010000_room_member_room_perm.sql': cutAo, '20261030010000_room_attach_external.sql': cutAo } })
+  const db = await boot({ mutate: { [M_P1C]: cutAo, '20261227500000_dm_room_schema.sql': cutAo, '20261227500700_pair_hooks.sql': cutAo, '20261024160000_member_device_label.sql': cutAo, '20261025000000_room_member_presence.sql': cutAo, '20261204110000_room_partner_id.sql': cutAo, '20261223010000_room_member_room_perm.sql': cutAo, '20261226700000_partner_status.sql': cutAo, '20261227171500_room_members_view_once.sql': cutAo, '20261227610000_room_same_name_no.sql': cutAo, '20261030010000_room_attach_external.sql': cutAo } })
   const room = await twoTenantRoom(db)
   const m = await membersAs(db, { node: P1, room, signed: U1 })
   assert.equal(m.members.find(x => x.member_kind === 'ai').allow_others, undefined, '欄位被拿掉了')

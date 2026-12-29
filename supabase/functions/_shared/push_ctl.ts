@@ -1,10 +1,6 @@
-// 推播（#797 PR②）：手機註冊權杖的兩個動作，和「寄給本人」「夥伴在等你」之後決定推給誰、送 FCM。
-// 資料庫函式見 migrations/20261109100000_push_tokens.sql（PR①）和 20261109110000_push_recipient.sql。
-//   push_register／push_unregister：節點金鑰（手機本人那台）；權杖只交給資料庫，不回傳、不寫 log。
-//   notifyPush：收件人（p_user）只從伺服器端取：寄信結果裡的信編號、或金鑰所屬的節點；**不接受用戶端的任何參數**。
-// 推播失敗一律不影響寄信：呼叫端用 background 跑，這裡自己吞掉所有例外。
 import { fail, type Json, type Reply } from "./term_request.ts";
 import { cleanName, type Fcm, type FcmResult, type PushKind } from "./push_fcm.ts";
+import { UUID_RE } from "./id_format.ts";
 export type { PushKind };
 
 export type PushDeps = {
@@ -87,36 +83,52 @@ export async function notifyPush(deps: PushDeps, kind: PushKind, nodeId: string,
     if (!deps.fcm) return;
     if (kind === "confirm" && (!messageId || !firstConfirm(messageId))) return;
     const user = await recipient(deps, kind, nodeId, messageId);
-    if (!user) return;
-    const { data, error } = await deps.rpc("asn_relay_push_targets", { p_user: user, p_kind: kind });
-    if (error || typeof data?.error === "string") {
-      console.warn("push targets failed", kind);
-      return;
-    }
-    const now = Date.now();
-    const targets: { node: string; token: string }[] = (Array.isArray(data?.targets) ? data!.targets : [])
-      .filter((t: Json) => typeof t?.node === "string" && typeof t?.token === "string")
-      .filter((t: { node: string }) => kind !== "confirm" || confirmRoom(t.node, now));
-    if (targets.length === 0) return;
-    const content = kind === "confirm" ? { kind, name: await nodeName(deps, nodeId) } : undefined;
-    const results = await Promise.all(targets.map(async (t) => ({ t, r: await deps.fcm!.send(t.token, content) })));
-    const ok = results.filter((x) => x.r.status >= 200 && x.r.status < 300).length;
-    // 400、沒有錯誤碼的 404：分不出是權杖壞還是我們設錯（內容、專案代號）
-    const plain = (x: { r: FcmResult }) => !x.r.invalid && (x.r.status === 400 || x.r.status === 404);
-    if (results.every(plain)) {
-      console.warn("push all_4xx", kind, results.length);   // 整輪都是：我們這邊有問題，不刪權杖、不重試
-      return;
-    }
-    for (const { t, r } of results) {
-      const bad = r.invalid || (plain({ r }) && ok > 0);
-      if (!bad) {
-        if (!(r.status >= 200 && r.status < 300)) console.warn("push send status", r.status, t.node);
-        continue;
-      }
-      console.warn("push token_invalid", r.status, t.node);
-      await deps.rpc("asn_relay_push_invalid", { p_node: t.node, p_token: t.token });
-    }
+    if (user) await pushToUser(deps, kind, user, nodeId);
   } catch (_e) {
-    console.warn("push notify error", kind);   // 例外內容不記
+    console.warn("push notify error", kind);
+  }
+}
+
+export async function notifyPairPush(deps: PushDeps, nodeId: string): Promise<void> {
+  try {
+    if (!deps.fcm) return;
+    const { data, error } = await deps.rpc("asn_relay_pair_take_push", { p_node: nodeId });
+    if (error || !Array.isArray(data?.users)) {
+      console.warn("push pair take failed");
+      return;
+    }
+    for (const user of data.users) if (typeof user === "string" && UUID_RE.test(user)) await pushToUser(deps, "owner_mail", user, nodeId);
+  } catch (_e) {
+    console.warn("push notify error", "pair");
+  }
+}
+
+async function pushToUser(deps: PushDeps, kind: PushKind, user: string, nodeId: string): Promise<void> {
+  const { data, error } = await deps.rpc("asn_relay_push_targets", { p_user: user, p_kind: kind });
+  if (error || typeof data?.error === "string") {
+    console.warn("push targets failed", kind);
+    return;
+  }
+  const now = Date.now();
+  const targets: { node: string; token: string }[] = (Array.isArray(data?.targets) ? data!.targets : [])
+    .filter((t: Json) => typeof t?.node === "string" && typeof t?.token === "string")
+    .filter((t: { node: string }) => kind !== "confirm" || confirmRoom(t.node, now));
+  if (targets.length === 0) return;
+  const content = kind === "confirm" ? { kind, name: await nodeName(deps, nodeId) } : undefined;
+  const results = await Promise.all(targets.map(async (t) => ({ t, r: await deps.fcm!.send(t.token, content) })));
+  const ok = results.filter((x) => x.r.status >= 200 && x.r.status < 300).length;
+  const plain = (x: { r: FcmResult }) => !x.r.invalid && (x.r.status === 400 || x.r.status === 404);
+  if (results.every(plain)) {
+    console.warn("push all_4xx", kind, results.length);
+    return;
+  }
+  for (const { t, r } of results) {
+    const bad = r.invalid || (plain({ r }) && ok > 0);
+    if (!bad) {
+      if (!(r.status >= 200 && r.status < 300)) console.warn("push send status", r.status, t.node);
+      continue;
+    }
+    console.warn("push token_invalid", r.status, t.node);
+    await deps.rpc("asn_relay_push_invalid", { p_node: t.node, p_token: t.token });
   }
 }

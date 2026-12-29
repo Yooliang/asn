@@ -15,6 +15,7 @@ const WEB = '20261119200000_web_sessions.sql'
 const ASK = '20261215080000_perm_req_window_ask.sql'
 const LOGIN = '20261219180000_perm_req_login_code.sql'
 const PID = '20261130740000_term_perm_notice_partner_id.sql'
+const AGAIN = '20261228683000_perm_req_take_again.sql'
 const read = f => fs.readFileSync(new URL(f, DIR), 'utf8').replace(/\r\n/g, '\n').replace(/create extension if not exists \w+[^;]*;/g, '')
 const files = fs.readdirSync(DIR).filter(f => f.endsWith('.sql')).sort()
 
@@ -149,11 +150,11 @@ test('權限：anon、authenticated 不能呼叫新版建立函式', { skip }, a
 
 test('還原驗證：拿掉白名單或子集檢查，對應測試要變紅', { skip }, async () => {
   const dropList = s => s.replace("and (v_c #>> '{}') = any (c_known) then", 'then')
-  const noList = await boot({ mutate: { [MIG]: dropList, [WEB]: dropList, [PID]: dropList, [ASK]: dropList, [LOGIN]: dropList } })
+  const noList = await boot({ mutate: { [MIG]: dropList, [WEB]: dropList, [PID]: dropList, [ASK]: dropList, [LOGIN]: dropList, [AGAIN]: dropList } })
   const c1 = await create9(noList, { p_risk: JSON.stringify({ codes: ['SAFE'], uncertain: false }) })
   assert.deepEqual((await row(noList, c1.id)).risk, { codes: ['SAFE'], uncertain: false }, '白名單拿掉：假代碼會被收下')
   const dropSub = s => s.replace("where not ((o->>'n')::int = any (v_seen))) then", 'where false) then')
-  const noSub = await boot({ mutate: { [MIG]: dropSub, [WEB]: dropSub, [PID]: dropSub, [ASK]: dropSub, [LOGIN]: dropSub } })
+  const noSub = await boot({ mutate: { [MIG]: dropSub, [WEB]: dropSub, [PID]: dropSub, [ASK]: dropSub, [LOGIN]: dropSub, [AGAIN]: dropSub } })
   assert.ok((await create9(noSub, { p_options: JSON.stringify([{ n: 4, label: 'x' }]) })).id, '子集檢查拿掉：會收下')
 })
 
@@ -184,8 +185,13 @@ test('回復檔：套上之後，函式、欄位、約束、權限都和沒有 #
   const PIN = '20261225310000_web_pin.sql'
   const FORGOT = '20261225320000_web_pin_forgot.sql'
   const INACTIVE = '20261226640000_tenant_inactive_links.sql'
-  const before = await boot({ skip: [MIG, WEB, BELL, PID, ASK, LOGIN, LIFE, RETIRED, IDLE, ENDED, OFFLINE, PIN, FORGOT, INACTIVE] })
-  const db = await boot({ skip: [PID, ASK, LOGIN] })
+  const PIN_AGAIN = '20261227570000_web_pin_again.sql'
+  const PIN_SET_AGAIN = '20261227690000_web_pin_set_again.sql'
+  const VIEW_KEY = '20261228538000_web_view_key.sql'
+  const END_NOW = '20261228649000_web_end_now.sql'
+  const WEB_NOTES = '20261228685000_web_chat_notes.sql'
+  const before = await boot({ skip: [MIG, WEB, BELL, PID, ASK, LOGIN, LIFE, RETIRED, IDLE, ENDED, OFFLINE, PIN, FORGOT, INACTIVE, PIN_AGAIN, PIN_SET_AGAIN, VIEW_KEY, END_NOW, WEB_NOTES, AGAIN] })
+  const db = await boot({ skip: [PID, ASK, LOGIN, AGAIN] })
   const pend = await create9(db)
   const done = await create9(db, { p_window_name: '小丙' })
   await decide(db, done.id, { p_choice_n: 3 })

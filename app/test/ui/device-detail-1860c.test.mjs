@@ -1,5 +1,3 @@
-// #1860 PR-C 設備詳情：拿掉「帳號」（分頁、帳號行）、「允許別台設備替這台切換帳號」搬進連線安全、
-// 詳情不列節點代號末 4 碼、「忘記這台」改成只在被擋下時才出現的「重新認這台」（電腦、手機一起）。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -45,26 +43,25 @@ test('設備詳情的帳號相關程式與樣式沒人用就刪掉（setAcctSub�
   assert.ok(!read('ui/pages/list/list.js').includes("case 'open-accounts'"))
 })
 
-// ---------- 2. 允許別台設備替這台切換帳號：在連線安全 ----------
-test('這台的詳情：「允許別台設備替這台切換帳號」在「連線安全」那張卡裡，設定值（acct-allow-switch）與行為不變', async () => {
+test('這台的詳情：「允許別台設備替你的電腦切換帳號」在「連線安全」那張卡裡，設定值（acct-allow-switch）與行為不變', async () => {
   const html = await render({ dev: 'H' })
   const card = /<div class="set-card dv-safety">[\s\S]*?<\/div><!---->|<div class="set-card dv-safety">[\s\S]*?(?=<div class="set-card)/.exec(html)?.[0] ?? ''
   assert.ok(card.includes('連線安全'), '有連線安全卡')
-  assert.ok(card.includes('允許別台設備替這台切換帳號'), '設定在連線安全裡')
-  assert.ok(card.includes('開了之後，手機或別台設備可以替這台切換 Claude 帳號。'))
+  assert.ok(card.includes('允許別台設備替你的電腦切換帳號'), '設定在連線安全裡')
+  assert.ok(card.includes('開了之後，手機或別台設備可以替你的電腦切換 Claude 帳號。'))
   assert.ok(!card.includes('勾了之後'), '開關下方說明不再叫使用者勾')
-  assert.equal((html.match(/aria-label="允許別台設備替這台切換帳號"/g) ?? []).length, 1, '只出現一顆開關')
+  assert.equal((html.match(/aria-label="允許別台設備替你的電腦切換帳號"/g) ?? []).length, 1, '只出現一顆開關')
   assert.ok(!html.includes('允許切換帳號'), '舊位置、舊文字都沒有了')
-  assert.match(html, /aria-checked="true" aria-label="允許別台設備替這台切換帳號"/, '目前值照 st.accounts.allowSwitch')
+  assert.match(html, /aria-checked="true" aria-label="允許別台設備替你的電腦切換帳號"/, '目前值照 st.accounts.allowSwitch')
   assert.ok(read('ui/parts/device-desk.mjs').includes("@change=\"v => act('acct-allow-switch', v)\""), '畫面在 AsnDeviceDesk（#3494），照舊送 acct-allow-switch')
   assert.ok(/<asn-device-detail\b[^>]*:accounts="st\.accounts"[^>]*@act="act"/.test(SettingsPanel.template.replace(/\s+/g, ' ')), '殼把 st.accounts 傳進元件，並把元件的 act 接回原本的 act')
   assert.ok(read('ui/pages/list/list.js').includes("case 'acct-allow-switch': await accounts.setAllowSwitch(value === true)"))
   const off = await render({ dev: 'H' }, st({ accounts: { ...st().accounts, allowSwitch: false } }))
-  assert.match(off.slice(off.indexOf('連線安全')), /aria-checked="false" aria-label="允許別台設備替這台切換帳號"/)
+  assert.match(off.slice(off.indexOf('連線安全')), /aria-checked="false" aria-label="允許別台設備替你的電腦切換帳號"/)
 })
 
 test('別台與手機的詳情沒有這個設定（只有被切換的那台自己能設）', async () => {
-  for (const dev of ['W', 'P']) assert.ok(!(await render({ dev })).includes('允許別台設備替這台切換帳號'), dev)
+  for (const dev of ['W', 'P']) assert.ok(!(await render({ dev })).includes('允許別台設備替你的電腦切換帳號'), dev)
 })
 
 test('詳情的辨認區沒有「代號」那一列；名字空白時的標題「電腦（X7K2）」照留', async () => {

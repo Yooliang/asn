@@ -293,19 +293,13 @@ struct Session {
     window: Window,
     pane_id: u64,
     workspace: String,
-    /// 設到分頁上的完整標題（含 ASN 前綴）。
     title: String,
-    /// 開啟時已通過授權的工作資料夾。
     cwd: String,
-    /// 使用者授權 ASN 把文字送進這個終端。開啟時資料夾通過允許清單，或信任提問按了信任，才是真。
     send_granted: bool,
-    /// 經開窗點開的夥伴視窗：「claude」或「window」；終端面板開的（agy／grok／pi）是空字串
     kind: String,
-    /// claude 視窗開的時候參數裡的對話編號（新對話還沒有）
+    engine: String,
     session_id: Option<String>,
-    /// mux 夥伴窗格的結束標記暗號（開窗時隨機產生，見 `local::mux_wrapped_argv`）。沒有＝判斷不出這個窗格結束了沒
     exit_nonce: Option<String>,
-    /// 窗格裡是哪位夥伴（#2479）：收發橋認出後寫入（`term_ident` 的 `note_partners`）；還沒認到＝None
     partner_id: Option<PartnerId>,
 }
 
@@ -345,7 +339,7 @@ impl Inner {
     fn partner_row_alive(&self, id: &PartnerId) -> bool {
         self.sessions.iter().any(|s| {
             s.window.mux
-                && !s.kind.is_empty()
+                && open_wait::is_partner_window(&s.profile, &s.kind)
                 && !self.missing_once.contains(&s.id)
                 && self.last_live.is_some_and(|(p, b)| s.window.gui_pid == p && s.window.started_ms == Some(b))
                 && s.partner_id.as_ref() == Some(id)
@@ -380,25 +374,20 @@ struct StoreTerm {
     pane_id: u64,
     workspace: String,
     title: String,
-    /// 舊對照表沒有這欄就當空字串，不猜一個資料夾。
     #[serde(default)]
     cwd: String,
-    /// 舊對照表沒有這欄就當沒授權，不能代送文字。
     #[serde(default)]
     send_granted: bool,
-    /// 0.2.0：經開窗點開的夥伴視窗（claude／window）。舊對照表沒有這欄＝空字串（終端面板開的）
     #[serde(default, skip_serializing_if = "String::is_empty")]
     kind: String,
-    /// 0.2.0：claude 視窗開的時候參數裡的對話編號。舊對照表沒有這欄＝None
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    engine: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     session_id: Option<String>,
-    /// B2b：窗格在共用 mux 裡（pid／started_ms 記的是 mux）。舊對照表沒有這欄＝第 1 階段（自己的 GUI），照舊認領
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     mux: bool,
-    /// 結束標記暗號。舊對照表沒有這欄＝None（0.2.0 先前開的窗格，判斷不出結束，當作活著）
     #[serde(default, skip_serializing_if = "Option::is_none")]
     exit_nonce: Option<String>,
-    /// 窗格裡是哪位夥伴（#2479）。舊對照表沒有這欄、或值不像代號＝None（整份照讀）
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "stored_partner")]
     partner_id: Option<PartnerId>,
 }
@@ -571,6 +560,8 @@ mod notices;
 mod mismatch;
 mod watch;
 mod account_watch;
+#[cfg(any(term_host, test))]
+mod screen_loop;
 mod facade;
 mod helpers;
 mod early_exit;
@@ -588,9 +579,10 @@ mod asked;
 pub use self::asked::{Asked, Question};
 mod screen_actions;
 mod login_send;
+#[cfg(any(term_host, test))]
+mod login_since;
 mod plan_file;
 mod store_ops;
-/// Linux 無視窗版啟動時接上內建終端服務（#2863）
 #[cfg(headless_term)]
 mod headless;
 #[cfg(headless_term)]
@@ -613,12 +605,12 @@ use self::facade::{GLOBAL, MUX_OFF_REASON};
 pub use self::facade::{HELD_ANSWER_REFUSED, HELD_LOCAL_REFUSED, SWITCH_ANSWER_REFUSED, SWITCH_LOCAL_REFUSED, Relabel, RemoteGuard, input_would_answer_switch_model, remote_guard_of};
 #[allow(unused_imports)]
 #[cfg(feature = "gui")]
-pub use self::facade::{TermAdoptReq, TermAdoptUnlockReq, TermAnswerReq, TermReadReq, TermRenameReq, TermSendReq, TermStarted, TermStatusReq, TermStopReq, adopt_candidates_live, adopt_live, start_remote};
+pub use self::facade::{TermAdoptReq, TermAdoptUnlockReq, TermAnswerReq, TermReadReq, TermRenameReq, TermSendReq, TermStarted, TermStatusReq, TermStopReq, adopt_candidates_live, adopt_live};
 #[allow(unused_imports)]
 #[cfg(term_host)]
-pub use self::facade::{set_global};
+pub use self::facade::{set_global, start_remote};
 #[allow(unused_imports)]
-pub(crate) use self::facade::{cli_detectable, env_notice_for, hand_directory, mux_console_query, mux_console_set, mux_env_notice, mux_off_reason, own_gui_pids, own_gui_windows, partner_by_session, partner_rows, partner_term_state_of, partner_title_names, relabel_partner, note_closing, session_row_gone, stop_mux_partner, stop_own_gui};
+pub(crate) use self::facade::{cli_detectable, env_notice_for, hand_directory, mux_console_query, mux_console_set, mux_env_notice, mux_off_reason, own_gui_pids, own_gui_windows, partner_by_session, partner_rows, partner_term_state_of, partner_title_names, relabel_partner, relabel_pi, note_closing, session_row_gone, stop_mux_partner, stop_own_gui};
 #[allow(unused_imports)]
 #[cfg(all(term_host, not(test)))]
 pub(crate) use self::facade::{win_host};
@@ -643,6 +635,8 @@ use self::notices::{PHONE_TEXT_MAX, phone_offer};
 use self::notices::{PARTNER_NOTICES, screen_watch_required};
 #[cfg(term_host)]
 pub use self::notices::{askable_partners, askable_window_notices};
+#[cfg(term_host)]
+pub use self::notices::login_still_needed;
 pub(crate) use self::mismatch::logged_detail as mismatch_detail;
 #[cfg(test)]
 pub use self::notices::{askable, askable_windows};
@@ -650,7 +644,7 @@ pub use self::notices::{askable, askable_windows};
 pub use self::notices::{ATTENTION_CODE, PartnerNotice, PhoneOffer, attention_log_line, notice_for};
 #[allow(unused_imports)]
 #[cfg(term_host)]
-pub use self::notices::{partner_notices, partner_phone_answer, partner_phone_offer, window_login_code_send, window_login_url, window_phone_answer, window_phone_offer, screen_watch_set_user_off};
+pub use self::notices::{partner_notices, partner_phone_answer, partner_phone_offer, partner_login_code_send, partner_login_url, window_login_code_send, window_login_url, window_phone_answer, window_phone_offer, screen_watch_set_user_off};
 #[allow(unused_imports)]
 #[cfg(feature = "gui")]
 pub use self::notices::screen_watch_active;
@@ -661,8 +655,7 @@ use self::watch::{BACKGROUND_PARTNERS, collect_at_start};
 #[allow(unused_imports)]
 #[cfg(term_host)]
 use self::watch::{live_with};
-#[allow(unused_imports)]
-#[cfg(feature = "gui")]
+#[cfg(any(term_host, test))]
 use self::watch::write_screen_code;
 #[allow(unused_imports)]
 #[cfg_attr(not(feature = "gui"), allow(dead_code))]
@@ -677,21 +670,17 @@ pub use self::watch::{live_for_test};
 pub use self::watch::{LiveTerms, live};
 #[allow(unused_imports)]
 #[cfg(feature = "gui")]
-pub use self::watch::{start_background_partner_watch, start_screen_watch};
+pub use self::watch::start_background_partner_watch;
+#[cfg(term_host)]
+pub use self::watch::start_screen_watch;
 #[allow(unused_imports)]
 #[cfg(test)]
 pub use self::watch::{set_background_partners_for_test};
-#[allow(unused_imports)]
-#[cfg(all(term_host, not(windows)))]
-pub(crate) use self::watch::{free_memory_bytes};
+pub(crate) use self::watch::free_memory_bytes;
 #[allow(unused_imports)]
 #[cfg(test)]
 pub(crate) use self::watch::mem_available_bytes;
-#[allow(unused_imports)]
-#[cfg(all(feature = "gui", windows))]
-pub(crate) use self::watch::{free_memory_bytes};
 
-// 子模組裡原樣保留的 `super::X::…` 路徑（搬檔前這裡的 super 就是下面這些）
 use super::auto_resume;
 use super::claude_screen;
 use super::cli_gate;

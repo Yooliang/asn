@@ -1,0 +1,21 @@
+Welcome to Claude Code v2.1.358
+..........................................................
+
+     *                                       █████▓▓░
+                                 *         ███▓░     ░░
+            ░░░░░░                        ███▓░
+    ░░░   ░░░░░░░░░░                      ███▓░
+   ░░░░░░░░░░░░░░░░░░░    *                ██▓░░      ▓
+                                             ░▓▓███▓▓░
+ *                                 ░░░░
+                                 ░░░░░░░░
+                               ░░░░░░░░░░░░░░░░
+       █████████                                        *
+      ██▄█████▄██                        *
+       █████████      *
+.......█ █   █ █..........................................
+
+ ✘ OAuth error: That code wasn't accepted. It may be incomplete, expired, already used, or from an earlier
+   sign-in attempt. Sign in again to get a new code.
+
+ Press Enter to retry (esc to continue without logging in)

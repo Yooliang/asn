@@ -173,7 +173,7 @@ test('#3186 手機看自己那台沒有工作管理員、額度讀取與替這�
     assert.equal(!!m.find('.dv-tasks'), !phone, '工作管理員')
     assert.equal(!!m.find('.dv-usage-tab'), !phone, '用量')
     assert.equal(!!m.find('.dv-qread'), !phone, '額度讀取')
-    assert.equal(text.includes('允許別台設備替這台切換帳號'), !phone)
+    assert.equal(text.includes('允許別台設備替你的電腦切換帳號'), !phone)
   }, 'H')
 })
 
@@ -213,7 +213,7 @@ test('#3186 開新夥伴：手機的設備清單沒有手機自己，也不能�
 
 test('#3186 手機沒有啟動設定傳輸：偵測與讀寫啟動設定在叫之前就停下', () => {
   const js = jsSource('ui/pages/list/launch-state.mjs')
-  for (const head of ['refreshCliTools = singleFlight\\(async \\(\\) => \\{', 'function loadLaunchPrefs\\(\\) \\{', 'function saveLaunchPrefs\\(change\\) \\{', 'refreshCliStatus = async \\(force = false\\) => \\{']) {
+  for (const head of ['refreshCliTools = singleFlight\\(async \\(\\) => \\{', 'function loadLaunchPrefs\\(still = \\(\\) => true\\) \\{', 'function saveLaunchPrefs\\(change\\) \\{', 'refreshCliStatus = async \\(force = false\\) => \\{']) {
     assert.match(js, new RegExp(`${head}\\s*if \\(!launchSetupApi\\) return\\s`), head)
   }
 })
@@ -232,7 +232,7 @@ const GATES = {
   ],
   'ui/pages/list/core-roster.mjs': ['if (!info.shot && caps.bridge) {\n  void rosterFailWatch.refresh()'],
   'ui/pages/list/launch-state.mjs': [
-    'if (caps.bridge) void logViewApi.relayLogPaths()', 'export async function refreshKnown() {\n  if (isPhone) return', 'if (!piLocalApi) return',
+    'if (caps.bridge) void logViewApi.relayLogPaths()', 'export async function refreshKnown() {\n  if (!caps.knownPeers) return', 'if (!piLocalApi) return',
   ],
   'ui/pages/list/list.js': ['if (caps.quotaReader) void quotaReaders.load()'],
   'ui/pages/list/list.html': ['<template v-if="caps.hostAgents"><span class="me-this">'],
