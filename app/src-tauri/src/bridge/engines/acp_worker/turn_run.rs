@@ -156,12 +156,12 @@ impl Worker {
             if r.as_ref().err().map(|e| e.code == "auth").unwrap_or(false) && !dropped.is_empty() {
                 self.log(format!("存著的對話 {dropped} 重開後仍然 401：丟掉它，改開新對話再試一次"));
                 self.i.store.clear(&cfg);
+                let prompt = admin::handover_prompt(&crate::partner::id::DisplayName::new(&cfg.name), &format!("前任的對話（{dropped}）綁著過期的登入，重開後仍然 401，已改開新對話。"), &self.history(Some(&job.id)));
                 let (prev_preamble, prev_handover) = {
-                    // 走換班接手同一條路（遠端管理的 admin_handover）：新對話第一則附換手說明，並寫明前任對話壞掉的原因
                     let mut s = self.st.lock().unwrap();
                     let prev = (s.need_preamble, s.handover.clone());
                     s.need_preamble = true;
-                    s.handover = Some(admin::handover_prompt(&crate::partner::id::DisplayName::new(&cfg.name), &format!("前任的對話（{dropped}）綁著過期的登入，重開後仍然 401，已改開新對話。"), &self.history(Some(&job.id))));
+                    s.handover = Some(prompt);
                     prev
                 };
                 let old = self.st.lock().unwrap().driver.take();

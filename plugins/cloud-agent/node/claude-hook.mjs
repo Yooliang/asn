@@ -45,5 +45,6 @@ const kept = process.argv[2]
 try {
   const text = fs.readFileSync(kept ?? 0, 'utf8')
   if (kept) fs.unlinkSync(kept)
-  await onHook(JSON.parse(text), name)
+  if (cfg.names.includes(name)) await onHook(JSON.parse(text), name)
+  else log(`ASN_CLOUD_NAMES 裡沒有「${name}」，這次不記`)
 } catch (e) { log(`hook failed: ${e.message}`) }

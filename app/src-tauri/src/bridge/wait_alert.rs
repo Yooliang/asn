@@ -66,10 +66,16 @@ impl WaitAlerts {
         a.told = alert_key::read_keyed_u64s(&v, "told", version);
         a.last_sent = alert_key::read_keyed_u64s(&v, "last_sent", version);
         a.last_sent.retain(|_, t| now.saturating_sub(*t) < SAME_WINDOW_GAP_MS);
+        a.clock_back(now);
         a
     }
 
-    /// 夥伴代號換號：以代號當鍵的紀錄跟著換，同一次等待不重寄、也不漏寄
+    pub fn clock_back(&mut self, now: u64) {
+        self.seen.values_mut().for_each(|(_, at)| *at = (*at).min(now));
+        self.last_sent.values_mut().for_each(|at| *at = (*at).min(now));
+        self.keep_until = self.keep_until.min(now + RELOAD_KEEP_MS);
+    }
+
     pub fn rekey(&mut self, from: &PartnerId, to: &PartnerId) {
         alert_key::rekey_map(&mut self.seen, from, to);
         alert_key::rekey_map(&mut self.told, from, to);
@@ -132,6 +138,19 @@ mod tests {
         let d = a.due(now, ws);
         d.iter().for_each(|x| a.mark_sent(x, now));
         d.into_iter().map(|x| x.name).collect()
+    }
+
+    #[test]
+    fn _8734_時鐘快的時候通知過_調回來才重開_下一次等待隔滿半小時就通知() {
+        const H8: u64 = 8 * 3_600_000;
+        let d = tempfile::tempdir().unwrap();
+        let f = d.path().join(WAIT_FILE);
+        let mut a = WaitAlerts::load(&f, T + H8);
+        assert_eq!(due(&mut a, T + H8 + WAIT_AFTER_MS, &[w("甲", T + H8)]), ["甲"]);
+        a.save(&f).unwrap();
+        let mut b = WaitAlerts::load(&f, T);
+        assert!(due(&mut b, T + SAME_WINDOW_GAP_MS - 1, &[w("甲", T)]).is_empty());
+        assert_eq!(due(&mut b, T + SAME_WINDOW_GAP_MS, &[w("甲", T)]), ["甲"]);
     }
 
     #[test]

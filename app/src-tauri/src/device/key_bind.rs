@@ -214,6 +214,9 @@ pub async fn bind(relay: &Relay, dir: &Path, load: KeyLoader, say: &dyn Fn(&str)
         Err(e) if is_sign_required(&e) => record(dir, KeyState::NeedsBind, log),
         Err(e) => {
             log(&format!("上傳設備公鑰失敗：{e}"));
+            if crate::relay::is_tenant_inactive(&e) {
+                return Err(crate::relay::TENANT_INACTIVE_TEXT.to_string());
+            }
             if e.contains(UNAUTHORIZED_MARK) {
                 return Err(REVOKED_TEXT.to_string());
             }
@@ -227,6 +230,9 @@ pub async fn bind(relay: &Relay, dir: &Path, load: KeyLoader, say: &dyn Fn(&str)
     let code_of = v.get("error").and_then(Value::as_str).unwrap_or("");
     if status != 200 {
         log(&format!("要短碼被拒 HTTP {status} {code_of}"));
+        if crate::relay::key_tenant_inactive(status, &v) {
+            return Err(crate::relay::TENANT_INACTIVE_TEXT.to_string());
+        }
         return Err(start_error_text(status, code_of));
     }
     let user_code = v.get("user_code").and_then(Value::as_str).and_then(crate::device_login::user_code);

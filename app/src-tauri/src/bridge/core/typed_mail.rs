@@ -47,6 +47,7 @@ const SUBMIT_MISSED_TEXT: &str = "沒有送進它的視窗：視窗裡的 ASN �
 
 const SUBMIT_UNSURE_TEXT: &str = "已交給它視窗裡的 ASN 外掛，但一直沒收到「已送進對話」的回報。可能排在選單或這一輪之後才會送進去，不會自動重送，也不會改由收發室代送。請到它的視窗看一下；等它這一輪做完還是沒看到這封信，再寄一次。";
 
+#[derive(Clone)]
 struct Flight {
     mail_id: String,
     from: (String, String),
@@ -74,6 +75,13 @@ pub(in crate::bridge) struct SubmitState {
 }
 
 impl SubmitState {
+    pub(super) fn clock_back(&mut self, now: u64) {
+        for f in self.flights.values_mut().flatten() {
+            f.at = f.at.min(now);
+            f.torn_since = f.torn_since.map(|t| t.min(now));
+        }
+    }
+
     pub(super) fn use_ops(&mut self, ops: Arc<PartnerOps>) {
         self.submitter = Some(Arc::new(move |partner: &PartnerId, sid: &str, id: &str, mail_from: (&str, bool), text: &str, mark: &dyn Fn() -> Result<(), String>| ops.submit_owner_mail(partner, sid, id, mail_from, text, mark)));
     }
@@ -83,9 +91,34 @@ fn sender_of(m: &Mail) -> (String, String) {
     (m.from_node.clone(), m.from_agent.clone().unwrap_or_default())
 }
 
+#[derive(Clone)]
+struct Entry {
+    stage: Stage,
+    at: u64,
+    flight: Option<Flight>,
+}
+
+impl Entry {
+    fn to_json(&self) -> Value {
+        let mut v = json!({ "state": self.stage.tag(), "at": self.at });
+        if let Some(f) = &self.flight {
+            v["waiting"] = json!({ "sid": f.sid, "name": f.name, "from_node": f.from.0, "from_agent": f.from.1, "at": f.at });
+        }
+        v
+    }
+
+    fn from_json(id: &str, v: &Value) -> Option<Entry> {
+        let text = |w: &Value, k: &str| w[k].as_str().map(str::to_string);
+        let flight = v.get("waiting").and_then(|w| {
+            Some(Flight { mail_id: id.to_string(), from: (text(w, "from_node")?, text(w, "from_agent")?), name: text(w, "name")?, sid: text(w, "sid")?, at: w["at"].as_u64()?, told: false, torn_since: None })
+        });
+        Some(Entry { stage: Stage::from_tag(v.get("state")?.as_str()?)?, at: v.get("at")?.as_u64()?, flight })
+    }
+}
+
 pub(in crate::bridge) struct TypedBook {
     path: PathBuf,
-    entries: Mutex<HashMap<MailId, (Stage, u64)>>,
+    entries: Mutex<HashMap<MailId, Entry>>,
     unreadable: Option<String>,
 }
 
@@ -103,11 +136,7 @@ impl TypedBook {
         };
         let entries = found
             .iter()
-            .filter_map(|(id, v)| {
-                let stage = Stage::from_tag(v.get("state")?.as_str()?)?;
-                let at = v.get("at").and_then(Value::as_u64)?;
-                (now.saturating_sub(at) < KEEP_MS).then(|| (MailId::from(id), (stage, at)))
-            })
+            .filter_map(|(id, v)| Entry::from_json(id, v).filter(|e| now.saturating_sub(e.at) < KEEP_MS).map(|e| (MailId::from(id), e)))
             .collect();
         TypedBook { path, entries: Mutex::new(entries), unreadable }
     }
@@ -117,15 +146,30 @@ impl TypedBook {
     }
 
     pub(super) fn stage(&self, id: &str) -> Option<Stage> {
-        self.entries.lock().unwrap().get(id).map(|e| e.0)
+        self.entries.lock().unwrap().get(id).map(|e| e.stage)
     }
 
     pub(super) fn set(&self, id: &str, stage: Stage, now: u64) -> Result<(), String> {
         if let Some(why) = &self.unreadable {
             return Err(format!("{BOOK_FILE} 讀不了：{why}"));
         }
+        self.put(id, |old| Entry { stage, at: now, flight: old.and_then(|e| e.flight.clone()).filter(|_| stage != Stage::Told) })
+    }
+
+    fn watch(&self, id: &str, flight: Option<Flight>) -> Result<(), String> {
+        let Some(old) = self.entries.lock().unwrap().get(id).cloned().filter(|e| e.flight.is_some() || flight.is_some()) else { return Ok(()) };
+        let stage = if flight.is_some() { Stage::Sent } else { old.stage };
+        self.put(id, |_| Entry { flight, stage, ..old })
+    }
+
+    fn unsettled(&self) -> Vec<Flight> {
+        self.entries.lock().unwrap().values().filter(|e| e.stage == Stage::Sent).filter_map(|e| e.flight.clone()).collect()
+    }
+
+    fn put(&self, id: &str, new: impl FnOnce(Option<&Entry>) -> Entry) -> Result<(), String> {
         let mut g = self.entries.lock().unwrap();
-        let before = g.insert(id.into(), (stage, now));
+        let entry = new(g.get(id));
+        let before = g.insert(id.into(), entry);
         if let Err(e) = self.save(&g) {
             match before {
                 Some(old) => g.insert(id.into(), old),
@@ -146,8 +190,8 @@ impl TypedBook {
         Ok(())
     }
 
-    fn save(&self, entries: &HashMap<MailId, (Stage, u64)>) -> Result<(), String> {
-        let all: serde_json::Map<String, Value> = entries.iter().map(|(k, (s, at))| (k.to_string(), json!({ "state": s.tag(), "at": at }))).collect();
+    fn save(&self, entries: &HashMap<MailId, Entry>) -> Result<(), String> {
+        let all: serde_json::Map<String, Value> = entries.iter().map(|(k, e)| (k.to_string(), e.to_json())).collect();
         crate::settings::atomic::write(&self.path, Value::Object(all).to_string().as_bytes(), crate::settings::atomic::STATE).map_err(|e| e.to_string())
     }
 }
@@ -214,7 +258,27 @@ impl Core {
         let (node, agent) = sender_of(m);
         let name = self.window(Some(to)).map(|w| w.name.clone()).unwrap_or_default();
         let f = Flight { mail_id: m.id.clone(), from: (node, agent), name, sid: sid.to_string(), at: self.now, told, torn_since: None };
+        if !told {
+            self.watch_flight(&m.id, Some(f.clone()));
+        }
         self.owner_submit.flights.entry(sid.to_string()).or_default().push(f);
+    }
+
+    fn watch_flight(&self, id: &str, flight: Option<Flight>) {
+        if let Err(e) = self.typed_book.watch(id, flight) {
+            self.log.line(&format!("id={id} cannot record what the plugin still owes: {e}"));
+        }
+    }
+
+    pub(super) fn restore_flights(&mut self, now: u64) {
+        let mut left = self.typed_book.unsettled();
+        left.sort_by_key(|f| f.at);
+        if !left.is_empty() {
+            self.log.line(&format!("{} mail(s) handed to a plugin before the restart still wait for its report", left.len()));
+        }
+        for f in left {
+            self.owner_submit.flights.entry(f.sid.clone()).or_default().push(Flight { at: f.at.min(now), ..f });
+        }
     }
 
     pub(super) fn submit_must_wait(&mut self, m: &Mail, to: &PartnerId) -> bool {
@@ -306,7 +370,9 @@ impl Core {
                         f.told || self.tell_flight(&f, SUBMIT_MISSED_TEXT).await
                     }
                 };
-                if !done {
+                if done {
+                    self.watch_flight(&f.mail_id, None);
+                } else {
                     keep.push(f);
                 }
             }
