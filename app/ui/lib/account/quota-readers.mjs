@@ -42,6 +42,8 @@ export const QUOTA_TEXT = {
   shareConfirmRevoke: '撤銷代碼',
   shareAgainWarn: '舊代碼會立刻失效，用舊代碼的服務要換新的。',
   shareRevokeWarn: '撤銷後，用這組代碼的服務就查不到了。',
+  deleteAccount: '刪除這個帳號',
+  deleteWarn: '只會從這台移除這個帳號，其他設備不受影響。之後重新登入即可恢復。',
   codeTitle: '查詢代碼',
   codeOnce: '只顯示這一次，請先複製。遺失了只能重新產生，舊的會失效。拿到代碼的人可以查這個帳號的額度數字，查不到 email。',
   copy: '複製',
@@ -83,10 +85,13 @@ export function normalizeReaders(v) {
 
 export const shareKey = (vendor, account) => `${vendor}\n${account}`
 
-/** 帳號卡「⋯」選單的項目（電腦；手機沒有查詢代碼功能所以不放）：沒有代碼＝產生；已有代碼＝重新產生＋撤銷（撤銷用危險色）。刪除帳號走另一頁的既有流程，不放在這裡 */
-export const accountMenuItems = shared => (shared === true
-  ? [{ key: 'share', label: QUOTA_TEXT.shareAgain }, { key: 'unshare', label: QUOTA_TEXT.shareRevoke, danger: true }]
-  : [{ key: 'share', label: QUOTA_TEXT.share }])
+/** 帳號卡「⋯」選單的項目（電腦；手機沒有查詢代碼功能所以不放）：沒有代碼＝產生；已有代碼＝重新產生＋撤銷（撤銷用危險色）。canDelete 為真（帳號在本機帳號庫）才加刪除項，只刪這台（#2150） */
+export const accountMenuItems = (shared, canDelete = false) => [
+  ...(shared === true
+    ? [{ key: 'share', label: QUOTA_TEXT.shareAgain }, { key: 'unshare', label: QUOTA_TEXT.shareRevoke, danger: true }]
+    : [{ key: 'share', label: QUOTA_TEXT.share }]),
+  ...(canDelete === true ? [{ key: 'delete', label: QUOTA_TEXT.deleteAccount, danger: true }] : []),
+]
 
 /** 這張卡正在等原位確認的是哪一個動作（重新產生／撤銷）：null＝沒有；yes 鈕與警語都從這裡來 */
 export function shareConfirmOf(confirm, key) {

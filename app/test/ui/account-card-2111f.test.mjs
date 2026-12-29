@@ -59,7 +59,7 @@ test('#2111 帳號卡上沒有獨立的產生／重新產生／撤銷鈕；「�
   // 動作說法：不是疑問句、沒有括號自白
   for (const i of [...accountMenuItems(false), ...accountMenuItems(true)]) assert.doesNotMatch(i.label, /[？?（(]/)
   const panel = read('ui/lib/settings/settings-panel.mjs')
-  assert.ok(!panel.includes('刪除這個帳號') && !accountMenuItems(true).some(i => /刪除/.test(i.label)), '帳號頁沒有既有的刪除帳號流程，不放刪除')
+  assert.ok(!accountMenuItems(true).some(i => /刪除/.test(i.label)), '不在本機帳號庫的帳號不放刪除（#2150 只刪這台）')
 })
 
 test('#2111 「⋯」選單：開、選項目、Esc、點外面都會收起；選項目送出對應的 key；沒有項目就不畫', async () => {
