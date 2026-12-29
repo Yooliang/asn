@@ -215,3 +215,53 @@ fn _8823_電腦手機的啟動真的開了十分鐘補漏_不只電腦() {
     assert!(block.contains("r.signed_optional(action, body, Some(&token)).await"), "補漏用簽過名的請求打後台");
     assert!(!block.contains("cfg(desktop)"), "手機也要開");
 }
+
+#[tokio::test(start_paused = true)]
+async fn _8918_補漏接住後斷線_馬上不算接住_重新接上補漏失敗也不叫畫面看補漏() {
+    let pace = Arc::new(PollPace::default());
+    let shown = Arc::new(Mutex::new(vec![]));
+    let s = shown.clone();
+    let t = tokio::spawn(pace.watch().tell(move |v| s.lock().unwrap().push(v)));
+    let fail = ok();
+    let (calls, call) = backend(Arc::new(Mutex::new(seven())), fail.clone());
+    let p = pace.clone();
+    let r = tokio::spawn(async move { crate::catch_up::run(&p, call, |_| {}).await });
+    pace.set(Health::Well, || true);
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    let last = || shown.lock().unwrap().iter().rev().find(|v| v.get("for_ms").is_some()).cloned().unwrap();
+    assert_eq!(last()["resume_ms"], json!(600_000), "前提：接住了");
+    tokio::time::sleep(Duration::from_secs(120)).await;
+    pace.set(Health::Lost, || true);
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    assert!(last().get("resume_ms").is_none() && last()["mail_ms"].is_null(), "斷線那一刻畫面回原節奏：{:?}", last());
+    let resumes = || calls.lock().unwrap().iter().filter(|(a, _)| a == "resume").count();
+    let before = resumes();
+    *fail.lock().unwrap() = true;
+    pace.set(Health::Well, || true);
+    tokio::time::sleep(Duration::from_secs(5)).await;
+    assert_eq!(resumes(), before + 1, "重新接上不等滿十分鐘，馬上再補漏一次");
+    assert!(shown.lock().unwrap().iter().rev().filter(|v| v.get("for_ms").is_some()).take_while(|v| v["mail_ms"].is_number()).all(|v| v.get("resume_ms").is_none()), "斷線前的接住不算數，這次補漏失敗就不看補漏：{:?}", shown.lock().unwrap());
+    t.abort();
+    r.abort();
+}
+
+#[tokio::test(start_paused = true)]
+async fn _8918_沒放慢的時候別台改了什麼_不叫畫面只重抓那一樣_照原節奏就會抓到() {
+    let pace = Arc::new(PollPace::default());
+    let shown = Arc::new(Mutex::new(vec![]));
+    let s = shown.clone();
+    let t = tokio::spawn(pace.watch().tell(move |v| s.lock().unwrap().push(v)));
+    pace.set(Health::Well, || true);
+    pace.caught(true);
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    pace.news(vec!["roster".into()], vec![]);
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    assert!(shown.lock().unwrap().iter().any(|v| v.get("changed").is_some()), "前提：放慢又接住時會叫畫面重抓");
+    shown.lock().unwrap().clear();
+    pace.set(Health::Lost, || true);
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    pace.news(vec!["roster".into()], vec![]);
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    assert!(shown.lock().unwrap().iter().all(|v| v.get("changed").is_none()), "沒放慢就不送：{:?}", shown.lock().unwrap());
+    t.abort();
+}
