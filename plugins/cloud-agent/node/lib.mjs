@@ -257,6 +257,8 @@ export const recordOf = m => ({
   ...(cleanAttachments(m.attachments).length ? { attachments: cleanAttachments(m.attachments) } : {}),
 })
 
+export const roomSender = m => (typeof m.from_display_label === 'string' && m.from_display_label.trim() ? m.from_display_label : m.from_name ?? null)
+
 export const headText = v => [...String(v ?? '')
   .replace(/(\u{1f3f4}[\u{e0020}-\u{e007e}]{1,6}\u{e007f})|[\u00ad\u061c\u180e\u200b\u200e\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff\ufff9-\ufffb\u{e0000}-\u{e007f}]/gu, (_, flag) => flag ?? '')
   .replace(/[\x00-\x1f\x7f-\x9f\u2028\u2029]/g, ' ')
