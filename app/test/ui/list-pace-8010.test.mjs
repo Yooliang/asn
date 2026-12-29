@@ -8,7 +8,7 @@ import { createProjectsSync } from '../../ui/lib/roster/projects-sync.mjs'
 import { AsnCore } from '../../ui/lib/core/core.mjs'
 import { latestCall } from '../../ui/lib/core/latest-call.mjs'
 import { createDmState, withPairs } from '../../ui/lib/chat/pair-transport.mjs'
-import { createListPace, createPacedQuery, soonerAfterFails, wakeOnForeground } from '../../ui/lib/core/paced-query.mjs'
+import { RESUME_FLOOR_MS, createListPace, createPacedQuery, soonerAfterFails, wakeOnForeground } from '../../ui/lib/core/paced-query.mjs'
 import { SYNC_SLOW_MS } from '../../ui/lib/core/sync-loop.mjs'
 import * as launcherPoll from '../../ui/lib/launch/launcher-poll.mjs'
 import { roomChatId, roomIdOf } from '../../ui/lib/mobile/mobile-rooms.mjs'
@@ -265,4 +265,96 @@ test('#8010 通知沒帶 list_ms（現在的電腦與手機）：六樣照原節
   const got = await w.during(p, HOUR, async () => { for (let i = 0; i < 60; i += 1) { p.pace(NONE_LIST); await w.pass(MIN) } })
   assert.deepEqual(got, { ...NORMAL_HOUR, inbox: 6, reads: 0, cards: 0 })
   assert.deepEqual(await w.pullsIn(p, 0, () => p.pace({ mail_ms: null, for_ms: 0, pull: true })), none)
+})
+
+const RESUME = { mail_ms: 10 * MIN, for_ms: 3 * HOUR, pull: false, list_ms: LIST_SLOW_MS, resume_ms: 10 * MIN }
+const resumed = async t => {
+  const w = await open(t, { env: {}, link: false })
+  const [p] = w.pages
+  await w.pass(MIN)
+  assert.deepEqual(await w.pullsIn(p, 0, async () => p.pace(RESUME)), once, '轉成補漏模式時各補一次')
+  return [w, p]
+}
+
+test('#8823 補漏模式：六樣不自己問，看得到、看不到都一樣；收信照 mail_ms', async t => {
+  const [w, p] = await resumed(t)
+  await w.pass(10 * MIN)
+  assert.deepEqual(await w.during(p, HOUR), { ...none, inbox: 6, reads: 0, cards: 0 })
+  p.show(false)
+  assert.deepEqual(await w.pullsIn(p, 40 * MIN), none, '看不到時不會比看得到問得勤')
+  assert.match(line(roster, 'export const roomsPace'), /hiddenMs: \(\) => \(hub\.anyUnread\(\) \? 60_000 : listPace\.floor\(5 \* 60_000\)\) \}\)/, '群組清單看不到時也跟著放慢（測試頁的主視窗永遠算看得到，這裡另外釘住）')
+  assert.match(fs.readFileSync(new URL('../../ui/lib/core/core-timers.mjs', import.meta.url), 'utf8'), /hiddenMs: \(\) => listPace\?\.floor\(ROSTER_HIDDEN_MS\) \?\? ROSTER_HIDDEN_MS/, '名單看不到時也跟著放慢')
+})
+
+test('#8823 放慢訊號沒帶補漏、或 mail_ms 沒放慢：照 #8010 的節奏', async t => {
+  const w = await open(t, { env: {}, link: false })
+  const [p] = w.pages
+  await w.pass(MIN)
+  const { resume_ms: _, ...old } = RESUME
+  p.pace(old)
+  await settle()
+  await w.pass(10 * MIN)
+  assert.deepEqual(await w.pullsIn(p, HOUR), SLOW_HOUR)
+  p.pace({ ...RESUME, mail_ms: null })
+  await settle()
+  await w.pass(10 * MIN)
+  assert.deepEqual(await w.pullsIn(p, HOUR), SLOW_HOUR)
+})
+
+test('#8823 補漏說哪幾樣變了：只重抓那幾樣，不認得的字略過，只帶這幾個字的通知不會把放慢關掉', async t => {
+  const [w, p] = await resumed(t)
+  const during = async run => { const from = p.pulls(); await run(); await settle(); const now = p.pulls(); return Object.fromEntries(PULLS.map(k => [k, now[k] - from[k]])) }
+  assert.deepEqual(await during(async () => p.pace({ changed: ['rooms'] })), { ...none, rooms: 1 })
+  assert.deepEqual(await during(async () => p.pace({ ...RESUME, changed: ['roster', 'launchers', 'device_prefs', 'chat_pins', 'projects'] })), { ...once, rooms: 0 })
+  assert.deepEqual(await during(async () => p.pace({ changed: ['不認得', 7], pending: 'rooms' })), none)
+  await w.pass(10 * MIN)
+  assert.deepEqual(await w.during(p, HOUR), { ...none, inbox: 6, reads: 0, cards: 0 }, '名單和收信都還在放慢')
+})
+
+test('#8823 剛轉成補漏模式那一則又帶了變了哪幾樣：各只抓一次', async t => {
+  const w = await open(t, { env: {}, link: false })
+  const [p] = w.pages
+  await w.pass(MIN)
+  assert.deepEqual(await w.pullsIn(p, 0, async () => p.pace({ ...RESUME, changed: ['rooms', 'roster'] })), once)
+})
+
+test('#8823 補漏模式有期限：for_ms 到了沒再收到就回原節奏；新設備取代、帳號名單也有人聽', () => {
+  let t = 0
+  const pace = createListPace({ now: () => t })
+  const heard = []
+  for (const k of ['replace', 'accounts']) pace.onChanged(k, () => heard.push(k))
+  pace.set(RESUME)
+  assert.equal(pace.resuming(), true)
+  assert.equal(pace.ms(5 * MIN), RESUME_FLOOR_MS)
+  assert.equal(pace.ms(5 * MIN, SYNC_SLOW_MS), RESUME_FLOOR_MS)
+  assert.equal(pace.floor(5 * MIN), RESUME_FLOOR_MS)
+  pace.set({ pending: ['replace'], changed: ['accounts', 'replace'] })
+  assert.deepEqual(heard, ['accounts', 'replace'], '同一樣只叫一次')
+  const fresh = createListPace({ now: () => t })
+  const got = []
+  fresh.onTurn(() => got.push('turn'))
+  for (const k of ['rooms', 'perm_req']) fresh.onChanged(k, () => got.push(k))
+  fresh.set({ ...RESUME, changed: ['rooms'], pending: ['perm_req'] })
+  assert.deepEqual(got, ['turn', 'perm_req'], '剛轉成補漏那一則：變了的已經隨整份重抓，待辦還是要去領')
+  t = 3 * HOUR + 1
+  assert.equal(pace.resuming(), false)
+  assert.equal(pace.ms(5 * MIN), 5 * MIN)
+  pace.set({ mail_ms: 10 * MIN, for_ms: HOUR, list_ms: 15 * MIN })
+  assert.deepEqual([pace.resuming(), pace.ms(5 * MIN), pace.floor(5 * MIN)], [false, 15 * MIN, 5 * MIN], '只放慢名單時，看不到的間隔、帳號名單照舊')
+  const devices = read('use-devices-voice.mjs')
+  assert.match(launch, /replacePace = createPacedQuery\(\{[^\n]*shownMs: \(\) => \(listPace\.resuming\(\) \? 30 \* 60_000 : 10 \* 60_000\)/)
+  assert.match(launch, /listPace\.onTurn\(\(\) => void replacePace\.wake\(true\)\)\nlistPace\.onChanged\('replace', \(\) => void replacePace\.wake\(true\)\)/)
+  assert.match(devices, /listPace\.onTurn\(accountsAgain\)\n\s*listPace\.onChanged\('accounts', accountsAgain\)/)
+})
+
+test('#8823 常駐連線說啟動設定、設備順序、釘選、群組已讀變了：整頁只重抓那一樣', async t => {
+  const w = await open(t, { env: {}, link: false })
+  const [p] = w.pages
+  await w.pass(MIN)
+  const quiet = { ...none, inbox: 0, reads: 0, cards: 0 }
+  const bell = async kind => { await w.pass(MIN); return w.during(p, 0, async () => { p.core.emit('relay-bell', { kind, rev: 9, room: 'g1', read_seq: 1 }); await settle() }) }
+  assert.deepEqual(await bell('launchers'), { ...quiet, launchers: 1 })
+  assert.deepEqual(await bell('device_prefs'), { ...quiet, devices: 1 })
+  assert.deepEqual(await bell('chat_pins'), { ...quiet, pins: 1 })
+  assert.deepEqual(await bell('room_seen'), { ...quiet, rooms: 1 })
 })

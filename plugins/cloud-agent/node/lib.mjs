@@ -116,7 +116,25 @@ export const MUST_HAVE = {"send":["id","string"],"room_post":["seq","count"],"li
 const SHAPE = { string: v => typeof v === 'string', count: v => Number.isInteger(v) && v >= 0, list: v => Array.isArray(v) }
 const fromBackend = (action, data) => !Object.hasOwn(MUST_HAVE, action) || SHAPE[MUST_HAVE[action][1]](data[MUST_HAVE[action][0]])
 
+export const PAUSED_TEXT = '這個帳號目前停用中，恢復後會自己接上，不用重新申請'
+export const accountPaused = (status, data) => status === 401 && data?.error === 'unauthorized' && data?.code === 'tenant_inactive'
+
+const refusal = (action, status, data) => {
+  const paused = accountPaused(status, data)
+  return Object.assign(new Error(paused ? `${action} HTTP 401 ${data.code}：${PAUSED_TEXT}` : `${action} HTTP ${status} ${data?.error ?? ''}`.trim()), { status, code: data?.error, reason: data?.reason, paused })
+}
+const accepted = (action, data) => {
+  if (!data || typeof data !== 'object' || Array.isArray(data) || !fromBackend(action, data)) throw new Error(`${action} 收到的不是 ASN 的回應，可能被防火牆或防護頁擋住`)
+  return data
+}
+let ask = null
+export const sendVia = way => { ask = way }
+
 export async function api(action, { method = 'GET', body, query = '' } = {}) {
+  const got = ask ? await ask(action, { q: Object.fromEntries(new URLSearchParams(query)), b: body ?? null }) : { go: 'https' }
+  if (got.go === 'done') return accepted(action, got.body)
+  if (got.go === 'refused') throw refusal(action, got.status, got.body)
+  if (got.go === 'lost') throw new Error(`${action} 沒有等到結果`)
   const res = await fetch(`${cfg.baseUrl}?action=${action}${query}`, {
     method,
     headers: { 'x-relay-key': relayKey(), ...(body ? { 'content-type': 'application/json' } : {}) },
@@ -126,13 +144,8 @@ export async function api(action, { method = 'GET', body, query = '' } = {}) {
   const text = await res.text()
   let data = null
   try { data = JSON.parse(text) } catch {}
-  if (!res.ok) {
-    const e = new Error(`${action} HTTP ${res.status} ${data?.error ?? ''}`.trim())
-    e.status = res.status; e.code = data?.error; e.reason = data?.reason
-    throw e
-  }
-  if (!data || typeof data !== 'object' || Array.isArray(data) || !fromBackend(action, data)) throw new Error(`${action} 收到的不是 ASN 的回應，可能被防火牆或防護頁擋住`)
-  return data
+  if (!res.ok) throw refusal(action, res.status, data)
+  return accepted(action, data)
 }
 
 const RESEND_MS = [500, 1500, 4000]
@@ -158,6 +171,23 @@ export function writeAtomic(file, data) {
   const fd = fs.openSync(tmp, 'w', 0o600)
   try { fs.writeFileSync(fd, data); fs.fsyncSync(fd) } catch (e) { fs.rmSync(tmp, { force: true }); throw e } finally { fs.closeSync(fd) }
   fs.renameSync(tmp, file)
+}
+
+export function oneAtATime(file, work) {
+  const held = `${file}.lock`, giveUp = Date.now() + 5000
+  let fd = null
+  while (fd === null) {
+    try { fd = fs.openSync(held, 'wx', 0o600) }
+    catch (e) {
+      if (e.code !== 'EEXIST' && e.code !== 'EPERM') throw e
+      let age = 0
+      try { age = Date.now() - fs.statSync(held).mtimeMs } catch {}
+      if (age > 3000) fs.rmSync(held, { force: true })
+      else if (Date.now() > giveUp) throw e
+      else Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10)
+    }
+  }
+  try { return work() } finally { fs.closeSync(fd); fs.rmSync(held, { force: true }) }
 }
 
 export function appendDurable(file, line) {
@@ -239,6 +269,8 @@ export const recordOf = m => ({
   body: m.body, received_at: new Date().toISOString(),
   ...(cleanAttachments(m.attachments).length ? { attachments: cleanAttachments(m.attachments) } : {}),
 })
+
+export const roomSender = m => (typeof m.from_display_label === 'string' && m.from_display_label.trim() ? m.from_display_label : m.from_name ?? null)
 
 export const headText = v => [...String(v ?? '')
   .replace(/(\u{1f3f4}[\u{e0020}-\u{e007e}]{1,6}\u{e007f})|[\u00ad\u061c\u180e\u200b\u200e\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff\ufff9-\ufffb\u{e0000}-\u{e007f}]/gu, (_, flag) => flag ?? '')

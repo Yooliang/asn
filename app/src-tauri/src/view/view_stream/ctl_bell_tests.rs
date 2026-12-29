@@ -39,13 +39,14 @@ fn _8672_看畫面門鈴響了但觀看還在_只多查一次_串流照常_之�
 
 #[test]
 fn _8672_控制狀態被後台拒絕_帳號停用_當輪停_不等查詢失敗累積到逾時() {
-    let (a, b) = pair();
-    let refused = "term_view_pending HTTP 401 unauthorized";
-    let mut f = Fake { ctl: vec![ACTIVE, Err(refused.into())], ..fake() };
-    assert_eq!(run_t(&session(), a, &mut f), End::Gone);
-    assert_eq!(ended_at(&f), tick(CTL_EVERY_MS), "查到被拒的那一輪就停，不等 {LOST_AFTER_MS} 毫秒");
-    assert_eq!(end_code(&f, b).as_deref(), Some(END_SESSION_GONE));
-    assert!(f.logs.iter().any(|l| l.contains("end ctl_refused")), "{:?}", f.logs);
+    for refused in ["term_view_pending HTTP 401 unauthorized", "term_view_pending HTTP 401 tenant_inactive"] {
+        let (a, b) = pair();
+        let mut f = Fake { ctl: vec![ACTIVE, Err(refused.into())], ..fake() };
+        assert_eq!(run_t(&session(), a, &mut f), End::Gone, "{refused}");
+        assert_eq!(ended_at(&f), tick(CTL_EVERY_MS), "查到被拒的那一輪就停，不等 {LOST_AFTER_MS} 毫秒");
+        assert_eq!(end_code(&f, b).as_deref(), Some(END_SESSION_GONE));
+        assert!(f.logs.iter().any(|l| l.contains("end ctl_refused")), "{:?}", f.logs);
+    }
     assert!(ctl_refused("term_view_pending HTTP 401 unauthorized:node"));
 }
 

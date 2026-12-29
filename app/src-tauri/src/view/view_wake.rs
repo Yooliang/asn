@@ -1,5 +1,5 @@
 use crate::poll_pace::{Poll, PollWatch};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 use tokio::sync::Notify;
 
 pub const POLL_INTERVAL_SECS: u64 = 30;
@@ -14,7 +14,7 @@ pub enum Woke {
 
 pub(crate) async fn wait_next(interval: Duration, wake: &Notify, polls: &mut PollWatch) -> Woke {
     tokio::select! {
-        _ = polls.due(Poll::Command, interval, Instant::now()) => Woke::Timer,
+        _ = polls.due(Poll::Command, interval, tokio::time::Instant::now()) => Woke::Timer,
         _ = wake.notified() => Woke::Bell,
     }
 }
@@ -22,6 +22,7 @@ pub(crate) async fn wait_next(interval: Duration, wake: &Notify, polls: &mut Pol
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::time::Instant;
 
     #[tokio::test]
     async fn 門鈴響了不用等輪詢間隔() {

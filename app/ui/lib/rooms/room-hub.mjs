@@ -1,11 +1,12 @@
 import { confirmCards, decidedCard } from './groups.mjs'
-import { ROOM_BACK_MAX, ROOM_FIRST_LOAD, ROOM_KEEP_MAX, ROOM_LOAD_FAIL_TEXT, ROOM_READ_MAX, WAKE_WAIT_MS, applyReads, applyWakes, hasPendingReads, hasPendingWakes, mergePartRooms, mergeRoomLog, memberIdentity, needsRead, postError, readSince, readerIdentity, roomAttachErrorText, roomErrorText, roomItems, roomLog, roomsLoginLost, roomsUnsigned, speakerUnknown } from '../mobile/mobile-rooms.mjs'
-import { groupErrorText } from './groups.mjs'
+import { ROOM_BACK_MAX, ROOM_FIRST_LOAD, ROOM_KEEP_MAX, ROOM_LOAD_FAIL_TEXT, ROOM_READ_MAX, WAKE_WAIT_MS, applyReads, applyWakes, currentNames, hasPendingReads, hasPendingWakes, mergePartRooms, mergeRoomLog, memberIdentity, needsRead, postError, readSince, readerIdentity, roomAttachErrorText, roomErrorText, roomItems, roomLog, roomsLoginLost, roomsUnsigned, speakerUnknown } from '../mobile/mobile-rooms.mjs'
+import { groupErrorText, memberPartners } from './groups.mjs'
 import { offlineNames } from './group-offline.mjs'
 import { newClientId } from '../core/client-id.mjs'
 import { sinceMs } from '../core/paced-query.mjs'
 import { createSendOrder } from '../chat/send-order.mjs'
 import { makeRoomApi } from '../core/tauri.mjs'
+import { withLedger } from '../link/ledger-rooms.mjs'
 import { tableRecordRow } from '../notice/notify-sinks.mjs'
 import { nextCardRequest, recallCards } from './card-submit.mjs'
 import { latestCall } from '../core/latest-call.mjs'
@@ -68,8 +69,9 @@ export function createCardGate({ counter = null } = {}) {
   }
 }
 
-export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd = 'relay_room_read', postCmd = 'relay_room_post', attachCmd = 'relay_send_attachment', roomApi = null, photos = false, visible = () => true, watched = visible, now = () => Date.now(), reactive = x => x, onRooms = () => {}, onFail = () => {}, counter = null }) {
-  const api = roomApi ?? makeRoomApi(invoke, { readCmd, postCmd, attachCmd })
+export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd = 'relay_room_read', postCmd = 'relay_room_post', attachCmd = 'relay_send_attachment', roomApi = null, gate = null, photos = false, visible = () => true, watched = visible, now = () => Date.now(), reactive = x => x, onRooms = () => {}, onFail = () => {}, counter = null }) {
+  const direct = roomApi ?? makeRoomApi(invoke, { readCmd, postCmd, attachCmd })
+  const api = gate ? withLedger(direct, gate) : direct
   const st = reactive({ rooms: [], loaded: false, err: false, signed: true, late: false, logs: {}, cards: {}, note: '', deciding: {}, decideErr: {}, notices: {}, readErr: {} })
   const raw = id => st.rooms.find(r => r?.id === id) ?? null
   const offlineKeysOf = room => new Set(offlineNames(room?.members).map(n => n.key))
@@ -105,7 +107,7 @@ export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd 
   function absorb(room, r, standIn = false) {
     const id = room.id
     const mine = (room.mine ?? []).map(m => m?.member)
-    st.logs[id] = applyWakes(applyReads(mergeRoomLog(st.logs[id] ?? [], roomLog(r?.messages, mine, room.members, { photos })), r?.reads), r?.wakes, offlineKeysOf(room))
+    st.logs[id] = applyWakes(applyReads(mergeRoomLog(st.logs[id] ?? [], roomLog(r?.messages, mine, room.members, { photos })), r?.reads), r?.wakes, offlineKeysOf(room), memberPartners(room.members))
     lastReceiptsAt[id] = now()
     if (!standIn) st.cardAsks[id] = Array.isArray(r?.my_card_requests) ? r.my_card_requests : []
   }
@@ -127,6 +129,7 @@ export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd 
       if (first > (room.last_seq ?? 0) + 1 || r.messages.some(m => m.from_kind === 'system')) whole = false
       if (log) absorb(room, r)
       countIn(room, r.messages)
+      api.landed?.(r.room, r.messages)
       taken.push(r.room)
     }
     onChange(taken)
@@ -224,15 +227,22 @@ export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd 
     if (counter) { if (hasPendingReads(log)) counter.hit('receipts:reads', id); if (wakeWait) counter.hit('receipts:wakes', id) }
     try {
       const r = await api.read({ room: id, agent: ident.agent || null, since: log[log.length - 1].seq, limit: 1, mark: false })
-      if (wakeWait && !Array.isArray(r?.wakes)) noWakes = true   // 舊後台沒有這個欄位：不再為順序而問
+      if (wakeWait && !Array.isArray(r?.wakes)) noWakes = true
       const cur = st.logs[id] ?? log
-      const next = applyWakes(applyReads(cur, r?.reads), r?.wakes, offlineKeysOf(raw(id)))
+      const next = applyWakes(applyReads(cur, r?.reads), r?.wakes, offlineKeysOf(raw(id)), memberPartners(raw(id)?.members))
       if (next !== cur) { st.logs[id] = next; return true }
-    } catch { /* 舊後台或暫時連不上：維持原樣；背景補查已讀，出口已把失敗寫進 log，不必再提醒使用者 */ }
+    } catch (e) { console.info('[ASN] room receipts refresh failed', String(e?.message ?? e)) }
     return false
   }
 
-  const markCards = (id, cards = st.cards[id]) => { st.cards[id] = (cards ?? []).map(c => ({ ...c, error: st.decideErr[c.id] ?? '', busy: st.deciding[c.id] === true })) }
+  const markCards = (id, cards = st.cards[id]) => {
+    for (const c of cards ?? []) {
+      if (c.status === 'pending' || !st.decideErr[c.id]) continue
+      if (st.note === st.decideErr[c.id]) st.note = ''
+      delete st.decideErr[c.id]
+    }
+    st.cards[id] = (cards ?? []).map(c => ({ ...c, error: st.decideErr[c.id] ?? '', busy: st.deciding[c.id] === true }))
+  }
   const anyUnread = () => rows().some(r => r.unread > 0)
   async function awaitingReads() {
     const since = now() - WAKE_WAIT_MS
@@ -287,7 +297,7 @@ export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd 
   }
 
   function view(id) {
-    const log = st.logs[id] ?? [], notes = st.notices[id]
+    const log = currentNames(st.logs[id] ?? [], raw(id)?.members), notes = st.notices[id]
     if (!notes?.length) return log
     const placed = notes.map(n => ({ fail: Boolean(n.fail), row: noteRow(n), at: n.fail ? log.findLastIndex(e => e.seq <= n.after) : log.findIndex(e => e.seq === n.seq) }))
     const rows = keep => placed.filter(keep).map(p => p.row)

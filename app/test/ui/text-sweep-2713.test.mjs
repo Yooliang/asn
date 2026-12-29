@@ -12,7 +12,8 @@ import { switchFailReason } from '../../ui/lib/account/switch-result.mjs'
 import { TEXT, createTaskManager, initialState } from '../../ui/lib/tasks/task-manager.mjs'
 import { PID } from '../fake-relay.mjs'
 import { SOURCES, readTable } from '../../../ci/gen-i18n-catalog.mjs'
-import { isRustTestFile, rustProd } from '../helpers/rust-source-scan.mjs'
+import { isRustTestFile, rustProd, rustProductionLines } from '../helpers/rust-source-scan.mjs'
+export { rustProductionLines }
 
 const rootUrl = new URL('../../', import.meta.url)
 const read = f => readFileSync(new URL(f, rootUrl), 'utf8').replace(/\r\n/g, '\n')
@@ -222,28 +223,6 @@ const RS_ALLOW = {
   'media/attach/upload.rs': ['=ASN 沒有給附件編號'],
 }
 
-export function rustProductionLines(src) {
-  const lines = src.split('\n'), out = []
-  const braces = l => { const t = l.replace(/"(?:\\.|[^"\\])*"/g, '""').replace(/'(?:\\.|[^'\\])'/g, "''").replace(/\/\/.*$/, ''); return (t.match(/\{/g) ?? []).length - (t.match(/\}/g) ?? []).length }
-  for (let i = 0; i < lines.length; i++) {
-    const inlineMod = /^\s*#\[cfg\(test\)\]\s*(?:pub(?:\([^)]*\))?\s+)?mod\s+\w+\s*(\{|;)?/.exec(lines[i])
-    let modLine = -1
-    if (inlineMod) modLine = i
-    else if (/^\s*#\[cfg\(test\)\]\s*$/.test(lines[i])) {
-      let j = i + 1
-      while (j < lines.length && /^\s*(#\[.*\]\s*)?$/.test(lines[j])) j++   // 中間夾空行或別的屬性
-      if (j < lines.length && /^\s*(?:pub(?:\([^)]*\))?\s+)?mod\s+\w+\s*(\{|;)/.test(lines[j])) modLine = j
-    }
-    if (modLine < 0) { out.push(lines[i]); continue }
-    for (let k = i; k < modLine; k++) { out.push(''); i = k }   // 屬性行本身
-    i = modLine
-    out.push('')
-    if (/;\s*(\/\/.*)?$/.test(lines[modLine]) && !/\{/.test(lines[modLine])) continue   // mod xxx;
-    let depth = braces(lines[modLine])
-    while (depth > 0 && i + 1 < lines.length) { i++; depth += braces(lines[i]); out.push('') }
-  }
-  return out
-}
 const rsViolations = (f, src) => {
   const hits = []
   for (const [i, line] of rustProductionLines(src).entries()) {
@@ -287,6 +266,24 @@ test('_2702_守門掃描範圍_cfg(test) 掛在函式或 mod 外部檔宣告上�
   assert.equal(prod[5], ''); assert.equal(prod[9], '', '測試區塊整段略過（含字串裡的大括號）')
   const hits = rsViolations('x.rs', sample)
   assert.equal(hits.length, 2, hits.join('\n')); assert.match(hits[0], /x\.rs:7 找不到編號/); assert.match(hits[1], /x\.rs:13 bad_request/)
+})
+test('#8752_守門掃描範圍_測試區塊跨行字串裡的大括號不騙過判斷_區塊後正式中文掃得到', () => {
+  const sample = [
+    '#[cfg(test)]',
+    'mod tests {',
+    '    fn f() {',
+    '        let s = "第一行 {',
+    '第二行 { {";',
+    '        assert!(!s.is_empty());',
+    '    }',
+    '}',
+    'fn after_tests() -> &\'static str { "找不到編號" }',
+  ].join('\n')
+  const prod = rustProductionLines(sample)
+  assert.equal(prod.length, sample.split('\n').length, '行號與原檔對得上')
+  assert.equal(prod[7], '', '測試區塊整段略過')
+  assert.ok(prod[8].includes('after_tests'), '跨行字串裡的 { 不能讓測試區塊收不回來')
+  assert.deepEqual(rsViolations('x.rs', sample), ['x.rs:9 找不到編號'])
 })
 test('_2702_守門掃描範圍_真實檔案的正式程式一行都沒被當成測試區塊跳過', () => {
   const lost = []

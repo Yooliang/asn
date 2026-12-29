@@ -312,18 +312,15 @@ mod tests {
         assert!(fn_body("bridge/partner_ops.rs", "fn take_turn_with(").contains("self.claim("), "一般操作搶位只經 claim");
         let command = fn_body("bridge/partner_ops.rs", "fn command_blocking(");
         assert!(command.contains("job.partner") && command.contains("self.claim("), "斜線指令與一般操作共用同一份 inflight，鍵是指定那一位的代號");
-        assert!(fn_body("bridge/partner_ops.rs", "fn handover(").contains("HandingGuard::new(&self.handing, &lock_key(&op.partner_id)"), "換班等待的鍵要與搶位同一把");
+        assert!(fn_body("bridge/partner_ops.rs", "fn handover_with(").contains("HandingGuard::new(&self.handing, &lock_key(&op.partner_id)"), "換班等待的鍵要與搶位同一把");
         let begin = fn_body("bridge/partner_ops.rs", "fn begin(");
         assert!(begin.contains("window_ident(&op.partner_id)") && begin.contains("take_turn_with(") && begin.contains("release("), "begin 照代號算身分再搶位，做完 release");
-        // 寫入口只有這幾處：自己動 inflight／HandingGuard::new 都不准另外出現
         let close_dup = fn_body("bridge/partner_ops/dup.rs", "fn close_dup(");
         assert!(close_dup.contains("same_name.iter()") && close_dup.contains("self.claim(") && close_dup.contains("self.release("), "信件來的關掉重複視窗也共用同一份 inflight，鍵是那幾位的代號");
-        // （bridge/launcher.rs 有它自己的 inflight，是開新視窗的另一回事，不算）
         let ops_inflight: crate::key_tables::SourcePathMap<usize> = counts(&["self.inflight.lock("]).into_iter().filter(|(f, _)| f.starts_with("bridge/partner_ops")).collect();
         assert_eq!(ops_inflight, expect(&[("bridge/partner_ops/window_find.rs", 3)]), "PartnerOps 的 inflight 只准 claim、release 動它（busy 只讀有沒有人在做）");
-        assert_eq!(counts(&["HandingGuard::new("]), expect(&[("bridge/partner_ops/resume_ops.rs", 1)]));
-        // 鍵不准再直接拿手機給的名字轉小寫
-        for (file, sig) in [("bridge/partner_ops.rs", "fn begin("), ("bridge/partner_ops.rs", "fn command_blocking("), ("bridge/partner_ops.rs", "fn handover("), ("bridge/partner_ops/dup.rs", "fn close_dup(")] {
+        assert_eq!(counts(&["HandingGuard::new("]), expect(&[("bridge/partner_ops/handover.rs", 1)]));
+        for (file, sig) in [("bridge/partner_ops.rs", "fn begin("), ("bridge/partner_ops.rs", "fn command_blocking("), ("bridge/partner_ops.rs", "fn handover_with("), ("bridge/partner_ops/dup.rs", "fn close_dup(")] {
             let body = fn_body(file, sig);
             assert!(!body.contains("to_lowercase()"), "{sig} 不准自己 to_lowercase 當鍵：鍵是夥伴代號（lock_key）");
         }
@@ -351,7 +348,7 @@ mod tests {
         for need in ["env.started)(", "env.alive)(", "env.is_asn)(", "window_started", "bridge_started"] {
             assert!(same.contains(need), "來源確認要核對 {need}");
         }
-        assert_eq!(counts(&["partner_for_reading("]), expect(&[("cli/caller.rs", 1), ("cli/ledger_cmd.rs", 2)]), "建立時間不夠準也認代號，只准讀這台自己的收信帳本用");
+        assert_eq!(counts(&["partner_for_reading("]), expect(&[("cli/caller.rs", 1), ("cli/ledger_cmd.rs", 2), ("cli/recv_ledger.rs", 1)]), "建立時間不夠準也認代號，只准讀這台自己的收信帳本用");
         let in_use = fn_body("cli/caller.rs", "fn name_in_use_by_live_window(");
         assert!(in_use.contains("same_name("), "「同名」只有 same_name 一份判斷");
         assert!(!in_use.contains("== name"), "不准自己拿 == 比名字");

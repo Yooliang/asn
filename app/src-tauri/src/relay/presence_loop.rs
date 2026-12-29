@@ -16,6 +16,8 @@ where
             continue;
         }
         on_ok().await;
+        #[cfg(desktop)]
+        r.report_unsure_update().await;
         if r.presence_slowed() {
             tokio::time::sleep(every * PRESENCE_SLOW_FACTOR).await;
             continue;

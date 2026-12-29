@@ -286,6 +286,7 @@ pub fn launch_error_text(e: &str, signed: bool) -> String {
         "rate_limited" => "那台電腦這個小時開太多視窗了，請稍後再試",
         "bad_request" => crate::relay::BAD_REQUEST_TEXT,
         "internal" => "收發室發生錯誤，請稍後再試",
+        crate::relay::TENANT_INACTIVE => crate::relay::TENANT_INACTIVE_TEXT,
         _ if status == "401" => "登入過期了，請重新登入後再試",
         _ => "開新夥伴沒成功，請稍後再試",
     }
@@ -319,6 +320,7 @@ pub fn launch_cancel_error_text(e: &str, signed: bool) -> String {
         "rate_limited" => "這台設備這個小時取消太多次了，請稍後再試",
         "bad_request" => crate::relay::BAD_REQUEST_TEXT,
         "internal" => "收發室發生錯誤，請稍後再試",
+        crate::relay::TENANT_INACTIVE => crate::relay::TENANT_INACTIVE_TEXT,
         _ if status == "401" => "登入過期了，請重新登入後再試",
         _ => "取消沒送出，請稍後再試",
     }

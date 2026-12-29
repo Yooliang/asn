@@ -26,13 +26,17 @@ HALT = os.path.join(HOME, "recv.halt")
 LOCK = os.path.join(HOME, "poll.lock")
 PARTNER = os.path.join(HOME, "partner.json")
 ACCT_STATE = os.path.join(HOME, "acct_report.json")
+REPORT = os.path.join(HOME, "report.json")
+TOLD = os.path.join(HOME, "limit-told.jsonl")
+DONE = os.path.join(HOME, "done.jsonl")
+HOLDING = os.path.join(HOME, "holding.json")
 _first = [x.strip() for x in (os.environ.get("ASN_CLOUD_NAMES") or "Agent").split(",")[0].split("→")]
 NAME_BEFORE, NAME = _first[0] or _first[-1], _first[-1] or _first[0]
 ENGINE = os.environ.get("ASN_CLOUD_ENGINE") or os.environ.get("ASN_CLOUD_VENDOR") or "agent"
 MODEL = os.environ.get("ASN_CLOUD_MODEL") or ""
 DETAIL = os.environ.get("ASN_CLOUD_DETAIL") or ""
 NODE = os.environ.get("ASN_RELAY_ID") or ""
-ASN_VERSION = "0.4.25"
+ASN_VERSION = "0.4.26"
 LEGACY_RELAY_HOST = "etccgmkrosbzpltudlgt.supabase.co"
 LEGACY_RELAY_URL = f"https://{LEGACY_RELAY_HOST}/functions/v1/relay"
 NEW_RELAY_URL = "https://relay.myasn.app"
@@ -90,9 +94,15 @@ def api(action, method="GET", body=None, query=""):
             return e.code, {"error": "non_json_response"}
         except (http.client.HTTPException, OSError) as read_error:
             return e.code, {"error": type(read_error).__name__}
-        return (e.code, out) if isinstance(out, dict) else (e.code, {"error": "non_object_response"})
+        if not isinstance(out, dict):
+            return e.code, {"error": "non_object_response"}
+        return e.code, {**out, "error": PAUSED} if e.code == 401 and out.get("error") == "unauthorized" and out.get("code") == PAUSED else out
     except (urllib.error.URLError, TimeoutError, OSError, ValueError, http.client.HTTPException) as e:
         return 0, {"error": type(e).__name__}
+
+
+PAUSED = "tenant_inactive"
+PAUSED_TEXT = "這個帳號目前停用中，恢復後會自己接上，不用重新申請"
 
 
 def read_json(path, fallback):
@@ -236,15 +246,113 @@ def asn_presence(latest_version=None):
     return api("asn_presence", "POST", body)
 
 
+def self_report():
+    saved = read_json(REPORT, {})
+    mine = saved.get(NAME) if isinstance(saved, dict) else None
+    return mine if isinstance(mine, dict) else {}
+
+
+def limit_now(now_ms):
+    limit = self_report().get("limit")
+    return limit if limit and not limit.get("cleared") and now_ms < limit["until"] else None
+
+
+def taipei_clock(ms, now_ms):
+    tz = timezone(timedelta(hours=8))
+    at, now = (datetime.fromtimestamp(x / 1000, tz) for x in (ms, now_ms))
+    return ("" if at.date() == now.date() else f"{at.month}/{at.day} ") + at.strftime("%H:%M")
+
+
+def limit_detail(limit, now_ms):
+    if limit["login"]:
+        return "登入失效，要重新登入"
+    return f"額度用完，台北時間 {taipei_clock(limit['until'], now_ms)} 重置" if limit["known"] else "額度用完"
+
+
+def limit_notice(limit, now_ms):
+    if limit["login"]:
+        return f"{NAME} 登入失效，要等主人重新登入；信已收到，登入好後會處理。"
+    if limit["known"]:
+        return f"{NAME} 額度用完，約 {taipei_clock(limit['until'], now_ms)}（台北）重置；信已收到，重置後會處理。"
+    return f"{NAME} 額度用完，還不知道什麼時候恢復；信已收到，恢復後會處理。"
+
+
 def roster():
     status, pres_detail = presence()
+    now_ms = time.time() * 1000
+    limit = limit_now(now_ms)
     agent = {"name": NAME, "status": status, "cwd_label": "cloud", "engine": ENGINE}
     if MODEL:
         agent["model"] = MODEL[:60]
     detail = "・".join(x for x in (pres_detail, DETAIL) if x)
+    if limit:
+        agent["status"], detail = "login-required" if limit["login"] else "quota", limit_detail(limit, now_ms)
     if detail:
         agent["detail"] = detail[:80]
-    return api("roster", "POST", {"agents": [agent], "platform": "linux"})
+    body = {"agents": [agent], "platform": "linux"}
+    if ENGINE == "claude" and (limit or read_json(HOLDING, False)):
+        body["inbox_hold_until"] = limit["until"] if limit else None
+        if limit:
+            body["inbox_hold_count"] = sum(1 for m in read_lines(INBOX) if not m.get("room") and received_ms(m) >= limit["at"])
+            if limit["login"]:
+                body["inbox_hold_kind"] = "auth"
+    status, out = api("roster", "POST", body)
+    if status == 200 and "inbox_hold_until" in body:
+        write_json(HOLDING, bool(limit))
+    return status, out
+
+
+def read_lines(path):
+    try:
+        with open(path, encoding="utf-8") as f:
+            lines = f.readlines()
+    except FileNotFoundError:
+        return []
+    out = []
+    for line in lines:
+        try:
+            row = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(row, dict):
+            out.append(row)
+    return out
+
+
+def received_now():
+    return datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+
+
+def received_ms(mail):
+    at = str(mail.get("received_at") or mail.get("created_at"))
+    part = re.search(r"\.\d+", at)
+    try:
+        return (datetime.fromisoformat(re.sub(r"\.\d+", "", at).replace("Z", "+00:00")).timestamp() + float(part.group() if part else 0)) * 1000
+    except ValueError:
+        return 0
+
+
+def tell_senders():
+    now_ms = time.time() * 1000
+    limit = limit_now(now_ms)
+    if not limit:
+        return
+    done, told = {d.get("id") for d in read_lines(DONE)}, {t.get("key") for t in read_lines(TOLD)}
+    for m in read_lines(INBOX):
+        key = json.dumps([NAME, limit["at"], m.get("from_node"), m.get("from_agent")], ensure_ascii=False, separators=(",", ":"))
+        if m.get("room") or m.get("expects_reply") is not True or m.get("id") in done or key in told or received_ms(m) < limit["at"] - 600_000:
+            continue
+        try:
+            status, out = send(m.get("from_node") or "", limit_notice(limit, now_ms), False, m.get("from_agent"), m["id"])
+        except ValueError as exc:
+            status, out = 400, {"error": str(exc)}
+        if status in (401, 408, 425, 429):
+            break
+        if status == 200 or out.get("unsure") or 400 <= status < 500:
+            told.add(key)
+            append_durable(TOLD, {"key": key})
+        if status != 200:
+            print(f"額度用完的通知沒有寄出：HTTP {status}", file=sys.stderr)
 
 
 HIDDEN_IN_NAMES = re.compile("(\U0001f3f4[\U000e0020-\U000e007e]{1,6}\U000e007f)|[\u00ad\u061c\u180e\u200b\u200e\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff\ufff9-\ufffb\U000e0000-\U000e007f]")
@@ -316,6 +424,7 @@ def pull_mail(seen, new, book=None):
             continue
         if m["id"] not in seen and m["id"] not in handled:
             rec = {k: m.get(k) for k in ("id", "trust", "from_node", "from_agent", "to_agent", "reply_to", "created_at", "expects_reply", "body")}
+            rec["received_at"] = received_now()
             if m.get("attachments"):
                 rec["attachments"] = m["attachments"]
             append_durable(INBOX, rec)
@@ -325,6 +434,13 @@ def pull_mail(seen, new, book=None):
     if ack_ids:
         api("ack", "POST", {"ids": ack_ids[:100]})
     return 200, None
+
+
+def room_sender(message):
+    label = message.get("from_display_label")
+    if isinstance(label, str) and label.strip():
+        return label
+    return message.get("from_name")
 
 
 def is_recent(at):
@@ -384,8 +500,8 @@ def pull_rooms(seen, new, book=None, out=None):
                 if not m.get("for_me") or rid in seen or rid in handled or (first and not is_recent(m.get("at"))):
                     continue
                 rec = {"id": rid, "room": room.get("id"), "seq": m.get("seq"), "trust": m.get("trust"),
-                       "from_node": m.get("from"), "from_agent": m.get("from_name"), "to_agent": agent or None,
-                       "reply_to": None, "created_at": m.get("at"), "expects_reply": None, "body": m.get("body")}
+                       "from_node": m.get("from"), "from_agent": room_sender(m), "to_agent": agent or None,
+                       "reply_to": None, "created_at": m.get("at"), "expects_reply": None, "body": m.get("body"), "received_at": received_now()}
                 if m.get("attachments"):
                     rec["attachments"] = m["attachments"]
                 append_durable(INBOX, rec)
@@ -456,6 +572,9 @@ def poll():
         return 0
     try:
         status, who = api("whoami")
+        if status == 401 and who.get("error") == PAUSED:
+            print(json.dumps({"status": 401, "error": PAUSED, "note": PAUSED_TEXT}, ensure_ascii=False))
+            return 4
         if status == 401:
             write_json(HALT, {"at": datetime.now(timezone.utc).isoformat()})
             print(json.dumps({"status": 401, "error": "unauthorized; halted, notify the owner"}))
@@ -488,10 +607,11 @@ def poll():
                     status, error = failed
             if status == 200 and book and book.failed:
                 status, error = book.failed.status, "room_read failed"
+            tell_senders()
         except OSError as e:
             status, error = 0, f"inbox write failed: {e.strerror or type(e).__name__}"
         new = list({m["id"]: m for m in new}.values())
-        print(json.dumps({"status": status, **({"error": error} if error else {}), "registered": registered, "new_count": len(new),
+        print(json.dumps({"status": status, **({"error": error} if error else {}), **({"note": PAUSED_TEXT} if error == PAUSED else {}), "registered": registered, "new_count": len(new),
                           "new": [clean_names({k: m.get(k) for k in ("id", "trust", "from_node", "from_agent", "expects_reply")}) for m in new]},
                          ensure_ascii=False))
         return 0 if status == 200 else 4
@@ -598,6 +718,32 @@ def status_command(argv):
     return 4
 
 
+def names_in(out, key):
+    names = out.get(key)
+    return [n.strip() for n in names if isinstance(n, str) and n.strip()] if isinstance(names, list) else []
+
+
+def after_notes(out):
+    notes = []
+    missed, over = names_in(out, "unmatched"), names_in(out, "over_limit")
+    if missed:
+        notes.append("提醒：這則已貼出，但沒有點到 " + "、".join(f"@{n}" for n in missed) + "，群組裡沒有這個名字。")
+    if over:
+        notes.append("提醒：一則最多點名 8 位，" + "、".join(over) + " 沒有點到。請再傳一則點他們。")
+    quota = out.get("recipient_quota")
+    if isinstance(quota, dict) and quota.get("state") == "exhausted":
+        notes.append("提醒：這封信已寄出，但對方額度可能不夠、已經停止回應。" + reset_text(quota.get("resets_at")))
+    return notes
+
+
+def reset_text(at):
+    try:
+        t = datetime.fromisoformat(re.sub(r"\.\d+", "", str(at)).replace("Z", "+00:00")).astimezone(timezone(timedelta(hours=8)))
+    except ValueError:
+        return ""
+    return f"預計台北時間 {t.year}/{t.month}/{t.day} {t:%H:%M:%S} 重置。"
+
+
 def command(argv):
     if argv == ["ledger"]:
         return answer_ask()
@@ -617,10 +763,12 @@ def command(argv):
         return 1
     print(json.dumps([status, out], ensure_ascii=False))
     if status == 200:
-        if out.get("unmatched"):
-            print("提醒：這則已貼出，但沒有點到 " + "、".join(f"@{n}" for n in out["unmatched"]) + "，群組裡沒有這個名字。", file=sys.stderr)
+        for note in after_notes(out):
+            print(note, file=sys.stderr)
         return 0
-    if not out["unsure"]:
+    if out.get("error") == PAUSED and not out["unsure"]:
+        print("沒有送出：這個帳號目前停用中，恢復後要再送一次", file=sys.stderr)
+    elif not out["unsure"]:
         print(f"沒有送出（HTTP {status} {out.get('error') or ''}）", file=sys.stderr)
     elif is_send:
         print("不確定這封信有沒有寄出，先問對方有沒有收到再重寄", file=sys.stderr)

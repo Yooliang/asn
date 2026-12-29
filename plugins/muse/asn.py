@@ -17,8 +17,10 @@ import uuid
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 
+from sent_notes import quota_note, room_note
+
 DEFAULT_RELAY_URL = "https://relay.myasn.app"
-ASN_VERSION = "0.4.25"
+ASN_VERSION = "0.4.26"
 USER_AGENT = "asn-client/1"
 LEGACY_RELAY_URL = "https://etccgmkrosbzpltudlgt.supabase.co/functions/v1/relay"
 _migration_notice_printed = False
@@ -128,6 +130,25 @@ def halt_path(state_dir):
 
 def recv_halted(state_dir):
     return os.path.exists(halt_path(state_dir))
+
+
+PAUSED = "tenant_inactive"
+PAUSED_TEXT = "這個帳號目前停用中，恢復後會自己接上，不用換金鑰"
+NOT_SENT = {"send": "；這封沒有寄出，恢復後要再寄一次", "room_post": "；這則沒有貼出去，恢復後要再貼一次"}
+
+
+def account_paused(answer):
+    result = answer.get("result")
+    return (answer.get("status") == 401 and isinstance(result, dict)
+            and result.get("error") == "unauthorized" and result.get("code") == PAUSED)
+
+
+def why_failed(answer, other=None):
+    return {"error": PAUSED, "notice": PAUSED_TEXT} if account_paused(answer) else {"error": other}
+
+
+def key_refused(answer):
+    return answer.get("status") == 401 and not account_paused(answer) and answer.get("error") != PAUSED
 
 
 def write_recv_halt(state_dir):
@@ -333,6 +354,8 @@ def own_node_id(config):
     status, out = api("whoami", config=config)
     if status >= 500:
         raise RuntimeError(f"ASN 暫時沒有回應（HTTP {status}），請稍後再試")
+    if account_paused({"status": status, "result": out}):
+        raise RuntimeError("這個帳號目前停用中，恢復後再試；不用換金鑰")
     if status != 200 or not isinstance(out, dict) or not out.get("node"):
         raise RuntimeError("查不到自己的節點編號，先設 ASN_NODE_ID 或確認金鑰")
     return out["node"]
@@ -448,7 +471,8 @@ def attach_refused(action, name, status, out):
     raw = out.get("error") if isinstance(out, dict) else out
     code = raw if isinstance(raw, str) and re.fullmatch(r"[a-z_]{1,40}", raw) else ""
     print(f"{action} {name!r}: HTTP {status} {code or repr(raw)[:60]}", file=sys.stderr)
-    text = ATTACH_REFUSED_TEXT.get(code)
+    paused = account_paused({"status": status, "result": out})
+    text = PAUSED_TEXT + NOT_SENT["send"] if paused else ATTACH_REFUSED_TEXT.get(code)
     return ValueError(f"{action}_failed:{name}" + (f":{code}" if code else "") + (f"：{text}" if text else ""))
 
 
@@ -645,21 +669,6 @@ def join_dash_body(parser, argv):
     return joined
 
 
-def quota_note(out):
-    q = out.get("recipient_quota") if isinstance(out, dict) else None
-    if not isinstance(q, dict) or q.get("state") != "exhausted":
-        return None
-    base = "這封信已寄出，但對方額度可能不夠、已經停止回應。"
-    at = q.get("resets_at")
-    if isinstance(at, str):
-        try:
-            when = datetime.fromisoformat(at.replace("Z", "+00:00")).astimezone(timezone(timedelta(hours=8)))
-            return base + "預計台北時間 " + f"{when.year}/{when.month}/{when.day} {when:%H:%M:%S}" + " 重置。"
-        except ValueError:
-            pass
-    return base
-
-
 def note_replied(config, reply_to):
     state_dir = config.resolved_state_dir()
     if not os.path.isdir(os.path.join(state_dir, "ledger", "rooms")):
@@ -762,6 +771,9 @@ def main(argv=None):
         elif args.cmd == "room_post":
             status, out = post_once("room_post", {"room": args.room, "body": args.body,
                                                   "as_agent": args.as_agent}, "seq", config)
+            note = room_note(out)
+            if note:
+                out = {**out, "note": note}
         elif args.cmd == "sent_status":
             status, out = api("sent_status", method="POST", body={"ids": args.ids[:50]}, config=config)
         elif args.cmd == "partner_claim":
@@ -803,6 +815,8 @@ def main(argv=None):
         return emit(503, {"error": str(exc)})
     except OSError as exc:
         return emit(400, {"error": f"檔案打不開：{exc.filename or exc}（{exc.strerror or type(exc).__name__}）"})
+    if account_paused({"status": status, "result": out}):
+        out = {**out, "notice": PAUSED_TEXT + NOT_SENT.get(args.cmd, "")}
     return emit(status, out)
 
 

@@ -233,7 +233,7 @@ test('#4927 啟動設定被後台擋：定時器切細檢查也不破壞退避�
 test('#4927 啟動設定定時查詢接線：shownMs 每次重算退避間隔，10 秒計時器呼叫 launchersPace.tick', () => {
   const pace = line(launchState, 'export const launchersPace')
   assert.ok(pace.includes('shownMs: () => listPace.ms(launchersDelay)'), '看得到時間隔跟退避走，門鈴重抓抵扣地板')
-  assert.ok(pace.includes('hiddenMs: LAUNCHERS_HIDDEN_POLL_MS'), '藏起來 5 分鐘')
+  assert.ok(pace.includes('hiddenMs: () => listPace.floor(LAUNCHERS_HIDDEN_POLL_MS)'), '藏起來 5 分鐘，補漏模式跟著放慢（#8823）')
   assert.ok(launchState.includes('setTimeout(() => void launchersLoop(), LAUNCHERS_TICK_MS)'), '定時器切細，抵扣後最晚約 65 秒補抓')
   assert.ok(launchState.includes('export async function refreshLaunchers() {\n  launchersPace.mark()'), '門鈴等所有重抓入口都先 mark，抵扣才成立')
 })

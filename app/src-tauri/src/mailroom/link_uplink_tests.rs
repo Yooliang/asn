@@ -93,7 +93,7 @@ async fn _6205_電腦與手機_連線接通後同一個出口改走連線_欄位
 
 #[tokio::test]
 async fn _6205_旗標沒開_連線接著也一個請求都不送_群組發言不多帶欄位() {
-    for settings in [on(), Some(json!({"link_uplink": true})), Some(json!({"link_enabled": true, "link_uplink": "true"}))] {
+    for settings in [on(), Some(json!({"link_enabled": false, "link_uplink": true})), Some(json!({"link_enabled": true, "link_uplink": "true"}))] {
         let mut s = uplink(|r| done(r, 200, json!({}))).await;
         let rig = rig(&s.base, settings.clone(), pace());
         if rig.task.is_some() {
@@ -295,6 +295,17 @@ fn _6205_能不能重送_吃後台那一份清單() {
         assert!(can_resend(action, body.as_object().unwrap(), None), "{action} 鍵在網址");
         body[key.as_str().unwrap()] = json!("");
         assert!(!of(action, body), "{action} 空的鍵不算");
+    }
+    for (action, keys) in table["unless"].as_object().unwrap() {
+        for key in keys.as_array().unwrap() {
+            let mut body = json!({ "marks": {} });
+            body[key.as_str().unwrap()] = json!(null);
+            assert!(of(action, body.clone()), "{action} {key} 沒帶");
+            for sent in [json!([]), json!(false), json!(0)] {
+                body[key.as_str().unwrap()] = sent;
+                assert!(!of(action, body.clone()), "{action} 帶了 {key} 會寫東西");
+            }
+        }
     }
     for since in [json!("abc"), json!(" 0"), json!(-1), json!(1.5), json!("1234567890123456"), json!(null)] {
         assert!(!of("room_read", json!({ "since": since })), "{since}");

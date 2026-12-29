@@ -57,6 +57,8 @@ pub struct Pending {
     pub sender_desc: String,
     pub room: Option<RoomRef>,
     pub channel: bool,
+    pub letter: bool,
+    pub chased: bool,
     pub redo: Option<String>,
 }
 
@@ -64,7 +66,7 @@ impl Pending {
     pub fn new(id: &str, from_node: &str, from_agent: &str, target: &str, now: u64, no_reply: bool) -> Pending {
         Pending {
             id: id.into(), from_node: from_node.into(), from_agent: from_agent.into(), target: target.into(),
-            target_id: None, state: State::Forwarding, t0: now, t: now, no_reply, replied: false, notified_at: None, nudged: false, sender_desc: String::new(), room: None, channel: false, redo: None,
+            target_id: None, state: State::Forwarding, t0: now, t: now, no_reply, replied: false, notified_at: None, nudged: false, sender_desc: String::new(), room: None, channel: false, letter: false, chased: false, redo: None,
         }
     }
 }
@@ -86,6 +88,9 @@ pub fn to_record(p: &Pending) -> Value {
     });
     if let Some(text) = &p.redo {
         r["redo"] = json!(text);
+    }
+    for (key, _) in [("letter", p.letter), ("chased", p.chased)].into_iter().filter(|(_, on)| *on) {
+        r[key] = json!(true);
     }
     r
 }
@@ -129,7 +134,7 @@ fn from_record(r: &Value) -> Option<Pending> {
         target_id: s("target_id").and_then(|i| i.parse().ok()),
         state, t0, t, no_reply: r.get("noReply").and_then(Value::as_bool).unwrap_or(false), replied: r.get("replied").and_then(Value::as_bool).unwrap_or(false),
         notified_at: if state == State::Notified { notified_at } else { None }, nudged: r.get("nudged").and_then(Value::as_bool).unwrap_or(false), channel: r.get("channel").and_then(Value::as_bool).unwrap_or(false), sender_desc: String::new(), room,
-        redo: s("redo").map(str::to_string),
+        letter: r["letter"] == true, chased: r["chased"] == true, redo: s("redo").map(str::to_string),
     })
 }
 
@@ -144,8 +149,10 @@ pub struct Loaded {
     pub quota_auth: bool,
     pub held_auth: Vec<String>,
     pub ack_retry: Vec<String>,
-    pub told: Vec<(String, Option<PartnerId>, Option<(String, String)>)>,
+    pub told: Vec<(String, Option<PartnerId>, Option<(String, String)>, u64)>,
 }
+
+pub const TOLD_ONLY_MAX: usize = 200;
 
 pub fn load_state(file: &Path, now: u64, keep_ms: u64) -> Loaded {
     let mut out = Loaded { pending: vec![], last: Default::default(), dropped: 0, error: None, quota_until: 0, quota_auth: false, held_auth: vec![], ack_retry: vec![], told: vec![] };
@@ -171,9 +178,9 @@ pub fn load_state(file: &Path, now: u64, keep_ms: u64) -> Loaded {
     out.quota_until = data.get("quotaUntil").and_then(num).unwrap_or(0);
     out.quota_auth = data.get("quotaAuth").and_then(Value::as_bool).unwrap_or(false);
     out.ack_retry = data.get("ackRetry").and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_str).map(String::from).take(500).collect()).unwrap_or_default();
-    out.told = data.get("toldOnly").and_then(Value::as_object).map(|o| o.iter().take(200).map(|(id, v)| {
+    out.told = data.get("toldOnly").and_then(Value::as_object).map(|o| o.iter().take(TOLD_ONLY_MAX).map(|(id, v)| {
         let s = |k: &str| v.get(k).and_then(Value::as_str);
-        (id.clone(), s("to").and_then(|t| t.parse().ok()), s("from_node").map(|n| (n.to_string(), s("from_agent").unwrap_or("").to_string())))
+        (id.clone(), s("to").and_then(|t| t.parse().ok()), s("from_node").map(|n| (n.to_string(), s("from_agent").unwrap_or("").to_string())), v.get("at").and_then(num).unwrap_or(0))
     }).collect()).unwrap_or_default();
     out.held_auth = data.get("heldAuth").and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_str).map(String::from).take(500).collect()).unwrap_or_default();
     for r in data.get("pending").and_then(Value::as_array).map(Vec::as_slice).unwrap_or(&[]) {

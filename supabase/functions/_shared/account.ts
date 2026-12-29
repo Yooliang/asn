@@ -8,6 +8,7 @@ import { CONTROL_CHARS } from "./control_chars.ts";
 import { NODE_ID_RE, UUID_RE as UUID } from "./id_format.ts";
 import { WEB_IDLE_OPTIONS } from "./web_idle.ts";
 import { visibleName } from "./visible_name.ts";
+import type { LinkNews } from "./link_push.ts";
 import { type AccountSecurity, accountSecurity, securityPatch } from "./account_security.ts";
 
 export const ACCOUNT_ACTIONS = new Set(["account_bootstrap", "node_create", "node_claim", "node_update_request", "node_update_status", "node_setup_request", "node_setup_status", "node_setup_code_fetch", "node_device_key", "cloud_node_create", "cloud_node_list", "cloud_node_revoke", "cloud_node_rename", "account_name", "account_settings", "account_device_prefs", "account_chat_pins", "account_projects", "account_notice_prefs"]);
@@ -33,6 +34,13 @@ export interface Reply {
   status: number;
   body: Record<string, unknown>;
   dropLink?: DropLink;
+  asked?: string;
+  news?: { user: string; what: LinkNews };
+}
+
+function savedNews(user: string, kind: "device_prefs" | "chat_pins", d: Record<string, unknown>, saved: unknown): Pick<Reply, "news"> {
+  const rev = (saved as { rev?: unknown } | null | undefined)?.rev;
+  return d?.changed === true && typeof rev === "number" ? { news: { user, what: { kind, rev } } } : {};
 }
 
 export type DropLink = { node?: string; nodes?: string[] };
@@ -284,7 +292,7 @@ export async function handleAccountAction(
     if (error) { console.error("account_device_prefs", error); return { status: 500, body: { error: "internal" } }; }
     const d = data as Record<string, unknown>;
     if (typeof d?.error === "string") return mapError(d.error);
-    return { status: 200, body: d?.stale === true ? { prefs: d.prefs ?? null, stale: true } : { prefs: d?.prefs ?? null } };
+    return { status: 200, body: d?.stale === true ? { prefs: d.prefs ?? null, stale: true } : { prefs: d?.prefs ?? null }, ...savedNews(user.id, "device_prefs", d, d?.prefs) };
   }
 
   if (action === "account_chat_pins") {
@@ -298,7 +306,7 @@ export async function handleAccountAction(
     if (error) { console.error("account_chat_pins", error); return { status: 500, body: { error: "internal" } }; }
     const d = data as Record<string, unknown>;
     if (typeof d?.error === "string") return mapError(d.error);
-    return { status: 200, body: { pins: d?.pins ?? null, owner: user.id, ...(d?.stale === true && { stale: true }) } };
+    return { status: 200, body: { pins: d?.pins ?? null, owner: user.id, ...(d?.stale === true && { stale: true }) }, ...savedNews(user.id, "chat_pins", d, d?.pins) };
   }
 
   if (action === "account_projects") {
@@ -334,13 +342,9 @@ export async function handleAccountAction(
     if (error) { console.error("node_update_request", error); return { status: 500, body: { error: "internal" } }; }
     const d = data as Record<string, unknown>;
     if (typeof d?.error === "string") return mapError(d.error);
-    return { status: 200, body: { ok: true, already: d?.already === true, state: d?.state } };
+    return { status: 200, body: { ok: true, already: d?.already === true, state: d?.state }, asked: node };
   }
 
-  // 手機替自己帳號下的電腦「安裝並登入 Claude Code」（見 supabase/migrations/20261102140000_setup_requests.sql）：
-  // 身分一定是登入憑證驗過的本人（上面已驗），節點金鑰（AI 視窗拿得到的）建立不了；對別人的節點一律 not_found
-  // #933：多收種類（claude／codex／agy／grok，沒帶＝claude）與裝置碼型的請求本文、手機的設備簽章、發起手機的節點。
-  // 這裡只檢查型別與長度，內容規則（欄位一致、到期時間、手機是本人的且有設備公鑰）在資料庫函式；簽章只在電腦本機驗
   if (action === "node_setup_request") {
     const b = body && typeof body === "object" && !Array.isArray(body) ? (body as Record<string, unknown>) : {};
     const node = b.node;
@@ -373,7 +377,7 @@ export async function handleAccountAction(
     const d = data as Record<string, unknown>;
     if (typeof d?.error === "string") return mapError(d.error);
     const already = d?.already === true;
-    return { status: 200, body: { ok: true, already, state: d?.state, ...(already && typeof d?.kind === "string" ? { kind: d.kind } : {}), ...(already && (d?.mode === "install" || d?.mode === "relogin" || d?.mode === "relogin_phone" || d?.mode === "login_window") ? { mode: d.mode } : {}) } };
+    return { status: 200, body: { ok: true, already, state: d?.state, ...(already && typeof d?.kind === "string" ? { kind: d.kind } : {}), ...(already && (d?.mode === "install" || d?.mode === "relogin" || d?.mode === "relogin_phone" || d?.mode === "login_window") ? { mode: d.mode } : {}) }, asked: node };
   }
 
   if (action === "node_setup_code_fetch") {

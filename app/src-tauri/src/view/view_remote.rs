@@ -145,8 +145,10 @@ pub fn step_of(report: &serde_json::Value) -> Step {
     }
 }
 
-/// 結束原因 → 給本人看的話
-pub fn end_text(reason: &str) -> &'static str {
+pub fn end_text(reason: &str) -> String {
+    if reason == "no_response" {
+        return crate::i18n::text("zh-Hant", "view_end.no_response", &[]);
+    }
     match reason {
         "rejected" => "那台沒有接受，可能是現在沒有這個夥伴的畫面，或是那台沒有允許別台看",
         "mobile_off" => "帳號設定關掉了「允許移動設備查看終端」，所以看不了。要看請在電腦或手機的「設定 → 安全性」把它打開，再看一次",
@@ -169,6 +171,12 @@ pub fn end_text(reason: &str) -> &'static str {
         "input_idle" => "太久沒有打字，這次已經結束",
         _ => "這次觀看結束了",
     }
+    .to_string()
+}
+
+pub const WAIT_ACCEPT_GIVE_UP_S: u64 = 120;
+pub fn accept_timed_out(accepted: bool, waited_s: u64) -> bool {
+    !accepted && waited_s >= WAIT_ACCEPT_GIVE_UP_S
 }
 
 pub const REMOTE_OFF: &str = "帳號設定關掉了「允許我的其他設備替你的電腦開新夥伴」，所以看不了別台的畫面，也不能遠端打字。要用請在電腦或手機的「設定 → 安全性」把它打開，再按一次「終端」";
@@ -185,6 +193,7 @@ pub fn start_error_text(err: &str, scope: view_handshake::Scope) -> &'static str
     use view_handshake::Scope;
     let code = err.split_whitespace().last().unwrap_or("");
     match (code, scope) {
+        (crate::relay::TENANT_INACTIVE, _) => crate::relay::TENANT_INACTIVE_TEXT,
         ("clock_off", _) => "這台設備的時間不準，所以看不了。請到系統設定打開「自動設定時間」，再試一次",
         ("busy", Scope::Input) => "你的另一台設備正在那台電腦打字，請先結束那邊，再試一次。沒有別台在打字的話，過幾分鐘再試",
         ("busy", Scope::View) => "你已經有三個畫面在看那台電腦，請先關掉一個，再試一次",
@@ -373,8 +382,24 @@ mod tests {
     }
 
     #[test]
+    fn 那台約兩分鐘沒接受就結束_8725() {
+        assert_eq!(WAIT_ACCEPT_GIVE_UP_S, 120);
+        assert!(!accept_timed_out(false, WAIT_ACCEPT_GIVE_UP_S - 1), "還沒滿兩分鐘：繼續等");
+        assert!(accept_timed_out(false, WAIT_ACCEPT_GIVE_UP_S), "滿兩分鐘還沒接受：結束");
+        assert!(!accept_timed_out(true, WAIT_ACCEPT_GIVE_UP_S * 5), "已經接受：在看不受影響");
+        assert_eq!(end_text("no_response"), "那台沒有回應，可能睡著或沒開 ASN，打開後再試一次");
+        let lib = crate::settings::src_scan::module_source("lib.rs").replace("\r\n", "\n");
+        let desk = lib.split("\nfn start_remote_view(").nth(1).expect("有 start_remote_view").split("\n}\n").next().unwrap();
+        let d = include_str!("view_d.rs").replace("\r\n", "\n");
+        let phone = d.split("async fn run_view<").nth(1).expect("有 run_view").split("\n#[cfg(test)]").next().unwrap();
+        for (name, body) in [("電腦", desk), ("手機", phone)] {
+            assert!(body.contains("accept_timed_out(eph.is_none()"), "{name}：等接受的迴圈要查兩分鐘");
+            assert!(body.contains("Scope::View &&") && body.contains("\"no_response\""), "{name}：只限看畫面，結束原因講沒回應");
+        }
+    }
+
+    #[test]
     fn 守門_回報迴圈不確認本人也不用設備金鑰簽_也不算進發起的次數上限() {
-        // 每秒回報只用已經登入的權杖：不跳 Hello、不跳確認框，本人不會被連問
         let lib = crate::settings::src_scan::module_source("lib.rs").replace("\r\n", "\n");
         let body = lib.split("\nfn start_remote_view(").nth(1).expect("有 start_remote_view").split("\n}\n").next().unwrap();
         assert!(body.contains("pair_token("), "回報用登入的權杖");

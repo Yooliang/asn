@@ -1,4 +1,3 @@
-//! PartnerOps：喚醒（接回已關閉的）與換班接手。
 use super::*;
 
 impl PartnerOps {
@@ -292,98 +291,6 @@ impl PartnerOps {
             return unconfirmed(format!("pi 開了，但還沒出現在名單上（可能卡在啟動，或 ASN 的 pi 擴充沒載入）。對話檔還在，可以手動接回：{manual}"));
         }
         ok("已喚醒：用同一段對話開了由 ASN 管理的 pi", Some(json!({ "kind": "pi_resume", "pid": pid, "session_id": found.session_id })))
-    }
-
-    /// 換班接手：記下前任 → 請前任把交接寫到規範資料夾 → 等檔案出現且大小穩定（上限 10 分鐘，逾時照樣換手並註明）
-    /// → 關掉前任（沿用既有安全規則）→ 同名開新 session（不帶 --resume），第一句話指向前任對話紀錄與交接檔
-    pub(super) fn handover(&self, op: &Op, t: switch::Target) -> OpResult {
-        // 入口檢查：視窗現在的名字不合規則就不換班（還沒請前任寫交接、也沒動任何視窗）；不放名字原文，原因寫 log
-        if !is_compliant(&t.name) {
-            self.log.line(&format!("partner_op handover refused: window name is not valid, session={}", t.session_id));
-            return failed(crate::launch::resume_name::NAME_RULE_TEXT);
-        }
-        // 開不了新視窗就不要請前任寫交接（寫完也換不了班）；真正關舊視窗前 `reopen` 會再問一次
-        if let Err(e) = self.reopen_preflight() {
-            return failed(e);
-        }
-        // 請它寫交接的訊息與子代理件數照視窗名送、查：同名的活視窗不只一扇時送不準，什麼都還沒動就擋下
-        if self.shares_name_with_other(&t) {
-            return failed(HANDOVER_SAME_NAME);
-        }
-        // 交接檔資料夾用夥伴代號；目錄認不得這一位就不做，不退回拿視窗名當資料夾（#2479）
-        let partner = match self.directory_entry(&op.partner_id) {
-            Ok((found, _)) => found.id,
-            Err(why) => return failed(why),
-        };
-        let Some(path) = handoff_path(&self.handoff_dir, &partner.to_string(), self.env.now_ms()) else {
-            return failed("交接檔的位置不安全，已取消");
-        };
-        if let Some(dir) = path.parent() {
-            if let Err(e) = std::fs::create_dir_all(dir) {
-                return failed(format!("建不起交接檔的資料夾：{e}"));
-            }
-        }
-        // 同一段對話還有別的視窗開著（手開、被改過名字的也算）：關掉前任再開下一任會變成兩個視窗接同一段對話，先擋下
-        if let Some(why) = self.other_window_blocks(&t) {
-            return failed(why);
-        }
-        let transcript = find_transcript(&self.dirs.projects, &t.session_id).map(|(p, _)| p);
-        // 1. 請前任寫交接，等檔案出現且大小穩定
-        // #1908：交接檔寫完之前不關舊視窗。請求送不進去、等不到、等的時候視窗被關了，都直接回報失敗，舊視窗原樣留著
-        self.stage(op, "handoff");
-        let _handing = handoff_wait::HandingGuard::new(&self.handing, &lock_key(&op.partner_id));
-        if let Err(e) = self.env.tell(&t.name, &ask_handoff_text(op.ask.who, op.ask.ctx_pct, op.ask.compactions, &path)) {
-            self.log.line(&format!("partner_op handover: cannot ask {} to write handoff: {}", clean(&t.name, PARTNER_NAME_MAX), clean(&e, 120)));
-            return failed(handoff_wait::fail_text("沒能請它寫交接（訊息送不進那個視窗）"));
-        }
-        match self.wait_for_handoff(op, &t, &path) {
-            handoff_wait::HandoffWait::Written => {}
-            handoff_wait::HandoffWait::WindowGone => return failed(format!("舊視窗在等交接的時候被關掉了，{}", handoff_wait::FAIL_NEXT_GONE)),
-            // 前任在寫交接時又被壓縮了、交接檔還沒出現：這一輪作罷，舊視窗原樣留著，不算失敗
-            handoff_wait::HandoffWait::Abandoned => {
-                self.log.line(&format!("partner_op handover: {} was compacted again while the handoff was being written, round abandoned, old window left open (path {})", clean(&t.name, PARTNER_NAME_MAX), path.display()));
-                return abandoned(handoff_wait::abandon_text(op.ask.who == Notifier::System));
-            }
-            handoff_wait::HandoffWait::TimedOut => {
-                self.log.line(&format!("partner_op handover: {} did not finish the handoff in time, old window left open (path {})", clean(&t.name, PARTNER_NAME_MAX), path.display()));
-                return failed(handoff_wait::fail_text("等了很久（最長 3 小時），交接還沒寫完"));
-            }
-        }
-        let complete = true;
-        // 2. 等待期間視窗可能已經變了：重新確認還是同一個
-        let t2 = match self.find_target(op) {
-            Ok(x) if x.pid == t.pid && x.session_id == t.session_id => x,
-            Ok(_) => return failed("這個視窗在等待交接期間換了，請重新操作"),
-            Err(e) => return failed(e),
-        };
-        if let Some(why) = self.other_window_blocks(&t2) {
-            return failed(why);
-        }
-        // 3. 關前任、同名開新對話：不帶 --resume／--continue，只帶一個事先指定的新 --session-id（#2898），名字與模型不變
-        let prompt = handover_prompt(&DisplayName::new(&t2.name), &op.note, transcript.as_deref(), &path, complete);
-        // 模型：前任現在實際在用的（在視窗裡用 /model 換過，啟動參數看不出來，所以先看對話紀錄最後一則回覆的模型），
-        // 讀不到才用它啟動時的參數；兩邊都沒有就不指定（用啟動設定的預設）。新視窗用的模型寫進結果，讓人看得到（不再默默變笨）
-        let (model, model_basis) = pick_handover_model(transcript.as_deref().and_then(last_assistant_model), switch::current_model(&t2.args));
-        // #2898：新對話事先指定編號（--session-id），開窗前登記「這段對話是這一位」，新視窗沿用前任的代號；產不出編號就照舊（不帶、不登記）
-        let fresh = crate::rand_id::uuid_v4().parse::<crate::partner::id::SessionId>().ok();
-        let argv = match &fresh {
-            Some(sid) => switch::rewrite_args_fresh_session(&t2.args, &sid.to_string(), &t2.name, model.as_deref(), Some(&prompt)),
-            None => switch::rewrite_args_opts(&t2.args, None, &t2.name, model.as_deref(), Some(&prompt)),
-        };
-        let mut r = self.reopen(Some(op), Some(&partner), &t2, &t2.name.clone(), argv, true, fresh);
-        if r.status != "failed" {
-            let extra = json!({ "handoff_path": path.to_string_lossy(), "handoff_done": complete, "model": model, "model_basis": model_basis });
-            match r.result.as_mut().and_then(Value::as_object_mut) {
-                Some(m) => {
-                    m.insert("handoff_path".into(), extra["handoff_path"].clone());
-                    m.insert("handoff_done".into(), extra["handoff_done"].clone());
-                    m.insert("model".into(), extra["model"].clone());
-                    m.insert("model_basis".into(), extra["model_basis"].clone());
-                }
-                None => r.result = Some(extra),
-            }
-        }
-        r
     }
 }
 

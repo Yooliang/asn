@@ -199,6 +199,9 @@ def main(argv=None):
             if isinstance(m.get("id"), str)}
     fast = args.fast or args.rooms_only
     who = {"status": 200, "result": {}} if fast else run_helper(args.config, "whoami")
+    if asn.account_paused(who):
+        print(json.dumps({"status": 401, **asn.why_failed(who), "new": []}, ensure_ascii=False))
+        return 5
     if who.get("status") == 401:
         asn.write_recv_halt(state_dir)
         print(json.dumps({"status": 401, "error": "unauthorized", "halted": True,
@@ -242,10 +245,10 @@ def main(argv=None):
     inbox = {"status": 200, "result": {"messages": []}} if args.rooms_only \
         else run_helper(args.config, "inbox")
     if inbox.get("status") != 200:
-        halted = inbox.get("status") == 401
+        halted = asn.key_refused(inbox)
         if halted:
             asn.write_recv_halt(state_dir)
-        print(json.dumps({"status": inbox.get("status") or 0, "error": "inbox failed",
+        print(json.dumps({"status": inbox.get("status") or 0, **asn.why_failed(inbox, "inbox failed"),
                           "halted": halted, "new": []}, ensure_ascii=False))
         return 5
     messages = inbox.get("result", {}).get("messages", [])
@@ -265,7 +268,7 @@ def main(argv=None):
     if ack_ids:
         run_helper(args.config, "ack", *ack_ids[:100])
     rooms = early or run_helper(args.config, "room_list")
-    if rooms.get("status") == 401:
+    if asn.key_refused(rooms):
         asn.write_recv_halt(state_dir)
     if rooms.get("status") == 200 and not early:
         book = pull_ledger(config, state_dir, rooms.get("result", {}), new)
@@ -303,7 +306,7 @@ def main(argv=None):
                     record = {
                         "id": rid, "room": room.get("id"), "seq": message.get("seq"),
                         "trust": message.get("trust"), "from_node": message.get("from"),
-                        "from_agent": message.get("from_name"), "to_agent": agent,
+                        "from_agent": ledger_mail.room_sender(message), "to_agent": agent,
                         "reply_to": None, "created_at": message.get("at"),
                         "expects_reply": None, "body": message.get("body"),
                     }
@@ -326,13 +329,14 @@ def main(argv=None):
                                 *(("--detail", detail) if detail else ()))
         except Exception as exc:
             roster = {"status": 0, "result": {"error": f"presence: {type(exc).__name__}"}}
-    error = None if rooms.get("status") == 200 else "room_list failed"
-    status = 200 if rooms.get("status") == 200 else (rooms.get("status") or 0)
+    status = rooms.get("status") or 0
+    why = {"error": None} if status == 200 else asn.why_failed(rooms, "room_list failed")
     if book and book.failed:
-        status, error = book.failed.status, "room_read failed"
+        status = book.failed.status
+        why = asn.why_failed({"status": status, "result": book.failed.answer}, "room_read failed")
     print(json.dumps({
         "status": status,
-        "error": error,
+        **why,
         "whoami": asn.sanitize(who.get("result", {})),
         "roster": roster.get("result", {}),
         "acct_report": acct_report.get("result", {}) if acct_report else None,

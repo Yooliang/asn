@@ -14,6 +14,10 @@ fn again(done: usize) -> String {
     }
 }
 
+fn names(h: &SendHead, o: &Origin) -> bool {
+    h.to_node.eq_ignore_ascii_case(&mail::head_name(&o.from_node)) && h.to_agent.as_ref().is_none_or(|a| *a == mail::head_name(&o.from_agent))
+}
+
 impl Core {
     pub(super) async fn send_new(&mut self, from: &str, h: &SendHead) {
         if h.body.is_empty() {
@@ -106,21 +110,26 @@ impl Core {
         }
     }
 
-    /// 通知信的編號／收件夥伴記一下（TTL 10 分鐘）：他若回了這則通知，那則回覆不是給任何人的，丟掉
     pub(super) fn tell_window(&mut self, to: Option<&PartnerId>, text: &str) {
+        self.told_window(to, text);
+    }
+
+    pub(super) fn told_window(&mut self, to: Option<&PartnerId>, text: &str) -> bool {
         let Some(to) = to else {
             self.log.line("notice not delivered: the window is not on the roster");
-            return;
+            return false;
         };
         let name = self.shown_of(to);
         if self.is_respond(Some(to)) {
             self.log.line(&format!("notice to {name} not delivered: it is the bridge's own auto-reply window"));
-            return;
+            return false;
         }
         let id = self.note_notice(to);
-        if let Err(e) = self.deliver(&id, &name, text) {
+        let sent = self.deliver(&id, &name, text);
+        if let Err(e) = &sent {
             self.log.line(&format!("cannot tell window {name}: {e}"));
         }
+        sent.is_ok()
     }
 
     pub(super) fn tell_window_pid(&mut self, pid: u32, text: &str) {
@@ -179,7 +188,7 @@ impl Core {
 
     async fn answer_told_only(&mut self, from: &str, id: &str, text: &str, expects: Option<bool>) {
         let quiet = self.cfg.respond.as_deref() == Some(from) || self.is_engine_window(from);
-        let Some(o) = self.told_only.get(id).and_then(|(_, o)| o.clone()).filter(|_| !quiet) else {
+        let Some(o) = self.told_only.get(id).and_then(|(_, o, _)| o.clone()).filter(|_| !quiet) else {
             self.log.line(&format!("reply from {from} id={id} dropped: nobody asked for this answer"));
             return;
         };
@@ -187,6 +196,66 @@ impl Core {
             self.tell_reply_failed(from, &o, &part, i);
         }
         self.log.line(&format!("reply from {from} -> {} id={id}: the mail asked for no reply, sent to its own sender", o.from_node));
+    }
+
+    fn own_mail(&self, who: Option<&PartnerId>, id: &str) -> Option<&Pending> {
+        let who = who?;
+        self.pending.iter().chain(self.past.iter().rev()).find(|p| p.id == id && p.target_id.as_ref() == Some(who))
+    }
+
+    fn sender_of(&self, who: Option<&PartnerId>, id: &str) -> Option<Origin> {
+        if let Some((to, o, _)) = self.told_only.get(id) {
+            return o.clone().filter(|_| who.is_none() || to.as_ref() == who);
+        }
+        self.own_mail(who, id).map(Origin::of).or_else(|| {
+            let l = self.last_requester.get(who?).filter(|l| l.mail_id == id)?;
+            Some(Origin { id: id.into(), from_node: l.from_node.clone(), from_agent: l.from_agent.clone() })
+        })
+    }
+
+    async fn answer_closed(&mut self, from: &str, who: Option<&PartnerId>, id: &str, (to, text, expects): (Option<&SendHead>, &str, Option<bool>)) {
+        if let Some(p) = self.own_mail(who, id).filter(|_| to.is_none()).cloned() {
+            if let Some(r) = &p.room {
+                if rooms::is_no_reply(text) {
+                    self.log.line(&format!("room reply from {from} room={} #{} marked no-reply: not posted", r.id, r.seq));
+                    return;
+                }
+                let ok = self.post_room_parts(from, id, (r, p.target_id.as_ref()), text).await;
+                self.log.line(&format!("room reply from {from} -> room={} #{} posted={ok}: that mention was not waiting", r.id, r.seq));
+                return;
+            }
+        }
+        let engine = self.is_engine_window(from);
+        let known = match to {
+            Some(h) => Some(Origin { id: id.into(), from_node: h.to_node.clone(), from_agent: h.to_agent.clone().unwrap_or_default() }),
+            None => self.sender_of(who, id),
+        };
+        let Some(o) = known else {
+            self.log.line(&format!("reply from {from} id={id} not sent: that mail is not waiting and its sender is not known"));
+            if !engine && who.is_some() {
+                self.tell_window(who, &crate::i18n::text("zh-Hant", "bridge.reply_unknown_mail", &[("id", id), ("head", &head_of(text))]));
+            }
+            return;
+        };
+        let (outcome, (i, part)) = self.send_reply_parts(from, &o, text, expects).await;
+        let sent = match outcome {
+            outbox::ReplyOutcome::Sent => {
+                self.corr_note(who, Dir::Replied, from, &Self::node_agent(&o.from_node, &o.from_agent), &o.id, text, &[]);
+                "true"
+            }
+            outbox::ReplyOutcome::Stored => "queued",
+            outbox::ReplyOutcome::Failed => {
+                if !engine {
+                    self.tell_reply_failed(from, &o, &part, i);
+                }
+                "false"
+            }
+        };
+        if let Some(p) = self.pending.iter_mut().find(|p| p.id == id && who.is_some() && p.target_id.as_ref() == who) {
+            p.replied = true;
+            self.persist();
+        }
+        self.log.line(&format!("reply from {from} -> {} id={id} sent={sent}: that mail was not waiting", o.from_node));
     }
 
     pub async fn on_reply(&mut self, from: &str, text: &str, mail_id: Option<String>) {
@@ -236,7 +305,15 @@ impl Core {
         let cands: Vec<usize> = (0..self.pending.len()).filter(|&i| theirs(&self.pending[i]) && self.pending[i].state != State::Forwarding).collect();
         let active: Vec<usize> = cands.iter().copied().filter(|&i| self.pending[i].state != State::Notified).collect();
         let by_id = mail_id.as_ref().and_then(|m| cands.iter().copied().find(|&i| &self.pending[i].id == m));
-        if let Some(id) = mail_id.as_deref().filter(|id| by_id.is_none() && (self.told_only.get(*id).is_some_and(|(to, _)| replier.is_none() || *to == replier) || self.notice_ids.contains_key(*id))) {
+        if let Some(h) = head.as_ref().filter(|h| h.re.is_some() && self.cfg.respond.as_deref() != Some(from)) {
+            let id = h.re.as_deref().unwrap_or_default();
+            match self.sender_of(replier.as_ref(), id) {
+                Some(o) if names(h, &o) => {}
+                Some(_) => return self.send_new(from, h).await,
+                None => return self.answer_closed(from, replier.as_ref(), id, (Some(h), &text, expects)).await,
+            }
+        }
+        if let Some(id) = mail_id.as_deref().filter(|id| by_id.is_none() && (self.told_only.get(*id).is_some_and(|(to, _, _)| replier.is_none() || *to == replier) || self.notice_ids.contains_key(*id))) {
             self.answer_told_only(from, id, &text, expects).await;
             return;
         }
@@ -246,6 +323,10 @@ impl Core {
             } else {
                 self.log.line(&format!("reply from {from} id={id} dropped: that mail is not waiting any more"));
             }
+            return;
+        }
+        if let Some(id) = mail_id.as_deref().filter(|_| by_id.is_none()) {
+            self.answer_closed(from, replier.as_ref(), id, (None, &text, expects)).await;
             return;
         }
         let pick = by_id

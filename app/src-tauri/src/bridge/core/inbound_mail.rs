@@ -7,9 +7,8 @@ impl Core {
         self.handle_mail_raw(m, None).await;
     }
 
-    /// raw＝後端回的原始信件（交給本人時原樣保留時間、附件等欄位）；沒有就用解析後的欄位重組
-    /// 回傳 Some(視窗名)＝這封信留在信箱沒處理（ASN 自己的視窗、視窗自己在收、轉交失敗），收信時拿來排除，免得占滿一頁
     pub async fn handle_mail_raw(&mut self, mut m: Mail, raw: Option<Value>) -> Option<String> {
+        self.settle_submits().await;
         if let Some(stage) = self.typed_book.stage(&m.id) {
             return self.settle_typed(&m, stage).await;
         }
@@ -101,11 +100,13 @@ impl Core {
         let mut p = Pending::new(&m.id, &m.from_node, &from_agent, &target, self.now, no_reply);
         p.sender_desc = mail::sender_line(&m).trim_start_matches("寄件人：").to_string();
         p.target_id = to.clone();
+        p.letter = self.ledger_slip(&m.id);
         let offline = if to.is_none() { self.partners_meant(&m, &target) } else { Vec::new() };
         let returning = to.is_none() && self.awaiting_return(&offline);
         let closed = to.is_none() && !returning && self.owner_waits(&m, &offline) && (self.await_first.contains_key(&m.id) || !self.is_awaiting_partner(&target).await);
-        if (returning || closed) && self.hold_for_return(&offline, &m.id) {
-            if returning {
+        let cut = to.is_none() && self.cut_waits(&m.id, &offline);
+        if (returning || closed || cut) && self.hold_for_return(&offline, &m.id) {
+            if returning || cut {
                 self.tell_sender_waiting(&m, &offline).await;
             }
             return Some(target);
@@ -203,15 +204,21 @@ impl Core {
             self.last_requester.insert(to.clone(), LastReq { from_node: m.from_node.clone(), from_agent: from_agent.clone(), mail_id: m.id.clone(), t: self.now });
         }
         self.persist();
-        let body = attach::notes_for(&mail::escape_body(&m.body), &m.attachments, self.cfg.attach_cmd.as_deref());
+        let typed_body = attach::notes_for(&mail::escape_body(&m.body), &m.attachments, self.cfg.attach_cmd.as_deref());
         let pre_engine = if self.is_respond(Some(&to)) { "respond".to_string() } else { self.engine_of(Some(&to)) };
         if let Some(line) = self.status_nudge_note(&to, m.trust == "owner").await {
             note = if note.is_empty() { line.to_string() } else { format!("{note}\n{line}") };
         }
-        let pre_body = format!("{}\n{}{}{}", mail_head(&m, &self.engine_label_of(Some(&to))), mail::insert_await_line(mail::preamble_late_kind(&m, &pre_engine, late, self.held_auth.contains(&m.id), self.window_has_plugin(Some(&to))), await_at), if resend_note.is_empty() { String::new() } else { format!("{resend_note}\n") }, if note.is_empty() { String::new() } else { format!("{note}\n") });
+        let has_plugin = self.window_has_plugin(Some(&to));
+        let section = self.tips_section(m.tips.as_ref(), &pre_engine, has_plugin);
+        let body = match m.tips.as_ref().filter(|_| section.is_some()) {
+            Some(tips) => attach::notes_for(&mail::escape_body(&self.tip_texts.shown_body(&m.body, tips)), &m.attachments, self.cfg.attach_cmd.as_deref()),
+            None => typed_body.clone(),
+        };
+        let pre_body = format!("{}\n{}{}{}", mail_head(&m, &self.engine_label_of(Some(&to))), mail::insert_await_line(mail::preamble_tips(&m, &pre_engine, late, self.held_auth.contains(&m.id), has_plugin, section.as_deref()), await_at), if resend_note.is_empty() { String::new() } else { format!("{resend_note}\n") }, if note.is_empty() { String::new() } else { format!("{note}\n") });
         let text = self.with_path_line(format!("{pre_body}{body}"), Some(&to));
         let mut typed = false;
-        let delivered = match self.owner_mail_into_window(&m, &to, &body).await {
+        let delivered = match self.owner_mail_into_window(&m, &to, &typed_body).await {
             Typed::Sent => {
                 typed = true;
                 self.record_typed(&m.id, Stage::Sent);
@@ -226,7 +233,7 @@ impl Core {
                 if direct.is_some() {
                     self.log.line(&format!("id={} to={target}: another window has a name Claude treats as the same, sent to this window's messaging address", m.id));
                 }
-                self.deliver_at(&m.id, Some(&to), direct.as_deref().unwrap_or(&target), &text)
+                self.deliver_followed(&m, &to, direct.as_deref().unwrap_or(&target), &text)
             }
             Typed::Unsure(why) => {
                 self.log.line(&format!("id={} typed mail unconfirmed in {target}: {why}", m.id));

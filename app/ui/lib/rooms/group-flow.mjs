@@ -334,15 +334,14 @@ export function createGroupFlow({ api, copy, openRoom, refreshRooms, getFriends,
     state.editingNote = ref; state.noteDraft = state.notes[ref]?.aiNote ?? ''; state.error = ''; state.note = ''
   }
   function cancelNote() { state.editingNote = ''; state.noteDraft = '' }
-  const saveNote = ref => guard(async () => {
+  const saveNote = ref => guard(async live => {
     const m = state.members.find(x => x.ref === ref)
     const id = state.roomId
     if (!canEditNote(m) || state.editingNote !== ref || inviteNoteTooLong(state.noteDraft)) return
     await api.updateMemberNote(id, ref, cleanInviteNote(state.noteDraft) || null)
-    if (!onManage(id)) return
-    cancelNote()
-    await loadCards()
-    state.note = MEMBER_NOTE_TEXT.done(m.label)
+    if (live() && state.editingNote === ref) cancelNote()
+    if (onManage(id)) await loadCards()
+    if (live()) state.note = MEMBER_NOTE_TEXT.done(m.label)
   })
   const leave = () => guard(async live => {
     const id = state.roomId
