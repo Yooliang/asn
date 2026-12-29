@@ -409,14 +409,15 @@ pi 三種都認：忙閒、等你回答（`waiting`）、要登入或額度用�
 | 7 | `20261228801000_partner_op_resume_codex.sql` | Codex | `asn_relay_partner_op` 放行叫回 Codex |
 | 8 | `20261228802000_acct_switch_codex.sql` | Codex | 從別台切換帳號收 Grok、Codex |
 | 9 | `20261228803000_partner_op_interrupt.sql` | Gemini、Grok | 收 `interrupt`。已經在主線（#8772） |
-| 10 | `20261228804000_partner_op_new_chat.sql` | Gemini、Grok | 收 `new_chat`。要在第 9 支之後，PR 是 #8835 |
+| 10 | `20261229830000_partner_op_new_chat.sql` | Gemini、Grok | 收 `new_chat`。要在第 9 支之後，PR 是 #8835 |
 | 11 | `20261228805000_cloud_claim_gemini.sql` | Gemini | 雲端代理登入時能自報 Gemini |
 | 12 | `20261228806000_partner_pi_auth.sql` | Grok | 記下經 pi 的是帳號還是金鑰。整支重寫 `partner_account`，以第 1 支為底，要留著「pi 用 anthropic 算 Claude」。要在第 1 支、#6355、#7107 之後 |
-| 13 | `20261228807000_partner_op_with_handoff.sql` | Gemini | `partner_ops` 多一欄 `with_handoff`，`asn_relay_partner_op`、`asn_relay_partner_op_pending` 跟著收、跟著給。要在第 3、9、10 支之後。跟第 10 支同一張 PR（#8835） |
+| 13 | `20261229831000_partner_op_with_handoff.sql` | Gemini | `partner_ops` 多一欄 `with_handoff`，`asn_relay_partner_op`、`asn_relay_partner_op_pending` 跟著收、跟著給。要在第 3、9、10 支之後。跟第 10 支同一張 PR（#8835） |
 | 14 | `20261229143000_mail_tips_status_line.sql` | 共用接口 | 收信提示的字多存第 2 版（#8827）。順序不拘，在第 4 支之後就好 |
 
 - 第 11 支改 `relay.device_codes` 的兩個廠牌限制、`asn_device_code_start` 和 `asn_device_code_approve`，上面幾支都不碰。後台的 `BIND_VENDORS` 要一起放行，只改一邊會紅。先套它，再部署後台和官網文件。
 - 第 7 到第 13 支 12-29 上午一起換過號，排在主線 `20261228726000` 之後。分支上還是舊號的，連回復檔和測試一起改成表上的。
+- **第 10、13 支 12-29 傍晚又換過號**（`20261228804000`、`20261228807000` 改成表上的），#8835 併主線時照 asn真 說的，排到主線最新那支後面。各條分支上舊號的那兩支、回復檔和測試（這條也還是），下次併主線時換成新號、刪掉舊的，不要兩個號並存。
 - 第 3、7、9、10、13 支都在改同一支函式 `asn_relay_partner_op`，做法是在現有的函式裡換掉一小段，所以五支疊得起來。
 - **#7049（`20261224174500_partner_op_effort.sql`）和 #6738（`20261223663000_partner_op_model_id.sql`）都整支重寫這支函式。** 哪一張在我們之後才合，就會把叫回 Codex、叫停、雲端改名，還有主線已經有的 pi 型號規則一起蓋掉，套的當下不報錯，合進去幾分鐘後線上就壞。#6738 還會讓兩種參數個數的同名函式並存。所以這兩張要在我們之前合；趕不上的，改成在現有函式上換掉一小段，檔號換成最新的。
 - 事後補救不能靠「照順序再套一次」：部署工具只收這次新增的檔。要補就另開一支新的資料庫檔。
