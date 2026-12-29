@@ -32,31 +32,31 @@ function world(targets: unknown[], gate: { data: unknown; error: unknown }, repl
   return { deps, of, told, logs, fetched: () => fetched };
 }
 
-Deno.test("#4408 額度用完、這個小時已經試過：不打 LINE，每一位記 quota，只記一行，告訴資料庫是停推中", async () => {
-  const w = world([{ id: 1, to: LA }, { id: 2, to: LB }], { data: { try_now: false, limited: true }, error: null }, ok);
+Deno.test("#4408 這個小時已經試過：不打 LINE，每一位記成停推，只記一行，請資料庫告訴主持人", async () => {
+  const w = world([{ id: 1, to: LA }, { id: 2, to: LB }], { data: { try_now: false }, error: null }, ok);
   assertEquals(await linePushAfterPost(w.deps, ROOM, 7), 0);
   assertEquals(w.fetched(), 0);
-  assertEquals(w.of("asn_relay_line_push_result"), [{ p_id: 1, p_result: "quota", p_error: "monthly_limit" }, { p_id: 2, p_result: "quota", p_error: "monthly_limit" }]);
-  assertEquals(w.of("asn_relay_line_push_quota"), [{ p_room: ROOM, p_state: "paused" }]);
+  assertEquals(w.of("asn_relay_line_push_result"), [{ p_id: 1, p_result: "quota", p_error: "paused" }, { p_id: 2, p_result: "quota", p_error: "paused" }]);
+  assertEquals(w.of("asn_relay_line_push_quota"), [{ p_room: ROOM }]);
   assertEquals(w.logs, [["line_push paused", 2, ROOM]]);
   assertEquals(w.told, [{ ok: true, notify: "sent", node: "n1", bell_topics: ["b1"] }]);
 });
 
-Deno.test("#4408 第一次撞到額度：之後的人不打，記下用完；通知沒寄出就不叫醒", async () => {
-  const w = world([{ id: 1, to: LA }, { id: 2, to: LB }], { data: { try_now: true, limited: false }, error: null }, full, { ok: true, notify: "skipped" });
+Deno.test("#4408 撞到額度：第一位記真的撞到，後面的人不打、記成停推；通知沒寄出就不叫醒", async () => {
+  const w = world([{ id: 1, to: LA }, { id: 2, to: LB }], { data: { try_now: true }, error: null }, full, { ok: true, notify: "skipped" });
   assertEquals(await linePushAfterPost(w.deps, ROOM, 7), 0);
   assertEquals(w.fetched(), 1);
-  assertEquals(w.of("asn_relay_line_push_quota"), [{ p_room: ROOM, p_state: "hit" }]);
+  assertEquals(w.of("asn_relay_line_push_result"), [{ p_id: 1, p_result: "quota", p_error: "monthly_limit" }, { p_id: 2, p_result: "quota", p_error: "paused" }]);
+  assertEquals(w.of("asn_relay_line_push_quota"), [{ p_room: ROOM }]);
   assertEquals(w.told, []);
 });
 
-Deno.test("#4408 用完後過一小時試打成功：清掉用完的記號；本來就沒用完的不多問一次", async () => {
-  const back = world([{ id: 1, to: LA }], { data: { try_now: true, limited: true }, error: null }, ok);
-  assertEquals(await linePushAfterPost(back.deps, ROOM, 7), 1);
-  assertEquals(back.of("asn_relay_line_push_quota"), [{ p_room: ROOM, p_state: "clear" }]);
-  const normal = world([{ id: 1, to: LA }], { data: { try_now: true, limited: false }, error: null }, ok);
-  assertEquals(await linePushAfterPost(normal.deps, ROOM, 7), 1);
-  assertEquals(normal.of("asn_relay_line_push_quota"), []);
+Deno.test("#4408 送得出去、或沒撞到額度只是送不成：不請資料庫寄通知", async () => {
+  for (const reply of [ok, () => new Response("{}", { status: 500 }), () => { throw new TypeError("boom"); }]) {
+    const w = world([{ id: 1, to: LA }], { data: { try_now: true }, error: null }, reply as () => Response);
+    await linePushAfterPost(w.deps, ROOM, 7);
+    assertEquals(w.of("asn_relay_line_push_quota"), []);
+  }
 });
 
 Deno.test("#4408 資料庫還沒有這兩支：照舊每一位都打 LINE，不記錯", async () => {
@@ -67,48 +67,33 @@ Deno.test("#4408 資料庫還沒有這兩支：照舊每一位都打 LINE，不�
   assertEquals(w.logs, []);
 });
 
-Deno.test("#4408 沒有要推的人：不問額度", async () => {
-  const w = world([], { data: { try_now: false, limited: true }, error: null }, ok);
-  assertEquals(await linePushAfterPost(w.deps, ROOM, 7), 0);
-  assertEquals(w.of("asn_relay_line_push_gate"), []);
-  assertEquals(w.of("asn_relay_line_push_quota"), []);
-});
-
-Deno.test("#4408 用完後那一次試打沒撞到額度、也沒送成（網路斷、LINE 出錯）：不清掉用完的記號", async () => {
-  for (const reply of [() => new Response("{}", { status: 500 }), () => { throw new TypeError("boom"); }]) {
-    const w = world([{ id: 1, to: LA }], { data: { try_now: true, limited: true }, error: null }, reply as () => Response);
+Deno.test("#4408 沒有要推的人，或對象格式不對：不問額度", async () => {
+  for (const targets of [[], [{ id: "x", to: LA }, { id: 2 }]]) {
+    const w = world(targets, { data: { try_now: false }, error: null }, ok);
     assertEquals(await linePushAfterPost(w.deps, ROOM, 7), 0);
+    assertEquals(w.of("asn_relay_line_push_gate"), []);
     assertEquals(w.of("asn_relay_line_push_quota"), []);
   }
 });
 
-Deno.test("#4408 試打時又撞到額度：記成撞到（hit），不是停推中", async () => {
-  const w = world([{ id: 1, to: LA }, { id: 2, to: LB }], { data: { try_now: true, limited: true }, error: null }, full);
-  assertEquals(await linePushAfterPost(w.deps, ROOM, 7), 0);
-  assertEquals(w.fetched(), 1);
-  assertEquals(w.of("asn_relay_line_push_quota"), [{ p_room: ROOM, p_state: "hit" }]);
-});
-
-Deno.test("#4408 問額度出錯（不是還沒套）：記一行、照推；通知沒寄成也記原因；格式不對的對象不佔試打", async () => {
+Deno.test("#4408 問額度出錯（不是還沒套）：記一行、照推；通知沒寄成也記原因", async () => {
   const broken = world([{ id: 1, to: LA }], { data: null, error: { code: "57014", message: "canceling statement" } }, ok);
   assertEquals(await linePushAfterPost(broken.deps, ROOM, 7), 1);
   assertEquals(broken.logs, [["line_push gate", "rpc_error", ROOM]]);
-  const failed = world([{ id: 1, to: LA }], { data: { try_now: true, limited: false }, error: null }, full, { ok: true, notify: "rate_limited" });
+  const failed = world([{ id: 1, to: LA }], { data: { try_now: true }, error: null }, full, { ok: true, notify: "rate_limited" });
   assertEquals(await linePushAfterPost(failed.deps, ROOM, 7), 0);
   assertEquals(failed.told, []);
   assertEquals(failed.logs.at(-1), ["line_push quota notice", "rate_limited", ROOM]);
-  const junk = world([{ id: "x", to: LA }, { id: 2 }], { data: { try_now: true, limited: true }, error: null }, ok);
-  assertEquals(await linePushAfterPost(junk.deps, ROOM, 7), 0);
-  assertEquals(junk.of("asn_relay_line_push_gate"), []);
 });
 
-Deno.test("#4408 記用完那一支還沒套：照舊，不記錯", async () => {
+Deno.test("#4408 寄通知那一支還沒套：照舊，不記錯", async () => {
   const calls: string[] = [];
   const missing = { data: null, error: { code: "PGRST202", message: "Could not find the function" } };
   const deps = linePushDeps((k) => ON[k], async (fn) => {
     calls.push(fn);
     if (fn === "asn_relay_line_push_claim") return { data: { targets: [{ id: 1, to: LA }] }, error: null };
     if (fn === "asn_relay_line_push_result") return { data: { ok: true }, error: null };
+    if (fn === "asn_relay_line_push_gate") return { data: { try_now: true }, error: null };
     return missing;
   }, (async () => full()) as unknown as typeof fetch)!;
   const logs: unknown[][] = [];
