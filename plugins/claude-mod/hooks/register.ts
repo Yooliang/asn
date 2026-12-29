@@ -34,7 +34,7 @@ function statusIo($: any) {
 export const register: Register = (on, options) => {
   const str = (k: string): string => (typeof options[k] === 'string' ? (options[k] as string) : '')
   const st = createStatus()
-  const ctl = createControl(st, Date.now())
+  const ctl = createControl(st)
   let ctlTimer: { cancel: () => void } | undefined
   let pollControl: (() => void) | undefined
   const turns = createTurns()
@@ -125,7 +125,8 @@ export const register: Register = (on, options) => {
         void st.heartbeat({ home: async () => (await $.env.get('USERPROFILE')) || (await $.env.get('HOME')), read: p => $.fs.read(p), write: (p, t) => $.fs.write(p, t), sid: () => $.session.id(), log: t => $.ui.log(t), root: $.plugin.root, model: () => $.session.model(), usage: () => $.session.usage() })
         pollControl?.()
       })
-      pollControl = () => void ctl.poll({ home: async () => (await $.env.get('USERPROFILE')) || (await $.env.get('HOME')), read: p => $.fs.read(p), write: (p, t) => $.fs.write(p, t), sid: () => $.session.id(), log: t => $.ui.log(t), root: $.plugin.root, model: () => $.session.model(), usage: () => $.session.usage(), run: (command, args) => $.command.run({ command, args }), pause: ms => $.clock.sleep(ms).catch(() => undefined), submit: async (text, mail) => {
+      pollControl = () => {
+        const io = { home: async () => (await $.env.get('USERPROFILE')) || (await $.env.get('HOME')), read: p => $.fs.read(p), write: (p: string, t: string) => $.fs.write(p, t), sid: () => $.session.id(), log: (t: string) => $.ui.log(t), root: $.plugin.root, model: () => $.session.model(), usage: () => $.session.usage(), run: (command: string, args: string) => $.command.run({ command, args }), pause: (ms: number) => $.clock.sleep(ms).catch(() => undefined), submit: async (text: string, mail?: { from: string; id: string; reply?: boolean }) => {
         const entry = mail ? turns.expect(text, mail) : undefined
         const unphone = turns.phone(text, mail)
         const forget = () => {
@@ -141,7 +142,10 @@ export const register: Register = (on, options) => {
           forget()
           throw err
         }
-      }, now: () => Date.now() })
+        }, now: () => Date.now() }
+        void ctl.snapshot(io).then(() => ctl.poll(io))
+      }
+      pollControl()
     } catch (err) {
       $.ui.log(`asn 控制檔輪詢啟動失敗：${err instanceof Error ? err.message : String(err)}`)
     }

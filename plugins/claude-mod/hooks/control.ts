@@ -174,8 +174,10 @@ function modelTrouble(verdict: ModelVerdict, after: string, said: string): strin
   return said ? `${MODEL_TROUBLE.kept}：${said}` : `${MODEL_TROUBLE.kept}（目前還是 ${after}）`
 }
 
-export function createControl(st: Writer, startedAt?: number) {
+export function createControl(st: Writer) {
   const seen: string[] = []
+  let atStart: string | undefined
+  let baselineDone = false
   const flying = new Set<string>()
   let held: { text: string; at: number } | undefined
   let busy = false
@@ -232,7 +234,7 @@ export function createControl(st: Writer, startedAt?: number) {
   }
 
   const startSubmit = async (io: ControlIo, req: { id: string; text: string; at: number; mail?: SubmitMail }): Promise<void> => {
-    if (startedAt !== undefined && req.at < startedAt) {
+    if (req.id === atStart) {
       io.log(`asn 控制檔 ${req.id}：${RELOADED_NOTE}`)
       await st.setControl(io, { id: req.id, ok: false, detail: submitErrorDetail(0, RELOADED_NOTE) })
       return
@@ -321,5 +323,21 @@ export function createControl(st: Writer, startedAt?: number) {
     }
   }
 
-  return { poll, heard, inFlight: () => flying.size }
+  const snapshot = async (io: Io): Promise<void> => {
+    if (baselineDone) return
+    try {
+      const home = await io.home()
+      if (!home) return
+      const sid = await io.sid()
+      if (!validSessionId(sid)) return
+      const text = await io.read(controlPath(home, sid)).catch(() => undefined)
+      baselineDone = true
+      const o = typeof text === 'string' ? (JSON.parse(text) as Record<string, unknown>) : undefined
+      if (o?.op === 'submit' && typeof o.id === 'string') atStart = o.id
+    } catch {
+      atStart = undefined
+    }
+  }
+
+  return { poll, heard, snapshot, inFlight: () => flying.size }
 }

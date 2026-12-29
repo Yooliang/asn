@@ -7,7 +7,7 @@ const SID = 'sess-1'
 const NOW = 1_800_000_000_000
 type Doc = Record<string, unknown>
 
-const rig = (o: { control?: string | (() => string); sid?: string; runFails?: boolean; runText?: string; model?: string; models?: string[]; usage?: unknown; now?: number; clock?: () => number; submit?: (text: string, mail?: { from: string; id: string }) => Promise<{ drop?: string } | undefined>; startedAt?: number } = {}) => {
+const rig = (o: { control?: string | (() => string); sid?: string; runFails?: boolean; runText?: string; model?: string; models?: string[]; usage?: unknown; now?: number; clock?: () => number; submit?: (text: string, mail?: { from: string; id: string }) => Promise<{ drop?: string } | undefined> } = {}) => {
   const writes: Doc[] = []
   const submits: string[] = []
   const submitMails: ({ from: string; id: string } | undefined)[] = []
@@ -16,7 +16,7 @@ const rig = (o: { control?: string | (() => string); sid?: string; runFails?: bo
   const logs: string[] = []
   let modelCalls = 0
   const st = createStatus()
-  const ctl = createControl(st, o.startedAt)
+  const ctl = createControl(st)
   const io: ControlIo = {
     home: async () => 'C:/Users/u',
     sid: async () => o.sid ?? SID,
@@ -627,17 +627,34 @@ test('submit：送出後橋才放棄：照樣回報，detail 開頭加註', asyn
 })
 
 test('外掛重新載入前就寫好的 submit：不重送，回報 ok:false 讓橋當成待確認', async () => {
-  const r = rig({ control: sub({ at: NOW - 5000 }), startedAt: NOW - 1000 })
+  const r = rig({ control: sub({ at: NOW - 5000 }) })
+  await r.ctl.snapshot(r.io)
   await r.ctl.poll(r.io)
   await flush()
   expect(r.submits).toEqual([])
   const c = ctrlOf(r, 's1')[0]
   expect(c.ok).toBe(false)
   expect(c.detail).toContain('不重送')
-  const fresh = rig({ control: sub({ at: NOW - 500 }), startedAt: NOW - 1000 })
+  let file: string | undefined
+  const fresh = rig({ control: () => { if (file === undefined) throw new Error('ENOENT'); return file } })
+  await fresh.ctl.snapshot(fresh.io)
+  file = sub({ at: NOW - 500 })
   await fresh.ctl.poll(fresh.io)
   await flush()
   expect(fresh.submits).toEqual(['嗨'])
+})
+
+test('#8736 電腦時鐘往回撥後手機傳進來的 submit：不比時間，啟動後新到的照送', async () => {
+  let now = NOW
+  let file: string | undefined
+  const r = rig({ clock: () => now, control: () => { if (file === undefined) throw new Error('ENOENT'); return file } })
+  await r.ctl.snapshot(r.io)
+  now = NOW - 60 * 60 * 1000
+  file = sub({ at: now - 1000 })
+  await r.ctl.poll(r.io)
+  await flush()
+  expect(r.submits).toEqual(['嗨'])
+  expect(ctrlOf(r, 's1')[0].ok).toBe(true)
 })
 
 test('submit 的文字清理後仍認得來信標頭：寄件人不同的 reply=yes 照樣記下追蹤', () => {
