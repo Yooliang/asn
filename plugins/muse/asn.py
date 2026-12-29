@@ -134,6 +134,7 @@ def recv_halted(state_dir):
 
 PAUSED = "tenant_inactive"
 PAUSED_TEXT = "這個帳號目前停用中，恢復後會自己接上，不用換金鑰"
+NOT_SENT = {"send": "；這封沒有寄出，恢復後要再寄一次", "room_post": "；這則沒有貼出去，恢復後要再貼一次"}
 
 
 def account_paused(answer):
@@ -813,6 +814,8 @@ def main(argv=None):
         return emit(503, {"error": str(exc)})
     except OSError as exc:
         return emit(400, {"error": f"檔案打不開：{exc.filename or exc}（{exc.strerror or type(exc).__name__}）"})
+    if account_paused({"status": status, "result": out}):
+        out = {**out, "notice": PAUSED_TEXT + NOT_SENT.get(args.cmd, "")}
     return emit(status, out)
 
 
