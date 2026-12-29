@@ -474,6 +474,68 @@ pi 三種都認：忙閒、等你回答（`waiting`）、要登入或額度用�
 - #7743 要接上主線 #7094 的 `term_ident.rs`、`win_term.rs`，不然打過 `/new` 的 Codex 開不了終端。第五路做。
 - 併完至少跑：`plugins/cloud-agent/test` 全部、`vendor-contract-1917`、`mail-tips-1917`、`partner_op_layers_sql`、自己那一家的 Rust 測試。
 
+## 七家合進來的順序（12-29 試疊過一次）
+
+在本機把七條照下面的順序疊在這條分支上，全部疊得起來。用的頭：Codex `1ec3ce6d4f`、DeepSeek `62ea69d887`、MiniMax `d4cc249be3`、Grok `1e4b778215`、Gemini `1a641c08b8`、Muse `8c47eb2a5f`、Claude `e4222eadba`。
+
+**順序：Codex → DeepSeek → MiniMax → Grok → Gemini → Muse → Claude。** 別家多半帶著舊的 Codex 檔，所以 Codex 先；pi 的檔由 DeepSeek 打底、MiniMax 接著；Claude 只剩一個重產的檔會撞，放最後。
+
+| 疊的時候 | 撞到的檔 | 主要是什麼 |
+|---|---|---|
+| Codex | 2 | 說明表 |
+| DeepSeek | 24 | 帶著舊的 Codex 檔 |
+| MiniMax | 25 | pi 的句子兩家各搬一次 |
+| Grok | 54 | pi、DeepSeek、MiniMax 的檔都帶著舊的一份 |
+| Gemini | 39 | 換班和開新對話的舊版 |
+| Muse | 41 | 廠牌清單，和舊的 Codex、DeepSeek 檔 |
+| Claude | 1 | 重產的檔 |
+
+這個順序裡 Grok 的資料庫檔（表上第 12 支）會比 Gemini 的（第 11 支）早進主線，兩支不碰同一個東西，沒關係。
+
+輪到自己時，**先把不是自己的檔換成這條分支上的那一份，再併**，大半就不會撞。
+
+### 同一句搬了兩次，留哪一個
+
+同一句話有兩個名字，中英文又都一樣，字串表的檢查會紅。留右邊的，左邊那組的檔也用右邊那家的。
+
+| 拿掉 | 留下 |
+|---|---|
+| DeepSeek 的 `pi.swap_*`、`pi.swapped` | MiniMax 的 `pi.hand_*` |
+| DeepSeek 的 `pi.slash_*`、`pi.not_run`、`pi.request_stuck`、`pi.user_said`、`pi.new_chat_seen`、`pi.waits`、`pi.waits_for` | MiniMax 的 `pi.command_*`、`pi.command_failed`、`pi.not_withdrawn`、`pi.owner_said`、`pi.new_chat_done`、`pi.waits_for_you`、`pi.waits_for_you_on` |
+| Grok 的 `model.not_told`、`model.other_in_use` | DeepSeek 的 `acp.model_*` |
+| Grok 的 `account.switch_not_here` | Codex 的 `account.no_switch_here` |
+| Gemini 的 `partner.slash_busy` | DeepSeek 的 `partner.hands_full` |
+
+替 Codex 開新對話的說明用第五路的 `partner.new_chat_codex`（會講紀錄還讀得到）；`partner.new_chat_window` 只給 pi 用。別條測 Codex 用 `new_chat_window` 的那支測試跟著拿掉。
+
+### 廠牌清單的次序
+
+`claude, codex, gemini, grok, muse, deepseek, minimax, pi`。工具清單是 `claude, codex, agy, grok, muse, dsh, pi, mcode`。每家只插自己那一個，不要重排。`shared/launcher-profiles.mjs` 和 `launch/model-catalog.mjs` 兩份的次序要一樣。
+
+### 各家自己分支上還紅的，合之前修好
+
+| 誰 | 什麼 |
+|---|---|
+| 第五路 | 四句搬進字串表的（`codex.folder_gone`、`codex.same_name`、`codex.online`、`codex.name_taken`）和 `chat-note.mjs` 寫的是同一句，那邊改用 `t()` 取 |
+| 第十一路 | `pi.never_talked` 和 `chat-note.mjs` 同一句，做法相同；`without_login_first` 和第五路各寫一份，留 `pi_side.rs` 的 |
+| 第十二路 | `agent_tools/models/mod.rs` 測試多一行中文，超過基準一行；`mcode_profile` 和 Muse 的一模一樣，先合的那家抽一支共用的 |
+| 第十路 | 三支測試檔變長（`partner_ops/tests.rs`、`engines_it.rs`、`rooms_launch.rs`），自己的測試另開檔 |
+| 第六路 | `headless-gaps.json` 多一列 `deepseek_balance`，拿掉 |
+| 第七、十、十一、十二路 | `bridge/mail.rs` 各加一行廠牌名稱，疊起來剛好過 800 行上限；三家寫在同一行 |
+
+`ASN_CODEX_MANAGE`、`CODEX_MANAGE_UI` 的登記和說明，只留第五路那一列。
+
+### 寫死的中文
+
+疊完沒有任何一個檔比主線的基準多，只有上面第十二路那一行。原本就在主線的不擋合併，照下面的人，動到那個檔時順手搬：
+
+| 檔 | 誰 |
+|---|---|
+| `agent_tools/acp_login.rs` | 第十二路，`d4cc249be3` 已經搬完；第七、十一路帶的是舊的，換成它的 |
+| `quota/quota_readers/` 的 `creds.rs`、`parse.rs` 裡 MiniMax 的部分、`settings.rs` | 第十二路 |
+| `quota/quota_readers/agy.rs` | 第六路 |
+| `quota/quota_readers/` 的 `store.rs`、`run.rs`、`readers.rs` 和 `quota_readers.rs` | 第八路，七家都合完再搬，免得又撞 |
+
 ## 規矩
 
 1. 定義只有一份。不夠用時回報給共用接口這條線改，各家不自己加欄位、不另寫一份。
