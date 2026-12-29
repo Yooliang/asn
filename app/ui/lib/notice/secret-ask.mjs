@@ -1,4 +1,5 @@
-import { SUSPENDED_TEXT, isSignedOut, isSuspended } from './plain-errors.mjs'
+import { isSignedOut } from './plain-errors.mjs'
+import { SUSPENDED_TEXT, isSuspended } from './suspended.mjs'
 
 export const POLL_MS = 30_000
 export const SECRET_MAX_BYTES = 1024

@@ -1,4 +1,5 @@
-import { SUSPENDED_TEXT, msgOf, isSignedOut, isSuspended } from '../notice/plain-errors.mjs'
+import { msgOf, isSignedOut } from '../notice/plain-errors.mjs'
+import { SUSPENDED_TEXT, isSuspended } from '../notice/suspended.mjs'
 import { sinceMs } from '../core/paced-query.mjs'
 
 export const LAUNCHERS_LIST_POLL_MS = 60_000

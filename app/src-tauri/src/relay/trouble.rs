@@ -8,7 +8,7 @@ fn news(before: Option<&str>, now: Option<&str>) -> Option<String> {
     }
     let Some(e) = now else { return Some("又連上 ASN 了".into()) };
     Some(if super::is_tenant_inactive(e) {
-        format!("{}。這台收不到信，夥伴也寄不出信；帳號恢復後會自己接上，不用重新登入。（{e}）", super::TENANT_INACTIVE_TEXT)
+        crate::i18n::text("zh-Hant", "device.paused_trouble", &[("why", super::TENANT_INACTIVE_TEXT), ("raw", e)])
     } else if e.contains("HTTP 401") {
         format!("ASN 不認得這台設備的金鑰，可能已經從帳號移除。這台收不到信，夥伴也寄不出信。{HOW}。（{e}）")
     } else {

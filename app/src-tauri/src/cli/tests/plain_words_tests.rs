@@ -31,7 +31,7 @@ fn 被後台擋下時講得出原因與下一步_代碼留著() {
 fn _8211_帳號停用時每個指令都說停用_不叫人重新登入() {
     let b = Fake::start(|_: &Req, _| Resp::json(401, json!({"error": "unauthorized", "reason": "unknown", "code": "tenant_inactive"})));
     let f = fx(&b.url(), Some("T-甲"));
-    for args in [&["send", "--to", "PC1/乙", "--body", "x", "--no-reply"][..], &["recv", "--once"][..], &["recv", "--peek"][..], &["who"][..], &["room", "--rooms"][..]] {
+    for args in [&["send", "--to", "PC1/乙", "--body", "x", "--no-reply"][..], &["recv", "--once"][..], &["recv", "--peek"][..], &["who"][..], &["room", "--rooms"][..], &["site", "item", "--key", "a", "--section", "todo", "--lane", "next", "--title", "x"][..]] {
         let (c, out, err) = go(&f.env, args, "");
         assert_eq!((c, out.as_str()), (4, ""), "{args:?}：{err}");
         assert!(err.contains(&format!("HTTP 401 tenant_inactive：{}", crate::relay::TENANT_INACTIVE_TEXT)) && !err.contains("重新登入") && !err.contains("移除"), "{args:?}：{err}");

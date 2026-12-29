@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { SUSPENDED_CODE, SUSPENDED_TEXT, isSuspended } from '../../ui/lib/notice/plain-errors.mjs'
+import { SUSPENDED_CODE, SUSPENDED_TEXT, isSuspended } from '../../ui/lib/notice/suspended.mjs'
 import { createBackend } from '../../ui/lib/web/web-backend.mjs'
 import { makeHost, setHost } from '../../ui/lib/core/host.mjs'
 import { invoke } from '../../ui/lib/core/tauri.mjs'

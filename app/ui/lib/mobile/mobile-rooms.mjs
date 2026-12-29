@@ -29,7 +29,8 @@ import { cutText } from '../core/value.mjs'
 import { tableRecordRow } from '../notice/notify-sinks.mjs'
 import { markdownPlainText } from '../chat/markdown.mjs'
 import { memberKeyNow, roomExcerpt, withoutQuote } from '../chat/reply-quote.mjs'
-import { OFFLINE_TEXT, SUSPENDED_TEXT, hasCjk, isOffline, isSignedOut, isSuspended, msgOf } from '../notice/plain-errors.mjs'
+import { OFFLINE_TEXT, hasCjk, isOffline, isSignedOut, msgOf } from '../notice/plain-errors.mjs'
+import { SUSPENDED_TEXT, isSuspended } from '../notice/suspended.mjs'
 
 const NO_NAME = '成員'
 const LAST_BODY_CUT = 120

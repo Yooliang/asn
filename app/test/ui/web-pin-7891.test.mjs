@@ -5,7 +5,7 @@ import { LAPSED_NOTICE, LOCK_NOTICE, LOCK_WAIT_MS, SIGNED_OUT_NOTICE, WEB_FULL_N
 import { createCredentialStore, CREDENTIAL_KEY } from '../../ui/lib/account/browser-credential.mjs'
 import { createWebSession } from '../../ui/lib/web/web-session.mjs'
 import { createBackend } from '../../ui/lib/web/web-backend.mjs'
-import { SUSPENDED_TEXT } from '../../ui/lib/notice/plain-errors.mjs'
+import { SUSPENDED_TEXT } from '../../ui/lib/notice/suspended.mjs'
 import { createWebHost } from '../../ui/lib/web/web-host.mjs'
 import { PIN_TEXT, pinAnswer, pinDigits, pinField, pinState, waitText } from '../../ui/lib/web/web-pin.mjs'
 

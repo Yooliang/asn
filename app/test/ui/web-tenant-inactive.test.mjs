@@ -4,7 +4,7 @@ import { webcrypto } from 'node:crypto'
 import { createWebLogin, SIGNED_OUT_NOTICE } from '../../ui/lib/web/web-login.mjs'
 import { createWebSession } from '../../ui/lib/web/web-session.mjs'
 import { createBackend } from '../../ui/lib/web/web-backend.mjs'
-import { SUSPENDED_CODE, SUSPENDED_TEXT } from '../../ui/lib/notice/plain-errors.mjs'
+import { SUSPENDED_CODE, SUSPENDED_TEXT } from '../../ui/lib/notice/suspended.mjs'
 import { createWebHost } from '../../ui/lib/web/web-host.mjs'
 import { createCredentialStore } from '../../ui/lib/account/browser-credential.mjs'
 

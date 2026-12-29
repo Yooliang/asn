@@ -215,7 +215,7 @@ fn check(action: &str, status: u16, v: &Value) -> R<()> {
         return Ok(());
     }
     if crate::relay::key_tenant_inactive(status, v) {
-        return Err(Fail::new(4, format!("錯誤：{}", crate::relay::TENANT_INACTIVE_TEXT)));
+        return Err(backend(format!("{action} HTTP {status} {}", crate::relay::TENANT_INACTIVE)));
     }
     let code = v.get("error").and_then(Value::as_str).unwrap_or("");
     let detail = v.get("detail").and_then(Value::as_str).map(String::from);

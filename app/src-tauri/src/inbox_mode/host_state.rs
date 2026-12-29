@@ -128,7 +128,7 @@ pub(crate) fn trouble_with(relay_home: &Path, now: u64, running: bool, open: &dy
     let since = now.saturating_sub(s.bad_since?);
     match s.bad? {
         Bad::Login => Some(format!("注意：這台在 ASN 的登入已經失效，收不到新的信。{last}請在這台執行 asn-bridge login，再請主人在已登入的 ASN 核准")),
-        Bad::Paused => Some(format!("注意：{}，收不到新的信。{last}帳號恢復後會自己補收，不用重新登入", crate::relay::TENANT_INACTIVE_TEXT)),
+        Bad::Paused => Some(crate::i18n::text("zh-Hant", "inbox.paused", &[("why", crate::relay::TENANT_INACTIVE_TEXT), ("last", &last)])),
         Bad::Write => Some(cant_write()),
         Bad::Other if since >= TELL_AFTER_MS => Some(format!("注意：這台已經{}連不上 ASN，新的信可能還沒進來。{last}", span(since))),
         Bad::Other => None,

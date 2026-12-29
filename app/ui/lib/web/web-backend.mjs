@@ -1,5 +1,6 @@
 import { timeoutSignal } from './timeout-signal.mjs'
-import { CONNECT_FAILED, OFFLINE_TEXT, TENANT_INACTIVE_CODE, suspendedError } from '../notice/plain-errors.mjs'
+import { CONNECT_FAILED, OFFLINE_TEXT } from '../notice/plain-errors.mjs'
+import { TENANT_INACTIVE_CODE, suspendedError } from '../notice/suspended.mjs'
 import { PIN_CODE, PIN_TEXT } from './web-pin.mjs'
 import { createUplink } from './web-uplink.mjs'
 import { MUST_HAVE } from './action-retry.mjs'

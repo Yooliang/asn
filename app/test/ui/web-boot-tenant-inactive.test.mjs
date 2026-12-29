@@ -33,7 +33,7 @@ test('網頁啟動時真的接上：後台說帳號停用，就登出並在登�
   await import('../../ui/lib/web/web-boot.mjs')
   const { webSession } = await import('../../ui/lib/web/web-session.mjs')
   const { SIGNED_OUT_TEXT } = await import('../../ui/lib/web/web-backend.mjs')
-  const { SUSPENDED_TEXT } = await import('../../ui/lib/notice/plain-errors.mjs')
+  const { SUSPENDED_TEXT } = await import('../../ui/lib/notice/suspended.mjs')
   after(() => webSession.clearToken())
   const { invoke } = await import('../../ui/lib/core/tauri.mjs')
   assert.equal((await invoke('startup_info', {})).needs_login, false, '前提：開頁時登入著')

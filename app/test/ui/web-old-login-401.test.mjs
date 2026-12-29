@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import { createWebLogin, SIGNED_OUT_NOTICE } from '../../ui/lib/web/web-login.mjs'
 import { createWebSession } from '../../ui/lib/web/web-session.mjs'
 import { createBackend } from '../../ui/lib/web/web-backend.mjs'
-import { SUSPENDED_TEXT } from '../../ui/lib/notice/plain-errors.mjs'
+import { SUSPENDED_TEXT } from '../../ui/lib/notice/suspended.mjs'
 import { createCredentialStore, CREDENTIAL_KEY } from '../../ui/lib/account/browser-credential.mjs'
 
 const BASE = 'https://relay.example.test'

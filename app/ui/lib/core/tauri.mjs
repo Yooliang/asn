@@ -1,5 +1,6 @@
 import { shownPhotos } from '../photo/photo.mjs'
-import { isSuspended, plainNetwork, suspendedError } from '../notice/plain-errors.mjs'
+import { plainNetwork } from '../notice/plain-errors.mjs'
+import { isSuspended, suspendedError } from '../notice/suspended.mjs'
 import { createWindowHub as makeWindowHub } from './event-hub.mjs'
 import { host, makeHost, isInjected } from './host.mjs'
 const loadedHost = makeHost()

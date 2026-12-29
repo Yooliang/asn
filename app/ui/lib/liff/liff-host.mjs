@@ -4,7 +4,8 @@ import { webUnsupported } from '../web/web-errors.mjs'
 import { groupRequest } from '../web/web-requests.mjs'
 import { LINK_REFUSED, POPUP_BLOCKED, linkAllowed, openInNewTab } from '../web/web-host.mjs'
 import { attachmentInfo, downloadAttachment, fetchAttachment, sendAttachment, triggerDownload } from '../web/web-attach.mjs'
-import { CONNECT_FAILED, OFFLINE_TEXT, SUSPENDED_CODE } from '../notice/plain-errors.mjs'
+import { CONNECT_FAILED, OFFLINE_TEXT } from '../notice/plain-errors.mjs'
+import { SUSPENDED_CODE } from '../notice/suspended.mjs'
 import { canRetry, LIFF_TEXT } from './liff-login.mjs'
 
 export const LIFF_GROUP_ACTIONS = Object.freeze(['group_invite_preview', 'group_invite_accept', 'group_card_submit'])

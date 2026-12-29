@@ -1,4 +1,5 @@
-import { SUSPENDED_TEXT, isConnectFailed, isSuspended, isTimeout } from '../notice/plain-errors.mjs'
+import { isConnectFailed, isTimeout } from '../notice/plain-errors.mjs'
+import { SUSPENDED_TEXT, isSuspended } from '../notice/suspended.mjs'
 
 export function connReason(e) {
   const m = String(e?.message ?? e ?? '')

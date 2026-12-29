@@ -1,6 +1,7 @@
 import { t } from '../i18n/t.mjs'
 import { createLiffShare } from './liff-share.mjs'
-import { OFFLINE_TEXT, TENANT_INACTIVE_CODE } from '../notice/plain-errors.mjs'
+import { OFFLINE_TEXT } from '../notice/plain-errors.mjs'
+import { TENANT_INACTIVE_CODE } from '../notice/suspended.mjs'
 import { REQUEST_TIMEOUT_MS, WEB_DEVICE_HEADER, WEB_FULL_CODE } from '../web/web-backend.mjs'
 import { timeoutSignal } from '../web/timeout-signal.mjs'
 import { visibleName } from '../partner/partner-name.mjs'
