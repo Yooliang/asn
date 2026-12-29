@@ -57,7 +57,7 @@ export function createListPace({ now = () => Date.now(), restHidden = false } = 
     ms: (base, slow = slowMs) => (slowed() ? Math.max(base, resume ? RESUME_FLOOR_MS : slow) : base),
     resuming: () => resume && slowed(),
     floor,
-    hidden: (base, ms = floor(base)) => (restHidden ? Infinity : ms),
+    hidden: ms => (restHidden ? Infinity : ms),
     onTurn(fn) { pulls.push(fn) },
     onChanged(key, fn) { asks.set(key, [...(asks.get(key) ?? []), fn]) },
   }
@@ -66,5 +66,14 @@ export function createListPace({ now = () => Date.now(), restHidden = false } = 
 export function wakeOnForeground(screen, queries) {
   const wake = () => { for (const q of queries) void q.wake() }
   screen.onFocus(wake)
-  screen.onVisibility(() => { if (screen.visible()) wake() })
+  let asking = false, again = false
+  screen.onVisibility(async () => {
+    again = true
+    if (asking) return
+    asking = true
+    try {
+      while (again && screen.refresh) { again = false; await screen.refresh() }
+    } finally { asking = false }
+    if (screen.visible()) wake()
+  })
 }

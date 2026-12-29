@@ -113,6 +113,12 @@ impl Relay {
         Some(Duration::from_millis(left))
     }
 
+    pub(super) async fn foreground_gone(&self) {
+        while let Some(left) = self.foreground_left().filter(|d| !d.is_zero()) {
+            tokio::time::sleep(left).await;
+        }
+    }
+
     pub(super) fn foreground_at(&self, now_ms: u64) -> bool {
         let t = self.foreground_ms.load(Ordering::SeqCst);
         t != 0 && now_ms.saturating_sub(t) <= FG_TTL_MS

@@ -29,7 +29,7 @@ export function createPushSync({ native, register, unregister, signedIn = () => 
     timer = setTimer(() => { timer = 0; if (!stopped && signedIn() && enabled()) native.requestToken() }, PUSH_RETRY_MS)
   }
   async function onToken(token) {
-    if (!isPushToken(token)) { log('push: 權杖格式不對，不送'); return }
+    if (!isPushToken(token)) { registered = false; log('push: 權杖格式不對，不送'); return }
     try {
       await register(token)
       registered = true
@@ -47,8 +47,8 @@ export function createPushSync({ native, register, unregister, signedIn = () => 
     if (!enabled()) return   // 使用者關掉了：不管外殼推什麼進來都不註冊
     if (e.t === 'token') void onToken(e.token)
     else if (e.t === 'perm') { if (e.granted === true) sync(true) }
-    else if (e.t === 'refresh') sync(true)
-    else if (e.t === 'token-error') { log('push: 取不到權杖'); retryLater() }
+    else if (e.t === 'refresh') { registered = false; sync(true) }
+    else if (e.t === 'token-error') { registered = false; log('push: 取不到權杖'); retryLater() }
   }
   function sync(force = false) {
     if (stopped || !signedIn()) return

@@ -215,7 +215,7 @@ fn _6208_守門_每個有後援輪詢的迴圈都問同一份節奏_名單回報
     assert!(!presence.contains("poll_pace") && !presence.contains("polls.due") && !presence.contains("polls.every"), "在線回報不能照共用節奏拉長間隔");
     assert_eq!(presence.matches("polls.").count(), 1, "在線回報只看節奏有沒有變，好馬上重報");
     assert!(presence.contains("let mut pace = r.link.polls.watch();") && presence.contains("_ = pace.turned() => if !r.presence_live_wanted() && !r.presence_front_calm() {"));
-    assert!(presence.contains("let Some(live) = r.presence_live_wait().or_else(|| r.presence_front_calm().then_some(every * PRESENCE_FRONT_TIMES)) else {"), "放慢只照後台接受的有效期；手機在前景頂多隔兩倍");
+    assert!(presence.contains("let Some(live) = r.presence_live_wait().or_else(|| r.presence_front_calm().then(|| front_every(every))) else {"), "放慢只照後台接受的有效期；手機在前景例外，最多隔一倍半");
     assert!(read("bridge/mod/start_run.rs").contains("_ = roster.tick() => core.refresh_roster(now()).await"));
     assert!(read("inbox_mode.rs").contains("_ = roster_t.tick() => roster_once("));
 }

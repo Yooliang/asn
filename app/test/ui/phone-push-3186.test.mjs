@@ -120,6 +120,14 @@ test('#8823 推播註冊好沒有：後台收下權杖才算；沒權限、關�
   native.emit({ t: 'token', token: TOKEN })
   await settle()
   assert.equal(push.pushed(), true)
+  for (const [what, e] of [['系統換了權杖', { t: 'refresh' }], ['取不到權杖', { t: 'token-error' }], ['權杖格式不對', { t: 'token', token: 'x' }]]) {
+    native.emit(e)
+    await settle()
+    assert.equal(push.pushed(), false, what)
+    native.emit({ t: 'token', token: TOKEN })
+    await settle()
+    assert.equal(push.pushed(), true, `${what}，重新註冊好了`)
+  }
   native.state = () => 'denied'
   assert.equal(push.pushed(), false, '通知權限被收回')
   native.state = () => 'granted'

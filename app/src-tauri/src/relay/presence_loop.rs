@@ -12,7 +12,9 @@ pub(super) fn live_ms_of(v: &Value) -> u64 {
 
 const PRESENCE_SLOW_FACTOR: u32 = 5;
 
-const PRESENCE_FRONT_TIMES: u32 = 2;
+fn front_every(every: Duration) -> Duration {
+    every * 3 / 2
+}
 
 pub async fn presence_loop<F, Fut>(r: &Relay, version: &str, first: Duration, every: Duration, mut on_ok: F)
 where
@@ -33,7 +35,7 @@ where
             tokio::time::sleep(every * PRESENCE_SLOW_FACTOR).await;
             continue;
         }
-        let Some(live) = r.presence_live_wait().or_else(|| r.presence_front_calm().then_some(every * PRESENCE_FRONT_TIMES)) else {
+        let Some(live) = r.presence_live_wait().or_else(|| r.presence_front_calm().then(|| front_every(every))) else {
             tokio::select! {
                 _ = tokio::time::sleep(every) => {}
                 _ = r.presence_wake.notified() => {}
@@ -45,6 +47,7 @@ where
             tokio::select! {
                 _ = tokio::time::sleep_until(due) => break,
                 _ = r.presence_wake.notified() => break,
+                _ = r.foreground_gone(), if r.presence_foreground() == Some(true) => break,
                 _ = pace.turned() => if !r.presence_live_wanted() && !r.presence_front_calm() {
                     break;
                 },
@@ -259,7 +262,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn _8823_安裝與更新請求還沒改走即時連線_這版不放慢也不帶秒數() {
+    async fn _8823_電腦_安裝與更新請求還沒改走即時連線_這版不放慢也不帶秒數() {
         let (url, seen) = super::super::tests::fake_server_with(200, r#"{"ok":true,"live_seconds":600}"#);
         let r = Arc::new(Relay::new(url, "k".into(), "H".into(), "H-ASN".into()));
         slow_pace(&r);
@@ -352,12 +355,35 @@ mod tests {
     }
 
     #[test]
-    fn _8823_手機在前景放慢後_漏一次也還在三分鐘內() {
-        assert!(PRESENCE_EVERY_MS * u64::from(PRESENCE_FRONT_TIMES) < 180_000);
+    fn _8823_手機在前景放慢後_一次沒報成再試一次_還在三分鐘內() {
+        let every = Duration::from_millis(PRESENCE_EVERY_MS);
+        let timeout = Duration::from_secs(10);
+        assert!(include_str!("presence_loop.rs").contains("r.report_presence(version, Duration::from_secs(10))"));
+        assert!(front_every(every) + timeout + every < Duration::from_secs(180));
     }
 
     #[tokio::test]
-    async fn _8823_手機在前景_連線正常隔兩倍才報_不帶秒數_斷線或報失敗就照每個間隔() {
+    async fn _8823_手機在前景隔久一點報_頁面被凍住沒說進背景_前景一過期就報() {
+        let (url, seen) = super::super::tests::fake_server_with(200, r#"{"ok":true,"live_seconds":600}"#);
+        let r = Arc::new(Relay::new(url, "k".into(), "H".into(), "手機".into()).with_foreground_report());
+        r.set_foreground_at(true, crate::heartbeat::now_ms() - crate::relay::FG_TTL_MS + 700);
+        slow_pace(&r);
+        let h = spawn_loop(&r, Duration::from_secs(30));
+        assert!(sent(&seen, 1).await);
+        assert!(seen.lock().unwrap()[0].contains(r#""foreground":true"#));
+        let told = || seen.lock().unwrap().iter().any(|b| b.contains(r#""foreground":false"#));
+        for _ in 0..300 {
+            if told() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        assert!(told(), "前景過期就報，不用等滿四十五秒");
+        h.abort();
+    }
+
+    #[tokio::test]
+    async fn _8823_手機在前景_連線正常隔一倍半才報_不帶秒數_斷線或報失敗就照每個間隔() {
         const EVERY: Duration = Duration::from_millis(200);
         let (code, hits) = (Arc::new(AtomicUsize::new(200)), Arc::new(AtomicUsize::new(0)));
         let r = Arc::new(Relay::new(switchable_server(code.clone(), hits.clone()), "k".into(), "H".into(), "手機".into()).with_foreground_report());
@@ -374,7 +400,7 @@ mod tests {
         };
         assert!(wait_for(&hits, 1).await);
         let calm = within(10).await;
-        assert!((4..=5).contains(&calm), "隔兩倍才報：{calm}");
+        assert!((5..=7).contains(&calm), "隔一倍半才報：{calm}");
         code.store(500, Ordering::SeqCst);
         within(2).await;
         let failing = within(10).await;

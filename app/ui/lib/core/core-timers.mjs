@@ -15,7 +15,7 @@ export function createCoreTimers({ refreshList, pullInbox, syncReads, readsDue, 
     await screen.refresh?.()
     return lastSeen = screen.visible()
   }
-  const list = createPacedQuery({ run: refreshList, shown, shownMs: () => { const n = firstListFails(); return soonerAfterFails(n, n > 0 ? rosterMs : listMsNow(), FIRST_LIST_RETRY_MS) }, hiddenMs: () => listPace?.hidden(ROSTER_HIDDEN_MS) ?? ROSTER_HIDDEN_MS, online, offlineMs: OFFLINE_RETRY_MS, now: clock })
+  const list = createPacedQuery({ run: refreshList, shown, shownMs: () => { const n = firstListFails(); return soonerAfterFails(n, n > 0 ? rosterMs : listMsNow(), FIRST_LIST_RETRY_MS) }, hiddenMs: () => listPace?.hidden(listPace.floor(ROSTER_HIDDEN_MS)) ?? ROSTER_HIDDEN_MS, online, offlineMs: OFFLINE_RETRY_MS, now: clock })
   const mailMs = () => soonerAfterFails(inboxFails(), sinceMs(slowAt, clock()) < slowSpan ? Math.max(pollMs, slowMs) : pollMs)
   const inbox = createPacedQuery({ run: pullInbox, shown: mailRests ? shown : undefined, shownMs: mailMs, hiddenMs: () => (mailRests?.() ? Infinity : mailMs()), online, offlineMs: OFFLINE_RETRY_MS, now: clock })
   listPace?.onTurn(() => { if (live) void list.wake(true) })
@@ -38,7 +38,7 @@ export function createCoreTimers({ refreshList, pullInbox, syncReads, readsDue, 
       const listTick = async () => {
         const slowed = listMsNow() > rosterMs
         if (await list.tick()) { if (slowed && lastSeen) readsAt = clock(); return }
-        if ((lastSeen && !slowed) || !online() || !readsDue() || sinceMs(readsAt, clock()) < listMs) return
+        if ((!lastSeen && listPace?.hidden(0) === Infinity) || (lastSeen && !slowed) || !online() || !readsDue() || sinceMs(readsAt, clock()) < listMs) return
         readsAt = clock()
         await syncReads()
       }

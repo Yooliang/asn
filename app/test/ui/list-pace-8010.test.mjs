@@ -281,9 +281,10 @@ test('#8823 補漏模式：六樣不自己問，看得到、看不到都一樣�
   await w.pass(10 * MIN)
   assert.deepEqual(await w.during(p, HOUR), { ...none, inbox: 6, reads: 0, cards: 0 })
   p.show(false)
+  await settle()
   assert.deepEqual(await w.pullsIn(p, 40 * MIN), none, '看不到時不會比看得到問得勤')
-  assert.match(line(roster, 'export const roomsPace'), /hiddenMs: \(\) => listPace\.hidden\(5 \* 60_000, hub\.anyUnread\(\) \? 60_000 : undefined\) \}\)/, '群組清單看不到時也跟著放慢（測試頁的主視窗永遠算看得到，這裡另外釘住）')
-  assert.match(fs.readFileSync(new URL('../../ui/lib/core/core-timers.mjs', import.meta.url), 'utf8'), /hiddenMs: \(\) => listPace\?\.hidden\(ROSTER_HIDDEN_MS\) \?\? ROSTER_HIDDEN_MS/, '名單看不到時也跟著放慢')
+  assert.match(line(roster, 'export const roomsPace'), /hiddenMs: \(\) => listPace\.hidden\(hub\.anyUnread\(\) \? 60_000 : listPace\.floor\(5 \* 60_000\)\) \}\)/, '群組清單看不到時也跟著放慢（測試頁的主視窗永遠算看得到，這裡另外釘住）')
+  assert.match(fs.readFileSync(new URL('../../ui/lib/core/core-timers.mjs', import.meta.url), 'utf8'), /hiddenMs: \(\) => listPace\?\.hidden\(listPace\.floor\(ROSTER_HIDDEN_MS\)\) \?\? ROSTER_HIDDEN_MS/, '名單看不到時也跟著放慢')
 })
 
 test('#8823 放慢訊號沒帶補漏、或 mail_ms 沒放慢：照 #8010 的節奏', async t => {
