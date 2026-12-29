@@ -369,7 +369,8 @@ export const pushLog = id => {
   logs[id] = [...l, ...left]; wideLogs[id] = wide; emit('asn:log', { id, log: [...wide, ...left], unread: room && !hub.st.logs[roomIdOf(id)] })
   if (room) emit('asn:room', { id, cards: hub.st.cards[roomIdOf(id)] ?? [], note: hub.st.note, unreadable: hub.st.readErr[roomIdOf(id)] ?? '', cardView: hub.cardViewOf(roomIdOf(id)) })
 }
-if (!info.shot) startForegroundReread({ screen: pageScreen, relogin: reloginWatch, releases, loadReleases: refreshReleases, syncReads: () => core.syncReads(), readPoll: isPhone })
+if (!info.shot) startForegroundReread({ screen: pageScreen, relogin: reloginWatch, releases, loadReleases: refreshReleases, syncReads: () => core.syncReads(), readPoll: isPhone, resuming: () => listPace.resuming() })
+listPace.onChanged('reads', () => void core.syncReads())
 const refillViewing = createViewingRefill({
   active: () => ui.active, covered: coveredByList, narrow: () => narrowNow().narrow,
   markRead: id => (id === NOTICE_ID ? readListedNotices() : core.markRead(id)), syncHistory: id => core.syncHistory(id), syncReads: () => core.syncReads(),

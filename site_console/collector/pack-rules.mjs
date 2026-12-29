@@ -1,4 +1,4 @@
-import { firstLineOf, isTrusted, isUser, latestChecks, reviewerOf, reviewStatus, rollupChecks, settleAggregates, verdictOf } from './lib.mjs';
+import { currentChecks, firstLineOf, isTrusted, isUser, reviewerOf, reviewStatus, rollupChecks, verdictOf } from './lib.mjs';
 import { jobInfo, workflowInfo } from './names.mjs';
 import { RIDE_LABEL, rideNote } from './pack-rule.mjs';
 import { LABEL } from './queries.mjs';
@@ -22,7 +22,7 @@ function latestRuns(suites) {
 export function headChecks(commit) {
   const contexts = commit?.statusCheckRollup?.contexts ?? { totalCount: 0, nodes: [] };
   const suites = commit?.checkSuites ?? { totalCount: 0, nodes: [] };
-  const checks = settleAggregates(latestChecks(rollupChecks(commit)));
+  const checks = currentChecks(rollupChecks(commit));
   const runs = latestRuns(suites.nodes);
   const named = (state) => checks.filter((c) => c.state === state);
   const listed = new Set([...named('fail'), ...named('cancel')].map((c) => c.workflow));

@@ -11,6 +11,7 @@ export const MAX_OPEN = 3
 export const REPORT_EVERY_S = 15
 export const WAIT_ACCEPT_EVERY_S = 1
 export const WAIT_ACCEPT_FOR_S = 60
+export const WAIT_ACCEPT_GIVE_UP_S = 120
 export const LOST_AFTER_MS = 90_000
 export const CHANNEL_HEARTBEAT_MS = 25_000
 export const CHANNEL_RETRY_MIN_MS = 1_000
@@ -24,6 +25,8 @@ export function endText(reason) {
 }
 
 export const reportWaitS = (accepted, waitedS) => (!accepted && waitedS < WAIT_ACCEPT_FOR_S ? WAIT_ACCEPT_EVERY_S : REPORT_EVERY_S)
+
+export const acceptTimedOut = (accepted, waitedS) => !accepted && waitedS >= WAIT_ACCEPT_GIVE_UP_S
 
 export function stepOf(report) {
   const s = k => (typeof report?.[k] === 'string' ? report[k] : null)
@@ -253,6 +256,7 @@ export function createWebRemoteViews({ api, signKey, meNode, openChannel, emit, 
           failedSince ??= at
           if (sinceMs(failedSince, at) > LOST_AFTER_MS) return 'failed'
         }
+        if (acceptTimedOut(eph === null, Math.floor(Math.max(0, at - began) / 1000))) return 'no_response'
         if (Math.floor(at / 1000) >= s.expiresS) return 'expired'
         const before = want(id)
         const waitS = reportWaitS(eph === null, Math.floor(Math.max(0, now() - began) / 1000))
