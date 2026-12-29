@@ -231,12 +231,20 @@ impl PiEngine {
         let w = ws.iter().find(|w| w.name == to).ok_or_else(|| format!("pi 視窗「{to}」不在線"))?;
         Ok((w.session_id.clone().ok_or("pi 視窗還沒準備好收信")?, w.pid))
     }
+    fn readable<'a>(&self, sid: &str, text: &'a str) -> std::borrow::Cow<'a, str> {
+        let old = (!reads_tips(&self.home, sid)).then(|| crate::bridge::mail::tips::for_old_pi(text)).flatten();
+        old.map_or(text.into(), Into::into)
+    }
     fn handed(&self, id: &str, to: &str) {
         self.ctx.log(format!("pi: mail id={id} spooled for {to}"));
         if self.ctx.events.send(EngineEvent::Sent(id.to_string())).is_err() {
             self.ctx.log(format!("pi: mail id={id} spooled, but nobody is listening for it"));
         }
     }
+}
+
+pub(super) fn wrote_it(pid: u32, at: u64) -> bool {
+    crate::heartbeat::pid_alive(pid) && crate::heartbeat::process_started_ms(pid).is_none_or(|born| born <= at.saturating_add(2_000))
 }
 
 pub fn owner_ask_note() -> Option<&'static str> {
@@ -274,15 +282,14 @@ impl Engine for PiEngine {
     }
     fn deliver(&self, id: &str, to: &str, text: &str) -> Result<(), String> {
         let sid = self.named_window(to)?.0;
-        let old = (!reads_tips(&self.home, &sid)).then(|| crate::bridge::mail::tips::for_old_pi(text)).flatten();
-        write_inbox(&self.home, &sid, id, to, old.as_deref().unwrap_or(text), PiEngine::now())?;
+        write_inbox(&self.home, &sid, id, to, &self.readable(&sid, text), PiEngine::now())?;
         self.handed(id, to);
         Ok(())
     }
     fn deliver_followed(&self, id: &str, to: &str, text: &str) -> Option<Result<(String, u32), String>> {
         let (sid, pid) = self.named_window(to).ok().filter(|(sid, _)| reports_letters(&self.home, sid))?;
         if matches!(self.letter_seen(&sid, id), None | Some(LetterSeen::Cut)) {
-            if let Err(why) = spool_letter(&self.home, &sid, id, to, text, PiEngine::now()) {
+            if let Err(why) = spool_letter(&self.home, &sid, id, to, &self.readable(&sid, text), PiEngine::now()) {
                 return Some(Err(why));
             }
         }
@@ -291,7 +298,7 @@ impl Engine for PiEngine {
     }
     fn letter_seen(&self, sid: &str, id: &str) -> Option<LetterSeen> {
         let ws = read_windows(&windows_dir(&self.home), PiEngine::now(), crate::heartbeat::pid_alive);
-        letter_seen(&self.home, sid, id, ws.iter().any(|w| w.session_id.as_deref() == Some(sid)), crate::heartbeat::pid_alive)
+        letter_seen(&self.home, sid, id, ws.iter().any(|w| w.session_id.as_deref() == Some(sid)), wrote_it)
     }
 }
 

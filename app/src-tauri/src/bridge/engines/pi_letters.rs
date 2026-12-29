@@ -23,12 +23,25 @@ fn files(home: &Path, sid: &str, id: &str) -> Option<(PathBuf, PathBuf)> {
     (valid_sid(sid) && valid_sid(id)).then(|| (dir.join(format!("{id}.json")), dir.join("done").join(format!("{id}.json"))))
 }
 
-pub fn letter_seen(home: &Path, sid: &str, id: &str, open: bool, alive: impl Fn(u32) -> bool) -> Option<LetterSeen> {
+pub fn letter_seen(home: &Path, sid: &str, id: &str, open: bool, alive: impl Fn(u32, u64) -> bool) -> Option<LetterSeen> {
     let (spool, done) = files(home, sid, id)?;
+    let seen = seen_in(&spool, &done, open, ext_of(home, sid), alive)?;
+    if seen == LetterSeen::Cut {
+        clear(&done).ok()?;
+    }
+    Some(seen)
+}
+
+fn clear(done: &Path) -> std::io::Result<()> {
+    std::fs::remove_file(done).or_else(|e| if e.kind() == std::io::ErrorKind::NotFound { Ok(()) } else { Err(e) })
+}
+
+fn seen_in(spool: &Path, done: &Path, open: bool, ext: u64, alive: impl Fn(u32, u64) -> bool) -> Option<LetterSeen> {
+    let waiting = spool.exists();
     if done.exists() {
-        let receipt = read(&done)?;
+        let Ok(receipt) = serde_json::from_str::<Value>(&std::fs::read_to_string(done).ok()?) else { return Some(LetterSeen::Cut) };
         let here = match receipt["pid"].as_u64().and_then(|p| u32::try_from(p).ok()) {
-            Some(pid) => alive(pid),
+            Some(pid) => alive(pid, receipt["at"].as_u64().unwrap_or(u64::MAX)),
             None => open,
         };
         return Some(match receipt["step"].as_str() {
@@ -36,12 +49,12 @@ pub fn letter_seen(home: &Path, sid: &str, id: &str, open: bool, alive: impl Fn(
             Some("back") => LetterSeen::Cut,
             Some("in") if here => LetterSeen::Entered { ran: receipt["ran"] == true },
             Some(_) => LetterSeen::Cut,
-            None if receipt["ledger"] != true || ext_of(home, sid) < LETTERS_EXT => LetterSeen::Over,
+            None if receipt["ledger"] != true || ext < LETTERS_EXT => LetterSeen::Over,
             None if here => LetterSeen::Entered { ran: true },
             None => LetterSeen::Cut,
         });
     }
-    if spool.exists() && (open || std::fs::remove_file(&spool).is_err()) {
+    if waiting && (open || std::fs::remove_file(spool).is_err()) {
         return Some(LetterSeen::Queued);
     }
     Some(LetterSeen::Cut)
@@ -49,11 +62,7 @@ pub fn letter_seen(home: &Path, sid: &str, id: &str, open: bool, alive: impl Fn(
 
 pub fn spool_letter(home: &Path, sid: &str, id: &str, to: &str, text: &str, now_ms: u64) -> Result<(), String> {
     let (_, done) = files(home, sid, id).ok_or("這封信的資料不完整，沒有送出")?;
-    if let Err(e) = std::fs::remove_file(&done) {
-        if done.exists() {
-            return Err(format!("清不掉上次的收信紀錄：{e}"));
-        }
-    }
+    clear(&done).map_err(|e| format!("清不掉上次的收信紀錄：{e}"))?;
     write_inbox_file(home, sid, id, text.len(), json!({ "v": 1, "id": id, "to": to, "text": text, "at": now_ms, "ledger": true }))
 }
 
@@ -92,7 +101,7 @@ mod tests {
         }
 
         fn seen(&self, open: bool, live: u32) -> LetterSeen {
-            letter_seen(self.home.path(), &self.sid, &self.id, open, |p| p == live).unwrap()
+            letter_seen(self.home.path(), &self.sid, &self.id, open, |p, _| p == live).unwrap()
         }
 
         fn spool(&self) {
@@ -142,5 +151,56 @@ mod tests {
         d.put_done(&d.vector["receipts"]["running"]);
         d.spool();
         assert_eq!((d.files().1.exists(), d.seen(true, 7)), (false, LetterSeen::Queued));
+    }
+
+    #[test]
+    fn _5162_算做到一半要重給時_舊收據一起收掉_開關關回去或換回舊版也收得到() {
+        let d = Desk::new(LETTERS_EXT);
+        for name in ["back", "running", "waiting"] {
+            d.put_done(&d.vector["receipts"][name]);
+            assert_eq!((d.seen(false, 8), d.files().1.exists()), (LetterSeen::Cut, false), "{name}");
+            super::super::pi::write_inbox(d.home.path(), &d.sid, &d.id, "pi-demo", "嗨", NOW).unwrap();
+            assert!(d.files().0.exists(), "{name}：照舊的寫法真的放進收件匣");
+            std::fs::remove_file(d.files().0).unwrap();
+        }
+        d.put_done(&d.vector["receipts"]["over"]);
+        assert_eq!((d.seen(false, 8), d.files().1.exists()), (LetterSeen::Over, true), "做完的收據留著");
+    }
+
+    #[test]
+    fn _5162_看到一半_pi_剛好拿走_不當成不見了() {
+        let d = Desk::new(LETTERS_EXT);
+        let (spool, done) = d.files();
+        std::fs::create_dir_all(done.parent().unwrap()).unwrap();
+        for round in 0..300 {
+            d.spool();
+            let moved = std::sync::atomic::AtomicBool::new(false);
+            std::thread::scope(|s| {
+                s.spawn(|| {
+                    std::fs::rename(&spool, &done).unwrap();
+                    moved.store(true, std::sync::atomic::Ordering::SeqCst);
+                });
+                while !moved.load(std::sync::atomic::Ordering::SeqCst) {
+                    assert_ne!(seen_in(&spool, &done, true, LETTERS_EXT, |_, _| true), Some(LetterSeen::Cut), "第 {round} 次");
+                }
+            });
+        }
+    }
+
+    #[test]
+    fn _5162_收據是空的或壞掉_那是當機留下的_重給() {
+        let d = Desk::new(LETTERS_EXT);
+        for text in ["", "{\"v\":1,"] {
+            d.put_done(&json!({}));
+            std::fs::write(d.files().1, text).unwrap();
+            assert_eq!(d.seen(true, 7), LetterSeen::Cut, "{text}");
+        }
+    }
+
+    #[test]
+    fn _5162_程序編號被別的程式拿去用_不當成還在做() {
+        let (me, now) = (std::process::id(), crate::heartbeat::now_ms());
+        assert!(super::super::pi::wrote_it(me, now));
+        assert!(!super::super::pi::wrote_it(me, now - 86_400_000), "收據比這個程序開始的時間還早");
     }
 }

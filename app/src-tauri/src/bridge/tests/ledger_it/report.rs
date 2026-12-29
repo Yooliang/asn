@@ -90,3 +90,19 @@ async fn _5162_舊外掛沒有逐封回報_照畫面停下來判斷() {
     h.core.tick(T0 + 2 * MIN).await;
     assert_eq!(acked(&h), json!(1));
 }
+
+#[tokio::test]
+async fn _5162_上一次當掉留下的_不知道做完沒_不當成這一次已經送進去() {
+    let mut h = window("idle").await;
+    h.core.pull("startup", T0).await;
+    says(&h, "idle", "", T0, "lost");
+    let calls = submitter(&mut h, vec![not_back_yet()]);
+    h.fr.say(1, own_letter(1));
+    h.core.pull_mail("bell-mail", T0 + 1).await;
+    h.core.tick(T0 + 5_000).await;
+    assert_eq!((steps(&h), count(&calls)), (vec!["claimed".to_string()], 1), "外掛還沒說送進去");
+    put_status(&h, json!({ "state": "idle", "plugin": NEW, "at": T0 + 6_000, "letters": uid_step(1, "lost"), "control": { "id": uid(1), "ok": false, "detail": "submit ms=3 wait=false asUser=true next=drop reason=別的指令", "at": T0 + 6_000 } }));
+    h.core.tick(T0 + 10_000).await;
+    h.core.pull("retry", T0 + 10_001).await;
+    assert_eq!((h.said().len(), acked(&h)), (1, json!(0)), "改由收發室轉交，沒有漏掉");
+}

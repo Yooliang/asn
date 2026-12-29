@@ -318,7 +318,7 @@ impl Core {
     }
 
     fn flight_landed(&self, f: &Flight) -> bool {
-        matches!(roster::mod_letter(&self.cfg.status_dir, &f.sid, &f.mail_id), Ok(Some(_)))
+        self.letter_went_in(&f.sid, &f.mail_id)
     }
 
     fn flight_released(&self, f: &Flight) -> bool {

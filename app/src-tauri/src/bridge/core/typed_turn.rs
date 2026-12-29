@@ -127,10 +127,14 @@ impl Core {
         Ok(())
     }
 
+    pub(super) fn letter_went_in(&self, sid: &str, id: &str) -> bool {
+        matches!(roster::mod_letter(&self.cfg.status_dir, sid, id), Ok(Some(LetterStep::In | LetterStep::Over)))
+    }
+
     pub(super) fn typed_after_all(&mut self, m: &Mail) -> bool {
         let Some(to) = m.to_agent.as_deref().and_then(|t| self.partner_at(t)) else { return false };
         let Some(sid) = self.window(Some(&to)).and_then(|w| w.session_id.clone()) else { return false };
-        if !matches!(roster::mod_letter(&self.cfg.status_dir, &sid, &m.id), Ok(Some(_))) {
+        if !self.letter_went_in(&sid, &m.id) {
             return false;
         }
         let Some(turn) = self.turn_before(m, &to, &sid) else { return false };
@@ -139,7 +143,13 @@ impl Core {
     }
 
     async fn watch_receipt(&mut self, id: &str, turn: &Turn) {
-        let Some(seen) = self.engines.as_ref().and_then(|e| e.letter_seen(&turn.sid, id)) else { return };
+        let Some(seen) = self.engines.as_ref().and_then(|e| e.letter_seen(&turn.sid, id)) else {
+            let now = self.now;
+            if self.ledger_slip_mut(id).is_some_and(|s| s.rest.replace(now).is_none()) {
+                self.log.line(&format!("id={id} cannot read how far {} got with it, looking again until it can", turn.name));
+            }
+            return;
+        };
         if turn.landed.is_none() && matches!(seen, LetterSeen::Entered { .. } | LetterSeen::Over) {
             self.turn_landed(id).await;
         }
@@ -176,10 +186,11 @@ impl Core {
                 continue;
             }
             let Ok(step) = roster::mod_letter(&self.cfg.status_dir, &turn.sid, &id) else { continue };
-            if step.is_some() && turn.landed.is_none() {
+            let went_in = matches!(step, Some(LetterStep::In | LetterStep::Over));
+            if went_in && turn.landed.is_none() {
                 self.turn_landed(&id).await;
             }
-            let Some(landed) = turn.landed.or(step.map(|_| self.now)) else {
+            let Some(landed) = turn.landed.or(went_in.then_some(self.now)) else {
                 self.resume_flight(&id);
                 continue;
             };

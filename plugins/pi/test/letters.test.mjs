@@ -70,6 +70,7 @@ function open(t, box, { throws = false } = {}) {
     fire,
     start: () => fire('session_start'),
     poll: () => ticks.forEach(fn => fn()),
+    each: i => ticks[i](),
     run: async () => { state.idle = false; await fire('agent_start') },
     settle: async () => { state.idle = true; await fire('agent_settled') },
     ids: () => sent.map(s => s.message.details.id),
@@ -218,4 +219,51 @@ test('#5162 收據寫不進去要講出來，不當掉', t => {
   assert.equal(said.length, 1)
   assert.match(said[0], /記不下/)
   ackEntry(box.inbox, SID, A)
+})
+
+test('#5162 做完的收據一時寫不進去：先記著，心跳時補寫，不會一直停在做到一半', async t => {
+  const box = temp(t)
+  box.put(A, vector.spool.followed)
+  const pi = open(t, box)
+  await pi.start()
+  pi.poll()
+  await pi.run()
+  const real = fs.renameSync
+  let blocked = true
+  t.mock.method(fs, 'renameSync', (from, to) => {
+    if (blocked && to.endsWith(path.join('done', `${A}.json`))) throw Object.assign(new Error('檔案被占用'), { code: 'EBUSY' })
+    return real(from, to)
+  })
+  const said = t.mock.method(console, 'error', () => {})
+  await pi.settle()
+  pi.poll()
+  assert.equal(box.receipt(A).step, 'in')
+  assert.equal(said.mock.calls.filter(c => String(c.arguments[0]).includes('記不下')).length, 1, '同一件事只講一次')
+  blocked = false
+  pi.poll()
+  assert.deepEqual([box.receipt(A).step, box.receipt(A).ran, pi.ids()], ['over', true, [A]])
+})
+
+test('#5162 有一封拿不動：講一次原因，後面的信照收，等一下再試它', async t => {
+  const box = temp(t)
+  box.put(A, { ...vector.spool.followed, at: 1 })
+  box.put(B, { ...vector.spool.followed, at: 2 })
+  const pi = open(t, box)
+  await pi.start()
+  const real = fs.renameSync
+  let blocked = true
+  t.mock.method(fs, 'renameSync', (from, to) => {
+    if (blocked && from.endsWith(`${A}.json`)) throw Object.assign(new Error('沒有權限'), { code: 'EPERM' })
+    return real(from, to)
+  })
+  const said = t.mock.method(console, 'error', () => {})
+  const inbox = () => pi.each(1)
+  inbox()
+  inbox()
+  assert.deepEqual([pi.ids(), said.mock.calls.length], [[B], 1])
+  await pi.run()
+  await pi.settle()
+  blocked = false
+  pi.poll()
+  assert.deepEqual(pi.ids(), [B, A])
 })

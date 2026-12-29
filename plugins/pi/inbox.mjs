@@ -157,11 +157,7 @@ function parseEntry(file, id) {
   return null
 }
 
-/**
- * 取下一批還沒注入的信（依 at 排序、最多 limit 封）。
- * 去重：seen（記憶體）＋ done/（重開 pi 也有效）；已在 done/ 的重複收件檔順手清掉。壞檔、檔名與 id 不符、暫存檔略過。
- */
-export function nextEntries(inboxDir, sessionId, seen, limit = 5) {
+export function nextEntries(inboxDir, sessionId, seen, limit = 5, stuck = new Set()) {
   if (!validSessionId(sessionId)) return []
   const dir = path.join(inboxDir, sessionId)
   let names
@@ -177,7 +173,7 @@ export function nextEntries(inboxDir, sessionId, seen, limit = 5) {
     if (!ID_RE.test(id)) continue
     const e = parseEntry(path.join(dir, n), id)
     if (e?.ledger === true) {
-      out.push(e)
+      if (!stuck.has(id)) out.push(e)
       continue
     }
     if (fs.existsSync(path.join(dir, 'done', n))) {

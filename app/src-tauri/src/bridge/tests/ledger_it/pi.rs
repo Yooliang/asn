@@ -286,3 +286,16 @@ async fn _5162_不會逐封回報的引擎_照舊等附件下載好才交_不當
     tokio::time::sleep(std::time::Duration::from_millis(200)).await;
     assert_eq!(*got.lock().unwrap(), ["看一下\n〔照片〕貓.webp（image/webp，2 KB，10×20）已下載到：/w/貓.webp"]);
 }
+
+#[tokio::test]
+async fn _5162_還不會讀提示欄位的_pi_逐封回報這條路也照舊寫法給_提醒只有一句() {
+    let mut d = Desk::new(EXT).await;
+    let tips = json!({ "v": 1, "acts": [], "now": { "at": "2023-11-14T22:13:20Z" } });
+    d.h.fr.say_to(PI, 1, letter(1, json!({ "to_agent": "pi-demo", "tips": tips })));
+    d.pull(T0 + 2).await;
+    let followed = d.spool().unwrap();
+    assert_eq!(followed["ledger"], true);
+    let text = followed["text"].as_str().unwrap();
+    let note = crate::bridge::mail::responsive_note("pi");
+    assert_eq!(text.lines().filter(|l| *l == note).count(), 1, "{text}");
+}
