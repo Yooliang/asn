@@ -407,7 +407,7 @@ POST ?action=partner_status  {"partner_id":"p_…","text":"在審網頁版登入
          "members":[ {"key":"~u:<帳號代號>","name":"…","display_label":"…"}, … ] } ]}
 ```
 
-`mine` 是你在這個群組裡的成員身分（可能有好幾個：節點本身與各視窗）。
+`mine` 是你在這個群組裡的成員身分（可能有好幾個：節點本身與各視窗）。`last_seq` 是這個群組最新到第幾則：不比你收到的位置大，就是沒有新訊息，這一輪不用 `room_read`；沒帶 `last_seq` 時照舊去讀。
 
 後台替你的帳號打開兩人對話時，`room_list` 另帶 `"dm_rooms":true` 與 `pairs`（每個一對一對話一筆：`room`、`key` 你在裡面的身分、`last_seq`、`read_seq`、`visible_from_seq`、`cursor`）。沒有這兩欄就是還沒打開，一切照舊。打開後怎麼收見第 4.12 節。
 
@@ -1208,6 +1208,7 @@ async function pullRooms(early) {
       if (cur[key] === undefined && takeOldCursor(cur, room, mine.member)) dirty = true
       const first = cur[key] === undefined
       if (first) { cur[key] = Math.max(mine.read_seq ?? room.last_seq ?? 0, (room.last_seq ?? 0) - 200); dirty = true }
+      if (Number.isInteger(room.last_seq) && room.last_seq <= cur[key]) continue
       const agent = mine.member.includes('~') ? mine.member.split('~').slice(1).join('~') : ''
       for (let round = 0; round < 5; round++) {
         const q = `&room=${encodeURIComponent(room.id)}&since=${cur[key]}&limit=200&brief=1${agent ? '&as_agent=' + encodeURIComponent(agent) : ''}`
@@ -3309,6 +3310,12 @@ def pull_rooms(seen, new, book=None, out=None):
                 last = room.get("last_seq") or 0
                 read = mine.get("read_seq")
                 since = max(last if read is None else read, last - 200)
+            last_seq = room.get("last_seq")
+            if isinstance(last_seq, int) and last_seq <= since:
+                if first:
+                    cursors[key] = since
+                    dirty = True
+                continue
             agent = mine["member"].split("~", 1)[1] if "~" in mine.get("member", "") else ""
             q = "&room=" + urllib.parse.quote(str(room.get("id"))) + f"&since={since}&limit=200"
             if agent:
