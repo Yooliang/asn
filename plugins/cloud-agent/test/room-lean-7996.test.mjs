@@ -46,6 +46,7 @@ async function world(start, work) {
     runner = await start(d, env, st)
     await runner.turns(2)
     await work({ st, d, turns: runner.turns, readsSince })
+    for (const q of st.reqs.filter(q => q.action === 'room_read')) assert.ok(new URLSearchParams(q.query).has('since'), '不帶 since 後台會把已讀往前推')
   } finally { await runner?.stop(); await st.close(); fs.rmSync(d, { recursive: true, force: true }) }
 }
 

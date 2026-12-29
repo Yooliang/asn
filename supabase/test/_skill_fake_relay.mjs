@@ -69,7 +69,6 @@ export async function startFakeRelay({ node = 'grok', rosterStatus = 200, onAck 
       for (const m of st.mails) if (body.ids.includes(m.id)) m.acked = true
       return out(200, { acked: body.ids.length })
     }
-    // 群組：st.rooms＝[{id,name,mine:[{member}]}]、st.roomMsgs[房號]＝訊息（seq 遞增）；room_read 一律帶 since（照後端：不帶會推進已讀）
     if (action === 'room_list') {
       if (st.roomListStatus !== 200) return out(st.roomListStatus, { error: 'forbidden' })
       return out(200, { rooms: st.rooms.map(r => ({ ...r, last_seq: r.oldList ? undefined : (st.roomMsgs[r.id] ?? []).at(-1)?.seq ?? 0, last_body: (st.roomMsgs[r.id] ?? []).at(-1)?.body, last_from_name: (st.roomMsgs[r.id] ?? []).at(-1)?.from_name })) })
