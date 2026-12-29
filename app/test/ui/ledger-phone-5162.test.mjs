@@ -1,5 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import fs from 'node:fs'
 import { ME_KEY, ROOM, roomBackend } from '../helpers/ledger-room-rig.mjs'
 import { phoneCommands } from '../smoke/probes/phoneShell.mjs'
 import { withoutHeldTalk } from '../../../supabase/functions/_shared/held_rows.ts'
@@ -26,9 +27,8 @@ function phone(t, { on = true, broken = false, gone = false } = {}) {
     relay_chat_history: ({ held }) => ({ messages: withoutHeldTalk(talks, held), key: ME_KEY }),
     android_ledger_read: ({ room, from, to }) => book.read(room, { from, to }),
     android_ledger_take: ({ room, page }) => { if (page.key !== ME_KEY) throw new Error('not_yours'); return { ok: book.take(room, page) } },
-    android_ledger_land: ({ room, messages }) => ({ ok: true, landed: book.land(room, messages) }),
+    android_ledger_land: ({ room, messages }) => { book.land(room, messages); return { ok: true } },
     android_ledger_leave: ({ room }) => { book.drop(room); return { ok: true } },
-    android_ledger_forget: () => { book.clear(); return { ok: true } },
   }
   const before = hostSeam.host
   hostSeam.setHost(hostSeam.makeHost({ core: { invoke: async (cmd, args) => {
@@ -66,7 +66,7 @@ test('手機的好友對話：同一份帳本，告訴後台有哪一段；每�
   assert.deepEqual(p.sent('relay_chat_history').map(a => a.held), [undefined, { room: DM, from: 1, to: 2 }])
   const page = p.sent('android_ledger_take')[0].page
   assert.deepEqual([page.key, page.seen, page.since, page.last_seq], [ME_KEY, true, 0, 2])
-  assert.deepEqual(page.messages.map(m => m.dir), ['me', 'them'], '手機那邊沒有本人那一格的不給看')
+  assert.deepEqual(page.messages.map(m => m.dir), ['me', 'them'], '少了 dir，手機會當成不是給本人的，不拿出來')
   assert.deepEqual(p.lines, [])
 })
 
@@ -89,7 +89,7 @@ test('手機的帳本壞了、被佔著：畫面照後台的走，每次記一�
   assert.ok(p.lines.every(l => /not_writer/.test(l)), p.lines.join('\n'))
 })
 
-test('後台說已經不是成員：手機那一格收起來；連線送來的接著存；清掉走手機的指令', async t => {
+test('後台說已經不是成員：手機那一格收起來；連線送來的接著存', async t => {
   const p = phone(t)
   await p.api.rooms.rooms()
   await p.api.rooms.read(ask())
@@ -99,15 +99,20 @@ test('後台說已經不是成員：手機那一格收起來；連線送來的�
   assert.equal(p.sent('android_room_read').at(-1).heldTo, 3)
   p.state.gone = true
   await assert.rejects(p.api.rooms.read(ask()), /not_member/)
-  p.api.forgetLedger()
-  await new Promise(setImmediate)
-  assert.deepEqual(p.ledgerCalls().slice(-2), [['android_ledger_leave', { room: ROOM }], ['android_ledger_forget', {}]])
+  assert.deepEqual(p.ledgerCalls().at(-1), ['android_ledger_leave', { room: ROOM }])
 })
 
-test('帳本的五個指令手機都有；電腦還沒接，照舊直接讀後台', async t => {
+test('手機開起來就跑每天整理與撤銷清除；好友歷史補上是誰的', () => {
+  const src = f => fs.readFileSync(new URL(`../../src-tauri/src/${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
+  assert.match(src('lib/setup.rs'), /#\[cfg\(target_os = "android"\)\]\n[^\n]*\n\s*tauri::async_runtime::spawn\(android::keep_ledger\(/)
+  assert.match(src('lib/relay_ui_cmds.rs'), /#\[cfg\(target_os = "android"\)\]\n\s*let answer = crate::ledger_screen::with_reader_key\(answer, token\.as_deref\(\)\);/)
+  assert.match(src('android/android.rs'), /pub async fn keep_ledger[\s\S]*?tidy_daily\([\s\S]*?wipe_if_removed\(/)
+})
+
+test('帳本的四個指令手機都有；電腦還沒接，照舊直接讀後台', async t => {
   const p = phone(t)
   const known = phoneCommands()
-  for (const c of ['read', 'take', 'land', 'leave', 'forget']) assert.ok(known.includes(`android_ledger_${c}`), c)
+  for (const c of ['read', 'take', 'land', 'leave']) assert.ok(known.includes(`android_ledger_${c}`), c)
   assert.equal(transportsFor(capsDesktop).rooms, DEFAULT_IMPLS.desktop.rooms)
   assert.equal(transportsFor(capsDesktop).relay, DEFAULT_IMPLS.desktop.relay)
   assert.deepEqual(p.calls, [])

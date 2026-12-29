@@ -104,7 +104,7 @@ pub(crate) fn writable(dir: &Path, open: &dyn Fn(&Path) -> std::io::Result<File>
 }
 
 pub(crate) fn trouble(relay_home: &Path, now: u64, running: bool) -> Option<String> {
-    trouble_with(relay_home, now, running, &super::open_append)
+    trouble_with(relay_home, now, running, &crate::private_fs::open_append)
 }
 
 pub(crate) fn trouble_with(relay_home: &Path, now: u64, running: bool, open: &dyn Fn(&Path) -> std::io::Result<File>) -> Option<String> {

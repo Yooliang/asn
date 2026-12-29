@@ -11,7 +11,7 @@
 use crate::bridge::core::{BridgeLog, InboxSelf};
 use crate::bridge::roster::{self, Window};
 use crate::poll_pace::{Poll, PollWatch};
-pub(crate) use crate::private_fs::{append_line_durable, open_append};
+use crate::private_fs::append_line_durable;
 use crate::relay::Relay;
 use serde_json::{json, Value};
 use std::collections::HashSet;

@@ -180,7 +180,7 @@ pub(super) fn setup(app: &mut tauri::App, ctx: SetupCtx) -> Result<(), Box<dyn s
     }
     #[cfg(target_os = "android")]
     if let Some(r) = handle.state::<App>().relay.clone() {
-        tauri::async_runtime::spawn(android::watch_ledger(r.clone()));
+        tauri::async_runtime::spawn(android::keep_ledger(r.clone()));
         let node = handle.state::<App>().node.clone();
         tauri::async_runtime::spawn(async move {
             tokio::time::sleep(std::time::Duration::from_secs(10)).await;

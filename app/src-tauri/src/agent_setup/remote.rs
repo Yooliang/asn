@@ -6,18 +6,8 @@
 //!   3. 這台登入的帳號要和送出請求的是同一個人（同一個人有多台電腦也只能裝自己的）
 //! 把關過了才開始；過程中視窗要跳出看得見的通知（附「取消」），結果回報到手機。
 
-/// JWT 的 `sub`（使用者代號）。只用來比對「我是誰」，不驗簽——權杖是這台自己登入拿到的，真正的驗證在後台：
-/// 帶網址的密碼請求後台會再驗簽章者擁有請求端節點
-pub fn jwt_sub(token: &str) -> Option<String> {
-    use base64::Engine as _;
-    let payload = token.split('.').nth(1)?;
-    let bytes = base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(payload.trim_end_matches('=')).ok()?;
-    let v: serde_json::Value = serde_json::from_slice(&bytes).ok()?;
-    let sub = v.get("sub")?.as_str()?;
-    is_uuid(sub).then(|| sub.to_ascii_lowercase())
-}
-
 use crate::attach::is_uuid;
+use crate::auth::jwt_sub;
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Gate {

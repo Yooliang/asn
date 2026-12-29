@@ -329,7 +329,7 @@ pub(crate) fn files_by_room(ledger: &Ledger, wanted: impl Fn(&str) -> bool) -> A
     Ok(found)
 }
 
-fn drop_half_written(ledger: &Ledger) -> Answer<()> {
+pub(crate) fn drop_half_written(ledger: &Ledger) -> Answer<()> {
     for (id, path) in files_by_room(ledger, private_fs::is_leftover)? {
         let _held = ledger.hold(&id)?;
         remove(&path)?;

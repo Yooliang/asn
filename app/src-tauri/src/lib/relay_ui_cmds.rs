@@ -48,7 +48,7 @@ pub(super) async fn relay_chat_history(app: State<'_, App>, auth: State<'_, auth
     let token = account::signing_token(&auth).await;
     let answer = r.chat_history(&node, agent.as_deref().unwrap_or(""), partner_id.as_deref(), before.as_deref(), limit, held.as_ref(), token.as_deref()).await?;
     #[cfg(target_os = "android")]
-    let answer = crate::ledger_screen::signed_for(answer, token.as_deref());
+    let answer = crate::ledger_screen::with_reader_key(answer, token.as_deref());
     Ok(answer)
 }
 

@@ -1,6 +1,6 @@
-use super::inbox_ledger::{count, gap_row, is_msg, seq_of, text};
-use super::ledger_cloud::{fill, new_seat, raise, read_page, take};
-use super::ledger_desk::ledger_read;
+use super::inbox_ledger::{count, gap_row, is_msg, seq_of};
+use super::ledger_cloud::{drop_half_written, files_by_room, fill, new_seat, raise, read_page, take};
+use super::ledger_desk::read_room;
 use super::ledger_files::{flat, number, passed, refuse, Access, Answer, Ledger, Room, Writer};
 use super::ledger_upkeep::{ledger_forget, ledger_purge, ledger_trim, ledger_wipe};
 use crate::relay::Relay;
@@ -9,28 +9,32 @@ use std::path::Path;
 use std::sync::{Mutex, MutexGuard};
 
 const DAY_MS: i64 = 86_400_000;
-const READ_MAX: i64 = 2_000;
+const READ_MAX: i64 = 500;
 
-#[derive(Default)]
-struct Held {
-    writer: Option<Writer>,
-    top: Option<(String, String, i64)>,
-    tidied_at: Option<i64>,
+struct Top {
+    who: String,
+    room: String,
+    end: i64,
+}
+
+impl Top {
+    fn is(&self, who: &str, room: &str) -> bool {
+        self.who == who && self.room == room
+    }
 }
 
 pub(crate) struct ScreenBook {
     ledger: Ledger,
-    held: Mutex<Held>,
+    writer: Mutex<Option<Writer>>,
+    top: Mutex<Option<Top>>,
+    tidied_at: Mutex<Option<i64>>,
 }
 
 pub(crate) fn person_of(token: Option<&str>) -> Option<String> {
-    use base64::Engine;
-    let body = base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(token?.split('.').nth(1)?.trim_end_matches('=')).ok()?;
-    let id = serde_json::from_slice::<Value>(&body).ok()?["sub"].as_str()?.to_lowercase();
-    crate::attach::is_uuid(&id).then(|| format!("u:{id}"))
+    crate::auth::jwt_sub(token?).map(|id| format!("u:{id}"))
 }
 
-pub(crate) fn signed_for(mut answer: Value, token: Option<&str>) -> Value {
+pub(crate) fn with_reader_key(mut answer: Value, token: Option<&str>) -> Value {
     if let (Some(o), Some(me)) = (answer.as_object_mut(), person_of(token)) {
         o.insert("key".into(), json!(format!("~{me}")));
     }
@@ -46,14 +50,15 @@ fn none_held() -> Value {
 }
 
 fn read(ledger: &Ledger, me: &str, room: &str, range: &Value) -> Answer<Value> {
-    let end = match ledger.room(&kept_under(room), Access::Look) {
-        Err(e) if e["error"] == "not_member" => return Ok(none_held()),
-        room => room?.end,
+    let not_mine = |e: &Value| e["error"] == "not_member";
+    let room = match ledger.room(&kept_under(room), Access::Look) {
+        Err(e) if not_mine(&e) => return Ok(none_held()),
+        room => room?,
     };
     let (Some(asked), Some(to)) = (count(&range["from"]), count(&range["to"])) else { return Err(refuse("bad_request")) };
-    let from = asked.max(to.min(end) - READ_MAX + 1);
-    let got = match passed(ledger_read(ledger, &kept_under(room), me, &json!({"from": from, "to": to}))) {
-        Err(e) if e["error"] == "not_member" => return Ok(none_held()),
+    let from = asked.max(to.min(room.end) - READ_MAX + 1);
+    let got = match read_room(&room, me, &json!({"from": from, "to": to})) {
+        Err(e) if not_mine(&e) => return Ok(none_held()),
         got => got?,
     };
     let given = |m: &Value| m["own"].as_object().is_some_and(|o| !o.is_empty());
@@ -67,7 +72,7 @@ fn read(ledger: &Ledger, me: &str, room: &str, range: &Value) -> Answer<Value> {
     Ok(json!({"ok": true, "messages": mine, "missing": missing}))
 }
 
-fn sit(room: &mut Room, me: &str, since: i64) -> Answer<()> {
+fn seat_from(room: &mut Room, me: &str, since: i64) -> Answer<()> {
     let jumped = room.end > 0 && since > room.end;
     if room.seat(me).is_err() {
         let mut seat = new_seat(0, &json!({"read_seq": since, "acked_seq": since}), &Value::Null);
@@ -93,7 +98,7 @@ fn keep(w: &Writer, me: &str, room: &str, page: &Value) -> Answer<i64> {
     let mut room = w.ledger.room(&kept_under(room), Access::Make)?;
     let got = read_page(&room.id, &batch)?;
     room.kind = json!(if room.id.starts_with("dm-") { "dm" } else { "group" });
-    sit(&mut room, me, since)?;
+    seat_from(&mut room, me, since)?;
     if room.end > since {
         fill(&mut room, me, &got, &batch)?;
     }
@@ -138,103 +143,125 @@ fn leave(w: &Writer, me: &str, room: &str) -> Answer<()> {
     room.save()
 }
 
-fn tidy(w: &Writer, now: i64) -> Answer<Value> {
-    let mut stuck = Map::new();
-    for id in w.ledger.rooms()? {
-        let done = ledger_trim(w, &kept_under(&id), now);
-        if let Some(code) = text(&done["error"]) {
-            stuck.insert(id, json!(code));
-        }
-    }
-    let purged = passed(ledger_purge(w, now))?;
-    stuck.extend(purged["broken"].as_object().cloned().unwrap_or_default());
-    Ok(json!({"ok": true, "stuck": stuck}))
+fn only_locks_left(ledger: &Ledger) -> bool {
+    files_by_room(ledger, |name| !name.ends_with(".lock")).is_ok_and(|files| files.is_empty())
+}
+
+fn locked<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(|e| e.into_inner())
 }
 
 impl ScreenBook {
     pub(crate) fn at(home: &Path) -> ScreenBook {
-        ScreenBook { ledger: Ledger::at(home), held: Mutex::default() }
+        ScreenBook { ledger: Ledger::at(home), writer: Mutex::default(), top: Mutex::default(), tidied_at: Mutex::default() }
     }
 
-    fn held(&self) -> MutexGuard<'_, Held> {
-        self.held.lock().unwrap_or_else(|e| e.into_inner())
+    fn write<T>(&self, act: impl FnOnce(&Writer) -> Answer<T>) -> Answer<T> {
+        let mut writer = locked(&self.writer);
+        let w = match &mut *writer {
+            Some(w) => w,
+            none => {
+                let w = none.insert(self.ledger.writer()?);
+                if let Err(e) = drop_half_written(&w.ledger) {
+                    elog!("[ledger] a half-written file stayed: {}", e["error"]);
+                }
+                w
+            }
+        };
+        act(w)
     }
 
-    fn write<T>(&self, act: impl FnOnce(&Writer, &mut Option<(String, String, i64)>) -> Answer<T>) -> Answer<T> {
-        let Held { writer, top, .. } = &mut *self.held();
-        if writer.is_none() {
-            *writer = Some(self.ledger.writer()?);
-        }
-        writer.as_ref().map_or_else(|| Err(refuse("not_writer")), |w| act(w, top))
+    fn write_as<T>(&self, still_in: &dyn Fn() -> bool, act: impl FnOnce(&Writer) -> Answer<T>) -> Answer<T> {
+        self.write(|w| {
+            if !still_in() {
+                return Err(refuse("signed_out"));
+            }
+            let done = act(w);
+            if !still_in() {
+                *locked(&self.top) = None;
+                passed(ledger_forget(&w.ledger))?;
+                return Err(refuse("signed_out"));
+            }
+            done
+        })
     }
 
     pub(crate) fn read(&self, me: &str, room: &str, range: &Value) -> Value {
-        let past_top = self.held().top.as_ref().is_some_and(|(who, id, end)| who == me && id == room && count(&range["from"]).is_some_and(|from| from > *end));
+        let past_top = locked(&self.top).as_ref().is_some_and(|t| t.is(me, room) && count(&range["from"]).is_some_and(|from| from > t.end));
         if past_top {
             return none_held();
         }
         flat(read(&self.ledger, me, room, range))
     }
 
-    pub(crate) fn take(&self, me: &str, room: &str, page: &Value, now: i64) -> Value {
-        let done = self.write(|w, top| {
+    pub(crate) fn take(&self, still_in: &dyn Fn() -> bool, me: &str, room: &str, page: &Value) -> Value {
+        flat(self.write_as(still_in, |w| {
             let nothing_new = page["messages"].as_array().is_some_and(|m| m.is_empty());
-            let known = top.as_ref().is_some_and(|(who, id, end)| who == me && id == room && page["last_seq"] == *end && page["since"] == *end);
+            let known = locked(&self.top).as_ref().is_some_and(|t| t.is(me, room) && page["last_seq"] == t.end && page["since"] == t.end);
             if !(nothing_new && known) {
-                *top = None;
-                *top = Some((me.into(), room.into(), keep(w, me, room, page)?));
+                *locked(&self.top) = None;
+                let end = keep(w, me, room, page)?;
+                *locked(&self.top) = Some(Top { who: me.into(), room: room.into(), end });
             }
             Ok(json!({"ok": true}))
-        });
-        self.tidy_daily(now);
-        flat(done)
+        }))
     }
 
-    pub(crate) fn land(&self, me: &str, room: &str, messages: &Value) -> Value {
-        flat(self.write(|w, top| {
+    pub(crate) fn land(&self, still_in: &dyn Fn() -> bool, me: &str, room: &str, messages: &Value) -> Value {
+        flat(self.write_as(still_in, |w| {
             let end = land(w, me, room, messages)?;
-            if let (Some(end), Some((who, id, at))) = (end, top.as_mut()) {
-                if who == me && id == room {
-                    *at = end;
-                }
+            if let (Some(end), Some(top)) = (end, locked(&self.top).as_mut().filter(|t| t.is(me, room))) {
+                top.end = end;
             }
-            Ok(json!({"ok": true, "landed": end.is_some()}))
+            Ok(json!({"ok": true}))
         }))
     }
 
     pub(crate) fn leave(&self, me: &str, room: &str) -> Value {
-        flat(self.write(|w, top| {
-            *top = None;
+        flat(self.write(|w| {
+            *locked(&self.top) = None;
             leave(w, me, room).map(|()| json!({"ok": true}))
         }))
     }
 
-    pub(crate) fn forget(&self) -> Value {
-        self.held().top = None;
-        ledger_forget(&self.ledger)
-    }
-
     pub(crate) fn tidy_daily(&self, now: i64) {
-        let due = self.held().tidied_at.is_none_or(|at| !(0..DAY_MS).contains(&(now - at)));
-        if !due || !self.ledger.root.join("rooms").exists() {
+        let due = locked(&self.tidied_at).is_none_or(|at| !(0..DAY_MS).contains(&(now - at)));
+        if !due || only_locks_left(&self.ledger) {
             return;
         }
-        self.held().tidied_at = Some(now);
-        match self.write(|w, _| tidy(w, now)) {
-            Ok(done) if done["stuck"].as_object().is_none_or(Map::is_empty) => {}
-            Ok(done) => elog!("[ledger] daily tidy left some rooms alone: {}", done["stuck"]),
-            Err(e) => elog!("[ledger] daily tidy failed: {}", e["error"]),
+        *locked(&self.tidied_at) = Some(now);
+        if let Err(e) = self.tidy(now) {
+            elog!("[ledger] daily tidy failed: {}", e["error"]);
         }
+    }
+
+    fn tidy(&self, now: i64) -> Answer<()> {
+        let mut stuck = Map::new();
+        for id in self.ledger.rooms()? {
+            let done = self.write(|w| passed(ledger_trim(w, &kept_under(&id), now)));
+            if let Err(e) = done {
+                stuck.insert(id, e["error"].clone());
+            }
+        }
+        let purged = self.write(|w| passed(ledger_purge(w, now)))?;
+        stuck.extend(purged["broken"].as_object().cloned().unwrap_or_default());
+        if !stuck.is_empty() {
+            elog!("[ledger] daily tidy left some rooms alone: {}", json!(stuck));
+        }
+        Ok(())
     }
 
     pub(crate) fn wipe_if_removed(&self, relay: &Relay) {
-        if !relay.device_removed() || self.ledger.rooms().is_ok_and(|r| r.is_empty()) {
+        if !relay.device_removed() || only_locks_left(&self.ledger) {
             return;
         }
-        let wiped = self.write(|w, top| {
-            *top = None;
+        let wiped = self.write(|w| {
+            *locked(&self.top) = None;
             passed(ledger_wipe(w))
         });
-        elog!("[ledger] this device was removed from the account; its messages were cleared: {}", wiped.unwrap_or_else(|e| e));
+        match wiped {
+            Ok(_) => elog!("[ledger] this device was removed from the account; its messages were cleared"),
+            Err(e) => elog!("[ledger] this device was removed from the account, but its messages could not be cleared yet: {e}"),
+        }
     }
 }
