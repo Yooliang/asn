@@ -4,7 +4,7 @@ use crate::nowin::NoWindow;
 use std::sync::Arc;
 
 const ROLE: &str = "ASN_TEST_WHOLE_MACHINE_8607";
-const HERE: &str = "acct_remote::whole_machine_tests::被叫起來的那台電腦";
+const HERE: &str = "acct_remote::whole_machine_tests::子程序入口_那台電腦";
 
 fn put(home: &Path, rel: &str, text: &str) {
     let file = home.join(rel);
@@ -54,7 +54,7 @@ async fn report_as_this_build(relay: &Arc<Relay>, work: &Path) -> (Result<Value,
 }
 
 #[tokio::test]
-async fn 被叫起來的那台電腦() {
+async fn 子程序入口_那台電腦() {
     let Ok(role) = std::env::var(ROLE) else { return };
     let home = crate::identity::home_dir();
     let work = home.join("work");
@@ -94,14 +94,14 @@ fn _8607_對話記錄出現登入失效_通知本人_回報標上失效() {
 }
 
 #[test]
-fn _8607_登入了但還沒存進帳號庫_兩版都回報這個帳號() {
+fn _8607_登入了但還沒存進帳號庫_也回報這個帳號() {
     let d = tempfile::tempdir().unwrap();
     signed_in(d.path(), "me@x.test");
     machine(d.path(), "還沒存進帳號庫");
 }
 
 #[test]
-fn _8607_讀不到登入檔_兩版都送空名單並記一行() {
+fn _8607_讀不到登入檔_送空名單並記一行() {
     let d = tempfile::tempdir().unwrap();
     put(d.path(), ".claude.json", "{ \"oauthAccount\": { \"emailAddress\": \"me@x.test\" ");
     machine(d.path(), "讀不到登入檔");

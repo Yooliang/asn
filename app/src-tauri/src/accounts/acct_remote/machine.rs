@@ -67,7 +67,7 @@ async fn login_turned(relay: &Arc<Relay>, list: &[AccountInfo], log: &impl Fn(St
 
 fn plan_line(list: &[AccountInfo]) -> Option<String> {
     static PLAN_LOG: Mutex<Option<claude_accounts::PlanLog>> = Mutex::new(None);
-    let cur = list.iter().find(|a| a.current)?;
+    let cur = list.iter().find(|a| a.current && a.saved)?;
     PLAN_LOG.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(Default::default).observe(&cur.plan, cur.plan_from)
 }
 
@@ -102,7 +102,10 @@ pub async fn report_here(relay: &Arc<Relay>, work_dir: &Path, log: &impl Fn(Stri
 pub async fn login_turned_here(relay: &Arc<Relay>, log: &impl Fn(String)) -> bool {
     match accounts_here(log).await {
         Ok(list) => login_turned(relay, &list, log).await,
-        Err(_) => true,
+        Err(e) => {
+            log(e);
+            true
+        }
     }
 }
 

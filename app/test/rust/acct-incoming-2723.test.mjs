@@ -58,7 +58,6 @@ test('取指令只有一份迴圈（run_incoming）：電腦版與無視窗版�
   assert.match(code('bridge/mod.rs'), /pub fn remote_management_on\([^)]*\) -> bool \{\s*read_settings\([^)]*\)\.allow_remote_launch/, '總開關讀 bridge 設定的 allow_remote_launch（預設關）')
   assert.match(code('accounts/acct_remote/machine.rs'), /headless_acct::gather\([^\n]*claude_accounts::local_list\)/, '帳號回報要放帳號庫的清單，不是只放登入中的')
   assert.doesNotMatch(code('accounts/headless_acct.rs'), /\btake_incoming\(|\bapply_with\(|\bgive_up_unread/, '無視窗版不自己另寫取指令或放行')
-  // 反向：呼叫端不准用 incoming_round 加自己的 sleep 另寫一圈迴圈（同時留著 run_incoming 也不行）
   for (const f of ['lib/quota_cmds.rs', 'accounts/headless_acct.rs']) assert.doesNotMatch(code(f), /\bincoming_round\(|tokio::time::sleep/, `${f} 不自己寫迴圈`)
 })
 

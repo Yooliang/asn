@@ -606,7 +606,6 @@ mod tests {
         assert_eq!(view_wake_for(&RunOpts { engine_only: true, ..Default::default() }).is_some(), cfg!(headless_term), "--engine-only");
         let d = tempfile::tempdir().unwrap();
         assert!(!view_gate_for(&respond)(d.path()));
-        // 接線：run() 起輪詢只靠這個叫醒鈴；收件匣那條路不碰輪詢
         let prod = &crate::settings::src_scan::prod_source(include_str!("headless.rs"));
         assert!(prod.contains("windowless(&o, &mut cfg);") && prod.contains("view_wake.and_then(|wake| start_view("));
         assert_eq!(prod.matches("start_view(").count(), 2, "定義一次、呼叫一次");

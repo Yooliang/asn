@@ -32,9 +32,9 @@ pub fn live_login_paths() -> (std::path::PathBuf, Option<OsString>) {
 pub fn accounts_with_library(login: &Login, library: Vec<AccountInfo>) -> Vec<AccountInfo> {
     let mut out = library;
     if let Login::In(email) = login {
-        match out.iter_mut().find(|a| a.email == *email) {
-            Some(a) => a.current = true,
-            None => out.extend(accounts_of(login)),
+        out.iter_mut().for_each(|a| a.current = a.email == *email);
+        if !out.iter().any(|a| a.current) {
+            out.extend(accounts_of(login));
         }
     }
     out
@@ -51,7 +51,7 @@ pub fn accounts_of(login: &Login) -> Vec<AccountInfo> {
 /// 讀不到登入時給 bridge.log 的一行（白話＋原因）；正常（登入或沒登入）不用記，回 None。原因是固定字串，不含檔案內容
 pub fn unreadable_line(login: &Login) -> Option<String> {
     match login {
-        Login::Unreadable(why) => Some(format!("讀不到這台的 Claude 登入，帳號回報送空名單，額度列會寫帳號不明（{why}）")),
+        Login::Unreadable(why) => Some(format!("讀不到這台的 Claude 登入，這次回報不標使用中的帳號，額度列會寫帳號不明（{why}）")),
         Login::In(_) | Login::NotLoggedIn => None,
     }
 }
@@ -209,7 +209,8 @@ mod tests {
         let got = accounts_with_library(&Login::In("c@example.com".into()), vec![acct("a@example.com", false)]);
         assert_eq!(got.len(), 2);
         assert!(got[0].saved && !got[1].saved, "庫裡的 saved 照舊，補的那一個不是庫裡的");
-        // 沒登入或讀不到：只有庫裡的，沒有人標使用中
+        let got = accounts_with_library(&Login::In("new@example.com".into()), vec![acct("old@example.com", true)]);
+        assert_eq!(got.iter().map(|a| (a.email.as_str(), a.current)).collect::<Vec<_>>(), [("old@example.com", false), ("new@example.com", true)], "同一台只有一個使用中");
         for login in [Login::NotLoggedIn, Login::Unreadable("x".into())] {
             let got = accounts_with_library(&login, vec![acct("a@example.com", false)]);
             assert_eq!(got.len(), 1);
