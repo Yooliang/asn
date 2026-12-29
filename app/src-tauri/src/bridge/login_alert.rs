@@ -81,7 +81,6 @@ impl LoginAlerts {
         self.keep_until = self.keep_until.min(now + RELOAD_KEEP_MS);
     }
 
-    /// 夥伴代號換號：以代號當鍵的紀錄跟著換，同一次停住不重寄、也不漏寄
     pub fn rekey(&mut self, from: &PartnerId, to: &PartnerId) {
         self.told = std::mem::take(&mut self.told).into_iter().map(|k| k.rekeyed(from, to)).collect();
         alert_key::rekey_map(&mut self.last_sent, from, to);

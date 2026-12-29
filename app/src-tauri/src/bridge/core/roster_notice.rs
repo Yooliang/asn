@@ -86,7 +86,6 @@ impl Core {
         }
     }
 
-    /// 名單上傳的結果：連續失敗滿 ROSTER_FAIL_TELL_MS 講一次白話；成功就重置，之後再失敗可再講
     pub(in crate::bridge) fn note_roster_post(&mut self, ok: bool, now: u64) {
         if ok {
             self.roster_fail_since = None;

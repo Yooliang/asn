@@ -27,7 +27,6 @@ impl super::Identity {
 }
 
 impl Core {
-    /// 給畫面讀的「夥伴資料檔讀不成」狀態（和管理端共用同一個）
     pub fn directory_health(&self) -> Arc<crate::bridge::roster_health::DirectoryHealth> {
         self.identity.health.clone()
     }
