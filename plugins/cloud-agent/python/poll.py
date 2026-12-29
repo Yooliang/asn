@@ -26,6 +26,10 @@ HALT = os.path.join(HOME, "recv.halt")
 LOCK = os.path.join(HOME, "poll.lock")
 PARTNER = os.path.join(HOME, "partner.json")
 ACCT_STATE = os.path.join(HOME, "acct_report.json")
+REPORT = os.path.join(HOME, "report.json")
+TOLD = os.path.join(HOME, "limit-told.jsonl")
+DONE = os.path.join(HOME, "done.jsonl")
+HOLDING = os.path.join(HOME, "holding.json")
 _first = [x.strip() for x in (os.environ.get("ASN_CLOUD_NAMES") or "Agent").split(",")[0].split("→")]
 NAME_BEFORE, NAME = _first[0] or _first[-1], _first[-1] or _first[0]
 ENGINE = os.environ.get("ASN_CLOUD_ENGINE") or os.environ.get("ASN_CLOUD_VENDOR") or "agent"
@@ -61,7 +65,7 @@ def relay_key():
     raise RuntimeError("wire relay_key() to the platform secure connector; never hardcode, print, or write the key to a file")
 
 
-MUST_HAVE = {"send":["id","string"],"room_post":["seq","count"],"list":["members","list"],"room_list":["rooms","list"],"inbox":["messages","list"],"inbox_peek":["messages","list"]}
+MUST_HAVE = {"send":["id","string"],"room_post":["seq","count"],"list":["members","list"],"room_list":["rooms","list"],"room_read":["messages","list"],"inbox":["messages","list"],"inbox_peek":["messages","list"]}
 SHAPE = {"string": lambda v: isinstance(v, str), "count": lambda v: type(v) is int and v >= 0, "list": lambda v: isinstance(v, list)}
 
 
@@ -236,15 +240,113 @@ def asn_presence(latest_version=None):
     return api("asn_presence", "POST", body)
 
 
+def self_report():
+    saved = read_json(REPORT, {})
+    mine = saved.get(NAME) if isinstance(saved, dict) else None
+    return mine if isinstance(mine, dict) else {}
+
+
+def limit_now(now_ms):
+    limit = self_report().get("limit")
+    return limit if limit and not limit.get("cleared") and now_ms < limit["until"] else None
+
+
+def taipei_clock(ms, now_ms):
+    tz = timezone(timedelta(hours=8))
+    at, now = (datetime.fromtimestamp(x / 1000, tz) for x in (ms, now_ms))
+    return ("" if at.date() == now.date() else f"{at.month}/{at.day} ") + at.strftime("%H:%M")
+
+
+def limit_detail(limit, now_ms):
+    if limit["login"]:
+        return "登入失效，要重新登入"
+    return f"額度用完，台北時間 {taipei_clock(limit['until'], now_ms)} 重置" if limit["known"] else "額度用完"
+
+
+def limit_notice(limit, now_ms):
+    if limit["login"]:
+        return f"{NAME} 登入失效，要等主人重新登入；信已收到，登入好後會處理。"
+    if limit["known"]:
+        return f"{NAME} 額度用完，約 {taipei_clock(limit['until'], now_ms)}（台北）重置；信已收到，重置後會處理。"
+    return f"{NAME} 額度用完，還不知道什麼時候恢復；信已收到，恢復後會處理。"
+
+
 def roster():
     status, pres_detail = presence()
+    now_ms = time.time() * 1000
+    limit = limit_now(now_ms)
     agent = {"name": NAME, "status": status, "cwd_label": "cloud", "engine": ENGINE}
     if MODEL:
         agent["model"] = MODEL[:60]
     detail = "・".join(x for x in (pres_detail, DETAIL) if x)
+    if limit:
+        agent["status"], detail = "login-required" if limit["login"] else "quota", limit_detail(limit, now_ms)
     if detail:
         agent["detail"] = detail[:80]
-    return api("roster", "POST", {"agents": [agent], "platform": "linux"})
+    body = {"agents": [agent], "platform": "linux"}
+    if ENGINE == "claude" and (limit or read_json(HOLDING, False)):
+        body["inbox_hold_until"] = limit["until"] if limit else None
+        if limit:
+            body["inbox_hold_count"] = sum(1 for m in read_lines(INBOX) if not m.get("room") and received_ms(m) >= limit["at"])
+            if limit["login"]:
+                body["inbox_hold_kind"] = "auth"
+    status, out = api("roster", "POST", body)
+    if status == 200 and "inbox_hold_until" in body:
+        write_json(HOLDING, bool(limit))
+    return status, out
+
+
+def read_lines(path):
+    try:
+        with open(path, encoding="utf-8") as f:
+            lines = f.readlines()
+    except FileNotFoundError:
+        return []
+    out = []
+    for line in lines:
+        try:
+            row = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(row, dict):
+            out.append(row)
+    return out
+
+
+def received_now():
+    return datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+
+
+def received_ms(mail):
+    at = str(mail.get("received_at") or mail.get("created_at"))
+    part = re.search(r"\.\d+", at)
+    try:
+        return (datetime.fromisoformat(re.sub(r"\.\d+", "", at).replace("Z", "+00:00")).timestamp() + float(part.group() if part else 0)) * 1000
+    except ValueError:
+        return 0
+
+
+def tell_senders():
+    now_ms = time.time() * 1000
+    limit = limit_now(now_ms)
+    if not limit:
+        return
+    done, told = {d.get("id") for d in read_lines(DONE)}, {t.get("key") for t in read_lines(TOLD)}
+    for m in read_lines(INBOX):
+        key = json.dumps([NAME, limit["at"], m.get("from_node"), m.get("from_agent")], ensure_ascii=False)
+        if m.get("room") or m.get("expects_reply") is not True or m.get("id") in done or key in told or received_ms(m) < limit["at"] - 600_000:
+            continue
+        try:
+            status, out = send(m.get("from_node") or "", limit_notice(limit, now_ms), False, m.get("from_agent"), m["id"])
+        except ValueError as exc:
+            status, out = 400, {"error": str(exc)}
+        if status in (401, 408, 425, 429):
+            break
+        if status == 200 or out.get("unsure") or 400 <= status < 500:
+            told.add(key)
+            append_durable(TOLD, {"key": key})
+        if status != 200:
+            print(f"額度用完的通知沒有寄出：HTTP {status}", file=sys.stderr)
 
 
 HIDDEN_IN_NAMES = re.compile("(\U0001f3f4[\U000e0020-\U000e007e]{1,6}\U000e007f)|[\u00ad\u061c\u180e\u200b\u200e\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff\ufff9-\ufffb\U000e0000-\U000e007f]")
@@ -316,6 +418,7 @@ def pull_mail(seen, new, book=None):
             continue
         if m["id"] not in seen and m["id"] not in handled:
             rec = {k: m.get(k) for k in ("id", "trust", "from_node", "from_agent", "to_agent", "reply_to", "created_at", "expects_reply", "body")}
+            rec["received_at"] = received_now()
             if m.get("attachments"):
                 rec["attachments"] = m["attachments"]
             append_durable(INBOX, rec)
@@ -347,8 +450,10 @@ def take_old_cursor(cursors, room, member):
 def pull_rooms(seen, new, book=None, out=None):
     if out is None:
         status, out = api("room_list")
+        if status in (403, 404):
+            return book, None
         if status != 200:
-            return None
+            return book, (status, out.get("error") or "room_list failed")
         book = pull_ledger(out, seen, new)
     cursors = read_json(ROOMS, {})
     handled = handled_here()
@@ -372,6 +477,10 @@ def pull_rooms(seen, new, book=None, out=None):
                 q += "&as_agent=" + urllib.parse.quote(agent)
             status, r = api("room_read", query=q)
             if status != 200:
+                if status == 0 and r.get("error") == "non_asn_response":
+                    if dirty:
+                        write_json(ROOMS, cursors)
+                    return book, (status, r.get("error") or "room_read failed")
                 continue
             for m in r.get("messages", []) or []:
                 rid = f"room:{room.get('id')}:{m.get('seq')}:{mine.get('member')}"
@@ -379,7 +488,7 @@ def pull_rooms(seen, new, book=None, out=None):
                     continue
                 rec = {"id": rid, "room": room.get("id"), "seq": m.get("seq"), "trust": m.get("trust"),
                        "from_node": m.get("from"), "from_agent": m.get("from_name"), "to_agent": agent or None,
-                       "reply_to": None, "created_at": m.get("at"), "expects_reply": None, "body": m.get("body")}
+                       "reply_to": None, "created_at": m.get("at"), "expects_reply": None, "body": m.get("body"), "received_at": received_now()}
                 if m.get("attachments"):
                     rec["attachments"] = m["attachments"]
                 append_durable(INBOX, rec)
@@ -390,7 +499,7 @@ def pull_rooms(seen, new, book=None, out=None):
                 dirty = True
     if dirty:
         write_json(ROOMS, cursors)
-    return book
+    return book, None
 
 
 def check_removed():
@@ -477,9 +586,12 @@ def poll():
             if status == 200 and missed is not None:
                 status, error = missed, "room_list failed"
             elif status == 200:
-                book = pull_rooms(seen, new, book, listed)
+                book, failed = pull_rooms(seen, new, book, listed)
+                if failed:
+                    status, error = failed
             if status == 200 and book and book.failed:
                 status, error = book.failed.status, "room_read failed"
+            tell_senders()
         except OSError as e:
             status, error = 0, f"inbox write failed: {e.strerror or type(e).__name__}"
         new = list({m["id"]: m for m in new}.values())
