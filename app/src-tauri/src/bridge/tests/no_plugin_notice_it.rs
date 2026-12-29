@@ -119,3 +119,13 @@ async fn 無視窗的主機不裝外掛_不叫人去重開() {
     h.core.tick(T0 + 2 * GRACE).await;
     assert!(asked(&h).is_empty());
 }
+
+#[tokio::test]
+async fn _8734_時間往回調_沒外掛的寬限從現在算() {
+    const H8: u64 = 8 * 3_600_000;
+    let mut h = rig(false).await;
+    h.core.tick(T0 + H8).await;
+    h.core.clock_back(H8, T0);
+    h.core.tick(T0 + GRACE).await;
+    assert_eq!(asked(&h).len(), 1);
+}

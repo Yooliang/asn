@@ -443,7 +443,7 @@ static RUNNING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::n
 
 /// 該不該開始新的一輪：沒在跑、而且距上次開始已過間隔
 pub fn tick_due(now_ms: u64, last_ms: u64, running: bool) -> bool {
-    !running && now_ms.saturating_sub(last_ms) >= TICK_MS
+    !running && !super::clock_step::in_last(now_ms, last_ms, TICK_MS)
 }
 
 /// 橋每個 tick 叫一次：到點就在背景（不卡 tick）跑一輪 `refresh_all`，結果公布給 `published_rows`

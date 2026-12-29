@@ -66,7 +66,14 @@ impl WaitAlerts {
         a.told = alert_key::read_keyed_u64s(&v, "told", version);
         a.last_sent = alert_key::read_keyed_u64s(&v, "last_sent", version);
         a.last_sent.retain(|_, t| now.saturating_sub(*t) < SAME_WINDOW_GAP_MS);
+        a.clock_back(now);
         a
+    }
+
+    pub fn clock_back(&mut self, now: u64) {
+        self.seen.values_mut().for_each(|(_, at)| *at = (*at).min(now));
+        self.last_sent.values_mut().for_each(|at| *at = (*at).min(now));
+        self.keep_until = self.keep_until.min(now + RELOAD_KEEP_MS);
     }
 
     /// 夥伴代號換號：以代號當鍵的紀錄跟著換，同一次等待不重寄、也不漏寄

@@ -72,7 +72,13 @@ impl LoginAlerts {
         a.told = v.get("told").and_then(Value::as_array).into_iter().flatten().filter_map(|x| AlertKey::from_file(version, x.as_str()?)).collect();
         a.last_sent = alert_key::read_keyed_u64s(&v, "last_sent", version);
         a.last_sent.retain(|_, t| now.saturating_sub(*t) < LOGIN_GAP_MS);
+        a.clock_back(now);
         a
+    }
+
+    pub fn clock_back(&mut self, now: u64) {
+        self.last_sent.values_mut().for_each(|at| *at = (*at).min(now));
+        self.keep_until = self.keep_until.min(now + RELOAD_KEEP_MS);
     }
 
     /// 夥伴代號換號：以代號當鍵的紀錄跟著換，同一次停住不重寄、也不漏寄
@@ -160,6 +166,22 @@ mod tests {
         std::fs::write(&f, json!({ "told": ["甲"], "last_sent": { "甲": T } }).to_string()).unwrap();
         let mut c = LoginAlerts::load(&f, later);
         assert_eq!(due_w(&mut c, later, &[win("甲", Some(S1))]), ["甲"]);
+    }
+
+    #[test]
+    fn _8734_時間往回調或重開_下一次停住隔滿三十分鐘就通知_不等時鐘追上() {
+        const H8: u64 = 8 * 3_600_000;
+        let d = tempfile::tempdir().unwrap();
+        let f = d.path().join(LOGIN_FILE);
+        let mut a = LoginAlerts::load(&f, T + H8);
+        assert_eq!(due(&mut a, T + H8, &["甲"]), ["甲"]);
+        a.save(&f).unwrap();
+        a.clock_back(T);
+        for mut a in [a, LoginAlerts::load(&f, T)] {
+            assert!(due(&mut a, T + RELOAD_KEEP_MS, &[]).is_empty());
+            assert!(due(&mut a, T + LOGIN_GAP_MS - 1, &["甲"]).is_empty());
+            assert_eq!(due(&mut a, T + LOGIN_GAP_MS, &["甲"]), ["甲"]);
+        }
     }
 
     #[test]

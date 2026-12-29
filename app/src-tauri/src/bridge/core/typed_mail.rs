@@ -74,6 +74,13 @@ pub(in crate::bridge) struct SubmitState {
 }
 
 impl SubmitState {
+    pub(super) fn clock_back(&mut self, now: u64) {
+        for f in self.flights.values_mut().flatten() {
+            f.at = f.at.min(now);
+            f.torn_since = f.torn_since.map(|t| t.min(now));
+        }
+    }
+
     pub(super) fn use_ops(&mut self, ops: Arc<PartnerOps>) {
         self.submitter = Some(Arc::new(move |partner: &PartnerId, sid: &str, id: &str, mail_from: (&str, bool), text: &str, mark: &dyn Fn() -> Result<(), String>| ops.submit_owner_mail(partner, sid, id, mail_from, text, mark)));
     }

@@ -320,3 +320,15 @@ async fn 停超過一天_重開後夥伴還沒起來_不會先被清掉() {
     c.on_worker_line(WorkerLine::Started(1), at + 6_000).await;
     assert_eq!(ids(&sink), [uid(1)]);
 }
+
+#[tokio::test]
+async fn _8734_時間往回調_暫時出錯的下一輪就再試_不等時鐘追上() {
+    let r = Rig::new();
+    let (mut c, sink) = r.boot(TQ).await;
+    r.fr.put(mail(1, json!({"to_agent": ME})));
+    c.pull("test", TQ + 8 * HOUR).await;
+    c.on_worker_line(failed("API Error: 529 Overloaded"), TQ + 8 * HOUR).await;
+    c.clock_back(8 * HOUR, TQ);
+    c.tick(TQ + 1_000).await;
+    assert_eq!(ids(&sink).len(), 2);
+}

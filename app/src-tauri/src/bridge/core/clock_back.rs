@@ -13,7 +13,6 @@ impl Core {
             &mut self.mux_pending_at,
             &mut self.mux_resume_notice_retry_at,
             &mut self.next_probe_at,
-            &mut self.no_plugin.retry_at,
             &mut self.outbox_bad_retry_at,
             &mut self.selftest_next_at,
             &mut self.rotate.manual_retry_at,
@@ -22,6 +21,22 @@ impl Core {
         ] {
             *at = (*at).min(now);
         }
+        for at in [&mut self.fwd_turn_open, &mut self.roster_fail_since].into_iter().flatten() {
+            *at = (*at).min(now);
+        }
+        for at in self.missing.values_mut().chain(self.owner_receipt_at.values_mut()) {
+            *at = (*at).min(now);
+        }
+        for (at, _) in &mut self.owner_receipts {
+            *at = (*at).saturating_sub(by_ms).max(now).min(*at);
+        }
+        self.no_plugin.clock_back(now);
+        self.partner_fail.clock_back(now);
+        self.owner_submit.clock_back(now);
+        self.respond_gap.clock_back(now);
+        self.respond_pause_clock_back(now);
+        self.wait_alerts.clock_back(now);
+        self.login_alerts.clock_back(now);
         self.sys_alert.clock_back(now);
         self.hold_try_at = 0;
         self.retry_at = self.retry_at.map(|t| t.min(now));
@@ -37,6 +52,14 @@ impl Core {
     }
 
     fn rewind_waits(&mut self, now: u64) {
+        let keep = self.cfg.late_keep_ms;
+        for p in &mut self.pending {
+            let ahead = if p.t.saturating_sub(p.t0) >= keep { keep } else { 0 };
+            p.t = p.t.min(now + ahead);
+            p.t0 = p.t0.min(now);
+            p.notified_at = p.notified_at.map(|t| t.min(now));
+        }
+        self.persist();
         if let Err(e) = self.held.rewind(now) {
             self.log.line(&format!("rooms held save failed: {e}"));
         }
