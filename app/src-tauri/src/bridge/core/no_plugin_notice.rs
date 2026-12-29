@@ -12,6 +12,13 @@ pub(super) struct NoPluginNotice {
     pub(super) retry_at: u64,
 }
 
+impl NoPluginNotice {
+    pub(super) fn clock_back(&mut self, now: u64) {
+        self.since = self.since.map(|t| t.min(now));
+        self.retry_at = self.retry_at.min(now);
+    }
+}
+
 impl Core {
     fn window_without_plugin(&self) -> bool {
         self.roster.iter().any(|w| {
