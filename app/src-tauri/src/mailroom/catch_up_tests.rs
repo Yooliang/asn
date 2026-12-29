@@ -247,7 +247,9 @@ async fn _8823_沒畫面的主機_不帶本人簽章也接得住_待辦有才領
     let rung = tokio::time::timeout(Duration::from_secs(5), ear.recv()).await.ok().and_then(Result::ok);
     assert_eq!(rung, Some(crate::bell::Ring::Bell(crate::bell::BellKind::Scoped("launch".into()))), "補漏說有在等的馬上去領");
     let mut half = node_reply();
-    half.as_object_mut().unwrap().remove("known");
+    for gone in ["known", "roster_kept"] {
+        half.as_object_mut().unwrap().remove(gone);
+    }
     let old = json!({ "v": 1, "mail": [], "rooms": [], "cursor": { "v": 1, "mail": null, "rooms": {} }, "has_more": false });
     for (name, turn) in [("補漏失敗", (500, json!({ "error": "internal" }))), ("舊後台", (200, old)), ("有回待辦、沒回認得清單的後台", (200, half))] {
         *state.lock().unwrap() = turn;

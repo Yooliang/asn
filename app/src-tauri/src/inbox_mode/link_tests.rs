@@ -318,7 +318,7 @@ fn _6217_兩種模式都接上連線層_關閉時一起收掉() {
     let at = |text: &str, needle: &str| text.find(needle).unwrap_or_else(|| panic!("少了 {needle}"));
     assert!(at(normal, "crate::bridge::start_with(cfg, relay.clone(), anon_url, launch)") < at(normal, "crate::link_run::start_logged(relay.clone(), &work_dir, Default::default(), Arc::new({ let log = acct_log.clone(); move |l| log.line(l) }))"), "橋先聽，再連線");
     assert!(at(normal, "BridgeLog::new(Some(work_dir.join(\"bridge.log\")))") < at(normal, "crate::link_run::start_logged("), "連線的狀況記在 bridge.log");
-    assert!(normal.contains("link.into_iter().for_each(|l| l.abort());"));
+    assert!(normal.contains("link.into_iter().chain(catch).for_each(|t| t.abort());"));
     assert!(at(inbox, "inbox_mode::link::start_link(relay.clone(), &work_dir, cfg.inflow.clone(), log.clone())") < at(inbox, "inbox_mode::run_loop("));
     assert!(inbox.contains("[bell, link].into_iter().flatten()"));
 }
