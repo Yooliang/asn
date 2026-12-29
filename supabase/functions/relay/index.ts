@@ -4,7 +4,7 @@ import { handleNodeRead, isNodeRead } from "../_shared/node_read.ts";
 import { withDeadlockRetry } from "../_shared/deadlock_retry.ts";
 import { withStorableArgs } from "../_shared/storable_args.ts";
 import { findRoomPost, handleNodeRoomAction, type RoomDeps, syncNodeAuto } from "../_shared/rooms.ts";
-import { linePushAfterPost, linePushDeps } from "../_shared/line_push.ts";
+import { linePushAfterPost, linePushDeps, lineQuotaWake } from "../_shared/line_push.ts";
 import { rankFromEnv } from "../_shared/wake_rank.ts";
 import { GROUP_ACTIONS, handleGroupAction, inviteCaps, liffInviteBase, myCardDefaults, signedRpc } from "../_shared/groups.ts";
 import { handleAgentInbox } from "../_shared/agent_inbox.ts";
@@ -140,7 +140,9 @@ async function applyWindowRename(node: string, from: string, to: string): Promis
 }
 
 const wakeRank = rankFromEnv();
-const LINE_PUSH = linePushDeps((k) => Deno.env.get(k), async (fn, args) => await db.rpc(fn, args));
+const LINE_PUSH = linePushDeps((k) => Deno.env.get(k), async (fn, args) => await db.rpc(fn, args), undefined, lineQuotaWake((t) => ring(t), (node) => {
+  pushNotice(node);
+}));
 const afterPost = LINE_PUSH ? (room: string, seq: number | null) => signal.background(linePushAfterPost(LINE_PUSH, room, seq)) : undefined;
 const roomDeps = (): RoomDeps => ({
   afterPost,
