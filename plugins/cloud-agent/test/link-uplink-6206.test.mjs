@@ -71,6 +71,7 @@ run('#6206 不能重送的動作沒有回應：不再打第二次，記一行，
   const real = w.layer.uplink
   w.layer.uplink = async (ws, msg) => { if (msg.a === 'whoami') await real.call(w.layer, ws, msg) }
   await w.until(() => /roster.*沒有等到結果/.test(w.log()), '名單沒有結果')
+  assert.match(w.log(), /即時連線：roster 沒有等到結果（timeout），這次不再送/)
   const lost = w.conns[0].got.filter(f => f.t === 'req' && f.a === 'roster').length
   await w.until(() => w.ways(from).https.includes('roster'), '下一輪改走一般請求')
   assert.equal(w.conns[0].got.filter(f => f.t === 'req' && f.a === 'roster').length, lost)

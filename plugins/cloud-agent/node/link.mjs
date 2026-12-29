@@ -1,5 +1,5 @@
 import fs from 'node:fs'
-import { createLinkLine, createLinkPace, createUplink, incoming, LINK_REST_MS, LINK_STEADY_MS, outgoing, resendRule } from './link-line.mjs'
+import { createLinkLine, createLinkPace, createLinkUplink, incoming, LINK_REST_MS, LINK_STEADY_MS, outgoing, resendRule } from './link-line.mjs'
 import { api, cfg, sendVia, writeAtomic } from './lib.mjs'
 
 const MAIL_FORMAT = 1
@@ -111,7 +111,7 @@ export function startLink({ storeMail, pull, log, version, onPace = () => {}, on
     accept: frame => caughtRound === round || !Number.isSafeInteger(frame?.seq),
     log: (_tag, text) => log(`即時連線：${text}`),
   })
-  sendVia(createUplink({ find: () => (taking && line.state() === 'connected' ? { request } : null), canResend: resendRule(RETRY), onUnsure: ({ action, code }) => log(`即時連線：${action} 沒有等到結果（${code}），先改用一般請求`) }))
+  sendVia(createLinkUplink({ find: () => (taking && line.state() === 'connected' ? { request } : null), canResend: resendRule(RETRY), onUnsure: ({ action, code, again }) => log(`即時連線：${action} 沒有等到結果（${code}），${again ? '改用一般請求再送' : '這次不再送，免得重複'}`) }))
   line.start()
 
   return {

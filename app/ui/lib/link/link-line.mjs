@@ -221,7 +221,7 @@ export const outgoing = frame => {
 
 export const incoming = frame => (frame?.v === LINK_VERSION && frame.t === 'res' ? { v: frame.v, t: frame.t, id: frame.id, ok: true, b: { status: frame.status, body: frame.b ?? null } } : frame)
 
-export function createUplink({ find, canResend, onUnsure }) {
+export function createLinkUplink({ find, canResend, onUnsure }) {
   const httpsOnly = new Set([LINK_TOKEN_ACTION])
   return async function ask(action, { q, b, s, d }) {
     const line = httpsOnly.has(action) ? null : find()
@@ -231,7 +231,7 @@ export function createUplink({ find, canResend, onUnsure }) {
     const resend = canResend(action, { ...q, ...b })
     let got
     try { got = await line.request(action, parts, resend) } catch (e) {
-      onUnsure({ action, code: e?.code ?? e?.name ?? 'Error', answered: false })
+      onUnsure({ action, code: e?.code ?? e?.name ?? 'Error', answered: false, again: resend || e?.code === 'fallback' })
       return { go: resend || e?.code === 'fallback' ? 'https' : 'lost' }
     }
     const { status, body } = got
@@ -240,7 +240,7 @@ export function createUplink({ find, canResend, onUnsure }) {
     if (code === 'https_only') httpsOnly.add(action)
     if (status === 401 || UNDONE.has(code)) return { go: 'https' }
     if (status >= 502 && UNSURE.has(code)) {
-      onUnsure({ action, code, answered: true })
+      onUnsure({ action, code, answered: true, again: resend })
       return { go: resend ? 'https' : 'lost' }
     }
     return { go: 'refused', status, code, body }
