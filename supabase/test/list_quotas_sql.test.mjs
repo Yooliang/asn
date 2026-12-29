@@ -47,6 +47,8 @@ test('#1917 名單的額度：只有後台能叫；退得乾淨，再套一次�
   assert.deepEqual([await can('anon'), await can('authenticated'), await can('service_role')], [false, false, true])
   await db.exec(down)
   assert.equal((await rows(db, `select count(*)::int c from pg_proc where proname = 'asn_relay_partner_quotas'`, []))[0].c, 0)
+  await db.exec('alter default privileges in schema public grant execute on functions to anon, authenticated')
   await db.exec(read(F))
   assert.equal((await quotas(db))[A].quota.state, 'exhausted')
+  assert.deepEqual([await can('anon'), await can('authenticated'), await can('service_role')], [false, false, true])
 })
