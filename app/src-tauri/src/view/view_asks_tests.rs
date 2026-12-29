@@ -44,3 +44,33 @@ async fn _8860_看畫面請求_連線會通知就一小時問一次_少一個條
         task.abort();
     }
 }
+
+#[tokio::test]
+async fn _8860_看畫面請求_通知來了去問剛好失敗_照原節奏問到後台回答才等通知() {
+    use crate::link_asks_tests::{none_waiting, settle};
+    let dir = tempfile::tempdir().unwrap();
+    bridge::update_settings(dir.path(), |s| s.allow_remote_launch = true).unwrap();
+    let backend = FakeBackend::start(vec![]);
+    let relay = Arc::new(Relay::new(backend.url.clone(), "k".into(), "t".into(), "w".into()));
+    let (_ear, wake) = (relay.link.subscribe(), Arc::new(tokio::sync::Notify::new()));
+    relay.link.polls.hasten(100);
+    settle(&relay.link);
+    relay.link.waiting_heard(&none_waiting());
+    let task = tokio::spawn(run_view_poller(Arc::new(FakeHost::default()), relay.clone(), dir.path().to_path_buf(), "t".into(), wake.clone(), |_| Ok(())));
+    let asked = || backend.count("term_view_pending");
+    until("先問到空的", || asked() >= 1).await;
+    tokio::time::sleep(Duration::from_millis(1500)).await;
+    let quiet = asked();
+    assert!(quiet <= 2, "問到空的就等通知：{quiet}");
+    backend.break_down("term_view_pending");
+    wake.notify_one();
+    until("失敗了照原節奏再問", || asked() >= quiet + 3).await;
+    backend.break_down("後台好了");
+    let back = asked();
+    until("後台好了問到", || asked() > back).await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let settled = asked();
+    tokio::time::sleep(Duration::from_millis(1500)).await;
+    assert!(asked() <= settled + 1, "後台回答了才等通知：{settled} → {}", asked());
+    task.abort();
+}

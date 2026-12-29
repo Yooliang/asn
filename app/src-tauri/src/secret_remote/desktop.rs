@@ -1,6 +1,5 @@
-use super::confirm::{run_round, Seen};
+use super::confirm::{rounds, Seen};
 use crate::askpass::dialog::{DialogState, TauriConfirmer};
-use crate::link_asks::Ask;
 use crate::poll_pace::Poll;
 use crate::relay::Relay;
 use std::sync::Arc;
@@ -21,19 +20,7 @@ pub fn start(app: &AppHandle, relay: Arc<Relay>) -> Arc<Notify> {
             let mut poll = Poll::Command;
             let auth = app2.state::<crate::auth::AuthState>();
             if let Some(token) = crate::account::signing_token(&auth).await {
-                loop {
-                    match run_round(relay.as_ref(), Some(&token), confirmer.as_ref(), &seen).await {
-                        Ok(r) if r.shown > 0 => continue,
-                        Ok(r) => {
-                            poll = Ask::Secret.after(r.none);
-                            break;
-                        }
-                        Err(e) => {
-                            elog!("[ASN] 查密碼請求失敗：{e}");
-                            break;
-                        }
-                    }
-                }
+                poll = rounds(relay.as_ref(), &token, confirmer.as_ref(), &seen, |e| elog!("[ASN] 查密碼請求失敗：{e}")).await;
             }
             tokio::select! {
                 _ = polls.due(poll, Duration::from_secs(60), tokio::time::Instant::now()) => {}

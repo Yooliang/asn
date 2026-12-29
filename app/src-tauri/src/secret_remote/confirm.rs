@@ -118,6 +118,20 @@ pub async fn run_round(be: &dyn Backend, token: Option<&str>, confirmer: &dyn Co
 }
 
 #[cfg(desktop)]
+pub async fn rounds(be: &dyn Backend, token: &str, confirmer: &dyn Confirmer, seen: &Seen, failed: impl Fn(String)) -> crate::poll_pace::Poll {
+    loop {
+        match run_round(be, Some(token), confirmer, seen).await {
+            Ok(r) if r.shown > 0 => continue,
+            Ok(r) => return crate::link_asks::Ask::Secret.after(r.none),
+            Err(e) => {
+                failed(e);
+                return crate::poll_pace::Poll::Command;
+            }
+        }
+    }
+}
+
+#[cfg(desktop)]
 pub async fn run_round_every(be: &dyn Backend, token: Option<&str>, confirmer: &dyn Confirmer, seen: &Seen, gone_every: Duration) -> Result<Round, String> {
     let got = be.pending(token).await?;
     let list = wire::parse_pending(&got);
