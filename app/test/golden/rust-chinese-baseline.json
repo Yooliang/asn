@@ -41,7 +41,7 @@
     "app/src-tauri/src/agent_tools/install.rs": 7,
     "app/src-tauri/src/agent_tools/login_terminal.rs": 2,
     "app/src-tauri/src/agent_tools/mod.rs": 4,
-    "app/src-tauri/src/agent_tools/models/mod.rs": 21,
+    "app/src-tauri/src/agent_tools/models/mod.rs": 19,
     "app/src-tauri/src/agent_tools/models/parse.rs": 5,
     "app/src-tauri/src/agent_tools/models/query.rs": 3,
     "app/src-tauri/src/agent_tools/models/redact.rs": 2,

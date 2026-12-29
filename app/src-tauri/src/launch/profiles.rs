@@ -91,34 +91,10 @@ pub fn build_default_profiles(home: &Path) -> ProfileTable<Profile> {
         );
     }
     if let Some(cmd) = resolve_binary("agy") {
-        let c = cmd.to_string_lossy().into_owned();
-        profiles.insert(
-            "gemini".into(),
-            Profile {
-                label: "Gemini".into(),
-                mode: LaunchMode::Background,
-                engine: "acp".into(),
-                command: c,
-                args: vec![],
-                disabled: false,
-                disabled_reason: String::new(),
-            },
-        );
+        profiles.insert("gemini".into(), acp_profile("Gemini", "acp", &cmd.to_string_lossy(), &[]));
     }
     if let Some(cmd) = resolve_binary("grok").or_else(|| grok_home_binary(home)) {
-        let c = cmd.to_string_lossy().into_owned();
-        profiles.insert(
-            "grok".into(),
-            Profile {
-                label: "Grok".into(),
-                mode: LaunchMode::Background,
-                engine: "acp".into(),
-                command: c,
-                args: vec!["agent".into(), "stdio".into()],
-                disabled: false,
-                disabled_reason: String::new(),
-            },
-        );
+        profiles.insert("grok".into(), acp_profile("Grok", "acp", &cmd.to_string_lossy(), &["agent", "stdio"]));
     }
     if let Some(cmd) = resolve_binary("mcode") {
         profiles.insert("minimax".into(), mcode_profile(&cmd.to_string_lossy()));
@@ -132,16 +108,20 @@ pub fn build_default_profiles(home: &Path) -> ProfileTable<Profile> {
     profiles
 }
 
-pub(crate) fn dsh_profile(exe: &str) -> Profile {
+pub(crate) fn acp_profile(label: &str, engine: &str, command: &str, args: &[&str]) -> Profile {
     Profile {
-        label: "DeepSeek".into(),
+        label: label.into(),
         mode: LaunchMode::Background,
-        engine: "acp".into(),
-        command: exe.into(),
-        args: vec!["--profile".into(), "acp".into()],
+        engine: engine.into(),
+        command: command.into(),
+        args: args.iter().map(|a| a.to_string()).collect(),
         disabled: false,
         disabled_reason: String::new(),
     }
+}
+
+pub(crate) fn dsh_profile(exe: &str) -> Profile {
+    acp_profile("DeepSeek", "acp", exe, &["--profile", "acp"])
 }
 
 fn grok_home_binary(home: &Path) -> Option<std::path::PathBuf> {
@@ -162,15 +142,7 @@ pub(crate) fn pi_profile(cmd: &str) -> Profile {
 }
 
 pub(crate) fn mcode_profile(cmd: &str) -> Profile {
-    Profile {
-        label: "MiniMax Code".into(),
-        mode: LaunchMode::Background,
-        engine: "acp".into(),
-        command: cmd.to_string(),
-        args: vec!["acp".into()],
-        disabled: false,
-        disabled_reason: String::new(),
-    }
+    acp_profile("MiniMax Code", "acp", cmd, &["acp"])
 }
 
 pub fn bootstrap_config() -> Option<(ProfileTable<Profile>, Vec<PathBuf>, u32)> {
