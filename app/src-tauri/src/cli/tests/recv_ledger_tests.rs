@@ -155,7 +155,7 @@ fn _1917_帳本裡的信帶著提示_recv_和_inbox_都另外放_內文只有對
     let w = World::start().on(&BOTH);
     [(ME, 1), (HER, 2)].iter().for_each(|(seat, n)| w.say(seat, *n));
     for l in &mut w.dm.lock().unwrap().rooms.get_mut(PAIR).unwrap().letters {
-        l["tips"] = json!({ "v": 1, "at": "2026-12-24T00:00:00Z", "vendor": "claude", "acts": [], "status": [{ "who": "self", "quota": { "state": "ok" } }] });
+        l["tips"] = json!({ "v": crate::bridge::mail::tips::now_v(), "at": "2026-12-24T00:00:00Z", "vendor": "claude", "acts": [], "status": [{ "who": "self", "quota": { "state": "ok" } }] });
     }
     let f = fx(&w.fake.url(), Some("T-視窗甲"));
     let (got, _) = recv(&f, &["--once"]);
