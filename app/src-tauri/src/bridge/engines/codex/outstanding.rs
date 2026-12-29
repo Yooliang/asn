@@ -1,7 +1,7 @@
 use super::Inner;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
-use std::sync::{atomic::Ordering, Arc};
+use std::sync::Arc;
 
 const FILE: &str = "codex-outstanding.json";
 
@@ -58,7 +58,7 @@ impl Inner {
             self.ctx.log(format!("等 Codex 回覆的信讀不回來：{e}"));
             vec![]
         });
-        if !list.is_empty() && self.usable.load(Ordering::SeqCst) {
+        if !list.is_empty() {
             self.ctx.log(format!("重開前等 Codex 回覆的信 {} 封，接著等", list.len()));
             self.outstanding.lock().unwrap().extend(list);
             self.start_polling();

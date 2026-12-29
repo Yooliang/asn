@@ -42,7 +42,23 @@ pub(crate) fn new_seat(visible: i64, cloud: &Value, letters: &Value) -> Value {
     json!({"read_seq": read, "visible_from_seq": visible, "left_at_seq": null, "cursor": cursor, "reported": {"read_seq": read, "delivered_seq": 0, "acked_seq": acked, "acked_ahead": []}})
 }
 
-fn seat_members(room: &mut Room, members: &[Value], cursors: &Value) -> Vec<Value> {
+fn same_label(room: &Room, label: &Value) -> Option<Value> {
+    let was = room.seats.values().find(|s| label.is_string() && s["label"] == *label && s["left_at_seq"].is_null())?;
+    Some(json!({"read_seq": was["read_seq"], "acked_seq": was["cursor"]["acked_seq"], "acked_ahead": was["cursor"]["acked_ahead"]}))
+}
+
+fn first_seat(room: &Room, m: &Value, visible: i64, cloud: &Value, start: &Value) -> Value {
+    let letters = room.letters(m["id"].as_str().unwrap_or_default());
+    if cloud.is_object() {
+        return new_seat(visible, cloud, &letters);
+    }
+    let from = same_label(room, &m["label"]).unwrap_or_else(|| start.clone());
+    let mut seat = new_seat(visible, &from, &letters);
+    join_cursor(&mut seat["cursor"], &from);
+    seat
+}
+
+fn seat_members(room: &mut Room, members: &[Value], cursors: &Value, starts: &Value) -> Vec<Value> {
     let mut unplaced = Vec::new();
     let mut here = Vec::new();
     for m in members {
@@ -56,13 +72,16 @@ fn seat_members(room: &mut Room, members: &[Value], cursors: &Value) -> Vec<Valu
             }
             (Some(seat), None) if seat["left_at_seq"].is_null() => {}
             (None, Some(visible)) => {
-                let seat = new_seat(visible, &cursors[id], &room.letters(id));
+                let seat = first_seat(room, m, visible, &cursors[id], &starts[id]);
                 room.seats.insert(id.into(), seat);
             }
             (_, None) => {
                 elog!("[ledger] {}: no first visible number for a member who just joined; not seated", room.id);
                 unplaced.push(json!(id));
             }
+        }
+        if let (Some(label), Some(seat)) = (text(&m["label"]), room.seats.get_mut(id)) {
+            seat["label"] = json!(label);
         }
     }
     let end = room.end;
@@ -112,8 +131,11 @@ fn sync(w: &Writer, book: &Value, cloud: &Value, now: i64) -> Answer<Value> {
     if !cloud["kind"].is_null() {
         room.kind = cloud["kind"].clone();
     }
+    if cloud["name"].is_string() {
+        room.name = cloud["name"].clone();
+    }
     let cursors = &cloud["cursors"];
-    let unplaced = cloud["members"].as_array().map(|members| seat_members(&mut room, members, cursors)).unwrap_or_default();
+    let unplaced = cloud["members"].as_array().map(|members| seat_members(&mut room, members, cursors, &cloud["starts"])).unwrap_or_default();
     let (mut events, mut backfilled) = (Vec::new(), Map::new());
     for member in room.live() {
         let theirs = &cursors[&member];

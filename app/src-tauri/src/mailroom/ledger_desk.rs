@@ -1,4 +1,5 @@
 use super::inbox_ledger::{count, is_msg, ledger_letter_phase, ledger_letter_step, ledger_window, row_end, seq_of, text, CLAIM_MS, LEDGER_VERSION};
+use super::ledger_cloud::{each_room, settled};
 use super::ledger_files::{flat, number, passed, refuse, Access, Answer, Ledger, Room};
 use super::ledger_hand::BRIDGE;
 use super::text_clip::clip_chars;
@@ -62,6 +63,63 @@ fn summary(ledger: &Ledger, id: &str, member: &str) -> Answer<Value> {
     });
     let fresh = messages.iter().filter(|r| seq_of(r) > read).count();
     Ok(json!({"room": id, "kind": room.kind, "fresh": fresh, "todo": waiting, "missing": missing, "latest": latest}))
+}
+
+pub(crate) fn ledger_mailbox(ledger: &Ledger, now: i64, all: bool) -> Value {
+    let mut letters = Vec::new();
+    let got = each_room(ledger, |id, _| {
+        letters.extend(letters_in(ledger, id, now, all)?);
+        Ok(None)
+    });
+    let mut got = match got {
+        Ok(got) => got,
+        Err(e) => return e,
+    };
+    letters.sort_by_key(|l| (number(&l["at_ms"]), seq_of(l)));
+    json!({"ok": true, "letters": letters, "broken": got["broken"].take()})
+}
+
+pub(crate) fn ledger_letters_in(ledger: &Ledger, id: &str, now: i64, all: bool) -> Value {
+    flat(letters_in(ledger, id, now, all).map(|letters| json!({"ok": true, "letters": letters})))
+}
+
+fn letters_in(ledger: &Ledger, id: &str, now: i64, all: bool) -> Answer<Vec<Value>> {
+    let room = match ledger.room(&json!({"room": id}), Access::Look) {
+        Err(e) if e["error"] == "not_member" => return Ok(Vec::new()),
+        room => room?,
+    };
+    let mut letters = Vec::new();
+    for member in room.live().into_iter().filter(|m| !is_person(m)) {
+        letters.extend(letters_of(&room, id, &member, now, all)?);
+    }
+    Ok(letters)
+}
+
+fn letters_of(room: &Room, id: &str, member: &str, now: i64, all: bool) -> Answer<Vec<Value>> {
+    let (seat, letters) = (room.seat(member)?, room.letters(member));
+    let visible = number(&seat["visible_from_seq"]);
+    let from = if all { visible } else { number(&seat["cursor"]["acked_seq"]).max(visible) };
+    let mut out = Vec::new();
+    for row in room.rows_after(from)?.iter().filter(|r| is_msg(r) && seq_of(r) > from) {
+        let letter = &letters[seq_of(row).to_string()];
+        if row["per"][member]["for_me"] != true && number(&letter["tries"]) == 0 {
+            continue;
+        }
+        let over = if letter["end"].is_string() { letter["end"].clone() } else if settled(&seat["cursor"], seq_of(row)) { json!("done") } else { Value::Null };
+        if over.is_string() && !all {
+            continue;
+        }
+        let mut one = shown(row, member);
+        for (k, v) in [("room", json!(id)), ("kind", room.kind.clone()), ("member", json!(member)), ("label", seat["label"].clone()), ("by", letter["by"].clone())] {
+            one[k] = v;
+        }
+        if room.name.is_string() {
+            one["name"] = room.name.clone();
+        }
+        one["phase"] = if over.is_string() { over } else { phase(letter, now) };
+        out.push(one);
+    }
+    Ok(out)
 }
 
 fn open_todo(room: &Room, member: &str, step: &Value) -> usize {
@@ -193,10 +251,12 @@ fn answered(ledger: &Ledger, member: &str, mail_id: &str, now: i64) -> Answer<Va
         }
         if let Some(seq) = room.hot.iter().find(|r| is_msg(r) && r["msg"]["legacy_id"] == mail_id).map(seq_of) {
             let letter = &room.letters(member)[seq.to_string()];
-            if letter["by"] == BRIDGE && letter["end"].is_null() {
-                return Ok(json!({"ok": true, "left": true}));
-            }
+            let bridge_holds = letter["by"] == BRIDGE && letter["end"].is_null();
             drop(room);
+            if bridge_holds {
+                let got = ledger_mark(ledger, &book, member, &json!({"step": "replied", "by": "reply", "seqs": [seq]}), now);
+                return passed(got).map(|_| json!({"ok": true, "left": true}));
+            }
             return passed(ledger_mark(ledger, &book, member, &json!({"step": "done", "replied": true, "by": "reply", "seqs": [seq]}), now));
         }
     }

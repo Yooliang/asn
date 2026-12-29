@@ -41,6 +41,7 @@ pub(crate) struct Room {
     pub(crate) id: String,
     _lock: file_lock::Held,
     pub(crate) kind: Value,
+    pub(crate) name: Value,
     pub(crate) end: i64,
     pub(crate) cleared_to: i64,
     pub(crate) archives: Vec<Span>,
@@ -211,6 +212,7 @@ fn whole(rows: Vec<Value>, from: i64, to: i64) -> Vec<Value> {
 
 struct Saved {
     kind: Value,
+    name: Value,
     written: i64,
     cleared_to: i64,
     archives: Vec<Span>,
@@ -230,6 +232,7 @@ fn read_saved(raw: &str, id: &str) -> Answer<Option<Saved>> {
     let read = || {
         Some(Saved {
             kind: v["kind"].clone(),
+            name: v["name"].clone(),
             written: count(&v["written_seq"])?,
             cleared_to: count(&v["cleared_to"]).unwrap_or(0),
             archives: v["archives"].as_array()?.iter().map(span).collect::<Option<_>>()?,
@@ -273,7 +276,7 @@ impl Room {
         let hot = whole(rows.clone(), floor + 1, end);
         dirty |= hot != rows;
         let events = read_events(&ledger.events_file(id))?;
-        Ok(Room { ledger: ledger.clone(), id: id.into(), _lock: lock, kind: saved.kind, end, cleared_to: saved.cleared_to, archives: saved.archives, seats: saved.seats, hot, events, seats_lost, dirty, saved: raw.unwrap_or_default() })
+        Ok(Room { ledger: ledger.clone(), id: id.into(), _lock: lock, kind: saved.kind, name: saved.name, end, cleared_to: saved.cleared_to, archives: saved.archives, seats: saved.seats, hot, events, seats_lost, dirty, saved: raw.unwrap_or_default() })
     }
 
     pub(crate) fn save(&mut self) -> Answer<()> {
@@ -281,7 +284,11 @@ impl Room {
             return Ok(());
         }
         let archives: Vec<Value> = self.archives.iter().map(|a| json!({"day": a.day, "from": a.from, "to": a.to})).collect();
-        let state = json!({"v": LEDGER_VERSION, "room": self.id, "kind": self.kind, "written_seq": self.end, "cleared_to": self.cleared_to, "archives": archives, "seats": self.seats}).to_string();
+        let mut state = json!({"v": LEDGER_VERSION, "room": self.id, "kind": self.kind, "written_seq": self.end, "cleared_to": self.cleared_to, "archives": archives, "seats": self.seats});
+        if self.name.is_string() {
+            state["name"] = self.name.clone();
+        }
+        let state = state.to_string();
         if state != self.saved {
             private_fs::write_private(&self.ledger.state_file(&self.id), state.as_bytes()).map_err(|e| failed(&format!("cannot save the state of {}", self.id), e))?;
             self.saved = state;
@@ -413,5 +420,5 @@ fn rebuild(ledger: &Ledger, id: &str, hot: &[Value]) -> Answer<Saved> {
     }
     let cleared_to = archives.first().map_or(0, |a| a.from - 1);
     let written = hot.last().map(row_end).or(archives.last().map(|a| a.to)).unwrap_or(0);
-    Ok(Saved { kind: Value::Null, written, cleared_to, archives, seats: Map::new() })
+    Ok(Saved { kind: Value::Null, name: Value::Null, written, cleared_to, archives, seats: Map::new() })
 }

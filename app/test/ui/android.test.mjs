@@ -427,6 +427,31 @@ test('生物辨識框上的字：查看終端用固定字；帶憑證的只用 R
   const tok = an.slice(an.indexOf('pub fn android_known_token('), an.indexOf('pub fn android_known_confirm('))
   assert.match(tok, /consent::describe\(act, crate::consent::prompt_name\(peer\), &peer\.node, &crate::device_id::fp_grouped\(&peer\.sign_pub\)\)/, '框上的字由 Rust 從本機記住的資料決定')
   assert.ok(tok.indexOf('consent::issue(') < tok.indexOf('consent::write_desc('))
+  assert.equal((tok.match(/consent::describe\(/g) ?? []).length, 3, '框上的字三條路都只來自 describe()')
+  assert.ok(tok.includes('crate::consent::write_desc(&app.data_dir, &challenge, &text)'), '寫進說明檔的就是 describe() 算出的那段字')
+  const rsRoot = path.join(root, 'src-tauri', 'src')
+  const stack = [rsRoot]
+  const callers = []
+  while (stack.length) {
+    const dir = stack.pop()
+    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+      const abs = path.join(dir, e.name)
+      if (e.isDirectory()) stack.push(abs)
+      else if (e.name.endsWith('.rs')) {
+        const rel = path.relative(rsRoot, abs).split(path.sep).join('/')
+        const hits = (fs.readFileSync(abs, 'utf8').match(/write_desc\(/g) ?? []).length
+        if (hits && rel !== 'device/consent.rs') callers.push([rel, hits])
+      }
+    }
+  }
+  assert.deepEqual(callers, [['android/android.rs', 1]], 'write_desc 的呼叫端只有發憑證那一處')
+  assert.ok(vc.includes('fun ask(activity: MainActivity, callbackId: String, challenge: String? = null)'), 'ViewerConfirm.ask 不收文字參數')
+  assert.ok(vc.includes('val title = if (challenge == null) VIEW_TITLE else readDescription(activity, challenge)'), '標題只有固定字或說明檔兩種來源')
+  for (const m of vc.matchAll(/setSubtitle\(([^)]*)\)/g)) assert.equal(m[1], '"請驗證是你本人"', '副標只能是固定字')
+  assert.ok(vc.includes('createConfirmDeviceCredentialIntent(title, "請驗證是你本人")'), '螢幕鎖畫面的副標只能是固定字')
+  const bridge = read(...KT_DIR, 'AsnBridge.kt')
+  assert.deepEqual([...bridge.matchAll(/fun (confirm\w+)\(([^)]*)\)/g)].map(m => `${m[1]}(${m[2]})`), ['confirmViewer(callbackId: String)', 'confirmWithToken(callbackId: String, challenge: String)'], '網頁橋的確認入口不收文字參數')
+  assert.deepEqual([...bridge.matchAll(/ViewerConfirm\.ask\(([^)]*)\)/g)].map(m => m[1]), ['activity, callbackId', 'activity, callbackId, challenge'], '橋只把編號與憑證交給確認框，不傳字')
 })
 test('#3186 h3 手機不掃 QR Code：沒有掃描畫面與解碼函式庫，除了主畫面沒有別的 activity 對外開放，手機指令沒有掃描與請電腦跳碼', () => {
   const manifest = read('src-tauri', 'gen', 'android', 'app', 'src', 'main', 'AndroidManifest.xml')
