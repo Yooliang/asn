@@ -3,7 +3,8 @@ use crate::link_asks::{Ask, Asks};
 use crate::link_run::Rings;
 use crate::poll_pace::{Health, Poll, ASK_FLOOR, WAITING_GOOD_FOR};
 use serde_json::{json, Value};
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use tokio::time::Instant;
 
 const PLAIN: Duration = Duration::from_secs(120);
 const KINDS: [&str; 6] = ["view_req", "acct_switch", "secret_req", "term_req", "launch", "partner_op"];

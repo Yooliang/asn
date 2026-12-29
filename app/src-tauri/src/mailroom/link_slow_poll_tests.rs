@@ -253,7 +253,7 @@ async fn _8860_後台發憑證時說會推哪幾種指令_連線穩定又補漏�
         let _ear = far.rig.relay.link.subscribe();
         far.until(SLOW).await;
         far.rig.relay.link.waiting_heard(&crate::link_asks_tests::none_waiting());
-        let from = Instant::now();
+        let from = tokio::time::Instant::now();
         let waits: Vec<Ask> = Ask::ALL.into_iter().filter(|a| far.polls.next(&[*a], BASE, from) > from + BASE).collect();
         assert_eq!(waits, want, "{cmds}");
     }

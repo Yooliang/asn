@@ -116,7 +116,7 @@ where
     tokio::time::sleep(first).await;
     loop {
         let sent = tick().await.is_ok();
-        let at = Instant::now();
+        let at = tokio::time::Instant::now();
         loop {
             let nudged = tokio::select! {
                 _ = polls.refill() => true,
@@ -139,7 +139,7 @@ where
     loop {
         let poll = crate::link_asks::Ask::Switch.after(tick().await == Ok(true));
         tokio::select! {
-            _ = polls.due(poll, every, std::time::Instant::now()) => {}
+            _ = polls.due(poll, every, tokio::time::Instant::now()) => {}
             _ = wake.notified() => {}
         }
     }

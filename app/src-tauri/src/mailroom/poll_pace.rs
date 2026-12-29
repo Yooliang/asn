@@ -2,8 +2,9 @@ use crate::link_asks::{Ask, Asks};
 use std::future::pending;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 use tokio::sync::watch;
+use tokio::time::Instant;
 
 pub(crate) const MAIL_SLOW: Duration = Duration::from_secs(600);
 pub(crate) const LIST_SLOW: Duration = Duration::from_secs(300);
@@ -191,7 +192,7 @@ impl PollWatch {
             let plain = from + now.span(poll.every(base, now.slow));
             let at = if let Poll::Asked(ask) = poll { now.next(&[ask], plain, from) } else { plain };
             tokio::select! {
-                _ = tokio::time::sleep_until(at.into()) => return,
+                _ = tokio::time::sleep_until(at) => return,
                 _ = self.turned() => {}
             }
         }

@@ -177,7 +177,7 @@ pub(super) fn start_term_remote_poller(
             let poll = link_asks::Ask::Term.after(none);
             let gap = term_remote::next_poll_gap(term_remote::has_pending());
             tokio::select! {
-                _ = polls.due(poll, gap, std::time::Instant::now()) => {}
+                _ = polls.due(poll, gap, tokio::time::Instant::now()) => {}
                 _ = wake.notified() => {}
                 _ = term_remote::new_req_notify().notified() => {}
             }

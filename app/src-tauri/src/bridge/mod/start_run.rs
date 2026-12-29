@@ -302,9 +302,9 @@ pub async fn run_loop(mut core: Core, mut lines: mpsc::UnboundedReceiver<WorkerL
     let poll_dur = std::time::Duration::from_millis(core.cfg.poll_ms.max(10));
     let mut polls = core.relay.link.polls.watch();
     let mut pace = core.relay.link.polls.watch();
-    let mut pulled = std::time::Instant::now();
+    let mut pulled = tokio::time::Instant::now();
     let mut asked = pulled;
-    let mut clock = clock_step::ClockStep::new(pulled, now());
+    let mut clock = clock_step::ClockStep::new(std::time::Instant::now(), now());
     loop {
         let (slow, unpushed_at) = (polls.is_slow(), core.unpushed_at(&polls, poll_dur, asked, pulled));
         tokio::select! {
@@ -315,27 +315,27 @@ pub async fn run_loop(mut core: Core, mut lines: mpsc::UnboundedReceiver<WorkerL
                 core.on_engine_event(ev, now()).await;
                 core.more_coming(false);
             }
-            _ = wake.notified() => { core.pull("bell", now()).await; pulled = std::time::Instant::now(); asked = pulled; }
+            _ = wake.notified() => { core.pull("bell", now()).await; pulled = tokio::time::Instant::now(); asked = pulled; }
             _ = mail_wake.notified() => core.pull_mail("bell-mail", now()).await,
             _ = room_wake.notified() => core.pull_rooms(now()).await,
             _ = polls.due(crate::poll_pace::Poll::Mail, poll_dur, pulled) => {
                 if core.ops_wait(&polls, asked) {
                     core.pull_but_ops("poll", now()).await;
-                    pulled = std::time::Instant::now();
+                    pulled = tokio::time::Instant::now();
                 } else {
                     core.pull("poll", now()).await;
-                    pulled = std::time::Instant::now();
+                    pulled = tokio::time::Instant::now();
                     asked = pulled;
                 }
             }
             _ = pace.turned() => {}
-            _ = tokio::time::sleep_until(unpushed_at.into()), if slow => { core.pull_unpushed(now()).await; asked = std::time::Instant::now(); }
+            _ = tokio::time::sleep_until(unpushed_at), if slow => { core.pull_unpushed(now()).await; asked = tokio::time::Instant::now(); }
             _ = roster.tick() => core.refresh_roster(now()).await,
             _ = watch.tick(), if watch_on => { core.watch_local(now()).await; }
             _ = tick.tick() => {
                 if let Some(ms) = clock.back_by(std::time::Instant::now(), now()) { core.clock_back(ms, now()); }
                 core.tick(now()).await;
-                if core.retry_due(now()) { core.pull("retry", now()).await; pulled = std::time::Instant::now(); asked = pulled; }
+                if core.retry_due(now()) { core.pull("retry", now()).await; pulled = tokio::time::Instant::now(); asked = pulled; }
             }
             _ = shutdown.notified() => break,
         }

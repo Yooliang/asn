@@ -1,7 +1,8 @@
 use super::*;
 use crate::link_asks::Ask;
 use crate::poll_pace::PollWatch;
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use tokio::time::Instant;
 
 #[derive(Clone, Copy, PartialEq)]
 enum Scope {
