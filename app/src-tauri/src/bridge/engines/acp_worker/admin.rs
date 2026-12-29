@@ -326,22 +326,29 @@ impl Worker {
         }
     }
 
-    /// 名下的往來記錄（最近一段），換班接手與自動換新對話時當前情帶進去；沒設資料夾或沒記錄是空字串
     pub(super) fn history(&self, skip_id: Option<&str>) -> String {
-        self.i.handoff_dir.as_deref().map(|d| crate::bridge::corrlog::history_tail(d, &self.i.cfg.name, HISTORY_MAX_CHARS, skip_id)).unwrap_or_default()
+        let Some(dir) = self.i.handoff_dir.as_deref() else { return String::new() };
+        let Some(partner) = self.i.cfg.key().and_then(|k| crate::partner::store::worker_partner(&self.i.work_dir, k.as_str())) else {
+            self.log("換新對話：查不到這位的夥伴編號，這次沒有附上往來記錄");
+            return String::new();
+        };
+        crate::bridge::corrlog::history_tail(dir, &partner, HISTORY_MAX_CHARS, skip_id).unwrap_or_else(|e| {
+            self.log(format!("換新對話：這次沒有附上往來記錄（{e}）"));
+            String::new()
+        })
     }
 
-    /// 換班接手：清掉對話編號、結束驅動程序後重開；第一則提示是接班說明。回被結束的 pid
     pub fn admin_handover(self: &Arc<Self>, note: &str) -> Result<u32, String> {
         let (pid, d) = self.take_driver_for_admin()?;
         if let Some(d) = d {
             d.stop();
         }
         self.i.store.clear(&self.i.cfg);
+        let prompt = handover_prompt(&DisplayName::new(&self.i.cfg.name), note, &self.history(None));
         {
             let mut s = self.st.lock().unwrap();
             s.need_preamble = true;
-            s.handover = Some(handover_prompt(&DisplayName::new(&self.i.cfg.name), note, &self.history(None)));
+            s.handover = Some(prompt);
         }
         self.log(format!("遠端管理：換班接手（結束程序 pid={pid}，對話編號已清掉）"));
         self.revive_after_admin_stop();

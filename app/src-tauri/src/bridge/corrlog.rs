@@ -58,31 +58,8 @@ pub fn pid_file_of(dir: &Path, partner_id: &str) -> PathBuf {
     file_of(dir, partner_id)
 }
 
-/// 換班接手／換新對話時帶給新對話的前情：這個視窗名底下往來記錄最後面的 `max_chars` 字（從完整的一筆開始切）。
-/// 先找視窗名的檔；沒有就找檔頭「目前名字」等於它的檔（改名後以夥伴 ID 為檔名的），取最近改過的。沒有記錄回空字串；不改任何檔。
-/// `skip_id` 有值就濾掉標頭 id 等於它的那幾筆（自動換新對話時，觸發的那封信已記在檔裡，新對話還會再收到一次，不重複帶）
-pub fn history_tail(dir: &Path, name: &str, max_chars: usize, skip_id: Option<&str>) -> String {
-    let direct = file_of(dir, name);
-    let file = if direct.is_file() {
-        Some(direct)
-    } else {
-        let want = format!("目前名字：{}", one_line(name)); // 檔頭寫入時名字已整理成單行，比對也要走同一個整理
-        std::fs::read_dir(dir)
-            .into_iter()
-            .flatten()
-            .flatten()
-            .map(|e| e.path())
-            .filter(|p| p.extension().is_some_and(|x| x == "md"))
-            .filter(|p| {
-                use std::io::Read;
-                let mut buf = [0u8; 512];
-                let n = std::fs::File::open(p).and_then(|mut f| f.read(&mut buf)).unwrap_or(0);
-                String::from_utf8_lossy(&buf[..n]).lines().next().is_some_and(|l| l.starts_with(HEADER_PREFIX) && l.trim_end().ends_with(&want))
-            })
-            .max_by_key(|p| std::fs::metadata(p).and_then(|m| m.modified()).ok())
-    };
-    let Some(file) = file else { return String::new() };
-    let text = std::fs::read_to_string(&file).unwrap_or_default();
+pub fn history_tail(dir: &Path, partner: &PartnerId, max_chars: usize, skip_id: Option<&str>) -> Result<String, String> {
+    let text = read_existing(&pid_file_of(dir, &partner.to_string()))?;
     let (_, body) = split_header(&text);
     let kept;
     let body = match skip_id {
@@ -96,18 +73,16 @@ pub fn history_tail(dir: &Path, name: &str, max_chars: usize, skip_id: Option<&s
     let body = body.trim();
     let total = body.chars().count();
     if total <= max_chars {
-        return body.to_string();
+        return Ok(body.to_string());
     }
     let cut: String = body.chars().skip(total - max_chars).collect();
-    // 從下一筆的開頭接起，不從半筆開始
     let tail = match cut.find(&format!("\n{MARK}")) {
         Some(i) => &cut[i + 1..],
         None => cut.as_str(),
     };
-    format!("（更早的記錄省略）\n{tail}")
+    Ok(format!("（更早的記錄省略）\n{tail}"))
 }
 
-/// 附在每封轉交信最後的那一行（格式固定）；`file` 是實際要寫的檔
 pub fn path_line_of(file: &Path) -> String {
     format!("你與收發室的往來記錄在：{}（接手前請先讀）", file.display())
 }
@@ -338,28 +313,36 @@ mod tests {
     }
 
     #[test]
-    fn 前情_取往來記錄最後面一段_從完整一筆開始_沒記錄是空_找得到改名後的檔() {
+    fn 前情_取往來記錄最後面一段_從完整一筆開始_沒記錄是空() {
         let t = tempfile::tempdir().unwrap();
         let dir = t.path().join("handoff");
         std::fs::create_dir_all(&dir).unwrap();
-        assert_eq!(history_tail(&dir, "甲", 1000, None), "", "沒有檔");
+        assert_eq!(history_tail(&dir, &who(2), 1000, None).unwrap(), "", "沒有檔");
         let c = CorrLog::new(dir.clone());
         for i in 0..30 {
             c.append(&who(2), "甲", &Entry { ts_ms: 1_000 * (i + 1), dir: Dir::Received, from: "乙", to: "甲", id: &format!("m{i}"), body: &format!("第{i}封的內容"), attachments: &[] }).unwrap();
         }
-        let all = history_tail(&dir, "甲", 1_000_000, None);
+        let all = history_tail(&dir, &who(2), 1_000_000, None).unwrap();
         assert!(all.contains("第0封的內容") && all.contains("第29封的內容") && !all.contains("夥伴 ID"), "全部都在、檔頭不帶：{all}");
-        let part = history_tail(&dir, "甲", 300, None);
+        let part = history_tail(&dir, &who(2), 300, None).unwrap();
         assert!(part.starts_with("（更早的記錄省略）\n▌"), "從完整一筆開始：{part}");
         assert!(part.contains("第29封的內容") && !part.contains("第0封的內容"));
-        // 檔名是夥伴 ID（改名後）：用檔頭的目前名字找
-        std::fs::write(dir.join("p_0123456789abcdef012345.md"), format!("{}\n\n▌ x\n改名後的記錄\n", header_line("p_0123456789abcdef012345", "丙"))).unwrap();
-        assert!(history_tail(&dir, "丙", 1000, None).contains("改名後的記錄"));
-        assert_eq!(history_tail(&dir, "丁", 1000, None), "");
-        // 濾掉觸發那封信（同 id）：只拿掉那一筆，其他都在；id 要整段相符（m2 不誤濾 m29）
-        let skipped = history_tail(&dir, "甲", 1_000_000, Some("m29"));
+        assert_eq!(history_tail(&dir, &who(3), 1000, None).unwrap(), "");
+        let skipped = history_tail(&dir, &who(2), 1_000_000, Some("m29")).unwrap();
         assert!(!skipped.contains("第29封的內容") && skipped.contains("第28封的內容") && skipped.contains("第2封的內容"), "{skipped}");
-        assert!(history_tail(&dir, "甲", 1_000_000, Some("m2")).contains("第29封的內容"));
+        assert!(history_tail(&dir, &who(2), 1_000_000, Some("m2")).unwrap().contains("第29封的內容"));
+    }
+
+    #[test]
+    fn 前情_照夥伴編號找_同名的舊檔和檔頭同名的別人都不拿() {
+        let t = tempfile::tempdir().unwrap();
+        let dir = t.path().to_path_buf();
+        let c = CorrLog::new(dir.clone());
+        c.append(&who(1), "乙", &e(1, Dir::Received, "m1", "自己的信")).unwrap();
+        c.append(&who(2), "甲", &e(2, Dir::Received, "m2", "別人的信")).unwrap();
+        std::fs::write(file_of(&dir, "甲"), "▌ 舊\n舊版同名檔的信\n").unwrap();
+        assert!(history_tail(&dir, &who(1), 1000, None).unwrap().contains("自己的信"));
+        assert_eq!(history_tail(&dir, &who(3), 1000, None).unwrap(), "");
     }
 
     #[test]
@@ -429,17 +412,11 @@ mod tests {
 
     #[test]
     fn 守門_讀了再寫回的地方都走_read_existing_讀不到不能當成沒有() {
-        // 只有唯讀的 history_tail 可以直接 read_to_string：讀不到頂多少一段前情，不會寫回去蓋掉檔案（#994）
         let src = include_str!("corrlog.rs");
         let prod = &crate::settings::src_scan::prod_source(&src);
-        let direct: Vec<&str> = prod.lines().filter(|l| l.contains("std::fs::read_to_string(")).collect();
-        assert_eq!(direct.len(), 1, "{direct:?}");
-        assert!(direct[0].contains("let text = std::fs::read_to_string(&file).unwrap_or_default();"), "{direct:?}");
-        let tail = prod.split("pub fn history_tail(").nth(1).unwrap();
-        assert!(tail.find("std::fs::read_to_string(&file)") < tail.find("\npub fn "), "唯一那處要在 history_tail 裡");
-        // 活檔與封存檔：兩處都經過 read_existing（不算定義那一行）
+        assert_eq!(prod.matches("std::fs::read_to_string(").count(), 0);
         let calls = prod.matches("read_existing(").count() - prod.matches("fn read_existing(").count();
-        assert!(calls >= 2, "read_existing 只被呼叫 {calls} 次");
+        assert!(calls >= 3, "read_existing 只被呼叫 {calls} 次");
     }
 
     #[test]
