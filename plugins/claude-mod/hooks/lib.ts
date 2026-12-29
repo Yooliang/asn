@@ -235,8 +235,16 @@ export function asnBlocks(text: string): AsnBlock[] {
 }
 
 export function capBody(text: string): string {
-  const chars = [...text]
-  return chars.length > BODY_LIMIT ? `${chars.slice(0, BODY_LIMIT - 30).join('')}\n…（內容過長，已截斷）` : text
+  if (text.length <= BODY_LIMIT) return text
+  const suffix = '\n…（內容過長，已截斷）'
+  let used = 0
+  let out = ''
+  for (const ch of text) {
+    if (used + ch.length > BODY_LIMIT - suffix.length) break
+    used += ch.length
+    out += ch
+  }
+  return `${out}${suffix}`
 }
 
 const ASKING = '（對方在問）'
