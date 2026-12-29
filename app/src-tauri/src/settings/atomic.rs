@@ -34,23 +34,23 @@ pub(crate) fn tmp_path(path: &Path) -> PathBuf {
 }
 
 fn tmp_path_with(path: &Path, suffix: &str) -> PathBuf {
-    let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
+    let Some(target_file) = path.file_name().and_then(|n| n.to_str()) else {
         return PathBuf::from(format!("{}{suffix}", path.display()));
     };
-    if name.len() + suffix.len() <= 255 {
+    if target_file.len() + suffix.len() <= 255 {
         return PathBuf::from(format!("{}{suffix}", path.display()));
     }
     let mut keep = 255 - suffix.len();
-    while !name.is_char_boundary(keep) {
+    while !target_file.is_char_boundary(keep) {
         keep -= 1;
     }
-    let mut truncated = format!("{}{suffix}", &name[..keep]);
-    if truncated == name {
+    let mut truncated = format!("{}{suffix}", &target_file[..keep]);
+    if truncated == target_file {
         keep -= 1;
-        while !name.is_char_boundary(keep) {
+        while !target_file.is_char_boundary(keep) {
             keep -= 1;
         }
-        truncated = format!("{}{suffix}", &name[..keep]);
+        truncated = format!("{}{suffix}", &target_file[..keep]);
     }
     match path.parent() {
         Some(parent) if !parent.as_os_str().is_empty() => parent.join(truncated),
@@ -58,9 +58,6 @@ fn tmp_path_with(path: &Path, suffix: &str) -> PathBuf {
     }
 }
 
-/// 目標檔原本的權限位（Unix）；沒有要帶的就是 None：目標不存在（新檔維持現狀）、`private`（見下）、非 Unix。
-/// `private`（帳號 auth 這類）一律 0600、不帶原檔權限：這類檔案的用意就是只有本人能讀，
-/// 帶原檔的話會把舊版留下的寬權限又帶回來。讀不到權限而且不是「不存在」就回原錯誤（後面的建檔、換檔也會同樣失敗）
 #[cfg(unix)]
 fn target_mode(path: &Path, o: Opts) -> io::Result<Option<u32>> {
     use std::os::unix::fs::PermissionsExt;
