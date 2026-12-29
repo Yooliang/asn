@@ -1,5 +1,5 @@
 import { timeoutSignal } from './timeout-signal.mjs'
-import { CONNECT_FAILED, OFFLINE_TEXT } from '../notice/plain-errors.mjs'
+import { CONNECT_FAILED, OFFLINE_TEXT, SUSPENDED_CODE, SUSPENDED_TEXT, TENANT_INACTIVE_CODE, suspendedError } from '../notice/plain-errors.mjs'
 import { PIN_CODE, PIN_TEXT } from './web-pin.mjs'
 import { createUplink } from './web-uplink.mjs'
 import { MUST_HAVE } from './action-retry.mjs'
@@ -12,9 +12,7 @@ export const FORBIDDEN_CODE = 'web:forbidden'
 export const FORBIDDEN_TEXT = '網頁版不能做這件事'
 export const TOO_MANY_TEXT = '操作太頻繁，請稍後再試'
 export const WEB_FULL_CODE = 'web_full'
-export const TENANT_INACTIVE_CODE = 'tenant_inactive'
-export const SUSPENDED_CODE = 'auth:tenant_inactive'
-export const SUSPENDED_TEXT = '這個帳號目前停用中'
+export { SUSPENDED_CODE, SUSPENDED_TEXT, TENANT_INACTIVE_CODE }
 export const REQUEST_TIMEOUT_MS = 30_000
 export const RESEND_WAITS_MS = Object.freeze([200, 500, 1000])
 
@@ -43,7 +41,7 @@ const failure = (action, status, data, log) => {
   const code = typeof data?.error === 'string' ? data.error : ''
   log('[ASN]', `網頁後台 ${action} 回 ${status} ${code}`)
   if (status === 401) return code ? signedOutError() : offline()
-  if (suspended(status, code)) return Object.assign(new Error(SUSPENDED_TEXT), { code: SUSPENDED_CODE })
+  if (suspended(status, code)) return suspendedError()
   if (status === 403 && code === 'web_forbidden') return Object.assign(new Error(FORBIDDEN_TEXT), { code: FORBIDDEN_CODE })
   if (status === 403 && code === 'web_pin') return Object.assign(new Error(PIN_TEXT.needed), { code: PIN_CODE })
   if (status === 429) return Object.assign(new Error(TOO_MANY_TEXT), { status, backendCode: code, data })

@@ -6,7 +6,7 @@
 //! 信任邊界（照實說）：後台只認節點金鑰，同一台電腦上的視窗在伺服器看起來是同一個人（和寄信的寄件視窗名一樣）；
 //! 不同電腦、不同帳號改不到。每位夥伴每小時最多改 5 次。
 //! 結束碼：1 用法／圖片不合、2 認不出呼叫者、3 太頻繁、4 後端錯誤。
-use super::caller::{find_caller, http_status, identity, relay};
+use super::caller::{explain, find_caller, http_status, identity, relay};
 use super::env::Env;
 use super::{Fail, Io, R};
 use base64::Engine as _;
@@ -149,7 +149,7 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
             (Some(404), _) => "後台還不支援換頭像（請等後台更新）".to_string(),
             (Some(429), _) => "太頻繁了：每位夥伴每小時最多改 5 次，晚點再試".to_string(),
             (Some(400), "bad_avatar_format") | (Some(400), "avatar_too_large") => "後台說這張圖的格式或大小不對".to_string(),
-            _ => e,
+            _ => explain(e),
         };
         Fail::new(if status == Some(429) { 3 } else { 4 }, format!("換頭像失敗：{why}"))
     })?;

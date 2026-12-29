@@ -7,7 +7,9 @@ fn news(before: Option<&str>, now: Option<&str>) -> Option<String> {
         return None;
     }
     let Some(e) = now else { return Some("又連上 ASN 了".into()) };
-    Some(if e.contains("HTTP 401") {
+    Some(if super::is_tenant_inactive(e) {
+        format!("{}。這台收不到信，夥伴也寄不出信；帳號恢復後會自己接上，不用重新登入。（{e}）", super::TENANT_INACTIVE_TEXT)
+    } else if e.contains("HTTP 401") {
         format!("ASN 不認得這台設備的金鑰，可能已經從帳號移除。這台收不到信，夥伴也寄不出信。{HOW}。（{e}）")
     } else {
         format!("連不上 ASN，會一直重試，連上再說一聲。（{e}）")
@@ -42,6 +44,12 @@ mod tests {
         assert!(said[1].contains("可能已經從帳號移除") && said[1].contains(HOW) && said[1].contains(gone), "{said:?}");
         assert_eq!(said[2], "又連上 ASN 了");
         assert_eq!(said[3], said[1]);
+    }
+
+    #[test]
+    fn _8211_帳號停用時說停用_恢復後自己接上_不說金鑰被移除() {
+        let said = news(None, Some("asn_presence HTTP 401 tenant_inactive")).unwrap();
+        assert!(said.starts_with("這個帳號目前停用中。") && said.contains("不用重新登入") && !said.contains("移除") && !said.contains(HOW), "{said}");
     }
 
     #[tokio::test]
