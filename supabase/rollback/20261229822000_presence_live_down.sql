@@ -1514,4 +1514,16 @@ drop function if exists relay.presence_live(timestamptz, timestamptz);
 
 alter table relay.asn_presence drop column if exists live_until;
 
+do $caps$
+declare
+  v_def text := replace(pg_catalog.pg_get_functiondef('public.asn_relay_set_node_caps(text, jsonb)'::regprocedure), E'\r', '');
+  v_was constant text := 'caps_at <= now() - relay.online_window() * 3';
+  v_now constant text := 'caps_at <= now() - interval ''7 minutes''';
+begin
+  if position(v_now in v_def) > 0 then
+    execute replace(v_def, v_now, v_was);
+  end if;
+end
+$caps$;
+
 commit;
