@@ -42,7 +42,30 @@ pub(crate) fn create_dir_all(d: &Path) -> std::io::Result<()> {
     std::fs::create_dir_all(d)
 }
 
-#[cfg(desktop)]
+pub(crate) fn open_append(path: &Path) -> std::io::Result<std::fs::File> {
+    let mut opts = std::fs::OpenOptions::new();
+    opts.create(true).read(true).append(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.mode(0o600);
+    }
+    opts.open(path)
+}
+
+pub(crate) fn append_line_durable(path: &Path, line: &str) -> std::io::Result<()> {
+    use std::io::{Read, Seek, SeekFrom, Write};
+    let mut f = open_append(path)?;
+    let mut last = [b'\n'];
+    if f.seek(SeekFrom::End(0))? > 0 {
+        f.seek(SeekFrom::End(-1))?;
+        f.read_exact(&mut last)?;
+    }
+    let torn = if last == [b'\n'] { "" } else { "\n" };
+    f.write_all(format!("{torn}{line}\n").as_bytes())?;
+    f.sync_all()
+}
+
 pub(crate) fn is_leftover(file: &str) -> bool {
     file.rsplit('.').next() == Some("tmp")
 }
