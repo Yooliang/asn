@@ -36,8 +36,26 @@ test('#1917 ASN 提示的正本，跟各端現在寫死的那幾句一字不差'
 })
 
 test('#1917 回答會自動寄回去的夥伴，不叫它把事情丟到背景', () => {
-  const told = tipsText({ v: 1, at: '2026-12-27T12:15:00Z', vendor: 'auto', acts: [], status: [] })
+  const told = tipsText({ v: TIPS.v, at: '2026-12-27T12:15:00Z', vendor: 'auto', acts: [], status: [] })
   assert.ok(!told.includes(common('background')) && told.includes(common('secret')))
+})
+
+test('#1917 固定段叫夥伴開始做事或換工作時回報一句：說的是他手上真的有的工具或指令；沒有的那一種不說', () => {
+  const line = vendor => tipsText({ v: TIPS.v, at: '2026-12-27T12:15:00Z', vendor, acts: [], status: [] }).split('\n').filter(l => l.startsWith('開始做事或換工作時'))
+  const has = {
+    claude: ['asn_status', 'plugins/claude-mod/hooks/register.ts'],
+    pi: ['asn_status', 'plugins/pi/index.ts'],
+    claude_no_mod: ['status', 'app/src-tauri/src/cli/mod.rs'],
+    cloud: ['status', 'plugins/cloud-agent/python/poll.py'],
+    muse: ['partner_status', 'plugins/muse/asn.py'],
+  }
+  for (const [vendor, [name, file]] of Object.entries(has)) {
+    assert.equal(line(vendor).length, 1, vendor)
+    assert.match(line(vendor)[0], new RegExp(`用 (asn-cli )?${name} `), vendor)
+    assert.match(read(file), new RegExp(`['"]${name}['"]`), file)
+  }
+  assert.ok(fs.existsSync(new URL('../../../plugins/cloud-agent/node/status.mjs', import.meta.url)))
+  assert.deepEqual(line('auto'), [])
 })
 
 const tipsFor = who => ({ v: 1, at: '2026-12-27T12:15:00Z', vendor: 'claude', acts: [], status: [{ who: 'self', quota: { state: who } }] })
