@@ -168,11 +168,11 @@ test('接線：後台寄信、名單、群組發言各一處帶種類；確認�
 })
 
 test('#4927 畫面分鈴：mail 只收信、roster 只重抓名單與群組、room 只重抓群組、其他照舊全做', () => {
-  assert.deepEqual(bellJobs({ kind: 'mail' }), { mail: true, roster: false, rest: false })
-  assert.deepEqual(bellJobs({ kind: 'roster' }), { mail: false, roster: true, rest: false })
-  assert.deepEqual(bellJobs({ kind: 'room' }), { mail: false, roster: false, rest: false })
+  assert.deepEqual(bellJobs({ kind: 'mail' }), { mail: true, roster: false, rest: false, changed: [] })
+  assert.deepEqual(bellJobs({ kind: 'roster' }), { mail: false, roster: true, rest: false, changed: [] })
+  assert.deepEqual(bellJobs({ kind: 'room' }), { mail: false, roster: false, rest: false, changed: [] })
   for (const p of [undefined, null, {}, { kind: null }, { kind: '' }, { kind: 7 }, { kind: 'something_new' }]) {
-    assert.deepEqual(bellJobs(p), { mail: true, roster: true, rest: true }, JSON.stringify(p))
+    assert.deepEqual(bellJobs(p), { mail: true, roster: true, rest: true, changed: [] }, JSON.stringify(p))
   }
 })
 
