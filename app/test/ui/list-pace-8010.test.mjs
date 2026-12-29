@@ -305,7 +305,7 @@ test('#8823 補漏說哪幾樣變了：只重抓那幾樣，不認得的字略�
   const [w, p] = await resumed(t)
   const during = async run => { const from = p.pulls(); await run(); await settle(); const now = p.pulls(); return Object.fromEntries(PULLS.map(k => [k, now[k] - from[k]])) }
   assert.deepEqual(await during(async () => p.pace({ changed: ['rooms'] })), { ...none, rooms: 1 })
-  assert.deepEqual(await during(async () => p.pace({ ...RESUME, changed: ['roster', 'launchers', 'device_order', 'pins', 'projects'] })), { ...once, rooms: 0 })
+  assert.deepEqual(await during(async () => p.pace({ ...RESUME, changed: ['roster', 'launchers', 'device_prefs', 'chat_pins', 'projects'] })), { ...once, rooms: 0 })
   assert.deepEqual(await during(async () => p.pace({ changed: ['不認得', 7], pending: 'rooms' })), none)
   await w.pass(10 * MIN)
   assert.deepEqual(await w.during(p, HOUR), { ...none, inbox: 6, reads: 0, cards: 0 }, '名單和收信都還在放慢')
