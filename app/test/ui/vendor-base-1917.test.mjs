@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
+import { rustProd } from '../helpers/rust-source-scan.mjs'
 import { ROOT, loadVendors } from '../helpers/vendor-contract.mjs'
 
 const { base } = loadVendors().contract
@@ -22,7 +23,8 @@ function takersOf(files) {
 
 const sources = DIRS.flatMap(dir => fs.readdirSync(path.join(ROOT, dir), { recursive: true }).map(f => `${dir}/${f}`.replaceAll('\\', '/')))
   .filter(f => /\.(rs|mjs|js|ts|py)$/.test(f) && !TESTS.test(f)).sort()
-  .map(f => [f, fs.readFileSync(path.join(ROOT, f), 'utf8').split('#[cfg(test)]\nmod ')[0]])
+  .map(f => [f, fs.readFileSync(path.join(ROOT, f), 'utf8')])
+  .map(([f, text]) => [f, f.endsWith('.rs') ? rustProd(text) : text])
 
 const sorted = o => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, [...v].sort()]))
 
