@@ -452,7 +452,6 @@ test('生物辨識框上的字：查看終端用固定字；帶憑證的只用 R
   const bridge = read(...KT_DIR, 'AsnBridge.kt')
   assert.deepEqual([...bridge.matchAll(/fun (confirm\w+)\(([^)]*)\)/g)].map(m => `${m[1]}(${m[2]})`), ['confirmViewer(callbackId: String)', 'confirmWithToken(callbackId: String, challenge: String)'], '網頁橋的確認入口不收文字參數')
   assert.deepEqual([...bridge.matchAll(/ViewerConfirm\.ask\(([^)]*)\)/g)].map(m => m[1]), ['activity, callbackId', 'activity, callbackId, challenge'], '橋只把編號與憑證交給確認框，不傳字')
-  // 名字片段本身：後台設備名可被有權限的人改，進框前先清理、截短，指紋接在名字之後（#6469）
   const consent = read('src-tauri', 'src', 'device/consent.rs')
   const deviceId = read('src-tauri', 'src', 'device/device_id.rs')
   assert.ok(consent.includes('const NAME_SHOW_MAX: usize = 32;'), '框上名字最多 32 字')
