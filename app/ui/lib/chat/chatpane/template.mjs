@@ -15,7 +15,6 @@ export const CHATPANE_TEMPLATE = `
         <span class="to-psm" v-if="toPsm" v-html="emo(toPsm)"></span>
         <span class="to-busy to-readonly" v-if="displayOnly">{{ DISPLAY_ONLY_TAG }}</span>
       </div>
-      <asn-status v-if="isRoom && roomUnread && !log.some(m => m.k !== 'unsent')" kind="unreadable" :text="roomUnread" retry @retry="$emit('room-retry')"></asn-status>
       <confirm-cards v-if="isRoom" :cards="roomCards" @decide="(id, ok) => $emit('group-decide', id, ok)"></confirm-cards>
       <asn-card-submit v-if="isRoom && roomCard" :key="roomCard.request.id" :request="roomCard.request" :busy="roomCard.busy" :error="roomCard.error" :gone="roomCard.gone" :layout="roomCardLayout" @decide="(id, ok) => $emit('group-card-submit', id, ok)" @close="id => $emit('group-card-skip', id)"></asn-card-submit>
       <asn-note v-if="warn === 'offline'" banner>{{ plain(friend.nick) }} 目前離線，訊息會先留在 ASN，對方上線後才收得到。</asn-note>
@@ -25,6 +24,7 @@ export const CHATPANE_TEMPLATE = `
       <div class="msgs" ref="msgsEl" aria-live="polite" @scroll.passive="onScroll">
         <asn-status v-if="olderFailed" class="older-note" kind="unreadable" :text="noteText" retry @retry="retryOlder"></asn-status>
         <div class="older-note" v-else-if="noteText">{{ noteText }}</div>
+        <asn-status v-if="isRoom && roomUnread && !log.some(m => m.k !== 'unsent')" kind="unreadable" :text="roomUnread" retry @retry="$emit('room-retry')"></asn-status>
         <template v-for="(m, i) in log" :key="rkeys[i]">
           <div class="l-day" v-if="lrows[i] && lrows[i].pill">{{ lrows[i].pill }}</div>
           <slot v-if="m.k === 'local'" name="local-item" :m="m" :i="i"></slot>
@@ -37,66 +37,67 @@ export const CHATPANE_TEMPLATE = `
             </div>
           </div>
           <div v-else class="msg" :data-i="i" :class="['al-' + lay(m.k).align, { mine: m.k === 'me', 'has-menu': hasMenu(m), 'menu-on': msgMenu && msgMenu.mode === 'mouse' && msgMenu.m === m, 'act-on': actAt === i, 'l-cont': lrows[i] && lrows[i].cont }]" @click="tapMsg(i, $event)" @click.capture="menuSwallow" @pointerdown="menuDown(m, $event)" @pointermove="menuMove" @pointerup="menuUp" @pointercancel="menuUp" @pointerleave="menuUp" @contextmenu="menuContext(m, $event)" :tabindex="menuTab(m)" @focus="menuFocus(m, $event)" :aria-haspopup="hasMenu(m) ? 'menu' : null" @keydown="menuKey(m, $event)">
-            <div class="m-av m-av-spk" :class="{ 'is-off': spkOff(m), 'can-jump': canJump(m) }" :role="canJump(m) ? 'button' : null" :tabindex="canJump(m) ? 0 : null" :aria-label="canJump(m) ? jumpLabel(m) : null" @click="onSpk(m, $event)" @keydown.enter="onSpk(m, $event)" @keydown.space="onSpk(m, $event)" v-if="m.av"><asn-avatar :src="speakerAv(m)" :vendor="m.kind === 'ai' ? spkVendorKey(m) : ''" :status="spkOff(m) ? 'offline' : 'online'" :hue="friend.hue"></asn-avatar></div>
+            <div class="m-av m-av-spk" :class="{ 'is-off': spkOff(m), 'can-jump': canJump(m) }" :role="canJump(m) ? 'button' : null" :tabindex="canJump(m) ? innerTab(m) : null" :aria-label="canJump(m) ? jumpLabel(m) : null" @click="onSpk(m, $event)" @keydown.enter="onSpk(m, $event)" @keydown.space="onSpk(m, $event)" v-if="m.av"><asn-avatar :src="speakerAv(m)" :vendor="m.kind === 'ai' ? spkVendorKey(m) : ''" :status="spkOff(m) ? 'offline' : 'online'" :hue="friend.hue"></asn-avatar></div>
             <div class="m-av m-av-spk m-av-me" v-if="isRoom && m.k === 'me'"><div class="dp xs" :style="{ '--h': 205 }"><span><img :src="meAv" alt=""></span></div></div>
             <div class="m-av" v-if="lay(m.k).avatar && !m.badge && !m.av"><asn-avatar :src="friendAv" :friend="isRoom ? null : friend" :status="friend.status" :hue="friend.hue"></asn-avatar></div>
             <div class="m-main">
-              <div class="l-name" v-if="isLine && m.k === 'them' && !(lrows[i] && lrows[i].cont)"><span class="spk-av" :class="'is-' + m.kind" v-if="m.badge && !m.av" aria-hidden="true">{{ initial(plain(m.who || friend.nick)) }}</span><span class="who-name" :class="{ 'can-jump': canJump(m) }" :role="canJump(m) ? 'button' : null" :tabindex="canJump(m) ? 0 : null" :aria-label="canJump(m) ? jumpLabel(m) : null" @click="onSpk(m, $event)" @keydown.enter="onSpk(m, $event)" @keydown.space="onSpk(m, $event)">{{ plain(m.who || friend.nick) }}</span><span class="who-dev" v-if="noticeDevOf(m, isNotice)"> · {{ plain(noticeDevOf(m, isNotice)) }}</span><span class="who-badge" :class="'is-' + m.kind" v-if="m.badge && !(m.kind === 'ai' && m.av)">{{ m.badge }}</span></div>
-              <div class="who" :class="{ 'who-float': lrows[i] && lrows[i].cont }" v-if="!isLine"><span class="spk-av" :class="'is-' + m.kind" v-if="m.badge && !m.av" aria-hidden="true">{{ initial(plain(m.who || friend.nick)) }}</span><template v-if="m.k === 'me'">{{ plain(meName) }}</template><span class="who-name" v-else :class="{ 'can-jump': canJump(m) }" :role="canJump(m) ? 'button' : null" :tabindex="canJump(m) ? 0 : null" :aria-label="canJump(m) ? jumpLabel(m) : null" @click="onSpk(m, $event)" @keydown.enter="onSpk(m, $event)" @keydown.space="onSpk(m, $event)">{{ plain(m.who || friend.nick) }}</span><span class="who-dev" v-if="noticeDevOf(m, isNotice)"> · {{ plain(noticeDevOf(m, isNotice)) }}</span><span class="who-badge" :class="'is-' + m.kind" v-if="m.badge && !(m.kind === 'ai' && m.av)">{{ m.badge }}</span>：<time>{{ fmt(m.t) }}</time><span class="from-dev" v-if="m.k === 'me' && m.from">從 {{ plain(m.from) }}</span><span class="voice-tag" v-if="m.k === 'me' && isVoiceMsg(m)" title="這則是通話中說的，辨識成文字後寄出">🎤 語音</span><span v-if="m.k === 'me' && msgTier(m) && msgTier(m) !== 'sent'" class="msg-st" :class="'st-' + msgTier(m)" :title="msgStatusTip(m)" :aria-label="msgStatusTip(m)">{{ msgTier(m) === 'delivered' ? '✓' : '✓✓' }}</span><span v-if="isRoom && m.k === 'me' && readLabel(m.rd)" class="read-n" :class="{ all: m.rd.n >= m.rd.total }" :title="readTitle(m.rd)">{{ readLabel(m.rd) }}</span>
-                <button v-if="spk && m.k === 'them' && m.text" class="spk" :class="{ on: speaking(m, i) }" type="button" @click="speak(m, i)" :aria-label="speakTip(m, i)" :title="speakTip(m, i)">
+              <div class="l-name" v-if="isLine && m.k === 'them' && !(lrows[i] && lrows[i].cont)"><span class="spk-av" :class="'is-' + m.kind" v-if="m.badge && !m.av" aria-hidden="true">{{ initial(plain(m.who || friend.nick)) }}</span><span class="who-name" :class="{ 'can-jump': canJump(m) }" :role="canJump(m) ? 'button' : null" :tabindex="canJump(m) ? innerTab(m) : null" :aria-label="canJump(m) ? jumpLabel(m) : null" @click="onSpk(m, $event)" @keydown.enter="onSpk(m, $event)" @keydown.space="onSpk(m, $event)">{{ plain(m.who || friend.nick) }}</span><span class="who-dev" v-if="noticeDevOf(m, isNotice)"> · {{ plain(noticeDevOf(m, isNotice)) }}</span><span class="who-badge" :class="'is-' + m.kind" v-if="m.badge && !(m.kind === 'ai' && m.av)">{{ m.badge }}</span></div>
+              <div class="who" :class="{ 'who-float': lrows[i] && lrows[i].cont }" v-if="!isLine"><span class="spk-av" :class="'is-' + m.kind" v-if="m.badge && !m.av" aria-hidden="true">{{ initial(plain(m.who || friend.nick)) }}</span><template v-if="m.k === 'me'">{{ plain(meName) }}</template><span class="who-name" v-else :class="{ 'can-jump': canJump(m) }" :role="canJump(m) ? 'button' : null" :tabindex="canJump(m) ? innerTab(m) : null" :aria-label="canJump(m) ? jumpLabel(m) : null" @click="onSpk(m, $event)" @keydown.enter="onSpk(m, $event)" @keydown.space="onSpk(m, $event)">{{ plain(m.who || friend.nick) }}</span><span class="who-dev" v-if="noticeDevOf(m, isNotice)"> · {{ plain(noticeDevOf(m, isNotice)) }}</span><span class="who-badge" :class="'is-' + m.kind" v-if="m.badge && !(m.kind === 'ai' && m.av)">{{ m.badge }}</span>：<time>{{ fmt(m.t) }}</time><span class="from-dev" v-if="m.k === 'me' && m.from">從 {{ plain(m.from) }}</span><span class="voice-tag" v-if="m.k === 'me' && isVoiceMsg(m)" title="這則是通話中說的，辨識成文字後寄出">🎤 語音</span><span v-if="m.k === 'me' && msgTier(m) && msgTier(m) !== 'sent'" class="msg-st" :class="'st-' + msgTier(m)" :title="msgStatusTip(m)" :aria-label="msgStatusTip(m)">{{ msgTier(m) === 'delivered' ? '✓' : '✓✓' }}</span><span v-if="isRoom && m.k === 'me' && readLabel(m.rd)" class="read-n" :class="{ all: m.rd.n >= m.rd.total }" :title="readTitle(m.rd)">{{ readLabel(m.rd) }}</span>
+                <button v-if="spk && m.k === 'them' && m.text" class="spk" :class="{ on: speaking(m, i) }" type="button" :tabindex="innerTab(m)" @click="speak(m, i)" :aria-label="speakTip(m, i)" :title="speakTip(m, i)">
                   <svg v-if="!speaking(m, i)" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M4 9.5v5h3.6L12 18.5v-13L7.6 9.5z" fill="currentColor"/><path d="M15 9.2a4 4 0 0 1 0 5.6M17.4 6.8a7.4 7.4 0 0 1 0 10.4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
                   <svg v-else viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="1.5" fill="currentColor"/></svg>
                 </button>
               </div>
               <div class="m-dev" v-if="m.dev && !noticeDevOf(m, isNotice)">{{ plain(m.dev) }}</div>
-              <button v-if="msgQuote(m)" class="quote" type="button" @click="jumpTo(m, i)" :title="'跳到原訊息：' + quoteText(m, i)"><b>{{ plain(msgQuote(m).author) }}</b><span>{{ quoteText(m, i) }}</span></button>
+              <button v-if="msgQuote(m)" class="quote" type="button" :tabindex="innerTab(m)" @click="jumpTo(m, i)" :title="'跳到原訊息：' + quoteText(m, i)"><b>{{ plain(msgQuote(m).author) }}</b><span>{{ quoteText(m, i) }}</span></button>
               <div class="l-line" v-if="isLine">
                 <div class="l-meta">
                   <span class="l-st" v-if="sentStateText(m, isRoom)" :class="[isRoom ? 'l-rd' : 'st-' + msgTier(m), { all: isRoom && m.rd && m.rd.n >= m.rd.total }]" :title="isRoom ? readTitle(m.rd) : msgStatusTip(m)" :aria-label="isRoom ? readLabel(m.rd) : msgStatusTip(m)">{{ sentStateText(m, isRoom) }}</span>
                   <span class="l-dev" v-if="m.k === 'me' && m.from">從 {{ plain(m.from) }}</span>
                   <span class="l-voice" v-if="m.k === 'me' && isVoiceMsg(m)" title="這則是通話中說的，辨識成文字後寄出">🎤 語音</span>
                   <time class="l-time">{{ clockLabel(m.t) }}</time>
-                  <button v-if="spk && m.k === 'them' && m.text" class="spk" :class="{ on: speaking(m, i) }" type="button" @click="speak(m, i)" :aria-label="speakTip(m, i)" :title="speakTip(m, i)">
+                  <button v-if="spk && m.k === 'them' && m.text" class="spk" :class="{ on: speaking(m, i) }" type="button" :tabindex="innerTab(m)" @click="speak(m, i)" :aria-label="speakTip(m, i)" :title="speakTip(m, i)">
                     <svg v-if="!speaking(m, i)" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M4 9.5v5h3.6L12 18.5v-13L7.6 9.5z" fill="currentColor"/><path d="M15 9.2a4 4 0 0 1 0 5.6M17.4 6.8a7.4 7.4 0 0 1 0 10.4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
                     <svg v-else viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="1.5" fill="currentColor"/></svg>
                   </button>
                 </div>
                 <div class="m-body" :class="['tone-' + lay(m.k).tone, 'md-on']" v-if="shownBody(m).text" v-html="bodyHtml(shownBody(m).text, m)" @click="onBodyClick" @keydown.enter="onRefKey" @keydown.space="onRefKey" @pointerdown="onRefDown" @pointermove="onRefMove" @pointerup="onRefUp" @pointercancel="onRefUp" @contextmenu="onRefMenu"></div>
-                <details class="m-screen-fold" v-if="shownBody(m).screen"><summary>{{ NOTICE_SCREEN_LABEL }}</summary><div class="m-body md-on"><pre class="md-code"><code>{{ shownBody(m).screen }}</code></pre></div></details>
+                <details class="m-screen-fold" v-if="shownBody(m).screen"><summary :tabindex="innerTab(m)">{{ NOTICE_SCREEN_LABEL }}</summary><div class="m-body md-on"><pre class="md-code"><code>{{ shownBody(m).screen }}</code></pre></div></details>
               </div>
               <div class="m-body" :class="['tone-' + lay(m.k).tone, 'md-on']" v-if="!isLine && shownBody(m).text" v-html="bodyHtml(shownBody(m).text, m)" @click="onBodyClick" @keydown.enter="onRefKey" @keydown.space="onRefKey" @pointerdown="onRefDown" @pointermove="onRefMove" @pointerup="onRefUp" @pointercancel="onRefUp" @contextmenu="onRefMenu"></div>
-              <details class="m-screen-fold" v-if="!isLine && shownBody(m).screen"><summary>{{ NOTICE_SCREEN_LABEL }}</summary><div class="m-body md-on"><pre class="md-code"><code>{{ shownBody(m).screen }}</code></pre></div></details>
+              <details class="m-screen-fold" v-if="!isLine && shownBody(m).screen"><summary :tabindex="innerTab(m)">{{ NOTICE_SCREEN_LABEL }}</summary><div class="m-body md-on"><pre class="md-code"><code>{{ shownBody(m).screen }}</code></pre></div></details>
               <slot name="msg-extra" :m="m" :i="i"></slot>
               <div class="dup-act" v-if="shownBody(m).dup.length" aria-label="關掉重複的視窗">
-                <button v-for="w in shownBody(m).dup" :key="w.pid" class="dup-close" type="button" :disabled="dupPressed(m, i) || displayOnly" @click="closeDup(m, i, w)" :title="dupCloseLabel(w.n)">{{ dupCloseLabel(w.n) }}</button>
+                <button v-for="w in shownBody(m).dup" :key="w.pid" class="dup-close" type="button" :tabindex="innerTab(m)" :disabled="dupPressed(m, i) || displayOnly" @click="closeDup(m, i, w)" :title="dupCloseLabel(w.n)">{{ dupCloseLabel(w.n) }}</button>
               </div>
+              <ask-reply v-if="shownBody(m).ask" v-bind="askView(m)" @answer="k => answerAsk(m, k)"></ask-reply>
               <div class="m-act" v-if="m.wake && m.wake.length">
                 <div class="wake-tags" aria-label="叫醒順序"><template v-for="(w, wi) in m.wake" :key="wi"><span v-if="wi > 0 && !w.off && !m.wake[wi - 1].off" class="wake-arrow" aria-hidden="true">→</span><span class="wake-tag" :class="{ off: w.off, offline: w.offline }" :title="w.offline ? '目前離線，上線後會看到' : w.off ? '不通知' : ''">{{ w.label }}<small class="wake-off" v-if="w.offline">（離線）</small></span></template></div>
               </div>
               <div class="call-end-note" v-if="shownBody(m).ends">{{ CALL_END_NOTE }}</div>
               <div class="photos" v-if="m.photos && m.photos.length">
                 <div class="att-grid" v-if="useGrid(imgsOf(m).length)" :style="{ '--gw': gridCellPx + 'px' }">
-                  <att-photo v-for="p in imgsOf(m)" :key="p.id" :p="p" :state="picState(p)" :src="picSrc(p)" :box="picBox(p)" :cell="gridCellPx" :title="photoTitle(p)" :big-text="picBig(p)" :texts="picWhy(p)" :can-open="!!photoApi" @open="openPhoto(p)" @retry="wantInline(p, true)" @load="wantInline(p, true)"></att-photo>
+                  <att-photo v-for="p in imgsOf(m)" :key="p.id" :tab="innerTab(m)" :p="p" :state="picState(p)" :src="picSrc(p)" :box="picBox(p)" :cell="gridCellPx" :title="photoTitle(p)" :big-text="picBig(p)" :texts="picWhy(p)" :can-open="!!photoApi" @open="openPhoto(p)" @retry="wantInline(p, true)" @load="wantInline(p, true)"></att-photo>
                 </div>
                 <template v-else>
                   <div class="att" v-for="p in imgsOf(m)" :key="p.id">
-                    <att-photo :p="p" :state="picState(p)" :src="picSrc(p)" :box="picBox(p)" :title="photoTitle(p)" :big-text="picBig(p)" :texts="picWhy(p)" :can-open="!!photoApi" @open="openPhoto(p)" @retry="wantInline(p, true)" @load="wantInline(p, true)"></att-photo>
-                    <att-actions v-if="photoApi && picActs(p) !== 'none'" :items="attItems(p)" :off="picActs(p) === 'off'" :note="picNote(p)" :label="'照片：' + p.name" @act="k => actPhoto(p, k)"></att-actions>
+                    <att-photo :tab="innerTab(m)" :p="p" :state="picState(p)" :src="picSrc(p)" :box="picBox(p)" :title="photoTitle(p)" :big-text="picBig(p)" :texts="picWhy(p)" :can-open="!!photoApi" @open="openPhoto(p)" @retry="wantInline(p, true)" @load="wantInline(p, true)"></att-photo>
+                    <att-actions v-if="photoApi && picActs(p) !== 'none'" :items="attItems(p)" :off="picActs(p) === 'off' || isSaving(p)" :note="picNote(p)" :label="'照片：' + p.name" :tab="innerTab(m)" @act="k => actPhoto(p, k)"></att-actions>
                   </div>
                 </template>
                 <div class="att" v-for="p in filesOf(m)" :key="p.id">
-                  <button type="button" class="filecard" :class="{ gone: expired(p) }" :title="photoTitle(p)" :aria-label="'檔案：' + photoTitle(p) + (expired(p) ? '（已過期）' : '，' + fileHint(p))" :disabled="expired(p) || !photoApi" @click="openPhoto(p)">
+                  <button type="button" class="filecard" :tabindex="innerTab(m)" :class="{ gone: expired(p) }" :title="photoTitle(p)" :aria-label="'檔案：' + photoTitle(p) + (expired(p) ? '（已過期）' : '，' + fileHint(p))" :disabled="expired(p) || !photoApi" :aria-busy="isSaving(p) ? 'true' : null" @click="openPhoto(p)">
                     <svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><path d="M6 2.5h8.5L19 7v14.5H6z" fill="#fff" stroke="#4a5d73" stroke-width="1.4" stroke-linejoin="round"/><path d="M14.5 2.5V7H19" fill="none" stroke="#4a5d73" stroke-width="1.4" stroke-linejoin="round"/></svg>
                     <span class="fc-text"><span class="fc-name">{{ p.name }}</span><span class="fc-sub">{{ expired(p) ? '已過期，檔案已刪除' : formatBytes(p.bytes) + '　' + fileHint(p) }}</span></span>
                   </button>
-                  <att-actions v-if="photoApi && fileItems(p).length" :items="fileItems(p)" :label="'檔案：' + p.name" @act="k => actPhoto(p, k)"></att-actions>
+                  <att-actions v-if="photoApi && fileItems(p).length" :items="fileItems(p)" :off="isSaving(p)" :label="'檔案：' + p.name" :tab="innerTab(m)" @act="k => actPhoto(p, k)"></att-actions>
                 </div>
               </div>
             </div>
           </div>
         </template>
         <div class="msg mine pend-msg" :class="'al-' + lay('me').align" v-for="e in pendingHere" :key="e.id" :data-pend-row="e.id">
-          <div class="m-main"><div class="who" v-if="!isLine">{{ plain(meName) }}</div><div class="photos"><att-pending :e="e" :phone="phone" @act="k => onPendAct(e.id, k)" @noprev="onPendNoPrev(e.id)" @size="s => onPendSize(e.id, s)"></att-pending></div></div>
+          <div class="m-main"><div class="who" v-if="!isLine">{{ plain(meName) }}</div><div class="photos"><att-pending :e="e" :phone="phone" @act="k => onPendAct(e.id, k)" @noprev="onPendNoPrev(e.id)" @size="s => onPendSize(e.id, s)"></att-pending></div><div class="m-body" :class="'tone-' + lay('me').tone" v-if="e.caption">{{ e.caption }}</div></div>
         </div>
         <slot name="msgs-tail"><asn-ask-box v-if="askBox" :box="askBox" :body="askBody" @open="$emit('ask-open')"></asn-ask-box><asn-handover-card v-else-if="handoverShown" :busy="handoverBusy" @handover="handover(friend, $event)"></asn-handover-card></slot>
       </div>
@@ -105,7 +106,7 @@ export const CHATPANE_TEMPLATE = `
   </div>
   <live-part v-if="!isNotice"><slot name="compose-top" :draft="draft"></slot></live-part>
   <div class="compose-row" :class="{ 'is-term': mSwitch && remoteShown }" v-if="!isNotice">
-    <div class="compose-main" :class="{ 'lc-typing': lcTyping, 'lc-row': lineRow }">
+    <div class="compose-main" :class="{ 'lc-typing': lcTyping, 'lc-row': lineRow }" :style="tipRoom">
       <div class="toolbar" :class="{ 'mc-open': plusOpen, 'mc-has-dict': showDictBtn }" @click="onToolbarClick" @keydown.esc="plusOpen = false">
         <span class="tool-group" v-show="!termCompose">
           <button class="tool icon" type="button" @click="pickerOpen = !pickerOpen" :aria-expanded="pickerOpen" aria-label="表情符號" title="表情符號">
@@ -154,16 +155,16 @@ export const CHATPANE_TEMPLATE = `
           <button v-for="[code, icon] in EMO" :key="code" type="button" :title="code" @click="insertEmo(code)" role="menuitem">{{ icon }}</button>
         </div>
       </div>
-      <div class="voice-install" v-if="voice && voice.state.install.needed">
+      <div class="voice-install" ref="tipEl" v-if="voice && voice.state.install.needed">
         <asn-confirm v-if="!voice.state.install.busy" text="語音輸入在這台電腦上辨識，聲音不會上傳。第一次使用要先下載辨識引擎與語音模型（約 200 MB，只下載一次）。" yes="下載" @yes="voice.installStt()" @no="voice.dismissInstall()"></asn-confirm>
         <asn-status v-else kind="busy" :text="voice.state.install.text"></asn-status>
       </div>
       <div class="reply-bar" v-if="replying"><span class="reply-bar-text"><b>回覆 {{ plain(replying.author) }}</b>：{{ replying.shown }}</span><button class="reply-bar-x" type="button" @click="cancelReply" aria-label="取消回覆" title="取消回覆">✕</button></div>
       <form class="composer" @submit.prevent="send">
-        <ul class="mention-menu" ref="menuEl" v-if="mention" role="listbox" aria-label="選擇要點名的成員" @scroll.passive="syncMore" @mousedown.prevent>
+        <live-part><ul class="mention-menu" ref="menuEl" v-if="mention" role="listbox" aria-label="選擇要點名的成員" @scroll.passive="syncMore" @mousedown.prevent>
           <li v-for="(o, i) in mention.options" :key="o.label"><button type="button" role="option" :class="{ on: i === mention.idx, off: o.off === true }" :aria-selected="i === mention.idx" @click="pickMention(o)"><span class="mention-name">{{ o.label }}</span><small class="mention-cards" v-if="o.cards">{{ o.cards }}</small><small class="who-badge" :class="'is-' + o.kind">{{ o.badge }}</small></button></li>
           <li class="mention-more" v-if="mentionMore" aria-hidden="true">{{ MENTION_MORE_HINT }} ▾</li>
-        </ul>
+        </ul></live-part>
         <button class="mc-plus" type="button" @click="plusOpen = !plusOpen" @keydown.esc="plusOpen = false" :aria-expanded="plusOpen" aria-label="附件與更多" title="附件與更多" v-show="!termCompose">
           <line-icon name="plus"></line-icon>
         </button>
@@ -210,7 +211,7 @@ export const CHATPANE_TEMPLATE = `
     <call-view v-if="callActive" :state="call.state" :name="plain(friend.nick)" :avatar="friendAv" :hue="friend.hue" :status="friend.status" :phase-text="callApi && callApi.phaseText" @hangup="hangUp" @mute="call.toggleMute()"></call-view>
   </teleport>
   <voice-screen v-if="voiceView" :view="voiceView" @edit="voiceEdit" @retry="voiceRetry" @send="voiceSend"></voice-screen>
-  <teleport to="body" v-if="annot"><annotator ref="annotEl" :blob="annot.blob" :caption="draft.trim()" :busy="annot.busy" :message="annot.msg" @done="annotDone" @cancel="annotCancel"></annotator></teleport>
+  <teleport to="body" v-if="annot"><annotator ref="annotEl" :blob="annot.blob" :caption="draft.trim()" :enter-sends="enterSends" :busy="annot.busy" :message="annot.msg" @done="annotDone" @cancel="annotCancel"></annotator></teleport>
   <teleport to="body" v-if="viewer">
   <div class="photo-viewer" :ref="holdViewer" tabindex="-1" :class="{ 'pv-multi': viewer.total > 1 }" @click.self="closeViewer" role="dialog" aria-modal="true" :aria-label="viewer.doc ? '預覽文件' : '放大看照片'">
     <div class="pv-bar">
@@ -219,7 +220,7 @@ export const CHATPANE_TEMPLATE = `
         <span class="pv-sub" v-if="viewer.at">{{ viewer.at }}</span>
       </div>
       <span class="pv-count" v-if="viewer.total > 1" role="status">第 {{ viewer.n }}／{{ viewer.total }} 張</span>
-      <asn-button v-if="!viewerHere" class="pv-btn pv-save" @click="saveViewer" :disabled="viewer.busy || !(viewer.src || viewer.doc)" aria-label="另存" title="另存">
+      <asn-button v-if="!viewerHere" class="pv-btn pv-save" @click="saveViewer" :disabled="isSaving(viewer) || !(viewer.src || viewer.doc)" aria-label="另存" title="另存">
         <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><defs><linearGradient id="pvgb" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8ec5f2"/><stop offset="1" stop-color="#2f78bd"/></linearGradient></defs><circle cx="12" cy="12" r="10" fill="url(#pvgb)" stroke="#245f96" stroke-width="1.2"/><path d="M12 6.2v7.4M8.6 10.6l3.4 3.4 3.4-3.4M7.4 17h9.2" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
         <line-icon name="save" :size="22"></line-icon>
       </asn-button>

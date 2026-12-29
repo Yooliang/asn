@@ -5,6 +5,7 @@ import { RETRY_FILE, retryText, SOURCE_FILE } from '../../../ci/gen-action-retry
 import { canResend as backendCanResend } from '../../../supabase/functions/_shared/action_retry.ts'
 import { WEB_ALLOWED_ACTIONS } from '../../../supabase/functions/_shared/web_session.ts'
 import { LINK_REST_MS } from '../../ui/lib/link/link-line.mjs'
+import { groupErrorText } from '../../ui/lib/rooms/groups.mjs'
 import { createBackend, SIGNED_OUT_CODE } from '../../ui/lib/web/web-backend.mjs'
 import { createWebSession, WEB_DEVICE_PATTERN } from '../../ui/lib/web/web-session.mjs'
 import { canResend, UPLINK_MAX_BYTES } from '../../ui/lib/web/web-uplink.mjs'
@@ -37,7 +38,7 @@ run('#6205 旗標任一個沒開：連線接著也不送上行，全部照走 HT
 
 run('#6205 旗標開而且連線接上：寄信、群組發言、讀取都從連線送，後台收到的跟 HTTPS 那一趟一樣，回應也一樣', async make => {
   const seen = []
-  const api = async (action, params, init) => { if (OWN_TRAFFIC.includes(action)) return null; seen.push({ action, params, method: init?.method ?? 'GET', user: init.headers['x-asn-user'], web: init.headers['x-asn-web'] }); return { status: 200, body: { id: KEY, seq: 7, echo: params } } }
+  const api = async (action, params, init) => { if (OWN_TRAFFIC.includes(action)) return null; seen.push({ action, params, method: init?.method ?? 'GET', user: init.headers['x-asn-user'], web: init.headers['x-asn-web'] }); return { status: 200, body: { id: KEY, seq: 7, messages: [], echo: params } } }
   const steps = [
     ['relay_send', { payload: { ...SEND.payload, client_id: KEY } }], ['relay_room_post', { body: { room: 'g1', body: '嗨', reply_to: 3, client_id: KEY } }],
     ['relay_chat_history', { node: NODE, agent: null, limit: 20 }], ['relay_room_read', { room: 'g1', agent: null, since: 0, limit: 10, mark: true }], ['auth_chat_pins_set', PINS],
@@ -115,6 +116,20 @@ run('#6205 一次沒回應就先停用上行，直接走 HTTPS；過一陣子再
   await tab.time.pass(LINK_REST_MS)
   await tab.host.invoke('relay_list')
   assert.deepEqual(w.ways(), { https: ['list'], link: ['account_chat_pins', 'list'] })
+})
+
+run('#8495 停用上行的那段時間裡時鐘往回一小時：馬上再試著從連線送，不會停用一小時', async make => {
+  const w = await make()
+  const [tab] = w.tabs
+  w.uplink = () => {}
+  const lost = failed(tab.host.invoke('auth_chat_pins_set', PINS))
+  await settle()
+  await tab.time.pass(8000)
+  await lost
+  w.uplink = w.serve
+  tab.time.setBack(3_600_000)
+  await tab.host.invoke('relay_list')
+  assert.deepEqual(w.ways(), { https: [], link: ['account_chat_pins', 'list'] })
 })
 
 run('#6205 停用期間重新接上：馬上恢復從連線送，不等停用時間到', async make => {
@@ -238,5 +253,16 @@ test('#6205 網頁用的重送清單由後台那份產生（只留網頁能用�
   for (const action of [...listed.filter(a => WEB_ALLOWED_ACTIONS.has(a)), 'set_name', 'account_chat_pins', 'toString', 'brand_new_action']) {
     for (const v of values) for (const key of ['client_id', 'claim_key', 'since']) assert.equal(canResend(action, { [key]: v }), backendCanResend(action, { [key]: v }), `${action} ${key}=${v}`)
     assert.equal(canResend(action, null), backendCanResend(action, null), action)
+  }
+})
+
+run('#8451 後台多說的那一段（哪一位夥伴帶不進來）網頁版也看得到，走連線或走 HTTPS 都一樣', async make => {
+  const api = answers({ group_create: { status: 400, body: { error: 'bad_member', scope: 'wrk9b2~p02' } } })
+  for (const env of [{ ...FLAGS, ASN_LINK_WEB_UPLINK: '0' }, FLAGS]) {
+    const w = await make({ env, api })
+    const e = await failed(w.tabs[0].host.invoke('relay_group', { action: 'group_create', body: { name: '新的', members: [] } }))
+    assert.deepEqual([e.message, e.backendCode, e.status], ['group_create HTTP 400 bad_member:wrk9b2~p02', 'bad_member', 400])
+    assert.equal(groupErrorText(e, [{ key: 'wrk9b2~p02', label: '阿土' }]), '「阿土」不在你的名單裡，帶不進來。')
+    assert.equal((env === FLAGS ? w.ways().link : w.ways().https).includes('group_create'), true)
   }
 })

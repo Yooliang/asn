@@ -94,5 +94,5 @@ test('#6862 對方離線：後台把沒被取走的那次標失敗，網頁追�
 
 test('#6862 替別台開送出失敗時畫面用白話，不把後台代碼原樣貼出來', () => {
   const src = fs.readFileSync(new URL('../../ui/pages/list/ads-terms.mjs', import.meta.url), 'utf8')
-  assert.match(src, /await launchApi\.launch\(body\)\.catch\(e => \{ throw new Error\(launchErrorText\(e\)\) \}\)/)
+  assert.match(src, /await sendLaunch\(body, body => launchApi\.launch\(body\)\)\.catch\(e => \{ throw new Error\(launchErrorText\(e\)\) \}\)/)
 })

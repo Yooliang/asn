@@ -48,55 +48,37 @@ test('#2725 存成了才改；存不成停在原值並寫原因', async () => {
 })
 
 const lf = rel => srcModule(rel).replace(/\r\n/g, '\n')
-const watch = lf('launch/term/watch.rs')
+const start = lf('launch/term/watch.rs')
+const loop = lf('launch/term/screen_loop.rs')
 const account = lf('launch/term/account_watch.rs')
-const REFRESH = /if !prompts \{(?:(?!let read = auto::should_read)[^])*?if now >= refresh_at \{\s*auto::request_refresh\(\);\s*refresh_at = now \+ auto::REFRESH_EVERY_MS;\s*\}\s*\}\s*let read = auto::should_read/
-const SKIP = /if !prompts \{\s*if let Some\(line\) = schedule\.done\(&id, pace, view\.is_ok\(\), now\) \{\s*note\(now, &line\);\s*\}\s*continue;\s*\}/
-const wiring = (src, acct) => {
-  const press = src.indexOf('account.see(&*terms, (&id, name), &noticed, text, now, &note)')
-  const skip = SKIP.exec(src)?.index ?? -1
-  return {
-    either: src.includes('let prompts = !super::screen_watch::user_off();') && src.includes('let read = auto::should_read(prompts, auto::wanted());') && !src.includes('if !auto::should_read(') && !/if !read \{\s*continue;/.test(src),
-    notifyOnly: src.includes('(Some((_, name)), Ok(Some((_, text)))) if read => account.see(') && src.includes('account.tell_only((&id, name), &noticed, text, now, &note);'),
-    refresh: REFRESH.test(src),
-    answers: src.includes('account.take_answers(now);') && acct.includes('self.menu.answered(&ask, answer, now);'),
-    asks: acct.includes('auto::Act::Ask(ask) => auto::push_ask(ask),'),
-    onlyOnPress: ((src + acct).match(/other_account_continue\(/g) ?? []).length === 1 && /auto::Act::Press => \{\s*let pressed = [^;]*terms\.other_account_continue\(id\)\);/.test(acct),
-    notified: acct.includes('auto::push_notice(auto::Notice { label: name.to_string(), partner_id: partner_of(), continued: pressed.is_ok() });'),
-    stopsThere: press >= 0 && skip > press && src.indexOf('stuck.tick_session(') > skip && src.indexOf('write_screen_code(&screen_dir') > skip,
-  }
-}
-const all = { either: true, notifyOnly: true, refresh: true, answers: true, asks: true, onlyOnPress: true, notified: true, stopsThere: true }
+const wiring = (src, acct) => ({
+  notifyOnly: /if !read \{\s*self\.account\.tell_only\([^;]*;\s*return false;\s*\}\s*let pressed = self\.account\.see\(/.test(src),
+  refresh: src.includes('if (self.unattended || !prompts) && now >= self.refresh_at {\n            auto::request_refresh();\n            self.refresh_at = now + auto::REFRESH_EVERY_MS;\n        }'),
+  answers: src.includes('self.account.take_answers(now);') && acct.includes('self.menu.answered(&ask, answer, now);'),
+  asks: acct.includes('auto::Act::Ask(ask) => auto::push_ask(ask),'),
+  onlyOnPress: ((src + acct).match(/other_account_continue\(/g) ?? []).length === 1 && /auto::Act::Press => \{\s*let pressed = [^;]*terms\.other_account_continue\(id\)\);/.test(acct),
+  notified: acct.includes('auto::push_notice(auto::Notice { label: name.to_string(), partner_id: partner_of(), continued: pressed.is_ok() });'),
+  stopsThere: /=> self\.see_account\([^\n]*\n[^}]*\};\s*if prompts \{\s*self\.see_prompt\(/.test(src) && (src.match(/self\.see_prompt\(/g) ?? []).length === 1,
+})
+const all = { notifyOnly: true, refresh: true, answers: true, asks: true, onlyOnPress: true, notified: true, stopsThere: true }
 
 test('#2725 監看接線：提示與自動選都關也讀畫面、只通知不問不按；問到才按、按完通知', () => {
-  assert.deepEqual(wiring(watch, account), all)
+  assert.deepEqual(wiring(loop, account), all)
+  assert.ok(start.includes('let read = auto::should_read(!user_off(), auto::wanted());\n            watch.tick('), '兩個開關都關也照樣跑那一輪')
 })
 
 test('#2725 提示關著時問帳號設定的間隔是 10 分鐘', () => {
   assert.match(srcModule('launch/auto_continue.rs'), /const REFRESH_EVERY_MS: u64 = 600_000;/)
 })
 
-test('#2725 接線守門抓得到：每一輪都問帳號設定、提示關著卻沒跳過', () => {
-  const broken = (from, to) => {
-    assert.ok(watch.includes(from), `原始碼裡要有：${from}`)
-    return wiring(watch.replace(from, to), account)
+test('#2725 接線守門抓得到：每一輪都問帳號設定、提示關著卻照樣記提示、都關著卻去按', () => {
+  const swap = (text, from, to) => {
+    assert.ok(text.includes(from), `原始碼裡要有：${from}`)
+    return text.replace(from, to)
   }
-  assert.equal(broken('if now >= refresh_at {', 'if true {').refresh, false)
-  assert.equal(broken('refresh_at = now + auto::REFRESH_EVERY_MS;', '').refresh, false)
-  assert.equal(broken('note(now, &line);\n                    }\n                    continue;\n                }', 'note(now, &line);\n                    }\n                }').stopsThere, false)
-})
-
-test('#2725 接線守門抓得到：照舊只看卡住提示的開關、提示關著卻照樣通知', () => {
-  const broken = (from, to) => {
-    assert.ok(watch.includes(from), `原始碼裡要有：${from}`)
-    return wiring(watch.replace(from, to), account)
-  }
-  const brokenAccount = (from, to) => {
-    assert.ok(account.includes(from), `原始碼裡要有：${from}`)
-    return wiring(watch, account.replace(from, to))
-  }
-  assert.equal(broken('let read = auto::should_read(prompts, auto::wanted());', 'let read = auto::should_read(prompts, auto::wanted());\n            if !read {\n                continue;\n            }').either, false)
-  assert.equal(broken('account.tell_only((&id, name), &noticed, text, now, &note);', 'let _ = ();').notifyOnly, false)
-  assert.equal(broken('if !prompts {\n                    if let Some(line) = schedule.done(', 'if false {\n                    if let Some(line) = schedule.done(').stopsThere, false)
-  assert.equal(brokenAccount('auto::Act::Nothing => {}', 'auto::Act::Nothing => { let _ = terms.other_account_continue(id); }').onlyOnPress, false)
+  assert.equal(wiring(swap(loop, 'now >= self.refresh_at', 'true'), account).refresh, false)
+  assert.equal(wiring(swap(loop, 'self.refresh_at = now + auto::REFRESH_EVERY_MS;', ''), account).refresh, false)
+  assert.equal(wiring(swap(loop, 'if prompts {\n                self.see_prompt(', 'if true {\n                self.see_prompt('), account).stopsThere, false)
+  assert.equal(wiring(swap(loop, 'if !read {', 'if false {'), account).notifyOnly, false)
+  assert.equal(wiring(loop, swap(account, 'auto::Act::Nothing => {}', 'auto::Act::Nothing => { let _ = terms.other_account_continue(id); }')).onlyOnPress, false)
 })

@@ -64,7 +64,7 @@ fn late_server(delay_ms: u64, status: u16) -> (u16, std::sync::Arc<std::sync::at
             h2.fetch_add(1, Ordering::SeqCst);
             let mut buf = [0u8; 4096];
             let _ = c.read(&mut buf).await;
-            let _ = c.write_all(format!("HTTP/1.1 {status} X\r\ncontent-type: application/json\r\ncontent-length: 2\r\nconnection: close\r\n\r\n{{}}").as_bytes()).await;
+            let _ = c.write_all(format!("HTTP/1.1 {status} X\r\ncontent-type: application/json\r\ncontent-length: 15\r\nconnection: close\r\n\r\n{{\"messages\":[]}}").as_bytes()).await;
         }
     });
     (port, hits)
@@ -74,7 +74,7 @@ fn late_server(delay_ms: u64, status: u16) -> (u16, std::sync::Arc<std::sync::at
 async fn 連線階段失敗_退避後重試_後台起來了就送成功() {
     let (port, hits) = late_server(300, 200);
     let r = Relay::new(format!("http://127.0.0.1:{port}/relay"), "k".into(), "n".into(), "w".into()).with_connect_retry(&CONNECT_RETRY_MS);
-    assert_eq!(r.api("inbox", None).await, Ok(json!({})));
+    assert_eq!(r.api("inbox", None).await, Ok(json!({"messages": []})));
     assert_eq!(hits.load(Ordering::SeqCst), 1, "請求只真的送到一次");
 }
 
@@ -103,9 +103,9 @@ pub(super) fn flaky_server(first_status: Option<u16>) -> (u16, std::sync::Arc<Mu
                 if let Some(st) = first_status {
                     let _ = std::io::Write::write_all(&mut c, format!("HTTP/1.1 {st} X\r\ncontent-length: 0\r\nconnection: close\r\n\r\n").as_bytes());
                 }
-                continue; // 沒回應就掐斷
+                continue;
             }
-            let _ = std::io::Write::write_all(&mut c, b"HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: 11\r\nconnection: close\r\n\r\n{\"id\":\"m1\"}");
+            let _ = std::io::Write::write_all(&mut c, b"HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: 19\r\nconnection: close\r\n\r\n{\"id\":\"m1\",\"seq\":1}");
         }
     });
     (port, seen)
@@ -120,7 +120,7 @@ pub(super) static FAST_RETRY: [u64; 3] = [10, 10, 10];
 async fn 寄信_回應讀失敗_沿用同一個client_id重試_收到第一次的結果() {
     let (port, seen) = flaky_server(None);
     let r = Relay::new(format!("http://127.0.0.1:{port}/relay"), "k".into(), "n".into(), "w".into()).with_connect_retry(&FAST_RETRY);
-    assert_eq!(r.api("send", Some(json!({"to_node": "x", "body": "y"}))).await, Ok(json!({"id": "m1"})));
+    assert_eq!(r.api("send", Some(json!({"to_node": "x", "body": "y"}))).await, Ok(json!({"id": "m1", "seq": 1})));
     let g = seen.lock().unwrap();
     assert_eq!(g.len(), 2, "第一次被掐斷、第二次重送");
     let (a, b) = (client_id_of(&g[0]).expect("第一次就帶 client_id"), client_id_of(&g[1]).expect("重試也帶"));
@@ -133,7 +133,7 @@ async fn 寄信_回應讀失敗_沿用同一個client_id重試_收到第一次�
 async fn 寄信_閘道503_沿用同一個client_id重試() {
     let (port, seen) = flaky_server(Some(503));
     let r = Relay::new(format!("http://127.0.0.1:{port}/relay"), "k".into(), "n".into(), "w".into()).with_connect_retry(&FAST_RETRY);
-    assert_eq!(r.api("send", Some(json!({"to_node": "x", "body": "y"}))).await, Ok(json!({"id": "m1"})));
+    assert_eq!(r.api("send", Some(json!({"to_node": "x", "body": "y"}))).await, Ok(json!({"id": "m1", "seq": 1})));
     let g = seen.lock().unwrap();
     assert_eq!(g.len(), 2);
     assert_eq!(client_id_of(&g[0]), client_id_of(&g[1]));
@@ -455,12 +455,12 @@ b", "op": "close" }),
 fn 切換帳號_請求內容只有設備_廠商_email() {
     assert_eq!(build_acct_list_body("W-2_a").unwrap(), json!({ "node": "W-2_a" }));
     assert!(build_acct_list_body("").is_err() && build_acct_list_body("a b").is_err() && build_acct_list_body(&"x".repeat(33)).is_err());
-    assert_eq!(build_acct_switch_body("W", " B@X.test ").unwrap(), json!({ "node": "W", "vendor": "claude", "email": "b@x.test" }));
+    assert_eq!(build_acct_switch_body("W", " B@X.test ", None).unwrap(), json!({ "node": "W", "vendor": "claude", "email": "b@x.test" }));
     for bad in ["", "a", "a@", "@b", "a@b@c", "a b@c", "a/b@c", "../x@y", "a
 @b"] {
-        assert!(build_acct_switch_body("W", bad).is_err(), "{bad}");
+        assert!(build_acct_switch_body("W", bad, None).is_err(), "{bad}");
     }
-    assert!(build_acct_switch_body("W W", "a@b.c").is_err());
+    assert!(build_acct_switch_body("W W", "a@b.c", None).is_err());
     let id = "11111111-1111-1111-1111-111111111111".to_string();
     assert_eq!((build_acct_status_body(&[id.clone()]).unwrap(), build_acct_cancel_body(&id).unwrap()), (json!({ "ids": [id.clone()] }), json!({ "id": id.clone() })));
     assert!(build_acct_status_body(&[]).is_err() && build_acct_status_body(&["x".to_string()]).is_err() && build_acct_cancel_body("x").is_err() && build_acct_cancel_body("").is_err() && build_acct_status_body(&vec![id; 21]).is_err());
@@ -485,10 +485,10 @@ async fn 切換帳號_沒有本人簽章不送出_有簽章帶標頭() {
     let (url, seen) = fake_server(200);
     let r = Relay::new(url, "secret-key".into(), "P".into(), "P-ASN".into());
     assert!(r.acct_list_signed("W", None).await.unwrap_err().contains("尚未登入"));
-    assert!(r.acct_switch_signed("W", "b@x.test", Some("")).await.is_err(), "空憑證等於沒有");
+    assert!(r.acct_switch_signed("W", "b@x.test", None, Some("")).await.is_err(), "空憑證等於沒有");
     assert!(seen.lock().unwrap().is_empty(), "沒簽章時完全沒有打後台");
     r.acct_list_signed("W", Some("usertoken-9")).await.unwrap();
-    r.acct_switch_signed("W", "b@x.test", Some("usertoken-9")).await.unwrap();
+    r.acct_switch_signed("W", "b@x.test", None, Some("usertoken-9")).await.unwrap();
     let s = seen.lock().unwrap();
     assert_eq!(s.len(), 2);
     assert!(s.iter().all(|x| x.to_lowercase().contains("x-asn-user: bearer usertoken-9")), "{s:?}");
@@ -528,12 +528,11 @@ async fn 電腦版查啟動設定與帳號清單_有登入帶簽章_帳號清單
 #[cfg(desktop)]
 #[tokio::test]
 async fn 電腦版送切換帳號_有登入帶簽章_沒登入不打後台() {
-    // 成員角色的電腦（例如 40家用）不帶簽章，後台回 403 forbidden；有登入就要帶。#500：沒登入就不送，就地提示
     let (url, seen) = fake_server(200);
     let r = Relay::new(url, "secret-key".into(), "P".into(), "P-ASN".into());
-    crate::acct_remote::remote_request(&r, "W", "b@x.test", "claude", Ok("usertoken-9".into())).await.unwrap();
-    crate::acct_remote::remote_request(&r, "W", "b@x.test", "grok", Ok("usertoken-9".into())).await.unwrap();
-    assert!(crate::acct_remote::remote_request(&r, "W", "b@x.test", "claude", Err(crate::auth_notice::SigningFail::NotSignedIn)).await.is_err());
+    crate::acct_remote::remote_request(&r, "W", "b@x.test", "claude", None, Ok("usertoken-9".into())).await.unwrap();
+    crate::acct_remote::remote_request(&r, "W", "b@x.test", "grok", None, Ok("usertoken-9".into())).await.unwrap();
+    assert!(crate::acct_remote::remote_request(&r, "W", "b@x.test", "claude", None, Err(crate::auth_notice::SigningFail::NotSignedIn)).await.is_err());
     let s = seen.lock().unwrap();
     assert_eq!(s.len(), 2, "沒登入不打後台");
     assert!(s.iter().all(|x| x.contains("action=acct_switch")), "{s:?}");
@@ -909,9 +908,8 @@ fn 在線回報帶平台_只用後台認得的值() {
     assert_eq!(body.get("platform").and_then(Value::as_str), p);
 }
 
-/// 本機假後端：每個連線回一個固定狀態碼，並記下請求（只連 127.0.0.1）
 pub(crate) fn fake_server(code: u16) -> (String, std::sync::Arc<Mutex<Vec<String>>>) {
-    fake_server_with(code, r#"{"ok":true}"#)
+    fake_server_with(code, r#"{"ok":true,"id":"m1","seq":1,"members":[],"rooms":[],"messages":[]}"#)
 }
 pub(crate) fn fake_server_with(code: u16, ok_body: &'static str) -> (String, std::sync::Arc<Mutex<Vec<String>>>) {
     use std::io::{Read, Write};

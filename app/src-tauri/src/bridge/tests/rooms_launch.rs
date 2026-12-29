@@ -23,7 +23,7 @@ fn fwd(said: &[String]) -> Vec<(String, String, String)> {
 }
 
 pub(super) fn rmsg(seq: u64, extra: Value) -> Value {
-    let mut m = json!({"seq": seq, "from": "W~W-政策", "from_name": "政策", "trust": "member", "body": format!("群組內文-{seq}"), "mentions": [], "at": "t", "forMe": {}});
+    let mut m = json!({"seq": seq, "from": "W~W-政策", "from_name": "政策", "trust": "member", "body": format!("群組內文-{seq}"), "mentions": [], "at": "2023-11-14T22:13:00+00:00", "forMe": {}});
     for (k, v) in extra.as_object().unwrap() {
         m[k] = v.clone();
     }
@@ -1101,7 +1101,7 @@ async fn 遠端開視窗_太久沒出現先回_unconfirmed_之後出現再補_ok
     let cwd = g.proj.path().to_path_buf();
     g.h.fr.st.lock().unwrap().launches.push(lreq(1, "T-新1", &cwd, json!({})));
     g.h.core.pull("bell", T0).await;
-    tokio::time::sleep(std::time::Duration::from_millis(600)).await;
+    late_3815::settled(&g.h).await;
     assert_eq!(results(&g.h).iter().map(|x| x["status"].as_str().unwrap()).collect::<Vec<_>>(), vec!["unconfirmed", "unconfirmed"]);
     assert!(g.h.core.log.has("gave-up") || std::fs::read_to_string(g.h.work.path().join("launch.log")).unwrap().contains("gave-up"));
 }
@@ -1244,7 +1244,7 @@ async fn 遠端開_pi_走視窗啟動_不排佇列_沒出現時提示講_pi_的�
     let cwd = g.proj.path().to_path_buf();
     g.h.fr.st.lock().unwrap().launches.push(lreq(1, "小皮", &cwd, json!({"profile": "pi"})));
     g.h.core.pull("bell", T0).await;
-    tokio::time::sleep(std::time::Duration::from_millis(250)).await;
+    wait_until(|| !results(&g.h).is_empty()).await;
     assert_eq!(results(&g.h)[0]["detail"], launcher::PI_HINT);
 }
 
@@ -1432,20 +1432,15 @@ async fn 遠端開視窗_真的開一個隱藏視窗_假視窗程式登記成_se
     assert_eq!(rec["cwd"].as_str().unwrap().to_lowercase(), want.to_lowercase(), "視窗在指定的工作資料夾開");
 }
 
-// ================================================================================================
-// 設定與舊橋退出後接手
-// ================================================================================================
-
 #[test]
-fn 設定_允許遠端開視窗預設關_來回一致() {
+fn 設定_允許遠端開視窗照帳號值_起始開_來回一致() {
     let d = tempfile::tempdir().unwrap();
-    assert!(!super::super::read_settings(d.path()).allow_remote_launch);
-    super::super::write_settings(d.path(), super::super::BridgeSettings { enabled: true, allow_remote_launch: true, ..Default::default() }).unwrap();
-    let s = super::super::read_settings(d.path());
-    assert!(s.enabled && s.allow_remote_launch && !s.allow_takeover);
-    // 舊版寫的檔（沒有這個欄位）當作關
-    std::fs::write(super::super::settings_path(d.path()), r#"{"enabled":true,"allow_takeover":false}"#).unwrap();
-    assert!(!super::super::read_settings(d.path()).allow_remote_launch);
+    assert!(!super::super::read_settings(d.path()).allow_remote_launch && crate::settings::account_security::save_from(d.path(), &json!({ "security": {} })), "#5998 還沒讀到帳號值，這台原本關著就關");
+    assert!(super::super::read_settings(d.path()).allow_remote_launch, "#5998 後台回了、帳號沒設過：照起始值（開）");
+    super::super::write_settings(d.path(), super::super::BridgeSettings { enabled: true, allow_remote_launch: false, ..Default::default() }).unwrap();
+    assert!(super::super::read_settings(d.path()).allow_remote_launch, "#5998 讀到帳號值後，這台舊的開關不再讀");
+    let s = crate::settings::account_security::put(d.path(), "remote_launch", false).map(|()| super::super::read_settings(d.path())).unwrap();
+    assert!(s.enabled && !s.allow_remote_launch && !s.allow_takeover);
 }
 
 #[test]

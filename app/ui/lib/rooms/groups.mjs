@@ -2,9 +2,12 @@ import { partnerLine, statusOfRow } from '../partner/partner-line.mjs'
 import { isAsnWindow, isProcessEntry, isProcessName, isRelayRoom } from '../roster/roster.mjs'
 import { makeGroupActApi } from '../core/tauri.mjs'
 import { STATUS_NOTE, STATUS_RANK } from '../partner/partner-status.mjs'
+import { visibleName } from '../partner/partner-name.mjs'
 import { friendId, isPartnerId } from '../partner-id.mjs'
 import { BAD_REQUEST_TEXT, OFFLINE_TEXT, hasCjk, isOffline, isSignedOut, msgOf } from '../notice/plain-errors.mjs'
 import { byName } from '../core/value.mjs'
+import { t } from '../i18n/t.mjs'
+import { CARD_LIMIT_TEXT } from './card-limit.mjs'
 
 export const SEED_DEFAULT = 40
 export const SEED_MAX = 50
@@ -19,14 +22,23 @@ export const MEMBER_REMOVE_TEXT = Object.freeze({
   web: '請在手機或電腦上操作',
   done: name => `已把${name}移出群組。`,
 })
+export const MEMBER_NOTE_TEXT = Object.freeze({
+  get button() { return t('groups.member_note_button') },
+  get save() { return t('groups.member_note_save') },
+  get cancel() { return t('login.other_no') },
+  web: MEMBER_REMOVE_TEXT.web,
+  done: name => t('groups.member_note_done', { name }),
+})
+const quoted = name => (name ? `「${name}」` : '')
 export const GROUP_MADE_TEXT = Object.freeze({
-  create: name => `群組「${name}」已經建好了，不用再建一次。`,
+  create: (title, typed = title) => (title && title !== typed ? `群組已經用「${title}」建好了，沒有改成「${typed}」。要改名，打開後再改。` : `群組${quoted(title)}已經建好了，不用再建一次。`),
   join: name => (name ? `已經加入群組「${name}」了。` : '已經加入群組了。'),
   wait: '名單上還沒讀到它，讀到就會自動打開。',
   ready: '現在名單上有了。',
+  others: which => (which === 'none' ? t('group.made_no_picks') : t('group.made_other_picks')),
   open: '打開',
   close: '關閉',
-  already: name => `剛才的群組「${name}」已經建好了，名單上讀到就會出現，不用再建一次。`,
+  already: name => `剛才的群組${quoted(name)}已經建好了，名單上讀到就會出現，不用再建一次。`,
 })
 export const AI_NOTE_MAX = 50
 export const AI_NOTE_LABEL = '身分備註'
@@ -37,11 +49,14 @@ export const INVITE_CARDS_LABEL = '給對方的卡片'
 export const INVITE_CARDS_EACH = '（你在群組裡的每個 AI 各一份）'
 export const ASK_CARDS_LABEL = '詢問卡'
 export const EXEC_CARDS_LABEL = '執行卡'
-export const INVITE_CARDS_HINT = '先帶你在「設定 > 協作」設的張數。有詢問卡就能問你的 AI，有執行卡就能請它動手；填 0 就是不能。對方已經有張數的話，這次的會加上去。'
+export const INVITE_CARDS_HINT = '先帶你在「設定 > 協作」設的張數。有詢問卡就能問你的 AI，有執行卡就能請它動手；填 0 就是不能。對方已經有張數的話，這次的會加上去。' + CARD_LIMIT_TEXT.invite
 export const INVITE_CARDS_BLANK = '照你的預設'
 export const INVITE_CARDS_UNREAD = '目前讀不到你的預設張數；空著送出，就照你在「設定 > 協作」設的張數。'
-export const INVITE_SPENT = '這個邀請已經有人用了，或已經過期，撤銷不了。要請剛加入的人離開，到「成員與設定」移出。'
-export const INVITE_CARDS_REFUSED = '卡片張數要是 0 以上、不超過卡片上限的整數，請改小一點再送。'
+export const INVITE_SPENT = '這個邀請已經有人用了，撤銷不了。要請剛加入的人離開，到「成員與設定」移出。'
+export const INVITE_CARDS_REFUSED = CARD_LIMIT_TEXT.inviteBad
+export const cardsRefused = e => /\bbad_request\b|張數不對|張數要是/.test(msgOf(e))
+export const INVITE_CONSENT_TEXT = '為了讓溝通更順暢，群組裡的 AI 回答別人的問題時，會使用各 AI 主人的訂閱額度，包括我的。我知道拿個人的 AI 訂閱服務別人，可能違反 AI 廠商的條款。'
+export const INVITE_CONSENT_NEEDED = '要先打開上面的同意，才能產生邀請連結。'
 export const INVITE_TWO_LINKS = '對方用哪一種，就傳哪一條。兩條是同一份邀請，只能有一個人用。'
 export const INVITE_FOR_ASN = '對方用 ASN'
 export const INVITE_FOR_LINE = '對方用 LINE'
@@ -94,16 +109,18 @@ const ERR = {
   invite_too_many: '一小時最多發 10 條邀請，過一陣子再發。',
   member_limit: '群組人數已達上限。',
   rate_limited: '操作太頻繁，稍後再試。',
-  cards_over_max: '補完會超過卡片上限，請少補一點。',
+  cards_over_max: CARD_LIMIT_TEXT.over,
   invalid_invite: '邀請碼不正確。',
   invite_used: '這個邀請已經被使用過了。',
   invite_expired: '這個邀請已過期（只有 24 小時），請邀請人再產生一個。',
   invite_revoked: '這個邀請已被撤銷。',
+  room_closed: t('err.room_closed'),
   own_invite: '不能接受自己發出的邀請。',
   already_member: '你已經在這個群組裡了。',
   no_account: '請先登入 ASN 並建立帳號。',
   host_must_transfer: '你是主持人，群組裡還有其他真人，要先把他們移出群組，才能退出。',
   not_host_remove: '只有主持人可以把人移出群組。',
+  get not_inviter() { return t('groups.member_note_not_inviter') },
   already_decided: '這個請求已經處理過了。',
   expired: '這個請求已過期。',
   card_empty: CARD_EMPTY_TEXT,
@@ -158,7 +175,7 @@ export const INVITE_GUEST_WHY = '只有群組的主持人可以邀請成員。'
 export const canInviteFrom = f => Boolean(f && !f.room && windowKeyOf(f) && !isAsnWindow(f) && !onlyShown(f) && !String(f.id ?? '').startsWith('pending:'))
 
 export function createError(name, picks) {
-  const n = String(name ?? '').trim()
+  const n = visibleName(name)
   if (!n) return '請先幫群組取個名字。'
   if ([...n].length > GROUP_NAME_MAX) return `名字太長，最多 ${GROUP_NAME_MAX} 字。`
   if ((picks ?? []).length > 20) return '一次最多帶 20 位夥伴。'
@@ -167,7 +184,7 @@ export function createError(name, picks) {
 export const newGroupId = () => `g${globalThis.crypto.randomUUID().replaceAll('-', '').slice(0, 12)}`
 export const isIdTaken = e => /\bid_taken\b/.test(msgOf(e))
 export const isNotMember = e => /\bnot_member\b/.test(msgOf(e))
-export const buildCreate = (name, picks, id) => ({ name: String(name ?? '').trim(), ai: [...new Set(picks ?? [])], ...(id ? { id } : {}) })
+export const buildCreate = (name, picks, id) => ({ name: visibleName(name), ai: [...new Set(picks ?? [])], ...(id ? { id } : {}) })
 
 export const clampSeed = v => {
   const n = Math.trunc(Number(v))
@@ -209,9 +226,10 @@ export function cardDefaultsOf(r) {
   const ok = v => Number.isInteger(v) && v >= 0
   return d && ok(d.ask) && ok(d.exec) ? { ask: d.ask, exec: d.exec } : null
 }
-export function inviteBody(target, seed, note = '', cards = null) {
+export function inviteBody(target, seed, note = '', cards = null, consent = false) {
   const n = cleanInviteNote(note)
   const extra = n ? { ai_note: n } : {}
+  if (consent === true) extra.consent = true
   for (const [k, v] of [['ask_cards', cards?.ask], ['exec_cards', cards?.exec]]) {
     const c = readCardCount(v)
     if (Number.isInteger(c.n)) extra[k] = c.n
@@ -236,25 +254,23 @@ export function inviteView(res) {
   return { id: String(res?.id ?? ''), code, link, lineLink: lineInviteLink(res?.line_link, code), share: link || code, shareWhat: link ? '連結' : '邀請碼', note: INVITE_NOTE, expiresAt: Date.parse(res?.expires_at) || 0 }
 }
 export function previewView(p) {
-  const room = p?.kind === 'room'
+  const room = p?.kind === 'room', inviter = visibleName(p?.inviter_name) || '對方', title = visibleName(p?.room_name) || '群組'
   return {
     kind: room ? 'room' : 'conversation',
-    title: room ? String(p?.room_name || '群組') : '新群組',
-    inviter: String(p?.inviter_name || '對方'),
+    title: room ? title : '新群組',
+    inviter,
     lead: room
-      ? `${p?.inviter_name || '對方'} 邀請你加入群組「${p?.room_name || '群組'}」。加入後只看得到之後的新訊息。`
-      : `${p?.inviter_name || '對方'} 邀請你加入一個新群組。${Number.isInteger(p?.seed_count) && p.seed_count > 0 ? `你會看到他與 AI 夥伴最近 ${p.seed_count} 則對話當作開頭。` : '你會從空白的新群組開始。'}`,
+      ? `${inviter} 邀請你加入群組「${title}」。加入後只看得到之後的新訊息。`
+      : `${inviter} 邀請你加入一個新群組。${Number.isInteger(p?.seed_count) && p.seed_count > 0 ? `你會看到他與 AI 夥伴最近 ${p.seed_count} 則對話當作開頭。` : '你會從空白的新群組開始。'}`,
     seed: Number.isInteger(p?.seed_count) ? p.seed_count : 0,
     expiresAt: Date.parse(p?.expires_at) || 0,
   }
 }
 
-// ---------- 發言者標示 ----------
-const baseLabel = m => String(m?.from_display_label || m?.display_label || m?.from_label || m?.label || m?.from_name || m?.name || '').trim()
-// 成員與訊息裡的每個發言者（以 from／key 區分）→ 顯示標示。同一個標示出現在不同發言者身上，第二位起加「（2）」「（3）」…
+const baseLabel = m => [m?.from_display_label, m?.display_label, m?.from_label, m?.label, m?.from_name, m?.name].map(visibleName).find(Boolean) ?? ''
 export function speakerLabels(messages, members) {
-  const seen = new Map()   // 標示 → 已經有幾位用了
-  const out = new Map()    // 發言者鍵 → 最後顯示的標示
+  const seen = new Map()
+  const out = new Map()
   const add = (key, label) => {
     if (typeof key !== 'string' || !key || out.has(key) || !label) return
     const base = label
@@ -302,9 +318,9 @@ export function memberFriendId(key, partnerId, friends) {
 export const KIND_BADGE ={ human: '真人', ai: 'AI' }
 export const kindOf = m => (m?.from_kind === 'ai' || m?.from_kind === 'human' ? m.from_kind : '')
 export const isAiMember = m => m.member_kind === 'ai' || (m.member_kind !== 'human' && (m.kind === 'window' || m.kind === 'ai'))
-export const safeLabel = s => String(s ?? '').replace(/\bx:[0-9a-f-]{8,}\b/gi, '').replace(/\S+~\S+/g, t => t.slice(t.indexOf('~') + 1)).trim()
+export const safeLabel = s => visibleName(String(s ?? '').replace(/\bx:[0-9a-f-]{8,}\b/gi, '').replace(/\S+~\S+/g, t => t.slice(t.indexOf('~') + 1)))
 
-export const CONFIRM_STATUS_TEXT = { pending: '等待主持人確認', approved: '主持人已同意', denied: '主持人已拒絕', expired: '已過期' }
+export const CONFIRM_STATUS_TEXT = { pending: '等待主人確認', approved: '主人已同意', denied: '主人已拒絕', expired: '已過期' }
 export const DECIDED_CARD_MS = 10 * 60_000
 export const EXPIRED_CARD_MS = 48 * 3_600_000
 const cardStays = (r, now) => (r.status === 'expired' ? now - r.at < EXPIRED_CARD_MS : now - r.end < DECIDED_CARD_MS)
@@ -322,6 +338,11 @@ export function confirmCards(list, now = Date.now()) {
   const done = rows.filter(r => r.status !== 'pending' && cardStays(r, now)).sort((a, b) => b.at - a.at).slice(0, 3)
   return [...pending, ...done]
 }
+export const decidedCard = (cards, id, approve) => (cards ?? []).map(c => {
+  if (c.id !== id || c.status !== 'pending') return c
+  const status = approve ? 'approved' : 'denied'
+  return { ...c, status, statusText: CONFIRM_STATUS_TEXT[status], canDecide: false }
+})
 export const pendingCount = list => confirmCards(list).filter(c => c.status === 'pending').length
 
 export const givenLabel = name => baseLabel({ display_label: typeof name === 'string' ? name : '' })
@@ -356,6 +377,7 @@ export function createGroupApi(invoke) {
     inviteAccept: code => act('group_invite_accept', { code }),
     leave: room => act('group_leave', { room }),
     removeMember: (room, member) => act('group_member_remove', { room, member }),
+    updateMemberNote: (room, member, aiNote) => act('group_member_update', { room, member, ai_note: aiNote }),
     rename: (room, name) => act('group_rename', { room, name }),
     aiAdd: (room, keys) => act('group_ai_add', { room, keys }),
     aiRemove: (room, key) => act('group_ai_remove', { room, key }),

@@ -1,5 +1,6 @@
 (function () {
   var root = document.documentElement
+  if (!Object.hasOwn) root.setAttribute('data-too-old', '')
   var waiting = function () {
     var app = document.getElementById('app')
     return !app || app.hasAttribute('v-cloak')

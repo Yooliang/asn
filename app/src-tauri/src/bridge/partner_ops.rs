@@ -188,8 +188,8 @@ pub(crate) trait OpsEnv: Send + Sync {
     fn screen_code(&self, _partner: &PartnerId) -> Option<&'static str> {
         None
     }
-    /// 夥伴改名成功後，把終端對照表裡的名字（分頁標題）一起改掉（#2471）。沒有終端列就是空動作。預設什麼都不做
     fn relabel_terminal(&self, _old: &str, _new: &str) {}
+    fn relabel_pi_terminal(&self, _old: &str, _new: &str) {}
 }
 
 pub(crate) struct SystemOpsEnv {
@@ -278,6 +278,16 @@ impl OpsEnv for SystemOpsEnv {
     }
     fn screen_code(&self, partner: &PartnerId) -> Option<&'static str> {
         crate::launch::stuck_notice::current_code(partner)
+    }
+    fn relabel_pi_terminal(&self, old: &str, new: &str) {
+        #[cfg(desktop)]
+        {
+            crate::launch::term::relabel_pi(old, new);
+        }
+        #[cfg(not(desktop))]
+        {
+            let _ = (old, new);
+        }
     }
     fn relabel_terminal(&self, old: &str, new: &str) {
         #[cfg(desktop)]
@@ -555,7 +565,9 @@ pub(crate) struct CommandJob {
 
 pub(crate) struct PartnerOps {
     relay: Arc<Relay>,
+    results: Arc<super::result_outbox::ResultOutbox>,
     log: Arc<BridgeLog>,
+    pi_queue: Mutex<pi_queue::Watch>,
     corr: CorrLog,
     handoff_dir: PathBuf,
     env: Arc<dyn OpsEnv>,
@@ -652,6 +664,7 @@ mod handoff_ask;
 mod handoff_wait;
 mod inherit;
 mod launch_inherit;
+mod pi_queue;
 mod restart_left;
 mod slash_wait;
 pub(crate) mod chat_note;

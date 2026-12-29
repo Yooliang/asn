@@ -20,6 +20,10 @@ fn dir() -> Option<&'static Path> {
     .as_deref()
 }
 
+pub fn running() -> bool {
+    dir().is_some()
+}
+
 fn kept(dir: &Path, name: &OsStr, value: &OsStr) -> Option<OsString> {
     let (Some(d), Some(n), Some(v)) = (dir.to_str(), name.to_str(), value.to_str()) else { return Some(value.to_os_string()) };
     if RUNTIME_VARS.contains(&n) || (n == "GTK_THEME" && matches!(v, "Adwaita:light" | "Adwaita:dark")) {

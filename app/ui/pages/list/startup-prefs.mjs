@@ -22,15 +22,17 @@ import { createPinsSync } from '../../lib/chat/pins-sync.mjs'
 import { createListPace } from '../../lib/core/paced-query.mjs'
 import { SYNC_SLOW_MS } from '../../lib/core/sync-loop.mjs'
 import { loadMovedMe } from '../../lib/mobile/legacy-phone-prefs.mjs'
+import { accountMark, chatsOfAccount, ownedByOther } from '../../lib/account/account-switch.mjs'
 import { createDeviceSync } from '../../lib/device/device-sync.mjs'
 import { deviceFieldsFromSaved } from '../../lib/device/device-order.mjs'
 import {
-  CHECK_MS, autoCheckFromSaved, initialUpdateState, manualResultText, updateFailText, withAvailable, withFailure,
-  withInstalling
+  CHECK_MS, autoCheckFromSaved, createCheckRetry, initialUpdateState, manualResultText, updateFailText, withAvailable, withFailure,
+  withHidden, withInstalling
 } from '../../lib/update/update.mjs'
 import { reloadOnly } from '../../parts/update-panel.mjs'
 import { siteApi } from './ops-transport.mjs'
 import { mountWebLogin } from './web-login-mount.mjs'
+import { mountWebOther } from './web-other-mount.mjs'
 import { mountWebName } from './web-name-mount.mjs'
 import { oneAtATime } from '../../lib/notice/one-sound.mjs'
 import { listScreen, listVisible } from './list-screen.mjs'
@@ -77,6 +79,12 @@ if (info.needs_login) {
   else location.replace('../login/login.html')
   await new Promise(() => {})
 }
+const mark = isWeb && !info.error && !info.shot ? await accountMark(authApi.status) : ''
+export const chatsStore = chatsOfAccount(store('chats'), mark)
+if (await ownedByOther(store('chats'), mark)) {
+  mountWebOther()
+  await new Promise(() => {})
+}
 if (!info.needs_login && !info.error && !info.shot) {
   const plan = await planOnboarding({ store: store(ONBOARD_STORE), status: authApi.status, accountInfo: authApi.accountInfo, startup: info, device: !isWeb })
   if (isWeb && plan.unknown && (await authApi.status().catch(e => { console.info('[ASN] 網頁啟動讀名字後確認登入狀態失敗', String(e?.message ?? e)); return null }))?.signed_in !== true) {
@@ -106,8 +114,8 @@ export const devPrefs = reactive(deviceFieldsFromSaved(savedMe))
 export const chatPins = ref(normalizePins(savedMe.chatPins))
 export const chatPinsOwner = ref(trimmed(savedMe.chatPinsOwner))
 export const isChatPinned = id => chatIsPinned(chatPins.value, id)
-export function togglePinChat(id) {
-  const r = togglePin(chatPins.value, id)
+export function togglePinChat(id, gone = null) {
+  const r = togglePin(chatPins.value, id, Date.now(), gone)
   if (r.ok) chatPins.value = r.state
   else notify('page_failed', { text: r.text })
 }
@@ -160,9 +168,9 @@ try {
   }
 } catch (e) { console.warn('[ASN] 系統匣或自動啟動的現況讀不到', e) }
 if (caps.guard) settingsApi.guardGet().then(applyGuard).catch(e => console.warn('[ASN] 自動重開的現況讀不到', e))
-export const bridge = reactive({ enabled: false, running: false, legacy: false, takeoverAllowed: false, remoteLaunch: false, autoResume: true, compactHandoff: true, compactN: 3, compactQuotaPct: 98, screenWatch: true, statusNudge: true, permPhone: true, mobileView: true, termServer: true, termServerSupported: false, termServerMissing: false, termServerFixed: false, termFetch: '', termFetchKind: '', termFetchDetail: '', keyProtection: '', termServerActive: true, termServerWhy: '', envNotice: '', termServerLocked: false, termServerBackground: 0, unaddressedTo: '', unaddressedMissing: false, error: '', busy: false, confirm: false, shown: false })
-export const applyBridgeStatus = s => {
-  Object.assign(bridge, { enabled: s.enabled === true, running: s.running === true, legacy: s.legacy === true, takeoverAllowed: s.takeover_allowed === true, remoteLaunch: s.remote_launch === true, autoResume: s.auto_resume !== false, compactHandoff: s.compact_handoff !== false, compactN: clampCompactN(s.compact_handoff_n, 3), compactQuotaPct: clampCompactQuota(s.compact_handoff_quota_pct, 98), screenWatch: s.screen_watch !== false, statusNudge: s.status_nudge !== false, permPhone: s.perm_phone !== false, mobileView: s.mobile_view !== false, termServer: s.term_server !== false, termServerSupported: s.term_server_supported === true, termServerMissing: s.term_server_missing === true, termServerFixed: s.term_server_fixed === true, termFetch: typeof s.term_fetch === 'string' ? s.term_fetch : '', termFetchKind: typeof s.term_fetch_kind === 'string' ? s.term_fetch_kind : '', termFetchDetail: typeof s.term_fetch_detail === 'string' ? s.term_fetch_detail : '', keyProtection: typeof s.key_protection === 'string' ? s.key_protection : '', termServerActive: s.term_server_active !== false, termServerWhy: typeof s.term_server_why === 'string' ? s.term_server_why : '', termServerLocked: s.term_server_locked === true, termServerBackground: Number.isInteger(s.term_server_background) ? s.term_server_background : 0, unaddressedTo: typeof s.unaddressed_to === 'string' ? s.unaddressed_to : '', unaddressedMissing: s.unaddressed_missing === true, error: s.error || '', shown: true })
+export const bridge = reactive({ enabled: false, running: false, legacy: false, takeoverAllowed: false, remoteLaunch: false, autoResume: true, compactHandoff: true, compactN: 3, compactQuotaPct: 98, screenWatch: true, statusNudge: true, permPhone: true, mobileView: true, termServer: true, termServerSupported: false, termServerMissing: false, termServerFixed: false, termFetch: '', termFetchKind: '', termFetchDetail: '', keyProtection: '', termServerActive: true, termServerWhy: '', envNotice: '', termServerLocked: false, termServerBackground: 0, unaddressedTo: '', unaddressedMissing: false, error: '', failAt: '', busy: false, confirm: false, shown: false })
+export const applyBridgeStatus = (s, failed = '') => {
+  Object.assign(bridge, { enabled: s.enabled === true, running: s.running === true, legacy: s.legacy === true, takeoverAllowed: s.takeover_allowed === true, remoteLaunch: s.remote_launch === true, autoResume: s.auto_resume !== false, compactHandoff: s.compact_handoff !== false, compactN: clampCompactN(s.compact_handoff_n, 3), compactQuotaPct: clampCompactQuota(s.compact_handoff_quota_pct, 98), screenWatch: s.screen_watch !== false, statusNudge: s.status_nudge !== false, permPhone: s.perm_phone !== false, mobileView: s.mobile_view !== false, termServer: s.term_server !== false, termServerSupported: s.term_server_supported === true, termServerMissing: s.term_server_missing === true, termServerFixed: s.term_server_fixed === true, termFetch: typeof s.term_fetch === 'string' ? s.term_fetch : '', termFetchKind: typeof s.term_fetch_kind === 'string' ? s.term_fetch_kind : '', termFetchDetail: typeof s.term_fetch_detail === 'string' ? s.term_fetch_detail : '', keyProtection: typeof s.key_protection === 'string' ? s.key_protection : '', termServerActive: s.term_server_active !== false, termServerWhy: typeof s.term_server_why === 'string' ? s.term_server_why : '', termServerLocked: s.term_server_locked === true, termServerBackground: Number.isInteger(s.term_server_background) ? s.term_server_background : 0, unaddressedTo: typeof s.unaddressed_to === 'string' ? s.unaddressed_to : '', unaddressedMissing: s.unaddressed_missing === true, error: failed || s.error || '', shown: true })
 }
 try { if (caps.bridge) applyBridgeStatus(await bridgeApi.status()) } catch (e) { console.warn('[ASN] 收發信的現況讀不到', e) }
 export const autoCheck = ref(autoCheckFromSaved(savedMe.autoUpdate))
@@ -170,6 +178,7 @@ export const upd = reactive({ ...initialUpdateState(), checking: false, manual: 
 export const { releases, reload: reloadReleases } = createReleasesLoader(f => siteApi.siteReleases(f), () => info.shot)
 export const updateFeed = createUpdateFeed(() => siteApi.updateFeed(), releases, () => info.shot)
 export const setUpd = next => Object.assign(upd, next)
+const checkRetry = createCheckRetry({ run: () => { if (autoCheck.value) void checkUpdate() } })
 export const checkUpdate = async (manual = false) => {
   if (!caps.shellSelfUpdate && !reloadOnly(caps)) return
   if (info.shot || upd.checking || upd.phase === 'installing') return
@@ -177,12 +186,14 @@ export const checkUpdate = async (manual = false) => {
   if (manual) upd.manual = '檢查中…'
   try {
     const found = await updateApi.check()
-    setUpd(withAvailable(upd, found))
+    setUpd(withAvailable(upd, found, manual))
     upd.lastCheck = Date.now(); upd.checkErr = ''
+    checkRetry.ok()
     if (manual) upd.manual = manualResultText(found, info.version)
   } catch (e) {
     upd.checkErr = updateFailText(e)
     if (manual) upd.manual = upd.checkErr
+    else checkRetry.failed()
   } finally { upd.checking = false }
 }
 export const installUpdate = async () => {
@@ -191,6 +202,7 @@ export const installUpdate = async () => {
   setUpd(withInstalling(upd))
   try { await updateApi.install() } catch (e) { setUpd(withFailure(upd, updateFailText(e))) }
 }
+export const hideUpdateBar = () => setUpd(withHidden(upd))
 export const refreshReleases = () => rereadReleases(releases, f => siteApi.siteReleases(f))
 if (!info.shot) {
   setInterval(() => { void refreshReleases(); if (autoCheck.value) void checkUpdate() }, CHECK_MS)

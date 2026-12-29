@@ -44,7 +44,10 @@ supabase/
 - 改名（#14 R6）：函式原名 `irori_relay_*`，migration `20261023040000_asn_relay_rename.sql` 改為 `asn_relay_*`，並在舊名留同簽章的薄包裝（只呼叫新名），讓舊版 Edge Function 在部署空檔照常運作；Edge Function 只准用新名（守門 `_shared/rpc_names_test.ts`）。部署順序：先套 migration、再部署 Edge Function、確認沒有舊名呼叫後另開 migration 刪舊名包裝。部署前用 `supabase/migrate/list_irori_functions.sql` 對照線上清單。
 - Edge Function `relay` 不驗 JWT（`verify_jwt = false`），自己用節點金鑰驗證；用 service role 呼叫上述函式。
 - 動作一覽（`?action=`）：`register`、`whoami`、`list`、`roster`、`set_avatar`、`avatar`、`leave`、`invite`、`reissue`、`inbox`、`ack`、`resume`、`sent_status`、`send`、啟動器（`launch_*`）、群組（`room_list／room_read／room_post／room_pin_get` 等）。誰能用哪個動作以 `index.ts` 與 `_shared/` 為準。
+- `send` 的收件人名字（`to_agent`）帶換行或其他控制字元時不收，回 400 `bad_request`。寄件人名字不能用系統通知的保留名（`_shared/reserved_sender.ts`）。
 - `send` 與 `room_post` 可帶 `client_id`（UUID，選填）：同一個節點重送時沿用同一個值，後台只收一次、回第一次的結果，不再敲門鈴、不再叫醒、不再推播。`room_post` 的鍵以「群組＋節點」為範圍，跟第一次的回應一起存在 `relay.room_messages` 的 `client_node`、`client_id`、`client_reply`（migration `20261224120500_room_post_client_id.sql`，#6205）；`room_post` 重送時，點名的 AI 因為額度用完沒收到，也照那一則記下的再回一次 `out_of_cards`（migration `20261224496000_room_post_lookup_missed.sql`，#8137）；格式不對回 400 `bad_client_id`，沒帶就照舊每次一則。部署順序：先套 migration 再部署 Edge，反過來也送得出去，只是還不會去重。
+- `group_card_grant`（補卡）也可帶 `client_id`（UUID，選填；#8149）：同一個人在同一個群組重送時沿用同一個值，後台只加一次，記在 relay.room_card_log 的 `client_id`；重送時回第一次的 `remaining`，多帶 `repeat: true` 與第一次的 `kind`、`count`，不敲門鈴、不推播、群組不多一行。沒帶就照舊每次都加，格式不對回 400。部署順序：先套 migration，再發 relay 函式；要退回時先退 relay 函式，再套 `supabase/rollback/20261227120000_card_grant_once_down.sql`。
+- `room_confirm_request`（請主人確認）與 `room_confirm_status`（查放行）也可帶 `client_id`（UUID，選填；#8512，migration `20261228140000_cli_retry_same_answer.sql`）。請主人確認：同一位夥伴在同一個群組重送時回原本那一張，群組不多一則、不敲門鈴；類別或摘要跟原本那張不一樣回 409 `id_taken`。查放行：把放行用掉的那個編號記在 relay.room_confirms 的 `consumed_client_id`，同一個編號再查還是 `approved`，別的編號或沒帶就是 `used`；過了 24 小時一律 `expired`。沒帶就照舊，格式不對回 400 `bad_client_id`。`room_card_request`（開執行卡）帶 `again: true` 時，同一位夥伴對同一則已經開過，回 200 與那一張的 `id`、`short`、`status`、`summary`，多帶 `repeat: true`；沒帶照舊回 409 `already_requested`。先套 migration 或先部署 Edge 都行，只套一半時照舊的行為。
 
 ### 斷線補漏（`resume`，#6215）
 
@@ -80,7 +83,7 @@ supabase/
 
 敲門鈴的共用出口（`relay/index.ts` 的 `ring`）旁多掛一個背景工作 `_shared/link_push.ts` 的 `pushDownlink`：門鈴照發，另外把新的信與群組訊息推給收件節點所在帳號的常駐物件。兩道開關都開才會推：後台設了 Worker 內部介面的機密與網址（`ASN_LINK_INTERNAL_SECRET`、`ASN_LINK_INTERNAL_URL`，#6212），而且帳號的 `relay.tenants.features` 有 `"link_push": true`；第一道沒開時不多打任何資料庫呼叫。
 
-- 挑哪幾則、給誰、第幾號，由 `public.asn_relay_link_take` 決定（migration `20261224300000_link_push.sql`）：信只給收件節點；群組內文只給還登入著的網頁，而且本人是群組成員。電腦、手機、雲端節點的群組訊息照舊只有門鈴。
+- 挑哪幾則、給誰、第幾號，由 `public.asn_relay_link_take` 決定（migration `20261224300000_link_push.sql`）：信只給收件節點；群組內文只給還登入著的網頁，而且本人是群組成員。後台設了 `ASN_WEB_PIN` 時多帶 `p_pin: true`（migration `20261227200000_link_take_pin.sql`），只送給畫面開著的網頁，鎖住的解鎖後再補；先套 migration 再發 relay 函式，回復檔 `supabase/rollback/20261227200000_link_take_pin_down.sql`。電腦、手機、雲端節點的群組訊息照舊只有門鈴。
 - 一則群組訊息不管有幾個收件節點，只呼叫 `asn_relay_link_take` 一次（掛在第一個門鈴，一次帶齊所有門鈴主題）；同一個人開幾個網頁也只讀一次內文，再配上各節點自己的序號分送。一個人讀失敗或送不到，不影響其他人。
 - 框是 `{ v, t: 'msg', seq, kind, fmt, a, q, b }`：`a` 是對應的 HTTPS 動作（`inbox` 或 `room_read`），`b` 就是那個動作回的內文，只放一則；`fmt` 是內文格式版本。讀不到內容或整框超過 255 KB（Worker 內部介面收 256 KB）時改送沒有序號的 `{ v, t: 'bell', kind }`。
 - 序號每個節點一串（`relay.link_seq`），從那一列建立當下的秒數往上、逐一加一；`relay.link_log` 記哪一號是哪一則（只有編號，沒有內文），保留 3 天。先配號再推，推失敗會留下缺口，端一看到跳號就整批重拉。整套回復再重套後從當下秒數重新起算，要不退回舊號，這段期間推給該節點的則數得少於建立到重套之間經過的秒數。
@@ -153,11 +156,15 @@ migration `20261219130000_presence_channel_policy.sql` 在 `realtime.messages` �
 
 `ASN_LIFF_ID`：LIFF app 的 ID（#4392）。跟上面兩個都設好，`group_invite_create` 才收「邀請 LINE 用戶」，回 `https://liff.line.me/〈LIFF ID〉/i/〈邀請碼〉`；三個缺一個就回 `line_invite_off`，`whoami` 的 `line_invite` 是 false，畫面把那個選項變灰。#5911 起邀請只有一個入口：建立時不用再送 `invitee`，回應的 `link` 一律是 `https://myasn.app/i/〈邀請碼〉`，LINE 邀請開著時另外帶 `line_link`（LIFF 連結，同一個碼、同一份邀請；哪條先被用掉另一條就失效，撤銷一次兩條都失效），關著時沒有 `line_link`。舊版用戶端送 `invitee=line` 照舊：LINE 開著 `link` 是 LIFF 連結，關著回 `line_invite_off`。
 
-`ASN_LINE_PUSH_TOKEN`：LINE 官方帳號 Messaging API 的 channel access token（#4408），只放 Edge 秘密。這個和 `ASN_LIFF_ID` 那三個都設了，群組有新回覆時才用 LINE 推一則「ASN 有新回覆」加 `https://liff.line.me/〈LIFF ID〉/c/〈群組代號〉` 給有綁 LINE 的成員；任一個沒設就整條不推，連「要推給誰」都不問資料庫。誰會收到、未讀期間只推一則、每人最近 24 小時（滾動）上限、失敗不重試，見 `supabase/functions/_shared/line_push.ts` 與 `asn_relay_line_push_claim`。推播失敗或本月額度用完時，`asn_relay_line_push_result` 把那個人在那個群組的推送進度退回上一次，下一則還能推；推播紀錄 `relay.line_push_log` 每天 03:57（UTC）由排程 `asn-line-push-log-prune` 刪 35 天前的。
+`ASN_LINE_PUSH_TOKEN`：LINE 官方帳號 Messaging API 的 channel access token（#4408），只放 Edge 秘密。這個和 `ASN_LIFF_ID` 那三個都設了，群組有新回覆時才用 LINE 推一則「ASN 有新回覆」加 `https://liff.line.me/〈LIFF ID〉/c/〈群組代號〉` 給有綁 LINE 的成員；任一個沒設就整條不推，連「要推給誰」都不問資料庫。帳號停用的人不推。誰會收到、未讀期間只推一則、每人最近 24 小時（滾動）上限、失敗不重試，見 `supabase/functions/_shared/line_push.ts` 與 `asn_relay_line_push_claim`。推播失敗或本月額度用完時，`asn_relay_line_push_result` 把那個人在那個群組的推送進度退回上一次，下一則還能推；推播紀錄 `relay.line_push_log` 每天 03:57（UTC）由排程 `asn-line-push-log-prune` 刪 35 天前的。
 
 LINE 使用者代號（userId）：同一個 provider 底下才一致，LINE Login channel 與官方帳號要放在同一個 provider，之後不要換，換了所有用 LINE 登入的人都會對不上。0.6 其他入口的 LINE 登入（#5197）也要用同一個 channel 或同一個 provider。代號以原文存在 `relay.line_identities`（只有服務端讀得到），`user_id` 對 `auth.users` 有外鍵、帳號刪除時這一筆跟著刪（有測試）；另外備好 `asn_relay_line_identity_unbind`，日後做「只解除 LINE 綁定、不刪帳號」時呼叫它，目前沒有呼叫端。LINE 官方文件寫明 userId 在每個 provider 裡各自唯一，與上面的做法一致。登入時沒有驗 ID token 的 nonce：這條路線沒有「先發 nonce、再比對」的往返，防重放靠 ID token 本身的有效期限與每個 LINE 使用者、每個來源的限流。LINE 回 5xx 或 429 時登入回 503 `line_unavailable`，回 4xx 才是 401。
 
 LINE 註冊同意（#4409，擁有者 12-24 定「先勾同意，才建立 ASN 帳號」）：這個 LINE 使用者還沒有 ASN 帳號時，`liff_login` 要帶 `consent`（現行版本字串 `SIGNUP_CONSENT_VERSION`，在 `supabase/functions/_shared/liff_login.ts`）才建帳號；沒帶或版本不對回 409 `signup_consent_required`，不建帳號、不記身分、不交憑證。已經有帳號的人照舊登入，不看 `consent`。同意版本與時間記在 `relay.line_identities` 的 `consent_version`、`consent_at`（之前就建好的帳號這兩欄是空的）。改同意文字或隱私權政策要換版本字串，前端 `app/ui/lib/liff/liff-login.mjs` 的 `LIFF_SIGNUP_CONSENT_VERSION` 一起改（有測試比對兩邊一樣）。唯一的例外是還沒有任何人同意過：#7149 補上 LINE 那一段時 LINE 登入還沒開放，`relay.line_identities` 是空的，所以沿用 `4409-v1`；#8152 改 LINE 顯示名稱那一句時也還沒開放，同樣沿用。
+
+LINE 裡打開太頻繁（#7802，擁有者 12-27 定）：同一個 LINE 使用者五分鐘內超過 `LIFF_LINE_MAX_PER_5_MIN`（10）次就擋五分鐘，`liff_login` 回 429 `line_too_often`，畫面寫請五分鐘後再來。擋著的時候再試不加時間。每個 IP 一小時的上限另外算，回 `rate_limited`。
+
+換到憑證後要先過網頁閘道才算登入（#8458）：閘道回 403 或 429 時，`liff_login` 把狀態和代碼原樣回（`tenant_inactive`、`web_full`），畫面各說各的原因；閘道的其他回應一律回 500 `internal`，不當成 LINE 登入無效。
 
 LINE 改名後跟著換（#8152）：每次 `liff_login` 都把 LINE 給的名字送進 `asn_relay_line_name_follow`。帳號名還是上次從 LINE 帶來的那個（`relay.line_identities.line_name`）才換成新的，群組裡同一個舊名字的那幾列一起換；自己取過別的名字就不換，只把新的 LINE 名字記下來。自己取的名字剛好和新的 LINE 名字一樣時連記都不記，下次 LINE 再改名才不會蓋掉它。`line_name` 是空的（以前的帳號，遷移也補不出來）時，帳號名和這次的 LINE 名字一樣、或還是預設的「朋友」才算是 LINE 帶來的，其他分不出來的不換、從這次開始記。LINE 名字是空的或不能用的，什麼都不動。這一步失敗只寫 log，不擋登入。
 
@@ -265,6 +272,7 @@ node <新版目錄>/release/backend_deploy.mjs fn --record-only
 - 套一支 migration 之後，在對應的 PR 或單上留一行「已套用（時間、驗證結果）」。
 - migration 只新增檔案，已套用的不改；每個 migration 盡量附回復做法（見 `supabase/rollback/` 的寫法）。
 - 名單鈴分流（#5111，`20261219140000_roster_bell_split.sql`）：開關在名單鈴設定表的 `status_skip_ready`，預設關；要關回現況，把它改回 false 即可，不用發版也不用回復檔。回復檔 `supabase/rollback/20261219140000_roster_bell_split_down.sql` 把兩支函式逐字換回 `20261219120000_roster_bell_merge.sql` 的版本並拿掉新欄位；回復後 Edge 的 `asn_relay_set_presence_ready` 會找不到函式，只記 log，不影響在線回報。
+- 兩人對話的表（#3069，`20261227500000_dm_room_schema.sql`）與群組發言冪等鍵（#6825，`20261224120500_room_post_client_id.sql`）共用 `relay.room_messages.client_id`，誰先套都行。回退時先退兩人對話那一整串，再退群組冪等鍵：兩人對話的回復檔看到群組那邊的 `client_node` 還在，就留著共用欄位；群組冪等鍵的回復檔一律刪掉這一欄，兩人對話還在時先退它，會連兩人對話的唯一索引一起刪掉。
 - `supabase/.temp/` 是 CLI 的本機暫存，已列入 `.gitignore`。
 - 後端單元測試：`cd supabase/functions && deno test -A _shared/`。
 - 型別檢查（CI 也跑）：`cd supabase/functions && deno check */index.ts`。

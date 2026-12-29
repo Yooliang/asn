@@ -175,9 +175,8 @@ fn 視窗名稱_寫入失敗回給畫面的字串不含系統原文() {
 #[cfg(desktop)]
 mod desktop {
     use super::*;
-    use crate::acct_remote::{allow_switch, set_allow_switch, set_trust_own, set_trust_signed, trust_own, trust_signed};
+    use crate::acct_remote::{set_pref, set_trust_own, set_trust_signed, trust::allow_switch_file as allow_switch, trust_own, trust_signed};
 
-    // ---------------------------------------------------------------- R5 acct-prefs.json
 
     fn old_bool(dir: &Path, key: &str, default: bool) -> bool {
         std::fs::read_to_string(dir.join("acct-prefs.json")).ok().and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok()).and_then(|v| v.get(key).and_then(serde_json::Value::as_bool)).unwrap_or(default)
@@ -259,7 +258,7 @@ mod desktop {
         set_trust_signed(d2.path(), false).unwrap();
         assert!(disk(d2.path(), "acct-prefs.json").get("remote_allow_switch").is_none());
         assert_eq!(old_triple(d2.path()), (false, false, false));
-        set_allow_switch(d2.path(), true).unwrap();
+        set_pref(d2.path(), |x| x.remote_allow_switch = Some(true)).unwrap();
         assert_eq!(old_triple(d2.path()), (false, false, true));
     }
 
@@ -278,7 +277,7 @@ mod desktop {
                         match i {
                             0 => set_trust_own(&p, true).unwrap(),
                             1 => set_trust_signed(&p, false).unwrap(),
-                            _ => set_allow_switch(&p, false).unwrap(),
+                            _ => set_pref(&p, |x| x.remote_allow_switch = Some(false)).unwrap(),
                         }
                     })
                 })
@@ -299,7 +298,7 @@ mod desktop {
         let _g = FailQuarantine::on();
         assert!(set_trust_own(d.path(), true).is_err());
         assert!(set_trust_signed(d.path(), false).is_err());
-        assert!(set_allow_switch(d.path(), true).is_err());
+        assert!(set_pref(d.path(), |x| x.remote_allow_switch = Some(true)).is_err());
         assert_eq!(std::fs::read(d.path().join("acct-prefs.json")).unwrap(), before);
         assert_eq!(new_triple(d.path()), (false, true, true), "讀取端照舊回預設");
     }
@@ -320,7 +319,7 @@ mod desktop {
         let errs = [
             set_trust_own(d.path(), true),
             set_trust_signed(d.path(), false),
-            set_allow_switch(d.path(), true),
+            set_pref(d.path(), |x| x.remote_allow_switch = Some(true)),
             crate::agent_setup::switch::set_remote_allowed(d.path(), true),
             crate::quota_readers::set_source(home.path(), "grok", true),
         ];

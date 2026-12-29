@@ -11,6 +11,8 @@ mod avatar_cmd;
 mod inbox_cmd;
 pub mod note;
 pub(crate) mod caller;
+mod ledger_cmd;
+mod quota;
 mod quota_cmd;
 mod claude_usage_cmd;
 mod gemini_quota_cmd;
@@ -21,6 +23,7 @@ mod recv;
 mod card;
 mod card_request;
 mod confirm;
+mod grant_ask;
 mod room;
 mod secret;
 mod send;
@@ -36,6 +39,7 @@ pub(crate) mod testsupport;
 #[cfg(test)]
 mod tests;
 
+pub use attach_cmd::download as download_attachment;
 pub(crate) use caller::http_status;
 pub use caller::process_table;
 pub use recv::iso;
@@ -74,7 +78,7 @@ impl Io<'_> {
     }
 }
 
-pub const SUBCOMMANDS: [&str; 15] = ["send", "status", "recv", "room", "attach", "avatar", "secret", "usage", "inbox", "claude-quota", "claude-usage", "gemini-quota", "who", "site", "forward-gate"];
+pub const SUBCOMMANDS: [&str; 17] = ["send", "status", "recv", "room", "ledger", "attach", "avatar", "secret", "usage", "inbox", "claude-quota", "claude-usage", "gemini-quota", "quota", "who", "site", "forward-gate"];
 
 pub fn is_subcommand(args: &[String]) -> bool {
     args.first().map(|a| SUBCOMMANDS.contains(&a.as_str())).unwrap_or(false)
@@ -86,12 +90,14 @@ const TOP_USAGE: &str = "用法：
   asn send   --whoami
   asn status \"<一句話>\" | --clear   （回報自己現在在做什麼，同群組的人看得到）
   asn who    [名字片段] [--json]   （列出所有夥伴的完整收件位址「節點/視窗名」；不確定 --to 怎麼寫先查這個）
+  asn quota  [關鍵字] [--json]   （各帳號的額度剩多少、何時重置、哪些夥伴在用；讀這台電腦存的那一份帳號列表）
   asn recv   --once | --watch | --peek [--count-only]
   asn room   --rooms | --room-read <群組id|群組名> [--last N | --since SEQ] [--json]
-  asn room   confirm-request --room <群組id|群組名> --kind <類別> --summary \"<一句話>\"   （危險操作前請主持人確認）
+  asn room   confirm-request --room <群組id|群組名> --kind <類別> --summary \"<一句話>\"   （危險操作前請主人確認）
   asn room   confirm-status <id> [--peek]
   asn room   card-use --room <群組id|群組名> --seq <訊息序號> --kind ask|exec   （AI 扣邀請你的人帶來的受邀者的詢問卡或執行卡）
   asn room   card-request --room <群組id|群組名> --seq <訊息序號> --summary \"<一句話>\"   （要動手前請對方送出執行卡）
+  asn ledger list | read | claim | done | fail   （讀這台的收信帳本：有哪些對話、領下一批、標記做完）
   asn attach --id <附件編號> [--out <路徑>]
   asn avatar set --file <圖> / clear   （夥伴換自己的頭像：png／jpg／webp 會在本機裁成正方形、縮成 96×96；只能改呼叫者自己，每小時 5 次）
   asn inbox   [--all | --json | --done <信件id> ...]   （收件匣模式：讀 asn-bridge run --inbox 存下的信、標記已處理）
@@ -125,6 +131,7 @@ pub fn run(args: &[String], env: &Env, io: &mut Io) -> i32 {
             "status" => status_cmd::main(rest, env, io).await,
             "recv" => recv::main(rest, env, io).await,
             "room" => room::main(rest, env, io).await,
+            "ledger" => ledger_cmd::main(rest, env, io).await,
             "attach" => attach_cmd::main(rest, env, io).await,
             "avatar" => avatar_cmd::main(rest, env, io).await,
             "secret" => secret::main(rest, env, io).await,
@@ -133,6 +140,7 @@ pub fn run(args: &[String], env: &Env, io: &mut Io) -> i32 {
             "claude-quota" => quota_cmd::main(rest, env, io).await,
             "claude-usage" => claude_usage_cmd::main(rest, env, io).await,
             "gemini-quota" => gemini_quota_cmd::main(rest, env, io).await,
+            "quota" => quota::main(rest, env, io).await,
             "who" => who::main(rest, env, io).await,
             "site" => site_cmd::main(rest, env, io).await,
             "forward-gate" => forward_gate_cmd::main(rest, env, io).await,

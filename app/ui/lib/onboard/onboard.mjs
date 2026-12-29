@@ -1,8 +1,6 @@
-// 首次登入引導（#166）：登入後、進名單之前，先問兩件事——帳號名稱（我的名字，所有設備共用）與這台設備的名稱。
-// 純邏輯（node 與瀏覽器都能跑，不碰 Tauri）；電腦版（onboard.html）與手機版（m.html 的引導畫面）共用。
-// 「引導已完成」旗標存在本機存檔 asn-onboard.json（store('onboard')），兩個版本各自的本機各記一份。
 import { PLACEHOLDER_NAMES } from '../mobile/mobile.mjs'
 import { patchWithFallback } from '../settings/settings-save.mjs'
+import { visibleName } from '../partner/partner-name.mjs'
 
 export const ONBOARD_STORE = 'onboard'
 export const NAME_MAX = 40
@@ -36,9 +34,8 @@ export function onboardSteps({ done, accountName, deviceCustom, device = true })
   return steps
 }
 
-/** 名字欄位檢查：去頭尾空白、1～40 字、不含控制字元。回 { ok, name, error } */
 export function checkName(raw) {
-  const name = String(raw ?? '').trim()
+  const name = visibleName(String(raw ?? ''))
   if (!name) return { ok: false, name, error: '名字不能是空的' }
   if ([...name].length > NAME_MAX) return { ok: false, name, error: `名字最多 ${NAME_MAX} 個字` }
   // eslint-disable-next-line no-control-regex

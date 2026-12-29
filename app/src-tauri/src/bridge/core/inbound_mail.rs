@@ -118,7 +118,7 @@ impl Core {
             } else {
                 let awaiting = self.is_awaiting_partner(&target).await;
                 let text = awaiting.then(|| crate::launch::awaiting::mail_reply_for(&target, self.headless_viewable())).or_else(|| self.engines.as_ref()?.down_reply(&target)).or_else(|| self.engine_only_reply(|e| e.unreachable_reply(&target))).or_else(|| self.owner_unreachable(&m, &offline, &target)).unwrap_or_else(|| format!("找不到名叫「{target}」的 session（目前可達：{names}）{}", self.unreachable_note(&offline)));
-                self.send_back(&Origin::of(&p), &text, None, None).await;
+                self.send_back_kept(&Origin::of(&p), &text, None, None).await;
             }
             self.ack_ids(&[m.id.clone()]).await;
             return None;
@@ -141,6 +141,9 @@ impl Core {
             let sid = if self.engine_of(Some(&to)) == "claude" { po.as_ref().and_then(|po| po.command_target(&to)) } else { None };
             match (po, sid) {
                 (Some(po), Some(sid)) => {
+                    if !self.take_letter(&m.id).await {
+                        return Some(target);
+                    }
                     self.log.line(&format!("id={} from={}/{} is a slash command /{} for {target}: handed to the window's plugin", m.id, m.from_node, from_agent, cmd.command));
                     let sender = p.sender_desc.clone();
                     po.start_command(CommandJob { mail_id: m.id.clone(), partner: to.clone(), window: target.clone(), command: cmd.command, args: cmd.args, from_node: m.from_node.clone(), from_agent: from_agent.clone(), sender, reply_from: self.cfg.mailbox_name.clone() }, sid);
@@ -172,8 +175,10 @@ impl Core {
         if self.submit_must_wait(&m, &to) {
             return Some(target);
         }
+        if !self.take_letter(&m.id).await {
+            return Some(target);
+        }
         let late = self.late_from.take().or_else(|| self.held_first.get(&m.id).copied());
-        // 註明的時間：後台記的寄出時間優先（半夜寄來、早上才接回，不能寫成早上）；沒有才用收發室先留著的時間
         let await_at = self.await_first.remove(&m.id).map(|t| m.sent_ms.unwrap_or(t));
         let origin = Origin::of(&p);
         self.pending.push(p);
@@ -182,7 +187,7 @@ impl Core {
         if self.channel_back.remove(&m.id) {
             if channel_turns::resent(&self.cfg.work_dir, &m.id) {
                 self.log.line(&format!("id={} channel mail unfinished after one resend: giving up", m.id));
-                self.on_fail(&m.id, CHANNEL_GIVE_UP).await;
+                self.on_fail(&m.id, &crate::bridge::engines::acp_worker::half_done(&target, CHANNEL_GIVE_UP)).await;
                 return None;
             }
             if channel_turns::started(&self.cfg.work_dir, &m.id) {

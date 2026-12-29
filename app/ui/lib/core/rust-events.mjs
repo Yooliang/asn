@@ -13,6 +13,7 @@ export const RUST_EVENTS = Object.freeze({
   'claude-account-auto': { scope: 'all', platform: 'desktop', shape: '物件' },
   'grok-account-auto': { scope: 'all', platform: 'desktop', shape: '物件' },
   'acct-incoming': { scope: 'all', platform: 'desktop', shape: '無（畫面收到後讀 acct_remote_pending）' },
+  'auth-login-url': { scope: 'all', platform: 'both', shape: 'url' },
   'auth-signed-out': { scope: 'all', platform: 'both', shape: '無' },
   'attach-cache-cleared': { scope: 'all', platform: 'both', shape: '無' },
   'relay-bell': { scope: 'all', platform: 'both', shape: '{kind, mail?, rooms?}（mail／roster 等；沒帶種類＝null；網頁的常駐連線會多帶信或群組訊息的內容，欄位同 inbox／room_read）' },
@@ -33,6 +34,7 @@ export const RUST_EVENTS = Object.freeze({
   'asn:avatars': { origin: 'js', scope: 'all', platform: 'desktop', shape: '節點→data URL 的物件', from: 'list', to: 'chat,panel' },
   'asn:avatar-style': { origin: 'js', scope: 'all', platform: 'desktop', shape: '頭像風格代號', from: 'list', to: 'chat,panel' },
   'asn:older': { origin: 'js', scope: 'all', platform: 'desktop', shape: '{ id, more, added, error?, toSeq? }', from: 'list', to: 'chat（一次性）' },
+  'asn:mine-view': { origin: 'js', scope: 'all', platform: 'desktop', shape: '{ node, ok }', from: 'list', to: 'chat' },
   'asn:attach-done': { origin: 'js', scope: 'all', platform: 'desktop', shape: '{ id, token, ok?, error? }', from: 'list', to: 'chat（一次性）' },
   'asn:draft': { origin: 'js', scope: 'all', platform: 'desktop', shape: '{ key, text }（那個對話打到一半的字）', from: 'list', to: 'chat' },
   'asn:panel': { origin: 'js', scope: 'all', platform: 'desktop', shape: '{ kind, key }', from: 'list', to: 'panel' },
@@ -46,6 +48,7 @@ export const RUST_EVENTS = Object.freeze({
   'shell:call': { origin: 'shell', hook: '__asnCallEvent', args: 'json', scope: 'all', platform: 'mobile', shape: '{t,…}（perm／level／partial／result／error／tts-done／tts-error／background）', from: 'CallVoice.kt', to: 'mobile-call.mjs,mobile-dictation.mjs' },
   'shell:read': { origin: 'shell', hook: '__asnReadEvent', args: 'json', scope: 'all', platform: 'mobile', shape: '{t,…}（念出的進度與 read-voices）', from: 'ReadAloud.kt', to: 'shells/android-bridge.mjs 的 readBridge' },
   'shell:fg': { origin: 'shell', hook: '__asnFgEvent', args: 'bool', scope: 'all', platform: 'mobile', shape: 'bool（true＝回到前景）', from: 'MainActivity.kt', to: 'foreground-report.mjs,phone-voice.mjs' },
+  'shell:photo': { origin: 'shell', hook: '__asnPhotoEvent', args: 'json', scope: 'all', platform: 'mobile', shape: '{t:"perm",state:"granted|ask|denied|none"}', from: 'MainActivity.kt', to: 'shells/android-bridge.mjs photoBridge' },
   'shell:confirm': { origin: 'shell', hook: '__asnConfirmViewer', args: 'callback', scope: 'all', platform: 'mobile', shape: '{id,result}（本人確認的結果）', from: 'ViewerConfirm.kt', to: 'shells/android-confirm.mjs' },
 })
 
@@ -55,4 +58,4 @@ export const rustEventNames = () => Object.keys(RUST_EVENTS).filter(k => !isJsEv
 export const jsEventNames = () => Object.keys(RUST_EVENTS).filter(isJsEvent)
 export const shellEventNames = () => Object.keys(RUST_EVENTS).filter(isShellEvent)
 
-export const HUB_MIGRATED = Object.freeze(['agent-setup', 'agent-setup-remote', 'asn:frame', 'asn:ui-scale', 'asn:open', 'update-progress','asn:stt-progress', 'claude-mod-status', 'claude-account-auto', 'grok-account-auto', 'acct-incoming', 'auth-signed-out', 'attach-cache-cleared', 'asn:invite', 'asn:now-playing', 'term-being-viewed', 'relay-bell', 'relay-pace', 'relay-presence', 'link-replaced', 'window-spool', 'term-view-frame', 'term-view-closed', 'term-view-input-error', 'term-view-remote-frame', 'term-view-remote-end', 'asn:fpshow', 'asn:state', 'asn:log', 'asn:room', 'asn:avatars', 'asn:avatar-style','asn:older', 'asn:attach-done', 'asn:draft', 'asn:panel', 'asn:settings', 'asn:call', 'asn:cmd', 'asn:set', 'asn:web-signed-out'])
+export const HUB_MIGRATED = Object.freeze(['agent-setup', 'agent-setup-remote', 'asn:frame', 'asn:ui-scale', 'asn:open', 'update-progress','asn:stt-progress', 'claude-mod-status', 'claude-account-auto', 'grok-account-auto', 'acct-incoming', 'auth-login-url', 'auth-signed-out', 'attach-cache-cleared', 'asn:invite', 'asn:now-playing', 'term-being-viewed', 'relay-bell', 'relay-pace', 'relay-presence', 'link-replaced', 'window-spool', 'term-view-frame', 'term-view-closed', 'term-view-input-error', 'term-view-remote-frame', 'term-view-remote-end', 'asn:fpshow', 'asn:state', 'asn:log', 'asn:room', 'asn:avatars', 'asn:avatar-style','asn:older', 'asn:attach-done', 'asn:draft', 'asn:mine-view', 'asn:panel', 'asn:settings', 'asn:call', 'asn:cmd', 'asn:set', 'asn:web-signed-out'])

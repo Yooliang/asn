@@ -5,18 +5,22 @@ import { SRC, MIG as PHONE, GATE, grab, rd, skip, boot, U1, U2 } from './_setup_
 
 closeAtEnd()
 
-const FILE = '20261226760000_setup_login_window'
+const FILE = '20261229110000_setup_login_window'
 const MIG = rd(`migrations/${FILE}.sql`)
 const DOWN = rd(`rollback/${FILE}_down.sql`)
 const FRESH = grab(rd('migrations/20261212234600_node_caps_no_rewrite.sql'), 'create or replace function relay.node_cap_fresh(')
 const CAPS_PREV = rd('migrations/20261221930000_room_member_perm_read.sql')
+const STEPS = rd('migrations/20261227501600_pair_steps.sql')
+const CAPS_STEP = "('public.asn_relay_set_node_caps(text, jsonb)', '''dm_sync''', 1,\n        array['''room_perm'''],\n        array['''room_perm'', ''dm_sync''']),"
 const UNAVAILABLE = '那台電腦開不了登入視窗，請到那台電腦登入'
-const FNS = [['public.asn_setup_request', PHONE], ['public.asn_relay_setup_poll', PHONE], ['public.asn_relay_set_node_caps', CAPS_PREV]]
+const FNS = [['public.asn_setup_request', PHONE], ['public.asn_relay_setup_poll', PHONE]]
 const fn = (sql, name) => grab(sql, `create or replace function ${name}(`)
+const CAPS_NOW = fn(CAPS_PREV, 'public.asn_relay_set_node_caps').replace("'room_perm')", "'room_perm', 'dm_sync')")
 
 async function ready({ caps, version = '0.4.14', down = false } = {}) {
   const h = await boot('gate')
   await h.db.exec(FRESH)
+  await h.db.exec(CAPS_NOW)
   await h.db.exec(MIG)
   if (down) await h.db.exec(DOWN)
   await h.node('PC', { version, caps })
@@ -27,7 +31,9 @@ async function ready({ caps, version = '0.4.14', down = false } = {}) {
 }
 const CAN = { login_window: 1 }
 
-test('#6602 靜態：回復檔放回上一版的三個函式；都只給 service_role；沒有註釋', () => {
+test('#6602 靜態：回復檔放回上一版的兩個函式；能力鍵只就地加減，不整支重寫；都只給 service_role；沒有註釋', () => {
+  assert.ok(STEPS.includes(CAPS_STEP), '主線補 dm_sync 那一步的寫法變了，CAPS_NOW 要跟著改')
+  for (const sql of [MIG, DOWN]) assert.doesNotMatch(sql, /create or replace function public\.asn_relay_set_node_caps/i)
   for (const [name, prev] of FNS) {
     assert.equal(fn(DOWN, name), fn(prev, name), name)
     assert.notEqual(fn(MIG, name), fn(prev, name), name)
@@ -36,8 +42,8 @@ test('#6602 靜態：回復檔放回上一版的三個函式；都只給 service
   for (const sql of [MIG, DOWN]) {
     assert.doesNotMatch(sql, /--/)
     assert.doesNotMatch(sql, /grant execute[^;]*to (anon|authenticated|public)/)
-    assert.equal(sql.match(/revoke all on function/g).length, 3)
-    assert.equal(sql.match(/grant execute on function[^;]*to service_role;/g).length, 3)
+    assert.equal(sql.match(/revoke all on function/g).length, 2)
+    assert.equal(sql.match(/grant execute on function[^;]*to service_role;/g).length, 2)
   }
 })
 
@@ -102,4 +108,19 @@ test('#6602 實跑：能力收得下新的鍵與舊的鍵；回復後新的請�
   assert.deepEqual(await h.ask(), { error: 'bad_request' })
   assert.deepEqual(await h.call('asn_relay_set_node_caps', ['PC', { login_window: 1 }]), { error: 'bad_request' })
   assert.deepEqual(await h.ask({ kind: 'claude', mode: 'install' }), { ok: true, already: false, state: 'pending' })
+})
+
+test('#6602 編號排在主線補 dm_sync 那一步之後', () => {
+  assert.ok(FILE > '20261227501600_pair_steps', FILE)
+})
+
+test('#6602 實跑：加 login_window 時對話帳本要的 dm_sync 照收；回復後 dm_sync 也還在', { skip }, async () => {
+  const h = await ready({ caps: CAN })
+  assert.deepEqual(await h.call('asn_relay_set_node_caps', ['PC', { dm_sync: 1, room_perm: 1, login_window: 1 }]), { ok: true })
+  assert.deepEqual((await h.q("select caps from relay.nodes where id = 'PC'"))[0].caps, { dm_sync: 1, room_perm: 1, login_window: 1 })
+  await h.db.exec(MIG)
+  assert.deepEqual(await h.call('asn_relay_set_node_caps', ['PC', { dm_sync: 2 }]), { ok: true })
+  await h.db.exec(DOWN)
+  assert.deepEqual(await h.call('asn_relay_set_node_caps', ['PC', { dm_sync: 1, room_perm: 1 }]), { ok: true })
+  assert.deepEqual(await h.call('asn_relay_set_node_caps', ['PC', { login_window: 1 }]), { error: 'bad_request' })
 })
