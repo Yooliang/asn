@@ -37,7 +37,8 @@ export function createLedgerGate({ ledger }) {
     },
     async heldTail(book) {
       const r = await guarded('read', () => ledger.read(book, { from: 1, to: Number.MAX_SAFE_INTEGER }))
-      return span(r, r?.missing?.at(-1)?.[1] ?? 0, Infinity)
+      const top = r?.messages?.at(-1)?.seq ?? 0
+      return span(r, Math.max(0, ...(r?.missing ?? []).map(([, to]) => to).filter(to => to < top)), Infinity)
     },
     async take(at, book, page) {
       if (at !== turn) return

@@ -347,3 +347,15 @@ test('#8823 補漏模式有期限：for_ms 到了沒再收到就回原節奏；�
   assert.match(launch, /listPace\.onTurn\(\(\) => void replacePace\.wake\(true\)\)\nlistPace\.onChanged\('replace', \(\) => void replacePace\.wake\(true\)\)/)
   assert.match(devices, /listPace\.onTurn\(accountsAgain\)\n\s*listPace\.onChanged\('accounts', accountsAgain\)/)
 })
+
+test('#8823 常駐連線說啟動設定、設備順序、釘選、群組已讀變了：整頁只重抓那一樣', async t => {
+  const w = await open(t, { env: {}, link: false })
+  const [p] = w.pages
+  await w.pass(MIN)
+  const quiet = { ...none, inbox: 0, reads: 0, cards: 0 }
+  const bell = async kind => { await w.pass(MIN); return w.during(p, 0, async () => { p.core.emit('relay-bell', { kind, rev: 9, room: 'g1', read_seq: 1 }); await settle() }) }
+  assert.deepEqual(await bell('launchers'), { ...quiet, launchers: 1 })
+  assert.deepEqual(await bell('device_prefs'), { ...quiet, devices: 1 })
+  assert.deepEqual(await bell('chat_pins'), { ...quiet, pins: 1 })
+  assert.deepEqual(await bell('room_seen'), { ...quiet, rooms: 1 })
+})

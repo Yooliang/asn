@@ -21,7 +21,6 @@
   "files": {
     "app/src-tauri/src/accounts/account.rs": 3,
     "app/src-tauri/src/accounts/acct_remote/outbox.rs": 2,
-    "app/src-tauri/src/accounts/acct_remote/reporting.rs": 1,
     "app/src-tauri/src/accounts/acct_remote/taken.rs": 5,
     "app/src-tauri/src/accounts/auth.rs": 1,
     "app/src-tauri/src/accounts/auth/pkce_loopback.rs": 4,
@@ -57,7 +56,6 @@
     "app/src-tauri/src/bridge/engines/codex.rs": 3,
     "app/src-tauri/src/bridge/engines/mod.rs": 3,
     "app/src-tauri/src/bridge/engines/partner_queue.rs": 2,
-    "app/src-tauri/src/bridge/engines/pi.rs": 1,
     "app/src-tauri/src/bridge/engines/rpc.rs": 11,
     "app/src-tauri/src/bridge/forward_gate.rs": 6,
     "app/src-tauri/src/bridge/forward_selftest.rs": 13,
@@ -199,7 +197,6 @@
     "app/ui/lib/notice/hold-press.mjs": 1,
     "app/ui/lib/onboard/onboard.mjs": 4,
     "app/ui/lib/partner/partner-notice.mjs": 1,
-    "app/ui/lib/photo/photo-zoom.mjs": 1,
     "app/ui/lib/photo/photo.mjs": 1,
     "app/ui/lib/rooms/groups.mjs": 1,
     "app/ui/lib/rooms/room-hub.mjs": 3,

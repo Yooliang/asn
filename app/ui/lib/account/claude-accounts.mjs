@@ -351,6 +351,7 @@ export function createAccountsUi({ invoke, api = makeAccountsApi(invoke), switch
       if ((s.list ?? []).some(a => a.email === email && loginIncomplete(a))) { say(INCOMPLETE_REASON, 'fail'); return }
       return run(async () => { const r = await api.switchTo(email); return `已切換到 ${r.email}。${SWITCH_NOTICE}` })
     },
+    cancelRemove: () => { s.confirmDel = ''; say('') },
     remove: (email, confirmed = false) => {
       if (!confirmed && s.confirmDel !== email) { s.confirmDel = email; say(''); return }
       return run(async () => { await api.remove(email); return `已刪除 ${email}。` })

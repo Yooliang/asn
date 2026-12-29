@@ -289,6 +289,6 @@ test('#8657 分開的對話視窗答完，名單那邊跟著安靜；不安靜�
 })
 
 test('#8657 清單頁：對話裡的框、暫時列的框、通知頁用同一份安靜記號', () => {
-  assert.match(read('../../ui/pages/list/list.js'), /useDeskAsk\(\{[^\n]*, quiet: askQuiet \}\)/)
+  assert.match(read('../../ui/pages/list/list.js'), /useDeskAsk\(\{[^\n]*, quiet: askQuiet, pace: listPace \}\)/)
   assert.equal(read('../../ui/pages/list/use-desk-ask.mjs').match(/openPage, quiet,/g).length, 2)
 })

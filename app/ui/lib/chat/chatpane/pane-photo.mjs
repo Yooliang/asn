@@ -9,7 +9,7 @@ import { pastedFiles } from '../../photo/paste-image.mjs'
 import { attachWaitMs } from '../../photo/attach-time.mjs'
 import { t } from '../../i18n/t.mjs'
 import { usePanePending } from './pane-pending.mjs'
-import { createZoom, zoomStyle } from '../../photo/photo-zoom.mjs'
+import { createZoom, viewerImg, zoomStyle } from '../../photo/photo-zoom.mjs'
 import {
   SAVED_OK_TEXT, TEXT, actionItems, actsMode, autoFetchOk, bigButtonText, createFetchQueue, failTexts, fileCardHint, fileCardMode, gridCell, inlineBox, inlineState,
   previewFileItems, remainText, revealOnlyItems, SHARE_FAILED, useGrid
@@ -163,7 +163,7 @@ export function usePanePhoto({ props, emit, draft, draftKey, drafts, pickerOpen,
     const viewer = ref(null)
     const zoom = reactive({ s: 1, x: 0, y: 0 })
     const pvTall = ref(false)
-    const zoomer = createZoom(zoom, undefined, on => { pvTall.value = on })
+    const zoomer = createZoom(zoom, undefined, on => { pvTall.value = on }, viewerImg)
     const pvStyle = computed(() => zoomStyle(zoom))
     const onPvLoad = e => { pvTall.value = zoomer.onLoad(e) }
     const expired = p => photoExpired(p)
