@@ -111,6 +111,22 @@ async fn _6222_6223_6224_每種指令從連線來只叫醒自己那個迴圈_不
 }
 
 #[tokio::test]
+async fn _8821_來問在線的指令_只叫醒在線回報_不當成門鈴_別的指令不叫醒它() {
+    for (kinds, woke) in [(["presence_ask", "perm_req"], true), (["acct_ask", "perm_req"], false)] {
+        let s = server(vec![token("tok-1")], once(kinds.map(cmd).to_vec())).await;
+        let rig = rig(&s.base, on(), pace());
+        let mut rings = listen(&rig);
+        assert_eq!(next(&mut rings).await, Ring::Joined);
+        if !woke {
+            assert_eq!(next(&mut rings).await, scoped("acct_ask"));
+        }
+        assert_eq!(next(&mut rings).await, scoped("perm_req"), "來問在線的不再往下傳");
+        let waked = futures_util::FutureExt::now_or_never(rig.relay.presence_wake.notified()).is_some();
+        assert_eq!(waked, woke, "{kinds:?}");
+    }
+}
+
+#[tokio::test]
 async fn _6222_6223_6224_六種指令_門鈴與連線兩條路徑都在秒級內叫醒對應的迴圈() {
     for way in Way::BOTH {
         for (kind, ..) in COMMANDS {
