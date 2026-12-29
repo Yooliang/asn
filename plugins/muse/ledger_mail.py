@@ -35,9 +35,10 @@ class Trouble(Exception):
 
 
 class Offline(Exception):
-    def __init__(self, status):
+    def __init__(self, status, answer=None):
         super().__init__(f"HTTP {status}")
         self.status = status
+        self.answer = answer
 
 
 def trouble_of(code):
@@ -222,7 +223,7 @@ class LedgerMail:
     def ask(self, action, body):
         status, out = self.post(action, body)
         if status != 200:
-            raise Offline(status)
+            raise Offline(status, out)
         return out
 
     def open(self):

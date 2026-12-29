@@ -5,7 +5,7 @@ import path from 'node:path'
 import { spawn } from 'node:child_process'
 import { FAKE_KEY } from '../../../supabase/test/_skill_fake_relay.mjs'
 import { sourceText } from '../build.mjs'
-import { pollSource, runNode, runPython } from './_helpers.mjs'
+import { pollSource, runNode, runPython, sleep } from './_helpers.mjs'
 import { linesOf, stateOf, until, world } from './_ledger-world.mjs'
 
 const PAUSED = [401, { error: 'unauthorized', reason: 'unknown', code: 'tenant_inactive' }]
@@ -77,6 +77,33 @@ test('#8800 poll.py：停用時這一輪結束、不留停收記號，下一輪�
   assert.match(said.note, /這個帳號目前停用中/)
   paused.over()
   assert.equal((await poll()).code, 0)
+  const real = w.st.extra
+  w.st.extra = (action, args) => action === 'inbox' ? PAUSED : real?.(action, args)
+  const late = await poll()
+  assert.deepEqual([late.code, late.error, fs.existsSync(halt)], [4, 'tenant_inactive', false], '這一輪問過身分之後才停用')
+  assert.match(late.note, /這個帳號目前停用中/)
   w.st.extra = () => [401, { error: 'unauthorized', reason: 'unknown' }]
   assert.deepEqual([(await poll()).code, fs.existsSync(halt)], [5, true])
+}))
+
+test('#8800 停用時自己寄信、貼群組、回報頻道：說停用中、這次沒有送出，恢復後要再送', () => scene(async ({ w, home }) => {
+  const channels = path.join(home, 'channels.json')
+  fs.writeFileSync(channels, JSON.stringify([{ key: 'c1', name: '頻道', self: true }]))
+  w.group('g1'); pause(w)
+  const env = w.env(home)
+  const said = async (run, ...args) => { const r = await run(args, env); assert.notEqual(r.status, 0); return r.stderr }
+  assert.match(await said(runNode, path.join(home, 'send.mjs'), '--to', 'w/W-政策', '--body', '內文', '--no-reply'), /停用中.*這封沒有寄出，恢復後要再寄一次/)
+  assert.match(await said(runNode, path.join(home, 'room.mjs'), 'post', '--room', 'g1', '--as', '小真', '--body', '內文'), /停用中.*這則沒有貼出去，恢復後要再貼一次/)
+  assert.match(await said(runNode, path.join(home, 'claim.mjs'), '--channels', channels), /回報頻道清單失敗（這個帳號目前停用中/)
+}))
+
+test('#8800 金鑰不認得兩次、中間變成帳號停用、再不認得兩次：不算連續三次，不停住', () => scene(async ({ w, home, halt, start, log }) => {
+  w.pair('dm-1')
+  const kid = await start()
+  await until(() => stateOf(home, 'dm-1'), '入座')
+  const no = [401, { error: 'unauthorized', reason: 'unknown' }], turns = [no, no, PAUSED, no, no], real = w.st.extra
+  w.st.extra = (action, args) => action === 'inbox' && turns.length ? turns.shift() : real?.(action, args)
+  await until(() => !turns.length || fs.existsSync(halt), '五次都問完', 60_000)
+  await sleep(500)
+  assert.deepEqual([fs.existsSync(halt), kid.exitCode], [false, null], log())
 }))

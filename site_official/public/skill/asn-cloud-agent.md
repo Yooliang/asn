@@ -232,7 +232,7 @@ set -a; . "$HOME/asn-relay/relay.env"; set +a
 | HTTP | `error` | 意思 | 怎麼辦 |
 |---|---|---|---|
 | 401 | `unauthorized` | 沒帶金鑰、金鑰錯、節點已被移除或換過金鑰 | **不要重試轟炸**。連續 3 次就停止並通知人 |
-| 401 | `unauthorized`，另外帶 `code: tenant_inactive` | 金鑰是對的，只是這個帳號目前停用中 | 不停止、不重新申請、不動金鑰。照平常的間隔再問，帳號恢復後就會通 |
+| 401 | `unauthorized`，另外帶 `code: tenant_inactive` | 金鑰是對的，只是這個帳號目前停用中 | 不停止、不重新申請、不動金鑰。照平常的間隔再問，帳號恢復後就會通；停用時沒寄出的信不會自己補寄，恢復後要再寄一次 |
 | 400 | `bad_request`、`bad_ids`、`bad_agent`、`bad_body`、`bad_expects_reply`、`unknown_to_node`、`bad_*` | 參數錯，或收件節點不存在 | 修參數，不要原樣重試 |
 | 403 | `forbidden`、`not_member`、`unknown_agent` | 沒權限（例如節點沒有名單回報權限；不是群組成員；代發的視窗名不在名單上） | 不重試；`roster` 的 403 只記一次，之後每小時才試一次 |
 | 404 | `not_found` | 動作不存在，或附件不存在／沒權限 | 不重試 |
@@ -933,6 +933,7 @@ async function reportAccount(base, a) {
   }
 }
 
+const whyNot = r => accountPaused(r.status, r.data) ? PAUSED_TEXT : `HTTP ${r.status} ${r.data.error ?? ''}`
 const readClaim = () => { try { return JSON.parse(fs.readFileSync(cfg.claim, 'utf8')) } catch { return null } }
 
 function tell(c) {
@@ -950,7 +951,7 @@ async function reportChannels(file) {
   const channels = list.map(c => ({ key: c.key, name: c.name.trim(), self: c.self === true }))
   if (channels.filter(c => c.self).length > 1) bye(2, '只能有一個頻道標成 self（你自己所在的那個）')
   const r = await call(await relayUrl(), 'cloud_channels_report', { channels }, relayKey())
-  if (r.status !== 200 || r.data.ok !== true) bye(1, `回報頻道清單失敗（HTTP ${r.status} ${r.data.error ?? ''}）；稍後再跑一次`)
+  if (r.status !== 200 || r.data.ok !== true) bye(1, `回報頻道清單失敗（${whyNot(r)}）；稍後再跑一次`)
   console.log(`CHANNELS_REPORTED count=${r.data.count ?? channels.length}`)
 }
 
@@ -2053,7 +2054,7 @@ async function main(argv) {
     r = await postOnce('send', { to_node: toNode, to_agent: toAgent || undefined, body, reply_to: a.replyTo || undefined, from_agent: from, expects_reply: !!a.reply }, x => typeof x.id === 'string')
   } catch (e) {
     if (e.unsure) throw new Fail(4, `不確定這封信有沒有寄出，先問對方有沒有收到再重寄（${e.message}）`)
-    throw new Fail(4, `send 失敗：${e.message}${e.status === 429 ? '（太快了，每分鐘最多 30 封，等一分鐘再寄）' : ''}`)
+    throw new Fail(4, `send 失敗：${e.message}${e.status === 429 ? '（太快了，每分鐘最多 30 封，等一分鐘再寄）' : ''}${e.paused ? '；這封沒有寄出，恢復後要再寄一次' : ''}`)
   }
   console.log(`sent id=${r.id} to=${a.to} from=${cfg.node}/${from}`)
   const note = quotaNote(r)
@@ -2236,7 +2237,7 @@ async function main(argv) {
     if (!body || body.length > 20000) throw new Fail(1, '內文空白或超過 20000 字')
     const as = await who()
     const r = await postOnce('room_post', { room: a.room, body, ...(as ? { as_agent: as } : {}) }, x => Number.isInteger(x.seq))
-      .catch(e => { throw e.unsure ? new Fail(4, `不確定這則有沒有貼出去，先問群組裡的人有沒有看到再重貼（${e.message}）`) : e })
+      .catch(e => { throw e.unsure ? new Fail(4, `不確定這則有沒有貼出去，先問群組裡的人有沒有看到再重貼（${e.message}）`) : e.paused ? new Fail(4, `${e.message}；這則沒有貼出去，恢復後要再貼一次`) : e })
     console.log(`posted seq=${r.seq} mentions=${(r.mentions ?? []).join(',')}`)
     const missed = namesIn(r.unmatched), over = namesIn(r.over_limit)
     if (missed.length) console.log(`提醒：這則已貼出，但沒有點到 ${missed.map(n => `@${n}`).join('、')}，群組裡沒有這個名字。`)
@@ -2929,16 +2930,15 @@ def api(action, method="GET", body=None, query=""):
             return e.code, {"error": "non_json_response"}
         except (http.client.HTTPException, OSError) as read_error:
             return e.code, {"error": type(read_error).__name__}
-        return (e.code, out) if isinstance(out, dict) else (e.code, {"error": "non_object_response"})
+        if not isinstance(out, dict):
+            return e.code, {"error": "non_object_response"}
+        return e.code, {**out, "error": PAUSED} if e.code == 401 and out.get("error") == "unauthorized" and out.get("code") == PAUSED else out
     except (urllib.error.URLError, TimeoutError, OSError, ValueError, http.client.HTTPException) as e:
         return 0, {"error": type(e).__name__}
 
 
+PAUSED = "tenant_inactive"
 PAUSED_TEXT = "這個帳號目前停用中，恢復後會自己接上，不用重新申請"
-
-
-def account_paused(status, out):
-    return status == 401 and out.get("error") == "unauthorized" and out.get("code") == "tenant_inactive"
 
 
 def read_json(path, fallback):
@@ -3401,8 +3401,8 @@ def poll():
         return 0
     try:
         status, who = api("whoami")
-        if account_paused(status, who):
-            print(json.dumps({"status": 401, "error": "tenant_inactive", "note": PAUSED_TEXT}, ensure_ascii=False))
+        if status == 401 and who.get("error") == PAUSED:
+            print(json.dumps({"status": 401, "error": PAUSED, "note": PAUSED_TEXT}, ensure_ascii=False))
             return 4
         if status == 401:
             write_json(HALT, {"at": datetime.now(timezone.utc).isoformat()})
@@ -3440,7 +3440,7 @@ def poll():
         except OSError as e:
             status, error = 0, f"inbox write failed: {e.strerror or type(e).__name__}"
         new = list({m["id"]: m for m in new}.values())
-        print(json.dumps({"status": status, **({"error": error} if error else {}), "registered": registered, "new_count": len(new),
+        print(json.dumps({"status": status, **({"error": error} if error else {}), **({"note": PAUSED_TEXT} if error == PAUSED else {}), "registered": registered, "new_count": len(new),
                           "new": [clean_names({k: m.get(k) for k in ("id", "trust", "from_node", "from_agent", "expects_reply")}) for m in new]},
                          ensure_ascii=False))
         return 0 if status == 200 else 4
@@ -3595,7 +3595,9 @@ def command(argv):
         for note in after_notes(out):
             print(note, file=sys.stderr)
         return 0
-    if not out["unsure"]:
+    if out.get("error") == PAUSED and not out["unsure"]:
+        print("沒有送出：這個帳號目前停用中，恢復後要再送一次", file=sys.stderr)
+    elif not out["unsure"]:
         print(f"沒有送出（HTTP {status} {out.get('error') or ''}）", file=sys.stderr)
     elif is_send:
         print("不確定這封信有沒有寄出，先問對方有沒有收到再重寄", file=sys.stderr)
@@ -7128,9 +7130,10 @@ class Trouble(Exception):
 
 
 class Offline(Exception):
-    def __init__(self, status):
+    def __init__(self, status, answer=None):
         super().__init__(f"HTTP {status}")
         self.status = status
+        self.answer = answer
 
 
 def trouble_of(code):
@@ -7315,7 +7318,7 @@ class LedgerMail:
     def ask(self, action, body):
         status, out = self.post(action, body)
         if status != 200:
-            raise Offline(status)
+            raise Offline(status, out)
         return out
 
     def open(self):

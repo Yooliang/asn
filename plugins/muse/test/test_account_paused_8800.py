@@ -32,6 +32,7 @@ class PausedTest(unittest.TestCase):
             json.dump({"state_dir": self.state, "node_id": "n1"}, f)
         self.refuse = None
         self.only = None
+        self.rooms = {"rooms": []}
         for patch in (mock.patch.dict(os.environ, {"ASN_RELAY_KEY": "test"}),
                       mock.patch.object(asn, "api", self.api(asn.api)),
                       mock.patch.object(poll.fcntl, "flock"),
@@ -48,7 +49,7 @@ class PausedTest(unittest.TestCase):
                 with mock.patch.object(asn.urllib.request, "build_opener",
                                        return_value=mock.Mock(open=mock.Mock(side_effect=broken))):
                     return real(action, *args, **kwargs)
-            answers = {"whoami": {"node_id": "n1"}, "inbox": {"messages": [MAIL]}, "room_list": {"rooms": []}}
+            answers = {"whoami": {"node_id": "n1"}, "inbox": {"messages": [MAIL]}, "room_list": self.rooms}
             return 200, answers.get(action, {"ok": True})
         return call
 
@@ -72,10 +73,9 @@ class PausedTest(unittest.TestCase):
         for only in (None, "inbox", "room_list"):
             self.refuse, self.only = PAUSED, only
             code, out = self.main(poll)
-            self.assertFalse(self.halted(), only)
-            if only != "room_list":
-                self.assertEqual((code, json.loads(out)["error"], json.loads(out)["notice"]),
-                                 (5, "tenant_inactive", asn.PAUSED_TEXT))
+            said = json.loads(out)
+            self.assertEqual((code, said["status"], said["error"], said["notice"], self.halted()),
+                             (5, 401, "tenant_inactive", asn.PAUSED_TEXT, False), only)
         self.refuse = None
         self.assertEqual(self.main(poll)[0], 0)
         self.assertIn(MAIL["id"], [m["id"] for m in poll.read_jsonl(os.path.join(self.state, "inbox.jsonl"))])
@@ -99,9 +99,32 @@ class PausedTest(unittest.TestCase):
         self.assertTrue(json.loads(self.main(heartbeat, "--once")[1])["halted"])
         self.assertTrue(self.halted())
 
-    def tick(self):
+    def tick(self, **how):
         return resident.tick(config_path=self.config, spawn=lambda command: None, runner=lambda command: mock.Mock(
-            stdout=json.dumps({**bell_poll.run_poll(self.config), "doorbell": "fallback"})))
+            stdout=json.dumps({**bell_poll.run_poll(self.config, **how), "doorbell": "fallback"})))
+
+    def test_paused_halfway_through_a_round_does_not_stop_the_next_one(self):
+        self.rooms = {"dm_rooms": True, "rooms": [{"id": "d1", "last_seq": 1, "pair": True, "mine": [{"member": "n1~小真"}]}]}
+        for only, how in (("inbox", {}), ("room_list", {}), ("room_list", {"rooms_only": True}),
+                          ("room_read", {}), ("room_read", {"rooms_only": True})):
+            self.refuse, self.only = PAUSED, only
+            said = self.tick(**how)
+            self.assertEqual((said["halted"], said.get("error"), self.halted()), (False, "tenant_inactive", False), (only, how))
+        self.assertIn(MAIL["id"], [m["id"] for m in poll.read_jsonl(os.path.join(self.state, "inbox.jsonl"))])
+        self.refuse = None
+        self.rooms = {"rooms": []}
+        self.assertNotIn("error", self.tick())
+
+    def test_refused_key_halfway_through_a_round_still_stops(self):
+        for only, how in (("inbox", {}), ("room_list", {}), ("room_list", {"rooms_only": True})):
+            self.refuse, self.only = UNKNOWN, only
+            self.assertTrue(self.tick(**how)["halted"], (only, how))
+            os.remove(asn.halt_path(self.state))
+
+    def test_send_without_a_node_id_says_paused_instead_of_blaming_the_key(self):
+        self.refuse = PAUSED
+        with self.assertRaisesRegex(RuntimeError, "停用中.*不用換金鑰"):
+            asn.own_node_id(asn.Config())
 
     def test_resident_says_paused_and_comes_back_by_itself(self):
         self.refuse = PAUSED

@@ -200,8 +200,7 @@ def main(argv=None):
     fast = args.fast or args.rooms_only
     who = {"status": 200, "result": {}} if fast else run_helper(args.config, "whoami")
     if asn.account_paused(who):
-        print(json.dumps({"status": 401, "error": asn.PAUSED, "notice": asn.PAUSED_TEXT, "new": []},
-                         ensure_ascii=False))
+        print(json.dumps({"status": 401, **asn.why_failed(who), "new": []}, ensure_ascii=False))
         return 5
     if who.get("status") == 401:
         asn.write_recv_halt(state_dir)
@@ -249,8 +248,7 @@ def main(argv=None):
         halted = asn.key_refused(inbox)
         if halted:
             asn.write_recv_halt(state_dir)
-        paused = {"error": asn.PAUSED, "notice": asn.PAUSED_TEXT} if asn.account_paused(inbox) else {"error": "inbox failed"}
-        print(json.dumps({"status": inbox.get("status") or 0, **paused,
+        print(json.dumps({"status": inbox.get("status") or 0, **asn.why_failed(inbox, "inbox failed"),
                           "halted": halted, "new": []}, ensure_ascii=False))
         return 5
     messages = inbox.get("result", {}).get("messages", [])
@@ -331,13 +329,14 @@ def main(argv=None):
                                 *(("--detail", detail) if detail else ()))
         except Exception as exc:
             roster = {"status": 0, "result": {"error": f"presence: {type(exc).__name__}"}}
-    error = None if rooms.get("status") == 200 else "room_list failed"
-    status = 200 if rooms.get("status") == 200 else (rooms.get("status") or 0)
+    status = rooms.get("status") or 0
+    why = {"error": None} if status == 200 else asn.why_failed(rooms, "room_list failed")
     if book and book.failed:
-        status, error = book.failed.status, "room_read failed"
+        status = book.failed.status
+        why = asn.why_failed({"status": status, "result": book.failed.answer}, "room_read failed")
     print(json.dumps({
         "status": status,
-        "error": error,
+        **why,
         "whoami": asn.sanitize(who.get("result", {})),
         "roster": roster.get("result", {}),
         "acct_report": acct_report.get("result", {}) if acct_report else None,

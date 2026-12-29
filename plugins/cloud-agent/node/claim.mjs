@@ -83,6 +83,7 @@ async function reportAccount(base, a) {
   }
 }
 
+const whyNot = r => accountPaused(r.status, r.data) ? PAUSED_TEXT : `HTTP ${r.status} ${r.data.error ?? ''}`
 const readClaim = () => { try { return JSON.parse(fs.readFileSync(cfg.claim, 'utf8')) } catch { return null } }
 
 function tell(c) {
@@ -100,7 +101,7 @@ async function reportChannels(file) {
   const channels = list.map(c => ({ key: c.key, name: c.name.trim(), self: c.self === true }))
   if (channels.filter(c => c.self).length > 1) bye(2, '只能有一個頻道標成 self（你自己所在的那個）')
   const r = await call(await relayUrl(), 'cloud_channels_report', { channels }, relayKey())
-  if (r.status !== 200 || r.data.ok !== true) bye(1, `回報頻道清單失敗（HTTP ${r.status} ${r.data.error ?? ''}）；稍後再跑一次`)
+  if (r.status !== 200 || r.data.ok !== true) bye(1, `回報頻道清單失敗（${whyNot(r)}）；稍後再跑一次`)
   console.log(`CHANNELS_REPORTED count=${r.data.count ?? channels.length}`)
 }
 

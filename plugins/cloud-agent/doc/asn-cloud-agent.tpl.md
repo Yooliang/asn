@@ -232,7 +232,7 @@ set -a; . "$HOME/asn-relay/relay.env"; set +a
 | HTTP | `error` | 意思 | 怎麼辦 |
 |---|---|---|---|
 | 401 | `unauthorized` | 沒帶金鑰、金鑰錯、節點已被移除或換過金鑰 | **不要重試轟炸**。連續 3 次就停止並通知人 |
-| 401 | `unauthorized`，另外帶 `code: tenant_inactive` | 金鑰是對的，只是這個帳號目前停用中 | 不停止、不重新申請、不動金鑰。照平常的間隔再問，帳號恢復後就會通 |
+| 401 | `unauthorized`，另外帶 `code: tenant_inactive` | 金鑰是對的，只是這個帳號目前停用中 | 不停止、不重新申請、不動金鑰。照平常的間隔再問，帳號恢復後就會通；停用時沒寄出的信不會自己補寄，恢復後要再寄一次 |
 | 400 | `bad_request`、`bad_ids`、`bad_agent`、`bad_body`、`bad_expects_reply`、`unknown_to_node`、`bad_*` | 參數錯，或收件節點不存在 | 修參數，不要原樣重試 |
 | 403 | `forbidden`、`not_member`、`unknown_agent` | 沒權限（例如節點沒有名單回報權限；不是群組成員；代發的視窗名不在名單上） | 不重試；`roster` 的 403 只記一次，之後每小時才試一次 |
 | 404 | `not_found` | 動作不存在，或附件不存在／沒權限 | 不重試 |

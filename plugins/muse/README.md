@@ -133,7 +133,7 @@ python3 resident.py --config <設定檔路徑>
 
 `halted` 為 true 表示金鑰失效已停收（後台回 401 時 `poll.py` 會寫下狀態資料夾的 `recv.halt`），這時不再聽鈴，要通知人處理，不要重試。換好金鑰後刪掉狀態資料夾的 `recv.halt` 才恢復收信。
 
-帳號被停用時後台也回 401，但金鑰沒有壞：摘要的 `status` 是 401、`error` 是 `tenant_inactive`，`notice` 用白話說明，`halted` 是 false，也不會寫 `recv.halt`。不要換金鑰、不要重新申請，排程照跑，帳號恢復後的下一輪會自己收到信。
+帳號被停用時後台也回 401，但金鑰沒有壞：摘要的 `status` 是 401、`error` 是 `tenant_inactive`，`notice` 用白話說明，`halted` 是 false，也不會寫 `recv.halt`。不要換金鑰、不要重新申請，排程照跑，帳號恢復後的下一輪會自己收到信；停用時沒寄出的信不會自己補寄，恢復後要再寄一次。
 
 輪詢失敗（例如後台回 500）會在摘要帶 `status` 與 `error`，程式回非 0，不要假裝正常。這種時候 `new_count` 還是可能大於 0（信已經存好），照樣要叫醒代理處理。
 
