@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { describe, decide } from '../collector/pack-lib.mjs';
 import { headChecks, whyNot } from '../collector/pack-rules.mjs';
 import { readView } from '../collector/pack.mjs';
-import { moreChecksQuery, olderCommentsQuery, OVERVIEW, packQuery, SUITES } from '../collector/queries.mjs';
+import { moreChecksQuery, moreFilesQuery, olderCommentsQuery, OVERVIEW, packQuery, SUITES } from '../collector/queries.mjs';
 import { commit, full, M0, mainCommit, overview, pass, pr, say, sha, TEN, world } from '../test-helpers/pack-world.mjs';
 
 const FLOW = '.github/workflows/a.yml';
@@ -244,12 +244,51 @@ test('#8889 只有同一個流程、同一種觸發的後一輪才蓋得過前�
 
 test('翻頁的查詢括號成對，兩張一起問時各用各的位置', () => {
   const list = [{ number: 11, at: 'a' }, { number: 12, at: 'b' }];
-  for (const text of [packQuery([11]), olderCommentsQuery(list), moreChecksQuery(list)]) {
+  for (const text of [packQuery([11]), olderCommentsQuery(list), moreChecksQuery(list), moreFilesQuery(list)]) {
     let depth = 0;
     for (const c of text) { depth += { '{': 1, '}': -1 }[c] ?? 0; assert.ok(depth >= 0); }
     assert.equal(depth, 0);
   }
   assert.match(packQuery([11]), /pageInfo\{hasNextPage endCursor\}/);
   for (const text of [packQuery([11]), moreChecksQuery(list), SUITES, OVERVIEW]) assert.match(text, /checkSuite\{databaseId workflowRun\{/);
-  assert.match(moreChecksQuery(list), /number:11\).*after:"a"[^]*number:12\).*after:"b"/);
+  for (const text of [packQuery([11]), moreFilesQuery(list)]) assert.match(text, /files\(first:100[^)]*\)\{totalCount nodes\{path changeType\} pageInfo\{hasNextPage endCursor\}\}/);
+  for (const text of [moreChecksQuery(list), moreFilesQuery(list)]) assert.match(text, /number:11\).*after:"a"[^]*number:12\).*after:"b"/);
+});
+
+async function readFiles(count, { flowAt = -1, moved = sha(1), stuck = false, workflows = false } = {}) {
+  const paths = Array.from({ length: count }, (_, i) => ({ path: i === flowAt ? FLOW : `app/ui/${i}.mjs`, changeType: 'MODIFIED' }));
+  const page = (from) => ({ totalCount: count, nodes: paths.slice(from, from + 100), pageInfo: { hasNextPage: from + 100 < count, endCursor: `cur${from + 100}` } });
+  const node = { ...pr(11, { head: sha(1) }), files: page(0) };
+  const asked = [];
+  const github = {
+    graphql: async (query) => {
+      const after = Number(/files\(first:100,after:"cur(\d+)"\)/.exec(query)?.[1] ?? 0);
+      asked.push(after);
+      if (after) assert.match(query, /p11:pullRequest\(number:11\)\{headRefOid /);
+      return { repository: after
+        ? { p11: { headRefOid: moved, files: page(stuck ? 0 : after) } }
+        : { p11: { state: 'OPEN', ...node }, mainline: { target: { history: { nodes: [] } } } } };
+    },
+    vouch: async (nodes) => nodes,
+  };
+  const view = await readView(github, overview([node]), null);
+  return { asked, why: whyNot(view.prs[0], { workflows }).join(), seen: view.prs[0].files.nodes.length };
+}
+
+test('#8931 改到超過 100 個檔：往後翻頁讀完，沒動檢查流程就能進包', async () => {
+  assert.deepEqual(await readFiles(186), { asked: [0, 100], why: '', seen: 186 });
+  assert.deepEqual(await readFiles(205), { asked: [0, 100, 200], why: '', seen: 205 });
+  assert.deepEqual((await readFiles(100)).asked, [0]);
+});
+
+test('#8931 第 101 個以後才是檢查流程的檔：照樣要人工合', async () => {
+  assert.match((await readFiles(186, { flowAt: 150 })).why, BY_HAND);
+});
+
+test('#8931 翻頁途中換了版本，或一直翻到同一頁：不算讀完，照舊當成可能有', async () => {
+  for (const odd of [{ moved: sha(2) }, { stuck: true }]) {
+    const { asked, why, seen } = await readFiles(186, odd);
+    assert.deepEqual([asked, seen], [[0, 100], 100]);
+    assert.match(why, BY_HAND);
+  }
 });
