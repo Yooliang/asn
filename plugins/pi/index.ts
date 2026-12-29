@@ -156,6 +156,11 @@ function registerInbox(pi: ExtensionAPI) {
     }
     const book = createLetters({ inboxDir, sessionId: id, pid: process.pid, log: (text: string) => console.error(text) })
     letters = book
+    try {
+      book.recover()
+    } catch (err) {
+      console.error(`ASN 看不到上次收到哪：${err instanceof Error ? err.message : String(err)}`)
+    }
     const stuck = new Set<string>()
     const claim = (mailId: string) => {
       try {

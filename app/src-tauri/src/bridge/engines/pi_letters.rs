@@ -39,7 +39,7 @@ fn clear(done: &Path) -> std::io::Result<()> {
 fn seen_in(spool: &Path, done: &Path, open: bool, ext: u64, alive: impl Fn(u32, u64) -> bool) -> Option<LetterSeen> {
     let waiting = spool.exists();
     if done.exists() {
-        let Ok(receipt) = serde_json::from_str::<Value>(&std::fs::read_to_string(done).ok()?) else { return Some(LetterSeen::Cut) };
+        let Ok(receipt) = serde_json::from_slice::<Value>(&std::fs::read(done).ok()?) else { return Some(LetterSeen::Cut) };
         let here = match receipt["pid"].as_u64().and_then(|p| u32::try_from(p).ok()) {
             Some(pid) => alive(pid, receipt["at"].as_u64().unwrap_or(u64::MAX)),
             None => open,
@@ -190,10 +190,10 @@ mod tests {
     #[test]
     fn _5162_收據是空的或壞掉_那是當機留下的_重給() {
         let d = Desk::new(LETTERS_EXT);
-        for text in ["", "{\"v\":1,"] {
+        for text in [&b""[..], b"{\"v\":1,", b"\0\0\0\0", b"\xff\xfe\x80"] {
             d.put_done(&json!({}));
             std::fs::write(d.files().1, text).unwrap();
-            assert_eq!(d.seen(true, 7), LetterSeen::Cut, "{text}");
+            assert_eq!(d.seen(true, 7), LetterSeen::Cut, "{text:?}");
         }
     }
 

@@ -267,3 +267,20 @@ test('#5162 有一封拿不動：講一次原因，後面的信照收，等一�
   pi.poll()
   assert.deepEqual(pi.ids(), [B, A])
 })
+
+test('#5162 剛拿走信、收據還沒寫就當掉：接回同一段對話時補成沒做成，讓橋再給；寫過收據的和不用回報的不動', async t => {
+  const box = temp(t)
+  box.put(A, vector.spool.followed)
+  box.put(B, vector.spool.plain)
+  assert.equal(claimLetter(box.inbox, SID, A), true)
+  assert.equal(claimLetter(box.inbox, SID, B), true)
+  assert.equal(box.receipt(A).step, undefined)
+  const done = '00000000-0000-0000-0000-000000000003'
+  box.put(done, vector.receipts.over)
+  assert.equal(claimLetter(box.inbox, SID, done), true)
+  const before = [box.receipt(B), box.receipt(done)]
+  await open(t, box).start()
+  assert.equal(box.receipt(A).step, 'back')
+  assert.equal('text' in box.receipt(A), false)
+  assert.deepEqual([box.receipt(B), box.receipt(done)], before)
+})

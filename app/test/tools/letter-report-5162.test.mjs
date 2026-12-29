@@ -8,7 +8,8 @@ registerHooks({
 })
 const { register } = await import('../../../plugins/claude-mod/hooks/register.ts')
 const { parseControl } = await import('../../../plugins/claude-mod/hooks/control.ts')
-const { carriedMarks } = await import('../../../plugins/claude-mod/hooks/letters.ts')
+const { carriedMarks, createLetters } = await import('../../../plugins/claude-mod/hooks/letters.ts')
+const { createTurns } = await import('../../../plugins/claude-mod/hooks/turns.ts')
 const { claude: vector } = JSON.parse(fs.readFileSync(new URL('../../../shared/test-vectors/letter-report.json', import.meta.url), 'utf8'))
 const NOW = vector.submit.plain.at
 const HOME = 'C:/Users/假的'
@@ -131,6 +132,19 @@ test('#5162 同一輪併進本人兩封、只指名回了一封就出錯：沒�
   await w.fire('turn.complete', { turnId: 't1', reason: 'error', answer: '' })
   assert.deepEqual(d.status().letters.map(m => [m.id, m.step]).sort(), [[id, 'over'], [other, 'fail']])
   assert.deepEqual(w.runs.map(argv => argv.at(-1)), [id], '只有 AI 自己回的那一封')
+})
+
+test('#5162 那一輪收尾到一半、別的事件來問：還沒回本人的信不提早寫 over', () => {
+  const turns = createTurns()
+  const letters = createLetters(turns.where)
+  turns.expect(text, mail)
+  letters.follow(id)
+  turns.start('t1', text, undefined)
+  assert.deepEqual(letters.moved(), [{ id, step: 'in' }])
+  const closed = turns.close('t1')
+  assert.deepEqual(letters.moved(), [], '關掉那一輪到收尾之間')
+  turns.settle(closed, 'answer', false)
+  assert.deepEqual(letters.moved(), [], '等提醒那一輪')
 })
 
 test('#5162 視窗當掉又接回同一段：做到一半的改寫成不知道，不會自己說做完', async t => {

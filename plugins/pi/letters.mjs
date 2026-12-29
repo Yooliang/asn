@@ -40,6 +40,20 @@ export function createLetters({ inboxDir, sessionId, pid, now = Date.now, log = 
     receipt(id, step, ran)
   }
   return {
+    recover() {
+      const dir = path.join(inboxDir, sessionId, 'done')
+      for (const name of fs.existsSync(dir) ? fs.readdirSync(dir) : []) {
+        const id = path.basename(name, '.json')
+        if (!name.endsWith('.json') || !ID_RE.test(id)) continue
+        let taken
+        try {
+          taken = JSON.parse(fs.readFileSync(path.join(dir, name), 'utf8'))
+        } catch {
+          continue
+        }
+        if (taken?.ledger === true && taken.step === undefined) receipt(id, 'back', false)
+      }
+    },
     enter(id) {
       open.set(id, { ran: false })
       receipt(id, 'in', false)

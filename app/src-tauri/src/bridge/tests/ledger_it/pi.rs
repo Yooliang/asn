@@ -304,7 +304,7 @@ async fn _5162_不會逐封回報的引擎_照舊等附件下載好才交_不當
 #[tokio::test]
 async fn _5162_還不會讀提示欄位的_pi_逐封回報這條路也照舊寫法給_提醒只有一句() {
     let mut d = Desk::new(EXT).await;
-    d.h.fr.say_to(PI, 1, letter(1, json!({ "to_agent": "pi-demo", "tips": super::tips::tips(1, "ok") })));
+    d.h.fr.say_to(PI, 1, letter(1, json!({ "to_agent": "pi-demo", "tips": super::tips::tips(crate::bridge::mail::tips::now_v(), "ok") })));
     d.pull(T0 + 2).await;
     let followed = d.spool().unwrap();
     assert_eq!(followed["ledger"], true);
