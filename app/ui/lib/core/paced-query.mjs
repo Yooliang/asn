@@ -47,8 +47,9 @@ export function createListPace({ now = () => Date.now() } = {}) {
   }
   return {
     set(p) {
-      if (paceOf(p) && pace(p)) { for (const fn of pulls) fn(); return }
-      for (const key of new Set([...keysOf(p?.changed), ...keysOf(p?.pending)])) for (const fn of asks.get(key) ?? []) fn()
+      const turned = paceOf(p) && pace(p)
+      if (turned) for (const fn of pulls) fn()
+      for (const key of new Set([...(turned ? [] : keysOf(p?.changed)), ...keysOf(p?.pending)])) for (const fn of asks.get(key) ?? []) fn()
     },
     ms: (base, slow = slowMs) => (slowed() ? Math.max(base, resume ? RESUME_FLOOR_MS : slow) : base),
     resuming: () => resume && slowed(),

@@ -330,6 +330,12 @@ test('#8823 補漏模式有期限：for_ms 到了沒再收到就回原節奏；�
   assert.equal(pace.floor(5 * MIN), RESUME_FLOOR_MS)
   pace.set({ pending: ['replace'], changed: ['accounts', 'replace'] })
   assert.deepEqual(heard, ['accounts', 'replace'], '同一樣只叫一次')
+  const fresh = createListPace({ now: () => t })
+  const got = []
+  fresh.onTurn(() => got.push('turn'))
+  for (const k of ['rooms', 'perm_req']) fresh.onChanged(k, () => got.push(k))
+  fresh.set({ ...RESUME, changed: ['rooms'], pending: ['perm_req'] })
+  assert.deepEqual(got, ['turn', 'perm_req'], '剛轉成補漏那一則：變了的已經隨整份重抓，待辦還是要去領')
   t = 3 * HOUR + 1
   assert.equal(pace.resuming(), false)
   assert.equal(pace.ms(5 * MIN), 5 * MIN)
