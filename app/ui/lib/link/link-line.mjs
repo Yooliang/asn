@@ -1,12 +1,15 @@
-import { LINK_VERSION_NOTES, makeLink } from './link-core.mjs'
+import { LINK_VERSION, LINK_VERSION_NOTES, makeLink } from './link-core.mjs'
 
 export const LINK_PROTOCOL = 'asn-link.v1'
+export const LINK_TOKEN_ACTION = 'link_token'
+export const UPLINK_MAX_BYTES = 240 * 1024
 export const LINK_RENEW_MS = 25 * 60_000
 export const LINK_RENEW_RETRY_MS = 60_000
 export const LINK_OPEN_TIMEOUT_MS = 20_000
 export const LINK_STEADY_MS = 60_000
 export const LINK_MAX_FAILURES = 8
 export const LINK_REST_MS = 5 * 60_000
+export const PACE_SLOW = Object.freeze({ mail_ms: 10 * 60_000, for_ms: 150_000, pull: false })
 
 const REFUSED = new Set([401, 403, 404])
 export const socketOrigin = base => {
@@ -146,5 +149,100 @@ export function createLinkLine({
     top: () => transport.top(),
     request: (action, body, opts) => link.request(action, body, opts),
     resynced: seq => link.resynced(seq),
+  }
+}
+
+const normal = pull => ({ mail_ms: null, for_ms: 0, pull })
+
+export function createLinkPace({ steadyMs, now, show, since = (at, t) => t - at, tell = () => {} }) {
+  let listenFrom = now()
+  let calmFrom = null
+  let beatAt = 0
+  let unanswered = false
+  let leading = false
+  let slow = false
+  const apply = p => {
+    const on = p.mail_ms !== null
+    if (!on && !slow) return
+    slow = on
+    show(p)
+  }
+  const restore = pull => {
+    if (leading) tell(normal(pull))
+    leading = false
+    apply(normal(pull))
+  }
+  const shaken = () => { calmFrom = now(); restore(true) }
+  return {
+    joined() { listenFrom = now() },
+    hear(p) {
+      if (!(p?.mail_ms > 0)) apply(normal(p?.pull === true))
+      else if (now() - listenFrom >= steadyMs) apply(PACE_SLOW)
+    },
+    taken() { leading = true; restore(true) },
+    ready() { if (calmFrom === null) { calmFrom = now(); beatAt = calmFrom } },
+    retell() { if (slow) show(PACE_SLOW) },
+    lost(pull = true) { calmFrom = null; unanswered = false; restore(pull) },
+    sent(frame) {
+      if (frame?.t !== 'ping') return
+      if (unanswered && calmFrom !== null) shaken()
+      unanswered = true
+    },
+    heard(frame) {
+      if (frame?.t !== 'pong') return
+      unanswered = false
+      if (calmFrom === null) return
+      if (since(beatAt, now()) > PACE_SLOW.for_ms) shaken()
+      beatAt = now()
+      if (beatAt - calmFrom < steadyMs) return
+      leading = true
+      tell(PACE_SLOW)
+      apply(PACE_SLOW)
+    },
+  }
+}
+
+const UNDONE = new Set(['https_only', 'busy', 'rate_limited', 'too_large', 'web_pin'])
+const UNSURE = new Set(['timeout', 'unreachable', 'response_too_large'])
+
+export const resendRule = ({ safe, unless, keyed }) => (action, params) => {
+  if (safe.includes(action)) return !(unless[action] ?? []).some(k => (params?.[k] ?? null) !== null)
+  if (!Object.hasOwn(keyed, action)) return false
+  const key = params?.[keyed[action]]
+  if (action === 'room_read') return typeof key === 'string' ? /^\d{1,15}$/.test(key) : Number.isInteger(key) && key >= 0
+  return typeof key === 'number' || (typeof key === 'string' && key.length > 0)
+}
+
+export const outgoing = frame => {
+  if (frame.t !== 'req') return frame
+  const { b, ...rest } = frame
+  return { ...rest, ...b }
+}
+
+export const incoming = frame => (frame?.v === LINK_VERSION && frame.t === 'res' ? { v: frame.v, t: frame.t, id: frame.id, ok: true, b: { status: frame.status, body: frame.b ?? null } } : frame)
+
+export function createLinkUplink({ find, canResend, onUnsure }) {
+  const httpsOnly = new Set([LINK_TOKEN_ACTION])
+  return async function ask(action, { q, b, s, d }) {
+    const line = httpsOnly.has(action) ? null : find()
+    if (!line) return { go: 'https' }
+    const parts = { q, b, s, d }
+    if (new TextEncoder().encode(JSON.stringify(parts)).length > UPLINK_MAX_BYTES) return { go: 'https' }
+    const resend = canResend(action, { ...q, ...b })
+    let got
+    try { got = await line.request(action, parts, resend) } catch (e) {
+      onUnsure({ action, code: e?.code ?? e?.name ?? 'Error', answered: false, again: resend || e?.code === 'fallback' })
+      return { go: resend || e?.code === 'fallback' ? 'https' : 'lost' }
+    }
+    const { status, body } = got
+    if (status >= 200 && status < 300) return { go: 'done', body }
+    const code = typeof body?.error === 'string' ? body.error : ''
+    if (code === 'https_only') httpsOnly.add(action)
+    if (status === 401 || UNDONE.has(code)) return { go: 'https' }
+    if (status >= 502 && UNSURE.has(code)) {
+      onUnsure({ action, code, answered: true, again: resend })
+      return { go: resend ? 'https' : 'lost' }
+    }
+    return { go: 'refused', status, code, body }
   }
 }

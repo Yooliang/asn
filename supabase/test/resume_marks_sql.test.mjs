@@ -170,13 +170,19 @@ const scenarios = {
     assert.equal((await w.resume(Q3, { marks: {} }, { signed: U2, tenant: T2 })).body.pending.term_req, false)
     await w.db.exec(`${CLEAR}; ${waits.launch.seed}; ${waits.acct_switch.seed}`)
     for (const k of ['launch', 'acct_switch']) await waits[k].take(w)
-    await w.ago('account_switches', 'taken_at', 'true', '11 minutes')
+    await w.ago('account_switches', 'taken_at', 'true', '9 minutes 50 seconds')
+    assert.equal((await waiting(w)).acct_switch, true, '帳號切換拿走還沒滿十分鐘')
+    await w.ago('account_switches', 'taken_at', 'true', '10 minutes 1 second')
     assert.deepEqual(await waiting(w), { ...NONE, launch: true }, '帳號切換拿走超過十分鐘就算了')
     const cancel = set => w.db.exec(`update relay.launches set ${set}`)
     await cancel(`cancel_status = 'pending', cancel_by = '${PHN}', cancel_at = now()`)
     assert.equal((await waiting(w)).launch, true, '有人要取消')
     assert.equal((await w.call('asn_relay_launch_cancels_pending', { p_node: W1 })).length, 1)
     assert.equal((await waiting(w)).launch, false, '取消拿走了，還在兩分鐘內')
+    await w.db.exec('begin')
+    await w.ago('launches', 'cancel_taken_at', 'true', '2 minutes')
+    assert.equal((await waiting(w)).launch, true, '取消拿走剛好兩分鐘')
+    await w.db.exec('rollback')
     await w.ago('launches', 'cancel_taken_at', 'true', '3 minutes')
     assert.equal((await waiting(w)).launch, true, '取消拿走後一直沒回報，要再去一次讓後台收尾')
     await w.call('asn_relay_launch_cancels_pending', { p_node: W1 })
@@ -224,6 +230,15 @@ const scenarios = {
     await w.db.exec(`update relay.asn_presence set updated_at = updated_at - interval '9 minutes', live_until = live_until - interval '9 minutes'`)
     assert.equal(await online(), true)
   },
+  '待辦：網頁要看畫面，這台的版本夠新才說有，跟真的去拿的一致': async w => {
+    await w.db.exec(`${waits.view_req.seed}; update relay.nodes set kind = 'web', key_hash = 'web:abc', created_via = 'web-login', platform = 'web', role = 'member', device_id = null where id = '${PHN}'`)
+    const both = async () => [(await waiting(w)).view_req, (await waits.view_req.take(w)).length]
+    assert.deepEqual(await both(), [false, 0], '這台沒有回報版本')
+    await w.db.exec(`insert into relay.asn_presence(node, window_name, version, status) values ('${W1}', 'ASN', '0.4.23', 'online')`)
+    assert.deepEqual(await both(), [false, 0], '這台太舊')
+    await w.db.exec("update relay.asn_presence set version = '0.4.24'")
+    assert.deepEqual(await both(), [true, 1])
+  },
 }
 const names = Object.keys(scenarios)
 const run = async (sql, red) => {
@@ -256,7 +271,7 @@ test('#8822 還原驗證：沒套這支或套了回復檔，待辦和名單沒�
 }))
 
 test('#8822 還原驗證：拿掉過期、再給一次、本人、名字比對，各自那條紅', { skip }, () => quiet(async () => {
-  const [, , WAIT, AGAIN, PERM, KEEP] = names
+  const [, , WAIT, AGAIN, PERM, KEEP] = names, WEB = names.at(-1)
   await run(cut("l.status = 'pending' and l.created_at > now() - interval '2 minutes'", "l.status = 'pending'"), [WAIT])
   await run(cut("(o.status = 'taken' and o.again)", 'false'), [AGAIN])
   await run(cut('case when public.asn_user_owns_node(p_signed_user, p_node) then p_signed_user end', `'${U1}'::uuid`), [AGAIN])
@@ -269,5 +284,8 @@ test('#8822 還原驗證：拿掉過期、再給一次、本人、名字比對�
   await run(cut("r.status = 'pending' and r.expires_at > now() and me.person", 'r.expires_at > now() and me.person'), [PERM])
   await run(cut('and r.expires_at > now() and me.person is not null', 'and me.person is not null'), [WAIT])
   await run(cut('and public.asn_user_owns_node(me.person, r.node)', ''), [WAIT])
+  await run(cut("s.taken_at > now() - interval '10 minutes'", "s.taken_at > now() - interval '11 minutes'"), [AGAIN])
+  await run(cut('l.cancel_taken_at <= now()', 'l.cancel_taken_at < now()'), [AGAIN])
+  await run(cut(' or relay.web_view_version_ok(me.node))', ' or true)'), [WEB])
   await run(cut(/\s+or \(l\.cancel_status = 'taken'[^)]*\)[^)]*\)/, ''), [AGAIN])
 }))

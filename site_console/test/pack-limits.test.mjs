@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { describe, decide } from '../collector/pack-lib.mjs';
-import { whyNot } from '../collector/pack-rules.mjs';
+import { headChecks, whyNot } from '../collector/pack-rules.mjs';
 import { readView } from '../collector/pack.mjs';
-import { moreChecksQuery, olderCommentsQuery, packQuery } from '../collector/queries.mjs';
+import { moreChecksQuery, olderCommentsQuery, OVERVIEW, packQuery, SUITES } from '../collector/queries.mjs';
 import { commit, full, M0, mainCommit, overview, pass, pr, say, sha, TEN, world } from '../test-helpers/pack-world.mjs';
 
 const FLOW = '.github/workflows/a.yml';
@@ -191,6 +191,57 @@ test('#8889 沒超過 100 筆的不多問', async () => {
   assert.deepEqual((await readChecks(twice().slice(78))).asked, [0]);
 });
 
+const BUILD = 'ASN Linux 建置';
+const SHOTS = 'ASN 畫面截圖比對';
+const parts = (name, n) => Array.from({ length: n }, (_, i) => name.replace('*', i + 1));
+const EARLY = [
+  ...['scope', 'sql-tests', 'smoke-ui (${{ matrix.shard }}/${{ strategy.job-total }})'].map((name) => [BUILD, name, 'CANCELLED', 142148659028]),
+  ...['手機畫面比對 ${{ matrix.shard }}/6', '設定項目效果紀錄 ${{ matrix.shard }}/4', '預覽站瀏覽器檢查（${{ matrix.skin }}）'].map((name) => [SHOTS, name, 'CANCELLED', 142148659335]),
+  [SHOTS, '手機畫面比對（彙總）', 'FAILURE', 142148659335],
+];
+const LATER = [
+  ...['scope', ...parts('sql-tests (*)', 4), ...parts('smoke-ui (*/4)', 4)].map((name) => [BUILD, name, 'SUCCESS', 142148661743]),
+  ...[...parts('手機畫面比對 */6', 6), '手機畫面比對（彙總）', ...parts('設定項目效果紀錄 */4', 4), '預覽站瀏覽器檢查（aero）'].map((name) => [SHOTS, name, 'SUCCESS', 142148661550]),
+];
+const swap = (list, name, r) => list.map((c) => (c[1] === name ? [c[0], c[1], r, c[3]] : c));
+
+test('#8889 剛開就改目標，前一輪還沒分份就被取消（#8888 的真紀錄）：後面那輪都過就能進包', async () => {
+  assert.equal((await readChecks([...EARLY, ...LATER])).why, '');
+  assert.equal((await readChecks([...LATER, ...EARLY.filter(([, , r]) => r === 'CANCELLED')])).why, '');
+});
+
+test('#8889 最後那輪自己被取消、沒過、還在跑，或前一輪真的沒過而後面沒再跑那一項：照樣擋下', async () => {
+  const last = (r) => readChecks([...EARLY, ...swap(LATER, 'sql-tests (2)', r)]);
+  assert.match((await last('CANCELLED')).why, /檢查被取消：資料規則測試 2$/);
+  assert.match((await last('FAILURE')).why, /檢查沒過：資料規則測試 2$/);
+  assert.match((await last('run')).why, /檢查還沒跑完/);
+  assert.match((await readChecks([...swap(EARLY, 'sql-tests', 'FAILURE'), ...LATER])).why, /檢查沒過：資料規則測試$/);
+});
+
+test('#8889 後一輪剛開始跑、彙總還沒出現：算檢查中，不把前一輪的彙總講成沒過；前一輪較晚才收掉的也蓋不掉後一輪的沒過', () => {
+  const started = LATER.filter(([, name]) => /^(scope|手機畫面比對 [12]\/6)$/.test(name)).map(([flow, name, , round]) => [flow, name, name === 'scope' ? 'SUCCESS' : 'run', round]);
+  const busy = headChecks(commit([...EARLY, ...started]));
+  assert.deepEqual([busy.failed, busy.cancelled, busy.pending], [[], [], true]);
+  const late = headChecks({ ...commit([...swap(LATER, 'scope', 'FAILURE'), ...EARLY]), checkSuites: commit().checkSuites });
+  assert.equal(late.failed.length, 1);
+  assert.deepEqual(late.cancelled, []);
+});
+
+test('#8889 同一輪重跑過：先前沒過的那份已經過了、彙總還是沒過，照樣擋下', () => {
+  const again = [[SHOTS, '手機畫面比對 1/6', 'FAILURE', 142148661550], ...swap(LATER, '手機畫面比對（彙總）', 'FAILURE')];
+  assert.equal(headChecks({ ...commit(again), checkSuites: commit().checkSuites }).failed.length, 1);
+});
+
+test('#8889 只有同一個流程、同一種觸發的後一輪才蓋得過前面被取消的', () => {
+  const [first, ...rest] = commit([EARLY[1], ...LATER]).statusCheckRollup.contexts.nodes;
+  const cancelled = (node) => headChecks({ statusCheckRollup: { contexts: { totalCount: 1, nodes: [node, ...rest] } } }).cancelled;
+  const other = (run) => ({ ...first, checkSuite: { ...first.checkSuite, workflowRun: { ...first.checkSuite.workflowRun, ...run } } });
+  assert.deepEqual(cancelled(first), []);
+  assert.equal(cancelled(other({ event: 'push' })).length, 1);
+  assert.equal(cancelled(other({ workflow: { name: NODE } })).length, 1);
+  assert.equal(cancelled({ ...first, checkSuite: { workflowRun: first.checkSuite.workflowRun } }).length, 1);
+});
+
 test('翻頁的查詢括號成對，兩張一起問時各用各的位置', () => {
   const list = [{ number: 11, at: 'a' }, { number: 12, at: 'b' }];
   for (const text of [packQuery([11]), olderCommentsQuery(list), moreChecksQuery(list)]) {
@@ -199,5 +250,6 @@ test('翻頁的查詢括號成對，兩張一起問時各用各的位置', () =>
     assert.equal(depth, 0);
   }
   assert.match(packQuery([11]), /pageInfo\{hasNextPage endCursor\}/);
+  for (const text of [packQuery([11]), moreChecksQuery(list), SUITES, OVERVIEW]) assert.match(text, /checkSuite\{databaseId workflowRun\{/);
   assert.match(moreChecksQuery(list), /number:11\).*after:"a"[^]*number:12\).*after:"b"/);
 });

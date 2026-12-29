@@ -427,7 +427,10 @@ async function handle(req: Request, link: LinkCaller | null): Promise<Response> 
   const keyHash = key ? await sha256Hex(key) : "";
   const { data: nodes, error: aerr } = known ? { data: [known], error: null } : await db.rpc("asn_relay_auth", { p_key_hash: keyHash });
   if (aerr) { console.error(aerr); return json(500, { error: "internal" }); }
-  if (!nodes || nodes.length === 0) return json(401, await refusedKey(async (fn, args) => await db.rpc(fn, args), keyHash));
+  if (!nodes || nodes.length === 0) {
+    const refused = await refusedKey(async (fn, args) => await db.rpc(fn, args), keyHash);
+    return json(refused.status, refused.body);
+  }
   const me = nodes[0] as { id: string; bell_topic: string; role: string; tenant_id: string | null; ends_at?: number };
 
   if (action === "jev_pair") {
