@@ -113,6 +113,9 @@ async fn desktop(hours: u64, well: bool) -> Arc<Tally> {
     core.set_launcher(launcher);
     let ops = crate::bridge::partner_ops::PartnerOps::system(relay.clone(), log.clone(), work.path().to_path_buf(), work.path().join("handoff"), sessions.path().to_path_buf(), core.cfg.status_dir.clone(), &core.cfg.home, "T-收發室".into(), Arc::new(|| 0));
     core.set_partner_ops(ops);
+    if well {
+        core.rooms_bell_up(true);
+    }
     crate::settings::account_security::put(work.path(), "remote_launch", true).unwrap();
     let (_lines_tx, lines) = tokio::sync::mpsc::unbounded_channel();
     let (_ev_tx, events) = tokio::sync::mpsc::unbounded_channel();
