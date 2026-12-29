@@ -82,6 +82,18 @@ fn 一直沒回報_先記成待核對_不當失敗_控制檔留著讓外掛稍�
 }
 
 #[test]
+fn _5162_同一封再給一次_交辦編號不同_信件編號照舊_不認上一次留下的回報() {
+    let (r, me) = with_plugin(Opt { mod_wait: 0, mod_probe: PROBE_NEVER, ..Opt::default() });
+    let (first, again) = (ask_id(MAIL, NOW - 9), ask_id(MAIL, NOW));
+    r.status_file(SID, json!({ "sessionId": SID, "at": NOW - 5, "state": "idle", "plugin": "asn@0.3.20", "turnId": "t1", "control": { "id": first, "ok": true, "detail": "" } }));
+    let (_, mark) = marked();
+    let got = r.ops.submit_owner_mail(&me, SID, &again, (FROM, true), TEXT, &mark);
+    assert!(matches!(got, SubmitOutcome::Pending(_)), "{got:?}");
+    let c: Value = serde_json::from_str(&std::fs::read_to_string(r.control.join("sid-220.json")).unwrap()).unwrap();
+    assert_eq!((c["id"].as_str(), c["mail"]["id"].as_str()), (Some(again.as_str()), Some(MAIL)));
+}
+
+#[test]
 fn 等多久_閒置十秒_忙碌三秒_不超過橋的等待上限() {
     assert_eq!(PartnerOps::submit_wait_for(true, 600_000), 10_000);
     assert_eq!(PartnerOps::submit_wait_for(false, 600_000), 3_000);
