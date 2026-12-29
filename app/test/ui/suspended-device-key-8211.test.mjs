@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { SUSPENDED_CODE, SUSPENDED_TEXT, isSuspended } from '../../ui/lib/notice/plain-errors.mjs'
-import { SUSPENDED_CODE as WEB_CODE, SUSPENDED_TEXT as WEB_TEXT } from '../../ui/lib/web/web-backend.mjs'
+import { createBackend } from '../../ui/lib/web/web-backend.mjs'
 import { makeHost, setHost } from '../../ui/lib/core/host.mjs'
 import { invoke } from '../../ui/lib/core/tauri.mjs'
 import { connReason } from '../../ui/lib/core/conn-reason.mjs'
@@ -23,9 +23,11 @@ const said = []
 console.warn = (...a) => said.push(a.join(' '))
 let raw = ''
 setHost(makeHost({ core: { invoke: async () => { throw raw } } }))
+const web = createBackend({ base: 'https://relay.test', session: { signedIn: () => true, token: () => 't', deviceId: () => 'd' }, log: () => {}, fetchFn: async () => new Response('{"error":"tenant_inactive"}', { status: 403 }) })
 const fails = async text => { raw = text; try { await invoke('relay_list'); return null } catch (e) { return e } }
 
 test('_8211_桌面與手機的金鑰碰到帳號停用：出口給的代號和那句話跟網頁一樣，原文留在記錄', async () => {
+  const { message: WEB_TEXT, code: WEB_CODE } = await web.call('list').catch(e => e)
   for (const text of ['list HTTP 401 tenant_inactive', 'account_bootstrap HTTP 403 tenant_inactive', '照片上傳失敗：attach_init HTTP 401 tenant_inactive', `[rename:failed] ${SUSPENDED_TEXT}`]) {
     const e = await fails(text)
     assert.deepEqual([e.message, e.code], [WEB_TEXT, WEB_CODE], text)

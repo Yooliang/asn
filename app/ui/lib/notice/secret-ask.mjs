@@ -1,5 +1,3 @@
-// 手機上確認「別台電腦／雲端代理要密碼」的請求（#26 第二期，設計見 docs/design/SECRET-REMOTE.md）的畫面邏輯。
-// 密碼只存在畫面的輸入欄與 invoke 的參數：不寫瀏覽器儲存、不放網址、不印出來。加密在 Rust 端（android_secret_reply），這裡不碰任何金鑰。
 import { SUSPENDED_TEXT, isSignedOut, isSuspended } from './plain-errors.mjs'
 
 export const POLL_MS = 30_000
@@ -15,7 +13,6 @@ const ERR = [
   ['已經結束', '這筆請求已經結束（過期或已處理）'],
   ['bad_cipher', '送出的內容格式不對，請再試一次'],
 ]
-// 錯誤字串 → 中文：照對照表找第一個出現在字串裡的代碼，都沒有就給預設句。term-ask.mjs 也用這個，各帶自己的對照表
 export function makeErrorText(table) {
   return e => {
     if (isSuspended(e)) return SUSPENDED_TEXT

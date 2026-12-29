@@ -38,10 +38,8 @@ pub const CODE_RENAME_RATE_LIMITED: &str = "[rename:rate_limited]";
 
 pub const CODE_RENAME_FAILED: &str = "[rename:failed]";
 
-/// 設備改名沒登入（沒有本人簽章）時的話：連後台都不打
 pub const DEVICE_RENAME_LOGIN: &str = "[rename:unsigned] 要先登入 ASN 帳號才能改設備名稱";
 
-/// 設備改名的錯誤（後台的狀態碼）換成「代號＋給人看的話」；不含金鑰、不含名字
 pub fn device_rename_error(e: &str) -> String {
     if is_tenant_inactive(e) {
         return format!("{CODE_RENAME_FAILED} {TENANT_INACTIVE_TEXT}");
@@ -61,11 +59,8 @@ pub fn device_rename_error(e: &str) -> String {
     format!("{code} {text}")
 }
 
-/// 設備取代（#1860 H）沒登入時的話
 pub const DEVICE_REPLACE_LOGIN: &str = "要先登入 ASN 帳號才能處理新設備";
 
-/// 設備取代的錯誤（後台的狀態碼與代碼）換成給人看的話；白話與 supabase/functions/_shared/device_replace.ts 的 ERRORS 同一份，
-/// 不含節點代號與名字。原文由呼叫端寫進 ui.log
 pub fn device_replace_error(e: &str) -> String {
     if is_tenant_inactive(e) {
         return TENANT_INACTIVE_TEXT.into();

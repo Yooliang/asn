@@ -334,7 +334,7 @@ where
         relay.signed_optional("send", Some(body), token).await
     };
     if let Some(k) = &key {
-        if !sent.as_ref().is_err_and(|e| crate::relay::is_transient_api_err(e) || lapsed(e)) {
+        if !sent.as_ref().is_err_and(|e| crate::relay::is_transient_api_err(e) || crate::relay::is_tenant_inactive(e) || lapsed(e)) {
             forget_upload(k);
         }
     }

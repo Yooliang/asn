@@ -1,5 +1,5 @@
 import { timeoutSignal } from './timeout-signal.mjs'
-import { CONNECT_FAILED, OFFLINE_TEXT, SUSPENDED_CODE, SUSPENDED_TEXT, TENANT_INACTIVE_CODE, suspendedError } from '../notice/plain-errors.mjs'
+import { CONNECT_FAILED, OFFLINE_TEXT, TENANT_INACTIVE_CODE, suspendedError } from '../notice/plain-errors.mjs'
 import { PIN_CODE, PIN_TEXT } from './web-pin.mjs'
 import { createUplink } from './web-uplink.mjs'
 import { MUST_HAVE } from './action-retry.mjs'
@@ -12,7 +12,6 @@ export const FORBIDDEN_CODE = 'web:forbidden'
 export const FORBIDDEN_TEXT = '網頁版不能做這件事'
 export const TOO_MANY_TEXT = '操作太頻繁，請稍後再試'
 export const WEB_FULL_CODE = 'web_full'
-export { SUSPENDED_CODE, SUSPENDED_TEXT, TENANT_INACTIVE_CODE }
 export const REQUEST_TIMEOUT_MS = 30_000
 export const RESEND_WAITS_MS = Object.freeze([200, 500, 1000])
 

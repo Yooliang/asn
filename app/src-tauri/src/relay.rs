@@ -237,7 +237,7 @@ pub use self::pair_bodies::{PAIR_ACK_MAX, PAIR_ACTIONS, build_pair_body, valid_p
 pub use self::builders::{GROUP_ACTIONS, LAUNCH_CWD_MAX_CHARS, PARTNER_OPS, build_acct_ask_body, build_acct_cancel_body, build_acct_list_body, build_acct_status_body, build_acct_switch_body, build_group_body, build_launch_body, build_launch_cancel_body, build_launchers_body, build_partner_archive_body, build_partner_op_body, build_partner_ops_body, build_partner_usage_since_body, build_perm_decide_body, build_read_sync_body, build_room_post_body, build_room_read_action, build_term_decide_body, split_read_sync_marks, system_alert_body, valid_invite_code, valid_launch_name, valid_room_id};
 pub(crate) use self::builders::with_press_id;
 #[allow(unused_imports)]
-use self::errors::{CONNECT_RETRY_MS, GATEWAY_RETRY_MS};
+use self::errors::{CONNECT_RETRY_MS, GATEWAY_RETRY_MS, code_of};
 #[allow(unused_imports)]
 pub(crate) use self::errors::{TENANT_INACTIVE, is_tenant_inactive, key_tenant_inactive};
 pub use self::errors::{BAD_REQUEST_TEXT, CODE_RENAME_FAILED, CODE_RENAME_INVALID_NAME, CODE_RENAME_LOGIN_EXPIRED, CODE_RENAME_RATE_LIMITED, CODE_RENAME_UNSIGNED, CODE_RENAME_UNSUPPORTED, DEVICE_RENAME_LOGIN, DEVICE_REPLACE_LOGIN, MAX_BODY, NUDGE_HINT, SIGN_HEADER, TENANT_INACTIVE_TEXT, device_rename_error, device_replace_error, device_web_error, encode_component, fallback_due, key_revoked, revoked_note, ui_seen_text, web_pin_error};

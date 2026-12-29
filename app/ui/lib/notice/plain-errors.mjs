@@ -127,7 +127,6 @@ export function knownPeerErrorText(e) {
   return KNOWN_PEER_FAILED_TEXT
 }
 
-/** 要本人登入卻沒登入、語音辨識還沒下載：認 invoke 出口拆出來的代號（#2814）。傳整個錯誤進來，不要只傳 message；中文比對只給沒帶代號的字串 */
 export const isSignedOut = e => e?.code === 'auth:signed_out' || /尚未登入/.test(msgOf(e))
 export const TENANT_INACTIVE_CODE = 'tenant_inactive'
 export const SUSPENDED_CODE = 'auth:tenant_inactive'
@@ -136,5 +135,4 @@ export const suspendedError = () => Object.assign(new Error(SUSPENDED_TEXT), { c
 export const isSuspended = e => e?.code === SUSPENDED_CODE || /\bHTTP 40[13] tenant_inactive\b/.test(msgOf(e)) || msgOf(e).includes(SUSPENDED_TEXT)
 export const isSttMissing = e => e?.code === 'stt:not_downloaded' || /還沒下載/.test(msgOf(e))
 
-/** 查詢代碼操作失敗：後台說「尚未登入」就請使用者先登入，其他一律說白話；原文由出口寫進 ui.log。文字表由呼叫端傳入（避免跟 quota-readers 互相引用） */
 export const quotaShareErrorText = (e, text) => (isSignedOut(e) ? text.failLogin : text.failShare)

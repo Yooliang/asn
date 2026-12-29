@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { startBrowserLogin, finishBrowserLogin } from '../../ui/lib/account/browser-login.mjs'
 import { LOGIN_FAILED_TEXT } from '../../ui/lib/web/web-login.mjs'
-import { SUSPENDED_TEXT } from '../../ui/lib/web/web-backend.mjs'
+import { SUSPENDED_TEXT } from '../../ui/lib/notice/plain-errors.mjs'
 
 const BASE = 'https://auth.test'
 const memory = () => { const m = new Map(); return { getItem: k => m.get(k) ?? null, setItem: (k, v) => { m.set(k, v) }, removeItem: k => { m.delete(k) }, size: () => m.size } }

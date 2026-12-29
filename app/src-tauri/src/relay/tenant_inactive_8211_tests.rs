@@ -46,6 +46,7 @@ fn 停用時每一處都說同一句_不叫人重新登入() {
         crate::launch::launch_error_text(&paused("launch"), true),
         crate::launch::launch_cancel_error_text(&paused("launch_cancel"), true),
         crate::attach::explain(&paused("attach_init")),
+        crate::view_remote::start_error_text(&paused("term_view_start"), crate::view_handshake::Scope::View).to_string(),
         crate::cli::caller::explain(paused("send")),
     ] {
         assert!(said.ends_with(TENANT_INACTIVE_TEXT), "{said}");
