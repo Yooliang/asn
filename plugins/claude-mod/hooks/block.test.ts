@@ -62,7 +62,7 @@ const rig = async ($: any, on: any, o: Opts = {}) => {
   on('process.run', async (_: unknown, e: { argv: string[] }) => {
     ran.push([...e.argv])
     await o.hold
-    return { value: { exitCode: state.fail ? 1 : 0, stdout: 'sent id=1\n', stderr: '' } } as never
+    return { value: { exitCode: state.fail ? 1 : 0, stdout: 'sent id=1\n', stderr: state.fail ? '可能已經送到，請勿重寄' : '' } } as never
   })
   on('tool.call', () => ({ result: 'ok' }))
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
@@ -301,7 +301,9 @@ test('寄失敗：終端看得到，走回信提醒，不當成寄了', OPT, asy
   expect(r.logs.join('\n')).toContain('asn 區段沒寄出')
   expect(r.reminders().length).toBe(1)
   expect(r.reminders()[0]).toContain(`reply_to=${A}`)
-  expect(r.reminders()[0]).toContain('區段沒有寄出')
+  expect(r.reminders()[0]).toContain('區段未確認寄出')
+  expect(r.reminders()[0]).toContain('可能已經送到，請勿重寄')
+  expect(r.reminders()[0]).not.toContain('本人沒收到')
   await start($, r.reminders()[0] as string, 't2')
   await say($, block('好了', A))
   await stop($)
