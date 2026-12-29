@@ -141,12 +141,14 @@ async fn 不用回的信交出去後重開_視窗才回_照樣寄給那封信自
 }
 
 #[tokio::test]
-async fn 別的視窗引用了不是給它的那封_照舊回到它自己在等的那則() {
+async fn 別的視窗引用了不是給它的那封_不寄給自己在等的人_告訴它沒寄出去() {
     let mut h = harness(&[("T-甲", "idle"), ("T-乙", "idle")]).await;
     h.forward(mail(1, json!({"to_agent": "T-乙"})), T0).await;
     h.forward(mail(5, json!({"to_agent": "T-甲", "from_agent": "W-會計", "expects_reply": false})), T0 + 1).await;
     h.core.on_worker_line(res(&reply_block("T-乙", &format!("[回覆 id={} → 對方]\n好了", uid(5)))), T0 + 2).await;
-    assert_eq!(told(&h), [(uid(1), "好了".to_string())]);
+    assert!(told(&h).is_empty());
+    assert!(!h.core.pending[0].replied);
+    assert!(h.said().last().unwrap().contains(&format!("沒有寄出去：信件 {} 不在等你回覆的信裡", uid(5))));
 }
 
 const MIN: u64 = 60_000;
