@@ -10,6 +10,7 @@ export type SendInput = {
 }
 
 export const MAX_FILES = 4
+export const SEND_TIMEOUT_MS = 120000
 
 export function sendFiles(i: SendInput): string[] {
   return (Array.isArray(i.files) ? i.files : []).map(f => String(f ?? '').trim()).filter(Boolean)

@@ -17,6 +17,11 @@ impl PartnerOps {
                 Some(r) => ok("", Some(r)),
                 None => failed(NO_WORKER),
             },
+            INTERRUPT => match acp.halt_turn(key) {
+                Ok(r) if r["halted"] == json!(false) => failed(crate::i18n::text("zh-Hant", "partner.interrupt_idle", &[])),
+                Ok(r) => ok(crate::i18n::text("zh-Hant", "partner.interrupt_told", &[]), Some(r)),
+                Err(e) => failed(e),
+            },
             "restart" | "handover" | "close" | "model" | "remove" | "rename" => {
                 if op.op == "rename" {
                     return self.rename_acp(op, key, acp);
