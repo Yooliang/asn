@@ -357,7 +357,7 @@ pi 三種都認：忙閒、等你回答（`waiting`）、要登入或額度用�
 
 ## 資料庫檔與部署先後
 
-各條線都還沒部署。**合進主線的順序就是部署的順序**：主線檢查全綠後，後台會自動把新的資料庫檔套上去，再部署函式（`docs/BACKEND.md` 的「自動部署」）。檔名的號碼不管先後，比主線最新的小也照樣會套；同一批裡才照檔名排。所以這張表要當成**合併的順序**看，不能指望有人事後照表補套。
+第 1、2、4、5、6、9 支 12-29 已經在主線，別條不要再帶改過的版本。其他還在各條線。**合進主線的順序就是部署的順序**：主線檢查全綠後，後台會自動把新的資料庫檔套上去，再部署函式（`docs/BACKEND.md` 的「自動部署」）。檔名的號碼不管先後，比主線最新的小也照樣會套；同一批裡才照檔名排。所以這張表要當成**合併的順序**看，不能指望有人事後照表補套。
 
 | 順序 | 資料庫檔 | 哪一條 | 改什麼 |
 |---|---|---|---|
@@ -369,7 +369,7 @@ pi 三種都認：忙閒、等你回答（`waiting`）、要登入或額度用�
 | 6 | `20261228170000_compact_notice_no_balance.sql` | 共用接口 | 請交接的提醒信多一種 `remind_no_balance`：用錢算的帳號餘額用完。在現有的函式裡換兩小段。先套它再更新電腦端；電腦端送這種被退回時，改送 `remind_unknown` |
 | 7 | `20261228801000_partner_op_resume_codex.sql` | Codex | `asn_relay_partner_op` 放行叫回 Codex |
 | 8 | `20261228802000_acct_switch_codex.sql` | Codex | 從別台切換帳號收 Grok、Codex |
-| 9 | `20261228803000_partner_op_interrupt.sql` | Gemini、Grok | 收 `interrupt`。正本在 PR #8772 |
+| 9 | `20261228803000_partner_op_interrupt.sql` | Gemini、Grok | 收 `interrupt`。已經在主線（#8772） |
 | 10 | `20261228804000_partner_op_new_chat.sql` | Gemini、Grok | 收 `new_chat`。要在第 9 支之後，PR 是 #8770 那張 |
 | 11 | `20261228805000_cloud_claim_gemini.sql` | Gemini | 雲端代理登入時能自報 Gemini |
 | 12 | `20261228806000_partner_pi_auth.sql` | Grok | 記下經 pi 的是帳號還是金鑰。整支重寫 `partner_account`，以第 1 支為底，要留著「pi 用 anthropic 算 Claude」。要在第 1 支、#6355、#7107 之後 |
@@ -394,6 +394,10 @@ pi 三種都認：忙閒、等你回答（`waiting`）、要登入或額度用�
 
 七條只併共用接口這一條；最新主線和第九路已經在裡面，不用另外併。
 
+12-29 起，共用接口拆出去的 PR 都以主線那一份為準：收信提示、名單額度、算哪一家、哪幾家能選型號、換班流程、叫停、餘額提醒、雲端額度說明。分支上同一個檔撞到時留這裡的，再補自己那一家的幾行，不要拿舊的整個蓋回去。
+
+**主線多了一道守門（#6546）：電腦端每個檔寫死的中文只准變少。** 新句子放進 `shared/i18n` 兩份字串表，用 `i18n::text("zh-Hant", "鍵", &[…])` 取，再跑 `node ci/gen-i18n-catalog.mjs`。從別檔搬過來的句子，改過寫法就算新的。少了的，在 `app/` 跑 `node ../ci/rust-chinese-ratchet.mjs --update` 把基準降下來。各家要自己把新加的句子搬完，不能把基準調高。
+
 | 檔 | 怎麼併 |
 |---|---|
 | `plugins/cloud-agent/node/lib.mjs` | 收件人的 `ownerOf` 用這裡的，已經合好 |
@@ -401,6 +405,8 @@ pi 三種都認：忙閒、等你回答（`waiting`）、要登入或額度用�
 | `plugins/cloud-agent/test/_helpers.mjs` 的清單、`README.md` | 兩邊都留 |
 | `site_official/public/skill/` 兩個檔 | 不手解，跑 `node plugins/cloud-agent/build.mjs` 重產 |
 | `codex-hook.mjs` | 用有 `nameOf` 的那版（第五、十路有，第七路要換） |
+| `app/src-tauri/src/bridge/partner_ops/tests.rs`、`bridge/tests/engines_it.rs` 登記測試的那一行 | 兩邊都留；自己那幾個另起一處寫，下次才不會再撞 |
+| `app/test/golden/rust-chinese-baseline.json` | 拿這裡的，再跑上面那支降下來 |
 | `shared/i18n` | 兩邊的字都留，再跑 `node ci/gen-i18n-catalog.mjs` |
 | `bridge/core/codex_known.rs` | 用第五路的 |
 | `without_login_first`、`record_started_model`、`set_option` | 用第十一路的；第七路的 `send_model` 多的 `client.switched` 一行要留 |

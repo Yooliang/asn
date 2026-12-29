@@ -24,7 +24,8 @@ const report = (...args) => runNode([path.join(d, 'report.mjs'), ...args], envOf
 const lines = file => (fs.existsSync(path.join(d, file)) ? fs.readFileSync(path.join(d, file), 'utf8').trim().split('\n').filter(Boolean).map(x => JSON.parse(x)) : [])
 const until = async (what, check) => { for (let i = 0; i < 150; i++) { const got = await check(); if (got) return got; await sleep(100) } assert.fail(`等不到：${what}`) }
 
-const hook = (kind, resetsAt) => runHook(d, envOf(), REAL[kind], resetsAt)
+const hook = (kind, resetsAt, extra) => runHook(d, envOf(extra), REAL[kind], resetsAt)
+
 
 before(async () => { if (!skip) ({ w, server } = await realBackend()) })
 after(() => { server?.closeAllConnections(); server?.close() })
@@ -72,6 +73,14 @@ test('#8767 只是送太快被擋（真的錄下來的 429）不算額度用完�
   assert.deepEqual(await watched(), [], '同一次只再叫一次')
 })
 
+test('#8767 掛勾帶的名字不在 ASN_CLOUD_NAMES 裡：不記到沒人看的名字下，hook.log 講得出是哪個名字', async () => {
+  await hook('limit', soon(), { ASN_CLOUD_HOOK_NAME: '寫錯的名字' })
+  assert.equal(fs.existsSync(path.join(d, 'report.json')), false)
+  assert.match(fs.readFileSync(path.join(d, 'hook.log'), 'utf8'), /寫錯的名字/)
+  await hook('limit', soon(), { ASN_CLOUD_HOOK_NAME: NAME })
+  assert.equal(saved().limit.known, true)
+})
+
 test('#8767 對話紀錄還沒寫到時，照掛勾帶的那句話分：額度用完照記，送太快不記', async () => {
   const bare = kind => new Promise(done => {
     const c = spawn(process.execPath, [path.join(d, 'claude-hook.mjs')], { env: envOf(), windowsHide: true })
@@ -94,13 +103,16 @@ poll.send = lambda *a: (sent.append(a[0]), (200, {'id': 's'}))[1]
 poll.pull_mail(set(), [])
 poll.tell_senders()
 row = poll.read_lines(poll.INBOX)[0]
-print(json.dumps([abs(poll.received_ms(row) - time.time() * 1000) < 20000, sent, poll.received_ms({'created_at': '2026-01-01T00:00:00.5Z'})]))
+keys = [t['key'] for t in poll.read_lines(poll.TOLD)]
+print(json.dumps([keys, abs(poll.received_ms(row) - time.time() * 1000) < 20000, sent, poll.received_ms({'created_at': '2026-01-01T00:00:00.5Z'})]))
 `
   assert.equal((await report('limit')).status, 0)
   fs.writeFileSync(path.join(d, 'probe.py'), script)
   const r = await runPython([path.join(d, 'probe.py')], envOf({ ASN_RELAY_URL: 'http://127.0.0.1:9' }))
   assert.equal(r.status, 0, r.stderr)
-  assert.deepEqual(JSON.parse(r.stdout), [true, ['w'], Date.parse('2026-01-01T00:00:00.500Z')])
+  const [keys, ...rest] = JSON.parse(r.stdout)
+  assert.deepEqual(keys, [JSON.stringify([NAME, saved().limit.at, 'w', 'a'])], '記「說過了」的寫法要跟 recv.mjs 一樣，換執行方式才不會再寄一次')
+  assert.deepEqual(rest, [true, ['w'], Date.parse('2026-01-01T00:00:00.500Z')])
 })
 
 test('#8767 重置時間過去或超過八天不採信，一小時後再試；同一次額度用完再失敗，不算新的一次', async () => {
