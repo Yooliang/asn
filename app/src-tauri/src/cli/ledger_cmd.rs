@@ -126,7 +126,7 @@ pub fn act(ledger: &Ledger, member: &str, a: &Req, now: i64) -> R<Vec<Value>> {
     }
 }
 
-fn member_of(node: &str, me: &Caller, partner: Option<&PartnerId>) -> String {
+pub(super) fn member_of(node: &str, me: &Caller, partner: Option<&PartnerId>) -> String {
     partner.map_or_else(|| format!("n:{node}/{}", me.name), |p| format!("p:{p}"))
 }
 
