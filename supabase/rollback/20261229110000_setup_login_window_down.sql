@@ -1,42 +1,24 @@
 begin;
 
+delete from relay.setup_requests where mode = 'login_window';
+update relay.nodes set caps = nullif(caps - 'login_window', '{}'::jsonb) where caps ? 'login_window';
 alter table relay.setup_requests drop constraint if exists setup_requests_kind_check;
-alter table relay.setup_requests add constraint setup_requests_kind_check check (kind in ('claude', 'codex', 'agy', 'grok', 'pi'));
+alter table relay.setup_requests add constraint setup_requests_kind_check check (kind in ('claude', 'codex', 'agy', 'grok'));
 alter table relay.setup_requests drop constraint if exists setup_requests_mode_check;
-alter table relay.setup_requests add constraint setup_requests_mode_check check (mode in ('install', 'relogin', 'relogin_phone', 'login_window'));
+alter table relay.setup_requests add constraint setup_requests_mode_check check (mode in ('install', 'relogin', 'relogin_phone'));
 
-create or replace function public.asn_relay_set_node_caps(p_node text, p_caps jsonb)
- returns jsonb
- language plpgsql
- security definer
- set search_path to ''
-as $function$
+do $caps$
 declare
-  v_k text;
-  v_n int;
+  v_def text := replace(pg_catalog.pg_get_functiondef('public.asn_relay_set_node_caps(text, jsonb)'::regprocedure), E'\r', '');
 begin
-  if p_caps is null or jsonb_typeof(p_caps) <> 'object' then
-    return jsonb_build_object('error', 'bad_request');
-  end if;
-  for v_k in select jsonb_object_keys(p_caps) loop
-    if v_k not in ('login_phone', 'ask_serve', 'ask_show', 'cloud_presence', 'room_perm', 'login_window')
-       or jsonb_typeof(p_caps -> v_k) <> 'number'
-       or (p_caps ->> v_k) !~ '^([1-9]|[1-9][0-9])$' then
-      return jsonb_build_object('error', 'bad_request');
+  if position('''login_window''' in v_def) > 0 then
+    if char_length(v_def) - char_length(replace(v_def, '''dm_sync'', ''login_window'')', '')) <> char_length('''dm_sync'', ''login_window'')') then
+      raise exception 'asn_relay_set_node_caps 的能力鍵清單和預期不同，login_window 拿不掉';
     end if;
-  end loop;
-  update relay.nodes set caps = p_caps, caps_at = now()
-    where id = p_node and status = 'active'
-      and (caps is distinct from p_caps or caps_at is null or caps_at <= now() - relay.online_window() * 3);
-  get diagnostics v_n = row_count;
-  if v_n = 0 and not exists (select 1 from relay.nodes where id = p_node and status = 'active') then
-    return jsonb_build_object('error', 'not_found');
+    execute replace(v_def, '''dm_sync'', ''login_window'')', '''dm_sync'')');
   end if;
-  return jsonb_build_object('ok', true);
-end;
-$function$;
-revoke all on function public.asn_relay_set_node_caps(text, jsonb) from public, anon, authenticated;
-grant execute on function public.asn_relay_set_node_caps(text, jsonb) to service_role;
+end
+$caps$;
 
 CREATE OR REPLACE FUNCTION public.asn_setup_request(p_user uuid, p_node text, p_kind text DEFAULT 'claude'::text, p_payload text DEFAULT NULL::text, p_sig text DEFAULT NULL::text, p_p_node text DEFAULT NULL::text, p_mode text DEFAULT 'install'::text, p_requester_phone text DEFAULT NULL::text)
  RETURNS jsonb
@@ -52,10 +34,10 @@ declare
   v_device boolean := coalesce(p_kind in ('codex', 'grok'), false) or coalesce(p_kind = 'claude' and p_mode = 'relogin_phone', false);
   v_phone text;
 begin
-  if p_kind is null or p_kind not in ('claude', 'codex', 'agy', 'grok', 'pi') then
+  if p_kind is null or p_kind not in ('claude', 'codex', 'agy', 'grok') then
     return jsonb_build_object('error', 'bad_request');
   end if;
-  if p_mode is null or p_mode not in ('install', 'relogin', 'relogin_phone', 'login_window') or (p_mode in ('relogin', 'relogin_phone') and p_kind <> 'claude') or (p_mode = 'login_window') <> (p_kind = 'pi') then
+  if p_mode is null or p_mode not in ('install', 'relogin', 'relogin_phone') or (p_mode in ('relogin', 'relogin_phone') and p_kind <> 'claude') then
     return jsonb_build_object('error', 'bad_request');
   end if;
   if p_user is null or not exists (select 1 from relay.nodes where id = p_node and status = 'active' and owner_user = p_user) then
@@ -101,10 +83,7 @@ begin
   if not exists (select 1 from relay.asn_presence where node = p_node and updated_at > now() - relay.online_window()) then
     return jsonb_build_object('error', 'asn_offline');
   end if;
-  if p_mode = 'login_window' and not relay.node_cap_fresh(p_node, 'login_window') then
-    return jsonb_build_object('error', 'login_window_unavailable');
-  end if;
-  if p_mode <> 'login_window' and not exists (select 1 from relay.asn_presence where node = p_node and updated_at > now() - relay.online_window() and relay.setup_kind_version_ok(version, p_kind)) then
+  if not exists (select 1 from relay.asn_presence where node = p_node and updated_at > now() - relay.online_window() and relay.setup_kind_version_ok(version, p_kind)) then
     return jsonb_build_object('error', 'asn_outdated');
   end if;
   if p_mode = 'relogin' and not exists (select 1 from relay.asn_presence where node = p_node and updated_at > now() - relay.online_window() and relay.setup_relogin_version_ok(version)) then
@@ -151,53 +130,23 @@ $function$;
 revoke all on function public.asn_setup_request(uuid, text, text, text, text, text, text, text) from public, anon, authenticated;
 grant execute on function public.asn_setup_request(uuid, text, text, text, text, text, text, text) to service_role;
 
-create or replace function public.asn_relay_setup_poll(p_node text, p_version text)
- returns jsonb
- language plpgsql
- security definer
- set search_path to ''
-as $function$
+do $poll$
 declare
-  v_r relay.setup_requests%rowtype;
-  v_pub text;
+  v_def text := replace(pg_catalog.pg_get_functiondef('public.asn_relay_setup_poll(text, text)'::regprocedure), E'\r', '');
+  v_now text := E'  if not relay.setup_kind_version_ok(p_version, v_r.kind) then\n';
+  v_was text := E'  if v_r.mode = ''login_window'' and not relay.node_cap_fresh(p_node, ''login_window'') then\n'
+    || E'    update relay.setup_requests set status = ''failed'', detail = ''那台電腦開不了登入視窗，請到那台電腦登入'', updated_at = now(), requester_phone = null where node = p_node;\n'
+    || E'    return jsonb_build_object(''requested'', false);\n'
+    || E'  end if;\n'
+    || E'  if v_r.mode <> ''login_window'' and not relay.setup_kind_version_ok(p_version, v_r.kind) then\n';
 begin
-  delete from relay.setup_requests where node = p_node and status = 'pending'
-    and (requested_at <= now() - interval '10 minutes' or (expires_at is not null and expires_at <= now()));
-  update relay.setup_requests set status = 'failed', detail = '電腦沒有回報結果，已逾時', updated_at = now(), requester_phone = null
-    where node = p_node and status = 'taken' and updated_at <= now() - interval '40 minutes';
-  update relay.setup_requests set cipher = null where node = p_node and cipher is not null and expires_at <= now();
-  if exists (select 1 from relay.nodes where id = p_node and (platform in ('android', 'ios') or coalesce(kind, '') = 'web')) then
-    return jsonb_build_object('requested', false);
+  if position('v_r.mode = ''login_window''' in v_def) > 0 then
+    if char_length(v_def) - char_length(replace(v_def, v_was, '')) <> char_length(v_was) then
+      raise exception 'asn_relay_setup_poll 的內容和預期不同，登入視窗拿不掉';
+    end if;
+    execute replace(v_def, v_was, v_now);
   end if;
-  select * into v_r from relay.setup_requests where node = p_node for update;
-  if not found or v_r.status <> 'pending' then
-    return jsonb_build_object('requested', false);
-  end if;
-  if v_r.mode = 'login_window' and not relay.node_cap_fresh(p_node, 'login_window') then
-    update relay.setup_requests set status = 'failed', detail = '那台電腦開不了登入視窗，請到那台電腦登入', updated_at = now(), requester_phone = null where node = p_node;
-    return jsonb_build_object('requested', false);
-  end if;
-  if v_r.mode <> 'login_window' and not relay.setup_kind_version_ok(p_version, v_r.kind) then
-    return jsonb_build_object('requested', false);
-  end if;
-  if v_r.mode = 'relogin' and not relay.setup_relogin_version_ok(p_version) then
-    update relay.setup_requests set status = 'failed', detail = '這台電腦的 ASN 版本太舊，不支援從手機重新登入，請先更新 ASN', updated_at = now(), requester_phone = null where node = p_node;
-    return jsonb_build_object('requested', false);
-  end if;
-  if v_r.mode = 'relogin_phone' and not relay.setup_relogin_phone_version_ok(p_version) then
-    return jsonb_build_object('requested', false);
-  end if;
-  update relay.setup_requests set status = 'taken', updated_at = now() where node = p_node;
-  if v_r.kind not in ('codex', 'grok') and v_r.mode <> 'relogin_phone' then
-    return jsonb_build_object('requested', true, 'requested_by', v_r.requested_by, 'kind', v_r.kind, 'mode', v_r.mode);
-  end if;
-  select sign_pub into v_pub from relay.device_keys where node = v_r.req_p_node;
-  return jsonb_build_object('requested', true, 'requested_by', v_r.requested_by, 'kind', v_r.kind, 'mode', v_r.mode,
-    'rid', v_r.rid, 'payload', v_r.req_payload, 'sig', v_r.req_sig, 'p_node', v_r.req_p_node, 'p_sign_pub', v_pub,
-    'expires_at', floor(extract(epoch from v_r.expires_at)));
-end;
-$function$;
-revoke all on function public.asn_relay_setup_poll(text, text) from public, anon, authenticated;
-grant execute on function public.asn_relay_setup_poll(text, text) to service_role;
+end
+$poll$;
 
 commit;

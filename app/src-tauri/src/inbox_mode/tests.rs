@@ -119,6 +119,7 @@ async fn 寫檔失敗_不_ack_信留在收發室_修好後下一輪補收() {
     let mut store = InboxStore {
         dir: d.path().to_path_buf(),
         seen: HashSet::new(),
+        book: None,
     };
     let (logs, lg) = log_sink();
     assert!(pull_once(&*api, &mut store, &iso, &lg).await.is_err(), "寫不進去要算這一輪沒收成");
@@ -231,6 +232,7 @@ pub(super) fn cfg_for(dir: &Path, name: &str) -> InboxCfg {
         dir: dir.to_path_buf(),
         sessions_dir: dir.join("沒有sessions").into(),
         status_dir: dir.join("沒有status"),
+        ledger_home: dir.join("ledger-home"),
         inflow: Default::default(),
         poll_ms: 80,
         roster_ms: 10_000,

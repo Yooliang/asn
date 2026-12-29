@@ -51,6 +51,10 @@ mod codex_tests;
 #[cfg(test)]
 mod report_pace_tests;
 
+#[path = "acct_remote/whole_machine_tests.rs"]
+#[cfg(test)]
+mod whole_machine_tests;
+
 #[path = "acct_remote/build.rs"]
 mod build;
 #[path = "acct_remote/trust.rs"]
@@ -67,7 +71,7 @@ mod actions;
 mod machine;
 #[cfg(feature = "gui")]
 pub use self::machine::claude_screen_says_login;
-pub use self::machine::{login_turned, report_live};
+pub use self::machine::{login_turned_here, report_here};
 #[path = "acct_remote/incoming.rs"]
 mod incoming;
 #[allow(unused_imports)]

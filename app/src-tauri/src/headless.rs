@@ -40,7 +40,7 @@ pub struct RunOpts {
     pub respond: bool,
 }
 
-const USAGE: &str = "用法：asn-bridge run [--engine-only | --inbox | --respond]\n       asn-bridge login [--url <後端網址>] [--home <資料夾>]\n       asn-bridge remote status | on | off | mobile on|off | perm on|off | pair | bind | fingerprint | forget-phone <手機>\n\
+const USAGE: &str = "用法：asn-bridge run [--engine-only | --inbox | --respond]\n       asn-bridge login [--url <後端網址>] [--home <資料夾>]\n       asn-bridge remote status | on | off | mobile on|off | perm on|off | handoff on|off | pair | bind | fingerprint | forget-phone <手機>\n\
   login          還沒有金鑰時用：印出短碼，請人在已登入的 ASN 輸入核准，金鑰自動存進資料夾的 <代號>.key（權限 600，不會顯示）\n\
   run            讀資料夾（ASN_HOME，預設 ~/.asn，舊的 ~/.irori-relay 也認）裡的節點金鑰，啟動內建的收發信核心（收信、門鈴、名單回報）\n\
   --engine-only  只有引擎：不啟動 claude -p 的自動回信 worker（也可設環境變數 ASN_BRIDGE_ENGINE_ONLY=1）\n\
@@ -49,10 +49,10 @@ const USAGE: &str = "用法：asn-bridge run [--engine-only | --inbox | --respon
   --respond      自動回信模式：沒有互動視窗的 Linux 主機，讓內建 claude -p 自己當一個可收信的視窗（名單回報、收信、群組叫醒都由它回答並寄回；需已登入 claude）\n\
                  （視窗名取 ASN_INBOX_NAME，預設節點代號；也可設環境變數 ASN_RESPOND=1；與 --inbox、--engine-only 互斥）\n\
   remote         遠端管理開關（這台沒有設定頁，用它看現在的值）：\n\
-\x20\x20\x20\x20remote status         列出遠端管理、手機可看、選項框傳到手機三項現在是開還是關、怎麼改，這台的設備金鑰是否已登記為你本人，以及這台已配對的手機\n\
+\x20\x20\x20\x20remote status         列出遠端管理、手機可看、選項框傳到手機、自動交接現在是開還是關、怎麼改，這台的設備金鑰是否已登記為你本人，以及這台已配對的手機\n\
 \x20\x20\x20\x20remote on|off         遠端管理改成全帳號，這台不能單獨改（請到手機或電腦版 ASN 的「設定 → 安全性」改）\n\
 \x20\x20\x20\x20remote mobile on|off  手機可看改成全帳號，同上\n\
-\x20\x20\x20\x20remote perm on|off    選項框傳到手機改成全帳號，同上\n\
+\x20\x20\x20\x20remote perm on|off    選項框傳到手機改成全帳號，同上\n\x20\x20\x20\x20remote handoff on|off 壓縮太多次就自動交接，只管這台；on 後面可以接壓縮次數（2～10）和總額度百分比（50～99），什麼都不接就列出現在的值；--engine-only、--inbox、--respond 不做自動交接\n\
 \x20\x20\x20\x20remote pair           印出配對碼，讓手機第一次授權這台（已登記為本人時不用核對指紋；還沒登記時會印指紋請核對。請在 SSH 或本機終端執行，不要在夥伴視窗裡執行）\n\
 \x20\x20\x20\x20remote bind           把這台的設備金鑰登記為你本人的設備：印出一組 8 碼短碼，請在已登入 ASN 的手機或電腦輸入核准，核准後你的電腦和手機連這台不用再核對指紋（請在 SSH 或本機終端執行，不要在夥伴視窗裡執行）\n\
 \x20\x20\x20\x20remote fingerprint    只印這台的指紋（唯讀）\n\
@@ -270,9 +270,7 @@ fn run(o: RunOpts) -> i32 {
 
     let mut cfg = crate::bridge::core::Config::from_env(&id.node, work_dir.clone());
     cfg.data_dir = Some(work_dir.clone());
-    cfg.engine_only = o.engine_only;
-    // 無視窗：不回報「ASN 視窗」；沒有主控台切換、UI 自動化、系統匣
-    cfg.report_asn_window = false;
+    windowless(&o, &mut cfg);
     if o.respond {
         let name = respond_name(&id.node);
         if name == cfg.mailbox_name {
@@ -297,10 +295,6 @@ fn run(o: RunOpts) -> i32 {
     }
 
     let launch = launch_env_for(&o, &work_dir);
-    cfg.view_wake = view_wake_for(&o);
-    cfg.view_gate = Some(view_gate_for(&o));
-    cfg.perm_wake = perm_wake_for(&o);
-    cfg.acct_wake = true;
     let view_wake = cfg.view_wake.clone();
     let perm_wake = cfg.perm_wake.clone();
     let (view_dir, view_node, view_url) = (work_dir.clone(), id.node.clone(), anon_url.clone());
@@ -354,6 +348,11 @@ fn run(o: RunOpts) -> i32 {
         }
         code
     })
+}
+
+pub(crate) fn windowless(o: &RunOpts, cfg: &mut crate::bridge::core::Config) {
+    (cfg.engine_only, cfg.report_asn_window, cfg.acct_wake) = (o.engine_only, false, true);
+    (cfg.view_wake, cfg.view_gate, cfg.perm_wake) = (view_wake_for(o), Some(view_gate_for(o)), perm_wake_for(o));
 }
 
 fn spawn_presence(relay: &Arc<crate::relay::Relay>, agent: Arc<crate::self_update::Agent>, work_dir: &std::path::Path) -> crate::rt::JoinHandle<()> {
@@ -607,9 +606,8 @@ mod tests {
         assert_eq!(view_wake_for(&RunOpts { engine_only: true, ..Default::default() }).is_some(), cfg!(headless_term), "--engine-only");
         let d = tempfile::tempdir().unwrap();
         assert!(!view_gate_for(&respond)(d.path()));
-        // 接線：run() 起輪詢只靠這個叫醒鈴；收件匣那條路不碰輪詢
         let prod = &crate::settings::src_scan::prod_source(include_str!("headless.rs"));
-        assert!(prod.contains("cfg.view_wake = view_wake_for(&o);") && prod.contains("view_wake.and_then(|wake| start_view("));
+        assert!(prod.contains("windowless(&o, &mut cfg);") && prod.contains("view_wake.and_then(|wake| start_view("));
         assert_eq!(prod.matches("start_view(").count(), 2, "定義一次、呼叫一次");
         #[cfg(all(unix, headless_term))]
         {

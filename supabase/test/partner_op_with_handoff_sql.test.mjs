@@ -6,7 +6,7 @@ import fs from 'node:fs'
 
 closeAtEnd()
 
-const F = '20261228807000_partner_op_with_handoff.sql'
+const F = '20261229831000_partner_op_with_handoff.sql'
 const mig = read(F)
 const down = fs.readFileSync(new URL(`../rollback/${F.replace('.sql', '_down.sql')}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const PID = P(1917)

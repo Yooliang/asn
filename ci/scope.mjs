@@ -204,6 +204,7 @@ export const SQL_UI_READS = [
   'app/ui/lib/notice/perm-ask.mjs',
   'app/ui/lib/notice/plain-errors.mjs',
   'app/ui/lib/notice/secret-ask.mjs',
+  'app/ui/lib/notice/suspended.mjs',
   'app/ui/lib/notice/sys-alert-bar.mjs',
   'app/ui/lib/partner-id.mjs',
   'app/ui/lib/partner/awaiting.mjs',

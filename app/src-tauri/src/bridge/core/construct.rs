@@ -27,6 +27,7 @@ impl Core {
             c.log.line(&format!("typed-mails.json unreadable, owner mail is not typed: {why}"));
         }
         c.restore();
+        c.restore_flights(now);
         for w in &outbox_logs {
             c.log.line(w);
         }
@@ -177,9 +178,8 @@ impl Core {
             p.set_acp(a);
         }
         p.set_directory(self.directory_handle());
-        // 壓縮自動交接「試過幾次」的紀錄（#2705）：和 wait-alerts.json 一樣放機器資料夾，這裡讀回上次存的
         p.set_compact_store(self.cfg.work_dir.join(super::super::compact::LEDGER_FILE));
-        p.note_auto_handoff();
+        self.note_compact_handoff();
         p.replay_handover_next();
         self.owner_submit.use_ops(p.clone());
         self.partner_ops = Some(p);
