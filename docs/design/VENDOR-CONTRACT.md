@@ -452,7 +452,8 @@ pi 三種都認：忙閒、等你回答（`waiting`）、要登入或額度用�
 | 背景夥伴換班和「開新對話」：`acp_handover.rs`、`acp_worker/` 的 `handoff.rs`、`admin.rs`、`turn_run.rs`，`acp_admin.rs`、`handoff_ask.rs`、`engine_ops.rs`，和 `new-chat-1917`、`acp_handover_1917` 三支測試 | 用這裡的（#8835）。五條分支帶的是第六路較早那份，句子還沒搬進字串表。自己那一家另外加過的幾行再補回來 |
 | `partner-ops.mjs`、`partner-ops-ui.mjs`、`mobile-ops.mjs`、`settings-panel.mjs`、`launcher.rs` | 以這裡的為底，只補自己那一家的幾行 |
 | `bridge/core/codex_known.rs` | 用第五路的 |
-| `without_login_first`、`record_started_model`、`set_option` | 用第十一路的；第七路的 `send_model` 多的 `client.switched` 一行要留 |
+| `without_login_first` | 用第五路的，放在 `auto_resume/codex.rs` |
+| `record_started_model`、`set_option` | 用第十一路的；第七路的 `send_model` 多的 `client.switched` 一行要留 |
 | `note_native` 和第六路的 `native_note.rs` | 同一件事，留第六路那份 |
 | 換班的 `ask_in_window` | 用第十二路的，Claude 也走它 |
 | 換班的 `told_prompt`（前任用回覆交出全文時的第一句話） | 用第六路 `10c35ffd2` 起的：全文就附在後面，不再叫下一任去讀檔案。`handover.rs` 跟著它，第五路多開放的 `HeldMail` 也留 |
@@ -517,8 +518,8 @@ pi 三種都認：忙閒、等你回答（`waiting`）、要登入或額度用�
 
 | 誰 | 什麼 |
 |---|---|
-| 第五路 | 四句搬進字串表的（`codex.folder_gone`、`codex.same_name`、`codex.online`、`codex.name_taken`）和 `chat-note.mjs` 寫的是同一句，那邊改用 `t()` 取 |
-| 第十一路 | `pi.never_talked` 和 `chat-note.mjs` 同一句，做法相同；`without_login_first` 和第五路各寫一份，留 `pi_side.rs` 的 |
+| 第五路（好了，`63a2e2b75b`） | 四句搬進字串表的（`codex.folder_gone`、`codex.same_name`、`codex.online`、`codex.name_taken`）和 `chat-note.mjs` 寫的是同一句，那邊改用 `t()` 取 |
+| 第十一路（好了，`efa8434a9d`） | `pi.never_talked` 和 `chat-note.mjs` 同一句，做法相同；`without_login_first` 和第五路各寫一份，留第五路 `auto_resume/codex.rs` 的 |
 | 第十二路 | `agent_tools/models/mod.rs` 測試多一行中文，超過基準一行；`mcode_profile` 和 Muse 的一模一樣，先合的那家抽一支共用的 |
 | 第十路 | 三支測試檔變長（`partner_ops/tests.rs`、`engines_it.rs`、`rooms_launch.rs`），自己的測試另開檔 |
 | 第六路 | `headless-gaps.json` 多一列 `deepseek_balance`，拿掉 |
