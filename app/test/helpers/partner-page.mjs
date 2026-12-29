@@ -7,7 +7,7 @@ export function casePage(c, devices, now) {
   const roster = rosterJson(c, now)
   const online = n => c.device?.[n]?.online !== false
   const friends = c.partners.map(p => ({
-    id: p.id, nick: p.id, node: p.node, engine: p.engine ?? '', status: online(p.node) ? 'online' : 'offline',
+    id: p.id, nick: p.id, node: p.node, engine: p.engine ?? '', ...(p.model ? { model: p.model } : {}), status: online(p.node) ? 'online' : 'offline',
     usage: usageOf({ compact: 0, ...(typeof p.custom === 'boolean' ? { custom_config: p.custom } : {}) }),
   }))
   const reports = Object.fromEntries(devices.map(n => [n, {

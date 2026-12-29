@@ -29,9 +29,7 @@ impl Worker {
     pub(super) async fn run_turn(self: &Arc<Self>, job: &Job) -> Result<TurnResult, WorkerError> {
         let cfg = self.cfg_now();
         self.st.lock().unwrap().turn_grant.clear();
-        let mut d = self.ensure_driver(self.base_full()).await?;
-        // 開場說明要不要送（#2351）：沒有接回的對話（need_preamble）照舊要送；接回舊對話時，帳本裡「上次送出的開場說明指紋」
-        // 缺（舊帳本）或跟這次要送的不同（權限、文案改了），也要重送，免得舊對話裡還留著「你目前是唯讀的」
+        let mut d = self.driver_for_turn(self.base_full()).await?;
         let want_fp = preamble_fingerprint(&preamble_for(&cfg));
         let first = {
             let s = self.st.lock().unwrap();
@@ -49,13 +47,8 @@ impl Worker {
                 self.i.store.set(&cfg, &id);
             }
         };
-        let mut r = d.turn(format!("{first}{}", job.text), cfg.turn_timeout_ms, cfg.turn_max_ms).await;
+        let mut r = self.drive(&d, format!("{first}{}", job.text)).await;
         remember(&d);
-        // 網路暫時斷線（連不上 Google 之類）：這一輪還沒有任何工具步驟就斷的，等一下自動再試一次；
-        // 已經動過手的（跑過指令、改過檔）不重送，免得做第二次，回「可能做了一半」讓人決定。
-        // 登入、額度不在這裡處理（is_network_error 會排除它們）
-        // 上游回 5xx 加 HTML 錯誤頁（502 等，#1673）同樣算暫時的：再試一次，條件與限制（沒動過手、只一次）都和網路斷線一樣；
-        // 還是失敗時保留原本的錯誤原文，群組通知才認得出是「那家暫時出錯（502）」（#1366）
         let net_err = r.as_ref().err().filter(|e| e.code == "agent" && (is_network_error(&e.message) || upstream_5xx(&e.message).is_some())).cloned();
         if let Some(e) = net_err {
             let up = upstream_5xx(&e.message);
@@ -91,18 +84,16 @@ impl Worker {
                 if let Some(old) = old {
                     old.stop();
                 }
-                tokio::time::sleep(std::time::Duration::from_millis(wait)).await;
-                // 等的這段時間若被人按了「關閉」或「移除」，就不要再把驅動拉起來（#528）
+                self.unless_halted(tokio::time::sleep(std::time::Duration::from_millis(wait))).await?;
                 let gone = { let s = self.st.lock().unwrap(); s.admin_stopped || s.stopping };
                 if gone {
                     self.log("等待重試期間工作者已被關閉：不再重試");
                     return Err(WorkerError::new("agent", "工作者已被關閉，這封信沒有再重試"));
                 }
-                d = self.ensure_driver(self.base_full()).await?;
-                // 新驅動接不回原本的對話（新對話不知道前情）而這一輪原本沒帶開場說明：補上，和「寫到不能寫的位置」同一個處理
+                d = self.driver_for_turn(self.base_full()).await?;
                 let first = if first.is_empty() && d.resume_lost() { preamble_for(&cfg) } else { first.clone() };
                 sent_preamble |= !first.is_empty();
-                r = d.turn(format!("{first}{}", job.text), cfg.turn_timeout_ms, cfg.turn_max_ms).await;
+                r = self.drive(&d, format!("{first}{}", job.text)).await;
                 remember(&d);
                 let still = r.as_ref().err().map(|e| e.code == "agent" && (is_network_error(&e.message) || upstream_5xx(&e.message).is_some())).unwrap_or(false);
                 self.log(if still { "再試一次仍然斷線" } else { "再試一次後恢復正常" });
@@ -129,7 +120,7 @@ impl Worker {
             if let Some(old) = old {
                 old.stop();
             }
-            d = self.ensure_driver(self.base_full()).await?;
+            d = self.driver_for_turn(self.base_full()).await?;
             let note = if read { reread_note(&path) } else { redirect_note(&path, &cfg.cwd) };
             let text = if d.resume_lost() {
                 sent_preamble = true;
@@ -137,7 +128,7 @@ impl Worker {
             } else {
                 note
             };
-            r = d.turn(text, cfg.turn_timeout_ms, cfg.turn_max_ms).await;
+            r = self.drive(&d, text).await;
             remember(&d);
             self.log(match (read, r.is_ok()) {
                 (true, true) => "換方法後完成",
@@ -157,11 +148,10 @@ impl Worker {
             if let Some(old) = old {
                 old.stop();
             }
-            d = self.ensure_driver(self.base_full()).await?;
-            r = d.turn(format!("{first}{}", job.text), cfg.turn_timeout_ms, cfg.turn_max_ms).await;
+            d = self.driver_for_turn(self.base_full()).await?;
+            r = self.drive(&d, format!("{first}{}", job.text)).await;
             remember(&d);
             self.log(if r.is_ok() { "重開後恢復正常" } else { "重開後仍然登入失效" });
-            // 重開後還是 401：多半是存著的那段舊對話本身壞了（綁著過期的登入），重開只會接回同一段。丟掉它、開新對話再試一次（#517）
             let dropped = self.i.store.get(&cfg);
             if r.as_ref().err().map(|e| e.code == "auth").unwrap_or(false) && !dropped.is_empty() {
                 self.log(format!("存著的對話 {dropped} 重開後仍然 401：丟掉它，改開新對話再試一次"));
@@ -178,10 +168,9 @@ impl Worker {
                 if let Some(old) = old {
                     old.stop();
                 }
-                d = match self.ensure_driver(self.base_full()).await {
+                d = match self.driver_for_turn(self.base_full()).await {
                     Ok(d) => d,
                     Err(e) => {
-                        // 開不起新驅動（多半是暫時的錯）：舊對話編號與狀態放回去，免得因為一次暫時的錯就把對話丟了
                         self.i.store.set(&cfg, &dropped);
                         let mut s = self.st.lock().unwrap();
                         s.need_preamble = prev_preamble;
@@ -194,7 +183,7 @@ impl Worker {
                     format!("{}{}", preamble_for(&cfg), s.handover.as_deref().map(|h| format!("{h}\n\n---\n")).unwrap_or_default())
                 };
                 sent_preamble = true;
-                r = d.turn(format!("{first}{}", job.text), cfg.turn_timeout_ms, cfg.turn_max_ms).await;
+                r = self.drive(&d, format!("{first}{}", job.text)).await;
                 remember(&d);
                 let ok = r.is_ok();
                 self.log(if ok { "改開新對話後恢復正常" } else { "改開新對話後仍然登入失效" });
@@ -233,12 +222,12 @@ impl Worker {
         let exec_denied: Vec<Denied> = res.denied.iter().filter(|x| x.category == "execute").cloned().collect();
         if !exec_denied.is_empty() && cfg.permissions.rule("execute") == Verdict::Ask && d.supports_retry_with_grant() && !job.no_reply {
             let summary = exec_denied.iter().take(3).map(|x| x.summary.clone()).collect::<Vec<_>>().join("；");
-            let verdict = self.ask_human(Some(job), "execute", &summary, "").await;
+            let verdict = self.unless_halted(self.ask_human(Some(job), "execute", &summary, "")).await?;
             if verdict == Verdict::Allow {
-                d = self.ensure_driver(true).await?;
-                let r2 = d.turn(format!("（授權已核可）請重新執行剛才被拒絕的動作：{summary}。完成後，把原本信件要的回覆一併給我。"), cfg.turn_timeout_ms, cfg.turn_max_ms).await;
+                d = self.driver_for_turn(true).await?;
+                let r2 = self.drive(&d, format!("（授權已核可）請重新執行剛才被拒絕的動作：{summary}。完成後，把原本信件要的回覆一併給我。")).await;
                 remember(&d);
-                d.stop(); // 放行模式只用這一輪；下一輪回到一般模式（resume 同一個 conversation）
+                d.stop();
                 self.st.lock().unwrap().driver = None;
                 res = r2?;
             }
@@ -340,6 +329,7 @@ impl Worker {
             let mut s = self.st.lock().unwrap();
             s.running = false;
             s.running_job = None;
+            self.halt.reset();
             s.turn_grant.clear();
             !s.queue.is_empty() && !s.stopping
         };

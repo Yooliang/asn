@@ -252,7 +252,7 @@ export const SQL_UI_READS = [
 ]
 
 export const SQL_READS = [
-  /^app\/test\/(helpers\/(tmp-dir|name-key-strip)\.mjs|golden\/op-note-3163\.json)$/,
+  /^app\/test\/(helpers\/(tmp-dir|name-key-strip|mail-tips)\.mjs|golden\/op-note-3163\.json)$/,
   /^docs\/(通知種類|design\/USAGE-VENDORS)\.md$/,
   /^cloudflare\/relay-proxy\/worker\.js$/,
   /^release\/(asn_cli|github_release|migration_risk|site_record_platforms|tmp_dir)\.mjs$/,

@@ -12,7 +12,8 @@ import { switchFailReason } from '../../ui/lib/account/switch-result.mjs'
 import { TEXT, createTaskManager, initialState } from '../../ui/lib/tasks/task-manager.mjs'
 import { PID } from '../fake-relay.mjs'
 import { SOURCES, readTable } from '../../../ci/gen-i18n-catalog.mjs'
-import { isRustTestFile, rustProd } from '../helpers/rust-source-scan.mjs'
+import { isRustTestFile, rustProd, rustProductionLines } from '../helpers/rust-source-scan.mjs'
+export { rustProductionLines }
 
 const rootUrl = new URL('../../', import.meta.url)
 const read = f => readFileSync(new URL(f, rootUrl), 'utf8').replace(/\r\n/g, '\n')
@@ -222,28 +223,6 @@ const RS_ALLOW = {
   'media/attach/upload.rs': ['=ASN 沒有給附件編號'],
 }
 
-export function rustProductionLines(src) {
-  const lines = src.split('\n'), out = []
-  const braces = l => { const t = l.replace(/"(?:\\.|[^"\\])*"/g, '""').replace(/'(?:\\.|[^'\\])'/g, "''").replace(/\/\/.*$/, ''); return (t.match(/\{/g) ?? []).length - (t.match(/\}/g) ?? []).length }
-  for (let i = 0; i < lines.length; i++) {
-    const inlineMod = /^\s*#\[cfg\(test\)\]\s*(?:pub(?:\([^)]*\))?\s+)?mod\s+\w+\s*(\{|;)?/.exec(lines[i])
-    let modLine = -1
-    if (inlineMod) modLine = i
-    else if (/^\s*#\[cfg\(test\)\]\s*$/.test(lines[i])) {
-      let j = i + 1
-      while (j < lines.length && /^\s*(#\[.*\]\s*)?$/.test(lines[j])) j++   // 中間夾空行或別的屬性
-      if (j < lines.length && /^\s*(?:pub(?:\([^)]*\))?\s+)?mod\s+\w+\s*(\{|;)/.test(lines[j])) modLine = j
-    }
-    if (modLine < 0) { out.push(lines[i]); continue }
-    for (let k = i; k < modLine; k++) { out.push(''); i = k }   // 屬性行本身
-    i = modLine
-    out.push('')
-    if (/;\s*(\/\/.*)?$/.test(lines[modLine]) && !/\{/.test(lines[modLine])) continue   // mod xxx;
-    let depth = braces(lines[modLine])
-    while (depth > 0 && i + 1 < lines.length) { i++; depth += braces(lines[i]); out.push('') }
-  }
-  return out
-}
 const rsViolations = (f, src) => {
   const hits = []
   for (const [i, line] of rustProductionLines(src).entries()) {
