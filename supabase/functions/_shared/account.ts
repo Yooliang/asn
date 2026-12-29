@@ -34,6 +34,7 @@ export interface Reply {
   status: number;
   body: Record<string, unknown>;
   dropLink?: DropLink;
+  asked?: string;
   news?: { user: string; what: LinkNews };
 }
 
@@ -340,13 +341,9 @@ export async function handleAccountAction(
     if (error) { console.error("node_update_request", error); return { status: 500, body: { error: "internal" } }; }
     const d = data as Record<string, unknown>;
     if (typeof d?.error === "string") return mapError(d.error);
-    return { status: 200, body: { ok: true, already: d?.already === true, state: d?.state } };
+    return { status: 200, body: { ok: true, already: d?.already === true, state: d?.state }, asked: node };
   }
 
-  // 手機替自己帳號下的電腦「安裝並登入 Claude Code」（見 supabase/migrations/20261102140000_setup_requests.sql）：
-  // 身分一定是登入憑證驗過的本人（上面已驗），節點金鑰（AI 視窗拿得到的）建立不了；對別人的節點一律 not_found
-  // #933：多收種類（claude／codex／agy／grok，沒帶＝claude）與裝置碼型的請求本文、手機的設備簽章、發起手機的節點。
-  // 這裡只檢查型別與長度，內容規則（欄位一致、到期時間、手機是本人的且有設備公鑰）在資料庫函式；簽章只在電腦本機驗
   if (action === "node_setup_request") {
     const b = body && typeof body === "object" && !Array.isArray(body) ? (body as Record<string, unknown>) : {};
     const node = b.node;
@@ -378,12 +375,10 @@ export async function handleAccountAction(
     if (error) { console.error("node_setup_request", error); return { status: 500, body: { error: "internal" } }; }
     const d = data as Record<string, unknown>;
     if (typeof d?.error === "string") return mapError(d.error);
-    // 這台已經有進行中的請求時，多帶那筆的種類（手機據此說「這台已經有一個進行中的請求」）
     const already = d?.already === true;
-    return { status: 200, body: { ok: true, already, state: d?.state, ...(already && typeof d?.kind === "string" ? { kind: d.kind } : {}), ...(already && (d?.mode === "install" || d?.mode === "relogin" || d?.mode === "relogin_phone") ? { mode: d.mode } : {}) } };
+    return { status: 200, body: { ok: true, already, state: d?.state, ...(already && typeof d?.kind === "string" ? { kind: d.kind } : {}), ...(already && (d?.mode === "install" || d?.mode === "relogin" || d?.mode === "relogin_phone") ? { mode: d.mode } : {}) }, asked: node };
   }
 
-  // #933：手機取回電腦放的密文（本人；只回自己送出的那一筆；取一次就清）。
   if (action === "node_setup_code_fetch") {
     const rid = body && typeof body === "object" && !Array.isArray(body) ? (body as Record<string, unknown>).rid : null;
     if (typeof rid !== "string" || !/^[A-Za-z0-9_-]{22}$/.test(rid)) return { status: 400, body: { error: "bad_request" } };
