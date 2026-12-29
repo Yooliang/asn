@@ -272,6 +272,7 @@ node <新版目錄>/release/backend_deploy.mjs fn --record-only
 - 套一支 migration 之後，在對應的 PR 或單上留一行「已套用（時間、驗證結果）」。
 - migration 只新增檔案，已套用的不改；每個 migration 盡量附回復做法（見 `supabase/rollback/` 的寫法）。
 - 名單鈴分流（#5111，`20261219140000_roster_bell_split.sql`）：開關在名單鈴設定表的 `status_skip_ready`，預設關；要關回現況，把它改回 false 即可，不用發版也不用回復檔。回復檔 `supabase/rollback/20261219140000_roster_bell_split_down.sql` 把兩支函式逐字換回 `20261219120000_roster_bell_merge.sql` 的版本並拿掉新欄位；回復後 Edge 的 `asn_relay_set_presence_ready` 會找不到函式，只記 log，不影響在線回報。
+- 名單鈴多敲幾種變動（#8821，`20261229821000_roster_bell_more.sql`）：ASN 在線回報的狀態、說明、版本、種類、更新狀態真的變了，或剛上線、正常關閉，在線回報函式自己敲名單鈴，回應多 `bell_topics`（和 `bell_due_ms`）；只換前景、同樣內容再報不敲。設備頭像、夥伴頭像、設備改名寫入成功後，Edge 再呼叫新函式 `asn_relay_roster_ring` 敲同一個名單鈴。都走名單鈴原本的 30 秒合併，只敲同帳號別台、不敲送出的那台；分流開著也照敲，因為分流頻道只帶夥伴忙閒，不帶 ASN 自己的狀態。部署順序反過來：**先發 relay 函式、再套 migration**。新 relay 配舊資料庫完全照舊（在線回報沒有 `bell_topics` 就不敲，`asn_relay_roster_ring` 找不到只記 log）；舊 relay 配新資料庫不行，在線回報會把別台名單變動留下的待敲領走、回給不會敲的舊 relay，那些變動就沒人敲了。要退回只套回復檔，relay 函式不用退。回復檔 `supabase/rollback/20261229821000_roster_bell_more_down.sql` 把在線回報函式逐字換回 `20261227500700_pair_hooks.sql` 的版本並拿掉新函式。
 - 兩人對話的表（#3069，`20261227500000_dm_room_schema.sql`）與群組發言冪等鍵（#6825，`20261224120500_room_post_client_id.sql`）共用 `relay.room_messages.client_id`，誰先套都行。回退時先退兩人對話那一整串，再退群組冪等鍵：兩人對話的回復檔看到群組那邊的 `client_node` 還在，就留著共用欄位；群組冪等鍵的回復檔一律刪掉這一欄，兩人對話還在時先退它，會連兩人對話的唯一索引一起刪掉。
 - `supabase/.temp/` 是 CLI 的本機暫存，已列入 `.gitignore`。
 - 後端單元測試：`cd supabase/functions && deno test -A _shared/`。
