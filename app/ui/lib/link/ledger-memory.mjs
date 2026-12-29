@@ -1,6 +1,6 @@
 import { ledgerFill, ledgerHotRow, ledgerIntake } from './inbox-ledger.mjs'
 
-export const MEMORY_ROWS = 2000
+const MEMORY_ROWS = 2000
 const OWN = 'u:own'
 
 const endOf = rows => { const last = rows.at(-1); return last ? (last.k === 'gap' ? last.to : last.seq) : 0 }

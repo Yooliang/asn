@@ -4,7 +4,9 @@ const seqOk = v => Number.isSafeInteger(v) && v > 0
 const hasText = m => typeof m?.body === 'string'
 const goneFrom = e => /not_member|HTTP 40[34]\b/.test(msgOf(e))
 
-export function withLedger(base, { dm, ledger, log = (...a) => console.info('[ASN]', ...a) }) {
+const log = line => console.info('[ASN]', line)
+
+export function withLedger(base, { dm, ledger }) {
   let turn = 0
 
   async function guarded(what, run) {
@@ -43,7 +45,7 @@ export function withLedger(base, { dm, ledger, log = (...a) => console.info('[AS
         }
       }
     } catch (e) {
-      if (goneFrom(e)) void guarded('drop', () => ledger.drop(args.room))
+      if (goneFrom(e)) { turn += 1; void guarded('drop', () => ledger.drop(args.room)) }
       throw e
     }
     await keep(args, r, at)
@@ -53,9 +55,8 @@ export function withLedger(base, { dm, ledger, log = (...a) => console.info('[AS
   return {
     ...base,
     read,
-    landed(list) {
-      if (dm.on !== true) return
-      for (const { room, messages } of list) if (whole({ messages })) void guarded('write', () => ledger.land(room, messages))
+    landed(room, messages) {
+      if (dm.on === true && whole({ messages })) void guarded('write', () => ledger.land(room, messages))
     },
     forget() { turn += 1; void guarded('clear', () => ledger.clear()) },
   }

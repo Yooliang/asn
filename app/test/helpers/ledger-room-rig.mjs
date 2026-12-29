@@ -1,6 +1,5 @@
 import { withoutHeldText } from '../../../supabase/functions/_shared/held_rows.ts'
 import { createRoomHub } from '../../ui/lib/rooms/room-hub.mjs'
-import { createMemoryLedger } from '../../ui/lib/link/ledger-memory.mjs'
 
 export const ROOM = 'r-0123456789ab'
 export const ME_KEY = '~u:11111111-1111-4111-8111-111111111111'
@@ -58,5 +57,3 @@ export function hubOn(backend, { ledger = null } = {}) {
   const hub = createRoomHub({ roomApi: base, dm, ledger, groupApi: { confirmList: async () => ({ confirms: [] }) }, selfNode: 'web1', windowName: '', photos: true, onRooms: r => { dm.on = r.dm_rooms === true } })
   return { hub, dm }
 }
-
-export const memoryLedger = createMemoryLedger

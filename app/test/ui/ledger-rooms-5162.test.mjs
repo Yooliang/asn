@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { hubOn, memoryLedger, ROOM, roomBackend } from '../helpers/ledger-room-rig.mjs'
+import { hubOn, ROOM, roomBackend } from '../helpers/ledger-room-rig.mjs'
 import { createMemoryLedger } from '../../ui/lib/link/ledger-memory.mjs'
 import { withLedger } from '../../ui/lib/link/ledger-rooms.mjs'
 import { forgetOnLeave } from '../../ui/lib/web/web-ledger.mjs'
@@ -29,7 +29,7 @@ function watchedLedger() {
 
 function twins({ keep, visibleFrom } = {}) {
   const plainSide = roomBackend({ visibleFrom }), ledgerSide = roomBackend({ visibleFrom })
-  const plain = hubOn(plainSide), led = hubOn(ledgerSide, { ledger: memoryLedger({ keep }) })
+  const plain = hubOn(plainSide), led = hubOn(ledgerSide, { ledger: createMemoryLedger({ keep }) })
   const both = async run => { const a = await run(plainSide, plain.hub), b = await run(ledgerSide, led.hub); return [a, b] }
   return { plainSide, ledgerSide, plain, led, both }
 }
@@ -69,10 +69,10 @@ for (const [name, opts] of [['一般', {}], ['中途加入、看不到前面', {
   })
 }
 
-test('同一段再讀一次：內文從帳本拿，後台只給會變的，已讀數是新的', async () => {
+test('同一段再讀一次：內文從帳本拿，後台少給內文，已讀數是新的', async () => {
   const b = roomBackend()
   b.say('一'); const own = b.mine('二'); b.photo('三')
-  const { hub } = hubOn(b, { ledger: memoryLedger() })
+  const { hub } = hubOn(b, { ledger: createMemoryLedger() })
   await hub.refresh(); await hub.read(ROOM)
   b.seen(own)
   hub.st.logs[ROOM] = []
@@ -86,7 +86,7 @@ test('同一段再讀一次：內文從帳本拿，後台只給會變的，已�
 test('連線送來的那則先落進帳本，下一次讀就不再跟後台要內文', async () => {
   const b = roomBackend()
   b.say('一')
-  const { hub } = hubOn(b, { ledger: memoryLedger() })
+  const { hub } = hubOn(b, { ledger: createMemoryLedger() })
   await hub.refresh(); await hub.read(ROOM)
   b.say('二')
   assert.equal(await hub.take([{ room: ROOM, messages: b.pushed(2) }]), true)
@@ -106,6 +106,15 @@ test('開關關著：交給後台的參數和現在逐字相同，帳本一個�
   await hub.take([{ room: ROOM, messages: b.pushed(2) }])
   assert.deepEqual(b.calls, [ask(), ask({ since: 1, limit: 200, mark: true })])
   assert.deepEqual(touched, [])
+})
+
+test('帳本不收的那一段記一行，畫面照後台的走', async t => {
+  const b = roomBackend(), lines = linesOf(t)
+  b.say('一', { at: '不是時間' })
+  const { hub } = hubOn(b, { ledger: createMemoryLedger() })
+  await hub.refresh(); await hub.read(ROOM)
+  assert.deepEqual(hub.view(ROOM).map(e => e.text), ['一'])
+  assert.deepEqual(lines, [`[ASN] ledger did not take 1 row(s) of ${ROOM} after 0`])
 })
 
 test('用別人的身分代讀的不進帳本，也不從帳本拿', async () => {
@@ -149,6 +158,30 @@ test('後台說已經不是成員：那一格從帳本拿掉，錯誤照樣往�
   fail = true
   await assert.rejects(api.read(ask()), /not_member/)
   assert.equal(ledger.read(ROOM, { from: 1, to: 9 }).messages.length, 0)
+})
+
+test('退出之後，更早送出、較晚回來的回應不會寫回帳本', async () => {
+  const ledger = createMemoryLedger()
+  const answers = []
+  const api = withLedger({ read: () => new Promise((ok, no) => { answers.push({ ok, no }) }) }, { dm: { on: true }, ledger })
+  const early = api.read(ask()), late = api.read(ask())
+  await new Promise(setImmediate)
+  answers[1].no(new Error('HTTP 403 not_member'))
+  await assert.rejects(late, /not_member/)
+  answers[0].ok(one('甲的'))
+  await early
+  assert.equal(ledger.read(ROOM, { from: 1, to: 9 }).messages.length, 0)
+})
+
+test('網頁的憑證讀不懂：登入照走不丟錯，記憶體那份清掉', t => {
+  const lines = linesOf(t)
+  const session = createWebSession({ storage: null })
+  session.setToken(token('u1'))
+  let cleared = 0
+  forgetOnLeave(session, () => { cleared += 1 })
+  session.setToken('a.b.c')
+  assert.equal(cleared, 1)
+  assert.equal(lines.length, 1)
 })
 
 const token = sub => `h.${Buffer.from(JSON.stringify({ sub })).toString('base64url')}.s`
@@ -197,7 +230,7 @@ test('網頁問後台時帶上帳本已有到第幾則；沒有就不帶', () =>
   for (const held_to of [undefined, 0, -1, 1.5, '7']) assert.equal('held_to' in roomReadQuery(ask({ held_to })), false)
 })
 
-test('這一張只有網頁接上帳本；電腦、手機還沒有，照舊直接讀後台', () => {
+test('名單頁：網頁接上帳本；電腦、手機還沒接，照舊直接讀後台', () => {
   assert.equal(transportsFor(capsWeb).ledger, createMemoryLedger)
   assert.equal(transportsFor(capsDesktop).ledger, undefined)
   assert.equal(transportsFor(capsAndroid).ledger, undefined)

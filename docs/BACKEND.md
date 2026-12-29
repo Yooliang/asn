@@ -73,7 +73,7 @@ supabase/
 
 ### 群組讀取少給已有的內文（`room_read` 的 `held_to`，#5162）
 
-`room_read` 可帶 `held_to`（正整數，選填）：這一端的帳本已經連續收到第幾號。這一號以前的訊息照樣回，只少 `body`；沒帶或不是正整數時回應和原本逐字相同。邏輯在 `_shared/held_rows.ts`，用法見 [design/INBOX-LEDGER-5162.md](design/INBOX-LEDGER-5162.md) 第 9.5 節。兩人對話與 `by_node` 不看這個參數。
+`room_read` 可帶 `held_to`（正整數，選填）：從這次的 `since` 之後起，這一端的帳本連續有內文到第幾號。這一號以前的訊息照樣回，只少 `body`；沒帶或不是正整數時回應和原本逐字相同。邏輯在 `_shared/held_rows.ts`，用法見 [design/INBOX-LEDGER-5162.md](design/INBOX-LEDGER-5162.md) 第 9.5 節。兩人對話與 `by_node` 不看這個參數。
 
 ### 附件（照片與檔案）
 
