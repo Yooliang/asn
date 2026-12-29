@@ -1571,4 +1571,20 @@ $function$;
 revoke all on function public.asn_relay_presence_live(text, text, integer) from public, anon, authenticated;
 grant execute on function public.asn_relay_presence_live(text, text, integer) to service_role;
 
+do $caps$
+declare
+  v_def text := replace(pg_catalog.pg_get_functiondef('public.asn_relay_set_node_caps(text, jsonb)'::regprocedure), E'\r', '');
+  v_was constant text := 'caps_at <= now() - relay.online_window() * 3';
+  v_now constant text := 'caps_at <= now() - interval ''7 minutes''';
+begin
+  if position(v_now in v_def) > 0 then
+    return;
+  end if;
+  if (char_length(v_def) - char_length(replace(v_def, v_was, ''))) <> char_length(v_was) then
+    raise exception '節點能力的重寫門檻和預期不同，改不了';
+  end if;
+  execute replace(v_def, v_was, v_now);
+end
+$caps$;
+
 commit;
