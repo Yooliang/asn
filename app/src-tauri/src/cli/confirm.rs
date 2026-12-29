@@ -190,14 +190,23 @@ pub async fn main(sub: &str, argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i
     let now = crate::heartbeat::now_ms();
     let who = me.partner_id.as_ref().map_or_else(|| me.name.clone(), ToString::to_string);
     let again = Unsure::find(&id.work_dir, &mark_name(&["confirm-request", &who, &rid, &kind, summary.trim()], &[]), now);
+    let marked = again.keep(&[], now);
+    if !marked {
+        io.errln("提醒：請求記號寫不進去，這次途中被停掉的話，照原樣再送可能變兩張。");
+    }
     let body = json!({ "room": rid, "as_agent": me.name, "kind": kind, "summary": summary.trim(), "client_id": again.client_id });
     let res = rl.api(&format!("room_confirm_request&room={}", encode_component(&rid)), Some(body)).await.map_err(|e| match http_status(&e) {
-        Some(403) => Fail::new(3, "被擋：不是這個群組的成員"),
-        Some(429) => Fail::new(4, "你在這個群組的待確認請求太多了（最多 5 筆），等主人處理後再送"),
-        Some(409) if e.contains("owner_not_member") => Fail::new(3, "你的主人不在這個群組，請不了確認；先不要動手，在群組說一聲，或寄信問你的主人"),
-        Some(409) if e.contains("no_owner") => Fail::new(NO_OWNER_CODE, format!("{NO_OWNER_TEXT}，請不了確認；先不要動手，請你的主人確認這台電腦有沒有登入 ASN 帳號")),
-        _ if no_answer(&e) && again.keep(&[], now) => backend_and(e, MAYBE_ASKED),
-        _ => backend(e),
+        _ if no_answer(&e) && (marked || again.keep(&[], now)) => backend_and(e, MAYBE_ASKED),
+        _ => {
+            again.clear_if_rejected(&e);
+            match http_status(&e) {
+                Some(403) => Fail::new(3, "被擋：不是這個群組的成員"),
+                Some(429) => Fail::new(4, "你在這個群組的待確認請求太多了（最多 5 筆），等主人處理後再送"),
+                Some(409) if e.contains("owner_not_member") => Fail::new(3, "你的主人不在這個群組，請不了確認；先不要動手，在群組說一聲，或寄信問你的主人"),
+                Some(409) if e.contains("no_owner") => Fail::new(NO_OWNER_CODE, format!("{NO_OWNER_TEXT}，請不了確認；先不要動手，請你的主人確認這台電腦有沒有登入 ASN 帳號")),
+                _ => backend(e),
+            }
+        }
     })?;
     again.done();
     let cid = res.get("id").and_then(Value::as_str).unwrap_or("");

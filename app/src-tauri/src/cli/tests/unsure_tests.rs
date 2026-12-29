@@ -114,3 +114,91 @@ fn 兩封都沒等到回應_各用各的編號_過了十分鐘的才清掉() {
     left.sort();
     assert_eq!((left, id("b", KEEP_MS + 1)), (vec!["b".to_string(), "c".to_string()], b));
 }
+
+#[test]
+fn 寄出當下記號已經寫好_途中被停掉照原樣再寄還是同一封() {
+    use std::sync::Mutex;
+    let work = Arc::new(Mutex::new(None::<PathBuf>));
+    let seen = Arc::new(Mutex::new(Vec::<(String, String, String)>::new()));
+    let (w2, s2) = (work.clone(), seen.clone());
+    let b = Fake::start(move |req: &Req, port: u16| {
+        let action = req.action();
+        if ["send", "room_post", "room_confirm_request"].contains(&action.as_str()) {
+            let dir = w2.lock().unwrap().clone().unwrap().join("unsure");
+            let kept: Vec<String> = std::fs::read_dir(&dir).into_iter().flatten().flatten().filter_map(|e| std::fs::read_to_string(e.path()).ok()).collect();
+            let marked = kept.iter().flat_map(|t| t.lines().skip(1)).collect::<Vec<_>>().join(",");
+            s2.lock().unwrap().push((action.clone(), req.json()["client_id"].as_str().unwrap_or("").to_string(), marked));
+        }
+        if req.method == "PUT" {
+            return Resp::bytes(200, vec![]);
+        }
+        match action.as_str() {
+            "attach_init" => Resp::ok(json!({"id": FILE_ID, "upload_url": format!("http://127.0.0.1:{port}/upload/1?token=<redacted>")})),
+            "send" => Resp::ok(json!({"id": NEW_ID})),
+            "room_post" => Resp::ok(json!({"seq": 3})),
+            "room_list" => Resp::ok(json!({"rooms": [{"id": "g1", "name": "財務小組", "last_seq": 6, "mine": [{"member": "T~T-視窗甲", "read_seq": 2}]}]})),
+            "room_confirm_request" => Resp::ok(json!({"id": "0b9c8f3a-1111-4222-8333-444455556666", "short": "0b9c8f3a", "seq": 7, "status": "pending"})),
+            _ => Resp::ok(json!({"ok": true})),
+        }
+    });
+    let f = fx(&b.url(), Some("T-視窗甲"));
+    *work.lock().unwrap() = Some(f.work());
+    let p = f.home.join("a.txt");
+    std::fs::write(&p, "內容").unwrap();
+    assert_eq!(go(&f.env, &["send", "--to", "PC1", "--body", "x", "--no-reply", "--file", p.to_str().unwrap()], "").0, 0);
+    assert_eq!(go(&f.env, &["send", "--room", "r1", "--body", "x"], "").0, 0);
+    assert_eq!(go(&f.env, &["room", "confirm-request", "--room", "財務小組", "--kind", "spend", "--summary", "付款"], "").0, 0);
+    let seen = seen.lock().unwrap();
+    assert_eq!(seen.len(), 3, "{seen:?}");
+    for (action, sent, marked) in seen.iter() {
+        let want = if action == "send" { format!("{sent},{FILE_ID}") } else { sent.clone() };
+        assert_eq!(marked, &want, "{action} 寄出當下記號就要寫好同一個編號（寄信含附件編號），途中被停掉再寄才不會變兩封");
+    }
+    assert!(marks(&f).is_empty(), "都成功了記號要清掉");
+}
+
+#[test]
+fn 上一趟留下的記號_這趟查詢失敗或被明確拒絕都不刪_再寄還是同一封() {
+    use std::sync::atomic::AtomicUsize;
+    let mode = Arc::new(AtomicUsize::new(0));
+    let m2 = mode.clone();
+    let b = Fake::start(move |req: &Req, _| {
+        let action = req.action();
+        let mode = m2.load(Ordering::SeqCst);
+        match (action.as_str(), mode) {
+            ("room_post", 0) => Resp { status: 500, body: b"{}".to_vec(), ..Resp::ok(json!({})) },
+            ("room_list", 1) => Resp { status: 500, body: b"{}".to_vec(), ..Resp::ok(json!({})) },
+            ("room_post", 2) => Resp { status: 403, body: b"{}".to_vec(), ..Resp::ok(json!({})) },
+            ("room_list", _) => Resp::ok(json!({"rooms": [{"id": "g1", "name": "財務小組", "last_seq": 6, "mine": [{"member": "T~T-視窗甲", "read_seq": 2}]}]})),
+            ("room_post", _) => Resp::ok(json!({"seq": 3})),
+            _ => Resp::ok(json!({"ok": true})),
+        }
+    });
+    let f = fx(&b.url(), Some("T-視窗甲"));
+    let args = ["send", "--room", "財務小組", "--body", "x"];
+    assert_eq!(go(&f.env, &args, "").0, 4, "第一趟沒等到回應，記號留下");
+    assert_eq!(marks(&f).len(), 1);
+    mode.store(1, Ordering::SeqCst);
+    assert_ne!(go(&f.env, &args, "").0, 0, "第二趟查群組就失敗");
+    assert_eq!(marks(&f).len(), 1, "查詢失敗不能刪上一趟的記號");
+    mode.store(2, Ordering::SeqCst);
+    assert_ne!(go(&f.env, &args, "").0, 0, "第三趟被明確拒絕");
+    assert_eq!(marks(&f).len(), 1, "被拒絕也不能刪上一趟的記號，上一趟可能已貼出");
+    mode.store(3, Ordering::SeqCst);
+    assert_eq!(go(&f.env, &args, "").0, 0);
+    let posted = ids_of(&b, "room_post");
+    assert_eq!(posted.len(), 3);
+    assert!(posted.iter().all(|id| id == &posted[0]), "四趟都用同一個編號，群組裡只會有一則：{posted:?}");
+    assert!(marks(&f).is_empty(), "成功後記號清掉");
+}
+
+#[test]
+fn 本趟新建的記號_查詢失敗就刪掉_不擋之後照原樣寄() {
+    let b = Fake::start(move |req: &Req, _| match req.action().as_str() {
+        "room_list" => Resp { status: 500, body: b"{}".to_vec(), ..Resp::ok(json!({})) },
+        _ => Resp::ok(json!({"ok": true})),
+    });
+    let f = fx(&b.url(), Some("T-視窗甲"));
+    assert_ne!(go(&f.env, &["send", "--room", "財務小組", "--body", "x"], "").0, 0);
+    assert!(marks(&f).is_empty(), "還沒寄出就失敗，本趟新建的記號要刪掉");
+}
