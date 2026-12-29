@@ -171,3 +171,47 @@ async fn _8823_電腦手機_後台只認得五樣或是舊後台_畫面照原節
         r.abort();
     }
 }
+
+#[tokio::test(start_paused = true)]
+async fn _8823_真入口_電腦手機十分鐘補漏一次_失敗寫進_log_畫面馬上回原節奏_好了再接住() {
+    assert_eq!(RESUME_EVERY, Duration::from_secs(600), "電腦和手機的補漏是十分鐘一次");
+    let pace = Arc::new(PollPace::default());
+    let shown = Arc::new(Mutex::new(vec![]));
+    let s = shown.clone();
+    let t = tokio::spawn(pace.watch().tell(move |v| s.lock().unwrap().push(v)));
+    let fail = ok();
+    let (calls, call) = backend(Arc::new(Mutex::new(seven())), fail.clone());
+    let logs = Arc::new(Mutex::new(Vec::<String>::new()));
+    let l = logs.clone();
+    let p = pace.clone();
+    let r = tokio::spawn(async move { crate::catch_up::run(&p, call, move |line| l.lock().unwrap().push(line.to_string())).await });
+    pace.set(Health::Well, || true);
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    let last_pace = || shown.lock().unwrap().iter().rev().find(|v| v.get("for_ms").is_some()).cloned().unwrap();
+    assert_eq!(last_pace()["resume_ms"], json!(600_000), "接住就叫畫面改看補漏");
+    let resumes = || calls.lock().unwrap().iter().filter(|(a, _)| a == "resume").count();
+    let before = resumes();
+    tokio::time::sleep(Duration::from_secs(3600)).await;
+    assert_eq!(resumes() - before, 6, "一小時補漏六次");
+    *fail.lock().unwrap() = true;
+    tokio::time::sleep(Duration::from_secs(601)).await;
+    assert!(logs.lock().unwrap().iter().any(|l| l.contains("catch-up failed") && l.contains("resume HTTP 500 internal")), "補漏失敗把原文寫進 log：{:?}", logs.lock().unwrap());
+    tokio::time::sleep(Duration::from_secs(61)).await;
+    assert!(last_pace().get("resume_ms").is_none(), "補漏失敗，畫面馬上回原節奏");
+    *fail.lock().unwrap() = false;
+    tokio::time::sleep(Duration::from_secs(661)).await;
+    assert_eq!(last_pace()["resume_ms"], json!(600_000), "補漏好了再接住");
+    t.abort();
+    r.abort();
+}
+
+#[test]
+fn _8823_電腦手機的啟動真的開了十分鐘補漏_不只電腦() {
+    let setup = include_str!("../lib/setup.rs");
+    let call = "catch_up::run(&rc.link.polls, call, |line| elog!(\"{line}\")).await";
+    assert_eq!(setup.matches(call).count(), 1, "啟動要開補漏迴圈，失敗原文進 log");
+    let at = setup.find(call).unwrap();
+    let block = &setup[setup[..at].rfind("tauri::async_runtime::spawn(async move {").unwrap()..at];
+    assert!(block.contains("r.signed_optional(action, body, Some(&token)).await"), "補漏用簽過名的請求打後台");
+    assert!(!block.contains("cfg(desktop)"), "手機也要開");
+}
