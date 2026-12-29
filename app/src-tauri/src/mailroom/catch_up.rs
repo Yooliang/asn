@@ -114,8 +114,9 @@ pub(crate) async fn run_waiting(relay: std::sync::Arc<crate::relay::Relay>, log:
     let call = |action: &'static str, body: Option<Value>| {
         let relay = relay.clone();
         async move {
-            let got = relay.api(action, body).await;
+            let got = relay.api(action, relay.resume_asking(action, body)).await;
             relay.link.waiting_from(action, &got);
+            relay.resume_heard(action, &got);
             got
         }
     };

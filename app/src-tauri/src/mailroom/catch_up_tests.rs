@@ -199,6 +199,7 @@ fn node_reply() -> Value {
         got["pending"].as_object_mut().unwrap().remove(kind);
     }
     (got["v"], got["cursor"], got["changed"], got["known"]) = (json!(1), json!({ "v": 1, "mail": null, "rooms": {} }), json!({ "roster": "r1" }), json!(["roster", "rooms"]));
+    got["roster_kept"] = json!(true);
     got
 }
 
@@ -216,7 +217,9 @@ async fn until(what: &str, ok: impl Fn() -> bool) {
 async fn _8823_沒畫面的主機_不帶本人簽章也接得住_待辦有才領_舊後台和補漏失敗照原節奏() {
     let state = Arc::new(Mutex::new((200, node_reply())));
     let (url, seen) = plain_backend(state.clone());
-    let relay = Arc::new(crate::relay::Relay::new(url, "fake-test-key".into(), "L".into(), "L-ASN".into()));
+    let relay = Arc::new(crate::relay::Relay::new(url, "fake-test-key".into(), "L".into(), "L-ASN".into()).with_presence_live());
+    relay.note_roster_names(vec!["L-ASN".into()]);
+    relay.live_for_test(600_000);
     let mut ear = relay.link.subscribe();
     let r = relay.clone();
     let task = tokio::spawn(async move { crate::catch_up::run_waiting(r, |_| {}).await });
@@ -230,6 +233,8 @@ async fn _8823_沒畫面的主機_不帶本人簽章也接得住_待辦有才領
     until("五種改成等通知", || waits() == 5).await;
     let asked = seen.lock().unwrap().join("\n");
     assert!(asked.contains("action=resume") && asked.contains(r#""only_marks":true"#), "{asked}");
+    assert!(asked.contains(r#""roster_names":["L-ASN"]"#), "{asked}");
+    assert!(relay.roster_may_rest(), "後台說名單沒變，名單也有變才報");
     assert!(ear.try_recv().is_err(), "沒有待辦就不叫醒");
     relay.link.polls.set(Health::Lost, || true);
     until("斷線馬上回原節奏", || waits() == 0).await;
@@ -247,6 +252,7 @@ async fn _8823_沒畫面的主機_不帶本人簽章也接得住_待辦有才領
         until("又補了一次", || seen.lock().unwrap().len() > was).await;
         tokio::time::sleep(Duration::from_millis(100)).await;
         assert_eq!(waits(), 0, "{name}：照原節奏問");
+        assert!(!relay.roster_may_rest(), "{name}：名單照每分鐘報");
     }
     task.abort();
 }
