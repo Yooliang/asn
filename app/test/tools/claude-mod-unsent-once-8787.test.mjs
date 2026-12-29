@@ -103,3 +103,48 @@ test('#8787 同一輪後來用 asn_send 把同一句寄成功，不再說沒寄�
   await all.end()
   assert.deepEqual(all.prompts, [])
 })
+
+test('#8787 兩封來信用同一句回：前一封寄失敗、後一封寄成功，前一封的失敗照樣講', async () => {
+  const r = rig()
+  await r.start(mail(A))
+  await r.joined(mail(B))
+  await r.say(block('收到', A))
+  r.fail = false
+  await r.say(block('收到', B))
+  await r.end()
+  assert.equal(r.prompts.length, 1)
+  assert.ok(r.prompts[0].includes(`reply_to=${A}`) && !r.prompts[0].includes(B), r.prompts[0])
+})
+
+test('#8787 還不知道本人位址時沒寄成、後來同一句寄成功，不再叫它重寄；同一段失敗兩次只列一次', async () => {
+  const r = rig()
+  r.fail = false
+  await r.start('終端打的字')
+  await r.say(block('做好了', A))
+  await r.ask({ to: ME, body: '做好了' })
+  await r.end()
+  assert.deepEqual(r.prompts, [])
+  const twice = rig()
+  await twice.start(mail(A))
+  await twice.say(block('好了', A))
+  await twice.say(`${block('好了', A)}\n`)
+  await twice.end()
+  assert.equal(times(twice.prompts[0], A), 1, twice.prompts[0])
+})
+
+test('#8787 「未寄出」提醒插進別輪也算提醒過：再沒回，本人收到一則通知；來信裡只是提到這個標記的不算', async () => {
+  const r = rig()
+  await r.start(mail(A))
+  await r.say(block('好了', A))
+  await r.end()
+  await r.start('終端打的字', 't2')
+  await r.joined(r.prompts[0])
+  await r.end('t2')
+  assert.equal(r.prompts.length, 1)
+  assert.deepEqual(r.sent.slice(1).map(argv => argv.some(x => x.includes('AI 沒有逐封回覆'))), [true])
+  const asked = rig()
+  asked.fail = false
+  await asked.start(`${mail(B, 'W/甲')}\n為什麼會跳${UNSENT}？`)
+  await asked.end()
+  assert.deepEqual([asked.prompts, asked.sent.length], [[], 1], '夥伴的信整段回答照樣自動寄回')
+})
