@@ -10,18 +10,21 @@ const flush = () => new Promise(r => setImmediate(r))
 const src = fs.readFileSync(new URL('../../ui/pages/list/use-devices-voice.mjs', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const intervalLine = src.split('\n').find(l => l.trim().startsWith('setInterval(() => { void accounts.refreshQuota()'))
 const paceLine = src.split('\n').find(l => l.trim().startsWith('const accountsPace = createPacedQuery('))
+const accountsBlock = src.slice(src.indexOf('    const accountsPace = createPacedQuery('), src.indexOf("    listPace.onChanged('accounts', accountsAgain)") + "    listPace.onChanged('accounts', accountsAgain)".length)
 
 function boot({ open, visible, rowLine = '', listPace = createListPace(), now = () => 0 }) {
+  const shown = []
+  const listScreen = { onVisibility: fn => shown.push(fn) }
   const n = { quota: 0, roster: 0 }
   const accounts = { refreshQuota: async () => { n.quota++ }, refreshRoster: async () => { n.roster++ } }
-  const listSeen = () => visible
+  const listSeen = () => visible.value ?? visible
   const devicesOpen = () => open
   let tick = null
   let every = null
   const setInterval = (f, ms) => { tick = f; every = ms }
   const paced = o => createPacedQuery({ ...o, now })
-  new Function('accounts', 'listSeen', 'devicesOpen', 'setInterval', 'ROSTER_POLL_MS', 'needsAccounts', 'dims', 'createPacedQuery', 'listPace', `${paceLine}\n${intervalLine}`)(accounts, listSeen, devicesOpen, setInterval, ROSTER_POLL_MS, needsAccounts, { rowLine }, paced, listPace)
-  return { n, tick, every }
+  new Function('accounts', 'listSeen', 'devicesOpen', 'setInterval', 'ROSTER_POLL_MS', 'needsAccounts', 'dims', 'createPacedQuery', 'listPace', 'listScreen', accountsBlock)(accounts, listSeen, devicesOpen, setInterval, ROSTER_POLL_MS, needsAccounts, { rowLine }, paced, listPace, listScreen)
+  return { n, tick, every, show: () => shown.forEach(fn => fn()) }
 }
 
 test('設備與帳號頁開著但視窗藏起來：不讀帳號名單', async () => {
@@ -64,7 +67,8 @@ test('listSeen 把開著的面板視窗也算看得到，且重讀判斷用它',
   const launch = fs.readFileSync(new URL('../../ui/pages/list/launch-state.mjs', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
   assert.match(launch, /export const listSeen = \(\) => listScreen\.visible\(\) \|\| sess\.panelWins\.length > 0/)
   assert.match(launch, /const listShown = async \(\) => \{ await listScreen\.refresh\(\); return listSeen\(\) \}/)
-  assert.ok(intervalLine.includes('(devicesOpen() || needsAccounts(dims.rowLine)) && listSeen()'))
+  assert.ok(src.includes('const accountsWanted = () => (devicesOpen() || needsAccounts(dims.rowLine)) && listSeen()'))
+  assert.ok(intervalLine.includes('if (!accountsWanted()) return'))
   assert.match(src, /listSeen, refreshCliTools/)
 })
 
@@ -88,4 +92,41 @@ test('#8823 補漏模式：帳號名單不自己五分鐘讀一次，額度照�
     for (let i = 0; i < 12; i++) { h.tick(); await flush(); t += ROSTER_POLL_MS }
     assert.deepEqual(h.n, { quota: 12, roster }, JSON.stringify(pace))
   }
+})
+
+test('#8823 補漏說帳號變了、視窗正看不到：記下來，回到看得到時補讀一次，不等兩小時保底', async () => {
+  const visible = { value: true }
+  const listPace = createListPace()
+  const h = boot({ open: true, visible, listPace })
+  listPace.set({ mail_ms: 600_000, for_ms: 3 * 3600_000, resume_ms: 600_000 })
+  await flush()
+  const from = h.n.roster
+  visible.value = false
+  listPace.set({ changed: ['accounts'] })
+  await flush()
+  assert.equal(h.n.roster, from, '看不到時不讀')
+  visible.value = true
+  h.show()
+  await flush()
+  assert.equal(h.n.roster, from + 1, '回來補一次')
+  h.show()
+  await flush()
+  assert.equal(h.n.roster, from + 1, '補過就不再補')
+  visible.value = false
+  listPace.set({ changed: ['accounts'] })
+  visible.value = true
+  h.tick()
+  await flush()
+  assert.equal(h.n.roster, from + 2, '從面板視窗看得到、沒有回前景事件時，五分鐘那一輪補')
+})
+
+test('#8823 只帶待辦的那一則不改節奏，期限到了保底回原本間隔', () => {
+  let t = 0
+  const pace = createListPace({ now: () => t })
+  pace.set({ mail_ms: 600_000, for_ms: 3600_000, resume_ms: 600_000 })
+  pace.set({ pending: ['perm_req'] })
+  assert.equal(pace.resuming(), true, '只帶待辦不關補漏')
+  assert.equal(pace.floor(ROSTER_POLL_MS), 2 * 3600_000)
+  t = 3600_000 + 1
+  assert.equal(pace.floor(ROSTER_POLL_MS), ROSTER_POLL_MS)
 })

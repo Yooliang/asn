@@ -73,6 +73,7 @@ import {
   cliStatus, cliTools, launchPending, listSeen, refreshCliTools, remoteLaunchers, remoteMachines,
   stateLog
 } from './launch-state.mjs'
+import { listScreen } from './list-screen.mjs'
 import {
   closeLaunchPicker, dlgLoginOut, dlgModels, dlgVendors, launchDeviceRowsList, launchPicker, launchPickerKey,
   openPartnerDlg, partnerDlg, partnerModels, pickPartnerModel
@@ -357,8 +358,11 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
     }
     const devicesOpen = () => ['devices', 'accounts'].includes(normalizeCatKey(ui.panel.setting)) || (fourthViewing.value && fourthPage.value?.kind === 'acct')
     const accountsPace = createPacedQuery({ run: () => accounts.refreshRoster(), shownMs: () => listPace.floor(ROSTER_POLL_MS) })
-    setInterval(() => { void accounts.refreshQuota(); if ((devicesOpen() || needsAccounts(dims.rowLine)) && listSeen()) void accountsPace.tick() }, ROSTER_POLL_MS)
-    const accountsAgain = () => { if ((devicesOpen() || needsAccounts(dims.rowLine)) && listSeen()) void accountsPace.wake(true) }
+    let accountsOwed = false
+    const accountsWanted = () => (devicesOpen() || needsAccounts(dims.rowLine)) && listSeen()
+    const accountsAgain = () => { accountsOwed = !accountsWanted(); if (!accountsOwed) void accountsPace.wake(true) }
+    setInterval(() => { void accounts.refreshQuota(); if (!accountsWanted()) return; if (accountsOwed) accountsAgain(); else void accountsPace.tick() }, ROSTER_POLL_MS)
+    listScreen.onVisibility(() => { if (accountsOwed) accountsAgain() })
     listPace.onTurn(accountsAgain)
     listPace.onChanged('accounts', accountsAgain)
     watch(() => needsAccounts(dims.rowLine), on => { if (on && listSeen()) void accounts.refreshRoster() })
