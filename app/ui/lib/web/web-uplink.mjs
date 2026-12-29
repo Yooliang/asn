@@ -5,4 +5,7 @@ export { incoming, LINK_TOKEN_ACTION, outgoing, UPLINK_MAX_BYTES } from '../link
 
 export const canResend = resendRule({ safe: RETRY_SAFE_ACTIONS, keyed: RETRY_KEY_OF })
 
-export const createUplink = ({ find, log }) => createLinkUplink({ find, canResend, log })
+export const createUplink = ({ find, log }) => createLinkUplink({
+  find, canResend,
+  onUnsure: ({ action, code, answered }) => log('[ASN]', answered ? `網頁後台 ${action} 走常駐連線沒有結果：${code}` : `網頁後台 ${action} 走常駐連線沒有回應：${code}`),
+})

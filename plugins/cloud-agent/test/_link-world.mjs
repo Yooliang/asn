@@ -132,8 +132,8 @@ export const mailFrame = (seq, mail) => ({ v: 1, t: 'msg', seq, kind: 'mail', fm
 
 export const wholeRows = text => text.split('\n').slice(0, -1).filter(Boolean).map(l => JSON.parse(l))
 
-export async function linkWorld({ env = {}, args = [], omit = [], edit = {}, bell = false, layer = false, uplink = false, upgrade = true, issue = () => handleLinkToken({ env: k => ({ [LINK_SECRET_ENV]: SECRET })[k], now: Date.now, limiter: { take: () => true } }, NODE, false) } = {}) {
-  const w = { ackedBeforeStored: [], home: tmp(), child: null }
+export async function linkWorld({ env = {}, args = [], omit = [], edit = {}, bell = false, layer = false, uplink = false, answer = null, upgrade = true, issue = () => handleLinkToken({ env: k => ({ [LINK_SECRET_ENV]: SECRET })[k], now: Date.now, limiter: { take: () => true } }, NODE, false) } = {}) {
+  const w = { ackedBeforeStored: [], home: tmp(), child: null, uplinkAnswer: answer }
   const file = name => path.join(w.home, name)
   const text = name => { try { return fs.readFileSync(file(name), 'utf8') } catch { return '' } }
   w.file = file

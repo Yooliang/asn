@@ -42,21 +42,34 @@ export function startLink({ storeMail, pull, log, version, onPace = () => {}, on
   let taking = false
   let asking = 0
   let later = null
+  let noted = false
   const shut = () => { taking = false; asking += 1; clearTimeout(later); later = null }
+  const rest = () => {
+    shut()
+    if (line.state() === 'connected') later = setTimeout(() => void greet(), LINK_REST_MS).unref()
+  }
   async function greet() {
     shut()
     const mine = asking
-    const got = await line.request('whoami', { q: {}, b: null }).catch(e => ({ status: 0, body: { error: e.code ?? e.message } }))
+    const got = await line.request('whoami', { q: {}, b: null }, { retry: true }).catch(e => ({ status: 0, body: { error: e.code ?? e.message } }))
     if (mine !== asking) return
-    taking = got.status === 200 && got.body?.node === cfg.node
-    log(taking ? '即時連線：送東西也走這條' : `即時連線：送東西還不能走這條（${got.body?.error ?? got.status}），照舊用一般請求`)
+    if (got.status === 200 && got.body?.node === cfg.node) {
+      taking = true
+      noted = false
+      log('即時連線：送東西也走這條')
+      return
+    }
+    rest()
+    if (!noted) log(`即時連線：送東西還不能走這條（${got.body?.error ?? got.status}），照舊用一般請求`)
+    noted = true
   }
   async function request(action, parts, retry) {
-    try { return await line.request(action, parts, { retry }) } catch (e) {
-      if (taking) {
-        shut()
-        if (line.state() === 'connected') later = setTimeout(() => void greet(), LINK_REST_MS).unref()
-      }
+    try {
+      const got = await line.request(action, parts, { retry })
+      if (taking && got.status >= 500) rest()
+      return got
+    } catch (e) {
+      if (taking) rest()
       throw e
     }
   }
@@ -90,15 +103,15 @@ export function startLink({ storeMail, pull, log, version, onPace = () => {}, on
   const line = createLinkLine({
     base: cfg.baseUrl, askToken, sink, hello: { kind: 'cloud-agent-node', ver: version },
     store: { load: () => readCursor(log), save: cursor => writeAtomic(cfg.linkState, JSON.stringify({ node: cfg.node, cursor })) },
-    onOpen: () => { log('即時連線：接上了，先補拉一次'); catchUp(); void greet() },
+    onOpen: () => { log('即時連線：接上了，先補拉一次'); void greet(); catchUp() },
     onLost: () => { round += 1; shut(); pace.lost() },
-    onFallback: () => pace.lost(),
+    onFallback: () => { shut(); pace.lost() },
     pack: frame => { pace.sent(frame); return outgoing(frame) }, unpack: incoming,
     through: pass => frame => { pass(frame); pace.heard(frame) },
     accept: frame => caughtRound === round || !Number.isSafeInteger(frame?.seq),
     log: (_tag, text) => log(`即時連線：${text}`),
   })
-  sendVia(createUplink({ find: () => (taking && line.state() === 'connected' ? { request } : null), canResend: resendRule(RETRY), log: (_tag, text) => log(`即時連線：${text}`) }))
+  sendVia(createUplink({ find: () => (taking && line.state() === 'connected' ? { request } : null), canResend: resendRule(RETRY), onUnsure: ({ action, code }) => log(`即時連線：${action} 沒有等到結果（${code}），先改用一般請求`) }))
   line.start()
 
   return {

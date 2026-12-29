@@ -44,7 +44,7 @@ run('#6206 連線接著：拉信、確認、群組、名單、在線都從連線
 })
 
 run('#6206 後台沒開放從連線送：問候沒有回應就全部走一般請求，收信照舊', { uplink: false }, async w => {
-  await w.until(() => said(w, '送東西還不能走這條（timeout）') === 1, '問候逾時')
+  await w.until(() => said(w, '送東西還不能走這條（fallback）') === 1, '問候逾時')
   await pulled(w, 1)
   assert.deepEqual(w.ways().link, [])
   assert.deepEqual([...new Set(w.conns[0].got.filter(f => f.t === 'req').map(f => f.a))], ['whoami'])
@@ -105,8 +105,49 @@ run('#6206 後台從連線明確拒絕：照一般請求的錯誤處理，不改
   const from = w.st.reqs.length
   w.ring({ kind: 'mail' })
   await w.until(() => /inbox HTTP 500 internal/.test(w.log()), '記下拒絕')
-  await sleep(WAIT)
+  await sleep(WAIT / 4)
   assert.ok(!w.ways(from).https.includes('inbox'))
+})
+
+run('#6206 問候沒有回應：連線還在就過一陣子再問，後台好了自己恢復，不用等斷線；同一個原因只記一行', {}, async w => {
+  const real = w.layer.uplink
+  await taken(w)
+  w.layer.uplink = async () => {}
+  await pulled(w, 1)
+  const asked = () => w.conns[0].got.filter(f => f.t === 'req' && f.a === 'whoami').length
+  const before = asked()
+  await w.until(() => asked() >= before + 4, '沒回也一直問候', REST * 8)
+  assert.equal(said(w, '送東西還不能走這條'), 1)
+  w.layer.uplink = real
+  await taken(w, 2)
+  assert.equal(w.conns.length, 1)
+})
+
+run('#6206 問候回來的不是自己這個節點：不走這條', { answer: action => (action === 'whoami' ? [200, { node: 'someone' }] : null) }, async w => {
+  await w.until(() => said(w, '送東西還不能走這條') === 1, '不開放')
+  await pulled(w, 1)
+  assert.deepEqual(w.ways().link, [])
+})
+
+run('#6206 連線那頭一直說沒有結果或自己出錯：名單和在線不會卡死，下一輪改走一般請求', { edit: tick }, async w => {
+  for (const [n, [status, error]] of [[502, 'unreachable'], [500, 'internal']].entries()) {
+    w.uplinkAnswer = null
+    const from = await taken(w, n + 1)
+    w.uplinkAnswer = action => (action === 'roster' ? [status, { error }] : null)
+    await w.until(() => w.ways(from).https.includes('roster'), `${error} 之後名單照送`)
+  }
+})
+
+run('#6206 從連線回來的錯誤和回應，判斷跟一般請求一樣：沒有群組權限就安靜略過，不是 ASN 的回應不當成空信箱', {}, async w => {
+  await taken(w)
+  w.uplinkAnswer = action => ({ room_list: [403, { error: 'forbidden' }], inbox: [200, {}] })[action] ?? null
+  const from = w.st.reqs.length
+  w.ring({ kind: 'mail' })
+  await w.until(() => /inbox 收到的不是 ASN 的回應/.test(w.log()), '認出不是 ASN 的回應')
+  w.ring({ kind: 'room' })
+  await sleep(WAIT)
+  assert.ok(!/room_list HTTP 403/.test(w.log()))
+  assert.deepEqual(w.ways(from).https, [])
 })
 
 test('#6206 哪些動作可以重送和後台同一份', () => {
