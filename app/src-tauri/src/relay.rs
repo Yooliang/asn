@@ -92,6 +92,7 @@ pub struct Relay {
     presence: Mutex<(String, String)>,
     /// 上一次在線回報被後台回 404／400：迴圈放慢再試（#3025），成功一次就清掉
     presence_slow: AtomicBool,
+    pub(crate) acct_sent: Mutex<Option<crate::acct_remote::SentReport>>,
     /// 這次啟動以來，至少有一次在線回報成功（推播權杖要等到這個才註冊：後台要先從在線回報知道這台是手機）
     presence_ok: AtomicBool,
     /// 已經送過離線回報（關閉流程可能走兩次，只送一次，之後迴圈也不再回報）
