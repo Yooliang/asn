@@ -301,8 +301,10 @@ fn _6205_能不能重送_吃後台那一份清單() {
             let mut body = json!({ "marks": {} });
             body[key.as_str().unwrap()] = json!(null);
             assert!(of(action, body.clone()), "{action} {key} 沒帶");
-            body[key.as_str().unwrap()] = json!([]);
-            assert!(!of(action, body), "{action} 帶了 {key} 會寫東西");
+            for sent in [json!([]), json!(false), json!(0)] {
+                body[key.as_str().unwrap()] = sent;
+                assert!(!of(action, body.clone()), "{action} 帶了 {key} 會寫東西");
+            }
         }
     }
     for since in [json!("abc"), json!(" 0"), json!(-1), json!(1.5), json!("1234567890123456"), json!(null)] {
