@@ -96,3 +96,62 @@ async fn 時間往回調_沒寫收件人的信照樣告訴寄件人() {
     h.core.tick(T0 + 900_000 + 200_000).await;
     assert_eq!(h.fr.sent().len(), 2, "隔滿十分鐘可以再說明");
 }
+
+fn put_sent_mark(h: &H, at: u64) {
+    let dir = h.work.path().join("sent");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join(crate::bridge::core::sent_mark_name("T-乙", "W", "W-政策")), at.to_string()).unwrap();
+}
+
+#[tokio::test]
+async fn 時間往回調_轉交以前寄過的信不當成已經回了_照樣提醒() {
+    for reopen in [false, true] {
+        let mut h = harness(&[("T-乙", "idle")]).await;
+        put_sent_mark(&h, T0 + H8 - 600_000);
+        h.forward(mail(1, json!({})), T0 + H8).await;
+        if reopen {
+            h.core = new_core(&h.fr, h.work.path(), h.sessions.path(), h.sink.clone(), T0);
+            h.core.refresh_roster(T0).await;
+            h.core.trim_waits(T0);
+        } else {
+            h.core.clock_back(H8, T0);
+        }
+        h.core.tick(T0 + 301_000).await;
+        assert!(h.said().iter().any(|t| t.contains("（收發室提醒）")), "{reopen} {:?}", h.said());
+    }
+}
+
+#[tokio::test]
+async fn 時間往回調_轉交以後真的寄過的_照樣算回了_不提醒() {
+    let mut h = harness(&[("T-乙", "idle")]).await;
+    h.forward(mail(1, json!({})), T0 + H8).await;
+    put_sent_mark(&h, T0 + H8 + 30_000);
+    h.core.clock_back(H8, T0 + 60_000);
+    h.core.tick(T0 + 400_000).await;
+    h.core.tick(T0 + 700_000).await;
+    assert!(h.core.pending.is_empty());
+    assert!(!h.said().iter().any(|t| t.contains("（收發室提醒）")), "{:?}", h.said());
+}
+
+#[tokio::test]
+async fn 時間往回調_沒寫收件人的那封滿三分鐘就告訴寄件人() {
+    let mut h = harness(&[("T-乙", "idle")]).await;
+    h.fr.put(mail(1, json!({"to_agent": null})));
+    h.core.pull("test", T0 + H8).await;
+    h.core.clock_back(H8, T0);
+    h.core.tick(T0 + 170_000).await;
+    assert!(h.fr.sent().is_empty());
+    h.core.tick(T0 + 200_000).await;
+    assert_eq!(h.fr.sent().len(), 1);
+}
+
+#[tokio::test]
+async fn 時間往回調_等遲到回覆的照樣一天就收掉() {
+    let mut h = harness(&[("T-乙", "idle")]).await;
+    h.forward(mail(1, json!({})), T0 + H8).await;
+    h.core.tick(T0 + H8 + 700_000).await;
+    assert_eq!(h.core.pending[0].state, State::Notified);
+    h.core.clock_back(H8, T0);
+    h.core.tick(T0 + h.core.cfg.late_keep_ms + 1_000).await;
+    assert!(h.core.pending.is_empty());
+}

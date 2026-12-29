@@ -6,7 +6,7 @@ mod abandon; mod calibrate; mod headless_off;
 mod flush;
 mod gauge;
 mod handoff_text;
-mod notice_count; mod shared_with_original; mod chat_note; mod old_closed_mail_3065; mod hold_notice; mod one_transcript_4164;
+mod notice_count; mod shared_with_original; mod chat_note; mod old_closed_mail_3065; mod hold_notice; mod one_transcript_4164; mod clock_back_8734;
 
 fn write_compacts(r: &Rig, after: usize) {
     let dir = r.projects.join("D--Github-工作");
@@ -496,13 +496,4 @@ async fn _2705_存不下來只記一次_不擋交接() {
     assert!(wait_for(|| r.log.has("交接「目標」完成")).await, "存不下來也要照常交接：{:?}", r.log.recent());
     assert_eq!(r.log.count("存不下「自動交接叫過哪一輪」的紀錄"), 1, "同一個毛病只記一次：{:?}", r.log.recent());
     assert!(!r.terminated().is_empty(), "舊視窗照樣關了");
-}
-
-#[tokio::test]
-async fn _8734_時間往回調_巡檢下一輪就跑_不等時鐘追上() {
-    let r = rig_notice(Opt::default(), Arc::new(Mutex::new(Vec::new())));
-    write_compacts(&r, 3);
-    r.ops.compact_ran_at(NOW + 8 * 3_600_000);
-    r.ops.compact_round(true, 2, 80, quota_ok).await;
-    assert!(wait_for(|| !r.env.told.lock().unwrap().is_empty()).await, "{:?}", r.log.recent());
 }

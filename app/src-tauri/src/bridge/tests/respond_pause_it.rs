@@ -332,3 +332,20 @@ async fn _8734_時間往回調_暫時出錯的下一輪就再試_不等時鐘追
     c.tick(TQ + 1_000).await;
     assert_eq!(ids(&sink).len(), 2);
 }
+
+#[tokio::test]
+async fn _8734_時間往回調_額度重置時間照後台給的_沒給時間的一小時後就再試() {
+    let unknown = || WorkerLine::Line(json!({"type": "rate_limit_event", "rate_limit_info": {"status": "rejected", "rateLimitType": "five_hour"}}).to_string());
+    for (line, after, tries) in [(quota_line(RESETS_S), HOUR + 1_000, 1), (unknown(), HOUR + 1_000, 2)] {
+        let r = Rig::new();
+        let (mut c, sink) = r.boot(TQ).await;
+        r.fr.put(mail(1, json!({"to_agent": ME})));
+        c.pull("test", TQ).await;
+        c.on_worker_line(line, TQ + 1_000).await;
+        c.on_worker_line(failed("You've hit your limit"), TQ + 1_001).await;
+        let back = TQ + 2_000 - 8 * HOUR;
+        c.clock_back(8 * HOUR, back);
+        c.tick(back + after).await;
+        assert_eq!(ids(&sink).len(), tries);
+    }
+}

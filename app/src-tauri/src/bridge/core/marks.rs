@@ -123,6 +123,17 @@ impl Core {
         })
     }
 
+    pub(super) fn drop_sent_marks_after(&self, now: u64) {
+        for e in std::fs::read_dir(self.cfg.work_dir.join("sent")).into_iter().flatten().flatten() {
+            let later = std::fs::read_to_string(e.path()).ok().and_then(|s| s.trim().parse::<u64>().ok()).is_some_and(|t| t >= now);
+            if later {
+                if let Err(err) = std::fs::remove_file(e.path()) {
+                    self.log.line(&format!("sent mark from before the clock change not removed: {err}"));
+                }
+            }
+        }
+    }
+
     pub(super) fn prune_marks(&mut self) {
         if self.now.saturating_sub(self.pruned_at) < 3_600_000 {
             return;

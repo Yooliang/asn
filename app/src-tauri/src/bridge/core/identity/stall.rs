@@ -19,6 +19,13 @@ pub(super) struct Stall {
     told_at: Option<u64>,
 }
 
+impl super::Identity {
+    pub(in crate::bridge) fn clock_back(&mut self, now: u64) {
+        self.stall.since = self.stall.since.map(|t| t.min(now));
+        self.stall.told_at = self.stall.told_at.map(|t| t.min(now));
+    }
+}
+
 impl Core {
     /// 給畫面讀的「夥伴資料檔讀不成」狀態（和管理端共用同一個）
     pub fn directory_health(&self) -> Arc<crate::bridge::roster_health::DirectoryHealth> {

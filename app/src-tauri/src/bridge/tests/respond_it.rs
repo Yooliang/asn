@@ -347,6 +347,22 @@ async fn _8734_時間往回調_沒寫出回答的照樣安靜一分鐘就通知(
     h.core.on_worker_line(res("好的"), T0 + H8 + 1_000).await;
     h.core.tick(T0 + H8 + 2_000).await;
     h.core.clock_back(H8, T0);
+    h.core.tick(T0 + 59_000).await;
+    assert!(told(&h).is_empty());
     h.core.tick(T0 + 61_000).await;
+    assert_eq!(told(&h).len(), 1);
+}
+
+#[tokio::test]
+async fn _8734_時間往回調_做超過十分鐘才結束又沒寫回答的照樣通知() {
+    const H8: u64 = 8 * 3_600_000;
+    let mut h = respond_harness().await;
+    h.core.tick(T0 + H8).await;
+    asked(&mut h, 1, T0 + H8 + 1_000).await;
+    h.core.tick(T0 + H8 + 700_000).await;
+    h.core.clock_back(H8, T0 + 701_000);
+    h.core.on_worker_line(res("好的"), T0 + 702_000).await;
+    h.core.tick(T0 + 703_000).await;
+    h.core.tick(T0 + 764_000).await;
     assert_eq!(told(&h).len(), 1);
 }
