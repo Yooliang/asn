@@ -12,8 +12,8 @@ const SIG = 'public.asn_relay_compact_notice(text,text,integer,text,text,integer
 const def = async db => (await rows(db, `select pg_get_functiondef('${SIG}'::regprocedure) d`, []))[0].d
 const notice = (db, kind) => one(db, 'public.asn_relay_compact_notice($1, $2, 3, $3, null, null, $4, 2)', [PC, '小派', kind, P(1)])
 
-async function world() {
-  const db = await boot(() => true)
+async function world(only = () => true) {
+  const db = await boot(only)
   await db.exec(`insert into relay.partners(partner_id, tenant_id, node, current_name, current_session, engine) values ('${P(1)}', '${T1}', '${PC}', '小派', '${S(1)}', 'pi')`)
   return db
 }
@@ -35,7 +35,7 @@ test('#1917 後台程式認得的種類，資料庫都收', { skip }, async () =
 
 test('#1917 退得乾淨、重複套不會壞，權限不變', { skip }, async () => {
   const before = await boot(f => f < F)
-  const db = await world()
+  const db = await world(f => f <= F)
   const now = await def(db)
   await db.exec(read(F))
   assert.equal(await def(db), now)

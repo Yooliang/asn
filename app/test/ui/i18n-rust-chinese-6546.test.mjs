@@ -6,11 +6,12 @@ import path from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import {
-  RUST_BASELINE, RUST_BASELINE_GIT, RUST_SCOPE, cfgTestModuleFiles, countRustChineseLines, explainRustBetter, explainRustWorse, isCountedRustFile, rustChineseLines, scanRustChinese,
+  FLAG_ROW, RUST_BASELINE, RUST_BASELINE_GIT, RUST_SCOPE, cfgTestModuleFiles, countRustChineseLines, explainRustBetter, explainRustWorse, isCountedRustFile, rustChineseLines, scanRustChinese,
 } from '../../../ci/rust-chinese-ratchet.mjs'
 import { addedSinceBase, compareCounts, movedLinesSince, readBaseline } from '../../../ci/ui-chinese-ratchet.mjs'
 import { existsAt, resolveBaseRef, showAt } from '../helpers/pr-base.mjs'
 import { renamedSince } from '../../../ci/comment-lines.mjs'
+import { rustProd } from '../helpers/rust-source-scan.mjs'
 import { repoRoot } from '../../../build/lib/root.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')
@@ -82,6 +83,17 @@ test('#6546 自證：新加一句中文錯誤會被抓，加在 cfg(test)／elog
   ])
   assert.match(explainRustWorse(worse), /app\/src-tauri\/src\/a\.rs：現在 2 行，基準 1 行/)
   assert.match(explainRustBetter([{ file: 'app/src-tauri/src/a.rs', allowed: 3, now: 1 }]), /rust-chinese-ratchet\.mjs --update/)
+})
+
+test('#6546 環境變數登記表的說明不算：只給開發看，只有登記表有這種列，正式程式不拿去顯示', () => {
+  const row = 'prod("ASN_X", None, "關（設 1 開）", "做什麼用", &["a.rs"], NO_FN),'
+  assert.equal(countRustChineseLines(`static F: &[Flag] = &[\n    ${row}\n];\n`), 0)
+  assert.equal(countRustChineseLines('const NO_FN: Pin = Pin::Unpinned("沒有可呼叫的函式");\nfn a() { show("prod(壞了"); }\n'), 2)
+  const src = path.join(repoRoot, 'app/src-tauri/src')
+  const files = fs.readdirSync(src, { recursive: true }).map(f => String(f).replaceAll('\\', '/')).filter(f => f.endsWith('.rs'))
+  const read = f => fs.readFileSync(path.join(src, f), 'utf8')
+  assert.deepEqual(files.filter(f => read(f).split('\n').some(line => FLAG_ROW.test(line.trim()))), ['flags/table.rs'])
+  assert.deepEqual(files.filter(f => /\bFLAGS\b/.test(read(f)) && isCountedRustFile(`app/src-tauri/src/${f}`) && /\.(?:purpose|default)\b/.test(rustProd(read(f)))), [])
 })
 
 test('#6546 自證：cfg(test) 掛在函式上不是測試區塊，後面的中文照樣掃到', () => {
