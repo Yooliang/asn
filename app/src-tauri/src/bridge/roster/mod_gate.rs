@@ -118,11 +118,13 @@ pub fn mod_flight_view(dir: &Path, sid: &str, id: &str) -> FlightView {
         return FlightView::Gone;
     }
     let Ok(v) = serde_json::from_str::<Value>(&text) else { return FlightView::Torn };
-    if v.get("sessionId").and_then(Value::as_str) != Some(sid) || v.get("detail").and_then(Value::as_str).map(str::trim) == Some(MOD_ENDED_DETAIL) {
+    if v.get("sessionId").and_then(Value::as_str) != Some(sid) {
         return FlightView::Gone;
     }
+    let ended = v.get("detail").and_then(Value::as_str).map(str::trim) == Some(MOD_ENDED_DETAIL);
     match v.get("control").filter(|c| c.get("id").and_then(Value::as_str) == Some(id)) {
         Some(c) => FlightView::Answered(c.get("ok").and_then(Value::as_bool).unwrap_or(false), c.get("detail").and_then(Value::as_str).unwrap_or("").to_string()),
+        None if ended => FlightView::Gone,
         None => FlightView::Waiting(v.get("state").and_then(Value::as_str).unwrap_or("").to_string()),
     }
 }
