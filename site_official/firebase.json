@@ -38,9 +38,8 @@
         ]
       },
       {
-        "source": "/link{,/**}",
+        "source": "/link/config.mjs",
         "headers": [
-          { "key": "Content-Security-Policy", "value": "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src https://relay.myasn.app https://etccgmkrosbzpltudlgt.supabase.co; frame-ancestors 'none'; base-uri 'self'; form-action 'none'" },
           { "key": "Referrer-Policy", "value": "no-referrer" },
           { "key": "Cache-Control", "value": "no-store" }
         ]

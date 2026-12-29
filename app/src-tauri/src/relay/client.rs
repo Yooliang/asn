@@ -655,8 +655,8 @@ impl Relay {
             self.log_server_error(name, status.as_u16(), 1, &String::from_utf8_lossy(&bytes));
         }
         if !status.is_success() {
-            let err = serde_json::from_slice::<Value>(&bytes).ok().and_then(|d| d.get("error").and_then(Value::as_str).map(String::from)).unwrap_or_default();
-            return Err(format!("{name} HTTP {} {err}", status.as_u16()).trim().to_string());
+            let data = serde_json::from_slice::<Value>(&bytes).unwrap_or_default();
+            return Err(format!("{name} HTTP {} {}", status.as_u16(), code_of(status.as_u16(), &data)).trim().to_string());
         }
         if bytes.len() > max {
             return Err(format!("{name} 回應太大"));
@@ -698,7 +698,7 @@ fn api_result(action: &str, status: u16, data: Value) -> Result<Value, String> {
     if (200..300).contains(&status) {
         return Ok(data);
     }
-    let err = data.get("error").and_then(Value::as_str).unwrap_or("");
+    let err = code_of(status, &data);
     let err = match data.get("scope").and_then(Value::as_str).filter(|s| !s.is_empty() && !err.is_empty()) {
         Some(scope) => format!("{err}:{scope}"),
         None => err.to_string(),

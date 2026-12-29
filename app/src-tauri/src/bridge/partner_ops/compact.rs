@@ -291,7 +291,11 @@ impl PartnerOps {
         self.compact.lock().unwrap_or_else(|e| e.into_inner()).writer = Some(w);
     }
 
-    /// 測試用：把巡檢的限速歸零，讓測試連續巡檢好幾次（正式程式照舊每 `TICK_MS` 一次）
+    #[cfg(test)]
+    pub(crate) fn compact_ran_at(&self, ms: u64) {
+        self.compact.lock().unwrap_or_else(|e| e.into_inner()).last_ms = ms;
+    }
+
     #[cfg(test)]
     pub(crate) fn compact_rewind_throttle(&self) {
         self.compact.lock().unwrap_or_else(|e| e.into_inner()).last_ms = 0;
@@ -374,7 +378,7 @@ impl PartnerOps {
         let now = self.env.now_ms();
         {
             let mut st = self.compact.lock().unwrap_or_else(|e| e.into_inner());
-            if manual.is_empty() && now.saturating_sub(st.last_ms) < TICK_MS {
+            if manual.is_empty() && crate::bridge::clock_step::in_last(now, st.last_ms, TICK_MS) {
                 return;
             }
             st.last_ms = now;
