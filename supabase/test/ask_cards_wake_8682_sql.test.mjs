@@ -5,7 +5,7 @@ import { guest, id, PC, pc, PHN, phone, PID, post, get, skip, U1, U2, world } fr
 import { migrationFiles, readMigration, runnable } from '../tools/schema-lib.mjs'
 
 closeAtEnd()
-const HOUR = '20261228682000_card_wake_hour.sql', UNREAD = '20261228682100_own_post_unread.sql'
+const HOUR = '20261228682000_card_wake_hour.sql', UNREAD = '20261228682100_own_post_unread.sql', NEWS = '20261229140000_link_news.sql'
 const mig = f => readMigration(f), down = f => readMigration(`../rollback/${f.replace('.sql', '_down.sql')}`)
 const FNS = ['relay.room_wake_filter', 'public.asn_relay_room_post', 'public.asn_relay_group_read']
 const AI = `${PC}~p01`, ME = `~u:${U1}`
@@ -27,13 +27,13 @@ test('#8682 更新檔：檔號不撞、權限不變、能重跑；回復檔換�
   }
   const w = await world()
   const now = await shape(w.db)
-  for (const f of [HOUR, UNREAD, HOUR, UNREAD]) await w.db.exec(runnable(mig(f)))
+  for (const f of [HOUR, UNREAD, HOUR, UNREAD, NEWS]) await w.db.exec(runnable(mig(f)))
   assert.deepEqual(await shape(w.db), now)
   for (const f of [HOUR, UNREAD]) await w.db.exec(runnable(down(f)))
   const old = await shape(w.db)
   assert.deepEqual(old.map(x => [x.fn, x.acl]), now.map(x => [x.fn, x.acl]))
   assert.ok(old.every((x, i) => x.def !== now[i].def))
-  for (const f of [HOUR, UNREAD]) await w.db.exec(runnable(mig(f)))
+  for (const f of [HOUR, UNREAD, NEWS]) await w.db.exec(runnable(mig(f)))
   assert.deepEqual(await shape(w.db), now)
 })
 

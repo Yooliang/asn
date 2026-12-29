@@ -19,15 +19,44 @@ export type LinePushDeps = {
   fetchFn?: typeof fetch;
   log?: (...a: unknown[]) => void;
   wait?: (ms: number) => Promise<void>;
+  afterQuotaNotice?: (notice: Json) => Promise<void>;
 };
 
 const sleep = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
 
-export function linePushDeps(env: (k: string) => string | undefined, rpc: Rpc, fetchFn?: typeof fetch): LinePushDeps | null {
+export function linePushDeps(env: (k: string) => string | undefined, rpc: Rpc, fetchFn?: typeof fetch, afterQuotaNotice?: (notice: Json) => Promise<void>): LinePushDeps | null {
   const token = (env(LINE_PUSH_TOKEN_ENV) ?? "").trim();
   const roomUrl = liffRoomUrl(env);
-  return token && roomUrl ? { rpc, token, roomUrl, fetchFn } : null;
+  return token && roomUrl ? { rpc, token, roomUrl, fetchFn, afterQuotaNotice } : null;
 }
+
+async function quotaPaused(deps: LinePushDeps, log: (...a: unknown[]) => void, room: string): Promise<boolean> {
+  const { data, error } = await deps.rpc("asn_relay_line_push_gate", {});
+  if (error) {
+    if (!rpcMissing(error)) log("line_push gate", "rpc_error", room);
+    return false;
+  }
+  return data?.try_now === false;
+}
+
+async function quotaNotice(deps: LinePushDeps, log: (...a: unknown[]) => void, room: string): Promise<void> {
+  const { data, error } = await deps.rpc("asn_relay_line_push_quota", { p_room: room });
+  if (error || data?.error) {
+    if (!error || !rpcMissing(error)) log("line_push quota", error ? "rpc_error" : data?.error, room);
+    return;
+  }
+  if (data?.notify === "sent") {
+    if (deps.afterQuotaNotice) await deps.afterQuotaNotice(data);
+  } else if (data?.notify !== "skipped") {
+    log("line_push quota notice", String(data?.notify ?? "no_reply"), room);
+  }
+}
+
+export const lineQuotaWake = (ring: (topic: string) => Promise<unknown>, push: (node: string) => void) => async (notice: Json): Promise<void> => {
+  const topics = Array.isArray(notice.bell_topics) ? notice.bell_topics : [];
+  for (const t of new Set<string>(topics.filter((t: unknown): t is string => typeof t === "string" && t.length > 0))) await ring(t);
+  if (typeof notice.node === "string") push(notice.node);
+};
 
 export const linePushText = (url: string) => `${LINE_PUSH_TEXT}\n${url}`;
 
@@ -63,15 +92,18 @@ export async function linePushAfterPost(deps: LinePushDeps | null, room: string,
     return 0;
   }
   let sent = 0;
-  let quota = false;
-  for (const t of data.targets) {
-    if (typeof t?.id !== "number" || typeof t?.to !== "string") continue;
-    const r: LinePushResult = quota ? { result: "quota", error: "monthly_limit" } : await sendOne(deps, t.to, url);
+  const targets = data.targets.filter((t: Json) => typeof t?.id === "number" && typeof t?.to === "string");
+  const paused = targets.length > 0 && await quotaPaused(deps, log, room);
+  if (paused) log("line_push paused", targets.length, room);
+  let quota = paused;
+  for (const t of targets) {
+    const r: LinePushResult = quota ? { result: "quota", error: "paused" } : await sendOne(deps, t.to, url);
     if (r.result === "sent") sent++;
     if (r.result === "quota") quota = true;
-    if (r.result !== "sent") log("line_push send", r.error, room);
+    if (r.result !== "sent" && !paused) log("line_push send", r.error, room);
     const done = await deps.rpc("asn_relay_line_push_result", { p_id: t.id, p_result: r.result, p_error: r.error });
     if (done.error || done.data?.error) log("line_push result", done.error ? "rpc_error" : done.data?.error, room);
   }
+  if (quota) await quotaNotice(deps, log, room);
   return sent;
 }
