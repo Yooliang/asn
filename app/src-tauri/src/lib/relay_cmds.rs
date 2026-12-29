@@ -249,7 +249,7 @@ pub(super) async fn acct_remote_report(app: State<'_, App>) -> Result<Value, Str
 pub(super) async fn report_accounts(relay: Arc<Relay>, work_dir: std::path::PathBuf) -> Result<Value, String> {
     static REPORT_LOG: std::sync::Mutex<acct_remote::ReportLog> = std::sync::Mutex::new(acct_remote::ReportLog::new());
     let write = |line: String| account_note(&work_dir, line);
-    let r = collect_and_report(relay, work_dir.clone(), &write).await;
+    let r = acct_remote::report_here(&relay, &work_dir, &write).await;
     let line = REPORT_LOG.lock().unwrap_or_else(|e| e.into_inner()).line(&r);
     if let Some(line) = line {
         write(line);
@@ -266,15 +266,5 @@ fn account_note(work_dir: &std::path::Path, line: String) {
 #[cfg(feature = "gui")]
 #[cfg(desktop)]
 pub(super) async fn login_turned(relay: Arc<Relay>, work_dir: std::path::PathBuf) -> bool {
-    match tauri::async_runtime::spawn_blocking(claude_accounts::local_list).await {
-        Ok(list) => acct_remote::login_turned(&relay, &list, &|line| account_note(&work_dir, line)).await,
-        Err(_) => true,
-    }
-}
-
-#[cfg(feature = "gui")]
-#[cfg(desktop)]
-pub(super) async fn collect_and_report(relay: Arc<Relay>, work_dir: std::path::PathBuf, write: &(impl Fn(String) + Sync)) -> Result<Value, String> {
-    let list = tauri::async_runtime::spawn_blocking(claude_accounts::local_list).await.map_err(|e| e.to_string())?;
-    acct_remote::report_live(&relay, &list, &work_dir, write).await
+    acct_remote::login_turned_here(&relay, &|line| account_note(&work_dir, line)).await
 }

@@ -19,6 +19,10 @@ pub(crate) mod login_code_req;
 #[path = "perm_kept.rs"]
 mod kept;
 
+#[cfg(any(term_host, test))]
+#[path = "perm_told.rs"]
+pub(crate) mod told;
+
 const REQ_TTL_MS: u64 = 600_000;
 const MAX_SENDS: u32 = 6;
 const RETRY_MS: u64 = 60_000;
@@ -154,6 +158,8 @@ pub struct Tracker {
     withdraw: Vec<String>,
     #[cfg(any(term_host, test))]
     pub(crate) login_keys: login_code_req::Keys,
+    #[cfg(any(term_host, test))]
+    pub(crate) told: told::Told,
 }
 
 impl Tracker {
@@ -280,6 +286,11 @@ impl Tracker {
     }
 
     #[cfg(any(term_host, test))]
+    pub(crate) fn waiting(&self) -> bool {
+        self.has_active() || !self.told.unsent().is_empty()
+    }
+
+    #[cfg(any(term_host, test))]
     pub(crate) fn drop_stale_keys(&mut self) {
         let live: Vec<String> = self.tracks.values().filter_map(|t| t.id.clone()).collect();
         self.login_keys.keep_only(&live);
@@ -391,6 +402,7 @@ impl Entry {
 #[cfg(term_host)]
 mod live {
     use super::*;
+    use super::told::Told;
     use crate::launch::term::{self, LiveTerms, PhoneOffer};
     use crate::relay::Relay;
     use serde_json::{json, Value};
@@ -427,18 +439,33 @@ mod live {
         tokio::task::spawn_blocking(move || term::window_phone_answer(&terms, &notice, &hash, n)).await.unwrap_or_else(|e| Err(e.to_string()))
     }
 
-    pub(super) async fn result(relay: &Relay, data_dir: &Path, id: &str, status: &str, hash: &str, detail: &str) {
-        let _ = relay.api("perm_req_result", Some(json!({ "id": id, "status": status, "detail": detail }))).await;
+    async fn tell(relay: &Relay, told: &mut Told, id: &str) -> bool {
+        let reply = relay.api("perm_req_result", told.body(id)).await;
+        told.answered(id, reply)
+    }
+
+    pub(super) async fn result(relay: &Relay, data_dir: &Path, told: &mut Told, id: &str, status: &str, hash: &str, detail: &str) {
+        told.keep(id, status, detail, crate::auth::now_ms());
+        tell(relay, told, id).await;
         crate::term_remote::log_event(data_dir, &format!("perm_{status}"), id, hash, 0, &term::mismatch_detail(hash, detail));
     }
 
-    async fn execute_taken(relay: &Relay, terms: &Arc<LiveTerms>, data_dir: &Path, tracker: &mut Tracker, row: &Value) {
+    async fn execute_taken(relay: &Relay, terms: &Arc<LiveTerms>, data_dir: &Path, tracker: &mut Tracker, row: &Value, asked: std::time::Duration) {
         let Some(id) = row.get("id").and_then(Value::as_str) else { return };
+        if tracker.told.has(id) {
+            tell(relay, &mut tracker.told, id).await;
+            return;
+        }
         let secret = tracker.login_keys.remove(id);
         let taken = tracker.take(id);
+        if let Some((slot, hash)) = taken.as_ref().filter(|_| crate::handed::unsure(row, asked)) {
+            result(relay, data_dir, &mut tracker.told, id, "failed", hash, crate::handed::UNSURE).await;
+            tracker.retry(slot);
+            return;
+        }
         if secret.is_some() || login_code_req::is_login_code(row) {
             let window = taken.as_ref().map(|(name, _)| name.clone());
-            if login_code_req::finish(relay, terms, data_dir, id, secret, taken, row).await.reopen() {
+            if login_code_req::finish(relay, terms, data_dir, &mut tracker.told, id, secret, taken, row).await.reopen() {
                 if let Some(name) = window {
                     tracker.reopen(&name);
                 }
@@ -446,19 +473,19 @@ mod live {
             return;
         }
         let Some((key, tracked)) = taken else {
-            result(relay, data_dir, id, "failed", "-", GONE_TEXT).await;
+            result(relay, data_dir, &mut tracker.told, id, "failed", "-", GONE_TEXT).await;
             return;
         };
         let slot = key.clone();
         let plan = plan_taken(&key, &tracked, row, &|n| crate::launch::window_launch::lookup(n));
         match plan {
-            Err(why) => result(relay, data_dir, id, "failed", &tracked, why).await,
+            Err(why) => result(relay, data_dir, &mut tracker.told, id, "failed", &tracked, why).await,
             Ok(Taken::Window { name, hash, n }) => match term::askable_window_notices().into_iter().find(|w| window_key(&w.name) == window_key(&name)) {
-                None => result(relay, data_dir, id, "failed", &hash, GONE_TEXT).await,
+                None => result(relay, data_dir, &mut tracker.told, id, "failed", &hash, GONE_TEXT).await,
                 Some(notice) => match answer_window(terms, notice, &hash, n).await {
-                    Ok(()) => result(relay, data_dir, id, "done", &hash, "").await,
+                    Ok(()) => result(relay, data_dir, &mut tracker.told, id, "done", &hash, "").await,
                     Err(e) => {
-                        result(relay, data_dir, id, "failed", &hash, &e).await;
+                        result(relay, data_dir, &mut tracker.told, id, "failed", &hash, &e).await;
                         tracker.retry(&slot);
                     }
                 },
@@ -467,9 +494,9 @@ mod live {
                 let (terms, hash2, who) = (terms.clone(), hash.clone(), partner.to_string());
                 let sent = tokio::task::spawn_blocking(move || term::partner_phone_answer(&terms, &partner, &hash2, n)).await.unwrap_or_else(|e| Err(e.to_string()));
                 match sent {
-                    Ok(code) => result(relay, data_dir, id, "done", &hash, if note_answer(relay, &who, code).await { "noted" } else { "" }).await,
+                    Ok(code) => result(relay, data_dir, &mut tracker.told, id, "done", &hash, if note_answer(relay, &who, code).await { "noted" } else { "" }).await,
                     Err(e) => {
-                        result(relay, data_dir, id, "failed", &hash, &e).await;
+                        result(relay, data_dir, &mut tracker.told, id, "failed", &hash, &e).await;
                         tracker.retry(&slot);
                     }
                 }
@@ -477,11 +504,16 @@ mod live {
         }
     }
 
-    /// 領取手機的決定並執行（只有進行中的請求才會呼叫）。回傳 true＝後台有回應
     pub async fn take_step(relay: &Relay, terms: &Arc<LiveTerms>, data_dir: &Path, tracker: &mut Tracker) -> bool {
-        let Ok(v) = relay.api("perm_req_take", Some(json!({}))).await else { return false };
+        for id in tracker.told.unsent() {
+            if !tell(relay, &mut tracker.told, &id).await {
+                break;
+            }
+        }
+        let asked = crate::handed::asking();
+        let Ok(v) = relay.api("perm_req_take", Some(json!({ "again": true }))).await else { return false };
         for row in v.get("requests").and_then(Value::as_array).cloned().unwrap_or_default() {
-            execute_taken(relay, terms, data_dir, tracker, &row).await;
+            execute_taken(relay, terms, data_dir, tracker, &row, asked).await;
         }
         for id in v.get("closed").and_then(Value::as_array).into_iter().flatten().filter_map(|c| c.get("id").and_then(Value::as_str)) {
             if tracker.closed(id).is_some() {
@@ -497,7 +529,7 @@ mod live {
         let tick_every = std::time::Duration::from_secs(TICK_SECS);
         let mut ticker = tokio::time::interval_at(tokio::time::Instant::now() + tick_every, tick_every);
         ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-        let mut last_take = std::time::Instant::now();
+        let mut last_take = tokio::time::Instant::now();
         let mut polls = relay.link.polls.watch();
         loop {
             tokio::select! {
@@ -505,7 +537,7 @@ mod live {
                     if signed_in() {
                         let take_due = should_take(true, last_take.elapsed().as_secs(), polls.every(crate::poll_pace::Poll::Command, std::time::Duration::from_secs(tracker.take_every_secs())).as_secs(), false);
                         if tick(relay.as_ref(), &terms, &data_dir, &mut tracker, take_due).await {
-                            last_take = std::time::Instant::now();
+                            last_take = tokio::time::Instant::now();
                         }
                         kept.save(&tracker);
                     } else {
@@ -513,10 +545,10 @@ mod live {
                     }
                 }
                 why = async { tokio::select! { _ = wake.notified() => "門鈴叫醒", _ = polls.refill() => "保底回到原節奏" } } => {
-                    if signed_in() && should_take(tracker.has_active(), last_take.elapsed().as_secs(), tracker.take_every_secs(), true) {
+                    if signed_in() && should_take(tracker.waiting(), last_take.elapsed().as_secs(), tracker.take_every_secs(), true) {
                         elog!("權限框：{why}，立刻領取手機的決定");
                         if take_step(relay.as_ref(), &terms, &data_dir, &mut tracker).await {
-                            last_take = std::time::Instant::now();
+                            last_take = tokio::time::Instant::now();
                         } else {
                             elog!("權限框：領取手機的決定失敗，等保底再試");
                         }
@@ -533,7 +565,7 @@ mod live {
         let now = crate::auth::now_ms();
         for action in tracker.plan(&keys, now) {
             match action {
-                Action::Cancel { id } => result(relay, data_dir, &id, "cancelled", "-", "提示已經不在了").await,
+                Action::Cancel { id } => result(relay, data_dir, &mut tracker.told, &id, "cancelled", "-", "提示已經不在了").await,
                 Action::Create { name, hash, quiet } => {
                     let Some(e) = entries.iter().find(|e| e.key() == name && e.offer.hash == hash) else { continue };
                     let partner_id = match &e.origin {
@@ -571,7 +603,7 @@ mod live {
                 }
             }
         }
-        let taken = take_due && tracker.has_active() && take_step(relay, terms, data_dir, tracker).await;
+        let taken = take_due && tracker.waiting() && take_step(relay, terms, data_dir, tracker).await;
         tracker.drop_stale_keys();
         publish_asked(tracker.asked_keys());
         taken
@@ -595,3 +627,7 @@ mod login_code_tests;
 #[cfg(test)]
 #[path = "perm_remote_tests.rs"]
 mod tests;
+
+#[cfg(all(test, term_host))]
+#[path = "perm_take_again_8683_tests.rs"]
+mod take_again_8683_tests;

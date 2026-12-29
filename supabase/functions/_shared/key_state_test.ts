@@ -22,3 +22,8 @@ Deno.test("金鑰不認：查不到原因時和舊後台一樣只回錯誤碼，
   const r = await refused(null, { message: "boom" });
   assertEquals([r.status, r.body], [401, { error: "unauthorized" }]);
 });
+
+Deno.test("#8211 金鑰對但帳號停用：另外帶停用的代號；舊用戶端看的狀態碼、錯誤碼、原因都不變，才不會丟信或清掉本機的信", async () => {
+  const r = await refused("tenant_inactive");
+  assertEquals([r.status, r.body], [401, { error: "unauthorized", reason: "unknown", code: "tenant_inactive" }]);
+});

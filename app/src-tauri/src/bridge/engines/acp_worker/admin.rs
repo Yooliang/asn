@@ -121,10 +121,12 @@ impl Worker {
         LoadState::Loading
     }
 
-    /// 動手前的共同檢查：正在處理信件、正在啟動或正在關閉時不動（回原因）
-    fn admin_busy(s: &super::St) -> Result<(), String> {
+    pub(super) fn admin_busy(s: &super::St) -> Result<(), String> {
         if s.stopping {
             return Err("這個工作者正在關閉".into());
+        }
+        if s.held {
+            return Err(crate::i18n::text(super::handoff::LANG, "handoff.writing", &[]));
         }
         if s.running || !s.queue.is_empty() {
             return Err("工作者正在處理信件，等它做完再試".into());
@@ -219,8 +221,7 @@ impl Worker {
         });
     }
 
-    /// 之前被「關閉」過：恢復收信並通知名單有變（沒被關過就什麼都不做）
-    fn revive_after_admin_stop(&self) {
+    pub(super) fn revive_after_admin_stop(&self) {
         let was = std::mem::replace(&mut self.st.lock().unwrap().admin_stopped, false);
         if was {
             let _ = self.i.events.send(crate::bridge::engines::EngineEvent::RosterChanged("acp"));
@@ -326,27 +327,16 @@ impl Worker {
         }
     }
 
-    /// 名下的往來記錄（最近一段），換班接手與自動換新對話時當前情帶進去；沒設資料夾或沒記錄是空字串
     pub(super) fn history(&self, skip_id: Option<&str>) -> String {
-        self.i.handoff_dir.as_deref().map(|d| crate::bridge::corrlog::history_tail(d, &self.i.cfg.name, HISTORY_MAX_CHARS, skip_id)).unwrap_or_default()
-    }
-
-    /// 換班接手：清掉對話編號、結束驅動程序後重開；第一則提示是接班說明。回被結束的 pid
-    pub fn admin_handover(self: &Arc<Self>, note: &str) -> Result<u32, String> {
-        let (pid, d) = self.take_driver_for_admin()?;
-        if let Some(d) = d {
-            d.stop();
-        }
-        self.i.store.clear(&self.i.cfg);
-        {
-            let mut s = self.st.lock().unwrap();
-            s.need_preamble = true;
-            s.handover = Some(handover_prompt(&DisplayName::new(&self.i.cfg.name), note, &self.history(None)));
-        }
-        self.log(format!("遠端管理：換班接手（結束程序 pid={pid}，對話編號已清掉）"));
-        self.revive_after_admin_stop();
-        self.warm();
-        Ok(pid)
+        let Some(dir) = self.i.handoff_dir.as_deref() else { return String::new() };
+        let Some(partner) = self.i.cfg.key().and_then(|k| crate::partner::store::worker_partner(&self.i.work_dir, k.as_str())) else {
+            self.log("new conversation: partner id not found, correspondence log not attached");
+            return String::new();
+        };
+        crate::bridge::corrlog::history_tail(dir, &partner, HISTORY_MAX_CHARS, skip_id).unwrap_or_else(|e| {
+            self.log(format!("new conversation: correspondence log not attached: {e}"));
+            String::new()
+        })
     }
 }
 

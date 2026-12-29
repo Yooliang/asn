@@ -80,7 +80,7 @@ impl Core {
         for round in 0..INBOX_ROUNDS {
             let mut msgs = match &stock {
                 Some(all) => self.stock_page(all, &exclude),
-                None => match self.relay.api(&crate::relay::inbox_action(&exclude), None).await {
+                None => match self.api_with_tips(&crate::relay::inbox_action(&exclude)).await {
                     Ok(v) => v.get("messages").and_then(Value::as_array).cloned().unwrap_or_default(),
                     Err(e) if round == 0 => return Err(e),
                     Err(e) => {

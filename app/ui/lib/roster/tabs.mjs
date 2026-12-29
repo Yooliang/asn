@@ -4,6 +4,7 @@ import { deviceNameOf, unnamedLabelOf } from '../device/device-known.mjs'
 import { STATUS_GROUP_LEVELS, activityRank, levelOf, needsYouFirst, statusGroupOf } from './activity.mjs'
 import { applyDeviceOrder, deviceFriends, isDeviceHidden, isDeviceRemoved } from '../device/device-order.mjs'
 import { modelVendorKey } from './vendor-icons.mjs'
+import { vendorOfEngine } from '../partner/partner-vendor.mjs'
 import { PLATE_LABEL, STATUS_NOTE } from '../partner/partner-status.mjs'
 import { isArchived } from '../partner/archive.mjs'
 import { currentLang } from '../i18n/lang.mjs'
@@ -148,11 +149,9 @@ export const engineKey = f => {
   const k = String(f?.kind ?? '').trim().toLowerCase()
   return KIND_VENDORS.includes(k) ? k : 'other'
 }
-// 顯示廠商（分頁依廠商、名單的廠商圖用）：pi 只是執行殼，取名單 model 的提供者，對不到退回 pi；其他引擎＝engineKey。
-// 管理判斷（開關、切換模型、接手、能不能通話）一律用 engineKey／partnerEngine，不要用這個。
 export const displayVendorKey = f => {
   const k = engineKey(f)
-  return k === 'pi' ? (modelVendorKey(f?.model) ?? 'pi') : k
+  return k === 'pi' ? (modelVendorKey(f?.model) ?? 'pi') : vendorOfEngine(k)
 }
 export const engineRank = k => (k === 'other' ? 1e3 : ENGINE_ORDER.includes(k) ? ENGINE_ORDER.indexOf(k) : 100)
 export const engineLabel = k => ENGINE_LABEL[k] ?? (k === 'other' ? '其他' : k.charAt(0).toUpperCase() + k.slice(1))

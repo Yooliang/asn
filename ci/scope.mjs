@@ -183,8 +183,13 @@ export const SQL_UI_READS = [
   'app/ui/lib/i18n/t.mjs',
   'app/ui/lib/launch/auto-resume.mjs',
   'app/ui/lib/launch/stuck-screens.mjs',
+  'app/ui/lib/link/inbox-ledger.mjs',
+  'app/ui/lib/link/ledger-gate.mjs',
+  'app/ui/lib/link/ledger-memory.mjs',
+  'app/ui/lib/link/ledger-talks.mjs',
   'app/ui/lib/link/link-core.mjs',
   'app/ui/lib/link/link-line.mjs',
+  'app/ui/lib/link/room-cursor.mjs',
   'app/ui/lib/mobile/mobile-launch.mjs',
   'app/ui/lib/mobile/mobile-setup.mjs',
   'app/ui/lib/notice/ask-box.mjs',
@@ -202,6 +207,7 @@ export const SQL_UI_READS = [
   'app/ui/lib/notice/perm-ask.mjs',
   'app/ui/lib/notice/plain-errors.mjs',
   'app/ui/lib/notice/secret-ask.mjs',
+  'app/ui/lib/notice/suspended.mjs',
   'app/ui/lib/notice/sys-alert-bar.mjs',
   'app/ui/lib/partner-id.mjs',
   'app/ui/lib/partner/awaiting.mjs',
@@ -252,7 +258,7 @@ export const SQL_UI_READS = [
 ]
 
 export const SQL_READS = [
-  /^app\/test\/(helpers\/(tmp-dir|name-key-strip)\.mjs|golden\/op-note-3163\.json)$/,
+  /^app\/test\/(helpers\/(tmp-dir|name-key-strip|mail-tips)\.mjs|golden\/op-note-3163\.json)$/,
   /^docs\/(通知種類|design\/USAGE-VENDORS)\.md$/,
   /^cloudflare\/relay-proxy\/worker\.js$/,
   /^release\/(asn_cli|github_release|migration_risk|site_record_platforms|tmp_dir)\.mjs$/,

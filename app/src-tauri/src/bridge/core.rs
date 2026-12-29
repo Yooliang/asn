@@ -63,7 +63,7 @@ pub use identity::{InboxSelf, INBOX_WORKER_ID};
 mod partner_round;
 mod term_note;
 mod typed_mail;
-mod status_nudge; mod ledger_mail;
+mod status_nudge; mod ledger_mail; pub(crate) use ledger_mail::gave_up_notice;
 
 mod construct;
 mod state_files; mod reply_parts;
@@ -88,6 +88,7 @@ mod respond_pause;
 mod later;
 pub(crate) mod room_msgs;
 mod tick_ops;
+mod tip_calls;
 
 use super::engines;
 use super::forward_gate;
@@ -475,6 +476,7 @@ pub struct Core {
     held: HeldStore,
     seats: super::room_seats::Seats,
     first_lines: first_line::FirstLines,
+    tip_texts: super::mail::tips::TipTexts,
     cursor_warned: bool,
     launcher: Option<Arc<Launcher>>,
     partner_ops: Option<Arc<PartnerOps>>,
@@ -527,7 +529,7 @@ pub struct Core {
     pub(super) rotate: rotate::RotateState,
     misroute_notified: HashSet<MailId>,
     fwd_origin: HashMap<MailId, Origin>,
-    told_only: HashMap<MailId, (Option<PartnerId>, Option<Origin>)>,
+    told_only: HashMap<MailId, (Option<PartnerId>, Option<Origin>, u64)>,
     respond_left: HashSet<MailId>,
     respond_pause: Option<respond_pause::Pause>,
     respond_told: HashSet<SenderKey>,

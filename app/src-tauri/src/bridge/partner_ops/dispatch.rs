@@ -1,14 +1,14 @@
-//! PartnerOps：收到一筆遠端操作後的分流、往來記錄、找目標視窗與動手前的檢查。
 use super::*;
+use crate::handed::Got;
 
 impl PartnerOps {
-    /// 取走待辦並逐筆交給背景執行（不擋住收信）。後台沒有這個動作（404／400）就靜默停用到下次啟動。
     pub(crate) async fn pull(self: &Arc<Self>) {
         if self.off.load(Ordering::Relaxed) {
             return;
         }
         self.report_left().await;
-        let v = match self.relay.api("partner_op_pending", None).await {
+        let (asked, unsent) = (crate::handed::asking(), self.results.unsent());
+        let v = match self.relay.api("partner_op_pending", Some(json!({ "again": true }))).await {
             Ok(v) => v,
             Err(e) => {
                 if crate::relay::set_name_unsupported(&e) {
@@ -23,7 +23,15 @@ impl PartnerOps {
         self.warned.store(false, Ordering::Relaxed);
         self.results.resend();
         for o in v.get("ops").and_then(Value::as_array).cloned().unwrap_or_default() {
-            self.begin(Op::parse(&o));
+            let op = Op::parse(&o);
+            match self.handed.got(&o, asked, &unsent) {
+                Got::Do => self.begin(op),
+                Got::Refuse(why) if !self.left_behind(&op.id) => {
+                    let me = self.clone();
+                    tokio::spawn(async move { me.finish(&op, failed(why), None).await });
+                }
+                _ => {}
+            }
         }
     }
 
@@ -31,7 +39,6 @@ impl PartnerOps {
         if op.id.is_empty() || !self.seen.lock().unwrap().insert(op.id.clone()) {
             return;
         }
-        // 換班會等很久：中途 ASN 被重啟，靠這一筆把後台那筆結掉（#2284，見 restart_left.rs）
         if op.op == "handover" {
             self.handover_started(&op.id);
         }
@@ -215,7 +222,7 @@ impl PartnerOps {
             Some(window) => self.execute_pi(&Op { name: window.name.clone(), ..op.clone() }, &window),
             None => match op.op.as_str() {
                 "resume" => self.resume(op),
-                "restart" | "remove" => failed(UNSUPPORTED),
+                "restart" | "remove" | INTERRUPT | NEW_CHAT => failed(UNSUPPORTED),
                 _ => failed(PI_WINDOW_GONE),
             },
         }
@@ -232,9 +239,8 @@ impl PartnerOps {
         live.into_iter().nth(at)
     }
 
-    /// Claude 那條路：喚醒，或照指令帶的夥伴代號找到視窗再動手（`find_target`）
     pub(super) fn execute_claude(&self, op: &Op) -> OpResult {
-        if op.op == "restart" || op.op == "remove" {
+        if ["restart", "remove", INTERRUPT, NEW_CHAT].contains(&op.op.as_str()) {
             return failed(UNSUPPORTED);
         }
         if op.op == "resume" {

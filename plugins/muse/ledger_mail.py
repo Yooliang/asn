@@ -35,9 +35,10 @@ class Trouble(Exception):
 
 
 class Offline(Exception):
-    def __init__(self, status):
+    def __init__(self, status, answer=None):
         super().__init__(f"HTTP {status}")
         self.status = status
+        self.answer = answer
 
 
 def trouble_of(code):
@@ -46,6 +47,13 @@ def trouble_of(code):
 
 def window_of(label):
     return label.split("~", 1)[1] if label and "~" in label else ""
+
+
+def room_sender(message):
+    label = message.get("from_display_label")
+    if isinstance(label, str) and label.strip():
+        return label
+    return message.get("from_name")
 
 
 def mail_of(letter):
@@ -68,7 +76,7 @@ def mail_of(letter):
         mail = {"id": f"room:{room}:{seq}:{label or letter['member']}",
                 "room": room, "seq": seq, "trust": msg.get("trust"),
                 "from_node": msg.get("from"),
-                "from_agent": msg.get("from_name"),
+                "from_agent": room_sender(msg),
                 "to_agent": window_of(label) or None, "reply_to": None,
                 "created_at": msg.get("at"), "expects_reply": None,
                 "body": msg["body"]}
@@ -222,7 +230,7 @@ class LedgerMail:
     def ask(self, action, body):
         status, out = self.post(action, body)
         if status != 200:
-            raise Offline(status)
+            raise Offline(status, out)
         return out
 
     def open(self):
@@ -501,7 +509,8 @@ class LedgerMail:
         if count.get("unknown") or now - count.get("at", 0) < REMOVED_GAP_MS:
             return
         status, got = self.post("whoami", None)
-        if status == 200:
+        paused = status == 401 and got.get("code") == "tenant_inactive"
+        if status == 200 or paused:
             self.save_times({k: v for k, v in times.items()
                              if k != "refused"})
             return

@@ -82,7 +82,7 @@ impl Core {
                     if last_seq <= cur {
                         break;
                     }
-                    let res = match self.relay.api(&format!("room_read&room={}{as_agent}&since={cur}&limit={ROOM_PAGE}&brief=1", crate::relay::encode_component(&room_id)), None).await {
+                    let res = match self.api_with_tips(&format!("room_read&room={}{as_agent}&since={cur}&limit={ROOM_PAGE}&brief=1", crate::relay::encode_component(&room_id))).await {
                         Ok(r) => r,
                         Err(e) => {
                             self.log.line(&format!("room_read failed room={room_id} member={member}: {e}"));
@@ -218,16 +218,16 @@ impl Core {
         }
     }
 
-    async fn read_since(&self, h: &Held, since: u64, limit: usize) -> Result<(Vec<Value>, u64), String> {
+    async fn read_since(&mut self, h: &Held, since: u64, limit: usize) -> Result<(Vec<Value>, u64), String> {
         let window = rooms::member_window(&h.member);
         let as_agent = if window.is_empty() { String::new() } else { format!("&as_agent={}", crate::relay::encode_component(&window)) };
-        let r = self.relay.api(&format!("room_read&room={}{as_agent}&since={since}&limit={limit}&brief=1", crate::relay::encode_component(&h.room_id)), None).await?;
+        let r = self.api_with_tips(&format!("room_read&room={}{as_agent}&since={since}&limit={limit}&brief=1", crate::relay::encode_component(&h.room_id))).await?;
         let mut msgs: Vec<Value> = r.get("messages").and_then(Value::as_array).cloned().unwrap_or_default();
         msgs.sort_by_key(|m| json_u64(m.get("seq")));
         Ok((msgs, json_u64(r.get("last_seq"))))
     }
 
-    async fn read_held(&self, h: &Held) -> Result<(Option<Value>, rooms::Late), String> {
+    async fn read_held(&mut self, h: &Held) -> Result<(Option<Value>, rooms::Late), String> {
         let (mut msgs, last) = self.read_since(h, h.seq.saturating_sub(1), ROOM_PAGE).await?;
         let (full, got) = (msgs.len() >= ROOM_PAGE, msgs.last().map_or(h.seq, |m| json_u64(m.get("seq"))));
         let orig = msgs.iter().find(|m| json_u64(m.get("seq")) == h.seq).cloned();
@@ -373,8 +373,16 @@ impl Core {
         }
         let prev = self.room_context(&room_id, member, seq).await;
         let pre_engine = if self.is_respond(to.as_ref()) { "respond".to_string() } else { self.engine_of(to.as_ref()) };
-        let body = rooms::room_body(msg, self.cfg.attach_cmd.as_deref());
-        let mut head = rooms::room_text_for_window(&room_name, &room_id, msg, self.cfg.attach_cmd.as_deref(), self.cfg.room_cmd.as_deref(), waited_ms, &pre_engine, self.window_has_plugin(to.as_ref()));
+        let has_plugin = self.window_has_plugin(to.as_ref());
+        let section = self.tips_section(msg.get("tips"), &pre_engine, has_plugin);
+        let bare = section.as_ref().and(msg.get("tips")).map(|tips| {
+            let mut m = msg.clone();
+            m["body"] = json!(self.tip_texts.shown_body(raw_body, tips));
+            m
+        });
+        let msg_shown = bare.as_ref().unwrap_or(msg);
+        let body = rooms::room_body(msg_shown, self.cfg.attach_cmd.as_deref());
+        let mut head = rooms::room_text_tips(&room_name, &room_id, msg_shown, self.cfg.attach_cmd.as_deref(), self.cfg.room_cmd.as_deref(), waited_ms, &pre_engine, has_plugin, section.as_deref());
         head.truncate(head.len() - body.len());
         let head = match late {
             Some(t) => Self::with_late_line(head, t, self.hold_auth),
