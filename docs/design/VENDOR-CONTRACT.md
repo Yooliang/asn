@@ -396,7 +396,7 @@ pi 三種都認：忙閒、等你回答（`waiting`）、要登入或額度用�
 
 12-29 起，共用接口拆出去的 PR 都以主線那一份為準：收信提示、名單額度、算哪一家、哪幾家能選型號、換班流程、叫停、餘額提醒、雲端額度說明。分支上同一個檔撞到時留這裡的，再補自己那一家的幾行，不要拿舊的整個蓋回去。
 
-**主線多了一道守門（#6546）：電腦端每個檔寫死的中文只准變少。** 新句子放進 `shared/i18n` 兩份字串表，用 `i18n::text("zh-Hant", "鍵", &[…])` 取，再跑 `node ci/gen-i18n-catalog.mjs`。從別檔搬過來的句子，改過寫法就算新的。少了的，在 `app/` 跑 `node ../ci/rust-chinese-ratchet.mjs --update` 把基準降下來。各家要自己把新加的句子搬完，不能把基準調高。
+**主線多了一道守門（#6546）：電腦端每個檔寫死的中文只准變少。** 新句子放進 `shared/i18n` 兩份字串表，用 `i18n::text("zh-Hant", "鍵", &[…])` 取，再跑 `node ci/gen-i18n-catalog.mjs`。從別檔搬過來的句子，改過寫法就算新的。少了的，在 `app/` 跑 `node ../ci/rust-chinese-ratchet.mjs --update` 把基準降下來。各家要自己把新加的句子搬完，不能把基準調高。這條分支現在還紅一處：`flags/table.rs` 多一行，是 #6764（pi 登入視窗）帶來的，由那張處理。
 
 | 檔 | 怎麼併 |
 |---|---|
@@ -415,7 +415,7 @@ pi 三種都認：忙閒、等你回答（`waiting`）、要登入或額度用�
 | 換班的 `told_prompt`（前任用回覆交出全文時的第一句話） | 用第六路 `10c35ffd2` 起的：全文就附在後面，不再叫下一任去讀檔案。`handover.rs` 跟著它，第五路多開放的 `HeldMail` 也留 |
 | `plugins/pi/index.ts` | 第十一、十二路都改過，兩邊都留；帳本進來時再照上面改版本號 |
 | `agent_setup/proc.rs` 的 `start` | 用第十二路的，多一個「一行最長多少字」；別條呼叫它的地方補 `MAX_LINE_CHARS` |
-| `procscan.rs`、`launch/pi_login.rs` | 用第十一路 `00092d087` 起的：認得 dsh，也認得 Linux 上程序名是 MainThread 的新版 Node |
+| `procscan.rs`、`launch/pi_login.rs` | 用第十一路 `00092d087` 起的：認得 dsh，也認得 Linux 上程序名是 MainThread 的新版 Node。`pi_login.rs` 的句子這裡已經搬進字串表，以這裡的為底再補第十一路多的 |
 | `deepseek-balance.mjs` | 第十一路的為底，第十二路改的留著 |
 | `launcher/open_titles.rs`、`core/tick_ops.rs`、`handover_next.rs`、`auto_resume.rs`、`acct_remote/taken.rs`、`device-tree.mjs` | 第五路也改了，兩邊都留 |
 | `list.js` 的 `switchAccountRow`、`switch-vendors.mjs` 的 `rowSwitchOf` | 用第五路 `4d20b9905` 起的：照那一列的廠牌送。其他條帶的都是舊的那行 |
