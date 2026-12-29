@@ -8,6 +8,15 @@ pub(super) const LATE_RESTORE_MAX_MS: u64 = 60 * 60 * 1000;
 pub(crate) fn local_wait_ms(env_wait_ms: u64) -> u64 {
     env_wait_ms.min(LOCAL_MOD_WAIT_MS)
 }
+
+pub(crate) fn ask_id(mail_id: &str, given: u64) -> String {
+    format!("{mail_id}@{given}")
+}
+
+fn mail_of_ask(ask: &str) -> &str {
+    ask.split_once('@').map_or(ask, |(mail_id, _)| mail_id)
+}
+
 pub(super) fn model_wait_text(wait_ms: u64) -> String {
     format!("等了 {} 還沒收到回報，模型可能還沒換。Claude 可能正在問你要不要切換，請到那個視窗回答；按了同意之後仍會換。沒看到確認框，就是視窗還在忙，這次沒換。", wait_text(wait_ms))
 }
@@ -528,12 +537,12 @@ impl PartnerOps {
         done
     }
 
-    pub(crate) fn submit_owner_mail<'a>(&self, partner: &PartnerId, sid: &str, mail_id: &str, mail_from: impl Into<MailFrom<'a>>, text: &str, mark: &dyn Fn() -> Result<(), String>) -> SubmitOutcome {
+    pub(crate) fn submit_owner_mail<'a>(&self, partner: &PartnerId, sid: &str, ask: &str, mail_from: impl Into<MailFrom<'a>>, text: &str, mark: &dyn Fn() -> Result<(), String>) -> SubmitOutcome {
         let keys = [partner.to_string()];
         if !self.claim(&keys) {
             return SubmitOutcome::Skipped("同一個視窗還有別的外掛操作在做，這封信不等它".to_string());
         }
-        let out = self.submit_turn(partner, sid, mail_id, mail_from.into(), text, mark);
+        let out = self.submit_turn(partner, sid, ask, mail_from.into(), text, mark);
         self.release(&keys);
         out
     }
@@ -542,14 +551,14 @@ impl PartnerOps {
         cap_ms.min(if idle { SUBMIT_WAIT_IDLE_MS } else { SUBMIT_WAIT_BUSY_MS })
     }
 
-    pub(super) fn submit_turn(&self, partner: &PartnerId, sid: &str, mail_id: &str, mail_from: MailFrom<'_>, text: &str, mark: &dyn Fn() -> Result<(), String>) -> SubmitOutcome {
+    pub(super) fn submit_turn(&self, partner: &PartnerId, sid: &str, ask: &str, mail_from: MailFrom<'_>, text: &str, mark: &dyn Fn() -> Result<(), String>) -> SubmitOutcome {
         if self.command_target(partner).as_deref() != Some(sid) {
             return SubmitOutcome::Skipped("視窗已經關了、換了，或外掛沒有回報".to_string());
         }
         if let Err(e) = mark() {
             return SubmitOutcome::Skipped(format!("記不下「已交給外掛」：{e}"));
         }
-        let mut body = json!({ "id": mail_id, "op": "submit", "text": text, "at": self.env.now_ms(), "mail": { "from": mail_from.from, "id": mail_id, "reply": mail_from.reply } });
+        let mut body = json!({ "id": ask, "op": "submit", "text": text, "at": self.env.now_ms(), "mail": { "from": mail_from.from, "id": mail_of_ask(ask), "reply": mail_from.reply } });
         if mail_from.track {
             body["mail"]["track"] = json!(true);
         }
@@ -561,7 +570,7 @@ impl PartnerOps {
         let idle = live.as_ref().is_some_and(|l| l.status.get("state").and_then(Value::as_str) == Some("idle"));
         let probe = live.and_then(|l| l.probe_baseline());
         let wait_ms = Self::submit_wait_for(idle, self.env.mod_wait_ms());
-        match self.await_control_within(wait_ms, true, sid, pid, mail_id, probe, &mut || {}) {
+        match self.await_control_within(wait_ms, true, sid, pid, ask, probe, &mut || {}) {
             Awaited::Got(true, _) => SubmitOutcome::Resolved,
             Awaited::Got(false, d) if d.contains(SUBMIT_NO_RESEND) || d.contains(SUBMIT_REMOVED) => SubmitOutcome::Unsure(d),
             Awaited::Got(false, d) => SubmitOutcome::Refused(if d.is_empty() { "視窗的外掛回報失敗".to_string() } else { d }),

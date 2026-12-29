@@ -15,6 +15,11 @@ pub(super) fn turn(h: &H, state: &str, id: &str, at: u64) {
     put_status(h, json!({ "state": state, "plugin": NEW, "turnId": id, "at": at }));
 }
 
+pub(super) fn answers(h: &H, calls: &Calls, state: &str, at: u64, ok: bool, detail: &str) {
+    let ask = calls.lock().unwrap().last().unwrap().1.clone();
+    put_status(h, json!({ "state": state, "plugin": NEW, "turnId": "t9", "at": at, "control": { "id": ask, "ok": ok, "detail": detail } }));
+}
+
 pub(super) async fn typed_one(state: &str, outcome: SubmitOutcome) -> (H, Calls) {
     let mut h = window(state).await;
     let calls = submitter(&mut h, vec![outcome]);
@@ -154,7 +159,7 @@ async fn _5162_視窗做到一半當掉_還沒接回來時信先留著_跟寄件
 async fn _5162_外掛事後說沒送進去_改由收發室轉交_不叫他重寄() {
     let (mut h, calls) = typed_one("busy", not_back_yet()).await;
     assert_eq!(steps(&h), ["claimed"], "還沒回報就只記領走");
-    plugin_says(&h, "busy", T0 + 4_000, Some((1, false, "submit ms=3 wait=false asUser=true next=drop reason=別的指令")));
+    answers(&h, &calls, "busy", T0 + 4_000, false, "submit ms=3 wait=false asUser=true next=drop reason=別的指令");
     h.core.tick(T0 + 5_000).await;
     h.core.pull("retry", T0 + 5_001).await;
     assert_eq!((count(&calls), h.said().len(), notices(&h).len()), (1, 1, 0));
@@ -165,11 +170,11 @@ async fn _5162_外掛事後說沒送進去_改由收發室轉交_不叫他重寄
 
 #[tokio::test]
 async fn _5162_還沒回報就重開_重開後照樣核對_送到了才算進去() {
-    let (h, _) = typed_one("busy", not_back_yet()).await;
+    let (h, asked) = typed_one("busy", not_back_yet()).await;
     let mut h = h.reopened(T0 + 2_000).await;
     let calls = submitter(&mut h, vec![SubmitOutcome::Resolved]);
     h.core.pull("startup", T0 + 2_000).await;
-    plugin_says(&h, "busy", T0 + 4_000, Some((1, true, "submit ms=4085 wait=false asUser=true next=resolved")));
+    answers(&h, &asked, "busy", T0 + 4_000, true, "submit ms=4085 wait=false asUser=true next=resolved");
     h.core.tick(T0 + 5_000).await;
     assert_eq!(steps(&h), ["claimed", "injected"]);
     plugin_says(&h, "idle", T0 + MIN, None);
@@ -351,6 +356,24 @@ async fn _5162_那一輪出錯_信不算做完_隔一分鐘再給一次_重給�
     h.core.tick(T0 + 3 * MIN + 6_000).await;
     assert_eq!((acked(&h), h.fr.seat(HER).done), (json!(1), vec![1]));
     assert!(notices(&h).is_empty(), "{:?}", notices(&h));
+}
+
+#[tokio::test]
+async fn _5162_出錯再給同一個視窗_是新的一次交辦_不把上一次的回報當成這一次的() {
+    let (mut h, first) = typed_one("idle", SubmitOutcome::Resolved).await;
+    let ask = |calls: &Calls| calls.lock().unwrap()[0].1.clone();
+    let errs = |h: &H, id: &str, at: u64| put_status(h, json!({ "state": "idle", "plugin": NEW, "turnId": id, "at": at, "detail": "出錯", "control": { "id": ask(&first), "ok": true, "detail": "" } }));
+    errs(&h, "t2", T0 + MIN);
+    h.core.tick(T0 + MIN + 6_000).await;
+    let again = submitter(&mut h, vec![not_back_yet()]);
+    h.core.pull("poll", T0 + 2 * MIN + 7_000).await;
+    assert_ne!(ask(&first), ask(&again), "外掛看過的交辦編號不會再做一次");
+    assert!(ask(&again).starts_with(&uid(1)));
+    h.core.tick(T0 + 2 * MIN + 8_000).await;
+    assert_eq!(steps(&h), ["claimed", "injected", "failed", "claimed"], "狀態檔上留著的是上一次的回報");
+    answers(&h, &again, "busy", T0 + 2 * MIN + 9_000, true, "");
+    h.core.tick(T0 + 2 * MIN + 10_000).await;
+    assert_eq!(steps(&h).last().unwrap(), "injected");
 }
 
 #[tokio::test]

@@ -15,17 +15,18 @@ pub(super) struct Turn {
     pub(super) from: (String, String),
     pub(super) name: String,
     pub(super) receipt: bool,
-    pub(super) old_fail: Option<u64>,
+    pub(super) given: Option<u64>,
 }
 
 impl Turn {
+    pub(super) fn ask(&self, id: &str) -> String {
+        self.given.map_or_else(|| id.to_string(), |at| crate::bridge::partner_ops::ask_id(id, at))
+    }
+
     pub(super) fn save(&self) -> Value {
-        let mut v = json!({ "sid": self.sid, "pid": self.pid, "before": self.before, "busy": self.busy, "landed": self.landed, "from": [self.from.0, self.from.1], "name": self.name });
+        let mut v = json!({ "sid": self.sid, "pid": self.pid, "before": self.before, "busy": self.busy, "landed": self.landed, "from": [self.from.0, self.from.1], "name": self.name, "given": self.given });
         if self.receipt {
             v["receipt"] = json!(true);
-        }
-        if let Some(at) = self.old_fail {
-            v["old_fail"] = json!(at);
         }
         v
     }
@@ -41,7 +42,7 @@ impl Turn {
             from: (own(&v["from"][0])?, own(&v["from"][1])?),
             name: own(&v["name"])?,
             receipt: v["receipt"] == true,
-            old_fail: v["old_fail"].as_u64(),
+            given: v["given"].as_u64(),
         })
     }
 }
@@ -93,10 +94,7 @@ impl Core {
             from: (m.from_node.clone(), m.from_agent.clone().unwrap_or_default()),
             name: w.name.clone(),
             receipt: false,
-            old_fail: match roster::mod_letter(&self.cfg.status_dir, sid, &m.id) {
-                Ok(Some(LetterStep::Fail(at))) => Some(at),
-                _ => None,
-            },
+            given: Some(self.now),
         })
     }
 
@@ -135,22 +133,28 @@ impl Core {
         };
         self.active.insert(partner.clone(), self.now);
         self.record_typed(&m.id, Stage::Sent);
-        let turn = Turn { sid, pid, before: String::new(), busy: false, landed: None, from: (m.from_node.clone(), m.from_agent.clone().unwrap_or_default()), name: to.to_string(), receipt: true, old_fail: None };
+        let turn = Turn { sid, pid, before: String::new(), busy: false, landed: None, from: (m.from_node.clone(), m.from_agent.clone().unwrap_or_default()), name: to.to_string(), receipt: true, given: None };
         self.follow_turn(&m.id, Some(turn));
         Ok(())
     }
 
-    pub(super) fn letter_went_in(&self, sid: &str, id: &str) -> bool {
-        matches!(roster::mod_letter(&self.cfg.status_dir, sid, id), Ok(Some(LetterStep::In | LetterStep::Over)))
+    fn letter_step(&self, sid: &str, id: &str, given: u64) -> Result<Option<LetterStep>, roster::Torn> {
+        Ok(roster::mod_letter(&self.cfg.status_dir, sid, id)?.filter(|s| !matches!(s, LetterStep::Fail(at) if *at < given)))
+    }
+
+    pub(super) fn letter_went_in(&self, sid: &str, id: &str, given: u64) -> bool {
+        matches!(self.letter_step(sid, id, given), Ok(Some(LetterStep::In | LetterStep::Over | LetterStep::Fail(_))))
     }
 
     pub(super) fn typed_after_all(&mut self, m: &Mail) -> bool {
         let Some(to) = m.to_agent.as_deref().and_then(|t| self.partner_at(t)) else { return false };
         let Some(sid) = self.window(Some(&to)).and_then(|w| w.session_id.clone()) else { return false };
-        if !self.letter_went_in(&sid, &m.id) {
+        let given = self.typed_book.since(&m.id).unwrap_or(self.now);
+        if !self.letter_went_in(&sid, &m.id, given) {
             return false;
         }
         let Some(turn) = self.turn_before(m, &to, &sid) else { return false };
+        let turn = Turn { given: Some(given), ..turn };
         self.record_typed(&m.id, Stage::Sent);
         self.follow_turn(&m.id, Some(turn))
     }
@@ -207,8 +211,7 @@ impl Core {
                 self.watch_receipt(&id, &turn).await;
                 continue;
             }
-            let Ok(step) = roster::mod_letter(&self.cfg.status_dir, &turn.sid, &id) else { continue };
-            let step = step.filter(|s| !matches!(s, LetterStep::Fail(at) if turn.old_fail == Some(*at)));
+            let Ok(step) = self.letter_step(&turn.sid, &id, turn.given.unwrap_or(0)) else { continue };
             let went_in = matches!(step, Some(LetterStep::In | LetterStep::Over | LetterStep::Fail(_)));
             if went_in && turn.landed.is_none() {
                 self.turn_landed(&id).await;
@@ -292,6 +295,7 @@ impl Core {
             self.skip_typing(id);
         }
         self.remove(id);
+        self.drop_flight(id);
         self.retry_at = Some(self.now);
     }
 }
@@ -303,7 +307,7 @@ mod tests {
     const T: u64 = 1_700_000_000_000;
 
     fn hand(before: &str, busy: bool) -> Turn {
-        Turn { sid: "sess-1".into(), pid: 7, before: before.into(), busy, landed: Some(T), from: ("P".into(), "u:1".into()), name: "甲".into(), receipt: false, old_fail: None }
+        Turn { sid: "sess-1".into(), pid: 7, before: before.into(), busy, landed: Some(T), from: ("P".into(), "u:1".into()), name: "甲".into(), receipt: false, given: None }
     }
 
     fn doc(state: &str, turn: &str, at: u64) -> ModTurn {

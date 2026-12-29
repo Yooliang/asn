@@ -50,8 +50,9 @@ const rig = async ($: any, on: any, o: { onDisk?: string } = {}) => {
     return { value: { exitCode: 0, stdout: 'sent id=1\n', stderr: '' } } as never
   })
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  let given = 0
   const hand = async (id: string, text: string, track = true) => {
-    state.control = JSON.stringify({ id, op: 'submit', text, at: Date.now() + 1000, mail: { from: OWNER, id, reply: true, ...(track ? { track } : {}) } })
+    state.control = JSON.stringify({ id: `${id}@${++given}`, op: 'submit', text, at: Date.now() + 1000, mail: { from: OWNER, id, reply: true, ...(track ? { track } : {}) } })
     await clock.advance(1600)
   }
   const marks = async () => {
@@ -140,6 +141,7 @@ test('#5162 那一輪出錯：沒回的那封寫 fail 帶時間，不自己跟�
   await r.clock.advance(60000)
   await r.hand(A, '幫我查一下帳本這件事')
   expect(await r.marks()).toEqual(first)
+  expect(r.prompts.length).toBe(2)
   await $.turn.start({ text: '幫我查一下帳本這件事', turnId: 't2' })
   expect(await r.marks()).toEqual([{ id: A, step: 'in' }])
   await reply($, A)
@@ -154,12 +156,13 @@ test('#5162 出錯以前已經回過的照樣寫 over；橋沒要求回報的，
   await reply($, A)
   await done($, 't1', 'error')
   expect(await r.marks()).toEqual([{ id: A, step: 'over' }])
-  expect(r.sent).toEqual([])
+  const failed = () => r.sent.map(argv => argv.join(' ')).filter(line => line.includes('這封信的處理出錯了'))
+  expect(failed()).toEqual([])
   await r.hand(B, '這一封沒有要逐封回報', false)
   await $.turn.start({ text: '這一封沒有要逐封回報', turnId: 't2' })
   await done($, 't2', 'error')
-  expect(r.sent.length).toBe(1)
-  expect(r.sent[0]?.join(' ')).toContain(B)
+  expect(failed().length).toBe(1)
+  expect(failed()[0]).toContain(B)
 })
 
 test('#5162 接回同一段對話：做完的照留，做到一半的改成不知道；之後每次寫檔都還在', OPT, async ($, on) => {

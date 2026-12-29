@@ -110,7 +110,6 @@ impl Core {
         }
     }
 
-    /// 通知信的編號／收件夥伴記一下（TTL 10 分鐘）：他若回了這則通知，那則回覆不是給任何人的，丟掉
     pub(super) fn tell_window(&mut self, to: Option<&PartnerId>, text: &str) {
         self.told_window(to, text);
     }

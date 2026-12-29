@@ -274,7 +274,7 @@ export const register: Register = (on, options) => {
     const closed = e.agentId === undefined ? turns.close(e.turnId) : undefined
     const entered = letters.entered(closed?.here.map(i => i.id) ?? [])
     const unsent = e.reason === 'answer' ? failed : []
-    const again = letters.failed(e.reason === 'error' ? (closed?.here.filter(i => !i.replied).map(i => i.id) ?? []) : [], Date.now())
+    const again = letters.failed(e.reason === 'error' ? (closed?.here.filter(i => !i.answered).map(i => i.id) ?? []) : [], Date.now())
     void st.setLetters(statusIo($), [...entered, ...again])
     if (closed || unsent.length > 0) {
       const send = async (t: Mail, body: string, expectsReply: boolean) => {

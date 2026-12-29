@@ -1,5 +1,5 @@
 use super::super::owner_submit_it::{count, notices, pending as not_back_yet, plugin_says, put_status, submitter, uid_step, MIN};
-use super::typed::{acked, own_letter, steps, turn, typed_one, window, NEW};
+use super::typed::{acked, answers, own_letter, steps, turn, typed_one, window, NEW};
 use super::*;
 use crate::bridge::partner_ops::SubmitOutcome;
 
@@ -113,6 +113,40 @@ async fn _5162_外掛說那一輪出錯_隔一分鐘再給_舊的那筆不算第
 }
 
 #[tokio::test]
+async fn _5162_交給外掛那一刻收發室當掉_重開看到外掛說出錯_不說不確定_照樣再給() {
+    let mut h = window("idle").await;
+    h.core.pull("startup", T0).await;
+    std::fs::write(h.work.path().join("typed-mails.json"), json!({ (uid(1)): { "state": "typing", "at": T0 } }).to_string()).unwrap();
+    errs(&h, "t2", T0 + 500, T0 + 500);
+    h.fr.say(1, own_letter(1));
+    let mut h = h.reopened(T0 + 1_000).await;
+    let calls = submitter(&mut h, vec![SubmitOutcome::Resolved]);
+    h.core.pull("startup", T0 + 1_000).await;
+    h.core.tick(T0 + 5_000).await;
+    assert_eq!((notices(&h).len(), steps(&h).last().cloned()), (0, Some("failed".into())));
+    h.core.pull("poll", T0 + 2 * MIN).await;
+    assert_eq!((count(&calls), acked(&h)), (1, json!(0)));
+}
+
+#[tokio::test]
+async fn _5162_送出的回報被蓋掉_那一輪又出錯_再給的那次照等_不跟本人說不確定() {
+    let (mut h, _) = typed_one("busy", not_back_yet()).await;
+    says(&h, "busy", "t2", T0 + 4_000, "in");
+    h.core.pull("poll", T0 + 4_500).await;
+    errs(&h, "t2", T0 + 5_000, T0 + 5_000);
+    h.core.tick(T0 + 5_001).await;
+    let again = submitter(&mut h, vec![not_back_yet()]);
+    h.core.pull("poll", T0 + 2 * MIN).await;
+    assert_eq!(count(&again), 1);
+    errs(&h, "t2", T0 + 2 * MIN + 1, T0 + 5_000);
+    h.core.tick(T0 + 6 * MIN).await;
+    assert_eq!((notices(&h).len(), steps(&h).iter().filter(|e| *e == "failed").count()), (0, 1));
+    answers(&h, &again, "busy", T0 + 6 * MIN + 1, true, "");
+    h.core.tick(T0 + 6 * MIN + 2).await;
+    assert_eq!(steps(&h).last().unwrap(), "injected");
+}
+
+#[tokio::test]
 async fn _5162_別的輪出錯_這封還在等他回_先等五分鐘才交回去() {
     let (mut h, _) = typed_one("idle", SubmitOutcome::Resolved).await;
     put_status(&h, json!({ "state": "idle", "plugin": NEW, "turnId": "t2", "at": T0 + MIN, "detail": "出錯", "letters": uid_step(1, "in") }));
@@ -153,7 +187,8 @@ async fn _5162_上一次當掉留下的_不知道做完沒_不當成這一次已
     h.core.pull_mail("bell-mail", T0 + 1).await;
     h.core.tick(T0 + 5_000).await;
     assert_eq!((steps(&h), count(&calls)), (vec!["claimed".to_string()], 1), "外掛還沒說送進去");
-    put_status(&h, json!({ "state": "idle", "plugin": NEW, "at": T0 + 6_000, "letters": uid_step(1, "lost"), "control": { "id": uid(1), "ok": false, "detail": "submit ms=3 wait=false asUser=true next=drop reason=別的指令", "at": T0 + 6_000 } }));
+    let ask = calls.lock().unwrap()[0].1.clone();
+    put_status(&h, json!({ "state": "idle", "plugin": NEW, "at": T0 + 6_000, "letters": uid_step(1, "lost"), "control": { "id": ask, "ok": false, "detail": "submit ms=3 wait=false asUser=true next=drop reason=別的指令", "at": T0 + 6_000 } }));
     h.core.tick(T0 + 10_000).await;
     h.core.pull("retry", T0 + 10_001).await;
     assert_eq!((h.said().len(), acked(&h)), (1, json!(0)), "改由收發室轉交，沒有漏掉");

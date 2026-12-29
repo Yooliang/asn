@@ -98,6 +98,41 @@ test('#5162 那一輪出錯：寫的和橋讀的樣本逐字相同，不自己�
   assert.ok(w2.runs[0].includes('這封信的處理出錯了'))
 })
 
+test('#5162 出錯後橋換一個交辦編號再給：同一個視窗真的再送一次，做完才寫 over', async t => {
+  const d = disk(t)
+  const w = await d.window()
+  d.put({ ...vector.submit.followed, id: `${id}@1` })
+  await w.poll()
+  await w.fire('turn.start', { turnId: 't1', text })
+  await w.fire('turn.complete', { turnId: 't1', reason: 'error', answer: '' })
+  d.put({ ...vector.submit.followed, id: `${id}@2` })
+  await w.poll()
+  assert.deepEqual(w.prompts, [text, text])
+  assert.equal(d.status().control.id, `${id}@2`)
+  await w.fire('turn.start', { turnId: 't2', text })
+  assert.deepEqual(d.status().letters, marksOf('in'))
+  await w.fire('tool.call', reply)
+  await w.fire('turn.complete', { turnId: 't2', reason: 'answer', answer: '好' })
+  assert.deepEqual(d.status().letters, marksOf('over'))
+})
+
+test('#5162 同一輪併進本人兩封、只指名回了一封就出錯：沒回的那封寫 fail，不當成做完', async t => {
+  const d = disk(t)
+  const w = await d.window()
+  const other = id.replace(/1$/, '3')
+  await w.fire('turn.start', { turnId: 't1', text: '正在做別的事情' })
+  for (const [n, letter] of [id, other].entries()) {
+    const said = `併進來的第 ${n + 1} 件事情`
+    d.put({ ...vector.submit.followed, id: `${letter}@1`, text: said, mail: { ...mail, id: letter } })
+    await w.poll()
+    await w.fire('session.append', { message: { type: 'attachment', name: 'queued_command', content: [{ type: 'text', text: said }] }, door: 'delivery', uuid: `r${n}` })
+  }
+  await w.fire('tool.call', reply)
+  await w.fire('turn.complete', { turnId: 't1', reason: 'error', answer: '' })
+  assert.deepEqual(d.status().letters.map(m => [m.id, m.step]).sort(), [[id, 'over'], [other, 'fail']])
+  assert.deepEqual(w.runs.map(argv => argv.at(-1)), [id], '只有 AI 自己回的那一封')
+})
+
 test('#5162 視窗當掉又接回同一段：做到一半的改寫成不知道，不會自己說做完', async t => {
   const d = disk(t)
   const before = await d.window()
