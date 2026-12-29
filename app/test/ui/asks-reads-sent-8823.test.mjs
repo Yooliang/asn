@@ -102,18 +102,22 @@ test('#8823 密碼請求、終端請求：補漏模式只留兩小時保底，�
     await flush()
     assert.deepEqual(a.n, { secret: 2, term: 2 })
     a.asks.sec.cur = { id: 's1' }
-    a.asks.tq.cur = { id: 't1' }
-    const open = { ...a.n }
+    let open = { ...a.n }
     t += SECRET_POLL_MS; await a.tick()
-    assert.ok(a.n.secret > open.secret && a.n.term > open.term, '框開著，兩種都照舊確認還在不在')
+    assert.ok(a.n.secret > open.secret, '密碼框開著，照舊確認還在不在')
     a.asks.sec.cur = null
+    await flush()
+    a.asks.tq.cur = { id: 't1' }
+    open = { ...a.n }
+    t += 1000; await a.tick()
+    assert.ok(a.n.term > open.term, '終端請求框開著，照舊確認還在不在')
     a.asks.tq.cur = null
     await flush()
     const base = { ...a.n }
     const since = () => ({ secret: a.n.secret - base.secret, term: a.n.term - base.term })
     t += SECRET_POLL_MS; await a.tick()
     assert.deepEqual(since(), { secret: 0, term: 0 })
-    t = 3 * SECRET_POLL_MS + RESUME_FLOOR_MS; await a.tick()
+    t = 3 * SECRET_POLL_MS + 1000 + RESUME_FLOOR_MS; await a.tick()
     assert.deepEqual(since(), { secret: 1, term: 1 }, '從上次問起算兩小時保底')
     t += SECRET_POLL_MS; await a.tick()
     assert.deepEqual(since(), { secret: 1, term: 1 })
