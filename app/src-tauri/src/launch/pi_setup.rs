@@ -415,6 +415,24 @@ pub fn auto_install_real() -> Option<Result<Value, String>> {
     }
 }
 
+pub const START_AFTER: std::time::Duration = std::time::Duration::from_secs(20);
+
+pub async fn install_at_start() -> Option<String> {
+    tokio::time::sleep(START_AFTER).await;
+    match tokio::task::spawn_blocking(auto_install_real).await {
+        Ok(out) => install_note(&out),
+        Err(e) => install_note(&Some(Err(format!("{}：{e}", crate::i18n::text("zh-Hant", "common.background_interrupted", &[]))))),
+    }
+}
+
+pub fn install_note(out: &Option<Result<Value, String>>) -> Option<String> {
+    match out {
+        Some(Ok(_)) => Some(crate::i18n::text("zh-Hant", "pi.auto_installed", &[])),
+        Some(Err(e)) => Some(crate::i18n::text("zh-Hant", "pi.auto_install_failed", &[("reason", e)])),
+        None => None,
+    }
+}
+
 const INSTALL_FAILED: &str = "pi 沒有把擴充裝起來。詳細原因已記在紀錄裡，請再試一次；還是不行請把紀錄交給維護的人。";
 const REMOVE_FAILED: &str = "pi 沒有把擴充拿掉。詳細原因已記在紀錄裡，請再試一次；還是不行請把紀錄交給維護的人。";
 

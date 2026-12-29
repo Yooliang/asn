@@ -1,4 +1,4 @@
-use super::caller::{find_caller, http_status, identity, relay};
+use super::caller::{explain, find_caller, http_status, identity, relay};
 use super::env::Env;
 use super::{Fail, Io, R};
 use serde_json::json;
@@ -46,7 +46,7 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
         let why = match (http_status(&e), e.rsplit(' ').next().unwrap_or("")) {
             (Some(404), "not_found") => "找不到這位夥伴（視窗剛開還沒上名單，等一分鐘再試）".to_string(),
             (Some(404), _) => "目前還不能回報狀態，請晚點再試".to_string(),
-            _ => e,
+            _ => explain(e),
         };
         Fail::new(4, format!("回報狀態失敗：{why}"))
     })?;
