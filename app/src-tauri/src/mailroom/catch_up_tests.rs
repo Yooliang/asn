@@ -205,13 +205,34 @@ async fn _8823_真入口_電腦手機十分鐘補漏一次_失敗寫進_log_畫�
     r.abort();
 }
 
+fn catch_up_wired(setup: &str) -> Result<(), String> {
+    let call = "catch_up::run(&rc.link.polls, call, |line| elog!(\"{line}\")).await";
+    if setup.matches(call).count() != 1 {
+        return Err("啟動要開補漏迴圈，失敗原文進 log".into());
+    }
+    let at = setup.find(call).unwrap();
+    let spawn = setup[..at].rfind("async_runtime::spawn(async move {").ok_or("補漏要另開一個工作跑")?;
+    let from = setup[..spawn].rfind(['{', '}', ';']).map_or(0, |i| i + 1);
+    let stmt = &setup[from..at];
+    if !stmt.contains("r.signed_optional(action, body, Some(&token)).await") {
+        return Err("補漏用簽過名的請求打後台".into());
+    }
+    if stmt.contains("cfg(") {
+        return Err(format!("手機也要開，補漏那一段和它前面不能限平台：{}", stmt.trim()));
+    }
+    Ok(())
+}
+
 #[test]
 fn _8823_電腦手機的啟動真的開了十分鐘補漏_不只電腦() {
     let setup = include_str!("../lib/setup.rs");
-    let call = "catch_up::run(&rc.link.polls, call, |line| elog!(\"{line}\")).await";
-    assert_eq!(setup.matches(call).count(), 1, "啟動要開補漏迴圈，失敗原文進 log");
-    let at = setup.find(call).unwrap();
-    let block = &setup[setup[..at].rfind("async_runtime::spawn(async move {").unwrap()..at];
-    assert!(block.contains("r.signed_optional(action, body, Some(&token)).await"), "補漏用簽過名的請求打後台");
-    assert!(!block.contains("cfg(desktop)"), "手機也要開");
+    catch_up_wired(setup).unwrap();
+    let spawn = "                let (rc, hc) = (r.clone(), handle.clone());\n";
+    assert!(setup.contains(spawn), "前提：啟動補漏前一行");
+    let before = setup.replacen(spawn, &format!("{spawn}                #[cfg(desktop)]\n"), 1);
+    assert!(catch_up_wired(&before).is_err(), "補漏那一段前面加 cfg(desktop) 要擋");
+    let inside = setup.replacen("                    catch_up::run(", "                    #[cfg(desktop)]\n                    catch_up::run(", 1);
+    assert!(catch_up_wired(&inside).is_err(), "補漏那一段裡面加 cfg(desktop) 要擋");
+    let gone = setup.replacen("catch_up::run(&rc.link.polls", "drop(&rc.link.polls", 1);
+    assert!(catch_up_wired(&gone).is_err(), "拿掉補漏要擋");
 }
