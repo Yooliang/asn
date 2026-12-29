@@ -41,7 +41,7 @@ Deno.test("send：寄件節點永遠是金鑰驗出來的節點（body 的 from_
 
 Deno.test("list 用租戶、whoami 回金鑰的節點；inbox／ack／sent_status 用節點；ids 要是 uuid；金鑰不認得 401", async () => {
   const f = fake({
-    asn_relay_list: () => [{ id: "H" }], asn_relay_inbox: () => [], asn_relay_ack: () => 1, asn_relay_sent_status: () => [],
+    asn_relay_list: () => [{ id: "H" }], asn_relay_inbox: () => [], asn_relay_ack: () => 1, asn_relay_sent_status: () => [], asn_relay_key_state: () => "unknown",
   });
   assertEquals((await relayCall(f.deps, WHO, "list")).body, { members: [{ id: "H" }] });
   assertEquals(f.calls[0].args, { p_tenant: "ta" });

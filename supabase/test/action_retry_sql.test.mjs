@@ -2,9 +2,9 @@ import { closeAtEnd } from './_pglite_close.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { changedTables, snapshot } from './_relay_entry.mjs'
-import { EVIDENCE, READ } from './_retry_cases.mjs'
-import { get, id, PC, pc, phone, post, skip, world } from './_retry_world.mjs'
-import { canResend, RETRY_KEY_OF, RETRY_SAFE_ACTIONS } from '../functions/_shared/action_retry.ts'
+import { ACCOUNT_WRITES, EVIDENCE, READ } from './_retry_cases.mjs'
+import { get, id, PC, pc, person, phone, post, skip, world } from './_retry_world.mjs'
+import { canResend, RETRY_KEY_OF, RETRY_SAFE_ACTIONS, RETRY_UNLESS } from '../functions/_shared/action_retry.ts'
 
 closeAtEnd()
 
@@ -98,4 +98,48 @@ test('#6205 對照：領取類第二次拿不到東西、回報類第二次回�
   await w.ok('acct_list', post(phone, { node: PC }))
   assert.deepEqual(changedTables(before, once), ['relay.auth_observe'])
   assert.deepEqual(changedTables(once, await snapshot(w.db)), ['relay.auth_observe'], '名字像讀取，其實每次都記一筆次數')
+})
+
+test('#8857 帳號層讀寫共用一個動作名：清單上的欄位帶了都真的會寫，所以帶了就不重送（通知設定的兩欄要一起帶）', { skip }, async () => {
+  const account = Object.entries(RETRY_UNLESS).filter(([action]) => action !== 'resume')
+  assert.deepEqual(account.map(([action, keys]) => [action, [...keys].sort()]), Object.entries(ACCOUNT_WRITES).map(([action, by]) => [action, Object.keys(by).sort()]))
+  const w = await world()
+  for (const [action, by] of Object.entries(ACCOUNT_WRITES)) {
+    for (const [key, body] of Object.entries(by)) {
+      const before = await snapshot(w.db)
+      await w.ok(action, post(person, body))
+      assert.notDeepEqual(changedTables(before, await snapshot(w.db)), [], `${action} 帶 ${key} 要真的寫到東西`)
+      assert.equal(canResend(action, body), false, `${action} 帶 ${key}`)
+    }
+  }
+})
+
+test('#8857 對照：帳號設定的寫入晚到一次會把後來改的蓋回去，讀取晚到只回現在的值', { skip }, async () => {
+  const w = await world()
+  const limit = async () => (await w.ok('account_settings', post(person))).ai_wake_limit
+  const [old, now] = [{ ai_wake_limit: 5 }, { ai_wake_limit: 9 }]
+  await w.ok('account_settings', post(person, old))
+  await w.ok('account_settings', post(person, now))
+  const before = await snapshot(w.db)
+  assert.deepEqual([await limit(), canResend('account_settings', {})], [9, true])
+  assert.deepEqual(changedTables(before, await snapshot(w.db)), [])
+  await w.ok('account_settings', post(person, old))
+  assert.deepEqual([await limit(), canResend('account_settings', old)], [5, false])
+})
+
+test('#8857 帳號名稱還沒取過、沒說不要補預設名時：第一次會補，第二次不再動；晚到也不蓋掉後來改的名字', { skip }, async () => {
+  const w = await world()
+  const newcomer = { user: '33333333-3333-4333-8333-333333333333' }
+  await w.db.exec(`insert into auth.users(id, email) values ('${newcomer.user}', 'xiaoming@x.y'); insert into relay.tenants(owner_user, owner_name) values ('${newcomer.user}', '朋友')`)
+  w.backend.user = () => ({ data: { user: { id: newcomer.user, email: 'xiaoming@x.y', user_metadata: {} } }, error: null })
+  const start = await snapshot(w.db)
+  const { name } = await w.ok('account_name', post(newcomer))
+  assert.equal(name, 'xiaoming')
+  const once = await snapshot(w.db)
+  assert.ok(changedTables(start, once).includes('relay.tenants'))
+  assert.equal((await w.ok('account_name', post(newcomer))).name, name)
+  assert.deepEqual(changedTables(once, await snapshot(w.db)), [])
+  await w.ok('account_name', post(newcomer, ACCOUNT_WRITES.account_name.name))
+  assert.equal((await w.ok('account_name', post(newcomer))).name, '新名字')
+  assert.equal(canResend('account_name', {}), true)
 })

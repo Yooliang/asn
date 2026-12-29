@@ -196,3 +196,14 @@ async fn _5162_走帳本_寫交接時扣住的信還沒做完_這時重開_信�
     assert_eq!(done(&h), vec![1]);
     assert_eq!(h.fr.sent().iter().filter(|s| s["reply_to"] == uid(2).as_str()).count(), 1, "只回一次");
 }
+
+#[tokio::test]
+async fn _1917_acp_交出來是空的_不換班_原本的對話留著() {
+    let state = tempfile::tempdir().unwrap();
+    let (mut h, admin) = acp_rig("Gemini", &state).await;
+    mail(&mut h, 1, "Gemini", "先聊一句").await;
+    wait_not_busy(&admin, "Gemini").await;
+    let r = write(&admin, "Gemini", "@@MUTE").await.unwrap_err();
+    assert_eq!(r, NoHandoff { why: crate::i18n::text("zh-Hant", "handoff.wrote_nothing", &[]), try_new_chat: true });
+    assert!(mail(&mut h, 2, "Gemini", "接著做").await.contains("第2輪]"));
+}

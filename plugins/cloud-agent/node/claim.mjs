@@ -73,7 +73,7 @@ async function reportAccount(base, a) {
   if (!a) return false
   try {
     const r = await call(base, 'acct_report', { accounts: [{ vendor: a.vendor, email: a.account, current: true }] }, relayKey())
-    if (r.status !== 200 || r.data.ok !== true || (Array.isArray(r.data.dropped) && r.data.dropped.length)) throw new Error(`HTTP ${r.status} ${r.data.error ?? (r.data.dropped ? '帳號格式不對' : '')}`.trim())
+    if (r.status !== 200 || r.data.ok !== true || (Array.isArray(r.data.dropped) && r.data.dropped.length)) throw new Error(r.data.dropped ? `HTTP ${r.status} 帳號格式不對` : whyNot(r).trim())
     setEnvFile({ ASN_CLOUD_VENDOR: a.vendor, ASN_CLOUD_ACCOUNT: a.account })
     console.log(`ACCOUNT_REPORTED vendor=${a.vendor} account=${a.account}`)
     return true

@@ -24,8 +24,8 @@ const cursorsOf = seats => Object.fromEntries(seats.filter(s => isObj(s.cursor))
 const byId = seats => [...new Map(seats.map(s => [s.id, s])).values()]
 
 export class LedgerMail {
-  constructor({ api, log, ledger = new Ledger(), now = Date.now }) {
-    Object.assign(this, { api, log, ledger, now, on: false, fresh: false, rooms: new Map(), held: new Set(), refused: new Set(), left: new Set(), told: new Map(), reporting: Promise.resolve(), sweepAt: 0, trimAt: 0 })
+  constructor({ api, log, onLeft = () => {}, ledger = new Ledger(), now = Date.now }) {
+    Object.assign(this, { api, log, onLeft, ledger, now, on: false, fresh: false, rooms: new Map(), held: new Set(), refused: new Set(), left: new Set(), told: new Map(), reporting: Promise.resolve(), sweepAt: 0, trimAt: 0 })
   }
 
   open() {
@@ -209,7 +209,7 @@ export class LedgerMail {
   }
 
   report(room) {
-    this.reporting = this.reporting.then(() => this.reportNow(room)).catch(e => this.log(`ledger report failed room=${room}: ${e.message}`))
+    this.reporting = this.reporting.then(() => this.reportNow(room)).catch(e => { this.log(`ledger report failed room=${room}: ${e.message}`); this.onLeft() })
     return this.reporting
   }
 
@@ -226,7 +226,7 @@ export class LedgerMail {
         await this.tell(kind, { room, ...(isText(agent) ? { as_agent: agent } : {}) }, owe)
         sent[member] = owe
         again ||= owe.more
-      } catch (e) { this.log(`ledger report failed room=${room} member=${member}: ${e.message}`) }
+      } catch (e) { this.log(`ledger report failed room=${room} member=${member}: ${e.message}`); this.onLeft() }
     }
     if (Object.keys(sent).length) this.local(ledgerReported, room, sent)
     if (again) await this.reportNow(room)

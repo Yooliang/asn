@@ -354,7 +354,8 @@ export const CLOUD_SLOT_TEXT = Object.freeze({ title: '雲端', empty: '尚未�
 export const CLOUD_VENDOR_NAME = Object.freeze({ claude: 'Duet', codex: 'dots', gemini: 'Spark', grok: 'Grok Bot', minimax: 'MaxClaw', muse: 'Muse' })
 export const cloudTitleOf = vendor => { const name = CLOUD_VENDOR_NAME[String(vendor ?? '').toLowerCase()]; return name ? `${CLOUD_SLOT_TEXT.title} ${name}` : CLOUD_SLOT_TEXT.title }
 
-export function accountCloudSlot(devices, vendor, email, usedOn) {
+export function accountCloudSlot(devices, vendor, email, usedOn, opts = {}) {
+  const now = Number.isFinite(opts.now) ? opts.now : Date.now()
   const mail = String(email ?? '').trim().toLowerCase()
   const used = new Map((Array.isArray(usedOn) ? usedOn : []).filter(u => u && typeof u.node === 'string' && u.node).map(u => [u.node, u]))
   for (const d of inDevicePageOrder(devices)) {
@@ -364,7 +365,8 @@ export function accountCloudSlot(devices, vendor, email, usedOn) {
     const u = used.get(d.key)
     if (!has && !u) continue
     const online = d.online === true
-    return { node: d.key, label: d.label || u?.label || unnamedLabelOf(d.key), online, text: online ? CLOUD_SLOT_TEXT.online : CLOUD_SLOT_TEXT.offline }
+    const ageLabel = online ? '' : agoFrom(d.seenMs, now)
+    return { node: d.key, label: d.label || u?.label || unnamedLabelOf(d.key), online, text: online ? CLOUD_SLOT_TEXT.online : CLOUD_SLOT_TEXT.offline, ...(ageLabel ? { ageLabel } : {}) }
   }
   return null
 }
