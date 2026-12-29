@@ -10,13 +10,19 @@ fn named(to: &str, n: u32, text: &str) -> WorkerLine {
     res(&reply_block("T-乙", &format!("[RELAY 寄信] to={to} re={} reply=no\n{text}", uid(n))))
 }
 
-fn sent(h: &H) -> Vec<(String, String, String)> {
+type Sent = (String, String, String);
+
+fn sent(h: &H) -> Vec<Sent> {
     let s = |m: &Value, k: &str| m[k].as_str().unwrap_or("").to_string();
-    h.fr.sent().iter().map(|m| (s(m, "reply_to"), s(m, "to_agent"), s(m, "body"))).collect()
+    h.fr.sent().iter().map(|m| (s(m, "reply_to"), format!("{}/{}", s(m, "to_node"), s(m, "to_agent")), s(m, "body"))).collect()
 }
 
-fn one(n: u32, to: &str, text: &str) -> (String, String, String) {
-    (uid(n), to.to_string(), text.to_string())
+fn one(n: u32, to: &str, text: &str) -> Sent {
+    (uid(n), format!("W/{to}"), text.to_string())
+}
+
+fn new_mail(to: &str, text: &str) -> Sent {
+    (String::new(), format!("W/{to}"), text.to_string())
 }
 
 fn waiting(h: &H) -> Vec<(String, bool)> {
@@ -51,11 +57,87 @@ async fn 引用已結案的信再補一句_寄回那封信的寄件人_不寄給
 }
 
 #[tokio::test]
-async fn 引用已結案的信但寫明別的收件人_照寫的收件人寄() {
+async fn 寫明的收件人不是那封信的寄件人_照寫的寄_原信照舊等_什麼時候寫都一樣() {
+    let mut h = harness(&[("T-乙", "idle")]).await;
+    h.forward(mail(1, json!({"from_agent": "W-會計"})), T0).await;
+    h.forward(mail(5, json!({"from_agent": "W-總務", "expects_reply": false})), T0 + 1).await;
+    h.core.on_worker_line(named("W/W-老闆", 1, "還沒回就先問老闆"), T0 + 2).await;
+    h.core.on_worker_line(named("W/W-老闆", 5, "告知信也給老闆看"), T0 + 3).await;
+    assert_eq!(sent(&h), [new_mail("W-老闆", "還沒回就先問老闆"), new_mail("W-老闆", "告知信也給老闆看")]);
+    assert_eq!(waiting(&h), [(uid(1), false)]);
+    h.core.on_worker_line(quote(1, "回會計"), T0 + 4).await;
+    h.core.on_worker_line(named("W/W-老闆", 1, "剛回完"), T0 + 5).await;
+    h.core.tick(LATER).await;
+    h.core.on_worker_line(named("W/W-老闆", 1, "早就結案"), LATER + 1).await;
+    assert_eq!(sent(&h)[2..], [one(1, "W-會計", "回會計"), new_mail("W-老闆", "剛回完"), new_mail("W-老闆", "早就結案")]);
+}
+
+#[tokio::test]
+async fn 引用收發室的通知但寫明收件人_照寫的寄_不當成回通知丟掉() {
+    let mut h = harness(&[("T-乙", "idle")]).await;
+    h.forward(mail(5, json!({"expects_reply": false, "body": "[收發室] 轉交給 T-甲 失敗：找不到視窗"})), T0).await;
+    h.core.on_worker_line(named("W/W-老闆", 5, "麻煩你轉達"), T0 + 1).await;
+    assert_eq!(sent(&h), [one(5, "W-老闆", "麻煩你轉達")]);
+}
+
+#[tokio::test]
+async fn 引擎帶著編號交回來的答案_那封已結案_寄回那封的寄件人_不寄給正在等的那位() {
     let mut h = first_closed_second_waits().await;
-    h.core.on_worker_line(named("W/W-老闆", 1, "轉給你看"), LATER + 2).await;
-    assert_eq!(sent(&h)[1..], [one(1, "W-老闆", "轉給你看")]);
+    h.core.on_reply("T-乙", "做完了", Some(uid(1))).await;
+    assert_eq!(sent(&h)[1..], [one(1, "W-會計", "做完了")]);
     assert_eq!(waiting(&h), [(uid(2), false)]);
+}
+
+#[tokio::test]
+async fn 還沒確認轉交就先回_寄給那封的寄件人_不寄給正在等的那位() {
+    let mut h = harness(&[("T-乙", "idle")]).await;
+    h.forward(mail(2, json!({"from_agent": "W-業務"})), T0).await;
+    h.fr.put(mail(1, json!({"from_agent": "W-會計"})));
+    h.core.pull("test", T0 + 1).await;
+    h.core.on_worker_line(quote(1, "搶先回"), T0 + 2).await;
+    assert_eq!(sent(&h), [one(1, "W-會計", "搶先回")]);
+    assert_eq!(waiting(&h), [(uid(2), false), (uid(1), true)]);
+}
+
+#[tokio::test]
+async fn 同名兩個視窗引用還在等的信_不說成已結案_也不送提醒到別的視窗() {
+    let mut h = harness(&[("T-乙", "idle"), ("T-乙", "idle")]).await;
+    let to = h.core.roster.iter().find(|w| w.pid == 5001).and_then(|w| w.partner_id.as_ref().map(ToString::to_string)).unwrap();
+    h.forward(mail(1, json!({"to_agent": to})), T0).await;
+    let before = h.said().len();
+    h.core.on_worker_line(quote(1, "其中一位的回覆"), T0 + 1).await;
+    assert!(sent(&h).is_empty());
+    assert_eq!(h.said().len(), before);
+    assert!(h.core.log.has("not sent: that mail is not waiting"));
+}
+
+#[tokio::test]
+async fn 後來再收兩百封告知信_先前回過的那封照樣引用得到() {
+    let mut h = harness(&[("T-乙", "idle")]).await;
+    h.forward(mail(900, json!({"from_agent": "W-會計"})), T0).await;
+    h.core.on_worker_line(quote(900, "第一版"), T0 + 1).await;
+    h.forward(mail(901, json!({"from_agent": "W-業務"})), T0 + 2).await;
+    h.core.on_worker_line(quote(901, "好"), T0 + 3).await;
+    h.core.tick(LATER).await;
+    for n in 1..=201 {
+        h.forward(mail(n, json!({"expects_reply": false})), LATER + u64::from(n)).await;
+    }
+    h.core.on_worker_line(quote(900, "金額要改"), LATER + 300).await;
+    assert_eq!(sent(&h)[2..], [one(900, "W-會計", "金額要改")]);
+}
+
+#[tokio::test]
+async fn 舊版存檔的告知信沒有時間_照樣讀得回來() {
+    let mut h = harness(&[("T-乙", "idle")]).await;
+    h.forward(mail(5, json!({"from_agent": "W-總務", "expects_reply": false})), T0).await;
+    let file = h.work.path().join("pending.json");
+    let mut saved: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+    assert_eq!(saved["toldOnly"][uid(5)].as_object_mut().unwrap().remove("at"), Some(json!(T0)));
+    std::fs::write(&file, saved.to_string()).unwrap();
+    let mut b = new_core(&h.fr, h.work.path(), h.sessions.path(), h.sink.clone(), T0 + 2);
+    b.refresh_roster(T0 + 2).await;
+    b.on_worker_line(quote(5, "有問題"), T0 + 3).await;
+    assert_eq!(sent(&h), [one(5, "W-總務", "有問題")]);
 }
 
 #[tokio::test]

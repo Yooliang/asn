@@ -6,7 +6,7 @@ const TIMERS_MAX: usize = 200;
 
 impl Core {
     pub(super) fn keep_past(&mut self, id: &str) {
-        if let Some(p) = self.pending.iter().find(|p| p.id == id) {
+        if let Some(p) = self.pending.iter().find(|p| p.id == id && (p.channel || !p.no_reply)) {
             let alike = |q: &Pending| q.channel == p.channel;
             if self.past.iter().filter(|q| alike(q)).count() >= PAST_MAX {
                 self.past.iter().position(alike).map(|i| self.past.remove(i));
