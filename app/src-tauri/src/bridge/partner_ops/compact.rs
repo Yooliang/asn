@@ -579,11 +579,9 @@ impl PartnerOps {
         }
     }
 
-    /// 寄通知信給本人（後台 compact_notice）。舊後台（404）、參數不合（400）、節點停用（403）、寄送失敗都只記 log，不擋交接
     async fn send_compact_mail(&self, act: &Act) {
         let Act::Mail { sid, name, count, kind, n } = act else { return };
-        let (k, reason, pct) = compact::mail_fields(kind);
-        // 只有「讀不到額度」那一種信才附原因代碼（#2409）；不影響寄不寄、寄什麼
+        let (mut k, reason, pct) = compact::mail_fields(kind);
         let why = if k == "remind_unknown" { self.compact.lock().unwrap_or_else(|e| e.into_inner()).reasons.get(sid).cloned() } else { None };
         // `count` 是實際壓縮了幾次，`n` 是設定的「壓縮 N 次自動交接」：通知裡教人取消勾選時要講設定的那個（#2705）
         // 後台（Edge 的 COUNT_MAX、資料庫函式的 p_count）只收 1～100，超過回 bad_request、信就丟掉；壓縮超過 100 次的視窗，信裡照樣寄、數字寫 100
@@ -594,7 +592,14 @@ impl PartnerOps {
         if let Some(p) = pct {
             body["pct"] = json!(p);
         }
-        match self.relay.api_status("compact_notice", body).await {
+        let mut answer = self.relay.api_status("compact_notice", body.clone()).await;
+        if k == compact::REMIND_NO_BALANCE && matches!(answer, Ok((400, _))) {
+            self.log.line(&format!("compact-notice: 後台還不認得 {k}，改寄 remind_unknown window={}", clean(name, PARTNER_NAME_MAX)));
+            k = "remind_unknown";
+            body["kind"] = json!(k);
+            answer = self.relay.api_status("compact_notice", body).await;
+        }
+        match answer {
             Ok((200, v)) => self.log.line(&compact::notice_line(&clean(name, PARTNER_NAME_MAX), k, v.get("notify").and_then(Value::as_str).unwrap_or(""), why.as_deref())),
             Ok((status, _)) => self.log.line(&format!("compact-notice: 後台回 {status}，只記 log window={} kind={k}{}", clean(name, PARTNER_NAME_MAX), why.as_deref().map(|r| format!(" reason={r}")).unwrap_or_default())),
             Err(e) => self.log.line(&format!("compact-notice failed: {}", clean(&e, 120))),

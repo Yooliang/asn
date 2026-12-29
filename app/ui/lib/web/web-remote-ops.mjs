@@ -1,5 +1,4 @@
 import { t } from '../i18n/t.mjs'
-import { switchVendorOf } from '../account/switch-vendors.mjs'
 import { isValidModelId } from '../launch/model-id.mjs'
 import { isPartnerId } from '../partner-id.mjs'
 import { NOTE_MAX, OPS, OP_TEXT, REASON } from '../partner/partner-ops.mjs'
@@ -154,12 +153,15 @@ export function acctEmail(raw) {
 
 export const acctListBody = ({ node, ask }) => ({ node: acctNode(node), ...(ask === true ? { ask: true } : {}) })
 
-export function acctSwitchBody({ node, email, vendor = 'claude', clientId: again }) {
+const ACCT_SWITCH_VENDORS = new Set(['claude', 'grok', 'codex'])
+
+export function acctSwitchBody({ node, email, vendor, clientId: again }) {
   const n = acctNode(node)
-  if (switchVendorOf(vendor) !== vendor) throw bad(t('accounts.vendor_bad'))
+  const v = vendor ?? 'claude'
+  if (!ACCT_SWITCH_VENDORS.has(v)) throw bad(t('accounts.switch_vendor_bad'))
   const e = acctEmail(email)
   if (e === null) throw bad(t('accounts.email_bad'))
-  return { node: n, vendor, email: e, ...clientId({ client_id: again }) }
+  return { node: n, vendor: v, email: e, ...clientId({ client_id: again }) }
 }
 
 export function acctStatusBody({ ids }) {

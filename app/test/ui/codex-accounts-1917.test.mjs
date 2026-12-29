@@ -1,11 +1,12 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { createAccountsUi } from '../../ui/lib/account/claude-accounts.mjs'
+import { readFileSync } from 'node:fs'
+import { codexLine, createAccountsUi } from '../../ui/lib/account/claude-accounts.mjs'
 import { accountDeviceRows } from '../../ui/lib/account/account-roster.mjs'
 import { PHONE_ACCOUNT_CMDS, makeAccountsApi, makeMobileAccountApi } from '../../ui/lib/core/tauri.mjs'
 import { acctRowRun } from '../../ui/lib/mobile/mobile-acct.mjs'
 import { buildDeviceTree } from '../../ui/lib/device/device-tree.mjs'
-import { switchNotice, switchVendorOf, switchableVendors } from '../../ui/lib/account/switch-vendors.mjs'
+import { rowSwitchOf, switchNotice, switchVendorOf, switchableVendors } from '../../ui/lib/account/switch-vendors.mjs'
 
 const NOW = Date.parse('2026-12-27T07:00:00Z')
 const SAVED = [{ email: 'a@x.test', plan: 'plus', current: true }, { email: 'b@x.test', plan: 'pro', current: false }]
@@ -23,7 +24,7 @@ function screen() {
 }
 
 const tree = (self, reports = {}) => buildDeviceTree({ friends: [{ name: '小寇', node: 'W', engine: 'codex', status: 'idle' }], nodeNames: { H: '桌機', W: '工作機' }, selfNode: 'H', asn: { H: ['H-ASN'], W: ['W-ASN'] }, launchers: {}, reports, roster: null, now: NOW, self: { claude: [], grok: [], codex: self } })
-const mine = { loggedIn: true, text: 'a@x.test', saved: SAVED }
+const mine = { loggedIn: true, text: codexLine({ email: 'a@x.test', plan: 'plus', mode: 'chatgpt' }), saved: SAVED }
 const remote = { W: { asnOnline: true, reportedAt: new Date(NOW).toISOString(), accounts: SAVED.map(a => ({ vendor: 'codex', ...a })) } }
 const rowOf = (devices, node) => accountDeviceRows(devices, 'codex', 'b@x.test', [], { now: NOW }).find(r => r.node === node)
 
@@ -54,8 +55,8 @@ test('#1917 Codex 帳號：別台回報兩個以上才給切，送出去帶的�
   await ui.remoteSelect('W', 'codex')
   await ui.remoteSwitch('b@x.test')
   const { clientId, ...asked } = calls.find(([c]) => c === 'acct_remote_request')[1]
+  assert.match(clientId, /^[0-9a-f-]{36}$/)
   assert.deepEqual(asked, { node: 'W', email: 'b@x.test', vendor: 'codex' })
-  assert.match(clientId, /^[0-9a-f]{8}-/)
 }))
 
 test('#1917 手機切別台的 Codex 帳號：入口開了才列得出來，送出去的是 codex', () => on(async () => {
@@ -67,7 +68,9 @@ test('#1917 手機切別台的 Codex 帳號：入口開了才列得出來，送�
   }
   const ui = createAccountsUi({ invoke, api: makeAccountsApi(invoke, PHONE_ACCOUNT_CMDS), remoteRun: acctRowRun(makeMobileAccountApi(invoke)), switchVendors: switchableVendors(), reactive: o => o, sleep: async () => {}, local: false })
   assert.equal((await ui.switchRow({ vendor: 'codex', email: 'b@x.test', node: 'W', label: '工作機', synced: () => true })).phase, 'ok')
-  assert.deepEqual(sent.map(({ clientId, ...asked }) => [asked, typeof clientId]), [[{ node: 'W', email: 'b@x.test', vendor: 'codex' }, 'string']])
+  const [{ clientId, ...asked }] = sent
+  assert.match(clientId, /^[0-9a-f-]{36}$/)
+  assert.deepEqual([sent.length, asked], [1, { node: 'W', email: 'b@x.test', vendor: 'codex' }])
 }))
 
 test('#1917 切完的說明：Claude 不用重開，Codex、Grok 要重開；不認得的廠牌當 Claude', () => {
@@ -75,3 +78,23 @@ test('#1917 切完的說明：Claude 不用重開，Codex、Grok 要重開；不
   for (const [v, name] of [['codex', 'Codex'], ['grok', 'Grok']]) assert.match(switchNotice(v), new RegExp(`${name} 視窗要關掉重開`))
   assert.equal(switchVendorOf('toString'), 'claude')
 })
+
+test('#1917 這台正在用的 Codex 帳號只列一次，不會又列成可切換；用 API 金鑰登入時存著的都照列', () => on(() => {
+  const codexOf = self => tree(self).find(d => d.key === 'H').vendors.find(v => v.key === 'codex').accounts
+  assert.deepEqual(codexOf(mine).map(a => [a.email, a.current]), [['a@x.test', true], ['b@x.test', false]])
+  const keyed = { loggedIn: true, text: codexLine({ mode: 'api_key' }), saved: SAVED.map(a => ({ ...a, current: false })) }
+  assert.deepEqual(codexOf(keyed).map(a => a.current), [true, false, false])
+}))
+
+test('#1917 帳號卡的設備列按切換 Codex，切的是 Codex，不是 Claude；不能切的廠牌什麼都不送', t => on(async () => {
+  const pressed = vendor => rowSwitchOf({ vendor, email: 'b@x.test', node: 'H', label: '桌機', self: true })
+  for (const vendor of ['claude', 'codex', 'grok']) assert.equal(pressed(vendor).vendor, vendor)
+  t.mock.method(console, 'error', () => {})
+  assert.equal(pressed('gemini'), null)
+  assert.equal(pressed(undefined), null)
+  const list = readFileSync(new URL('../../ui/pages/list/list.js', import.meta.url), 'utf8')
+  const handler = list.split('const switchAccountRow = ')[1].split('const deviceAcctTitleText')[0]
+  assert.match(handler, /rowSwitchOf\(v/)
+  assert.match(handler, /accounts\.switchRow\(\{ \.\.\.row,/)
+  assert.doesNotMatch(handler, /'claude'|'grok'/)
+}))

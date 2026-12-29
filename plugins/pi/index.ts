@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url'
 import type { ExtensionAPI } from '@earendil-works/pi-coding-agent'
 import { Type } from 'typebox'
 import { ASN_NAME_ENTRY, ackEntry, asnNameFrom, compactionsOf, formatInjection, nextEntries, pruneDone, removeWindow, resolveWindowName, subagentNames, turnError, usageTotalsOf, validSessionId, windowRecord, writeWindow } from './inbox.mjs'
+import { claimLetter, createLetters } from './letters.mjs'
 import { BUSY_OPS, nextRequests, pickModel, pruneControl, runCommand, writeResult } from './control.mjs'
 import { MAX_FILES, buildSendArgv, buildStatusArgv, guardAsnSendInput, guardBash, resolveConfig, runSend } from './lib.mjs'
 
@@ -127,6 +128,7 @@ function registerInbox(pi: ExtensionAPI) {
   let sid = ''
   let state: 'idle' | 'busy' = 'idle'
   let beat: () => void = () => {}
+  let letters: ReturnType<typeof createLetters> | null = null
   const seen = new Set<string>()
   const announced = new Set<string>()
   const seenControl = new Set<string>()
@@ -144,6 +146,8 @@ function registerInbox(pi: ExtensionAPI) {
     for (const t of timers) clearInterval(t)
     timers = []
     beat = () => {}
+    letters?.leave()
+    letters = null
     if (sid) removeWindow(windowsDir, sid)
     sid = ''
   }
@@ -170,20 +174,34 @@ function registerInbox(pi: ExtensionAPI) {
         writeWindow(windowsDir, windowRecord({ sessionId: id, name, pid: process.pid, cwd: ctx.cwd, state, model: ctx.model?.id, provider: ctx.model?.provider, context: contextOf(ctx), totals: totalsOf(ctx), error, failedMails, asking, progressAt, compactions: compactionsIn(ctx), subagents: [...subagents.values()].flat(), mode: ctx.mode, at: Date.now() }))
       } catch {}
     }
+    const book = createLetters({ inboxDir, sessionId: id, pid: process.pid, log: (text: string) => console.error(text) })
+    letters = book
     const poll = () => {
       try {
         const note = (text: string) => ctx.hasUI && ctx.ui.notify(text, 'info')
         if (!ctx.isIdle()) {
-          for (const e of nextEntries(inboxDir, id, announced, 5)) note(`ASN 來信 ${e.id.slice(0, 8)}，做完這一輪就處理`)
+          for (const e of nextEntries(inboxDir, id, announced, 5)) {
+            if (e.ledger === true && announced.has(e.id)) continue
+            announced.add(e.id)
+            note(`ASN 來信 ${e.id.slice(0, 8)}，做完這一輪就處理`)
+          }
           return
         }
         for (const e of nextEntries(inboxDir, id, seen, 1)) {
-          pi.sendMessage(
-            { customType: 'asn-mail', content: formatInjection(e), display: true, details: { id: e.id } },
-            { triggerTurn: true },
-          )
+          const followed = e.ledger === true
+          if (followed && !claimLetter(inboxDir, id, e.id)) continue
+          if (followed) book.enter(e.id)
+          try {
+            pi.sendMessage(
+              { customType: 'asn-mail', content: formatInjection(e), display: true, details: { id: e.id } },
+              { triggerTurn: true },
+            )
+          } catch (err) {
+            if (followed) book.refused(e.id)
+            throw err
+          }
           mail = e.id
-          ackEntry(inboxDir, id, e.id)
+          if (!followed) ackEntry(inboxDir, id, e.id)
           if (!announced.has(e.id)) note(`ASN 來信 ${e.id.slice(0, 8)}`)
         }
       } catch {}
@@ -266,6 +284,7 @@ function registerInbox(pi: ExtensionAPI) {
     state = 'busy'
     error = ''
     halted = false
+    letters?.started()
     progressAt = Date.now()
     beat()
   })
@@ -300,6 +319,7 @@ function registerInbox(pi: ExtensionAPI) {
   })
   pi.on('agent_settled', async () => {
     state = 'idle'
+    letters?.settled()
     subagents.clear()
     const why = halted ? 'aborted' : error
     if (why && mail) failedMails = [...failedMails, { mail, error: why }].slice(-10)

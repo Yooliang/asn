@@ -217,7 +217,7 @@ pub fn spot(home: &Path, sid: &str, pid: u32, now_ms: u64, alive: impl Fn(u32) -
     }
 }
 
-pub const SELF_OPS_EXT: u64 = 6;
+pub const SELF_OPS_EXT: u64 = 7;
 pub const OLD_EXT_SELF_OPS: &str = "這個 pi 的 ASN 擴充太舊，還不能這樣做；請更新 pi 的 ASN 擴充並重開 pi 再試";
 const NOT_WORKING: &str = "它現在沒有在做事，不用停";
 

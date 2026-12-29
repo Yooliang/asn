@@ -13,6 +13,7 @@ pub(super) struct Srv {
     pub(super) no_chat_note: bool,
     pub(super) note_full: bool,
     pub(super) hang_chat_note: bool,
+    pub(super) refuse_no_balance: bool,
     pub(super) refused_codes: Vec<&'static str>,
     pub(super) refuse_with: u16,
     pub(super) refused: usize,
@@ -86,6 +87,7 @@ fn start_srv(st: Arc<Mutex<Srv>>) -> String {
                     s.notes.push(body);
                     (200, json!({ "ok": true, "notify": "sent", "id": "00000000-0000-0000-0000-000000003163" }))
                 }
+                "compact_notice" if s.refuse_no_balance && body["kind"] == "remind_no_balance" => (400, json!({ "error": "bad_request" })),
                 "compact_notice" => {
                     s.mails.push(body);
                     (200, json!({ "ok": true, "notify": "sent" }))

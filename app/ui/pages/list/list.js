@@ -106,6 +106,7 @@ import { PinDot } from '../../lib/chat/pin-dot.mjs'
 import { vendorIconSvg } from '../../lib/roster/vendor-icons.mjs'
 import { PI_REMOTE_VERSION_NOTE } from '../../lib/mobile/mobile-launch.mjs'
 import { PARTNER_NAME_MAX } from '../../lib/partner/partner-name.mjs'
+import { rowSwitchOf } from '../../lib/account/switch-vendors.mjs'
 import { accountLine, codexLine } from '../../lib/account/claude-accounts.mjs'
 import { createQuotaReaders, quotaReadersView } from '../../lib/account/quota-readers.mjs'
 import { createDeepseekBalance } from '../../lib/account/deepseek-balance.mjs'
@@ -363,14 +364,14 @@ const app = createApp({
     const ownLogin = createOwnLogin({ reactive })
     if (caps.quotaReader) void deepseek.load()
     const switchAccountRow = v => {
-      const vendor = v?.vendor === 'grok' ? 'grok' : 'claude'
-      const email = String(v?.email ?? ''), node = String(v?.node ?? '')
-      if (!email || !node) return
+      const row = rowSwitchOf(v ?? {})
+      if (!row) return
+      const { vendor, email, node } = row
       const nowCurrent = () => {
         const acc = (myAccounts.value?.vendors ?? []).find(x => x.key === vendor)?.accounts.find(a => String(a.account).trim().toLowerCase() === email.trim().toLowerCase())
         return accountDeviceRows(deviceTree.value, vendor, email, acc?.usedOn).find(r => r.node === node)?.current === true
       }
-      return accounts.switchRow({ vendor, email, node, label: String(v?.label ?? ''), self: node === info.node, synced: nowCurrent })
+      return accounts.switchRow({ ...row, self: node === info.node, synced: nowCurrent })
     }
     const deviceAcctTitleText = computed(() => deviceAcctTitle(deviceAcct.label))
     const deviceAcctSubmit = () => { const v = deviceAcctView.value; if (v.canSwitch) void accounts.remoteSwitch(v.switchEmail) }

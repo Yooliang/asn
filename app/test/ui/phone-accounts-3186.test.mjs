@@ -50,6 +50,7 @@ test('#3186 手機那張對照表的指令都註冊在手機版', () => {
 test('#3186 清單頁在手機上傳手機那張指令表，能切哪幾家照共用那一份，並交給設定頁', () => {
   assert.ok(jsSource('ui/pages/list/use-devices-voice.mjs').includes('api: accountsApi,'))
   assert.ok(jsSource('ui/pages/list/use-devices-voice.mjs').includes('switchVendors: accountPhoneApi?.switchVendors() ?? null,'))
+  assert.ok(jsSource('ui/shells/transports.mjs').includes('switchVendors: switchableVendors })'))
   assert.ok(jsSource('ui/pages/list/list.js').includes('switchVendors: accounts.state.switchVendors'))
 })
 

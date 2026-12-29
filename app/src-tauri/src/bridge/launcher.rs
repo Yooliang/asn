@@ -772,12 +772,9 @@ impl Launcher {
 
 #[cfg(test)]
 mod tests;
-#[cfg(test)]
-mod here_7443;
-#[cfg(test)]
-mod codex_1917;
-#[cfg(test)]
-mod report_again_8493_tests;
+#[cfg(test)] mod here_7443;
+#[cfg(test)] mod codex_1917;
+#[cfg(test)] mod report_again_8493_tests;
 pub(crate) mod cancel;
 mod fresh;
 mod own_login; mod open_titles; pub use open_titles::open_titles;

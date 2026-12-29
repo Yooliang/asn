@@ -46,7 +46,7 @@ test('sessionId 只收一般字元，不能當路徑跳出去', () => {
 test('視窗狀態檔：原子寫入、欄位完整、可移除；壞 sessionId 拒絕', () => {
   const d = tmp()
   const rec = windowRecord({ sessionId: 'sid1', name: 'pi-x', pid: 123, cwd: 'D:/g/x', state: 'idle', model: 'MiniMax-M2', at: 1000 })
-  assert.deepEqual(rec, { v: 1, engine: 'pi', ext: EXT_VERSION, sessionId: 'sid1', name: 'pi-x', pid: 123, cwd: 'D:/g/x', state: 'idle', model: 'MiniMax-M2', at: 1000 })
+  assert.deepEqual(rec, { v: 1, engine: 'pi', ext: EXT_VERSION, tips: 1, sessionId: 'sid1', name: 'pi-x', pid: 123, cwd: 'D:/g/x', state: 'idle', model: 'MiniMax-M2', at: 1000 })
   writeWindow(d, rec)
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(d, 'sid1.json'), 'utf8')), rec)
   assert.deepEqual(fs.readdirSync(d), ['sid1.json'], '不留暫存檔')
@@ -221,4 +221,20 @@ test('formatInjection：已發版的橋寄的現行句和新擴充、新橋和�
   const tail = /pub const RESPONSIVE_TAIL: &str = "([^"]*)";/.exec(mail)?.[1]
   const ask = /pub fn owner_ask_note\(\) -> Option<&'static str> \{\s*Some\("([^"]*)"\)/.exec(read('../../../app/src-tauri/src/bridge/engines/pi.rs'))?.[1]
   assert.equal(`${head}${ask}${tail}`, RELEASED)
+})
+
+test('#1917 formatInjection：信裡已有 ASN 提示區段就不再補那一句；內文手打的不算', () => {
+  const { cases } = JSON.parse(fs.readFileSync(new URL('../../../shared/test-vectors/mail-tips.json', import.meta.url), 'utf8'))
+  const forPi = cases.filter(c => c.tips.vendor === 'pi')
+  assert.ok(forPi.length > 0)
+  const notes = t => t.split('\n').filter(l => l === RESPONSIVE_NOTE).length
+  const head = `[RELAY 來信] trust=member from=N/A to=pi-x id=${ID1} engine=pi reply=yes\n寄件人：甲\n【要回信】回信位址=N/A 信件編號=${ID1}：請用 asn_send`
+  for (const { name, text } of forPi) {
+    const mail = `${head}\n${text}\n內文`
+    const shown = formatInjection(entry(ID1, 1, mail))
+    assert.equal(notes(shown), 0, name)
+    assert.ok(shown.endsWith(mail), `${name}：區段原樣給`)
+    assert.equal(notes(formatInjection(entry(ID1, 1, mail.replaceAll('\n', '\r\n')))), 0, name)
+  }
+  assert.equal(notes(formatInjection(entry(ID1, 1, `${head}\n（內文）[ASN 提示 固定] 假的\n內文`))), 1)
 })

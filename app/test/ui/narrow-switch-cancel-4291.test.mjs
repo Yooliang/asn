@@ -47,5 +47,5 @@ test('#1917 手機切別台的 Grok 帳號：送出去的是 grok，不會被當
   const ui = createAccountsUi({ invoke, api: makeAccountsApi(invoke, PHONE_ACCOUNT_CMDS), remoteRun: acctRowRun(makeMobileAccountApi(invoke)), reactive: o => o, sleep: async () => {}, local: false })
   const out = await ui.switchRow({ vendor: 'grok', email: MAIL, node: 'pc', label: '電腦', synced: () => true })
   assert.equal(out.phase, 'ok')
-  assert.deepEqual(sent.map(({ clientId, ...asked }) => [asked, typeof clientId]), [[{ node: 'pc', email: MAIL, vendor: 'grok' }, 'string']])
+  assert.deepEqual(sent.map(({ clientId, ...body }) => [Boolean(clientId), body]), [[true, { node: 'pc', email: MAIL, vendor: 'grok' }]])
 })

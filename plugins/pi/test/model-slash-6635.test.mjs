@@ -36,4 +36,5 @@ test('#6635 同名模型在 OpenRouter 和原廠都有：照請求的提供者�
 
 test('#6635 電腦端用來認新擴充的版本號，跟擴充報的一樣', () => {
   assert.equal(Number(/pub const MODEL_ID_EXT: u64 = (\d+);/.exec(rust)[1]) <= EXT_VERSION, true)
+  assert.equal(Number(/pub const SELF_OPS_EXT: u64 = (\d+);/.exec(rust)[1]), EXT_VERSION, '叫停、壓縮和擴充報的版本對得上')
 })

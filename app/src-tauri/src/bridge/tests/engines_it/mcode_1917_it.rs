@@ -95,17 +95,18 @@ async fn mcode_1917_帳本開著_換班時留著的信還沒回就重開_帳本�
     h.set.acp_admin().unwrap().hold_mail(&engines::acp_config::WorkerKey::new("wid-小迷").unwrap(), true);
     h.fr.say_to(SEAT, 1, super::super::ledger_it::letter(1, json!({ "to_agent": "小迷", "body": "one" })));
     h.core.pull("poll", now()).await;
-    h.wait("交給引擎了", |h| h.log_text().contains(&format!("id={}", uid(1)))).await;
-    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
-    let done = |h: &EH| std::fs::read_to_string(h.work.path().join("ledger-home/ledger/rooms/dm-00000000000000000001.ledger.jsonl")).unwrap().lines().filter(|l| l.contains("\"done\"")).count();
-    assert_eq!((h.fr.sent().len(), done(&h)), (0, 0));
+    let handed = std::time::Instant::now();
+    h.wait("引擎有話說也都收了", |_| handed.elapsed().as_millis() > 500).await;
+    let steps = |h: &EH, step: &str| std::fs::read_to_string(h.work.path().join("ledger-home/ledger/rooms/dm-00000000000000000001.ledger.jsonl")).unwrap_or_default().lines().filter(|l| l.contains(&format!("\"{step}\""))).count();
+    assert_eq!((h.fr.sent().len(), steps(&h, "claimed"), steps(&h, "done")), (0, 1, 0), "{:?}", h.core.log.recent());
     std::fs::remove_file(h.work.path().join("pending.json")).unwrap();
     h.restart().await;
     h.core.pull("startup", now()).await;
     h.core.pull("poll", now()).await;
     h.wait("重開後回信", |h| h.fr.sent().len() == 1).await;
-    h.wait("這時才算做完", |h| done(h) == 1).await;
+    h.wait("這時才算做完", |h| steps(h, "done") == 1).await;
     h.core.pull("poll", now()).await;
-    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    let again = std::time::Instant::now();
+    h.wait("不再回一次", |_| again.elapsed().as_millis() > 500).await;
     assert_eq!(h.fr.sent().len(), 1);
 }

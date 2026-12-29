@@ -32,12 +32,21 @@ const SETUP = `create role service_role; create role anon; create role authentic
   create function cron.unschedule(n text) returns boolean language sql as $$ delete from cron.job where jobname=n returning true $$;`
 const U1 = '11111111-1111-1111-1111-111111111111'
 const T1 = 'aaaaaaaa-0000-0000-0000-000000000001'
+async function applyUpTo(db, fn) {
+  const def = async () => (await db.query(`select pg_get_functiondef(p.oid) d from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = $1`, [fn])).rows[0].d
+  const run = async f => db.exec(read(`../migrations/${f}`).replace(/create extension if not exists \w+[^;]*;/g, ''))
+  for (const f of files.filter(f => f < F)) await run(f)
+  const was = await def()
+  await run(F)
+  return { was, after: await def() }
+}
 const SID = '01a2b5d4-c0c5-7192-893f-f8e5443265ff'
 
 test('#1917 實跑：關掉的 Codex 夥伴也收喚醒並帶對話編號；Claude 照常；其他引擎照舊擋；重套不壞；退得回去', { skip }, async () => {
   const db = keepUntilEnd(track(new PGlite()))
   await db.exec(SETUP)
-  for (const f of files.filter(f => f <= F)) await db.exec(read(`../migrations/${f}`).replace(/create extension if not exists \w+[^;]*;/g, ''))
+  const before = await applyUpTo(db, 'asn_relay_partner_op')
+  assert.equal(before.after, before.was.replace("not in ('claude', 'pi') then", "not in ('claude', 'pi', 'codex') then"), '主線後來加的部分要原樣留著，只多一家')
   await db.exec(`insert into auth.users(id, email) values ('${U1}', 'a@x.y');
     insert into relay.tenants(id, owner_user, owner_name) values ('${T1}', '${U1}', '擁有者');`)
   for (const [id, launcher] of [['P', null], ['H', '{"profiles":[{"id":"codex"}]}']]) {

@@ -260,7 +260,8 @@ test('額度讀取器（電腦）：Claude 額外帳號——自動換新的風�
   } finally { m.unmount() }
 })
 test('額度讀取器（電腦）：MiniMax——加入帳號才展開輸入欄；送出送 quota-mm-add，存好才清空並收起；移除要確認字；沒有金鑰的帳號有提示', async () => {
-  const m = mountDesk({ quotaReaders: READERS({ minimax: [{ email: 'a@x.test', hasKey: false, status: '' }], confirm: 'minimax\na@x.test' }) }, { dev: 'H' })
+  let live
+  const m = mountComponent(SettingsPanel, Vue => (live = Vue.reactive({ st: { devices: DEVICES(), accounts: ACCT, known: KNOWN(), quotaReaders: READERS({ minimax: [{ email: 'a@x.test', hasKey: false, status: '' }], confirm: 'minimax\na@x.test' }) }, meAv: '', catKey: 'devices', dev: 'H' })))
   try {
     await settle(m)
     assert.deepEqual(m.emitted('act').map(a => a[0]), ['quota-reload'], '打開這一頁就重讀一次，背景讀到的失敗才看得到')
@@ -278,7 +279,14 @@ test('額度讀取器（電腦）：MiniMax——加入帳號才展開輸入欄�
     await m.trigger(mail, 'input', { value: 'b@x.test' }); await m.trigger(key, 'input', { value: 'SECRET-TEST' })
     await m.trigger(form, 'submit'); await settle(m)
     assert.deepEqual(m.emitted('act').at(-1), ['quota-mm-add', { email: 'b@x.test', key: 'SECRET-TEST' }])
-    assert.equal(m.find('form.dv-mm input[type="password"]').value, 'SECRET-TEST', '還沒存好，打的字留著')
+    assert.deepEqual([...m.find('form.dv-mm').querySelectorAll('input')].map(i => i.value), ['b@x.test', 'SECRET-TEST'], '還沒存好，打的字留著')
+    live.st.quotaReaders.minimaxTry = { n: 1, email: 'b@x.test', ok: false }; await settle(m)
+    assert.deepEqual([...m.find('form.dv-mm').querySelectorAll('input')].map(i => i.value), ['b@x.test', 'SECRET-TEST'], '沒存成：留著，解鎖後按「加入」就能再試')
+    await m.trigger(m.find('form.dv-mm'), 'submit'); await settle(m)
+    live.st.quotaReaders.minimaxTry = { n: 2, email: 'b@x.test', ok: true }; await settle(m)
+    assertNoEl(m, 'form.dv-mm', '存好了才收起')
+    await m.trigger(m.findByText(QUOTA_TEXT.minimaxOpen), 'click'); await settle(m)
+    assert.deepEqual([...m.find('form.dv-mm').querySelectorAll('input')].map(i => i.value), ['', ''], '收起時清空')
   } finally { m.unmount() }
 })
 test('額度讀取器（電腦）：這台不支援 MiniMax 寫原因；滿 2 個帳號就沒有「加入帳號」', async () => {

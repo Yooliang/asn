@@ -81,7 +81,7 @@ export async function runAcctSwitch(transport, node, email, { vendor, onUpdate =
   const emit = v => { onUpdate(v); return v }
   emit({ phase: 'sending', text: '送出中…', done: false })
   let sent
-  try { sent = await sendAcctSwitch({ node, email, vendor }, b => transport.acctSwitch(node, email, vendor, b.client_id)) } catch (e) { return emit({ phase: 'failed', text: acctErrorText(e), done: true, fail: { error: e } }) }
+  try { sent = await sendAcctSwitch({ node, email, ...(vendor ? { vendor } : {}) }, b => transport.acctSwitch(node, email, vendor, b.client_id)) } catch (e) { return emit({ phase: 'failed', text: acctErrorText(e), done: true, fail: { error: e } }) }
   if (!sent?.id) return emit({ phase: 'failed', text: switchFailReason({ code: 'no_id' }), done: true, fail: { code: 'no_id' } })
   let last = { phase: 'waiting', text: remoteStatusText({ status: 'pending' }), done: false }
   emit(last)

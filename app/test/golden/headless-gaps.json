@@ -50,7 +50,7 @@
     },
     "launch/mod.rs": {
       "n": 1,
-      "why": "在這台螢幕上打開 pi 的登入視窗"
+      "why": "在這台螢幕上開 pi 的登入視窗，要有人坐在前面登入；無畫面版不回報有這項功能"
     },
     "launch/mux_watch.rs": {
       "n": 1,
@@ -58,7 +58,7 @@
     },
     "launch/pi_login.rs": {
       "n": 1,
-      "why": "在這台螢幕上打開 pi 的登入視窗"
+      "why": "同上：真的打開 pi 登入視窗的那一支"
     },
     "launch/stuck_resume.rs": {
       "n": 1,
@@ -102,7 +102,7 @@
     },
     "vendors/deepseek/deepseek_balance.rs": {
       "n": 1,
-      "why": "設定頁加入、移除金鑰和重讀餘額的指令；餘額夠不夠用兩版都會判斷"
+      "why": "設定頁填 DeepSeek 金鑰、看餘額的指令；換班前看餘額兩版都有"
     },
     "vendors/gemini/gemini_session.rs": {
       "n": 1,
