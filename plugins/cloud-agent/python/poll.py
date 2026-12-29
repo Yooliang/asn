@@ -484,6 +484,12 @@ def pull_rooms(seen, new, book=None, out=None):
                 last = room.get("last_seq") or 0
                 read = mine.get("read_seq")
                 since = max(last if read is None else read, last - 200)
+            last_seq = room.get("last_seq")
+            if type(last_seq) is int and type(since) is int and last_seq <= since:
+                if first:
+                    cursors[key] = since
+                    dirty = True
+                continue
             agent = mine["member"].split("~", 1)[1] if "~" in mine.get("member", "") else ""
             q = "&room=" + urllib.parse.quote(str(room.get("id"))) + f"&since={since}&limit=200"
             if agent:
