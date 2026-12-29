@@ -8,6 +8,7 @@ pub(crate) const LIST_SLOW: Duration = Duration::from_secs(300);
 pub(crate) const COMMAND_SLOW_TIMES: u32 = 2;
 pub(crate) const TELL_EVERY: Duration = Duration::from_secs(60);
 pub(crate) const TELL_GOOD_FOR: Duration = Duration::from_secs(150);
+pub(crate) const RESUME_EVERY: Duration = Duration::from_secs(600);
 pub(crate) const SLOWED: &str = "保底輪詢放慢：即時連線正常";
 pub(crate) const RESTORED: &str = "保底輪詢回到原節奏";
 
@@ -38,17 +39,26 @@ impl Poll {
 struct Tempo {
     slow: bool,
     bell: bool,
+    caught: bool,
     refills: u64,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct News {
+    n: u64,
+    changed: Vec<String>,
+    pending: Vec<String>,
 }
 
 pub(crate) struct PollPace {
     tempo: watch::Sender<Tempo>,
+    news: watch::Sender<News>,
     unpushed: AtomicBool,
 }
 
 impl Default for PollPace {
     fn default() -> PollPace {
-        PollPace { tempo: watch::channel(Tempo::default()).0, unpushed: AtomicBool::new(false) }
+        PollPace { tempo: watch::channel(Tempo::default()).0, news: watch::channel(News::default()).0, unpushed: AtomicBool::new(false) }
     }
 }
 
@@ -75,7 +85,18 @@ impl PollPace {
     }
 
     pub(crate) fn watch(&self) -> PollWatch {
-        PollWatch::of(self.tempo.subscribe())
+        PollWatch::of(self.tempo.subscribe(), self.news.subscribe())
+    }
+
+    pub(crate) fn caught(&self, on: bool) {
+        self.tempo.send_if_modified(|t| std::mem::replace(&mut t.caught, on) != on);
+    }
+
+    pub(crate) fn news(&self, changed: Vec<String>, pending: Vec<String>) {
+        if changed.is_empty() && pending.is_empty() {
+            return;
+        }
+        self.news.send_modify(|n| *n = News { n: n.n + 1, changed, pending });
     }
 
     pub(crate) fn screen_stale(&self, base: Duration) -> Duration {
@@ -85,17 +106,19 @@ impl PollPace {
 
 pub struct PollWatch {
     rx: watch::Receiver<Tempo>,
+    news: watch::Receiver<News>,
     refills: u64,
 }
 
 impl PollWatch {
-    fn of(rx: watch::Receiver<Tempo>) -> PollWatch {
+    fn of(rx: watch::Receiver<Tempo>, mut news: watch::Receiver<News>) -> PollWatch {
         let refills = rx.borrow().refills;
-        PollWatch { rx, refills }
+        news.mark_unchanged();
+        PollWatch { rx, news, refills }
     }
 
     pub(crate) fn still() -> PollWatch {
-        PollWatch::of(watch::channel(Tempo::default()).1)
+        PollWatch::of(watch::channel(Tempo::default()).1, watch::channel(News::default()).1)
     }
 
     fn look(&mut self) -> (Tempo, bool) {
@@ -139,21 +162,42 @@ impl PollWatch {
 
     pub(crate) async fn tell(mut self, screen: impl Fn(serde_json::Value)) {
         let mut told = false;
+        let mut quiet = false;
+        let mut seen = Tempo::default();
         loop {
-            let (Tempo { slow, bell, .. }, refill) = self.look();
-            if slow {
-                let mut pace = serde_json::json!({ "mail_ms": MAIL_SLOW.as_millis() as u64, "for_ms": TELL_GOOD_FOR.as_millis() as u64, "pull": false });
-                if bell {
-                    pace["list_ms"] = serde_json::json!(LIST_SLOW.as_millis() as u64);
+            if !quiet {
+                let (now, refill) = self.look();
+                seen = now;
+                if now.slow {
+                    let mut pace = serde_json::json!({ "mail_ms": MAIL_SLOW.as_millis() as u64, "for_ms": TELL_GOOD_FOR.as_millis() as u64, "pull": false });
+                    if now.bell {
+                        pace["list_ms"] = serde_json::json!(LIST_SLOW.as_millis() as u64);
+                    }
+                    if now.caught {
+                        pace["resume_ms"] = serde_json::json!(RESUME_EVERY.as_millis() as u64);
+                    }
+                    screen(pace);
+                } else if told {
+                    screen(serde_json::json!({ "mail_ms": null, "for_ms": 0, "pull": refill }));
                 }
-                screen(pace);
-            } else if told {
-                screen(serde_json::json!({ "mail_ms": null, "for_ms": 0, "pull": refill }));
+                told = now.slow;
             }
-            told = slow;
+            quiet = false;
             tokio::select! {
-                _ = self.turned() => {}
-                _ = tokio::time::sleep(TELL_EVERY), if slow => {}
+                biased;
+                turned = self.rx.changed() => if turned.is_err() { pending::<()>().await },
+                _ = tokio::time::sleep(TELL_EVERY), if seen.slow => {}
+                heard = self.news.changed() => {
+                    if heard.is_err() {
+                        pending::<()>().await
+                    }
+                    let News { changed, pending, .. } = self.news.borrow_and_update().clone();
+                    let now = *self.rx.borrow();
+                    if now.slow && now.caught {
+                        screen(serde_json::json!({ "changed": changed, "pending": pending }));
+                    }
+                    quiet = true;
+                }
             }
         }
     }

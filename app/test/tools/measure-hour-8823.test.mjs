@@ -8,7 +8,7 @@ test('#8823 量測工具的假後台：補漏回應過得了網頁版自己的�
   const calls = []
   const backend = { call: async (action, opts) => { calls.push(action); return answerOf(action, opts?.body) } }
   const saved = []
-  const resume = createResume({ backend, store: { load: () => null, save: r => saved.push(r) }, deliver: () => {} })
+  const resume = createResume({ backend, store: { load: () => null, save: r => saved.push(r), raise: r => saved.push(r) }, deliver: () => {} })
   await resume(() => true)
   assert.deepEqual(calls, ['room_list', 'resume'])
   assert.deepEqual(saved.at(-1), {})
