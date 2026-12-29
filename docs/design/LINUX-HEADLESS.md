@@ -491,7 +491,7 @@ GitHub Actions 停擺時，可在 Windows／macOS／Linux 本機直接編出 Lin
 
 新增或拿掉都要跟著改這份清單，`app/test/rust/headless-gaps-8607.test.mjs` 會擋。先想能不能兩版共用，真的只有畫面才需要才登記。
 
-開機自動裝 Claude 外掛和 pi 擴充：無視窗版和電腦版走同一支（`claude_mod::check_at_start`、`launch::pi_setup::install_at_start`），開機 5 秒後裝外掛、20 秒後裝擴充，結果各寫一行進 `bridge.log`，外掛狀態照電腦版回報給後台。外掛和擴充的檔案在建置時包進執行檔（清單就是 `tauri.conf.json` 的 `bundle.resources`），執行檔旁邊找不到時放到使用者資料夾的 `bundled/claude-mod`、`bundled/pi-extension`（`ASN_HOME` 或 `~/.asn` 底下），換版時跟著換。不想自動裝 pi 擴充：把使用者資料夾 `pi-auto.json` 的 `auto` 設成 `false`；Claude 外掛由本人自己解除安裝後就不再重裝。外掛裝在跑服務那個帳號的 `~/.claude`，用 `ASN_CLAUDE_HOME` 指到別的帳號時不會跟著過去。
+開機自動裝 Claude 外掛和 pi 擴充：無視窗版和電腦版走同一支（`claude_mod::check_at_start`、`launch::pi_setup::install_at_start`），開機 5 秒後裝外掛、20 秒後裝擴充，結果各寫一行進 `bridge.log`。外掛狀態在完整模式（`asn-bridge run`）照電腦版回報給後台；收件匣模式（`--inbox`）只裝，名單不帶外掛狀態。外掛和擴充的檔案在建置時包進執行檔（清單就是 `tauri.conf.json` 的 `bundle.resources`），執行檔旁邊找不到時放到使用者資料夾的 `bundled/claude-mod`、`bundled/pi-extension`（`ASN_HOME` 或 `~/.asn` 底下），換版時跟著換。不想自動裝 pi 擴充：把使用者資料夾 `pi-auto.json` 的 `auto` 設成 `false`；Claude 外掛由本人自己解除安裝後就不再重裝。外掛裝在跑服務那個帳號的 `~/.claude`（有設 `CLAUDE_CONFIG_DIR` 就裝在那裡），查裝了沒也看同一處；用 `ASN_CLAUDE_HOME` 指到別的帳號時不會跟著過去。
 
 ## 無視窗版接上手機選項框（#2863）
 

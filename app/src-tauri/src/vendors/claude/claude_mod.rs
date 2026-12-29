@@ -398,14 +398,22 @@ pub fn plugin_cache_root(home: &Path) -> PathBuf {
     home.join(".claude").join("plugins").join("cache").join(MARKETPLACE).join("asn")
 }
 
+fn plugin_home() -> PathBuf {
+    crate::identity::home_dir()
+}
+
+fn plugin_config_dir() -> Option<PathBuf> {
+    crate::compact_window::config_dir_from(std::env::var_os("CLAUDE_CONFIG_DIR"), &plugin_home())
+}
+
 pub fn run_real(data_dir: &Path, again: bool) -> Outcome {
     let Some(mod_dir) = crate::bundled::dir("claude-mod") else { return Outcome::Failed("找不到安裝資料夾".into()) };
     let runner = RealRunner { env: crate::launch::config::child_env(), timeout: CMD_TIMEOUT };
-    let home = crate::identity::home_dir();
+    let home = plugin_home();
     let extra = [home.join(".local").join("bin")];
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
     let out = run(&runner, &std::env::var_os("PATH").unwrap_or_default(), &extra, &mod_dir, data_dir, now, again);
-    let out = plugin_file::settle(out, plugin_file::listed(crate::compact_window::config_dir().as_deref()));
+    let out = plugin_file::settle(out, plugin_file::listed(plugin_config_dir().as_deref()));
     if let Outcome::Installed(v) = &out {
         let gone = prune_plugin_cache(&plugin_cache_root(&home), v);
         if !gone.is_empty() {
@@ -434,7 +442,7 @@ pub async fn check_at_start(data_dir: PathBuf) -> Outcome {
 #[tauri::command]
 pub fn claude_mod_report() -> Option<serde_json::Value> {
     let was = current_report();
-    let now = plugin_file::seen(was.clone(), plugin_file::listed(crate::compact_window::config_dir().as_deref()));
+    let now = plugin_file::seen(was.clone(), plugin_file::listed(plugin_config_dir().as_deref()));
     if now != was {
         set_report(now.clone());
     }
