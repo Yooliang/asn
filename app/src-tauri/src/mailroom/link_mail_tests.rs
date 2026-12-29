@@ -14,6 +14,7 @@ fn quiet() -> Value {
 fn well() -> Rings {
     let rings = Rings::default();
     rings.polls.set(Health::Well, || true);
+    rings.polls.bell(true);
     rings
 }
 
@@ -76,11 +77,12 @@ async fn _8823_補漏帶回新信或群組新訊息_走門鈴那條路叫醒收�
 
 #[tokio::test(start_paused = true)]
 async fn _8823_收信延著的時候補漏失敗_馬上回原本十分鐘_早過了就立刻收() {
-    let turns: [(&str, fn(&Rings)); 4] = [
+    let turns: [(&str, fn(&Rings)); 5] = [
         ("補漏失敗", |r| r.mail_from("resume", &Err("resume HTTP 500".into()))),
         ("舊後台沒回信和群組", |r| r.mail_from("resume", &Ok(json!({ "v": 1, "cursor": {}, "changed": {} })))),
         ("斷線", |r| drop(r.polls.set(Health::Lost, || true))),
         ("關掉放慢", |r| drop(r.polls.set(Health::Well, || false))),
+        ("門鈴斷了", |r| r.polls.bell(false)),
     ];
     for (why, turn) in turns {
         let rings = std::sync::Arc::new(well());
