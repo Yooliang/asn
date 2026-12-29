@@ -722,9 +722,9 @@ impl Engine for AcpEngine {
             for w in &ws {
                 w.maybe_revive();
             }
-            #[cfg(all(feature = "gui", desktop))]
+            #[cfg(desktop)]
             crate::bridge::usage_totals::acp::set_totals(ws.iter().filter_map(|w| w.spent()));
-            #[cfg(all(feature = "gui", desktop))]
+            #[cfg(desktop)]
             crate::launch::tasks::set_told(ws.iter().map(|w| (w.pid(), w.background())));
             Some(ws.iter().filter(|w| w.listed()).map(|w| Self::window_of(w)).collect())
         })

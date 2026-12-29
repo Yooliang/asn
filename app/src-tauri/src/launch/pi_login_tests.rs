@@ -106,7 +106,7 @@ async fn _6602_別台要求_過了把關才開_開成才回報成功() {
 async fn _6602_別台要求_看開新夥伴的開關_身分檢查不放寬() {
     let (mine, other) = (token(U1), token(U2));
     for (kind, allowed, tok, why) in [
-        ("pi", false, Some(mine.as_str()), "這台電腦沒有開啟「允許我的其他設備替這台開新夥伴」"),
+        ("pi", false, Some(mine.as_str()), "這台電腦沒有開啟「允許我的其他設備替你的電腦開新夥伴」"),
         ("pi", true, None, REFUSE_NOT_SIGNED_IN),
         ("pi", true, Some(other.as_str()), REFUSE_OTHER_ACCOUNT),
         ("claude", true, Some(mine.as_str()), REFUSE_BAD_REQUEST),

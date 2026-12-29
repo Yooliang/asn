@@ -55,17 +55,20 @@ impl Core {
             self.log.line(&format!("channel mail unfinished before restart: {} (will be pulled again)", back.len()));
         }
         self.channel_back = back.into_iter().map(|p| p.id.into()).collect();
-        // 重開前交給內建通道、還沒結束的群組點名（已經回過的不算，退回會讓群組收到第二則）：群組沒有信箱，游標早就過了它，不退回去就永遠不會再轉交也沒人回（#845）
-        let (rback, keep): (Vec<Pending>, Vec<Pending>) = keep.into_iter().partition(|p| p.channel && !p.replied && p.state != State::Done && p.room.as_ref().is_some_and(|r| !r.member.is_empty()));
+        let (rback, mut keep): (Vec<Pending>, Vec<Pending>) = keep.into_iter().partition(|p| (p.channel || p.state == State::Forwarding) && !p.replied && p.state != State::Done && p.room.as_ref().is_some_and(|r| !r.member.is_empty()));
         self.room_redo = self.load_room_redo();
-        let mut low: HashMap<String, u64> = HashMap::new();
-        let mut gave_up: Vec<Pending> = Vec::new();
+        let (mut again, mut gave_up): (Vec<Pending>, Vec<Pending>) = (vec![], vec![]);
         for p in rback {
-            let Some(r) = p.room.clone() else { continue };
-            let ck = Cursors::key(&r.id, &r.member);
+            let Some(r) = p.room.clone().filter(|_| p.channel) else {
+                match forward_gate::read_applied(&self.cfg.work_dir, &p.id) {
+                    Some(_) => keep.push(Pending { state: State::Waiting, ..p }),
+                    None => again.push(p),
+                }
+                continue;
+            };
             if channel_turns::resent(&self.cfg.work_dir, &p.id) {
                 self.log.line(&format!("room={} #{} channel turn unfinished after one resend: giving up", r.id, r.seq));
-                if let Some(e) = self.room_redo.get_mut(&ck) {
+                if let Some(e) = self.room_redo.get_mut(&Cursors::key(&r.id, &r.member)) {
                     e.1.remove(&p.id);
                 }
                 gave_up.push(p);
@@ -74,22 +77,9 @@ impl Core {
             if let Err(e) = channel_turns::mark_resent(&self.cfg.work_dir, &p.id) {
                 self.log.line(&format!("room={} #{} cannot record the resend: {e}", r.id, r.seq));
             }
-            // 每一則都記進補轉交清單（不管游標這時已退到哪），游標最後一起退到最小那則前面
-            let cur = self.cursors.get(&ck).unwrap_or(0);
-            let e = self.room_redo.entry(ck.clone()).or_insert((cur, HashSet::new()));
-            e.0 = e.0.max(cur);
-            e.1.insert(p.id.clone());
-            let l = low.entry(ck).or_insert(u64::MAX);
-            *l = (*l).min(r.seq.saturating_sub(1));
-            self.log.line(&format!("room={} #{} channel turn unfinished before restart: cursor moved back, will be handed again once", r.id, r.seq));
+            again.push(p);
         }
-        // 先存補轉交清單、再退游標：中間掛掉，最壞是清單在而游標沒退（下次重開再退），不會游標退了清單卻沒了（那樣已處理過的會重複）
-        self.save_room_redo();
-        for (ck, l) in low {
-            if self.cursors.get(&ck).is_some_and(|c| c > l) {
-                self.save_cursor(&ck, l);
-            }
-        }
+        self.rewind_rooms(&again);
         channel_turns::prune(&self.cfg.work_dir);
         self.pending = keep.into_iter().filter(|p| !(p.state == State::Forwarding && self.typed_book.stage(&p.id).is_some())).collect();
         self.room_gave_up = gave_up.iter().map(|p| p.id.clone()).collect();

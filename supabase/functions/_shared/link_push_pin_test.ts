@@ -3,8 +3,8 @@ import { type LinkRef, pushDownlink } from "./link_push.ts";
 
 async function taken(pin: string | undefined, ref?: LinkRef): Promise<Record<string, unknown>[]> {
   const seen: Record<string, unknown>[] = [];
-  const rpc = (_fn: string, args: Record<string, unknown>) => {
-    seen.push(args);
+  const rpc = (fn: string, args: Record<string, unknown>) => {
+    if (fn === "asn_relay_link_take") seen.push(args);
     return Promise.resolve({ data: [], error: null });
   };
   const link = { env: (k: string) => (k === "ASN_WEB_PIN" ? pin : undefined), fetch: () => Promise.resolve(new Response()), now: Date.now };

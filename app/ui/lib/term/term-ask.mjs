@@ -62,6 +62,9 @@ export function decideArgs(cur, decision, choiceN) {
 
 export const askUntil = (row, nowMs = Date.now()) => Number.isFinite(row.seconds_left) ? nowMs + row.seconds_left * 1000 : Date.parse(row.expires_at)
 
+const UNTIL_SLACK_MS = 2_000
+export const pastUntil = (until, nowMs = Date.now()) => nowMs >= until - UNTIL_SLACK_MS
+
 export const TEXT = {
   titleSend: '電腦要替你往終端送字',
   titleAnswer: '終端在等你回答',

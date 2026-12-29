@@ -164,6 +164,7 @@ pub fn window_ext(home: &Path, sid: &str) -> u64 {
 
 pub const MODEL_ID_EXT: u64 = 5;
 pub const OLD_EXT_MODEL: &str = "這個 pi 的 ASN 擴充太舊，切換不了名稱裡有 / 或 + 的模型；請更新 pi 的 ASN 擴充並重開 pi 再試";
+pub const NO_ANSWER: &str = "pi 沒有回應（可能是 pi 的 ASN 擴充太舊，請更新擴充後再試）";
 pub const RENAME_EXT: u64 = 2;
 pub const OLD_EXT_RENAME: &str = "這個 pi 的 ASN 擴充太舊，不能改名；請更新 pi 的 ASN 擴充後再試";
 
@@ -178,13 +179,42 @@ pub fn set_name(home: &Path, sid: &str, new_name: &str, env: &SetModelEnv) -> Re
     let id = next_request_id('n', start);
     write_rename_request(home, sid, &id, new_name, start)?;
     let q = json!({ "queued": true, "name": new_name });
-    await_request(home, sid, &id, env, q, |v| {
-        if v.get("ok").and_then(Value::as_bool) == Some(true) {
-            Ok(json!({ "name": v.get("name").cloned().unwrap_or(Value::Null) }))
-        } else {
-            Err("pi 改名失敗".to_string())
-        }
-    })
+    await_request(home, sid, &id, env, q, rename_outcome)
+}
+
+pub fn rename_outcome(v: &Value) -> Result<Value, String> {
+    if v.get("ok").and_then(Value::as_bool) == Some(true) {
+        Ok(json!({ "name": v.get("name").cloned().unwrap_or(Value::Null) }))
+    } else {
+        Err("pi 改名失敗".to_string())
+    }
+}
+
+pub fn withdraw_request(home: &Path, sid: &str, id: &str) -> Result<(), String> {
+    match std::fs::remove_file(control_dir(home).join(sid).join(format!("{id}.json"))) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.to_string()),
+        _ => Ok(()),
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Spot {
+    Busy,
+    Idle,
+    Unseen,
+    Closed,
+    Moved,
+}
+
+pub fn spot(home: &Path, sid: &str, pid: u32, now_ms: u64, alive: impl Fn(u32) -> bool) -> Spot {
+    let windows = read_windows(&windows_dir(home), now_ms, &alive);
+    match windows.iter().find(|w| w.session_id.as_deref() == Some(sid)) {
+        Some(w) if w.status.as_deref() == Some("busy") => Spot::Busy,
+        Some(_) => Spot::Idle,
+        None if windows.iter().any(|w| w.pid == pid) => Spot::Moved,
+        None if alive(pid) => Spot::Unseen,
+        None => Spot::Closed,
+    }
 }
 
 pub const SELF_OPS_EXT: u64 = 6;
@@ -225,7 +255,7 @@ pub fn abort(home: &Path, sid: &str, env: &SetModelEnv) -> Result<(), String> {
             return if done(&r) { Ok(()) } else { Err(NOT_WORKING.into()) };
         }
         if waited >= env.wait_ms {
-            withdraw(home, sid, &id)?;
+            withdraw_request(home, sid, &id).map_err(|e| format!("pi 沒有回應，這個請求也收不回來，之後可能會照做：{e}"))?;
             return Err(NO_ANSWER.into());
         }
         (env.sleep)(env.poll_ms);
@@ -250,16 +280,8 @@ pub fn run_command(home: &Path, sid: &str, command: &str, args: &str, env: &SetM
     })
 }
 
-const NO_ANSWER: &str = "pi 沒有回應（可能是 pi 的 ASN 擴充太舊，請更新擴充後再試）";
-
-fn withdraw(home: &Path, sid: &str, id: &str) -> Result<(), String> {
-    match std::fs::remove_file(control_dir(home).join(sid).join(format!("{id}.json"))) {
-        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(format!("pi 沒有回應，這個請求也收不回來，之後可能會照做：{e}")),
-        _ => Ok(()),
-    }
-}
-
-fn await_request(home: &Path, sid: &str, id: &str, env: &SetModelEnv, queued_v: Value, outcome: impl Fn(&Value) -> Result<Value, String>) -> Result<Value, String> {
+fn await_request(home: &Path, sid: &str, id: &str, env: &SetModelEnv, mut queued_v: Value, outcome: impl Fn(&Value) -> Result<Value, String>) -> Result<Value, String> {
+    queued_v["request"] = json!(id);
     if window_busy(home, sid, (env.now)(), env.alive) == Some(true) {
         return Ok(queued_v);
     }
@@ -272,8 +294,7 @@ fn await_request(home: &Path, sid: &str, id: &str, env: &SetModelEnv, queued_v: 
             if window_busy(home, sid, (env.now)(), env.alive) == Some(true) {
                 return Ok(queued_v);
             }
-            withdraw(home, sid, id)?;
-            return Err(NO_ANSWER.into());
+            return if withdraw_request(home, sid, id).is_ok() { Err(NO_ANSWER.into()) } else { Ok(queued_v) };
         }
         (env.sleep)(env.poll_ms);
         waited += env.poll_ms;

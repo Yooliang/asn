@@ -116,6 +116,17 @@ pub fn device_web_error(e: &str) -> String {
     }
 }
 
+const REVOKED_NOTE: &str = " key=revoked";
+
+pub fn revoked_note(status: u16, data: &Value) -> &'static str {
+    let revoked = status == 401 && data["error"] == "unauthorized" && data["reason"] == "revoked";
+    if revoked { REVOKED_NOTE } else { "" }
+}
+
+pub fn key_revoked(err: &str) -> bool {
+    err.split_once(crate::key_bind::UNAUTHORIZED_MARK).and_then(|(_, why)| why.strip_prefix(" unauthorized")) == Some(REVOKED_NOTE)
+}
+
 pub const BAD_REQUEST_TEXT: &str = "這個操作這次沒辦法送出，請把 ASN 更新到最新版再試。";
 
 pub const TENANT_INACTIVE_TEXT: &str = "這個帳號目前停用中";

@@ -388,7 +388,7 @@ impl Worker {
     pub fn pid(&self) -> u32 {
         self.st.lock().unwrap().driver.as_ref().filter(|d| d.alive()).map_or(0, |d| d.pid())
     }
-    #[cfg(all(feature = "gui", desktop))]
+    #[cfg(desktop)]
     pub fn spent(&self) -> Option<(String, Spent)> {
         self.i.store.spent(&self.i.cfg)
     }

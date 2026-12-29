@@ -222,7 +222,7 @@ pub(crate) trait OpsEnv: Send + Sync {
 }
 
 const NO_GROK_TERM: &str = "這台電腦的 ASN 沒有終端畫面，不能接手 Grok";
-#[cfg(feature = "gui")]
+#[cfg(term_host)]
 const TERM_NOT_READY: &str = "終端服務還沒準備好，請稍後再試";
 
 pub(crate) struct SystemOpsEnv {
@@ -304,11 +304,11 @@ impl OpsEnv for SystemOpsEnv {
     fn launch_config_here(&self) -> Result<LaunchConfig, String> {
         super::launcher::SystemEnv::new(self.data_dir.clone()).config_here()
     }
-    #[cfg(feature = "gui")]
+    #[cfg(term_host)]
     fn grok_term_ready(&self, config: &LaunchConfig) -> Result<(), String> {
         crate::launch::term::grok_ready(&*crate::launch::term::global().ok_or(TERM_NOT_READY)?, config)
     }
-    #[cfg(feature = "gui")]
+    #[cfg(term_host)]
     fn resume_grok(&self, config: &LaunchConfig, cwd: &str, session_id: &str, mode: Option<&str>, titles: &[String]) -> Result<String, String> {
         crate::launch::term::resume_grok(&*crate::launch::term::global().ok_or(TERM_NOT_READY)?, cwd, session_id, mode, titles, config)
     }
@@ -606,7 +606,9 @@ pub(crate) struct CommandJob {
 
 pub(crate) struct PartnerOps {
     relay: Arc<Relay>,
+    results: Arc<super::result_outbox::ResultOutbox>,
     log: Arc<BridgeLog>,
+    pi_queue: Mutex<pi_queue::Watch>,
     corr: CorrLog,
     handoff_dir: PathBuf,
     env: Arc<dyn OpsEnv>,
@@ -707,6 +709,7 @@ mod handoff_wait;
 mod handover;
 mod inherit;
 mod launch_inherit;
+mod pi_queue;
 mod restart_left;
 mod slash_wait;
 mod worker_slash;

@@ -16,8 +16,8 @@ const sides = margin => {
 test('#6303 設定頁有寬度上限的區塊撐滿到上限、左右自動留白置中，上限不變', () => {
   const cases = [
     ['parts/parts.css', '.asn-sec', 'calc(var(--sp-5) * 33)'],
-    ['parts/style-settings.css', '.asn-look-sec', 'calc(var(--sp-5)*33)'],
-    ['parts/style-settings.css', '.ad-page', '560px'],
+    ['parts/style-settings.css', '.asn-look-sec', 'var(--set-page-max)'],
+    ['parts/style-settings.css', '.ad-page', 'var(--set-page-max)'],
     ['themes/base/mobile.css', '.m-known-edit', '560px'],
   ]
   for (const [file, selector, max] of cases) {

@@ -270,7 +270,7 @@ test('加入 MiniMax 後自己回來看結果：key 被拒就顯示，不用重�
     const invoke = async cmd => (cmd === 'quota_minimax_add' ? listed('') : listed(answers[Math.min(n++, answers.length - 1)]))
     const ui = createQuotaReaders({ invoke, later: fn => waits.push(fn), log: () => {} })
     assert.equal(await ui.addMinimax({ email: 'M@x.test', key: SECRET }), true)
-    assert.equal(ui.state.added, 1)
+    assert.equal(ui.state.minimaxTry.ok, true)
     while (waits.length) await waits.shift()()
     assert.equal(n, looks)
     assert.equal(ui.state.minimax[0].status, answers.at(-1))

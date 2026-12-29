@@ -3,9 +3,10 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { execFileSync } from 'node:child_process'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import {
-  EXCLUDED, addedSinceBase, baselineText, chineseLines, compareCounts, countChineseLines, explainBetter, explainWorse, matchedMovedLines, movedLinesSince, nextBaseline, readBaseline, scanUiChinese, shrinkBaseline,
+  CONTENT_DIRS, EXCLUDED, addedSinceBase, baselineText, chineseLines, compareCounts, countChineseLines, explainBetter, explainWorse, matchedMovedLines, movedLinesSince, nextBaseline, readBaseline, scanUiChinese, shrinkBaseline,
 } from '../../../ci/ui-chinese-ratchet.mjs'
 import { existsAt, resolveBaseRef, showAt } from '../helpers/pr-base.mjs'
 import { renamedSince } from '../../../ci/comment-lines.mjs'
@@ -23,11 +24,100 @@ const moved = baseRef ? movedLinesSince(repoRoot, baseRef, baseBaseline, scan.fi
 test('#6543 前提：掃得到足夠的畫面檔，基準形狀正確，字串表產出檔與簡轉繁字表不算', () => {
   assert.ok(scan.scanned >= Object.keys(baseline).length, `只掃到 ${scan.scanned} 個檔，比基準列的 ${Object.keys(baseline).length} 個還少，守門會是空的`)
   assert.deepEqual([...EXCLUDED], ['app/ui/lib/i18n/catalog.mjs', 'app/ui/lib/voice/s2t-table.mjs'], '不掃的只有字串表產出檔與簡轉繁字表兩支')
+  assert.deepEqual([...CONTENT_DIRS], ['app/ui/lib/settings/guides/'], '整篇都是說明文章的資料夾只有使用指引；按鈕、提示這些畫面字不准放進來')
+  assert.ok(!Object.keys(scan.files).some(file => file.startsWith(CONTENT_DIRS[0])))
   for (const file of EXCLUDED) assert.ok(!(file in scan.files), `${file} 不該算進來`)
   assert.deepEqual(Object.keys(baseline), Object.keys(baseline).sort(), '基準要排序')
   for (const [file, n] of Object.entries(baseline)) {
     assert.match(file, /^app\/ui\/.+\.(mjs|js|html)$/)
     assert.ok(Number.isInteger(n) && n > 0, `${file} 的基準要是正整數`)
+  }
+})
+
+const GUIDE_KEYS_OK = ['blocks', 'key', 'phone', 'sub', 'title', 'web', 'words']
+const FIT_KEYS_OK = ['fit', 'note']
+const BLOCK_KINDS_OK = ['code', 'h', 'li', 'note', 'p', 'pt']
+const DATA_WORDS = new Set([...GUIDE_KEYS_OK, ...FIT_KEYS_OK, 'k', 't'])
+
+const articleProblem = text => {
+  const bare = String(text).replace(/\r\n/g, '\n').replace(/'(?:\\.|[^'\\\n])*'/g, "''")
+  const body = /^export default \[\n([\s\S]*)\]\n?$/.exec(bare)?.[1]
+  if (body == null) return '整個檔只能是一份 export default [ … ]'
+  const rest = body.replace(/([A-Za-z_$][\w$]*)(?=:)/g, word => (DATA_WORDS.has(word) ? '' : word)).replace(/''|[{}[\],:\s]/g, '')
+  return rest ? `只能放文章資料，多了：${rest.slice(0, 40)}` : ''
+}
+
+const guideProblem = guide => {
+  const only = (keys, ok) => keys.every(key => ok.includes(key))
+  if (!only(Object.keys(guide), GUIDE_KEYS_OK)) return '欄位'
+  if (!['key', 'title', 'sub', 'words'].every(key => guide[key] === undefined || typeof guide[key] === 'string')) return '文字'
+  if (![guide.phone, guide.web].every(fit => fit === undefined || (only(Object.keys(fit), FIT_KEYS_OK) && Object.values(fit).every(v => typeof v === 'string')))) return '適用範圍'
+  return guide.blocks.every(b => only(Object.keys(b), ['k', 't']) && BLOCK_KINDS_OK.includes(b.k) && typeof b.t === 'string') ? '' : '內文'
+}
+
+test('#6543 說明文章的資料夾：只有文章資料，每支都由 guides.mjs 引用，別的畫面檔不准碰', async () => {
+  const dir = path.join(repoRoot, CONTENT_DIRS[0])
+  const entries = fs.readdirSync(dir, { withFileTypes: true })
+  assert.deepEqual(entries.filter(e => !e.isFile() || !e.name.endsWith('.mjs')).map(e => e.name), [], '只收 .mjs，不收子資料夾')
+  const names = entries.map(e => e.name).sort()
+  const index = fs.readFileSync(path.join(root, 'ui/lib/settings/guides.mjs'), 'utf8')
+  assert.deepEqual([...index.matchAll(/from '\.\/guides\/([^']+)'/g)].map(m => m[1]).sort(), names, '資料夾裡的檔要跟 guides.mjs 引用的一模一樣')
+  for (const name of names) {
+    assert.equal(articleProblem(fs.readFileSync(path.join(dir, name), 'utf8')), '', name)
+    const mod = await import(pathToFileURL(path.join(dir, name)).href)
+    assert.deepEqual(Object.keys(mod), ['default'], name)
+    assert.ok(Array.isArray(mod.default) && mod.default.length > 0, name)
+    for (const guide of mod.default) assert.equal(guideProblem(guide), '', `${name}：${guide.title}`)
+  }
+  const ui = path.join(root, 'ui')
+  const users = fs.readdirSync(ui, { recursive: true }).map(f => String(f).split(path.sep).join('/'))
+    .filter(f => /\.(mjs|js|html)$/.test(f) && !f.startsWith('vendor/') && !`app/ui/${f}`.startsWith(CONTENT_DIRS[0]))
+    .filter(f => /\bguides\//.test(fs.readFileSync(path.join(ui, f), 'utf8')))
+  assert.deepEqual(users, ['lib/settings/guides.mjs'], '只有 guides.mjs 可以引用文章檔')
+})
+
+test('#6543 自證：文章檔裡塞程式、多一個匯出、引用別的檔或怪欄位都會被抓，Windows 換行不算錯', () => {
+  const good = "export default [\n  { key: 'a', title: '甲', blocks: [{ k: 'p', t: '內文 import x => ${y}' }] },\n]\n"
+  assert.equal(articleProblem(good), '')
+  assert.equal(articleProblem(good.replaceAll('\n', '\r\n')), '')
+  for (const bad of [
+    `${good}export const BTN = '取消'\n`,
+    `import x from './x.mjs'\n${good}`,
+    good.replace("title: '甲'", "title: (() => '甲')()"),
+    good.replace("title: '甲'", 'title: `甲`'),
+    good.replace("title: '甲'", 'title: "甲"'),
+    good.replace("title: '甲'", "title() { return '甲' }"),
+    good.replace("title: '甲'", "button: '取消'"),
+    good.replace('export default [\n', 'export default [\n  ...more,\n'),
+    good.replace(/\]\n$/, "]\nexport const BTN = ['取消']\n"),
+    good.replace(/^/, "const BTN = '取消'\n"),
+  ]) assert.notEqual(articleProblem(bad), '', bad)
+  const guide = { key: 'a', title: '甲', sub: '乙', words: '丙', phone: { fit: 'phone' }, web: { fit: 'part', note: '丁' }, blocks: [{ k: 'p', t: '戊' }] }
+  assert.equal(guideProblem(guide), '')
+  assert.equal(guideProblem({ ...guide, button: '取消' }), '欄位')
+  assert.equal(guideProblem({ ...guide, title: () => '甲' }), '文字')
+  assert.equal(guideProblem({ ...guide, web: { fit: 'part', label: '取消' } }), '適用範圍')
+  assert.equal(guideProblem({ ...guide, blocks: [{ k: 'button', t: '取消' }] }), '內文')
+})
+
+test('#6543 自證：從文章檔刪掉的中文，不能拿去抵新畫面檔寫死的中文', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ui-chinese-moved-'))
+  const git = (...args) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...args], { cwd: dir, encoding: 'utf8' }).trim()
+  const put = (rel, text) => { fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true }); fs.writeFileSync(path.join(dir, rel), text) }
+  const line = "const a = '取消'\n"
+  try {
+    git('init', '-q')
+    put(`${CONTENT_DIRS[0]}x.mjs`, `${line}const n = 1\n`)
+    put('app/ui/old.mjs', "const b = '確定'\nconst n = 1\n")
+    git('add', '-A'); git('commit', '-qm', 'base')
+    const ref = git('rev-parse', 'HEAD')
+    put(`${CONTENT_DIRS[0]}x.mjs`, 'const n = 1\n')
+    put('app/ui/old.mjs', 'const n = 1\n')
+    put('app/ui/new.mjs', `${line}const b = '確定'\n`)
+    git('add', '-A')
+    assert.deepEqual(movedLinesSince(dir, ref, { 'app/ui/old.mjs': 1 }, { 'app/ui/new.mjs': 2 }), { 'app/ui/new.mjs': 1 }, '只有從一般畫面檔搬來的那一行算數')
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true })
   }
 })
 

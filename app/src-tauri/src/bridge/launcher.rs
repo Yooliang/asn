@@ -1,4 +1,5 @@
 use super::core::BridgeLog;
+use super::result_outbox::ResultOutbox;
 use crate::launch::awaiting::Unmatched;
 use crate::launch::config::{check_launch, load_launch_config_from, Bootstrap, LaunchConfig, LaunchReq};
 use crate::launch::profiles::{LaunchMode, Profile};
@@ -333,13 +334,12 @@ impl LaunchEnv for SystemEnv {
     }
     fn close_unmatched(&self, session: &str, paired: &dyn Fn(&str) -> bool) -> Unmatched { crate::launch::awaiting::close_unmatched_here(session, paired) }
     fn start_term(&self, config: &LaunchConfig, tool: &str, name: &str, cwd: &str) -> Result<String, String> {
-        // 用畫面那一層交進來的同一份終端服務（term::global）；不經本機點按的那條路，也不替資料夾補授權
-        #[cfg(feature = "gui")]
+        #[cfg(term_host)]
         {
             let terms = crate::launch::term::global().ok_or_else(|| "終端服務還沒準備好".to_string())?;
             crate::launch::term::start_remote(&terms, tool, name, cwd, config)
         }
-        #[cfg(not(feature = "gui"))]
+        #[cfg(not(term_host))]
         {
             let _ = (config, tool, name, cwd);
             Err("這個版本沒有 asn終端".into())
@@ -385,6 +385,7 @@ pub struct Launcher {
     warned: Mutex<String>,
     inherit: Mutex<Option<fresh::InheritHook>>,
     cancel: cancel::Cancels,
+    results: Arc<ResultOutbox>,
     confirm_ms: u64,
     late_ms: u64,
     poll_ms: u64,
@@ -402,7 +403,9 @@ impl Launcher {
 
     pub fn new_with_grace(relay: Arc<Relay>, log: Arc<BridgeLog>, work_dir: PathBuf, env: Arc<dyn LaunchEnv>, names: Arc<dyn Fn() -> Option<Vec<String>> + Send + Sync>, timing: (u64, u64, u64), bg_model_grace_ms: u64) -> (Arc<Launcher>, mpsc::UnboundedReceiver<Launched>) {
         let (tx, rx) = mpsc::unbounded_channel();
+        let results = ResultOutbox::new(relay.clone(), log.clone(), Some(work_dir.join("unsent-launch-results.json")));
         let l = Launcher {
+            results,
             relay, log, work_dir, env, names, tx, seen: Mutex::new(HashSet::new()), inflight: Mutex::new(HashSet::new()), reopen: Default::default(), warned: Mutex::new(String::new()), inherit: Mutex::new(None), cancel: Default::default(),
             confirm_ms: timing.0, late_ms: timing.1, poll_ms: timing.2, bg_model_grace_ms,
         };
@@ -530,8 +533,7 @@ impl Launcher {
         if !self.env.remote_consent() {
             return Err(TERM_NO_CONSENT.into());
         }
-        // 摘要用同一個閘門：沒有視窗版就不把 asn終端放進可選項目（按了必失敗）
-        if self.env.windowless() {
+        if self.env.windowless() && !self.env.term_service_active() {
             return Err(HEADLESS_NO_TERM.into());
         }
         if !self.env.term_service_active() {
@@ -554,6 +556,7 @@ impl Launcher {
                 return;
             }
         };
+        self.results.resend();
         for l in v.get("launches").and_then(Value::as_array).cloned().unwrap_or_default() {
             self.begin(l).await;
         }
@@ -773,10 +776,11 @@ mod tests;
 mod here_7443;
 #[cfg(test)]
 mod codex_1917;
+#[cfg(test)]
+mod report_again_8493_tests;
 pub(crate) mod cancel;
 mod fresh;
-mod own_login;
-mod open_titles; pub use open_titles::open_titles;
+mod own_login; mod open_titles; pub use open_titles::open_titles;
 mod late;
 mod self_verify;
 mod remember;

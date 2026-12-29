@@ -19,9 +19,8 @@ pub(super) fn prefs_readable(data_dir: &Path) -> bool {
     !matches!(status, LoadStatus::Recovered | LoadStatus::Unreadable { .. } | LoadStatus::Corrupt { .. })
 }
 
-/// 寫一個設定：持鎖「讀、改、寫」，保留檔裡其他設定與不認得的欄位。
-/// 寫不進去（讀不到原檔、備份失敗、磁碟錯誤）回錯誤字串，呼叫端照舊處理
-pub(super) fn set_pref(data_dir: &Path, f: impl FnOnce(&mut crate::settings::AcctPrefsDoc)) -> Result<(), String> {
+#[cfg(test)]
+pub fn set_pref(data_dir: &Path, f: impl FnOnce(&mut crate::settings::AcctPrefsDoc)) -> Result<(), String> {
     crate::settings::update_in::<crate::settings::AcctPrefsDoc, _>(data_dir, f).map_err(|e| e.to_string())
 }
 
@@ -29,16 +28,16 @@ pub fn trust_own(data_dir: &Path) -> bool {
     prefs(data_dir).remote_trust_own
 }
 
+#[cfg(test)]
 pub fn set_trust_own(data_dir: &Path, on: bool) -> Result<(), String> {
     set_pref(data_dir, |p| p.remote_trust_own = on)
 }
 
-/// 設定：remote_trust_signed＝後端標了「本人簽章」的指令（手機上用本人帳號發出）不用在本機確認（預設 true，可關）。
-/// 沒簽章、簽章不成立的指令不受這項影響，一律照舊要本機確認。
 pub fn trust_signed(data_dir: &Path) -> bool {
     prefs(data_dir).remote_trust_signed
 }
 
+#[cfg(test)]
 pub fn set_trust_signed(data_dir: &Path, on: bool) -> Result<(), String> {
     set_pref(data_dir, |p| p.remote_trust_signed = on)
 }
@@ -56,11 +55,6 @@ pub fn allow_switch_file(data_dir: &Path) -> bool {
     p.remote_allow_switch.unwrap_or(p.remote_trust_own || p.remote_trust_signed)
 }
 
-pub fn set_allow_switch(data_dir: &Path, on: bool) -> Result<(), String> {
-    set_pref(data_dir, |p| p.remote_allow_switch = Some(on))
-}
-
-/// 不允許切換帳號時回給發起端的原因
 pub const NOT_ALLOWED: &str = "這台沒有允許切換帳號";
 
 pub const DENIED_BY_USER: &str = "對方電腦上的使用者沒有同意";

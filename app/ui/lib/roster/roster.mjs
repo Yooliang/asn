@@ -22,7 +22,7 @@ export function modOf(m) {
 const usageNum = v => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : null)
 const firstNum = (...vs) => { for (const v of vs) { const n = usageNum(v); if (n !== null) return n } return null }
 export const activeAtOf = v => { const t = typeof v === 'string' ? Date.parse(v) : NaN; return Number.isFinite(t) && t > 0 ? t : null }
-export function usageOf(raw) {
+export function usageOf(raw, at = Date.now()) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
   const tk = raw.tokens && typeof raw.tokens === 'object' ? raw.tokens : null
   const here = firstNum(raw.here, tk?.here), before = firstNum(raw.before, tk?.before)
@@ -33,7 +33,7 @@ export function usageOf(raw) {
   const compactFields = 'compact' in raw || 'compact_limit' in raw ? { compact, compactLimit: usageNum(raw.compact_limit) } : {}
   return {
     has: true, account: null, ctxPct: null, ...compactFields, tokens,
-    ageSec: usageNum(raw.age_s ?? raw.age_sec), device: typeof raw.device === 'string' ? raw.device.trim().slice(0, 60) : '',
+    ageSec: usageNum(raw.age_s ?? raw.age_sec), ageAt: at, device: typeof raw.device === 'string' ? raw.device.trim().slice(0, 60) : '',
     calc: 'idle', calcError: '',
     firstAt: activeAtOf(raw.first_at), sinceAt: activeAtOf(raw.since_at), sinceTotal: usageNum(raw.since_total),
     customConfig: typeof raw.custom_config === 'boolean' ? raw.custom_config : null,
