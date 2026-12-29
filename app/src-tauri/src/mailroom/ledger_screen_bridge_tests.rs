@@ -5,6 +5,7 @@ use super::ledger_kit_tests::{ok, seqs, A, B, DAY, T0};
 use super::ledger_screen::ScreenBook;
 use super::ledger_screen_tests::*;
 use serde_json::{json, Value};
+use std::sync::atomic::{AtomicBool, AtomicI64, Ordering::SeqCst};
 
 fn unseen(seq: i64) -> bool {
     seq % 11 == 5
@@ -135,6 +136,43 @@ fn 亂數走一遍_橋和畫面寫同一份_夥伴的一則不少_畫面拿到�
         }
     }
     assert!(given > 200 && joined > 4, "{given} {joined}");
+}
+
+#[test]
+fn 橋和畫面真的同時寫_橋寫好的不會被蓋回去() {
+    let (home, book) = shelf();
+    let bridge = bridge_for(home.path(), &[(A, 0)]);
+    let (all, busy, wrote) = (cloud(180), AtomicBool::new(true), AtomicI64::new(0));
+    ok(book.take(&IN, ME, ROOM, &cloud(3).page(ME, 0, 0, 50)));
+    std::thread::scope(|s| {
+        let screens: Vec<_> = (0..3i64).map(|screen| {
+            let (book, all, busy, wrote) = (&book, &all, &busy, &wrote);
+            s.spawn(move || {
+                let mut since = screen * 50;
+                while busy.load(SeqCst) {
+                    ok(book.take(&IN, ME, ROOM, &all.page(ME, 0, since, 50)));
+                    ok(book.land(&IN, ME, ROOM, &json!([all.row(since + 1)])));
+                    since = (since + 37) % 160;
+                    wrote.fetch_add(1, SeqCst);
+                }
+            })
+        }).collect();
+        let done = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            for last in (3..=180).step_by(3) {
+                bridge.pull(&cloud(last), T0);
+                assert_eq!(state(home.path())["written_seq"], last, "橋收到第 {last} 號，被畫面蓋回去了");
+                let before = wrote.load(SeqCst);
+                while wrote.load(SeqCst) == before && !screens.iter().any(|t| t.is_finished()) {
+                    std::thread::yield_now();
+                }
+            }
+        }));
+        busy.store(false, SeqCst);
+        done.unwrap_or_else(|e| std::panic::resume_unwind(e));
+    });
+    bridge.check(&all, "同時寫完");
+    ok(book.take(&IN, ME, ROOM, &all.page(ME, 0, 0, 200)));
+    assert_eq!(numbers(&held(&book, ME, 0, 200)), (1..=180).collect::<Vec<i64>>());
 }
 
 #[test]
