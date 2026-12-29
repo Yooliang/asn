@@ -23,7 +23,8 @@ test('#6602 那台開不了時，後台的代碼換成「請到那台電腦登�
 test('#6602 開不了時的那一句，資料庫、電腦版、畫面是同一句', () => {
   const read = f => fs.readFileSync(new URL(`../../../${f}`, import.meta.url), 'utf8')
   assert.ok(read('supabase/migrations/20261229913000_setup_login_window.sql').includes(`detail = ''${CANNOT}''`))
-  assert.ok(read('app/src-tauri/src/relay/presence_loop.rs').includes(`LOGIN_WINDOW_UNAVAILABLE: &str = "${CANNOT}"`))
+  assert.equal(JSON.parse(read('shared/i18n/zh-Hant.json'))['pi_login.unavailable'], CANNOT)
+  assert.ok(read('app/src-tauri/src/relay/presence_loop.rs').includes('"pi_login.unavailable"'))
 })
 
 test('#6602 引導畫面可以直接把這個出口交給既有的送出與查結果流程', async () => {

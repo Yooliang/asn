@@ -64,10 +64,10 @@ fn _6602_沒有_pi_沒有擴充_開不了視窗_都回原因_不當成功() {
         Ok(PiOpened { pid: 1, note: None, in_term_service: true })
     };
     assert_eq!(open_with(&config(false), ext(), home.path(), &ok).unwrap_err(), super::super::pi_setup::NO_PI_MSG);
-    assert_eq!(open_with(&config(true), ExtState::Missing, home.path(), &ok).unwrap_err(), NO_EXT);
+    assert_eq!(open_with(&config(true), ExtState::Missing, home.path(), &ok).unwrap_err(), no_ext());
     let file = home.path().join("file");
     std::fs::write(&file, "").unwrap();
-    assert_eq!(open_with(&config(true), ext(), &file, &ok).unwrap_err(), NO_DIR);
+    assert_eq!(open_with(&config(true), ext(), &file, &ok).unwrap_err(), no_dir());
     assert_eq!(opened.load(Ordering::SeqCst), 0, "條件不對就不開");
     assert_eq!(open_with(&config(true), ext(), home.path(), &|_, _, _, _, _| Err("桌面沒有人登入".into())).unwrap_err(), "桌面沒有人登入");
 }
@@ -93,7 +93,7 @@ async fn answered(kind: &str, allowed: bool, tok: Option<&str>, result: Result<V
 async fn _6602_別台要求_過了把關才開_開成才回報成功() {
     let t = token(U1);
     let (runs, body) = answered("pi", true, Some(&t), Ok(json!({ "ok": true }))).await;
-    assert_eq!((runs, body["ok"].clone(), body["detail"].clone()), (1, json!(true), json!(OPENED)));
+    assert_eq!((runs, body["ok"].clone(), body["detail"].clone()), (1, json!(true), json!(opened())));
 }
 
 #[tokio::test]
@@ -114,7 +114,7 @@ async fn _6602_別台要求_看開新夥伴的開關_身分檢查不放寬() {
 async fn _6602_別台要求_開不了終端_回白話原因_原文不外送() {
     let t = token(U1);
     let (runs, body) = answered("pi", true, Some(&t), Err("wezterm-gui.exe 錯誤碼 5".into())).await;
-    assert_eq!((runs, body["ok"].clone(), body["detail"].clone()), (1, json!(false), json!(LOGIN_WINDOW_UNAVAILABLE)));
+    assert_eq!((runs, body["ok"].clone(), body["detail"].clone()), (1, json!(false), json!(login_window_unavailable())));
 }
 
 #[test]
