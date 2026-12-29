@@ -22,9 +22,22 @@ export const RETRY_SAFE_ACTIONS = Object.freeze([
   "acct_switch_status",
   "term_req_list",
   "web_sessions_list",
+  "account_name",
+  "account_settings",
+  "account_device_prefs",
+  "account_chat_pins",
+  "account_projects",
   "attach_url",
   "attach_commit",
 ])
+export const RETRY_UNLESS = Object.freeze({
+  resume: ["presence","roster_names"],
+  account_name: ["name"],
+  account_settings: ["ai_wake_limit","other_account_auto","web_idle_minutes","security"],
+  account_device_prefs: ["prefs"],
+  account_chat_pins: ["pins"],
+  account_projects: ["projects"],
+})
 export const RETRY_KEY_OF = Object.freeze({
   send: "client_id",
   room_post: "client_id",
