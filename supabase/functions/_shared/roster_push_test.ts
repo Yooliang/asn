@@ -25,7 +25,7 @@ Deno.test("名單推播舊版 migration（20261023120000_roster_push）：只用
 
 Deno.test("relay Edge Function：名單回報成功後才敲門鈴，且在回應之前", () => {
   const i = index.indexOf('db.rpc("asn_relay_roster"');
-  const j = index.indexOf("rosterBellTopics(data)");
+  const j = index.indexOf("await ringRosterOf(rosterBellDeps(), me.id, data);");
   const k = index.indexOf("{ ok: true, count: data.count, dropped } : { ok: true, count: data.count })");
   assert(i > 0 && j > i && k > j);
 });

@@ -298,3 +298,14 @@ async fn 真實_tool_result_形狀_字串與陣列都認得_舊理由與新理�
         assert!(h.core.log.has("reason=no_id count=3"), "{name}");
     }
 }
+
+#[tokio::test]
+async fn _8734_時間往回調_隔滿十分鐘又卡住照樣通知() {
+    const H8: u64 = 8 * 3_600_000;
+    let mut h = rig().await;
+    deny_n(&mut h, 3, &why_frame(), T0 + H8).await;
+    assert_eq!(stuck_notices(&h, "forward_stuck").len(), 1);
+    h.core.clock_back(H8, T0);
+    deny_n(&mut h, 3, &why_frame(), T0 + 601_000).await;
+    assert_eq!(stuck_notices(&h, "forward_stuck").len(), 2);
+}

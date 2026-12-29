@@ -1,10 +1,4 @@
-//! `asn attach`：下載收到的附件（照片）到本機。
-//!   asn attach --id <附件編號> [--out <路徑>]
-//! 向收發室換一次短效下載網址，再把檔案存到本機路徑並印出 `saved <路徑>`。
-//! 預設存到 ~/.asn/machine-<節點>/attachments/<編號前 8 碼>-<檔名>；不覆蓋既有檔案（--out 指到已存在的檔案會拒絕）。
-//! 只有寄件人與收件人（群組＝成員）換得到網址；沒權限一律 404。金鑰絕不印出。
-//! 結束碼：1 用法／目的地已有檔案、4 後端或下載錯誤（含沒權限、已過期、檔案內容不對）。
-use super::caller::{http_status, identity};
+use super::caller::{explain, http_status, identity};
 use super::env::Env;
 use super::{Fail, Io, R};
 use crate::attach::{content_ok, ext_of, is_uuid, limit_of, same_host, size_time};
@@ -69,7 +63,7 @@ pub async fn download(rl: &Relay, id: &str, out_dir: &Path, out: Option<&str>) -
         let why = match http_status(&e) {
             Some(404) => "找不到這個附件，或你沒有權限下載".to_string(),
             Some(410) => "這個附件已過期（超過保存期限，檔案已刪除）".to_string(),
-            _ => e,
+            _ => explain(e),
         };
         Fail::new(4, format!("取不到下載網址：{why}"))
     })?;
