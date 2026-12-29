@@ -310,13 +310,6 @@ impl Core {
         }
     }
 
-    pub(super) fn drop_flight(&mut self, id: &str) {
-        self.owner_submit.flights.retain(|_, list| {
-            list.retain(|f| f.mail_id != *id);
-            !list.is_empty()
-        });
-    }
-
     fn note_flight(&mut self, sid: &str, m: &Mail, to: &PartnerId, ask: &str, told: bool) {
         let (node, agent) = sender_of(m);
         let name = self.window(Some(to)).map(|w| w.name.clone()).unwrap_or_default();

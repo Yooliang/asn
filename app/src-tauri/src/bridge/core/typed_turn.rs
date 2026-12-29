@@ -295,7 +295,6 @@ impl Core {
             self.skip_typing(id);
         }
         self.remove(id);
-        self.drop_flight(id);
         self.retry_at = Some(self.now);
     }
 }
