@@ -153,6 +153,7 @@ export function createWebLink({
     retry() { if (link && link.state() !== 'connected') { closeLink(); pressedAt = now(); openLink() } },
     uplink: () => (uplinkOn && sinceMs(quietAt, now()) >= LINK_REST_MS && link?.state() === 'connected' ? { request: ask } : null),
     bellLost: () => pace.retell(),
+    slow: () => pace.slow(),
     state: () => link?.state() ?? (seat ? 'waiting' : 'off'),
   }
 }

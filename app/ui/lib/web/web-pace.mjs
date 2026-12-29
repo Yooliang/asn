@@ -36,6 +36,7 @@ export function createWebPace({ steadyMs, now, show, tell }) {
     taken() { leading = true; restore(true) },
     ready() { if (calmFrom === null) { calmFrom = now(); beatAt = calmFrom } },
     retell() { if (slow) show(PACE_SLOW) },
+    slow: () => slow,
     lost(pull = true) { calmFrom = null; unanswered = false; restore(pull) },
     sent(frame) {
       if (frame?.t !== 'ping') return

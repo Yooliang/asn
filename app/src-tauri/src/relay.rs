@@ -111,6 +111,7 @@ pub struct Relay {
     spool: Mutex<Vec<Value>>,
     presence_kind: std::sync::OnceLock<&'static str>,
     trouble: Mutex<Option<String>>,
+    presence_live_ms: AtomicU64,
     #[cfg(desktop)]
     presence_link: presence_state::Link,
     #[cfg(desktop)]

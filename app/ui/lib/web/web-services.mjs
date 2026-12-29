@@ -38,7 +38,7 @@ export function createWebServices({ backend, session, base, anon, version, scree
     onLost: () => link.bellLost(),
     onUp: () => { hide(); if (linked === 'replaced') tell() },
   })
-  const presence = createPresence({ backend, session, version, screen, win, tabs })
+  const presence = createPresence({ backend, session, version, screen, win, tabs, slow: () => link.slow() })
   tabs?.onMail(() => { if (session.signedIn()) emit(BELL_EVENT, { kind: 'mail' }) })
   const sync = signedIn => {
     if (signedIn) { presence.start(); bell.start() } else { presence.stop(); bell.stop(); link.stop(); hide() }
