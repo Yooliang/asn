@@ -8,6 +8,7 @@ mod groups;
 mod mainline;
 mod renamed;
 mod revoked;
+mod tips;
 
 pub(super) use fake::DmFake;
 

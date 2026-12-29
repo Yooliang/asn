@@ -329,6 +329,7 @@ impl Core {
         }
         order.sort();
         self.log.line(&format!("quota over: resending {} held mails in received order", order.len()));
+        self.renew_held_tips(&order.iter().map(|(_, _, id)| id.clone()).collect::<Vec<_>>()).await;
         for (_, _, id) in order {
             let Some(it) = self.held_items.remove(&id) else { continue };
             self.pending.retain(|p| p.id != id);
@@ -367,6 +368,7 @@ impl Core {
         self.probing = true;
         let mut expired: Vec<Held> = vec![];
         let outcome = if let (true, Some((_, _, id))) = (pick_mail, mail) {
+            self.renew_held_tips(std::slice::from_ref(&id)).await;
             match self.held_items.remove(&id) {
                 Some(it) => {
                     self.log.line(&format!("quota probe: sending oldest held mail id={id}"));
