@@ -8,16 +8,17 @@ const MIN = 60_000
 const HOUR = 60 * MIN
 const ALL = { roster: 'r1', rooms: 'g1', launchers: 'l1', device_prefs: 'd1', chat_pins: 'c1', projects: 'p1', accounts: 'a1' }
 
-function backendOf(state, { unsure = () => [], marks = true } = {}) {
+function backendOf(state, { unsure = () => [], marks = true, fail = () => false } = {}) {
   const seen = []
   const api = (action, params) => {
     if (action !== 'resume') return null
     seen.push(params)
+    if (fail()) return { status: 500, body: { error: 'internal' } }
     const base = { v: 1, mail: [], rooms: [], cursor: { v: 1, mail: null, rooms: {} }, has_more: false }
     if (!marks || params.marks === undefined) return { status: 200, body: base }
     const changed = Object.fromEntries(Object.entries(state).filter(([k, v]) => params.marks[k] !== v))
     const u = unsure()
-    return { status: 200, body: { ...base, changed, pending: { launch: false, view_req: false }, ...(u.length ? { unsure: u } : {}), ...(params.presence ? { presence: { ok: true, live_seconds: 600 } } : {}) } }
+    return { status: 200, body: { ...base, changed, known: Object.keys(state), pending: { launch: false, view_req: false }, ...(u.length ? { unsure: u } : {}), ...(params.presence ? { presence: { ok: true, live_seconds: 600 } } : {}) } }
   }
   return { api, seen }
 }
@@ -47,15 +48,18 @@ async function open(t, options, tabs = 1) {
   return w
 }
 
-test('#8823 分辨後台認得幾樣：七樣都出現過而且沒有不確定才算；轉成畫面的字', () => {
+test('#8823 分辨後台認得幾樣：這一次回的 known 有七樣而且沒有不確定才算；轉成畫面的字', () => {
   const m = createMarks()
   assert.deepEqual(m.take({ v: 1 }), { full: false, caught: false, changed: [], pending: [] })
-  const five = { roster: 'r', rooms: 'g', launchers: 'l', device_prefs: 'd', chat_pins: 'c' }
-  assert.deepEqual(m.take({ changed: five }), { full: false, caught: false, changed: ['roster', 'rooms', 'launchers', 'device_order', 'pins'], pending: [] })
-  assert.deepEqual(m.sent(), five)
-  const r = m.take({ changed: { projects: 'p', accounts: 'a', device_prefs: 'd2' }, pending: { launch: true, term_req: false } })
+  const five = ['roster', 'rooms', 'launchers', 'device_prefs', 'chat_pins']
+  const seven = [...five, 'projects', 'accounts']
+  assert.deepEqual(m.take({ changed: { roster: 'r', rooms: 'g', launchers: 'l', device_prefs: 'd', chat_pins: 'c' }, known: five }), { full: false, caught: false, changed: ['roster', 'rooms', 'launchers', 'device_order', 'pins'], pending: [] })
+  assert.deepEqual(m.sent(), { roster: 'r', rooms: 'g', launchers: 'l', device_prefs: 'd', chat_pins: 'c' })
+  const r = m.take({ changed: { projects: 'p', accounts: 'a', device_prefs: 'd2' }, known: seven, pending: { launch: true, term_req: false } })
   assert.deepEqual(r, { full: true, caught: true, changed: ['projects', 'accounts', 'device_order'], pending: ['launch'] })
-  assert.deepEqual(m.take({ changed: { chat_pins: 'c2' }, unsure: ['roster'] }), { full: true, caught: false, changed: ['pins', 'roster'], pending: [] })
+  assert.deepEqual(m.take({ changed: {}, known: five }), { full: false, caught: false, changed: [], pending: [] }, '以前認得七樣，這次只回五樣，照這次算')
+  assert.deepEqual(m.take({ changed: { chat_pins: 'c2' }, known: seven, unsure: ['roster'] }), { full: true, caught: false, changed: ['pins', 'roster'], pending: [] })
+  assert.deepEqual(m.take({ changed: {} }), { full: false, caught: false, changed: [], pending: [] }, '沒回 known 就當不認得')
   assert.deepEqual([...CAUGHT_KINDS].sort(), ['accounts', 'device_order', 'launchers', 'pins', 'projects', 'rooms', 'roster'])
 })
 
@@ -126,4 +130,19 @@ test('#8823 網頁：舊後台不認得版本，照原本放慢，不定時補�
   const before = w.count('resume')
   await w.pass(HOUR)
   assert.equal(w.count('resume'), before)
+})
+
+test('#8823 網頁：跟著放慢的分頁接手連線，第一次補漏失敗，就不叫畫面改看補漏', async t => {
+  let fail = false
+  const w = await open(t, { api: backendOf({ ...ALL }, { fail: () => fail }).api }, 2)
+  await w.pass(2 * MIN)
+  assert.deepEqual(w.paces[1].filter(p => p.mail_ms > 0).at(-1), PACE_CAUGHT, '跟著的分頁也看補漏')
+  fail = true
+  w.tabs[0].crash()
+  await settle()
+  const s = w.open().at(-1)
+  await s.accept()
+  await settle()
+  await w.pass(3 * MIN)
+  assert.equal(w.paces[1].filter(p => p.mail_ms > 0).at(-1)?.resume_ms, undefined, '沒補成就不帶十分鐘補漏')
 })

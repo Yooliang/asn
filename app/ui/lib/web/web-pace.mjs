@@ -42,6 +42,7 @@ export function createWebPace({ steadyMs, now, show, tell }) {
     show(p)
   }
   const restore = pull => {
+    caught = false
     caughtTold = false
     if (leading) tell(normal(pull))
     leading = false
@@ -71,7 +72,8 @@ export function createWebPace({ steadyMs, now, show, tell }) {
       fresh()
     },
     news(p) { if (caughtTold) send(p) },
-    lost(pull = true) { calmFrom = null; unanswered = false; caught = false; caughtTold = false; restore(pull) },
+    told: () => caughtTold,
+    lost(pull = true) { calmFrom = null; unanswered = false; restore(pull) },
     sent(frame) {
       if (frame?.t !== 'ping') return
       if (unanswered && calmFrom !== null) shaken()

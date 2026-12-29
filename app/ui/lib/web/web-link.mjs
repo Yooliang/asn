@@ -12,7 +12,6 @@ export const LINK_HIDDEN_MS = 10 * 60_000
 export const LINK_LATE_MS = 5 * 60_000
 export const LINK_SPREAD_MS = 10_000
 export const seatName = node => `asn-link:${node}`
-const isPresence = v => typeof v === 'object' && v !== null && !Array.isArray(v)
 
 export function createCursorStore({ node, storage }) {
   const prefix = `${node}:`
@@ -77,11 +76,12 @@ export function createWebLink({
   const lentNews = news => (news.mail ? { ...news, mail: news.mail.map(m => ({ ...m, shared: true })) } : news)
   const resumeFailed = e => { log('[ASN]', `常駐連線補漏失敗，改用原本的拉信：${String(e?.message ?? e)}`) }
   const answered = got => {
-    if (isPresence(got?.presence)) coverPresence(got.presence)
+    if (got?.presence !== undefined) coverPresence(got.presence)
     const r = marks.take(got)
     marksFull = r.full
+    const before = pace.told()
     pace.caught(r.caught)
-    pace.news(r)
+    if (before) pace.news(r)
   }
   const unarm = () => {
     if (catchTimer !== null) clearTimer(catchTimer)
@@ -122,7 +122,7 @@ export function createWebLink({
         gate = createResumeGate({
           resume: catchUp, pass,
           resynced: seq => link?.resynced(seq),
-          onFail: e => { resumeFailed(e); announce(newsOf(null)) },
+          onFail: e => { resumeFailed(e); pace.caught(false); announce(newsOf(null)) },
           onReady: () => { pace.ready(); settle('up') },
         })
         const { receive } = gate
@@ -130,9 +130,9 @@ export function createWebLink({
       },
       onDial: waiting,
       onOpen: () => { quietAt = -Infinity; void gate?.start() },
-      onLost: () => { pace.lost(); gate?.reset() },
+      onLost: () => { unarm(); pace.lost(); gate?.reset() },
       onRest: refused => { gate?.reset(); if (refused) settle('off') },
-      onFallback: reason => { pace.lost(); if (reason === 'replaced') replaced(); if (reason === 'version') { gate?.reset(); settle('off') } },
+      onFallback: reason => { unarm(); pace.lost(); if (reason === 'replaced') replaced(); if (reason === 'version') { gate?.reset(); settle('off') } },
       makeSocket, setTimer, clearTimer, now, random, log,
     })
     link.start()

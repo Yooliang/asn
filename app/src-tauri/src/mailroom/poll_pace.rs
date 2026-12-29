@@ -184,6 +184,7 @@ impl PollWatch {
             }
             quiet = false;
             tokio::select! {
+                biased;
                 turned = self.rx.changed() => if turned.is_err() { pending::<()>().await },
                 _ = tokio::time::sleep(TELL_EVERY), if seen.slow => {}
                 heard = self.news.changed() => {

@@ -41,6 +41,10 @@ export function createResumeStore({ node, storage, log }) {
   return {
     load,
     save,
+    raise(rooms) {
+      const had = load() ?? {}
+      save(Object.fromEntries(Object.entries(rooms).map(([room, seq]) => [room, Math.max(seq, had[room] ?? 0)])))
+    },
     advance(list) {
       const rooms = load()
       if (!rooms) return
@@ -57,16 +61,16 @@ const words = v => (Array.isArray(v) ? v.filter(k => typeof k === 'string') : []
 
 export function createMarks() {
   const marks = {}
-  const covered = new Set()
   return {
     sent: () => ({ ...marks }),
     take(got) {
       if (!isRow(got?.changed)) return { full: false, caught: false, changed: [], pending: [] }
       const changed = Object.entries(got.changed).filter(([, v]) => typeof v === 'string')
-      for (const [k, v] of changed) { marks[k] = v; covered.add(screenKind(k)) }
+      for (const [k, v] of changed) marks[k] = v
       const unsure = words(got.unsure)
       const pending = isRow(got.pending) ? Object.keys(got.pending).filter(k => got.pending[k] === true) : []
-      const full = CAUGHT_KINDS.every(k => covered.has(k))
+      const known = words(got.known).map(screenKind)
+      const full = CAUGHT_KINDS.every(k => known.includes(k))
       return {
         full,
         caught: full && unsure.length === 0,
@@ -99,7 +103,7 @@ export function createResume({ backend, store, deliver, extras = () => ({}), ans
       if (got.rooms.length) deliver(newsOf({ kind: 'room', rooms: got.rooms.filter(r => r?.messages?.length) }))
       cursor = got.cursor
       mailAt = cursor.mail ?? mailAt
-      store.save(cursor.rooms)
+      store.raise(cursor.rooms)
       if (got.has_more === true) continue
       if (!known) deliver({ kind: 'room' })
       return

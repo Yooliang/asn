@@ -1,10 +1,8 @@
 use crate::poll_pace::{PollPace, RESUME_EVERY};
 use serde_json::{json, Map, Value};
-use std::collections::HashSet;
 use std::future::Future;
 
 pub(crate) const CAUGHT_KINDS: [&str; 7] = ["roster", "rooms", "launchers", "device_order", "pins", "projects", "accounts"];
-const PAGES_MAX: usize = 20;
 
 fn screen_kind(kind: &str) -> String {
     match kind {
@@ -26,7 +24,6 @@ pub(crate) struct Taken {
 #[derive(Default)]
 pub(crate) struct Marks {
     marks: Map<String, Value>,
-    covered: HashSet<String>,
 }
 
 impl Marks {
@@ -42,13 +39,13 @@ impl Marks {
         for (kind, mark) in changed {
             if mark.is_string() {
                 self.marks.insert(kind.clone(), mark.clone());
-                self.covered.insert(screen_kind(kind));
                 told.push(screen_kind(kind));
             }
         }
         let unsure: Vec<String> = got.get("unsure").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).map(screen_kind).collect();
         let pending = got.get("pending").and_then(Value::as_object).into_iter().flatten().filter(|(_, v)| v.as_bool() == Some(true)).map(|(k, _)| screen_kind(k)).collect();
-        let full = CAUGHT_KINDS.iter().all(|k| self.covered.contains(*k));
+        let known: Vec<String> = got.get("known").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).map(screen_kind).collect();
+        let full = CAUGHT_KINDS.iter().all(|k| known.iter().any(|x| x == k));
         for k in unsure.iter() {
             if !told.contains(k) {
                 told.push(k.clone());
@@ -73,31 +70,16 @@ impl CatchUp {
         F: Fn(&'static str, Option<Value>) -> Fut,
         Fut: Future<Output = Result<Value, String>>,
     {
-        let mut cursor = match self.cursor.take() {
-            Some(c) => c,
+        let cursor = match &self.cursor {
+            Some(c) => c.clone(),
             None => seed(call("room_list", None).await?)?,
         };
-        let mut taken = None;
-        for page in 0..PAGES_MAX {
-            let mut body = json!({ "cursor": cursor });
-            if page == 0 {
-                body["marks"] = self.marks.sent();
-            }
-            let got = call("resume", Some(body)).await?;
-            if got.get("v").and_then(Value::as_u64) != Some(1) || !got.get("cursor").is_some_and(Value::is_object) {
-                return Err("resume reply malformed".into());
-            }
-            if page == 0 {
-                taken = Some(self.marks.take(&got));
-            }
-            cursor = got["cursor"].clone();
-            if got.get("has_more").and_then(Value::as_bool) != Some(true) {
-                self.cursor = Some(cursor);
-                return taken.ok_or_else(|| "resume gave no reply".to_string());
-            }
+        let got = call("resume", Some(json!({ "cursor": cursor, "marks": self.marks.sent(), "only_marks": true }))).await?;
+        if got.get("v").and_then(Value::as_u64) != Some(1) || !got.get("cursor").is_some_and(Value::is_object) {
+            return Err("resume reply malformed".into());
         }
-        self.cursor = Some(cursor);
-        taken.ok_or_else(|| "resume gave no reply".to_string())
+        self.cursor = Some(got["cursor"].clone());
+        Ok(self.marks.take(&got))
     }
 }
 
@@ -127,7 +109,7 @@ where
         while !watch.is_slow() {
             watch.turned().await;
         }
-        let full = match catch.once(&call).await {
+        let again = match catch.once(&call).await {
             Ok(t) => {
                 pace.caught(t.caught);
                 if t.caught {
@@ -143,9 +125,10 @@ where
                 true
             }
         };
+        let due = tokio::time::Instant::now() + every;
         loop {
             tokio::select! {
-                _ = tokio::time::sleep(every), if full => break,
+                _ = tokio::time::sleep_until(due), if again => break,
                 _ = watch.turned() => if !watch.is_slow() {
                     pace.caught(false);
                     told = false;

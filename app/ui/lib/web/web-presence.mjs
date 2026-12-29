@@ -15,6 +15,10 @@ export function createPresence({ backend, session, version, screen, win = global
   const body = status => ({ window_name: WEB_WINDOW_NAME, version, status, foreground: screen.visible() })
   const gapNow = () => (slow() && liveMs > 0 ? liveMs + (covering() ? COVER_SPARE_MS : 0) : screen.visible() ? PRESENCE_MS : PRESENCE_HIDDEN_MS)
   const liveOf = got => (Number.isInteger(got?.live_seconds) && got.live_seconds > 0 ? Math.min(got.live_seconds, PRESENCE_LIVE_S) * 1000 : 0)
+  const failed = why => {
+    liveMs = 0
+    log('[ASN]', `網頁在線回報失敗：${String(why)}`)
+  }
   const beat = async force => {
     if (!session.signedIn()) return
     if (!force && sinceMs(sentAt, now()) < gapNow() - 5000) return
@@ -29,8 +33,7 @@ export function createPresence({ backend, session, version, screen, win = global
       const got = await backend.call('asn_presence', { body: { ...body('online'), next_within: PRESENCE_LIVE_S } })
       liveMs = liveOf(got)
     } catch (e) {
-      liveMs = 0
-      log('[ASN]', `網頁在線回報失敗：${String(e?.message ?? e)}`)
+      failed(e?.message ?? e)
     }
   }
   const leave = () => {
@@ -59,6 +62,10 @@ export function createPresence({ backend, session, version, screen, win = global
     leave,
     liveBody: () => (timer !== null && session.signedIn() && slow() ? { ...body('online'), next_within: PRESENCE_LIVE_S } : null),
     covered(got) {
+      if (got?.ok !== true) {
+        failed(got?.error ?? 'bad_reply')
+        return
+      }
       sentAt = now()
       liveMs = liveOf(got)
     },

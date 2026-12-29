@@ -38,10 +38,15 @@ where
             }
             continue;
         };
-        tokio::select! {
-            _ = tokio::time::sleep(live) => {}
-            _ = r.presence_wake.notified() => {}
-            _ = pace.turned() => {}
+        let due = tokio::time::Instant::now() + live;
+        loop {
+            tokio::select! {
+                _ = tokio::time::sleep_until(due) => break,
+                _ = r.presence_wake.notified() => break,
+                _ = pace.turned() => if !pace.is_slow() {
+                    break;
+                },
+            }
         }
     }
 }
@@ -277,6 +282,26 @@ mod tests {
         let h = spawn_loop(&r, Duration::from_millis(50));
         assert!(sent(&seen, 3).await, "安裝請求還沒取走就不放慢");
         assert!(!seen.lock().unwrap()[1].contains("next_within"));
+        h.abort();
+    }
+
+    #[tokio::test]
+    async fn _8823_先開始報再放慢_之後節奏只是補漏或門鈴變了_不多報() {
+        let (url, seen) = super::super::tests::fake_server_with(200, r#"{"ok":true,"live_seconds":600}"#);
+        let r = Arc::new(Relay::new(url, "k".into(), "H".into(), "H-ASN".into()).with_presence_live());
+        let h = spawn_loop(&r, Duration::from_millis(50));
+        assert!(sent(&seen, 1).await);
+        slow_pace(&r);
+        assert!(sent(&seen, 2).await);
+        tokio::time::sleep(Duration::from_millis(150)).await;
+        let n = seen.lock().unwrap().len();
+        assert_eq!(n, 2, "放慢那一刻已經在等，不因為節奏變了馬上再報");
+        assert!(seen.lock().unwrap()[n - 1].contains("next_within"));
+        r.link.polls.caught(true);
+        r.link.polls.bell(true);
+        r.link.polls.caught(false);
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        assert_eq!(seen.lock().unwrap().len(), n, "補漏、門鈴變了都不是在線變了");
         h.abort();
     }
 

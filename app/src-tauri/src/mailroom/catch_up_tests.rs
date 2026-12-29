@@ -15,39 +15,44 @@ fn all() -> Vec<String> {
 }
 
 #[test]
-fn _8823_後台七樣都認得才算_只說變的_名字轉成畫面的字() {
+fn _8823_這一次回的認得清單有七樣而且沒有不確定才算_只說變的_名字轉成畫面的字() {
     let mut m = Marks::default();
     assert_eq!(m.take(&json!({ "v": 1 })), Taken { full: false, caught: false, changed: vec![], pending: vec![] }, "舊後台不回版本");
-    let five = json!({ "changed": { "roster": "r", "rooms": "g", "launchers": "l", "device_prefs": "d", "chat_pins": "c" } });
-    let t = m.take(&five);
+    let five = json!(["roster", "rooms", "launchers", "device_prefs", "chat_pins"]);
+    let seven_kinds = json!(["roster", "rooms", "launchers", "device_prefs", "chat_pins", "projects", "accounts"]);
+    let t = m.take(&json!({ "changed": { "roster": "r", "rooms": "g", "launchers": "l", "device_prefs": "d", "chat_pins": "c" }, "known": five }));
     assert!(!t.full && !t.caught, "少專案、帳號名單不算認得");
-    assert_eq!(m.sent(), five["changed"]);
-    let t = m.take(&json!({ "changed": { "projects": "p", "accounts": "a", "device_prefs": "d2" }, "pending": { "launch": true, "term_req": false } }));
+    assert_eq!(m.sent(), json!({ "roster": "r", "rooms": "g", "launchers": "l", "device_prefs": "d", "chat_pins": "c" }));
+    let t = m.take(&json!({ "changed": { "projects": "p", "accounts": "a", "device_prefs": "d2" }, "known": seven_kinds, "pending": { "launch": true, "term_req": false } }));
     assert_eq!(t, Taken { full: true, caught: true, changed: vec!["projects".into(), "accounts".into(), "device_order".into()], pending: vec!["launch".into()] });
-    let t = m.take(&json!({ "changed": { "chat_pins": "c2" }, "unsure": ["roster"] }));
-    assert_eq!(t, Taken { full: true, caught: false, changed: vec!["pins".into(), "roster".into()], pending: vec![] }, "不確定就不算接得住，也叫畫面重抓");
+    assert!(!m.take(&json!({ "changed": {}, "known": five })).full, "以前認得七樣，這次只回五樣，照這次算");
+    let t = m.take(&json!({ "changed": { "chat_pins": "c2" }, "known": seven_kinds, "unsure": ["roster"] }));
+    assert_eq!(t, Taken { full: true, caught: false, changed: vec!["pins".into(), "roster".into()], pending: vec![] }, "有不確定就不算接得住");
+    assert!(!m.take(&json!({ "changed": {} })).full, "沒回認得清單就當不認得");
 }
 
 type Calls = Arc<Mutex<Vec<(String, Option<Value>)>>>;
 
-fn backend(state: Arc<Mutex<Value>>, pages: usize) -> (Calls, impl Fn(&'static str, Option<Value>) -> std::future::Ready<Result<Value, String>> + Clone) {
+fn backend(state: Arc<Mutex<Value>>, fail: Arc<Mutex<bool>>) -> (Calls, impl Fn(&'static str, Option<Value>) -> std::future::Ready<Result<Value, String>> + Clone) {
     let calls: Calls = Arc::new(Mutex::new(vec![]));
     let seen = calls.clone();
-    let left = Arc::new(Mutex::new(pages));
     let f = move |action: &'static str, body: Option<Value>| {
         seen.lock().unwrap().push((action.to_string(), body.clone()));
+        if *fail.lock().unwrap() {
+            return std::future::ready(Err("resume HTTP 500 internal".to_string()));
+        }
         let out = match action {
             "room_list" => json!({ "rooms": [{ "id": "g_1", "last_seq": 7 }, { "id": "g_2" }] }),
             _ => {
                 let body = body.unwrap();
-                let mut more = left.lock().unwrap();
-                let has_more = *more > 1;
-                *more = more.saturating_sub(1);
-                let mut got = json!({ "v": 1, "mail": [], "rooms": [], "cursor": { "v": 1, "mail": null, "rooms": body["cursor"]["rooms"] }, "has_more": has_more });
+                let mut rooms = body["cursor"]["rooms"].clone();
+                rooms["g_1"] = json!(rooms["g_1"].as_u64().unwrap_or(0) + 1);
+                let mut got = json!({ "v": 1, "mail": [], "rooms": [], "cursor": { "v": 1, "mail": null, "rooms": rooms }, "has_more": true });
                 if let Some(marks) = body.get("marks").and_then(Value::as_object) {
                     let now = state.lock().unwrap().clone();
                     let changed: serde_json::Map<String, Value> = now.as_object().unwrap().iter().filter(|(k, v)| marks.get(*k) != Some(v)).map(|(k, v)| (k.clone(), v.clone())).collect();
                     got["changed"] = Value::Object(changed);
+                    got["known"] = json!(now.as_object().unwrap().keys().collect::<Vec<_>>());
                 }
                 got
             }
@@ -57,23 +62,32 @@ fn backend(state: Arc<Mutex<Value>>, pages: usize) -> (Calls, impl Fn(&'static s
     (calls, f)
 }
 
+fn ok() -> Arc<Mutex<bool>> {
+    Arc::new(Mutex::new(false))
+}
+
 #[tokio::test]
-async fn _8823_補漏先用群組清單定游標_只在第一頁帶版本_有下一頁就接著拉_之後沿用游標() {
-    let (calls, call) = backend(Arc::new(Mutex::new(seven())), 2);
+async fn _8823_補漏先用群組清單定游標_只問一頁而且只要版本_之後沿用游標_失敗也不丟游標() {
+    let fail = ok();
+    let (calls, call) = backend(Arc::new(Mutex::new(seven())), fail.clone());
     let mut c = CatchUp::new();
-    let t = c.once(&call).await.unwrap();
-    assert!(t.caught);
+    assert!(c.once(&call).await.unwrap().caught);
     let log = calls.lock().unwrap().clone();
-    assert_eq!(log.iter().map(|(a, _)| a.as_str()).collect::<Vec<_>>(), ["room_list", "resume", "resume"]);
-    assert_eq!(log[1].1.as_ref().unwrap()["cursor"], json!({ "v": 1, "mail": null, "rooms": { "g_1": 7 } }));
-    assert_eq!(log[1].1.as_ref().unwrap()["marks"], json!({}));
-    assert!(log[2].1.as_ref().unwrap().get("marks").is_none(), "第二頁不帶版本");
+    assert_eq!(log.iter().map(|(a, _)| a.as_str()).collect::<Vec<_>>(), ["room_list", "resume"], "有下一頁也不接著拉");
+    let first = log[1].1.clone().unwrap();
+    assert_eq!(first["cursor"], json!({ "v": 1, "mail": null, "rooms": { "g_1": 7 } }));
+    assert_eq!((first["marks"].clone(), first["only_marks"].clone()), (json!({}), json!(true)));
     calls.lock().unwrap().clear();
-    let t = c.once(&call).await.unwrap();
-    assert_eq!(t.changed, Vec::<String>::new());
+    *fail.lock().unwrap() = true;
+    assert!(c.once(&call).await.is_err());
+    *fail.lock().unwrap() = false;
+    calls.lock().unwrap().clear();
+    assert_eq!(c.once(&call).await.unwrap().changed, Vec::<String>::new());
     let log = calls.lock().unwrap().clone();
-    assert_eq!(log.iter().map(|(a, _)| a.as_str()).collect::<Vec<_>>(), ["resume"], "游標沿用，不再問群組清單");
-    assert_eq!(log[0].1.as_ref().unwrap()["marks"], seven());
+    assert_eq!(log.iter().map(|(a, _)| a.as_str()).collect::<Vec<_>>(), ["resume"], "游標沿用，失敗過也不重問群組清單");
+    let body = log[0].1.clone().unwrap();
+    assert_eq!(body["cursor"]["rooms"], json!({ "g_1": 8 }));
+    assert_eq!(body["marks"], seven());
 }
 
 async fn told(state: Arc<Mutex<Value>>) -> (Arc<PollPace>, Arc<Mutex<Vec<Value>>>, Calls, Vec<tokio::task::JoinHandle<()>>) {
@@ -81,7 +95,7 @@ async fn told(state: Arc<Mutex<Value>>) -> (Arc<PollPace>, Arc<Mutex<Vec<Value>>
     let shown = Arc::new(Mutex::new(vec![]));
     let s = shown.clone();
     let t = tokio::spawn(pace.watch().tell(move |v| s.lock().unwrap().push(v)));
-    let (calls, call) = backend(state, 1);
+    let (calls, call) = backend(state, ok());
     let p = pace.clone();
     let r = tokio::spawn(async move { run_every(&p, call, |_| {}, EVERY).await });
     tokio::task::yield_now().await;
@@ -138,7 +152,7 @@ async fn _8823_電腦手機_後台只認得五樣或是舊後台_畫面照原節
         let shown = Arc::new(Mutex::new(vec![]));
         let s = shown.clone();
         let t = tokio::spawn(pace.watch().tell(move |v| s.lock().unwrap().push(v)));
-        let (calls, call) = backend(state, 1);
+        let (calls, call) = backend(state, ok());
         let call = move |a: &'static str, b: Option<Value>| {
             let b = if old { b.map(|mut b| { b.as_object_mut().unwrap().remove("marks"); b }) } else { b };
             call(a, b)
