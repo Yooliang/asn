@@ -5,7 +5,7 @@ pub(crate) fn cmdline_resumes(cmdline: &str, session: &str) -> bool {
         return false;
     }
     let toks: Vec<&str> = cmdline.split_whitespace().map(|t| t.trim_matches('"')).collect();
-    let forked = split_cmdline(cmdline).1.iter().any(|a| a == "--fork-session");
+    let forked = super::switch::parse_cmdline(cmdline).iter().skip(1).any(|a| a == "--fork-session");
     toks.iter().enumerate().any(|(i, t)| match *t {
         "--session-id" => toks.get(i + 1).is_some_and(|v| *v == session),
         "--resume" | "-r" => !forked && toks.get(i + 1).is_some_and(|v| *v == session),
@@ -445,6 +445,8 @@ mod tests {
             format!("claude.exe -r {SID} --fork-session"),
             format!(r#""C:\x y\claude.exe" -p "--resume" "{SID}" "--fork-session""#),
             format!("claude -p --resume {SID} --fork-session --session-id {own}"),
+            format!(r#"claude -p "看 a.exe" --resume {SID} --fork-session"#),
+            format!(r#"claude -p "5\" 螢幕" --resume {SID} --fork-session"#),
         ] {
             assert!(!cmdline_resumes(&c, SID), "{c}");
         }
@@ -462,8 +464,23 @@ mod tests {
             format!(r#"claude.exe --resume {SID} "說明 --fork-session 怎麼用""#),
             format!(r#"claude.exe "先看 --fork-session 再說" --resume={SID}"#),
             format!("claude.exe --resume {SID} --fork-session-x"),
+            format!(r#"claude --resume {SID} "看 a.exe 的 --fork-session 怎麼用""#),
+            format!(r#"/home/a/.local/bin/claude --resume {SID} "看 a.exe 的 --fork-session 怎麼用""#),
+            format!(r#"claude --resume {SID} "5\" 螢幕 --fork-session 呢""#),
+            format!(r#"claude --resume {SID} "他說 \" --fork-session \" 是什麼""#),
         ] {
             assert!(cmdline_resumes(&c, SID), "{c}");
+        }
+    }
+
+    #[test]
+    fn 交代內容照真的組法寫進命令列_一般視窗與分身都認得對() {
+        for note in ["看 a.exe 的 --fork-session 怎麼用", "5\" 螢幕 --fork-session 呢", "\" --fork-session \"", r"C:\x y\ --fork-session \"] {
+            let args = |extra: &[&str]| ["claude", "--resume", SID].iter().chain(extra).map(|a| a.to_string()).collect::<Vec<_>>();
+            let normal = crate::launch::local::win_cmdline(&args(&[note]));
+            let fork = crate::launch::local::win_cmdline(&args(&["-p", note, "--fork-session"]));
+            assert!(cmdline_resumes(&normal, SID), "{normal}");
+            assert!(!cmdline_resumes(&fork, SID), "{fork}");
         }
     }
 
