@@ -93,7 +93,7 @@ const short = s => [...label(s)].slice(0, NAME_MAX).join('')
 
 export function senderLine(m) {
   const status = m.trust === 'owner' ? '擁有者身分' : '成員身分'
-  if (m.room) return `寄件人：${label(m.from_label) || short(m.from_agent) || '未具名'}（${status}）`
+  if (m.room) return `寄件人：${label(m.from_display_label) || label(m.from_label) || short(m.from_agent) || '未具名'}（${status}）`
   const agent = short(m.from_agent), display = short(m.sender_display)
   const device = short(m.sender_device) === short(m.from_node) ? '' : short(m.sender_device)
   if (m.trust === 'owner' && display) return `寄件人：${display}（本人，帳號簽章已驗證${device ? `，從「${device}」寄出` : ''}）`

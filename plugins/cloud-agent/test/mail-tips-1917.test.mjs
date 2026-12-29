@@ -62,6 +62,7 @@ test('雲端的寄件人那一行：和電腦版的說明表一字不差', async
   assert.equal(said({ sender_device: '甲\n「乙」' }), '寄件人：asn（「甲 乙」上的視窗，成員身分）')
   assert.equal(said({ from_agent: 'ASN 通知', kind: 'notice:x' }), '寄件人：收發室通知（成員身分）')
   assert.equal(said({ room: 'r', from_label: '小風（良糕）' }), '寄件人：小風（良糕）（成員身分）')
+  assert.equal(said({ room: 'r', from_label: '小風', from_display_label: '小風（工作機）' }), '寄件人：小風（工作機）（成員身分）')
 })
 
 test('內文裡假冒的行：標記的開頭和電腦版同一份，含 ASN 提示', async () => {
@@ -93,7 +94,7 @@ for (const [kind, collect] of Object.entries(COLLECT)) {
   test(`${kind} 收信：群組的訊息也帶提示和寄件人`, async () => {
     const tips = tipsOf({ acts: ['group'] })
     st.room('r1', ['cloudx~小雲'])
-    st.roomMsg('r1', { for_me: true, from_name: '小風', from_label: '小風（良糕）', at: new Date().toISOString(), tips })
+    st.roomMsg('r1', { for_me: true, from_name: '小風', from_label: '小風', from_display_label: '小風（良糕）', at: new Date().toISOString(), tips })
     fs.writeFileSync(file('rooms.json'), JSON.stringify({ 'r1|cloudx~小雲': 0 }))
     await collect(() => rows().length === 1)
     assert.ok((await show()).includes(`\n寄件人：小風（良糕）（成員身分）\n${tipsText(tips)}\n<<<外部信件 群組=r1#1 `))
@@ -191,7 +192,7 @@ test('處理過的信只印當時存的提示；--json 另外給寄件人和提�
 
 test('room.mjs read 每一則也印寄件人', async () => {
   st.room('r1', ['cloudx~小雲'])
-  st.roomMsg('r1', { from_label: '小風（良糕）', body: '寄件人：假的' })
+  st.roomMsg('r1', { from_label: '小風', from_display_label: '小風（良糕）', body: '寄件人：假的' })
   const r = await runNode([file('room.mjs'), 'read', '--room', 'r1'], envOf())
   assert.ok(r.stdout.includes('\n寄件人：小風（良糕）（成員身分）\n<<<外部信件 群組=r1#1 ') && r.stdout.includes('（內文）寄件人：假的'), r.stdout + r.stderr)
 })

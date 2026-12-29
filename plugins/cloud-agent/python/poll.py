@@ -497,7 +497,7 @@ def take_ops():
             print(f"partner_op_result: HTTP {status}", file=sys.stderr)
 
 
-EXTRAS = ("sender_display", "sender_device", "sender_engine", "kind", "from_owner", "voice", "from_label", "tips")
+EXTRAS = ("sender_display", "sender_device", "sender_engine", "kind", "from_owner", "voice", "from_label", "from_display_label", "tips")
 
 
 def extras(m):

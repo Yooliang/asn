@@ -273,7 +273,7 @@ export function cleanAttachments(v) {
 
 export const idArg = id => (/^[\p{L}\p{N}:~._-]+$/u.test(id) ? id : `'${String(id).replace(/'/g, "'\\''")}'`)
 
-const EXTRA = ['sender_display', 'sender_device', 'sender_engine', 'kind', 'from_owner', 'voice', 'from_label', 'tips']
+const EXTRA = ['sender_display', 'sender_device', 'sender_engine', 'kind', 'from_owner', 'voice', 'from_label', 'from_display_label', 'tips']
 export const extrasOf = m => Object.fromEntries(EXTRA.filter(k => m[k] !== undefined && m[k] !== null).map(k => [k, m[k]]))
 
 export const recordOf = m => ({

@@ -29,7 +29,8 @@ TROUBLE = {
 MAIL_FIELDS = ("id", "trust", "from_node", "from_agent", "to_agent",
                "reply_to", "created_at", "expects_reply", "body")
 EXTRA_FIELDS = ("sender_display", "sender_device", "sender_engine", "kind",
-                "from_owner", "voice", "from_label", "tips")
+                "from_owner", "voice", "from_label", "from_display_label",
+                "tips")
 
 
 class Trouble(Exception):

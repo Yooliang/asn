@@ -47,7 +47,7 @@ for (const [kind, collect] of Object.entries(COLLECT)) {
   test(`#5162 ${kind} 帳本收的信：寄件人和提示和舊信箱印得一樣，一對一和群組都有`, scene(async ({ w, show, collect }) => {
     const nudge = tipsOf({ acts: ['nudge'] }), group = tipsOf({ acts: ['group'] })
     w.say('dm-1', nudgeBody('asn真'), { more: { tips: nudge, letter: { sender_device: '工作機', sender_engine: 'claude' } } })
-    w.say('g1', '@小真 幫忙', { more: { tips: group, from_label: '小風（良糕）' } })
+    w.say('g1', '@小真 幫忙', { more: { tips: group, from_label: '小風', from_display_label: '小風（良糕）' } })
     await collect(async () => (await show()).includes('幫忙') && (await show()).includes('震動'))
     const out = await show()
     assert.ok(out.includes(`寄件人：W-主線（「工作機」上的 Claude 視窗，成員身分）\n${tipsText(nudge)}\n<<<外部信件 `), out)

@@ -864,7 +864,7 @@ export function cleanAttachments(v) {
 
 export const idArg = id => (/^[\p{L}\p{N}:~._-]+$/u.test(id) ? id : `'${String(id).replace(/'/g, "'\\''")}'`)
 
-const EXTRA = ['sender_display', 'sender_device', 'sender_engine', 'kind', 'from_owner', 'voice', 'from_label', 'tips']
+const EXTRA = ['sender_display', 'sender_device', 'sender_engine', 'kind', 'from_owner', 'voice', 'from_label', 'from_display_label', 'tips']
 export const extrasOf = m => Object.fromEntries(EXTRA.filter(k => m[k] !== undefined && m[k] !== null).map(k => [k, m[k]]))
 
 export const recordOf = m => ({
@@ -2542,7 +2542,7 @@ const short = s => [...label(s)].slice(0, NAME_MAX).join('')
 
 export function senderLine(m) {
   const status = m.trust === 'owner' ? '擁有者身分' : '成員身分'
-  if (m.room) return `寄件人：${label(m.from_label) || short(m.from_agent) || '未具名'}（${status}）`
+  if (m.room) return `寄件人：${label(m.from_display_label) || label(m.from_label) || short(m.from_agent) || '未具名'}（${status}）`
   const agent = short(m.from_agent), display = short(m.sender_display)
   const device = short(m.sender_device) === short(m.from_node) ? '' : short(m.sender_device)
   if (m.trust === 'owner' && display) return `寄件人：${display}（本人，帳號簽章已驗證${device ? `，從「${device}」寄出` : ''}）`
@@ -4266,7 +4266,7 @@ def take_ops():
             print(f"partner_op_result: HTTP {status}", file=sys.stderr)
 
 
-EXTRAS = ("sender_display", "sender_device", "sender_engine", "kind", "from_owner", "voice", "from_label", "tips")
+EXTRAS = ("sender_display", "sender_device", "sender_engine", "kind", "from_owner", "voice", "from_label", "from_display_label", "tips")
 
 
 def extras(m):
@@ -8232,7 +8232,8 @@ TROUBLE = {
 MAIL_FIELDS = ("id", "trust", "from_node", "from_agent", "to_agent",
                "reply_to", "created_at", "expects_reply", "body")
 EXTRA_FIELDS = ("sender_display", "sender_device", "sender_engine", "kind",
-                "from_owner", "voice", "from_label", "tips")
+                "from_owner", "voice", "from_label", "from_display_label",
+                "tips")
 
 
 class Trouble(Exception):
