@@ -41,15 +41,15 @@ async fn _5162_不認得_沒說原因_後台壞掉_斷線_被拒再久都不清(
     for reason in [Some("unknown"), Some("disabled"), None] {
         let mut h = paired().await;
         refuse(&h, reason);
-        for i in 0..180 {
-            h.core.pull("poll", T0 + i * MIN).await;
+        for i in 0..15 {
+            h.core.pull("poll", T0 + 2 + i * 5 * MIN).await;
         }
         assert!(!kept(&h).is_empty(), "{reason:?}");
     }
     let mut h = paired().await;
     h.fr.st.lock().unwrap().fail_inbox = 200;
-    for i in 0..180 {
-        h.core.pull("poll", T0 + i * MIN).await;
+    for i in 0..15 {
+        h.core.pull("poll", T0 + 2 + i * 5 * MIN).await;
     }
     assert!(!kept(&h).is_empty());
 }

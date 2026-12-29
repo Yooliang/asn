@@ -1,6 +1,7 @@
 use super::inbox_ledger::{count, gap_row, is_msg, ledger_advance, ledger_letters, ledger_old_days, ledger_scan, row_end, seq_of, text, LEDGER_VERSION};
 use super::ledger_accounts::Accounts;
 pub(crate) use super::ledger_answer::{failed, flat, lock_failed, passed, refuse, Answer};
+use super::ledger_desk::is_person;
 use super::{file_lock, private_fs};
 use crate::private_fs::append_line_durable;
 use serde_json::{json, Map, Value};
@@ -149,7 +150,7 @@ pub(crate) fn sync_dir(_: &Path) -> IoResult<()> {
     Ok(())
 }
 
-fn read_text(path: &Path) -> IoResult<Option<String>> {
+pub(crate) fn read_text(path: &Path) -> IoResult<Option<String>> {
     match std::fs::read(path) {
         Ok(bytes) => Ok(Some(String::from_utf8_lossy(&bytes).into_owned())),
         Err(e) if e.kind() == ErrorKind::NotFound => Ok(None),
@@ -376,6 +377,10 @@ impl Room {
 
     pub(crate) fn live(&self) -> Vec<String> {
         self.seats.iter().filter(|(_, s)| s["left_at_seq"].is_null()).map(|(m, _)| m.clone()).collect()
+    }
+
+    pub(crate) fn partners(&self) -> Vec<String> {
+        self.live().into_iter().filter(|m| !is_person(m)).collect()
     }
 
     pub(crate) fn seat(&self, member: &str) -> Answer<&Value> {

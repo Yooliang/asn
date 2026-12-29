@@ -296,7 +296,7 @@ impl LedgerRooms {
                 for (member, label) in live().filter(|(m, _)| m.starts_with("p:")).filter_map(|(m, s)| Some((m, s["label"].as_str()?))) {
                     windows.push((member.clone(), label.split_once('~').map_or(label, |(_, w)| w).to_string()));
                 }
-                if live().next().is_some() {
+                if !room.partners().is_empty() {
                     kinds.push((id, if room.kind == "group" { Kind::Group } else { Kind::Pair }));
                 }
             }
@@ -461,9 +461,13 @@ impl LedgerRooms {
         }
     }
 
+    pub(crate) fn sweep_due(&self, now: u64) -> bool {
+        self.on && now >= self.sweep_at
+    }
+
     pub(crate) async fn upkeep(&mut self, now: u64, log: Say<'_>) -> Vec<(String, Vec<(String, i64)>)> {
         let mut over = Vec::new();
-        if self.on && now >= self.sweep_at {
+        if self.sweep_due(now) {
             self.sweep_at = now + SWEEP_MS;
             over = self.sweep(now, log).await;
         }
