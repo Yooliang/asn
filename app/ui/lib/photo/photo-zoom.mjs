@@ -51,11 +51,13 @@ export function tapZoom(z, px, py) {
   return z.s > ZOOM_MIN + 0.01 ? { s: ZOOM_MIN, x: 0, y: 0 } : zoomAt(z, ZOOM_TAP, px, py)
 }
 
+export const viewerImg = e => (e.target?.closest?.('button, a, asn-button, .pv-msg') ? null : e.currentTarget?.querySelector?.('img.pv-img') ?? null)
+
 export const zoomStyle = z => (z.s === 1 && z.x === 0 && z.y === 0 ? '' : `transform:translate(${z.x}px,${z.y}px) scale(${z.s})`)
 
 // 把縮放接到圖片元素上。state 是 Vue 的 reactive（{ s, x, y }），畫面用 zoomStyle(state) 畫。
 // 回傳的處理函式綁在 <img> 上：@wheel、@pointerdown／move／up／cancel、@dblclick（滑鼠）。
-export function createZoom(state, now = () => Date.now(), onTall = () => {}) {
+export function createZoom(state, now = () => Date.now(), onTall = () => {}, pick = e => e.currentTarget) {
   const pts = new Map()               // 按著的指頭（或滑鼠）：pointerId → { x, y }
   let pinch = null                    // 雙指開始時：{ d, s, mx, my, x, y }
   let lastTap = null                  // 上一次觸控點擊：{ t, x, y }
@@ -97,22 +99,24 @@ export function createZoom(state, now = () => Date.now(), onTall = () => {}) {
     return tall
   }
   function onWheel(e) {
+    const img = pick(e)
+    if (!img) return
     e.preventDefault()
     touched = true
-    const img = e.currentTarget
     if (tall && !wide && !e.ctrlKey && state.s > ZOOM_MIN) return apply(img, { s: state.s, x: state.x, y: state.y - wheelPx(e.deltaY, e.deltaMode) })
     const [px, py] = rel(img, e.clientX, e.clientY)
     apply(img, zoomAt(cur(), wheelScale(state.s, e.deltaY, e.deltaMode), px, py))
   }
   function onDblClick(e) {
-    if (e.pointerType === 'touch' || sinceMs(touchAt, now()) < 1000) return
+    const img = pick(e)
+    if (!img || e.pointerType === 'touch' || sinceMs(touchAt, now()) < 1000) return
     touched = true
-    const img = e.currentTarget
     const [px, py] = rel(img, e.clientX, e.clientY)
     apply(img, tapZoom(cur(), px, py))
   }
   function onPointerDown(e) {
     if (e.pointerType === 'mouse' && e.button !== 0) return
+    if (!pick(e)) return
     if (e.pointerType === 'touch') touchAt = now()
     touched = true
     e.preventDefault()
@@ -126,8 +130,8 @@ export function createZoom(state, now = () => Date.now(), onTall = () => {}) {
   }
   function onPointerMove(e) {
     const p = pts.get(e.pointerId)
-    if (!p) return
-    const img = e.currentTarget
+    const img = pick(e)
+    if (!p || !img) return
     const dx = e.clientX - p.x, dy = e.clientY - p.y
     if (Math.abs(dx) + Math.abs(dy) > 3) moved = true
     pts.set(e.pointerId, { x: e.clientX, y: e.clientY })
@@ -151,7 +155,8 @@ export function createZoom(state, now = () => Date.now(), onTall = () => {}) {
     const t = now()
     if (lastTap && t - lastTap.t <= TAP_MS && Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) <= TAP_PX) {
       lastTap = null
-      const img = e.currentTarget
+      const img = pick(e)
+      if (!img) return
       const [px, py] = rel(img, e.clientX, e.clientY)
       apply(img, tapZoom(cur(), px, py))
     } else {
