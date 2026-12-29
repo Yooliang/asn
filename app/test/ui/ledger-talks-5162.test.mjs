@@ -7,7 +7,6 @@ import { withTalkLedger } from '../../ui/lib/link/ledger-talks.mjs'
 import { makeRelayApi } from '../../ui/lib/core/tauri.mjs'
 import { historyBody } from '../../ui/lib/web/web-requests.mjs'
 import { DEFAULT_IMPLS, transportsFor } from '../../ui/shells/transports.mjs'
-import { capsDesktop } from '../../ui/shells/caps-desktop.mjs'
 import { capsWeb } from '../../ui/shells/caps-web.mjs'
 import { U } from '../fake-relay.mjs'
 
@@ -163,7 +162,7 @@ test('舊後台不認得帳本範圍：照給的用，不多問', async () => {
   assert.equal(b.asked.length, 2)
 })
 
-test('網頁的傳輸層：好友對話和群組用同一份帳本，開關跟著群組列表，登出一起清；電腦照舊', async () => {
+test('網頁的傳輸層：好友對話和群組用同一份帳本，開關跟著群組列表，登出一起清', async () => {
   const b = backend()
   b.say()
   const rooms = { ...DEFAULT_IMPLS.web.rooms, rooms: async () => ({ rooms: [], dm_rooms: true }) }
@@ -174,11 +173,22 @@ test('網頁的傳輸層：好友對話和群組用同一份帳本，開關跟�
   web.forgetLedger()
   await web.relay.history(...page())
   assert.deepEqual(b.asked.map(a => a.held?.to), [undefined, undefined, undefined, 1, undefined])
-  assert.equal(transportsFor(capsDesktop).relay, DEFAULT_IMPLS.desktop.relay)
 })
 
 test('網頁送給後台的帳本範圍只有對話、起、迄三樣；沒有就不帶', () => {
   const asked = held => historyBody({ node: 'W', held })
   assert.deepEqual(asked({ room: NOW_ROOM, from: 1, to: 2, more: 1 }).held, { room: NOW_ROOM, from: 1, to: 2 })
   for (const held of [undefined, null, { to: 0 }]) assert.equal('held' in asked(held), false)
+})
+
+test('電腦的橋先收到最新那則、本人還沒看過：前面存好的照樣算數，不整頁重抓', async () => {
+  const row = seq => ({ seq, msg: { body: `第 ${seq} 則` } })
+  const held = async (messages, missing) => {
+    const gate = createLedgerGate({ ledger: { read: () => ({ messages, missing }) } })
+    const { from, to } = await gate.heldTail(NOW_ROOM)
+    return [from, to]
+  }
+  assert.deepEqual(await held([row(1), row(2)], [[3, 3]]), [1, 2])
+  assert.deepEqual(await held([row(1), row(4), row(5)], [[2, 3], [6, 9]]), [4, 5])
+  assert.deepEqual(await held([], [[1, 9]]), [0, 0])
 })

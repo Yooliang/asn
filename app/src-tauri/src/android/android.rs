@@ -1,4 +1,3 @@
-use crate::ledger_screen::{person_of, ScreenBook};
 use crate::relay_cmds::api_signed_by_owner;
 use crate::{attach, relay_of, saved_loc, App};
 use std::path::PathBuf;
@@ -194,56 +193,6 @@ pub async fn android_term_req_decide(app: State<'_, App>, auth: State<'_, crate:
 pub async fn android_room_read(app: State<'_, App>, auth: State<'_, crate::auth::AuthState>, room: String, agent: Option<String>, since: u64, limit: Option<u64>, mark: bool, held_to: Option<u64>) -> Result<serde_json::Value, String> {
     let token = crate::account::signing_token(&auth).await;
     relay_of(&app)?.room_read_as(&room, agent.as_deref(), since, limit, mark, held_to, token.as_deref()).await
-}
-
-pub fn screen_book() -> &'static ScreenBook {
-    static BOOK: std::sync::OnceLock<ScreenBook> = std::sync::OnceLock::new();
-    BOOK.get_or_init(|| ScreenBook::at(&crate::identity::relay_home()))
-}
-
-pub async fn keep_ledger(relay: std::sync::Arc<crate::relay::Relay>) {
-    loop {
-        let r = relay.clone();
-        let done = tauri::async_runtime::spawn_blocking(move || {
-            screen_book().tidy_daily(crate::heartbeat::now_ms() as i64);
-            screen_book().wipe_if_removed(&r);
-        });
-        if let Err(e) = done.await {
-            elog!("[ledger] the check for old messages stopped: {e}");
-        }
-        tokio::time::sleep(std::time::Duration::from_secs(60)).await;
-    }
-}
-
-async fn in_book(auth: &crate::auth::AuthState, act: impl FnOnce(&ScreenBook, &dyn Fn() -> bool, &str) -> serde_json::Value + Send + 'static) -> Result<serde_json::Value, String> {
-    let still_in = auth.login_watch();
-    let token = crate::account::signing_token(auth).await;
-    let me = person_of(token.as_deref()).ok_or("signed_out")?;
-    let done = tauri::async_runtime::spawn_blocking(move || act(screen_book(), &still_in, &me)).await.map_err(|e| e.to_string())?;
-    match done["error"].as_str() {
-        Some(code) => Err(code.to_string()),
-        None => Ok(done),
-    }
-}
-
-#[tauri::command]
-pub async fn android_ledger_read(auth: State<'_, crate::auth::AuthState>, room: String, from: i64, to: i64) -> Result<serde_json::Value, String> {
-    in_book(&auth, move |book, _, me| book.read(me, &room, &serde_json::json!({ "from": from, "to": to }))).await
-}
-
-#[tauri::command]
-pub async fn android_ledger_take(auth: State<'_, crate::auth::AuthState>, room: String, page: serde_json::Value) -> Result<serde_json::Value, String> {
-    in_book(&auth, move |book, still_in, me| book.take(still_in, me, &room, &page)).await
-}
-
-#[tauri::command]
-pub async fn android_ledger_land(auth: State<'_, crate::auth::AuthState>, room: String, messages: serde_json::Value) -> Result<serde_json::Value, String> {
-    in_book(&auth, move |book, still_in, me| book.land(still_in, me, &room, &messages)).await
-}
-
-#[tauri::command]
-pub async fn android_ledger_leave(auth: State<'_, crate::auth::AuthState>, room: String) -> Result<serde_json::Value, String> {
-    in_book(&auth, move |book, _, me| book.leave(me, &room)).await
 }
 
 #[tauri::command]

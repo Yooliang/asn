@@ -116,6 +116,7 @@
     "input_method": "輸入法",
     "known_ask": "在這台螢幕上問要不要信任設備",
     "known_pick": "本機畫面記住信任哪些設備",
+    "ledger_screen_cmds": "畫面讀寫本人那一格帳本的指令（#5162 片 11），無畫面版沒有畫面",
     "live_partner": "本機畫面指令",
     "log_report": "設定頁的回報問題按鈕",
     "presence": "名單畫面顯示誰在線；無畫面版自己的在線回報走 headless.rs",
