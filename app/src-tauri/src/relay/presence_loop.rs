@@ -4,6 +4,8 @@ pub const PRESENCE_EVERY_MS: u64 = 60_000;
 
 pub const PRESENCE_LIVE_S: u64 = 600;
 
+pub const SETUP_UPDATE_BY_LINK: bool = false;
+
 pub(super) fn live_ms_of(v: &Value) -> u64 {
     v.get("live_seconds").and_then(Value::as_u64).filter(|s| *s > 0).map_or(0, |s| s.min(PRESENCE_LIVE_S) * 1000)
 }
@@ -208,7 +210,7 @@ mod tests {
     #[tokio::test]
     async fn _8823_連線正常已放慢_回報帶十分鐘_後台接受就不照每分鐘報_有變照樣馬上報() {
         let (url, seen) = super::super::tests::fake_server_with(200, r#"{"ok":true,"live_seconds":600}"#);
-        let r = Arc::new(Relay::new(url, "k".into(), "H".into(), "H-ASN".into()));
+        let r = Arc::new(Relay::new(url, "k".into(), "H".into(), "H-ASN".into()).with_presence_live());
         slow_pace(&r);
         let h = spawn_loop(&r, Duration::from_millis(100));
         assert!(sent(&seen, 1).await);
@@ -230,7 +232,7 @@ mod tests {
         assert!(!seen.lock().unwrap().iter().any(|b| b.contains("next_within")));
         h.abort();
         let (url, seen) = super::super::tests::fake_server_with(200, r#"{"ok":true}"#);
-        let r = Arc::new(Relay::new(url, "k".into(), "H".into(), "H-ASN".into()));
+        let r = Arc::new(Relay::new(url, "k".into(), "H".into(), "H-ASN".into()).with_presence_live());
         slow_pace(&r);
         let h = spawn_loop(&r, Duration::from_millis(50));
         assert!(sent(&seen, 3).await, "舊後台沒回秒數，就算放慢也照每個間隔報");
@@ -240,7 +242,7 @@ mod tests {
     #[tokio::test]
     async fn _8823_手機在前景_推播要看前景_不放慢也不帶秒數() {
         let (url, seen) = super::super::tests::fake_server_with(200, r#"{"ok":true,"live_seconds":600}"#);
-        let r = Arc::new(Relay::new(url, "k".into(), "H".into(), "H-ASN".into()).with_foreground_report());
+        let r = Arc::new(Relay::new(url, "k".into(), "H".into(), "H-ASN".into()).with_foreground_report().with_presence_live());
         r.set_foreground(true);
         slow_pace(&r);
         let h = spawn_loop(&r, Duration::from_millis(50));
@@ -250,9 +252,38 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn _8823_放慢中連線斷了_馬上回到每個間隔報() {
+    async fn _8823_安裝與更新請求還沒改走即時連線_這版不放慢也不帶秒數() {
         let (url, seen) = super::super::tests::fake_server_with(200, r#"{"ok":true,"live_seconds":600}"#);
         let r = Arc::new(Relay::new(url, "k".into(), "H".into(), "H-ASN".into()));
+        slow_pace(&r);
+        let h = spawn_loop(&r, Duration::from_millis(50));
+        assert!(sent(&seen, 3).await, "還是照每個間隔報");
+        assert!(!seen.lock().unwrap().iter().any(|b| b.contains("next_within")));
+        h.abort();
+    }
+
+    #[tokio::test]
+    async fn _8823_有更新或安裝請求還沒處理_照每個間隔報() {
+        let (url, seen) = super::super::tests::fake_server_with(200, r#"{"ok":true,"live_seconds":600,"update_requested":true}"#);
+        let r = Arc::new(Relay::new(url, "k".into(), "H".into(), "H-ASN".into()).with_presence_live());
+        slow_pace(&r);
+        let h = spawn_loop(&r, Duration::from_millis(50));
+        assert!(sent(&seen, 3).await, "更新請求還沒取走就不放慢");
+        assert!(!seen.lock().unwrap()[1].contains("next_within"));
+        h.abort();
+        let (url, seen) = super::super::tests::fake_server_with(200, r#"{"ok":true,"live_seconds":600,"setup_requested":true,"setup_requested_by":"u1"}"#);
+        let r = Arc::new(Relay::new(url, "k".into(), "H".into(), "H-ASN".into()).with_presence_live());
+        slow_pace(&r);
+        let h = spawn_loop(&r, Duration::from_millis(50));
+        assert!(sent(&seen, 3).await, "安裝請求還沒取走就不放慢");
+        assert!(!seen.lock().unwrap()[1].contains("next_within"));
+        h.abort();
+    }
+
+    #[tokio::test]
+    async fn _8823_放慢中連線斷了_馬上回到每個間隔報() {
+        let (url, seen) = super::super::tests::fake_server_with(200, r#"{"ok":true,"live_seconds":600}"#);
+        let r = Arc::new(Relay::new(url, "k".into(), "H".into(), "H-ASN".into()).with_presence_live());
         slow_pace(&r);
         let h = spawn_loop(&r, Duration::from_millis(50));
         assert!(sent(&seen, 1).await);
