@@ -21,7 +21,7 @@ pub trait AcpAdmin: Send + Sync {
     }
     fn stop(&self, key: &WorkerKey) -> Result<Value, String>;
     fn halt_turn(&self, _key: &WorkerKey) -> Result<Value, String> {
-        Err("這台電腦的 ASN 還不能停下這類工作者的這一輪".into())
+        Err(crate::i18n::text("zh-Hant", "partner.interrupt_cannot", &[]))
     }
     fn set_model(&self, _key: &WorkerKey, _model: &str) -> Result<Value, String> {
         Err("這台電腦的 ASN 還不能切換這類工作者的模型".into())

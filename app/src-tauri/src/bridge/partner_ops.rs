@@ -386,7 +386,7 @@ impl Op {
             "handover" => "換班接手".into(),
             "resume" => "喚醒視窗".into(),
             "restart" => "重開".into(),
-            INTERRUPT => "停下這一輪".into(),
+            INTERRUPT => crate::i18n::text("zh-Hant", "partner.interrupt", &[]),
             o => format!("不認得的動作 {}", clean(o, 20)),
         }
     }
