@@ -183,11 +183,21 @@ migration `20261219130000_presence_channel_policy.sql` 在 `realtime.messages` �
 - 開關有兩道：後台的 `ASN_LINK_UPLINK_SECRET`；Worker 的同名機密加 `ASN_LINK_UPLINK_ENABLED` 恰好為 `1`。後台沒設時不認這個標頭，連線憑證也不多帶金鑰標記。雲端代理沒有自己的上行旗標：這兩道一開，設了 `ASN_CLOUD_LINK=1` 而且範本是 0.4.26 以後的就會跟著走上行（#6206）。
 - 部署順序：migration、Edge、Worker，最後才設機密與旗標（先後台、再 Worker）。
 
+### 常駐層：斷線就算離線（#8822）
+
+說好十分鐘才回報一次的端，連線斷了就不能再等有效期過完。常駐物件發現一台的連線斷了、一分鐘內沒接回，就打一次 `link_gone`（POST），後台把那台的有效期收回，回到最後一次回報後五分鐘的規則；最後一次回報已經超過五分鐘的，當下就算離線。
+
+- 只收常駐層：憑證放在 `x-asn-link-gone`，用 `ASN_LINK_INTERNAL_SECRET` 簽、綁帳號與內文、三十秒內有效，用途是 `link-gone`，別種內部憑證不能拿來用。不過一律回 401，後台沒設這把機密也是 401。邏輯在 `_shared/link_gone.ts`，驗憑證跟上行共用 `_shared/link_uplink.ts` 的 `readLinkClaims`。
+- 內文 `{ v: 1, nodes: [{ node, at_ms }] }`，一次最多 200 台；帳號只看憑證，不看內文。
+- 資料庫函式 `public.asn_relay_link_gone`（`20261230062000_link_gone.sql`）只清 `live_until`，不改狀態、不改回報時間。斷線時間之後又回報過的那台不動，所以改走 HTTPS 的端不會被誤判。
+- 沒有帶有效期的端（舊版）本來就是五分鐘，不受影響。這一步不敲名單鈴，別台下一次拿名單才看到。
+- 部署順序：migration、Edge、Worker。Worker 先上也不會壞：舊後台回 4xx，Worker 不再試，那台照原本的有效期離線。回復檔 `supabase/rollback/20261230062000_link_gone_down.sql` 只拿掉這支函式；退版先退 Worker。
+
 ### 選用的環境變數（Edge Function secrets）
 
 `ASN_LINK_UPLINK_SECRET`：認常駐層轉來的上行請求（見上一節）。跟 Worker 那邊同名同值，至少 32 個隨機字元，不跟其他常駐層機密共用；沒設就是關。
 
-`ASN_LINK_INTERNAL_SECRET`、`ASN_LINK_INTERNAL_URL`：叫常駐層推下行與撤銷連線（見上一節）。機密跟 Worker 那邊同名同值，網址是 `https://relay.myasn.app/link/internal`；沒設就是關，任一個沒設時電腦領憑證不帶 `push`、網頁也不連（#6187）。
+`ASN_LINK_INTERNAL_SECRET`、`ASN_LINK_INTERNAL_URL`：叫常駐層推下行與撤銷連線（見上面「推下行與撤銷連線」）；同一把機密也用來認常駐層回報的斷線（見上面「斷線就算離線」）。機密跟 Worker 那邊同名同值，網址是 `https://relay.myasn.app/link/internal`；沒設就是關，任一個沒設時電腦領憑證不帶 `push`、網頁也不連（#6187）。
 
 `ASN_EDGE_TTS_URL`、`ASN_EDGE_TTS_SECRET`：念出訊息（見上）。
 
