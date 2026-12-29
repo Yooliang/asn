@@ -148,7 +148,7 @@ async fn 別的視窗引用了不是給它的那封_不寄給自己在等的人_
     h.core.on_worker_line(res(&reply_block("T-乙", &format!("[回覆 id={} → 對方]\n好了", uid(5)))), T0 + 2).await;
     assert!(told(&h).is_empty());
     assert!(!h.core.pending[0].replied);
-    assert!(h.said().last().unwrap().contains(&format!("沒有寄出去：信件 {} 不在等你回覆的信裡", uid(5))));
+    assert!(h.said().last().unwrap().contains(&format!("沒有寄出去：信件 {} 沒有在等你回覆", uid(5))));
 }
 
 const MIN: u64 = 60_000;

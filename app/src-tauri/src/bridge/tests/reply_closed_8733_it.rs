@@ -30,7 +30,7 @@ fn waiting(h: &H) -> Vec<(String, bool)> {
 }
 
 fn not_sent_notice(said: &[String], n: u32) -> bool {
-    said.iter().any(|t| t.contains("你剛才的回信沒有寄出去") && t.contains(&uid(n)) && t.contains("不在等你回覆的信裡"))
+    said.iter().any(|t| t.contains("你剛才的回信沒有寄出去") && t.contains(&uid(n)) && t.contains("沒有在等你回覆"))
 }
 
 async fn first_closed_second_waits() -> H {

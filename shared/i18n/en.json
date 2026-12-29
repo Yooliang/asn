@@ -11,7 +11,7 @@
   "ask.perm_expired": "This prompt waited too long and expired. If that computer is on, it will ask again.",
   "ask.sent_before": "Your earlier answer already went through.",
   "askpass.again": "That didn't go through. Please enter it again.",
-  "bridge.reply_unknown_mail": "(Mailroom) Your reply was not sent: mail {id} is not one that is waiting for you (it is closed, or the number is wrong), so there is no way to tell who it should go to. Send it again and name the recipient: use asn_send, or start with the line [RELAY 寄信] to=recipient reply=no (write reply=yes to wait for an answer). (System notice, no reply needed.) It began: {head}",
+  "bridge.reply_unknown_mail": "(Mailroom) Your reply was not sent: mail {id} is not waiting for your answer (it is closed, or the number is wrong), so there is no way to tell who it should go to. Send it again with asn_send or asn-cli send and name the recipient. (System notice, no reply needed.) It began: {head}",
   "cards.default_bad": "Default card counts must be whole numbers from 0 to {max}. This change was not applied.",
   "cards.invite_bad": "Card counts must be whole numbers from 0 to {max}. Lower the number and try again.",
   "cards.invite_max": "Up to {max} of each kind.",
