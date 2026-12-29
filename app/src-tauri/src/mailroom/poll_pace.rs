@@ -76,8 +76,8 @@ impl Tempo {
 
     fn mail_next(&self, plain: Instant, from: Instant) -> Instant {
         match self.mail {
-            Some(until) => plain.max(until.min(from + self.span(ASK_FLOOR))),
-            None => plain,
+            Some(until) if self.bell => plain.max(until.min(from + self.span(ASK_FLOOR))),
+            _ => plain,
         }
     }
 }
