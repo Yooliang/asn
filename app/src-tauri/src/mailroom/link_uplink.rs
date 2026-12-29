@@ -97,6 +97,36 @@ fn read_answer(frame: &Value, resend: bool) -> Answer {
 #[derive(Default)]
 pub(crate) struct Door(Mutex<Option<mpsc::UnboundedSender<Call>>>);
 
+#[derive(Clone)]
+pub(crate) struct LentDoor {
+    pub(crate) door: Arc<Door>,
+    pub(crate) base: String,
+}
+
+static ACCOUNT_DOOR: Mutex<Option<LentDoor>> = Mutex::new(None);
+
+pub(crate) fn lend_to_account(door: &Arc<Door>, base: &str) {
+    *lock(&ACCOUNT_DOOR) = Some(LentDoor { door: door.clone(), base: base.to_string() });
+}
+
+pub(crate) fn account_door() -> Option<LentDoor> {
+    lock(&ACCOUNT_DOOR).clone()
+}
+
+pub(crate) async fn ask_as_owner(lent: Option<&LentDoor>, relay_url: &str, token: &str, action: &str, node_key: Option<&str>, body: &Value) -> Answer {
+    if node_key.is_some() || token.is_empty() {
+        return Answer::Https;
+    }
+    let Some(l) = lent.filter(|l| l.base.trim_end_matches('/') == relay_url.trim_end_matches('/')) else { return Answer::Https };
+    let answer = l.door.ask(action, Some(body), Some(token), SLOWEST).await;
+    match &answer {
+        Answer::Lost => elog!("[ASN] account action {action} sent over the link got no answer"),
+        Answer::Done(status, _) if *status >= 500 => elog!("[ASN] account action {action} sent over the link: server HTTP {status}"),
+        _ => {}
+    }
+    answer
+}
+
 impl Door {
     pub(crate) fn is_open(&self) -> bool {
         lock(&self.0).is_some()
