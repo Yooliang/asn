@@ -91,6 +91,7 @@ impl Desk {
             dir: dir.to_path_buf(),
             sessions_dir: dir.join("沒有sessions").into(),
             status_dir: dir.join("沒有status"),
+            ledger_home: dir.join("ledger-home"),
             inflow: self.inflow.clone(),
             poll_ms,
             roster_ms: 600_000,
@@ -99,7 +100,7 @@ impl Desk {
             legacy_env: Vec::new,
             scan: |_| vec![],
         };
-        let store = InboxStore { dir: dir.to_path_buf(), seen: HashSet::new() };
+        let store = InboxStore { dir: dir.to_path_buf(), seen: HashSet::new(), book: None };
         self.tasks.push(crate::rt::spawn(run_loop(self.api(), store, cfg, self.log(), self.wake.clone(), Arc::new(Notify::new()))));
     }
 

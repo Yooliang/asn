@@ -11,7 +11,7 @@ impl Core {
 
     async fn ask_with_tips(&mut self, action: &str, body: Option<Value>) -> Result<Value, String> {
         let mut said = vec![];
-        let res = self.tip_texts.fetch(&self.relay, action, body, self.now, &mut |l: &str| said.push(l.to_string())).await;
+        let res = self.tip_texts.fetch(&*self.relay, action, body, self.now, &mut |l: &str| said.push(l.to_string())).await;
         said.iter().for_each(|l| self.log.line(l));
         res
     }

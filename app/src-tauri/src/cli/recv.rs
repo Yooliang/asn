@@ -1,5 +1,6 @@
-use super::caller::{explain, find_caller, identity, relay};
+use super::caller::{explain, find_caller, identity, partner_for_reading, relay};
 use super::env::Env;
+use super::recv_ledger::{stands, Desk, Shelf, Stand};
 use super::{Fail, Io, R};
 use crate::bridge::attach::{normalize, notes_for, Attachment};
 use crate::bridge::mail::tips::TipTexts;
@@ -129,6 +130,19 @@ pub fn peek_line(v: &Value, count_only: bool) -> String {
     format!("{{\"count\":{count},\"messages\":[{}]}}", items.join(","))
 }
 
+fn still_unread(mut v: Value, home: &std::path::Path) -> Value {
+    let stand = stands(home, now_ms());
+    let over = |m: &Value| m["id"].as_str().and_then(|id| stand.get(id)) == Some(&Stand::Over);
+    let Some(messages) = v["messages"].as_array_mut() else { return v };
+    let before = messages.len();
+    messages.retain(|m| !over(m));
+    let gone = before - messages.len();
+    if let Some(count) = v["count"].as_u64() {
+        v["count"] = json!(count.saturating_sub(gone as u64));
+    }
+    v
+}
+
 /// 毫秒時間 → ISO 8601（UTC，毫秒），給 stderr 的診斷行用
 pub fn iso(ms: u64) -> String {
     let secs = (ms / 1000) as i64;
@@ -172,25 +186,63 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
                 Fail::new(4, format!("查詢未讀失敗：{}", explain(e)))
             }
         })?;
-        io.outln(&peek_line(&v, a.count_only));
+        io.outln(&peek_line(&still_unread(v, &env.relay_home), a.count_only));
         return Ok(0);
     }
     let mut printed: crate::key_tables::MailIdSet = HashSet::new();
 
     let mut texts = TipTexts::at(&env.relay_home);
+    let mut shelf = Shelf::at(&env.relay_home, &me.name, partner_for_reading(env, &me).as_ref());
+    macro_rules! pull_shelf {
+        () => {{
+            let said = std::sync::Mutex::new(vec![]);
+            let got = shelf
+                .pull(&mut Desk {
+                    relay: &rl,
+                    texts: &mut texts,
+                    printed: &mut printed,
+                    print: &mut |m: &Value, texts: &mut TipTexts| io.outln(&to_line(m, cmd.as_deref(), texts)),
+                    now: now_ms(),
+                    log: &|l: &str| said.lock().unwrap_or_else(|p| p.into_inner()).push(l.to_string()),
+                })
+                .await;
+            said.into_inner().unwrap_or_else(|p| p.into_inner()).iter().for_each(|l: &String| io.errln(l));
+            got
+        }};
+    }
     macro_rules! pull_once {
         () => {{
             async {
+                let mut late = None;
+                let early = shelf.expected();
+                if early {
+                    late = pull_shelf!().err();
+                }
                 let mut said = vec![];
                 let got = texts.fetch(&rl, &format!("inbox&agent={q}"), None, now_ms(), &mut |l: &str| said.push(l.to_string())).await;
                 said.iter().for_each(|l| io.errln(l));
                 let v = got?;
+                let mails = v.get("messages").and_then(Value::as_array).cloned().unwrap_or_default();
+                let in_rooms = mails.iter().any(|m| m["room"].is_string());
+                if in_rooms && !early {
+                    late = pull_shelf!().err();
+                }
+                let elsewhere = if in_rooms { stands(&env.relay_home, now_ms()) } else { Default::default() };
                 let mut ids: Vec<String> = vec![];
-                for m in v.get("messages").and_then(Value::as_array).cloned().unwrap_or_default() {
+                for m in mails {
                     if !m.get("to_agent").and_then(Value::as_str).is_some_and(|t| crate::bridge::name_gate::same_name(t, &me.name)) {
                         continue; // 後端已過濾；這裡再擋一次，不是寄給本視窗的絕不印、不 ack
                     }
                     let Some(mid) = m.get("id").and_then(Value::as_str).map(String::from) else { continue };
+                    match elsewhere.get(&mid) {
+                        _ if shelf.has(&m) => continue,
+                        Some(Stand::Held) => continue,
+                        Some(Stand::Over) => {
+                            ids.push(mid);
+                            continue;
+                        }
+                        _ => {}
+                    }
                     if !printed.contains(&mid) {
                         io.outln(&to_line(&m, cmd.as_deref(), &mut texts));
                         printed.insert(mid.clone());
@@ -203,7 +255,7 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
                         printed.remove(i);
                     }
                 }
-                Ok::<usize, String>(ids.len())
+                late.map_or(Ok::<usize, String>(ids.len()), Err)
             }
         }};
     }

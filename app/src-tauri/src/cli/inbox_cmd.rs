@@ -11,7 +11,9 @@ use crate::bridge::attach::body_with_notes;
 use crate::bridge::lock;
 use crate::bridge::mail::{escape_body, head_name, is_person_mail, sender_line, Mail};
 use crate::bridge::rooms::room_text_for_window;
+use crate::bridge::mail::tips::TipTexts;
 use crate::inbox_mode as im;
+use crate::inbox_mode::book::{finish, shelved, Shelved};
 use serde_json::{json, Value};
 
 const USAGE: &str = "用法：
@@ -54,10 +56,33 @@ pub fn parse_args(argv: &[String]) -> R<Args> {
     Ok(a)
 }
 
+fn tips_line(m: &Value) -> String {
+    m["tips"].as_str().map(|t| format!("{t}\n")).unwrap_or_default()
+}
+
+fn shown(mut letter: Shelved, texts: &mut TipTexts) -> Value {
+    if let Some(section) = letter.tips["vendor"].as_str().and_then(|vendor| texts.section(&letter.tips, vendor)) {
+        let body = letter.record["body"].as_str().map(|b| texts.shown_body(b, &letter.tips));
+        letter.record["body"] = json!(body);
+        letter.record["tips"] = json!(section);
+    }
+    letter.record
+}
+
+fn done_in_ledger(env: &Env, letters: &[Shelved], want: &str) -> Result<Option<String>, String> {
+    let letter = letters.iter().find(|l| im::matches_id(&l.id, want)).ok_or_else(|| format!("找不到這封信：{want}"))?;
+    if letter.over {
+        return Ok(None);
+    }
+    finish(&env.relay_home, letter, crate::heartbeat::now_ms()).map_err(|why| format!("這封沒有標成（{why}）：{}", letter.id))?;
+    Ok(Some(letter.id.clone()))
+}
+
 fn fmt_room(m: &Value, room: &str, cmd: Option<&str>, me: &str) -> String {
     let s = |k: &str| m.get(k).and_then(Value::as_str).unwrap_or("");
+    let tips = tips_line(m);
     let text = room_text_for_window(s("room_name"), room, m, cmd, Some(&format!("{me} room")), 0, "respond", true);
-    format!("[{}] {}\n{text}\n（回到群組：{me} send --room {room} --body \"…\"；看前後文：{me} room --room-read {room} --last 20）\n", s("id"), s("created_at"))
+    format!("[{}] {}\n{tips}{text}\n（回到群組：{me} send --room {room} --body \"…\"；看前後文：{me} room --room-read {room} --last 20）\n", s("id"), s("created_at"))
 }
 
 fn fmt(m: &Value, cmd: Option<&str>) -> String {
@@ -81,8 +106,9 @@ fn fmt(m: &Value, cmd: Option<&str>) -> String {
     let rt = if s("reply_to").is_empty() { String::new() } else { format!(" reply_to={}", s("reply_to")) };
     let who = mail.as_ref().map(sender_line).unwrap_or_default();
     let voice = if m.get("voice").and_then(Value::as_bool) == Some(true) { "\n（語音通話中寄出，內文是語音辨識的文字）" } else { "" };
+    let tips = tips_line(m);
     let body = body_with_notes(&escape_body(s("body")), m.get("attachments"), cmd);
-    format!("[{}] {} to={to} from={from} ({reply}){rt}\n{who}{voice}\n{body}\n", s("id"), s("created_at"))
+    format!("[{}] {} to={to} from={from} ({reply}){rt}\n{tips}{who}{voice}\n{body}\n", s("id"), s("created_at"))
 }
 
 pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
@@ -97,8 +123,20 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
             return Err(Fail::new(1, format!("--done 後面要給信件 id\n{USAGE}")));
         }
         let mut bad = 0;
+        let letters = shelved(&env.relay_home, &dir, crate::heartbeat::now_ms(), true).letters;
+        let stored: Vec<String> = im::all_mails(&dir).iter().filter_map(|m| m["id"].as_str().map(String::from)).collect();
+        let only_ledger: Vec<Shelved> = letters.into_iter().filter(|l| !stored.contains(&l.id)).collect();
         for want in &a.done {
-            match im::mark_done(&dir, want, &super::recv::iso(crate::heartbeat::now_ms())) {
+            let mut ids: Vec<&str> = only_ledger.iter().map(|l| l.id.as_str()).chain(stored.iter().map(String::as_str)).filter(|id| im::matches_id(id, want)).collect();
+            ids.sort_unstable();
+            ids.dedup();
+            let in_ledger = only_ledger.iter().any(|l| im::matches_id(&l.id, want));
+            let marked = match ids.len() {
+                1 if in_ledger => done_in_ledger(env, &only_ledger, want),
+                n if n > 1 && in_ledger => Err(format!("前綴不唯一：{want}")),
+                _ => im::mark_done(&dir, want, &super::recv::iso(crate::heartbeat::now_ms())),
+            };
+            match marked {
                 Ok(Some(id)) => io.outln(&format!("done {id}")),
                 Ok(None) => io.outln(&format!("早就標過了：{want}")),
                 Err(e) => {
@@ -113,8 +151,24 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
     if let Some(t) = im::host_state::trouble(&env.relay_home, crate::heartbeat::now_ms(), running) {
         io.errln(&t);
     }
-    let done = im::done_ids(&dir);
-    let list: Vec<Value> = im::all_mails(&dir).into_iter().filter(|m| a.all || !done.contains(m["id"].as_str().unwrap_or(""))).collect();
+    let mut done = im::done_ids(&dir);
+    let mut mails = im::all_mails(&dir);
+    let book = shelved(&env.relay_home, &dir, crate::heartbeat::now_ms(), a.all);
+    for (room, why) in &book.broken {
+        io.errln(&format!("對話 {room} 的收信帳本讀不到（{why}）"));
+    }
+    if !book.letters.is_empty() {
+        let mut texts = TipTexts::at(&env.relay_home);
+        let stored: std::collections::HashSet<String> = mails.iter().filter_map(|m| m["id"].as_str().map(String::from)).collect();
+        for letter in book.letters.into_iter().filter(|l| !stored.contains(&l.id)) {
+            if letter.over {
+                done.insert(letter.id.clone());
+            }
+            mails.push(shown(letter, &mut texts));
+        }
+        mails.sort_by_key(|m| m["created_at"].as_str().and_then(crate::timeutil::parse_ts_ms));
+    }
+    let list: Vec<Value> = mails.into_iter().filter(|m| a.all || !done.contains(m["id"].as_str().unwrap_or(""))).collect();
     if a.json {
         for m in &list {
             let mut o = m.clone();

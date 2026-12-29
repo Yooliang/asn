@@ -212,7 +212,7 @@
 目前沒有提示的地方，都照現在的樣子：
 
 - 主人自己從 ASN 打給 Claude 視窗、由外掛直接送進去的那條。
-- 沒有畫面的收件匣（`asn-bridge run --inbox`）。它之後改讀對話帳本，提示跟著帳本來。
+- 沒有畫面的收件匣（`asn-bridge run --inbox`）收進舊信箱檔的信。收進對話帳本的有：`asn inbox` 印在寄件人說明上面，`--json` 放在 `tips`。
 
 `asn-cli recv` 有：提示在另一欄 `tips`，`body` 只有對方說的。
 
