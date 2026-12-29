@@ -4,6 +4,7 @@ use std::future::Future;
 
 pub(crate) const CAUGHT_KINDS: [&str; 7] = ["roster", "rooms", "launchers", "device_prefs", "chat_pins", "projects", "accounts"];
 
+pub(crate) const NO_SCREEN_KINDS: [&str; 0] = [];
 
 #[derive(Debug, PartialEq)]
 pub(crate) struct Taken {
@@ -107,10 +108,10 @@ where
     F: Fn(&'static str, Option<Value>) -> Fut,
     Fut: Future<Output = Result<Value, String>>,
 {
-    run_wanting(CatchUp::new(), pace, call, log, every).await
+    run_with(CatchUp::new(), pace, call, log, every).await
 }
 
-pub(crate) async fn run_waiting(relay: std::sync::Arc<crate::relay::Relay>, log: impl Fn(&str)) {
+pub(crate) async fn run_headless(relay: std::sync::Arc<crate::relay::Relay>, log: impl Fn(&str), every: std::time::Duration) {
     let call = |action: &'static str, body: Option<Value>| {
         let relay = relay.clone();
         async move {
@@ -120,10 +121,10 @@ pub(crate) async fn run_waiting(relay: std::sync::Arc<crate::relay::Relay>, log:
             got
         }
     };
-    run_wanting(CatchUp::wanting(&[]), &relay.link.polls, call, log, RESUME_EVERY).await
+    run_with(CatchUp::wanting(&NO_SCREEN_KINDS), &relay.link.polls, call, log, every).await
 }
 
-pub(crate) async fn run_wanting<F, Fut>(mut catch: CatchUp, pace: &PollPace, call: F, log: impl Fn(&str), every: std::time::Duration)
+pub(crate) async fn run_with<F, Fut>(mut catch: CatchUp, pace: &PollPace, call: F, log: impl Fn(&str), every: std::time::Duration)
 where
     F: Fn(&'static str, Option<Value>) -> Fut,
     Fut: Future<Output = Result<Value, String>>,

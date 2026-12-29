@@ -193,6 +193,8 @@ fn plain_backend(state: Arc<Mutex<(u16, Value)>>) -> (String, Arc<Mutex<Vec<Stri
     (url, seen)
 }
 
+const NODE_WAITS: [&str; 5] = ["view_req", "acct_switch", "term_req", "launch", "partner_op"];
+
 fn node_reply() -> Value {
     let mut got = crate::link_asks_tests::none_waiting();
     for kind in ["secret_req", "perm_req"] {
@@ -222,43 +224,47 @@ async fn _8823_沒畫面的主機_不帶本人簽章也接得住_待辦有才領
     relay.live_for_test(600_000);
     let mut ear = relay.link.subscribe();
     let r = relay.clone();
-    let task = tokio::spawn(async move { crate::catch_up::run_waiting(r, |_| {}).await });
+    let task = tokio::spawn(async move { crate::catch_up::run_headless(r, |_| {}, EVERY).await });
     let waits = {
         let r = relay.clone();
-        move || crate::link_asks_tests::waits(&r.link).len()
+        move || crate::link_asks_tests::waits(&r.link)
     };
     tokio::time::sleep(Duration::from_millis(100)).await;
     assert!(seen.lock().unwrap().is_empty(), "連線還沒正常，不補漏");
     crate::link_asks_tests::settle(&relay.link);
-    until("五種改成等通知", || waits() == 5).await;
+    until("除了密碼都改成等通知", || waits() == NODE_WAITS).await;
     let asked = seen.lock().unwrap().join("\n");
     assert!(asked.contains("action=resume") && asked.contains(r#""only_marks":true"#), "{asked}");
     assert!(asked.contains(r#""roster_names":["L-ASN"]"#), "{asked}");
+    assert!(!asked.to_lowercase().contains("x-asn-user"), "沒有登入的本人，不帶簽章");
     assert!(relay.roster_may_rest(), "後台說名單沒變，名單也有變才報");
     assert!(ear.try_recv().is_err(), "沒有待辦就不叫醒");
     relay.link.polls.set(Health::Lost, || true);
-    until("斷線馬上回原節奏", || waits() == 0).await;
+    until("斷線馬上回原節奏", || waits().is_empty()).await;
     state.lock().unwrap().1["pending"]["launch"] = json!(true);
     crate::link_asks_tests::settle(&relay.link);
-    until("接回來就先補一次", || waits() == 5).await;
+    until("接回來就先補一次", || waits() == NODE_WAITS).await;
     let rung = tokio::time::timeout(Duration::from_secs(5), ear.recv()).await.ok().and_then(Result::ok);
     assert_eq!(rung, Some(crate::bell::Ring::Bell(crate::bell::BellKind::Scoped("launch".into()))), "補漏說有在等的馬上去領");
-    for (name, turn) in [("舊後台", (200, json!({ "v": 1, "mail": [], "rooms": [], "cursor": { "v": 1, "mail": null, "rooms": {} }, "has_more": false }))), ("補漏失敗", (500, json!({ "error": "internal" })))] {
-        relay.link.polls.set(Health::Lost, || true);
-        until("斷線回原節奏", || waits() == 0).await;
+    let mut half = node_reply();
+    half.as_object_mut().unwrap().remove("known");
+    let old = json!({ "v": 1, "mail": [], "rooms": [], "cursor": { "v": 1, "mail": null, "rooms": {} }, "has_more": false });
+    for (name, turn) in [("補漏失敗", (500, json!({ "error": "internal" }))), ("舊後台", (200, old)), ("有回待辦、沒回認得清單的後台", (200, half))] {
         *state.lock().unwrap() = turn;
-        let was = seen.lock().unwrap().len();
+        until(name, || waits().is_empty() && !relay.roster_may_rest()).await;
+        tokio::time::sleep(EVERY * 3).await;
+        assert!(waits().is_empty() && !relay.roster_may_rest(), "{name}：指令和名單都照原節奏");
+        *state.lock().unwrap() = (200, node_reply());
+        relay.link.polls.set(Health::Lost, || true);
+        until("斷線", || waits().is_empty()).await;
         crate::link_asks_tests::settle(&relay.link);
-        until("又補了一次", || seen.lock().unwrap().len() > was).await;
-        tokio::time::sleep(Duration::from_millis(100)).await;
-        assert_eq!(waits(), 0, "{name}：照原節奏問");
-        assert!(!relay.roster_may_rest(), "{name}：名單照每分鐘報");
+        until("後台好了又接上，再改成等通知", || waits() == NODE_WAITS).await;
     }
     task.abort();
 }
 
 #[tokio::test]
-async fn _8823_沒畫面的主機_不看那七樣_每個間隔都補漏_後台沒回認得清單就只問一次() {
+async fn _8823_沒畫面的主機_不看名單等畫面資料_每個間隔都補漏_後台沒回認得清單就只問一次() {
     for (known, more) in [(true, true), (false, false)] {
         let state = Arc::new(Mutex::new(node_reply()));
         if !known {
@@ -271,7 +277,7 @@ async fn _8823_沒畫面的主機_不看那七樣_每個間隔都補漏_後台�
             *hits.lock().unwrap() += usize::from(action == "resume");
             std::future::ready(Ok(if action == "resume" { state.lock().unwrap().clone() } else { json!({ "rooms": [] }) }))
         };
-        let task = tokio::spawn(async move { crate::catch_up::run_wanting(CatchUp::wanting(&[]), &p, call, |_| {}, EVERY).await });
+        let task = tokio::spawn(async move { crate::catch_up::run_with(CatchUp::wanting(&crate::catch_up::NO_SCREEN_KINDS), &p, call, |_| {}, EVERY).await });
         pace.set(Health::Well, || true);
         tokio::time::sleep(EVERY * 6).await;
         assert_eq!(*n.lock().unwrap() > 2, more, "{}", n.lock().unwrap());
@@ -280,10 +286,10 @@ async fn _8823_沒畫面的主機_不看那七樣_每個間隔都補漏_後台�
 }
 
 #[test]
-fn _8823_沒畫面的主機_橋跑起來就開始補漏_收件匣模式沒人聽門鈴不放慢() {
+fn _8823_沒畫面的主機_橋跑起來就開始補漏_收件匣模式不接這支() {
     let src = include_str!("../headless.rs").replace("\r\n", "\n");
     let (run, inbox) = src.split_once("\nfn run_inbox(").unwrap();
-    assert!(run.contains("let catch = link.is_some().then(|| {") && run.contains("crate::catch_up::run_waiting(relay, |l| log.line(l)).await"));
+    assert!(run.contains("let catch = link.is_some().then(|| {") && run.contains("crate::catch_up::run_headless(relay, |l| log.line(l), crate::poll_pace::RESUME_EVERY).await"));
     assert!(run.contains("link.into_iter().chain(catch).for_each(|t| t.abort());"), "停止時一起收掉");
-    assert!(!inbox.contains("run_waiting"));
+    assert!(!inbox.contains("catch_up::"));
 }

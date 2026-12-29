@@ -316,7 +316,7 @@ fn run(o: RunOpts) -> i32 {
         let link = track_url.as_ref().and_then(|_| crate::link_run::start_logged(relay.clone(), &work_dir, Default::default(), Arc::new({ let log = acct_log.clone(); move |l| log.line(l) })));
         let catch = link.is_some().then(|| {
             let (relay, log) = (relay.clone(), acct_log.clone());
-            crate::rt::spawn(async move { crate::catch_up::run_waiting(relay, |l| log.line(l)).await })
+            crate::rt::spawn(async move { crate::catch_up::run_headless(relay, |l| log.line(l), crate::poll_pace::RESUME_EVERY).await })
         });
         let acct = crate::rt::spawn(crate::headless_acct::run(relay.clone(), acct_log, work_dir.clone()));
         let agent = crate::self_update::Agent::new(relay.clone(), install, work_dir.clone(), running.window_busy.clone());
