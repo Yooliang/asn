@@ -3,8 +3,9 @@ use super::env::Env;
 use super::{Fail, Io, R};
 use crate::bridge::attach::{normalize, notes_for};
 use crate::bridge::rooms::{group_key, group_label};
-use crate::ledger_desk::{ledger_list, ledger_read, row_msg};
+use crate::ledger_desk::{ledger_list, ledger_read};
 use crate::ledger_files::Ledger;
+use crate::ledger_rooms::room_msg_of;
 use crate::relay::encode_component;
 use serde_json::{json, Map, Value};
 use std::path::{Path, PathBuf};
@@ -167,7 +168,7 @@ impl LedgerBook {
         if !rows.iter().all(|r| r["msg"].is_object() && r["own"].is_object()) {
             return None;
         }
-        let msgs: Vec<Value> = rows.iter().map(row_msg).collect();
+        let msgs: Vec<Value> = rows.iter().map(room_msg_of).collect();
         msgs.last().and_then(|m| m["seq"].as_u64()).filter(|top| *top >= to).map(|_| msgs)
     }
 }

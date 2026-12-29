@@ -2801,7 +2801,7 @@ async fn 夥伴_id_後台回_dropped_記一行_同一份不重複_沒丟就不�
     assert_eq!(core.log.count("partner_sync dropped"), 2, "消失後再出現會再記");
 }
 
-mod ledger_it; mod ack_it; mod view_flags_2863; #[cfg(headless_term)] mod same_report_8607_it;
+pub(crate) mod ledger_it; mod ack_it; mod view_flags_2863; #[cfg(headless_term)] mod same_report_8607_it;
 mod drain_it; mod status_nudge_it; mod outbox_it;
 mod sys_alert_it;
 mod reply_fail_it; mod room_net_it; mod odd_names_it; mod lost_mail_8510_it; mod room_rename_8511_it; mod room_bridge_8712_it;
@@ -2821,7 +2821,7 @@ mod rooms_launch; mod room_backlog; mod headless_handoff_it;
 mod self_pull_it; mod owner_alias_5671_it; mod mail_spool_it;
 mod elevated_it; mod worker_cannot_start_7700_it; mod plain_fail_it;
 mod awaiting_it; mod owner_offline_7919_it; mod wake_mode_4814;
-mod rename_it; mod bell_pull_4927_it; mod link_ring_6221_it; mod roster_changed_3029_it; mod poll_offset_4927_it; mod slow_poll_6208_it; mod clock_back_7950_it; mod list_pace_8011_it;
+mod rename_it; mod bell_pull_4927_it; mod link_ring_6221_it; mod roster_changed_3029_it; mod poll_offset_4927_it; mod slow_poll_6208_it; mod clock_back_7950_it; mod clock_back_8734_it; mod list_pace_8011_it;
 mod name_gate_it;
 mod directory_snapshot_it;
 mod close_known_it; mod archive_retry_5983_it; mod acp_admin_lazy_3952_it; mod identity_it; mod claim_it; mod reply_same_name_it; mod pending_unbound_it; mod corrlog_header_it; mod room_notice_absent_it; mod keyless_fill_it; mod launch_partner_id_it; mod launch_cancel_3891_it; mod rekey_followup_it; mod launch_guard_it; mod hold_forwards_it; mod launcher_reply_it; mod owner_replied_mark_it; mod pi_first_line_7849_it; mod nudge_address_it;

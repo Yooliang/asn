@@ -276,6 +276,20 @@ async fn 補核准_舊後台還給網址時_不管內容是什麼都不印_4161(
 }
 
 #[tokio::test]
+async fn _8211_帳號停用時補核准說停用_上傳與要短碼兩步都一樣() {
+    let paused = r#"{"error":"unauthorized","reason":"unknown","code":"tenant_inactive"}"#;
+    for first in [paused, r#"{"error":"sign_required"}"#] {
+        let api = FakeApi::start();
+        api.on("device_key_publish", if first == paused { 401 } else { 409 }, first);
+        api.on("device_key_bind_start", 401, paused);
+        let d = tempfile::tempdir().unwrap();
+        let e = bind(&relay_of(&api), d.path(), plain_loader(), &|_| {}, &|_| {}, POLL).await.unwrap_err();
+        assert_eq!(e, crate::relay::TENANT_INACTIVE_TEXT, "{first}");
+        assert_eq!(api.count("device_key_bind_start"), usize::from(first != paused));
+    }
+}
+
+#[tokio::test]
 async fn 補核准_第一次上傳被後台回_401_說節點金鑰不被接受_其他失敗維持原句() {
     for (status, body) in [(401u16, r#"{"error":"unauthorized"}"#), (401, "")] {
         let api = FakeApi::start();

@@ -1,6 +1,5 @@
 use super::*;
 use crate::i18n;
-use crate::bridge::mail::escape_body;
 use std::cell::RefCell;
 
 const LANG: &str = "zh-Hant";
@@ -89,10 +88,10 @@ impl PartnerOps {
         if let Err(why) = side.unchanged().and_then(|_| side.alone()) {
             return failed(why);
         }
-        let mut first_words = handover_prompt(&side.shown(), &op.note, transcript.as_deref(), &path, true);
-        if let Some(text) = told {
-            first_words.push_str(&format!("\n\n{}\n{}", i18n::text(LANG, "handoff.follows", &[]), escape_body(&text)));
-        }
+        let first_words = match told.as_deref() {
+            Some(text) => told_prompt(&side.shown(), &op.note, text),
+            None => handover_prompt(&side.shown(), &op.note, transcript.as_deref(), &path, true),
+        };
         let mut r = side.replace(&partner, transcript.as_deref(), &first_words);
         if r.status != "failed" {
             add_to_result(&mut r, json!({ "handoff_path": path.to_string_lossy(), "handoff_done": true }));

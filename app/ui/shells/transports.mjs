@@ -1,4 +1,8 @@
 import { acctRowRun } from '../lib/mobile/mobile-acct.mjs'
+import { createLedgerGate } from '../lib/link/ledger-gate.mjs'
+import { createMemoryLedger } from '../lib/link/ledger-memory.mjs'
+import { withLedger } from '../lib/link/ledger-rooms.mjs'
+import { withTalkLedger } from '../lib/link/ledger-talks.mjs'
 import { desktopAccountAuthApi, makeAccountsApi, mobileAccountApi, PHONE_ACCOUNT_CMDS, mobileAccountAuthApi, mobileLaunchApi, mobileModelsApi, mobileOpsApi, mobilePhotoApi, mobileRoomApi, mobileSetupApi, photoApi, relayApi, remoteInputApi, remoteViewApi, roomApi, siteApi, transport as desktopRelay } from '../lib/core/tauri.mjs'
 import { mobileRemoteInputApi, mobileRemoteViewApi } from '../lib/mobile/mobile-remote-view.mjs'
 import { androidBridge } from './android-bridge.mjs'
@@ -54,7 +58,7 @@ const accountPhone = Object.freeze({ run: acctRowRun(mobileAccountApi), switchVe
 export const DEFAULT_IMPLS = Object.freeze({
   desktop: Object.freeze({ relay: desktopRelay, remoteView: remoteViewApi, remoteInput: remoteInputApi, partnerOps: desktopRelay, launch: desktopRelay, models: desktopRelay, site: siteApi, rooms: roomApi, accountAuth: desktopAccountAuthApi, photo: photoApi, peerVerify: makeDeskPeerVerify(), knownDevices: deskKnownDevices, accounts: makeAccountsApi(), desktopOnly:Object.freeze({ launchSetup: desktopRelay, localTerm: desktopRelay, partnerNotice: desktopRelay, piLocal: desktopRelay, deskAsk: desktopRelay, taskManager: desktopRelay, accountSwitch: desktopRelay, chatBar: desktopRelay }) }),
   phone: Object.freeze({ relay: relayApi, remoteView: mobileRemoteViewApi, remoteInput: mobileRemoteInputApi, partnerOps: mobileOpsApi, launch: mobileLaunchApi, models: mobileModelsApi, site: siteApi, rooms: mobileRoomApi, accountAuth: mobileAccountAuthApi, photo: createPhonePhotoApi({ phone: mobilePhotoApi, bridge: androidBridge(globalThis), log: m => console.info('[ASN]', m) }), peerVerify: knownPeers, knownDevices: phoneKnownDevices, accounts: phoneAccounts, accountPhone, phoneOnly: Object.freeze({ remoteSetup: mobileSetupApi }) }),
-  web: Object.freeze({ relay: relayApi, site: siteApi, rooms: roomApi, ...unsupportedSet, launch: mobileLaunchApi, partnerOps: mobileOpsApi, models: mobileModelsApi, accounts: Object.freeze({ ...phoneAccounts, ...unsupportedGroup(['roster']) }), accountPhone }),
+  web: Object.freeze({ relay: relayApi, site: siteApi, rooms: roomApi, ledger: createMemoryLedger, ...unsupportedSet, launch: mobileLaunchApi, partnerOps: mobileOpsApi, models: mobileModelsApi, accounts: Object.freeze({ ...phoneAccounts, ...unsupportedGroup(['roster']) }), accountPhone }),
 })
 
 export function transportKindOf(caps) {
@@ -78,7 +82,8 @@ export function transportsFor(caps, impls = DEFAULT_IMPLS) {
   if (kind === 'phone') miss.push(...missingPhoneOnly(set))
   if (kind !== 'desktop') miss.push(...missingAccountPhone(set))
   if (miss.length) throw new Error(`${kind} 傳輸缺少方法：${miss.join('、')}`)
-  return { kind, relay: set.relay, remoteView: set.remoteView, remoteInput: set.remoteInput, partnerOps: set.partnerOps, launch: set.launch, models: set.models, site: set.site, rooms: set.rooms, accountAuth: set.accountAuth, photo: set.photo, peerVerify: set.peerVerify, knownDevices: set.knownDevices, accounts: set.accounts, accountPhone: kind === 'desktop' ? null : set.accountPhone, desktopOnly: kind === 'desktop' ? set.desktopOnly : null, phoneOnly: kind === 'phone' ? set.phoneOnly : null }
+  const gate = set.ledger ? createLedgerGate({ ledger: set.ledger() }) : null
+  return { kind, relay: gate ? withTalkLedger(set.relay, gate) : set.relay, remoteView: set.remoteView, remoteInput: set.remoteInput, partnerOps: set.partnerOps, launch: set.launch, models: set.models, site: set.site, rooms: gate ? withLedger(set.rooms, gate) : set.rooms, forgetLedger: gate?.forget ?? (() => {}), accountAuth: set.accountAuth, photo: set.photo, peerVerify: set.peerVerify, knownDevices: set.knownDevices, accounts: set.accounts, accountPhone: kind === 'desktop' ? null : set.accountPhone, desktopOnly: kind === 'desktop' ? set.desktopOnly : null, phoneOnly: kind === 'phone' ? set.phoneOnly : null }
 }
 
 export function missingDesktopOnly(set) {

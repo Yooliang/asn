@@ -149,7 +149,7 @@ async function wipeIfRemoved() {
     if (!fs.existsSync(cfg.halt)) process.exit(0)
     if (Date.now() < at) continue
     at = Date.now() + cfg.pollMs * 3
-    try { await api('whoami'); process.exit(5) } catch (e) { if (e.status === 401) { refused++; reason = e.reason } }
+    try { await api('whoami'); process.exit(5) } catch (e) { if (e.paused) refused = 0; else if (e.status === 401) { refused++; reason = e.reason } }
     if (reason === 'unknown') { log('後台不認得這把金鑰，沒有說這台被撤銷，本機的信留著'); process.exit(5) }
     if (reason === 'revoked' || refused >= REMOVED_TIMES) break
   }
@@ -183,7 +183,8 @@ async function pull(why, scope = 'full') {
   }
   catch (e) {
     failed = true; log(`pull failed (${why}): ${e.message}`)
-    if (e.status === 401 && ++auth401 >= 3) halt('連續 401')
+    if (e.paused) auth401 = 0
+    else if (e.status === 401 && ++auth401 >= 3) halt('連續 401')
   }
   finally { pulling = false; if (pulledFull) armPoll() }
   if (failed) { const retryScope = cur === 'full' || again === 'full' ? 'full' : effectiveScope; pendingRetryScope = retryScope; retryTimer = setTimeout(() => void pull('retry', retryScope), STEPS[Math.min(failStep, STEPS.length - 1)]); failStep++ }
@@ -358,7 +359,7 @@ async function main() {
       log(`whoami node=${w.node}`); void connectBell(w.bell_topic); if (cfg.link) void openLink(); break
     } catch (e) {
       log(`whoami failed: ${e.message}`)
-      if (e.status === 401) { halt('whoami 401'); return await new Promise(() => {}) }
+      if (e.status === 401 && !e.paused) { halt('whoami 401'); return await new Promise(() => {}) }
       await sleep(wait)
     }
   }

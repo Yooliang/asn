@@ -135,7 +135,7 @@ fn read_stdin(io: &mut Io) -> R<String> {
     super::text_in::text_of(&buf)
 }
 
-async fn post_room(rl: &crate::relay::Relay, node: &str, me: &super::caller::Caller, want: &str, mut b: Value, unsent: impl Fn(String) -> Fail) -> R<(String, Value)> {
+async fn post_room(rl: &crate::relay::Relay, node: &str, me: &super::caller::Caller, want: &str, mut b: Value, unsent: impl Fn(String) -> Fail, clear: impl Fn()) -> R<(String, Value)> {
     let want = want.trim();
     if crate::relay::valid_room_id(want) {
         b["room"] = json!(want);
@@ -145,7 +145,13 @@ async fn post_room(rl: &crate::relay::Relay, node: &str, me: &super::caller::Cal
             Err(e) => return Err(unsent(e)),
         }
     }
-    let room = super::room::my_room_id(rl, &format!("{node}~{}", me.name), me, want).await?;
+    let room = match super::room::my_room_id(rl, &format!("{node}~{}", me.name), me, want).await {
+        Ok(room) => room,
+        Err(e) => {
+            clear();
+            return Err(e);
+        }
+    };
     b["room"] = json!(room);
     let r = rl.api("room_post", Some(b)).await.map_err(unsent)?;
     Ok((room, r))
@@ -218,10 +224,15 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
     let again = Unsure::find(&id.work_dir, &mark, now);
     let uploaded = again.files.clone().filter(|f| f.len() == items.len());
     let attachment_ids = if items.is_empty() { None } else if uploaded.is_some() { uploaded } else { Some(upload_items(&rl, &items).await?) };
+    let marked = again.keep(attachment_ids.as_deref().unwrap_or(&[]), now);
+    if !marked {
+        io.errln(&crate::i18n::text("zh-Hant", "err.unsure_mark_failed_send", &[]));
+    }
     let unsent = |e: String| {
-        if no_answer(&e) && again.keep(attachment_ids.as_deref().unwrap_or(&[]), now) {
+        if no_answer(&e) && (marked || again.keep(attachment_ids.as_deref().unwrap_or(&[]), now)) {
             return backend_and(e, if room.is_empty() { MAYBE_SENT } else { MAYBE_POSTED });
         }
+        again.clear_if_rejected(&e);
         backend(e)
     };
     let names: Vec<String> = items.iter().map(|i| i.name.clone()).collect();
@@ -231,7 +242,7 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
         if let Some(ids) = &attachment_ids {
             b["attachment_ids"] = json!(ids);
         }
-        let (room, r) = post_room(&rl, &id.node, &me, want, b, &unsent).await?;
+        let (room, r) = post_room(&rl, &id.node, &me, want, b, &unsent, || again.clear_if_new()).await?;
         again.done();
         let seq = r.get("seq").and_then(Value::as_i64).map(|s| format!(" seq={s}")).unwrap_or_default();
         io.outln(&format!("posted room={room}{seq} from={}/{}", id.node, me.name));
@@ -255,19 +266,30 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
         let r = match first {
             Ok(r) => r,
             Err(e) if lookup_first || (to_agent.is_empty() && e.contains("unknown_to_node") && !crate::relay::is_person_alias(&to_node)) => {
-                let members = rl.list().await.map_err(|le| backend(if e.is_empty() { le } else { e.clone() }))?;
-                let (w, compliant_path) = window_fallback(members.get("members").unwrap_or(&Value::Null), &to_node, &id.node).map_err(|c| {
-                    if lookup_first && c.is_empty() {
-                        Fail::new(1, format!("--to {to_node} 的成員代號格式不對，這台（{}）也沒有叫這個名字的視窗", id.node))
-                    } else {
-                        Fail::new(4, window_fallback_error(&e, &to_node, &id.node, &c))
+                let members = match rl.list().await {
+                    Ok(m) => m,
+                    Err(le) => {
+                        again.clear_if_new();
+                        return Err(backend(if e.is_empty() { le } else { e.clone() }));
                     }
-                })?;
+                };
+                let (w, compliant_path) = match window_fallback(members.get("members").unwrap_or(&Value::Null), &to_node, &id.node) {
+                    Ok(found) => found,
+                    Err(c) => {
+                        again.clear_if_new();
+                        return Err(if lookup_first && c.is_empty() {
+                            Fail::new(1, format!("--to {to_node} 的成員代號格式不對，這台（{}）也沒有叫這個名字的視窗", id.node))
+                        } else {
+                            Fail::new(4, window_fallback_error(&e, &to_node, &id.node, &c))
+                        });
+                    }
+                };
                 let compliant_self = compliant_path
                     && me.name.chars().any(|c| crate::bridge::name_gate::is_compliant(&c.to_string()))
                     && crate::bridge::name_gate::to_compliant(&to_node, "", &|_| false).to_lowercase()
                         == crate::bridge::name_gate::to_compliant(&me.name, "", &|_| false).to_lowercase();
                 if me.is_me(&w) || me.is_me(&to_node) || compliant_self {
+                    again.clear_if_new();
                     return Err(Fail::new(1, format!("收件人就是你自己（{}/{}）；不能寄給自己", id.node, me.name)));
                 }
                 (to_node, to_agent) = (id.node.clone(), w);
