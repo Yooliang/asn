@@ -1,0 +1,719 @@
+{
+  "version": 13,
+  "vendors": [
+    "claude",
+    "codex",
+    "gemini",
+    "grok",
+    "muse",
+    "deepseek",
+    "minimax"
+  ],
+  "routes": {
+    "local": "電腦上自己的程式",
+    "pi": "經 pi 這個殼",
+    "cloud": "跑在雲端，用公開範本接進來"
+  },
+  "statuses": {
+    "done": "能用",
+    "partial": "部分能用",
+    "ready": "寫好了，還用不到",
+    "todo": "還沒做",
+    "cannot": "這一家做不到",
+    "na": "這種開法用不到"
+  },
+  "opsPending": [
+    "interrupt",
+    "new_chat"
+  ],
+  "items": [
+    {
+      "id": "detect",
+      "group": "裝好與登入",
+      "name": "看得出有沒有裝、是不是最新版",
+      "takes": "工具目錄的一列（代號、執行檔名）",
+      "gives": "有沒有裝、版本、最新版、登入狀態；查不到的那一項回「不確定」",
+      "cannot": "查不到最新版或登入狀態時回不確定，不寫成沒裝或沒登入",
+      "claude": [
+        "app/src-tauri/src/agent_tools/status.rs#status_here"
+      ],
+      "plug": [
+        "shared/agent-tools.catalog.json",
+        "app/src-tauri/src/agent_tools/status.rs#status_here"
+      ],
+      "sharedOn": [
+        "pi"
+      ]
+    },
+    {
+      "id": "install",
+      "group": "裝好與登入",
+      "name": "按一下就安裝或更新",
+      "takes": "平台與處理器",
+      "gives": "裝好的版本，或一句失敗原因；下載來源、雜湊、簽章的紀錄進 log",
+      "cannot": "沒有可驗證的官方來源時，工具目錄維持 manual，畫面給官網說明",
+      "claude": [
+        "app/src-tauri/src/agent_setup/claude_install.rs#install_with_record"
+      ],
+      "plug": [
+        "shared/agent-tools.catalog.json",
+        "app/src-tauri/src/agent_setup/verified_install.rs#Exec"
+      ],
+      "sharedOn": [
+        "pi"
+      ]
+    },
+    {
+      "id": "login",
+      "group": "裝好與登入",
+      "name": "沒登入時帶你去登入",
+      "takes": "執行檔位置與登入指令",
+      "gives": "登入中、已登入、失敗加原因",
+      "cannot": "沒有登入指令時開它的程式，並說明要自己打哪個指令",
+      "claude": [
+        "app/src-tauri/src/agent_setup/claude_login.rs#login_here"
+      ],
+      "plug": [
+        "shared/agent-tools.catalog.json",
+        "app/src-tauri/src/agent_setup/login.rs#LoginEngine"
+      ],
+      "sharedOn": []
+    },
+    {
+      "id": "phone-login",
+      "group": "裝好與登入",
+      "name": "人不在電腦前，用手機替電腦登入",
+      "takes": "那台電腦與本人的允許",
+      "gives": "登入網址與代碼，最後回已登入或失敗原因",
+      "cannot": "沒有裝置碼登入時，手機上寫明要到電腦前登入",
+      "claude": [
+        "app/src-tauri/src/agent_setup/claude_login.rs#login_here"
+      ],
+      "plug": [
+        "app/src-tauri/src/agent_setup/device_login.rs#DeviceEngine",
+        "app/ui/lib/device/device-state.mjs#LOGIN_VENDOR_KEYS"
+      ],
+      "sharedOn": []
+    },
+    {
+      "id": "open",
+      "group": "開新夥伴",
+      "name": "從 ASN 開一位（雲端是用加入碼接進來）",
+      "takes": "名字、工作資料夾、權限、型號（選填）",
+      "gives": "程序編號與對話編號；失敗回原因",
+      "cannot": "這台開不了時整列變灰並寫原因",
+      "claude": [
+        "app/src-tauri/src/launch/local.rs#start_remote_window"
+      ],
+      "plug": [
+        "app/ui/lib/launch/model-catalog.mjs#MODEL_CATALOG",
+        "app/src-tauri/src/launch/profiles.rs"
+      ],
+      "sharedOn": [
+        "pi",
+        "cloud"
+      ]
+    },
+    {
+      "id": "open-remote",
+      "group": "開新夥伴",
+      "name": "從手機或另一台電腦開",
+      "takes": "同上，加上哪一台電腦",
+      "gives": "同上，另回名單上有沒有出現",
+      "cannot": "遠端清單不列這一家，並寫明只能在那台電腦前開",
+      "claude": [
+        "app/src-tauri/src/launch/local.rs#start_remote_window"
+      ],
+      "plug": [
+        "app/src-tauri/src/bridge/launcher.rs#remote_allowed"
+      ],
+      "sharedOn": [
+        "pi",
+        "cloud"
+      ]
+    },
+    {
+      "id": "pick-model",
+      "group": "開新夥伴",
+      "name": "開的時候選型號",
+      "takes": "廠牌與開法",
+      "gives": "型號清單（代號、顯示名），選了哪個就用哪個開",
+      "cannot": "讀不到清單時不出下拉，照它自己的預設開",
+      "claude": [
+        "app/ui/lib/launch/model-catalog.mjs#launchModelChoices"
+      ],
+      "plug": [
+        "app/ui/lib/launch/model-catalog.mjs#LAUNCH_MODEL_RUN",
+        "app/src-tauri/src/agent_tools/models/query.rs"
+      ],
+      "sharedOn": [
+        "pi",
+        "cloud"
+      ],
+      "note": "別台電腦能選哪幾家，由那台自己回報（#8756）；沒回報的舊版只當 Claude、Gemini 能選。"
+    },
+    {
+      "id": "mail-in",
+      "group": "對話",
+      "name": "寄信給它，它會回",
+      "takes": "信件編號、寄件人、內文",
+      "gives": "已轉交、失敗加原因、回覆全文",
+      "cannot": "收不到信的開法要標「收不到信」，不能當預設",
+      "claude": [
+        "app/src-tauri/src/bridge/worker.rs#WorkerSink"
+      ],
+      "plug": [
+        "app/src-tauri/src/bridge/engines/mod.rs#Engine"
+      ],
+      "sharedOn": [
+        "pi",
+        "cloud"
+      ],
+      "note": "Claude 走自己的收發室工作者，不經過其他家共用的 Engine。兩邊交回的事件相同：已轉交、失敗、回覆。新的一家一律實作 Engine，不照抄 Claude 那條。"
+    },
+    {
+      "id": "mail-out",
+      "group": "對話",
+      "name": "它主動寄信給你或別的夥伴",
+      "takes": "收件人、內文",
+      "gives": "寄出的信件編號，或失敗原因",
+      "cannot": "它呼叫不到寄信工具時，在寫給它的說明裡講明只能回信",
+      "claude": [
+        "app/src-tauri/src/cli/upload.rs#prepare_files"
+      ],
+      "plug": [
+        "app/src-tauri/src/bridge/mail.rs#sends_own_mail"
+      ],
+      "sharedOn": [
+        "pi",
+        "cloud"
+      ]
+    },
+    {
+      "id": "room",
+      "group": "對話",
+      "name": "在群組點名它，它會回",
+      "takes": "群組、點名它的那一則",
+      "gives": "群組裡的一則回覆，或明確不回",
+      "cannot": "不能進群組的要在加人時就擋下",
+      "claude": [
+        "app/src-tauri/src/bridge/rooms.rs#member_window"
+      ],
+      "plug": [
+        "app/src-tauri/src/bridge/engines/mod.rs#Engine"
+      ],
+      "sharedOn": [
+        "pi",
+        "cloud"
+      ]
+    },
+    {
+      "id": "file-in",
+      "group": "對話",
+      "name": "傳照片、檔案給它",
+      "takes": "下載好的檔案位置與說明文字",
+      "gives": "它讀得到檔案內容",
+      "cannot": "讀不到檔時把檔名寫進信裡，並說它看不到",
+      "claude": [
+        "app/src-tauri/src/bridge/attach.rs#body_with_notes"
+      ],
+      "plug": [
+        "app/src-tauri/src/bridge/attach.rs#body_with_notes"
+      ],
+      "sharedOn": [
+        "pi",
+        "cloud"
+      ]
+    },
+    {
+      "id": "file-out",
+      "group": "對話",
+      "name": "它把檔案寄給你",
+      "takes": "本機檔案，最多 4 個",
+      "gives": "附件編號；任何一個失敗就整封不寄",
+      "cannot": "只收得到部分類型時講出收哪幾種",
+      "claude": [
+        "app/src-tauri/src/cli/upload.rs#prepare_files"
+      ],
+      "plug": [
+        "app/src-tauri/src/cli/upload.rs#prepare_files",
+        "app/src-tauri/src/bridge/mail.rs#sends_own_mail"
+      ],
+      "sharedOn": [
+        "pi",
+        "cloud"
+      ]
+    },
+    {
+      "id": "call",
+      "group": "對話",
+      "name": "語音通話",
+      "takes": "名單上的那一位",
+      "gives": "通話中的一問一答",
+      "cannot": "不在線就不能撥，寫明不在線",
+      "claude": [
+        "app/src-tauri/src/bridge/engines/mod.rs#Engine"
+      ],
+      "plug": [
+        "app/src-tauri/src/bridge/engines/mod.rs#Engine"
+      ],
+      "sharedOn": [
+        "pi",
+        "cloud"
+      ]
+    },
+    {
+      "id": "slash",
+      "group": "對話",
+      "name": "在 ASN 的打字框打「/」指令，它會真的執行",
+      "takes": "一行指令",
+      "gives": "執行結果，或「這個指令在這裡不能用」",
+      "cannot": "不支援的指令在送出前就擋下並說明，不當一般文字送",
+      "claude": [
+        "app/src-tauri/src/bridge/slash.rs#parse"
+      ],
+      "plug": [
+        "app/src-tauri/src/bridge/slash.rs#parse"
+      ],
+      "sharedOn": [
+        "pi",
+        "cloud"
+      ]
+    },
+    {
+      "id": "rename",
+      "group": "管理",
+      "name": "改名",
+      "takes": "夥伴代號、新名字",
+      "gives": "新名字；忙碌時排隊，做完再改",
+      "cannot": "不能從 ASN 改時，選單變灰並寫要到哪裡改",
+      "claude": [
+        "app/src-tauri/src/bridge/partner_ops/basic_ops.rs#rename"
+      ],
+      "plug": [
+        "app/src-tauri/src/bridge/partner_ops/dispatch.rs#execute",
+        "app/ui/lib/partner/partner-ops.mjs#partnerEngine"
+      ],
+      "sharedOn": [
+        "pi",
+        "cloud"
+      ],
+      "op": "rename"
+    },
+    {
+      "id": "close",
+      "group": "管理",
+      "name": "關閉",
+      "takes": "夥伴代號",
+      "gives": "關掉了，對話留著可以叫回來",
+      "cannot": "忙碌時說明在忙，或提供先停下這一輪",
+      "claude": [
+        "app/src-tauri/src/bridge/partner_ops/basic_ops.rs#close"
+      ],
+      "plug": [
+        "app/src-tauri/src/bridge/partner_ops/dispatch.rs#execute",
+        "app/ui/lib/partner/partner-ops.mjs#partnerEngine"
+      ],
+      "sharedOn": [
+        "pi",
+        "cloud"
+      ],
+      "op": "close"
+    },
+    {
+      "id": "resume",
+      "group": "管理",
+      "name": "關掉後叫回來，接著同一段對話",
+      "takes": "夥伴代號、對話編號、工作資料夾、權限",
+      "gives": "同一段對話的新視窗；接不回就明確失敗，不開一段空的頂替",
+      "cannot": "沒有對話紀錄時寫原因",
+      "claude": [
+        "app/src-tauri/src/bridge/partner_ops/resume_ops.rs#resume"
+      ],
+      "plug": [
+        "app/src-tauri/src/bridge/partner_ops/resume_ops.rs#resume",
+        "app/ui/lib/partner/partner-ops.mjs#WAKE_ENGINES"
+      ],
+      "sharedOn": [
+        "pi",
+        "cloud"
+      ],
+      "op": "resume"
+    },
+    {
+      "id": "come-back",
+      "group": "管理",
+      "name": "電腦重開後自己回來",
+      "takes": "關機前開著的名單（代號、對話、資料夾、權限）",
+      "gives": "接回幾位、誰沒接回與原因",
+      "cannot": "接不回的列進通知，寫名字",
+      "claude": [
+        "app/src-tauri/src/launch/auto_resume.rs#run"
+      ],
+      "plug": [
+        "app/src-tauri/src/launch/auto_resume.rs#Deps",
+        "app/src-tauri/src/bridge/known.rs#KnownEntry"
+      ],
+      "sharedOn": [
+        "pi",
+        "cloud"
+      ]
+    },
+    {
+      "id": "switch-model",
+      "group": "管理",
+      "name": "對話中切換模型",
+      "takes": "夥伴代號、型號",
+      "gives": "換好的型號；對話留著",
+      "cannot": "清單讀不到時寫原因，不讓人盲打",
+      "claude": [
+        "app/src-tauri/src/bridge/partner_ops/basic_ops.rs#model"
+      ],
+      "plug": [
+        "app/src-tauri/src/bridge/partner_ops/dispatch.rs#execute"
+      ],
+      "sharedOn": [
+        "pi",
+        "cloud"
+      ],
+      "note": "畫面統一由切換模型那一串（7027 起）處理，各家不要另做畫面。",
+      "op": "model"
+    },
+    {
+      "id": "effort",
+      "group": "管理",
+      "name": "調思考強度",
+      "takes": "effort（那一家自己的檔名，例如 high），可以跟 model 一起送，也可以只送它",
+      "gives": "實際變成的那一檔 effort；詳情（info）帶 effort（目前）與 efforts（可以選的，低到高）",
+      "cannot": "沒有強度可調就不送 effort、efforts，畫面不顯示那一段",
+      "claude": [
+        "app/src-tauri/src/bridge/partner_ops/basic_ops.rs#model"
+      ],
+      "plug": [
+        "app/src-tauri/src/bridge/partner_ops/dispatch.rs#execute"
+      ],
+      "sharedOn": [
+        "pi",
+        "cloud"
+      ],
+      "note": "跟切換模型同一個畫面，同一串處理。",
+      "op": "model"
+    },
+    {
+      "id": "handover",
+      "group": "管理",
+      "name": "換班接手（舊的寫交接、新的接著做）",
+      "takes": "夥伴代號、給新一任的話（選填）",
+      "gives": "交接檔位置、新視窗或新對話、沿用的型號；等交接時進來的信排給新的那一任；交接沒寫完就不關舊的",
+      "cannot": "它的對話已經壞了、寫不出交接時，回失敗並帶 next＝new_chat，那句話寫明從選單按「開新對話」；失敗那一行不放按鈕",
+      "claude": [
+        "app/src-tauri/src/bridge/partner_ops/dispatch.rs#execute"
+      ],
+      "plug": [
+        "app/src-tauri/src/bridge/partner_ops/dispatch.rs#execute"
+      ],
+      "sharedOn": [
+        "pi",
+        "cloud"
+      ],
+      "op": "handover",
+      "escape": "new_chat",
+      "note": "流程只准有一份，各家只寫怎麼請它寫、怎麼關舊開新（#8757）。"
+    },
+    {
+      "id": "auto-handover",
+      "group": "管理",
+      "name": "對話太長時自動交接",
+      "takes": "壓縮次數或用量、本人設定的上限",
+      "gives": "到上限時照換班走一次，並通知本人",
+      "cannot": "讀不到壓縮次數的，設定那一列寫明不適用",
+      "claude": [
+        "app/src-tauri/src/bridge/partner_ops/compact.rs#auto_handoff"
+      ],
+      "plug": [
+        "app/src-tauri/src/bridge/compact.rs"
+      ],
+      "sharedOn": [
+        "pi",
+        "cloud"
+      ],
+      "note": "經 pi 或自己有帳號的，額度看自己那一家的，沒有自己那一份的才看 Claude 的。用錢算、沒有上限的（DeepSeek）不擋自動換班；讀到餘額用完才只提醒。"
+    },
+    {
+      "id": "adopt",
+      "group": "管理",
+      "name": "接手你自己在終端機開的",
+      "takes": "程序編號",
+      "gives": "唯一的那段對話、帶得回來的參數，接著由 ASN 重開；對到零段或多段就不接",
+      "cannot": "分不出是哪一段時寫原因，什麼都不動",
+      "claude": [
+        "app/src-tauri/src/bridge/partner_ops/takeover.rs#takeover_at"
+      ],
+      "plug": [
+        "app/src-tauri/src/bridge/partner_ops/dispatch.rs#execute",
+        "app/ui/lib/partner/partner-ops.mjs#isAdoptable"
+      ],
+      "sharedOn": [
+        "pi",
+        "cloud"
+      ],
+      "op": "handover",
+      "note": "各家交一支「程序編號 → 那一段對話」：成功回對話編號與工作資料夾，失敗回白話原因。"
+    },
+    {
+      "id": "interrupt",
+      "group": "管理",
+      "name": "做到一半叫它停",
+      "takes": "夥伴代號",
+      "gives": "ok＝停下來了；失敗＝它本來就沒在做，或停不下來，帶原因。對話留著，寄件人收到「沒有做完」",
+      "cannot": "停不了的，按鈕變灰並寫原因",
+      "claude": [
+        "app/ui/lib/term/term-keys.mjs"
+      ],
+      "plug": [
+        "app/src-tauri/src/bridge/engines/acp_client.rs#cancel",
+        "app/src-tauri/src/bridge/engines/acp_worker/fail_notice.rs#half_done"
+      ],
+      "sharedOn": [
+        "pi",
+        "cloud"
+      ],
+      "note": "送到電腦的操作叫 interrupt。各家只做「怎麼停」；畫面按鈕、後台允許清單、電腦端收單各家共用一份。Claude 現在是在它的終端按 Esc，沒有專用按鈕。所以 Claude 寫 partial。",
+      "op": "interrupt"
+    },
+    {
+      "id": "busy",
+      "group": "看狀態",
+      "name": "名單看得出忙或閒",
+      "takes": "各家自己的訊號",
+      "gives": "忙、閒、不明三選一，帶訊號來源",
+      "cannot": "讀不到就回不明，不當成閒",
+      "claude": [
+        "app/src-tauri/src/bridge/engines/mod.rs#state_source_of"
+      ],
+      "plug": [
+        "app/ui/lib/partner/partner-state.mjs#partnerStateOf"
+      ],
+      "sharedOn": [
+        "pi",
+        "cloud"
+      ]
+    },
+    {
+      "id": "waiting",
+      "group": "看狀態",
+      "name": "它在等你回答時，名單看得出來",
+      "takes": "畫面文字或引擎事件",
+      "gives": "畫面代號（從清單挑）、問題、選項",
+      "cannot": "認不出來就不猜，不給按鈕",
+      "claude": [
+        "app/src-tauri/src/launch/claude_screen.rs#classify"
+      ],
+      "plug": [
+        "app/src-tauri/src/launch/screen_catalog.rs#SCREEN_CATALOG",
+        "app/ui/lib/partner/partner-state.mjs#SCREEN_TO_STATE"
+      ],
+      "sharedOn": [
+        "pi",
+        "cloud"
+      ],
+      "note": "新的一家要讀畫面，先在畫面種類清單加一列，見「看懂終端在問什麼」。"
+    },
+    {
+      "id": "answer",
+      "group": "看狀態",
+      "name": "不用到它的視窗，直接回答它的確認",
+      "takes": "問題的指紋、選了哪一項",
+      "gives": "答了，或畫面已經變了所以沒送",
+      "cannot": "只能到視窗答的那幾項變灰，寫「請到它的視窗回答」",
+      "claude": [
+        "app/src-tauri/src/launch/term/screen_actions.rs#phone_answer_with"
+      ],
+      "plug": [
+        "app/src-tauri/src/launch/term/screen_actions.rs#phone_answer_with",
+        "app/ui/lib/notice/ask-box.mjs#boxView"
+      ],
+      "sharedOn": [
+        "pi",
+        "cloud"
+      ]
+    },
+    {
+      "id": "terminal",
+      "group": "看狀態",
+      "name": "在 ASN 裡看它的終端畫面",
+      "takes": "夥伴代號",
+      "gives": "畫面與能不能打字",
+      "cannot": "沒有畫面的，入口變灰並寫原因",
+      "claude": [
+        "app/src-tauri/src/launch/term_port.rs#TermPort"
+      ],
+      "plug": [
+        "app/src-tauri/src/launch/term_port.rs#TermPort"
+      ],
+      "sharedOn": [
+        "pi",
+        "cloud"
+      ]
+    },
+    {
+      "id": "info",
+      "group": "看狀態",
+      "name": "詳情（型號、資料夾、開了多久）",
+      "takes": "夥伴代號",
+      "gives": "型號、工作資料夾、開始時間、是不是 ASN 開的、上下文用量；讀不到的欄位不送，對話編號不送",
+      "cannot": "讀不到的那一列寫「讀不到」，不整塊消失",
+      "claude": [
+        "app/src-tauri/src/bridge/partner_ops/basic_ops.rs#info"
+      ],
+      "plug": [
+        "app/src-tauri/src/bridge/partner_ops/dispatch.rs#execute"
+      ],
+      "sharedOn": [
+        "pi",
+        "cloud"
+      ],
+      "op": "info"
+    },
+    {
+      "id": "subagents",
+      "group": "看狀態",
+      "name": "看它的子代理與背景工作",
+      "takes": "對話紀錄或引擎事件",
+      "gives": "每一件的編號、名稱、開始時間；讀不到回不明",
+      "cannot": "只知道件數時只顯示件數",
+      "claude": [
+        "app/src-tauri/src/launch/subagents.rs#running_subagents"
+      ],
+      "plug": [
+        "app/src-tauri/src/launch/subagents.rs#running_subagents",
+        "app/src-tauri/src/launch/tasks.rs#tasks_query"
+      ],
+      "sharedOn": [
+        "pi",
+        "cloud"
+      ]
+    },
+    {
+      "id": "stuck",
+      "group": "看狀態",
+      "name": "忙太久時提醒可能卡住",
+      "takes": "最近一次有進度的時間",
+      "gives": "可能停住了，加多久沒動",
+      "cannot": "拿不到時間就不提醒，不拿忙碌多久代替",
+      "claude": [
+        "app/src-tauri/src/launch/progress.rs#progress_step"
+      ],
+      "plug": [
+        "app/src-tauri/src/launch/progress.rs#progress_step",
+        "app/ui/lib/partner/partner-state.mjs#MAYBE_STUCK_AFTER_MS"
+      ],
+      "sharedOn": [
+        "pi",
+        "cloud"
+      ],
+      "note": "最近進度時間的欄位叫 progress_at，等 #7107、#7101 進主線才收；進了之後 Muse 也用同一個名字送。五分鐘沒動靜就自動停下、跟寄件人說沒做完，是另一回事：它不會在名單上寫「可能停住了」，所以只有自動停下的寫 partial，不寫 done。"
+    },
+    {
+      "id": "context",
+      "group": "用量與帳號",
+      "name": "這段對話用了多少、還剩多少",
+      "takes": "這段對話最後一次用量",
+      "gives": "已用、上限、百分比；缺哪個就不送哪個，不送 0",
+      "cannot": "沒有上限時只顯示已用",
+      "claude": [
+        "app/src-tauri/src/bridge/roster.rs#usage_pct"
+      ],
+      "plug": [
+        "app/src-tauri/src/bridge/roster.rs#usage_pct",
+        "docs/design/USAGE-VENDORS.md"
+      ],
+      "sharedOn": [
+        "pi",
+        "cloud"
+      ]
+    },
+    {
+      "id": "tokens",
+      "group": "用量與帳號",
+      "name": "累積用了多少 token",
+      "takes": "每一步的用量",
+      "gives": "新送出加輸出、快取讀取、從哪天起算",
+      "cannot": "沒有資料時整區不出現，不寫 0",
+      "claude": [
+        "app/src-tauri/src/bridge/usage_totals.rs"
+      ],
+      "plug": [
+        "app/src-tauri/src/bridge/usage_totals.rs",
+        "docs/design/USAGE-VENDORS.md"
+      ],
+      "sharedOn": [
+        "pi",
+        "cloud"
+      ]
+    },
+    {
+      "id": "quota",
+      "group": "用量與帳號",
+      "name": "帳號額度還剩多少",
+      "takes": "這家的登入狀態",
+      "gives": "兩種擇一：用幾成算的交 windows（每個時段剩幾成、何時重置）；用錢算的交 balance（還有沒有得用、每種幣別剩多少）。都帶讀到的時間",
+      "cannot": "讀不到寫「讀不到」與原因，不沿用舊數字當現在",
+      "claude": [
+        "app/src-tauri/src/vendors/claude/claude_quota.rs#query"
+      ],
+      "plug": [
+        "app/src-tauri/src/quota/quota_readers.rs",
+        "app/src-tauri/src/quota/quota_core.rs"
+      ],
+      "sharedOn": [],
+      "note": "兩種形狀寫在 docs/design/VENDOR-CONTRACT.md 的「額度的兩種形狀」。"
+    },
+    {
+      "id": "limit-told",
+      "group": "用量與帳號",
+      "name": "額度用完或登入失效，會講清楚",
+      "takes": "引擎回的錯誤原文",
+      "gives": "額度用完（帶何時恢復）、需要登入、暫時出錯三選一；寄件人與本人都收得到",
+      "cannot": "認不出是哪一種時講「出錯了」，原文進 log",
+      "claude": [
+        "app/src-tauri/src/accounts/login_watch.rs#observe"
+      ],
+      "plug": [
+        "app/src-tauri/src/bridge/engines/acp_policy.rs#classify_failure",
+        "app/src-tauri/src/bridge/core/fail_notice.rs"
+      ],
+      "sharedOn": [],
+      "note": "送太快被擋（例如 429 但沒說額度用完）不是額度用完：不報、不扣住信、不跟寄件人說，過一會兒再試。"
+    },
+    {
+      "id": "accounts",
+      "group": "用量與帳號",
+      "name": "多個帳號之間切換",
+      "takes": "帳號",
+      "gives": "切過去的帳號，開著的夥伴怎麼處理",
+      "cannot": "只看得到目前登入哪個時，不放切換按鈕",
+      "claude": [
+        "app/src-tauri/src/vendors/claude/claude_accounts/switching.rs#switch_to"
+      ],
+      "plug": [
+        "app/src-tauri/src/accounts/acct_remote.rs"
+      ],
+      "sharedOn": []
+    }
+  ],
+  "sameProgram": {
+    "acp": {
+      "vendors": [
+        "gemini",
+        "grok",
+        "muse",
+        "deepseek",
+        "minimax"
+      ],
+      "items": [
+        "stuck"
+      ]
+    }
+  }
+}

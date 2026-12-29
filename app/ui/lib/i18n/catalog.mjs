@@ -75,6 +75,7 @@ export const CATALOG = {
   "guide.search_hint": { "zh-Hant": "搜尋使用指引...", "en": "Search the user guide..." },
   "guide.search_label": { "zh-Hant": "搜尋使用指引", "en": "Search the user guide" },
   "guide.search_none": { "zh-Hant": "找不到符合的說明。換個短一點的說法再試，或清掉搜尋看全部。", "en": "No matching guide. Try a shorter phrase, or clear the search to see everything." },
+  "launch.model_not_taken": { "zh-Hant": "那台電腦現在不能替這一家選型號，會用它自己的設定", "en": "That computer can’t pick a model for this one right now. It will use its own setting." },
   "login.copy_url": { "zh-Hant": "複製登入網址", "en": "Copy sign-in link" },
   "login.copy_url_failed": { "zh-Hant": "複製不了，再按一次試試。", "en": "Couldn't copy it. Try again." },
   "login.expired": { "zh-Hant": "登入過期了，請重新登入。", "en": "Your sign-in has expired. Please sign in again." },
