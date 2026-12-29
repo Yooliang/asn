@@ -189,7 +189,7 @@
     "app/src-tauri/src/bridge/worker/prompts.rs": 32,
     "app/src-tauri/src/bridge/worker/start.rs": 3,
     "app/src-tauri/src/cell_macros.rs": 1,
-    "app/src-tauri/src/cli/attach_cmd.rs": 23,
+    "app/src-tauri/src/cli/attach_cmd.rs": 22,
     "app/src-tauri/src/cli/avatar_cmd.rs": 27,
     "app/src-tauri/src/cli/caller.rs": 34,
     "app/src-tauri/src/cli/card.rs": 24,
