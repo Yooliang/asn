@@ -32,6 +32,8 @@ test('#2150 安全性頁切換開關仍送布林值，不被刪除指令登記�
   const panel = read('ui/lib/settings/settings-panel.mjs')
   assert.match(panel, /act\('acct-allow-switch', v\)/)
   assert.doesNotMatch(panel, /act\('acct-allow-switch', '/)
+  const list = read('ui/pages/list/list.js')
+  assert.match(list, /case 'acct-allow-switch': await accounts\.setAllowSwitch\(value === true\)/, '接收端只認布林 true，字串值不能把開關打開')
 })
 
 test('#2150 目前正在使用的帳號：刪除項變灰並寫原因；選單忙碌也寫原因', () => {
@@ -42,9 +44,11 @@ test('#2150 目前正在使用的帳號：刪除項變灰並寫原因；選單�
   const ok = accountMenuItems(false, true).find(i => i.key === 'delete')
   assert.equal(ok.disabled, false)
   assert.equal(ok.reason, '')
-  assert.match(QUOTA_TEXT.menuBusyWhy, /請稍候/)
+  assert.match(QUOTA_TEXT.menuBusyWhy, /選單先不能開/)
   const kit = read('ui/lib/core/ui-kit.mjs')
   assert.match(kit, /:disabled="it\.disabled"/)
   assert.match(kit, /it\.disabled && it\.reason/)
   assert.match(kit, /disabled && disabledWhy/)
+  assert.match(kit, /const pick = it => \{ if \(it\.disabled\) return;/, '變灰項目點了不觸發')
+  assert.match(kit, /<small class="asn-why" v-if="disabled && disabledWhy">/, '⋯ 變灰原因要看得到，不只靠 title')
 })

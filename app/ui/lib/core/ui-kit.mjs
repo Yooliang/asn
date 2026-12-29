@@ -213,7 +213,7 @@ export const AsnMoreMenu = {
     return { open, list, toggle, close, pick }
   },
   template: `<span class="asn-more" v-if="list.length">
-    <button type="button" class="asn-more-btn" aria-haspopup="menu" :aria-expanded="open ? 'true' : 'false'" :aria-label="disabled && disabledWhy ? label + '（' + disabledWhy + '）' : label" :title="disabled && disabledWhy ? disabledWhy : undefined" :disabled="disabled" @click="toggle">⋯</button><small class="asn-why" v-if="disabled && disabledWhy">{{ disabledWhy }}</small>
+    <button type="button" class="asn-more-btn" aria-haspopup="menu" :aria-expanded="open ? 'true' : 'false'" :aria-label="disabled && disabledWhy ? label + '（' + disabledWhy + '）' : label" :disabled="disabled" @click="toggle">⋯</button><small class="asn-why" v-if="disabled && disabledWhy">{{ disabledWhy }}</small>
     <span class="asn-more-back" v-if="open" @click="close"></span>
     <ul class="asn-more-list" role="menu" v-if="open"><li v-for="it in list" :key="it.key" role="none"><button type="button" role="menuitem" :class="['asn-more-item', { danger: it.danger }]" :disabled="it.disabled" @click="pick(it)">{{ it.label }}<small class="asn-why" v-if="it.disabled && it.reason">{{ it.reason }}</small></button></li></ul>
   </span>`,
