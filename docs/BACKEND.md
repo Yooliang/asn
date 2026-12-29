@@ -279,6 +279,25 @@ node <新版目錄>/release/backend_deploy.mjs fn --record-only
 - 冒煙測試：用假金鑰與不帶金鑰呼叫 `?action=whoami`，兩者都應回 401。
 - 不要在 SQL 查詢或 log 中輸出 `key_hash`、金鑰或訊息內文。
 
+### 打開與關回 `dm_rooms`（一對一改走兩人聊天室，#3069）
+
+在正式環境打開、關回、搬舊信，都要先問擁有者。下面用部署的那個後台角色跑，`帳號` 是使用者的 uuid。搬信、寫回那兩支一次只做一批：把回傳的 `next` 原樣帶進下一次，直到 `done` 是 `true`；中途停掉就從頭再跑，不會重複。
+
+打開：
+
+1. 開關還關著時搬舊信：`select relay.dm_migrate_step('帳號');`，之後 `select relay.dm_migrate_step('帳號', '上一次的 next');`。
+2. 核對：`select * from relay.dm_migration_check('帳號');`，`missing_letters` 要是 0 才往下。
+3. 打開：`select public.asn_relay_dm_rooms_set('帳號', true);`。
+4. 馬上照第 1 步再搬一次，補上搬完到打開之間寄的信，再核對一次。
+
+關回（兩步當成同一個動作，中間不要停）：
+
+1. 關掉：`select public.asn_relay_dm_rooms_set('帳號', false);`。
+2. **馬上寫回舊表**：`select relay.dm_rollback_step('帳號');`，一樣帶 `next` 跑到 `done`。開關還開著時它會回 `still_on`，不會動。
+3. 核對：`relay.dm_migration_check('帳號')` 的 `unreturned_letters` 要是 0。
+
+只關開關、沒寫回的話，打開期間寄出、還沒收的信只在新表，收信端看不到，也不會報錯。之後補跑寫回就會收到。
+
 ## 與舊後台的差異
 
 - 函式名稱由 `irori-relay` 改為 `relay`，網址路徑跟著變。
