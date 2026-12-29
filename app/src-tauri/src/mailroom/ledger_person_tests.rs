@@ -1,13 +1,14 @@
 use super::ledger_cloud::*;
 use super::ledger_desk::*;
-use super::ledger_files::Writer;
+use super::ledger_files::{Access, Writer};
 use super::ledger_kit_tests::*;
-use super::ledger_upkeep::ledger_trim;
+use super::ledger_upkeep::{ledger_sweep, ledger_trim};
 use super::ledger_rooms::LedgerRooms;
 use super::ledger_undone::ledger_undone;
 use serde_json::{json, Value};
 
 const ME: &str = "u:7";
+const HOUR: i64 = 3_600_000;
 
 fn landed(w: &Writer, d: &Desk, n: i64) {
     d.seated(w, &[(A, 0), (ME, 0)]);
@@ -99,4 +100,20 @@ fn 只有本人那一格的檔_手機就是這樣_沒看完照舊不急著搬走
     landed(&w, &d, 2);
     d.seated(&w, &[]);
     assert_eq!(ok(ledger_trim(&w, &book(), T0 + 8 * DAY))["files"], json!([]));
+}
+
+#[test]
+fn 橋要交的信和保底掃描_都只算夥伴的_不碰本人那一格() {
+    let d = desk();
+    let w = d.writer();
+    landed(&w, &d, 2);
+    let letters = ok(ledger_letters_in(&d.ledger, "r1", T0, false))["letters"].clone();
+    let whose: Vec<(&str, i64)> = letters.as_array().unwrap().iter().map(|l| (l["member"].as_str().unwrap(), l["seq"].as_i64().unwrap())).collect();
+    assert_eq!(whose, [(A, 1), (A, 2)]);
+    let tried = |who: &str| (1..=4).map(|i| json!({"v": 1, "e": "claimed", "seq": 1, "m": who, "at": T0 + i * HOUR, "by": format!("w{i}"), "until": T0 + i * HOUR + 1})).collect::<Vec<_>>();
+    let mut room = w.ledger.room(&book(), Access::Change).ok().unwrap();
+    room.add_events([tried(A), tried(ME)].concat()).ok().unwrap();
+    room.save().ok().unwrap();
+    drop(room);
+    assert_eq!(ok(ledger_sweep(&w, T0 + 9 * HOUR))["rooms"], json!({"r1": {A: [1]}}));
 }

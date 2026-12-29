@@ -321,7 +321,7 @@ test('手機群組對話：讀走節點金鑰、發言走要本人簽章的專�
   assert.doesNotMatch(post, /\.api\(/, '發言不能繞過簽章直接打後台')
   const relay = srcModule('relay.rs')
   assert.match(/pub async fn room_post_signed[\s\S]*?\n    \}/.exec(relay)[0], /signed_required\(\"room_post\", Some\(b\), token, crate::err_code::signed_out\(/, '沒憑證在打後台之前就回錯')
-  assert.match(read('ui', 'lib', 'core/tauri.mjs'), /phoneRooms = makeRoomApi\(invoke, \{ readCmd: 'android_room_read', postCmd: 'android_room_post' \}\)/)
+  assert.match(read('ui', 'lib', 'core/tauri.mjs'), /mobileRoomApi = nativeRooms\(makeRoomApi\(invoke, \{ readCmd: 'android_room_read', postCmd: 'android_room_post' \}\)\)/)
 })
 
 test('手機設備金鑰：包裝金鑰在系統金鑰庫、備份規則整個排除、手機啟動時上傳公鑰、不碰 Kotlin 與權限', () => {
