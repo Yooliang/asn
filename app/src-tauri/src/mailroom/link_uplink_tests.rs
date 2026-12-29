@@ -424,3 +424,28 @@ fn 帳號層_正式出口_呼叫時帶上借出的連線() {
         "帳號層的正式出口要把借出的連線交給 call_via，不然開了上行也全走一般請求"
     );
 }
+
+#[cfg(feature = "gui")]
+#[test]
+fn 帳號層_正式出口_沒回答與後台出錯時_記錄和錯誤字都不含本人憑證() {
+    let token = "secret-owner-tok-8862";
+    let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+    let (errors, lines) = crate::elog::capture(|| {
+        rt.block_on(async {
+            let s = uplink(|r| match r["a"].as_str() {
+                Some("account_settings") => done(r, 500, json!({"error": "internal"})),
+                _ => vec![],
+            })
+            .await;
+            let rig = rig(&s.base, both(), quick());
+            ready(&rig).await;
+            let (e, client) = (crate::relay::entry_global(), reqwest::Client::new());
+            let failed = crate::account::call_via(e, Some(&lent(&rig, &s.base)), &client, &s.base, token, "account_settings", None, json!({})).await.unwrap_err();
+            let lost = crate::account::call_via(e, Some(&lent(&rig, &s.base)), &client, &s.base, token, "account_device_prefs", None, json!({"prefs": {}})).await.unwrap_err();
+            [lost, failed].map(|e| format!("{} {}", e.code, e.text))
+        })
+    });
+    assert!(lines.iter().any(|l| l.contains("account_settings") && l.contains("500")), "後台出錯記一行：{lines:?}");
+    assert!(lines.iter().any(|l| l.contains("account_device_prefs") && l.contains("no answer")), "沒回答記一行：{lines:?}");
+    assert!(lines.iter().chain(errors.iter()).all(|l| !l.contains(token)), "{lines:?} {errors:?}");
+}
