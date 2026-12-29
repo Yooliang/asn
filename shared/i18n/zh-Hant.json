@@ -203,6 +203,8 @@
   "partner.launch_devices_missing": "這台設備尚未回報啟動設定",
   "partner.launch_devices_none": "還沒有電腦。先在電腦安裝 ASN，用同一個帳號登入，它就會出現在這裡。",
   "partner.launch_phone_cannot": "手機不能開夥伴",
+  "partner.maybe_stuck": "可能停住了",
+  "partner.maybe_stuck_hint": "很久沒有新進度，可以到視窗看一下",
   "partner.new_chat": "開新對話",
   "partner.new_chat_ask": "要替「{name}」開一段新的對話嗎？",
   "partner.new_chat_done": "已開新對話，它不記得之前聊過的內容",
