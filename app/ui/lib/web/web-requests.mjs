@@ -65,12 +65,13 @@ export function readSyncBody({ body }) {
   return { marks: marks.filter(m => m && typeof m === 'object' && typeof m.key === 'string' && m.key.length >= 3 && m.key.length <= 140 && Number.isInteger(m.at) && m.at > 0).map(m => ({ key: m.key, at: m.at })) }
 }
 
-export const roomReadQuery = ({ room, agent, since, limit, mark }) => clean({
+export const roomReadQuery = ({ room, agent, since, limit, mark, held_to }) => clean({
   room: nodeOf(room),
   since: Math.min(999_999_999, Math.max(0, Math.trunc(Number(since) || 0))),
   limit: Math.min(200, Math.max(1, Math.trunc(Number(limit) || 50))),
   as_agent: typeof agent === 'string' && agent && [...agent].length <= 60 && !agent.includes('~') ? agent : undefined,
   mark: mark === true ? 1 : undefined,
+  held_to: Number.isSafeInteger(held_to) && held_to > 0 ? held_to : undefined,
 })
 
 export function roomPostBody({ body }, newId = newClientId) {
