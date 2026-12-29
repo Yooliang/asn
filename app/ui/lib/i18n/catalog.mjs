@@ -69,6 +69,8 @@ export const CATALOG = {
   "err.login_code.prompt_over": { "zh-Hant": "提示已經不在了", "en": "The prompt is gone" },
   "err.login_code.unsure": { "zh-Hant": "按了 Enter，但看不出有沒有登入成功", "en": "Enter was pressed, but it isn't clear whether the sign-in worked" },
   "err.room_closed": { "zh-Hant": "這個群組已經結束了。", "en": "This group has ended." },
+  "err.unsure_mark_failed_confirm": { "zh-Hant": "提醒：請求記號寫不進去，這次途中被停掉的話，照原樣再送可能變兩張。", "en": "Note: the request marker could not be saved. If this is stopped midway, sending it again as-is may create two requests." },
+  "err.unsure_mark_failed_send": { "zh-Hant": "提醒：寄信記號寫不進去，這次途中被停掉的話，照原樣再寄可能變兩封。", "en": "Note: the send marker could not be saved. If this is stopped midway, sending it again as-is may deliver two copies." },
   "group.made_no_picks": { "zh-Hant": "先前沒有勾夥伴，這次勾的沒有帶進去，要加請到「成員與設定」。", "en": "You hadn't picked any partners earlier, so the ones you picked this time aren't in it. To add them, go to Members and settings." },
   "group.made_other_picks": { "zh-Hant": "帶進去的是先前勾的夥伴，不是這次勾的，要改請到「成員與設定」。", "en": "It has the partners you picked earlier, not the ones you picked this time. To change them, go to Members and settings." },
   "groups.member_note_button": { "zh-Hant": "改備註", "en": "Edit note" },
