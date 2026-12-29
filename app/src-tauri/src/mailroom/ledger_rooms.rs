@@ -75,6 +75,7 @@ pub(crate) struct LedgerRooms {
     used: bool,
     told_busy: bool,
     rooms: RoomIdTable<Kind>,
+    unread: RoomIdTable<Kind>,
     windows: SeatIdTable<String>,
     seats: RoomIdTable<Vec<Seat>>,
     sweep_at: u64,
@@ -204,7 +205,7 @@ impl LedgerRooms {
     pub(crate) fn at(home: &Path) -> LedgerRooms {
         let ledger = Ledger::at(home);
         let used = ledger.root.join("rooms").exists();
-        LedgerRooms { ledger, writer: None, on: false, used, told_busy: false, rooms: HashMap::new(), windows: HashMap::new(), seats: HashMap::new(), sweep_at: 0, trim_at: 0, wiped: false, refused: Default::default(), ask_names: Default::default() }
+        LedgerRooms { ledger, writer: None, on: false, used, told_busy: false, rooms: HashMap::new(), unread: HashMap::new(), windows: HashMap::new(), seats: HashMap::new(), sweep_at: 0, trim_at: 0, wiped: false, refused: Default::default(), ask_names: Default::default() }
     }
 
     pub(crate) fn sweeping_first(mut self) -> LedgerRooms {
@@ -231,6 +232,7 @@ impl LedgerRooms {
     pub(crate) fn off(&mut self) {
         self.on = false;
         self.rooms.clear();
+        self.unread.clear();
         self.seats.clear();
         self.writer = None;
     }
@@ -318,20 +320,25 @@ impl LedgerRooms {
     }
 
     pub(crate) fn uses(&mut self, room: &str, kind: Kind) {
+        self.unread.remove(room);
         self.rooms.insert(room.to_string(), kind);
     }
 
-    pub(crate) fn skips(&mut self, room: &str) {
+    pub(crate) fn skips(&mut self, room: &str, kind: Kind) {
         self.rooms.remove(room);
+        self.unread.insert(room.to_string(), kind);
     }
 
     pub(crate) async fn leave(&mut self, kind: Kind, still: impl Fn(&str) -> bool, now: u64) -> Vec<String> {
-        let gone: Vec<String> = self.all_of(kind).into_iter().filter(|r| !still(r)).collect();
+        let known = self.rooms.iter().chain(&self.unread).filter(|(_, k)| **k == kind);
+        let gone: Vec<String> = known.map(|(r, _)| r.clone()).filter(|r| !still(r)).collect();
         for room in &gone {
-            self.rooms.remove(room);
+            self.skips(room, kind);
             self.seats.remove(room);
             let (book, now) = (book(room), now as i64);
-            self.run(move |w| ledger_sync(w, &book, &json!({ "members": [] }), now)).await;
+            if failed(&self.run(move |w| ledger_sync(w, &book, &json!({ "members": [] }), now)).await).is_none() {
+                self.unread.remove(room);
+            }
         }
         gone
     }

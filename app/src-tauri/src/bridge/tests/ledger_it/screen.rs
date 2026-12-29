@@ -140,11 +140,17 @@ async fn _5162_畫面那一頁中間有缺號_夥伴還沒做的那幾封照樣�
 
 #[tokio::test]
 async fn _5162_最後一位夥伴離開群組_本人還在_之後由畫面自己往下存_關掉重開也一樣() {
-    for restart in [false, true] {
+    for (restart, failed) in [(false, false), (true, false), (false, true)] {
         let mut h = harness(&TWO).await;
         h.fr.st.lock().unwrap().dm.on = true;
         h.group(group(6, &["T~T-乙"], &[(5, "T-乙")]));
         h.core.pull("startup", T0 + 1).await;
+        if failed {
+            h.group(group(7, &["T~T-乙"], &[(7, "T-乙")]));
+            h.fr.st.lock().unwrap().dm.fail = vec!["room_read".into()];
+            h.core.pull("poll", T0 + 2).await;
+            h.fr.st.lock().unwrap().dm.fail.clear();
+        }
         let mut g = group(9, &["~u:0123456789ab"], &[]);
         let rows = g["messages"].as_array().unwrap().clone();
         g["mine"][0]["read_seq"] = json!(9);
@@ -155,6 +161,6 @@ async fn _5162_最後一位夥伴離開群組_本人還在_之後由畫面自己
         h.core.pull("startup", T0 + 60_001).await;
         let book = h.screen();
         put(&book, GROUP, page(rows, 0, 9));
-        assert_eq!(kept(&book, GROUP, 9), (1..=9).collect::<Vec<u64>>(), "重開 {restart}");
+        assert_eq!(kept(&book, GROUP, 9), (1..=9).collect::<Vec<u64>>(), "重開 {restart}，離開前那次沒拉成 {failed}");
     }
 }

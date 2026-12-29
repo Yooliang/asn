@@ -159,7 +159,7 @@ impl InboxStore {
                 }
                 Err(why) => {
                     log(&format!("ledger: room={room} not usable, its mail comes from the inbox: {why}"));
-                    rooms.skips(room);
+                    rooms.skips(room, Kind::Pair);
                 }
             }
         }
@@ -173,12 +173,12 @@ impl InboxStore {
         let Some(id) = room["id"].as_str() else { return false };
         let mine = partners_in(room);
         if mine.is_empty() {
-            book.rooms.skips(id);
+            book.rooms.skips(id, Kind::Group);
             return false;
         }
         if let Err(why) = book.collect_group(api, id, room, &mine, cursors, now, log).await {
             log(&format!("ledger: group={id} not usable, read the old way: {why}"));
-            book.rooms.skips(id);
+            book.rooms.skips(id, Kind::Group);
             return false;
         }
         book.rooms.uses(id, Kind::Group);

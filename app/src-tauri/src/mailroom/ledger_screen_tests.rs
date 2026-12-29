@@ -1,66 +1,64 @@
 use super::ledger_files::Ledger;
-use super::ledger_cloud::{ledger_accept, ledger_sync};
-use super::ledger_desk::ledger_read;
-use super::ledger_kit_tests::{at_text, ok, seqs, A, DAY, T0};
+use super::ledger_kit_tests::{at_text, ok, seqs, DAY, T0};
 use super::ledger_screen::{person_of, with_reader_key, ScreenBook};
 use serde_json::{json, Value};
 use std::path::Path;
 
-const ME: &str = "u:11111111-1111-4111-8111-111111111111";
+pub(crate) const ME: &str = "u:11111111-1111-4111-8111-111111111111";
 const OTHER: &str = "u:22222222-2222-4222-8222-222222222222";
-const ROOM: &str = "r-0123456789ab";
+pub(crate) const ROOM: &str = "r-0123456789ab";
 
-const IN: fn() -> bool = || true;
+pub(crate) const IN: fn() -> bool = || true;
 
-struct Cloud {
-    rows: Vec<(String, i64)>,
+pub(crate) struct Cloud {
+    pub(crate) rows: Vec<(String, i64)>,
 }
 
 impl Cloud {
-    fn say(&mut self, n: usize, ms: i64) {
+    pub(crate) fn say(&mut self, n: usize, ms: i64) {
         for _ in 0..n {
             self.rows.push((format!("第 {} 則", self.rows.len() + 1), ms));
         }
     }
 
-    fn last(&self) -> i64 {
+    pub(crate) fn last(&self) -> i64 {
         self.rows.len() as i64
     }
 
-    fn row(&self, seq: i64) -> Value {
+    pub(crate) fn row(&self, seq: i64) -> Value {
         let (body, ms) = &self.rows[seq as usize - 1];
         json!({"seq": seq, "at": at_text(*ms), "from": "x:amei", "from_name": "小美", "from_kind": "human", "relation": "other", "trust": "member", "from_label": "小美", "body": body, "mentions": [], "is_seed": false, "wake_ok": true, "reply_to": null, "wake_info": null, "read_count": 1})
     }
 
-    fn page(&self, me: &str, visible: i64, since: i64, limit: usize) -> Value {
+    pub(crate) fn page(&self, me: &str, visible: i64, since: i64, limit: usize) -> Value {
         let messages: Vec<Value> = (since.max(visible) + 1..=self.last()).take(limit).map(|s| self.row(s)).collect();
         json!({"since": since, "full": messages.len() >= limit, "messages": messages, "last_seq": self.last(), "key": format!("~{me}"), "seen": true})
     }
 }
 
-fn cloud(n: usize) -> Cloud {
+pub(crate) fn cloud(n: usize) -> Cloud {
     let mut c = Cloud { rows: Vec::new() };
     c.say(n, T0);
     c
 }
 
-fn shelf() -> (tempfile::TempDir, ScreenBook) {
+pub(crate) fn shelf() -> (tempfile::TempDir, ScreenBook) {
     let home = tempfile::tempdir().unwrap();
     let book = ScreenBook::at(home.path());
     (home, book)
 }
 
-fn held(book: &ScreenBook, me: &str, since: i64, limit: i64) -> Vec<(i64, String)> {
+pub(crate) fn held(book: &ScreenBook, me: &str, since: i64, limit: i64) -> Vec<(i64, String)> {
     let got = ok(book.read(me, ROOM, &json!({"from": since + 1, "to": since + limit})));
     let upto = got["missing"][0][0].as_i64().map_or(i64::MAX, |n| n - 1);
     got["messages"].as_array().unwrap().iter().filter(|m| m["seq"].as_i64().unwrap() <= upto).map(|m| (m["seq"].as_i64().unwrap(), m["msg"]["body"].as_str().unwrap().to_string())).collect()
 }
 
-fn numbers(list: &[(i64, String)]) -> Vec<i64> {
+pub(crate) fn numbers(list: &[(i64, String)]) -> Vec<i64> {
     list.iter().map(|m| m.0).collect()
 }
 
-fn state(home: &Path) -> Value {
+pub(crate) fn state(home: &Path) -> Value {
     serde_json::from_slice(&std::fs::read(home.join("ledger/rooms").join(format!("{ROOM}.state.json"))).unwrap()).unwrap()
 }
 
@@ -344,199 +342,4 @@ fn 存檔時登出_不留下本人那一份記號() {
         ok(book.take(&IN, ME, ROOM, &c.page(ME, 0, 0, 50)));
         assert_eq!(numbers(&held(&book, ME, 0, 50)), vec![1, 2, 3], "再登入照樣接得上");
     }
-}
-
-fn unseen(seq: i64) -> bool {
-    seq % 11 == 5
-}
-
-fn holed(mut page: Value) -> Value {
-    if let Some(list) = page["messages"].as_array_mut() {
-        list.retain(|m| !unseen(m["seq"].as_i64().unwrap()));
-    }
-    page
-}
-
-struct Bridge {
-    ledger: Ledger,
-    from: i64,
-}
-
-impl Bridge {
-    fn page(&self, c: &Cloud, since: i64) -> Value {
-        let upto = c.last().min(since.max(self.from) + 100);
-        let rows: Vec<Value> = (since.max(self.from) + 1..=upto)
-            .map(|s| {
-                let mut row = c.row(s);
-                row["for_me"] = json!(s % 3 == 0);
-                row
-            })
-            .collect();
-        json!({"since": since, "seen_from": self.from.min(since), "views": {A: rows}, "last_seq": upto, "full": upto < c.last()})
-    }
-
-    fn pull(&self, c: &Cloud, now: i64) {
-        let (w, book) = (self.ledger.shared_writer().ok().unwrap(), json!({"room": ROOM}));
-        let mut got = ok(ledger_sync(&w, &book, &json!({"kind": "group", "members": [{"id": A, "visible_from_seq": self.from}]}), now));
-        while got["written_seq"].as_i64().unwrap() < c.last() {
-            got = ok(ledger_accept(&w, &book, &self.page(c, got["written_seq"].as_i64().unwrap())));
-        }
-        while let Some(from) = got["missing"][A][0][0].as_i64() {
-            let mut page = self.page(c, from - 1);
-            page["fill"] = json!(A);
-            got = ok(ledger_accept(&w, &book, &page));
-        }
-    }
-
-    fn leave(&self, now: i64) {
-        let w = self.ledger.shared_writer().ok().unwrap();
-        ok(ledger_sync(&w, &json!({"room": ROOM}), &json!({"members": []}), now));
-    }
-}
-
-#[test]
-fn 亂數走一遍_橋和畫面寫同一份_夥伴的一則不少_畫面拿到的都對() {
-    let (mut given, mut joined) = (0, 0);
-    for seed in 1..=8u64 {
-        let mut s = seed;
-        let mut roll = |n: u64| {
-            s = (s * 1_103_515_245 + 12_345) % 2_147_483_648;
-            (s / 65_536) % n
-        };
-        let (home, book) = shelf();
-        let mut c = cloud(roll(80) as usize);
-        let (mut now, mut top, mut left_at, mut bridge) = (T0, 0, 0, None::<Bridge>);
-        for step in 0..60 {
-            let mut read = |since: i64, limit: usize| {
-                for (seq, body) in held(&book, ME, since, limit as i64) {
-                    given += 1;
-                    assert_eq!(body, c.rows[seq as usize - 1].0, "種子 {seed} 第 {step} 步，第 {seq} 則");
-                }
-                ok(book.take(&IN, ME, ROOM, &holed(c.page(ME, 0, since, limit))));
-            };
-            match roll(10) {
-                0 => c.say(roll(5) as usize, now),
-                1 => c.say(roll(300) as usize, now),
-                2 => { read((c.last() - 50).max(0), 50); top = c.last(); }
-                3 => { read(top.max(c.last() - 200), 200); top = c.last(); }
-                4 => read(roll(c.last() as u64 + 1) as i64, 1 + roll(60) as usize),
-                5 => { c.say(1, now); if !unseen(c.last()) { ok(book.land(&IN, ME, ROOM, &json!([c.row(c.last())]))); } }
-                6 => { super::ledger_upkeep::forget_on_login_change(home.path().to_path_buf())(); top = 0; }
-                7 => { now += roll(4) as i64 * DAY; book.tidy_daily(now); }
-                8 if roll(4) == 0 => { if let Some(b) = bridge.take() { b.leave(now); left_at = c.last(); } }
-                _ => {
-                    let b = bridge.get_or_insert_with(|| Bridge { ledger: Ledger::at(home.path()), from: left_at + roll((c.last() - left_at) as u64 + 1) as i64 });
-                    b.pull(&c, now);
-                }
-            }
-        }
-        let Some(b) = bridge else { continue };
-        joined += 1;
-        b.pull(&c, now);
-        let got = ok(ledger_read(&b.ledger, &json!({"room": ROOM}), A, &json!({"from": b.from + 1, "to": c.last()})));
-        assert_eq!(got["missing"], json!([]), "種子 {seed}");
-        let want: Vec<(i64, bool, &str)> = (b.from + 1..=c.last()).map(|s| (s, s % 3 == 0, c.rows[s as usize - 1].0.as_str())).collect();
-        let have: Vec<(i64, bool, &str)> = got["messages"].as_array().unwrap().iter().map(|m| (m["seq"].as_i64().unwrap(), m["own"]["for_me"] == true, m["msg"]["body"].as_str().unwrap())).collect();
-        assert_eq!(have, want, "種子 {seed}：夥伴少了或多了");
-    }
-    assert!(given > 200 && joined > 4, "{given} {joined}");
-}
-
-#[test]
-fn 橋先收到的_本人還沒看過就不算看過_沒有新的就不碰檔案() {
-    let (home, book) = shelf();
-    let c = cloud(3);
-    let bridge = Bridge { ledger: Ledger::at(home.path()), from: 0 };
-    bridge.pull(&c, T0);
-    let mut early = c.page(ME, 0, 0, 2);
-    early["last_seq"] = json!(2);
-    ok(book.take(&IN, ME, ROOM, &early));
-    assert_eq!(state(home.path())["seats"][ME]["read_seq"], 2);
-    let more = cloud(5);
-    ok(book.take(&IN, ME, ROOM, &more.page(ME, 0, 0, 50)));
-    assert_eq!((state(home.path())["written_seq"].clone(), numbers(&held(&book, ME, 0, 50))), (json!(3), vec![1, 2, 3]));
-    ok(book.take(&IN, ME, ROOM, &cloud(9).page(ME, 0, 6, 50)));
-    assert_eq!(state(home.path())["written_seq"], 3, "隔著一段沒收過的也不替橋往前寫");
-    let file = home.path().join("ledger/rooms").join(format!("{ROOM}.state.json"));
-    std::fs::write(&file, "壞掉").unwrap();
-    ok(book.take(&IN, ME, ROOM, &cloud(9).page(ME, 0, 9, 50)));
-    assert_eq!(std::fs::read_to_string(&file).unwrap(), "壞掉", "每幾秒問一次、沒有新的，不該每次都讀寫檔");
-}
-
-#[test]
-fn 有夥伴的對話_連線直接送來的_橋收過才補_不替橋往前寫() {
-    let (home, book) = shelf();
-    let mut c = cloud(2);
-    let bridge = Bridge { ledger: Ledger::at(home.path()), from: 0 };
-    bridge.pull(&c, T0);
-    ok(book.take(&IN, ME, ROOM, &c.page(ME, 0, 0, 50)));
-    c.say(2, T0);
-    ok(book.land(&IN, ME, ROOM, &json!([c.row(3)])));
-    assert_eq!(state(home.path())["written_seq"], 2);
-    bridge.pull(&c, T0);
-    ok(book.land(&IN, ME, ROOM, &json!([c.row(4)])));
-    let got = ok(book.read(ME, ROOM, &json!({"from": 1, "to": 4})));
-    assert_eq!((seqs(&got["messages"]), &got["missing"]), (vec![1, 2, 4], &json!([[3, 3]])));
-}
-
-#[test]
-fn 橋寫的狀態檔壞了_畫面不搶著修_留給橋從後台補回夥伴的位置() {
-    let (home, book) = shelf();
-    let c = cloud(3);
-    let bridge = Bridge { ledger: Ledger::at(home.path()), from: 0 };
-    bridge.pull(&c, T0);
-    let file = home.path().join("ledger/rooms").join(format!("{ROOM}.state.json"));
-    std::fs::write(&file, "壞掉").unwrap();
-    assert_eq!(book.take(&IN, ME, ROOM, &c.page(ME, 0, 0, 50))["error"], "broken_state");
-    assert_eq!(std::fs::read_to_string(&file).unwrap(), "壞掉");
-    bridge.pull(&c, T0);
-    ok(book.take(&IN, ME, ROOM, &c.page(ME, 0, 0, 50)));
-    assert_eq!(numbers(&held(&book, ME, 0, 50)), vec![1, 2, 3]);
-}
-
-#[test]
-fn 畫面存的已經搬進歸檔_夥伴才加入_共用的那一半換成橋拿到的() {
-    let (home, book) = shelf();
-    let mut c = Cloud { rows: Vec::new() };
-    c.say(5, T0 - 9 * DAY);
-    c.say(2, T0);
-    let mut thin = c.page(ME, 0, 0, 50);
-    for m in thin["messages"].as_array_mut().unwrap() {
-        m.as_object_mut().unwrap().retain(|k, _| ["seq", "at", "from", "body", "relation"].contains(&k.as_str()));
-    }
-    ok(book.take(&IN, ME, ROOM, &thin));
-    book.tidy_daily(T0);
-    let bridge = Bridge { ledger: Ledger::at(home.path()), from: 0 };
-    bridge.pull(&c, T0);
-    let got = ok(ledger_read(&bridge.ledger, &json!({"room": ROOM}), A, &json!({"from": 1, "to": 7})));
-    let names: Vec<&str> = got["messages"].as_array().unwrap().iter().filter_map(|m| m["msg"]["from_name"].as_str()).collect();
-    assert_eq!(names, ["小美"; 7]);
-}
-
-#[test]
-fn 本人隔很久才再開_中間沒看過的不拖累之後每一次() {
-    let (home, book) = shelf();
-    let c = cloud(60);
-    let bridge = Bridge { ledger: Ledger::at(home.path()), from: 0 };
-    bridge.pull(&c, T0);
-    ok(book.take(&IN, ME, ROOM, &c.page(ME, 0, 0, 5)));
-    ok(book.take(&IN, ME, ROOM, &c.page(ME, 0, 40, 50)));
-    assert_eq!(state(home.path())["seats"][ME]["cursor"]["acked_seq"], 60);
-}
-
-#[test]
-fn 熱檔掉了幾行_橋還沒補回來_畫面那一頁缺號不能說成本來就沒有() {
-    let (home, book) = shelf();
-    let c = cloud(5);
-    let bridge = Bridge { ledger: Ledger::at(home.path()), from: 0 };
-    bridge.pull(&c, T0);
-    let hot = home.path().join("ledger/rooms").join(format!("{ROOM}.jsonl"));
-    let text = std::fs::read_to_string(&hot).unwrap();
-    std::fs::write(&hot, text.lines().filter(|l| !l.contains("第 3 則") && !l.contains("第 4 則")).map(|l| format!("{l}\n")).collect::<String>()).unwrap();
-    let mut page = c.page(ME, 0, 0, 50);
-    page["messages"].as_array_mut().unwrap().retain(|m| m["seq"] != 3 && m["seq"] != 4);
-    ok(book.take(&IN, ME, ROOM, &page));
-    bridge.pull(&c, T0);
-    let got = ok(ledger_read(&bridge.ledger, &json!({"room": ROOM}), A, &json!({"from": 1, "to": 5})));
-    assert_eq!(seqs(&got["messages"]), [1, 2, 3, 4, 5]);
 }

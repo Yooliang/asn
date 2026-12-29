@@ -223,6 +223,18 @@ pub(crate) fn only_people_saw(row: &Value) -> bool {
     !is_msg(row) || row["per"].as_object().is_some_and(|per| per.keys().all(|m| is_person(m)))
 }
 
+fn doubted(rows: &[Value], after: i64) -> Option<Vec<Value>> {
+    let sure = |r: &Value| !is_msg(r) && r["unseen"] != true && row_end(r) > after;
+    rows.iter().any(sure).then(|| {
+        let split = |r: &Value| match sure(r) {
+            false => vec![r.clone()],
+            true if seq_of(r) > after => vec![gap_row(seq_of(r), row_end(r), true)],
+            true => vec![gap_row(seq_of(r), after, false), gap_row(after + 1, row_end(r), true)],
+        };
+        rows.iter().flat_map(split).collect()
+    })
+}
+
 fn whole(rows: Vec<Value>, from: i64, to: i64) -> Vec<Value> {
     let (mut out, mut next) = (Vec::new(), from);
     for row in rows {
@@ -357,11 +369,26 @@ impl Room {
         Ok(())
     }
 
+    pub(crate) fn doubt_gaps(&mut self, after: i64) -> Answer<()> {
+        for span in self.archives.clone().iter().filter(|a| a.to > after) {
+            if let Some(rows) = doubted(&self.archive_rows(span)?, after) {
+                self.rewrite_archive(&span.day, &rows)?;
+            }
+        }
+        match doubted(&self.hot, after) {
+            Some(rows) => {
+                self.hot = rows;
+                self.rewrite_hot()
+            }
+            None => Ok(()),
+        }
+    }
+
     pub(crate) fn pull_again_from(&mut self, start: i64) -> Answer<()> {
         let floor = self.archives.last().map_or(self.cleared_to, |a| a.to);
         let pulled = self.hot.iter().filter(|r| !only_people_saw(r)).map(row_end).next_back().unwrap_or(0);
         let end = start.max(floor).max(pulled);
-        if end >= self.end {
+        if end == self.end {
             return Ok(());
         }
         self.hot.retain(|r| seq_of(r) <= end);

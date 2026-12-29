@@ -137,7 +137,7 @@ fn sync(w: &Writer, book: &Value, cloud: &Value, now: i64) -> Answer<Value> {
         room.name = cloud["name"].clone();
     }
     let cursors = &cloud["cursors"];
-    let screen_only = room.partners().is_empty();
+    let before = room.partners();
     let unplaced = cloud["members"].as_array().map(|members| seat_members(&mut room, members, cursors, &cloud["starts"])).unwrap_or_default();
     let (mut events, mut backfilled) = (Vec::new(), Map::new());
     for member in room.live() {
@@ -159,8 +159,14 @@ fn sync(w: &Writer, book: &Value, cloud: &Value, now: i64) -> Answer<Value> {
     if room.dirty() {
         room.rewrite_hot()?;
     }
-    if screen_only && !room.partners().is_empty() {
-        room.pull_again_from(first_pull(&room))?;
+    let joined: Vec<String> = room.partners().into_iter().filter(|m| !before.contains(m)).collect();
+    if room.end > 0 && !joined.is_empty() {
+        if before.is_empty() {
+            room.pull_again_from(first_pull(&room))?;
+        }
+        let start = |m: &String| number(&room.seats[m]["cursor"]["acked_seq"]).max(number(&room.seats[m]["visible_from_seq"]));
+        let after = joined.iter().map(start).min().unwrap_or(0);
+        room.doubt_gaps(after)?;
     }
     room.add_events(events)?;
     let missing = missing_of(&mut room)?;

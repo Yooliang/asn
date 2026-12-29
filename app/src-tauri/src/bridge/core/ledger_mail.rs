@@ -95,7 +95,7 @@ impl Core {
                 }
                 Err(why) => {
                     self.log.line(&format!("ledger: room={room} not usable, its mail comes from the inbox: {why}"));
-                    self.ledger.rooms.skips(room);
+                    self.ledger.rooms.skips(room, Kind::Pair);
                 }
             }
         }
@@ -165,7 +165,7 @@ impl Core {
             }
             Err(why) => {
                 self.log.line(&format!("ledger: group={id} not usable, read the old way: {why}"));
-                self.ledger.rooms.skips(id);
+                self.ledger.rooms.skips(id, Kind::Group);
                 false
             }
         }
