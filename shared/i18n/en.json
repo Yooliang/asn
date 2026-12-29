@@ -143,6 +143,7 @@
   "handoff.writing": "It's writing handover notes and will switch by itself. To cancel, use \"Stop this turn\"",
   "handoff.wrote_nothing": "It didn't write any handover notes",
   "info.effort": "Reasoning effort",
+  "launch.disabled_here": "This model can't be started from here right now",
   "launch.model_not_taken": "That computer can’t pick a model for this one right now. It will use its own setting.",
   "launch.own_background": "Runs in the background, can send and receive mail",
   "launch.own_logged_out": "{vendor} is not signed in. Sign in under Settings → Advanced first.",

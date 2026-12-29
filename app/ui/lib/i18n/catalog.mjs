@@ -143,6 +143,7 @@ export const CATALOG = {
   "handoff.writing": { "zh-Hant": "它正在寫交接，寫完會自己換班；不想等就先按「停下這一輪」", "en": "It's writing handover notes and will switch by itself. To cancel, use \"Stop this turn\"" },
   "handoff.wrote_nothing": { "zh-Hant": "它沒有寫出交接", "en": "It didn't write any handover notes" },
   "info.effort": { "zh-Hant": "思考強度", "en": "Reasoning effort" },
+  "launch.disabled_here": { "zh-Hant": "這個模型目前無法從這裡啟動", "en": "This model can't be started from here right now" },
   "launch.model_not_taken": { "zh-Hant": "那台電腦現在不能替這一家選型號，會用它自己的設定", "en": "That computer can’t pick a model for this one right now. It will use its own setting." },
   "launch.own_background": { "zh-Hant": "在背景執行，可以收發信", "en": "Runs in the background, can send and receive mail" },
   "launch.own_logged_out": { "zh-Hant": "{vendor} 還沒登入，請先到設定 → 進階設定登入再開。", "en": "{vendor} is not signed in. Sign in under Settings → Advanced first." },
