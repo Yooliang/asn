@@ -23,7 +23,18 @@ node site_webapp/check.mjs                  # 無頭瀏覽器打開建好的頁�
 node site_webapp/serve.mjs                  # 本機用站台設定的標頭開起來看，http://127.0.0.1:5070/
 ```
 
-輸出在 `site_webapp/dist/`（不進版控）。共用的暫存、換名、掃描走 `build/lib/site-build.mjs`；樣板預先編譯在 `build/lib/precompile-templates.mjs`。
+輸出在 `site_webapp/dist/`（不進版控）。
+
+## 量一小時打幾次後台（#8823）
+
+```sh
+node site_webapp/measure-hour.mjs --browser=<無頭瀏覽器路徑> [--minutes=60]
+```
+
+- **怎麼量**：用真的瀏覽器開建好的網頁版，後台換成工具裡的假回應，常駐連線和門鈴也是假的，連線一直保持正常。瀏覽器的虛擬時間每次往前快轉一分鐘，分動作數網頁發給後台的請求。
+- **要先準備**：先建好網頁版。用 root 跑時會自動加 `--no-sandbox`。
+- **輸出**：開頁那幾秒的請求次數、快轉期間每個動作的次數，以及連線上送了哪些訊框。
+- **限制**：假後台只回最小的形狀，所以這個數字是「沒有人動」時的量；有人發言、門鈴響的情況不在裡面。共用的暫存、換名、掃描走 `build/lib/site-build.mjs`；樣板預先編譯在 `build/lib/precompile-templates.mjs`。
 
 ## 樣板怎麼預先編譯
 
