@@ -415,6 +415,21 @@ pub fn run_real(data_dir: &Path, again: bool) -> Outcome {
     out
 }
 
+pub const START_AFTER: Duration = Duration::from_secs(5);
+
+fn interrupted(e: impl std::fmt::Display) -> Outcome {
+    elog!("[claude-mod] 背景工作中斷：{e}");
+    Outcome::Failed(crate::i18n::text("zh-Hant", "common.background_interrupted", &[]))
+}
+
+pub async fn check_at_start(data_dir: PathBuf) -> Outcome {
+    set_report(Some(serde_json::json!({ "state": "checking" })));
+    tokio::time::sleep(START_AFTER).await;
+    let out = tokio::task::spawn_blocking(move || run_real(&data_dir, false)).await.unwrap_or_else(interrupted);
+    set_report(Some(out.report()));
+    out
+}
+
 #[cfg(feature = "gui")]
 #[tauri::command]
 pub fn claude_mod_report() -> Option<serde_json::Value> {
@@ -431,7 +446,7 @@ pub fn claude_mod_report() -> Option<serde_json::Value> {
 pub async fn claude_mod_check(app: tauri::State<'_, crate::App>, handle: tauri::AppHandle, again: Option<bool>) -> Result<serde_json::Value, String> {
     use tauri::Emitter;
     let dir = app.data_dir.clone();
-    let out = tauri::async_runtime::spawn_blocking(move || run_real(&dir, again == Some(true))).await.unwrap_or_else(|_| Outcome::Failed("背景工作中斷".into()));
+    let out = tauri::async_runtime::spawn_blocking(move || run_real(&dir, again == Some(true))).await.unwrap_or_else(interrupted);
     let rep = out.report();
     set_report(Some(rep.clone()));
     let _ = handle.emit("claude-mod-status", rep.clone());

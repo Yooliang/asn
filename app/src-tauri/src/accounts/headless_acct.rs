@@ -74,10 +74,22 @@ pub async fn run(relay: Arc<Relay>, log: Arc<BridgeLog>, data_dir: std::path::Pa
     let grok_log = log.clone();
     let grok = crate::grok_accounts::auto_loop(crate::grok_accounts::AUTO_FIRST, crate::grok_accounts::auto_every(), |_| {}, move |l| grok_log.line(&l));
     let auto_log = log.clone();
-    let auto = claude_accounts::auto_loop_with(data_dir_auto, claude_accounts::AUTO_FIRST, claude_accounts::auto_every(), claude_accounts::claude_home, |_| {}, move |l| auto_log.line(&l));
+    let auto = claude_accounts::auto_loop_with(data_dir_auto.clone(), claude_accounts::AUTO_FIRST, claude_accounts::auto_every(), claude_accounts::claude_home, |_| {}, move |l| auto_log.line(&l));
+    let installs = installs_at_start(data_dir_auto.clone(), log.clone());
     let readers_log = log.clone();
     let readers = crate::quota_readers::run_loop(crate::identity::home_dir(), crate::grok_accounts::grok_home(), crate::launch::term::free_memory_bytes, move |l| readers_log.line(&l));
-    tokio::join!(report_loop(relay, log, report_dir), incoming, quota, auto, grok, readers);
+    tokio::join!(report_loop(relay, log, report_dir), incoming, quota, auto, grok, readers, installs);
+}
+
+async fn installs_at_start(data_dir: std::path::PathBuf, log: Arc<BridgeLog>) {
+    let mod_log = log.clone();
+    let claude = async move { mod_log.line(&crate::claude_mod::check_at_start(data_dir).await.line()) };
+    let pi = async move {
+        if let Some(line) = crate::launch::pi_setup::install_at_start().await {
+            log.line(&line);
+        }
+    };
+    tokio::join!(claude, pi);
 }
 
 pub fn gate_of(work_dir: std::path::PathBuf, note: impl Fn(String) + Send + Sync + 'static) -> impl Fn() -> bool + Send + Sync + 'static {

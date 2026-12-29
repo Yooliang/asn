@@ -90,7 +90,7 @@
     },
     "vendors/claude/claude_mod.rs": {
       "n": 2,
-      "why": "設定頁的外掛狀態與重裝按鈕；自動安裝等 #8607 領隊定"
+      "why": "設定頁的外掛狀態與重裝按鈕"
     },
     "vendors/gemini/gemini_session.rs": {
       "n": 1,
@@ -153,8 +153,8 @@
     "claude_login::spawn_watch": {
       "headless": "accounts/headless_acct.rs"
     },
-    "claude_mod::run_real": {
-      "why": "執行檔沒有附外掛檔案，等 #8607 領隊定"
+    "claude_mod::check_at_start": {
+      "headless": "accounts/headless_acct.rs"
     },
     "claude_quota::run_loop": {
       "headless": "accounts/headless_acct.rs"
@@ -186,8 +186,8 @@
     "launch::mux_watch::start": {
       "headless": "launch/term/headless.rs"
     },
-    "launch::pi_setup::auto_install_real": {
-      "why": "執行檔沒有附 pi 擴充，等 #8607 領隊定"
+    "launch::pi_setup::install_at_start": {
+      "headless": "accounts/headless_acct.rs"
     },
     "launch::term::start_background_partner_watch": {
       "why": "電腦版關掉終端服務時，設定頁顯示背景還有幾位"
