@@ -162,7 +162,7 @@ pub fn write_inbox(home: &Path, sid: &str, id: &str, to: &str, text: &str, now_m
 
 pub(super) fn write_inbox_file(home: &Path, sid: &str, id: &str, size: usize, entry: Value) -> Result<(), String> {
     if !valid_sid(sid) || !valid_mail_id(id) {
-        return Err("這封信的資料不完整，沒有送出".into());
+        return Err(crate::i18n::text("zh-Hant", "mail.letter_incomplete", &[]));
     }
     if size > MAIL_MAX_BYTES {
         return Err("信太大，pi 收件匣不收".into());

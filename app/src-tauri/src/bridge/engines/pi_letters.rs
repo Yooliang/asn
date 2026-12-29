@@ -61,8 +61,8 @@ fn seen_in(spool: &Path, done: &Path, open: bool, ext: u64, alive: impl Fn(u32, 
 }
 
 pub fn spool_letter(home: &Path, sid: &str, id: &str, to: &str, text: &str, now_ms: u64) -> Result<(), String> {
-    let (_, done) = files(home, sid, id).ok_or("這封信的資料不完整，沒有送出")?;
-    clear(&done).map_err(|e| format!("清不掉上次的收信紀錄：{e}"))?;
+    let (_, done) = files(home, sid, id).ok_or_else(|| crate::i18n::text("zh-Hant", "mail.letter_incomplete", &[]))?;
+    clear(&done).map_err(|e| crate::i18n::text("zh-Hant", "mail.receipt_stuck", &[("why", &e.to_string())]))?;
     write_inbox_file(home, sid, id, text.len(), json!({ "v": 1, "id": id, "to": to, "text": text, "at": now_ms, "ledger": true }))
 }
 
