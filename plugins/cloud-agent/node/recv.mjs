@@ -152,7 +152,7 @@ async function wipeIfRemoved() {
     if (!fs.existsSync(cfg.halt)) process.exit(0)
     if (Date.now() < at) continue
     at = Date.now() + cfg.pollMs * 3
-    try { await api('whoami'); process.exit(5) } catch (e) { if (e.status === 401) { refused++; reason = e.reason } }
+    try { await api('whoami'); process.exit(5) } catch (e) { if (e.paused) refused = 0; else if (e.status === 401) { refused++; reason = e.reason } }
     if (reason === 'unknown') { log('後台不認得這把金鑰，沒有說這台被撤銷，本機的信留著'); process.exit(5) }
     if (reason === 'revoked' || refused >= REMOVED_TIMES) break
   }
