@@ -16,6 +16,11 @@ fn builtin() -> &'static Value {
     TEXTS.get_or_init(|| serde_json::from_str(BUILTIN).expect("shared/mail-tips.json"))
 }
 
+#[cfg(test)]
+pub fn now_v() -> u64 {
+    version_of(builtin()).unwrap()
+}
+
 fn tips_head() -> &'static str {
     builtin()["fixed"]["head"].as_str().and_then(|h| h.rsplit_once(' ')).map_or("", |(head, _)| head)
 }
