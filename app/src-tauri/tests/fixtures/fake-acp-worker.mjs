@@ -66,9 +66,13 @@ const ask = (sessionId, toolCall) => new Promise(resolve => {
 let planning = false
 const say = (sessionId, promptId, text) => out({ method: 'session/update', params: { sessionId, update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text } }, _meta: { promptId } } })
 const running = (sessionId, runningPromptId, runningText = '') => out({ method: '_x.ai/queue/changed', params: { sessionId, entries: [], runningPromptId, runningText } })
+const backgrounded = (sessionId, task) => out({ method: '_x.ai/task_backgrounded', params: { sessionId, update: { sessionUpdate: 'task_backgrounded', task_id: task } } })
+const completed = (sessionId, task, will_wake) => out({ method: '_x.ai/task_completed', params: { sessionId, update: { sessionUpdate: 'task_completed', task_snapshot: { task_id: task }, will_wake } } })
 async function background(sessionId, task, file) {
-  out({ method: '_x.ai/task_backgrounded', params: { sessionId, update: { sessionUpdate: 'task_backgrounded', task_id: task } } })
+  backgrounded(sessionId, task)
   while (!fs.existsSync(file)) await new Promise(r => setTimeout(r, 20))
+  if (fs.readFileSync(file, 'utf8') === 'crash') process.exit(1)
+  completed(sessionId, task, true)
   finished(sessionId, task)
 }
 const timer = (sessionId, kind, name, more = {}) => out({ method: `_x.ai/scheduled_task_${kind}`, params: { sessionId, update: { sessionUpdate: `scheduled_task_${kind}`, task_id: `定時-${name}`, ...more } } })
@@ -116,9 +120,13 @@ async function prompt(m) {
     timer(sid, 'fired', t[1], { subagent_id: t[1] })
     finished(sid, t[1])
   }
-  if ((t = /@@BG\s+([^\s=]+)=(\S+)/.exec(body))) {
+  for (const [, task, file] of body.matchAll(/@@BG\s+([^\s=]+)=(\S+)/g)) {
     running(sid, promptId)
-    void background(sid, t[1], t[2])
+    void background(sid, task, file)
+  }
+  if ((t = /@@WAITED\s+(\S+)/.exec(body))) {
+    backgrounded(sid, t[1])
+    completed(sid, t[1], false)
   }
   if (/@@ECHO_ALL/.test(body)) {
     out({ method: 'session/update', params: { sessionId: sid, update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text } } } })

@@ -55,6 +55,24 @@ impl Worker {
                     self.log("定時工作是誰交代的沒有記到");
                 }
             }
+            Aside::Lost(tasks) => {
+                let mut told: Vec<Job> = vec![];
+                for j in tasks.iter().filter_map(|t| s.asides.asked(t)) {
+                    let failing = s.running_job.as_ref().is_some_and(|r| r.id == j.id);
+                    if !failing && !j.no_reply && told.iter().all(|t| t.id != j.id) {
+                        told.push(j);
+                    }
+                }
+                s.asides.tasks.retain(|(t, _)| !tasks.contains(t));
+                drop(s);
+                self.log(format!("background work ended with the process: {} tasks, {} senders to tell", tasks.len(), told.len()));
+                let text = crate::i18n::text("zh-Hant", "partner.background_lost", &[("name", self.i.cfg.name.as_str())]);
+                for j in told {
+                    if self.i.events.send(EngineEvent::Later { from: self.i.cfg.name.clone(), id: j.id.clone(), text: text.clone() }).is_err() {
+                        self.log(format!("nobody was told that background work stopped id={}", j.id));
+                    }
+                }
+            }
             Aside::Said { task, text } => {
                 let job = s.asides.asked(&task);
                 drop(s);

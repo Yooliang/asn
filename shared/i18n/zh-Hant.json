@@ -173,6 +173,7 @@
   "notice.filter_on": "篩選通知，現在只看「{name}」",
   "notice.hidden_other": "有 {count} 則新通知不在這一類，還沒顯示",
   "notice.hidden_show": "全部顯示",
+  "partner.background_lost": "{name} 還在背景做的事停掉了，沒有做完。要的話請再交代一次。",
   "partner.handover_bg_ask": "要讓「{name}」換班接手嗎？",
   "partner.handover_bg_done": "已換班，新的對話會帶著交接，下一封信來就接著做",
   "partner.handover_bg_fail": "寫不出交接就不換，原本的對話留著",

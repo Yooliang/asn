@@ -216,6 +216,9 @@ impl AcpClient {
         self.chunks.lock().unwrap().retain(|k, _| k == sid);
         self.usage.lock().unwrap().retain(|k, _| k == sid);
     }
+    pub fn lost(&self) -> Vec<String> {
+        self.chunks.lock().unwrap().values_mut().flat_map(Talk::lost).collect()
+    }
     pub fn stop(&self) {
         self.rpc.stop();
     }
