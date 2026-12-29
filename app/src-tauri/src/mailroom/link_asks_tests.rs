@@ -18,7 +18,7 @@ pub(crate) fn settle(rings: &Rings) {
     rings.polls.set(Health::Well, || true);
 }
 
-fn waits(rings: &Rings) -> Vec<&'static str> {
+pub(crate) fn waits(rings: &Rings) -> Vec<&'static str> {
     let from = Instant::now();
     Ask::ALL.into_iter().filter(|a| rings.polls.watch().next(&[*a], PLAIN, from) > from + PLAIN).map(Ask::kind).collect()
 }
