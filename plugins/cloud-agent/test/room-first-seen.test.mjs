@@ -44,7 +44,9 @@ const failedFirst = run => world(async (st, d, env) => {
   seed(st)
   for (const status of [500, 429]) {
     st.roomReadStatus = status
+    const from = st.reqs.length
     await run(d, env, st)
+    assert.ok(st.reqs.slice(from).some(q => q.action === 'room_read'), `${status}：這輪要真的去讀`)
     assert.deepEqual(bodies(d), [])
   }
   st.roomReadStatus = 200

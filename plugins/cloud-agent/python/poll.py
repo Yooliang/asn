@@ -479,7 +479,7 @@ def pull_rooms(seen, new, book=None, out=None):
                 read = mine.get("read_seq")
                 since = max(last if read is None else read, last - 200)
             last_seq = room.get("last_seq")
-            if isinstance(last_seq, int) and last_seq <= since:
+            if type(last_seq) is int and type(since) is int and last_seq <= since:
                 if first:
                     cursors[key] = since
                     dirty = True
