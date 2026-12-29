@@ -16,6 +16,7 @@ pub(crate) fn none_waiting() -> Value {
 pub(crate) fn settle(rings: &Rings) {
     rings.polls.note_push_cmds(Asks::listed(&json!(KINDS)));
     rings.polls.set(Health::Well, || true);
+    rings.polls.bell(true);
 }
 
 pub(crate) fn waits(rings: &Rings) -> Vec<&'static str> {
@@ -57,6 +58,7 @@ fn _8860_三件事都成立才等通知_少一件就照原節奏() {
         let _ear = rings.subscribe();
         rings.polls.note_push_cmds(Asks::listed(&pushed));
         rings.polls.set(if slow { Health::Well } else { Health::Lost }, || true);
+        rings.polls.bell(true);
         rings.waiting_heard(&body);
         assert_eq!(waits(&rings), want, "{why}");
     }

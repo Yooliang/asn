@@ -239,6 +239,8 @@ async fn _8823_沒畫面的主機_不帶本人簽章也接得住_待辦有才領
     assert!(!asked.to_lowercase().contains("x-asn-user"), "沒有登入的本人，不帶簽章");
     assert!(relay.roster_may_rest(), "後台說名單沒變，名單也有變才報");
     assert!(ear.try_recv().is_err(), "沒有待辦就不叫醒");
+    relay.link.polls.bell(false);
+    assert!(waits().is_empty(), "門鈴斷了，指令照原節奏");
     relay.link.polls.set(Health::Lost, || true);
     until("斷線馬上回原節奏", || waits().is_empty()).await;
     state.lock().unwrap().1["pending"]["launch"] = json!(true);
@@ -294,4 +296,8 @@ fn _8823_沒畫面的主機_橋跑起來就開始補漏_收件匣模式不接這
     assert!(run.contains("let catch = link.is_some().then(|| {") && run.contains("crate::catch_up::run_headless(relay, |l| log.line(l), crate::poll_pace::RESUME_EVERY).await"));
     assert!(run.contains("link.into_iter().chain(catch).for_each(|t| t.abort());"), "停止時一起收掉");
     assert!(!inbox.contains("catch_up::"));
+    let mut cfg = crate::bridge::core::Config::from_env("L", std::env::temp_dir());
+    assert!(!cfg.acct_wake, "電腦的橋不說自己是這台唯一的門鈴");
+    crate::headless::windowless(&Default::default(), &mut cfg);
+    assert!(cfg.acct_wake, "沒畫面的主機只有橋這一條門鈴，要讓節奏知道通不通");
 }

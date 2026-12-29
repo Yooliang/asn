@@ -244,9 +244,15 @@ pub fn start_with(cfg: Config, relay: Arc<Relay>, anon_url: Option<String>, laun
             let perm_wake = cfg.perm_wake.clone();
             let acct_wake = cfg.acct_wake;
             let rings = relay.link.subscribe();
+            let only_bell = acct_wake.then(|| relay.clone());
             tasks.push(crate::rt::spawn(async move {
                 let topic = crate::bell::await_topic(|| relay.api("whoami", None), |e| l2.line(&format!("whoami failed: {e}"))).await;
-                crate::link_run::hear_with_bell(rings, url, topic, move |up| rooms_bell.store(up, std::sync::atomic::Ordering::Relaxed), move |ring| {
+                crate::link_run::hear_with_bell(rings, url, topic, move |up| {
+                    rooms_bell.store(up, std::sync::atomic::Ordering::Relaxed);
+                    if let Some(r) = &only_bell {
+                        r.link.polls.bell(up);
+                    }
+                }, move |ring| {
                     if let Some(v) = &view_wake {
                         crate::bell::wake_view(ring, v);
                     }

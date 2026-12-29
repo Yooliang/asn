@@ -110,3 +110,49 @@ test('#8800 金鑰不認得兩次、中間變成帳號停用、再不認得兩�
   await sleep(500)
   assert.deepEqual([fs.existsSync(halt), kid.exitCode], [false, null], log())
 }))
+
+const NO_REASON = [401, { error: 'unauthorized' }], REVOKED = [401, { error: 'unauthorized', reason: 'revoked' }]
+
+test('#8825 已經停住以後才遇到停用：不說金鑰不認得、本機的信留著、繼續等；之後說被移除才清', () => scene(async ({ w, home, halt, start, log, hot }) => {
+  w.pair('dm-1')
+  const kid = await start()
+  await until(() => stateOf(home, 'dm-1'), '入座')
+  w.say('dm-1', '停用前')
+  await until(() => fs.existsSync(hot), '收到')
+  let answer = NO_REASON, asked = 0
+  w.st.extra = action => { if (action === 'whoami' && answer === PAUSED) asked++; return answer }
+  await until(() => fs.existsSync(halt), '停住', 60_000)
+  answer = PAUSED
+  await until(() => asked > 12 || kid.exitCode !== null, '停用時照樣等', 60_000)
+  assert.deepEqual([kid.exitCode, fs.existsSync(hot)], [null, true], log())
+  assert.doesNotMatch(log(), /不認得這把金鑰/)
+  answer = REVOKED
+  await until(() => kid.exitCode !== null, '結束')
+  assert.equal(fs.existsSync(hot), false, log())
+}))
+
+test('#8825 poll.py 已經停住以後才遇到停用：不記成金鑰不認得，之後說被移除照樣清掉本機的信', () => scene(async ({ w, home, halt, hot }) => {
+  fs.writeFileSync(path.join(home, 'poll.py'), pollSource().replace(/raise RuntimeError\("wire relay_key[^\n]*/, `return ${JSON.stringify(FAKE_KEY)}`) + '\n')
+  for (const f of ['ledger_rules.py', 'ledger_files.py', 'ledger_mail.py']) fs.writeFileSync(path.join(home, f), sourceText(`muse/${f}`))
+  const poll = () => runPython([path.join(home, 'poll.py')], w.env(home))
+  w.pair('dm-1')
+  await poll()
+  w.say('dm-1', '停用前')
+  await poll()
+  assert.equal(fs.existsSync(hot), true)
+  fs.writeFileSync(halt, 'x')
+  w.st.extra = () => PAUSED
+  assert.doesNotMatch((await poll()).stderr, /不認得這把金鑰/)
+  assert.equal(fs.existsSync(hot), true)
+  w.st.extra = () => REVOKED
+  await poll()
+  assert.equal(fs.existsSync(hot), false)
+}))
+
+test('#8825 停用時回報帳號：說停用中，不只給 HTTP 401', () => scene(async ({ w, home }) => {
+  fs.appendFileSync(path.join(home, 'relay.env'), 'ASN_CLOUD_VENDOR=claude\nASN_CLOUD_ACCOUNT=a@example.com\n')
+  pause(w)
+  const r = await runNode([path.join(home, 'claim.mjs'), '--report'], w.env(home))
+  assert.equal(r.status, 1)
+  assert.match(r.stderr, /帳號回報失敗（這個帳號目前停用中/)
+}))
