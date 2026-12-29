@@ -15,7 +15,9 @@ export function createPacedQuery({ run, shown = () => true, shownMs = 0, hiddenM
     async tick() {
       const t = now()
       const seen = await shown()
-      const every = await msOf(!online() ? offlineMs : seen ? shownMs : hiddenMs)
+      const away = seen ? 0 : await msOf(hiddenMs)
+      if (away === Infinity) return false
+      const every = !online() ? await msOf(offlineMs) : seen ? await msOf(shownMs) : away
       const since = sinceMs(at, t)
       if (since <= 0 || since < every - TICK_SLACK_MS) return false
       await go()
@@ -30,11 +32,12 @@ export const paceOf = p => p != null && typeof p === 'object' && ('mail_ms' in p
 const resumeOf = p => Number(p?.resume_ms) > 0 && Number(p?.mail_ms) > 0 && Number(p?.for_ms) > 0
 const keysOf = v => (Array.isArray(v) ? v.filter(k => typeof k === 'string') : [])
 
-export function createListPace({ now = () => Date.now() } = {}) {
+export function createListPace({ now = () => Date.now(), restHidden = false } = {}) {
   let slowMs = 0, slowAt = 0, slowSpan = 0, resume = false
   const pulls = []
   const asks = new Map()
   const slowed = () => slowMs > 0 && sinceMs(slowAt, now()) < slowSpan
+  const floor = base => (resume && slowed() ? Math.max(base, RESUME_FLOOR_MS) : base)
   const pace = p => {
     const ms = Number(p?.list_ms), span = Number(p?.for_ms), back = resumeOf(p)
     const slow = (ms > 0 || back) && span > 0
@@ -53,7 +56,8 @@ export function createListPace({ now = () => Date.now() } = {}) {
     },
     ms: (base, slow = slowMs) => (slowed() ? Math.max(base, resume ? RESUME_FLOOR_MS : slow) : base),
     resuming: () => resume && slowed(),
-    floor: base => (resume && slowed() ? Math.max(base, RESUME_FLOOR_MS) : base),
+    floor,
+    hidden: (base, ms = floor(base)) => (restHidden ? Infinity : ms),
     onTurn(fn) { pulls.push(fn) },
     onChanged(key, fn) { asks.set(key, [...(asks.get(key) ?? []), fn]) },
   }

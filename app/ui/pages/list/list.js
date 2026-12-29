@@ -144,7 +144,7 @@ import { remoteSetupApi } from './ops-transport.mjs'
 import {
   asnMap, avOf, avatars,beingViewed, cloudOnline, conn,connWhy, core, dims, dismissNotSaved, dismissReloginBar,
   askLocalNotice, askQuiet, cancelLocalNotice, confirmLocalNotice, dismissLocalNotice, friends, goLogin, hub, linkReplaced, loadOlder, localConfirm, localNotices, logs, noticeD, wideLogs, lookNow, meAv, mineViewApi, nodeNames, realNames, openedRooms, paneNames, readIfWatched, noticeView, readListedNotices,
-  partnerSync, pollOpenWindows, pushLog, refreshRooms, reloginBar, remoteBtn, deskRemoteInput,
+  partnerSync, phoneRest, pollOpenWindows, pushLog, refreshRooms, reloginBar, remoteBtn, deskRemoteInput,
   remoteFlow, requestRemoteUpdate, retryPartnerSync, rosterGap, pendingRows, retryLink, retryRoster, retrySysAlert, roomFriends, roomRows, roomsNote,
   narrowBack, narrowFourth, narrowFourthSt, narrowLeave, narrowLeaveSt, narrowSetSt, narrowSheetNav, narrowSheetGate, pushNarrowSheet, launchUnseen, rosterFail, sess, setLaunchGoRoster, setOnSignedIn, sizes, sync, sysAlert, ui, usageShare, rosterBusy, rosterMiss, rosterRetry, rosterUnread
 } from './core-roster.mjs'
@@ -238,6 +238,7 @@ import { PROJECT_MOVE_LABEL, PROJECT_NEW_LABEL, openProjectAdd, addProjectParts,
 import { LAUNCH_ACTION_TEXT } from '../../lib/launch/launch-stage.mjs'
 
 const phonePush = caps.push && !info.shot ? createPhonePush({ node: info.node, native: phoneShell?.push ?? null, prefs: phonePrefs, state: reactive({ value: 'unavailable' }), save: savePhonePrefs }) : null
+if (phonePush) phoneRest.pushed = phonePush.pushed
 const phonePlay = createPhonePlay({ storeUpdate: caps.storeUpdate, rel: releases, version: () => info.version, open: url => linkApi.openLink(url), computed })
 const playNew = () => phonePlay.view.value?.kind === 'new'
 const phoneVibrate = caps.vibrate && !info.shot ? createPhoneVibrate({ caps, prefs: phonePrefs, save: savePhonePrefs, bridge: phoneShell }) : null

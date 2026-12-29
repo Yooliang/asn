@@ -96,7 +96,7 @@ export const replaceFlow = createReplaceFlow({
   beforeReplace: () => devSync.flush(),
   afterReplace: () => syncAfterReplace({ getPrefs: authApi.getDevicePrefs, devSync, refreshRoster: () => core.refreshRoster(), log: (...a) => console.info(...a) }),
 })
-export const replacePace = createPacedQuery({ run: () => replaceFlow.load(), shown: listShown, shownMs: () => (listPace.resuming() ? 30 * 60_000 : 10 * 60_000), hiddenMs: 30 * 60_000 })
+export const replacePace = createPacedQuery({ run: () => replaceFlow.load(), shown: listShown, shownMs: () => (listPace.resuming() ? 30 * 60_000 : 10 * 60_000), hiddenMs: () => listPace.hidden(30 * 60_000) })
 listPace.onTurn(() => void replacePace.wake(true))
 listPace.onChanged('replace', () => void replacePace.wake(true))
 export async function renameDevice(node, name) {
@@ -147,7 +147,7 @@ export const refreshCliTools = singleFlight(async () => {
 })
 let launchersDelay = LAUNCHERS_LIST_POLL_MS
 let launchersDenied = false
-export const launchersPace = createPacedQuery({ run: () => refreshLaunchers(), shown: listShown, shownMs: () => listPace.ms(launchersDelay), hiddenMs: () => listPace.floor(LAUNCHERS_HIDDEN_POLL_MS) })
+export const launchersPace = createPacedQuery({ run: () => refreshLaunchers(), shown: listShown, shownMs: () => listPace.ms(launchersDelay), hiddenMs: () => listPace.hidden(LAUNCHERS_HIDDEN_POLL_MS) })
 listPace.onTurn(() => void launchersPace.wake(true))
 listPace.onChanged('launchers', () => void launchersPace.wake(true))
 function noteLaunchers(err) {

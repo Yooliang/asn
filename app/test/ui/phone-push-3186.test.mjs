@@ -113,6 +113,32 @@ test('#3186 清單頁的推播：開始後取權杖並註冊；之前不向系�
   assert.deepEqual(push.view().show && push.view().checked, true)
 })
 
+test('#8823 推播註冊好沒有：後台收下權杖才算；沒權限、關掉、登出、註冊失敗都不算', async () => {
+  const { push, native, prefs } = build()
+  push.start()
+  assert.equal(push.pushed(), false, '還沒收下權杖')
+  native.emit({ t: 'token', token: TOKEN })
+  await settle()
+  assert.equal(push.pushed(), true)
+  native.state = () => 'denied'
+  assert.equal(push.pushed(), false, '通知權限被收回')
+  native.state = () => 'granted'
+  prefs.value = { push: false }
+  assert.equal(push.pushed(), false, '使用者關掉')
+  prefs.value = { push: true }
+  await push.release()
+  assert.equal(push.pushed(), false, '登出')
+  const bad = createPhonePush({
+    native, prefs: { value: undefined }, state: { value: 'unavailable' }, env: fakeEnv(), log: () => {}, save: () => {},
+    api: { register: async () => { throw new Error('HTTP 500') }, unregister: async () => {} }, stateApi: { foreground: async () => {} }, network,
+  })
+  bad.start()
+  native.emit({ t: 'token', token: TOKEN })
+  await settle()
+  assert.equal(bad.pushed(), false, '註冊失敗')
+  assert.equal(createPhonePush({ native: null, prefs: { value: undefined }, state: {}, env: fakeEnv(), log: () => {}, save: () => {}, stateApi: { foreground: async () => {} }, network }).pushed(), false, '沒有推播服務')
+})
+
 test('#3186 清單頁的推播：一直在前景的續命不重新要權杖，從背景回來才同步', t => {
   let clock = 1_000_000
   t.mock.method(Date, 'now', () => clock)

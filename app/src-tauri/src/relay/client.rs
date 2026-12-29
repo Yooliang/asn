@@ -201,7 +201,15 @@ impl Relay {
     }
 
     pub(super) fn presence_live_wanted(&self) -> bool {
-        self.presence_live_on && !self.remote_asked() && self.link.polls.watch().is_slow() && self.presence_foreground() != Some(true)
+        match self.presence_foreground() {
+            Some(true) => false,
+            Some(false) => !self.remote_asked(),
+            None => self.presence_live_on && !self.remote_asked() && self.link.polls.watch().is_slow(),
+        }
+    }
+
+    pub(super) fn presence_front_calm(&self) -> bool {
+        self.presence_foreground() == Some(true) && !self.remote_asked() && self.link.polls.watch().is_slow() && self.trouble.lock().unwrap().is_none()
     }
 
     fn remote_asked(&self) -> bool {

@@ -124,7 +124,7 @@ export const projectsOwner = ref(trimmed(savedMe.projectsOwner))
 export const projectOrder = ref(uniqueStrings(savedMe.projectOrder))
 export const setProjectOrder = list => { projectOrder.value = uniqueStrings(list) }
 export const projectsShown = computed(() => projectView(projects.value, projectOrder.value))
-export const listPace = createListPace()
+export const listPace = createListPace({ restHidden: caps.push === true })
 const syncPace = ms => listPace.ms(ms, SYNC_SLOW_MS)
 const signedIn = async () => (await authApi.status().catch(() => null))?.signed_in === true
 export const devSync = createDeviceSync({ prefs: devPrefs, api: { get: authApi.getDevicePrefs, set: authApi.setDevicePrefs }, canSync: signedIn, paceMs: syncPace, shown: listVisible, onVisible: listScreen.onVisibility })
