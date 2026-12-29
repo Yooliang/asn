@@ -103,6 +103,7 @@ where
         }
         let again = match catch.once(&call).await {
             Ok(t) => {
+                pace.waiting(t.pending.clone());
                 pace.caught(t.caught);
                 if t.caught {
                     pace.news(if told { t.changed } else { CAUGHT_KINDS.iter().map(|k| k.to_string()).collect() }, t.pending);
