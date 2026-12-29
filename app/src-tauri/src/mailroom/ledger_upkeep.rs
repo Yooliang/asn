@@ -1,6 +1,5 @@
 use super::inbox_ledger::{count, ledger_cut, ledger_letter_phase, ledger_letter_step, ledger_old_days, row_end, seq_of, LEDGER_VERSION};
 use super::ledger_cloud::{each_room, files_by_room, missing_of, remove};
-#[cfg(any(test, feature = "gui"))]
 use super::ledger_desk::is_person;
 use super::ledger_files::{failed, file_names, flat, lines_of, number, passed, read_rows, sync_dir, Access, Answer, Ledger, Room, Span, Writer};
 use super::ledger_undone::told_file;
@@ -51,7 +50,10 @@ pub(crate) fn ledger_trim(w: &Writer, book: &Value, now: i64) -> Value {
 fn trim(w: &Writer, book: &Value, now: i64) -> Answer<Value> {
     let mut room = w.ledger.room(book, Access::Change)?;
     let last_day = room.archives.last().map(|a| a.day.clone());
-    let cut = passed(ledger_cut(&json!({"rows": room.hot, "seats": room.seats, "now": now, "last_day": last_day})))?;
+    let partners = room.partners();
+    let mut seats = room.seats.clone();
+    seats.retain(|m, _| partners.is_empty() || !is_person(m));
+    let cut = passed(ledger_cut(&json!({"rows": room.hot, "seats": seats, "now": now, "last_day": last_day})))?;
     for file in cut["files"].as_array().into_iter().flatten() {
         let span = Span { day: file["day"].as_str().unwrap_or_default().into(), from: number(&file["from"]), to: number(&file["to"]) };
         let rows: Vec<Value> = room.hot.iter().filter(|r| seq_of(r) >= span.from && row_end(r) <= span.to).cloned().collect();
@@ -91,7 +93,7 @@ pub(crate) fn ledger_sweep(w: &Writer, now: i64) -> Value {
     flat(each_room(&w.ledger, |_, book| {
         let mut room = w.ledger.room(book, Access::Change)?;
         let (mut events, mut gave_up) = (Vec::new(), Map::new());
-        for member in room.live() {
+        for member in room.partners() {
             let letters = room.letters(&member);
             let mut ended = Vec::new();
             for (seq, letter) in letters.as_object().into_iter().flatten().filter(|(_, l)| ledger_letter_phase(&json!({"letter": l, "now": now}))["phase"] == "spent") {

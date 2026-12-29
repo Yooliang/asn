@@ -34,6 +34,8 @@ run('#6206 連線接著：拉信、確認、群組、名單、在線都從連線
   const before = await taken(w)
   await pulled(w, 1)
   w.st.room('g1', ['cloudx~Agent'])
+  w.st.rooms[0].mine[0].read_seq = 0
+  w.st.roomMsg('g1', { body: '群組的一句' })
   w.ring({ kind: 'room' })
   await w.until(() => ['inbox', 'ack', 'room_list', 'room_read', 'roster', 'asn_presence'].every(a => w.ways(before).link.includes(a)), '每一種都走過連線')
   assert.deepEqual(w.ways(before).https, [])

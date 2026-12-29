@@ -113,6 +113,7 @@ async function pullRooms(early) {
       if (cur[key] === undefined && takeOldCursor(cur, room, mine.member)) dirty = true
       const first = cur[key] === undefined
       if (first) { cur[key] = Math.max(mine.read_seq ?? room.last_seq ?? 0, (room.last_seq ?? 0) - 200); dirty = true }
+      if (Number.isInteger(room.last_seq) && room.last_seq <= cur[key]) continue
       const agent = mine.member.includes('~') ? mine.member.split('~').slice(1).join('~') : ''
       for (let round = 0; round < 5; round++) {
         const q = `&room=${encodeURIComponent(room.id)}&since=${cur[key]}&limit=200&brief=1${agent ? '&as_agent=' + encodeURIComponent(agent) : ''}`

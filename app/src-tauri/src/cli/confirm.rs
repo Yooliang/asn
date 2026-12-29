@@ -114,7 +114,7 @@ fn remember(work_dir: &Path, cid: &str) -> std::io::Result<()> {
     }
     let dir = asked_dir(work_dir);
     std::fs::create_dir_all(&dir)?;
-    crate::inbox_mode::open_append(&dir.join(cid))?;
+    crate::private_fs::open_append(&dir.join(cid))?;
     for f in std::fs::read_dir(&dir)?.flatten() {
         let old = f.metadata().and_then(|m| m.modified()).is_ok_and(|t| t.elapsed().is_ok_and(|e| e > KEEP));
         if old {

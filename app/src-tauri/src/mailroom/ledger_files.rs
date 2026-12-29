@@ -1,13 +1,15 @@
 use super::inbox_ledger::{count, gap_row, is_msg, ledger_advance, ledger_letters, ledger_old_days, ledger_scan, row_end, seq_of, text, LEDGER_VERSION};
 use super::ledger_accounts::Accounts;
 pub(crate) use super::ledger_answer::{failed, flat, lock_failed, passed, refuse, Answer};
+use super::ledger_desk::is_person;
 use super::{file_lock, private_fs};
-use crate::inbox_mode::append_line_durable;
+use crate::private_fs::append_line_durable;
 use serde_json::{json, Map, Value};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs::File;
 use std::io::{ErrorKind, Result as IoResult};
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, MutexGuard, Weak};
 
 const ROWS: &str = ".jsonl";
 
@@ -20,6 +22,12 @@ pub(crate) struct Ledger {
 pub(crate) struct Writer {
     pub(crate) ledger: Ledger,
     _lock: file_lock::Held,
+}
+
+static WRITING_HERE: Mutex<BTreeMap<PathBuf, Weak<Writer>>> = Mutex::new(BTreeMap::new());
+
+fn writing_here() -> MutexGuard<'static, BTreeMap<PathBuf, Weak<Writer>>> {
+    WRITING_HERE.lock().unwrap_or_else(|e| e.into_inner())
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -67,6 +75,26 @@ impl Ledger {
         private_fs::restrict_dir(&self.root);
         let lock = file_lock::try_exclusive(&self.root.join("node.writer.lock")).map_err(|e| lock_failed("the writer", e))?;
         Ok(Writer { ledger: self.clone(), _lock: lock.ok_or_else(|| refuse("not_writer"))? })
+    }
+
+    pub(crate) fn shared_writer(&self) -> Answer<Arc<Writer>> {
+        let mut here = writing_here();
+        if let Some(w) = here.get(&self.root).and_then(Weak::upgrade) {
+            return Ok(w);
+        }
+        let w = Arc::new(self.writer()?);
+        here.retain(|_, w| w.strong_count() > 0);
+        here.insert(self.root.clone(), Arc::downgrade(&w));
+        Ok(w)
+    }
+
+    pub(crate) fn write_once<T>(&self, act: impl FnOnce(&Writer) -> Answer<T>) -> Answer<T> {
+        let w = self.shared_writer()?;
+        let done = act(&w);
+        let here = writing_here();
+        drop(w);
+        drop(here);
+        done
     }
 
     pub(crate) fn rooms(&self) -> Answer<Vec<String>> {
@@ -189,6 +217,22 @@ fn read_events(path: &Path) -> Answer<Vec<Value>> {
 
 pub(crate) fn lines_of(rows: &[Value]) -> String {
     rows.iter().map(|r| format!("{r}\n")).collect()
+}
+
+pub(crate) fn only_people_saw(row: &Value) -> bool {
+    !is_msg(row) || row["per"].as_object().is_some_and(|per| per.keys().all(|m| is_person(m)))
+}
+
+fn doubted(rows: &[Value], after: i64) -> Option<Vec<Value>> {
+    let sure = |r: &Value| !is_msg(r) && r["unseen"] != true && row_end(r) > after;
+    rows.iter().any(sure).then(|| {
+        let split = |r: &Value| match sure(r) {
+            false => vec![r.clone()],
+            true if seq_of(r) > after => vec![gap_row(seq_of(r), row_end(r), true)],
+            true => vec![gap_row(seq_of(r), after, false), gap_row(after + 1, row_end(r), true)],
+        };
+        rows.iter().flat_map(split).collect()
+    })
 }
 
 fn whole(rows: Vec<Value>, from: i64, to: i64) -> Vec<Value> {
@@ -325,6 +369,40 @@ impl Room {
         Ok(())
     }
 
+    pub(crate) fn doubt_gaps(&mut self, after: i64) -> Answer<()> {
+        for span in self.archives.clone().iter().filter(|a| a.to > after) {
+            if let Some(rows) = doubted(&self.archive_rows(span)?, after) {
+                self.rewrite_archive(&span.day, &rows)?;
+            }
+        }
+        match doubted(&self.hot, after) {
+            Some(rows) => {
+                self.hot = rows;
+                self.rewrite_hot()
+            }
+            None => Ok(()),
+        }
+    }
+
+    pub(crate) fn pull_again_from(&mut self, start: i64) -> Answer<()> {
+        let floor = self.archives.last().map_or(self.cleared_to, |a| a.to);
+        let pulled = self.hot.iter().filter(|r| !only_people_saw(r)).map(row_end).next_back().unwrap_or(0);
+        let end = start.max(floor).max(pulled);
+        if end == self.end {
+            return Ok(());
+        }
+        self.hot.retain(|r| seq_of(r) <= end);
+        let reach = self.hot.last().map_or(floor, row_end);
+        if reach > end {
+            let cut = self.hot.pop().map(|r| gap_row(seq_of(&r), end, true));
+            self.hot.extend(cut);
+        } else if reach < end {
+            self.hot.push(gap_row(reach + 1, end, true));
+        }
+        self.end = end;
+        self.rewrite_hot()
+    }
+
     pub(crate) fn rewrite_hot(&mut self) -> Answer<()> {
         private_fs::write_private(&self.ledger.file(&self.id, "jsonl"), lines_of(&self.hot).as_bytes()).map_err(|e| failed(&format!("cannot rewrite the messages of {}", self.id), e))?;
         self.dirty = false;
@@ -376,6 +454,10 @@ impl Room {
 
     pub(crate) fn live(&self) -> Vec<String> {
         self.seats.iter().filter(|(_, s)| s["left_at_seq"].is_null()).map(|(m, _)| m.clone()).collect()
+    }
+
+    pub(crate) fn partners(&self) -> Vec<String> {
+        self.live().into_iter().filter(|m| !is_person(m)).collect()
     }
 
     pub(crate) fn seat(&self, member: &str) -> Answer<&Value> {

@@ -38,11 +38,23 @@ impl From<CallErr> for String {
 }
 
 pub async fn call(client: &reqwest::Client, relay_url: &str, token: &str, action: &str, node_key: Option<&str>, body: Value) -> Result<Value, CallErr> {
-    call_via(crate::relay::entry_global(), client, relay_url, token, action, node_key, body).await
+    call_via(crate::relay::entry_global(), crate::link_uplink::account_door().as_ref(), client, relay_url, token, action, node_key, body).await
 }
 
-pub(crate) async fn call_via(entry: &crate::relay::Entry, client: &reqwest::Client, relay_url: &str, token: &str, action: &str, node_key: Option<&str>, body: Value) -> Result<Value, CallErr> {
+const NO_NET: &str = "連不上後台，請檢查網路";
+fn answer_of(status: u16, v: Value) -> Result<Value, CallErr> {
+    let code = v.get("error").and_then(Value::as_str).unwrap_or("").to_string();
+    if (200..300).contains(&status) { Ok(v) } else { Err(CallErr { text: error_text(&code), code }) }
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) async fn call_via(entry: &crate::relay::Entry, link: Option<&crate::link_uplink::LentDoor>, client: &reqwest::Client, relay_url: &str, token: &str, action: &str, node_key: Option<&str>, body: Value) -> Result<Value, CallErr> {
     let net = |t: &str| CallErr { code: String::new(), text: t.to_string() };
+    match crate::link_uplink::ask_as_owner(link, relay_url, token, action, node_key, &body).await {
+        crate::link_uplink::Answer::Https => {}
+        crate::link_uplink::Answer::Lost => return Err(net(NO_NET)),
+        crate::link_uplink::Answer::Done(status, v) => return answer_of(status, v),
+    }
     let relay_url = entry.current(relay_url);
     let mut rb = client
         .post(format!("{relay_url}?action={action}"))
@@ -54,17 +66,15 @@ pub(crate) async fn call_via(entry: &crate::relay::Entry, client: &reqwest::Clie
     }
     let r = rb.send().await.map_err(|_| {
         entry.failed(&relay_url, None, "");
-        net("連不上後台，請檢查網路")
+        net(NO_NET)
     })?;
     let status = r.status();
     let text = r.text().await.map_err(|_| net("讀不到後台的回應"))?;
     entry.failed(&relay_url, Some(status.as_u16()), &text);
     if status.is_success() {
-        return serde_json::from_str(&text).map_err(|_| net("連不上後台，請檢查網路"));
+        return serde_json::from_str(&text).map_err(|_| net(NO_NET));
     }
-    let v: Value = serde_json::from_str(&text).unwrap_or(Value::Null);
-    let code = v.get("error").and_then(Value::as_str).unwrap_or("");
-    Err(CallErr { code: code.to_string(), text: error_text(code) })
+    answer_of(status.as_u16(), serde_json::from_str(&text).unwrap_or(Value::Null))
 }
 
 const OLD_SKIP_FILE: &str = "login_skipped";

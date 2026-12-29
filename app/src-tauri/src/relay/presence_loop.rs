@@ -2,6 +2,14 @@ use super::*;
 
 pub const PRESENCE_EVERY_MS: u64 = 60_000;
 
+pub const PRESENCE_LIVE_S: u64 = 600;
+
+pub const SETUP_UPDATE_BY_LINK: bool = false;
+
+pub(super) fn live_ms_of(v: &Value) -> u64 {
+    v.get("live_seconds").and_then(Value::as_u64).filter(|s| *s > 0).map_or(0, |s| s.min(PRESENCE_LIVE_S) * 1000)
+}
+
 const PRESENCE_SLOW_FACTOR: u32 = 5;
 
 pub async fn presence_loop<F, Fut>(r: &Relay, version: &str, first: Duration, every: Duration, mut on_ok: F)
@@ -10,6 +18,7 @@ where
     Fut: std::future::Future<Output = ()>,
 {
     tokio::time::sleep(first).await;
+    let mut pace = r.link.polls.watch();
     loop {
         if !r.report_presence(version, Duration::from_secs(10)).await {
             r.presence_wake.notified().await;
@@ -22,9 +31,22 @@ where
             tokio::time::sleep(every * PRESENCE_SLOW_FACTOR).await;
             continue;
         }
-        tokio::select! {
-            _ = tokio::time::sleep(every) => {}
-            _ = r.presence_wake.notified() => {}
+        let Some(live) = r.presence_live_wait() else {
+            tokio::select! {
+                _ = tokio::time::sleep(every) => {}
+                _ = r.presence_wake.notified() => {}
+            }
+            continue;
+        };
+        let due = tokio::time::Instant::now() + live;
+        loop {
+            tokio::select! {
+                _ = tokio::time::sleep_until(due) => break,
+                _ = r.presence_wake.notified() => break,
+                _ = pace.turned() => if !pace.is_slow() {
+                    break;
+                },
+            }
         }
     }
 }
@@ -170,6 +192,142 @@ mod tests {
             assert_eq!(lines.len(), 2, "進入與恢復各一行：{lines:?}");
             assert!(lines[0].contains(&format!("HTTP {bad}")) && lines[1].contains("recovered"), "{lines:?}");
         }
+    }
+
+    fn slow_pace(r: &Relay) {
+        r.link.polls.set(crate::poll_pace::Health::Well, || true);
+    }
+
+    fn spawn_loop(r: &Arc<Relay>, every: Duration) -> tokio::task::JoinHandle<()> {
+        let r2 = r.clone();
+        tokio::spawn(async move { presence_loop(&r2, "0.4.26", Duration::from_millis(1), every, || async {}).await })
+    }
+
+    async fn sent(seen: &Arc<Mutex<Vec<String>>>, want: usize) -> bool {
+        for _ in 0..200 {
+            if seen.lock().unwrap().len() >= want {
+                return true;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        false
+    }
+
+    #[tokio::test]
+    async fn _8823_連線正常已放慢_回報帶十分鐘_後台接受就不照每分鐘報_有變照樣馬上報() {
+        let (url, seen) = super::super::tests::fake_server_with(200, r#"{"ok":true,"live_seconds":600}"#);
+        let r = Arc::new(Relay::new(url, "k".into(), "H".into(), "H-ASN".into()).with_presence_live());
+        slow_pace(&r);
+        let h = spawn_loop(&r, Duration::from_millis(100));
+        assert!(sent(&seen, 1).await);
+        assert!(seen.lock().unwrap()[0].contains(r#""next_within":600"#), "{}", seen.lock().unwrap()[0]);
+        tokio::time::sleep(Duration::from_millis(400)).await;
+        assert_eq!(seen.lock().unwrap().len(), 1, "過了好幾個正常間隔也不再報");
+        r.set_presence("busy", "開會");
+        assert!(sent(&seen, 2).await, "狀態變了馬上報");
+        assert!(seen.lock().unwrap()[1].contains(r#""status":"busy""#));
+        h.abort();
+    }
+
+    #[tokio::test]
+    async fn _8823_沒放慢或後台沒回秒數_照每個間隔報_不帶秒數() {
+        let (url, seen) = super::super::tests::fake_server_with(200, r#"{"ok":true,"live_seconds":600}"#);
+        let r = Arc::new(Relay::new(url, "k".into(), "H".into(), "H-ASN".into()));
+        let h = spawn_loop(&r, Duration::from_millis(50));
+        assert!(sent(&seen, 3).await, "沒放慢照每個間隔報");
+        assert!(!seen.lock().unwrap().iter().any(|b| b.contains("next_within")));
+        h.abort();
+        let (url, seen) = super::super::tests::fake_server_with(200, r#"{"ok":true}"#);
+        let r = Arc::new(Relay::new(url, "k".into(), "H".into(), "H-ASN".into()).with_presence_live());
+        slow_pace(&r);
+        let h = spawn_loop(&r, Duration::from_millis(50));
+        assert!(sent(&seen, 3).await, "舊後台沒回秒數，就算放慢也照每個間隔報");
+        h.abort();
+    }
+
+    #[tokio::test]
+    async fn _8823_手機在前景_推播要看前景_不放慢也不帶秒數() {
+        let (url, seen) = super::super::tests::fake_server_with(200, r#"{"ok":true,"live_seconds":600}"#);
+        let r = Arc::new(Relay::new(url, "k".into(), "H".into(), "H-ASN".into()).with_foreground_report().with_presence_live());
+        r.set_foreground(true);
+        slow_pace(&r);
+        let h = spawn_loop(&r, Duration::from_millis(50));
+        assert!(sent(&seen, 3).await);
+        assert!(!seen.lock().unwrap().iter().any(|b| b.contains("next_within")));
+        h.abort();
+    }
+
+    #[tokio::test]
+    async fn _8823_安裝與更新請求還沒改走即時連線_這版不放慢也不帶秒數() {
+        let (url, seen) = super::super::tests::fake_server_with(200, r#"{"ok":true,"live_seconds":600}"#);
+        let r = Arc::new(Relay::new(url, "k".into(), "H".into(), "H-ASN".into()));
+        slow_pace(&r);
+        let h = spawn_loop(&r, Duration::from_millis(50));
+        assert!(sent(&seen, 3).await, "還是照每個間隔報");
+        assert!(!seen.lock().unwrap().iter().any(|b| b.contains("next_within")));
+        h.abort();
+    }
+
+    #[tokio::test]
+    async fn _8823_有更新或安裝請求還沒處理_照每個間隔報() {
+        let (url, seen) = super::super::tests::fake_server_with(200, r#"{"ok":true,"live_seconds":600,"update_requested":true}"#);
+        let r = Arc::new(Relay::new(url, "k".into(), "H".into(), "H-ASN".into()).with_presence_live());
+        slow_pace(&r);
+        let h = spawn_loop(&r, Duration::from_millis(50));
+        assert!(sent(&seen, 3).await, "更新請求還沒取走就不放慢");
+        assert!(!seen.lock().unwrap()[1].contains("next_within"));
+        h.abort();
+        let (url, seen) = super::super::tests::fake_server_with(200, r#"{"ok":true,"live_seconds":600,"setup_requested":true,"setup_requested_by":"u1"}"#);
+        let r = Arc::new(Relay::new(url, "k".into(), "H".into(), "H-ASN".into()).with_presence_live());
+        slow_pace(&r);
+        let h = spawn_loop(&r, Duration::from_millis(50));
+        assert!(sent(&seen, 3).await, "安裝請求還沒取走就不放慢");
+        assert!(!seen.lock().unwrap()[1].contains("next_within"));
+        h.abort();
+    }
+
+    #[tokio::test]
+    async fn _8823_先開始報再放慢_之後節奏只是補漏或門鈴變了_不多報() {
+        let (url, seen) = super::super::tests::fake_server_with(200, r#"{"ok":true,"live_seconds":600}"#);
+        let r = Arc::new(Relay::new(url, "k".into(), "H".into(), "H-ASN".into()).with_presence_live());
+        let h = spawn_loop(&r, Duration::from_millis(50));
+        assert!(sent(&seen, 1).await);
+        slow_pace(&r);
+        assert!(sent(&seen, 2).await);
+        tokio::time::sleep(Duration::from_millis(150)).await;
+        let n = seen.lock().unwrap().len();
+        assert_eq!(n, 2, "放慢那一刻已經在等，不因為節奏變了馬上再報");
+        assert!(seen.lock().unwrap()[n - 1].contains("next_within"));
+        r.link.polls.caught(true);
+        r.link.polls.bell(true);
+        r.link.polls.caught(false);
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        assert_eq!(seen.lock().unwrap().len(), n, "補漏、門鈴變了都不是在線變了");
+        h.abort();
+    }
+
+    #[tokio::test]
+    async fn _8823_放慢中連線斷了_馬上回到每個間隔報() {
+        let (url, seen) = super::super::tests::fake_server_with(200, r#"{"ok":true,"live_seconds":600}"#);
+        let r = Arc::new(Relay::new(url, "k".into(), "H".into(), "H-ASN".into()).with_presence_live());
+        slow_pace(&r);
+        let h = spawn_loop(&r, Duration::from_millis(50));
+        assert!(sent(&seen, 1).await);
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        assert_eq!(seen.lock().unwrap().len(), 1);
+        r.link.polls.set(crate::poll_pace::Health::Lost, || true);
+        assert!(sent(&seen, 3).await, "連線斷了就不放慢");
+        assert!(!seen.lock().unwrap()[2].contains("next_within"));
+        h.abort();
+    }
+
+    #[test]
+    fn _8823_後台接受的秒數_超過十分鐘照十分鐘_沒有或是零當沒接受() {
+        assert_eq!(live_ms_of(&serde_json::json!({ "live_seconds": 600 })), 600_000);
+        assert_eq!(live_ms_of(&serde_json::json!({ "live_seconds": 9999 })), 600_000);
+        assert_eq!(live_ms_of(&serde_json::json!({ "live_seconds": 0 })), 0);
+        assert_eq!(live_ms_of(&serde_json::json!({ "live_seconds": "600" })), 0);
+        assert_eq!(live_ms_of(&serde_json::json!({ "ok": true })), 0);
     }
 
     fn no_english(s: &str) -> bool {
