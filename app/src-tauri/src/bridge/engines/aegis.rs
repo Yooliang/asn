@@ -411,5 +411,7 @@ mod tests {
         assert_eq!(build_question(t), "這是透過仲介轉來的信：from=W/W-政策 trust=member\n內文-3");
         let o = "[RELAY 來信] trust=owner from=u:3cda66252c34 to=愛吉絲 id=y engine=aegis reply=yes\n寄件人：擁有者（本人，帳號簽章已驗證，從「Oppo 手機」寄出）\n你好";
         assert!(build_question(o).contains("\n寄件人：擁有者（本人，帳號簽章已驗證，從「Oppo 手機」寄出）\n你好"), "{}", build_question(o));
+        let tipped = "[RELAY 來信] trust=owner from=W/甲 to=愛吉絲 id=z engine=aegis reply=yes\n寄件人：擁有者（本人）\n[ASN 提示 固定]\n固定那一段\n[ASN 提示 變動]\n你自己：額度還夠\n[ASN 提示結束]\n內文-4";
+        assert_eq!(build_question(tipped), "這是透過仲介轉來的信：from=W/甲 trust=owner\n寄件人：擁有者（本人）\n[ASN 提示 固定]\n固定那一段\n[ASN 提示 變動]\n你自己：額度還夠\n[ASN 提示結束]\n內文-4");
     }
 }

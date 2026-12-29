@@ -65,5 +65,6 @@ async fn 額度用完扣住的信_恢復後送出去前再看一次_不會還寫
     h.core.tick(TQ + 1000 + HOUR).await;
     let t = letter(&h);
     assert_eq!(h.said().len(), 2);
+    assert!(h.fr.st.lock().unwrap().inbox_queries.iter().all(|q| q.contains("exclude=")), "再看一次也不收寄給收發室自己的信");
     assert!(t.contains("你自己：額度用完了") && t.contains("又看了一次") && t.contains("你自己：額度還夠"), "原本記的留著，後面是現在的：{t}");
 }

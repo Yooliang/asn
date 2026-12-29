@@ -7,9 +7,6 @@ use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
 const BUILTIN: &str = include_str!("../../../../../shared/mail-tips.json");
-pub const TIPS_HEAD: &str = "[ASN 提示";
-const TIPS_FOOT: &str = "[ASN 提示結束]";
-const LEGACY_CALL_LINE: &str = "（語音通話中，請簡短口語回答）";
 const ASK_MAX: usize = 10;
 const ASK_AGAIN_MS: u64 = 600_000;
 const FRESH_MS: u64 = 1_800_000;
@@ -17,6 +14,14 @@ const FRESH_MS: u64 = 1_800_000;
 fn builtin() -> &'static Value {
     static TEXTS: OnceLock<Value> = OnceLock::new();
     TEXTS.get_or_init(|| serde_json::from_str(BUILTIN).expect("shared/mail-tips.json"))
+}
+
+fn tips_head() -> &'static str {
+    builtin()["fixed"]["head"].as_str().and_then(|h| h.rsplit_once(' ')).map_or("", |(head, _)| head)
+}
+
+fn tips_foot() -> &'static str {
+    builtin()["foot"].as_str().unwrap_or_default()
 }
 
 fn version_of(v: &Value) -> Option<u64> {
@@ -46,8 +51,8 @@ fn usable(texts: &Value) -> bool {
     version_of(texts).is_some()
         && texts["fixed"]["common"].is_array()
         && texts["fixed"]["vendors"]["auto"].is_array()
-        && texts["foot"].as_str().is_some_and(|f| f.starts_with(TIPS_FOOT))
-        && ["fixed", "changing"].iter().all(|k| texts[*k]["head"].as_str().is_some_and(|h| h.starts_with(TIPS_HEAD) && !h.starts_with(TIPS_FOOT)))
+        && texts["foot"].as_str().is_some_and(|f| f.starts_with(tips_foot()))
+        && ["fixed", "changing"].iter().all(|k| texts[*k]["head"].as_str().is_some_and(|h| h.starts_with(tips_head()) && !h.starts_with(tips_foot())))
         && [["fixed", "head"], ["fixed", "about"], ["changing", "head"], ["changing", "about"]].iter().all(|p| has(p))
         && ["line", "line_with_state", "from", "self", "late"].iter().all(|k| has(&["changing", "status", *k]))
         && has(&["changing", "status", "quota", "unknown"])
@@ -252,7 +257,7 @@ fn body_without_acts(body: &str, tips: &Value, texts: &[&Value]) -> String {
     let line = |s: &str| s.trim_end_matches('\r').trim().to_string();
     let mut lines: Vec<&str> = body.split('\n').collect();
     let nudge = |l: &str| l == LEGACY_NUDGE_HINT || act_lines(texts, "nudge").iter().any(|n| n == l);
-    let call = |l: &str| l == LEGACY_CALL_LINE || act_lines(texts, "call").iter().any(|c| format!("（{c}）") == l);
+    let call = |l: &str| act_lines(texts, "call").iter().flat_map(|c| [c.as_str(), c.split('；').next().unwrap_or(c)]).any(|c| l.strip_prefix('（').and_then(|l| l.strip_suffix('）')) == Some(c));
     if acts.contains(&"nudge") && lines.get(1).is_some_and(|l| nudge(&line(l))) {
         lines.remove(1);
     }
@@ -263,8 +268,8 @@ fn body_without_acts(body: &str, tips: &Value, texts: &[&Value]) -> String {
 }
 
 fn section_range(lines: &[&str]) -> Option<(usize, usize)> {
-    let from = lines.iter().position(|l| l.starts_with(TIPS_HEAD))?;
-    let to = from + lines[from..].iter().position(|l| l.starts_with(TIPS_FOOT))?;
+    let from = lines.iter().position(|l| l.starts_with(tips_head()))?;
+    let to = from + lines[from..].iter().position(|l| l.starts_with(tips_foot()))?;
     Some((from, to))
 }
 
@@ -284,7 +289,7 @@ pub fn without_section(text: &str) -> String {
 pub fn for_old_pi(text: &str) -> Option<String> {
     let lines: Vec<&str> = text.split('\n').collect();
     let (from, to) = section_range(&lines)?;
-    let changing = lines[from + 1..to].iter().position(|l| l.starts_with(TIPS_HEAD)).map(|i| &lines[from + 1 + i..=to]).unwrap_or_default();
+    let changing = lines[from + 1..to].iter().position(|l| l.starts_with(tips_head())).map(|i| &lines[from + 1 + i..=to]).unwrap_or_default();
     let note = super::responsive_note("pi");
     Some([&lines[..from], &[note.as_str()], changing, &lines[to + 1..]].concat().join("\n"))
 }
