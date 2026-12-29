@@ -36,7 +36,7 @@ ENGINE = os.environ.get("ASN_CLOUD_ENGINE") or os.environ.get("ASN_CLOUD_VENDOR"
 MODEL = os.environ.get("ASN_CLOUD_MODEL") or ""
 DETAIL = os.environ.get("ASN_CLOUD_DETAIL") or ""
 NODE = os.environ.get("ASN_RELAY_ID") or ""
-ASN_VERSION = "0.4.25"
+ASN_VERSION = "0.4.26"
 LEGACY_RELAY_HOST = "etccgmkrosbzpltudlgt.supabase.co"
 LEGACY_RELAY_URL = f"https://{LEGACY_RELAY_HOST}/functions/v1/relay"
 NEW_RELAY_URL = "https://relay.myasn.app"
@@ -484,6 +484,12 @@ def pull_rooms(seen, new, book=None, out=None):
                 last = room.get("last_seq") or 0
                 read = mine.get("read_seq")
                 since = max(last if read is None else read, last - 200)
+            last_seq = room.get("last_seq")
+            if type(last_seq) is int and type(since) is int and last_seq <= since:
+                if first:
+                    cursors[key] = since
+                    dirty = True
+                continue
             agent = mine["member"].split("~", 1)[1] if "~" in mine.get("member", "") else ""
             q = "&room=" + urllib.parse.quote(str(room.get("id"))) + f"&since={since}&limit=200"
             if agent:

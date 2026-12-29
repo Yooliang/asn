@@ -16,7 +16,7 @@ fn link_core_6202_vectors() {
     for case in vectors["cases"].as_array().expect("cases") {
         let mut core = LinkCore::new(LinkConfig::from_json(&case["config"]));
         if let Some(hello) = case["config"].get("hello") {
-            core = core.with_hello(hello["kind"].as_str().expect("kind"), hello["ver"].as_str().expect("ver"));
+            core = core.with_hello(hello["kind"].as_str().expect("kind"), hello["ver"].as_str().expect("ver")).with_news(hello["news"].as_i64().unwrap_or(0));
         }
         for (i, event) in case["events"].as_array().expect("events").iter().enumerate() {
             assert_eq!(Value::Array(core.handle(event)), case["expect"][i], "{} step {}", case["name"], i + 1);
