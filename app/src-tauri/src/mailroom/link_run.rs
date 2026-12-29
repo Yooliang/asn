@@ -38,11 +38,13 @@ pub(crate) struct Rings {
     pub(crate) polls: PollPace,
     #[cfg(test)]
     pub(crate) mid_turn: Mutex<Option<Arc<dyn Fn() + Send + Sync>>>,
+    #[cfg(test)]
+    pub(crate) mid_read: Mutex<Option<Arc<dyn Fn() + Send + Sync>>>,
 }
 
 impl Default for Rings {
     fn default() -> Rings {
-        Rings { out: broadcast::channel(RING_BACKLOG).0, turns: watch::channel(0).0, replaced: watch::channel(false).0, retries: watch::channel(0).0, door: Default::default(), on: AtomicBool::new(false), polls: PollPace::default(), #[cfg(test)] mid_turn: Mutex::new(None) }
+        Rings { out: broadcast::channel(RING_BACKLOG).0, turns: watch::channel(0).0, replaced: watch::channel(false).0, retries: watch::channel(0).0, door: Default::default(), on: AtomicBool::new(false), polls: PollPace::default(), #[cfg(test)] mid_turn: Mutex::new(None), #[cfg(test)] mid_read: Mutex::new(None) }
     }
 }
 
@@ -62,13 +64,17 @@ impl Rings {
     pub(crate) fn turn_foreground(&self, change: impl FnOnce() -> bool) -> bool {
         self.turns.send_if_modified(|n| {
             let moved = change();
-            #[cfg(test)]
-            if let Some(mid) = lock(&self.mid_turn).clone() {
-                mid();
-            }
             *n += u64::from(moved);
             moved
         })
+    }
+
+    #[cfg(test)]
+    pub(crate) fn hold(hook: &Mutex<Option<Arc<dyn Fn() + Send + Sync>>>) {
+        let h = lock(hook).clone();
+        if let Some(h) = h {
+            h();
+        }
     }
 
     pub(crate) fn replaced(&self) -> bool {
@@ -108,6 +114,8 @@ impl Front {
 
     fn left(&mut self) -> Option<Duration> {
         let _seen = self.turns.borrow_and_update();
+        #[cfg(test)]
+        Rings::hold(&self.relay.link.mid_read);
         self.relay.foreground_left()
     }
 
