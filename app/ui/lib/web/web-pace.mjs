@@ -2,6 +2,11 @@ import { sinceMs } from '../core/paced-query.mjs'
 
 export const PACE_EVENT = 'relay-pace'
 export const PACE_SLOW = Object.freeze({ mail_ms: 10 * 60_000, for_ms: 150_000, pull: false })
+export const RESUME_MS = 10 * 60_000
+export const CAUGHT_MAIL_MS = 2 * 60 * 60_000
+export const PACE_CAUGHT = Object.freeze({ ...PACE_SLOW, mail_ms: CAUGHT_MAIL_MS, resume_ms: RESUME_MS })
+const NEWS_KEYS = ['changed', 'pending']
+const newsPart = p => Object.fromEntries(NEWS_KEYS.filter(k => Array.isArray(p?.[k]) && p[k].length).map(k => [k, p[k].filter(x => typeof x === 'string')]))
 
 export const LIST_SLOW_MS = 5 * 60_000
 export const withList = (p, bellUp) => (p.mail_ms > 0 && bellUp ? { ...p, list_ms: LIST_SLOW_MS } : p)
@@ -15,6 +20,8 @@ export function createWebPace({ steadyMs, now, show, tell }) {
   let unanswered = false
   let leading = false
   let slow = false
+  let caught = false
+  const slowPace = () => (caught ? PACE_CAUGHT : PACE_SLOW)
   const apply = p => {
     const on = p.mail_ms !== null
     if (!on && !slow) return
@@ -30,14 +37,30 @@ export function createWebPace({ steadyMs, now, show, tell }) {
   return {
     joined() { listenFrom = now() },
     hear(p) {
+      const news = newsPart(p)
+      if (p?.mail_ms === undefined && p?.for_ms === undefined && Object.keys(news).length) { show(news); return }
       if (!(p?.mail_ms > 0)) apply(normal(p?.pull === true))
-      else if (now() - listenFrom >= steadyMs) apply(PACE_SLOW)
+      else if (now() - listenFrom >= steadyMs) { caught = p.resume_ms > 0; apply(slowPace()) }
     },
     taken() { leading = true; restore(true) },
     ready() { if (calmFrom === null) { calmFrom = now(); beatAt = calmFrom } },
-    retell() { if (slow) show(PACE_SLOW) },
+    retell() { if (slow) show(slowPace()) },
     slow: () => slow,
-    lost(pull = true) { calmFrom = null; unanswered = false; restore(pull) },
+    leading: () => leading && slow,
+    caught(on) {
+      if (on === caught) return
+      caught = on
+      if (!leading || !slow) return
+      tell(slowPace())
+      show(slowPace())
+    },
+    news(p) {
+      const news = newsPart(p)
+      if (!Object.keys(news).length) return
+      show(news)
+      if (leading) tell(news)
+    },
+    lost(pull = true) { calmFrom = null; unanswered = false; caught = false; restore(pull) },
     sent(frame) {
       if (frame?.t !== 'ping') return
       if (unanswered && calmFrom !== null) shaken()
@@ -51,8 +74,8 @@ export function createWebPace({ steadyMs, now, show, tell }) {
       beatAt = now()
       if (beatAt - calmFrom < steadyMs) return
       leading = true
-      tell(PACE_SLOW)
-      apply(PACE_SLOW)
+      tell(slowPace())
+      apply(slowPace())
     },
   }
 }

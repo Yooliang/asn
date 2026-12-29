@@ -1,8 +1,8 @@
 import { createLinkLine, LINK_REST_MS, LINK_STEADY_MS } from '../link/link-line.mjs'
 import { getLocal, sessionStore, setLocal } from '../settings/local-prefs.mjs'
 import { BELL_EVENT } from './web-bell.mjs'
-import { createWebPace, PACE_EVENT, withList } from './web-pace.mjs'
-import { createResume, createResumeGate, createResumeStore, newsOf, newsOfFrame } from './web-resume.mjs'
+import { createWebPace, PACE_EVENT, RESUME_MS, withList } from './web-pace.mjs'
+import { createMarks, createResume, createResumeGate, createResumeStore, newsOf, newsOfFrame } from './web-resume.mjs'
 import { createTabSeat } from './web-tab.mjs'
 import { incoming, LINK_TOKEN_ACTION, outgoing } from './web-uplink.mjs'
 import { sinceMs } from '../core/paced-query.mjs'
@@ -12,6 +12,7 @@ export const LINK_HIDDEN_MS = 10 * 60_000
 export const LINK_LATE_MS = 5 * 60_000
 export const LINK_SPREAD_MS = 10_000
 export const seatName = node => `asn-link:${node}`
+const isPresence = v => typeof v === 'object' && v !== null && !Array.isArray(v)
 
 export function createCursorStore({ node, storage }) {
   const prefix = `${node}:`
@@ -32,6 +33,7 @@ export function createWebLink({
   makeSocket,
   storage = sessionStore(),
   setTimer = (fn, ms) => setTimeout(fn, ms), clearTimer = id => clearTimeout(id), now = () => Date.now(), random, onState = () => {}, bellUp = () => false, log = console.warn,
+  livePresence = () => null, coverPresence = () => {},
 }) {
   let node = ''
   let seat = null
@@ -45,6 +47,10 @@ export function createWebLink({
   let pressedAt = null
   let uplinkOn = false
   let quietAt = -Infinity
+  let marks = createMarks()
+  let catchUp = null
+  let catchTimer = null
+  let marksFull = false
 
   const settle = state => {
     if (late !== null) clearTimer(late)
@@ -69,7 +75,31 @@ export function createWebLink({
   const take = news => { ring(news); if (news.rooms) kept?.advance(news.rooms) }
   const announce = news => { take(news); seat?.tell(news) }
   const lentNews = news => (news.mail ? { ...news, mail: news.mail.map(m => ({ ...m, shared: true })) } : news)
+  const resumeFailed = e => { log('[ASN]', `常駐連線補漏失敗，改用原本的拉信：${String(e?.message ?? e)}`) }
+  const answered = got => {
+    if (isPresence(got?.presence)) coverPresence(got.presence)
+    const r = marks.take(got)
+    marksFull = r.full
+    pace.caught(r.caught)
+    if (r.caught) pace.news(r)
+  }
+  const unarm = () => {
+    if (catchTimer !== null) clearTimer(catchTimer)
+    catchTimer = null
+  }
+  const arm = () => {
+    if (catchTimer !== null || !catchUp || !marksFull || !pace.leading()) return
+    catchTimer = setTimer(async () => {
+      catchTimer = null
+      const mine = link
+      if (!mine || mine.state() !== 'connected' || !pace.leading()) return
+      try { await catchUp(() => link === mine, true) } catch (e) { resumeFailed(e); pace.caught(false) }
+      arm()
+    }, RESUME_MS)
+  }
   const closeLink = () => {
+    unarm()
+    catchUp = null
     pace.lost()
     const old = link
     link = null
@@ -88,14 +118,15 @@ export function createWebLink({
       base, askToken: () => backend.call(LINK_TOKEN_ACTION, { body: {} }), sink, store: createCursorStore({ node, storage }), hello: { kind: 'web', ver: version },
       pack: frame => { pace.sent(frame); return outgoing(frame) }, unpack: incoming, spreadMs: LINK_SPREAD_MS,
       through: pass => {
+        catchUp = createResume({ backend, store: kept, deliver: announce, answered, extras: () => { const presence = livePresence(); return { marks: marks.sent(), ...(presence ? { presence } : {}) } } })
         gate = createResumeGate({
-          resume: createResume({ backend, store: kept, deliver: announce }), pass,
+          resume: catchUp, pass,
           resynced: seq => link?.resynced(seq),
-          onFail: e => { log('[ASN]', `常駐連線補漏失敗，改用原本的拉信：${String(e?.message ?? e)}`); announce(newsOf(null)) },
+          onFail: e => { resumeFailed(e); announce(newsOf(null)) },
           onReady: () => { pace.ready(); settle('up') },
         })
         const { receive } = gate
-        return frame => { receive(frame); pace.heard(frame) }
+        return frame => { receive(frame); pace.heard(frame); arm() }
       },
       onDial: waiting,
       onOpen: () => { quietAt = -Infinity; void gate?.start() },
@@ -137,6 +168,8 @@ export function createWebLink({
       if (!locks || !makeChannel) { log('[ASN]', '這個瀏覽器做不到只留一個分頁連線，照舊只用門鈴'); return }
       node = next
       kept = createResumeStore({ node, storage, log })
+      marks = createMarks()
+      marksFull = false
       pace.joined()
       try {
         seat = createTabSeat({ name: seatName(node), locks, makeChannel, onTaken: () => { pace.taken(); openLink() }, onLeft: closeLink, onNews: news => (news?.pace ? pace.hear(news.pace) : take(lentNews(newsOf(news)))), log })
@@ -154,6 +187,7 @@ export function createWebLink({
     uplink: () => (uplinkOn && sinceMs(quietAt, now()) >= LINK_REST_MS && link?.state() === 'connected' ? { request: ask } : null),
     bellLost: () => pace.retell(),
     slow: () => pace.slow(),
+    covering: () => catchTimer !== null,
     state: () => link?.state() ?? (seat ? 'waiting' : 'off'),
   }
 }

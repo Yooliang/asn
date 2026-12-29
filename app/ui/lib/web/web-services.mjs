@@ -30,7 +30,7 @@ export function createWebServices({ backend, session, base, anon, version, scree
     shown = key
     if (key) notice.show({ onAction: reconnect }, key)
   }
-  const link = createWebLink({ backend, base, emit, screen, version, ...linkDeps, bellUp: () => bell.joined(), onState: state => { linked = state; tell() } })
+  const link = createWebLink({ backend, base, emit, screen, version, ...linkDeps, bellUp: () => bell.joined(), livePresence: () => presence.liveBody(), coverPresence: got => presence.covered(got), onState: state => { linked = state; tell() } })
   const bell = createBell({
     backend, base, anon, emit, ...bellDeps,
     onWho: who => link.configure(who),
@@ -38,7 +38,7 @@ export function createWebServices({ backend, session, base, anon, version, scree
     onLost: () => link.bellLost(),
     onUp: () => { hide(); if (linked === 'replaced') tell() },
   })
-  const presence = createPresence({ backend, session, version, screen, win, tabs, slow: () => link.slow() })
+  const presence = createPresence({ backend, session, version, screen, win, tabs, slow: () => link.slow(), covering: () => link.covering() })
   tabs?.onMail(() => { if (session.signedIn()) emit(BELL_EVENT, { kind: 'mail' }) })
   const sync = signedIn => {
     if (signedIn) { presence.start(); bell.start() } else { presence.stop(); bell.stop(); link.stop(); hide() }

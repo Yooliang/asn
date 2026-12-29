@@ -3,16 +3,18 @@ import { sinceMs } from '../core/paced-query.mjs'
 export const PRESENCE_MS = 60_000
 export const PRESENCE_HIDDEN_MS = 240_000
 export const PRESENCE_LIVE_S = 600
+export const COVER_SPARE_MS = 60_000
 export const STAY_AGAIN_MS = 3000
 export const WEB_WINDOW_NAME = '網頁'
 export const WEB_MAIL_AGENT = 'web'
 
-export function createPresence({ backend, session, version, screen, win = globalThis, setTimer = setInterval, clearTimer = clearInterval, now = Date.now, log = console.warn, tabs = null, later = setTimeout, slow = () => false }) {
+export function createPresence({ backend, session, version, screen, win = globalThis, setTimer = setInterval, clearTimer = clearInterval, now = Date.now, log = console.warn, tabs = null, later = setTimeout, slow = () => false, covering = () => false }) {
   let timer = null
   let sentAt = -Infinity
   let liveMs = 0
   const body = status => ({ window_name: WEB_WINDOW_NAME, version, status, foreground: screen.visible() })
-  const gapNow = () => (slow() && liveMs > 0 ? liveMs : screen.visible() ? PRESENCE_MS : PRESENCE_HIDDEN_MS)
+  const gapNow = () => (slow() && liveMs > 0 ? liveMs + (covering() ? COVER_SPARE_MS : 0) : screen.visible() ? PRESENCE_MS : PRESENCE_HIDDEN_MS)
+  const liveOf = got => (Number.isInteger(got?.live_seconds) && got.live_seconds > 0 ? Math.min(got.live_seconds, PRESENCE_LIVE_S) * 1000 : 0)
   const beat = async force => {
     if (!session.signedIn()) return
     if (!force && sinceMs(sentAt, now()) < gapNow() - 5000) return
@@ -25,7 +27,7 @@ export function createPresence({ backend, session, version, screen, win = global
         return
       }
       const got = await backend.call('asn_presence', { body: { ...body('online'), next_within: PRESENCE_LIVE_S } })
-      liveMs = Number.isInteger(got?.live_seconds) && got.live_seconds > 0 ? Math.min(got.live_seconds, PRESENCE_LIVE_S) * 1000 : 0
+      liveMs = liveOf(got)
     } catch (e) {
       liveMs = 0
       log('[ASN]', `網頁在線回報失敗：${String(e?.message ?? e)}`)
@@ -55,5 +57,10 @@ export function createPresence({ backend, session, version, screen, win = global
     },
     beat,
     leave,
+    liveBody: () => (timer !== null && session.signedIn() && slow() ? { ...body('online'), next_within: PRESENCE_LIVE_S } : null),
+    covered(got) {
+      sentAt = now()
+      liveMs = liveOf(got)
+    },
   }
 }
