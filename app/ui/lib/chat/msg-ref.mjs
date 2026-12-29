@@ -91,9 +91,10 @@ const BLOCKED_BEFORE = /[A-Za-z0-9_/#&]$/
 const BLOCKED_BEFORE_FULL = /[A-Za-z0-9_/#&.\-:@]$/
 
 // 在 renderMarkdown（＋markMentions）輸出的安全 HTML 裡，把可以點的編號包成標記。只動標籤之間的文字；code／pre／a 裡面不動。
-// ctx：{ room, lo, hi, repo }。輸出的標記只有固定的 class／role／tabindex 與 data-ref（group|github）、data-n（數字）、
+// ctx：{ room, lo, hi, repo, tab }。tab 是這則訊息目前的 tabindex（roving，#8641）：只有可 Tab 的那一則給 0，其餘 -1；沒給當 0。輸出的標記只有固定的 class／role／tabindex 與 data-ref（group|github）、data-n（數字）、
 // data-repo（已驗過的擁有者/repo，只有 github）、title（固定句子加驗過的 repo）。
 export function linkRefs(html, ctx = {}) {
+  const tab = ctx.tab === -1 ? -1 : 0
   const s = String(html ?? '')
   if (!s.includes('#')) return s
   let skip = 0, named = false
@@ -112,13 +113,13 @@ export function linkRefs(html, ctx = {}) {
       if (owner !== undefined) {
         const full = `${owner}/${repoName}`
         if (BLOCKED_BEFORE_FULL.test(before) || /&amp;$/.test(before) || !parseRepo(full)) return all
-        return `<span class="msg-ref" role="link" tabindex="0" data-ref="github" data-n="${n}" data-repo="${esc(full)}" title="${esc(refTip('github', n, full))}">${esc(repoName)}#${n}</span>`
+        return `<span class="msg-ref" role="link" tabindex="${tab}" data-ref="github" data-n="${n}" data-repo="${esc(full)}" title="${esc(refTip('github', n, full))}">${esc(repoName)}#${n}</span>`
       }
       if (BLOCKED_BEFORE.test(before) || /&amp;$/.test(before)) return all
       const kind = refKind({ n, room: ctx.room === true, lo: ctx.lo, hi: ctx.hi, cue: groupCue(before, seg.slice(at + all.length)), repo: ctx.repo })
       if (!kind) return all
       const repo = kind === 'github' ? ctx.repo : ''
-      return `<span class="msg-ref" role="link" tabindex="0" data-ref="${kind}" data-n="${n}"${repo ? ` data-repo="${esc(repo)}"` : ''} title="${esc(refTip(kind, n, repo))}">#${n}</span>`
+      return `<span class="msg-ref" role="link" tabindex="${tab}" data-ref="${kind}" data-n="${n}"${repo ? ` data-repo="${esc(repo)}"` : ''} title="${esc(refTip(kind, n, repo))}">#${n}</span>`
     })
   }).join('')
 }
