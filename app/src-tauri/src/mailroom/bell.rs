@@ -302,8 +302,8 @@ pub async fn run_channel_via(entry: &'static crate::relay::Entry, beat: Duration
             loop {
                 tokio::select! {
                     _ = &mut stop => { fail_all(&mut pending, NOT_CONNECTED); let _ = ws.close(None).await; return }
-                    _ = hb.tick() => {
-                        if !std::mem::replace(&mut heard, false) { break }
+                    due = hb.tick() => {
+                        if !std::mem::replace(&mut heard, false) && due.elapsed() < beat / 2 { break }
                         pending.retain(|_, (at, _)| at.elapsed() < ACK_WAIT);
                         r += 1;
                         if ws.send(Message::text(heartbeat_msg(r))).await.is_err() { break }
