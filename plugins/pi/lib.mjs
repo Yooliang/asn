@@ -78,7 +78,8 @@ export function guardAsnSendInput(input) {
   return undefined
 }
 
-export function runSend(argv, exec, { timeoutMs = argv.includes('--file') ? 300000 : 60000, signal } = {}) {
+// asn-cli 自己最久約 82 秒才會回話（#8736 第 1 處）：等候 120 秒比它長，不先停掉它。
+export function runSend(argv, exec, { timeoutMs = argv.includes('--file') ? 300000 : 120000, signal } = {}) {
   return new Promise((resolve) => {
     const [file, ...args] = argv
     exec(file, args, { timeout: timeoutMs, windowsHide: true, signal, maxBuffer: 1024 * 1024 }, (err, stdout, stderr) => {

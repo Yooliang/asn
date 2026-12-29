@@ -10,6 +10,9 @@ export type SendInput = {
 }
 
 export const MAX_FILES = 4
+// asn-cli 自己最久約 82 秒才會回話（#8736 第 1 處）：等候要比它長，不然 60 秒先停掉它，
+// 它來不及說「可能已經送到」，AI 以為沒寄出重寄變兩封。帶檔案的另給 300 秒。
+export const SEND_TIMEOUT_MS = 120000
 
 export function sendFiles(i: SendInput): string[] {
   return (Array.isArray(i.files) ? i.files : []).map(f => String(f ?? '').trim()).filter(Boolean)
