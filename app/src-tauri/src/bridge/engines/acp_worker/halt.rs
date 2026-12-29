@@ -82,6 +82,17 @@ impl Worker {
         d.stop();
     }
 
+    pub(super) fn drop_unfinished_start(&self) {
+        let left = {
+            let mut s = self.st.lock().unwrap();
+            s.driver_gen += 1;
+            [s.driver.take(), s.pending.take()]
+        };
+        for d in left.into_iter().flatten() {
+            d.stop();
+        }
+    }
+
     pub fn halt_turn(&self) -> Result<bool, String> {
         let id = {
             let s = self.st.lock().unwrap();

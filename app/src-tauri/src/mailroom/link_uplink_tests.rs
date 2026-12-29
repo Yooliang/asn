@@ -93,7 +93,7 @@ async fn _6205_電腦與手機_連線接通後同一個出口改走連線_欄位
 
 #[tokio::test]
 async fn _6205_旗標沒開_連線接著也一個請求都不送_群組發言不多帶欄位() {
-    for settings in [on(), Some(json!({"link_uplink": true})), Some(json!({"link_enabled": true, "link_uplink": "true"}))] {
+    for settings in [on(), Some(json!({"link_enabled": false, "link_uplink": true})), Some(json!({"link_enabled": true, "link_uplink": "true"}))] {
         let mut s = uplink(|r| done(r, 200, json!({}))).await;
         let rig = rig(&s.base, settings.clone(), pace());
         if rig.task.is_some() {

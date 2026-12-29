@@ -71,6 +71,12 @@ supabase/
 
 - `relay-purge-text-90d`（pg_cron）：每天 03:19（UTC）把超過 90 天的內容刪掉：開新夥伴的第一句話、夥伴動作附的交接說明、群組確認與補卡請求的摘要（那筆紀錄本身留著）；過期超過 90 天又沒人用過的群組邀請整筆刪，用過的留著。migration `20261224486700`。
 
+### 少給已有的內文（`room_read` 的 `held_to`、`chat_history` 的 `held`，#5162）
+
+`room_read` 可帶 `held_to`（正整數，選填）：從這次的 `since` 之後起，這一端的帳本連續有內文到第幾號。這一號以前的訊息照樣回，只少 `body`；沒帶或不是正整數時回應和原本逐字相同。邏輯在 `_shared/held_rows.ts`，用法見 [design/INBOX-LEDGER-5162.md](design/INBOX-LEDGER-5162.md) 第 9.5 節。`room_read` 讀兩人對話時、以及帶 `by_node` 時不看這個參數。
+
+`chat_history` 可帶 `held`（`{ room, from, to }`，選填）：這一端的帳本有這個兩人對話的第 `from` 到第 `to` 號。落在裡面的信照樣回，只少 `body`；沒帶或三樣不齊就照給全文。`dm_rooms` 打開時，`chat_history` 從兩人對話來的信多帶 `room`、`seq`（和 `inbox` 一樣），舊版不認得就略過；關著時回應逐字不變（migration `20261229850000_chat_history_room_seq.sql`）。
+
 ### 附件（照片與檔案）
 
 私有 Storage bucket `attachments`＋表 `relay.attachments`；動作 `attach_init`、`attach_commit`、`attach_url`、`attach_sweep`，`send`／`room_post` 可帶 `attachment_ids`，`inbox`／`room_read` 回的信多一個 `attachments` 欄位。設計、授權、型別白名單與部署順序見 [ATTACHMENTS.md](ATTACHMENTS.md)。
@@ -90,7 +96,30 @@ supabase/
 - 推送走 `_shared/link_internal.ts` 的 `pushLink`，逾時 3 秒；沒有連線或送不到就停在那一則。整段在背景跑，失敗只記 `link_push`、`link_internal` 加固定字樣，不影響寄信與發言。
 - 叫本機來領指令（#6222、#6223、#6224、#8821）：權限回答、終端核准、遠端密碼、帳號切換、看畫面、指紋核對、夥伴操作（叫停、換班、改名這類）、開新夥伴八種，`ring` 旁另走 `pushCommand`，推一個 `{ v: 1, t: "cmd", kind }`，只有種類、沒有序號與內容。`public.asn_relay_link_cmd_target`（migration `20261224350000_link_cmd.sql`，唯讀）只給電腦、手機、無畫面節點，網頁與雲端節點不推；開關與上面相同。本機收到後照舊用節點金鑰走 HTTPS 領取，授權檢查都在那裡。
 - 選到別台時當場問登入狀態（#6956）：`acct_list` 帶 `ask: true`，授權照讀清單那一套（`asn_relay_acct_list`），過了才由 `askNode` 推一個 `{ v: 1, t: "cmd", kind: "acct_ask" }` 給那一台，那台立刻多回報一次帳號，不敲門鈴。給誰由 `public.asn_relay_link_cmd_node`（migration `20261224440000_link_cmd_node.sql`，唯讀，用設備代號查上一條那支函式）決定。回應是原本那份清單多一欄 `asked`：`true` 有送到、`false` 那台沒連著或送不到；後台或帳號沒開就沒有這一欄。部署順序：先套 migration，再發 relay 函式。回復檔 `supabase/rollback/20261224440000_link_cmd_node_down.sql`。
+- 手機要電腦「安裝並登入」、本人要電腦「更新」（#8821）：請求照舊夾在 `asn_presence` 的回應裡交給那台。`node_setup_request`、`node_update_request` 成功後，另由 `askNode` 推一個 `{ v: 1, t: "cmd", kind: "presence_ask" }`，那台收到就馬上回報一次在線，把請求領走，不用等下一次定時。給誰走同一支 `public.asn_relay_link_cmd_node`，沒有新的資料庫檔；沒連著或送不到就照定時領。舊版的電腦不認得這一種，會當成一般門鈴把該問的都問一次，請求照定時領。
 - 部署順序：先套 migration，再發 relay 函式。回復檔 `supabase/rollback/20261224300000_link_push_down.sql`。
+
+### 常駐層：有變就說一聲（#8821，預設關）
+
+別台改了東西，後台從常駐連線說一聲「哪一樣變了」，端就不用一直問。`roster` 是原本的名單門鈴照敲之外，連線多送一份；其他四種只走連線，不敲門鈴（舊版收到不認得的門鈴會整批重抓）。
+
+| 種類 | 什麼時候說 | 給誰 | 框裡還帶什麼 | 端收到要做什麼 |
+| --- | --- | --- | --- | --- |
+| `roster` | 名單門鈴響的時候 | 名單門鈴要敲的那幾台 | 無 | 重拉名單；門鈴與連線會各來一次，合併成一次 |
+| `launchers` | 這台回報的啟動設定摘要真的變了（型號清單的快取秒數 `age_s` 不算） | 同一個帳號底下的其他設備 | 無，不說是哪一台 | 重拉 `launchers` |
+| `device_prefs`、`chat_pins` | 設備順序、對話釘選真的寫進去了；換機取代把舊的那台移出順序也算 | 本人登入的每一端，包括改的那一端 | `rev`：新的版次 | 手上的版次比較舊才拉 `account_device_prefs`、`account_chat_pins` |
+| `room_seen` | 本人用 `room_read` 把群組往後讀了 | 本人登入的其他端 | `room`；`read_seq`：讀到群組第幾則 | 不用拉。紅點只消到第 `read_seq` 則，後面還有新的要留著；先後不保證，取比較大的 |
+
+- **收得到的只有電腦、手機、網頁**，而且連上時在 `hello` 多帶了數字 `news: 1`。無畫面主機、雲端代理、停用的設備、登出或鎖住的網頁都不給；沒帶 `news` 的一個字都不送。目前還沒有端會帶，等 #8823。
+- **會漏，不補送**：這種框沒有下行序號、不存。斷線時、剛連上還沒打完招呼時、送不到時都會漏。端每次連上要把上面幾樣各拉一次，也要留低頻的保底詢問，不能整個拿掉。
+- 還不會通知的：一對一對話的已讀、發言時順便推進的已讀、成員還是設備代號的舊群組、只有「不開放開新夥伴的原因」變了。這些靠保底詢問。
+- 開關跟上面推下行同一組：`ASN_LINK_INTERNAL_SECRET`、`ASN_LINK_INTERNAL_URL` 都設，帳號旗標 `link_push` 也開。沒開時不多查資料庫。沒有自己的開關，所以旗標已經開的帳號，部署後就會開始查名單、叫 Worker。
+- 只從 `_shared/link_push.ts` 的 `pushNews` 送。有沒有變由資料庫函式說：`asn_relay_set_launcher`、`asn_account_device_prefs`、`asn_account_chat_pins` 真的寫了才回 `changed: true`，`asn_relay_group_read` 本人往後讀了才回 `seen_seq`；這兩個欄位不放進給用戶端的回應。
+- 給誰由 `public.asn_relay_link_news_nodes` 決定（唯讀），一次最多 200 台，最近上線的優先。整段在背景跑，查不到或送不到都不影響那次寫入。
+- 端要接的順序（#8823）：先讓端認得這幾種、把欄位一路傳到畫面，最後才在 `hello` 帶 `news: 1`。網頁的 `link-core.mjs` 現在收到 `t: "bell"` 會把種類和欄位丟掉、當成「不知道什麼變了」，還沒改就先帶 `news` 會每次整批重抓。`hello` 在 `link-core.mjs` 的 `greeting` 與 `link_core.rs` 的 `with_hello`，電腦認種類在 `bell.rs` 的 `ring_actions`。
+- **已經有端在用的級數不能再加種類**：新種類一律在 Worker 的 `LINK_NEWS` 開新級數，舊的那一列留著，先部署 Worker，端再報新的級數。端報的級數比 Worker 認得的高時，照認得的最高一級給。
+- 部署順序：先套 migration（`20261229140000_link_news.sql`），再部署 Worker，最後發 relay 函式。順序弄反也不會壞，只是每次通知多一行記錄：Worker 還沒更新是 `link_internal news rejected 400`，migration 還沒套是 `link_push news_failed`。
+- 退回：先退 relay 函式，再跑 `supabase/rollback/20261229140000_link_news_down.sql`，Worker 可以不退。回復檔會把五支函式整支換回這一版之前的樣子，之後若有別的 migration 改過同一支，先看過再跑。
 
 ### 忙閒狀態頻道的權限規則
 
@@ -116,7 +145,7 @@ migration `20261219130000_presence_channel_policy.sql` 在 `realtime.messages` �
 
 ### 常駐層：推下行與撤銷連線（#6212，預設關）
 
-後台要叫常駐層做事只走 `_shared/link_internal.ts`：`pushLink`（把下行推給指定節點，回送達幾條）與 `revokeLink`（撤銷一個節點，不給節點就是整個帳號）。兩個環境變數 `ASN_LINK_INTERNAL_SECRET`、`ASN_LINK_INTERNAL_URL` 任一個沒設就安靜略過，不連線、不多查資料庫。呼叫逾時 3 秒，失敗只記固定詞彙，不擋主動作，也不會讓回應變成失敗。
+後台要叫常駐層做事只走 `_shared/link_internal.ts`：`pushLink`（把下行推給指定節點，回送達幾條）、`newsLink`（同樣是推，但只給報過 `news` 級數的端，#8821）與 `revokeLink`（撤銷一個節點，不給節點就是整個帳號）。兩個環境變數 `ASN_LINK_INTERNAL_SECRET`、`ASN_LINK_INTERNAL_URL` 任一個沒設就安靜略過，不連線、不多查資料庫。呼叫逾時 3 秒，失敗只記固定詞彙，不擋主動作，也不會讓回應變成失敗。
 
 撤銷的觸發點都在動作成功之後，只呼叫、不改授權：網頁登出一筆（`web_logout`、`web_logout_node`、`device_web_logout`）撤那個網頁節點；全部登出（`web_logout_all`、`device_web_logout_all`）只撤這次登出的網頁節點（資料庫函式回傳的 `nodes`，含 35 分鐘內已登出的，最多 20 個），電腦與手機不斷；舊版資料庫沒回清單、清單形狀不對或太長時，退回撤整個帳號，電腦與手機會斷幾秒再自己連回來；金鑰重發兌換（`register` 帶 `reissue`）、設備換金鑰（`node_rotate_key`）、同一台重新登入換金鑰（`node_create` 回 `rotated`）撤那台；設備自己離開（`leave`）、移除雲端設備（`cloud_node_revoke`）、新設備取代舊設備（`device_replace`）撤被移除的那台。閒置過久、滿期限或被同一個瀏覽器的新登入取代而由資料庫收掉的網頁登入（#6843）：`asn_relay_web_touch` 把這次收掉的網頁節點放在回傳的 `ended`（`{ tenant, nodes }`），`gateWebRequest` 拿到就用 `revokeLinks` 撤那幾個；每天的清理收掉的，35 分鐘內那個網頁再來請求時一樣交出來；`ended` 只在後台用，不回給網頁。帳號的 `features.link_push` 被拿掉時，資料庫在 `relay.tenants.link_off_at` 記下時間（觸發器 `tenants_link_off`），之後 35 分鐘內同帳號的網頁來請求，`ended` 會帶這個帳號所有還有效的網頁節點（每筆登入最多 30 秒一次），請求本身照常成功；要一次關掉所有網頁連線見 `cloudflare/relay-proxy/README.md` 的「關掉常駐層」。金鑰重發兌換與移除雲端設備手上沒有帳號代號，用 `asn_relay_node_tenant`（migration `20261224310000_node_tenant.sql`，唯讀、只授權 service_role）查。
 
@@ -156,7 +185,7 @@ migration `20261219130000_presence_channel_policy.sql` 在 `realtime.messages` �
 
 `ASN_LIFF_ID`：LIFF app 的 ID（#4392）。跟上面兩個都設好，`group_invite_create` 才收「邀請 LINE 用戶」，回 `https://liff.line.me/〈LIFF ID〉/i/〈邀請碼〉`；三個缺一個就回 `line_invite_off`，`whoami` 的 `line_invite` 是 false，畫面把那個選項變灰。#5911 起邀請只有一個入口：建立時不用再送 `invitee`，回應的 `link` 一律是 `https://myasn.app/i/〈邀請碼〉`，LINE 邀請開著時另外帶 `line_link`（LIFF 連結，同一個碼、同一份邀請；哪條先被用掉另一條就失效，撤銷一次兩條都失效），關著時沒有 `line_link`。舊版用戶端送 `invitee=line` 照舊：LINE 開著 `link` 是 LIFF 連結，關著回 `line_invite_off`。
 
-`ASN_LINE_PUSH_TOKEN`：LINE 官方帳號 Messaging API 的 channel access token（#4408），只放 Edge 秘密。這個和 `ASN_LIFF_ID` 那三個都設了，群組有新回覆時才用 LINE 推一則「ASN 有新回覆」加 `https://liff.line.me/〈LIFF ID〉/c/〈群組代號〉` 給有綁 LINE 的成員；任一個沒設就整條不推，連「要推給誰」都不問資料庫。帳號停用的人不推。誰會收到、未讀期間只推一則、每人最近 24 小時（滾動）上限、失敗不重試，見 `supabase/functions/_shared/line_push.ts` 與 `asn_relay_line_push_claim`。推播失敗或本月額度用完時，`asn_relay_line_push_result` 把那個人在那個群組的推送進度退回上一次，下一則還能推；推播紀錄 `relay.line_push_log` 每天 03:57（UTC）由排程 `asn-line-push-log-prune` 刪 35 天前的。
+`ASN_LINE_PUSH_TOKEN`：LINE 官方帳號 Messaging API 的 channel access token（#4408），只放 Edge 秘密。這個和 `ASN_LIFF_ID` 那三個都設了，群組有新回覆時才用 LINE 推一則「ASN 有新回覆」加 `https://liff.line.me/〈LIFF ID〉/c/〈群組代號〉` 給有綁 LINE 的成員；任一個沒設就整條不推，連「要推給誰」都不問資料庫。帳號停用的人不推。誰會收到、未讀期間只推一則、每人最近 24 小時（滾動）上限、失敗不重試，見 `supabase/functions/_shared/line_push.ts` 與 `asn_relay_line_push_claim`。推播失敗或本月額度用完時，`asn_relay_line_push_result` 把那個人在那個群組的推送進度退回上一次，下一則還能推；推播紀錄 `relay.line_push_log` 每天 03:57（UTC）由排程 `asn-line-push-log-prune` 刪 35 天前的。額度用完之後（#4408 第三片，`supabase/migrations/20261229912000_line_push_quota.sql`）：不另開資料表。用完沒有看現有的推播紀錄 `relay.line_push_log`：這個月（台北時間）有真的撞到（`quota`、`monthly_limit`），之後又沒有送成功的，就算用完。`asn_relay_line_push_gate` 讓用完期間同一個小時只真的試打一次，其餘不打，記成 `quota`、`paused`（停推的不算試過）。每位主持人（`relay.room_host`）同一個月只收一則 `line_push_quota` 通知，有沒有寄過看現有的通知記錄（`relay.messages` 這個月有沒有這一種）；通知沒寄出去就沒有記錄，下一則停推時再寄。
 
 LINE 使用者代號（userId）：同一個 provider 底下才一致，LINE Login channel 與官方帳號要放在同一個 provider，之後不要換，換了所有用 LINE 登入的人都會對不上。0.6 其他入口的 LINE 登入（#5197）也要用同一個 channel 或同一個 provider。代號以原文存在 `relay.line_identities`（只有服務端讀得到），`user_id` 對 `auth.users` 有外鍵、帳號刪除時這一筆跟著刪（有測試）；另外備好 `asn_relay_line_identity_unbind`，日後做「只解除 LINE 綁定、不刪帳號」時呼叫它，目前沒有呼叫端。LINE 官方文件寫明 userId 在每個 provider 裡各自唯一，與上面的做法一致。登入時沒有驗 ID token 的 nonce：這條路線沒有「先發 nonce、再比對」的往返，防重放靠 ID token 本身的有效期限與每個 LINE 使用者、每個來源的限流。LINE 回 5xx 或 429 時登入回 503 `line_unavailable`，回 4xx 才是 401。
 
