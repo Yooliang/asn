@@ -11,7 +11,7 @@ test('#6469 本人驗證框名字片段：清理、32 字截斷與指紋順序�
   const deviceId = read('src-tauri', 'src', 'device/device_id.rs')
   assert.ok(consent.includes('const NAME_SHOW_MAX: usize = 32;'), '框上名字最多 32 字')
   const describe = consent.slice(consent.indexOf('pub fn describe('), consent.indexOf('/// 可以收掉的舊檔'))
-  assert.ok(describe.includes('crate::device_id::clean_owner_name(local_name).chars().take(NAME_SHOW_MAX)'), '名字先清理再截到 32 字才進框')
+  assert.ok(describe.includes('crate::text_clip::clip_utf16(&crate::device_id::clean_owner_name(local_name), NAME_SHOW_MAX)'), '名字先清理再截到 32 字才進框')
   assert.ok(describe.indexOf('clean_owner_name(') < describe.indexOf('let tail'), '先處理名字、後接指紋')
   for (const line of [
     'Action::Confirm => format!("記住{name}{tail}")',
