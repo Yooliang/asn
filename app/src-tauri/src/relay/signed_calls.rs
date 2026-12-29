@@ -26,8 +26,8 @@ impl Relay {
         self.signed_optional("send", Some(b), token).await
     }
 
-    pub async fn chat_history(&self, node: &str, agent: &str, partner_id: Option<&str>, before: Option<&str>, limit: Option<u64>, token: Option<&str>) -> Result<Value, String> {
-        let body = with_before(with_partner_id(build_history_body(node, agent, limit)?, partner_id), before);
+    pub async fn chat_history(&self, node: &str, agent: &str, partner_id: Option<&str>, before: Option<&str>, limit: Option<u64>, held: Option<&Value>, token: Option<&str>) -> Result<Value, String> {
+        let body = with_held(with_before(with_partner_id(build_history_body(node, agent, limit)?, partner_id), before), held);
         self.signed_required("chat_history", Some(body), token, crate::err_code::signed_out("無法取得雲端的往來記錄")).await
     }
 

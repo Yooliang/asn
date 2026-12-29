@@ -9,6 +9,7 @@ use std::path::Path;
 use std::sync::{Mutex, MutexGuard};
 
 const DAY_MS: i64 = 86_400_000;
+const READ_MAX: i64 = 2_000;
 
 #[derive(Default)]
 struct Held {
@@ -29,6 +30,13 @@ pub(crate) fn person_of(token: &str) -> Option<String> {
     crate::attach::is_uuid(&id).then(|| format!("u:{id}"))
 }
 
+pub(crate) fn signed_for(mut answer: Value, token: Option<&str>) -> Value {
+    if let (Some(o), Some(me)) = (answer.as_object_mut(), token.and_then(person_of)) {
+        o.insert("key".into(), json!(format!("~{me}")));
+    }
+    answer
+}
+
 fn book(room: &str) -> Value {
     json!({ "room": room })
 }
@@ -38,7 +46,13 @@ fn none_held() -> Value {
 }
 
 fn read(ledger: &Ledger, me: &str, room: &str, range: &Value) -> Answer<Value> {
-    let got = match passed(ledger_read(ledger, &book(room), me, range)) {
+    let end = match ledger.room(&book(room), Access::Look) {
+        Err(e) if e["error"] == "not_member" => return Ok(none_held()),
+        room => room?.end,
+    };
+    let (Some(asked), Some(to)) = (count(&range["from"]), count(&range["to"])) else { return Err(refuse("bad_request")) };
+    let from = asked.max(to.min(end) - READ_MAX + 1);
+    let got = match passed(ledger_read(ledger, &book(room), me, &json!({"from": from, "to": to}))) {
         Err(e) if e["error"] == "not_member" => return Ok(none_held()),
         got => got?,
     };
@@ -46,6 +60,9 @@ fn read(ledger: &Ledger, me: &str, room: &str, range: &Value) -> Answer<Value> {
     let (mine, others): (Vec<Value>, Vec<Value>) = got["messages"].as_array().cloned().unwrap_or_default().into_iter().partition(given);
     let mut missing: Vec<Value> = got["missing"].as_array().cloned().unwrap_or_default();
     missing.extend(others.iter().map(|m| json!([m["seq"], m["seq"]])));
+    if from > asked {
+        missing.push(json!([asked, from - 1]));
+    }
     missing.sort_by_key(|r| number(&r[0]));
     Ok(json!({"ok": true, "messages": mine, "missing": missing}))
 }
@@ -75,7 +92,7 @@ fn keep(w: &Writer, me: &str, room: &str, page: &Value) -> Answer<i64> {
     let batch = json!({"since": since, "seen_from": 0, "last_seq": page["last_seq"], "full": page["full"], "views": one_view(me, &page["messages"])});
     let mut room = w.ledger.room(&book(room), Access::Make)?;
     let got = read_page(&room.id, &batch)?;
-    room.kind = json!("group");
+    room.kind = json!(if room.id.starts_with("dm-") { "dm" } else { "group" });
     sit(&mut room, me, since)?;
     if room.end > since {
         fill(&mut room, me, &got, &batch)?;

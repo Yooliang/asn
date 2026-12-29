@@ -62,7 +62,7 @@ export const WEB_SUPPORTED_COMMANDS = Object.freeze([...WEB_LOCAL_COMMANDS, ...O
 export const WEB_UNSUPPORTED_COMMANDS = Object.freeze([
   'accounts_ledger_read', 'accounts_ledger_save', 'acct_remote_allow_get', 'acct_remote_apply', 'acct_remote_decline', 'acct_remote_pending', 'acct_remote_report', 'ads_fetch', 'agent_models',
   'agent_setup_cancel', 'agent_setup_plan', 'agent_setup_remote_allow_get', 'agent_setup_remote_allow_set', 'agent_setup_start', 'ai_cli_detect', 'ai_cli_install',
-  'ai_cli_login', 'ai_cli_status', 'android_acct_roster', 'android_known_answer',
+  'ai_cli_login', 'ai_cli_status', 'android_acct_roster', 'android_known_answer', 'android_ledger_forget', 'android_ledger_land', 'android_ledger_leave', 'android_ledger_read', 'android_ledger_take',
   'android_known_challenge', 'android_known_confirm', 'android_known_forget', 'android_known_list', 'android_known_restore', 'android_known_token',
   'android_push_register',
   'android_push_unregister', 'android_term_req_decide', 'android_term_req_list', 'askpass_answer', 'askpass_info',

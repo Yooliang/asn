@@ -50,12 +50,13 @@ export function sendBody({ payload }, newId = newClientId) {
   })
 }
 
-export const historyBody = ({ node, agent, partnerId, before, limit }) => clean({
+export const historyBody = ({ node, agent, partnerId, before, limit, held }) => clean({
   node: nodeOf(node),
   agent: typeof agent === 'string' && [...agent].length <= 100 ? agent : undefined,
   limit: Number.isFinite(limit) && limit > 0 ? Math.min(200, Math.max(1, Math.trunc(limit))) : undefined,
   partner_id: isPartnerId(partnerId) ? partnerId : undefined,
   before: typeof before === 'string' && ISO_BEFORE.test(before) ? before : undefined,
+  held: held?.to > 0 ? { room: held.room, from: held.from, to: held.to } : undefined,
 })
 
 export function readSyncBody({ body }) {

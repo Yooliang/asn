@@ -1,6 +1,6 @@
 use super::ledger_files::Ledger;
 use super::ledger_kit_tests::{at_text, ok, seqs, DAY, T0};
-use super::ledger_screen::{person_of, ScreenBook};
+use super::ledger_screen::{person_of, signed_for, ScreenBook};
 use serde_json::{json, Value};
 use std::path::Path;
 
@@ -247,4 +247,33 @@ fn 亂數走一遍_帳本說有的那幾則_內文都和後台一樣() {
             }
         }
     }
+}
+
+#[test]
+fn 好友對話那一頁_後台沒說是誰的_照這次用的憑證補上_沒登入不補() {
+    use base64::Engine;
+    let token = format!("e30.{}.x", base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(json!({"sub": &ME[2..]}).to_string()));
+    assert_eq!(signed_for(json!({"messages": []}), Some(&token)), json!({"messages": [], "key": format!("~{ME}")}));
+    assert_eq!(signed_for(json!({"messages": []}), None), json!({"messages": []}));
+}
+
+#[test]
+fn 好友對話_跳號的地方不說有_一次最多給最近兩千則_記成一對一() {
+    const DM: &str = "dm-0123456789abcdef0123";
+    let (home, book) = shelf();
+    let said = |seq: i64| json!({"seq": seq, "legacy_id": format!("l{seq}"), "dir": if seq % 2 == 0 { "me" } else { "them" }, "from": if seq % 2 == 0 { "u:me" } else { "p:p_0123456789abcdef0123" }, "from_node": "W", "body": format!("第 {seq} 則"), "at": at_text(T0)});
+    let page = |seqs: Vec<i64>| json!({"since": seqs[0] - 1, "messages": seqs.iter().map(|s| said(*s)).collect::<Vec<_>>(), "last_seq": seqs.last(), "full": false, "key": format!("~{ME}"), "seen": true});
+    let all = |book: &ScreenBook| ok(book.read(ME, DM, &json!({"from": 1, "to": 9_007_199_254_740_991_i64})));
+    ok(book.take(ME, DM, &page(vec![11, 12, 14]), T0));
+    let got = all(&book);
+    assert_eq!(seqs(&got["messages"]), vec![11, 12, 14]);
+    assert_eq!(got["messages"][0]["msg"]["body"], "第 11 則");
+    ok(book.take(ME, DM, &page((9..=2500).collect()), T0));
+    let got = all(&book);
+    assert_eq!((seqs(&got["messages"]), &got["missing"]), ((501..=2500).collect::<Vec<_>>(), &json!([[1, 500]])));
+    ok(book.take(ME, DM, &page(vec![2600, 2601]), T0));
+    let got = all(&book);
+    assert_eq!(got["missing"].as_array().unwrap().last(), Some(&json!([2501, 2599])), "隔很久沒開，中間那段要說沒有");
+    let state: Value = serde_json::from_slice(&std::fs::read(home.path().join("ledger/rooms").join(format!("{DM}.state.json"))).unwrap()).unwrap();
+    assert_eq!(state["kind"], "dm");
 }

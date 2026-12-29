@@ -122,6 +122,9 @@
   { "file": "supabase/migrations/20261228682100_own_post_unread.sql", "fn": "public.asn_relay_group_read", "count": 2, "reason": "重定義：標已讀時記下是哪台電腦替 AI 標的（#8682），簽名不變；認讀者沿用前一版（20261227470000），處數不增加", "task": "E2" },
   { "file": "supabase/migrations/20261228684000_chat_history_same_name.sql", "fn": "public.asn_chat_history", "count": 3, "reason": "重定義：帶夥伴代號時，名字只認沒記代號的舊信（#8684），簽名不變；名字比對沿用前一版（20261227501300），處數不增加", "task": "E2" },
   { "file": "supabase/migrations/20261228684200_unarchive_old_name_key.sql", "fn": "public.asn_relay_partner_archive", "count": 2, "reason": "重定義：取消封存時連這個名字的舊鍵一起拿掉（#8684），名字現在是不是別人在用問 relay.partner_resolve，簽名不變；p_name 沿用前一版（20261208170000），處數不增加", "task": "E2" },
-  { "file": "supabase/migrations/20261228685000_web_chat_notes.sql", "fn": "public.asn_relay_inbox", "count": 1, "reason": "重定義：網頁節點收得到最近一小時的對話小字（#8685），簽名不變；p_exclude_agents 沿用前一版（20261227501300），處數不增加", "task": "E2" }
+  { "file": "supabase/migrations/20261228685000_web_chat_notes.sql", "fn": "public.asn_relay_inbox", "count": 1, "reason": "重定義：網頁節點收得到最近一小時的對話小字（#8685），簽名不變；p_exclude_agents 沿用前一版（20261227501300），處數不增加", "task": "E2" },
+  { "file": "supabase/migrations/20261229064100_reply_visible_unarchive_names_8737.sql", "fn": "public.asn_relay_room_post_reply", "count": 3, "reason": "重定義：回覆的原訊息要在自己看得到的範圍內才點名原作者（#8737），簽名不變；認發言者沿用前一版（20261224120500），處數不增加", "task": "E2" },
+  { "file": "supabase/migrations/20261229064100_reply_visible_unarchive_names_8737.sql", "fn": "public.asn_relay_partner_archive", "count": 2, "reason": "重定義：取消封存時連以前名字的舊鍵一起拿掉、舊名現在是別人在用就不動（#8737），簽名不變；p_name 沿用前一版（20261228684200），處數不增加", "task": "E2" },
+  { "file": "supabase/migrations/20261229850000_chat_history_room_seq.sql", "fn": "public.asn_chat_history", "count": 3, "reason": "重定義：從兩人對話來的信多帶 room、seq，畫面才對得上本機帳本（#5162），簽名不變；名字比對沿用前一版（20261228684000），處數不增加", "task": "E2" }
   ]
 }
