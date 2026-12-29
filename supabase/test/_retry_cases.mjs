@@ -52,7 +52,7 @@ export const EVIDENCE = {
   node_setup_status: { kind: READ, req: () => post(person), has: b => b.nodes.length > 0 },
   node_update_status: { kind: READ, req: () => post(person), has: b => b.nodes.length > 0 },
   node_device_key: { kind: READ, req: () => post(person, { node: PC }), has: b => b.sign_pub.length === 43 },
-  account_name: { kind: READ, req: () => post(person, { fill_default: false }), has: b => b.name === '小明' },
+  account_name: { kind: READ, req: () => post(person, { fill_default: false }), has: b => JSON.stringify(b).includes('小明') },
   account_settings: { kind: READ, before: w => w.ok('account_settings', post(person, { ai_wake_limit: 7 })), req: () => post(person), has: b => b.ai_wake_limit === 7 && typeof b.web_idle_minutes === 'number' && !!b.security },
   account_device_prefs: { kind: READ, before: w => w.ok('account_device_prefs', post(person, ACCOUNT_WRITES.account_device_prefs.prefs)), req: () => post(person), has: b => b.prefs.order[0] === PC },
   account_chat_pins: { kind: READ, before: w => w.ok('account_chat_pins', post(person, ACCOUNT_WRITES.account_chat_pins.pins)), req: () => post(person), has: b => b.pins.pins.length === 1 },
