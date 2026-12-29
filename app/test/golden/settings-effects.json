@@ -4720,13 +4720,20 @@
    "nth": 1,
    "input": "按一下",
    "calls": [],
-   "prefs": [],
+   "prefs": [
+    {
+     "from": null,
+     "path": "groupOrder",
+     "to": []
+    }
+   ],
    "storage": [],
    "dialog": null,
    "acts": [
     "tabDim",
     "groupDim",
     "sortBy",
+    "rowLine",
     "groupOrder"
    ],
    "platformOnly": null
@@ -4772,13 +4779,20 @@
    "nth": 1,
    "input": "按一下",
    "calls": [],
-   "prefs": [],
+   "prefs": [
+    {
+     "from": null,
+     "path": "groupOrder",
+     "to": []
+    }
+   ],
    "storage": [],
    "dialog": null,
    "acts": [
     "tabDim",
     "groupDim",
     "sortBy",
+    "rowLine",
     "groupOrder"
    ],
    "platformOnly": null
@@ -4824,13 +4838,20 @@
    "nth": 1,
    "input": "按一下",
    "calls": [],
-   "prefs": [],
+   "prefs": [
+    {
+     "from": null,
+     "path": "groupOrder",
+     "to": []
+    }
+   ],
    "storage": [],
    "dialog": null,
    "acts": [
     "tabDim",
     "groupDim",
     "sortBy",
+    "rowLine",
     "groupOrder"
    ],
    "platformOnly": null
@@ -4876,13 +4897,20 @@
    "nth": 1,
    "input": "按一下",
    "calls": [],
-   "prefs": [],
+   "prefs": [
+    {
+     "from": null,
+     "path": "groupOrder",
+     "to": []
+    }
+   ],
    "storage": [],
    "dialog": null,
    "acts": [
     "tabDim",
     "groupDim",
     "sortBy",
+    "rowLine",
     "groupOrder"
    ],
    "platformOnly": null
@@ -4928,13 +4956,20 @@
    "nth": 1,
    "input": "按一下",
    "calls": [],
-   "prefs": [],
+   "prefs": [
+    {
+     "from": null,
+     "path": "groupOrder",
+     "to": []
+    }
+   ],
    "storage": [],
    "dialog": null,
    "acts": [
     "tabDim",
     "groupDim",
     "sortBy",
+    "rowLine",
     "groupOrder"
    ],
    "platformOnly": null
@@ -4980,13 +5015,20 @@
    "nth": 1,
    "input": "按一下",
    "calls": [],
-   "prefs": [],
+   "prefs": [
+    {
+     "from": null,
+     "path": "groupOrder",
+     "to": []
+    }
+   ],
    "storage": [],
    "dialog": null,
    "acts": [
     "tabDim",
     "groupDim",
     "sortBy",
+    "rowLine",
     "groupOrder"
    ],
    "platformOnly": null
@@ -5032,13 +5074,20 @@
    "nth": 1,
    "input": "按一下",
    "calls": [],
-   "prefs": [],
+   "prefs": [
+    {
+     "from": null,
+     "path": "groupOrder",
+     "to": []
+    }
+   ],
    "storage": [],
    "dialog": null,
    "acts": [
     "tabDim",
     "groupDim",
     "sortBy",
+    "rowLine",
     "groupOrder"
    ],
    "platformOnly": null
@@ -5084,13 +5133,20 @@
    "nth": 1,
    "input": "按一下",
    "calls": [],
-   "prefs": [],
+   "prefs": [
+    {
+     "from": null,
+     "path": "groupOrder",
+     "to": []
+    }
+   ],
    "storage": [],
    "dialog": null,
    "acts": [
     "tabDim",
     "groupDim",
     "sortBy",
+    "rowLine",
     "groupOrder"
    ],
    "platformOnly": null
@@ -5136,13 +5192,20 @@
    "nth": 1,
    "input": "按一下",
    "calls": [],
-   "prefs": [],
+   "prefs": [
+    {
+     "from": null,
+     "path": "groupOrder",
+     "to": []
+    }
+   ],
    "storage": [],
    "dialog": null,
    "acts": [
     "tabDim",
     "groupDim",
     "sortBy",
+    "rowLine",
     "groupOrder"
    ],
    "platformOnly": null
@@ -5188,13 +5251,20 @@
    "nth": 1,
    "input": "按一下",
    "calls": [],
-   "prefs": [],
+   "prefs": [
+    {
+     "from": null,
+     "path": "groupOrder",
+     "to": []
+    }
+   ],
    "storage": [],
    "dialog": null,
    "acts": [
     "tabDim",
     "groupDim",
     "sortBy",
+    "rowLine",
     "groupOrder"
    ],
    "platformOnly": null
@@ -5218,6 +5288,19 @@
    "kind": "button",
    "label": "？",
    "nth": 10,
+   "input": "按一下",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "look",
+   "kind": "button",
+   "label": "？",
+   "nth": 11,
    "input": "按一下",
    "calls": [],
    "prefs": [],
@@ -5513,6 +5596,8 @@
    "nth": 1,
    "input": "按一下",
    "reveals": [
+    "button|↓#2",
+    "button|↑#2",
     "button|↓#3",
     "button|↑#3",
     "button|↓#4",
@@ -5521,13 +5606,25 @@
     "button|↑#5"
    ],
    "calls": [],
-   "prefs": [],
+   "prefs": [
+    {
+     "from": null,
+     "path": "groupDim",
+     "to": "status"
+    },
+    {
+     "from": null,
+     "path": "groupPicked",
+     "to": false
+    }
+   ],
    "storage": [],
    "dialog": null,
    "acts": [
     "tabDim",
     "groupDim",
     "sortBy",
+    "rowLine",
     "groupOrder"
    ],
    "platformOnly": null
@@ -5600,13 +5697,20 @@
    "nth": 1,
    "input": "按一下",
    "calls": [],
-   "prefs": [],
+   "prefs": [
+    {
+     "from": null,
+     "path": "tabDim",
+     "to": "device"
+    }
+   ],
    "storage": [],
    "dialog": null,
    "acts": [
     "tabDim",
     "groupDim",
     "sortBy",
+    "rowLine",
     "groupOrder"
    ],
    "platformOnly": null
@@ -5759,13 +5863,20 @@
    "nth": 1,
    "input": "按一下",
    "calls": [],
-   "prefs": [],
+   "prefs": [
+    {
+     "from": null,
+     "path": "sortBy",
+     "to": "recent"
+    }
+   ],
    "storage": [],
    "dialog": null,
    "acts": [
     "tabDim",
     "groupDim",
     "sortBy",
+    "rowLine",
     "groupOrder"
    ],
    "platformOnly": null
@@ -5824,13 +5935,20 @@
     "radio|廠商#2"
    ],
    "calls": [],
-   "prefs": [],
+   "prefs": [
+    {
+     "from": null,
+     "path": "tabDim",
+     "to": "device"
+    }
+   ],
    "storage": [],
    "dialog": null,
    "acts": [
     "tabDim",
     "groupDim",
     "sortBy",
+    "rowLine",
     "groupOrder"
    ],
    "platformOnly": null
@@ -6271,13 +6389,25 @@
    "nth": 1,
    "input": "按一下",
    "calls": [],
-   "prefs": [],
+   "prefs": [
+    {
+     "from": null,
+     "path": "groupDim",
+     "to": "status"
+    },
+    {
+     "from": null,
+     "path": "groupPicked",
+     "to": false
+    }
+   ],
    "storage": [],
    "dialog": null,
    "acts": [
     "tabDim",
     "groupDim",
     "sortBy",
+    "rowLine",
     "groupOrder"
    ],
    "platformOnly": null
@@ -6312,6 +6442,64 @@
    "dialog": null,
    "acts": [
     "sortBy"
+   ],
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "look",
+   "kind": "radio",
+   "label": "廠牌／帳號",
+   "nth": 1,
+   "input": "點選",
+   "reveals": [
+    "button|還原預設#1"
+   ],
+   "calls": [
+    {
+     "cmd": "acct_roster",
+     "args": null,
+     "err": "command acct_roster not found"
+    }
+   ],
+   "prefs": [
+    {
+     "from": null,
+     "path": "rowLine",
+     "to": "account"
+    }
+   ],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "rowLine"
+   ],
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "look",
+   "via": "radio|廠牌／帳號#1",
+   "kind": "button",
+   "label": "還原預設",
+   "nth": 1,
+   "input": "按一下",
+   "calls": [],
+   "prefs": [
+    {
+     "from": null,
+     "path": "rowLine",
+     "to": ""
+    }
+   ],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "tabDim",
+    "groupDim",
+    "sortBy",
+    "rowLine",
+    "groupOrder"
    ],
    "platformOnly": null
   },
@@ -6428,18 +6616,24 @@
     "radio|不分頁#1",
     "radio|狀態#2",
     "radio|廠商#2",
-    "button|？#8",
+    "button|？#9",
     "radio|左#1",
     "radio|右#1",
     "radio|整合#2",
-    "button|？#9",
     "button|？#10",
+    "button|？#11",
     "radio|透明#1",
     "radio|色彩#1",
     "radio|自動#1"
    ],
    "calls": [],
-   "prefs": [],
+   "prefs": [
+    {
+     "from": null,
+     "path": "skin",
+     "to": "aero"
+    }
+   ],
    "storage": [
     {
      "key": "asnSkin",
@@ -6870,13 +7064,25 @@
     "radio|狀態#2"
    ],
    "calls": [],
-   "prefs": [],
+   "prefs": [
+    {
+     "from": null,
+     "path": "groupDim",
+     "to": "status"
+    },
+    {
+     "from": null,
+     "path": "tabDim",
+     "to": "device"
+    }
+   ],
    "storage": [],
    "dialog": null,
    "acts": [
     "tabDim",
     "groupDim",
     "sortBy",
+    "rowLine",
     "groupOrder"
    ],
    "platformOnly": null
@@ -6948,13 +7154,72 @@
    "nth": 1,
    "input": "按一下",
    "calls": [],
-   "prefs": [],
+   "prefs": [
+    {
+     "from": null,
+     "path": "groupPicked",
+     "to": false
+    }
+   ],
    "storage": [],
    "dialog": null,
    "acts": [
     "tabDim",
     "groupDim",
     "sortBy",
+    "rowLine",
+    "groupOrder"
+   ],
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "look",
+   "kind": "radio",
+   "label": "狀態／訊息",
+   "nth": 1,
+   "input": "點選",
+   "reveals": [
+    "button|還原預設#1"
+   ],
+   "calls": [],
+   "prefs": [
+    {
+     "from": null,
+     "path": "rowLine",
+     "to": "words"
+    }
+   ],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "rowLine"
+   ],
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "look",
+   "via": "radio|狀態／訊息#1",
+   "kind": "button",
+   "label": "還原預設",
+   "nth": 1,
+   "input": "按一下",
+   "calls": [],
+   "prefs": [
+    {
+     "from": null,
+     "path": "rowLine",
+     "to": ""
+    }
+   ],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "tabDim",
+    "groupDim",
+    "sortBy",
+    "rowLine",
     "groupOrder"
    ],
    "platformOnly": null
@@ -7004,10 +7269,16 @@
     "radio|現代 Flat米白與青綠#1",
     "radio|輸入框上方#1",
     "radio|輸入框下方#1",
-    "button|？#10"
+    "button|？#11"
    ],
    "calls": [],
-   "prefs": [],
+   "prefs": [
+    {
+     "from": null,
+     "path": "skin",
+     "to": "aero"
+    }
+   ],
    "storage": [
     {
      "key": "asnSkin",
@@ -7123,6 +7394,58 @@
    "platform": "desk",
    "cat": "look",
    "kind": "radio",
+   "label": "設備／目錄",
+   "nth": 1,
+   "input": "點選",
+   "reveals": [
+    "button|還原預設#1"
+   ],
+   "calls": [],
+   "prefs": [
+    {
+     "from": null,
+     "path": "rowLine",
+     "to": "place"
+    }
+   ],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "rowLine"
+   ],
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "look",
+   "via": "radio|設備／目錄#1",
+   "kind": "button",
+   "label": "還原預設",
+   "nth": 1,
+   "input": "按一下",
+   "calls": [],
+   "prefs": [
+    {
+     "from": null,
+     "path": "rowLine",
+     "to": ""
+    }
+   ],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "tabDim",
+    "groupDim",
+    "sortBy",
+    "rowLine",
+    "groupOrder"
+   ],
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "look",
+   "kind": "radio",
    "label": "輸入框上方",
    "nth": 1,
    "input": "點選",
@@ -7172,6 +7495,64 @@
     "bubble"
    ],
    "platformOnly": "desk"
+  },
+  {
+   "platform": "desk",
+   "cat": "look",
+   "kind": "radio",
+   "label": "額度／到期",
+   "nth": 1,
+   "input": "點選",
+   "reveals": [
+    "button|還原預設#1"
+   ],
+   "calls": [
+    {
+     "cmd": "acct_roster",
+     "args": null,
+     "err": "command acct_roster not found"
+    }
+   ],
+   "prefs": [
+    {
+     "from": null,
+     "path": "rowLine",
+     "to": "quota"
+    }
+   ],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "rowLine"
+   ],
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "look",
+   "via": "radio|額度／到期#1",
+   "kind": "button",
+   "label": "還原預設",
+   "nth": 1,
+   "input": "按一下",
+   "calls": [],
+   "prefs": [
+    {
+     "from": null,
+     "path": "rowLine",
+     "to": ""
+    }
+   ],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "tabDim",
+    "groupDim",
+    "sortBy",
+    "rowLine",
+    "groupOrder"
+   ],
+   "platformOnly": null
   },
   {
    "platform": "desk",
@@ -11673,13 +12054,20 @@
    "nth": 1,
    "input": "按一下",
    "calls": [],
-   "prefs": [],
+   "prefs": [
+    {
+     "from": null,
+     "path": "groupOrder",
+     "to": []
+    }
+   ],
    "storage": [],
    "dialog": null,
    "acts": [
     "tabDim",
     "groupDim",
     "sortBy",
+    "rowLine",
     "groupOrder"
    ],
    "platformOnly": null
@@ -11723,13 +12111,20 @@
    "nth": 1,
    "input": "按一下",
    "calls": [],
-   "prefs": [],
+   "prefs": [
+    {
+     "from": null,
+     "path": "groupOrder",
+     "to": []
+    }
+   ],
    "storage": [],
    "dialog": null,
    "acts": [
     "tabDim",
     "groupDim",
     "sortBy",
+    "rowLine",
     "groupOrder"
    ],
    "platformOnly": null
@@ -11823,13 +12218,20 @@
    "nth": 1,
    "input": "按一下",
    "calls": [],
-   "prefs": [],
+   "prefs": [
+    {
+     "from": null,
+     "path": "groupOrder",
+     "to": []
+    }
+   ],
    "storage": [],
    "dialog": null,
    "acts": [
     "tabDim",
     "groupDim",
     "sortBy",
+    "rowLine",
     "groupOrder"
    ],
    "platformOnly": null
@@ -11873,13 +12275,20 @@
    "nth": 1,
    "input": "按一下",
    "calls": [],
-   "prefs": [],
+   "prefs": [
+    {
+     "from": null,
+     "path": "groupOrder",
+     "to": []
+    }
+   ],
    "storage": [],
    "dialog": null,
    "acts": [
     "tabDim",
     "groupDim",
     "sortBy",
+    "rowLine",
     "groupOrder"
    ],
    "platformOnly": null
@@ -12002,6 +12411,19 @@
   {
    "platform": "phone",
    "cat": "look",
+   "kind": "button",
+   "label": "？",
+   "nth": 5,
+   "input": "按一下",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "look",
    "kind": "radio",
    "label": "不分組",
    "nth": 1,
@@ -12038,13 +12460,25 @@
    "nth": 1,
    "input": "按一下",
    "calls": [],
-   "prefs": [],
+   "prefs": [
+    {
+     "from": null,
+     "path": "groupDim",
+     "to": "status"
+    },
+    {
+     "from": null,
+     "path": "groupPicked",
+     "to": false
+    }
+   ],
    "storage": [],
    "dialog": null,
    "acts": [
     "tabDim",
     "groupDim",
     "sortBy",
+    "rowLine",
     "groupOrder"
    ],
    "platformOnly": null
@@ -12083,13 +12517,20 @@
    "nth": 1,
    "input": "按一下",
    "calls": [],
-   "prefs": [],
+   "prefs": [
+    {
+     "from": null,
+     "path": "tabDim",
+     "to": "device"
+    }
+   ],
    "storage": [],
    "dialog": null,
    "acts": [
     "tabDim",
     "groupDim",
     "sortBy",
+    "rowLine",
     "groupOrder"
    ],
    "platformOnly": null
@@ -12128,13 +12569,20 @@
    "nth": 1,
    "input": "按一下",
    "calls": [],
-   "prefs": [],
+   "prefs": [
+    {
+     "from": null,
+     "path": "sortBy",
+     "to": "recent"
+    }
+   ],
    "storage": [],
    "dialog": null,
    "acts": [
     "tabDim",
     "groupDim",
     "sortBy",
+    "rowLine",
     "groupOrder"
    ],
    "platformOnly": null
@@ -12173,13 +12621,20 @@
    "nth": 1,
    "input": "按一下",
    "calls": [],
-   "prefs": [],
+   "prefs": [
+    {
+     "from": null,
+     "path": "tabDim",
+     "to": "device"
+    }
+   ],
    "storage": [],
    "dialog": null,
    "acts": [
     "tabDim",
     "groupDim",
     "sortBy",
+    "rowLine",
     "groupOrder"
    ],
    "platformOnly": null
@@ -12867,13 +13322,83 @@
    "nth": 1,
    "input": "按一下",
    "calls": [],
-   "prefs": [],
+   "prefs": [
+    {
+     "from": null,
+     "path": "groupDim",
+     "to": "status"
+    },
+    {
+     "from": null,
+     "path": "groupPicked",
+     "to": false
+    }
+   ],
    "storage": [],
    "dialog": null,
    "acts": [
     "tabDim",
     "groupDim",
     "sortBy",
+    "rowLine",
+    "groupOrder"
+   ],
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "look",
+   "kind": "radio",
+   "label": "廠牌／帳號",
+   "nth": 1,
+   "input": "點選",
+   "reveals": [
+    "button|還原預設#1"
+   ],
+   "calls": [
+    {
+     "cmd": "android_acct_roster",
+     "args": null,
+     "err": "command android_acct_roster not found"
+    }
+   ],
+   "prefs": [
+    {
+     "from": null,
+     "path": "rowLine",
+     "to": "account"
+    }
+   ],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "rowLine"
+   ],
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "look",
+   "via": "radio|廠牌／帳號#1",
+   "kind": "button",
+   "label": "還原預設",
+   "nth": 1,
+   "input": "按一下",
+   "calls": [],
+   "prefs": [
+    {
+     "from": null,
+     "path": "rowLine",
+     "to": ""
+    }
+   ],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "tabDim",
+    "groupDim",
+    "sortBy",
+    "rowLine",
     "groupOrder"
    ],
    "platformOnly": null
@@ -12954,10 +13479,16 @@
     "radio|廠商#2",
     "radio|設備#2",
     "radio|狀態#3",
-    "button|？#4"
+    "button|？#5"
    ],
    "calls": [],
-   "prefs": [],
+   "prefs": [
+    {
+     "from": null,
+     "path": "skin",
+     "to": "aero"
+    }
+   ],
    "storage": [
     {
      "key": "asnSkin",
@@ -13024,13 +13555,25 @@
    "nth": 1,
    "input": "按一下",
    "calls": [],
-   "prefs": [],
+   "prefs": [
+    {
+     "from": null,
+     "path": "groupDim",
+     "to": "status"
+    },
+    {
+     "from": null,
+     "path": "tabDim",
+     "to": "device"
+    }
+   ],
    "storage": [],
    "dialog": null,
    "acts": [
     "tabDim",
     "groupDim",
     "sortBy",
+    "rowLine",
     "groupOrder"
    ],
    "platformOnly": null
@@ -13294,13 +13837,20 @@
     "radio|狀態#3"
    ],
    "calls": [],
-   "prefs": [],
+   "prefs": [
+    {
+     "from": null,
+     "path": "groupPicked",
+     "to": false
+    }
+   ],
    "storage": [],
    "dialog": null,
    "acts": [
     "tabDim",
     "groupDim",
     "sortBy",
+    "rowLine",
     "groupOrder"
    ],
    "platformOnly": null
@@ -13339,13 +13889,72 @@
    "nth": 1,
    "input": "按一下",
    "calls": [],
-   "prefs": [],
+   "prefs": [
+    {
+     "from": null,
+     "path": "sortBy",
+     "to": "recent"
+    }
+   ],
    "storage": [],
    "dialog": null,
    "acts": [
     "tabDim",
     "groupDim",
     "sortBy",
+    "rowLine",
+    "groupOrder"
+   ],
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "look",
+   "kind": "radio",
+   "label": "狀態／訊息",
+   "nth": 1,
+   "input": "點選",
+   "reveals": [
+    "button|還原預設#1"
+   ],
+   "calls": [],
+   "prefs": [
+    {
+     "from": null,
+     "path": "rowLine",
+     "to": "words"
+    }
+   ],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "rowLine"
+   ],
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "look",
+   "via": "radio|狀態／訊息#1",
+   "kind": "button",
+   "label": "還原預設",
+   "nth": 1,
+   "input": "按一下",
+   "calls": [],
+   "prefs": [
+    {
+     "from": null,
+     "path": "rowLine",
+     "to": ""
+    }
+   ],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "tabDim",
+    "groupDim",
+    "sortBy",
+    "rowLine",
     "groupOrder"
    ],
    "platformOnly": null
@@ -13478,13 +14087,135 @@
    "nth": 1,
    "input": "按一下",
    "calls": [],
-   "prefs": [],
+   "prefs": [
+    {
+     "from": null,
+     "path": "groupDim",
+     "to": "status"
+    },
+    {
+     "from": null,
+     "path": "groupPicked",
+     "to": false
+    }
+   ],
    "storage": [],
    "dialog": null,
    "acts": [
     "tabDim",
     "groupDim",
     "sortBy",
+    "rowLine",
+    "groupOrder"
+   ],
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "look",
+   "kind": "radio",
+   "label": "設備／目錄",
+   "nth": 1,
+   "input": "點選",
+   "reveals": [
+    "button|還原預設#1"
+   ],
+   "calls": [],
+   "prefs": [
+    {
+     "from": null,
+     "path": "rowLine",
+     "to": "place"
+    }
+   ],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "rowLine"
+   ],
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "look",
+   "via": "radio|設備／目錄#1",
+   "kind": "button",
+   "label": "還原預設",
+   "nth": 1,
+   "input": "按一下",
+   "calls": [],
+   "prefs": [
+    {
+     "from": null,
+     "path": "rowLine",
+     "to": ""
+    }
+   ],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "tabDim",
+    "groupDim",
+    "sortBy",
+    "rowLine",
+    "groupOrder"
+   ],
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "look",
+   "kind": "radio",
+   "label": "額度／到期",
+   "nth": 1,
+   "input": "點選",
+   "reveals": [
+    "button|還原預設#1"
+   ],
+   "calls": [
+    {
+     "cmd": "android_acct_roster",
+     "args": null,
+     "err": "command android_acct_roster not found"
+    }
+   ],
+   "prefs": [
+    {
+     "from": null,
+     "path": "rowLine",
+     "to": "quota"
+    }
+   ],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "rowLine"
+   ],
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "look",
+   "via": "radio|額度／到期#1",
+   "kind": "button",
+   "label": "還原預設",
+   "nth": 1,
+   "input": "按一下",
+   "calls": [],
+   "prefs": [
+    {
+     "from": null,
+     "path": "rowLine",
+     "to": ""
+    }
+   ],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "tabDim",
+    "groupDim",
+    "sortBy",
+    "rowLine",
     "groupOrder"
    ],
    "platformOnly": null

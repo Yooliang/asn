@@ -90,7 +90,7 @@
         },
         "handover": {
           "status": "done",
-          "why": "沒有在真機試過，換好後等下一封信來才接著做"
+          "why": "沒有在真機試過"
         },
         "auto-handover": {
           "status": "cannot",

@@ -8,7 +8,7 @@ import { webPinOn } from "./web_pin.ts";
 export const LINK_BODY_FORMAT = 1;
 export const LINK_FRAME_MAX = 255 * 1024;
 
-export const LINK_COMMANDS = ["perm_req", "term_req", "secret_req", "acct_switch", "view_req", "fp_show"] as const;
+export const LINK_COMMANDS = ["perm_req", "term_req", "secret_req", "acct_switch", "view_req", "fp_show", "partner_op", "launch"] as const;
 
 export const LINK_ASKS = ["acct_ask"] as const;
 

@@ -30,6 +30,8 @@ test('#1917 確認框講得出差別：換班先寫交接、寫不出就不換�
   const hand = opDialogText('handover', 'Gemini', '家用機', 'acp')
   assert.equal(hand.title, '換班接手')
   assert.match(words(hand), /寫成交接.*停下這一輪.*寫不出交接就不換/)
+  assert.match(words(hand), /還沒更新的話，會直接開新對話、不寫交接/)
+  assert.doesNotMatch(words(opDialogText('handover', 'Gemini', '家用機', 'acp', { elsewhere: false })), /還沒更新/)
   const fresh = opDialogText('new_chat', 'Gemini', '家用機', 'acp')
   assert.deepEqual([fresh.title, fresh.ok, fresh.auto], ['開新對話', '開新對話', false])
   assert.match(words(fresh), /不寫交接，它不會記得.*往來記錄/)

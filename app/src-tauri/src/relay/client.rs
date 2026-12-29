@@ -24,6 +24,10 @@ impl Relay {
             ui_inbox_ms: AtomicU64::new(0), started_ms: crate::heartbeat::now_ms(), spool: Mutex::new(vec![]), presence_kind: std::sync::OnceLock::new(), trouble: Mutex::new(None),
             #[cfg(desktop)]
             presence_link: Default::default(),
+            #[cfg(desktop)]
+            update_handed: crate::handed::Handed::of(None),
+            #[cfg(desktop)]
+            update_unsure: AtomicBool::new(false),
         }
     }
 
@@ -86,11 +90,15 @@ impl Relay {
     }
 
     pub(crate) fn set_foreground_at(&self, fg: bool, now_ms: u64) {
-        let was = self.foreground_at(now_ms);
-        self.foreground_ms.store(if fg { now_ms.max(1) } else { 0 }, Ordering::SeqCst);
-        if was != fg {
+        let turned = self.link.turn_foreground(|| {
+            let was = self.foreground_at(now_ms);
+            self.foreground_ms.store(if fg { now_ms.max(1) } else { 0 }, Ordering::SeqCst);
+            #[cfg(test)]
+            crate::link_run::Rings::hold(&self.link.mid_turn);
+            was != fg
+        });
+        if turned {
             self.presence_wake.notify_one();
-            self.link.foreground_turned();
         }
     }
 
@@ -146,6 +154,12 @@ impl Relay {
         if let Some(ready) = ready_field {
             body["presence_ready"] = json!(ready);
         }
+        #[cfg(desktop)]
+        let asked = crate::handed::asking();
+        #[cfg(desktop)]
+        {
+            body["again"] = json!(true);
+        }
         match self.api_with("asn_presence", Some(body), timeout).await {
             Ok(v) => {
                 self.presence_ok.store(true, Ordering::Relaxed);
@@ -156,6 +170,9 @@ impl Relay {
                     self.log_line("asn_presence recovered: back to normal interval");
                 }
                 if v.get("update_requested").and_then(Value::as_bool) == Some(true) {
+                    #[cfg(desktop)]
+                    self.note_update(v.get("update_request"), asked);
+                    #[cfg(not(desktop))]
                     self.update_requested.store(true, Ordering::SeqCst);
                 }
                 if let Some(ask) = setup_ask_of(&v) {
@@ -204,7 +221,24 @@ impl Relay {
         self.api_with("push_unregister", Some(json!({})), Duration::from_secs(5)).await.map(|_| ()).map_err(|_| "push_unregister_failed".to_string())
     }
 
-    /// 取走「要求更新」的旗標（有就回 true，並清掉，不會重複觸發）
+    #[cfg(desktop)]
+    fn note_update(&self, request: Option<&Value>, asked: Duration) {
+        use crate::handed::Got;
+        let got = request.map_or(Got::Do, |r| self.update_handed.got(r, asked, &Default::default()));
+        match got {
+            Got::Do => self.update_requested.store(true, Ordering::SeqCst),
+            Got::Refuse(_) => self.update_unsure.store(true, Ordering::SeqCst),
+            Got::Had => {}
+        }
+    }
+
+    #[cfg(desktop)]
+    pub(super) async fn report_unsure_update(&self) {
+        if self.update_unsure.load(Ordering::SeqCst) && self.try_report_update_result(false, crate::handed::UNSURE).await {
+            self.update_unsure.store(false, Ordering::SeqCst);
+        }
+    }
+
     pub fn take_update_request(&self) -> bool {
         self.update_requested.swap(false, Ordering::SeqCst)
     }

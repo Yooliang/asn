@@ -53,16 +53,22 @@ pub(crate) fn handover_prompt(shown: &DisplayName, note: &str, transcript: Optio
         s.push_str("\n注意：前任沒有寫完交接，上面的交接檔可能不存在或不完整，請以對話紀錄為主。");
     }
     s.push_str("\n交接檔裡若列有只存在前任視窗裡的排程（CronCreate 這類），第一件事先把它們排回去，再做別的。");
-    let note = note.trim();
-    if !note.is_empty() {
-        s.push_str("\n前任交代：");
-        s.push_str(&note.chars().take(1000).collect::<String>());
-    }
+    s.push_str(&left_word(note));
     s
 }
 
-/// 夥伴 ID（沒有就用視窗名）轉成資料夾名：只留英數、中文、- 與 _，其他一律換成 _，最長 60 字
-/// 受保護的視窗：收發室、目前的 ASN 視窗名、ASN 自己的工作者程序（遠端管理不得關閉／清除）
+pub(crate) fn told_prompt(shown: &DisplayName, note: &str, handoff: &str) -> String {
+    let note = left_word(note);
+    crate::i18n::text("zh-Hant", "handoff.next_words", &[("name", &shown.to_string()), ("note", &note), ("handoff", &super::mail::escape_body(handoff))])
+}
+
+fn left_word(note: &str) -> String {
+    match note.trim() {
+        "" => String::new(),
+        note => format!("\n前任交代：{}", note.chars().take(1000).collect::<String>()),
+    }
+}
+
 pub(crate) fn is_protected(name: &str, pid: u32, mailbox: &str, asn_window: &str, worker_pid: u32) -> bool {
     name == mailbox || name == asn_window || (pid != 0 && pid == worker_pid)
 }
@@ -438,8 +444,8 @@ impl Op {
             "handover" => "換班接手".into(),
             "resume" => "喚醒視窗".into(),
             "restart" => "重開".into(),
-            INTERRUPT => "停下這一輪".into(),
-            NEW_CHAT => "開新對話".into(),
+            INTERRUPT => crate::i18n::text("zh-Hant", "partner.interrupt", &[]),
+            NEW_CHAT => crate::i18n::text("zh-Hant", "partner.new_chat", &[]),
             o => format!("不認得的動作 {}", clean(o, 20)),
         }
     }
@@ -608,6 +614,7 @@ pub(crate) struct CommandJob {
 pub(crate) struct PartnerOps {
     relay: Arc<Relay>,
     results: Arc<super::result_outbox::ResultOutbox>,
+    handed: crate::handed::Handed,
     log: Arc<BridgeLog>,
     pi_queue: Mutex<pi_queue::Watch>,
     corr: CorrLog,
