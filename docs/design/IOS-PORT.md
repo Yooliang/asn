@@ -6,8 +6,8 @@
 
 ## 讀法
 
-- 「安卓現在怎麼做」與程式的現況，都是 2026-12-23 在主線 `fe30d28` 讀程式確認的；2026-12-26 用主線 `464218b`（0.4.19）重新對過，會動到這份的改動已經改進來。
-- iPhone 那一側的說法附官方文件連結，查詢日期都是 2026-12-23；推播金鑰、裝置上辨識、收掉通知、隱私標示的「使用資料」四項是 2026-12-26 再查的。沒有附連結、又沒有標「推測」的，不要當成事實。
+- 「安卓現在怎麼做」與程式的現況，都是 2026-12-23 在主線 `fe30d28` 讀程式確認的；2026-12-30 用主線 `17aa398`（0.4.27）重新對過，會動到這份的改動已經改進來。
+- iPhone 那一側的說法附官方文件連結，查詢日期都是 2026-12-23；推播金鑰、裝置上辨識、收掉通知、隱私標示的「使用資料」四項是 2026-12-26 再查的，選照片是 2026-12-30 查的。沒有附連結、又沒有標「推測」的，不要當成事實。
 - 「推測」：從程式或官方文件推出來，沒有實際跑過。「未確認」：沒有找到官方依據，或要在實機上才知道。
 - 帳號欄寫「要」是指這項功能本身離不開 Apple 開發者帳號。App 裝到實機另外需要簽章，每一項都一樣，不逐列重寫。
 - 安卓外殼的程式都在 `app/src-tauri/gen/android/app/src/main/java/tw/yooliang/asn/`，下面只寫檔名。
@@ -54,6 +54,9 @@
 | `confirmWithToken` | `ViewerConfirm.kt`：同上，驗過才寫憑證檔到 `.irori-asn/consent`，框上的字讀 Rust 寫的說明檔 | 同上；憑證檔與說明檔的位置要和 Rust 端 `app/src-tauri/src/device/consent.rs` 算出同一個資料夾 | 要新寫 | 不用 | 要 |
 | `keepAwake` | `AsnBridge.kt` 設視窗旗標，通話中螢幕不關 | [isIdleTimerDisabled][idle]，用完要設回去 | 要新寫 | 不用 | 要 |
 | `relaunch` | `AsnBridge.kt` 先叫起新的 App 再結束自己；用在第一次登入建好節點之後 | App 自己重開的官方做法：未確認 | 未確認；沒有的話 Rust 端要改成不重開就換上新身分 | 不用 | 要 |
+| `photoLocationState` | `PhotoPick.kt` 的 `state`：讀照片拍攝地點的權限，回 none／granted／ask／denied；開了「傳圖時保留位置」才用得到（#7020） | 系統的選照片畫面不用要照片權限（[照片隱私][photo-privacy]），預設連拍攝地點一起給，使用者可以在「選項」裡拿掉（[選照片介紹][photo-picker]）。網頁的檔案欄位叫出來的是不是同一套、地點帶不帶得進來：未確認 | 沒有這項（推測固定回 none）；確認前不要顯示「允許讀拍攝地點」 | 不用 | 要（選一張有地點的照片看） |
+| `photoKeepLocation` | `PhotoPick.kt` 的 `keep`：記下開關，需要時跳權限框，結果用 `shell:photo` 事件回；開著時 `PhotoChromeClient.kt` 改用能給原圖的選檔畫面 | 同上，沒有權限要問；開關仍由畫面決定要不要把地點放回重畫的圖 | 沒有這項（推測）；網頁的檔案欄位若拿不到地點，才要自己開 [PHPickerViewController][photo-privacy] | 不用 | 要 |
+| `photoLocationSettings` | `PhotoPick.kt` 的 `openSettings` 打開 ASN 的應用程式資訊頁 | 沒有這個權限就用不到；真的需要時同 `callOpenMicSettings` | 沒有這項（推測） | 不用 | 不用 |
 | `perfLog` | `AsnBridge.kt` 寫一行進系統記錄（`AsnPerf`） | 寫進系統記錄的對應做法：未確認 | 不影響使用；`androidBridge` 沒有這個方法時本來就不帶 | 不用 | 不用 |
 
 **語音辨識有兩套可以選。** 上表寫的 `SFSpeechRecognizer` 可能把聲音送到 Apple（[語音辨識權限][speech-perm]）。iOS 26 起的 `SpeechAnalyzer` 搭配 [SpeechTranscriber][speech-transcriber]，Apple 說明整個在手機上轉成文字，只需要先下載語言模型（[SpeechAnalyzer 介紹][speech-analyzer]）；這樣 4.6 的 Audio Data 那一列就可能不同。代價是只有 iOS 26 以上、而且硬體符合的手機能用。支不支援中文（台灣）官方頁沒有列，要在實機問 `supportedLocales`，未確認。用哪一套拆單時定。
@@ -68,6 +71,7 @@
 | `shell:call` | `__asnCallEvent` | `CallVoice.kt`（perm／level／partial／result／segment／session-end／error／tts-done／tts-error／background） | 同樣幾種；level 要自己從收到的聲音算（推測） |
 | `shell:read` | `__asnReadEvent` | `ReadAloud.kt`（read-done／read-error／read-voices） | 同樣三種，由念出的委派回呼轉送（[AVSpeechSynthesizer][tts]） |
 | `shell:fg` | `__asnFgEvent` | `MainActivity.kt` 的 `onStart`、`onStop` | 進前景送 true、進背景送 false（[App 生命週期][lifecycle]） |
+| `shell:photo` | `__asnPhotoEvent` | `MainActivity.kt` 的 `photoEvent`（只有 perm，帶 granted／ask／denied／none），由 `PhotoPick.kt` 在回答權限後送 | 沒有這個權限就不用送（推測，見 1.1） |
 | `shell:confirm` | `__asnConfirmViewer` | `ViewerConfirm.kt` 的 `reply`（ok／cancel／no_lock） | 同樣三種 |
 
 ### 1.3 平台能力表
@@ -110,6 +114,7 @@
 | 權限 `INTERNET`、`VIBRATE` | `AndroidManifest.xml` | iPhone 要不要宣告：未確認（推測不用） | 沒有這項 | 不用 | 不用 |
 | 權限 `POST_NOTIFICATIONS` | `AndroidManifest.xml`＋`AsnPush.kt` | [通知權限][notif-perm]，執行時問 | 要新寫 | 要 | 要 |
 | 權限 `RECORD_AUDIO` | `AndroidManifest.xml`＋`CallVoice.kt` | Info.plist 兩段說明字：[麥克風][mic-key]、[語音辨識][speech-perm] | 要新寫 | 不用 | 要 |
+| 權限 `ACCESS_MEDIA_LOCATION` | `AndroidManifest.xml`＋`PhotoPick.kt`：讀照片的拍攝地點 | 用系統的選照片畫面不用要權限（[照片隱私][photo-privacy]） | 沒有這項（推測，見 1.1） | 不用 | 要 |
 | `/i/` 邀請連結 | `AndroidManifest.xml` 三個網域（`myasn.app`、`www.myasn.app`、`asnmessenger.web.app`）；官網放 `site_official/public/wk/assetlinks.json`，由 `site_official/firebase.json` 轉到指定位址。收到後走 `tauri_plugin_deep_link`，Rust 共用。`MainActivity.kt` 的 `onCreate` 另外擋掉「從最近使用的清單重開時又跳一次當初的連結」 | 通用連結：App 要加關聯網域，**每個網域各放一份** `apple-app-site-association`，不能有轉址（[關聯網域][assoc]）；重開 App 會不會重送當初的連結：未確認；內容要填開發者團隊代號，`tauri.conf.json` 的 deep-link 設定可沿用（[Tauri 深層連結][tauri-link]） | 設定與官網檔案要新做；Rust 與畫面共用 | 要（團隊代號） | 要 |
 | `login-done` 登入回跳 | `AndroidManifest.xml` 的 `tw.yooliang.asn://login-done`，登入完成頁把人帶回 App | 見下一列；用 App 內的登入視窗就不需要回跳 | 沒有這項（改用下一列） | 不用 | 要 |
 | 登入開瀏覽器 | `app/src-tauri/src/android/android.rs` 的 `open_url` 開系統瀏覽器，授權碼回到本機位址 `127.0.0.1`（`app/src-tauri/src/accounts/auth/pkce_loopback.rs`） | [ASWebAuthenticationSession][web-auth]：在 App 內開登入頁，用自訂網址把結果交回，不必離開 App。Apple 的說明寫跳到預設瀏覽器登入「不合適」（[帳號刪除說明的問答][acct-del]）。推測：離開 App 去瀏覽器時 App 會被暫停，本機位址收不到回呼 | 要新寫；後台的轉址白名單要多一個回跳網址 | 不用 | 要 |
@@ -143,19 +148,19 @@
 
 Tauri 建置會依目標給 `desktop` 或 `mobile`；iPhone 與安卓都是 `mobile`，也就是 `not(desktop)`。無視窗版由 `app/src-tauri/build.rs` 補上 `desktop`。所以寫 `desktop`／`not(desktop)` 的地方，iPhone 會自動走手機那一邊；寫 `target_os = "android"` 的地方，iPhone 會被當成「不是安卓」，多半掉進電腦那一支。
 
-處數（2026-12-26，主線 `464218b`，在 `app/src-tauri` 底下數）：
+處數（2026-12-30，主線 `17aa398`，在 `app/src-tauri` 底下數）：
 
 | 查什麼 | 指令 | 數字 |
 |---|---|---|
-| 寫到安卓的處數 | `grep -rno 'target_os = "android"' src` | 75 |
-| 寫到安卓的檔數 | `grep -rl 'target_os = "android"' src` | 25 |
+| 寫到安卓的處數 | `grep -rno 'target_os = "android"' src` | 77 |
+| 寫到安卓的檔數 | `grep -rl 'target_os = "android"' src` | 26 |
 | 寫到 iPhone 的處數 | `grep -rno 'target_os = "ios"' src` | 7 |
-| 寫 `not(desktop)` 的行數 | `grep -rn 'not(desktop)' src` | 35 |
+| 寫 `not(desktop)` 的行數 | `grep -rn 'not(desktop)' src` | 37 |
 | 寫 `mobile` 條件的行數 | `grep -rnE 'cfg(_attr)?!?\((mobile)' src` | 1 |
 
 以下都是讀程式看出來的，還沒有真的編過 iPhone 版；實際卡在哪由 #6388 試建確認。
 
-### 2.1 寫到安卓的 75 處，逐檔分類
+### 2.1 寫到安卓的 77 處，逐檔分類
 
 - **安卓才有**：做法綁在安卓上，iPhone 要另寫對應。
 - **手機都要**：iPhone 也該走這一支，應該改成手機通用的判斷。
@@ -167,10 +172,10 @@ Tauri 建置會依目標給 `desktop` 或 `mobile`；iPhone 與安卓都是 `mob
 | 檔案 | 處數 | 安卓才有 | 手機都要 | 已排除 iPhone | 只關警告 | 手機不編 | 測試 | 註釋 | 是什麼 |
 |---|---|---|---|---|---|---|---|---|---|
 | `src/accounts/account.rs` | 3 | 0 | 3 | 0 | 0 | 0 | 0 | 0 | 設備預設名、`stop_soon`、`restart_now` |
+| `src/accounts/account/account_switch.rs` | 1 | 0 | 1 | 0 | 0 | 0 | 0 | 0 | `reopen_at_login` 重開不了時重新載入畫面 |
 | `src/accounts/auth.rs` | 2 | 0 | 0 | 0 | 2 | 0 | 0 | 0 | `PlainFile`、`FileStore` 的轉出 |
 | `src/accounts/auth/pkce_loopback.rs` | 1 | 1 | 0 | 0 | 0 | 0 | 0 | 0 | `page_ok` 的登入完成頁 |
 | `src/accounts/auth/token_store.rs` | 4 | 2 | 0 | 0 | 2 | 0 | 0 | 0 | `default_store` 登入資料怎麼保護 |
-| `src/android/android.rs` | 1 | 0 | 0 | 0 | 0 | 0 | 0 | 1 | 檔頭說明 |
 | `src/android/android_keywrap.rs` | 4 | 3 | 0 | 0 | 1 | 0 | 0 | 0 | 系統金鑰庫那一層 |
 | `src/bridge/worker/start.rs` | 2 | 0 | 0 | 0 | 0 | 2 | 0 | 0 | `here_refuses_skip` 看是不是用 root 跑；`bridge` 整個模組只有電腦才編 |
 | `src/device/device_id.rs` | 6 | 2 | 4 | 0 | 0 | 0 | 0 | 0 | 設備金鑰怎麼保護；`platform`、`can_be_viewed_here`、忘掉舊確認 |
@@ -181,7 +186,8 @@ Tauri 建置會依目標給 `desktop` 或 `mobile`；iPhone 與安卓都是 `mob
 | `src/device/node_rotate/tests.rs` | 1 | 0 | 0 | 0 | 0 | 0 | 1 | 0 | 測試 |
 | `src/device/secret_file.rs` | 8 | 3 | 4 | 0 | 1 | 0 | 0 | 0 | `platform_aead`；四處是「這支手機／這台電腦」的文字 |
 | `src/device/secret_file/tests.rs` | 6 | 0 | 0 | 0 | 0 | 0 | 6 | 0 | 測試 |
-| `src/lib.rs` | 13 | 0 | 8 | 0 | 5 | 0 | 0 | 0 | `android`、`boottime`、`known_pick`、`known_ask`、`node_rotate`、`consent` 模組；清暫存檔；開網址外掛 |
+| `src/lib.rs` | 14 | 0 | 9 | 0 | 5 | 0 | 0 | 0 | `android`、`boottime`、`known_pick`、`known_ask`、`node_rotate`、`consent`、`ledger_screen` 模組；清暫存檔；開網址外掛 |
+| `src/lib/relay_ui_cmds.rs` | 1 | 0 | 1 | 0 | 0 | 0 | 0 | 0 | `relay_chat_history` 的回應補上是誰在讀 |
 | `src/lib/setup.rs` | 1 | 0 | 1 | 0 | 0 | 0 | 0 | 0 | 啟動後換節點金鑰 |
 | `src/lib/system_cmds.rs` | 2 | 2 | 0 | 0 | 0 | 0 | 0 | 0 | `open_in_browser` |
 | `src/lib/view_backend.rs` | 2 | 0 | 2 | 0 | 0 | 0 | 0 | 0 | `LiveBackend::new`、`LiveSink::new` |
@@ -191,7 +197,7 @@ Tauri 建置會依目標給 `desktop` 或 `mobile`；iPhone 與安卓都是 `mob
 | `src/relay/tests.rs` | 2 | 0 | 0 | 0 | 0 | 0 | 2 | 0 | 測試 |
 | `src/shell/boottime.rs` | 2 | 2 | 0 | 0 | 0 | 0 | 0 | 0 | 開機後時間（安卓與 Linux 一組） |
 | `src/vendors/claude/claude_login.rs` | 3 | 0 | 0 | 2 | 0 | 0 | 1 | 0 | 盯本機的 Claude 登入檔；一處是測試模組 |
-| 合計 | 75 | 17 | 24 | 6 | 13 | 2 | 12 | 1 | 25 個檔 |
+| 合計 | 77 | 17 | 27 | 6 | 13 | 2 | 12 | 0 | 26 個檔 |
 
 ### 2.2 iPhone 會編不過的地方（推測，未試建）
 
@@ -209,19 +215,21 @@ Tauri 建置會依目標給 `desktop` 或 `mobile`；iPhone 與安卓都是 `mob
 | `src/device/secret_file.rs` 的四處文字 | 對手機使用者說「這台電腦」 | 說「這支手機」 |
 | `src/accounts/account.rs` 的 `DEVICE_FALLBACK` | 預設名是「我的電腦」 | 「我的手機」 |
 | `src/accounts/account.rs` 的 `stop_soon` | 登出選一併停止時會自己結束 App | 同安卓，不動 |
+| `src/accounts/account/account_switch.rs` 的 `reopen_at_login` | 只在重開失敗時才重新載入，畫面可能停在原地 | 同安卓，重開後也重新載入 |
+| `src/lib/relay_ui_cmds.rs` 的 `relay_chat_history` | 回應少了「是誰在讀」那一欄 | 同安卓，要補；`ledger_screen` 模組也要編進去 |
 | `src/relay/client.rs` 的 `reports_foreground` | 不回報前景，推播分不出 App 開著沒有 | 同安卓，要回報 |
 | `src/lib.rs` 清暫存檔、`src/lib/setup.rs` 換節點金鑰 | 不做 | 同安卓，要做 |
 | `src/accounts/auth/pkce_loopback.rs` 的 `page_ok` | 出現電腦版的完成頁，沒有回 App 的按鈕 | 改用 App 內登入視窗後不經過這頁（1.4） |
 | `src/shell/boottime.rs` 的 `now_boot` | 用 Rust 的 `Instant`；[官方文件][rust-instant]寫睡眠時走不走不保證 | 要換成睡眠時也會走的時鐘；iPhone 用哪一個未確認 |
 
-### 2.4 寫 `not(desktop)` 的 35 行
+### 2.4 寫 `not(desktop)` 的 37 行
 
 iPhone 會自動走這一邊，不用改；唯一要處理的是 2.2 第 1 項（指令清單）。
 
 | 檔案 | 行數 | 是什麼 |
 |---|---|---|
 | `src/accounts/account.rs` | 1 | 手機不自己重開 |
-| `src/bridge/partner_ops.rs` | 3 | 沒有本機終端，回空 |
+| `src/bridge/partner_ops.rs` | 4 | 沒有本機終端，回空 |
 | `src/bridge/partner_ops/basic_ops.rs` | 3 | 同上 |
 | `src/cell_macros.rs` | 1 | 電腦執行檔在手機是空的 |
 | `src/device/device_id/tests.rs` | 1 | 測試比對的字 |
@@ -235,6 +243,7 @@ iPhone 會自動走這一邊，不用改；唯一要處理的是 2.2 第 1 項�
 | `src/lib/view_backend.rs` | 3 | 看終端的記錄與事件出口 |
 | `src/mailroom/bell.rs` | 1 | 沒有本機要叫醒的 |
 | `src/main.rs` | 1 | 只關警告 |
+| `src/relay/client.rs` | 1 | 收到更新請求只記下來，電腦版改叫 `note_update` |
 | `src/secret_remote/wire.rs` | 3 | 共用電腦那邊的清理函式 |
 | `src/view/ask_show_cap.rs` | 1 | 手機登入後才有的能力 |
 
@@ -254,38 +263,37 @@ iPhone 會自動走這一邊，不用改；唯一要處理的是 2.2 第 1 項�
 
 ### 2.6 電腦才有的（`desktop`）
 
-iPhone 自動不編，不用動。逐檔行數是 2026-12-26 在 `464218b` 用 `grep -rnE 'cfg(_attr)?!?\(.*\bdesktop\b' src | grep -v 'not(desktop)'` 數的，共 512 行、88 個檔。這張表的守門只看「哪些檔有」，不看行數，免得每加一個電腦指令都要改這裡。
+iPhone 自動不編，不用動。逐檔行數是 2026-12-30 在 `17aa398` 用 `grep -rnE 'cfg(_attr)?!?\(.*\bdesktop\b' src | grep -v 'not(desktop)'` 數的，共 502 行、80 個檔。這張表的守門只看「哪些檔有」，不看行數，免得每加一個電腦指令都要改這裡。
 
 | 資料夾 | 檔案與行數 |
 |---|---|
-| `src` | `src/elog.rs` 2、`src/lib.rs` 119、`src/main.rs` 1、`src/relay.rs` 3 |
-| `src/accounts` | `src/accounts/account.rs` 6、`src/accounts/auth_notice.rs` 1、`src/accounts/auth/tests.rs` 1 |
+| `src` | `src/cell_macros.rs` 1、`src/elog.rs` 2、`src/lib.rs` 122、`src/main.rs` 1、`src/relay.rs` 6 |
+| `src/accounts` | `src/accounts/account.rs` 6、`src/accounts/account_security.rs` 1、`src/accounts/auth_notice.rs` 1、`src/accounts/auth/tests.rs` 1 |
 | `src/agent_setup` | `src/agent_setup/remote.rs` 1 |
 | `src/bin` | `src/bin/asn-askpass.rs` 1、`src/bin/asn-cli.rs` 1、`src/bin/asn_bridge.rs` 1 |
-| `src/bridge` | `src/bridge/core.rs` 3、`src/bridge/mod.rs` 1、`src/bridge/partner_ops.rs` 3、`src/bridge/core/quota.rs` 1、`src/bridge/core/roster_upload.rs` 2、`src/bridge/core/tick_ops.rs` 1、`src/bridge/engines/codex.rs` 1、`src/bridge/engines/pi.rs` 3、`src/bridge/partner_ops/basic_ops.rs` 3、`src/bridge/partner_ops/compact.rs` 1、`src/bridge/partner_ops/tests.rs` 5、`src/bridge/partner_ops/tests/names.rs` 2、`src/bridge/tests/identity_it.rs` 2、`src/bridge/tests/quota_it.rs` 7、`src/bridge/usage_totals/pi_tests.rs` 1 |
+| `src/bridge` | `src/bridge/partner_ops.rs` 4、`src/bridge/partner_ops/basic_ops.rs` 3、`src/bridge/partner_ops/tests.rs` 5、`src/bridge/partner_ops/tests/names.rs` 2 |
 | `src/device` | `src/device/key_bind.rs` 1、`src/device/known_ask.rs` 1、`src/device/device_id/tests.rs` 2 |
-| `src/launch` | `src/launch/awaiting.rs` 4、`src/launch/cli_gate.rs` 1、`src/launch/console.rs` 1、`src/launch/mod.rs` 17、`src/launch/mux.rs` 1、`src/launch/mux_heartbeat.rs` 1、`src/launch/mux_restart.rs` 1、`src/launch/mux_round.rs` 1、`src/launch/mux_watch.rs` 1、`src/launch/resume_name.rs` 1、`src/launch/stuck_notice.rs` 4、`src/launch/stuck_resume.rs` 4、`src/launch/taskmgr.rs` 4、`src/launch/term.rs` 1、`src/launch/term_adopt.rs` 1、`src/launch/wezterm.rs` 1、`src/launch/wezterm_fetch.rs` 1、`src/launch/taskmgr/tests.rs` 8、`src/launch/term/remote_guard_tests.rs` 1 |
-| `src/lib` | `src/lib/app_exit.rs` 2、`src/lib/partner_cmds.rs` 23、`src/lib/quota_cmds.rs` 21、`src/lib/relay_cmds.rs` 11、`src/lib/relay_ui_cmds.rs` 11、`src/lib/remote_setup.rs` 9、`src/lib/settings_cmds.rs` 24、`src/lib/setup.rs` 35、`src/lib/system_cmds.rs` 11、`src/lib/term_cmds.rs` 20、`src/lib/term_view_cmds.rs` 12、`src/lib/tests.rs` 1、`src/lib/usage_cmds.rs` 2、`src/lib/view_backend.rs` 14、`src/lib/view_poller.rs` 14、`src/lib/window_front.rs` 1 |
-| `src/mailroom` | `src/mailroom/bell.rs` 2、`src/mailroom/heartbeat.rs` 1、`src/mailroom/self_windows.rs` 4 |
+| `src/launch` | `src/launch/awaiting.rs` 4、`src/launch/cli_gate.rs` 1、`src/launch/console.rs` 1、`src/launch/mod.rs` 17、`src/launch/mux.rs` 1、`src/launch/mux_heartbeat.rs` 1、`src/launch/mux_restart.rs` 1、`src/launch/mux_round.rs` 1、`src/launch/mux_watch.rs` 1、`src/launch/resume_name.rs` 1、`src/launch/stuck_resume.rs` 4、`src/launch/taskmgr.rs` 4、`src/launch/term.rs` 1、`src/launch/term_adopt.rs` 1、`src/launch/term_pi_window_tests.rs` 1、`src/launch/wezterm.rs` 1、`src/launch/wezterm_fetch.rs` 1、`src/launch/taskmgr/tests.rs` 8、`src/launch/term/remote_guard_tests.rs` 1 |
+| `src/lib` | `src/lib/app_exit.rs` 2、`src/lib/partner_cmds.rs` 23、`src/lib/quota_cmds.rs` 24、`src/lib/relay_cmds.rs` 9、`src/lib/relay_ui_cmds.rs` 11、`src/lib/remote_setup.rs` 8、`src/lib/settings_cmds.rs` 22、`src/lib/setup.rs` 35、`src/lib/system_cmds.rs` 13、`src/lib/term_cmds.rs` 20、`src/lib/term_view_cmds.rs` 12、`src/lib/tests.rs` 1、`src/lib/usage_cmds.rs` 2、`src/lib/view_backend.rs` 14、`src/lib/view_poller.rs` 14、`src/lib/window_front.rs` 1 |
+| `src/mailroom` | `src/mailroom/bell.rs` 2、`src/mailroom/heartbeat.rs` 1、`src/mailroom/poll_pace_tests.rs` 1、`src/mailroom/self_windows.rs` 4 |
 | `src/partner` | `src/partner/directory.rs` 17、`src/partner/mod.rs` 5、`src/partner/tests.rs` 1 |
 | `src/paths` | `src/paths/home.rs` 1 |
-| `src/relay` | `src/relay/client.rs` 4、`src/relay/tests.rs` 3 |
+| `src/relay` | `src/relay/client.rs` 11、`src/relay/presence_loop.rs` 1、`src/relay/tests.rs` 3 |
 | `src/secret_remote` | `src/secret_remote/confirm.rs` 4、`src/secret_remote/mod.rs` 1、`src/secret_remote/requester.rs` 1、`src/secret_remote/wire.rs` 2 |
-| `src/settings` | `src/settings/docs.rs` 7、`src/settings/mod.rs` 6、`src/settings/moved_tests.rs` 1、`src/settings/raw.rs` 2、`src/settings/raw_tests.rs` 1 |
+| `src/settings` | `src/settings/docs.rs` 6、`src/settings/mod.rs` 6、`src/settings/moved_tests.rs` 1、`src/settings/raw.rs` 2、`src/settings/raw_tests.rs` 1 |
 | `src/shell` | `src/shell/updater.rs` 1 |
 | `src/site_releases` | `src/site_releases/update_feed.rs` 1 |
-| `src/vendors` | `src/vendors/claude/claude_login.rs` 1 |
 | `src/view` | `src/view/view_d.rs` 1、`src/view/view_input.rs` 2、`src/view/view_remote.rs` 1 |
 
 ### 2.7 兩種收法各要動幾處
 
-要動的都是 2.1 的「安卓才有」17 處加「手機都要」24 處，另外 `Cargo.toml` 兩段。
+要動的都是 2.1 的「安卓才有」17 處加「手機都要」27 處，另外 `Cargo.toml` 兩段。
 
 | 項目 | 做法一：逐處補 iPhone | 做法二：手機通用的收成一個判斷 |
 |---|---|---|
-| 「手機都要」24 處 | 每一處加上 iPhone | 改用現成的 `not(desktop)`，不用再新增判斷 |
+| 「手機都要」27 處 | 每一處加上 iPhone | 改用現成的 `not(desktop)`，不用再新增判斷 |
 | 「安卓才有」17 處 | 每一處補一支 iPhone 的做法 | 一樣要補，但集中成五件事：私有資料夾 2 處、金鑰保護 10 處、開瀏覽器 2 處、登入完成頁 1 處、開機後時間 2 處 |
-| 合計 | 41 處 | 41 處 |
+| 合計 | 44 處 | 44 處 |
 | 之後新增手機功能 | 每次都要記得寫兩個平台，漏寫就掉進電腦那一支 | 寫 `not(desktop)` 就兩個平台都有 |
 
 處數一樣，差別在會不會再漏。用哪一種由領隊拆單時定。
@@ -419,12 +427,13 @@ iPhone 自動不編，不用動。逐檔行數是 2026-12-26 在 `464218b` 用 `
 | Device ID | 是 | 是 | 否 | 設備代號、推播權杖 |
 | Emails or Text Messages | 是 | 是 | 否 | 訊息內容、寄件與收件的人、時間 |
 | Photos or Videos | 是 | 是 | 否 | 傳送的照片、設備大頭貼 |
+| Precise Location | 未確認 | 未確認 | 否 | 沒有位置權限；但開了「傳圖時保留位置」的人，傳出的照片會帶拍攝地點。要不要另外算一類，和 Google 那份的「精確位置」一起定 |
 | Other User Content | 是 | 是 | 否 | 傳送的檔案、個人訊息、群組與設備名稱、受邀者的身分備註；替電腦開新夥伴時填的名稱、選的資料夾與第一句話 |
 | Usage Data（Product Interaction 或 Other Usage Data，填哪一類由填表的人定） | 是 | 是 | 否 | 已讀位置、線上狀態、App 是不是開在前面、對權限框選了哪一項、釘選的對話（`supabase/functions/_shared/read_sync.ts`、`supabase/functions/_shared/asn_presence.ts`、`supabase/functions/_shared/perm_request.ts`） |
 | Audio Data | 未確認 | 未確認 | 否 | 通話的聲音不經過 ASN 後台，但系統辨識可能送到 Apple（[語音辨識權限][speech-perm]）；要不要算自己蒐集，官方沒寫 |
 | Other Diagnostic Data | 是 | 未確認 | 否 | 伺服器紀錄：呼叫時間、IP 位址、錯誤訊息；算哪一類由填表的人再對一次 |
 
-跟 Google Play 那份草稿（#6484）對過，蒐集的東西一致，填法有兩處不同：
+跟 Google Play 那份草稿（#6484）對過，蒐集的東西一致，填法有兩處不同（Precise Location 是之後才加的，還沒對）：
 
 - **聲音：** Google 那份先填「否」，列為要人點頭的判斷；這裡寫未確認。兩邊問的是同一件事，要一起定，而且 iPhone 還要看用哪一套辨識（1.1）。
 - **伺服器紀錄：** Apple 只要留存超過處理請求的時間就算蒐集，所以這裡列出來；Google 的診斷類問的是 App 的效能與錯誤資料，那份填「否」。這是照兩邊的定義判斷的，不是官方的答覆。
@@ -463,6 +472,8 @@ iPhone 自動不編，不用動。逐檔行數是 2026-12-26 在 `464218b` 用 `
 [speech-perm]: https://developer.apple.com/documentation/speech/asking-permission-to-use-speech-recognition
 [mic-key]: https://developer.apple.com/documentation/bundleresources/information-property-list/nsmicrophoneusagedescription
 [open-settings]: https://developer.apple.com/documentation/uikit/uiapplication/opensettingsurlstring
+[photo-privacy]: https://developer.apple.com/documentation/photokit/delivering-an-enhanced-privacy-experience-in-your-photos-app
+[photo-picker]: https://developer.apple.com/videos/play/wwdc2023/10107/
 [tts]: https://developer.apple.com/documentation/avfaudio/avspeechsynthesizer
 [notif-perm]: https://developer.apple.com/documentation/usernotifications/asking-permission-to-use-notifications
 [notif-clear]: https://developer.apple.com/documentation/usernotifications/unusernotificationcenter/1649500-removedeliverednotifications
@@ -499,36 +510,37 @@ iPhone 自動不編，不用動。逐檔行數是 2026-12-26 在 `464218b` 用 `
 
 來自安卓外殼盤點（第一節）：
 
-1. iPhone 外殼與網頁的橋：決定回值的方法怎麼改成等結果，`androidBridge` 與呼叫端一起改；五個外殼事件照原名送。
+1. iPhone 外殼與網頁的橋：決定回值的方法怎麼改成等結果，`androidBridge` 與呼叫端一起改；外殼事件照原名送（`shell:photo` 看 1.1 的結果，可能不用）。
 2. iPhone 的能力表，以及 1.5 列的畫面判斷（誰算手機、拿哪張能力表、本機平台）。
 3. 1.5 列的安卓專用文字：商店更新、推播權限說明、麥克風與相機的權限說明、匯出與「下載」資料夾、支援平台。
 4. 震動、螢幕恆亮、分享文字與檔案、打開 App 設定。
-5. 匯出收到的檔案與「還在不在」（含 `saved_loc.rs` 的位址格式）；要先定使用者看到的流程。
-6. 通話的聽與說、念出訊息；先定用哪一套語音辨識（1.1），並在實機確認中文（台灣）辨識與聲音。
-7. 本人驗證（含憑證檔與說明檔的位置）。
-8. 鑰匙圈保護金鑰與登入資料、私有資料夾位置、不進備份。
-9. 登入改用 App 內的登入視窗，後台加回跳網址；第一次登入後不重開 App 就換上新身分。
-10. 邀請連結：關聯網域與官網三個網域的檔案。
-11. 實機看畫面：安全區、鍵盤、縮放、進背景時通話與念出要停。
+5. 選照片：先在實機確認網頁的檔案欄位帶不帶拍攝地點，再定要不要自己開選照片畫面（1.1）。
+6. 匯出收到的檔案與「還在不在」（含 `saved_loc.rs` 的位址格式）；要先定使用者看到的流程。
+7. 通話的聽與說、念出訊息；先定用哪一套語音辨識（1.1），並在實機確認中文（台灣）辨識與聲音。
+8. 本人驗證（含憑證檔與說明檔的位置）。
+9. 鑰匙圈保護金鑰與登入資料、私有資料夾位置、不進備份。
+10. 登入改用 App 內的登入視窗，後台加回跳網址；第一次登入後不重開 App 就換上新身分。
+11. 邀請連結：關聯網域與官網三個網域的檔案。
+12. 實機看畫面：安全區、鍵盤、縮放、進背景時通話與念出要停。
 
 來自條件編譯盤點（第二節）：
 
-12. 讓 iPhone 編得過：手機指令清單、`android` 模組拆成手機共用與安卓專用、開瀏覽器、`Cargo.toml` 兩段。
-13. 「手機都要」的 24 處照 2.7 選定的做法改；做完用 2.1 的指令再數一次。
-14. 開機後時間換成睡眠時也會走的時鐘。
+13. 讓 iPhone 編得過：手機指令清單、`android` 模組拆成手機共用與安卓專用、開瀏覽器、`Cargo.toml` 兩段。
+14. 「手機都要」的 27 處照 2.7 選定的做法改；做完用 2.1 的指令再數一次。
+15. 開機後時間換成睡眠時也會走的時鐘。
 
 來自推播調查（第三節）：
 
-15. 定推播走哪一條路，照 3.1 那一列拆後台、原生、官網隱私頁三張。
-16. 權杖檢查放寬到收得下新的識別碼（安卓與 iPhone 一起）；先在實機確認拿到的是什麼。
-17. 後台的註冊與挑選函式加上 `ios`，`relay.device_keys` 的平台也一起。
+16. 定推播走哪一條路，照 3.1 那一列拆後台、原生、官網隱私頁三張。
+17. 權杖檢查放寬到收得下新的識別碼（安卓與 iPhone 一起）；先在實機確認拿到的是什麼。
+18. 後台的註冊與挑選函式加上 `ios`，`relay.device_keys` 的平台也一起。
 
 來自上架審查調查（第四節）：
 
-18. 遠端看終端與打字：先向 Apple 諮詢，再由擁有者決定第一版開不開。
-19. App 內刪除帳號（接 #2996 已拆的單），加 Apple 登入後一併撤銷授權。
-20. Apple 登入：登入畫面、後台登入設定、和現有帳號怎麼對上（接 #6371、#6370）。
-21. 檢舉、封鎖、過濾不當內容。
-22. App 隱私標示定稿、隱私權政策補齊（接 #6465）。
-23. 審查用的示範帳號與示範電腦、審查備註。
-24. 開始收費前照 4.4 對 #6457 選定的方案。
+19. 遠端看終端與打字：先向 Apple 諮詢，再由擁有者決定第一版開不開。
+20. App 內刪除帳號（接 #2996 已拆的單），加 Apple 登入後一併撤銷授權。
+21. Apple 登入：登入畫面、後台登入設定、和現有帳號怎麼對上（接 #6371、#6370）。
+22. 檢舉、封鎖、過濾不當內容。
+23. App 隱私標示定稿、隱私權政策補齊（接 #6465）。
+24. 審查用的示範帳號與示範電腦、審查備註。
+25. 開始收費前照 4.4 對 #6457 選定的方案。
