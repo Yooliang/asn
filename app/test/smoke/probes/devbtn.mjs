@@ -64,7 +64,6 @@ export const devbtnProbeSource = () => `(async () => {
   const items = [...card.querySelectorAll('.asn-more-item')].filter(vis);
   const names = items.map(i => i.textContent.trim());
   if (!items.length || !names.some(t => t === '產生查詢代碼' || t === '重新產生查詢代碼')) return { ok: false, why: '「⋯」選單沒有產生查詢代碼：' + names.join('、') };
-  // #2150：使用中帳號的刪除項本來就變灰並寫原因；其他項目仍要可按，變灰的也必須寫明原因
   for (const i of items) { if (!i.disabled) continue; const t = i.textContent.trim(); if (!t.includes('刪除這個帳號') || !t.includes('目前正在使用的帳號')) return { ok: false, why: '「⋯」選單的項目不能按：' + t } }
   m.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await sleep(200);
   if ([...card.querySelectorAll('.asn-more-item')].some(vis)) return { ok: false, why: '按 Esc 後「⋯」選單沒有收起' };
