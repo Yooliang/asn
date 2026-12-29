@@ -190,7 +190,7 @@ mod codex_accounts;
 mod codex_quota;
 #[path = "vendors/gemini/gemini_quota.rs"] #[cfg(desktop)]
 mod gemini_quota;
-#[path = "vendors/deepseek/deepseek_balance.rs"] #[cfg(all(desktop, any(feature = "gui", test)))]
+#[path = "vendors/deepseek/deepseek_balance.rs"] #[cfg(desktop)]
 mod deepseek_balance;
 #[path = "quota/quota_readers.rs"] #[cfg(desktop)]
 mod quota_readers;
