@@ -329,7 +329,7 @@
     "app/ui/lib/web/web-speak.mjs": 5,
     "app/ui/lib/web/web-tab.mjs": 1,
     "app/ui/lib/web/web-tabs.mjs": 2,
-    "app/ui/lib/web/web-uplink.mjs": 2,
+    "app/ui/lib/web/web-uplink.mjs": 1,
     "app/ui/pages/askpass/askpass.html": 13,
     "app/ui/pages/askpass/askpass.js": 2,
     "app/ui/pages/chat/chat.html": 6,

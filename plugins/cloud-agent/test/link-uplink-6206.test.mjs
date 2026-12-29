@@ -140,11 +140,16 @@ run('#6206 連線那頭一直說沒有結果或自己出錯：名單和在線不
 
 run('#6206 從連線回來的錯誤和回應，判斷跟一般請求一樣：沒有群組權限就安靜略過，不是 ASN 的回應不當成空信箱', {}, async w => {
   await taken(w)
-  w.uplinkAnswer = action => ({ room_list: [403, { error: 'forbidden' }], inbox: [200, {}] })[action] ?? null
+  w.uplinkAnswer = action => (action === 'inbox' ? [200, {}] : null)
   const from = w.st.reqs.length
   w.ring({ kind: 'mail' })
   await w.until(() => /inbox 收到的不是 ASN 的回應/.test(w.log()), '認出不是 ASN 的回應')
+  w.uplinkAnswer = action => (action === 'room_list' ? [403, { error: 'forbidden' }] : null)
+  const lists = () => w.conns[0].got.filter(f => f.a === 'room_list').length
+  const had = lists()
+  await w.quiet()
   w.ring({ kind: 'room' })
+  await w.until(() => lists() > had, '問過群組')
   await sleep(WAIT)
   assert.ok(!/room_list HTTP 403/.test(w.log()))
   assert.deepEqual(w.ways(from).https, [])
