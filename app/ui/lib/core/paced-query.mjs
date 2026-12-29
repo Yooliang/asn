@@ -25,22 +25,36 @@ export function createPacedQuery({ run, shown = () => true, shownMs = 0, hiddenM
   }
 }
 
+export const RESUME_FLOOR_MS = 2 * 60 * 60_000
+export const paceOf = p => p != null && typeof p === 'object' && ('mail_ms' in p || 'for_ms' in p)
+const resumeOf = p => Number(p?.resume_ms) > 0 && Number(p?.mail_ms) > 0 && Number(p?.for_ms) > 0
+const keysOf = v => (Array.isArray(v) ? v.filter(k => typeof k === 'string') : [])
+
 export function createListPace({ now = () => Date.now() } = {}) {
-  let slowMs = 0, slowAt = 0, slowSpan = 0
+  let slowMs = 0, slowAt = 0, slowSpan = 0, resume = false
   const pulls = []
+  const asks = new Map()
   const slowed = () => slowMs > 0 && sinceMs(slowAt, now()) < slowSpan
+  const pace = p => {
+    const ms = Number(p?.list_ms), span = Number(p?.for_ms), back = resumeOf(p)
+    const slow = (ms > 0 || back) && span > 0
+    const turned = slow ? !slowed() : slowMs > 0 && (p?.mail_ms > 0 || p?.pull === true)
+    slowMs = slow ? (back ? RESUME_FLOOR_MS : ms) : 0
+    resume = slow && back
+    slowAt = now()
+    slowSpan = slow ? span : 0
+    return turned
+  }
   return {
     set(p) {
-      const ms = Number(p?.list_ms), span = Number(p?.for_ms)
-      const slow = ms > 0 && span > 0
-      const turned = slow ? !slowed() : slowMs > 0 && (p?.mail_ms > 0 || p?.pull === true)
-      slowMs = slow ? ms : 0
-      slowAt = now()
-      slowSpan = slow ? span : 0
-      if (turned) for (const fn of pulls) fn()
+      if (paceOf(p) && pace(p)) { for (const fn of pulls) fn(); return }
+      for (const key of new Set([...keysOf(p?.changed), ...keysOf(p?.pending)])) for (const fn of asks.get(key) ?? []) fn()
     },
-    ms: (base, slow = slowMs) => (slowed() ? Math.max(base, slow) : base),
+    ms: (base, slow = slowMs) => (slowed() ? Math.max(base, resume ? RESUME_FLOOR_MS : slow) : base),
+    resuming: () => resume && slowed(),
+    floor: base => (resume && slowed() ? Math.max(base, RESUME_FLOOR_MS) : base),
     onTurn(fn) { pulls.push(fn) },
+    onChanged(key, fn) { asks.set(key, [...(asks.get(key) ?? []), fn]) },
   }
 }
 
