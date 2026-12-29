@@ -403,7 +403,7 @@ fn plugin_home() -> PathBuf {
 }
 
 fn plugin_config_dir() -> Option<PathBuf> {
-    crate::compact_window::config_dir_from(std::env::var_os("CLAUDE_CONFIG_DIR"), &plugin_home())
+    crate::compact_window::config_dir_from(crate::claude_dirs::env_value(), &plugin_home())
 }
 
 pub fn run_real(data_dir: &Path, again: bool) -> Outcome {
@@ -466,6 +466,9 @@ mod plugin_file;
 #[path = "claude_mod/tests.rs"]
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+#[path = "claude_mod/plugin_home_tests.rs"]
+mod plugin_home_tests;
 #[path = "claude_mod/pipe_tests.rs"]
 #[cfg(test)]
 mod pipe_tests;
