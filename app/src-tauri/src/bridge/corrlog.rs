@@ -117,7 +117,6 @@ fn files_lock() -> std::sync::MutexGuard<'static, ()> {
     FILES.lock().unwrap_or_else(|p| p.into_inner())
 }
 
-/// 本地時間 (年,月,日,時,分,秒)。Windows 用系統時區；其他平台退回 UTC
 fn local_fields(ms: u64) -> (u64, u64, u64, u64, u64, u64) {
     #[cfg(windows)]
     {
@@ -258,7 +257,6 @@ impl CorrLog {
         path_line_of(&pid_file_of(&self.dir, &partner.to_string()))
     }
 
-    /// 追加一筆到這位夥伴的記錄；`shown` 是寫進檔頭的目前名字。失敗回錯誤字串（呼叫端只記 log，不擋轉交）
     pub fn append(&self, partner: &PartnerId, shown: &str, e: &Entry) -> Result<(), String> {
         let _g = files_lock();
         let id = partner.to_string();
