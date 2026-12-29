@@ -153,7 +153,7 @@
     "app/src-tauri/src/relay/client.rs": 3,
     "app/src-tauri/src/relay/inbox_calls.rs": 1,
     "app/src-tauri/src/rt.rs": 1,
-    "app/src-tauri/src/settings/atomic.rs": 4,
+    "app/src-tauri/src/settings/atomic.rs": 3,
     "app/src-tauri/src/settings/migrate.rs": 4,
     "app/src-tauri/src/settings/mod.rs": 1,
     "app/src-tauri/src/shell/first_run.rs": 1,
