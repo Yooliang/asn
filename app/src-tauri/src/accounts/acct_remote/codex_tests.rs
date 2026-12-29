@@ -24,3 +24,12 @@ fn _1917_codex_別台送來的切換_入口開了才收() {
     }
     crate::launch::codex_open::desk::TEST_MANAGE.set(None);
 }
+
+#[test]
+fn _1917_存檔裡認不得的廠牌_不當成_claude_讀回來() {
+    let d = tempfile::tempdir().unwrap();
+    let row = |id: &str, vendor: &str| json!({ "id": id, "email": "b@x.test", "by": "P", "signed": true, "vendor": vendor, "at": crate::heartbeat::now_ms() });
+    let (odd, known) = ("e1111111-2222-3333-4444-555555555555", "e2222222-2222-3333-4444-555555555555");
+    std::fs::write(taken_path(d.path()), json!([row(odd, "someday"), row(known, "grok")]).to_string()).unwrap();
+    assert_eq!(taken_restore(d.path()).into_iter().map(|r| r.0).collect::<Vec<_>>(), [known]);
+}
