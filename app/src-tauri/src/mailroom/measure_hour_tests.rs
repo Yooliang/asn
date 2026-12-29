@@ -20,7 +20,7 @@ fn action_of(line: &str) -> String {
 
 pub(crate) fn answer(action: &str, _body: &Value) -> Value {
     match action {
-        "presence" => json!({"ok": true}),
+        "presence" | "asn_presence" => json!({"ok": true, "live_seconds": 600}),
         "inbox" => json!({"messages": []}),
         "room_list" => json!({"rooms": []}),
         "launch_pending" => json!({"launches": [], "cancels": []}),
@@ -90,11 +90,12 @@ pub(crate) fn print(title: &str, hours: u64, tally: &Tally) {
 }
 
 
-async fn desktop(hours: u64, well: bool) -> Arc<Tally> {
+async fn desktop(hours: u64, well: bool, live: bool) -> Arc<Tally> {
     let tally = Arc::new(Tally::default());
     let url = serve(tally.clone()).await;
     let work = tempfile::tempdir().unwrap();
-    let relay = Arc::new(crate::relay::Relay::new(url, "fake-test-key".into(), "T".into(), "T-ASN".into()));
+    let relay = crate::relay::Relay::new(url, "fake-test-key".into(), "T".into(), "T-ASN".into());
+    let relay = Arc::new(if live { relay.with_presence_live() } else { relay });
     relay.set_owner_dir(work.path().to_path_buf());
     if well {
         relay.link.polls.set(crate::poll_pace::Health::Well, || true);
@@ -230,12 +231,19 @@ fn hours() -> u64 {
 #[tokio::test(flavor = "current_thread", start_paused = true)]
 async fn 量一小時_電腦_即時連線斷著() {
     let h = hours();
-    print("電腦，即時連線斷著", h, &*desktop(h, false).await);
+    print("電腦，即時連線斷著", h, &*desktop(h, false, false).await);
 }
 
 #[ignore]
 #[tokio::test(flavor = "current_thread", start_paused = true)]
 async fn 量一小時_電腦_即時連線正常() {
     let h = hours();
-    print("電腦，即時連線正常", h, &*desktop(h, true).await);
+    print("電腦，即時連線正常", h, &*desktop(h, true, false).await);
+}
+
+#[ignore]
+#[tokio::test(flavor = "current_thread", start_paused = true)]
+async fn 量一小時_電腦_即時連線正常_在線那道擋打開() {
+    let h = hours();
+    print("電腦，即時連線正常，在線那道擋打開", h, &*desktop(h, true, true).await);
 }
