@@ -133,6 +133,10 @@ impl TypedBook {
         self.entries.lock().unwrap().get(id).and_then(|e| e.turn.clone())
     }
 
+    pub(super) fn open_sids(&self) -> Vec<String> {
+        self.entries.lock().unwrap().values().filter_map(|e| e.turn.as_ref().map(|t| t.sid.clone())).collect()
+    }
+
     fn since(&self, id: &str) -> Option<u64> {
         self.entries.lock().unwrap().get(id).map(|e| e.at)
     }

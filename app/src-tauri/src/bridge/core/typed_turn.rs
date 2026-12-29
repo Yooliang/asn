@@ -1,6 +1,6 @@
 use super::typed_mail::Stage;
 use super::*;
-use crate::ledger_pace::{TURN_SETTLE_MS, TURN_START_MS};
+use crate::ledger_pace::{TURN_GONE_MS, TURN_SETTLE_MS, TURN_START_MS};
 use roster::ModTurn;
 
 const CUT: &str = "視窗中途結束，這一輪沒有做完";
@@ -41,10 +41,11 @@ pub(super) enum TurnEnd {
     Open,
     Over,
     Cut,
+    Gone,
 }
 
 pub(super) fn turn_end(doc: Option<&ModTurn>, hand: &Turn, landed: u64, alive: bool, now: u64) -> TurnEnd {
-    let gone = if alive { TurnEnd::Open } else { TurnEnd::Cut };
+    let gone = if alive { TurnEnd::Open } else { TurnEnd::Gone };
     let Some(doc) = doc else { return gone };
     if doc.ended {
         return TurnEnd::Over;
@@ -128,8 +129,9 @@ impl Core {
             };
             let Ok(doc) = roster::mod_turn(&self.cfg.status_dir, &turn.sid) else { continue };
             let alive = self.roster.iter().any(|w| w.pid == turn.pid && w.session_id.as_deref() == Some(turn.sid.as_str()));
-            match turn_end(doc.as_ref(), &turn, landed, alive, self.now) {
-                TurnEnd::Open => {}
+            let end = turn_end(doc.as_ref(), &turn, landed, alive, self.now);
+            match self.surely_gone(&id, end) {
+                TurnEnd::Open | TurnEnd::Gone => {}
                 TurnEnd::Over => {
                     self.log.line(&format!("id={id} the turn it was typed into is over"));
                     self.finish_typed(&id).await;
@@ -137,6 +139,18 @@ impl Core {
                 TurnEnd::Cut => self.cut_turn(&id).await,
             }
         }
+    }
+
+    fn surely_gone(&mut self, id: &str, end: TurnEnd) -> TurnEnd {
+        let now = self.now;
+        let whole = end == TurnEnd::Gone && crate::claude_dirs::complete(&self.cfg.sessions_dir);
+        let Some(slip) = self.ledger_slip_mut(id) else { return end };
+        if !whole {
+            slip.gone = None;
+            return end;
+        }
+        let since = *slip.gone.get_or_insert(now);
+        if now.saturating_sub(since) >= TURN_GONE_MS { TurnEnd::Cut } else { end }
     }
 
     pub(super) async fn typed_refused(&mut self, id: &str) -> bool {
@@ -210,10 +224,10 @@ mod tests {
     fn 視窗沒了_做完的算做完_做到一半的要重給_正常關掉的不重給() {
         let end = |d: Option<ModTurn>| turn_end(d.as_ref(), &hand("t1", false), T, false, T + 60_000);
         assert_eq!(end(Some(doc("idle", "t2", T))), TurnEnd::Over);
-        assert_eq!(end(Some(doc("busy", "t2", T))), TurnEnd::Cut);
-        assert_eq!(end(Some(doc("idle", "t1", T))), TurnEnd::Cut, "還沒開始就沒了");
+        assert_eq!(end(Some(doc("busy", "t2", T))), TurnEnd::Gone);
+        assert_eq!(end(Some(doc("idle", "t1", T))), TurnEnd::Gone, "還沒開始就沒了");
         assert_eq!(end(Some(doc("idle", "", T))), TurnEnd::Cut, "重開過，那一輪被切斷");
-        assert_eq!(end(None), TurnEnd::Cut);
+        assert_eq!(end(None), TurnEnd::Gone);
         assert_eq!(end(Some(ModTurn { ended: true, ..doc("idle", "", T) })), TurnEnd::Over);
     }
 

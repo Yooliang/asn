@@ -3,6 +3,7 @@ use super::*;
 use crate::bridge::partner_ops::SubmitOutcome;
 
 const NEW: &str = "asn@0.3.26";
+const GONE: u64 = 15_000;
 
 async fn window(state: &str) -> H {
     let h = ready_with(state, NEW).await;
@@ -126,8 +127,9 @@ async fn _5162_視窗做到一半當掉_還沒接回來時信先留著_跟寄件
         put_session(h.sessions.path(), 5002, "T-丙", "idle", 100);
         h.core.refresh_roster(T0 + MIN).await;
         h.core.tick(T0 + MIN).await;
+        h.core.tick(T0 + MIN + GONE).await;
         for i in 1..=20 {
-            h.core.pull("poll", T0 + MIN + i * 15_000).await;
+            h.core.pull("poll", T0 + MIN + GONE + i * 15_000).await;
         }
         let said = notices(&h);
         assert_eq!((said.len(), acked(&h)), (1, json!(0)), "{said:?}");
@@ -219,6 +221,8 @@ async fn _5162_做到一半當掉_可是已經回過那封了_不再給一次() 
         put_session(h.sessions.path(), 5001, "T-丙", "idle", 100);
         h.core.refresh_roster(T0 + MIN).await;
         h.core.tick(T0 + MIN).await;
+        assert_eq!(steps(&h)[..], want[..2], "{replied}：剛不見先不算");
+        h.core.tick(T0 + MIN + GONE).await;
         assert_eq!(steps(&h), want, "{replied}");
     }
 }
@@ -228,7 +232,63 @@ async fn closes_halfway(h: &mut H, now: u64) {
     put_session(h.sessions.path(), 5002, "T-丙", "idle", 100);
     h.core.refresh_roster(now).await;
     h.core.tick(now).await;
-    h.core.pull("poll", now + 1).await;
+    h.core.tick(now + GONE).await;
+    h.core.pull("poll", now + GONE + 1).await;
+}
+
+#[tokio::test]
+async fn _5162_名單少讀到一輪又回來_不當成當掉_不再打一次() {
+    let (mut h, calls) = typed_one("idle", SubmitOutcome::Resolved).await;
+    turn(&h, "busy", "t2", T0 + 6_000);
+    let file = h.sessions.path().join("5000.json");
+    let whole = std::fs::read_to_string(&file).unwrap();
+    for round in 1..=3 {
+        let at = T0 + round * MIN;
+        std::fs::write(&file, &whole[..20]).unwrap();
+        h.core.refresh_roster(at).await;
+        h.core.tick(at).await;
+        h.core.tick(at + GONE - 1).await;
+        std::fs::write(&file, &whole).unwrap();
+        h.core.refresh_roster(at + GONE).await;
+        h.core.tick(at + GONE).await;
+        h.core.pull("poll", at + GONE + 1).await;
+    }
+    assert_eq!(steps(&h), ["claimed", "injected"]);
+    assert_eq!((count(&calls), h.said().len(), notices(&h).len()), (1, 0, 0));
+}
+
+#[tokio::test]
+async fn _5162_沒開收發室時做完又關窗_隔很久才開_算做完不重給() {
+    let (h, _) = typed_one("idle", SubmitOutcome::Resolved).await;
+    put_status(&h, json!({ "state": "idle", "plugin": NEW, "turnId": "t2", "detail": "已結束", "at": T0 + MIN }));
+    std::fs::remove_file(h.sessions.path().join("5000.json")).unwrap();
+    put_session(h.sessions.path(), 5002, "T-丙", "idle", 100);
+    let mut h = h.reopened(T0 + 60 * MIN).await;
+    let calls = submitter(&mut h, vec![SubmitOutcome::Resolved]);
+    h.core.pull("startup", T0 + 60 * MIN).await;
+    for at in [1, 5_000, 20_000, 40_000] {
+        h.core.tick(T0 + 60 * MIN + at).await;
+    }
+    assert_eq!(steps(&h), ["claimed", "injected", "done"]);
+    assert_eq!((acked(&h), count(&calls), h.said().len()), (json!(1), 0, 0));
+    h.core.refresh_roster(T0 + 61 * MIN).await;
+    assert!(!h.core.cfg.status_dir.join(format!("{SID}.json")).exists(), "結案後照舊清掉");
+}
+
+#[tokio::test]
+async fn _5162_做完了可是本機帳本寫不進去_舊的確認只送一次_寫得進去再補記() {
+    let (mut h, _) = typed_one("idle", SubmitOutcome::Resolved).await;
+    turn(&h, "idle", "t2", T0 + 6_000);
+    let file = h.ledger().join("rooms").join(format!("{ROOM}.state.json"));
+    let whole = std::fs::read(&file).unwrap();
+    std::fs::write(&file, "{").unwrap();
+    for i in 0..10 {
+        h.core.tick(T0 + 12_000 + i * 5_000).await;
+    }
+    assert_eq!(h.fr.st.lock().unwrap().ack_calls, 1);
+    std::fs::write(&file, whole).unwrap();
+    h.core.tick(T0 + 70_000).await;
+    assert_eq!((steps(&h).last().unwrap().as_str(), h.fr.st.lock().unwrap().ack_calls), ("done", 1));
 }
 
 #[tokio::test]
