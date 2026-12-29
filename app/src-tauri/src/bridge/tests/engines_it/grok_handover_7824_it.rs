@@ -2,7 +2,7 @@ use super::*;
 
 async fn handover_blocking(admin: &ByShown, who: &str) {
     let (a, w) = (admin.clone(), who.to_string());
-    tokio::task::spawn_blocking(move || a.handover(&w, "")).await.unwrap().unwrap();
+    tokio::task::spawn_blocking(move || a.new_chat(&w, "")).await.unwrap().unwrap();
 }
 
 async fn ask(h: &mut EH, n: usize, who: &str) -> String {

@@ -8,7 +8,7 @@ import { signedRpc } from '../functions/_shared/groups.ts'
 import { writePresence } from '../functions/_shared/asn_presence.ts'
 
 closeAtEnd()
-const F = '20261229823000_resume_marks.sql'
+const F = '20261229833000_resume_marks.sql'
 const files = migrationFiles()
 const mig = readMigration(F)
 const down = readMigration(`../rollback/${F.replace('.sql', '_down.sql')}`)

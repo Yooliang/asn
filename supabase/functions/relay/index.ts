@@ -393,6 +393,7 @@ async function handle(req: Request, link: LinkCaller | null): Promise<Response> 
     if (web && webWriteBlocked(action, raw)) return json(403, { error: WEB_FORBIDDEN });
     const r = await handleAccountAction(accountDeps, action, web ? req.headers.get(SIGN_HEADER) : req.headers.get("authorization"), req.headers.get("x-relay-key"), raw);
     if (r.dropLink?.node) await dropNodeLink(r.dropLink.node);
+    if (r.asked) signal.background(askNode({ rpc, link: linkDeps }, r.asked, "presence_ask"));
     return json(r.status, r.body);
   }
   if (action && CLOUD_CHANNEL_ACCOUNT_ACTIONS.has(action)) {
