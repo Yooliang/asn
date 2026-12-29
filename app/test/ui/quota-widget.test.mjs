@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { openPage } from '../helpers/live-page.mjs'
 import { waitFor } from '../helpers/wait-for.mjs'
-import { agoText, createDragOrClick, noteOf } from '../../ui/lib/account/quota-widget.mjs'
+import { readAgo, createDragOrClick, noteOf } from '../../ui/lib/account/quota-widget.mjs'
 
 const vectors = JSON.parse(fs.readFileSync(new URL('../../../shared/test-vectors/quota-widget-view.json', import.meta.url), 'utf8'))
 const viewOf = name => vectors.cases.find(c => c.name === name).view
@@ -27,7 +27,7 @@ await waitFor(rowsAre(7), { what: '小工具畫出帳號' })
 test('每個帳號一列，同一家只有第一列有圖示，沒有 5 小時的那格是空的，哪裡都沒有「使用中」', () => {
   const rows = $$('.qw-rows .qw-row')
   assert.deepEqual(rows.map(r => words(r.querySelector('.qw-name'))), ['lin.home', 'lin.work', 'office.taipei', 'lin.work', 'lin.work', 'team.a', 'lin.home'])
-  assert.deepEqual(rows.map(r => Boolean(r.querySelector('.qw-icon svg'))), [true, false, false, true, true, false, true])
+  assert.deepEqual(rows.map(r => Boolean(r.querySelector('img.qw-icon[src^="data:image/svg+xml,"]'))), [true, false, false, true, true, false, true])
   const grok = rows[3].querySelectorAll('.qw-cell')
   assert.equal(words(grok[0]), '')
   assert.equal(words(grok[1]), '57%')
@@ -95,10 +95,10 @@ test('按住移動才是拖，沒移動就是點；右鍵不算', () => {
 })
 
 test('多久以前讀的寫得出來；還沒讀到就說讀不到', () => {
-  assert.equal(agoText(null, 0), '')
-  assert.equal(agoText(1000, 0), '剛剛')
-  assert.equal(agoText(0, 59 * 60_000), '59 分鐘前')
-  assert.equal(agoText(0, 3 * 3_600_000 + 5), '3 小時前')
+  assert.equal(readAgo(null, 0), '')
+  assert.equal(readAgo(1000, 0), '剛剛')
+  assert.equal(readAgo(0, 59 * 60_000), '59 分鐘前')
+  assert.equal(readAgo(0, 3 * 3_600_000 + 5), '3 小時前')
   assert.equal(noteOf({ failed: true, view: null }), '讀不到額度，稍後會再試')
 })
 

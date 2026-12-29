@@ -780,9 +780,7 @@ use shake_guard::{movable, SHAKING};
 mod fixed_size;
 pub use fixed_size::{fill_fixed, fixed};
 
-#[path = "wins/quota_desk.rs"]
-pub mod quota_desk;
-
+#[path = "wins/quota_desk.rs"] pub mod quota_desk;
 #[path = "wins/setup_job.rs"]
 mod setup_job;
 pub use setup_job::Job;

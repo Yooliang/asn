@@ -43,7 +43,7 @@ test('外殼叫的名字和 Rust 交出來的一樣', () => {
   const rust = fs.readFileSync(new URL('../../src-tauri/src/android/widget_jni.rs', import.meta.url), 'utf8')
   const natives = [...kt('WidgetCore').matchAll(/external fun (\w+)/g)].map(m => m[1]).sort()
   assert.deepEqual([...rust.matchAll(/Java_tw_yooliang_asn_WidgetCore_(\w+)/g)].map(m => m[1]).sort(), natives)
-  assert.match(fs.readFileSync(new URL('../../proguard-rules.pro', MAIN), 'utf8'), /-keep class tw\.yooliang\.asn\.WidgetCore \{ \*; \}/)
+  assert.match(fs.readFileSync(new URL('../../quota-widget.pro', MAIN), 'utf8'), /-keep class tw\.yooliang\.asn\.WidgetCore \{ \*; \}/)
 })
 
 test('畫面上的字都由共用的那一份來，外殼的程式不另外寫', () => {

@@ -25,7 +25,6 @@
 .qw-row small{white-space:nowrap}
 .qw-who{display:flex;align-items:center;gap:6px;min-width:0}
 .qw-icon{width:16px;height:16px;flex:none;display:inline-flex}
-.qw-icon svg{width:16px;height:16px}
 .qw-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .qw-word{grid-column:2 / -1;text-align:right;font-weight:600}
 .qw-cell{display:grid;grid-template-columns:minmax(0,1fr) 40px;gap:4px;align-items:center}

@@ -3,8 +3,7 @@ import { createWindowHub, ctl, emit, holdPageOnReloadKeys, quotaWidgetApi, shell
 import { installUiLog } from '../../lib/core/ui-log.mjs'
 import { t } from '../../lib/i18n/t.mjs'
 import { currentLang } from '../../lib/i18n/lang.mjs'
-import { WIDGET_TICK_MS, agoText, barWidth, createDragOrClick, noteOf, vendorRows } from '../../lib/account/quota-widget.mjs'
-import { vendorIconSvg, withUniqueIds } from '../../lib/roster/vendor-icons.mjs'
+import { WIDGET_TICK_MS, barWidth, createDragOrClick, noteOf, readAgo, rowsOfVendor, vendorPicture } from '../../lib/account/quota-widget.mjs'
 installUiLog({ source: 'quota-widget' })
 
 const { createApp, reactive, computed, ref, watch, nextTick, onMounted } = Vue
@@ -60,19 +59,13 @@ createApp({
     })
     const rows = computed(() => (s.whole ? s.view?.all : s.view?.rows) ?? [])
     watch(() => s.view?.more, more => { if (!more) s.whole = false })
-    let used = 0
-    const icons = new Map()
-    const icon = vendor => {
-      if (!icons.has(vendor)) icons.set(vendor, withUniqueIds(vendorIconSvg(vendor), `qw${used++}`))
-      return icons.get(vendor)
-    }
     return {
-      s, t, root, rows, ICON, icon, barWidth, load, pin, fold, openAsn,
+      s, t, root, rows, ICON, icon: vendorPicture, barWidth, load, pin, fold, openAsn,
       close: () => ctl('close'),
       hand: createDragOrClick({ drag: () => void tell('拖動', quotaWidgetApi.drag()), click: openAsn }),
       briefs: computed(() => s.view?.briefs ?? []),
-      tipRows: computed(() => (s.tip ? vendorRows(s.view, s.tip) : [])),
-      when: computed(() => agoText(s.view?.read_at, s.now)),
+      tipRows: computed(() => (s.tip ? rowsOfVendor(s.view, s.tip) : [])),
+      when: computed(() => readAgo(s.view?.read_at, s.now)),
       note: computed(() => (s.busy && !s.view ? t('widget.loading') : noteOf(s))),
     }
   },

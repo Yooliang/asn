@@ -56,10 +56,10 @@ class MainActivity : TauriActivity() {
       fgEvent(false)
       callVoice.onBackground()
       readAloud.onBackground()
-      QuotaDraw.redrawSoon(this)
     } finally {
       super.onStop()
     }
+    QuotaDraw.redrawSoon(this)
   }
 
   override fun onStart() {

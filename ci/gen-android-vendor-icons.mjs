@@ -1,5 +1,6 @@
 import fs from 'node:fs'
 import { fileURLToPath } from 'node:url'
+import { isMainScript } from '../build/lib/root.mjs'
 import { vendorIconSvg } from '../app/ui/lib/roster/vendor-icons.mjs'
 
 const RES = fileURLToPath(new URL('../app/src-tauri/gen/android/app/src/main/res/', import.meta.url))
@@ -80,7 +81,7 @@ export const vendorFiles = () => [
   ...PICTURES.map(v => [`drawable-nodpi/qw_${v}.png`, Buffer.from(/base64,([^"]+)/.exec(vendorIconSvg(v))[1], 'base64')]),
 ]
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+if (isMainScript(import.meta.url)) {
   for (const [file, bytes] of vendorFiles()) fs.writeFileSync(RES + file, bytes)
   console.log(`已寫入 ${vendorFiles().length} 個廠牌圖示`)
 }
