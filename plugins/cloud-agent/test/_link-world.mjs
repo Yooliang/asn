@@ -4,11 +4,14 @@ import path from 'node:path'
 import { spawn } from 'node:child_process'
 import worker, { AccountLink } from '../../../cloudflare/relay-proxy/worker.js'
 import { handleLinkToken, LINK_SECRET_ENV } from '../../../supabase/functions/_shared/link_token.ts'
+import { LINK_UPLINK_SECRET_ENV, serveRelay } from '../../../supabase/functions/_shared/link_uplink.ts'
 import { accept as acceptLink, fakeState, inner } from '../../../supabase/test/_link_object.mjs'
 import { startFakeRelay, FAKE_KEY } from '../../../supabase/test/_skill_fake_relay.mjs'
 import { cleanEnv, install, sleep, tmp } from './_helpers.mjs'
 
 const SECRET = 'cloud-link-test-secret-' + 'k'.repeat(32)
+const UPLINK = 'cloud-uplink-test-secret-' + 'u'.repeat(32)
+const KEY_TAG = 'a'.repeat(32)
 const NODE = { id: 'cloudx', tenant_id: '0b6f3c1e-8d2a-4c57-9e41-5a7d2f90c3b8' }
 const WS_GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11'
 const OFFLINE_SITE = `
@@ -66,7 +69,7 @@ function serveBell(bells, req, socket) {
 }
 
 async function joinLayer(layer, conn, socket) {
-  const { server } = await acceptLink(layer, inner({ 'x-asn-link-tenant': NODE.tenant_id, 'x-asn-link-node': NODE.id }))
+  const { server } = await acceptLink(layer, inner({ 'x-asn-link-tenant': NODE.tenant_id, 'x-asn-link-node': NODE.id, 'x-asn-link-key': KEY_TAG }))
   server.send = text => conn.push(JSON.parse(text))
   server.close = (code, reason) => {
     if (conn.closedWith) return
@@ -109,11 +112,27 @@ function serveLink(st, { bells, layer, upgrade }) {
   return conns
 }
 
+function catchUplink(w) {
+  const real = globalThis.fetch
+  const rpc = async fn => ({ error: null, data: fn === 'asn_relay_auth_link' ? [{ id: NODE.id, bell_topic: 'bell-test', role: 'node', tenant_id: NODE.tenant_id }] : true })
+  globalThis.fetch = async (url, init) => {
+    if (!init?.headers?.['x-asn-link-uplink']) return real(url, init)
+    return serveRelay({ env: k => ({ [LINK_UPLINK_SECRET_ENV]: UPLINK })[k], now: Date.now, rpc }, new Request(url, init), async req => {
+      const { search } = new URL(req.url)
+      const action = new URLSearchParams(search).get('action')
+      const own = w.uplinkAnswer?.(action)
+      if (own) return new Response(JSON.stringify(own[1]), { status: own[0] })
+      return real(`${w.st.url}${search}`, { method: req.method, headers: { 'x-relay-key': FAKE_KEY, 'user-agent': 'by-link' }, ...(req.method === 'POST' ? { body: await req.text() } : {}) })
+    })
+  }
+  return () => { globalThis.fetch = real }
+}
+
 export const mailFrame = (seq, mail) => ({ v: 1, t: 'msg', seq, kind: 'mail', fmt: 1, a: 'inbox', b: { messages: [mail] } })
 
 export const wholeRows = text => text.split('\n').slice(0, -1).filter(Boolean).map(l => JSON.parse(l))
 
-export async function linkWorld({ env = {}, args = [], omit = [], edit = {}, bell = false, layer = false, upgrade = true, issue = () => handleLinkToken({ env: k => ({ [LINK_SECRET_ENV]: SECRET })[k], now: Date.now, limiter: { take: () => true } }, NODE, false) } = {}) {
+export async function linkWorld({ env = {}, args = [], omit = [], edit = {}, bell = false, layer = false, uplink = false, upgrade = true, issue = () => handleLinkToken({ env: k => ({ [LINK_SECRET_ENV]: SECRET })[k], now: Date.now, limiter: { take: () => true } }, NODE, false) } = {}) {
   const w = { ackedBeforeStored: [], home: tmp(), child: null }
   const file = name => path.join(w.home, name)
   const text = name => { try { return fs.readFileSync(file(name), 'utf8') } catch { return '' } }
@@ -126,7 +145,9 @@ export async function linkWorld({ env = {}, args = [], omit = [], edit = {}, bel
   w.bells = bell ? [] : null
   w.ring = payload => { for (const say of w.bells) say(payload) }
   w.dropBells = () => { for (const socket of w.bells.sockets) socket.destroy() }
-  w.layer = layer ? new AccountLink(fakeState(), { ASN_LINK_ENABLED: '1' }) : null
+  w.layer = layer ? new AccountLink(fakeState(), { ASN_LINK_ENABLED: '1', ...(uplink ? { ASN_LINK_UPLINK_ENABLED: '1', [LINK_UPLINK_SECRET_ENV]: UPLINK } : {}) }) : null
+  const freeFetch = uplink ? catchUplink(w) : () => {}
+  w.ways = (from = 0) => { const some = way => w.st.reqs.slice(from).filter(r => (r.ua === 'by-link') === way).map(r => r.action); return { link: some(true), https: some(false) } }
   w.push = frame => w.layer.push([NODE.id], frame)
   w.conns = serveLink(w.st, { bells: w.bells, layer: w.layer, upgrade })
   w.count = action => w.st.reqs.filter(r => r.action === action).length
@@ -144,7 +165,7 @@ export async function linkWorld({ env = {}, args = [], omit = [], edit = {}, bel
     w.child = spawn(process.execPath, [...args, '--import', file('offline.mjs'), file('recv.mjs')], { env: full, stdio: 'ignore', windowsHide: true })
   }
   w.stop = async () => { const c = w.child; w.child = null; if (!c || c.exitCode !== null) return; const gone = new Promise(r => c.on('exit', r)); c.kill(); await gone }
-  w.close = async () => { await w.stop(); for (const c of w.conns) c.drop(); await w.st.close(); fs.rmSync(w.home, { recursive: true, force: true }) }
+  w.close = async () => { await w.stop(); for (const c of w.conns) c.drop(); await w.st.close(); freeFetch(); fs.rmSync(w.home, { recursive: true, force: true }) }
   w.linked = async n => {
     await w.until(() => w.conns.length >= n, `第 ${n} 條連線`)
     await w.until(() => w.log().split('先補拉一次').length > n, '補拉的紀錄')

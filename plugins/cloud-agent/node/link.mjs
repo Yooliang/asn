@@ -1,9 +1,10 @@
 import fs from 'node:fs'
-import { createLinkLine, createLinkPace, LINK_STEADY_MS } from './link-line.mjs'
-import { api, cfg, writeAtomic } from './lib.mjs'
+import { createLinkLine, createLinkPace, createUplink, incoming, LINK_REST_MS, LINK_STEADY_MS, outgoing, resendRule } from './link-line.mjs'
+import { api, cfg, sendVia, writeAtomic } from './lib.mjs'
 
 const MAIL_FORMAT = 1
 const ACK_BATCH = 100
+export const RETRY = {"safe":["whoami","list","account_flags","avatar","partner_avatar","tts_voices","inbox","inbox_peek","resume","ack","sent_status","chat_history","read_sync","room_list","room_pin_get","room_card_use","group_confirm_list","group_note_list","group_card_empty_list","group_card_find","partner_list","partner_ops","launchers","report_get","usage_list","acct_roster","acct_switch_status","term_req_list","perm_req_list","fp_show_status","secret_pending","device_replace_candidates","device_web_sessions","web_sessions_list","cloud_node_list","cloud_channel_list","node_setup_status","node_update_status","node_device_key","attach_url","attach_commit"],"keyed":{"send":"client_id","room_post":"client_id","partner_claim":"claim_key","room_read":"since"}}
 
 function readCursor(log) {
   try {
@@ -38,6 +39,27 @@ export function startLink({ storeMail, pull, log, version, onPace = () => {}, on
     if (!pushed) onPace(0)
     return got
   }
+  let taking = false
+  let asking = 0
+  let later = null
+  const shut = () => { taking = false; asking += 1; clearTimeout(later); later = null }
+  async function greet() {
+    shut()
+    const mine = asking
+    const got = await line.request('whoami', { q: {}, b: null }).catch(e => ({ status: 0, body: { error: e.code ?? e.message } }))
+    if (mine !== asking) return
+    taking = got.status === 200 && got.body?.node === cfg.node
+    log(taking ? '即時連線：送東西也走這條' : `即時連線：送東西還不能走這條（${got.body?.error ?? got.status}），照舊用一般請求`)
+  }
+  async function request(action, parts, retry) {
+    try { return await line.request(action, parts, { retry }) } catch (e) {
+      if (taking) {
+        shut()
+        if (line.state() === 'connected') later = setTimeout(() => void greet(), LINK_REST_MS).unref()
+      }
+      throw e
+    }
+  }
   const catchUp = () => { round += 1; void pull('link') }
 
   async function ackStored() {
@@ -68,14 +90,15 @@ export function startLink({ storeMail, pull, log, version, onPace = () => {}, on
   const line = createLinkLine({
     base: cfg.baseUrl, askToken, sink, hello: { kind: 'cloud-agent-node', ver: version },
     store: { load: () => readCursor(log), save: cursor => writeAtomic(cfg.linkState, JSON.stringify({ node: cfg.node, cursor })) },
-    onOpen: () => { log('即時連線：接上了，先補拉一次'); catchUp() },
-    onLost: () => { round += 1; pace.lost() },
+    onOpen: () => { log('即時連線：接上了，先補拉一次'); catchUp(); void greet() },
+    onLost: () => { round += 1; shut(); pace.lost() },
     onFallback: () => pace.lost(),
-    pack: frame => { pace.sent(frame); return frame },
+    pack: frame => { pace.sent(frame); return outgoing(frame) }, unpack: incoming,
     through: pass => frame => { pass(frame); pace.heard(frame) },
     accept: frame => caughtRound === round || !Number.isSafeInteger(frame?.seq),
     log: (_tag, text) => log(`即時連線：${text}`),
   })
+  sendVia(createUplink({ find: () => (taking && line.state() === 'connected' ? { request } : null), canResend: resendRule(RETRY), log: (_tag, text) => log(`即時連線：${text}`) }))
   line.start()
 
   return {

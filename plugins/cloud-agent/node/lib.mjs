@@ -116,7 +116,19 @@ export const MUST_HAVE = {"send":["id","string"],"room_post":["seq","count"],"li
 const SHAPE = { string: v => typeof v === 'string', count: v => Number.isInteger(v) && v >= 0, list: v => Array.isArray(v) }
 const fromBackend = (action, data) => !Object.hasOwn(MUST_HAVE, action) || SHAPE[MUST_HAVE[action][1]](data[MUST_HAVE[action][0]])
 
+const refusal = (action, status, data) => Object.assign(new Error(`${action} HTTP ${status} ${data?.error ?? ''}`.trim()), { status, code: data?.error, reason: data?.reason })
+const accepted = (action, data) => {
+  if (!data || typeof data !== 'object' || Array.isArray(data) || !fromBackend(action, data)) throw new Error(`${action} 收到的不是 ASN 的回應，可能被防火牆或防護頁擋住`)
+  return data
+}
+let ask = null
+export const sendVia = way => { ask = way }
+
 export async function api(action, { method = 'GET', body, query = '' } = {}) {
+  const got = ask ? await ask(action, { q: Object.fromEntries(new URLSearchParams(query)), b: body ?? null }) : { go: 'https' }
+  if (got.go === 'done') return accepted(action, got.body)
+  if (got.go === 'refused') throw refusal(action, got.status, got.body)
+  if (got.go === 'lost') throw new Error(`${action} 沒有等到結果`)
   const res = await fetch(`${cfg.baseUrl}?action=${action}${query}`, {
     method,
     headers: { 'x-relay-key': relayKey(), ...(body ? { 'content-type': 'application/json' } : {}) },
@@ -126,13 +138,8 @@ export async function api(action, { method = 'GET', body, query = '' } = {}) {
   const text = await res.text()
   let data = null
   try { data = JSON.parse(text) } catch {}
-  if (!res.ok) {
-    const e = new Error(`${action} HTTP ${res.status} ${data?.error ?? ''}`.trim())
-    e.status = res.status; e.code = data?.error; e.reason = data?.reason
-    throw e
-  }
-  if (!data || typeof data !== 'object' || Array.isArray(data) || !fromBackend(action, data)) throw new Error(`${action} 收到的不是 ASN 的回應，可能被防火牆或防護頁擋住`)
-  return data
+  if (!res.ok) throw refusal(action, res.status, data)
+  return accepted(action, data)
 }
 
 const RESEND_MS = [500, 1500, 4000]
