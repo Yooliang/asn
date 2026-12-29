@@ -109,6 +109,7 @@ pub struct Relay {
     ui_inbox_ms: AtomicU64,
     started_ms: u64,
     spool: Mutex<Vec<Value>>,
+    pub(crate) acct_sent: Mutex<Option<crate::acct_remote::SentReport>>,
     presence_kind: std::sync::OnceLock<&'static str>,
     trouble: Mutex<Option<String>>,
     presence_live_ms: AtomicU64,

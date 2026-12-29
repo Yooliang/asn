@@ -47,6 +47,9 @@ mod rate_limit_tests;
 #[path = "acct_remote/report_pace_tests.rs"]
 #[cfg(test)]
 mod report_pace_tests;
+#[path = "acct_remote/report_rest_tests.rs"]
+#[cfg(test)]
+mod report_rest_tests;
 
 #[path = "acct_remote/whole_machine_tests.rs"]
 #[cfg(test)]
@@ -60,6 +63,9 @@ pub(crate) mod trust;
 mod taken;
 #[path = "acct_remote/reporting.rs"]
 mod reporting;
+#[path = "acct_remote/report_rest.rs"]
+mod report_rest;
+pub use self::report_rest::SentReport;
 #[path = "acct_remote/outbox.rs"]
 mod outbox;
 #[path = "acct_remote/actions.rs"]

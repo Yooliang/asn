@@ -20,8 +20,19 @@ pub fn decide(taken: &mut HashMap<String, (String, Instant)>, id: &str, allowed:
 pub async fn report(relay: &Relay, list: &[AccountInfo], codex: Option<&CodexLogin>, claude_windows: &HashMap<String, Vec<Value>>, grok: &[crate::grok_accounts::GrokAccount], codex_windows: &[Value], gemini: &[Value], login_failed: bool, sub: (Option<String>, Sub), quota_fail: Option<&crate::claude_quota::FailReport>, log: &impl Fn(String)) -> Result<Value, String> {
     let extras = crate::quota_readers::report_extras(crate::heartbeat::now_ms() as i64);
     let attempts = with_reader_rows(with_quota_fail(with_sub_state(with_login_failed(report_attempts(list, codex, claude_windows, grok, codex_windows, gemini), login_failed), sub.0.as_deref(), sub.1), quota_fail), &extras);
+    let now = crate::heartbeat::now_ms() as i64;
+    let first = attempts.first().cloned();
+    if super::report_rest::may_rest(relay) {
+        let before = relay.acct_sent.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        if let Some(answer) = first.as_ref().and_then(|b| super::report_rest::rested(before.as_ref(), b, now)) {
+            return Ok(answer);
+        }
+    }
     let r = send_attempts(attempts, |body| relay.api("acct_report", Some(body)), log).await;
-    // 後台把壞的帳號丟掉、其餘照收（#2510）：回的還是成功，只記一行 log（筆數與原因代碼），不當失敗、不停用回報，下一輪照常
+    *relay.acct_sent.lock().unwrap_or_else(|e| e.into_inner()) = match (&r, first) {
+        (Ok(v), Some(b)) => Some(super::report_rest::sent(&b, v.clone(), now)),
+        _ => None,
+    };
     if let Ok(v) = &r {
         if let Some(line) = dropped_line(v) {
             log(line);
@@ -114,16 +125,24 @@ where
     Turned: std::future::Future<Output = bool>,
 {
     tokio::time::sleep(first).await;
+    let mut nudged = true;
     loop {
-        let sent = tick().await.is_ok();
+        let sent = super::report_rest::NUDGED.scope(nudged, tick()).await.is_ok();
         let at = tokio::time::Instant::now();
         loop {
-            let nudged = tokio::select! {
+            nudged = tokio::select! {
                 _ = polls.refill() => true,
                 _ = wake.notified() => true,
                 _ = tokio::time::sleep(every) => false,
             };
-            if nudged || report_due(&polls, every, sent, at.elapsed()) || turned().await {
+            if nudged {
+                break;
+            }
+            if report_due(&polls, every, sent, at.elapsed()) {
+                break;
+            }
+            if turned().await {
+                nudged = true;
                 break;
             }
         }
