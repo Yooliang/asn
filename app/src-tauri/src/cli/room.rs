@@ -128,20 +128,20 @@ impl LedgerBook {
             Some("not_member") => true,
             Some(why) => {
                 if !std::mem::replace(said, true) {
-                    io.errln(&format!("這台的收信帳本讀不到（{why}），改問後台。"));
+                    io.errln(&crate::i18n::text("zh-Hant", "room.ledger_unreadable", &[("why", why)]));
                 }
                 true
             }
         }
     }
 
-    fn fresh(&self, rooms: &[&Value], io: &mut Io<'_>) -> std::collections::HashMap<String, u64> {
+    fn fresh(&self, rooms: &[&Value], io: &mut Io<'_>) -> Vec<(String, u64)> {
         let mut said = false;
         let got = ledger_list(&self.ledger, &self.member);
         if Self::ask_backend(io, &mut said, &got) {
             return Default::default();
         }
-        let mut counted = std::collections::HashMap::new();
+        let mut counted = Vec::new();
         for r in got["rooms"].as_array().into_iter().flatten() {
             let Some(id) = r["room"].as_str() else { continue };
             let Some(last) = rooms.iter().find(|x| x["id"] == id).and_then(|x| x["last_seq"].as_u64()) else { continue };
@@ -149,7 +149,7 @@ impl LedgerBook {
                 continue;
             }
             if let Some(n) = r["fresh"].as_u64() {
-                counted.insert(id.to_string(), n);
+                counted.push((id.to_string(), n));
             }
         }
         counted
@@ -375,7 +375,7 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
         for r in &mine {
             let last_seq = r.get("last_seq").and_then(Value::as_u64).unwrap_or(0);
             let rid = r.get("id").and_then(Value::as_str).unwrap_or("");
-            let fresh = counted.get(rid).copied().unwrap_or_else(|| last_seq.saturating_sub(seen_of(r, &seen)));
+            let fresh = counted.iter().find(|(id, _)| id == rid).map(|(_, n)| *n).unwrap_or_else(|| last_seq.saturating_sub(seen_of(r, &seen)));
             let last = match r.get("last_body").and_then(Value::as_str).filter(|s| !s.is_empty()) {
                 Some(b) => format!("　最後：{}{}", if r.get("last_from_kind").and_then(Value::as_str) == Some("system") { String::new() } else { format!("{}：", r.get("last_from_name").and_then(Value::as_str).unwrap_or("")) }, one_line(b, 60)),
                 None => String::new(),
