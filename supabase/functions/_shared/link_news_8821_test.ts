@@ -1,6 +1,6 @@
 import { assertEquals } from "jsr:@std/assert@1";
 import { LINK_INTERNAL_SECRET_ENV, LINK_INTERNAL_URL_ENV } from "./link_internal.ts";
-import { LINK_NEWS_NODES_MAX, pushNews } from "./link_push.ts";
+import { LINK_NEWS_NODES_MAX, pushNews, pushPrefsAgain } from "./link_push.ts";
 import { type EntryFake, relayCall } from "./relay_entry_testkit.ts";
 
 const USER = "11111111-1111-4111-8111-111111111111";
@@ -168,4 +168,27 @@ Deno.test("#8821 換機取代：舊的那台移出設備順序，通知本人每
   await run(true, no, c);
   assertEquals([done.asked, newsOf(done)], [[{ p_user: USER }], [news({ kind: "device_prefs", rev: 8 })]]);
   assertEquals([again.asked, newsOf(again), no.asked, newsOf(no)], [[], [], [], []]);
+});
+
+Deno.test("#8821 查通知對象時資料庫呼叫丟例外：不往外丟，主動作不受影響，也不送；記錄只有固定字樣", async () => {
+  const env = (k: string) => ({ [LINK_INTERNAL_SECRET_ENV]: "s".repeat(40), [LINK_INTERNAL_URL_ENV]: "http://x.test" })[k];
+  const sent: unknown[] = [];
+  const deps = {
+    rpc: () => Promise.reject(new Error(PRIVATE)),
+    link: { env, now: Date.now, fetch: (_u: string, init: RequestInit) => { sent.push(init.body); return Promise.resolve(Response.json({ delivered: 1 })); } },
+  };
+  const lines: unknown[][] = [];
+  const warn = console.warn;
+  console.warn = (...a: unknown[]) => { lines.push(a); };
+  const ends: string[] = [];
+  try {
+    for (const push of [() => pushNews(deps, { from: "PC1" }, { kind: "launchers" }), () => pushPrefsAgain(deps, USER)]) {
+      ends.push(await push().then(() => "done", (e) => String(e)));
+    }
+  } finally {
+    console.warn = warn;
+  }
+  assertEquals(ends, ["done", "done"]);
+  assertEquals(lines, [["link_push news_failed"], ["link_push prefs_failed"]]);
+  assertEquals(sent, []);
 });
