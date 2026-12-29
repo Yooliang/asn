@@ -6,9 +6,10 @@ const TIMERS_MAX: usize = 200;
 
 impl Core {
     pub(super) fn keep_past(&mut self, id: &str) {
-        if let Some(p) = self.pending.iter().find(|p| p.id == id && p.channel) {
-            if self.past.len() >= PAST_MAX {
-                self.past.pop_front();
+        if let Some(p) = self.pending.iter().find(|p| p.id == id && (p.channel || !p.no_reply)) {
+            let alike = |q: &Pending| q.channel == p.channel;
+            if self.past.iter().filter(|q| alike(q)).count() >= PAST_MAX {
+                self.past.iter().position(alike).map(|i| self.past.remove(i));
             }
             self.past.push_back(p.clone());
         }
@@ -42,7 +43,7 @@ impl Core {
     fn asked_by(&self, id: &str) -> Option<Pending> {
         match id.strip_prefix(OLD_TIMER) {
             Some(task) => self.timers.iter().find(|(t, _)| t == task).map(|(_, p)| p.clone()),
-            None => self.pending.iter().chain(self.past.iter().rev()).find(|p| p.id == id).cloned(),
+            None => self.pending.iter().chain(self.past.iter().rev().filter(|p| p.channel)).find(|p| p.id == id).cloned(),
         }
     }
 
