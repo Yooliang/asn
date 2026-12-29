@@ -61,9 +61,9 @@ const failed = (what: string, why: unknown): Content => {
   return { is: "failed" };
 };
 
-async function readPref(rpc: Rpc, user: string | null, fn: string, arg: string, key: string): Promise<Content> {
+async function readPref(user: string | null, key: string, ask: (user: string) => ReturnType<Rpc>): Promise<Content> {
   if (!user) return { is: "denied" };
-  const { data, error } = await rpc(fn, { p_user: user, [arg]: null });
+  const { data, error } = await ask(user);
   if (error || !isRecord(data)) return failed(key, error ?? "bad_shape");
   const refused = data.error;
   if (refused === "not_found") return { is: "denied" };
@@ -164,8 +164,8 @@ export async function handleResumeMarks(deps: MarkDeps, me: MarkCaller, params: 
     roster: () => readRoster(deps, me),
     rooms: () => Promise.resolve(deps.signState === "invalid" ? { is: "denied" } : rooms),
     launchers: () => readLaunchers(deps, me),
-    device_prefs: () => readPref(deps.rpc, deps.signed, "asn_account_device_prefs", "p_prefs", "prefs"),
-    chat_pins: () => readPref(deps.rpc, deps.signed, "asn_account_chat_pins", "p_pins", "pins"),
+    device_prefs: () => readPref(deps.signed, "prefs", (user) => deps.rpc("asn_account_device_prefs", { p_user: user, p_prefs: null })),
+    chat_pins: () => readPref(deps.signed, "pins", (user) => deps.rpc("asn_account_chat_pins", { p_user: user, p_pins: null })),
   };
   const [waiting, ...contents] = await Promise.all([readWaiting(deps, me), ...MARK_KINDS.map((k) => guarded(k, readers[k]))]);
 
