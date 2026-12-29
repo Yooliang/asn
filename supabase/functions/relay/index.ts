@@ -110,6 +110,9 @@ const ROSTER_BELL = { kind: "roster" };
 const tellOthers = (to: NewsTo, news: LinkNews) => {
   if (linkInternalEnabled(linkDeps.env)) signal.background(pushNews({ rpc, link: linkDeps }, to, news));
 };
+const tellPrefsAgain = (user: string) => {
+  if (linkInternalEnabled(linkDeps.env)) signal.background(pushPrefsAgain({ rpc, link: linkDeps }, user));
+};
 async function ring(topic: string, payload: Record<string, unknown> = {}, ref?: LinkRef) {
   try {
     const r = await fetch(`${SUPABASE_URL}/realtime/v1/api/broadcast`, {
@@ -879,12 +882,8 @@ async function handle(req: Request, link: LinkCaller | null): Promise<Response> 
   }
   if (action === "device_replace" && req.method === "POST") {
     const raw = await req.json().catch(() => null);
-    const r = await handleDeviceReplace({ rpc, verifyJwt: accountDeps.verifyJwt }, me, req.headers.get(SIGN_HEADER), raw);
+    const r = await handleDeviceReplace({ rpc, verifyJwt: accountDeps.verifyJwt, onReplaced: tellPrefsAgain }, me, req.headers.get(SIGN_HEADER), raw);
     if (r.status === 200) await revokeLink(linkDeps, me.tenant_id, raw.old);
-    if (r.status === 200 && (r.body as { already?: unknown }).already !== true && linkInternalEnabled(linkDeps.env)) {
-      const signed = await signedUserId(accountDeps.verifyJwt, req.headers.get(SIGN_HEADER));
-      if (signed) signal.background(pushPrefsAgain({ rpc, link: linkDeps }, signed));
-    }
     return json(r.status, r.body);
   }
   if (action === "device_replace_dismiss" && req.method === "POST") {

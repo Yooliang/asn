@@ -145,9 +145,9 @@ export async function pushNews(deps: CommandDeps, to: NewsTo, news: LinkNews): P
 export async function pushPrefsAgain(deps: CommandDeps, user: string): Promise<void> {
   try {
     const { data, error } = await deps.rpc("asn_account_device_prefs", { p_user: user, p_prefs: null });
+    if (error) return console.warn("link_push prefs_failed");
     const rev = data?.prefs?.rev;
-    if (error || typeof rev !== "number") return console.warn("link_push prefs_failed");
-    await pushNews(deps, { user }, { kind: "device_prefs", rev });
+    if (typeof rev === "number") await pushNews(deps, { user }, { kind: "device_prefs", rev });
   } catch {
     console.warn("link_push prefs_failed");
   }
