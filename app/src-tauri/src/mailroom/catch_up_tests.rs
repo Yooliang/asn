@@ -255,7 +255,14 @@ async fn _8918_補漏接住後斷線_馬上不算接住_重新接上補漏失敗
     let s = shown.clone();
     let t = tokio::spawn(pace.watch().tell(move |v| s.lock().unwrap().push(v)));
     let fail = ok();
-    let (calls, call) = backend(Arc::new(Mutex::new(seven())), fail.clone());
+    let (calls, answer) = backend(Arc::new(Mutex::new(seven())), fail.clone());
+    let call = move |action: &'static str, body: Option<Value>| {
+        let got = answer(action, body);
+        async move {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            got.await
+        }
+    };
     let p = pace.clone();
     let r = tokio::spawn(async move { crate::catch_up::run(&p, call, |_| {}).await });
     pace.set(Health::Well, || true);
