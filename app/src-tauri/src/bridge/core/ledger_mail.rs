@@ -1,6 +1,6 @@
 use super::*;
 use crate::ledger_cloud::{ledger_accept, ledger_boot, ledger_report, ledger_reported, ledger_sync};
-use crate::ledger_desk::{ledger_mark, ledger_read};
+use crate::ledger_desk::{ledger_mark, ledger_read, row_msg as room_msg_of};
 use crate::ledger_files::{Ledger, Writer};
 use crate::ledger_hand::{ledger_keep, ledger_take, ledger_waiting, BRIDGE as BY};
 use crate::ledger_pace::{RENEW_MS, SWEEP_MS, TRIM_MS};
@@ -134,15 +134,6 @@ fn mail_of(room: &str, letter: &Value, to: Option<&str>) -> Option<Value> {
         m["to_agent"] = json!(to);
     }
     Some(m)
-}
-
-fn room_msg_of(letter: &Value) -> Value {
-    let mut m = letter["msg"].clone();
-    for (k, v) in letter["own"].as_object().into_iter().flatten() {
-        m[k] = v.clone();
-    }
-    m["seq"] = letter["seq"].clone();
-    m
 }
 
 impl Core {

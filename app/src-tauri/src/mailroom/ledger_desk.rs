@@ -11,6 +11,15 @@ pub(crate) fn is_person(member: &str) -> bool {
     member.starts_with("u:")
 }
 
+pub(crate) fn row_msg(letter: &Value) -> Value {
+    let mut m = letter["msg"].clone();
+    for (k, v) in letter["own"].as_object().into_iter().flatten() {
+        m[k] = v.clone();
+    }
+    m["seq"] = letter["seq"].clone();
+    m
+}
+
 pub(crate) fn shown(row: &Value, member: &str) -> Value {
     json!({"seq": row["seq"], "at_ms": row["at_ms"], "msg": row["msg"], "own": row["per"][member]})
 }
