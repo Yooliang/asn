@@ -1348,6 +1348,37 @@ async fn codex_安全閘門_完全存取沙盒不轉外部來信_讀不到權限
 }
 
 #[tokio::test]
+async fn codex_查版本第一次失敗_隔一段時間再試就可用_版本太舊才結案_8734() {
+    let d = tempfile::tempdir().unwrap();
+    let marker = d.path().join("version-failed-once");
+    let cx = codex_fx(d.path(), threads(), &OPEN, true, false, &[("FAKE_CODEX_VERSION_FAIL_ONCE", marker.to_str().unwrap())]);
+    let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
+    let ctx = EngineCtx { log: Arc::new(|_| {}), work_dir: d.path().to_path_buf(), home: d.path().to_path_buf(), agents_file: d.path().join("a.json"), env: Arc::new(cx.env.clone()), events: tx, notify: Arc::new(|_| {}), pids: PidBook::new(d.path()), data_dir: None, handoff_dir: None };
+    let e = engines::codex::CodexEngine::new(ctx);
+    let versions = |cx: &Cx| cx.calls().iter().filter(|c| c["cmd"] == "version").count();
+    e.probe().await;
+    assert!(!e.usable(), "第一次執行失敗還不能用");
+    e.probe().await;
+    assert_eq!(versions(&cx), 1, "還沒到重試時間不重跑");
+    e.probe_retry_due().await;
+    e.probe().await;
+    assert!(e.usable(), "重試成功就可用，不必重開 ASN");
+    e.probe_retry_due().await;
+    e.probe().await;
+    assert_eq!(versions(&cx), 2, "成功已結案，不重跑");
+    let d2 = tempfile::tempdir().unwrap();
+    let cx2 = codex_fx(d2.path(), threads(), &OPEN, true, false, &[("FAKE_CODEX_VERSION", "0.100.0")]);
+    let (tx2, _rx2) = tokio::sync::mpsc::unbounded_channel();
+    let ctx2 = EngineCtx { log: Arc::new(|_| {}), work_dir: d2.path().to_path_buf(), home: d2.path().to_path_buf(), agents_file: d2.path().join("a.json"), env: Arc::new(cx2.env.clone()), events: tx2, notify: Arc::new(|_| {}), pids: PidBook::new(d2.path()), data_dir: None, handoff_dir: None };
+    let e2 = engines::codex::CodexEngine::new(ctx2);
+    e2.probe().await;
+    e2.probe_retry_due().await;
+    e2.probe().await;
+    assert!(!e2.usable(), "確認版本太舊才停用");
+    assert_eq!(versions(&cx2), 1, "太舊已結案，不重跑");
+}
+
+#[tokio::test]
 async fn codex_不可用_版本太舊_名單不列_deliver_同步失敗() {
     let d = tempfile::tempdir().unwrap();
     let cx = codex_fx(d.path(), threads(), &OPEN, true, false, &[("FAKE_CODEX_VERSION", "0.100.0")]);
