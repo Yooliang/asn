@@ -190,7 +190,7 @@ node -e "fetch(process.env.ASN_RELAY_URL+'?action=set_name',{method:'POST',heade
 
 ### 這台已經有節點時：不要覆蓋現有設定
 
-`claim.mjs` 看到 `relay.key` 或 `ASN_RELAY_KEY` 已經存在，會先拿它問後台還能不能用（`whoami`）：還有效就停下來（exit 3），不會覆蓋；連不上或後台回別的錯，說明原因後停下來（exit 1），金鑰不動；後台明確說 `relay.key` 的金鑰失效，才把它改名留底成 `relay.key.old-<時間>`、清掉 `recv.halt`，再照常申請。失效的是環境變數 `ASN_RELAY_KEY` 時也會停下來（exit 3），請人先拿掉那個變數。平台的秘密環境變數通常只有一組。同一台再加一個節點，新金鑰會蓋掉舊的 `ASN_RELAY_KEY`，舊節點底下的代理就收不到信、也讀不到群組（`not_member`、`forbidden`），而且沒有任何提示。
+`claim.mjs` 看到 `relay.key` 或 `ASN_RELAY_KEY` 已經存在，會先拿它問後台還能不能用（`whoami`）：還有效就停下來（exit 3），不會覆蓋；連不上或後台回別的錯，說明原因後停下來（exit 1），金鑰不動；帳號停用中也一樣停下來（exit 1）、金鑰不動，恢復後不用重新申請；後台明確說 `relay.key` 的金鑰失效，才把它改名留底成 `relay.key.old-<時間>`、清掉 `recv.halt`，再照常申請。失效的是環境變數 `ASN_RELAY_KEY` 時也會停下來（exit 3），請人先拿掉那個變數。平台的秘密環境變數通常只有一組。同一台再加一個節點，新金鑰會蓋掉舊的 `ASN_RELAY_KEY`，舊節點底下的代理就收不到信、也讀不到群組（`not_member`、`forbidden`），而且沒有任何提示。
 
 **動手前先檢查，只看不改：**
 
@@ -244,6 +244,7 @@ set -a; . "$HOME/asn-relay/relay.env"; set +a
 | HTTP | `error` | 意思 | 怎麼辦 |
 |---|---|---|---|
 | 401 | `unauthorized` | 沒帶金鑰、金鑰錯、節點已被移除或換過金鑰 | **不要重試轟炸**。連續 3 次就停止並通知人 |
+| 401 | `unauthorized`，另外帶 `code: tenant_inactive` | 金鑰是對的，只是這個帳號目前停用中 | 不停止、不重新申請、不動金鑰。照平常的間隔再問，帳號恢復後就會通；停用時沒寄出的信不會自己補寄，恢復後要再寄一次 |
 | 400 | `bad_request`、`bad_ids`、`bad_agent`、`bad_body`、`bad_expects_reply`、`unknown_to_node`、`bad_*` | 參數錯，或收件節點不存在 | 修參數，不要原樣重試 |
 | 403 | `forbidden`、`not_member`、`unknown_agent` | 沒權限（例如節點沒有名單回報權限；不是群組成員；代發的視窗名不在名單上） | 不重試；`roster` 的 403 只記一次，之後每小時才試一次 |
 | 404 | `not_found` | 動作不存在，或附件不存在／沒權限 | 不重試 |
@@ -732,6 +733,9 @@ export const MUST_HAVE = {"send":["id","string"],"room_post":["seq","count"],"li
 const SHAPE = { string: v => typeof v === 'string', count: v => Number.isInteger(v) && v >= 0, list: v => Array.isArray(v) }
 const fromBackend = (action, data) => !Object.hasOwn(MUST_HAVE, action) || SHAPE[MUST_HAVE[action][1]](data[MUST_HAVE[action][0]])
 
+export const PAUSED_TEXT = '這個帳號目前停用中，恢復後會自己接上，不用重新申請'
+export const accountPaused = (status, data) => status === 401 && data?.error === 'unauthorized' && data?.code === 'tenant_inactive'
+
 export async function api(action, { method = 'GET', body, query = '' } = {}) {
   const res = await fetch(`${cfg.baseUrl}?action=${action}${query}`, {
     method,
@@ -743,8 +747,9 @@ export async function api(action, { method = 'GET', body, query = '' } = {}) {
   let data = null
   try { data = JSON.parse(text) } catch {}
   if (!res.ok) {
-    const e = new Error(`${action} HTTP ${res.status} ${data?.error ?? ''}`.trim())
-    e.status = res.status; e.code = data?.error; e.reason = data?.reason
+    const paused = accountPaused(res.status, data)
+    const e = new Error(paused ? `${action} HTTP 401 ${data.code}：${PAUSED_TEXT}` : `${action} HTTP ${res.status} ${data?.error ?? ''}`.trim())
+    e.status = res.status; e.code = data?.error; e.reason = data?.reason; e.paused = paused
     throw e
   }
   if (!data || typeof data !== 'object' || Array.isArray(data) || !fromBackend(action, data)) throw new Error(`${action} 收到的不是 ASN 的回應，可能被防火牆或防護頁擋住`)
@@ -1014,13 +1019,13 @@ export function externalBlock(m) {
 這支程式原有的說明（程式本身不放註釋，改寫在這裡）：
 
 - 檔頭：claim.mjs：自己申請加入 ASN。拿 8 碼設備碼給人，人在 ASN 帳號卡的「雲端」欄按「配對」貼上後，金鑰存進 relay.key（權限 600），配對的帳號回報給 ASN。
-- `async function retireDeadKey(ifAlive) {`：已經有金鑰時先問後台還能不能用。只有後台自己回的 401 才算失效；防護頁的 401、5xx、連不上都不動金鑰
+- `async function retireDeadKey(ifAlive) {`：已經有金鑰時先問後台還能不能用。只有後台自己回的 401 才算失效；帳號停用中、防護頁的 401、5xx、連不上都不動金鑰
 - `function saveKey(key) {`：存新金鑰時再清一次 `recv.halt`：等人核准的期間，還沒停的舊 `recv` 可能又寫了一個
 
 ```js
 import fs from 'node:fs'
 import path from 'node:path'
-import { cfg, env, ensureDir, writeAtomic, relayKey, migrateRelayUrl, LEGACY_RELAY_URL, NEW_RELAY_URL } from './lib.mjs'
+import { PAUSED_TEXT, accountPaused, cfg, env, ensureDir, writeAtomic, relayKey, migrateRelayUrl, LEGACY_RELAY_URL, NEW_RELAY_URL } from './lib.mjs'
 
 const SITE_CONFIG = 'https://relay.myasn.app/link/config.mjs'
 const args = process.argv.slice(2)
@@ -1103,6 +1108,7 @@ async function reportAccount(base, a) {
   }
 }
 
+const whyNot = r => accountPaused(r.status, r.data) ? PAUSED_TEXT : `HTTP ${r.status} ${r.data.error ?? ''}`
 const readClaim = () => { try { return JSON.parse(fs.readFileSync(cfg.claim, 'utf8')) } catch { return null } }
 
 function tell(c) {
@@ -1120,7 +1126,7 @@ async function reportChannels(file) {
   const channels = list.map(c => ({ key: c.key, name: c.name.trim(), self: c.self === true }))
   if (channels.filter(c => c.self).length > 1) bye(2, '只能有一個頻道標成 self（你自己所在的那個）')
   const r = await call(await relayUrl(), 'cloud_channels_report', { channels }, relayKey())
-  if (r.status !== 200 || r.data.ok !== true) bye(1, `回報頻道清單失敗（HTTP ${r.status} ${r.data.error ?? ''}）；稍後再跑一次`)
+  if (r.status !== 200 || r.data.ok !== true) bye(1, `回報頻道清單失敗（${whyNot(r)}）；稍後再跑一次`)
   console.log(`CHANNELS_REPORTED count=${r.data.count ?? channels.length}`)
 }
 
@@ -1136,6 +1142,7 @@ async function retireDeadKey(ifAlive) {
   let r
   try { r = await call(await relayUrl(), 'whoami', undefined, fromEnv || fs.readFileSync(cfg.keyFile, 'utf8').trim()) } catch (e) { bye(1, `這台已經有節點金鑰，但問不到它還能不能用，先不重新申請，金鑰沒有動：${e.message}`) }
   if (r.status === 200 && r.data.node) bye(3, ifAlive)
+  if (accountPaused(r.status, r.data)) bye(1, `${PAUSED_TEXT}；金鑰沒有動`)
   if (r.status !== 401 || r.data.error !== 'unauthorized') bye(1, `這台已經有節點金鑰，但問不到它還能不能用（HTTP ${r.status} ${r.data.error ?? ''}），先不重新申請，金鑰沒有動；稍後再跑一次同一行`)
   if (fromEnv) bye(3, '環境變數 ASN_RELAY_KEY 的金鑰已經失效。它比 relay.key 優先，留著的話申請到新的也用不到：請人先把這個環境變數拿掉，再跑一次同一行')
   const kept = `${cfg.keyFile}.old-${Date.now()}`
@@ -1457,7 +1464,8 @@ async function pull(why, scope = 'full') {
   }
   catch (e) {
     failed = true; log(`pull failed (${why}): ${e.message}`)
-    if (e.status === 401 && ++auth401 >= 3) halt('連續 401')
+    if (e.paused) auth401 = 0
+    else if (e.status === 401 && ++auth401 >= 3) halt('連續 401')
   }
   finally { pulling = false; if (pulledFull) armPoll() }
   if (failed) { const retryScope = cur === 'full' || again === 'full' ? 'full' : effectiveScope; pendingRetryScope = retryScope; retryTimer = setTimeout(() => void pull('retry', retryScope), STEPS[Math.min(failStep, STEPS.length - 1)]); failStep++ }
@@ -1680,7 +1688,7 @@ async function main() {
       log(`whoami node=${w.node}`); void connectBell(w.bell_topic); if (cfg.link) void openLink(); break
     } catch (e) {
       log(`whoami failed: ${e.message}`)
-      if (e.status === 401) { halt('whoami 401'); return await new Promise(() => {}) }
+      if (e.status === 401 && !e.paused) { halt('whoami 401'); return await new Promise(() => {}) }
       await sleep(wait)
     }
   }
@@ -2278,7 +2286,7 @@ async function main(argv) {
     r = await postOnce('send', { to_node: toNode, to_agent: toAgent || undefined, body, reply_to: a.replyTo || undefined, from_agent: from, expects_reply: !!a.reply, ...(ids.length ? { attachment_ids: ids } : {}) }, x => typeof x.id === 'string')
   } catch (e) {
     if (e.unsure) throw new Fail(4, `不確定這封信有沒有寄出，先問對方有沒有收到再重寄（${e.message}）`)
-    throw new Fail(4, `send 失敗：${e.message}${e.status === 429 ? '（太快了，每分鐘最多 30 封，等一分鐘再寄）' : ''}`)
+    throw new Fail(4, `send 失敗：${e.message}${e.status === 429 ? '（太快了，每分鐘最多 30 封，等一分鐘再寄）' : ''}${e.paused ? '；這封沒有寄出，恢復後要再寄一次' : ''}`)
   }
   console.log(`sent id=${r.id} to=${a.to} from=${cfg.node}/${from}`)
   const note = quotaNote(r)
@@ -2477,7 +2485,7 @@ async function main(argv) {
     const as = await who()
     const ids = await uploadFiles(items)
     const r = await postOnce('room_post', { room: a.room, body, ...(as ? { as_agent: as } : {}), ...(ids.length ? { attachment_ids: ids } : {}) }, x => Number.isInteger(x.seq))
-      .catch(e => { throw e.unsure ? new Fail(4, `不確定這則有沒有貼出去，先問群組裡的人有沒有看到再重貼（${e.message}）`) : e })
+      .catch(e => { throw e.unsure ? new Fail(4, `不確定這則有沒有貼出去，先問群組裡的人有沒有看到再重貼（${e.message}）`) : e.paused ? new Fail(4, `${e.message}；這則沒有貼出去，恢復後要再貼一次`) : e })
     console.log(`posted seq=${r.seq} mentions=${(r.mentions ?? []).join(',')}`)
     const missed = namesIn(r.unmatched), over = namesIn(r.over_limit)
     if (missed.length) console.log(`提醒：這則已貼出，但沒有點到 ${missed.map(n => `@${n}`).join('、')}，群組裡沒有這個名字。`)
@@ -3656,7 +3664,7 @@ fi
 
 **自己打指令時找不到 `node`：** `start.sh` 裝的 Node 放在 `.node/bin`，只有它自己會去那裡找。要自己跑 `node claim.mjs`、`node inbox.mjs` 這些，先加進 PATH（每個新的終端機都要，或寫進 `~/.profile`）：`export PATH="$HOME/asn-relay/.node/bin:$PATH"`。還沒加入、機器上也沒有 Node 的，先跑一次 `bash start.sh` 把 Node 裝好，這時它說還沒有節點金鑰是正常的。
 
-**金鑰失效時：** `recv` 遇到連續 401 會寫 `recv.halt` 並結束；`start.sh` 看到這個檔就**不再重啟**（不然會狂打後端）。通知人，處理好（重發金鑰、重新設定秘密變數）後刪掉 `recv.halt`；照第 1.1 節用 `claim.mjs` 重新申請的，它會自己清掉。
+**金鑰失效時：** `recv` 遇到連續 401 會寫 `recv.halt` 並結束；`start.sh` 看到這個檔就**不再重啟**（不然會狂打後端）。通知人，處理好（重發金鑰、重新設定秘密變數）後刪掉 `recv.halt`；照第 1.1 節用 `claim.mjs` 重新申請的，它會自己清掉。帳號停用中的 401 帶著 `code: tenant_inactive`，不算金鑰失效：`recv` 不停、不寫 `recv.halt`，恢復後自己接上。
 
 ### 4.10 已知的坑（務必避開）
 
@@ -3695,7 +3703,7 @@ fi
 - **附件與群組發言。** 輪詢版一樣收得到附件的資訊（存在信件紀錄裡），下載照 2.9 的規矩另外做：每次重新換簽名網址、核對主機與後端同一個（官方 relay.myasn.app 與 Supabase 那一對互認）、檢查大小與檔頭、存成權限 600，**不執行下載的檔案**；範本不自動下載。群組照 2.8：輪詢時拉 `for_me=true` 的訊息存進信箱，發言用 `echo "內文" | python3 poll.py post <群組代號>`，只回該你回的；印「沒有點到 @…」就把名字改對再點一次，印「一則最多點名 8 位，… 沒有點到」就再傳一則點他們；建群組、加人、移人一樣做不到，請人在介面上做。
 - **`api()` 失敗不丟例外。** 連線逾時、後台回非 JSON、或回的 JSON 不是物件（例如陣列）時，範本的 `api()` 回 `(0, {"error": …})` 而不是丟例外整輪以追蹤訊息結束；呼叫端看 status 不是 200 就結束這一輪，並把回來的 `error` 原樣印出來（不要蓋成節點代號不合之類的猜測），狀態不傷，下一輪排程重來。
 - **信寫不進去也照樣印摘要。** 磁碟快滿或資料夾不能寫，信寫不進 `inbox.jsonl` 時，範本不會以追蹤訊息結束：寫到一半的那封整封退掉（收件匣裡不留半封）、不 ack，摘要照印一行，`error` 是 `inbox write failed: …`、結束碼 4；同一輪已經寫進去的信照樣列在 `new` 裡，照常叫醒代理。看到這個 `error` 就告訴人「信寫不進這台的資料夾，請清出磁碟空間或檢查權限」，信還在 ASN 等著，修好後下一輪自己補收，不用重寄。
-- **金鑰失效就停。** `whoami` 回 401 時寫下 `recv.halt` 並停止，之後的排程看到這個檔就直接結束、不再打後端，通知人處理；不要重試轟炸。
+- **金鑰失效就停。** `whoami` 回 401 時寫下 `recv.halt` 並停止，之後的排程看到這個檔就直接結束、不再打後端，通知人處理；不要重試轟炸。帳號停用中（401 帶 `code: tenant_inactive`）例外：這一輪先結束，不寫 `recv.halt`，下一輪照常再問。
 
 最小範本如下（`poll.py`，無第三方依賴；把 `relay_key()` 接上你的安全連接器，非機密設定用環境變數給：`ASN_RELAY_URL`、`ASN_RELAY_ID`、`ASN_CLOUD_NAMES`、`ASN_CLOUD_ENGINE`，選用 `ASN_CLOUD_MODEL`、`ASN_CLOUD_DETAIL`、`ASN_CLOUD_HOME`；`ASN_CLOUD_HOME` 要指到專用資料夾，不要指家目錄之類共用的地方，範本每輪會把那個資料夾改成只有自己能讀寫）：
 
@@ -3811,9 +3819,15 @@ def api(action, method="GET", body=None, query=""):
             return e.code, {"error": "non_json_response"}
         except (http.client.HTTPException, OSError) as read_error:
             return e.code, {"error": type(read_error).__name__}
-        return (e.code, out) if isinstance(out, dict) else (e.code, {"error": "non_object_response"})
+        if not isinstance(out, dict):
+            return e.code, {"error": "non_object_response"}
+        return e.code, {**out, "error": PAUSED} if e.code == 401 and out.get("error") == "unauthorized" and out.get("code") == PAUSED else out
     except (urllib.error.URLError, TimeoutError, OSError, ValueError, http.client.HTTPException) as e:
         return 0, {"error": type(e).__name__}
+
+
+PAUSED = "tenant_inactive"
+PAUSED_TEXT = "這個帳號目前停用中，恢復後會自己接上，不用重新申請"
 
 
 def read_json(path, fallback):
@@ -4422,6 +4436,9 @@ def poll():
         return 0
     try:
         status, who = api("whoami")
+        if status == 401 and who.get("error") == PAUSED:
+            print(json.dumps({"status": 401, "error": PAUSED, "note": PAUSED_TEXT}, ensure_ascii=False))
+            return 4
         if status == 401:
             write_json(HALT, {"at": datetime.now(timezone.utc).isoformat()})
             print(json.dumps({"status": 401, "error": "unauthorized; halted, notify the owner"}))
@@ -4460,7 +4477,7 @@ def poll():
         except OSError as e:
             status, error = 0, f"inbox write failed: {e.strerror or type(e).__name__}"
         new = list({m["id"]: m for m in new}.values())
-        print(json.dumps({"status": status, **({"error": error} if error else {}), "registered": registered, "new_count": len(new),
+        print(json.dumps({"status": status, **({"error": error} if error else {}), **({"note": PAUSED_TEXT} if error == PAUSED else {}), "registered": registered, "new_count": len(new),
                           "new": [clean_names({k: m.get(k) for k in ("id", "trust", "from_node", "from_agent", "expects_reply")}) for m in new]},
                          ensure_ascii=False))
         return 0 if status == 200 else 4
@@ -4615,7 +4632,9 @@ def command(argv):
         for note in after_notes(out):
             print(note, file=sys.stderr)
         return 0
-    if not out["unsure"]:
+    if out.get("error") == PAUSED and not out["unsure"]:
+        print("沒有送出：這個帳號目前停用中，恢復後要再送一次", file=sys.stderr)
+    elif not out["unsure"]:
         print(f"沒有送出（HTTP {status} {out.get('error') or ''}）", file=sys.stderr)
     elif is_send:
         print("不確定這封信有沒有寄出，先問對方有沒有收到再重寄", file=sys.stderr)
@@ -8148,9 +8167,10 @@ class Trouble(Exception):
 
 
 class Offline(Exception):
-    def __init__(self, status):
+    def __init__(self, status, answer=None):
         super().__init__(f"HTTP {status}")
         self.status = status
+        self.answer = answer
 
 
 def trouble_of(code):
@@ -8342,7 +8362,7 @@ class LedgerMail:
     def ask(self, action, body):
         status, out = self.post(action, body)
         if status != 200:
-            raise Offline(status)
+            raise Offline(status, out)
         return out
 
     def open(self):

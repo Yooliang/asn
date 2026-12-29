@@ -52,3 +52,30 @@ export async function reportPresenceReady(rpc: RosterBellFlushDeps["rpc"], node:
   const refused = (data as { error?: unknown } | null)?.error;
   if (error || refused) console.warn("set_presence_ready", node, error ?? refused);
 }
+
+export async function ringRosterOf(deps: RosterBellScheduleDeps, node: string, data: unknown): Promise<void> {
+  try {
+    for (const t of rosterBellTopics(data)) await deps.ring(t);
+    scheduleRosterBellFlush(deps, node, data);
+  } catch (e) {
+    console.error("roster bell ring error", node, String(e));
+  }
+}
+
+export async function askRosterRing(deps: RosterBellScheduleDeps, node: string, structural = true): Promise<void> {
+  try {
+    const { data, error } = await deps.rpc("asn_relay_roster_ring", { p_node: node, p_structural: structural });
+    if (error) {
+      console.error("roster ring failed", node, error);
+      return;
+    }
+    const refused = (data as { error?: unknown } | null)?.error;
+    if (refused) {
+      console.error("roster ring refused", node, refused);
+      return;
+    }
+    await ringRosterOf(deps, node, data);
+  } catch (e) {
+    console.error("roster ring error", node, String(e));
+  }
+}

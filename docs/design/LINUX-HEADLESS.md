@@ -24,10 +24,11 @@
   - 收信：Realtime 門鈴＋每 2 分鐘補拉（`ASN_RELAY_POLL_MS`）；失敗退避 5/10/20/40/60 秒重試，信與群組各記各的、只重試失敗的那一種。每封信「先 append 到 `<ASN_HOME>/inbox/inbox.jsonl` 並 fsync，成功才 ack」；寫失敗不 ack（信留在收發室信箱）；以信件 id 去重，重啟時由檔案重建（ack 沒送達的信重啟後只補 ack、不重複寫）。壞行（寫到一半被砍斷）略過，下一筆自動補換行。
   - 即時連線（#6217，預設關）：工作資料夾的 `settings.json` 寫 `"link_enabled": true` 再重啟服務才開；開了多接一條常駐層連線，下行帶來的信直接走同一套「先寫檔並落盤、成功才 ack」，不必再拉一次。群組不走這條：後台只把群組訊息推給網頁、不推給電腦（`asn_relay_link_take`），主機的群組點名靠門鈴，門鈴斷了就等每 2 分鐘那次拉；收信放慢時，群組照樣每 2 分鐘拉。程式認得下行帶來的群組通知，收到會跟門鈴一樣叫醒去拉，但後台現在不會送。門鈴與每 2 分鐘補拉都照留；連不上、後台沒開、斷線就等於只剩它們，重連後先補拉一次。一般模式（`asn-bridge run`）用同一個旗標，下行只負責叫醒橋去收信。程式在 `src/inbox_mode/link.rs`，連線本身是電腦版那一份 `src/mailroom/link_run.rs`。連上會報自己是無畫面與主版號；後台說版本不合時，`bridge.log` 記一行說明、照舊用門鈴與輪詢，十分鐘後才再試（#6219）。
   - 群組：被點名（`for_me`）的群組訊息也存進同一個 `inbox.jsonl`（`src/inbox_mode/rooms.rs`），多帶 `room／room_name／seq／relation` 與卡片張數，編號由群組、序號、成員算出，重開不重存；讀到哪記在 `<ASN_HOME>/inbox/rooms-cursor.json`，寫檔失敗就停在那一則前面；一個群組讀不到，其他群組照收。`asn-cli inbox` 印出和電腦版一樣的群組抬頭、身分與卡片說明，最後一行是回群組的指令。`for_me` 由後台判斷，這裡不另外判斷。
+  - 對話帳本（#5162，後台開關 `dm_rooms`，預設關）：開了以後兩人對話和群組點名改收進 `<ASN_HOME>/ledger/`，不再寫 `inbox.jsonl`；標完成才跟後台說處理好。原本存在 `inbox.jsonl` 的不搬，兩邊合在一起列。規則見 `INBOX-LEDGER-5162.md` 第 11.4 節，程式在 `src/inbox_mode/book.rs`。
   - 檔案格式與 `cloud-agent/recv.mjs` 的 `recordOf` 相同（`id／trust／from_node／from_agent／to_agent／reply_to／created_at／expects_reply／body／received_at`，另有選填的 `sender_display／sender_device／sender_engine／voice`，附件只存 `id／kind／name／mime／bytes／width／height／expired`，不存縮圖），所以現有 Grok 的 `inbox.mjs` 過渡期也讀得懂。
   - 名單：每 60 秒（`ASN_ROSTER_MS`）回報。內容＝收件匣視窗（`ASN_INBOX_NAME`，預設節點代號；引擎名 `ASN_INBOX_ENGINE`，預設 `claude`；狀態 idle）加本機執行中的 Claude 視窗（沿用電腦版的 `bridge/roster.rs`：讀 `~/.claude/sessions/<pid>.json`，只留互動式 CLI 視窗；Linux 以 `/proc/<pid>` 驗證 pid 還活著；外掛狀態檔 `~/.asn/status` 有效時一併帶出忙／閒、上下文百分比）。欄位與電腦版同一個函式產生（`name／status／cwd_label／engine`，選填 `detail／context_pct／mod_loaded`），所以電腦版介面不用改。名單回 403（節點沒有 `can_roster`）只記一次 log，之後每小時才試一次。名單上傳成功之後，整份名單會再做一次夥伴編號的要號與同步（#2666、#3447：收件匣視窗用固定穩定鍵 `asn-inbox`，其他 Claude 視窗列和電腦版的橋一樣以程序（pid 與建立時間）、對話編號認人，同一個視窗換對話不換號，兩把都沒有的列這一輪不上報；目錄存檔 `partner-directory.json` 放在 `<ASN_HOME>/inbox`），所以名單上每一列在後台都有夥伴編號，重開後同一位不換號。
   - 結束碼沿用：0 正常、2 設定錯（找不到金鑰、建不了資料夾）、3 另一個收信者在跑。
-- `asn-cli inbox [--all|--unread|--json|--done <id>…]`：讀 `inbox.jsonl`、標記已處理（寫 `done.jsonl`，可給前 8 碼以上唯一前綴）。只讀本機檔案，不連後台。收信的程式沒在跑、登入失效、連不上超過 3 分鐘時，另外在標準錯誤寫一行（主機把狀況記在 `<ASN_HOME>/inbox/host-state`，#7975）；信照列、結束碼與 `--json` 的輸出不變。輸出格式照 `inbox.mjs`（抬頭、寄件人說明、內文跳脫、附件下載提示）。回信是代理自己呼叫 `asn-cli send --to <from_node>/<from_agent> --reply-to <id> … (--reply|--no-reply)`，橋不自動回。
+- `asn-cli inbox [--all|--unread|--json|--done <id>…]`：讀 `inbox.jsonl`、標記已處理（寫 `done.jsonl`，可給前 8 碼以上唯一前綴；帳本裡的信記在帳本）。只讀本機檔案，不連後台。收信的程式沒在跑、登入失效、連不上超過 3 分鐘時，另外在標準錯誤寫一行（主機把狀況記在 `<ASN_HOME>/inbox/host-state`，#7975）；信照列、結束碼與 `--json` 的輸出不變。輸出格式照 `inbox.mjs`（抬頭、寄件人說明、內文跳脫、附件下載提示）。回信是代理自己呼叫 `asn-cli send --to <from_node>/<from_agent> --reply-to <id> … (--reply|--no-reply)`，橋不自動回。
 - 無人值守寄信（`ASN_CLI_UNATTENDED`）：收件匣節點上的 cron、腳本或 `claude -p` 沒有 Claude 視窗，原本 `asn-cli send` 會被「只有在 Claude 視窗裡執行才能寄信」擋下。三個條件**同時成立**才放行，預設全關：
   1. 不是 Windows（Windows 永遠要視窗驗證；在 Windows 上建資料夾加環境變數也繞不過）；
   2. 執行 `asn-cli` 的環境有 `ASN_CLI_UNATTENDED=1`（也認 true／yes／on）。注意是 **cli 這一側**的環境（cron 的 crontab、腳本的 export、代理的環境），不是 systemd 單元的環境；
@@ -164,7 +165,7 @@
 - `windows-sys`、`windows`（Media_Control 等）：已是 `cfg(windows)` 目標相依，Linux 不編。
 - `nowin.rs`：`.no_window()` 在非 Windows 本來就空操作，無需處理。
 - `partner_ops`（遠端 Claude 帳號／夥伴操作）：需要視窗與本機 Claude，無視窗版不啟用。
-- Claude 帳號回報（#2856）：`build.rs` 在無視窗建置也會補上 `desktop` 條件，所以 `claude_accounts`、`claude_login`、`acct_remote` 其實有編進無視窗版，只是電腦版啟動回報迴圈的 `lib/setup.rs` 是 `gui` 專屬，無視窗版從來沒起過那個迴圈，後台沒有這台的帳號名冊，桌面版看這台夥伴的額度列就寫「帳號不明」。現在 `accounts/headless_acct.rs` 的 `run` 在 `run`、`run_inbox` 兩種模式都起迴圈（啟動後 5 秒、每 5 分鐘）：讀 `.claude.json` 的使用中 email（`CLAUDE_CONFIG_DIR` 優先，同電腦版；不開權杖檔、不上報任何權杖或帳號編號），連同帳號庫裡的帳號送 `acct_report`，並自己讀這台的 Claude 額度、隨帳號回報（#3454）；Grok、Gemini 等其他廠牌的額度也照電腦版定時讀，回報內容兩版走同一支 `acct_remote::report_live`（#8607）；Claude 登入失效也跟電腦版同一份判定（`accounts/login_watch.rs`，每 5 分鐘看一次對話記錄），失效時通知這台的主人、帳號那列標「登入失效」，記錄寫進 `bridge.log`；Grok 帳號每分鐘自動存進帳號庫、開機檢查 Claude 的壓縮窗（沒設定就補寫），也跟電腦版同一份；同一個函式也取別台送來的切換指令（遠端管理關著就不取）；沒登入或讀不到就送空名單，額度列維持「帳號不明」，讀不到的原因（固定字串）寫進 `bridge.log`，送出失敗走電腦版同一個 `ReportLog`。注意：帳號是用跑 `asn-bridge` 的那個使用者的家目錄找，Claude 若登入在別的使用者底下，要用 `ASN_CLAUDE_HOME` 指過去。
+- Claude 帳號回報（#2856）：`build.rs` 在無視窗建置也會補上 `desktop` 條件，所以 `claude_accounts`、`claude_login`、`acct_remote` 其實有編進無視窗版，只是電腦版啟動回報迴圈的 `lib/setup.rs` 是 `gui` 專屬，無視窗版從來沒起過那個迴圈，後台沒有這台的帳號名冊，桌面版看這台夥伴的額度列就寫「帳號不明」。現在 `accounts/headless_acct.rs` 的 `run` 在 `run`、`run_inbox` 兩種模式都起迴圈（啟動後 5 秒、每 5 分鐘）：讀 `.claude.json` 的使用中 email（`CLAUDE_CONFIG_DIR` 優先，同電腦版；不開權杖檔、不上報任何權杖或帳號編號），連同帳號庫裡的帳號送 `acct_report`，並自己讀這台的 Claude 額度、隨帳號回報（#3454）；Grok、Gemini 等其他廠牌的額度也照電腦版定時讀，帳號名單和回報內容兩版走同一支 `acct_remote::report_here`（#8607）；Claude 登入失效也跟電腦版同一份判定（`accounts/login_watch.rs`，每 5 分鐘看一次對話記錄），失效時通知這台的主人、帳號那列標「登入失效」，記錄寫進 `bridge.log`；Grok 帳號每分鐘自動存進帳號庫、開機檢查 Claude 的壓縮窗（沒設定就補寫），也跟電腦版同一份；同一個函式也取別台送來的切換指令（遠端管理關著就不取）；沒登入或讀不到就送空名單，額度列維持「帳號不明」，讀不到的原因（固定字串）寫進 `bridge.log`，送出失敗走電腦版同一個 `ReportLog`。注意：帳號是用跑 `asn-bridge` 的那個使用者的家目錄找，Claude 若登入在別的使用者底下，要用 `ASN_CLAUDE_HOME` 指過去。
 - `Config.sessions_dir`（各 Claude 設定資料夾的 `sessions`，預設 `~/.claude/sessions`）：Aegis／雲端沒有 Claude 視窗，名單為空，不是錯誤。
 
 ## 5. 架構
@@ -435,15 +436,9 @@ GitHub Actions 停擺時，可在 Windows／macOS／Linux 本機直接編出 Lin
 
 部署順序：兩個 migration（先 roster_kind 再 device_code）→ relay Edge Function → 發新版 ASN 與 asn-bridge。舊用戶端不受影響。
 
-### 網頁核准頁（2026-10-24，尚未部署）
+### 官網核准頁（已拿掉，#4161）
 
-官網核准頁要退役（#4161）：主機已不再印網址，只印短碼，請人在已登入 ASN 的手機或電腦輸入。下面幾條是頁面下線前的現況。
-
-- 頁面：`site_official/public/link/`（index.html、link.css、config.mjs 公開設定、logic.mjs 純邏輯、link.mjs 畫面）。無外部相依；`site_official/firebase.json` 對 `/link` 單獨設 CSP（只開自己的腳本與後台一個來源）、不快取、不送來源網址。
-- 登入：瀏覽器端 Supabase OAuth PKCE（Google／GitHub），與桌面版同一套，回呼為核准頁所在網域的 `/link/?state=…`（myasn.app／www.myasn.app／asnmessenger.web.app 並存）。登入憑證只放頁面記憶體，往返期間 sessionStorage 只暫存驗證碼、state、短碼、名字，回來即清。
-- 核准：`device_code_approve`（Bearer 登入憑證），暴力防護（每帳號輸錯 5 次鎖 15 分鐘）在資料庫，網頁不繞過、不自動重試。
-- 後端：relay Edge Function 對 `device_code_approve` 加了跨來源許可（`approveCorsHeaders`：只有來源為官網、只有 approve；start、poll 絕不開給網頁）。
-- **上線前要手動做**：Supabase 後台 Authentication → URL Configuration → Redirect URLs 加入 `https://myasn.app/link/`、`https://myasn.app/link/**`、`https://www.myasn.app/link/`、`https://www.myasn.app/link/**`、`https://asnmessenger.web.app/link/`、`https://asnmessenger.web.app/link/**`（加新不刪舊）（不做的話網頁登入會被後台拒絕，其餘流程仍可用電腦版輸入短碼）。部署順序：Edge Function → 官網 → Redirect URLs 白名單 → 發新版 asn-bridge。
+官網以前有一頁可以用瀏覽器登入後核准短碼。擁有者 2026-12-24 定直接拿掉，不做說明頁也不轉址：短碼只能在已登入 ASN 的手機或電腦輸入。`https://myasn.app/link/config.mjs` 是公開設定，照舊保留。
 
 ## 自動回信模式（2026-10-24，尚未部署）
 
@@ -491,6 +486,8 @@ GitHub Actions 停擺時，可在 Windows／macOS／Linux 本機直接編出 Lin
 
 新增或拿掉都要跟著改這份清單，`app/test/rust/headless-gaps-8607.test.mjs` 會擋。先想能不能兩版共用，真的只有畫面才需要才登記。
 
+開機自動裝 Claude 外掛和 pi 擴充：無視窗版和電腦版走同一支（`claude_mod::check_at_start`、`launch::pi_setup::install_at_start`），開機 5 秒後裝外掛、20 秒後裝擴充，結果各寫一行進 `bridge.log`。外掛狀態在完整模式（`asn-bridge run`）照電腦版回報給後台；收件匣模式（`--inbox`）只裝，名單不帶外掛狀態。外掛和擴充的檔案在建置時包進執行檔（清單就是 `tauri.conf.json` 的 `bundle.resources`），執行檔旁邊找不到時放到使用者資料夾的 `bundled/claude-mod`、`bundled/pi-extension`（`ASN_HOME` 或 `~/.asn` 底下），換版時跟著換。不想自動裝 pi 擴充：把使用者資料夾 `pi-auto.json` 的 `auto` 設成 `false`；Claude 外掛由本人自己解除安裝後就不再重裝。外掛裝在跑服務那個帳號的 `~/.claude`（有設 `CLAUDE_CONFIG_DIR` 就裝在那裡），查裝了沒也看同一處；用 `ASN_CLAUDE_HOME` 指到別的帳號時不會跟著過去。
+
 ## 無視窗版接上手機選項框（#2863）
 
 視窗版「夥伴停在選單時，手機對話裡出選項按鈕」的整條路，無視窗版和它共用同一份程式，只是接點在無視窗的地方：
@@ -530,6 +527,7 @@ GitHub Actions 停擺時，可在 Windows／macOS／Linux 本機直接編出 Lin
 
 無視窗版沒有設定頁，遠端管理（同一個帳號的其他設備看這台的終端畫面、替這台開關視窗）的開關用子命令看與改：
 
+- `asn-bridge remote handoff`（#8607）：壓縮太多次就自動交接的開關，只管這台，30 秒內生效、不用重啟。不接東西列出現在的值；`on` 打開，後面可以再接壓縮次數（2～10）和總額度百分比（50～99），沒接就沿用上次的；`off` 關掉，只寄信提醒。`remote status` 也列出這一項。
 - `asn-bridge remote status`：白話列出三項（遠端管理、手機可看、選項框傳到手機），每項「開／關」與怎麼改。這三項 #5998 起改成全帳號，到手機或電腦版 ASN 的「設定 → 安全性」改，這台約一分鐘內跟上。連得過去就能打字，沒有獨立的遠端打字開關（#3888）。
 - `asn-bridge remote on|off`：#5998 起遠端管理（總開關）改成全帳號，這台不能單獨改，指令只回「到手機或電腦版 ASN 的「設定 → 安全性」改」。帳號關掉後，已經在看的連線不是當場斷掉，最多約 15 秒內結束（正在打字的，下一次按鍵就結束），新的連線馬上不收。不用重新啟動。
 - `asn-bridge remote mobile on|off`：手機可看（預設允許），只管看終端畫面。只有遠端管理開著才有作用。`remote mobile off` 不會關選項框傳到手機，選項框要另外 `remote perm off`（和視窗版相同，兩個開關各管各的）。
@@ -574,7 +572,7 @@ GitHub Actions 停擺時，可在 Windows／macOS／Linux 本機直接編出 Lin
 - 仍有的限制：終端服務確認起得來之後，開窗格那一步才失敗（磁碟剛好滿了、服務剛好死掉、程式一開就結束）時，舊視窗已經關了；結果文字照舊講沒開起來，這次不做自動接回。
 - asn終端（agy、grok 的終端版）無視窗版開不了，名單不放這兩項。
 - 可開新夥伴的資料夾：家目錄下的常用專案資料夾、claude 信任過或最近開過的資料夾。清單是空的時候，進到要用的資料夾執行一次 claude 並按信任。沒有設定用的子命令。
-- 無視窗版不做「壓縮次數到上限自動交接」（也不寄提醒），啟動時在 `bridge.log` 寫一行；它會關掉使用者自己開的 Claude 視窗，而這一版沒有開關可關。要換班從網頁或手機按「換班」。電腦版不變。
+- 壓縮次數到上限自動交接跟電腦版同一份（#8607）：預設開、3 次、總額度 98%，設定存在同一個 `bridge.json`。這台沒有設定頁，用 `asn-bridge remote handoff on|off` 看和改；它會關掉使用者自己開的 Claude 視窗再開新的，新的在內建終端，從手機或電腦看；不要就關掉。這台不能被看畫面時（遠端管理關著、金鑰檔權限不對）新視窗沒人看得到，只寄信提醒、不換。開不了新視窗時照上面那條，關舊視窗之前就停下。`--engine-only`、`--inbox`、`--respond` 不做（只有引擎的橋沒有收發室，請前任寫交接的信送不進視窗）。啟動時在 `bridge.log` 寫一行現在開還是關。
 - 服務單元：`deploy/linux-bridge/asn-bridge.service`。保留非 root 帳號與 `NoNewPrivileges`；不用 `ProtectSystem=strict`、`ReadWritePaths`、`PrivateTmp`（夥伴會繼承）。`KillMode=process`：停止或重啟橋不收掉終端服務與夥伴，橋再起來會認回；代價是停服務後它們仍在跑，要一起收掉得在服務執行中下 `sudo systemctl kill --kill-who=all asn-bridge.service`。`OOMPolicy=continue`：記憶體用完時系統只殺掉吃記憶體的那一個程序（通常是某位夥伴），服務和其他夥伴照常跑；沒寫這一項時預設是整個服務一起停。install.sh 重跑與 `move-install.sh`（含 `--unit` 搬的其他單元）遇到單元和覆寫檔都沒寫這一項，就另外補 `<單元名>.d/40-asn-oom.conf`，本人自己寫過的不動；`asn-inbox.service`、`asn-respond.service` 範本已明寫這一項；手機更新發現這一項不是 continue，會在「已是最新版」後面提示；開著 systemd-oomd 時安裝與搬位置會講白話（它不看這一項，目前只提示）；`KillMode=process` 由搬位置時寫的 `50-asn-self-update.conf` 保證。systemd 243 以前不認得這一項，安裝時會講白話說這台沒有這項保護（#5082）。
 - 範本的用法（原本寫在範本開頭，#4271 照「程式裡不寫註釋」搬到這裡）：官網一行安裝會自己寫好這個單元。要手動裝，就複製成 `/etc/systemd/system/asn-bridge.service`，把 `<USER>`（跑夥伴的帳號，已安裝並登入 claude，不要用 root）、`<HOME>`（該帳號的家目錄，ASN 資料夾放 `<HOME>/.asn`）、`<NODE_ID>`（這台的節點代號）換成實際值，再 `daemon-reload`、`enable --now`；要能從手機更新，啟用之後再用管理者身分跑一次官網的 `move-install.sh`。
 - 權限：這個服務開出的夥伴，權限等於執行它的帳號，那個帳號能讀、能改、能刪的東西夥伴都做得到；同一個帳號登入的其他設備（遠端管理開著時）可以叫這台開夥伴。要縮小範圍就用權限較少的專用帳號跑。`PrivateTmp` 不放的另一個原因：服務重啟後舊的終端服務還留在舊的那一份 `/tmp`。`KillMode=process` 收掉全部時會結束服務底下每一個程序，夥伴沒存的工作會中斷；已經先 stop 就重新 start 再下；disable 或刪掉單元檔也不會收掉它們。

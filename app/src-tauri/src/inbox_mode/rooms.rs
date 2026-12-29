@@ -24,7 +24,7 @@ impl Read {
     }
 }
 
-fn record_of(room: &Value, (id, member): (&str, &str), msg: &Value, received_at: &str) -> Value {
+pub(super) fn record_of(room: &Value, (id, member): (&str, &str), msg: &Value, received_at: &str) -> Value {
     let text = |v: &Value, k: &str| v.get(k).cloned().unwrap_or(Value::Null);
     let window = member_window(member);
     let mut r = super::record_of(msg, received_at);
@@ -53,12 +53,16 @@ pub async fn pull<A: MailApi>(api: &A, store: &mut InboxStore, read: &mut Read, 
         Err(e) if matches!(http_status(&e), Some(403 | 404)) => return Ok(0),
         r => r?,
     };
+    store.follow_book(api, &list, now, log).await;
     let (mut stored, mut failed) = (0, None);
     for room in list.get("rooms").and_then(Value::as_array).into_iter().flatten() {
         let Some(id) = room.get("id").and_then(Value::as_str) else { continue };
         let here: Vec<(String, PartnerId)> = members_of(room).into_iter().filter_map(|m| Some((m.clone(), who(&member_window(&m))?))).collect();
         if let Err(e) = read.seats.settle(room, &here, &mut read.cursors, now) {
             log(&format!("rooms seats save failed: {e}"));
+        }
+        if store.book_group(api, room, &mut read.cursors, now, log).await {
+            continue;
         }
         for mine in room.get("mine").and_then(Value::as_array).into_iter().flatten() {
             let Some(member) = mine.get("member").and_then(Value::as_str) else { continue };
@@ -68,6 +72,7 @@ pub async fn pull<A: MailApi>(api: &A, store: &mut InboxStore, read: &mut Read, 
             }
         }
     }
+    store.close_book(api, now, log).await;
     failed.map_or(Ok(stored), Err)
 }
 
@@ -101,7 +106,7 @@ async fn pull_member<A: MailApi>(
         msgs.sort_by_key(|m| seq_of(m));
         for m in &msgs {
             let mail = seats.mail_id(id, seq_of(m), member);
-            if m.get("for_me").and_then(Value::as_bool) == Some(true) && !wake_hold(m) && !store.has(&mail) {
+            if m.get("for_me").and_then(Value::as_bool) == Some(true) && !wake_hold(m) && !store.has(&mail) && store.elsewhere(&mail).await.is_none() {
                 if let Err(e) = store.append(&mail, &record_of(room, (&mail, member), m, &now_iso())) {
                     save(cursors, cur);
                     return Err(format!("#{} inbox write failed: {e}", seq_of(m)));

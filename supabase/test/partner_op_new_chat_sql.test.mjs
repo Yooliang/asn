@@ -5,8 +5,8 @@ import fs from 'node:fs'
 
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const stop = read('../migrations/20261228803000_partner_op_interrupt.sql')
-const mig = read('../migrations/20261228804000_partner_op_new_chat.sql')
-const down = read('../rollback/20261228804000_partner_op_new_chat_down.sql')
+const mig = read('../migrations/20261229830000_partner_op_new_chat.sql')
+const down = read('../rollback/20261229830000_partner_op_new_chat_down.sql')
 const now = read('../migrations/20261227560000_launch_and_op_again.sql')
 
 test('#8770 靜態：只多一個動作，不動權限；回復檔不刪資料', () => {

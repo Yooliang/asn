@@ -255,8 +255,8 @@ migration → relay 函式 → 發 ASN（電腦版與安卓同一版）。順序
 工作者正在處理信件時，重開、換班接手、切換模型、移除與改名拒絕（不打斷進行中的一輪，也不排隊）。同名的 Claude 視窗還活著、收發室名字，一律不動。
 後台：新動作 `restart` 需要 `20261023100000_partner_ops_restart.sql`（擴大動作清單）與 relay 函式一併部署；還沒部署前，手機會得到「送出的內容不合格」。
 新動作 `interrupt` 需要 `20261228803000_partner_op_interrupt.sql`，部署順序：先套 migration，再發 relay 函式，最後發版；舊版電腦端收到會回失敗，畫面請人先更新那台。回復檔 `supabase/rollback/20261228803000_partner_op_interrupt_down.sql`，已有的紀錄留著。
-新動作 `new_chat` 需要 `20261228804000_partner_op_new_chat.sql`，排在 `interrupt` 那支後面，部署順序相同。回復檔 `supabase/rollback/20261228804000_partner_op_new_chat_down.sql`，已有的紀錄留著。
-背景夥伴的換班要帶 `with_handoff: true` 才會先寫交接，存在 `relay.partner_ops.with_handoff`，需要 `20261228807000_partner_op_with_handoff.sql`（排在 `new_chat` 那支後面）；後台程式把它放在函式現成的 `p_model` 參數（值 `with_handoff`），函式的參數不變。先套資料庫，再部署後台，最後發版；少了前兩步，新版的換班會變成直接開新對話。
+新動作 `new_chat` 需要 `20261229830000_partner_op_new_chat.sql`，排在 `interrupt` 那支後面，部署順序相同。回復檔 `supabase/rollback/20261229830000_partner_op_new_chat_down.sql`，已有的紀錄留著。
+背景夥伴的換班要帶 `with_handoff: true` 才會先寫交接，存在 `relay.partner_ops.with_handoff`，需要 `20261229831000_partner_op_with_handoff.sql`（排在 `new_chat` 那支後面）；後台程式把它放在函式現成的 `p_model` 參數（值 `with_handoff`），函式的參數不變。先套資料庫，再部署後台，最後發版；少了前兩步，新版的換班會變成直接開新對話。
 「停下這一輪」各家共用一顆，只在那一位忙碌、等你回應或狀態不明時列；還停不了的（Claude）變灰寫原因，新的一家接上時在 `partner-ops.mjs` 的 `itemReason` 放行、電腦端實作 `AcpAdmin::halt_turn` 或在 `partner_ops/dispatch.rs` 接自己的取消指令。
 前端依引擎決定項目：Claude 全部；ACP 有詳情、切換模型、關閉視窗、重開、換班接手、開新對話（已停止的只有詳情、重開；舊版電腦端收到切換模型會回「這類夥伴不支援」）；雲端代理（Grok 等）與其他引擎（Codex 等）沒有管理項目，只剩封存。「重開」只在 ACP 出現，一般視窗的選單不列（電腦與手機同一份判斷，`mobile-ops.mjs` 的 `ACP_ONLY_OPS`）。選單不再有「移除」（擁有者 2026-12-22，#5890）：ACP 跟一般視窗一樣用「關閉視窗」與「封存」；電腦端與後台的 `remove` 動作還在，只是畫面不送。
 

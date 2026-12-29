@@ -85,7 +85,7 @@ impl Core {
         self.room_gave_up = gave_up.iter().map(|p| p.id.clone()).collect();
         self.pending.extend(gave_up);
         self.last_requester = st.last;
-        self.told_only = st.told.into_iter().map(|(id, to, from)| (MailId::from(id.as_str()), (to, from.map(|(from_node, from_agent)| Origin { id, from_node, from_agent })))).collect();
+        self.told_only = st.told.into_iter().map(|(id, to, from, at)| (MailId::from(id.as_str()), (to, from.map(|(from_node, from_agent)| Origin { id, from_node, from_agent }), at))).collect();
         self.respond_note_left();
         self.restore_ack_retry(st.ack_retry);
         if st.quota_until > self.now && st.quota_until <= self.now + 8 * 86_400_000 {
@@ -154,7 +154,7 @@ impl Core {
         }
         later::save_owing(&mut snap, self.owing.iter().chain(&self.left));
         if !self.told_only.is_empty() {
-            let told: BTreeMap<&str, Value> = self.told_only.iter().map(|(id, (to, o))| (id.as_str(), json!({ "to": to, "from_node": o.as_ref().map(|o| &o.from_node), "from_agent": o.as_ref().map(|o| &o.from_agent) }))).collect();
+            let told: BTreeMap<&str, Value> = self.told_only.iter().map(|(id, (to, o, at))| (id.as_str(), json!({ "at": at, "to": to, "from_node": o.as_ref().map(|o| &o.from_node), "from_agent": o.as_ref().map(|o| &o.from_agent) }))).collect();
             snap["toldOnly"] = json!(told);
         }
         if !self.ack_retry.is_empty() {

@@ -25,8 +25,8 @@
       "why": "回答「這版有沒有視窗」，用來挑說明文字和收得更嚴的授權判斷"
     },
     "bridge/partner_ops.rs": {
-      "n": 2,
-      "why": "本機畫面上「接手這個視窗」的按鈕；壓縮次數到上限自動交接等 #8607 領隊定"
+      "n": 1,
+      "why": "本機畫面上「接手這個視窗」的按鈕"
     },
     "device/device_id.rs": {
       "n": 1,
@@ -106,7 +106,7 @@
     },
     "vendors/claude/claude_mod.rs": {
       "n": 2,
-      "why": "設定頁的外掛狀態與重裝按鈕；自動安裝等 #8607 領隊定"
+      "why": "設定頁的外掛狀態與重裝按鈕"
     },
     "vendors/deepseek/deepseek_balance.rs": {
       "n": 1,
@@ -173,8 +173,8 @@
     "claude_login::spawn_watch": {
       "headless": "accounts/headless_acct.rs"
     },
-    "claude_mod::run_real": {
-      "why": "執行檔沒有附外掛檔案，等 #8607 領隊定"
+    "claude_mod::check_at_start": {
+      "headless": "accounts/headless_acct.rs"
     },
     "claude_quota::run_loop": {
       "headless": "accounts/headless_acct.rs"
@@ -209,8 +209,8 @@
     "launch::mux_watch::start": {
       "headless": "launch/term/headless.rs"
     },
-    "launch::pi_setup::auto_install_real": {
-      "why": "執行檔沒有附 pi 擴充，等 #8607 領隊定"
+    "launch::pi_setup::install_at_start": {
+      "headless": "accounts/headless_acct.rs"
     },
     "launch::term::start_background_partner_watch": {
       "why": "電腦版關掉終端服務時，設定頁顯示背景還有幾位"
