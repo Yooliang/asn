@@ -223,6 +223,7 @@ async fn _6217_第一個序號很大就整批補讀_之後的直接收() {
 async fn _6217_旗標沒開_不換憑證不連線_照舊靠門鈴與輪詢() {
     let mut s = server(vec![token("tok-1")], |_, _| vec![Do::Say(frame(1, C))]).await;
     let mut desk = Desk::new();
+    std::fs::write(desk.dir.path().join("settings.json"), r#"{"version":1,"link_enabled":false}"#).unwrap();
     desk.run(600_000);
     until("啟動先收一次", || desk.pulls() == 1).await;
     assert!(!desk.connect(&s));
