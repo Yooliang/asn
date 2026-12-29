@@ -1,4 +1,5 @@
 import { sinceMs } from '../core/paced-query.mjs'
+import { CAUGHT_KINDS } from './web-resume.mjs'
 
 export const PACE_EVENT = 'relay-pace'
 export const PACE_SLOW = Object.freeze({ mail_ms: 10 * 60_000, for_ms: 150_000, pull: false })
@@ -21,7 +22,19 @@ export function createWebPace({ steadyMs, now, show, tell }) {
   let leading = false
   let slow = false
   let caught = false
+  let caughtTold = false
   const slowPace = () => (caught ? PACE_CAUGHT : PACE_SLOW)
+  const send = p => {
+    const news = newsPart(p)
+    if (!Object.keys(news).length) return
+    show(news)
+    if (leading) tell(news)
+  }
+  const fresh = () => {
+    const on = leading && slow && caught
+    if (on && !caughtTold) send({ changed: [...CAUGHT_KINDS] })
+    caughtTold = on
+  }
   const apply = p => {
     const on = p.mail_ms !== null
     if (!on && !slow) return
@@ -29,6 +42,7 @@ export function createWebPace({ steadyMs, now, show, tell }) {
     show(p)
   }
   const restore = pull => {
+    caughtTold = false
     if (leading) tell(normal(pull))
     leading = false
     apply(normal(pull))
@@ -50,17 +64,14 @@ export function createWebPace({ steadyMs, now, show, tell }) {
     caught(on) {
       if (on === caught) return
       caught = on
-      if (!leading || !slow) return
-      tell(slowPace())
-      show(slowPace())
+      if (leading && slow) {
+        tell(slowPace())
+        show(slowPace())
+      }
+      fresh()
     },
-    news(p) {
-      const news = newsPart(p)
-      if (!Object.keys(news).length) return
-      show(news)
-      if (leading) tell(news)
-    },
-    lost(pull = true) { calmFrom = null; unanswered = false; caught = false; restore(pull) },
+    news(p) { if (caughtTold) send(p) },
+    lost(pull = true) { calmFrom = null; unanswered = false; caught = false; caughtTold = false; restore(pull) },
     sent(frame) {
       if (frame?.t !== 'ping') return
       if (unanswered && calmFrom !== null) shaken()
@@ -76,6 +87,7 @@ export function createWebPace({ steadyMs, now, show, tell }) {
       leading = true
       tell(slowPace())
       apply(slowPace())
+      fresh()
     },
   }
 }

@@ -15,7 +15,7 @@ fn all() -> Vec<String> {
 }
 
 #[test]
-fn _8823_後台七樣都認得才算_第一次全部重抓一次_之後只說變的_名字轉成畫面的字() {
+fn _8823_後台七樣都認得才算_只說變的_名字轉成畫面的字() {
     let mut m = Marks::default();
     assert_eq!(m.take(&json!({ "v": 1 })), Taken { full: false, caught: false, changed: vec![], pending: vec![] }, "舊後台不回版本");
     let five = json!({ "changed": { "roster": "r", "rooms": "g", "launchers": "l", "device_prefs": "d", "chat_pins": "c" } });
@@ -26,8 +26,6 @@ fn _8823_後台七樣都認得才算_第一次全部重抓一次_之後只說變
     assert_eq!(t, Taken { full: true, caught: true, changed: vec!["projects".into(), "accounts".into(), "device_order".into()], pending: vec!["launch".into()] });
     let t = m.take(&json!({ "changed": { "chat_pins": "c2" }, "unsure": ["roster"] }));
     assert_eq!(t, Taken { full: true, caught: false, changed: vec!["pins".into(), "roster".into()], pending: vec![] }, "不確定就不算接得住，也叫畫面重抓");
-    let mut fresh = Marks::default();
-    assert_eq!(fresh.take(&json!({ "changed": seven() })).changed, all(), "第一次：放慢前畫面最後一次抓到現在之間可能有變，全部重抓一次");
 }
 
 type Calls = Arc<Mutex<Vec<(String, Option<Value>)>>>;
@@ -106,7 +104,7 @@ async fn _8823_電腦手機_連線正常放慢後補漏接得住_畫面收到十
     settle().await;
     let last_pace = |shown: &Arc<Mutex<Vec<Value>>>| shown.lock().unwrap().iter().rev().find(|v| v.get("for_ms").is_some()).cloned().unwrap();
     assert_eq!(last_pace(&shown)["resume_ms"], json!(RESUME_EVERY.as_millis() as u64));
-    assert!(shown.lock().unwrap().iter().any(|v| v.get("changed") == Some(&json!(all()))), "接得住的第一次全部重抓一次");
+    assert!(shown.lock().unwrap().iter().any(|v| v.get("changed") == Some(&json!(all()))), "改看補漏的那一刻，七樣各重抓一次當底");
     shown.lock().unwrap().clear();
     state.lock().unwrap()["roster"] = json!("r2");
     tokio::time::sleep(EVERY + Duration::from_millis(20)).await;

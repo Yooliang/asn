@@ -81,7 +81,7 @@ export function createWebLink({
     const r = marks.take(got)
     marksFull = r.full
     pace.caught(r.caught)
-    if (r.caught) pace.news(r)
+    pace.news(r)
   }
   const unarm = () => {
     if (catchTimer !== null) clearTimer(catchTimer)

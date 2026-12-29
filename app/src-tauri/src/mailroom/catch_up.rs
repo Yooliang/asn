@@ -27,7 +27,6 @@ pub(crate) struct Taken {
 pub(crate) struct Marks {
     marks: Map<String, Value>,
     covered: HashSet<String>,
-    seen: bool,
 }
 
 impl Marks {
@@ -39,7 +38,6 @@ impl Marks {
         let Some(changed) = got.get("changed").and_then(Value::as_object) else {
             return Taken { full: false, caught: false, changed: vec![], pending: vec![] };
         };
-        let first = !std::mem::replace(&mut self.seen, true);
         let mut told: Vec<String> = vec![];
         for (kind, mark) in changed {
             if mark.is_string() {
@@ -51,9 +49,6 @@ impl Marks {
         let unsure: Vec<String> = got.get("unsure").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).map(screen_kind).collect();
         let pending = got.get("pending").and_then(Value::as_object).into_iter().flatten().filter(|(_, v)| v.as_bool() == Some(true)).map(|(k, _)| screen_kind(k)).collect();
         let full = CAUGHT_KINDS.iter().all(|k| self.covered.contains(*k));
-        if first {
-            told = CAUGHT_KINDS.iter().map(|k| k.to_string()).collect();
-        }
         for k in unsure.iter() {
             if !told.contains(k) {
                 told.push(k.clone());
@@ -127,6 +122,7 @@ where
 {
     let mut watch = pace.watch();
     let mut catch = CatchUp::new();
+    let mut told = false;
     loop {
         while !watch.is_slow() {
             watch.turned().await;
@@ -135,13 +131,15 @@ where
             Ok(t) => {
                 pace.caught(t.caught);
                 if t.caught {
-                    pace.news(t.changed, t.pending);
+                    pace.news(if told { t.changed } else { CAUGHT_KINDS.iter().map(|k| k.to_string()).collect() }, t.pending);
                 }
+                told = t.caught;
                 t.full
             }
             Err(e) => {
                 log(&format!("catch-up failed, screen keeps its own pace: {e}"));
                 pace.caught(false);
+                told = false;
                 true
             }
         };
@@ -150,6 +148,7 @@ where
                 _ = tokio::time::sleep(every), if full => break,
                 _ = watch.turned() => if !watch.is_slow() {
                     pace.caught(false);
+                    told = false;
                     break;
                 },
             }

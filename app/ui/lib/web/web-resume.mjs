@@ -58,13 +58,10 @@ const words = v => (Array.isArray(v) ? v.filter(k => typeof k === 'string') : []
 export function createMarks() {
   const marks = {}
   const covered = new Set()
-  let seen = false
   return {
     sent: () => ({ ...marks }),
     take(got) {
       if (!isRow(got?.changed)) return { full: false, caught: false, changed: [], pending: [] }
-      const first = !seen
-      seen = true
       const changed = Object.entries(got.changed).filter(([, v]) => typeof v === 'string')
       for (const [k, v] of changed) { marks[k] = v; covered.add(screenKind(k)) }
       const unsure = words(got.unsure)
@@ -73,7 +70,7 @@ export function createMarks() {
       return {
         full,
         caught: full && unsure.length === 0,
-        changed: first ? [] : [...new Set([...changed.map(([k]) => k), ...unsure].map(screenKind))],
+        changed: [...new Set([...changed.map(([k]) => k), ...unsure].map(screenKind))],
         pending: pending.map(screenKind),
       }
     },
