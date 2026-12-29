@@ -1,11 +1,23 @@
 import { msgOf } from '../notice/plain-errors.mjs'
 
 const seqOk = v => Number.isSafeInteger(v) && v > 0
-export const ledgerLog = line => console.info('[ASN]', line)
+const ledgerLog = line => console.info('[ASN]', line)
+const hasText = m => typeof m?.body === 'string'
+export const whole = r => Array.isArray(r?.messages) && r.messages.every(hasText)
 
-function span(r, upto) {
-  const text = new Map((r?.messages ?? []).filter(m => seqOk(m?.seq) && m.seq <= upto && typeof m.msg?.body === 'string').map(m => [m.seq, m.msg.body]))
-  return { text, to: [...text.keys()].at(-1) ?? 0 }
+export async function readHeld({ book, held, ask, textOf }) {
+  const r = await ask(held)
+  if (!held || !Array.isArray(r?.messages)) return r
+  const filled = { ...r, messages: r.messages.map(m => { const body = hasText(m) ? null : textOf(m); return typeof body === 'string' ? { ...m, body } : m }) }
+  if (whole(filled)) return filled
+  ledgerLog(`ledger is short in ${book}, reading ${r.messages.length} row(s) again from the backend`)
+  return await ask(null)
+}
+
+function span(r, after, upto) {
+  const text = new Map((r?.messages ?? []).filter(m => seqOk(m?.seq) && m.seq > after && m.seq <= upto && typeof m.msg?.body === 'string').map(m => [m.seq, m.msg.body]))
+  const seqs = [...text.keys()]
+  return { text, from: seqs[0] ?? 0, to: seqs.at(-1) ?? 0 }
 }
 
 export function createLedgerGate({ ledger }) {
@@ -19,9 +31,13 @@ export function createLedgerGate({ ledger }) {
     get on() { return on },
     note(r) { if (r && typeof r === 'object') on = r.dm_rooms === true },
     get turn() { return turn },
-    async held(book, range) {
+    async heldHead(book, range) {
       const r = await guarded('read', () => ledger.read(book, range))
-      return span(r, r?.missing?.length ? r.missing[0][0] - 1 : Infinity)
+      return span(r, 0, r?.missing?.length ? r.missing[0][0] - 1 : Infinity)
+    },
+    async heldTail(book) {
+      const r = await guarded('read', () => ledger.read(book, { from: 1, to: Number.MAX_SAFE_INTEGER }))
+      return span(r, r?.missing?.at(-1)?.[1] ?? 0, Infinity)
     },
     async take(at, book, page) {
       if (at !== turn) return

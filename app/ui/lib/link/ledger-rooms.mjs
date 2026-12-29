@@ -1,27 +1,17 @@
 import { msgOf } from '../notice/plain-errors.mjs'
-import { ledgerLog } from './ledger-gate.mjs'
+import { readHeld, whole } from './ledger-gate.mjs'
 
-const hasText = m => typeof m?.body === 'string'
 const goneFrom = e => /not_member|HTTP 40[34]\b/.test(msgOf(e))
-const join = (r, text) => ({ ...r, messages: r.messages.map(m => (hasText(m) || !text.has(m.seq) ? m : { ...m, body: text.get(m.seq) })) })
-const whole = r => Array.isArray(r?.messages) && r.messages.every(hasText)
 
 export function withLedger(base, gate) {
   async function read(args) {
     const { room, since, limit } = args
     if (!gate.on || args.agent || !Number.isSafeInteger(since) || !(limit > 0)) return base.read(args)
     const at = gate.turn
-    const { text, to } = await gate.held(room, { from: since + 1, to: since + limit })
+    const { text, to } = await gate.heldHead(room, { from: since + 1, to: since + limit })
     let r
     try {
-      r = await base.read(to ? { ...args, held_to: to } : args)
-      if (to && Array.isArray(r?.messages)) {
-        r = join(r, text)
-        if (!whole(r)) {
-          ledgerLog(`ledger is short in ${room}, reading ${r.messages.length} row(s) again from the backend`)
-          r = await base.read(args)
-        }
-      }
+      r = await readHeld({ book: room, held: to, ask: held => base.read(held ? { ...args, held_to: held } : args), textOf: m => text.get(m.seq) })
     } catch (e) {
       if (goneFrom(e)) gate.drop(room)
       throw e
