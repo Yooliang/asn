@@ -55,13 +55,13 @@ export function pollEveryMs(ageMs) {
 
 const msgTime = (m) => (typeof m.t === 'number' ? m.t : Date.parse(m.t))
 
-export function collectPollIds(logs, now = Date.now(), lastPolledById = new Map()) {
+export function collectPollIds(logs, now = Date.now(), lastPolledById = new Map(), every = pollEveryMs) {
   const ids = []
   for (const lg of logs.values()) {
     for (const m of lg) {
       if (!needsPoll(m, now)) continue
       const last = lastPolledById.get(m.id)
-      if (last !== undefined && sinceMs(last, now) < pollEveryMs(now - msgTime(m))) continue
+      if (last !== undefined && sinceMs(last, now) < every(now - msgTime(m))) continue
       ids.push(m.id)
     }
   }

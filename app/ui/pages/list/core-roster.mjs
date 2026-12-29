@@ -61,6 +61,8 @@ import { createNameKeeper, createRowKeeper } from '../../lib/roster/keep-rows.mj
 import { watchUpdateProgress } from '../../lib/core/progress-events.mjs'
 import { createRemovedCheck, pruneRemoved, withoutRemoved } from '../../lib/device/device-order.mjs'
 import { withProgress } from '../../lib/update/update.mjs'
+import { forgetOnLeave } from '../../lib/web/web-ledger.mjs'
+import { webSession } from '../../lib/web/web-session.mjs'
 import { createDmState, withPairs } from '../../lib/chat/pair-transport.mjs'
 import { computed, reactive, ref, watch } from './boot.mjs'
 import { chatsStore, devPrefs, devSync, info, installUpdate, listPace, me, refreshReleases, releases, saveHealth, savedMe, setUpd, skin, upd, updateFeed } from './startup-prefs.mjs'
@@ -130,7 +132,8 @@ export const remoteFlow = createRemoteUpdateFlow({
 })
 const refreshRemoteUpd = remoteFlow.refresh
 const scheduleRemoteUpd = remoteFlow.schedule
-const { relay: transport, remoteView: remoteViewApi, remoteInput: remoteInputApi, rooms: roomsApi } = transportsFor(caps)
+const { relay: transport, remoteView: remoteViewApi, remoteInput: remoteInputApi, forgetLedger, rooms: roomsApi } = transportsFor(caps)
+if (isWeb) forgetOnLeave(webSession, forgetLedger)
 export { remoteInputApi as deskRemoteInput }
 export const mineViewApi = {
   ...remoteViewApi,
@@ -366,7 +369,8 @@ export const pushLog = id => {
   logs[id] = [...l, ...left]; wideLogs[id] = wide; emit('asn:log', { id, log: [...wide, ...left], unread: room && !hub.st.logs[roomIdOf(id)] })
   if (room) emit('asn:room', { id, cards: hub.st.cards[roomIdOf(id)] ?? [], note: hub.st.note, unreadable: hub.st.readErr[roomIdOf(id)] ?? '', cardView: hub.cardViewOf(roomIdOf(id)) })
 }
-if (!info.shot) startForegroundReread({ screen: pageScreen, relogin: reloginWatch, releases, loadReleases: refreshReleases, syncReads: () => core.syncReads(), readPoll: isPhone })
+if (!info.shot) startForegroundReread({ screen: pageScreen, relogin: reloginWatch, releases, loadReleases: refreshReleases, syncReads: () => core.syncReads(), readPoll: isPhone, resuming: () => listPace.resuming() })
+listPace.onChanged('reads', () => void core.syncReads())
 const refillViewing = createViewingRefill({
   active: () => ui.active, covered: coveredByList, narrow: () => narrowNow().narrow,
   markRead: id => (id === NOTICE_ID ? readListedNotices() : core.markRead(id)), syncHistory: id => core.syncHistory(id), syncReads: () => core.syncReads(),

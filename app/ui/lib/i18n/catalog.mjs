@@ -225,6 +225,8 @@ export const CATALOG = {
   "settings.log_share_empty": { "zh-Hant": "這支手機還沒有記錄可以傳", "en": "This phone has no log to send yet" },
   "settings.log_share_failed": { "zh-Hant": "記錄傳不出去，請再試一次", "en": "The log couldn't be sent. Please try again" },
   "settings.log_share_note": { "zh-Hant": "出問題時，把這支手機最近一天的記錄用分享傳出去；帳號、信箱、路徑會先遮掉", "en": "If something goes wrong, share this phone's log from the last day; accounts, emails and paths are hidden first" },
+  "settings.notice_line_push_quota_help": { "zh-Hant": "群組裡用 LINE 加入的成員，這個月暫時收不到新回覆的 LINE 提醒。", "en": "Members who joined your groups with LINE won't get LINE reminders about new replies for the rest of this month." },
+  "settings.notice_line_push_quota_label": { "zh-Hant": "LINE 提醒這個月用完", "en": "LINE reminders used up this month" },
   "settings.security_allow_switch_note_phone": { "zh-Hant": "開了之後，這支手機或別台設備可以替你的電腦切換 Claude 帳號。", "en": "When this is on, this phone or your other devices can switch the Claude account on your computers." },
   "settings.security_allow_switch_phone": { "zh-Hant": "允許別台設備替你的電腦切換帳號", "en": "Let other devices switch accounts on your computers" },
   "settings.security_limits_head": { "zh-Hant": "開新夥伴的資料夾與次數", "en": "Folders and limits for new partners" },
