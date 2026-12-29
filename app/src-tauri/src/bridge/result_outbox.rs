@@ -80,6 +80,10 @@ impl ResultOutbox {
         }
     }
 
+    pub(crate) fn unsent(&self) -> RequestIdSet {
+        self.waiting().into_iter().map(|x| x.id).collect()
+    }
+
     pub(crate) fn resend(self: &Arc<Self>) {
         if self.waiting().is_empty() {
             return;
