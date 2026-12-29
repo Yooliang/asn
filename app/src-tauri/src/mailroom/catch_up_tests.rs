@@ -211,8 +211,9 @@ fn catch_up_wired(setup: &str) -> Result<(), String> {
         return Err("啟動要開補漏迴圈，失敗原文進 log".into());
     }
     let at = setup.find(call).unwrap();
-    let spawn = setup[..at].rfind("async_runtime::spawn(async move {").ok_or("補漏要另開一個工作跑")?;
-    let from = setup[..spawn].rfind(['{', '}', ';']).map_or(0, |i| i + 1);
+    setup[..at].rfind("async_runtime::spawn(async move {").ok_or("補漏要另開一個工作跑")?;
+    let gate = setup[..at].rfind("if handle.state::<App>().shot.is_none() {").ok_or("補漏要開在連線那一段裡")?;
+    let from = setup[..gate].rfind(['{', '}', ';']).map_or(0, |i| i + 1);
     let stmt = &setup[from..at];
     if !stmt.contains("r.signed_optional(action, body, Some(&token)).await") {
         return Err("補漏用簽過名的請求打後台".into());
@@ -233,6 +234,16 @@ fn _8823_電腦手機的啟動真的開了十分鐘補漏_不只電腦() {
     assert!(catch_up_wired(&before).is_err(), "補漏那一段前面加 cfg(desktop) 要擋");
     let inside = setup.replacen("                    catch_up::run(", "                    #[cfg(desktop)]\n                    catch_up::run(", 1);
     assert!(catch_up_wired(&inside).is_err(), "補漏那一段裡面加 cfg(desktop) 要擋");
+    for attr in ["#[cfg(not(mobile))]", "#[cfg(target_os = \"linux\")]"] {
+        let other = setup.replacen(spawn, &format!("{spawn}                {attr}\n"), 1);
+        assert!(catch_up_wired(&other).is_err(), "補漏那一段前面加 {attr} 要擋");
+    }
+    let pair = setup.replacen(spawn, &format!("                #[cfg(desktop)]\n{spawn}"), 1);
+    assert!(catch_up_wired(&pair).is_err(), "準備補漏那一句加 cfg(desktop) 要擋");
+    let gate = "            if handle.state::<App>().shot.is_none() {\n";
+    assert!(setup.contains(gate), "前提：連線那一段的開頭");
+    let outer = setup.replacen(gate, &format!("            #[cfg(desktop)]\n{gate}"), 1);
+    assert!(catch_up_wired(&outer).is_err(), "整個連線那一段加 cfg(desktop) 要擋");
     let gone = setup.replacen("catch_up::run(&rc.link.polls", "drop(&rc.link.polls", 1);
     assert!(catch_up_wired(&gone).is_err(), "拿掉補漏要擋");
 }
