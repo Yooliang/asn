@@ -140,7 +140,7 @@ Rust 測試在各模組的 `#[cfg(test)]`，整合測試在 `bridge/tests.rs`（
 目標：打開 ASN ＝ 這台收發室上線；別台（工作機）的 ASN 看到這台上線，可以遠端替這台開一個新的 Claude 視窗並跟它溝通。流程照 `relay/machine/launcher.mjs`：
 
 1. **名單回報附摘要**：`launcher` 欄位＝`{ profiles:[{id,label}], cwd_allow:[…], max_per_hour }`，**不含指令**；沒有可用設定送 null（仲介會清掉，別台就不顯示「開新夥伴」）。
-2. **取走待辦**：門鈴響、輪詢、重試時，信件拉完之後 `launch_pending`；每個 id 只處理一次。
+2. **取走待辦**：門鈴響、輪詢、重試時，信件拉完之後 `launch_pending`；每個 id 只處理一次。帶 `again: true`（#8683）：回應斷掉的那一筆下一輪再給；ASN 重開之前交出去的、或下令超過 150 秒才收到的不開，回報請再按一次。領走後從下令算起五分鐘沒有任何結果，後台就把那筆當成沒成功、放開名字；晚到的結果照樣算。
 3. **執行前再驗一次**（`launcher.rs` `verify`）：視窗名格式、profile 存在且沒停用、cwd 在白名單且是存在的資料夾（先正規化，`..` 與符號連結落到實際路徑）、不和本機視窗重名（不分大小寫，也包含正在開的）、每小時上限（`launch-history.json`，與 Node 橋同格式，重啟也算）。沒通過就 `launch_result failed` 並寫原因。
 4. **開視窗**：`launch/local.rs` 的 `start_remote_window`——Claude 引擎先自動信任該資料夾（`claude_json`），再依本機 profile 組命令，用有自己主控台的 PowerShell 視窗開出來（Windows）。
 5. **等它出現**：輪詢 `~/.claude/sessions`（每 2 秒），60 秒內沒出現先回 `unconfirmed`（可能卡在「是否信任此資料夾」，提示到電腦前按 Enter），3 分鐘內出現再補 `ok`，超過就放棄（只記 log）。

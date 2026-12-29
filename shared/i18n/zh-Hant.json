@@ -73,6 +73,7 @@
   "guide.search_hint": "搜尋使用指引...",
   "guide.search_label": "搜尋使用指引",
   "guide.search_none": "找不到符合的說明。換個短一點的說法再試，或清掉搜尋看全部。",
+  "launch.model_not_taken": "那台電腦現在不能替這一家選型號，會用它自己的設定",
   "login.copy_url": "複製登入網址",
   "login.copy_url_failed": "複製不了，再按一次試試。",
   "login.expired": "登入過期了，請重新登入。",
