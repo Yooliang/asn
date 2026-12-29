@@ -132,6 +132,24 @@ def recv_halted(state_dir):
     return os.path.exists(halt_path(state_dir))
 
 
+PAUSED = "tenant_inactive"
+PAUSED_TEXT = "這個帳號目前停用中，恢復後會自己接上，不用換金鑰"
+
+
+def account_paused(answer):
+    result = answer.get("result")
+    return (answer.get("status") == 401 and isinstance(result, dict)
+            and result.get("error") == "unauthorized" and result.get("code") == PAUSED)
+
+
+def why_failed(answer, other=None):
+    return {"error": PAUSED, "notice": PAUSED_TEXT} if account_paused(answer) else {"error": other}
+
+
+def key_refused(answer):
+    return answer.get("status") == 401 and not account_paused(answer) and answer.get("error") != PAUSED
+
+
 def write_recv_halt(state_dir):
     os.makedirs(state_dir, mode=0o700, exist_ok=True)
     fd = os.open(halt_path(state_dir), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
@@ -335,6 +353,8 @@ def own_node_id(config):
     status, out = api("whoami", config=config)
     if status >= 500:
         raise RuntimeError(f"ASN 暫時沒有回應（HTTP {status}），請稍後再試")
+    if account_paused({"status": status, "result": out}):
+        raise RuntimeError("這個帳號目前停用中，恢復後再試；不用換金鑰")
     if status != 200 or not isinstance(out, dict) or not out.get("node"):
         raise RuntimeError("查不到自己的節點編號，先設 ASN_NODE_ID 或確認金鑰")
     return out["node"]

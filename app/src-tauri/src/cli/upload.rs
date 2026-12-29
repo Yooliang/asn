@@ -115,6 +115,7 @@ pub fn explain_upload_error(msg: &str) -> String {
         .or_else(|| pick("has_metadata", "照片帶著拍攝資訊（可能含拍攝位置），ASN 不收；請先去掉再寄（例如用 cwebp 重新轉一次，或用 ASN 電腦版寄，會自動去掉）"))
         .or_else(|| pick("storage_unavailable", "ASN 暫時讀不到這個附件，請再試一次"))
         .or_else(|| (msg.starts_with("attach_") && msg.contains("HTTP 404")).then(|| "這個 ASN 服務還不支援傳附件".to_string()))
+        .or_else(|| crate::relay::is_tenant_inactive(msg).then(|| crate::relay::TENANT_INACTIVE_TEXT.to_string()))
         .unwrap_or_else(|| msg.to_string())
 }
 

@@ -395,8 +395,9 @@ core.on('state', sync)
 core.on('log', pushLog)
 const cardGate = createCardGate({ counter: roomPollCounter })
 export const roomBells = createRoomBellGate({ refresh: () => refreshRooms('bell'), take: rooms => void takeRooms(rooms), counter: roomPollCounter })
-export const roomsPace = createPacedQuery({ run: () => refreshRooms('timer'), shown: async () => { await rosterScreen.refresh(); return rosterScreen.visible() }, shownMs: async () => { const ms = roomFails > 0 ? 60_000 : listPace.ms(60_000); return ms > 60_000 && (hub.anyUnread() || await hub.awaitingReads()) ? 60_000 : soonerAfterFails(roomFails, ms) }, hiddenMs: () => (hub.anyUnread() ? 60_000 : 5 * 60_000) })
+export const roomsPace = createPacedQuery({ run: () => refreshRooms('timer'), shown: async () => { await rosterScreen.refresh(); return rosterScreen.visible() }, shownMs: async () => { const ms = roomFails > 0 ? 60_000 : listPace.ms(60_000); return ms > 60_000 && (hub.anyUnread() || await hub.awaitingReads()) ? 60_000 : soonerAfterFails(roomFails, ms) }, hiddenMs: () => (hub.anyUnread() ? 60_000 : listPace.floor(5 * 60_000)) })
 listPace.onTurn(() => void roomsPace.wake(true))
+listPace.onChanged('rooms', () => void roomsPace.wake(true))
 let roomFails = 0
 export async function refreshRooms(why = 'other') {
   roomsPace.mark()

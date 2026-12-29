@@ -143,11 +143,8 @@ pub(super) fn setup(app: &mut tauri::App, ctx: SetupCtx) -> Result<(), Box<dyn s
     }
     if handle.state::<App>().shot.is_none() {
         tauri::async_runtime::spawn(async {
-            tokio::time::sleep(std::time::Duration::from_secs(20)).await;
-            match tauri::async_runtime::spawn_blocking(launch::pi_setup::auto_install_real).await {
-                Ok(Some(Ok(_))) => elog!("pi 與 ASN 互通：已自動安裝擴充"),
-                Ok(Some(Err(e))) => elog!("pi 與 ASN 互通：自動安裝沒成功：{e}"),
-                _ => {}
+            if let Some(line) = launch::pi_setup::install_at_start().await {
+                elog!("{line}");
             }
         });
     }
@@ -155,12 +152,8 @@ pub(super) fn setup(app: &mut tauri::App, ctx: SetupCtx) -> Result<(), Box<dyn s
         cli::note::note_here();
         let h = handle.clone();
         let dir = auto_acct_dir.clone();
-        claude_mod::set_report(Some(serde_json::json!({ "state": "checking" })));
         tauri::async_runtime::spawn(async move {
-            tokio::time::sleep(std::time::Duration::from_secs(5)).await;
-            let out = tauri::async_runtime::spawn_blocking(move || claude_mod::run_real(&dir, false)).await.unwrap_or_else(|_| claude_mod::Outcome::Failed("背景工作中斷".into()));
-            let rep = out.report();
-            claude_mod::set_report(Some(rep.clone()));
+            let rep = claude_mod::check_at_start(dir).await.report();
             let _ = h.emit("claude-mod-status", rep);
         });
     }
