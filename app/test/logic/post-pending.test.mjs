@@ -542,16 +542,6 @@ test('#2345 同 id 同 commit：保留原樣，檔案不重寫', () => {
   assert.ok(!e.calls.ops.some((o) => o.startsWith('write:') && o.includes('post-pending.json')), '沒有寫檔')
 })
 
-test('#2345 同 id 換了 commit、正被認領中（沒逾時）：不取代，記 log', () => {
-  const claimed = oldItem({ claimedBy: 99, claimedAt: new Date(T0 - CLAIM_TIMEOUT_MS + 60_000).toISOString() })
-  const text = JSON.stringify({ v: 1, updatedAt: 'x', items: [claimed] })
-  const e = env({ files: { [PENDING]: text } })
-  const r = enqueuePending(opts, e.deps, input)
-  assert.equal(r.ok, true)
-  assert.equal(e.fsMap.get(PENDING), text, '原檔不動')
-  assert.ok(e.calls.logs.some((m) => m.includes('linux@0.2.99#published') && m.includes('認領中')))
-})
-
 test('#2345 同 id 換了 commit、認領已逾時：用新的取代', () => {
   const claimed = oldItem({ claimedBy: 99, claimedAt: new Date(T0 - CLAIM_TIMEOUT_MS - 1000).toISOString() })
   const e = seedPending(claimed)

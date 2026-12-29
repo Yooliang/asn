@@ -1,8 +1,5 @@
-//! #2162 ⑤：launch-prefs.json 與 bridge.json 搬進共用層的對照與守門測試。全部用暫存資料夾。
-//! `old_*` 是搬進共用層之前的讀法，原樣複製，當逐項對照的標準答案；每次都「先算舊的、再算新的」，
-//! 免得新讀法動了檔案之後，舊讀法讀到不一樣的東西而假綠。
 use super::*;
-use crate::bridge::{read_settings, settings_path, update_settings, write_settings, BridgeSettings, Manager};
+use crate::bridge::{read_settings_file as read_settings, settings_path, update_settings, write_settings, BridgeSettings, Manager};
 use crate::launch::prefs::{launch_prefs_get_sync, launch_prefs_set_sync};
 use serde_json::{json, Value};
 use std::path::Path;
@@ -282,15 +279,15 @@ fn bridge_八個設定同時改不同欄位_不互相蓋掉() {
         let barrier = std::sync::Arc::new(std::sync::Barrier::new(8));
         let hs: Vec<_> = (0..8)
             .map(|i| {
-                let (m, b) = (m.clone(), barrier.clone());
+                let (m, b, dir) = (m.clone(), barrier.clone(), data.path().to_path_buf());
                 std::thread::spawn(move || {
                     b.wait();
                     match i {
-                        0 => m.set_remote_launch(true).unwrap(),
+                        0 => update_settings(&dir, |s| s.allow_remote_launch = true).map(|_| m.status()).unwrap(),
                         1 => m.set_auto_resume(false).unwrap(),
                         2 => m.set_compact_handoff(false, 6, 98).unwrap(),
-                        3 => m.set_perm_phone(false).unwrap(),
-                        4 => m.set_mobile_view(false).unwrap(),
+                        3 => update_settings(&dir, |s| s.perm_phone_off = true).map(|_| m.status()).unwrap(),
+                        4 => update_settings(&dir, |s| s.mobile_view_off = true).map(|_| m.status()).unwrap(),
                         5 => m.set_screen_watch(false).unwrap(),
                         6 => m.set_unaddressed_to("T-丙").unwrap(),
                         _ => m.set_enabled(true).unwrap(),
@@ -313,7 +310,7 @@ fn bridge_寫入失敗_畫面只拿到固定白話句() {
     let work = tempfile::tempdir().unwrap();
     let m = Manager::new(None, None, "T".into(), work.path().to_path_buf(), d.path().to_path_buf());
     let _g = FailWrite::on();
-    for e in [update_settings(d.path(), |s| s.allow_takeover = true).unwrap_err(), write_settings(d.path(), BridgeSettings::default()).unwrap_err(), m.set_remote_launch(true).unwrap_err(), m.set_unaddressed_to("x").unwrap_err()] {
+    for e in [update_settings(d.path(), |s| s.allow_takeover = true).unwrap_err(), write_settings(d.path(), BridgeSettings::default()).unwrap_err(), m.set_auto_resume(true).unwrap_err(), m.set_unaddressed_to("x").unwrap_err()] {
         assert!(plain(&e), "不該把系統原文送到畫面：{e}");
     }
 }

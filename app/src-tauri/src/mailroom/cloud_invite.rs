@@ -168,6 +168,17 @@ fn unknown_kind_raw(kind: Option<&Value>) -> &str {
     }
 }
 
+fn joined_of(v: Option<&Value>) -> Option<Value> {
+    let s = |k: &str| v?.get(k)?.as_str();
+    let id = s("id").filter(|id| node_ok(id))?;
+    let account = |k: &str| v.and_then(|j| j.get("account")).and_then(|a| a.get(k)).and_then(Value::as_str).unwrap_or("");
+    let mut out = json!({ "id": id, "name": s("name").unwrap_or("") });
+    if let Ok(Some(bound)) = bind_account(account("vendor"), account("email")) {
+        out["account"] = bound;
+    }
+    Some(out)
+}
+
 pub async fn peek_device(client: &reqwest::Client, relay_url: &str, token: &str, code: &str) -> Result<Value, String> {
     let code = crate::device_login::user_code(code).ok_or(CLAIM_CODE_HINT)?;
     let v = account::call(client, relay_url, token, "device_code_peek", None, json!({ "user_code": code })).await.map_err(claim_err)?;
@@ -189,6 +200,9 @@ pub async fn peek_device(client: &reqwest::Client, relay_url: &str, token: &str,
             out["claimed"] = claimed;
             out["account_state"] = json!(if v.get("account_state").and_then(Value::as_str) == Some("existing") { "existing" } else { "new" });
         }
+    }
+    if let Some(joined) = joined_of(v.get("joined")) {
+        out["joined"] = joined;
     }
     Ok(out)
 }
@@ -521,6 +535,20 @@ mod tests {
         assert_eq!(peek_device(&c, &url, "tok", "ABCD-2345").await.unwrap(), json!({ "kind": "cloud", "name": "麻糬", "age_s": 60, "claimed": { "vendor": "muse", "email": "mochi@example.test" }, "account_state": "new" }), "#3835 自報身分要透傳、其他欄位不帶");
         let (url, _) = fake_server(200, r#"{"kind":"cloud","name":"x","age_s":60,"claimed":{"vendor":"gemini","email":"a@example.test"},"account_state":"existing"}"#.into());
         assert_eq!(peek_device(&c, &url, "tok", "ABCD-2345").await.unwrap(), json!({ "kind": "cloud", "name": "x", "age_s": 60 }), "不合格的自報身分不透傳");
+    }
+
+    #[tokio::test]
+    async fn 預覽_8526_自己剛核准過的碼_帶出加好的那一台與綁的帳號_其他欄位不帶() {
+        let c = reqwest::Client::new();
+        for (sent, want) in [
+            (json!({ "id": "n-c1", "name": "小真", "account": { "vendor": "claude", "email": "me@example.test" }, "key": "LEAK" }), json!({ "id": "n-c1", "name": "小真", "account": { "vendor": "claude", "email": "me@example.test" } })),
+            (json!({ "id": "n-c1", "name": "小真" }), json!({ "id": "n-c1", "name": "小真" })),
+            (json!({ "id": "不合格 的", "name": "小真" }), Value::Null),
+            (json!(true), Value::Null),
+        ] {
+            let (url, _) = fake_server(200, json!({ "kind": "cloud", "name": "麻糬", "age_s": 60, "joined": sent }).to_string());
+            assert_eq!(peek_device(&c, &url, "tok", "ABCD-2345").await.unwrap().get("joined").cloned().unwrap_or_default(), want);
+        }
     }
 
     #[tokio::test]

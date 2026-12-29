@@ -153,8 +153,8 @@ test('設定頁出口：指令名與參數形狀不變', async () => {
     ['set_frame', { native: true }], ['set_close_to_tray', { tray: false }], ['tray_available', undefined],
     ['guard_get', undefined], ['guard_set', { on: true }], ['guard_resume', undefined],
     ['autostart_supported', undefined], ['autostart_get', undefined], ['autostart_blocked', undefined], ['autostart_note', undefined], ['autostart_set', { on: true }],
-    ['bridge_status', undefined], ['bridge_set_remote_launch', { on: true }], ['bridge_set_auto_resume', { on: false }], ['bridge_set_compact_handoff', { on: true, n: 4, quotaPct: 98 }],
-    ['bridge_set_term_server', { on: true }], ['bridge_retry_term_fetch', undefined], ['bridge_set_perm_phone', { on: true }], ['bridge_set_mobile_view', { on: false }],
+    ['bridge_status', undefined], ['auth_account_security_set', { key: 'remote_launch', on: true }], ['bridge_status', undefined], ['bridge_set_auto_resume', { on: false }], ['bridge_set_compact_handoff', { on: true, n: 4, quotaPct: 98 }],
+    ['bridge_set_term_server', { on: true }], ['bridge_retry_term_fetch', undefined], ['auth_account_security_set', { key: 'perm_phone', on: true }], ['bridge_status', undefined], ['auth_account_security_set', { key: 'mobile_view', on: false }], ['bridge_status', undefined],
  ['bridge_set_screen_watch', { on: true }], ['bridge_set_unaddressed_to', { name: 'x' }], ['bridge_takeover', { confirmed: true }],
     ['update_check', undefined], ['update_install', undefined], ['update_remote_status', undefined], ['update_remote_request', { node: 'N1' }],
     ['open_machine_log_dir', undefined],
@@ -325,7 +325,7 @@ test('帳號卡出口：指令名與參數形狀不變', async () => {
     ['claude_account_save', undefined], ['claude_account_switch', { email: 'a@x.test' }], ['claude_account_delete', { email: 'a@x.test' }], ['claude_account_undo', undefined], ['grok_account_switch', { email: 'a@x.test' }],
     ['acct_remote_report', undefined], ['acct_remote_list', { node: 'N1' }], ['acct_remote_request', { node: 'N1', email: 'a@x.test', vendor: 'claude' }], ['acct_remote_status', { ids: ['i1'] }],
     ['acct_remote_pending', undefined], ['acct_remote_apply', { id: 'i1', confirmed: false }], ['acct_remote_apply', { id: 'i2', confirmed: true }], ['acct_remote_decline', { id: 'i1' }],
-    ['acct_remote_allow_get', undefined], ['acct_remote_allow_set', { on: true }],
+    ['acct_remote_allow_get', undefined], ['auth_account_security_set', { key: 'allow_switch', on: true }],
     ['ai_cli_login', { toolId: 'pi' }],
   ])
 })
@@ -334,7 +334,7 @@ test('⑫：claude-accounts 與 list.js 不再直接 invoke、走具名出口', 
   const a = src(path.join(UI, 'lib', 'account/claude-accounts.mjs')), l = jsSource('ui/pages/list/list.js')
   assert.ok(!l.includes("'ai_cli_login'"), 'list.js 還在直接呼叫 ai_cli_login')
   for (const call of ['api.roster()', 'api.list()', 'api.current()', 'api.grokList()', 'api.codexCurrent()', 'api.modReport()', 'api.loginFailed()', 'api.quotaState()', 'api.save()', 'api.switchTo(email)', 'api.remove(email)', 'api.undo()',
-    'api.grokSwitch(email)', 'api.remoteReport()', 'api.remoteList(node)', 'api.remoteRequest(node, email, vendor)', 'api.remoteStatus([sent.id])', 'api.remotePending()',
+    'api.grokSwitch(email)', 'api.remoteReport()', 'api.remoteList(node)', 'api.remoteRequest(node, email, vendor, b.client_id)', 'api.remoteStatus([sent.id])', 'api.remotePending()',
     'api.remoteApply(id, true)', 'api.remoteDecline(id)', 'api.allowGet()', 'api.allowSet(on)']) assert.ok(a.includes(call), call)
   assert.ok(l.includes('cliLoginApi.login(v.tool)') && l.includes("cliLoginApi.login('pi')"))
 })

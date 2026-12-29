@@ -466,7 +466,7 @@ impl Relay {
             self.log_server_error(name, status, 1, text.as_deref().unwrap_or(""));
         }
         let Some(text) = text else { return Ok((status, Value::Null)) };
-        match reply_json(status, &text) {
+        match reply_json(name, status, &text) {
             Some(v) => Ok((status, v)),
             None => {
                 self.log_not_backend(name, status, 1, &text);
@@ -531,7 +531,7 @@ impl Relay {
                     };
                     let status = status.as_u16();
                     let why = match text_res {
-                        Ok(t) => match reply_json(status, &t) {
+                        Ok(t) => match reply_json(name, status, &t) {
                             Some(v) => break (status, v),
                             None => {
                                 self.log_not_backend(name, status, attempt + gw_attempt + 1, &t);
@@ -593,10 +593,31 @@ impl Relay {
     }
 }
 
-fn reply_json(status: u16, text: &str) -> Option<Value> {
+#[derive(serde::Deserialize)]
+struct MustHaveTable {
+    must_have: std::collections::BTreeMap<String, (String, String)>,
+}
+
+fn must_have() -> &'static std::collections::BTreeMap<String, (String, String)> {
+    static TABLE: std::sync::OnceLock<MustHaveTable> = std::sync::OnceLock::new();
+    &TABLE.get_or_init(|| serde_json::from_str(include_str!("../../../../supabase/functions/_shared/action_retry.json")).expect("action_retry.json")).must_have
+}
+
+fn from_backend(action: &str, v: &Value) -> bool {
+    must_have().get(action).is_none_or(|(key, shape)| v.get(key).is_some_and(|got| match shape.as_str() {
+        "string" => got.is_string(),
+        "count" => got.is_u64(),
+        "list" => got.is_array(),
+        _ => false,
+    }))
+}
+
+fn reply_json(action: &str, status: u16, text: &str) -> Option<Value> {
+    let ok = (200..300).contains(&status);
     match serde_json::from_str(text) {
+        Ok(v) if ok && !from_backend(action, &v) => None,
         Ok(v) => Some(v),
-        Err(_) if (200..300).contains(&status) => None,
+        Err(_) if ok => None,
         Err(_) => Some(Value::Null),
     }
 }
@@ -610,5 +631,5 @@ fn api_result(action: &str, status: u16, data: Value) -> Result<Value, String> {
         Some(scope) => format!("{err}:{scope}"),
         None => err.to_string(),
     };
-    Err(format!("{action} HTTP {status} {err}").trim().to_string())
+    Err(format!("{action} HTTP {status} {err}{}", revoked_note(status, &data)).trim().to_string())
 }

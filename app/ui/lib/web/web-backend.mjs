@@ -2,6 +2,7 @@ import { timeoutSignal } from './timeout-signal.mjs'
 import { CONNECT_FAILED, OFFLINE_TEXT } from '../notice/plain-errors.mjs'
 import { PIN_CODE, PIN_TEXT } from './web-pin.mjs'
 import { createUplink } from './web-uplink.mjs'
+import { MUST_HAVE } from './action-retry.mjs'
 
 export const WEB_USER_HEADER = 'x-asn-user'
 export const WEB_DEVICE_HEADER = 'x-asn-web'
@@ -24,6 +25,12 @@ const lost = () => Object.assign(offline(), { lost: true })
 const sameLetter = (action, options) => action === 'send' && typeof options?.body?.client_id === 'string'
 const mayHaveArrived = e => e?.lost === true || (e?.status >= 502 && e?.status <= 504)
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms))
+const SHAPE = Object.freeze({ string: v => typeof v === 'string', count: v => Number.isInteger(v) && v >= 0, list: v => Array.isArray(v) })
+const fromBackend = (action, data) => {
+  if (!Object.hasOwn(MUST_HAVE, action)) return true
+  const [key, shape] = MUST_HAVE[action]
+  return data !== null && typeof data === 'object' && !Array.isArray(data) && SHAPE[shape](data[key])
+}
 
 const queryOf = query => Object.fromEntries(Object.entries(query ?? {}).filter(([, v]) => v !== undefined && v !== null && v !== ''))
 
@@ -40,7 +47,8 @@ const failure = (action, status, data, log) => {
   if (status === 403 && code === 'web_forbidden') return Object.assign(new Error(FORBIDDEN_TEXT), { code: FORBIDDEN_CODE })
   if (status === 403 && code === 'web_pin') return Object.assign(new Error(PIN_TEXT.needed), { code: PIN_CODE })
   if (status === 429) return Object.assign(new Error(TOO_MANY_TEXT), { status, backendCode: code, data })
-  return Object.assign(new Error(`${action} HTTP ${status} ${code}`.trim()), { status, backendCode: code, data })
+  const scope = code && typeof data.scope === 'string' && data.scope ? `:${data.scope}` : ''
+  return Object.assign(new Error(`${action} HTTP ${status} ${code}${scope}`.trim()), { status, backendCode: code, data })
 }
 
 export function createBackend({ base, session, fetchFn = (...a) => globalThis.fetch(...a), log = console.warn, timeoutMs = REQUEST_TIMEOUT_MS, prepare = null, onSignedOut = null, onPin = null, uplink = () => null, resendWaitsMs = RESEND_WAITS_MS }) {
@@ -51,9 +59,10 @@ export function createBackend({ base, session, fetchFn = (...a) => globalThis.fe
   }
   async function send(action, { query, body, keepalive = false, token = '', timeoutMs: waitMs = timeoutMs } = {}) {
     if (!token) await enter(action)
+    const used = token || session.token()
     const init = {
       method: body === undefined ? 'GET' : 'POST',
-      headers: { [WEB_USER_HEADER]: `Bearer ${token || session.token()}`, [WEB_DEVICE_HEADER]: session.deviceId(), ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
+      headers: { [WEB_USER_HEADER]: `Bearer ${used}`, [WEB_DEVICE_HEADER]: session.deviceId(), ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       ...(keepalive ? { keepalive: true } : {}),
       signal: timeoutSignal(waitMs),
@@ -67,7 +76,7 @@ export function createBackend({ base, session, fetchFn = (...a) => globalThis.fe
       let data = null
       try { data = await res.json() } catch (e) { log('[ASN]', `網頁後台 ${action} 的錯誤回應不是 JSON：${String(e?.message ?? e)}`) }
       const code = typeof data?.error === 'string' ? data.error : ''
-      if ((res.status === 401 || code === WEB_FULL_CODE || suspended(res.status, code)) && code && onSignedOut) onSignedOut(code)
+      if ((res.status === 401 || code === WEB_FULL_CODE || suspended(res.status, code)) && code && onSignedOut) onSignedOut(code, used)
       const err = failure(action, res.status, data, log)
       if (err.code === PIN_CODE && onPin) onPin(data)
       throw err
@@ -77,10 +86,11 @@ export function createBackend({ base, session, fetchFn = (...a) => globalThis.fe
   async function viaLink(action, { query, body, keepalive = false, token = '' } = {}) {
     if (keepalive || token || !uplink()) return null
     await enter(action)
-    const got = await askLink(action, { q: queryOf(query), b: body ?? null, s: session.token(), d: session.deviceId() })
+    const used = session.token()
+    const got = await askLink(action, { q: queryOf(query), b: body ?? null, s: used, d: session.deviceId() })
     if (got.go === 'refused') {
-      if (suspended(got.status, got.code) && onSignedOut) onSignedOut(got.code)
-      throw failure(action, got.status, { error: got.code }, log)
+      if (suspended(got.status, got.code) && onSignedOut) onSignedOut(got.code, used)
+      throw failure(action, got.status, got.body, log)
     }
     if (got.go === 'lost') throw lost()
     return got.go === 'done' ? got : null
@@ -94,10 +104,13 @@ export function createBackend({ base, session, fetchFn = (...a) => globalThis.fe
       log('[ASN]', `網頁後台 ${action} 的回應讀到一半斷了：${e?.name ?? 'Error'}`)
       throw lost()
     }
-    if (!text) return null
-    try { return JSON.parse(text) } catch (e) {
-      log('[ASN]', `網頁後台 ${action} 的回應不是 JSON：${String(e?.message ?? e)}`)
-      throw new Error(`${action} 的回應格式不對`)
+    try {
+      const data = text ? JSON.parse(text) : null
+      if (fromBackend(action, data)) return data
+      throw new Error(`no ${MUST_HAVE[action][0]}`)
+    } catch (e) {
+      log('[ASN]', `網頁後台 ${action} 的回應不是 ASN 的回應：${e instanceof SyntaxError ? 'not JSON' : e.message}`)
+      throw Object.assign(new Error(`${CONNECT_FAILED}：收到的不是 ASN 的回應${action === 'send' ? '。這封信不確定有沒有寄出，先問對方有沒有收到再重寄' : ''}`), { lost: action === 'send' })
     }
   }
   return {

@@ -59,14 +59,14 @@ test('#3494 窄版詳情的「更新」鈕與夥伴列：按了把事件交給�
   } finally { m.unmount() }
 })
 
-test('#3494 窄版本機（自己這台）詳情：電腦才有的額度讀取器與「允許別台設備替這台切換帳號」仍在，指紋照原本放在連線安全', async () => {
+test('#3494 窄版本機（自己這台）詳情：電腦才有的額度讀取器與「允許別台設備替你的電腦切換帳號」仍在，指紋照原本放在連線安全', async () => {
   const quota = { grokInstalled: false, grok: false, agy: false, extra: false, extraDirs: [], extraRefresh: false, confirm: '', busy: false, minimaxSupported: false, minimax: [], msg: '', status: {} }
   const m = mountComponent(SettingsPanel, { st: { devices: devices(), accounts: { allowSwitch: true, msg: '' }, quotaReaders: quota, known: { ...known, ownFp: '00112233445566778899aabbccddeeff' }, version: '1' }, meAv: '', ...narrowPanelProps(acctPage('H'), {}), avatarOf: () => '' })
   try {
     await settle(m)
     assert.ok(m.container.querySelector('.m-dv-node'))
     assert.ok(m.container.querySelector('.dv-qread'), '額度讀取器還在')
-    assert.ok(m.container.querySelector('.dv-safety [role="switch"][aria-label="允許別台設備替這台切換帳號"]'), '允許別台設備替這台切換帳號還在（#2718 已換開關）')
+    assert.ok(m.container.querySelector('.dv-safety [role="switch"][aria-label="允許別台設備替你的電腦切換帳號"]'), '允許別台設備替你的電腦切換帳號還在（#2718 已換開關）')
     assert.ok(m.container.querySelector('.dv-safety .pair-fp'), '本機的指紋在連線安全裡')
   } finally { m.unmount() }
 })
@@ -148,7 +148,7 @@ test('#3494 名單頁把窄版設備詳情接到手機同一套：版本與更�
   const html = read('pages/list/list.html')
   assert.match(html, /<settings-panel v-if="narrowSet\.panel"[^>]*:device-update="narrowDevice\.devUpdate"[^>]*:avatar-of="avOf"[^>]*@device-update="narrowDevice\.pressDevUpdate"[^>]*@buddy="narrowDevice\.openBuddy">/, '窄版的設定面板要接版本區、頭像、更新鈕與點夥伴')
   const js = read('pages/list/list.js')
-  assert.match(js, /const narrowDevice = useDevicePane\(\{ panel: computed\(\(\) => narrowSet\.panel\), viewing: fourthViewing, deviceTree, openChat, rel: releases, feed: updateFeed, loadRel: reloadReleases, playView: phonePlay\.view, openPlay: phonePlay\.open \}\)/)
+  assert.match(js, /const narrowDevice = useDevicePane\(\{ panel: computed\(\(\) => narrowSet\.panel\), viewing: fourthViewing, deviceTree, openChat, rel: releases, feed: updateFeed, loadRel: reloadReleases, playView: phonePlay\.view, openPlay: phonePlay\.open, remote: remoteFlow \}\)/)
   assert.match(read('lib/device/use-device-pane.mjs'), /const onScreen = computed\(\(\) => narrowDeviceOnScreen\(viewing\.value, panel\.value\)\)/, '離開第 4 格就不再查遠端更新')
   assert.match(js, /narrowDevice,/, '要交給範本')
   assert.match(read('lib/device/use-device-pane.mjs'), /visibility = pageVisibility \}\) \{[\s\S]*useDeviceUpdate\(\{[^}]*visibility \}\)/, '窄版的版本區要看得到畫面有沒有在前景')

@@ -41,15 +41,21 @@ const LOGIN_BIND_MENU: &str = "login-menu";
 
 const LOGIN_BIND_COMMAND: &str = "login-command";
 
+const LOGIN_BIND_RETRY: &str = "login-retry";
+
 pub fn login_needs_command(screen: &ClaudeScreen) -> bool {
     screen.kind == ClaudeScreenKind::Login && screen.options.is_empty()
+}
+
+pub(crate) fn login_rejected(screen: &ClaudeScreen) -> bool {
+    screen.kind == ClaudeScreenKind::Login && matches!(screen.options.as_slice(), [only] if only.label == login_code::RETRY)
 }
 
 pub(super) fn login_choices(screen: &ClaudeScreen) -> Vec<ClaudeOption> {
     if screen.kind != ClaudeScreenKind::Login {
         return Vec::new();
     }
-    let known = login_needs_command(screen) || screen.options.first().is_some_and(|o| o.n == 1 && o.label.starts_with(LOGIN_SUBSCRIPTION));
+    let known = login_needs_command(screen) || login_rejected(screen) || screen.options.first().is_some_and(|o| o.n == 1 && o.label.starts_with(LOGIN_SUBSCRIPTION));
     if known {
         vec![ClaudeOption { n: 1, label: LOGIN_BUTTON.to_string() }]
     } else {
@@ -211,6 +217,7 @@ pub fn goes_to_phone(code: &str) -> bool {
         || code == status_code(ClaudeScreenKind::FirstRun)
         || code == status_code(ClaudeScreenKind::StartupAsk)
         || (LOGIN_ASKABLE && code == status_code(ClaudeScreenKind::Login))
+        || code == status_code(ClaudeScreenKind::LoginCode)
 }
 
 pub fn goes_to_window_ask(code: &str) -> bool {
@@ -276,7 +283,11 @@ pub fn phone_text(screen: &str) -> Option<PromptText> {
         ClaudeScreenKind::FirstRun => first_run(screen).map(|page| plain_prompt(first_run_text(&page))),
         ClaudeScreenKind::StartupAsk => startup_ask(screen).map(|page| plain_prompt(page.text)),
         ClaudeScreenKind::Login => {
-            let bind = if login_needs_command(&found) { LOGIN_BIND_COMMAND } else { LOGIN_BIND_MENU };
+            let bind = match () {
+                () if login_needs_command(&found) => LOGIN_BIND_COMMAND,
+                () if login_rejected(&found) => LOGIN_BIND_RETRY,
+                () => LOGIN_BIND_MENU,
+            };
             Some(PromptText { text: LOGIN_PHONE_TEXT.to_string(), complete: true, bind: bind.to_string(), countdown_allowed: false })
         }
         ClaudeScreenKind::LoginCode => {

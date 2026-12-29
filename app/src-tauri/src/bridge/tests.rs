@@ -38,8 +38,7 @@ struct FState {
     rooms: Vec<Value>,
     room_reads: Vec<Value>,
     room_posts: Vec<Value>,
-    room_post_status: u16,
-    /// 遠端開視窗：待辦佇列（launch_pending 取走）與回報結果
+    room_post_status: u16, room_names: Vec<String>, room_tail_fails: usize,
     launches: Vec<Value>,
     launch_results: Vec<Value>, launch_cancels: Vec<Value>, launch_cancel_results: Vec<Value>,
     launch_pending_calls: usize,
@@ -60,7 +59,7 @@ struct FState {
     mux_notice_notify: String,
     mux_resume_notices: Vec<Value>,
     mux_resume_status: u16,
-    ack_status: u16,
+    ack_status: u16, account_flags: Option<Value>,
     wait_notice_notify: String,
     misroute_status: u16,
     outbox_bad_notices: Vec<Value>,
@@ -84,7 +83,7 @@ struct FState {
     send_delay_ms: u64,
     sys_alerts: Vec<Value>,
     sys_alert_script: std::collections::VecDeque<(u16, String)>,
-    sys_alert_stall_from: usize, room_lists: usize, op_pending: Option<usize>, room_list_down: bool,
+    sys_alert_stall_from: usize, room_lists: usize, op_pending: Option<usize>, room_list_down: bool, dm: ledger_it::DmFake,
 }
 
 fn pct_decode(s: &str) -> String {
@@ -198,6 +197,7 @@ fn route(st: &Arc<Mutex<FState>>, head: &str, body: Value) -> (u16, Value, Strin
     if action == "send" {
         s.send_attempts.push(body.clone());
     }
+    if let Some((code, out)) = ledger_it::answered(&mut s, &action, &body) { return (code, out, action); }
     let (code, out) = match action.as_str() {
         "send" if s.send_fail_n > 0 => {
             s.send_fail_n -= 1;
@@ -221,7 +221,7 @@ fn route(st: &Arc<Mutex<FState>>, head: &str, body: Value) -> (u16, Value, Strin
         "partner_op_pending" if s.op_pending.is_some() => { s.op_pending = s.op_pending.map(|n| n + 1); (200, json!({"ops": []})) } "room_list" if s.room_list_down => { s.room_lists += 1; (503, json!({"error": "boom"})) } "room_list" if q.get("brief").is_some_and(|v| v == "1") => { s.room_lists += 1;
             let rooms: Vec<Value> = s.rooms.iter().map(|r| json!({"id": r["id"], "name": r["name"], "last_seq": r["last_seq"], "created_at": r["created_at"], "mine": r["mine"]})).collect();
             (200, json!({"rooms": rooms}))
-        }
+        } "room_read" if s.room_tail_fails > 0 && q.get("since").and_then(|v| v.parse::<u64>().ok()).is_some_and(|n| n >= 100) => { s.room_tail_fails -= 1; (500, json!({"error": "internal"})) }
         "room_read" => {
             let (room, as_agent, since) = (q.get("room").cloned().unwrap_or_default(), q.get("as_agent").cloned(), q.get("since").and_then(|v| v.parse::<u64>().ok()));
             s.room_reads.push(json!({"room": room, "as_agent": as_agent, "since": since, "mark": q.get("mark"), "brief": q.get("brief")}));
@@ -242,8 +242,9 @@ fn route(st: &Arc<Mutex<FState>>, head: &str, body: Value) -> (u16, Value, Strin
         }
         "send" | "room_post" if s.send_fail_reply_to.iter().any(|x| body["reply_to"] == x.as_str() || body["body"].as_str().is_some_and(|b| b.contains(x))) => (400, json!({"error": "bad_request"})),
         "room_post" => {
-            s.room_posts.push(body.clone());
-            if s.room_post_status == 0 || s.room_post_status == 200 { (200, json!({"seq": 99})) } else { (s.room_post_status, json!({"error": "rate"})) }
+            let known = s.room_names.is_empty() || s.room_names.contains(&body["from_agent"].as_str().unwrap_or("").to_string());
+            if known { s.room_posts.push(body.clone()); }
+            if !known { (403, json!({"error": "unknown_agent"})) } else if s.room_post_status == 0 || s.room_post_status == 200 { (200, json!({"seq": 99})) } else { (s.room_post_status, json!({"error": "rate"})) }
         }
         "launch_pending" => {
             s.launch_pending_calls += 1; (200, json!({"launches": std::mem::take(&mut s.launches), "cancels": std::mem::take(&mut s.launch_cancels)}))
@@ -253,7 +254,7 @@ fn route(st: &Arc<Mutex<FState>>, head: &str, body: Value) -> (u16, Value, Strin
             s.launch_results.push(body.clone());
             (200, json!({"ok": true}))
         }
-        "whoami" => (200, json!({"node": "T", "bell_topic": "bell-test"})),
+        "whoami" => (200, json!({"node": "T", "bell_topic": "bell-test"})), "account_flags" if s.account_flags.is_some() => (200, s.account_flags.clone().unwrap_or_default()),
         "inbox" => {
             if s.fail_inbox > 0 {
                 s.fail_inbox -= 1;
@@ -267,10 +268,9 @@ fn route(st: &Arc<Mutex<FState>>, head: &str, body: Value) -> (u16, Value, Strin
                 if s.inbox_page > 0 {
                     msgs.truncate(s.inbox_page);
                 }
-                (200, json!({"messages": msgs}))
+                msgs.extend(s.dm.mails()); (200, json!({"messages": msgs}))
             }
         }
-        // 和真的後台同樣的規則：超過 100 筆或不是 UUID，整批 400
         "ack" if ack_ids_invalid(&body) => {
             s.ack_calls += 1;
             (400, json!({"error": "bad_ids"}))
@@ -419,14 +419,14 @@ impl FakeRelay {
 struct FakeSink {
     said: Mutex<Vec<String>>,
     killed: AtomicBool,
-    down: AtomicBool,
+    down: AtomicBool, on_said: Mutex<Option<Box<dyn Fn(usize) + Send>>>,
 }
 impl WorkerSink for FakeSink {
     fn say(&self, text: String) -> Result<(), String> {
         if self.down.load(Ordering::SeqCst) {
             return Err("mailbox worker down".into());
         }
-        self.said.lock().unwrap().push(text);
+        let said = { let mut all = self.said.lock().unwrap(); all.push(text); all.len() }; if let Some(act) = self.on_said.lock().unwrap().as_ref() { act(said); }
         Ok(())
     }
     fn kill(&self) {
@@ -2802,11 +2802,10 @@ async fn 夥伴_id_後台回_dropped_記一行_同一份不重複_沒丟就不�
     assert_eq!(core.log.count("partner_sync dropped"), 2, "消失後再出現會再記");
 }
 
-mod ack_it; mod view_flags_2863;
-mod drain_it; mod status_nudge_it;
-mod outbox_it;
+mod ledger_it; mod ack_it; mod view_flags_2863;
+mod drain_it; mod status_nudge_it; mod outbox_it;
 mod sys_alert_it;
-mod reply_fail_it; mod room_net_it; mod odd_names_it;
+mod reply_fail_it; mod room_net_it; mod odd_names_it; mod lost_mail_8510_it; mod room_rename_8511_it; mod room_bridge_8712_it;
 mod aegis_it;
 mod engines_it;
 mod pi_it;
@@ -2817,8 +2816,8 @@ mod gate_it; mod held_together_7968_it;
 mod rotate_it; mod forward_full_it; mod forward_short_it; mod forward_norm_it; mod forward_fail_it; mod first_line_it; mod first_line_quota_7772_it; mod unsent_it; mod forward_exact_default_it; mod forward_reselftest_it; mod forward_notapplied_it;
 mod mux_it; mod claude_dirs_it; mod presence_it;
 mod wait_it;
-mod stuck_prompt_it; mod auto_continue_it; mod owner_submit_it; mod no_plugin_hint_it; mod no_plugin_notice_it;
-mod respond_it; mod reply_place; mod respond_redo_it; mod respond_pause_it;
+mod stuck_prompt_it; mod pi_queue_8673_it; mod auto_continue_it; mod owner_submit_it; mod no_plugin_hint_it; mod no_plugin_notice_it;
+mod respond_it; mod reply_place; mod respond_redo_it; mod respond_pause_it; mod account_security_sync_it;
 mod rooms_launch; mod room_backlog; mod headless_handoff_it;
 mod self_pull_it; mod owner_alias_5671_it; mod mail_spool_it;
 mod elevated_it; mod worker_cannot_start_7700_it; mod plain_fail_it;
@@ -3007,8 +3006,7 @@ mod slash_it {
 
     const PERSON: &str = "u:3cda66252c34";
 
-    /// 兩個視窗：T-乙（sid-b）、T-丙（sid-c）；都沒有外掛，要的話用 with_mod 加
-    async fn rig(wait: u64) -> H {
+    pub(super) async fn rig(wait: u64) -> H {
         let mut h = harness(&[("T-乙", "idle"), ("T-丙", "idle")]).await;
         for (i, (n, sid)) in [("T-乙", "sid-b"), ("T-丙", "sid-c")].into_iter().enumerate() {
             let pid = 5000 + i as u32;
@@ -3024,7 +3022,7 @@ mod slash_it {
     fn status_path(h: &H, sid: &str) -> PathBuf {
         h.core.cfg.status_dir.join(format!("{sid}.json"))
     }
-    fn with_mod(h: &H, sid: &str) {
+    pub(super) fn with_mod(h: &H, sid: &str) {
         std::fs::create_dir_all(&h.core.cfg.status_dir).unwrap();
         std::fs::write(status_path(h, sid), json!({"sessionId": sid, "at": T0, "state": "busy"}).to_string()).unwrap();
     }
@@ -3243,7 +3241,7 @@ async fn 名單回報_外掛狀態只在第一次與變化時附_沒有狀態或
     assert!(posts.iter().all(|p| p["agents"][0]["name"] == "T-甲"), "名單內容照舊");
 }
 
-    mod dup; mod by_id; mod same_address_5903; mod room_hold_6128;
+    pub(super) mod dup; mod by_id; mod same_address_5903; mod room_hold_6128;
 }
 
 fn put_mod_state(work: &std::path::Path, sid: &str, state: &str, at: u64) {
@@ -3420,17 +3418,15 @@ fn 伺服器終端設定_被系統設定固定時拒絕改_不寫檔() {
 static TERM_SERVER_STATE: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 #[test]
-fn 允許移動設備查看終端_預設開_關掉只擋移動設備_舊設定檔沒有這個鍵照開() {
+fn _5998_允許移動設備查看終端_照帳號值_還沒讀到不比這台原本的寬_讀到後這台舊的設定不再讀() {
     let data = tempfile::tempdir().unwrap();
-    assert!(!super::read_settings(data.path()).mobile_view_off, "沒有設定檔：預設開");
-    std::fs::write(super::settings_path(data.path()), r#"{"allow_remote_launch":true}"#).unwrap();
+    std::fs::write(super::settings_path(data.path()), r#"{"allow_remote_launch":false,"mobile_view_off":true,"perm_phone_off":true}"#).unwrap();
     let s = super::read_settings(data.path());
-    assert!(!s.mobile_view_off, "舊設定檔沒有這個鍵：預設開");
-    assert!(s.view_allowed(true) && s.view_allowed(false));
-    super::write_settings(data.path(), super::BridgeSettings { mobile_view_off: true, ..s }).unwrap();
-    let s = super::read_settings(data.path());
-    assert!(s.mobile_view_off, "存得進去、讀得回來");
-    assert!(s.allow_remote_launch, "其他設定不被蓋掉");
+    assert!(!s.allow_remote_launch && s.mobile_view_off && s.perm_phone_off && super::read_settings_file(data.path()).mobile_view_off, "還沒讀到帳號值：這台原本關著的不打開；舊的本機鍵還在檔裡");
+    let s = crate::settings::account_security::put(data.path(), "perm_phone", true).map(|()| super::read_settings(data.path())).unwrap();
+    assert!(s.allow_remote_launch && !s.perm_phone_off, "讀到帳號值後照帳號值，沒設過的照起始值，這台舊的不再讀");
+    crate::settings::account_security::put(data.path(), "remote_launch", true).unwrap();
+    let s = crate::settings::account_security::put(data.path(), "mobile_view", false).map(|()| super::read_settings(data.path())).unwrap();
     assert!(s.view_allowed(false), "電腦照常可以看");
     assert!(!s.view_allowed(true), "移動設備不行");
     let off = super::BridgeSettings { allow_remote_launch: false, ..Default::default() };
@@ -3441,10 +3437,11 @@ fn 允許移動設備查看終端_預設開_關掉只擋移動設備_舊設定�
 #[test]
 fn _3888_開關回報值_看畫面與打字相同_只看遠端開窗() {
     use super::BridgeSettings as S;
-    assert_eq!(super::roster::remote_flags(&S::default()), (false, false), "沒開「允許我的其他設備替這台開新夥伴」：兩個都不行");
+    assert_eq!(super::roster::remote_flags(&S::default()), (false, false), "沒開「允許我的其他設備替你的電腦開新夥伴」：兩個都不行");
     assert_eq!(super::roster::remote_flags(&S { allow_remote_launch: true, ..Default::default() }), (true, true));
     let data = tempfile::tempdir().unwrap();
     std::fs::write(super::settings_path(data.path()), r#"{"allow_remote_launch":true,"remote_input_off":true}"#).unwrap();
+    crate::settings::account_security::put(data.path(), "remote_launch", true).unwrap();
     assert_eq!(super::roster::remote_flags(&super::read_settings(data.path())), (true, true), "舊存檔的打字關閉值忽略");
     super::update_settings(data.path(), |_| {}).unwrap();
     assert!(!std::fs::read_to_string(super::settings_path(data.path())).unwrap().contains("remote_input_off"), "下次寫入移除舊欄位");
@@ -3471,8 +3468,7 @@ async fn 名單回報_帶開關的布林_沒有設定資料夾就不帶_開關�
     bare.refresh_roster(T0).await;
     let first = fr.st.lock().unwrap().rosters.last().unwrap().clone();
     assert!(first.get("remote_view").is_none() && first.get("remote_input").is_none(), "沒讀到設定就不帶 {first}");
-    // 有設定資料夾：兩個布林都帶
-    super::write_settings(data.path(), super::BridgeSettings { allow_remote_launch: true, ..Default::default() }).unwrap();
+    crate::settings::account_security::put(data.path(), "remote_launch", true).unwrap();
     let mut core = new_core(&fr, work.path(), sessions.path(), sink.clone(), T0);
     core.cfg.data_dir = Some(data.path().to_path_buf());
     core.refresh_roster(T0).await;
@@ -3482,7 +3478,7 @@ async fn 名單回報_帶開關的布林_沒有設定資料夾就不帶_開關�
     let n = fr.st.lock().unwrap().rosters.len();
     assert!(!core.watch_local(T0 + 2_000).await);
     assert_eq!(fr.st.lock().unwrap().rosters.len(), n);
-    super::write_settings(data.path(), super::BridgeSettings::default()).unwrap();
+    crate::settings::account_security::put(data.path(), "remote_launch", false).unwrap();
     assert!(core.watch_local(T0 + 2_300).await);
     let last = fr.st.lock().unwrap().rosters.last().unwrap().clone();
     assert_eq!((last["remote_view"].clone(), last["remote_input"].clone()), (json!(false), json!(false)));
@@ -3519,13 +3515,12 @@ async fn 開關補報失敗_退避期間不再打後台_過了退避時間再試
     let (work, sessions, data) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
     put_session(sessions.path(), 5001, "T-甲", "idle", 10);
     let sink = Arc::new(FakeSink::default());
-    super::write_settings(data.path(), super::BridgeSettings { allow_remote_launch: true, ..Default::default() }).unwrap();
+    crate::settings::account_security::put(data.path(), "remote_launch", true).unwrap();
     let mut core = new_core(&fr, work.path(), sessions.path(), sink.clone(), T0);
     core.cfg.data_dir = Some(data.path().to_path_buf());
     core.refresh_roster(T0).await;
     let posts = || fr.st.lock().unwrap().rosters.len();
-    // 開關改了，但後台不通：頭一次補報會送出去、失敗
-    super::write_settings(data.path(), super::BridgeSettings::default()).unwrap();
+    crate::settings::account_security::put(data.path(), "remote_launch", false).unwrap();
     fr.st.lock().unwrap().roster_fail_n = 1000;
     let t = T0 + 5_000;
     assert!(!core.watch_local(t).await, "沒報成功回 false");
@@ -3563,7 +3558,7 @@ async fn 開關補報_讀名單失敗而提早返回也算一次失敗_套同樣
     let (work, sessions, data) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
     put_session(sessions.path(), 5001, "T-甲", "idle", 10);
     let sink = Arc::new(FakeSink::default());
-    super::write_settings(data.path(), super::BridgeSettings { allow_remote_launch: true, ..Default::default() }).unwrap();
+    crate::settings::account_security::put(data.path(), "remote_launch", true).unwrap();
     let mut core = new_core(&fr, work.path(), sessions.path(), sink.clone(), T0);
     core.cfg.data_dir = Some(data.path().to_path_buf());
     core.refresh_roster(T0).await;
@@ -3572,7 +3567,7 @@ async fn 開關補報_讀名單失敗而提早返回也算一次失敗_套同樣
     let bad = data.path().join("not-a-dir");
     std::fs::write(&bad, "x").unwrap();
     core.cfg.sessions_dir = bad.into();
-    super::write_settings(data.path(), super::BridgeSettings::default()).unwrap();
+    crate::settings::account_security::put(data.path(), "remote_launch", false).unwrap();
     let before = posts();
     let t = T0 + 5_000;
     assert!(!core.watch_local(t).await);

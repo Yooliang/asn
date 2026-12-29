@@ -34,6 +34,7 @@ mod held_notice;
 mod login_notice;
 mod stuck_prompt_notice;
 mod auto_continue_notice;
+pub(in crate::bridge) mod account_security_sync;
 mod misroute;
 pub mod rotate;
 mod quota;
@@ -42,8 +43,6 @@ mod selftest;
 mod mux_notice;
 mod no_plugin_notice;
 mod compact_notice;
-#[cfg(feature = "gui")]
-#[cfg(desktop)]
 mod usage_tick;
 mod archive_sync;
 mod clock_back;
@@ -64,7 +63,7 @@ pub use identity::{InboxSelf, INBOX_WORKER_ID};
 mod partner_round;
 mod term_note;
 mod typed_mail;
-mod status_nudge;
+mod status_nudge; mod ledger_mail;
 
 mod construct;
 mod state_files; mod reply_parts;
@@ -72,6 +71,8 @@ mod windows_known;
 mod marks;
 mod respond_gap;
 mod send_back_ops;
+mod hand_again;
+mod seat_ops;
 mod roster_upload;
 mod inbox_pull;
 mod first_line;
@@ -184,6 +185,7 @@ pub struct Config {
     pub engine_refresh_ms: u64,
     pub engine_only: bool,
     pub respond: Option<String>,
+    pub ledger_home: PathBuf,
     pub view_gate: Option<fn(&std::path::Path) -> bool>,
     pub view_wake: Option<std::sync::Arc<tokio::sync::Notify>>,
     pub perm_wake: Option<std::sync::Arc<tokio::sync::Notify>>,
@@ -203,6 +205,7 @@ impl Config {
         };
         let (work_dir_agents, work_dir_home) = (work_dir.join("agents.json"), work_dir.join("home"));
         let home = crate::identity::home_dir();
+        let ledger_home = if cfg!(test) { work_dir.join("ledger-home") } else { crate::identity::relay_home() };
         let list = |k: &str| crate::envc::get(k).unwrap_or_default().split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect::<Vec<_>>();
         Config {
             node: node.into(),
@@ -256,6 +259,7 @@ impl Config {
             engine_refresh_ms: env_u64("ASN_ROSTER_MS", 60_000),
             engine_only: false,
             respond: None,
+            ledger_home,
         }
     }
 }
@@ -272,6 +276,7 @@ impl BridgeLog {
         BridgeLog { file, mem: Mutex::new(VecDeque::new()) }
     }
     pub fn line(&self, msg: &str) {
+        let msg = &corrlog::one_line(msg);
         {
             let mut m = self.mem.lock().unwrap();
             if m.len() >= 500 {
@@ -468,32 +473,26 @@ pub struct Core {
     pub retry_at: Option<u64>,
     cursors: Cursors,
     held: HeldStore,
+    seats: super::room_seats::Seats,
     first_lines: first_line::FirstLines,
     cursor_warned: bool,
     launcher: Option<Arc<Launcher>>,
     partner_ops: Option<Arc<PartnerOps>>,
-    /// 其他引擎（ACP 工作者、Codex）；沒有就只有 Claude
     pub engines: Option<Arc<EngineSet>>,
-    /// Claude 視窗（~/.claude/sessions）；roster ＝ 這個 ＋ 各引擎最近一次的名單
     claude_roster: Vec<Window>,
-    /// 目錄快照檔上一次寫失敗的原因；同一個原因只記一次 log，寫成功就清掉
     snapshot_err: Option<String>,
     corr: CorrLog,
-    /// 夥伴目錄（#2479）：誰是誰、代號是什麼，只問它
     identity: identity::Identity,
-    /// 後台還沒支援夥伴 ID（只有 404；400 是這一批被擋，不算不支援，#2505）：靜默停止，直到下次啟動
     partner_off: bool,
     partner_warned: bool,
-    /// 夥伴同步上次帶出用量時的巡檢版本與時間（節流用，#2708）
-    #[cfg_attr(not(all(feature = "gui", desktop)), allow(dead_code))] // 只有桌面 gui 版會帶用量，其他組合沒人讀
     usage_sent_gen: u64,
-    #[cfg_attr(not(all(feature = "gui", desktop)), allow(dead_code))]
     usage_sent_at: u64,
     partner_dropped_told: Vec<String>,
     launcher_reply_told: String,
     own_device: std::sync::Mutex<(Option<String>, u64)>,
     mod_src: Arc<dyn Fn() -> Option<Value> + Send + Sync>,
     mod_sent: Option<(String, u64)>,
+    pub security_applied: Arc<dyn Fn(&std::path::Path) + Send + Sync>,
     legacy_src: Arc<dyn Fn() -> Vec<String> + Send + Sync>,
     roster_fp: Option<String>,
     roster_at: u64,
@@ -582,6 +581,7 @@ pub struct Core {
     selftest_src: selftest::SelftestFn,
     not_applied_once: HashSet<MailId>,
     unsent_once: HashSet<MailId>,
+    handed_again: HashSet<MailId>,
     probing: bool,
     self_pull_first: HashMap<MailId, u64>,
     self_pull_told: HashSet<(SenderKey, PartnerId)>,
@@ -599,12 +599,11 @@ pub struct Core {
     term_layout: term_note::TermLayout,
     typed_book: Arc<typed_mail::TypedBook>,
     owner_submit: typed_mail::SubmitState,
+    ledger: ledger_mail::LedgerMail,
 }
 
-/// 自動回信模式：交辦後這段時間內，就算 worker 這一輪的結果已回來，仍視為忙碌（它可能正接著處理排隊中的下一則）
 const RESPOND_BUSY_GRACE_MS: u64 = 120_000;
 
-/// 群組發言失敗的白話原因（#1135）：只放固定分類，不放後台原文
 fn room_post_reason(err: &str) -> &'static str {
     if err.contains("HTTP 429") {
         "發言太頻繁"

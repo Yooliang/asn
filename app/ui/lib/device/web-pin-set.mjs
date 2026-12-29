@@ -1,5 +1,6 @@
 import { msgOf } from '../notice/plain-errors.mjs'
 import { webSessionsApi } from '../core/tauri.mjs'
+import { newClientId } from '../core/client-id.mjs'
 import { isWeb } from '../../shells/current-shell.mjs'
 import { plainError } from './web-sessions.mjs'
 import { PIN_DIGITS, PIN_TEXT, pinDigits, waitText } from '../web/web-pin.mjs'
@@ -23,6 +24,7 @@ const blank = () => ({ old: '', fresh: '', again: '' })
 export const newWebPinState = () => ({ open: false, busy: false, error: '', note: '', ...blank() })
 
 export function createWebPinSet({ state, api = webSessionsApi, needOld = isWeb, log = console.info }) {
+  let waiting = null
   const full = v => v.length === PIN_DIGITS
   const ready = () => !state.busy && full(state.fresh) && full(state.again) && (!needOld || full(state.old))
   const start = () => Object.assign(state, newWebPinState(), { open: true })
@@ -34,7 +36,9 @@ export function createWebPinSet({ state, api = webSessionsApi, needOld = isWeb, 
     if (state.fresh !== state.again) { Object.assign(state, { fresh: '', again: '', error: PIN_TEXT.mismatch }); return false }
     state.busy = true
     try {
-      const said = await api.setPin(state.fresh, needOld ? state.old : null)
+      if (needOld) waiting ??= newClientId()
+      const said = await api.setPin(state.fresh, ...(needOld ? [state.old, waiting] : [null]))
+      waiting = null
       if (said?.kind || said?.text) { Object.assign(state, blank(), { error: said.kind === 'wait' ? waitText(said.seconds) : said.text ?? WEB_PIN_SET_TEXT.failed }); return false }
       Object.assign(state, newWebPinState(), { note: needOld ? WEB_PIN_SET_TEXT.doneWeb : WEB_PIN_SET_TEXT.done })
       return true

@@ -1,5 +1,6 @@
 import { nudgeBody } from '../chat/text.mjs'
 import { newClientId } from '../core/client-id.mjs'
+import { t } from '../i18n/t.mjs'
 import { isPartnerId } from '../partner-id.mjs'
 import { webUnsupported } from './web-errors.mjs'
 import { WEB_WINDOW_NAME } from './web-presence.mjs'
@@ -83,6 +84,13 @@ export function roomPostBody({ body }, newId = newClientId) {
     reply_to: Number.isInteger(o.reply_to) && o.reply_to >= 1 ? o.reply_to : undefined,
     client_id: clientIdOf(o.client_id, newId),
   })
+}
+
+export const WEB_PAIR_ACTIONS = Object.freeze(['pair_open', 'room_read', 'room_post', 'room_delivered', 'room_ack'])
+
+export function pairRequest({ action, body }) {
+  if (!WEB_PAIR_ACTIONS.includes(action)) throw bad(t('web.pair_unknown_action'))
+  return { action, body: object(body ?? {}, t('web.pair_body')) }
 }
 
 export function groupRequest({ action, body }) {
