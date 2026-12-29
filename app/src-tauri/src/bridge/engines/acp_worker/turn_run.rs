@@ -26,6 +26,15 @@ impl Worker {
         !self.i.store.get(cfg).is_empty() && self.i.store.preamble_fp(cfg) != want_fp
     }
 
+    pub(super) fn back_to_old_talk(&self, cfg: &WorkerCfg, talk: &str, need_preamble: bool, handover: Option<String>) {
+        self.i.store.set(cfg, talk);
+        self.i.store.set_intro(cfg, handover.as_deref().unwrap_or_default());
+        self.drop_unfinished_start();
+        let mut s = self.st.lock().unwrap();
+        s.need_preamble = need_preamble;
+        s.handover = handover;
+    }
+
     pub(super) async fn run_turn(self: &Arc<Self>, job: &Job) -> Result<TurnResult, WorkerError> {
         let cfg = self.cfg_now();
         self.st.lock().unwrap().turn_grant.clear();
@@ -56,9 +65,9 @@ impl Worker {
             if e.had_steps || cfg.protocol != "agy-stream" {
                 let what = if up.is_some() { "上游暫時出錯" } else { "網路斷線" };
                 self.log(if e.had_steps { format!("{what}，但這一輪已經有工具步驟：不自動重送") } else { format!("{what}，這類工作者不知道這一輪有沒有動過手：不自動重送") });
-                // 上游 5xx：原文（含「(code 502): HTML response」）要留著，群組通知靠它認出是那家暫時出錯（#1366）；後面再補一句可能做了一半
                 let mut half = WorkerError::new("agent", if up.is_some() { format!("{}（這一輪可能做了一半）", e.message) } else { format!("{what}，這一輪可能做了一半") });
-                half.had_steps = true; // 不能整封重送（核心的延遲補送也看這個，#1670）
+                half.had_steps = true;
+                half.service_down = true;
                 r = Err(half);
             } else if self.st.lock().unwrap().net_retried.contains(&job.id) {
                 self.log("這是補送的那一次，已經自己再試過了：不再重複再試（#1670）");
@@ -97,14 +106,11 @@ impl Worker {
                 remember(&d);
                 let still = r.as_ref().err().map(|e| e.code == "agent" && (is_network_error(&e.message) || upstream_5xx(&e.message).is_some())).unwrap_or(false);
                 self.log(if still { "再試一次仍然斷線" } else { "再試一次後恢復正常" });
-                // 上游 5xx 再試還是 5xx：保留原文（那家暫時出錯的說明靠它），不改寫成「連不上」
                 if still && up.is_none() {
                     let who = if cfg.protocol == "agy-stream" { "Google" } else { "網路" };
-                    r = Err(WorkerError::new("agent", format!("{who} 暫時連不上，稍後再試")));
+                    r = Err(WorkerError { service_down: true, ..WorkerError::new("agent", format!("{who} 暫時連不上，稍後再試")) });
                 }
             }
-            // 到這裡還是失敗：agy 回完錯誤之後行程很快就會結束，這個驅動已經是快結束的。不拿掉的話，之後的補送
-            // （核心延遲補送、或緊接著來的下一封）會沿用它，被它稍後的結束結案成 crash；和重試前拿掉舊驅動同一個道理（#752、#994、#2292）
             if r.is_err() {
                 let old = self.st.lock().unwrap().driver.take();
                 if let Some(old) = old {
@@ -157,11 +163,15 @@ impl Worker {
                 self.log(format!("存著的對話 {dropped} 重開後仍然 401：丟掉它，改開新對話再試一次"));
                 self.i.store.clear(&cfg);
                 let (prev_preamble, prev_handover) = {
-                    // 走換班接手同一條路（遠端管理的 admin_handover）：新對話第一則附換手說明，並寫明前任對話壞掉的原因
                     let mut s = self.st.lock().unwrap();
                     let prev = (s.need_preamble, s.handover.clone());
+                    let mut words = admin::handover_prompt(&crate::partner::id::DisplayName::new(&cfg.name), &format!("前任的對話（{dropped}）綁著過期的登入，重開後仍然 401，已改開新對話。"), &self.history(Some(&job.id)));
+                    if let Some(unsaid) = prev.1.as_deref() {
+                        words.push_str(&format!("\n\n{unsaid}"));
+                    }
+                    self.i.store.set_intro(&cfg, &words);
                     s.need_preamble = true;
-                    s.handover = Some(admin::handover_prompt(&crate::partner::id::DisplayName::new(&cfg.name), &format!("前任的對話（{dropped}）綁著過期的登入，重開後仍然 401，已改開新對話。"), &self.history(Some(&job.id))));
+                    s.handover = Some(words);
                     prev
                 };
                 let old = self.st.lock().unwrap().driver.take();
@@ -171,10 +181,7 @@ impl Worker {
                 d = match self.driver_for_turn(self.base_full()).await {
                     Ok(d) => d,
                     Err(e) => {
-                        self.i.store.set(&cfg, &dropped);
-                        let mut s = self.st.lock().unwrap();
-                        s.need_preamble = prev_preamble;
-                        s.handover = prev_handover;
+                        self.back_to_old_talk(&cfg, &dropped, prev_preamble, prev_handover);
                         return Err(e);
                     }
                 };
@@ -188,15 +195,7 @@ impl Worker {
                 let ok = r.is_ok();
                 self.log(if ok { "改開新對話後恢復正常" } else { "改開新對話後仍然登入失效" });
                 if !ok {
-                    // 新對話也失效＝是真的沒登入，不是舊對話壞了：把原本的對話編號與狀態放回去，免得白白丟掉前情；下一輪再從舊對話開始
-                    self.i.store.set(&cfg, &dropped);
-                    let old = self.st.lock().unwrap().driver.take();
-                    if let Some(old) = old {
-                        old.stop();
-                    }
-                    let mut s = self.st.lock().unwrap();
-                    s.need_preamble = prev_preamble;
-                    s.handover = prev_handover;
+                    self.back_to_old_talk(&cfg, &dropped, prev_preamble, prev_handover);
                 } else {
                     self.log(format!("已丟掉舊對話 {dropped}，改用新對話"));
                     conv_note.push_str(&format!("\n\n（備註：{} 存著的舊對話壞了，這次改開新對話，它不記得之前聊過的內容。）", cfg.name));

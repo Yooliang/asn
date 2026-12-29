@@ -753,13 +753,17 @@ pub struct WorkerError {
     pub had_steps: bool,
     pub redirect: Option<String>,
     pub reread: Option<String>,
+    pub service_down: bool,
 }
 impl WorkerError {
     pub fn new(code: &'static str, message: impl Into<String>) -> WorkerError {
-        WorkerError { code, message: message.into(), spawn_failed: false, summary: None, had_steps: false, redirect: None, reread: None }
+        WorkerError { code, message: message.into(), spawn_failed: false, summary: None, had_steps: false, redirect: None, reread: None, service_down: false }
     }
     pub fn classify(text: &str, fallback: &'static str, message: impl Into<String>) -> WorkerError {
         WorkerError::new(classify_failure(text).unwrap_or(fallback), message)
+    }
+    pub fn may_be_offline(&self) -> bool {
+        self.service_down || is_network_error(&self.message) || upstream_5xx(&self.message).is_some()
     }
 }
 

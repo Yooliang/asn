@@ -603,7 +603,7 @@ impl Worker {
                 s.record_model_pending = pending;
             }
             drop(s);
-            self.log(if told { format!("型號 {model} 沒有套上，照程式自己的型號跑") } else { format!("程式沒說現在用哪個型號，看不出 {model} 有沒有套上") });
+            self.log(if told { format!("model {model} was not applied, running with the program's own") } else { format!("the program does not say which model it uses, cannot tell whether {model} was applied") });
             return;
         }
         self.st.lock().unwrap().model_off = false;

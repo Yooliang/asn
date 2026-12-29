@@ -1,5 +1,3 @@
-#![cfg_attr(not(feature = "gui"), allow(dead_code))]
-
 use crate::bridge::compact::Quota;
 use crate::quota_core::iso_secs;
 use crate::quota_readers::{client, get_json, Failure};
@@ -55,7 +53,7 @@ impl Vault for SystemVault {
         None
     }
     fn write(&self, _key: &str) -> Result<(), String> {
-        Err("這台電腦沒有 Windows 憑證管理員".into())
+        Err("no Windows Credential Manager on this computer".into())
     }
     fn delete(&self) {}
 }
@@ -122,7 +120,7 @@ async fn fetch(url: &str, key: &str, now_ms: i64) -> Result<Value, &'static str>
     };
     let req = client().map_err(told)?.get(url).bearer_auth(key).header("user-agent", "asn-quota-reader");
     let body = get_json(req).await.map_err(told)?;
-    parse(&body, now_ms).ok_or_else(|| told(Failure::Other("回應格式不對".into())))
+    parse(&body, now_ms).ok_or_else(|| told(Failure::Other("unexpected answer format".into())))
 }
 
 pub(crate) fn handover_quota(usable: Option<bool>) -> Quota {

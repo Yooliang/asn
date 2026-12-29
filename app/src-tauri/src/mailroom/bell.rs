@@ -85,6 +85,7 @@ pub fn ring_actions(ring: &Ring) -> Vec<BellAction> {
         Ring::Bell(BellKind::Scoped(k)) => match (command_action(k), k.as_str()) {
             (Some(wake), _) => vec![wake],
             (None, "mail" | "roster" | "room") => vec![BellAction::EmitBell(Some(k.clone()))],
+            (None, "partner_op" | "launch") => vec![],
             (None, other) => all(Some(other)),
         },
         Ring::Bell(BellKind::Report { .. }) => vec![],

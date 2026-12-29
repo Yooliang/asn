@@ -62,7 +62,7 @@ fn _7863_claude_沒登入時_pi_照樣馬上接回_claude_等到上限才列沒�
 fn _7863_pi_一直沒上線_原因講_pi_的情況() {
     let w = World { silent: vec![sid("乙")], ..world(Login::In) };
     let st = run(vec![pi("乙")], &w);
-    assert_eq!(st.failed, [Failed { name: "乙".into(), reason: pi_side::NOT_SEEN.into() }]);
+    assert_eq!(st.failed, [Failed { name: "乙".into(), reason: pi_side::not_seen() }]);
 }
 
 #[test]

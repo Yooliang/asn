@@ -1,3 +1,7 @@
+use crate::i18n;
+
+const LANG: &str = "zh-Hant";
+
 type Version = [u64; 3];
 
 fn version(s: &str) -> Option<(Version, usize)> {
@@ -45,11 +49,12 @@ pub fn plain(range: &str) -> String {
     let word = |rule: &str| {
         let (sign, v) = split(rule);
         match sign {
-            ">=" => format!("{v} 以上"),
-            "<" => format!("低於 {v}"),
-            "^" => format!("{} 版的 {v} 以上", v.split('.').next().unwrap_or_default()),
+            ">=" => i18n::text(LANG, "npm.node_from", &[("v", v)]),
+            "<" => i18n::text(LANG, "npm.node_below", &[("v", v)]),
+            "^" => i18n::text(LANG, "npm.node_major", &[("major", v.split('.').next().unwrap_or_default()), ("v", v)]),
             _ => rule.to_string(),
         }
     };
-    range.split("||").map(|way| way.split_whitespace().map(word).collect::<Vec<_>>().join("、")).collect::<Vec<_>>().join("，或 ")
+    let ways = range.split("||").map(|way| way.split_whitespace().map(word).collect::<Vec<_>>().join("、"));
+    ways.reduce(|a, b| i18n::text(LANG, "npm.node_or", &[("a", &a), ("b", &b)])).unwrap_or_default()
 }

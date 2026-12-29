@@ -1,13 +1,10 @@
 use super::*;
+use crate::i18n;
 use crate::bridge::engines::acp::STOPPED_AT_REFUSAL;
 use crate::partner::id::DisplayName;
 use std::time::Duration;
 
-const NOTHING_TO_HAND: &str = "它還沒有聊過，沒有東西可以交接";
-const LOST_TALK: &str = "它原本的對話接不回來了，寫不出交接";
-const WROTE_NOTHING: &str = "它沒有寫出交接";
-const STOPPED_HALFWAY: &str = "它想做的事沒有放行，交接沒寫完";
-pub(super) const WRITING: &str = "它正在寫交接，寫完會自己換班；不想等就先按「停下這一輪」";
+pub(super) const LANG: &str = "zh-Hant";
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct NoHandoff {
@@ -32,12 +29,12 @@ impl Worker {
         {
             let s = self.st.lock().unwrap();
             if s.admin_stopped {
-                return Err("這個工作者已經關閉了，先「重開」再換班".into());
+                return Err(i18n::text(LANG, "handoff.closed_first", &[]));
             }
             Self::admin_busy(&s)?;
         }
         if self.i.store.get(&self.i.cfg).is_empty() {
-            return Err(NOTHING_TO_HAND.into());
+            return Err(i18n::text(LANG, "handoff.nothing_yet", &[]));
         }
         Ok(())
     }
@@ -66,11 +63,11 @@ impl Worker {
             me.turn_over();
             me.roster_changed();
             if tx.send(got).is_err() {
-                me.log("交接寫完了，但等的人已經不在");
+                me.log("handoff written, but nobody is waiting for it");
             }
             me.pump();
         });
-        rx.recv().unwrap_or_else(|_| Err(NoHandoff::stay("寫交接的那一輪中斷了")))
+        rx.recv().unwrap_or_else(|_| Err(NoHandoff::stay(i18n::text(LANG, "handoff.cut_off", &[]))))
     }
 
     async fn handoff_turn(self: &Arc<Self>, job: &Job) -> Result<String, NoHandoff> {
@@ -81,73 +78,78 @@ impl Worker {
             Ok(res) => res,
             Err(e) => {
                 let e = self.apply_failure(e, None);
-                self.log(format!("寫交接失敗 code={}：{}", e.code, e.message));
+                self.log(format!("handoff failed code={}: {}", e.code, e.message));
                 self.drop_broken_driver(e.code);
                 let why = self.no_handoff_why(&e);
-                let may_recover = matches!(e.code, "auth" | "quota" | "stopped" | halt::HALTED) || e.spawn_failed || is_network_error(&e.message) || upstream_5xx(&e.message).is_some();
-                return Err(if !same_talk { NoHandoff::give_up(LOST_TALK) } else if may_recover { NoHandoff::stay(why) } else { NoHandoff::give_up(why) });
+                let may_recover = matches!(e.code, "auth" | "quota" | "stopped" | halt::HALTED) || e.spawn_failed || e.may_be_offline();
+                return Err(if !same_talk { NoHandoff::give_up(i18n::text(LANG, "handoff.lost_talk", &[])) } else if may_recover { NoHandoff::stay(why) } else { NoHandoff::give_up(why) });
             }
         };
         self.turn_went_well();
         let text = res.text.trim();
         if !same_talk {
-            Err(NoHandoff::give_up(LOST_TALK))
+            Err(NoHandoff::give_up(i18n::text(LANG, "handoff.lost_talk", &[])))
         } else if text.ends_with(STOPPED_AT_REFUSAL) {
-            Err(NoHandoff::give_up(STOPPED_HALFWAY))
+            Err(NoHandoff::give_up(i18n::text(LANG, "handoff.stopped_halfway", &[])))
         } else if text.is_empty() {
-            Err(NoHandoff::give_up(WROTE_NOTHING))
+            Err(NoHandoff::give_up(i18n::text(LANG, "handoff.wrote_nothing", &[])))
         } else {
             Ok(text.to_string())
         }
     }
 
     fn no_handoff_why(&self, e: &WorkerError) -> String {
-        let minutes = |ms: u64| (ms as f64 / 60000.0).round() as u64;
+        let minutes = |ms: u64| ((ms as f64 / 60000.0).round() as u64).to_string();
         match e.code {
-            "auth" => "它要先登入".into(),
-            "quota" => "它的額度用完了（或被限流）".into(),
-            "timeout" => format!("它太久沒有動靜（超過 {} 分鐘），沒寫完交接", minutes(self.i.cfg.turn_timeout_ms)),
-            "turn-too-long" => format!("它寫交接超過 {} 分鐘，已中止", minutes(self.i.cfg.turn_max_ms)),
-            "stopped" | halt::HALTED => "寫交接的時候被停下來了".into(),
-            "crash" if e.spawn_failed => "它的程式開不起來".into(),
-            "crash" => "它的程式中途結束了，沒寫完交接".into(),
-            "violation" => "它想做不被允許的事，已中止，沒寫完交接".into(),
-            _ if is_network_error(&e.message) || upstream_5xx(&e.message).is_some() => "它那邊的服務暫時連不上".into(),
-            _ => "寫交接的時候出錯了".into(),
+            "auth" => i18n::text(LANG, "handoff.sign_in", &[]),
+            "quota" => i18n::text(LANG, "handoff.no_quota", &[]),
+            "timeout" => i18n::text(LANG, "handoff.silent", &[("minutes", &minutes(self.i.cfg.turn_timeout_ms))]),
+            "turn-too-long" => i18n::text(LANG, "handoff.too_long", &[("minutes", &minutes(self.i.cfg.turn_max_ms))]),
+            "stopped" | halt::HALTED => i18n::text(LANG, "handoff.halted", &[]),
+            "crash" if e.spawn_failed => i18n::text(LANG, "handoff.no_start", &[]),
+            "crash" => i18n::text(LANG, "handoff.crashed", &[]),
+            "violation" => i18n::text(LANG, "handoff.not_allowed", &[]),
+            _ if e.may_be_offline() => i18n::text(LANG, "handoff.offline", &[]),
+            _ => i18n::text(LANG, "handoff.failed", &[]),
         }
     }
 
     fn free_to_swap(s: &St) -> Result<(), String> {
         if s.admin_stopped || s.stopping {
-            return Err("這個工作者已經關閉了".into());
+            return Err(i18n::text(LANG, "handoff.closed", &[]));
         }
         if s.running {
-            return Err("工作者正在處理信件，等它做完再試".into());
+            return Err(i18n::text(LANG, "handoff.busy", &[]));
         }
         if s.starting {
-            return Err("工作者正在啟動，稍後再試".into());
+            return Err(i18n::text(LANG, "handoff.starting", &[]));
         }
         Ok(())
     }
 
     pub fn take_over(self: &Arc<Self>, first_words: &str, wait: Duration) -> Result<u32, String> {
-        {
-            let s = self.st.lock().unwrap();
-            Self::free_to_swap(&s)?;
-        }
-        self.fresh_talk(first_words, wait, "換班接手")
+        self.fresh_talk(first_words, wait, "handover", Self::free_to_swap)
     }
 
     pub fn admin_new_chat(self: &Arc<Self>, note: &str, wait: Duration) -> Result<u32, String> {
-        {
-            let s = self.st.lock().unwrap();
-            Self::admin_busy(&s)?;
-        }
         let first_words = admin::handover_prompt(&DisplayName::new(&self.i.cfg.name), note, &self.history(None));
-        self.fresh_talk(&first_words, wait, "開新對話")
+        self.fresh_talk(&first_words, wait, "new chat", Self::admin_busy)
     }
 
-    fn fresh_talk(self: &Arc<Self>, first_words: &str, wait: Duration, what: &str) -> Result<u32, String> {
+    pub(super) fn fresh_talk(self: &Arc<Self>, first_words: &str, wait: Duration, what: &str, free: fn(&St) -> Result<(), String>) -> Result<u32, String> {
+        let already_held = {
+            let mut s = self.st.lock().unwrap();
+            free(&s)?;
+            std::mem::replace(&mut s.held, true)
+        };
+        let r = self.swap_talk(first_words, wait, what);
+        if !already_held {
+            self.hold_mail(false);
+        }
+        r
+    }
+
+    fn swap_talk(self: &Arc<Self>, first_words: &str, wait: Duration, what: &str) -> Result<u32, String> {
         let cfg = &self.i.cfg;
         let old_id = self.i.store.get(cfg);
         let (d, was) = {
@@ -163,18 +165,15 @@ impl Worker {
         }
         self.i.store.clear(cfg);
         self.i.store.set_intro(cfg, first_words);
-        self.log(format!("遠端管理：{what}（結束程序 pid={pid}，換一段新的對話）"));
+        self.log(format!("remote op: {what}, ended pid={pid}, starting a new session"));
         self.revive_after_admin_stop();
         self.warm();
-        if let Err(why) = self.wait_started(wait) {
-            self.log(format!("{what}：新的對話開不起來，換回原本那一段：{why}"));
+        let opened = self.wait_started(wait).and_then(|()| if self.st.lock().unwrap().driver.is_some() { Ok(()) } else { Err(i18n::text(LANG, "handoff.slow_start", &[])) });
+        if let Err(why) = opened {
+            self.log(format!("{what}: new session did not start, back to the old one: {why}"));
             let (need_preamble, handover, stopped) = was;
-            self.i.store.set(cfg, &old_id);
-            self.i.store.set_intro(cfg, handover.as_deref().unwrap_or_default());
-            let mut s = self.st.lock().unwrap();
-            s.need_preamble = need_preamble;
-            s.handover = handover;
-            s.admin_stopped = stopped;
+            self.back_to_old_talk(cfg, &old_id, need_preamble, handover);
+            self.st.lock().unwrap().admin_stopped = stopped;
             return Err(why);
         }
         Ok(pid)
@@ -182,7 +181,7 @@ impl Worker {
 
     fn roster_changed(&self) {
         if self.i.events.send(EngineEvent::RosterChanged("acp")).is_err() {
-            self.log("名單沒有馬上更新");
+            self.log("roster was not refreshed");
         }
     }
 }

@@ -1,11 +1,10 @@
 use super::engines::{pi, pi_args, pi_control, pi_fail};
 use super::*;
+use crate::i18n;
 use crate::launch::pi_models::safe_name;
 use crate::partner::id::SessionId;
 
-const NO_MODEL: &str = "看不出這個 pi 現在用哪個型號，換班後可能會變成別的，所以沒有換班；請先更新 ASN 的 pi 擴充，或在 pi 裡選一次型號";
-const NOT_A_WINDOW: &str = "這個 pi 沒有開在視窗裡，是別的程式在用它，所以沒有換班";
-const KEY_IN_ARGS: &str = "這個 pi 的 API key 是開的時候用 --api-key 給的，新的 pi 拿不到，所以沒有換班；請先在 pi 裡登入這一家再試";
+const LANG: &str = "zh-Hant";
 
 pub(super) struct PiSide<'a> {
     pub(super) ops: &'a PartnerOps,
@@ -91,12 +90,12 @@ impl PiSide<'_> {
         let env = &self.ops.env;
         let config = env.launch_config().map_err(|e| crate::bridge::launcher::setup_error(env.headless_viewable().is_some(), &e))?;
         if !config.profiles.contains_key("pi") {
-            return Err("這台電腦的啟動設定裡沒有 pi，沒辦法開新的，所以沒有換班".into());
+            return Err(i18n::text(LANG, "pi.swap_no_profile", &[]));
         }
         let name = self.current_name();
         let mut req = LaunchReq { profile: "pi", name: &name, cwd: self.window.cwd.clone() };
-        check_launch(&config, &mut req, &[], env.now_ms()).map_err(|e| format!("{e}，所以沒有換班；{}", env.allow_folder_hint()))?;
-        env.pi_can_join().map_err(|e| format!("{e}。這次沒有換班"))?;
+        check_launch(&config, &mut req, &[], env.now_ms()).map_err(|e| i18n::text(LANG, "pi.swap_refused", &[("why", &e), ("hint", &env.allow_folder_hint())]))?;
+        env.pi_can_join().map_err(|e| i18n::text(LANG, "pi.swap_not_now", &[("why", &e)]))?;
         Ok((config, req.cwd))
     }
 
@@ -105,7 +104,7 @@ impl PiSide<'_> {
             return Err(crate::launch::resume_name::NAME_RULE_TEXT.into());
         }
         if self.record(self.sid()).is_some_and(|v| !pi::in_a_window(&v)) {
-            return Err(NOT_A_WINDOW.into());
+            return Err(i18n::text(LANG, "pi.swap_no_window", &[]));
         }
         self.ops.reopen_preflight()?;
         if self.shares_name() {
@@ -127,7 +126,7 @@ impl PiSide<'_> {
         let started = self.started_with();
         let kept = pi_args::plan(started.as_deref().unwrap_or_default(), profile);
         if kept.dropped.iter().any(|d| d == "--api-key") {
-            return Err(KEY_IN_ARGS.into());
+            return Err(i18n::text(LANG, "pi.swap_key_in_args", &[]));
         }
         let now = self.record(self.sid()).unwrap_or_default();
         let field = |k: &str| now.get(k).and_then(Value::as_str).map(str::trim).filter(|v| safe_name(v)).map(String::from);
@@ -138,7 +137,7 @@ impl PiSide<'_> {
             }
             None => {
                 let from = |args: &[String]| args.windows(2).rev().find(|w| w[0] == "--model").map(|w| w[1].clone());
-                let model = from(profile).or_else(|| from(&kept.keep)).ok_or(NO_MODEL)?;
+                let model = from(profile).or_else(|| from(&kept.keep)).ok_or_else(|| i18n::text(LANG, "pi.swap_no_model", &[]))?;
                 (kept.keep, model, "launch")
             }
         };
@@ -184,7 +183,7 @@ impl handover::HandoverSide for PiSide<'_> {
     fn unchanged(&self) -> Result<(), String> {
         let os = self.ops.env.os();
         let here = pi_control::live_window(&self.ops.env.pi_home(), self.sid(), self.ops.env.now_ms(), |p| os.alive(p)).is_some_and(|w| w.pid == self.window.pid);
-        if here { Ok(()) } else { Err("這個視窗在等待交接期間換了，請重新操作".into()) }
+        if here { Ok(()) } else { Err(i18n::text(LANG, "handoff.window_changed", &[])) }
     }
 
     fn replace(&self, partner: &PartnerId, _transcript: Option<&Path>, first_words: &str) -> OpResult {
@@ -197,13 +196,13 @@ impl handover::HandoverSide for PiSide<'_> {
             Ok(r) => r,
             Err(why) => return failed(why),
         };
-        let Some(session) = fresh_pi_session(env.now_ms()) else { return failed("這台電腦現在開不了新對話，所以沒有換班") };
+        let Some(session) = fresh_pi_session(env.now_ms()) else { return failed(i18n::text(LANG, "pi.swap_no_session", &[])) };
         if let Err(e) = ops.end_pi(self.op, &old) {
             return failed(e);
         }
         let os = env.os();
         if os.alive(old.pid) {
-            return failed("原本的 pi 還沒結束，所以沒有開新的");
+            return failed(i18n::text(LANG, "pi.swap_old_alive", &[]));
         }
         ops.stage(self.op, "opening");
         ops.note_handover_next(partner, self.sid(), &session);
@@ -219,18 +218,18 @@ impl handover::HandoverSide for PiSide<'_> {
             }
             Err(e) => {
                 self.note_trouble("unread mail may wait for the window that never opened", pi::mail_goes_to(&home, self.sid(), None));
-                return reopen_retry::failed_after_close(format!("原本的 pi 已關閉，新的沒開起來（{e}）。原本的對話還在，可以按「喚醒」接回"));
+                return reopen_retry::failed_after_close(i18n::text(LANG, "pi.swap_not_opened", &[("why", &e)]));
             }
         };
         let appeared = switch::wait_until(os, env.timing().appear_wait_ms, env.timing().poll_ms, || pi_control::live_window(&home, &sid, env.now_ms(), |p| os.alive(p)).is_some());
         if !appeared {
-            return unconfirmed("原本的 pi 已關閉，新的開了但還沒出現在名單上（可能卡在啟動，或 ASN 的 pi 擴充沒載入）");
+            return unconfirmed(i18n::text(LANG, "pi.swap_not_seen", &[]));
         }
         if let Some(lost) = carried.dropped.as_ref().filter(|d| !d.is_empty()) {
             ops.log.line(&format!("handover pi: launch args not carried over: {}", lost.join(" ")));
         }
         ok(
-            format!("已換班，新的 pi 接手了{}", pi_args::dropped_note(carried.dropped.as_deref().unwrap_or_default())),
+            i18n::text(LANG, "pi.swapped", &[("note", &pi_args::dropped_note(carried.dropped.as_deref().unwrap_or_default()))]),
             Some(json!({ "engine": "pi", "pid": pid, "model": carried.model, "model_basis": carried.model_basis, "kept_terminal": old.kept_terminal, "dropped_args": carried.dropped })),
         )
     }

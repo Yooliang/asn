@@ -33,7 +33,6 @@ pub fn inbox_dir(home: &Path) -> PathBuf {
 
 pub const STATE_SOURCE: &str = "pi-registry";
 pub const USAGE_EXT: u64 = 3;
-const WAITS_FOR_YOU: &str = "等你回答";
 const ASKED_MAX: usize = 60;
 pub const OLD_EXT_DETAIL: &str = "ASN 的 pi 擴充較舊，請更新";
 
@@ -105,7 +104,7 @@ pub(crate) fn running_tasks(home: &Path, sid: &str, now_ms: u64) -> Option<Vec<c
 
 fn asked(asking: &Value) -> String {
     let title = clean_line(asking.get("title").and_then(Value::as_str).unwrap_or_default(), ASKED_MAX);
-    if title.is_empty() { WAITS_FOR_YOU.into() } else { format!("{WAITS_FOR_YOU}：{title}") }
+    if title.is_empty() { crate::i18n::text("zh-Hant", "pi.waits", &[]) } else { crate::i18n::text("zh-Hant", "pi.waits_for", &[("title", &title)]) }
 }
 
 fn clean_line(s: &str, max: usize) -> String {

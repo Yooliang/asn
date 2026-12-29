@@ -1,6 +1,9 @@
 use super::*;
 
-pub(super) const HANDS_FULL: &str = "它正在處理上一個操作，請稍後再試";
+pub(super) fn hands_full() -> String {
+    crate::i18n::text("zh-Hant", "partner.hands_full", &[])
+}
+
 const SLASH_MODEL: &str = "model";
 const SLASH_NEW: [&str; 2] = ["new", "clear"];
 const SLASH_NAME: &str = "name";
@@ -52,7 +55,7 @@ impl PartnerOps {
         let keys = [job.partner.to_string()];
         let first = self.claim(&keys);
         if !first && !self.close_allowed_during_handoff(what, &keys[0]) {
-            return failed(HANDS_FULL);
+            return failed(hands_full());
         }
         let r = self.execute(&op);
         if first {

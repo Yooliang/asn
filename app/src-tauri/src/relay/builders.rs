@@ -170,19 +170,24 @@ pub fn build_partner_op_body(raw: &Value) -> Result<Value, String> {
             }
             b["model"] = json!(m);
         }
-        "handover" => match o.get("note") {
-            None | Some(Value::Null) => {}
-            Some(Value::String(t)) => {
-                let t = t.trim();
-                if t.chars().count() > 1000 {
-                    return Err("補充的話最多 1000 字".into());
+        "handover" => {
+            match o.get("note") {
+                None | Some(Value::Null) => {}
+                Some(Value::String(t)) => {
+                    let t = t.trim();
+                    if t.chars().count() > 1000 {
+                        return Err("補充的話最多 1000 字".into());
+                    }
+                    if !t.is_empty() {
+                        b["note"] = json!(t);
+                    }
                 }
-                if !t.is_empty() {
-                    b["note"] = json!(t);
-                }
+                Some(_) => return Err("補充的話格式不對".into()),
             }
-            Some(_) => return Err("補充的話格式不對".into()),
-        },
+            if o.get("with_handoff") == Some(&json!(true)) {
+                b["with_handoff"] = json!(true);
+            }
+        }
         _ => {}
     }
     Ok(b)

@@ -45,7 +45,8 @@ const CHAT_NOTE_CAP: std::time::Duration = std::time::Duration::from_secs(25);
 /// 認得的固定失敗原因 → 代碼。只認一字不差的整句；後台只收代碼，句子在後台與畫面各自的清單
 /// （三邊由 `test/golden/op-note-3163.json` 對在一起）
 pub(super) fn reason_code(detail: &str) -> Option<&'static str> {
-    [
+    let never_talked = super::engines::pi_session::never_talked();
+    let known = [
         ("fail_consent", CONSENT_OFF),
         ("fail_protected", PROTECTED),
         ("fail_unsupported", UNSUPPORTED),
@@ -74,11 +75,10 @@ pub(super) fn reason_code(detail: &str) -> Option<&'static str> {
         ("fail_folder_blocked", "原本的工作資料夾不在這台電腦允許的清單內，不能從遠端喚醒"),
         ("fail_no_pi", "這台電腦的啟動設定裡沒有 pi，無法喚醒"),
         ("fail_unseen", crate::claude_dirs::UNSEEN_REFUSAL),
-        ("fail_pi_never_talked", PI_NEVER_TALKED),
-    ]
-    .into_iter()
-    .find(|(_, text)| *text == detail)
-    .map(|(code, _)| code)
+        ("fail_pi_never_talked", never_talked.as_str()),
+    ];
+    let hit = known.into_iter().find(|(_, text)| *text == detail);
+    hit.map(|(code, _)| code)
 }
 
 /// 詢問框按下的那一項記哪一句（#3163）；其他（第幾項、外來訊息那兩顆）回 None，只留在按的那台。

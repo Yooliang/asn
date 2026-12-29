@@ -4,8 +4,14 @@ use crate::launch::switch::{exe_stem, Os};
 use std::path::{Path, PathBuf};
 
 pub const PI_PROC_STEMS: [&str; 3] = ["node", "pi", "bun"];
-pub const PI_NEVER_TALKED: &str = "這段對話還沒講過話，pi 沒有留下紀錄檔（pi 要等第一句話才會存檔），沒有東西可以接回；請開新的夥伴";
-pub const PI_NO_AGENT_DIR: &str = "找不到 pi 的設定資料夾，沒辦法接回這段對話；如果 pi 的設定不在預設位置，請設定 PI_CODING_AGENT_DIR 後重開 ASN";
+
+pub fn never_talked() -> String {
+    crate::i18n::text("zh-Hant", "pi.never_talked", &[])
+}
+
+pub fn no_agent_dir() -> String {
+    crate::i18n::text("zh-Hant", "pi.no_settings_dir", &[])
+}
 
 pub fn agent_dir() -> PathBuf {
     crate::launch::pi_setup::agent_dir(std::env::var("PI_CODING_AGENT_DIR").ok().as_deref(), &crate::identity::home_dir())
@@ -28,18 +34,18 @@ pub fn find(agent_dir: &Path, sid: &str) -> Option<Found> {
     }
 }
 
-pub fn no_record_reason(agent_dir: &Path, sid: &str) -> Option<&'static str> {
+pub fn no_record_reason(agent_dir: &Path, sid: &str) -> Option<String> {
     if !looks_like_pi_sid(sid) {
         return None;
     }
     let dir = sessions_dir(agent_dir);
     if !dir.is_dir() {
-        return Some(PI_NO_AGENT_DIR);
+        return Some(no_agent_dir());
     }
     if list_session_files(&dir).iter().any(|f| f.file_id == sid) {
         return None;
     }
-    Some(PI_NEVER_TALKED)
+    Some(never_talked())
 }
 
 pub fn file_arg(found: &Found) -> String {

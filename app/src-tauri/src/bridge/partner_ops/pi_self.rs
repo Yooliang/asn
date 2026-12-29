@@ -3,9 +3,9 @@ use super::handover::HandoverSide;
 use super::pi_handover::PiSide;
 use super::*;
 use crate::bridge::engines::pi_control;
+use crate::i18n;
 
-const PI_TERMINAL_ONLY: &str = "這個指令只能在它的視窗裡打。這裡能用的是：/model 型號（切換模型）、/name 名字（改名）、/new（開新對話）、/stop（停下這一輪）、/compact（壓縮），還有它裝了的技能和範本";
-const PI_SENT_LATER: &str = "pi 正在忙，已排隊：做完這一輪就會執行";
+const LANG: &str = "zh-Hant";
 
 impl PartnerOps {
     pub(super) fn pi_control_env<T>(&self, run: impl FnOnce(&pi_control::SetModelEnv) -> T) -> T {
@@ -16,7 +16,7 @@ impl PartnerOps {
     pub(super) fn interrupt_pi(&self, window: &roster::Window) -> OpResult {
         let sid = window.session_id.as_deref().unwrap_or_default();
         match self.pi_control_env(|env| pi_control::abort(&self.env.pi_home(), sid, env)) {
-            Ok(()) => ok("已停下這一輪，對話留著；寄件人會收到「沒有做完」", Some(json!({ "engine": "pi", "halted": true }))),
+            Ok(()) => ok(i18n::text(LANG, "partner.interrupt_told", &[]), Some(json!({ "engine": "pi", "halted": true }))),
             Err(e) => failed(e),
         }
     }
@@ -32,16 +32,17 @@ impl PartnerOps {
         }
         words.push('。');
         if !op.note.trim().is_empty() {
-            words.push_str(&format!("\n使用者交代：{}", keep_text(&op.note, 1000)));
+            words.push('\n');
+            words.push_str(&i18n::text(LANG, "pi.user_said", &[("note", &keep_text(&op.note, 1000))]));
         }
         side.hold_mail(true);
         let r = side.replace(&partner.id, None, &words);
         side.hold_mail(false);
-        if r.status == "ok" { OpResult { detail: "已開新對話，新的 pi 視窗已出現".into(), ..r } } else { r }
+        if r.status == "ok" { OpResult { detail: i18n::text(LANG, "pi.new_chat_seen", &[]), ..r } } else { r }
     }
 
     pub(super) fn pi_command(&self, job: &CommandJob) -> (bool, String) {
-        let refused = |why: &str| (false, format!("沒執行 /{}：{why}", job.command));
+        let refused = |why: &str| (false, i18n::text(LANG, "pi.slash_refused", &[("command", &job.command), ("why", why)]));
         if !self.env.allow_remote() {
             return refused(CONSENT_OFF);
         }
@@ -52,15 +53,15 @@ impl PartnerOps {
         let Some(sid) = window.and_then(|w| w.session_id) else { return refused(PI_WINDOW_GONE) };
         let keys = [job.partner.to_string()];
         if !self.claim(&keys) {
-            return refused(super::worker_slash::HANDS_FULL);
+            return refused(&super::worker_slash::hands_full());
         }
         let ran = self.pi_control_env(|env| pi_control::run_command(&self.env.pi_home(), &sid, &job.command, job.args.trim(), env));
         self.release(&keys);
         match ran {
-            Ok(pi_control::Ran::Queued) => (true, format!("/{}：{PI_SENT_LATER}", job.command)),
-            Ok(pi_control::Ran::Compacting) => (true, "已開始壓縮這段對話".into()),
-            Ok(pi_control::Ran::Sent) => (true, format!("已執行 /{}", job.command)),
-            Ok(pi_control::Ran::TerminalOnly) => refused(PI_TERMINAL_ONLY),
+            Ok(pi_control::Ran::Queued) => (true, i18n::text(LANG, "pi.slash_queued", &[("command", &job.command)])),
+            Ok(pi_control::Ran::Compacting) => (true, i18n::text(LANG, "pi.compacting", &[])),
+            Ok(pi_control::Ran::Sent) => (true, i18n::text(LANG, "pi.slash_ran", &[("command", &job.command)])),
+            Ok(pi_control::Ran::TerminalOnly) => refused(&i18n::text(LANG, "pi.terminal_only", &[])),
             Err(e) => refused(&e),
         }
     }

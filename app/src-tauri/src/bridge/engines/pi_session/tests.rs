@@ -72,12 +72,12 @@ fn _7863_對話檔要檔名與檔頭的編號都對_不只一份就不猜() {
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join(format!("{stamp}_{SID}.jsonl")), format!("{}\n", json!({ "type": "session", "id": head, "cwd": "/w" }))).unwrap();
     };
-    assert_eq!(no_record_reason(d.path(), SID), Some(PI_NO_AGENT_DIR));
+    assert_eq!(no_record_reason(d.path(), SID), Some(no_agent_dir()));
     put("--w--", "2026-12-27T01-00-00-000Z", SID);
     let f = find(d.path(), SID).expect("剛好一份");
     assert_eq!((f.session_id.as_str(), f.cwd.as_str()), (SID, "/w"));
     assert_eq!(no_record_reason(d.path(), SID), None);
-    assert_eq!(no_record_reason(d.path(), "01a19067-d6cf-72d2-8995-c9e714ffa73c"), Some(PI_NEVER_TALKED));
+    assert_eq!(no_record_reason(d.path(), "01a19067-d6cf-72d2-8995-c9e714ffa73c"), Some(never_talked()));
     put("--x--", "2026-12-27T02-00-00-000Z", SID);
     assert!(find(d.path(), SID).is_none());
 }

@@ -254,7 +254,7 @@ pub fn run(entries: Vec<KnownEntry>, deps: &dyn Deps) -> Status {
             let shown = deps.reveal(e);
             fail(&mut st, (if shown { NOT_SEEN_SHOWN } else { NOT_SEEN_HIDDEN }).to_string());
         } else {
-            fail(&mut st, if is_pi(e) { pi_side::NOT_SEEN } else { NOT_SEEN }.to_string());
+            fail(&mut st, if is_pi(e) { pi_side::not_seen() } else { NOT_SEEN.to_string() });
         }
         push(&st, "running");
         if i + 1 < entries.len() {

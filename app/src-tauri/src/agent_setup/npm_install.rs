@@ -2,6 +2,7 @@ use super::net::Fetch;
 use super::proc::{run_capture_with, CaptureOpts};
 use super::verified_install::{version_in_output, InstallBusy, Record};
 use crate::agent_tools::resolve_binary;
+use crate::i18n;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -21,6 +22,7 @@ pub const TOOLS: &[NpmTool] = &[
     NpmTool { tool: "dsh", package: DSH_PACKAGE, scripts: &[] },
 ];
 
+const LANG: &str = "zh-Hant";
 const HOST: &str = "registry.npmjs.org";
 const REGISTRY: &str = "https://registry.npmjs.org/";
 const INSTALL_TIMEOUT: Duration = Duration::from_secs(900);
@@ -60,7 +62,7 @@ pub fn ready() -> bool {
 }
 
 fn no_node(label: &str) -> Fail {
-    Fail::new(format!("這台電腦沒有 Node.js，{label} 要靠它才能執行。請先到 Node.js 官網安裝，再按一次；也可以照 {label} 官網的說明自己裝。"), "找不到 node 或 npm")
+    Fail::new(i18n::text(LANG, "npm.no_node", &[("app", label)]), "node or npm not found")
 }
 
 pub fn install_here(label: &str, binary: &str, npm: &'static NpmTool) -> Result<String, Fail> {
@@ -91,7 +93,7 @@ pub fn install(t: &Tool, fetch: &dyn Fetch, m: &dyn Machine, rec: &mut Record) -
     let release = signed::latest(fetch, t.npm.package)?;
     rec.version = Some(release.version.clone());
     rec.sum = Some(release.integrity.clone());
-    rec.signer = Some("npm 官方簽章".into());
+    rec.signer = Some("npm registry signature".into());
     check_node(t, &release, m)?;
     let bin = global_bin(m)?;
     run_npm(t, m, &install_args(t.npm.package, &release.version))?;
@@ -101,25 +103,25 @@ pub fn install(t: &Tool, fetch: &dyn Fetch, m: &dyn Machine, rec: &mut Record) -
     let exe = bin.join(program_file(t.binary));
     let version = &release.version;
     if !answers(m, &exe, version)? {
-        return Err(Fail::new(format!("{} 裝好了，但是執行不起來，所以不算安裝成功。請照官網的說明檢查，或晚點再按一次。", t.label), format!("{} --version 沒有回 {version}", exe.display())));
+        return Err(Fail::new(i18n::text(LANG, "npm.does_not_run", &[("app", t.label)]), format!("{} --version did not answer {version}", exe.display())));
     }
-    let origin = if release.provenance { "這個套件附有來源證明" } else { "這個套件沒有附來源證明" };
     let other = match m.found(t.binary) {
-        Some(p) if p != exe && !answers(m, &p, version).unwrap_or(false) => format!("這台電腦還有另一份 {}，ASN 會先用到那一份；要用剛裝好的，請先移除舊的。", t.label),
+        Some(p) if p != exe && !answers(m, &p, version).unwrap_or(false) => i18n::text(LANG, "npm.another_copy", &[("app", t.label)]),
         _ => String::new(),
     };
-    Ok(format!("已安裝 {} {version}。官方簽章核對過，{origin}。{other}", t.label))
+    let what = [("app", t.label), ("version", version.as_str()), ("more", other.as_str())];
+    Ok(if release.provenance { i18n::text(LANG, "npm.installed_proven", &what) } else { i18n::text(LANG, "npm.installed", &what) })
 }
 
 fn check_node(t: &Tool, release: &signed::Release, m: &dyn Machine) -> Result<(), Fail> {
     let (code, out) = m.node(&["--version"]).map_err(|e| Fail::new(no_node(t.label).shown, e))?;
     let have = out.trim().trim_start_matches('v').to_string();
     if code != 0 || have.is_empty() {
-        return Err(Fail::new(no_node(t.label).shown, format!("node --version 結束碼 {code}：{out}")));
+        return Err(Fail::new(no_node(t.label).shown, format!("node --version exit code {code}: {out}")));
     }
     match node_range::allows(&release.node, &have) {
         Some(false) => Err(Fail::new(
-            format!("這台電腦的 Node.js 是 {have}，{} 要 {}。請先到 Node.js 官網換成符合的版本，再按一次。", t.label, node_range::plain(&release.node)),
+            i18n::text(LANG, "npm.old_node", &[("have", &have), ("app", t.label), ("want", &node_range::plain(&release.node))]),
             format!("engines.node={}", release.node),
         )),
         Some(true) => Ok(()),
@@ -141,11 +143,11 @@ fn answers(m: &dyn Machine, exe: &Path, version: &str) -> Result<bool, Fail> {
 }
 
 fn global_bin(m: &dyn Machine) -> Result<PathBuf, Fail> {
-    let bad = |raw: String| Fail::new("問不出 Node.js 把程式裝在哪裡，沒有安裝。請到 Node.js 官網重裝一次，再按一次。", raw);
+    let bad = |raw: String| Fail::new(i18n::text(LANG, "npm.no_place", &[]), raw);
     let (code, out) = m.npm(&["prefix", "-g"], ASK_TIMEOUT).map_err(bad)?;
     let dir = PathBuf::from(out.lines().last().unwrap_or_default().trim());
     if code != 0 || !dir.is_absolute() {
-        return Err(bad(format!("npm prefix -g 結束碼 {code}：{out}")));
+        return Err(bad(format!("npm prefix -g exit code {code}: {out}")));
     }
     Ok(if cfg!(windows) { dir } else { dir.join("bin") })
 }
@@ -180,25 +182,25 @@ fn script_args(scripts: &[&str]) -> Vec<String> {
 
 fn run_npm(t: &Tool, m: &dyn Machine, args: &[String]) -> Result<(), Fail> {
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
-    let (code, out) = m.npm(&args, INSTALL_TIMEOUT).map_err(|e| Fail::new(format!("{} 沒有在時間內安裝完。請確認網路正常，再按一次。", t.label), e))?;
+    let (code, out) = m.npm(&args, INSTALL_TIMEOUT).map_err(|e| Fail::new(i18n::text(LANG, "npm.too_slow", &[("app", t.label)]), e))?;
     if code == 0 {
         return Ok(());
     }
     let error = out.find('{').and_then(|at| serde_json::Deserializer::from_str(&out[at..]).into_iter::<serde_json::Value>().next()?.ok()).map(|v| v["error"].clone()).unwrap_or_default();
     let kind = error["code"].as_str().unwrap_or_default();
-    Err(Fail::new(format!("{} 沒有安裝成功：{}", t.label, why(kind, t.label)), format!("npm 結束碼 {code} {kind} {}", error["summary"].as_str().unwrap_or(&out))))
+    Err(Fail::new(i18n::text(LANG, "npm.failed", &[("app", t.label), ("why", &why(kind, t.label))]), format!("npm exit code {code} {kind} {}", error["summary"].as_str().unwrap_or(&out))))
 }
 
 fn why(kind: &str, label: &str) -> String {
     match kind {
-        "EPERM" | "EBUSY" if cfg!(windows) => format!("{label} 的檔案正在使用中。請先關掉開著的 {label}，再按一次。"),
-        "EACCES" | "EPERM" | "EROFS" => format!("你的帳號不能寫入 Node.js 的安裝資料夾。請照 {label} 官網的說明自己安裝。"),
-        "ENOTFOUND" | "ETIMEDOUT" | "ECONNRESET" | "ECONNREFUSED" | "EAI_AGAIN" | "ERR_SOCKET_TIMEOUT" | "ENETUNREACH" => "連不上官方下載網站。請確認網路正常，再按一次。".into(),
-        "EINTEGRITY" => "下載的檔案和官方公布的不一樣，已經停下來。請晚點再按一次。".into(),
-        "ENOSPC" => "磁碟空間不夠。請先清出空間，再按一次。".into(),
-        "EEXIST" => format!("這台電腦已經有一個用別的方式裝的 {label}。請先移除它，再按一次。"),
-        "ETARGET" | "E404" => "官方下載網站現在拿不到這個版本。請晚點再按一次。".into(),
-        _ => format!("原因已經寫進記錄。請再按一次，還是不行就照 {label} 官網的說明自己安裝。"),
+        "EPERM" | "EBUSY" if cfg!(windows) => i18n::text(LANG, "npm.in_use", &[("app", label)]),
+        "EACCES" | "EPERM" | "EROFS" => i18n::text(LANG, "npm.no_write", &[("app", label)]),
+        "ENOTFOUND" | "ETIMEDOUT" | "ECONNRESET" | "ECONNREFUSED" | "EAI_AGAIN" | "ERR_SOCKET_TIMEOUT" | "ENETUNREACH" => i18n::text(LANG, "npm.offline", &[]),
+        "EINTEGRITY" => i18n::text(LANG, "npm.bad_file", &[]),
+        "ENOSPC" => i18n::text(LANG, "npm.disk_full", &[]),
+        "EEXIST" => i18n::text(LANG, "npm.other_install", &[("app", label)]),
+        "ETARGET" | "E404" => i18n::text(LANG, "npm.no_version", &[]),
+        _ => i18n::text(LANG, "npm.see_log", &[("app", label)]),
     }
 }
 
@@ -225,7 +227,7 @@ impl Here {
 
     fn run(exe: &Path, args: &[&str], timeout: Duration) -> Result<(i32, String), String> {
         const OPTS: CaptureOpts =
-            CaptureOpts { poll: Duration::from_millis(50), max_out: Some(1 << 20), spawn_fail: "無法執行指令", wait_fail: "等不到指令結束", timed_out: "指令跑太久，已結束它" };
+            CaptureOpts { poll: Duration::from_millis(50), max_out: Some(1 << 20), spawn_fail: "cannot run the command", wait_fail: "cannot wait for the command to end", timed_out: "the command took too long and was ended" };
         run_capture_with(exe, args, Some(&crate::identity::home_dir()), timeout, &OPTS)
     }
 }

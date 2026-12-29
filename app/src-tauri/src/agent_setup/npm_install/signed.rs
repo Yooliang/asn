@@ -1,6 +1,7 @@
-use super::{Fail, REGISTRY};
+use super::{Fail, LANG, REGISTRY};
 use crate::agent_setup::net::Fetch;
 use crate::agent_setup::npm_latest;
+use crate::i18n;
 use base64::Engine as _;
 use ring::signature::{UnparsedPublicKey, ECDSA_P256_SHA256_ASN1};
 use serde::Deserialize;
@@ -53,15 +54,15 @@ struct Key {
 }
 
 fn unreachable(raw: String) -> Fail {
-    Fail::new("連不上官方下載網站，沒有安裝。請確認網路正常，再按一次。", raw)
+    Fail::new(i18n::text(LANG, "npm.not_reached", &[]), raw)
 }
 
 fn strange(raw: impl Into<String>) -> Fail {
-    Fail::new("官方下載網站回的資料不對，沒有安裝。請晚點再按一次。", raw)
+    Fail::new(i18n::text(LANG, "npm.bad_answer", &[]), raw)
 }
 
 fn unsigned(raw: impl Into<String>) -> Fail {
-    Fail::new("官方簽章沒有通過核對，為了安全沒有安裝。請晚點再按一次。", raw)
+    Fail::new(i18n::text(LANG, "npm.bad_signature", &[]), raw)
 }
 
 fn plain_version(v: &str) -> bool {
@@ -84,14 +85,14 @@ fn verified(p: &Package, keys: &Keys, now: i64) -> Result<(), Fail> {
     let mut passed = false;
     for key in keys.keys.iter().filter(|k| current(k, now) && k.scheme == "ecdsa-sha2-nistp256") {
         for s in p.dist.signatures.iter().filter(|s| s.keyid == key.keyid) {
-            let der = decode(&key.key).ok_or_else(|| unsigned("npm 的公鑰讀不懂"))?;
-            let point = der.strip_prefix(&P256_HEAD[..]).ok_or_else(|| unsigned("npm 的公鑰不是預期的種類"))?;
-            let sig = decode(&s.sig).ok_or_else(|| unsigned("簽章讀不懂"))?;
-            UnparsedPublicKey::new(&ECDSA_P256_SHA256_ASN1, point).verify(signed.as_bytes(), &sig).map_err(|_| unsigned(format!("{signed} 的簽章不符（{}）", key.keyid)))?;
+            let der = decode(&key.key).ok_or_else(|| unsigned("cannot read the npm public key"))?;
+            let point = der.strip_prefix(&P256_HEAD[..]).ok_or_else(|| unsigned("the npm public key is not the expected kind"))?;
+            let sig = decode(&s.sig).ok_or_else(|| unsigned("cannot read the signature"))?;
+            UnparsedPublicKey::new(&ECDSA_P256_SHA256_ASN1, point).verify(signed.as_bytes(), &sig).map_err(|_| unsigned(format!("{signed} signature does not match ({})", key.keyid)))?;
             passed = true;
         }
     }
-    if passed { Ok(()) } else { Err(unsigned(format!("{signed} 沒有還有效的簽章"))) }
+    if passed { Ok(()) } else { Err(unsigned(format!("{signed} has no signature that is still valid"))) }
 }
 
 pub fn latest(fetch: &dyn Fetch, package: &str) -> Result<Release, Fail> {
@@ -102,7 +103,7 @@ pub fn latest_at(fetch: &dyn Fetch, package: &str, now: i64) -> Result<Release, 
     let text = fetch.get_text(&npm_latest::url_of(package), MAX).map_err(unreachable)?;
     let p: Package = serde_json::from_str(&text).map_err(|e| strange(e.to_string()))?;
     if p.package != package || !plain_version(&p.version) || !p.dist.integrity.starts_with("sha512-") {
-        return Err(strange(format!("要 {package}，回 {}@{} {}", p.package, p.version, p.dist.integrity)));
+        return Err(strange(format!("asked for {package}, got {}@{} {}", p.package, p.version, p.dist.integrity)));
     }
     let keys = fetch.get_text(&format!("{REGISTRY}-/npm/v1/keys"), MAX).map_err(unreachable)?;
     let keys: Keys = serde_json::from_str(&keys).map_err(|e| strange(e.to_string()))?;

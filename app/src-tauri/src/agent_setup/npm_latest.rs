@@ -1,4 +1,7 @@
 use super::net::Fetch;
+use crate::i18n;
+
+const LANG: &str = "zh-Hant";
 
 const MAX_METADATA_BYTES: u64 = 256 * 1024;
 
@@ -15,12 +18,12 @@ pub fn url_of(package: &str) -> String {
 
 pub fn latest_version(fetch: &dyn Fetch, package: &str, readable: fn(&str) -> bool) -> Result<String, String> {
     let text = fetch.get_text(&url_of(package), MAX_METADATA_BYTES)?;
-    let got: NpmLatest = serde_json::from_str(&text).map_err(|_| "npm 的套件資料讀不懂".to_string())?;
+    let got: NpmLatest = serde_json::from_str(&text).map_err(|_| i18n::text(LANG, "npm.latest_unread", &[]))?;
     if got.package != package {
-        return Err(format!("npm 回的不是 {package} 這個套件"));
+        return Err(i18n::text(LANG, "npm.latest_mismatch", &[("package", package)]));
     }
     if !readable(&got.version) {
-        return Err("npm 的套件資料沒有看得懂的版本號".into());
+        return Err(i18n::text(LANG, "npm.latest_no_version", &[]));
     }
     Ok(got.version)
 }

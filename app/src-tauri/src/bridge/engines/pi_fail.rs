@@ -1,5 +1,4 @@
 use super::acp_policy::{classify_failure, redact};
-use crate::bridge::core::fail_notice::EXTRA_SPENT;
 use crate::bridge::mail_id::MailId;
 use crate::bridge::roster::Window;
 use serde_json::Value;
@@ -21,10 +20,10 @@ const ABORTED: &str = "aborted";
 
 fn why(shown: &str, error: &str) -> String {
     if error == ABORTED {
-        return super::acp_worker::half_done(shown, "中途被停止。");
+        return super::acp_worker::half_done(shown, &crate::i18n::text("zh-Hant", "pi.stopped_midway", &[]));
     }
     match classify_failure(error) {
-        Some("quota") if error.to_lowercase().contains("extra usage") => format!("{shown} 的{EXTRA_SPENT}。"),
+        Some("quota") if error.to_lowercase().contains("extra usage") => crate::i18n::text("zh-Hant", "quota.extra_spent_who", &[("name", &shown.to_string())]),
         Some("quota") => format!("{shown} 的額度用完了（或被限流），請稍後再試。"),
         Some("auth") => format!("{shown} 需要登入：帳號登入失效或還沒登入。請在那台電腦登入 pi，好了再寄一次。"),
         _ => format!("{shown} 這一輪出錯：{}", redact(error).chars().take(200).collect::<String>()),

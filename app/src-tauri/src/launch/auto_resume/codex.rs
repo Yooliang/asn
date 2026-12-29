@@ -48,14 +48,3 @@ pub(super) fn open(config: &LaunchConfig, e: &KnownEntry, desk: &dyn Desk) -> Re
     }
     opened
 }
-
-#[cfg(term_host)]
-impl RealDeps {
-    pub(super) fn note_native(&self, e: &KnownEntry) {
-        if crate::launch::win_term::take_native_why().is_some() {
-            if let (Ok(sid), Ok(mut n)) = (e.facts.session.parse::<SessionId>(), self.native.lock()) {
-                n.insert(sid);
-            }
-        }
-    }
-}

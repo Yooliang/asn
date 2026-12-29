@@ -21,7 +21,7 @@ impl Core {
         if !ids.iter().any(|id| self.held_items.get(id.as_str()).is_some_and(old)) {
             return;
         }
-        let res = match self.api_with_tips("inbox").await {
+        let res = match self.api_with_tips(&crate::relay::inbox_action(&self.relay.active_names())).await {
             Ok(res) => res,
             Err(e) => {
                 self.log.line(&format!("held mails keep their first tips: {e}"));

@@ -162,3 +162,14 @@ Deno.test("資料庫錯誤變 500，不洩漏細節", async () => {
   assertEquals([r.status, r.body.error], [500, "internal"]);
   assert(!JSON.stringify(r.body).includes("secret"));
 });
+
+Deno.test("#1917 換班帶「要先寫交接」：只有 true 才往下傳，別的動作不收；沒帶就和以前一樣", async () => {
+  const H = { node: "H", partner_id: PID, op: "handover" };
+  assertEquals((parsePartnerOp({ ...H, with_handoff: true }) as { with_handoff?: true }).with_handoff, true);
+  for (const v of [false, "true", 1, null]) assertEquals("with_handoff" in parsePartnerOp({ ...H, with_handoff: v }), false);
+  assertEquals("with_handoff" in parsePartnerOp({ ...H, op: "new_chat", with_handoff: true }), false);
+  const { deps, calls } = fakeDeps(() => ({ id: "1", bell_topic: "bell-H" }));
+  await requestPartnerOp(deps, "P", { ...H, with_handoff: true }, USER);
+  await requestPartnerOp(deps, "P", H, USER);
+  assertEquals(calls.map((c) => c.args.p_model), ["with_handoff", null]);
+});

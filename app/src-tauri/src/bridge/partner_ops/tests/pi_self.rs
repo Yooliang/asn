@@ -60,7 +60,7 @@ fn _1917_pi_停下這一輪_沒有回應就把請求收回_擴充太舊直接說
 
     let r = rig(Opt::default());
     let id = put_ext(&r, 6, "busy", json!({}));
-    assert_eq!(press(&r, &id, "interrupt").detail, pi_control::OLD_EXT_SELF_OPS);
+    assert_eq!(press(&r, &id, "interrupt").detail, pi_control::old_ext_self_ops());
     assert!(asked(&r).is_empty());
 }
 

@@ -2,7 +2,7 @@
 
 七家：Claude、Codex、Gemini、Grok、Muse、DeepSeek、MiniMax。每一家要做齊哪些項目、每項收什麼交什麼、做不到時畫面怎麼講，都定在這裡，只有一份。
 
-- 定義：`shared/vendors/contract.json`，36 項，現在第 13 版。
+- 定義：`shared/vendors/contract.json`，36 項，現在第 15 版。
 - 每一家做到哪：`shared/vendors/<廠商>.json`，一家一個檔，各改各的，不會互相撞。
 - 經 pi、雲端代理共用的那些項目：`shared/vendors/routes/pi.json`、`shared/vendors/routes/cloud.json`，只寫一份。
 
@@ -40,6 +40,23 @@ pi 和雲端範本不算廠商。但換班、詳情、重開後自己回來這�
 
 **同一支程式只有一種答案。** `contract.json` 的 `sameProgram` 列出五家 ACP 夥伴共用、狀態一定要一樣的項目，現在有 `stuck`。收得到信的那幾家寫得不一樣，測試會紅。五分鐘沒動靜就自動停下是大家共用的，但它不會在名單上寫「可能停住了」，所以一律寫 `partial`。
 
+## 各家的差別寫在哪裡（電腦端）
+
+一家一個檔，實作 `app/src-tauri/src/vendors/adapter.rs` 的 `VendorAdapter`，再加進同一檔的 `ADAPTERS`。現在只有 Gemini（`agy`）搬過來，在 `app/src-tauri/src/vendors/gemini/agy.rs`；其他六家照舊，之後一家一張單搬。
+
+| 函式 | 交什麼 |
+|---|---|
+| `id` | 廠商代號，跟 `shared/vendors/<代號>.json` 同一個 |
+| `program`、`launch_key` | 執行檔的名字、啟動設定裡的代號。Gemini 是 `agy` 和 `gemini` |
+| `in_asn_terminal` | 能不能開在 ASN 自帶的終端 |
+| `terminal_args` | 開在終端時多帶的參數。從核心給的那一組挑，認不得就不帶 |
+| `remote_background` | 別台電腦能不能開它的背景夥伴 |
+| `channel_args` | 內建通道的啟動參數 |
+| `model_rows` | 把「列型號」的輸出拆成代號和顯示名 |
+
+- 這一側只描述，不開程式、不讀寫檔、不連線。要不要照做由核心決定：執行檔檔名、控制字元、允許的資料夾，檢查都留在原本的地方。
+- 還沒搬的 `agy` 部分：安裝、登入、讀額度、工具分類。
+
 ## 收信、交信：照對話帳本
 
 〔擁有者 2026-12-27〕收信、交信全部對齊對話帳本；0.4 的帳本先合進主線，0.5 再接上去。
@@ -53,7 +70,7 @@ pi 和雲端範本不算廠商。但換班、詳情、重開後自己回來這�
 | 收到通知 | 收下 `ledger_accept` 回的 `woken` | 不記 | 門鈴響就去後台拉信 |
 | 領 | `ledger_claim`；橋一封一封領的用 `ledger_take` | `claimed`，已讀往前 | 沒有這一步，拉到就算確認 |
 | 送進對話 | `ledger_mark`，`injected` | `injected` | 各家自己的檔 |
-| 做完 | `ledger_mark`，`done` | `done`，做完的水位往前 | 交給引擎就跟後台確認 |
+| 做完 | `ledger_mark`，`done` | `done`，做完的水位往前 | 交給引擎就跟後台確認；ACP 等那一輪結束 |
 | 做不成 | `ledger_mark`，`failed`；沒送成、馬上可以再來的加 `soon` | `failed`，四次後不再試 | 寄一封「沒有做完」 |
 | 回覆已寄 | `ledger_mark`，`replied`；`asn send` 帶「回哪一封」時由它記 | `replied` | `replied/`、`sent/` |
 
@@ -63,8 +80,8 @@ pi 和雲端範本不算廠商。但換班、詳情、重開後自己回來這�
 |---|---|---|---|
 | Claude 視窗 | 橋。直接打進視窗的，外掛一封一封說「進去了」「做完了」 | 那一輪結束，而且該回本人的回了 | 不用。主線已接好；直接打進視窗的還沒有 |
 | Codex | 橋 | 交給引擎就算 | 換班時把信扣在記憶體的 `codex/mail_hold.rs`：扣住的還不能標做完，不然這時關掉 ASN 信就不會再來 |
-| ACP（Gemini、Grok、Muse Code、DeepSeek、MiniMax） | 橋 | 交給引擎就算 | 不用各寫一份。換班時扣住的信，同 Codex 那一條 |
-| pi | 橋。擴充一封一封回報 | pi 全部停下來 | `plugins/pi` 的版本號要改成 7：0.4 那邊的分支（`heilun/5162-cut-plugins`）拿 4 當「會回報」，主線用到 5，0.5 用到 6，不改會把舊擴充當成會回報 |
+| ACP（Gemini、Grok、Muse Code、DeepSeek、MiniMax） | 橋 | 一對一的信：那一輪結束，回了或做不成都算。群組訊息：交給引擎就算，重開 ASN 時沒回完的會補轉交 | 不用各寫一份。換班時扣住的一對一的信還沒標做完，關掉 ASN 也會再來 |
+| pi | 橋。擴充一封一封回報 | pi 全部停下來 | `plugins/pi` 的版本號照下面「pi 擴充的版本號」：6 是會一封一封回報，7 是再加上收得下停下這一輪、壓縮 |
 | 雲端代理、Muse 外掛 | 那台上的收信程式 | AI 用原本的指令標完成 | 直接讀 `inbox.jsonl`、`done.jsonl` 的地方改問帳本，見下表 |
 
 七條分支這次新增的檔，哪些要改看帳本：
@@ -74,7 +91,7 @@ pi 和雲端範本不算廠商。但換班、詳情、重開後自己回來這�
 | 第九路 Claude | `recv.mjs` 的 `tellSenders`、`holdFields` 直接讀 `inbox.jsonl`、`done.jsonl` | 改問帳本還有哪幾封沒做完 |
 | 第九路 Claude | `limit-told.jsonl`、`doing/` | 留著。記的是「跟誰講過額度用完」和「這一輪做到哪」，不是收信記號 |
 | 第五路 Codex | `codex/mail_hold.rs`（只在記憶體） | 見上表 |
-| 第十路 Muse | `told.json`，記「叫到信箱檔第幾行」 | 帳本開著時改看還沒領的；帳本關著照舊。不用匯入，它只管要不要再叫一次 |
+| 第十路 Muse | `wake.json`，記「上次什麼時候叫過」 | 主線原本就有，照用；自己那份 `told.json` 已拿掉。刪掉只會多叫一次，不用匯入 |
 | 第十路 Muse | `ops-pull.json`、`quota.json`、`renamed.json` | 留著，不是收信記號 |
 | 第六、七、十一、十二路 | 沒有新增 | — |
 
@@ -89,6 +106,45 @@ pi 和雲端範本不算廠商。但換班、詳情、重開後自己回來這�
 收信時給夥伴看的提示（固定段、變動段，和實際對話分開；固定段在帳本只記版號）是另一份：[MAIL-TIPS.md](MAIL-TIPS.md)。各家不要在自己的檔另寫一句給夥伴看的話。
 
 開關關著時，其他家收信照舊實作 `app/src-tauri/src/bridge/engines/mod.rs` 的 `Engine`；Claude 走自己的 `app/src-tauri/src/bridge/worker.rs`。兩條交回來的結果相同：已轉交、失敗加原因、回覆全文。
+
+## 都以帳本和共用連線為底
+
+〔擁有者 2026-12-29〕以後全部以對話帳本（#5162）和雙向連線（#6187）為底，電腦、手機、網頁的畫面也是。帳本的開關先關著；即時連線要改成預設開（#8817），由領隊那邊做。各家不要動開關。
+
+七家的收信、狀態、指令照這張表接，不另寫輪詢，也不另寫自己的收信：
+
+| 要做的 | 電腦、沒有畫面的 ASN | 雲端代理 | 不要這樣做 |
+|---|---|---|---|
+| 收信、交信 | 上一節的帳本函式；信由橋交給引擎 | `node/ledger-mail.mjs`；Python 版和 Muse 用 `plugins/muse/ledger_mail.py` | 自己去後台拿信、自己存一份信或「處理過了」的記號 |
+| 接指令（開新、改名、叫停、換班…） | 加在 `bridge/partner_ops` 和 `bridge/launcher.rs` 收的那一份 | 加在 `node/ops.mjs` 收的那一份；Muse 是 `plugins/muse/ops.py`（第十路帶進來，併的時候在 `base` 補這一支） | 自己去後台問有沒有指令 |
+| 回報忙閒、額度 | 名單回報，和 `acct_remote` 的 `report_loop` | `recv.mjs` 的名單回報、`report.mjs` | 自己開一個迴圈送後台 |
+| 往後台送 | `Relay` 的 `api`，連線通著時自己走連線，不通就走 HTTPS | `lib.mjs` 的 `api` | 自己組網址打後台 |
+| 沒被叫醒時的保底 | `mailroom/poll_pace.rs` 的 `PollPace`，用 `watch()` 再等 `due` | `recv.mjs` 的 `armPoll` | 自己寫「每幾秒問一次後台」 |
+
+讀這台自己的檔、看程序還在不在、問廠商自己的網站，不算問後台，可以自己定多久一次。讀到以後照上面那幾條送。
+
+2026-12-29 把七家分支都對過一次：**沒有一家另寫收信、另寫輪詢，或另開一條連到後台的連線。** 除了第十路要在 `contract.json` 的 `base.take.partner_op_pending` 登記 `plugins/muse/ops.py`，各家不用為這條改東西，併新版時測試會幫忙看著。
+
+還沒照這樣的，都是共用的部分：
+
+| 還沒有 | 現在怎麼做 | 誰收掉 |
+|---|---|---|
+| 主人直接打進視窗的信、Claude 外掛和 pi 一封一封回報 | 各自的記號檔 | 第九路，#5162 片 5、片 8（#8810、#8811 等審） |
+| 群組扣住的信和前文、補送前問「回過了沒」 | 橋直接問後台 | #5162，等片 5 進主線 |
+| 「十分鐘沒回覆」的提醒 | 看 `replied/`、`sent/` 兩個資料夾 | #5162，還沒人領 |
+| `asn recv`、`asn inbox`、沒有畫面的收件匣 | `inbox.jsonl`、`done.jsonl` | 第十一路，片 6 |
+| `asn room` | 直接問後台，另存一份讀到哪 | #5162，還沒人領 |
+| 電腦、手機、網頁的對話畫面 | 直接問後台 | 第七路，片 11，三端一起改。網頁沒有本機檔，用同一組接口、資料放記憶體 |
+| 開新夥伴、夥伴操作 | 這裡已經會從連線通知，PR #8830 等審 | 第八路。各家不用改 |
+| 狀態、頭像、改名、啟動設定、設備順序、釘選、讀過的群組 | 連線不會通知，固定時間問 | 第二、六路，#8821 |
+| 名單、在線、待辦的固定詢問 | 60 秒或 120 秒一次 | 第二路，#8822、#8823：十分鐘問一次補漏，其餘有變才拿 |
+| Muse、雲端代理的 Python 版 | 帳本接好了；沒有連線，用門鈴和輪詢 | 先照舊。要接時由第八路出一份 Python 的連線，各家不自己寫 |
+| 雲端代理往後台送 | HTTPS；連線只用來收 | 先照舊 |
+| `asn send` 這種跑完就結束的指令 | HTTPS | 不改。為一次請求開連線比較慢 |
+
+合的先後：片 5、片 8，再片 6，再片 11，最後片 10 收掉舊格式。七家併新版不用等這些，自己也不用先做；做好會跟著主線進來。
+
+守門：`app/test/ui/vendor-base-1917.test.mjs`。去後台拿信、拿指令的檔，和開連線的檔，都列在 `contract.json` 的 `base`；別的檔開始拿就會紅，列了卻沒在拿的也會紅。真的要加，先跟共用接口這條線說。
 
 ## 只有背景、沒有視窗的怎麼標
 
@@ -189,7 +245,7 @@ Muse 有兩種，用引擎名分，不靠猜：
 | `deepseek` | DeepSeek |
 | `minimax`、`minimax-cn`（中國版） | MiniMax |
 | `anthropic` | Claude（擁有者 2026-12-29 定）。pi 自己寫明用 Claude 訂閱登入時扣的是加購用量，所以帳號頁寫額度用完時，這一位可能還能用 |
-| `xai` | 先不算。用帳號登入扣訂閱，用金鑰不扣，只看提供者分不出來。做法見下面的 `authType` |
+| `xai` | 用帳號登入的算 Grok，用金鑰或問不到的不算。見下面的 `authType` |
 | `google-ai-ultra` | 不算。用的是 pi 專用的每月額度，跟 Gemini 自己的程式分開 |
 | `meta` | 不算（列在 `partner-vendor.mjs` 的 `PI_NOT_COUNTED`：開得了 pi，但不算進那一家的帳號。加 pi 提供者時兩件事要分開想）。帳號登入用 Muse 訂閱，金鑰另外計費；就算是帳號登入，也還沒查到跟 Muse Code 是不是同一份額度 |
 | 其他（`openai`、`google`、`openrouter`…） | 都不算，可能是金鑰也可能是訂閱，不猜 |
@@ -201,12 +257,12 @@ Claude 那一列「扣加購用量」的依據：npm 套件 `@earendil-works/pi-
 | | 內容 | 誰 |
 |---|---|---|
 | 讀 | `pi auth check --provider <提供者> --json` 的 `authType`。電腦端 `launch/pi_models.rs` 的 `auth_type_of`，查提供者狀態的那一列多帶 `auth`；畫面用 `pi-models.mjs` 的 `providerAuth` | Muse 那條已經寫好，不要再寫一份 |
-| 帶到夥伴身上 | 名單上經 pi 的夥伴多一個欄位 `pi_auth`，後台存下並帶回，別台也看得到 | Grok 那條，資料庫檔用 `20261228130000_partner_pi_auth.sql` |
+| 帶到夥伴身上 | 名單上經 pi 的夥伴多一個欄位 `pi_auth`，後台存下並帶回，別台也看得到 | Grok 那條，資料庫檔用 `20261228806000_partner_pi_auth.sql` |
 
 - 值是 `oauth`（帳號）或 `api_key`（金鑰）；兩種都有時 pi 先用帳號，照它回的寫。問不到就不帶，不猜。
 - 不帶 `--credentials`，不讀憑證檔。
 - 算帳號時，`accountVendorOf` 和後台 `partner_account` 一起改：`xai` 而且 `pi_auth` 是 `oauth` 才算 Grok。`meta` 有了 `pi_auth` 也先不算，只拿來在別台寫明是訂閱還是另外計費。案例加進 `partner-account.json`。
-- 「xai 用帳號登入就扣訂閱」是 pi 文件的說法，有一個外部的反例，沒有真的對過。接的時候能用真帳號對一次最好；對不了就在 `why` 照實寫。
+- 「xai 用帳號登入就扣訂閱」是 pi 文件的說法，有一個外部的反例，沒有真的對過。用 pi 1.12.0 試過，帳號和金鑰都回得對；扣款沒有真的訂閱帳號可對，`grok.json` 的 `why` 照實寫了。
 
 pi 自己另外登入，看不出登入的是哪個帳號。所以這一家只有一個帳號、而且那台對得到它時才算；有兩個以上就不算。要更準，得由 pi 回報登入的帳號。
 
@@ -324,43 +380,63 @@ Claude 的接手（`takeover.rs`）有自己的登記檔可以對，不走這一
 
 pi 三種都認：忙閒、等你回答（`waiting`）、要登入或額度用完（`held`）。
 
+## pi 擴充的版本號
+
+`plugins/pi/inbox.mjs` 的 `EXT_VERSION` 只有一串，大家共用。一個號碼只代表一件事，新的一律包含舊的：
+
+| 號碼 | 代表 |
+|---|---|
+| 5 | 主線現在的，換得了型號 |
+| 6 | 帳本的信一封一封回報：進了對話、做完了（`LETTERS_EXT`，#5162） |
+| 7 | 再加上收得下停下這一輪、壓縮（`SELF_OPS_EXT`） |
+
+- 要用某個功能，就看那個功能的門檻，不看最新號碼。
+- 做叫停、壓縮的分支不能拿 6 當門檻，不然只會回報的擴充會被當成停得下來。以第十一路的擴充為準，別條原樣拿。
+- 再加功能從 8 開始，先寫進這張表再用。
+
 ## 資料庫檔與部署先後
 
-各條線都還沒部署。**合進主線的順序就是部署的順序**：主線檢查全綠後，後台會自動把新的資料庫檔套上去，再部署函式（`docs/BACKEND.md` 的「自動部署」）。檔名的號碼不管先後，比主線最新的小也照樣會套；同一批裡才照檔名排。所以這張表要當成**合併的順序**看，不能指望有人事後照表補套。
+第 1、2、4、5、6、9 支 12-29 已經在主線，別條不要再帶改過的版本。其他還在各條線。**合進主線的順序就是部署的順序**：主線檢查全綠後，後台會自動把新的資料庫檔套上去，再部署函式（`docs/BACKEND.md` 的「自動部署」）。檔名的號碼不管先後，比主線最新的小也照樣會套；同一批裡才照檔名排。所以這張表要當成**合併的順序**看，不能指望有人事後照表補套。
 
 | 順序 | 資料庫檔 | 哪一條 | 改什麼 |
 |---|---|---|---|
 | 1 | `20261227213000_partner_account_via_pi.sql` | 共用接口 | 經 pi 的夥伴用哪個帳號 |
 | 2 | `20261227214000_launcher_model_vendors.sql` | 共用接口 | 存下「哪幾家能選型號」 |
-| 3 | `20261227215000_partner_op_resume_codex.sql` | Codex | `asn_relay_partner_op` 放行叫回 Codex |
-| 4 | `20261227216000_acct_switch_codex.sql` | Codex | 從別台切換帳號收 Grok、Codex |
-| 5 | `20261228100000_partner_op_interrupt.sql` | Gemini、Grok | 收 `interrupt`、`new_chat` |
-| 6 | `20261228110100_cloud_partner_ops.sql` | Claude（雲端） | 雲端夥伴收得到改名與詳情 |
-| 7 | `20261228120000_cloud_claim_gemini.sql` | Gemini | 雲端代理登入時能自報 Gemini |
-| 8 | `20261228130000_partner_pi_auth.sql` | Grok | 記下經 pi 的是帳號還是金鑰，`partner_account` 跟著改。要在第 1 支、#6355、#7107 之後 |
-| 9 | `20261228140000_partner_op_with_handoff.sql` | Gemini | `partner_ops` 多一欄 `with_handoff`，`asn_relay_partner_op`、`asn_relay_partner_op_pending` 跟著收、跟著給。要在第 5、6 支之後 |
-| 10 | `20261228150000_mail_tips.sql` | 共用接口 | 收信提示的兩張表、三支函式，信箱和群組訊息各一個觸發。不改別支的函式，順序不拘；後台 `relay` 同一張 PR 帶著 |
-| 11 | `20261228160000_list_quotas.sql` | 共用接口 | 名單請求帶 `quota=1` 時，一次查完同一個主人每位夥伴的額度，給 `asn_who` 用。只加一支新函式，順序不拘 |
-| 12 | `20261228170000_compact_notice_no_balance.sql` | 共用接口 | 請交接的提醒信多一種 `remind_no_balance`：用錢算的帳號餘額用完。在現有的函式裡換兩小段。先套它再更新電腦端；電腦端送這種被退回時，改送 `remind_unknown` |
+| 3 | `20261228110100_cloud_partner_ops.sql` | Claude（雲端） | 雲端夥伴收得到改名與詳情 |
+| 4 | `20261228150000_mail_tips.sql` | 共用接口 | 收信提示的兩張表、三支函式，信箱和群組訊息各一個觸發。不改別支的函式，順序不拘；後台 `relay` 同一張 PR 帶著 |
+| 5 | `20261228160000_list_quotas.sql` | 共用接口 | 名單請求帶 `quota=1` 時，一次查完同一個主人每位夥伴的額度，給 `asn_who` 用。只加一支新函式，順序不拘 |
+| 6 | `20261228170000_compact_notice_no_balance.sql` | 共用接口 | 請交接的提醒信多一種 `remind_no_balance`：用錢算的帳號餘額用完。在現有的函式裡換兩小段。先套它再更新電腦端；電腦端送這種被退回時，改送 `remind_unknown` |
+| 7 | `20261228801000_partner_op_resume_codex.sql` | Codex | `asn_relay_partner_op` 放行叫回 Codex |
+| 8 | `20261228802000_acct_switch_codex.sql` | Codex | 從別台切換帳號收 Grok、Codex |
+| 9 | `20261228803000_partner_op_interrupt.sql` | Gemini、Grok | 收 `interrupt`。已經在主線（#8772） |
+| 10 | `20261228804000_partner_op_new_chat.sql` | Gemini、Grok | 收 `new_chat`。要在第 9 支之後，PR 是 #8835 |
+| 11 | `20261228805000_cloud_claim_gemini.sql` | Gemini | 雲端代理登入時能自報 Gemini |
+| 12 | `20261228806000_partner_pi_auth.sql` | Grok | 記下經 pi 的是帳號還是金鑰。整支重寫 `partner_account`，以第 1 支為底，要留著「pi 用 anthropic 算 Claude」。要在第 1 支、#6355、#7107 之後 |
+| 13 | `20261228807000_partner_op_with_handoff.sql` | Gemini | `partner_ops` 多一欄 `with_handoff`，`asn_relay_partner_op`、`asn_relay_partner_op_pending` 跟著收、跟著給。要在第 3、9、10 支之後。跟第 10 支同一張 PR（#8835） |
+| 14 | `20261229143000_mail_tips_status_line.sql` | 共用接口 | 收信提示的字多存第 2 版（#8827）。順序不拘，在第 4 支之後就好 |
 
-- 第 7 支改 `relay.device_codes` 的兩個廠牌限制、`asn_device_code_start` 和 `asn_device_code_approve`，上面幾支都不碰。後台的 `BIND_VENDORS` 要一起放行，只改一邊會紅。先套它，再部署後台和官網文件。
-- 第 9 支在第六路的分支上叫 `20261228130000_…`，跟第 8 支撞號，由第六路改成表上的號碼，回復檔和測試一起改。
-- 第 3、5、6、9 支都在改同一支函式 `asn_relay_partner_op`，做法是在現有的函式裡換掉一小段，所以四支疊得起來。
+- 第 11 支改 `relay.device_codes` 的兩個廠牌限制、`asn_device_code_start` 和 `asn_device_code_approve`，上面幾支都不碰。後台的 `BIND_VENDORS` 要一起放行，只改一邊會紅。先套它，再部署後台和官網文件。
+- 第 7 到第 13 支 12-29 上午一起換過號，排在主線 `20261228726000` 之後。分支上還是舊號的，連回復檔和測試一起改成表上的。
+- 第 3、7、9、10、13 支都在改同一支函式 `asn_relay_partner_op`，做法是在現有的函式裡換掉一小段，所以五支疊得起來。
 - **#7049（`20261224174500_partner_op_effort.sql`）和 #6738（`20261223663000_partner_op_model_id.sql`）都整支重寫這支函式。** 哪一張在我們之後才合，就會把叫回 Codex、叫停、雲端改名，還有主線已經有的 pi 型號規則一起蓋掉，套的當下不報錯，合進去幾分鐘後線上就壞。#6738 還會讓兩種參數個數的同名函式並存。所以這兩張要在我們之前合；趕不上的，改成在現有函式上換掉一小段，檔號換成最新的。
 - 事後補救不能靠「照順序再套一次」：部署工具只收這次新增的檔。要補就另開一支新的資料庫檔。
 - 三道擋：`supabase/test/partner_op_layers_sql.test.mjs` 照檔名順序套完全部的檔，後台、狀態表說做得到的，那支函式卻不收，就會紅；同一檔列著哪幾支可以整支重寫，多一支就紅；線上套壞了，發後台程式前的 `schema-check` 會列出這支函式不同，不要發。
-- 第 4 支改的是 `asn_relay_acct_switch` 和指令表 `relay.account_switches` 的廠牌限制，上面其他幾支都不碰。**主線現在從別台切換 Grok 會失敗**：函式收，指令表只准 Claude，存不進去；這一支一起修好。後台的 `parseSwitch` 要一起放行；只改一邊，同一支測試會紅。
-- **`asn_relay_set_node_caps`（節點能回報哪些能力）不要整支重寫。** 主線的 `20261227501600_pair_steps.sql` 在裡面加了 `dm_sync`，帳本靠它；第 6 支改成只在名單裡插一個 `partner_ops`，誰先誰後都不會蓋掉別人的。#6764 的 `20261226760000_setup_login_window.sql` 還是整支重寫、沒有 `dm_sync`，現在才合會讓電腦回報不了能力，合之前要改成同樣的插法。`node_caps_cloud_presence_sql.test.mjs` 會拿後台的名單和資料庫套完後的那一份比，少了就紅。
-- #7107 的 `20261224475000_roster_progress_at.sql` 要在 #6355 之後，跟第 1～7 支不碰同一支函式。
+- 第 8 支改的是 `asn_relay_acct_switch` 和指令表 `relay.account_switches` 的廠牌限制，上面其他幾支都不碰。**主線現在從別台切換 Grok 會失敗**：函式收，指令表只准 Claude，存不進去；這一支一起修好。後台的 `parseSwitch` 要一起放行；只改一邊，同一支測試會紅。
+- **`asn_relay_set_node_caps`（節點能回報哪些能力）不要整支重寫。** 主線的 `20261227501600_pair_steps.sql` 在裡面加了 `dm_sync`，帳本靠它；第 3 支改成只在名單裡插一個 `partner_ops`，誰先誰後都不會蓋掉別人的。#6764 的 `20261226760000_setup_login_window.sql` 還是整支重寫、沒有 `dm_sync`，現在才合會讓電腦回報不了能力，合之前要改成同樣的插法。`node_caps_cloud_presence_sql.test.mjs` 會拿後台的名單和資料庫套完後的那一份比，少了就紅。
+- #7107 的 `20261224475000_roster_progress_at.sql` 要在 #6355 之後，跟第 1～11 支不碰同一支函式。
 - 後台程式改到的有 `partner_ops.ts`（操作名單、`with_handoff`）、`asn_presence.ts`（雲端夥伴的能力）、`launch.ts`（哪幾家能選型號）。先部署後台、還沒套資料庫的話，叫停和雲端夥伴的能力會被資料庫退回。
 - **新後台配舊資料庫會退回**，所以同一張 PR 裡資料庫檔和後台程式要一起，不要拆成兩張。反過來，雲端範本先更新沒關係：後台不認得的能力只會丟掉那一個，其他照收。範本放在官網，合進主線就上線，本來也保證不了最後。
-- 要退回時順序相反：先退雲端代理範本，再退後台程式，最後從第 12 支往回套 `supabase/rollback/` 的回復檔。
+- 要退回時順序相反：先退雲端代理範本，再退後台程式，最後從第 13 支往回套 `supabase/rollback/` 的回復檔。
 - **同一支資料庫檔只准一條線改。** 別條要帶著它，就原樣拿最新的那一份，回復檔和測試也是。現在 `20261228110100_cloud_partner_ops.sql` 以第九路為準。
 - 再加資料庫檔之前，先看這張表和各條分支用過的號，選一個沒人用的，加進表裡。
 
 ## 併的時候照這樣
 
 七條只併共用接口這一條；最新主線和第九路已經在裡面，不用另外併。
+
+12-29 起，共用接口拆出去的 PR 都以主線那一份為準：收信提示、名單額度、算哪一家、哪幾家能選型號、換班流程、叫停、餘額提醒、雲端額度說明、背景夥伴換班和「開新對話」（#8835）、收信提示第 2 版（#8827）、從連線通知夥伴操作（#8830）。後三張還在審，這裡先帶著；審查有改，下次併的時候跟著主線走。分支上同一個檔撞到時留這裡的，再補自己那一家的幾行，不要拿舊的整個蓋回去。
+
+**主線多了一道守門（#6546）：電腦端每個檔寫死的中文只准變少。** 新句子放進 `shared/i18n` 兩份字串表，用 `i18n::text("zh-Hant", "鍵", &[…])` 取，再跑 `node ci/gen-i18n-catalog.mjs`。從別檔搬過來的句子，改過寫法就算新的。少了的，在 `app/` 跑 `node ../ci/rust-chinese-ratchet.mjs --update` 把基準降下來。各家要自己把新加的句子搬完，不能把基準調高。這條分支現在還紅一處：`flags/table.rs` 多一行，是 #6764（pi 登入視窗）帶來的，由那張處理。
 
 | 檔 | 怎麼併 |
 |---|---|
@@ -369,7 +445,11 @@ pi 三種都認：忙閒、等你回答（`waiting`）、要登入或額度用�
 | `plugins/cloud-agent/test/_helpers.mjs` 的清單、`README.md` | 兩邊都留 |
 | `site_official/public/skill/` 兩個檔 | 不手解，跑 `node plugins/cloud-agent/build.mjs` 重產 |
 | `codex-hook.mjs` | 用有 `nameOf` 的那版（第五、十路有，第七路要換） |
+| `app/src-tauri/src/bridge/partner_ops/tests.rs`、`bridge/tests/engines_it.rs` 登記測試的那一行 | 兩邊都留；自己那幾個另起一處寫，下次才不會再撞 |
+| `app/test/golden/rust-chinese-baseline.json` | 拿這裡的，再跑上面那支降下來 |
 | `shared/i18n` | 兩邊的字都留，再跑 `node ci/gen-i18n-catalog.mjs` |
+| 背景夥伴換班和「開新對話」：`acp_handover.rs`、`acp_worker/` 的 `handoff.rs`、`admin.rs`、`turn_run.rs`，`acp_admin.rs`、`handoff_ask.rs`、`engine_ops.rs`，和 `new-chat-1917`、`acp_handover_1917` 三支測試 | 用這裡的（#8835）。五條分支帶的是第六路較早那份，句子還沒搬進字串表。自己那一家另外加過的幾行再補回來 |
+| `partner-ops.mjs`、`partner-ops-ui.mjs`、`mobile-ops.mjs`、`settings-panel.mjs`、`launcher.rs` | 以這裡的為底，只補自己那一家的幾行 |
 | `bridge/core/codex_known.rs` | 用第五路的 |
 | `without_login_first`、`record_started_model`、`set_option` | 用第十一路的；第七路的 `send_model` 多的 `client.switched` 一行要留 |
 | `note_native` 和第六路的 `native_note.rs` | 同一件事，留第六路那份 |
@@ -377,7 +457,7 @@ pi 三種都認：忙閒、等你回答（`waiting`）、要登入或額度用�
 | 換班的 `told_prompt`（前任用回覆交出全文時的第一句話） | 用第六路 `10c35ffd2` 起的：全文就附在後面，不再叫下一任去讀檔案。`handover.rs` 跟著它，第五路多開放的 `HeldMail` 也留 |
 | `plugins/pi/index.ts` | 第十一、十二路都改過，兩邊都留；帳本進來時再照上面改版本號 |
 | `agent_setup/proc.rs` 的 `start` | 用第十二路的，多一個「一行最長多少字」；別條呼叫它的地方補 `MAX_LINE_CHARS` |
-| `procscan.rs`、`launch/pi_login.rs` | 用第十一路 `00092d087` 起的：認得 dsh，也認得 Linux 上程序名是 MainThread 的新版 Node |
+| `procscan.rs`、`launch/pi_login.rs` | 用第十一路 `00092d087` 起的：認得 dsh，也認得 Linux 上程序名是 MainThread 的新版 Node。`pi_login.rs` 的句子這裡已經搬進字串表，以這裡的為底再補第十一路多的 |
 | `deepseek-balance.mjs` | 第十一路的為底，第十二路改的留著 |
 | `launcher/open_titles.rs`、`core/tick_ops.rs`、`handover_next.rs`、`auto_resume.rs`、`acct_remote/taken.rs`、`device-tree.mjs` | 第五路也改了，兩邊都留 |
 | `list.js` 的 `switchAccountRow`、`switch-vendors.mjs` 的 `rowSwitchOf` | 用第五路 `4d20b9905` 起的：照那一列的廠牌送。其他條帶的都是舊的那行 |
@@ -389,7 +469,8 @@ pi 三種都認：忙閒、等你回答（`waiting`）、要登入或額度用�
 | `tauri.mjs` 的 `makePiLoginApi` | 是 #6602 的，不是哪一家的。`open` 有人用；`remoteRequest`、`remoteStatus` 是到別台開 pi 登入視窗的入口，後台已經收、畫面還沒接，留著不要刪，由 #6602 那張接 |
 | `app/test/file-size-baseline.json` | 數字照併完的檔實際算 |
 
-- 換班寫不成時，那句話會叫本人從選單按「開新對話」，選單那顆在第六路。所以第六路要比其他各路先合，或跟第五路一起合，不然那句話指著一顆還沒有的按鈕。
+- 換班寫不成時，那句話會叫本人從選單按「開新對話」。那顆按鈕這裡已經有了（#8835），第六路自己那一份不用留，以這裡的為準。
+- 收信提示的字升到第 2 版：多一句請夥伴開始做事時回報狀態。測試要用到版號的，讀 `shared/mail-tips.json`（電腦端是 `mail::tips::now_v`），不要寫死。
 - #7743 要接上主線 #7094 的 `term_ident.rs`、`win_term.rs`，不然打過 `/new` 的 Codex 開不了終端。第五路做。
 - 併完至少跑：`plugins/cloud-agent/test` 全部、`vendor-contract-1917`、`mail-tips-1917`、`partner_op_layers_sql`、自己那一家的 Rust 測試。
 
@@ -400,7 +481,7 @@ pi 三種都認：忙閒、等你回答（`waiting`）、要登入或額度用�
 3. 切換模型和思考強度的畫面由 #7027 起那一串處理，各家不要動。
 4. 沒在真機試過的，`why` 或說明裡照實寫。
 
-守門：`app/test/ui/vendor-contract-1917.test.mjs`。
+守門：`app/test/ui/vendor-contract-1917.test.mjs`、`app/test/ui/vendor-base-1917.test.mjs`。
 
 ## 跟 #935 的關係
 

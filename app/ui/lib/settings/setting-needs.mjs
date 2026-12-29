@@ -79,6 +79,7 @@ export const ITEM_NEEDS = build(
   group([], 'projectOrder', 'file.me.projectOrder'),
   group([], 'file.me.projects', 'file.me.projectsOwner'),
   group([], 'sortBy', 'file.me.sortBy'),
+  group([], 'rowLine', 'file.me.rowLine'),
   group([], 'app.usage-bar', 'file.local.asnUsageBar'),
   group([], 'avatar-style', 'file.local.asnAvatarStyle'),
   group([], 'app.list-pane-w', 'file.local.asnListPaneW'),

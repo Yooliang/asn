@@ -151,9 +151,9 @@ fn _7863_接不回的講得出原因_而且不開視窗() {
     let no = || false;
     let sid = sid_of("a04");
     let e = pi_entry("接回丁", &sid);
-    assert_eq!(r.launch(&e, &never, &no), Err(pi_session::PI_NO_AGENT_DIR.to_string()));
+    assert_eq!(r.launch(&e, &never, &no), Err(pi_session::no_agent_dir()));
     r.talked(&sid_of("a05"));
-    assert_eq!(r.launch(&e, &never, &no), Err(pi_session::PI_NEVER_TALKED.to_string()));
+    assert_eq!(r.launch(&e, &never, &no), Err(pi_session::never_talked()));
     r.talked(&sid);
     let mut outside = rig();
     outside.config.cwd_allow.clear();
@@ -162,9 +162,9 @@ fn _7863_接不回的講得出原因_而且不開視窗() {
     let mut bare = rig();
     bare.config.profiles.clear();
     bare.talked(&sid);
-    assert_eq!(bare.launch(&e, &never, &no), Err(NO_PI.to_string()));
+    assert_eq!(bare.launch(&e, &never, &no), Err(i18n::text(LANG, "pi.resume_no_profile", &[])));
     std::fs::remove_dir_all(&r.work).unwrap();
-    assert_eq!(r.launch(&e, &never, &no), Err(FOLDER_GONE.to_string()));
+    assert_eq!(r.launch(&e, &never, &no), Err(i18n::text(LANG, "pi.resume_no_folder", &[])));
 }
 
 #[test]

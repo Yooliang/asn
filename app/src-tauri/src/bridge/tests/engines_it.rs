@@ -3,9 +3,9 @@ use crate::bridge::engines::{self, EngineCtx, EngineEvent, EngineSet, Notice, Pi
 use crate::bridge::engines::acp_admin::by_shown::ByShown;
 use std::path::{Path, PathBuf};
 use tokio::sync::mpsc::UnboundedReceiver;
-mod agy_steps_it; mod acp_tips_1917_it; mod attach_ready_7795_it; mod rename_3951_it; mod acp_down_it; mod acp_refused_7748_it; mod grok_handover_7824_it;
+mod agy_steps_it; mod attach_ready_7795_it; mod rename_3951_it; mod acp_down_it; mod acp_halt_7962_it; mod acp_handover_1917_it; mod acp_refused_7748_it; mod grok_handover_7824_it;
 mod reply_id_it; mod half_done_it; mod long_reply_it; mod ledger; mod acp_plan_it; mod acp_later_it; mod reopen_twice_it;
-mod codex_usage_2760_it; mod acp_usage_2760_it; mod codex_state_4488_it; mod codex_closed_7689_it; mod codex_paused_7690_it; mod codex_restart_7708_it; mod quota_spent_8277_it; mod lost_notice_8510_it; mod codex_late_8511_it; mod room_later_8712_it; mod acp_halt_7962_it; mod acp_handover_1917_it; mod worker_slash_1917_it; mod codex_swap_mail_1917_it; mod codex_new_talk_7743_it; mod acp_options_1917_it; mod mcode_1917_it; mod codex_quiet_7006_it; mod codex_slash_1917_it;
+mod codex_usage_2760_it; mod acp_usage_2760_it; mod codex_state_4488_it; mod codex_closed_7689_it; mod codex_paused_7690_it; mod codex_restart_7708_it; mod quota_spent_8277_it; mod lost_notice_8510_it; mod codex_late_8511_it; mod room_later_8712_it; mod worker_slash_1917_it; mod codex_swap_mail_1917_it; mod codex_new_talk_7743_it; mod acp_options_1917_it; mod mcode_1917_it; mod codex_quiet_7006_it; mod codex_slash_1917_it; mod acp_tips_1917_it;
 fn now() -> u64 {
     crate::heartbeat::now_ms()
 }
@@ -1668,7 +1668,7 @@ async fn acp_切換模型_原生切換不重開_下一輪用新模型_對話接�
     h.put_pull(to_agent(3, "Grok", "三")).await;
     h.wait("回覆3", |h| h.fr.sent().len() == 3).await;
     assert!(h.bodies()[2].contains("模型=grok-4.6"), "重開後照新模型：{}", h.bodies()[2]);
-    assert!(h.log_text().contains("已套用記下的模型 grok-4.6"), "{}", h.log_text());
+    assert!(h.log_text().contains("saved model grok-4.6 applied"), "{}", h.log_text());
 }
 
 #[tokio::test]
@@ -1708,7 +1708,7 @@ async fn acp_記下的模型檔壞了_照原設定啟動並記log_記下的模�
     h.put_pull(to_agent(2, "Grok", "二")).await;
     h.wait("回覆2", |h| h.fr.sent().len() == 2).await;
     assert!(h.bodies()[1].contains("模型=grok-4.7"), "{}", h.bodies()[1]);
-    assert!(h.log_text().contains("記下的模型 grok-0 不在這個 agent 列出的可選模型裡，照預設跑"), "{}", h.log_text());
+    assert!(h.log_text().contains("saved model grok-0 is not in the list the agent offers, using its default"), "{}", h.log_text());
 }
 
 #[tokio::test]

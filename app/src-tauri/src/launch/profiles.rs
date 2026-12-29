@@ -24,7 +24,7 @@ pub struct Profile {
 
 impl Profile {
     pub fn why_disabled(&self) -> Option<String> {
-        self.disabled.then(|| if self.disabled_reason.is_empty() { "這個模型目前無法從這裡啟動".into() } else { self.disabled_reason.clone() })
+        self.disabled.then(|| if self.disabled_reason.is_empty() { crate::i18n::text("zh-Hant", "launch.off_here", &[]) } else { self.disabled_reason.clone() })
     }
 }
 

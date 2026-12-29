@@ -31,7 +31,7 @@ impl Reopen {
         match self {
             Reopen::Load => client.load_session(sid, cwd).await,
             Reopen::Resume => client.resume_session(sid, cwd).await,
-            Reopen::Never => Err(RpcError { message: "這個 agent 沒有宣告能接回既有的對話".into(), code: None }),
+            Reopen::Never => Err(RpcError { message: "the agent did not say it can resume a session".into(), code: None }),
         }
     }
 }
@@ -92,15 +92,15 @@ impl AcpDriver {
             return;
         }
         if !list.iter().any(|m| m == want) {
-            (self.a.log)(format!("記下的模型 {want} 不在這個 agent 列出的可選模型裡，照預設跑"));
+            (self.a.log)(format!("saved model {want} is not in the list the agent offers, using its default"));
             return;
         }
         match self.send_model(client, sid, want).await {
             Ok(()) => {
                 self.sh.models.lock().unwrap().1 = Some(want.to_string());
-                (self.a.log)(format!("已套用記下的模型 {want}"));
+                (self.a.log)(format!("saved model {want} applied"));
             }
-            Err(e) => (self.a.log)(format!("套用記下的模型 {want} 失敗，照預設跑：{}", e.message)),
+            Err(e) => (self.a.log)(format!("saved model {want} was not applied, using the default: {}", e.message)),
         }
     }
 
@@ -113,7 +113,7 @@ impl AcpDriver {
         let option = self.sh.model_option.lock().unwrap().clone();
         let Some(option) = option else { return client.set_model(sid, model).await };
         let fail = |message: String| Err(RpcError { message, code: None });
-        let Some(value) = option.value_of(model) else { return fail(format!("可選的模型裡沒有 {model}")) };
+        let Some(value) = option.value_of(model) else { return fail(crate::i18n::text("zh-Hant", "acp.model_unknown", &[("model", model)])) };
         let after = ModelOption::of(&client.set_option(sid, &option.id, value).await?);
         let runs = after.as_ref().and_then(|o| o.current.clone());
         if let Some(o) = after {
@@ -122,7 +122,10 @@ impl AcpDriver {
         if runs.as_deref() == Some(model) {
             return Ok(());
         }
-        fail(format!("送出 {model} 後，程式回報用的是 {}", runs.unwrap_or_else(|| "（沒有說）".into())))
+        fail(match runs {
+            Some(runs) => crate::i18n::text("zh-Hant", "acp.model_not_taken", &[("model", model), ("runs", &runs)]),
+            None => crate::i18n::text("zh-Hant", "acp.model_not_told", &[("model", model)]),
+        })
     }
 }
 

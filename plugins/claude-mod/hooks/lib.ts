@@ -10,6 +10,7 @@ export type SendInput = {
 }
 
 export const MAX_FILES = 4
+export const SEND_TIMEOUT_MS = 120000
 
 export function sendFiles(i: SendInput): string[] {
   return (Array.isArray(i.files) ? i.files : []).map(f => String(f ?? '').trim()).filter(Boolean)
@@ -90,7 +91,10 @@ export function splitCommand(command: string): CmdSegment[] {
   let i = 0
   while (i < n) {
     const c = command[i]
-    if (c === '@' && (command[i + 1] === '"' || command[i + 1] === "'") && (command[i + 2] === '\n' || command[i + 2] === '\r')) {
+    if ((c === '\\' || c === '`') && command[i - 1] !== c && (command[i + 1] === '\n' || (command[i + 1] === '\r' && command[i + 2] === '\n'))) {
+      endTok()
+      i += command[i + 1] === '\r' ? 3 : 2
+    } else if (c === '@' && (command[i + 1] === '"' || command[i + 1] === "'") && (command[i + 2] === '\n' || command[i + 2] === '\r')) {
       has = true
       const q = command[i + 1]
       let j = command.indexOf('\n', i)
@@ -235,8 +239,16 @@ export function asnBlocks(text: string): AsnBlock[] {
 }
 
 export function capBody(text: string): string {
-  const chars = [...text]
-  return chars.length > BODY_LIMIT ? `${chars.slice(0, BODY_LIMIT - 30).join('')}\n…（內容過長，已截斷）` : text
+  if (text.length <= BODY_LIMIT) return text
+  const suffix = '\n…（內容過長，已截斷）'
+  let used = 0
+  let out = ''
+  for (const ch of text) {
+    if (used + ch.length > BODY_LIMIT - suffix.length) break
+    used += ch.length
+    out += ch
+  }
+  return `${out}${suffix}`
 }
 
 const ASKING = '（對方在問）'

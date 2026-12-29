@@ -56,8 +56,28 @@ export function replyTarget(m, { friend, meName, index } = {}) {
   if (!excerpt) return null
   const mine = m.k === 'me'
   const author = mine ? String(meName || '我') : String(m.who || friend?.nick || '對方')
-  const can = friend?.room === true && !mine && (friend.mentionable ?? []).some(t => t.label === author)
-  return { author, excerpt, shown: quoteShown({ excerpt }, m).text, seq: Number.isInteger(m.seq) ? m.seq : undefined, index, mention: can ? author : '', ...(can ? { names: friend.mentionable.map(t => t.label) } : {}) }
+  const target = { author, excerpt, shown: quoteShown({ excerpt }, m).text, seq: Number.isInteger(m.seq) ? m.seq : undefined, index, mention: '' }
+  if (mine || friend?.room !== true) return target
+  if (m.fk && friend.names) return replyNow({ ...target, fk: m.fk, ...(m.pid ? { pid: m.pid } : {}) }, friend)
+  return { ...target, ...mentionOf(friend, author) }
+}
+
+function mentionOf(friend, author) {
+  const names = (friend.mentionable ?? []).map(t => t.label)
+  return names.includes(author) ? { mention: author, names } : { mention: '' }
+}
+
+export function memberKeyNow({ fk, pid }, { names, partners }) {
+  const moved = pid && Object.keys(partners ?? {}).find(key => partners[key] === pid)
+  if (moved) return moved
+  return names?.[fk] && !(pid && partners?.[fk]) ? fk : ''
+}
+
+export function replyNow(target, friend) {
+  if (!target?.fk || friend?.room !== true || !friend.names) return target
+  const fk = memberKeyNow(target, friend), author = friend.names[fk] || target.author
+  const said = fk && !target.quiet ? mentionOf(friend, author) : { mention: '' }
+  return author === target.author && said.mention === target.mention ? target : { ...target, author, ...said }
 }
 
 export function composeReply(target, draft) {

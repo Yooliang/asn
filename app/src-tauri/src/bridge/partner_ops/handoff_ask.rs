@@ -36,26 +36,22 @@ fn ask_head(who: Notifier, ctx_pct: Option<u8>, compactions: Option<u32>) -> Str
     };
     let pct = ctx_pct.map_or_else(|| UNKNOWN.to_string(), |p| format!("{p}%"));
     let n = compactions.map_or_else(|| UNKNOWN.to_string(), |n| n.to_string());
-    format!("{who}通知該換手了，目前上下文為 {pct}，已壓縮 {n} 次，手上有子代理就讓它做完收尾，再寫交接。")
+    crate::i18n::text("zh-Hant", "handoff.time_to_switch", &[("who", who), ("pct", &pct), ("times", &n)])
 }
 
 pub(crate) fn ask_handoff_text(who: Notifier, ctx_pct: Option<u8>, compactions: Option<u32>, path: &Path) -> String {
-    format!(
-        "{}請把交接寫到 {}，寫完不用回信。\n{HANDOFF_DETAIL_RULES}\n{HANDOFF_WAIT_NEXT}",
-        ask_head(who, ctx_pct, compactions),
-        path.display()
-    )
+    format!("{}請把交接寫到 {}，寫完不用回信。\n{HANDOFF_DETAIL_RULES}\n{HANDOFF_WAIT_NEXT}", ask_head(who, ctx_pct, compactions), path.display())
 }
 
 pub(crate) fn ask_handoff_reply_text(who: Notifier, ctx_pct: Option<u8>, compactions: Option<u32>) -> String {
-    format!("{}直接用這一則回覆寫出交接全文，不用寫成檔案，也不用做別的事。\n{HANDOFF_DETAIL_RULES}", ask_head(who, ctx_pct, compactions))
+    format!("{}{}\n{HANDOFF_DETAIL_RULES}", ask_head(who, ctx_pct, compactions), crate::i18n::text("zh-Hant", "handoff.reply_here", &[]))
 }
 
 pub(crate) fn hold_notice_text(why: &crate::bridge::compact::Why, compactions: u32, path: Option<&Path>) -> String {
     use crate::bridge::compact::Why;
     let reason = match why {
         Why::Quota { which, pct, limit } => format!("{which}額度只剩 {pct}%，額度用到 {limit}% 以前才會自動換班"),
-        Why::NoBalance => "餘額用完，要先加值".to_string(),
+        Why::NoBalance => crate::i18n::text("zh-Hant", "handoff.no_balance", &[]),
         _ => "讀不到額度，不確定夠不夠".to_string(),
     };
     let at = path.map(|p| format!("，寫到 {}", p.display())).unwrap_or_default();

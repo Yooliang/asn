@@ -218,8 +218,13 @@ pub fn spot(home: &Path, sid: &str, pid: u32, now_ms: u64, alive: impl Fn(u32) -
 }
 
 pub const SELF_OPS_EXT: u64 = 7;
-pub const OLD_EXT_SELF_OPS: &str = "這個 pi 的 ASN 擴充太舊，還不能這樣做；請更新 pi 的 ASN 擴充並重開 pi 再試";
-const NOT_WORKING: &str = "它現在沒有在做事，不用停";
+pub fn old_ext_self_ops() -> String {
+    crate::i18n::text("zh-Hant", "pi.old_ext", &[])
+}
+
+fn not_working() -> String {
+    crate::i18n::text("zh-Hant", "partner.interrupt_idle", &[])
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Ran {
@@ -233,7 +238,7 @@ fn ready_for_self_ops(home: &Path, sid: &str, env: &SetModelEnv) -> Result<u64, 
     let start = (env.now)();
     live_window(home, sid, start, env.alive).ok_or(NO_PI_WINDOW)?;
     if window_ext(home, sid) < SELF_OPS_EXT {
-        return Err(OLD_EXT_SELF_OPS.into());
+        return Err(old_ext_self_ops());
     }
     Ok(start)
 }
@@ -245,17 +250,17 @@ fn done(v: &Value) -> bool {
 pub fn abort(home: &Path, sid: &str, env: &SetModelEnv) -> Result<(), String> {
     let start = ready_for_self_ops(home, sid, env)?;
     if window_busy(home, sid, start, env.alive) != Some(true) {
-        return Err(NOT_WORKING.into());
+        return Err(not_working());
     }
     let id = next_request_id('a', start);
     write_request(home, sid, &id, &json!({ "v": 1, "id": id, "op": "abort", "at": start }))?;
     let mut waited = 0;
     loop {
         if let Some(r) = read_control_result(home, sid, &id) {
-            return if done(&r) { Ok(()) } else { Err(NOT_WORKING.into()) };
+            return if done(&r) { Ok(()) } else { Err(not_working()) };
         }
         if waited >= env.wait_ms {
-            withdraw_request(home, sid, &id).map_err(|e| format!("pi 沒有回應，這個請求也收不回來，之後可能會照做：{e}"))?;
+            withdraw_request(home, sid, &id).map_err(|e| crate::i18n::text("zh-Hant", "pi.request_stuck", &[("why", &e.to_string())]))?;
             return Err(NO_ANSWER.into());
         }
         (env.sleep)(env.poll_ms);
@@ -270,7 +275,7 @@ pub fn run_command(home: &Path, sid: &str, command: &str, args: &str, env: &SetM
     let r = await_request(home, sid, &id, env, json!({ "did": "queued" }), |v| match v.get("error").and_then(Value::as_str) {
         _ if done(v) => Ok(v.clone()),
         Some("terminal_only") => Ok(json!({ "did": "terminal_only" })),
-        _ => Err("pi 沒能執行這個指令".to_string()),
+        _ => Err(crate::i18n::text("zh-Hant", "pi.not_run", &[])),
     })?;
     Ok(match r.get("did").and_then(Value::as_str) {
         Some("queued") => Ran::Queued,

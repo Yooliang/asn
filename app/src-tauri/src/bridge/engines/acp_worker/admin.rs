@@ -126,7 +126,7 @@ impl Worker {
             return Err("這個工作者正在關閉".into());
         }
         if s.held {
-            return Err(super::handoff::WRITING.into());
+            return Err(crate::i18n::text(super::handoff::LANG, "handoff.writing", &[]));
         }
         if s.running || !s.queue.is_empty() {
             return Err("工作者正在處理信件，等它做完再試".into());

@@ -4,13 +4,15 @@ use super::super::opening::{self, Opener};
 use super::super::switch::Os;
 use super::KnownEntry;
 use crate::bridge::engines::pi_session;
+use crate::i18n;
 use std::path::{Path, PathBuf};
 
 const PI: &str = "pi";
-pub(super) const NOT_SEEN: &str = "pi 開了，但一直沒看到它上線，可能卡在啟動，或 ASN 的 pi 擴充沒載入，請到它的視窗看一下";
-const NO_FILE: &str = "找不到原本的對話紀錄，請手動喚醒";
-const NO_PI: &str = "這台電腦的啟動設定裡沒有 pi";
-const FOLDER_GONE: &str = "原本的工作資料夾已經不存在或不能用";
+const LANG: &str = "zh-Hant";
+
+pub(super) fn not_seen() -> String {
+    i18n::text(LANG, "pi.resume_not_seen", &[])
+}
 
 pub(super) fn is_pi(e: &KnownEntry) -> bool {
     e.engine == PI
@@ -66,12 +68,12 @@ impl Pi<'_> {
 
     pub fn launch(&self, config: &LaunchConfig, e: &KnownEntry, now: u64) -> Result<Option<u32>, String> {
         let sid = e.facts.session.as_str();
-        let found = pi_session::find(&self.agent_dir, sid).ok_or_else(|| pi_session::no_record_reason(&self.agent_dir, sid).unwrap_or(NO_FILE).to_string())?;
+        let found = pi_session::find(&self.agent_dir, sid).ok_or_else(|| pi_session::no_record_reason(&self.agent_dir, sid).unwrap_or_else(|| i18n::text(LANG, "pi.resume_no_record", &[])))?;
         if !config.profiles.contains_key(PI) {
-            return Err(NO_PI.into());
+            return Err(i18n::text(LANG, "pi.resume_no_profile", &[]));
         }
         if !Path::new(&found.cwd).is_dir() {
-            return Err(FOLDER_GONE.into());
+            return Err(i18n::text(LANG, "pi.resume_no_folder", &[]));
         }
         let mut req = LaunchReq { profile: PI, name: &e.name, cwd: found.cwd.clone() };
         check_launch(config, &mut req, &[], now)?;
