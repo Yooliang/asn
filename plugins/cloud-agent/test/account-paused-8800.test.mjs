@@ -82,6 +82,9 @@ test('#8800 poll.py：停用時這一輪結束、不留停收記號，下一輪�
   const late = await poll()
   assert.deepEqual([late.code, late.error, fs.existsSync(halt)], [4, 'tenant_inactive', false], '這一輪問過身分之後才停用')
   assert.match(late.note, /這個帳號目前停用中/)
+  w.st.extra = () => PAUSED
+  const sent = await runPython(['-c', 'import io, sys; sys.path.insert(0, sys.argv.pop(1)); sys.stdin = io.StringIO("內文"); import poll; sys.exit(poll.command(["send", "w/W-政策", "--no-reply"]))', home], w.env(home))
+  assert.equal(sent.stderr.trim(), '沒有送出：這個帳號目前停用中，恢復後要再送一次')
   w.st.extra = () => [401, { error: 'unauthorized', reason: 'unknown' }]
   assert.deepEqual([(await poll()).code, fs.existsSync(halt)], [5, true])
 }))
