@@ -92,6 +92,25 @@ supabase/
 - 選到別台時當場問登入狀態（#6956）：`acct_list` 帶 `ask: true`，授權照讀清單那一套（`asn_relay_acct_list`），過了才由 `askNode` 推一個 `{ v: 1, t: "cmd", kind: "acct_ask" }` 給那一台，那台立刻多回報一次帳號，不敲門鈴。給誰由 `public.asn_relay_link_cmd_node`（migration `20261224440000_link_cmd_node.sql`，唯讀，用設備代號查上一條那支函式）決定。回應是原本那份清單多一欄 `asked`：`true` 有送到、`false` 那台沒連著或送不到；後台或帳號沒開就沒有這一欄。部署順序：先套 migration，再發 relay 函式。回復檔 `supabase/rollback/20261224440000_link_cmd_node_down.sql`。
 - 部署順序：先套 migration，再發 relay 函式。回復檔 `supabase/rollback/20261224300000_link_push_down.sql`。
 
+### 常駐層：有變就說一聲（#8821，預設關）
+
+名單以外的東西變了，後台從常駐連線說一聲「哪一樣變了」，端就不用一直問。原本的門鈴不送這些：舊版收到不認得的門鈴會整批重抓。
+
+| 種類 | 什麼時候說 | 給誰 | 框裡還帶什麼 |
+| --- | --- | --- | --- |
+| `roster` | 名單門鈴響的時候，連線也送一份 | 名單門鈴要敲的那幾台 | 無 |
+| `launchers` | 這台回報的啟動設定摘要真的變了（各家型號清單「放了幾秒」不算） | 同帳號其他設備 | 無 |
+| `device_prefs`、`chat_pins` | 設備順序、對話釘選真的寫進去了 | 同一個人登入的每一端，包括改的那一端 | `rev`：新的版次，端手上一樣就不用再拉 |
+| `room_seen` | 本人在別台把群組往後讀了 | 同一個人的其他端 | `room`、`seq`：哪個群組、讀到第幾則，不用再問一次就能把紅點消掉 |
+
+- 只從 `_shared/link_push.ts` 的 `pushNews` 送，`relay/index.ts` 的 `tell` 是唯一呼叫點；框是 `{ v: 1, t: "bell", kind, … }`，沒有序號。
+- 有沒有變由資料庫函式說，沒變就不查也不送：`asn_relay_set_launcher`、`asn_account_device_prefs`、`asn_account_chat_pins` 真的寫了才回 `changed: true`，`asn_relay_group_read` 本人往後讀了才回 `seen_seq`。這兩個欄位只給後台自己看，不放進給用戶端的回應。
+- 給誰由 `public.asn_relay_link_news_nodes` 決定（唯讀）：帳號旗標 `link_push` 要開；雲端代理、停用的設備、登出或鎖住的網頁不給。一次最多 200 台，最近上線的優先。
+- **只給報過新版本的端**：端連上時在 `hello` 多帶 `news: 1`，Worker 的 `LINK_NEWS` 表記著哪一級、哪一種端收哪幾種。沒帶的一個字都不送。目前還沒有端會帶，等 #8823。
+- 後台用新的動作 `op: "news"` 叫 Worker；還沒更新的 Worker 不認得、會拒收，後台只記一行 `link_internal news rejected 400`，不影響別的事。
+- 整段在背景跑，查不到或送不到都不影響那次寫入。
+- 部署順序：先套 migration（`20261229140000_link_news.sql`），再發 relay 函式；Worker 先後都可以。回復檔 `supabase/rollback/20261229140000_link_news_down.sql`，退的時候先退 relay 函式。
+
 ### 忙閒狀態頻道的權限規則
 
 migration `20261219130000_presence_channel_policy.sql` 在 `realtime.messages` 建兩條只放行不拒絕的規則：`asn_presence_receive`（select）與 `asn_presence_send`（insert）。條件是 extension 為 presence、憑證宣告 `asn_scope` 為 presence、`asn_tenant` 非空、頻道名等於 `asn-pres-` 加 `asn_tenant`。門鈴與看畫面頻道是公開頻道，不受這兩條影響。只有我們發的憑證帶這些宣告，一般登入憑證不符。這支只加規則，用它的是桌面版與無視窗版的忙閒頻道（見下面 `presence_token`）；回復檔 `supabase/rollback/20261219130000_presence_channel_policy_down.sql` 只刪這兩條。這種規則 `schema-check` 看不到，套完要自己查 `pg_policies`。電腦加入忙閒頻道被 Realtime 拒（讀權不過）後，`20261224170000_presence_receive_broadcast.sql` 把 `asn_presence_receive` 的 extension 改成 broadcast 與 presence 兩種都放行（加入時 Realtime 也會查 broadcast 讀權；這是推論，部署後看電腦能不能加入來驗），送出規則 `asn_presence_send` 仍只放 presence；回復檔 `supabase/rollback/20261224170000_presence_receive_broadcast_down.sql` 換回只放 presence 的原條件。
@@ -116,7 +135,7 @@ migration `20261219130000_presence_channel_policy.sql` 在 `realtime.messages` �
 
 ### 常駐層：推下行與撤銷連線（#6212，預設關）
 
-後台要叫常駐層做事只走 `_shared/link_internal.ts`：`pushLink`（把下行推給指定節點，回送達幾條）與 `revokeLink`（撤銷一個節點，不給節點就是整個帳號）。兩個環境變數 `ASN_LINK_INTERNAL_SECRET`、`ASN_LINK_INTERNAL_URL` 任一個沒設就安靜略過，不連線、不多查資料庫。呼叫逾時 3 秒，失敗只記固定詞彙，不擋主動作，也不會讓回應變成失敗。
+後台要叫常駐層做事只走 `_shared/link_internal.ts`：`pushLink`（把下行推給指定節點，回送達幾條）、`newsLink`（同樣是推，但只給報過新版本的端，#8821）與 `revokeLink`（撤銷一個節點，不給節點就是整個帳號）。兩個環境變數 `ASN_LINK_INTERNAL_SECRET`、`ASN_LINK_INTERNAL_URL` 任一個沒設就安靜略過，不連線、不多查資料庫。呼叫逾時 3 秒，失敗只記固定詞彙，不擋主動作，也不會讓回應變成失敗。
 
 撤銷的觸發點都在動作成功之後，只呼叫、不改授權：網頁登出一筆（`web_logout`、`web_logout_node`、`device_web_logout`）撤那個網頁節點；全部登出（`web_logout_all`、`device_web_logout_all`）只撤這次登出的網頁節點（資料庫函式回傳的 `nodes`，含 35 分鐘內已登出的，最多 20 個），電腦與手機不斷；舊版資料庫沒回清單、清單形狀不對或太長時，退回撤整個帳號，電腦與手機會斷幾秒再自己連回來；金鑰重發兌換（`register` 帶 `reissue`）、設備換金鑰（`node_rotate_key`）、同一台重新登入換金鑰（`node_create` 回 `rotated`）撤那台；設備自己離開（`leave`）、移除雲端設備（`cloud_node_revoke`）、新設備取代舊設備（`device_replace`）撤被移除的那台。閒置過久、滿期限或被同一個瀏覽器的新登入取代而由資料庫收掉的網頁登入（#6843）：`asn_relay_web_touch` 把這次收掉的網頁節點放在回傳的 `ended`（`{ tenant, nodes }`），`gateWebRequest` 拿到就用 `revokeLinks` 撤那幾個；每天的清理收掉的，35 分鐘內那個網頁再來請求時一樣交出來；`ended` 只在後台用，不回給網頁。帳號的 `features.link_push` 被拿掉時，資料庫在 `relay.tenants.link_off_at` 記下時間（觸發器 `tenants_link_off`），之後 35 分鐘內同帳號的網頁來請求，`ended` 會帶這個帳號所有還有效的網頁節點（每筆登入最多 30 秒一次），請求本身照常成功；要一次關掉所有網頁連線見 `cloudflare/relay-proxy/README.md` 的「關掉常駐層」。金鑰重發兌換與移除雲端設備手上沒有帳號代號，用 `asn_relay_node_tenant`（migration `20261224310000_node_tenant.sql`，唯讀、只授權 service_role）查。
 

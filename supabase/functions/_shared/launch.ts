@@ -269,10 +269,7 @@ export function sanitizeLauncher(l: Json, dropped: string[] = []): Json | null |
   return out;
 }
 
-// 名單回報附的啟動設定摘要：整理後寫入。回要併進名單成功回應的欄位；摘要本身不是這個形狀回 null（呼叫端回 400）。
-// #2506：有丟才帶 launcher_dropped（筆數與原因代碼，與名單的 dropped 分開：那個鍵是被丟的夥伴名字）；
-// 資料庫沒寫進去帶 launcher_error（代碼），名單照回成功。兩個鍵舊版電腦端都忽略
-export async function applyLauncher(rpc: LaunchDeps["rpc"], node: string, raw: Json): Promise<Record<string, unknown> | null> {
+export async function applyLauncher(rpc: LaunchDeps["rpc"], node: string, raw: Json, onChanged: () => void = () => {}): Promise<Record<string, unknown> | null> {
   const reasons: string[] = [];
   const l = sanitizeLauncher(raw, reasons);
   if (l && "error" in l) return null;
@@ -288,7 +285,7 @@ export async function applyLauncher(rpc: LaunchDeps["rpc"], node: string, raw: J
   } else if (data?.error) {
     console.warn("set_launcher", node, data.error);
     extra.launcher_error = String(data.error);
-  }
+  } else if (data?.changed === true) onChanged();
   return extra;
 }
 
