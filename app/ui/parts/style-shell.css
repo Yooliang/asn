@@ -290,5 +290,7 @@ html.frame-native .win{padding:var(--sp-1) var(--sp-2);border:0}
 .g-point i{flex:none;display:grid;place-items:center;width:20px;height:1.6em}
 .g-point i::before{content:"";width:6px;height:6px;border-radius:50%}
 .guide-search{position:sticky;top:0;z-index:1}
+.guide-list .guide-search{top:-4px}
+.m-guide .guide-search{top:-12px}
 .guide-hit{font-weight:700;text-decoration:underline;text-underline-offset:2px}
 .guide-sec-head{margin:0;padding:var(--sp-3) var(--sp-2) var(--sp-1);font-size:var(--fs-2)}
