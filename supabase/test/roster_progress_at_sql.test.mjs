@@ -5,40 +5,20 @@ import { destructiveParts } from '../../release/migration_risk.mjs'
 import { SUPABASE_STUBS, migrationFiles, readMigration, runnable } from '../tools/schema-lib.mjs'
 
 closeAtEnd()
-const F = '20261224475000_roster_progress_at.sql'
+const F = '20261229915000_roster_progress_at.sql'
 const mig = readMigration(F)
 const down = readMigration(`../rollback/${F.replace('.sql', '_down.sql')}`)
 const files = migrationFiles()
-const fnOf = (sql, head) => {
-  const i = sql.toLowerCase().indexOf(`create or replace function ${head}(`)
-  assert.ok(i >= 0, head)
-  return sql.slice(i, sql.indexOf('$function$;', sql.indexOf('$function$', i) + 10) + '$function$;'.length)
-}
-const prevFn = head => fnOf(readMigration(files.filter(f => f < F && readMigration(f).toLowerCase().includes(`create or replace function ${head}(`)).pop()), head)
-const ROSTER = 'public.asn_relay_roster', LIST = 'public.asn_relay_list'
-const SOURCE_END = "then a.v->>'state_source' end\n"
+const ROSTER = 'public.asn_relay_roster(text, jsonb)', LIST = 'public.asn_relay_list(uuid, boolean)'
+const defOf = (db, sig) => one(db, 'pg_get_functiondef($1::regprocedure)', [sig])
 const LIST_OLD = "'state_source', r.state_source,"
 
-test('#7006 靜態：只加一欄；兩支函式只多存、多帶最近進度時間，其他逐字沿用上一版；回復檔逐字換回上一版並拿掉欄位', () => {
+test('#7006 靜態：只加一欄、不整支重寫別人也在改的函式、沒有註釋', () => {
   assert.equal(files.filter(f => f.startsWith(F.slice(0, 15))).length, 1)
   assert.match(mig, /^alter table relay\.roster add column if not exists progress_at bigint;$/m)
-  const roster = prevFn(ROSTER)
-  const was = roster.split('\n'), now = fnOf(mig, ROSTER).split('\n')
-  const added = now.filter(l => !was.includes(l)), dropped = was.filter(l => !now.includes(l))
-  assert.deepEqual(dropped.map(l => l.trim().slice(0, 40)), ['insert into relay.roster (node, name, st', `case when a.v->>'state_source' in ('clau`])
-  assert.equal(added.length, dropped.length + 3)
-  assert.ok(roster.includes(SOURCE_END))
-  assert.ok(added.some(l => l === dropped[0].replace('state_source)', 'state_source, progress_at)')) && added.includes(`${dropped[1]},`))
-  const list = prevFn(LIST)
-  assert.equal(list.split(LIST_OLD).length - 1, 2)
-  assert.equal(fnOf(mig, LIST), list.split(LIST_OLD).join(`${LIST_OLD} 'progress_at', r.progress_at,`))
-  assert.equal(fnOf(down, ROSTER), roster)
-  assert.equal(fnOf(down, LIST), list)
-  assert.ok(down.indexOf('alter table relay.roster drop column if exists progress_at;') > down.lastIndexOf('$function$;'))
+  assert.ok(down.indexOf('alter table relay.roster drop column if exists progress_at;') > down.lastIndexOf('$list$;'))
   for (const sql of [mig, down]) {
-    for (const sig of ['public.asn_relay_roster(text, jsonb)', 'public.asn_relay_list(uuid, boolean)']) {
-      assert.ok(sql.includes(`revoke all on function ${sig} from public, anon, authenticated;\ngrant execute on function ${sig} to service_role;`), sig)
-    }
+    assert.doesNotMatch(sql, /create\s+or\s+replace\s+function/i)
     assert.match(sql, /^begin;$/m)
     assert.match(sql, /^commit;$/m)
     assert.doesNotMatch(sql, /--|\/\*/)
@@ -81,6 +61,21 @@ const byName = list => Object.fromEntries(list.map(a => [a.name, a]))
 const hasColumn = async db => (await db.query("select count(*)::int n from information_schema.columns where table_schema = 'relay' and table_name = 'roster' and column_name = 'progress_at'")).rows[0].n === 1
 const SINCE = Date.now() - 11 * 60_000
 const STUCK = { name: '寫程式', status: 'busy', engine: 'claude', partner_id: PID, state_source: 'claude-plugin', progress_at: SINCE }
+
+test('#7006 實跑：兩支函式只多存、多帶最近進度時間，其他逐字沿用當下那一版；回復檔逐字換回去', { skip }, async () => {
+  const db = await world({ withNew: false })
+  const [roster0, list0] = [await defOf(db, ROSTER), await defOf(db, LIST)]
+  await db.exec(mig)
+  const was = roster0.split('\n'), now = (await defOf(db, ROSTER)).split('\n')
+  const added = now.filter(l => !was.includes(l)), dropped = was.filter(l => !now.includes(l))
+  assert.deepEqual(dropped.map(l => l.trim().slice(0, 40)), ['insert into relay.roster (node, name, st', `case when a.v->>'state_source' in ('clau`])
+  assert.equal(added.length, dropped.length + 3)
+  assert.ok(added.includes(dropped[0].replace('state_source)', 'state_source, progress_at)')) && added.includes(`${dropped[1]},`))
+  assert.equal(list0.split(LIST_OLD).length - 1, 2)
+  assert.equal(await defOf(db, LIST), list0.split(LIST_OLD).join(`${LIST_OLD} 'progress_at', r.progress_at,`))
+  await db.exec(down)
+  assert.deepEqual([await defOf(db, ROSTER), await defOf(db, LIST)], [roster0, list0])
+})
 
 test('#7006 實跑：停滯的條目存下時間、名單帶回同一個數字；沒停滯的是空值', { skip }, async () => {
   const db = await world()

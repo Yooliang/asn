@@ -9,6 +9,7 @@
     "marks": [
       { "name": "進了對話，這一輪還沒做完", "letters": [{ "id": "00000000-0000-0000-0000-000000000001", "step": "in" }], "reads": "in", "carried": "lost" },
       { "name": "做完了", "letters": [{ "id": "00000000-0000-0000-0000-000000000001", "step": "over" }], "reads": "over", "carried": "over" },
+      { "name": "那一輪出錯", "letters": [{ "id": "00000000-0000-0000-0000-000000000001", "step": "fail", "at": 1800000000000 }], "reads": "fail", "carried": "fail" },
       { "name": "外掛重新載入過，不知道做完沒", "letters": [{ "id": "00000000-0000-0000-0000-000000000001", "step": "lost" }], "reads": "lost", "carried": "lost" },
       { "name": "別封的回報", "letters": [{ "id": "00000000-0000-0000-0000-000000000002", "step": "over" }], "reads": null },
       { "name": "不認得的步驟", "letters": [{ "id": "00000000-0000-0000-0000-000000000001", "step": "half" }], "reads": null },

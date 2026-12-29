@@ -176,6 +176,21 @@ function registerInbox(pi: ExtensionAPI) {
     }
     const book = createLetters({ inboxDir, sessionId: id, pid: process.pid, log: (text: string) => console.error(text) })
     letters = book
+    try {
+      book.recover()
+    } catch (err) {
+      console.error(`ASN 看不到上次收到哪：${err instanceof Error ? err.message : String(err)}`)
+    }
+    const stuck = new Set<string>()
+    const claim = (mailId: string) => {
+      try {
+        return claimLetter(inboxDir, id, mailId)
+      } catch (err) {
+        stuck.add(mailId)
+        console.error(`ASN 拿不到信 ${mailId}，先收別封，等一下再試：${err instanceof Error ? err.message : String(err)}`)
+        return false
+      }
+    }
     const poll = () => {
       try {
         const note = (text: string) => ctx.hasUI && ctx.ui.notify(text, 'info')
@@ -187,9 +202,9 @@ function registerInbox(pi: ExtensionAPI) {
           }
           return
         }
-        for (const e of nextEntries(inboxDir, id, seen, 1)) {
+        for (const e of nextEntries(inboxDir, id, seen, 1, stuck)) {
           const followed = e.ledger === true
-          if (followed && !claimLetter(inboxDir, id, e.id)) continue
+          if (followed && !claim(e.id)) continue
           if (followed) book.enter(e.id)
           try {
             pi.sendMessage(
@@ -267,7 +282,7 @@ function registerInbox(pi: ExtensionAPI) {
     beat()
     pruneDone(inboxDir, id, Date.now(), DONE_KEEP_MS)
     pruneControl(controlDir, id, Date.now(), DONE_KEEP_MS)
-    timers.push(setInterval(() => beat(), HEARTBEAT_MS), setInterval(poll, POLL_MS), setInterval(() => void pollControl(), POLL_MS))
+    timers.push(setInterval(() => { stuck.clear(); book.retry(); beat() }, HEARTBEAT_MS), setInterval(poll, POLL_MS), setInterval(() => void pollControl(), POLL_MS))
     for (const t of timers) t.unref?.()
     if (ctx.hasUI) ctx.ui.setStatus('asn', 'ASN 可收信')
   })
@@ -317,11 +332,11 @@ function registerInbox(pi: ExtensionAPI) {
   })
   pi.on('agent_settled', async () => {
     state = 'idle'
-    letters?.settled()
     subagents.clear()
     const why = halted ? 'aborted' : error
     if (why && mail) failedMails = [...failedMails, { mail, error: why }].slice(-10)
     mail = ''
+    letters?.settled()
     beat()
   })
   pi.on('session_shutdown', async () => stop())

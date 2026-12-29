@@ -317,6 +317,9 @@ async fn run_view<B: ViewBackend, S: ViewSink>(b: Arc<B>, sink: Arc<S>, views: A
                 }
             }
         }
+        if s.scope == Scope::View && view_remote::accept_timed_out(eph.is_none(), now_ms.saturating_sub(began_ms) / 1000) {
+            break "no_response".to_string();
+        }
         if (now_ms / 1000) as i64 >= s.expires_s {
             break "expired".to_string();
         }

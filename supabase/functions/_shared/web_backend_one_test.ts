@@ -104,6 +104,18 @@ Deno.test("#8821 網頁在線回報：寫進去才把資料庫回應交給名單
   assertEquals(handed.length, 1);
 });
 
+Deno.test("#8822 網頁在線回報：帶 next_within 就在寫完後設有效期，回應帶後台接受的秒數；沒帶回應照舊", async () => {
+  const r = presenceRig();
+  const live = { rpc: (fn: string, args: Record<string, unknown>) => fn === "asn_relay_presence_live" ? (r.calls.push({ fn, args }), Promise.resolve({ data: { ok: true, live_seconds: 600 }, error: null })) : r.deps.rpc(fn, args) };
+  const out = await handleWebPresence(live, NODE, { version: "0.3.1", status: "online", next_within: 600 }, CHROME_LINUX);
+  assertEquals(out, { status: 200, body: { ok: true, live_seconds: 600 } });
+  assertEquals(r.calls.map((c) => c.fn), ["asn_relay_asn_presence_set", "asn_relay_presence_live"]);
+  assertEquals(r.calls[1].args.p_next_within, 600);
+  const old = presenceRig();
+  assertEquals((await handleWebPresence(old.deps, NODE, { version: "0.3.1", status: "online" }, CHROME_LINUX)).body, { ok: true });
+  assertEquals(old.calls.map((c) => c.fn), ["asn_relay_asn_presence_set"]);
+});
+
 Deno.test("#4384 帳號三動作用網頁登入憑證就能過：憑證放在登入憑證標頭，交給帳號處理的是同一個使用者", async () => {
   const seen: string[] = [];
   const deps = {

@@ -88,5 +88,5 @@ test('#6875 逐列比對抓得到改錯級別、漏列與多列', () => {
   assert.deepEqual(swap('| `device_code_approve` | D |', '| `device_code_approve` | B |'), ['device_code_approve：文件寫 B，程式是 D'])
   assert.deepEqual(swap('| `term_view_report` | C |', '| `term_view_report` | A |'), ['term_view_report：文件寫 A，程式是 C'])
   assert.deepEqual(swap('（`term_view_report`，看畫面的人那端）', ''), ['term_view_report：程式是 C，四級那張表沒列'])
-  assert.deepEqual(swap('| `device_code_peek` | A |', '| `device_code_peek`、`guest_room_list` | A |'), ['guest_room_list：文件有寫，程式的級別表沒有'])
+  assert.deepEqual(swap('| `tts`、`tts_voices` | A |', '| `tts`、`tts_voices`、`guest_room_list` | A |'), ['guest_room_list：文件有寫，程式的級別表沒有'])
 })

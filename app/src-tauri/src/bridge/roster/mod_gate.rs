@@ -1,4 +1,4 @@
-use super::{read_mod_status, valid_sid, MOD_ENDED_DETAIL, MOD_STATUS_MAX_BYTES};
+use super::{read_mod_status, valid_sid, MOD_ENDED_DETAIL, MOD_FAILED_DETAIL, MOD_STATUS_MAX_BYTES};
 use serde_json::Value;
 use std::path::Path;
 
@@ -105,26 +105,126 @@ pub enum FlightView {
     Gone,
 }
 
-pub fn mod_flight_view(dir: &Path, sid: &str, id: &str) -> FlightView {
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Torn;
+
+fn status_doc(dir: &Path, sid: &str) -> Result<Option<Value>, Torn> {
     if !valid_sid(sid) {
-        return FlightView::Gone;
+        return Ok(None);
     }
     let path = dir.join(format!("{sid}.json"));
     let text = match std::fs::read_to_string(&path) {
         Ok(t) => t,
-        Err(_) => return if path.exists() { FlightView::Torn } else { FlightView::Gone },
+        Err(_) => return if path.exists() { Err(Torn) } else { Ok(None) },
     };
     if text.len() as u64 > MOD_STATUS_MAX_BYTES {
-        return FlightView::Gone;
+        return Ok(None);
     }
-    let Ok(v) = serde_json::from_str::<Value>(&text) else { return FlightView::Torn };
-    if v.get("sessionId").and_then(Value::as_str) != Some(sid) {
-        return FlightView::Gone;
-    }
-    let ended = v.get("detail").and_then(Value::as_str).map(str::trim) == Some(MOD_ENDED_DETAIL);
+    let v = serde_json::from_str::<Value>(&text).map_err(|_| Torn)?;
+    Ok(Some(v).filter(|v| v.get("sessionId").and_then(Value::as_str) == Some(sid)))
+}
+
+fn has_ended(v: &Value) -> bool {
+    v.get("detail").and_then(Value::as_str).map(str::trim) == Some(MOD_ENDED_DETAIL)
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ModTurn {
+    pub state: String,
+    pub turn: String,
+    pub at: u64,
+    pub ended: bool,
+    pub failed: bool,
+}
+
+pub fn mod_turn(dir: &Path, sid: &str) -> Result<Option<ModTurn>, Torn> {
+    let own = |v: &Value, key: &str| v.get(key).and_then(Value::as_str).unwrap_or("").to_string();
+    Ok(status_doc(dir, sid)?.map(|v| ModTurn { state: own(&v, "state"), turn: own(&v, "turnId"), at: v.get("at").and_then(Value::as_u64).unwrap_or(0), ended: has_ended(&v), failed: own(&v, "detail").trim() == MOD_FAILED_DETAIL }))
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LetterStep {
+    In,
+    Over,
+    Fail(u64),
+    Lost,
+}
+
+pub fn mod_letter(dir: &Path, sid: &str, id: &str) -> Result<Option<LetterStep>, Torn> {
+    let Some(doc) = status_doc(dir, sid)? else { return Ok(None) };
+    let mark = doc.get("letters").and_then(Value::as_array).and_then(|l| l.iter().rev().find(|m| m.get("id").and_then(Value::as_str) == Some(id)).cloned());
+    Ok(mark.and_then(|m| match m.get("step").and_then(Value::as_str) {
+        Some("in") => Some(LetterStep::In),
+        Some("over") => Some(LetterStep::Over),
+        Some("fail") => Some(LetterStep::Fail(m.get("at").and_then(Value::as_u64).unwrap_or(0))),
+        Some("lost") => Some(LetterStep::Lost),
+        _ => None,
+    }))
+}
+
+pub fn mod_flight_view(dir: &Path, sid: &str, id: &str) -> FlightView {
+    let v = match status_doc(dir, sid) {
+        Err(Torn) => return FlightView::Torn,
+        Ok(Some(v)) => v,
+        Ok(None) => return FlightView::Gone,
+    };
     match v.get("control").filter(|c| c.get("id").and_then(Value::as_str) == Some(id)) {
         Some(c) => FlightView::Answered(c.get("ok").and_then(Value::as_bool).unwrap_or(false), c.get("detail").and_then(Value::as_str).unwrap_or("").to_string()),
-        None if ended => FlightView::Gone,
+        None if has_ended(&v) => FlightView::Gone,
         None => FlightView::Waiting(v.get("state").and_then(Value::as_str).unwrap_or("").to_string()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn 這一輪是哪一輪_讀不到與讀到一半分開講_別的視窗的檔不算() {
+        let dir = tempfile::tempdir().unwrap();
+        let put = |sid: &str, text: String| std::fs::write(dir.path().join(format!("{sid}.json")), text).unwrap();
+        put("s1", json!({ "sessionId": "s1", "state": "idle", "turnId": "t2", "at": 9, "detail": "" }).to_string());
+        put("s2", json!({ "sessionId": "s2", "state": "idle", "at": 9, "detail": MOD_ENDED_DETAIL }).to_string());
+        put("s3", json!({ "sessionId": "s1", "state": "idle", "turnId": "t2", "at": 9 }).to_string());
+        put("s4", "{\"sessionId\":\"s4\",".into());
+        let of = |sid: &str| mod_turn(dir.path(), sid);
+        assert_eq!(of("s1"), Ok(Some(ModTurn { state: "idle".into(), turn: "t2".into(), at: 9, ended: false, failed: false })));
+        assert_eq!(of("s2"), Ok(Some(ModTurn { state: "idle".into(), turn: String::new(), at: 9, ended: true, failed: false })));
+        assert_eq!(of("s3"), Ok(None));
+        assert!(of("s4").is_err());
+        assert_eq!((of("s5"), of("../s1")), (Ok(None), Ok(None)));
+        for (word, failed) in [("出錯", true), ("中斷", false), ("背景工作 1 件", false)] {
+            put("s6", json!({ "sessionId": "s6", "state": "idle", "turnId": "t2", "at": 9, "detail": word }).to_string());
+            assert_eq!(of("s6").unwrap().map(|t| t.failed), Some(failed), "{word}");
+        }
+        let hook = include_str!("../../../../../plugins/claude-mod/hooks/status.ts");
+        assert!(hook.contains(&format!("reason === 'error') return {{ state: 'idle', detail: '{MOD_FAILED_DETAIL}' }}")), "外掛寫的字和這裡認的是同一個");
+    }
+
+    #[test]
+    fn _5162_外掛逐封說的那幾種_和外掛寫的是同一份樣本_讀到一半分開講() {
+        let vector: Value = serde_json::from_str(include_str!("../../../../../shared/test-vectors/letter-report.json")).unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let (sid, id) = (vector["claude"]["sid"].as_str().unwrap(), vector["pi"]["id"].as_str().unwrap());
+        let put = |text: String| std::fs::write(dir.path().join(format!("{sid}.json")), text).unwrap();
+        for case in vector["claude"]["marks"].as_array().unwrap() {
+            let mut doc = json!({ "sessionId": sid, "state": "busy", "at": 9 });
+            if case["letters"].is_array() {
+                doc["letters"] = case["letters"].clone();
+            }
+            put(doc.to_string());
+            let want = match case["reads"].as_str() {
+                Some("in") => Some(LetterStep::In),
+                Some("over") => Some(LetterStep::Over),
+                Some("fail") => Some(LetterStep::Fail(case["letters"][0]["at"].as_u64().unwrap())),
+                Some("lost") => Some(LetterStep::Lost),
+                _ => None,
+            };
+            assert_eq!(mod_letter(dir.path(), sid, id), Ok(want), "{}", case["name"]);
+        }
+        put("{\"sessionId\":".into());
+        assert_eq!(mod_letter(dir.path(), sid, id), Err(Torn));
+        assert_eq!(mod_letter(dir.path(), "no-such", id), Ok(None));
     }
 }
