@@ -192,7 +192,7 @@ pub async fn main(sub: &str, argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i
     let again = Unsure::find(&id.work_dir, &mark_name(&["confirm-request", &who, &rid, &kind, summary.trim()], &[]), now);
     let marked = again.keep(&[], now);
     if !marked {
-        io.errln("提醒：請求記號寫不進去，這次途中被停掉的話，照原樣再送可能變兩張。");
+        io.errln(&crate::i18n::text("zh-Hant", "err.unsure_mark_failed_confirm", &[]));
     }
     let body = json!({ "room": rid, "as_agent": me.name, "kind": kind, "summary": summary.trim(), "client_id": again.client_id });
     let res = rl.api(&format!("room_confirm_request&room={}", encode_component(&rid)), Some(body)).await.map_err(|e| match http_status(&e) {

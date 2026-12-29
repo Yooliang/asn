@@ -66,6 +66,8 @@
   "err.login_code.prompt_over": "提示已經不在了",
   "err.login_code.unsure": "按了 Enter，但看不出有沒有登入成功",
   "err.room_closed": "這個群組已經結束了。",
+  "err.unsure_mark_failed_confirm": "提醒：請求記號寫不進去，這次途中被停掉的話，照原樣再送可能變兩張。",
+  "err.unsure_mark_failed_send": "提醒：寄信記號寫不進去，這次途中被停掉的話，照原樣再寄可能變兩封。",
   "group.made_no_picks": "先前沒有勾夥伴，這次勾的沒有帶進去，要加請到「成員與設定」。",
   "group.made_other_picks": "帶進去的是先前勾的夥伴，不是這次勾的，要改請到「成員與設定」。",
   "groups.member_note_button": "改備註",

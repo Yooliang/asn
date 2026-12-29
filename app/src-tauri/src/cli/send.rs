@@ -226,7 +226,7 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
     let attachment_ids = if items.is_empty() { None } else if uploaded.is_some() { uploaded } else { Some(upload_items(&rl, &items).await?) };
     let marked = again.keep(attachment_ids.as_deref().unwrap_or(&[]), now);
     if !marked {
-        io.errln("提醒：寄信記號寫不進去，這次途中被停掉的話，照原樣再寄可能變兩封。");
+        io.errln(&crate::i18n::text("zh-Hant", "err.unsure_mark_failed_send", &[]));
     }
     let unsent = |e: String| {
         if no_answer(&e) && (marked || again.keep(attachment_ids.as_deref().unwrap_or(&[]), now)) {
