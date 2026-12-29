@@ -117,11 +117,10 @@ fn session_name(s: &Value) -> String {
     s.get("name").and_then(Value::as_str).map(|n| n.trim().to_string()).unwrap_or_default()
 }
 
-fn pi_registered(dir: &Path, pid: u32) -> bool {
-    std::fs::read_dir(dir).into_iter().flatten().flatten().any(|e| {
-        let v = std::fs::read_to_string(e.path()).ok().and_then(|raw| serde_json::from_str::<Value>(&raw).ok());
-        v.is_some_and(|v| v.get("engine").and_then(Value::as_str) == Some("pi") && v.get("pid").and_then(Value::as_u64) == Some(pid as u64))
-    })
+const PI_STARTED_SLACK_MS: u64 = 60 * 1000;
+
+fn started_by(env: &Env, pid: u32, at: u64) -> Option<bool> {
+    (env.started)(pid).map(|s| s <= at.saturating_add(PI_STARTED_SLACK_MS))
 }
 
 fn name_in_use_by_live_window(env: &Env, name: &str) -> bool {
@@ -150,27 +149,31 @@ pub fn inspect(env: &Env) -> Evidence {
     if let Some(table) = &table {
         let mut pid = table.get(&env.self_pid).map(|x| x.0).unwrap_or(0);
         let mut hops = 0;
+        let proc_name = |p: u32| table.get(&p).map(|x| x.1.clone()).unwrap_or_else(|| "(已結束)".into());
         let self_dir = crate::self_windows::dir_in(&env.relay_home);
         let started = env.started.clone();
         let alive = env.alive.clone();
-        let pis = crate::bridge::engines::pi::read_windows(&env.pi_windows, crate::heartbeat::now_ms(), move |p| alive(p));
+        let now = crate::heartbeat::now_ms();
+        let pis = crate::bridge::engines::pi::read_windows(&env.pi_windows, now, move |p| alive(p));
+        let stale_pis = crate::bridge::engines::pi::stale_registrations(&env.pi_windows, now);
         while pid != 0 && hops < 40 {
             if let Some(e) = crate::self_windows::find_pid(&self_dir, pid, &|p| started(p)).filter(|e| !name_in_use_by_live_window(env, &e.name)) {
-                ev.chain.push(ChainItem { pid, name: table.get(&pid).map(|x| x.1.clone()).unwrap_or_else(|| "(已結束)".into()), session: Some(format!("{}（接進收發室的視窗）", e.name)) });
+                ev.chain.push(ChainItem { pid, name: proc_name(pid), session: Some(format!("{}（接進收發室的視窗）", e.name)) });
                 ev.via_chain = Some(Caller { pid, name: e.name, partner_id: partner_of(env, pid), is_background: false });
                 break;
             }
-            if let Some(name) = pis.iter().find(|w| w.pid == pid).map(|w| w.name.clone()) {
-                ev.chain.push(ChainItem { pid, name: table.get(&pid).map(|x| x.1.clone()).unwrap_or_else(|| "(已結束)".into()), session: Some(name.clone()) });
+            if let Some(name) = pis.iter().find(|w| w.pid == pid && started_by(env, pid, w.updated_at) != Some(false)).map(|w| w.name.clone()) {
+                ev.chain.push(ChainItem { pid, name: proc_name(pid), session: Some(name.clone()) });
                 ev.via_chain = Some(Caller { pid, name, partner_id: partner_of(env, pid), is_background: false });
                 break;
             }
-            if pi_registered(&env.pi_windows, pid) {
+            if stale_pis.iter().any(|(p, at)| *p == pid && started_by(env, pid, *at) == Some(true)) {
+                ev.chain.push(ChainItem { pid, name: proc_name(pid), session: Some(crate::i18n::text("zh-Hant", "cli.pi_window_stale_chain", &[])) });
                 ev.pi_stale = Some(pid);
                 break;
             }
             if let Some(c) = acp_caller(env, pid) {
-                ev.chain.push(ChainItem { pid, name: table.get(&pid).map(|x| x.1.clone()).unwrap_or_else(|| "(已結束)".into()), session: Some(format!("{}（背景工作者）", c.name)) });
+                ev.chain.push(ChainItem { pid, name: proc_name(pid), session: Some(format!("{}（背景工作者）", c.name)) });
                 ev.via_chain = Some(c);
                 break;
             }
@@ -179,7 +182,7 @@ pub fn inspect(env: &Env) -> Evidence {
             let s = raw.filter(|_| !stale);
             ev.chain.push(ChainItem {
                 pid,
-                name: table.get(&pid).map(|x| x.1.clone()).unwrap_or_else(|| "(已結束)".into()),
+                name: proc_name(pid),
                 session: if stale {
                     Some("(舊的登記，程序已不是它，不算)".into())
                 } else {
@@ -197,7 +200,7 @@ pub fn inspect(env: &Env) -> Evidence {
             hops += 1;
         }
     }
-    if !ev.env_socket.is_empty() {
+    if !ev.env_socket.is_empty() && ev.pi_stale.is_none() {
         for pid in session_pids(&env.sessions_dir) {
             if let Some(s) = read_session(&env.sessions_dir, pid) {
                 if s.get("messagingSocketPath").and_then(Value::as_str) == Some(ev.env_socket.as_str()) && (env.alive)(pid) && session_is_current(env, pid) {

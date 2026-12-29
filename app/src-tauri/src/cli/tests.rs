@@ -18,6 +18,7 @@ mod confirm_tests;
 mod confirm_again_8512_tests;
 mod has_metadata_4399_tests;
 mod image_hint_tests;
+mod pi_same_name_8735_tests;
 mod inbox_host_tests;
 mod inbox_tests;
 #[cfg(target_os = "linux")]
