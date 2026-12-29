@@ -296,7 +296,45 @@ fn update(dir: &Path, who: &PartnerId, sid: &str, src: Src<'_>, fresh: bool, now
     Ok(v)
 }
 
-/// 守門的鍵：存檔資料夾加對話編號（同一個視窗才算同一件事）
+pub fn rekey(dir: &Path, from: &PartnerId, to: &PartnerId) -> Result<bool, String> {
+    let _w = lock(&BOOK_LOCK);
+    let mut book = load(dir)?;
+    if !book.windows.iter().any(|w| w.partner_id == *from) {
+        return Ok(false);
+    }
+    let mut kept: Vec<WindowUsage> = Vec::with_capacity(book.windows.len());
+    for mut w in std::mem::take(&mut book.windows) {
+        if w.partner_id == *from {
+            w.partner_id = to.clone();
+        }
+        match kept.iter_mut().find(|k| k.partner_id == w.partner_id && k.session_id == w.session_id) {
+            Some(k) => {
+                k.main = k.main.max_with(&w.main);
+                k.sub = k.sub.max_with(&w.sub);
+                k.updated_at_ms = k.updated_at_ms.max(w.updated_at_ms);
+                k.confirmed_at_ms = k.confirmed_at_ms.max(w.confirmed_at_ms);
+            }
+            None => kept.push(w),
+        }
+    }
+    book.windows = kept;
+    save(dir, &book)?;
+    Ok(true)
+}
+
+pub fn rekey_later(dir: PathBuf, from: PartnerId, to: PartnerId, log: std::sync::Arc<crate::bridge::core::BridgeLog>) -> std::thread::JoinHandle<()> {
+    std::thread::spawn(move || {
+        if let Err(e) = rekey(&dir, &from, &to) {
+            log.line(&format!("usage totals not moved from {from} to {to}: {e}"));
+        }
+    })
+}
+
+#[cfg(test)]
+pub(crate) fn hold_book_for_test() -> std::sync::MutexGuard<'static, ()> {
+    lock(&BOOK_LOCK)
+}
+
 pub fn recalc_key(dir: &Path, sid: &str) -> String {
     format!("{}|{sid}", dir.display())
 }
