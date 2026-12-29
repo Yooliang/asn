@@ -23,21 +23,21 @@ pub(crate) struct ScreenBook {
     held: Mutex<Held>,
 }
 
-pub(crate) fn person_of(token: &str) -> Option<String> {
+pub(crate) fn person_of(token: Option<&str>) -> Option<String> {
     use base64::Engine;
-    let body = base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(token.split('.').nth(1)?.trim_end_matches('=')).ok()?;
+    let body = base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(token?.split('.').nth(1)?.trim_end_matches('=')).ok()?;
     let id = serde_json::from_slice::<Value>(&body).ok()?["sub"].as_str()?.to_lowercase();
     crate::attach::is_uuid(&id).then(|| format!("u:{id}"))
 }
 
 pub(crate) fn signed_for(mut answer: Value, token: Option<&str>) -> Value {
-    if let (Some(o), Some(me)) = (answer.as_object_mut(), token.and_then(person_of)) {
+    if let (Some(o), Some(me)) = (answer.as_object_mut(), person_of(token)) {
         o.insert("key".into(), json!(format!("~{me}")));
     }
     answer
 }
 
-fn book(room: &str) -> Value {
+fn kept_under(room: &str) -> Value {
     json!({ "room": room })
 }
 
@@ -46,13 +46,13 @@ fn none_held() -> Value {
 }
 
 fn read(ledger: &Ledger, me: &str, room: &str, range: &Value) -> Answer<Value> {
-    let end = match ledger.room(&book(room), Access::Look) {
+    let end = match ledger.room(&kept_under(room), Access::Look) {
         Err(e) if e["error"] == "not_member" => return Ok(none_held()),
         room => room?.end,
     };
     let (Some(asked), Some(to)) = (count(&range["from"]), count(&range["to"])) else { return Err(refuse("bad_request")) };
     let from = asked.max(to.min(end) - READ_MAX + 1);
-    let got = match passed(ledger_read(ledger, &book(room), me, &json!({"from": from, "to": to}))) {
+    let got = match passed(ledger_read(ledger, &kept_under(room), me, &json!({"from": from, "to": to}))) {
         Err(e) if e["error"] == "not_member" => return Ok(none_held()),
         got => got?,
     };
@@ -90,7 +90,7 @@ fn keep(w: &Writer, me: &str, room: &str, page: &Value) -> Answer<i64> {
     }
     let since = count(&page["since"]).ok_or_else(|| refuse("bad_request"))?;
     let batch = json!({"since": since, "seen_from": 0, "last_seq": page["last_seq"], "full": page["full"], "views": one_view(me, &page["messages"])});
-    let mut room = w.ledger.room(&book(room), Access::Make)?;
+    let mut room = w.ledger.room(&kept_under(room), Access::Make)?;
     let got = read_page(&room.id, &batch)?;
     room.kind = json!(if room.id.starts_with("dm-") { "dm" } else { "group" });
     sit(&mut room, me, since)?;
@@ -112,7 +112,7 @@ fn one_view(me: &str, messages: &Value) -> Value {
 }
 
 fn land(w: &Writer, me: &str, room: &str, messages: &Value) -> Answer<Option<i64>> {
-    let mut room = match w.ledger.room(&book(room), Access::Change) {
+    let mut room = match w.ledger.room(&kept_under(room), Access::Change) {
         Err(e) if e["error"] == "not_member" => return Ok(None),
         room => room?,
     };
@@ -127,7 +127,7 @@ fn land(w: &Writer, me: &str, room: &str, messages: &Value) -> Answer<Option<i64
 }
 
 fn leave(w: &Writer, me: &str, room: &str) -> Answer<()> {
-    let mut room = match w.ledger.room(&book(room), Access::Change) {
+    let mut room = match w.ledger.room(&kept_under(room), Access::Change) {
         Err(e) if e["error"] == "not_member" => return Ok(()),
         room => room?,
     };
@@ -141,7 +141,7 @@ fn leave(w: &Writer, me: &str, room: &str) -> Answer<()> {
 fn tidy(w: &Writer, now: i64) -> Answer<Value> {
     let mut stuck = Map::new();
     for id in w.ledger.rooms()? {
-        let done = ledger_trim(w, &book(&id), now);
+        let done = ledger_trim(w, &kept_under(&id), now);
         if let Some(code) = text(&done["error"]) {
             stuck.insert(id, json!(code));
         }

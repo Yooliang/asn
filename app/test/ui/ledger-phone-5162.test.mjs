@@ -39,7 +39,7 @@ function phone(t, { on = true, broken = false, gone = false } = {}) {
   t.after(() => hostSeam.setHost(before))
   const lines = []
   t.mock.method(console, 'info', (...a) => { lines.push(a.join(' ')) })
-  return { b, state, talks, lines, calls, sent: name => calls.filter(c => c[0] === name).map(c => c[1]), ledgerCalls: () => calls.filter(c => LEDGER.test(c[0])), api: transportsFor(capsAndroid) }
+  return { b, state, talks, lines, calls, sent: cmd => calls.filter(c => c[0] === cmd).map(c => c[1]), ledgerCalls: () => calls.filter(c => LEDGER.test(c[0])), api: transportsFor(capsAndroid) }
 }
 
 const ask = (over = {}) => ({ room: ROOM, agent: null, since: 0, limit: 50, mark: true, ...over })

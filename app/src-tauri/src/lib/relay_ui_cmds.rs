@@ -46,7 +46,10 @@ pub(super) async fn relay_send(app: State<'_, App>, auth: State<'_, auth::AuthSt
 pub(super) async fn relay_chat_history(app: State<'_, App>, auth: State<'_, auth::AuthState>, node: String, agent: Option<String>, partner_id: Option<String>, before: Option<String>, limit: Option<u64>, held: Option<Value>) -> Result<Value, String> {
     let r = relay_of(&app)?;
     let token = account::signing_token(&auth).await;
-    r.chat_history(&node, agent.as_deref().unwrap_or(""), partner_id.as_deref(), before.as_deref(), limit, held.as_ref(), token.as_deref()).await.map(|answer| if cfg!(target_os = "android") { crate::ledger_screen::signed_for(answer, token.as_deref()) } else { answer })
+    let answer = r.chat_history(&node, agent.as_deref().unwrap_or(""), partner_id.as_deref(), before.as_deref(), limit, held.as_ref(), token.as_deref()).await?;
+    #[cfg(target_os = "android")]
+    let answer = crate::ledger_screen::signed_for(answer, token.as_deref());
+    Ok(answer)
 }
 
 #[cfg(feature = "gui")]

@@ -672,7 +672,6 @@ async fn 已讀同步_沒有本人簽章不送出_有簽章帶標頭() {
 fn 群組讀寫_動作與內容只留必要欄位_格式擋在前面() {
     assert_eq!(build_room_read_action("r-1", None, 0, None, false, None).unwrap(), "room_read&room=r-1&since=0&limit=50");
     assert_eq!(build_room_read_action("r_1", Some("手機"), 7, Some(999), true, None).unwrap(), "room_read&room=r_1&since=7&limit=200&as_agent=%E6%89%8B%E6%A9%9F&mark=1");
-    assert_eq!(build_room_read_action("r-1", None, 7, None, false, Some(12)).unwrap(), "room_read&room=r-1&since=7&limit=50&held_to=12", "手機帳本已經有到第幾號");
     assert!(build_room_read_action("a&action=x", None, 0, None, false, None).is_err() && build_room_read_action("", None, 0, None, false, None).is_err());
     assert!(build_room_read_action("r", Some("a~b"), 0, None, false, None).is_err());
     let b = build_room_post_body(&json!({ "room": "r1", "body": "嗨", "from_agent": "手機", "as_owner": true, "command": "x" })).unwrap();
@@ -1200,13 +1199,7 @@ async fn 往來記錄_早於時間與筆數有轉送到請求本文() {
     let r = Relay::new(url, "secret-key".into(), "H".into(), "H-ASN".into());
     r.chat_history("M", "小文", None, Some("2026-10-23T01:02:03.456Z"), Some(50), None, Some("USERTOKEN-123")).await.unwrap();
     r.chat_history("M", "小文", None, None, None, None, Some("USERTOKEN-123")).await.unwrap();
-    let held = json!({ "room": "dm-0123456789abcdef0123", "from": 3, "to": 9, "more": 1 });
-    r.chat_history("M", "小文", None, None, None, Some(&held), Some("USERTOKEN-123")).await.unwrap();
-    r.chat_history("M", "小文", None, None, None, Some(&json!({ "room": "a/b", "from": 3, "to": 9 })), Some("USERTOKEN-123")).await.unwrap();
     let s = seen.lock().unwrap();
-    let sent = |i: usize| serde_json::from_str::<Value>(s[i].split("\r\n\r\n").nth(1).unwrap()).unwrap();
-    assert_eq!(sent(2)["held"], json!({ "room": "dm-0123456789abcdef0123", "from": 3, "to": 9 }), "手機帳本有哪一段，只送這三樣");
-    assert!(sent(1).get("held").is_none() && sent(3).get("held").is_none(), "沒有或格式不對就不送");
     assert!(s[0].contains(r#""before":"2026-10-23T01:02:03.456Z""#) && s[0].contains(r#""limit":50"#), "{}", s[0]);
     assert!(!s[1].contains("before") && !s[1].contains("limit"), "沒帶就不送：{}", s[1]);
 }

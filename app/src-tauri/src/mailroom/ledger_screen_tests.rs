@@ -206,9 +206,9 @@ fn 存不下來要講出原因_不當成存好了() {
 fn 登入憑證裡的人才算數_讀不懂就沒有人() {
     use base64::Engine;
     let token = |body: Value| format!("e30.{}.x", base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(body.to_string()));
-    assert_eq!(person_of(&token(json!({"sub": "11111111-1111-4111-8111-111111111111"}))).as_deref(), Some(ME));
+    assert_eq!(person_of(Some(&token(json!({"sub": "11111111-1111-4111-8111-111111111111"})))).as_deref(), Some(ME));
     for bad in [token(json!({"sub": "me"})), token(json!({})), "x".into(), "a.b.c".into(), String::new()] {
-        assert_eq!(person_of(&bad), None, "{bad}");
+        assert_eq!(person_of(Some(&bad)), None, "{bad}");
     }
 }
 

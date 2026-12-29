@@ -220,7 +220,7 @@ pub async fn watch_ledger(relay: std::sync::Arc<crate::relay::Relay>) {
 
 async fn in_book(auth: &crate::auth::AuthState, act: impl FnOnce(&ScreenBook, &str) -> serde_json::Value + Send + 'static) -> Result<serde_json::Value, String> {
     let token = crate::account::signing_token(auth).await;
-    let me = token.as_deref().and_then(person_of).ok_or("signed_out")?;
+    let me = person_of(token.as_deref()).ok_or("signed_out")?;
     let done = tauri::async_runtime::spawn_blocking(move || act(screen_book(), &me)).await.map_err(|e| e.to_string())?;
     match done["error"].as_str() {
         Some(code) => Err(code.to_string()),
