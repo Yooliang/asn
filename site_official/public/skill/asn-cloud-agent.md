@@ -2828,7 +2828,8 @@ const kept = process.argv[2]
 try {
   const text = fs.readFileSync(kept ?? 0, 'utf8')
   if (kept) fs.unlinkSync(kept)
-  await onHook(JSON.parse(text), name)
+  if (cfg.names.includes(name)) await onHook(JSON.parse(text), name)
+  else log(`ASN_CLOUD_NAMES 裡沒有「${name}」，這次不記`)
 } catch (e) { log(`hook failed: ${e.message}`) }
 ```
 
@@ -3340,7 +3341,7 @@ def tell_senders():
         return
     done, told = {d.get("id") for d in read_lines(DONE)}, {t.get("key") for t in read_lines(TOLD)}
     for m in read_lines(INBOX):
-        key = json.dumps([NAME, limit["at"], m.get("from_node"), m.get("from_agent")], ensure_ascii=False)
+        key = json.dumps([NAME, limit["at"], m.get("from_node"), m.get("from_agent")], ensure_ascii=False, separators=(",", ":"))
         if m.get("room") or m.get("expects_reply") is not True or m.get("id") in done or key in told or received_ms(m) < limit["at"] - 600_000:
             continue
         try:

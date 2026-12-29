@@ -4,6 +4,7 @@ import { writeFileDeep } from '../build/lib/file-out.mjs'
 import { isMainScript, repoRoot, root, uiDir } from '../build/lib/root.mjs'
 import { STRIP, baselineGrowth, changedSince, renamedSince } from './comment-lines.mjs'
 import { existsAt, gitAt, resolveBaseRef, showAt } from '../app/test/helpers/pr-base.mjs'
+import { applyAllowlist, excludeAllowlisted, readAllowlist } from './chinese-allowlist.mjs'
 
 export const BASELINE = path.join(root, 'test', 'golden', 'ui-chinese-baseline.json')
 export const NOTE = '畫面（app/ui）每個檔「不是註解、含中文的程式行」數，只准減少：把句子搬進字串表之後，用 node ../ci/ui-chinese-ratchet.mjs --update 把基準降下來；新的寫死中文不准加進基準，請改走字串表的 t()；改名沿用舊路徑的基準；拆檔搬到新檔的每一行中文，都要是這張 PR 從原檔刪掉的舊行（逐行對照，對不到的照樣紅），不能拿別處少掉的行數換新的寫死中文。規則見 #6543'
@@ -32,17 +33,18 @@ const walk = (dir, out = [], top = true) => {
   return out
 }
 
-export function scanUiChinese(dir = uiDir) {
-  const files = {}
+export function scanUiChinese(dir = uiDir, entries = readAllowlist()) {
+  const linesByFile = {}
   let scanned = 0
   for (const abs of walk(dir).sort()) {
     const rel = path.relative(repoRoot, abs).split(path.sep).join('/')
     if (skipped(rel)) continue
     scanned++
-    const n = countChineseLines(fs.readFileSync(abs, 'utf8'), path.extname(abs))
-    if (n > 0) files[rel] = n
+    const lines = chineseLines(fs.readFileSync(abs, 'utf8'), path.extname(abs))
+    if (lines.length > 0) linesByFile[rel] = lines
   }
-  return { files, scanned }
+  const { files, errors } = applyAllowlist(entries, linesByFile, file => file.startsWith('app/ui/'))
+  return { files, scanned, allowlistErrors: errors }
 }
 
 export function readBaseline(file = BASELINE) {
@@ -112,7 +114,7 @@ const UI_SCOPE = {
   dir: 'app/ui',
   counted: file => !!KIND_BY_EXT[path.posix.extname(file)] && !skipped(file)
     && !file.startsWith('app/ui/vendor/') && !file.startsWith('app/ui/node_modules/'),
-  linesOf: (text, file) => chineseLines(text, path.posix.extname(file)),
+  linesOf: (text, file) => excludeAllowlisted(file, chineseLines(text, path.posix.extname(file)), readAllowlist()).lines,
 }
 
 export function movedLinesSince(repoDir, ref, baseline, current, renames = new Map(), scope = UI_SCOPE) {
@@ -166,7 +168,8 @@ export const explainBetter = (better, cmd = UPDATE_CMD) => better.length
   : ''
 
 function main(args) {
-  const { files, scanned } = scanUiChinese()
+  const { files, scanned, allowlistErrors } = scanUiChinese()
+  if (allowlistErrors.length) { console.error(allowlistErrors.join('\n')); process.exit(1) }
   const total = Object.values(files).reduce((a, b) => a + b, 0)
   if (args.includes('--init')) {
     if (fs.existsSync(BASELINE)) { console.error('基準檔已經存在，不重建；之後只准用 --update 往下降'); process.exit(2) }
