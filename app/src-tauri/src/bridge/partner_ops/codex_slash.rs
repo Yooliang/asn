@@ -1,12 +1,14 @@
-use super::codex_manage::{CODEX_ENGINE, CODEX_GONE};
+use super::codex_manage::{CODEX_ENGINE, codex_gone_text};
 use super::*;
 use crate::bridge::engines::codex_ops;
 use crate::launch::codex_open::slash::Order;
 
-const RENAME_HOW: &str = "要寫新名字，例如 /rename 小明";
+fn rename_how_text() -> &'static str {
+    crate::i18n::fixed("zh-Hant", "codex_slash.rename_how")
+}
 
 pub(super) fn not_here(command: &str) -> String {
-    format!("「/{command}」在這裡不能用，沒有送過去。Codex 可以用的有：/compact、/review、/status、/rename。要當成一般文字送的話，前面加個字再送")
+    crate::i18n::text("zh-Hant", "codex_slash.not_here", &[("command", command)])
 }
 
 impl PartnerOps {
@@ -20,7 +22,7 @@ impl PartnerOps {
     }
 
     pub(crate) fn start_codex_command(self: &Arc<Self>, job: CommandJob, sid: String) {
-        let (j2, fail_prefix) = (job.clone(), format!("沒執行 /{}：", job.command));
+        let (j2, fail_prefix) = (job.clone(), crate::i18n::text("zh-Hant", "codex_slash.prefix", &[("command", &job.command)]));
         self.spawn_job(job, fail_prefix, move |me| me.codex_command(&j2, &sid));
     }
 
@@ -35,7 +37,7 @@ impl PartnerOps {
         let keys = [job.partner.to_string()];
         let wait_ms = self.env.mod_wait_ms();
         if !switch::wait_until(self.env.os(), wait_ms, 500, || self.claim(&keys)) {
-            return (false, format!("等了 {} 視窗還在忙，沒執行 {cmd}", wait_text(wait_ms)));
+            return (false, crate::i18n::text("zh-Hant", "codex_slash.still_busy", &[("time", &wait_text(wait_ms)), ("command", &cmd)]));
         }
         let mut held = true;
         let mut free = || {
@@ -44,7 +46,7 @@ impl PartnerOps {
             }
         };
         let done = if self.codex_command_target(&job.partner).as_deref() != Some(sid) {
-            Err(CODEX_GONE.to_string())
+            Err(codex_gone_text().to_string())
         } else if let Some(order) = order {
             let os = self.env.os();
             self.env.codex_desk().run_slash(os, codex_ops::window_of_session(os, sid), sid, &order, wait_ms, &mut free)
@@ -56,38 +58,40 @@ impl PartnerOps {
         free();
         match done {
             Ok(text) => (true, keep_text(&text, COMMAND_DETAIL_MAX)),
-            Err(why) => (false, format!("沒執行 {cmd}：{}", keep_text(&why, COMMAND_DETAIL_MAX))),
+            Err(why) => (false, crate::i18n::text("zh-Hant", "codex_slash.not_run", &[("command", &cmd), ("why", &keep_text(&why, COMMAND_DETAIL_MAX))])),
         }
     }
 
     fn codex_retitle(&self, job: &CommandJob, sid: &str) -> Result<String, String> {
         if job.args.is_empty() {
-            return Err(RENAME_HOW.into());
+            return Err(rename_how_text().into());
         }
-        let now = self.directory.lock().unwrap().clone().and_then(|d| d.get(&job.partner)).ok_or(CODEX_GONE)?.display.to_string();
+        let now = self.directory.lock().unwrap().clone().and_then(|d| d.get(&job.partner)).ok_or(codex_gone_text())?.display.to_string();
         let r = self.rename_codex(&now, &job.args, sid);
         if r.status == "ok" { Ok(r.detail) } else { Err(r.detail) }
     }
 
     fn codex_status(&self, partner: &PartnerId, sid: &str) -> Result<String, String> {
-        let who = self.directory.lock().unwrap().clone().and_then(|d| d.get(partner)).ok_or(CODEX_GONE)?;
-        let look = self.env.codex_desk().look(sid)?.ok_or(CODEX_GONE)?;
+        let who = self.directory.lock().unwrap().clone().and_then(|d| d.get(partner)).ok_or(codex_gone_text())?;
+        let look = self.env.codex_desk().look(sid)?.ok_or(codex_gone_text())?;
         let info = self.info_codex(&who, sid, &look).result.unwrap_or_default();
         let doing = match look.status {
-            "busy" => "正在做事",
-            "idle" => "閒著",
-            _ => "讀不到現在在做什麼",
+            "busy" => crate::i18n::fixed("zh-Hant", "codex_slash.doing_busy"),
+            "idle" => crate::i18n::fixed("zh-Hant", "codex_slash.doing_idle"),
+            _ => crate::i18n::fixed("zh-Hant", "codex_slash.doing_unknown"),
         };
-        let mut lines = vec![format!("狀態：{doing}")];
+        let mut lines = vec![crate::i18n::text("zh-Hant", "codex_slash.status", &[("doing", doing)])];
         if let Some(model) = info["model"].as_str() {
-            let effort = info["effort"].as_str().map_or(String::new(), |e| format!("（思考強度 {e}）"));
-            lines.push(format!("型號：{model}{effort}"));
+            lines.push(match info["effort"].as_str() {
+                Some(effort) => crate::i18n::text("zh-Hant", "codex_slash.model_effort", &[("model", model), ("effort", effort)]),
+                None => crate::i18n::text("zh-Hant", "codex_slash.model", &[("model", model)]),
+            });
         }
         if let Some(percent) = info.pointer("/context/percent").filter(|p| p.is_number()) {
-            lines.push(format!("對話長度：用了 {percent}%"));
+            lines.push(crate::i18n::text("zh-Hant", "codex_slash.length", &[("percent", &percent.to_string())]));
         }
         if let Some(cwd) = info["cwd"].as_str() {
-            lines.push(format!("資料夾：{cwd}"));
+            lines.push(crate::i18n::text("zh-Hant", "codex_slash.folder", &[("cwd", cwd)]));
         }
         Ok(lines.join("\n"))
     }

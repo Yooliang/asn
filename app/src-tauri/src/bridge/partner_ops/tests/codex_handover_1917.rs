@@ -1,6 +1,6 @@
 use super::codex_manage_1917::{opened, Case, Started, NEW, T};
 use super::*;
-use crate::launch::codex_open::stop::{Stopped, NOT_WORKING};
+use crate::launch::codex_open::stop::{Stopped, not_working_text};
 use crate::launch::codex_open::succeed::Answer;
 
 fn ready(answers: Vec<Answer>) -> Case {
@@ -127,8 +127,8 @@ fn _1917_codex_叫停_三種結果_把視窗的程序交給停的那一步() {
     assert_eq!((ok.status, ok.detail.as_str()), ("ok", "停下來了，對話還在"));
     let waits = stop(Ok(Stopped::MailWaits));
     assert!(waits.status == "ok" && waits.detail.contains("要等有人在它的視窗送出一句話"), "{}", waits.detail);
-    let idle = stop(Err(NOT_WORKING.into()));
-    assert_eq!((idle.status, idle.detail.as_str()), ("failed", NOT_WORKING));
+    let idle = stop(Err(not_working_text().into()));
+    assert_eq!((idle.status, idle.detail.as_str()), ("failed", not_working_text()));
     assert_eq!(*c.desk.stops.lock().unwrap(), [Some(610), Some(610), Some(610)]);
     assert!(c.r.os().terminated.lock().unwrap().is_empty(), "視窗和對話都留著");
 }

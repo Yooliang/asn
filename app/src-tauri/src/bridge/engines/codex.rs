@@ -475,7 +475,7 @@ impl Inner {
                     engine_label: None,
                     no_fallback: false,
                     cwd_label_override: Some(cwd_label(&cwd)),
-                    detail: paused.then_some(PAUSED_DETAIL).or(follow.unspoken.contains(id).then_some(new_talk::UNSPOKEN)).map(str::to_string),
+                    detail: paused.then_some(PAUSED_DETAIL).or(follow.unspoken.contains(id).then_some(new_talk::unspoken_text())).map(str::to_string),
                     context_pct, context_used, context_limit, progress_at: held::quiet_since(&th, status, now_ms()),
                     mod_loaded: false,
                     model: None,

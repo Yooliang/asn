@@ -5,7 +5,7 @@ use super::RealDeps;
 use crate::launch::codex_open::desk::RealDesk;
 use crate::launch::codex_open::desk::{codex_home_here, manage_on};
 #[cfg(any(term_host, test))]
-use crate::launch::codex_open::desk::{codex_profile, Desk, MSG_NO_PROFILE};
+use crate::launch::codex_open::desk::{codex_profile, Desk, no_profile_text};
 #[cfg(any(term_host, test))]
 use crate::launch::config::{check_launch, LaunchConfig, LaunchReq};
 #[cfg(any(term_host, test))]
@@ -39,15 +39,15 @@ pub(super) fn is_open(e: &KnownEntry) -> bool {
 #[cfg(any(term_host, test))]
 pub(super) fn open(config: &LaunchConfig, e: &KnownEntry, desk: &dyn Desk) -> Result<u32, String> {
     let session = e.facts.session.as_str();
-    let look = desk.look(session)?.ok_or("找不到原本的對話紀錄")?;
-    let profile = codex_profile(config).ok_or(MSG_NO_PROFILE)?;
+    let look = desk.look(session)?.ok_or(crate::i18n::fixed("zh-Hant", "codex.no_record"))?;
+    let profile = codex_profile(config).ok_or(no_profile_text())?;
     if !Path::new(&look.cwd).is_dir() {
-        return Err(format!("原本的工作資料夾（{}）已經不存在或不能用", look.cwd));
+        return Err(crate::i18n::text("zh-Hant", "codex.folder_unusable", &[("cwd", &look.cwd)]));
     }
     let mut req = LaunchReq { profile: &profile, name: &e.name, cwd: look.cwd.clone() };
     check_launch(config, &mut req, &[], 0)?;
     if desk.label_taken(&e.name, session) {
-        return Err("已經有同名的 Codex 視窗開著".into());
+        return Err(crate::i18n::text("zh-Hant", "codex.same_name_open", &[]));
     }
     let opener = Opener::of(e.id.as_ref());
     if !opening::claim(session, opener.clone()) {

@@ -4,13 +4,33 @@ use super::*;
 use crate::bridge::engines::codex_ops::{self, CodexTarget};
 use crate::launch::codex_open::desk::codex_profile;
 
-const WHICH_WINDOW: &str = "認不出它是哪一個視窗（可能已經關了，或同一個資料夾開了好幾個 Codex），沒有關閉任何視窗。請自己關掉原本的視窗，再按「喚醒」";
-const NO_CODEX_PROFILE: &str = "這台電腦還沒有可用的 Codex，原本的視窗沒有關閉。請到這台的 設定 → 進階設定 → Codex 確認安裝與登入狀態，再按一次";
-const NO_CODEX_PROGRAM: &str = "找不到啟動 Codex 要用的程式，重開一定會失敗，原本的視窗沒有關閉。請到這台的 設定 → 進階設定 → Codex 確認安裝狀態";
-const SAME_LABEL: &str = "已經有同名的視窗開著，原本的視窗沒有關閉。請先把其中一個改名，再按一次接手";
-const STILL_HELD: &str = "原本的 Codex 已經關掉了，但它的背景服務還佔著這段對話，所以沒有開新的。過幾分鐘再把下面這行貼到終端機，或等名單顯示它已關閉再按「喚醒」";
-const NOT_SEEN: &str = "原本的 Codex 已經關掉了，新的已送出開啟，但一直沒看到它接上。先看 ASN 的終端裡有沒有它，沒有的話才貼下面這行";
-const OPTIONS_LEFT: &str = "原本視窗自己加的權限和其他啟動選項沒有帶過來，現在照這台電腦的 Codex 啟動設定。";
+fn which_window_text() -> &'static str {
+    crate::i18n::fixed("zh-Hant", "codex_takeover.which_window")
+}
+
+fn no_codex_profile_text() -> &'static str {
+    crate::i18n::fixed("zh-Hant", "codex_takeover.no_profile")
+}
+
+fn no_codex_program_text() -> &'static str {
+    crate::i18n::fixed("zh-Hant", "codex_takeover.no_program")
+}
+
+fn same_label_text() -> &'static str {
+    crate::i18n::fixed("zh-Hant", "codex_takeover.same_name")
+}
+
+fn still_held_text() -> &'static str {
+    crate::i18n::fixed("zh-Hant", "codex_takeover.still_held")
+}
+
+fn not_seen_text() -> &'static str {
+    crate::i18n::fixed("zh-Hant", "codex_takeover.not_seen")
+}
+
+fn options_left_text() -> &'static str {
+    crate::i18n::fixed("zh-Hant", "codex_takeover.options_left")
+}
 
 struct Ready {
     config: LaunchConfig,
@@ -33,7 +53,7 @@ impl PartnerOps {
         let Ok(sid) = self.codex_talk(partner) else { return json!({ "external": false }) };
         let answer = |pid: u32, why: Option<String>| json!({ "external": true, "engine": CODEX_ENGINE, "ok": why.is_none(), "reason": why.unwrap_or_default(), "pid": pid, "sessionId": sid });
         let os = self.env.os();
-        let Ok(window) = self.codex_target(partner, &sid) else { return answer(0, Some(WHICH_WINDOW.into())) };
+        let Ok(window) = self.codex_target(partner, &sid) else { return answer(0, Some(which_window_text().into())) };
         if switch::opened_by_asn(os, &os.processes(), window.pid) {
             return json!({ "external": false });
         }
@@ -58,22 +78,22 @@ impl PartnerOps {
         self.reopen_preflight().map_err(refuse)?;
         let cwd = crate::launch::local::strip_verbatim_prefix(&look.cwd).to_string();
         if !Path::new(&cwd).is_dir() {
-            return Err(refuse(format!("工作資料夾（{cwd}）不存在了，原本的視窗沒有關閉")));
+            return Err(refuse(crate::i18n::text("zh-Hant", "codex_takeover.folder_gone", &[("cwd", &cwd)])));
         }
-        let config = self.env.launch_config_here().map_err(|e| refuse(format!("讀不到這台的啟動設定，原本的視窗沒有關閉。{e}")))?;
-        let profile = codex_profile(&config).ok_or_else(|| refuse(NO_CODEX_PROFILE))?;
+        let config = self.env.launch_config_here().map_err(|e| refuse(crate::i18n::text("zh-Hant", "codex_takeover.no_settings", &[("why", &e)])))?;
+        let profile = codex_profile(&config).ok_or_else(|| refuse(no_codex_profile_text()))?;
         if !canonical_launch_cwd(&cwd).is_ok_and(|c| config.cwd_allow.contains(&c)) {
-            return Err(refuse(format!("工作資料夾（{cwd}）不在這台電腦允許的清單內，原本的視窗沒有關閉。請到這台的 設定 → 安全性，在「可以開新夥伴的資料夾」加上它，再按一次接手")));
+            return Err(refuse(crate::i18n::text("zh-Hant", "codex_takeover.folder_not_allowed", &[("cwd", &cwd)])));
         }
         let command = crate::launch::config::expand_vars(&config.profiles[&profile].command, &crate::launch::config::child_env());
         if !program_found(&command, Path::new(&cwd), site.path.as_deref(), site.os) {
-            return Err(refuse(NO_CODEX_PROGRAM));
+            return Err(refuse(no_codex_program_text()));
         }
         if !is_compliant(&label) {
             return Err(refuse(crate::launch::resume_name::NAME_RULE_TEXT));
         }
         if desk.label_taken(&label, sid) || self.typed_name_in_use(&label, NameScope::Claude { except_pid: None }) {
-            return Err(refuse(SAME_LABEL));
+            return Err(refuse(same_label_text()));
         }
         let manual = switch::manual_command_for(site.os, &cwd, &[command, "resume".into(), sid.to_string()], None);
         Ok(Ready { config, label, cwd, manual })
@@ -81,13 +101,13 @@ impl PartnerOps {
 
     pub(super) fn takeover_codex(&self, req: &TakeoverReq, site: &Site) -> Result<Value, Stopped> {
         let sid = self.codex_talk(&req.partner_id)?;
-        let window = self.codex_target(&req.partner_id, &sid).map_err(|_| refuse(WHICH_WINDOW))?;
+        let window = self.codex_target(&req.partner_id, &sid).map_err(|_| refuse(which_window_text()))?;
         if sid != req.session_id || window.pid != req.pid {
             return Err(refuse(WINDOW_CHANGED));
         }
         let ready = self.takeover_codex_ready(&req.partner_id, &sid, &window, site)?;
         if !self.env.claim_opening(&sid, &req.partner_id) {
-            return Err(refuse(format!("{}，原本的視窗沒有關閉。請稍候幾秒再看名單", crate::launch::opening::BUSY)));
+            return Err(refuse(crate::i18n::text("zh-Hant", "codex_takeover.busy", &[("why", crate::launch::opening::BUSY)])));
         }
         let done = self.takeover_codex_move(req, &ready);
         if done.as_ref().is_err_and(|s| s.stage != "verify") {
@@ -105,10 +125,10 @@ impl PartnerOps {
         }
         let same = || self.codex_target(&req.partner_id, sid).ok().filter(|w| w.pid == req.pid).ok_or_else(|| WINDOW_CHANGED.to_string());
         codex_ops::close(os, &t, &same, status)
-            .map_err(|e| Stopped { stage: "close", reason: format!("關不掉原本的 Codex（{e}），沒有開新的。請到那個視窗看一下"), manual: String::new(), closed: false })?;
+            .map_err(|e| Stopped { stage: "close", reason: crate::i18n::text("zh-Hant", "codex_takeover.not_closed", &[("why", &e)]), manual: String::new(), closed: false })?;
         let gone = |stage: &'static str, reason: String| Stopped { stage, reason, manual: ready.manual.clone(), closed: true };
         if !self.codex_let_go(sid) {
-            return Err(gone("release", STILL_HELD.into()));
+            return Err(gone("release", still_held_text().into()));
         }
         let pid = match desk.resume(&ready.config, &ready.label, &ready.cwd, sid) {
             Ok(pid) => Some(pid),
@@ -116,11 +136,11 @@ impl PartnerOps {
                 self.log.line(&format!("codex takeover: spawn timed out but the pane is parked for background reclaim, keep waiting: {e}"));
                 None
             }
-            Err(e) => return Err(gone("launch", format!("原本的 Codex 已經關掉了，但新的沒開起來（{e}）"))),
+            Err(e) => return Err(gone("launch", crate::i18n::text("zh-Hant", "codex_takeover.not_opened", &[("why", &e)]))),
         };
         if !switch::wait_until(os, t.appear_wait_ms, t.poll_ms, || desk.is_open(sid)) {
-            return Err(gone("verify", NOT_SEEN.into()));
+            return Err(gone("verify", not_seen_text().into()));
         }
-        Ok(json!({ "ok": true, "engine": CODEX_ENGINE, "newPid": pid, "sessionId": sid, "cwd": ready.cwd, "manual": ready.manual, "note": OPTIONS_LEFT }))
+        Ok(json!({ "ok": true, "engine": CODEX_ENGINE, "newPid": pid, "sessionId": sid, "cwd": ready.cwd, "manual": ready.manual, "note": options_left_text() }))
     }
 }

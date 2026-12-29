@@ -12,10 +12,21 @@ use crate::bridge::engines::codex_ops::OpenTalk;
 use serde_json::{json, Value};
 use std::path::PathBuf;
 
-const MSG_UNREAD: &str = "讀不到這位 Codex 夥伴的對話，請稍後再試；詳細原因已記在紀錄裡";
-const MSG_NOT_RENAMED: &str = "Codex 沒有把名字改過去，請稍後再試；詳細原因已記在紀錄裡";
-pub(super) const MSG_OWN_RESUME: &str = "這台電腦的 Codex 啟動設定自己指定了要接的對話，不能從這裡接回";
-pub(crate) const MSG_NO_PROFILE: &str = "這台電腦的啟動設定裡沒有可用的 Codex";
+fn unread_text() -> &'static str {
+    crate::i18n::fixed("zh-Hant", "codex.unread")
+}
+
+fn not_renamed_text() -> &'static str {
+    crate::i18n::fixed("zh-Hant", "codex.not_renamed")
+}
+
+pub(super) fn own_resume_text() -> &'static str {
+    crate::i18n::fixed("zh-Hant", "codex.own_resume")
+}
+
+pub(crate) fn no_profile_text() -> &'static str {
+    crate::i18n::fixed("zh-Hant", "codex.no_profile")
+}
 
 #[cfg(test)]
 thread_local!(pub(crate) static TEST_MANAGE: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) });
@@ -89,7 +100,7 @@ pub(crate) fn look_of(thread: &Value, turns: &Result<Value, String>, held_since:
 pub(crate) fn resume_args(base: &[String], command: &str, label: &str, id: &str) -> Result<Vec<String>, String> {
     let (args, own) = strip_own_resume(base, command, label);
     if own {
-        return Err(MSG_OWN_RESUME.into());
+        return Err(own_resume_text().into());
     }
     Ok(append_resume(&args, command, id))
 }
@@ -148,10 +159,10 @@ impl Desk for RealDesk {
 
     fn look(&self, id: &str) -> Result<Option<Look>, String> {
         let at = Place::here();
-        let mut srv = at.server().map_err(|e| told(MSG_UNREAD, id, &e))?;
+        let mut srv = at.server().map_err(|e| told(unread_text(), id, &e))?;
         let read = srv.read_thread(id);
         srv.close();
-        let found = read.map_err(|e| told(MSG_UNREAD, id, &e))?;
+        let found = read.map_err(|e| told(unread_text(), id, &e))?;
         Ok(found.map(|(thread, turns)| look_of(&thread, &turns, held_since_ms(&at.home, id, at.exists_only))))
     }
 
@@ -161,18 +172,18 @@ impl Desk for RealDesk {
 
     fn rename(&self, id: &str, label: &str) -> Result<(), String> {
         let at = Place::here();
-        let mut srv = at.server().map_err(|e| told(MSG_NOT_RENAMED, id, &e))?;
+        let mut srv = at.server().map_err(|e| told(not_renamed_text(), id, &e))?;
         let set = srv.set_name(id, label);
         srv.close();
-        set.map_err(|e| told(MSG_NOT_RENAMED, id, &e))?;
+        set.map_err(|e| told(not_renamed_text(), id, &e))?;
         match read_name_index(&at.home).0.get(id) {
             Some(now) if now == label => Ok(()),
-            _ => Err(told(MSG_NOT_RENAMED, id, "改名的請求成功了，但名字索引裡還是舊名")),
+            _ => Err(told(not_renamed_text(), id, "rename was accepted but the name index still has the old name")),
         }
     }
 
     fn resume(&self, config: &LaunchConfig, label: &str, cwd: &str, id: &str) -> Result<u32, String> {
-        let profile = codex_profile(config).ok_or(MSG_NO_PROFILE)?;
+        let profile = codex_profile(config).ok_or(no_profile_text())?;
         let (command, args, spawn_cwd) = build_spawn_spec(config, &LaunchReq { profile: &profile, name: label, cwd: cwd.to_string() })?;
         let mut args = resume_args(&args, &command, label, id)?;
         add_run_config(&mut args, &command, cwd, &open_env());

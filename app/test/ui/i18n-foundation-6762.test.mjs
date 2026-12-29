@@ -62,7 +62,7 @@ function jsViolations(source, file) {
 
 function rustViolations(source, file) {
   if (file.endsWith('util/i18n.rs')) return []
-  const calls = [...source.matchAll(/\bi18n::text\s*\(/g)]
+  const calls = [...source.matchAll(/\bi18n::(?:text|fixed)\s*\(/g)]
   const names = new Set()
   for (const m of source.matchAll(/\buse\s+[^;]*?\bi18n::text(?:\s+as\s+([A-Za-z_]\w*))?\s*;/g)) names.add(m[1] ?? 'text')
   for (const m of source.matchAll(/\buse\s+[^;]*?\bi18n::\{([^}]*)\}[\s}]*;/g)) {
@@ -137,6 +137,8 @@ test('#6762 打錯鍵就紅：Rust 呼叫 text 的字面鍵要在字串表裡，
   assert.equal(rustViolations('use crate::util::i18n::{text as tr, Lang};\ntr(lang, "common.cancle", &[])\n', 'x.rs').length, 1)
   assert.equal(rustViolations('use crate::util::i18n::text as tr;\ntr(lang, "common.cancle", &[])\n', 'x.rs').length, 1)
   assert.equal(rustViolations('i18n::text(lang, "toString", &[])\n', 'x.rs').length, 1)
+  assert.deepEqual(rustViolations('i18n::fixed(lang, "common.cancel")\n', 'x.rs'), [])
+  assert.equal(rustViolations('i18n::fixed(lang, "common.cancle")\n', 'x.rs').length, 1)
 })
 
 test('#6762 現行畫面與 Rust 程式呼叫 t／text 的鍵都對得上字串表', () => {

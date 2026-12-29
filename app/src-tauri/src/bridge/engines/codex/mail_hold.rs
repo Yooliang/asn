@@ -34,7 +34,7 @@ impl Inner {
     }
 
     pub(super) fn park(self: &Arc<Self>, letter: Letter) {
-        self.ctx.log(format!("codex 換班中，信先留著 id={} -> {}", letter.id, letter.to));
+        self.ctx.log(format!("codex: handing over, mail held id={} -> {}", letter.id, letter.to));
         let thread = letter.thread.clone();
         let first = !self.waiting_for(&thread);
         self.parked.lock().unwrap().push(letter);
@@ -54,7 +54,7 @@ impl Inner {
                     None => false,
                 };
                 if !back {
-                    me.ctx.log(format!("codex 換班後引擎已停，信沒有收下，下次啟動再收 id={}", l.id));
+                    me.ctx.log(format!("codex: engine stopped after the handover, mail not taken, will be taken on next start id={}", l.id));
                 }
             }
         });

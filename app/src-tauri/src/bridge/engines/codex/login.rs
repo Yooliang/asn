@@ -16,7 +16,7 @@ impl Inner {
             return;
         }
         if let Some(old) = self.reader.lock().await.take() {
-            self.ctx.log("codex 的登入換過了，重開讀取用的 app-server，額度改查現在這個帳號");
+            self.ctx.log("codex: login changed, restarting the reader app-server so quota is read for the current account");
             old.stop();
         }
     }
@@ -26,7 +26,7 @@ impl Inner {
         let Some(email) = crate::codex_quota::email_from_account(acc).or_else(from_login) else { return };
         let windows = crate::codex_quota::windows_from_rate_limits(rl, now_ms() as i64);
         if let Err(e) = crate::codex_quota::save(&self.ctx.work_dir, &email, &windows, now_ms() as i64) {
-            self.once("quota-save", format!("Codex 額度存不進工作資料夾（略過）：{e}"));
+            self.once("quota-save", format!("codex: quota could not be saved to the work dir (skipped): {e}"));
         }
     }
 }

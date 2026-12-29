@@ -12,7 +12,7 @@ struct Tables {
 }
 
 fn parse(json: &str) -> Table {
-    serde_json::from_str(json).expect("shared/i18n 的字串表必須合法")
+    serde_json::from_str(json).expect("shared/i18n tables must be valid JSON")
 }
 
 fn tables() -> &'static Tables {
@@ -22,6 +22,11 @@ fn tables() -> &'static Tables {
 
 pub(crate) fn text(lang: &str, key: &str, params: &[(&str, &str)]) -> String {
     text_in(tables(), lang, key, params)
+}
+
+pub(crate) fn fixed(lang: &str, key: &'static str) -> &'static str {
+    let own = if lang == "en" { tables().en.get(key) } else { None };
+    own.or_else(|| tables().zh_hant.get(key)).map_or(key, String::as_str)
 }
 
 fn sentence<'a>(table: &'a Table, lang: &str, key: &str, params: &[(&str, &str)]) -> Option<&'a String> {

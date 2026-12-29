@@ -40,7 +40,7 @@ async fn _1917_codex_叫停後補的那一句和它的回答不寄給任何人_�
     h.wait("排進佇列", |_| !cx.queues().is_empty()).await;
     let turn = |id: &str, at: u64, said: &str, answer: &str| json!({"id": id, "status": "completed", "startedAt": at, "completedAt": at + 1, "items": [{"type": "userMessage", "content": [{"type": "text", "text": said}]}, {"type": "agentMessage", "text": answer, "phase": "final_answer"}]});
     let add = |t: Value| cx.set_state(|s| s["threads"][0]["turns"].as_array_mut().unwrap().push(t));
-    add(turn("go", 20, crate::launch::codex_open::stop::GO_ON, "好"));
+    add(turn("go", 20, crate::launch::codex_open::stop::go_on_text(), "好"));
     tokio::time::sleep(std::time::Duration::from_millis(500)).await;
     while let Ok(ev) = h.rx.try_recv() {
         h.core.on_engine_event(ev, now()).await;

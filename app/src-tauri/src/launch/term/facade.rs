@@ -311,27 +311,29 @@ pub(crate) fn session_row_gone(sid: &str) -> bool {
     }
 }
 
-const NO_PANE: &str = "這個視窗不在 ASN 的終端裡";
+fn no_pane_text() -> &'static str {
+    crate::i18n::fixed("zh-Hant", "term.not_ours")
+}
 
 pub(crate) fn press_esc_in(os: &dyn super::switch::Os, pid: u32) -> Result<(), String> {
     #[cfg(all(term_host, not(test)))]
     {
-        let t = GLOBAL.get().ok_or(NO_PANE)?;
-        let id = t.term_of_process_with_parked(os, pid).ok_or(NO_PANE)?;
+        let t = GLOBAL.get().ok_or(no_pane_text())?;
+        let id = t.term_of_process_with_parked(os, pid).ok_or(no_pane_text())?;
         t.view_input(&id.0, "\u{1b}", false)
     }
     #[cfg(not(all(term_host, not(test))))]
     {
         let _ = (os, pid);
-        Err(NO_PANE.into())
+        Err(no_pane_text().into())
     }
 }
 
 pub(crate) fn type_line_when(os: &dyn super::switch::Os, pid: u32, empty: &str, line: &str) -> Result<bool, String> {
     #[cfg(all(term_host, not(test)))]
     {
-        let t = GLOBAL.get().ok_or(NO_PANE)?;
-        let id = t.term_of_process_with_parked(os, pid).ok_or(NO_PANE)?.0;
+        let t = GLOBAL.get().ok_or(no_pane_text())?;
+        let id = t.term_of_process_with_parked(os, pid).ok_or(no_pane_text())?.0;
         if !input_is_empty(&t.read(&id, 60)?, empty) {
             return Ok(false);
         }
@@ -342,7 +344,7 @@ pub(crate) fn type_line_when(os: &dyn super::switch::Os, pid: u32, empty: &str, 
     #[cfg(not(all(term_host, not(test))))]
     {
         let _ = (os, pid, empty, line);
-        Err(NO_PANE.into())
+        Err(no_pane_text().into())
     }
 }
 

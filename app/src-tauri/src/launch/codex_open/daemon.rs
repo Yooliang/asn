@@ -27,14 +27,14 @@ async fn talk(env: &[(String, String)], steps: &[Step]) -> Result<Vec<Value>, St
         .kill_on_drop(true)
         .spawn()
         .map_err(|e| e.to_string())?;
-    let (Some(from), Some(to)) = (child.stdout.take(), child.stdin.take()) else { return Err("接不到轉接程式的輸入輸出".into()) };
+    let (Some(from), Some(to)) = (child.stdout.take(), child.stdin.take()) else { return Err("no stdio on the app-server proxy".into()) };
     let (mut ws, _) = tokio_tungstenite::client_async(HANDSHAKE_URL, tokio::io::join(from, to)).await.map_err(|e| e.to_string())?;
     let init = Step { method: "initialize", params: json!({ "clientInfo": { "name": "asn", "title": "asn", "version": "0.1.0" } }) };
     let mut out = vec![];
     for (i, step) in std::iter::once(&init).chain(steps).enumerate() {
         ws.send(Message::text(json!({ "id": i, "method": step.method, "params": step.params }).to_string())).await.map_err(|e| e.to_string())?;
         let answer = loop {
-            let Some(got) = ws.next().await else { return Err("連線被關掉了".into()) };
+            let Some(got) = ws.next().await else { return Err("connection closed".into()) };
             let Message::Text(text) = got.map_err(|e| e.to_string())? else { continue };
             let Ok(v) = serde_json::from_str::<Value>(text.as_str()) else { continue };
             if v.get("method").is_none() && v.get("id").and_then(Value::as_u64) == Some(i as u64) {
@@ -42,7 +42,7 @@ async fn talk(env: &[(String, String)], steps: &[Step]) -> Result<Vec<Value>, St
             }
         };
         if let Some(e) = answer.get("error").filter(|e| !e.is_null()) {
-            return Err(format!("{}：{}", step.method, e.get("message").and_then(Value::as_str).unwrap_or("沒有說明")));
+            return Err(format!("{}: {}", step.method, e.get("message").and_then(Value::as_str).unwrap_or("no message")));
         }
         if i == 0 {
             ws.send(Message::text(json!({ "method": "initialized" }).to_string())).await.map_err(|e| e.to_string())?;

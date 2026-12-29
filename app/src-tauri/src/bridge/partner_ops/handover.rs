@@ -1,14 +1,11 @@
 use super::*;
-use crate::bridge::mail::escape_body;
+use crate::i18n;
 use std::cell::RefCell;
 
-const NO_HANDOFF_TEXT: &str = "它沒有寫出交接";
-const HANDOFF_NOT_SAVED: &str = "它交出的交接存不下來";
-const HANDOFF_FOLLOWS: &str = "以下是前任交出來的交接：";
-const OR_NEW_CHAT: &str = "，或從選單按「開新對話」：不要交接，直接換一段新的";
+const LANG: &str = "zh-Hant";
 
 pub(super) fn wrote_none(why: &str) -> OpResult {
-    OpResult { result: Some(json!({ "next": "new_chat" })), ..failed(format!("{}{OR_NEW_CHAT}", handoff_wait::fail_text(why.trim_end_matches('。')))) }
+    OpResult { result: Some(json!({ "next": "new_chat" })), ..failed(i18n::text(LANG, "handoff.retry_or_new", &[("why", why.trim_end_matches('。'))])) }
 }
 
 pub(super) trait HandoverSide {
@@ -39,11 +36,11 @@ impl Drop for HeldMail<'_> {
 
 fn save_handoff(path: &Path, text: &str) -> Result<(), OpResult> {
     if text.trim().is_empty() {
-        return Err(wrote_none(NO_HANDOFF_TEXT));
+        return Err(wrote_none(&i18n::text(LANG, "handoff.wrote_nothing", &[])));
     }
     crate::settings::atomic::write(path, text.as_bytes(), crate::settings::atomic::STATE).map_err(|e| {
         elog!("[換班] 交接檔寫不進去：{e}");
-        failed(handoff_wait::fail_text(HANDOFF_NOT_SAVED))
+        failed(handoff_wait::fail_text(&i18n::text(LANG, "handoff.not_saved", &[])))
     })
 }
 
@@ -69,11 +66,11 @@ impl PartnerOps {
             Err(why) => return failed(why),
         };
         let Some(path) = handoff_path(&self.handoff_dir, &partner.to_string(), self.env.now_ms()) else {
-            return failed("交接檔的位置不安全，已取消");
+            return failed(i18n::text(LANG, "handoff.bad_place", &[]));
         };
         if let Some(dir) = path.parent() {
             if let Err(e) = std::fs::create_dir_all(dir) {
-                return failed(format!("建不起交接檔的資料夾：{e}"));
+                return failed(i18n::text(LANG, "handoff.no_folder", &[("why", &e.to_string())]));
             }
         }
         if let Err(why) = side.alone() {
@@ -95,10 +92,10 @@ impl PartnerOps {
         if let Err(why) = side.unchanged().and_then(|_| side.alone()) {
             return failed(why);
         }
-        let mut first_words = handover_prompt(&side.shown(), &op.note, transcript.as_deref(), &path, true);
-        if let Some(text) = told {
-            first_words.push_str(&format!("\n\n{HANDOFF_FOLLOWS}\n{}", escape_body(&text)));
-        }
+        let first_words = match told.as_deref() {
+            Some(text) => told_prompt(&side.shown(), &op.note, text),
+            None => handover_prompt(&side.shown(), &op.note, transcript.as_deref(), &path, true),
+        };
         let mut r = side.replace(&partner, transcript.as_deref(), &first_words);
         if r.status != "failed" {
             add_to_result(&mut r, json!({ "handoff_path": path.to_string_lossy(), "handoff_done": true }));
@@ -144,18 +141,18 @@ impl HandoverSide for ClaudeSide<'_> {
         let label = clean(&t.name, PARTNER_NAME_MAX);
         if let Err(e) = ops.env.tell(&t.name, &ask_handoff_text(op.ask.who, op.ask.ctx_pct, op.ask.compactions, path)) {
             ops.log.line(&format!("partner_op handover: cannot ask {label} to write handoff: {}", clean(&e, 120)));
-            return Err(failed(handoff_wait::fail_text("沒能請它寫交接（訊息送不進那個視窗）")));
+            return Err(failed(handoff_wait::fail_text(&i18n::text(LANG, "handoff.not_asked", &[]))));
         }
         match ops.wait_for_handoff(op, &t, path) {
             handoff_wait::HandoffWait::Written => Ok(None),
-            handoff_wait::HandoffWait::WindowGone => Err(failed(format!("舊視窗在等交接的時候被關掉了，{}", handoff_wait::FAIL_NEXT_GONE))),
+            handoff_wait::HandoffWait::WindowGone => Err(failed(i18n::text(LANG, "handoff.window_gone", &[("next", handoff_wait::FAIL_NEXT_GONE)]))),
             handoff_wait::HandoffWait::Abandoned => {
                 ops.log.line(&format!("partner_op handover: {label} was compacted again while the handoff was being written, round abandoned, old window left open (path {})", path.display()));
                 Err(abandoned(handoff_wait::abandon_text(op.ask.who == Notifier::System)))
             }
             handoff_wait::HandoffWait::TimedOut => {
                 ops.log.line(&format!("partner_op handover: {label} did not finish the handoff in time, old window left open (path {})", path.display()));
-                Err(failed(handoff_wait::fail_text("等了很久（最長 3 小時），交接還沒寫完")))
+                Err(failed(handoff_wait::fail_text(&i18n::text(LANG, "handoff.not_done_in_time", &[]))))
             }
         }
     }
@@ -165,7 +162,7 @@ impl HandoverSide for ClaudeSide<'_> {
         {
             let before = self.seen.borrow();
             if now.pid != before.pid || now.session_id != before.session_id {
-                return Err("這個視窗在等待交接期間換了，請重新操作".into());
+                return Err(i18n::text(LANG, "handoff.window_changed", &[]));
             }
         }
         self.seen.replace(now);

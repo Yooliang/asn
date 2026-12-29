@@ -13,16 +13,18 @@ const ROOM_NOTICE_GAP_MS: u64 = 600_000;
 const WORKER_FAIL_WARN_AT: u32 = 3;
 const WORKER_FAIL_WARN_EVERY: u32 = 10;
 const SPENT: Option<&str> = Some("額度用完了");
-pub(in crate::bridge) const EXTRA_SPENT: &str = "加購用量用完了";
+const EXTRA: Option<&str> = Some("extra-usage");
 
-const EXTRA: Option<&str> = Some("加購用量用完了（Claude 經 pi 扣的是加購用量，不是方案額度，要到 Claude 網站的用量設定加購才能繼續）");
-
-fn spent_words(reason: Option<&'static str>) -> Option<&'static str> {
-    if reason == SPENT { Some("額度用完了（或被限流）") } else { reason.filter(|_| reason == EXTRA) }
+pub(in crate::bridge) fn extra_spent() -> String {
+    crate::i18n::text("zh-Hant", "quota.extra_spent", &[])
 }
 
-pub(super) fn spent_text(why: &str) -> &'static str {
-    spent_words(room_fail_reason(why)).unwrap_or("額度用完了（或被限流）")
+fn spent_words(reason: Option<&'static str>) -> Option<String> {
+    if reason == SPENT { Some(crate::i18n::text("zh-Hant", "quota.spent", &[])) } else { reason.filter(|_| reason == EXTRA).map(|_| crate::i18n::text("zh-Hant", "quota.extra_spent_why", &[])) }
+}
+
+pub(super) fn spent_text(why: &str) -> String {
+    spent_words(room_fail_reason(why)).unwrap_or_else(|| crate::i18n::text("zh-Hant", "quota.spent", &[]))
 }
 
 pub(super) fn quota_spent(why: &str) -> bool {
@@ -38,7 +40,7 @@ fn room_fail_reason(why: &str) -> Option<&'static str> {
     let has = |k: &str| why.contains(k) || w.contains(k);
     if has("需要登入") || has("登入失效") {
         Some("需要重新登入")
-    } else if has(EXTRA_SPENT) {
+    } else if has(&extra_spent()) {
         EXTRA
     } else if (has("額度用完了") && !has(RECEIVED)) || Core::is_payment_error(why) {
         SPENT

@@ -16,12 +16,14 @@ pub const NO_CONFIG: &str = "這台電腦還沒有可用的啟動設定";
 
 pub const PI_HINT: &str = "pi 視窗已開，但 60 秒內沒出現在名單上：pi 可能在問要不要信任這個資料夾，或要登入、選模型，請打開它的終端選一次；也可能是 pi 的 ASN 擴充沒載入";
 
-pub const CODEX_HINT: &str = "Codex 視窗已開，但 60 秒內沒出現在名單上：Codex 可能在等登入、問要不要更新，或這個資料夾的設定要你確認，請打開它的終端看一下、選一次";
+pub fn codex_hint_text() -> &'static str {
+    crate::i18n::fixed("zh-Hant", "codex_open.hint")
+}
 
 pub(super) fn window_hint(engine: &str) -> &'static str {
     match engine {
         "pi" => PI_HINT,
-        crate::bridge::engines::codex::ENGINE_ID => CODEX_HINT,
+        crate::bridge::engines::codex::ENGINE_ID => codex_hint_text(),
         _ => TRUST_HINT.as_str(),
     }
 }
@@ -84,9 +86,13 @@ pub const HEADLESS_PI_HINT: &str = "pi 視窗已開，但 60 秒內沒出現在�
 
 pub const HEADLESS_PI_HINT_NO_VIEW: &str = "pi 視窗已開，但 60 秒內沒出現在名單上：pi 可能在問要不要信任這個資料夾，或要登入、選模型。這台現在不能從遠端看畫面，請到那台進這個資料夾執行一次 pi 選好，再開一次；也可能是 pi 的 ASN 擴充沒載入";
 
-pub const HEADLESS_CODEX_HINT: &str = "Codex 視窗已開，但 60 秒內沒出現在名單上：Codex 可能在等登入、問要不要更新，或這個資料夾的設定要你確認，請從手機或另一台電腦的 ASN 看它的終端畫面選一次";
+pub fn headless_codex_hint_text() -> &'static str {
+    crate::i18n::fixed("zh-Hant", "codex_open.hint_remote")
+}
 
-pub const HEADLESS_CODEX_HINT_NO_VIEW: &str = "Codex 視窗已開，但 60 秒內沒出現在名單上：Codex 可能在等登入、問要不要更新，或這個資料夾的設定要你確認。這台現在不能從遠端看畫面，請到那台進這個資料夾執行一次 codex 選好，再開一次";
+pub fn headless_codex_hint_no_view_text() -> &'static str {
+    crate::i18n::fixed("zh-Hant", "codex_open.hint_no_view")
+}
 
 pub const HEADLESS_WAKE_UNCONFIRMED: &str = "視窗已送出，但一直沒看到同名的視窗出現（可能卡在「是否信任此資料夾」，請從手機或另一台電腦的 ASN 看它的終端畫面）";
 
@@ -98,7 +104,7 @@ pub fn headless_hint(text: &'static str, viewable: bool) -> &'static str {
     match text {
         t if t == TRUST_HINT.as_str() => pick(HEADLESS_TRUST_HINT.as_str(), HEADLESS_TRUST_HINT_NO_VIEW),
         PI_HINT => pick(HEADLESS_PI_HINT, HEADLESS_PI_HINT_NO_VIEW),
-        CODEX_HINT => pick(HEADLESS_CODEX_HINT, HEADLESS_CODEX_HINT_NO_VIEW),
+        t if t == codex_hint_text() => pick(headless_codex_hint_text(), headless_codex_hint_no_view_text()),
         crate::bridge::partner_ops::WAKE_UNCONFIRMED => pick(HEADLESS_WAKE_UNCONFIRMED, HEADLESS_WAKE_UNCONFIRMED_NO_VIEW),
         other => other,
     }
@@ -120,7 +126,7 @@ mod tests {
 
     #[test]
     fn _2863_4_沒有視窗版的說明句_不叫人打開那台的視窗_不能看畫面就不叫人看() {
-        for desktop in [TRUST_HINT.as_str(), PI_HINT, CODEX_HINT, WAKE_UNCONFIRMED] {
+        for desktop in [TRUST_HINT.as_str(), PI_HINT, codex_hint_text(), WAKE_UNCONFIRMED] {
             let (yes, no) = (headless_hint(desktop, true), headless_hint(desktop, false));
             assert!(yes != desktop && no != desktop && yes != no, "{desktop}");
             assert!(yes.contains("從手機或另一台電腦的 ASN 看"), "{yes}");
@@ -137,7 +143,7 @@ mod tests {
     #[test]
     fn _3113_視窗等_60_秒_背景維持_30_秒_說明句的秒數跟著() {
         assert_eq!((WINDOW_CONFIRM_MS, BG_CONFIRM_MS), (60_000, 30_000));
-        for t in [TRUST_HINT.as_str(), PI_HINT, HEADLESS_TRUST_HINT.as_str(), HEADLESS_TRUST_HINT_NO_VIEW, HEADLESS_PI_HINT, HEADLESS_PI_HINT_NO_VIEW, CODEX_HINT, HEADLESS_CODEX_HINT, HEADLESS_CODEX_HINT_NO_VIEW] {
+        for t in [TRUST_HINT.as_str(), PI_HINT, HEADLESS_TRUST_HINT.as_str(), HEADLESS_TRUST_HINT_NO_VIEW, HEADLESS_PI_HINT, HEADLESS_PI_HINT_NO_VIEW, codex_hint_text(), headless_codex_hint_text(), headless_codex_hint_no_view_text()] {
             assert!(t.contains("60 秒內") && !t.contains("30 秒"), "{t}");
         }
         assert!(BG_HINT.contains("30 秒內"));

@@ -6,14 +6,34 @@ use crate::bridge::engines::codex_state::{held_since_ms, rollout_of, takes_outsi
 use crate::launch::switch::Os;
 use serde_json::{json, Value};
 
-pub(crate) const NOT_WORKING: &str = "它現在沒有在做事，不用停";
-pub(crate) const NOT_REACHABLE: &str = "這個 Codex 視窗不是 ASN 開的，從這裡停不下來；請到它的視窗按 Esc";
-pub(crate) const STILL_GOING: &str = "它還沒停下來，請到它的視窗按 Esc，或稍後再看一次";
-const NOT_TAKEN: &str = "Codex 的背景服務沒有接下這個指令，請到它的視窗打";
+pub(crate) fn not_working_text() -> &'static str {
+    crate::i18n::fixed("zh-Hant", "codex_stop.not_working")
+}
+
+pub(crate) fn not_reachable_text() -> &'static str {
+    crate::i18n::fixed("zh-Hant", "codex_stop.not_reachable")
+}
+
+pub(crate) fn still_going_text() -> &'static str {
+    crate::i18n::fixed("zh-Hant", "codex_stop.still_going")
+}
+
+fn not_taken_text() -> &'static str {
+    crate::i18n::fixed("zh-Hant", "codex_stop.not_taken")
+}
+
 const RECENT: u32 = 20;
-const UNREAD: &str = "讀不到這位 Codex 夥伴現在在做什麼，請稍後再試";
+
+fn unread_text() -> &'static str {
+    crate::i18n::fixed("zh-Hant", "codex_stop.unread")
+}
+
 pub(super) const PLACEHOLDER: &str = "› Ask Codex to do anything";
-pub(crate) const GO_ON: &str = "（收發室）剛才那一輪已經照使用者的意思停下來了，不要接著做它。這一句不用處理，回「好」就可以；之後排進來的信照常處理。";
+
+pub(crate) fn go_on_text() -> &'static str {
+    crate::i18n::fixed("zh-Hant", "codex_stop.go_on")
+}
+
 const TRY_MS: u64 = 3_000;
 const TRIES: usize = 2;
 const STEP_MS: u64 = 250;
@@ -52,7 +72,7 @@ fn over(hands: &dyn Hands, turn: &str) -> Result<bool, String> {
 }
 
 pub(crate) fn stop_with(hands: &dyn Hands) -> Result<Stopped, String> {
-    let Some(turn) = hands.running()? else { return Err(NOT_WORKING.into()) };
+    let Some(turn) = hands.running()? else { return Err(not_working_text().into()) };
     let daemon = hands.in_daemon();
     let mut stopped = false;
     for _ in 0..TRIES {
@@ -67,9 +87,9 @@ pub(crate) fn stop_with(hands: &dyn Hands) -> Result<Stopped, String> {
         }
     }
     if !stopped {
-        return Err(STILL_GOING.into());
+        return Err(still_going_text().into());
     }
-    let told = if daemon { hands.daemon_say(GO_ON).map(|()| true) } else { hands.type_when_empty(PLACEHOLDER, GO_ON) };
+    let told = if daemon { hands.daemon_say(go_on_text()).map(|()| true) } else { hands.type_when_empty(PLACEHOLDER, go_on_text()) };
     Ok(match told {
         Ok(true) => Stopped::MailGoesOn,
         Ok(false) => Stopped::MailWaits,
@@ -92,7 +112,7 @@ impl Hands for Real<'_> {
     fn running(&self) -> Result<Option<String>, String> {
         let turns = self.srv.turns(self.id, 1).map_err(|e| {
             elog!("[Codex 停止] 讀不到對話 {} 的狀態：{e}", self.id);
-            UNREAD.to_string()
+            unread_text().to_string()
         })?;
         let held = held_since_ms(&self.at.home, self.id, self.at.exists_only);
         let latest = turns.pointer("/data/0").filter(|t| turn_open(t) && !cut_off(t, held));
@@ -107,7 +127,7 @@ impl Hands for Real<'_> {
         let step = Step { method: "turn/interrupt", params: json!({ "threadId": self.id, "turnId": turn }) };
         daemon::ask(&self.at.env, &[step]).map(|_| ()).map_err(|e| {
             elog!("[Codex 停止] 背景服務沒有停下對話 {}：{e}", self.id);
-            STILL_GOING.to_string()
+            still_going_text().to_string()
         })
     }
 
@@ -117,21 +137,21 @@ impl Hands for Real<'_> {
     }
 
     fn press_esc(&self) -> Result<(), String> {
-        let pid = self.pid.ok_or(NOT_REACHABLE)?;
+        let pid = self.pid.ok_or(not_reachable_text())?;
         crate::launch::term::press_esc_in(self.os, pid).map_err(|e| {
             elog!("[Codex 停止] 按不到視窗（程序 {pid}）的 Esc：{e}");
-            NOT_REACHABLE.to_string()
+            not_reachable_text().to_string()
         })
     }
 
     fn type_when_empty(&self, placeholder: &str, text: &str) -> Result<bool, String> {
-        crate::launch::term::type_line_when(self.os, self.pid.ok_or(NOT_REACHABLE)?, placeholder, text)
+        crate::launch::term::type_line_when(self.os, self.pid.ok_or(not_reachable_text())?, placeholder, text)
     }
 
     fn turns(&self) -> Result<Value, String> {
         self.srv.turns(self.id, RECENT).map_err(|e| {
             elog!("[Codex 指令] 讀不到對話 {} 的狀態：{e}", self.id);
-            UNREAD.to_string()
+            unread_text().to_string()
         })
     }
 
@@ -144,7 +164,7 @@ impl Hands for Real<'_> {
         params["threadId"] = json!(self.id);
         daemon::ask(&self.at.env, &[Step { method, params }]).map(|_| ()).map_err(|e| {
             elog!("[Codex 指令] 背景服務沒有接下 {method}：{e}");
-            NOT_TAKEN.to_string()
+            not_taken_text().to_string()
         })
     }
 
@@ -161,7 +181,7 @@ pub(super) fn with_real<T>(os: &dyn Os, pid: Option<u32>, id: &str, work: impl F
     let at = Place::here();
     let srv = at.server().map_err(|e| {
         elog!("[Codex 停止] app-server 開不起來：{e}");
-        UNREAD.to_string()
+        unread_text().to_string()
     })?;
     let mut hands = Real { at, srv, os, pid, id };
     let out = work(&hands);

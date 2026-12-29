@@ -3,18 +3,30 @@ use super::handoff_ask::ask_handoff_reply_text;
 use super::handover::{wrote_none, HandoverSide, HeldMail};
 use super::*;
 use crate::bridge::engines::codex_ops;
-use crate::launch::codex_open::desk::{codex_profile, Look, MSG_NO_PROFILE};
+use crate::launch::codex_open::desk::{codex_profile, Look, no_profile_text};
 use crate::launch::codex_open::succeed::{Answer, Seat};
 use crate::partner::id::SessionId;
 use std::cell::RefCell;
 
-const SWAPPED: &str = "這個視窗在等待交接期間換了，請重新操作";
-const PRESSED_STOP: &str = "它的視窗被按過中斷，要有人先在那裡送出一句話，它才會寫交接";
-const EMPTY_HANDOFF: &str = "它回了話，但沒有交接的內容";
-const TOOK_TOO_LONG: &str = "等了很久（最長 3 小時），交接還沒寫完";
-const GO: &str = "（收發室）你是剛接手的下一任。前面那一則就是前任留給你的交代，照著它把手上的工作接下去。";
-const NO_HANDOFF_WORDS: &str = "（收發室）使用者替你換了一段新的對話，前一段沒有留下交接。需要知道之前做到哪，可以讀前一段對話的紀錄";
-const NOT_SEEN: &str = "新的 Codex 視窗開了，但一直沒看到它接上（可能停在確認畫面，請到電腦前看一下）";
+fn pressed_stop_text() -> &'static str {
+    crate::i18n::fixed("zh-Hant", "codex_handover.pressed_stop")
+}
+
+fn empty_handoff_text() -> &'static str {
+    crate::i18n::fixed("zh-Hant", "codex_handover.empty")
+}
+
+fn go_text() -> &'static str {
+    crate::i18n::fixed("zh-Hant", "codex_handover.go")
+}
+
+fn no_handoff_words_text() -> &'static str {
+    crate::i18n::fixed("zh-Hant", "codex_handover.no_notes")
+}
+
+fn not_seen_text() -> &'static str {
+    crate::i18n::fixed("zh-Hant", "codex_handover.not_seen")
+}
 
 struct CodexSide<'a> {
     ops: &'a PartnerOps,
@@ -58,12 +70,12 @@ impl HandoverSide for CodexSide<'_> {
             return Err(CONSENT_OFF.into());
         }
         let config = self.ops.env.launch_config().map_err(|e| crate::bridge::launcher::setup_error(self.ops.env.headless_viewable().is_some(), &e))?;
-        let profile = codex_profile(&config).ok_or(MSG_NO_PROFILE)?;
+        let profile = codex_profile(&config).ok_or(no_profile_text())?;
         if !Path::new(&self.look.cwd).is_dir() {
-            return Err("原本的工作資料夾已經不存在了".into());
+            return Err(crate::i18n::text("zh-Hant", "codex.folder_gone", &[]));
         }
         let mut req = LaunchReq { profile: &profile, name: &self.op.name, cwd: self.look.cwd.clone() };
-        check_launch(&config, &mut req, &[], self.ops.env.now_ms()).map_err(|e| format!("{e}，不能換班"))?;
+        check_launch(&config, &mut req, &[], self.ops.env.now_ms()).map_err(|e| crate::i18n::text("zh-Hant", "codex_handover.refused", &[("why", &e)]))?;
         if self.ops.env.codex_desk().label_taken(&self.op.name, &self.sid) {
             return Err(HANDOVER_SAME_NAME.into());
         }
@@ -87,10 +99,10 @@ impl HandoverSide for CodexSide<'_> {
         let mut last_notice = None;
         loop {
             match asked.answer() {
-                Answer::Done(text) if text.trim().is_empty() => return Err(wrote_none(EMPTY_HANDOFF)),
+                Answer::Done(text) if text.trim().is_empty() => return Err(wrote_none(empty_handoff_text())),
                 Answer::Done(text) => return Ok(Some(text)),
                 Answer::Broke(why) => return Err(wrote_none(&why)),
-                Answer::Paused => return Err(failed(handoff_wait::fail_text(PRESSED_STOP))),
+                Answer::Paused => return Err(failed(handoff_wait::fail_text(pressed_stop_text()))),
                 Answer::Waiting if self.op.abandon.as_ref().is_some_and(|f| f.load(Ordering::SeqCst)) => {
                     self.ops.log.line(&format!("codex handover: compacted again while the handoff was being written, round abandoned, partner={}", self.id));
                     return Err(abandoned(handoff_wait::abandon_text(self.op.ask.who == Notifier::System)));
@@ -98,7 +110,7 @@ impl HandoverSide for CodexSide<'_> {
                 Answer::Waiting => {}
             }
             if !desk.is_open(&self.sid) {
-                return Err(failed(format!("舊視窗在等交接的時候被關掉了，{}", handoff_wait::FAIL_NEXT_GONE)));
+                return Err(failed(crate::i18n::text("zh-Hant", "handoff.window_gone", &[("next", handoff_wait::FAIL_NEXT_GONE)])));
             }
             let elapsed = env.mono_ms().saturating_sub(t0);
             if handoff_wait::notice_due(elapsed, last_notice) {
@@ -106,7 +118,7 @@ impl HandoverSide for CodexSide<'_> {
                 self.ops.notify_owner_waiting(&self.shown(), None, elapsed / 60_000);
             }
             if elapsed >= total {
-                return Err(failed(handoff_wait::fail_text(TOOK_TOO_LONG)));
+                return Err(failed(handoff_wait::fail_text(&crate::i18n::text("zh-Hant", "handoff.not_done_in_time", &[]))));
             }
             env.os().sleep(handoff_wait::poll_interval(poll, elapsed));
         }
@@ -118,7 +130,7 @@ impl HandoverSide for CodexSide<'_> {
 
     fn unchanged(&self) -> Result<(), String> {
         if !self.ops.env.codex_desk().is_open(&self.sid) || self.find_window().ok() != *self.window.borrow() {
-            return Err(SWAPPED.into());
+            return Err(crate::i18n::text("zh-Hant", "handoff.window_changed", &[]));
         }
         Ok(())
     }
@@ -143,13 +155,13 @@ impl HandoverSide for CodexSide<'_> {
         };
         let (pid, new) = match desk.start_new(&config, &self.seat(), first_words, &mut inherit) {
             Ok(opened) => opened,
-            Err(e) => return reopen_retry::failed_after_close(format!("原視窗已關閉，但新的開不起來：{e}")),
+            Err(e) => return reopen_retry::failed_after_close(crate::i18n::text("zh-Hant", "codex_handover.not_opened", &[("why", &e)])),
         };
         let native = env.launched_native();
         let t = env.timing();
         let mut result = json!({ "engine": CODEX_ENGINE, "pid": pid, "session_id": new, "model": self.look.model });
         if !switch::wait_until(env.os(), t.appear_wait_ms, t.poll_ms, || desk.is_open(&new)) {
-            let mut r = unconfirmed(NOT_SEEN);
+            let mut r = unconfirmed(not_seen_text());
             r.result = Some(result);
             return r;
         }
@@ -158,9 +170,9 @@ impl HandoverSide for CodexSide<'_> {
             result["reason"] = json!(why);
             NATIVE_TERM_NOTE
         });
-        match desk.say(&new, GO) {
-            Ok(()) => ok(format!("新視窗已出現{note}"), Some(result)),
-            Err(_) => ok(format!("新視窗已出現，但沒能請它開始，請到它的視窗跟它說一聲{note}"), Some(result)),
+        match desk.say(&new, go_text()) {
+            Ok(()) => ok(crate::i18n::text("zh-Hant", "codex_handover.opened", &[("note", note)]), Some(result)),
+            Err(_) => ok(crate::i18n::text("zh-Hant", "codex_handover.opened_quiet", &[("note", note)]), Some(result)),
         }
     }
 }
@@ -174,13 +186,14 @@ impl PartnerOps {
         if let Err(why) = side.ready().and_then(|()| side.alone()) {
             return failed(why);
         }
-        let mut words = NO_HANDOFF_WORDS.to_string();
+        let mut words = no_handoff_words_text().to_string();
         if let Some(path) = side.transcript() {
             words.push_str(&format!("：{}", path.display()));
         }
         words.push('。');
         if !op.note.trim().is_empty() {
-            words.push_str(&format!("\n使用者交代：{}", keep_text(&op.note, 1000)));
+            words.push('\n');
+            words.push_str(&crate::i18n::text("zh-Hant", "codex_handover.user_note", &[("note", &keep_text(&op.note, 1000))]));
         }
         let _held = HeldMail::start(&side);
         side.replace(&partner.id, None, &words)

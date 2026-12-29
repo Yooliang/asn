@@ -50,9 +50,9 @@ fn _1917_入口打開_型號交給建新對話那一步_不塞進啟動參數_�
 
 #[test]
 fn _1917_一直沒出現在名單_講的是_codex_不是_claude_的信任畫面() {
-    assert_eq!(hints::window_hint("codex"), hints::CODEX_HINT);
+    assert_eq!(hints::window_hint("codex"), hints::codex_hint_text());
     assert_eq!((hints::window_hint("pi"), hints::window_hint("claude")), (PI_HINT, TRUST_HINT.as_str()));
-    for t in [hints::CODEX_HINT, headless_hint(hints::CODEX_HINT, true), headless_hint(hints::CODEX_HINT, false)] {
+    for t in [hints::codex_hint_text(), headless_hint(hints::codex_hint_text(), true), headless_hint(hints::codex_hint_text(), false)] {
         assert!(t.starts_with("Codex 視窗已開") && !t.contains("Claude"), "{t}");
     }
 }

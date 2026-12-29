@@ -64,16 +64,16 @@ fn _1917_codex_帳號_切不得的都講原因_而且不動現在的登入() {
         assert_eq!(why, Err(want.to_string()));
         assert_eq!(p.live(), login("b@x.test", "1"));
     };
-    still(p.go("nobody@x.test"), NOT_SAVED);
+    still(p.go("nobody@x.test"), not_saved_text());
     std::fs::write(p.at.codex.join("config.toml"), "cli_auth_credentials_store = \"keyring\"\n").unwrap();
-    still(p.go("a@x.test"), KEYRING);
+    still(p.go("a@x.test"), keyring_text());
     std::fs::write(p.at.codex.join("config.toml"), "cli_auth_credentials_store = \"auto\"\n").unwrap();
     put(&auth_file(&p.at.dir_of("c@x.test")), login("z@x.test", "1").as_bytes()).unwrap();
-    still(p.go("c@x.test"), MIXED);
+    still(p.go("c@x.test"), mixed_text());
     assert_eq!(list(&p.at).len(), 2, "對不上的不列");
     let key = r#"{"auth_mode":"apikey","OPENAI_API_KEY":"FAKE-KEY"}"#;
     std::fs::write(p.at.auth(), key).unwrap();
-    assert_eq!(p.go("a@x.test"), Err(API_KEY.into()));
+    assert_eq!(p.go("a@x.test"), Err(api_key_text().into()));
     assert_eq!(p.live(), key);
 }
 
@@ -90,7 +90,7 @@ fn _1917_codex_帳號_切完被開著的視窗寫回去_不報成功() {
         }
         std::fs::write(&auth, back).unwrap();
     });
-    assert_eq!(switch_to(&p.at, "a@x.test", Duration::from_millis(400)), Err(TAKEN_BACK.into()));
+    assert_eq!(switch_to(&p.at, "a@x.test", Duration::from_millis(400)), Err(taken_back_text().into()));
     other.join().unwrap();
 }
 
@@ -115,6 +115,6 @@ fn _1917_codex_帳號_存的檔只有本人讀得到_說明和清單不帶登入
 fn _1917_codex_帳號_入口沒開就不列也不切() {
     crate::launch::codex_open::desk::TEST_MANAGE.set(Some(false));
     assert!(saved_here().is_empty());
-    assert_eq!(local_switch("a@x.test"), Err(NOT_ON.into()));
+    assert_eq!(local_switch("a@x.test"), Err(not_on_text().into()));
     crate::launch::codex_open::desk::TEST_MANAGE.set(None);
 }

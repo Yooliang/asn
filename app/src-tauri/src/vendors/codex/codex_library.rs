@@ -8,13 +8,34 @@ use std::time::Duration;
 
 static LOCK: Mutex<()> = Mutex::new(());
 pub(crate) const SETTLE: Duration = Duration::from_millis(1_500);
-const NOT_ON: &str = "這台電腦還沒開放切換 Codex 帳號";
-const NOT_SAVED: &str = "這台電腦沒有存過這個 Codex 帳號，請先在這台登入一次";
-const API_KEY: &str = "這台的 Codex 現在是用 API 金鑰登入，切過去會把金鑰換掉，所以沒有切換；請到那台電腦自己登入";
-const KEYRING: &str = "這台的 Codex 把登入放在系統的鑰匙圈，不能從這裡切換；請到那台電腦自己登入";
-const MIXED: &str = "存起來的 Codex 登入和這個信箱對不上，沒有切換";
-const TAKEN_BACK: &str = "切過去之後又變回原本的帳號，請先關掉開著的 Codex 視窗再切一次";
-const DONE: &str = "切換好了。開著的 Codex 視窗還是舊帳號，要關掉重開才會換";
+
+fn not_on_text() -> &'static str {
+    crate::i18n::fixed("zh-Hant", "codex_account.off")
+}
+
+fn not_saved_text() -> &'static str {
+    crate::i18n::fixed("zh-Hant", "codex_account.not_saved")
+}
+
+fn api_key_text() -> &'static str {
+    crate::i18n::fixed("zh-Hant", "codex_account.api_key")
+}
+
+fn keyring_text() -> &'static str {
+    crate::i18n::fixed("zh-Hant", "codex_account.keyring")
+}
+
+fn mixed_text() -> &'static str {
+    crate::i18n::fixed("zh-Hant", "codex_account.mixed")
+}
+
+fn taken_back_text() -> &'static str {
+    crate::i18n::fixed("zh-Hant", "codex_account.taken_back")
+}
+
+fn done_text() -> &'static str {
+    crate::i18n::fixed("zh-Hant", "codex_account.done")
+}
 
 #[derive(Serialize, Debug, PartialEq, Clone)]
 pub struct CodexAccount {
@@ -59,7 +80,7 @@ fn put(path: &Path, bytes: &[u8]) -> Result<(), String> {
     for dir in [path.parent().and_then(Path::parent), path.parent()].into_iter().flatten() {
         ensure_private(dir);
     }
-    atomic::write(path, bytes, atomic::SECRET_SETTINGS).map_err(|e| format!("登入資料寫不進去：{}", e.kind()))
+    atomic::write(path, bytes, atomic::SECRET_SETTINGS).map_err(|e| crate::i18n::text("zh-Hant", "codex_account.not_written", &[("why", &e.kind().to_string())]))
 }
 
 fn mail_of(login: &CodexLogin) -> Option<String> {
@@ -93,7 +114,7 @@ pub fn list(at: &Shelf) -> Vec<CodexAccount> {
 
 pub fn keep(at: &Shelf) -> Result<AutoOutcome, String> {
     let Some(email) = at.who()?.and_then(|c| mail_of(&c)) else { return Ok(AutoOutcome::Nothing) };
-    let bytes = std::fs::read(at.auth()).map_err(|e| format!("讀不到 Codex 登入檔：{}", e.kind()))?;
+    let bytes = std::fs::read(at.auth()).map_err(|e| crate::i18n::text("zh-Hant", "codex_account.not_read", &[("why", &e.kind().to_string())]))?;
     let saved = auth_file(&at.dir_of(&email));
     let old = std::fs::read(&saved).ok();
     if old.as_ref() == Some(&bytes) {
@@ -104,29 +125,29 @@ pub fn keep(at: &Shelf) -> Result<AutoOutcome, String> {
 }
 
 pub fn switch_to(at: &Shelf, email: &str, settle: Duration) -> Result<SwitchOutcome, String> {
-    let email = normalize_email(email).ok_or("email 格式不對")?;
+    let email = normalize_email(email).ok_or(crate::i18n::fixed("zh-Hant", "codex_account.bad_email"))?;
     let dir = at.dir_of(&email);
-    let want = std::fs::read(auth_file(&dir)).map_err(|_| NOT_SAVED)?;
+    let want = std::fs::read(auth_file(&dir)).map_err(|_| not_saved_text())?;
     if current(&dir)?.and_then(|c| mail_of(&c)).as_ref() != Some(&email) {
-        return Err(MIXED.into());
+        return Err(mixed_text().into());
     }
     if in_keyring(&at.codex) {
-        return Err(KEYRING.into());
+        return Err(keyring_text().into());
     }
     if let Some(login) = at.who()? {
-        let now = mail_of(&login).ok_or(API_KEY)?;
+        let now = mail_of(&login).ok_or(api_key_text())?;
         keep(at)?;
         if now == email {
-            return Ok(SwitchOutcome { email, notice: "目前就是這個帳號".into() });
+            return Ok(SwitchOutcome { email, notice: crate::i18n::text("zh-Hant", "codex_account.already", &[]) });
         }
-        put(&at.backup(), &std::fs::read(at.auth()).map_err(|e| format!("讀不到 Codex 登入檔：{}", e.kind()))?)?;
+        put(&at.backup(), &std::fs::read(at.auth()).map_err(|e| crate::i18n::text("zh-Hant", "codex_account.not_read", &[("why", &e.kind().to_string())]))?)?;
     }
-    atomic::write(&at.auth(), &want, atomic::SECRET_SETTINGS).map_err(|e| format!("登入資料寫不進去：{}", e.kind()))?;
+    atomic::write(&at.auth(), &want, atomic::SECRET_SETTINGS).map_err(|e| crate::i18n::text("zh-Hant", "codex_account.not_written", &[("why", &e.kind().to_string())]))?;
     std::thread::sleep(settle);
     if at.who()?.and_then(|c| mail_of(&c)).as_ref() != Some(&email) {
-        return Err(TAKEN_BACK.into());
+        return Err(taken_back_text().into());
     }
-    Ok(SwitchOutcome { email, notice: DONE.into() })
+    Ok(SwitchOutcome { email, notice: done_text().into() })
 }
 
 fn on() -> bool {
@@ -144,7 +165,7 @@ pub fn saved_here() -> Vec<CodexAccount> {
 
 pub fn local_switch(email: &str) -> Result<SwitchOutcome, String> {
     if !on() {
-        return Err(NOT_ON.into());
+        return Err(not_on_text().into());
     }
     let done = alone(|at| switch_to(at, email, SETTLE));
     match &done {
@@ -186,7 +207,7 @@ pub fn codex_accounts_list() -> Vec<CodexAccount> {
 
 #[cfg_attr(feature = "gui", tauri::command)]
 pub async fn codex_account_switch(email: String) -> Result<SwitchOutcome, String> {
-    tokio::task::spawn_blocking(move || local_switch(&email)).await.unwrap_or_else(|e| Err(format!("背景工作失敗：{e}")))
+    tokio::task::spawn_blocking(move || local_switch(&email)).await.unwrap_or_else(|e| Err(crate::i18n::text("zh-Hant", "codex_account.job_failed", &[("why", &e.to_string())])))
 }
 
 #[cfg(test)]

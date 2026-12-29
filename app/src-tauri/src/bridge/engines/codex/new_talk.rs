@@ -7,7 +7,10 @@ use serde_json::json;
 use std::path::Path;
 use std::sync::Mutex;
 
-pub(super) const UNSPOKEN: &str = "視窗裡開了新對話；在那裡講第一句話之前，信還是送到原本那段";
+pub(super) fn unspoken_text() -> &'static str {
+    crate::i18n::fixed("zh-Hant", "codex.unspoken")
+}
+
 static MOVED: Mutex<Vec<(SessionId, SessionId)>> = Mutex::new(vec![]);
 
 #[derive(Default)]
@@ -59,7 +62,7 @@ impl Inner {
                     }
                     Ok(_) => {}
                     Err(e) if never_spoken(&e) => fresh = true,
-                    Err(e) => self.once(&format!("follow-read-{}", t.id), format!("讀不到視窗裡的對話 {}，這一輪先不判斷它：{e}", t.id)),
+                    Err(e) => self.once(&format!("follow-read-{}", t.id), format!("codex: cannot read conversation {} in the window, skipped this round: {e}", t.id)),
                 }
             }
             let Some(now) = spoken.pop() else { continue };
@@ -75,12 +78,12 @@ impl Inner {
             if let Some((b, label)) = from {
                 if !every_label_of(&self.home, &now.id).contains(&label) {
                     if let Err(e) = self.request("thread/name/set", json!({ "threadId": now.id, "name": label })).await {
-                        self.once(&format!("follow-{}", now.id), format!("視窗裡換了新對話 {}，但名字移不過去，信先照舊送到 {}：{e}", now.id, b.id));
+                        self.once(&format!("follow-{}", now.id), format!("codex: window moved to new conversation {} but the name could not follow, mail still goes to {}: {e}", now.id, b.id));
                         out.behind.push(now.id);
                         out.behind.extend(spoken.iter().filter(|t| t.id != b.id).map(|t| t.id.clone()));
                         continue;
                     }
-                    self.ctx.log(format!("codex 視窗裡換了新對話，跟著換：{} -> {}", b.id, now.id));
+                    self.ctx.log(format!("codex: window moved to a new conversation, following: {} -> {}", b.id, now.id));
                     out.labels.push((now.id.clone(), label));
                 }
                 let first = self.warned.lock().unwrap().insert(format!("moved-{}-{}", b.id, now.id));

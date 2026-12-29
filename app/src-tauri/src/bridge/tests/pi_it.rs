@@ -177,7 +177,7 @@ async fn pi_擴充說看得懂提示才給提示區段_舊擴充照舊給原本�
         std::fs::write(wd.join(format!("{sid}.json")), json!({ "v": 1, "engine": "pi", "sessionId": sid, "name": "小派", "pid": std::process::id(), "cwd": "/g", "state": "idle", "tips": reads, "at": now() }).to_string()).unwrap();
         set.refresh_all().await;
         core.refresh_roster(now()).await;
-        fr.put(mail(1, json!({"to_agent": "小派", "expects_reply": true, "body": "幫我看", "tips": {"v": 1, "at": "2026-12-27T12:15:00Z", "vendor": "pi", "acts": ["call"], "status": []}})));
+        fr.put(mail(1, json!({"to_agent": "小派", "expects_reply": true, "body": "幫我看", "tips": {"v": crate::bridge::mail::tips::now_v(), "at": "2026-12-27T12:15:00Z", "vendor": "pi", "acts": ["call"], "status": []}})));
         core.pull("test", now()).await;
         let f = home.path().join(".asn").join("pi-inbox").join(sid).join(format!("{}.json", uid(1)));
         let t = serde_json::from_str::<Value>(&std::fs::read_to_string(&f).unwrap()).unwrap()["text"].as_str().unwrap().to_string();

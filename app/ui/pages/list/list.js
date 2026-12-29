@@ -7,6 +7,7 @@ import { listTimeText } from '../../lib/chat/line-chat.mjs'
 import { blockContextMenu } from '../../lib/core/nomenu.mjs'
 import { guardBlankScreen } from '../../lib/core/blank-guard.mjs'
 import { guardImeKeys } from '../../lib/core/ime-keys.mjs'
+import { listenShortcuts } from '../../lib/core/shortcuts.mjs'
 import { keepHandlersOnClockBack } from '../../lib/core/clock-back.mjs'
 import { createListPaneDrag } from '../../lib/roster/list-pane-drag.mjs'
 import { keepSpot } from '../../lib/roster/keep-spot.mjs'
@@ -34,7 +35,7 @@ import { SECURITY_KEY, securityScope } from '../../lib/settings/security.mjs'
 import { createSettingReread } from '../../lib/settings/setting-reread.mjs'
 import { peerVerifyPanel, widePhonePanelProps, wideSettingCats } from '../../lib/roster/narrow-settings.mjs'
 import { advancedVendorOf } from '../../lib/settings/advanced.mjs'
-import { DIMS, groupOptions, normalizeSortBy, rosterPick } from '../../lib/roster/dims.mjs'
+import { DIMS, groupOptions, normalizeRowLine, normalizeSortBy, rosterPick } from '../../lib/roster/dims.mjs'
 import { NARROW_VIEW_BASE, VIEW_BASE } from '../../lib/core/core.mjs'
 import { createReportScheduler } from '../../lib/core/report-reload.mjs'
 import { emo, initial, plain } from '../../lib/chat/text.mjs'
@@ -250,7 +251,7 @@ const app = createApp({
     const renameNode = ref('')
     const {
       tab, moreOpen, stepAd, jumpAd, query, collapsed, dev, isDevice, top, moreWrap, morePop, morePos, toggleMore, rail, goTop, chatQuery,
-      chatRows, chatRowsPinned, chatsUnreadN, partnersUnread, moreOn, moreUnreadN, onlyView, onlyOptions, shown, partnerGroups, emptyText, openAd,
+      chatRows, chatRowsPinned, chatsUnreadN, partnersUnread, moreOn, moreUnreadN, onlyView, onlyOptions, shown, partnerGroups, emptyText, setAccountRoster, openAd,
       avBusy, avMsg, avFile, selfHasUpload, say, avMenu, pickAvatar, uploadPicked, removeAvatar, prefFail, setFrame, setUiScale, setCloseTo,
       setGuard, resumeGuard, setAutostart, setBridgeRemoteLaunch, setBridgeAutoResume, setBridgeCompact,
       setBridgeTermServer, retryBridgeTermFetch, readBridge, setBridgePermPhone, setBridgeMobileView,
@@ -289,6 +290,7 @@ const app = createApp({
     }))
     const myAccounts = computed(() => rosterView(accounts.state.roster, { nodeLabel: rosterNodeLabel.value }))
     void accounts.refreshRoster()
+    watch(() => accounts.state.roster, setAccountRoster, { immediate: true })
     const usageAccount = f => usageAccountOf(f, accounts.state.roster, caps.accountRoster)
     const compactLimit = computed(() => (bridge.shown && bridge.compactHandoff ? bridge.compactN : null))
     let usageShareKey = JSON.stringify(usageShare.value)
@@ -384,7 +386,7 @@ const app = createApp({
       status: me.status, psm: me.psm, hasUpload: selfHasUpload.value, avBusy: avBusy.value, avMsg: avMsg.value,
       avSelf: selfSeed(info.node, info.window_name), avMates: sampleSeeds(friends.value),
       notify: phoneVibrate ? { ...notifyPrefs.value, ...phoneVibrate.values() } : notifyPrefs.value, skin: skin.value, frame: frame.value, uiScale: uiScale.value, mode: ui.mode, dpMode: ui.dpMode, toolbar: ui.toolbar, bubble: ui.bubble,
-      tabDim: dims.tabDim, groupDim: dims.groupDim, groupPicked: dims.groupPicked === true, groupOrder: dims.groupOrder ?? [], sortBy: normalizeSortBy(dims.sortBy), projects: projectsShown.value.list.map(p => ({ id: p.id, name: p.name })),
+      tabDim: dims.tabDim, groupDim: dims.groupDim, groupPicked: dims.groupPicked === true, groupOrder: dims.groupOrder ?? [], sortBy: normalizeSortBy(dims.sortBy), rowLine: normalizeRowLine(dims.rowLine), projects: projectsShown.value.list.map(p => ({ id: p.id, name: p.name })),
       voice: caps.shellVoice ? phoneVoice.view() : { cfg: { tts_voice: voiceCfg.tts_voice, tts_auto: voiceCfg.tts_auto, stt_lang: voiceCfg.stt_lang, stt_model: voiceCfg.stt_model }, enabled: ttsVoices.value.enabled, voices: ttsVoices.value.voices, voicesFailed: voicesFailed.value, sttReady: Boolean(sttSt.value?.ready), installBusy: voice.state.install.busy, note: voice.state.install.text || voiceMsg.value, sttHelp: sttText.value },
       taskMgr: taskMgr.view(),
       remoteUpdates: remoteFlow.state(), devices: deviceTree.value, rosterUnread: rosterUnread.value, myAccounts: myAccounts.value, quotaReaders: quotaReadersView(quotaReaders.state),
@@ -416,6 +418,7 @@ const app = createApp({
       ask: authApi.getAccountSecurity, shown: listVisible, onVisible: listScreen.onVisibility,
     })
     const applySetting = (op, value) => (op.startsWith('bridge-') || securityScope(op) ? settingReread.during(() => runSetting(op, value)) : runSetting(op, value))
+    if (!caps.touchKeyboard) listenShortcuts(document, (op, value) => { void applySetting(op, value) })
     const runSetting = async (op, value) => {
       switch (op) {
         case 'notify': await notifySync?.catchUp(); if (!phoneVibrate?.set(value?.key, value?.on)) notifyPrefs.value = notifyWith(notifyPrefs.value, value?.key, value?.on); break
@@ -433,7 +436,7 @@ const app = createApp({
         case 'skin': skin.value = normalizeSkin(value); break
         case 'avatar-style': setAvatarStyle(value, emit); break
         case 'tabDim': setTabDim(value); break
-        case 'groupDim': case 'groupOrder': case 'sortBy': Object.assign(dims, rosterPick(dims, op, value, { skin: skin.value })); break
+        case 'rowLine': case 'groupDim': case 'groupOrder': case 'sortBy': Object.assign(dims, rosterPick(dims, op, value, { skin: skin.value })); break
         case 'projectOrder': setProjectOrder(value); break
         case 'voice-save': if (caps.shellVoice) phoneVoice.set(value); else await saveVoice(value); break
         case 'voice-install': await installFromSettings(); break

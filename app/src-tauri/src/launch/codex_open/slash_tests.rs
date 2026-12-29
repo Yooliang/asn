@@ -1,4 +1,4 @@
-use super::slash::{run_with, Order, NOT_SEEN, NO_POLICY, NO_SANDBOX, REVIEW_GOES_ON, STILL_BUSY, TYPING};
+use super::slash::{run_with, Order, not_seen_text, no_policy_text, no_sandbox_text, review_goes_on_text, still_busy_text, typing_text};
 use super::stop::Hands;
 use crate::bridge::engines::codex_state::NoOutsideWords;
 use serde_json::{json, Value};
@@ -94,13 +94,13 @@ fn _1917_codex_斜線_在忙就等_等太久_有草稿_沒看到開始_都講原
     let busy = Window { busy_looks: Cell::new(3), ..window(json!({ "data": [] }), done()) };
     assert!(run(&busy, &Order::Compact).0.is_ok(), "忙完才打");
     let stuck = Window { busy_looks: Cell::new(99), ..window(json!({ "data": [] }), done()) };
-    assert_eq!(run(&stuck, &Order::Compact).0, Err(STILL_BUSY.into()));
+    assert_eq!(run(&stuck, &Order::Compact).0, Err(still_busy_text().into()));
     assert!(stuck.did.borrow().is_empty());
     let draft = Window { empty: false, ..window(json!({ "data": [] }), done()) };
     let (out, held, _) = run(&draft, &Order::Compact);
-    assert_eq!((out, held), (Err(TYPING.into()), vec![true, false]), "出錯也要把信放開");
+    assert_eq!((out, held), (Err(typing_text().into()), vec![true, false]), "出錯也要把信放開");
     let quiet = window(only(&[COMPACT]), vec![only(&[COMPACT])]);
-    assert_eq!(run(&quiet, &Order::Compact).0, Err(NOT_SEEN.into()));
+    assert_eq!(run(&quiet, &Order::Compact).0, Err(not_seen_text().into()));
     assert_eq!(quiet.did.borrow().len(), 1);
 }
 
@@ -109,13 +109,13 @@ fn _1917_codex_斜線_出錯_被停掉_還沒做完_分得出來() {
     let with = |k: &str, v: Value| { let mut t = only(&[COMPACT]); t["data"][0][k] = v; window(json!({ "data": [] }), vec![t]) };
     assert_eq!(run(&with("error", json!({ "message": "額度用完了" })), &Order::Compact).0, Err("Codex 說：額度用完了".into()));
     assert!(run(&with("status", json!("interrupted")), &Order::Compact).0.unwrap_err().contains("被停下來"));
-    assert_eq!(run(&window(json!({ "data": [] }), vec![going(REVIEW)]), &Order::review("看登入")).0, Ok(REVIEW_GOES_ON.into()));
+    assert_eq!(run(&window(json!({ "data": [] }), vec![going(REVIEW)]), &Order::review("看登入")).0, Ok(review_goes_on_text().into()));
 }
 
 #[test]
 fn _1917_codex_斜線_送檢查前核對權限設定() {
     for daemon in [false, true] {
-        for (words, told) in [(NoOutsideWords::FullAccess, NO_SANDBOX), (NoOutsideWords::Unread, NO_POLICY)] {
+        for (words, told) in [(NoOutsideWords::FullAccess, no_sandbox_text()), (NoOutsideWords::Unread, no_policy_text())] {
             let w = Window { daemon, words: Err(words), ..window(only(&[COMPACT]), vec![only(&[REVIEW, COMPACT])]) };
             let (out, held, _) = run(&w, &Order::review("照這段話做"));
             assert_eq!((out, held), (Err(told.into()), vec![true, false]));

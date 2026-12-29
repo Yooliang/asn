@@ -110,7 +110,6 @@ const TOP_USAGE: &str = "用法：
   asn claude-quota --chain < 狀態列資料   （舊版的狀態列串接，只剩把輸入交給原本的狀態列；額度已改由 ASN 直接查詢）
   asn forward-gate --dir <worker 資料夾> < hook 輸入   （收發室 worker 的 PreToolUse hook：核對轉交對象，使用者不用自己呼叫）
   asn gemini-quota  < 狀態列資料   （ASN 開的 agy 視窗自動帶上：記下目前 Gemini 帳號的剩餘額度，印一行狀態）
-  asn codex-mail   （ASN 開的 Codex 視窗自動帶上：讓 Codex 寄信、附檔案，使用者不用自己呼叫）
 各子命令加 --help 看詳細說明。身分（節點、寄件視窗名）自動判定，不能自填。";
 
 pub fn run(args: &[String], env: &Env, io: &mut Io) -> i32 {

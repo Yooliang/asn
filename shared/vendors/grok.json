@@ -86,8 +86,8 @@
           ]
         },
         "handover": {
-          "status": "partial",
-          "why": "現在只會開新對話，不寫交接；會寫交接的那一版用真的 Grok 接假模型試過，沒在 Windows 試，程式在 Gemini 那條，還沒併進來"
+          "status": "done",
+          "why": "用真的 Grok 接假模型試過，沒在 Windows 試"
         },
         "auto-handover": {
           "status": "todo",
@@ -101,8 +101,8 @@
           ]
         },
         "interrupt": {
-          "status": "ready",
-          "why": "用真的 Grok 接假模型試過，沒在 Windows 試；程式在 Gemini 那條，還沒併進來",
+          "status": "done",
+          "why": "用真的 Grok 接假模型試過，沒在 Windows 試",
           "issues": [
             7962
           ]

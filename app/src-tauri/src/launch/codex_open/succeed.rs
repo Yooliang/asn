@@ -1,4 +1,4 @@
-use super::desk::{codex_profile, told, Place, MSG_NO_PROFILE, MSG_OWN_RESUME};
+use super::desk::{codex_profile, told, Place, no_profile_text, own_resume_text};
 use super::server::{AppServer, Server};
 use super::{add_run_config, append_resume, codex_command, seed_text, strip_own_resume};
 use crate::bridge::engines::codex::{cut_off, has_mark, mark_of, queue_paused, reply_text_of, run_codex, turn_failure, turn_open, user_text_of, CodexBin};
@@ -6,8 +6,14 @@ use crate::bridge::engines::codex_state::held_since_ms;
 use crate::launch::config::{build_spawn_spec, LaunchConfig, LaunchReq};
 use serde_json::Value;
 
-const MSG_NOT_ASKED: &str = "沒能把話送進這個 Codex 視窗，請稍後再試";
-const MSG_NOT_MADE: &str = "Codex 沒能準備好接手的對話，請稍後再試；詳細原因已記在紀錄裡";
+fn not_asked_text() -> &'static str {
+    crate::i18n::fixed("zh-Hant", "codex.not_asked")
+}
+
+fn not_made_text() -> &'static str {
+    crate::i18n::fixed("zh-Hant", "codex.not_made")
+}
+
 const QUEUE_MS: u64 = 30_000;
 const LOOK_BACK: u32 = 10;
 
@@ -95,13 +101,13 @@ fn queue(at: &Place, id: &str, text: &str) -> Result<String, String> {
 }
 
 pub(super) fn say_real(id: &str, text: &str) -> Result<(), String> {
-    queue(&Place::here(), id, text).map(|_| ()).map_err(|e| told(MSG_NOT_ASKED, id, &e))
+    queue(&Place::here(), id, text).map(|_| ()).map_err(|e| told(not_asked_text(), id, &e))
 }
 
 pub(super) fn ask_real(id: &str, who: &str, text: &str) -> Result<Box<dyn Asked>, String> {
     let at = Place::here();
-    let srv = at.server().map_err(|e| told(MSG_NOT_ASKED, id, &e))?;
-    match queue_unless_paused(srv.turns(id, 1), || queue(&at, id, text)).map_err(|e| told(MSG_NOT_ASKED, id, &e))? {
+    let srv = at.server().map_err(|e| told(not_asked_text(), id, &e))?;
+    match queue_unless_paused(srv.turns(id, 1), || queue(&at, id, text)).map_err(|e| told(not_asked_text(), id, &e))? {
         Some(mark) => Ok(Box::new(RealAsked { at, srv, id: id.to_string(), mark, who: who.to_string() })),
         None => Ok(Box::new(NotSent)),
     }
@@ -116,17 +122,17 @@ fn make(srv: &mut AppServer, seat: &Seat, words: &str) -> Result<String, String>
 }
 
 pub(super) fn start_new_real(config: &LaunchConfig, seat: &Seat, words: &str, made: &mut dyn FnMut(&str)) -> Result<(u32, String), String> {
-    let profile = codex_profile(config).ok_or(MSG_NO_PROFILE)?;
+    let profile = codex_profile(config).ok_or(no_profile_text())?;
     let (command, args, spawn_cwd) = build_spawn_spec(config, &LaunchReq { profile: &profile, name: seat.name, cwd: seat.cwd.to_string() })?;
     let (base, own) = strip_own_resume(&args, &command, seat.name);
     if own {
-        return Err(MSG_OWN_RESUME.into());
+        return Err(own_resume_text().into());
     }
     let at = Place::here();
-    let mut srv = at.server().map_err(|e| told(MSG_NOT_MADE, "（接手的新對話）", &e))?;
+    let mut srv = at.server().map_err(|e| told(not_made_text(), "(new conversation)", &e))?;
     let id = make(&mut srv, seat, words);
     srv.close();
-    let id = id.map_err(|e| told(MSG_NOT_MADE, "（接手的新對話）", &e))?;
+    let id = id.map_err(|e| told(not_made_text(), "(new conversation)", &e))?;
     made(&id);
     let mut args = append_resume(&base, &command, &id);
     add_run_config(&mut args, &command, seat.cwd, &at.env);

@@ -1,4 +1,4 @@
-use super::stop::{stop_with, Hands, Stopped, NOT_REACHABLE, NOT_WORKING, STILL_GOING};
+use super::stop::{stop_with, Hands, Stopped, not_reachable_text, not_working_text, still_going_text};
 use super::succeed::{answer_of, queue_unless_paused, Answer};
 use serde_json::{json, Value};
 use std::cell::{Cell, RefCell};
@@ -54,7 +54,7 @@ impl Hands for Fake {
     fn daemon_stop(&self, turn: &str) -> Result<(), String> { self.hit(&format!("interrupt {turn}")); Ok(()) }
     fn daemon_say(&self, text: &str) -> Result<(), String> { assert!(text.contains("不要接著做它")); self.did.borrow_mut().push("say".into()); Ok(()) }
     fn press_esc(&self) -> Result<(), String> {
-        if !self.reach { return Err(NOT_REACHABLE.into()); }
+        if !self.reach { return Err(not_reachable_text().into()); }
         self.hit("esc");
         Ok(())
     }
@@ -69,7 +69,7 @@ impl Hands for Fake {
 fn _1917_叫停_沒在做就不按_在做就按到停_停了才讓排著的信接著做() {
     let idle = Fake::new(false, 1);
     idle.running.replace(vec![None]);
-    assert_eq!(stop_with(&idle), Err(NOT_WORKING.into()));
+    assert_eq!(stop_with(&idle), Err(not_working_text().into()));
     assert!(idle.did.borrow().is_empty(), "沒在做時一個鍵都不送");
 
     let own = Fake::new(false, 1);
@@ -89,10 +89,10 @@ fn _1917_叫停_輸入框有字就不碰_停不下來和按不到各講原因() 
     let typing = Fake { empty: false, ..Fake::new(false, 1) };
     assert_eq!(stop_with(&typing), Ok(Stopped::MailWaits));
     let stuck = Fake::new(false, 99);
-    assert_eq!(stop_with(&stuck), Err(STILL_GOING.into()));
+    assert_eq!(stop_with(&stuck), Err(still_going_text().into()));
     assert_eq!(*stuck.did.borrow(), ["esc", "esc"], "停不下來就不再送別的");
     let far = Fake { reach: false, ..Fake::new(false, 1) };
-    assert_eq!(stop_with(&far), Err(NOT_REACHABLE.into()));
+    assert_eq!(stop_with(&far), Err(not_reachable_text().into()));
 }
 
 #[test]

@@ -4,15 +4,42 @@ use crate::bridge::engines::codex_state::NoOutsideWords;
 use crate::launch::switch::Os;
 use serde_json::{json, Value};
 
-pub(crate) const TYPING: &str = "它的打字框裡有還沒送出的字，怕蓋掉所以沒有打進去；請先到它的視窗送出或清掉";
-pub(crate) const STILL_BUSY: &str = "它一直在忙，等太久了，這次沒有送出";
-pub(crate) const NOT_SEEN: &str = "送過去了，但沒看到它開始做，請到它的視窗看一下";
-pub(crate) const REVIEW_GOES_ON: &str = "檢查還在做，做完的結論會寫在它的視窗裡";
-pub(crate) const NO_SANDBOX: &str = "它設成「完全存取（沒有沙盒）」，不能從這裡叫它檢查；請到它的視窗打，或先把權限改回來";
-pub(crate) const NO_POLICY: &str = "讀不到它的權限設定，不能從這裡叫它檢查；請到它的視窗打";
-const COMPACT_GOES_ON: &str = "還在壓縮，做完會寫在它的視窗裡";
-const CUT_SHORT: &str = "做到一半被停下來了";
-const REVIEW_ALL: &str = "檢查目前還沒提交的改動";
+pub(crate) fn typing_text() -> &'static str {
+    crate::i18n::fixed("zh-Hant", "codex_slash.typing")
+}
+
+pub(crate) fn still_busy_text() -> &'static str {
+    crate::i18n::fixed("zh-Hant", "codex_slash.busy_too_long")
+}
+
+pub(crate) fn not_seen_text() -> &'static str {
+    crate::i18n::fixed("zh-Hant", "codex_slash.not_seen")
+}
+
+pub(crate) fn review_goes_on_text() -> &'static str {
+    crate::i18n::fixed("zh-Hant", "codex_slash.review_goes_on")
+}
+
+pub(crate) fn no_sandbox_text() -> &'static str {
+    crate::i18n::fixed("zh-Hant", "codex_slash.no_sandbox")
+}
+
+pub(crate) fn no_policy_text() -> &'static str {
+    crate::i18n::fixed("zh-Hant", "codex_slash.no_policy")
+}
+
+fn compact_goes_on_text() -> &'static str {
+    crate::i18n::fixed("zh-Hant", "codex_slash.compact_goes_on")
+}
+
+fn cut_short_text() -> &'static str {
+    crate::i18n::fixed("zh-Hant", "codex_slash.cut_short")
+}
+
+fn review_all_text() -> &'static str {
+    crate::i18n::fixed("zh-Hant", "codex_slash.review_all")
+}
+
 const STEP_MS: u64 = 1_000;
 const START_MS: u64 = 15_000;
 const FINISH_MS: u64 = 30 * 60_000;
@@ -25,7 +52,7 @@ pub(crate) enum Order {
 
 impl Order {
     pub(crate) fn review(args: &str) -> Order {
-        Order::Review(if args.is_empty() { REVIEW_ALL } else { args }.to_string())
+        Order::Review(if args.is_empty() { review_all_text() } else { args }.to_string())
     }
 
     fn line(&self) -> String {
@@ -69,8 +96,8 @@ fn send(hands: &dyn Hands, order: &Order) -> Result<Option<String>, String> {
     }
     if let (Order::Review(_), Err(why)) = (order, hands.takes_words()) {
         return Err(match why {
-            NoOutsideWords::Unread => NO_POLICY,
-            NoOutsideWords::FullAccess => NO_SANDBOX,
+            NoOutsideWords::Unread => no_policy_text(),
+            NoOutsideWords::FullAccess => no_sandbox_text(),
         }
         .into());
     }
@@ -79,10 +106,10 @@ fn send(hands: &dyn Hands, order: &Order) -> Result<Option<String>, String> {
         let (method, params) = order.step();
         hands.daemon_do(method, params)?;
     } else if !hands.type_when_empty(PLACEHOLDER, &order.line())? {
-        return Err(TYPING.into());
+        return Err(typing_text().into());
     }
     let fresh = || Ok(own_turns(hands)?.iter().find(|t| !known.contains(&t["id"])).and_then(|t| t["id"].as_str()).map(str::to_string));
-    wait(hands, START_MS, fresh)?.map(Some).ok_or_else(|| NOT_SEEN.to_string())
+    wait(hands, START_MS, fresh)?.map(Some).ok_or_else(|| not_seen_text().to_string())
 }
 
 fn said(turn: &Value) -> String {
@@ -92,14 +119,14 @@ fn said(turn: &Value) -> String {
 
 fn outcome(order: &Order, turn: &Value) -> Result<String, String> {
     if let Some(why) = turn.pointer("/error/message").and_then(Value::as_str) {
-        return Err(format!("Codex 說：{why}"));
+        return Err(crate::i18n::text("zh-Hant", "codex_slash.codex_says", &[("why", why)]));
     }
     if turn["status"] != "completed" {
-        return Err(CUT_SHORT.into());
+        return Err(cut_short_text().into());
     }
     Ok(match (order, said(turn)) {
-        (Order::Compact, _) => "已把前面的對話壓縮成摘要，對話還在".into(),
-        (Order::Review(_), text) if text.is_empty() => "檢查做完了，它沒有寫下結論".into(),
+        (Order::Compact, _) => crate::i18n::text("zh-Hant", "codex_slash.compacted", &[]),
+        (Order::Review(_), text) if text.is_empty() => crate::i18n::text("zh-Hant", "codex_slash.no_conclusion", &[]),
         (Order::Review(_), text) => text,
     })
 }
@@ -115,12 +142,12 @@ pub(super) fn run_with(hands: &dyn Hands, order: &Order, idle_ms: u64, hold: &dy
         out
     });
     sent();
-    let turn = turn?.ok_or(STILL_BUSY)?;
+    let turn = turn?.ok_or(still_busy_text())?;
     let ended = wait(hands, FINISH_MS, || Ok(own_turns(hands)?.into_iter().find(|t| t["id"] == turn.as_str() && !turn_open(t))))?;
     match (ended, order) {
         (Some(t), _) => outcome(order, &t),
-        (None, Order::Compact) => Ok(COMPACT_GOES_ON.into()),
-        (None, Order::Review(_)) => Ok(REVIEW_GOES_ON.into()),
+        (None, Order::Compact) => Ok(compact_goes_on_text().into()),
+        (None, Order::Review(_)) => Ok(review_goes_on_text().into()),
     }
 }
 

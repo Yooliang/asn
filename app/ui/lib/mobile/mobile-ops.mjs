@@ -1,6 +1,6 @@
 import { isChatKey } from '../partner-id.mjs'
 import { noticeFailMs } from '../notice/notify.mjs'
-import { OP_DONE_HIDE_MS, OP_UNCONFIRMED_HIDE_MS, opNeverWorks, partnerEngine } from '../partner/partner-ops.mjs'
+import { INTERRUPT_OP, NEW_CHAT_OP, OP_DONE_HIDE_MS, OP_UNCONFIRMED_HIDE_MS, mayBeWorking, opNeverWorks, partnerEngine } from '../partner/partner-ops.mjs'
 import { isMergedAway } from '../notice/notice.mjs'
 
 export const EMPTY_CHAT_TEXT = '從夥伴分頁點一位開始對話'
@@ -17,19 +17,12 @@ export function chatPageState(friends, lastId) {
   return { kind: 'empty', friend: null, text: EMPTY_CHAT_TEXT }
 }
 
-// ---------- 「⋯」選單 ----------
-// 每個項目點下去的下一步：form＝要先填（改名）、pick＝要先選（切換模型）、confirm＝要先確認（關閉、換班接手）、run＝直接送出（詳情、喚醒）
-export const OP_STEP = { rename: 'form', model: 'pick', close: 'confirm', handover: 'confirm', restart: 'confirm', remove: 'confirm', info: 'run', resume: 'run' }
+export const OP_STEP = { rename: 'form', model: 'pick', close: 'confirm', handover: 'confirm', restart: 'confirm', remove: 'confirm', info: 'run', resume: 'run', [INTERRUPT_OP]: 'confirm', [NEW_CHAT_OP]: 'confirm' }
 export const opStep = op => OP_STEP[op] ?? ''
-// 詳情的結果留在選單裡看；其他動作送出後選單收起，進度顯示在對話頁頂端
 export const showsInSheet = op => op === 'info'
 
-// 手機的切換模型清單跟電腦版同一份（model-catalog.mjs 的 switchModelsFor）：Claude 沒有清單，只有別名（Fable、Opus、Sonnet、Haiku）；
-// Gemini 的清單讀那台電腦回報的摘要（m.js；remote-models.mjs 的 modelState）。這裡不再留手機自己的清單（#2355 P4）。
 export const MODEL_NOTE = '這幾個是 Claude 的別名，會自動指向最新版；那台電腦不支援的會回報失敗。'
 
-// 對話頁頂端的進度要綁在下指令的那位夥伴（#928）：runs＝{ [夥伴位址]: { op, view } }，位址是 friend.id（節點/夥伴代號，改名不變），
-// 兩台電腦的同名夥伴不會互蓋；同時有好幾位在跑時各自保留。全部回新物件，不改原本的。
 const runKey = id => (typeof id === 'string' && id.length > 0 ? id : '')
 export const runFor = (runs, id) => (runKey(id) && runs && Object.prototype.hasOwnProperty.call(runs, id) ? runs[id] : null)
 export function setRun(runs, id, run) {
@@ -59,13 +52,9 @@ export function runBanner(run) {
   const text = bannerText(v)
   return { phase: v.phase, done: v.done === true, text, hideMs: hideAfterMs(v) }
 }
-// 要在對話尾端留記錄的夥伴操作：失敗一律留；成功只有「換班接手」留（交接結果之後還要查）。其他操作成功、進行中、還沒確認都不留。
-// 記錄的字就是狀態列的字：#1907 的規矩，交接檔位置等細節不放畫面（view.log 只進 ui.log），所以這裡也不會有路徑
-export const OP_RECORD_ON_DONE = ['rename', 'model', 'close', 'handover', 'resume', 'restart']
+export const OP_RECORD_ON_DONE = ['rename', 'model', 'close', 'handover', 'resume', 'restart', INTERRUPT_OP, NEW_CHAT_OP]
 export const opWantsRecord = (op, phase) => phase === 'failed' || (phase === 'done' && OP_RECORD_ON_DONE.includes(op))
 
-// 對話最下面那條狀態列要顯示的夥伴操作進度或結果（#2177）：電腦與手機共用；跟原本的狀態列一樣「夥伴名：句子」。沒有進度回 null（那一行就回到額度列）。
-// record：要不要在對話尾端留一行記錄；seq：這是第幾次送出（同一次只留一次記錄，換對話再回來不重寫）
 export function opLineNote(run) {
   const b = runBanner(run)
   if (!b) return null
@@ -77,12 +66,14 @@ export const hideAfterMs = v => (v?.phase === 'done' && !(v.rows ?? []).length ?
 export const viewUpdater = (st, token, currentToken) => v => { if (token === currentToken()) st.view = v }
 
 export const PHONE_HIDDEN_OPS = ['console']
-export const ACP_ONLY_OPS = ['restart']
+export const ACP_ONLY_OPS = ['restart', NEW_CHAT_OP]
+export const WHEN_FITS_OPS = [INTERRUPT_OP, 'resume', ...ACP_ONLY_OPS]
 export function phoneOpApplies(key, friend, ctx = {}) {
   if (PHONE_HIDDEN_OPS.includes(key)) return false
   if (!friend) return true
   const engine = partnerEngine(friend)
   if (opNeverWorks(key, friend, ctx)) return false
+  if (key === INTERRUPT_OP) return mayBeWorking(friend)
   if (key === 'resume') return friend.status === 'offline' && engine !== 'acp'
   if (ACP_ONLY_OPS.includes(key)) return engine === 'acp'
   return true

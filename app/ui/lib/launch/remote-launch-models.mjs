@@ -1,5 +1,3 @@
-// 替別台電腦開新夥伴時的「型號」下拉（#2355 P4）：手機與電腦版共用這一份判斷，畫面只負責擺。純函式，node 與瀏覽器都能跑。
-// 清單來源是那台回報的摘要（launcher.models，經 modelState 整理）；讀取、再問、「再查一次」由 local-models.mjs 的 createModelLoader（where: 'remote'）負責。
 import { NONE_TEXT, PENDING_TEXT } from './remote-models.mjs'
 import { CLAUDE_ALIAS_MODELS, launchModelChoices } from './model-catalog.mjs'
 import { t } from '../i18n/t.mjs'
