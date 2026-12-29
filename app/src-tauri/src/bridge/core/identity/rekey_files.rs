@@ -2,14 +2,6 @@ use super::*;
 
 impl Core {
     pub(super) fn rekey_kept_files(&mut self, from: &PartnerId, to: &PartnerId) {
-        let mut told = false;
-        for (who, _) in self.told_only.values_mut().filter(|(who, _)| who.as_ref() == Some(from)) {
-            *who = Some(to.clone());
-            told = true;
-        }
-        if told {
-            self.persist();
-        }
         if let Err(e) = self.outbox.rekey(from, to) {
             self.log.line(&format!("reply outbox not moved from {from} to {to}: {e}"));
         }
@@ -41,11 +33,11 @@ impl Core {
 impl Core {
     pub(in crate::bridge) fn test_tell_only(&mut self, id: &str, to: &PartnerId) {
         let back = Origin { id: id.to_string(), from_node: "W".into(), from_agent: "W-B".into() };
-        self.told_only.insert(id.into(), (Some(to.clone()), Some(back)));
+        self.told_only.insert(id.into(), (Some(to.clone()), Some(back), self.now));
         self.persist();
     }
 
     pub(in crate::bridge) fn test_told_to(&self, id: &str) -> Option<Option<PartnerId>> {
-        self.told_only.get(id).map(|(to, _)| to.clone())
+        self.told_only.get(id).map(|(to, _, _)| to.clone())
     }
 }
