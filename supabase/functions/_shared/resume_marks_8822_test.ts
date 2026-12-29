@@ -71,7 +71,7 @@ Deno.test("#8822 marks 格式：要是物件，每樣是 64 字以內的字串�
   assertEquals(parseMarks({}), {});
   assertEquals(parseMarks({ roster: "a", chat_pins: null, 以後的: 3 }), { roster: "a" });
   for (const bad of [[], "x", 3, { roster: 3 }, { rooms: "x".repeat(65) }]) assertEquals(parseMarks(bad), "bad", JSON.stringify(bad));
-  for (const bad of [{ marks: [] }, { marks: {}, roster_names: "小文" }, { marks: {}, roster_names: [3] }, { marks: {}, roster_names: Array.from({ length: 101 }, String) }]) {
+  for (const bad of [{ marks: [] }, { marks: {}, roster_names: "小文" }, { marks: {}, roster_names: [3] }, { marks: {}, only_marks: 1 }, { marks: {}, roster_names: Array.from({ length: 101 }, String) }]) {
     const r = rig();
     assertEquals(await r.ask(bad), { status: 400, body: { error: "bad_marks" } });
     assertEquals(r.calls, []);
@@ -84,10 +84,11 @@ Deno.test("#8822 marks 格式：要是物件，每樣是 64 字以內的字串�
 Deno.test("#8822 第一次帶空的 marks：七樣都給現在的版本；照著再問就都沒變；每樣都走現有的讀取函式", async () => {
   const r = rig();
   const first = await r.ask({ marks: {} });
-  assertEquals(Object.keys(first.body.changed), [...MARK_KINDS]);
+  assertEquals([Object.keys(first.body.changed), first.body.known], [[...MARK_KINDS], [...MARK_KINDS]]);
   for (const v of Object.values(first.body.changed)) assert(/^[0-9a-f]{32}$/.test(String(v)));
   assertEquals("unsure" in first.body || "presence" in first.body || "roster_kept" in first.body, false);
-  assertEquals((await r.ask({ marks: first.body.changed })).body.changed, {});
+  const again = (await r.ask({ marks: first.body.changed })).body;
+  assertEquals([again.changed, again.known], [{}, [...MARK_KINDS]], "沒變的也要說認得，用戶端才分得出沒變和沒讀");
   const by = (fn: string) => r.calls.find((c) => c.fn === fn)?.args;
   assertEquals(by("asn_relay_list"), { p_tenant: ME.tenant_id });
   assertEquals(by("asn_relay_launchers"), { p_actor: ME.id, p_ids: null, p_signed_user: USER });
@@ -141,7 +142,7 @@ Deno.test("#8822 帳號名單：回報時間往前走不算變；額度數字、
 Deno.test("#8822 本來就不能讀的那幾樣不列；讀失敗的寫進 unsure 並記 log，不說成沒變，其他樣照答", async () => {
   const stranger = rig({ asn_relay_launchers: ok({ error: "forbidden" }) }, { signed: null });
   const a = await stranger.ask({ marks: {} });
-  assertEquals(Object.keys(a.body.changed), ["roster", "rooms"]);
+  assertEquals([Object.keys(a.body.changed), a.body.known], [["roster", "rooms"], ["roster", "rooms"]]);
   assertEquals("unsure" in a.body, false);
   assertEquals(stranger.calls.some((c) => c.fn.startsWith("asn_account_") || c.fn === "asn_relay_acct_roster"), false, "沒有本人簽章就不讀帳號的設定");
   assertEquals("secret_req" in a.body.pending || "perm_req" in a.body.pending, false, "沒有本人簽章就答不出密碼和權限框，不說成沒有");
@@ -168,6 +169,7 @@ Deno.test("#8822 本來就不能讀的那幾樣不列；讀失敗的寫進 unsur
     assertEquals([got.status, got.body.unsure], [200, [want]], fn);
     assertEquals(want in got.body.changed || (want === "pending" && "pending" in got.body), false, fn);
     assertEquals(Object.keys(got.body.changed).length, MARK_KINDS.length - (want === "pending" ? 0 : 1), fn);
+    assertEquals(got.body.known, MARK_KINDS.filter((k) => k !== want), fn);
     assert(logs.length > 0, fn);
   }
 });
@@ -197,6 +199,30 @@ Deno.test("#8822 待辦：七種各回有沒有；網頁不回密碼和權限框
   const web = (await rig({}, { web: true }).ask({ marks: {} })).body;
   assertEquals(Object.keys(web.pending), ["launch", "partner_op", "acct_switch", "term_req", "view_req"]);
   assertEquals(["accounts" in web.changed, "projects" in web.changed, "unsure" in web], [false, true, false]);
+});
+
+Deno.test("#8823 only_marks：只回版本，不讀信箱和群組訊息，游標原樣放回；在線和名單照做；群組有新訊息要說變了", async () => {
+  const at = (last_seq: number) => ok({ rooms: [{ id: "r1", name: "專案", last_seq, last_body: "x", mine: [{ member: ME.id, read_seq: 0, unread: last_seq }], members: [] }] });
+  const cursor = { v: 1, mail: { at: "2026-12-29T00:00:00Z", id: USER }, rooms: { r1: 2 } };
+  const r = rig({ asn_relay_room_list: at(3) }, { report: () => Promise.resolve({ status: 200, body: { ok: true } }) });
+  const first = await r.ask({ marks: {}, only_marks: true, cursor, presence: { status: "online" }, roster_names: ["小文"] });
+  const { v, mail, rooms, has_more, cursor: back, known, unsure, presence, roster_kept } = first.body;
+  assertEquals([first.status, v, mail, rooms, has_more, back], [200, 1, [], [], false, cursor]);
+  assertEquals([known, unsure, presence, roster_kept], [[...MARK_KINDS], undefined, { ok: true }, true]);
+  assertEquals(first.body.pending, WAIT);
+  assertEquals(r.calls.filter((c) => ["asn_relay_inbox", "asn_relay_room_read"].includes(c.fn)), []);
+  const ask = async (seq: number) => Object.keys((await rig({ asn_relay_room_list: at(seq) }).ask({ marks: first.body.changed, only_marks: true })).body.changed);
+  assertEquals([await ask(3), await ask(4)], [[], ["rooms"]], "這次沒有把訊息補給他，群組清單就不能說沒變");
+
+  assertEquals((await rig().ask({ marks: {}, only_marks: true, cursor: { v: 9 } })).body, { error: "bad_cursor" });
+  const { got, logs } = await quiet(() => rig({ asn_relay_room_list: broken() }).ask({ marks: {}, only_marks: true }));
+  assertEquals([got.status, got.body.unsure, got.body.known], [200, ["rooms"], MARK_KINDS.filter((k) => k !== "rooms")]);
+  assert(logs.length > 0);
+  for (const off of [false, null]) {
+    const full = rig();
+    await full.ask({ marks: {}, only_marks: off });
+    assert(full.calls.some((c) => c.fn === "asn_relay_inbox"), String(off));
+  }
 });
 
 Deno.test("#8822 同一次也算在線回報：內容交給在線回報那條路，回應原樣放進 presence；失敗只在那一格說，補漏照回", async () => {

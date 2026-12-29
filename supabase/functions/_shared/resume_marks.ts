@@ -2,10 +2,10 @@ import type { Rpc } from "./attachments.ts";
 import { rpcMissing } from "./account_me.ts";
 import { listLaunchers } from "./launch.ts";
 import { readMembers } from "./member_list.ts";
-import { handleResume, type ResumeDeps } from "./resume.ts";
+import { handleResume, parseResumeCursor, RESUME_CURSOR_VERSION, type ResumeDeps } from "./resume.ts";
 import type { SigState } from "./owner_sign.ts";
 import { acceptedRosterAgents, normalizeRosterAgents } from "./roster.ts";
-import type { Reply } from "./rooms.ts";
+import { handleNodeRoomAction, type Reply } from "./rooms.ts";
 import { sha256Hex } from "./signal.ts";
 
 export const MARK_KINDS = ["roster", "rooms", "launchers", "device_prefs", "chat_pins", "projects", "accounts"] as const;
@@ -161,14 +161,27 @@ async function reportPresence(deps: MarkDeps, me: MarkCaller, body: unknown): Pr
 const namesOf = (v: unknown): string[] | null =>
   Array.isArray(v) && v.length <= ROSTER_NAMES_MAX && v.every((n) => typeof n === "string") ? v as string[] : null;
 
+async function onlyRoomList(deps: MarkDeps, me: MarkCaller, params: Row): Promise<Reply> {
+  const cursor = parseResumeCursor(params.cursor);
+  if (!cursor) return { status: 400, body: { error: "bad_cursor" } };
+  const agent = typeof params.as_agent === "string" && params.as_agent ? params.as_agent : null;
+  const list = await handleNodeRoomAction(deps.room, me, "room_list", agent ? { as_agent: agent } : {});
+  if (list.status === 200) deps.onRooms?.(list.body, []);
+  else console.error("resume marks", "rooms", list.status, list.body.error);
+  return { status: 200, body: { v: RESUME_CURSOR_VERSION, mail: [], rooms: [], cursor, has_more: false } };
+}
+
+const flagOf = (v: unknown): boolean | null => v === undefined || v === null || v === false ? false : v === true ? true : null;
+
 export async function handleResumeMarks(deps: MarkDeps, me: MarkCaller, params: Row): Promise<Reply> {
   if (params.marks === undefined || params.marks === null) return await handleResume(deps, me, params);
   const had = parseMarks(params.marks);
   const names = (params.roster_names ?? undefined) === undefined ? undefined : namesOf(params.roster_names);
-  if (had === "bad" || names === null) return { status: 400, body: { error: "bad_marks" } };
+  const only = flagOf(params.only_marks);
+  if (had === "bad" || names === null || only === null) return { status: 400, body: { error: "bad_marks" } };
 
   let rooms: Content = { is: "failed" };
-  const base = await handleResume({ ...deps, onRooms: (list, caughtUp) => { rooms = roomsWithoutNews(list, caughtUp); } }, me, params);
+  const base = await (only ? onlyRoomList : handleResume)({ ...deps, onRooms: (list, caughtUp) => { rooms = roomsWithoutNews(list, caughtUp); } }, me, params);
   if (base.status !== 200) return base;
 
   const presence = (params.presence ?? undefined) === undefined ? undefined : await reportPresence(deps, me, params.presence);
@@ -186,11 +199,13 @@ export async function handleResumeMarks(deps: MarkDeps, me: MarkCaller, params: 
   const [waiting, ...contents] = await Promise.all([readWaiting(deps, me), ...MARK_KINDS.map((k) => guarded(k, readers[k]))]);
 
   const changed: Record<string, string> = {};
+  const known: MarkKind[] = [];
   const unsure: string[] = [];
   for (const [i, kind] of MARK_KINDS.entries()) {
     const c = contents[i];
     if (c.is === "failed" || (c.is === "denied" && deps.signState === "invalid" && !(deps.web && kind === "accounts"))) unsure.push(kind);
     if (c.is !== "content") continue;
+    known.push(kind);
     const mark = await markOf(c.value);
     if (mark !== had[kind]) changed[kind] = mark;
   }
@@ -200,6 +215,7 @@ export async function handleResumeMarks(deps: MarkDeps, me: MarkCaller, params: 
     body: {
       ...base.body,
       changed,
+      known,
       ...(waiting.pending ? { pending: waiting.pending } : {}),
       ...(unsure.length ? { unsure } : {}),
       ...(presence === undefined ? {} : { presence }),
