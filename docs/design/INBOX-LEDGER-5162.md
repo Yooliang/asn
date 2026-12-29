@@ -316,7 +316,7 @@
 
 | 端 | 誰是寫者 | AI 怎麼領 | 現在的記號怎麼辦 |
 |---|---|---|---|
-| 電腦版、有橋的 Linux | 橋 | Claude 視窗、Codex、Gemini、pi、內建通道、Aegis 都由橋通知；視窗用 `asn ledger claim`，不能自己下指令的由橋代領再送進去 | `pending.json`、`rooms-cursor.json`、`typed-mails.json` 匯入後停用。`replied/` 等「10 分鐘沒回覆」的提醒改看帳本的 `replied` 後才停。`sent/` 照舊：它記的是「寄過信給誰」，寄信不經過帳本（第 5 題），帳本裡沒有對應的記錄 |
+| 電腦版、有橋的 Linux | 橋 | Claude 視窗、Codex、Gemini、pi、內建通道、Aegis 都由橋通知；視窗用 `asn ledger claim`，不能自己下指令的由橋代領再送進去 | `pending.json`、`typed-mails.json` 照用，`rooms-cursor.json` 跟著寫（第 11.1 節）。`replied/` 等「10 分鐘沒回覆」的提醒改看帳本的 `replied` 後才停。`sent/` 照舊：它記的是「寄過信給誰」，寄信不經過帳本（第 5 題），帳本裡沒有對應的記錄 |
 | 無畫面收件匣模式、`asn recv` | 那支收信程式 | `asn inbox`、`asn ledger claim` | 見第 11.4 節 |
 | Muse | 虛擬機上的收信程式 | `plugins/muse/inbox.py` 改讀熱檔，指令與輸出不變 | 見第 11.5 節 |
 | 雲端代理 | `recv.mjs` 或 `poll.py` | `inbox.mjs`，指令不變 | 見第 11.5 節 |
@@ -495,6 +495,13 @@
 - Claude 外掛「已寄過的區段」照舊存在外掛自己的儲存區：那是照對話的每一列去重，同一封信可以有好幾段，帳本一封只有一個「回了」，換過去會少寄。
 
 共用樣本在 `shared/test-vectors/letter-report.json`，橋與兩個外掛的測試吃同一份。
+
+### 11.8 守門與舊格式退場（片 10）
+
+- 舊格式登記在[退場清單](../退場清單.md)的「舊的收信存放格式」：`inbox.jsonl`、`done.jsonl`、`processing/`、`rooms.json`、`rooms-cursor.json`。這一片只登記、不刪；刪除跟 #3069 片 10，時間由擁有者定。
+- `app/test/tools/inbox-store-5162.test.mjs` 掃橋、命令列、收件匣模式、收發室與每個外掛裡的 `.json`、`.jsonl` 檔名：沒登記的紅；退場中的、帳本的、其他收信用的檔，多一支程式用也紅。不是收信存放的登記在 `app/test/golden/inbox-store-files.json`。
+- 掃描看的是程式裡寫出來的檔名，看不到的由審查的人看：資料庫、沒有副檔名的檔（`processing/` 除外）、把檔名拆開來組的、從登記過的程式匯出再給別人用的路徑。
+- 同一支也看每一份規則、檔案層與逐封回報的實作，有沒有測試吃 `shared/test-vectors/` 的共用資料：多一種語言沒接、漏讀一份、漏比一段都紅。Rust 的檔案層只比列信與領取兩種回答，落盤的內容由它自己的測試守；`node-read.json` 是後台回應的樣本，不是規則，不在內。
 
 ## 12. 額度帳本（#6353）
 
