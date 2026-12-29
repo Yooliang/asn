@@ -19,15 +19,17 @@ export const barWidth = cell => `${cell?.pct > 0 ? Math.max(cell.pct, 3) : 0}%`
 
 export const rowsOfVendor = (view, vendor) => (view?.all ?? []).filter(r => r.vendor === vendor)
 
-const INK = '<style>svg{color:#22252a}@media (prefers-color-scheme:dark){svg{color:#eef0ee}}</style>'
+const INK = '#22252a'
 const pictures = new Map()
 export function vendorPicture(vendor) {
   if (!pictures.has(vendor)) {
-    const svg = vendorIconSvg(vendor).replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" ').replace('>', `>${INK}`)
+    const svg = vendorIconSvg(vendor).replace('<svg ', `<svg xmlns="http://www.w3.org/2000/svg" color="${INK}" `)
     pictures.set(vendor, `data:image/svg+xml,${encodeURIComponent(svg)}`)
   }
   return pictures.get(vendor)
 }
+
+export const oneColor = vendor => vendorIconSvg(vendor).includes('currentColor')
 
 export function noteOf({ failed, view }) {
   if (!view) return failed ? t('widget.failed') : t('widget.waiting')

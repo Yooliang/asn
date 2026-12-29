@@ -226,6 +226,7 @@
   "widget.foot_relogin": "{who} signed out. Open {vendor} once with this account to fix it",
   "widget.foot_reset": "{who}: {window} has reset, waiting for an update",
   "widget.foot_spare": "{name} has {pct}% left",
+  "widget.foot_when": ", {when}",
   "widget.hours_ago_one": "{count} hour ago",
   "widget.hours_ago_other": "{count} hours ago",
   "widget.just_now": "just now",
@@ -263,7 +264,6 @@
   "widget.used_up": "Used",
   "widget.waiting": "Waiting for the next update",
   "widget.week": "Weekly",
-  "widget.week_left": "Weekly {pct} left",
   "widget.window_left": "{window} {pct}% left",
   "widget.window_low": "{window} almost used up",
   "widget.window_used": "{window} used up"

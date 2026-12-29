@@ -223,6 +223,7 @@
   "widget.foot_relogin": "{who} 登入過期，用這個帳號開一次 {vendor} 就會恢復",
   "widget.foot_reset": "{who} 的{window}已重置，待更新",
   "widget.foot_spare": "{name} 還剩 {pct}%",
+  "widget.foot_when": "，{when}",
   "widget.hours_ago_other": "{count} 小時前",
   "widget.just_now": "剛剛",
   "widget.less": "收起",
@@ -256,7 +257,6 @@
   "widget.used_up": "用完",
   "widget.waiting": "等下次更新",
   "widget.week": "每週",
-  "widget.week_left": "每週剩 {pct}",
   "widget.window_left": "{window}剩 {pct}%",
   "widget.window_low": "{window}快用完",
   "widget.window_used": "{window}用完"

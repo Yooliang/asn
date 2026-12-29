@@ -6,10 +6,21 @@ const MINUTE: i64 = 60_000;
 const HOUR: i64 = 60 * MINUTE;
 const MINUTES_BELOW: i64 = 6 * HOUR;
 const MINUTE_STEP: i64 = 5;
-const DAY_KEYS: [&str; 7] = ["widget.day_0", "widget.day_1", "widget.day_2", "widget.day_3", "widget.day_4", "widget.day_5", "widget.day_6"];
 
 fn rounded(value: i64, unit: i64) -> i64 {
     (value + unit / 2).div_euclid(unit)
+}
+
+fn weekday_name(weekday: usize, ask: &Ask) -> String {
+    match weekday {
+        0 => text(ask.lang, "widget.day_0", &[]),
+        1 => text(ask.lang, "widget.day_1", &[]),
+        2 => text(ask.lang, "widget.day_2", &[]),
+        3 => text(ask.lang, "widget.day_3", &[]),
+        4 => text(ask.lang, "widget.day_4", &[]),
+        5 => text(ask.lang, "widget.day_5", &[]),
+        _ => text(ask.lang, "widget.day_6", &[]),
+    }
 }
 
 fn days_ahead(t: i64, ask: &Ask) -> i64 {
@@ -25,7 +36,7 @@ pub(crate) fn day_name(t: i64, ask: &Ask) -> String {
     match days_ahead(t, ask) {
         0 => text(ask.lang, "widget.today", &[]),
         n if n >= 7 => format!("{m}/{d}"),
-        _ => text(ask.lang, DAY_KEYS[weekday], &[]),
+        _ => weekday_name(weekday, ask),
     }
 }
 
@@ -44,7 +55,7 @@ pub(crate) fn reset_when(reset: Option<i64>, ask: &Ask) -> String {
         };
     }
     let (_, m, d, hh, mm, weekday) = clock(t, ask.offset_min);
-    let day = if days_ahead(t, ask) >= 7 { format!("{m}/{d}") } else { text(ask.lang, DAY_KEYS[weekday], &[]) };
+    let day = if days_ahead(t, ask) >= 7 { format!("{m}/{d}") } else { weekday_name(weekday, ask) };
     text(ask.lang, "widget.reset_at", &[("day", &day), ("time", &format!("{hh:02}:{mm:02}"))])
 }
 
@@ -60,5 +71,5 @@ pub(crate) fn read_clock(t: i64, ask: &Ask) -> String {
 #[cfg(any(target_os = "android", test))]
 fn day_of_past(t: i64, ask: &Ask) -> String {
     let (_, m, d, _, _, weekday) = clock(t, ask.offset_min);
-    if days_ahead(t, ask) > -7 { text(ask.lang, DAY_KEYS[weekday], &[]) } else { format!("{m}/{d}") }
+    if days_ahead(t, ask) > -7 { weekday_name(weekday, ask) } else { format!("{m}/{d}") }
 }

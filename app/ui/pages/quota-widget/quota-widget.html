@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>ASN 額度小工具</title>
+<title>ASN</title>
 <link rel="stylesheet" href="../../themes/base/style.css">
 <link rel="stylesheet" href="../../themes/base/shared-look.css">
 <link rel="stylesheet" href="../../themes/aero/aero.css" id="skin-aero-css">
@@ -29,7 +29,7 @@
     <template v-else-if="s.folded">
       <section class="qw-pill">
         <button v-for="b in briefs" :key="b.vendor" type="button" class="qw-brief" :aria-label="b.vendor_name + ' ' + b.name + ' ' + b.cell.text + ' ' + b.reset_line" @mouseenter="s.tip = b.vendor" @focus="s.tip = b.vendor" @keydown.enter.prevent="openAsn">
-          <img class="qw-icon" :src="icon(b.vendor)" alt="" draggable="false">
+          <img class="qw-icon" :class="{ 'qw-mono': oneColor(b.vendor) }" :src="icon(b.vendor)" alt="" draggable="false">
           <b :class="'qw-t-' + b.cell.level">{{ b.cell.text }}</b>
           <small>{{ b.reset }}</small>
         </button>
@@ -41,7 +41,7 @@
       </section>
       <section v-if="tipRows.length" class="qw-tip">
         <div v-for="(r, i) in tipRows" :key="r.key" class="qw-tip-row">
-          <span class="qw-who"><img v-if="!i" class="qw-icon" :src="icon(r.vendor)" alt="" draggable="false"><span v-else class="qw-icon"></span><span class="qw-name" :title="r.name">{{ r.name }}</span></span>
+          <span class="qw-who"><img v-if="!i" class="qw-icon" :class="{ 'qw-mono': oneColor(r.vendor) }" :src="icon(r.vendor)" alt="" draggable="false"><span v-else class="qw-icon"></span><span class="qw-name" :title="r.name">{{ r.name }}</span></span>
           <b v-if="r.word" :class="'qw-t-' + r.word.level">{{ r.word.text }}</b>
           <template v-else><small>{{ r.week ? t('widget.week') : t('widget.five') }} <b :class="'qw-t-' + (r.week || r.five).level">{{ (r.week || r.five).text }}</b></small><small>{{ r.reset && t('widget.reset_day', { day: r.reset }) }}</small></template>
         </div>
@@ -63,7 +63,7 @@
         <div class="qw-row qw-cols"><span></span><span>{{ t('widget.five') }}</span><span>{{ t('widget.week') }}</span><span>{{ t('widget.reset') }}</span></div>
         <div class="qw-rows">
           <div v-for="r in rows" :key="r.key" class="qw-row">
-            <span class="qw-who"><img v-if="r.first" class="qw-icon" :src="icon(r.vendor)" :alt="r.vendor_name" :title="r.vendor_name" draggable="false"><span v-else class="qw-icon"></span><span class="qw-name" :title="r.name">{{ r.name }}</span></span>
+            <span class="qw-who"><img v-if="r.first" class="qw-icon" :class="{ 'qw-mono': oneColor(r.vendor) }" :src="icon(r.vendor)" :alt="r.vendor_name" :title="r.vendor_name" draggable="false"><span v-else class="qw-icon"></span><span class="qw-name" :title="r.name">{{ r.name }}</span></span>
             <b v-if="r.word" class="qw-word" :class="'qw-t-' + r.word.level">{{ r.word.text }}</b>
             <template v-else>
               <span v-for="(c, i) in [r.five, r.week]" :key="i" class="qw-cell"><template v-if="c"><span class="qw-bar"><i :class="'qw-b-' + c.level" :style="{ width: barWidth(c) }"></i></span><b :class="'qw-t-' + c.level">{{ c.text }}</b></template></span>
@@ -73,7 +73,7 @@
         </div>
       </template>
       <button v-if="s.view?.more" type="button" class="qw-link qw-more" :aria-expanded="s.whole" @pointerdown.stop @click="s.whole = !s.whole">{{ s.whole ? t('widget.less') : s.view.more }}</button>
-      <p v-for="(f, i) in s.view?.foot ?? []" :key="i" class="qw-note"><b v-if="f.strong" class="qw-t-low">{{ f.strong }}</b><template v-if="f.strong && f.text">，</template>{{ f.text }}</p>
+      <p v-for="(f, i) in s.view?.foot ?? []" :key="i" class="qw-note"><b v-if="f.strong" class="qw-t-low">{{ f.strong }}</b>{{ f.text }}</p>
       <p v-if="note" class="qw-note" role="status">{{ note }}</p>
     </section>
   </main>

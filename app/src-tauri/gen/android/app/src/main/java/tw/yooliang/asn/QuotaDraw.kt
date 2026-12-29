@@ -115,7 +115,6 @@ object QuotaDraw {
     for ((strong, text) in foot) {
       if (isNotEmpty()) append("\n")
       if (strong.isNotEmpty()) append(strong, ForegroundColorSpan(ctx.getColor(R.color.qw_low_text)), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-      if (strong.isNotEmpty() && text.isNotEmpty()) append("，")
       append(text)
     }
   }
@@ -160,8 +159,8 @@ object QuotaDraw {
   private fun RemoteViews.gauge(c: JSONObject) {
     val level = c.getString("level")
     val pct = c.optInt("pct", 0)
-    for ((bar, name) in listOf(R.id.qw_bar_ok to "ok", R.id.qw_bar_mid to "mid", R.id.qw_bar_low to "low")) {
-      val on = name == level || (name == "ok" && level == "none")
+    for ((bar, tone) in listOf(R.id.qw_bar_ok to "ok", R.id.qw_bar_mid to "mid", R.id.qw_bar_low to "low")) {
+      val on = tone == level || (tone == "ok" && level == "none")
       setViewVisibility(bar, if (on) View.VISIBLE else View.GONE)
       if (on) setProgressBar(bar, 100, if (pct > 0) pct.coerceAtLeast(3) else 0, false)
     }

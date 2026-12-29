@@ -6,8 +6,8 @@ import { waitFor } from '../helpers/wait-for.mjs'
 import { readAgo, createDragOrClick, noteOf } from '../../ui/lib/account/quota-widget.mjs'
 
 const vectors = JSON.parse(fs.readFileSync(new URL('../../../shared/test-vectors/quota-widget-view.json', import.meta.url), 'utf8'))
-const viewOf = name => vectors.cases.find(c => c.name === name).view
-const answer = (name, more = {}) => ({ quota_widget_view: { signed_in: true, failed: false, view: viewOf(name), ...more } })
+const views = new Map(vectors.cases.map(c => [c.name, c.view]))
+const answer = (name, more = {}) => ({ quota_widget_view: { signed_in: true, failed: false, view: views.get(name), ...more } })
 
 const sizes = []
 globalThis.ResizeObserver = class { constructor(fn) { sizes.push(fn) } observe() {} }
@@ -62,12 +62,12 @@ test('收成一條：每家一個，滑鼠停上去列出那家所有帳號；�
   await show('平常', {}, rowsAre(7))
   await press('收成一條')
   assert.deepEqual($$('.qw-brief').map(words), ['88%週三', '63%週六', '90%週日', '57%週五'])
-  assert.equal($('.qw-tip'), null)
+  assert.ok(!$('.qw-tip'))
   $('.qw-brief').dispatchEvent(new page.win.MouseEvent('mouseenter'))
   await page.win.Vue.nextTick()
   assert.deepEqual($$('.qw-tip-row').map(words), ['lin.home每週 88%週三重置', 'lin.work每週 41%週四重置', 'office.taipei每週 97%週一重置'])
   await press('展開')
-  assert.equal($('.qw-pill'), null)
+  assert.ok(!$('.qw-pill'))
 })
 
 test('視窗貼著下緣時往上長', async () => {
@@ -80,7 +80,7 @@ test('還沒登入：只給去登入', async () => {
   await page.emit('auth-signed-out', null)
   await waitFor(() => $('.qw-login'), { what: '登入提示' })
   assert.equal(words($('.qw-link')), '去登入')
-  assert.equal($('.qw-row'), null)
+  assert.ok(!$('.qw-row'))
 })
 
 test('按住移動才是拖，沒移動就是點；右鍵不算', () => {

@@ -12,8 +12,8 @@ fn ask(max_rows: usize) -> Ask<'static> {
     Ask { now: ms(NOW), offset_min: 480, lang: "zh-Hant", max_rows }
 }
 
-fn win(name: &str, pct: u8, resets_at: &str) -> Value {
-    json!({ "name": name, "left_pct": pct, "resets_at": resets_at, "read_at": "2026-12-28T23:55:00Z", "read_node": "N" })
+fn win(window: &str, pct: u8, resets_at: &str) -> Value {
+    json!({ "name": window, "left_pct": pct, "resets_at": resets_at, "read_at": "2026-12-28T23:55:00Z", "read_node": "N" })
 }
 
 fn entry(vendor: &str, account: &str, windows: Vec<Value>) -> Value {
@@ -135,13 +135,13 @@ fn 快用完時寫什麼時候重置和同一家還有誰能用() {
     let v = view(&roster(vec![pair("claude", "low@x.com", 6, 41, "2026-12-31T01:00:00Z"), pair("claude", "spare@x.com", 64, 88, "2027-01-02T01:00:00Z"), pair("codex", "other@x.com", 99, 99, "2027-01-02T01:00:00Z")]), &ask(8));
     assert_eq!(v.rows[0].five.as_ref().unwrap().level, "low");
     let foot: Vec<String> = v.foot.iter().map(|f| format!("{}|{}", f.strong, f.text)).collect();
-    assert_eq!(foot, ["Claude low 快用完|約 3 小時後重置", "|spare 還剩 64%"]);
+    assert_eq!(foot, ["Claude low 快用完|，約 3 小時後重置", "|spare 還剩 64%"]);
 }
 
 #[test]
 fn 小塊的環放剩最少的那種_第一行是它自己的重置時間() {
     let v = view(&sample(), &ask(8));
-    let ring = |name: &str| v.rows.iter().find(|r| r.vendor == "claude" && r.name == name).unwrap().ring.clone();
+    let ring = |short: &str| v.rows.iter().find(|r| r.key == format!("claude|{short}@example.com")).unwrap().ring.clone();
     assert_eq!((ring("lin.work").cell.text.as_str(), ring("lin.work").lines), ("41%", vec!["週四 09:00 重置".to_string(), "5 小時剩 72%".to_string()]));
     assert_eq!((ring("lin.home").cell.text.as_str(), ring("lin.home").lines), ("64%", vec!["約 3 小時後重置".to_string(), "每週剩 88%".to_string()]));
 }

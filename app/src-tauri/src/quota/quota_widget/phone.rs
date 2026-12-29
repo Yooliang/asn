@@ -9,23 +9,6 @@ use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 
 const FILE: &str = "quota-widget-roster.json";
-const LABELS: [(&str, &str); 15] = [
-    ("title", "widget.title"),
-    ("five", "widget.five"),
-    ("week", "widget.week"),
-    ("reset", "widget.reset"),
-    ("login_title", "widget.login_title"),
-    ("login_note", "widget.login_note"),
-    ("login_go", "widget.login_go"),
-    ("refresh", "widget.refresh"),
-    ("refreshing", "widget.refreshing"),
-    ("open", "widget.open"),
-    ("next", "widget.next"),
-    ("pick", "widget.pick"),
-    ("pick_none", "widget.empty"),
-    ("pick_login", "widget.pick_login"),
-    ("close", "widget.close_pick"),
-];
 
 pub(crate) struct NeverSignsOut(pub Box<dyn TokenStore>);
 
@@ -126,26 +109,45 @@ where
     }
 }
 
+fn labels(lang: &str) -> Value {
+    json!({
+        "title": text(lang, "widget.title", &[]),
+        "five": text(lang, "widget.five", &[]),
+        "week": text(lang, "widget.week", &[]),
+        "reset": text(lang, "widget.reset", &[]),
+        "login_title": text(lang, "widget.login_title", &[]),
+        "login_note": text(lang, "widget.login_note", &[]),
+        "login_go": text(lang, "widget.login_go", &[]),
+        "refresh": text(lang, "widget.refresh", &[]),
+        "refreshing": text(lang, "widget.refreshing", &[]),
+        "open": text(lang, "widget.open", &[]),
+        "next": text(lang, "widget.next", &[]),
+        "pick": text(lang, "widget.pick", &[]),
+        "pick_login": text(lang, "widget.pick_login", &[]),
+        "close": text(lang, "widget.close_pick", &[]),
+    })
+}
+
 pub(crate) fn answer(dir: &Path, auth: &AuthState, ask: &Ask) -> Value {
     let status = auth.status();
-    let labels: Value = LABELS.iter().map(|(name, key)| (name.to_string(), Value::from(text(ask.lang, key, &[])))).collect::<serde_json::Map<_, _>>().into();
+    let labels = labels(ask.lang);
     if !status.signed_in {
         return json!({ "signed_in": false, "labels": labels });
     }
     let kept = Snapshot::read(dir, status.email.as_deref());
     let shown = kept.roster.as_ref().map(|r| view(r, ask)).unwrap_or_default();
     let note = match (kept.failed, kept.roster.is_some(), shown.all.is_empty()) {
-        (true, ..) => "widget.failed",
-        (_, false, _) => "widget.loading",
-        (_, _, true) => "widget.empty",
-        _ => "",
+        (true, ..) => text(ask.lang, "widget.failed", &[]),
+        (_, false, _) => text(ask.lang, "widget.loading", &[]),
+        (_, _, true) => text(ask.lang, "widget.empty", &[]),
+        _ => String::new(),
     };
     let vendors = shown.briefs.len();
     json!({
         "signed_in": true,
         "labels": labels,
         "read_clock": shown.read_at.map(|t| read_clock(t, ask)).unwrap_or_default(),
-        "note": if note.is_empty() { String::new() } else { text(ask.lang, note, &[]) },
+        "note": note,
         "more_vendors": (1..vendors).map(|n| text(ask.lang, "widget.more_vendors", &[("count", &n.to_string())])).collect::<Vec<_>>(),
         "view": shown,
     })

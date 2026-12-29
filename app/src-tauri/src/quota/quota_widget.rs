@@ -128,7 +128,7 @@ enum Rank {
 struct Account {
     vendor: String,
     account: String,
-    name: String,
+    short: String,
     five: Option<Win>,
     week: Option<Win>,
     read: Option<i64>,
@@ -136,8 +136,8 @@ struct Account {
     when: i64,
 }
 
-fn minutes_of(name: &str) -> u32 {
-    match name {
+fn minutes_of(window: &str) -> u32 {
+    match window {
         "five_hour" => 300,
         "weekly" => 7 * DAY_MINUTES,
         other => other.strip_prefix('w').and_then(|n| n.parse().ok()).unwrap_or(7 * DAY_MINUTES),
@@ -194,7 +194,7 @@ fn account_of(entry: &Value, now: i64) -> Option<Account> {
         (Rank::NoReset, 0)
     };
     let read = shown.iter().map(|w| w.read).max();
-    Some(Account { name: account.split('@').next().unwrap_or(&account).to_string(), vendor, account, five, week, read, rank, when })
+    Some(Account { short: account.split('@').next().unwrap_or(&account).to_string(), vendor, account, five, week, read, rank, when })
 }
 
 fn vendor_rank(vendor: &str) -> usize {
@@ -211,10 +211,10 @@ fn soonest(a: &Account, b: &Account) -> Ordering {
 
 fn accounts_of(roster: &Value, now: i64) -> Vec<Account> {
     let mut list: Vec<Account> = roster["accounts"].as_array().map(Vec::as_slice).unwrap_or_default().iter().filter_map(|e| account_of(e, now)).collect();
-    let twins: Vec<bool> = list.iter().map(|a| list.iter().filter(|b| b.vendor == a.vendor && b.name == a.name).count() > 1).collect();
+    let twins: Vec<bool> = list.iter().map(|a| list.iter().filter(|b| b.vendor == a.vendor && b.short == a.short).count() > 1).collect();
     for (a, twin) in list.iter_mut().zip(twins) {
         if twin {
-            a.name = a.account.clone();
+            a.short = a.account.clone();
         }
     }
     list.sort_by(soonest);
@@ -248,7 +248,7 @@ fn cell_of(pct: Option<u8>, ask: &Ask) -> Cell {
 }
 
 fn window_label(w: &Win, ask: &Ask) -> String {
-    text(ask.lang, if w.minutes < DAY_MINUTES { "widget.five" } else { "widget.week" }, &[])
+    if w.minutes < DAY_MINUTES { text(ask.lang, "widget.five", &[]) } else { text(ask.lang, "widget.week", &[]) }
 }
 
 fn ring_of(a: &Account, word: &Option<Word>, ask: &Ask) -> Ring {
@@ -261,7 +261,8 @@ fn ring_of(a: &Account, word: &Option<Word>, ask: &Ask) -> Ring {
     };
     let mut lines = vec![reset_when(least.reset, ask)];
     if pct < LOW_BELOW {
-        lines.insert(0, text(ask.lang, if pct == 0 { "widget.window_used" } else { "widget.window_low" }, &[("window", &window_label(least, ask))]));
+        let window = window_label(least, ask);
+        lines.insert(0, if pct == 0 { text(ask.lang, "widget.window_used", &[("window", &window)]) } else { text(ask.lang, "widget.window_low", &[("window", &window)]) });
     } else if let Some((other, p)) = live.iter().find(|(w, _)| w.minutes != least.minutes) {
         lines.push(text(ask.lang, "widget.window_left", &[("window", &window_label(other, ask)), ("pct", &p.to_string())]));
     }
@@ -277,7 +278,7 @@ fn row_of(a: &Account, first: bool, ask: &Ask) -> Row {
     };
     let cell = |w: &Option<Win>| w.as_ref().filter(|_| word.is_none()).map(|w| cell_of(w.pct(ask.now), ask));
     let ring = ring_of(a, &word, ask);
-    Row { key: key_of(a), vendor: a.vendor.clone(), vendor_name: vendor_name(&a.vendor), name: a.name.clone(), first, five: cell(&a.five), week: cell(&a.week), reset: day_of(a, ask), word, ring }
+    Row { key: key_of(a), vendor: a.vendor.clone(), vendor_name: vendor_name(&a.vendor), name: a.short.clone(), first, five: cell(&a.five), week: cell(&a.week), reset: day_of(a, ask), word, ring }
 }
 
 fn key_of(a: &Account) -> String {
@@ -305,7 +306,7 @@ fn brief_of(a: &Account, ask: &Ask) -> Brief {
         (_, true) => String::new(),
         _ => text(ask.lang, "widget.reset_day", &[("day", &reset)]),
     };
-    Brief { key: key_of(a), vendor: a.vendor.clone(), vendor_name: vendor_name(&a.vendor), name: a.name.clone(), cell: cell_of(pct.filter(|_| usable), ask), reset, reset_line }
+    Brief { key: key_of(a), vendor: a.vendor.clone(), vendor_name: vendor_name(&a.vendor), name: a.short.clone(), cell: cell_of(pct.filter(|_| usable), ask), reset, reset_line }
 }
 
 fn briefs_of(list: &[Account], ask: &Ask) -> Vec<Brief> {
@@ -320,13 +321,13 @@ fn least_live(a: &Account, now: i64) -> Option<(&Win, u8)> {
 }
 
 fn foot_of(list: &[Account], ask: &Ask) -> Vec<Foot> {
-    let who = |a: &Account| format!("{} {}", vendor_name(&a.vendor), a.name);
+    let who = |a: &Account| format!("{} {}", vendor_name(&a.vendor), a.short);
     let ready = |a: &&Account| !matches!(a.rank, Rank::Relogin | Rank::Unread);
     if let Some((a, w)) = list.iter().filter(ready).find_map(|a| least_live(a, ask.now).filter(|(_, p)| *p > 0 && *p < LOW_BELOW).map(|(w, _)| (a, w))) {
-        let mut out = vec![Foot { strong: text(ask.lang, "widget.foot_low", &[("who", &who(a))]), text: reset_when(w.reset, ask) }];
+        let mut out = vec![Foot { strong: text(ask.lang, "widget.foot_low", &[("who", &who(a))]), text: Some(reset_when(w.reset, ask)).filter(|t| !t.is_empty()).map(|when| text(ask.lang, "widget.foot_when", &[("when", &when)])).unwrap_or_default() }];
         let spare = list.iter().filter(ready).filter(|b| b.vendor == a.vendor && b.account != a.account).filter_map(|b| least_live(b, ask.now).map(|(_, p)| (b, p))).max_by_key(|(_, p)| *p).filter(|(_, p)| *p >= LOW_BELOW);
         if let Some((b, p)) = spare {
-            out.push(Foot { strong: String::new(), text: text(ask.lang, "widget.foot_spare", &[("name", &b.name), ("pct", &p.to_string())]) });
+            out.push(Foot { strong: String::new(), text: text(ask.lang, "widget.foot_spare", &[("name", &b.short), ("pct", &p.to_string())]) });
         }
         return out;
     }
