@@ -89,7 +89,7 @@ fn letters_in(ledger: &Ledger, id: &str, now: i64, all: bool) -> Answer<Vec<Valu
         room => room?,
     };
     let mut letters = Vec::new();
-    for member in room.live().into_iter().filter(|m| !is_person(m)) {
+    for member in room.partners() {
         letters.extend(letters_of(&room, id, &member, now, all)?);
     }
     Ok(letters)

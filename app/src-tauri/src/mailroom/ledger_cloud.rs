@@ -1,6 +1,7 @@
 use super::inbox_ledger::{
     count, is_msg, ledger_fill, ledger_hot_row, ledger_intake, row_seq, seq_of, text, CONTEXT, LEDGER_VERSION,
 };
+use super::ledger_desk::is_person;
 use super::ledger_files::{failed, file_names, flat, number, passed, refuse, Access, Answer, Ledger, Room, Writer};
 use super::private_fs;
 use super::room_cursor::{clip, norm, ranges_json, read_ranges, ROOM_ACK_MAX};
@@ -85,7 +86,7 @@ fn seat_members(room: &mut Room, members: &[Value], cursors: &Value, starts: &Va
         }
     }
     let end = room.end;
-    for (_, seat) in room.seats.iter_mut().filter(|(id, seat)| !here.contains(&id.as_str()) && seat["left_at_seq"].is_null()) {
+    for (_, seat) in room.seats.iter_mut().filter(|(id, seat)| !here.contains(&id.as_str()) && !is_person(id) && seat["left_at_seq"].is_null()) {
         seat["left_at_seq"] = json!(end);
     }
     room.seats_lost &= !unplaced.is_empty();
@@ -106,7 +107,7 @@ fn done_in_cloud(room: &Room, member: &str, cloud: &Value, now: i64) -> Answer<V
 
 pub(crate) fn missing_of(room: &mut Room) -> Answer<Map<String, Value>> {
     let mut missing = Map::new();
-    for member in room.live() {
+    for member in room.partners() {
         if let Some(ranges) = room.settle(&member)? {
             missing.insert(member, ranges);
         }
@@ -119,7 +120,7 @@ fn pull_from(room: &Room) -> i64 {
         return room.end;
     }
     let start = |seat: &Value| (number(&seat["cursor"]["acked_seq"]) - CONTEXT as i64).max(number(&seat["visible_from_seq"]));
-    room.live().iter().map(|m| start(&room.seats[m])).min().unwrap_or(0)
+    room.partners().iter().map(|m| start(&room.seats[m])).min().unwrap_or(0)
 }
 
 pub(crate) fn ledger_sync(w: &Writer, book: &Value, cloud: &Value, now: i64) -> Value {
@@ -159,7 +160,7 @@ fn sync(w: &Writer, book: &Value, cloud: &Value, now: i64) -> Answer<Value> {
     room.add_events(events)?;
     let missing = missing_of(&mut room)?;
     room.save()?;
-    Ok(json!({"ok": true, "written_seq": pull_from(&room), "live": room.live().len(), "backfilled": backfilled, "missing": missing, "unplaced": unplaced}))
+    Ok(json!({"ok": true, "written_seq": pull_from(&room), "live": room.partners().len(), "backfilled": backfilled, "missing": missing, "unplaced": unplaced}))
 }
 
 struct Page {
@@ -201,7 +202,7 @@ fn read_page(room: &str, batch: &Value) -> Answer<Page> {
 
 fn to_wake(room: &Room, rows: &[Value], only: Option<&str>) -> Map<String, Value> {
     let mut woken = Map::new();
-    for member in room.live().into_iter().filter(|m| only.is_none_or(|o| o == m)) {
+    for member in room.partners().into_iter().filter(|m| only.is_none_or(|o| o == m)) {
         let (seat, letters) = (&room.seats[&member], room.letters(&member));
         let fresh: Vec<Value> = rows
             .iter()
@@ -222,7 +223,7 @@ pub(crate) fn ledger_accept(w: &Writer, book: &Value, batch: &Value) -> Value {
 
 fn accept(w: &Writer, book: &Value, batch: &Value) -> Answer<Value> {
     let mut room = w.ledger.room(book, Access::Change)?;
-    if room.live().is_empty() {
+    if room.partners().is_empty() {
         return Err(refuse("not_member"));
     }
     let page = read_page(&room.id, batch)?;
@@ -282,7 +283,7 @@ pub(crate) fn ledger_report(w: &Writer, book: &Value) -> Value {
 fn report(w: &Writer, book: &Value) -> Answer<Value> {
     let room = w.ledger.room(book, Access::Look)?;
     let mut owed = Map::new();
-    for member in room.live() {
+    for member in room.partners() {
         let seat = &room.seats[&member];
         let (cursor, told) = (&seat["cursor"], &seat["reported"]);
         let above = |key: &str| Some(number(&cursor[key])).filter(|n| *n > number(&told[key]));
@@ -370,7 +371,7 @@ pub(crate) fn ledger_boot(w: &Writer) -> Value {
         }
         let missing = missing_of(&mut room)?;
         room.save()?;
-        Ok(Some(json!({"written_seq": pull_from(&room), "live": room.live().len(), "missing": missing})))
+        Ok(Some(json!({"written_seq": pull_from(&room), "live": room.partners().len(), "missing": missing})))
     }))
 }
 
