@@ -44,7 +44,6 @@ test('#6688 本單點名的區塊都在清單裡', () => {
     'guard.rs', 'guard/', 'logging/', 'util/', 'statusline_restore.rs', 'paths/', 'ads.rs']) {
     assert.ok(prefixes.has(block), `${block} 不在盤點清單`)
   }
-  // bridge/engines 那批要寫明經本機指令回畫面、經 partner_ops 送到別台
   const engines = inventory.find(e => e.prefix === 'bridge/engines/')
   assert.match(engines.note, /本機指令回畫面/)
   assert.match(engines.note, /partner_ops/)
