@@ -11,6 +11,7 @@ export const CATALOG = {
   "ask.perm_expired": { "zh-Hant": "等太久，這個提示過期了；那台開著的話會再問一次", "en": "This prompt waited too long and expired. If that computer is on, it will ask again." },
   "ask.sent_before": { "zh-Hant": "剛才那次已經送到了", "en": "Your earlier answer already went through." },
   "askpass.again": { "zh-Hant": "剛才沒送出去，請再輸入一次", "en": "That didn't go through. Please enter it again." },
+  "bridge.reply_unknown_mail": { "zh-Hant": "（收發室）你剛才的回信沒有寄出去：信件 {id} 沒有在等你回覆（已經結案，或號碼打錯），查不到要寄給誰。再寄一次時用 asn_send 或 asn-cli send 寫明收件人。（這是系統通知，不用回覆。）內文開頭：{head}", "en": "(Mailroom) Your reply was not sent: mail {id} is not waiting for your answer (it is closed, or the number is wrong), so there is no way to tell who it should go to. Send it again with asn_send or asn-cli send and name the recipient. (System notice, no reply needed.) It began: {head}" },
   "cards.default_bad": { "zh-Hant": "預設張數要是 0 到 {max} 的整數，這次的改動沒有套用。", "en": "Default card counts must be whole numbers from 0 to {max}. This change was not applied." },
   "cards.invite_bad": { "zh-Hant": "卡片張數要是 0 到 {max} 的整數，請改小一點再送。", "en": "Card counts must be whole numbers from 0 to {max}. Lower the number and try again." },
   "cards.invite_max": { "zh-Hant": "每種最多 {max} 張。", "en": "Up to {max} of each kind." },

@@ -132,7 +132,7 @@ test('#4388 網頁傳輸：收信那組是真的、其餘組丟固定的「不�
   assert.equal(t.accountPhone, DEFAULT_IMPLS.phone.accountPhone, '#6864 切換別台帳號走手機那一套')
   const open = { rooms: 1, site: 1, launch: 1, partnerOps: 1, models: 1 }
   for (const group of Object.keys(TRANSPORT_METHODS).filter(g => g !== 'relay' && !open[g])) {
-    for (const name of TRANSPORT_METHODS[group].filter(n => !(group === 'photo' && (n === 'fetch' || n === 'save')) && !(group === 'accountAuth' && n === 'supported') && !(group === 'accounts' && n !== 'roster'))) await cleanUnsupported(() => t[group][name]('x', 'y', 'z'))
+    for (const name of TRANSPORT_METHODS[group].filter(n => !(group === 'photo' && (n === 'fetch' || n === 'save')) && !(group === 'accountAuth' && n === 'supported') && !(group === 'accounts' && n !== 'roster') && !(group === 'knownDevices' && n === 'errorText'))) await cleanUnsupported(() => t[group][name]('x', 'y', 'z'))
   }
   const orig = host
   const calls = []

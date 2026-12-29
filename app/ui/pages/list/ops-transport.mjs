@@ -7,6 +7,7 @@ export const { partnerOps: opsApi, launch: launchApi, models: modelsApi, site: s
 export const { launchSetup: launchSetupApi, localTerm: localTermApi, partnerNotice: partnerNoticeApi, piLocal: piLocalApi, deskAsk: deskAskApi, taskManager: taskManagerApi, accountSwitch: accountSwitchApi, chatBar: chatBarApi } = picked.desktopOnly ?? {}
 export const { remoteSetup: remoteSetupApi } = picked.phoneOnly ?? {}
 export const { accounts: accountsApi, accountPhone: accountPhoneApi } = picked
+export const { knownDevices: knownDevicesApi } = picked
 export const opDialogApi = chatBarApi ?? { ...opsApi, ...launchApi }
 export const phoneBarApi = picked.kind === 'phone' ? Object.freeze({ ...opDialogApi, ...modelsApi, authStatus: () => authApi.status() }) : null
 export const phoneUsageApi = picked.kind !== 'desktop' ? { partnerUsageSince: body => opsApi.partnerUsageSince(body) } : null
