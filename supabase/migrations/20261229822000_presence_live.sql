@@ -1378,7 +1378,7 @@ AS $function$
   select case
     when p_member like '~%' then '{}'::jsonb
     when position('~' in p_member) > 0 then (
-      select jsonb_strip_nulls(jsonb_build_object('online', coalesce(relay.roster_live(r.node, r.seen_at), false), 'engine', coalesce(r.engine, case when n.kind in ('claude','gpt','gemini','grok') then n.kind end),
+      select jsonb_strip_nulls(jsonb_build_object('online', coalesce(relay.presence_live(r.seen_at, null) or exists (select 1 from relay.asn_presence lp where lp.node = r.node and lp.live_until > now() and r.seen_at > now() - (lp.live_until - lp.updated_at)), false), 'engine', coalesce(r.engine, case when n.kind in ('claude','gpt','gemini','grok') then n.kind end),
         'provider', case when r.engine = 'pi' and position('/' in coalesce(r.model, '')) > 1 and lower(split_part(r.model, '/', 1)) ~ '^[a-z0-9._-]{1,30}$' then lower(split_part(r.model, '/', 1)) end))
       from (select 1) d
       left join relay.roster r on r.node = split_part(p_member, '~', 1) and r.name = substr(p_member, position('~' in p_member) + 1)
@@ -1570,5 +1570,21 @@ $function$;
 
 revoke all on function public.asn_relay_presence_live(text, text, integer) from public, anon, authenticated;
 grant execute on function public.asn_relay_presence_live(text, text, integer) to service_role;
+
+do $caps$
+declare
+  v_def text := replace(pg_catalog.pg_get_functiondef('public.asn_relay_set_node_caps(text, jsonb)'::regprocedure), E'\r', '');
+  v_was constant text := 'caps_at <= now() - relay.online_window() * 3';
+  v_now constant text := 'caps_at <= now() - interval ''7 minutes''';
+begin
+  if position(v_now in v_def) > 0 then
+    return;
+  end if;
+  if (char_length(v_def) - char_length(replace(v_def, v_was, ''))) <> char_length(v_was) then
+    raise exception '節點能力的重寫門檻和預期不同，改不了';
+  end if;
+  execute replace(v_def, v_was, v_now);
+end
+$caps$;
 
 commit;
