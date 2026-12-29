@@ -117,29 +117,11 @@ fn session_name(s: &Value) -> String {
     s.get("name").and_then(Value::as_str).map(|n| n.trim().to_string()).unwrap_or_default()
 }
 
-/// pi 視窗：pi 擴充每分鐘在 ~/.asn/pi-windows 寫一份登記（含自己的 pid 與視窗名）。
-/// 父行程鏈上某個程序的 pid 正好是登記裡的 pid，它就是呼叫者所在的 pi 視窗。
-/// 這樣 pi 是從別的 Claude 視窗底下開的，寄件人也不會被算成那個 Claude 視窗。
-fn pi_window_name(dir: &Path, pid: u32) -> Option<String> {
-    for e in std::fs::read_dir(dir).ok()?.flatten() {
-        let p = e.path();
-        if p.extension().and_then(|x| x.to_str()) != Some("json") {
-            continue;
-        }
-        let Ok(raw) = std::fs::read_to_string(&p) else { continue };
-        let Ok(v) = serde_json::from_str::<Value>(&raw) else { continue };
-        if v.get("engine").and_then(Value::as_str) == Some("pi") && v.get("pid").and_then(Value::as_u64) == Some(pid as u64) {
-            let n = v.get("name").and_then(Value::as_str).map(str::trim).unwrap_or_default();
-            if !n.is_empty() {
-                return Some(n.to_string());
-            }
-        }
-    }
-    None
+fn pi_window_name(env: &Env, pid: u32) -> Option<String> {
+    let alive = env.alive.clone();
+    crate::bridge::engines::pi::read_windows(&env.pi_windows, crate::heartbeat::now_ms(), move |p| alive(p)).into_iter().find(|w| w.pid == pid).map(|w| w.name)
 }
 
-/// 這個名字現在是不是某個活著的 Claude 視窗或 pi 視窗在用（和名單那邊「同名不列」一致：既有的視窗優先）。
-/// 用在接進收發室的視窗登記：登記的名字不能和活著的視窗撞名（寄信位址入口）；「同名」只用 `same_name`
 fn name_in_use_by_live_window(env: &Env, name: &str) -> bool {
     let claude = session_pids(&env.sessions_dir).into_iter().any(|pid| {
         read_session(&env.sessions_dir, pid).is_some_and(|s| same_name(&session_name(&s), name) && (env.alive)(pid) && session_is_current(env, pid))
@@ -175,7 +157,7 @@ pub fn inspect(env: &Env) -> Evidence {
                 ev.via_chain = Some(Caller { pid, name: e.name, partner_id: partner_of(env, pid), is_background: false });
                 break;
             }
-            if let Some(name) = pi_window_name(&env.pi_windows, pid) {
+            if let Some(name) = pi_window_name(env, pid) {
                 ev.chain.push(ChainItem { pid, name: table.get(&pid).map(|x| x.1.clone()).unwrap_or_else(|| "(已結束)".into()), session: Some(name.clone()) });
                 ev.via_chain = Some(Caller { pid, name, partner_id: partner_of(env, pid), is_background: false });
                 break;
