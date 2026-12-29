@@ -27,6 +27,7 @@ pub(super) struct FakeDesk {
     pub closes_while_asked: AtomicBool,
     pub talks: Mutex<Vec<OpenTalk>>,
     pub released: Mutex<Vec<String>>,
+    pub blows_up: AtomicBool,
     pub lets_go: AtomicBool,
 }
 
@@ -90,6 +91,7 @@ impl Desk for FakeDesk {
         Ok(Box::new(Script(self.answers.clone())))
     }
     fn start_new(&self, _config: &LaunchConfig, seat: &Seat, words: &str, made: &mut dyn FnMut(&str)) -> Result<(u32, String), String> {
+        assert!(!self.blows_up.load(Ordering::SeqCst), "開新對話做到一半壞掉");
         if let Some(e) = self.fails.lock().unwrap().clone() {
             return Err(e);
         }

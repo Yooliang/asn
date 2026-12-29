@@ -63,7 +63,8 @@ class WordsTest(unittest.TestCase):
         examples = re.findall(r"\| `(寄件人：[^`<]+)` \|", read("docs/design/MAIL-HEADER.md"))
         self.assertEqual([line.replace("擁有者的家用機", "家用機") for line in examples], [tips.sender_line(row) for row in rows])
         self.assertEqual("寄件人：小寇（工作機）（成員身分）",
-                         tips.sender_line({**MAIL, "room": "g1", "sender_label": "小寇（工作機）"}))
+                         tips.sender_line({**MAIL, "room": "g1", "from_display_label": "小寇（工作機）", "from_label": "小寇"}))
+        self.assertEqual("寄件人：小寇（成員身分）", tips.sender_line({**MAIL, "room": "g1", "from_display_label": "\n", "from_label": "小寇"}))
 
 
 class ShownMailTest(unittest.TestCase):

@@ -383,8 +383,7 @@ def main(argv=None):
                     }
                     if message.get("attachments"):
                         record["attachments"] = message["attachments"]
-                    label = message.get("from_display_label") or message.get("from_label")
-                    record = keep_given(record, {**message, "sender_label": label}, ("sender_label", "tips"))
+                    record = keep_given(record, message, ("from_display_label", "from_label", "tips"))
                     append_durable(inbox_path, record)
                     seen.add(rid)
                     new.append(record)

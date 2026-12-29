@@ -232,10 +232,15 @@ def is_notice(mail):
     return mail.get("from_owner") is not False and (name == "asn通知" or name.endswith("收發室"))
 
 
+def group_name(mail):
+    keys = ("from_display_label", "from_label", "from_agent")
+    return next(filter(None, (label(mail.get(key)) for key in keys)), "")
+
+
 def sender_line(mail):
     status = "擁有者身分" if mail.get("trust") == "owner" else "成員身分"
     if mail.get("room"):
-        return f"寄件人：{label(mail.get('sender_label')) or label(mail.get('from_agent')) or '成員'}（{status}）"
+        return f"寄件人：{group_name(mail) or '成員'}（{status}）"
     device = label(mail.get("sender_device"))
     if device == label(mail.get("from_node")):
         device = ""

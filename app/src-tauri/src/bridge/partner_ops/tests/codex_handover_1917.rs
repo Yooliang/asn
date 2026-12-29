@@ -24,7 +24,7 @@ fn _1917_codex_換班_用回覆交出交接_存檔_新對話沿用型號和強�
     assert_eq!((&v["session_id"], &v["pid"], &v["model"], &v["handoff_done"]), (&json!(NEW), &json!(4322), &json!("gpt-6-sol"), &json!(true)));
 
     let asked = c.desk.asked.lock().unwrap().clone();
-    assert!(asked.len() == 1 && asked[0].contains("寫在你這一輪的最後回覆裡") && !asked[0].contains("交接寫到"), "{asked:?}");
+    assert_eq!(asked, [crate::bridge::partner_ops::handoff_ask::ask_handoff_reply_text(crate::bridge::partner_ops::handoff_ask::Notifier::User, None, None)]);
     let started = c.desk.started.lock().unwrap().clone();
     let Started { name, cwd, model, effort, words } = started[0].clone();
     assert_eq!((started.len(), name.as_str(), model.as_deref(), effort.as_deref()), (1, "小寇", Some("gpt-6-sol"), Some("high")));
@@ -48,6 +48,7 @@ fn _1917_codex_換班_這一輪壞了或沒寫東西_舊的留著_並指出可�
         let c = ready(vec![answer]);
         let r = c.run("handover", json!({}));
         assert!(r.status == "failed" && r.detail.contains(want), "{}", r.detail);
+        assert!(r.detail.contains("或從選單按「開新對話」"), "{}", r.detail);
         assert_eq!(r.result.unwrap()["next"], "new_chat");
         assert!(c.r.os().terminated.lock().unwrap().is_empty() && c.desk.started.lock().unwrap().is_empty() && handoff_files(&c).is_empty());
         assert_eq!(*c.desk.held.lock().unwrap(), [true, false], "沒換成，信也要放開");
@@ -142,4 +143,15 @@ fn _7962_codex_從收單的入口叫停_開新對話_都走到它自己那一段
     let r = c.run("new_chat", json!({}));
     assert_eq!(r.status, "ok", "{}", r.detail);
     assert!(c.desk.asked.lock().unwrap().is_empty() && handoff_files(&c).is_empty(), "不請它寫交接");
+}
+
+#[test]
+fn _1917_codex_開新對話做到一半壞掉_先留著的信照樣放開() {
+    let c = ready(vec![]);
+    c.desk.blows_up.store(true, Ordering::SeqCst);
+    let op = mk_op("new_chat", json!({ "name": "小寇", "partner_id": c.who.to_string() }));
+    let partner = c.ops.directory_entry(&c.who.to_string()).unwrap().0;
+    let op = Op { session_id: T.into(), ..op };
+    assert!(std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| c.ops.execute_codex_partner(&op, &partner))).is_err());
+    assert_eq!(*c.desk.held.lock().unwrap(), [true, false]);
 }

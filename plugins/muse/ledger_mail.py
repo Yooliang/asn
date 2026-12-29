@@ -28,8 +28,9 @@ TROUBLE = {
 }
 MAIL_FIELDS = ("id", "trust", "from_node", "from_agent", "to_agent",
                "reply_to", "created_at", "expects_reply", "body")
-LETTER_GIVEN = ("sender_display", "sender_device", "sender_engine", "kind",
-                "from_owner")
+EXTRA_FIELDS = ("sender_display", "sender_device", "sender_engine", "kind",
+                "from_owner", "voice", "from_label", "from_display_label",
+                "tips")
 
 
 class Trouble(Exception):
@@ -53,6 +54,7 @@ def window_of(label):
 def mail_of(letter):
     msg, seq, room = letter["msg"], letter["seq"], letter["room"]
     label = letter["label"]
+    given = {**msg, **letter["own"], **(letter["own"].get("letter") or {})}
     if letter["kind"] == "pair":
         own = letter["own"].get("letter") or {}
         known = {"from_node": msg.get("from_node"), "to_agent": label,
@@ -65,8 +67,7 @@ def mail_of(letter):
         known["created_at"] = msg.get("at")
         known["expects_reply"] = msg.get("expects_reply")
         known["body"] = msg["body"]
-        mail = {**{key: known.get(key) for key in MAIL_FIELDS},
-                **files.rules.pick(own, LETTER_GIVEN)}
+        mail = {key: known.get(key) for key in MAIL_FIELDS}
     else:
         mail = {"id": f"room:{room}:{seq}:{label or letter['member']}",
                 "room": room, "seq": seq, "trust": msg.get("trust"),
@@ -75,15 +76,10 @@ def mail_of(letter):
                 "to_agent": window_of(label) or None, "reply_to": None,
                 "created_at": msg.get("at"), "expects_reply": None,
                 "body": msg["body"]}
-        shown = msg.get("from_display_label") or msg.get("from_label")
-        if shown:
-            mail["sender_label"] = shown
     if msg.get("attachments"):
         mail["attachments"] = msg["attachments"]
-    if msg.get("voice"):
-        mail["voice"] = True
-    if isinstance(letter["own"].get("tips"), dict):
-        mail["tips"] = letter["own"]["tips"]
+    mail.update({key: given[key] for key in EXTRA_FIELDS
+                 if given.get(key) is not None})
     return mail
 
 
