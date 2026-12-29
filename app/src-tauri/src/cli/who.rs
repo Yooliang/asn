@@ -11,8 +11,7 @@ use serde_json::{json, Value};
 const USAGE: &str = "用法：
   asn who [名字片段] [--json]
   列出所有夥伴的完整收件位址（節點/視窗名）、在不在線、在哪台電腦、用哪個帳號、額度夠不夠。寄信時 --to 照第一欄寫。
-  帳號那一欄：這台有帳號列表、又知道是哪個帳號時才有；各帳號剩多少看 asn quota。
-  額度那一欄：只有同一個主人的夥伴才有，沒寫是沒有資料。
+  帳號那一欄：這台有帳號列表、又知道是哪個帳號時才有；各帳號剩多少看 asn quota。額度那一欄：只有同一個主人的夥伴才有，沒寫是沒有資料。
   名字片段：只列名字或位址含這段字的（不分大小寫）。--json：每位一個物件（address、node、name、online、device、receivable、background、here、account；不知道帳號是 null；有額度資料的多一個 quota）。";
 
 const TIPS: &str = include_str!("../../../../shared/mail-tips.json");

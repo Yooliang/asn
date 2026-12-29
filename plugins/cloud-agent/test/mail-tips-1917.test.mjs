@@ -14,8 +14,9 @@ const repo = p => fs.readFileSync(path.join(repoDir, p), 'utf8').replace(/\r\n/g
 const VECTORS = JSON.parse(repo('shared/test-vectors/mail-tips.json')).cases
 const TIPS = JSON.parse(repo('shared/mail-tips.json'))
 const FROM = VECTORS[0].tips.status[0], SELF = VECTORS[0].tips.status[1]
-const tipsOf = extra => ({ v: 1, at: '2026-12-27T12:15:00Z', vendor: 'cloud', acts: [], status: [FROM, SELF], ...extra })
-const V2 = { ...TIPS, v: 2, fixed: { ...TIPS.fixed, common: [{ id: 'secret', text: '第二版的字。' }] } }
+const tipsOf = extra => ({ v: TIPS.v, at: '2026-12-27T12:15:00Z', vendor: 'cloud', acts: [], status: [FROM, SELF], ...extra })
+const GONE = String(TIPS.v + 2)
+const NEXT = { ...TIPS, v: TIPS.v + 1, fixed: { ...TIPS.fixed, common: [{ id: 'secret', text: '下一版的字。' }] } }
 
 let d, st
 beforeEach(async () => { d = tmp(); install(d); st = await startFakeRelay({ node: 'cloudx' }) })
@@ -101,15 +102,15 @@ for (const [kind, collect] of Object.entries(COLLECT)) {
   })
 
   test(`${kind} 收信：手上沒有那一版的字，就跟後台要一次存起來；群組先遇到也一樣`, async () => {
-    st.tipTexts = [V2]
-    const tips = tipsOf({ v: 2 })
+    st.tipTexts = [NEXT]
+    const tips = tipsOf({ v: NEXT.v })
     st.room('r1', ['cloudx~小雲'])
     st.roomMsg('r1', { for_me: true, at: new Date().toISOString(), tips })
     fs.writeFileSync(file('rooms.json'), JSON.stringify({ 'r1|cloudx~小雲': 0 }))
-    await collect(() => rows().length === 1 && fs.existsSync(file('tips/2.json')))
-    assert.deepEqual(JSON.parse(fs.readFileSync(file('tips/2.json'), 'utf8')), V2)
-    assert.ok((await show()).includes(tipsText(tips, { catalog: V2 })))
-    assert.deepEqual(st.reqs.filter(q => q.query.tip_texts).map(q => q.query.tip_texts), ['2'])
+    await collect(() => rows().length === 1 && fs.existsSync(file(`tips/${NEXT.v}.json`)))
+    assert.deepEqual(JSON.parse(fs.readFileSync(file(`tips/${NEXT.v}.json`), 'utf8')), NEXT)
+    assert.ok((await show()).includes(tipsText(tips, { catalog: NEXT })))
+    assert.deepEqual(st.reqs.filter(q => q.query.tip_texts).map(q => q.query.tip_texts), [String(NEXT.v)])
   })
 
   test(`${kind} 收信：後台沒給提示，整封照舊，不自己補`, async () => {
@@ -124,24 +125,24 @@ for (const [kind, collect] of Object.entries(COLLECT)) {
 
 test('python 收信：要不到的那一版，10 分鐘內不再要，過了再要；信照樣收', async () => {
   const asks = () => st.reqs.filter(q => q.query.tip_texts).map(q => q.query.tip_texts)
-  st.mail(1, { to_agent: '小雲', body: '一', tips: tipsOf({ v: 3 }) })
+  st.mail(1, { to_agent: '小雲', body: '一', tips: tipsOf({ v: Number(GONE) }) })
   await COLLECT.python(() => rows().length === 1)
-  st.mail(2, { to_agent: '小雲', body: '二', tips: tipsOf({ v: 3 }) })
+  st.mail(2, { to_agent: '小雲', body: '二', tips: tipsOf({ v: Number(GONE) }) })
   await COLLECT.python(() => rows().length === 2)
-  assert.deepEqual(asks(), ['3'])
-  fs.writeFileSync(file('tips/asked.json'), JSON.stringify({ 3: Date.now() / 1000 - 601 }))
+  assert.deepEqual(asks(), [GONE])
+  fs.writeFileSync(file('tips/asked.json'), JSON.stringify({ [GONE]: Date.now() / 1000 - 601 }))
   await COLLECT.python(() => true)
-  assert.deepEqual(asks(), ['3', '3'])
+  assert.deepEqual(asks(), [GONE, GONE])
 })
 
 test('node 收信：同一次開著，要不到的那一版只要一次', async () => {
-  st.mail(1, { to_agent: '小雲', body: '一', tips: tipsOf({ v: 3 }) })
+  st.mail(1, { to_agent: '小雲', body: '一', tips: tipsOf({ v: Number(GONE) }) })
   let second = false
   await COLLECT.node(() => {
-    if (!second && st.reqs.some(q => q.query.tip_texts)) { second = true; st.mail(2, { to_agent: '小雲', body: '二', tips: tipsOf({ v: 3 }) }) }
+    if (!second && st.reqs.some(q => q.query.tip_texts)) { second = true; st.mail(2, { to_agent: '小雲', body: '二', tips: tipsOf({ v: Number(GONE) }) }) }
     return rows().length === 2 && st.reqs.filter(q => q.action === 'inbox').length >= 5
   })
-  assert.deepEqual(st.reqs.filter(q => q.query.tip_texts).map(q => q.query.tip_texts), ['3'])
+  assert.deepEqual(st.reqs.filter(q => q.query.tip_texts).map(q => q.query.tip_texts), [GONE])
 })
 
 test('震動和通話那句：這一版的字、更早的舊句子都從內文收掉；別的字不動', async () => {
@@ -153,8 +154,8 @@ test('震動和通話那句：這一版的字、更早的舊句子都從內文�
   assert.equal(shown(`${ring}\n${NUDGE_HINT}`, []), `${ring}\n${NUDGE_HINT}`)
   assert.equal(shown(`${ring}\n${NUDGE_HINT}。`, ['nudge']), `${ring}\n${NUDGE_HINT}。`)
   assert.equal(shown(CALL_MARKER, ['call']), CALL_MARKER)
-  const src = repo('app/src-tauri/src/bridge/engines/aegis.rs') + repo('app/src-tauri/src/bridge/mail/tips.rs')
-  assert.ok(src.includes(`"${oldNudge}"`) && src.includes(`"${oldCall}"`))
+  assert.ok(repo('app/src-tauri/src/bridge/engines/aegis.rs').includes(`"${oldNudge}"`), '震動的舊句子和電腦版同一份')
+  assert.equal(`（${TIPS.changing.acts.call.split('；')[0]}）`, oldCall, '通話的舊句子就是現在這句的前半，電腦版照這樣認')
 })
 
 test('廠牌一律用雲端的，後台寫別的也一樣；沒有動作和狀態就不印變動那段', async () => {

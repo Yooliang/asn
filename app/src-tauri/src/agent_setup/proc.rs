@@ -299,10 +299,12 @@ pub(super) fn run_capture_opt(exe: &Path, args: &[&str], cwd: Option<&Path>, tim
     run_capture_core(exe, args, cwd, None, timeout, o)
 }
 
-pub const RAN_TOO_LONG: &str = "指令跑太久，已結束它";
-
 const fn env_opts(max_out: u64) -> CaptureOpts {
-    CaptureOpts { poll: Duration::from_millis(50), max_out: Some(max_out), spawn_fail: "無法執行指令", wait_fail: "等不到指令結束", timed_out: RAN_TOO_LONG }
+    CaptureOpts { poll: Duration::from_millis(50), max_out: Some(max_out), spawn_fail: "無法執行指令", wait_fail: "等不到指令結束", timed_out: "指令跑太久，已結束它" }
+}
+
+pub fn ran_too_long(why: &str) -> bool {
+    why == env_opts(0).timed_out
 }
 
 pub fn run_capture_env(exe: &Path, args: &[&str], timeout: Duration, env: &[(String, String)]) -> Result<(i32, String), String> {

@@ -1,5 +1,6 @@
 use super::core::BridgeLog;
 use super::result_outbox::ResultOutbox;
+use crate::handed::{Got, Handed};
 use crate::launch::awaiting::Unmatched;
 use crate::launch::config::{check_launch, load_launch_config_from, Bootstrap, LaunchConfig, LaunchReq};
 use crate::launch::profiles::{LaunchMode, Profile};
@@ -55,9 +56,7 @@ pub trait LaunchEnv: Send + Sync {
     fn claude_same_window(&self, _engine: &str, _window_title: &str) -> Option<String> {
         None
     }
-    fn own_logins(&self) -> Vec<(String, &'static str)> {
-        Vec::new()
-    }
+    fn own_logins(&self) -> Vec<(String, &'static str)> { Vec::new() }
     fn pi_listed(&self, _provider: &str, _model: &str) -> bool {
         false
     }
@@ -127,7 +126,7 @@ pub fn remote_allowed(id: &str, p: &Profile) -> bool {
     }
     match p.mode {
         LaunchMode::Window => p.engine.is_empty() || p.engine == "claude" || p.engine == "pi",
-        LaunchMode::Background => (id == "grok" || id == "gemini") && p.engine == "acp",
+        LaunchMode::Background => (id == "grok" || crate::vendor_adapter::by_launch_key(id).is_some_and(|v| v.remote_background())) && p.engine == "acp",
     }
 }
 
@@ -379,10 +378,9 @@ pub struct Launcher {
     log: Arc<BridgeLog>,
     work_dir: PathBuf,
     env: Arc<dyn LaunchEnv>,
-    /// 本機目前的視窗名（~/.claude/sessions 的互動式視窗＋ASN 自己的視窗名）；讀不到回 None
     names: Arc<dyn Fn() -> Option<Vec<String>> + Send + Sync>,
     tx: mpsc::UnboundedSender<Launched>,
-    seen: Mutex<crate::key_tables::RequestIdSet>,
+    handed: Handed,
     inflight: Mutex<HashSet<String>>,
     reopen: self_verify::Reopen,
     warned: Mutex<String>,
@@ -409,7 +407,7 @@ impl Launcher {
         let results = ResultOutbox::new(relay.clone(), log.clone(), Some(work_dir.join("unsent-launch-results.json")));
         let l = Launcher {
             results,
-            relay, log, work_dir, env, names, tx, seen: Mutex::new(HashSet::new()), inflight: Mutex::new(HashSet::new()), reopen: Default::default(), warned: Mutex::new(String::new()), inherit: Mutex::new(None), cancel: Default::default(),
+            handed: Handed::of(Some(&work_dir)), relay, log, work_dir, env, names, tx, inflight: Mutex::new(HashSet::new()), reopen: Default::default(), warned: Mutex::new(String::new()), inherit: Mutex::new(None), cancel: Default::default(),
             confirm_ms: timing.0, late_ms: timing.1, poll_ms: timing.2, bg_model_grace_ms,
         };
         (Arc::new(l), rx)
@@ -548,9 +546,9 @@ impl Launcher {
         Ok(())
     }
 
-    /// 取走待辦並逐筆處理。驗證與開視窗在這裡做完；等視窗出現的部分丟到背景工作，不擋住收信
     pub async fn pull(self: &Arc<Self>) {
-        let v = match self.relay.api("launch_pending", None).await {
+        let (asked, unsent) = (crate::handed::asking(), self.results.unsent());
+        let v = match self.relay.api("launch_pending", Some(json!({ "again": true }))).await {
             Ok(v) => v,
             Err(e) => {
                 if !e.contains("HTTP 404") {
@@ -561,16 +559,17 @@ impl Launcher {
         };
         self.results.resend();
         for l in v.get("launches").and_then(Value::as_array).cloned().unwrap_or_default() {
-            self.begin(l).await;
+            match self.handed.got(&l, asked, &unsent) {
+                Got::Do => self.begin(l).await,
+                Got::Had => {}
+                Got::Refuse(why) => self.report(&l, "failed", why).await,
+            }
         }
         self.cancel_all(&v).await;
     }
 
     async fn begin(self: &Arc<Self>, l: Value) {
         let id = l.get("id").and_then(Value::as_str).unwrap_or("").to_string();
-        if id.is_empty() || !self.seen.lock().unwrap().insert(id.clone()) {
-            return;
-        }
         let Some(names) = (self.names)() else {
             return self.report(&l, "failed", "讀不到本機的視窗清單").await;
         };

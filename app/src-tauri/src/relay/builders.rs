@@ -110,7 +110,7 @@ pub fn build_launch_cancel_body(id: &str) -> Result<Value, String> {
     if is_uuid_str(id) { Ok(json!({ "id": id })) } else { Err("這次開窗的紀錄格式不對".into()) }
 }
 
-pub const PARTNER_OPS: [&str; 8] = ["info", "rename", "model", "close", "handover", "resume", "restart", "remove"];
+pub const PARTNER_OPS: [&str; 10] = ["info", "rename", "model", "close", "handover", "resume", "restart", "remove", "interrupt", "new_chat"];
 
 fn partner_id_field(o: &serde_json::Map<String, Value>) -> Result<Option<&str>, String> {
     match o.get("partner_id") {
@@ -170,19 +170,24 @@ pub fn build_partner_op_body(raw: &Value) -> Result<Value, String> {
             }
             b["model"] = json!(m);
         }
-        "handover" => match o.get("note") {
-            None | Some(Value::Null) => {}
-            Some(Value::String(t)) => {
-                let t = t.trim();
-                if t.chars().count() > 1000 {
-                    return Err("補充的話最多 1000 字".into());
+        "handover" => {
+            match o.get("note") {
+                None | Some(Value::Null) => {}
+                Some(Value::String(t)) => {
+                    let t = t.trim();
+                    if t.chars().count() > 1000 {
+                        return Err("補充的話最多 1000 字".into());
+                    }
+                    if !t.is_empty() {
+                        b["note"] = json!(t);
+                    }
                 }
-                if !t.is_empty() {
-                    b["note"] = json!(t);
-                }
+                Some(_) => return Err("補充的話格式不對".into()),
             }
-            Some(_) => return Err("補充的話格式不對".into()),
-        },
+            if o.get("with_handoff") == Some(&json!(true)) {
+                b["with_handoff"] = json!(true);
+            }
+        }
         _ => {}
     }
     Ok(b)

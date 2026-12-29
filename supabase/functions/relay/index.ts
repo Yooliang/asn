@@ -15,14 +15,14 @@ import { handleLiffInvitePreview, LIFF_PREVIEW_ACTION } from "../_shared/liff_in
 import { ACCOUNT_ACTIONS, type AccountDeps, cleanDisplayName, type DropLink, handleAccountAction } from "../_shared/account.ts";
 import { expectsReplyArgs } from "../_shared/expects_reply.ts";
 import { parseSelfName } from "../_shared/node_name.ts";
-import { dmRoomsFlag, handleWebPresence, parseAsnPresence } from "../_shared/asn_presence.ts";
+import { dmRoomsFlag, handleWebPresence, parseAsnPresence, pollUpdate } from "../_shared/asn_presence.ts";
 import { handleJevPair, pairAllowed } from "../_shared/jev_pair.ts";
 import { handlePartnerClaim, handlePartnerList, handlePartnerSucceed, handlePartnerSync } from "../_shared/partners.ts";
 import { handleDeviceRename } from "../_shared/device_rename.ts";
+import { withListQuota } from "../_shared/list_quota.ts";
 import { clientIp } from "../_shared/client_ip.ts";
 import { handleDeviceReplace, handleDeviceReplaceCandidates, handleDeviceReplaceDismiss } from "../_shared/device_replace.ts";
 import { findSentByClientId, parseClientId, sendWithClientId } from "../_shared/send_client_id.ts";
-import { withListQuota } from "../_shared/list_quota.ts";
 import { withMailTips, withRoomTips } from "../_shared/mail_tips.ts";
 import { recipientQuota, withRecipientQuota } from "../_shared/recipient_quota.ts";
 import { bellTopicsOf, handleChatHistory, personArgs, voiceArgs } from "../_shared/account_me.ts";
@@ -762,14 +762,7 @@ async function handle(req: Request, link: LinkCaller | null): Promise<Response> 
     if (data?.error === "not_found") return json(404, { error: "not_found" });
     if (data?.error === "too_many") return json(429, { error: "too_many" });
     if (data?.error) return json(400, { error: data.error });
-    // 順便回報「本人有沒有要這台更新」（遠端更新；失敗不影響在線回報）。offline 不問
-    let update_requested = false;
-    if (p.status !== "offline") {
-      const u = await db.rpc("asn_relay_asn_update_poll", { p_node: me.id, p_version: p.version });
-      if (u.error) console.error(u.error);
-      else update_requested = u.data?.requested === true;
-    }
-    // 這台設備的平台（選填；電腦版與安卓版帶）：只改自己節點的 platform，不碰機器橋回報的 launch_closed_reason。失敗只記 log，不影響在線回報
+    const update = p.status === "offline" ? {} : await pollUpdate(async (fn, args) => await db.rpc(fn, args), me.id, p);
     if (p.platform) {
       const pl = await db.rpc("asn_relay_set_node_platform", { p_node: me.id, p_platform: p.platform });
       if (pl.error) console.warn("set_node_platform", me.id, pl.error.message ?? pl.error);
@@ -799,7 +792,7 @@ async function handle(req: Request, link: LinkCaller | null): Promise<Response> 
     return json(200, {
       ok: true,
       ...dmRoomsFlag(data),
-      ...(update_requested ? { update_requested: true } : {}),
+      ...update,
       ...(setup ?? {}),
     });
   }

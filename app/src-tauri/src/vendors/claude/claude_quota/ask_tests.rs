@@ -206,7 +206,10 @@ fn 憑證是別的帳號_不問也不記() {
 fn 來源改變才記一行() {
     let mut s = SourceLog::default();
     assert_eq!(s.note(None), None);
-    assert!(s.note(Some(Err(NO_DATA))).unwrap().contains(NO_DATA));
+    for (why, words) in [(NOT_READY, "版本太舊"), (NO_RUN, "執行失敗"), (TOO_SLOW, "太久沒有回應"), (UNREADABLE, "格式看不懂"), (SPENT, "用掉了 token"), (NO_DATA, "沒有附上額度")] {
+        let line = s.note(Some(Err(why))).unwrap();
+        assert!(line.contains(words) && !line.contains(why), "{line}");
+    }
     assert_eq!(s.note(Some(Err(NO_DATA))), None);
     assert!(s.note(Some(Ok(()))).unwrap().contains("自己回報"));
     assert_eq!(s.note(None), None);
@@ -251,8 +254,8 @@ mod run {
         fn net(&self, stopped: &'static AtomicBool, limit: Duration) -> AskFirst {
             AskFirst::with(HttpNet::at("http://127.0.0.1:1", "http://127.0.0.1:1"), || CLAUDE.lock().unwrap().clone(), limit, stopped)
         }
-        fn read(&self, name: &str) -> String {
-            std::fs::read_to_string(self.dir.path().join(name)).unwrap_or_default()
+        fn read(&self, file: &str) -> String {
+            std::fs::read_to_string(self.dir.path().join(file)).unwrap_or_default()
         }
     }
 

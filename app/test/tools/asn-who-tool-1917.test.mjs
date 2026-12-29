@@ -44,9 +44,10 @@ function pi(t, script) {
   }
   const tools = []
   piExtension({ on: () => {}, registerTool: x => tools.push(x), getSessionName: () => undefined })
-  return { tools, who: async input => { const r = await tools.find(x => x.name === 'asn_who').execute('c', input); return { text: r.content[0].text, failed: r.isError === true } } }
+  return { tools, who: async input => { const r = await whoTool(tools).execute('c', input); return { text: r.content[0].text, failed: r.isError === true } } }
 }
 
+const whoTool = tools => tools.find(({ name: tool }) => tool === 'asn_who')
 const posix = { skip: process.platform === 'win32' }
 
 test('Claude 的 asn_who：帶名字就查那一位，沒帶列全部，結果原樣給', async () => {
@@ -83,7 +84,7 @@ test('pi 的 asn_who：找不到照說；沒有 asn-cli、結束碼不是 0、�
 
 test('兩邊的 asn_who 說法一樣；會被當成參數的名字、不是文字的都不跑', async t => {
   const c = claude(() => ({ exitCode: 0, stdout: '', stderr: '' })), p = pi(t, 'gone')
-  const ours = (await c.tools()).find(x => x.name === 'asn_who'), theirs = p.tools.find(x => x.name === 'asn_who')
+  const ours = whoTool(await c.tools()), theirs = whoTool(p.tools)
   assert.equal(ours.description, theirs.description)
   assert.ok(JSON.stringify(theirs.parameters).includes(ours.inputSchema.properties.name.description))
   assert.equal(ours.inputSchema.required, undefined)

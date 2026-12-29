@@ -1,5 +1,6 @@
 use super::*;
-use crate::agent_setup::proc::{run_capture, run_capture_in, RAN_TOO_LONG};
+use crate::agent_setup::proc::{ran_too_long, run_capture, run_capture_in};
+use crate::i18n::text;
 use std::cell::{Cell, OnceCell};
 use std::sync::atomic::AtomicBool;
 use std::time::Duration;
@@ -12,12 +13,12 @@ const MAX_OUT: u64 = 1024 * 1024;
 const RECHECK_MS: i64 = 60 * 60_000;
 const HOLDER: &str = "claude_usage";
 
-pub(super) const NOT_READY: &str = "這台沒有 Claude Code，或版本太舊";
-pub(super) const NO_RUN: &str = "執行失敗";
-pub(super) const TOO_SLOW: &str = "太久沒有回應";
-pub(super) const NO_DATA: &str = "沒有附上額度";
-pub(super) const UNREADABLE: &str = "格式看不懂";
-pub(super) const SPENT: &str = "用掉了 token，這次開著期間不再用";
+pub(super) const NOT_READY: &str = "not_ready";
+pub(super) const NO_RUN: &str = "no_run";
+pub(super) const TOO_SLOW: &str = "too_slow";
+pub(super) const NO_DATA: &str = "no_data";
+pub(super) const UNREADABLE: &str = "unreadable";
+pub(super) const SPENT: &str = "spent";
 
 static STOPPED: AtomicBool = AtomicBool::new(false);
 
@@ -126,7 +127,7 @@ impl AskFirst {
         let cwd = live_cred_path(home, cfg_env.clone()).parent().filter(|d| d.is_dir()).unwrap_or(home).to_path_buf();
         let got = match run_capture_in(exe, &ARGS, &cwd, self.limit, &env_for(home, cfg_env), MAX_OUT) {
             Ok((code, out)) => read_out(&out, now_ms).map_err(|why| if code != 0 && why == NO_DATA { NO_RUN } else { why }),
-            Err(why) if why == RAN_TOO_LONG => Err(TOO_SLOW),
+            Err(why) if ran_too_long(&why) => Err(TOO_SLOW),
             Err(_) => Err(NO_RUN),
         };
         match got {
@@ -169,6 +170,17 @@ impl Net for AskFirst {
     }
 }
 
+fn why_text(why: &str) -> String {
+    match why {
+        NOT_READY => text("zh-Hant", "quota.ask_not_ready", &[]),
+        TOO_SLOW => text("zh-Hant", "quota.ask_too_slow", &[]),
+        NO_DATA => text("zh-Hant", "quota.ask_no_data", &[]),
+        UNREADABLE => text("zh-Hant", "quota.ask_unreadable", &[]),
+        SPENT => text("zh-Hant", "quota.ask_spent", &[]),
+        _ => text("zh-Hant", "quota.ask_no_run", &[]),
+    }
+}
+
 #[derive(Default)]
 pub(super) struct SourceLog(Option<Result<(), &'static str>>);
 
@@ -177,8 +189,8 @@ impl SourceLog {
         let now = now.filter(|n| self.0 != Some(*n))?;
         self.0 = Some(now);
         Some(match now {
-            Ok(()) => "額度讀取 Claude：由 Claude Code 自己回報".to_string(),
-            Err(why) => format!("額度讀取 Claude：Claude Code 沒有回報額度（{why}），改成直接查"),
+            Ok(()) => text("zh-Hant", "quota.source_claude_code", &[]),
+            Err(why) => text("zh-Hant", "quota.source_direct", &[("why", &why_text(why))]),
         })
     }
 }

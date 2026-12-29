@@ -89,8 +89,8 @@
           ]
         },
         "handover": {
-          "status": "partial",
-          "why": "只會開新對話，不寫交接"
+          "status": "done",
+          "why": "沒有在真機試過"
         },
         "auto-handover": {
           "status": "todo",
@@ -104,8 +104,8 @@
           ]
         },
         "interrupt": {
-          "status": "todo",
-          "why": "還沒寫",
+          "status": "done",
+          "why": "沒有在真機試過",
           "issues": [
             7962
           ]

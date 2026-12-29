@@ -12,8 +12,8 @@ import { ago, linesOf, stateOf, until, world } from './_ledger-world.mjs'
 
 const TIPS = JSON.parse(fs.readFileSync(path.join(repoDir, 'shared/mail-tips.json'), 'utf8'))
 const [FROM, SELF] = JSON.parse(fs.readFileSync(path.join(repoDir, 'shared/test-vectors/mail-tips.json'), 'utf8')).cases[0].tips.status
-const V2 = { ...TIPS, v: 2, fixed: { ...TIPS.fixed, common: [{ id: 'secret', text: '第二版的字。' }] } }
-const tipsOf = extra => ({ v: 1, at: '2026-12-27T12:15:00Z', vendor: 'cloud', acts: [], status: [FROM, SELF], ...extra })
+const NEXT = { ...TIPS, v: TIPS.v + 1, fixed: { ...TIPS.fixed, common: [{ id: 'secret', text: '下一版的字。' }] } }
+const tipsOf = extra => ({ v: TIPS.v, at: '2026-12-27T12:15:00Z', vendor: 'cloud', acts: [], status: [FROM, SELF], ...extra })
 const HOUR = 3_600_000
 
 const COLLECT = {
@@ -60,12 +60,12 @@ for (const [kind, collect] of Object.entries(COLLECT)) {
   }))
 
   test(`#5162 ${kind} 帳本收的信用到手上沒有的那一版：跟後台要一次存起來`, scene(async ({ w, home, show, asks, collect }) => {
-    const tips = tipsOf({ v: 2 })
-    w.st.tipTexts = [V2]
+    const tips = tipsOf({ v: NEXT.v })
+    w.st.tipTexts = [NEXT]
     w.say('dm-1', '第一封', { more: { tips } })
-    await collect(async () => fs.existsSync(path.join(home, 'tips/2.json')) && (await show()).includes('第一封'))
-    assert.ok((await show()).includes(tipsText(tips, { catalog: V2 })))
-    assert.deepEqual(asks(), ['2'])
+    await collect(async () => fs.existsSync(path.join(home, `tips/${NEXT.v}.json`)) && (await show()).includes('第一封'))
+    assert.ok((await show()).includes(tipsText(tips, { catalog: NEXT })))
+    assert.deepEqual(asks(), [String(NEXT.v)])
   }))
 
   test(`#5162 ${kind} 額度用完：帳本裡等回信的寄件人收到一次說明；早就寄出、現在才收到的也說，不等回信的和群組不說；名單的扣信數算進去`, scene(async ({ w, home, show, report, said, collect }) => {
