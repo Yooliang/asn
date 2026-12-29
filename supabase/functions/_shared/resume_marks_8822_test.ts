@@ -133,6 +133,9 @@ Deno.test("#8822 帳號名單：回報時間往前走不算變；額度數字、
   for (const other of [with1({ plan: "pro" }), with1({}, { login_failed: true }), with1({}, { current: false }), with1({}, {}, { left_pct: 79 }), with1({}, {}, { read_at: "t2" }), { now: "n1", accounts: [] }]) {
     assertNotEquals(await mark(other), same, JSON.stringify(other));
   }
+  const bare = (seen_at: string, reported_at = "p1") => with1({ windows: [], seen_at }, { reported_at });
+  assertEquals(await mark(bare("s1", "p2")), await mark(bare("s1")));
+  assertNotEquals(await mark(bare("s2")), await mark(bare("s1")), "沒有額度數字的帳號，畫面上的多久前看的是 seen_at");
 });
 
 Deno.test("#8822 本來就不能讀的那幾樣不列；讀失敗的寫進 unsure 並記 log，不說成沒變，其他樣照答", async () => {

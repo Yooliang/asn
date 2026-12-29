@@ -16,7 +16,8 @@ export const ROSTER_NAMES_MAX = 100;
 const TICKING = new Set(["last_seen_at", "last_active_at", "updated_at", "launcher_at", "age_s"]);
 const ROOM_MESSAGE = new Set([...TICKING, "last_seq", "last_at", "last_from", "last_from_name", "last_from_kind", "last_body", "unread"]);
 
-const ACCOUNT_SEEN = new Set([...TICKING, "seen_at", "seen_node", "reported_at"]);
+const ACCOUNT_REPORTED = new Set([...TICKING, "reported_at"]);
+const ACCOUNT_SEEN = new Set([...ACCOUNT_REPORTED, "seen_at", "seen_node"]);
 
 type Row = Record<string, unknown>;
 type Content = { is: "content"; value: unknown } | { is: "denied" } | { is: "failed" };
@@ -84,12 +85,14 @@ async function readLaunchers(deps: MarkDeps, me: MarkCaller): Promise<Content> {
   return r.status === 403 ? { is: "denied" } : failed("launchers", r.body.error);
 }
 
+const hasReading = (a: unknown): boolean => isRecord(a) && Array.isArray(a.windows) && a.windows.length > 0;
+
 async function readAccounts(deps: MarkDeps, me: MarkCaller): Promise<Content> {
   if (deps.web || !deps.signed) return { is: "denied" };
   const { data, error } = await deps.rpc("asn_relay_acct_roster", { p_actor: me.id, p_signed_user: deps.signed });
   if (error || !isRecord(data)) return failed("accounts", error ?? "bad_shape");
   if (data.error === "forbidden") return { is: "denied" };
-  return Array.isArray(data.accounts) ? { is: "content", value: steady(data.accounts, ACCOUNT_SEEN) } : failed("accounts", data.error ?? "bad_shape");
+  return Array.isArray(data.accounts) ? { is: "content", value: data.accounts.map((a: unknown) => steady(a, hasReading(a) ? ACCOUNT_SEEN : ACCOUNT_REPORTED)) } : failed("accounts", data.error ?? "bad_shape");
 }
 
 async function guarded(what: string, read: () => Promise<Content>): Promise<Content> {
