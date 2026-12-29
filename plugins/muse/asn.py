@@ -134,6 +134,7 @@ def recv_halted(state_dir):
 
 PAUSED = "tenant_inactive"
 PAUSED_TEXT = "這個帳號目前停用中，恢復後會自己接上，不用換金鑰"
+NOT_SENT = {"send": "；這封沒有寄出，恢復後要再寄一次", "room_post": "；這則沒有貼出去，恢復後要再貼一次"}
 
 
 def account_paused(answer):
@@ -470,7 +471,8 @@ def attach_refused(action, name, status, out):
     raw = out.get("error") if isinstance(out, dict) else out
     code = raw if isinstance(raw, str) and re.fullmatch(r"[a-z_]{1,40}", raw) else ""
     print(f"{action} {name!r}: HTTP {status} {code or repr(raw)[:60]}", file=sys.stderr)
-    text = ATTACH_REFUSED_TEXT.get(code)
+    paused = account_paused({"status": status, "result": out})
+    text = PAUSED_TEXT + NOT_SENT["send"] if paused else ATTACH_REFUSED_TEXT.get(code)
     return ValueError(f"{action}_failed:{name}" + (f":{code}" if code else "") + (f"：{text}" if text else ""))
 
 
@@ -813,6 +815,8 @@ def main(argv=None):
         return emit(503, {"error": str(exc)})
     except OSError as exc:
         return emit(400, {"error": f"檔案打不開：{exc.filename or exc}（{exc.strerror or type(exc).__name__}）"})
+    if account_paused({"status": status, "result": out}):
+        out = {**out, "notice": PAUSED_TEXT + NOT_SENT.get(args.cmd, "")}
     return emit(status, out)
 
 

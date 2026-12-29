@@ -926,7 +926,7 @@ async function reportAccount(base, a) {
   if (!a) return false
   try {
     const r = await call(base, 'acct_report', { accounts: [{ vendor: a.vendor, email: a.account, current: true }] }, relayKey())
-    if (r.status !== 200 || r.data.ok !== true || (Array.isArray(r.data.dropped) && r.data.dropped.length)) throw new Error(`HTTP ${r.status} ${r.data.error ?? (r.data.dropped ? '帳號格式不對' : '')}`.trim())
+    if (r.status !== 200 || r.data.ok !== true || (Array.isArray(r.data.dropped) && r.data.dropped.length)) throw new Error(r.data.dropped ? `HTTP ${r.status} 帳號格式不對` : whyNot(r).trim())
     setEnvFile({ ASN_CLOUD_VENDOR: a.vendor, ASN_CLOUD_ACCOUNT: a.account })
     console.log(`ACCOUNT_REPORTED vendor=${a.vendor} account=${a.account}`)
     return true
@@ -1256,7 +1256,7 @@ async function wipeIfRemoved() {
     if (!fs.existsSync(cfg.halt)) process.exit(0)
     if (Date.now() < at) continue
     at = Date.now() + cfg.pollMs * 3
-    try { await api('whoami'); process.exit(5) } catch (e) { if (e.status === 401) { refused++; reason = e.reason } }
+    try { await api('whoami'); process.exit(5) } catch (e) { if (e.paused) refused = 0; else if (e.status === 401) { refused++; reason = e.reason } }
     if (reason === 'unknown') { log('後台不認得這把金鑰，沒有說這台被撤銷，本機的信留著'); process.exit(5) }
     if (reason === 'revoked' || refused >= REMOVED_TIMES) break
   }
@@ -7700,7 +7700,8 @@ class LedgerMail:
         if count.get("unknown") or now - count.get("at", 0) < REMOVED_GAP_MS:
             return
         status, got = self.post("whoami", None)
-        if status == 200:
+        paused = status == 401 and got.get("code") == "tenant_inactive"
+        if status == 200 or paused:
             self.save_times({k: v for k, v in times.items()
                              if k != "refused"})
             return
