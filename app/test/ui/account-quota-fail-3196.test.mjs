@@ -21,10 +21,10 @@ const FAILING_NODES = [
   { node: S, current: true, reported_at: iso(NOW - H), quota_fail: 'rate_limited', quota_ok_at: iso(NOW - 2 * H) },
 ]
 
-test('#3196 usedOn：只有回報了 quota_fail 的那台多 quotaFail、quotaOkAt（毫秒）；reported_at 帶成 reportedAt（#8773）', () => {
+test('#3196 usedOn：只有回報了 quota_fail 的那台多 quotaFail、quotaOkAt（毫秒）；其他台和修改前的形狀逐字相同', () => {
   assert.deepEqual(usedOnOf(FAILING_NODES), [
-    { node: W, label: '工作機', current: true, reportedAt: NOW - H },
-    { node: S, label: '家用機', current: true, reportedAt: NOW - H, quotaFail: 'rate_limited', quotaOkAt: NOW - 2 * H },
+    { node: W, label: '工作機', current: true },
+    { node: S, label: '家用機', current: true, quotaFail: 'rate_limited', quotaOkAt: NOW - 2 * H },
   ])
   // 沒有 quota_ok_at、或解析不了：只有 quotaFail，不帶 quotaOkAt
   for (const at of [undefined, 'zzz', '', 7]) {
@@ -32,7 +32,7 @@ test('#3196 usedOn：只有回報了 quota_fail 的那台多 quotaFail、quotaOk
   }
   // 恢復：後台不再帶，usedOn 回到修改前的樣子
   const healed = usedOnOf(FAILING_NODES.map(({ node, current, reported_at }) => ({ node, current, reported_at })))
-  assert.deepEqual(healed, [{ node: W, label: '工作機', current: true, reportedAt: NOW - H }, { node: S, label: '家用機', current: true, reportedAt: NOW - H }])
+  assert.deepEqual(healed, [{ node: W, label: '工作機', current: true }, { node: S, label: '家用機', current: true }])
   // 帶了沒見過的原因字串：當作「其他」；不是字串、空字串：當沒有問題
   const odd = v => usedOnOf([{ node: S, current: true, quota_fail: v }])[0]
   assert.equal(odd('something_new').quotaFail, 'unavailable')
