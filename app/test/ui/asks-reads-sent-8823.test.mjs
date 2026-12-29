@@ -67,19 +67,21 @@ function narrowAsks(pace, now) {
   const V = globalThis.Vue
   const timers = []
   const n = { secret: 0, term: 0 }
+  const ctl = { down: false }
+  const nav = V.reactive({ sheet: '' })
   const askApi = {
-    secretPending: async () => { n.secret++; return { requests: [] } },
+    secretPending: async () => { n.secret++; if (ctl.down) throw new Error('HTTP 503'); return { requests: [] } },
     secretReply: async () => ({}),
-    termReqList: async () => { n.term++; return { requests: [] } },
+    termReqList: async () => { n.term++; if (ctl.down) throw new Error('HTTP 503'); return { requests: [] } },
     termReqDecide: async () => ({}),
   }
   const asks = useNarrowAsks({
     reactive: V.reactive, enabled: () => true, drawerEnabled: () => false, askApi, accountAuth: { supported: () => false }, verifyApi: {},
     openLink: async () => {}, notify: () => {}, readClipboard: async () => '', signedIn: () => true, visible: () => true, deviceName: () => '',
-    bellTaps: [], onAuthorized() {}, sheetNav: { nav: V.reactive({ sheet: '' }), push: () => true, gate: { busy: () => false, whenSettled: async () => {} } },
+    bellTaps: [], onAuthorized() {}, sheetNav: { nav, push: () => true, gate: { busy: () => false, whenSettled: async () => {} } },
     setIntervalFn: (fn, ms) => timers.push({ fn, ms }), pace, now,
   })
-  return { n, asks, tick: async () => { for (const x of timers) x.fn(); await flush() }, timers }
+  return { n, ctl, nav, asks, tick: async () => { for (const x of timers) x.fn(); await flush() }, timers }
 }
 
 test('#8823 密碼請求、終端請求：補漏模式只留兩小時保底，補漏說哪一樣在等才問那一樣；框開著照舊每 30 秒確認；期限到了回原節奏', async () => {
@@ -124,6 +126,39 @@ test('#8823 密碼請求、終端請求：補漏模式只留兩小時保底，�
     t = RESUME.for_ms + 1; await a.tick()
     assert.deepEqual(since(), { secret: 2, term: 2 }, '期限到了回每 30 秒')
   } finally { probe.unmount() }
+})
+
+test('#8823 密碼、終端請求被叫醒那一下沒問到（連不上、開著別的抽屜）：記著還欠一次，照 30 秒再問，問到才算', async () => {
+  const probe = mountComponent({ render() { return globalThis.Vue.h('i') } })
+  const info = console.info
+  console.info = () => {}
+  try {
+    let t = 0
+    const pace = createListPace({ now: () => t })
+    const a = narrowAsks(pace, () => t)
+    await a.tick()
+    pace.set(RESUME)
+    a.ctl.down = true
+    pace.set({ pending: ['secret_req'] })
+    await flush()
+    assert.equal(a.n.secret, 2, '叫醒那一下問了，但連不上')
+    t += SECRET_POLL_MS; await a.tick()
+    assert.equal(a.n.secret, 3, '還欠著，30 秒後再問')
+    a.ctl.down = false
+    t += SECRET_POLL_MS; await a.tick()
+    assert.equal(a.n.secret, 4, '問到了')
+    t += SECRET_POLL_MS; await a.tick()
+    assert.equal(a.n.secret, 4, '問到之後回到只留保底')
+    a.nav.sheet = 'other'
+    pace.set({ pending: ['term_req'] })
+    await flush()
+    assert.equal(a.n.term, 1, '開著別的抽屜，叫醒那一下沒問')
+    a.nav.sheet = ''
+    t += TERM_POLL_MS; await a.tick()
+    assert.equal(a.n.term, 2, '抽屜關了，下一輪補問')
+    t += TERM_POLL_MS; await a.tick()
+    assert.equal(a.n.term, 2)
+  } finally { console.info = info; probe.unmount() }
 })
 
 test('#8823 手機的已讀：補漏模式不再每 15 秒問；沒有補漏照舊', () => {

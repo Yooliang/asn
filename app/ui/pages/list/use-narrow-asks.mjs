@@ -18,8 +18,11 @@ export function useNarrowAsks({ reactive, enabled, drawerEnabled = enabled, askA
     setIntervalFn,
   })
 
+  const owed = { secret: false, term: false }
+  const settled = (key, call) => async (...args) => { const got = await call(...args); owed[key] = false; return got }
+  const askedApi = askApi && { ...askApi, secretPending: settled('secret', (...a) => askApi.secretPending(...a)), termReqList: settled('term', (...a) => askApi.termReqList(...a)) }
   const asks = createAskSheets({
-    reactive, askApi, signedIn, visible, deviceName, openPage, setIntervalFn,
+    reactive, askApi: askedApi, signedIn, visible, deviceName, openPage, setIntervalFn,
     claims: r => reloginDrawer.claims(r),
     sheetOpen: () => sheet.nav.sheet !== '',
     afterSheet: (record, run) => afterSheetRecord(sheet.nav, record, run),
@@ -47,11 +50,11 @@ export function useNarrowAsks({ reactive, enabled, drawerEnabled = enabled, askA
   if (enabled()) {
     onVisible(checkAll)
     const due = (open, ms) => { let at = -Infinity; return () => { const t = now(); if (pace?.resuming() && !open() && sinceMs(at, t) < pace.floor(ms)) return false; at = t; return true } }
-    const secretDue = due(() => !!asks.sec.cur, asks.pollMs.secret), termDue = due(() => !!asks.tq.cur, asks.pollMs.term)
+    const secretDue = due(() => !!asks.sec.cur || owed.secret, asks.pollMs.secret), termDue = due(() => !!asks.tq.cur || owed.term, asks.pollMs.term)
     setIntervalFn(() => { if (secretDue()) void asks.checkSecrets() }, asks.pollMs.secret)
     setIntervalFn(() => { if (termDue()) void asks.checkTermReqs() }, asks.pollMs.term)
-    pace?.onChanged('secret_req', () => void asks.checkSecrets())
-    pace?.onChanged('term_req', () => void asks.checkTermReqs())
+    pace?.onChanged('secret_req', () => { owed.secret = true; void asks.checkSecrets() })
+    pace?.onChanged('term_req', () => { owed.term = true; void asks.checkTermReqs() })
     bellTaps.push(checkAll)
   }
 
