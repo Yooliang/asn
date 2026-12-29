@@ -52,7 +52,7 @@ export const makeRelayApi = (call = invoke) => ({
   inbox: () => call('relay_inbox'),
   ack: ids => call('relay_ack', { ids }),
   send: payload => call('relay_send', { payload }),
-  history: (node, agent, partnerId, before, limit) => call('relay_chat_history', { node, agent: agent || null, partnerId: partnerId || null, before: before || null, limit: limit || null }),
+  history: (node, agent, partnerId, before, limit, held) => call('relay_chat_history', { node, agent: agent || null, partnerId: partnerId || null, before: before || null, limit: limit || null, ...(held ? { held } : {}) }),
   sentStatus: ids => call('relay_sent_status', { ids }).then(r => r?.status ?? []),
   readSync: body => call('relay_read_sync', { body }),
   avatar: node => call('relay_avatar', { node }),
