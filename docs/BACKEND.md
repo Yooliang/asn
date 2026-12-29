@@ -190,8 +190,8 @@ migration `20261219130000_presence_channel_policy.sql` 在 `realtime.messages` �
 - 只收常駐層：憑證放在 `x-asn-link-gone`，用 `ASN_LINK_INTERNAL_SECRET` 簽、綁帳號與內文、三十秒內有效，用途是 `link-gone`，別種內部憑證不能拿來用。不過一律回 401，後台沒設這把機密也是 401。邏輯在 `_shared/link_gone.ts`，驗憑證跟上行共用 `_shared/link_uplink.ts` 的 `readLinkClaims`。
 - 內文 `{ v: 1, nodes: [{ node, at_ms }] }`，一次最多 200 台；帳號只看憑證，不看內文。
 - 資料庫函式 `public.asn_relay_link_gone`（`20261230062000_link_gone.sql`）只清 `live_until`，不改狀態、不改回報時間。斷線時間之後又回報過的那台不動，所以改走 HTTPS 的端不會被誤判。
-- 沒有帶有效期的端（舊版）本來就是五分鐘，不受影響。這一步不敲名單鈴，別台下一次拿名單才看到。
-- 部署順序：migration、Edge、Worker。Worker 先上也不會壞：舊後台回 4xx，Worker 不再試，那台照原本的有效期離線。回復檔 `supabase/rollback/20261230062000_link_gone_down.sql` 只拿掉這支函式；退版先退 Worker。
+- 沒有帶有效期的端（舊版）本來就是五分鐘，不受影響。這一步不敲名單鈴（有效期自己過完也不敲），別台下一次拿名單才看到。
+- 部署順序：migration、Edge、Worker，最後才是會帶十分鐘的用戶端（#8823）。Worker 先上也不會壞：舊後台回 4xx，Worker 不再試，那台照原本的有效期離線。回復檔 `supabase/rollback/20261230062000_link_gone_down.sql` 只拿掉這支函式；退版先退 Worker。
 
 ### 選用的環境變數（Edge Function secrets）
 

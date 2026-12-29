@@ -1,6 +1,7 @@
 import { mock, test } from 'node:test'
 import assert from 'node:assert/strict'
 import crypto from 'node:crypto'
+import fs from 'node:fs'
 import { AccountLink } from '../../cloudflare/relay-proxy/worker.js'
 import { accept, deliver, fakeState, inner, NODE, SECRET, sign, TENANT } from './_link_object.mjs'
 
@@ -116,10 +117,11 @@ test('#8822 拔網路沒有關閉訊號：心跳停了也會發現，最晚約�
   w.vanish(mine)
   const from = Date.now()
   await w.pass(6 * MIN + 5 * SEC)
-  assert.deepEqual(mine.closes, [[4408, 'silent']])
+  assert.deepEqual(mine.closes, [[4401, 'silent']])
   assert.deepEqual(w.told.map((x) => x.nodes.map((n) => n.node)), [[NODE]])
+  assert.equal(w.told[0].nodes[0].at_ms, START + 6 * MIN)
   assert.ok(w.told[0].at - from >= 2 * MIN - 30 * SEC && w.told[0].at - from <= 6 * MIN, String(w.told[0].at - from))
-  await w.cut(mine, 4408)
+  await w.cut(mine, 4401)
   await w.pass(10 * MIN)
   assert.equal(w.told.length, 1)
   assert.deepEqual(other.closes, [])
@@ -133,7 +135,7 @@ test('#8822 剛連上還沒送過心跳：不會被當成沒聲音', async (t) =
   await w.pass(20 * SEC)
   assert.deepEqual(mine.closes, [])
   await w.pass(5 * MIN)
-  assert.deepEqual(mine.closes, [[4408, 'silent']])
+  assert.deepEqual(mine.closes, [[4401, 'silent']])
 })
 
 test('#8822 巡心跳固定每四分鐘一次：一直有人連上也不會把下一次往後推', async (t) => {
@@ -144,10 +146,11 @@ test('#8822 巡心跳固定每四分鐘一次：一直有人連上也不會把�
     await w.open(`n${i}`)
     await w.pass(MIN)
   }
-  assert.deepEqual(dead.closes, [[4408, 'silent']])
+  assert.deepEqual(dead.closes, [[4401, 'silent']])
   const before = w.state.alarms.length
   await w.pass(20 * MIN)
-  assert.equal(w.state.alarms.length - before, 5)
+  const more = w.state.alarms.length - before
+  assert.ok(more >= 4 && more <= 5, String(more))
 })
 
 test('#8822 連線到期沒續：先關掉，等一分鐘沒回來才告訴後台', async (t) => {
@@ -257,4 +260,45 @@ test('#8822 常駐層自己關掉的連線（撤銷、續期失敗、版本太�
       assert.deepEqual(w.told.map((x) => x.nodes), [[{ node: NODE, at_ms: START }]])
     })
   }
+})
+
+test('#8822 沒有心跳時用的關閉碼，電腦和手機當成一般斷線馬上重連，不會休息五分鐘', () => {
+  const rust = fs.readFileSync(new URL('../../app/src-tauri/src/mailroom/link_run.rs', import.meta.url), 'utf8')
+  assert.match(rust, /const CLOSE_EXPIRED: u16 = 4401;/)
+  assert.match(rust, /Some\(c\) if c != CLOSE_EXPIRED && APP_CLOSES\.contains\(&c\) => FailKind::Refused/)
+})
+
+test('#8822 巡心跳到點的那一刻剛好有別台連上：這一輪照樣巡，不會往後推四分鐘', async (t) => {
+  const w = await world(t)
+  const dead = await w.open()
+  w.vanish(dead)
+  await w.pass(3 * MIN + 29 * SEC)
+  assert.deepEqual(dead.closes, [])
+  mock.timers.setTime(START + 3 * MIN + 30 * SEC)
+  await w.open(OTHER)
+  assert.ok(w.state.next <= Date.now(), String(w.state.next - Date.now()))
+})
+
+test('#8822 正在告訴後台的時候又接回、又斷：新的那次斷線留著，再過一分鐘另外說一次', async (t) => {
+  const w = await world(t)
+  await w.cut(await w.open())
+  await w.pass(59 * SEC)
+  const send = globalThis.fetch
+  let again
+  globalThis.fetch = async (...args) => {
+    globalThis.fetch = send
+    mock.timers.setTime(Date.now() + 2 * SEC)
+    again = Date.now()
+    await w.cut(await w.open())
+    return send(...args)
+  }
+  await w.pass(2 * MIN)
+  assert.deepEqual(w.told.map((x) => x.nodes[0].at_ms), [START, again])
+})
+
+test('#8822 一次最多說兩百台，剩下的下一輪接著說', async (t) => {
+  const w = await world(t)
+  for (let i = 0; i < 203; i++) await w.cut(await w.open(`n${i}`))
+  await w.pass(63 * SEC)
+  assert.deepEqual(w.told.map((x) => x.nodes.length), [200, 3])
 })

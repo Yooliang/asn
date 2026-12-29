@@ -18,7 +18,6 @@ const LINK_H_KEY = 'x-asn-link-key'
 const LINK_PING = '{"v":1,"t":"ping"}'
 const LINK_PONG = '{"v":1,"t":"pong"}'
 const LINK_REPLACED = '{"v":1,"t":"replaced"}'
-const LINK_CLOSE_SILENT = 4408
 const LINK_CLOSE_REPLACED = 4409
 const LINK_CLOSE_VERSION = 4426
 const LINK_AGREED = '{"v":1,"t":"hello"}'
@@ -110,6 +109,7 @@ async function verifyLinkToken(secret, token, now) {
 }
 
 const goneOn = (env) => Boolean(linkOn(env) && env[LINK_INTERNAL_SECRET_ENV])
+const watchAt = (heard) => Math.ceil((heard + LINK_SILENT_MS) / LINK_WATCH_MS) * LINK_WATCH_MS
 const uplinkOn = (env) => Boolean(env && env.ASN_LINK_UPLINK_ENABLED === '1' && env[LINK_UPLINK_SECRET_ENV])
 
 async function verifyLinkTokenRotating(env, token, now) {
@@ -361,10 +361,10 @@ export class AccountLink {
 
   async schedule() {
     const stale = [...(await this.revocations()).values()].map((at) => at + LINK_REVOKE_KEEP)
-    const open = this.connections()
+    const open = this.state.getWebSockets().map((ws) => ({ ws, ...ws.deserializeAttachment() })).filter((c) => c.connExp)
     const due = [...open.map((c) => c.connExp), ...stale].map((at) => at * 1000)
     for (const { due: at } of (await this.gone()).values()) due.push(at)
-    if (open.length && goneOn(this.env)) due.push((Math.floor(Date.now() / LINK_WATCH_MS) + 1) * LINK_WATCH_MS)
+    if (goneOn(this.env)) for (const c of open) due.push(watchAt(this.heard(c)))
     if (due.length) await this.state.storage.setAlarm(Math.min(...due))
   }
 
@@ -385,7 +385,7 @@ export class AccountLink {
   async left(lost, wait) {
     if (!lost.length || !goneOn(this.env)) return
     const at = Date.now()
-    await this.changeGone((gone) => lost.forEach(({ tenant, node }) => gone.set(node, { tenant, at, due: at + wait })))
+    await this.changeGone((gone) => lost.forEach(({ tenant, node, heard }) => gone.set(node, { tenant, at: heard ? heard + LINK_GONE_WAIT_MS : at, due: at + wait })))
   }
 
   async reportGone() {
@@ -431,11 +431,14 @@ export class AccountLink {
     return ended
   }
 
+  heard({ ws, tokenExp }) {
+    return this.state.getWebSocketAutoResponseTimestamp(ws)?.getTime() ?? tokenExp * 1000
+  }
+
   closeSilent() {
     if (!goneOn(this.env)) return []
-    const heard = (c) => this.state.getWebSocketAutoResponseTimestamp(c.ws)?.getTime() ?? c.tokenExp * 1000
-    const silent = this.connections().filter((c) => Date.now() - heard(c) >= LINK_SILENT_MS)
-    for (const c of silent) retire(c.ws, LINK_CLOSE_SILENT, 'silent')
+    const silent = this.connections().map((c) => ({ ...c, heard: this.heard(c) })).filter((c) => Date.now() - c.heard >= LINK_SILENT_MS)
+    for (const c of silent) retire(c.ws, 4401, 'silent')
     return silent
   }
 
