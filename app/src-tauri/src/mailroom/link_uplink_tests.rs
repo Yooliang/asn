@@ -415,3 +415,12 @@ async fn 帳號層_正式出口_送出去沒回答_寫入回連不上不重送_�
     assert_eq!(read, via_https());
     assert_eq!(sent(&mut s).https.iter().map(|h| action_of(h)).collect::<Vec<_>>(), ["cloud_node_list"]);
 }
+
+#[test]
+fn 帳號層_正式出口_呼叫時帶上借出的連線() {
+    let src = include_str!("../accounts/account.rs").replace("\r\n", "\n");
+    assert!(
+        src.contains("pub async fn call(client: &reqwest::Client, relay_url: &str, token: &str, action: &str, node_key: Option<&str>, body: Value) -> Result<Value, CallErr> {\n    call_via(crate::relay::entry_global(), crate::link_uplink::account_door().as_ref(), client, relay_url, token, action, node_key, body).await\n}"),
+        "帳號層的正式出口要把借出的連線交給 call_via，不然開了上行也全走一般請求"
+    );
+}
