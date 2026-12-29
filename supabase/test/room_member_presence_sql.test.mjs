@@ -16,7 +16,7 @@ const MIG = '20261025000000_room_member_presence.sql'
 const MIG2 = '20261026300000_room_member_pi_provider.sql'
 const MIG3 = '20261123120000_online_window.sql'
 const MIG4 = '20261214400000_node_online_by_report.sql'
-const MIG5 = '20261229822000_presence_live.sql'
+const MIG5 = '20261229832000_presence_live.sql'
 const read = f => fs.readFileSync(new URL(f, DIR), 'utf8').replace(/\r\n/g, '\n').replace(/create extension if not exists \w+[^;]*;/g, '')
 const files = fs.readdirSync(DIR).filter(f => f.endsWith('.sql')).sort()
 
