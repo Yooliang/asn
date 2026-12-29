@@ -97,6 +97,12 @@ async fn _7962_正在問要不要放行時也停得掉_之後才到的允許不�
     h.wait("說明", |h| stops(h) == 1).await;
     assert!(reply_to(&h, 1).is_none_or(|b| b == HALTED), "{:?}", h.bodies());
     assert_eq!(h.notices.lock().unwrap().len(), 1, "停下以後不再問");
+    let asked = h.notices.lock().unwrap()[0].body.clone();
+    let id: String = asked.split("［授權詢問 ").nth(1).unwrap().chars().take(4).collect();
+    h.put_pull(to_agent(2, "Gemini", &format!("允許 {id}"))).await;
+    h.wait("遲到的允許有回音", |h| reply_to(h, 2).is_some()).await;
+    assert!(reply_to(&h, 2).unwrap().contains("已經結束了"), "{:?}", h.bodies());
+    assert_eq!(stops(&h), 1, "停下的那封沒有再做：{:?}", h.bodies());
 }
 
 #[tokio::test]
