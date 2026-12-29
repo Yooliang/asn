@@ -9,6 +9,7 @@ import { one, all, U1, T1, PHN, PC, W1, W2, P1 } from './_dm_fixture.mjs'
 closeAtEnd()
 const STEPS = '20261227501600_pair_steps.sql'
 const up = readMigration(STEPS), down = readMigration('../rollback/20261227501600_pair_steps_down.sql')
+const undoInRollbackOrder = async db => { await db.exec(readMigration('../rollback/20261229080100_caps_room_perm_drop_down.sql')); await db.exec(down) }
 const { open, skip, world } = await compatWorlds()
 
 const CLAIM = 'public.asn_relay_line_push_claim(text, bigint, integer)', CAPS = 'public.asn_relay_set_node_caps(text, jsonb)'
@@ -162,7 +163,7 @@ test('#3069 群組清單：只列群組、離開過的也只算群組，兩人�
   assert.deepEqual(await lists(w), [[['案子'], 0, 1], [['案子'], 0, 1], 0])
   const bad = await world()
   await bad.phone.send(W1, 'p01', '一')
-  await bad.db.exec(down)
+  await undoInRollbackOrder(bad.db)
   const [me, , left] = await lists(bad)
   assert.deepEqual([me[0].length, me[2], left], [2, null, 1])
 })
@@ -181,7 +182,7 @@ test('#3069 還原驗證：四步拿掉以後，兩人對話的信確認不了�
   }
   assert.deepEqual(await check(await world()), [1, ['一', '二'], { ok: true }, 0])
   const bad = await world()
-  await bad.db.exec(down)
+  await undoInRollbackOrder(bad.db)
   assert.deepEqual(await check(bad), [0, [], { error: 'bad_request' }, 1])
 })
 

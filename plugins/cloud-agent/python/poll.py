@@ -333,7 +333,7 @@ def tell_senders():
         return
     done, told = {d.get("id") for d in read_lines(DONE)}, {t.get("key") for t in read_lines(TOLD)}
     for m in read_lines(INBOX):
-        key = json.dumps([NAME, limit["at"], m.get("from_node"), m.get("from_agent")], ensure_ascii=False)
+        key = json.dumps([NAME, limit["at"], m.get("from_node"), m.get("from_agent")], ensure_ascii=False, separators=(",", ":"))
         if m.get("room") or m.get("expects_reply") is not True or m.get("id") in done or key in told or received_ms(m) < limit["at"] - 600_000:
             continue
         try:
@@ -430,6 +430,13 @@ def pull_mail(seen, new, book=None):
     return 200, None
 
 
+def room_sender(message):
+    label = message.get("from_display_label")
+    if isinstance(label, str) and label.strip():
+        return label
+    return message.get("from_name")
+
+
 def is_recent(at):
     try:
         t = datetime.fromisoformat(re.sub(r"\.\d+", "", str(at)).replace("Z", "+00:00"))
@@ -487,7 +494,7 @@ def pull_rooms(seen, new, book=None, out=None):
                 if not m.get("for_me") or rid in seen or rid in handled or (first and not is_recent(m.get("at"))):
                     continue
                 rec = {"id": rid, "room": room.get("id"), "seq": m.get("seq"), "trust": m.get("trust"),
-                       "from_node": m.get("from"), "from_agent": m.get("from_name"), "to_agent": agent or None,
+                       "from_node": m.get("from"), "from_agent": room_sender(m), "to_agent": agent or None,
                        "reply_to": None, "created_at": m.get("at"), "expects_reply": None, "body": m.get("body"), "received_at": received_now()}
                 if m.get("attachments"):
                     rec["attachments"] = m["attachments"]

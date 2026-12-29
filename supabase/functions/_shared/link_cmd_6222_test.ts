@@ -26,6 +26,8 @@ const CASES: Record<string, Case> = {
   acct_switch: { action: "acct_switch", body: { node: "PC1", vendor: "claude", email: "b@x.test" }, rpc: "asn_relay_acct_switch", answer: { id: ID, bell_topic: "bell-PC1" }, bell: {}, needsSign: false },
   view_req: { action: "term_view_start", body: VIEW, rpc: "asn_relay_term_view_start", answer: { id: ID, topic: "t", to_pub: PUB, bell_topic: "bell-PC1" }, bell: {}, needsSign: true },
   fp_show: { action: "fp_show_request", body: { node: "PC1" }, rpc: "asn_relay_fp_show_request", answer: { id: ID, bell_topic: "bell-PC1" }, bell: { kind: "fp_show" }, needsSign: true },
+  partner_op: { action: "partner_op", body: { node: "PC1", name: PRIVATE.slice(0, 5), op: "close" }, rpc: "asn_relay_partner_op", answer: { id: ID, bell_topic: "bell-PC1" }, bell: {}, needsSign: true },
+  launch: { action: "launch", body: { node: "PC1", profile: "claude", name: "新夥伴", cwd: "D:/x", first_message: PRIVATE }, rpc: "asn_relay_launch", answer: { id: ID, bell_topic: "bell-PC1" }, bell: {}, needsSign: false },
 };
 
 function fake(c: Case, answer: Record<string, unknown>, target: unknown = { node: "PC1", tenant: TENANT }, internal: () => Response = () => Response.json({ ok: true, delivered: 1 })) {
@@ -116,6 +118,17 @@ Deno.test({
 });
 
 Deno.test({
+  name: "#6187 取消開新夥伴也從連線通知那一台；還沒有東西要取消就不敲",
+  fn: async () => {
+    const cancel: Case = { action: "launch_cancel", body: { id: ID }, rpc: "asn_relay_launch_cancel", answer: { ok: true, cancel_status: "pending", bell_topic: "bell-PC1" }, bell: {}, needsSign: false };
+    const f = fake(cancel, cancel.answer), done = fake(cancel, { ...cancel.answer, cancel_status: "closed" });
+    await run(true, f, cancel);
+    await run(true, done, cancel);
+    assertEquals([f.bells, f.pushed, done.bells, done.pushed], [[["bell-PC1", {}]], [frame("launch")], [], []]);
+  },
+});
+
+Deno.test({
   name: "#6222 #6223 #6224 常駐層送不到：動作照樣成功、門鈴照敲，記錄只有固定字樣",
   fn: async () => {
     for (const [kind, c] of Object.entries(CASES)) {
@@ -128,7 +141,7 @@ Deno.test({
   },
 });
 
-Deno.test("#6222 #6223 #6224 哪些門鈴算指令：只有這六種；回報類（帶節點）與其他種類都不算", () => {
+Deno.test("#6222 #6223 #6224 哪些門鈴算指令：只有這八種；回報類（帶節點）與其他種類都不算", () => {
   assertEquals([...LINK_COMMANDS].sort(), Object.keys(CASES).sort());
   for (const kind of LINK_COMMANDS) {
     assertEquals(linkCommandOf({}, { cmd: kind }), kind);

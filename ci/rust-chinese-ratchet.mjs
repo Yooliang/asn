@@ -6,12 +6,14 @@ import { renamedSince } from './comment-lines.mjs'
 import { CHINESE, baselineText, explainBetter, explainWorse, movedLinesSince, nextBaseline, readBaseline } from './ui-chinese-ratchet.mjs'
 import { isRustTestFile, rustNoComments, rustProductionLines, rustShape } from '../app/test/helpers/rust-source-scan.mjs'
 import { existsAt, resolveBaseRef } from '../app/test/helpers/pr-base.mjs'
+import { applyAllowlist, excludeAllowlisted, readAllowlist } from './chinese-allowlist.mjs'
 
 export const RUST_BASELINE = path.join(root, 'test', 'golden', 'rust-chinese-baseline.json')
 export const RUST_BASELINE_GIT = 'app/test/golden/rust-chinese-baseline.json'
-export const RUST_NOTE = '電腦版 Rust（app/src-tauri/src）每個非測試檔「不是註解、不是記錄、含中文的程式行」數，只准減少：#[cfg(test)] 區塊與它宣告的外部測試模組檔整檔、elog!／olog!／.line( 那一行與註解不算。把句子搬進字串表之後，用 node ../ci/rust-chinese-ratchet.mjs --update 把基準降下來；新的寫死中文不准加進基準，請改走字串表的 i18n::text；改名沿用舊路徑的基準；拆檔搬到新檔的每一行中文，都要是這張 PR 從原檔刪掉的舊行（逐行對照，對不到的照樣紅），不能拿別處少掉的行數換新的寫死中文。規則見 #6546'
+export const RUST_NOTE = '電腦版 Rust（app/src-tauri/src）每個非測試檔「不是註解、不是記錄、含中文的程式行」數，只准減少：#[cfg(test)] 區塊與它宣告的外部測試模組檔整檔、elog!／olog!／.line( 那一行、環境變數登記表（flags/table.rs）一列一個變數的說明，與註解不算。把句子搬進字串表之後，用 node ../ci/rust-chinese-ratchet.mjs --update 把基準降下來；新的寫死中文不准加進基準，請改走字串表的 i18n::text；改名沿用舊路徑的基準；拆檔搬到新檔的每一行中文，都要是這張 PR 從原檔刪掉的舊行（逐行對照，對不到的照樣紅），不能拿別處少掉的行數換新的寫死中文。規則見 #6546'
 export const RUST_UPDATE_CMD = 'node ../ci/rust-chinese-ratchet.mjs --update'
 const LOG_LINE = /\b(?:elog|olog)!\s*\(|\.line\s*\(/
+export const FLAG_ROW = /^(?:prod|internal|test)\("ASN_\w+",/
 
 export const isCountedRustFile = file => file.startsWith('app/src-tauri/src/') && file.endsWith('.rs')
   && !isRustTestFile(path.posix.basename(file)) && !file.includes('/tests/') && path.posix.basename(file) !== 'testsupport.rs'
@@ -19,7 +21,7 @@ export const isCountedRustFile = file => file.startsWith('app/src-tauri/src/') &
 export function rustChineseLines(text) {
   const prod = rustProductionLines(String(text).replace(/\r\n/g, '\n')).join('\n')
   return rustNoComments(prod).split('\n').map(line => line.trim())
-    .filter(line => CHINESE.test(line) && !LOG_LINE.test(line))
+    .filter(line => CHINESE.test(line) && !LOG_LINE.test(line) && !FLAG_ROW.test(line))
 }
 
 export const countRustChineseLines = text => rustChineseLines(text).length
@@ -105,7 +107,7 @@ function currentTestOnlyFiles() {
 export const RUST_SCOPE = {
   dir: 'app/src-tauri/src',
   counted: file => isCountedRustFile(file) && !currentTestOnlyFiles().has(file),
-  linesOf: text => rustChineseLines(text),
+  linesOf: (text, file) => excludeAllowlisted(file, rustChineseLines(text), readAllowlist()).lines,
 }
 
 const walk = (dir, out = []) => {
@@ -116,28 +118,30 @@ const walk = (dir, out = []) => {
   return out
 }
 
-export function scanRustChinese(dir = path.join(repoRoot, 'app', 'src-tauri', 'src')) {
+export function scanRustChinese(dir = path.join(repoRoot, 'app', 'src-tauri', 'src'), entries = readAllowlist()) {
   const texts = {}
   for (const abs of walk(dir).sort()) {
     texts[path.relative(repoRoot, abs).split(path.sep).join('/')] = fs.readFileSync(abs, 'utf8')
   }
   const testOnly = cfgTestModuleFiles(texts)
-  const files = {}
+  const linesByFile = {}
   let scanned = 0
   for (const [rel, text] of Object.entries(texts)) {
     if (!isCountedRustFile(rel) || testOnly.has(rel)) continue
     scanned++
-    const n = countRustChineseLines(text)
-    if (n > 0) files[rel] = n
+    const lines = rustChineseLines(text)
+    if (lines.length > 0) linesByFile[rel] = lines
   }
-  return { files, scanned }
+  const { files, errors } = applyAllowlist(entries, linesByFile, file => isCountedRustFile(file))
+  return { files, scanned, allowlistErrors: errors }
 }
 
 export const explainRustWorse = worse => explainWorse(worse, '新句子請搬進字串表、用 i18n::text 查，不要加進基準')
 export const explainRustBetter = better => explainBetter(better, RUST_UPDATE_CMD)
 
 function main(args) {
-  const { files, scanned } = scanRustChinese()
+  const { files, scanned, allowlistErrors } = scanRustChinese()
+  if (allowlistErrors.length) { console.error(allowlistErrors.join('\n')); process.exit(1) }
   const total = Object.values(files).reduce((a, b) => a + b, 0)
   if (args.includes('--init')) {
     if (fs.existsSync(RUST_BASELINE)) { console.error('基準檔已經存在，不重建；之後只准用 --update 往下降'); process.exit(2) }

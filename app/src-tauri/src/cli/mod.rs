@@ -41,6 +41,7 @@ mod tests;
 
 pub use attach_cmd::download as download_attachment;
 pub(crate) use caller::http_status;
+pub(crate) use send::mark_replied;
 pub use caller::process_table;
 pub use recv::iso;
 pub use env::{Env, ProcTable};
