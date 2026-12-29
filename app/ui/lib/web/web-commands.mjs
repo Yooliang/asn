@@ -74,7 +74,7 @@ export const WEB_UNSUPPORTED_COMMANDS = Object.freeze([
   'chat_visible', 'claude_account_current', 'claude_account_delete', 'claude_account_save', 'claude_account_switch', 'claude_account_undo', 'claude_accounts_list',
   'claude_login_failed', 'claude_mod_check', 'claude_mod_report', 'claude_quota_state', 'claude_takeover_query', 'claude_takeover_run', 'close_chats', 'close_panels',
   'cloud_agent_approve', 'cloud_agent_claim', 'cloud_agent_create', 'cloud_agent_list', 'cloud_agent_peek', 'cloud_agent_rename', 'cloud_agent_revoke', 'cloud_channel_invite',
-  'cloud_channel_list', 'codex_account_current', 'compact_handoff_request', 'device_known_answer', 'device_known_challenge', 'device_known_forget', 'device_known_list',
+  'cloud_channel_list', 'codex_account_current', 'codex_account_switch', 'codex_accounts_list', 'compact_handoff_request', 'device_known_answer', 'device_known_challenge', 'device_known_forget', 'device_known_list',
   'device_known_login_ok', 'device_known_restore', 'device_name_align', 'device_own_fingerprint', 'device_own_fingerprint_qr', 'exportFile', 'exportedStillThere',
   'fp_show_cancel', 'frame_native', 'grok_account_switch', 'grok_accounts_list', 'guard_get', 'guard_resume', 'guard_set', 'invite_peek',
   'keepAwake', 'last_login_set_avatar', 'launch_cwd_add', 'launch_cwd_browse', 'launch_cwd_candidates', 'launch_cwd_remove', 'launch_prefs_get', 'launch_prefs_set', 'link_replaced', 'link_retry', 'local_windows',

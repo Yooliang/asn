@@ -56,12 +56,12 @@ pub async fn apply(relay: &Relay, data_dir: &Path, id: String, confirmed: bool) 
     apply_with(relay, data_dir, id, confirmed, switch).await
 }
 
-/// 本機切換的動作
 pub type Switch = Box<dyn FnOnce(&str) -> Result<String, String> + Send>;
 
-/// 依這筆指令的廠商換不同的帳號庫（Claude 與 Grok 各一套，都只在這台電腦上整檔搬）
 pub fn local_switch_of(vendor: &str) -> Switch {
-    if vendor == "grok" {
+    if vendor == "codex" {
+        Box::new(|e: &str| crate::codex_library::local_switch(e).map(|o| o.notice))
+    } else if vendor == "grok" {
         Box::new(|e: &str| crate::grok_accounts::local_switch(e).map(|o| o.notice))
     } else {
         Box::new(|e: &str| claude_accounts::local_switch(e).map(|o| o.notice))

@@ -77,11 +77,11 @@ export function acctButtonDevices(groups, selfNode) {
 export const acctRosterView = (roster, { friends = [], nodeNames = null, selfNode = '', now = Date.now() } = {}) =>
   rosterView(roster, { nodeLabel: nodeLabelOf(friends, { nodeNames }), now })
 
-export async function runAcctSwitch(transport, node, email, { onUpdate = () => {}, sleep = ms => new Promise(r => setTimeout(r, ms)), pollMs = 3000, pollMax = 80 } = {}) {
+export async function runAcctSwitch(transport, node, email, { vendor, onUpdate = () => {}, sleep = ms => new Promise(r => setTimeout(r, ms)), pollMs = 3000, pollMax = 80 } = {}) {
   const emit = v => { onUpdate(v); return v }
   emit({ phase: 'sending', text: '送出中…', done: false })
   let sent
-  try { sent = await sendAcctSwitch({ node, email }, b => transport.acctSwitch(node, email, b.client_id)) } catch (e) { return emit({ phase: 'failed', text: acctErrorText(e), done: true, fail: { error: e } }) }
+  try { sent = await sendAcctSwitch({ node, email, ...(vendor ? { vendor } : {}) }, b => transport.acctSwitch(node, email, vendor, b.client_id)) } catch (e) { return emit({ phase: 'failed', text: acctErrorText(e), done: true, fail: { error: e } }) }
   if (!sent?.id) return emit({ phase: 'failed', text: switchFailReason({ code: 'no_id' }), done: true, fail: { code: 'no_id' } })
   let last = { phase: 'waiting', text: remoteStatusText({ status: 'pending' }), done: false }
   emit(last)

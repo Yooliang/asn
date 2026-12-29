@@ -161,10 +161,10 @@ pub async fn android_acct_roster(app: State<'_, App>, auth: State<'_, crate::aut
 }
 
 #[tauri::command]
-pub async fn android_acct_switch(app: State<'_, App>, auth: State<'_, crate::auth::AuthState>, node: String, email: String, client_id: Option<String>) -> Result<serde_json::Value, String> {
+pub async fn android_acct_switch(app: State<'_, App>, auth: State<'_, crate::auth::AuthState>, node: String, email: String, vendor: Option<String>, client_id: Option<String>) -> Result<serde_json::Value, String> {
     let r = relay_of(&app)?;
     let token = crate::account::signing_token(&auth).await;
-    r.acct_switch_signed(&node, &email, client_id.as_deref(), token.as_deref()).await
+    r.acct_switch_signed(&node, vendor.as_deref().unwrap_or("claude"), &email, client_id.as_deref(), token.as_deref()).await
 }
 
 #[tauri::command]

@@ -153,11 +153,15 @@ export function acctEmail(raw) {
 
 export const acctListBody = ({ node, ask }) => ({ node: acctNode(node), ...(ask === true ? { ask: true } : {}) })
 
-export function acctSwitchBody({ node, email, clientId: again }) {
+const ACCT_SWITCH_VENDORS = new Set(['claude', 'grok', 'codex'])
+
+export function acctSwitchBody({ node, email, vendor, clientId: again }) {
   const n = acctNode(node)
+  const v = vendor ?? 'claude'
+  if (!ACCT_SWITCH_VENDORS.has(v)) throw bad(t('accounts.switch_vendor_bad'))
   const e = acctEmail(email)
   if (e === null) throw bad(t('accounts.email_bad'))
-  return { node: n, vendor: 'claude', email: e, ...clientId({ client_id: again }) }
+  return { node: n, vendor: v, email: e, ...clientId({ client_id: again }) }
 }
 
 export function acctStatusBody({ ids }) {

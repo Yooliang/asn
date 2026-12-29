@@ -99,7 +99,7 @@ pub(super) fn restrict_dir(dir: &Path) {
     crate::private_fs::restrict_dir(dir);
 }
 
-pub(super) fn ensure_private(dir: &Path) {
+pub(crate) fn ensure_private(dir: &Path) {
     let locked_out = matches!(std::fs::read_dir(dir), Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied);
     if !dir.exists() || locked_out {
         restrict_dir(dir);

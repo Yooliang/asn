@@ -86,7 +86,7 @@ pub static FLAGS: &[Flag] = &[
     prod("ASN_CODEX_ALLOW_FULL_ACCESS", old!("CODEX_ALLOW_FULL_ACCESS"), "關（設 1 才放行）", "放行「完全存取」模式的 Codex 視窗", &["bridge/engines/codex.rs"], NO_ENGINE),
     prod("ASN_CODEX_REPLY_NOTE", old!("CODEX_REPLY_NOTE"), "開（設 0 關）", "回信加註", &["bridge/engines/codex.rs"], NO_ENGINE),
     prod("ASN_CODEX_SKIP_VERSION_CHECK", old!("CODEX_SKIP_VERSION_CHECK"), "關（設 1 略過）", "略過 Codex 最低版本檢查", &["bridge/engines/codex.rs"], NO_ENGINE),
-    prod("ASN_CODEX_MANAGE", None, "關（設 1 開）", "Codex 視窗的詳情、改名、關閉、喚醒、接手、重開機後自動接回，和從手機或別台開 Codex（還沒在真機試過，先關著）", &["launch/codex_open/desk.rs"], Pin::Value("false")).typed(Typed::Exact1),
+    prod("ASN_CODEX_MANAGE", None, "關（設 1 開）", "Codex 視窗的詳情、改名、關閉、喚醒、接手、切換帳號、重開機後自動接回，和從手機或別台開 Codex（還沒在真機試過，先關著）", &["launch/codex_open/desk.rs"], Pin::Value("false")).typed(Typed::Exact1),
     prod("ASN_WAIT_ALERT", None, "關（設 1 開）", "夥伴卡在輸入框超過兩分鐘就通知本人（實驗）", &["bridge/core.rs"], Pin::Value("false")).typed(Typed::Exact1),
     prod("ASN_FORWARD_EXACT", None, "開（設 0 關）", "轉交內容與原信逐字相同（開著仍要通過啟動自我測試才生效）", &["bridge/worker/prompts.rs"], Pin::Value("true")).typed(Typed::DefaultOn),
     prod("ASN_FORWARD_EXACT_UNVERIFIED", None, "關（設 1 開）", "沒有自我測試時，開發機強制生效", &["bridge/core.rs"], Pin::Value("false")).typed(Typed::Exact1),

@@ -81,7 +81,7 @@ export const transport = {
   launch: body => invoke('relay_launch', { body }),
   launchers: ids => invoke('relay_launchers', { ids: ids ?? null }),
   launchCancel: id => invoke('relay_launch_cancel', { id }),
-  accountSwitch: (vendor, email) => invoke(vendor === 'grok' ? 'grok_account_switch' : 'claude_account_switch', { email }),
+  accountSwitch: (vendor, email) => invoke(vendor === 'grok' ? 'grok_account_switch' : vendor === 'codex' ? 'codex_account_switch' : 'claude_account_switch', { email }),
   cliDetect: () => invoke('ai_cli_detect'),
   cliStatus: force => invoke('ai_cli_status', { force: force === true }),
   cliInstall: toolId => invoke('ai_cli_install', { toolId }),
@@ -484,6 +484,7 @@ export const makeAccountsApi = (call = invoke, { roster = 'acct_roster', remoteL
   current: () => call('claude_account_current'),
   grokList: () => call('grok_accounts_list'),
   codexCurrent: () => call('codex_account_current'),
+  codexList: () => call('codex_accounts_list'),
   modReport: () => call('claude_mod_report'),
   modInstall: () => call('claude_mod_check', { again: true }),
   loginFailed: () => call('claude_login_failed'),
@@ -493,6 +494,7 @@ export const makeAccountsApi = (call = invoke, { roster = 'acct_roster', remoteL
   remove: email => call('claude_account_delete', { email }),
   undo: () => call('claude_account_undo'),
   grokSwitch: email => call('grok_account_switch', { email }),
+  codexSwitch: email => call('codex_account_switch', { email }),
   remoteReport: () => call('acct_remote_report'),
   remoteList: node => call(remoteList, { node }),
   remoteAsk: node => call(remoteList, { node, ask: true }),
@@ -653,7 +655,7 @@ export const mobilePushApi = makeMobilePushApi()
 
 export const makeMobileAccountApi = (call = invoke) => ({
   list: node => call('android_acct_list', { node }),
-  switchTo: (node, email, clientId) => call('android_acct_switch', { node, email, ...(clientId ? { clientId } : {}) }),
+  switchTo: (node, email, vendor = 'claude', clientId) => call('android_acct_switch', { node, email, vendor, ...(clientId ? { clientId } : {}) }),
   status: ids => call('android_acct_status', { ids }),
   cancel: id => call('android_acct_cancel', { id }),
   roster: () => call('android_acct_roster'),

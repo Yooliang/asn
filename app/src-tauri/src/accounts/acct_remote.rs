@@ -44,6 +44,9 @@ mod quota_fail_tests;
 #[path = "acct_remote/rate_limit_tests.rs"]
 #[cfg(test)]
 mod rate_limit_tests;
+#[path = "acct_remote/codex_tests.rs"]
+#[cfg(test)]
+mod codex_tests;
 #[path = "acct_remote/report_pace_tests.rs"]
 #[cfg(test)]
 mod report_pace_tests;
@@ -78,7 +81,7 @@ pub use self::actions::{Switch, apply, apply_with, decline, local_switch_of, pen
 #[allow(unused_imports)]
 use self::build::{is_bad_request, is_uuid, report_vendors, sub_state_str};
 #[allow(unused_imports)]
-pub use self::build::{build_report, build_report_all, build_report_full, build_report_windows, build_report_with_quota, report_attempts, send_attempts, valid_node, with_login_failed, with_quota_fail, with_reader_rows, with_sub_state};
+pub use self::build::{build_report, build_report_all, build_report_full, build_report_windows, build_report_with_quota, report_attempts, send_attempts, valid_node, with_codex_saved, with_login_failed, with_quota_fail, with_reader_rows, with_sub_state};
 #[allow(unused_imports)]
 use self::outbox::{OUTBOX_MAX, OUTBOX_MAX_AGE_MS, RESULT_RETRY_DELAYS_MS, ResultSend, classify_send_error, flush_rows, outbox_path, outbox_push, outbox_read, outbox_write, post_result, send_result, send_with_retry};
 #[allow(unused_imports)]
@@ -96,7 +99,7 @@ use self::taken::{AUTO_MAX_PER_HOUR, AUTO_WINDOW_MS, LOG_MAX_BYTES, auto_path, a
 #[allow(unused_imports)]
 pub use self::taken::{auto_allowed};
 #[allow(unused_imports)]
-use self::trust::{prefs, prefs_readable};
+use self::trust::{VENDOR_WHY, switch_vendor, prefs, prefs_readable};
 #[allow(unused_imports)]
 pub use self::trust::{DENIED_BY_USER, NOT_ALLOWED, Pending, RATE_LIMITED, allow_switch, needs_confirm, parse_pending, trust_own, trust_signed};
 #[allow(unused_imports)]

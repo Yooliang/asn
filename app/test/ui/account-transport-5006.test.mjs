@@ -1,3 +1,4 @@
+import { switchableVendors } from '../../ui/lib/account/switch-vendors.mjs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -38,11 +39,11 @@ test('#5006 帳號：網頁讀別台、切換、查結果、問登入走手機�
   assert.deepEqual(web.slice(1, 5).map(c => c[1]), ARGS.slice(1))
 })
 
-test('#5006 帳號：可取消的遠端切換與只切 Claude 手機和網頁都有、電腦沒有，缺了就報出來', () => {
+test('#5006 帳號：可取消的遠端切換與能切哪幾家手機和網頁都有、電腦沒有，缺了就報出來', () => {
   for (const caps of [capsAndroid, capsWeb]) {
     const acct = transportsFor(caps).accountPhone
     assert.equal(typeof acct.run, 'function')
-    assert.deepEqual(acct.switchVendors(), ['claude'])
+    assert.deepEqual(acct.switchVendors(), switchableVendors())
   }
   assert.equal(transportsFor(capsDesktop).accountPhone, null)
   for (const [kind, caps] of [['phone', capsAndroid], ['web', capsWeb]]) {
