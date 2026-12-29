@@ -82,7 +82,7 @@ export const foldCalls = (calls) => calls.map((t) => Math.floor(t / MINUTE)).red
 export const unfoldCalls = (folded) => Object.entries(folded ?? {}).flatMap(([m, n]) => Array(n).fill((Number(m) + 1) * MINUTE - 1));
 
 
-const CHECK = `databaseId name status conclusion startedAt completedAt checkSuite{workflowRun{event workflow{name}}}`;
+const CHECK = `databaseId name status conclusion startedAt completedAt checkSuite{databaseId workflowRun{event workflow{name}}}`;
 const rollup = (page = '', after = '') => `statusCheckRollup{contexts(first:100${after}){totalCount nodes{... on CheckRun{${CHECK}}}${page}}}`;
 const ROLLUP = rollup();
 const NEXT = ' pageInfo{hasNextPage endCursor}';
