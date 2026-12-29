@@ -12,7 +12,7 @@ export const CONTENT_DIRS = Object.freeze(['app/ui/lib/settings/guides/'])
 const skipped = file => EXCLUDED.includes(file) || CONTENT_DIRS.some(dir => file.startsWith(dir))
 const SKIP_DIRS = new Set(['vendor', 'node_modules'])
 const KIND_BY_EXT = Object.freeze({ '.mjs': 'js', '.js': 'js', '.html': 'html' })
-const CHINESE = /[\p{Script=Han}\p{Script=Bopomofo}]/u
+export const CHINESE = /[\p{Script=Han}\p{Script=Bopomofo}]/u
 
 export function chineseLines(text, ext) {
   const kind = KIND_BY_EXT[ext]
@@ -49,9 +49,9 @@ export function readBaseline(file = BASELINE) {
   return JSON.parse(fs.readFileSync(file, 'utf8')).files
 }
 
-export function baselineText(files) {
+export function baselineText(files, note = NOTE) {
   const sorted = Object.fromEntries(Object.entries(files).filter(([, n]) => n > 0).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
-  return `${JSON.stringify({ note: NOTE, files: sorted }, null, 2)}\n`
+  return `${JSON.stringify({ note, files: sorted }, null, 2)}\n`
 }
 
 export function compareCounts(baseline, current, renames = new Map(), moved = {}) {
@@ -108,26 +108,31 @@ export function matchedMovedLines(deletedLines, newFileLines) {
   return matched
 }
 
-export function movedLinesSince(repoDir, ref, baseline, current, renames = new Map()) {
+const UI_SCOPE = {
+  dir: 'app/ui',
+  counted: file => !!KIND_BY_EXT[path.posix.extname(file)] && !skipped(file)
+    && !file.startsWith('app/ui/vendor/') && !file.startsWith('app/ui/node_modules/'),
+  linesOf: (text, file) => chineseLines(text, path.posix.extname(file)),
+}
+
+export function movedLinesSince(repoDir, ref, baseline, current, renames = new Map(), scope = UI_SCOPE) {
   const targets = Object.keys(current).filter(file => !(file in baseline) && !renames.has(file) && current[file] > 0)
   if (!targets.length) return {}
   const targetSet = new Set(targets)
   const renamedFrom = new Map([...renames].map(([file, from]) => [from, file]))
   const deleted = []
-  const gone = gitAt(repoDir, ['-c', 'core.quotepath=off', 'diff', '--name-only', '-z', '--diff-filter=D', ref, '--', 'app/ui'])
+  const gone = gitAt(repoDir, ['-c', 'core.quotepath=off', 'diff', '--name-only', '-z', '--diff-filter=D', ref, '--', scope.dir])
     .split('\0').filter(Boolean)
   const baseFiles = [...new Set([...changedSince(repoDir, ref).map(e => e.from), ...gone])]
   for (const file of baseFiles) {
-    const ext = path.posix.extname(file)
-    if (!KIND_BY_EXT[ext] || skipped(file)) continue
-    if (file.startsWith('app/ui/vendor/') || file.startsWith('app/ui/node_modules/')) continue
+    if (!scope.counted(file)) continue
     const nowFile = renamedFrom.get(file) ?? file
     if (targetSet.has(nowFile)) continue
     if (!existsAt(repoDir, ref, file)) continue
-    const before = chineseLines(showAt(repoDir, ref, file), ext)
+    const before = scope.linesOf(showAt(repoDir, ref, file), file)
     if (!before.length) continue
     const abs = path.join(repoDir, nowFile)
-    const after = fs.existsSync(abs) ? chineseLines(fs.readFileSync(abs, 'utf8'), path.extname(nowFile)) : []
+    const after = fs.existsSync(abs) ? scope.linesOf(fs.readFileSync(abs, 'utf8'), nowFile) : []
     const left = new Map()
     for (const line of after) left.set(line, (left.get(line) ?? 0) + 1)
     for (const line of before) {
@@ -138,7 +143,7 @@ export function movedLinesSince(repoDir, ref, baseline, current, renames = new M
   const newFileLines = {}
   for (const file of targets) {
     const abs = path.join(repoDir, file)
-    newFileLines[file] = fs.existsSync(abs) ? chineseLines(fs.readFileSync(abs, 'utf8'), path.extname(file)) : []
+    newFileLines[file] = fs.existsSync(abs) ? scope.linesOf(fs.readFileSync(abs, 'utf8'), file) : []
   }
   return matchedMovedLines(deleted, newFileLines)
 }
@@ -152,12 +157,12 @@ export function addedSinceBase(base, head, renames = new Map(), moved = {}) {
 
 export const UPDATE_CMD = 'node ../ci/ui-chinese-ratchet.mjs --update'
 
-export const explainWorse = worse => worse.length
-  ? `這些檔寫死的中文變多了（新句子請搬進字串表、用 t() 查，不要加進基準）：\n${worse.map(({ file, now, allowed }) => `  ${file}：現在 ${now} 行，基準 ${allowed} 行`).join('\n')}`
+export const explainWorse = (worse, hint = '新句子請搬進字串表、用 t() 查，不要加進基準') => worse.length
+  ? `這些檔寫死的中文變多了（${hint}）：\n${worse.map(({ file, now, allowed }) => `  ${file}：現在 ${now} 行，基準 ${allowed} 行`).join('\n')}`
   : ''
 
-export const explainBetter = better => better.length
-  ? `這些檔寫死的中文已經變少，基準要跟著降（在 app 資料夾跑 ${UPDATE_CMD}）：\n${better.map(({ file, allowed, now }) => `  ${file}：基準 ${allowed} 行，現在 ${now} 行`).join('\n')}`
+export const explainBetter = (better, cmd = UPDATE_CMD) => better.length
+  ? `這些檔寫死的中文已經變少，基準要跟著降（在 app 資料夾跑 ${cmd}）：\n${better.map(({ file, allowed, now }) => `  ${file}：基準 ${allowed} 行，現在 ${now} 行`).join('\n')}`
   : ''
 
 function main(args) {
