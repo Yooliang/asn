@@ -13,7 +13,7 @@ struct Seen {
     events: Vec<AutoOutcome>,
 }
 
-fn after(rounds: usize) -> impl Fn(&Seen) -> bool {
+fn rounds_done(rounds: usize) -> impl Fn(&Seen) -> bool {
     move |seen| seen.started > rounds
 }
 
@@ -47,7 +47,7 @@ fn run_with(h: &Path, every_ms: u64, lines: &Lines, home_of: impl Fn() -> PathBu
     });
     rt.shutdown_background();
     let out = seen();
-    assert!(met, "等不到要的結果：跑了 {} 輪，事件 {:?}，記錄 {:?}", out.started, out.events, lines.lock().unwrap());
+    assert!(met, "等不到要的結果：開始了 {} 輪，帳號庫 {:?}，事件 {:?}，記錄 {:?}", out.started, emails(h), out.events, lines.lock().unwrap());
     out.events
 }
 
@@ -88,7 +88,7 @@ fn 登入檔還在變就不加入_停下來才加入() {
         std::fs::write(cred_path(&hp), cred(&format!("B{k}"))).unwrap();
         hp.clone()
     };
-    run_with(h, 20, &lines, writing, after(10));
+    run_with(h, 20, &lines, writing, rounds_done(10));
     assert_eq!(emails(h), vec!["a@x.test"], "還在變的時候不能存");
     run_until(h, &lines, |_| emails(h) == ["a@x.test", "b@x.test"]);
 }
@@ -101,7 +101,7 @@ fn 已經在庫的帳號不重複加入() {
     save_current(h).unwrap();
     let before = std::fs::read(dir_of_cred(h)).unwrap();
     let lines: Lines = Default::default();
-    let events = run_until(h, &lines, after(6));
+    let events = run_until(h, &lines, rounds_done(6));
     assert!(events.is_empty() && lines.lock().unwrap().is_empty(), "{events:?}");
     assert_eq!(emails(h), vec!["a@x.test"]);
     assert_eq!(std::fs::read(dir_of_cred(h)).unwrap(), before);
@@ -116,7 +116,7 @@ fn 沒有登入檔什麼都不做也不吵() {
     let d = setup();
     let h = d.path();
     let lines: Lines = Default::default();
-    let events = run_until(h, &lines, after(6));
+    let events = run_until(h, &lines, rounds_done(6));
     assert!(events.is_empty() && lines.lock().unwrap().is_empty());
     assert!(!store_root(h).exists());
 }
@@ -129,7 +129,7 @@ fn 加入失敗記一行原文_同一個原因不重複_不含權杖() {
     std::fs::create_dir_all(h.join(".asn")).unwrap();
     std::fs::write(store_root(h), "擋住").unwrap();
     let lines: Lines = Default::default();
-    let events = run_until(h, &lines, after(6));
+    let events = run_until(h, &lines, rounds_done(6));
     assert!(events.is_empty());
     let got = lines.lock().unwrap().clone();
     assert_eq!(got.len(), 1, "連續同一個原因只記一次：{got:?}");
@@ -148,8 +148,12 @@ fn 自動加入走共用的帳號鎖_別人佔著就等() {
     login(h, "u-b", "b@x.test", "B1");
     let (g, q) = lock_for_test("test_auto_join");
     let lines: Lines = Default::default();
-    let second = std::cell::OnceCell::new();
-    run_until(h, &lines, |seen| seen.started >= 2 && second.get_or_init(Instant::now).elapsed() >= Duration::from_millis(300));
+    let (blocked_since, started) = (std::cell::OnceCell::new(), std::cell::Cell::new(0));
+    run_until(h, &lines, |seen| {
+        started.set(seen.started);
+        seen.started >= 2 && blocked_since.get_or_init(Instant::now).elapsed() >= Duration::from_millis(300)
+    });
+    assert_eq!(started.get(), 2, "鎖被佔著時第二輪要停在那裡等");
     assert!(emails(h).is_empty(), "鎖被佔著時不能寫入");
     drop((g, q));
     wait_for(h, &["b@x.test"]);
@@ -178,7 +182,7 @@ fn 權杖是庫裡另一個帳號的_帳號資訊卻是新帳號_半換狀態不
     std::fs::write(cj_path(h), cj("u-b", "b@x.test")).unwrap();
     assert_eq!(auto_sync(h), Ok(AutoOutcome::Nothing));
     let lines: Lines = Default::default();
-    let events = run_until(h, &lines, after(6));
+    let events = run_until(h, &lines, rounds_done(6));
     assert!(events.iter().all(|e| !matches!(e, AutoOutcome::Added(_))), "{events:?}");
     assert_eq!(emails(h), vec!["a@x.test"], "不能把甲的權杖存在乙名下");
     assert_eq!(std::fs::read(store_root(h).join(email_dir_name("a@x.test")).join(CRED)).unwrap(), cred("A1").into_bytes());
