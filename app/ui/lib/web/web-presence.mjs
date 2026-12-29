@@ -17,12 +17,13 @@ export function createPresence({ backend, session, version, screen, win = global
     if (!session.signedIn()) return
     if (!force && sinceMs(sentAt, now()) < gapNow() - 5000) return
     sentAt = now()
-    if (!slow()) {
-      liveMs = 0
-      try { await backend.ping('asn_presence', { body: body('online') }) } catch (e) { log('[ASN]', `網頁在線回報失敗：${String(e?.message ?? e)}`) }
-      return
-    }
+    const wantLive = slow()
     try {
+      if (!wantLive) {
+        liveMs = 0
+        await backend.ping('asn_presence', { body: body('online') })
+        return
+      }
       const got = await backend.call('asn_presence', { body: { ...body('online'), next_within: PRESENCE_LIVE_S } })
       liveMs = Number.isInteger(got?.live_seconds) && got.live_seconds > 0 ? Math.min(got.live_seconds, PRESENCE_LIVE_S) * 1000 : 0
     } catch (e) {
