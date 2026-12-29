@@ -1,6 +1,6 @@
 use crate::bell::{BellKind, Ring};
 use crate::link_run::Rings;
-use crate::poll_pace::{Health, Poll, ASK_FLOOR, MAIL_SLOW, RESUME_EVERY, WAITING_GOOD_FOR};
+use crate::poll_pace::{Health, Poll, MAIL_FLOOR, MAIL_SLOW, RESUME_EVERY, WAITING_GOOD_FOR};
 use serde_json::{json, Value};
 use std::time::Duration;
 use tokio::time::Instant;
@@ -49,7 +49,7 @@ async fn _8823_補漏回說沒有新信也沒有新群組訊息_收信改成一�
     });
     let waited = mail_due_after(&r, from).await;
     keep.abort();
-    assert!(waited >= ASK_FLOOR - Duration::from_secs(1) && waited <= ASK_FLOOR + RESUME_EVERY, "一直沒新東西也滿一小時自己收一次：{waited:?}");
+    assert!(waited >= MAIL_FLOOR - Duration::from_secs(1) && waited <= MAIL_FLOOR + RESUME_EVERY, "一直沒新東西也滿一小時自己收一次：{waited:?}");
     assert!(WAITING_GOOD_FOR > RESUME_EVERY * 2, "漏一次補漏還撐得住");
 }
 

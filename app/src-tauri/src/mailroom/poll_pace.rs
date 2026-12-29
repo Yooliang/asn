@@ -10,6 +10,7 @@ pub(crate) const MAIL_SLOW: Duration = Duration::from_secs(600);
 pub(crate) const LIST_SLOW: Duration = Duration::from_secs(300);
 pub(crate) const COMMAND_SLOW_TIMES: u32 = 2;
 pub(crate) const ASK_FLOOR: Duration = Duration::from_secs(3600);
+pub(crate) const MAIL_FLOOR: Duration = Duration::from_secs(3600);
 pub(crate) const WAITING_GOOD_FOR: Duration = Duration::from_secs(1500);
 pub(crate) const TELL_EVERY: Duration = Duration::from_secs(60);
 pub(crate) const TELL_GOOD_FOR: Duration = Duration::from_secs(150);
@@ -76,7 +77,7 @@ impl Tempo {
 
     fn mail_next(&self, plain: Instant, from: Instant) -> Instant {
         match self.mail {
-            Some(until) if self.bell => plain.max(until.min(from + self.span(ASK_FLOOR))),
+            Some(until) if self.bell => plain.max(until.min(from + self.span(MAIL_FLOOR))),
             _ => plain,
         }
     }
