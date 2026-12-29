@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="qw_panel">#1f2423</color>
+    <color name="qw_track">#38403e</color>
+    <color name="qw_fg">#eef0ee</color>
+    <color name="qw_muted">#a9b1ae</color>
+    <color name="qw_ok">#4dbb80</color>
+    <color name="qw_mid">#e3ab45</color>
+    <color name="qw_low">#e5736a</color>
+    <color name="qw_accent">#7cc5b9</color>
+    <color name="qw_low_text">#f08d85</color>
+    <color name="qw_dot">#5d6764</color>
+</resources>

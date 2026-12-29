@@ -43,7 +43,7 @@ test('樣式表：modern.css 每一條規則都限定在 :root[data-skin="modern
   assert.match(css, /--accent:#2f7a70/); assert.match(css, /--panel-soft:#f6f5f2/)
   assert.doesNotMatch(css, /@/, '不寫 @media／@import 等：包在 @ 規則裡的選擇器上面的檢查抓不到')
   for (const sel of ['.toast', '.sp']) { const head = ':root[data-skin="modern"] ' + sel; assert.ok(css.includes(head + '{') || css.includes(head + ','), `${sel} 要有現代版`) }
-  for (const page of ['list', 'chat', 'panel', 'toast', 'login', 'onboard', 'askpass', 'setup-progress']) {
+  for (const page of ['list', 'chat', 'panel', 'toast', 'login', 'onboard', 'askpass', 'setup-progress', 'quota-widget']) {
     const html = read(`ui/pages/${page}/${page}.html`)
     const a = html.indexOf('href="../../themes/base/style.css"'), sc = html.indexOf('href="../../themes/shared/skin-common.css"'), b = html.indexOf('href="../../themes/modern/modern.css"'), c = html.indexOf('src="../../themes/skin-boot.js"')
     assert.ok(a > 0 && sc > a && b > sc && c > b, `${page}.html：skin-common.css 與 modern.css 依序在 style.css 之後、skin-boot.js 在畫面出來之前`)

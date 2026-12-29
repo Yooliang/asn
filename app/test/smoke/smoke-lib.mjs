@@ -88,7 +88,7 @@ export const SETTLE_POLL_MS = 50
 export const SETTLE_STABLE_POLLS = 3
 export const SETTLE_QUIET_MS = 300
 export const SETTLE_QUIET_LATE_MS = 1000
-export const LATE_QUIET_SCENARIOS = Object.freeze(['m-set-me-aero', 'list', 'chat', 'onboard', 'login', 'panel', 'askpass', 'toast', 'setup-progress'])
+export const LATE_QUIET_SCENARIOS = Object.freeze(['m-set-me-aero', 'list', 'chat', 'onboard', 'login', 'panel', 'askpass', 'toast', 'setup-progress', 'quota-widget'])
 export const quietMsFor = name => (LATE_QUIET_SCENARIOS.includes(name) ? SETTLE_QUIET_LATE_MS : SETTLE_QUIET_MS)
 export const SETTLE_TIMEOUT_MS = 5000
 export const settleSnapshotSource = () => `(() => {

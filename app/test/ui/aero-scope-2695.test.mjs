@@ -7,7 +7,7 @@ import { AERO_LINK_ID, applySkin, initSkin } from '../../ui/lib/settings/skin.mj
 
 const UI = fileURLToPath(new URL('../../ui/', import.meta.url))
 const read = f => fs.readFileSync(UI + f, 'utf8').replace(/\r\n/g, '\n')
-const PAGES = ['askpass', 'chat', 'list', 'login', 'onboard', 'panel', 'setup-progress', 'toast']
+const PAGES = ['askpass', 'chat', 'list', 'login', 'onboard', 'panel', 'quota-widget', 'setup-progress', 'toast']
 
 test('#2695 片 2b：八個頁面依序載入 共用基底、共用外觀、復古 Aero（帶固定 id）、再來才是 parts', () => {
   for (const p of PAGES) {

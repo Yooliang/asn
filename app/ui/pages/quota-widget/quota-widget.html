@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="zh-Hant" class="toast-page">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ASN 額度小工具</title>
+<link rel="stylesheet" href="../../themes/base/style.css">
+<link rel="stylesheet" href="../../themes/base/shared-look.css">
+<link rel="stylesheet" href="../../themes/aero/aero.css" id="skin-aero-css">
+<link rel="stylesheet" href="../../parts/style-shell.css">
+<link rel="stylesheet" href="../../parts/style-chat-media.css">
+<link rel="stylesheet" href="../../parts/style-settings.css">
+<link rel="stylesheet" href="../../themes/base/kit.css">
+<link rel="stylesheet" href="../../themes/shared/skin-common.css">
+<link rel="stylesheet" href="../../themes/modern/modern.css">
+<link rel="stylesheet" href="../../themes/line/line.css">
+<link rel="stylesheet" href="quota-widget.css">
+<script src="../../themes/skin-boot.js"></script>
+</head>
+<body>
+<div id="app" v-cloak>
+  <main ref="root" class="qw" :class="{ 'qw-up': s.up }" @mouseleave="s.tip = ''" @pointerdown="hand.down" @pointermove="hand.move" @pointerup="hand.up" @pointercancel="hand.cancel">
+    <section v-if="!s.signedIn" class="qw-card qw-login">
+      <img class="qw-logo" src="../../img/logo.svg" alt="" draggable="false">
+      <span class="qw-login-text"><b>{{ t('widget.login_title') }}</b><small>{{ t('widget.login_note') }}</small></span>
+      <button type="button" class="qw-link" @pointerdown.stop @click="openAsn">{{ t('widget.login_go') }}</button>
+      <button type="button" class="qw-tool" :title="t('widget.close')" :aria-label="t('widget.close')" @pointerdown.stop @click="close"><svg viewBox="0 0 24 24" aria-hidden="true"><path :d="ICON.close"/></svg></button>
+    </section>
+    <template v-else-if="s.folded">
+      <section class="qw-pill">
+        <button v-for="b in briefs" :key="b.vendor" type="button" class="qw-brief" :aria-label="b.vendor_name + ' ' + b.name + ' ' + b.cell.text + ' ' + b.reset_line" @mouseenter="s.tip = b.vendor" @focus="s.tip = b.vendor" @keydown.enter.prevent="openAsn">
+          <span class="qw-icon" v-html="icon(b.vendor)"></span>
+          <b :class="'qw-t-' + b.cell.level">{{ b.cell.text }}</b>
+          <small>{{ b.reset }}</small>
+        </button>
+        <span v-if="!briefs.length" class="qw-note">{{ note }}</span>
+        <span class="qw-tools">
+          <button type="button" class="qw-tool" :title="t('widget.unfold')" :aria-label="t('widget.unfold')" @pointerdown.stop @click="fold(false)"><svg viewBox="0 0 24 24" aria-hidden="true"><path :d="ICON.unfold"/></svg></button>
+          <button type="button" class="qw-tool" :title="t('widget.close')" :aria-label="t('widget.close')" @pointerdown.stop @click="close"><svg viewBox="0 0 24 24" aria-hidden="true"><path :d="ICON.close"/></svg></button>
+        </span>
+      </section>
+      <section v-if="tipRows.length" class="qw-tip">
+        <div v-for="(r, i) in tipRows" :key="r.key" class="qw-tip-row">
+          <span class="qw-who"><span class="qw-icon" v-html="i ? '' : icon(r.vendor)"></span><span class="qw-name" :title="r.name">{{ r.name }}</span></span>
+          <b v-if="r.word" :class="'qw-t-' + r.word.level">{{ r.word.text }}</b>
+          <template v-else><small>{{ r.week ? t('widget.week') : t('widget.five') }} <b :class="'qw-t-' + (r.week || r.five).level">{{ (r.week || r.five).text }}</b></small><small>{{ r.reset && t('widget.reset_day', { day: r.reset }) }}</small></template>
+        </div>
+      </section>
+    </template>
+    <section v-else class="qw-card">
+      <header class="qw-head">
+        <img class="qw-logo" src="../../img/logo.svg" alt="" draggable="false">
+        <button type="button" class="qw-title" :title="t('widget.open')" @pointerdown.stop @click="openAsn">{{ t('widget.title') }}</button>
+        <small class="qw-when">{{ when }}</small>
+        <span class="qw-tools">
+          <button type="button" class="qw-tool" :disabled="s.busy" :title="t('widget.refresh')" :aria-label="t('widget.refresh')" @pointerdown.stop @click="load(true)"><svg viewBox="0 0 24 24" aria-hidden="true"><path :d="ICON.refresh"/></svg></button>
+          <button type="button" class="qw-tool" :class="{ on: s.pinned }" :aria-pressed="s.pinned" :title="t(s.pinned ? 'widget.unpin' : 'widget.pin')" :aria-label="t('widget.pin')" @pointerdown.stop @click="pin"><svg viewBox="0 0 24 24" aria-hidden="true"><path :d="ICON.pin"/></svg></button>
+          <button type="button" class="qw-tool" :title="t('widget.fold')" :aria-label="t('widget.fold')" @pointerdown.stop @click="fold(true)"><svg viewBox="0 0 24 24" aria-hidden="true"><path :d="ICON.fold"/></svg></button>
+          <button type="button" class="qw-tool" :title="t('widget.close')" :aria-label="t('widget.close')" @pointerdown.stop @click="close"><svg viewBox="0 0 24 24" aria-hidden="true"><path :d="ICON.close"/></svg></button>
+        </span>
+      </header>
+      <template v-if="rows.length">
+        <div class="qw-row qw-cols"><span></span><span>{{ t('widget.five') }}</span><span>{{ t('widget.week') }}</span><span>{{ t('widget.reset') }}</span></div>
+        <div class="qw-rows">
+          <div v-for="r in rows" :key="r.key" class="qw-row">
+            <span class="qw-who"><span class="qw-icon" :title="r.vendor_name" v-html="r.first ? icon(r.vendor) : ''"></span><span class="qw-name" :title="r.name">{{ r.name }}</span></span>
+            <b v-if="r.word" class="qw-word" :class="'qw-t-' + r.word.level">{{ r.word.text }}</b>
+            <template v-else>
+              <span v-for="(c, i) in [r.five, r.week]" :key="i" class="qw-cell"><template v-if="c"><span class="qw-bar"><i :class="'qw-b-' + c.level" :style="{ width: barWidth(c) }"></i></span><b :class="'qw-t-' + c.level">{{ c.text }}</b></template></span>
+              <small>{{ r.reset }}</small>
+            </template>
+          </div>
+        </div>
+      </template>
+      <button v-if="s.view?.more" type="button" class="qw-link qw-more" :aria-expanded="s.whole" @pointerdown.stop @click="s.whole = !s.whole">{{ s.whole ? t('widget.less') : s.view.more }}</button>
+      <p v-for="(f, i) in s.view?.foot ?? []" :key="i" class="qw-note"><b v-if="f.strong" class="qw-t-low">{{ f.strong }}</b><template v-if="f.strong && f.text">，</template>{{ f.text }}</p>
+      <p v-if="note" class="qw-note" role="status">{{ note }}</p>
+    </section>
+  </main>
+</div>
+<script src="../../vendor/vue.global.prod.js"></script>
+<script type="module" src="quota-widget.js"></script>
+<div class="boot-fail" role="alert">畫面載入失敗，請重開 ASN</div>
+</body>
+</html>

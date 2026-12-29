@@ -27,7 +27,7 @@ const NOT_HINT_CLASSES = Object.freeze({
   "term-wait-note": "疊在終端畫面最上緣的「等對方回信」一行，絕對定位貼著終端畫面上緣，共用元件會撐開終端畫面或把畫面往下推",
   "toast": "右下角小視窗（位置 F）那一頁自己的版面；F 已走共用出口（#4474）",
   "toast-body": "右下角小視窗（位置 F）內文區的版面；F 已走共用出口（#4474）",
-  "toast-page": "透明小視窗頁（toast、setup-progress）的 html 標記，themes/skin-boot.js 靠它跳過塗底色，不能改名",
+  "toast-page": "透明小視窗頁（toast、setup-progress、quota-widget）的 html 標記，themes/skin-boot.js 靠它跳過塗底色，不能改名",
   "tone-err": "名單上遠端更新鈕的失敗色，按鈕狀態不算提示",
   "tone-warn": "終端清單每一列的授權狀態字色（狀態點一類），跟 tone-ok 成對，不是提示字",
   "ttab-notice": "左側頁籤列「通知」分頁的按鈕，是頁籤不是提示",

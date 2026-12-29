@@ -149,6 +149,7 @@ export const ITEM_NEEDS = build(
   group(['quotaReader'], 'file.quota-readers.grok_usage', 'file.quota-readers.agy_usage', 'file.quota-readers.extra_claude_usage'),
   group(['hostAgents'], 'file.agent-setup-prefs.remote_allow_install'),
   group(['hostAgents'], 'file.pi-auto.auto', 'file.pi-auto.done'),
+  group(['tray'], 'file.quota-widget.open', 'file.quota-widget.pinned', 'file.quota-widget.folded', 'file.quota-widget.corner'),
   group(['bridge'], 'file.bridge.enabled'),
   group(['bridge'], 'file.bridge.sys_alert_room', 'file.bridge.sys_alert_file'),
   group(['hostAgents'], 'file.launch-prefs.recentCwd', 'file.launch-prefs.showAdvanced'),

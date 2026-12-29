@@ -158,6 +158,7 @@ pub(super) fn setup(app: &mut tauri::App, ctx: SetupCtx) -> Result<(), Box<dyn s
     }
     if handle.state::<App>().shot.is_none() {
         std::thread::spawn(tray::repair_autostart);
+        wins::quota_desk::open_if_kept(&handle);
     }
     if background {
         tray::start_hidden(&handle);

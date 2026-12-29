@@ -102,13 +102,15 @@ pub fn build(app: &AppHandle) {
     let built = (|| -> tauri::Result<()> {
         let open = MenuItem::with_id(app, "open", "開啟", true, None::<&str>)?;
         let quit = MenuItem::with_id(app, "quit", "結束", true, None::<&str>)?;
-        let menu = Menu::with_items(app, &[&open, &quit])?;
+        let widget = crate::wins::quota_desk::menu_item(app)?;
+        let menu = Menu::with_items(app, &[&open, &widget, &quit])?;
         let mut b = TrayIconBuilder::with_id(TRAY_ID)
             .tooltip(tooltip(&Tip::default()))
             .menu(&menu)
             .show_menu_on_left_click(false)
             .on_menu_event(|app, ev| match ev.id().as_ref() {
                 "open" => crate::wins::show_main(app.clone()),
+                crate::wins::quota_desk::LABEL => crate::wins::quota_desk::toggle(app),
                 "quit" => crate::quit_app(app.clone()),
                 _ => {}
             })

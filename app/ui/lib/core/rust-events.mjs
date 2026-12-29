@@ -40,7 +40,7 @@ export const RUST_EVENTS = Object.freeze({
   'asn:panel': { origin: 'js', scope: 'all', platform: 'desktop', shape: '{ kind, key }', from: 'list', to: 'panel' },
   'asn:settings': { origin: 'js', scope: 'all', platform: 'desktop', shape: '設定快照', from: 'list', to: 'panel' },
   'asn:call': { origin: 'js', scope: 'all', platform: 'desktop', shape: '{ id, active }', from: 'chat', to: 'list' },
-  'asn:cmd': { origin: 'js', scope: 'all', platform: 'desktop', shape: '{ op, … }', from: 'chat,panel', to: 'list' },
+  'asn:cmd': { origin: 'js', scope: 'all', platform: 'desktop', shape: '{ op, … }', from: 'chat,panel,quota-widget', to: 'list' },
   'asn:set': { origin: 'js', scope: 'all', platform: 'desktop', shape: '{ op, value }', from: 'panel,list', to: 'list' },
   // 外觀：skin-boot.js 是 classic script（要在畫面出來前套好外觀，不能 import），直接聽 Tauri 事件，不經 hub
   'asn:skin': { origin: 'js', scope: 'all', platform: 'desktop', shape: '外觀字串', from: 'list', to: 'themes/skin-boot.js', exception: 'skin-boot' },
@@ -49,6 +49,7 @@ export const RUST_EVENTS = Object.freeze({
   'shell:read': { origin: 'shell', hook: '__asnReadEvent', args: 'json', scope: 'all', platform: 'mobile', shape: '{t,…}（念出的進度與 read-voices）', from: 'ReadAloud.kt', to: 'shells/android-bridge.mjs 的 readBridge' },
   'shell:fg': { origin: 'shell', hook: '__asnFgEvent', args: 'bool', scope: 'all', platform: 'mobile', shape: 'bool（true＝回到前景）', from: 'MainActivity.kt', to: 'foreground-report.mjs,phone-voice.mjs' },
   'shell:photo': { origin: 'shell', hook: '__asnPhotoEvent', args: 'json', scope: 'all', platform: 'mobile', shape: '{t:"perm",state:"granted|ask|denied|none"}', from: 'MainActivity.kt', to: 'shells/android-bridge.mjs photoBridge' },
+  'shell:open': { origin: 'shell', hook: '__asnOpenEvent', args: 'json', scope: 'all', platform: 'mobile', shape: '{page:"accounts"}（點桌面小工具，要打開哪一頁）', from: 'MainActivity.kt', to: 'shells/android-bridge.mjs 的 openPage' },
   'shell:confirm': { origin: 'shell', hook: '__asnConfirmViewer', args: 'callback', scope: 'all', platform: 'mobile', shape: '{id,result}（本人確認的結果）', from: 'ViewerConfirm.kt', to: 'shells/android-confirm.mjs' },
 })
 

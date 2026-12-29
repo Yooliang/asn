@@ -183,7 +183,7 @@ fn 走讀的接口拿到同一份_領不支援() {
 #[test]
 fn 畫面拿帳號列表時記下登入_登入變了一律走同一個出口清掉_只有這一處寫檔() {
     let cmds = include_str!("../lib/quota_cmds.rs").replace("\r\n", "\n");
-    let body = cmds.split("async fn acct_roster(").nth(1).unwrap().split("\n}\n").next().unwrap();
+    let body = cmds.split("async fn roster_now(").nth(1).unwrap().split("\n}\n").next().unwrap();
     assert!(body.find("auth.login_watch()").unwrap() < body.find("signing_token(").unwrap(), "先記下是哪一次登入，再向後台讀");
     assert!(body.contains("ACCOUNTS_DESK.remember("));
     assert!(include_str!("../lib.rs").contains("auth_state.on_login_change = shot.is_none().then(|| ledger_upkeep::forget_on_login_change(identity::relay_home()));"));

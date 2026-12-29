@@ -14,7 +14,7 @@ const read = f => fs.readFileSync(UI + f, 'utf8')
 export const PAGES = {
   'pages/list/list.html': null,
   'pages/chat/chat.html': 'chat', 'pages/login/login.html': 'login', 'pages/onboard/onboard.html': 'onboard', 'pages/panel/panel.html': 'panel',
-  'pages/shot/shot.html': 'shot', 'pages/askpass/askpass.html': 'askpass', 'pages/setup-progress/setup-progress.html': 'setup-progress', 'pages/toast/toast.html': 'toast',
+  'pages/shot/shot.html': 'shot', 'pages/askpass/askpass.html': 'askpass', 'pages/setup-progress/setup-progress.html': 'setup-progress', 'pages/quota-widget/quota-widget.html': 'quota-widget', 'pages/toast/toast.html': 'toast',
   'pages/liff/liff.html': 'liff',
 }
 const entryOf = html => /<script type="module" src="([^"]+)"/.exec(read(html))?.[1]

@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:gravity="center_vertical"
+    android:orientation="horizontal">
+
+    <FrameLayout
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1">
+
+        <ProgressBar
+            android:id="@+id/qw_bar_ok"
+            style="@style/QwBar"
+            android:progressDrawable="@drawable/qw_bar_ok" />
+
+        <ProgressBar
+            android:id="@+id/qw_bar_mid"
+            style="@style/QwBar"
+            android:progressDrawable="@drawable/qw_bar_mid" />
+
+        <ProgressBar
+            android:id="@+id/qw_bar_low"
+            style="@style/QwBar"
+            android:progressDrawable="@drawable/qw_bar_low" />
+    </FrameLayout>
+
+    <TextView
+        android:id="@+id/qw_pct"
+        style="@style/QwText"
+        android:layout_width="42dp"
+        android:layout_height="wrap_content"
+        android:gravity="end"
+        android:textStyle="bold" />
+</LinearLayout>

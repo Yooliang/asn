@@ -36,7 +36,7 @@ mod attach_cache;
 #[cfg(test)] #[path = "util/test_guard.rs"]
 mod test_guard;
 #[path = "device/device_login.rs"] mod device_login;
-#[path = "util/envc.rs"] mod envc; #[cfg(test)] #[path = "util/i18n.rs"] mod i18n;
+#[path = "util/envc.rs"] mod envc; #[cfg(any(feature = "gui", test))] #[path = "util/i18n.rs"] mod i18n;
 #[path = "util/private_fs.rs"] mod private_fs;
 mod flags;
 #[path = "shell/first_run.rs"] #[cfg(desktop)]
@@ -115,6 +115,7 @@ mod fp_scan;
 // #933 PR-5b：手機替電腦登入裝置碼型 CLI 的請求與回傳格式（電腦、手機共用）
 #[path = "device/device_relay.rs"] mod device_relay;
 #[path = "android/android_keywrap.rs"] mod android_keywrap;
+#[cfg(target_os = "android")] #[path = "android/widget_jni.rs"] mod widget_jni;
 #[path = "device/secret_file.rs"] mod secret_file;
 #[path = "device/keystore.rs"] mod keystore;
 #[path = "view/view_handshake.rs"] mod view_handshake;
@@ -227,6 +228,8 @@ mod ui_log;   // 電腦與手機共用（#2129 ①）：手機的 ui_log 指令�
 mod updater;
 #[path = "accounts/login_watch.rs"] #[cfg(desktop)]
 mod login_watch;
+#[path = "quota/quota_widget.rs"] #[cfg(any(feature = "gui", test))]
+mod quota_widget;
 #[path = "quota/usage.rs"] #[cfg(desktop)]
 mod usage;
 #[path = "media/voicecfg.rs"] #[cfg(desktop)]
@@ -662,6 +665,8 @@ pub fn run() {
     let builder = builder
         .manage(wins::Slots::default())
         .manage(wins::Painted::default())
+        .manage(wins::quota_desk::QuotaDesk::default())
+        .manage(quota_widget::kept::Kept::default())
         .manage(Arc::new(TermViews::default()))
         .manage(Arc::new(BeingViewed::default()))
         .manage(Arc::new(view_remote::RemoteViews::default()))
@@ -693,7 +698,7 @@ pub fn run() {
             claude_accounts::claude_accounts_list, claude_accounts::claude_account_current, claude_accounts::claude_account_save, claude_accounts::claude_account_switch, claude_accounts::claude_account_delete, claude_accounts::claude_account_undo, claude_mod::claude_mod_report, claude_mod::claude_mod_check, claude_quota::claude_quota_state,
             codex_accounts::codex_account_current, grok_accounts::grok_accounts_list, grok_accounts::grok_account_current, grok_accounts::grok_account_switch, usage::usage_summary,
             quota_cmds::quota_readers_get, quota_cmds::quota_readers_set, quota_cmds::quota_minimax_add, quota_cmds::quota_minimax_remove, quota_cmds::quota_share_create, quota_cmds::quota_share_revoke,
-            relay_cmds::acct_remote_report, relay_cmds::acct_local_quota, quota_cmds::acct_remote_list, quota_cmds::acct_roster, quota_cmds::accounts_ledger_read, quota_cmds::accounts_ledger_save, quota_cmds::acct_remote_request, quota_cmds::acct_remote_status, quota_cmds::acct_remote_pending, quota_cmds::acct_remote_apply, quota_cmds::acct_remote_decline, quota_cmds::acct_remote_allow_get, quota_cmds::agent_setup_remote_allow_get, remote_setup::claude_login_failed, quota_cmds::agent_setup_remote_allow_set, remote_setup::agent_setup_start, quota_cmds::agent_setup_plan, quota_cmds::agent_setup_cancel,
+            relay_cmds::acct_remote_report, relay_cmds::acct_local_quota, quota_cmds::acct_remote_list, quota_cmds::acct_roster, quota_cmds::quota_widget_view, wins::quota_desk::quota_widget_prefs, wins::quota_desk::quota_widget_pin, wins::quota_desk::quota_widget_fold, wins::quota_desk::quota_widget_fit, wins::quota_desk::quota_widget_drag, quota_cmds::accounts_ledger_read, quota_cmds::accounts_ledger_save, quota_cmds::acct_remote_request, quota_cmds::acct_remote_status, quota_cmds::acct_remote_pending, quota_cmds::acct_remote_apply, quota_cmds::acct_remote_decline, quota_cmds::acct_remote_allow_get, quota_cmds::agent_setup_remote_allow_get, remote_setup::claude_login_failed, quota_cmds::agent_setup_remote_allow_set, remote_setup::agent_setup_start, quota_cmds::agent_setup_plan, quota_cmds::agent_setup_cancel,
             settings_cmds::voice_cfg_get, settings_cmds::voice_cfg_set, tts::tts_voices, tts::tts_speak, stt::stt_status, stt::stt_install, stt::stt_transcribe,
             agent_tools::ai_cli_detect, agent_tools::ai_cli_status, agent_tools::ai_cli_install, agent_tools::ai_cli_login, stt::stt_cancel,
             wins::open_chat, wins::open_panel, wins::ui_scale_cmds::ui_scale_apply, wins::ui_scale_cmds::ui_scale_set, wins::ui_scale_cmds::ui_scale_step, wins::close_panels, wins::chat_visible, wins::window_watched, wins::close_chats, wins::open_windows, wins::main_visible, wins::show_main, wins::main_layout, wins::shake, wins::show_toast, wins::toast_painted, wins::toast_click, wins::setup_progress_snapshot, wins::win_ctl, wins::frame_native, wins::set_frame, wins::take_shot, system_cmds::capture_ui_ready,
@@ -735,6 +740,7 @@ pub fn run() {
     let builder = builder
         .on_window_event(|w, ev| {
             // 手機核對指紋的 QR Code 視窗被關掉（#1863）：交給領取迴圈判斷是不是本人關的（是就回報取消）
+            wins::quota_desk::on_event(w, ev);
             if wins::is_fp_show_label(w.label()) {
                 if let tauri::WindowEvent::Destroyed = ev {
                     wins::fp_show_destroyed(w.label());

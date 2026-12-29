@@ -438,3 +438,40 @@ mod launch_bridge {
         }
     }
 }
+
+#[cfg(desktop)]
+pub use quota_widget::QuotaWidgetDoc;
+
+#[cfg(desktop)]
+mod quota_widget {
+    use super::lenient;
+    use crate::settings::screen_fit::Corner;
+    use crate::settings::{Doc, Scope};
+    use serde::{Deserialize, Serialize};
+    use serde_json::{Map, Value};
+
+    #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
+    #[serde(default)]
+    pub struct QuotaWidgetDoc {
+        #[serde(deserialize_with = "lenient")]
+        pub open: bool,
+        #[serde(deserialize_with = "lenient")]
+        pub pinned: bool,
+        #[serde(deserialize_with = "lenient")]
+        pub folded: bool,
+        #[serde(deserialize_with = "lenient", skip_serializing_if = "Option::is_none")]
+        pub corner: Option<Corner>,
+        #[serde(flatten)]
+        pub extra: Map<String, Value>,
+    }
+
+    impl Doc for QuotaWidgetDoc {
+        const NAME: &'static str = "quota-widget";
+        const SCOPE: Scope = Scope::Data;
+        const VERSION: u32 = 1;
+
+        fn extra(&self) -> &Map<String, Value> {
+            &self.extra
+        }
+    }
+}

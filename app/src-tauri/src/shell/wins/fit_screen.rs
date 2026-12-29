@@ -1,7 +1,7 @@
 use crate::settings::screen_fit::{into_area, Rect};
 use tauri::{Manager, Monitor, PhysicalPosition, PhysicalSize, WebviewWindow};
 
-fn did<T, E: std::fmt::Display>(what: &str, r: Result<T, E>) -> Option<T> {
+pub(super) fn did<T, E: std::fmt::Display>(what: &str, r: Result<T, E>) -> Option<T> {
     match r {
         Ok(v) => Some(v),
         Err(e) => {
@@ -11,7 +11,7 @@ fn did<T, E: std::fmt::Display>(what: &str, r: Result<T, E>) -> Option<T> {
     }
 }
 
-fn area_of(m: &Monitor) -> Option<Rect> {
+pub(super) fn area_of(m: &Monitor) -> Option<Rect> {
     let a = m.work_area();
     let r = Rect { x: a.position.x, y: a.position.y, w: a.size.width as i32, h: a.size.height as i32 };
     (r.w > 0 && r.h > 0).then_some(r)

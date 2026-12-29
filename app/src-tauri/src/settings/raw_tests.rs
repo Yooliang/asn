@@ -300,6 +300,7 @@ fn all_docs() -> Vec<(&'static str, fn())> {
         ("AcctPrefsDoc", assert_keeps_extra::<AcctPrefsDoc> as fn()),
         ("AgentSetupPrefsDoc", assert_keeps_extra::<AgentSetupPrefsDoc>),
         ("PiAutoDoc", assert_keeps_extra::<PiAutoDoc>),
+        ("QuotaWidgetDoc", assert_keeps_extra::<crate::settings::QuotaWidgetDoc>),
         ("QuotaReadersDoc", assert_keeps_extra::<QuotaReadersDoc>), // 手寫 Deserialize 的那個：已知欄位全對時一樣有留下
         ("VoiceDoc", assert_keeps_extra::<VoiceDoc>),
         ("LaunchPrefsDoc", assert_keeps_extra::<LaunchPrefsDoc>),

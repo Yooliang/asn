@@ -1,0 +1,4176 @@
+{
+  "now": "2026-12-29T00:00:00Z",
+  "offset_min": 480,
+  "lang": "zh-Hant",
+  "cases": [
+    {
+      "name": "平常",
+      "max_rows": 8,
+      "roster": {
+        "now": "2026-12-29T00:00:00Z",
+        "accounts": [
+          {
+            "vendor": "claude",
+            "account": "lin.home@example.com",
+            "plan": "max",
+            "windows": [
+              {
+                "name": "five_hour",
+                "left_pct": 64,
+                "resets_at": "2026-12-29T03:00:00Z",
+                "read_at": "2026-12-28T23:59:00Z",
+                "read_node": "N"
+              },
+              {
+                "name": "weekly",
+                "left_pct": 88,
+                "resets_at": "2026-12-30T01:00:00Z",
+                "read_at": "2026-12-28T23:59:00Z",
+                "read_node": "N"
+              }
+            ],
+            "nodes": [
+              {
+                "node": "N",
+                "current": true
+              }
+            ]
+          },
+          {
+            "vendor": "claude",
+            "account": "lin.work@example.com",
+            "plan": "max",
+            "windows": [
+              {
+                "name": "five_hour",
+                "left_pct": 72,
+                "resets_at": "2026-12-29T01:20:00Z",
+                "read_at": "2026-12-28T23:59:00Z",
+                "read_node": "N"
+              },
+              {
+                "name": "weekly",
+                "left_pct": 41,
+                "resets_at": "2026-12-31T01:00:00Z",
+                "read_at": "2026-12-28T23:59:00Z",
+                "read_node": "N"
+              }
+            ],
+            "nodes": [
+              {
+                "node": "N",
+                "current": true
+              }
+            ]
+          },
+          {
+            "vendor": "claude",
+            "account": "office.taipei@example.com",
+            "plan": "max",
+            "windows": [
+              {
+                "name": "five_hour",
+                "left_pct": 95,
+                "resets_at": "2026-12-29T03:00:00Z",
+                "read_at": "2026-12-28T23:59:00Z",
+                "read_node": "N"
+              },
+              {
+                "name": "weekly",
+                "left_pct": 97,
+                "resets_at": "2027-01-04T01:00:00Z",
+                "read_at": "2026-12-28T23:59:00Z",
+                "read_node": "N"
+              }
+            ],
+            "nodes": [
+              {
+                "node": "N",
+                "current": true
+              }
+            ]
+          },
+          {
+            "vendor": "codex",
+            "account": "lin.work@example.com",
+            "plan": "max",
+            "windows": [
+              {
+                "name": "five_hour",
+                "left_pct": 24,
+                "resets_at": "2026-12-29T03:00:00Z",
+                "read_at": "2026-12-28T23:59:00Z",
+                "read_node": "N"
+              },
+              {
+                "name": "weekly",
+                "left_pct": 63,
+                "resets_at": "2027-01-02T01:00:00Z",
+                "read_at": "2026-12-28T23:59:00Z",
+                "read_node": "N"
+              }
+            ],
+            "nodes": [
+              {
+                "node": "N",
+                "current": true
+              }
+            ]
+          },
+          {
+            "vendor": "codex",
+            "account": "team.a@example.com",
+            "plan": "max",
+            "windows": [
+              {
+                "name": "five_hour",
+                "left_pct": 91,
+                "resets_at": "2026-12-29T03:00:00Z",
+                "read_at": "2026-12-28T23:59:00Z",
+                "read_node": "N"
+              },
+              {
+                "name": "weekly",
+                "left_pct": 77,
+                "resets_at": "2027-01-03T01:00:00Z",
+                "read_at": "2026-12-28T23:59:00Z",
+                "read_node": "N"
+              }
+            ],
+            "nodes": [
+              {
+                "node": "N",
+                "current": true
+              }
+            ]
+          },
+          {
+            "vendor": "gemini",
+            "account": "lin.home@example.com",
+            "plan": "max",
+            "windows": [
+              {
+                "name": "five_hour",
+                "left_pct": 88,
+                "resets_at": "2026-12-29T03:00:00Z",
+                "read_at": "2026-12-28T23:59:00Z",
+                "read_node": "N"
+              },
+              {
+                "name": "weekly",
+                "left_pct": 90,
+                "resets_at": "2027-01-03T01:00:00Z",
+                "read_at": "2026-12-28T23:59:00Z",
+                "read_node": "N"
+              }
+            ],
+            "nodes": [
+              {
+                "node": "N",
+                "current": true
+              }
+            ]
+          },
+          {
+            "vendor": "grok",
+            "account": "lin.work@example.com",
+            "plan": "max",
+            "windows": [
+              {
+                "name": "weekly",
+                "left_pct": 57,
+                "resets_at": "2027-01-01T01:00:00Z",
+                "read_at": "2026-12-28T23:59:00Z",
+                "read_node": "N"
+              }
+            ],
+            "nodes": [
+              {
+                "node": "N",
+                "current": true
+              }
+            ]
+          }
+        ]
+      },
+      "view": {
+        "read_at": 1798502340000,
+        "rows": [
+          {
+            "key": "claude|lin.home@example.com",
+            "vendor": "claude",
+            "vendor_name": "Claude",
+            "name": "lin.home",
+            "first": true,
+            "five": {
+              "pct": 64,
+              "text": "64%",
+              "level": "ok"
+            },
+            "week": {
+              "pct": 88,
+              "text": "88%",
+              "level": "ok"
+            },
+            "reset": "週三",
+            "word": null,
+            "ring": {
+              "cell": {
+                "pct": 64,
+                "text": "64%",
+                "level": "ok"
+              },
+              "lines": [
+                "約 3 小時後重置",
+                "每週剩 88%"
+              ]
+            }
+          },
+          {
+            "key": "claude|lin.work@example.com",
+            "vendor": "claude",
+            "vendor_name": "Claude",
+            "name": "lin.work",
+            "first": false,
+            "five": {
+              "pct": 72,
+              "text": "72%",
+              "level": "ok"
+            },
+            "week": {
+              "pct": 41,
+              "text": "41%",
+              "level": "ok"
+            },
+            "reset": "週四",
+            "word": null,
+            "ring": {
+              "cell": {
+                "pct": 41,
+                "text": "41%",
+                "level": "ok"
+              },
+              "lines": [
+                "週四 09:00 重置",
+                "5 小時剩 72%"
+              ]
+            }
+          },
+          {
+            "key": "claude|office.taipei@example.com",
+            "vendor": "claude",
+            "vendor_name": "Claude",
+            "name": "office.taipei",
+            "first": false,
+            "five": {
+              "pct": 95,
+              "text": "95%",
+              "level": "ok"
+            },
+            "week": {
+              "pct": 97,
+              "text": "97%",
+              "level": "ok"
+            },
+            "reset": "週一",
+            "word": null,
+            "ring": {
+              "cell": {
+                "pct": 95,
+                "text": "95%",
+                "level": "ok"
+              },
+              "lines": [
+                "約 3 小時後重置",
+                "每週剩 97%"
+              ]
+            }
+          },
+          {
+            "key": "grok|lin.work@example.com",
+            "vendor": "grok",
+            "vendor_name": "Grok",
+            "name": "lin.work",
+            "first": true,
+            "five": null,
+            "week": {
+              "pct": 57,
+              "text": "57%",
+              "level": "ok"
+            },
+            "reset": "週五",
+            "word": null,
+            "ring": {
+              "cell": {
+                "pct": 57,
+                "text": "57%",
+                "level": "ok"
+              },
+              "lines": [
+                "週五 09:00 重置"
+              ]
+            }
+          },
+          {
+            "key": "codex|lin.work@example.com",
+            "vendor": "codex",
+            "vendor_name": "Codex",
+            "name": "lin.work",
+            "first": true,
+            "five": {
+              "pct": 24,
+              "text": "24%",
+              "level": "mid"
+            },
+            "week": {
+              "pct": 63,
+              "text": "63%",
+              "level": "ok"
+            },
+            "reset": "週六",
+            "word": null,
+            "ring": {
+              "cell": {
+                "pct": 24,
+                "text": "24%",
+                "level": "mid"
+              },
+              "lines": [
+                "約 3 小時後重置",
+                "每週剩 63%"
+              ]
+            }
+          },
+          {
+            "key": "codex|team.a@example.com",
+            "vendor": "codex",
+            "vendor_name": "Codex",
+            "name": "team.a",
+            "first": false,
+            "five": {
+              "pct": 91,
+              "text": "91%",
+              "level": "ok"
+            },
+            "week": {
+              "pct": 77,
+              "text": "77%",
+              "level": "ok"
+            },
+            "reset": "週日",
+            "word": null,
+            "ring": {
+              "cell": {
+                "pct": 77,
+                "text": "77%",
+                "level": "ok"
+              },
+              "lines": [
+                "週日 09:00 重置",
+                "5 小時剩 91%"
+              ]
+            }
+          },
+          {
+            "key": "gemini|lin.home@example.com",
+            "vendor": "gemini",
+            "vendor_name": "Gemini",
+            "name": "lin.home",
+            "first": true,
+            "five": {
+              "pct": 88,
+              "text": "88%",
+              "level": "ok"
+            },
+            "week": {
+              "pct": 90,
+              "text": "90%",
+              "level": "ok"
+            },
+            "reset": "週日",
+            "word": null,
+            "ring": {
+              "cell": {
+                "pct": 88,
+                "text": "88%",
+                "level": "ok"
+              },
+              "lines": [
+                "約 3 小時後重置",
+                "每週剩 90%"
+              ]
+            }
+          }
+        ],
+        "all": [
+          {
+            "key": "claude|lin.home@example.com",
+            "vendor": "claude",
+            "vendor_name": "Claude",
+            "name": "lin.home",
+            "first": true,
+            "five": {
+              "pct": 64,
+              "text": "64%",
+              "level": "ok"
+            },
+            "week": {
+              "pct": 88,
+              "text": "88%",
+              "level": "ok"
+            },
+            "reset": "週三",
+            "word": null,
+            "ring": {
+              "cell": {
+                "pct": 64,
+                "text": "64%",
+                "level": "ok"
+              },
+              "lines": [
+                "約 3 小時後重置",
+                "每週剩 88%"
+              ]
+            }
+          },
+          {
+            "key": "claude|lin.work@example.com",
+            "vendor": "claude",
+            "vendor_name": "Claude",
+            "name": "lin.work",
+            "first": false,
+            "five": {
+              "pct": 72,
+              "text": "72%",
+              "level": "ok"
+            },
+            "week": {
+              "pct": 41,
+              "text": "41%",
+              "level": "ok"
+            },
+            "reset": "週四",
+            "word": null,
+            "ring": {
+              "cell": {
+                "pct": 41,
+                "text": "41%",
+                "level": "ok"
+              },
+              "lines": [
+                "週四 09:00 重置",
+                "5 小時剩 72%"
+              ]
+            }
+          },
+          {
+            "key": "claude|office.taipei@example.com",
+            "vendor": "claude",
+            "vendor_name": "Claude",
+            "name": "office.taipei",
+            "first": false,
+            "five": {
+              "pct": 95,
+              "text": "95%",
+              "level": "ok"
+            },
+            "week": {
+              "pct": 97,
+              "text": "97%",
+              "level": "ok"
+            },
+            "reset": "週一",
+            "word": null,
+            "ring": {
+              "cell": {
+                "pct": 95,
+                "text": "95%",
+                "level": "ok"
+              },
+              "lines": [
+                "約 3 小時後重置",
+                "每週剩 97%"
+              ]
+            }
+          },
+          {
+            "key": "grok|lin.work@example.com",
+            "vendor": "grok",
+            "vendor_name": "Grok",
+            "name": "lin.work",
+            "first": true,
+            "five": null,
+            "week": {
+              "pct": 57,
+              "text": "57%",
+              "level": "ok"
+            },
+            "reset": "週五",
+            "word": null,
+            "ring": {
+              "cell": {
+                "pct": 57,
+                "text": "57%",
+                "level": "ok"
+              },
+              "lines": [
+                "週五 09:00 重置"
+              ]
+            }
+          },
+          {
+            "key": "codex|lin.work@example.com",
+            "vendor": "codex",
+            "vendor_name": "Codex",
+            "name": "lin.work",
+            "first": true,
+            "five": {
+              "pct": 24,
+              "text": "24%",
+              "level": "mid"
+            },
+            "week": {
+              "pct": 63,
+              "text": "63%",
+              "level": "ok"
+            },
+            "reset": "週六",
+            "word": null,
+            "ring": {
+              "cell": {
+                "pct": 24,
+                "text": "24%",
+                "level": "mid"
+              },
+              "lines": [
+                "約 3 小時後重置",
+                "每週剩 63%"
+              ]
+            }
+          },
+          {
+            "key": "codex|team.a@example.com",
+            "vendor": "codex",
+            "vendor_name": "Codex",
+            "name": "team.a",
+            "first": false,
+            "five": {
+              "pct": 91,
+              "text": "91%",
+              "level": "ok"
+            },
+            "week": {
+              "pct": 77,
+              "text": "77%",
+              "level": "ok"
+            },
+            "reset": "週日",
+            "word": null,
+            "ring": {
+              "cell": {
+                "pct": 77,
+                "text": "77%",
+                "level": "ok"
+              },
+              "lines": [
+                "週日 09:00 重置",
+                "5 小時剩 91%"
+              ]
+            }
+          },
+          {
+            "key": "gemini|lin.home@example.com",
+            "vendor": "gemini",
+            "vendor_name": "Gemini",
+            "name": "lin.home",
+            "first": true,
+            "five": {
+              "pct": 88,
+              "text": "88%",
+              "level": "ok"
+            },
+            "week": {
+              "pct": 90,
+              "text": "90%",
+              "level": "ok"
+            },
+            "reset": "週日",
+            "word": null,
+            "ring": {
+              "cell": {
+                "pct": 88,
+                "text": "88%",
+                "level": "ok"
+              },
+              "lines": [
+                "約 3 小時後重置",
+                "每週剩 90%"
+              ]
+            }
+          }
+        ],
+        "briefs": [
+          {
+            "key": "claude|lin.home@example.com",
+            "vendor": "claude",
+            "vendor_name": "Claude",
+            "name": "lin.home",
+            "cell": {
+              "pct": 88,
+              "text": "88%",
+              "level": "ok"
+            },
+            "reset": "週三",
+            "reset_line": "週三重置"
+          },
+          {
+            "key": "codex|lin.work@example.com",
+            "vendor": "codex",
+            "vendor_name": "Codex",
+            "name": "lin.work",
+            "cell": {
+              "pct": 63,
+              "text": "63%",
+              "level": "ok"
+            },
+            "reset": "週六",
+            "reset_line": "週六重置"
+          },
+          {
+            "key": "gemini|lin.home@example.com",
+            "vendor": "gemini",
+            "vendor_name": "Gemini",
+            "name": "lin.home",
+            "cell": {
+              "pct": 90,
+              "text": "90%",
+              "level": "ok"
+            },
+            "reset": "週日",
+            "reset_line": "週日重置"
+          },
+          {
+            "key": "grok|lin.work@example.com",
+            "vendor": "grok",
+            "vendor_name": "Grok",
+            "name": "lin.work",
+            "cell": {
+              "pct": 57,
+              "text": "57%",
+              "level": "ok"
+            },
+            "reset": "週五",
+            "reset_line": "週五重置"
+          }
+        ],
+        "more": "",
+        "foot": []
+      }
+    },
+    {
+      "name": "快用完",
+      "max_rows": 8,
+      "roster": {
+        "now": "2026-12-29T00:00:00Z",
+        "accounts": [
+          {
+            "vendor": "claude",
+            "account": "lin.home@example.com",
+            "plan": "max",
+            "windows": [
+              {
+                "name": "five_hour",
+                "left_pct": 64,
+                "resets_at": "2026-12-29T03:00:00Z",
+                "read_at": "2026-12-28T23:59:00Z",
+                "read_node": "N"
+              },
+              {
+                "name": "weekly",
+                "left_pct": 88,
+                "resets_at": "2026-12-30T01:00:00Z",
+                "read_at": "2026-12-28T23:59:00Z",
+                "read_node": "N"
+              }
+            ],
+            "nodes": [
+              {
+                "node": "N",
+                "current": true
+              }
+            ]
+          },
+          {
+            "vendor": "claude",
+            "account": "lin.work@example.com",
+            "plan": "max",
+            "windows": [
+              {
+                "name": "five_hour",
+                "left_pct": 6,
+                "resets_at": "2026-12-29T01:20:00Z",
+                "read_at": "2026-12-28T23:59:00Z",
+                "read_node": "N"
+              },
+              {
+                "name": "weekly",
+                "left_pct": 41,
+                "resets_at": "2026-12-31T01:00:00Z",
+                "read_at": "2026-12-28T23:59:00Z",
+                "read_node": "N"
+              }
+            ],
+            "nodes": [
+              {
+                "node": "N",
+                "current": true
+              }
+            ]
+          },
+          {
+            "vendor": "claude",
+            "account": "office.taipei@example.com",
+            "plan": "max",
+            "windows": [
+              {
+                "name": "five_hour",
+                "left_pct": 95,
+                "resets_at": "2026-12-29T03:00:00Z",
+                "read_at": "2026-12-28T23:59:00Z",
+                "read_node": "N"
+              },
+              {
+                "name": "weekly",
+                "left_pct": 97,
+                "resets_at": "2027-01-04T01:00:00Z",
+                "read_at": "2026-12-28T23:59:00Z",
+                "read_node": "N"
+              }
+            ],
+            "nodes": [
+              {
+                "node": "N",
+                "current": true
+              }
+            ]
+          },
+          {
+            "vendor": "codex",
+            "account": "lin.work@example.com",
+            "plan": "max",
+            "windows": [
+              {
+                "name": "five_hour",
+                "left_pct": 24,
+                "resets_at": "2026-12-29T03:00:00Z",
+                "read_at": "2026-12-28T23:59:00Z",
+                "read_node": "N"
+              },
+              {
+                "name": "weekly",
+                "left_pct": 63,
+                "resets_at": "2027-01-02T01:00:00Z",
+                "read_at": "2026-12-28T23:59:00Z",
+                "read_node": "N"
+              }
+            ],
+            "nodes": [
+              {
+                "node": "N",
+                "current": true
+              }
+            ]
+          },
+          {
+            "vendor": "codex",
+            "account": "team.a@example.com",
+            "plan": "max",
+            "windows": [
+              {
+                "name": "five_hour",
+                "left_pct": 91,
+                "resets_at": "2026-12-29T03:00:00Z",
+                "read_at": "2026-12-28T23:59:00Z",
+                "read_node": "N"
+              },
+              {
+                "name": "weekly",
+                "left_pct": 77,
+                "resets_at": "2027-01-03T01:00:00Z",
+                "read_at": "2026-12-28T23:59:00Z",
+                "read_node": "N"
+              }
+            ],
+            "nodes": [
+              {
+                "node": "N",
+                "current": true
+              }
+            ]
+          },
+          {
+            "vendor": "gemini",
+            "account": "lin.home@example.com",
+            "plan": "max",
+            "windows": [
+              {
+                "name": "five_hour",
+                "left_pct": 88,
+                "resets_at": "2026-12-29T03:00:00Z",
+                "read_at": "2026-12-28T23:59:00Z",
+                "read_node": "N"
+              },
+              {
+                "name": "weekly",
+                "left_pct": 90,
+                "resets_at": "2027-01-03T01:00:00Z",
+                "read_at": "2026-12-28T23:59:00Z",
+                "read_node": "N"
+              }
+            ],
+            "nodes": [
+              {
+                "node": "N",
+                "current": true
+              }
+            ]
+          },
+          {
+            "vendor": "grok",
+            "account": "lin.work@example.com",
+            "plan": "max",
+            "windows": [
+              {
+                "name": "weekly",
+                "left_pct": 57,
+                "resets_at": "2027-01-01T01:00:00Z",
+                "read_at": "2026-12-28T23:59:00Z",
+                "read_node": "N"
+              }
+            ],
+            "nodes": [
+              {
+                "node": "N",
+                "current": true
+              }
+            ]
+          }
+        ]
+      },
+      "view": {
+        "read_at": 1798502340000,
+        "rows": [
+          {
+            "key": "claude|lin.home@example.com",
+            "vendor": "claude",
+            "vendor_name": "Claude",
+            "name": "lin.home",
+            "first": true,
+            "five": {
+              "pct": 64,
+              "text": "64%",
+              "level": "ok"
+            },
+            "week": {
+              "pct": 88,
+              "text": "88%",
+              "level": "ok"
+            },
+            "reset": "週三",
+            "word": null,
+            "ring": {
+              "cell": {
+                "pct": 64,
+                "text": "64%",
+                "level": "ok"
+              },
+              "lines": [
+                "約 3 小時後重置",
+                "每週剩 88%"
+              ]
+            }
+          },
+          {
+            "key": "claude|lin.work@example.com",
+            "vendor": "claude",
+            "vendor_name": "Claude",
+            "name": "lin.work",
+            "first": false,
+            "five": {
+              "pct": 6,
+              "text": "6%",
+              "level": "low"
+            },
+            "week": {
+              "pct": 41,
+              "text": "41%",
+              "level": "ok"
+            },
+            "reset": "週四",
+            "word": null,
+            "ring": {
+              "cell": {
+                "pct": 6,
+                "text": "6%",
+                "level": "low"
+              },
+              "lines": [
+                "5 小時快用完",
+                "約 1 小時 20 分後重置"
+              ]
+            }
+          },
+          {
+            "key": "claude|office.taipei@example.com",
+            "vendor": "claude",
+            "vendor_name": "Claude",
+            "name": "office.taipei",
+            "first": false,
+            "five": {
+              "pct": 95,
+              "text": "95%",
+              "level": "ok"
+            },
+            "week": {
+              "pct": 97,
+              "text": "97%",
+              "level": "ok"
+            },
+            "reset": "週一",
+            "word": null,
+            "ring": {
+              "cell": {
+                "pct": 95,
+                "text": "95%",
+                "level": "ok"
+              },
+              "lines": [
+                "約 3 小時後重置",
+                "每週剩 97%"
+              ]
+            }
+          },
+          {
+            "key": "grok|lin.work@example.com",
+            "vendor": "grok",
+            "vendor_name": "Grok",
+            "name": "lin.work",
+            "first": true,
+            "five": null,
+            "week": {
+              "pct": 57,
+              "text": "57%",
+              "level": "ok"
+            },
+            "reset": "週五",
+            "word": null,
+            "ring": {
+              "cell": {
+                "pct": 57,
+                "text": "57%",
+                "level": "ok"
+              },
+              "lines": [
+                "週五 09:00 重置"
+              ]
+            }
+          },
+          {
+            "key": "codex|lin.work@example.com",
+            "vendor": "codex",
+            "vendor_name": "Codex",
+            "name": "lin.work",
+            "first": true,
+            "five": {
+              "pct": 24,
+              "text": "24%",
+              "level": "mid"
+            },
+            "week": {
+              "pct": 63,
+              "text": "63%",
+              "level": "ok"
+            },
+            "reset": "週六",
+            "word": null,
+            "ring": {
+              "cell": {
+                "pct": 24,
+                "text": "24%",
+                "level": "mid"
+              },
+              "lines": [
+                "約 3 小時後重置",
+                "每週剩 63%"
+              ]
+            }
+          },
+          {
+            "key": "codex|team.a@example.com",
+            "vendor": "codex",
+            "vendor_name": "Codex",
+            "name": "team.a",
+            "first": false,
+            "five": {
+              "pct": 91,
+              "text": "91%",
+              "level": "ok"
+            },
+            "week": {
+              "pct": 77,
+              "text": "77%",
+              "level": "ok"
+            },
+            "reset": "週日",
+            "word": null,
+            "ring": {
+              "cell": {
+                "pct": 77,
+                "text": "77%",
+                "level": "ok"
+              },
+              "lines": [
+                "週日 09:00 重置",
+                "5 小時剩 91%"
+              ]
+            }
+          },
+          {
+            "key": "gemini|lin.home@example.com",
+            "vendor": "gemini",
+            "vendor_name": "Gemini",
+            "name": "lin.home",
+            "first": true,
+            "five": {
+              "pct": 88,
+              "text": "88%",
+              "level": "ok"
+            },
+            "week": {
+              "pct": 90,
+              "text": "90%",
+              "level": "ok"
+            },
+            "reset": "週日",
+            "word": null,
+            "ring": {
+              "cell": {
+                "pct": 88,
+                "text": "88%",
+                "level": "ok"
+              },
+              "lines": [
+                "約 3 小時後重置",
+                "每週剩 90%"
+              ]
+            }
+          }
+        ],
+        "all": [
+          {
+            "key": "claude|lin.home@example.com",
+            "vendor": "claude",
+            "vendor_name": "Claude",
+            "name": "lin.home",
+            "first": true,
+            "five": {
+              "pct": 64,
+              "text": "64%",
+              "level": "ok"
+            },
+            "week": {
+              "pct": 88,
+              "text": "88%",
+              "level": "ok"
+            },
+            "reset": "週三",
+            "word": null,
+            "ring": {
+              "cell": {
+                "pct": 64,
+                "text": "64%",
+                "level": "ok"
+              },
+              "lines": [
+                "約 3 小時後重置",
+                "每週剩 88%"
+              ]
+            }
+          },
+          {
+            "key": "claude|lin.work@example.com",
+            "vendor": "claude",
+            "vendor_name": "Claude",
+            "name": "lin.work",
+            "first": false,
+            "five": {
+              "pct": 6,
+              "text": "6%",
+              "level": "low"
+            },
+            "week": {
+              "pct": 41,
+              "text": "41%",
+              "level": "ok"
+            },
+            "reset": "週四",
+            "word": null,
+            "ring": {
+              "cell": {
+                "pct": 6,
+                "text": "6%",
+                "level": "low"
+              },
+              "lines": [
+                "5 小時快用完",
+                "約 1 小時 20 分後重置"
+              ]
+            }
+          },
+          {
+            "key": "claude|office.taipei@example.com",
+            "vendor": "claude",
+            "vendor_name": "Claude",
+            "name": "office.taipei",
+            "first": false,
+            "five": {
+              "pct": 95,
+              "text": "95%",
+              "level": "ok"
+            },
+            "week": {
+              "pct": 97,
+              "text": "97%",
+              "level": "ok"
+            },
+            "reset": "週一",
+            "word": null,
+            "ring": {
+              "cell": {
+                "pct": 95,
+                "text": "95%",
+                "level": "ok"
+              },
+              "lines": [
+                "約 3 小時後重置",
+                "每週剩 97%"
+              ]
+            }
+          },
+          {
+            "key": "grok|lin.work@example.com",
+            "vendor": "grok",
+            "vendor_name": "Grok",
+            "name": "lin.work",
+            "first": true,
+            "five": null,
+            "week": {
+              "pct": 57,
+              "text": "57%",
+              "level": "ok"
+            },
+            "reset": "週五",
+            "word": null,
+            "ring": {
+              "cell": {
+                "pct": 57,
+                "text": "57%",
+                "level": "ok"
+              },
+              "lines": [
+                "週五 09:00 重置"
+              ]
+            }
+          },
+          {
+            "key": "codex|lin.work@example.com",
+            "vendor": "codex",
+            "vendor_name": "Codex",
+            "name": "lin.work",
+            "first": true,
+            "five": {
+              "pct": 24,
+              "text": "24%",
+              "level": "mid"
+            },
+            "week": {
+              "pct": 63,
+              "text": "63%",
+              "level": "ok"
+            },
+            "reset": "週六",
+            "word": null,
+            "ring": {
+              "cell": {
+                "pct": 24,
+                "text": "24%",
+                "level": "mid"
+              },
+              "lines": [
+                "約 3 小時後重置",
+                "每週剩 63%"
+              ]
+            }
+          },
+          {
+            "key": "codex|team.a@example.com",
+            "vendor": "codex",
+            "vendor_name": "Codex",
+            "name": "team.a",
+            "first": false,
+            "five": {
+              "pct": 91,
+              "text": "91%",
+              "level": "ok"
+            },
+            "week": {
+              "pct": 77,
+              "text": "77%",
+              "level": "ok"
+            },
+            "reset": "週日",
+            "word": null,
+            "ring": {
+              "cell": {
+                "pct": 77,
+                "text": "77%",
+                "level": "ok"
+              },
+              "lines": [
+                "週日 09:00 重置",
+                "5 小時剩 91%"
+              ]
+            }
+          },
+          {
+            "key": "gemini|lin.home@example.com",
+            "vendor": "gemini",
+            "vendor_name": "Gemini",
+            "name": "lin.home",
+            "first": true,
+            "five": {
+              "pct": 88,
+              "text": "88%",
+              "level": "ok"
+            },
+            "week": {
+              "pct": 90,
+              "text": "90%",
+              "level": "ok"
+            },
+            "reset": "週日",
+            "word": null,
+            "ring": {
+              "cell": {
+                "pct": 88,
+                "text": "88%",
+                "level": "ok"
+              },
+              "lines": [
+                "約 3 小時後重置",
+                "每週剩 90%"
+              ]
+            }
+          }
+        ],
+        "briefs": [
+          {
+            "key": "claude|lin.home@example.com",
+            "vendor": "claude",
+            "vendor_name": "Claude",
+            "name": "lin.home",
+            "cell": {
+              "pct": 88,
+              "text": "88%",
+              "level": "ok"
+            },
+            "reset": "週三",
+            "reset_line": "週三重置"
+          },
+          {
+            "key": "codex|lin.work@example.com",
+            "vendor": "codex",
+            "vendor_name": "Codex",
+            "name": "lin.work",
+            "cell": {
+              "pct": 63,
+              "text": "63%",
+              "level": "ok"
+            },
+            "reset": "週六",
+            "reset_line": "週六重置"
+          },
+          {
+            "key": "gemini|lin.home@example.com",
+            "vendor": "gemini",
+            "vendor_name": "Gemini",
+            "name": "lin.home",
+            "cell": {
+              "pct": 90,
+              "text": "90%",
+              "level": "ok"
+            },
+            "reset": "週日",
+            "reset_line": "週日重置"
+          },
+          {
+            "key": "grok|lin.work@example.com",
+            "vendor": "grok",
+            "vendor_name": "Grok",
+            "name": "lin.work",
+            "cell": {
+              "pct": 57,
+              "text": "57%",
+              "level": "ok"
+            },
+            "reset": "週五",
+            "reset_line": "週五重置"
+          }
+        ],
+        "more": "",
+        "foot": [
+          {
+            "strong": "Claude lin.work 快用完",
+            "text": "約 1 小時 20 分後重置"
+          },
+          {
+            "strong": "",
+            "text": "office.taipei 還剩 95%"
+          }
+        ]
+      }
+    },
+    {
+      "name": "一個要重新登入",
+      "max_rows": 8,
+      "roster": {
+        "now": "2026-12-29T00:00:00Z",
+        "accounts": [
+          {
+            "vendor": "claude",
+            "account": "lin.home@example.com",
+            "plan": "max",
+            "windows": [
+              {
+                "name": "five_hour",
+                "left_pct": 64,
+                "resets_at": "2026-12-29T03:00:00Z",
+                "read_at": "2026-12-28T23:59:00Z",
+                "read_node": "N"
+              },
+              {
+                "name": "weekly",
+                "left_pct": 88,
+                "resets_at": "2026-12-30T01:00:00Z",
+                "read_at": "2026-12-28T23:59:00Z",
+                "read_node": "N"
+              }
+            ],
+            "nodes": [
+              {
+                "node": "N",
+                "current": true,
+                "login_failed": true
+              }
+            ]
+          },
+          {
+            "vendor": "claude",
+            "account": "lin.work@example.com",
+            "plan": "max",
+            "windows": [
+              {
+                "name": "five_hour",
+                "left_pct": 72,
+                "resets_at": "2026-12-29T01:20:00Z",
+                "read_at": "2026-12-28T23:59:00Z",
+                "read_node": "N"
+              },
+              {
+                "name": "weekly",
+                "left_pct": 41,
+                "resets_at": "2026-12-31T01:00:00Z",
+                "read_at": "2026-12-28T23:59:00Z",
+                "read_node": "N"
+              }
+            ],
+            "nodes": [
+              {
+                "node": "N",
+                "current": true
+              }
+            ]
+          },
+          {
+            "vendor": "claude",
+            "account": "office.taipei@example.com",
+            "plan": "max",
+            "windows": [
+              {
+                "name": "five_hour",
+                "left_pct": 95,
+                "resets_at": "2026-12-29T03:00:00Z",
+                "read_at": "2026-12-28T23:59:00Z",
+                "read_node": "N"
+              },
+              {
+                "name": "weekly",
+                "left_pct": 97,
+                "resets_at": "2027-01-04T01:00:00Z",
+                "read_at": "2026-12-28T23:59:00Z",
+                "read_node": "N"
+              }
+            ],
+            "nodes": [
+              {
+                "node": "N",
+                "current": true
+              }
+            ]
+          },
+          {
+            "vendor": "codex",
+            "account": "lin.work@example.com",
+            "plan": "max",
+            "windows": [
+              {
+                "name": "five_hour",
+                "left_pct": 24,
+                "resets_at": "2026-12-29T03:00:00Z",
+                "read_at": "2026-12-28T23:59:00Z",
+                "read_node": "N"
+              },
+              {
+                "name": "weekly",
+                "left_pct": 63,
+                "resets_at": "2027-01-02T01:00:00Z",
+                "read_at": "2026-12-28T23:59:00Z",
+                "read_node": "N"
+              }
+            ],
+            "nodes": [
+              {
+                "node": "N",
+                "current": true
+              }
+            ]
+          },
+          {
+            "vendor": "codex",
+            "account": "team.a@example.com",
+            "plan": "max",
+            "windows": [
+              {
+                "name": "five_hour",
+                "left_pct": 91,
+                "resets_at": "2026-12-29T03:00:00Z",
+                "read_at": "2026-12-28T23:59:00Z",
+                "read_node": "N"
+              },
+              {
+                "name": "weekly",
+                "left_pct": 77,
+                "resets_at": "2027-01-03T01:00:00Z",
+                "read_at": "2026-12-28T23:59:00Z",
+                "read_node": "N"
+              }
+            ],
+            "nodes": [
+              {
+                "node": "N",
+                "current": true
+              }
+            ]
+          },
+          {
+            "vendor": "gemini",
+            "account": "lin.home@example.com",
+            "plan": "max",
+            "windows": [
+              {
+                "name": "five_hour",
+                "left_pct": 88,
+                "resets_at": "2026-12-29T03:00:00Z",
+                "read_at": "2026-12-28T23:59:00Z",
+                "read_node": "N"
+              },
+              {
+                "name": "weekly",
+                "left_pct": 90,
+                "resets_at": "2027-01-03T01:00:00Z",
+                "read_at": "2026-12-28T23:59:00Z",
+                "read_node": "N"
+              }
+            ],
+            "nodes": [
+              {
+                "node": "N",
+                "current": true
+              }
+            ]
+          },
+          {
+            "vendor": "grok",
+            "account": "lin.work@example.com",
+            "plan": "max",
+            "windows": [
+              {
+                "name": "weekly",
+                "left_pct": 57,
+                "resets_at": "2027-01-01T01:00:00Z",
+                "read_at": "2026-12-28T23:59:00Z",
+                "read_node": "N"
+              }
+            ],
+            "nodes": [
+              {
+                "node": "N",
+                "current": true
+              }
+            ]
+          }
+        ]
+      },
+      "view": {
+        "read_at": 1798502340000,
+        "rows": [
+          {
+            "key": "claude|lin.work@example.com",
+            "vendor": "claude",
+            "vendor_name": "Claude",
+            "name": "lin.work",
+            "first": true,
+            "five": {
+              "pct": 72,
+              "text": "72%",
+              "level": "ok"
+            },
+            "week": {
+              "pct": 41,
+              "text": "41%",
+              "level": "ok"
+            },
+            "reset": "週四",
+            "word": null,
+            "ring": {
+              "cell": {
+                "pct": 41,
+                "text": "41%",
+                "level": "ok"
+              },
+              "lines": [
+                "週四 09:00 重置",
+                "5 小時剩 72%"
+              ]
+            }
+          },
+          {
+            "key": "claude|office.taipei@example.com",
+            "vendor": "claude",
+            "vendor_name": "Claude",
+            "name": "office.taipei",
+            "first": false,
+            "five": {
+              "pct": 95,
+              "text": "95%",
+              "level": "ok"
+            },
+            "week": {
+              "pct": 97,
+              "text": "97%",
+              "level": "ok"
+            },
+            "reset": "週一",
+            "word": null,
+            "ring": {
+              "cell": {
+                "pct": 95,
+                "text": "95%",
+                "level": "ok"
+              },
+              "lines": [
+                "約 3 小時後重置",
+                "每週剩 97%"
+              ]
+            }
+          },
+          {
+            "key": "claude|lin.home@example.com",
+            "vendor": "claude",
+            "vendor_name": "Claude",
+            "name": "lin.home",
+            "first": false,
+            "five": null,
+            "week": null,
+            "reset": "",
+            "word": {
+              "text": "要重新登入",
+              "level": "low"
+            },
+            "ring": {
+              "cell": {
+                "pct": null,
+                "text": "—",
+                "level": "none"
+              },
+              "lines": [
+                "要重新登入"
+              ]
+            }
+          },
+          {
+            "key": "grok|lin.work@example.com",
+            "vendor": "grok",
+            "vendor_name": "Grok",
+            "name": "lin.work",
+            "first": true,
+            "five": null,
+            "week": {
+              "pct": 57,
+              "text": "57%",
+              "level": "ok"
+            },
+            "reset": "週五",
+            "word": null,
+            "ring": {
+              "cell": {
+                "pct": 57,
+                "text": "57%",
+                "level": "ok"
+              },
+              "lines": [
+                "週五 09:00 重置"
+              ]
+            }
+          },
+          {
+            "key": "codex|lin.work@example.com",
+            "vendor": "codex",
+            "vendor_name": "Codex",
+            "name": "lin.work",
+            "first": true,
+            "five": {
+              "pct": 24,
+              "text": "24%",
+              "level": "mid"
+            },
+            "week": {
+              "pct": 63,
+              "text": "63%",
+              "level": "ok"
+            },
+            "reset": "週六",
+            "word": null,
+            "ring": {
+              "cell": {
+                "pct": 24,
+                "text": "24%",
+                "level": "mid"
+              },
+              "lines": [
+                "約 3 小時後重置",
+                "每週剩 63%"
+              ]
+            }
+          },
+          {
+            "key": "codex|team.a@example.com",
+            "vendor": "codex",
+            "vendor_name": "Codex",
+            "name": "team.a",
+            "first": false,
+            "five": {
+              "pct": 91,
+              "text": "91%",
+              "level": "ok"
+            },
+            "week": {
+              "pct": 77,
+              "text": "77%",
+              "level": "ok"
+            },
+            "reset": "週日",
+            "word": null,
+            "ring": {
+              "cell": {
+                "pct": 77,
+                "text": "77%",
+                "level": "ok"
+              },
+              "lines": [
+                "週日 09:00 重置",
+                "5 小時剩 91%"
+              ]
+            }
+          },
+          {
+            "key": "gemini|lin.home@example.com",
+            "vendor": "gemini",
+            "vendor_name": "Gemini",
+            "name": "lin.home",
+            "first": true,
+            "five": {
+              "pct": 88,
+              "text": "88%",
+              "level": "ok"
+            },
+            "week": {
+              "pct": 90,
+              "text": "90%",
+              "level": "ok"
+            },
+            "reset": "週日",
+            "word": null,
+            "ring": {
+              "cell": {
+                "pct": 88,
+                "text": "88%",
+                "level": "ok"
+              },
+              "lines": [
+                "約 3 小時後重置",
+                "每週剩 90%"
+              ]
+            }
+          }
+        ],
+        "all": [
+          {
+            "key": "claude|lin.work@example.com",
+            "vendor": "claude",
+            "vendor_name": "Claude",
+            "name": "lin.work",
+            "first": true,
+            "five": {
+              "pct": 72,
+              "text": "72%",
+              "level": "ok"
+            },
+            "week": {
+              "pct": 41,
+              "text": "41%",
+              "level": "ok"
+            },
+            "reset": "週四",
+            "word": null,
+            "ring": {
+              "cell": {
+                "pct": 41,
+                "text": "41%",
+                "level": "ok"
+              },
+              "lines": [
+                "週四 09:00 重置",
+                "5 小時剩 72%"
+              ]
+            }
+          },
+          {
+            "key": "claude|office.taipei@example.com",
+            "vendor": "claude",
+            "vendor_name": "Claude",
+            "name": "office.taipei",
+            "first": false,
+            "five": {
+              "pct": 95,
+              "text": "95%",
+              "level": "ok"
+            },
+            "week": {
+              "pct": 97,
+              "text": "97%",
+              "level": "ok"
+            },
+            "reset": "週一",
+            "word": null,
+            "ring": {
+              "cell": {
+                "pct": 95,
+                "text": "95%",
+                "level": "ok"
+              },
+              "lines": [
+                "約 3 小時後重置",
+                "每週剩 97%"
+              ]
+            }
+          },
+          {
+            "key": "claude|lin.home@example.com",
+            "vendor": "claude",
+            "vendor_name": "Claude",
+            "name": "lin.home",
+            "first": false,
+            "five": null,
+            "week": null,
+            "reset": "",
+            "word": {
+              "text": "要重新登入",
+              "level": "low"
+            },
+            "ring": {
+              "cell": {
+                "pct": null,
+                "text": "—",
+                "level": "none"
+              },
+              "lines": [
+                "要重新登入"
+              ]
+            }
+          },
+          {
+            "key": "grok|lin.work@example.com",
+            "vendor": "grok",
+            "vendor_name": "Grok",
+            "name": "lin.work",
+            "first": true,
+            "five": null,
+            "week": {
+              "pct": 57,
+              "text": "57%",
+              "level": "ok"
+            },
+            "reset": "週五",
+            "word": null,
+            "ring": {
+              "cell": {
+                "pct": 57,
+                "text": "57%",
+                "level": "ok"
+              },
+              "lines": [
+                "週五 09:00 重置"
+              ]
+            }
+          },
+          {
+            "key": "codex|lin.work@example.com",
+            "vendor": "codex",
+            "vendor_name": "Codex",
+            "name": "lin.work",
+            "first": true,
+            "five": {
+              "pct": 24,
+              "text": "24%",
+              "level": "mid"
+            },
+            "week": {
+              "pct": 63,
+              "text": "63%",
+              "level": "ok"
+            },
+            "reset": "週六",
+            "word": null,
+            "ring": {
+              "cell": {
+                "pct": 24,
+                "text": "24%",
+                "level": "mid"
+              },
+              "lines": [
+                "約 3 小時後重置",
+                "每週剩 63%"
+              ]
+            }
+          },
+          {
+            "key": "codex|team.a@example.com",
+            "vendor": "codex",
+            "vendor_name": "Codex",
+            "name": "team.a",
+            "first": false,
+            "five": {
+              "pct": 91,
+              "text": "91%",
+              "level": "ok"
+            },
+            "week": {
+              "pct": 77,
+              "text": "77%",
+              "level": "ok"
+            },
+            "reset": "週日",
+            "word": null,
+            "ring": {
+              "cell": {
+                "pct": 77,
+                "text": "77%",
+                "level": "ok"
+              },
+              "lines": [
+                "週日 09:00 重置",
+                "5 小時剩 91%"
+              ]
+            }
+          },
+          {
+            "key": "gemini|lin.home@example.com",
+            "vendor": "gemini",
+            "vendor_name": "Gemini",
+            "name": "lin.home",
+            "first": true,
+            "five": {
+              "pct": 88,
+              "text": "88%",
+              "level": "ok"
+            },
+            "week": {
+              "pct": 90,
+              "text": "90%",
+              "level": "ok"
+            },
+            "reset": "週日",
+            "word": null,
+            "ring": {
+              "cell": {
+                "pct": 88,
+                "text": "88%",
+                "level": "ok"
+              },
+              "lines": [
+                "約 3 小時後重置",
+                "每週剩 90%"
+              ]
+            }
+          }
+        ],
+        "briefs": [
+          {
+            "key": "claude|lin.work@example.com",
+            "vendor": "claude",
+            "vendor_name": "Claude",
+            "name": "lin.work",
+            "cell": {
+              "pct": 41,
+              "text": "41%",
+              "level": "ok"
+            },
+            "reset": "週四",
+            "reset_line": "週四重置"
+          },
+          {
+            "key": "codex|lin.work@example.com",
+            "vendor": "codex",
+            "vendor_name": "Codex",
+            "name": "lin.work",
+            "cell": {
+              "pct": 63,
+              "text": "63%",
+              "level": "ok"
+            },
+            "reset": "週六",
+            "reset_line": "週六重置"
+          },
+          {
+            "key": "gemini|lin.home@example.com",
+            "vendor": "gemini",
+            "vendor_name": "Gemini",
+            "name": "lin.home",
+            "cell": {
+              "pct": 90,
+              "text": "90%",
+              "level": "ok"
+            },
+            "reset": "週日",
+            "reset_line": "週日重置"
+          },
+          {
+            "key": "grok|lin.work@example.com",
+            "vendor": "grok",
+            "vendor_name": "Grok",
+            "name": "lin.work",
+            "cell": {
+              "pct": 57,
+              "text": "57%",
+              "level": "ok"
+            },
+            "reset": "週五",
+            "reset_line": "週五重置"
+          }
+        ],
+        "more": "",
+        "foot": [
+          {
+            "strong": "",
+            "text": "Claude lin.home 登入過期，用這個帳號開一次 Claude 就會恢復"
+          }
+        ]
+      }
+    },
+    {
+      "name": "超過八個",
+      "max_rows": 8,
+      "roster": {
+        "now": "2026-12-29T00:00:00Z",
+        "accounts": [
+          {
+            "vendor": "claude",
+            "account": "lin.home@example.com",
+            "plan": "max",
+            "windows": [
+              {
+                "name": "five_hour",
+                "left_pct": 64,
+                "resets_at": "2026-12-29T03:00:00Z",
+                "read_at": "2026-12-28T23:59:00Z",
+                "read_node": "N"
+              },
+              {
+                "name": "weekly",
+                "left_pct": 88,
+                "resets_at": "2026-12-30T01:00:00Z",
+                "read_at": "2026-12-28T23:59:00Z",
+                "read_node": "N"
+              }
+            ],
+            "nodes": [
+              {
+                "node": "N",
+                "current": true
+              }
+            ]
+          },
+          {
+            "vendor": "claude",
+            "account": "lin.work@example.com",
+            "plan": "max",
+            "windows": [
+              {
+                "name": "five_hour",
+                "left_pct": 72,
+                "resets_at": "2026-12-29T01:20:00Z",
+                "read_at": "2026-12-28T23:59:00Z",
+                "read_node": "N"
+              },
+              {
+                "name": "weekly",
+                "left_pct": 41,
+                "resets_at": "2026-12-31T01:00:00Z",
+                "read_at": "2026-12-28T23:59:00Z",
+                "read_node": "N"
+              }
+            ],
+            "nodes": [
+              {
+                "node": "N",
+                "current": true
+              }
+            ]
+          },
+          {
+            "vendor": "claude",
+            "account": "office.taipei@example.com",
+            "plan": "max",
+            "windows": [
+              {
+                "name": "five_hour",
+                "left_pct": 95,
+                "resets_at": "2026-12-29T03:00:00Z",
+                "read_at": "2026-12-28T23:59:00Z",
+                "read_node": "N"
+              },
+              {
+                "name": "weekly",
+                "left_pct": 97,
+                "resets_at": "2027-01-04T01:00:00Z",
+                "read_at": "2026-12-28T23:59:00Z",
+                "read_node": "N"
+              }
+            ],
+            "nodes": [
+              {
+                "node": "N",
+                "current": true
+              }
+            ]
+          },
+          {
+            "vendor": "codex",
+            "account": "lin.work@example.com",
+            "plan": "max",
+            "windows": [
+              {
+                "name": "five_hour",
+                "left_pct": 24,
+                "resets_at": "2026-12-29T03:00:00Z",
+                "read_at": "2026-12-28T23:59:00Z",
+                "read_node": "N"
+              },
+              {
+                "name": "weekly",
+                "left_pct": 63,
+                "resets_at": "2027-01-02T01:00:00Z",
+                "read_at": "2026-12-28T23:59:00Z",
+                "read_node": "N"
+              }
+            ],
+            "nodes": [
+              {
+                "node": "N",
+                "current": true
+              }
+            ]
+          },
+          {
+            "vendor": "codex",
+            "account": "team.a@example.com",
+            "plan": "max",
+            "windows": [
+              {
+                "name": "five_hour",
+                "left_pct": 91,
+                "resets_at": "2026-12-29T03:00:00Z",
+                "read_at": "2026-12-28T23:59:00Z",
+                "read_node": "N"
+              },
+              {
+                "name": "weekly",
+                "left_pct": 77,
+                "resets_at": "2027-01-03T01:00:00Z",
+                "read_at": "2026-12-28T23:59:00Z",
+                "read_node": "N"
+              }
+            ],
+            "nodes": [
+              {
+                "node": "N",
+                "current": true
+              }
+            ]
+          },
+          {
+            "vendor": "gemini",
+            "account": "lin.home@example.com",
+            "plan": "max",
+            "windows": [
+              {
+                "name": "five_hour",
+                "left_pct": 88,
+                "resets_at": "2026-12-29T03:00:00Z",
+                "read_at": "2026-12-28T23:59:00Z",
+                "read_node": "N"
+              },
+              {
+                "name": "weekly",
+                "left_pct": 90,
+                "resets_at": "2027-01-03T01:00:00Z",
+                "read_at": "2026-12-28T23:59:00Z",
+                "read_node": "N"
+              }
+            ],
+            "nodes": [
+              {
+                "node": "N",
+                "current": true
+              }
+            ]
+          },
+          {
+            "vendor": "grok",
+            "account": "lin.work@example.com",
+            "plan": "max",
+            "windows": [
+              {
+                "name": "weekly",
+                "left_pct": 57,
+                "resets_at": "2027-01-01T01:00:00Z",
+                "read_at": "2026-12-28T23:59:00Z",
+                "read_node": "N"
+              }
+            ],
+            "nodes": [
+              {
+                "node": "N",
+                "current": true
+              }
+            ]
+          },
+          {
+            "vendor": "codex",
+            "account": "studio@example.com",
+            "plan": "max",
+            "windows": [
+              {
+                "name": "five_hour",
+                "left_pct": 83,
+                "resets_at": "2026-12-29T03:00:00Z",
+                "read_at": "2026-12-28T23:59:00Z",
+                "read_node": "N"
+              },
+              {
+                "name": "weekly",
+                "left_pct": 71,
+                "resets_at": "2027-01-04T01:00:00Z",
+                "read_at": "2026-12-28T23:59:00Z",
+                "read_node": "N"
+              }
+            ],
+            "nodes": [
+              {
+                "node": "N",
+                "current": true
+              }
+            ]
+          },
+          {
+            "vendor": "deepseek",
+            "account": "lin.home@example.com",
+            "plan": "max",
+            "windows": [],
+            "nodes": [
+              {
+                "node": "N",
+                "current": true
+              }
+            ]
+          },
+          {
+            "vendor": "claude",
+            "account": "backup@example.com",
+            "plan": "max",
+            "windows": [
+              {
+                "name": "five_hour",
+                "left_pct": 0,
+                "resets_at": "2026-12-29T03:00:00Z",
+                "read_at": "2026-12-28T23:59:00Z",
+                "read_node": "N"
+              },
+              {
+                "name": "weekly",
+                "left_pct": 60,
+                "resets_at": "2027-01-01T01:00:00Z",
+                "read_at": "2026-12-28T23:59:00Z",
+                "read_node": "N"
+              }
+            ],
+            "nodes": [
+              {
+                "node": "N",
+                "current": true
+              }
+            ]
+          },
+          {
+            "vendor": "minimax",
+            "account": "lin.home@example.com",
+            "plan": "max",
+            "windows": [
+              {
+                "name": "five_hour",
+                "left_pct": 90,
+                "resets_at": "2026-12-29T03:00:00Z",
+                "read_at": "2026-12-28T23:59:00Z",
+                "read_node": "N"
+              },
+              {
+                "name": "weekly",
+                "left_pct": 80,
+                "resets_at": "2027-01-02T01:00:00Z",
+                "read_at": "2026-12-28T23:59:00Z",
+                "read_node": "N"
+              }
+            ],
+            "nodes": [
+              {
+                "node": "N",
+                "current": true,
+                "login_failed": true
+              }
+            ]
+          }
+        ]
+      },
+      "view": {
+        "read_at": 1798502340000,
+        "rows": [
+          {
+            "key": "claude|lin.home@example.com",
+            "vendor": "claude",
+            "vendor_name": "Claude",
+            "name": "lin.home",
+            "first": true,
+            "five": {
+              "pct": 64,
+              "text": "64%",
+              "level": "ok"
+            },
+            "week": {
+              "pct": 88,
+              "text": "88%",
+              "level": "ok"
+            },
+            "reset": "週三",
+            "word": null,
+            "ring": {
+              "cell": {
+                "pct": 64,
+                "text": "64%",
+                "level": "ok"
+              },
+              "lines": [
+                "約 3 小時後重置",
+                "每週剩 88%"
+              ]
+            }
+          },
+          {
+            "key": "claude|lin.work@example.com",
+            "vendor": "claude",
+            "vendor_name": "Claude",
+            "name": "lin.work",
+            "first": true,
+            "five": {
+              "pct": 72,
+              "text": "72%",
+              "level": "ok"
+            },
+            "week": {
+              "pct": 41,
+              "text": "41%",
+              "level": "ok"
+            },
+            "reset": "週四",
+            "word": null,
+            "ring": {
+              "cell": {
+                "pct": 41,
+                "text": "41%",
+                "level": "ok"
+              },
+              "lines": [
+                "週四 09:00 重置",
+                "5 小時剩 72%"
+              ]
+            }
+          },
+          {
+            "key": "grok|lin.work@example.com",
+            "vendor": "grok",
+            "vendor_name": "Grok",
+            "name": "lin.work",
+            "first": true,
+            "five": null,
+            "week": {
+              "pct": 57,
+              "text": "57%",
+              "level": "ok"
+            },
+            "reset": "週五",
+            "word": null,
+            "ring": {
+              "cell": {
+                "pct": 57,
+                "text": "57%",
+                "level": "ok"
+              },
+              "lines": [
+                "週五 09:00 重置"
+              ]
+            }
+          },
+          {
+            "key": "codex|lin.work@example.com",
+            "vendor": "codex",
+            "vendor_name": "Codex",
+            "name": "lin.work",
+            "first": true,
+            "five": {
+              "pct": 24,
+              "text": "24%",
+              "level": "mid"
+            },
+            "week": {
+              "pct": 63,
+              "text": "63%",
+              "level": "ok"
+            },
+            "reset": "週六",
+            "word": null,
+            "ring": {
+              "cell": {
+                "pct": 24,
+                "text": "24%",
+                "level": "mid"
+              },
+              "lines": [
+                "約 3 小時後重置",
+                "每週剩 63%"
+              ]
+            }
+          },
+          {
+            "key": "codex|team.a@example.com",
+            "vendor": "codex",
+            "vendor_name": "Codex",
+            "name": "team.a",
+            "first": true,
+            "five": {
+              "pct": 91,
+              "text": "91%",
+              "level": "ok"
+            },
+            "week": {
+              "pct": 77,
+              "text": "77%",
+              "level": "ok"
+            },
+            "reset": "週日",
+            "word": null,
+            "ring": {
+              "cell": {
+                "pct": 77,
+                "text": "77%",
+                "level": "ok"
+              },
+              "lines": [
+                "週日 09:00 重置",
+                "5 小時剩 91%"
+              ]
+            }
+          },
+          {
+            "key": "gemini|lin.home@example.com",
+            "vendor": "gemini",
+            "vendor_name": "Gemini",
+            "name": "lin.home",
+            "first": true,
+            "five": {
+              "pct": 88,
+              "text": "88%",
+              "level": "ok"
+            },
+            "week": {
+              "pct": 90,
+              "text": "90%",
+              "level": "ok"
+            },
+            "reset": "週日",
+            "word": null,
+            "ring": {
+              "cell": {
+                "pct": 88,
+                "text": "88%",
+                "level": "ok"
+              },
+              "lines": [
+                "約 3 小時後重置",
+                "每週剩 90%"
+              ]
+            }
+          },
+          {
+            "key": "claude|office.taipei@example.com",
+            "vendor": "claude",
+            "vendor_name": "Claude",
+            "name": "office.taipei",
+            "first": true,
+            "five": {
+              "pct": 95,
+              "text": "95%",
+              "level": "ok"
+            },
+            "week": {
+              "pct": 97,
+              "text": "97%",
+              "level": "ok"
+            },
+            "reset": "週一",
+            "word": null,
+            "ring": {
+              "cell": {
+                "pct": 95,
+                "text": "95%",
+                "level": "ok"
+              },
+              "lines": [
+                "約 3 小時後重置",
+                "每週剩 97%"
+              ]
+            }
+          },
+          {
+            "key": "codex|studio@example.com",
+            "vendor": "codex",
+            "vendor_name": "Codex",
+            "name": "studio",
+            "first": true,
+            "five": {
+              "pct": 83,
+              "text": "83%",
+              "level": "ok"
+            },
+            "week": {
+              "pct": 71,
+              "text": "71%",
+              "level": "ok"
+            },
+            "reset": "週一",
+            "word": null,
+            "ring": {
+              "cell": {
+                "pct": 71,
+                "text": "71%",
+                "level": "ok"
+              },
+              "lines": [
+                "週一 09:00 重置",
+                "5 小時剩 83%"
+              ]
+            }
+          }
+        ],
+        "all": [
+          {
+            "key": "claude|lin.home@example.com",
+            "vendor": "claude",
+            "vendor_name": "Claude",
+            "name": "lin.home",
+            "first": true,
+            "five": {
+              "pct": 64,
+              "text": "64%",
+              "level": "ok"
+            },
+            "week": {
+              "pct": 88,
+              "text": "88%",
+              "level": "ok"
+            },
+            "reset": "週三",
+            "word": null,
+            "ring": {
+              "cell": {
+                "pct": 64,
+                "text": "64%",
+                "level": "ok"
+              },
+              "lines": [
+                "約 3 小時後重置",
+                "每週剩 88%"
+              ]
+            }
+          },
+          {
+            "key": "claude|lin.work@example.com",
+            "vendor": "claude",
+            "vendor_name": "Claude",
+            "name": "lin.work",
+            "first": false,
+            "five": {
+              "pct": 72,
+              "text": "72%",
+              "level": "ok"
+            },
+            "week": {
+              "pct": 41,
+              "text": "41%",
+              "level": "ok"
+            },
+            "reset": "週四",
+            "word": null,
+            "ring": {
+              "cell": {
+                "pct": 41,
+                "text": "41%",
+                "level": "ok"
+              },
+              "lines": [
+                "週四 09:00 重置",
+                "5 小時剩 72%"
+              ]
+            }
+          },
+          {
+            "key": "claude|office.taipei@example.com",
+            "vendor": "claude",
+            "vendor_name": "Claude",
+            "name": "office.taipei",
+            "first": false,
+            "five": {
+              "pct": 95,
+              "text": "95%",
+              "level": "ok"
+            },
+            "week": {
+              "pct": 97,
+              "text": "97%",
+              "level": "ok"
+            },
+            "reset": "週一",
+            "word": null,
+            "ring": {
+              "cell": {
+                "pct": 95,
+                "text": "95%",
+                "level": "ok"
+              },
+              "lines": [
+                "約 3 小時後重置",
+                "每週剩 97%"
+              ]
+            }
+          },
+          {
+            "key": "claude|backup@example.com",
+            "vendor": "claude",
+            "vendor_name": "Claude",
+            "name": "backup",
+            "first": false,
+            "five": {
+              "pct": 0,
+              "text": "用完",
+              "level": "low"
+            },
+            "week": {
+              "pct": 60,
+              "text": "60%",
+              "level": "ok"
+            },
+            "reset": "週五",
+            "word": null,
+            "ring": {
+              "cell": {
+                "pct": 0,
+                "text": "用完",
+                "level": "low"
+              },
+              "lines": [
+                "5 小時用完",
+                "約 3 小時後重置"
+              ]
+            }
+          },
+          {
+            "key": "grok|lin.work@example.com",
+            "vendor": "grok",
+            "vendor_name": "Grok",
+            "name": "lin.work",
+            "first": true,
+            "five": null,
+            "week": {
+              "pct": 57,
+              "text": "57%",
+              "level": "ok"
+            },
+            "reset": "週五",
+            "word": null,
+            "ring": {
+              "cell": {
+                "pct": 57,
+                "text": "57%",
+                "level": "ok"
+              },
+              "lines": [
+                "週五 09:00 重置"
+              ]
+            }
+          },
+          {
+            "key": "codex|lin.work@example.com",
+            "vendor": "codex",
+            "vendor_name": "Codex",
+            "name": "lin.work",
+            "first": true,
+            "five": {
+              "pct": 24,
+              "text": "24%",
+              "level": "mid"
+            },
+            "week": {
+              "pct": 63,
+              "text": "63%",
+              "level": "ok"
+            },
+            "reset": "週六",
+            "word": null,
+            "ring": {
+              "cell": {
+                "pct": 24,
+                "text": "24%",
+                "level": "mid"
+              },
+              "lines": [
+                "約 3 小時後重置",
+                "每週剩 63%"
+              ]
+            }
+          },
+          {
+            "key": "codex|team.a@example.com",
+            "vendor": "codex",
+            "vendor_name": "Codex",
+            "name": "team.a",
+            "first": false,
+            "five": {
+              "pct": 91,
+              "text": "91%",
+              "level": "ok"
+            },
+            "week": {
+              "pct": 77,
+              "text": "77%",
+              "level": "ok"
+            },
+            "reset": "週日",
+            "word": null,
+            "ring": {
+              "cell": {
+                "pct": 77,
+                "text": "77%",
+                "level": "ok"
+              },
+              "lines": [
+                "週日 09:00 重置",
+                "5 小時剩 91%"
+              ]
+            }
+          },
+          {
+            "key": "codex|studio@example.com",
+            "vendor": "codex",
+            "vendor_name": "Codex",
+            "name": "studio",
+            "first": false,
+            "five": {
+              "pct": 83,
+              "text": "83%",
+              "level": "ok"
+            },
+            "week": {
+              "pct": 71,
+              "text": "71%",
+              "level": "ok"
+            },
+            "reset": "週一",
+            "word": null,
+            "ring": {
+              "cell": {
+                "pct": 71,
+                "text": "71%",
+                "level": "ok"
+              },
+              "lines": [
+                "週一 09:00 重置",
+                "5 小時剩 83%"
+              ]
+            }
+          },
+          {
+            "key": "gemini|lin.home@example.com",
+            "vendor": "gemini",
+            "vendor_name": "Gemini",
+            "name": "lin.home",
+            "first": true,
+            "five": {
+              "pct": 88,
+              "text": "88%",
+              "level": "ok"
+            },
+            "week": {
+              "pct": 90,
+              "text": "90%",
+              "level": "ok"
+            },
+            "reset": "週日",
+            "word": null,
+            "ring": {
+              "cell": {
+                "pct": 88,
+                "text": "88%",
+                "level": "ok"
+              },
+              "lines": [
+                "約 3 小時後重置",
+                "每週剩 90%"
+              ]
+            }
+          },
+          {
+            "key": "minimax|lin.home@example.com",
+            "vendor": "minimax",
+            "vendor_name": "MiniMax",
+            "name": "lin.home",
+            "first": true,
+            "five": null,
+            "week": null,
+            "reset": "",
+            "word": {
+              "text": "要重新登入",
+              "level": "low"
+            },
+            "ring": {
+              "cell": {
+                "pct": null,
+                "text": "—",
+                "level": "none"
+              },
+              "lines": [
+                "要重新登入"
+              ]
+            }
+          },
+          {
+            "key": "deepseek|lin.home@example.com",
+            "vendor": "deepseek",
+            "vendor_name": "DeepSeek",
+            "name": "lin.home",
+            "first": true,
+            "five": null,
+            "week": null,
+            "reset": "",
+            "word": {
+              "text": "讀不到",
+              "level": "none"
+            },
+            "ring": {
+              "cell": {
+                "pct": null,
+                "text": "—",
+                "level": "none"
+              },
+              "lines": [
+                "讀不到"
+              ]
+            }
+          }
+        ],
+        "briefs": [
+          {
+            "key": "claude|lin.home@example.com",
+            "vendor": "claude",
+            "vendor_name": "Claude",
+            "name": "lin.home",
+            "cell": {
+              "pct": 88,
+              "text": "88%",
+              "level": "ok"
+            },
+            "reset": "週三",
+            "reset_line": "週三重置"
+          },
+          {
+            "key": "codex|lin.work@example.com",
+            "vendor": "codex",
+            "vendor_name": "Codex",
+            "name": "lin.work",
+            "cell": {
+              "pct": 63,
+              "text": "63%",
+              "level": "ok"
+            },
+            "reset": "週六",
+            "reset_line": "週六重置"
+          },
+          {
+            "key": "gemini|lin.home@example.com",
+            "vendor": "gemini",
+            "vendor_name": "Gemini",
+            "name": "lin.home",
+            "cell": {
+              "pct": 90,
+              "text": "90%",
+              "level": "ok"
+            },
+            "reset": "週日",
+            "reset_line": "週日重置"
+          },
+          {
+            "key": "grok|lin.work@example.com",
+            "vendor": "grok",
+            "vendor_name": "Grok",
+            "name": "lin.work",
+            "cell": {
+              "pct": 57,
+              "text": "57%",
+              "level": "ok"
+            },
+            "reset": "週五",
+            "reset_line": "週五重置"
+          },
+          {
+            "key": "minimax|lin.home@example.com",
+            "vendor": "minimax",
+            "vendor_name": "MiniMax",
+            "name": "lin.home",
+            "cell": {
+              "pct": null,
+              "text": "—",
+              "level": "none"
+            },
+            "reset": "",
+            "reset_line": "要重新登入"
+          },
+          {
+            "key": "deepseek|lin.home@example.com",
+            "vendor": "deepseek",
+            "vendor_name": "DeepSeek",
+            "name": "lin.home",
+            "cell": {
+              "pct": null,
+              "text": "—",
+              "level": "none"
+            },
+            "reset": "",
+            "reset_line": "讀不到"
+          }
+        ],
+        "more": "還有 3 個帳號，1 個要重新登入",
+        "foot": [
+          {
+            "strong": "",
+            "text": "MiniMax lin.home 登入過期，用這個帳號開一次 MiniMax 就會恢復"
+          }
+        ]
+      }
+    },
+    {
+      "name": "數字太舊",
+      "max_rows": 8,
+      "roster": {
+        "now": "2026-12-29T00:00:00Z",
+        "accounts": [
+          {
+            "vendor": "claude",
+            "account": "lin.home@example.com",
+            "plan": "max",
+            "windows": [
+              {
+                "name": "five_hour",
+                "left_pct": 64,
+                "resets_at": "2026-12-29T03:00:00Z",
+                "read_at": "2026-12-28T23:12:00Z",
+                "read_node": "N"
+              },
+              {
+                "name": "weekly",
+                "left_pct": 88,
+                "resets_at": "2026-12-30T01:00:00Z",
+                "read_at": "2026-12-28T23:12:00Z",
+                "read_node": "N"
+              }
+            ],
+            "nodes": [
+              {
+                "node": "N",
+                "current": true
+              }
+            ]
+          },
+          {
+            "vendor": "claude",
+            "account": "lin.work@example.com",
+            "plan": "max",
+            "windows": [
+              {
+                "name": "five_hour",
+                "left_pct": 72,
+                "resets_at": "2026-12-29T01:20:00Z",
+                "read_at": "2026-12-28T23:12:00Z",
+                "read_node": "N"
+              },
+              {
+                "name": "weekly",
+                "left_pct": 41,
+                "resets_at": "2026-12-31T01:00:00Z",
+                "read_at": "2026-12-28T23:12:00Z",
+                "read_node": "N"
+              }
+            ],
+            "nodes": [
+              {
+                "node": "N",
+                "current": true
+              }
+            ]
+          },
+          {
+            "vendor": "claude",
+            "account": "office.taipei@example.com",
+            "plan": "max",
+            "windows": [
+              {
+                "name": "five_hour",
+                "left_pct": 95,
+                "resets_at": "2026-12-29T03:00:00Z",
+                "read_at": "2026-12-28T23:12:00Z",
+                "read_node": "N"
+              },
+              {
+                "name": "weekly",
+                "left_pct": 97,
+                "resets_at": "2027-01-04T01:00:00Z",
+                "read_at": "2026-12-28T23:12:00Z",
+                "read_node": "N"
+              }
+            ],
+            "nodes": [
+              {
+                "node": "N",
+                "current": true
+              }
+            ]
+          },
+          {
+            "vendor": "codex",
+            "account": "lin.work@example.com",
+            "plan": "max",
+            "windows": [
+              {
+                "name": "five_hour",
+                "left_pct": 24,
+                "resets_at": "2026-12-29T03:00:00Z",
+                "read_at": "2026-12-28T23:12:00Z",
+                "read_node": "N"
+              },
+              {
+                "name": "weekly",
+                "left_pct": 63,
+                "resets_at": "2027-01-02T01:00:00Z",
+                "read_at": "2026-12-28T23:12:00Z",
+                "read_node": "N"
+              }
+            ],
+            "nodes": [
+              {
+                "node": "N",
+                "current": true
+              }
+            ]
+          },
+          {
+            "vendor": "codex",
+            "account": "team.a@example.com",
+            "plan": "max",
+            "windows": [
+              {
+                "name": "five_hour",
+                "left_pct": 91,
+                "resets_at": "2026-12-29T03:00:00Z",
+                "read_at": "2026-12-28T23:12:00Z",
+                "read_node": "N"
+              },
+              {
+                "name": "weekly",
+                "left_pct": 77,
+                "resets_at": "2027-01-03T01:00:00Z",
+                "read_at": "2026-12-28T23:12:00Z",
+                "read_node": "N"
+              }
+            ],
+            "nodes": [
+              {
+                "node": "N",
+                "current": true
+              }
+            ]
+          },
+          {
+            "vendor": "gemini",
+            "account": "lin.home@example.com",
+            "plan": "max",
+            "windows": [
+              {
+                "name": "five_hour",
+                "left_pct": 88,
+                "resets_at": "2026-12-29T03:00:00Z",
+                "read_at": "2026-12-28T23:12:00Z",
+                "read_node": "N"
+              },
+              {
+                "name": "weekly",
+                "left_pct": 90,
+                "resets_at": "2027-01-03T01:00:00Z",
+                "read_at": "2026-12-28T23:12:00Z",
+                "read_node": "N"
+              }
+            ],
+            "nodes": [
+              {
+                "node": "N",
+                "current": true
+              }
+            ]
+          },
+          {
+            "vendor": "grok",
+            "account": "lin.work@example.com",
+            "plan": "max",
+            "windows": [
+              {
+                "name": "weekly",
+                "left_pct": 57,
+                "resets_at": "2027-01-01T01:00:00Z",
+                "read_at": "2026-12-28T23:12:00Z",
+                "read_node": "N"
+              }
+            ],
+            "nodes": [
+              {
+                "node": "N",
+                "current": true
+              }
+            ]
+          }
+        ]
+      },
+      "view": {
+        "read_at": 1798499520000,
+        "rows": [
+          {
+            "key": "claude|lin.home@example.com",
+            "vendor": "claude",
+            "vendor_name": "Claude",
+            "name": "lin.home",
+            "first": true,
+            "five": {
+              "pct": null,
+              "text": "—",
+              "level": "none"
+            },
+            "week": {
+              "pct": 88,
+              "text": "88%",
+              "level": "ok"
+            },
+            "reset": "週三",
+            "word": null,
+            "ring": {
+              "cell": {
+                "pct": 88,
+                "text": "88%",
+                "level": "ok"
+              },
+              "lines": [
+                "週三 09:00 重置"
+              ]
+            }
+          },
+          {
+            "key": "claude|lin.work@example.com",
+            "vendor": "claude",
+            "vendor_name": "Claude",
+            "name": "lin.work",
+            "first": false,
+            "five": {
+              "pct": null,
+              "text": "—",
+              "level": "none"
+            },
+            "week": {
+              "pct": 41,
+              "text": "41%",
+              "level": "ok"
+            },
+            "reset": "週四",
+            "word": null,
+            "ring": {
+              "cell": {
+                "pct": 41,
+                "text": "41%",
+                "level": "ok"
+              },
+              "lines": [
+                "週四 09:00 重置"
+              ]
+            }
+          },
+          {
+            "key": "claude|office.taipei@example.com",
+            "vendor": "claude",
+            "vendor_name": "Claude",
+            "name": "office.taipei",
+            "first": false,
+            "five": {
+              "pct": null,
+              "text": "—",
+              "level": "none"
+            },
+            "week": {
+              "pct": 97,
+              "text": "97%",
+              "level": "ok"
+            },
+            "reset": "週一",
+            "word": null,
+            "ring": {
+              "cell": {
+                "pct": 97,
+                "text": "97%",
+                "level": "ok"
+              },
+              "lines": [
+                "週一 09:00 重置"
+              ]
+            }
+          },
+          {
+            "key": "grok|lin.work@example.com",
+            "vendor": "grok",
+            "vendor_name": "Grok",
+            "name": "lin.work",
+            "first": true,
+            "five": null,
+            "week": {
+              "pct": 57,
+              "text": "57%",
+              "level": "ok"
+            },
+            "reset": "週五",
+            "word": null,
+            "ring": {
+              "cell": {
+                "pct": 57,
+                "text": "57%",
+                "level": "ok"
+              },
+              "lines": [
+                "週五 09:00 重置"
+              ]
+            }
+          },
+          {
+            "key": "codex|lin.work@example.com",
+            "vendor": "codex",
+            "vendor_name": "Codex",
+            "name": "lin.work",
+            "first": true,
+            "five": {
+              "pct": null,
+              "text": "—",
+              "level": "none"
+            },
+            "week": {
+              "pct": 63,
+              "text": "63%",
+              "level": "ok"
+            },
+            "reset": "週六",
+            "word": null,
+            "ring": {
+              "cell": {
+                "pct": 63,
+                "text": "63%",
+                "level": "ok"
+              },
+              "lines": [
+                "週六 09:00 重置"
+              ]
+            }
+          },
+          {
+            "key": "codex|team.a@example.com",
+            "vendor": "codex",
+            "vendor_name": "Codex",
+            "name": "team.a",
+            "first": false,
+            "five": {
+              "pct": null,
+              "text": "—",
+              "level": "none"
+            },
+            "week": {
+              "pct": 77,
+              "text": "77%",
+              "level": "ok"
+            },
+            "reset": "週日",
+            "word": null,
+            "ring": {
+              "cell": {
+                "pct": 77,
+                "text": "77%",
+                "level": "ok"
+              },
+              "lines": [
+                "週日 09:00 重置"
+              ]
+            }
+          },
+          {
+            "key": "gemini|lin.home@example.com",
+            "vendor": "gemini",
+            "vendor_name": "Gemini",
+            "name": "lin.home",
+            "first": true,
+            "five": {
+              "pct": null,
+              "text": "—",
+              "level": "none"
+            },
+            "week": {
+              "pct": 90,
+              "text": "90%",
+              "level": "ok"
+            },
+            "reset": "週日",
+            "word": null,
+            "ring": {
+              "cell": {
+                "pct": 90,
+                "text": "90%",
+                "level": "ok"
+              },
+              "lines": [
+                "週日 09:00 重置"
+              ]
+            }
+          }
+        ],
+        "all": [
+          {
+            "key": "claude|lin.home@example.com",
+            "vendor": "claude",
+            "vendor_name": "Claude",
+            "name": "lin.home",
+            "first": true,
+            "five": {
+              "pct": null,
+              "text": "—",
+              "level": "none"
+            },
+            "week": {
+              "pct": 88,
+              "text": "88%",
+              "level": "ok"
+            },
+            "reset": "週三",
+            "word": null,
+            "ring": {
+              "cell": {
+                "pct": 88,
+                "text": "88%",
+                "level": "ok"
+              },
+              "lines": [
+                "週三 09:00 重置"
+              ]
+            }
+          },
+          {
+            "key": "claude|lin.work@example.com",
+            "vendor": "claude",
+            "vendor_name": "Claude",
+            "name": "lin.work",
+            "first": false,
+            "five": {
+              "pct": null,
+              "text": "—",
+              "level": "none"
+            },
+            "week": {
+              "pct": 41,
+              "text": "41%",
+              "level": "ok"
+            },
+            "reset": "週四",
+            "word": null,
+            "ring": {
+              "cell": {
+                "pct": 41,
+                "text": "41%",
+                "level": "ok"
+              },
+              "lines": [
+                "週四 09:00 重置"
+              ]
+            }
+          },
+          {
+            "key": "claude|office.taipei@example.com",
+            "vendor": "claude",
+            "vendor_name": "Claude",
+            "name": "office.taipei",
+            "first": false,
+            "five": {
+              "pct": null,
+              "text": "—",
+              "level": "none"
+            },
+            "week": {
+              "pct": 97,
+              "text": "97%",
+              "level": "ok"
+            },
+            "reset": "週一",
+            "word": null,
+            "ring": {
+              "cell": {
+                "pct": 97,
+                "text": "97%",
+                "level": "ok"
+              },
+              "lines": [
+                "週一 09:00 重置"
+              ]
+            }
+          },
+          {
+            "key": "grok|lin.work@example.com",
+            "vendor": "grok",
+            "vendor_name": "Grok",
+            "name": "lin.work",
+            "first": true,
+            "five": null,
+            "week": {
+              "pct": 57,
+              "text": "57%",
+              "level": "ok"
+            },
+            "reset": "週五",
+            "word": null,
+            "ring": {
+              "cell": {
+                "pct": 57,
+                "text": "57%",
+                "level": "ok"
+              },
+              "lines": [
+                "週五 09:00 重置"
+              ]
+            }
+          },
+          {
+            "key": "codex|lin.work@example.com",
+            "vendor": "codex",
+            "vendor_name": "Codex",
+            "name": "lin.work",
+            "first": true,
+            "five": {
+              "pct": null,
+              "text": "—",
+              "level": "none"
+            },
+            "week": {
+              "pct": 63,
+              "text": "63%",
+              "level": "ok"
+            },
+            "reset": "週六",
+            "word": null,
+            "ring": {
+              "cell": {
+                "pct": 63,
+                "text": "63%",
+                "level": "ok"
+              },
+              "lines": [
+                "週六 09:00 重置"
+              ]
+            }
+          },
+          {
+            "key": "codex|team.a@example.com",
+            "vendor": "codex",
+            "vendor_name": "Codex",
+            "name": "team.a",
+            "first": false,
+            "five": {
+              "pct": null,
+              "text": "—",
+              "level": "none"
+            },
+            "week": {
+              "pct": 77,
+              "text": "77%",
+              "level": "ok"
+            },
+            "reset": "週日",
+            "word": null,
+            "ring": {
+              "cell": {
+                "pct": 77,
+                "text": "77%",
+                "level": "ok"
+              },
+              "lines": [
+                "週日 09:00 重置"
+              ]
+            }
+          },
+          {
+            "key": "gemini|lin.home@example.com",
+            "vendor": "gemini",
+            "vendor_name": "Gemini",
+            "name": "lin.home",
+            "first": true,
+            "five": {
+              "pct": null,
+              "text": "—",
+              "level": "none"
+            },
+            "week": {
+              "pct": 90,
+              "text": "90%",
+              "level": "ok"
+            },
+            "reset": "週日",
+            "word": null,
+            "ring": {
+              "cell": {
+                "pct": 90,
+                "text": "90%",
+                "level": "ok"
+              },
+              "lines": [
+                "週日 09:00 重置"
+              ]
+            }
+          }
+        ],
+        "briefs": [
+          {
+            "key": "claude|lin.home@example.com",
+            "vendor": "claude",
+            "vendor_name": "Claude",
+            "name": "lin.home",
+            "cell": {
+              "pct": 88,
+              "text": "88%",
+              "level": "ok"
+            },
+            "reset": "週三",
+            "reset_line": "週三重置"
+          },
+          {
+            "key": "codex|lin.work@example.com",
+            "vendor": "codex",
+            "vendor_name": "Codex",
+            "name": "lin.work",
+            "cell": {
+              "pct": 63,
+              "text": "63%",
+              "level": "ok"
+            },
+            "reset": "週六",
+            "reset_line": "週六重置"
+          },
+          {
+            "key": "gemini|lin.home@example.com",
+            "vendor": "gemini",
+            "vendor_name": "Gemini",
+            "name": "lin.home",
+            "cell": {
+              "pct": 90,
+              "text": "90%",
+              "level": "ok"
+            },
+            "reset": "週日",
+            "reset_line": "週日重置"
+          },
+          {
+            "key": "grok|lin.work@example.com",
+            "vendor": "grok",
+            "vendor_name": "Grok",
+            "name": "lin.work",
+            "cell": {
+              "pct": 57,
+              "text": "57%",
+              "level": "ok"
+            },
+            "reset": "週五",
+            "reset_line": "週五重置"
+          }
+        ],
+        "more": "",
+        "foot": [
+          {
+            "strong": "",
+            "text": "數字太舊，點右上角更新"
+          }
+        ]
+      }
+    },
+    {
+      "name": "手機大塊",
+      "max_rows": 4,
+      "roster": {
+        "now": "2026-12-29T00:00:00Z",
+        "accounts": [
+          {
+            "vendor": "claude",
+            "account": "lin.home@example.com",
+            "plan": "max",
+            "windows": [
+              {
+                "name": "five_hour",
+                "left_pct": 64,
+                "resets_at": "2026-12-29T03:00:00Z",
+                "read_at": "2026-12-28T23:59:00Z",
+                "read_node": "N"
+              },
+              {
+                "name": "weekly",
+                "left_pct": 88,
+                "resets_at": "2026-12-30T01:00:00Z",
+                "read_at": "2026-12-28T23:59:00Z",
+                "read_node": "N"
+              }
+            ],
+            "nodes": [
+              {
+                "node": "N",
+                "current": true
+              }
+            ]
+          },
+          {
+            "vendor": "claude",
+            "account": "lin.work@example.com",
+            "plan": "max",
+            "windows": [
+              {
+                "name": "five_hour",
+                "left_pct": 72,
+                "resets_at": "2026-12-29T01:20:00Z",
+                "read_at": "2026-12-28T23:59:00Z",
+                "read_node": "N"
+              },
+              {
+                "name": "weekly",
+                "left_pct": 41,
+                "resets_at": "2026-12-31T01:00:00Z",
+                "read_at": "2026-12-28T23:59:00Z",
+                "read_node": "N"
+              }
+            ],
+            "nodes": [
+              {
+                "node": "N",
+                "current": true
+              }
+            ]
+          },
+          {
+            "vendor": "claude",
+            "account": "office.taipei@example.com",
+            "plan": "max",
+            "windows": [
+              {
+                "name": "five_hour",
+                "left_pct": 95,
+                "resets_at": "2026-12-29T03:00:00Z",
+                "read_at": "2026-12-28T23:59:00Z",
+                "read_node": "N"
+              },
+              {
+                "name": "weekly",
+                "left_pct": 97,
+                "resets_at": "2027-01-04T01:00:00Z",
+                "read_at": "2026-12-28T23:59:00Z",
+                "read_node": "N"
+              }
+            ],
+            "nodes": [
+              {
+                "node": "N",
+                "current": true
+              }
+            ]
+          },
+          {
+            "vendor": "codex",
+            "account": "lin.work@example.com",
+            "plan": "max",
+            "windows": [
+              {
+                "name": "five_hour",
+                "left_pct": 24,
+                "resets_at": "2026-12-29T03:00:00Z",
+                "read_at": "2026-12-28T23:59:00Z",
+                "read_node": "N"
+              },
+              {
+                "name": "weekly",
+                "left_pct": 63,
+                "resets_at": "2027-01-02T01:00:00Z",
+                "read_at": "2026-12-28T23:59:00Z",
+                "read_node": "N"
+              }
+            ],
+            "nodes": [
+              {
+                "node": "N",
+                "current": true
+              }
+            ]
+          },
+          {
+            "vendor": "codex",
+            "account": "team.a@example.com",
+            "plan": "max",
+            "windows": [
+              {
+                "name": "five_hour",
+                "left_pct": 91,
+                "resets_at": "2026-12-29T03:00:00Z",
+                "read_at": "2026-12-28T23:59:00Z",
+                "read_node": "N"
+              },
+              {
+                "name": "weekly",
+                "left_pct": 77,
+                "resets_at": "2027-01-03T01:00:00Z",
+                "read_at": "2026-12-28T23:59:00Z",
+                "read_node": "N"
+              }
+            ],
+            "nodes": [
+              {
+                "node": "N",
+                "current": true
+              }
+            ]
+          },
+          {
+            "vendor": "gemini",
+            "account": "lin.home@example.com",
+            "plan": "max",
+            "windows": [
+              {
+                "name": "five_hour",
+                "left_pct": 88,
+                "resets_at": "2026-12-29T03:00:00Z",
+                "read_at": "2026-12-28T23:59:00Z",
+                "read_node": "N"
+              },
+              {
+                "name": "weekly",
+                "left_pct": 90,
+                "resets_at": "2027-01-03T01:00:00Z",
+                "read_at": "2026-12-28T23:59:00Z",
+                "read_node": "N"
+              }
+            ],
+            "nodes": [
+              {
+                "node": "N",
+                "current": true
+              }
+            ]
+          },
+          {
+            "vendor": "grok",
+            "account": "lin.work@example.com",
+            "plan": "max",
+            "windows": [
+              {
+                "name": "weekly",
+                "left_pct": 57,
+                "resets_at": "2027-01-01T01:00:00Z",
+                "read_at": "2026-12-28T23:59:00Z",
+                "read_node": "N"
+              }
+            ],
+            "nodes": [
+              {
+                "node": "N",
+                "current": true
+              }
+            ]
+          }
+        ]
+      },
+      "view": {
+        "read_at": 1798502340000,
+        "rows": [
+          {
+            "key": "claude|lin.home@example.com",
+            "vendor": "claude",
+            "vendor_name": "Claude",
+            "name": "lin.home",
+            "first": true,
+            "five": {
+              "pct": 64,
+              "text": "64%",
+              "level": "ok"
+            },
+            "week": {
+              "pct": 88,
+              "text": "88%",
+              "level": "ok"
+            },
+            "reset": "週三",
+            "word": null,
+            "ring": {
+              "cell": {
+                "pct": 64,
+                "text": "64%",
+                "level": "ok"
+              },
+              "lines": [
+                "約 3 小時後重置",
+                "每週剩 88%"
+              ]
+            }
+          },
+          {
+            "key": "claude|lin.work@example.com",
+            "vendor": "claude",
+            "vendor_name": "Claude",
+            "name": "lin.work",
+            "first": true,
+            "five": {
+              "pct": 72,
+              "text": "72%",
+              "level": "ok"
+            },
+            "week": {
+              "pct": 41,
+              "text": "41%",
+              "level": "ok"
+            },
+            "reset": "週四",
+            "word": null,
+            "ring": {
+              "cell": {
+                "pct": 41,
+                "text": "41%",
+                "level": "ok"
+              },
+              "lines": [
+                "週四 09:00 重置",
+                "5 小時剩 72%"
+              ]
+            }
+          },
+          {
+            "key": "grok|lin.work@example.com",
+            "vendor": "grok",
+            "vendor_name": "Grok",
+            "name": "lin.work",
+            "first": true,
+            "five": null,
+            "week": {
+              "pct": 57,
+              "text": "57%",
+              "level": "ok"
+            },
+            "reset": "週五",
+            "word": null,
+            "ring": {
+              "cell": {
+                "pct": 57,
+                "text": "57%",
+                "level": "ok"
+              },
+              "lines": [
+                "週五 09:00 重置"
+              ]
+            }
+          },
+          {
+            "key": "codex|lin.work@example.com",
+            "vendor": "codex",
+            "vendor_name": "Codex",
+            "name": "lin.work",
+            "first": true,
+            "five": {
+              "pct": 24,
+              "text": "24%",
+              "level": "mid"
+            },
+            "week": {
+              "pct": 63,
+              "text": "63%",
+              "level": "ok"
+            },
+            "reset": "週六",
+            "word": null,
+            "ring": {
+              "cell": {
+                "pct": 24,
+                "text": "24%",
+                "level": "mid"
+              },
+              "lines": [
+                "約 3 小時後重置",
+                "每週剩 63%"
+              ]
+            }
+          }
+        ],
+        "all": [
+          {
+            "key": "claude|lin.home@example.com",
+            "vendor": "claude",
+            "vendor_name": "Claude",
+            "name": "lin.home",
+            "first": true,
+            "five": {
+              "pct": 64,
+              "text": "64%",
+              "level": "ok"
+            },
+            "week": {
+              "pct": 88,
+              "text": "88%",
+              "level": "ok"
+            },
+            "reset": "週三",
+            "word": null,
+            "ring": {
+              "cell": {
+                "pct": 64,
+                "text": "64%",
+                "level": "ok"
+              },
+              "lines": [
+                "約 3 小時後重置",
+                "每週剩 88%"
+              ]
+            }
+          },
+          {
+            "key": "claude|lin.work@example.com",
+            "vendor": "claude",
+            "vendor_name": "Claude",
+            "name": "lin.work",
+            "first": false,
+            "five": {
+              "pct": 72,
+              "text": "72%",
+              "level": "ok"
+            },
+            "week": {
+              "pct": 41,
+              "text": "41%",
+              "level": "ok"
+            },
+            "reset": "週四",
+            "word": null,
+            "ring": {
+              "cell": {
+                "pct": 41,
+                "text": "41%",
+                "level": "ok"
+              },
+              "lines": [
+                "週四 09:00 重置",
+                "5 小時剩 72%"
+              ]
+            }
+          },
+          {
+            "key": "claude|office.taipei@example.com",
+            "vendor": "claude",
+            "vendor_name": "Claude",
+            "name": "office.taipei",
+            "first": false,
+            "five": {
+              "pct": 95,
+              "text": "95%",
+              "level": "ok"
+            },
+            "week": {
+              "pct": 97,
+              "text": "97%",
+              "level": "ok"
+            },
+            "reset": "週一",
+            "word": null,
+            "ring": {
+              "cell": {
+                "pct": 95,
+                "text": "95%",
+                "level": "ok"
+              },
+              "lines": [
+                "約 3 小時後重置",
+                "每週剩 97%"
+              ]
+            }
+          },
+          {
+            "key": "grok|lin.work@example.com",
+            "vendor": "grok",
+            "vendor_name": "Grok",
+            "name": "lin.work",
+            "first": true,
+            "five": null,
+            "week": {
+              "pct": 57,
+              "text": "57%",
+              "level": "ok"
+            },
+            "reset": "週五",
+            "word": null,
+            "ring": {
+              "cell": {
+                "pct": 57,
+                "text": "57%",
+                "level": "ok"
+              },
+              "lines": [
+                "週五 09:00 重置"
+              ]
+            }
+          },
+          {
+            "key": "codex|lin.work@example.com",
+            "vendor": "codex",
+            "vendor_name": "Codex",
+            "name": "lin.work",
+            "first": true,
+            "five": {
+              "pct": 24,
+              "text": "24%",
+              "level": "mid"
+            },
+            "week": {
+              "pct": 63,
+              "text": "63%",
+              "level": "ok"
+            },
+            "reset": "週六",
+            "word": null,
+            "ring": {
+              "cell": {
+                "pct": 24,
+                "text": "24%",
+                "level": "mid"
+              },
+              "lines": [
+                "約 3 小時後重置",
+                "每週剩 63%"
+              ]
+            }
+          },
+          {
+            "key": "codex|team.a@example.com",
+            "vendor": "codex",
+            "vendor_name": "Codex",
+            "name": "team.a",
+            "first": false,
+            "five": {
+              "pct": 91,
+              "text": "91%",
+              "level": "ok"
+            },
+            "week": {
+              "pct": 77,
+              "text": "77%",
+              "level": "ok"
+            },
+            "reset": "週日",
+            "word": null,
+            "ring": {
+              "cell": {
+                "pct": 77,
+                "text": "77%",
+                "level": "ok"
+              },
+              "lines": [
+                "週日 09:00 重置",
+                "5 小時剩 91%"
+              ]
+            }
+          },
+          {
+            "key": "gemini|lin.home@example.com",
+            "vendor": "gemini",
+            "vendor_name": "Gemini",
+            "name": "lin.home",
+            "first": true,
+            "five": {
+              "pct": 88,
+              "text": "88%",
+              "level": "ok"
+            },
+            "week": {
+              "pct": 90,
+              "text": "90%",
+              "level": "ok"
+            },
+            "reset": "週日",
+            "word": null,
+            "ring": {
+              "cell": {
+                "pct": 88,
+                "text": "88%",
+                "level": "ok"
+              },
+              "lines": [
+                "約 3 小時後重置",
+                "每週剩 90%"
+              ]
+            }
+          }
+        ],
+        "briefs": [
+          {
+            "key": "claude|lin.home@example.com",
+            "vendor": "claude",
+            "vendor_name": "Claude",
+            "name": "lin.home",
+            "cell": {
+              "pct": 88,
+              "text": "88%",
+              "level": "ok"
+            },
+            "reset": "週三",
+            "reset_line": "週三重置"
+          },
+          {
+            "key": "codex|lin.work@example.com",
+            "vendor": "codex",
+            "vendor_name": "Codex",
+            "name": "lin.work",
+            "cell": {
+              "pct": 63,
+              "text": "63%",
+              "level": "ok"
+            },
+            "reset": "週六",
+            "reset_line": "週六重置"
+          },
+          {
+            "key": "gemini|lin.home@example.com",
+            "vendor": "gemini",
+            "vendor_name": "Gemini",
+            "name": "lin.home",
+            "cell": {
+              "pct": 90,
+              "text": "90%",
+              "level": "ok"
+            },
+            "reset": "週日",
+            "reset_line": "週日重置"
+          },
+          {
+            "key": "grok|lin.work@example.com",
+            "vendor": "grok",
+            "vendor_name": "Grok",
+            "name": "lin.work",
+            "cell": {
+              "pct": 57,
+              "text": "57%",
+              "level": "ok"
+            },
+            "reset": "週五",
+            "reset_line": "週五重置"
+          }
+        ],
+        "more": "還有 3 個帳號",
+        "foot": []
+      }
+    },
+    {
+      "name": "沒有帳號",
+      "max_rows": 8,
+      "roster": {
+        "now": "2026-12-29T00:00:00Z",
+        "accounts": []
+      },
+      "view": {
+        "read_at": null,
+        "rows": [],
+        "all": [],
+        "briefs": [],
+        "more": "",
+        "foot": []
+      }
+    }
+  ]
+}

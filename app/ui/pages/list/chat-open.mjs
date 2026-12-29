@@ -380,6 +380,7 @@ core.hub.on('asn:cmd', async c => {
   else if (c.op === 'mine-view') emit('asn:mine-view', { node: c.node, ok: await mineViewApi.available(c.node).catch(e => { console.info('[ASN] mine-view check failed', String(e?.message ?? e)); return null }) })
   else if (c.op === 'viewed-stop') { if (typeof c.id === 'string' && c.id) await stopBeingViewed(c.id) }
   else if (c.op === 'open-chat') { if (typeof c.id === 'string' && core.friends.has(c.id)) await openChat(c.id) }
+  else if (c.op === 'open-accounts') await openPanel('setting', 'accounts')
   else if (c.op === 'remote-update') { if (typeof c.node === 'string' && c.node) await remoteFlow.request(c.node) }
   else if (c.op === 'remote-update-look') await remoteFlow.look()
   else if (c.op === 'older') { const r = await loadOlder(c.id, Number.isInteger(c.toSeq) ? { toSeq: c.toSeq } : c.trim === true ? { trim: true } : undefined); emit('asn:older', { id: c.id, toSeq: c.toSeq, ...r }) }

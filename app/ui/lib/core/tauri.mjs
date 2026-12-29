@@ -409,6 +409,14 @@ export const linkApi = {
   openUrl: url => invoke('open_url', { url }),
   invitePending: () => invoke('invite_pending'),
 }
+export const quotaWidgetApi = {
+  view: ({ lang, offsetMin, refresh }) => invoke('quota_widget_view', { lang, offsetMin, refresh }),
+  prefs: () => invoke('quota_widget_prefs'),
+  pin: on => invoke('quota_widget_pin', { on }),
+  fold: on => invoke('quota_widget_fold', { on }),
+  fit: (w, h) => invoke('quota_widget_fit', { w, h }),
+  drag: () => invoke('quota_widget_drag'),
+}
 export const trayApi = {
   setUnread: n => invoke('set_tray_unread', { n }),
   setNotes: (waiting, quota) => invoke('set_tray_notes', { waiting, quota }),

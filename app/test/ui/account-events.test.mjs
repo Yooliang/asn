@@ -94,7 +94,7 @@ test('attach-cache-cleared：tauri.mjs 一載入就註冊，事件來了清掉�
 })
 
 test('每個視窗都收得到 attach-cache-cleared：所有視窗進入檔都載入 tauri.mjs（模組載入即註冊），含沒有 AsnCore 的子視窗', () => {
-  const entries = ['askpass', 'chat', 'list', 'login', 'onboard', 'panel', 'setup-progress', 'shot', 'toast']
+  const entries = ['askpass', 'chat', 'list', 'login', 'onboard', 'panel', 'quota-widget', 'setup-progress', 'shot', 'toast']
   for (const e of entries) {
     const src = read(`ui/pages/${e}/${e}.js`)
     const direct = /from '\.\.\/\.\.\/lib\/core\/tauri\.mjs'/.test(src)

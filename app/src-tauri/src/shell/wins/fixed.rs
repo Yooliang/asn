@@ -1,5 +1,6 @@
 use super::ui_scale_cmds::zoom_to;
-use tauri::{Manager, Runtime, WebviewWindow, WebviewWindowBuilder};
+use super::fit_screen::did;
+use tauri::{Manager, PhysicalSize, Runtime, WebviewWindow, WebviewWindowBuilder};
 
 const LOCK_SHRINKS: bool = cfg!(target_os = "linux");
 
@@ -7,6 +8,18 @@ pub fn fixed<'a, R: Runtime, M: Manager<R>>(b: WebviewWindowBuilder<'a, R, M>, k
     let (w, h) = (w * k, h * k);
     let b = b.inner_size(w, h).resizable(LOCK_SHRINKS);
     if LOCK_SHRINKS { b.min_inner_size(w, h).max_inner_size(w, h) } else { b }
+}
+
+pub fn refit(w: &WebviewWindow, (width, height): (u32, u32)) {
+    let size = PhysicalSize::new(width, height);
+    if LOCK_SHRINKS {
+        did("放開最小尺寸", w.set_min_size(None::<PhysicalSize<u32>>));
+        did("設最大尺寸", w.set_max_size(Some(size)));
+    }
+    did("改大小", w.set_size(size));
+    if LOCK_SHRINKS {
+        did("設最小尺寸", w.set_min_size(Some(size)));
+    }
 }
 
 pub fn fill_fixed(w: &WebviewWindow, k: f64) {

@@ -67,13 +67,44 @@ fn accounts_book() -> ledger_accounts::Accounts {
 #[cfg(feature = "gui")]
 #[cfg(desktop)]
 #[tauri::command]
-pub(super) async fn acct_roster(app: State<'_, App>, auth: State<'_, auth::AuthState>) -> Result<Value, String> {
+pub(super) async fn acct_roster(app: State<'_, App>, auth: State<'_, auth::AuthState>, kept: State<'_, quota_widget::kept::Kept>) -> Result<Value, String> {
+    roster_now(&app, &auth, &kept).await
+}
+
+#[cfg(feature = "gui")]
+#[cfg(desktop)]
+async fn roster_now(app: &App, auth: &auth::AuthState, kept: &quota_widget::kept::Kept) -> Result<Value, String> {
     let r = relay_of(&app)?;
     let still = auth.login_watch();
     let token = account::signing_token(&auth).await;
     let roster = r.acct_roster_signed(token.as_deref()).await?;
-    ACCOUNTS_DESK.remember(Box::new(still), &roster, heartbeat::now_ms() as i64);
+    let now = heartbeat::now_ms() as i64;
+    if still() {
+        kept.put(auth.status().email.as_deref(), &roster, now);
+    }
+    ACCOUNTS_DESK.remember(Box::new(still), &roster, now);
     Ok(roster)
+}
+
+#[cfg(feature = "gui")]
+#[cfg(desktop)]
+#[tauri::command]
+pub(super) async fn quota_widget_view(app: State<'_, App>, auth: State<'_, auth::AuthState>, kept: State<'_, quota_widget::kept::Kept>, lang: String, offset_min: i64, refresh: bool) -> Result<Value, String> {
+    let status = auth.status();
+    if !status.signed_in {
+        return Ok(serde_json::json!({ "signed_in": false, "failed": false, "view": null }));
+    }
+    let email = status.email.as_deref();
+    let now = heartbeat::now_ms() as i64;
+    if kept.due(email, refresh, now) {
+        if let Err(e) = roster_now(&app, &auth, &kept).await {
+            elog!("額度小工具讀不到帳號列表：{e}");
+            kept.fail(email);
+        }
+    }
+    let (roster, failed) = kept.read(email);
+    let ask = quota_widget::Ask { now, offset_min, lang: &lang, max_rows: quota_widget::DESK_ROWS };
+    Ok(serde_json::json!({ "signed_in": true, "failed": failed, "view": roster.map(|r| quota_widget::view(&r, &ask)) }))
 }
 
 #[cfg(feature = "gui")]

@@ -18,6 +18,7 @@ class MainActivity : TauriActivity() {
   companion object {
     /** 目前開著的主畫面（推播服務收到「權杖換新」時用來通知網頁）；沒開著就是 null */
     @Volatile var current: MainActivity? = null
+    const val OPEN_ACCOUNTS = "tw.yooliang.asn.OPEN_ACCOUNTS"
   }
 
   /** 推一則推播事件給網頁（window.__asnPushEvent）。內容是外殼自己組的 JSON（權杖已檢過格式），網頁不在就略過 */
@@ -55,6 +56,7 @@ class MainActivity : TauriActivity() {
       fgEvent(false)
       callVoice.onBackground()
       readAloud.onBackground()
+      QuotaDraw.redrawSoon(this)
     } finally {
       super.onStop()
     }
@@ -64,6 +66,19 @@ class MainActivity : TauriActivity() {
     super.onStart()
     fgEvent(true)
     AsnPush.clearShown(this)
+  }
+
+  override fun onNewIntent(intent: Intent) {
+    super.onNewIntent(intent)
+    if (intent.action != OPEN_ACCOUNTS) return
+    val w = webView ?: return setIntent(intent)
+    w.post { w.evaluateJavascript("window.__asnOpenEvent && window.__asnOpenEvent('{\"page\":\"accounts\"}')", null) }
+  }
+
+  fun takeOpenPage(): String {
+    if (intent?.action != OPEN_ACCOUNTS) return ""
+    intent.action = Intent.ACTION_MAIN
+    return "accounts"
   }
 
   fun photoEvent(json: String) {

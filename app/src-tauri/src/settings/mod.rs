@@ -17,7 +17,7 @@ pub use docs::NamesDoc;
 pub use raw::{me_flags, MeFlags};
 pub use raw::{load_text, patch_json, save_text, ChatsDoc, DraftsDoc, MeDoc, OnboardDoc, RawName, MAX_BYTES};
 #[cfg(desktop)]
-pub use docs::{AcctPrefsDoc, AgentSetupPrefsDoc, BridgeDoc, LaunchPrefsDoc, PiAutoDoc, QuotaReadersDoc, VoiceDoc};
+pub use docs::{AcctPrefsDoc, AgentSetupPrefsDoc, BridgeDoc, LaunchPrefsDoc, PiAutoDoc, QuotaReadersDoc, QuotaWidgetDoc, VoiceDoc};
 
 use serde::{de::DeserializeOwned, Serialize};
 use std::any::Any;

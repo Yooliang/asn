@@ -1,4 +1,4 @@
-const APP_PAGES = ['askpass', 'chat', 'list', 'login', 'onboard', 'panel', 'setup-progress', 'toast']
+const APP_PAGES = ['askpass', 'chat', 'list', 'login', 'onboard', 'panel', 'quota-widget', 'setup-progress', 'toast']
 const EVERY_PAGE = [...APP_PAGES, 'liff'].sort()
 
 export const SHEET_PAGES = Object.freeze({
