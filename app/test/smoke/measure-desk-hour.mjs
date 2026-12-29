@@ -16,11 +16,13 @@ const PACE = {
   slow: { mail_ms: 600000, for_ms: 150000, pull: false, list_ms: 300000 },
   none: null,
 }[paceOn]
+if (PACE && arg('mail')) PACE.mail_ms = Number(arg('mail'))
 
 const COUNT = `(() => {
   const n = (globalThis.__deskCalls = {})
   globalThis.__smokeAround.push(async (c, a, next) => {
     n[c] = (n[c] || 0) + 1
+    if (${JSON.stringify(arg('tells') === '1')} && c === 'update_remote_status') return { nodes: [], tells: true }
     try { return await next(c, a) } catch (e) { if (String(e).includes('not found')) return null; throw e }
   })
   const pace = ${JSON.stringify(PACE)}
