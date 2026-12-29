@@ -567,6 +567,8 @@ pub(crate) fn start_logged(relay: Arc<Relay>, data_dir: &Path, pace: Pace, log: 
     start_to(relay, data_dir, pace, Arc::new(move |r, _| ring_to.link.ring(r)), log, kind)
 }
 
+const PRESENCE_ASK: &str = "presence_ask";
+
 pub(crate) fn start_to(relay: Arc<Relay>, data_dir: &Path, pace: Pace, ring: RingTo, log: LogTo, kind: &'static str) -> Option<crate::rt::JoinHandle<()>> {
     let flags = crate::settings::peek_in::<crate::settings::NamesDoc>(data_dir).value;
     if !flags.link_enabled {
@@ -582,6 +584,14 @@ pub(crate) fn start_to(relay: Arc<Relay>, data_dir: &Path, pace: Pace, ring: Rin
             tell(line);
         }
     };
+    let asked = relay.clone();
+    let ring: RingTo = Arc::new(move |r, frame| {
+        if is(frame, "cmd") && frame["kind"] == PRESENCE_ASK {
+            asked.presence_wake.notify_one();
+        } else {
+            ring(r, frame);
+        }
+    });
     let sinks = Sinks { ring, health: Arc::new(health), log };
     let fetch = move || {
         let r = relay.clone();
