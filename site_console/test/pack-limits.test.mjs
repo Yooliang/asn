@@ -255,7 +255,7 @@ test('翻頁的查詢括號成對，兩張一起問時各用各的位置', () =>
   for (const text of [moreChecksQuery(list), moreFilesQuery(list)]) assert.match(text, /number:11\).*after:"a"[^]*number:12\).*after:"b"/);
 });
 
-async function readFiles(count, { flowAt = -1, moved = sha(1), stuck = false, workflows = false } = {}) {
+async function readFiles(count, { flowAt = -1, moved = sha(1), stuck = false, total = count, workflows = false } = {}) {
   const paths = Array.from({ length: count }, (_, i) => ({ path: i === flowAt ? FLOW : `app/ui/${i}.mjs`, changeType: 'MODIFIED' }));
   const page = (from) => ({ totalCount: count, nodes: paths.slice(from, from + 100), pageInfo: { hasNextPage: from + 100 < count, endCursor: `cur${from + 100}` } });
   const node = { ...pr(11, { head: sha(1) }), files: page(0) };
@@ -266,7 +266,7 @@ async function readFiles(count, { flowAt = -1, moved = sha(1), stuck = false, wo
       asked.push(after);
       if (after) assert.match(query, /p11:pullRequest\(number:11\)\{headRefOid /);
       return { repository: after
-        ? { p11: { headRefOid: moved, files: page(stuck ? 0 : after) } }
+        ? { p11: { headRefOid: moved, files: { ...page(stuck ? 0 : after), totalCount: total } } }
         : { p11: { state: 'OPEN', ...node }, mainline: { target: { history: { nodes: [] } } } } };
     },
     vouch: async (nodes) => nodes,
@@ -285,8 +285,8 @@ test('#8931 第 101 個以後才是檢查流程的檔：照樣要人工合', asy
   assert.match((await readFiles(186, { flowAt: 150 })).why, BY_HAND);
 });
 
-test('#8931 翻頁途中換了版本，或一直翻到同一頁：不算讀完，照舊當成可能有', async () => {
-  for (const odd of [{ moved: sha(2) }, { stuck: true }]) {
+test('#8931 翻頁途中換了版本、檔案數變了，或一直翻到同一頁：不算讀完，照舊當成可能有', async () => {
+  for (const odd of [{ moved: sha(2) }, { stuck: true }, { total: 120 }]) {
     const { asked, why, seen } = await readFiles(186, odd);
     assert.deepEqual([asked, seen], [[0, 100], 100]);
     assert.match(why, BY_HAND);
