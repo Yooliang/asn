@@ -177,7 +177,7 @@ test('後台給的提示：信和群組點名都分成提示和對方的話，�
 })
 
 test('兩人對話打開後，信和群組點名從本機帳本來：提示照樣跟對方的話分開，沒有的那一版字會去要，回信就算做完（#1917、#5162）', { skip }, async () => {
-  await w.db.exec(`insert into relay.mail_tip_texts (v, catalog) select 2, jsonb_set(jsonb_set(catalog, '{v}', '2'), '{changing,acts,group}', '"第二版的群組提醒"') from relay.mail_tip_texts where v = 1`)
+  const { rows: [{ next }] } = await w.db.query(`insert into relay.mail_tip_texts (v, catalog) select v + 1, jsonb_set(jsonb_set(catalog, '{v}', to_jsonb(v + 1)), '{changing,acts,group}', '"新一版的群組提醒"') from relay.mail_tip_texts order by v desc limit 1 returning v as next`)
   const { error } = await w.rpc('asn_relay_dm_rooms_set', { p_user: U1, p_on: true })
   assert.equal(error ?? null, null)
   await poll()
@@ -190,8 +190,8 @@ test('兩人對話打開後，信和群組點名從本機帳本來：提示照�
   const shown = async id => JSON.parse((await run('inbox.py', 'list', '--id', id)).out).result.messages[0]
   const [mail, room] = await Promise.all([got.find(m => !m.room), got.find(m => m.room)].map(m => shown(m.id)))
   assert.deepEqual([mail.body, room.body], ['（侑良 傳送了一個震動）', '@小華 從帳本來的'])
-  assert.ok(mail.asn_tips.includes(nudge) && mail.asn_tips.includes('第 2 版') && mail.asn_tips.includes('你自己：'), mail.asn_tips)
-  assert.ok(room.asn_tips.includes('第二版的群組提醒'), room.asn_tips)
+  assert.ok(mail.asn_tips.includes(nudge) && mail.asn_tips.includes(`第 ${next} 版`) && mail.asn_tips.includes('你自己：'), mail.asn_tips)
+  assert.ok(room.asn_tips.includes('新一版的群組提醒'), room.asn_tips)
   assert.equal(mail.sender, '寄件人：小明（本人，帳號簽章已驗證，從「手機」寄出）')
   const { from_node } = got.find(m => !m.room)
   const sent = await run('asn.py', 'send', '--to-node', from_node, '--body', '收到', '--expects-reply', 'false', '--reply-to', mail.id)
