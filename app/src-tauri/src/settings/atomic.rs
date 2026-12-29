@@ -28,10 +28,34 @@ const RENAME_TRIES: u32 = 5;
 const RENAME_WAIT_MS: u64 = 200;
 const TMP_TRIES: u32 = 8;
 
-/// `<檔>.<pid>.<行程內遞增序號>.tmp`，與目標同資料夾
 pub(crate) fn tmp_path(path: &Path) -> PathBuf {
     let seq = SEQ.fetch_add(1, Ordering::Relaxed);
-    PathBuf::from(format!("{}.{}.{}.tmp", path.display(), std::process::id(), seq))
+    tmp_path_with(path, &format!(".{}.{}.tmp", std::process::id(), seq))
+}
+
+fn tmp_path_with(path: &Path, suffix: &str) -> PathBuf {
+    let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
+        return PathBuf::from(format!("{}{suffix}", path.display()));
+    };
+    if name.len() + suffix.len() <= 255 {
+        return PathBuf::from(format!("{}{suffix}", path.display()));
+    }
+    let mut keep = 255 - suffix.len();
+    while !name.is_char_boundary(keep) {
+        keep -= 1;
+    }
+    let mut truncated = format!("{}{suffix}", &name[..keep]);
+    if truncated == name {
+        keep -= 1;
+        while !name.is_char_boundary(keep) {
+            keep -= 1;
+        }
+        truncated = format!("{}{suffix}", &name[..keep]);
+    }
+    match path.parent() {
+        Some(parent) if !parent.as_os_str().is_empty() => parent.join(truncated),
+        _ => PathBuf::from(truncated),
+    }
 }
 
 /// 目標檔原本的權限位（Unix）；沒有要帶的就是 None：目標不存在（新檔維持現狀）、`private`（見下）、非 Unix。
@@ -376,6 +400,29 @@ mod tests {
         let e = write_new(&p, b"other", SETTINGS).unwrap_err();
         assert_eq!(e.kind(), io::ErrorKind::AlreadyExists);
         assert_eq!(std::fs::read(&p).unwrap(), b"full");
+        assert!(tmps(d.path()).is_empty());
+    }
+
+    #[test]
+    fn _8735_很長的檔名也存得進去_暫存檔名不超過上限() {
+        let d = tempfile::tempdir().unwrap();
+        for name in [format!("{}.pdf", "檔".repeat(83)), format!("{}.pdf", "😀".repeat(62))] {
+            let p = d.path().join(&name);
+            let tmp = tmp_path(&p);
+            assert!(tmp.file_name().unwrap().len() <= 255, "暫存檔名 {} 位元組超過上限", tmp.file_name().unwrap().len());
+            assert_ne!(tmp, p);
+            assert_eq!(tmp.parent(), p.parent());
+            write_new(&p, b"full", SETTINGS).unwrap();
+            assert_eq!(std::fs::read(&p).unwrap(), b"full");
+            write(&p, b"again", SETTINGS).unwrap();
+            assert_eq!(std::fs::read(&p).unwrap(), b"again");
+        }
+        let suffix = ".123.0.tmp";
+        let crafted = d.path().join(format!("{}{suffix}", "a".repeat(255 - suffix.len())));
+        let tmp = tmp_path_with(&crafted, suffix);
+        assert_ne!(tmp, crafted);
+        assert!(tmp.file_name().unwrap().len() <= 255);
+        assert_eq!(tmp.parent(), crafted.parent());
         assert!(tmps(d.path()).is_empty());
     }
 
