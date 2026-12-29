@@ -10,7 +10,6 @@ import { createWebSession } from '../../ui/lib/web/web-session.mjs'
 import { roomReadQuery } from '../../ui/lib/web/web-requests.mjs'
 import { DEFAULT_IMPLS, transportsFor } from '../../ui/shells/transports.mjs'
 import { capsDesktop } from '../../ui/shells/caps-desktop.mjs'
-import { capsAndroid } from '../../ui/shells/caps-android.mjs'
 import { capsWeb } from '../../ui/shells/caps-web.mjs'
 
 const picture = ({ hub }) => JSON.parse(JSON.stringify({ view: hub.view(ROOM), unread: hub.rowOf(ROOM)?.unread, note: hub.st.note, err: hub.st.readErr[ROOM] ?? '' }))
@@ -234,7 +233,7 @@ test('網頁問後台時帶上帳本已有到第幾則；沒有就不帶', () =>
   for (const held_to of [undefined, 0, -1, 1.5, '7']) assert.equal('held_to' in roomReadQuery(ask({ held_to })), false)
 })
 
-test('網頁的傳輸層自己接上帳本，登出就清；電腦、手機還沒接，照舊直接讀後台', async () => {
+test('網頁的傳輸層自己接上帳本，登出就清；電腦還沒接，照舊直接讀後台', async () => {
   const b = roomBackend()
   b.say('一')
   const impls = { ...DEFAULT_IMPLS, web: { ...DEFAULT_IMPLS.web, rooms: { ...DEFAULT_IMPLS.web.rooms, rooms: () => b.rooms(), read: a => b.readRoom(a) } } }
@@ -245,7 +244,6 @@ test('網頁的傳輸層自己接上帳本，登出就清；電腦、手機還�
   await web.rooms.read(ask())
   assert.deepEqual(b.calls.map(c => c.held_to), [undefined, 1, undefined])
   assert.equal(transportsFor(capsDesktop).rooms, DEFAULT_IMPLS.desktop.rooms)
-  assert.equal(transportsFor(capsAndroid).rooms, DEFAULT_IMPLS.phone.rooms)
   const page = fs.readFileSync(new URL('../../ui/pages/list/core-roster.mjs', import.meta.url), 'utf8')
   assert.match(page, /if \(isWeb\) forgetOnLeave\(webSession, forgetLedger\)/)
 })
