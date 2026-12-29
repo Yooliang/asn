@@ -215,7 +215,10 @@ test('#4161 官網沒有 8 碼核准頁：/link/ 底下只剩公開設定，沒�
   assert.deepEqual(fs.readdirSync(pub('link')), ['config.mjs'])
   const { hosting } = JSON.parse(read('site_official/firebase.json'))
   const rules = [...(hosting.redirects ?? []), ...(hosting.rewrites ?? [])]
-  for (const r of rules) assert.doesNotMatch(r.source ?? r.regex, /^\/link|^\/?\*\*/, `${r.source ?? r.regex} 會接住 /link/`)
+  for (const { source, regex } of rules) {
+    if (regex) for (const at of ['/link', '/link/', '/link/index.html', '/link/config.mjs']) assert.doesNotMatch(at, new RegExp(regex.replaceAll('(?P<', '(?<')), `${regex} 會接住 ${at}`)
+    else assert.match(source, /^\/(?!link(?![\w-]))[\w.-]+(?=\/|$)/, `${source} 會接住 /link/`)
+  }
   const link = hosting.headers.filter(h => h.source.startsWith('/link'))
   assert.deepEqual(link.map(h => h.source), ['/link/config.mjs'])
   assert.equal(link[0].headers.find(x => x.key === 'Cache-Control').value, 'no-store', '已部署的雲端代理要讀到最新的公開設定')

@@ -75,7 +75,18 @@ https://web.myasn.app/**
 https://asn-message.web.app/**
 ```
 
-以前給官網核准頁用的六條（`https://myasn.app`、`https://www.myasn.app`、`https://asnmessenger.web.app` 各一條 `/link/` 與 `/link/**`）已經用不到：核准頁拿掉了（#4161），要從後台移除。最後兩條給網頁版（`site_webapp/deploy.mjs` 的 `WEBAPP_BASES`）：網頁版登入完成後導回打開登入的那個網址再加 `?state=`（`app/ui/lib/account/browser-login.mjs` 的 `returnUrl`），根網址也是登入入口（#6033），所以要用結尾 `/**`，只列長網址 `pages/list/list.html` 接不住根網址。不在清單裡的網址照舊不收。
+最後兩條給網頁版（`site_webapp/deploy.mjs` 的 `WEBAPP_BASES`）：網頁版登入完成後導回打開登入的那個網址再加 `?state=`（`app/ui/lib/account/browser-login.mjs` 的 `returnUrl`），根網址也是登入入口（#6033），所以要用結尾 `/**`，只列長網址 `pages/list/list.html` 接不住根網址。不在清單裡的網址照舊不收。
+
+下面六條是以前給官網 8 碼核准頁用的，頁面已經拿掉（#4161）。以前加過的要從後台移除，新架設的不用加：
+
+```
+https://myasn.app/link/
+https://myasn.app/link/**
+https://www.myasn.app/link/
+https://www.myasn.app/link/**
+https://asnmessenger.web.app/link/
+https://asnmessenger.web.app/link/**
+```
 
 Site URL 不用改。Google 與 GitHub 的授權回呼網址仍是 Supabase 提供的那一條，不用動。
 
