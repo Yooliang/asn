@@ -70,7 +70,25 @@ async fn _8823_補漏那次帶了在線回報_後台收了_自己那次就照補
     tokio::time::sleep(Duration::from_secs(400)).await;
     assert_eq!(reports(&calls), 1, "原本第十分鐘那次不用自己報");
     tokio::time::sleep(Duration::from_secs(201)).await;
-    assert_eq!(reports(&calls), 2, "沒有再搭補漏，照補漏那次往後十分鐘自己報");
+    assert_eq!(reports(&calls), 1, "多等一分鐘，同時到期的那次補漏會先帶走");
+    tokio::time::sleep(Duration::from_secs(60)).await;
+    assert_eq!(reports(&calls), 2, "沒有再搭補漏，照補漏那次往後十一分鐘自己報");
+    assert!(super::presence_loop::RIDE_SLACK < Duration::from_secs(150), "後台多給兩分半，多等的要在裡面");
+    h.abort();
+}
+
+#[tokio::test(start_paused = true)]
+async fn _8823_補漏每十分鐘帶著_跟自己報的十分鐘撞在同一刻也讓補漏帶_不會兩邊都報() {
+    let (r, calls, h) = riding().await;
+    tokio::time::sleep(Duration::from_secs(598)).await;
+    for round in 1..=6 {
+        if round > 1 {
+            tokio::time::sleep(Duration::from_secs(600)).await;
+        }
+        let _ = r.resume_asking("resume", Some(json!({"cursor": {}}))).unwrap();
+        r.resume_heard("resume", &Ok(json!({"v": 1, "presence": {"ok": true, "live_seconds": 600}})));
+        assert_eq!(reports(&calls), 1, "第 {round} 次補漏");
+    }
     h.abort();
 }
 
