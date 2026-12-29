@@ -12,11 +12,12 @@ import { t } from '../i18n/t.mjs'
 import { engineLabel } from '../roster/tabs.mjs'
 import { vendorOfEngine } from './partner-vendor.mjs'
 
-export const OPS = ['info', 'rename', 'model', 'close', 'handover', 'resume', 'restart', 'remove']
+export const INTERRUPT_OP = 'interrupt'
+export const OPS = ['info', 'rename', 'model', 'close', 'handover', 'resume', 'restart', 'remove', 'interrupt']
 export const ONLINE_OPS = ['info', 'rename', 'model', 'close', 'handover']
-export const ACP_OPS = ['info', 'rename', 'model', 'close', 'restart', 'handover']
+export const ACP_OPS = ['info', 'rename', 'model', 'close', 'restart', 'handover', 'interrupt']
 export const ACP_STOPPED_OPS = ['info', 'restart']
-export const OP_LABEL = { info: '詳情', rename: '改名', model: '切換模型', close: '關閉視窗', handover: '換班接手', resume: '喚醒', restart: '重開' }
+export const OP_LABEL = { info: '詳情', rename: '改名', model: '切換模型', close: '關閉視窗', handover: '換班接手', resume: '喚醒', restart: '重開', get [INTERRUPT_OP]() { return t('partner.interrupt') } }
 export const NOTE_MAX = 1000
 export const OP_TEXT = Object.freeze({ unknownOp: '不認得這個操作', noteTooLong: `補充的話最多 ${NOTE_MAX} 字` })
 export const OP_PROGRESS_TEXT = Object.freeze({
@@ -55,6 +56,9 @@ export const REASON = {
   otherEngine: '這位夥伴用的引擎尚未實機驗證，暫不開放從這裡管理視窗',
   alreadyOnline: '這個視窗在線上，不需要喚醒',
   restartOnlyAcp: '「重開」只用在 ASN 內建通道的工作者；一般視窗請用「換班接手」',
+  get notWorking() { return t('partner.interrupt_idle') },
+  get claudeInterrupt() { return t('partner.interrupt_claude') },
+  get piInterrupt() { return t('partner.interrupt_pi') },
   webRename: '網頁不能改視窗的名字，請在手機或電腦上改',
 }
 const ACP_WHY = {
@@ -66,6 +70,7 @@ export const PI_OPS = ['rename', 'model', 'close']
 const PI_WHY = {
   info: '這是 pi 視窗，詳情還沒開放',
   handover: '這是 pi 視窗，換班接手還沒開放',
+  get [INTERRUPT_OP]() { return REASON.piInterrupt },
   restart: REASON.restartOnlyAcp,
 }
 const PI_PROVIDER_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,49}$/
@@ -191,10 +196,12 @@ export function isManageable(friend, ctx = {}) {
   return e === 'claude' || e === 'acp' || e === 'pi' || (e === 'cloud' && cloudTakesOps(friend, ctx))
 }
 
-export const MENU_GROUPS = Object.freeze([['resume', 'restart'], ['model', 'info', 'rename', 'handover'], ['close']])
+export const MENU_GROUPS = Object.freeze([[INTERRUPT_OP, 'resume', 'restart'], ['model', 'info', 'rename', 'handover'], ['close']])
 export const MENU_KEYS = MENU_GROUPS.flat()
 export const opNeverWorks = (key, friend, ctx = {}) => MENU_KEYS.includes(key) && !isProcessEntry(friend) && isAiPartner(friend)
   && (!isManageable(friend, ctx) || (partnerEngine(friend) === 'cloud' && !CLOUD_OPS.includes(key)))
+const MAYBE_WORKING = ['busy', 'away', 'unknown']
+export const mayBeWorking = friend => friend?.pending !== true && MAYBE_WORKING.includes(friend?.status)
 export function menuItems(friend, ctx = {}) {
   if (!isAiPartner(friend, ctx)) return []
   const engine = partnerEngine(friend)
@@ -223,12 +230,13 @@ function itemReason(key, friend, engine, offline, ctx) {
   if (engine === 'acp') {
     if (!ACP_OPS.includes(key)) return ACP_WHY[key]
     if (offline) return `這個內建通道的工作者已離線，現在不能「${label}」`
-    if (friend.status === 'stopped' && !ACP_STOPPED_OPS.includes(key)) return `已停止，先按「重開」才能「${label}」`   // 20 字內（擁有者 #1227）
-    return gateReason(key, friend, ctx)
+    if (friend.status === 'stopped' && !ACP_STOPPED_OPS.includes(key)) return `已停止，先按「重開」才能「${label}」`
+    return gateReason(key, friend, ctx) || (key === INTERRUPT_OP && !mayBeWorking(friend) ? REASON.notWorking : '')
   }
   if (key === 'resume') return offline ? resumeReason(friend, ctx) : REASON.alreadyOnline
   if (key === 'restart') return REASON.restartOnlyAcp
   if (offline) return `這個視窗已離線，要先喚醒才能「${label}」`
+  if (key === INTERRUPT_OP) return mayBeWorking(friend) ? REASON.claudeInterrupt : REASON.notWorking
   return gateReason(key, friend, ctx) || unpairedReason(key, friend, ctx)
 }
 
@@ -400,8 +408,8 @@ const DONE_TEXT = {
   handover: '已換班，新視窗接手了',
   resume: '已喚醒，視窗開好了。',
   restart: '已重開，對話保留。',
+  get [INTERRUPT_OP]() { return t('partner.interrupt_done') },
 }
-// 換班接手的三個階段（電腦端用 detail 回報 stage:代號）
 export const HANDOVER_STEPS = [
   { key: 'handoff', text: '請前任寫交接' },
   { key: 'closing', text: '關閉前任視窗' },
@@ -448,9 +456,10 @@ export function isNoRecord(detail) {
   return d === NO_RECORD_TEXT || d === NO_RECORD_CODE
 }
 const REASON_PASSES = /稍後再試|請重新操作|暫時讀不到/
-const REASON_ENOUGH = /請|可選：|換個|不能|只能|無法|不支援|不合|沒有開|找不到這個|不存在了|已經在線上|的一樣/
+const REASON_ENOUGH = /請|可選：|換個|不能|只能|無法|不支援|不合|沒有開|找不到這個|不存在了|已經在線上|的一樣|不用停/
 function reasonText(detail) {
   const d = modernPageNames(String(detail ?? '').replace(/\s+/g, ' ').trim())
+  if (d.includes(`「${INTERRUPT_OP}」`)) return t('partner.interrupt_old')
   if (!d) return '沒有說明原因'
   if (d === 'expired') return STALE_TEXT
   return hasCjk(d) ? d.slice(0, 200) : '電腦端回報失敗'

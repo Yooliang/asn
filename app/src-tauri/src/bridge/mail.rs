@@ -60,6 +60,7 @@ pub struct Mail {
     pub from_agent: Option<String>,
     pub to_agent: Option<String>,
     pub meant: Option<crate::partner::id::PartnerId>,
+    pub tips: Option<Value>,
     pub body: String,
     pub trust: String,
     pub expects_reply: Option<bool>,
@@ -77,7 +78,6 @@ pub struct Mail {
     pub kind: Option<String>,
     /// 寄件節點是不是帳號擁有者名下的（後台選填布林；舊後台沒有＝None）
     pub from_owner: Option<bool>,
-    pub tips: Option<Value>,
 }
 
 impl Mail {
@@ -298,7 +298,7 @@ pub fn hold_late_line(received_ms: u64, auth: bool) -> String {
 }
 
 pub const BODY_ESCAPE_PREFIX: &str = "（內文）";
-const BODY_ESCAPE_HEADS: [&str; 21] = [tips::TIPS_HEAD, "[RELAY 來信]", "[RELAY 寄信]", "[RELAY 回信]", "寄件人：", "【要回信】", "你與收發室的往來記錄在：", "（語音通話：", "你是 ASN 的聊天對象：", "[群組 ", "順位：", super::rooms::CARD_HINT_HEAD, super::rooms::FROM_NOTE_HEAD, QUOTA_LATE_HEAD, AUTH_LATE_HEAD, AWAIT_LATE_HEAD, "[ASN 轉交未帶入內文]", "（收發室提醒）", "（收發室更正）", "（收發室）", super::core::short_fwd::SHORT_LINE];
+const BODY_ESCAPE_HEADS: [&str; 21] = ["[ASN 提示", "[RELAY 來信]", "[RELAY 寄信]", "[RELAY 回信]", "寄件人：", "【要回信】", "你與收發室的往來記錄在：", "（語音通話：", "你是 ASN 的聊天對象：", "[群組 ", "順位：", super::rooms::CARD_HINT_HEAD, super::rooms::FROM_NOTE_HEAD, QUOTA_LATE_HEAD, AUTH_LATE_HEAD, AWAIT_LATE_HEAD, "[ASN 轉交未帶入內文]", "（收發室提醒）", "（收發室更正）", "（收發室）", super::core::short_fwd::SHORT_LINE];
 
 pub fn escape_body(body: &str) -> String {
     let mut out = String::with_capacity(body.len());

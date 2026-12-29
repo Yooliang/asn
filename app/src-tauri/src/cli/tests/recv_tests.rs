@@ -112,7 +112,6 @@ fn once_有附件_body_多一行下載指令_另有_attachments_欄位_不含縮
     assert_eq!(j["expects_reply"], true);
     assert_eq!(j["body"], format!("看這隻\n〔照片〕cat.webp（image/webp，179 KB，1536×2048）下載：/x/asn-cli attach --id {}", uid(50)));
     assert_eq!(j["attachments"], json!([{"id": uid(50), "kind": "image", "name": "cat.webp", "mime": "image/webp", "bytes": 183422, "width": 1536, "height": 2048, "expired": false}]));
-    // 沒附件的信完全不變
     assert!(!to_line(&mail(2, "x"), Some("c"), &mut crate::bridge::mail::tips::TipTexts::at(std::path::Path::new("/nowhere"))).contains("attachments"));
 }
 

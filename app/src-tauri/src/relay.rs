@@ -113,6 +113,10 @@ pub struct Relay {
     trouble: Mutex<Option<String>>,
     #[cfg(desktop)]
     presence_link: presence_state::Link,
+    #[cfg(desktop)]
+    update_handed: crate::handed::Handed,
+    #[cfg(desktop)]
+    update_unsure: AtomicBool,
 }
 
 pub const UI_STALE_MS: u64 = 300_000;
@@ -193,6 +197,8 @@ mod presence_token_tests;
 mod presence_kind_5653_tests;
 #[cfg(test)]
 mod send_again_7111_tests;
+#[cfg(all(test, desktop))]
+mod update_again_8683_tests;
 #[cfg(test)]
 mod presence_state_tests;
 
@@ -214,7 +220,7 @@ pub(crate) mod presence_token;
 mod signed_calls;
 #[allow(unused_imports)]
 pub use self::entry::{cloudflare_error, never_reached_backend, fallback_of, global as entry_global, judge, Entry, Verdict};
-pub use self::presence_loop::{presence_loop, refuse_remote_requests, spawn_headless, HEADLESS_NO_SETUP, LOGIN_WINDOW_MODE, LOGIN_WINDOW_UNAVAILABLE, PRESENCE_EVERY_MS};
+pub use self::presence_loop::{presence_loop, refuse_remote_requests, spawn_headless, HEADLESS_NO_SETUP, LOGIN_WINDOW_MODE, login_window_unavailable, PRESENCE_EVERY_MS};
 #[cfg(desktop)]
 pub(crate) use self::presence_state::presence_jitter;
 #[allow(unused_imports)]

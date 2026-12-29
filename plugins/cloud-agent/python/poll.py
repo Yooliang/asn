@@ -848,6 +848,32 @@ def status_command(argv):
     return 4
 
 
+def names_in(out, key):
+    names = out.get(key)
+    return [n.strip() for n in names if isinstance(n, str) and n.strip()] if isinstance(names, list) else []
+
+
+def after_notes(out):
+    notes = []
+    missed, over = names_in(out, "unmatched"), names_in(out, "over_limit")
+    if missed:
+        notes.append("提醒：這則已貼出，但沒有點到 " + "、".join(f"@{n}" for n in missed) + "，群組裡沒有這個名字。")
+    if over:
+        notes.append("提醒：一則最多點名 8 位，" + "、".join(over) + " 沒有點到。請再傳一則點他們。")
+    quota = out.get("recipient_quota")
+    if isinstance(quota, dict) and quota.get("state") == "exhausted":
+        notes.append("提醒：這封信已寄出，但對方額度可能不夠、已經停止回應。" + reset_text(quota.get("resets_at")))
+    return notes
+
+
+def reset_text(at):
+    try:
+        t = datetime.fromisoformat(re.sub(r"\.\d+", "", str(at)).replace("Z", "+00:00")).astimezone(timezone(timedelta(hours=8)))
+    except ValueError:
+        return ""
+    return f"預計台北時間 {t.year}/{t.month}/{t.day} {t:%H:%M:%S} 重置。"
+
+
 def command(argv):
     if argv == ["ledger"]:
         return answer_ask()
@@ -867,8 +893,8 @@ def command(argv):
         return 1
     print(json.dumps([status, out], ensure_ascii=False))
     if status == 200:
-        if out.get("unmatched"):
-            print("提醒：這則已貼出，但沒有點到 " + "、".join(f"@{n}" for n in out["unmatched"]) + "，群組裡沒有這個名字。", file=sys.stderr)
+        for note in after_notes(out):
+            print(note, file=sys.stderr)
         return 0
     if not out["unsure"]:
         print(f"沒有送出（HTTP {status} {out.get('error') or ''}）", file=sys.stderr)

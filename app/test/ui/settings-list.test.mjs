@@ -58,6 +58,7 @@ const defaults = () => {
     { token: 'groupDim', includes: [dimLabel(DEFAULT_DIMS.groupDim)] },
     { token: 'file.me.groupOrder', includes: ['空清單'] },
     { token: 'sortBy', startsWith: SORT_BYS.find(s => s.key === DEFAULT_SORT_BY).label },
+    { token: 'rowLine', startsWith: '沒選過' },
     { token: 'skin', includes: [SKIN_LABEL[DEFAULT_SKIN]] },
     { token: 'avatar-style',startsWith: avatarStyleOf(undefined).name },
     { token: 'frame', includes: [FRAME_LABEL[normalizeFrame(undefined)]] },

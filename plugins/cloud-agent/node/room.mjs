@@ -6,6 +6,8 @@ const WHY = {
   unknown_agent: '：這個名字不在你的名單上。名字要先寫進 ASN_CLOUD_NAMES，等 recv 回報後才能用',
 }
 
+const namesIn = list => (Array.isArray(list) ? list : []).map(n => (typeof n === 'string' ? n.trim() : '')).filter(Boolean)
+
 async function missingOnPost(room, seq, as, items, ids) {
   const unsure = why => new Fail(EXIT_ATTACH_MISSING, `訊息已發出，但讀不回來、不確定附件有沒有附上（${why}）。不要重發，先用 read 看那一則`)
   const r = await api('room_read', { query: `&room=${encodeURIComponent(room)}${as}&since=${seq - 1}&limit=1` }).catch(e => { throw unsure(e.message) })
@@ -52,7 +54,9 @@ async function main(argv) {
     const r = await postOnce('room_post', { room: a.room, body, ...(as ? { as_agent: as } : {}), ...(ids.length ? { attachment_ids: ids } : {}) }, x => Number.isInteger(x.seq))
       .catch(e => { throw e.unsure ? new Fail(4, `不確定這則有沒有貼出去，先問群組裡的人有沒有看到再重貼（${e.message}）`) : e })
     console.log(`posted seq=${r.seq} mentions=${(r.mentions ?? []).join(',')}`)
-    if (r.unmatched?.length) console.log(`提醒：這則已貼出，但沒有點到 ${r.unmatched.map(n => `@${n}`).join('、')}，群組裡沒有這個名字。`)
+    const missed = namesIn(r.unmatched), over = namesIn(r.over_limit)
+    if (missed.length) console.log(`提醒：這則已貼出，但沒有點到 ${missed.map(n => `@${n}`).join('、')}，群組裡沒有這個名字。`)
+    if (over.length) console.log(`提醒：一則最多點名 8 位，${over.join('、')} 沒有點到。請再傳一則點他們。`)
     const lack = ids.length ? await missingOnPost(a.room, r.seq, as ? `&as_agent=${encodeURIComponent(as)}` : '', items, ids) : []
     if (lack.length) throw new Fail(EXIT_ATTACH_MISSING, `訊息已發出，但 ${lack.join('、')} 沒附上。不要重發整則，另外再發一次沒附上的檔`)
   } else throw new Fail(1, '用法：node room.mjs list | read --room X [--as 名字] | post --room X --body "…" [--as 名字] [--file <路徑>]…')
