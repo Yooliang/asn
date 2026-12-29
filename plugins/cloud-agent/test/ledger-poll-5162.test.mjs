@@ -276,7 +276,7 @@ for (const [name, make] of [['poll.py', cloud], ['Muse', muse]]) {
     const real = w.st.extra
     w.st.extra = (action, p) => {
       if (action === 'room_read' && p.by_node && p.room === 'dm-1') return [403, { error: 'not_member' }]
-      if (action === 'room_read' && p.by_node && p.room === 'dm-2') return [200, { views: [] }]
+      if (action === 'room_read' && p.by_node && p.room === 'dm-2') return [200, { messages: [], views: [] }]
       return real(action, p)
     }
     await at.poll()
