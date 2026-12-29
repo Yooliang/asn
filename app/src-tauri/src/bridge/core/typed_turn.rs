@@ -1,10 +1,8 @@
 use super::typed_mail::Stage;
 use super::*;
+use crate::i18n::text;
 use crate::ledger_pace::{TURN_GONE_MS, TURN_SETTLE_MS, TURN_START_MS};
 use roster::ModTurn;
-
-const CUT: &str = "視窗中途結束，這一輪沒有做完";
-const NOT_SENT: &str = "外掛沒有把它送進視窗";
 
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct Turn {
@@ -110,7 +108,7 @@ impl Core {
             self.finish_typed(id).await;
         } else {
             self.note_cut(id);
-            self.requeue_typed(id, CUT, false).await;
+            self.requeue_typed(id, &text("zh-Hant", "mail.turn_cut", &[]), false).await;
         }
     }
 
@@ -156,7 +154,7 @@ impl Core {
     pub(super) async fn typed_refused(&mut self, id: &str) -> bool {
         let ours = self.waits_for_turn(id);
         if ours {
-            self.requeue_typed(id, NOT_SENT, true).await;
+            self.requeue_typed(id, &text("zh-Hant", "mail.typed_not_in", &[]), true).await;
         }
         ours
     }
