@@ -164,11 +164,17 @@ pub fn end_text(reason: &str) -> &'static str {
         "window_gone" => "這位夥伴的視窗關掉或重開了，這次觀看已經結束",
         "seal_failed" => "那台電腦這次沒能把畫面傳過來，請稍後再看一次；一直這樣的話，請重新啟動那台的 ASN",
         "ctl_lost" => "那台電腦連不上伺服器，已經停止傳畫面，等它連上網路後再看一次",
+        "no_response" => "那台沒有回應，可能睡著或沒開 ASN，打開後再試一次",
         "not_allowed" => "那台電腦剛剛關掉了允許別台查看，這次觀看已經結束",
         "session_gone" => "那台電腦找不到這次觀看，已經結束，請再看一次",
         "input_idle" => "太久沒有打字，這次已經結束",
         _ => "這次觀看結束了",
     }
+}
+
+pub const WAIT_ACCEPT_GIVE_UP_S: u64 = 120;
+pub fn accept_timed_out(accepted: bool, waited_s: u64) -> bool {
+    !accepted && waited_s >= WAIT_ACCEPT_GIVE_UP_S
 }
 
 pub const REMOTE_OFF: &str = "帳號設定關掉了「允許我的其他設備替你的電腦開新夥伴」，所以看不了別台的畫面，也不能遠端打字。要用請在電腦或手機的「設定 → 安全性」把它打開，再按一次「終端」";
@@ -371,6 +377,23 @@ mod tests {
         // 開始收之前送的幅會漏掉：被看的那台補送的間隔要比這邊等接受的間隔長
         #[cfg(desktop)]
         assert!(WAIT_ACCEPT_EVERY_S * 1000 < crate::view_stream::RESEND_SAME_MS);
+    }
+
+    #[test]
+    fn 那台約兩分鐘沒接受就結束_8725() {
+        assert_eq!(WAIT_ACCEPT_GIVE_UP_S, 120);
+        assert!(!accept_timed_out(false, WAIT_ACCEPT_GIVE_UP_S - 1), "還沒滿兩分鐘：繼續等");
+        assert!(accept_timed_out(false, WAIT_ACCEPT_GIVE_UP_S), "滿兩分鐘還沒接受：結束");
+        assert!(!accept_timed_out(true, WAIT_ACCEPT_GIVE_UP_S * 5), "已經接受：在看不受影響");
+        assert_eq!(end_text("no_response"), "那台沒有回應，可能睡著或沒開 ASN，打開後再試一次");
+        let lib = crate::settings::src_scan::module_source("lib.rs").replace("\r\n", "\n");
+        let desk = lib.split("\nfn start_remote_view(").nth(1).expect("有 start_remote_view").split("\n}\n").next().unwrap();
+        let d = include_str!("view_d.rs").replace("\r\n", "\n");
+        let phone = d.split("async fn run_view<").nth(1).expect("有 run_view").split("\n#[cfg(test)]").next().unwrap();
+        for (name, body) in [("電腦", desk), ("手機", phone)] {
+            assert!(body.contains("accept_timed_out(eph.is_none()"), "{name}：等接受的迴圈要查兩分鐘");
+            assert!(body.contains("Scope::View &&") && body.contains("\"no_response\""), "{name}：只限看畫面，結束原因講沒回應");
+        }
     }
 
     #[test]

@@ -18,8 +18,8 @@ async function until(what, ok) {
   assert.fail(`等不到：${what}`)
 }
 
-async function rig({ signed = true, badSig = false, failReports = false, clock, nearEnd = false, hold = false } = {}) {
-  const advance = failReports || nearEnd
+async function rig({ signed = true, badSig = false, failReports = false, clock, nearEnd = false, hold = false, wait = false } = {}) {
+  const advance = failReports || nearEnd || wait
   const t = await subtle.generateKey({ name: 'Ed25519' }, true, ['sign'])
   const calls = []
   const events = []
@@ -206,6 +206,7 @@ test('#4406 那台一直送解不開的畫面就結束並說原因；時間到�
   assert.equal(r.views.open(), 0, '名額放掉')
   const late = await rig({ nearEnd: true })
   await late.views.start('t-node', '小乙', '工作機')
+  late.state.status = 'accepted'
   await until('結束', () => ended(late).length === 1)
   assert.equal(ended(late)[0][1].text, '時間到了，要再看請再按一次')
 })
@@ -313,4 +314,24 @@ test('#4406 即時頻道送了心跳沒有回音，下一次就重新連線；�
   assert.equal(s.sent.filter(m => m.event === 'heartbeat').length, 2, '沒回音不再送')
   assert.equal(s.closed, true)
   assert.deepEqual(timers.map(([, ms]) => ms), [CHANNEL_RETRY_MIN_MS])
+})
+
+test('#8725 網頁看畫面：那台約兩分鐘沒接受就結束並講原因，不等滿十分鐘', async () => {
+  const r = await rig({ wait: true })
+  await r.views.start('t-node', '小乙', '工作機')
+  await until('結束', () => ended(r).length === 1)
+  assert.equal(ended(r)[0][1].text, '那台沒有回應，可能睡著或沒開 ASN，打開後再試一次')
+  assert.equal(r.views.open(), 0, '名額放掉')
+  assert.equal(r.calls.at(-1)[1].state, 'ended', '結束時跟後台說')
+  const reports = r.calls.filter(([a, b]) => a === 'term_view_report' && b.state === 'watching').length
+  assert.ok(reports <= 70, `約兩分鐘就結束，不是一直等：回報 ${reports} 次`)
+})
+
+test('#8725 網頁看畫面：兩分鐘內接受照常看，不被兩分鐘切掉', async () => {
+  const r = await rig({ wait: true })
+  await r.views.start('t-node', '小乙', '工作機')
+  r.state.status = 'accepted'
+  await until('開了頻道', () => r.state.onEvent !== null)
+  await until('結束', () => ended(r).length === 1)
+  assert.equal(ended(r)[0][1].text, '時間到了，要再看請再按一次', '接受後照常看到到期，不是兩分鐘沒回應')
 })
