@@ -113,6 +113,7 @@ export function partnerOpBody({ body }) {
     if (chars(t) > NOTE_MAX) throw bad(OP_TEXT.noteTooLong)
     if (t) out.note = t
   }
+  if (op === 'handover' && body.with_handoff === true) out.with_handoff = true
   return out
 }
 

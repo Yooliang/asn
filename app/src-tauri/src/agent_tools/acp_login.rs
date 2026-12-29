@@ -9,11 +9,15 @@ const ASK_ID: u64 = 2;
 const NOT_LOGGED_IN: i64 = -32000;
 const LINE_MAX: usize = 4 * 1024 * 1024;
 
+fn odd_answer(v: &Value) -> String {
+    crate::i18n::text("zh-Hant", "mcode.odd_answer", &[("answer", &v.to_string().chars().take(200).collect::<String>())])
+}
+
 fn verdict(v: &Value) -> Result<bool, String> {
     match (v.pointer("/result/sessions").is_some_and(Value::is_array), v.pointer("/error/code").and_then(Value::as_i64)) {
         (true, None) => Ok(true),
         (_, Some(NOT_LOGGED_IN)) => Ok(false),
-        _ => Err(format!("看不懂它的回答：{}", v.to_string().chars().take(200).collect::<String>())),
+        _ => Err(odd_answer(v)),
     }
 }
 
@@ -41,7 +45,7 @@ fn ask(spawner: &dyn Spawner, exe: &Path, args: &[&str], (method, params): (&str
                 }
             }
             ReadLine::Timeout => break Err(NoAnswer::Timeout),
-            ReadLine::Eof => break Err(NoAnswer::Other("它沒回答就結束了".into())),
+            ReadLine::Eof => break Err(NoAnswer::Other(crate::i18n::text("zh-Hant", "mcode.quit_early", &[]))),
         }
     });
     p.kill_tree();
@@ -61,7 +65,7 @@ pub(super) fn logged_in(exe: &Path, args: &[&str], timeout: Duration) -> Option<
     let nowhere = std::env::temp_dir().join("asn-login-check-no-such-folder").display().to_string();
     let told = match ask(&clean_spawner(), exe, args, list_in(&nowhere), timeout) {
         Ok(v) => verdict(&v),
-        Err(NoAnswer::Timeout) => Err("等不到它回答".into()),
+        Err(NoAnswer::Timeout) => Err(crate::i18n::text("zh-Hant", "mcode.no_answer", &[])),
         Err(NoAnswer::Other(e)) => Err(e),
     };
     note(match &told { Ok(true) => "in", Ok(false) => "out", Err(_) => "unknown" });
@@ -71,11 +75,11 @@ pub(super) fn logged_in(exe: &Path, args: &[&str], timeout: Duration) -> Option<
 pub(super) fn models_from(answer: &Value) -> VendorModels {
     let v = Vendor::Minimax;
     if answer.pointer("/error/code").and_then(Value::as_i64) == Some(NOT_LOGGED_IN) {
-        return VendorModels::unavailable(v, Code::NotLoggedIn, "它說還沒登入");
+        return VendorModels::unavailable(v, Code::NotLoggedIn, crate::i18n::text("zh-Hant", "mcode.signed_out", &[]));
     }
     let listed = answer.get("result").map(crate::bridge::engines::acp::listed_models).unwrap_or_default();
     if listed.is_empty() {
-        return VendorModels::error(v, Code::ParseFailed, format!("看不懂它的回答：{}", answer.to_string().chars().take(200).collect::<String>()));
+        return VendorModels::error(v, Code::ParseFailed, odd_answer(answer));
     }
     VendorModels::listed(v, listed.into_iter().map(|id| ModelEntry { name: id.clone(), id }).collect())
 }
@@ -84,16 +88,16 @@ fn models_asked(spawner: &dyn Spawner, exe: &Path, args: &[&str], cwd: &Path, ti
     let open = ("session/new", json!({ "cwd": cwd.display().to_string(), "mcpServers": [] }));
     match ask(spawner, exe, args, open, timeout) {
         Ok(v) => models_from(&v),
-        Err(NoAnswer::Timeout) => VendorModels::error(Vendor::Minimax, Code::Timeout, "等不到它回答"),
+        Err(NoAnswer::Timeout) => VendorModels::error(Vendor::Minimax, Code::Timeout, crate::i18n::text("zh-Hant", "mcode.no_answer", &[])),
         Err(NoAnswer::Other(e)) => VendorModels::error(Vendor::Minimax, Code::SpawnFailed, e),
     }
 }
 
 pub(super) fn mcode_models(timeout: Duration, asked_by_user: bool) -> VendorModels {
     match super::resolve_binary("mcode") {
-        Some(_) if !asked_by_user && known_out(&TOLD, Instant::now()) => VendorModels::unavailable(Vendor::Minimax, Code::NotLoggedIn, "剛才問過，還沒登入"),
+        Some(_) if !asked_by_user && known_out(&TOLD, Instant::now()) => VendorModels::unavailable(Vendor::Minimax, Code::NotLoggedIn, crate::i18n::text("zh-Hant", "mcode.signed_out_before", &[])),
         Some(exe) => models_asked(&clean_spawner(), &exe, &["acp"], &std::env::temp_dir(), timeout),
-        None => VendorModels::unavailable(Vendor::Minimax, Code::NotInstalled, "這台電腦找不到 mcode"),
+        None => VendorModels::unavailable(Vendor::Minimax, Code::NotInstalled, crate::i18n::text("zh-Hant", "mcode.missing", &[])),
     }
 }
 

@@ -6,8 +6,7 @@ use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-const NO_HANDOVER_YET: &str = "這台電腦的 ASN 還不能替這類工作者換班";
-const NEW_TALK_WAIT: std::time::Duration = std::time::Duration::from_secs(10);
+const NEW_TALK_WAIT: std::time::Duration = std::time::Duration::from_secs(60);
 
 pub trait AcpAdmin: Send + Sync {
     fn has_worker(&self, key: &WorkerKey) -> bool;
@@ -21,7 +20,7 @@ pub trait AcpAdmin: Send + Sync {
     }
     fn stop(&self, key: &WorkerKey) -> Result<Value, String>;
     fn halt_turn(&self, _key: &WorkerKey) -> Result<Value, String> {
-        Err("這台電腦的 ASN 還不能停下這類工作者的這一輪".into())
+        Err(crate::i18n::text("zh-Hant", "partner.interrupt_cannot", &[]))
     }
     fn set_model(&self, _key: &WorkerKey, _model: &str) -> Result<Value, String> {
         Err("這台電腦的 ASN 還不能切換這類工作者的模型".into())
@@ -38,14 +37,14 @@ pub trait AcpAdmin: Send + Sync {
         Err("這台電腦的 ASN 還不能替這類工作者改名".into())
     }
     fn ready_to_hand_over(&self, _key: &WorkerKey) -> Result<(), String> {
-        Err(NO_HANDOVER_YET.into())
+        Err(crate::i18n::text("zh-Hant", "handoff.cannot", &[]))
     }
     fn hold_mail(&self, _key: &WorkerKey, _hold: bool) {}
     fn write_handoff(&self, _key: &WorkerKey, _ask: &str) -> Result<String, NoHandoff> {
-        Err(NoHandoff { why: NO_HANDOVER_YET.into(), try_new_chat: false })
+        Err(NoHandoff { why: crate::i18n::text("zh-Hant", "handoff.cannot", &[]), try_new_chat: false })
     }
     fn take_over(&self, _key: &WorkerKey, _first_words: &str) -> Result<Value, String> {
-        Err(NO_HANDOVER_YET.into())
+        Err(crate::i18n::text("zh-Hant", "handoff.cannot", &[]))
     }
     fn new_chat(&self, key: &WorkerKey, note: &str) -> Result<Value, String>;
     fn session_holder(&self, _session_id: &str) -> Option<String> {
@@ -360,7 +359,7 @@ impl AcpAdminImpl {
         }
         if let Err(e) = mark_handed_over(&self.adopted_file, key) {
             if let Some(env) = (self.adopt)() {
-                env.store.note(format!("acp: 換新對話後接手名冊沒有更新，重開 ASN 可能接回之前的對話：{e}"));
+                env.store.note(format!("acp: takeover book not updated after the new session; a restart may resume the old one: {e}"));
             }
         }
     }

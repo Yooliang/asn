@@ -33,7 +33,6 @@ pub fn inbox_dir(home: &Path) -> PathBuf {
 
 pub const STATE_SOURCE: &str = "pi-registry";
 pub const USAGE_EXT: u64 = 3;
-const WAITS_FOR_YOU: &str = "等你回答";
 const ASKED_MAX: usize = 60;
 pub const OLD_EXT_DETAIL: &str = "ASN 的 pi 擴充較舊，請更新";
 
@@ -105,7 +104,7 @@ pub(crate) fn running_tasks(home: &Path, sid: &str, now_ms: u64) -> Option<Vec<c
 
 fn asked(asking: &Value) -> String {
     let title = clean_line(asking.get("title").and_then(Value::as_str).unwrap_or_default(), ASKED_MAX);
-    if title.is_empty() { WAITS_FOR_YOU.into() } else { format!("{WAITS_FOR_YOU}：{title}") }
+    if title.is_empty() { crate::i18n::text("zh-Hant", "pi.waits_for_you", &[]) } else { crate::i18n::text("zh-Hant", "pi.waits_for_you_on", &[("title", &title)]) }
 }
 
 fn clean_line(s: &str, max: usize) -> String {
@@ -205,7 +204,7 @@ pub fn write_past_hold(home: &Path, sid: &str, id: &str, to: &str, text: &str, n
 }
 
 fn spool(dir: &Path, id: &str, to: &str, text: &str, now_ms: u64) -> Result<(), String> {
-    std::fs::create_dir_all(dir).map_err(|e| format!("建立收件匣失敗：{e}"))?;
+    std::fs::create_dir_all(dir).map_err(|e| crate::i18n::text("zh-Hant", "pi.no_inbox", &[("why", &e.to_string())]))?;
     let pending = waiting_mail(dir).map_or(0, |m| m.len());
     let target = dir.join(format!("{id}.json"));
     if pending >= INBOX_MAX_PENDING && !target.exists() {

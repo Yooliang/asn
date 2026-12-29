@@ -99,8 +99,7 @@ pub fn parse_minimax(v: &Value, now_ms: i64) -> Result<Vec<Value>, Failure> {
         Some(0) => {}
         Some(1004 | 2049) => return Err(Failure::Auth),
         Some(2057) => return Err(Failure::WrongKey),
-        Some(code) => return Err(Failure::Other(format!("回傳失敗狀態 {code}"))),
-        None => return Err(Failure::Other("回傳失敗狀態".into())),
+        code => return Err(Failure::Other(crate::i18n::text("zh-Hant", "quota.odd_status", &[("code", &code.map_or_else(|| "?".into(), |c| c.to_string()))]))),
     }
     let list = v["model_remains"].as_array().ok_or(Failure::Other("缺少額度欄位".into()))?;
     let row = list.iter().find(|m| m["model_name"] == "general").ok_or(Failure::Other("缺少額度欄位".into()))?;

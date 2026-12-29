@@ -62,5 +62,5 @@ test('寄不出去：說原因、算沒寄過，同樣的檔案再寄一次照�
   expect(ok).toContain('sent id=9')
   expect(ok).not.toContain('不必說的')
   await send({ room: 'g1', body: '沒有檔案' }, [])
-  expect(ran.map(r => r.init?.timeoutMs)).toEqual([300000, 300000, 300000, 300000, 60000])
+  expect(ran.map(r => r.init?.timeoutMs)).toEqual([300000, 300000, 300000, 300000, 120000])
 })

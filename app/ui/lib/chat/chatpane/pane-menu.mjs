@@ -43,7 +43,7 @@ export function usePaneMenu({ props, draft, replying, composeEl, isRoom, canRepl
     closeMenu()
     held = touch
     if (touch) globalThis.getSelection?.()?.removeAllRanges()
-    msgMenu.value = { m, picked: touch ? '' : picked, mode: touch ? 'touch' : 'mouse', at: { x: at.clientX, y: at.clientY }, rect: { left, top, width, height }, align: `al-${lay(m.k).align}`, tone: `tone-${lay(m.k).tone}`, mine: m.k === 'me', cont: !!bubble.closest('.msg')?.classList.contains('l-cont'), line: isLine.value, html: bodyHtml(shownBody(m).text || quotable(m), m), selecting: false }
+    msgMenu.value = { m, picked: touch ? '' : picked, mode: touch ? 'touch' : 'mouse', at: { x: at.clientX, y: at.clientY }, rect: { left, top, width, height }, align: `al-${lay(m.k).align}`, tone: `tone-${lay(m.k).tone}`, mine: m.k === 'me', cont: !!bubble.closest('.msg')?.classList.contains('l-cont'), line: isLine.value, html: bodyHtml(shownBody(m).text || quotable(m), m, -1), selecting: false }
     release = props.menuHold?.(closeMenu) ?? null
   }
   const press = createRowPress({ onLong: ({ m }, at) => open(m, at) })
@@ -123,7 +123,7 @@ export function usePaneMenu({ props, draft, replying, composeEl, isRoom, canRepl
     closeMenu()
     const target = replyTarget(s.m, { friend: props.friend, meName: selfNameIn(props.friend, props.me), index: props.log.indexOf(s.m) })
     if (!target) return
-    replying.value = { ...target, seq: undefined, mention: '' }
+    replying.value = { ...target, seq: undefined, mention: '', quiet: true }
     draft.value = draftWithMention(draft.value, label, menuTargets.value)
     nextTick(() => { const box = composeEl.value; box?.focus(); box?.setSelectionRange?.(box.value.length, box.value.length) })
   }

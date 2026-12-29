@@ -1,4 +1,5 @@
 use super::*;
+use crate::bridge::mail::tips::now_v;
 
 fn tips(v: u64, quota: &str) -> Value {
     json!({ "v": v, "at": "2023-11-14T22:13:20Z", "vendor": "claude", "acts": [], "status": [{ "who": "self", "quota": { "state": quota }, "state": "idle" }] })
@@ -12,7 +13,7 @@ fn kept(h: &H, room: &str, seat: &str) -> Value {
 
 #[tokio::test]
 async fn _1917_兩人對話從帳本收_提示照樣放在內文前面_和舊路逐字相同_帳本留著當時那份() {
-    let l = letter(1, json!({ "tips": tips(1, "ok") }));
+    let l = letter(1, json!({ "tips": tips(now_v(), "ok") }));
     let (mut old, mut new) = (harness(&TWO).await, harness(&TWO).await);
     new.fr.pair(&[(HER, "T-乙")]);
     new.core.pull("startup", T0 + 1).await;
@@ -23,7 +24,7 @@ async fn _1917_兩人對話從帳本收_提示照樣放在內文前面_和舊路
     let t = new.texts().join("\n");
     assert!(t.contains("[ASN 提示 固定]") && t.contains("你自己：額度還夠，閒著"), "{t}");
     assert!(new.texts() == old.texts(), "走帳本的\n{t}\n走信箱的\n{}", old.texts().join("\n"));
-    assert_eq!(kept(&new, ROOM, HER), tips(1, "ok"));
+    assert_eq!(kept(&new, ROOM, HER), tips(now_v(), "ok"));
 }
 
 #[tokio::test]
@@ -31,7 +32,7 @@ async fn _1917_重開後從帳本再交_提示還是當時那份() {
     let mut h = harness(&TWO).await;
     h.fr.pair(&[(HER, "T-乙")]);
     h.core.pull("startup", T0 + 1).await;
-    h.fr.say(1, letter(1, json!({ "tips": tips(1, "exhausted") })));
+    h.fr.say(1, letter(1, json!({ "tips": tips(now_v(), "exhausted") })));
     h.core.pull_mail("bell-mail", T0 + 2).await;
     assert_eq!(h.said().len(), 1);
     std::fs::remove_file(h.work.path().join("pending.json")).unwrap();
@@ -60,7 +61,7 @@ async fn _1917_群組從帳本收_提示也在() {
     let mut h = harness(&TWO).await;
     h.fr.st.lock().unwrap().dm.on = true;
     let mut g = group(3, &["T~T-乙"], &[(2, "T-乙")]);
-    g["messages"][1]["tipsFor"] = json!({ "T-乙": tips(1, "ok") });
+    g["messages"][1]["tipsFor"] = json!({ "T-乙": tips(now_v(), "ok") });
     h.group(g);
     h.core.pull("startup", T0 + 1).await;
     let t = h.texts().join("\n");

@@ -45,7 +45,7 @@ async fn minimax_兩個地區都試_一邊收了就算數() {
 
 #[cfg(target_os = "linux")]
 pub(super) mod minimax_key_on_linux {
-    use super::super::creds::{delete_sealed, keyring_guards, read_sealed, sealed_path, write_sealed, NO_KEY};
+    use super::super::creds::{delete_sealed, keyring_guards, read_sealed, sealed_path, write_sealed, no_key};
     use crate::keystore::{is_sealed, SecretStore, StoreErr, LOCKED};
     use std::sync::Mutex;
     use zeroize::Zeroizing;
@@ -111,7 +111,7 @@ pub(super) mod minimax_key_on_linux {
     fn 存得進去讀得回來_檔案裡看不到_key_也看不到信箱() {
         let (d, ring) = (home(), Ring::default());
         assert!(keyring_guards(&ring, d.path()));
-        assert_eq!(read_sealed(&ring, d.path(), "a@x.test"), Err(NO_KEY.into()));
+        assert_eq!(read_sealed(&ring, d.path(), "a@x.test"), Err(no_key()));
         write_sealed(&ring, d.path(), "a@x.test", "key-of-a").unwrap();
         write_sealed(&ring, d.path(), "b@x.test", "key-of-b").unwrap();
         write_sealed(&ring, d.path(), "a@x.test", "newer-key-of-a").unwrap();
@@ -125,7 +125,7 @@ pub(super) mod minimax_key_on_linux {
         assert_eq!(std::fs::metadata(&file).unwrap().permissions().mode() & 0o777, 0o600);
         delete_sealed(d.path(), "a@x.test").unwrap();
         delete_sealed(d.path(), "a@x.test").unwrap();
-        assert_eq!(read_sealed(&ring, d.path(), "a@x.test"), Err(NO_KEY.into()));
+        assert_eq!(read_sealed(&ring, d.path(), "a@x.test"), Err(no_key()));
         assert_eq!(read_sealed(&ring, d.path(), "b@x.test").as_deref(), Ok("key-of-b"), "只刪那一個帳號");
     }
 
@@ -159,7 +159,7 @@ pub(super) mod minimax_key_on_linux {
         std::fs::copy(sealed_path(d.path(), "a@x.test"), sealed_path(d.path(), "b@x.test")).unwrap();
         assert!(read_sealed(&ring, d.path(), "b@x.test").is_err());
         std::fs::write(sealed_path(d.path(), "a@x.test"), "plain").unwrap();
-        assert_eq!(read_sealed(&ring, d.path(), "a@x.test"), Err(NO_KEY.into()));
+        assert_eq!(read_sealed(&ring, d.path(), "a@x.test"), Err(no_key()));
     }
 
     #[test]
@@ -216,7 +216,7 @@ pub(super) mod minimax_key_on_linux {
         use super::super::{Failure, Source};
         let said = |why: &str| Failure::Stored(why.into()).user_text(Source::MiniMax);
         assert_eq!(said(LOCKED), "系統金鑰圈鎖著，解鎖後一分鐘內會自動再讀");
-        for why in [NO_KEY, "存檔解不開", "系統金鑰庫裡找不到這台的金鑰，需要重新登入或重新配對"] {
+        for why in [no_key().as_str(), "存檔解不開", "系統金鑰庫裡找不到這台的金鑰，需要重新登入或重新配對"] {
             assert_eq!(said(why), "讀不到存好的 key，請移除後重新加入", "{why}");
         }
     }

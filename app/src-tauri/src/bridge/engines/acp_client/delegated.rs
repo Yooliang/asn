@@ -71,7 +71,7 @@ impl Delegated {
                     return;
                 }
                 Err(e) => {
-                    (self.log)(format!("問不到子代理還在不在做（第 {n} 次）：{}", e.message));
+                    (self.log)(format!("subagent status unknown, try {n}: {}", e.message));
                     if e.code == Some(NO_SUCH_METHOD) || !rpc.alive() {
                         return;
                     }
@@ -88,7 +88,7 @@ impl Delegated {
             let one = json!({ "sessionId": sid, "targetSessionId": child.id, "limit": 1 });
             match rpc.request("mcode/session/delegation/transcript", one, WAIT_MS).await {
                 Ok(told) => told["updates"].to_string().hash(&mut words),
-                Err(e) => return (self.log)(format!("問不到子代理做到哪裡：{}", e.message)),
+                Err(e) => return (self.log)(format!("subagent transcript unknown: {}", e.message)),
             }
         }
         let now = words.finish();
@@ -101,7 +101,7 @@ impl Delegated {
     pub(super) async fn stop(self: &Arc<Self>, rpc: Rpc, sid: String) {
         let told: Result<Value, RpcError> = rpc.request("mcode/session/delegation/stop", json!({ "sessionId": sid }), WAIT_MS).await;
         if let Err(e) = told {
-            (self.log)(format!("子代理沒有停下來：{}", e.message));
+            (self.log)(format!("subagent did not stop: {}", e.message));
         }
         self.ask(rpc, sid);
     }

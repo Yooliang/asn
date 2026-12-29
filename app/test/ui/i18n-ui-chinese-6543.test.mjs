@@ -39,6 +39,8 @@ const FIT_KEYS_OK = ['fit', 'note']
 const BLOCK_KINDS_OK = ['code', 'h', 'li', 'note', 'p', 'pt']
 const DATA_WORDS = new Set([...GUIDE_KEYS_OK, ...FIT_KEYS_OK, 'k', 't'])
 
+const COMPUTED_IMPORT = /\bimport\s*\((?!\s*(?:'[^']*'|"[^"]*")\s*\))/
+
 const articleProblem = text => {
   const bare = String(text).replace(/\r\n/g, '\n').replace(/'(?:\\.|[^'\\\n])*'/g, "''")
   const body = /^export default \[\n([\s\S]*)\]\n?$/.exec(bare)?.[1]
@@ -70,10 +72,11 @@ test('#6543 說明文章的資料夾：只有文章資料，每支都由 guides.
     for (const guide of mod.default) assert.equal(guideProblem(guide), '', `${name}：${guide.title}`)
   }
   const ui = path.join(root, 'ui')
-  const users = fs.readdirSync(ui, { recursive: true }).map(f => String(f).split(path.sep).join('/'))
-    .filter(f => /\.(mjs|js|html)$/.test(f) && !f.startsWith('vendor/') && !`app/ui/${f}`.startsWith(CONTENT_DIRS[0]))
-    .filter(f => /\bguides\//.test(fs.readFileSync(path.join(ui, f), 'utf8')))
+  const uiFiles = fs.readdirSync(ui, { recursive: true }).map(f => String(f).split(path.sep).join('/')).filter(f => /\.(mjs|js|html)$/.test(f) && !f.startsWith('vendor/'))
+  const usersOf = re => uiFiles.filter(f => !`app/ui/${f}`.startsWith(CONTENT_DIRS[0]) && re.test(fs.readFileSync(path.join(ui, f), 'utf8'))).sort()
+  const users = usersOf(/\bguides\//)
   assert.deepEqual(users, ['lib/settings/guides.mjs'], '只有 guides.mjs 可以引用文章檔')
+  assert.deepEqual(usersOf(COMPUTED_IMPORT), ['lib/avatar/avatar-style.mjs', 'lib/photo/webp-canvas.mjs', 'lib/web/web-boot.mjs'], '路徑要算出來才載入的只有這三支（都是載 vendor 裡的檔）；其他請寫固定路徑')
 })
 
 test('#6543 自證：文章檔裡塞程式、多一個匯出、引用別的檔或怪欄位都會被抓，Windows 換行不算錯', () => {
@@ -92,6 +95,8 @@ test('#6543 自證：文章檔裡塞程式、多一個匯出、引用別的檔�
     good.replace(/\]\n$/, "]\nexport const BTN = ['取消']\n"),
     good.replace(/^/, "const BTN = '取消'\n"),
   ]) assert.notEqual(articleProblem(bad), '', bad)
+  for (const ok of ["import('./a.mjs')", 'import( "./a.mjs" )', "import x from './a.mjs'"]) assert.doesNotMatch(ok, COMPUTED_IMPORT)
+  for (const bad of ["import('./gui' + 'des/a.mjs')", 'import(`./a.mjs`)', 'import(where)', "import(['./a', '.mjs'].join(''))"]) assert.match(bad, COMPUTED_IMPORT)
   const guide = { key: 'a', title: '甲', sub: '乙', words: '丙', phone: { fit: 'phone' }, web: { fit: 'part', note: '丁' }, blocks: [{ k: 'p', t: '戊' }] }
   assert.equal(guideProblem(guide), '')
   assert.equal(guideProblem({ ...guide, button: '取消' }), '欄位')

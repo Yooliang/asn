@@ -228,7 +228,7 @@ fn pi_換班_它寫不了交接_馬上說原因_不等三小時_信還給它() {
             put(&home, OLD, 4001, json!({ "cwd": cwd.clone(), "model": "MiniMax-M3.1", "provider": "minimax", "failedMails": failed }));
         });
         let res = hand_over(&r);
-        assert!(res.status == "failed" && res.detail.contains(told) && res.detail.contains("舊視窗還在"), "{}", res.detail);
+        assert!(res.status == "failed" && res.detail.contains(told) && res.detail.contains(if new_chat { "它照舊" } else { "舊視窗還在" }), "{}", res.detail);
         assert!(r.os().slept.load(Ordering::SeqCst) < 100_000, "{error}");
         assert_eq!((res.detail.contains("按「開新對話」"), res.result.is_some_and(|v| v["next"] == "new_chat")), (new_chat, new_chat), "{error}：對話壞了才叫人開新對話");
         untouched(&r);

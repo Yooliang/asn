@@ -328,6 +328,7 @@ export function buildOpRequest(friend, op, input = {}) {
   if (op === 'handover') {
     const note = String(input.note ?? '').trim()
     if (note) req.note = note
+    if (partnerEngine(friend) === 'acp' && !isAdoptable(friend)) req.with_handoff = true
   }
   return req
 }

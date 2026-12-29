@@ -169,7 +169,7 @@ pub fn run(entries: Vec<KnownEntry>, deps: &dyn Deps) -> Status {
         if i > 0 {
             deps.finished(&entries[i - 1]);
         }
-        let mut fail = |st: &mut Status, why: String| st.failed.push(Failed { name: e.name.clone(), reason: why });
+        let fail = |st: &mut Status, why: String| st.failed.push(Failed { name: e.name.clone(), reason: why });
         if !resumable(&e.engine) && !codex::back(e) {
             fail(&mut st, ENGINE_MANUAL.to_string());
             continue;

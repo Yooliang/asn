@@ -2,7 +2,7 @@ use super::*;
 use crate::bridge::engines::acp_admin::AcpAdmin;
 use crate::bridge::engines::acp_config::WorkerKey;
 use crate::bridge::engines::acp_worker::handoff::NoHandoff;
-use crate::bridge::engines::acp_worker::test_hooks::fail_spawn_in;
+use crate::bridge::engines::acp_worker::test_hooks::{fail_spawn_in, net_wait_for};
 
 async fn blocking<T: Send + 'static>(admin: &ByShown, who: &str, f: impl FnOnce(&dyn AcpAdmin, WorkerKey) -> T + Send + 'static) -> T {
     let (a, key) = (admin.0.clone(), admin.0.key_of(who).unwrap());
@@ -144,4 +144,23 @@ async fn _1917_agy_寫交接再換班_新對話從第一輪開始() {
     assert!(text.contains("寫交接") && text.contains("第2輪"), "{text}");
     blocking(&admin, "Gemini", |a, k| a.take_over(&k, "你是下一任")).await.unwrap();
     assert!(mail(&mut h, 2, "Gemini", "二").await.contains("第1輪 full 含說明"), "{:?}", h.bodies());
+}
+
+#[tokio::test]
+async fn _1917_寫交接時斷線_說服務連不上_不叫人開新對話_原本的對話留著() {
+    let offline = Err(NoHandoff { why: "它那邊的服務暫時連不上".into(), try_new_chat: false });
+    let state = tempfile::tempdir().unwrap();
+    let (mut h, admin) = acp_rig("斷線甲", &state).await;
+    mail(&mut h, 1, "斷線甲", "先聊一句").await;
+    wait_not_busy(&admin, "斷線甲").await;
+    assert_eq!(write(&admin, "斷線甲", "@@NET").await, offline);
+    assert!(mail(&mut h, 2, "斷線甲", "接著做").await.contains("第2輪"), "{:?}", h.bodies());
+
+    let state = tempfile::tempdir().unwrap();
+    net_wait_for("斷線乙", 50);
+    let mut h = eh(Some(json!([worker("斷線乙", "agy-stream", json!({}))])), &[("FAKE_AGY_STATE", &state.path().display().to_string())], "acp", &[]).await;
+    let admin = ByShown(h.set.acp_admin().unwrap());
+    mail(&mut h, 1, "斷線乙", "一").await;
+    wait_not_busy(&admin, "斷線乙").await;
+    assert_eq!(write(&admin, "斷線乙", "@@NET").await, offline);
 }

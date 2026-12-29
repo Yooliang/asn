@@ -20,16 +20,23 @@ pub(super) fn cred_target(email: &str) -> String {
     format!("{CRED_TEST_PREFIX}{email}")
 }
 
-pub(super) const NO_KEY: &str = "找不到 key";
+pub(super) fn no_key() -> String {
+    crate::i18n::text("zh-Hant", "quota.no_key", &[])
+}
+
+pub(super) fn no_keyring() -> String {
+    crate::i18n::text("zh-Hant", "quota.no_keyring", &[])
+}
+
 pub(super) const STORED_AGAIN_MS: i64 = 60_000;
 
-pub(super) fn key_help(why: &str) -> &'static str {
+pub(super) fn key_help(why: &str) -> String {
     if why == crate::keystore::LOCKED {
-        "系統金鑰圈鎖著，解鎖後一分鐘內會自動再讀"
-    } else if why == NO_KEYRING {
-        "這台電腦現在連不到系統金鑰圈，讀不到存好的 key；請打開金鑰圈後重開 ASN"
+        crate::i18n::text("zh-Hant", "quota.key_locked_read", &[])
+    } else if why == no_keyring() {
+        crate::i18n::text("zh-Hant", "quota.key_no_ring", &[])
     } else {
-        "讀不到存好的 key，請移除後重新加入"
+        crate::i18n::text("zh-Hant", "quota.key_unreadable", &[])
     }
 }
 
@@ -38,7 +45,7 @@ mod place {
     use super::*;
 
     pub fn read(_home: &Path, email: &str) -> Result<String, String> {
-        cred::read(&cred_target(email)).ok_or_else(|| NO_KEY.to_string())
+        cred::read(&cred_target(email)).ok_or_else(no_key)
     }
 
     pub fn write(_home: &Path, email: &str, key: &str) -> Result<(), String> {
@@ -93,11 +100,11 @@ mod place {
     use super::*;
 
     pub fn read(_home: &Path, _email: &str) -> Result<String, String> {
-        Err(NO_KEY.into())
+        Err(no_key())
     }
 
     pub fn write(_home: &Path, _email: &str, _key: &str) -> Result<(), String> {
-        Err(NO_KEYRING.into())
+        Err(no_keyring())
     }
 
     pub fn delete(_home: &Path, _email: &str) -> Result<(), String> {
@@ -115,8 +122,6 @@ mod place {
 
 pub(super) use place::{delete as delete_minimax_key, has as has_minimax_key, read as minimax_key, supported as minimax_supported, write as store_minimax_key};
 
-pub(super) const NO_KEYRING: &str = "這台沒有系統金鑰庫";
-
 #[cfg(target_os = "linux")]
 mod sealed {
     use super::*;
@@ -133,7 +138,7 @@ mod sealed {
     }
 
     fn wrap<S: SecretStore>(store: S, home: &Path, email: &str) -> Result<SecretWrap<S>, String> {
-        wrap_with(store, &dir_of(home), Purpose::MiniMaxKey, &file_of(email)).ok_or_else(|| NO_KEYRING.to_string())
+        wrap_with(store, &dir_of(home), Purpose::MiniMaxKey, &file_of(email)).ok_or_else(no_keyring)
     }
 
     pub fn keyring_guards<S: SecretStore>(store: S, home: &Path) -> bool {
@@ -146,11 +151,11 @@ mod sealed {
     }
 
     pub fn read_sealed<S: SecretStore>(store: S, home: &Path, email: &str) -> Result<String, String> {
-        let bytes = std::fs::read(sealed_path(home, email)).map_err(|e| if e.kind() == std::io::ErrorKind::NotFound { NO_KEY.to_string() } else { format!("讀不到 key 的存檔：{e}") })?;
+        let bytes = std::fs::read(sealed_path(home, email)).map_err(|e| if e.kind() == std::io::ErrorKind::NotFound { no_key() } else { crate::i18n::text("zh-Hant", "quota.key_file_unreadable", &[("why", &e.to_string())]) })?;
         if !is_sealed(&bytes) {
-            return Err(NO_KEY.into());
+            return Err(no_key());
         }
-        String::from_utf8(wrap(store, home, email)?.unprotect(&bytes)?).map_err(|_| NO_KEY.to_string())
+        String::from_utf8(wrap(store, home, email)?.unprotect(&bytes)?).map_err(|_| no_key())
     }
 
     pub fn delete_sealed(home: &Path, email: &str) -> Result<(), String> {

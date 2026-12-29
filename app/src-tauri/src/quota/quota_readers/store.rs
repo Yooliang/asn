@@ -24,7 +24,7 @@ impl Failure {
     pub fn text(&self) -> String {
         match self {
             Failure::Auth => "登入失效，要重新登入".into(),
-            Failure::WrongKey => "不是訂閱方案的 key".into(),
+            Failure::WrongKey => crate::i18n::text("zh-Hant", "quota.key_not_plan", &[]),
             Failure::Stored(s) | Failure::Other(s) => s.clone(),
         }
     }
@@ -35,9 +35,9 @@ impl Failure {
         match (self, who) {
             (Failure::Auth, Source::Grok) => "Grok 登入已過期，請在這台開一次 Grok 或重新登入".into(),
             (Failure::Auth, Source::Gemini) => "Gemini 登入已過期，請在這台開一次 agy 或重新登入".into(),
-            (Failure::Auth, Source::MiniMax) => "MiniMax 不接受這把 key，請移除後重新加入".into(),
-            (Failure::Stored(why), _) => key_help(why).into(),
-            (Failure::WrongKey, _) => "這把 key 查不到方案額度，請移除後改用訂閱方案的 key".into(),
+            (Failure::Auth, Source::MiniMax) => crate::i18n::text("zh-Hant", "quota.minimax_refused", &[]),
+            (Failure::Stored(why), _) => key_help(why),
+            (Failure::WrongKey, _) => crate::i18n::text("zh-Hant", "quota.key_no_plan", &[]),
             (Failure::Auth, Source::ClaudeExtra(name)) => format!("Claude（{name}）登入已過期，請重新登入這個帳號"),
             (Failure::Other(s), Source::ClaudeExtra(name)) => format!("Claude（{name}）：{}", plain_other(s)),
             (Failure::Other(s), _) => plain_other(s),

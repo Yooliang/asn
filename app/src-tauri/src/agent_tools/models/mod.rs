@@ -189,7 +189,7 @@ impl VendorModels {
                 Ok(l) => l,
                 Err(e) => return Self::error(v, Code::ParseFailed, e),
             },
-            Vendor::Minimax => return serde_json::from_str(text).map_or_else(|e| Self::error(v, Code::ParseFailed, format!("不是 JSON：{e}")), |a| super::acp_login::models_from(&a)),
+            Vendor::Minimax => return serde_json::from_str(text).map_or_else(|e| Self::error(v, Code::ParseFailed, crate::i18n::text("zh-Hant", "mcode.not_json", &[("why", &e.to_string())])), |a| super::acp_login::models_from(&a)),
             Vendor::Grok => match parse::parse_grok(text) {
                 Ok(g) => g.models,
                 Err(parse::GrokFail::NotLoggedIn) => return Self::unavailable(v, Code::NotLoggedIn, "grok models 第一行說還沒登入（照樣列了型號，但不當成可用清單）"),
@@ -503,7 +503,7 @@ pub async fn probe_uncached(v: Vendor, asked_by_user: bool) -> VendorModels {
         Vendor::Grok => return probe_grok_real().await,
         Vendor::Minimax => {
             let asked = tokio::task::spawn_blocking(move || super::acp_login::mcode_models(PROBE_TIMEOUT, asked_by_user)).await;
-            return asked.unwrap_or_else(|e| VendorModels::error(v, Code::SpawnFailed, format!("讀取工作中斷：{e}")));
+            return asked.unwrap_or_else(|e| VendorModels::error(v, Code::SpawnFailed, crate::i18n::text("zh-Hant", "models.read_broken", &[("why", &e.to_string())])));
         }
         Vendor::Codex => (&["debug", "models"], codex_env_from(&os_vars()), false),
     };

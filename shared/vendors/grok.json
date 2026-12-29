@@ -87,7 +87,7 @@
         },
         "handover": {
           "status": "done",
-          "why": "用真的 Grok 接假模型試過，沒在 Windows 試；換好後等下一封信來才接著做"
+          "why": "用真的 Grok 接假模型試過，沒在 Windows 試"
         },
         "auto-handover": {
           "status": "done",

@@ -1,5 +1,5 @@
 import { newClientId } from '../../core/client-id.mjs'
-import { composeReply, quoteLine } from '../reply-quote.mjs'
+import { composeReply, quoteLine, replyNow } from '../reply-quote.mjs'
 import { attachmentFromFile } from '../../photo/photo-canvas.mjs'
 import { pendFailText, pendKind, makePreviewUrl, releasePreviewUrl, SENT_HOLD_MS, SENT_POLL_MS } from '../../photo/pending-attach.mjs'
 
@@ -57,7 +57,7 @@ export function usePanePending({ props, fid, draftKey, drafts, replying, giveBac
     if (drafts.read(key).trim() !== caption) return ''
     drafts.write(key, '')
     const quoted = reply?.target
-    if (quoted && replying.value === quoted) replying.value = null
+    if (quoted && drafts.quote(key) === quoted) drafts.setQuote(key, null)
     return caption
   }
 
@@ -94,7 +94,7 @@ export function usePanePending({ props, fid, draftKey, drafts, replying, giveBac
     const seen = mineAttachIds(props.log)
     patch(id, { state: 'busy', error: '' })
     if (reply) h.reply = reply
-    const asked = h.reply?.sent ? null : h.reply?.target
+    const asked = h.reply?.sent ? null : replyNow(h.reply?.target, owner === fid() ? props.friend : null)
     const quote = { reply_to: asked?.seq }
     if (h.photo) Object.assign(h.photo, quote)
     if (asked) caption = composeReply(asked, caption.trim() || (asked.mention && `@${asked.mention}`)) || quoteLine(asked.author, asked.excerpt)
