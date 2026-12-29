@@ -1,24 +1,18 @@
-//! 「命令列帶 `--resume <對話編號>` 的活 Claude 程序」判斷。視窗剛開、session 檔還沒寫出來的那段空檔，
-//! 只有程序表看得到它。自動接回（auto_resume）與手動喚醒（partner_ops::resume）共用，兩邊對「已經在開」的看法才一致。
-//! 只回有沒有，不回傳也不記錄命令列內容。
-//! 另有 [`session_holders`]：「這段對話現在有哪些活著的 Claude 視窗在用」的共用判斷（sessions 記錄加命令列），回視窗名與 pid。
 use serde_json::Value;
 
-/// 命令列是不是接續這段對話：`--resume <編號>`、`-r <編號>`、`--resume=<編號>`、`--session-id <編號>`（引號與大小寫以外逐字相同）。
-/// 只回有沒有，不回傳也不記錄命令列內容
 pub(crate) fn cmdline_resumes(cmdline: &str, session: &str) -> bool {
     if session.is_empty() {
         return false;
     }
     let toks: Vec<&str> = cmdline.split_whitespace().map(|t| t.trim_matches('"')).collect();
+    let forked = split_cmdline(cmdline).1.iter().any(|a| a == "--fork-session");
     toks.iter().enumerate().any(|(i, t)| match *t {
-        "--resume" | "-r" | "--session-id" => toks.get(i + 1).is_some_and(|v| *v == session),
-        _ => t.strip_prefix("--resume=").is_some_and(|v| v == session),
+        "--session-id" => toks.get(i + 1).is_some_and(|v| *v == session),
+        "--resume" | "-r" => !forked && toks.get(i + 1).is_some_and(|v| *v == session),
+        _ => !forked && t.strip_prefix("--resume=").is_some_and(|v| v == session),
     })
 }
 
-/// 程序表裡有沒有「活著、而且命令列接續這段對話」的 Claude 程序（只看 claude／node 的程序，不逐一讀所有程序的命令列）。
-/// 讀不到命令列的程序當作不是
 pub(crate) fn process_resumes(procs: &[super::switch::Proc], alive: &dyn Fn(u32) -> bool, cmdline: &dyn Fn(u32) -> Option<String>, session: &str) -> bool {
     procs.iter().filter(|p| p.name.starts_with("claude") || p.name == "node.exe" || p.name == "node").any(|p| alive(p.pid) && cmdline(p.pid).is_some_and(|c| cmdline_resumes(&c, session)))
 }
@@ -438,6 +432,68 @@ mod tests {
         };
         let h = session_holders(&os, &os.processes(), &[], SID, None);
         assert_eq!(h, vec![Holder { pid: 400, name: None }]);
+    }
+
+    #[test]
+    fn 分身接續的那段不算佔用_分身自己的新對話照舊算() {
+        let own = "0b1d2c3e-aaaa-4bbb-8ccc-444455556666";
+        for c in [
+            format!("claude.exe -p --resume {SID} --fork-session"),
+            format!("claude.exe --fork-session -p --resume {SID}"),
+            format!("claude.exe -p --resume={SID} --fork-session"),
+            format!("claude.exe --fork-session --resume={SID}"),
+            format!("claude.exe -r {SID} --fork-session"),
+            format!(r#""C:\x y\claude.exe" -p "--resume" "{SID}" "--fork-session""#),
+            format!("claude -p --resume {SID} --fork-session --session-id {own}"),
+        ] {
+            assert!(!cmdline_resumes(&c, SID), "{c}");
+        }
+        for c in [
+            format!("claude.exe -p --resume {SID} --fork-session --session-id {own}"),
+            format!("claude.exe --session-id {own} --fork-session --resume {SID}"),
+        ] {
+            assert!(cmdline_resumes(&c, own), "{c}");
+        }
+    }
+
+    #[test]
+    fn 交代內容裡提到分身參數的一般視窗_照舊算佔用() {
+        for c in [
+            format!(r#"claude.exe --resume {SID} "說明 --fork-session 怎麼用""#),
+            format!(r#"claude.exe "先看 --fork-session 再說" --resume={SID}"#),
+            format!("claude.exe --resume {SID} --fork-session-x"),
+        ] {
+            assert!(cmdline_resumes(&c, SID), "{c}");
+        }
+    }
+
+    #[test]
+    fn 通話分身開著_只剩原本的視窗算佔用_原本的關掉就可以接回() {
+        let mut os = FakeOs {
+            procs: vec![proc(100, 1, "windowsterminal.exe"), proc(400, 100, "claude.exe"), proc(500, 1, "claude.exe")],
+            alive: vec![100, 400, 500],
+            cmd: vec![(400, format!("claude.exe -n 夥伴 --resume {SID}")), (500, format!("claude.exe -p --resume {SID} --fork-session"))],
+            created: vec![],
+        };
+        let table = os.processes();
+        assert_eq!(session_holders(&os, &table, &[], SID, None), vec![Holder { pid: 400, name: None }]);
+        assert!(session_holders(&os, &table, &[], SID, Some(400)).is_empty());
+        assert_eq!(resuming_pids(&os, &table, SID), Some(vec![400]));
+        os.alive.retain(|p| *p != 400);
+        assert_eq!(resuming_pids(&os, &table, SID), None);
+        assert!(!os_resumes(&os, SID));
+        assert!(!crate::launch::auto_resume::already_live(&os, &[], SID));
+    }
+
+    #[test]
+    fn 兩個一般視窗接續同一段_照舊都算佔用() {
+        let os = FakeOs {
+            procs: vec![proc(400, 1, "claude.exe"), proc(500, 1, "claude.exe")],
+            alive: vec![400, 500],
+            cmd: vec![(400, format!("claude.exe --resume {SID}")), (500, format!("claude.exe --resume {SID}"))],
+            created: vec![],
+        };
+        assert_eq!(session_holders(&os, &os.processes(), &[], SID, Some(400)), vec![Holder { pid: 500, name: None }]);
     }
 
     #[test]
