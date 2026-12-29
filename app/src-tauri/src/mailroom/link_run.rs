@@ -1,5 +1,5 @@
 use crate::bell::{bell_kind, Ring};
-use crate::link_core::{version_note, LinkConfig, LinkCore, LINK_CLOSE_REPLACED};
+use crate::link_core::{version_note, LinkConfig, LinkCore, LINK_CLOSE_REPLACED, LINK_NEWS_LEVEL};
 use crate::link_uplink::{Answer, Desk, Door};
 use crate::poll_pace::{Health, PollPace};
 use crate::relay::presence_token::{fail_kind_of_err, parse_token, renew_delay, retry_delay, FailKind};
@@ -542,7 +542,7 @@ where
     F: Fn() -> Fut,
     Fut: Future<Output = Result<Value, String>>,
 {
-    let core = LinkCore::new(pace.core).with_hello(kind, env!("CARGO_PKG_VERSION"));
+    let core = LinkCore::new(pace.core).with_hello(kind, env!("CARGO_PKG_VERSION")).with_news(LINK_NEWS_LEVEL);
     Link { url, fetch, pace, sinks, core, born: Instant::now(), failures: 0, told: None, pressed: None, mismatched: false, desk }.run(front).await
 }
 
