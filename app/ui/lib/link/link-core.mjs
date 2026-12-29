@@ -6,6 +6,8 @@ export const LINK_VERSION_NOTES = {
   too_new: '後台的即時連線還沒更新到這一版；先照一般方式收信，後台更新後會恢復',
   mismatch: '即時連線的版本和後台對不上；先照一般方式收信，版本對上後會恢復',
 }
+export const NEWS_KIND = /^[a-z][a-z0-9_]{0,31}$/
+export const LINK_NEWS_LEVEL = 1
 export const LINK_DEFAULTS = { timeoutMs: 8000, pingMs: 30000, pingMisses: 2, connectFails: 3, backoffMs: 1000, backoffMaxMs: 30000, replacedMs: 600000, versionMs: 600000 }
 
 export function createLinkCore(config = {}) {
@@ -53,7 +55,7 @@ export function createLinkCore(config = {}) {
 
   const refuseVersion = (now, why) => [{ t: 'close' }, ...dropConnection(now, 'version', Object.keys(LINK_VERSION_NOTES).includes(why) ? why : 'mismatch')]
   const sideOf = (v) => !Number.isInteger(v) ? 'mismatch' : v > LINK_VERSION ? 'too_old' : 'too_new'
-  const greeting = () => cfg.hello ? [{ t: 'send', frame: { v: LINK_VERSION, t: 'hello', kind: cfg.hello.kind, ver: cfg.hello.ver } }] : []
+  const greeting = () => cfg.hello ? [{ t: 'send', frame: { v: LINK_VERSION, t: 'hello', kind: cfg.hello.kind, ver: cfg.hello.ver, ...(Number.isInteger(cfg.hello.news) && cfg.hello.news > 0 ? { news: cfg.hello.news } : {}) } }] : []
 
   function onFrame(now, frame) {
     if (phase !== 'connected' || !frame || typeof frame !== 'object') return []
@@ -73,6 +75,7 @@ export function createLinkCore(config = {}) {
       if ('err' in frame) out.err = frame.err
       return [out]
     }
+    if (frame.t === 'bell') return [typeof frame.kind === 'string' && NEWS_KIND.test(frame.kind) ? { t: 'bell', kind: frame.kind } : { t: 'bell' }]
     if (frame.t === 'msg' || frame.t === 'cmd') {
       if (!Number.isInteger(frame.seq) || frame.seq < 1) return [{ t: 'bell' }]
       if (frame.seq <= cursor) return []
@@ -215,7 +218,7 @@ export function makeLink({ transport, sink, store, clock, fallback, onFallback, 
       else if (action.t === 'close') transport.close()
       else if (action.t === 'send') transport.send(action.frame)
       else if (action.t === 'deliver') { try { sink(action.frame); store.save(action.seq) } catch (err) { failed.push({ seq: action.seq, err }) } }
-      else if (action.t === 'bell') sink({ t: 'bell' })
+      else if (action.t === 'bell') sink(action.kind ? { t: 'bell', kind: action.kind } : { t: 'bell' })
       else if (action.t === 'fallback') { note(action); onFallback?.(action.reason) }
       else if (action.t === 'agreed') note(action)
       else if (action.t === 'resync') sink({ t: 'resync', cursor: action.cursor })

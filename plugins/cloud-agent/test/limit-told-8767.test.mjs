@@ -12,7 +12,8 @@ import { CLD, get, phone, post, skip } from '../../../supabase/test/_retry_world
 
 const NAME = '小雲'
 const REAL = JSON.parse(fs.readFileSync(new URL('./fixtures/claude-hook-2.1.358.json', import.meta.url), 'utf8'))
-const taipei = ms => new Date(ms + 8 * 3_600_000).toISOString().slice(11, 16)
+const inTaipei = ms => new Date(ms + 8 * 3_600_000).toISOString()
+const taipei = (ms, now) => (inTaipei(ms).slice(0, 10) === inTaipei(now).slice(0, 10) ? '' : `${Number(inTaipei(ms).slice(5, 7))}/${Number(inTaipei(ms).slice(8, 10))} `) + inTaipei(ms).slice(11, 16)
 const soon = () => { const at = Math.floor(Date.now() / 1000) + 60; return new Date((at + 8 * 3600) * 1000).getUTCDate() === new Date(Date.now() + 8 * 3_600_000).getUTCDate() ? at : Math.floor(Date.now() / 1000) + 3600 }
 closeAtEnd()
 let d, w, server
@@ -155,10 +156,19 @@ const RUNNERS = {
 const mine = async () => (await w.ok('list', get(phone))).members.find(m => m.id === CLD)?.agents[0]
 const notices = async () => (await w.db.query('select to_agent, body, expects_reply from relay.messages where from_node = $1 and reply_to is not null order by created_at', [CLD])).rows
 
+test('#8767 測試算重置時間的規則跟產品一樣：同一天只給時分，跨過台北午夜才加月日', () => {
+  const noon = Date.UTC(2026, 11, 29, 4, 0)
+  const lateNight = Date.UTC(2026, 11, 29, 15, 58)
+  assert.equal(taipei(noon + 3_600_000, noon), '13:00')
+  assert.equal(taipei(lateNight + 3_600_000, lateNight), '12/30 00:58')
+  assert.equal(taipei(Date.UTC(2027, 0, 31, 16, 5), Date.UTC(2027, 0, 31, 15, 0)), '2/1 00:05')
+})
+
 for (const [file, start] of Object.entries(RUNNERS)) {
   test(`#8767 ${file} 對真後台：額度用完時名單標出來、寄件人只收到一次說明、主人收到通知；恢復後清掉`, { skip }, async () => {
     await w.db.exec(`delete from relay.messages where from_node = '${CLD}' or to_node = '${CLD}' or body like '%Claude 額度用完%'; update relay.nodes set inbox_hold_until = null where id = '${CLD}'; delete from relay.partners where node = '${CLD}'; delete from relay.roster where node = '${CLD}'`)
     const at = soon()
+    const t0 = Date.now()
     await hook('limit', at)
     await start(async round => {
       await round()
@@ -169,12 +179,15 @@ for (const [file, start] of Object.entries(RUNNERS)) {
       await until('說明寄出', async () => (await notices()).length)
       await sleep(600)
     })
-    assert.deepEqual((await notices()).map(n => [n.body, n.expects_reply]), [[`${NAME} 額度用完，約 ${taipei(at * 1000)}（台北）重置；信已收到，重置後會處理。`, false]])
+    const told = [...new Set([taipei(at * 1000, t0), taipei(at * 1000, Date.now())])]
+    const got = (await notices()).map(n => [n.body, n.expects_reply])
+    assert.ok(told.some(t => JSON.stringify(got) === JSON.stringify([[`${NAME} 額度用完，約 ${t}（台北）重置；信已收到，重置後會處理。`, false]])), JSON.stringify({ got, told }))
     const paused = await mine()
-    assert.deepEqual([paused.status, paused.detail], ['quota', `額度用完，台北時間 ${taipei(at * 1000)} 重置`])
+    assert.equal(paused.status, 'quota')
+    assert.ok(told.some(t => paused.detail === `額度用完，台北時間 ${t} 重置`), JSON.stringify({ detail: paused.detail, told }))
     const hold = (await w.db.query('select extract(epoch from inbox_hold_until)::int at from relay.nodes where id = $1', [CLD])).rows[0].at
     assert.equal(hold, at)
-    assert.equal((await w.db.query("select count(*)::int n from relay.messages where body like '%：Claude 額度用完' || chr(10) || '%' and body like '%' || $1 || '（台北）重置%'", [taipei(at * 1000)])).rows[0].n, 1, '主人的通知')
+    assert.equal((await w.db.query("select count(*)::int n from relay.messages where body like '%：Claude 額度用完' || chr(10) || '%' and body like '%' || $1 || '（台北）重置%'", [inTaipei(at * 1000).slice(11, 16)])).rows[0].n, 1, '主人的通知')
 
     await hook('ok')
     const cleared = async () => (await w.db.query('select inbox_hold_until u from relay.nodes where id = $1', [CLD])).rows[0].u === null
