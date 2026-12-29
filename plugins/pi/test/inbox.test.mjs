@@ -13,6 +13,7 @@ import {
   pruneDone,
   removeWindow,
   resolveWindowName,
+  turnError,
   validSessionId,
   windowRecord,
   writeWindow,
@@ -35,7 +36,19 @@ test('視窗名：ASN_PI_NAME > pi 工作階段名 > pi-資料夾名；清掉控
   assert.equal(resolveWindowName({ env: {}, sessionName: '  ', cwd: '/home/u/proj/' }), 'pi-proj')
   assert.equal(resolveWindowName({ env: {}, cwd: '' }), 'pi')
   assert.equal(cleanWindowName('a/b\nc\u0007d'), 'a-b c d')
-  assert.equal(cleanWindowName('x'.repeat(100)).length, MAX_NAME)   // 上限引用外掛自己的 MAX_NAME；夥伴名字上限只有一個數字，守門 partner-name-max 鎖四處一致
+  assert.equal(cleanWindowName('x'.repeat(100)).length, MAX_NAME)
+})
+
+test('#8736 截斷照字元切，不切半個表情符號（視窗名／model／錯誤說明）', () => {
+  const name = cleanWindowName('a'.repeat(MAX_NAME - 1) + '\u{1F600}'.repeat(5))
+  assert.equal([...name].length, MAX_NAME)
+  assert.ok(name.endsWith('\u{1F600}'))
+  assert.equal(JSON.parse(JSON.stringify(name)), name)
+  const rec = windowRecord({ sessionId: 's1', name: 'n', pid: 1, cwd: '', state: 'idle', model: 'm'.repeat(79) + '\u{1F600}x', provider: 'p'.repeat(39) + '\u{1F600}x', at: 1 })
+  assert.ok(rec.model.endsWith('\u{1F600}'))
+  assert.ok(rec.provider.endsWith('\u{1F600}'))
+  const err = turnError([{ role: 'assistant', stopReason: 'error', errorMessage: 'e'.repeat(199) + '\u{1F600}x' }])
+  assert.ok(err.endsWith('\u{1F600}'))
 })
 
 test('sessionId 只收一般字元，不能當路徑跳出去', () => {

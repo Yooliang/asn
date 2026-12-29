@@ -1,6 +1,7 @@
 import { withAttachments, withRoomAttachments } from "./attachments.ts";
 import { signedRpc } from "./groups.ts";
 import { type LinkFrame, type LinkInternalDeps, linkInternalEnabled, pushLink } from "./link_internal.ts";
+import { withMailTips } from "./mail_tips.ts";
 import { handleNodeRoomAction, type RoomDeps } from "./rooms.ts";
 import { webPinOn } from "./web_pin.ts";
 
@@ -38,8 +39,9 @@ function takeArgs(topic: string, ref: LinkRef | undefined, pinned: boolean): Rec
   return "mail" in ref ? { p_topics: [topic], p_mail: ref.mail, ...pin } : { p_topics: ref.topics, p_room: ref.room, p_room_seq: ref.seq, ...pin };
 }
 
-async function mailBody(deps: LinkPushDeps, item: Item): Promise<Body> {
-  return { messages: await withAttachments({ rpc: deps.room.rpc }, [item.mail]) };
+async function mailBody(deps: LinkPushDeps, node: string, item: Item): Promise<Body> {
+  const messages = await withAttachments({ rpc: deps.room.rpc }, [item.mail]);
+  return await withMailTips(deps.room.rpc, node, { messages }, { tips: "1" });
 }
 
 async function roomBody(deps: LinkPushDeps, taken: Taken, item: Item): Promise<Body | null> {
@@ -60,7 +62,7 @@ function roomBodyOnce(deps: LinkPushDeps, reads: RoomReads, taken: Taken, item: 
 async function frameOf(deps: LinkPushDeps, reads: RoomReads, taken: Taken, item: Item): Promise<LinkFrame> {
   const kind = kindOf(item);
   const bell: LinkFrame = { v: 1, t: "bell", kind };
-  const b = item.mail ? await mailBody(deps, item) : await roomBodyOnce(deps, reads, taken, item);
+  const b = item.mail ? await mailBody(deps, taken.node, item) : await roomBodyOnce(deps, reads, taken, item);
   if (!b) {
     console.warn("link_push read_failed", taken.node);
     return bell;

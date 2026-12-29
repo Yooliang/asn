@@ -111,20 +111,9 @@ pub fn room_text(room_name: &str, room_id: &str, msg: &Value, attach_cmd: Option
     room_text_for_window(room_name, room_id, msg, attach_cmd, None, 0, "respond", true)
 }
 
-pub fn room_text_for_window(group: &str, room_id: &str, msg: &Value, attach_cmd: Option<&str>, room_cmd: Option<&str>, waited_ms: u64, engine_id: &str, plugin: bool) -> String {
-    let hint = if has_relation(msg) { format!("{ROOM_HINT}{RELATION_HINT}") } else { ROOM_HINT.to_string() };
-    let who = from_note_line(msg).map(|c| format!("{c}\n")).unwrap_or_default();
-    let card = super::card_hint::card_hint(room_id, msg, room_cmd).map(|c| format!("{c}\n")).unwrap_or_default();
-    let rank_line = wake_of(msg).filter(|w| w.total >= 2).map(|w| format!("{}\n", wake_line(&w, waited_ms))).unwrap_or_default();
-    let note = if super::mail::sends_own_mail(engine_id) {
-        format!("{}\n", super::mail::responsive_note_with(engine_id, plugin, Some(room_id)))
-    } else if engine_id == "acp" {
-        format!("{}\n", if card.is_empty() { ACP_ROOM_NOTE } else { ACP_CARD_NOTE })
-    } else {
-        String::new()
-    };
-    format!("{}\n{}\n{who}{}{}{}{}", room_header(group, msg), hint, card, rank_line, note, room_body(msg, attach_cmd))
-}
+#[path = "rooms/window_text.rs"]
+mod window_text;
+pub use window_text::{room_text_for_window, room_text_tips};
 
 pub fn room_body(msg: &Value, attach_cmd: Option<&str>) -> String {
     let body = msg.get("body").and_then(Value::as_str).unwrap_or("");
