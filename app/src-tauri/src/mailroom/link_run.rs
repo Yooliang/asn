@@ -575,6 +575,9 @@ pub(crate) fn start_to(relay: Arc<Relay>, data_dir: &Path, pace: Pace, ring: Rin
     let url = link_url(relay.base())?;
     relay.link.on.store(true, Ordering::Relaxed);
     let front = Front::of(relay.clone());
+    if flags.link_uplink {
+        crate::link_uplink::lend_to_account(&relay.link.door, relay.base());
+    }
     let desk = Desk::new(flags.link_uplink.then(|| relay.link.door.clone()));
     let (health_to, dir, tell) = (relay.clone(), data_dir.to_path_buf(), log.clone());
     let health = move |h| {
