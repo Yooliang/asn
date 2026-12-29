@@ -146,12 +146,13 @@ impl TypedBook {
         if let Some(why) = &self.unreadable {
             return Err(format!("{BOOK_FILE} 讀不了：{why}"));
         }
-        self.put(id, |old| Entry { stage, at: now, flight: old.and_then(|e| e.flight.clone()) })
+        self.put(id, |old| Entry { stage, at: now, flight: old.and_then(|e| e.flight.clone()).filter(|_| stage != Stage::Told) })
     }
 
     fn watch(&self, id: &str, flight: Option<Flight>) -> Result<(), String> {
         let Some(old) = self.entries.lock().unwrap().get(id).cloned().filter(|e| e.flight.is_some() || flight.is_some()) else { return Ok(()) };
-        self.put(id, |_| Entry { flight, ..old })
+        let stage = if flight.is_some() { Stage::Sent } else { old.stage };
+        self.put(id, |_| Entry { flight, stage, ..old })
     }
 
     fn unsettled(&self) -> Vec<Flight> {
