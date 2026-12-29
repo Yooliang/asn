@@ -160,6 +160,23 @@ export function writeAtomic(file, data) {
   fs.renameSync(tmp, file)
 }
 
+export function oneAtATime(file, work) {
+  const held = `${file}.lock`, giveUp = Date.now() + 5000
+  let fd = null
+  while (fd === null) {
+    try { fd = fs.openSync(held, 'wx', 0o600) }
+    catch (e) {
+      if (e.code !== 'EEXIST' && e.code !== 'EPERM') throw e
+      let age = 0
+      try { age = Date.now() - fs.statSync(held).mtimeMs } catch {}
+      if (age > 3000) fs.rmSync(held, { force: true })
+      else if (Date.now() > giveUp) throw e
+      else Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10)
+    }
+  }
+  try { return work() } finally { fs.closeSync(fd); fs.rmSync(held, { force: true }) }
+}
+
 export function appendDurable(file, line) {
   const fd = fs.openSync(file, 'a+', 0o600)
   try {

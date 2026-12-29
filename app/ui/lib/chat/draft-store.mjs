@@ -1,3 +1,5 @@
+import { replyNow } from './reply-quote.mjs'
+
 const byApp = new WeakMap()
 let keeper = null
 
@@ -70,6 +72,6 @@ export function usePerChatDraft(friendOf) {
     drafts.write(wasKey, '')
     drafts.setQuote(wasKey, null)
   })
-  const replying = Vue.computed({ get: () => drafts.quote(draftKey.value), set: target => drafts.setQuote(draftKey.value, target) })
+  const replying = Vue.computed({ get: () => replyNow(drafts.quote(draftKey.value), friendOf()), set: target => drafts.setQuote(draftKey.value, target) })
   return { draft, draftKey, drafts, replying }
 }
