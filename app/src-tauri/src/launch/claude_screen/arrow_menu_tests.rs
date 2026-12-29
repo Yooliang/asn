@@ -61,3 +61,18 @@ fn 上下選單的每顆都要按住_有編號的不認得選單照舊點一下(
     let screen = classify(lookalike).expect("像信任框但字不同");
     assert!(screen.arrows && phone_options_full(&screen).iter().all(|o| o.kind == OptionKind::AllowAlways), "{screen:?}");
 }
+
+#[test]
+fn 匯入框與略過權限框改了標題_固定選項字還在_仍不給按鈕() {
+    let imports = include_str!("../../../tests/fixtures/term-screens/claude-external-imports.txt").replace("\r\n", "\n").replace("Allow external CLAUDE.md file imports?", "Allow something else?");
+    assert!(classify(&imports).is_some_and(|s| s.kind == ClaudeScreenKind::Attention && !s.arrows && !s.pickable), "{imports}");
+    let bypass = "Another mode\n\n❯ No, leave\n  Yes, I accept\n\nEnter to confirm · Esc to cancel\n";
+    assert!(!classify(bypass).is_some_and(|s| s.arrows), "{bypass}");
+}
+
+#[test]
+fn 有編號的選單不算上下選單() {
+    let numbered = "● 上一段回覆的內容\n──────────────────────────────\n Choose how to continue\n\n ❯ 1. Keep going\n   2. Stop here\n\n Enter to confirm · Esc to cancel\n";
+    let screen = classify(numbered).expect("認得出是選單");
+    assert!(screen.pickable && !screen.arrows && !picks_by_arrows(&screen));
+}
