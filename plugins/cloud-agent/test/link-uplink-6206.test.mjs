@@ -102,6 +102,19 @@ run('#6206 後台不認得這條連線、說忙、說這件只收一般請求：
   assert.equal(said(w, TAKEN), 1)
 })
 
+run('#8800 連線接著時帳號停用：兩條路都說停用，不停住；恢復後自己收到新信', {}, async w => {
+  const paused = [401, { error: 'unauthorized', reason: 'unknown', code: 'tenant_inactive' }]
+  await taken(w)
+  w.uplinkAnswer = () => paused
+  w.st.extra = () => paused
+  w.ring({ kind: 'mail' })
+  await w.until(() => said(w, '這個帳號目前停用中') >= 4, '連續好幾次都說停用', 40_000)
+  assert.deepEqual([fs.existsSync(w.file('recv.halt')), w.child.exitCode], [false, null])
+  w.uplinkAnswer = null
+  w.st.extra = null
+  await pulled(w, 1)
+})
+
 run('#6206 後台從連線明確拒絕：照一般請求的錯誤處理，不改路再打一次', {}, async w => {
   await taken(w)
   w.uplinkAnswer = action => (action === 'inbox' ? [500, { error: 'internal' }] : null)

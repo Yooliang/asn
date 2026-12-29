@@ -116,7 +116,13 @@ export const MUST_HAVE = {"send":["id","string"],"room_post":["seq","count"],"li
 const SHAPE = { string: v => typeof v === 'string', count: v => Number.isInteger(v) && v >= 0, list: v => Array.isArray(v) }
 const fromBackend = (action, data) => !Object.hasOwn(MUST_HAVE, action) || SHAPE[MUST_HAVE[action][1]](data[MUST_HAVE[action][0]])
 
-const refusal = (action, status, data) => Object.assign(new Error(`${action} HTTP ${status} ${data?.error ?? ''}`.trim()), { status, code: data?.error, reason: data?.reason })
+export const PAUSED_TEXT = '這個帳號目前停用中，恢復後會自己接上，不用重新申請'
+export const accountPaused = (status, data) => status === 401 && data?.error === 'unauthorized' && data?.code === 'tenant_inactive'
+
+const refusal = (action, status, data) => {
+  const paused = accountPaused(status, data)
+  return Object.assign(new Error(paused ? `${action} HTTP 401 ${data.code}：${PAUSED_TEXT}` : `${action} HTTP ${status} ${data?.error ?? ''}`.trim()), { status, code: data?.error, reason: data?.reason, paused })
+}
 const accepted = (action, data) => {
   if (!data || typeof data !== 'object' || Array.isArray(data) || !fromBackend(action, data)) throw new Error(`${action} 收到的不是 ASN 的回應，可能被防火牆或防護頁擋住`)
   return data
