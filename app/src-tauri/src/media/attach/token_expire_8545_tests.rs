@@ -143,7 +143,7 @@ async fn 指令裡借用登入狀態去要憑證_整段可以交給背景執行(
     let (port, log) = backend();
     let relay = relay_at(port);
     let signer = Signer(Mutex::new(["tok-old".to_string(), "tok-new".to_string()].into()));
-    let p = payload(json!({ "room": "g-1", "client_id": "a0000000-0000-4000-8000-000000000006" }));
+    let p = payload(json!({ "room": "g-1", "client_id": "a0000000-0000-4000-8000-000000000007" }));
     let auth: &Signer = &signer;
     let http = reqwest::Client::new();
     let job = send_attachment_fresh(&relay, &http, &p, move || auth.token());

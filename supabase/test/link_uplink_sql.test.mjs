@@ -1,7 +1,7 @@
 import { closeAtEnd } from './_pglite_close.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { sha, tokenOf } from './_relay_entry.mjs'
+import { sha, tokenOf, withEnv } from './_relay_entry.mjs'
 import { browser, get, GUEST, guest, id, PC, pc, PHN, phone, post, skip, U1, world } from './_retry_world.mjs'
 import { both, linkedWorld } from './_uplink_world.mjs'
 import { readMigration } from '../tools/schema-lib.mjs'
@@ -106,7 +106,9 @@ test('#6215 補漏認身分跟收信同一套：網頁登入不能配設備金�
 
 test('#6205 電腦的連線冒不了別的節點：內文裡寫別人的節點、查詢字串夾帶動作名，都照連線的節點與框上的動作', { skip }, async t => {
   const w = await world()
+  await w.db.exec(`update relay.tenants set features = coalesce(features, '{}'::jsonb) || '{"link_push":true}'::jsonb where owner_user = '${U1}'`)
   const link = linkedWorld(t, w)
+  withEnv(t, { ASN_LINK_INTERNAL_SECRET: 'i'.repeat(40), ASN_LINK_INTERNAL_URL: 'https://relay.myasn.app/link/internal' })
   const { body: { token } } = await w.call('link_token', { as: pc.as })
   const { asn_tenant, asn_node, asn_key } = JSON.parse(Buffer.from(token.split('.')[1], 'base64url'))
   const conn = { tenant: asn_tenant, node: asn_node, key: asn_key }
