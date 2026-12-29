@@ -1,7 +1,4 @@
-// 這台讀額度與查詢代碼（todo-next-193；#2111 ④ 起在「設備 → 這台」）。設定頁的狀態與動作；純邏輯，node 測試可直接載入。
-// MiniMax key 只經過這裡交給 Rust 存進憑證管理員，不留在狀態裡，也不進設定頁快照。
-// 查詢代碼只在開的當下回一次：放在狀態裡顯示，使用者關掉或換一筆就清掉，之後讀不回來。
-
+import { t } from '../i18n/t.mjs'
 import { quotaShareErrorText } from '../notice/plain-errors.mjs'
 import { makeQuotaReadersApi } from '../core/tauri.mjs'
 
@@ -42,6 +39,10 @@ export const QUOTA_TEXT = {
   shareConfirmRevoke: '撤銷代碼',
   shareAgainWarn: '舊代碼會立刻失效，用舊代碼的服務要換新的。',
   shareRevokeWarn: '撤銷後，用這組代碼的服務就查不到了。',
+  get deleteAccount() { return t('accounts.delete_account') },
+  get deleteWarn() { return t('accounts.delete_warn') },
+  get deleteCurrentWhy() { return t('accounts.delete_current_why') },
+  get menuBusyWhy() { return t('accounts.menu_busy_why') },
   codeTitle: '查詢代碼',
   codeOnce: '只顯示這一次，請先複製。遺失了只能重新產生，舊的會失效。拿到代碼的人可以查這個帳號的額度數字，查不到 email。',
   copy: '複製',
@@ -83,12 +84,13 @@ export function normalizeReaders(v) {
 
 export const shareKey = (vendor, account) => `${vendor}\n${account}`
 
-/** 帳號卡「⋯」選單的項目（電腦；手機沒有查詢代碼功能所以不放）：沒有代碼＝產生；已有代碼＝重新產生＋撤銷（撤銷用危險色）。刪除帳號走另一頁的既有流程，不放在這裡 */
-export const accountMenuItems = shared => (shared === true
-  ? [{ key: 'share', label: QUOTA_TEXT.shareAgain }, { key: 'unshare', label: QUOTA_TEXT.shareRevoke, danger: true }]
-  : [{ key: 'share', label: QUOTA_TEXT.share }])
+export const accountMenuItems = (shared, canDelete = false, deleteWhy = '') => [
+  ...(shared === true
+    ? [{ key: 'share', label: QUOTA_TEXT.shareAgain }, { key: 'unshare', label: QUOTA_TEXT.shareRevoke, danger: true }]
+    : [{ key: 'share', label: QUOTA_TEXT.share }]),
+  ...(canDelete === true ? [{ key: 'delete', label: QUOTA_TEXT.deleteAccount, danger: true, disabled: Boolean(deleteWhy), reason: deleteWhy || '' }] : []),
+]
 
-/** 這張卡正在等原位確認的是哪一個動作（重新產生／撤銷）：null＝沒有；yes 鈕與警語都從這裡來 */
 export function shareConfirmOf(confirm, key) {
   if (confirm === `again\n${key}`) return { op: 'quota-share', text: QUOTA_TEXT.shareAgainWarn, yes: QUOTA_TEXT.shareConfirmAgain, danger: false }
   if (confirm === `revoke\n${key}`) return { op: 'quota-unshare', text: QUOTA_TEXT.shareRevokeWarn, yes: QUOTA_TEXT.shareConfirmRevoke, danger: true }
