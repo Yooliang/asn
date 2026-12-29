@@ -124,7 +124,7 @@ pub fn remote_allowed(id: &str, p: &Profile) -> bool {
     }
     match p.mode {
         LaunchMode::Window => p.engine.is_empty() || p.engine == "claude" || p.engine == "pi",
-        LaunchMode::Background => (id == "grok" || id == "gemini") && p.engine == "acp",
+        LaunchMode::Background => (id == "grok" || crate::vendor_adapter::by_launch_key(id).is_some_and(|v| v.remote_background())) && p.engine == "acp",
     }
 }
 
