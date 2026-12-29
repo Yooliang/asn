@@ -29,7 +29,7 @@ const CASES: Record<string, Case> = {
   launchers: {
     action: "roster", body: { agents: [], launcher: LAUNCHER }, auth: KEY, rpc: "asn_relay_set_launcher",
     changed: { ok: true, changed: true }, same: { ok: true, changed: false }, refused: { error: "bad_request", changed: true },
-    to: { p_node: "PC1" }, frame: { kind: "launchers" },
+    to: { p_from: "PC1" }, frame: { kind: "launchers" },
   },
   device_prefs: {
     action: "account_device_prefs", body: { prefs: PREFS }, auth: LOGIN, rpc: "asn_account_device_prefs",
@@ -44,7 +44,7 @@ const CASES: Record<string, Case> = {
   room_seen: {
     action: "room_read", body: { room: ROOM, mark: true }, auth: SIGNED, rpc: "asn_relay_group_read",
     changed: { ...READ, seen_seq: 5 }, same: READ, refused: { error: "not_member", seen_seq: 5 },
-    to: { p_user: USER, p_node: "PC1" }, frame: { kind: "room_seen", room: ROOM, seq: 5 },
+    to: { p_user: USER, p_from: "PC1" }, frame: { kind: "room_seen", room: ROOM, read_seq: 5 },
   },
 };
 
@@ -149,7 +149,23 @@ Deno.test("#8821 一次最多通知兩百台，多的捨去；開了網頁密碼
   await pushNews({
     rpc: (_fn, args) => { asked.push(args); return Promise.resolve({ data: [{ tenant: TENANT, nodes: many }], error: null }); },
     link: { env, now: Date.now, fetch: (_u, init) => { sent.push(JSON.parse(String(init.body)).nodes); return Promise.resolve(Response.json({ delivered: 1 })); } },
-  }, { node: "PC1" }, { kind: "launchers" });
+  }, { from: "PC1" }, { kind: "launchers" });
   assertEquals([sent.length, sent[0].length, sent[0][0]], [1, LINK_NEWS_NODES_MAX, "n0"]);
-  assertEquals(asked, [{ p_node: "PC1", p_pin: true }]);
+  assertEquals(asked, [{ p_from: "PC1", p_pin: true }]);
+});
+
+Deno.test("#8821 換機取代：舊的那台移出設備順序，通知本人每一端新的版次；之前換過、換不成都不通知", async () => {
+  const c = { ...CASES.device_prefs, action: "device_replace", auth: SIGNED, body: { new: "PC1", old: "PC0" }, rpc: "asn_device_replace" };
+  const world = (answer: unknown) => {
+    const f = fake(c, answer);
+    const { rpc } = f.deps;
+    f.deps.rpc = (fn, args) => fn === "asn_account_device_prefs" ? Promise.resolve({ data: { prefs: { ...PREFS, rev: 8 } }, error: null }) : rpc(fn, args);
+    return f;
+  };
+  const done = world({ ok: true }), again = world({ ok: true, already: true }), no = world({ error: "not_found" });
+  assertEquals((await run(true, done, c)).reply.status, 200);
+  await run(true, again, c);
+  await run(true, no, c);
+  assertEquals([done.asked, newsOf(done)], [[{ p_user: USER }], [news({ kind: "device_prefs", rev: 8 })]]);
+  assertEquals([again.asked, newsOf(again), no.asked, newsOf(no)], [[], [], [], []]);
 });

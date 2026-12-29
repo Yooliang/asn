@@ -41,6 +41,7 @@ function savedNews(user: string, kind: "device_prefs" | "chat_pins", d: Record<s
   const rev = (saved as { rev?: unknown } | null | undefined)?.rev;
   return d?.changed === true && typeof rev === "number" ? { news: { user, what: { kind, rev } } } : {};
 }
+
 export type DropLink = { node?: string; nodes?: string[] };
 
 const DEVICE_ID = /^[A-Za-z0-9_-]{16,64}$/;

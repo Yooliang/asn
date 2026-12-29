@@ -15,7 +15,7 @@ const ROOM = 'groom0000001'
 
 const NODES = {
   pc: [T1, U1, 'null', 'active'], laptop: [T1, U1, 'null', 'active'], phone: [T1, U1, "'phone'", 'active'], headless: [T1, U1, "'headless'", 'active'],
-  cloud: [T1, U1, "'cloud'", 'active'], gone: [T1, U1, 'null', 'revoked'], shared: [T1, 'null', 'null', 'active'], other: [T2, U2, 'null', 'active'],
+  cloud: [T1, U1, "'cloud'", 'active'], gone: [T1, U1, 'null', 'revoked'], shared: [T1, 'null', 'null', 'active'], other: [T2, U2, 'null', 'active'], lent: [T2, U1, 'null', 'active'],
 }
 const WORLD = `
   insert into auth.users(id, email) values ('${U1}', 'a@x.y'), ('${U2}', 'b@x.y');
@@ -46,16 +46,19 @@ async function world() {
   return { db, call, nodes }
 }
 
-test('#8821 要通知哪幾台：同帳號其他設備；雲端、停用的、別的帳號不給；同一個人的要真的是他登入的那幾台', { skip }, async () => {
-  const { db, nodes } = await world()
-  assert.deepEqual(await nodes({ p_node: 'pc' }), [[T1, ['headless', 'laptop', 'phone', 'shared']]])
-  assert.deepEqual(await nodes({ p_user: U1 }), [[T1, ['headless', 'laptop', 'pc', 'phone']]])
-  assert.deepEqual(await nodes({ p_user: U1, p_node: 'phone' }), [[T1, ['headless', 'laptop', 'pc']]])
+test('#8821 要通知哪幾台：同帳號其他設備；無畫面、雲端、停用的、別的帳號不給；同一個人的要真的是他登入的那幾台', { skip }, async () => {
+  const { db, call, nodes } = await world()
+  assert.deepEqual(await nodes({ p_from: 'pc' }), [[T1, ['laptop', 'phone', 'shared']]])
+  assert.deepEqual(await nodes({ p_user: U1 }), [[T1, ['laptop', 'pc', 'phone']]])
+  assert.deepEqual(await nodes({ p_user: U1, p_from: 'phone' }), [[T1, ['laptop', 'pc']]])
   assert.deepEqual(await nodes({ p_topics: ['bell-phone', 'bell-cloud', 'bell-gone'] }), [[T1, ['phone']]])
-  for (const none of [{}, { p_node: 'gone' }, { p_node: 'nobody' }, { p_node: 'other' }, { p_topics: [] }]) assert.deepEqual(await nodes(none), [], JSON.stringify(none))
+  assert.deepEqual(await nodes({ p_from: 'other' }), [[T2, ['lent']]], '同一個人的設備掛在別人帳號底下，只算那個帳號的')
+  await db.exec("update relay.nodes set last_seen_at = case id when 'phone' then now() when 'pc' then now() - interval '1 hour' end where id in ('phone', 'pc', 'laptop')")
+  assert.deepEqual((await call('asn_relay_link_news_nodes', { p_user: U1 }))[0].nodes, ['phone', 'pc', 'laptop'], '最近上線的排前面')
+  for (const none of [{}, { p_from: 'gone' }, { p_from: 'nobody' }, { p_topics: [] }]) assert.deepEqual(await nodes(none), [], JSON.stringify(none))
   for (const off of [`features = '{"link_push": "true"}'`, `features = '{"link_push": true}', status = 'suspended'`]) {
     await db.exec(`update relay.tenants set ${off} where id = '${T1}'`)
-    assert.deepEqual([await nodes({ p_node: 'pc' }), await nodes({ p_user: U1 }), await nodes({ p_topics: ['bell-phone'] })], [[], [], []], off)
+    assert.deepEqual([await nodes({ p_from: 'pc' }), await nodes({ p_user: U1 }), await nodes({ p_topics: ['bell-phone'] })], [[], [], []], off)
   }
   for (const role of ['anon', 'authenticated']) {
     const { rows: [{ ok }] } = await db.query(`select has_function_privilege('${role}', 'public.asn_relay_link_news_nodes(text[], text, uuid, boolean)', 'execute') ok`)
@@ -70,6 +73,7 @@ test('#8821 網頁要還登入著才給；開了網頁密碼時，鎖住的不�
   assert.ok(web)
   const has = async args => (await nodes({ p_user: U1, ...args }))[0][1].includes(web)
   assert.deepEqual([await has({}), await has({ p_pin: true })], [true, false])
+  await call('asn_relay_web_touch', { p_user: U1, p_session: crypto.randomUUID(), p_device_hash: crypto.randomBytes(32).toString('hex'), p_label: 'Edge', p_create: true, p_pin: true })
   await db.query('update relay.web_sessions set signed_out_at = now() where session_id = $1', [session])
   assert.equal(await has({}), false)
 })
@@ -102,7 +106,7 @@ test('#8821 啟動設定：內容有變才說有變；清單放了幾秒不算�
   const put = async l => (await call('asn_relay_set_launcher', { p_node: 'pc', p_launcher: l })).changed
   assert.equal(await put(LAUNCHER(1)), true)
   assert.deepEqual([await put(LAUNCHER(1)), await put(LAUNCHER(61)), await put(LAUNCHER(3600))], [false, false, false])
-  const { rows: [{ age }] } = await db.query("select launcher->'models'->0->'age_s' age from relay.nodes where id = 'pc'")
+  const { rows: [{ age }] } = await db.query("select launcher->'models'->0->'age_s' age from relay.nodes where id = 'pc' and launcher_at > now() - interval '1 minute'")
   assert.equal(age, 3600)
   assert.equal(await put(LAUNCHER(3600, [{ id: 'opus', name: 'Opus' }, { id: 'haiku', name: 'Haiku' }])), true)
   assert.equal(await put(LAUNCHER(3600, undefined, '改過')), true)
@@ -131,7 +135,7 @@ test('#8821 群組已讀：本人真的往後讀了才帶讀到第幾則；再�
 test('#8821 回復檔：函式回到原本的樣子，再套一次照常', { skip }, async () => {
   const { db, call, nodes } = await world()
   await db.exec(runnable(fs.readFileSync(new URL('../rollback/20261229140000_link_news_down.sql', import.meta.url), 'utf8')))
-  await assert.rejects(nodes({ p_node: 'pc' }), /asn_relay_link_news_nodes/)
+  await assert.rejects(nodes({ p_from: 'pc' }), /asn_relay_link_news_nodes/)
   assert.deepEqual(await call('asn_relay_set_launcher', { p_node: 'pc', p_launcher: LAUNCHER(1) }), { ok: true })
   assert.equal('changed' in await call('asn_account_device_prefs', { p_user: U1, p_prefs: PREFS(1, ['pc']) }), false)
   assert.equal('changed' in await call('asn_account_chat_pins', { p_user: U1, p_pins: PINS(1, ['a']) }), false)

@@ -1,24 +1,33 @@
 begin;
 
-create or replace function public.asn_relay_link_news_nodes(p_topics text[] default null, p_node text default null, p_user uuid default null, p_pin boolean default false)
- returns jsonb language sql stable security definer set search_path to ''
+create or replace function public.asn_relay_link_news_nodes(p_topics text[] default null, p_from text default null, p_user uuid default null, p_pin boolean default false)
+ returns jsonb language plpgsql stable security definer set search_path to ''
 as $function$
-  select coalesce(jsonb_agg(jsonb_build_object('tenant', g.tenant_id, 'nodes', g.nodes)), '[]'::jsonb)
-    from (
-      select n.tenant_id, jsonb_agg(n.id order by n.last_seen_at desc nulls last, n.id) as nodes
-        from relay.nodes n join relay.tenants t on t.id = n.tenant_id
-       where n.status = 'active' and t.status = 'active' and t.features->'link_push' = 'true'::jsonb
-         and coalesce(n.kind, '') <> 'cloud'
-         and case
-           when p_topics is not null then n.bell_topic = any(p_topics)
-           when p_user is not null then t.owner_user = p_user and n.owner_user = p_user and n.id is distinct from p_node
-           when p_node is not null then n.id <> p_node and n.tenant_id = (select me.tenant_id from relay.nodes me where me.id = p_node and me.status = 'active')
-           else false end
-         and (n.kind is distinct from 'web' or exists (
-           select 1 from relay.web_sessions s where s.node_id = n.id and public.asn_relay_web_session_valid(s.session_id)
-              and (not coalesce(p_pin, false) or relay.web_pin_state(s.user_id, s.opened_at) = '{}'::jsonb)))
-       group by n.tenant_id
-    ) g;
+declare
+  v_ids text[];
+begin
+  if p_topics is not null then
+    select array_agg(n.id) into v_ids from relay.nodes n where n.bell_topic = any(p_topics);
+  elsif p_user is not null then
+    select array_agg(n.id) into v_ids from relay.nodes n join relay.tenants t on t.id = n.tenant_id
+     where t.owner_user = p_user and n.owner_user = p_user and n.id is distinct from p_from;
+  elsif p_from is not null then
+    select array_agg(n.id) into v_ids from relay.nodes me join relay.nodes n on n.tenant_id = me.tenant_id
+     where me.id = p_from and me.status = 'active' and n.id <> p_from;
+  end if;
+  return (
+    select coalesce(jsonb_agg(jsonb_build_object('tenant', g.tenant_id, 'nodes', g.nodes)), '[]'::jsonb)
+      from (
+        select n.tenant_id, jsonb_agg(n.id order by n.last_seen_at desc nulls last, n.id) as nodes
+          from relay.nodes n join relay.tenants t on t.id = n.tenant_id
+         where n.id = any(v_ids) and n.status = 'active' and t.status = 'active' and t.features->'link_push' = 'true'::jsonb
+           and coalesce(n.kind, '') not in ('cloud', 'headless')
+           and (n.kind is distinct from 'web' or exists (
+             select 1 from relay.web_sessions s where s.node_id = n.id and public.asn_relay_web_session_valid(s.session_id)
+                and (not coalesce(p_pin, false) or relay.web_pin_state(s.user_id, s.opened_at) = '{}'::jsonb)))
+         group by n.tenant_id
+      ) g);
+end;
 $function$;
 revoke all on function public.asn_relay_link_news_nodes(text[], text, uuid, boolean) from public, anon, authenticated;
 grant execute on function public.asn_relay_link_news_nodes(text[], text, uuid, boolean) to service_role;
@@ -259,7 +268,7 @@ begin
       || case when v_models is null then '{}'::jsonb else jsonb_build_object('models', v_models) end
       || case when v_lm is null then '{}'::jsonb else jsonb_build_object('launch_model', v_lm) end
       || case when v_lv is null then '{}'::jsonb else jsonb_build_object('launch_model_vendors', v_lv) end end;
-  select launcher into v_old from relay.nodes where id = p_node;
+  select launcher into v_old from relay.nodes where id = p_node for update;
   update relay.nodes set launcher = v_new, launcher_at = now() where id = p_node;
   return jsonb_build_object('ok', true, 'changed', relay.launcher_core(v_old) is distinct from relay.launcher_core(v_new));
 end;

@@ -7,10 +7,10 @@ import { accept, fakeState, inner, SECRET } from './_link_object.mjs'
 
 const INTERNAL = 'link-news-test-'.padEnd(40, 'n')
 const [MINE, THEIRS] = [4, 5].map(n => `${String(n).repeat(8)}-0000-4000-8000-${String(n).repeat(12)}`)
-const NEWS = [{ kind: 'roster' }, { kind: 'launchers' }, { kind: 'device_prefs', rev: 3 }, { kind: 'chat_pins', rev: 4 }, { kind: 'room_seen', room: 'g0123456789ab', seq: 12 }]
+const NEWS = [{ kind: 'roster' }, { kind: 'launchers' }, { kind: 'device_prefs', rev: 3 }, { kind: 'chat_pins', rev: 4 }, { kind: 'room_seen', room: 'g0123456789ab', read_seq: 12 }]
 const ENDS = {
   app: { kind: 'app', news: 1 }, web: { kind: 'web', news: 1 }, headless: { kind: 'headless', news: 1 }, cloud: { kind: 'cloud-agent-node', news: 1 },
-  oldApp: { kind: 'app' }, oldWeb: { kind: 'web' }, later: { kind: 'app', news: 99 }, odd: { kind: 'constructor', news: 1 }, text: { kind: 'app', news: '1' }, silent: null,
+  oldApp: { kind: 'app' }, oldWeb: { kind: 'web' }, later: { kind: 'app', news: 99 }, odd: { kind: 'constructor', news: 1 }, zero: { kind: 'app', news: 0 }, word: { kind: 'app', news: 'x' }, silent: null,
 }
 
 async function world() {
@@ -31,16 +31,16 @@ async function world() {
     env: k => ({ [LINK_INTERNAL_SECRET_ENV]: INTERNAL, [LINK_INTERNAL_URL_ENV]: 'https://relay.myasn.app/link/internal' })[k],
     now: Date.now, fetch: (url, init) => worker.fetch(new Request(url, init), env),
   }
-  const tell = (nodes, news) => pushNews({ rpc: async () => ({ data: [{ tenant: MINE, nodes }], error: null }), link }, { node: 'x' }, news)
+  const tell = (nodes, news) => pushNews({ rpc: async () => ({ data: [{ tenant: MINE, nodes }], error: null }), link }, { from: 'x' }, news)
   const got = () => Object.fromEntries(Object.entries(sockets).filter(([, ws]) => ws.sent.length).map(([n, ws]) => [n, ws.sent.map(t => JSON.parse(t))]))
   return { tell, got, states, env, sockets, link }
 }
 
-test('#8821 真的 Worker：新種類只給報過新版本的電腦、手機、網頁；沒報過的、不認得的端一個字都收不到，別的帳號也收不到', async () => {
+test('#8821 真的 Worker：新種類只給報過新版本的電腦、手機、網頁；報更高級數的照 Worker 認得的最高一級；沒報過的、不認得的端一個字都收不到，別的帳號也收不到', async () => {
   const { tell, got } = await world()
   for (const news of NEWS) await tell([...Object.keys(ENDS), 'theirs'], news)
   const all = NEWS.map(n => ({ v: 1, t: 'bell', ...n }))
-  assert.deepEqual(got(), { app: all, web: all })
+  assert.deepEqual(got(), { app: all, web: all, later: all })
 })
 
 test('#8821 真的 Worker：只送名單上的那幾台', async () => {

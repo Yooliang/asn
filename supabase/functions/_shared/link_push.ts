@@ -19,8 +19,8 @@ export type LinkPushDeps = { room: RoomDeps; link: LinkInternalDeps };
 
 export const LINK_NEWS_NODES_MAX = 200;
 
-export type LinkNews = { kind: "roster" | "launchers" } | { kind: "device_prefs" | "chat_pins"; rev: number } | { kind: "room_seen"; room: string; seq: number };
-export type NewsTo = { topics: string[] } | { node: string } | { user: string; node?: string };
+export type LinkNews = { kind: "roster" | "launchers" } | { kind: "device_prefs" | "chat_pins"; rev: number } | { kind: "room_seen"; room: string; read_seq: number };
+export type NewsTo = { topics: string[] } | { from: string } | { user: string; from?: string };
 
 type Item = { seq: number; mail?: Record<string, unknown>; room?: string; room_seq?: number };
 type Taken = { node: string; tenant: string; user: string | null; items: Item[] };
@@ -129,7 +129,7 @@ export const askNode = (deps: CommandDeps, node: string, kind: LinkAsk): Promise
   linkInternalEnabled(deps.link.env) ? commandTo(deps, "asn_relay_link_cmd_node", { p_node: node }, cmdFrame(kind)) : Promise.resolve(null);
 
 const newsArgs = (to: NewsTo): Record<string, unknown> =>
-  "topics" in to ? { p_topics: to.topics } : { ...("user" in to ? { p_user: to.user } : {}), ...(to.node === undefined ? {} : { p_node: to.node }) };
+  "topics" in to ? { p_topics: to.topics } : { ...("user" in to ? { p_user: to.user } : {}), ...(to.from === undefined ? {} : { p_from: to.from }) };
 
 export async function pushNews(deps: CommandDeps, to: NewsTo, news: LinkNews): Promise<void> {
   try {
@@ -139,5 +139,16 @@ export async function pushNews(deps: CommandDeps, to: NewsTo, news: LinkNews): P
     await Promise.all(accounts.map((a) => newsLink(deps.link, a.tenant, a.nodes.slice(0, LINK_NEWS_NODES_MAX), { v: 1, t: "bell", ...news })));
   } catch {
     console.warn("link_push news_failed");
+  }
+}
+
+export async function pushPrefsAgain(deps: CommandDeps, user: string): Promise<void> {
+  try {
+    const { data, error } = await deps.rpc("asn_account_device_prefs", { p_user: user, p_prefs: null });
+    const rev = data?.prefs?.rev;
+    if (error || typeof rev !== "number") return console.warn("link_push prefs_failed");
+    await pushNews(deps, { user }, { kind: "device_prefs", rev });
+  } catch {
+    console.warn("link_push prefs_failed");
   }
 }

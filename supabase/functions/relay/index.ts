@@ -89,7 +89,7 @@ import { CLOUD_CHANNEL_ACCOUNT_ACTIONS, handleCloudChannelAccountAction, handleC
 import { handleTts, TtsLimiter, ttsVoicesResponse } from "../_shared/tts.ts";
 import { type LinkInternalDeps, linkInternalEnabled, revokeLink, revokeLinks } from "../_shared/link_internal.ts";
 import { type LinkCaller, linkCallerRejected, serveRelay } from "../_shared/link_uplink.ts";
-import { askNode, linkBellOnly, linkCommandOf, linkPushWanted, type LinkRef, type LinkNews, type NewsTo, pushCommand, pushDownlink, pushMailBell, pushNews } from "../_shared/link_push.ts";
+import { askNode, linkBellOnly, linkCommandOf, linkPushWanted, type LinkNews, type LinkRef, type NewsTo, pushCommand, pushDownlink, pushMailBell, pushNews, pushPrefsAgain } from "../_shared/link_push.ts";
 import { handleLinkToken, LINK_PER_HOUR, LINK_PER_MINUTE, linkDisabledResponse, linkEnabled } from "../_shared/link_token.ts";
 import { handlePresenceToken, PRESENCE_PER_HOUR, PRESENCE_PER_MINUTE, presenceDisabledResponse, presenceEnabled } from "../_shared/presence_token.ts";
 import { webPinOn } from "../_shared/web_pin.ts";
@@ -107,7 +107,7 @@ const fcm = createFcm({ get: (k) => Deno.env.get(k) });
 
 const MAIL_BELL = { kind: "mail" };
 const ROSTER_BELL = { kind: "roster" };
-const tell = (to: NewsTo, news: LinkNews) => {
+const tellOthers = (to: NewsTo, news: LinkNews) => {
   if (linkInternalEnabled(linkDeps.env)) signal.background(pushNews({ rpc, link: linkDeps }, to, news));
 };
 async function ring(topic: string, payload: Record<string, unknown> = {}, ref?: LinkRef) {
@@ -126,7 +126,7 @@ async function ring(topic: string, payload: Record<string, unknown> = {}, ref?: 
   const cmd = linkCommandOf(payload, ref);
   if (cmd && linkInternalEnabled(linkDeps.env)) signal.background(pushCommand({ rpc, link: linkDeps }, topic, cmd));
   if (linkInternalEnabled(linkDeps.env) && linkBellOnly(payload, ref)) signal.background(pushMailBell({ rpc, link: linkDeps }, topic));
-  if (payload.kind === ROSTER_BELL.kind) tell({ topics: [topic] }, { kind: "roster" });
+  if (payload.kind === ROSTER_BELL.kind) tellOthers({ topics: [topic] }, { kind: "roster" });
 }
 
 // deno-lint-ignore no-explicit-any
@@ -394,7 +394,7 @@ async function handle(req: Request, link: LinkCaller | null): Promise<Response> 
     if (web && webWriteBlocked(action, raw)) return json(403, { error: WEB_FORBIDDEN });
     const r = await handleAccountAction(accountDeps, action, web ? req.headers.get(SIGN_HEADER) : req.headers.get("authorization"), req.headers.get("x-relay-key"), raw);
     if (r.dropLink?.node) await dropNodeLink(r.dropLink.node);
-    if (r.news) tell({ user: r.news.user }, r.news.what);
+    if (r.news) tellOthers({ user: r.news.user }, r.news.what);
     return json(r.status, r.body);
   }
   if (action && CLOUD_CHANNEL_ACCOUNT_ACTIONS.has(action)) {
@@ -549,7 +549,7 @@ async function handle(req: Request, link: LinkCaller | null): Promise<Response> 
     sweepTick();
     let launcherExtra: Record<string, unknown> = {};
     if ("launcher" in b) {
-      const applied = await applyLauncher(async (fn, args) => await db.rpc(fn, args), me.id, b.launcher, () => tell({ node: me.id }, { kind: "launchers" }));
+      const applied = await applyLauncher(async (fn, args) => await db.rpc(fn, args), me.id, b.launcher, () => tellOthers({ from: me.id }, { kind: "launchers" }));
       if (!applied) return json(400, { error: "bad_request" });
       launcherExtra = applied;
     }
@@ -881,6 +881,10 @@ async function handle(req: Request, link: LinkCaller | null): Promise<Response> 
     const raw = await req.json().catch(() => null);
     const r = await handleDeviceReplace({ rpc, verifyJwt: accountDeps.verifyJwt }, me, req.headers.get(SIGN_HEADER), raw);
     if (r.status === 200) await revokeLink(linkDeps, me.tenant_id, raw.old);
+    if (r.status === 200 && (r.body as { already?: unknown }).already !== true && linkInternalEnabled(linkDeps.env)) {
+      const signed = await signedUserId(accountDeps.verifyJwt, req.headers.get(SIGN_HEADER));
+      if (signed) signal.background(pushPrefsAgain({ rpc, link: linkDeps }, signed));
+    }
     return json(r.status, r.body);
   }
   if (action === "device_replace_dismiss" && req.method === "POST") {
@@ -1181,7 +1185,7 @@ async function handle(req: Request, link: LinkCaller | null): Promise<Response> 
       }
       if (signed) {
         deps.rpc = signedRpc(async (fn, args) => await db.rpc(fn, args), signed);
-        deps.onSeen = (room, seq) => tell({ user: signed, node: me.id }, { kind: "room_seen", room, seq });
+        deps.onSeen = (room, seq) => tellOthers({ user: signed, from: me.id }, { kind: "room_seen", room, read_seq: seq });
       }
     }
     let missing: string[] = [];

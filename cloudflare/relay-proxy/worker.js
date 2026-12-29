@@ -25,10 +25,11 @@ const LINK_CONTENT = ['msg', 'cmd']
 const LINK_TAKES = new Map([
   [1, new Map([['app', ['msg', 'cmd']], ['headless', ['msg', 'cmd']], ['web', ['msg']], ['cloud-agent-node', ['msg']]])],
 ])
-const LINK_NEWS_SCREENS = ['roster', 'launchers', 'device_prefs', 'chat_pins', 'room_seen']
+const LINK_NEWS_KINDS = ['roster', 'launchers', 'device_prefs', 'chat_pins', 'room_seen']
 const LINK_NEWS = new Map([
-  [1, new Map([['app', LINK_NEWS_SCREENS], ['web', LINK_NEWS_SCREENS]])],
+  [1, new Map([['app', LINK_NEWS_KINDS], ['web', LINK_NEWS_KINDS]])],
 ])
+const LINK_NEWS_TOP = Math.max(...LINK_NEWS.keys())
 const LINK_INTERNAL_PATH = '/link/internal'
 const LINK_INTERNAL_SECRET_ENV = 'ASN_LINK_INTERNAL_SECRET'
 const LINK_INTERNAL_SCOPE = 'link-internal'
@@ -368,7 +369,7 @@ export class AccountLink {
       sendQuiet(ws, versionRefusal(msg.v))
       return retire(ws, LINK_CLOSE_VERSION, 'version')
     }
-    ws.serializeAttachment({ ...ws.deserializeAttachment(), takes: kinds.get(msg.kind) ?? [], news: LINK_NEWS.get(msg.news)?.get(msg.kind) ?? [] })
+    ws.serializeAttachment({ ...ws.deserializeAttachment(), takes: kinds.get(msg.kind) ?? [], news: LINK_NEWS.get(Math.min(msg.news, LINK_NEWS_TOP))?.get(msg.kind) ?? [] })
     sendQuiet(ws, LINK_AGREED)
   }
 

@@ -94,22 +94,25 @@ supabase/
 
 ### 常駐層：有變就說一聲（#8821，預設關）
 
-名單以外的東西變了，後台從常駐連線說一聲「哪一樣變了」，端就不用一直問。原本的門鈴不送這些：舊版收到不認得的門鈴會整批重抓。
+別台改了東西，後台從常駐連線說一聲「哪一樣變了」，端就不用一直問。`roster` 是原本的名單門鈴照敲之外，連線多送一份；其他四種只走連線，不敲門鈴（舊版收到不認得的門鈴會整批重抓）。
 
-| 種類 | 什麼時候說 | 給誰 | 框裡還帶什麼 |
-| --- | --- | --- | --- |
-| `roster` | 名單門鈴響的時候，連線也送一份 | 名單門鈴要敲的那幾台 | 無 |
-| `launchers` | 這台回報的啟動設定摘要真的變了（各家型號清單「放了幾秒」不算） | 同帳號其他設備 | 無 |
-| `device_prefs`、`chat_pins` | 設備順序、對話釘選真的寫進去了 | 同一個人登入的每一端，包括改的那一端 | `rev`：新的版次，端手上一樣就不用再拉 |
-| `room_seen` | 本人在別台把群組往後讀了 | 同一個人的其他端 | `room`、`seq`：哪個群組、讀到第幾則，不用再問一次就能把紅點消掉 |
+| 種類 | 什麼時候說 | 給誰 | 框裡還帶什麼 | 端收到要做什麼 |
+| --- | --- | --- | --- | --- |
+| `roster` | 名單門鈴響的時候 | 名單門鈴要敲的那幾台 | 無 | 重拉名單；門鈴與連線會各來一次，合併成一次 |
+| `launchers` | 這台回報的啟動設定摘要真的變了（型號清單的快取秒數 `age_s` 不算） | 同一個帳號底下的其他設備 | 無，不說是哪一台 | 重拉 `launchers` |
+| `device_prefs`、`chat_pins` | 設備順序、對話釘選真的寫進去了；換機取代把舊的那台移出順序也算 | 本人登入的每一端，包括改的那一端 | `rev`：新的版次 | 手上的版次比較舊才拉 `account_device_prefs`、`account_chat_pins` |
+| `room_seen` | 本人用 `room_read` 把群組往後讀了 | 本人登入的其他端 | `room`；`read_seq`：讀到群組第幾則 | 不用拉。紅點只消到第 `read_seq` 則，後面還有新的要留著；先後不保證，取比較大的 |
 
-- 只從 `_shared/link_push.ts` 的 `pushNews` 送，`relay/index.ts` 的 `tell` 是唯一呼叫點；框是 `{ v: 1, t: "bell", kind, … }`，沒有序號。
-- 有沒有變由資料庫函式說，沒變就不查也不送：`asn_relay_set_launcher`、`asn_account_device_prefs`、`asn_account_chat_pins` 真的寫了才回 `changed: true`，`asn_relay_group_read` 本人往後讀了才回 `seen_seq`。這兩個欄位只給後台自己看，不放進給用戶端的回應。
-- 給誰由 `public.asn_relay_link_news_nodes` 決定（唯讀）：帳號旗標 `link_push` 要開；雲端代理、停用的設備、登出或鎖住的網頁不給。一次最多 200 台，最近上線的優先。
-- **只給報過新版本的端**：端連上時在 `hello` 多帶 `news: 1`，Worker 的 `LINK_NEWS` 表記著哪一級、哪一種端收哪幾種。沒帶的一個字都不送。目前還沒有端會帶，等 #8823。
-- 後台用新的動作 `op: "news"` 叫 Worker；還沒更新的 Worker 不認得、會拒收，後台只記一行 `link_internal news rejected 400`，不影響別的事。
-- 整段在背景跑，查不到或送不到都不影響那次寫入。
-- 部署順序：先套 migration（`20261229140000_link_news.sql`），再發 relay 函式；Worker 先後都可以。回復檔 `supabase/rollback/20261229140000_link_news_down.sql`，退的時候先退 relay 函式。
+- **收得到的只有電腦、手機、網頁**，而且連上時在 `hello` 多帶了數字 `news: 1`。無畫面主機、雲端代理、停用的設備、登出或鎖住的網頁都不給；沒帶 `news` 的一個字都不送。目前還沒有端會帶，等 #8823。
+- **會漏，不補送**：這種框沒有下行序號、不存。斷線時、剛連上還沒打完招呼時、送不到時都會漏。端每次連上要把上面幾樣各拉一次，也要留低頻的保底詢問，不能整個拿掉。
+- 還不會通知的：一對一對話的已讀、發言時順便推進的已讀、成員還是設備代號的舊群組、只有「不開放開新夥伴的原因」變了。這些靠保底詢問。
+- 開關跟上面推下行同一組：`ASN_LINK_INTERNAL_SECRET`、`ASN_LINK_INTERNAL_URL` 都設，帳號旗標 `link_push` 也開。沒開時不多查資料庫。沒有自己的開關，所以旗標已經開的帳號，部署後就會開始查名單、叫 Worker。
+- 只從 `_shared/link_push.ts` 的 `pushNews` 送。有沒有變由資料庫函式說：`asn_relay_set_launcher`、`asn_account_device_prefs`、`asn_account_chat_pins` 真的寫了才回 `changed: true`，`asn_relay_group_read` 本人往後讀了才回 `seen_seq`；這兩個欄位不放進給用戶端的回應。
+- 給誰由 `public.asn_relay_link_news_nodes` 決定（唯讀），一次最多 200 台，最近上線的優先。整段在背景跑，查不到或送不到都不影響那次寫入。
+- 端要接的順序（#8823）：先讓端認得這幾種、把欄位一路傳到畫面，最後才在 `hello` 帶 `news: 1`。網頁的 `link-core.mjs` 現在收到 `t: "bell"` 會把種類和欄位丟掉、當成「不知道什麼變了」，還沒改就先帶 `news` 會每次整批重抓。`hello` 在 `link-core.mjs` 的 `greeting` 與 `link_core.rs` 的 `with_hello`，電腦認種類在 `bell.rs` 的 `ring_actions`。
+- **已經有端在用的級數不能再加種類**：新種類一律在 Worker 的 `LINK_NEWS` 開新級數，舊的那一列留著，先部署 Worker，端再報新的級數。端報的級數比 Worker 認得的高時，照認得的最高一級給。
+- 部署順序：先套 migration（`20261229140000_link_news.sql`），再部署 Worker，最後發 relay 函式。順序弄反也不會壞，只是每次通知多一行記錄：Worker 還沒更新是 `link_internal news rejected 400`，migration 還沒套是 `link_push news_failed`。
+- 退回：先退 relay 函式，再跑 `supabase/rollback/20261229140000_link_news_down.sql`，Worker 可以不退。回復檔會把五支函式整支換回這一版之前的樣子，之後若有別的 migration 改過同一支，先看過再跑。
 
 ### 忙閒狀態頻道的權限規則
 
@@ -135,7 +138,7 @@ migration `20261219130000_presence_channel_policy.sql` 在 `realtime.messages` �
 
 ### 常駐層：推下行與撤銷連線（#6212，預設關）
 
-後台要叫常駐層做事只走 `_shared/link_internal.ts`：`pushLink`（把下行推給指定節點，回送達幾條）、`newsLink`（同樣是推，但只給報過新版本的端，#8821）與 `revokeLink`（撤銷一個節點，不給節點就是整個帳號）。兩個環境變數 `ASN_LINK_INTERNAL_SECRET`、`ASN_LINK_INTERNAL_URL` 任一個沒設就安靜略過，不連線、不多查資料庫。呼叫逾時 3 秒，失敗只記固定詞彙，不擋主動作，也不會讓回應變成失敗。
+後台要叫常駐層做事只走 `_shared/link_internal.ts`：`pushLink`（把下行推給指定節點，回送達幾條）、`newsLink`（同樣是推，但只給報過 `news` 級數的端，#8821）與 `revokeLink`（撤銷一個節點，不給節點就是整個帳號）。兩個環境變數 `ASN_LINK_INTERNAL_SECRET`、`ASN_LINK_INTERNAL_URL` 任一個沒設就安靜略過，不連線、不多查資料庫。呼叫逾時 3 秒，失敗只記固定詞彙，不擋主動作，也不會讓回應變成失敗。
 
 撤銷的觸發點都在動作成功之後，只呼叫、不改授權：網頁登出一筆（`web_logout`、`web_logout_node`、`device_web_logout`）撤那個網頁節點；全部登出（`web_logout_all`、`device_web_logout_all`）只撤這次登出的網頁節點（資料庫函式回傳的 `nodes`，含 35 分鐘內已登出的，最多 20 個），電腦與手機不斷；舊版資料庫沒回清單、清單形狀不對或太長時，退回撤整個帳號，電腦與手機會斷幾秒再自己連回來；金鑰重發兌換（`register` 帶 `reissue`）、設備換金鑰（`node_rotate_key`）、同一台重新登入換金鑰（`node_create` 回 `rotated`）撤那台；設備自己離開（`leave`）、移除雲端設備（`cloud_node_revoke`）、新設備取代舊設備（`device_replace`）撤被移除的那台。閒置過久、滿期限或被同一個瀏覽器的新登入取代而由資料庫收掉的網頁登入（#6843）：`asn_relay_web_touch` 把這次收掉的網頁節點放在回傳的 `ended`（`{ tenant, nodes }`），`gateWebRequest` 拿到就用 `revokeLinks` 撤那幾個；每天的清理收掉的，35 分鐘內那個網頁再來請求時一樣交出來；`ended` 只在後台用，不回給網頁。帳號的 `features.link_push` 被拿掉時，資料庫在 `relay.tenants.link_off_at` 記下時間（觸發器 `tenants_link_off`），之後 35 分鐘內同帳號的網頁來請求，`ended` 會帶這個帳號所有還有效的網頁節點（每筆登入最多 30 秒一次），請求本身照常成功；要一次關掉所有網頁連線見 `cloudflare/relay-proxy/README.md` 的「關掉常駐層」。金鑰重發兌換與移除雲端設備手上沒有帳號代號，用 `asn_relay_node_tenant`（migration `20261224310000_node_tenant.sql`，唯讀、只授權 service_role）查。
 
