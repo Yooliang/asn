@@ -6,8 +6,9 @@
 //! - 檔案超過 1 MB 或 200 筆：舊的搬到 `archive/<視窗名>-<yyyymmdd-HHMMSS>.md`，活檔只留最近的（最多 200 筆、不超過 1 MB）。
 //! - 寫檔用 write_atomic；行程內用一把互斥鎖串起來（一台電腦只有一個橋）。
 use crate::partner::id::PartnerId;
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{LazyLock, Mutex};
 
 pub const MAX_BODY_BYTES: usize = 4096;
 pub const MAX_ENTRIES: usize = 200;
@@ -136,7 +137,34 @@ pub struct Entry<'a> {
 
 pub struct CorrLog {
     dir: PathBuf,
-    lock: Mutex<()>,
+}
+
+#[derive(Default)]
+struct Moves {
+    to: HashMap<(PathBuf, PartnerId), PartnerId>,
+    owed: Vec<(PathBuf, PartnerId)>,
+}
+
+impl Moves {
+    fn now_at(&self, dir: &Path, id: &PartnerId) -> PartnerId {
+        let mut at = id;
+        while let Some(next) = self.to.get(&(dir.to_path_buf(), at.clone())) {
+            at = next;
+        }
+        at.clone()
+    }
+}
+
+static MOVES: LazyLock<Mutex<Moves>> = LazyLock::new(Default::default);
+
+const MOVED: &str = "這份往來記錄搬到：";
+
+fn write_live(file: &Path, text: &str) -> Result<(), String> {
+    crate::settings::atomic::write(file, text.as_bytes(), crate::settings::atomic::STATE).map_err(|e| format!("存不了往來記錄 {}：{e}", file.display()))
+}
+
+fn moves() -> std::sync::MutexGuard<'static, Moves> {
+    MOVES.lock().unwrap_or_else(|p| p.into_inner())
 }
 
 /// 本地時間 (年,月,日,時,分,秒)。Windows 用系統時區；其他平台退回 UTC
@@ -266,29 +294,46 @@ fn split_entries(text: &str) -> Vec<&str> {
 
 impl CorrLog {
     pub fn new(dir: PathBuf) -> CorrLog {
-        CorrLog { dir, lock: Mutex::new(()) }
+        CorrLog { dir }
     }
     #[cfg(test)]
     pub fn dir(&self) -> &Path {
         &self.dir
     }
     pub fn rekey(&self, from: &PartnerId, to: &PartnerId, now_ms: u64) -> Result<(), String> {
-        let _g = self.lock.lock().unwrap_or_else(|p| p.into_inner());
-        let (old, new) = (pid_file_of(&self.dir, &from.to_string()), pid_file_of(&self.dir, &to.to_string()));
-        let before = read_existing(&old)?;
-        if before.is_empty() {
+        if from == to {
             return Ok(());
         }
-        let after = read_existing(&new)?;
+        let mut g = moves();
+        g.to.remove(&(self.dir.clone(), to.clone()));
+        g.to.insert((self.dir.clone(), from.clone()), to.clone());
+        g.owed.push((self.dir.clone(), from.clone()));
+        self.settle(&mut g, to, now_ms)
+    }
+
+    fn settle(&self, g: &mut Moves, id: &PartnerId, now_ms: u64) -> Result<(), String> {
+        let mine: Vec<PartnerId> = g.owed.iter().filter(|(dir, from)| *dir == self.dir && g.now_at(dir, from) == *id).map(|(_, from)| from.clone()).collect();
+        for from in mine {
+            self.merge(&from, id, now_ms)?;
+            g.owed.retain(|(dir, x)| *dir != self.dir || *x != from);
+        }
+        Ok(())
+    }
+
+    fn merge(&self, from: &PartnerId, to: &PartnerId, now_ms: u64) -> Result<(), String> {
+        let (old, new) = (pid_file_of(&self.dir, &from.to_string()), pid_file_of(&self.dir, &to.to_string()));
+        let (before, after) = (read_existing(&old)?, read_existing(&new)?);
         let ((old_head, a), (new_head, b)) = (split_header(&before), split_header(&after));
-        let shown = new_head.or(old_head).and_then(|h| h.split_once("｜目前名字：")).map_or("", |(_, name)| name);
-        let mut entries: Vec<&str> = split_entries(a).into_iter().chain(split_entries(b)).collect();
+        let mut entries = split_entries(a);
+        if entries.is_empty() {
+            return Ok(());
+        }
+        entries.extend(split_entries(b));
         entries.sort_by_key(|e| e.chars().skip(1).take(20).collect::<String>());
-        let text = entries.iter().map(|e| format!("{}\n\n", e.trim_end())).collect::<String>();
-        let text = self.rotate(&to.to_string(), text, now_ms)?;
-        let text = format!("{}\n\n{text}", header_line(&to.to_string(), shown));
-        crate::settings::atomic::write(&new, text.as_bytes(), crate::settings::atomic::STATE).map_err(|e| format!("存不了往來記錄 {}：{e}", new.display()))?;
-        std::fs::remove_file(&old).map_err(|e| format!("往來記錄已搬到新編號，舊的拿不掉 {}：{e}", old.display()))
+        let shown = old_head.or(new_head).and_then(|h| h.split_once("｜目前名字：")).map_or("", |(_, name)| name);
+        let text = self.rotate(&to.to_string(), entries.iter().map(|e| format!("{}\n\n", e.trim_end())).collect(), now_ms)?;
+        write_live(&new, &format!("{}\n\n{text}", header_line(&to.to_string(), shown)))?;
+        write_live(&old, &format!("{MOVED}{}（接手前請先讀）\n", new.display()))
     }
 
     pub fn path_line(&self, partner: &PartnerId) -> String {
@@ -297,13 +342,15 @@ impl CorrLog {
 
     /// 追加一筆到這位夥伴的記錄；`shown` 是寫進檔頭的目前名字。失敗回錯誤字串（呼叫端只記 log，不擋轉交）
     pub fn append(&self, partner: &PartnerId, shown: &str, e: &Entry) -> Result<(), String> {
-        let _g = self.lock.lock().unwrap_or_else(|p| p.into_inner());
+        let mut g = moves();
+        let partner = g.now_at(&self.dir, partner);
+        let owed = self.settle(&mut g, &partner, e.ts_ms);
         let id = partner.to_string();
         let file = pid_file_of(&self.dir, &id);
         let existing = read_existing(&file)?;
         // 檔頭行先拆開：輪替只認記錄，不能把檔頭當雜訊丟掉
         let (_, rest) = split_header(&existing);
-        let mut text = rest.trim_start_matches(['\r', '\n']).to_string();
+        let mut text = if rest.starts_with(MOVED) { String::new() } else { rest.trim_start_matches(['\r', '\n']).to_string() };
         if !text.is_empty() && !text.ends_with('\n') {
             text.push('\n');
         }
@@ -311,7 +358,8 @@ impl CorrLog {
         let text = self.rotate(&id, text, e.ts_ms)?;
         // 檔頭每次照目前名字重寫（視窗改名後續寫同一份，檔頭名字跟著更新）
         let text = format!("{}\n\n{text}", header_line(&id, shown));
-        crate::settings::atomic::write(&file, text.as_bytes(), crate::settings::atomic::STATE).map_err(|e| format!("存不了往來記錄 {}：{e}", file.display()))
+        write_live(&file, &text)?;
+        owed
     }
 
     /// 超過 1 MB 或 200 筆：舊的整段先寫進 archive，活檔只留最近的

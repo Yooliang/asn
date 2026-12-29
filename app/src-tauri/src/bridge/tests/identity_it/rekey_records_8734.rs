@@ -4,6 +4,8 @@ use crate::bridge::usage_totals::{self, Book};
 use crate::partner::id::PartnerId;
 use crate::usage::FileTokens;
 
+const OLD: &str = "p_aaaabbbbccccddddeeee";
+
 fn pid(code: &str) -> PartnerId {
     code.parse().unwrap()
 }
@@ -43,7 +45,9 @@ async fn 換編號後_往來記錄照樣接著寫_新舊兩份照時間併在一
     let now = record(&h, &pid(NEW));
     assert_eq!(order(&now), [1, 2, 3, 4], "{now}");
     assert!(now.starts_with(&format!("# 夥伴 ID：{NEW}｜")), "{now}");
-    assert!(!dir.join(format!("{old}.md")).exists());
+    assert!(now.lines().next().unwrap().ends_with("目前名字：T-甲"), "{now}");
+    let left = record(&h, &old);
+    assert!(order(&left).is_empty() && left.contains(&format!("{NEW}.md")), "{left}");
     h.forward(mail(5, json!({"to_agent": "T-甲"})), T0 + 40_000).await;
     assert_eq!(order(&record(&h, &pid(NEW))), [1, 2, 3, 4, 5]);
 }
@@ -103,4 +107,63 @@ async fn 換編號後_回告知信照樣寄給那封信的寄件人_不寄給在
         assert_eq!(sent.iter().map(|s| s["to_agent"].as_str().unwrap()).collect::<Vec<_>>(), ["W-會計"], "{reopen}");
         assert!(!h.core.pending[0].replied);
     }
+}
+
+fn log_of(h: &H) -> crate::bridge::corrlog::CorrLog {
+    crate::bridge::corrlog::CorrLog::new(h.core.cfg.handoff_dir.clone())
+}
+
+fn note(log: &crate::bridge::corrlog::CorrLog, id: &PartnerId, n: u32, at: u64) {
+    use crate::bridge::corrlog::{Dir, Entry};
+    let _ = log.append(id, "T-甲", &Entry { ts_ms: at, dir: Dir::Op, from: "手機", to: "T-甲", id: &uid(n), body: "動作", attachments: &[] });
+}
+
+#[tokio::test]
+async fn 換編號後_拿著舊編號的遠端操作_照樣寫進新編號那份() {
+    let h = harness(&[("T-甲", "idle")]).await;
+    let (core, ops, old, new, last) = (log_of(&h), log_of(&h), pid(OLD), pid(NEW), pid(PID_B));
+    note(&core, &old, 1, T0);
+    core.rekey(&old, &old, T0 + 1_000).unwrap();
+    assert_eq!(order(&record(&h, &old)), [1]);
+    core.rekey(&old, &new, T0 + 1_000).unwrap();
+    note(&ops, &old, 2, T0 + 2_000);
+    core.rekey(&new, &last, T0 + 3_000).unwrap();
+    note(&ops, &old, 3, T0 + 4_000);
+    assert_eq!([&old, &new, &last].map(|id| order(&record(&h, id))), [vec![], vec![], vec![1, 2, 3]]);
+    core.rekey(&last, &old, T0 + 5_000).unwrap();
+    note(&ops, &new, 4, T0 + 6_000);
+    assert_eq!(order(&record(&h, &old)), [1, 2, 3, 4]);
+    assert!(!record(&h, &old).contains("搬到"));
+}
+
+#[tokio::test]
+async fn 換編號當下搬不動往來記錄_下一筆寫入時補搬_不弄丟() {
+    let h = harness(&[("T-甲", "idle")]).await;
+    let (log, old, new) = (log_of(&h), pid(OLD), pid(NEW));
+    note(&log, &old, 1, T0);
+    let blocked = h.core.cfg.handoff_dir.join(format!("{NEW}.md"));
+    std::fs::create_dir_all(blocked.join("擋")).unwrap();
+    assert!(log.rekey(&old, &new, T0 + 1_000).is_err());
+    assert_eq!(order(&record(&h, &old)), [1]);
+    std::fs::remove_dir_all(&blocked).unwrap();
+    note(&log, &new, 2, T0 + 2_000);
+    assert_eq!(order(&record(&h, &new)), [1, 2]);
+}
+
+#[test]
+fn 換編號當下搬不動用量_下一次讀寫時照先後補搬() {
+    let data = tempfile::tempdir().unwrap();
+    let (a, b, c) = (pid(OLD), pid(NEW), pid(PID_B));
+    let file = data.path().join(usage_totals::FILE_NAME);
+    std::fs::create_dir_all(&file).unwrap();
+    usage_totals::owe_rekey(data.path(), &[(a.clone(), b.clone())]);
+    usage_totals::owe_rekey(data.path(), &[(b.clone(), c.clone())]);
+    assert!(usage_totals::settle_rekey(data.path()).is_err());
+    std::fs::remove_dir_all(&file).unwrap();
+    let mut book = Book::default();
+    book.put(&a, "sess-a", spent(100), spent(0), T0);
+    usage_totals::save(data.path(), &book).unwrap();
+    usage_totals::refresh_all(data.path(), &[], &Default::default(), &[(c.clone(), "sess-b".to_string(), None)], T0);
+    let total = |id: &PartnerId| usage_totals::load(data.path()).unwrap().view(id, "sess-a", T0).map(|v| v.total);
+    assert_eq!([total(&a), total(&b), total(&c)], [None, None, Some(100)]);
 }

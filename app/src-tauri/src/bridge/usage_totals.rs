@@ -109,6 +109,8 @@ impl Book {
                 Some(x) => {
                     x.main = x.main.max_with(&w.main);
                     x.sub = x.sub.max_with(&w.sub);
+                    x.updated_at_ms = x.updated_at_ms.max(w.updated_at_ms);
+                    x.confirmed_at_ms = x.confirmed_at_ms.max(w.confirmed_at_ms);
                 }
                 None => self.windows.push(WindowUsage { partner_id: to.clone(), ..w }),
             }
@@ -297,7 +299,7 @@ fn update(dir: &Path, who: &PartnerId, sid: &str, src: Src<'_>, fresh: bool, now
             sc.forget(&f);
         }
     }
-    let mut book = load(dir)?;
+    let mut book = open(dir)?;
     let old = book.find(who, sid).map(|w| &w.main);
     let read = match src {
         Src::Codex(p) => codex::read(p, sid, old, true),
@@ -311,14 +313,32 @@ fn update(dir: &Path, who: &PartnerId, sid: &str, src: Src<'_>, fresh: bool, now
     Ok(v)
 }
 
-pub fn rekey(dir: &Path, changed: &[(PartnerId, PartnerId)]) -> Result<(), String> {
+static OWED: Mutex<Vec<(PathBuf, PartnerId, PartnerId)>> = Mutex::new(Vec::new());
+
+pub fn owe_rekey(dir: &Path, changed: &[(PartnerId, PartnerId)]) {
+    lock(&OWED).extend(changed.iter().map(|(from, to)| (dir.to_path_buf(), from.clone(), to.clone())));
+}
+
+pub fn settle_rekey(dir: &Path) -> Result<(), String> {
     let _w = lock(&BOOK_LOCK);
+    open(dir)?;
+    match lock(&OWED).iter().any(|(d, ..)| d == dir) {
+        true => Err("存不了用量紀錄".to_string()),
+        false => Ok(()),
+    }
+}
+
+fn open(dir: &Path) -> Result<Book, String> {
     let mut book = load(dir)?;
+    let mut owed = lock(&OWED);
     let mut any = false;
-    for (from, to) in changed {
+    for (_, from, to) in owed.iter().filter(|(d, ..)| d == dir) {
         any |= book.rekey(from, to);
     }
-    if any { save(dir, &book) } else { Ok(()) }
+    if !any || save(dir, &book).is_ok() {
+        owed.retain(|(d, ..)| d != dir);
+    }
+    Ok(book)
 }
 
 pub fn recalc_key(dir: &Path, sid: &str) -> String {
@@ -441,7 +461,7 @@ pub fn refresh_all_from(dir: &Path, roots: &[PathBuf], rollouts: &SessionIdTable
         prune(sc, targets, told_g.get_or_insert_with(Default::default), cached_g.get_or_insert_with(Default::default));
         return Vec::new();
     }
-    let Ok(mut book) = load(dir) else { return Vec::new() };
+    let Ok(mut book) = open(dir) else { return Vec::new() };
     let mut newly = Vec::new();
     let (rows, changed) = refresh_targets(sc, &mut book, roots, rollouts, pis, targets, now_ms, told_g.get_or_insert_with(Default::default), cached_g.get_or_insert_with(Default::default), &mut newly);
     for sid in newly {

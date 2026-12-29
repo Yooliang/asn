@@ -19,14 +19,15 @@ impl Core {
     pub(super) fn rekey_records(&self, changed: &[(PartnerId, PartnerId)]) {
         for (from, to) in changed {
             if let Err(e) = self.corr.rekey(from, to, self.now) {
-                self.log.line(&format!("corr log not moved to the new partner id: {e}"));
+                self.log.line(&format!("corr log not moved to the new partner id yet: {e}"));
             }
         }
         let Some(dir) = self.cfg.data_dir.clone().filter(|_| !changed.is_empty()) else { return };
-        let (changed, log) = (changed.to_vec(), self.log.clone());
+        crate::bridge::usage_totals::owe_rekey(&dir, changed);
+        let log = self.log.clone();
         tokio::task::spawn_blocking(move || {
-            if let Err(e) = crate::bridge::usage_totals::rekey(&dir, &changed) {
-                log.line(&format!("usage totals not moved to the new partner id: {e}"));
+            if let Err(e) = crate::bridge::usage_totals::settle_rekey(&dir) {
+                log.line(&format!("usage totals not moved to the new partner id yet: {e}"));
             }
         });
     }
