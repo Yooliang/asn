@@ -18,7 +18,7 @@ export function withLedger(base, gate) {
     }
     if (whole(r) && Number.isSafeInteger(r.last_seq)) {
       const messages = r.messages.filter(m => m.seq > since)
-      await gate.take(at, room, { since, messages, last_seq: r.last_seq, full: messages.length >= limit })
+      await gate.take(at, room, { since, messages, last_seq: r.last_seq, full: messages.length >= limit, key: r.key, seen: args.mark === true })
     }
     return r
   }

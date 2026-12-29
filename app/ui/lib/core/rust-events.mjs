@@ -17,7 +17,7 @@ export const RUST_EVENTS = Object.freeze({
   'auth-signed-out': { scope: 'all', platform: 'both', shape: '無' },
   'attach-cache-cleared': { scope: 'all', platform: 'both', shape: '無' },
   'relay-bell': { scope: 'all', platform: 'both', shape: '{kind, mail?, rooms?}（mail／roster 等；沒帶種類＝null；網頁的常駐連線會多帶信或群組訊息的內容，欄位同 inbox／room_read；常駐連線說哪一樣變了的 launchers、device_prefs、chat_pins、room_seen、remote_update 只重抓那一樣，#8844、#8823、#8901）' },
-  'relay-pace': { scope: 'all', platform: 'both', shape: '{mail_ms, for_ms, pull, list_ms?, resume_ms?, changed?, pending?}（即時連線正常時，畫面收信保底改用 mail_ms，for_ms 內沒再收到通知就自己回原節奏；mail_ms 為 null＝回原節奏，pull 為 true 時立刻補收一次；帶 list_ms 時名單、群組清單、啟動設定也改用它，設備順序與對話釘選改十分鐘，沒帶就照原節奏；帶 resume_ms（mail_ms 也放慢）時這些和帳號名單不再自己定時問，只留兩小時保底，新設備取代改三十分鐘；changed、pending 是字串陣列，列到的那幾樣各重抓一次；只帶 changed、pending，沒有 mail_ms 與 for_ms 的那一則不改節奏；補漏回的 unsure 列到的字放進 pending，畫面一律去問一次，#8823）' },
+  'relay-pace': { scope: 'all', platform: 'both', shape: '{mail_ms, for_ms, pull, list_ms?, resume_ms?, changed?, pending?}（即時連線正常時，畫面收信保底改用 mail_ms，for_ms 內沒再收到通知就自己回原節奏；mail_ms 為 null＝回原節奏，pull 為 true 時立刻補收一次；帶 list_ms 時名單、群組清單、啟動設定也改用它，設備順序與對話釘選改十分鐘，沒帶就照原節奏；帶 resume_ms（mail_ms 也放慢）時這些和帳號名單不再自己定時問，只留兩小時保底，新設備取代改三十分鐘；changed、pending 是字串陣列，列到的那幾樣各重抓一次；只帶 changed、pending，沒有 mail_ms 與 for_ms 的那一則不改節奏；補漏回了不確定（unsure）就不算接住，不帶 resume_ms，畫面照原節奏問，#8823）' },
   'relay-presence': { scope: 'all', platform: 'desktop', shape: '{joined, by_node}（by_node：節點代號 → {夥伴編號 → 狀態碼 b 忙／i 閒／w 等回答}；joined 為 false 時 by_node 是空的，畫面退回名單值）' },
   'link-replaced': { scope: 'all', platform: 'both', shape: '{on}（這台的即時連線被另一條新連線接走，畫面給「重新連線」；連回去或重試時送 false）' },
   'term-being-viewed': { scope: 'all', platform: 'desktop', shape: '陣列 [{id,who,window,input,partnerId}]（別台正連到這台的夥伴終端；partnerId 可能是 null）' },
