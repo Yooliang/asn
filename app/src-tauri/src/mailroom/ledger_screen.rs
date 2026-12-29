@@ -1,7 +1,7 @@
 use super::inbox_ledger::{count, gap_row, is_msg, seq_of};
 use super::ledger_cloud::{drop_half_written, files_by_room, fill, new_seat, raise, read_page, take};
 use super::ledger_desk::read_room;
-use super::ledger_files::{flat, number, passed, refuse, Access, Answer, Ledger, Room, Writer};
+use super::ledger_files::{flat, number, only_people_saw, passed, refuse, Access, Answer, Ledger, Room, Writer};
 use super::ledger_upkeep::{ledger_forget, ledger_purge, ledger_trim, ledger_wipe};
 use crate::relay::Relay;
 use serde_json::{json, Map, Value};
@@ -14,7 +14,7 @@ const READ_MAX: i64 = 500;
 struct Top {
     who: String,
     room: String,
-    end: i64,
+    seen: i64,
 }
 
 impl Top {
@@ -25,7 +25,9 @@ impl Top {
 
 pub(crate) struct ScreenBook {
     ledger: Ledger,
-    writer: Mutex<Option<Writer>>,
+    swept: Mutex<bool>,
+    told_busy: Mutex<bool>,
+    told_stuck: Mutex<bool>,
     top: Mutex<Option<Top>>,
     tidied_at: Mutex<Option<i64>>,
 }
@@ -72,8 +74,8 @@ fn read(ledger: &Ledger, me: &str, room: &str, range: &Value) -> Answer<Value> {
     Ok(json!({"ok": true, "messages": mine, "missing": missing}))
 }
 
-fn seat_from(room: &mut Room, me: &str, since: i64) -> Answer<()> {
-    let jumped = room.end > 0 && since > room.end;
+fn seat_from(room: &mut Room, me: &str, since: i64, bridged: bool) -> Answer<()> {
+    let jumped = !bridged && room.end > 0 && since > room.end;
     if room.seat(me).is_err() {
         let mut seat = new_seat(0, &json!({"read_seq": since, "acked_seq": since}), &Value::Null);
         if let Some(old) = room.seats.get(me) {
@@ -84,8 +86,9 @@ fn seat_from(room: &mut Room, me: &str, since: i64) -> Answer<()> {
     if jumped {
         let lost = gap_row(room.end + 1, since, true);
         room.add_rows(vec![lost])?;
-        raise(&mut room.seats[me]["cursor"], "acked_seq", since);
     }
+    let seen_to = since.min(room.end);
+    raise(&mut room.seats[me]["cursor"], "acked_seq", seen_to);
     Ok(())
 }
 
@@ -94,22 +97,31 @@ fn keep(w: &Writer, me: &str, room: &str, page: &Value) -> Answer<i64> {
         return Err(refuse("not_yours"));
     }
     let since = count(&page["since"]).ok_or_else(|| refuse("bad_request"))?;
+    let last = count(&page["last_seq"]).ok_or_else(|| refuse("bad_request"))?;
     let batch = json!({"since": since, "seen_from": 0, "last_seq": page["last_seq"], "full": page["full"], "views": one_view(me, &page["messages"])});
     let mut room = w.ledger.room(&kept_under(room), Access::Make)?;
     let got = read_page(&room.id, &batch)?;
-    room.kind = json!(if room.id.starts_with("dm-") { "dm" } else { "group" });
-    seat_from(&mut room, me, since)?;
+    if room.seats_lost && !room.hot.iter().all(only_people_saw) {
+        return Err(refuse("broken_state"));
+    }
+    let bridged = !room.partners().is_empty();
+    if room.kind.is_null() {
+        room.kind = json!(if room.id.starts_with("dm-") { "dm" } else { "group" });
+    }
+    seat_from(&mut room, me, since, bridged)?;
     if room.end > since {
         fill(&mut room, me, &got, &batch)?;
     }
-    take(&mut room, got, &batch)?;
+    if !bridged {
+        take(&mut room, got, &batch)?;
+    }
     if page["seen"] == true {
-        let read_to = room.hot.iter().filter(|r| is_msg(r)).map(seq_of).next_back().unwrap_or(0);
+        let read_to = room.hot.iter().filter(|r| is_msg(r) && r["per"].get(me).is_some()).map(seq_of).next_back().unwrap_or(0);
         raise(&mut room.seats[me], "read_seq", read_to);
     }
     room.settle(me)?;
     room.save()?;
-    Ok(room.end)
+    Ok(if bridged { last } else { room.end })
 }
 
 fn one_view(me: &str, messages: &Value) -> Value {
@@ -123,12 +135,22 @@ fn land(w: &Writer, me: &str, room: &str, messages: &Value) -> Answer<Option<i64
     };
     let last = messages.as_array().and_then(|m| m.iter().filter_map(|m| count(&m["seq"])).max());
     let (Some(last), Ok(_)) = (last, room.seat(me)) else { return Ok(None) };
-    let batch = json!({"push": true, "last_seq": last, "views": one_view(me, messages)});
-    let got = read_page(&room.id, &batch)?;
-    take(&mut room, got, &batch)?;
+    let bridged = !room.partners().is_empty();
+    if bridged {
+        let end = room.end;
+        for m in messages.as_array().into_iter().flatten().filter(|m| (1..=end).contains(&number(&m["seq"]))) {
+            let one = json!({"since": number(&m["seq"]) - 1, "last_seq": m["seq"], "views": one_view(me, &json!([m]))});
+            let got = read_page(&room.id, &one)?;
+            fill(&mut room, me, &got, &one)?;
+        }
+    } else {
+        let batch = json!({"push": true, "last_seq": last, "views": one_view(me, messages)});
+        let got = read_page(&room.id, &batch)?;
+        take(&mut room, got, &batch)?;
+    }
     room.settle(me)?;
     room.save()?;
-    Ok(Some(room.end))
+    Ok(Some(if bridged { last } else { room.end }))
 }
 
 fn leave(w: &Writer, me: &str, room: &str) -> Answer<()> {
@@ -153,22 +175,30 @@ fn locked<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 
 impl ScreenBook {
     pub(crate) fn at(home: &Path) -> ScreenBook {
-        ScreenBook { ledger: Ledger::at(home), writer: Mutex::default(), top: Mutex::default(), tidied_at: Mutex::default() }
+        ScreenBook { ledger: Ledger::at(home), swept: Mutex::default(), told_busy: Mutex::default(), told_stuck: Mutex::default(), top: Mutex::default(), tidied_at: Mutex::default() }
     }
 
     fn write<T>(&self, act: impl FnOnce(&Writer) -> Answer<T>) -> Answer<T> {
-        let mut writer = locked(&self.writer);
-        let w = match &mut *writer {
-            Some(w) => w,
-            none => {
-                let w = none.insert(self.ledger.writer()?);
+        let mut swept = locked(&self.swept);
+        self.ledger.write_once(|w| {
+            if !std::mem::replace(&mut *swept, true) {
                 if let Err(e) = drop_half_written(&w.ledger) {
                     elog!("[ledger] a half-written file stayed: {}", e["error"]);
                 }
-                w
             }
-        };
-        act(w)
+            act(w)
+        })
+    }
+
+    fn kept(&self, done: Answer<Value>) -> Value {
+        let busy = done.as_ref().is_err_and(|e| e["error"] == "not_writer");
+        if busy && !std::mem::replace(&mut *locked(&self.told_busy), true) {
+            elog!("[ledger] another program is writing here; the screen reads from the backend and keeps nothing until it stops");
+        }
+        if done.is_ok() {
+            *locked(&self.told_busy) = false;
+        }
+        if busy { json!({"ok": true, "kept": false}) } else { flat(done) }
     }
 
     fn write_as<T>(&self, still_in: &dyn Fn() -> bool, act: impl FnOnce(&Writer) -> Answer<T>) -> Answer<T> {
@@ -187,7 +217,7 @@ impl ScreenBook {
     }
 
     pub(crate) fn read(&self, me: &str, room: &str, range: &Value) -> Value {
-        let past_top = locked(&self.top).as_ref().is_some_and(|t| t.is(me, room) && count(&range["from"]).is_some_and(|from| from > t.end));
+        let past_top = locked(&self.top).as_ref().is_some_and(|t| t.is(me, room) && count(&range["from"]).is_some_and(|from| from > t.seen));
         if past_top {
             return none_held();
         }
@@ -195,30 +225,30 @@ impl ScreenBook {
     }
 
     pub(crate) fn take(&self, still_in: &dyn Fn() -> bool, me: &str, room: &str, page: &Value) -> Value {
-        flat(self.write_as(still_in, |w| {
+        self.kept(self.write_as(still_in, |w| {
             let nothing_new = page["messages"].as_array().is_some_and(|m| m.is_empty());
-            let known = locked(&self.top).as_ref().is_some_and(|t| t.is(me, room) && page["last_seq"] == t.end && page["since"] == t.end);
+            let known = locked(&self.top).as_ref().is_some_and(|t| t.is(me, room) && page["last_seq"] == t.seen && page["since"] == t.seen);
             if !(nothing_new && known) {
                 *locked(&self.top) = None;
-                let end = keep(w, me, room, page)?;
-                *locked(&self.top) = Some(Top { who: me.into(), room: room.into(), end });
+                let seen = keep(w, me, room, page)?;
+                *locked(&self.top) = Some(Top { who: me.into(), room: room.into(), seen });
             }
             Ok(json!({"ok": true}))
         }))
     }
 
     pub(crate) fn land(&self, still_in: &dyn Fn() -> bool, me: &str, room: &str, messages: &Value) -> Value {
-        flat(self.write_as(still_in, |w| {
-            let end = land(w, me, room, messages)?;
-            if let (Some(end), Some(top)) = (end, locked(&self.top).as_mut().filter(|t| t.is(me, room))) {
-                top.end = end;
+        self.kept(self.write_as(still_in, |w| {
+            let seen = land(w, me, room, messages)?;
+            if let (Some(seen), Some(top)) = (seen, locked(&self.top).as_mut().filter(|t| t.is(me, room))) {
+                top.seen = seen;
             }
             Ok(json!({"ok": true}))
         }))
     }
 
     pub(crate) fn leave(&self, me: &str, room: &str) -> Value {
-        flat(self.write(|w| {
+        self.kept(self.write(|w| {
             *locked(&self.top) = None;
             leave(w, me, room).map(|()| json!({"ok": true}))
         }))
@@ -230,7 +260,7 @@ impl ScreenBook {
             return;
         }
         *locked(&self.tidied_at) = Some(now);
-        if let Err(e) = self.tidy(now) {
+        if let Err(e) = self.tidy(now).or_else(|e| if e["error"] == "not_writer" { Ok(()) } else { Err(e) }) {
             elog!("[ledger] daily tidy failed: {}", e["error"]);
         }
     }
@@ -261,6 +291,7 @@ impl ScreenBook {
         });
         match wiped {
             Ok(_) => elog!("[ledger] this device was removed from the account; its messages were cleared"),
+            Err(_) if std::mem::replace(&mut *locked(&self.told_stuck), true) => {}
             Err(e) => elog!("[ledger] this device was removed from the account, but its messages could not be cleared yet: {e}"),
         }
     }
