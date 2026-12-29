@@ -7,7 +7,8 @@ import { relayCall } from "./relay_entry_testkit.ts";
 
 const ME = { id: "wrk9b2", tenant_id: "aaaaaaaa-0000-0000-0000-000000000001" };
 const USER = "99999999-9999-4999-8999-999999999999";
-const WAIT = { launch: false, partner_op: true, acct_switch: false, secret_req: true, term_req: false, view_req: false };
+const WAIT = { launch: false, partner_op: true, acct_switch: false, secret_req: true, term_req: false, view_req: false, perm_req: true };
+const ACCOUNTS = { now: "n1", accounts: [{ vendor: "claude", account: "a@x.y", plan: "max", windows: [{ name: "weekly", left_pct: 80, resets_at: "r", read_at: "t1", read_node: "A" }], seen_at: "s1", seen_node: "A", nodes: [{ node: "A", current: true, reported_at: "p1", login_failed: false }] }] };
 
 type Reply = { data: unknown; error: unknown };
 type Answer = Reply | (() => Reply) | (() => Promise<Reply>);
@@ -24,6 +25,8 @@ function rig(over: Record<string, Answer> = {}, opt: { signed?: string | null; s
     asn_relay_launchers: ok({ machines: [], launches: [] }),
     asn_account_device_prefs: ok({ prefs: { rev: 1 } }),
     asn_account_chat_pins: ok({ pins: { rev: 1 } }),
+    asn_account_projects: ok({ projects: { rev: 1 }, owner: "t" }),
+    asn_relay_acct_roster: ok(ACCOUNTS),
     asn_relay_resume_waiting: ok(WAIT),
     asn_relay_roster_keep: ok({ kept: true }),
     ...over,
@@ -78,7 +81,7 @@ Deno.test("#8822 marks 格式：要是物件，每樣是 64 字以內的字串�
   assertEquals(r.calls, [], "游標不對時不算在線");
 });
 
-Deno.test("#8822 第一次帶空的 marks：五樣都給現在的版本；照著再問就都沒變；每樣都走現有的讀取函式", async () => {
+Deno.test("#8822 第一次帶空的 marks：七樣都給現在的版本；照著再問就都沒變；每樣都走現有的讀取函式", async () => {
   const r = rig();
   const first = await r.ask({ marks: {} });
   assertEquals(Object.keys(first.body.changed), [...MARK_KINDS]);
@@ -90,6 +93,8 @@ Deno.test("#8822 第一次帶空的 marks：五樣都給現在的版本；照著
   assertEquals(by("asn_relay_launchers"), { p_actor: ME.id, p_ids: null, p_signed_user: USER });
   assertEquals(by("asn_account_device_prefs"), { p_user: USER, p_prefs: null });
   assertEquals(by("asn_account_chat_pins"), { p_user: USER, p_pins: null });
+  assertEquals(by("asn_account_projects"), { p_user: USER, p_projects: null, p_have: null });
+  assertEquals(by("asn_relay_acct_roster"), { p_actor: ME.id, p_signed_user: USER });
   assertEquals(by("asn_relay_resume_waiting"), { p_node: ME.id, p_signed_user: USER });
   assertEquals(r.calls.filter((c) => c.fn === "asn_relay_room_list").length, 2, "群組清單沿用補漏那一次讀到的，不另外再讀");
 });
@@ -117,13 +122,27 @@ Deno.test("#8822 版本：一直在走的時間、鍵的先後、群組先後和
   assertNotEquals(await mark([room("r1"), room("r2", news)], ["r1"]), uncovered, "這次沒有補訊息的群組，有新訊息要說變了");
 });
 
+Deno.test("#8822 帳號名單：回報時間往前走不算變；額度數字、重新讀過、登入失效、換帳號都算", async () => {
+  const mark = async (body: unknown) => (await rig({ asn_relay_acct_roster: ok(body) }).ask({ marks: {} })).body.changed.accounts;
+  const with1 = (over: Record<string, unknown>, node = {}, win = {}) => {
+    const a = ACCOUNTS.accounts[0];
+    return { now: "n2", accounts: [{ ...a, windows: [{ ...a.windows[0], ...win }], nodes: [{ ...a.nodes[0], ...node }], ...over }] };
+  };
+  const same = await mark(ACCOUNTS);
+  assertEquals(await mark(with1({ seen_at: "s2", seen_node: "B" }, { reported_at: "p2" })), same);
+  for (const other of [with1({ plan: "pro" }), with1({}, { login_failed: true }), with1({}, { current: false }), with1({}, {}, { left_pct: 79 }), with1({}, {}, { read_at: "t2" }), { now: "n1", accounts: [] }]) {
+    assertNotEquals(await mark(other), same, JSON.stringify(other));
+  }
+});
+
 Deno.test("#8822 本來就不能讀的那幾樣不列；讀失敗的寫進 unsure 並記 log，不說成沒變，其他樣照答", async () => {
   const stranger = rig({ asn_relay_launchers: ok({ error: "forbidden" }) }, { signed: null });
   const a = await stranger.ask({ marks: {} });
   assertEquals(Object.keys(a.body.changed), ["roster", "rooms"]);
   assertEquals("unsure" in a.body, false);
-  assertEquals(stranger.calls.some((c) => c.fn.startsWith("asn_account_")), false, "沒有本人簽章就不讀帳號的設定");
-  assertEquals("secret_req" in a.body.pending, false, "沒有本人簽章就答不出密碼那一種，不說成沒有");
+  assertEquals(stranger.calls.some((c) => c.fn.startsWith("asn_account_") || c.fn === "asn_relay_acct_roster"), false, "沒有本人簽章就不讀帳號的設定");
+  assertEquals("secret_req" in a.body.pending || "perm_req" in a.body.pending, false, "沒有本人簽章就答不出密碼和權限框，不說成沒有");
+  assertEquals((await rig({ asn_relay_acct_roster: ok({ error: "forbidden" }) }).ask({ marks: {} })).body.unsure, undefined);
   assertEquals((await rig({ asn_account_device_prefs: ok({ error: "not_found" }) }).ask({ marks: {} })).body.unsure, undefined);
 
   for (const [fn, answer, want] of [
@@ -135,21 +154,27 @@ Deno.test("#8822 本來就不能讀的那幾樣不列；讀失敗的寫進 unsur
     ["asn_relay_list", ok(null), "roster"],
     ["asn_relay_launchers", ok(null), "launchers"],
     ["asn_account_chat_pins", ok(null), "chat_pins"],
+    ["asn_account_projects", broken(), "projects"],
+    ["asn_account_projects", ok(null), "projects"],
+    ["asn_relay_acct_roster", broken(), "accounts"],
+    ["asn_relay_acct_roster", ok({ now: "n" }), "accounts"],
     ["asn_relay_resume_waiting", broken("PGRST202"), "pending"],
     ["asn_relay_resume_waiting", ok({ launch: true }), "pending"],
   ] as Array<[string, Answer, string]>) {
     const { got, logs } = await quiet(() => rig({ [fn]: answer }).ask({ marks: {} }));
     assertEquals([got.status, got.body.unsure], [200, [want]], fn);
     assertEquals(want in got.body.changed || (want === "pending" && "pending" in got.body), false, fn);
-    assertEquals(Object.keys(got.body.changed).length, want === "pending" ? 5 : 4, fn);
+    assertEquals(Object.keys(got.body.changed).length, MARK_KINDS.length - (want === "pending" ? 0 : 1), fn);
     assert(logs.length > 0, fn);
   }
 });
 
 Deno.test("#8822 簽章帶了卻沒驗過（憑證過期、驗證服務斷線）：跟本人有關的都說不確定，不說成沒變、沒有", async () => {
-  const over = { asn_relay_launchers: ok({ error: "forbidden" }), asn_relay_resume_waiting: ok({ ...WAIT, secret_req: false }) };
+  const over = { asn_relay_launchers: ok({ error: "forbidden" }), asn_relay_resume_waiting: ok({ ...WAIT, secret_req: false, perm_req: false }) };
   const r = (await rig(over, { signed: null, signState: "invalid" }).ask({ marks: {} })).body;
-  assertEquals(r.unsure, ["rooms", "launchers", "device_prefs", "chat_pins", "secret_req", "term_req"]);
+  assertEquals(r.unsure, ["rooms", "launchers", "device_prefs", "chat_pins", "projects", "accounts", "secret_req", "term_req", "perm_req"]);
+  const web = (await rig(over, { signed: null, signState: "invalid", web: true }).ask({ marks: {} })).body;
+  assertEquals(web.unsure, ["rooms", "launchers", "device_prefs", "chat_pins", "projects", "term_req"], "網頁本來就不能問的不列");
   assertEquals([Object.keys(r.changed), Object.keys(r.pending)], [["roster"], ["launch", "partner_op", "acct_switch", "view_req"]]);
   const approved = (await rig({ ...over, asn_relay_resume_waiting: ok({ ...WAIT, secret_req: false, term_req: true }) }, { signed: null, signState: "invalid" }).ask({ marks: {} })).body;
   assertEquals([approved.pending.term_req, approved.unsure.includes("term_req")], [true, false], "這台等著拿的核准照說有");
@@ -164,10 +189,11 @@ Deno.test("#8822 補漏失敗時還沒動在線和名單：安裝要求只交一
   }
 });
 
-Deno.test("#8822 待辦：六種各回有沒有；網頁不回密碼那一種（網頁本來就不能問）", async () => {
+Deno.test("#8822 待辦：七種各回有沒有；網頁不回密碼和權限框，也不答帳號名單（網頁本來就不能問）", async () => {
   assertEquals((await rig().ask({ marks: {} })).body.pending, WAIT);
   const web = (await rig({}, { web: true }).ask({ marks: {} })).body;
   assertEquals(Object.keys(web.pending), ["launch", "partner_op", "acct_switch", "term_req", "view_req"]);
+  assertEquals(["accounts" in web.changed, "projects" in web.changed, "unsure" in web], [false, true, false]);
 });
 
 Deno.test("#8822 同一次也算在線回報：內容交給在線回報那條路，回應原樣放進 presence；失敗只在那一格說，補漏照回", async () => {

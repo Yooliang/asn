@@ -57,7 +57,7 @@ async function world(sql) {
   const q = async (text, args = []) => (await db.query(text, args)).rows
   const call = async (fn, args) => {
     const keys = Object.keys(args)
-    return (await q(`select public.${fn}(${keys.map((k, i) => `${k} => $${i + 1}`).join(', ')}) r`, keys.map(k => (args[k] && typeof args[k] === 'object' && !Array.isArray(args[k])) || k === 'p_agents' || k === 'p_names' ? JSON.stringify(args[k]) : args[k])))[0].r
+    return (await q(`select public.${fn}(${keys.map((k, i) => `${k} => $${i + 1}`).join(', ')}) r`, keys.map(k => (args[k] && typeof args[k] === 'object' && !Array.isArray(args[k])) || ['p_agents', 'p_names', 'p_accounts'].includes(k) ? JSON.stringify(args[k]) : args[k])))[0].r
   }
   const rpc = async (fn, args) => {
     try { return { data: await call(fn, args), error: null } } catch (e) { return { data: null, error: { message: String(e.message) } } }
@@ -79,6 +79,9 @@ async function world(sql) {
 
 const PREFS = rev => ({ order: ['wrk9b2'], shown: [], removed: [], rev })
 const PINS = rev => ({ pins: [{ id: 'room:g1', at: 1 }], unpinned: [], rev })
+const PROJECTS = rev => ({ projects: [{ id: 'proj00001', name: '新專案', born: 1, at: 1 }], removed: [], members: [], rev })
+const accounts = (left_pct, minute = 0) => [{ vendor: 'claude', email: 'a@x.y', plan: 'max', current: true, windows: [{ name: 'weekly', left_pct, resets_at: '2099-01-01T00:00:00Z', read_at: `2026-12-29T00:0${minute}:00Z` }] }]
+const report = async (w, pc, rows) => { const r = await w.call('asn_relay_acct_report', { p_node: pc, p_accounts: rows.map(({ windows: _, ...a }) => a) }); return r?.error ? r : w.call('asn_relay_acct_roster_report', { p_node: pc, p_accounts: rows }) }
 const launch = (node, tenant, by, over = '') => `insert into relay.launches(tenant_id, node, requested_by, profile, name, cwd) values ('${tenant}', '${node}', '${by}', 'claude', '新人', 'C:/x')${over}`
 
 const changes = {
@@ -87,6 +90,8 @@ const changes = {
   launchers: (w, [, pc]) => w.call('asn_relay_set_launcher', { p_node: pc, p_launcher: { profiles: [{ id: 'claude', label: 'Claude' }], cwd_allow: ['C:/x'] } }),
   device_prefs: (w, [, , user]) => w.call('asn_account_device_prefs', { p_user: user, p_prefs: PREFS(1) }),
   chat_pins: (w, [, , user]) => w.call('asn_account_chat_pins', { p_user: user, p_pins: PINS(1) }),
+  projects: (w, [, , user]) => w.call('asn_account_projects', { p_user: user, p_projects: PROJECTS(1) }),
+  accounts: (w, [, pc]) => report(w, pc, accounts(80)),
 }
 const MINE = [PHN, W1, U1], THEIRS = [Q2, Q3, U2]
 
@@ -97,8 +102,9 @@ const waits = {
   secret_req: { seed: `insert into relay.secret_requests(tenant_id, owner_user, requester_node, program, purpose, pub, expires_at) values ('${T1}', '${U1}', '${PHN}', 'git', '推送', '${KEY}', now() + interval '2 minutes')`, take: async w => (await w.call('asn_relay_secret_pending', { p_actor: W1, p_signed_user: U1 })).requests, late: ['secret_requests', 'expires_at', '1 second'] },
   term_req: { seed: `insert into relay.term_requests(tenant_id, node, kind, term_id, body_hash) values ('${T1}', '${PHN}', 'send', 't1', '${'0'.repeat(64)}')`, take: async w => (await w.call('asn_relay_term_req_list', { p_actor: W1, p_signed_user: U1 })).requests, late: ['term_requests', 'expires_at', '1 second'] },
   view_req: { seed: `insert into relay.device_keys(node, tenant_id, sign_pub, platform) values ('${PHN}', '${T1}', '${KEY}', 'android'); insert into relay.term_views(id, from_node, to_node, window_name, expires_at) values (gen_random_uuid(), '${PHN}', '${W1}', '小文', now() + interval '2 minutes')`, take: async w => (await w.call('asn_relay_term_view_pending', { p_node: W1 })).requests, late: ['term_views', 'expires_at', '1 second'] },
+  perm_req: { seed: `insert into relay.perm_requests(tenant_id, node, window_name, prompt_text, options, body_hash) values ('${T1}', '${W1}', '小文', '要不要', '["是","否"]', '${'0'.repeat(64)}')`, take: async w => (await w.call('asn_relay_perm_req_list', { p_actor: PHN, p_signed_user: U1 })).requests, late: ['perm_requests', 'expires_at', '1 second'] },
 }
-const CLEAR = ['launches', 'partner_ops', 'account_switches', 'secret_requests', 'term_requests', 'term_views'].map(t => `delete from relay.${t}`).join('; ')
+const CLEAR = ['launches', 'partner_ops', 'account_switches', 'secret_requests', 'term_requests', 'term_views', 'perm_requests'].map(t => `delete from relay.${t}`).join('; ')
 const NONE = Object.fromEntries(Object.keys(waits).map(k => [k, false]))
 const waiting = async (w, opt) => (await w.resume(W1, { marks: {} }, opt)).body.pending
 
@@ -118,20 +124,26 @@ const scenarios = {
       assert.deepEqual((await w.resume(PHN, { marks })).body.changed, {}, kind)
     }
   },
-  '只是同樣的內容再報一次、時間往前走，不算變': async w => {
+  '只是同樣的內容再報一次、時間往前走，不算變；額度重新讀過才算': async w => {
+    await report(w, W1, accounts(80))
     const { changed: marks } = (await w.resume(PHN, { marks: {} })).body
     await w.roster(W1, [{ name: '小文', engine: 'claude', status: 'idle' }])
     await w.db.exec(`update relay.nodes set last_seen_at = now() + interval '1 second'; update relay.partners set last_active_at = now(); update relay.nodes set launcher_at = now() + interval '1 minute'`)
+    await w.db.exec(`update relay.asn_user_accounts set seen_at = now() - interval '1 hour', seen_node = '${PHN}'; update relay.asn_accounts set updated_at = now() - interval '1 hour'`)
     assert.deepEqual((await w.resume(PHN, { marks })).body.changed, {})
+    await report(w, W1, accounts(80))
+    assert.deepEqual((await w.resume(PHN, { marks })).body.changed, {}, '同一次讀數再報一次')
+    await report(w, W1, accounts(80, 5))
+    assert.deepEqual(Object.keys((await w.resume(PHN, { marks })).body.changed), ['accounts'], '數字一樣但重新讀過：畫面靠讀取時間判斷新舊')
   },
-  '待辦：六種各自有在等才說有，跟真的去拿的那支函式一致；看幾次都不會把待辦拿走；過期就說沒有': async w => {
+  '待辦：七種各自有在等才說有，跟真的去拿的那支函式一致；看幾次都不會把待辦拿走；過期就說沒有': async w => {
     assert.deepEqual(await waiting(w), NONE)
     for (const [kind, { seed, take }] of Object.entries(waits)) {
       await w.db.exec(seed)
       assert.deepEqual(await waiting(w), { ...NONE, [kind]: true }, kind)
       assert.deepEqual(await waiting(w), { ...NONE, [kind]: true }, `${kind} 再看一次還在`)
       const phone = (await w.resume(PHN, { marks: {} })).body.pending
-      assert.deepEqual(phone, { ...NONE, [kind]: ['secret_req', 'term_req'].includes(kind) }, `${kind} 同帳號另一台`)
+      assert.deepEqual(phone, { ...NONE, [kind]: ['secret_req', 'term_req', 'perm_req'].includes(kind) }, `${kind} 同帳號另一台`)
       assert.deepEqual((await w.resume(Q3, { marks: {} }, { signed: U2, tenant: T2 })).body.pending, NONE, `${kind} 別的帳號`)
       assert.equal((await take(w)).length, 1, `${kind} 真的拿得到`)
       await w.db.exec(CLEAR)
@@ -149,7 +161,7 @@ const scenarios = {
     assert.deepEqual(await waiting(w), three)
     await w.db.exec(`update relay.launches set status = 'ok'; update relay.partner_ops set status = 'ok'; update relay.account_switches set status = 'ok'; ${waits.secret_req.seed}; ${waits.term_req.seed}`)
     assert.deepEqual(await waiting(w), { ...NONE, secret_req: true, term_req: true })
-    const { secret_req: _, ...UNSIGNED } = NONE
+    const { secret_req: _, perm_req: __, ...UNSIGNED } = NONE
     assert.deepEqual(await waiting(w, { signed: null }), UNSIGNED)
     await w.db.exec(`update relay.secret_requests set target_node = '${PHN}'`)
     assert.deepEqual(await waiting(w), { ...NONE, term_req: true }, '指定別台回答的密碼請求')
@@ -169,6 +181,15 @@ const scenarios = {
     assert.equal((await waiting(w)).launch, true, '取消拿走後一直沒回報，要再去一次讓後台收尾')
     await w.call('asn_relay_launch_cancels_pending', { p_node: W1 })
     assert.equal((await waiting(w)).launch, false)
+  },
+  '待辦：權限框照用戶端看得到的說：這台顯示不了的種類不說，回答過就沒有': async w => {
+    await w.db.exec(waits.perm_req.seed.replace('body_hash)', 'body_hash, ask_kind)').replace(/'\)$/, "', 'window')"))
+    const both = async () => [(await w.resume(PHN, { marks: {} })).body.pending.perm_req, (await waits.perm_req.take(w)).length]
+    assert.deepEqual(await both(), [false, 0], '這支手機還不會顯示這種框')
+    await w.db.exec(`update relay.nodes set caps = '{"ask_show":1}', caps_at = now() where id = '${PHN}'; insert into relay.asn_presence(node, window_name, version, status) values ('${PHN}', 'ASN', '0.4.27', 'online')`)
+    assert.deepEqual(await both(), [true, 1])
+    await w.db.exec(`update relay.perm_requests set status = 'decided', prompt_text = null, options = null`)
+    assert.deepEqual(await both(), [false, 0])
   },
   '名單沒變：名字一樣就把時間往後延，不用整份重報；對不上回 false、什麼都不動；不能報名單的節點不行': async w => {
     await w.ago('roster', 'seen_at', 'true', '9 minutes')
@@ -235,7 +256,7 @@ test('#8822 還原驗證：沒套這支或套了回復檔，待辦和名單沒�
 }))
 
 test('#8822 還原驗證：拿掉過期、再給一次、本人、名字比對，各自那條紅', { skip }, () => quiet(async () => {
-  const [, , WAIT, AGAIN, KEEP] = names
+  const [, , WAIT, AGAIN, PERM, KEEP] = names
   await run(cut("l.status = 'pending' and l.created_at > now() - interval '2 minutes'", "l.status = 'pending'"), [WAIT])
   await run(cut("(o.status = 'taken' and o.again)", 'false'), [AGAIN])
   await run(cut('case when public.asn_user_owns_node(p_signed_user, p_node) then p_signed_user end', `'${U1}'::uuid`), [AGAIN])
@@ -244,5 +265,9 @@ test('#8822 還原驗證：拿掉過期、再給一次、本人、名字比對�
   for (const one of ['l.node = me.node and ', 'o.node = me.node and ', 's.node = me.node and ', 'v.to_node = me.node and ']) await run(cut(one, ''), [WAIT])
   await run(cut("t.status = 'approved' and t.node = me.node", "t.status = 'approved'"), [AGAIN])
   await run(cut('and (r.target_node is null or r.target_node = me.node)', ''), [AGAIN])
+  await run(cut('and (r.ask_kind is null or relay.ask_show_ok(me.node, r.ask_kind))', ''), [PERM])
+  await run(cut("r.status = 'pending' and r.expires_at > now() and me.person", 'r.expires_at > now() and me.person'), [PERM])
+  await run(cut('and r.expires_at > now() and me.person is not null', 'and me.person is not null'), [WAIT])
+  await run(cut('and public.asn_user_owns_node(me.person, r.node)', ''), [WAIT])
   await run(cut(/\s+or \(l\.cancel_status = 'taken'[^)]*\)[^)]*\)/, ''), [AGAIN])
 }))

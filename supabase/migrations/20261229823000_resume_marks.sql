@@ -33,7 +33,11 @@ as $function$
                          join relay.nodes n on n.id = v.from_node
                          join relay.device_keys k on k.node = v.from_node
                          where v.to_node = me.node and v.status = 'requested' and v.expires_at > now()
-                           and (n.kind is distinct from 'web' or relay.web_view_version_ok(me.node))))
+                           and (n.kind is distinct from 'web' or relay.web_view_version_ok(me.node))),
+    'perm_req', exists (select 1 from relay.perm_requests r
+                         where r.status = 'pending' and r.expires_at > now() and me.person is not null
+                           and public.asn_user_owns_node(me.person, r.node)
+                           and (r.ask_kind is null or relay.ask_show_ok(me.node, r.ask_kind))))
   from me;
 $function$;
 

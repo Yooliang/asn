@@ -8,13 +8,15 @@ import { acceptedRosterAgents, normalizeRosterAgents } from "./roster.ts";
 import type { Reply } from "./rooms.ts";
 import { sha256Hex } from "./signal.ts";
 
-export const MARK_KINDS = ["roster", "rooms", "launchers", "device_prefs", "chat_pins"] as const;
+export const MARK_KINDS = ["roster", "rooms", "launchers", "device_prefs", "chat_pins", "projects", "accounts"] as const;
 export type MarkKind = (typeof MARK_KINDS)[number];
 export const MARK_MAX = 64;
 export const ROSTER_NAMES_MAX = 100;
 
 const TICKING = new Set(["last_seen_at", "last_active_at", "updated_at", "launcher_at", "age_s"]);
 const ROOM_MESSAGE = new Set([...TICKING, "last_seq", "last_at", "last_from", "last_from_name", "last_from_kind", "last_body", "unread"]);
+
+const ACCOUNT_SEEN = new Set([...TICKING, "seen_at", "seen_node", "reported_at"]);
 
 type Row = Record<string, unknown>;
 type Content = { is: "content"; value: unknown } | { is: "denied" } | { is: "failed" };
@@ -82,6 +84,14 @@ async function readLaunchers(deps: MarkDeps, me: MarkCaller): Promise<Content> {
   return r.status === 403 ? { is: "denied" } : failed("launchers", r.body.error);
 }
 
+async function readAccounts(deps: MarkDeps, me: MarkCaller): Promise<Content> {
+  if (deps.web || !deps.signed) return { is: "denied" };
+  const { data, error } = await deps.rpc("asn_relay_acct_roster", { p_actor: me.id, p_signed_user: deps.signed });
+  if (error || !isRecord(data)) return failed("accounts", error ?? "bad_shape");
+  if (data.error === "forbidden") return { is: "denied" };
+  return Array.isArray(data.accounts) ? { is: "content", value: steady(data.accounts, ACCOUNT_SEEN) } : failed("accounts", data.error ?? "bad_shape");
+}
+
 async function guarded(what: string, read: () => Promise<Content>): Promise<Content> {
   try {
     return await read();
@@ -90,7 +100,8 @@ async function guarded(what: string, read: () => Promise<Content>): Promise<Cont
   }
 }
 
-const WAITING = ["launch", "partner_op", "acct_switch", "secret_req", "term_req", "view_req"] as const;
+const WAITING = ["launch", "partner_op", "acct_switch", "secret_req", "term_req", "view_req", "perm_req"] as const;
+const SIGNED_ONLY: readonly string[] = ["secret_req", "perm_req"];
 
 type Waiting = { pending: Record<string, boolean> | null; unsure: string[] };
 
@@ -107,8 +118,8 @@ async function readWaiting(deps: MarkDeps, me: MarkCaller): Promise<Waiting> {
       return none;
     }
     const unproven = deps.signState === "invalid";
-    const unsure = unproven ? ["secret_req", "term_req"].filter((k) => data[k] !== true && !(deps.web && k === "secret_req")) : [];
-    const asked = WAITING.filter((k) => !unsure.includes(k) && (k !== "secret_req" || (!deps.web && deps.signed)));
+    const unsure = unproven ? ["secret_req", "term_req", "perm_req"].filter((k) => data[k] !== true && !(deps.web && SIGNED_ONLY.includes(k))) : [];
+    const asked = WAITING.filter((k) => !unsure.includes(k) && (!SIGNED_ONLY.includes(k) || (!deps.web && deps.signed)));
     return { pending: Object.fromEntries(asked.map((k) => [k, data[k] as boolean])), unsure };
   } catch (e) {
     console.error("resume waiting", me.id, String(e));
@@ -166,6 +177,8 @@ export async function handleResumeMarks(deps: MarkDeps, me: MarkCaller, params: 
     launchers: () => readLaunchers(deps, me),
     device_prefs: () => readPref(deps.signed, "prefs", (user) => deps.rpc("asn_account_device_prefs", { p_user: user, p_prefs: null })),
     chat_pins: () => readPref(deps.signed, "pins", (user) => deps.rpc("asn_account_chat_pins", { p_user: user, p_pins: null })),
+    projects: () => readPref(deps.signed, "projects", (user) => deps.rpc("asn_account_projects", { p_user: user, p_projects: null, p_have: null })),
+    accounts: () => readAccounts(deps, me),
   };
   const [waiting, ...contents] = await Promise.all([readWaiting(deps, me), ...MARK_KINDS.map((k) => guarded(k, readers[k]))]);
 
@@ -173,7 +186,7 @@ export async function handleResumeMarks(deps: MarkDeps, me: MarkCaller, params: 
   const unsure: string[] = [];
   for (const [i, kind] of MARK_KINDS.entries()) {
     const c = contents[i];
-    if (c.is === "failed" || (c.is === "denied" && deps.signState === "invalid")) unsure.push(kind);
+    if (c.is === "failed" || (c.is === "denied" && deps.signState === "invalid" && !(deps.web && kind === "accounts"))) unsure.push(kind);
     if (c.is !== "content") continue;
     const mark = await markOf(c.value);
     if (mark !== had[kind]) changed[kind] = mark;
