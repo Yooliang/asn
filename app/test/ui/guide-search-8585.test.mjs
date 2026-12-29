@@ -36,11 +36,41 @@ test('#8585 沒打字、只打空白、找不到都不丟錯', () => {
 
 test('#8585 標字：重疊的字連成一段，轉小寫後長度會變的字不亂標', () => {
   assert.deepEqual(markParts('換帳號換', ['換帳', '帳號']), [{ t: '換帳號', hit: true }, { t: '換', hit: false }])
-  assert.deepEqual(markParts('İa', ['a']), [{ t: 'İa', hit: false }])
+  assert.deepEqual(markParts('İab', ['a']), [{ t: 'İab', hit: false }])
 })
 
 test('#8585 沒在找時照分組列出全部，一篇不漏、順序不變', () => {
   assert.deepEqual(groupGuides(guides).flatMap(s => s.items.map(g => g.key)), GUIDES.map(g => g.key))
+})
+
+test('#8585 排名：標題符合的在最前，再來是說明和別的說法，只在內文出現的排後面', () => {
+  const rankOf = (key, term) => {
+    const g = guideByKey(key)
+    if (g.title.includes(term)) return 0
+    return `${g.sub} ${g.words}`.includes(term) ? 1 : 2
+  }
+  for (const term of ['通知', '帳號', '群組']) {
+    const ranks = keys(term).map(key => rankOf(key, term))
+    assert.deepEqual([...new Set(ranks)].sort(), [0, 1, 2], `${term} 三種都要有，這支測試才量得到`)
+    assert.deepEqual(ranks, [...ranks].sort((a, b) => a - b), term)
+  }
+})
+
+test('#8585 內文那一句太長時從符合的字前面一點開始，前面用…代替；夠前面就整句照放', () => {
+  for (const term of ['螢光筆', '額度', '終端']) {
+    for (const hit of searchGuides(guides, term)) {
+      const text = plain(hit.subParts), { sub, blocks } = guideByKey(hit.key)
+      if (text === sub) continue
+      assert.ok(blocks.some(b => (text.startsWith('…') ? b.t.endsWith(text.slice(1)) : b.t === text)), text)
+      assert.ok(text.indexOf(term) <= 13, text)
+    }
+  }
+})
+
+test('#8585 沒有篇目的分類不顯示', () => {
+  const one = guides.filter(g => g.key === 'shot')
+  assert.deepEqual(groupGuides(one).map(s => s.key), [one[0].group])
+  assert.deepEqual(groupGuides([]), [])
 })
 
 const type = async (m, text) => { const box = m.find('.guide-search input'); box.value = text; await m.trigger(box, 'input') }

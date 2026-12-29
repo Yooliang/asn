@@ -5,7 +5,7 @@ import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { ledgerMailbox } from './ledger-book.mjs'
 import { Ledger } from './ledger-files.mjs'
-import { cleanAttachments, ensureDir, recordOf, UUID_RE } from './lib.mjs'
+import { cleanAttachments, ensureDir, recordOf, roomSender, UUID_RE } from './lib.mjs'
 
 export const FULL_LIST = 20
 const POLL = fileURLToPath(new URL('./poll.py', import.meta.url))
@@ -16,7 +16,7 @@ export const windowOf = label => (label?.includes('~') ? label.slice(label.index
 function groupMail({ room, member, seq, label, msg }) {
   const attachments = cleanAttachments(msg.attachments)
   return {
-    id: `room:${room}:${seq}:${label ?? member}`, room, seq, trust: msg.trust ?? null, from_node: msg.from, from_agent: msg.from_name ?? null,
+    id: `room:${room}:${seq}:${label ?? member}`, room, seq, trust: msg.trust ?? null, from_node: msg.from, from_agent: roomSender(msg),
     to_agent: windowOf(label) || null, reply_to: null, created_at: msg.at ?? null, expects_reply: null, body: msg.body,
     ...(attachments.length ? { attachments } : {}),
   }
