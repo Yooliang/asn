@@ -49,7 +49,7 @@ export const RUST_EVENTS = Object.freeze({
   'shell:read': { origin: 'shell', hook: '__asnReadEvent', args: 'json', scope: 'all', platform: 'mobile', shape: '{t,…}（念出的進度與 read-voices）', from: 'ReadAloud.kt', to: 'shells/android-bridge.mjs 的 readBridge' },
   'shell:fg': { origin: 'shell', hook: '__asnFgEvent', args: 'bool', scope: 'all', platform: 'mobile', shape: 'bool（true＝回到前景）', from: 'MainActivity.kt', to: 'foreground-report.mjs,phone-voice.mjs' },
   'shell:photo': { origin: 'shell', hook: '__asnPhotoEvent', args: 'json', scope: 'all', platform: 'mobile', shape: '{t:"perm",state:"granted|ask|denied|none"}', from: 'MainActivity.kt', to: 'shells/android-bridge.mjs photoBridge' },
-  'shell:open': { origin: 'shell', hook: '__asnOpenEvent', args: 'json', scope: 'all', platform: 'mobile', shape: '{page:"accounts"}', from: 'MainActivity.kt', to: 'shells/android-bridge.mjs 的 openPage' },
+  'shell:open': { origin: 'shell', hook: '__asnOpenEvent', args: 'json', scope: 'all', platform: 'mobile', shape: '{page:"accounts"}', from: 'MainActivity.kt', to: 'shells/android-bridge.mjs openPage' },
   'shell:confirm': { origin: 'shell', hook: '__asnConfirmViewer', args: 'callback', scope: 'all', platform: 'mobile', shape: '{id,result}（本人確認的結果）', from: 'ViewerConfirm.kt', to: 'shells/android-confirm.mjs' },
 })
 
