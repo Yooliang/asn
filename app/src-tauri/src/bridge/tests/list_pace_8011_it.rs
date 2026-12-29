@@ -244,6 +244,17 @@ async fn _8860_上次問到叫停_下一輪照原間隔再問一次_問到空的
 }
 
 #[tokio::test]
+async fn _8860_開新夥伴與夥伴管理只有一種會推_兩樣都照原間隔問() {
+    for only in ["launch", "partner_op"] {
+        let (desk, _) = Desk::told().await;
+        desk.relay.link.polls.note_push_cmds(crate::link_asks::Asks::listed(&json!([only])));
+        let was = desk.asked();
+        let now = desk.until(|a| a.ops >= was.ops + 4).await;
+        assert!(now.launches >= was.launches + 3, "只有 {only} 會推：{was:?} → {now:?}");
+    }
+}
+
+#[tokio::test]
 async fn _8860_門鈴斷了_群組清單照原間隔查_待辦照舊一起問() {
     let (desk, _) = Desk::told().await;
     desk.bell.store(false, Ordering::Relaxed);
