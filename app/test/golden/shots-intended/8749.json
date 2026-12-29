@@ -1,0 +1,14 @@
+{
+  "reason": "#8749：清新外觀名單列的時間留白由 58px 改 4.3em，一般字級（--fs-3 14px）留白 58 變 60.2px，名字欄寬少約 2px；手機字級 16px 留白變 68.8px。九個情境都是清新外觀名單列，結構差異只有這處 padding-right／margin-right，是故意差異。",
+  "scenarios": [
+    "list-line-narrow",
+    "list-room-row-name-360",
+    "list-room-row-name-420",
+    "list-390-settings-line",
+    "list-390-device-line",
+    "list-390-roster-line",
+    "list-390-inner-line",
+    "list-390-plus-line",
+    "list-390-account-line"
+  ]
+}
