@@ -448,6 +448,8 @@ pi 三種都認：忙閒、等你回答（`waiting`）、要登入或額度用�
 | `app/src-tauri/src/bridge/partner_ops/tests.rs`、`bridge/tests/engines_it.rs` 登記測試的那一行 | 兩邊都留；自己那幾個另起一處寫，下次才不會再撞 |
 | `app/test/golden/rust-chinese-baseline.json` | 拿這裡的，再跑上面那支降下來 |
 | `shared/i18n` | 兩邊的字都留，再跑 `node ci/gen-i18n-catalog.mjs` |
+| 背景夥伴換班和「開新對話」：`acp_handover.rs`、`acp_worker/` 的 `handoff.rs`、`admin.rs`、`turn_run.rs`，`acp_admin.rs`、`handoff_ask.rs`、`engine_ops.rs`，和 `new-chat-1917`、`acp_handover_1917` 三支測試 | 用這裡的（#8835）。五條分支帶的是第六路較早那份，句子還沒搬進字串表。自己那一家另外加過的幾行再補回來 |
+| `partner-ops.mjs`、`partner-ops-ui.mjs`、`mobile-ops.mjs`、`settings-panel.mjs`、`launcher.rs` | 以這裡的為底，只補自己那一家的幾行 |
 | `bridge/core/codex_known.rs` | 用第五路的 |
 | `without_login_first`、`record_started_model`、`set_option` | 用第十一路的；第七路的 `send_model` 多的 `client.switched` 一行要留 |
 | `note_native` 和第六路的 `native_note.rs` | 同一件事，留第六路那份 |
