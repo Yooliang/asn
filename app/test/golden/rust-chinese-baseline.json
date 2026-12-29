@@ -171,7 +171,7 @@
     "app/src-tauri/src/bridge/partner_ops/pi_queue.rs": 3,
     "app/src-tauri/src/bridge/partner_ops/reopen_retry.rs": 1,
     "app/src-tauri/src/bridge/partner_ops/restart_left.rs": 2,
-    "app/src-tauri/src/bridge/partner_ops/resume_ops.rs": 21,
+    "app/src-tauri/src/bridge/partner_ops/resume_ops.rs": 15,
     "app/src-tauri/src/bridge/partner_ops/slash_wait.rs": 5,
     "app/src-tauri/src/bridge/partner_ops/takeover.rs": 18,
     "app/src-tauri/src/bridge/partner_ops/takeover_perm.rs": 2,
