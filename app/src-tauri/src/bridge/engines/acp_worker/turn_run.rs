@@ -26,8 +26,11 @@ impl Worker {
         !self.i.store.get(cfg).is_empty() && self.i.store.preamble_fp(cfg) != want_fp
     }
 
-    pub(super) fn back_to_old_talk(&self, cfg: &WorkerCfg, talk: &str, need_preamble: bool, handover: Option<String>) {
+    pub(super) fn back_to_old_talk(&self, cfg: &WorkerCfg, talk: &str, need_preamble: bool, handover: Option<String>, spent: Option<(String, Spent)>) {
         self.i.store.set(cfg, talk);
+        if let Some((id, n)) = spent {
+            self.i.store.spend(cfg, &id, n);
+        }
         self.i.store.set_intro(cfg, handover.as_deref().unwrap_or_default());
         self.drop_unfinished_start();
         let mut s = self.st.lock().unwrap();
@@ -164,12 +167,6 @@ impl Worker {
             if r.as_ref().err().map(|e| e.code == "auth").unwrap_or(false) && !dropped.is_empty() {
                 self.log(format!("存著的對話 {dropped} 重開後仍然 401：丟掉它，改開新對話再試一次"));
                 let before = self.i.store.spent(&cfg);
-                let put_back = |need_preamble: bool, handover: Option<String>| {
-                    self.back_to_old_talk(&cfg, &dropped, need_preamble, handover);
-                    if let Some((sid, n)) = &before {
-                        self.i.store.spend(&cfg, sid, *n);
-                    }
-                };
                 self.i.store.clear(&cfg);
                 let (prev_preamble, prev_handover) = {
                     let mut s = self.st.lock().unwrap();
@@ -190,7 +187,7 @@ impl Worker {
                 d = match self.driver_for_turn(self.base_full()).await {
                     Ok(d) => d,
                     Err(e) => {
-                        put_back(prev_preamble, prev_handover);
+                        self.back_to_old_talk(&cfg, &dropped, prev_preamble, prev_handover, before);
                         return Err(e);
                     }
                 };
@@ -204,7 +201,7 @@ impl Worker {
                 let ok = r.is_ok();
                 self.log(if ok { "改開新對話後恢復正常" } else { "改開新對話後仍然登入失效" });
                 if !ok {
-                    put_back(prev_preamble, prev_handover);
+                    self.back_to_old_talk(&cfg, &dropped, prev_preamble, prev_handover, before);
                 } else {
                     self.log(format!("已丟掉舊對話 {dropped}，改用新對話"));
                     conv_note.push_str(&format!("\n\n（備註：{} 存著的舊對話壞了，這次改開新對話，它不記得之前聊過的內容。）", cfg.name));

@@ -76,3 +76,18 @@ async fn _7808_登入失效丟掉舊對話又放回去時_累積跟著放回去(
         assert_eq!((session_of(&h, &wid), spent(&h, &wid)), (before, turns(5)), "{name}");
     }
 }
+
+#[tokio::test]
+async fn _7808_開新對話沒開成_換回原本那一段時_累積跟著放回去() {
+    let env = [("FAKE_ACP_LOAD", "1"), ("FAKE_ACP_TURN_USAGE", ONE_TURN)];
+    let mut h = eh(Some(json!([worker("FailNew7808", "acp", json!({}))])), &env, "acp", &[]).await;
+    h.put_pull(to_agent(1, "FailNew7808", "one")).await;
+    h.wait("回覆1", |h| h.fr.sent().len() == 1).await;
+    let before = (session_of(&h, "wid-FailNew7808"), spent(&h, "wid-FailNew7808"));
+    assert_eq!(before.1, turns(1));
+    let admin = ByShown(h.set.acp_admin().unwrap());
+    wait_not_busy(&admin, "FailNew7808").await;
+    crate::bridge::engines::acp_worker::test_hooks::fail_spawn_in("FailNew7808", 1);
+    assert!(tokio::task::spawn_blocking(move || admin.new_chat("FailNew7808", "")).await.unwrap().is_err());
+    assert_eq!((session_of(&h, "wid-FailNew7808"), spent(&h, "wid-FailNew7808")), before);
+}

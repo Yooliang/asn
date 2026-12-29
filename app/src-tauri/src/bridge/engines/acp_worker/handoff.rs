@@ -163,6 +163,7 @@ impl Worker {
         if let Some(d) = d {
             d.stop();
         }
+        let spent = self.i.store.spent(cfg);
         self.i.store.clear(cfg);
         self.i.store.set_intro(cfg, first_words);
         self.log(format!("remote op: {what}, ended pid={pid}, starting a new session"));
@@ -172,7 +173,7 @@ impl Worker {
         if let Err(why) = opened {
             self.log(format!("{what}: new session did not start, back to the old one: {why}"));
             let (need_preamble, handover, stopped) = was;
-            self.back_to_old_talk(cfg, &old_id, need_preamble, handover);
+            self.back_to_old_talk(cfg, &old_id, need_preamble, handover, spent);
             self.st.lock().unwrap().admin_stopped = stopped;
             return Err(why);
         }
