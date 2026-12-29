@@ -69,9 +69,9 @@ export function createCardGate({ counter = null } = {}) {
   }
 }
 
-export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd = 'relay_room_read', postCmd = 'relay_room_post', attachCmd = 'relay_send_attachment', roomApi = null, dm = null, ledger = null, photos = false, visible = () => true, watched = visible, now = () => Date.now(), reactive = x => x, onRooms = () => {}, onFail = () => {}, counter = null }) {
+export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd = 'relay_room_read', postCmd = 'relay_room_post', attachCmd = 'relay_send_attachment', roomApi = null, gate = null, photos = false, visible = () => true, watched = visible, now = () => Date.now(), reactive = x => x, onRooms = () => {}, onFail = () => {}, counter = null }) {
   const direct = roomApi ?? makeRoomApi(invoke, { readCmd, postCmd, attachCmd })
-  const api = ledger && dm ? withLedger(direct, { dm, ledger }) : direct
+  const api = gate ? withLedger(direct, gate) : direct
   const st = reactive({ rooms: [], loaded: false, err: false, signed: true, late: false, logs: {}, cards: {}, note: '', deciding: {}, decideErr: {}, notices: {}, readErr: {} })
   const raw = id => st.rooms.find(r => r?.id === id) ?? null
   const offlineKeysOf = room => new Set(offlineNames(room?.members).map(n => n.key))
@@ -381,5 +381,5 @@ export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd 
     return { more: added > 0 && oldest() > 1, added, ...(!added && r.full ? { full: true } : {}) }
   }
 
-  return { st, raw, forget: () => api.forget?.(), missed, rows, rowOf, identityOf, refresh, read, whenReadAgain: again.when, anyUnread, awaitingReads, take, loadBack, loadOlder, loadCards, open, view, noteFail, post, postAttachment, decide, cardAskOf, cardViewOf, skipCard, cardSubmit }
+  return { st, raw, missed, rows, rowOf, identityOf, refresh, read, whenReadAgain: again.when, anyUnread, awaitingReads, take, loadBack, loadOlder, loadCards, open, view, noteFail, post, postAttachment, decide, cardAskOf, cardViewOf, skipCard, cardSubmit }
 }

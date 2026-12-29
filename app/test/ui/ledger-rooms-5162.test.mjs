@@ -2,17 +2,19 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { hubOn, ROOM, roomBackend } from '../helpers/ledger-room-rig.mjs'
+import { createLedgerGate } from '../../ui/lib/link/ledger-gate.mjs'
 import { createMemoryLedger } from '../../ui/lib/link/ledger-memory.mjs'
 import { withLedger } from '../../ui/lib/link/ledger-rooms.mjs'
 import { forgetOnLeave } from '../../ui/lib/web/web-ledger.mjs'
 import { createWebSession } from '../../ui/lib/web/web-session.mjs'
 import { roomReadQuery } from '../../ui/lib/web/web-requests.mjs'
-import { transportsFor } from '../../ui/shells/transports.mjs'
+import { DEFAULT_IMPLS, transportsFor } from '../../ui/shells/transports.mjs'
 import { capsDesktop } from '../../ui/shells/caps-desktop.mjs'
 import { capsAndroid } from '../../ui/shells/caps-android.mjs'
 import { capsWeb } from '../../ui/shells/caps-web.mjs'
 
 const picture = ({ hub }) => JSON.parse(JSON.stringify({ view: hub.view(ROOM), unread: hub.rowOf(ROOM)?.unread, note: hub.st.note, err: hub.st.readErr[ROOM] ?? '' }))
+const openGate = ledger => { const gate = createLedgerGate({ ledger }); gate.note({ dm_rooms: true }); return gate }
 const ask = (over = {}) => ({ room: ROOM, agent: null, since: 0, limit: 50, mark: false, ...over })
 
 function dice(seed) {
@@ -119,7 +121,7 @@ test('帳本不收的那一段記一行，畫面照後台的走', async t => {
 
 test('用別人的身分代讀的不進帳本，也不從帳本拿', async () => {
   const seen = [], { ledger, touched } = watchedLedger()
-  const api = withLedger({ read: async a => { seen.push(a); return { messages: [], last_seq: 0 } } }, { dm: { on: true }, ledger })
+  const api = withLedger({ read: async a => { seen.push(a); return { messages: [], last_seq: 0 } } }, openGate(ledger))
   await api.read(ask({ agent: '文文' }))
   assert.deepEqual(seen, [ask({ agent: '文文' })])
   assert.deepEqual(touched, [])
@@ -134,7 +136,7 @@ test('帳本少一則：整段再跟後台要一次，記一行；舊後台不�
   assert.deepEqual(b.calls.map(c => c.held_to), [2, undefined])
   assert.deepEqual(hub.view(ROOM).map(e => e.text), ['一', '二'])
   assert.equal(lines.length, 1)
-  const old = withLedger({ read: async () => ({ messages: [{ seq: 2, body: '後台的字' }], last_seq: 2 }) }, { dm: { on: true }, ledger: holey })
+  const old = withLedger({ read: async () => ({ messages: [{ seq: 2, body: '後台的字' }], last_seq: 2 }) }, openGate(holey))
   assert.equal((await old.read(ask())).messages[0].body, '後台的字')
   assert.equal(lines.length, 1)
 })
@@ -152,7 +154,7 @@ test('帳本讀寫出錯：畫面照後台的走，錯誤寫進記錄', async t 
 test('後台說已經不是成員：那一格從帳本拿掉，錯誤照樣往外丟', async () => {
   const ledger = createMemoryLedger()
   let fail = false
-  const api = withLedger({ read: async a => { if (fail) throw new Error('HTTP 403 not_member'); return { messages: [{ seq: 1, from: 'x:a', body: '一', at: '2026-12-29T01:00:00Z' }].filter(m => m.seq > a.since), last_seq: 1 } } }, { dm: { on: true }, ledger })
+  const api = withLedger({ read: async a => { if (fail) throw new Error('HTTP 403 not_member'); return { messages: [{ seq: 1, from: 'x:a', body: '一', at: '2026-12-29T01:00:00Z' }].filter(m => m.seq > a.since), last_seq: 1 } } }, openGate(ledger))
   await api.read(ask())
   assert.equal(ledger.read(ROOM, { from: 1, to: 9 }).messages.length, 1)
   fail = true
@@ -163,7 +165,7 @@ test('後台說已經不是成員：那一格從帳本拿掉，錯誤照樣往�
 test('退出之後，更早送出、較晚回來的回應不會寫回帳本', async () => {
   const ledger = createMemoryLedger()
   const answers = []
-  const api = withLedger({ read: () => new Promise((ok, no) => { answers.push({ ok, no }) }) }, { dm: { on: true }, ledger })
+  const api = withLedger({ read: () => new Promise((ok, no) => { answers.push({ ok, no }) }) }, openGate(ledger))
   const early = api.read(ask()), late = api.read(ask())
   await new Promise(setImmediate)
   answers[1].no(new Error('HTTP 403 not_member'))
@@ -190,9 +192,10 @@ const one = body => ({ messages: [{ seq: 1, from: 'x:a', body, at: '2026-12-29T0
 test('網頁登出、換帳號：記憶體那份清掉；同一個人換新憑證不清', async () => {
   const session = createWebSession({ storage: null })
   const ledger = createMemoryLedger()
-  const api = withLedger({ read: async () => one('甲的') }, { dm: { on: true }, ledger })
+  const gate = openGate(ledger)
+  const api = withLedger({ read: async () => one('甲的') }, gate)
   session.setToken(token('u1'))
-  forgetOnLeave(session, api.forget)
+  forgetOnLeave(session, gate.forget)
   const kept = () => ledger.read(ROOM, { from: 1, to: 9 }).messages.length
   await api.read(ask())
   session.setToken(token('u1'))
@@ -208,10 +211,11 @@ test('網頁登出、換帳號：記憶體那份清掉；同一個人換新憑�
 test('登出時還在路上的回應，回來後不會再寫進帳本', async () => {
   const ledger = createMemoryLedger()
   let answer
-  const api = withLedger({ read: () => new Promise(done => { answer = done }) }, { dm: { on: true }, ledger })
+  const gate = openGate(ledger)
+  const api = withLedger({ read: () => new Promise(done => { answer = done }) }, gate)
   const waiting = api.read(ask())
   await new Promise(setImmediate)
-  api.forget()
+  gate.forget()
   answer(one('甲的'))
   await waiting
   assert.equal(ledger.read(ROOM, { from: 1, to: 9 }).messages.length, 0)
@@ -230,11 +234,18 @@ test('網頁問後台時帶上帳本已有到第幾則；沒有就不帶', () =>
   for (const held_to of [undefined, 0, -1, 1.5, '7']) assert.equal('held_to' in roomReadQuery(ask({ held_to })), false)
 })
 
-test('名單頁：網頁接上帳本；電腦、手機還沒接，照舊直接讀後台', () => {
-  assert.equal(transportsFor(capsWeb).ledger, createMemoryLedger)
-  assert.equal(transportsFor(capsDesktop).ledger, undefined)
-  assert.equal(transportsFor(capsAndroid).ledger, undefined)
+test('網頁的傳輸層自己接上帳本，登出就清；電腦、手機還沒接，照舊直接讀後台', async () => {
+  const b = roomBackend()
+  b.say('一')
+  const impls = { ...DEFAULT_IMPLS, web: { ...DEFAULT_IMPLS.web, rooms: { ...DEFAULT_IMPLS.web.rooms, rooms: () => b.rooms(), read: a => b.readRoom(a) } } }
+  const web = transportsFor(capsWeb, impls)
+  await web.rooms.rooms()
+  await web.rooms.read(ask()); await web.rooms.read(ask())
+  web.forgetLedger()
+  await web.rooms.read(ask())
+  assert.deepEqual(b.calls.map(c => c.held_to), [undefined, 1, undefined])
+  assert.equal(transportsFor(capsDesktop).rooms, DEFAULT_IMPLS.desktop.rooms)
+  assert.equal(transportsFor(capsAndroid).rooms, DEFAULT_IMPLS.phone.rooms)
   const page = fs.readFileSync(new URL('../../ui/pages/list/core-roster.mjs', import.meta.url), 'utf8')
-  assert.match(page, /roomApi: roomsApi, dm, ledger: openLedger\?\.\(\) \?\? null,/)
-  assert.match(page, /if \(isWeb\) forgetOnLeave\(webSession, hub\.forget\)/)
+  assert.match(page, /if \(isWeb\) forgetOnLeave\(webSession, forgetLedger\)/)
 })

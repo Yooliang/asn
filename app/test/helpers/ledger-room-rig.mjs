@@ -1,4 +1,5 @@
 import { withoutHeldText } from '../../../supabase/functions/_shared/held_rows.ts'
+import { createLedgerGate } from '../../ui/lib/link/ledger-gate.mjs'
 import { createRoomHub } from '../../ui/lib/rooms/room-hub.mjs'
 
 export const ROOM = 'r-0123456789ab'
@@ -52,8 +53,7 @@ export function roomBackend({ visibleFrom = 0 } = {}) {
 }
 
 export function hubOn(backend, { ledger = null } = {}) {
-  const dm = { on: false }
   const base = { rooms: () => backend.rooms(), read: args => backend.readRoom(args), post: async () => ({}), attach: async () => ({}) }
-  const hub = createRoomHub({ roomApi: base, dm, ledger, groupApi: { confirmList: async () => ({ confirms: [] }) }, selfNode: 'web1', windowName: '', photos: true, onRooms: r => { dm.on = r.dm_rooms === true } })
-  return { hub, dm }
+  const hub = createRoomHub({ roomApi: base, gate: ledger ? createLedgerGate({ ledger }) : null, groupApi: { confirmList: async () => ({ confirms: [] }) }, selfNode: 'web1', windowName: '', photos: true })
+  return { hub }
 }
