@@ -222,6 +222,8 @@
   "settings.log_share_empty": "這支手機還沒有記錄可以傳",
   "settings.log_share_failed": "記錄傳不出去，請再試一次",
   "settings.log_share_note": "出問題時，把這支手機最近一天的記錄用分享傳出去；帳號、信箱、路徑會先遮掉",
+  "settings.notice_line_push_quota_help": "群組裡用 LINE 加入的成員，這個月暫時收不到新回覆的 LINE 提醒。",
+  "settings.notice_line_push_quota_label": "LINE 提醒這個月用完",
   "settings.security_allow_switch_note_phone": "開了之後，這支手機或別台設備可以替你的電腦切換 Claude 帳號。",
   "settings.security_allow_switch_phone": "允許別台設備替你的電腦切換帳號",
   "settings.security_limits_head": "開新夥伴的資料夾與次數",

@@ -219,6 +219,7 @@ export type RoomDeps = {
   rosterHas: (node: string, agent: string) => Promise<boolean | null>;
   beforeRing?: (seq: number) => Promise<void>;
   afterPost?: (room: string, seq: number | null) => void;
+  onSeen?: (room: string, seq: number) => void;
   rank?: RoomRank | null;
   clientId?: string | null;
 };
@@ -453,6 +454,7 @@ export async function handleNodeRoomAction(deps: RoomDeps, me: { id: string }, a
       p_owner: false, p_tail: false, p_mark: params.mark === "1" || params.mark === true ? true : null,
     });
     if (isReply(r)) return r;
+    if (room && typeof r.data.seen_seq === "number") deps.onSeen?.(room, r.data.seen_seq);
     const selfKey = r.data.key as string;
     const silentAi = (m: RoomMessage) => m.from_kind === "ai" && !(m.mentions ?? []).length;
     let messages = (r.data.messages ?? []).map((m: RoomMessage) => ({ ...m, for_me: shouldRespond(m, selfKey) && !silentAi(m) }));
