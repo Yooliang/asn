@@ -23,7 +23,6 @@ async function boot() {
     await db.exec(sql)
     steps.push(await def(db))
   }
-  for (const f of files.slice(files.indexOf(FILE) + 1)) await db.exec(runnable(readMigration(f)))
   await db.exec(`set session_replication_role = replica;
     insert into relay.tenants(id, owner_user, owner_name) values ('${T}', '${U1}', '小文'), ('${uuid(12)}', '${U2}', '阿寶');
     insert into relay.nodes(id, name, key_hash, bell_topic, role, tenant_id, status, owner_user, last_seen_at) values
@@ -41,7 +40,7 @@ async function boot() {
         (array['ai', 'human', 'system', null])[1 + s % 4], s % 11 = 0, '第 ' || s || ' 則', now() - (${POSTS} - s) * interval '1 minute'
       from generate_series(1, 3) g, generate_series(1, ${POSTS}) s where s % 13 <> 0 and not (g = 3 and s > 280);
     set session_replication_role = origin; analyze;`)
-  return { db, steps }
+  return { db, steps, later: files.slice(files.indexOf(FILE) + 1) }
 }
 const one = async (db, sql, args) => Object.values((await db.query(sql, args)).rows[0])[0]
 const def = db => one(db, `select pg_get_functiondef('${LIST}'::regprocedure)`)
@@ -78,13 +77,6 @@ test('#7643 群組清單回的內容跟原本一字不差：讀完的、沒讀�
   assert.ok(now.slice(1, 6).every(t => JSON.parse(t).rooms.length > 0))
 })
 
-test('#7643 每個群組的訊息只讀一輪，不再每位夥伴各讀一輪', { skip }, async () => {
-  const total = await one(w.db, 'select count(*)::int from relay.room_messages')
-  const now = await reads(w.db), was = await underOld(() => reads(w.db))
-  assert.ok(now <= total * 1.2, `三個群組共 ${total} 則，讀了 ${now} 則`)
-  assert.ok(was > total * 3, `原本的寫法讀了 ${was} 則，這支測試要分得出來`)
-})
-
 test('#7643 還原驗證：漏扣自己發的、差一則、算進系統和帶入的、中途加入的看到以前的，比對都要紅', { skip }, async () => {
   const good = await def(w.db), right = await seen(w.db)
   for (const [was, bad] of [[' and f.from_member <> rm.member', ''], ['m.seq - 1', 'm.seq'], [" and m.from_kind is distinct from 'system'", ''], ['not m.is_seed', 'true'], ['greatest(rm.read_seq, rm.visible_from_seq)', 'rm.read_seq']]) {
@@ -99,4 +91,26 @@ test('#7643 回復檔退回後定義逐字相同，兩邊都可以重跑', { ski
   assert.notEqual(applied, before)
   assert.deepEqual([back, backAgain], [before, before])
   assert.deepEqual([again, twice], [applied, applied])
+})
+
+test('#7643 函式被改成別的樣子時照實報錯，不會套一半', { skip }, async () => {
+  await underOld(async () => {
+    const old = await def(w.db)
+    const other = old.replace('and not m.is_seed and', 'and m.is_seed is not true and')
+    assert.notEqual(other, old)
+    await w.db.exec(other)
+    await assert.rejects(w.db.exec(mig), /未讀數的第 2 處接不上去/)
+    await w.db.exec('rollback')
+    assert.equal(await def(w.db), other)
+    await w.db.exec(old)
+  })
+})
+
+test('#7643 每個群組的訊息只讀一輪，不再每位夥伴各讀一輪；後面的 migration 套完也一樣', { skip }, async () => {
+  const total = await one(w.db, 'select count(*)::int from relay.room_messages')
+  const was = await underOld(() => reads(w.db))
+  assert.ok(was > total * 3, `原本的寫法讀了 ${was} 則，這支測試要分得出來`)
+  for (const f of w.later) await w.db.exec(runnable(readMigration(f)))
+  const now = await reads(w.db)
+  assert.ok(now <= total * 1.2, `三個群組共 ${total} 則，讀了 ${now} 則`)
 })
