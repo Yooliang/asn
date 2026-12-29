@@ -35,7 +35,8 @@ const rig = async ($: any, on: any, o: { onDisk?: string } = {}) => {
   on('ui.log', () => ({ value: undefined }) as never)
   on('tool.register', () => ({ value: { tool: 'mcp__asn__asn_send' } }) as never)
   on('session.start', (_: unknown, e: { cwd: string }) => ({ cwd: e.cwd }))
-  on('session.end', () => ({}) as never)
+  on('session.end', () => ({ sessionId: 's1' }) as never)
+  on('classic.Stop', () => ({}) as never)
   on('turn.start', (_: unknown, e: { turnId: string }) => ({ turnId: e.turnId }))
   on('turn.complete', () => ({ text: '' }))
   on('tool.call', () => ({ result: 'ok' }))
@@ -56,7 +57,10 @@ const rig = async ($: any, on: any, o: { onDisk?: string } = {}) => {
   return { writes, prompts, state, clock, hand, marks }
 }
 const reply = ($: any, id: string) => $.tool.call({ tool: 'mcp__asn__asn_send', to: OWNER, body: '好了', expects_reply: false, reply_to: id })
-const done = ($: any, turnId: string, reason = 'answer') => $.turn.complete({ answer: '好', durationMs: 1, isAborted: reason === 'aborted', turnId, reason })
+const done = async ($: any, turnId: string, reason = 'answer') => {
+  if (reason === 'answer') await $.classic.Stop({ stop_hook_active: false, background_tasks: [], session_crons: [] } as never)
+  return $.turn.complete({ answer: '好', durationMs: 1, isAborted: reason === 'aborted', turnId, reason })
+}
 
 test('#5162 橋要求回報的信：送出去還不算進了對話，那一輪開始才寫 in，回過、做完才寫 over', OPT, async ($, on) => {
   const r = await rig($, on)
@@ -127,7 +131,7 @@ test('#5162 接回同一段對話：做完的照留，做到一半的改成不�
   expect(await r.marks()).toEqual(want)
   await $.turn.start({ text: '我自己打的字', turnId: 't1' })
   expect(await r.marks()).toEqual(want)
-  await $.session.end({} as never)
+  await $.session.end({ reason: 'other', sessionId: 's1', resume: {} } as never)
   expect(await r.marks()).toEqual(want)
 })
 
