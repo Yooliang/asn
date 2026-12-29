@@ -207,6 +207,7 @@ fn _5162_recv_別的程式在寫_帳本也沒說這個位子是誰的_從信箱�
     assert_eq!((bodies(&got), err.as_str()), (vec!["第2封"], ""), "名字寫進帳本就認得");
 }
 
+#[cfg(unix)]
 #[test]
 fn _5162_recv_領的時候寫不進帳本_改從信箱收_不當成別人拿走() {
     let w = World::start().on(&[(ME, "T-視窗甲")]);
@@ -214,7 +215,6 @@ fn _5162_recv_領的時候寫不進帳本_改從信箱收_不當成別人拿走(
     let writer = Ledger::at(&f.env.relay_home).writer().unwrap();
     written(&writer, 1..=1);
     w.say(ME, 1);
-    std::fs::create_dir(writer.ledger.file(PAIR, "ledger.jsonl.tmp")).ok();
     let log = writer.ledger.file(PAIR, "ledger.jsonl");
     std::fs::remove_file(&log).ok();
     std::os::unix::fs::symlink("/nonexistent/asn/ledger", &log).unwrap();
