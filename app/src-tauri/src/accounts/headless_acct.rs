@@ -105,46 +105,20 @@ pub fn gather(home: &Path, cfg_env: Option<OsString>, library: impl FnOnce() -> 
     (login, list)
 }
 
-async fn list_now(log: &BridgeLog, last: &Mutex<Option<String>>) -> Result<Vec<AccountInfo>, String> {
-    let read = tokio::task::spawn_blocking(|| {
-        let (home, cfg_env) = live_login_paths();
-        gather(&home, cfg_env, claude_accounts::local_list)
-    });
-    let (login, accounts) = read.await.map_err(|e| {
-        let msg = format!("讀不到這台的 Claude 登入（背景工作失敗）：{e}");
-        log.line(&msg);
-        msg
-    })?;
-    let now = unreadable_line(&login);
-    let mut last = last.lock().unwrap_or_else(|e| e.into_inner());
-    if *last != now {
-        now.iter().for_each(|l| log.line(l));
-        *last = now;
+pub(crate) async fn report_once(relay: &Arc<Relay>, log: &BridgeLog, told: &Mutex<crate::acct_remote::ReportLog>, data_dir: &Path) -> Result<serde_json::Value, String> {
+    let r = crate::acct_remote::report_here(relay, data_dir, &|l: String| log.line(&l)).await;
+    if let Some(l) = told.lock().unwrap_or_else(|e| e.into_inner()).line(&r) {
+        log.line(&l);
     }
-    Ok(accounts)
+    r
 }
 
 async fn report_loop(relay: Arc<Relay>, log: Arc<BridgeLog>, data_dir: std::path::PathBuf) {
-    let report_log = Mutex::new(crate::acct_remote::ReportLog::new());
-    let last_unreadable = Mutex::new(None);
+    let told = Mutex::new(crate::acct_remote::ReportLog::new());
     let polls = relay.link.polls.watch();
-    let (relay, log, report_log, last, data_dir) = (&relay, &log, &report_log, &last_unreadable, &data_dir);
-    let note = &|l: String| log.line(&l);
-    let turned = move || async move {
-        match list_now(log, last).await {
-            Ok(accounts) => crate::acct_remote::login_turned(relay, &accounts, note).await,
-            Err(_) => true,
-        }
-    };
-    crate::acct_remote::report_loop(polls, Duration::from_secs(5), Duration::from_secs(300), turned, move || async move {
-        let accounts = list_now(log, last).await?;
-        let r = crate::acct_remote::report_live(relay, &accounts, data_dir, note).await;
-        if let Some(l) = report_log.lock().unwrap_or_else(|e| e.into_inner()).line(&r) {
-            log.line(&l);
-        }
-        r
-    })
-    .await
+    let (relay, log, told, data_dir) = (&relay, &log, &told, &data_dir);
+    let turned = move || async move { crate::acct_remote::login_turned_here(relay, &|l: String| log.line(&l)).await };
+    crate::acct_remote::report_loop(polls, Duration::from_secs(5), Duration::from_secs(300), turned, move || report_once(relay, log, told, data_dir)).await
 }
 
 #[cfg(test)]

@@ -61,7 +61,7 @@ async fn login_failed_now(relay: &Arc<Relay>, list: &[AccountInfo], log: &impl F
     failed || claude_screen_says_login()
 }
 
-pub async fn login_turned(relay: &Arc<Relay>, list: &[AccountInfo], log: &impl Fn(String)) -> bool {
+async fn login_turned(relay: &Arc<Relay>, list: &[AccountInfo], log: &impl Fn(String)) -> bool {
     LOGIN_FAILED_TOLD.differs(login_failed_now(relay, list, log).await)
 }
 
@@ -71,11 +71,39 @@ fn plan_line(list: &[AccountInfo]) -> Option<String> {
     PLAN_LOG.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(Default::default).observe(&cur.plan, cur.plan_from)
 }
 
-pub async fn report_live(relay: &Arc<Relay>, list: &[AccountInfo], work_dir: &Path, log: &impl Fn(String)) -> Result<Value, String> {
+async fn report_live(relay: &Arc<Relay>, list: &[AccountInfo], work_dir: &Path, log: &impl Fn(String)) -> Result<Value, String> {
     plan_line(list).into_iter().for_each(log);
     let login_failed = login_failed_now(relay, list, log).await;
     let sending = report_machine(relay, list, Homes::live(), work_dir, login_failed, log);
     LOGIN_FAILED_TOLD.send(login_failed, sending).await
+}
+
+async fn accounts_here(log: &impl Fn(String)) -> Result<Vec<AccountInfo>, String> {
+    static UNREADABLE_TOLD: Mutex<Option<String>> = Mutex::new(None);
+    let read = tokio::task::spawn_blocking(|| {
+        let (home, cfg_env) = crate::headless_acct::live_login_paths();
+        crate::headless_acct::gather(&home, cfg_env, claude_accounts::local_list)
+    });
+    let (login, accounts) = read.await.map_err(|e| format!("讀不到這台的 Claude 登入（背景工作失敗）：{e}"))?;
+    let now = crate::headless_acct::unreadable_line(&login);
+    let mut told = UNREADABLE_TOLD.lock().unwrap_or_else(|e| e.into_inner());
+    if *told != now {
+        now.iter().cloned().for_each(log);
+        *told = now;
+    }
+    Ok(accounts)
+}
+
+pub async fn report_here(relay: &Arc<Relay>, work_dir: &Path, log: &impl Fn(String)) -> Result<Value, String> {
+    let list = accounts_here(log).await?;
+    report_live(relay, &list, work_dir, log).await
+}
+
+pub async fn login_turned_here(relay: &Arc<Relay>, log: &impl Fn(String)) -> bool {
+    match accounts_here(log).await {
+        Ok(list) => login_turned(relay, &list, log).await,
+        Err(_) => true,
+    }
 }
 
 #[cfg(test)]

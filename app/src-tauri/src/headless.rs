@@ -270,9 +270,7 @@ fn run(o: RunOpts) -> i32 {
 
     let mut cfg = crate::bridge::core::Config::from_env(&id.node, work_dir.clone());
     cfg.data_dir = Some(work_dir.clone());
-    cfg.engine_only = o.engine_only;
-    // 無視窗：不回報「ASN 視窗」；沒有主控台切換、UI 自動化、系統匣
-    cfg.report_asn_window = false;
+    windowless(&o, &mut cfg);
     if o.respond {
         let name = respond_name(&id.node);
         if name == cfg.mailbox_name {
@@ -297,10 +295,6 @@ fn run(o: RunOpts) -> i32 {
     }
 
     let launch = launch_env_for(&o, &work_dir);
-    cfg.view_wake = view_wake_for(&o);
-    cfg.view_gate = Some(view_gate_for(&o));
-    cfg.perm_wake = perm_wake_for(&o);
-    cfg.acct_wake = true;
     let view_wake = cfg.view_wake.clone();
     let perm_wake = cfg.perm_wake.clone();
     let (view_dir, view_node, view_url) = (work_dir.clone(), id.node.clone(), anon_url.clone());
@@ -354,6 +348,11 @@ fn run(o: RunOpts) -> i32 {
         }
         code
     })
+}
+
+pub(crate) fn windowless(o: &RunOpts, cfg: &mut crate::bridge::core::Config) {
+    (cfg.engine_only, cfg.report_asn_window, cfg.acct_wake) = (o.engine_only, false, true);
+    (cfg.view_wake, cfg.view_gate, cfg.perm_wake) = (view_wake_for(o), Some(view_gate_for(o)), perm_wake_for(o));
 }
 
 fn spawn_presence(relay: &Arc<crate::relay::Relay>, agent: Arc<crate::self_update::Agent>, work_dir: &std::path::Path) -> crate::rt::JoinHandle<()> {
@@ -609,7 +608,7 @@ mod tests {
         assert!(!view_gate_for(&respond)(d.path()));
         // 接線：run() 起輪詢只靠這個叫醒鈴；收件匣那條路不碰輪詢
         let prod = &crate::settings::src_scan::prod_source(include_str!("headless.rs"));
-        assert!(prod.contains("cfg.view_wake = view_wake_for(&o);") && prod.contains("view_wake.and_then(|wake| start_view("));
+        assert!(prod.contains("windowless(&o, &mut cfg);") && prod.contains("view_wake.and_then(|wake| start_view("));
         assert_eq!(prod.matches("start_view(").count(), 2, "定義一次、呼叫一次");
         #[cfg(all(unix, headless_term))]
         {
