@@ -2,7 +2,7 @@ use super::*;
 use fake::{DmRoom, DmSeat};
 
 mod burst;
-mod fake;
+pub(crate) mod fake;
 mod gaps;
 mod groups;
 mod mainline;
@@ -11,6 +11,7 @@ mod revoked;
 mod tips;
 mod typed;
 mod undone;
+pub(crate) mod world;
 
 pub(super) use fake::DmFake;
 
