@@ -51,6 +51,12 @@ impl Core {
         self.nudge_unclaimed().await;
     }
 
+    #[cfg(test)]
+    pub(in crate::bridge) async fn unanswered_for_test(&mut self, now: u64) {
+        self.now = now;
+        self.tell_owner_unanswered().await;
+    }
+
     pub(super) async fn nudge_unclaimed(&mut self) {
         let mut first: SeatIdTable<u64> = SeatIdTable::new();
         for slip in self.ledger.slips.values().filter(|s| s.taken_at.is_none() && !s.nudged) {
@@ -99,12 +105,17 @@ impl Core {
         if let Some(p) = partner_id {
             ask["partner_id"] = json!(p);
         }
-        let (told, said) = match self.relay.api_status("mail_undone_notice", ask).await {
+        let mut got = self.relay.api_status("mail_undone_notice", ask.clone()).await;
+        if matches!(got, Ok((400, _))) && partner_id.is_some() {
+            ask.as_object_mut().into_iter().for_each(|b| drop(b.remove("partner_id")));
+            got = self.relay.api_status("mail_undone_notice", ask).await;
+        }
+        let (told, said) = match got {
             Ok((200, v)) => {
                 let notify = v["notify"].as_str().unwrap_or_default().to_string();
                 (!["rate_limited", "failed"].contains(&notify.as_str()), format!("notify={notify}"))
             }
-            Ok((status, v)) => ((400..500).contains(&status), format!("HTTP {status} {}", v["error"].as_str().unwrap_or_default())),
+            Ok((status, v)) => (matches!(status, 400 | 404), format!("HTTP {status} {}", v["error"].as_str().unwrap_or_default())),
             Err(e) => (false, e),
         };
         self.log.line(&format!("ledger: owner notice {kind} count={count} partner={}: {said}", partner_id.unwrap_or("-")));
@@ -112,11 +123,17 @@ impl Core {
     }
 
     pub(super) async fn tell_owner_undone(&mut self) {
+        if !self.note_undone_told().await {
+            return;
+        }
         let now = self.now as i64;
         let owed = self.ledger_do(move |w| ledger_undone(w, now)).await;
         if let Some(why) = failed(&owed) {
             self.log.line(&format!("ledger: cannot tell what the owner should hear about: {why}"));
             return;
+        }
+        if owed["broken"].as_object().is_some_and(|b| !b.is_empty()) {
+            self.log.line(&format!("ledger: cannot tell what the owner should hear about in some rooms: {}", owed["broken"]));
         }
         let owed: serde_json::Map<String, Value> = owed["rooms"].as_object().into_iter().flatten().filter(|(room, _)| self.ledger_uses(room)).map(|(room, one)| (room.clone(), one.clone())).collect();
         let mut sent = json!({});
@@ -147,14 +164,23 @@ impl Core {
         if owed.is_empty() {
             return;
         }
+        self.ledger.undone_unsaved = Some(sent);
+        self.note_undone_told().await;
+    }
+
+    async fn note_undone_told(&mut self) -> bool {
+        let Some(sent) = self.ledger.undone_unsaved.clone() else { return true };
         let noted = self.ledger_do(move |w| ledger_undone_told(w, &sent)).await;
         if let Some(why) = failed(&noted) {
-            self.log.line(&format!("ledger: cannot note what the owner was told: {why}"));
+            self.log.line(&format!("ledger: cannot note what the owner was told, nothing more is said until it is saved: {why}"));
+            return false;
         }
+        self.ledger.undone_unsaved = None;
+        true
     }
 
     pub(super) async fn tell_owner_unanswered(&mut self) {
-        let late = |p: &Pending| p.letter && !p.chased && !p.replied && matches!(p.state, State::Waiting | State::Notified) && self.now.saturating_sub(p.t) >= NO_REPLY_MS;
+        let late = |p: &Pending| p.letter && !p.no_reply && !p.chased && !p.replied && matches!(p.state, State::Waiting | State::Notified) && self.now.saturating_sub(p.t) >= NO_REPLY_MS;
         let quiet: Vec<(String, Option<PartnerId>)> = self.pending.iter().filter(|p| late(p) && !self.replied_directly(&p.id) && !self.sent_to_sender(p)).map(|p| (p.id.clone(), p.target_id.clone())).collect();
         let mut by_partner: Vec<(Option<PartnerId>, Vec<String>)> = Vec::new();
         for (id, to) in quiet {

@@ -19,6 +19,7 @@ pub(super) struct Slip {
     pub(super) seen_at: u64,
     pub(super) nudged: bool,
     pub(super) rest: Option<u64>,
+    pub(super) gone: Option<u64>,
     handed: bool,
     typed: bool,
 }
@@ -59,13 +60,14 @@ pub(super) struct LedgerMail {
     wiped: bool,
     owed: crate::key_tables::RoomIdTable<()>,
     more_coming: bool,
+    pub(super) undone_unsaved: Option<Value>,
 }
 
 impl LedgerMail {
     pub(super) fn new(home: &std::path::Path) -> LedgerMail {
         let ledger = Ledger::at(home);
         let used = ledger.root.join("rooms").exists();
-        LedgerMail { ledger, writer: None, on: false, used, told_busy: false, rooms: HashMap::new(), titles: HashMap::new(), slips: HashMap::new(), cut: HashMap::new(), windows: HashMap::new(), seats: HashMap::new(), sweep_at: 0, trim_at: 0, wiped: false, owed: HashMap::new(), more_coming: false }
+        LedgerMail { ledger, writer: None, on: false, used, told_busy: false, rooms: HashMap::new(), titles: HashMap::new(), slips: HashMap::new(), cut: HashMap::new(), windows: HashMap::new(), seats: HashMap::new(), sweep_at: 0, trim_at: 0, wiped: false, owed: HashMap::new(), more_coming: false, undone_unsaved: None }
     }
 
     fn off(&mut self) {
@@ -288,7 +290,7 @@ impl Core {
     }
 
     fn slip(&mut self, id: &str, room: &str, member: &str, seq: i64) {
-        self.ledger.slips.entry(id.into()).or_insert(Slip { room: room.to_string(), member: member.to_string(), seq, taken_at: None, seen_at: self.now, nudged: false, rest: None, handed: false, typed: false });
+        self.ledger.slips.entry(id.into()).or_insert(Slip { room: room.to_string(), member: member.to_string(), seq, taken_at: None, seen_at: self.now, nudged: false, rest: None, gone: None, handed: false, typed: false });
     }
 
     fn drop_stale_slips(&mut self, room: &str, member: &str, waiting: &Value) {
@@ -618,6 +620,9 @@ impl Core {
             };
             if let Err(why) = self.mark_done(&slip).await {
                 self.log.line(&format!("id={id} cannot be marked done in the ledger, acking the old way: {why}"));
+                if let Some(slip) = self.ledger.slips.get_mut(id.as_str()) {
+                    (slip.typed, slip.handed) = (false, true);
+                }
                 rest.push(id.clone());
                 continue;
             }

@@ -1,6 +1,6 @@
 use super::*;
 
-fn tips(v: u64, quota: &str) -> Value {
+pub(super) fn tips(v: u64, quota: &str) -> Value {
     json!({ "v": v, "at": "2023-11-14T22:13:20Z", "vendor": "claude", "acts": [], "status": [{ "who": "self", "quota": { "state": quota }, "state": "idle" }] })
 }
 

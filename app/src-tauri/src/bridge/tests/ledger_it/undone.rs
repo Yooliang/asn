@@ -174,3 +174,52 @@ async fn _5162_已經不在的對話_不拿舊信去通知擁有者() {
     h.core.ledger_tick_for_test(T0 + 30 * MIN).await;
     assert!(told(&h).is_empty(), "{:?}", told(&h));
 }
+
+#[tokio::test]
+async fn _5162_帳號暫時不給用_之後再講_夥伴編號不認得就不帶編號再講() {
+    let mut h = paired().await;
+    h.fr.say(1, letter(1, json!({ "expects_reply": true })));
+    h.core.pull("poll", T0 + 1).await;
+    worker_ok(&mut h.core, &uid(1), T0 + 2).await;
+    for status in [401, 403, 429] {
+        h.fr.st.lock().unwrap().dm.undone = Some((status, json!({ "error": "forbidden" })));
+        h.core.unanswered_for_test(T0 + 121 * MIN).await;
+    }
+    assert_eq!(told(&h).len(), 3, "都不算講過");
+    h.fr.st.lock().unwrap().dm.undone = Some((400, json!({ "error": "not_found" })));
+    for _ in 0..2 {
+        h.core.unanswered_for_test(T0 + 137 * MIN).await;
+    }
+    let said = told(&h);
+    assert_eq!((said.len(), said[3]["partner_id"].is_string(), &said[4]), (5, true, &json!({ "kind": "no_reply", "count": 1, "hours": 2 })));
+}
+
+#[tokio::test]
+async fn _5162_不用回的信還沒轉交完_也不說兩小時沒回() {
+    let mut h = paired().await;
+    h.fr.say(1, letter(1, json!({ "expects_reply": false })));
+    h.core.pull("poll", T0 + 1).await;
+    for p in &mut h.core.pending {
+        p.state = State::Waiting;
+    }
+    h.core.unanswered_for_test(T0 + 180 * MIN).await;
+    assert_eq!((h.core.pending.len(), told(&h).len()), (1, 0));
+}
+
+#[tokio::test]
+async fn _5162_講過了可是記不下來_存得進去以前不再講() {
+    let mut h = paired().await;
+    h.fr.say(1, letter(1, json!({ "created_at": "2023-11-01T00:00:00.000000+00:00" })));
+    h.core.pull("poll", T0 + 1).await;
+    let file = h.ledger().join(format!("undone.json.{}.tmp", std::process::id()));
+    std::fs::create_dir(&file).unwrap();
+    for i in 1..4 {
+        h.core.ledger_tick_for_test(T0 + i * 16 * MIN).await;
+    }
+    let before = told(&h).len();
+    std::fs::remove_dir_all(&file).unwrap();
+    for i in 4..7 {
+        h.core.ledger_tick_for_test(T0 + i * 16 * MIN).await;
+    }
+    assert_eq!((before, told(&h).len()), (1, 1));
+}
