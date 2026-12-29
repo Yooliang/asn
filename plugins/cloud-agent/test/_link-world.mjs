@@ -55,6 +55,7 @@ const onText = (socket, take) => {
 
 function serveBell(bells, req, socket) {
   shake(socket, req)
+  bells.sockets = [...(bells.sockets ?? []), socket]
   socket.on('end', () => socket.destroy())
   const say = frame => socket.write(encodeFrame(1, JSON.stringify(frame)))
   onText(socket, m => {
@@ -124,6 +125,7 @@ export async function linkWorld({ env = {}, args = [], omit = [], edit = {}, bel
   w.st.linkToken = async () => { const r = await issue(); return { status: r.status, body: await r.json() } }
   w.bells = bell ? [] : null
   w.ring = payload => { for (const say of w.bells) say(payload) }
+  w.dropBells = () => { for (const socket of w.bells.sockets) socket.destroy() }
   w.layer = layer ? new AccountLink(fakeState(), { ASN_LINK_ENABLED: '1' }) : null
   w.push = frame => w.layer.push([NODE.id], frame)
   w.conns = serveLink(w.st, { bells: w.bells, layer: w.layer, upgrade })

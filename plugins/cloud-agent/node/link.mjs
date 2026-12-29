@@ -1,5 +1,5 @@
 import fs from 'node:fs'
-import { createLinkLine } from './link-line.mjs'
+import { createLinkLine, createLinkPace, LINK_STEADY_MS } from './link-line.mjs'
 import { api, cfg, writeAtomic } from './lib.mjs'
 
 const MAIL_FORMAT = 1
@@ -20,7 +20,7 @@ function mailsOf(frame) {
   return Array.isArray(list) && list.length && list.every(m => typeof m?.id === 'string' && typeof m.body === 'string' && !m.room) ? list : null
 }
 
-export function startLink({ storeMail, pull, log, version }) {
+export function startLink({ storeMail, pull, log, version, onPace = () => {}, onLeft = () => {} }) {
   if (typeof globalThis.WebSocket !== 'function') {
     log(`即時連線：這個 Node（${process.version}）沒有內建 WebSocket，照舊用門鈴與輪詢收信`)
     return null
@@ -29,7 +29,15 @@ export function startLink({ storeMail, pull, log, version }) {
   let caughtRound = 0
   const waitingAck = []
   let acking = false
+  let pushed = false
 
+  const pace = createLinkPace({ steadyMs: LINK_STEADY_MS, now: () => performance.now(), show: p => onPace(pushed && p.mail_ms > 0 ? p.mail_ms : 0) })
+  async function askToken() {
+    const got = await api('link_token', { method: 'POST', body: {} })
+    pushed = got.push === true
+    if (!pushed) onPace(0)
+    return got
+  }
   const catchUp = () => { round += 1; void pull('link') }
 
   async function ackStored() {
@@ -44,6 +52,7 @@ export function startLink({ storeMail, pull, log, version }) {
     } catch (e) {
       waitingAck.length = 0
       log(`即時連線：確認收到沒送成功：${e.message}（信已存好，下一次拉信會補確認）`)
+      onLeft()
     } finally { acking = false }
   }
 
@@ -57,9 +66,13 @@ export function startLink({ storeMail, pull, log, version }) {
   }
 
   const line = createLinkLine({
-    base: cfg.baseUrl, askToken: () => api('link_token', { method: 'POST', body: {} }), sink, hello: { kind: 'cloud-agent-node', ver: version },
+    base: cfg.baseUrl, askToken, sink, hello: { kind: 'cloud-agent-node', ver: version },
     store: { load: () => readCursor(log), save: cursor => writeAtomic(cfg.linkState, JSON.stringify({ node: cfg.node, cursor })) },
     onOpen: () => { log('即時連線：接上了，先補拉一次'); catchUp() },
+    onLost: () => { round += 1; pace.lost() },
+    onFallback: () => pace.lost(),
+    pack: frame => { pace.sent(frame); return frame },
+    through: pass => frame => { pass(frame); pace.heard(frame) },
     accept: frame => caughtRound === round || !Number.isSafeInteger(frame?.seq),
     log: (_tag, text) => log(`即時連線：${text}`),
   })
@@ -72,6 +85,7 @@ export function startLink({ storeMail, pull, log, version }) {
       if (more || line.top() > mark.top) { void pull('link'); return }
       try { line.resynced(mark.top) } catch (e) { log(`即時連線：處理到第幾則沒存成：${e.message}`) }
       caughtRound = round
+      pace.ready()
     },
   }
 }
