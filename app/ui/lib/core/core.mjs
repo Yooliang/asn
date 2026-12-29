@@ -28,7 +28,7 @@ import { cutText } from './value.mjs'
 import { takeChatNote } from '../chat/chat-note.mjs'
 import { createHandedMail } from './handed-mail.mjs'
 import { noticeOf, expiresAt, fileMimeOf, friendlyPhotoError, normalizePhotos, stripPhotoLines, withFileName } from '../photo/photo.mjs'
-import { applyStatusRow, chunkIds, collectPollIds } from '../chat/sent-status.mjs'
+import { applyStatusRow, chunkIds, collectPollIds, pollEveryMs } from '../chat/sent-status.mjs'
 import { createSendOrder } from '../chat/send-order.mjs'
 import { lastTrafficAt } from '../roster/recent.mjs'
 import { withoutQuote } from '../chat/reply-quote.mjs'
@@ -49,6 +49,7 @@ export const VIEW_BASE = 200
 const STATUS_POLL_MS = 15_000
 const STATUS_MIN_GAP_MS = 10_000
 const STATUS_FORCE_WHY = new Set(['startup', 'send', 'resume', 'force'])
+export const statusEvery = (age, pace) => { const ms = pollEveryMs(age); return ms > STATUS_POLL_MS ? (pace?.floor(ms) ?? ms) : ms }
 const HISTORY_MIN_GAP_MS = 20_000
 const STEP_MS = 60_000
 
@@ -83,6 +84,7 @@ export class AsnCore {
     for (const k of ['list', 'inbox', 'ack', 'sentStatus', 'avatar', 'partnerAvatar', 'history', 'readSync', 'localWindows']) {
       if (typeof transport[k] === 'function') guarded[k] = (...a) => withTimeout(transport[k](...a), k === 'inbox' || k === 'ack' ? stepMs * 2 : k === 'localWindows' ? Math.min(stepMs, 3_000) : stepMs, k)
     }
+    this.listPace = listPace
     Object.assign(this, { removedNodes, backlogAfterMs, aliases: new Set(aliases), transport: guarded, store, selfNode, windowName, isChatVisible, isChatWatched, isActive, now, log, pollMs, rosterMs, localMs, statusPollMs, stepMs, saveLimit })
     this.localSeen = new Set()
     this.localUnlisted = new Set()
@@ -692,7 +694,7 @@ export class AsnCore {
     try {
       do {
         this.statusAgain = false
-        const ids = collectPollIds(this.logs, this.now(), why === 'force' ? new Map() : this.#polledAt)
+        const ids = collectPollIds(this.logs, this.now(), why === 'force' ? new Map() : this.#polledAt, why === 'poll' ? age => statusEvery(age, this.listPace) : pollEveryMs)
         if (!ids.length) break
         const moved = new Set()
         for (const batch of chunkIds(ids)) {
