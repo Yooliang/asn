@@ -9,9 +9,10 @@ import { existsAt, resolveBaseRef } from '../app/test/helpers/pr-base.mjs'
 
 export const RUST_BASELINE = path.join(root, 'test', 'golden', 'rust-chinese-baseline.json')
 export const RUST_BASELINE_GIT = 'app/test/golden/rust-chinese-baseline.json'
-export const RUST_NOTE = '電腦版 Rust（app/src-tauri/src）每個非測試檔「不是註解、不是記錄、含中文的程式行」數，只准減少：#[cfg(test)] 區塊與它宣告的外部測試模組檔整檔、elog!／olog!／.line( 那一行與註解不算。把句子搬進字串表之後，用 node ../ci/rust-chinese-ratchet.mjs --update 把基準降下來；新的寫死中文不准加進基準，請改走字串表的 i18n::text；改名沿用舊路徑的基準；拆檔搬到新檔的每一行中文，都要是這張 PR 從原檔刪掉的舊行（逐行對照，對不到的照樣紅），不能拿別處少掉的行數換新的寫死中文。規則見 #6546'
+export const RUST_NOTE = '電腦版 Rust（app/src-tauri/src）每個非測試檔「不是註解、不是記錄、含中文的程式行」數，只准減少：#[cfg(test)] 區塊與它宣告的外部測試模組檔整檔、elog!／olog!／.line( 那一行、環境變數登記表（flags/table.rs）一列一個變數的說明，與註解不算。把句子搬進字串表之後，用 node ../ci/rust-chinese-ratchet.mjs --update 把基準降下來；新的寫死中文不准加進基準，請改走字串表的 i18n::text；改名沿用舊路徑的基準；拆檔搬到新檔的每一行中文，都要是這張 PR 從原檔刪掉的舊行（逐行對照，對不到的照樣紅），不能拿別處少掉的行數換新的寫死中文。規則見 #6546'
 export const RUST_UPDATE_CMD = 'node ../ci/rust-chinese-ratchet.mjs --update'
 const LOG_LINE = /\b(?:elog|olog)!\s*\(|\.line\s*\(/
+export const FLAG_ROW = /^(?:prod|internal|test)\("ASN_\w+",/
 
 export const isCountedRustFile = file => file.startsWith('app/src-tauri/src/') && file.endsWith('.rs')
   && !isRustTestFile(path.posix.basename(file)) && !file.includes('/tests/') && path.posix.basename(file) !== 'testsupport.rs'
@@ -19,7 +20,7 @@ export const isCountedRustFile = file => file.startsWith('app/src-tauri/src/') &
 export function rustChineseLines(text) {
   const prod = rustProductionLines(String(text).replace(/\r\n/g, '\n')).join('\n')
   return rustNoComments(prod).split('\n').map(line => line.trim())
-    .filter(line => CHINESE.test(line) && !LOG_LINE.test(line))
+    .filter(line => CHINESE.test(line) && !LOG_LINE.test(line) && !FLAG_ROW.test(line))
 }
 
 export const countRustChineseLines = text => rustChineseLines(text).length

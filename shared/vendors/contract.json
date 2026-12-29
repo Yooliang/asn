@@ -425,7 +425,7 @@
       "gives": "到上限時照換班走一次，並通知本人",
       "cannot": "讀不到壓縮次數的，設定那一列寫明不適用",
       "claude": [
-        "app/src-tauri/src/bridge/partner_ops/compact.rs#auto_handoff"
+        "app/src-tauri/src/bridge/partner_ops/compact.rs#compact_round"
       ],
       "plug": [
         "app/src-tauri/src/bridge/compact.rs"
