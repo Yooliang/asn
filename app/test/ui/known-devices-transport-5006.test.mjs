@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import { host, setHost } from '../../ui/lib/core/host.mjs'
 import { capsAndroid } from '../../ui/shells/caps-android.mjs'
 import { capsDesktop } from '../../ui/shells/caps-desktop.mjs'
 import { capsWeb } from '../../ui/shells/caps-web.mjs'
@@ -23,6 +24,7 @@ test('#5006 認得的電腦：電腦送 device_known_*，讀回來一律帶 forg
   await desk.forget('Q')
   await desk.restore('Z')
   assert.equal(await desk.ownFingerprint(), FP)
+  assert.equal(desk.errorText(new Error('記住的設備紀錄壞了')), '記住的設備紀錄壞了，請告訴開發團隊。')
   assert.deepEqual(calls, [['device_known_list'], ['device_known_forget', { node: 'Q' }], ['device_known_restore', { node: 'Z' }], ['device_own_fingerprint']])
 })
 
@@ -51,6 +53,17 @@ test('#5006 認得的電腦：三個平台各拿自己那一份，缺了哪個�
   assert.notEqual(DEFAULT_IMPLS.desktop.knownDevices, DEFAULT_IMPLS.phone.knownDevices)
   for (const name of TRANSPORT_METHODS.knownDevices.filter(n => n !== 'errorText')) await assert.rejects(web[name]('N'), undefined, name)
   assert.equal(typeof web.errorText(new Error('x')), 'string')
+  const orig = host
+  const sent = []
+  setHost({ available: true, hasEvent: false, window: null, invoke: async cmd => { sent.push(cmd); return cmd === 'android_known_token' ? '' : null } })
+  try {
+    for (const caps of [capsDesktop, capsAndroid]) {
+      const api = transportsFor(caps).knownDevices
+      await api.list()
+      await api.forget('N').catch(() => {})
+    }
+  } finally { setHost(orig) }
+  assert.deepEqual(sent, ['device_known_list', 'device_known_forget', 'android_known_list', 'android_known_token'], '手機沒有本人確認就不送忘記')
   const broken = { ...DEFAULT_IMPLS, phone: { ...DEFAULT_IMPLS.phone, knownDevices: {} } }
   assert.throws(() => transportsFor(capsAndroid, broken), /phone 傳輸缺少方法：.*knownDevices\.forget/)
 })
