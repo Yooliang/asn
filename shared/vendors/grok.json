@@ -101,8 +101,8 @@
           ]
         },
         "interrupt": {
-          "status": "ready",
-          "why": "用真的 Grok 接假模型試過，沒在 Windows 試；程式在 Gemini 那條，還沒併進來",
+          "status": "done",
+          "why": "用真的 Grok 接假模型試過，沒在 Windows 試",
           "issues": [
             7962
           ]
