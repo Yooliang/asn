@@ -232,7 +232,7 @@ const GATES = {
   ],
   'ui/pages/list/core-roster.mjs': ['if (!info.shot && caps.bridge) {\n  void rosterFailWatch.refresh()'],
   'ui/pages/list/launch-state.mjs': [
-    'if (caps.bridge) void logViewApi.relayLogPaths()', 'export async function refreshKnown() {\n  if (isPhone) return', 'if (!piLocalApi) return',
+    'if (caps.bridge) void logViewApi.relayLogPaths()', 'export async function refreshKnown() {\n  if (!caps.knownPeers) return', 'if (!piLocalApi) return',
   ],
   'ui/pages/list/list.js': ['if (caps.quotaReader) void quotaReaders.load()'],
   'ui/pages/list/list.html': ['<template v-if="caps.hostAgents"><span class="me-this">'],

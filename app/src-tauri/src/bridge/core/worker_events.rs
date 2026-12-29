@@ -139,10 +139,11 @@ impl Core {
         }
         if no_reply {
             let back = Some(Origin::of(&self.pending[i])).filter(|_| !self.bounce_notices.contains(id));
-            if self.told_only.len() >= 200 {
-                self.told_only.clear();
+            while self.told_only.len() >= pending::TOLD_ONLY_MAX {
+                let Some(oldest) = self.told_only.iter().min_by_key(|(_, (_, _, at))| *at).map(|(k, _)| k.clone()) else { break };
+                self.told_only.remove(&oldest);
             }
-            self.told_only.insert(id.into(), (to.clone(), back));
+            self.told_only.insert(id.into(), (to.clone(), back, self.now));
             self.remove(id);
             self.log.line(&format!("forwarded id={id} -> {target} (no-reply mail, no timer)"));
             self.ack_ids(&[id.to_string()]).await;
