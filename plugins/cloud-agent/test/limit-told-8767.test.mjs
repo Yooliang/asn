@@ -13,7 +13,13 @@ import { CLD, get, phone, post, skip } from '../../../supabase/test/_retry_world
 const NAME = '小雲'
 const REAL = JSON.parse(fs.readFileSync(new URL('./fixtures/claude-hook-2.1.358.json', import.meta.url), 'utf8'))
 const taipei = ms => new Date(ms + 8 * 3_600_000).toISOString().slice(11, 16)
-const soon = () => { const at = Math.floor(Date.now() / 1000) + 60; return new Date((at + 8 * 3600) * 1000).getUTCDate() === new Date(Date.now() + 8 * 3_600_000).getUTCDate() ? at : Math.floor(Date.now() / 1000) + 3600 }
+const DAY = 86_400_000
+const leftToday = ms => DAY - ((ms + 8 * 3_600_000) % DAY)
+async function soon(now = Date.now, wait = sleep) {
+  const left = leftToday(now())
+  if (left <= 65_000) await wait(left + 1000)
+  return Math.floor(now() / 1000) + 60
+}
 closeAtEnd()
 let d, w, server
 
@@ -44,10 +50,20 @@ beforeEach(t => {
   t.after(() => fs.rmSync(d, { recursive: true, force: true }))
 })
 
+test('重置時間一定在台灣時間的今天：一天的最後一分鐘先等到隔天，平常不等', async () => {
+  const midnight = Date.parse('2026-12-29T16:00:00Z')
+  for (const [left, waits] of [[1, 1], [60_000, 1], [65_000, 1], [66_000, 0], [DAY, 0]]) {
+    let clock = midnight - left, waited = 0
+    const at = (await soon(() => clock, async ms => { waited += 1; clock += ms })) * 1000
+    assert.equal(waited, waits, `離午夜 ${left} 毫秒`)
+    assert.ok(at > clock && at - clock < leftToday(clock), `離午夜 ${left} 毫秒`)
+  }
+})
+
 test('#8767 Claude Code 2.1.358 真的交出來的內容：額度用完、登入失效、餘額不足各記對，下一輪成功就解除', async () => {
   await hook('ok')
   assert.equal(fs.existsSync(path.join(d, 'report.json')), false, '沒事就不記')
-  const at = soon()
+  const at = await soon()
   await hook('limit', at)
   assert.deepEqual([saved().limit.known, saved().limit.until, saved().limit.login], [true, at * 1000, false])
   await hook('login')
@@ -82,10 +98,10 @@ test('#8767 只是送太快被擋（真的錄下來的 429）不算額度用完�
 })
 
 test('#8767 掛勾帶的名字不在 ASN_CLOUD_NAMES 裡：不記到沒人看的名字下，hook.log 講得出是哪個名字', async () => {
-  await hook('limit', soon(), { ASN_CLOUD_HOOK_NAME: '寫錯的名字' })
+  await hook('limit', await soon(), { ASN_CLOUD_HOOK_NAME: '寫錯的名字' })
   assert.equal(fs.existsSync(path.join(d, 'report.json')), false)
   assert.match(fs.readFileSync(path.join(d, 'hook.log'), 'utf8'), /寫錯的名字/)
-  await hook('limit', soon(), { ASN_CLOUD_HOOK_NAME: NAME })
+  await hook('limit', await soon(), { ASN_CLOUD_HOOK_NAME: NAME })
   assert.equal(saved().limit.known, true)
 })
 
@@ -130,7 +146,7 @@ test('#8767 重置時間過去或超過八天不採信，一小時後再試；�
     assert.ok(Math.abs(saved().limit.until - Date.now() - 3_600_000) < 20_000)
   }
   const { at } = saved().limit
-  await hook('limit', soon())
+  await hook('limit', await soon())
   assert.equal(saved().limit.at, at)
 })
 
@@ -158,7 +174,7 @@ const notices = async () => (await w.db.query('select to_agent, body, expects_re
 for (const [file, start] of Object.entries(RUNNERS)) {
   test(`#8767 ${file} 對真後台：額度用完時名單標出來、寄件人只收到一次說明、主人收到通知；恢復後清掉`, { skip }, async () => {
     await w.db.exec(`delete from relay.messages where from_node = '${CLD}' or to_node = '${CLD}' or body like '%Claude 額度用完%'; update relay.nodes set inbox_hold_until = null where id = '${CLD}'; delete from relay.partners where node = '${CLD}'; delete from relay.roster where node = '${CLD}'`)
-    const at = soon()
+    const at = await soon()
     await hook('limit', at)
     await start(async round => {
       await round()
