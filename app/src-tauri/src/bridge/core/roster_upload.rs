@@ -187,7 +187,6 @@ impl Core {
                 body["inbox_hold_capped"] = json!(true);
             }
         }
-        // 名字不在這裡判斷（全部照傳，後台才知道有東西被丟）；被丟的名字由回應的 dropped 通知。這裡只記 status／cwd_label 被截斷
         self.note_roster_clips();
         if due.is_none() && !hold_due && self.relay.roster_may_rest() && super::resting(self.roster_sent.as_ref(), &print) {
             self.sync_partners(asn.as_deref(), now).await;
