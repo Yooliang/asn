@@ -23,6 +23,7 @@ export function toCheck(node) {
     id: node.databaseId ?? 0,
     workflow: run?.workflow?.name ?? '',
     event: run?.event ?? '',
+    round: node.checkSuite?.databaseId ?? 0,
     name: node.name ?? node.context ?? '',
     state: checkState(node),
     startedAt: node.startedAt ?? null,
@@ -58,8 +59,21 @@ export function settleAggregates(checks) {
   });
 }
 
+const flowOf = (c) => `${c.workflow}|${c.event}`;
+export function currentChecks(rawChecks) {
+  const last = new Map();
+  const rounds = new Map();
+  for (const c of rawChecks) {
+    const flow = flowOf(c);
+    last.set(flow, Math.max(last.get(flow) ?? 0, c.round));
+    rounds.set(`${flow}|${c.round}`, [...(rounds.get(`${flow}|${c.round}`) ?? []), c]);
+  }
+  const settled = [...rounds.values()].flatMap((round) => settleAggregates(latestChecks(round)));
+  return settleAggregates(latestChecks(settled.filter((c) => c.state !== 'cancel' || !c.round || c.round === last.get(flowOf(c)))));
+}
+
 export function tally(rawChecks) {
-  const checks = settleAggregates(latestChecks(rawChecks));
+  const checks = currentChecks(rawChecks);
   const count = (s) => checks.filter((c) => c.state === s).length;
   return {
     pass: count('pass'),
