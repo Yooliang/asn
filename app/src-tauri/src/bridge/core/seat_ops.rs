@@ -78,6 +78,9 @@ impl Core {
         for p in self.past.iter_mut().chain(self.timers.iter_mut().map(|(_, p)| p)).filter(|p| p.target_id.as_ref() == Some(from)) {
             p.target_id = Some(to.clone());
         }
+        for (who, _, _) in self.told_only.values_mut().filter(|(who, _, _)| who.as_ref() == Some(from)) {
+            *who = Some(to.clone());
+        }
         if let Err(e) = self.room_outbox.rekey(from, to) {
             self.log.line(&format!("room reply outbox save failed: {e}"));
         }

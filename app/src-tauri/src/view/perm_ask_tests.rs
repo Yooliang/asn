@@ -186,7 +186,7 @@ fn 無頭版也接上選項框傳到手機_登記能力_叫醒鈴_輪詢_監看�
     let head = crate::settings::src_scan::prod_source(include_str!("../headless.rs"));
     assert_eq!(head.matches("set_caps_source(crate::perm_remote::ASK_SERVE_CAP, Arc::new(crate::perm_remote::serve_caps))").count(), 1);
     assert!(head.contains("perm_remote::run_poller("));
-    assert!(head.contains("cfg.perm_wake = perm_wake_for(&o);") && head.contains("perm_wake.and_then(|wake| start_perm("));
+    assert!(head.contains("windowless(&o, &mut cfg);") && head.contains("perm_wake.and_then(|wake| start_perm("));
     assert!(!head.contains("ASK_SHOW_CAP"), "看的那一端不是無視窗版");
     assert!(include_str!("../launch/term/headless.rs").contains("start_screen_watch(terms.clone(), work_dir);"));
     let run = include_str!("../bridge/mod/start_run.rs");
