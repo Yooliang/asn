@@ -522,7 +522,10 @@ begin
   if not p_archived then
     delete from relay.partner_archives where tenant_id is not distinct from v_t
       and (key = v_key
-           or (key = 'n:' || p_node || '/' || v_name and coalesce(relay.partner_resolve(p_node, v_name, true), v_key) = v_key));
+           or (key = 'n:' || p_node || '/' || v_name and coalesce(relay.partner_resolve(p_node, v_name, true), v_key) = v_key)
+           or exists (select 1 from relay.partner_names n where n.partner_id = v_key
+                        and key = 'n:' || p_node || '/' || n.name
+                        and coalesce(relay.partner_resolve(p_node, n.name, true), v_key) = v_key));
     return jsonb_build_object('ok', true, 'archived', false);
   end if;
   if p_partner_id is null and not exists (select 1 from relay.roster where node = p_node and name = v_name) then
