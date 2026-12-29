@@ -532,6 +532,15 @@ impl AuthState {
     }
 }
 
+pub(crate) fn jwt_sub(token: &str) -> Option<String> {
+    use base64::Engine as _;
+    let payload = token.split('.').nth(1)?;
+    let bytes = base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(payload.trim_end_matches('=')).ok()?;
+    let v: serde_json::Value = serde_json::from_slice(&bytes).ok()?;
+    let sub = v.get("sub")?.as_str()?;
+    crate::attach::is_uuid(sub).then(|| sub.to_ascii_lowercase())
+}
+
 #[path = "auth/tests.rs"]
 #[cfg(test)]
 mod tests;
