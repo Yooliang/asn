@@ -8,7 +8,7 @@ pub(crate) fn clip_chars(s: &str, max: usize) -> String {
 
 pub(crate) fn clip_utf16(text: &str, max: usize) -> String {
     static WHOLE_CHAR: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
-        regex::Regex::new(r"(?s)(?:\p{RI}\p{RI}|\p{gcb=L}*.)(?:[\p{gcb=V}\p{gcb=T}\p{gcb=Extend}\p{gcb=SpacingMark}]|\p{gcb=ZWJ}\p{ExtPict}?)*").expect("a fixed pattern")
+        regex::Regex::new(r"(?s)(?:\p{RI}\p{RI}|\p{gcb=L}*[\p{gcb=V}\p{gcb=LV}\p{gcb=LVT}]|\p{gcb=L}+|.)(?:[\p{gcb=V}\p{gcb=T}\p{gcb=Extend}\p{gcb=SpacingMark}]|\p{gcb=ZWJ}\p{ExtPict}?)*").expect("a fixed pattern")
     });
     let mut units = 0;
     let fits = |part: &regex::Match| {
@@ -33,7 +33,7 @@ mod tests {
 
     #[test]
     fn 照手機的算法算長度_不切在一個字中間() {
-        for one in ["長", "👍", "👍🏽", "🇹🇼", "e\u{301}", "\u{1112}\u{1161}\u{11ab}", "नि", "👩\u{200d}💻"] {
+        for one in ["長", "👍", "👍🏽", "🇹🇼", "e\u{301}", "\u{1112}\u{1161}\u{11ab}", "\u{1100}\u{1100}\u{1161}", "\u{1100}가", "नि", "👩\u{200d}💻"] {
             let size = one.encode_utf16().count();
             let text = one.repeat(80);
             for max in [60, 60 - size, 61, 59, size, size - 1] {
@@ -45,5 +45,7 @@ mod tests {
         assert_eq!(clip_utf16(&format!("{}👍", "長".repeat(58)), 60), format!("{}👍", "長".repeat(58)));
         assert_eq!(clip_utf16(&format!("{}👍", "長".repeat(59)), 60), "長".repeat(59));
         assert_eq!(clip_utf16("", 60), "");
+        assert_eq!(clip_utf16("甲\n乙", 3), "甲\n乙");
+        assert_eq!(clip_utf16("\u{1112}🇹🇼", 4), "\u{1112}");
     }
 }

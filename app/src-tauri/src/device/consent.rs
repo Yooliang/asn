@@ -351,7 +351,8 @@ mod tests {
         for act in [Action::Confirm, Action::Forget, Action::Input, Action::Screen, Action::Restore] {
             for one in ["長", "👍", "👍🏽", "🇹🇼", "e\u{301}"] {
                 let s = describe(act, &one.repeat(40), "n-x7k2", FPG);
-                assert!(units(&s) <= DESC_MAX && s.ends_with("（a93c c519）") && s.contains(one), "{s}");
+                let shown = format!("「{}」", one.repeat(NAME_SHOW_MAX / units(one)));
+                assert!(units(&s) <= DESC_MAX && s.ends_with("（a93c c519）") && s.contains(&shown), "{s}");
             }
         }
         let piled = format!("e{}", "\u{301}".repeat(39));
