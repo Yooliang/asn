@@ -75,6 +75,7 @@ pub(crate) struct LedgerRooms {
     used: bool,
     told_busy: bool,
     rooms: RoomIdTable<Kind>,
+    unread: RoomIdTable<Kind>,
     windows: SeatIdTable<String>,
     seats: RoomIdTable<Vec<Seat>>,
     sweep_at: u64,
@@ -144,6 +145,10 @@ pub(crate) fn pairs_by_room(list: &Value) -> BTreeMap<String, Vec<&Value>> {
     rooms
 }
 
+pub(crate) fn partners_in(group: &Value) -> Vec<&Value> {
+    group["mine"].as_array().into_iter().flatten().filter(|m| m["member"].as_str().is_some_and(|key| !key.starts_with('~'))).collect()
+}
+
 struct Page {
     views: Map<String, Value>,
     seats: Vec<Value>,
@@ -200,7 +205,7 @@ impl LedgerRooms {
     pub(crate) fn at(home: &Path) -> LedgerRooms {
         let ledger = Ledger::at(home);
         let used = ledger.root.join("rooms").exists();
-        LedgerRooms { ledger, writer: None, on: false, used, told_busy: false, rooms: HashMap::new(), windows: HashMap::new(), seats: HashMap::new(), sweep_at: 0, trim_at: 0, wiped: false, refused: Default::default(), ask_names: Default::default() }
+        LedgerRooms { ledger, writer: None, on: false, used, told_busy: false, rooms: HashMap::new(), unread: HashMap::new(), windows: HashMap::new(), seats: HashMap::new(), sweep_at: 0, trim_at: 0, wiped: false, refused: Default::default(), ask_names: Default::default() }
     }
 
     pub(crate) fn sweeping_first(mut self) -> LedgerRooms {
@@ -227,6 +232,7 @@ impl LedgerRooms {
     pub(crate) fn off(&mut self) {
         self.on = false;
         self.rooms.clear();
+        self.unread.clear();
         self.seats.clear();
         self.writer = None;
     }
@@ -250,7 +256,7 @@ impl LedgerRooms {
         }
         let home = self.ledger.clone();
         let opened = tokio::task::spawn_blocking(move || {
-            home.writer().map(|w| {
+            home.shared_writer().map(|w| {
                 let boot = ledger_boot(&w);
                 (w, boot)
             })
@@ -259,7 +265,7 @@ impl LedgerRooms {
         match opened {
             Ok(Ok((w, boot))) => {
                 log(&format!("ledger: writing here, {} rooms on disk{}", boot["rooms"].as_object().map_or(0, |r| r.len()), if boot["broken"].as_object().is_some_and(|b| !b.is_empty()) { format!(", broken {}", boot["broken"]) } else { String::new() }));
-                self.writer = Some(Arc::new(w));
+                self.writer = Some(w);
                 self.on = true;
                 self.sweep_at = Some(self.sweep_at).filter(|t| *t > 0).unwrap_or(now + SWEEP_MS);
                 self.trim_at = self.trim_at.max(1);
@@ -314,20 +320,25 @@ impl LedgerRooms {
     }
 
     pub(crate) fn uses(&mut self, room: &str, kind: Kind) {
+        self.unread.remove(room);
         self.rooms.insert(room.to_string(), kind);
     }
 
-    pub(crate) fn skips(&mut self, room: &str) {
+    pub(crate) fn skips(&mut self, room: &str, kind: Kind) {
         self.rooms.remove(room);
+        self.unread.insert(room.to_string(), kind);
     }
 
     pub(crate) async fn leave(&mut self, kind: Kind, still: impl Fn(&str) -> bool, now: u64) -> Vec<String> {
-        let gone: Vec<String> = self.all_of(kind).into_iter().filter(|r| !still(r)).collect();
+        let known = self.rooms.iter().chain(&self.unread).filter(|(_, k)| **k == kind);
+        let gone: Vec<String> = known.map(|(r, _)| r.clone()).filter(|r| !still(r)).collect();
         for room in &gone {
-            self.rooms.remove(room);
+            self.skips(room, kind);
             self.seats.remove(room);
             let (book, now) = (book(room), now as i64);
-            self.run(move |w| ledger_sync(w, &book, &json!({ "members": [] }), now)).await;
+            if failed(&self.run(move |w| ledger_sync(w, &book, &json!({ "members": [] }), now)).await).is_none() {
+                self.unread.remove(room);
+            }
         }
         gone
     }
@@ -538,7 +549,7 @@ impl LedgerRooms {
         let (held, home) = (self.writer.clone(), self.ledger.clone());
         let wiped = tokio::task::spawn_blocking(move || match held {
             Some(w) => ledger_wipe(&w),
-            None => home.writer().map_or_else(|e| e, |w| ledger_wipe(&w)),
+            None => home.shared_writer().map_or_else(|e| e, |w| ledger_wipe(&w)),
         })
         .await
         .unwrap_or_else(|e| json!({ "error": e.to_string() }));

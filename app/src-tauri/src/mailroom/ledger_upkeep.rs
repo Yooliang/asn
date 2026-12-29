@@ -93,7 +93,7 @@ pub(crate) fn ledger_sweep(w: &Writer, now: i64) -> Value {
     flat(each_room(&w.ledger, |_, book| {
         let mut room = w.ledger.room(book, Access::Change)?;
         let (mut events, mut gave_up) = (Vec::new(), Map::new());
-        for member in room.live() {
+        for member in room.partners() {
             let letters = room.letters(&member);
             let mut ended = Vec::new();
             for (seq, letter) in letters.as_object().into_iter().flatten().filter(|(_, l)| ledger_letter_phase(&json!({"letter": l, "now": now}))["phase"] == "spent") {

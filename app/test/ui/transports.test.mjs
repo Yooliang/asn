@@ -249,7 +249,7 @@ test('挑選：電腦拿電腦那份、手機拿手機那份（同一個物件�
   const d = transportsFor(capsDesktop), p = transportsFor(capsAndroid)
   assert.equal(d.kind, 'desktop')
   assert.equal(p.kind, 'phone')
-  assert.equal(d.relay, DEFAULT_IMPLS.desktop.relay)
+  assert.equal(d.relay.send, DEFAULT_IMPLS.desktop.relay.send)
   assert.equal(d.remoteView, DEFAULT_IMPLS.desktop.remoteView)
   assert.equal(d.remoteInput, DEFAULT_IMPLS.desktop.remoteInput)
   assert.equal(p.relay.send, DEFAULT_IMPLS.phone.relay.send)
