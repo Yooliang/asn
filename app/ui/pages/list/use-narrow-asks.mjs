@@ -1,8 +1,9 @@
 import { createReloginDrawer } from '../../lib/account/relogin-drawer.mjs'
 import { SECRET_TEXT, createAskSheets } from '../../lib/notice/ask-sheets.mjs'
 import { afterSheetRecord, bindSheetBack } from '../../lib/mobile/sheet-back.mjs'
+import { sinceMs } from '../../lib/core/paced-query.mjs'
 
-export function useNarrowAsks({ reactive, enabled, drawerEnabled = enabled, askApi,accountAuth, verifyApi, openLink, notify, readClipboard, signedIn, visible, deviceName, realLabel = () => '', bellTaps, onAuthorized, sheetNav, setIntervalFn = setInterval, onVisible = () => {}, pace = null }) {
+export function useNarrowAsks({ reactive, enabled, drawerEnabled = enabled, askApi,accountAuth, verifyApi, openLink, notify, readClipboard, signedIn, visible, deviceName, realLabel = () => '', bellTaps, onAuthorized, sheetNav, setIntervalFn = setInterval, onVisible = () => {}, pace = null, now = () => Date.now() }) {
   const sheet = sheetNav
 
   const openPage = async (url, failText) => {
@@ -45,8 +46,10 @@ export function useNarrowAsks({ reactive, enabled, drawerEnabled = enabled, askA
   }
   if (enabled()) {
     onVisible(checkAll)
-    setIntervalFn(() => { if (!pace?.resuming()) void asks.checkSecrets() }, asks.pollMs.secret)
-    setIntervalFn(() => { if (!pace?.resuming()) void asks.checkTermReqs() }, asks.pollMs.term)
+    const due = (open, ms) => { let at = -Infinity; return () => { const t = now(); if (pace?.resuming() && !open() && sinceMs(at, t) < pace.floor(ms)) return false; at = t; return true } }
+    const secretDue = due(() => !!asks.sec.cur, asks.pollMs.secret), termDue = due(() => !!asks.tq.cur, asks.pollMs.term)
+    setIntervalFn(() => { if (secretDue()) void asks.checkSecrets() }, asks.pollMs.secret)
+    setIntervalFn(() => { if (termDue()) void asks.checkTermReqs() }, asks.pollMs.term)
     pace?.onChanged('secret_req', () => void asks.checkSecrets())
     pace?.onChanged('term_req', () => void asks.checkTermReqs())
     bellTaps.push(checkAll)

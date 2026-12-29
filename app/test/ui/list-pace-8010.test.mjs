@@ -351,9 +351,10 @@ test('#8823 常駐連線說啟動設定、設備順序、釘選、群組已讀�
   const w = await open(t, { env: {}, link: false })
   const [p] = w.pages
   await w.pass(MIN)
-  const bell = kind => w.pullsIn(p, 0, async () => { p.core.emit('relay-bell', { kind, rev: 9, room: 'g1', read_seq: 1 }); await settle() })
-  assert.deepEqual(await bell('launchers'), { ...none, launchers: 1 })
-  assert.deepEqual(await bell('device_prefs'), { ...none, devices: 1 })
-  assert.deepEqual(await bell('chat_pins'), { ...none, pins: 1 })
-  assert.deepEqual(await bell('room_seen'), { ...none, rooms: 1 })
+  const quiet = { ...none, inbox: 0, reads: 0, cards: 0 }
+  const bell = async kind => { await w.pass(MIN); return w.during(p, 0, async () => { p.core.emit('relay-bell', { kind, rev: 9, room: 'g1', read_seq: 1 }); await settle() }) }
+  assert.deepEqual(await bell('launchers'), { ...quiet, launchers: 1 })
+  assert.deepEqual(await bell('device_prefs'), { ...quiet, devices: 1 })
+  assert.deepEqual(await bell('chat_pins'), { ...quiet, pins: 1 })
+  assert.deepEqual(await bell('room_seen'), { ...quiet, rooms: 1 })
 })

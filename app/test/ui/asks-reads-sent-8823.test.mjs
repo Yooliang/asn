@@ -7,6 +7,9 @@ import { createAskSession } from '../../ui/lib/notice/ask-session.mjs'
 import { pageScreen } from '../../ui/shells/page-screen.mjs'
 import { useNarrowAsks } from '../../ui/pages/list/use-narrow-asks.mjs'
 import { POLL_MS as SECRET_POLL_MS } from '../../ui/lib/notice/secret-ask.mjs'
+import { POLL_MS as TERM_POLL_MS } from '../../ui/lib/term/term-ask.mjs'
+import { createCoreTimers } from '../../ui/lib/core/core-timers.mjs'
+import { AsnCore } from '../../ui/lib/core/core.mjs'
 import { startForegroundReread } from '../../ui/lib/core/foreground-reread.mjs'
 import { READ_VISIBLE_POLL_MS } from '../../ui/lib/chat/read-sync.mjs'
 import { collectPollIds, pollEveryMs } from '../../ui/lib/chat/sent-status.mjs'
@@ -36,20 +39,20 @@ function permSession(t, pace) {
   return () => listed
 }
 
-test('#8823 權限框：補漏模式不再每 30 秒問，補漏說有權限框在等才問；沒有補漏照舊每 30 秒', async t => {
+test('#8823 權限框：補漏說有權限框在等就馬上問，別的待辦不問；定時照舊（沒人在等時本來就不打後台）', async t => {
   const pace = createListPace()
   const listed = permSession(t, pace)
   await flush()
   const from = listed()
   pace.set(RESUME)
-  for (let i = 0; i < 4; i++) { t.mock.timers.tick(POLL_MS); await flush() }
-  assert.equal(listed() - from, 0, '補漏模式兩分鐘一次都沒問')
   pace.set({ pending: ['perm_req'] })
   await flush()
-  assert.equal(listed() - from, 1, '補漏說有在等，問一次')
+  assert.equal(listed() - from, 1, '補漏說有在等，不等 30 秒')
   pace.set({ pending: ['secret_req'], changed: ['rooms'] })
   await flush()
   assert.equal(listed() - from, 1, '別的待辦不問權限框')
+  for (let i = 0; i < 2; i++) { t.mock.timers.tick(POLL_MS); await flush() }
+  assert.equal(listed() - from, 3, '定時那條不動')
 })
 
 test('#8823 接線：電腦的權限框、手機的密碼與終端請求都拿到放慢訊號', () => {
@@ -60,15 +63,7 @@ test('#8823 接線：電腦的權限框、手機的密碼與終端請求都拿�
   assert.match(ask, /blocked: \(\) => screen\.covered\(\) \|\| !!pane\(\)\?\.termBar\?\.on,\n    pace,\n  \}\)/)
 })
 
-test('#8823 權限框：沒有放慢訊號時照舊每 30 秒問', async t => {
-  const listed = permSession(t, createListPace())
-  await flush()
-  const from = listed()
-  for (let i = 0; i < 4; i++) { t.mock.timers.tick(POLL_MS); await flush() }
-  assert.equal(listed() - from, 4)
-})
-
-function narrowAsks(pace) {
+function narrowAsks(pace, now) {
   const V = globalThis.Vue
   const timers = []
   const n = { secret: 0, term: 0 }
@@ -78,25 +73,27 @@ function narrowAsks(pace) {
     termReqList: async () => { n.term++; return { requests: [] } },
     termReqDecide: async () => ({}),
   }
-  useNarrowAsks({
+  const asks = useNarrowAsks({
     reactive: V.reactive, enabled: () => true, drawerEnabled: () => false, askApi, accountAuth: { supported: () => false }, verifyApi: {},
     openLink: async () => {}, notify: () => {}, readClipboard: async () => '', signedIn: () => true, visible: () => true, deviceName: () => '',
     bellTaps: [], onAuthorized() {}, sheetNav: { nav: V.reactive({ sheet: '' }), push: () => true, gate: { busy: () => false, whenSettled: async () => {} } },
-    setIntervalFn: (fn, ms) => timers.push({ fn, ms }), pace,
+    setIntervalFn: (fn, ms) => timers.push({ fn, ms }), pace, now,
   })
-  return { n, tick: async () => { for (const x of timers) x.fn(); await flush() }, timers }
+  return { n, asks, tick: async () => { for (const x of timers) x.fn(); await flush() }, timers }
 }
 
-test('#8823 密碼請求、終端請求：補漏模式不再定時問，補漏說哪一樣在等才問那一樣', async () => {
+test('#8823 密碼請求、終端請求：補漏模式只留兩小時保底，補漏說哪一樣在等才問那一樣；框開著照舊每 30 秒確認；期限到了回原節奏', async () => {
   const probe = mountComponent({ render() { return globalThis.Vue.h('i') } })
   try {
-    const pace = createListPace()
-    const a = narrowAsks(pace)
-    assert.deepEqual(a.timers.map(x => x.ms).sort(), [SECRET_POLL_MS, SECRET_POLL_MS].sort())
+    let t = 0
+    const pace = createListPace({ now: () => t })
+    const a = narrowAsks(pace, () => t)
+    assert.deepEqual(a.timers.map(x => x.ms), [SECRET_POLL_MS, TERM_POLL_MS])
     await a.tick()
     assert.deepEqual(a.n, { secret: 1, term: 1 }, '沒放慢照舊')
     pace.set(RESUME)
-    await a.tick(); await a.tick()
+    t += SECRET_POLL_MS; await a.tick()
+    t += SECRET_POLL_MS; await a.tick()
     assert.deepEqual(a.n, { secret: 1, term: 1 }, '補漏模式定時不問')
     pace.set({ pending: ['secret_req'] })
     await flush()
@@ -104,6 +101,21 @@ test('#8823 密碼請求、終端請求：補漏模式不再定時問，補漏�
     pace.set({ pending: ['term_req'] })
     await flush()
     assert.deepEqual(a.n, { secret: 2, term: 2 })
+    a.asks.sec.cur = { id: 's1' }
+    t += SECRET_POLL_MS; await a.tick()
+    assert.ok(a.n.secret >= 3, '密碼框開著，照舊確認還在不在')
+    a.asks.sec.cur = null
+    await flush()
+    const base = { ...a.n }
+    const since = () => ({ secret: a.n.secret - base.secret, term: a.n.term - base.term })
+    t += SECRET_POLL_MS; await a.tick()
+    assert.deepEqual(since(), { secret: 0, term: 0 })
+    t = 3 * SECRET_POLL_MS + RESUME_FLOOR_MS; await a.tick()
+    assert.deepEqual(since(), { secret: 1, term: 1 }, '從上次問起算兩小時保底')
+    t += SECRET_POLL_MS; await a.tick()
+    assert.deepEqual(since(), { secret: 1, term: 1 })
+    t = RESUME.for_ms + 1; await a.tick()
+    assert.deepEqual(since(), { secret: 2, term: 2 }, '期限到了回每 30 秒')
   } finally { probe.unmount() }
 })
 
@@ -119,7 +131,48 @@ test('#8823 手機的已讀：補漏模式不再每 15 秒問；沒有補漏照�
   reads.fn(); reads.fn()
   assert.equal(synced, 1)
   const roster = read('pages/list/core-roster.mjs')
-  assert.match(roster, /readPoll: isPhone, resuming: \(\) => listPace\.resuming\(\) \}\)\nlistPace\.onChanged\('reads', \(\) => void core\.syncReads\(\)\)/)
+  assert.match(roster, /readPoll: isPhone, resuming: \(\) => listPace\.resuming\(\) \}\)/)
+})
+
+test('#8823 有一則未讀一直沒點開：補漏模式下名單計時不再每分鐘順便拉一次已讀，只留兩小時保底', t => {
+  t.mock.timers.enable({ apis: ['setInterval'] })
+  let now = 0, synced = 0
+  const pace = createListPace({ now: () => now })
+  const timers = createCoreTimers({ refreshList: async () => false, pullInbox: async () => {}, syncReads: async () => { synced++ }, readsDue: () => true, failing: () => false, listPace: pace, now: () => now, rosterMs: MIN, pollMs: 2 * MIN })
+  const ids = timers.start(MIN, 2 * MIN)
+  t.after(() => { for (const id of ids) clearInterval(id); timers.stop() })
+  const pass = async ms => { for (let left = ms; left > 0; left -= 10_000) { now += 10_000; t.mock.timers.tick(10_000); for (let i = 0; i < 4; i++) await Promise.resolve() } }
+  pace.set({ mail_ms: 10 * MIN, for_ms: 3 * HOUR, pull: false, list_ms: 10 * MIN })
+  return (async () => {
+    await pass(10 * MIN)
+    const slowOnly = synced
+    assert.ok(slowOnly >= 9, `只放慢名單：照舊每分鐘（${slowOnly}）`)
+    pace.set(RESUME)
+    const from = synced
+    await pass(HOUR)
+    assert.ok(synced - from <= 1, `補漏模式一小時最多一次（${synced - from}）`)
+  })()
+})
+
+test('#8823 寄出狀態：整個核心在補漏模式下，寄出兩小時、對方還沒讀的那則，定時不再每三分鐘查；收到信那一次照查', async () => {
+  let now = 10 * 24 * HOUR
+  const pace = createListPace({ now: () => now })
+  const calls = []
+  const transport = { sentStatus: async ids => { calls.push([...ids]); return [] }, list: async () => ({ members: [] }), inbox: async () => [], ack: async () => ({}) }
+  const core = new AsnCore({ transport, store: { load: async () => null, save: async () => {} }, selfNode: 'T', windowName: 'me', now: () => now, isActive: () => true, statusPollMs: 1e9, pollMs: 1e9, rosterMs: 1e9, localMs: 0, listPace: pace })
+  core.logs.set('f', [{ k: 'me', id: 'a', t: now - 2 * HOUR }])
+  await core.refreshSentStatus('poll')
+  assert.equal(calls.length, 1)
+  pace.set(RESUME)
+  for (let i = 0; i < 10; i++) { now += 3 * MIN; await core.refreshSentStatus('poll') }
+  assert.equal(calls.length, 1, '補漏模式半小時一次都沒查')
+  now += 15_000
+  await core.refreshSentStatus('bell')
+  assert.equal(calls.length, 2, '收到信那一次照原本間隔查')
+  const plain = new AsnCore({ transport, store: { load: async () => null, save: async () => {} }, selfNode: 'T', windowName: 'me', now: () => now, isActive: () => true, statusPollMs: 1e9, pollMs: 1e9, rosterMs: 1e9, localMs: 0 })
+  plain.logs.set('f', [{ k: 'me', id: 'b', t: now - 2 * HOUR }])
+  await plain.refreshSentStatus('poll'); now += 3 * MIN; await plain.refreshSentStatus('poll')
+  assert.equal(calls.length, 4, '沒有放慢訊號照舊三分鐘一次')
 })
 
 test('#8823 寄出狀態：補漏模式定時查時，寄出超過一小時的只留兩小時保底；收到信、剛寄、補漏照原本的間隔', () => {
@@ -140,17 +193,19 @@ test('#8823 寄出狀態：補漏模式定時查時，寄出超過一小時的�
   assert.match(core, /collectPollIds\(this\.logs, this\.now\(\), why === 'force' \? new Map\(\) : this\.#polledAt, why === 'poll' \? age => statusEvery\(age, this\.listPace\) : pollEveryMs\)/)
 })
 
-test('#8823 常駐連線說哪一樣變了：只重抓那一樣，不再整批重抓；群組那一格不另外拉', () => {
+test('#8823 常駐連線說哪一樣變了：只重抓那一樣，不再整批重抓', () => {
   assert.deepEqual(bellJobs({ kind: 'launchers' }), { mail: false, roster: false, rest: false, changed: ['launchers'] })
   assert.deepEqual(bellJobs({ kind: 'device_prefs', rev: 3 }), { mail: false, roster: false, rest: false, changed: ['device_prefs'] })
   assert.deepEqual(bellJobs({ kind: 'chat_pins', rev: 3 }), { mail: false, roster: false, rest: false, changed: ['chat_pins'] })
-  assert.deepEqual(bellJobs({ kind: 'room_seen', room: 'g1', read_seq: 4 }), { mail: false, roster: false, rest: false, changed: ['rooms', 'reads'] })
+  assert.deepEqual(bellJobs({ kind: 'room_seen', room: 'g1', read_seq: 4 }), { mail: false, roster: false, rest: false, changed: [] })
   assert.deepEqual(bellJobs({ kind: 'toString' }), { mail: true, roster: true, rest: true, changed: [] }, '不認得的照舊全做')
   assert.deepEqual(Object.keys(NEWS_KINDS), ['launchers', 'device_prefs', 'chat_pins', 'room_seen'])
   let pulled = 0
   const gate = createRoomBellGate({ refresh: () => { pulled++ } })
-  for (const kind of Object.keys(NEWS_KINDS)) gate.ring({ kind })
+  for (const kind of ['launchers', 'device_prefs', 'chat_pins']) gate.ring({ kind })
   assert.equal(pulled, 0)
+  gate.ring({ kind: 'room_seen', room: 'g1', read_seq: 4 })
+  assert.equal(pulled, 1, '別台讀過群組走群組門鈴那條，背景群組的卡片也跟著更新')
   const chat = read('pages/list/chat-open.mjs')
   assert.match(chat, /roomBells\.ring\(p\); if \(j\.changed\.length\) listPace\.set\(\{ changed: j\.changed \}\);/)
 })

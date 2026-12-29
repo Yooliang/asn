@@ -3,7 +3,7 @@ import { sinceMs } from '../core/paced-query.mjs'
 export const ROSTER_BELL_GAP_MS = 30_000
 export const REFRESH_STUCK_MS = 5_000
 
-export const NEWS_KINDS = Object.freeze({ launchers: ['launchers'], device_prefs: ['device_prefs'], chat_pins: ['chat_pins'], room_seen: ['rooms', 'reads'] })
+export const NEWS_KINDS = Object.freeze({ launchers: ['launchers'], device_prefs: ['device_prefs'], chat_pins: ['chat_pins'], room_seen: [] })
 const newsOf = kind => (Object.hasOwn(NEWS_KINDS, kind) ? NEWS_KINDS[kind] : null)
 
 export function bellJobs(payload) {
@@ -38,7 +38,7 @@ export function createRoomBellGate({ refresh, take = null, counter = null, now =
     ring(payload) {
       const kind = typeof payload?.kind === 'string' ? payload.kind : ''
       counter?.hit(`bell:${kind || 'none'}`)
-      if (kind === 'mail' || newsOf(kind)) return
+      if (kind === 'mail' || newsOf(kind)?.length) return
       if (kind === 'room' && take !== null && Array.isArray(payload.rooms)) { take(payload.rooms); return }
       if (kind === 'roster') {
         const wait = Math.min(lastAt + ROSTER_BELL_GAP_MS - now(), ROSTER_BELL_GAP_MS)
