@@ -132,6 +132,20 @@ def recv_halted(state_dir):
     return os.path.exists(halt_path(state_dir))
 
 
+PAUSED = "tenant_inactive"
+PAUSED_TEXT = "這個帳號目前停用中，恢復後會自己接上，不用換金鑰"
+
+
+def account_paused(answer):
+    result = answer.get("result")
+    return (answer.get("status") == 401 and isinstance(result, dict)
+            and result.get("error") == "unauthorized" and result.get("code") == PAUSED)
+
+
+def key_refused(answer):
+    return answer.get("status") == 401 and not account_paused(answer) and answer.get("error") != PAUSED
+
+
 def write_recv_halt(state_dir):
     os.makedirs(state_dir, mode=0o700, exist_ok=True)
     fd = os.open(halt_path(state_dir), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
