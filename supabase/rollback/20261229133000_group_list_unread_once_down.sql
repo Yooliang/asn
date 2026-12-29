@@ -40,6 +40,8 @@ $t$, $t$      from relay.room_members rm
 $t$)
   loop
     v_step := v_step + 1;
+    v_was := replace(v_was, E'\r', '');
+    v_now := replace(v_now, E'\r', '');
     if (char_length(v_def) - char_length(replace(v_def, v_was, ''))) <> char_length(v_was) then
       raise exception '群組列表的內容和預期不同，未讀數的第 % 處退不回去', v_step;
     end if;

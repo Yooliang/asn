@@ -19,7 +19,8 @@ async function boot() {
   const files = migrationFiles()
   for (const f of files.slice(0, files.indexOf(FILE))) await db.exec(runnable(readMigration(f)))
   const steps = [await def(db)]
-  for (const sql of [mig, down, down, mig, mig]) {
+  const crlf = sql => sql.replaceAll('\n', '\r\n')
+  for (const sql of [mig, down, down, mig, mig, crlf(down), crlf(mig)]) {
     await db.exec(sql)
     steps.push(await def(db))
   }
@@ -86,11 +87,12 @@ test('#7643 還原驗證：漏扣自己發的、差一則、算進系統和帶�
   }
 })
 
-test('#7643 回復檔退回後定義逐字相同，兩邊都可以重跑', { skip }, () => {
-  const [before, applied, back, backAgain, again, twice] = w.steps
+test('#7643 回復檔退回後定義逐字相同，兩邊都可以重跑，檔案換行是 CRLF 也一樣', { skip }, () => {
+  const [before, applied, back, backAgain, again, twice, backCrlf, againCrlf] = w.steps
   assert.notEqual(applied, before)
   assert.deepEqual([back, backAgain], [before, before])
   assert.deepEqual([again, twice], [applied, applied])
+  assert.deepEqual([backCrlf, againCrlf], [before, applied])
 })
 
 test('#7643 函式被改成別的樣子時照實報錯，不會套一半', { skip }, async () => {
