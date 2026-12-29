@@ -14,21 +14,17 @@ pub const MAX_ENTRIES: usize = 200;
 pub const MAX_FILE_BYTES: usize = 1024 * 1024;
 pub const TRUNC_MARK: &str = "（以下省略）";
 const MARK: char = '▌';
-/// 檔頭行（#109）：記這份記錄是哪位夥伴、目前叫什麼
 pub const HEADER_PREFIX: &str = "# 夥伴 ID：";
+const NAME_MARK: &str = "｜目前名字：";
 
-/// 寫進標頭的名字、代號整理成單行：換行與其他控制字元（含 U+2028／U+2029）換成空白，頭尾空白去掉。
-/// 內文的行首記號靠縮排處理（見 `clip_body`），標頭沒有內文那一套，所以名字一律先走這裡
 pub fn one_line(s: &str) -> String {
     s.chars().map(|c| if c.is_control() || matches!(c, '\u{2028}' | '\u{2029}') { ' ' } else { c }).collect::<String>().trim().to_string()
 }
 
-/// 檔頭行內容：`# 夥伴 ID：p_xxx｜目前名字：甲`
 pub fn header_line(partner_id: &str, name: &str) -> String {
-    format!("{HEADER_PREFIX}{}｜目前名字：{}", one_line(partner_id), one_line(name))
+    format!("{HEADER_PREFIX}{}{NAME_MARK}{}", one_line(partner_id), one_line(name))
 }
 
-/// 切出檔頭行（有的話）與其餘內容
 fn split_header(text: &str) -> (Option<&str>, &str) {
     if !text.starts_with(HEADER_PREFIX) {
         return (None, text);
@@ -247,6 +243,10 @@ fn render(e: &Entry) -> String {
 }
 
 /// 把整份文字切成一筆一筆（第一個標頭之前的雜訊丟掉）
+fn entry_stamp(entry: &str) -> &str {
+    entry.strip_prefix(MARK).map(str::trim_start).and_then(|t| t.get(..19)).unwrap_or("")
+}
+
 fn split_entries(text: &str) -> Vec<&str> {
     let mut starts: Vec<usize> = vec![];
     let mut pos = 0;
@@ -296,7 +296,28 @@ impl CorrLog {
         crate::settings::atomic::write(&file, text.as_bytes(), crate::settings::atomic::STATE).map_err(|e| format!("存不了往來記錄 {}：{e}", file.display()))
     }
 
-    /// 超過 1 MB 或 200 筆：舊的整段先寫進 archive，活檔只留最近的
+    pub fn rekey(&self, from: &PartnerId, to: &PartnerId, shown: &str, now_ms: u64) -> Result<bool, String> {
+        if from == to {
+            return Ok(false);
+        }
+        let _g = self.lock.lock().unwrap_or_else(|p| p.into_inner());
+        let (old_id, new_id) = (from.to_string(), to.to_string());
+        let old_file = pid_file_of(&self.dir, &old_id);
+        let old = read_existing(&old_file)?;
+        if old.is_empty() {
+            return Ok(false);
+        }
+        let new_file = pid_file_of(&self.dir, &new_id);
+        let new = read_existing(&new_file)?;
+        let mut entries: Vec<String> = [&old, &new].into_iter().flat_map(|t| split_entries(split_header(t).1)).map(|e| if e.ends_with('\n') { e.to_string() } else { format!("{e}\n") }).collect();
+        entries.sort_by(|a, b| entry_stamp(a).cmp(entry_stamp(b)));
+        let text = self.rotate(&new_id, entries.concat(), now_ms)?;
+        let text = format!("{}\n\n{text}", header_line(&new_id, shown));
+        crate::settings::atomic::write(&new_file, text.as_bytes(), crate::settings::atomic::STATE).map_err(|e| format!("correspondence log {} not saved: {e}", new_file.display()))?;
+        std::fs::remove_file(&old_file).map_err(|e| format!("old correspondence log {} not removed: {e}", old_file.display()))?;
+        Ok(true)
+    }
+
     fn rotate(&self, stem: &str, text: String, now_ms: u64) -> Result<String, String> {
         let entries = split_entries(&text);
         if text.len() <= MAX_FILE_BYTES && entries.len() <= MAX_ENTRIES {

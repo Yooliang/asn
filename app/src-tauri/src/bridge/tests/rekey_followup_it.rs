@@ -7,6 +7,7 @@ use crate::partner::id::PartnerId;
 use std::collections::VecDeque;
 
 const SID: &str = "sess-0001-aaaa";
+const NEW_ID: &str = "p_8734aaaabbbbccccdddd";
 
 struct Rig {
     fr: FakeRelay,
@@ -93,4 +94,96 @@ async fn _2903_待編號的視窗不寫進認得的夥伴存檔_換成正式編�
     let real = only_id(&core);
     assert!(rig.known_file().contains(&real.to_string()), "要到正式編號才記：{}", rig.known_file());
     let _ = SID;
+}
+
+fn usage_row(who: &PartnerId, sid: &str, input: u64, at: u64) -> crate::bridge::usage_totals::WindowUsage {
+    let main = crate::usage::FileTokens { input, ..Default::default() };
+    crate::bridge::usage_totals::WindowUsage { partner_id: who.clone(), session_id: sid.into(), main, sub: Default::default(), updated_at_ms: at, confirmed_at_ms: at }
+}
+
+#[tokio::test]
+async fn _8734_換成正式編號後_用量合計_往來記錄_代寄的通知都跟到新編號() {
+    use crate::bridge::corrlog::{self, CorrLog, Dir, Entry};
+    use crate::bridge::usage_totals::{self, Book};
+    let rig = Rig::new(&[(5001, "T-乙")]);
+    rig.script(&[503]);
+    let data = tempfile::tempdir().unwrap();
+    let mut core = rig.core(T0);
+    core.cfg.data_dir = Some(data.path().to_path_buf());
+    core.refresh_roster(T0).await;
+    let temp = only_id(&core);
+    let other: PartnerId = PID_B.parse().unwrap();
+    usage_totals::save(data.path(), &Book { windows: vec![usage_row(&temp, "s-before", 700, T0), usage_row(&temp, "s-now", 300, T0), usage_row(&other, "s-b", 50, T0)] }).unwrap();
+    let corr = CorrLog::new(core.cfg.handoff_dir.clone());
+    corr.append(&temp, "T-乙", &Entry { ts_ms: T0, dir: Dir::Received, from: "W/甲", to: "T-乙", id: "id-8734", body: "換號前收到的信", attachments: &[] }).unwrap();
+    core.test_keep_notice_for(&temp);
+
+    core.refresh_roster(T0 + 10_000).await;
+    let real = only_id(&core);
+    assert_ne!(real, temp, "前提：換成後台給的編號了");
+
+    let book = usage_totals::load(data.path()).unwrap();
+    assert_eq!(book.view(&real, "s-now", T0 + 10_000).map(|v| (v.total, v.before)), Some((1000, 700)), "之前的視窗也算在新編號：{book:?}");
+    assert!(!book.windows.iter().any(|w| w.partner_id == temp), "舊編號不留：{book:?}");
+    assert_eq!(book.view(&other, "s-b", T0 + 10_000).map(|v| v.total), Some(50), "別位不動");
+
+    let moved = std::fs::read_to_string(corrlog::pid_file_of(&core.cfg.handoff_dir, &real.to_string())).unwrap();
+    assert!(moved.starts_with(&corrlog::header_line(&real.to_string(), "T-乙")) && moved.contains("換號前收到的信"), "往來記錄搬到新編號的檔，檔頭換成新編號：{moved}");
+    assert!(!corrlog::pid_file_of(&core.cfg.handoff_dir, &temp.to_string()).exists(), "舊編號的檔不留");
+
+    assert_eq!(core.test_saved_notice_behalf(), vec![Some(real)], "還沒寄出的代寄通知改用新編號，存檔也是");
+}
+
+#[test]
+fn _8734_新編號已經有往來記錄_兩份照時間排成一份() {
+    use crate::bridge::corrlog::{self, CorrLog, Dir, Entry};
+    let dir = tempfile::tempdir().unwrap();
+    let corr = CorrLog::new(dir.path().to_path_buf());
+    let (old, new): (PartnerId, PartnerId) = (PID_B.parse().unwrap(), NEW_ID.parse().unwrap());
+    let entry = |ts: u64, id: &'static str, body: &'static str| Entry { ts_ms: ts, dir: Dir::Received, from: "W/甲", to: "T-乙", id, body, attachments: &[] };
+    corr.append(&new, "T-乙", &entry(T0, "id-1", "新編號比較早的一封")).unwrap();
+    corr.append(&old, "T-乙", &entry(T0 + 60_000, "id-2", "舊編號的一封")).unwrap();
+    corr.append(&new, "T-乙", &entry(T0 + 120_000, "id-3", "新編號最晚的一封")).unwrap();
+    assert!(!corr.rekey(&old, &old, "T-乙", T0).unwrap(), "同一個編號不動");
+    assert!(corrlog::pid_file_of(dir.path(), PID_B).exists(), "同一個編號：檔還在");
+    assert!(corr.rekey(&old, &new, "T-乙新", T0 + 180_000).unwrap());
+    let text = std::fs::read_to_string(corrlog::pid_file_of(dir.path(), NEW_ID)).unwrap();
+    let at = |s: &str| text.find(s).unwrap_or_else(|| panic!("{s} 不在：{text}"));
+    assert!(at("新編號比較早的一封") < at("舊編號的一封") && at("舊編號的一封") < at("新編號最晚的一封"), "{text}");
+    assert!(text.starts_with(&corrlog::header_line(NEW_ID, "T-乙新")) && text.matches(corrlog::HEADER_PREFIX).count() == 1, "{text}");
+    assert!(!corrlog::pid_file_of(dir.path(), PID_B).exists());
+    assert!(!corr.rekey(&old, &new, "T-乙新", T0 + 240_000).unwrap(), "沒有舊檔就什麼都不做");
+}
+
+#[test]
+fn _8734_新編號已經有同一個視窗的用量_各欄取較大_確認時間取新的() {
+    use crate::bridge::usage_totals::{self, Book};
+    let dir = tempfile::tempdir().unwrap();
+    let (old, new): (PartnerId, PartnerId) = (PID_B.parse().unwrap(), NEW_ID.parse().unwrap());
+    let mut later = usage_row(&new, "s-1", 400, T0 + 30_000);
+    later.main.output = 80;
+    usage_totals::save(dir.path(), &Book { windows: vec![usage_row(&old, "s-1", 900, T0), later, usage_row(&old, "s-0", 100, T0)] }).unwrap();
+    assert!(usage_totals::rekey(dir.path(), &old, &new).unwrap());
+    let book = usage_totals::load(dir.path()).unwrap();
+    assert_eq!(book.windows.len(), 2, "{book:?}");
+    let s1 = book.find(&new, "s-1").unwrap();
+    assert_eq!((s1.main.input, s1.main.output, s1.confirmed_at_ms), (900, 80, T0 + 30_000), "{book:?}");
+    assert_eq!(book.view(&new, "s-1", T0 + 30_000).map(|v| v.before), Some(100), "之前的視窗也算在新編號");
+    assert!(!usage_totals::rekey(dir.path(), &old, &new).unwrap(), "舊編號沒有帳就不動");
+}
+
+#[tokio::test]
+async fn _8734_告知信記在暫時編號_換號後跟到新編號_存檔重開也是() {
+    let rig = Rig::new(&[(5001, "T-乙")]);
+    rig.script(&[503]);
+    let mut core = rig.core(T0);
+    core.refresh_roster(T0).await;
+    let temp = only_id(&core);
+    core.test_tell_only(&uid(5), &temp);
+    core.refresh_roster(T0 + 10_000).await;
+    let real = only_id(&core);
+    assert_ne!(real, temp, "前提：換成後台給的編號了");
+    assert_eq!(core.test_told_to(&uid(5)), Some(Some(real.clone())), "視窗回這封告知信時，認得出是新編號的那位在回");
+    let again = rig.core(T0 + 20_000);
+    assert_eq!(again.test_told_to(&uid(5)), Some(Some(real)), "存檔裡也是新編號，重開後照樣認得");
 }
