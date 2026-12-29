@@ -1,6 +1,40 @@
 begin;
 
-drop function if exists public.asn_relay_presence_live(text, text, integer);
+alter table relay.asn_presence add column if not exists live_until timestamptz;
+
+create or replace function relay.presence_live(p_updated_at timestamptz, p_live_until timestamptz)
+ returns boolean
+ language sql
+ stable
+as $function$
+  select coalesce(p_live_until, p_updated_at + relay.online_window()) > now()
+$function$;
+revoke all on function relay.presence_live(timestamptz, timestamptz) from public, anon, authenticated;
+grant execute on function relay.presence_live(timestamptz, timestamptz) to service_role;
+
+create or replace function relay.roster_live(p_node text, p_seen_at timestamptz)
+ returns boolean
+ language sql
+ stable
+as $function$
+  select p_seen_at > now() - relay.online_window()
+      or exists (select 1 from relay.asn_presence p
+                  where p.node = p_node and p.live_until > now()
+                    and p_seen_at > now() - (p.live_until - p.updated_at))
+$function$;
+revoke all on function relay.roster_live(text, timestamptz) from public, anon, authenticated;
+grant execute on function relay.roster_live(text, timestamptz) to service_role;
+
+create or replace function relay.bell_reachable(p_node text, p_last_seen_at timestamptz)
+ returns boolean
+ language sql
+ stable
+as $function$
+  select p_last_seen_at > now() - interval '10 minutes'
+      or exists (select 1 from relay.asn_presence p where p.node = p_node and p.live_until > now())
+$function$;
+revoke all on function relay.bell_reachable(text, timestamptz) from public, anon, authenticated;
+grant execute on function relay.bell_reachable(text, timestamptz) to service_role;
 
 CREATE OR REPLACE FUNCTION public.asn_relay_acct_list(p_actor text, p_node text, p_signed_user uuid DEFAULT NULL::uuid)
  RETURNS jsonb
@@ -24,7 +58,7 @@ begin
     return jsonb_build_object('error', 'not_found');
   end if;
   select accounts, updated_at into v_a, v_at from relay.asn_accounts where node = p_node;
-  select exists (select 1 from relay.asn_presence where node = p_node and updated_at > now() - relay.online_window()) into v_online;
+  select exists (select 1 from relay.asn_presence where node = p_node and relay.presence_live(updated_at, live_until)) into v_online;
   return jsonb_build_object('node', p_node, 'accounts', coalesce(v_a, '[]'::jsonb), 'reported_at', v_at, 'asn_online', v_online);
 end;
 $function$;
@@ -70,7 +104,7 @@ begin
   if not public.asn_relay_acct_email_ok(p_email) then
     return jsonb_build_object('error', 'bad_email');
   end if;
-  if not exists (select 1 from relay.asn_presence where node = p_node and updated_at > now() - relay.online_window()) then
+  if not exists (select 1 from relay.asn_presence where node = p_node and relay.presence_live(updated_at, live_until)) then
     return jsonb_build_object('error', 'asn_offline');
   end if;
   if not exists (select 1 from relay.asn_accounts a, jsonb_array_elements(a.accounts) e where a.node = p_node and e->>'vendor' = p_vendor and e->>'email' = p_email) then
@@ -131,13 +165,14 @@ begin
   if not exists (select 1 from relay.nodes where id = p_node and status = 'active') then
     return jsonb_build_object('error', 'not_found');
   end if;
-  select a.status, a.psm, a.version, a.kind, a.update_state, a.updated_at > now() - relay.online_window()
+  select a.status, a.psm, a.version, a.kind, a.update_state, relay.presence_live(a.updated_at, a.live_until)
     into v_old_status, v_old_psm, v_old_version, v_old_kind, v_old_update, v_was_online
     from relay.asn_presence a where a.node = p_node and a.window_name = v_window;
   v_was_online := coalesce(v_was_online, false);
   if p_status = 'offline' then
     update relay.asn_presence set version = case when p_version ~ '^[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,6}(-[0-9A-Za-z.]{1,16})?$' then p_version else version end,
       fg_at = null,
+      live_until = null,
       updated_at = least(updated_at, now() - relay.online_window() - interval '1 second')
      where node = p_node and window_name = v_window;
   else
@@ -149,7 +184,7 @@ begin
     if not exists (select 1 from relay.asn_presence where node = p_node and window_name = v_window) then
       delete from relay.asn_presence where node = p_node and window_name in (
         select window_name from relay.asn_presence
-         where node = p_node and updated_at <= now() - relay.online_window()
+         where node = p_node and not relay.presence_live(updated_at, live_until)
          order by updated_at asc
          limit greatest((select count(*)::int from relay.asn_presence where node = p_node) - 19, 0));
       if (select count(*) from relay.asn_presence where node = p_node) >= 20 then
@@ -162,7 +197,7 @@ begin
               case when p_update_state in ('current', 'available', 'failed') then p_update_state end)
     on conflict (node, window_name) do update
       set version = excluded.version, status = excluded.status, psm = excluded.psm, updated_at = excluded.updated_at, fg_at = excluded.fg_at,
-          kind = excluded.kind, update_state = excluded.update_state;
+          kind = excluded.kind, update_state = excluded.update_state, live_until = null;
   end if;
   begin
     v_lock_timeout := current_setting('lock_timeout');
@@ -279,7 +314,7 @@ begin
   if p_model is not null and (v_l->'launch_model') is distinct from 'true'::jsonb then
     return jsonb_build_object('error', 'model_unsupported');
   end if;
-  if exists (select 1 from relay.roster where node = p_node and lower(name) = lower(p_name) and seen_at > now() - relay.online_window())
+  if exists (select 1 from relay.roster where node = p_node and lower(name) = lower(p_name) and relay.roster_live(node, seen_at))
      or exists (select 1 from relay.launches where node = p_node and lower(name) = lower(p_name)
                 and (status in ('pending', 'taken') and created_at > now() - interval '5 minutes'
                      or status in ('ok', 'unconfirmed') and done_at > now() - interval '3 minutes')) then
@@ -327,7 +362,7 @@ begin
       'node', n.id, 'name', n.name, 'machine', n.machine, 'launcher', n.launcher, 'launcher_at', n.launcher_at,
       'platform', n.platform, 'launch_closed_reason', n.launch_closed_reason,
       'caps', case when n.caps_at > now() - relay.online_window() * 4
-                    and exists (select 1 from relay.asn_presence p where p.node = n.id and p.updated_at > now() - relay.online_window()) then n.caps end,
+                    and exists (select 1 from relay.asn_presence p where p.node = n.id and relay.presence_live(p.updated_at, p.live_until)) then n.caps end,
       'online', relay.node_online(n.id)) order by n.id), '[]'::jsonb)
     into v_mach from relay.nodes n
     where n.status = 'active' and (n.launcher is not null or n.platform is not null or n.launch_closed_reason is not null)
@@ -382,7 +417,7 @@ AS $function$
                              relay.partner_resolve(r.node, r.name, true),
                              r.declared_partner_id)) pt on true
       left join lateral (select relay.partner_usage_json(pt.partner_id) as j) us on true
-      where r.node = n.id and r.seen_at > now() - relay.online_window()
+      where r.node = n.id and relay.roster_live(r.node, r.seen_at)
     ), '[]'::jsonb),
     'offline_agents', coalesce((
       select jsonb_agg(o.j order by o.name, o.src)
@@ -403,7 +438,7 @@ AS $function$
                                relay.partner_resolve(r.node, r.name, true),
                                r.declared_partner_id)) pt on true
         left join lateral (select relay.partner_usage_json(pt.partner_id) as j) us on true
-        where r.node = n.id and r.seen_at <= now() - relay.online_window() and r.seen_at > now() - interval '30 days'
+        where r.node = n.id and not relay.roster_live(r.node, r.seen_at) and r.seen_at > now() - interval '30 days'
         union all
         select q.name, 1, q.j
         from (
@@ -453,7 +488,7 @@ AS $function$
     ), '[]'::jsonb),
     'asn', coalesce((
       select jsonb_agg(jsonb_build_object('window_name', p.window_name, 'version', p.version, 'status', p.status, 'psm', p.psm, 'updated_at', p.updated_at, 'kind', p.kind, 'update_state', p.update_state) order by p.window_name)
-      from relay.asn_presence p where p.node = n.id and p.updated_at > now() - relay.online_window()
+      from relay.asn_presence p where p.node = n.id and relay.presence_live(p.updated_at, p.live_until)
     ), '[]'::jsonb),
     'asn_last', (
       select jsonb_build_object('version', p.version, 'updated_at', p.updated_at)
@@ -535,7 +570,7 @@ begin
      and not exists (select 1 from relay.partner_archives where tenant_id is not distinct from v_t and key = v_key) then
     return jsonb_build_object('error', 'rate_limited');
   end if;
-  v_offline := not exists (select 1 from relay.roster where node = p_node and name = v_name and seen_at > now() - relay.online_window());
+  v_offline := not exists (select 1 from relay.roster where node = p_node and name = v_name and relay.roster_live(node, seen_at));
   insert into relay.partner_archives (tenant_id, key, node, name, was_offline, archived_by)
     values (v_t, v_key, p_node, v_name, v_offline, p_actor)
     on conflict (coalesce(tenant_id, '00000000-0000-0000-0000-000000000000'::uuid), key)
@@ -569,7 +604,7 @@ begin
              (select nd.name from relay.nodes nd where nd.id = p.node) as device,
              (p.current_name is not null and exists (
                 select 1 from relay.roster r where r.node = p.node and r.name = p.current_name
-                  and r.seen_at > now() - relay.online_window())) as live
+                  and relay.roster_live(r.node, r.seen_at))) as live
       from relay.partners p where p.tenant_id = v_tenant
       order by p.updated_at desc, p.partner_id limit 100
     ) q where q.name is not null
@@ -578,156 +613,21 @@ begin
 end;
 $function$;
 
-CREATE OR REPLACE FUNCTION public.asn_relay_partner_op(p_actor text, p_signed_user uuid, p_node text, p_name text, p_op text, p_new_name text, p_model text, p_note text, p_partner_id text DEFAULT NULL::text, p_client_id uuid DEFAULT NULL::uuid)
- RETURNS jsonb
- LANGUAGE plpgsql
- SECURITY DEFINER
- SET search_path TO ''
-AS $function$
+do $op$
 declare
-  v_t uuid;
-  v_l jsonb;
-  v_topic text;
-  v_id uuid;
-  v_sid text;
-  v_engine text;
-  v_online boolean;
-  v_name text := p_name;
-  v_pid text;
-  v_old relay.partner_ops%rowtype;
+  v_def text := replace(pg_catalog.pg_get_functiondef('public.asn_relay_partner_op(text, uuid, text, text, text, text, text, text, text, uuid)'::regprocedure), E'\r', '');
+  v_was constant text := 'seen_at > now() - relay.online_window()';
+  v_now constant text := 'relay.roster_live(node, seen_at)';
 begin
-  if p_op is null or p_op not in ('info', 'rename', 'model', 'close', 'handover', 'resume', 'restart', 'remove')
-     or (p_partner_id is not null and p_partner_id !~ '^p_[0-9a-f]{20}$')
-     or (p_partner_id is null and (v_name is null or char_length(v_name) not between 1 and 80)) then
-    return jsonb_build_object('error', 'bad_request');
+  if position(v_now in v_def) > 0 then
+    return;
   end if;
-  if p_op = 'rename' and not public.asn_relay_launch_name_ok(p_new_name) then
-    return jsonb_build_object('error', 'bad_name');
+  if (char_length(v_def) - char_length(replace(v_def, v_was, ''))) <> 3 * char_length(v_was) then
+    raise exception 'asn_relay_partner_op 的在線判斷和預期不同，改不了';
   end if;
-  if p_op = 'model' and (p_model is null or p_model is not null and not relay.valid_model_id(p_model)) then
-    return jsonb_build_object('error', 'bad_model');
-  end if;
-  if p_op = 'handover' and p_note is not null and char_length(p_note) > 1000 then
-    return jsonb_build_object('error', 'bad_note');
-  end if;
-  select tenant_id into v_t from relay.nodes
-    where id = p_actor and status = 'active' and public.asn_user_owns_node(p_signed_user, p_actor);
-  if not found then
-    return jsonb_build_object('error', 'forbidden');
-  end if;
-  update relay.partner_ops set status = 'failed', detail = 'expired', done_at = now()
-    where node = p_node and tenant_id is not distinct from v_t and status = 'pending' and created_at <= now() - interval '2 minutes';
-  if p_client_id is not null then
-    update relay.partner_ops set client_id = null
-      where tenant_id = v_t and client_id = p_client_id and status = 'failed' and taken_at is null;
-    select * into v_old from relay.partner_ops where tenant_id = v_t and client_id = p_client_id;
-    if found then
-      if v_old.node is distinct from p_node or v_old.op is distinct from p_op then
-        return jsonb_build_object('error', 'bad_request');
-      end if;
-      return jsonb_build_object('id', v_old.id, 'bell_topic', (select bell_topic from relay.nodes where id = v_old.node));
-    end if;
-  end if;
-  select launcher, bell_topic into v_l, v_topic from relay.nodes
-    where id = p_node and status = 'active' and tenant_id is not distinct from v_t
-      and public.asn_user_owns_node(p_signed_user, p_node);
-  if v_topic is null then
-    return jsonb_build_object('error', 'not_found');
-  end if;
-  if p_partner_id is not null then
-    select p.partner_id, p.current_name, p.current_session, p.engine into v_pid, v_name, v_sid, v_engine from relay.partners p
-      where p.partner_id = p_partner_id and p.node = p_node and p.tenant_id is not distinct from v_t;
-    if not found then
-      return jsonb_build_object('error', 'not_found');
-    end if;
-    if v_name is null and p_op = 'resume' then
-      select n.name into v_name from relay.partner_names n
-        where n.partner_id = v_pid and n.renamed_at > now() - interval '7 days'
-        order by n.renamed_at desc, n.name limit 1;
-      if relay.partner_resolve(p_node, v_name, true) is not null then
-        return jsonb_build_object('error', 'name_taken');
-      end if;
-    end if;
-    if v_name is null then
-      return jsonb_build_object('error', 'not_found');
-    end if;
-  end if;
-  if p_op = 'resume' then
-    if public.asn_relay_is_reserved_name(v_name) then
-      return jsonb_build_object('error', 'protected');
-    end if;
-    if exists (select 1 from relay.roster where node = p_node and lower(name) = lower(v_name) and seen_at > now() - relay.online_window()) then
-      return jsonb_build_object('error', 'already_online');
-    end if;
-    if p_partner_id is null then
-      v_pid := relay.partner_resolve(p_node, v_name);
-      select p.partner_id, p.current_session, p.engine into v_pid, v_sid, v_engine from relay.partners p
-        where p.partner_id = v_pid and p.tenant_id is not distinct from v_t;
-      if not found then
-        return jsonb_build_object('error', 'not_found');
-      end if;
-    end if;
-    if v_engine is not null and v_engine not in ('claude', 'pi') then
-      return jsonb_build_object('error', 'not_claude');
-    end if;
-    if v_sid is null then
-      return jsonb_build_object('error', 'no_session');
-    end if;
-    if v_l is null then
-      return jsonb_build_object('error', 'no_launcher');
-    end if;
-    v_online := relay.node_online(p_node);
-    if not coalesce(v_online, false) then
-      return jsonb_build_object('error', 'device_offline');
-    end if;
-  else
-    if not exists (select 1 from relay.roster where node = p_node and name = v_name and seen_at > now() - relay.online_window()) then
-      return jsonb_build_object('error', 'not_found');
-    end if;
-    if exists (select 1 from relay.roster where node = p_node and name = v_name and engine = 'asn') or public.asn_relay_is_reserved_name(v_name) then
-      return jsonb_build_object('error', 'protected');
-    end if;
-    if p_op <> 'info' and v_l is null then
-      return jsonb_build_object('error', 'no_launcher');
-    end if;
-    if p_partner_id is null then
-      v_pid := relay.partner_resolve(p_node, v_name, true);
-      select p.partner_id into v_pid from relay.partners p
-        where p.partner_id = v_pid and p.tenant_id is not distinct from v_t;
-    end if;
-  end if;
-  if p_op = 'rename' then
-    if exists (select 1 from relay.roster where node = p_node and lower(name) = lower(p_new_name) and seen_at > now() - relay.online_window())
-       or exists (select 1 from relay.partner_ops where node = p_node and op = 'rename' and lower(new_name) = lower(p_new_name)
-                  and (status in ('pending', 'taken') and created_at > now() - interval '10 minutes'
-                       or status in ('ok', 'unconfirmed') and done_at > now() - interval '3 minutes')) then
-      return jsonb_build_object('error', 'name_taken');
-    end if;
-  end if;
-  if exists (select 1 from relay.partner_ops where node = p_node and (lower(name) = lower(v_name) or partner_id = p_partner_id)
-             and status in ('pending', 'taken')
-             and not (p_op = 'close' and op = 'handover')
-             and created_at > now() - case when op = 'handover' then interval '20 minutes' else interval '10 minutes' end) then
-    return jsonb_build_object('error', 'busy');
-  end if;
-  if (select count(*) from relay.partner_ops where node = p_node and created_at > now() - interval '1 hour') >= 30 then
-    return jsonb_build_object('error', 'rate_limited');
-  end if;
-  insert into relay.partner_ops (tenant_id, requested_by, node, name, op, session_id, new_name, model, note, partner_id, client_id)
-    values (v_t, p_actor, p_node, v_name, p_op,
-            case when p_op = 'resume' then v_sid end,
-            case when p_op = 'rename' then p_new_name end,
-            case when p_op = 'model' then p_model end,
-            case when p_op = 'handover' then nullif(p_note, '') end,
-            v_pid, p_client_id)
-    on conflict (tenant_id, client_id) where client_id is not null do nothing
-    returning id into v_id;
-  if v_id is null then
-    select id into v_id from relay.partner_ops where tenant_id = v_t and client_id = p_client_id;
-  end if;
-  return jsonb_build_object('id', v_id, 'bell_topic', v_topic);
-end;
-$function$;
+  execute replace(v_def, v_was, v_now);
+end
+$op$;
 
 CREATE OR REPLACE FUNCTION public.asn_relay_partner_succeed(p_user uuid, p_caller text, p_predecessor text, p_node text, p_name text)
  RETURNS jsonb
@@ -778,7 +678,7 @@ begin
     return jsonb_build_object('ok', true, 'partner_id', v_p.partner_id);
   end if;
   if v_p.current_name is not null and exists (
-       select 1 from relay.roster r where r.node = v_p.node and r.name = v_p.current_name and r.seen_at > now() - relay.online_window()) then
+       select 1 from relay.roster r where r.node = v_p.node and r.name = v_p.current_name and relay.roster_live(r.node, r.seen_at)) then
     return jsonb_build_object('error', 'predecessor_live');
   end if;
 
@@ -914,7 +814,7 @@ begin
          and (rn.role = 'owner' or rn.id = (select t.character_node from relay.tenants t where t.id = v_tenant)))
      and not exists (
        select 1 from relay.asn_presence ap
-       where ap.node = v_to and ap.updated_at > now() - relay.online_window()) then
+       where ap.node = v_to and relay.presence_live(ap.updated_at, ap.live_until)) then
     p_to_agent := v_alias;
   end if;
 
@@ -950,7 +850,7 @@ begin
           and coalesce(n.kind, '') <> 'web'
           and n.created_via is distinct from 'cloud-invite'
           and coalesce(p.kind, '') not in ('cloud-agent-node', 'cloud-agent-python', 'muse', 'headless')
-          and p.updated_at > now() - relay.online_window()
+          and relay.presence_live(p.updated_at, p.live_until)
         order by (p.node = v_to) desc, p.updated_at desc, p.node, p.window_name
         limit 10
       ) t;
@@ -962,7 +862,7 @@ begin
         where n.tenant_id = v_tenant and n.status = 'active' and n.owner_user = v_owner
           and n.platform in ('android', 'ios')
           and p.updated_at > now() - interval '30 days'
-          and not exists (select 1 from relay.asn_presence q where q.node = p.node and q.updated_at > now() - relay.online_window())
+          and not exists (select 1 from relay.asn_presence q where q.node = p.node and relay.presence_live(q.updated_at, q.live_until))
           and (select count(*) from (select 1 from relay.messages m where m.to_node = p.node and m.acked_at is null and m.to_agent is distinct from v_alias limit 100) c) < 100
         order by p.node, p.updated_at desc
         limit 5
@@ -976,13 +876,13 @@ begin
         order by
           case
             when exists (select 1 from relay.asn_presence gp where gp.node = n.id and coalesce(gp.kind, '') not in ('cloud-agent-node', 'cloud-agent-python', 'muse', 'headless'))
-              and exists (select 1 from relay.asn_presence np where np.node = n.id and np.kind in ('cloud-agent-node', 'cloud-agent-python', 'muse', 'headless') and np.updated_at > now() - relay.online_window())
-              and not exists (select 1 from relay.asn_presence gp where gp.node = n.id and coalesce(gp.kind, '') not in ('cloud-agent-node', 'cloud-agent-python', 'muse', 'headless') and gp.updated_at > now() - relay.online_window()) then 1
+              and exists (select 1 from relay.asn_presence np where np.node = n.id and np.kind in ('cloud-agent-node', 'cloud-agent-python', 'muse', 'headless') and relay.presence_live(np.updated_at, np.live_until))
+              and not exists (select 1 from relay.asn_presence gp where gp.node = n.id and coalesce(gp.kind, '') not in ('cloud-agent-node', 'cloud-agent-python', 'muse', 'headless') and relay.presence_live(gp.updated_at, gp.live_until)) then 1
             when not exists (select 1 from relay.asn_presence gp where gp.node = n.id and coalesce(gp.kind, '') not in ('cloud-agent-node', 'cloud-agent-python', 'muse', 'headless'))
               and exists (select 1 from relay.asn_presence np where np.node = n.id and np.kind in ('cloud-agent-node', 'cloud-agent-python', 'muse', 'headless'))
-              and not exists (select 1 from relay.asn_presence np where np.node = n.id and np.kind in ('cloud-agent-node', 'cloud-agent-python', 'muse', 'headless') and np.updated_at > now() - relay.online_window()) then 2
+              and not exists (select 1 from relay.asn_presence np where np.node = n.id and np.kind in ('cloud-agent-node', 'cloud-agent-python', 'muse', 'headless') and relay.presence_live(np.updated_at, np.live_until)) then 2
             when not exists (select 1 from relay.asn_presence gp where gp.node = n.id and coalesce(gp.kind, '') not in ('cloud-agent-node', 'cloud-agent-python', 'muse', 'headless'))
-              and exists (select 1 from relay.asn_presence np where np.node = n.id and np.kind in ('cloud-agent-node', 'cloud-agent-python', 'muse', 'headless') and np.updated_at > now() - relay.online_window()) then 3
+              and exists (select 1 from relay.asn_presence np where np.node = n.id and np.kind in ('cloud-agent-node', 'cloud-agent-python', 'muse', 'headless') and relay.presence_live(np.updated_at, np.live_until)) then 3
             else 0
           end,
           (n.id = v_to) desc,
@@ -1105,19 +1005,19 @@ begin
   elsif p_payload is not null or p_sig is not null or p_p_node is not null then
     return jsonb_build_object('error', 'bad_request');
   end if;
-  if not exists (select 1 from relay.asn_presence where node = p_node and updated_at > now() - relay.online_window()) then
+  if not exists (select 1 from relay.asn_presence where node = p_node and relay.presence_live(updated_at, live_until)) then
     return jsonb_build_object('error', 'asn_offline');
   end if;
-  if not exists (select 1 from relay.asn_presence where node = p_node and updated_at > now() - relay.online_window() and relay.setup_kind_version_ok(version, p_kind)) then
+  if not exists (select 1 from relay.asn_presence where node = p_node and relay.presence_live(updated_at, live_until) and relay.setup_kind_version_ok(version, p_kind)) then
     return jsonb_build_object('error', 'asn_outdated');
   end if;
-  if p_mode = 'relogin' and not exists (select 1 from relay.asn_presence where node = p_node and updated_at > now() - relay.online_window() and relay.setup_relogin_version_ok(version)) then
+  if p_mode = 'relogin' and not exists (select 1 from relay.asn_presence where node = p_node and relay.presence_live(updated_at, live_until) and relay.setup_relogin_version_ok(version)) then
     return jsonb_build_object('error', 'asn_outdated');
   end if;
   if p_mode = 'relogin_phone' and not relay.node_cap_fresh(p_node, 'login_phone') then
     return jsonb_build_object('error', 'asn_outdated');
   end if;
-  if p_mode = 'relogin_phone' and not exists (select 1 from relay.asn_presence where node = p_node and updated_at > now() - relay.online_window() and relay.setup_relogin_phone_version_ok(version)) then
+  if p_mode = 'relogin_phone' and not exists (select 1 from relay.asn_presence where node = p_node and relay.presence_live(updated_at, live_until) and relay.setup_relogin_phone_version_ok(version)) then
     return jsonb_build_object('error', 'asn_outdated');
   end if;
   perform pg_advisory_xact_lock(hashtext('setup_request:' || p_user::text));
@@ -1168,7 +1068,7 @@ begin
   if exists (select 1 from relay.nodes where id = p_node and coalesce(kind, '') = 'web') then
     return jsonb_build_object('error', 'unsupported_platform');
   end if;
-  if not exists (select 1 from relay.asn_presence where node = p_node and updated_at > now() - relay.online_window()) then
+  if not exists (select 1 from relay.asn_presence where node = p_node and relay.presence_live(updated_at, live_until)) then
     return jsonb_build_object('error', 'asn_offline');
   end if;
   select * into v_r from relay.asn_update_requests where node = p_node for update;
@@ -1213,6 +1113,7 @@ AS $function$
      and not coalesce(t.features -> 'device_prefs' -> 'removed' ? o.id, false)
      and s.last_seen is not null
      and s.last_seen < now() - relay.online_window()
+     and not exists (select 1 from relay.asn_presence p where p.node = o.id and relay.presence_live(p.updated_at, p.live_until))
      and s.last_seen < n.created_at
    order by s.last_seen desc nulls last, o.id;
 $function$;
@@ -1222,9 +1123,9 @@ create or replace function relay.dm_screen(p_node text, p_fresh boolean) returns
 as $function$
   select case when n.kind = 'web' then 'web' else a.window_name end
     from relay.nodes n join relay.tenants t on t.id = n.tenant_id and t.owner_user = n.owner_user
-    left join lateral (select p.window_name, p.updated_at from relay.asn_presence p where p.node = n.id and p.kind is null order by p.updated_at desc, p.window_name limit 1) a on true
+    left join lateral (select p.window_name, p.updated_at, p.live_until from relay.asn_presence p where p.node = n.id and p.kind is null order by p.updated_at desc, p.window_name limit 1) a on true
    where n.id = p_node and n.status = 'active' and coalesce(n.kind, '') <> 'cloud' and n.created_via is distinct from 'cloud-invite'
-     and (n.kind = 'web' or not p_fresh or a.updated_at > now() - case when n.platform in ('android', 'ios') then interval '30 days' else relay.online_window() end)
+     and (n.kind = 'web' or not p_fresh or case when n.platform in ('android', 'ios') then a.updated_at > now() - interval '30 days' else relay.presence_live(a.updated_at, a.live_until) end)
 $function$;
 
 create or replace function relay.mail_tip_person(p_partner text, p_quotas jsonb default '{}'::jsonb)
@@ -1250,7 +1151,7 @@ begin
               when r.status in ('idle', 'online', 'scheduled') then 'idle' end
     into v_owner, v_vendor, v_state
     from relay.partners p join relay.nodes n on n.id = p.node
-    left join relay.roster r on r.node = p.node and r.name = p.current_name and r.seen_at > now() - relay.online_window()
+    left join relay.roster r on r.node = p.node and r.name = p.current_name and relay.roster_live(r.node, r.seen_at)
    where p.partner_id = p_partner;
   if not found then
     return null;
@@ -1280,7 +1181,7 @@ begin
     if new.to_partner_id is not null and new.to_agent is not null
        and not exists (select 1 from relay.partners p where p.node = new.to_node and p.current_name = new.to_agent)
        and not exists (select 1 from relay.roster r where r.node = new.to_node and r.name = new.to_agent
-                       and r.seen_at > now() - relay.online_window()) then
+                       and relay.roster_live(r.node, r.seen_at)) then
       select p.current_name into v_cur from relay.partners p
         where p.partner_id = new.to_partner_id and p.node = new.to_node and p.current_name is not null;
       if v_cur is not null and v_cur <> new.to_agent then
@@ -1300,7 +1201,7 @@ create or replace function relay.node_cap_fresh(p_node text, p_cap text)
 as $function$
   select coalesce((
     select n.caps_at > now() - relay.online_window() * 4
-       and exists (select 1 from relay.asn_presence p where p.node = n.id and p.updated_at > now() - relay.online_window())
+       and exists (select 1 from relay.asn_presence p where p.node = n.id and relay.presence_live(p.updated_at, p.live_until))
        and (n.caps ->> p_cap) ~ '^([1-9]|[1-9][0-9])$'
     from relay.nodes n
     where n.id = p_node and n.status = 'active'
@@ -1316,8 +1217,8 @@ as $function$
   select case
     when exists (select 1 from relay.asn_presence p where p.node = p_node)
       or exists (select 1 from relay.roster r where r.node = p_node)
-    then exists (select 1 from relay.asn_presence p where p.node = p_node and p.updated_at > now() - relay.online_window())
-      or exists (select 1 from relay.roster r where r.node = p_node and r.seen_at > now() - relay.online_window())
+    then exists (select 1 from relay.asn_presence p where p.node = p_node and relay.presence_live(p.updated_at, p.live_until))
+      or exists (select 1 from relay.roster r where r.node = p_node and relay.roster_live(r.node, r.seen_at))
     else coalesce((select n.last_seen_at > now() - relay.online_window() from relay.nodes n where n.id = p_node), false)
   end;
 $function$;
@@ -1330,7 +1231,7 @@ as $function$
    where p_identity not like 'u:%'
       or (coalesce(n.kind, '') <> 'cloud' and n.created_via is distinct from 'cloud-invite'
           and exists (select 1 from relay.asn_presence a where a.node = n.id and a.kind is null
-                        and a.updated_at > now() - case when n.platform in ('android', 'ios') then interval '30 days' else relay.online_window() end))
+                        and case when n.platform in ('android', 'ios') then a.updated_at > now() - interval '30 days' else relay.presence_live(a.updated_at, a.live_until) end))
 $function$;
 
 CREATE OR REPLACE FUNCTION relay.room_member_presence(p_member text)
@@ -1342,7 +1243,7 @@ AS $function$
   select case
     when p_member like '~%' then '{}'::jsonb
     when position('~' in p_member) > 0 then (
-      select jsonb_strip_nulls(jsonb_build_object('online', coalesce(r.seen_at > now() - relay.online_window(), false), 'engine', coalesce(r.engine, case when n.kind in ('claude','gpt','gemini','grok') then n.kind end),
+      select jsonb_strip_nulls(jsonb_build_object('online', coalesce(relay.presence_live(r.seen_at, null) or exists (select 1 from relay.asn_presence lp where lp.node = r.node and lp.live_until > now() and r.seen_at > now() - (lp.live_until - lp.updated_at)), false), 'engine', coalesce(r.engine, case when n.kind in ('claude','gpt','gemini','grok') then n.kind end),
         'provider', case when r.engine = 'pi' and position('/' in coalesce(r.model, '')) > 1 and lower(split_part(r.model, '/', 1)) ~ '^[a-z0-9._-]{1,30}$' then lower(split_part(r.model, '/', 1)) end))
       from (select 1) d
       left join relay.roster r on r.node = split_part(p_member, '~', 1) and r.name = substr(p_member, position('~' in p_member) + 1)
@@ -1377,7 +1278,7 @@ as $function$
   ), nod as materialized (
     select n.id, n.kind, n.role, nullif(btrim(n.name), '') as name,
            case when n.id in (select h.node from mem h where h.here) then n.status = 'active' and coalesce(case
-             when exists (select 1 from relay.asn_presence p where p.node = n.id and p.updated_at > now() - relay.online_window())
+             when exists (select 1 from relay.asn_presence p where p.node = n.id and relay.presence_live(p.updated_at, p.live_until))
                then relay.node_cap_fresh(n.id, 'room_perm')
              else (n.caps ->> 'room_perm') ~ '^([1-9]|[1-9][0-9])$' end, false) end as room_perm
     from relay.nodes n
@@ -1472,7 +1373,7 @@ begin
     from relay.nodes o
     where o.status = 'active' and o.bell_topic is not null
       and o.tenant_id = v_tenant
-      and o.last_seen_at > now() - interval '10 minutes'
+      and relay.bell_reachable(o.id, o.last_seen_at)
       and not (cardinality(v_pending) = 1 and o.id = v_pending[1])
       and (not v_skip or o.presence_ready_at is null or o.presence_ready_at <= now() - v_ready);
   update relay.roster_bells
@@ -1494,7 +1395,7 @@ as $function$
     select n.id, case when s.live then n.bell_topic end as bell
       from relay.nodes n
       cross join lateral (
-        select max(p.updated_at) as at, max(p.updated_at) > now() - relay.online_window() as live
+        select max(p.updated_at) as at, bool_or(relay.presence_live(p.updated_at, p.live_until)) as live
           from relay.asn_presence p where p.node = n.id
       ) s
      where n.tenant_id = p_tenant and n.status = 'active' and n.owner_user = p_owner and n.kind = 'web' and n.id <> p_from
@@ -1508,11 +1409,32 @@ as $function$
   ) t;
 $function$;
 
-drop function if exists relay.bell_reachable(text, timestamptz);
-drop function if exists relay.roster_live(text, timestamptz);
-drop function if exists relay.presence_live(timestamptz, timestamptz);
+create or replace function public.asn_relay_presence_live(p_node text, p_asn_window text, p_next_within integer)
+ returns jsonb
+ language plpgsql
+ security definer
+ set search_path to ''
+as $function$
+declare
+  v_live int;
+begin
+  if p_next_within is null or p_asn_window is null then
+    return jsonb_build_object('error', 'bad_request');
+  end if;
+  v_live := least(greatest(p_next_within, 30), 600);
+  update relay.asn_presence a set live_until = now() + greatest(make_interval(secs => v_live + 150), relay.online_window())
+   where a.node = p_node and a.window_name = btrim(p_asn_window)
+     and relay.presence_live(a.updated_at, a.live_until)
+     and exists (select 1 from relay.nodes n where n.id = p_node and n.status = 'active');
+  if not found then
+    return jsonb_build_object('error', 'not_found');
+  end if;
+  return jsonb_build_object('ok', true, 'live_seconds', v_live);
+end;
+$function$;
 
-alter table relay.asn_presence drop column if exists live_until;
+revoke all on function public.asn_relay_presence_live(text, text, integer) from public, anon, authenticated;
+grant execute on function public.asn_relay_presence_live(text, text, integer) to service_role;
 
 do $caps$
 declare
@@ -1521,8 +1443,12 @@ declare
   v_now constant text := 'caps_at <= now() - interval ''7 minutes''';
 begin
   if position(v_now in v_def) > 0 then
-    execute replace(v_def, v_now, v_was);
+    return;
   end if;
+  if (char_length(v_def) - char_length(replace(v_def, v_was, ''))) <> char_length(v_was) then
+    raise exception '節點能力的重寫門檻和預期不同，改不了';
+  end if;
+  execute replace(v_def, v_was, v_now);
 end
 $caps$;
 
