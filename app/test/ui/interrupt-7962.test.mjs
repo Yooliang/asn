@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { buildPartnerMenu } from '../../ui/lib/partner/partner-menu.mjs'
 import { menuItems, opProgressView } from '../../ui/lib/partner/partner-ops.mjs'
 import { opDialogText } from '../../ui/lib/partner/partner-ops-ui.mjs'
-import { opStep } from '../../ui/lib/mobile/mobile-ops.mjs'
+import { opStep, opWantsRecord } from '../../ui/lib/mobile/mobile-ops.mjs'
 import { partnerOpBody } from '../../ui/lib/web/web-remote-ops.mjs'
 
 const F = (engine, status, o = {}) => ({ id: `H/${engine}`, partnerId: 'p_00000000000000007962', node: 'H', agent: engine, nick: engine, device: '家用機', status, engine, ...o })
@@ -63,6 +63,9 @@ test('#7962 網頁送出的內容收得下', () => {
 test('#7962 結果分三種：停下了、本來就沒在做、停不下來加原因；舊版電腦回的英文代號不上畫面', () => {
   const view = row => opProgressView(row, { op: 'interrupt' }).text
   assert.equal(view({ status: 'ok', result: { kind: 'acp', halted: true } }), '已停下這一輪，對話還在')
+  const waits = '停下來了，對話還在；之後的信要等有人在它的視窗送出一句話，才會接著處理'
+  assert.equal(view({ status: 'ok', detail: waits, result: null }), waits, 'Codex 視窗裡有草稿時，電腦端那一句原樣顯示')
+  assert.equal(opWantsRecord('interrupt', 'done'), true, '那一句要留在對話裡，不能幾秒就不見')
   const idle = opProgressView({ status: 'failed', detail: '它現在沒有在做事，不用停' }, { op: 'interrupt' })
   assert.deepEqual([idle.text, idle.noRetry], ['沒有成功：它現在沒有在做事，不用停', true])
   assert.equal(view({ status: 'failed', detail: '還沒停下來，稍後再看一次名單' }), '沒有成功：還沒停下來，稍後再看一次名單')
