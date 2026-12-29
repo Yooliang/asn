@@ -2,7 +2,7 @@
 
 七家：Claude、Codex、Gemini、Grok、Muse、DeepSeek、MiniMax。每一家要做齊哪些項目、每項收什麼交什麼、做不到時畫面怎麼講，都定在這裡，只有一份。
 
-- 定義：`shared/vendors/contract.json`，36 項，現在第 15 版。
+- 定義：`shared/vendors/contract.json`，36 項，現在第 16 版。
 - 每一家做到哪：`shared/vendors/<廠商>.json`，一家一個檔，各改各的，不會互相撞。
 - 經 pi、雲端代理共用的那些項目：`shared/vendors/routes/pi.json`、`shared/vendors/routes/cloud.json`，只寫一份。
 
@@ -61,7 +61,7 @@ pi 和雲端範本不算廠商。但換班、詳情、重開後自己回來這�
 
 〔擁有者 2026-12-27〕收信、交信全部對齊對話帳本；0.4 的帳本先合進主線，0.5 再接上去。
 
-規格是 [INBOX-LEDGER-5162.md](INBOX-LEDGER-5162.md)，這裡不另定一套。2026-12-29 時主線已經有：純規則和檔案層、後台、電腦端的收發室（橋）、雲端代理和 Muse、額度帳本。還沒有：主人直接打進視窗的那條、`asn recv` 和沒有畫面的收件匣、pi 和 Claude 外掛一封一封回報、畫面改讀帳本。沒有的那幾段由 0.4 那邊做，各家不要重寫。
+規格是 [INBOX-LEDGER-5162.md](INBOX-LEDGER-5162.md)，這裡不另定一套。2026-12-29 時主線已經有：純規則和檔案層、後台、電腦端的收發室（橋）、雲端代理和 Muse、額度帳本、`asn recv` 和沒有畫面的收件匣（#8846）。還沒有：主人直接打進視窗的那條（#8810）、pi 和 Claude 外掛一封一封回報（#8811）、畫面改讀帳本（#8838 起三張）。沒有的那幾段由 0.4 那邊做，各家不要重寫。
 
 每一家要做到的六件事，和帳本的哪一步對上：
 
@@ -135,7 +135,7 @@ pi 和雲端範本不算廠商。但換班、詳情、重開後自己回來這�
 | `asn recv`、`asn inbox`、沒有畫面的收件匣 | `inbox.jsonl`、`done.jsonl` | 第十一路，片 6 |
 | `asn room` | 直接問後台，另存一份讀到哪 | #5162，還沒人領 |
 | 電腦、手機、網頁的對話畫面 | 直接問後台 | 第七路，片 11，三端一起改。網頁沒有本機檔，用同一組接口、資料放記憶體 |
-| 開新夥伴、夥伴操作 | 這裡已經會從連線通知，PR #8830 等審 | 第八路。各家不用改 |
+| 開新夥伴、夥伴操作 | 已經在主線（#8830），會從連線通知 | 第八路。各家不用改 |
 | 狀態、頭像、改名、啟動設定、設備順序、釘選、讀過的群組 | 連線不會通知，固定時間問 | 第二、六路，#8821 |
 | 名單、在線、待辦的固定詢問 | 60 秒或 120 秒一次 | 第二路，#8822、#8823：十分鐘問一次補漏，其餘有變才拿 |
 | Muse、雲端代理的 Python 版 | 帳本接好了；沒有連線，用門鈴和輪詢 | 先照舊。要接時由第八路出一份 Python 的連線，各家不自己寫 |
@@ -396,7 +396,7 @@ pi 三種都認：忙閒、等你回答（`waiting`）、要登入或額度用�
 
 ## 資料庫檔與部署先後
 
-第 1、2、4、5、6、9 支 12-29 已經在主線，別條不要再帶改過的版本。其他還在各條線。**合進主線的順序就是部署的順序**：主線檢查全綠後，後台會自動把新的資料庫檔套上去，再部署函式（`docs/BACKEND.md` 的「自動部署」）。檔名的號碼不管先後，比主線最新的小也照樣會套；同一批裡才照檔名排。所以這張表要當成**合併的順序**看，不能指望有人事後照表補套。
+第 1、2、4、5、6、9、10、13、14 支 12-29 已經在主線，別條不要再帶改過的版本。其他還在各條線。**合進主線的順序就是部署的順序**：主線檢查全綠後，後台會自動把新的資料庫檔套上去，再部署函式（`docs/BACKEND.md` 的「自動部署」）。檔名的號碼不管先後，比主線最新的小也照樣會套；同一批裡才照檔名排。所以這張表要當成**合併的順序**看，不能指望有人事後照表補套。
 
 | 順序 | 資料庫檔 | 哪一條 | 改什麼 |
 |---|---|---|---|
@@ -409,14 +409,15 @@ pi 三種都認：忙閒、等你回答（`waiting`）、要登入或額度用�
 | 7 | `20261228801000_partner_op_resume_codex.sql` | Codex | `asn_relay_partner_op` 放行叫回 Codex |
 | 8 | `20261228802000_acct_switch_codex.sql` | Codex | 從別台切換帳號收 Grok、Codex |
 | 9 | `20261228803000_partner_op_interrupt.sql` | Gemini、Grok | 收 `interrupt`。已經在主線（#8772） |
-| 10 | `20261228804000_partner_op_new_chat.sql` | Gemini、Grok | 收 `new_chat`。要在第 9 支之後，PR 是 #8835 |
+| 10 | `20261229830000_partner_op_new_chat.sql` | Gemini、Grok | 收 `new_chat`。已經在主線（#8835） |
 | 11 | `20261228805000_cloud_claim_gemini.sql` | Gemini | 雲端代理登入時能自報 Gemini |
 | 12 | `20261228806000_partner_pi_auth.sql` | Grok | 記下經 pi 的是帳號還是金鑰。整支重寫 `partner_account`，以第 1 支為底，要留著「pi 用 anthropic 算 Claude」。要在第 1 支、#6355、#7107 之後 |
-| 13 | `20261228807000_partner_op_with_handoff.sql` | Gemini | `partner_ops` 多一欄 `with_handoff`，`asn_relay_partner_op`、`asn_relay_partner_op_pending` 跟著收、跟著給。要在第 3、9、10 支之後。跟第 10 支同一張 PR（#8835） |
-| 14 | `20261229143000_mail_tips_status_line.sql` | 共用接口 | 收信提示的字多存第 2 版（#8827）。順序不拘，在第 4 支之後就好 |
+| 13 | `20261229831000_partner_op_with_handoff.sql` | Gemini | `partner_ops` 多一欄 `with_handoff`，`asn_relay_partner_op`、`asn_relay_partner_op_pending` 跟著收、跟著給。要在第 3、9、10 支之後。已經在主線（#8835） |
+| 14 | `20261229143000_mail_tips_status_line.sql` | 共用接口 | 收信提示的字多存第 2 版。已經在主線（#8827） |
 
 - 第 11 支改 `relay.device_codes` 的兩個廠牌限制、`asn_device_code_start` 和 `asn_device_code_approve`，上面幾支都不碰。後台的 `BIND_VENDORS` 要一起放行，只改一邊會紅。先套它，再部署後台和官網文件。
 - 第 7 到第 13 支 12-29 上午一起換過號，排在主線 `20261228726000` 之後。分支上還是舊號的，連回復檔和測試一起改成表上的。
+- **第 10、13 支 12-29 傍晚又換過號**（`20261228804000`、`20261228807000` 改成表上的），#8835 併主線時照 asn真 說的，排到主線最新那支後面。**各條分支上舊號的那兩支和回復檔，併這一版時要刪掉**，不要兩個號並存；測試拿這裡的。
 - 第 3、7、9、10、13 支都在改同一支函式 `asn_relay_partner_op`，做法是在現有的函式裡換掉一小段，所以五支疊得起來。
 - **#7049（`20261224174500_partner_op_effort.sql`）和 #6738（`20261223663000_partner_op_model_id.sql`）都整支重寫這支函式。** 哪一張在我們之後才合，就會把叫回 Codex、叫停、雲端改名，還有主線已經有的 pi 型號規則一起蓋掉，套的當下不報錯，合進去幾分鐘後線上就壞。#6738 還會讓兩種參數個數的同名函式並存。所以這兩張要在我們之前合；趕不上的，改成在現有函式上換掉一小段，檔號換成最新的。
 - 事後補救不能靠「照順序再套一次」：部署工具只收這次新增的檔。要補就另開一支新的資料庫檔。
@@ -434,9 +435,9 @@ pi 三種都認：忙閒、等你回答（`waiting`）、要登入或額度用�
 
 七條只併共用接口這一條；最新主線和第九路已經在裡面，不用另外併。
 
-12-29 起，共用接口拆出去的 PR 都以主線那一份為準：收信提示、名單額度、算哪一家、哪幾家能選型號、換班流程、叫停、餘額提醒、雲端額度說明、背景夥伴換班和「開新對話」（#8835）、收信提示第 2 版（#8827）、從連線通知夥伴操作（#8830）。後三張還在審，這裡先帶著；審查有改，下次併的時候跟著主線走。分支上同一個檔撞到時留這裡的，再補自己那一家的幾行，不要拿舊的整個蓋回去。
+12-29 起，共用接口拆出去的 PR 都以主線那一份為準：收信提示、名單額度、算哪一家、哪幾家能選型號、換班流程、叫停、餘額提醒、雲端額度說明、背景夥伴換班和「開新對話」（#8835）、收信提示第 2 版（#8827）、從連線通知夥伴操作（#8830），全部都進主線了。分支上同一個檔撞到時留這裡的，再補自己那一家的幾行，不要拿舊的整個蓋回去。
 
-**主線多了一道守門（#6546）：電腦端每個檔寫死的中文只准變少。** 新句子放進 `shared/i18n` 兩份字串表，用 `i18n::text("zh-Hant", "鍵", &[…])` 取，再跑 `node ci/gen-i18n-catalog.mjs`。從別檔搬過來的句子，改過寫法就算新的。少了的，在 `app/` 跑 `node ../ci/rust-chinese-ratchet.mjs --update` 把基準降下來。各家要自己把新加的句子搬完，不能把基準調高。這條分支現在還紅一處：`flags/table.rs` 多一行，是 #6764（pi 登入視窗）帶來的，由那張處理。
+**主線多了一道守門（#6546）：電腦端每個檔寫死的中文只准變少。** 新句子放進 `shared/i18n` 兩份字串表，用 `i18n::text("zh-Hant", "鍵", &[…])` 取，要 `&'static str`、句子裡又沒有要填的字，用 `i18n::fixed("zh-Hant", "鍵")`。再跑 `node ci/gen-i18n-catalog.mjs`。從別檔搬過來的句子，改過寫法就算新的。少了的，在 `app/` 跑 `node ../ci/rust-chinese-ratchet.mjs --update` 把基準降下來。各家要自己把新加的句子搬完，不能把基準調高。環境變數登記表 `flags/table.rs` 一列一個變數的說明不算（#8852），照常加列就好。
 
 | 檔 | 怎麼併 |
 |---|---|
@@ -451,7 +452,8 @@ pi 三種都認：忙閒、等你回答（`waiting`）、要登入或額度用�
 | 背景夥伴換班和「開新對話」：`acp_handover.rs`、`acp_worker/` 的 `handoff.rs`、`admin.rs`、`turn_run.rs`，`acp_admin.rs`、`handoff_ask.rs`、`engine_ops.rs`，和 `new-chat-1917`、`acp_handover_1917` 三支測試 | 用這裡的（#8835）。五條分支帶的是第六路較早那份，句子還沒搬進字串表。自己那一家另外加過的幾行再補回來 |
 | `partner-ops.mjs`、`partner-ops-ui.mjs`、`mobile-ops.mjs`、`settings-panel.mjs`、`launcher.rs` | 以這裡的為底，只補自己那一家的幾行 |
 | `bridge/core/codex_known.rs` | 用第五路的 |
-| `without_login_first`、`record_started_model`、`set_option` | 用第十一路的；第七路的 `send_model` 多的 `client.switched` 一行要留 |
+| `without_login_first` | 用第五路的，放在 `auto_resume/codex.rs` |
+| `record_started_model`、`set_option` | 用第十一路的；第七路的 `send_model` 多的 `client.switched` 一行要留 |
 | `note_native` 和第六路的 `native_note.rs` | 同一件事，留第六路那份 |
 | 換班的 `ask_in_window` | 用第十二路的，Claude 也走它 |
 | 換班的 `told_prompt`（前任用回覆交出全文時的第一句話） | 用第六路 `10c35ffd2` 起的：全文就附在後面，不再叫下一任去讀檔案。`handover.rs` 跟著它，第五路多開放的 `HeldMail` 也留 |
@@ -473,6 +475,73 @@ pi 三種都認：忙閒、等你回答（`waiting`）、要登入或額度用�
 - 收信提示的字升到第 2 版：多一句請夥伴開始做事時回報狀態。測試要用到版號的，讀 `shared/mail-tips.json`（電腦端是 `mail::tips::now_v`），不要寫死。
 - #7743 要接上主線 #7094 的 `term_ident.rs`、`win_term.rs`，不然打過 `/new` 的 Codex 開不了終端。第五路做。
 - 併完至少跑：`plugins/cloud-agent/test` 全部、`vendor-contract-1917`、`mail-tips-1917`、`partner_op_layers_sql`、自己那一家的 Rust 測試。
+
+## 七家合進來的順序（12-29 試疊過兩次）
+
+在本機把七條照下面的順序疊在這條分支上，全部疊得起來。第二次用的頭：Codex `63a2e2b75b`、DeepSeek `efa8434a9d`、MiniMax `8652e7f8d3`、Grok `b42c2b0663`、Gemini `9946658c43`、Muse `b48f354208`、Claude `e4222eadba`。疊完電腦端（沒有畫面的版本）8,637 支全過；畫面、工具、守門只剩這條落後主線的基準，和測試機沒有 systemd 的紅。真的程式都還沒試。
+
+**順序：Codex → DeepSeek → MiniMax → Grok → Gemini → Muse → Claude。** 別家多半帶著舊的 Codex 檔，所以 Codex 先；pi 的檔由 DeepSeek 打底、MiniMax 接著；Claude 只剩一個重產的檔會撞，放最後。
+
+下面是第一次疊的數字；第二次是把新頭併上去，沒有從頭重疊。
+
+| 疊的時候 | 撞到的檔 | 主要是什麼 |
+|---|---|---|
+| Codex | 2 | 說明表 |
+| DeepSeek | 24 | 帶著舊的 Codex 檔 |
+| MiniMax | 25 | pi 的句子兩家各搬一次 |
+| Grok | 54 | pi、DeepSeek、MiniMax 的檔都帶著舊的一份 |
+| Gemini | 39 | 換班和開新對話的舊版 |
+| Muse | 41 | 廠牌清單，和舊的 Codex、DeepSeek 檔 |
+| Claude | 1 | 重產的檔 |
+
+這個順序裡 Grok 的資料庫檔（表上第 12 支）會比 Gemini 的（第 11 支）早進主線，兩支不碰同一個東西，沒關係。
+
+輪到自己時，**先把不是自己的檔換成這條分支上的那一份，再併**，大半就不會撞。
+
+### 同一句搬了兩次，留哪一個
+
+同一句話有兩個名字，中英文又都一樣，字串表的檢查會紅。留右邊的，左邊那組的檔也用右邊那家的。
+
+| 拿掉 | 留下 |
+|---|---|
+| DeepSeek 的 `pi.swap_*`、`pi.swapped` | MiniMax 的 `pi.hand_*` |
+| DeepSeek 的 `pi.slash_*`、`pi.not_run`、`pi.request_stuck`、`pi.user_said`、`pi.new_chat_seen`、`pi.waits`、`pi.waits_for` | MiniMax 的 `pi.command_*`、`pi.command_failed`、`pi.not_withdrawn`、`pi.owner_said`、`pi.new_chat_done`、`pi.waits_for_you`、`pi.waits_for_you_on` |
+| Grok 的 `model.not_told`、`model.other_in_use` | DeepSeek 的 `acp.model_*` |
+| Grok 的 `account.switch_not_here` | Codex 的 `account.no_switch_here` |
+| Gemini 的 `partner.slash_busy` | DeepSeek 的 `partner.hands_full` |
+| DeepSeek 的 `launch.off_here` | MiniMax 的 `launch.disabled_here` |
+
+替 Codex 開新對話的說明用第五路的 `partner.new_chat_codex`（會講紀錄還讀得到）；`partner.new_chat_window` 只給 pi 用。別條測 Codex 用 `new_chat_window` 的那支測試跟著拿掉。
+
+### 廠牌清單的次序
+
+`claude, codex, gemini, grok, muse, deepseek, minimax, pi`。工具清單是 `claude, codex, agy, grok, muse, dsh, pi, mcode`。每家只插自己那一個，不要重排。`shared/launcher-profiles.mjs` 和 `launch/model-catalog.mjs` 兩份的次序要一樣。
+
+### 各家自己分支上紅過的，都修好了
+
+| 誰 | 什麼 |
+|---|---|
+| 第五路 `63a2e2b75b` | 四句 `codex.*` 和 `chat-note.mjs` 重複，那邊改用 `t()` 取 |
+| 第十一路 `efa8434a9d` | `pi.never_talked` 做法相同；`without_login_first` 留第五路 `auto_resume/codex.rs` 的 |
+| 第十二路 `8652e7f8d3` | 抽出共用的 `acp_profile(名稱, 引擎, 執行檔, 參數)`，各家的背景設定都用它，不要再各寫一份 |
+| 第十路 `b48f354208` | 三支測試檔縮回去；`muse_profile` 改用上面那支 |
+| 第六路 `9946658c43` | `headless-gaps.json` 拿掉 `deepseek_balance`，`lib.rs` 的開關改成 `#[cfg(desktop)]` |
+| 第七路 `b42c2b0663` | 重複的句子照上表換好 |
+
+`bridge/mail.rs` 的 Muse、DeepSeek、MiniMax 三個名稱寫在同一行（照第十二路那行），不然疊起來會超過 800 行。
+
+`ASN_CODEX_MANAGE`、`CODEX_MANAGE_UI` 的登記和說明，只留第五路那一列。
+
+### 寫死的中文
+
+疊完沒有任何一個檔比主線的基準多。原本就在主線的不擋合併，照下面的人，動到那個檔時順手搬：
+
+| 檔 | 誰 |
+|---|---|
+| `agent_tools/acp_login.rs` | 第十二路，`d4cc249be3` 已經搬完；第七、十一路帶的是舊的，換成它的 |
+| `quota/quota_readers/` 的 `creds.rs`、`parse.rs` 裡 MiniMax 的部分、`settings.rs` | 第十二路 |
+| `quota/quota_readers/agy.rs` | 第六路 |
+| `quota/quota_readers/` 的 `store.rs`、`run.rs`、`readers.rs` 和 `quota_readers.rs` | 第八路，七家都合完再搬，免得又撞 |
 
 ## 規矩
 

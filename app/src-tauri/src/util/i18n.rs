@@ -73,6 +73,8 @@ mod tests {
         assert_eq!(text("zh-Hant", "chat.no_such_message", &[("n", "12")]), "群組裡還沒有第 12 則。");
         assert_eq!(text("en", "chat.no_such_message", &[("n", "12")]), "Message 12 isn't in this group yet.");
         assert_eq!(text("ja", "common.cancel", &[]), "取消", "不認得的語言用繁中");
+        assert_eq!(["zh-Hant", "en", "ja"].map(|lang| fixed(lang, "common.cancel")), ["取消", "Cancel", "取消"]);
+        assert_eq!(fixed("en", "no.such_key"), "no.such_key");
     }
 
     #[test]

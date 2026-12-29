@@ -2,16 +2,8 @@ use super::*;
 
 impl Core {
     pub(super) async fn api_with_tips(&mut self, action: &str) -> Result<Value, String> {
-        self.ask_with_tips(action, None).await
-    }
-
-    pub(super) async fn post_with_tips(&mut self, action: &str, body: Value) -> Result<Value, String> {
-        self.ask_with_tips(action, Some(body)).await
-    }
-
-    async fn ask_with_tips(&mut self, action: &str, body: Option<Value>) -> Result<Value, String> {
         let mut said = vec![];
-        let res = self.tip_texts.fetch(&self.relay, action, body, self.now, &mut |l: &str| said.push(l.to_string())).await;
+        let res = self.tip_texts.fetch(&*self.relay, action, None, self.now, &mut |l: &str| said.push(l.to_string())).await;
         said.iter().for_each(|l| self.log.line(l));
         res
     }

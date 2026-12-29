@@ -1,5 +1,6 @@
-use crate::bridge::{self, BridgeSettings};
+use crate::bridge::{self, compact, BridgeSettings};
 use crate::device_id::{self, KnownPeer, KnownPeers};
+use crate::i18n::text;
 use std::path::Path;
 
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
@@ -13,12 +14,35 @@ pub enum Which {
 pub enum RemoteCmd {
     Status,
     Set(Which, bool),
+    Handoff(Option<HandoffSet>),
     Pair(crate::login_phone::pair_cmd::PairCmd),
     Bind,
     ForgetPhone(String),
 }
 
-/// 解析 `remote` 後面的參數。沒給或打錯回錯誤句（呼叫端會接著印用法）
+#[derive(Debug, PartialEq, Eq, Clone, Copy)]
+pub enum HandoffSet {
+    Off,
+    On { n: Option<u32>, quota_pct: Option<u32> },
+}
+
+fn within(word: &str, what: &str, min: u32, max: u32) -> Result<Option<u32>, String> {
+    word.parse().ok().filter(|v| (min..=max).contains(v)).map(Some).ok_or_else(|| text("zh-Hant", "headless.handoff_range", &[("what", what), ("min", &min.to_string()), ("max", &max.to_string()), ("word", word)]))
+}
+
+fn parse_handoff(rest: &[&str]) -> Result<Option<HandoffSet>, String> {
+    let n = |v| within(v, &text("zh-Hant", "headless.handoff_count", &[]), compact::N_MIN, compact::N_MAX);
+    let quota = |v| within(v, &text("zh-Hant", "headless.handoff_quota", &[]), compact::QUOTA_USED_MIN, compact::QUOTA_USED_MAX);
+    Ok(match rest {
+        [] | ["status"] => None,
+        ["off"] => Some(HandoffSet::Off),
+        ["on"] => Some(HandoffSet::On { n: None, quota_pct: None }),
+        ["on", a] => Some(HandoffSet::On { n: n(a)?, quota_pct: None }),
+        ["on", a, b] => Some(HandoffSet::On { n: n(a)?, quota_pct: quota(b)? }),
+        _ => return Err(text("zh-Hant", "headless.handoff_args", &[])),
+    })
+}
+
 pub fn parse(args: &[String]) -> Result<RemoteCmd, String> {
     let a: Vec<&str> = args.iter().map(String::as_str).collect();
     let onoff = |v: &str| match v {
@@ -36,6 +60,7 @@ pub fn parse(args: &[String]) -> Result<RemoteCmd, String> {
         ["mobile", v] => Ok(RemoteCmd::Set(Which::Mobile, onoff(v)?)),
         ["mobile"] | ["perm"] => Err(format!("remote {} 後面要接 on 或 off", a[0])),
         ["perm", v] => Ok(RemoteCmd::Set(Which::Perm, onoff(v)?)),
+        ["handoff", rest @ ..] => Ok(RemoteCmd::Handoff(parse_handoff(rest)?)),
         ["forget-phone", who] if !who.trim().is_empty() => Ok(RemoteCmd::ForgetPhone(who.trim().to_string())),
         ["forget-phone", ..] => Err(FORGET_NEEDS_WHO.into()),
         [first, ..] => Err(format!("remote 不認得的參數：{first}")),
@@ -126,6 +151,33 @@ pub fn status_text(s: &BridgeSettings) -> String {
     )
 }
 
+pub fn handoff_text(s: &BridgeSettings) -> String {
+    if s.compact_handoff_off {
+        return text("zh-Hant", "headless.handoff_off", &[]);
+    }
+    let on = text("zh-Hant", "headless.handoff_on", &[
+        ("n", &s.compact_handoff_n.to_string()),
+        ("done", &(s.compact_handoff_n - 1).to_string()),
+        ("full", &compact::CONTEXT_CALL_PCT.to_string()),
+        ("quota", &s.compact_handoff_quota_pct.to_string()),
+    ]);
+    if s.allow_remote_launch { on } else { format!("{on}\n{}", text("zh-Hant", "headless.handoff_unseen", &[])) }
+}
+
+fn set_handoff(data_dir: &Path, set: HandoffSet) -> Result<String, String> {
+    bridge::update_settings(data_dir, |s| match set {
+        HandoffSet::Off => s.compact_handoff_off = true,
+        HandoffSet::On { n, quota_pct } => {
+            s.compact_handoff_off = false;
+            s.compact_handoff_n = n.unwrap_or(s.compact_handoff_n);
+            s.compact_handoff_quota_pct = quota_pct.unwrap_or(s.compact_handoff_quota_pct);
+        }
+    })?;
+    let now = bridge::read_settings(data_dir);
+    bridge::core::BridgeLog::new(Some(data_dir.join("bridge.log"))).line(&format!("remote handoff={} n={} quota={}", if now.compact_handoff_off { "off" } else { "on" }, now.compact_handoff_n, now.compact_handoff_quota_pct));
+    Ok(format!("{}\n{}", text("zh-Hant", "headless.handoff_saved", &[("file", &data_dir.join("bridge.json").to_string_lossy())]), handoff_text(&now)))
+}
+
 pub fn execute(data_dir: &Path, cmd: RemoteCmd) -> Result<String, String> {
     match cmd {
         RemoteCmd::Status => {
@@ -135,8 +187,11 @@ pub fn execute(data_dir: &Path, cmd: RemoteCmd) -> Result<String, String> {
             });
             let key_line = crate::key_bind::status_line(crate::key_bind::read_state(data_dir));
             let pending = crate::settings::account_security::pending_note(crate::settings::account_security::known(data_dir)).map(|n| format!("{n}\n")).unwrap_or_default();
-            Ok(format!("{pending}{}\n{key_line}\n{phones}", status_text(&bridge::read_settings(data_dir))))
+            let now = bridge::read_settings(data_dir);
+            Ok(format!("{pending}{}\n{}\n{key_line}\n{phones}", status_text(&now), handoff_text(&now)))
         }
+        RemoteCmd::Handoff(None) => Ok(handoff_text(&bridge::read_settings(data_dir))),
+        RemoteCmd::Handoff(Some(set)) => set_handoff(data_dir, set),
         RemoteCmd::ForgetPhone(who) => forget_phone(data_dir, &who),
         RemoteCmd::Pair(_) => Err(PAIR_NEEDS_BACKEND.to_string()),
         RemoteCmd::Bind => Err(BIND_NEEDS_BACKEND.to_string()),
@@ -330,11 +385,54 @@ mod tests {
     }
 
     #[test]
+    fn _8607_解析_自動交接的開關與數字_超出範圍講白話() {
+        let on = |n, quota_pct| RemoteCmd::Handoff(Some(HandoffSet::On { n, quota_pct }));
+        for (args, want) in [
+            (&["handoff"][..], RemoteCmd::Handoff(None)),
+            (&["handoff", "status"], RemoteCmd::Handoff(None)),
+            (&["handoff", "off"], RemoteCmd::Handoff(Some(HandoffSet::Off))),
+            (&["handoff", "on"], on(None, None)),
+            (&["handoff", "on", "5"], on(Some(5), None)),
+            (&["handoff", "on", "2", "99"], on(Some(2), Some(99))),
+        ] {
+            assert_eq!(parse(&a(args)), Ok(want), "{args:?}");
+        }
+        assert_eq!(parse(&a(&["handoff", "on", "11"])).unwrap_err(), "壓縮次數要填 2 到 10 的整數，不認得：11");
+        assert_eq!(parse(&a(&["handoff", "on", "3", "100"])).unwrap_err(), "總額度百分比要填 50 到 99 的整數，不認得：100");
+        for bad in [&["handoff", "maybe"][..], &["handoff", "off", "3"], &["handoff", "on", "x"], &["handoff", "on", "3", "98", "1"]] {
+            assert!(parse(&a(bad)).is_err(), "{bad:?}");
+        }
+        assert!(crate::headless::usage().contains("remote handoff on|off"));
+    }
+
+    #[test]
+    fn _8607_自動交接預設開_改了存進橋讀的那份設定_別的設定不動() {
+        let d = tempfile::tempdir().unwrap();
+        bridge::update_settings(d.path(), |s| s.auto_resume_off = true).unwrap();
+        let run = |args: &[&str]| execute(d.path(), parse(&a(args)).unwrap()).unwrap();
+        let first = run(&["status"]);
+        assert!(first.contains("：開，次數 3、總額度 98%。") && first.contains("壓縮過 2 次後，用量再到 80%"), "預設跟電腦版一樣：{first}");
+        assert!(run(&["handoff", "on", "5", "90"]).contains("：開，次數 5、總額度 90%。"));
+        for remote in [true, false] {
+            crate::settings::account_security::put(d.path(), "remote_launch", remote).unwrap();
+            assert_eq!(run(&["handoff"]).contains("遠端管理關著，新視窗你會看不到"), !remote);
+        }
+        assert!(run(&["handoff", "off"]).contains("：關，只寄信提醒你"));
+        let s = bridge::read_settings(d.path());
+        assert!(s.compact_handoff_off && s.auto_resume_off && (s.compact_handoff_n, s.compact_handoff_quota_pct) == (5, 90));
+        run(&["handoff", "on"]);
+        let s = bridge::read_settings(d.path());
+        assert!(!s.compact_handoff_off && (s.compact_handoff_n, s.compact_handoff_quota_pct) == (5, 90), "只打 on 沿用上次的數字");
+        assert!(std::fs::read_to_string(d.path().join("bridge.log")).unwrap().contains("remote handoff=on n=5 quota=90"));
+    }
+
+    #[test]
     fn 寫不進去_回白話句_不假裝成功() {
         let d = tempfile::tempdir().unwrap();
         // 資料夾位置被一個檔案佔住：bridge.json 沒辦法建
         let f = d.path().join("file");
         std::fs::write(&f, "x").unwrap();
         assert!(execute(&f, RemoteCmd::Set(Which::Manage, true)).is_err());
+        assert!(execute(&f, RemoteCmd::Handoff(Some(HandoffSet::Off))).is_err());
     }
 }

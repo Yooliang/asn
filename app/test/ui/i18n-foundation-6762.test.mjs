@@ -64,15 +64,15 @@ function rustViolations(source, file) {
   if (file.endsWith('util/i18n.rs')) return []
   const calls = [...source.matchAll(/\bi18n::(?:text|fixed)\s*\(/g)]
   const names = new Set()
-  for (const m of source.matchAll(/\buse\s+[^;]*?\bi18n::text(?:\s+as\s+([A-Za-z_]\w*))?\s*;/g)) names.add(m[1] ?? 'text')
+  for (const m of source.matchAll(/\buse\s+[^;]*?\bi18n::(text|fixed)(?:\s+as\s+([A-Za-z_]\w*))?\s*;/g)) names.add(m[2] ?? m[1])
   for (const m of source.matchAll(/\buse\s+[^;]*?\bi18n::\{([^}]*)\}[\s}]*;/g)) {
     for (const part of m[1].split(',')) {
-      const binding = part.trim().match(/^text(?:\s+as\s+([A-Za-z_]\w*))?$/)
-      if (binding) names.add(binding[1] ?? 'text')
+      const binding = part.trim().match(/^(text|fixed)(?:\s+as\s+([A-Za-z_]\w*))?$/)
+      if (binding) names.add(binding[2] ?? binding[1])
     }
   }
   for (const m of source.matchAll(/\buse\s+[^;]*?\bi18n\s+as\s+([A-Za-z_]\w*)\s*;/g)) {
-    calls.push(...source.matchAll(new RegExp(`(?<![\\w:])${m[1]}::text\\s*\\(`, 'g')))
+    calls.push(...source.matchAll(new RegExp(`(?<![\\w:])${m[1]}::(?:text|fixed)\\s*\\(`, 'g')))
   }
   for (const name of names) calls.push(...source.matchAll(new RegExp(`(?<![\\w:])${name}\\s*\\(`, 'g')))
   const violations = []
@@ -88,7 +88,9 @@ function rustViolations(source, file) {
     skip()
     if (source[at] === '&') { at++; skip() }
     if (source[at] === '"') {
-      violations.push(...checkKey(file, source, m.index, readQuoted(source, at).text, false))
+      const key = readQuoted(source, at).text
+      violations.push(...checkKey(file, source, m.index, key, false))
+      if (/\bfixed\s*\($/.test(m[0]) && /\{\w+\}/.test(CATALOG[key]?.['zh-Hant'] ?? '')) violations.push(`${file}：${key} 有要填的字，fixed 不會填，改用 text`)
     } else if (source.startsWith('format!', at)) {
       const open = source.indexOf('"', at)
       const { text } = readQuoted(source, open)
@@ -139,6 +141,8 @@ test('#6762 打錯鍵就紅：Rust 呼叫 text 的字面鍵要在字串表裡，
   assert.equal(rustViolations('i18n::text(lang, "toString", &[])\n', 'x.rs').length, 1)
   assert.deepEqual(rustViolations('i18n::fixed(lang, "common.cancel")\n', 'x.rs'), [])
   assert.equal(rustViolations('i18n::fixed(lang, "common.cancle")\n', 'x.rs').length, 1)
+  assert.equal(rustViolations('use crate::util::i18n::fixed;\nfixed(lang, "common.cancle")\n', 'x.rs').length, 1)
+  assert.equal(rustViolations('i18n::fixed(lang, "handoff.no_folder")\n', 'x.rs').length, 1)
 })
 
 test('#6762 現行畫面與 Rust 程式呼叫 t／text 的鍵都對得上字串表', () => {
