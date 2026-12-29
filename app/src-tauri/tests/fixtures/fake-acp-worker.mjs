@@ -128,6 +128,12 @@ async function prompt(m) {
     backgrounded(sid, t[1])
     completed(sid, t[1], false)
   }
+  if ((t = /@@TOOK\s+(\S+)/.exec(body))) {
+    backgrounded(sid, t[1])
+    completed(sid, t[1], true)
+  }
+  if ((t = /@@DONE\s+(\S+)/.exec(body))) completed(sid, t[1], true)
+  if (/@@CRASH/.test(body)) return process.stdout.write('', () => process.exit(1))
   if ((t = /@@AUTH_ONCE\s+(\S+)(?:\s+([^\s=@]+)=(\S+))?/.exec(body)) && !fs.existsSync(t[1])) {
     fs.writeFileSync(t[1], '')
     const waited = /@@WAITED\s+(\S+)/.exec(body)?.[1]

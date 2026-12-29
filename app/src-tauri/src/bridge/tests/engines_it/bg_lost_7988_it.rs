@@ -103,3 +103,30 @@ async fn _7988_正在處理的那封中途當掉_只收到沒有做完() {
     settle(&mut h).await;
     assert!(!h.bodies().iter().any(|b| b.contains("還在背景做的事停掉了")), "{:?}", h.bodies());
 }
+
+#[tokio::test]
+async fn _7988_結果當輪就讀過_閒下來重開不多寄() {
+    let (mut h, admin, _dir) = grok().await;
+    h.put_pull(to_agent(1, "Gemini", "@@TOOK 分身")).await;
+    answered(&mut h, &[1]).await;
+    wait_not_busy(&admin, "Gemini").await;
+    admin.restart("Gemini").unwrap();
+    settle(&mut h).await;
+    assert_eq!(replies(&h, 1).len(), 1, "{:?}", h.fr.sent());
+}
+
+#[tokio::test]
+async fn _7988_上一封的做完了還沒說_處理下一封時出錯換程式或當掉_上一封收到一句() {
+    for how in ["@@AUTH_ONCE", "@@CRASH"] {
+        let (mut h, admin, dir) = grok().await;
+        let (never, mark) = (dir.path().join("never"), dir.path().join("mark"));
+        h.put_pull(to_agent(1, "Gemini", &format!("@@BG 建置={}", never.display()))).await;
+        answered(&mut h, &[1]).await;
+        wait_not_busy(&admin, "Gemini").await;
+        h.put_pull(to_agent(2, "Gemini", &format!("@@DONE 建置 {how} {}", mark.display()))).await;
+        h.wait(how, |h| replies(h, 1).len() == 2).await;
+        settle(&mut h).await;
+        let got = replies(&h, 1);
+        assert!(got.len() == 2 && got[1].ends_with(STOPPED), "{how}：{got:?}");
+    }
+}

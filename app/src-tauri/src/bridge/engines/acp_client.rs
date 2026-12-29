@@ -206,7 +206,7 @@ impl AcpClient {
         self.chunks.lock().unwrap().entry(sid.to_string()).or_default().begin();
         *self.main.lock().unwrap() = sid.to_string();
         let r = self.rpc.request("session/prompt", json!({ "sessionId": sid, "prompt": [{ "type": "text", "text": text }] }), timeout_ms).await;
-        if self.alive() {
+        if r.is_ok() {
             self.chunks.lock().unwrap().entry(sid.to_string()).or_default().over();
         }
         let r = r?;
