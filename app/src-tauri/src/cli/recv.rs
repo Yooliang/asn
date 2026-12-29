@@ -329,7 +329,7 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
                     retry_at = None;
                 }
                 Err(e) => {
-                    log(io, &format!("pull failed ({why}): {e}"));
+                    log(io, &format!("pull failed ({why}): {}", explain(e)));
                     let d = steps[fail_step.min(steps.len() - 1)];
                     fail_step = (fail_step + 1).min(steps.len() - 1);
                     retry_at = Some(tokio::time::Instant::now() + Duration::from_millis(d));

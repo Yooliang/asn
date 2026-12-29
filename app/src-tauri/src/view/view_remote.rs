@@ -185,6 +185,7 @@ pub fn start_error_text(err: &str, scope: view_handshake::Scope) -> &'static str
     use view_handshake::Scope;
     let code = err.split_whitespace().last().unwrap_or("");
     match (code, scope) {
+        (crate::relay::TENANT_INACTIVE, _) => crate::relay::TENANT_INACTIVE_TEXT,
         ("clock_off", _) => "這台設備的時間不準，所以看不了。請到系統設定打開「自動設定時間」，再試一次",
         ("busy", Scope::Input) => "你的另一台設備正在那台電腦打字，請先結束那邊，再試一次。沒有別台在打字的話，過幾分鐘再試",
         ("busy", Scope::View) => "你已經有三個畫面在看那台電腦，請先關掉一個，再試一次",
