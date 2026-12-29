@@ -85,7 +85,7 @@ impl Far {
 
 #[tokio::test]
 async fn _6208_旗標沒開_連線再健康也照原節奏_不記也不補拉() {
-    for settings in [on(), None, Some(json!({"version": 1, "link_slow_poll": true})), Some(json!({"link_enabled": true, "link_slow_poll": "true"}))] {
+    for settings in [on(), None, Some(json!({"version": 1, "link_enabled": false, "link_slow_poll": true})), Some(json!({"link_enabled": true, "link_slow_poll": "true"}))] {
         let mut far = far(settings.clone(), false, quick()).await;
         tokio::time::sleep(Duration::from_millis(400)).await;
         assert_eq!(far.polls.every(Poll::Mail, BASE), BASE, "{settings:?}");
@@ -252,6 +252,7 @@ async fn _8860_後台發憑證時說會推哪幾種指令_連線穩定又補漏�
         let far = far_with(vec![said(cmds.clone())], slow_on(), false, quick()).await;
         let _ear = far.rig.relay.link.subscribe();
         far.until(SLOW).await;
+        far.rig.relay.link.polls.bell(true);
         far.rig.relay.link.waiting_heard(&crate::link_asks_tests::none_waiting());
         let from = tokio::time::Instant::now();
         let waits: Vec<Ask> = Ask::ALL.into_iter().filter(|a| far.polls.next(&[*a], BASE, from) > from + BASE).collect();

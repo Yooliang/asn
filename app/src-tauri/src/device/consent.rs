@@ -257,7 +257,7 @@ pub fn prompt_name(peer: &crate::device_id::KnownPeer) -> &str {
 }
 
 pub fn describe(action: Action, local_name: &str, node: &str, fp_grouped: &str) -> String {
-    let cleaned: String = crate::device_id::clean_owner_name(local_name).chars().take(NAME_SHOW_MAX).collect();
+    let cleaned = crate::text_clip::clip_utf16(&crate::device_id::clean_owner_name(local_name), NAME_SHOW_MAX);
     let name = if cleaned.trim().is_empty() { format!("「{}」", crate::device_id::unnamed_clue(node, false)) } else { format!("「{}」", cleaned.trim()) };
     let fp: String = fp_grouped.chars().filter(|c| !c.is_control()).take(9).collect();
     let tail = if fp.is_empty() { String::new() } else { format!("（{fp}）") };
@@ -343,6 +343,20 @@ mod tests {
             let longest = describe(act, &"長".repeat(500), "n", FPG);
             assert!(longest.ends_with("（a93c c519）") && longest.chars().count() <= DESC_MAX, "{longest}");
         }
+    }
+
+    #[test]
+    fn 確認框的長度照手機的算法算_五種句型都一樣() {
+        let units = |s: &str| s.encode_utf16().count();
+        for act in [Action::Confirm, Action::Forget, Action::Input, Action::Screen, Action::Restore] {
+            for one in ["長", "👍", "👍🏽", "🇹🇼", "e\u{301}"] {
+                let s = describe(act, &one.repeat(40), "n-x7k2", FPG);
+                let shown = format!("「{}」", one.repeat(NAME_SHOW_MAX / units(one)));
+                assert!(units(&s) <= DESC_MAX && s.ends_with("（a93c c519）") && s.contains(&shown), "{s}");
+            }
+        }
+        let piled = format!("e{}", "\u{301}".repeat(39));
+        assert_eq!(describe(Action::Confirm, &piled, "n-x7k2", FPG), "記住「電腦（X7K2）」（a93c c519）");
     }
 
     #[test]

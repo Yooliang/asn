@@ -69,7 +69,7 @@ impl Tempo {
 
     fn next(&self, asks: &[Ask], plain: Instant, from: Instant) -> Instant {
         match self.known {
-            Some(k) if asks.iter().all(|a| k.asks.has(*a)) => plain.max(k.until.min(from + self.span(ASK_FLOOR))),
+            Some(k) if self.bell && asks.iter().all(|a| k.asks.has(*a)) => plain.max(k.until.min(from + self.span(ASK_FLOOR))),
             _ => plain,
         }
     }

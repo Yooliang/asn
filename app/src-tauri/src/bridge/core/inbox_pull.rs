@@ -47,7 +47,7 @@ impl Core {
     }
 
     pub(crate) fn ops_wait(&self, polls: &PollWatch, asked: Instant) -> bool {
-        polls.next(&OPS, Duration::ZERO, asked) > Instant::now() && self.ops_settled()
+        polls.next(&OPS, Duration::ZERO, asked) > Instant::now() && self.ops_settled() && !self.rooms_unrung()
     }
 
     async fn pull_ops(&mut self, now: u64) {
