@@ -35,14 +35,14 @@ impl Effort {
     }
 
     pub fn not_listed(&self, level: &str) -> String {
-        format!("目前的型號沒有「{level}」這一檔思考強度。可選：{}", self.levels.join("、"))
+        crate::i18n::text("zh-Hant", "effort.not_listed", &[("level", level), ("levels", &self.levels.join("、"))])
     }
 }
 
 pub fn ready(client: Option<Arc<AcpClient>>, sid: String) -> Result<(Arc<AcpClient>, String), String> {
-    let client = client.ok_or("工作者沒有在跑")?;
+    let client = client.ok_or_else(|| crate::i18n::fixed("zh-Hant", "effort.not_running"))?;
     if sid.is_empty() {
-        return Err("工作者還沒有對話，稍後再試".into());
+        return Err(crate::i18n::fixed("zh-Hant", "effort.no_talk").into());
     }
     Ok((client, sid))
 }
@@ -50,20 +50,23 @@ pub fn ready(client: Option<Arc<AcpClient>>, sid: String) -> Result<(Arc<AcpClie
 pub async fn switch(client: Option<Arc<AcpClient>>, sid: String, level: String, log: Arc<dyn Fn(String) + Send + Sync>) -> Result<(), String> {
     let (client, sid) = ready(client, sid)?;
     client.set_effort(&sid, &level).await.map_err(|e| {
-        log(format!("調思考強度 {level} 被拒絕：{}", e.message));
-        "工作者拒絕調整思考強度".to_string()
+        log(format!("reasoning effort {level} refused: {}", e.message));
+        crate::i18n::fixed("zh-Hant", "effort.refused").to_string()
     })?;
     match client.effort(&sid) {
         Some(e) if e.now == level => Ok(()),
         other => {
-            log(format!("調思考強度 {level} 之後，工作者說目前是 {}", other.map(|e| e.now).unwrap_or_else(|| "沒有這一項".into())));
-            Err("思考強度沒有換成，請再試一次".into())
+            log(format!("reasoning effort {level} set, but the worker now says {}", other.map_or_else(|| "nothing".into(), |e| e.now)));
+            Err(crate::i18n::fixed("zh-Hant", "effort.not_changed").into())
         }
     }
 }
 
 pub const EFFORTS_FILE: &str = "acp-effort-choices.json";
-pub const NO_EFFORT: &str = "目前的型號不能調思考強度";
+
+pub fn no_effort() -> &'static str {
+    crate::i18n::fixed("zh-Hant", "effort.none")
+}
 
 #[cfg(test)]
 mod tests {

@@ -2,7 +2,7 @@
 //! 只動收發室自己啟動、記錄在案的驅動程序：結束的是驅動回報的那個 pid（帳本上的那一個），絕不用名稱比對找程序。
 use super::Worker;
 use crate::bridge::engines::acp_config::WorkerCfg;
-use crate::bridge::engines::acp_effort::{Effort, NO_EFFORT};
+use crate::bridge::engines::acp_effort::{no_effort, Effort};
 use crate::partner::id::DisplayName;
 use std::path::Path;
 use std::sync::Arc;
@@ -302,19 +302,19 @@ impl Worker {
         let d = {
             let s = self.st.lock().unwrap();
             if s.admin_stopped {
-                return Err("這個工作者已經關閉了，先「重開」再調思考強度".into());
+                return Err(crate::i18n::fixed("zh-Hant", "effort.closed").into());
             }
             Self::admin_busy(&s)?;
-            s.driver.clone().filter(|d| d.alive()).ok_or("工作者沒有在跑，先「重開」再調思考強度")?
+            s.driver.clone().filter(|d| d.alive()).ok_or_else(|| crate::i18n::fixed("zh-Hant", "effort.stopped"))?
         };
-        let e = d.effort().ok_or(NO_EFFORT)?;
+        let e = d.effort().ok_or_else(no_effort)?;
         if !e.has(level) {
             return Err(e.not_listed(level));
         }
         let (pid, want) = (d.pid(), level.to_string());
         run_blocking(async move { d.set_effort(want).await }, SET_MODEL_WAIT)??;
         self.remember_effort(level);
-        self.log(format!("遠端管理：思考強度改為 {level}（沒有重開）"));
+        self.log(format!("remote op: reasoning effort set to {level} without restarting"));
         Ok(pid)
     }
 
@@ -327,9 +327,9 @@ impl Worker {
     }
 
     fn remember_effort(&self, level: &str) {
-        let saved = self.effort_key().ok_or_else(|| "這位夥伴的設定不完整或和別位重複".to_string()).and_then(|k| crate::bridge::engines::acp_models::set(&self.effort_file(), &k, level));
+        let saved = self.effort_key().ok_or_else(|| crate::i18n::fixed("zh-Hant", "effort.not_kept").to_string()).and_then(|k| crate::bridge::engines::acp_models::set(&self.effort_file(), &k, level));
         if let Err(e) = saved {
-            self.log(format!("記不下思考強度，重開後會回到預設：{e}"));
+            self.log(format!("reasoning effort not saved, a restart goes back to the default: {e}"));
         }
     }
 
@@ -338,8 +338,8 @@ impl Worker {
         let Some(e) = d.effort().filter(|e| e.now != want) else { return };
         let done = if e.has(&want) { d.set_effort(want.clone()).await } else { Err(e.not_listed(&want)) };
         self.log(match done {
-            Ok(()) => format!("已套用記下的思考強度 {want}"),
-            Err(why) => format!("沒有套用記下的思考強度 {want}，照預設跑：{why}"),
+            Ok(()) => format!("saved reasoning effort {want} applied"),
+            Err(why) => format!("saved reasoning effort {want} not applied, running on the default: {why}"),
         });
     }
 

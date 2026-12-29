@@ -41,7 +41,7 @@ impl Worker {
     fn tell_owing(&self, left: &[Live]) {
         let mails = self.st.lock().unwrap().asides.owed(left).into_iter().map(|(j, names)| (j.id, names)).collect();
         if self.i.events.send(EngineEvent::Owing { worker_id: self.i.cfg.worker_id.clone(), mails }).is_err() {
-            self.log("還在跑的背景工作沒有記到，ASN 重開時不會告訴交代的人");
+            self.log("running background work was not recorded; its askers will not be told after an ASN restart");
         }
     }
 
@@ -80,18 +80,18 @@ impl Worker {
                 drop(s);
                 self.tell_owing(&self.background());
                 if self.i.events.send(EngineEvent::RosterChanged("acp")).is_err() {
-                    self.log("背景工作的件數變了，名單沒有通知到");
+                    self.log("background work count changed, but the roster was not told");
                 }
             }
             Aside::Lost(left) => {
                 let told = s.asides.owed(&left);
                 drop(s);
                 self.tell_owing(&[]);
-                self.log(format!("程序結束時還有 {} 件背景工作在跑，要告訴 {} 封信的寄件人", left.len(), told.len()));
+                self.log(format!("process ended with {} background jobs running; telling the senders of {} messages", left.len(), told.len()));
                 for (job, names) in told {
                     let text = background_lost(&self.i.cfg.name, &names);
                     if self.i.events.send(EngineEvent::Later { from: self.i.cfg.name.clone(), id: job.id.clone(), text }).is_err() {
-                        self.log(format!("背景工作停了，沒有告訴到寄件人（信 {}）", job.id));
+                        self.log(format!("background work stopped, but the sender was not told (mail {})", job.id));
                     }
                 }
             }

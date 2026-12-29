@@ -44,7 +44,7 @@ pub trait LaunchEnv: Send + Sync {
         self.start(config, profile, title, cwd, pi_args, model)
     }
     fn bg_model_listed(&self, _vendor: crate::agent_tools::models::Vendor, _model: &str) -> Result<bool, String> {
-        Err(BG_LIST_UNREADABLE.into())
+        Err(bg_list_unreadable().into())
     }
     /// 這台電腦上有沒有同名而且還活著的夥伴視窗（#654）：名單快取之外再即時查一次（程序編號、啟動時間都核對），
     /// 擋住「名單還沒更新、視窗還沒上線」時遠端又開出第二個同名視窗。預設沒有（測試用的環境不用查）
@@ -356,7 +356,7 @@ impl SystemEnv {
 
 pub(crate) fn bg_listed<'a>(status: crate::agent_tools::models::Status, ids: impl IntoIterator<Item = &'a str>, model: &str) -> Result<bool, String> {
     if status != crate::agent_tools::models::Status::Ok {
-        return Err(BG_LIST_UNREADABLE.into());
+        return Err(bg_list_unreadable().into());
     }
     Ok(ids.into_iter().any(|id| id == model))
 }
@@ -788,7 +788,7 @@ mod remote_model;
 mod report;
 mod stuck;
 #[allow(unused_imports)]
-pub use self::hints::{headless_closed_reason, headless_hint, setup_error, HEADLESS_NO_CONFIG, BG_LIST_UNREADABLE, HEADLESS_CLOSED_NO_CONSENT, HEADLESS_CLOSED_NO_CWD, CLOSED_INBOX_MODE, CLOSED_RESPOND_MODE, HEADLESS_NO_TERM, BG_HINT, CLOSED_NO_CONSENT, CLOSED_NO_CWD, CLOSED_NO_PROFILE, MODEL_BG_FORMAT, MODEL_BG_UNSUPPORTED, MODEL_TERM, MODEL_WITH_PI, NO_CONFIG, NO_CWD, NO_REMOTE_PROFILE, PI_HINT, TERM_EXTRA, TERM_NO_CONSENT, TERM_NO_SERVICE, TRUST_HINT, BG_CONFIRM_MS, WINDOW_CONFIRM_MS};
+pub use self::hints::{headless_closed_reason, headless_hint, setup_error, HEADLESS_NO_CONFIG, bg_list_unreadable, HEADLESS_CLOSED_NO_CONSENT, HEADLESS_CLOSED_NO_CWD, CLOSED_INBOX_MODE, CLOSED_RESPOND_MODE, HEADLESS_NO_TERM, BG_HINT, CLOSED_NO_CONSENT, CLOSED_NO_CWD, CLOSED_NO_PROFILE, MODEL_BG_FORMAT, MODEL_BG_UNSUPPORTED, MODEL_TERM, MODEL_WITH_PI, NO_CONFIG, NO_CWD, NO_REMOTE_PROFILE, PI_HINT, TERM_EXTRA, TERM_NO_CONSENT, TERM_NO_SERVICE, TRUST_HINT, BG_CONFIRM_MS, WINDOW_CONFIRM_MS};
 #[allow(unused_imports)]
 use self::remote_model::{bg_model_valid, remote_model_vendors};
 #[allow(unused_imports)]

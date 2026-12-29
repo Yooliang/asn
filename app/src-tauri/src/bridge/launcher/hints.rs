@@ -38,7 +38,9 @@ pub const MODEL_BG_UNSUPPORTED: &str = "這個背景夥伴開新夥伴時還不�
 
 pub const MODEL_BG_FORMAT: &str = "這個型號代號背景夥伴還不能用（只能用英數與 . _ -），請換一個";
 
-pub const BG_LIST_UNREADABLE: &str = "這台電腦現在讀不到型號清單，請稍後再試";
+pub fn bg_list_unreadable() -> &'static str {
+    crate::i18n::fixed("zh-Hant", "model.list_unreadable")
+}
 
 pub const TERM_NO_CONSENT: &str = "這台電腦沒有開啟「允許我的其他設備替你的電腦開新夥伴」";
 

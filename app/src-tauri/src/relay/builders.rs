@@ -310,7 +310,7 @@ pub fn build_acct_switch_body(node: &str, vendor: &str, email: &str, client_id: 
         return Err("設備代號不對".into());
     }
     if !PHONE_SWITCH_VENDORS.contains(&vendor) {
-        return Err("這個服務的帳號還不能從這裡切換".into());
+        return Err(crate::i18n::fixed("zh-Hant", "account.switch_not_here").into());
     }
     let email = acct_email(email).ok_or("email 格式不對")?;
     Ok(with_press_id(json!({ "node": node, "vendor": vendor, "email": email }), client_id))

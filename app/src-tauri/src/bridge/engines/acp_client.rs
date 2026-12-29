@@ -12,7 +12,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use super::acp_aside::{Aside, Talk};
 use super::acp_board::{Board, Live};
-use super::acp_effort::{effort_of, Effort, NO_EFFORT};
+use super::acp_effort::{effort_of, no_effort, Effort};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ContextRead {
@@ -264,7 +264,7 @@ impl AcpClient {
         Ok(r)
     }
     pub async fn set_effort(&self, sid: &str, level: &str) -> Result<(), RpcError> {
-        let option = self.effort(sid).ok_or_else(|| RpcError { message: NO_EFFORT.into(), code: None })?.option;
+        let option = self.effort(sid).ok_or_else(|| RpcError { message: no_effort().into(), code: None })?.option;
         self.set_option(sid, &option, level).await.map(|_| ())
     }
     pub fn effort(&self, sid: &str) -> Option<Effort> {

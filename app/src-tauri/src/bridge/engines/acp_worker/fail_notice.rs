@@ -12,8 +12,8 @@ pub fn half_done(who: &str, what: &str) -> String {
 
 pub(in crate::bridge) fn background_lost(who: &str, names: &[String]) -> String {
     let named: Vec<String> = names.iter().filter(|n| !n.is_empty()).map(|n| format!("「{n}」")).collect();
-    let which = if named.len() == names.len() { named.join("、") } else { format!("{} 件", names.len()) };
-    format!("{who} 的背景工作停了，結果不會寄回來：{which}。要的話請再交代一次。")
+    let which = if named.len() == names.len() { named.join("、") } else { crate::i18n::text("zh-Hant", "board.count", &[("n", &names.len().to_string())]) };
+    crate::i18n::text("zh-Hant", "board.stopped", &[("who", who), ("which", &which)])
 }
 
 pub(in crate::bridge::engines) fn program_name(command: &str) -> &str {

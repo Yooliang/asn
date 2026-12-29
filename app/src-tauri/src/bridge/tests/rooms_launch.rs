@@ -727,7 +727,7 @@ impl LaunchEnv for FakeEnv {
     fn bg_model_listed(&self, vendor: crate::agent_tools::models::Vendor, model: &str) -> Result<bool, String> {
         match if vendor == crate::agent_tools::models::Vendor::Grok { &self.grok_list } else { &self.agy_list } {
             Some(l) => Ok(l.iter().any(|m| m == model)),
-            None => Err(launcher::BG_LIST_UNREADABLE.into()),
+            None => Err(launcher::bg_list_unreadable().into()),
         }
     }
     fn start(&self, config: &LaunchConfig, profile: &str, name: &str, cwd: &str, pi_args: &[String], model: Option<&str>) -> Result<u32, String> {
@@ -1723,7 +1723,7 @@ async fn 遠端指定型號_用不上一律明確回_failed_不開窗不排佇�
     let cwd = l.proj.path().to_path_buf();
     l.h.fr.st.lock().unwrap().launches.push(lreq(1, "小格", &cwd, json!({"profile": "gemini", "model": "gemini-3.8-flash"})));
     l.h.core.pull("bell", T0).await;
-    assert_eq!(results(&l.h)[0]["detail"], launcher::BG_LIST_UNREADABLE);
+    assert_eq!(results(&l.h)[0]["detail"], launcher::bg_list_unreadable());
     assert!(l.env.enqueued.lock().unwrap().is_empty() && !models_file(&l.h).exists());
 }
 

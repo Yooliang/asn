@@ -189,10 +189,10 @@ pub(crate) trait OpsEnv: Send + Sync {
         crate::launch::local::start_pi_session(config, name, cwd, session_file, false)
     }
     fn grok_term_ready(&self, _config: &LaunchConfig) -> Result<(), String> {
-        Err(NO_GROK_TERM.into())
+        Err(crate::i18n::fixed("zh-Hant", "grok_adopt.no_term").into())
     }
     fn resume_grok(&self, _config: &LaunchConfig, _cwd: &str, _session_id: &str, _mode: Option<&str>, _titles: &[String]) -> Result<String, String> {
-        Err(NO_GROK_TERM.into())
+        Err(crate::i18n::fixed("zh-Hant", "grok_adopt.no_term").into())
     }
     fn launch_pi_fresh(&self, config: &LaunchConfig, name: &crate::partner::id::DisplayName, cwd: &str, session_id: &str, first_words: &str) -> Result<u32, String> {
         crate::launch::local::start_pi_fresh(config, name, cwd, session_id, first_words)
@@ -227,9 +227,7 @@ pub(crate) trait OpsEnv: Send + Sync {
     fn relabel_pi_terminal(&self, _old: &str, _new: &str) {}
 }
 
-const NO_GROK_TERM: &str = "這台電腦的 ASN 沒有終端畫面，不能接手 Grok";
 #[cfg(term_host)]
-const TERM_NOT_READY: &str = "終端服務還沒準備好，請稍後再試";
 
 pub(crate) struct SystemOpsEnv {
     pub data_dir: PathBuf,
@@ -312,11 +310,11 @@ impl OpsEnv for SystemOpsEnv {
     }
     #[cfg(term_host)]
     fn grok_term_ready(&self, config: &LaunchConfig) -> Result<(), String> {
-        crate::launch::term::grok_ready(&*crate::launch::term::global().ok_or(TERM_NOT_READY)?, config)
+        crate::launch::term::grok_ready(&*crate::launch::term::global().ok_or_else(|| crate::i18n::fixed("zh-Hant", "grok_adopt.term_not_ready"))?, config)
     }
     #[cfg(term_host)]
     fn resume_grok(&self, config: &LaunchConfig, cwd: &str, session_id: &str, mode: Option<&str>, titles: &[String]) -> Result<String, String> {
-        crate::launch::term::resume_grok(&*crate::launch::term::global().ok_or(TERM_NOT_READY)?, cwd, session_id, mode, titles, config)
+        crate::launch::term::resume_grok(&*crate::launch::term::global().ok_or_else(|| crate::i18n::fixed("zh-Hant", "grok_adopt.term_not_ready"))?, cwd, session_id, mode, titles, config)
     }
     fn session_partners(&self, session: &str) -> Vec<crate::launch::stuck_resume::PartnerRef> {
         #[cfg(desktop)]
@@ -436,16 +434,16 @@ impl Op {
             "info" => "查看詳情".into(),
             "rename" => format!("改名為「{}」", clean(&self.new_name, PARTNER_NAME_MAX)),
             "model" => match (clean(&self.model, 60), clean(&self.effort, 10)) {
-                (m, e) if e.is_empty() => format!("切換模型為 {m}"),
-                (m, e) if m.is_empty() => format!("切換思考強度為 {e}"),
-                (m, e) => format!("切換模型為 {m}、思考強度為 {e}"),
+                (m, e) if e.is_empty() => crate::i18n::text("zh-Hant", "partner.does_model", &[("model", &m)]),
+                (m, e) if m.is_empty() => crate::i18n::text("zh-Hant", "partner.does_effort", &[("effort", &e)]),
+                (m, e) => crate::i18n::text("zh-Hant", "partner.does_model_effort", &[("model", &m), ("effort", &e)]),
             },
             "close" => "關閉視窗".into(),
             "handover" => "換班接手".into(),
             "resume" => "喚醒視窗".into(),
             "restart" => "重開".into(),
-            INTERRUPT => crate::i18n::text("zh-Hant", "partner.interrupt", &[]),
-            NEW_CHAT => crate::i18n::text("zh-Hant", "partner.new_chat", &[]),
+            INTERRUPT => crate::i18n::fixed("zh-Hant", "partner.interrupt").into(),
+            NEW_CHAT => crate::i18n::fixed("zh-Hant", "partner.new_chat").into(),
             o => format!("不認得的動作 {}", clean(o, 20)),
         }
     }

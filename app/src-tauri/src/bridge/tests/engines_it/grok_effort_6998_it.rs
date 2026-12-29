@@ -33,7 +33,7 @@ async fn _6998_grok_調思考強度_不重開_下一輪就生效_換型號後照
     assert!(e.contains("沒有「xhigh」這一檔") && e.contains("low、high"), "換型號後檔位跟著換：{e}");
     set_effort_blocking(&admin, "Grok", "low").await.unwrap();
     set_model_blocking(&admin, "Grok", "grok-mini").await.unwrap();
-    assert_eq!(set_effort_blocking(&admin, "Grok", "low").await.unwrap_err(), engines::acp_effort::NO_EFFORT, "這個型號沒有檔位");
+    assert_eq!(set_effort_blocking(&admin, "Grok", "low").await.unwrap_err(), engines::acp_effort::no_effort(), "這個型號沒有檔位");
 }
 
 #[tokio::test]
@@ -43,11 +43,11 @@ async fn _6998_grok_調思考強度_它沒換成就說沒換成_沒列檔位的�
     let admin = ByShown(h.set.acp_admin().unwrap());
     wait_pid(&admin, "Grok", |_| true).await;
     assert!(set_effort_blocking(&admin, "Grok", "low").await.unwrap_err().contains("沒有換成"));
-    assert!(h.log_text().contains("調思考強度 low 之後，工作者說目前是 high"), "{}", h.log_text());
+    assert!(h.log_text().contains("reasoning effort low set, but the worker now says high"), "{}", h.log_text());
     let h2 = eh(Some(json!([grok])), &[("FAKE_ACP_MODELS", "grok-4.6")], "acp", &[]).await;
     let admin2 = ByShown(h2.set.acp_admin().unwrap());
     wait_pid(&admin2, "Grok", |_| true).await;
-    assert_eq!(set_effort_blocking(&admin2, "Grok", "low").await.unwrap_err(), engines::acp_effort::NO_EFFORT);
+    assert_eq!(set_effort_blocking(&admin2, "Grok", "low").await.unwrap_err(), engines::acp_effort::no_effort());
 }
 
 #[tokio::test]
@@ -121,7 +121,7 @@ async fn _6998_換去沒有這一檔的型號再換回來_還是調好的那一�
     set_effort_blocking(&admin, "Grok", "low").await.unwrap();
     set_model_blocking(&admin, "Grok", "grok-4.5").await.unwrap();
     assert_eq!(admin.info("Grok").unwrap()["effort"], "max");
-    assert!(h.log_text().contains("沒有套用記下的思考強度 low"), "{}", h.log_text());
+    assert!(h.log_text().contains("saved reasoning effort low not applied"), "{}", h.log_text());
     set_model_blocking(&admin, "Grok", "grok-4.6").await.unwrap();
     assert_eq!(admin.info("Grok").unwrap()["effort"], "low");
 }

@@ -11,12 +11,12 @@ type Runner<'a> = &'a dyn Fn(&[&str], Duration) -> Result<String, String>;
 
 pub fn latest_with(ask: Runner) -> Result<String, String> {
     if !parse::grok_help_has(&ask(&["--help"], HELP_TIMEOUT)?, "update") {
-        return Err("這一版的 grok 沒有查更新的指令".into());
+        return Err(crate::i18n::fixed("zh-Hant", "grok.no_update_check").into());
     }
-    let said: Value = serde_json::from_str(ask(&["update", "--check", "--json"], CHECK_TIMEOUT)?.trim()).map_err(|_| "grok 查更新的回答讀不懂".to_string())?;
+    let said: Value = serde_json::from_str(ask(&["update", "--check", "--json"], CHECK_TIMEOUT)?.trim()).map_err(|_| crate::i18n::text("zh-Hant", "grok.update_unreadable", &[]))?;
     match said.get("latestVersion").and_then(Value::as_str) {
         Some(v) if valid_version(v) => Ok(v.to_string()),
-        _ => Err(format!("grok 沒有查到最新版：{}", said.get("error").and_then(Value::as_str).unwrap_or("沒有寫原因"))),
+        _ => Err(crate::i18n::text("zh-Hant", "grok.no_latest", &[("why", said.get("error").and_then(Value::as_str).unwrap_or_else(|| crate::i18n::fixed("zh-Hant", "grok.no_reason")))])),
     }
 }
 
@@ -24,7 +24,7 @@ pub fn latest_here() -> Result<String, String> {
     latest_with(&|args, limit| {
         let mut env = models::grok_env_from(&models::os_vars());
         env.push((NO_SELF_UPDATE.0.into(), NO_SELF_UPDATE.1.into()));
-        let spec = models::spawn_for(Vendor::Grok, args, env, false).ok_or("找不到 grok")?;
+        let spec = models::spawn_for(Vendor::Grok, args, env, false).ok_or_else(|| crate::i18n::fixed("zh-Hant", "grok.not_found"))?;
         run::run_blocking(spec, limit).map_err(|e| e.reason(&format!("grok {}", args.join(" "))))
     })
 }

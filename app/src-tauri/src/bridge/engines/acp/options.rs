@@ -98,15 +98,15 @@ impl AcpDriver {
             return;
         }
         if !list.iter().any(|m| m == want) {
-            (self.a.log)(format!("記下的模型 {want} 不在這個 agent 列出的可選模型裡，照預設跑"));
+            (self.a.log)(format!("saved model {want} is not on this agent's list, running on the default"));
             return;
         }
         match self.send_model(client, sid, want).await {
             Ok(()) => {
                 self.sh.models.lock().unwrap().1 = Some(want.to_string());
-                (self.a.log)(format!("已套用記下的模型 {want}"));
+                (self.a.log)(format!("saved model {want} applied"));
             }
-            Err(e) => (self.a.log)(format!("套用記下的模型 {want} 失敗，照預設跑：{}", e.message)),
+            Err(e) => (self.a.log)(format!("saved model {want} not applied, running on the default: {}", e.message)),
         }
     }
 
@@ -129,7 +129,7 @@ impl AcpDriver {
             client.switched(value);
             return Ok(());
         }
-        fail(format!("送出 {model} 後，程式回報用的是 {}", runs.unwrap_or_else(|| "（沒有說）".into())))
+        fail(crate::i18n::text("zh-Hant", "model.other_in_use", &[("model", model), ("runs", runs.as_deref().unwrap_or_else(|| crate::i18n::fixed("zh-Hant", "model.not_told")))]))
     }
 }
 

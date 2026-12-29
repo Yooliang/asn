@@ -555,7 +555,7 @@ pub fn start_remote(terms: &LiveTerms, tool: &str, name: &str, cwd: &str, config
 pub(crate) fn grok_ready(terms: &LiveTerms, config: &LaunchConfig) -> Result<(), String> {
     terms.grok_ready(config)?;
     if !cli_detectable(config, "grok") {
-        return Err("這台電腦找不到 grok 的執行檔".into());
+        return Err(crate::i18n::fixed("zh-Hant", "grok.no_program").into());
     }
     terms.ensure_config()
 }

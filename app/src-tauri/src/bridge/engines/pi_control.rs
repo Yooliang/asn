@@ -281,7 +281,7 @@ pub fn run_command(home: &Path, sid: &str, command: &str, args: &str, env: &SetM
 }
 
 fn withdraw(home: &Path, sid: &str, id: &str) -> Result<(), String> {
-    withdraw_request(home, sid, id).map_err(|e| format!("pi 沒有回應，這個請求也收不回來，之後可能會照做：{e}"))
+    withdraw_request(home, sid, id).map_err(|e| crate::i18n::text("zh-Hant", "pi.not_withdrawn", &[("why", &e.to_string())]))
 }
 
 fn await_request(home: &Path, sid: &str, id: &str, env: &SetModelEnv, mut queued_v: Value, outcome: impl Fn(&Value) -> Result<Value, String>) -> Result<Value, String> {

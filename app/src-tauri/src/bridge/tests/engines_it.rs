@@ -1669,7 +1669,7 @@ async fn acp_切換模型_原生切換不重開_下一輪用新模型_對話接�
     h.put_pull(to_agent(3, "Grok", "三")).await;
     h.wait("回覆3", |h| h.fr.sent().len() == 3).await;
     assert!(h.bodies()[2].contains("模型=grok-4.6"), "重開後照新模型：{}", h.bodies()[2]);
-    assert!(h.log_text().contains("已套用記下的模型 grok-4.6"), "{}", h.log_text());
+    assert!(h.log_text().contains("saved model grok-4.6 applied"), "{}", h.log_text());
 }
 
 #[tokio::test]
@@ -1709,7 +1709,7 @@ async fn acp_記下的模型檔壞了_照原設定啟動並記log_記下的模�
     h.put_pull(to_agent(2, "Grok", "二")).await;
     h.wait("回覆2", |h| h.fr.sent().len() == 2).await;
     assert!(h.bodies()[1].contains("模型=grok-4.7"), "{}", h.bodies()[1]);
-    assert!(h.log_text().contains("記下的模型 grok-0 不在這個 agent 列出的可選模型裡，照預設跑"), "{}", h.log_text());
+    assert!(h.log_text().contains("saved model grok-0 is not on this agent's list"), "{}", h.log_text());
 }
 
 #[tokio::test]

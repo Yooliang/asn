@@ -27,7 +27,7 @@ pub trait AcpAdmin: Send + Sync {
         Err("這台電腦的 ASN 還不能切換這類工作者的模型".into())
     }
     fn set_effort(&self, _key: &WorkerKey, _level: &str) -> Result<Value, String> {
-        Err(super::acp_effort::NO_EFFORT.into())
+        Err(super::acp_effort::no_effort().into())
     }
     /// 移除這個夥伴：結束程序，從名冊與記下的模型刪掉；中途失敗就回報做到哪一步
     fn remove(&self, _key: &WorkerKey) -> Result<Value, String> {

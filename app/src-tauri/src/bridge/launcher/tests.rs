@@ -245,7 +245,7 @@ fn 排進佇列_型號寫進那一行_消化端_parse_line_讀得回同一個型
 fn 背景型號清單核對_不是_ok_讀不到_清單沒有回_false_有才放行() {
     use crate::agent_tools::models::Status;
     for st in [Status::Unavailable, Status::Error, Status::Pending] {
-        assert_eq!(bg_listed(st, ["gemini-3-pro"], "gemini-3-pro").unwrap_err(), BG_LIST_UNREADABLE, "{st:?} 要回讀不到，就算清單裡有也一樣");
+        assert_eq!(bg_listed(st, ["gemini-3-pro"], "gemini-3-pro").unwrap_err(), bg_list_unreadable(), "{st:?} 要回讀不到，就算清單裡有也一樣");
     }
     assert_eq!(bg_listed(Status::Ok, ["a", "b"], "gemini-3-pro"), Ok(false), "清單沒有這個型號不能放行");
     assert_eq!(bg_listed(Status::Ok, ["a", "gemini-3-pro"], "gemini-3-pro"), Ok(true));
