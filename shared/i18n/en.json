@@ -255,6 +255,7 @@
   "widget.reset_day": "Resets {day}",
   "widget.reset_hours": "Resets in about {hours} h",
   "widget.reset_minutes": "Resets in about {minutes} min",
+  "widget.stuck": "That did not work, please try again",
   "widget.title": "Quota left",
   "widget.today": "today",
   "widget.tray": "Quota widget",

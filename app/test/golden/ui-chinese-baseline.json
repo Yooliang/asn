@@ -359,8 +359,6 @@
     "app/ui/pages/onboard/onboard.html": 3,
     "app/ui/pages/panel/panel.html": 4,
     "app/ui/pages/panel/panel.js": 4,
-    "app/ui/pages/quota-widget/quota-widget.html": 1,
-    "app/ui/pages/quota-widget/quota-widget.js": 9,
     "app/ui/pages/setup-progress/setup-progress.html": 2,
     "app/ui/pages/shot/shot.html": 3,
     "app/ui/pages/toast/toast.html": 1,

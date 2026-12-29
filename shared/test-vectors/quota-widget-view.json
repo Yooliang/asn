@@ -1604,7 +1604,7 @@
             "week": null,
             "reset": "",
             "word": {
-              "text": "要重新登入",
+              "text": "登入過期",
               "level": "low"
             },
             "ring": {
@@ -1614,7 +1614,7 @@
                 "level": "none"
               },
               "lines": [
-                "要重新登入"
+                "登入過期"
               ]
             }
           },
@@ -1805,7 +1805,7 @@
             "week": null,
             "reset": "",
             "word": {
-              "text": "要重新登入",
+              "text": "登入過期",
               "level": "low"
             },
             "ring": {
@@ -1815,7 +1815,7 @@
                 "level": "none"
               },
               "lines": [
-                "要重新登入"
+                "登入過期"
               ]
             }
           },
@@ -2797,7 +2797,7 @@
             "week": null,
             "reset": "",
             "word": {
-              "text": "要重新登入",
+              "text": "登入過期",
               "level": "low"
             },
             "ring": {
@@ -2807,7 +2807,7 @@
                 "level": "none"
               },
               "lines": [
-                "要重新登入"
+                "登入過期"
               ]
             }
           },
@@ -2900,7 +2900,7 @@
               "level": "none"
             },
             "reset": "",
-            "reset_line": "要重新登入"
+            "reset_line": "登入過期"
           },
           {
             "key": "deepseek|lin.home@example.com",

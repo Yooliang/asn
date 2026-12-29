@@ -12,8 +12,8 @@ fn ask(max_rows: usize) -> Ask<'static> {
     Ask { now: ms(NOW), offset_min: 480, lang: "zh-Hant", max_rows }
 }
 
-fn win(window: &str, pct: u8, resets_at: &str) -> Value {
-    json!({ "name": window, "left_pct": pct, "resets_at": resets_at, "read_at": "2026-12-28T23:55:00Z", "read_node": "N" })
+fn win(span: &str, pct: u8, resets_at: &str) -> Value {
+    json!({ "name": span, "left_pct": pct, "resets_at": resets_at, "read_at": "2026-12-28T23:55:00Z", "read_node": "N" })
 }
 
 fn entry(vendor: &str, account: &str, windows: Vec<Value>) -> Value {
@@ -102,7 +102,7 @@ fn 要重新登入和讀不到的寫字並排最後_收起來時寫幾個要重�
     assert_eq!(names(&v.rows), ["claude ok"]);
     assert_eq!(v.more, "還有 2 個帳號，1 個要重新登入");
     let words: Vec<&str> = v.all.iter().filter_map(|r| r.word.as_ref()).map(|w| w.text.as_str()).collect();
-    assert_eq!(words, ["要重新登入", "讀不到"]);
+    assert_eq!(words, ["登入過期", "讀不到"]);
     assert!(v.all.iter().filter(|r| r.word.is_some()).all(|r| r.five.is_none() && r.week.is_none() && r.reset.is_empty()));
     assert_eq!(v.foot[0].text, "Claude lost 登入過期，用這個帳號開一次 Claude 就會恢復");
 }

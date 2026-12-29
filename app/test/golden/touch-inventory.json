@@ -191,6 +191,15 @@
    "test": "test/ui/nomenu.test.mjs"
   },
   {
+   "key": "contextmenu|ui/pages/quota-widget/quota-widget.js|blockContextMenu(document)",
+   "kind": "contextmenu",
+   "file": "ui/pages/quota-widget/quota-widget.js",
+   "anchor": "blockContextMenu(document)",
+   "status": "例外",
+   "note": "擋瀏覽器原生右鍵選單，這個小視窗沒有輸入欄",
+   "test": "test/ui/nomenu.test.mjs"
+  },
+  {
    "key": "contextmenu|ui/pages/setup-progress/setup-progress.js|blockContextMenu(document)",
    "kind": "contextmenu",
    "file": "ui/pages/setup-progress/setup-progress.js",
@@ -342,6 +351,33 @@
    "status": "已有觸控替代",
    "note": "點按同樣開關子選單（@click subEvent），hover 只是滑鼠捷徑",
    "test": "test/ui/menu-place.test.mjs"
+  },
+  {
+   "key": "hover|ui/pages/quota-widget/quota-widget.css|.qw:hover .qw-tools,.qw:focus-within .qw-tools",
+   "kind": "hover",
+   "file": "ui/pages/quota-widget/quota-widget.css",
+   "anchor": ".qw:hover .qw-tools,.qw:focus-within .qw-tools",
+   "status": "已有觸控替代",
+   "note": "點按或聚焦小工具（focus-within）就顯示同一排按鈕",
+   "test": "test/ui/quota-widget.test.mjs"
+  },
+  {
+   "key": "hover|ui/pages/quota-widget/quota-widget.css|.qw:hover .qw-when,.qw:focus-within .qw-when",
+   "kind": "hover",
+   "file": "ui/pages/quota-widget/quota-widget.css",
+   "anchor": ".qw:hover .qw-when,.qw:focus-within .qw-when",
+   "status": "例外",
+   "note": "按鈕出現時讓位給按鈕，收起來的是多久以前讀的",
+   "test": "test/ui/quota-widget.test.mjs"
+  },
+  {
+   "key": "hover|ui/pages/quota-widget/quota-widget.html|@mouseenter=\"s.tip = b.vendor\"",
+   "kind": "hover",
+   "file": "ui/pages/quota-widget/quota-widget.html",
+   "anchor": "@mouseenter=\"s.tip = b.vendor\"",
+   "status": "已有觸控替代",
+   "note": "同一顆按鈕可聚焦，點按聚焦顯示同一家的所有帳號",
+   "test": "test/ui/quota-widget.test.mjs"
   },
   {
    "key": "hover|ui/parts/account-card.mjs|@pointerenter=\"hoverIn(b.node, $event)\"",
@@ -1386,6 +1422,51 @@
    "status": "例外",
    "note": "元件 title prop 是畫面上的可見標題，不是 hover 提示",
    "test": "test/ui/dialog-shell.test.mjs"
+  },
+  {
+   "key": "title|ui/pages/quota-widget/quota-widget.html|<button class=\"qw-title\" title=\"t('widget.open')\">",
+   "kind": "title",
+   "file": "ui/pages/quota-widget/quota-widget.html",
+   "anchor": "<button class=\"qw-title\" title=\"t('widget.open')\">",
+   "status": "例外",
+   "note": "可見標題就是按鈕文字，提示只補一句按了會打開帳號頁",
+   "test": "test/ui/quota-widget.test.mjs"
+  },
+  {
+   "key": "title|ui/pages/quota-widget/quota-widget.html|<button class=\"qw-tool\" title=\"t(s.pinned ? 'widget.unpin' : 'widget.pin')\">",
+   "kind": "title",
+   "file": "ui/pages/quota-widget/quota-widget.html",
+   "anchor": "<button class=\"qw-tool\" title=\"t(s.pinned ? 'widget.unpin' : 'widget.pin')\">",
+   "status": "例外",
+   "note": "aria-label 固定寫功能名、用 aria-pressed 表示開關，提示重複同一件事",
+   "test": "test/ui/quota-widget.test.mjs"
+  },
+  {
+   "key": "title|ui/pages/quota-widget/quota-widget.html|<img class=\"qw-icon\" title=\"r.vendor_name\">",
+   "kind": "title",
+   "file": "ui/pages/quota-widget/quota-widget.html",
+   "anchor": "<img class=\"qw-icon\" title=\"r.vendor_name\">",
+   "status": "例外",
+   "note": "alt 帶同一個廠牌名，提示重複同一個字",
+   "test": "test/ui/quota-widget.test.mjs"
+  },
+  {
+   "key": "title|ui/pages/quota-widget/quota-widget.html|<span class=\"qw-name\" title=\"r.name\">",
+   "kind": "title",
+   "file": "ui/pages/quota-widget/quota-widget.html",
+   "anchor": "<span class=\"qw-name\" title=\"r.name\">",
+   "status": "例外",
+   "note": "重複可見的帳號名，只在名字太長被截斷時看全名",
+   "test": "test/ui/quota-widget.test.mjs"
+  },
+  {
+   "key": "title|ui/pages/quota-widget/quota-widget.html|<span class=\"qw-name\" title=\"r.name\">#2",
+   "kind": "title",
+   "file": "ui/pages/quota-widget/quota-widget.html",
+   "anchor": "<span class=\"qw-name\" title=\"r.name\">",
+   "status": "例外",
+   "note": "重複可見的帳號名，只在名字太長被截斷時看全名",
+   "test": "test/ui/quota-widget.test.mjs"
   },
   {
    "key": "title|ui/parts/account-card.mjs|<span class=\"asn-acct-devlabel asn-acct-cloudname\" title=\"cloud.label\">",

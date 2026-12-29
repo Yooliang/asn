@@ -136,8 +136,8 @@ struct Account {
     when: i64,
 }
 
-fn minutes_of(window: &str) -> u32 {
-    match window {
+fn minutes_of(span: &str) -> u32 {
+    match span {
         "five_hour" => 300,
         "weekly" => 7 * DAY_MINUTES,
         other => other.strip_prefix('w').and_then(|n| n.parse().ok()).unwrap_or(7 * DAY_MINUTES),

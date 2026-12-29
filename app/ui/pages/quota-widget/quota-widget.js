@@ -18,7 +18,7 @@ const ICON = {
 
 createApp({
   setup() {
-    const s = reactive({ signedIn: true, failed: false, view: null, pinned: false, folded: false, busy: true, whole: false, tip: '', up: false, now: Date.now() })
+    const s = reactive({ signedIn: true, failed: false, view: null, pinned: false, folded: false, busy: true, stuck: false, whole: false, tip: '', up: false, now: Date.now() })
     const root = ref(null)
     const load = async refresh => {
       s.busy = true
@@ -27,31 +27,36 @@ createApp({
         Object.assign(s, { signedIn: r.signed_in, failed: r.failed, view: r.view })
       } catch (e) {
         s.failed = true
-        console.warn('[ASN]', '額度小工具讀不到', String(e?.message ?? e))
+        console.warn('[ASN] quota-widget view', String(e?.message ?? e))
       }
       s.now = Date.now()
       s.busy = false
     }
-    const tell = (what, p) => p.catch(e => console.warn('[ASN]', `額度小工具${what}失敗`, String(e?.message ?? e)))
+    const tell = (what, p) => p.catch(e => console.warn(`[ASN] quota-widget ${what}`, String(e?.message ?? e)))
+    const act = async (what, p) => {
+      const done = await tell(what, p.then(() => true)) === true
+      s.stuck = !done
+      return done
+    }
     const fit = async () => {
       await nextTick()
       const el = root.value
-      if (el) s.up = await tell('調整大小', quotaWidgetApi.fit(el.offsetWidth, el.offsetHeight)) === true
+      if (el) s.up = await tell('fit', quotaWidgetApi.fit(el.offsetWidth, el.offsetHeight)) === true
     }
-    const pin = async () => { if (await tell('固定', quotaWidgetApi.pin(!s.pinned).then(() => true))) s.pinned = !s.pinned }
+    const pin = async () => { if (await act('pin', quotaWidgetApi.pin(!s.pinned))) s.pinned = !s.pinned }
     const fold = on => {
       Object.assign(s, { folded: on, tip: '', whole: false })
-      void tell('記住收起', quotaWidgetApi.fold(on))
+      void act('fold', quotaWidgetApi.fold(on))
     }
     const openAsn = () => {
-      if (!s.signedIn) return void tell('打開主視窗', shellApi.showMain())
-      void tell('打開帳號頁', Promise.resolve(emit('asn:cmd', { op: 'open-accounts' })))
+      if (!s.signedIn) return void act('show-main', shellApi.showMain())
+      void act('open-accounts', Promise.resolve(emit('asn:cmd', { op: 'open-accounts' })))
     }
     const hub = createWindowHub()
     hub.on('auth-signed-out', () => void load(false))
     hub.on('asn:ui-scale', () => void fit())
     onMounted(async () => {
-      const prefs = await tell('讀設定', quotaWidgetApi.prefs())
+      const prefs = await tell('prefs', quotaWidgetApi.prefs())
       if (prefs) Object.assign(s, { pinned: prefs.pinned === true, folded: prefs.folded === true })
       new ResizeObserver(() => void fit()).observe(root.value)
       await load(false)
@@ -62,11 +67,11 @@ createApp({
     return {
       s, t, root, rows, ICON, icon: vendorPicture, oneColor, barWidth, load, pin, fold, openAsn,
       close: () => ctl('close'),
-      hand: createDragOrClick({ drag: () => void tell('拖動', quotaWidgetApi.drag()), click: openAsn }),
+      hand: createDragOrClick({ drag: () => void tell('drag', quotaWidgetApi.drag()), click: openAsn }),
       briefs: computed(() => s.view?.briefs ?? []),
       tipRows: computed(() => (s.tip ? rowsOfVendor(s.view, s.tip) : [])),
       when: computed(() => readAgo(s.view?.read_at, s.now)),
-      note: computed(() => (s.busy && !s.view ? t('widget.loading') : noteOf(s))),
+      note: computed(() => (s.busy && !s.view ? t('widget.loading') : s.stuck ? t('widget.stuck') : noteOf(s))),
     }
   },
 }).mount('#app')

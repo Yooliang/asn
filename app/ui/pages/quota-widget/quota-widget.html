@@ -33,7 +33,7 @@
           <b :class="'qw-t-' + b.cell.level">{{ b.cell.text }}</b>
           <small>{{ b.reset }}</small>
         </button>
-        <span v-if="!briefs.length" class="qw-note">{{ note }}</span>
+        <span v-if="s.stuck || !briefs.length" class="qw-note">{{ note }}</span>
         <span class="qw-tools">
           <button type="button" class="qw-tool" :title="t('widget.unfold')" :aria-label="t('widget.unfold')" @pointerdown.stop @click="fold(false)"><svg viewBox="0 0 24 24" aria-hidden="true"><path :d="ICON.unfold"/></svg></button>
           <button type="button" class="qw-tool" :title="t('widget.close')" :aria-label="t('widget.close')" @pointerdown.stop @click="close"><svg viewBox="0 0 24 24" aria-hidden="true"><path :d="ICON.close"/></svg></button>
@@ -80,6 +80,5 @@
 </div>
 <script src="../../vendor/vue.global.prod.js"></script>
 <script type="module" src="quota-widget.js"></script>
-<div class="boot-fail" role="alert">畫面載入失敗，請重開 ASN</div>
 </body>
 </html>

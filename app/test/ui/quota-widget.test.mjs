@@ -49,7 +49,7 @@ test('快用完寫紅字、什麼時候重置，和同一家還有誰能用；�
   assert.deepEqual($$('.qw-note').map(words), ['Claude lin.work 快用完，約 1 小時 20 分後重置', 'office.taipei 還剩 95%'])
   assert.ok($$('.qw-t-low').some(b => words(b) === '6%'))
   await show('一個要重新登入', {}, () => $('.qw-word'))
-  assert.deepEqual($$('.qw-word').map(words), ['要重新登入'])
+  assert.deepEqual($$('.qw-word').map(words), ['登入過期'])
 })
 
 test('讀失敗：舊的還在就留著並寫讀不到；一個帳號都沒有也寫清楚', async () => {
@@ -68,6 +68,17 @@ test('收成一條：每家一個，滑鼠停上去列出那家所有帳號；�
   assert.deepEqual($$('.qw-tip-row').map(words), ['lin.home每週 88%週三重置', 'lin.work每週 41%週四重置', 'office.taipei每週 97%週一重置'])
   await press('展開')
   assert.ok(!$('.qw-pill'))
+})
+
+test('固定沒做成：按鈕不變，畫面寫沒有做成；再按一次成了就收掉', async () => {
+  page.answer({ quota_widget_pin: () => { throw new Error('locked') } })
+  await press('固定在最上層')
+  await waitFor(() => words($('[role="status"]')) === '這一步沒有做成，請再試一次', { what: '沒做成的字' })
+  assert.equal($('.qw-tool[aria-label="固定在最上層"]').getAttribute('aria-pressed'), 'false')
+  page.answer({ quota_widget_pin: null })
+  await press('固定在最上層')
+  await waitFor(() => $('.qw-tool[aria-label="固定在最上層"]').getAttribute('aria-pressed') === 'true', { what: '固定好了' })
+  assert.ok(!$('[role="status"]'))
 })
 
 test('視窗貼著下緣時往上長', async () => {
