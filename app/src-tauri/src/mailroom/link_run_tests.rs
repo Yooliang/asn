@@ -228,6 +228,10 @@ fn rig_of(relay: Relay, settings: Option<Value>, pace: Pace) -> Rig {
     Rig { relay, logs, task, _dir: dir }
 }
 
+fn off() -> Option<Value> {
+    Some(json!({"version": 1, "link_enabled": false}))
+}
+
 fn on() -> Option<Value> {
     Some(json!({"version": 1, "link_enabled": true}))
 }
@@ -312,15 +316,23 @@ fn _6221_手機與電腦走同一段接線_不分平台() {
 }
 
 #[tokio::test]
-async fn _6221_旗標沒開或設定檔壞掉_不換憑證也不連線() {
-    for settings in [None, Some(json!({"version": 1})), Some(json!({"link_enabled": false})), Some(json!({"link_enabled": "true"})), Some(json!([1]))] {
-        let mut s = server(vec![token("tok-1")], |_, _| vec![]).await;
+async fn _6221_旗標明寫關著_不換憑證也不連線() {
+    let mut s = server(vec![token("tok-1")], |_, _| vec![]).await;
+    let rig = rig(&s.base, Some(json!({"version": 1, "link_enabled": false})), pace());
+    assert!(rig.task.is_none());
+    let mut rings = listen(&rig);
+    quiet(&mut s.seen, 150).await;
+    quiet(&mut rings, 20).await;
+    assert!(rig.logs.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn _8817_沒寫旗標或寫壞了_預設開() {
+    for settings in [None, Some(json!({"version": 1})), Some(json!({"link_enabled": "false"})), Some(json!({"link_enabled": null})), Some(json!([1]))] {
+        let s = server(vec![token("tok-1")], |_, _| vec![]).await;
         let rig = rig(&s.base, settings.clone(), pace());
-        assert!(rig.task.is_none(), "{settings:?}");
-        let mut rings = listen(&rig);
-        quiet(&mut s.seen, 150).await;
-        quiet(&mut rings, 20).await;
-        assert!(rig.logs.lock().unwrap().is_empty());
+        let task = rig.task.as_ref().unwrap_or_else(|| panic!("{settings:?} 要預設開"));
+        task.abort();
     }
 }
 

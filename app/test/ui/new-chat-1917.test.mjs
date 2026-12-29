@@ -57,3 +57,11 @@ test('#1917 送出的內容只有是哪一位和動作', () => {
   assert.deepEqual(buildOpRequest(F('gemini'), 'new_chat', { note: 'x' }), want)
   assert.deepEqual(partnerOpBody({ body: { ...want, note: 'x' } }), want)
 })
+
+test('#1917 網頁版換班：先寫交接的記號照樣送出去，別的操作不帶', () => {
+  const body = { node: 'H', partner_id: 'p_00000000000000001917', op: 'handover', with_handoff: true }
+  assert.deepEqual(partnerOpBody({ body }), body)
+  const { with_handoff: _, ...plain } = body
+  assert.deepEqual(partnerOpBody({ body: plain }), plain)
+  assert.deepEqual(partnerOpBody({ body: { ...body, op: 'new_chat' } }), { ...plain, op: 'new_chat' })
+})
