@@ -119,7 +119,7 @@ impl AcpDriver {
         let option = self.sh.model_option.lock().unwrap().clone();
         let Some(option) = option else { return client.set_model(sid, model).await };
         let fail = |message: String| Err(RpcError { message, code: None });
-        let Some(value) = option.value_of(model) else { return fail(format!("可選的模型裡沒有 {model}")) };
+        let Some(value) = option.value_of(model) else { return fail(crate::i18n::text("zh-Hant", "acp.model_unknown", &[("model", model)])) };
         let after = ModelOption::of(&client.set_option(sid, &option.id, value).await?);
         let runs = after.as_ref().and_then(|o| o.current.clone());
         if let Some(o) = after {
@@ -129,7 +129,10 @@ impl AcpDriver {
             client.switched(value);
             return Ok(());
         }
-        fail(crate::i18n::text("zh-Hant", "model.other_in_use", &[("model", model), ("runs", runs.as_deref().unwrap_or_else(|| crate::i18n::fixed("zh-Hant", "model.not_told")))]))
+        fail(match runs {
+            Some(runs) => crate::i18n::text("zh-Hant", "acp.model_not_taken", &[("model", model), ("runs", &runs)]),
+            None => crate::i18n::text("zh-Hant", "acp.model_not_told", &[("model", model)]),
+        })
     }
 }
 
