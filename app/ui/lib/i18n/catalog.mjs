@@ -47,6 +47,7 @@ export const CATALOG = {
   "chat.pair_not_opened": { "zh-Hant": "兩人對話開不起來", "en": "Couldn't open this conversation" },
   "chat.room_full": { "zh-Hant": "這個群組的人數已經滿了，請邀請你的人先空出位子，再試一次。", "en": "This group is full. Ask the person who invited you to free up a place, then try again." },
   "chat.room_waiting": { "zh-Hant": "現在讀不到這個群組，讀到就會自動打開", "en": "Can't load this group right now. It will open by itself once it loads." },
+  "cli.pi_window_stale": { "zh-Hant": "這個 pi 視窗的登記過期了，認不出是哪個視窗。稍等一分鐘再試；還是不行，重開這個 pi 視窗", "en": "This pi window's registration is out of date, so it can't be identified. Wait a minute and try again; if it still fails, reopen this pi window" },
   "common.background_interrupted": { "zh-Hant": "背景工作中斷", "en": "The background task was interrupted" },
   "common.cancel": { "zh-Hant": "取消", "en": "Cancel" },
   "common.got_it": { "zh-Hant": "知道了", "en": "Got it" },

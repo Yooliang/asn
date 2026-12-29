@@ -45,6 +45,7 @@
   "chat.pair_not_opened": "兩人對話開不起來",
   "chat.room_full": "這個群組的人數已經滿了，請邀請你的人先空出位子，再試一次。",
   "chat.room_waiting": "現在讀不到這個群組，讀到就會自動打開",
+  "cli.pi_window_stale": "這個 pi 視窗的登記過期了，認不出是哪個視窗。稍等一分鐘再試；還是不行，重開這個 pi 視窗",
   "common.background_interrupted": "背景工作中斷",
   "common.cancel": "取消",
   "common.got_it": "知道了",

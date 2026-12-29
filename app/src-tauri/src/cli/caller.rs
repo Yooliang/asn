@@ -91,9 +91,9 @@ pub struct Evidence {
     pub via_chain: Option<Caller>,
     pub via_env: Option<Caller>,
     pub env_socket: String,
+    pub pi_stale: Option<u32>,
 }
 
-/// 一個 session 檔：pid 要和檔名一致
 pub fn read_session(dirs: &crate::claude_dirs::Dirs, pid: u32) -> Option<Value> {
     crate::claude_dirs::record_of(dirs, pid, |v| v.get("pid").and_then(Value::as_u64) == Some(pid as u64)).map(|r| r.value)
 }
@@ -117,9 +117,11 @@ fn session_name(s: &Value) -> String {
     s.get("name").and_then(Value::as_str).map(|n| n.trim().to_string()).unwrap_or_default()
 }
 
-fn pi_window_name(env: &Env, pid: u32) -> Option<String> {
-    let alive = env.alive.clone();
-    crate::bridge::engines::pi::read_windows(&env.pi_windows, crate::heartbeat::now_ms(), move |p| alive(p)).into_iter().find(|w| w.pid == pid).map(|w| w.name)
+fn pi_registered(dir: &Path, pid: u32) -> bool {
+    std::fs::read_dir(dir).into_iter().flatten().flatten().any(|e| {
+        let v = std::fs::read_to_string(e.path()).ok().and_then(|raw| serde_json::from_str::<Value>(&raw).ok());
+        v.is_some_and(|v| v.get("engine").and_then(Value::as_str) == Some("pi") && v.get("pid").and_then(Value::as_u64) == Some(pid as u64))
+    })
 }
 
 fn name_in_use_by_live_window(env: &Env, name: &str) -> bool {
@@ -150,16 +152,21 @@ pub fn inspect(env: &Env) -> Evidence {
         let mut hops = 0;
         let self_dir = crate::self_windows::dir_in(&env.relay_home);
         let started = env.started.clone();
+        let alive = env.alive.clone();
+        let pis = crate::bridge::engines::pi::read_windows(&env.pi_windows, crate::heartbeat::now_ms(), move |p| alive(p));
         while pid != 0 && hops < 40 {
-            // 本人接進收發室的視窗（各家轉接層第 2 步）：pid 和程序建立時間都對上登記才算
             if let Some(e) = crate::self_windows::find_pid(&self_dir, pid, &|p| started(p)).filter(|e| !name_in_use_by_live_window(env, &e.name)) {
                 ev.chain.push(ChainItem { pid, name: table.get(&pid).map(|x| x.1.clone()).unwrap_or_else(|| "(已結束)".into()), session: Some(format!("{}（接進收發室的視窗）", e.name)) });
                 ev.via_chain = Some(Caller { pid, name: e.name, partner_id: partner_of(env, pid), is_background: false });
                 break;
             }
-            if let Some(name) = pi_window_name(env, pid) {
+            if let Some(name) = pis.iter().find(|w| w.pid == pid).map(|w| w.name.clone()) {
                 ev.chain.push(ChainItem { pid, name: table.get(&pid).map(|x| x.1.clone()).unwrap_or_else(|| "(已結束)".into()), session: Some(name.clone()) });
                 ev.via_chain = Some(Caller { pid, name, partner_id: partner_of(env, pid), is_background: false });
+                break;
+            }
+            if pi_registered(&env.pi_windows, pid) {
+                ev.pi_stale = Some(pid);
                 break;
             }
             if let Some(c) = acp_caller(env, pid) {
@@ -203,9 +210,12 @@ pub fn inspect(env: &Env) -> Evidence {
     ev
 }
 
-/// 認出呼叫者；what＝「寄信」「收信」「查群組」，只影響錯誤訊息的用詞
 pub fn find_caller(env: &Env, what: &str) -> R<Caller> {
     let ev = inspect(env);
+    if let Some(pid) = ev.pi_stale {
+        elog!("caller: pi window pid {pid} has a registration in {} but it is stale or unreadable", env.pi_windows.display());
+        return Err(Fail::new(2, crate::i18n::text("zh-Hant", "cli.pi_window_stale", &[])));
+    }
     if let Some(hit) = ev.via_chain.clone().or(ev.via_env.clone()) {
         if hit.is_background && what == "收信" {
             return Err(Fail::new(2, "拒絕：背景夥伴的信由收發室直接轉交，不能用 asn-cli recv 收信（避免與橋搶信）"));

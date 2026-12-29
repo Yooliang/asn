@@ -451,3 +451,37 @@ fn 呼叫者_主機資料夾換了位置_還是認得家目錄底下登記的_pi
     let c = find_caller(&env, "寄信").unwrap();
     assert_eq!((c.name.as_str(), c.pid), ("pi-alice", pi_pid));
 }
+
+#[test]
+fn _8735_同一資料夾兩個_pi_同名_第二個認成名單上的名字() {
+    use super::super::caller::find_caller;
+    let f = fx("http://127.0.0.1:1", Some("上層Claude"));
+    let pi_pid = 9500u32;
+    let table: ProcTable = [(SELF_PID, (BASH_PID, "asn-cli.exe".to_string())), (BASH_PID, (pi_pid, "bash.exe".to_string())), (pi_pid, (CLAUDE_PID, "node.exe".to_string())), (CLAUDE_PID, (1, "claude.exe".to_string()))].into_iter().collect();
+    let mut env = f.env.clone();
+    env.procs = Arc::new(move || Ok(table.clone()));
+    let d = f.rh().join("pi-windows");
+    std::fs::create_dir_all(&d).unwrap();
+    let now = crate::heartbeat::now_ms();
+    std::fs::write(d.join("s1.json"), json!({"v": 1, "engine": "pi", "sessionId": "s1", "name": "pi-alice", "pid": 4242, "cwd": "", "state": "idle", "at": now}).to_string()).unwrap();
+    std::fs::write(d.join("s2.json"), json!({"v": 1, "engine": "pi", "sessionId": "s2", "name": "pi-alice", "pid": pi_pid, "cwd": "", "state": "idle", "at": now}).to_string()).unwrap();
+    let c = find_caller(&env, "寄信").unwrap();
+    assert_eq!((c.name.as_str(), c.pid), (format!("pi-alice-{pi_pid}").as_str(), pi_pid));
+}
+
+#[test]
+fn _8735_pi_登記過期_不往上認成_claude_視窗() {
+    use super::super::caller::find_caller;
+    let f = fx("http://127.0.0.1:1", Some("上層Claude"));
+    let pi_pid = 9500u32;
+    let table: ProcTable = [(SELF_PID, (BASH_PID, "asn-cli.exe".to_string())), (BASH_PID, (pi_pid, "bash.exe".to_string())), (pi_pid, (CLAUDE_PID, "node.exe".to_string())), (CLAUDE_PID, (1, "claude.exe".to_string()))].into_iter().collect();
+    let mut env = f.env.clone();
+    env.procs = Arc::new(move || Ok(table.clone()));
+    let d = f.rh().join("pi-windows");
+    std::fs::create_dir_all(&d).unwrap();
+    std::fs::write(d.join("s1.json"), json!({"v": 1, "engine": "pi", "sessionId": "s1", "name": "pi-alice", "pid": pi_pid, "cwd": "", "state": "idle", "at": 1}).to_string()).unwrap();
+    let err = find_caller(&env, "寄信").err().expect("登記過期要拒絕");
+    assert_eq!(err.code, 2);
+    assert!(!err.msg.contains("上層Claude"), "{}", err.msg);
+    assert_eq!(err.msg, crate::i18n::text("zh-Hant", "cli.pi_window_stale", &[]));
+}
