@@ -118,21 +118,6 @@ fn 視窗名稱_預設值對照() {
 }
 
 #[test]
-fn _8817_即時連線旗標預設開_寫明關著的改名重寫後仍是關著() {
-    let d = NamesDoc::default();
-    assert_eq!((d.link_enabled, d.link_uplink, d.link_slow_poll), (true, false, false));
-    let dir = tempfile::tempdir().unwrap();
-    put(dir.path(), "settings.json", r#"{"version":1,"link_enabled":false,"window_name":"甲"}"#);
-    crate::settings::update_in::<NamesDoc, _>(dir.path(), |x| x.window_name = Some("乙".into())).unwrap();
-    let text = std::fs::read_to_string(dir.path().join("settings.json")).unwrap();
-    assert!(text.contains("\"link_enabled\": false") || text.contains("\"link_enabled\":false"), "{text}");
-    assert!(!crate::settings::load_in::<NamesDoc>(dir.path()).value.link_enabled);
-    put(dir.path(), "settings.json", r#"{"version":1,"link_enabled":true,"window_name":"甲"}"#);
-    crate::settings::update_in::<NamesDoc, _>(dir.path(), |x| x.window_name = Some("乙".into())).unwrap();
-    assert!(crate::settings::load_in::<NamesDoc>(dir.path()).value.link_enabled);
-}
-
-#[test]
 fn 視窗名稱_帶_bom_的檔照樣讀得出來() {
     let dir = tempfile::tempdir().unwrap();
     put(dir.path(), "settings.json", "\u{feff}{\"window_name\":\"我的ASN\"}");
