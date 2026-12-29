@@ -27,6 +27,7 @@ impl Core {
             c.log.line(&format!("typed-mails.json unreadable, owner mail is not typed: {why}"));
         }
         c.restore();
+        c.restore_flights(now);
         for w in &outbox_logs {
             c.log.line(w);
         }
