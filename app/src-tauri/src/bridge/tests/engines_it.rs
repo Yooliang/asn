@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use tokio::sync::mpsc::UnboundedReceiver;
 mod agy_steps_it; mod attach_ready_7795_it; mod rename_3951_it; mod acp_down_it; mod acp_halt_7962_it; mod acp_handover_1917_it; mod acp_refused_7748_it; mod grok_handover_7824_it;
 mod reply_id_it; mod half_done_it; mod long_reply_it; mod ledger; mod acp_plan_it; mod acp_later_it; mod reopen_twice_it;
-mod codex_usage_2760_it; mod acp_usage_2760_it; mod codex_state_4488_it; mod codex_closed_7689_it; mod codex_paused_7690_it; mod codex_restart_7708_it; mod quota_spent_8277_it; mod lost_notice_8510_it; mod codex_late_8511_it; mod room_later_8712_it; mod acp_tips_1917_it; mod worker_slash_1917_it; mod codex_swap_mail_1917_it; mod codex_new_talk_7743_it; mod acp_options_1917_it;
+mod codex_usage_2760_it; mod acp_usage_2760_it; mod codex_state_4488_it; mod codex_closed_7689_it; mod codex_paused_7690_it; mod codex_restart_7708_it; mod quota_spent_8277_it; mod lost_notice_8510_it; mod codex_late_8511_it; mod room_later_8712_it; mod acp_tips_1917_it; mod worker_slash_1917_it; mod codex_swap_mail_1917_it; mod codex_new_talk_7743_it; mod acp_options_1917_it; mod codex_probe_8734_it;
 fn now() -> u64 {
     crate::heartbeat::now_ms()
 }
@@ -456,14 +456,14 @@ async fn agy_舊對話壞了改開新對話_名下的往來記錄當前情帶進
     let mut h = eh(Some(json!([worker("Gemini", "agy-stream", json!({}))])), &[("FAKE_AGY_STATE", &st)], "acp", &[]).await;
     let hist = h.work.path().join("handoff");
     std::fs::create_dir_all(&hist).unwrap();
-    std::fs::write(hist.join("Gemini.md"), "▌ 2026-10-28 09:00 收到｜擁有者 → Gemini｜id=a1\n預算表放在 D 槽的財務資料夾\n\n").unwrap();
-    h.put_pull(to_agent(1, "Gemini", "@@POISON")).await;
+    std::fs::write(hist.join("Gemini.md"), "▌ 2026-10-28 09:00 收到｜擁有者 → Gemini｜id=a1\n舊版同名檔的信\n\n").unwrap();
+    h.put_pull(to_agent(1, "Gemini", "預算表放在 D 槽的財務資料夾 @@POISON")).await;
     h.wait("回覆1", |h| h.fr.sent().len() == 1).await;
     h.restart().await;
     h.put_pull(to_agent(2, "Gemini", "@@ECHO_ALL")).await;
     h.wait("新對話的第一則", |h| h.bodies().iter().any(|b| b.contains("下一任"))).await;
     let got = h.bodies().into_iter().find(|b| b.contains("下一任")).unwrap();
-    assert!(got.contains("往來記錄") && got.contains("預算表放在 D 槽的財務資料夾"), "換新對話要把往來記錄帶進去：{got}");
+    assert!(got.contains("往來記錄") && got.contains("預算表放在 D 槽的財務資料夾") && !got.contains("舊版同名檔的信"), "換新對話要把往來記錄帶進去：{got}");
 }
 
 #[tokio::test]

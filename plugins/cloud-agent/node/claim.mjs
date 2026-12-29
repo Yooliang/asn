@@ -1,6 +1,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { cfg, env, ensureDir, writeAtomic, relayKey, migrateRelayUrl, LEGACY_RELAY_URL, NEW_RELAY_URL } from './lib.mjs'
+import { PAUSED_TEXT, accountPaused, cfg, env, ensureDir, writeAtomic, relayKey, migrateRelayUrl, LEGACY_RELAY_URL, NEW_RELAY_URL } from './lib.mjs'
 
 const SITE_CONFIG = 'https://relay.myasn.app/link/config.mjs'
 const args = process.argv.slice(2)
@@ -83,6 +83,7 @@ async function reportAccount(base, a) {
   }
 }
 
+const whyNot = r => accountPaused(r.status, r.data) ? PAUSED_TEXT : `HTTP ${r.status} ${r.data.error ?? ''}`
 const readClaim = () => { try { return JSON.parse(fs.readFileSync(cfg.claim, 'utf8')) } catch { return null } }
 
 function tell(c) {
@@ -100,7 +101,7 @@ async function reportChannels(file) {
   const channels = list.map(c => ({ key: c.key, name: c.name.trim(), self: c.self === true }))
   if (channels.filter(c => c.self).length > 1) bye(2, '只能有一個頻道標成 self（你自己所在的那個）')
   const r = await call(await relayUrl(), 'cloud_channels_report', { channels }, relayKey())
-  if (r.status !== 200 || r.data.ok !== true) bye(1, `回報頻道清單失敗（HTTP ${r.status} ${r.data.error ?? ''}）；稍後再跑一次`)
+  if (r.status !== 200 || r.data.ok !== true) bye(1, `回報頻道清單失敗（${whyNot(r)}）；稍後再跑一次`)
   console.log(`CHANNELS_REPORTED count=${r.data.count ?? channels.length}`)
 }
 
@@ -116,6 +117,7 @@ async function retireDeadKey(ifAlive) {
   let r
   try { r = await call(await relayUrl(), 'whoami', undefined, fromEnv || fs.readFileSync(cfg.keyFile, 'utf8').trim()) } catch (e) { bye(1, `這台已經有節點金鑰，但問不到它還能不能用，先不重新申請，金鑰沒有動：${e.message}`) }
   if (r.status === 200 && r.data.node) bye(3, ifAlive)
+  if (accountPaused(r.status, r.data)) bye(1, `${PAUSED_TEXT}；金鑰沒有動`)
   if (r.status !== 401 || r.data.error !== 'unauthorized') bye(1, `這台已經有節點金鑰，但問不到它還能不能用（HTTP ${r.status} ${r.data.error ?? ''}），先不重新申請，金鑰沒有動；稍後再跑一次同一行`)
   if (fromEnv) bye(3, '環境變數 ASN_RELAY_KEY 的金鑰已經失效。它比 relay.key 優先，留著的話申請到新的也用不到：請人先把這個環境變數拿掉，再跑一次同一行')
   const kept = `${cfg.keyFile}.old-${Date.now()}`

@@ -2,11 +2,11 @@
 use super::*;
 use crate::bridge::compact::{Ctx, Ledger, Win, LEDGER_FILE};
 
-mod abandon; mod calibrate; mod headless_off;
+mod abandon; mod calibrate; mod auto_headless_8607;
 mod flush;
 mod gauge;
 mod handoff_text;
-mod notice_count; mod shared_with_original; mod chat_note; mod old_closed_mail_3065; mod hold_notice; mod one_transcript_4164;
+mod notice_count; mod shared_with_original; mod chat_note; mod old_closed_mail_3065; mod hold_notice; mod one_transcript_4164; mod clock_back_8734;
 
 fn write_compacts(r: &Rig, after: usize) {
     let dir = r.projects.join("D--Github-工作");

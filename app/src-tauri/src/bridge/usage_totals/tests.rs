@@ -234,6 +234,7 @@ fn 巡檢間隔與不重疊() {
     assert!(!tick_due(10_000, 0, false), "不到間隔不跑");
     assert!(tick_due(TICK_MS, 0, false));
     assert!(!tick_due(TICK_MS * 5, 0, true), "上一輪還在跑就不開新的");
+    assert!(tick_due(TICK_MS, TICK_MS * 900, false), "時間往回調，不等時鐘追上（#8734）");
 }
 
 #[test]

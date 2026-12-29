@@ -17,6 +17,7 @@ pub(crate) mod holder;
 pub(crate) mod mail_hold;
 pub(crate) mod new_talk;
 mod outstanding;
+mod probe;
 mod turns;
 
 pub const TESTED_VERSION: &str = "0.154.0";
@@ -238,7 +239,7 @@ struct Inner {
     allow_full_access: bool,
     reply_note: bool,
     skip_version: bool,
-    probed: tokio::sync::OnceCell<()>,
+    probe: tokio::sync::Mutex<probe::Probe>,
     usable: AtomicBool,
     health: Mutex<Health>,
     by_name: Mutex<HashMap<String, CW>>,
@@ -274,7 +275,7 @@ impl CodexEngine {
             allow_full_access: flag("ASN_CODEX_ALLOW_FULL_ACCESS").as_deref() == Some("1"),
             reply_note: flag("ASN_CODEX_REPLY_NOTE").as_deref() != Some("0"),
             skip_version: flag("ASN_CODEX_SKIP_VERSION_CHECK").as_deref() == Some("1"),
-            probed: tokio::sync::OnceCell::new(),
+            probe: tokio::sync::Mutex::new(probe::Probe::default()),
             usable: AtomicBool::new(false),
             health: Mutex::new(Health { ok: true, ..Default::default() }),
             by_name: Mutex::new(HashMap::new()),
@@ -300,6 +301,10 @@ impl CodexEngine {
     pub async fn probe(&self) {
         self.i.ensure_probed().await;
     }
+    #[cfg(test)]
+    pub async fn probe_retry_at(&self, ms: u64) {
+        self.i.probe.lock().await.retry_at_ms = ms;
+    }
 }
 
 impl Inner {
@@ -309,31 +314,31 @@ impl Inner {
         }
     }
 
-    // ---- 版本與可用性 ----
-    async fn ensure_probed(&self) {
-        self.probed
-            .get_or_init(|| async {
-                match run_codex(&self.bin, &["--version".to_string()], &self.cenv, &self.ctx.work_dir, 15_000).await {
-                    Err(e) => self.ctx.log(format!("找不到可用的 codex（{e}）；Codex 引擎停用")),
-                    Ok(out) => match parse_version(&out) {
-                        None => self.ctx.log(format!("codex --version 看不懂：{}", out.trim().chars().take(80).collect::<String>())),
-                        Some((major, minor, _, text)) => {
-                            if major == 0 && minor < MIN_MINOR && !self.skip_version {
-                                self.ctx.log(format!("codex {text} 比已驗證的最低版本 0.{MIN_MINOR} 舊，Codex 引擎停用（codex update 或設 ASN_CODEX_SKIP_VERSION_CHECK=1 自負風險）"));
-                                return;
-                            }
-                            if text != TESTED_VERSION {
-                                self.ctx.log(format!("codex {text}（已驗證版本 {TESTED_VERSION}）；名單或轉交若異常，先看 docs/archive/CODEX-ENGINE.md「版本穩定性」"));
-                            }
-                            self.usable.store(true, Ordering::SeqCst);
-                        }
-                    },
-                }
-            })
-            .await;
+    async fn ensure_probed(self: &Arc<Self>) {
+        let mut probe = self.probe.lock().await;
+        if probe.not_yet(now_ms()) {
+            return;
+        }
+        let found = match run_codex(&self.bin, &["--version".to_string()], &self.cenv, &self.ctx.work_dir, 15_000).await {
+            Err(e) => Err(format!("找不到可用的 codex（{e}）；隔一分鐘再試，原因沒變就不再記")),
+            Ok(out) => parse_version(&out).ok_or_else(|| format!("codex --version 看不懂：{}；隔一分鐘再試，原因沒變就不再記", out.trim().chars().take(80).collect::<String>())),
+        };
+        let (major, minor, _, text) = match found {
+            Ok(v) => v,
+            Err(why) if probe.retry_later(now_ms(), &why) => return self.ctx.log(why),
+            Err(_) => return,
+        };
+        probe.settled = true;
+        if major == 0 && minor < MIN_MINOR && !self.skip_version {
+            return self.ctx.log(format!("codex {text} 比已驗證的最低版本 0.{MIN_MINOR} 舊，Codex 引擎停用（codex update 或設 ASN_CODEX_SKIP_VERSION_CHECK=1 自負風險）"));
+        }
+        if text != TESTED_VERSION || probe.failure.is_some() {
+            self.ctx.log(format!("codex {text}（已驗證版本 {TESTED_VERSION}）；名單或轉交若異常，先看 docs/archive/CODEX-ENGINE.md「版本穩定性」"));
+        }
+        self.restore_outstanding();
+        self.usable.store(true, Ordering::SeqCst);
     }
 
-    // ---- app-server（唯讀）----
     async fn request(&self, method: &str, params: Value) -> Result<Value, String> {
         let rpc = {
             let mut g = self.reader.lock().await;
@@ -513,7 +518,7 @@ impl Inner {
         best
     }
 
-    async fn list(&self) -> Option<Vec<Window>> {
+    async fn list(self: &Arc<Self>) -> Option<Vec<Window>> {
         self.ensure_probed().await;
         if !self.usable.load(Ordering::SeqCst) {
             return None;
@@ -676,7 +681,6 @@ impl Engine for CodexEngine {
         let i = self.i.clone();
         crate::rt::spawn(async move {
             i.ensure_probed().await;
-            i.restore_outstanding();
             while let Some((id, to, text)) = rx.recv().await {
                 if i.stopped.load(Ordering::SeqCst) {
                     break;

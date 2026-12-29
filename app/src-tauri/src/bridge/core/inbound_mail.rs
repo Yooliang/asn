@@ -7,9 +7,8 @@ impl Core {
         self.handle_mail_raw(m, None).await;
     }
 
-    /// raw＝後端回的原始信件（交給本人時原樣保留時間、附件等欄位）；沒有就用解析後的欄位重組
-    /// 回傳 Some(視窗名)＝這封信留在信箱沒處理（ASN 自己的視窗、視窗自己在收、轉交失敗），收信時拿來排除，免得占滿一頁
     pub async fn handle_mail_raw(&mut self, mut m: Mail, raw: Option<Value>) -> Option<String> {
+        self.settle_submits().await;
         if let Some(stage) = self.typed_book.stage(&m.id) {
             return self.settle_typed(&m, stage).await;
         }

@@ -1,5 +1,5 @@
 {
-  "version": 15,
+  "version": 16,
   "vendors": [
     "claude",
     "codex",
@@ -426,7 +426,7 @@
       "gives": "到上限時照換班走一次，並通知本人",
       "cannot": "讀不到壓縮次數的，設定那一列寫明不適用",
       "claude": [
-        "app/src-tauri/src/bridge/partner_ops/compact.rs#auto_handoff"
+        "app/src-tauri/src/bridge/partner_ops/compact.rs#compact_round"
       ],
       "plug": [
         "app/src-tauri/src/bridge/compact.rs"
@@ -725,7 +725,7 @@
         "plugins/muse/poll.py"
       ],
       "room_read": [
-        "app/src-tauri/src/bridge/core/ledger_mail.rs",
+        "app/src-tauri/src/mailroom/ledger_rooms.rs",
         "plugins/cloud-agent/node/ledger-mail.mjs",
         "plugins/cloud-agent/node/recv.mjs",
         "plugins/cloud-agent/node/room.mjs",

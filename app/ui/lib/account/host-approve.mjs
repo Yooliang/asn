@@ -5,7 +5,6 @@ const hasControl = s => /[\u0000-\u001f\u007f-\u009f]/.test(s)
 export const STALE_CODE = /已經用過|已經過期/
 export const UNKNOWN_KIND_TEXT = '這組碼無法辨認，請重新取得'
 export const BIND_TEXT = Object.freeze({
-  review: '請先看清楚上面的說明，確認沒問題再按一次「確認」。',
   confirm: '按下「確認」後，這台設備會被登記為你本人的設備。不是你剛剛在操作的那台，請不要確認。',
   replaces: '這台之前登記過另一把金鑰，核准後會換成這次的。',
   button: '確認',

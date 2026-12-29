@@ -103,16 +103,9 @@ pub(crate) trait OpsEnv: Send + Sync {
     fn parked_spawn_dropped(&self, _session: &str) -> bool {
         false
     }
-    /// 現在開不了新視窗的白話原因（#2863 3c）：「先關舊的再開新的」這類操作要在關**之前**問。
-    /// 只有沒有視窗版會有（它只能開在內建終端，沒有退路）；視窗版開不成會退回原生主控台，預設開得成
     fn relaunch_blocked(&self) -> Option<String> {
         None
     }
-    /// 這台做不做「壓縮次數到上限自動交接」。沒有視窗版不做（#2863 3c）：它會關掉使用者自己開的 Claude 視窗，那一版也沒有開關可關
-    fn auto_handoff(&self) -> bool {
-        true
-    }
-    /// 沒有視窗版回「這台現在能不能被看畫面」，說明句照它換；視窗版是 None（照原句）
     fn headless_viewable(&self) -> Option<bool> {
         None
     }
@@ -226,9 +219,6 @@ impl OpsEnv for SystemOpsEnv {
     }
     fn relaunch_blocked(&self) -> Option<String> {
         crate::launch::local::relaunch_blocked()
-    }
-    fn auto_handoff(&self) -> bool {
-        cfg!(feature = "gui")
     }
     #[cfg(headless_term)]
     fn headless_viewable(&self) -> Option<bool> {
@@ -400,8 +390,8 @@ impl Op {
             "handover" => "換班接手".into(),
             "resume" => "喚醒視窗".into(),
             "restart" => "重開".into(),
-            INTERRUPT => crate::i18n::text("zh-Hant", "partner.interrupt", &[]),
-            NEW_CHAT => crate::i18n::text("zh-Hant", "partner.new_chat", &[]),
+            INTERRUPT => crate::i18n::fixed("zh-Hant", "partner.interrupt").into(),
+            NEW_CHAT => crate::i18n::fixed("zh-Hant", "partner.new_chat").into(),
             o => format!("不認得的動作 {}", clean(o, 20)),
         }
     }
