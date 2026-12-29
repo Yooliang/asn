@@ -1378,7 +1378,7 @@ AS $function$
   select case
     when p_member like '~%' then '{}'::jsonb
     when position('~' in p_member) > 0 then (
-      select jsonb_strip_nulls(jsonb_build_object('online', coalesce(relay.roster_live(r.node, r.seen_at), false), 'engine', coalesce(r.engine, case when n.kind in ('claude','gpt','gemini','grok') then n.kind end),
+      select jsonb_strip_nulls(jsonb_build_object('online', coalesce(relay.presence_live(r.seen_at, null) or exists (select 1 from relay.asn_presence lp where lp.node = r.node and lp.live_until > now() and r.seen_at > now() - (lp.live_until - lp.updated_at)), false), 'engine', coalesce(r.engine, case when n.kind in ('claude','gpt','gemini','grok') then n.kind end),
         'provider', case when r.engine = 'pi' and position('/' in coalesce(r.model, '')) > 1 and lower(split_part(r.model, '/', 1)) ~ '^[a-z0-9._-]{1,30}$' then lower(split_part(r.model, '/', 1)) end))
       from (select 1) d
       left join relay.roster r on r.node = split_part(p_member, '~', 1) and r.name = substr(p_member, position('~' in p_member) + 1)
