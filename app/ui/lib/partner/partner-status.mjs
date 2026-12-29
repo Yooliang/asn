@@ -47,6 +47,7 @@ export const SCREEN_STATUS = Object.freeze({
   quota: { label: '額度用完', plate: '額度用完', note: '額度用完', rank: null, live: true, announces: false },
   unknown: { label: '狀態不明', plate: '狀態不明', note: '狀態不明', rank: null, live: true, announces: false },
   unavailable: { label: '暫時不可用', plate: '暫時不可用', note: '', rank: null, live: true, announces: false },
+  maybe_stuck: { label: '可能停住了', plate: '可能停住了', note: '可能停住了', hint: '很久沒有新進度，可以到視窗看一下', look: 'away', rank: 2, live: true, announces: false },
 })
 
 const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k)
