@@ -30,7 +30,7 @@ fn sizes(w: u32, h: u32) -> Vec<(u32, u32)> {
 
 fn open(bytes: &[u8]) -> Result<DynamicImage, String> {
     let broken = |e: image::ImageError| format!("打不開這張圖（檔案壞了或太大）：{e}");
-    let mut reader = ImageReader::new(Cursor::new(bytes)).with_guessed_format().map_err(|e| e.to_string())?;
+    let reader = ImageReader::new(Cursor::new(bytes)).with_guessed_format().map_err(|e| e.to_string())?;
     if !matches!(reader.format(), Some(ImageFormat::Png | ImageFormat::Jpeg)) {
         return Err("內容不是 png 或 jpg".into());
     }
@@ -38,12 +38,14 @@ fn open(bytes: &[u8]) -> Result<DynamicImage, String> {
     limits.max_image_width = Some(MAX_SIDE);
     limits.max_image_height = Some(MAX_SIDE);
     limits.max_alloc = Some(MAX_ALLOC);
-    reader.limits(limits);
-    decode_oriented(reader).map_err(broken)
+    decode_oriented(reader, limits).map_err(broken)
 }
 
-pub fn decode_oriented(reader: ImageReader<Cursor<&[u8]>>) -> Result<DynamicImage, image::ImageError> {
+pub fn decode_oriented(mut reader: ImageReader<Cursor<&[u8]>>, mut limits: Limits) -> Result<DynamicImage, image::ImageError> {
+    reader.limits(limits.clone());
     let mut decoder = reader.into_decoder()?;
+    limits.reserve(decoder.total_bytes())?;
+    decoder.set_limits(limits)?;
     let turned = decoder.orientation().unwrap_or(Orientation::NoTransforms);
     let mut img = DynamicImage::from_decoder(decoder)?;
     img.apply_orientation(turned);
@@ -80,5 +82,16 @@ mod tests {
         assert_eq!(sizes(1080, 9000)[0], (979, 8164));
         assert_eq!(sizes(12_000, 9_000)[0], (2048, 1536));
         assert_eq!(fit(1, 30_000, ROUNDS[0]), (1, 8192));
+    }
+
+    #[test]
+    fn 共用解碼在解碼前先擋超過記憶體上限的圖() {
+        let mut png = Vec::new();
+        DynamicImage::ImageRgba8(image::RgbaImage::from_pixel(100, 100, image::Rgba([0, 0, 0, 255]))).write_with_encoder(image::codecs::png::PngEncoder::new(&mut png)).unwrap();
+        let mut limits = Limits::default();
+        limits.max_alloc = Some(1_000);
+        assert!(decode_oriented(ImageReader::with_format(Cursor::new(&png[..]), ImageFormat::Png), limits.clone()).is_err());
+        limits.max_alloc = Some(1_000_000);
+        assert!(decode_oriented(ImageReader::with_format(Cursor::new(&png[..]), ImageFormat::Png), limits).is_ok());
     }
 }
