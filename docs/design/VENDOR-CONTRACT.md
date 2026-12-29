@@ -53,7 +53,7 @@ pi 和雲端範本不算廠商。但換班、詳情、重開後自己回來這�
 | 收到通知 | 收下 `ledger_accept` 回的 `woken` | 不記 | 門鈴響就去後台拉信 |
 | 領 | `ledger_claim`；橋一封一封領的用 `ledger_take` | `claimed`，已讀往前 | 沒有這一步，拉到就算確認 |
 | 送進對話 | `ledger_mark`，`injected` | `injected` | 各家自己的檔 |
-| 做完 | `ledger_mark`，`done` | `done`，做完的水位往前 | 交給引擎就跟後台確認 |
+| 做完 | `ledger_mark`，`done` | `done`，做完的水位往前 | 交給引擎就跟後台確認；ACP 等那一輪結束 |
 | 做不成 | `ledger_mark`，`failed`；沒送成、馬上可以再來的加 `soon` | `failed`，四次後不再試 | 寄一封「沒有做完」 |
 | 回覆已寄 | `ledger_mark`，`replied`；`asn send` 帶「回哪一封」時由它記 | `replied` | `replied/`、`sent/` |
 
@@ -63,7 +63,7 @@ pi 和雲端範本不算廠商。但換班、詳情、重開後自己回來這�
 |---|---|---|---|
 | Claude 視窗 | 橋。直接打進視窗的，外掛一封一封說「進去了」「做完了」 | 那一輪結束，而且該回本人的回了 | 不用。主線已接好；直接打進視窗的還沒有 |
 | Codex | 橋 | 交給引擎就算 | 換班時把信扣在記憶體的 `codex/mail_hold.rs`：扣住的還不能標做完，不然這時關掉 ASN 信就不會再來 |
-| ACP（Gemini、Grok、Muse Code、DeepSeek、MiniMax） | 橋 | 交給引擎就算 | 不用各寫一份。換班時扣住的信，同 Codex 那一條 |
+| ACP（Gemini、Grok、Muse Code、DeepSeek、MiniMax） | 橋 | 一對一的信：那一輪結束，回了或做不成都算。群組訊息：交給引擎就算，重開 ASN 時沒回完的會補轉交 | 不用各寫一份。換班時扣住的一對一的信還沒標做完，關掉 ASN 也會再來 |
 | pi | 橋。擴充一封一封回報 | pi 全部停下來 | `plugins/pi` 的版本號照下面「pi 擴充的版本號」：6 是會一封一封回報，7 是再加上收得下停下這一輪、壓縮 |
 | 雲端代理、Muse 外掛 | 那台上的收信程式 | AI 用原本的指令標完成 | 直接讀 `inbox.jsonl`、`done.jsonl` 的地方改問帳本，見下表 |
 
