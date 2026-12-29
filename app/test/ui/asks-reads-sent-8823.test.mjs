@@ -39,7 +39,7 @@ function permSession(t, pace) {
   return () => listed
 }
 
-test('#8823 權限框：補漏說有權限框在等就馬上問，別的待辦不問；定時照舊（沒人在等時本來就不打後台）', async t => {
+test('#8823 權限框：補漏說有權限框在等就馬上問，別的待辦不問；30 秒那條定時照舊', async t => {
   const pace = createListPace()
   const listed = permSession(t, pace)
   await flush()
@@ -102,9 +102,12 @@ test('#8823 密碼請求、終端請求：補漏模式只留兩小時保底，�
     await flush()
     assert.deepEqual(a.n, { secret: 2, term: 2 })
     a.asks.sec.cur = { id: 's1' }
+    a.asks.tq.cur = { id: 't1' }
+    const open = { ...a.n }
     t += SECRET_POLL_MS; await a.tick()
-    assert.ok(a.n.secret >= 3, '密碼框開著，照舊確認還在不在')
+    assert.ok(a.n.secret > open.secret && a.n.term > open.term, '框開著，兩種都照舊確認還在不在')
     a.asks.sec.cur = null
+    a.asks.tq.cur = null
     await flush()
     const base = { ...a.n }
     const since = () => ({ secret: a.n.secret - base.secret, term: a.n.term - base.term })
@@ -131,7 +134,7 @@ test('#8823 手機的已讀：補漏模式不再每 15 秒問；沒有補漏照�
   reads.fn(); reads.fn()
   assert.equal(synced, 1)
   const roster = read('pages/list/core-roster.mjs')
-  assert.match(roster, /readPoll: isPhone, resuming: \(\) => listPace\.resuming\(\) \}\)/)
+  assert.match(roster, /readPoll: isPhone, resuming: \(\) => listPace\.resuming\(\) \}\)\nlistPace\.onChanged\('reads', \(\) => void core\.syncReads\(\)\)/)
 })
 
 test('#8823 有一則未讀一直沒點開：補漏模式下名單計時不再每分鐘順便拉一次已讀，只留兩小時保底', t => {
@@ -199,7 +202,7 @@ test('#8823 常駐連線說哪一樣變了：只重抓那一樣，不再整批�
   assert.deepEqual(bellJobs({ kind: 'chat_pins', rev: 3 }), { mail: false, roster: false, rest: false, changed: ['chat_pins'] })
   assert.deepEqual(bellJobs({ kind: 'room_seen', room: 'g1', read_seq: 4 }), { mail: false, roster: false, rest: false, changed: [] })
   assert.deepEqual(bellJobs({ kind: 'toString' }), { mail: true, roster: true, rest: true, changed: [] }, '不認得的照舊全做')
-  assert.deepEqual(Object.keys(NEWS_KINDS), ['launchers', 'device_prefs', 'chat_pins', 'room_seen'])
+  assert.deepEqual(Object.keys(NEWS_KINDS), ['launchers', 'device_prefs', 'chat_pins'])
   let pulled = 0
   const gate = createRoomBellGate({ refresh: () => { pulled++ } })
   for (const kind of ['launchers', 'device_prefs', 'chat_pins']) gate.ring({ kind })
