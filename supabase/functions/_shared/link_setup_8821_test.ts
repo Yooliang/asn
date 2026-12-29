@@ -45,6 +45,8 @@ for (const [action, rpc] of Object.entries(ASKS)) {
   Deno.test(`#8821 ${action}：收下請求就從連線叫那一台馬上回報在線，框裡只有種類，不敲門鈴；回應跟沒開連線一樣`, async () => {
     const r = await ask(action, rpc);
     assertEquals([r.reply.status, r.pushed, r.targets, r.bells], [200, [FRAME], [{ p_node: "PC1" }], []]);
+    const again = await ask(action, rpc, { answer: { ok: true, already: true, state: "pending" } });
+    assertEquals([again.reply.status, again.pushed], [200, [FRAME]], "上一筆還沒被領走，再按一次也叫");
     const off = await ask(action, rpc, { on: false });
     assertEquals([off.reply, off.pushed, off.targets], [r.reply, [], []]);
   });
