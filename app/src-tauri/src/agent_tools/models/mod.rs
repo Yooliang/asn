@@ -662,10 +662,9 @@ pub(crate) fn seed_samples_for_test(agy_text: &str) {
     let (c, now) = (global(), Instant::now());
     c.put(Vendor::Gemini, VendorModels::from_list(Vendor::Gemini, parse::parse_agy(agy_text)), now);
     c.put(Vendor::Claude, claude_unsupported(), now);
-    c.put(Vendor::Codex, VendorModels::unavailable(Vendor::Codex, Code::NotInstalled, "沒裝"), now);
-    c.put(Vendor::Grok, VendorModels::unavailable(Vendor::Grok, Code::NotInstalled, "沒裝"), now);
-    c.put(Vendor::Muse, VendorModels::unavailable(Vendor::Muse, Code::NotInstalled, "not installed"), now);
-    c.put(Vendor::Pi,VendorModels::unavailable(Vendor::Pi, Code::NotInstalled, "沒裝"), now);
+    for v in [Vendor::Codex, Vendor::Grok, Vendor::Muse, Vendor::Pi] {
+        c.put(v, VendorModels::unavailable(v, Code::NotInstalled, "沒裝"), now);
+    }
 }
 
 #[cfg(test)]

@@ -85,34 +85,10 @@ pub fn build_default_profiles(home: &Path) -> ProfileTable<Profile> {
         );
     }
     if let Some(cmd) = resolve_binary("agy") {
-        let c = cmd.to_string_lossy().into_owned();
-        profiles.insert(
-            "gemini".into(),
-            Profile {
-                label: "Gemini".into(),
-                mode: LaunchMode::Background,
-                engine: "acp".into(),
-                command: c,
-                args: vec![],
-                disabled: false,
-                disabled_reason: String::new(),
-            },
-        );
+        profiles.insert("gemini".into(), acp_profile("Gemini", "acp", &cmd.to_string_lossy(), &[]));
     }
     if let Some(cmd) = resolve_binary("grok").or_else(|| grok_home_binary(home)) {
-        let c = cmd.to_string_lossy().into_owned();
-        profiles.insert(
-            "grok".into(),
-            Profile {
-                label: "Grok".into(),
-                mode: LaunchMode::Background,
-                engine: "acp".into(),
-                command: c,
-                args: vec!["agent".into(), "stdio".into()],
-                disabled: false,
-                disabled_reason: String::new(),
-            },
-        );
+        profiles.insert("grok".into(), acp_profile("Grok", "acp", &cmd.to_string_lossy(), &["agent", "stdio"]));
     }
     if let Some(cmd) = resolve_binary("muse") {
         profiles.insert("muse".into(), muse_profile(&cmd.to_string_lossy()));
@@ -123,7 +99,18 @@ pub fn build_default_profiles(home: &Path) -> ProfileTable<Profile> {
     profiles
 }
 
-/// Grok 官方安裝程式把執行檔放在 ~/.grok/bin，而且不一定加進 PATH：PATH 找不到時看這個固定位置（否則「開新夥伴」永遠沒有 Grok）
+pub(crate) fn acp_profile(label: &str, engine: &str, command: &str, args: &[&str]) -> Profile {
+    Profile {
+        label: label.into(),
+        mode: LaunchMode::Background,
+        engine: engine.into(),
+        command: command.into(),
+        args: args.iter().map(|a| a.to_string()).collect(),
+        disabled: false,
+        disabled_reason: String::new(),
+    }
+}
+
 fn grok_home_binary(home: &Path) -> Option<std::path::PathBuf> {
     ["grok.exe", "grok"].iter().map(|n| home.join(".grok").join("bin").join(n)).find(|p| p.is_file())
 }
@@ -142,15 +129,7 @@ pub(crate) fn pi_profile(cmd: &str) -> Profile {
 }
 
 pub(crate) fn muse_profile(cmd: &str) -> Profile {
-    Profile {
-        label: "Muse".into(),
-        mode: LaunchMode::Background,
-        engine: "muse-code".into(),
-        command: cmd.to_string(),
-        args: vec!["acp".into()],
-        disabled: false,
-        disabled_reason: String::new(),
-    }
+    acp_profile("Muse", "muse-code", cmd, &["acp"])
 }
 
 pub fn bootstrap_config() -> Option<(ProfileTable<Profile>, Vec<PathBuf>, u32)> {
