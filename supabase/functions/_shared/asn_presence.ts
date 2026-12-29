@@ -27,7 +27,7 @@ export interface AsnPresence {
   again?: true;
 }
 
-export const CAPS_KEYS = ["login_phone", "ask_serve", "ask_show", "cloud_presence", "room_perm", "login_window", "partner_ops", "dm_sync"] as const;
+export const CAPS_KEYS = ["login_phone", "ask_serve", "ask_show", "cloud_presence", "login_window", "partner_ops", "dm_sync"] as const;
 const CAPS_MAX = 99;
 
 export function parseNodeCaps(v: unknown): Record<string, number> | null {
