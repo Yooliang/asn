@@ -6,6 +6,8 @@ const WHY = {
   unknown_agent: '：這個名字不在你的名單上。名字要先寫進 ASN_CLOUD_NAMES，等 recv 回報後才能用',
 }
 
+const namesIn = list => (Array.isArray(list) ? list : []).map(n => (typeof n === 'string' ? n.trim() : '')).filter(Boolean)
+
 async function main(argv) {
   const [cmd, ...rest] = argv
   const a = {}
@@ -40,7 +42,9 @@ async function main(argv) {
     const r = await postOnce('room_post', { room: a.room, body, ...(as ? { as_agent: as } : {}) }, x => Number.isInteger(x.seq))
       .catch(e => { throw e.unsure ? new Fail(4, `不確定這則有沒有貼出去，先問群組裡的人有沒有看到再重貼（${e.message}）`) : e })
     console.log(`posted seq=${r.seq} mentions=${(r.mentions ?? []).join(',')}`)
-    if (r.unmatched?.length) console.log(`提醒：這則已貼出，但沒有點到 ${r.unmatched.map(n => `@${n}`).join('、')}，群組裡沒有這個名字。`)
+    const missed = namesIn(r.unmatched), over = namesIn(r.over_limit)
+    if (missed.length) console.log(`提醒：這則已貼出，但沒有點到 ${missed.map(n => `@${n}`).join('、')}，群組裡沒有這個名字。`)
+    if (over.length) console.log(`提醒：一則最多點名 8 位，${over.join('、')} 沒有點到。請再傳一則點他們。`)
   } else throw new Fail(1, '用法：node room.mjs list | read --room X [--as 名字] | post --room X --body "…" [--as 名字]')
 }
 main(process.argv.slice(2)).then(() => {}, e => { console.error(e instanceof Fail ? e.message : `錯誤：${e.message}${WHY[e.code] ?? ''}`); process.exitCode = e instanceof Fail ? e.code : 4 })
