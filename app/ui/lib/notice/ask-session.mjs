@@ -18,7 +18,7 @@ import { createHold } from './hold-press.mjs'
 import { createAskQuiet } from './ask-quiet.mjs'
 import { vibratePhone } from '../mobile/mobile.mjs'
 
-export function createAskSession({ api, chat: pqChat, friends, deviceName: pqDeviceName, signedIn, screen, blocked = () => false, say, openPage = async () => LOGIN_CODE_TEXT.openFail, quiet = createAskQuiet() }) {
+export function createAskSession({ api, chat: pqChat, friends, deviceName: pqDeviceName, signedIn, screen, blocked = () => false, say, openPage = async () => LOGIN_CODE_TEXT.openFail, quiet = createAskQuiet(), pace = null }) {
   const { reactive, ref, computed, watch } = globalThis.Vue
   const pq = reactive({ cur: null, armed: false, busy: false, error: '', waiting: false, result: null, friendId: '', choice: 0 })
   const pqDismissed = new Set()
@@ -139,6 +139,7 @@ export function createAskSession({ api, chat: pqChat, friends, deviceName: pqDev
   const permView = computed(() => ({ opts: permOpts.value, risk: permRisk.value, trunc: permTrunc.value, held: permHeld.value }))
   const permOn = { sendCode: sendLoginCode, openLogin, press: permPress, holdStart: permHoldStart, holdEnd: () => permHold.cancel(), holdKey: permHoldKey, holdKeyUp: e => permHold.keyUp(e) }
   screen.onVisibility(() => { if (screen.visible()) { pqWatchStart(); pqAutoArm() } else { pqWatchStop(); clearTimeout(pqAutoTimer); pqAutoTimer = 0 } void checkPermReqs() })
-  setInterval(() => { void checkPermReqs() }, PQ_POLL_MS)
+  setInterval(() => { if (!pace?.resuming()) void checkPermReqs() }, PQ_POLL_MS)
+  pace?.onChanged('perm_req', () => void checkPermReqs())
   return { pq, pqBar, quiet, pqWaiting, permView, permOn, permHold, decidePermReq, checkPermReqs }
 }

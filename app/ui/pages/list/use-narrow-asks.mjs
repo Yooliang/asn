@@ -2,7 +2,7 @@ import { createReloginDrawer } from '../../lib/account/relogin-drawer.mjs'
 import { SECRET_TEXT, createAskSheets } from '../../lib/notice/ask-sheets.mjs'
 import { afterSheetRecord, bindSheetBack } from '../../lib/mobile/sheet-back.mjs'
 
-export function useNarrowAsks({ reactive, enabled, drawerEnabled = enabled, askApi,accountAuth, verifyApi, openLink, notify, readClipboard, signedIn, visible, deviceName, realLabel = () => '', bellTaps, onAuthorized, sheetNav, setIntervalFn = setInterval, onVisible = () => {} }) {
+export function useNarrowAsks({ reactive, enabled, drawerEnabled = enabled, askApi,accountAuth, verifyApi, openLink, notify, readClipboard, signedIn, visible, deviceName, realLabel = () => '', bellTaps, onAuthorized, sheetNav, setIntervalFn = setInterval, onVisible = () => {}, pace = null }) {
   const sheet = sheetNav
 
   const openPage = async (url, failText) => {
@@ -45,8 +45,10 @@ export function useNarrowAsks({ reactive, enabled, drawerEnabled = enabled, askA
   }
   if (enabled()) {
     onVisible(checkAll)
-    setIntervalFn(() => { void asks.checkSecrets() }, asks.pollMs.secret)
-    setIntervalFn(() => { void asks.checkTermReqs() }, asks.pollMs.term)
+    setIntervalFn(() => { if (!pace?.resuming()) void asks.checkSecrets() }, asks.pollMs.secret)
+    setIntervalFn(() => { if (!pace?.resuming()) void asks.checkTermReqs() }, asks.pollMs.term)
+    pace?.onChanged('secret_req', () => void asks.checkSecrets())
+    pace?.onChanged('term_req', () => void asks.checkTermReqs())
     bellTaps.push(checkAll)
   }
 
