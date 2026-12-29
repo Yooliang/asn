@@ -94,12 +94,11 @@ pub(super) async fn relay_group(app: State<'_, App>, auth: State<'_, auth::AuthS
     relay_of(&app)?.group_signed(&action, &body, token.as_deref()).await
 }
 
-/// 讀群組訊息（電腦版對話用）：有登入就帶本人簽章；一定帶 since；mark＝讀完標已讀
 #[cfg(feature = "gui")]
 #[tauri::command]
-pub(super) async fn relay_room_read(app: State<'_, App>, auth: State<'_, auth::AuthState>, room: String, agent: Option<String>, since: u64, limit: Option<u64>, mark: bool) -> Result<Value, String> {
+pub(super) async fn relay_room_read(app: State<'_, App>, auth: State<'_, auth::AuthState>, room: String, agent: Option<String>, since: u64, limit: Option<u64>, mark: bool, held_to: Option<u64>) -> Result<Value, String> {
     let token = account::signing_token(&auth).await;
-    relay_of(&app)?.room_read_as(&room, agent.as_deref(), since, limit, mark, None, token.as_deref()).await
+    relay_of(&app)?.room_read_as(&room, agent.as_deref(), since, limit, mark, held_to, token.as_deref()).await
 }
 
 #[cfg(feature = "gui")]

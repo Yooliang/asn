@@ -7,7 +7,7 @@ use crate::key_tables::MailIdTable;
 use crate::ledger_desk::{ledger_letters_in, ledger_mailbox, ledger_mark};
 use crate::ledger_files::{Access, Ledger};
 use crate::ledger_hand::ledger_take;
-use crate::ledger_rooms::{book as at, failed, mail_of, off_thread, pairs_by_room, room_msg_of, Ask, Kind, LedgerRooms, Say, Seat, Stand, Wire};
+use crate::ledger_rooms::{book as at, failed, mail_of, off_thread, pairs_by_room, partners_in, room_msg_of, Ask, Kind, LedgerRooms, Say, Seat, Stand, Wire};
 use serde_json::{json, Value};
 use std::path::Path;
 use std::time::SystemTime;
@@ -149,7 +149,7 @@ impl InboxStore {
         }
         let pairs = pairs_by_room(list);
         rooms.leave(Kind::Pair, |room| pairs.contains_key(room), now).await;
-        let groups: Vec<&str> = list["rooms"].as_array().into_iter().flatten().filter_map(|r| r["id"].as_str()).collect();
+        let groups: Vec<&str> = list["rooms"].as_array().into_iter().flatten().filter(|r| !partners_in(r).is_empty()).filter_map(|r| r["id"].as_str()).collect();
         rooms.leave(Kind::Group, |room| groups.contains(&room), now).await;
         for (room, seats) in &pairs {
             match rooms.collect(&mut Wire { api, texts, now, log }, room, Ask::pair(seats)).await {
@@ -171,7 +171,7 @@ impl InboxStore {
     pub(super) async fn book_group<A: MailApi>(&mut self, api: &A, room: &Value, cursors: &mut Cursors, now: u64, log: Say<'_>) -> bool {
         let Some(book) = self.book.as_mut().filter(|b| b.rooms.on()) else { return false };
         let Some(id) = room["id"].as_str() else { return false };
-        let mine: Vec<&Value> = room["mine"].as_array().into_iter().flatten().filter(|m| m["member"].as_str().is_some_and(|key| !key.starts_with('~'))).collect();
+        let mine = partners_in(room);
         if mine.is_empty() {
             book.rooms.skips(id);
             return false;

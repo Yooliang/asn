@@ -3,7 +3,7 @@ use crate::ledger_desk::{ledger_mark, ledger_read};
 use crate::ledger_files::Writer;
 use crate::ledger_hand::{ledger_keep, ledger_take, BRIDGE as BY};
 use crate::ledger_pace::RENEW_MS;
-use crate::ledger_rooms::{book, failed, mail_of, pairs_by_room, room_msg_of, Ask, Kind, LedgerRooms, Seat, Wire};
+use crate::ledger_rooms::{book, failed, mail_of, pairs_by_room, partners_in, room_msg_of, Ask, Kind, LedgerRooms, Seat, Wire};
 
 const GAVE_UP: &str = "交出去四次都沒有做完，不再重試";
 
@@ -67,7 +67,11 @@ impl Core {
     }
 
     pub(super) async fn ledger_follow(&mut self, list: &Value) -> bool {
+        let was = self.ledger.rooms.on();
         let on = self.ledger.rooms.follow(list, self.now, &|l: &str| self.log.line(l)).await;
+        if on && !was {
+            self.ledger.rooms.remember().await;
+        }
         if !on {
             self.ledger.off();
         }
@@ -143,12 +147,12 @@ impl Core {
     }
 
     pub(super) async fn ledger_groups(&mut self, list: &[Value]) {
-        self.ledger_leave(Kind::Group, |room| list.iter().any(|r| r["id"] == room)).await;
+        self.ledger_leave(Kind::Group, |room| list.iter().any(|r| r["id"] == room && !partners_in(r).is_empty())).await;
     }
 
     pub(super) async fn pull_group(&mut self, room: &Value) -> bool {
         let Some(id) = room["id"].as_str().filter(|_| self.ledger.rooms.on()) else { return false };
-        let mine: Vec<&Value> = room["mine"].as_array().into_iter().flatten().filter(|m| m["member"].as_str().is_some_and(|key| !key.starts_with('~'))).collect();
+        let mine = partners_in(room);
         if mine.is_empty() {
             return false;
         }

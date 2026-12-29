@@ -144,6 +144,10 @@ pub(crate) fn pairs_by_room(list: &Value) -> BTreeMap<String, Vec<&Value>> {
     rooms
 }
 
+pub(crate) fn partners_in(group: &Value) -> Vec<&Value> {
+    group["mine"].as_array().into_iter().flatten().filter(|m| m["member"].as_str().is_some_and(|key| !key.starts_with('~'))).collect()
+}
+
 struct Page {
     views: Map<String, Value>,
     seats: Vec<Value>,
@@ -250,7 +254,7 @@ impl LedgerRooms {
         }
         let home = self.ledger.clone();
         let opened = tokio::task::spawn_blocking(move || {
-            home.writer().map(|w| {
+            home.shared_writer().map(|w| {
                 let boot = ledger_boot(&w);
                 (w, boot)
             })
@@ -259,7 +263,7 @@ impl LedgerRooms {
         match opened {
             Ok(Ok((w, boot))) => {
                 log(&format!("ledger: writing here, {} rooms on disk{}", boot["rooms"].as_object().map_or(0, |r| r.len()), if boot["broken"].as_object().is_some_and(|b| !b.is_empty()) { format!(", broken {}", boot["broken"]) } else { String::new() }));
-                self.writer = Some(Arc::new(w));
+                self.writer = Some(w);
                 self.on = true;
                 self.sweep_at = Some(self.sweep_at).filter(|t| *t > 0).unwrap_or(now + SWEEP_MS);
                 self.trim_at = self.trim_at.max(1);
@@ -538,7 +542,7 @@ impl LedgerRooms {
         let (held, home) = (self.writer.clone(), self.ledger.clone());
         let wiped = tokio::task::spawn_blocking(move || match held {
             Some(w) => ledger_wipe(&w),
-            None => home.writer().map_or_else(|e| e, |w| ledger_wipe(&w)),
+            None => home.shared_writer().map_or_else(|e| e, |w| ledger_wipe(&w)),
         })
         .await
         .unwrap_or_else(|e| json!({ "error": e.to_string() }));

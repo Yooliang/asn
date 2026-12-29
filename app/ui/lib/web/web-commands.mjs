@@ -62,7 +62,7 @@ export const WEB_SUPPORTED_COMMANDS = Object.freeze([...WEB_LOCAL_COMMANDS, ...O
 export const WEB_UNSUPPORTED_COMMANDS = Object.freeze([
   'accounts_ledger_read', 'accounts_ledger_save', 'acct_remote_allow_get', 'acct_remote_apply', 'acct_remote_decline', 'acct_remote_pending', 'acct_remote_report', 'ads_fetch', 'agent_models',
   'agent_setup_cancel', 'agent_setup_plan', 'agent_setup_remote_allow_get', 'agent_setup_remote_allow_set', 'agent_setup_start', 'ai_cli_detect', 'ai_cli_install',
-  'ai_cli_login', 'ai_cli_status', 'android_acct_roster', 'android_known_answer', 'android_ledger_land', 'android_ledger_leave', 'android_ledger_read', 'android_ledger_take',
+  'ai_cli_login', 'ai_cli_status', 'android_acct_roster', 'android_known_answer',
   'android_known_challenge', 'android_known_confirm', 'android_known_forget', 'android_known_list', 'android_known_restore', 'android_known_token',
   'android_push_register',
   'android_push_unregister', 'android_term_req_decide', 'android_term_req_list', 'askpass_answer', 'askpass_info',
@@ -77,7 +77,7 @@ export const WEB_UNSUPPORTED_COMMANDS = Object.freeze([
   'cloud_channel_list', 'codex_account_current', 'compact_handoff_request', 'device_known_answer', 'device_known_challenge', 'device_known_forget', 'device_known_list',
   'device_known_login_ok', 'device_known_restore', 'device_name_align', 'device_own_fingerprint', 'device_own_fingerprint_qr', 'exportFile', 'exportedStillThere',
   'fp_show_cancel', 'frame_native', 'grok_account_switch', 'grok_accounts_list', 'guard_get', 'guard_resume', 'guard_set', 'invite_peek',
-  'keepAwake', 'last_login_set_avatar', 'launch_cwd_add', 'launch_cwd_browse', 'launch_cwd_candidates', 'launch_cwd_remove', 'launch_prefs_get', 'launch_prefs_set', 'link_replaced', 'link_retry', 'local_windows',
+  'keepAwake', 'last_login_set_avatar', 'launch_cwd_add', 'launch_cwd_browse', 'launch_cwd_candidates', 'launch_cwd_remove', 'launch_prefs_get', 'launch_prefs_set', 'ledger_screen_land', 'ledger_screen_leave', 'ledger_screen_read', 'ledger_screen_take', 'link_replaced', 'link_retry', 'local_windows',
   'log_report_preview', 'log_report_send', 'main_layout', 'main_visible', 'window_watched', 'model_switch_query', 'model_switch_run', 'openDownloads', 'open_chat', 'open_machine_log_dir',
   'open_panel', 'open_ui_log', 'open_url', 'open_windows', 'partner_ask_choose', 'partner_ask_offer', 'partner_launch_local', 'partner_notices', 'partner_notices_active',
   'partner_repo', 'perm_req_decide', 'perm_req_list', 'perm_req_reply', 'pi_models', 'pi_providers', 'pi_setup_install', 'pi_setup_remove', 'pi_setup_status',

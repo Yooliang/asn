@@ -126,7 +126,7 @@ fn _5162_inbox_帳本和舊信箱檔的一起列_標完成各記各的() {
     let f = fx(&w.fake.url(), Some("T-視窗甲"));
     let dir = crate::inbox_mode::inbox_dir(&f.env.relay_home);
     crate::inbox_mode::ensure_dir(&dir).unwrap();
-    crate::inbox_mode::append_line_durable(&dir.join("inbox.jsonl"), &crate::inbox_mode::record_of(&said(9, "T-視窗甲"), "x").to_string()).unwrap();
+    crate::private_fs::append_line_durable(&dir.join("inbox.jsonl"), &crate::inbox_mode::record_of(&said(9, "T-視窗甲"), "x").to_string()).unwrap();
     written(&Ledger::at(&f.env.relay_home).writer().unwrap(), 1..=2);
     let list = |how: &[&str]| {
         let args: Vec<&str> = ["inbox", "--json"].iter().chain(how).copied().collect();
