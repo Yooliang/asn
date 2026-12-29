@@ -19,7 +19,7 @@ fn partner_rig(o: Opt) -> (Rig, String) {
 #[test]
 fn _2990_本機副本_畫面可不可看與分頁改名都問原本的環境() {
     let r = rig(Opt::default());
-    r.env.auto_off.store(true, Ordering::SeqCst);
+    r.env.unseen.store(true, Ordering::SeqCst);
     let twin = r.ops.local_twin();
     assert_eq!(twin.env.headless_viewable(), Some(false));
     twin.env.relabel_terminal("舊名", "新名");
