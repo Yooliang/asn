@@ -145,7 +145,7 @@ impl Core {
             EngineEvent::Fail(id, reason) => self.on_fail(&id, &reason).await,
             EngineEvent::UpstreamFail { id, reason, retryable } => self.on_upstream_fail(&id, &reason, retryable).await,
             EngineEvent::TurnOk { worker, id } => self.on_turn_ok(&worker, &id).await,
-            EngineEvent::Reply { from, text, mail_id } => self.on_reply(&from, &text, mail_id).await,
+            EngineEvent::Reply { from, text, mail_id } => self.on_engine_reply(&from, &text, mail_id).await,
             EngineEvent::Later { from, id, text } => self.on_later(&from, &id, &text).await,
             EngineEvent::Timer { task, asked_by } => self.on_timer(task, asked_by),
             EngineEvent::Held(id, hold) => self.on_held(&id, hold).await,

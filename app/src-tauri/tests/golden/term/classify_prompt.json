@@ -6,6 +6,7 @@
   "fixture/claude-ask-multi-next.txt": null,
   "fixture/claude-ask-multi-submit.txt": null,
   "fixture/claude-ask-user-question.txt": null,
+  "fixture/claude-auto-mode-setup-save.txt": null,
   "fixture/claude-auto-mode-teach.txt": null,
   "fixture/claude-bypass-warning.synthetic.txt": null,
   "fixture/claude-external-imports.txt": null,

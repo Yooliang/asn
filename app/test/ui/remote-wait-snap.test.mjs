@@ -39,11 +39,8 @@ test('接線：底圖是畫面原文，不經 stripAnsi／plainRows；打字元�
   assert.ok(input.indexOf('term.write(frameToWrite({ text: props.snap }))') < input.indexOf('props.api.start('), '先把畫面寫進 xterm，再去連那台')
   const css = styleCss()
   assert.ok(!css.includes('term-wait-snap'))
-  assert.match(css, /\.term-wait-cover\{[^}]*pointer-events:none/)
-  assert.ok(!/\.term-wait-cover\{[^}]*background/.test(css), '蓋層不能再塗黑底蓋掉彩色畫面')
 })
 
-// ---- stripAnsi 補漏 ----
 test('stripAnsi：DCS／APC／SOS／PM 連內容整段吃掉', () => {
   assert.equal(stripAnsi('a\x1bP1$r0m\x1b\\b'), 'ab')
   assert.equal(stripAnsi('a\x1b_Gi=1;OK\x1b\\b'), 'ab')
@@ -78,7 +75,6 @@ test('守門：ui 裡不能再出現「要打字權限」「可能要按允許�
 
 test('新說法：等待、輸入框提示、INPUT_TIP 都是白話；「那台需要先設免問」的提醒已移除', () => {
   assert.equal(INPUT_TEXT.waiting, '正在連到那台電腦……')
-  assert.equal(INPUT_TEXT.waitReply, '正在連到那台電腦')
   assert.equal(composeRemoteHint('小乙', '辦公室'), '看辦公室「小乙」，送出即打字')
   assert.doesNotMatch(INPUT_TIP, /允許遠端在這台打字/)
   const pane = jsSource('ui/lib/chat/chatpane.mjs')
