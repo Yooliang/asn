@@ -28,6 +28,7 @@ const LINK_TAKES = new Map([
 const LINK_NEWS_KINDS = ['roster', 'launchers', 'device_prefs', 'chat_pins', 'room_seen']
 const LINK_NEWS = new Map([
   [1, new Map([['app', LINK_NEWS_KINDS], ['web', LINK_NEWS_KINDS]])],
+  [2, new Map([['app', [...LINK_NEWS_KINDS, 'remote_update']], ['web', LINK_NEWS_KINDS]])],
 ])
 const LINK_NEWS_TOP = Math.max(...LINK_NEWS.keys())
 const LINK_INTERNAL_PATH = '/link/internal'

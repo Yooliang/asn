@@ -19,7 +19,7 @@ export type LinkPushDeps = { room: RoomDeps; link: LinkInternalDeps };
 
 export const LINK_NEWS_NODES_MAX = 200;
 
-export type LinkNews = { kind: "roster" | "launchers" } | { kind: "device_prefs" | "chat_pins"; rev: number } | { kind: "room_seen"; room: string; read_seq: number };
+export type LinkNews = { kind: "roster" | "launchers" | "remote_update" } | { kind: "device_prefs" | "chat_pins"; rev: number } | { kind: "room_seen"; room: string; read_seq: number };
 export const ROSTER_NEWS: LinkNews = { kind: "roster" };
 export type NewsTo = { topics: string[] } | { from: string } | { user: string; from?: string };
 
@@ -132,11 +132,25 @@ export const askNode = (deps: CommandDeps, node: string, kind: LinkAsk): Promise
 const newsArgs = (to: NewsTo): Record<string, unknown> =>
   "topics" in to ? { p_topics: to.topics } : { ...("user" in to ? { p_user: to.user } : {}), ...(to.from === undefined ? {} : { p_from: to.from }) };
 
+type NewsNodes = { tenant: string; nodes: string[] }[];
+
+const newsNodes = (deps: CommandDeps, to: NewsTo) => deps.rpc("asn_relay_link_news_nodes", { ...newsArgs(to), ...(webPinOn(deps.link.env) ? { p_pin: true } : {}) });
+
+export async function newsReaches(deps: CommandDeps, user: string): Promise<boolean> {
+  if (!linkInternalEnabled(deps.link.env)) return false;
+  try {
+    const { data, error } = await newsNodes(deps, { user });
+    return !error && ((data ?? []) as NewsNodes).some((a) => a.nodes.length > 0);
+  } catch {
+    return false;
+  }
+}
+
 export async function pushNews(deps: CommandDeps, to: NewsTo, news: LinkNews): Promise<void> {
   try {
-    const { data, error } = await deps.rpc("asn_relay_link_news_nodes", { ...newsArgs(to), ...(webPinOn(deps.link.env) ? { p_pin: true } : {}) });
+    const { data, error } = await newsNodes(deps, to);
     if (error) return console.warn("link_push news_failed");
-    const accounts = (data ?? []) as { tenant: string; nodes: string[] }[];
+    const accounts = (data ?? []) as NewsNodes;
     await Promise.all(accounts.map((a) => newsLink(deps.link, a.tenant, a.nodes.slice(0, LINK_NEWS_NODES_MAX), { v: 1, t: "bell", ...news })));
   } catch {
     console.warn("link_push news_failed");

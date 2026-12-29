@@ -2,7 +2,7 @@ use serde_json::{json, Value};
 use std::collections::BTreeMap;
 
 pub(crate) const LINK_VERSION: i64 = 1;
-pub(crate) const LINK_NEWS_LEVEL: i64 = 1;
+pub(crate) const LINK_NEWS_LEVEL: i64 = 2;
 pub(crate) const LINK_CLOSE_REPLACED: i64 = 4409;
 pub(crate) const LINK_CLOSE_VERSION: i64 = 4426;
 const TOO_OLD: &str = "too_old";

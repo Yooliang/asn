@@ -110,13 +110,14 @@ supabase/
 | `device_prefs`、`chat_pins` | 設備順序、對話釘選真的寫進去了；換機取代把舊的那台移出順序也算 | 本人登入的每一端，包括改的那一端 | `rev`：新的版次 | 手上的版次比較舊才拉 `account_device_prefs`、`account_chat_pins` |
 | `room_seen` | 本人用 `room_read` 把群組往後讀了 | 本人登入的其他端 | `room`；`read_seq`：讀到群組第幾則 | 不用拉。紅點只消到第 `read_seq` 則，後面還有新的要留著；先後不保證，取比較大的 |
 
-- **收得到的只有電腦、手機、網頁**，而且連上時在 `hello` 多帶了數字 `news: 1`。無畫面主機、雲端代理、停用的設備、登出或鎖住的網頁都不給；沒帶 `news` 的一個字都不送。電腦、手機（`link_run.rs`，只有 `kind` 是 `app` 才帶）、網頁（`web-link.mjs`）連上時帶 `news: 1`（#8823）；無畫面主機與雲端代理不帶。
+- **收得到的只有電腦、手機、網頁**，而且連上時在 `hello` 多帶了數字 `news`（電腦、手機帶 2，網頁帶 1）。無畫面主機、雲端代理、停用的設備、登出或鎖住的網頁都不給；沒帶 `news` 的一個字都不送。電腦、手機（`link_run.rs`，只有 `kind` 是 `app` 才帶）、網頁（`web-link.mjs`）連上時帶（#8823、#8901）；無畫面主機與雲端代理不帶。
 - **會漏，不補送**：這種框沒有下行序號、不存。斷線時、剛連上還沒打完招呼時、送不到時都會漏。端每次連上要把上面幾樣各拉一次，也要留低頻的保底詢問，不能整個拿掉。
 - 還不會通知的：一對一對話的已讀、發言時順便推進的已讀、成員還是設備代號的舊群組、只有「不開放開新夥伴的原因」變了。這些靠保底詢問。
 - 開關跟上面推下行同一組：`ASN_LINK_INTERNAL_SECRET`、`ASN_LINK_INTERNAL_URL` 都設，帳號旗標 `link_push` 也開。沒開時不多查資料庫。沒有自己的開關，所以旗標已經開的帳號，部署後就會開始查名單、叫 Worker。
 - 只從 `_shared/link_push.ts` 的 `pushNews` 送。有沒有變由資料庫函式說：`asn_relay_set_launcher`、`asn_account_device_prefs`、`asn_account_chat_pins` 真的寫了才回 `changed: true`，`asn_relay_group_read` 本人往後讀了才回 `seen_seq`；這兩個欄位不放進給用戶端的回應。
 - 給誰由 `public.asn_relay_link_news_nodes` 決定（唯讀），一次最多 200 台，最近上線的優先。整段在背景跑，查不到或送不到都不影響那次寫入。
-- 端怎麼接（#8823）：網頁 `link-core.mjs`、電腦 `link_core.rs` 收到 `t: "bell"` 時把合格的 `kind` 交出去，其他欄位（`rev`、`room`、`read_seq`）目前沒傳到畫面；畫面的 `bell-rooms.mjs` 用 `NEWS_KINDS` 把 `launchers`、`device_prefs`、`chat_pins` 轉成只重抓那一樣，`room_seen` 重抓群組清單；電腦的 `bell.rs` 讓這四種只叫畫面、不叫醒收信與待辦。`hello` 在 `link-core.mjs` 的 `greeting` 與 `link_core.rs` 的 `with_news`。
+- 端怎麼接（#8823）：網頁 `link-core.mjs`、電腦 `link_core.rs` 收到 `t: "bell"` 時把合格的 `kind` 交出去，其他欄位（`rev`、`room`、`read_seq`）目前沒傳到畫面；畫面的 `bell-rooms.mjs` 用 `NEWS_KINDS` 把 `launchers`、`device_prefs`、`chat_pins`、`remote_update` 轉成只重抓那一樣，`room_seen` 重抓群組清單；電腦的 `bell.rs` 讓這五種只叫畫面、不叫醒收信與待辦。`hello` 在 `link-core.mjs` 的 `greeting` 與 `link_core.rs` 的 `with_news`。
+- **第 2 級（#8901）**：電腦、手機多收 `remote_update`，網頁跟第 1 級一樣。`node_update_status` 的回應帶 `tells: true` 時，電腦才把「遠端更新狀態」從每五分鐘問一次放慢到兩小時一次。這一欄由 `link_push.ts` 的 `newsReaches` 決定：開關開著，而且查得到至少一台收得到的設備。部署先 Worker 再 relay 函式，順序弄反時，更新要求的通知會漏，靠兩小時保底補上。
 - **已經有端在用的級數不能再加種類**：新種類一律在 Worker 的 `LINK_NEWS` 開新級數，舊的那一列留著，先部署 Worker，端再報新的級數。端報的級數比 Worker 認得的高時，照認得的最高一級給。
 - 部署順序：先套 migration（`20261229140000_link_news.sql`），再部署 Worker，最後發 relay 函式。順序弄反也不會壞，只是每次通知多一行記錄：Worker 還沒更新是 `link_internal news rejected 400`，migration 還沒套是 `link_push news_failed`。
 - 退回：先退 relay 函式，再跑 `supabase/rollback/20261229140000_link_news_down.sql`，Worker 可以不退。回復檔會把五支函式整支換回這一版之前的樣子，之後若有別的 migration 改過同一支，先看過再跑。
