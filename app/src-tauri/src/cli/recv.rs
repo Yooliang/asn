@@ -2,6 +2,7 @@ use super::caller::{explain, find_caller, identity, relay};
 use super::env::Env;
 use super::{Fail, Io, R};
 use crate::bridge::attach::{normalize, notes_for, Attachment};
+use crate::bridge::mail::tips::TipTexts;
 use crate::heartbeat::{clear_heartbeat, now_ms, read_heartbeat, write_heartbeat};
 use crate::relay::encode_component;
 use serde_json::{json, Value};
@@ -74,10 +75,12 @@ pub fn attachment_json(a: &Attachment) -> String {
     )
 }
 
-/// 有附件時：body 後面多一行「〔照片〕檔名（…）下載：<指令> --id <編號>」（外部資料，同內文），另有 attachments 欄位；沒附件的信完全不變
-pub fn to_line(m: &Value, cmd: Option<&str>) -> String {
+pub fn to_line(m: &Value, cmd: Option<&str>, texts: &mut TipTexts) -> String {
     let atts = normalize(m.get("attachments"));
-    let body0 = m.get("body").and_then(Value::as_str).unwrap_or("");
+    let section = m["tips"]["vendor"].as_str().and_then(|vendor| texts.section(&m["tips"], vendor));
+    let sent = m.get("body").and_then(Value::as_str).unwrap_or("");
+    let shown = section.is_some().then(|| texts.shown_body(sent, &m["tips"]));
+    let body0 = shown.as_deref().unwrap_or(sent);
     let body = if atts.is_empty() { body0.to_string() } else { notes_for(body0, &atts, cmd) };
     let expects = match m.get("expects_reply").and_then(Value::as_bool) {
         Some(b) => b.to_string(),
@@ -97,6 +100,9 @@ pub fn to_line(m: &Value, cmd: Option<&str>) -> String {
     );
     if !atts.is_empty() {
         s.push_str(&format!(",\"attachments\":[{}]", atts.iter().map(attachment_json).collect::<Vec<_>>().join(",")));
+    }
+    if let Some(section) = section {
+        s.push_str(&format!(",\"tips\":{}", js(&section)));
     }
     s.push('}');
     s
@@ -169,12 +175,16 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
         io.outln(&peek_line(&v, a.count_only));
         return Ok(0);
     }
-    let mut printed: crate::key_tables::MailIdSet = HashSet::new(); // 已印出但（可能）還沒 ack 成功的信：不重印，只重試 ack
+    let mut printed: crate::key_tables::MailIdSet = HashSet::new();
 
+    let mut texts = TipTexts::at(&env.relay_home);
     macro_rules! pull_once {
         () => {{
             async {
-                let v = rl.api(&format!("inbox&agent={q}"), None).await?;
+                let mut said = vec![];
+                let got = texts.fetch(&rl, &format!("inbox&agent={q}"), None, now_ms(), &mut |l: &str| said.push(l.to_string())).await;
+                said.iter().for_each(|l| io.errln(l));
+                let v = got?;
                 let mut ids: Vec<String> = vec![];
                 for m in v.get("messages").and_then(Value::as_array).cloned().unwrap_or_default() {
                     if !m.get("to_agent").and_then(Value::as_str).is_some_and(|t| crate::bridge::name_gate::same_name(t, &me.name)) {
@@ -182,7 +192,7 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
                     }
                     let Some(mid) = m.get("id").and_then(Value::as_str).map(String::from) else { continue };
                     if !printed.contains(&mid) {
-                        io.outln(&to_line(&m, cmd.as_deref()));
+                        io.outln(&to_line(&m, cmd.as_deref(), &mut texts));
                         printed.insert(mid.clone());
                     }
                     ids.push(mid);

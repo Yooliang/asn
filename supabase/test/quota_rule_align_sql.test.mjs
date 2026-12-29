@@ -8,6 +8,9 @@ const F = '20261224100000_quota_rule_align.sql'
 const rd = f => fs.readFileSync(new URL(f, import.meta.url), 'utf8').replace(/\r+\n/g, '\n')
 const mig = rd(`../migrations/${F}`)
 const down = rd(`../rollback/${F.replace('.sql', '_down.sql')}`)
+const PI = '20261227213000_partner_account_via_pi.sql'
+const piMig = rd(`../migrations/${PI}`)
+const piDown = rd(`../rollback/${PI.replace('.sql', '_down.sql')}`)
 const before = rd('../migrations/20261219150000_partner_quota.sql')
 const rosterMig = rd('../migrations/20261214040000_acct_roster_reporters.sql')
 const QUOTA = JSON.parse(rd('../../shared/test-vectors/quota-state.json'))
@@ -32,6 +35,16 @@ test('#6353 靜態：不碰資料表、帳號對照只給後台內部用、回�
   assert.ok(files.indexOf(F) > files.indexOf('20261219150000_partner_quota.sql'))
 })
 
+test('#1917 靜態：經 pi 的帳號對照只換一支函式、權限不變，回復檔換回原本那支', () => {
+  for (const sql of [piMig, piDown]) {
+    assert.match(sql, /^begin;$/m); assert.match(sql, /^commit;$/m)
+    assert.doesNotMatch(sql, /alter table|create table|drop |insert into|update relay|delete from|truncate|create policy|grant /i)
+    assert.ok(sql.includes('revoke all on function relay.partner_account(text) from public, anon, authenticated;'))
+  }
+  assert.equal(fnOf(piDown, 'relay.partner_account'), fnOf(mig, 'relay.partner_account'))
+  assert.notEqual(fnOf(piMig, 'relay.partner_account'), fnOf(mig, 'relay.partner_account'))
+})
+
 const PGlite = await fastPGlite()
 const skip = PGlite ? false : '沒有安裝 @electric-sql/pglite'
 const U1 = '11111111-1111-1111-1111-111111111111'
@@ -42,7 +55,7 @@ async function setup() {
   const db = track(new PGlite())
   await db.exec(`create role service_role; create role anon; create role authenticated; create schema relay;
     create table relay.nodes(id text primary key, status text default 'active', owner_user uuid);
-    create table relay.partners(partner_id text primary key, node text, engine text, current_session text);
+    create table relay.partners(partner_id text primary key, node text, engine text, current_session text, model text);
     create table relay.partner_sessions(partner_id text, session_id text, usage_custom_config boolean);
     create table relay.asn_accounts(node text primary key, accounts jsonb not null default '[]', updated_at timestamptz not null default now());
     create table relay.asn_user_accounts(user_id uuid, vendor text, account text, plan text not null default '', windows jsonb not null default '[]', nodes jsonb not null default '[]',
@@ -53,6 +66,7 @@ async function setup() {
   await db.exec(fnOf(rosterMig, 'public.asn_relay_acct_roster'))
   await db.exec(before)
   await db.exec(mig)
+  await db.exec(piMig)
   return db
 }
 const one = async (db, sql, args) => (await db.query(sql, args)).rows[0]?.r
@@ -70,7 +84,7 @@ async function load(db, c, now) {
     await db.query('insert into relay.asn_accounts values ($1, $2::jsonb, $3)', [n, JSON.stringify(list), isoSecs(now - ago(n))])
   }
   for (const p of c.partners) {
-    await db.query('insert into relay.partners values ($1, $2, $3, $4)', [p.id, p.node, p.engine, `s${p.id}`])
+    await db.query('insert into relay.partners values ($1, $2, $3, $4, $5)', [p.id, p.node, p.engine, `s${p.id}`, p.model ?? null])
     await db.query('insert into relay.partner_sessions values ($1, $2, $3)', [p.id, `s${p.id}`, p.custom ?? null])
   }
 }
@@ -142,6 +156,7 @@ test('#6353 權限與回復：對照函式誰都不能直接叫；套回復檔�
   }
   const names = async () => (await db.query(`select p.oid::regprocedure::text n from pg_proc p where proname in ('asn_relay_quota_state', 'partner_account', 'asn_relay_partner_quota') order by 1`)).rows.map(r => r.n)
   assert.deepEqual(await names(), ['asn_relay_partner_quota(text)', 'asn_relay_quota_state(text,text,jsonb,timestamp with time zone)', 'relay.partner_account(text)'])
+  await db.exec(piDown)
   await db.exec(down)
   assert.deepEqual(await names(), ['asn_relay_partner_quota(text)', 'asn_relay_quota_state(jsonb,timestamp with time zone)'])
   assert.equal((await one(db, 'select public.asn_relay_partner_quota($1) r', ['nobody'])).state, 'unknown')

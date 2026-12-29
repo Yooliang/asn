@@ -1,3 +1,4 @@
+use super::halt::HALTED;
 use super::*;
 use crate::bridge::engines::acp_approvals::ROOM_FROM;
 
@@ -28,7 +29,7 @@ impl Worker {
             "timeout" => half(format!("太久沒有動靜（超過 {} 分鐘），已中止。", (cfg.turn_timeout_ms as f64 / 60000.0).round() as u64)),
             "turn-too-long" => half(format!("超過整輪上限（{} 分鐘），已中止。事情太長的話，請拆小一點再寄。", (cfg.turn_max_ms as f64 / 60000.0).round() as u64)),
             "violation" => half(format!("想做不被允許的事：{}（{}），已立刻中止；若是寫檔，檔案可能已經被寫入。", redact(&e.summary.clone().unwrap_or_default()), redact(&e.message))),
-            "stopped" => half("中途被停止。".into()),
+            "stopped" | HALTED => half("中途被停止。".into()),
             "crash" => {
                 if e.spawn_failed {
                     format!("{name} 工作者起不來：{}", clip(200))
