@@ -189,8 +189,7 @@ pub fn sender_line(m: &Mail) -> String {
         "claude" => "Claude".to_string(),
         "codex" => "Codex".to_string(),
         "gemini" => "Gemini".to_string(),
-        "grok" => "Grok".to_string(),
-        "muse" | "muse-code" => "Muse".to_string(),
+        "grok" => "Grok".to_string(), "muse" | "muse-code" => "Muse".to_string(),
         "agy" => "Antigravity".to_string(),
         other => clean_label(other),
     };
