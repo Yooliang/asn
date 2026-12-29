@@ -140,7 +140,7 @@ async fn _6939_沒有被取代時按了沒作用_連線不斷_別的斷線原因
 #[tokio::test]
 async fn _6939_旗標關著_不提示_按了也不連線() {
     let mut s = server(tokens(1), |_, _| vec![]).await;
-    let rig = rig(&s.base, None, pace());
+    let rig = rig(&s.base, off(), pace());
     let mut told = notices(&rig);
     rig.relay.link.retry();
     quiet(&mut s.seen, 150).await;
