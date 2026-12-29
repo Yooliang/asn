@@ -142,8 +142,8 @@ impl TipTexts {
         failed
     }
 
-    pub async fn fetch(&mut self, relay: &crate::relay::Relay, action: &str, body: Option<Value>, now: u64, say: &mut (dyn FnMut(&str) + Send)) -> Result<Value, String> {
-        let ask = |extra: String, body: Option<Value>| async move { relay.api(&format!("{action}{extra}"), body).await };
+    pub async fn fetch<A: crate::inbox_mode::MailApi>(&mut self, relay: &A, action: &str, body: Option<Value>, now: u64, say: &mut (dyn FnMut(&str) + Send)) -> Result<Value, String> {
+        let ask = |extra: String, body: Option<Value>| async move { relay.call(&format!("{action}{extra}"), body).await };
         let (first, more) = match body {
             Some(mut b) => {
                 b["tips"] = json!(1);

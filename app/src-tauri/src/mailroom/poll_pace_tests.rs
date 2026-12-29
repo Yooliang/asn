@@ -191,7 +191,7 @@ fn _6208_守門_每個有後援輪詢的迴圈都問同一份節奏_名單回報
         ("bridge/mod/start_run.rs", "polls.due(crate::poll_pace::Poll::Mail, poll_dur, pulled)"),
         ("bridge/mod/start_run.rs", "if slow => { core.pull_unpushed(now()).await;"),
         ("bridge/mod/start_run.rs", "core.unpushed_at(&polls, poll_dur, asked, pulled)"),
-        ("secret_remote/desktop.rs", "poll = Ask::Secret.after(r.none);"),
+        ("secret_remote/desktop.rs", "poll = rounds(relay.as_ref(), &token,"),
         ("lib/term_cmds.rs", "let none = app.state::<auth::AuthState>().status().signed_in && term_remote::poll_once(relay.as_ref(), terms.as_ref(), &data_dir).await;\n            let poll = link_asks::Ask::Term.after(none);"),
         ("inbox_mode.rs", "polls.due(Poll::Mail, poll_dur, pulled)"),
         ("accounts/acct_remote/incoming.rs", "report_loop_paced(&INCOMING_WAKE, Duration::from_secs(5), INCOMING_EVERY, polls,"),

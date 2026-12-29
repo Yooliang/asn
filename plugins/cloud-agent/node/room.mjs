@@ -40,7 +40,7 @@ async function main(argv) {
     if (!body || body.length > 20000) throw new Fail(1, '內文空白或超過 20000 字')
     const as = await who()
     const r = await postOnce('room_post', { room: a.room, body, ...(as ? { as_agent: as } : {}) }, x => Number.isInteger(x.seq))
-      .catch(e => { throw e.unsure ? new Fail(4, `不確定這則有沒有貼出去，先問群組裡的人有沒有看到再重貼（${e.message}）`) : e })
+      .catch(e => { throw e.unsure ? new Fail(4, `不確定這則有沒有貼出去，先問群組裡的人有沒有看到再重貼（${e.message}）`) : e.paused ? new Fail(4, `${e.message}；這則沒有貼出去，恢復後要再貼一次`) : e })
     console.log(`posted seq=${r.seq} mentions=${(r.mentions ?? []).join(',')}`)
     const missed = namesIn(r.unmatched), over = namesIn(r.over_limit)
     if (missed.length) console.log(`提醒：這則已貼出，但沒有點到 ${missed.map(n => `@${n}`).join('、')}，群組裡沒有這個名字。`)

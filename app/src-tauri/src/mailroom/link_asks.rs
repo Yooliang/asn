@@ -74,8 +74,7 @@ impl Rings {
         match got {
             Ok(body) if action == "resume" && body["known"].is_array() => self.waiting_heard(body),
             Ok(_) if action != "resume" => {}
-            Ok(_) => self.waiting_unheard(),
-            Err(_) => self.waiting_unheard(),
+            _ => self.waiting_unheard(),
         }
     }
 

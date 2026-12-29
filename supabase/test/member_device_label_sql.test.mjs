@@ -15,7 +15,7 @@ import crypto from 'node:crypto'
 const DIR = new URL('../migrations/', import.meta.url)
 const MIG = '20261024160000_member_device_label.sql'
 const VIEW = '20261227610000_room_same_name_no.sql'
-const LIVE = '20261229822000_presence_live.sql'
+const LIVE = '20261229832000_presence_live.sql'
 const read = f => fs.readFileSync(new URL(f, DIR), 'utf8').replace(/\r\n/g, '\n').replace(/create extension if not exists \w+[^;]*;/g, '')
 const files = fs.readdirSync(DIR).filter(f => f.endsWith('.sql')).sort()
 
