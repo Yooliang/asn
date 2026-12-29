@@ -3,7 +3,9 @@ use crate::ledger_desk::{ledger_mark, ledger_read};
 use crate::ledger_files::Writer;
 use crate::ledger_hand::{ledger_keep, ledger_take, BRIDGE as BY};
 use crate::ledger_pace::RENEW_MS;
-use crate::ledger_rooms::{book, failed, mail_of, pairs_by_room, room_msg_of, Ask, Kind, LedgerRooms, Seat, Wire, GAVE_UP};
+use crate::ledger_rooms::{book, failed, mail_of, pairs_by_room, room_msg_of, Ask, Kind, LedgerRooms, Seat, Wire};
+
+const GAVE_UP: &str = "交出去四次都沒有做完，不再重試";
 
 #[derive(Clone)]
 struct Slip {

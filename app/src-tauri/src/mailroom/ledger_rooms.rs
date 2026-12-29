@@ -17,7 +17,6 @@ use std::sync::{Arc, Mutex};
 
 const PAGE: u64 = 100;
 const PAGES: usize = 50;
-pub(crate) const GAVE_UP: &str = "交出去四次都沒有做完，不再重試";
 
 pub(crate) type Say<'a> = &'a (dyn Fn(&str) + Sync);
 
