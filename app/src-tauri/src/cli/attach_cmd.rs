@@ -55,7 +55,6 @@ pub struct Saved {
     pub path: PathBuf,
 }
 
-/// rl：收發室客戶端；out_dir：預設存放資料夾；out：使用者指定的完整路徑
 pub async fn download(rl: &Relay, id: &str, out_dir: &Path, out: Option<&str>) -> R<Saved> {
     if !is_uuid(id) {
         return Err(Fail::new(1, "--id 要是附件編號（uuid）"));
@@ -81,13 +80,13 @@ pub async fn download(rl: &Relay, id: &str, out_dir: &Path, out: Option<&str>) -
         }
         None => out_dir.join(local_name(id, name, &mime)),
     };
-    if target.exists() {
-        if out.is_some() {
-            return Err(Fail::new(1, format!("目的地已有檔案，不覆蓋：{}", target.display())));
-        }
+    let size = info.get("bytes").and_then(|v| v.as_u64());
+    if out.is_some() && std::fs::symlink_metadata(&target).is_ok() {
+        return Err(Fail::new(1, format!("目的地已有檔案，不覆蓋：{}", target.display())));
+    }
+    if out.is_none() && size.is_some_and(|n| std::fs::metadata(&target).is_ok_and(|m| m.is_file() && m.len() == n)) {
         return Ok(Saved { path: target });
     }
-    let size = info.get("bytes").and_then(|v| v.as_u64());
     let res = reqwest::Client::new().get(url).timeout(Duration::from_secs(60) + size_time(size.unwrap_or(0))).send().await.map_err(|e| Fail::new(4, format!("下載失敗：{}", e.without_url())))?;
     if !res.status().is_success() {
         return Err(Fail::new(4, format!("下載失敗：HTTP {}", res.status().as_u16())));
@@ -108,12 +107,18 @@ pub async fn download(rl: &Relay, id: &str, out_dir: &Path, out: Option<&str>) -
     if !content_ok(&mime, &buf) {
         return Err(Fail::new(4, "檔案內容跟型別對不上，拒絕存檔"));
     }
-    if let Some(d) = target.parent() {
-        std::fs::create_dir_all(d).map_err(|e| Fail::new(4, format!("寫檔失敗：{e}")))?;
-    }
-    use std::io::Write;
-    let mut f = std::fs::OpenOptions::new().write(true).create_new(true).open(&target).map_err(|e| Fail::new(if e.kind() == std::io::ErrorKind::AlreadyExists { 1 } else { 4 }, format!("寫檔失敗：{e}")))?;
-    f.write_all(&buf).map_err(|e| Fail::new(4, format!("寫檔失敗：{e}")))?;
+    let written = if out.is_some() {
+        crate::settings::atomic::write_new(&target, &buf, crate::settings::atomic::SETTINGS)
+    } else {
+        crate::settings::atomic::write(&target, &buf, crate::settings::atomic::SETTINGS)
+    };
+    written.map_err(|e| {
+        if e.kind() == std::io::ErrorKind::AlreadyExists {
+            Fail::new(1, format!("目的地已有檔案，不覆蓋：{}", target.display()))
+        } else {
+            Fail::new(4, format!("寫檔失敗：{e}"))
+        }
+    })?;
     Ok(Saved { path: target })
 }
 
