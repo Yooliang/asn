@@ -471,7 +471,8 @@ def attach_refused(action, name, status, out):
     raw = out.get("error") if isinstance(out, dict) else out
     code = raw if isinstance(raw, str) and re.fullmatch(r"[a-z_]{1,40}", raw) else ""
     print(f"{action} {name!r}: HTTP {status} {code or repr(raw)[:60]}", file=sys.stderr)
-    text = ATTACH_REFUSED_TEXT.get(code)
+    paused = account_paused({"status": status, "result": out})
+    text = PAUSED_TEXT + NOT_SENT["send"] if paused else ATTACH_REFUSED_TEXT.get(code)
     return ValueError(f"{action}_failed:{name}" + (f":{code}" if code else "") + (f"：{text}" if text else ""))
 
 

@@ -132,6 +132,16 @@ class PausedTest(unittest.TestCase):
         self.refuse = UNKNOWN
         self.assertNotIn("notice", json.loads(self.main(asn, "send", "--to-node", "n2", "--body", "內文", "--expects-reply", "false")[1])["result"])
 
+    def test_attachment_refused_while_paused_says_the_letter_was_not_sent(self):
+        photo = os.path.join(os.path.dirname(self.config), "photo.webp")
+        with open(photo, "wb") as f:
+            f.write(b"RIFF" + bytes(4) + b"WEBP")
+        for refuse, paused in ((PAUSED, True), (UNKNOWN, False)):
+            self.refuse = refuse
+            code, out = self.main(asn, "send", "--to-node", "n2", "--body", "內文", "--expects-reply", "false", "--attach", photo)
+            said = json.loads(out)["result"]["error"]
+            self.assertEqual((code, asn.PAUSED_TEXT + asn.NOT_SENT["send"] in said), (1, paused), said)
+
     def test_send_without_a_node_id_says_paused_instead_of_blaming_the_key(self):
         self.refuse = PAUSED
         with self.assertRaisesRegex(RuntimeError, "停用中.*不用換金鑰"):
