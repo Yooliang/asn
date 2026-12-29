@@ -140,7 +140,7 @@ export async function handleNodePartnerOpAction(deps: LaunchDeps, me: { id: stri
   if (action === "partner_usage_since") return await requestPartnerUsageSince(deps, me.id, params, signedUser);
   if (action === "partner_ops") return await listPartnerOps(deps, me.id, params?.ids, signedUser);
   if (action === "partner_op_pending") {
-    const r = await call(deps, "asn_relay_partner_op_pending", { p_node: me.id });
+    const r = await call(deps, "asn_relay_partner_op_pending", { p_node: me.id, ...(params?.again === true ? { p_again: true } : {}) }, { p_node: me.id });
     if (isReply(r)) return r;
     return { status: 200, body: { ops: r.data ?? [] } };
   }
