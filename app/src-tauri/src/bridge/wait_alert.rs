@@ -141,6 +141,19 @@ mod tests {
     }
 
     #[test]
+    fn _8734_時鐘快的時候通知過_調回來才重開_下一次等待隔滿半小時就通知() {
+        const H8: u64 = 8 * 3_600_000;
+        let d = tempfile::tempdir().unwrap();
+        let f = d.path().join(WAIT_FILE);
+        let mut a = WaitAlerts::load(&f, T + H8);
+        assert_eq!(due(&mut a, T + H8 + WAIT_AFTER_MS, &[w("甲", T + H8)]), ["甲"]);
+        a.save(&f).unwrap();
+        let mut b = WaitAlerts::load(&f, T);
+        assert!(due(&mut b, T + SAME_WINDOW_GAP_MS - 1, &[w("甲", T)]).is_empty());
+        assert_eq!(due(&mut b, T + SAME_WINDOW_GAP_MS, &[w("甲", T)]), ["甲"]);
+    }
+
+    #[test]
     fn 重開後同一次等待不再通知_答完又卡才算新的_壞檔當沒有() {
         let d = tempfile::tempdir().unwrap();
         let f = d.path().join(WAIT_FILE);

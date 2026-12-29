@@ -155,3 +155,27 @@ async fn 時間往回調_等遲到回覆的照樣一天就收掉() {
     h.core.tick(T0 + h.core.cfg.late_keep_ms + 1_000).await;
     assert!(h.core.pending.is_empty());
 }
+
+#[tokio::test]
+async fn 時間往回調_又停在登入畫面_隔滿半小時照樣通知本人() {
+    use crate::bridge::login_alert::LOGIN_GAP_MS;
+    let mut h = harness(&[("T-乙", "idle")]).await;
+    let wins = h.core.login_wins(&["T-乙".to_string()]);
+    h.core.login_notice_send(T0 + H8, &wins).await;
+    h.core.clock_back(H8, T0);
+    h.core.login_notice_send(T0 + 300_000, &[]).await;
+    h.core.login_notice_send(T0 + LOGIN_GAP_MS - 1, &wins).await;
+    assert_eq!(h.fr.wait_notices().len(), 1);
+    h.core.login_notice_send(T0 + LOGIN_GAP_MS, &wins).await;
+    assert_eq!(h.fr.wait_notices().len(), 2);
+}
+
+#[tokio::test]
+async fn 時間往回調_寄出記號讀不了就寫進記錄_沒有資料夾不算() {
+    let mut h = harness(&[("T-乙", "idle")]).await;
+    h.core.clock_back(H8, T0);
+    assert!(!h.core.log.has("sent marks not checked"));
+    std::fs::write(h.work.path().join("sent"), "").unwrap();
+    h.core.clock_back(H8, T0);
+    assert!(h.core.log.has("sent marks not checked"));
+}

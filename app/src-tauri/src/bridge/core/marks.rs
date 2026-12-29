@@ -124,7 +124,16 @@ impl Core {
     }
 
     pub(super) fn drop_sent_marks_after(&self, now: u64) {
-        for e in std::fs::read_dir(self.cfg.work_dir.join("sent")).into_iter().flatten().flatten() {
+        let marks = match std::fs::read_dir(self.cfg.work_dir.join("sent")) {
+            Ok(rd) => rd,
+            Err(e) => {
+                if e.kind() != std::io::ErrorKind::NotFound {
+                    self.log.line(&format!("sent marks not checked after the clock change: {e}"));
+                }
+                return;
+            }
+        };
+        for e in marks.flatten() {
             let later = std::fs::read_to_string(e.path()).ok().and_then(|s| s.trim().parse::<u64>().ok()).is_some_and(|t| t >= now);
             if later {
                 if let Err(err) = std::fs::remove_file(e.path()) {

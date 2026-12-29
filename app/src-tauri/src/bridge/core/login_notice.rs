@@ -41,7 +41,7 @@ impl Core {
             .collect()
     }
 
-    pub(super) async fn login_notice_send(&mut self, now: u64, wins: &[LoginWin]) {
+    pub(in crate::bridge) async fn login_notice_send(&mut self, now: u64, wins: &[LoginWin]) {
         for win in self.login_alerts.due(now, wins) {
             let name = win.name.clone();
             let body = json!({ "window": login_window_text(&DisplayName::new(&name)), "kind": "login", "detail": Value::Null, "tool": Value::Null });
