@@ -21,11 +21,17 @@ export function claimLetter(inboxDir, sessionId, id) {
 
 export function createLetters({ inboxDir, sessionId, pid, now = Date.now, log = () => {} }) {
   const open = new Map()
+  const unsaved = new Map()
+  const save = (id, step, ran) => {
+    writeJsonAtomic(doneFile(inboxDir, sessionId, id), { v: 1, id, ledger: true, step, ran, pid, at: now() })
+    unsaved.delete(id)
+  }
   const receipt = (id, step, ran) => {
     try {
-      writeJsonAtomic(doneFile(inboxDir, sessionId, id), { v: 1, id, ledger: true, step, ran, pid, at: now() })
+      save(id, step, ran)
     } catch (err) {
-      log(`ASN 記不下信 ${id} 做到哪（${step}）：${err instanceof Error ? err.message : String(err)}`)
+      unsaved.set(id, { step, ran })
+      log(`ASN 記不下信 ${id} 做到哪（${step}），等一下再記：${err instanceof Error ? err.message : String(err)}`)
     }
   }
   const close = (id, step) => {
@@ -34,6 +40,20 @@ export function createLetters({ inboxDir, sessionId, pid, now = Date.now, log = 
     receipt(id, step, ran)
   }
   return {
+    recover() {
+      const dir = path.join(inboxDir, sessionId, 'done')
+      for (const name of fs.existsSync(dir) ? fs.readdirSync(dir) : []) {
+        const id = path.basename(name, '.json')
+        if (!name.endsWith('.json') || !ID_RE.test(id)) continue
+        let taken
+        try {
+          taken = JSON.parse(fs.readFileSync(path.join(dir, name), 'utf8'))
+        } catch {
+          continue
+        }
+        if (taken?.ledger === true && taken.step === undefined) receipt(id, 'back', false)
+      }
+    },
     enter(id) {
       open.set(id, { ran: false })
       receipt(id, 'in', false)
@@ -51,7 +71,18 @@ export function createLetters({ inboxDir, sessionId, pid, now = Date.now, log = 
     settled() {
       for (const [id, letter] of [...open]) if (letter.ran) close(id, 'over')
     },
+    retry() {
+      for (const [id, { step, ran }] of [...unsaved]) {
+        try {
+          save(id, step, ran)
+        } catch {
+          continue
+        }
+        log(`ASN 補記好信 ${id} 做到哪（${step}）`)
+      }
+    },
     leave() {
+      this.retry()
       for (const [id, letter] of [...open]) close(id, letter.ran ? 'over' : 'back')
     },
   }

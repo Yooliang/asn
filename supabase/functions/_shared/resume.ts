@@ -20,6 +20,7 @@ export type ResumeDeps = {
   rpc: Rpc;
   room: RoomDeps;
   signed: string | null;
+  onRooms?: (list: unknown, caughtUp: string[]) => void;
 };
 
 type RoomRow = { id?: unknown; last_seq?: unknown; mine?: { member?: unknown }[] };
@@ -86,6 +87,7 @@ export async function handleResume(deps: ResumeDeps, me: { id: string }, params:
   const mine = rows.filter((r): r is RoomRow & { id: string } =>
     typeof r.id === "string" && ROOM_ID_RE.test(r.id) && (r.mine ?? []).some((m) => typeof m.member === "string" && keys.includes(m.member))
   );
+  deps.onRooms?.(list.body, mine.map((r) => r.id));
   const behind = mine.filter((r) => (seqOf(r.last_seq) ?? 0) > (cursor.rooms[r.id] ?? 0)).sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   const batch = behind.slice(0, RESUME_ROOMS_PER_CALL);
   let more = mail.length >= RESUME_MAIL_LIMIT || behind.length > batch.length;

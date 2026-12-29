@@ -151,7 +151,7 @@ async fn _6225_手機_等著重試時回前景不必等完_後台沒開放的照
 #[tokio::test]
 async fn _6225_旗標關著_手機切換前景背景不連線也不多收() {
     let mut s = server(vec![token("tok-1")], |_, _| vec![]).await;
-    let rig = phone(&s.base, None, pace());
+    let rig = phone(&s.base, off(), pace());
     let mut rings = listen(&rig);
     for fg in [true, false, true] {
         rig.relay.set_foreground(fg);

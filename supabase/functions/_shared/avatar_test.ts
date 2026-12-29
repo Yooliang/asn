@@ -44,7 +44,7 @@ Deno.test("relay：set_avatar 用 checkAvatar、只改金鑰所屬節點（me.id
   const get = src.slice(src.indexOf('action === "avatar"'), src.indexOf('action === "set_partner_avatar"'));
   assertEquals(get.includes("asn_relay_get_avatar") && get.includes("p_tenant: me.tenant_id") && get.includes("ID_RE.test"), true);
   const list = src.slice(src.indexOf('action === "list"'), src.indexOf('action === "set_avatar"'));
-  assertEquals(list.includes("asn_relay_list"), true, "要切得到 list 動作的區塊");
+  assertEquals(list.includes("readMembers(rpc, me, web !== null)"), true, "要切得到 list 動作的區塊");
   assertEquals(list.includes("avatar:") || list.includes(".avatar"), false);
 });
 

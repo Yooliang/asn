@@ -131,7 +131,7 @@
     "app/src-tauri/src/bridge/engines/mail_notes.rs": 2,
     "app/src-tauri/src/bridge/engines/mod.rs": 8,
     "app/src-tauri/src/bridge/engines/partner_queue.rs": 31,
-    "app/src-tauri/src/bridge/engines/pi.rs": 8,
+    "app/src-tauri/src/bridge/engines/pi.rs": 7,
     "app/src-tauri/src/bridge/engines/pi_adopt.rs": 12,
     "app/src-tauri/src/bridge/engines/pi_args.rs": 2,
     "app/src-tauri/src/bridge/engines/pi_control.rs": 14,

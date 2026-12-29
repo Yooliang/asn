@@ -70,6 +70,7 @@ function open(t, box, { throws = false } = {}) {
     fire,
     start: () => fire('session_start'),
     poll: () => ticks.forEach(fn => fn()),
+    each: i => ticks[i](),
     run: async () => { state.idle = false; await fire('agent_start') },
     settle: async () => { state.idle = true; await fire('agent_settled') },
     ids: () => sent.map(s => s.message.details.id),
@@ -134,6 +135,26 @@ test('#5162 pi 不收這一則：退回去，不當成已經交了；重給的�
   assert.deepEqual([pi.ids(), box.receipt(A).step], [[A], 'in'])
 })
 
+test('#5162 帳本的信那一輪出錯：照樣寫做完，登記檔記下是哪一封；pi 沒收的那封不記', async t => {
+  const box = temp(t)
+  const record = () => JSON.parse(fs.readFileSync(path.join(box.home, '.asn', 'pi-windows', `${SID}.json`), 'utf8'))
+  const pi = open(t, box)
+  await pi.start()
+  pi.state.throws = true
+  box.put(B, vector.spool.followed)
+  pi.poll()
+  await pi.fire('agent_end', { messages: [{ role: 'assistant', stopReason: 'error', errorMessage: '別的事出錯' }] })
+  await pi.settle()
+  assert.equal(record().failedMails, undefined)
+  pi.state.throws = false
+  box.put(A, vector.spool.followed)
+  pi.poll()
+  await pi.run()
+  await pi.fire('agent_end', { messages: [{ role: 'assistant', stopReason: 'error', errorMessage: '額度用完了' }] })
+  await pi.settle()
+  assert.deepEqual([box.receipt(A).step, record().failedMails], ['over', [{ mail: A, error: '額度用完了' }]])
+})
+
 test('#5162 上次當掉留下的收據不擋重給：帳本說還沒做完，橋再放一次就再收一次', async t => {
   const box = temp(t)
   fs.mkdirSync(path.join(box.inbox, SID, 'done'), { recursive: true })
@@ -167,7 +188,8 @@ test('#5162 橋先把信收回去了，這邊就不交；兩邊只有一邊拿�
   assert.equal(entry.ledger, true)
   fs.unlinkSync(path.join(box.inbox, SID, `${A}.json`))
   assert.equal(claimLetter(box.inbox, SID, A), false)
-  assert.equal(claimLetter(box.inbox, SID, '../x'), false)
+  fs.writeFileSync(path.join(box.inbox, 'x.json'), '{}')
+  assert.deepEqual([claimLetter(box.inbox, SID, '../x'), fs.existsSync(path.join(box.inbox, 'x.json'))], [false, true])
   box.put(A, vector.spool.followed)
   assert.equal(claimLetter(box.inbox, SID, A), true)
   assert.equal(claimLetter(box.inbox, SID, A), false)
@@ -197,4 +219,68 @@ test('#5162 收據寫不進去要講出來，不當掉', t => {
   assert.equal(said.length, 1)
   assert.match(said[0], /記不下/)
   ackEntry(box.inbox, SID, A)
+})
+
+test('#5162 做完的收據一時寫不進去：先記著，心跳時補寫，不會一直停在做到一半', async t => {
+  const box = temp(t)
+  box.put(A, vector.spool.followed)
+  const pi = open(t, box)
+  await pi.start()
+  pi.poll()
+  await pi.run()
+  const real = fs.renameSync
+  let blocked = true
+  t.mock.method(fs, 'renameSync', (from, to) => {
+    if (blocked && to.endsWith(path.join('done', `${A}.json`))) throw Object.assign(new Error('檔案被占用'), { code: 'EBUSY' })
+    return real(from, to)
+  })
+  const said = t.mock.method(console, 'error', () => {})
+  await pi.settle()
+  pi.poll()
+  assert.equal(box.receipt(A).step, 'in')
+  assert.equal(said.mock.calls.filter(c => String(c.arguments[0]).includes('記不下')).length, 1, '同一件事只講一次')
+  blocked = false
+  pi.poll()
+  assert.deepEqual([box.receipt(A).step, box.receipt(A).ran, pi.ids()], ['over', true, [A]])
+})
+
+test('#5162 有一封拿不動：講一次原因，後面的信照收，等一下再試它', async t => {
+  const box = temp(t)
+  box.put(A, { ...vector.spool.followed, at: 1 })
+  box.put(B, { ...vector.spool.followed, at: 2 })
+  const pi = open(t, box)
+  await pi.start()
+  const real = fs.renameSync
+  let blocked = true
+  t.mock.method(fs, 'renameSync', (from, to) => {
+    if (blocked && from.endsWith(`${A}.json`)) throw Object.assign(new Error('沒有權限'), { code: 'EPERM' })
+    return real(from, to)
+  })
+  const said = t.mock.method(console, 'error', () => {})
+  const inbox = () => pi.each(1)
+  inbox()
+  inbox()
+  assert.deepEqual([pi.ids(), said.mock.calls.length], [[B], 1])
+  await pi.run()
+  await pi.settle()
+  blocked = false
+  pi.poll()
+  assert.deepEqual(pi.ids(), [B, A])
+})
+
+test('#5162 剛拿走信、收據還沒寫就當掉：接回同一段對話時補成沒做成，讓橋再給；寫過收據的和不用回報的不動', async t => {
+  const box = temp(t)
+  box.put(A, vector.spool.followed)
+  box.put(B, vector.spool.plain)
+  assert.equal(claimLetter(box.inbox, SID, A), true)
+  assert.equal(claimLetter(box.inbox, SID, B), true)
+  assert.equal(box.receipt(A).step, undefined)
+  const done = '00000000-0000-0000-0000-000000000003'
+  box.put(done, vector.receipts.over)
+  assert.equal(claimLetter(box.inbox, SID, done), true)
+  const before = [box.receipt(B), box.receipt(done)]
+  await open(t, box).start()
+  assert.equal(box.receipt(A).step, 'back')
+  assert.equal('text' in box.receipt(A), false)
+  assert.deepEqual([box.receipt(B), box.receipt(done)], before)
 })

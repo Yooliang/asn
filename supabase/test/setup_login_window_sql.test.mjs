@@ -1,11 +1,11 @@
 import { closeAtEnd } from './_pglite_close.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { SRC, MIG as PHONE, GATE, grab, rd, skip, boot, U1, U2 } from './_setup_phone_boot.mjs'
+import { SRC, GATE, grab, rd, skip, boot, U1, U2 } from './_setup_phone_boot.mjs'
 
 closeAtEnd()
 
-const FILE = '20261229110000_setup_login_window'
+const FILE = '20261229916000_setup_login_window'
 const MIG = rd(`migrations/${FILE}.sql`)
 const DOWN = rd(`rollback/${FILE}_down.sql`)
 const FRESH = grab(rd('migrations/20261212234600_node_caps_no_rewrite.sql'), 'create or replace function relay.node_cap_fresh(')
@@ -13,7 +13,9 @@ const CAPS_PREV = rd('migrations/20261221930000_room_member_perm_read.sql')
 const STEPS = rd('migrations/20261227501600_pair_steps.sql')
 const CAPS_STEP = "('public.asn_relay_set_node_caps(text, jsonb)', '''dm_sync''', 1,\n        array['''room_perm'''],\n        array['''room_perm'', ''dm_sync''']),"
 const UNAVAILABLE = '那台電腦開不了登入視窗，請到那台電腦登入'
-const FNS = [['public.asn_setup_request', PHONE]]
+const REQUEST = 'public.asn_setup_request(uuid, text, text, text, text, text, text, text)'
+const PRESENCE = rd('migrations/20261229832000_presence_live.sql')
+const PRESENCE_LIVE = grab(PRESENCE, 'create or replace function relay.presence_live(')
 const fn = (sql, name) => grab(sql, `create or replace function ${name}(`)
 const CAPS_NOW = fn(CAPS_PREV, 'public.asn_relay_set_node_caps').replace("'room_perm')", "'room_perm', 'dm_sync')")
 
@@ -31,19 +33,13 @@ async function ready({ caps, version = '0.4.14', down = false } = {}) {
 }
 const CAN = { login_window: 1 }
 
-test('#6602 靜態：回復檔放回上一版的請求函式；能力鍵與電腦取請求那支只就地加減，不整支重寫；都只給 service_role；沒有註釋', () => {
+test('#6602 靜態：三支函式都只就地加減，不整支重寫；沒有註釋', () => {
   assert.ok(STEPS.includes(CAPS_STEP), '主線補 dm_sync 那一步的寫法變了，CAPS_NOW 要跟著改')
-  for (const sql of [MIG, DOWN]) for (const name of ['asn_relay_set_node_caps', 'asn_relay_setup_poll']) assert.doesNotMatch(sql, new RegExp(`create or replace function public\\.${name}`, 'i'))
-  for (const [name, prev] of FNS) {
-    assert.equal(fn(DOWN, name), fn(prev, name), name)
-    assert.notEqual(fn(MIG, name), fn(prev, name), name)
-  }
+  for (const sql of [MIG, DOWN]) assert.doesNotMatch(sql, /create\s+or\s+replace\s+function/i)
   assert.ok(SRC.device.includes("setup_requests_kind_check check (kind in ('claude', 'codex', 'agy', 'grok'))") && DOWN.includes("setup_requests_kind_check check (kind in ('claude', 'codex', 'agy', 'grok'))"))
   for (const sql of [MIG, DOWN]) {
     assert.doesNotMatch(sql, /--/)
     assert.doesNotMatch(sql, /grant execute[^;]*to (anon|authenticated|public)/)
-    assert.equal(sql.match(/revoke all on function/g).length, 1)
-    assert.equal(sql.match(/grant execute on function[^;]*to service_role;/g).length, 1)
   }
 })
 
@@ -161,4 +157,22 @@ test('#6602 實跑：先套這張，別張再就地改結果代碼：登入視�
   assert.deepEqual(await hasBoth(h), { window: true, codes: true })
   await h.ask()
   assert.deepEqual(await h.poll('PC', '0.4.14'), { requested: true, requested_by: U1, kind: 'pi', mode: 'login_window' })
+})
+
+const requestDef = async h => (await h.q(`select pg_get_functiondef('${REQUEST}'::regprocedure) d, (select proacl::text from pg_proc where oid = '${REQUEST}'::regprocedure) acl`))[0]
+test('#6602 實跑：請求那支先被別張換過在線判斷，再套這張：兩邊的改動都在、權限不變；回復後逐字還原', { skip }, async () => {
+  const h = await boot('gate')
+  await h.db.exec(FRESH)
+  await h.db.exec(CAPS_NOW)
+  await h.db.exec('alter table relay.asn_presence add column if not exists live_until timestamptz')
+  await h.db.exec(PRESENCE_LIVE)
+  await h.db.exec(fn(PRESENCE, 'public.asn_setup_request'))
+  const before = await requestDef(h)
+  await h.db.exec(MIG)
+  const now = await requestDef(h)
+  assert.equal(now.d.split('relay.presence_live(updated_at, live_until)').length, before.d.split('relay.presence_live(updated_at, live_until)').length)
+  assert.ok(now.d.includes("'login_window_unavailable'"))
+  assert.equal(now.acl, before.acl)
+  await h.db.exec(DOWN)
+  assert.deepEqual(await requestDef(h), before)
 })

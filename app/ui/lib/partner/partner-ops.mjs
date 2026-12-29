@@ -14,6 +14,7 @@ import { displayDeviceName } from '../device/device-known.mjs'
 import { isValidModelId } from '../launch/model-id.mjs'
 import { t } from '../i18n/t.mjs'
 import { compareVersion, deviceAsn } from '../device/presence.mjs'
+import { slashCommandOf } from '../chat/slash.mjs'
 import { codexManageOn } from '../core/flags.mjs'
 
 export const INTERRUPT_OP = 'interrupt'
@@ -185,6 +186,11 @@ export function partnerEngine(friend) {
  * 已知取捨：舊的終端版 Grok（引擎也回報 grok）也會被當成背景夥伴，拿掉看畫面入口。
  */
 export const isBackgroundPartner = friend => partnerEngine(friend) === 'acp'
+
+export function cloudSlashRefusal(friend, text) {
+  const command = partnerEngine(friend) === 'cloud' ? slashCommandOf(text) : ''
+  return command ? t('partner.cloud_no_slash', { command }) : ''
+}
 
 // 是不是 AI 夥伴（任何引擎都算，雲端代理也算；封存對它們都可用）。ctx.asn＝節點→在線的 ASN 視窗（名單帶的）；ctx.nonWindowNodes＝已知是手機的節點（選填）
 export function isAiPartner(friend, ctx = {}) {

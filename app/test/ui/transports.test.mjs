@@ -266,7 +266,7 @@ test('挑選：電腦拿電腦那份、手機拿手機那份（同一個物件�
   assert.notEqual(d.relay, p.relay)
   assert.equal(transportKindOf(capsWeb), 'web')
   assert.equal(transportsFor(capsWeb).kind, 'web')
-  assert.equal(transportsFor(capsWeb).relay, DEFAULT_IMPLS.web.relay)
+  assert.equal(transportsFor(capsWeb).relay.send, DEFAULT_IMPLS.web.relay.send)
   assert.throws(() => transportsFor({ ...capsWeb }, { ...DEFAULT_IMPLS, web: null }), /web.*還沒做/)
   assert.throws(() => transportsFor({}, { ...DEFAULT_IMPLS, web: null }), /還沒做/)
   assert.throws(() => transportsFor(undefined, { ...DEFAULT_IMPLS, web: null }), /還沒做/)
