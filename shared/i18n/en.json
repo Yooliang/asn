@@ -9,6 +9,7 @@
   "accounts.switch_list_bad": "Invalid list of account switches to look up",
   "accounts.switch_still_sent": "Sent. Still waiting for that device to respond. Check the account list later to see if it switched.",
   "accounts.switch_still_taken": "Still waiting for someone to approve on that device. Check the account list later to see if it switched.",
+  "accounts.switch_vendor_bad": "Accounts for this service can't be switched from here yet",
   "acct.switched_live": "Switched. Open Claude windows keep working without a restart.",
   "acct.switched_reopen": "Switched. Close and reopen any open {name} windows to use the new account.",
   "advanced.deepseek_sub": "Install and sign in to the official program (preview)",

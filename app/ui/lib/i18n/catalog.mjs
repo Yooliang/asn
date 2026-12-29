@@ -9,6 +9,7 @@ export const CATALOG = {
   "accounts.switch_list_bad": { "zh-Hant": "要查的切換帳號紀錄格式不對", "en": "Invalid list of account switches to look up" },
   "accounts.switch_still_sent": { "zh-Hant": "已送出，還在等那台回應。晚點看帳號清單有沒有換過去。", "en": "Sent. Still waiting for that device to respond. Check the account list later to see if it switched." },
   "accounts.switch_still_taken": { "zh-Hant": "還在等那台按同意，結果還沒回來。晚點看帳號清單有沒有換過去。", "en": "Still waiting for someone to approve on that device. Check the account list later to see if it switched." },
+  "accounts.switch_vendor_bad": { "zh-Hant": "這個服務的帳號還不能從這裡切換", "en": "Accounts for this service can't be switched from here yet" },
   "acct.switched_live": { "zh-Hant": "已切換，開著的 Claude 視窗不用重開。", "en": "Switched. Open Claude windows keep working without a restart." },
   "acct.switched_reopen": { "zh-Hant": "已切換，開著的 {name} 視窗要關掉重開，才會用新帳號。", "en": "Switched. Close and reopen any open {name} windows to use the new account." },
   "advanced.deepseek_sub": { "zh-Hant": "官方程式的安裝與登入，目前是預覽版", "en": "Install and sign in to the official program (preview)" },

@@ -15,7 +15,7 @@ fn t6864_切換別台帳號四個請求_與網頁版讀同一份向量() {
         expect(c, build_acct_list_body(&text(c, "node")));
     }
     for c in v["switch"].as_array().unwrap() {
-        expect(c, build_acct_switch_body(&text(c, "node"), "claude", &text(c, "email"), c["client_id"].as_str()));
+        expect(c, build_acct_switch_body(&text(c, "node"), c["vendor"].as_str().unwrap_or("claude"), &text(c, "email"), c["client_id"].as_str()));
     }
     for c in v["status"].as_array().unwrap() {
         let ids: Vec<String> = serde_json::from_value(c["ids"].clone()).unwrap();

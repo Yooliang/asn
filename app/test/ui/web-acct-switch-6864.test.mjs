@@ -43,7 +43,7 @@ const webAccounts = () => createAccountsUi({ invoke, reactive: x => x, api: make
 test('#6864 送給後台的內容和手機相同：跟 Rust 讀同一份向量，格式不對不打後台', async () => {
   const groups = [
     ['list', 'acct_list', c => mobileAccountApi.list(c.node)],
-    ['switch', 'acct_switch', c => mobileAccountApi.switchTo(c.node, c.email, c.out?.vendor, c.client_id)],
+    ['switch', 'acct_switch', c => mobileAccountApi.switchTo(c.node, c.email, c.vendor, c.client_id)],
     ['status', 'acct_switch_status', c => mobileAccountApi.status(c.ids)],
     ['cancel', 'acct_switch_cancel', c => mobileAccountApi.cancel(c.id)],
   ]

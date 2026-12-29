@@ -34,10 +34,20 @@ const SETUP = `create role service_role; create role anon; create role authentic
 const U1 = '11111111-1111-1111-1111-111111111111'
 const T1 = 'aaaaaaaa-0000-0000-0000-000000000001'
 
+async function applyUpTo(db, fn) {
+  const def = async () => (await db.query(`select pg_get_functiondef(p.oid) d from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = $1`, [fn])).rows[0].d
+  const run = async f => db.exec(read(`../migrations/${f}`).replace(/create extension if not exists \w+[^;]*;/g, ''))
+  for (const f of files.filter(f => f < F)) await run(f)
+  const was = await def()
+  await run(F)
+  return { was, after: await def() }
+}
+
 test('#1917 實跑：別台回報過的 Codex 帳號可以要它切過去；沒回報的、別家的信箱、其他廠牌照舊擋；重套不壞；退得回去', { skip }, async () => {
   const db = keepUntilEnd(track(new PGlite()))
   await db.exec(SETUP)
-  for (const f of files.filter(f => f <= F)) await db.exec(read(`../migrations/${f}`).replace(/create extension if not exists \w+[^;]*;/g, ''))
+  const before = await applyUpTo(db, 'asn_relay_acct_switch')
+  assert.equal(before.after, before.was.replace("not in ('claude', 'grok') then", "not in ('claude', 'grok', 'codex') then"), '主線後來加的部分要原樣留著，只多一家')
   await db.exec(`insert into auth.users(id, email) values ('${U1}', 'a@x.y');
     insert into relay.tenants(id, owner_user, owner_name) values ('${T1}', '${U1}', '擁有者');`)
   for (const [id, role] of [['H', 'owner'], ['W', 'member']]) {
@@ -55,6 +65,10 @@ test('#1917 實跑：別台回報過的 Codex 帳號可以要它切過去；沒�
   const r = await go('codex', 'b@x.test')
   assert.ok(r.id, JSON.stringify(r))
   assert.deepEqual((await q('select vendor, email from relay.account_switches'))[0], { vendor: 'codex', email: 'b@x.test' })
+  const press = '0b8c8c1e-5f0a-4c55-9d0e-7a3f1f2d6c10'
+  const again = async () => (await q('select public.asn_relay_acct_switch($1,$2,$3,$4,null,$5::uuid) r', ['H', 'W', 'codex', 'b@x.test', press]))[0].r.id
+  await db.exec('delete from relay.account_switches')
+  assert.equal(await again(), await again(), '同一次按下重送，Codex 也只有一筆')
   assert.equal((await go('codex', 'c@x.test')).error, 'unknown_account')
   assert.equal((await go('gemini', 'g@x.test')).error, 'bad_vendor')
   assert.ok((await go('claude', 'c@x.test')).id)
