@@ -20,7 +20,8 @@ def beat(config_path):
     command.append("roster")
     out = subprocess.run(command, capture_output=True, text=True, timeout=60)
     try:
-        return json.loads(out.stdout).get("status")
+        answer = json.loads(out.stdout)
+        return asn.PAUSED if asn.account_paused(answer) else answer.get("status")
     except Exception:
         return None
 

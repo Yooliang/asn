@@ -140,7 +140,7 @@ struct FakeEnv {
 }
 
 impl OpsEnv for FakeEnv {
-    fn claude_remote_control(&self) -> crate::launch::remote_control::Reopen { crate::launch::remote_control::reopen_mode_from(self.remote_control.load(Ordering::SeqCst), &self.cfg.lock().unwrap()) } fn allow_folder_hint(&self) -> &'static str { "假環境的做法" } fn headless_viewable(&self) -> Option<bool> { self.auto_off.load(Ordering::SeqCst).then_some(false) } fn auto_handoff(&self) -> bool { !self.auto_off.load(Ordering::SeqCst) } fn relaunch_blocked(&self) -> Option<String> { if self.blocked_after.fetch_update(Ordering::SeqCst, Ordering::SeqCst, |n| n.checked_sub(1)).is_ok() { None } else { self.blocked.lock().unwrap().clone() } } fn relabel_pi_terminal(&self, old: &str, new: &str) { self.relabeled.lock().unwrap().push((format!("pi:{old}"), new.to_string())); } fn relabel_terminal(&self, old: &str, new: &str) {
+    fn claude_remote_control(&self) -> crate::launch::remote_control::Reopen { crate::launch::remote_control::reopen_mode_from(self.remote_control.load(Ordering::SeqCst), &self.cfg.lock().unwrap()) } fn allow_folder_hint(&self) -> &'static str { "假環境的做法" } fn headless_viewable(&self) -> Option<bool> { self.auto_off.load(Ordering::SeqCst).then_some(false) } fn relaunch_blocked(&self) -> Option<String> { if self.blocked_after.fetch_update(Ordering::SeqCst, Ordering::SeqCst, |n| n.checked_sub(1)).is_ok() { None } else { self.blocked.lock().unwrap().clone() } } fn relabel_pi_terminal(&self, old: &str, new: &str) { self.relabeled.lock().unwrap().push((format!("pi:{old}"), new.to_string())); } fn relabel_terminal(&self, old: &str, new: &str) {
         self.relabeled.lock().unwrap().push((old.to_string(), new.to_string()));
     }
     fn mono_ms(&self) -> u64 {
@@ -2367,9 +2367,9 @@ impl AcpAdmin for FakeAcp {
             None => Ok(json!({ "kind": "acp", "pid": 4321, "old_name": shown, "new_name": new_name })),
         }
     }
-    fn handover(&self, key: &WorkerKey, note: &str) -> Result<Value, String> {
-        self.calls.lock().unwrap().push(format!("handover {} [{note}]", self.shown(key)));
-        Ok(json!({ "kind": "acp", "pid": 4321, "handoff_done": false }))
+    fn new_chat(&self, key: &WorkerKey, note: &str) -> Result<Value, String> {
+        self.calls.lock().unwrap().push(format!("new_chat {} [{note}]", self.shown(key)));
+        Ok(json!({ "kind": "acp", "pid": 4321 }))
     }
     fn adopt(&self, session_id: &str, cwd: &str) -> Result<Value, String> {
         self.calls.lock().unwrap().push(format!("adopt {session_id} {cwd}"));
@@ -2486,7 +2486,7 @@ fn acp_run(r: &Rig, op: &str, extra: Value) -> OpResult {
 }
 
 #[test]
-fn acp_詳情_重開_換班接手_交給工作者管理入口_不碰任何程序() {
+fn acp_詳情_重開_開新對話_交給工作者管理入口_不碰任何程序() {
     let r = rig(Opt::default());
     let a = with_acp(&r, &["Gemini"]);
     let v = acp_run(&r, "info", json!({})).result.unwrap();
@@ -2494,12 +2494,11 @@ fn acp_詳情_重開_換班接手_交給工作者管理入口_不碰任何程序
     let res = acp_run(&r, "restart", json!({}));
     assert_eq!(res.status, "ok", "{}", res.detail);
     assert_eq!(res.result.unwrap()["kept_session"], true);
-    let res = acp_run(&r, "handover", json!({ "note": "別動資料庫" }));
+    let res = acp_run(&r, "new_chat", json!({ "note": "別動資料庫" }));
     assert_eq!(res.status, "ok", "{}", res.detail);
-    assert_eq!(res.result.unwrap()["handoff_done"], false);
-    assert_eq!(*a.calls.lock().unwrap(), vec!["restart Gemini".to_string(), "handover Gemini [別動資料庫]".to_string()]);
+    assert_eq!(*a.calls.lock().unwrap(), vec!["restart Gemini".to_string(), "new_chat Gemini [別動資料庫]".to_string()]);
     assert!(r.terminated().is_empty() && r.launched().is_empty() && r.os().closed.lock().unwrap().is_empty(), "不用名稱找程序、不結束任何程序、不開視窗");
-    assert!(r.env.progress.lock().unwrap().iter().any(|s| s == "stage:opening"), "換班接手有回報階段");
+    assert!(r.env.progress.lock().unwrap().iter().any(|s| s == "stage:opening"), "開新對話有回報階段");
 }
 
 #[test]
@@ -3446,7 +3445,7 @@ fn claude_的編號找不到紀錄_照舊一句() {
     assert_eq!(resume(&r, "離線夥伴", "aaaaaaaa-1111-4222-8333-444444444444").detail, NO_RECORD, "不是 pi 的編號就不提 pi");
 }
 
-mod owner_submit; mod report_again_8493; mod pi_queue_8673; mod take_again_8683; mod slash_dialog; mod paired_3891; mod dup; mod compact; mod names; mod resume_names; mod resume_perm_4814; mod lock_identity;mod corr_names; mod opening_by_id; mod resume_unlisted; mod context_window; mod spawn_parked_2358; mod handover_inherit_2898; mod handover_retry_3065; mod handover_next_3070; mod pending_pairing_2903; mod relaunch_blocked_2863; mod restart_left_2284; mod chat_note_3066; mod chat_note_3163; mod chat_note_3201; mod claude_dirs_3061; mod headless_info_2863; mod remote_control_2426; mod known_names_2622; mod fake_backend; use fake_backend::{rig_with_server, wait_results, Srv}; mod never_talked_4039; mod local_model_4039; mod local_effort_6993; mod model_wiring_4188; mod model_timeout_4213; mod late_restore_4216; mod adopt_folder; mod takeover_4974; mod takeover_switch_7443; mod takeover_perm_5230; mod takeover_local_4974; mod pi_adopt_bg_4975; mod pi_takeover_4975; mod acp_restart_down; mod pi_model_slash_6635; mod interrupt_7962;
+mod owner_submit; mod report_again_8493; mod pi_queue_8673; mod take_again_8683; mod slash_dialog; mod paired_3891; mod dup; mod compact; mod names; mod resume_names; mod resume_perm_4814; mod lock_identity;mod corr_names; mod opening_by_id; mod resume_unlisted; mod context_window; mod spawn_parked_2358; mod handover_inherit_2898; mod handover_retry_3065; mod handover_next_3070; mod pending_pairing_2903; mod relaunch_blocked_2863; mod restart_left_2284; mod chat_note_3066; mod chat_note_3163; mod chat_note_3201; mod claude_dirs_3061; mod headless_info_2863; mod remote_control_2426; mod known_names_2622; mod fake_backend; use fake_backend::{rig_with_server, wait_results, Srv}; mod never_talked_4039; mod local_model_4039; mod local_effort_6993; mod model_wiring_4188; mod model_timeout_4213; mod late_restore_4216; mod adopt_folder; mod takeover_4974; mod takeover_switch_7443; mod takeover_perm_5230; mod takeover_local_4974; mod pi_adopt_bg_4975; mod pi_takeover_4975; mod acp_restart_down; mod pi_model_slash_6635; mod interrupt_7962; mod acp_handover_1917;
 
 
 #[test]

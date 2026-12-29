@@ -91,6 +91,19 @@ Deno.test("#4384 網頁在線回報：關分頁送 offline 照寫；壞資料 40
   assertEquals((await handleWebPresence(presenceRig({ error: { message: "x" } }).deps, NODE, { version: "0.3.1", status: "online" }, CHROME_LINUX)).status, 500);
 });
 
+Deno.test("#8821 網頁在線回報：寫進去才把資料庫回應交給名單鈴；被擋下、資料庫出錯不交", async () => {
+  const handed: unknown[] = [];
+  const afterSet = (d: unknown) => { handed.push(d); };
+  const ok = presenceRig({ data: { ok: true, bell_topics: ["bell-pc2"], bell_due_ms: 900 } });
+  assertEquals((await handleWebPresence({ ...ok.deps, afterSet }, NODE, { version: "0.3.1", status: "online" }, CHROME_LINUX)).body, { ok: true });
+  assertEquals(handed, [{ ok: true, bell_topics: ["bell-pc2"], bell_due_ms: 900 }]);
+  for (const reply of [{ data: { error: "too_many" } }, { data: { error: "bad_request" } }, { error: { message: "x" } }]) {
+    await handleWebPresence({ ...presenceRig(reply).deps, afterSet }, NODE, { version: "0.3.1", status: "online" }, CHROME_LINUX);
+  }
+  await handleWebPresence({ ...presenceRig().deps, afterSet }, NODE, { version: "壞", status: "online" }, CHROME_LINUX);
+  assertEquals(handed.length, 1);
+});
+
 Deno.test("#4384 帳號三動作用網頁登入憑證就能過：憑證放在登入憑證標頭，交給帳號處理的是同一個使用者", async () => {
   const seen: string[] = [];
   const deps = {

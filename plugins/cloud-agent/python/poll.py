@@ -94,9 +94,15 @@ def api(action, method="GET", body=None, query=""):
             return e.code, {"error": "non_json_response"}
         except (http.client.HTTPException, OSError) as read_error:
             return e.code, {"error": type(read_error).__name__}
-        return (e.code, out) if isinstance(out, dict) else (e.code, {"error": "non_object_response"})
+        if not isinstance(out, dict):
+            return e.code, {"error": "non_object_response"}
+        return e.code, {**out, "error": PAUSED} if e.code == 401 and out.get("error") == "unauthorized" and out.get("code") == PAUSED else out
     except (urllib.error.URLError, TimeoutError, OSError, ValueError, http.client.HTTPException) as e:
         return 0, {"error": type(e).__name__}
+
+
+PAUSED = "tenant_inactive"
+PAUSED_TEXT = "這個帳號目前停用中，恢復後會自己接上，不用重新申請"
 
 
 def read_json(path, fallback):
@@ -333,7 +339,7 @@ def tell_senders():
         return
     done, told = {d.get("id") for d in read_lines(DONE)}, {t.get("key") for t in read_lines(TOLD)}
     for m in read_lines(INBOX):
-        key = json.dumps([NAME, limit["at"], m.get("from_node"), m.get("from_agent")], ensure_ascii=False)
+        key = json.dumps([NAME, limit["at"], m.get("from_node"), m.get("from_agent")], ensure_ascii=False, separators=(",", ":"))
         if m.get("room") or m.get("expects_reply") is not True or m.get("id") in done or key in told or received_ms(m) < limit["at"] - 600_000:
             continue
         try:
@@ -566,6 +572,9 @@ def poll():
         return 0
     try:
         status, who = api("whoami")
+        if status == 401 and who.get("error") == PAUSED:
+            print(json.dumps({"status": 401, "error": PAUSED, "note": PAUSED_TEXT}, ensure_ascii=False))
+            return 4
         if status == 401:
             write_json(HALT, {"at": datetime.now(timezone.utc).isoformat()})
             print(json.dumps({"status": 401, "error": "unauthorized; halted, notify the owner"}))
@@ -602,7 +611,7 @@ def poll():
         except OSError as e:
             status, error = 0, f"inbox write failed: {e.strerror or type(e).__name__}"
         new = list({m["id"]: m for m in new}.values())
-        print(json.dumps({"status": status, **({"error": error} if error else {}), "registered": registered, "new_count": len(new),
+        print(json.dumps({"status": status, **({"error": error} if error else {}), **({"note": PAUSED_TEXT} if error == PAUSED else {}), "registered": registered, "new_count": len(new),
                           "new": [clean_names({k: m.get(k) for k in ("id", "trust", "from_node", "from_agent", "expects_reply")}) for m in new]},
                          ensure_ascii=False))
         return 0 if status == 200 else 4
@@ -757,7 +766,9 @@ def command(argv):
         for note in after_notes(out):
             print(note, file=sys.stderr)
         return 0
-    if not out["unsure"]:
+    if out.get("error") == PAUSED and not out["unsure"]:
+        print("沒有送出：這個帳號目前停用中，恢復後要再送一次", file=sys.stderr)
+    elif not out["unsure"]:
         print(f"沒有送出（HTTP {status} {out.get('error') or ''}）", file=sys.stderr)
     elif is_send:
         print("不確定這封信有沒有寄出，先問對方有沒有收到再重寄", file=sys.stderr)

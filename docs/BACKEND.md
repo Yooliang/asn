@@ -94,8 +94,9 @@ supabase/
 - 框是 `{ v, t: 'msg', seq, kind, fmt, a, q, b }`：`a` 是對應的 HTTPS 動作（`inbox` 或 `room_read`），`b` 就是那個動作回的內文，只放一則；`fmt` 是內文格式版本。讀不到內容或整框超過 255 KB（Worker 內部介面收 256 KB）時改送沒有序號的 `{ v, t: 'bell', kind }`。
 - 序號每個節點一串（`relay.link_seq`），從那一列建立當下的秒數往上、逐一加一；`relay.link_log` 記哪一號是哪一則（只有編號，沒有內文），保留 3 天。先配號再推，推失敗會留下缺口，端一看到跳號就整批重拉。整套回復再重套後從當下秒數重新起算，要不退回舊號，這段期間推給該節點的則數得少於建立到重套之間經過的秒數。
 - 推送走 `_shared/link_internal.ts` 的 `pushLink`，逾時 3 秒；沒有連線或送不到就停在那一則。整段在背景跑，失敗只記 `link_push`、`link_internal` 加固定字樣，不影響寄信與發言。
-- 叫本機來領指令（#6222、#6223、#6224）：權限回答、終端核准、遠端密碼、帳號切換、看畫面、指紋核對六種，`ring` 旁另走 `pushCommand`，推一個 `{ v: 1, t: "cmd", kind }`，只有種類、沒有序號與內容。`public.asn_relay_link_cmd_target`（migration `20261224350000_link_cmd.sql`，唯讀）只給電腦、手機、無畫面節點，網頁與雲端節點不推；開關與上面相同。本機收到後照舊用節點金鑰走 HTTPS 領取，授權檢查都在那裡。
+- 叫本機來領指令（#6222、#6223、#6224、#8821）：權限回答、終端核准、遠端密碼、帳號切換、看畫面、指紋核對、夥伴操作（叫停、換班、改名這類）、開新夥伴八種，`ring` 旁另走 `pushCommand`，推一個 `{ v: 1, t: "cmd", kind }`，只有種類、沒有序號與內容。`public.asn_relay_link_cmd_target`（migration `20261224350000_link_cmd.sql`，唯讀）只給電腦、手機、無畫面節點，網頁與雲端節點不推；開關與上面相同。本機收到後照舊用節點金鑰走 HTTPS 領取，授權檢查都在那裡。
 - 選到別台時當場問登入狀態（#6956）：`acct_list` 帶 `ask: true`，授權照讀清單那一套（`asn_relay_acct_list`），過了才由 `askNode` 推一個 `{ v: 1, t: "cmd", kind: "acct_ask" }` 給那一台，那台立刻多回報一次帳號，不敲門鈴。給誰由 `public.asn_relay_link_cmd_node`（migration `20261224440000_link_cmd_node.sql`，唯讀，用設備代號查上一條那支函式）決定。回應是原本那份清單多一欄 `asked`：`true` 有送到、`false` 那台沒連著或送不到；後台或帳號沒開就沒有這一欄。部署順序：先套 migration，再發 relay 函式。回復檔 `supabase/rollback/20261224440000_link_cmd_node_down.sql`。
+- 手機要電腦「安裝並登入」、本人要電腦「更新」（#8821）：請求照舊夾在 `asn_presence` 的回應裡交給那台。`node_setup_request`、`node_update_request` 成功後，另由 `askNode` 推一個 `{ v: 1, t: "cmd", kind: "presence_ask" }`，那台收到就馬上回報一次在線，把請求領走，不用等下一次定時。給誰走同一支 `public.asn_relay_link_cmd_node`，沒有新的資料庫檔；沒連著或送不到就照定時領。舊版的電腦不認得這一種，會當成一般門鈴把該問的都問一次，請求照定時領。
 - 部署順序：先套 migration，再發 relay 函式。回復檔 `supabase/rollback/20261224300000_link_push_down.sql`。
 
 ### 忙閒狀態頻道的權限規則
@@ -278,12 +279,32 @@ node <新版目錄>/release/backend_deploy.mjs fn --record-only
 - 套一支 migration 之後，在對應的 PR 或單上留一行「已套用（時間、驗證結果）」。
 - migration 只新增檔案，已套用的不改；每個 migration 盡量附回復做法（見 `supabase/rollback/` 的寫法）。
 - 名單鈴分流（#5111，`20261219140000_roster_bell_split.sql`）：開關在名單鈴設定表的 `status_skip_ready`，預設關；要關回現況，把它改回 false 即可，不用發版也不用回復檔。回復檔 `supabase/rollback/20261219140000_roster_bell_split_down.sql` 把兩支函式逐字換回 `20261219120000_roster_bell_merge.sql` 的版本並拿掉新欄位；回復後 Edge 的 `asn_relay_set_presence_ready` 會找不到函式，只記 log，不影響在線回報。
+- 名單鈴多敲幾種變動（#8821，`20261229821000_roster_bell_more.sql`）：ASN 在線回報的狀態、說明、版本、種類、更新狀態真的變了，或剛上線、正常關閉，在線回報函式自己敲名單鈴，回應多 `bell_topics`（和 `bell_due_ms`）；只換前景、同樣內容再報不敲。設備頭像、夥伴頭像、設備改名寫入成功後，Edge 再呼叫新函式 `asn_relay_roster_ring` 敲同一個名單鈴。都走名單鈴原本的 30 秒合併，只敲同帳號別台、不敲送出的那台；分流開著也照敲，因為分流頻道只帶夥伴忙閒，不帶 ASN 自己的狀態。部署順序反過來：**先發 relay 函式、再套 migration**。新 relay 配舊資料庫完全照舊（在線回報沒有 `bell_topics` 就不敲，`asn_relay_roster_ring` 找不到只記 log）；舊 relay 配新資料庫不行，在線回報會把別台名單變動留下的待敲領走、回給不會敲的舊 relay，那些變動就沒人敲了。要退回只套回復檔，relay 函式不用退。回復檔 `supabase/rollback/20261229821000_roster_bell_more_down.sql` 把在線回報函式逐字換回 `20261227500700_pair_hooks.sql` 的版本並拿掉新函式。
 - 兩人對話的表（#3069，`20261227500000_dm_room_schema.sql`）與群組發言冪等鍵（#6825，`20261224120500_room_post_client_id.sql`）共用 `relay.room_messages.client_id`，誰先套都行。回退時先退兩人對話那一整串，再退群組冪等鍵：兩人對話的回復檔看到群組那邊的 `client_node` 還在，就留著共用欄位；群組冪等鍵的回復檔一律刪掉這一欄，兩人對話還在時先退它，會連兩人對話的唯一索引一起刪掉。
 - `supabase/.temp/` 是 CLI 的本機暫存，已列入 `.gitignore`。
 - 後端單元測試：`cd supabase/functions && deno test -A _shared/`。
 - 型別檢查（CI 也跑）：`cd supabase/functions && deno check */index.ts`。
 - 冒煙測試：用假金鑰與不帶金鑰呼叫 `?action=whoami`，兩者都應回 401。
 - 不要在 SQL 查詢或 log 中輸出 `key_hash`、金鑰或訊息內文。
+
+### 打開與關回 `dm_rooms`（一對一改走兩人聊天室，#3069）
+
+在正式環境打開、關回、搬舊信，都要先問擁有者。下面用部署的那個後台角色跑，`帳號` 是使用者的 uuid。搬信、寫回那兩支一次只做一批：把回傳的 `next` 原樣帶進下一次，直到 `done` 是 `true`；中途停掉就從頭再跑，不會重複。
+
+打開：
+
+1. 開關還關著時搬舊信：`select relay.dm_migrate_step('帳號');`，之後 `select relay.dm_migrate_step('帳號', '上一次的 next');`。
+2. 核對：`select * from relay.dm_migration_check('帳號');`，`missing_letters` 要是 0 才往下。
+3. 打開：`select public.asn_relay_dm_rooms_set('帳號', true);`。
+4. 馬上照第 1 步再搬一次，補上搬完到打開之間寄的信，再核對一次。
+
+關回（兩步當成同一個動作，中間不要停）：
+
+1. 關掉：`select public.asn_relay_dm_rooms_set('帳號', false);`。
+2. **馬上寫回舊表**：`select relay.dm_rollback_step('帳號');`，一樣帶 `next` 跑到 `done`。開關還開著時它會回 `still_on`，不會動。
+3. 核對：`relay.dm_migration_check('帳號')` 的 `unreturned_letters` 要是 0。
+
+只關開關、沒寫回的話，打開期間寄出、還沒收的信只在新表，收信端看不到，也不會報錯。之後補跑寫回就會收到。
 
 ## 與舊後台的差異
 

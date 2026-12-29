@@ -529,7 +529,7 @@ mod live {
         let tick_every = std::time::Duration::from_secs(TICK_SECS);
         let mut ticker = tokio::time::interval_at(tokio::time::Instant::now() + tick_every, tick_every);
         ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-        let mut last_take = std::time::Instant::now();
+        let mut last_take = tokio::time::Instant::now();
         let mut polls = relay.link.polls.watch();
         loop {
             tokio::select! {
@@ -537,7 +537,7 @@ mod live {
                     if signed_in() {
                         let take_due = should_take(true, last_take.elapsed().as_secs(), polls.every(crate::poll_pace::Poll::Command, std::time::Duration::from_secs(tracker.take_every_secs())).as_secs(), false);
                         if tick(relay.as_ref(), &terms, &data_dir, &mut tracker, take_due).await {
-                            last_take = std::time::Instant::now();
+                            last_take = tokio::time::Instant::now();
                         }
                         kept.save(&tracker);
                     } else {
@@ -548,7 +548,7 @@ mod live {
                     if signed_in() && should_take(tracker.waiting(), last_take.elapsed().as_secs(), tracker.take_every_secs(), true) {
                         elog!("權限框：{why}，立刻領取手機的決定");
                         if take_step(relay.as_ref(), &terms, &data_dir, &mut tracker).await {
-                            last_take = std::time::Instant::now();
+                            last_take = tokio::time::Instant::now();
                         } else {
                             elog!("權限框：領取手機的決定失敗，等保底再試");
                         }

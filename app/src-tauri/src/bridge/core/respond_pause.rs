@@ -96,6 +96,15 @@ impl Core {
         }
     }
 
+    pub(super) fn respond_pause_clock_back(&mut self, by_ms: u64, now: u64) {
+        let Some(p) = &mut self.respond_pause else { return };
+        if p.why != Why::Quota {
+            p.until = p.until.min(now);
+        } else if p.until <= now + by_ms + QUOTA_RETRY_MS {
+            p.until = p.until.min(now + QUOTA_RETRY_MS);
+        }
+    }
+
     pub(super) async fn respond_pause_tick(&mut self, now: u64) {
         if self.respond_open || !self.respond_pause.as_ref().is_some_and(|p| now >= p.until) {
             return;
