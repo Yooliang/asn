@@ -138,7 +138,7 @@ const state = async db => Object.fromEntries(await Promise.all(FNS.map(async f =
 
 test('#8684 更新檔可以重跑、不刪資料；回復檔換回套用前的樣子，權限不變', { skip }, async () => {
   const { db: before } = await open({ upto: FILES[0] })
-  const { db } = await open()
+  const { db } = await open({ upto: '20261228684400' })
   const was = await state(before), now = await state(db)
   for (const f of FNS) {
     assert.notEqual(now[f].body, was[f].body, f)
