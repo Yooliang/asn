@@ -23,10 +23,10 @@ export function withLedger(base, { dm, ledger }) {
   const join = (r, text) => ({ ...r, messages: r.messages.map(m => (hasText(m) || !text.has(m.seq) ? m : { ...m, body: text.get(m.seq) })) })
   const whole = r => Array.isArray(r?.messages) && r.messages.every(hasText)
 
-  async function keep({ room, since, limit }, r, at) {
+  async function keep({ room, since, limit, mark }, r, at) {
     if (at !== turn || !whole(r) || !Number.isSafeInteger(r.last_seq)) return
     const messages = r.messages.filter(m => m.seq > since)
-    const took = await guarded('write', () => ledger.take(room, { since, messages, last_seq: r.last_seq, full: messages.length >= limit }))
+    const took = await guarded('write', () => ledger.take(room, { since, messages, last_seq: r.last_seq, full: messages.length >= limit, key: r.key, seen: mark === true }))
     if (took === false) log(`ledger did not take ${messages.length} row(s) of ${room} after ${since}`)
   }
 

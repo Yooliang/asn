@@ -22,6 +22,10 @@ impl Relay {
             *last = now.map(str::to_string);
         }
     }
+
+    pub fn device_removed(&self) -> bool {
+        self.trouble.lock().unwrap_or_else(|p| p.into_inner()).as_deref().is_some_and(super::key_revoked)
+    }
 }
 
 #[cfg(test)]

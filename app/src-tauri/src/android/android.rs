@@ -1,6 +1,7 @@
 //! 安卓版專屬：App 私有資料夾、開系統瀏覽器、收到的檔案存放。
 //! 整個模組只在安卓建置編進去（lib.rs 的 `#[cfg(target_os = "android")] mod android;`）。
 //! 登入的回呼網址與電腦版同一套（本機回送位址，見 auth.rs），所以後台的轉址白名單不用改。
+use crate::ledger_screen::{person_of, ScreenBook};
 use crate::relay_cmds::api_signed_by_owner;
 use crate::{attach, relay_of, saved_loc, App};
 use std::path::PathBuf;
@@ -193,12 +194,65 @@ pub async fn android_term_req_decide(app: State<'_, App>, auth: State<'_, crate:
 }
 
 #[tauri::command]
-pub async fn android_room_read(app: State<'_, App>, auth: State<'_, crate::auth::AuthState>, room: String, agent: Option<String>, since: u64, limit: Option<u64>, mark: bool) -> Result<serde_json::Value, String> {
+pub async fn android_room_read(app: State<'_, App>, auth: State<'_, crate::auth::AuthState>, room: String, agent: Option<String>, since: u64, limit: Option<u64>, mark: bool, held_to: Option<u64>) -> Result<serde_json::Value, String> {
     let token = crate::account::signing_token(&auth).await;
-    relay_of(&app)?.room_read_as(&room, agent.as_deref(), since, limit, mark, token.as_deref()).await
+    relay_of(&app)?.room_read_as(&room, agent.as_deref(), since, limit, mark, held_to, token.as_deref()).await
 }
 
-/// 在群組發言（限成員）：要本人簽章，後台才標成本人發言；沒登入回錯，不打後台。回 { seq, mentions }
+pub fn screen_book() -> &'static ScreenBook {
+    static BOOK: std::sync::OnceLock<ScreenBook> = std::sync::OnceLock::new();
+    BOOK.get_or_init(|| ScreenBook::at(&crate::identity::relay_home()))
+}
+
+pub async fn watch_ledger(relay: std::sync::Arc<crate::relay::Relay>) {
+    loop {
+        let r = relay.clone();
+        let done = tauri::async_runtime::spawn_blocking(move || {
+            screen_book().tidy_daily(crate::heartbeat::now_ms() as i64);
+            screen_book().wipe_if_removed(&r);
+        });
+        if let Err(e) = done.await {
+            elog!("[ledger] the check for old messages stopped: {e}");
+        }
+        tokio::time::sleep(std::time::Duration::from_secs(60)).await;
+    }
+}
+
+async fn in_book(auth: &crate::auth::AuthState, act: impl FnOnce(&ScreenBook, &str) -> serde_json::Value + Send + 'static) -> Result<serde_json::Value, String> {
+    let token = crate::account::signing_token(auth).await;
+    let me = token.as_deref().and_then(person_of).ok_or("signed_out")?;
+    let done = tauri::async_runtime::spawn_blocking(move || act(screen_book(), &me)).await.map_err(|e| e.to_string())?;
+    match done["error"].as_str() {
+        Some(code) => Err(code.to_string()),
+        None => Ok(done),
+    }
+}
+
+#[tauri::command]
+pub async fn android_ledger_read(auth: State<'_, crate::auth::AuthState>, room: String, from: i64, to: i64) -> Result<serde_json::Value, String> {
+    in_book(&auth, move |book, me| book.read(me, &room, &serde_json::json!({ "from": from, "to": to }))).await
+}
+
+#[tauri::command]
+pub async fn android_ledger_take(auth: State<'_, crate::auth::AuthState>, room: String, page: serde_json::Value) -> Result<serde_json::Value, String> {
+    in_book(&auth, move |book, me| book.take(me, &room, &page, crate::heartbeat::now_ms() as i64)).await
+}
+
+#[tauri::command]
+pub async fn android_ledger_land(auth: State<'_, crate::auth::AuthState>, room: String, messages: serde_json::Value) -> Result<serde_json::Value, String> {
+    in_book(&auth, move |book, me| book.land(me, &room, &messages)).await
+}
+
+#[tauri::command]
+pub async fn android_ledger_leave(auth: State<'_, crate::auth::AuthState>, room: String) -> Result<serde_json::Value, String> {
+    in_book(&auth, move |book, me| book.leave(me, &room)).await
+}
+
+#[tauri::command]
+pub async fn android_ledger_forget() -> Result<serde_json::Value, String> {
+    tauri::async_runtime::spawn_blocking(|| screen_book().forget()).await.map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 pub async fn android_room_post(app: State<'_, App>, auth: State<'_, crate::auth::AuthState>, body: serde_json::Value) -> Result<serde_json::Value, String> {
     let r = relay_of(&app)?;

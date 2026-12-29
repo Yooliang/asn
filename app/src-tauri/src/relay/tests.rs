@@ -670,10 +670,10 @@ async fn 已讀同步_沒有本人簽章不送出_有簽章帶標頭() {
 
 #[test]
 fn 群組讀寫_動作與內容只留必要欄位_格式擋在前面() {
-    assert_eq!(build_room_read_action("r-1", None, 0, None, false).unwrap(), "room_read&room=r-1&since=0&limit=50");
-    assert_eq!(build_room_read_action("r_1", Some("手機"), 7, Some(999), true).unwrap(), "room_read&room=r_1&since=7&limit=200&as_agent=%E6%89%8B%E6%A9%9F&mark=1");
-    assert!(build_room_read_action("a&action=x", None, 0, None, false).is_err() && build_room_read_action("", None, 0, None, false).is_err());
-    assert!(build_room_read_action("r", Some("a~b"), 0, None, false).is_err());
+    assert_eq!(build_room_read_action("r-1", None, 0, None, false, None).unwrap(), "room_read&room=r-1&since=0&limit=50");
+    assert_eq!(build_room_read_action("r_1", Some("手機"), 7, Some(999), true, None).unwrap(), "room_read&room=r_1&since=7&limit=200&as_agent=%E6%89%8B%E6%A9%9F&mark=1");
+    assert!(build_room_read_action("a&action=x", None, 0, None, false, None).is_err() && build_room_read_action("", None, 0, None, false, None).is_err());
+    assert!(build_room_read_action("r", Some("a~b"), 0, None, false, None).is_err());
     let b = build_room_post_body(&json!({ "room": "r1", "body": "嗨", "from_agent": "手機", "as_owner": true, "command": "x" })).unwrap();
     assert_eq!(b, json!({ "room": "r1", "body": "嗨", "from_agent": "手機" }));
     assert_eq!(build_room_post_body(&json!({ "room": "r1", "body": "嗨", "from_agent": "" })).unwrap(), json!({ "room": "r1", "body": "嗨" }));
@@ -737,8 +737,8 @@ async fn 群組動作_沒有本人簽章不送出_有簽章帶標頭_列表與�
     r.group_signed("group_create", &req, Some("usertoken-9")).await.unwrap();
     r.rooms_as(Some("usertoken-9")).await.unwrap();
     r.rooms_as(None).await.unwrap();
-    r.room_read_as("r1", None, 3, Some(20), true, Some("usertoken-9")).await.unwrap();
-    r.room_read_as("r1", None, 3, Some(20), true, None).await.unwrap();
+    r.room_read_as("r1", None, 3, Some(20), true, None, Some("usertoken-9")).await.unwrap();
+    r.room_read_as("r1", None, 3, Some(20), true, None, None).await.unwrap();
     let s = seen.lock().unwrap();
     assert_eq!(s.len(), 5);
     let signed = |i: usize| s[i].to_lowercase().contains("x-asn-user: bearer usertoken-9");
