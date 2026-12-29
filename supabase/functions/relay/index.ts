@@ -15,7 +15,7 @@ import { handleLiffInvitePreview, LIFF_PREVIEW_ACTION } from "../_shared/liff_in
 import { ACCOUNT_ACTIONS, type AccountDeps, cleanDisplayName, type DropLink, handleAccountAction } from "../_shared/account.ts";
 import { expectsReplyArgs } from "../_shared/expects_reply.ts";
 import { parseSelfName } from "../_shared/node_name.ts";
-import { dmRoomsFlag, handleWebPresence, parseAsnPresence, pollUpdate } from "../_shared/asn_presence.ts";
+import { dmRoomsFlag, handleWebPresence, liveSecondsOf, parseAsnPresence, pollUpdate, writePresence } from "../_shared/asn_presence.ts";
 import { handleJevPair, pairAllowed } from "../_shared/jev_pair.ts";
 import { handlePartnerClaim, handlePartnerList, handlePartnerSucceed, handlePartnerSync } from "../_shared/partners.ts";
 import { handleDeviceRename } from "../_shared/device_rename.ts";
@@ -26,8 +26,8 @@ import { findSentByClientId, parseClientId, sendWithClientId } from "../_shared/
 import { withMailTips, withRoomTips } from "../_shared/mail_tips.ts";
 import { recipientQuota, withRecipientQuota } from "../_shared/recipient_quota.ts";
 import { bellTopicsOf, handleChatHistory, personArgs, voiceArgs } from "../_shared/account_me.ts";
-import { normalizeRosterAgents, planRosterGroupSync, rosterBellTopics, rosterDropped } from "../_shared/roster.ts";
-import { reportPresenceReady, scheduleRosterBellFlush } from "../_shared/roster_bell.ts";
+import { normalizeRosterAgents, planRosterGroupSync, rosterDropped } from "../_shared/roster.ts";
+import { askRosterRing, reportPresenceReady, ringRosterOf } from "../_shared/roster_bell.ts";
 import { parseWindowRename } from "../_shared/window_rename.ts";
 import { sanitizeClaudeMod } from "../_shared/claude_mod.ts";
 import { sanitizeInboxHold, sanitizeInboxHoldExtra, sanitizeInboxHoldKind } from "../_shared/inbox_hold.ts";
@@ -107,6 +107,7 @@ const fcm = createFcm({ get: (k) => Deno.env.get(k) });
 
 const MAIL_BELL = { kind: "mail" };
 const ROSTER_BELL = { kind: "roster" };
+const rosterBellDeps = () => ({ rpc: async (fn: string, args: Record<string, unknown>) => await db.rpc(fn, args), ring: (t: string) => ring(t, ROSTER_BELL), sleep: (ms: number) => new Promise<void>((r) => setTimeout(r, ms)), background: signal.background });
 async function ring(topic: string, payload: Record<string, unknown> = {}, ref?: LinkRef) {
   try {
     const r = await fetch(`${SUPABASE_URL}/realtime/v1/api/broadcast`, {
@@ -492,6 +493,7 @@ async function handle(req: Request, link: LinkCaller | null): Promise<Response> 
     if (data?.error === "forbidden") return json(403, { error: "forbidden" });
     if (data?.error === "bad_avatar") return json(400, { error: "bad_avatar_format" });
     if (data?.error) return json(400, { error: data.error });
+    signal.background(askRosterRing(rosterBellDeps(), me.id));
     return json(200, { ok: true, avatar_updated_at: data.avatar_updated_at });
   }
   if (action === "avatar" && req.method === "GET") {
@@ -510,6 +512,7 @@ async function handle(req: Request, link: LinkCaller | null): Promise<Response> 
     const { data, error } = await db.rpc("asn_relay_set_partner_avatar", { p_node: me.id, p_agent: p.agent, p_avatar: p.avatar, ...(p.partner_id ? { p_partner_id: p.partner_id } : {}) });
     if (error) { console.error(error); return json(500, { error: "internal" }); }
     const r = setReply(data);
+    if (r.status === 200) signal.background(askRosterRing(rosterBellDeps(), me.id));
     return json(r.status, r.body);
   }
   if (action === "partner_avatar" && req.method === "GET") {
@@ -538,9 +541,7 @@ async function handle(req: Request, link: LinkCaller | null): Promise<Response> 
     if (error) { console.error(error); return json(500, { error: "internal" }); }
     if (data?.error === "forbidden") return json(403, { error: "forbidden" });
     if (data?.error) return json(400, { error: data.error });
-    const ringRoster = (t: string) => ring(t, ROSTER_BELL);
-    for (const t of rosterBellTopics(data)) await ringRoster(t);
-    scheduleRosterBellFlush({ rpc: async (fn, args) => await db.rpc(fn, args), ring: ringRoster, sleep: (ms) => new Promise((r) => setTimeout(r, ms)), background: signal.background }, me.id, data);
+    await ringRosterOf(rosterBellDeps(), me.id, data);
     sweepTick();
     let launcherExtra: Record<string, unknown> = {};
     if ("launcher" in b) {
@@ -748,20 +749,19 @@ async function handle(req: Request, link: LinkCaller | null): Promise<Response> 
     return json(200, { ok: true, notify: data?.notify ?? "skipped" });
   }
   if (action === "asn_presence" && req.method === "POST" && web) {
-    const r = await handleWebPresence({ rpc: async (fn, args) => await db.rpc(fn, args) }, me.id, await req.json().catch(() => null), req.headers.get("user-agent"));
+    const r = await handleWebPresence({ rpc: async (fn, args) => await db.rpc(fn, args), afterSet: (data) => signal.background(ringRosterOf(rosterBellDeps(), me.id, data)) }, me.id, await req.json().catch(() => null), req.headers.get("user-agent"));
     return json(r.status, r.body);
   }
   if (action === "asn_presence" && req.method === "POST") {
     const p = parseAsnPresence(await req.json().catch(() => null), me.id);
     if (p === null) return json(400, { error: "bad_request" });
-    const { data, error } = await db.rpc("asn_relay_asn_presence_set", {
-      p_node: me.id, p_window: p.window_name, p_version: p.version, p_status: p.status, p_psm: p.psm, p_foreground: p.foreground,
-      p_kind: p.kind ?? null, p_update_state: p.update_state ?? null,
-    });
+    const { data: written, error } = await writePresence(async (fn, args) => await db.rpc(fn, args), me.id, p, false);
+    const data = written as { error?: string } | null;
     if (error) { console.error(error); return json(500, { error: "internal" }); }
     if (data?.error === "not_found") return json(404, { error: "not_found" });
     if (data?.error === "too_many") return json(429, { error: "too_many" });
     if (data?.error) return json(400, { error: data.error });
+    signal.background(ringRosterOf(rosterBellDeps(), me.id, data));
     const update = p.status === "offline" ? {} : await pollUpdate(async (fn, args) => await db.rpc(fn, args), me.id, p);
     if (p.platform) {
       const pl = await db.rpc("asn_relay_set_node_platform", { p_node: me.id, p_platform: p.platform });
@@ -792,6 +792,7 @@ async function handle(req: Request, link: LinkCaller | null): Promise<Response> 
     return json(200, {
       ok: true,
       ...dmRoomsFlag(data),
+      ...liveSecondsOf(data),
       ...update,
       ...(setup ?? {}),
     });
@@ -847,12 +848,10 @@ async function handle(req: Request, link: LinkCaller | null): Promise<Response> 
     const r = await handlePartnerList({ rpc, verifyJwt: accountDeps.verifyJwt }, me, req.headers.get(SIGN_HEADER));
     return json(r.status, r.body);
   }
-  // 設備改名（#1388）：本人簽章（x-asn-user）＋節點金鑰；送請求的節點一律是金鑰所屬的 me.id，要改的那台由資料庫核對是同一個人的
   if (action === "device_rename" && req.method === "POST") {
-    const r = await handleDeviceRename({ rpc, verifyJwt: accountDeps.verifyJwt }, me, req.headers.get(SIGN_HEADER), await req.json().catch(() => null));
+    const r = await handleDeviceRename({ rpc, verifyJwt: accountDeps.verifyJwt, afterRename: () => signal.background(askRosterRing(rosterBellDeps(), me.id)) }, me, req.headers.get(SIGN_HEADER), await req.json().catch(() => null));
     return json(r.status, r.body);
   }
-  // 回報匯流排（#2161 2b，見 _shared/report.ts）：節點一律是金鑰所屬的 me.id（body 不收節點）；節點層動作，不需本人簽章；網頁節點禁止（WEB_DENIED_ACTIONS）
   if (action === "report" && req.method === "POST") {
     const r = await handleReport({ rpc, ring, background: signal.background }, me, await req.json().catch(() => null));
     return json(r.status, r.body);

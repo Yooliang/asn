@@ -70,6 +70,14 @@ fn answered(body: &Value) -> Asks {
 }
 
 impl Rings {
+    pub(crate) fn waiting_from(&self, action: &str, got: &Result<Value, String>) {
+        match got {
+            Ok(body) if action == "resume" => self.waiting_heard(body),
+            Ok(_) => {}
+            Err(_) => self.waiting_unheard(),
+        }
+    }
+
     pub(crate) fn waiting_heard(&self, body: &Value) {
         let heard = if self.has_ears() { answered(body) } else { Asks::default() };
         self.polls.waiting_known(heard);

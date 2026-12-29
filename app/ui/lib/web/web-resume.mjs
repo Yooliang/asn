@@ -41,6 +41,10 @@ export function createResumeStore({ node, storage, log }) {
   return {
     load,
     save,
+    raise(rooms) {
+      const had = load() ?? {}
+      save(Object.fromEntries(Object.entries(rooms).map(([room, seq]) => [room, Math.max(seq, had[room] ?? 0)])))
+    },
     advance(list) {
       const rooms = load()
       if (!rooms) return
@@ -50,7 +54,33 @@ export function createResumeStore({ node, storage, log }) {
   }
 }
 
-export function createResume({ backend, store, deliver }) {
+export const WEB_KINDS = Object.freeze(['roster', 'rooms', 'launchers', 'device_prefs', 'chat_pins', 'projects'])
+const words = v => (Array.isArray(v) ? v.filter(k => typeof k === 'string') : [])
+
+export function createMarks() {
+  const marks = {}
+  return {
+    sent: () => ({ ...marks }),
+    take(got) {
+      if (!isRow(got?.changed)) return { full: false, caught: false, changed: [], pending: [] }
+      const changed = Object.entries(got.changed).filter(([, v]) => typeof v === 'string')
+      for (const [k, v] of changed) marks[k] = v
+      const unsure = words(got.unsure)
+      const pending = isRow(got.pending) ? Object.keys(got.pending).filter(k => got.pending[k] === true) : []
+      const known = words(got.known)
+      const full = WEB_KINDS.every(k => known.includes(k))
+      return {
+        full,
+        caught: full && unsure.length === 0,
+        changed: changed.map(([k]) => k),
+        pending: [...new Set([...pending, ...unsure])],
+      }
+    },
+  }
+}
+
+export function createResume({ backend, store, deliver, extras = () => ({}), answered = () => {} }) {
+  let mailAt = null
   const seed = async () => {
     const list = (await backend.call('room_list'))?.rooms
     if (!Array.isArray(list)) throw new Error('群組清單的格式不對')
@@ -58,18 +88,20 @@ export function createResume({ backend, store, deliver }) {
     store.save(rooms)
     return rooms
   }
-  return async alive => {
+  return async (alive, again = false) => {
     const known = store.load()
-    let cursor = { v: RESUME_VERSION, mail: null, rooms: known ?? await seed() }
+    let cursor = { v: RESUME_VERSION, mail: again ? mailAt : null, rooms: known ?? await seed() }
     for (let page = 0; page < RESUME_PAGES_MAX; page += 1) {
       if (!alive()) return
-      const got = await backend.call('resume', { body: { cursor } })
+      const got = await backend.call('resume', { body: { cursor, ...(page === 0 ? extras() : {}) } })
       if (!alive()) return
       if (got?.v !== RESUME_VERSION || !Array.isArray(got.mail) || !Array.isArray(got.rooms) || !isRow(got.cursor?.rooms)) throw new Error('補漏的回應格式不對')
+      if (page === 0) answered(got)
       if (got.mail.length) deliver(newsOf({ kind: 'mail', mail: got.mail }))
       if (got.rooms.length) deliver(newsOf({ kind: 'room', rooms: got.rooms.filter(r => r?.messages?.length) }))
       cursor = got.cursor
-      store.save(cursor.rooms)
+      mailAt = cursor.mail ?? mailAt
+      store.raise(cursor.rooms)
       if (got.has_more === true) continue
       if (!known) deliver({ kind: 'room' })
       return

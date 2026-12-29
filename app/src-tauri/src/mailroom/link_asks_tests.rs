@@ -153,3 +153,42 @@ async fn _8860_等到一半補漏失敗_迴圈馬上照原節奏_沒收尾的本
     let wait = tokio::time::timeout(Duration::from_secs(5), polls.due(Poll::Asked(Ask::View), short, Instant::now())).await;
     assert!(wait.is_ok(), "補漏失敗，早就過了原節奏的時間，馬上問");
 }
+
+#[tokio::test]
+async fn _8860_接真的十分鐘補漏_補漏成功就等通知_失敗就回原節奏_問群組清單不算補漏() {
+    let rings = std::sync::Arc::new(Rings::default());
+    let _ear = rings.subscribe();
+    settle(&rings);
+    let down = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let (to, off) = (rings.clone(), down.clone());
+    let call = move |action: &'static str, _body: Option<Value>| {
+        let mut body = none_waiting();
+        (body["v"], body["cursor"], body["changed"], body["rooms"]) = (json!(1), json!({}), json!({}), json!([]));
+        body["known"] = json!(crate::catch_up::CAUGHT_KINDS);
+        let got = if off.load(std::sync::atomic::Ordering::SeqCst) { Err("resume HTTP 500".to_string()) } else { Ok(body) };
+        let before = waits(&to).len();
+        to.waiting_from(action, &got);
+        assert!(action == "resume" || waits(&to).len() == before, "群組清單的回應不是補漏");
+        std::future::ready(got)
+    };
+    let of = rings.clone();
+    let task = tokio::spawn(async move { crate::catch_up::run_every(&of.polls, call, |_| {}, Duration::from_millis(50)).await });
+    let until = |want: usize| {
+        let rings = rings.clone();
+        async move {
+            let t0 = Instant::now();
+            while waits(&rings).len() != want {
+                assert!(t0.elapsed() < Duration::from_secs(5), "等不到 {want} 種在等通知");
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+        }
+    };
+    until(6).await;
+    down.store(true, std::sync::atomic::Ordering::SeqCst);
+    until(0).await;
+    down.store(false, std::sync::atomic::Ordering::SeqCst);
+    until(6).await;
+    task.abort();
+    let setup = include_str!("../lib/setup.rs");
+    assert!(setup.contains("r.link.waiting_from(action, &got);"), "電腦版的補漏要把結果交過來");
+}
