@@ -529,7 +529,7 @@ pub struct Core {
     pub(super) rotate: rotate::RotateState,
     misroute_notified: HashSet<MailId>,
     fwd_origin: HashMap<MailId, Origin>,
-    told_only: HashMap<MailId, (Option<PartnerId>, Option<Origin>)>,
+    told_only: HashMap<MailId, (Option<PartnerId>, Option<Origin>, u64)>,
     respond_left: HashSet<MailId>,
     respond_pause: Option<respond_pause::Pause>,
     respond_told: HashSet<SenderKey>,

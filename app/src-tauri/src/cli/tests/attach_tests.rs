@@ -100,3 +100,35 @@ fn 各種失敗_結束碼與白話訊息_不存檔() {
     }
     assert_eq!(b.count(), 0);
 }
+
+#[test]
+fn _8735_上次只存到一半的附件_下次重新下載補完整_不說已存好() {
+    let b = dl_backend("ok");
+    let f = fx(&b.url(), Some("T-視窗甲"));
+    let dir = f.work().join("attachments");
+    std::fs::create_dir_all(&dir).unwrap();
+    let want = dir.join("00000000-報告_最終_.pdf");
+    std::fs::write(&want, &pdf_bytes()[..40]).unwrap();
+    let (c, out, err) = go(&f.env, &["attach", "--id", &uid(7)], "");
+    assert_eq!(c, 0, "{err}");
+    assert_eq!(out.trim(), format!("saved {}", want.display()));
+    assert_eq!(std::fs::read(&want).unwrap(), pdf_bytes());
+    assert_eq!(read_dir_names(&dir), vec!["00000000-報告_最終_.pdf".to_string()]);
+    let n = b.count();
+    let (c, _, err) = go(&f.env, &["attach", "--id", &uid(7)], "");
+    assert_eq!(c, 0, "{err}");
+    assert_eq!(b.count(), n + 1, "補完整之後再跑只換網址，不重抓檔案");
+}
+
+#[cfg(unix)]
+#[test]
+fn _8735_out_指到斷掉的連結也拒絕_不取代() {
+    let b = dl_backend("ok");
+    let f = fx(&b.url(), Some("T-視窗甲"));
+    let out = f.home.join("link.pdf");
+    std::os::unix::fs::symlink(f.home.join("不存在.pdf"), &out).unwrap();
+    let (c, _, err) = go(&f.env, &["attach", "--id", &uid(7), "--out", out.to_str().unwrap()], "");
+    assert_eq!(c, 1, "{err}");
+    assert!(err.contains("目的地已有檔案，不覆蓋"), "{err}");
+    assert!(std::fs::symlink_metadata(&out).unwrap().file_type().is_symlink());
+}
