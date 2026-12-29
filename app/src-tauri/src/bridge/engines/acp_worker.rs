@@ -215,6 +215,7 @@ struct St {
     last_try_at: u64,
     starting: bool,
     running: bool,
+    held: bool,
     running_job: Option<Job>,
     asides: aside::Asides,
     not_asked: Vec<String>,
@@ -290,7 +291,8 @@ impl Worker {
         let mut c = (*i.cfg).clone();
         c.permissions.sensitive = Some(Arc::new(roots));
         i.cfg = Arc::new(c);
-        let need = i.store.get(&i.cfg).is_empty();
+        let intro = Some(i.store.intro(&i.cfg)).filter(|t| !t.is_empty());
+        let need = intro.is_some() || i.store.get(&i.cfg).is_empty();
         Arc::new(Worker {
             st: Mutex::new(St {
                 health: Health::Ok,
@@ -298,6 +300,7 @@ impl Worker {
                 last_try_at: 0,
                 starting: false,
                 running: false,
+                held: false,
                 running_job: None,
                 asides: Default::default(),
                 queue: VecDeque::new(),
@@ -310,7 +313,7 @@ impl Worker {
                 driver: None,
                 driver_gen: 0,
                 pending: None,
-                handover: None,
+                handover: intro,
                 start_error: String::new(),
                 model: i.cfg.model.clone(),
                 auth_retry_at: 0,
@@ -704,6 +707,7 @@ pub(in crate::bridge::engines) use self::fail_notice::program_name;
 use self::fail_notice::requester_for;
 mod turn_run;
 mod halt;
+pub mod handoff;
 mod perm_guard;
 mod aside;
 pub use self::aside::OLD_TIMER;
