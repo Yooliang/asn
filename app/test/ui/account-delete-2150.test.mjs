@@ -18,7 +18,8 @@ test('#2150 本機帳號庫裡的帳號：選單有危險色的刪除項；不�
 
 test('#2150 刪除項只給本機帳號庫裡的 Claude 帳號，確認後走既有 acct-remove', () => {
   const panel = read('ui/lib/settings/settings-panel.mjs')
-  assert.match(panel, /accountMenuItems\(a\.shared, v\.key === 'claude' && \(st\.accounts\?\.list \|\| \[\]\)\.some\(x => x\.email === a\.account\)\)/)
+  assert.match(panel, /accountMenuItems\(a\.shared, v\.key === 'claude' && \(st\.accounts\?\.list \|\| \[\]\)\.some\(x => x\.email === a\.account\), \(st\.accounts\?\.list \|\| \[\]\)\.some\(x => x\.email === a\.account && x\.current\) \? QUOTA_TEXT\.deleteCurrentWhy : ''\)/)
+  assert.match(panel, /:disabled-why="st\.quotaReaders\.busy \? QUOTA_TEXT\.menuBusyWhy : ''"/)
   assert.match(panel, /key === 'delete'\) act\('acct-remove', a\.account\)/)
   assert.match(panel, /st\.accounts\?\.confirmDel === a\.account/)
   assert.match(panel, /act\('acct-remove', \{ email: a\.account, confirmed: true \}\)/)
@@ -31,4 +32,19 @@ test('#2150 安全性頁切換開關仍送布林值，不被刪除指令登記�
   const panel = read('ui/lib/settings/settings-panel.mjs')
   assert.match(panel, /act\('acct-allow-switch', v\)/)
   assert.doesNotMatch(panel, /act\('acct-allow-switch', '/)
+})
+
+test('#2150 目前正在使用的帳號：刪除項變灰並寫原因；選單忙碌也寫原因', () => {
+  const del = accountMenuItems(false, true, QUOTA_TEXT.deleteCurrentWhy).find(i => i.key === 'delete')
+  assert.equal(del.disabled, true)
+  assert.match(del.reason, /目前正在使用的帳號/)
+  assert.match(del.reason, /先切換到其他帳號再刪除/)
+  const ok = accountMenuItems(false, true).find(i => i.key === 'delete')
+  assert.equal(ok.disabled, false)
+  assert.equal(ok.reason, '')
+  assert.match(QUOTA_TEXT.menuBusyWhy, /請稍候/)
+  const kit = read('ui/lib/core/ui-kit.mjs')
+  assert.match(kit, /:disabled="it\.disabled"/)
+  assert.match(kit, /it\.disabled && it\.reason/)
+  assert.match(kit, /disabled && disabledWhy/)
 })

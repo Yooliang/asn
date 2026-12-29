@@ -1,10 +1,12 @@
 {
   "accounts.count_other": "{count} 個帳號",
   "accounts.delete_account": "刪除這個帳號",
+  "accounts.delete_current_why": "這是目前正在使用的帳號，先切換到其他帳號再刪除。",
   "accounts.delete_warn": "只會從這台移除這個帳號，其他設備不受影響。之後重新登入即可恢復。",
   "accounts.device_bad": "設備代號不對",
   "accounts.email_bad": "email 格式不對",
   "accounts.incoming_expired": "「{from}」要求切換到 {email}，太久沒有按同意，已經過期，沒有切換。",
+  "accounts.menu_busy_why": "正在處理查詢代碼，請稍候再開選單。",
   "accounts.switch_bad": "這次切換帳號的紀錄格式不對",
   "accounts.switch_list_bad": "要查的切換帳號紀錄格式不對",
   "accounts.switch_still_sent": "已送出，還在等那台回應。晚點看帳號清單有沒有換過去。",
