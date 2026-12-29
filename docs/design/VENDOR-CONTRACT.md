@@ -189,7 +189,7 @@ Muse 有兩種，用引擎名分，不靠猜：
 | `deepseek` | DeepSeek |
 | `minimax`、`minimax-cn`（中國版） | MiniMax |
 | `anthropic` | Claude（擁有者 2026-12-29 定）。pi 自己寫明用 Claude 訂閱登入時扣的是加購用量，所以帳號頁寫額度用完時，這一位可能還能用 |
-| `xai` | 先不算。用帳號登入扣訂閱，用金鑰不扣，只看提供者分不出來。做法見下面的 `authType` |
+| `xai` | 用帳號登入的算 Grok，用金鑰或問不到的不算。見下面的 `authType` |
 | `google-ai-ultra` | 不算。用的是 pi 專用的每月額度，跟 Gemini 自己的程式分開 |
 | `meta` | 不算（列在 `partner-vendor.mjs` 的 `PI_NOT_COUNTED`：開得了 pi，但不算進那一家的帳號。加 pi 提供者時兩件事要分開想）。帳號登入用 Muse 訂閱，金鑰另外計費；就算是帳號登入，也還沒查到跟 Muse Code 是不是同一份額度 |
 | 其他（`openai`、`google`、`openrouter`…） | 都不算，可能是金鑰也可能是訂閱，不猜 |
@@ -206,7 +206,7 @@ Claude 那一列「扣加購用量」的依據：npm 套件 `@earendil-works/pi-
 - 值是 `oauth`（帳號）或 `api_key`（金鑰）；兩種都有時 pi 先用帳號，照它回的寫。問不到就不帶，不猜。
 - 不帶 `--credentials`，不讀憑證檔。
 - 算帳號時，`accountVendorOf` 和後台 `partner_account` 一起改：`xai` 而且 `pi_auth` 是 `oauth` 才算 Grok。`meta` 有了 `pi_auth` 也先不算，只拿來在別台寫明是訂閱還是另外計費。案例加進 `partner-account.json`。
-- 「xai 用帳號登入就扣訂閱」是 pi 文件的說法，有一個外部的反例，沒有真的對過。接的時候能用真帳號對一次最好；對不了就在 `why` 照實寫。
+- 「xai 用帳號登入就扣訂閱」是 pi 文件的說法，有一個外部的反例，沒有真的對過。用 pi 1.12.0 試過，帳號和金鑰都回得對；扣款沒有真的訂閱帳號可對，`grok.json` 的 `why` 照實寫了。
 
 pi 自己另外登入，看不出登入的是哪個帳號。所以這一家只有一個帳號、而且那台對得到它時才算；有兩個以上就不算。要更準，得由 pi 回報登入的帳號。
 
