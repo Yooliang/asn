@@ -15,9 +15,10 @@ function boot(t, { pushed = true, phone = true } = {}) {
   const wakes = []
   const screen = windowScreen({ visible: () => true, onFocus() {}, onVisibility: fn => wakes.push(fn) }, async () => st.on)
   const network = { online: () => st.online, onOnline: fn => { st.back = fn }, onOffline() {} }
+  const listPace = createListPace({ restHidden: phone })
   const timers = createCoreTimers({
     refreshList: async () => { n.list++ }, pullInbox: async () => { n.inbox++ }, syncReads: async () => { n.reads++ }, readsDue: () => st.unread, failing: () => false,
-    screen, network, listPace: createListPace({ restHidden: phone }), mailRests: phone ? () => st.pushed : null,
+    screen, network, listPace, mailRests: phone ? () => st.pushed : null,
   })
   const handles = timers.start(60_000, 120_000)
   t.after(() => handles.forEach(clearInterval))
@@ -27,7 +28,7 @@ function boot(t, { pushed = true, phone = true } = {}) {
     for (let i = 0; i < ms / 10_000; i++) { t.mock.timers.tick(10_000); await settle() }
     return { list: n.list - was.list, inbox: n.inbox - was.inbox, ...(st.unread && { reads: n.reads - was.reads }) }
   }
-  return { st, n, show, during }
+  return { st, n, wakes, listPace, show, during }
 }
 
 test('#8823 手機在背景、推播註冊好了：名單和收信都不定時問；回到前景馬上各補一次，之後照原節奏', async t => {
@@ -73,6 +74,40 @@ test('#8823 電腦縮到系統匣：名單五分鐘、收信兩分鐘，照舊',
   await h.during(HOUR)
   await h.show(false)
   assert.deepEqual(await h.during(HOUR), { list: 12, inbox: 30 })
+})
+
+const SLOW = { mail_ms: 600_000, list_ms: 300_000, resume_ms: 600_000, for_ms: 150_000, pull: false }
+const PLAIN = { mail_ms: null, for_ms: 0, pull: false }
+
+test('#8823 回到前景補一次，連線穩定開始放慢時名單再補一次；進背景連線收掉不補', async t => {
+  const h = boot(t)
+  await h.during(HOUR)
+  await h.show(false)
+  await h.during(HOUR)
+  const was = { ...h.n }
+  await h.show(true)
+  h.listPace.set(SLOW)
+  await settle()
+  assert.deepEqual(h.n, { ...was, list: was.list + 2, inbox: was.inbox + 1 })
+  await h.show(false)
+  h.listPace.set(PLAIN)
+  await settle()
+  assert.deepEqual(h.n, { ...was, list: was.list + 2, inbox: was.inbox + 1 })
+})
+
+test('#8823 快速切來切去：最後在前景就只補一次，最後在背景就不補', async t => {
+  const h = boot(t)
+  await h.during(HOUR)
+  await h.show(false)
+  await h.during(HOUR)
+  const flip = async (...turns) => {
+    const was = { ...h.n }
+    for (const on of turns) { h.st.on = on; h.wakes.forEach(fn => fn()) }
+    await settle()
+    return { list: h.n.list - was.list, inbox: h.n.inbox - was.inbox }
+  }
+  assert.deepEqual(await flip(true, false), { list: 0, inbox: 0 })
+  assert.deepEqual(await flip(true, false, true), { list: 1, inbox: 1 })
 })
 
 test('#8823 進背景那一刻不多拉一次', async t => {

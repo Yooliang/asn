@@ -136,14 +136,19 @@ test('#8823 推播註冊好沒有：後台收下權杖才算；沒權限、關�
   prefs.value = { push: true }
   await push.release()
   assert.equal(push.pushed(), false, '登出')
+  let down = false
   const bad = createPhonePush({
     native, prefs: { value: undefined }, state: { value: 'unavailable' }, env: fakeEnv(), log: () => {}, save: () => {},
-    api: { register: async () => { throw new Error('HTTP 500') }, unregister: async () => {} }, stateApi: { foreground: async () => {} }, network,
+    api: { register: async () => { if (down) throw new Error('HTTP 500') }, unregister: async () => {} }, stateApi: { foreground: async () => {} }, network,
   })
   bad.start()
   native.emit({ t: 'token', token: TOKEN })
   await settle()
-  assert.equal(bad.pushed(), false, '註冊失敗')
+  assert.equal(bad.pushed(), true)
+  down = true
+  native.emit({ t: 'token', token: TOKEN })
+  await settle()
+  assert.equal(bad.pushed(), false, '之前註冊好了，後來再註冊失敗')
   assert.equal(createPhonePush({ native: null, prefs: { value: undefined }, state: {}, env: fakeEnv(), log: () => {}, save: () => {}, stateApi: { foreground: async () => {} }, network }).pushed(), false, '沒有推播服務')
 })
 
