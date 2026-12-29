@@ -3,7 +3,8 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { spawn } from 'node:child_process'
 import worker, { AccountLink } from '../../../cloudflare/relay-proxy/worker.js'
-import { handleLinkToken, LINK_SECRET_ENV } from '../../../supabase/functions/_shared/link_token.ts'
+import { LINK_INTERNAL_SECRET_ENV, LINK_INTERNAL_URL_ENV } from '../../../supabase/functions/_shared/link_internal.ts'
+import { handleLinkToken, LINK_ACCOUNT_FN, LINK_SECRET_ENV } from '../../../supabase/functions/_shared/link_token.ts'
 import { accept as acceptLink, fakeState, inner } from '../../../supabase/test/_link_object.mjs'
 import { startFakeRelay, FAKE_KEY } from '../../../supabase/test/_skill_fake_relay.mjs'
 import { cleanEnv, install, sleep, tmp } from './_helpers.mjs'
@@ -113,7 +114,7 @@ export const mailFrame = (seq, mail) => ({ v: 1, t: 'msg', seq, kind: 'mail', fm
 
 export const wholeRows = text => text.split('\n').slice(0, -1).filter(Boolean).map(l => JSON.parse(l))
 
-export async function linkWorld({ env = {}, args = [], omit = [], edit = {}, bell = false, layer = false, upgrade = true, issue = () => handleLinkToken({ env: k => ({ [LINK_SECRET_ENV]: SECRET })[k], now: Date.now, limiter: { take: () => true } }, NODE, false) } = {}) {
+export async function linkWorld({ env = {}, args = [], omit = [], edit = {}, bell = false, layer = false, upgrade = true, issue = () => handleLinkToken({ env: k => ({ [LINK_SECRET_ENV]: SECRET, [LINK_INTERNAL_SECRET_ENV]: 'i'.repeat(40), [LINK_INTERNAL_URL_ENV]: 'https://relay.example.test/link/internal' })[k], now: Date.now, limiter: { take: () => true }, rpc: async fn => ({ data: fn === LINK_ACCOUNT_FN ? true : null, error: null }) }, NODE, false) } = {}) {
   const w = { ackedBeforeStored: [], home: tmp(), child: null }
   const file = name => path.join(w.home, name)
   const text = name => { try { return fs.readFileSync(file(name), 'utf8') } catch { return '' } }

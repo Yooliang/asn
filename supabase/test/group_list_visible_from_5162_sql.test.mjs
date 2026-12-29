@@ -69,7 +69,7 @@ test('#5162 開關打開時，除了多的那一欄，其他一字不差', { ski
 
 test('#5162 還原驗證：拿掉「只給自己的成員」、不看開關、一律回 0，都要紅', { skip }, async () => {
   const cuts = [
-    ["where rm.room_id = r.id and rm.left_at is null\n        and relay.room_member_is_mine(rm.member, p_node, p_owner, v_u, r.tenant_id, v_t)),\n    'members'", "where rm.room_id = r.id and rm.left_at is null),\n    'members'"],
+    ["where rm.room_id = r.id and rm.left_at is null\n           and relay.room_member_is_mine(rm.member, p_node, p_owner, v_u, r.tenant_id, v_t)\n      ), cut as", "where rm.room_id = r.id and rm.left_at is null\n      ), cut as"],
     ["'visible_from_seq', rm.visible_from_seq", "'visible_from_seq', 0"],
   ]
   for (const [from, to] of cuts) {
