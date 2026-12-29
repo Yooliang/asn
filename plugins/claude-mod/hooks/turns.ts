@@ -31,16 +31,19 @@ export const noticeBody = (body: string, count: number): string =>
 export const ownerNote = (mail?: Mail): string =>
   `〔ASN〕這句是擁有者從 ASN（手機）傳來的，他看不到終端。要給他的回覆用 \`\`\`asn${mail ? ` ${mail.id}` : ''} 區段包起來，包住的部分才會寄到他手機；沒包的不寄。`
 
-const OWNER_LINE = '本人（u: 開頭）的信：回覆用 ```asn <編號> 區段包起來（編號就是上面的 reply_to），包住的部分才會寄到他手機；也可以用 asn_send 帶 reply_to。'
+const OWNER_LINE = '本人（u: 開頭）的信：回覆只用一種方式，擇一，兩種都用他會收到兩次：用 ```asn <編號> 區段包起來（編號就是上面的 reply_to），包住的部分才會寄到他手機。'
 const ownerLine = (mails: readonly Mail[]): string => (mails.some(m => isOwner(m.from)) ? `\n${OWNER_LINE}` : '')
+const PARTNER_WAY = '夥伴的信整段回答不會自動寄出，請逐封用 asn_send 回（帶 reply_to），'
 
 export const remindText = (mails: readonly Mail[]): string =>
   mails.every(m => isOwner(m.from))
     ? `${REMIND_MARK}下面本人的信還沒回覆，沒用區段包起來的字不會寄出。每封只寫那一封的回覆：\n${list(mails)}\n${OWNER_LINE}`
-    : `${REMIND_MARK}下面的信還沒回覆。它們是在忙碌時併進同一輪的，整段回答不會自動寄出。請逐封用 asn_send 回（帶 reply_to），每封只寫那一封的回覆：\n${list(mails)}${ownerLine(mails)}`
+    : `${REMIND_MARK}下面的信還沒回覆。它們是在忙碌時併進同一輪的。${PARTNER_WAY}每封只寫那一封的回覆：\n${list(mails)}${ownerLine(mails)}`
 
 export const mergedNote = (mails: readonly Mail[]): string =>
-  `〔ASN〕這一輪插進了新訊息，整段回答不會自動寄給任何人。下面的信請逐封用 asn_send 回（帶 reply_to），每封只寫那一封的回覆：\n${list(mails)}${ownerLine(mails)}`
+  mails.every(m => isOwner(m.from))
+    ? `〔ASN〕這一輪插進了新訊息。下面本人的信每封只寫那一封的回覆：\n${list(mails)}\n${OWNER_LINE}`
+    : `〔ASN〕這一輪插進了新訊息。${PARTNER_WAY}每封只寫那一封的回覆：\n${list(mails)}${ownerLine(mails)}`
 
 export function createTurns() {
   let turnId: string | undefined
