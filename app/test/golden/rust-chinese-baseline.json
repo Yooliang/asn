@@ -1,5 +1,5 @@
 {
-  "note": "電腦版 Rust（app/src-tauri/src）每個非測試檔「不是註解、不是記錄、含中文的程式行」數，只准減少：#[cfg(test)] 區塊與它宣告的外部測試模組檔整檔、elog!／olog!／.line( 那一行與註解不算。把句子搬進字串表之後，用 node ../ci/rust-chinese-ratchet.mjs --update 把基準降下來；新的寫死中文不准加進基準，請改走字串表的 i18n::text；改名沿用舊路徑的基準；拆檔搬到新檔的每一行中文，都要是這張 PR 從原檔刪掉的舊行（逐行對照，對不到的照樣紅），不能拿別處少掉的行數換新的寫死中文。規則見 #6546",
+  "note": "電腦版 Rust（app/src-tauri/src）每個非測試檔「不是註解、不是記錄、含中文的程式行」數，只准減少：#[cfg(test)] 區塊與它宣告的外部測試模組檔整檔、elog!／olog!／.line( 那一行、環境變數登記表（flags/table.rs）一列一個變數的說明，與註解不算。把句子搬進字串表之後，用 node ../ci/rust-chinese-ratchet.mjs --update 把基準降下來；新的寫死中文不准加進基準，請改走字串表的 i18n::text；改名沿用舊路徑的基準；拆檔搬到新檔的每一行中文，都要是這張 PR 從原檔刪掉的舊行（逐行對照，對不到的照樣紅），不能拿別處少掉的行數換新的寫死中文。規則見 #6546",
   "files": {
     "app/src-tauri/src/accounts/account.rs": 49,
     "app/src-tauri/src/accounts/account/account_switch.rs": 5,
@@ -237,7 +237,7 @@
     "app/src-tauri/src/device/secret_file.rs": 23,
     "app/src-tauri/src/flags/mod.rs": 5,
     "app/src-tauri/src/flags/read.rs": 6,
-    "app/src-tauri/src/flags/table.rs": 118,
+    "app/src-tauri/src/flags/table.rs": 11,
     "app/src-tauri/src/flags/test_var.rs": 1,
     "app/src-tauri/src/guard.rs": 20,
     "app/src-tauri/src/guard/crash_notice.rs": 20,
