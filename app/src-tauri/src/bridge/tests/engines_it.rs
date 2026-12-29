@@ -3,9 +3,9 @@ use crate::bridge::engines::{self, EngineCtx, EngineEvent, EngineSet, Notice, Pi
 use crate::bridge::engines::acp_admin::by_shown::ByShown;
 use std::path::{Path, PathBuf};
 use tokio::sync::mpsc::UnboundedReceiver;
-mod agy_steps_it; mod attach_ready_7795_it; mod rename_3951_it; mod acp_down_it; mod acp_halt_7962_it; mod acp_refused_7748_it; mod grok_handover_7824_it;
+mod agy_steps_it; mod attach_ready_7795_it; mod rename_3951_it; mod acp_down_it; mod acp_halt_7962_it; mod acp_handover_1917_it; mod acp_refused_7748_it; mod grok_handover_7824_it;
 mod reply_id_it; mod half_done_it; mod long_reply_it; mod ledger; mod acp_plan_it; mod acp_later_it; mod reopen_twice_it;
-mod codex_usage_2760_it; mod acp_usage_2760_it; mod codex_state_4488_it; mod codex_closed_7689_it; mod codex_paused_7690_it; mod codex_restart_7708_it; mod quota_spent_8277_it; mod lost_notice_8510_it; mod codex_late_8511_it; mod room_later_8712_it; mod acp_tips_1917_it;
+mod codex_usage_2760_it; mod acp_usage_2760_it; mod codex_state_4488_it; mod codex_closed_7689_it; mod codex_paused_7690_it; mod codex_restart_7708_it; mod quota_spent_8277_it; mod lost_notice_8510_it; mod codex_late_8511_it; mod room_later_8712_it; mod acp_tips_1917_it; mod codex_probe_8734_it;
 fn now() -> u64 {
     crate::heartbeat::now_ms()
 }
@@ -456,14 +456,14 @@ async fn agy_舊對話壞了改開新對話_名下的往來記錄當前情帶進
     let mut h = eh(Some(json!([worker("Gemini", "agy-stream", json!({}))])), &[("FAKE_AGY_STATE", &st)], "acp", &[]).await;
     let hist = h.work.path().join("handoff");
     std::fs::create_dir_all(&hist).unwrap();
-    std::fs::write(hist.join("Gemini.md"), "▌ 2026-10-28 09:00 收到｜擁有者 → Gemini｜id=a1\n預算表放在 D 槽的財務資料夾\n\n").unwrap();
-    h.put_pull(to_agent(1, "Gemini", "@@POISON")).await;
+    std::fs::write(hist.join("Gemini.md"), "▌ 2026-10-28 09:00 收到｜擁有者 → Gemini｜id=a1\n舊版同名檔的信\n\n").unwrap();
+    h.put_pull(to_agent(1, "Gemini", "預算表放在 D 槽的財務資料夾 @@POISON")).await;
     h.wait("回覆1", |h| h.fr.sent().len() == 1).await;
     h.restart().await;
     h.put_pull(to_agent(2, "Gemini", "@@ECHO_ALL")).await;
     h.wait("新對話的第一則", |h| h.bodies().iter().any(|b| b.contains("下一任"))).await;
     let got = h.bodies().into_iter().find(|b| b.contains("下一任")).unwrap();
-    assert!(got.contains("往來記錄") && got.contains("預算表放在 D 槽的財務資料夾"), "換新對話要把往來記錄帶進去：{got}");
+    assert!(got.contains("往來記錄") && got.contains("預算表放在 D 槽的財務資料夾") && !got.contains("舊版同名檔的信"), "換新對話要把往來記錄帶進去：{got}");
 }
 
 #[tokio::test]
@@ -1531,9 +1531,8 @@ async fn acp_遠端管理_詳情_重開只結束記在帳本的程序且對話�
     h.wait("回覆2", |h| h.fr.sent().len() == 2).await;
     assert!(h.bodies()[1].contains("[第2輪]") && !h.bodies()[1].contains("含說明"), "重開後接續同一段對話：{}", h.bodies()[1]);
     let sid1 = session_of(&h, "wid-Gemini");
-    // 換班接手：清掉對話、結束程序、開新的；第一則提示附接班說明（含使用者補的話）
-    let r = admin.handover("Gemini", "別動資料庫").unwrap();
-    assert_eq!((r["pid"].as_u64(), r["handoff_done"].clone()), (Some(pid2), json!(false)));
+    let r = admin.new_chat("Gemini", "別動資料庫").unwrap();
+    assert_eq!(r["pid"].as_u64(), Some(pid2));
     wait_pid(&admin, "Gemini", |p| p != pid2).await;
     wait_dead(pid2, "換班接手後舊程序真的結束了").await;
     h.put_pull(to_agent(3, "Gemini", "three")).await;
@@ -1545,8 +1544,7 @@ async fn acp_遠端管理_詳情_重開只結束記在帳本的程序且對話�
     h.put_pull(to_agent(4, "Gemini", "four")).await;
     h.wait("回覆4", |h| h.fr.sent().len() == 4).await;
     assert!(h.bodies()[3].contains("[第2輪]") && !h.bodies()[3].contains("接班"), "{}", h.bodies()[3]);
-    // Claude 視窗名字不是工作者
-    assert!(admin.restart("T-甲").is_err() && admin.handover("T-甲", "").is_err() && admin.info("T-甲").is_none());
+    assert!(admin.restart("T-甲").is_err() && admin.new_chat("T-甲", "").is_err() && admin.info("T-甲").is_none());
 }
 
 #[tokio::test]
@@ -1564,7 +1562,7 @@ async fn acp_遠端管理_正在處理信件時不重開_不換手_程序沒被�
     }
     let e = admin.restart("Gemini").unwrap_err();
     assert!(e.contains("處理信件"), "{e}");
-    assert!(admin.handover("Gemini", "").unwrap_err().contains("處理信件"));
+    assert!(admin.new_chat("Gemini", "").unwrap_err().contains("處理信件"));
     assert!(crate::heartbeat::pid_alive(pid as u32), "程序沒被結束");
 }
 
@@ -1618,7 +1616,7 @@ async fn agy_遠端管理_重開保留對話_換班接手換新對話() {
     h.wait("回覆2", |h| h.fr.sent().len() == 2).await;
     assert!(h.bodies()[1].contains("[第2輪 full"), "{}", h.bodies()[1]);
     wait_not_busy(&admin, "Gemini").await;
-    admin.handover("Gemini", "").unwrap();
+    admin.new_chat("Gemini", "").unwrap();
     h.put_pull(to_agent(3, "Gemini", "三")).await;
     h.wait("回覆3", |h| h.fr.sent().len() == 3).await;
     assert!(h.bodies()[2].contains("[第1輪 full 含說明"), "{}", h.bodies()[2]);
@@ -1985,7 +1983,7 @@ async fn _2479_c2_手寫工作者換新對話_名單帶同一個固定編號_代
     assert!(partner.is_some(), "名單視窗帶設定寫的那一個，並有夥伴代號");
     let first = session(&h);
     wait_not_busy(&admin, "Gemini").await;
-    admin.handover("Gemini", "").unwrap();
+    admin.new_chat("Gemini", "").unwrap();
     wait_pid(&admin, "Gemini", |p| p != pid).await;
     h.put_pull(to_agent(2, "Gemini", "two")).await;
     h.wait("回覆2", |h| h.fr.sent().len() == 2).await;
@@ -2340,9 +2338,8 @@ async fn acp_改名_設定檔裡的_沒對話的_已停止的_同名的_都擋�
     let (a2, o2) = (admin.clone(), old.clone());
     tokio::task::spawn_blocking(move || a2.restart(&o2)).await.unwrap().unwrap();
     wait_pid(&admin, &old, |_| true).await;
-    // 換班接手後還沒有對話：後台會當成新夥伴，所以擋
     let (a2, o2) = (admin.clone(), old.clone());
-    tokio::task::spawn_blocking(move || a2.handover(&o2, "")).await.unwrap().unwrap();
+    tokio::task::spawn_blocking(move || a2.new_chat(&o2, "")).await.unwrap().unwrap();
     assert_eq!(rename_blocking(&admin, &old, "小新").await.unwrap_err(), "還沒有對話，請先寄一封信給它");
     assert!(admin.has_worker(&old) && admin.has_worker("Gemini") && !admin.has_worker("小新"), "都沒動");
     assert!(!h.work.path().join(engines::acp_renames::RENAMES_FILE).exists());

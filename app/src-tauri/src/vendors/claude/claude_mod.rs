@@ -398,14 +398,22 @@ pub fn plugin_cache_root(home: &Path) -> PathBuf {
     home.join(".claude").join("plugins").join("cache").join(MARKETPLACE).join("asn")
 }
 
+fn plugin_home() -> PathBuf {
+    crate::identity::home_dir()
+}
+
+fn plugin_config_dir() -> Option<PathBuf> {
+    crate::compact_window::config_dir_from(crate::claude_dirs::env_value(), &plugin_home())
+}
+
 pub fn run_real(data_dir: &Path, again: bool) -> Outcome {
     let Some(mod_dir) = crate::bundled::dir("claude-mod") else { return Outcome::Failed("找不到安裝資料夾".into()) };
     let runner = RealRunner { env: crate::launch::config::child_env(), timeout: CMD_TIMEOUT };
-    let home = crate::identity::home_dir();
+    let home = plugin_home();
     let extra = [home.join(".local").join("bin")];
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
     let out = run(&runner, &std::env::var_os("PATH").unwrap_or_default(), &extra, &mod_dir, data_dir, now, again);
-    let out = plugin_file::settle(out, plugin_file::listed(crate::compact_window::config_dir().as_deref()));
+    let out = plugin_file::settle(out, plugin_file::listed(plugin_config_dir().as_deref()));
     if let Outcome::Installed(v) = &out {
         let gone = prune_plugin_cache(&plugin_cache_root(&home), v);
         if !gone.is_empty() {
@@ -415,11 +423,26 @@ pub fn run_real(data_dir: &Path, again: bool) -> Outcome {
     out
 }
 
+pub const START_AFTER: Duration = Duration::from_secs(5);
+
+fn interrupted(e: impl std::fmt::Display) -> Outcome {
+    elog!("[claude-mod] 背景工作中斷：{e}");
+    Outcome::Failed(crate::i18n::text("zh-Hant", "common.background_interrupted", &[]))
+}
+
+pub async fn check_at_start(data_dir: PathBuf) -> Outcome {
+    set_report(Some(serde_json::json!({ "state": "checking" })));
+    tokio::time::sleep(START_AFTER).await;
+    let out = tokio::task::spawn_blocking(move || run_real(&data_dir, false)).await.unwrap_or_else(interrupted);
+    set_report(Some(out.report()));
+    out
+}
+
 #[cfg(feature = "gui")]
 #[tauri::command]
 pub fn claude_mod_report() -> Option<serde_json::Value> {
     let was = current_report();
-    let now = plugin_file::seen(was.clone(), plugin_file::listed(crate::compact_window::config_dir().as_deref()));
+    let now = plugin_file::seen(was.clone(), plugin_file::listed(plugin_config_dir().as_deref()));
     if now != was {
         set_report(now.clone());
     }
@@ -431,7 +454,7 @@ pub fn claude_mod_report() -> Option<serde_json::Value> {
 pub async fn claude_mod_check(app: tauri::State<'_, crate::App>, handle: tauri::AppHandle, again: Option<bool>) -> Result<serde_json::Value, String> {
     use tauri::Emitter;
     let dir = app.data_dir.clone();
-    let out = tauri::async_runtime::spawn_blocking(move || run_real(&dir, again == Some(true))).await.unwrap_or_else(|_| Outcome::Failed("背景工作中斷".into()));
+    let out = tauri::async_runtime::spawn_blocking(move || run_real(&dir, again == Some(true))).await.unwrap_or_else(interrupted);
     let rep = out.report();
     set_report(Some(rep.clone()));
     let _ = handle.emit("claude-mod-status", rep.clone());
@@ -443,6 +466,9 @@ mod plugin_file;
 #[path = "claude_mod/tests.rs"]
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+#[path = "claude_mod/plugin_home_tests.rs"]
+mod plugin_home_tests;
 #[path = "claude_mod/pipe_tests.rs"]
 #[cfg(test)]
 mod pipe_tests;

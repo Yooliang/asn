@@ -118,8 +118,10 @@ test('#4388 網頁傳輸：收信那組是真的、其餘組丟固定的「不�
   const t = transportsFor(capsWeb)
   assert.equal(t.kind, 'web')
   assert.equal(t.desktopOnly, null)
-  assert.equal(t.relay, DEFAULT_IMPLS.phone.relay)
-  assert.equal(t.rooms, DEFAULT_IMPLS.desktop.rooms)
+  assert.equal(DEFAULT_IMPLS.web.relay, DEFAULT_IMPLS.phone.relay)
+  for (const [how, fn] of Object.entries(t.relay)) if (how !== 'history') assert.equal(fn, DEFAULT_IMPLS.phone.relay[how], `#5162 只有歷史經過帳本：${how}`)
+  assert.equal(DEFAULT_IMPLS.web.rooms, DEFAULT_IMPLS.desktop.rooms)
+  for (const how of ['post', 'attach']) assert.equal(t.rooms[how], DEFAULT_IMPLS.desktop.rooms[how], '#5162 只有讀經過帳本，寄照舊')
   assert.equal(t.site, DEFAULT_IMPLS.desktop.site)
   assert.equal(t.photo.fetch, DEFAULT_IMPLS.desktop.photo.fetch)
   assert.equal(t.photo.save, DEFAULT_IMPLS.desktop.photo.save, '#4401 另存在網頁走瀏覽器下載')
@@ -130,7 +132,7 @@ test('#4388 網頁傳輸：收信那組是真的、其餘組丟固定的「不�
   assert.equal(t.accountPhone, DEFAULT_IMPLS.phone.accountPhone, '#6864 切換別台帳號走手機那一套')
   const open = { rooms: 1, site: 1, launch: 1, partnerOps: 1, models: 1 }
   for (const group of Object.keys(TRANSPORT_METHODS).filter(g => g !== 'relay' && !open[g])) {
-    for (const name of TRANSPORT_METHODS[group].filter(n => !(group === 'photo' && (n === 'fetch' || n === 'save')) && !(group === 'accountAuth' && n === 'supported') && !(group === 'accounts' && n !== 'roster'))) await cleanUnsupported(() => t[group][name]('x', 'y', 'z'))
+    for (const name of TRANSPORT_METHODS[group].filter(n => !(group === 'photo' && (n === 'fetch' || n === 'save')) && !(group === 'accountAuth' && n === 'supported') && !(group === 'accounts' && n !== 'roster') && !(group === 'knownDevices' && n === 'errorText'))) await cleanUnsupported(() => t[group][name]('x', 'y', 'z'))
   }
   const orig = host
   const calls = []

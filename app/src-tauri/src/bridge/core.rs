@@ -63,7 +63,7 @@ pub use identity::{InboxSelf, INBOX_WORKER_ID};
 mod partner_round;
 mod term_note;
 mod typed_mail;
-mod status_nudge; mod ledger_mail;
+mod status_nudge; mod ledger_mail; pub(crate) use ledger_mail::gave_up_notice;
 
 mod construct;
 mod state_files; mod reply_parts;
@@ -529,7 +529,7 @@ pub struct Core {
     pub(super) rotate: rotate::RotateState,
     misroute_notified: HashSet<MailId>,
     fwd_origin: HashMap<MailId, Origin>,
-    told_only: HashMap<MailId, (Option<PartnerId>, Option<Origin>)>,
+    told_only: HashMap<MailId, (Option<PartnerId>, Option<Origin>, u64)>,
     respond_left: HashSet<MailId>,
     respond_pause: Option<respond_pause::Pause>,
     respond_told: HashSet<SenderKey>,

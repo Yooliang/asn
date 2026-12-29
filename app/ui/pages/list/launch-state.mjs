@@ -1,9 +1,5 @@
-// list.js 的「夥伴啟動通知、已知設備、啟動偏好、CLI 狀態」（#2479 清債，只搬不改）：原本在 list.js 第 499～705 行。
-// 不 import list.js（互相 import 載入會卡住）；前面的段落由各檔 import 進來，後面的段落與主檔再從這裡 import。
 import { createToolInstall } from '../../lib/launch/tool-install.mjs'
 import { hueOf, initial } from '../../lib/chat/text.mjs'
-import { errorText as knownError, normalizeView as knownView } from '../../lib/device/known-peers.mjs'
-import { asSettingsView, errorText as phoneKnownError, knownPeers } from '../../lib/mobile/mobile-known-peers.mjs'
 import { launchNoticeLogPath } from '../../lib/launch/auto-resume.mjs'
 import { plainMessage, rawMessage } from '../../lib/notice/plain-errors.mjs'
 import {
@@ -11,7 +7,7 @@ import {
   transport
 } from '../../lib/core/tauri.mjs'
 import { createStateLog } from '../../lib/core/state-log.mjs'
-import { launchApi, launchSetupApi, piLocalApi } from './ops-transport.mjs'
+import { knownDevicesApi, launchApi, launchSetupApi, piLocalApi } from './ops-transport.mjs'
 import { piSetupError } from '../../lib/launch/pi-setup.mjs'
 import { LAUNCH_PREFS_UNREAD, cwdChoices, hasCwd, launchPrefsToSave, localCwds, normalizeLaunchPrefs } from '../../lib/launch/launch-prefs.mjs'
 import {
@@ -80,28 +76,19 @@ export function showLaunchOkToast(ok) {
 export const stopBeingViewed = id => termRemoteApi.viewedStop(id).catch(e => console.info('[ASN] 結束觀看失敗', String(e?.message ?? e)))
 export const known = reactive({ peers: [], forgotten: [], busy: false, error: '', listError: '', loginFail: null, forgetFail: null, renameError: '', shown: false, ownFp: '' })
 async function loadOwnFp() {
-  try { known.ownFp = String(await knownDeviceApi.ownFingerprint() ?? '').slice(0, 16) } catch (e) { console.info('[ASN] 這台的指紋讀不到', String(e?.message ?? e)) }
-}
-async function refreshPhoneKnown() {
-  try {
-    let forgotten = []
-    const peers = await knownPeers.list(f => { forgotten = f })
-    Object.assign(known, asSettingsView(peers, forgotten), { shown: true, listError: '', error: known.error === known.listError ? '' : known.error })
-  } catch (e) { console.info('[ASN] 認得的電腦讀不到', String(e?.message ?? e)); known.error = known.listError = phoneKnownError(e); known.shown = true }
+  try { known.ownFp = String(await knownDevicesApi.ownFingerprint() ?? '').slice(0, 16) } catch (e) { console.info('[ASN] 這台的指紋讀不到', String(e?.message ?? e)) }
 }
 export async function refreshKnown() {
-  if (isPhone) return refreshPhoneKnown()
   if (!caps.knownPeers) return
   void loadOwnFp()
   try {
-    const view = knownView(await knownDeviceApi.list())
-    Object.assign(known, { forgotten: [] }, view, { shown: true, listError: '', error: known.error === known.listError ? '' : known.error })
-  } catch (e) { console.info('[ASN] 認得的電腦讀不到', String(e?.message ?? e)); known.error = known.listError = knownError(e); known.shown = true }
+    Object.assign(known, await knownDevicesApi.list(), { shown: true, listError: '', error: known.error === known.listError ? '' : known.error })
+  } catch (e) { console.info('[ASN] 認得的電腦讀不到', String(e?.message ?? e)); known.error = known.listError = knownDevicesApi.errorText(e); known.shown = true }
 }
 export async function setKnownLoginOk(node, on) {
   known.busy = true
   known.loginFail = null
-  try { await knownDeviceApi.setLoginOk(node, on); known.error = ''; await refreshKnown() } catch (e) { console.info('[ASN] 允許替這台登入沒改成', String(e?.message ?? e)); known.loginFail = { id: node, text: knownError(e) } } finally { known.busy = false }
+  try { await knownDeviceApi.setLoginOk(node, on); known.error = ''; await refreshKnown() } catch (e) { console.info('[ASN] 允許替這台登入沒改成', String(e?.message ?? e)); known.loginFail = { id: node, text: knownDevicesApi.errorText(e) } } finally { known.busy = false }
 }
 export const replaceSt = reactive(newReplaceState())
 export const replaceFlow = createReplaceFlow({
@@ -109,8 +96,9 @@ export const replaceFlow = createReplaceFlow({
   beforeReplace: () => devSync.flush(),
   afterReplace: () => syncAfterReplace({ getPrefs: authApi.getDevicePrefs, devSync, refreshRoster: () => core.refreshRoster(), log: (...a) => console.info(...a) }),
 })
-export const replacePace = createPacedQuery({ run: () => replaceFlow.load(), shown: listShown, shownMs: 10 * 60_000, hiddenMs: 30 * 60_000 })   // 新設備很少出現：十分鐘一次（看不到時三十分鐘），打開設備頁與回到前景立刻補查
-// 替某台設備改名（名字只有一個、存在後台）：規則與送出都在 Rust，成功後重讀設備列表與認得的電腦
+export const replacePace = createPacedQuery({ run: () => replaceFlow.load(), shown: listShown, shownMs: () => (listPace.resuming() ? 30 * 60_000 : 10 * 60_000), hiddenMs: 30 * 60_000 })
+listPace.onTurn(() => void replacePace.wake(true))
+listPace.onChanged('replace', () => void replacePace.wake(true))
 export async function renameDevice(node, name) {
   known.busy = true
   let r
@@ -131,11 +119,11 @@ export async function renameDevice(node, name) {
 }
 export async function forgetKnown(node) {
   known.busy = true; known.forgetFail = null
-  try { if (isPhone) await knownPeers.forget(node); else await knownDeviceApi.forget(node); known.error = ''; await refreshKnown() } catch (e) { console.info('[ASN] 忘記這台失敗', String(e?.message ?? e)); known.error = (isPhone ? phoneKnownError : knownError)(e); known.forgetFail = { node, why: known.error } } finally { known.busy = false }
+  try { await knownDevicesApi.forget(node); known.error = ''; await refreshKnown() } catch (e) { console.info('[ASN] 忘記這台失敗', String(e?.message ?? e)); known.error = knownDevicesApi.errorText(e); known.forgetFail = { node, why: known.error } } finally { known.busy = false }
 }
 export async function restoreKnown(node) {
   known.busy = true
-  try { if (isPhone) await knownPeers.restore(node); else await knownDeviceApi.restore(node); known.error = ''; await refreshKnown() } catch (e) { console.info('[ASN] 重新記住沒成功', String(e?.message ?? e)); known.error = (isPhone ? phoneKnownError : knownError)(e) } finally { known.busy = false }
+  try { await knownDevicesApi.restore(node); known.error = ''; await refreshKnown() } catch (e) { console.info('[ASN] 重新記住沒成功', String(e?.message ?? e)); known.error = knownDevicesApi.errorText(e) } finally { known.busy = false }
 }
 export async function openLaunchLogFolder() {
   try { await logViewApi.openMachineLogDir() } catch (e) { console.info('[ASN] 開啟記錄資料夾', e.message) }
@@ -159,8 +147,9 @@ export const refreshCliTools = singleFlight(async () => {
 })
 let launchersDelay = LAUNCHERS_LIST_POLL_MS
 let launchersDenied = false
-export const launchersPace = createPacedQuery({ run: () => refreshLaunchers(), shown: listShown, shownMs: () => listPace.ms(launchersDelay), hiddenMs: LAUNCHERS_HIDDEN_POLL_MS })
+export const launchersPace = createPacedQuery({ run: () => refreshLaunchers(), shown: listShown, shownMs: () => listPace.ms(launchersDelay), hiddenMs: () => listPace.floor(LAUNCHERS_HIDDEN_POLL_MS) })
 listPace.onTurn(() => void launchersPace.wake(true))
+listPace.onChanged('launchers', () => void launchersPace.wake(true))
 function noteLaunchers(err) {
   const denied = !!err && isAuthDenied(err)
   if (denied !== launchersDenied) console.info('[ASN] 查各電腦啟動設定', denied ? `被後台擋下，改成較長間隔重查：${err.message}` : '恢復正常')

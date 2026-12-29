@@ -59,6 +59,23 @@ fn 收下_畫面要的欄位都在_憑證與多出來的欄位一個都不落盤
     }
 }
 
+#[test]
+fn 該是一小段字的欄位_收到整包東西或過長的字就不存_其他欄位照存() {
+    let d = desk();
+    let book = Accounts::at(d.home.path());
+    let desk = Desk::default();
+    let mut odd = roster("r1");
+    odd["accounts"][0]["plan"] = json!({"deep": "d-2"});
+    odd["accounts"][0]["seen_node"] = json!("長".repeat(201));
+    odd["accounts"][0]["account"] = json!("字".repeat(200));
+    odd["accounts"][0]["windows"][0]["read_node"] = json!([["d-3"]]);
+    desk.remember(signed_in(), &odd, T0);
+    ok(desk.save(&book, &json!("r1"), &quota(), &using("皮皮"), T0));
+    let one = ok(book.read())["data"]["accounts"][0].clone();
+    assert_eq!((one.get("plan"), one.get("seen_node"), one["windows"][0].get("read_node")), (None, None, None));
+    assert_eq!((&one["account"], &one["vendor"], &one["windows"][0]["left_pct"]), (&json!("字".repeat(200)), &json!("claude"), &json!(72)));
+}
+
 #[cfg(unix)]
 #[test]
 fn 檔只有本人讀得到_資料夾只有本人進得去() {
