@@ -71,6 +71,12 @@ supabase/
 
 - `relay-purge-text-90d`（pg_cron）：每天 03:19（UTC）把超過 90 天的內容刪掉：開新夥伴的第一句話、夥伴動作附的交接說明、群組確認與補卡請求的摘要（那筆紀錄本身留著）；過期超過 90 天又沒人用過的群組邀請整筆刪，用過的留著。migration `20261224486700`。
 
+### 少給已有的內文（`room_read` 的 `held_to`、`chat_history` 的 `held`，#5162）
+
+`room_read` 可帶 `held_to`（正整數，選填）：從這次的 `since` 之後起，這一端的帳本連續有內文到第幾號。這一號以前的訊息照樣回，只少 `body`；沒帶或不是正整數時回應和原本逐字相同。邏輯在 `_shared/held_rows.ts`，用法見 [design/INBOX-LEDGER-5162.md](design/INBOX-LEDGER-5162.md) 第 9.5 節。`room_read` 讀兩人對話時、以及帶 `by_node` 時不看這個參數。
+
+`chat_history` 可帶 `held`（`{ room, from, to }`，選填）：這一端的帳本有這個兩人對話的第 `from` 到第 `to` 號。落在裡面的信照樣回，只少 `body`；沒帶或三樣不齊就照給全文。`dm_rooms` 打開時，`chat_history` 從兩人對話來的信多帶 `room`、`seq`（和 `inbox` 一樣），舊版不認得就略過；關著時回應逐字不變（migration `20261229850000_chat_history_room_seq.sql`）。
+
 ### 附件（照片與檔案）
 
 私有 Storage bucket `attachments`＋表 `relay.attachments`；動作 `attach_init`、`attach_commit`、`attach_url`、`attach_sweep`，`send`／`room_post` 可帶 `attachment_ids`，`inbox`／`room_read` 回的信多一個 `attachments` 欄位。設計、授權、型別白名單與部署順序見 [ATTACHMENTS.md](ATTACHMENTS.md)。

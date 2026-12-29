@@ -30,6 +30,7 @@ import { normalizeRosterAgents, planRosterGroupSync, rosterDropped } from "../_s
 import { askRosterRing, reportPresenceReady, ringRosterOf } from "../_shared/roster_bell.ts";
 import { parseWindowRename } from "../_shared/window_rename.ts";
 import { sanitizeClaudeMod } from "../_shared/claude_mod.ts";
+import { withoutHeldText } from "../_shared/held_rows.ts";
 import { sanitizeInboxHold, sanitizeInboxHoldExtra, sanitizeInboxHoldKind } from "../_shared/inbox_hold.ts";
 import { refusedKey } from "../_shared/key_state.ts";
 import { parseMailUndoneNotice } from "../_shared/mail_undone_notice.ts";
@@ -1208,6 +1209,7 @@ async function handle(req: Request, link: LinkCaller | null): Promise<Response> 
       r.body.messages = await withRoomAttachments({ rpc }, params.room, r.body.messages);
       if (!r.body.messages) return json(500, { error: "internal" });
       r.body = await withRoomTips(rpc, me.id, r.body, params);
+      r.body.messages = withoutHeldText(r.body.messages, params.held_to);
     }
     if (missing.length && r.status === 200) r.body.attachments_missing = missing;
     return json(r.status, r.body);

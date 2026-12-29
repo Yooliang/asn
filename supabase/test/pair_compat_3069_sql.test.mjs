@@ -74,13 +74,14 @@ test('#3069 夥伴回給本人：手機、電腦、網頁各拿一次、各自�
     assert.deepEqual(hist.map(h => [h.dir, h.body, h.reply_to]), [['me', '進度？', null], ['them', '做完了', ask]])
     assert.ok(hist[1].ids.includes(back) && hist[1].fanout_id === back && hist[0].id === ask && hist[0].fanout_id === null)
     assert.ok(replied && hist[0].acked_at && hist[1].delivered_at)
-    const { id: _a, ids: _b, created_at: _c, delivered_at: _d, acked_at: _e, fanout_id: _f, reply_to: _g, ...row } = hist[1]
-    return { bells, desk: got.map(m => [m.to_node, m.to_agent, m.sender_device, m.sender_engine, m.trust, m.from_node, m.from_agent, m.from_owner]), row, keys: Object.keys(hist[1]).sort() }
+    const { id: _a, ids: _b, created_at: _c, delivered_at: _d, acked_at: _e, fanout_id: _f, reply_to: _g, room, seq, ...row } = hist[1]
+    return { bells, desk: got.map(m => [m.to_node, m.to_agent, m.sender_device, m.sender_engine, m.trust, m.from_node, m.from_agent, m.from_owner]), row, keys: Object.keys(hist[1]).filter(k => !['room', 'seq'].includes(k)).sort(), place: [typeof room, typeof seq] }
   }
-  const old = await shape()
+  const { place: oldPlace, ...old } = await shape()
   await w.turn(true)
-  const now = await shape()
+  const { place: newPlace, ...now } = await shape()
   assert.deepEqual(now, old)
+  assert.deepEqual([oldPlace, newPlace], [['undefined', 'undefined'], ['string', 'number']], '只多了帳本的格和序號，開關關著時一樣沒有')
   assert.deepEqual(old.bells, ['bell-pc mail', 'bell-phn mail', 'bell-web mail'])
   assert.deepEqual(bodies(await w.phone.history()), ['進度？', '做完了', '進度？', '做完了'])
   assert.deepEqual(bodies(await w.phone.history({ limit: 1 })), ['做完了'])
