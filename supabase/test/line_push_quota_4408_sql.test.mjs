@@ -57,7 +57,9 @@ test('#4408 額度用完：主持人收到一則通知；同一個小時內不�
   assert.equal(await w.say('三'), 0)
   assert.deepEqual(await w.results(), ['quota:monthly_limit', 'quota:paused', 'quota:paused'])
   assert.equal(await w.told(), 1)
-  await w.back(61, `error = 'monthly_limit'`)
+  await w.back(59, `error = 'monthly_limit'`)
+  assert.equal(await w.say('三之一'), 0, '還不滿一小時，照樣停推')
+  await w.back(2, `error = 'monthly_limit'`)
   assert.equal(await w.say('四'), 1, '滿一小時就試，不管中間停推了幾則')
 })
 
@@ -125,4 +127,25 @@ test('#4408 重跑一樣；回復後照舊每則都打 LINE（舊的行為）', 
   assert.equal((await w.q(`select count(*)::int n from pg_proc where proname in ('asn_relay_line_push_gate', 'asn_relay_line_push_quota', 'line_push_limited', 'line_push_month_start')`))[0].n, 0)
   assert.equal(await w.say('二', FULL), 1)
   assert.equal(await w.say('三', FULL), 1)
+})
+
+test('#4408 每月從台北時間月初算：台北的月初之後撞到的算這個月，之前撞到的不算', { skip }, async () => {
+  const w = await boot()
+  assert.equal(await w.say('一', FULL), 1)
+  const taipei = new Date(Date.now() + 8 * 3600e3)
+  const start = Date.UTC(taipei.getUTCFullYear(), taipei.getUTCMonth(), 1) - 8 * 3600e3
+  const limited = async ms => {
+    await w.db.query(`update relay.line_push_log set at = $1 where result = 'quota'`, [new Date(ms).toISOString()])
+    return (await w.q(`select public.asn_relay_line_push_gate() g`))[0].g.limited
+  }
+  assert.equal(await limited(start + 60e3), true, '台北月初過一分鐘撞到的，算這個月')
+  assert.equal(await limited(start - 60e3), false, '台北月初前一分鐘撞到的，是上個月')
+})
+
+test('#4408 這個月沒用完：就算被呼叫也不寄主持人通知', { skip }, async () => {
+  const w = await boot()
+  assert.equal(await w.say('一'), 1)
+  const r = (await w.q(`select public.asn_relay_line_push_quota('${w.room}') r`))[0].r
+  assert.equal(r.notify, 'skipped')
+  assert.equal(await w.told(), 0)
 })

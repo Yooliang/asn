@@ -52,6 +52,12 @@ async function quotaNotice(deps: LinePushDeps, log: (...a: unknown[]) => void, r
   }
 }
 
+export const lineQuotaWake = (ring: (topic: string) => Promise<unknown>, push: (node: string) => void) => async (notice: Json): Promise<void> => {
+  const topics = Array.isArray(notice.bell_topics) ? notice.bell_topics : [];
+  for (const t of new Set<string>(topics.filter((t: unknown): t is string => typeof t === "string" && t.length > 0))) await ring(t);
+  if (typeof notice.node === "string") push(notice.node);
+};
+
 export const linePushText = (url: string) => `${LINE_PUSH_TEXT}\n${url}`;
 
 async function sendOne(deps: LinePushDeps, to: string, url: string): Promise<LinePushResult> {

@@ -1,5 +1,5 @@
-import { assertEquals } from "jsr:@std/assert@1";
-import { linePushAfterPost, linePushDeps } from "./line_push.ts";
+import { assert, assertEquals } from "jsr:@std/assert@1";
+import { linePushAfterPost, linePushDeps, lineQuotaWake } from "./line_push.ts";
 
 const ROOM = "r0123456789abcdef";
 const ON: Record<string, string> = {
@@ -102,4 +102,20 @@ Deno.test("#4408 寄通知那一支還沒套：照舊，不記錯", async () => 
   assertEquals(await linePushAfterPost(deps, ROOM, 7), 0);
   assertEquals(calls.includes("asn_relay_line_push_quota"), true);
   assertEquals(logs, [["line_push send", "monthly_limit", ROOM]]);
+});
+
+Deno.test("#4408 額度通知寄出後：每個門鈴只敲一次，並推通知到寄到的那台", async () => {
+  const rang: string[] = [], pushed: string[] = [];
+  const wake = lineQuotaWake(async (t) => void rang.push(t), (n) => void pushed.push(n));
+  await wake({ ok: true, notify: "sent", node: "n1", bell_topics: ["b1", "b2", "b1", "", 7] });
+  assertEquals([rang, pushed], [["b1", "b2"], ["n1"]]);
+  await wake({ ok: true, notify: "sent" });
+  assertEquals([rang.length, pushed.length], [2, 1]);
+});
+
+Deno.test("#4408 接線：relay 把額度通知寄出後的敲鈴與推通知交給推播", async () => {
+  const src = await Deno.readTextFile(new URL("../relay/index.ts", import.meta.url));
+  assert(src.includes("const LINE_PUSH = linePushDeps((k) => Deno.env.get(k), async (fn, args) => await db.rpc(fn, args), undefined, lineQuotaWake((t) => ring(t), (node) => {\n  pushNotice(node);\n}));"));
+  assert(/^const pushNotice = \(nodeId: string,[^\n]*\n  signal\.background\(pushNoticeIfDue\(/m.test(src));
+  assert(/^async function ring\(topic: string/m.test(src));
 });
