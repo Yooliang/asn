@@ -276,7 +276,7 @@ pub async fn send_attachment_signed(relay: &Relay, http: &reqwest::Client, paylo
 pub const LAPSED_AFTER_UPLOAD: &str = "登入過期了，這則沒有送出。請重新登入後再按一次重送，已經傳好的檔案不用重傳";
 
 fn lapsed(e: &str) -> bool {
-    e.contains("HTTP 401")
+    e.contains("HTTP 401") && !crate::relay::is_tenant_inactive(e)
 }
 
 pub async fn send_attachment_fresh<F, Fut>(relay: &Relay, http: &reqwest::Client, payload: &Value, token_now: F) -> Result<Value, String>
@@ -334,7 +334,7 @@ where
         relay.signed_optional("send", Some(body), token).await
     };
     if let Some(k) = &key {
-        if !sent.as_ref().is_err_and(|e| crate::relay::is_transient_api_err(e) || lapsed(e)) {
+        if !sent.as_ref().is_err_and(|e| crate::relay::is_transient_api_err(e) || crate::relay::is_tenant_inactive(e) || lapsed(e)) {
             forget_upload(k);
         }
     }
@@ -374,6 +374,7 @@ pub fn explain(e: &str) -> String {
         .or_else(|| pick("not_uploaded", "照片還沒傳完，請再試一次"))
         .or_else(|| pick("has_metadata", "這張照片帶著拍攝資訊（可能含拍攝位置），沒有寄出；請換一張照片再傳"))
         .or_else(|| pick("storage_unavailable", "ASN 暫時讀不到這個附件，請再試一次"))
+        .or_else(|| crate::relay::is_tenant_inactive(e).then(|| crate::relay::TENANT_INACTIVE_TEXT.to_string()))
         .unwrap_or_else(|| e.to_string())
 }
 

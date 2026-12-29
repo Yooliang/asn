@@ -24,10 +24,11 @@
   - 收信：Realtime 門鈴＋每 2 分鐘補拉（`ASN_RELAY_POLL_MS`）；失敗退避 5/10/20/40/60 秒重試，信與群組各記各的、只重試失敗的那一種。每封信「先 append 到 `<ASN_HOME>/inbox/inbox.jsonl` 並 fsync，成功才 ack」；寫失敗不 ack（信留在收發室信箱）；以信件 id 去重，重啟時由檔案重建（ack 沒送達的信重啟後只補 ack、不重複寫）。壞行（寫到一半被砍斷）略過，下一筆自動補換行。
   - 即時連線（#6217，預設關）：工作資料夾的 `settings.json` 寫 `"link_enabled": true` 再重啟服務才開；開了多接一條常駐層連線，下行帶來的信直接走同一套「先寫檔並落盤、成功才 ack」，不必再拉一次。群組不走這條：後台只把群組訊息推給網頁、不推給電腦（`asn_relay_link_take`），主機的群組點名靠門鈴，門鈴斷了就等每 2 分鐘那次拉；收信放慢時，群組照樣每 2 分鐘拉。程式認得下行帶來的群組通知，收到會跟門鈴一樣叫醒去拉，但後台現在不會送。門鈴與每 2 分鐘補拉都照留；連不上、後台沒開、斷線就等於只剩它們，重連後先補拉一次。一般模式（`asn-bridge run`）用同一個旗標，下行只負責叫醒橋去收信。程式在 `src/inbox_mode/link.rs`，連線本身是電腦版那一份 `src/mailroom/link_run.rs`。連上會報自己是無畫面與主版號；後台說版本不合時，`bridge.log` 記一行說明、照舊用門鈴與輪詢，十分鐘後才再試（#6219）。
   - 群組：被點名（`for_me`）的群組訊息也存進同一個 `inbox.jsonl`（`src/inbox_mode/rooms.rs`），多帶 `room／room_name／seq／relation` 與卡片張數，編號由群組、序號、成員算出，重開不重存；讀到哪記在 `<ASN_HOME>/inbox/rooms-cursor.json`，寫檔失敗就停在那一則前面；一個群組讀不到，其他群組照收。`asn-cli inbox` 印出和電腦版一樣的群組抬頭、身分與卡片說明，最後一行是回群組的指令。`for_me` 由後台判斷，這裡不另外判斷。
+  - 對話帳本（#5162，後台開關 `dm_rooms`，預設關）：開了以後兩人對話和群組點名改收進 `<ASN_HOME>/ledger/`，不再寫 `inbox.jsonl`；標完成才跟後台說處理好。原本存在 `inbox.jsonl` 的不搬，兩邊合在一起列。規則見 `INBOX-LEDGER-5162.md` 第 11.4 節，程式在 `src/inbox_mode/book.rs`。
   - 檔案格式與 `cloud-agent/recv.mjs` 的 `recordOf` 相同（`id／trust／from_node／from_agent／to_agent／reply_to／created_at／expects_reply／body／received_at`，另有選填的 `sender_display／sender_device／sender_engine／voice`，附件只存 `id／kind／name／mime／bytes／width／height／expired`，不存縮圖），所以現有 Grok 的 `inbox.mjs` 過渡期也讀得懂。
   - 名單：每 60 秒（`ASN_ROSTER_MS`）回報。內容＝收件匣視窗（`ASN_INBOX_NAME`，預設節點代號；引擎名 `ASN_INBOX_ENGINE`，預設 `claude`；狀態 idle）加本機執行中的 Claude 視窗（沿用電腦版的 `bridge/roster.rs`：讀 `~/.claude/sessions/<pid>.json`，只留互動式 CLI 視窗；Linux 以 `/proc/<pid>` 驗證 pid 還活著；外掛狀態檔 `~/.asn/status` 有效時一併帶出忙／閒、上下文百分比）。欄位與電腦版同一個函式產生（`name／status／cwd_label／engine`，選填 `detail／context_pct／mod_loaded`），所以電腦版介面不用改。名單回 403（節點沒有 `can_roster`）只記一次 log，之後每小時才試一次。名單上傳成功之後，整份名單會再做一次夥伴編號的要號與同步（#2666、#3447：收件匣視窗用固定穩定鍵 `asn-inbox`，其他 Claude 視窗列和電腦版的橋一樣以程序（pid 與建立時間）、對話編號認人，同一個視窗換對話不換號，兩把都沒有的列這一輪不上報；目錄存檔 `partner-directory.json` 放在 `<ASN_HOME>/inbox`），所以名單上每一列在後台都有夥伴編號，重開後同一位不換號。
   - 結束碼沿用：0 正常、2 設定錯（找不到金鑰、建不了資料夾）、3 另一個收信者在跑。
-- `asn-cli inbox [--all|--unread|--json|--done <id>…]`：讀 `inbox.jsonl`、標記已處理（寫 `done.jsonl`，可給前 8 碼以上唯一前綴）。只讀本機檔案，不連後台。收信的程式沒在跑、登入失效、連不上超過 3 分鐘時，另外在標準錯誤寫一行（主機把狀況記在 `<ASN_HOME>/inbox/host-state`，#7975）；信照列、結束碼與 `--json` 的輸出不變。輸出格式照 `inbox.mjs`（抬頭、寄件人說明、內文跳脫、附件下載提示）。回信是代理自己呼叫 `asn-cli send --to <from_node>/<from_agent> --reply-to <id> … (--reply|--no-reply)`，橋不自動回。
+- `asn-cli inbox [--all|--unread|--json|--done <id>…]`：讀 `inbox.jsonl`、標記已處理（寫 `done.jsonl`，可給前 8 碼以上唯一前綴；帳本裡的信記在帳本）。只讀本機檔案，不連後台。收信的程式沒在跑、登入失效、連不上超過 3 分鐘時，另外在標準錯誤寫一行（主機把狀況記在 `<ASN_HOME>/inbox/host-state`，#7975）；信照列、結束碼與 `--json` 的輸出不變。輸出格式照 `inbox.mjs`（抬頭、寄件人說明、內文跳脫、附件下載提示）。回信是代理自己呼叫 `asn-cli send --to <from_node>/<from_agent> --reply-to <id> … (--reply|--no-reply)`，橋不自動回。
 - 無人值守寄信（`ASN_CLI_UNATTENDED`）：收件匣節點上的 cron、腳本或 `claude -p` 沒有 Claude 視窗，原本 `asn-cli send` 會被「只有在 Claude 視窗裡執行才能寄信」擋下。三個條件**同時成立**才放行，預設全關：
   1. 不是 Windows（Windows 永遠要視窗驗證；在 Windows 上建資料夾加環境變數也繞不過）；
   2. 執行 `asn-cli` 的環境有 `ASN_CLI_UNATTENDED=1`（也認 true／yes／on）。注意是 **cli 這一側**的環境（cron 的 crontab、腳本的 export、代理的環境），不是 systemd 單元的環境；
@@ -435,15 +436,9 @@ GitHub Actions 停擺時，可在 Windows／macOS／Linux 本機直接編出 Lin
 
 部署順序：兩個 migration（先 roster_kind 再 device_code）→ relay Edge Function → 發新版 ASN 與 asn-bridge。舊用戶端不受影響。
 
-### 網頁核准頁（2026-10-24，尚未部署）
+### 官網核准頁（已拿掉，#4161）
 
-官網核准頁要退役（#4161）：主機已不再印網址，只印短碼，請人在已登入 ASN 的手機或電腦輸入。下面幾條是頁面下線前的現況。
-
-- 頁面：`site_official/public/link/`（index.html、link.css、config.mjs 公開設定、logic.mjs 純邏輯、link.mjs 畫面）。無外部相依；`site_official/firebase.json` 對 `/link` 單獨設 CSP（只開自己的腳本與後台一個來源）、不快取、不送來源網址。
-- 登入：瀏覽器端 Supabase OAuth PKCE（Google／GitHub），與桌面版同一套，回呼為核准頁所在網域的 `/link/?state=…`（myasn.app／www.myasn.app／asnmessenger.web.app 並存）。登入憑證只放頁面記憶體，往返期間 sessionStorage 只暫存驗證碼、state、短碼、名字，回來即清。
-- 核准：`device_code_approve`（Bearer 登入憑證），暴力防護（每帳號輸錯 5 次鎖 15 分鐘）在資料庫，網頁不繞過、不自動重試。
-- 後端：relay Edge Function 對 `device_code_approve` 加了跨來源許可（`approveCorsHeaders`：只有來源為官網、只有 approve；start、poll 絕不開給網頁）。
-- **上線前要手動做**：Supabase 後台 Authentication → URL Configuration → Redirect URLs 加入 `https://myasn.app/link/`、`https://myasn.app/link/**`、`https://www.myasn.app/link/`、`https://www.myasn.app/link/**`、`https://asnmessenger.web.app/link/`、`https://asnmessenger.web.app/link/**`（加新不刪舊）（不做的話網頁登入會被後台拒絕，其餘流程仍可用電腦版輸入短碼）。部署順序：Edge Function → 官網 → Redirect URLs 白名單 → 發新版 asn-bridge。
+官網以前有一頁可以用瀏覽器登入後核准短碼。擁有者 2026-12-24 定直接拿掉，不做說明頁也不轉址：短碼只能在已登入 ASN 的手機或電腦輸入。`https://myasn.app/link/config.mjs` 是公開設定，照舊保留。
 
 ## 自動回信模式（2026-10-24，尚未部署）
 

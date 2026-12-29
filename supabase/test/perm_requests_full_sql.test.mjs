@@ -190,8 +190,8 @@ test('回復檔：套上之後，函式、欄位、約束、權限都和沒有 #
   const VIEW_KEY = '20261228538000_web_view_key.sql'
   const END_NOW = '20261228649000_web_end_now.sql'
   const WEB_NOTES = '20261228685000_web_chat_notes.sql'
-  const LIVE = '20261229822000_presence_live.sql'
-  const MARKS = '20261229823000_resume_marks.sql'
+  const LIVE = '20261229832000_presence_live.sql'
+  const MARKS = '20261229833000_resume_marks.sql'
   const before = await boot({ skip: [MIG, WEB, BELL, PID, ASK, LOGIN, LIFE, RETIRED, IDLE, ENDED, OFFLINE, PIN, FORGOT, INACTIVE, PIN_AGAIN, PIN_SET_AGAIN, VIEW_KEY, END_NOW, WEB_NOTES, LIVE, MARKS, AGAIN] })
   const db = await boot({ skip: [PID, ASK, LOGIN, MARKS, AGAIN] })
   const pend = await create9(db)
