@@ -55,14 +55,12 @@ export const viewerImg = e => (e.target?.closest?.('button, a, asn-button, .pv-m
 
 export const zoomStyle = z => (z.s === 1 && z.x === 0 && z.y === 0 ? '' : `transform:translate(${z.x}px,${z.y}px) scale(${z.s})`)
 
-// 把縮放接到圖片元素上。state 是 Vue 的 reactive（{ s, x, y }），畫面用 zoomStyle(state) 畫。
-// 回傳的處理函式綁在 <img> 上：@wheel、@pointerdown／move／up／cancel、@dblclick（滑鼠）。
 export function createZoom(state, now = () => Date.now(), onTall = () => {}, pick = e => e.currentTarget) {
-  const pts = new Map()               // 按著的指頭（或滑鼠）：pointerId → { x, y }
-  let pinch = null                    // 雙指開始時：{ d, s, mx, my, x, y }
-  let lastTap = null                  // 上一次觸控點擊：{ t, x, y }
+  const pts = new Map()
+  let pinch = null
+  let lastTap = null
   let moved = false
-  let touchAt = -1e9                  // 最後一次手指按下的時間：瀏覽器在觸控雙擊後也會補送 dblclick，那個要忽略
+  let touchAt = -1e9
 
   let tall = false
   let wide = false
