@@ -39,7 +39,7 @@ mod card_hint;
 pub mod worker;
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 use crate::relay::Relay;
 use core::{BridgeLog, Config, Core};

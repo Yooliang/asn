@@ -96,8 +96,9 @@ export const replaceFlow = createReplaceFlow({
   beforeReplace: () => devSync.flush(),
   afterReplace: () => syncAfterReplace({ getPrefs: authApi.getDevicePrefs, devSync, refreshRoster: () => core.refreshRoster(), log: (...a) => console.info(...a) }),
 })
-export const replacePace = createPacedQuery({ run: () => replaceFlow.load(), shown: listShown, shownMs: 10 * 60_000, hiddenMs: 30 * 60_000 })   // 新設備很少出現：十分鐘一次（看不到時三十分鐘），打開設備頁與回到前景立刻補查
-// 替某台設備改名（名字只有一個、存在後台）：規則與送出都在 Rust，成功後重讀設備列表與認得的電腦
+export const replacePace = createPacedQuery({ run: () => replaceFlow.load(), shown: listShown, shownMs: () => (listPace.resuming() ? 30 * 60_000 : 10 * 60_000), hiddenMs: 30 * 60_000 })
+listPace.onTurn(() => void replacePace.wake(true))
+listPace.onChanged('replace', () => void replacePace.wake(true))
 export async function renameDevice(node, name) {
   known.busy = true
   let r
@@ -146,8 +147,9 @@ export const refreshCliTools = singleFlight(async () => {
 })
 let launchersDelay = LAUNCHERS_LIST_POLL_MS
 let launchersDenied = false
-export const launchersPace = createPacedQuery({ run: () => refreshLaunchers(), shown: listShown, shownMs: () => listPace.ms(launchersDelay), hiddenMs: LAUNCHERS_HIDDEN_POLL_MS })
+export const launchersPace = createPacedQuery({ run: () => refreshLaunchers(), shown: listShown, shownMs: () => listPace.ms(launchersDelay), hiddenMs: () => listPace.floor(LAUNCHERS_HIDDEN_POLL_MS) })
 listPace.onTurn(() => void launchersPace.wake(true))
+listPace.onChanged('launchers', () => void launchersPace.wake(true))
 function noteLaunchers(err) {
   const denied = !!err && isAuthDenied(err)
   if (denied !== launchersDenied) console.info('[ASN] 查各電腦啟動設定', denied ? `被後台擋下，改成較長間隔重查：${err.message}` : '恢復正常')

@@ -70,6 +70,9 @@ const argv = process.argv.slice(2)
 const flag = k => { const i = argv.indexOf(k); return i >= 0 ? argv[i + 1] : undefined }
 
 if (argv[0] === '--version') {
+  record({ cmd: 'version', argv })
+  const failOnce = process.env.FAKE_CODEX_VERSION_FAIL_ONCE
+  if (failOnce && !fs.existsSync(failOnce)) { fs.writeFileSync(failOnce, 'x'); console.error('Error: version probe boom'); process.exit(1) }
   console.log(`codex-cli ${process.env.FAKE_CODEX_VERSION || '0.154.0'}`)
 } else if (argv[0] === 'queue') {
   record({ cmd: 'queue', argv })
