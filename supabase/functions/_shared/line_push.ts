@@ -19,14 +19,33 @@ export type LinePushDeps = {
   fetchFn?: typeof fetch;
   log?: (...a: unknown[]) => void;
   wait?: (ms: number) => Promise<void>;
+  told?: (notice: Json) => Promise<void>;
 };
 
 const sleep = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
 
-export function linePushDeps(env: (k: string) => string | undefined, rpc: Rpc, fetchFn?: typeof fetch): LinePushDeps | null {
+export function linePushDeps(env: (k: string) => string | undefined, rpc: Rpc, fetchFn?: typeof fetch, told?: (notice: Json) => Promise<void>): LinePushDeps | null {
   const token = (env(LINE_PUSH_TOKEN_ENV) ?? "").trim();
   const roomUrl = liffRoomUrl(env);
-  return token && roomUrl ? { rpc, token, roomUrl, fetchFn } : null;
+  return token && roomUrl ? { rpc, token, roomUrl, fetchFn, told } : null;
+}
+
+async function quotaGate(deps: LinePushDeps, log: (...a: unknown[]) => void, room: string): Promise<{ paused: boolean; hit: boolean }> {
+  const { data, error } = await deps.rpc("asn_relay_line_push_gate", {});
+  if (error) {
+    if (!rpcMissing(error)) log("line_push gate", "rpc_error", room);
+    return { paused: false, hit: false };
+  }
+  return { paused: data?.try === false, hit: data?.hit === true };
+}
+
+async function quotaMark(deps: LinePushDeps, log: (...a: unknown[]) => void, room: string, hit: boolean): Promise<void> {
+  const { data, error } = await deps.rpc("asn_relay_line_push_quota", { p_room: room, p_hit: hit });
+  if (error || data?.error) {
+    if (!error || !rpcMissing(error)) log("line_push quota", error ? "rpc_error" : data?.error, room);
+    return;
+  }
+  if (data?.notify === "sent" && deps.told) await deps.told(data);
 }
 
 export const linePushText = (url: string) => `${LINE_PUSH_TEXT}\n${url}`;
@@ -63,7 +82,8 @@ export async function linePushAfterPost(deps: LinePushDeps | null, room: string,
     return 0;
   }
   let sent = 0;
-  let quota = false;
+  const gate = data.targets.length ? await quotaGate(deps, log, room) : { paused: false, hit: false };
+  let quota = gate.paused;
   for (const t of data.targets) {
     if (typeof t?.id !== "number" || typeof t?.to !== "string") continue;
     const r: LinePushResult = quota ? { result: "quota", error: "monthly_limit" } : await sendOne(deps, t.to, url);
@@ -73,5 +93,7 @@ export async function linePushAfterPost(deps: LinePushDeps | null, room: string,
     const done = await deps.rpc("asn_relay_line_push_result", { p_id: t.id, p_result: r.result, p_error: r.error });
     if (done.error || done.data?.error) log("line_push result", done.error ? "rpc_error" : done.data?.error, room);
   }
+  if (quota) await quotaMark(deps, log, room, true);
+  else if (gate.hit && sent > 0) await quotaMark(deps, log, room, false);
   return sent;
 }

@@ -139,7 +139,12 @@ async function applyWindowRename(node: string, from: string, to: string): Promis
 }
 
 const wakeRank = rankFromEnv();
-const LINE_PUSH = linePushDeps((k) => Deno.env.get(k), async (fn, args) => await db.rpc(fn, args));
+const lineQuotaTold = async (notice: Record<string, unknown>) => {
+  const topics = Array.isArray(notice.bell_topics) ? notice.bell_topics : [];
+  for (const t of new Set<string>(topics.filter((t: unknown): t is string => typeof t === "string" && t.length > 0))) await ring(t);
+  if (typeof notice.node === "string") pushNotice(notice.node);
+};
+const LINE_PUSH = linePushDeps((k) => Deno.env.get(k), async (fn, args) => await db.rpc(fn, args), undefined, lineQuotaTold);
 const afterPost = LINE_PUSH ? (room: string, seq: number | null) => signal.background(linePushAfterPost(LINE_PUSH, room, seq)) : undefined;
 const roomDeps = (): RoomDeps => ({
   afterPost,

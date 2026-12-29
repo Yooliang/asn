@@ -42,6 +42,7 @@ export const NOTICE_GROUPS = Object.freeze([
     help: '',
     rows: Object.freeze([
       row('quota', 'Claude 額度用完、信件暫扣', 'Claude 額度用完開始扣住信件，或扣住的信到了上限。'),
+      row('line_push_quota', 'LINE 提醒這個月用完', '群組裡用 LINE 加入的成員，這個月暫時收不到新回覆的 LINE 提醒。'),
       row('bridge', '收發室回覆給你的話', '收發室有話要回給寄信的人，例如轉交失敗、回信沒送出。'),
     ]),
   }),
