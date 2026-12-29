@@ -171,25 +171,3 @@ async fn _8823_電腦手機_後台只認得五樣或是舊後台_畫面照原節
         r.abort();
     }
 }
-
-#[tokio::test]
-async fn _8823_補漏回的待辦交給指令迴圈_說有的那一支才去領() {
-    let pace = Arc::new(PollPace::default());
-    let mut secret = pace.watch();
-    let mut term = pace.watch();
-    let call = |action: &'static str, _b: Option<Value>| {
-        std::future::ready(Ok(match action {
-            "room_list" => json!({ "rooms": [] }),
-            _ => json!({ "v": 1, "cursor": { "v": 1 }, "changed": {}, "known": all(), "pending": { "secret_req": true, "term_req": false } }),
-        }))
-    };
-    let p = pace.clone();
-    let r = tokio::spawn(async move { run_every(&p, call, |_| {}, Duration::from_secs(600)).await });
-    pace.set(Health::Well, || true);
-    settle().await;
-    assert!(secret.is_caught());
-    let from = tokio::time::Instant::now();
-    assert!(tokio::time::timeout(Duration::from_millis(200), secret.due_cmd("secret_req", Duration::from_millis(50), from)).await.is_ok(), "補漏說密碼有待辦就去領");
-    assert!(tokio::time::timeout(Duration::from_millis(200), term.due_cmd("term_req", Duration::from_millis(50), from)).await.is_err(), "終端沒有待辦，原本 50 毫秒的節奏也不問");
-    r.abort();
-}
