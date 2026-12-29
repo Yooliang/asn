@@ -322,6 +322,19 @@ pub fn rekey(dir: &Path, from: &PartnerId, to: &PartnerId) -> Result<bool, Strin
     Ok(true)
 }
 
+pub fn rekey_later(dir: PathBuf, from: PartnerId, to: PartnerId, log: std::sync::Arc<crate::bridge::core::BridgeLog>) -> std::thread::JoinHandle<()> {
+    std::thread::spawn(move || {
+        if let Err(e) = rekey(&dir, &from, &to) {
+            log.line(&format!("usage totals not moved from {from} to {to}: {e}"));
+        }
+    })
+}
+
+#[cfg(test)]
+pub(crate) fn hold_book_for_test() -> std::sync::MutexGuard<'static, ()> {
+    lock(&BOOK_LOCK)
+}
+
 pub fn recalc_key(dir: &Path, sid: &str) -> String {
     format!("{}|{sid}", dir.display())
 }

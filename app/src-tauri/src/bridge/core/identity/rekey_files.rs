@@ -10,9 +10,7 @@ impl Core {
             self.log.line(&format!("correspondence log not moved from {from} to {to}: {e}"));
         }
         if let Some(dir) = self.cfg.data_dir.clone() {
-            if let Err(e) = crate::bridge::usage_totals::rekey(&dir, from, to) {
-                self.log.line(&format!("usage totals not moved from {from} to {to}: {e}"));
-            }
+            crate::bridge::usage_totals::rekey_later(dir, from.clone(), to.clone(), self.log.clone());
         }
     }
 }

@@ -109,7 +109,12 @@ pub struct Entry<'a> {
 
 pub struct CorrLog {
     dir: PathBuf,
-    lock: Mutex<()>,
+}
+
+static FILES: Mutex<()> = Mutex::new(());
+
+fn files_lock() -> std::sync::MutexGuard<'static, ()> {
+    FILES.lock().unwrap_or_else(|p| p.into_inner())
 }
 
 /// 本地時間 (年,月,日,時,分,秒)。Windows 用系統時區；其他平台退回 UTC
@@ -242,7 +247,7 @@ fn split_entries(text: &str) -> Vec<&str> {
 
 impl CorrLog {
     pub fn new(dir: PathBuf) -> CorrLog {
-        CorrLog { dir, lock: Mutex::new(()) }
+        CorrLog { dir }
     }
     #[cfg(test)]
     pub fn dir(&self) -> &Path {
@@ -255,7 +260,7 @@ impl CorrLog {
 
     /// 追加一筆到這位夥伴的記錄；`shown` 是寫進檔頭的目前名字。失敗回錯誤字串（呼叫端只記 log，不擋轉交）
     pub fn append(&self, partner: &PartnerId, shown: &str, e: &Entry) -> Result<(), String> {
-        let _g = self.lock.lock().unwrap_or_else(|p| p.into_inner());
+        let _g = files_lock();
         let id = partner.to_string();
         let file = pid_file_of(&self.dir, &id);
         let existing = read_existing(&file)?;
@@ -276,7 +281,7 @@ impl CorrLog {
         if from == to {
             return Ok(false);
         }
-        let _g = self.lock.lock().unwrap_or_else(|p| p.into_inner());
+        let _g = files_lock();
         let (old_id, new_id) = (from.to_string(), to.to_string());
         let old_file = pid_file_of(&self.dir, &old_id);
         let old = read_existing(&old_file)?;
