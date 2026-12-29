@@ -63,6 +63,23 @@ supabase/
 - 推送直接顯示的信沒有經過 `inbox`，所以 `ack` 時 `asn_relay_ack` 會一併補上還空著的送達時間（`20261224320000_ack_delivered.sql`，回復檔在 `supabase/rollback/`）；拉過的信送達時間不動。
 - 部署順序：先套 migration，再部署 relay；migration 套上之前部署的 relay 打 `resume` 會回 500（信的讀法不退回不帶游標的版本，避免補漏時重複）。
 
+#### 一次答哪幾樣變了（`marks`，#8822）
+
+用戶端十分鐘問一次就夠，其餘有變才拿。請求多帶選填的 `marks` 就會多答；不帶的話，回應和打資料庫的次數逐字跟原本一樣。邏輯在 `_shared/resume_marks.ts` 的 `handleResumeMarks`，外面包一層，補漏本身仍是 `handleResume`。
+
+- `marks`：`{ roster, rooms, launchers, device_prefs, chat_pins }`，每樣是上次拿到的版本字串，沒有就不放。名字跟常駐層「有變就說一聲」的種類相同。第一次給 `{}`，五樣都會給現在的版本。格式不對回 400 `bad_marks`。
+- `changed`：跟用戶端的版本不同的那幾樣，附現在的版本，例如 `{ "roster": "3f…" }`；沒列在 `changed`、也沒列在 `unsure` 的，就是沒變（或這個節點本來就不能讀，見下）。用戶端真的拿到新內容之後才記下新版本，拿失敗就照舊的版本再問。版本是現在的內容取雜湊，內容走各自現有的讀法，不另寫查詢。
+  - 一直在走的時間不算變：`last_seen_at`、`last_active_at`、`updated_at`、`launcher_at`、`age_s`。所以「最後活動時間」只跟著下一次真的有變時更新。夥伴工作時用量和上下文會一直變，名單就會算變，這是照實說。
+  - 群組清單另外不看訊息那幾欄（最後一則、序號、未讀數）和先後，因為訊息在同一次回應裡已經補了；只有這次會補訊息的群組才這樣，這台別的視窗所在的群組照樣看。在別台讀過（`read_seq`）算變。
+  - 名單的額度（`quota=1`）是另外帶的，不算在版本裡。
+- 本來就不能讀的不列：沒有本人簽章時的 `device_prefs`、`chat_pins`，和 `launchers` 回 403 的節點。
+- `pending`：`{ launch, partner_op, acct_switch, secret_req, term_req, view_req }`，各自有沒有在等，不帶內容。說有的，再用原本的動作去拿（`launch` 用 `launch_pending`，連取消要求一起；`term_req` 要 `term_req_list` 和 `term_req_take` 都打）；帶 `again: true` 的那三種，拿走了但結果還沒回來的也算有。只看不拿，資料庫是 `asn_relay_resume_waiting`。`term_req` 包含等本人核准的，和核准好了等這台去拿的。沒帶本人簽章時不回 `secret_req`，`term_req` 只代表核准好了等這台拿的；網頁也不回 `secret_req`，因為網頁本來就不能問。只看有沒有新的要處理：這台自己送出、還在等結果的終端請求，和正在被看的畫面，用戶端要照舊問。
+- `unsure`：這次沒讀成的（上面五樣或 `pending`）。用戶端要當成可能變了，自己去拿；沒有這一欄就是都讀成了。本人簽章帶了卻沒驗過（憑證過期、驗證服務斷線）時，跟本人有關的 `rooms`、`device_prefs`、`chat_pins`、`secret_req`、`term_req`，和被拒的 `launchers`，都列在這裡，不會說成沒有。
+- `presence`（請求，選填）：內容跟 `asn_presence` 一樣，後台就把它轉給那個動作，同一份檢查、同一個回應，放在回應的 `presence`（帶 `next_within` 就有 `live_seconds`，更新和安裝的要求也在裡面）。失敗時是 `{ error, status }`，補漏照樣回。補漏成功之後才做這一步和下一步：安裝的要求只交一次，補漏失敗就不先拿走。
+- `roster_names`（請求，選填）：上次名單回報的全部名字。跟後台記的一樣就把那份名單的時間往後延，回 `roster_kept: true`；回 `false` 就照原本整份回報。電腦端只在自己的名單沒變時帶，資料庫是 `asn_relay_roster_keep`。
+- 續拉（`has_more`）時不用每次都帶，第一次帶就好。帶了 `presence` 或 `roster_names` 的那次會寫東西，逾時不能自動重送（`_shared/action_retry.json` 的 `unless`）；只帶 `marks` 的可以。
+- 部署順序：`20261229823000_resume_marks.sql` 和 relay 誰先都行。資料庫還沒有那兩支函式時，`pending` 不回、列進 `unsure`，`roster_kept` 回 `false`，用戶端就照舊。回復檔 `supabase/rollback/20261229823000_resume_marks_down.sql` 拿掉那兩支函式。
+
 ### 排程
 
 - `relay-purge-90d`（pg_cron）：每天 03:17（UTC）刪除超過 90 天的 `messages` 與 `room_messages`；群組置頂不刪。migration `20261020000400`。

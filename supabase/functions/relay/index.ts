@@ -9,7 +9,9 @@ import { rankFromEnv } from "../_shared/wake_rank.ts";
 import { GROUP_ACTIONS, handleGroupAction, inviteCaps, liffInviteBase, myCardDefaults, signedRpc } from "../_shared/groups.ts";
 import { handleAgentInbox } from "../_shared/agent_inbox.ts";
 import { readNodeInbox } from "../_shared/inbox_exclude.ts";
-import { handleResume, RESUME_ACTION } from "../_shared/resume.ts";
+import { RESUME_ACTION } from "../_shared/resume.ts";
+import { handleResumeMarks } from "../_shared/resume_marks.ts";
+import { readMembers } from "../_shared/member_list.ts";
 import { handleLiffLogin, type LiffDeps, liffOrigins } from "../_shared/liff_login.ts";
 import { handleLiffInvitePreview, LIFF_PREVIEW_ACTION } from "../_shared/liff_invite_preview.ts";
 import { ACCOUNT_ACTIONS, type AccountDeps, cleanDisplayName, type DropLink, handleAccountAction } from "../_shared/account.ts";
@@ -53,7 +55,7 @@ import { handleWhoami } from "../_shared/whoami.ts";
 import { webLinkCaps } from "../_shared/link_token.ts";
 import { NODE_ID_RE as ID_RE, UUID_RE as UUID } from "../_shared/id_format.ts";
 import { roomPostAgent, touchActive } from "../_shared/last_active.ts";
-import { parsePartnerStatus, parseStatusNudge, withStatuses } from "../_shared/partner_status.ts";
+import { parsePartnerStatus, parseStatusNudge } from "../_shared/partner_status.ts";
 import { applyLauncher, handleNodeLaunchAction, LAUNCH_ACTIONS } from "../_shared/launch.ts";
 import { handleNodePartnerOpAction, PARTNER_OP_ACTIONS } from "../_shared/partner_ops.ts";
 import { ACCT_ACTIONS, handleAcctAction, requireSignedFlag } from "../_shared/account_switch.ts";
@@ -80,7 +82,7 @@ import {
   withRoomAttachments,
 } from "../_shared/attachments.ts";
 import { createSweepTick } from "../_shared/attachments_sweep_tick.ts";
-import { SIGN_HEADER, signedArgs, sigStateOf, signedUserId } from "../_shared/owner_sign.ts";
+import { SIGN_HEADER, signedArgs, sigStateOf, signedUserId, signedUserState } from "../_shared/owner_sign.ts";
 import { ENTRY_HOST_HEADER, signedUrlForEntry } from "../_shared/attachment_url.ts";
 import { recordRoleOnly } from "../_shared/auth_observe.ts";
 import { requestReadSync } from "../_shared/read_sync.ts";
@@ -460,11 +462,10 @@ async function handle(req: Request, link: LinkCaller | null): Promise<Response> 
     return json(r.status, r.body);
   }
   if (action === "list" && req.method === "GET") {
-    const { data, error } = await db.rpc("asn_relay_list", { p_tenant: me.tenant_id, ...(web ? { p_include_web: true } : {}) });
+    const { members, error, statusError } = await readMembers(rpc, me, web !== null);
     if (error) { console.error(error); return json(500, { error: "internal" }); }
-    const statuses = await db.rpc("asn_relay_partner_statuses", { p_node: me.id });
-    if (statuses.error) console.error("partner statuses lookup failed");
-    return json(200, { members: await withListQuota(async (fn, args) => await db.rpc(fn, args), me.id, withStatuses(data, statuses.data), url.searchParams.get("quota")) });
+    if (statusError) console.error("partner statuses lookup failed");
+    return json(200, { members: await withListQuota(rpc, me.id, members, url.searchParams.get("quota")) });
   }
   if (action === "partner_status" && req.method === "POST") {
     const p = parsePartnerStatus(await req.json().catch(() => null));
@@ -1214,9 +1215,18 @@ async function handle(req: Request, link: LinkCaller | null): Promise<Response> 
     if (req.method !== "POST") return json(405, { error: "method_not_allowed" });
     const raw = await req.json().catch(() => null);
     const room = roomDeps();
-    const signed = await signedUserId(accountDeps.verifyJwt, req.headers.get(SIGN_HEADER));
+    const { user: signed, state: signState } = await signedUserState(accountDeps.verifyJwt, req.headers.get(SIGN_HEADER));
     if (signed) room.rpc = signedRpc(async (fn, args) => await db.rpc(fn, args), signed);
-    const r = await handleResume({ rpc, room, signed }, me, raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {});
+    const report = async (body: unknown) => {
+      const to = new URL(req.url);
+      to.searchParams.set("action", "asn_presence");
+      const headers = new Headers(req.headers);
+      headers.delete("content-length");
+      const res = await handle(new Request(to, { method: "POST", headers, body: JSON.stringify(body) }), link);
+      return { status: res.status, body: await res.json() };
+    };
+    const r = await handleResumeMarks({ rpc, room, signed, signState, web: web !== null, report }, me, raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {});
+    if (r.body.roster_kept === true) sweepTick();
     return json(r.status, r.body);
   }
   return json(404, { error: "not_found" });

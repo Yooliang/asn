@@ -25,6 +25,9 @@ export const RETRY_SAFE_ACTIONS = Object.freeze([
   "attach_url",
   "attach_commit",
 ])
+export const RETRY_UNLESS = Object.freeze({
+  resume: ["presence","roster_names"],
+})
 export const RETRY_KEY_OF = Object.freeze({
   send: "client_id",
   room_post: "client_id",

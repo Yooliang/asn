@@ -10,6 +10,7 @@
     "cloud_node_list", "cloud_channel_list", "node_setup_status", "node_update_status", "node_device_key",
     "attach_url", "attach_commit"
   ],
+  "unless": { "resume": ["presence", "roster_names"] },
   "keyed": { "send": "client_id", "room_post": "client_id", "partner_claim": "claim_key", "room_read": "since" },
   "must_have": {
     "send": ["id", "string"], "room_post": ["seq", "count"], "list": ["members", "list"],

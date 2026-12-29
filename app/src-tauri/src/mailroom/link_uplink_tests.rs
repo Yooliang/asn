@@ -296,6 +296,15 @@ fn _6205_能不能重送_吃後台那一份清單() {
         body[key.as_str().unwrap()] = json!("");
         assert!(!of(action, body), "{action} 空的鍵不算");
     }
+    for (action, keys) in table["unless"].as_object().unwrap() {
+        for key in keys.as_array().unwrap() {
+            let mut body = json!({ "marks": {} });
+            body[key.as_str().unwrap()] = json!(null);
+            assert!(of(action, body.clone()), "{action} {key} 沒帶");
+            body[key.as_str().unwrap()] = json!([]);
+            assert!(!of(action, body), "{action} 帶了 {key} 會寫東西");
+        }
+    }
     for since in [json!("abc"), json!(" 0"), json!(-1), json!(1.5), json!("1234567890123456"), json!(null)] {
         assert!(!of("room_read", json!({ "since": since })), "{since}");
     }
