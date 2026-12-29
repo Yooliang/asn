@@ -1,5 +1,6 @@
 use super::*;
 use crate::bridge::tests::ledger_it::world::{events, letter_id, said, World, PAIR};
+use crate::bridge::tests::ledger_it::fake::{DmRoom, DmSeat};
 use crate::ledger_cloud::{ledger_accept, ledger_sync};
 use crate::ledger_files::{Ledger, Writer};
 use std::io::{Error, ErrorKind, Write};
@@ -127,6 +128,23 @@ fn _8735_recv_收信帳本_印不出去的放回去_印好的照樣回報_下次
 }
 
 #[test]
+fn _8735_recv_印不出去就停手_別的位子別段對話的信都不先領() {
+    let w = World::start().on(&[(ME, "T-視窗甲"), ("p:p_00000000000000000001", "T-視窗甲")]);
+    w.say(ME, 1);
+    w.say("p:p_00000000000000000001", 2);
+    let other = "dm-00000000000000000002";
+    let mut far = said(3, "T-視窗甲");
+    (far["seq"], far["seat"]) = (json!(1), json!(ME));
+    let seats = [(ME.to_string(), DmSeat { label: "T-視窗甲".into(), ..Default::default() })].into_iter().collect();
+    w.dm.lock().unwrap().rooms.insert(other.into(), DmRoom { last: 1, letters: vec![far], seats });
+    let f = fx(&w.fake.url(), Some("T-視窗甲"));
+    assert_eq!(recv_with_room(&f, 0).0, 4);
+    let claimed = |room: &str| events(&f.env.relay_home, room).iter().filter(|e| e[0] == "claimed").count();
+    assert_eq!(claimed(PAIR) + claimed(other), 1);
+    assert!(recv_all(&f).contains(&"第3封".to_string()));
+}
+
+#[test]
 fn _8735_recv_別的程式在寫帳本_印不出去的不替它確認() {
     let w = World::start().on(&[(ME, "T-視窗甲")]);
     let f = fx(&w.fake.url(), Some("T-視窗甲"));
@@ -146,7 +164,7 @@ fn _8735_recv_同一封四次都印不出去_跟寄件人說一次() {
     w.say(ME, 1);
     for n in 1..=4 {
         let (code, _, err) = recv_with_room(&f, 0);
-        assert_eq!((code, err.contains("重新收信就會再出現"), err.contains("已經通知寄件人")), (4, n < 4, n == 4), "{err}");
+        assert_eq!((code, err.contains("重新收信就會再出現"), err.contains("會通知寄件人")), (4, n < 4, n == 4), "{err}");
         assert_eq!(w.bodies("bridge_notice").len(), usize::from(n == 4), "第 {n} 次");
     }
     assert!(recv_all(&f).is_empty());

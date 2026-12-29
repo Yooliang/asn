@@ -73,7 +73,7 @@
   "err.login_code.prompt_over": "The prompt is gone",
   "err.login_code.unsure": "Enter was pressed, but it isn't clear whether the sign-in worked",
   "err.recv_print_failed_again": "Receiving stopped: the message could not be printed. The reader may have closed, or the disk may be full. Messages that were not printed do not count as received. Fix this and receive again to see them.",
-  "err.recv_print_failed_gave_up": "Receiving stopped: the message could not be printed. The reader may have closed, or the disk may be full. This message could not be printed after four tries. It will not appear again, and the sender has been told.",
+  "err.recv_print_failed_gave_up": "Receiving stopped: the message could not be printed. The reader may have closed, or the disk may be full. This message could not be printed after four tries. It will not appear again, and the sender will be told.",
   "err.recv_print_failed_later": "Receiving stopped: the message could not be printed. The reader may have closed, or the disk may be full. Messages that were not printed do not count as received. Fix this, wait ten minutes and receive again to see them.",
   "err.room_closed": "This group has ended.",
   "err.unsure_mark_failed_confirm": "Note: the request marker could not be saved. If this is stopped midway, sending it again as-is may create two requests.",
