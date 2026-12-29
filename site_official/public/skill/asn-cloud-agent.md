@@ -1521,7 +1521,7 @@ main().then(c => process.exit(c), e => { console.error(e instanceof Fail ? e.mes
 8. 連上先報自己是哪一種端、範本的主版號與連線的協定版本（`hello`）。舊後台不會回話，不用等，照常收信。後台不認得這個版本時會斷線，`recv.log` 記一行說明（太舊、後台還沒更新、或對不上），收信自動退回門鈴與輪詢，每 10 分鐘才再試一次；說明寫的是太舊，就照第 9 節重讀這份文件、換掉腳本。
 9. `recv` 自己打後台的所有請求（例如拉信、確認收到、群組、名單、在線）也先從這條送。每次接上先送一個 `whoami` 問候，後台有回才開始這樣送，`recv.log` 記「即時連線：送東西也走這條」；沒回、斷線、或後台說這件只收一般請求，就照舊用一般請求。送到一半沒等到結果：重送不會重複的動作改用一般請求再送，其他的當成這次沒成功，不送第二次；之後 5 分鐘都用一般請求，再問候一次，沒回就每 5 分鐘再問。`send.mjs`、`room.mjs` 等其他指令照舊用一般請求，不要讓它們自己接這條：一個節點只能有一條，後接的會把 `recv` 那條擠掉。
 
-`link-core.mjs`、`link-line.mjs` 和 ASN 本體用的是同一份程式，**原樣照抄、不要改**，要更新就整份換成新版文件裡的。內嵌連線層：協定版本 1、內容指紋 cc8baa6df7d6。
+`link-core.mjs`、`link-line.mjs` 和 ASN 本體用的是同一份程式，**原樣照抄、不要改**，要更新就整份換成新版文件裡的。內嵌連線層：協定版本 1、內容指紋 30ab885a4af3。
 
 ```js
 import fs from 'node:fs'
@@ -1664,6 +1664,8 @@ export const LINK_VERSION_NOTES = {
   too_new: '後台的即時連線還沒更新到這一版；先照一般方式收信，後台更新後會恢復',
   mismatch: '即時連線的版本和後台對不上；先照一般方式收信，版本對上後會恢復',
 }
+export const NEWS_KIND = /^[a-z][a-z0-9_]{0,31}$/
+export const LINK_NEWS_LEVEL = 1
 export const LINK_DEFAULTS = { timeoutMs: 8000, pingMs: 30000, pingMisses: 2, connectFails: 3, backoffMs: 1000, backoffMaxMs: 30000, replacedMs: 600000, versionMs: 600000 }
 
 export function createLinkCore(config = {}) {
@@ -1711,7 +1713,7 @@ export function createLinkCore(config = {}) {
 
   const refuseVersion = (now, why) => [{ t: 'close' }, ...dropConnection(now, 'version', Object.keys(LINK_VERSION_NOTES).includes(why) ? why : 'mismatch')]
   const sideOf = (v) => !Number.isInteger(v) ? 'mismatch' : v > LINK_VERSION ? 'too_old' : 'too_new'
-  const greeting = () => cfg.hello ? [{ t: 'send', frame: { v: LINK_VERSION, t: 'hello', kind: cfg.hello.kind, ver: cfg.hello.ver } }] : []
+  const greeting = () => cfg.hello ? [{ t: 'send', frame: { v: LINK_VERSION, t: 'hello', kind: cfg.hello.kind, ver: cfg.hello.ver, ...(Number.isInteger(cfg.hello.news) && cfg.hello.news > 0 ? { news: cfg.hello.news } : {}) } }] : []
 
   function onFrame(now, frame) {
     if (phase !== 'connected' || !frame || typeof frame !== 'object') return []
@@ -1731,6 +1733,7 @@ export function createLinkCore(config = {}) {
       if ('err' in frame) out.err = frame.err
       return [out]
     }
+    if (frame.t === 'bell') return [typeof frame.kind === 'string' && NEWS_KIND.test(frame.kind) ? { t: 'bell', kind: frame.kind } : { t: 'bell' }]
     if (frame.t === 'msg' || frame.t === 'cmd') {
       if (!Number.isInteger(frame.seq) || frame.seq < 1) return [{ t: 'bell' }]
       if (frame.seq <= cursor) return []
@@ -1873,7 +1876,7 @@ export function makeLink({ transport, sink, store, clock, fallback, onFallback, 
       else if (action.t === 'close') transport.close()
       else if (action.t === 'send') transport.send(action.frame)
       else if (action.t === 'deliver') { try { sink(action.frame); store.save(action.seq) } catch (err) { failed.push({ seq: action.seq, err }) } }
-      else if (action.t === 'bell') sink({ t: 'bell' })
+      else if (action.t === 'bell') sink(action.kind ? { t: 'bell', kind: action.kind } : { t: 'bell' })
       else if (action.t === 'fallback') { note(action); onFallback?.(action.reason) }
       else if (action.t === 'agreed') note(action)
       else if (action.t === 'resync') sink({ t: 'resync', cursor: action.cursor })
