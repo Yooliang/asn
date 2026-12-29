@@ -75,7 +75,7 @@ supabase/
 
 `room_read` 可帶 `held_to`（正整數，選填）：從這次的 `since` 之後起，這一端的帳本連續有內文到第幾號。這一號以前的訊息照樣回，只少 `body`；沒帶或不是正整數時回應和原本逐字相同。邏輯在 `_shared/held_rows.ts`，用法見 [design/INBOX-LEDGER-5162.md](design/INBOX-LEDGER-5162.md) 第 9.5 節。`room_read` 讀兩人對話時、以及帶 `by_node` 時不看這個參數。
 
-`chat_history` 可帶 `held`（`{ room, from, to }`，選填）：這一端的帳本有這個兩人對話的第 `from` 到第 `to` 號。落在裡面的信照樣回，只少 `body`。`dm_rooms` 打開時，`chat_history` 從兩人對話來的信多帶 `room`、`seq`（和 `inbox` 一樣），舊版不認得就略過；關著時回應逐字不變（migration `20261229850000_chat_history_room_seq.sql`）。
+`chat_history` 可帶 `held`（`{ room, from, to }`，選填）：這一端的帳本有這個兩人對話的第 `from` 到第 `to` 號。落在裡面的信照樣回，只少 `body`；沒帶或三樣不齊就照給全文。`dm_rooms` 打開時，`chat_history` 從兩人對話來的信多帶 `room`、`seq`（和 `inbox` 一樣），舊版不認得就略過；關著時回應逐字不變（migration `20261229850000_chat_history_room_seq.sql`）。
 
 ### 附件（照片與檔案）
 

@@ -128,6 +128,34 @@ test('別的對話同一號少了內文：不拿手上這個對話的來頂，�
   assert.equal(lines.length, 1)
 })
 
+test('登出時還在路上的歷史，回來後不寫回；下一位讀過的那一段也不受影響', async () => {
+  const b = backend(), gate = createLedgerGate({ ledger: createMemoryLedger() })
+  gate.note({ dm_rooms: true })
+  let release = null
+  const slow = { ...b.api, history: async (...a) => { const r = await b.api.history(...a); if (release === null) await new Promise(go => { release = go }); return r } }
+  const api = withTalkLedger(slow, gate)
+  b.say({ room: OLD_ROOM })
+  const late = api.history(...page())
+  while (release === null) await new Promise(setImmediate)
+  gate.forget()
+  b.say()
+  await api.history(...page())
+  release()
+  await late
+  assert.deepEqual((await gate.heldTail(OLD_ROOM)).to, 0)
+  await api.history(...page())
+  assert.deepEqual(b.asked.at(-1).held, { room: NOW_ROOM, from: 1, to: 1 })
+})
+
+test('往前翻到別的對話那幾頁，不會忘了現在這個對話帳本有哪一段', async () => {
+  const b = backend(), { api } = reader(b)
+  b.say({ room: OLD_ROOM }); b.say({ room: OLD_ROOM }); b.say()
+  await api.history(...page())
+  await api.history(...page(b.rows[2].created_at, 2))
+  await api.history(...page())
+  assert.equal(b.asked.at(-1).held.room, NOW_ROOM)
+})
+
 test('舊後台不認得帳本範圍：照給的用，不多問', async () => {
   const b = backend({ knowsHeld: false }), { api } = reader(b)
   b.say()

@@ -8,6 +8,7 @@ import { makeRelayApi } from '../../app/ui/lib/core/tauri.mjs'
 import { historyBody } from '../../app/ui/lib/web/web-requests.mjs'
 import { destructiveParts } from '../../release/migration_risk.mjs'
 import { readMigration } from '../tools/schema-lib.mjs'
+import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { bare, compatWorlds, fnOf, lastBody } from './_dm_world.mjs'
 import { one, PHN, P1, U1, W1, WEB } from './_dm_fixture.mjs'
@@ -62,13 +63,16 @@ test('#5162 好友對話的歷史：從帳本讀和從後台讀逐字相同，�
   assert.equal(all.sent.bodies.filter(b => b !== undefined).length, 2, '只剩打開開關前那兩封還要問內文')
 })
 
-test('#5162 開關關著：歷史的回應和從前逐字相同，沒有 room、seq；帶了 held 也一樣', { skip }, async () => {
-  const w = await world({ on: false })
+test('#5162 開關關著：舊信已經搬過的也不帶 room、seq；帶了 held 回的一樣', { skip }, async () => {
+  const w = await world()
+  await w.moved({ rows: [{ id: randomUUID(), node: W1, agent: 'p01' }], body: '已經搬過' })
+  await w.turn(false)
   await talk(w, '一')
   const { wire, led } = screens(w, false)
   const r = await led.history(W1, 'p01', P1)
   assert.equal(wire[0].held, undefined)
-  assert.deepEqual(r.messages.map(m => ['room' in m, 'seq' in m]), [[false, false], [false, false]])
+  assert.deepEqual(r.messages.map(m => m.body).sort(), ['一回', '已經搬過', '給一'].sort())
+  assert.ok(r.messages.every(m => !('room' in m) && !('seq' in m)))
   const asked = await w.ok(w.e.call(WEB, U1, 'chat_history', { node: W1, agent: 'p01', partner_id: P1, held: { room: 'dm-00000000000000000000', from: 1, to: 99 } }))
   assert.deepEqual(asked.messages, r.messages)
 })
