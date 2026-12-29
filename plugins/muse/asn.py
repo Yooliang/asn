@@ -20,7 +20,7 @@ from datetime import datetime, timedelta, timezone
 from sent_notes import quota_note, room_note
 
 DEFAULT_RELAY_URL = "https://relay.myasn.app"
-ASN_VERSION = "0.4.25"
+ASN_VERSION = "0.4.26"
 USER_AGENT = "asn-client/1"
 LEGACY_RELAY_URL = "https://etccgmkrosbzpltudlgt.supabase.co/functions/v1/relay"
 _migration_notice_printed = False
@@ -195,6 +195,7 @@ def recv_halted(state_dir):
 
 PAUSED = "tenant_inactive"
 PAUSED_TEXT = "這個帳號目前停用中，恢復後會自己接上，不用換金鑰"
+NOT_SENT = {"send": "；這封沒有寄出，恢復後要再寄一次", "room_post": "；這則沒有貼出去，恢復後要再貼一次"}
 
 
 def account_paused(answer):
@@ -625,7 +626,8 @@ def attach_refused(action, name, status, out):
     raw = out.get("error") if isinstance(out, dict) else out
     code = raw if isinstance(raw, str) and re.fullmatch(r"[a-z_]{1,40}", raw) else ""
     print(f"{action} {name!r}: HTTP {status} {code or repr(raw)[:60]}", file=sys.stderr)
-    text = ATTACH_REFUSED_TEXT.get(code)
+    paused = account_paused({"status": status, "result": out})
+    text = PAUSED_TEXT + NOT_SENT["send"] if paused else ATTACH_REFUSED_TEXT.get(code)
     return ValueError(f"{action}_failed:{name}" + (f":{code}" if code else "") + (f"：{text}" if text else ""))
 
 
@@ -1130,6 +1132,8 @@ def main(argv=None):
     if attach_note:
         emit(status, {**out, "attach_note": attach_note})
         return EXIT_ATTACH_MISSING
+    if account_paused({"status": status, "result": out}):
+        out = {**out, "notice": PAUSED_TEXT + NOT_SENT.get(args.cmd, "")}
     return emit(status, out)
 
 

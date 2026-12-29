@@ -7,7 +7,7 @@ import { isAvatarDataUrl, partnerAvatarKey } from '../avatar/avatar.mjs'
 import { renamedInfo } from '../partner/rename.mjs'
 import { asnByNode, asnLastByNode, cloudOnlineNodes, cloudStateByNode } from '../device/presence.mjs'
 import { deviceNameOf, nodeNamesOf, nodeFactsOf, nodeKindsOf, nodeOrderOf, sameNameLabels, unnamedLabelOf, withDeviceLabels } from '../device/device-known.mjs'
-import { WAKE_ENGINES, partnerEngine } from '../partner/partner-ops.mjs'
+import { WAKE_ENGINES, cloudSlashRefusal, partnerEngine } from '../partner/partner-ops.mjs'
 import { coalesced, overlayLocal } from '../partner/local-status.mjs'
 import { overlayPresence } from '../partner/presence-status.mjs'
 import { isProcessName, archivedKeysOf, buildFriends, cleanPsm, expectsReplyTo, isAsnWindow, markTwins, mergeFriends, withoutCloudNode } from '../roster/roster.mjs'
@@ -25,12 +25,10 @@ import { loginNotices } from '../notice/login-notices.mjs'
 import { quietTally } from '../chat/quiet-tally.mjs'
 import { clipRecordLine, recordRow, recordSink } from '../notice/notify-sinks.mjs'
 import { cutText } from './value.mjs'
-import { slashCommandOf } from '../chat/slash.mjs'
-import { t } from '../i18n/t.mjs'
 import { takeChatNote } from '../chat/chat-note.mjs'
 import { createHandedMail } from './handed-mail.mjs'
 import { noticeOf, expiresAt, fileMimeOf, friendlyPhotoError, normalizePhotos, stripPhotoLines, withFileName } from '../photo/photo.mjs'
-import { applyStatusRow, chunkIds, collectPollIds } from '../chat/sent-status.mjs'
+import { applyStatusRow, chunkIds, collectPollIds, pollEveryMs } from '../chat/sent-status.mjs'
 import { createSendOrder } from '../chat/send-order.mjs'
 import { lastTrafficAt } from '../roster/recent.mjs'
 import { withoutQuote } from '../chat/reply-quote.mjs'
@@ -51,6 +49,7 @@ export const VIEW_BASE = 200
 const STATUS_POLL_MS = 15_000
 const STATUS_MIN_GAP_MS = 10_000
 const STATUS_FORCE_WHY = new Set(['startup', 'send', 'resume', 'force'])
+export const statusEvery = (age, pace) => { const ms = pollEveryMs(age); return ms > STATUS_POLL_MS ? (pace?.floor(ms) ?? ms) : ms }
 const HISTORY_MIN_GAP_MS = 20_000
 const STEP_MS = 60_000
 
@@ -85,6 +84,7 @@ export class AsnCore {
     for (const k of ['list', 'inbox', 'ack', 'sentStatus', 'avatar', 'partnerAvatar', 'history', 'readSync', 'localWindows']) {
       if (typeof transport[k] === 'function') guarded[k] = (...a) => withTimeout(transport[k](...a), k === 'inbox' || k === 'ack' ? stepMs * 2 : k === 'localWindows' ? Math.min(stepMs, 3_000) : stepMs, k)
     }
+    this.listPace = listPace
     Object.assign(this, { removedNodes, backlogAfterMs, aliases: new Set(aliases), transport: guarded, store, selfNode, windowName, isChatVisible, isChatWatched, isActive, now, log, pollMs, rosterMs, localMs, statusPollMs, stepMs, saveLimit })
     this.localSeen = new Set()
     this.localUnlisted = new Set()
@@ -471,7 +471,7 @@ export class AsnCore {
     if (!f || !text) return { ok: false, error: '沒有內容或找不到好友' }
     if (isNoticeFriend(f)) return { ok: false, error: '「通知」對話不能回信' }
     if (text.length > MAX_BODY) return { ok: false, error: `內文超過 ${MAX_BODY} 字` }
-    if (partnerEngine(f) === 'cloud' && slashCommandOf(text)) return { ok: false, error: t('partner.cloud_no_slash', { command: slashCommandOf(text) }) }
+    if (cloudSlashRefusal(f, text)) return { ok: false, error: cloudSlashRefusal(f, text) }
     const payload = { to_node: f.node, to_agent: f.agent || undefined, body: text, reply_to: f.replyTo || undefined, from_agent: this.windowName, expects_reply: expectsReplyTo(f), ...this.#personFlag(f), ...(voice ? { voice: true } : {}), ...(opts?.clientId ? { client_id: opts.clientId } : {}) }
     let sent
     try { sent = await this.#inOrder(id, () => this.transport.send(payload)) } catch (e) { return opts?.keep === true ? { ok: false, error: e.message } : this.#fail(id, e) }
@@ -695,7 +695,7 @@ export class AsnCore {
     try {
       do {
         this.statusAgain = false
-        const ids = collectPollIds(this.logs, this.now(), why === 'force' ? new Map() : this.#polledAt)
+        const ids = collectPollIds(this.logs, this.now(), why === 'force' ? new Map() : this.#polledAt, why === 'poll' ? age => statusEvery(age, this.listPace) : pollEveryMs)
         if (!ids.length) break
         const moved = new Set()
         for (const batch of chunkIds(ids)) {

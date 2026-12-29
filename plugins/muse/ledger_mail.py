@@ -516,7 +516,8 @@ class LedgerMail:
         if count.get("unknown") or now - count.get("at", 0) < REMOVED_GAP_MS:
             return
         status, got = self.post("whoami", None)
-        if status == 200:
+        paused = status == 401 and got.get("code") == "tenant_inactive"
+        if status == 200 or paused:
             self.save_times({k: v for k, v in times.items()
                              if k != "refused"})
             return

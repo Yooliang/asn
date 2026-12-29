@@ -136,6 +136,7 @@ async function prompt(m) {
     out({ method: 'session/update', params: { sessionId: sid, update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text } } } })
     return out({ id: m.id, result: { stopReason: 'end_turn' } })
   }
+  if (/@@MUTE/.test(body)) return out({ id: m.id, result: { stopReason: 'end_turn' } })
   if (/@@UP502/.test(body)) return out({ id: m.id, error: { code: -32603, message: 'API error (attempt 1): request failed (code 502): HTML response' } })
   if ((t = /@@ERR\s+(.+)/.exec(body))) return out({ id: m.id, error: { code: -32603, message: t[1] } })
   if (/@@NET/.test(body)) return out({ id: m.id, error: { code: -32603, message: 'request failed: Post "https://example.googleapis.com/v1:stream": read tcp 192.168.0.101:5->1.2.3.4:443: wsarecv: A connection attempt failed' } })
