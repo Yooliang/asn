@@ -299,6 +299,7 @@ const quotaFailOf = v => { const s = typeof v === 'string' ? v.trim() : ''; retu
 
 /**
  * 這個帳號用在哪幾台：後台 nodes（目前還有在回報它的設備）→ [{ node, label, current }]，使用中的排前面。
+ * 後台有帶 reported_at（這台最後回報這個帳號的時間）時，那一格另外帶 reportedAt（毫秒；沒給或解析不了就沒有這個鍵，#8773 雲端列的「幾分鐘前」用它）；
  * 某台回報了額度讀不到（quota_fail）時，那一格另外帶 quotaFail 與 quotaOkAt（最後成功讀到的時間，毫秒；後台沒給或解析不了就沒有這個鍵）；
  * 沒回報問題的台一個鍵都不多，形狀和 #3196 之前逐字相同。
  */
@@ -312,8 +313,10 @@ function usedOnOf(e, opts) {
     seen.add(node)
     const fail = quotaFailOf(n.quota_fail)
     const okAt = time(n.quota_ok_at)
+    const reportedAt = time(n.reported_at)
     list.push({
       node, label: label(node) || unnamedLabelOf(node), current: n.current === true,
+      ...(reportedAt != null ? { reportedAt } : {}),
       ...(fail ? { quotaFail: fail, ...(okAt != null ? { quotaOkAt: okAt } : {}) } : {}),
     })
   }
@@ -354,7 +357,8 @@ export const CLOUD_SLOT_TEXT = Object.freeze({ title: '雲端', empty: '尚未�
 export const CLOUD_VENDOR_NAME = Object.freeze({ claude: 'Duet', codex: 'dots', gemini: 'Spark', grok: 'Grok Bot', minimax: 'MaxClaw', muse: 'Muse' })
 export const cloudTitleOf = vendor => { const name = CLOUD_VENDOR_NAME[String(vendor ?? '').toLowerCase()]; return name ? `${CLOUD_SLOT_TEXT.title} ${name}` : CLOUD_SLOT_TEXT.title }
 
-export function accountCloudSlot(devices, vendor, email, usedOn) {
+export function accountCloudSlot(devices, vendor, email, usedOn, opts = {}) {
+  const now = Number.isFinite(opts.now) ? opts.now : Date.now()
   const mail = String(email ?? '').trim().toLowerCase()
   const used = new Map((Array.isArray(usedOn) ? usedOn : []).filter(u => u && typeof u.node === 'string' && u.node).map(u => [u.node, u]))
   for (const d of inDevicePageOrder(devices)) {
@@ -364,7 +368,10 @@ export function accountCloudSlot(devices, vendor, email, usedOn) {
     const u = used.get(d.key)
     if (!has && !u) continue
     const online = d.online === true
-    return { node: d.key, label: d.label || u?.label || unnamedLabelOf(d.key), online, text: online ? CLOUD_SLOT_TEXT.online : CLOUD_SLOT_TEXT.offline }
+    // #8773：離線的雲端夥伴名字後面也要有「幾分鐘前」（跟設備列同一種 ago 寫法）；在線照現有綠點，不多字。
+    // 時間用這台最後回報這個帳號的 reportedAt；沒有時間就不顯示，不猜。
+    const ageLabel = online ? '' : agoFrom(u?.reportedAt, now)
+    return { node: d.key, label: d.label || u?.label || unnamedLabelOf(d.key), online, text: online ? CLOUD_SLOT_TEXT.online : CLOUD_SLOT_TEXT.offline, ...(ageLabel ? { ageLabel } : {}) }
   }
   return null
 }

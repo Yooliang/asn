@@ -45,3 +45,16 @@ test('#3521 帳號卡元件畫「雲端」格（雲端代理能回報的廠牌�
   const css = read('ui/parts/account-card.css')
   for (const c of ['asn-acct-cloud', 'asn-acct-clouddot', 'asn-acct-cloudname', 'asn-acct-cloudstate', 'asn-acct-cloudpair']) assert.match(css, new RegExp(`\\.${c}\\{`))
 })
+
+test('#8773 離線的雲端夥伴名字後面有「幾分鐘前」：用最後回報帳號的時間，在線不多字、沒時間不猜', () => {
+  const now = Date.parse('2026-12-29T12:00:00Z')
+  const cloud = dev('C', 'Muse-八二-米血', { cloud: true, online: false })
+  const usedOn = [{ node: 'C', label: 'Muse-八二-米血', current: true, reportedAt: now - 8 * 60_000 }]
+  assert.deepEqual(accountCloudSlot([cloud], 'muse', MAIL, usedOn, { now }),
+    { node: 'C', label: 'Muse-八二-米血', online: false, text: '已配對，目前離線', ageLabel: '8 分鐘前' })
+  const on = [{ ...cloud, online: true }]
+  assert.equal(accountCloudSlot(on, 'muse', MAIL, usedOn, { now }).ageLabel, undefined, '在線照現有綠點，不多出別的字')
+  assert.equal(accountCloudSlot([cloud], 'muse', MAIL, [used('C', 'Muse-八二-米血')], { now }).ageLabel, undefined, '沒有回報時間就不顯示，不猜')
+  const card = read('ui/parts/account-card.mjs')
+  assert.match(card, /asn-acct-cloudname[^<]*\{\{ cloud\.label \}\}<\/span><span class="asn-acct-age" v-if="cloud\.ageLabel">\{\{ cloud\.ageLabel \}\}<\/span>/, '名字後面接同一種 age 標籤')
+})
