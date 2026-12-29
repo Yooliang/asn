@@ -25,6 +25,8 @@ pub(crate) fn answer(action: &str, _body: &Value) -> Value {
         "room_list" => json!({"rooms": []}),
         "launch_pending" => json!({"launches": [], "cancels": []}),
         "partner_op_pending" => json!({"ops": []}),
+        "resume" => json!({"v": 1, "cursor": {}, "changed": {}, "known": crate::catch_up::CAUGHT_KINDS, "unsure": [],
+            "pending": {"launch": false, "partner_op": false, "acct_switch": false, "secret_req": false, "term_req": false, "view_req": false, "perm_req": false}}),
         "whoami" => json!({"node": "T", "bell_topic": "bell-test"}),
         "partner_claim" => {
             let key = _body["claim_key"].as_str().unwrap_or("0000000000000000000000000000000000");
@@ -113,12 +115,23 @@ async fn desktop(hours: u64, well: bool) -> Arc<Tally> {
     core.set_launcher(launcher);
     let ops = crate::bridge::partner_ops::PartnerOps::system(relay.clone(), log.clone(), work.path().to_path_buf(), work.path().join("handoff"), sessions.path().to_path_buf(), core.cfg.status_dir.clone(), &core.cfg.home, "T-收發室".into(), Arc::new(|| 0));
     core.set_partner_ops(ops);
+    if well {
+        core.rooms_bell_up(true);
+    }
     crate::settings::account_security::put(work.path(), "remote_launch", true).unwrap();
     let (_lines_tx, lines) = tokio::sync::mpsc::unbounded_channel();
     let (_ev_tx, events) = tokio::sync::mpsc::unbounded_channel();
     let n = || Arc::new(tokio::sync::Notify::new());
     let bridge = tokio::spawn(crate::bridge::run_loop(core, lines, None, events, n(), n(), n(), n()));
     let mut extra = vec![];
+    let rc = relay.clone();
+    extra.push(tokio::spawn(async move {
+        let call = |action: &'static str, body: Option<Value>| {
+            let r = rc.clone();
+            async move { r.signed_optional(action, body, Some("tok")).await }
+        };
+        crate::catch_up::run(&rc.link.polls, call, |_l| {}).await
+    }));
     let (r, d) = (relay.clone(), work.path().to_path_buf());
     let (r2, d2) = (relay.clone(), work.path().to_path_buf());
     extra.push(tokio::spawn(crate::acct_remote::report_loop(relay.link.polls.watch(), Duration::from_secs(5), Duration::from_secs(300), move || {
