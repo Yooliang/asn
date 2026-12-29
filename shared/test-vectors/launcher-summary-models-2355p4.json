@@ -1,6 +1,10 @@
 {
   "_說明": "#2355 P4：電腦端（Rust）名單摘要裡 `launch_model` 與 `models` 的線上形狀 golden。Rust 測試（bridge/tests/rooms_launch.rs「名單摘要的_launch_model_與_models_跟共用_golden_逐字相同」）把快取換成真的 agy 實機清單（src-tauri/tests/fixtures/agy-models/sample.txt）後，用真的 Launcher::summary 與 report_value() 產出，跟這份逐字比對；形狀改了就紅，要改檔時用失敗訊息印出的實際輸出貼進來（程式不寫檔）。後台 Edge 測試（launch_chain_1752_test.ts）與前端 node 測試（remote-launch-models-2355p4.test.mjs）讀同一份：它們拿到的是 Rust 真的送出的內容，不是另外手寫的鏡像。",
   "launch_model": true,
+  "launch_model_vendors": [
+    "claude",
+    "gemini"
+  ],
   "models": [
     {
       "vendor": "claude",
