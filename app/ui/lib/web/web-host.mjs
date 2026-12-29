@@ -3,15 +3,17 @@ import { getLocal, setLocal } from '../settings/local-prefs.mjs'
 import { WEB_BACKEND_COMMANDS, WEB_LOCAL_COMMANDS, WEB_SUPPORTED_COMMANDS } from './web-commands.mjs'
 import { webUnsupported, webUnsupportedError } from './web-errors.mjs'
 import { isNewer } from '../update/update.mjs'
-import { groupRequest } from './web-requests.mjs'
+import { groupRequest, pairRequest } from './web-requests.mjs'
 import { bytesBase64, downloadAttachment, fetchAttachment, sendAttachment, triggerDownload } from './web-attach.mjs'
 import { sendBody } from './web-requests.mjs'
 import { speakBytes } from './web-speak.mjs'
 import { WEB_MAIL_AGENT, WEB_WINDOW_NAME } from './web-presence.mjs'
 import { normalizeCfg } from '../voice/voice-prefs.mjs'
+import { keepOtherTabs } from './web-unsent.mjs'
+import { WEB_STORE_KEY } from './web-save-limit.mjs'
 
-export const WEB_STORE_KEY = 'asnWebStore'
 export const WEB_VOICE_STORE = 'voice'
+const WEB_CHATS_STORE = 'chats'
 const VOICE_BAD = '念出設定的格式不對，沒有存'
 
 
@@ -59,7 +61,7 @@ export const webStartupInfo = ({ signedIn, version }) => ({
   old_names: [WEB_MAIL_AGENT],
   error: null,
   needs_login: !signedIn,
-  can_skip_login: false,
+  has_node: false,
   last_login: null,
   shot: false,
   poll_ms: 120_000,
@@ -67,7 +69,7 @@ export const webStartupInfo = ({ signedIn, version }) => ({
   version,
 })
 
-export function createWebHost({ storage = undefined, openTab = openInNewTab, backend = null, base = '', fetchFn = undefined, releases = null, auth = null, version = '', latest = async () => version, reload = () => {}, download = triggerDownload } = {}) {
+export function createWebHost({ storage = undefined, openTab = openInNewTab, backend = null, base = '', fetchFn = undefined, releases = null, auth = null, version = '', latest = async () => version, reload = () => {}, download = triggerDownload, tabs = null, invites = null } = {}) {
   const listeners = new Map()
   const on = (evt, fn) => {
     if (!listeners.has(evt)) listeners.set(evt, new Set())
@@ -81,7 +83,7 @@ export function createWebHost({ storage = undefined, openTab = openInNewTab, bac
       if (!openTab(url)) throw new Error(POPUP_BLOCKED)
     },
     store_load: ({ name }) => { const all = readStore(storage); return hasOwn(all, name) ? all[name] : null },
-    store_save: ({ name, text }) => { writeStore(storage, { ...readStore(storage), [name]: String(text) }) },
+    store_save: ({ name: file, text }) => { const all = readStore(storage); writeStore(storage, { ...all, [file]: file === WEB_CHATS_STORE && hasOwn(all, file) ? keepOtherTabs(all[file], String(text)) : String(text) }) },
     startup_info: async () => { if (auth) await auth.boot(); return webStartupInfo({ signedIn: auth ? auth.status().signed_in : false, version }) },
     auth_status: async () => { if (auth) await auth.boot(); const st = auth ? auth.status() : { signed_in: false, reason: '', failure: '' }; return { signed_in: st.signed_in, email: st.email || null, login_not_saved: false, notice: st.reason, failure: st.failure, ...(st.pin ? { pin: st.pin } : {}) } },
     auth_login: ({ provider }) => { if (!auth) throw webUnsupported(); return auth.login(provider) },
@@ -95,6 +97,7 @@ export function createWebHost({ storage = undefined, openTab = openInNewTab, bac
       writeStore(storage, { ...readStore(storage), [WEB_VOICE_STORE]: normalizeCfg(cfg) })
     },
     update_feed: () => null,
+    invite_pending: () => (invites ? invites.take() : null),
     update_check: async () => { const now = await latest(); return isNewer(now, version) ? { version: now, notes: '' } : null },
     update_install: () => reload(),
     settings_patch: ({ name, patch }) => { const all = readStore(storage); writeStore(storage, { ...all, [name]: mergePatch(hasOwn(all, name) ? all[name] : undefined, patch) }) },
@@ -102,6 +105,8 @@ export function createWebHost({ storage = undefined, openTab = openInNewTab, bac
   const toBackend = async (cmd, args) => {
     if (backend === null) throw webUnsupported()
     const spec = WEB_BACKEND_COMMANDS[cmd]
+    if (cmd === 'relay_inbox' && tabs) return tabs.inbox(() => backend.call(spec.action))
+    if (cmd === 'relay_ack' && tabs) return tabs.ack(args.ids, ids => backend.call(spec.action, { body: spec.body({ ids }) }))
     if (spec) {
       const body = spec.body ? spec.body(args) : undefined
       let out
@@ -115,6 +120,7 @@ export function createWebHost({ storage = undefined, openTab = openInNewTab, bac
     const deps = { backend, base, fetchFn }
     if (cmd === 'site_releases') { if (!releases) throw webUnsupported(); return releases({ force: args.force === true }) }
     if (cmd === 'relay_group') { const { action, body } = groupRequest(args); return backend.call(action, { body }) }
+    if (cmd === 'relay_pair') { const { action, body } = pairRequest(args); return backend.call(action, { body }) }
     if (cmd === 'relay_send_attachment') return sendAttachment(deps, args.payload, { sendBody })
     if (cmd === 'relay_attachment_fetch') return fetchAttachment(deps, args.id)
     if (cmd === 'relay_attachment_save') return downloadAttachment(deps, args.id, { download })

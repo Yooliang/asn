@@ -28,6 +28,18 @@ fn 被後台擋下時講得出原因與下一步_代碼留著() {
 }
 
 #[test]
+fn _8211_帳號停用時每個指令都說停用_不叫人重新登入() {
+    let b = Fake::start(|_: &Req, _| Resp::json(401, json!({"error": "unauthorized", "reason": "unknown", "code": "tenant_inactive"})));
+    let f = fx(&b.url(), Some("T-甲"));
+    for args in [&["send", "--to", "PC1/乙", "--body", "x", "--no-reply"][..], &["recv", "--once"][..], &["recv", "--peek"][..], &["who"][..], &["room", "--rooms"][..], &["site", "item", "--key", "a", "--section", "todo", "--lane", "next", "--title", "x"][..]] {
+        let (c, out, err) = go(&f.env, args, "");
+        assert_eq!((c, out.as_str()), (4, ""), "{args:?}：{err}");
+        assert!(err.contains(&format!("HTTP 401 tenant_inactive：{}", crate::relay::TENANT_INACTIVE_TEXT)) && !err.contains("重新登入") && !err.contains("移除"), "{args:?}：{err}");
+    }
+    assert_eq!(crate::cli::upload::explain_upload_error("attach_init HTTP 401 tenant_inactive"), crate::relay::TENANT_INACTIVE_TEXT);
+}
+
+#[test]
 fn 不認得的代碼照原樣_不亂猜() {
     for e in ["send HTTP 400 bad_request", "send HTTP 404 not_found", "send HTTP 500 internal", "別的錯"] {
         assert_eq!(explain(e.into()), e);
@@ -77,7 +89,7 @@ fn 用量沒存進去不能說成功() {
 }
 
 #[test]
-fn 收件匣節點也能請主持人確認_換頭像照舊要在視窗裡() {
+fn 收件匣節點也能請主人確認_換頭像照舊要在視窗裡() {
     const CID: &str = "0b9c8f3a-1111-4222-8333-444455556666";
     let b = Fake::start(|req: &Req, _| match req.action().as_str() {
         "room_list" => Resp::ok(json!({"rooms": [{"id": "g1", "name": "財務小組", "last_seq": 6, "mine": [{"member": "T~T-收件匣", "read_seq": 2}]}]})),

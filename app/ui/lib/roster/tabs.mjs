@@ -4,6 +4,7 @@ import { deviceNameOf, unnamedLabelOf } from '../device/device-known.mjs'
 import { STATUS_GROUP_LEVELS, activityRank, levelOf, needsYouFirst, statusGroupOf } from './activity.mjs'
 import { applyDeviceOrder, deviceFriends, isDeviceHidden, isDeviceRemoved } from '../device/device-order.mjs'
 import { modelVendorKey } from './vendor-icons.mjs'
+import { vendorOfEngine } from '../partner/partner-vendor.mjs'
 import { PLATE_LABEL, STATUS_NOTE } from '../partner/partner-status.mjs'
 import { isArchived } from '../partner/archive.mjs'
 import { currentLang } from '../i18n/lang.mjs'
@@ -57,8 +58,8 @@ export const tabSay = (name, { status = '', unread = 0, panel = null, room = nul
 
 export function groupHeading(g) {
   const items = g?.items ?? []
-  if (g?.kind === 'notice') return g.label
-  if (g?.kind === 'archived' || g?.kind === 'rooms' || g?.kind === 'pinned') return `${g.label}（${items.length}）`
+  if (g?.kind === 'notice' || g?.kind === 'terms') return g.label
+  if (g?.kind === 'archived' || g?.kind === 'rooms' || g?.kind === 'pinned' || g?.kind === 'project') return `${g.label}（${items.length}）`
   if (g?.kind === 'status' || g?.kind === 'unread') return `${g.label} (${items.length})`
   return `${g?.label ?? ''} (${items.filter(c => c.status !== 'offline').length}/${items.length})`
 }
@@ -123,12 +124,13 @@ export const adImageSrc = a => (typeof a?.smallImage === 'string' && /^data:imag
 export const AD_MS = 6000
 export const nextAd = (i, n = ADS.length) => (n > 0 ? (i + 1) % n : 0)
 export const prevAd = (i, n = ADS.length) => (n > 0 ? (i - 1 + n) % n : 0)
-// 大幅廣告的小圓點：直接跳到第 i 則（超出範圍就夾回合法值）
 export const goAd = (i, n = ADS.length) => (n > 0 && Number.isInteger(i) ? Math.min(Math.max(i, 0), n - 1) : 0)
-// 有網址才可點；招租在聯絡網址還沒給時＝不可點
 export const adClickable = ad => typeof ad?.url === 'string' && ad.url !== ''
 export const adUrls = () => [...new Set(ADS.map(a => a.url).filter(Boolean))]
-// 點廣告：有網址才呼叫 open（桌面版＝Rust 的 open_url，再比對白名單）；沒有網址（招租尚未填聯絡方式、純文字那種）什麼都不做
+export function adOpener(caps, { openUrl, openLink }, log = (...a) => console.warn(...a)) {
+  const open = caps?.desktopWindow === true ? openUrl : openLink
+  return url => Promise.resolve().then(() => open(url)).catch(e => log('[ASN] 廣告的網址沒有打開', String(e?.message ?? e)))
+}
 export function openAdWith(ad, open) {
   const u = typeof ad?.url === 'string' ? ad.url : ''
   if (!u) return false
@@ -147,11 +149,9 @@ export const engineKey = f => {
   const k = String(f?.kind ?? '').trim().toLowerCase()
   return KIND_VENDORS.includes(k) ? k : 'other'
 }
-// 顯示廠商（分頁依廠商、名單的廠商圖用）：pi 只是執行殼，取名單 model 的提供者，對不到退回 pi；其他引擎＝engineKey。
-// 管理判斷（開關、切換模型、接手、能不能通話）一律用 engineKey／partnerEngine，不要用這個。
 export const displayVendorKey = f => {
   const k = engineKey(f)
-  return k === 'pi' ? (modelVendorKey(f?.model) ?? 'pi') : k
+  return k === 'pi' ? (modelVendorKey(f?.model) ?? 'pi') : vendorOfEngine(k)
 }
 export const engineRank = k => (k === 'other' ? 1e3 : ENGINE_ORDER.includes(k) ? ENGINE_ORDER.indexOf(k) : 100)
 export const engineLabel = k => ENGINE_LABEL[k] ?? (k === 'other' ? '其他' : k.charAt(0).toUpperCase() + k.slice(1))

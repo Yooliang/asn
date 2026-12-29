@@ -1,4 +1,6 @@
+use super::halt::HALTED;
 use super::*;
+use crate::bridge::engines::acp_approvals::ROOM_FROM;
 
 pub(in crate::bridge) const RECEIVED: &str = "收到了，但";
 const HALF_DONE_TAIL: &str = "這一輪可能做了一半，再寄一次之前先看一下。";
@@ -8,7 +10,7 @@ pub fn half_done(who: &str, what: &str) -> String {
     format!("{who} {RECEIVED}沒有做完：{what}{tail}")
 }
 
-pub(super) fn program_name(command: &str) -> &str {
+pub(in crate::bridge::engines) fn program_name(command: &str) -> &str {
     let file = command.rsplit(['\\', '/']).next().unwrap_or(command);
     [".exe", ".cmd", ".bat", ".ps1"].iter().find_map(|e| file.strip_suffix(e)).unwrap_or(file)
 }
@@ -17,17 +19,17 @@ impl Worker {
     pub(super) fn explain(&self, e: &WorkerError) -> String {
         let cfg = &self.i.cfg;
         let name = &cfg.name;
-        let how = if cfg.protocol == "agy-stream" { "請在終端機執行 agy 完成 Google 瀏覽器登入".to_string() } else { format!("請登入 {}", program_name(&cfg.command)) };
+        let how = if cfg.protocol == "agy-stream" { "請在終端機執行 agy 完成 Google 瀏覽器登入".to_string() } else { format!("請在那台電腦登入 {}", program_name(&cfg.command)) };
         let half = |what: String| half_done(name, &what);
         let safe = redact(&e.message);
         let clip = |n: usize| safe.chars().take(n).collect::<String>();
         match e.code {
-            "auth" => format!("{name} 需要登入：帳號登入失效或還沒登入。{how}，好了再寄一次。（錯誤：{}）", clip(160)),
-            "quota" => format!("{name} 的額度用完了（或被限流），請稍後再試。（錯誤：{}）", clip(160)),
+            "auth" => format!("{name} 需要登入：帳號登入失效或還沒登入。{how}，好了再寄一次。"),
+            "quota" => format!("{name} 的額度用完了（或被限流），請稍後再試。"),
             "timeout" => half(format!("太久沒有動靜（超過 {} 分鐘），已中止。", (cfg.turn_timeout_ms as f64 / 60000.0).round() as u64)),
             "turn-too-long" => half(format!("超過整輪上限（{} 分鐘），已中止。事情太長的話，請拆小一點再寄。", (cfg.turn_max_ms as f64 / 60000.0).round() as u64)),
             "violation" => half(format!("想做不被允許的事：{}（{}），已立刻中止；若是寫檔，檔案可能已經被寫入。", redact(&e.summary.clone().unwrap_or_default()), redact(&e.message))),
-            "stopped" => half("中途被停止。".into()),
+            "stopped" | HALTED => half("中途被停止。".into()),
             "crash" => {
                 if e.spawn_failed {
                     format!("{name} 工作者起不來：{}", clip(200))
@@ -81,7 +83,14 @@ impl Worker {
     }
 }
 
+fn room_of(text: &str) -> &str {
+    text.strip_prefix("[群組 ").and_then(|t| t.split_once(']')).map(|(name, _)| name).unwrap_or_default()
+}
+
 pub(super) fn requester_for(job: Option<&Job>, asked: &Target) -> String {
+    if let Some(j) = job.filter(|j| j.room) {
+        return format!("{ROOM_FROM}{}」", room_of(&j.text));
+    }
     let Some(j) = job.filter(|j| !j.sender_node.is_empty()) else { return String::new() };
     let from = Target { node: j.sender_node.clone(), agent: Some(j.sender_agent.clone()).filter(|a| !a.is_empty()) };
     if from == *asked {

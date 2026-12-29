@@ -101,12 +101,19 @@ pub fn valid_before(s: &str) -> bool {
     s.len() >= 17 && s.len() <= 40 && b[0].is_ascii_digit() && s.contains('T') && b.iter().all(|c| c.is_ascii_digit() || matches!(c, b'T' | b':' | b'.' | b'-' | b'+' | b'Z'))
 }
 
-/// 往來記錄請求加上「早於」時間（選填）：沒帶或格式不對就不送，後台回最近的那批（行為與從前相同）
 pub fn with_before(body: Value, before: Option<&str>) -> Value {
     with_optional(body, "before", before, valid_before)
 }
 
-/// 「這是某某的接班」請求內容（#153）：前任夥伴 ID、新視窗的節點與名字；格式不對就不送
+pub fn with_held(mut body: Value, held: Option<&Value>) -> Value {
+    let number = |k: &str| held.and_then(|h| h[k].as_u64()).filter(|n| *n > 0);
+    let room = held.and_then(|h| h["room"].as_str()).filter(|r| r.len() <= 64 && r.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-'));
+    if let (Some(room), Some(from), Some(to)) = (room, number("from"), number("to")) {
+        body["held"] = json!({ "room": room, "from": from, "to": to });
+    }
+    body
+}
+
 pub fn build_succeed_body(predecessor: &str, node: &str, name: &str) -> Result<Value, String> {
     if !valid_partner_id(predecessor) {
         return Err("前任夥伴格式不對".into());

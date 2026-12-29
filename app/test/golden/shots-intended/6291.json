@@ -1,0 +1,9 @@
+{
+  "reason": "#6291：手機的「關於」頁多一張「傳送記錄」卡（一顆按鈕加一行說明），放在使用指引那張卡下面、出品那一行上面；下面兩行出品與頭像來源往下移。電腦版不顯示這張卡。",
+  "scenarios": [
+    "m-set-about-360",
+    "m-set-about-aero",
+    "m-set-about-line",
+    "m-set-about-modern"
+  ]
+}

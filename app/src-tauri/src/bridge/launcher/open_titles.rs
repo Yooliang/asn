@@ -34,6 +34,7 @@ mod tests {
     #[test]
     fn _7849_收發橋等新視窗出現時_看的是這一份() {
         let src = include_str!("../mod/start_run.rs").replace("\r\n", "\n");
+        assert!(src.contains("let pi_home = engines::want_pi(cfg.engines.as_deref()).then(|| cfg.home.clone());"));
         let list = src.split("let names: Arc<").nth(1).unwrap().split("Launcher::new(").next().unwrap();
         assert!(list.contains("open_titles(ws, r2.active_names(), pi_home.as_deref())"), "{list}");
     }

@@ -58,8 +58,16 @@ fn partner_of(env: &Env, pid: u32) -> Option<PartnerId> {
 }
 
 fn source_confirmed(env: &Env, e: &directory_snapshot::Entry, pid: u32) -> bool {
-    env.started_confirm
-        && e.bridge_pid != 0
+    env.started_confirm && matches_note(env, e, pid)
+}
+
+pub(super) fn partner_for_reading(env: &Env, me: &Caller) -> Option<PartnerId> {
+    let work_dir = identity(env, false).ok()?.work_dir;
+    me.partner_id.clone().or_else(|| directory_snapshot::read(&work_dir, me.pid).filter(|e| matches_note(env, e, me.pid)).map(|e| e.partner_id))
+}
+
+fn matches_note(env: &Env, e: &directory_snapshot::Entry, pid: u32) -> bool {
+    e.bridge_pid != 0
         && e.bridge_started != 0
         && e.window_started != 0
         && (env.alive)(e.bridge_pid)
@@ -226,7 +234,7 @@ pub fn find_caller(env: &Env, what: &str) -> R<Caller> {
         }
         return Ok(hit);
     }
-    if env.unattended && matches!(what, "寄信" | "查群組" | "請主持人確認" | "扣受邀者的卡" | "請對方送出執行卡") {
+    if env.unattended && matches!(what, "寄信" | "回報狀態" | "查群組" | "請主人確認" | "扣受邀者的卡" | "請對方送出執行卡") {
         let name = match env.inbox_name.clone() {
             Some(n) => n,
             None => identity(env, false)?.node,
@@ -276,11 +284,18 @@ pub fn backend(e: String) -> Fail {
     }
 }
 
+pub fn backend_and(e: String, more: &str) -> Fail {
+    let mut f = backend(e);
+    f.msg = format!("{}\n{more}", f.msg);
+    f
+}
+
 pub fn explain(e: String) -> String {
     let words = match (http_status(&e), e.rsplit(' ').next().unwrap_or("")) {
         (_, "unknown_to_node") => "找不到這台設備，或它不是你帳號底下的設備，信沒有寄出。完整位址用 asn who 查",
         (_, "not_receivable") => "這一位只顯示狀態、不能收信，信沒有寄出。能收信的用 asn who 查",
         (_, "not_member") => "你不在這個群組，或沒有這個群組。你在的群組用 asn room --rooms 看",
+        (Some(401 | 403), crate::relay::TENANT_INACTIVE) => crate::relay::TENANT_INACTIVE_TEXT,
         (Some(401), _) => "ASN 不認得這台設備的金鑰，可能已經從帳號移除。請本人在這台重新登入 ASN",
         (Some(429), _) => "太頻繁了，等一分鐘再試",
         (Some(502..=504), _) => "ASN 暫時連不上，晚點再試",

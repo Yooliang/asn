@@ -6,8 +6,9 @@ import { fileURLToPath } from 'node:url'
 import type { ExtensionAPI } from '@earendil-works/pi-coding-agent'
 import { Type } from 'typebox'
 import { ASN_NAME_ENTRY, ackEntry, asnNameFrom, formatInjection, nextEntries, pruneDone, removeWindow, resolveWindowName, turnError, usageTotalsOf, validSessionId, windowRecord, writeWindow } from './inbox.mjs'
+import { claimLetter, createLetters } from './letters.mjs'
 import { nextRequests, pickModel, pruneControl, writeResult } from './control.mjs'
-import { MAX_FILES, buildSendArgv, guardAsnSendInput, guardBash, resolveConfig, runSend } from './lib.mjs'
+import { MAX_FILES, buildSendArgv, buildStatusArgv, guardAsnSendInput, guardBash, resolveConfig, runSend } from './lib.mjs'
 
 const HEARTBEAT_MS = 60_000
 const POLL_MS = 2_000
@@ -78,6 +79,21 @@ export default function (pi: ExtensionAPI) {
     },
   })
 
+  pi.registerTool({
+    name: 'asn_status',
+    label: 'ASN 狀態',
+    description: '回報你現在在做什麼（一句話，最多 60 字），同群組的人看得到，像真人的狀態文字。開始做事或換工作時更新；不發通知、不叫醒任何人。text 給空字串＝清掉。',
+    parameters: Type.Object({ text: Type.String({ description: '你現在在做什麼；空字串＝清掉' }) }),
+    async execute(_id, params, signal) {
+      const fail = (text: string) => ({ content: [{ type: 'text' as const, text }], details: {}, isError: true })
+      const built = buildStatusArgv(params, resolveConfig(process.env, loadFileConfig(), process.platform, notedCli(), existsSync))
+      if ('error' in built) return fail(`asn_status 失敗：${built.error}`)
+      const r = await runSend(built.argv, execFile, { signal })
+      if (!r.ok) return fail(r.text.replace('asn_send', 'asn_status'))
+      return { content: [{ type: 'text' as const, text: r.text }], details: {} }
+    },
+  })
+
   pi.on('tool_call', async (event) => {
     if (event.toolName === 'bash') {
       const why = guardBash((event.input as { command?: string }).command ?? '')
@@ -101,6 +117,7 @@ function registerInbox(pi: ExtensionAPI) {
   let sid = ''
   let state: 'idle' | 'busy' = 'idle'
   let beat: () => void = () => {}
+  let letters: ReturnType<typeof createLetters> | null = null
   const seen = new Set<string>()
   const announced = new Set<string>()
   const seenControl = new Set<string>()
@@ -114,6 +131,8 @@ function registerInbox(pi: ExtensionAPI) {
     for (const t of timers) clearInterval(t)
     timers = []
     beat = () => {}
+    letters?.leave()
+    letters = null
     if (sid) removeWindow(windowsDir, sid)
     sid = ''
   }
@@ -135,20 +154,49 @@ function registerInbox(pi: ExtensionAPI) {
         writeWindow(windowsDir, windowRecord({ sessionId: id, name, pid: process.pid, cwd: ctx.cwd, state, model: ctx.model?.id, provider: ctx.model?.provider, context: contextOf(ctx), totals: totalsOf(ctx), error, failedMails, at: Date.now() }))
       } catch {}
     }
+    const book = createLetters({ inboxDir, sessionId: id, pid: process.pid, log: (text: string) => console.error(text) })
+    letters = book
+    try {
+      book.recover()
+    } catch (err) {
+      console.error(`ASN 看不到上次收到哪：${err instanceof Error ? err.message : String(err)}`)
+    }
+    const stuck = new Set<string>()
+    const claim = (mailId: string) => {
+      try {
+        return claimLetter(inboxDir, id, mailId)
+      } catch (err) {
+        stuck.add(mailId)
+        console.error(`ASN 拿不到信 ${mailId}，先收別封，等一下再試：${err instanceof Error ? err.message : String(err)}`)
+        return false
+      }
+    }
     const poll = () => {
       try {
         const note = (text: string) => ctx.hasUI && ctx.ui.notify(text, 'info')
         if (!ctx.isIdle()) {
-          for (const e of nextEntries(inboxDir, id, announced, 5)) note(`ASN 來信 ${e.id.slice(0, 8)}，做完這一輪就處理`)
+          for (const e of nextEntries(inboxDir, id, announced, 5)) {
+            if (e.ledger === true && announced.has(e.id)) continue
+            announced.add(e.id)
+            note(`ASN 來信 ${e.id.slice(0, 8)}，做完這一輪就處理`)
+          }
           return
         }
-        for (const e of nextEntries(inboxDir, id, seen, 1)) {
-          pi.sendMessage(
-            { customType: 'asn-mail', content: formatInjection(e), display: true, details: { id: e.id } },
-            { triggerTurn: true },
-          )
+        for (const e of nextEntries(inboxDir, id, seen, 1, stuck)) {
+          const followed = e.ledger === true
+          if (followed && !claim(e.id)) continue
+          if (followed) book.enter(e.id)
+          try {
+            pi.sendMessage(
+              { customType: 'asn-mail', content: formatInjection(e), display: true, details: { id: e.id } },
+              { triggerTurn: true },
+            )
+          } catch (err) {
+            if (followed) book.refused(e.id)
+            throw err
+          }
           mail = e.id
-          ackEntry(inboxDir, id, e.id)
+          if (!followed) ackEntry(inboxDir, id, e.id)
           if (!announced.has(e.id)) note(`ASN 來信 ${e.id.slice(0, 8)}`)
         }
       } catch {}
@@ -195,7 +243,7 @@ function registerInbox(pi: ExtensionAPI) {
     beat()
     pruneDone(inboxDir, id, Date.now(), DONE_KEEP_MS)
     pruneControl(controlDir, id, Date.now(), DONE_KEEP_MS)
-    timers.push(setInterval(() => beat(), HEARTBEAT_MS), setInterval(poll, POLL_MS), setInterval(() => void pollControl(), POLL_MS))
+    timers.push(setInterval(() => { stuck.clear(); book.retry(); beat() }, HEARTBEAT_MS), setInterval(poll, POLL_MS), setInterval(() => void pollControl(), POLL_MS))
     for (const t of timers) t.unref?.()
     if (ctx.hasUI) ctx.ui.setStatus('asn', 'ASN 可收信')
   })
@@ -209,6 +257,7 @@ function registerInbox(pi: ExtensionAPI) {
   pi.on('agent_start', async () => {
     state = 'busy'
     error = ''
+    letters?.started()
     beat()
   })
   pi.on('agent_end', async (event) => {
@@ -218,6 +267,7 @@ function registerInbox(pi: ExtensionAPI) {
     state = 'idle'
     if (error && mail) failedMails = [...failedMails, { mail, error }].slice(-10)
     mail = ''
+    letters?.settled()
     beat()
   })
   pi.on('session_shutdown', async () => stop())

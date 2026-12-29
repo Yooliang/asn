@@ -12,6 +12,7 @@ import { sendWithClientId } from '../functions/_shared/send_client_id.ts'
 closeAtEnd()
 const MIG = '20261226640000_tenant_inactive_links.sql'
 const DOWN = `../rollback/${MIG.replace('.sql', '_down.sql')}`
+const LATER_DOWN = '../rollback/20261227200000_link_take_pin_down.sql'
 const PREV = {
   'public.asn_relay_link_take': '20261224300000_link_push.sql',
   'public.asn_relay_link_account': '20261224330000_link_account.sql',
@@ -101,7 +102,7 @@ async function world() {
   const take = async (topic, id) => {
     const before = pushed.length
     await pushDownlink({ room, link }, topic, { mail: id })
-    return pushed.slice(before).flatMap(p => p.nodes)
+    return pushed.slice(before).flatMap(p => (p.frame.t === 'msg' ? p.nodes : p.nodes.map(n => `${p.frame.t} ${n}`)))
   }
   const command = async topic => {
     const before = pushed.length
@@ -187,7 +188,7 @@ test('推信：帳號停用後不推給它的設備，停用期間的信在恢�
   assert.deepEqual(await w.take('bell-pc2', await w.mail('pc2b', 'pc2')), ['pc2'])
   await w.status(T1, 'active')
   assert.deepEqual(await w.take('bell-pc1', held), ['pc1'])
-  assert.deepEqual(await w.take('bell-pc1', held), [], '推過的不重推')
+  assert.deepEqual(await w.take('bell-pc1', held), ['bell pc1'], '推過的內文不重推，只敲一聲')
 })
 
 test('叫本機領指令、問帳號：帳號停用後不叫，恢復後照叫；沒停用的帳號照叫', { skip }, async () => {
@@ -227,6 +228,7 @@ test('回復檔實套：套回去回到上一版的行為，再套新版回到�
   const blocked = async () => [await w.gate(U1), await w.linkOn('pc1'), await w.command('bell-pc1'), await w.take('bell-pc1', await w.mail('pc1b', 'pc1'))]
   const closed = [{ status: 403, error: 'tenant_inactive' }, false, [], []]
   assert.deepEqual(await blocked(), closed)
+  await w.db.exec(runnable(readMigration(LATER_DOWN)))
   await w.db.exec(runnable(readMigration(DOWN)))
   assert.deepEqual(await blocked(), [{ web: web1 }, true, ['pc1'], ['pc1']])
   await w.db.exec(runnable(readMigration(MIG)))

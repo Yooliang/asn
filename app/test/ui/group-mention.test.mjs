@@ -28,7 +28,7 @@ test('可點名的成員：不含自己、同名只留一個、真人在前；�
   const t = mentionTargets(MEMBERS)
   assert.deepEqual(t, [{ label: '擁有者', kind: 'human' }, { label: '財務（牧陽）', kind: 'ai' }, { label: '報表（擁有者）', kind: 'ai' }])
   assert.deepEqual(mentionTargets(null), [])
-  assert.deepEqual(mentionTargets([{ key: 'x:1', label: '' }, null, { label: 'a b@c', member_kind: 'ai' }]), [], '沒名字、名字含 @ 的不給點')
+  assert.deepEqual(mentionTargets([{ key: 'x:1', label: '' }, null, { label: 'a\nb', member_kind: 'ai' }]), [], '沒名字、名字有換行的不給點')
 })
 
 test('打 @ 的位置：行首或空白後才算；游標前有空白就結束；太長不算', () => {
@@ -89,7 +89,7 @@ test('對話樣板：群組輸入框有 @ 選單，群組內文用標記後的�
   assert.match(tpl, /<ul class="mention-menu"[^>]*v-if="mention"[^>]*role="listbox"/)
   assert.match(tpl, /v-for="\(o, i\) in mention\.options"/)
   assert.match(tpl, /@input="onDraftInput"/)
-  assert.match(tpl, /v-html="bodyHtml\(shownBody\(m\)\.text, m\)"/)
+  assert.match(tpl, /v-html="bodyHtml\(shownBody\(m\)\.text, m, innerTab\(m\)\)"/)
   assert.match(chatpane, /markMentions\(renderMarkdown\(text, \{ ai: fromAi\(m\) \}\), props\.friend\?\.marks\?\.labels, props\.friend\?\.marks\?\.aiNames\)/)
   assert.doesNotMatch(tpl.slice(tpl.indexOf('mention-menu'), tpl.indexOf('mention-menu') + 600), /\.key|\.ref|member/)
   assert.match(chatpane, /function onEnter\(ev\) \{\s*if \(mention\.value\) \{ ev\.preventDefault\(\); pickMention\(\); return \}/)

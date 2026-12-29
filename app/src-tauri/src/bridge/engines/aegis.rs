@@ -14,10 +14,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-// ---- 震動拆分（向量在 shared/test-vectors/aegis-bridge.json）----
-
 const NUDGE_HINT: &str = "對方在呼叫你：先回一個震動（寄一封內文只有「（你的名字 傳送了一個震動）」的信）。再想一下有沒有需要向對方報告的事——目前進度、卡住的地方、等對方決定的事；有的話另外寄一封簡短的信，沒有就只回震動。";
-const LEGACY_NUDGE_HINT: &str = "想回應的話，就回一個震動：寄一封內文只有「（你的名字 傳送了一個震動）」的信，不用另外回信。";
+pub(crate) const LEGACY_NUDGE_HINT: &str = "想回應的話，就回一個震動：寄一封內文只有「（你的名字 傳送了一個震動）」的信，不用另外回信。";
 const NUDGE_TAIL: &str = " 傳送了一個震動）";
 
 fn is_nudge_line(s: &str) -> bool {
@@ -114,15 +112,13 @@ impl Ask {
     }
 }
 
-/// 轉交給 Aegis 的問題：`這是透過仲介轉來的信：from=<節點>/<視窗> trust=<信任>\n<內文>`（群組訊息直接用核心組好的文字）
 fn build_question(text: &str) -> String {
     let (node, agent, body) = parse_mail_text(text);
+    let tips = crate::bridge::mail::tips::section_of(text).map(|t| format!("{t}\n")).unwrap_or_default();
     let first = text.lines().next().unwrap_or("");
     let trust = first.split_whitespace().find_map(|t| t.strip_prefix("trust=")).unwrap_or("");
-    // 第二行「寄件人：…」是後台驗過的身分說明（例如「擁有者（本人，帳號簽章已驗證）」）；帶給成員，免得新格式的信被當成假冒
-    // 只對後台確認過身分的人（owner／本人的 AI）帶這行；成員、外部的信照舊（與 Node 版同格式）
     let who = text.lines().nth(1).filter(|l| l.starts_with("寄件人：") && matches!(trust, "owner" | "mine" | "mine_ai")).map(|l| format!("{l}\n")).unwrap_or_default();
-    format!("這是透過仲介轉來的信：from={node}/{agent} trust={trust}\n{who}{body}")
+    format!("這是透過仲介轉來的信：from={node}/{agent} trust={trust}\n{who}{tips}{body}")
 }
 
 struct Inner {
@@ -415,5 +411,7 @@ mod tests {
         assert_eq!(build_question(t), "這是透過仲介轉來的信：from=W/W-政策 trust=member\n內文-3");
         let o = "[RELAY 來信] trust=owner from=u:3cda66252c34 to=愛吉絲 id=y engine=aegis reply=yes\n寄件人：擁有者（本人，帳號簽章已驗證，從「Oppo 手機」寄出）\n你好";
         assert!(build_question(o).contains("\n寄件人：擁有者（本人，帳號簽章已驗證，從「Oppo 手機」寄出）\n你好"), "{}", build_question(o));
+        let tipped = "[RELAY 來信] trust=owner from=W/甲 to=愛吉絲 id=z engine=aegis reply=yes\n寄件人：擁有者（本人）\n[ASN 提示 固定]\n固定那一段\n[ASN 提示 變動]\n你自己：額度還夠\n[ASN 提示結束]\n內文-4";
+        assert_eq!(build_question(tipped), "這是透過仲介轉來的信：from=W/甲 trust=owner\n寄件人：擁有者（本人）\n[ASN 提示 固定]\n固定那一段\n[ASN 提示 變動]\n你自己：額度還夠\n[ASN 提示結束]\n內文-4");
     }
 }

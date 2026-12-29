@@ -167,7 +167,7 @@ test('#4291 第 15 項 版本紀錄的重試鈕：讀不到照實說，失敗次
 
 test('#4291 第 15 項 接線：清單頁在核心建好後接一次，示範截圖不接，手機才開每 15 秒的已讀；6 小時重讀走讀取器的安靜重讀', () => {
   const roster = read('pages/list/core-roster.mjs')
-  assert.match(roster, /if \(!info\.shot\) startForegroundReread\(\{ screen: pageScreen, relogin: reloginWatch, releases, loadReleases: refreshReleases, syncReads: \(\) => core\.syncReads\(\), readPoll: isPhone \}\)/)
+  assert.match(roster, /if \(!info\.shot\) startForegroundReread\(\{ screen: pageScreen, relogin: reloginWatch, releases, loadReleases: refreshReleases, syncReads: \(\) => core\.syncReads\(\), readPoll: isPhone, resuming: \(\) => listPace\.resuming\(\) \}\)/)
   assert.ok(roster.indexOf('startForegroundReread({') > roster.indexOf('export const core = new AsnCore('), '核心建好之後才接')
   assert.equal(roster.match(/startForegroundReread\(/g).length, 1)
   const prefs = read('pages/list/startup-prefs.mjs')

@@ -202,6 +202,7 @@ async fn _2475_條件3_撞名被擋下_之後對方改走才跟上() {
     assert_eq!(r.calls(), vec![pair("T-乙", "T-丙")]);
     r.h.core.refresh_roster(T0 + 3_000).await;
     assert_eq!(r.calls(), vec![pair("T-乙", "T-丙"), pair("T-甲", "T-乙")]);
+    assert_eq!(r.h.core.log.count("終端清單先沒有跟著改，請把其中一個改成不同的名字"), 1, "沒畫面也要記白話那句，只記一次");
 }
 
 #[tokio::test]
@@ -231,6 +232,7 @@ async fn _2484_同名而視窗檔沒有訊息位址_不寄_原文進_log() {
     r.h.core.test_tell_window_pid(5000, "（收發室）測試提醒");
     assert!(!r.h.said().iter().any(|t| t.contains("測試提醒")), "分不出是誰就不寄，也不退回用名字寄：{:?}", r.h.said());
     assert_eq!(r.h.core.log.count("has no messaging socket"), 1, "原文進 log");
+    assert_eq!(r.h.core.log.count("有 2 個視窗都叫「T-乙」，收發室有一則系統提醒"), 1, "沒畫面也要記白話那句");
     #[cfg(feature = "gui")]
     {
         let ui = std::fs::read_to_string(r.h.work.path().join("ui.log")).unwrap_or_default();

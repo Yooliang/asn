@@ -1,12 +1,14 @@
 import { AsnDialog } from '../core/dialog.mjs'
+import { sendPartnerOp } from '../core/client-id.mjs'
 import { AsnActions, AsnButton, AsnNote, AsnStatus } from '../core/ui-kit.mjs'
 import { notify } from '../notice/notify.mjs'
 import { machinesByNode } from '../mobile/mobile-launch.mjs'
 import { createPollMemory } from './poll-trouble.mjs'
 import { opShare } from './op-share.mjs'
+import { closedOnRoster } from './roster-look.mjs'
 import { PARTNER_NAME_MAX } from './partner-name.mjs'
 import { launchersErrorText } from '../launch/launcher-poll.mjs'
-import { ACP_NEWCONV_LABEL, ADOPT_ACK, PI_ADOPT_ACK, LOST_TEXT, OP_LABEL,OP_POLL_MS, OP_PROGRESS_TEXT, PI_MODEL_PICK_ERR, PI_MODEL_REMOTE_NOTE, SELF_PULL_LABEL, buildOpRequest, dialogEngine, infoRows, isRetryUseless, opErrorText, opFormError, opProgressView, piModelChoices, selfPullPid } from './partner-ops.mjs'
+import { ADOPT_ACK, PI_ADOPT_ACK, LOST_TEXT, INTERRUPT_OP, NEW_CHAT_OP, OP_LABEL, OP_POLL_MS, OP_PROGRESS_TEXT, PI_MODEL_PICK_ERR, PI_MODEL_REMOTE_NOTE, SELF_PULL_LABEL, buildOpRequest, dialogEngine, infoRows, isRetryUseless, opAsk, opErrorText, opFormError, opNotSentView, opProgressView, piModelChoices, sameAsk, selfPullPid } from './partner-ops.mjs'
 import { cleanPiModels } from '../launch/pi-models.mjs'
 import { runArchive } from './archive.mjs'
 import { MODEL_NOTE, clearRun, moveRun, opLineNote, runBanner, runFor, setRun } from '../mobile/mobile-ops.mjs'
@@ -15,6 +17,7 @@ import { createModelSwitcher } from '../launch/model-switch.mjs'
 import { createModelLoader } from '../launch/local-models.mjs'
 import { TakeoverElsewhere, showTakeoverElsewhere } from './takeover.mjs'
 import { isWeb } from '../../shells/current-shell.mjs'
+import { t } from '../i18n/t.mjs'
 
 const errText = e => String(e?.message ?? e ?? '').replace(/\s+/g, ' ').trim().slice(0, 80) || '原因不明'
 const rawText = e => String(e?.message ?? e ?? '').trim() || '原因不明'
@@ -31,28 +34,34 @@ export async function loadOpsContext(api) {
   return out
 }
 
+const REPORTED = ['ok', 'failed', 'unconfirmed']
 const failView = text => ({ phase: 'failed', done: true, text: `沒有成功：${text}` })
 
-async function stillGoing(sent, op, readRow, now) {
+async function stillGoing(sent, op, readRow, now, onlyFollow) {
   if (!sent) return null
-  const row = await readRow(sent.opId).catch(e => { console.info('[ASN] 查不到原本那次操作的狀態，照常送出', op, rawText(e)); return null })
+  let lost = false
+  const row = await readRow(sent.opId).catch(e => { lost = true; console.info(onlyFollow ? '[ASN] 查不到原本那次操作的狀態，先照進行中接著查' : '[ASN] 查不到原本那次操作的狀態，照常送出', op, rawText(e)); return null })
+  if (lost && onlyFollow) return { ...sent, row: null }
   return row && !opProgressView(row, { op, sentAt: sent.sentAt, now: now() }).done ? { ...sent, row } : null
 }
 
-export async function runPartnerOp(api, friend, op, input, { onUpdate = () => {}, cancelled = () => false, now = Date.now, sleep = ms => new Promise(r => setTimeout(r, ms)), pollMs = OP_POLL_MS, follow = null, onSend = () => {} } = {}) {
+export async function runPartnerOp(api, friend, op, input, { onUpdate = () => {}, cancelled = () => false, now = Date.now, sleep = ms => new Promise(r => setTimeout(r, ms)), pollMs = OP_POLL_MS, follow = null, onSend = () => {}, onlyFollow = false, handing = () => false } = {}) {
   const readRow = async id => ((await api.partnerOps([id]))?.ops ?? []).find(o => o?.id === id)
-  const before = follow ? await stillGoing(await follow(), op, readRow, now) : null
+  const before = follow ? await stillGoing(await follow(), op, readRow, now, onlyFollow) : null
+  if (onlyFollow && !before) return null
+  const wanted = opAsk(friend, op, input), ask = before ? before.ask : wanted
+  if (!onlyFollow && !sameAsk(ask, wanted)) { const v = opNotSentView(op); onUpdate(v); return v }
   const sentAt = before?.sentAt ?? now()
   let id = before?.opId ?? ''
-  onSend(id, sentAt)
-  if (!before) try { id = (await api.partnerOp(buildOpRequest(friend, op, input)))?.id ?? '' } catch (e) {
+  onSend(id, sentAt, ask)
+  if (!before) try { id = (await sendPartnerOp(buildOpRequest(friend, op, input), body => api.partnerOp(body)))?.id ?? '' } catch (e) {
     console.info('[ASN] 夥伴操作送出失敗', op, rawText(e))
-    const v = failView(opErrorText(e))
+    const v = failView(opErrorText(e, { handing: handing() }))
     if (isRetryUseless(e)) v.noRetry = true
     onUpdate(v); return v
   }
   if (!id) { const v = failView('送出失敗，請稍後再試'); onUpdate(v); return v }
-  if (!before) onSend(id, sentAt)
+  if (!before) onSend(id, sentAt, ask)
   onUpdate(opProgressView(before?.row ?? null, { op, sentAt, now: now() }))
   const poll = createPollMemory()
   for (;;) {
@@ -63,6 +72,10 @@ export async function runPartnerOp(api, friend, op, input, { onUpdate = () => {}
     if (poll.blind()) {
       if (v.done) v = { phase: 'failed', done: true, text: LOST_TEXT, noRetry: true }
       else v.text = poll.note(v.text)
+    }
+    if (op === 'close' && v.done && !REPORTED.includes(row?.status)) {
+      const result = await closedOnRoster(friend)
+      if (result) { console.info('[ASN] close: no report, roster says closed', row?.status ?? 'none'); v = opProgressView({ status: 'ok', result }, { op }) }
     }
     if (op === 'info' && row?.status === 'ok') { v.rows = infoRows(row.result, friend); v.result = row.result }
     if (v.done && v.phase !== 'done') console.info('[ASN] 夥伴操作失敗', op, v.phase, rawText(row?.detail ?? row?.status ?? '等太久沒有結果'), poll.fails ? `最後一次查詢失敗：${poll.why}` : '')
@@ -105,12 +118,14 @@ export function createOpRunner({ api, state, flights = new Map(), share = flight
   const timers = new Map()
   const due = new Map()
   const token = new Map()
+  const shown = new Map()
   let current = null
   const holding = new Set()
+  let restored = share ? share.list().filter(e => e.opId) : []
   const dropTimer = id => { if (timers.has(id)) { clearTimer(timers.get(id)); timers.delete(id) } due.delete(id) }
   const arm = (id, ms) => {
     if (holding.has(id)) { due.set(id, { at: now() + ms, held: ms }); return }
-    due.set(id, { at: now() + ms, held: null }); timers.set(id, setTimer(() => { timers.delete(id); due.delete(id); dismiss(id) }, ms))
+    due.set(id, { at: now() + ms, held: null }); timers.set(id, setTimer(() => { timers.delete(id); due.delete(id); dismiss(id); lookBack(shown.get(id)?.over) }, ms))
   }
   const shows = flight => token.get(flight.id) === flight.mine && current === flight.id
   const viewer = {
@@ -127,59 +142,87 @@ export function createOpRunner({ api, state, flights = new Map(), share = flight
     done: (flight, view) => { viewer.hide(flight, view); if (view.phase === 'done') onDone({ op: flight.req.op, view, friend: flight.req.friend, input: flight.req.input }) },
   }
   function watchFlight(flight) {
+    flight.waiting = false
     flight.viewers.add(viewer)
     showOnly(flight.id)
     dropTimer(flight.id)
     token.set(flight.id, flight.mine)
+    shown.set(flight.id, flight)
     reqs.set(flight.id, flight.req)
     viewer.put(flight)
   }
-  async function start(friend, op, input) {
+  const lookBack = flight => { if (flight && flights.get(flight.id)?.get(flight.req.op) === flight) watchFlight(flight) }
+  function refuse(over, friend, op, input) {
+    const mine = ++flightSerial, view = opNotSentView(op)
+    const flight = { id: friend.id, mine, over, last: { op, name: friend.nick || friend.agent || '', view, seq: mine }, viewers: new Set(), req: { friend, op, input: { ...input } } }
+    watchFlight(flight)
+    settle(flight, view)
+    if (!runFor(state.runs, flight.id)) lookBack(over)
+    return view
+  }
+  async function start(friend, op, input, from = null) {
     const id = friend.id
     const doing = flights.get(id) ?? flights.set(id, new Map()).get(id)
     const same = doing.get(op)
+    const ask = from ? from.ask : opAsk(friend, op, input)
+    if (same && !sameAsk(same.ask, ask)) return refuse(same, friend, op, input)
     if (same) { watchFlight(same); return same.done }
-    const flight = { id, mine: ++flightSerial, last: null, viewers: new Set(), req: { friend, op, input: { ...input } } }
+    const flight = { id, ask, mine: ++flightSerial, last: null, viewers: new Set(), req: { friend, op, input: { ...input } } }
     doing.set(op, flight)
-    flight.done = go(friend, op, input, flight)
+    flight.done = go(friend, op, input, flight, from)
     try { return await flight.done } finally { doing.delete(op) }
+  }
+  function resume(friends) {
+    const list = Array.isArray(friends) ? friends : []
+    restored = restored.filter(e => {
+      const friend = list.find(f => f?.id === e.friendId)
+      if (!friend) return true
+      if (share.find(e.friendId, e.what)?.opId === e.opId && !flights.get(e.friendId)?.has(e.what)) void start(friend, e.what, {}, e)
+      return false
+    })
   }
   function showOnly(id) {
     for (const other of Object.keys(state.runs ?? {})) if (other !== id) { dropTimer(other); holding.delete(other); state.runs = clearRun(state.runs, other) }
     current = id
   }
-  async function go(friend, op, input, flight) {
+  async function go(friend, op, input, flight, from) {
     const id = friend.id
-    watchFlight(flight)
+    if (from) Object.assign(flight, { waiting: true }).viewers.add(viewer)
+    else watchFlight(flight)
     const seq = flight.mine
     const name = friend.nick || friend.agent || ''
     const put = view => {
       if (view?.phase === 'failed') return
       flight.last = { op, name, view, seq }
+      if (flight.waiting && !state.runs?.[current]) watchFlight(flight)
       for (const w of flight.viewers) w.put(flight)
     }
-    put(opProgressView(null, { op }))
+    if (!from) put(opProgressView(null, { op }))
     if (op === 'handover') bumpHanding(id, 1, state.handing)
     let v
-    let opId = ''
+    let opId = from?.opId ?? ''
     const tell = share && !PAGE_ONLY_OPS.includes(op) ? e => share.tell({ friendId: id, what: op, ...e }) : null
-    const across = tell ? { follow: share.find(id, op) ? () => share.sentOne(id, op) : null, onSend: (x, sentAt) => { opId = x; tell({ opId, sentAt }) } } : {}
-    try { v = await run(api, friend, op, input, { onUpdate: put, ...across }) } finally {
+    const across = tell ? { follow: from ? async () => from : share.find(id, op) ? () => share.sentOne(id, op) : null, onSend: (x, sentAt, ask) => { opId = x; tell({ opId, sentAt, ask }) }, onlyFollow: Boolean(from) } : {}
+    const handing = () => op === 'handover' || Boolean(state.handing?.[id]) || Boolean(share?.find(id, 'handover')?.opId)
+    try { v = await run(api, friend, op, input, { onUpdate: put, handing, ...across }) } finally {
       if (op === 'handover') bumpHanding(id, -1, state.handing)
       tell?.({ opId, done: true })
     }
-    if (!v) return v
+    if (v) settle(flight, v, opId)
+    return v
+  }
+  function settle(flight, v, opId = '') {
+    const { id, mine: seq, req: { friend, op } } = flight, name = friend.nick || friend.agent || ''
     const rec = opLineNote({ op, name, seq, view: v })
     const rid = rec?.rid ?? opId
     if (rec?.record === true) onRecord({ friendId: id, text: rec.recText ?? rec.text, tone: v.phase === 'failed' ? 'fail' : 'ok', key: 'op', look: 'event', ...(rid ? { rid } : {}) })
     if (v.phase === 'failed') {
-      if ([...flight.viewers].map(w => w.fail(flight, v)).some(Boolean)) return v
+      if ([...flight.viewers].map(w => w.fail(flight, v)).some(Boolean)) return
       const b = runBanner({ view: v })
       notify('page_failed', { text: name ? `${name}：${b.text}` : b.text })
-      return v
+      return
     }
     for (const w of flight.viewers) w.done(flight, v)
-    return v
   }
   function dismiss(id) { holding.delete(id); dropTimer(id); token.set(id, ++flightSerial); state.runs = clearRun(state.runs, id) }
   const retry = id => { const r = reqs.get(id); return r ? start(r.friend, r.op, r.input) : Promise.resolve(null) }
@@ -208,13 +251,10 @@ export function createOpRunner({ api, state, flights = new Map(), share = flight
     if (wasHeld) holding.add(to)
     if (d) arm(to, d.held ?? Math.max(0, d.at - now()))
   }
-  // 操作對話框的 @run 處理：friendOf() 到事件發生時才取是哪一位（功能列用 props.friend，名單用 opDlg.friend）
   const onRun = friendOf => e => { void start(friendOf(), e.op, e.input) }
-  return { start, retry, dismiss, hold, release, move, onRun, runFor: id => runFor(state.runs, id) }
+  return { start, resume, retry, dismiss, hold, release, move, onRun, runFor: id => runFor(state.runs, id) }
 }
 
-// 狀態列元件（#1907）：夥伴操作的進度與結果，每筆只有一行字，不放任何按鈕、步驟、路徑。不擋畫面、不是對話框；
-// 滑鼠停在上面時暫停自動消失的倒數，移開再繼續
 export const PartnerOpStrip = {
   name: 'PartnerOpStrip',
   props: { runner: { type: Object, required: true }, runs: { type: Object, required: true }, only: { type: String, default: '' } },
@@ -262,7 +302,7 @@ export function acpSwitchChoices(friend, { list = [] } = {}) {
   return { models, selected: models.some(m => m.id === cur) ? cur : (models[0]?.id ?? '') }
 }
 
-export function opDialogText(op, name, device = '', engine = 'claude', { hasList = false } = {}) {
+export function opDialogText(op, name, device = '', engine = 'claude', { hasList = false, elsewhere = true } = {}) {
   const where = device ? `在「${device}」上的` : ''
   const title = { info: `${name} 的詳情`, rename: '改名', close: '關閉視窗', handover: '換班接手', resume: '喚醒', restart: '重開' }[op] ?? OP_LABEL[op] ?? ''
   switch (op) {
@@ -283,6 +323,8 @@ export function opDialogText(op, name, device = '', engine = 'claude', { hasList
     case 'close': if (engine === 'acp') return { title, lead: `要關閉「${name}」${where}內建通道的工作者嗎？會結束它的程序，這次不再收信；名單上留著、顯示「已停止」，按「重開」或重啟 ASN 後會恢復。`, points: [], ok: '關閉視窗', auto: false }
       return { title, lead: `關掉「${name}」${where}視窗？對話記錄會留著。`, points: [], ok: '關閉視窗', auto: false }
     case 'restart': return { title, lead: `要重開「${name}」${where}內建通道的工作者嗎？會先結束它的程序，再由 ASN 重新啟動，對話會保留。`, points: [], ok: '重開', auto: false }
+    case NEW_CHAT_OP: return { title, lead: t('partner.new_chat_ask', { name }), points: [t('partner.new_chat_forget'), t('partner.new_chat_mail'), t('partner.new_chat_fix')], ok: OP_LABEL[NEW_CHAT_OP], auto: false }
+    case INTERRUPT_OP: return { title, lead: t('partner.interrupt_ask', { name }), points: [t('partner.interrupt_kept'), t('partner.interrupt_queue'), t('partner.interrupt_sender')], ok: OP_LABEL[INTERRUPT_OP], auto: false }
     case 'handover': if (engine === 'self_pull') return {
       title: SELF_PULL_LABEL, lead: `要把${where}「${name}」這個 Gemini 視窗接進收發室嗎？請給它一個名字。`, ok: SELF_PULL_LABEL, auto: false,
       points: ['接進來後，在這個 Gemini 視窗裡跑 asn-cli 就能用這個名字寄信、收信', '別人寄給它的信不會自動送進去，要它自己收；寄件人會收到「對方要自己收信，可能比較晚看到」', '關掉這個 Gemini 視窗就不算了，下次開要再接一次'],
@@ -296,8 +338,8 @@ export function opDialogText(op, name, device = '', engine = 'claude', { hasList
       points: ['ASN 會找出這個 grok 正在用的那一段對話，找不到或不只一段就不會接手，並告訴你原因', '另外開一個專屬的 Grok 工作者載入同一段對話，之後寄給它的信會接在這段對話後面，回覆照一般工作者寄回', '接手後請先關掉終端機那個 grok，兩邊同時用同一段對話可能互相覆蓋', 'ASN 不會替你關掉終端機裡的 grok'],
     }
     return engine === 'acp' ? {
-      title: ACP_NEWCONV_LABEL, lead: `要替「${name}」${where}內建通道的工作者開新對話嗎？`, ok: ACP_NEWCONV_LABEL, auto: false,
-      points: ['清掉目前的對話，結束它的程序，由 ASN 重新啟動；它不會記得之前聊過的內容', '這類夥伴不會請前任寫交接，所以新對話會帶入收發室替它記的往來記錄當前情（最近的一段）', '第一句會是接班說明，請它先向寄件人確認進度', '對話壞掉、一直報錯時可以用這個救回來'],
+      title, lead: t('partner.handover_bg_ask', { name }), ok: '開始換手', auto: false,
+      points: [t('partner.handover_bg_write'), t('partner.handover_bg_new'), t('partner.handover_bg_fail'), ...(elsewhere ? [t('partner.handover_bg_old_pc')] : [])],
     } : {
       title, lead: `要讓「${name}」${where}視窗換班接手嗎？`, ok: '開始換手', auto: false,
       points: ['通知它該換手了：手上有子代理就讓它做完收尾，再把交接寫到一個檔案，要寫到接手的人不用回頭問（最多等 3 小時，寫完才往下走，不用再按任何東西；等到上限還沒寫完就不換班，舊視窗不會被自動關掉）', '寫完才關掉它的視窗；真的卡住不想等，可以從選單按「關閉視窗」', '用同一個名字開一個新的，新夥伴會先讀交接檔和前任最後的對話紀錄，接著把工作做下去'],
@@ -333,7 +375,7 @@ export const PartnerOpDialog = {
     const fetchRemoteLauncher = async () => machinesByNode(await props.api.launchers())[props.friend.node]?.launcher ?? null
     const acpView = reactive({ models: [], note: '', canRetry: false, retryLabel: '' })
     const acpModels = computed(() => acpView.models)
-    const text = computed(() => opDialogText(props.op, name, props.friend.device, dialogEngine(props.friend), { hasList: acpView.models.length > 0 }))
+    const text = computed(() => opDialogText(props.op, name, props.friend.device, dialogEngine(props.friend), { hasList: acpView.models.length > 0, elsewhere: !props.selfNode || props.friend.node !== props.selfNode }))
     const form = reactive({ newName: name, note: '', ack: false, model: '' })
     const acpLoader = acpVendor ? createModelLoader({
       where: acpWhere, fetch: acpWhere === 'remote' ? fetchRemoteLauncher : a => props.api.agentModels(a), vendorLabel: v => (v === 'gemini' ? 'Gemini' : v),

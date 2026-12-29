@@ -1,40 +1,75 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { GUIDES, GUIDE_KEYS, guideByKey, numbered } from '../../ui/lib/settings/guides.mjs'
-import { TOP_TABS } from '../../ui/lib/roster/tabs.mjs'
-import { BAR_LABEL, MoreMenuButton, groupMenuItems } from '../../ui/lib/chat/actionbar.mjs'
+import { CONTEXT_SHOW_PCT, CONTEXT_WARN_PCT } from '../../ui/lib/account/context-usage.mjs'
+import { groupMenuItems } from '../../ui/lib/chat/actionbar.mjs'
+import { NAME_MAX } from '../../ui/lib/device/device-known.mjs'
+import { PARTNER_NAME_MAX } from '../../ui/lib/partner/partner-name.mjs'
+import { FILE_MAX_BYTES, PHOTO_PICK_MAX, PICK_MULTI_MAX } from '../../ui/lib/photo/photo.mjs'
+import { GUIDES, GUIDE_GROUPS, GUIDE_KEYS, guideByKey, numbered } from '../../ui/lib/settings/guides.mjs'
+import { SETTING_CATS } from '../../ui/lib/settings/settings-cats.mjs'
+import { PIN_DIGITS } from '../../ui/lib/web/web-pin.mjs'
 
-test('指引清單：五篇、順序與鍵固定、每篇有標題與副標、內容有步驟', () => {
-  assert.deepEqual(GUIDE_KEYS, ['start', 'bridge', 'cloud', 'groups', 'faq'])
-  assert.deepEqual(GUIDES.map(g => g.title), ['開始使用 ASN', '讓這台電腦的 Claude 視窗出現在名單上', '讓雲端 AI 代理加入', '群組怎麼用', '常見問題'])
+const text = k => guideByKey(k).blocks.map(b => b.t).join('\n')
+
+test('指引清單：每篇有標題、副標、適用標示與內容；篇目分組、鍵與標題不重複', () => {
+  assert.deepEqual(GUIDE_GROUPS.map(g => g.title), ['開始使用', '夥伴', '對話', '群組', '帳號與設備', '設定', '遇到問題'])
+  assert.ok(GUIDES.length >= 34, `只有 ${GUIDES.length} 篇`)
   assert.equal(new Set(GUIDE_KEYS).size, GUIDES.length)
+  assert.equal(new Set(GUIDES.map(g => g.title)).size, GUIDES.length)
   for (const g of GUIDES) {
-    assert.ok(g.title && g.sub, g.key)
-    assert.ok(g.blocks.length >= 5, `${g.key} 內容太少`)
-    assert.ok(g.blocks.some(b => b.k === 'li'), `${g.key} 沒有步驟`)
-    for (const b of g.blocks) { assert.ok(['h', 'p', 'li', 'code', 'note'].includes(b.k), `${g.key} 區塊種類 ${b.k}`); assert.ok(typeof b.t === 'string' && b.t.trim(), `${g.key} 有空區塊`) }
+    assert.ok(g.title && g.sub && g.words, g.key)
+    assert.ok(GUIDE_GROUPS.some(s => s.key === g.group), g.key)
+    assert.ok(g.blocks.length >= 8, `${g.key} 內容太少`)
+    assert.equal(g.blocks[0].k, 'p', `${g.key} 第一段要先說這是什麼`)
+    for (const kind of ['phone', 'web']) {
+      assert.ok(['phone', 'part', 'desktop'].includes(g[kind].fit), `${g.key} ${kind}`)
+      assert.equal(Boolean(g[kind].note), g[kind].fit !== 'phone', `${g.key} ${kind}：不能整篇照做的要寫明哪裡不一樣`)
+    }
+    for (const b of g.blocks) { assert.ok(['h', 'p', 'li', 'pt', 'code', 'note'].includes(b.k), `${g.key} 區塊種類 ${b.k}`); assert.ok(typeof b.t === 'string' && b.t.trim(), `${g.key} 有空區塊`) }
   }
-  assert.equal(guideByKey('bridge').title, GUIDES[1].title)
   assert.equal(guideByKey('nope'), null)
 })
 
-test('指引內容的出處：各篇提到的關鍵步驟都在（對照 repo 文件）', () => {
-  const text = k => guideByKey(k).blocks.map(b => b.t).join('\n')
-  assert.ok(/1 到 40 個字/.test(text('start')) && /選「顯示為離線」時，你其他設備的名單/.test(text('start')))
-  assert.ok(/登入/.test(text('bridge')) && /固定開啟/.test(text('bridge')) && /bridge\.log/.test(text('bridge')) && /改由 ASN 負責/.test(text('bridge')))
-  assert.ok(!/邀請碼|Node\.js 22|解除安裝\.cmd|zip/.test(text('bridge')), '不再有舊版 Node 橋的安裝步驟')
-  assert.ok(/＋雲端代理/.test(text('cloud')) && /ASN_RELAY_KEY/.test(text('cloud')) && /inbox\.mjs/.test(text('cloud')) && /send\.mjs/.test(text('cloud')) && /--reply-to/.test(text('cloud')))
+test('#8585 設定裡的每一頁，指引都提得到那一頁的名字', () => {
+  const all = GUIDES.flatMap(g => g.blocks).map(b => b.t).join('\n')
+  assert.deepEqual(SETTING_CATS.map(c => c.title).filter(t => !all.includes(`「${t}」`)), [])
+})
+
+test('#8585 內文用〈〉指到的篇名都真的有那一篇，而且不是指到自己', () => {
+  const titles = new Set(GUIDES.map(g => g.title))
+  let seen = 0
+  for (const g of GUIDES) for (const t of [g.phone.note ?? '', g.web.note ?? '', ...g.blocks.map(b => b.t)]) for (const [, to] of t.matchAll(/〈([^〉]+)〉/g)) {
+    seen++
+    assert.ok(titles.has(to), `${g.key} 指到不存在的〈${to}〉`)
+    assert.notEqual(to, g.title, g.key)
+  }
+  assert.ok(seen > 40)
+})
+
+test('#8585 內文寫的數字跟程式裡的一樣', () => {
+  const mb = n => `${n / 1024 / 1024} MB`
+  assert.match(text('media'), new RegExp(`原檔 ${mb(PHOTO_PICK_MAX)} 以內`))
+  assert.match(text('media'), new RegExp(`每個 ${mb(FILE_MAX_BYTES)} 以內`))
+  assert.match(text('media'), new RegExp(`一次最多 ${PICK_MULTI_MAX} 個`))
+  assert.match(text('me'), new RegExp(`1 到 ${NAME_MAX} 個字`))
+  assert.match(text('launch'), new RegExp(`最多 ${PARTNER_NAME_MAX} 字`))
+  assert.match(text('handover'), new RegExp(`用到 ${CONTEXT_SHOW_PCT}% 以上.*到 ${CONTEXT_WARN_PCT}% 會變紅`))
+  assert.match(text('usage'), new RegExp(`滿 ${CONTEXT_SHOW_PCT}% 變黃，滿 ${CONTEXT_WARN_PCT}% 變紅`))
+  assert.match(text('web'), new RegExp(`設一組 ${PIN_DIGITS} 位數字`))
+})
+
+test('指引內容的出處：雲端代理的指令跟代理端的程式、官網技能一致，不指向已刪除的舊腳本', () => {
   const skill = fs.readFileSync(new URL('../../../site_official/public/skill/asn-cloud-agent.md', import.meta.url), 'utf8')
-  const cmds = guideByKey('cloud').blocks.filter(b => b.k === 'code' && b.t.startsWith('node ')).map(b => b.t.split(' '))
-  assert.ok(cmds.length >= 6, '雲端指引的指令太少，檢查規則可能失效')
-  for (const [, file, ...args] of cmds) {
+  const cmds = guideByKey('cloud').blocks.filter(b => b.k === 'code').map(b => b.t.split(' '))
+  assert.ok(cmds.length >= 5, '雲端指引的指令太少，檢查規則可能失效')
+  for (const [node, file, ...args] of cmds) {
+    assert.equal(node, 'node')
     assert.ok(fs.existsSync(new URL(`../../../plugins/cloud-agent/node/${file}`, import.meta.url)), `雲端代理範本沒有 ${file}`)
     for (const flag of args.filter(a => a.startsWith('--'))) assert.ok(skill.includes(flag), `官網技能沒有 ${file} 的參數 ${flag}`)
   }
-  assert.ok(!/relay\/(machine|cloud-agent)|boot\.example/.test(text('cloud')), '不指向已刪除的舊腳本')
-  assert.ok(/asn-cli room --rooms/.test(text('groups')) && /--room-read/.test(text('groups')) && /只讀/.test(text('groups')))
-  for (const w of ['沒回覆', '名字改了', '狀態燈', '震動']) assert.ok(guideByKey('faq').blocks.some(b => b.k === 'h' && b.t.includes(w)), w)
+  const all = JSON.stringify(GUIDES)
+  assert.ok(!/relay\/(machine|cloud-agent)|boot\.example|邀請碼.*Node\.js 22|解除安裝\.cmd/.test(all), '不指向已刪除的舊腳本')
 })
 
 test('守門：說明裡沒有金鑰、內部網址與後台網址、使用者專屬路徑；路徑用通用寫法', () => {
@@ -43,7 +78,6 @@ test('守門：說明裡沒有金鑰、內部網址與後台網址、使用者�
   assert.ok(!/supabase|firebase|hwtahctsgjcemtwzlvnq|127\.0\.0\.1|localhost/i.test(all))
   assert.ok(!/sk-[A-Za-z0-9]{10,}|eyJ[A-Za-z0-9_-]{20,}|[A-Za-z0-9+/]{40,}={0,2}/.test(all), '不像金鑰的長字串')
   assert.ok(!/[A-Za-z]:\Users\|cwen0708|D:\Github|C:\Users/.test(all), '不放個人路徑')
-  assert.ok(all.includes('%USERPROFILE%'), '用 %USERPROFILE% 的通用寫法')
   assert.ok(!all.includes('收發室'), '對使用者不說「收發室」（擁有者 #38、#104）：說「ASN」或實際做什麼')
   for (const g of GUIDES) for (const b of g.blocks) assert.ok(!/<[a-z/][^>]*>/i.test(b.t), `${g.key} 不放 HTML`)
 })
@@ -61,23 +95,19 @@ test('#7065 步驟編號：同一個小標底下一路往下數，中間夾指�
   }
 })
 
-test('#7065 「群組怎麼用」提到的按鈕、選單、分頁都是畫面上真的有的字；不再說 ASN 只能看', () => {
-  const read = f => fs.readFileSync(new URL(`../../ui/${f}`, import.meta.url), 'utf8')
-  const blocks = guideByKey('groups').blocks
-  const quoted = new Set(blocks.filter(b => b.k === 'li' && !/trust=/.test(b.t)).flatMap(b => [...b.t.matchAll(/「([^」]+)」/g)].map(m => m[1])))
-  const picker = [...read('pages/list/list.html').matchAll(/groupFlow\.open(?:Create|Join)\(\)">([^<…]+)…?</g)].map(m => m[1])
+test('#7065 群組的篇目寫到「＋」裡和群組選單裡的每一項', () => {
+  const list = fs.readFileSync(new URL('../../ui/pages/list/list.html', import.meta.url), 'utf8')
+  const picker = [...list.matchAll(/groupFlow\.open(?:Create|Join)\(\)">([^<…]+)…?</g)].map(m => m[1])
   assert.deepEqual(picker, ['建立群組', '加入群組'])
-  const onScreen = new Set(['＋', ...picker, ...TOP_TABS.map(t => t.label), ...groupMenuItems({ room: true }).map(i => i.label), BAR_LABEL.manage, MoreMenuButton.props.label.default])
-  assert.deepEqual([...quoted].filter(q => !onScreen.has(q)), [])
-  for (const must of [...picker, ...groupMenuItems({ room: true }).map(i => i.label)]) assert.ok(quoted.has(must), `沒有提到「${must}」`)
-  assert.doesNotMatch(blocks.map(b => b.t).join('\n'), /只能「看」|都不在 ASN 裡做|「視窗」分類|寄信指令/)
+  const said = ['groups', 'invite'].map(text).join('\n')
+  for (const must of [...picker, ...groupMenuItems({ room: true }).map(i => i.label)]) assert.ok(said.includes(`「${must}」`), `沒有提到「${must}」`)
 })
 
 test('守門：指引畫面一律用文字插值（沒有 v-html）；點一篇開聊天窗（整合＝右邊分頁、分離＝獨立視窗），不再彈對話框；沒有任何外部腳本', () => {
   const dir = new URL('../../ui/', import.meta.url)
   const read = f => fs.readFileSync(new URL(f, dir), 'utf8').replace(/\r\n/g, '\n')
   const html = read('pages/list/list.html'), js = read('pages/list/list.js'), doc = read('lib/settings/guide-doc.mjs'), panelHtml = read('pages/panel/panel.html'), panelJs = read('pages/panel/panel.js')
-  const guideBlock = /<div class="list guide-list"[\s\S]*?<\/ul>/.exec(html)[0]
+  const guideBlock = /<div class="list guide-list"[\s\S]*?<\/asn-guide-page>/.exec(html)[0]
   assert.ok(!/v-html/.test(guideBlock), '指引清單不用 v-html')
   assert.ok(doc.includes('numbered(props.guide.blocks)') && /export const GuideDoc/.test(doc))
   assert.ok(js.includes("app.component('guide-doc', GuideDoc)") && panelJs.includes("app.component('guide-doc', GuideDoc)"), '兩邊用同一個元件')

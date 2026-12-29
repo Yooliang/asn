@@ -1,6 +1,8 @@
 use crate::poll_pace::*;
+use std::path::Path;
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use tokio::time::Instant;
 
 const SECS: fn(u64) -> Duration = Duration::from_secs;
 const MS: fn(u64) -> Duration = Duration::from_millis;
@@ -128,6 +130,48 @@ async fn _6208_告訴畫面_放慢才開口_恢復說一次要不要補拉_沒�
     assert!(TELL_EVERY * 2 < TELL_GOOD_FOR, "漏一次通知不會讓畫面先跳回原節奏");
 }
 
+#[tokio::test]
+async fn _8011_門鈴接著才多帶名單那一格_斷了立刻再送一次不帶的_沒放慢時門鈴怎麼變都不出聲() {
+    let pace = PollPace::default();
+    let said = Arc::new(Mutex::new(vec![]));
+    let to = said.clone();
+    let task = tokio::spawn(pace.watch().tell(move |v| to.lock().unwrap().push(v)));
+    let mut turns = vec![];
+    let steps: [&dyn Fn(); 9] = [
+        &|| pace.bell(true),
+        &|| pace.bell(false),
+        &|| drop(pace.set(Health::Well, yes)),
+        &|| pace.bell(true),
+        &|| pace.bell(true),
+        &|| pace.bell(false),
+        &|| pace.bell(true),
+        &|| drop(pace.set(Health::Away, yes)),
+        &|| pace.bell(false),
+    ];
+    for step in steps {
+        step();
+        tokio::time::sleep(MS(50)).await;
+        turns.push(std::mem::take(&mut *said.lock().unwrap()));
+    }
+    task.abort();
+    let mail = serde_json::json!({"mail_ms": 600_000, "for_ms": 150_000, "pull": false});
+    let list = serde_json::json!({"mail_ms": 600_000, "list_ms": 300_000, "for_ms": 150_000, "pull": false});
+    let away = serde_json::json!({"mail_ms": null, "for_ms": 0, "pull": false});
+    assert_eq!(turns, [vec![], vec![], vec![mail.clone()], vec![list.clone()], vec![], vec![mail], vec![list], vec![away], vec![]]);
+}
+
+#[tokio::test]
+async fn _8011_門鈴接上或斷掉不會讓其他迴圈提早到期或補拉() {
+    let pace = PollPace::default();
+    let mut polls = pace.watch();
+    pace.set(Health::Well, yes);
+    pace.bell(true);
+    pace.bell(false);
+    assert!(!within(150, polls.due(Poll::Command, SECS(60), Instant::now())).await);
+    assert!(!within(50, polls.refill()).await);
+    assert!(polls.is_slow());
+}
+
 #[test]
 fn _6208_畫面放慢收信時_代收的門檻跟著放寬_不會誤以為畫面當掉() {
     let pace = PollPace::default();
@@ -142,7 +186,7 @@ fn _6208_畫面放慢收信時_代收的門檻跟著放寬_不會誤以為畫面
 
 #[test]
 fn _6208_守門_每個有後援輪詢的迴圈都問同一份節奏_在線與名單回報不問() {
-    let read = |p: &str| std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src").join(p)).unwrap();
+    let read = |p: &str| std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("src").join(p)).unwrap();
     for (file, fragment) in [
         ("bridge/mod/start_run.rs", "polls.due(crate::poll_pace::Poll::Mail, poll_dur, pulled)"),
         ("bridge/mod/start_run.rs", "if slow => { core.pull_unpushed(now()).await;"),
@@ -151,19 +195,61 @@ fn _6208_守門_每個有後援輪詢的迴圈都問同一份節奏_在線與名
         ("lib/setup.rs", "acct_remote::report_loop(r.link.polls.watch(), std::time::Duration::from_secs(5), every, move || login_turned("),
         ("accounts/headless_acct.rs", "acct_remote::report_loop(polls, Duration::from_secs(5), Duration::from_secs(300),"),
         ("accounts/headless_acct.rs", "let polls = relay.link.polls.watch();"),
-        ("secret_remote/desktop.rs", "polls.due(Poll::Command, Duration::from_secs(60), Instant::now())"),
-        ("lib/term_cmds.rs", "polls.due(poll_pace::Poll::Command, gap, std::time::Instant::now())"),
+        ("secret_remote/desktop.rs", "polls.due(Poll::Command, Duration::from_secs(60), tokio::time::Instant::now())"),
+        ("lib/term_cmds.rs", "polls.due(poll_pace::Poll::Command, gap, tokio::time::Instant::now())"),
         ("view/perm_remote.rs", "polls.every(crate::poll_pace::Poll::Command, std::time::Duration::from_secs(tracker.take_every_secs()))"),
         ("view/view_poll.rs", "&wake, &mut polls)"),
-        ("device/fp_show.rs", "polls.due(Poll::Command, Duration::from_secs(OPEN_POLL_SECS), Instant::now())"),
+        ("device/fp_show.rs", "polls.due(Poll::Command, Duration::from_secs(OPEN_POLL_SECS), tokio::time::Instant::now())"),
         ("lib/setup.rs", "r.link.polls.screen_stale(stale)"),
         ("lib/setup.rs", "r.link.polls.watch().tell("),
+        ("bridge/mod/start_run.rs", "link_run::hear_with_bell(rings, url, topic, move |up| rooms_bell.store(up,"),
+        ("lib/setup.rs", "link_run::hear_with_bell(rings, url, topic, move |up| r.link.polls.bell(up), move |ring| {"),
     ] {
         assert!(read(file).contains(fragment), "{file} 要走共用的節奏：{fragment}");
     }
-    for (file, fragment) in [("relay/presence_loop.rs", "poll_pace"), ("relay/presence_loop.rs", "polls."), ("bridge/mod/start_run.rs", "polls.due(crate::poll_pace::Poll::Mail, roster")] {
+    for (file, fragment) in [("relay/presence_loop.rs", "poll_pace"), ("relay/presence_loop.rs", "polls."), ("bridge/mod/start_run.rs", "polls.due(crate::poll_pace::Poll::Mail, roster"), ("bridge/mod/start_run.rs", "polls.bell(")] {
         assert!(!read(file).contains(fragment), "{file} 不能跟著放慢");
     }
     assert!(read("bridge/mod/start_run.rs").contains("_ = roster.tick() => core.refresh_roster(now()).await"));
     assert!(read("inbox_mode.rs").contains("_ = roster_t.tick() => roster_once("));
+}
+
+#[cfg(desktop)]
+#[tokio::test(start_paused = true)]
+async fn _8823_時鐘快轉一小時_帳號回報照五分鐘問十三次_用標準時鐘只會問一次() {
+    let wake = tokio::sync::Notify::new();
+    let asked = Arc::new(Mutex::new(0u32));
+    let count = asked.clone();
+    let run = crate::acct_remote::report_loop_on(&wake, PollWatch::still(), Duration::ZERO, SECS(300), || async { false }, move || {
+        *count.lock().unwrap() += 1;
+        async { Ok::<(), String>(()) }
+    });
+    let _ = tokio::time::timeout(SECS(3600) + MS(1), run).await;
+    assert_eq!(*asked.lock().unwrap(), 13);
+}
+
+#[tokio::test(start_paused = true)]
+async fn _8823_時鐘快轉_節奏的等候跟著快轉時鐘走() {
+    let pace = PollPace::default();
+    let mut polls = pace.watch();
+    let from = Instant::now();
+    assert!(!within(59_999, polls.due(Poll::Command, SECS(60), from)).await);
+    assert!(within(1, polls.due(Poll::Command, SECS(60), from)).await);
+}
+
+#[test]
+fn _8823_守門_有後援輪詢的迴圈記時間一律用可快轉的時鐘() {
+    let read = |p: &str| std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("src").join(p)).unwrap();
+    for file in ["view/perm_remote.rs", "accounts/acct_remote/reporting.rs", "secret_remote/desktop.rs", "lib/term_cmds.rs", "device/fp_show.rs", "view/view_wake.rs", "inbox_mode.rs"] {
+        let body = read(file);
+        let body = body.split("mod tests {").next().unwrap();
+        let loose = body.matches("Instant::now()").count();
+        let tokio = body.matches("tokio::time::Instant::now()").count();
+        let imported = body.contains("use tokio::time::Instant;");
+        assert!(!body.contains("std::time::Instant::now()"), "{file} 的迴圈記時間要用 tokio 的時鐘，快轉量請求才準");
+        assert!(imported || loose == tokio, "{file} 的迴圈記時間要用 tokio 的時鐘，快轉量請求才準");
+    }
+    let run = read("bridge/mod/start_run.rs");
+    assert!(run.contains("let mut pulled = tokio::time::Instant::now();"));
+    assert!(!run.contains("pulled = std::time::Instant::now()") && !run.contains("asked = std::time::Instant::now()"));
 }
