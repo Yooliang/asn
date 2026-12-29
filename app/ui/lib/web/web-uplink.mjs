@@ -1,5 +1,5 @@
 import { LINK_VERSION } from '../link/link-core.mjs'
-import { RETRY_KEY_OF, RETRY_SAFE_ACTIONS } from './action-retry.mjs'
+import { RETRY_KEY_OF, RETRY_SAFE_ACTIONS, RETRY_UNLESS } from './action-retry.mjs'
 
 export const UPLINK_MAX_BYTES = 240 * 1024
 export const LINK_TOKEN_ACTION = 'link_token'
@@ -8,7 +8,7 @@ const UNDONE = new Set(['https_only', 'busy', 'rate_limited', 'too_large', 'web_
 const UNSURE = new Set(['timeout', 'unreachable', 'response_too_large'])
 
 export function canResend(action, params) {
-  if (RETRY_SAFE_ACTIONS.includes(action)) return true
+  if (RETRY_SAFE_ACTIONS.includes(action)) return !(RETRY_UNLESS[action] ?? []).some(k => (params?.[k] ?? null) !== null)
   if (!Object.hasOwn(RETRY_KEY_OF, action)) return false
   const key = params?.[RETRY_KEY_OF[action]]
   if (action === 'room_read') return typeof key === 'string' ? /^\d{1,15}$/.test(key) : Number.isInteger(key) && key >= 0

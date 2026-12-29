@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { describe, decide } from '../collector/pack-lib.mjs';
 import { whyNot } from '../collector/pack-rules.mjs';
 import { readView } from '../collector/pack.mjs';
-import { full, M0, mainCommit, overview, pass, pr, say, sha, TEN, world } from '../test-helpers/pack-world.mjs';
+import { moreChecksQuery, olderCommentsQuery, packQuery } from '../collector/queries.mjs';
+import { commit, full, M0, mainCommit, overview, pass, pr, say, sha, TEN, world } from '../test-helpers/pack-world.mjs';
 
 const FLOW = '.github/workflows/a.yml';
 const BY_HAND = /這張要人工合/;
@@ -141,4 +142,62 @@ test('#8239 留言超過 60 則往前翻頁讀完：兩席齊能進包，最前�
   assert.match(whyNot(view.prs[0]).join(), /有沒解決的退回/);
   const clean = { ...view.prs[0], comments: { totalCount: 125, nodes: view.prs[0].comments.nodes.slice(1) } };
   assert.equal(whyNot(clean).join(), '');
+});
+
+const NODE = 'ASN Node 測試';
+const twice = (late = 'SUCCESS') => [
+  ...Array.from({ length: 78 }, (_, i) => [NODE, `job-${i}`, i % 9 ? 'SUCCESS' : 'CANCELLED']),
+  ...Array.from({ length: 78 }, (_, i) => [NODE, `job-${i}`, i === 77 ? late : 'SUCCESS']),
+];
+async function readChecks(checks, { head = sha(1), moved = head, stuck = false } = {}) {
+  const tip = { ...commit(checks), checkSuites: commit().checkSuites };
+  const all = tip.statusCheckRollup.contexts.nodes;
+  const page = (from) => ({ commits: { nodes: [{ commit: { ...tip, statusCheckRollup: { contexts: { totalCount: all.length, nodes: all.slice(from, from + 100), pageInfo: { hasNextPage: from + 100 < all.length, endCursor: `cur${from + 100}` } } } } }] } });
+  const node = { ...pr(11, { head }), ...page(0) };
+  const asked = [];
+  const github = {
+    graphql: async (query) => {
+      const after = Number(/contexts\(first:100,after:"cur(\d+)"\)/.exec(query)?.[1] ?? 0);
+      asked.push(after);
+      if (after) assert.match(query, /p11:pullRequest\(number:11\)\{headRefOid /);
+      return { repository: after
+        ? { p11: { headRefOid: moved, ...page(stuck ? 0 : after) } }
+        : { p11: { state: 'OPEN', ...node }, mainline: { target: { history: { nodes: [] } } } } };
+    },
+    vouch: async (nodes) => nodes,
+  };
+  const view = await readView(github, overview([node]), null);
+  return { asked, why: whyNot(view.prs[0]).join(), seen: view.prs[0].commits.nodes[0].commit.statusCheckRollup.contexts.nodes.length };
+}
+
+test('#8889 整套檢查跑過兩次、超過 100 筆：往後翻頁讀完，每一項看最後一次，能進包', async () => {
+  assert.deepEqual(await readChecks(twice()), { asked: [0, 100], why: '', seen: 156 });
+});
+
+test('#8889 第 101 筆以後沒過或還在跑：照樣擋下', async () => {
+  assert.match((await readChecks(twice('FAILURE'))).why, /檢查沒過/);
+  assert.match((await readChecks(twice('run'))).why, /檢查還沒跑完/);
+});
+
+test('#8889 翻頁途中換了版本，或一直翻到同一頁：不算讀完，這一輪不進包', async () => {
+  for (const odd of [{ moved: sha(2) }, { stuck: true }]) {
+    const { asked, why, seen } = await readChecks(twice(), odd);
+    assert.deepEqual([asked, seen], [[0, 100], 100]);
+    assert.match(why, /檢查項目看不完整/);
+  }
+});
+
+test('#8889 沒超過 100 筆的不多問', async () => {
+  assert.deepEqual((await readChecks(twice().slice(78))).asked, [0]);
+});
+
+test('翻頁的查詢括號成對，兩張一起問時各用各的位置', () => {
+  const list = [{ number: 11, at: 'a' }, { number: 12, at: 'b' }];
+  for (const text of [packQuery([11]), olderCommentsQuery(list), moreChecksQuery(list)]) {
+    let depth = 0;
+    for (const c of text) { depth += { '{': 1, '}': -1 }[c] ?? 0; assert.ok(depth >= 0); }
+    assert.equal(depth, 0);
+  }
+  assert.match(packQuery([11]), /pageInfo\{hasNextPage endCursor\}/);
+  assert.match(moreChecksQuery(list), /number:11\).*after:"a"[^]*number:12\).*after:"b"/);
 });
