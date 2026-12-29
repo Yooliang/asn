@@ -1,5 +1,5 @@
 use super::super::mail::{from_address, is_person_mail};
-use super::super::partner_ops::{SUBMIT_NO_RESEND, SUBMIT_REMOVED, TORN_READ_GRACE_MS};
+use super::super::partner_ops::{MailFrom, SUBMIT_NO_RESEND, SUBMIT_REMOVED, TORN_READ_GRACE_MS};
 use super::typed_turn::Turn;
 use super::*;
 
@@ -36,7 +36,7 @@ impl Stage {
     }
 }
 
-pub(in crate::bridge) type OwnerSubmitter = Arc<dyn Fn(&PartnerId, &str, &str, (&str, bool), &str, &dyn Fn() -> Result<(), String>) -> SubmitOutcome + Send + Sync>;
+pub(in crate::bridge) type OwnerSubmitter = Arc<dyn Fn(&PartnerId, &str, &str, MailFrom<'_>, &str, &dyn Fn() -> Result<(), String>) -> SubmitOutcome + Send + Sync>;
 
 const SUBMIT_IDLE_PATIENCE_MS: u64 = 5 * 60_000;
 
@@ -86,7 +86,7 @@ impl SubmitState {
     }
 
     pub(super) fn use_ops(&mut self, ops: Arc<PartnerOps>) {
-        self.submitter = Some(Arc::new(move |partner: &PartnerId, sid: &str, id: &str, mail_from: (&str, bool), text: &str, mark: &dyn Fn() -> Result<(), String>| ops.submit_owner_mail(partner, sid, id, mail_from, text, mark)));
+        self.submitter = Some(Arc::new(move |partner: &PartnerId, sid: &str, id: &str, mail_from: MailFrom<'_>, text: &str, mark: &dyn Fn() -> Result<(), String>| ops.submit_owner_mail(partner, sid, id, mail_from, text, mark)));
     }
 }
 
@@ -164,7 +164,7 @@ impl TypedBook {
         self.entries.lock().unwrap().values().filter_map(|e| e.turn.as_ref().map(|t| t.sid.clone())).collect()
     }
 
-    fn since(&self, id: &str) -> Option<u64> {
+    pub(super) fn since(&self, id: &str) -> Option<u64> {
         self.entries.lock().unwrap().get(id).map(|e| e.at)
     }
 
@@ -254,12 +254,13 @@ impl Core {
     async fn submit_owner_mail(&mut self, send: OwnerSubmitter, m: &Mail, to: &PartnerId, sid: &str, text: &str) -> Typed {
         let (from, reply) = (from_address(m), m.expects_reply == Some(true));
         let before = self.turn_before(m, to, sid);
+        let track = before.is_some();
         let (book, partner, id, body, sid_owned, now) = (self.typed_book.clone(), to.clone(), m.id.to_string(), text.to_string(), sid.to_string(), self.now);
         let ask = before.as_ref().map_or_else(|| id.clone(), |t| t.ask(&id));
         let asked = ask.clone();
         let joined = tokio::task::spawn_blocking(move || {
             let mark = || book.set(&id, Stage::Typing, now);
-            send(&partner, &sid_owned, &asked, (from.as_str(), reply), &body, &mark)
+            send(&partner, &sid_owned, &asked, MailFrom { from: &from, reply, track }, &body, &mark)
         })
         .await;
         let outcome = match joined {
@@ -295,7 +296,7 @@ impl Core {
         }
     }
 
-    fn follow_turn(&mut self, id: &str, turn: Option<Turn>) -> bool {
+    pub(super) fn follow_turn(&mut self, id: &str, turn: Option<Turn>) -> bool {
         let Some(turn) = turn else { return false };
         if let Err(e) = self.typed_book.follow(id, turn) {
             self.log.line(&format!("id={id} cannot note which turn it went into, done as soon as it is sent: {e}"));
@@ -309,7 +310,7 @@ impl Core {
     }
 
     pub(super) fn resume_flight(&mut self, id: &str) {
-        let Some(turn) = self.typed_book.turn(id).filter(|t| t.landed.is_none()) else { return };
+        let Some(turn) = self.typed_book.turn(id).filter(|t| t.landed.is_none() && !t.receipt) else { return };
         let list = self.owner_submit.flights.entry(turn.sid.clone()).or_default();
         if !list.iter().any(|f| f.mail_id == *id) {
             list.push(Flight { ask: turn.ask(id), mail_id: id.into(), from: turn.from, name: turn.name, sid: turn.sid, at: self.typed_book.since(id).unwrap_or(self.now), told: false, torn_since: None });
@@ -372,7 +373,14 @@ impl Core {
         age >= SUBMIT_HARD_MAX_MS || (age >= SUBMIT_IDLE_PATIENCE_MS && state == "idle")
     }
 
+    fn flight_landed(&self, f: &Flight) -> bool {
+        self.letter_went_in(&f.sid, &f.mail_id, f.at)
+    }
+
     fn flight_released(&self, f: &Flight) -> bool {
+        if self.flight_landed(f) {
+            return true;
+        }
         match roster::mod_flight_view(&self.cfg.status_dir, &f.sid, &f.ask) {
             roster::FlightView::Gone | roster::FlightView::Answered(..) => true,
             roster::FlightView::Torn => false,
@@ -381,6 +389,9 @@ impl Core {
     }
 
     fn flight_verdict(&self, f: &Flight) -> Verdict {
+        if self.flight_landed(f) {
+            return Verdict::Sent;
+        }
         match roster::mod_flight_view(&self.cfg.status_dir, &f.sid, &f.ask) {
             roster::FlightView::Answered(true, _) => Verdict::Sent,
             roster::FlightView::Answered(false, detail) if detail.contains(SUBMIT_NO_RESEND) || detail.contains(SUBMIT_REMOVED) => Verdict::Unsure,
@@ -454,6 +465,10 @@ impl Core {
     pub(super) async fn settle_typed(&mut self, m: &Mail, stage: Stage) -> Option<String> {
         match stage {
             Stage::Sent | Stage::Told => {
+                self.ack_ids(&[m.id.clone()]).await;
+                None
+            }
+            Stage::Typing | Stage::Unsure if self.typed_after_all(m) => {
                 self.ack_ids(&[m.id.clone()]).await;
                 None
             }

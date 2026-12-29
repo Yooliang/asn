@@ -2,7 +2,8 @@ use super::typed_mail::Stage;
 use super::*;
 use crate::i18n::text;
 use crate::ledger_pace::{TURN_GONE_MS, TURN_SETTLE_MS, TURN_START_MS};
-use roster::ModTurn;
+use crate::bridge::engines::LetterSeen;
+use roster::{LetterStep, ModTurn};
 
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct Turn {
@@ -13,6 +14,7 @@ pub(super) struct Turn {
     pub(super) landed: Option<u64>,
     pub(super) from: (String, String),
     pub(super) name: String,
+    pub(super) receipt: bool,
     pub(super) given: Option<u64>,
 }
 
@@ -22,7 +24,11 @@ impl Turn {
     }
 
     pub(super) fn save(&self) -> Value {
-        json!({ "sid": self.sid, "pid": self.pid, "before": self.before, "busy": self.busy, "landed": self.landed, "from": [self.from.0, self.from.1], "name": self.name, "given": self.given })
+        let mut v = json!({ "sid": self.sid, "pid": self.pid, "before": self.before, "busy": self.busy, "landed": self.landed, "from": [self.from.0, self.from.1], "name": self.name, "given": self.given });
+        if self.receipt {
+            v["receipt"] = json!(true);
+        }
+        v
     }
 
     pub(super) fn read(v: &Value) -> Option<Turn> {
@@ -35,6 +41,7 @@ impl Turn {
             landed: v["landed"].as_u64(),
             from: (own(&v["from"][0])?, own(&v["from"][1])?),
             name: own(&v["name"])?,
+            receipt: v["receipt"] == true,
             given: v["given"].as_u64(),
         })
     }
@@ -86,6 +93,7 @@ impl Core {
             landed: None,
             from: (m.from_node.clone(), m.from_agent.clone().unwrap_or_default()),
             name: w.name.clone(),
+            receipt: false,
             given: Some(self.now),
         })
     }
@@ -112,6 +120,63 @@ impl Core {
             self.follow_slip(id);
         }
         true
+    }
+
+    pub(super) fn deliver_followed(&mut self, m: &Mail, partner: &PartnerId, to: &str, text: &str) -> Result<(), String> {
+        let eng = self.engine_of(Some(partner));
+        let Some(engines) = self.engines.clone().filter(|_| eng != "claude" && self.ledger_slip(&m.id)) else {
+            return self.deliver_at(&m.id, Some(partner), to, text);
+        };
+        let Some((sid, pid)) = engines.deliver_followed(&eng, partner, &m.id, to, text)? else {
+            self.active.insert(partner.clone(), self.now);
+            return Ok(());
+        };
+        self.active.insert(partner.clone(), self.now);
+        self.record_typed(&m.id, Stage::Sent);
+        let turn = Turn { sid, pid, before: String::new(), busy: false, landed: None, from: (m.from_node.clone(), m.from_agent.clone().unwrap_or_default()), name: to.to_string(), receipt: true, given: None };
+        self.follow_turn(&m.id, Some(turn));
+        Ok(())
+    }
+
+    fn letter_step(&self, sid: &str, id: &str, given: u64) -> Result<Option<LetterStep>, roster::Torn> {
+        Ok(roster::mod_letter(&self.cfg.status_dir, sid, id)?.filter(|s| !matches!(s, LetterStep::Fail(at) if *at < given)))
+    }
+
+    pub(super) fn letter_went_in(&self, sid: &str, id: &str, given: u64) -> bool {
+        matches!(self.letter_step(sid, id, given), Ok(Some(LetterStep::In | LetterStep::Over | LetterStep::Fail(_))))
+    }
+
+    pub(super) fn typed_after_all(&mut self, m: &Mail) -> bool {
+        let Some(to) = m.to_agent.as_deref().and_then(|t| self.partner_at(t)) else { return false };
+        let Some(sid) = self.window(Some(&to)).and_then(|w| w.session_id.clone()) else { return false };
+        let given = self.typed_book.since(&m.id).unwrap_or(self.now);
+        if !self.letter_went_in(&sid, &m.id, given) {
+            return false;
+        }
+        let Some(turn) = self.turn_before(m, &to, &sid) else { return false };
+        let turn = Turn { given: Some(given), ..turn };
+        self.record_typed(&m.id, Stage::Sent);
+        self.follow_turn(&m.id, Some(turn))
+    }
+
+    async fn watch_receipt(&mut self, id: &str, turn: &Turn) {
+        let Some(seen) = self.engines.as_ref().and_then(|e| e.letter_seen(&turn.sid, id)) else {
+            let now = self.now;
+            if self.ledger_slip_mut(id).is_some_and(|s| s.rest.replace(now).is_none()) {
+                self.log.line(&format!("id={id} cannot read how far {} got with it, looking again until it can", turn.name));
+            }
+            return;
+        };
+        if turn.landed.is_none() && matches!(seen, LetterSeen::Entered { .. } | LetterSeen::Over) {
+            self.turn_landed(id).await;
+        }
+        let waited = turn.landed.is_some_and(|t| self.now.saturating_sub(t) >= TURN_START_MS);
+        match seen {
+            LetterSeen::Over => self.finish_typed(id).await,
+            LetterSeen::Entered { ran: false } if waited => self.finish_typed(id).await,
+            LetterSeen::Queued | LetterSeen::Entered { .. } => {}
+            LetterSeen::Cut => self.cut_turn(id).await,
+        }
     }
 
     async fn turn_failed(&mut self, id: &str) {
@@ -142,13 +207,30 @@ impl Core {
                 self.finish_typed(&id).await;
                 continue;
             };
-            let Some(landed) = turn.landed else {
+            if turn.receipt {
+                self.watch_receipt(&id, &turn).await;
+                continue;
+            }
+            let Ok(step) = self.letter_step(&turn.sid, &id, turn.given.unwrap_or(0)) else { continue };
+            let went_in = matches!(step, Some(LetterStep::In | LetterStep::Over | LetterStep::Fail(_)));
+            if went_in && turn.landed.is_none() {
+                self.turn_landed(&id).await;
+            }
+            let Some(landed) = turn.landed.or(went_in.then_some(self.now)) else {
                 self.resume_flight(&id);
                 continue;
             };
             let Ok(doc) = roster::mod_turn(&self.cfg.status_dir, &turn.sid) else { continue };
             let alive = self.roster.iter().any(|w| w.pid == turn.pid && w.session_id.as_deref() == Some(turn.sid.as_str()));
-            let end = turn_end(doc.as_ref(), &turn, landed, alive, self.now);
+            let guess = turn_end(doc.as_ref(), &turn, landed, alive, self.now);
+            let ended = doc.is_some_and(|d| d.ended);
+            let end = match step {
+                Some(LetterStep::Over) => TurnEnd::Over,
+                Some(LetterStep::Fail(_)) => if alive { TurnEnd::Failed } else { TurnEnd::Cut },
+                Some(LetterStep::In) if alive && !ended => self.rested(&id, guess),
+                Some(LetterStep::Lost) if alive && guess == TurnEnd::Cut => TurnEnd::Over,
+                _ => guess,
+            };
             match self.surely_gone(&id, end) {
                 TurnEnd::Open | TurnEnd::Gone => {}
                 TurnEnd::Over => {
@@ -159,6 +241,17 @@ impl Core {
                 TurnEnd::Failed => self.turn_failed(&id).await,
             }
         }
+    }
+
+    fn rested(&mut self, id: &str, guess: TurnEnd) -> TurnEnd {
+        let now = self.now;
+        let Some(slip) = self.ledger_slip_mut(id) else { return guess };
+        if !matches!(guess, TurnEnd::Over | TurnEnd::Failed) {
+            slip.rest = None;
+            return guess;
+        }
+        let since = *slip.rest.get_or_insert(now);
+        if now.saturating_sub(since) >= TURN_START_MS { guess } else { TurnEnd::Open }
     }
 
     fn surely_gone(&mut self, id: &str, end: TurnEnd) -> TurnEnd {
@@ -213,7 +306,7 @@ mod tests {
     const T: u64 = 1_700_000_000_000;
 
     fn hand(before: &str, busy: bool) -> Turn {
-        Turn { sid: "sess-1".into(), pid: 7, before: before.into(), busy, landed: Some(T), from: ("P".into(), "u:1".into()), name: "甲".into(), given: None }
+        Turn { sid: "sess-1".into(), pid: 7, before: before.into(), busy, landed: Some(T), from: ("P".into(), "u:1".into()), name: "甲".into(), receipt: false, given: None }
     }
 
     fn doc(state: &str, turn: &str, at: u64) -> ModTurn {
