@@ -39,9 +39,13 @@ fn open(bytes: &[u8]) -> Result<DynamicImage, String> {
     limits.max_image_height = Some(MAX_SIDE);
     limits.max_alloc = Some(MAX_ALLOC);
     reader.limits(limits);
-    let mut decoder = reader.into_decoder().map_err(broken)?;
+    decode_oriented(reader).map_err(broken)
+}
+
+pub fn decode_oriented(reader: ImageReader<Cursor<&[u8]>>) -> Result<DynamicImage, image::ImageError> {
+    let mut decoder = reader.into_decoder()?;
     let turned = decoder.orientation().unwrap_or(Orientation::NoTransforms);
-    let mut img = DynamicImage::from_decoder(decoder).map_err(broken)?;
+    let mut img = DynamicImage::from_decoder(decoder)?;
     img.apply_orientation(turned);
     Ok(img)
 }
