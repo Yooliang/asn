@@ -21,7 +21,7 @@ const run = (name, fn) => test(name, async () => {
 
 run('#6219 網頁連上先報自己的種類與版本，真的常駐層認得就只推內文、指令換成門鈴', async w => {
   const s = await opened(w)
-  assert.deepEqual(s.sent[0], { v: 1, t: 'hello', kind: 'web', ver: '0.4.1' })
+  assert.deepEqual(s.sent[0], { v: 1, t: 'hello', kind: 'web', ver: '0.4.1', news: 1 })
   await settle()
   const layer = new AccountLink(fakeState(), { ASN_LINK_ENABLED: '1' })
   const { server } = await accept(layer, inner({ 'x-asn-link-node': ME.id }))
@@ -30,7 +30,7 @@ run('#6219 網頁連上先報自己的種類與版本，真的常駐層認得就
   const [{ rings }] = w.tabs
   const woken = async frame => { rings.length = 0; layer.push([ME.id], frame); await settle(); return rings }
   assert.deepEqual(await woken(mail(1)), [{ kind: 'mail' }])
-  assert.deepEqual(await woken({ v: 1, t: 'cmd', kind: 'perm_req' }), [{ kind: null }])
+  assert.deepEqual(await woken({ v: 1, t: 'cmd', kind: 'perm_req' }), [{ kind: 'perm_req' }])
   assert.equal(said(w, '網頁沒有本機指令'), 0)
   assert.deepEqual(w.logs, [])
 })
