@@ -224,7 +224,7 @@ test('list.js 第三批：已搬的指令不再直接 invoke、走具名出口�
     'set_tray_unread', 'set_presence', 'set_now_playing', 'ads_fetch', 'term_remote_offer_answer', 'term_remote_offer_send', 'term_remote_withdraw', 'term_remote_pending', 'open_url', 'open_link']
   for (const c of moved) assert.ok(!s.includes("invoke('" + c + "'"), `${c} 還在 list.js 直接呼叫`)
   assert.ok(src(path.join(UI, 'pages/panel/panel.js')).includes('knownDeviceApi.ownFingerprintQr()'), 'knownDeviceApi.ownFingerprintQr()（panel.js）')
-  for (const api of ['logViewApi.relayLogPaths(', 'knownDeviceApi.list()', 'knownDeviceApi.setLoginOk(', 'knownDeviceApi.forget(', 'termRemoteApi.offerSend(', 'termRemoteApi.withdraw(', 'termRemoteApi.pending()',
+  for (const api of ['logViewApi.relayLogPaths(', 'knownDevicesApi.list()', 'knownDeviceApi.setLoginOk(', 'knownDevicesApi.forget(', 'termRemoteApi.offerSend(', 'termRemoteApi.withdraw(', 'termRemoteApi.pending()',
     'linkApi.openLink(', 'adOpener(caps, linkApi)', 'linkApi.invitePending()', 'trayApi.setUnread(', 'trayApi.setPresence(', 'trayApi.setNowPlaying(', 'trayApi.adsFetch()', 'termRemoteErrorText(']) assert.ok(s.includes(api), api)
   assert.deepEqual([...s.matchAll(/(?<![\w.$])invoke\('([a-z_]+)'/g)].map(x => x[1]), [])
   const ex = src(path.join(UI, 'lib/core/tauri.mjs'))
