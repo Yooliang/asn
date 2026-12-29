@@ -198,7 +198,6 @@
     "app/ui/lib/notice/hold-press.mjs": 1,
     "app/ui/lib/onboard/onboard.mjs": 4,
     "app/ui/lib/partner/partner-notice.mjs": 1,
-    "app/ui/lib/photo/photo-zoom.mjs": 1,
     "app/ui/lib/photo/photo.mjs": 1,
     "app/ui/lib/rooms/groups.mjs": 1,
     "app/ui/lib/rooms/room-hub.mjs": 3,

@@ -86,6 +86,7 @@ const CHECK = `databaseId name status conclusion startedAt completedAt checkSuit
 const rollup = (page = '', after = '') => `statusCheckRollup{contexts(first:100${after}){totalCount nodes{... on CheckRun{${CHECK}}}${page}}}`;
 const ROLLUP = rollup();
 const NEXT = ' pageInfo{hasNextPage endCursor}';
+const changed = (after = '') => `files(first:100${after}){totalCount nodes{path changeType}${NEXT}}`;
 const RUNS = (n) => `checkSuites(first:${n}){totalCount nodes{databaseId status conclusion branch{name} workflowRun{event workflow{name}}}}`;
 const IN_REPO = `repository(owner:"${OWNER}",name:"${REPO_NAME}")`;
 
@@ -109,7 +110,7 @@ export const OVERVIEW = `query{${IN_REPO}{
 const FOR_PACK = `fragment ForPack on PullRequest{number title body state author${WHO} isDraft headRefOid headRefName baseRefName isCrossRepository mergeable
   labels(first:30){nodes{name}} closingIssuesReferences(first:20){nodes{number repository{nameWithOwner}}}
   timelineItems(last:50,itemTypes:[LABELED_EVENT]){nodes{... on LabeledEvent{createdAt actor${WHO} label{name}}}}
-  files(first:100){totalCount nodes{path changeType}}
+  ${changed()}
   comments(last:60){totalCount nodes{${SAID}} pageInfo{hasPreviousPage startCursor}} commits(last:1){nodes{commit{${rollup(NEXT)} ${RUNS(40)}}}}}`;
 export const packQuery = (numbers) => `query{${IN_REPO}{
   ${numbers.map((n) => `p${n}:pullRequest(number:${n}){...ForPack}`).join('\n  ')}
@@ -122,6 +123,10 @@ export const olderCommentsQuery = (list) => `query{${IN_REPO}{
 
 export const moreChecksQuery = (list) => `query{${IN_REPO}{
   ${list.map(({ number, at }) => `p${number}:pullRequest(number:${number}){headRefOid commits(last:1){nodes{commit{${rollup(NEXT, `,after:${JSON.stringify(at)}`)}}}}}`).join('\n  ')}
+}}`;
+
+export const moreFilesQuery = (list) => `query{${IN_REPO}{
+  ${list.map(({ number, at }) => `p${number}:pullRequest(number:${number}){headRefOid ${changed(`,after:${JSON.stringify(at)}`)}}`).join('\n  ')}
 }}`;
 
 export const BODIES = `query($ids:[ID!]!){nodes(ids:$ids){... on IssueComment{id body}}}`;
