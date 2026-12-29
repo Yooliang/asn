@@ -70,7 +70,7 @@ impl Unsure {
     }
 
     pub fn clear_if_rejected(&self, e: &str) {
-        let status: Option<u16> = e.split(" HTTP ").nth(1).and_then(|r| r.split_whitespace().next()).and_then(|n| n.parse().ok());
+        let status = super::http_status(e);
         if !self.existed && matches!(status, Some(400..=499)) && status != Some(408) {
             self.done();
         }

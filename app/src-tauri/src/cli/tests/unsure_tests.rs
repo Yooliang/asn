@@ -202,3 +202,18 @@ fn 本趟新建的記號_查詢失敗就刪掉_不擋之後照原樣寄() {
     assert_ne!(go(&f.env, &["send", "--room", "財務小組", "--body", "x"], "").0, 0);
     assert!(marks(&f).is_empty(), "還沒寄出就失敗，本趟新建的記號要刪掉");
 }
+
+#[test]
+fn 後台拒絕的原文以狀態碼開頭也認得_記號刪掉_逾時的留著_8735() {
+    use crate::cli::unsure::Unsure;
+    let d = tempfile::tempdir().unwrap();
+    let left = |err: &str| {
+        let u = Unsure::find(d.path(), "m", 1);
+        assert!(!u.existed && u.keep(&[], 1));
+        u.clear_if_rejected(err);
+        let n = read_dir_names(&d.path().join("unsure")).len();
+        u.done();
+        n
+    };
+    assert_eq!([left("HTTP 403 {}"), left("send HTTP 403 {}"), left("send HTTP 408 {}"), left("send HTTP 500 {}")], [0, 0, 1, 1]);
+}
