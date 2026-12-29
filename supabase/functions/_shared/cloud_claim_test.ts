@@ -100,7 +100,7 @@ Deno.test("#4161 8 碼只能在已登入的 ASN 核准：四個動作網頁版�
   const from = src.indexOf("DEVICE_CODE_ACTIONS.has(action)) {");
   const branch = src.slice(from, src.indexOf("ACCOUNT_ACTIONS.has(action)", from + 40));
   assert(from > 0 && branch.includes("handleDeviceCodeAction("));
-  assertEquals(/cors|OPTIONS|"origin"/i.test(branch), false);
+  assertEquals(/cors|OPTIONS|access-control|"origin"/i.test(branch), false);
 });
 
 Deno.test("#3521 從帳號卡的「雲端」格配對：approve 帶帳號就綁定，信箱轉小寫；不帶不送新參數；格式不對 400 不碰資料庫", async () => {
