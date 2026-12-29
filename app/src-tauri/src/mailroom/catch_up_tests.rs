@@ -211,7 +211,7 @@ fn _8823_電腦手機的啟動真的開了十分鐘補漏_不只電腦() {
     let call = "catch_up::run(&rc.link.polls, call, |line| elog!(\"{line}\")).await";
     assert_eq!(setup.matches(call).count(), 1, "啟動要開補漏迴圈，失敗原文進 log");
     let at = setup.find(call).unwrap();
-    let block = &setup[setup[..at].rfind("tauri::async_runtime::spawn(async move {").unwrap()..at];
+    let block = &setup[setup[..at].rfind("async_runtime::spawn(async move {").unwrap()..at];
     assert!(block.contains("r.signed_optional(action, body, Some(&token)).await"), "補漏用簽過名的請求打後台");
     assert!(!block.contains("cfg(desktop)"), "手機也要開");
 }
