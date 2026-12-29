@@ -127,7 +127,7 @@ export async function confirmLocalNotice() {
 
 const remoteMine = ref({}), remoteErr = reactive({}), remoteUnread = ref(false)
 export const remoteFlow = createRemoteUpdateFlow({
-  mine: remoteMine, errs: remoteErr, unread: remoteUnread, errorText: plainMessage, isHidden: () => !rosterScreen.visible(),
+  mine: remoteMine, errs: remoteErr, unread: remoteUnread, errorText: plainMessage, isHidden: () => !rosterScreen.visible(), pace: listPace,
   api: { remoteStatus: () => updateApi.remoteStatus(), remoteRequest: node => updateApi.remoteRequest(node) },
 })
 const refreshRemoteUpd = remoteFlow.refresh
@@ -246,6 +246,9 @@ if (!info.shot) {
     if (rosterScreen.visible()) void refreshRemoteUpd().then(scheduleRemoteUpd)
     else scheduleRemoteUpd()
   })
+  const askRemoteUpd = () => { if (rosterScreen.visible()) void remoteFlow.look() }
+  listPace.onTurn(() => { if (listPace.resuming()) askRemoteUpd() })
+  listPace.onChanged('remote_update', askRemoteUpd)
 }
 
 const roomLeft = createRoomLeftWatch({
