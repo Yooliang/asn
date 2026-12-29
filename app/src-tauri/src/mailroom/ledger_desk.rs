@@ -248,10 +248,12 @@ fn answered(ledger: &Ledger, member: &str, mail_id: &str, now: i64) -> Answer<Va
         }
         if let Some(seq) = room.hot.iter().find(|r| is_msg(r) && r["msg"]["legacy_id"] == mail_id).map(seq_of) {
             let letter = &room.letters(member)[seq.to_string()];
-            if letter["by"] == BRIDGE && letter["end"].is_null() {
-                return Ok(json!({"ok": true, "left": true}));
-            }
+            let bridge_holds = letter["by"] == BRIDGE && letter["end"].is_null();
             drop(room);
+            if bridge_holds {
+                let got = ledger_mark(ledger, &book, member, &json!({"step": "replied", "by": "reply", "seqs": [seq]}), now);
+                return passed(got).map(|_| json!({"ok": true, "left": true}));
+            }
             return passed(ledger_mark(ledger, &book, member, &json!({"step": "done", "replied": true, "by": "reply", "seqs": [seq]}), now));
         }
     }
