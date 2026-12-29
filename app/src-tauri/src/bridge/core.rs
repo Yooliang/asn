@@ -472,6 +472,8 @@ pub struct Core {
     rooms_behind: bool,
     pub(super) rooms_bell: Arc<std::sync::atomic::AtomicBool>,
     ops_none: bool,
+    pub(super) roster_sent: Option<(String, tokio::time::Instant)>,
+    pub(super) partner_sent: Option<(String, tokio::time::Instant)>,
     pub retry_at: Option<u64>,
     cursors: Cursors,
     held: HeldStore,
@@ -652,6 +654,12 @@ fn default_legacy_src() -> Arc<dyn Fn() -> Vec<String> + Send + Sync> {
     } else {
         Arc::new(crate::envc::used_legacy)
     }
+}
+
+pub(crate) const ROSTER_REST_MAX: std::time::Duration = std::time::Duration::from_secs(3600);
+
+pub(super) fn resting(sent: Option<&(String, tokio::time::Instant)>, print: &str) -> bool {
+    sent.is_some_and(|(p, at)| p == print && at.elapsed() < ROSTER_REST_MAX)
 }
 
 impl Core {

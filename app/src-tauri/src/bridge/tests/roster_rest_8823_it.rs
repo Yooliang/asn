@@ -1,0 +1,95 @@
+use super::*;
+use crate::poll_pace::Health;
+
+async fn desk(live: bool) -> H {
+    let fr = FakeRelay::start();
+    fr.st.lock().unwrap().partner_resp = Some(json!({"ok": true, "partners": []}));
+    let work = tempfile::tempdir().unwrap();
+    let sessions = tempfile::tempdir().unwrap();
+    put_session(sessions.path(), 5000, "小幫手", "idle", 100);
+    let relay = Relay::new(fr.url.clone(), "fake-test-key".into(), "T".into(), "T-ASN".into());
+    let relay = Arc::new(if live { relay.with_presence_live() } else { relay });
+    let sink = Arc::new(FakeSink::default());
+    let alive: Arc<dyn Fn(u32) -> bool + Send + Sync> = Arc::new(|p| p < 90_000);
+    let mut core = Core::new(cfg(work.path(), sessions.path()), relay.clone(), sink.clone(), NONCE, Arc::new(BridgeLog::new(None)), alive, T0);
+    core.set_created(Arc::new(|p| Some(u64::from(p))));
+    core.set_elevated_check(Arc::new(|_| false));
+    relay.live_for_test(600_000);
+    relay.link.polls.set(Health::Well, || true);
+    relay.link.polls.caught(true);
+    H { core, fr, sink, work, sessions }
+}
+
+fn posts(h: &H) -> (usize, usize) {
+    (h.fr.rosters().len(), h.fr.st.lock().unwrap().partner_posts.len())
+}
+
+#[tokio::test]
+async fn _8823_補漏接住而且後台說名單沒變_每分鐘那次名單和夥伴同步都不整份報_有變照報() {
+    let mut h = desk(true).await;
+    h.core.refresh_roster(T0).await;
+    assert_eq!(posts(&h), (1, 1), "第一次照報");
+    assert_eq!(h.core.relay.roster_names(), Some(vec!["小幫手".to_string(), "T-ASN".to_string()]), "報過的名字交給補漏帶去");
+    h.core.refresh_roster(T0 + 60_000).await;
+    assert_eq!(posts(&h), (2, 2), "還沒聽到後台說名單沒變，照報");
+    h.core.relay.note_roster_kept(Some(true));
+    for i in 2..12 {
+        h.core.refresh_roster(T0 + i * 60_000).await;
+    }
+    assert_eq!(posts(&h), (2, 2), "後台說名單沒變：十分鐘都不整份報");
+    put_session(h.sessions.path(), 5000, "小幫手", "busy", 200);
+    h.core.refresh_roster(T0 + 13 * 60_000).await;
+    assert_eq!(posts(&h), (3, 2), "狀態變了名單照報；夥伴同步的內容沒變，照樣不報");
+    h.core.relay.note_roster_kept(Some(false));
+    h.core.refresh_roster(T0 + 14 * 60_000).await;
+    assert_eq!(posts(&h), (4, 3), "後台說名單對不上：兩支都照報");
+}
+
+#[tokio::test]
+async fn _8823_補漏失敗_斷線_沒有在線有效期_舊後台沒回名單沒變_名單都照每分鐘報() {
+    for case in ["補漏失敗", "斷線", "沒有效期", "舊後台"] {
+        let mut h = desk(case != "沒有效期").await;
+        h.core.refresh_roster(T0).await;
+        h.core.relay.note_roster_kept(if case == "舊後台" { None } else { Some(true) });
+        match case {
+            "補漏失敗" => h.core.relay.resume_heard("resume", &Err("resume HTTP 500".into())),
+            "斷線" => {
+                h.core.relay.link.polls.set(Health::Lost, || true);
+            }
+            _ => {}
+        }
+        for i in 1..4 {
+            h.core.refresh_roster(T0 + i * 60_000).await;
+        }
+        assert_eq!(posts(&h), (4, 4), "{case}");
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn _8823_名單一樣也最多一小時整份報一次() {
+    let at = tokio::time::Instant::now();
+    let sent = ("{}".to_string(), at);
+    assert!(crate::bridge::core::resting(Some(&sent), "{}"));
+    assert!(!crate::bridge::core::resting(Some(&sent), "{\"a\":1}"), "內容不同");
+    assert!(!crate::bridge::core::resting(None, "{}"), "還沒報過");
+    tokio::time::advance(std::time::Duration::from_secs(3599)).await;
+    assert!(crate::bridge::core::resting(Some(&sent), "{}"));
+    tokio::time::advance(std::time::Duration::from_secs(1)).await;
+    assert!(!crate::bridge::core::resting(Some(&sent), "{}"), "滿一小時照報");
+}
+
+#[tokio::test]
+async fn _8823_補漏帶上報過的名單名字_後台回的名單沒變記下來_只有補漏那支會帶() {
+    let h = desk(true).await;
+    let r = &h.core.relay;
+    assert_eq!(r.resume_asking("resume", Some(json!({"cursor": {}}))), Some(json!({"cursor": {}})), "還沒報過名單就不帶");
+    r.note_roster_names(vec!["小幫手".into(), "T-ASN".into()]);
+    assert_eq!(r.resume_asking("resume", Some(json!({"cursor": {}}))), Some(json!({"cursor": {}, "roster_names": ["小幫手", "T-ASN"]})));
+    assert_eq!(r.resume_asking("room_list", None), None);
+    r.resume_heard("room_list", &Ok(json!({"roster_kept": true})));
+    assert!(!r.roster_may_rest(), "別支的回覆不算");
+    r.resume_heard("resume", &Ok(json!({"v": 1, "roster_kept": true})));
+    assert!(r.roster_may_rest());
+    r.resume_heard("resume", &Ok(json!({"v": 1})));
+    assert!(!r.roster_may_rest(), "舊後台沒回這欄就不算");
+}
