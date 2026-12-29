@@ -61,8 +61,9 @@ import { PROJECT_DIM } from '../../lib/roster/dims.mjs'
 import { needsAccounts } from '../../lib/partner/row-line.mjs'
 import { openProjectHead } from './project-menu.mjs'
 import { reactive, ref, computed, watch, onBeforeUnmount } from './boot.mjs'
+import { createPacedQuery } from '../../lib/core/paced-query.mjs'
 import {
-  autoCheck, autostart, browserNotify, chatPins, closeTo, devPrefs, frame, info, meStore, notifyPrefs, savedMe, showNowPlaying, skin, trayOk
+  autoCheck, autostart, browserNotify, chatPins, closeTo, devPrefs, frame, info, listPace, meStore, notifyPrefs, savedMe, showNowPlaying, skin, trayOk
 } from './startup-prefs.mjs'
 import {
   asnLastMap, asnMap, cloudOnline, cloudStateMap, conn, core, dims, friends,friendsAct, hub, launchUnseen, narrowBack, narrowFourth, narrowFourthSt, narrowSetSt, narrowSheetGate, nodeFacts, nodeKinds, nodeNames, nodeOrder, realNames, pane, rosterMiss, rosterReady,
@@ -72,6 +73,7 @@ import {
   cliStatus, cliTools, launchPending, listSeen, refreshCliTools, remoteLaunchers, remoteMachines,
   stateLog
 } from './launch-state.mjs'
+import { listScreen } from './list-screen.mjs'
 import {
   closeLaunchPicker, dlgLoginOut, dlgModels, dlgVendors, launchDeviceRowsList, launchPicker, launchPickerKey,
   openPartnerDlg, partnerDlg, partnerModels, pickPartnerModel
@@ -355,7 +357,14 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
       linkApi.openLink(site.url).catch(e => console.info('[ASN] 開啟官網失敗', String(e?.message ?? e)))
     }
     const devicesOpen = () => ['devices', 'accounts'].includes(normalizeCatKey(ui.panel.setting)) || (fourthViewing.value && fourthPage.value?.kind === 'acct')
-    setInterval(() => { void accounts.refreshQuota(); if ((devicesOpen() || needsAccounts(dims.rowLine)) && listSeen()) void accounts.refreshRoster() }, ROSTER_POLL_MS)
+    const accountsPace = createPacedQuery({ run: () => accounts.refreshRoster(), shownMs: () => listPace.floor(ROSTER_POLL_MS) })
+    let accountsOwed = false
+    const accountsWanted = () => (devicesOpen() || needsAccounts(dims.rowLine)) && listSeen()
+    const accountsAgain = () => { accountsOwed = !accountsWanted(); if (!accountsOwed) void accountsPace.wake(true) }
+    setInterval(() => { void accounts.refreshQuota(); if (!accountsWanted()) return; if (accountsOwed) accountsAgain(); else void accountsPace.tick() }, ROSTER_POLL_MS)
+    listScreen.onVisibility(() => { if (accountsOwed) accountsAgain() })
+    listPace.onTurn(accountsAgain)
+    listPace.onChanged('accounts', accountsAgain)
     watch(() => needsAccounts(dims.rowLine), on => { if (on && listSeen()) void accounts.refreshRoster() })
     watch(devicesOpen, on => { if (on) void accounts.refreshLogin() })
     setInterval(() => { if (devicesOpen() && listSeen()) void accounts.refreshLogin() }, NOTICE_POLL_MS)
