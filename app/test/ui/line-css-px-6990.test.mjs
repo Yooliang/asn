@@ -69,9 +69,9 @@ test('#6990 line.css 寫死的字級只剩畫面規範五之二例外表上的�
   assert.deepEqual(problems(CSS), [])
 })
 
-test('#6990 line.css 字級變數恰 25 處、間距變數恰 67 處，換回寫死 px 就紅', () => {
+test('#6990 line.css 字級變數恰 25 處、間距變數恰 70 處，換回寫死 px 就紅', () => {
   assert.equal(tokenUses(CSS, 'fs'), 25)
-  assert.equal(tokenUses(CSS, 'sp'), 67)
+  assert.equal(tokenUses(CSS, 'sp'), 70)
   const fontPx = declarations(CSS).filter(d => d.prop === 'font-size' || d.prop === 'font').filter(d => pxOf(d.value).length).map(d => `${d.selectors[0]} ${d.value}`)
   assert.deepEqual(fontPx, [':root[data-skin="line"] .ad-new 600 10px/16px var(--font-ui)', ':root[data-skin="line"] .buddy .dp.xs>span 18px'])
 })
@@ -90,7 +90,7 @@ test('#6990 守門抓得到換回寫死、表外新值，不誤抓例外與合�
   assert.equal(problems(CSS + '\n:root[data-skin="line"] .x{padding:0 17px}').length, 1)
   assert.equal(problems(CSS + '\n:root[data-skin="line"] .x{font-size:13px}').length, 1)
   assert.equal(problems(CSS + '\n:root[data-skin="line"] .x{scroll-margin-top:9px}').length, 1)
-  assert.notEqual(tokenUses(once('padding:var(--sp-2) var(--sp-3)', 'padding:2px var(--sp-3)'), 'sp'), 67)
+  assert.notEqual(tokenUses(once('padding:var(--sp-2) var(--sp-3)', 'padding:2px var(--sp-3)'), 'sp'), 70)
   assert.deepEqual(problems(CSS + '\n:root[data-skin="line"] .x{padding:3px 42px;margin:-15px 0 0;gap:calc(8px + 1vw);border:5px solid;width:19px;font-size:inherit}'), [])
   assert.deepEqual(problems('/* .a{font-size:13px} */ .b{content:"padding:9px"}'), [])
 })
