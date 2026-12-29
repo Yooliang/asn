@@ -24,6 +24,10 @@ impl Relay {
             ui_inbox_ms: AtomicU64::new(0), started_ms: crate::heartbeat::now_ms(), spool: Mutex::new(vec![]), presence_kind: std::sync::OnceLock::new(), trouble: Mutex::new(None),
             #[cfg(desktop)]
             presence_link: Default::default(),
+            #[cfg(desktop)]
+            update_handed: crate::handed::Handed::of(None),
+            #[cfg(desktop)]
+            update_unsure: AtomicBool::new(false),
         }
     }
 
@@ -146,6 +150,12 @@ impl Relay {
         if let Some(ready) = ready_field {
             body["presence_ready"] = json!(ready);
         }
+        #[cfg(desktop)]
+        let asked = crate::handed::asking();
+        #[cfg(desktop)]
+        {
+            body["again"] = json!(true);
+        }
         match self.api_with("asn_presence", Some(body), timeout).await {
             Ok(v) => {
                 self.presence_ok.store(true, Ordering::Relaxed);
@@ -156,6 +166,9 @@ impl Relay {
                     self.log_line("asn_presence recovered: back to normal interval");
                 }
                 if v.get("update_requested").and_then(Value::as_bool) == Some(true) {
+                    #[cfg(desktop)]
+                    self.note_update(v.get("update_request"), asked);
+                    #[cfg(not(desktop))]
                     self.update_requested.store(true, Ordering::SeqCst);
                 }
                 if let Some(ask) = setup_ask_of(&v) {
@@ -204,7 +217,24 @@ impl Relay {
         self.api_with("push_unregister", Some(json!({})), Duration::from_secs(5)).await.map(|_| ()).map_err(|_| "push_unregister_failed".to_string())
     }
 
-    /// 取走「要求更新」的旗標（有就回 true，並清掉，不會重複觸發）
+    #[cfg(desktop)]
+    fn note_update(&self, request: Option<&Value>, asked: Duration) {
+        use crate::handed::Got;
+        let got = request.map_or(Got::Do, |r| self.update_handed.got(r, asked, &Default::default()));
+        match got {
+            Got::Do => self.update_requested.store(true, Ordering::SeqCst),
+            Got::Refuse(_) => self.update_unsure.store(true, Ordering::SeqCst),
+            Got::Had => {}
+        }
+    }
+
+    #[cfg(desktop)]
+    pub(super) async fn report_unsure_update(&self) {
+        if self.update_unsure.load(Ordering::SeqCst) && self.try_report_update_result(false, crate::handed::UNSURE).await {
+            self.update_unsure.store(false, Ordering::SeqCst);
+        }
+    }
+
     pub fn take_update_request(&self) -> bool {
         self.update_requested.swap(false, Ordering::SeqCst)
     }
@@ -593,18 +623,23 @@ impl Relay {
     }
 }
 
-type Shape = fn(&Value) -> bool;
-const MUST_HAVE: [(&str, &str, Shape); 6] = [
-    ("send", "id", Value::is_string),
-    ("room_post", "seq", Value::is_u64),
-    ("list", "members", Value::is_array),
-    ("room_list", "rooms", Value::is_array),
-    ("inbox", "messages", Value::is_array),
-    ("inbox_peek", "messages", Value::is_array),
-];
+#[derive(serde::Deserialize)]
+struct MustHaveTable {
+    must_have: std::collections::BTreeMap<String, (String, String)>,
+}
+
+fn must_have() -> &'static std::collections::BTreeMap<String, (String, String)> {
+    static TABLE: std::sync::OnceLock<MustHaveTable> = std::sync::OnceLock::new();
+    &TABLE.get_or_init(|| serde_json::from_str(include_str!("../../../../supabase/functions/_shared/action_retry.json")).expect("action_retry.json")).must_have
+}
 
 fn from_backend(action: &str, v: &Value) -> bool {
-    MUST_HAVE.iter().find(|(known, _, _)| *known == action).is_none_or(|(_, key, shape)| v.get(key).is_some_and(shape))
+    must_have().get(action).is_none_or(|(key, shape)| v.get(key).is_some_and(|got| match shape.as_str() {
+        "string" => got.is_string(),
+        "count" => got.is_u64(),
+        "list" => got.is_array(),
+        _ => false,
+    }))
 }
 
 fn reply_json(action: &str, status: u16, text: &str) -> Option<Value> {
