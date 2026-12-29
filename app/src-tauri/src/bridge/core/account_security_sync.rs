@@ -27,7 +27,7 @@ fn failing_now(dir: &Path, failed: bool) -> bool {
 }
 
 pub(in crate::bridge) fn due(now: u64, last: u64, slow: bool) -> bool {
-    last == 0 || now >= last.saturating_add(if slow { SYNC_EVERY_MS } else { RETRY_UNREAD_MS })
+    last == 0 || !super::super::clock_step::in_last(now, last, if slow { SYNC_EVERY_MS } else { RETRY_UNREAD_MS })
 }
 
 impl Core {

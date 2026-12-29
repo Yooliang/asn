@@ -35,7 +35,7 @@ issue #12 第二期。目標：打開 ASN ＝ 這台設備的收發室就上線�
 | 收發室 worker：`claude -p`、三個工具、系統提示、nonce、BRIDGE-FORWARD、SENT／FAIL／REPLY 解析、漏寫 SENT 的補救、假 nonce 重啟（`engines/claude.mjs`） | `worker.rs`（`Parser` 純函式＋`ProcWorker` 子程序監督） | 已搬 |
 | worker 子程序無視窗、記 PID、結束只關自己的（`windowsHide`、`mailbox.pid`） | `worker.rs`（`.no_window()`、`mailbox.pid`、`stop()` 只關記下的 PID） | 已搬 |
 | ack 時機、去重、`onSent`／`onFail`、轉交逾時 | `core.rs` | 已搬 |
-| 回覆對應 `onReply`：優先序、遲到回覆、對不上轉最近交辦者、通知信的回覆丟掉 | `core.rs` `on_reply` | 已搬 |
+| 回覆對應 `onReply`：優先序、遲到回覆、對不上轉最近交辦者（寫了信件編號的不轉，只寄給那封信的寄件人或寫明的收件人）、通知信的回覆丟掉 | `core.rs` `on_reply` | 已搬 |
 | 代寄 `[RELAY 寄信]`／`[RELAY 回信]`、缺 `reply=` 的拒絕與通知 | `core.rs` `on_reply`／`send_new`／`refuse_send`／`tell_window` | 已搬 |
 | 逾時通知：timeout／window-closed／busy-idle-grace／busy-max、30 分鐘合併、`replied/`、`sent/` 記號 | `core.rs` `judge_timeout`／`notice_no_reply`／`tick`（記號檔名 sha1 與 `sent-mark.mjs` 位元組一致，測試用 Node 算出的向量鎖住） | 已搬 |
 | 遲到回覆保留期與筆數上限 | `core.rs` `tick`／`evict_notified` | 已搬 |

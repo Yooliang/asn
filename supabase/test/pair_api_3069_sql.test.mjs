@@ -68,7 +68,7 @@ test('#3069 開關關著：開不了、列表與在線回報沒有多欄位；�
   await s.db.query(`insert into relay.attachments(id, tenant_id, owner_node, kind, mime, name, bytes, storage_path, status, room_id, room_seq) values
     ('${T1}', '${T1}', '${PHN}', 'file', 'text/plain', 'a.txt', 1, 'p/a', 'ready', $1, 1)`, [room])
   const list = () => s.rpc('asn_relay_group_list', { p_node: PHN, p_owner: false, p_signed_user: U1 })
-  const seen = () => s.rpc('asn_relay_asn_presence_set', { p_node: PC, p_window: '桌機的畫面', p_version: '0.4.1', p_status: 'online', p_psm: null })
+  const seen = async () => (({ bell_topics, bell_due_ms, ...rest }) => rest)(await s.rpc('asn_relay_asn_presence_set', { p_node: PC, p_window: '桌機的畫面', p_version: '0.4.1', p_status: 'online', p_psm: null }))
   assert.deepEqual(await seen(), { ok: true, dm_rooms: true })
   assert.deepEqual((await list()).pairs.map(p => p.room), [room])
   await s.rpc('asn_relay_dm_rooms_set', { p_user: U1, p_on: false })

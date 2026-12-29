@@ -260,6 +260,32 @@ for (const [name, make] of [['poll.py', cloud], ['Muse', muse]]) {
     assert.deepEqual(linesOf(path.join(at.home, 'inbox.jsonl')).map(m => m.body), ['關掉後的'])
   }))
 
+  test(`#5162 ${name} 有別的程式在寫本機帳本：帳本裡的對話留給它，不從信箱另存一份`, scene({}, async (w, at) => {
+    w.pair('dm-1')
+    await at.poll()
+    fs.writeFileSync(path.join(at.home, 'ledger/node.writer.pid'), JSON.stringify({ pid: process.pid, start: null }))
+    w.say('dm-1', '一'); w.pair('dm-2', '小真', 'p_1'); w.say('dm-2', '不在帳本裡的')
+    await at.poll()
+    assert.deepEqual(linesOf(path.join(at.home, 'inbox.jsonl')).map(m => m.body), ['不在帳本裡的'])
+  }))
+
+  test(`#5162 ${name} 這一輪中途出錯：還沒輪到的對話仍算帳本的，後台不給讀的那個照舊收`, scene({}, async (w, at) => {
+    for (const id of ['dm-1', 'dm-2', 'dm-3']) w.pair(id)
+    await at.poll()
+    for (const id of ['dm-1', 'dm-2', 'dm-3']) w.say(id, id)
+    const real = w.st.extra
+    w.st.extra = (action, p) => {
+      if (action === 'room_read' && p.by_node && p.room === 'dm-1') return [403, { error: 'not_member' }]
+      if (action === 'room_read' && p.by_node && p.room === 'dm-2') return [200, { messages: [], views: [] }]
+      return real(action, p)
+    }
+    await at.poll()
+    assert.deepEqual(linesOf(path.join(at.home, 'inbox.jsonl')).map(m => m.body), ['dm-1'])
+    w.st.extra = real
+    await at.poll()
+    assert.deepEqual((await at.list()).map(m => m.body).sort(), ['dm-1', 'dm-2', 'dm-3'])
+  }))
+
   test(`#5162 ${name} 第四次退回就放棄：替寄件人寄一封失敗通知，前三次不寄`, scene({}, async (w, at) => {
     w.pair('dm-1')
     await at.poll()

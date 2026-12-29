@@ -162,10 +162,11 @@ impl Worker {
             if r.as_ref().err().map(|e| e.code == "auth").unwrap_or(false) && !dropped.is_empty() {
                 self.log(format!("存著的對話 {dropped} 重開後仍然 401：丟掉它，改開新對話再試一次"));
                 self.i.store.clear(&cfg);
+                let prompt = admin::handover_prompt(&crate::partner::id::DisplayName::new(&cfg.name), &format!("前任的對話（{dropped}）綁著過期的登入，重開後仍然 401，已改開新對話。"), &self.history(Some(&job.id)));
                 let (prev_preamble, prev_handover) = {
                     let mut s = self.st.lock().unwrap();
                     let prev = (s.need_preamble, s.handover.clone());
-                    let mut words = admin::handover_prompt(&crate::partner::id::DisplayName::new(&cfg.name), &format!("前任的對話（{dropped}）綁著過期的登入，重開後仍然 401，已改開新對話。"), &self.history(Some(&job.id)));
+                    let mut words = prompt;
                     if let Some(unsaid) = prev.1.as_deref() {
                         words.push_str(&format!("\n\n{unsaid}"));
                     }
