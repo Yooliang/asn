@@ -368,7 +368,6 @@ pub(super) fn setup(app: &mut tauri::App, ctx: SetupCtx) -> Result<(), Box<dyn s
                                 Err(f) => Err(format!("no signing token: {f:?}")),
                             };
                             r.link.waiting_from(action, &got);
-                            r.link.mail_from(action, &got);
                             r.resume_heard(action, &got);
                             got
                         }

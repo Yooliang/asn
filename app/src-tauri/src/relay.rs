@@ -117,6 +117,7 @@ pub struct Relay {
     roster_kept_at: Mutex<Option<tokio::time::Instant>>,
     presence_riding: Mutex<Option<client::PresenceAsk>>,
     presence_covered_at: Mutex<Option<tokio::time::Instant>>,
+    mail_riding: AtomicBool,
     #[cfg(desktop)]
     presence_link: presence_state::Link,
     #[cfg(desktop)]

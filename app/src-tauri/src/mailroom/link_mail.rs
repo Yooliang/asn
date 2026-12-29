@@ -3,6 +3,9 @@ use crate::link_run::Rings;
 use serde_json::Value;
 
 pub(crate) fn news_in(body: &Value) -> Option<(bool, bool)> {
+    if body["v"] != 1 || !body["cursor"].is_object() {
+        return None;
+    }
     let (mail, rooms) = (body["mail"].as_array()?, body["rooms"].as_array()?);
     let more = body["has_more"] == true;
     Some((!mail.is_empty() || more, !rooms.is_empty() || more))

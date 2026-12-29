@@ -21,7 +21,7 @@ impl Relay {
             client: reqwest::Client::new(), room_client: Default::default(), room_limits: if cfg!(test) { TEST_ROOM_LIMITS } else { ROOM_LIMITS }, base, entry: entry::global(), key: std::sync::RwLock::new(key), node, window: Mutex::new(window), old: Mutex::new(vec![]), ack_agent: Mutex::new(HashMap::new()), unaddressed: Mutex::new(vec![]), unaddressed_acked: Mutex::new(vec![]), bridge_on: AtomicBool::new(false), connect_retry_ms: if cfg!(test) { &[][..] } else { &CONNECT_RETRY_MS[..] }, gateway_retry_ms: if cfg!(test) { &[][..] } else { &GATEWAY_RETRY_MS[..] }, log_sink: Mutex::new(None), owner_dir: Mutex::new(None),
             presence: Mutex::new(("online".into(), String::new())), presence_slow: AtomicBool::new(false), presence_ok: AtomicBool::new(false), presence_closed: AtomicBool::new(false), update_requested: AtomicBool::new(false), setup_requested: Mutex::new(None), caps_sources: Mutex::new(Vec::new()),
             presence_wake: tokio::sync::Notify::new(), link: Default::default(), foreground_ms: AtomicU64::new(0), reports_foreground: cfg!(target_os = "android"), now_playing: Default::default(),
-            ui_inbox_ms: AtomicU64::new(0), started_ms: crate::heartbeat::now_ms(), spool: Mutex::new(vec![]), presence_kind: std::sync::OnceLock::new(), trouble: Mutex::new(None), presence_live_ms: AtomicU64::new(0), presence_live_on: super::presence_loop::SETUP_UPDATE_BY_LINK, roster_names: Mutex::new(None), roster_kept_at: Mutex::new(None), presence_riding: Mutex::new(None), presence_covered_at: Mutex::new(None),
+            ui_inbox_ms: AtomicU64::new(0), started_ms: crate::heartbeat::now_ms(), spool: Mutex::new(vec![]), presence_kind: std::sync::OnceLock::new(), trouble: Mutex::new(None), presence_live_ms: AtomicU64::new(0), presence_live_on: super::presence_loop::SETUP_UPDATE_BY_LINK, roster_names: Mutex::new(None), roster_kept_at: Mutex::new(None), presence_riding: Mutex::new(None), presence_covered_at: Mutex::new(None), mail_riding: AtomicBool::new(false),
             #[cfg(desktop)]
             presence_link: Default::default(),
             #[cfg(desktop)]
@@ -246,6 +246,11 @@ impl Relay {
         if let Some(names) = self.roster_names() {
             b["roster_names"] = json!(names);
         }
+        let ride = self.bridge_on.load(Ordering::Relaxed);
+        if let (true, Some(o)) = (ride, b.as_object_mut()) {
+            o.remove("only_marks");
+        }
+        self.mail_riding.store(ride, Ordering::Relaxed);
         let mine: Vec<String> = self.active_names().into_iter().filter(|n| !n.is_empty() && !n.contains(',')).collect();
         if !mine.is_empty() {
             b["exclude"] = json!(mine.join(","));
@@ -263,6 +268,11 @@ impl Relay {
             return;
         }
         self.note_roster_kept(got.as_ref().ok().and_then(|v| v.get("roster_kept")).and_then(Value::as_bool));
+        if self.mail_riding.swap(false, Ordering::Relaxed) {
+            self.link.mail_from(action, got);
+        } else {
+            self.link.polls.mail_known(false);
+        }
         let Some(ask) = self.presence_riding.lock().unwrap().take() else { return };
         let Some(answer) = got.as_ref().ok().and_then(|v| v.get("presence")).filter(|p| p.is_object() && p.get("error").is_none()) else { return };
         self.presence_answered(&ask, Ok(answer.clone()));
