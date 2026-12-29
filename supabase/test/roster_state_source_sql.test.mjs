@@ -6,38 +6,23 @@ import { SUPABASE_STUBS, migrationFiles, readMigration, runnable } from '../tool
 import { STATE_SOURCES, partnerStateOf, rosterEntryReport } from '../../app/ui/lib/partner/partner-state.mjs'
 
 closeAtEnd()
-const F = '20261223610000_roster_state_source.sql'
+const F = '20261229914000_roster_state_source.sql'
 const mig = readMigration(F)
 const down = readMigration(`../rollback/${F.replace('.sql', '_down.sql')}`)
 const files = migrationFiles()
-const fnOf = (sql, head) => {
-  const i = sql.toLowerCase().indexOf(`create or replace function ${head}(`)
-  assert.ok(i >= 0, head)
-  return sql.slice(i, sql.indexOf('$function$;', sql.indexOf('$function$', i) + 10) + '$function$;'.length)
-}
-const prevFn = head => fnOf(readMigration(files.filter(f => f < F && readMigration(f).toLowerCase().includes(`create or replace function ${head}(`)).pop()), head)
-const ROSTER = 'public.asn_relay_roster', LIST = 'public.asn_relay_list'
+const ROSTER = 'public.asn_relay_roster(text, jsonb)', LIST = 'public.asn_relay_list(uuid, boolean)'
+const defOf = (db, sig) => one(db, 'pg_get_functiondef($1::regprocedure)', [sig])
+const aclOf = async (db, sig) => (await db.query('select proacl::text r from pg_proc where oid = $1::regprocedure', [sig])).rows[0].r
 const KEYS = Object.keys(STATE_SOURCES)
 const PARTNER_END = "                then a.v->>'partner_id' end\n"
 const LIST_OLD = "'hidden', r.hidden, 'elevated', r.elevated,"
 
-test('#6339 靜態：只加一欄；兩支函式只多存、多帶狀態來源，其他逐字沿用上一版；回復檔逐字換回上一版並拿掉欄位', () => {
+test('#6339 靜態：只加一欄、不整支重寫別人也在改的函式、沒有註釋', () => {
   assert.equal(files.filter(f => f.startsWith(F.slice(0, 15))).length, 1)
   assert.match(mig, /^alter table relay\.roster add column if not exists state_source text;$/m)
-  const roster = prevFn(ROSTER)
-  assert.equal(fnOf(mig, ROSTER), roster
-    .replace('elevated, declared_partner_id)', 'elevated, declared_partner_id, state_source)')
-    .replace(PARTNER_END, `${PARTNER_END.slice(0, -1)},\n           case when a.v->>'state_source' in (${KEYS.map(k => `'${k}'`).join(', ')}) then a.v->>'state_source' end\n`))
-  const list = prevFn(LIST)
-  assert.equal(list.split(LIST_OLD).length - 1, 2)
-  assert.equal(fnOf(mig, LIST), list.split(LIST_OLD).join(`${LIST_OLD} 'state_source', r.state_source,`))
-  assert.equal(fnOf(down, ROSTER), roster)
-  assert.equal(fnOf(down, LIST), list)
-  assert.ok(down.indexOf('alter table relay.roster drop column if exists state_source;') > down.lastIndexOf('$function$;'))
+  assert.ok(down.indexOf('alter table relay.roster drop column if exists state_source;') > down.lastIndexOf('$list$;'))
   for (const sql of [mig, down]) {
-    for (const sig of ['public.asn_relay_roster(text, jsonb)', 'public.asn_relay_list(uuid, boolean)']) {
-      assert.ok(sql.includes(`revoke all on function ${sig} from public, anon, authenticated;\ngrant execute on function ${sig} to service_role;`), sig)
-    }
+    assert.doesNotMatch(sql, /create\s+or\s+replace\s+function/i)
     assert.match(sql, /^begin;$/m)
     assert.match(sql, /^commit;$/m)
     assert.doesNotMatch(sql, /--|\/\*/)
@@ -80,6 +65,26 @@ const byName = list => Object.fromEntries(list.map(a => [a.name, a]))
 const hasColumn = async db => (await db.query("select count(*)::int n from information_schema.columns where table_schema = 'relay' and table_name = 'roster' and column_name = 'state_source'")).rows[0].n === 1
 const LEGAL = KEYS.map((k, i) => ({ name: `視窗${i}`, status: 'idle', engine: STATE_SOURCES[k].engine, state_source: k }))
 const CODEX = { name: '寫程式', status: 'busy', engine: 'codex', partner_id: PID, state_source: 'codex-app-server' }
+
+test('#6339 實跑：兩支函式只多存、多帶狀態來源，其他逐字沿用當下那一版；權限不變；回復檔逐字換回去', { skip }, async () => {
+  const db = await world({ withNew: false })
+  const [roster0, list0, acl0] = [await defOf(db, ROSTER), await defOf(db, LIST), [await aclOf(db, ROSTER), await aclOf(db, LIST)]]
+  assert.equal(list0.split(LIST_OLD).length - 1, 2)
+  await db.exec(mig)
+  assert.equal(await defOf(db, ROSTER), roster0
+    .replace('elevated, declared_partner_id)', 'elevated, declared_partner_id, state_source)')
+    .replace(PARTNER_END, `${PARTNER_END.slice(0, -1)},\n           case when a.v->>'state_source' in (${KEYS.map(k => `'${k}'`).join(', ')}) then a.v->>'state_source' end\n`))
+  assert.equal(await defOf(db, LIST), list0.split(LIST_OLD).join(`${LIST_OLD} 'state_source', r.state_source,`))
+  assert.deepEqual([await aclOf(db, ROSTER), await aclOf(db, LIST)], acl0)
+  await db.exec(down)
+  assert.deepEqual([await defOf(db, ROSTER), await defOf(db, LIST)], [roster0, list0])
+})
+
+test('#6339 實跑：函式的內容跟預期不同時停下來報錯，不靜靜略過', { skip }, async () => {
+  const db = await world({ withNew: false })
+  await db.exec((await defOf(db, LIST)).replace(LIST_OLD, "'hidden', r.hidden,"))
+  await assert.rejects(db.exec(mig), /asn_relay_list 的內容和預期不同/)
+})
 
 test('#6339 實跑：帶契約登記的來源就存下、名單帶回，前端拿名單條目算得出同一個來源與狀態', { skip }, async () => {
   const db = await world()

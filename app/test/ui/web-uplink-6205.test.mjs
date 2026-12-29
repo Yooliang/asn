@@ -102,6 +102,37 @@ run('#6205 逾時照同一份重送清單：可重送的重送一次再改走 HT
   assert.deepEqual(w.ways(), { https: [], link: ['account_chat_pins'] })
 })
 
+run('#8857 帳號層的讀取逾時：重送一次再改走 HTTPS，畫面照樣拿到內容；同一個動作的寫入直接失敗、不再打一次', async make => {
+  const prefs = { order: [NODE], shown: [], removed: [], rev: 1 }
+  const projects = { projects: [], removed: [], members: [], rev: 4 }
+  const rows = { account_name: { name: '小明' }, account_settings: { web_idle_minutes: 60 }, account_device_prefs: { prefs }, account_chat_pins: { pins: PINS.pins, owner: 'u1' }, account_projects: { projects, owner: 'u1' } }
+  const api = answers(Object.fromEntries(Object.entries(rows).map(([action, body]) => [action, { status: 200, body }])))
+  for (const [cmd, args, action, pick] of [
+    ['auth_account_info', {}, 'account_name', v => [v.owner_name, '小明']],
+    ['auth_web_idle_get', {}, 'account_settings', v => [v, 60]],
+    ['auth_device_prefs_get', {}, 'account_device_prefs', v => [v.prefs, prefs]],
+    ['auth_chat_pins_get', {}, 'account_chat_pins', v => [v.pins, PINS.pins]],
+    ['auth_projects_get', { have: 3 }, 'account_projects', v => [v.projects, projects]],
+  ]) {
+    const w = await make({ api })
+    w.uplink = () => {}
+    const going = w.tabs[0].host.invoke(cmd, args)
+    await settle()
+    await w.tabs[0].time.pass(16_000)
+    assert.deepEqual(...pick(await going), cmd)
+    assert.deepEqual(w.ways(), { https: [action], link: [action, action] })
+  }
+  for (const [cmd, args, action] of [['auth_account_name_set', { name: '新名字' }, 'account_name'], ['auth_device_prefs_set', { prefs }, 'account_device_prefs'], ['auth_projects_set', { projects }, 'account_projects']]) {
+    const w = await make({ api })
+    w.uplink = () => {}
+    const lost = failed(w.tabs[0].host.invoke(cmd, args))
+    await settle()
+    await w.tabs[0].time.pass(16_000)
+    assert.match((await lost)?.message, OFFLINE)
+    assert.deepEqual(w.ways(), { https: [], link: [action] })
+  }
+})
+
 run('#6205 一次沒回應就先停用上行，直接走 HTTPS；過一陣子再用', async make => {
   const w = await make()
   const [tab] = w.tabs
@@ -250,9 +281,10 @@ test('#6205 網頁用的重送清單由後台那份產生（只留網頁能用�
   const values = [undefined, null, '', 'x', KEY, 0, 5, -1, 1.5, true, '0', '12', ' 0', 'abc', '1'.repeat(16)]
   const listed = [...table.safe, ...Object.keys(table.keyed)]
   for (const action of listed.filter(a => !WEB_ALLOWED_ACTIONS.has(a))) assert.equal(canResend(action, { claim_key: 'x' }), false, action)
-  for (const action of [...listed.filter(a => WEB_ALLOWED_ACTIONS.has(a)), 'set_name', 'account_chat_pins', 'toString', 'brand_new_action']) {
+  for (const action of [...listed.filter(a => WEB_ALLOWED_ACTIONS.has(a)), 'set_name', 'toString', 'brand_new_action']) {
     for (const v of values) for (const key of ['client_id', 'claim_key', 'since']) assert.equal(canResend(action, { [key]: v }), backendCanResend(action, { [key]: v }), `${action} ${key}=${v}`)
     assert.equal(canResend(action, null), backendCanResend(action, null), action)
+    for (const key of Object.values(table.unless).flat()) for (const v of [undefined, null, [], {}, false, 0]) assert.equal(canResend(action, { [key]: v }), backendCanResend(action, { [key]: v }), `${action} ${key}=${JSON.stringify(v)}`)
   }
 })
 

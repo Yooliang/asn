@@ -121,6 +121,27 @@ class PausedTest(unittest.TestCase):
             self.assertTrue(self.tick(**how)["halted"], (only, how))
             os.remove(asn.halt_path(self.state))
 
+    def test_sending_while_paused_says_it_was_not_sent_and_must_be_sent_again(self):
+        self.refuse = PAUSED
+        for argv, words in ((("send", "--to-node", "n2", "--body", "內文", "--expects-reply", "false"), "這封沒有寄出，恢復後要再寄一次"),
+                            (("room_post", "--room", "g1", "--as-agent", "小真", "--body", "內文"), "這則沒有貼出去，恢復後要再貼一次"),
+                            (("inbox",), None)):
+            code, out = self.main(asn, *argv)
+            said = json.loads(out)["result"]
+            self.assertEqual((code, said["notice"]), (1, asn.PAUSED_TEXT + (f"；{words}" if words else "")), argv)
+        self.refuse = UNKNOWN
+        self.assertNotIn("notice", json.loads(self.main(asn, "send", "--to-node", "n2", "--body", "內文", "--expects-reply", "false")[1])["result"])
+
+    def test_attachment_refused_while_paused_says_the_letter_was_not_sent(self):
+        photo = os.path.join(os.path.dirname(self.config), "photo.webp")
+        with open(photo, "wb") as f:
+            f.write(b"RIFF" + bytes(4) + b"WEBP")
+        for refuse, paused in ((PAUSED, True), (UNKNOWN, False)):
+            self.refuse = refuse
+            code, out = self.main(asn, "send", "--to-node", "n2", "--body", "內文", "--expects-reply", "false", "--attach", photo)
+            said = json.loads(out)["result"]["error"]
+            self.assertEqual((code, asn.PAUSED_TEXT + asn.NOT_SENT["send"] in said), (1, paused), said)
+
     def test_send_without_a_node_id_says_paused_instead_of_blaming_the_key(self):
         self.refuse = PAUSED
         with self.assertRaisesRegex(RuntimeError, "停用中.*不用換金鑰"):

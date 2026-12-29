@@ -59,7 +59,8 @@ test('#1917 下令的函式只准在現有那一版上換一小段：整支重�
 })
 
 test('#1917 整支重寫的檔後套：發版前的對帳看得出被蓋掉；把後面那幾支再套一次就一字不差補回來', { skip }, async () => {
-  const patches = files.filter(f => f > LAST_REWRITE && PATCH(f))
+  const wide = files.find(f => f > LAST_REWRITE && PATCH(f) && /create or replace function public\./i.test(read(f))) ?? '~'
+  const patches = files.filter(f => f > LAST_REWRITE && (PATCH(f) || (f > wide && /pg_get_functiondef/.test(read(f)))))
   assert.ok(patches.length > 0)
   const db = await boot(() => true)
   const snap = async () => (await db.query(fs.readFileSync(SNAPSHOT_SQL, 'utf8'))).rows[0].snapshot

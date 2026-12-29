@@ -4,14 +4,14 @@ use crate::bridge::handover_next;
 use crate::partner::id::SessionId;
 use std::cell::{Cell, RefCell};
 
-const OLD: &str = "0198f000-1111-7222-8333-444444444444";
+pub(super) const OLD: &str = "0198f000-1111-7222-8333-444444444444";
 const NODE_PI: &str = r#""C:\Program Files\nodejs\node.exe" "C:\npm\node_modules\@earendil-works\pi-coding-agent\dist\cli.js""#;
 
 #[derive(Clone, Debug)]
-struct Opened {
+pub(super) struct Opened {
     name: String,
     args: Vec<String>,
-    sid: String,
+    pub(super) sid: String,
     first: String,
 }
 
@@ -48,7 +48,7 @@ pub(super) fn joinable() -> Result<(), String> {
     if NO_EXTENSION.get() { Err("找不到 pi 擴充".into()) } else { Ok(()) }
 }
 
-fn opened() -> Vec<Opened> {
+pub(super) fn opened() -> Vec<Opened> {
     OPENED.with(|o| o.borrow().clone())
 }
 
@@ -70,11 +70,11 @@ fn scene_with(asn_host: bool, record: Value) -> Rig {
     r
 }
 
-fn scene() -> Rig {
+pub(super) fn scene() -> Rig {
     scene_with(true, json!({}))
 }
 
-fn hand_over(r: &Rig) -> OpResult {
+pub(super) fn hand_over(r: &Rig) -> OpResult {
     r.run("handover", json!({ "name": "小丙", "note": "先做甲" }))
 }
 
@@ -82,11 +82,11 @@ fn asked() -> Vec<String> {
     ASKED.with(|a| a.borrow().clone())
 }
 
-fn inbox(home: &Path, sid: &str) -> PathBuf {
+pub(super) fn inbox(home: &Path, sid: &str) -> PathBuf {
     pi::inbox_dir(home).join(sid)
 }
 
-fn unread(home: &Path, sid: &str) -> Vec<String> {
+pub(super) fn unread(home: &Path, sid: &str) -> Vec<String> {
     let mut names: Vec<String> = std::fs::read_dir(inbox(home, sid)).into_iter().flatten().flatten().map(|e| e.file_name().to_string_lossy().into_owned()).filter(|n| n.ends_with(".json")).collect();
     names.sort();
     names
@@ -105,7 +105,7 @@ fn pi_reads_one(home: &Path, writes: bool) {
     ASKED.with(|a| a.borrow_mut().push(text));
 }
 
-fn pi_is_awake(r: &Rig, then: impl Fn() + Send + 'static) {
+pub(super) fn pi_is_awake(r: &Rig, then: impl Fn() + Send + 'static) {
     let (home, env) = (r.env.pi_home.clone(), r.env.clone());
     ASKED.with(|a| a.borrow_mut().clear());
     *r.os().on_sleep.lock().unwrap() = Some(Box::new(move || {

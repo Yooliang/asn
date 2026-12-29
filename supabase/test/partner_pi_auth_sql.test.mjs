@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { normalizeRosterAgents } from '../functions/_shared/roster.ts'
 
-const F = '20261228806000_partner_pi_auth.sql'
+const F = '20261229918000_partner_pi_auth.sql'
 const DIR = new URL('../migrations/', import.meta.url)
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r+\n/g, '\n')
 const files = fs.readdirSync(DIR).filter(f => f.endsWith('.sql')).sort()

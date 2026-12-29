@@ -165,3 +165,14 @@ async fn _1917_寫交接時斷線_說服務連不上_不叫人開新對話_原�
     wait_not_busy(&admin, "斷線乙").await;
     assert_eq!(write(&admin, "斷線乙", "@@NET").await, offline);
 }
+
+#[tokio::test]
+async fn _1917_acp_交出來是空的_不換班_原本的對話留著() {
+    let state = tempfile::tempdir().unwrap();
+    let (mut h, admin) = acp_rig("Gemini", &state).await;
+    mail(&mut h, 1, "Gemini", "先聊一句").await;
+    wait_not_busy(&admin, "Gemini").await;
+    let r = write(&admin, "Gemini", "@@MUTE").await.unwrap_err();
+    assert_eq!(r, NoHandoff { why: crate::i18n::text("zh-Hant", "handoff.wrote_nothing", &[]), try_new_chat: true });
+    assert!(mail(&mut h, 2, "Gemini", "接著做").await.contains("第2輪]"));
+}

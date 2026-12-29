@@ -26,7 +26,7 @@ export function linkedWorld(t, w) {
 
 const USED = 'relay.link_uplink_used'
 const plain = (w, v) => JSON.parse(JSON.stringify(v ?? null).replaceAll(w.room, 'ROOM').replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g, 'UUID')
-  .replace(/\d{4}-\d\d-\d\d[T ]\d\d:\d\d:\d\d(\.\d+)?(\+00(:00)?|Z)?/g, 'TIME').replace(/p_[0-9a-f]{20}/g, 'PID').replace(/"(node|id)":"n[0-9a-f]{8}"/g, '"$1":"WEBNODE"').replace(/"short":"[0-9a-f]{8}"/g, '"short":"S"').replace(/"seconds_left":\d+/g, '"seconds_left":0'))
+  .replace(/\d{4}-\d\d-\d\d[T ]\d\d:\d\d:\d\d(\.\d+)?(\+00(:00)?|Z)?/g, 'TIME').replace(/"at":\d{13}\b/g, '"at":"TIME"').replace(/p_[0-9a-f]{20}/g, 'PID').replace(/"(node|id)":"n[0-9a-f]{8}"/g, '"$1":"WEBNODE"').replace(/"short":"[0-9a-f]{8}"/g, '"short":"S"').replace(/"seconds_left":\d+/g, '"seconds_left":0'))
 const seen = (w, r) => ({ status: r.status, body: plain(w, r.body), sent: r.sent.map(x => new URL(x.to).pathname) })
 
 export async function both(t, action, reqOf, before, reuse = null) {

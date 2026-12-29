@@ -213,9 +213,9 @@ Deno.test("#6215 relay/index.ts：resume 只收 POST、身分用金鑰或網頁�
   assert(i > src.indexOf("const me = nodes[0]"), "在節點驗證之後");
   const block = src.slice(i, src.indexOf("\n  }\n", i));
   assert(block.includes('if (req.method !== "POST") return json(405, { error: "method_not_allowed" });'));
-  assert(block.includes("signedUserId(accountDeps.verifyJwt, req.headers.get(SIGN_HEADER))"));
+  assert(block.includes("signedUserState(accountDeps.verifyJwt, req.headers.get(SIGN_HEADER))"));
   assert(block.includes("room.rpc = signedRpc("));
-  assert(block.includes("handleResume({ rpc, room, signed }, me,"));
+  assert(block.includes("handleResumeMarks({ rpc, room, signed, signState, web: web !== null, report }, me,"));
 });
 
 Deno.test("#7698 查附件失敗：這次補漏算失敗，不推游標，下次連附件一起拿", async () => {

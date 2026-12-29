@@ -461,9 +461,13 @@ impl LedgerRooms {
         }
     }
 
+    pub(crate) fn sweep_due(&self, now: u64) -> bool {
+        self.on && now >= self.sweep_at
+    }
+
     pub(crate) async fn upkeep(&mut self, now: u64, log: Say<'_>) -> Vec<(String, Vec<(String, i64)>)> {
         let mut over = Vec::new();
-        if self.on && now >= self.sweep_at {
+        if self.sweep_due(now) {
             self.sweep_at = now + SWEEP_MS;
             over = self.sweep(now, log).await;
         }
