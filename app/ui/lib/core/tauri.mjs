@@ -280,7 +280,8 @@ export const makeRoomApi = (call = invoke, cmds = {}) => {
   }
 }
 export const roomApi = makeRoomApi()
-export const mobileRoomApi = makeRoomApi(invoke, { readCmd: 'android_room_read', postCmd: 'android_room_post' })
+const phoneRooms = makeRoomApi(invoke, { readCmd: 'android_room_read', postCmd: 'android_room_post' })
+export const mobileRoomApi = { ...phoneRooms, read: ({ held_to, ...args }) => phoneRooms.read(held_to ? { ...args, heldTo: held_to } : args) }
 export const makeKnownPeerApi = (call = invoke) => ({
   token: (action, node) => call('android_known_token', { action, node }),
   list: () => call('android_known_list'),

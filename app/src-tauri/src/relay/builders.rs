@@ -380,8 +380,7 @@ pub(super) fn valid_room_agent(s: &str) -> bool {
     s.chars().count() <= 60 && !s.contains('~') && !s.chars().any(|c| c.is_control())
 }
 
-/// 讀群組訊息的動作字串（手機用）：一定帶 since（沒帶後台會把已讀推進），mark＝讀完要不要標已讀
-pub fn build_room_read_action(room: &str, agent: Option<&str>, since: u64, limit: Option<u64>, mark: bool) -> Result<String, String> {
+pub fn build_room_read_action(room: &str, agent: Option<&str>, since: u64, limit: Option<u64>, mark: bool, held_to: Option<u64>) -> Result<String, String> {
     if !valid_room_id(room) {
         return Err("群組代號格式不對".into());
     }
@@ -394,6 +393,9 @@ pub fn build_room_read_action(room: &str, agent: Option<&str>, since: u64, limit
     }
     if mark {
         a.push_str("&mark=1");
+    }
+    if let Some(to) = held_to.filter(|to| *to > 0) {
+        a.push_str(&format!("&held_to={to}"));
     }
     Ok(a)
 }

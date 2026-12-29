@@ -1,4 +1,4 @@
-use crate::inbox_mode::open_append;
+use crate::private_fs::open_append;
 use std::fs::File;
 use std::io::{ErrorKind, Result};
 use std::path::Path;

@@ -99,7 +99,7 @@ pub(super) async fn relay_group(app: State<'_, App>, auth: State<'_, auth::AuthS
 #[tauri::command]
 pub(super) async fn relay_room_read(app: State<'_, App>, auth: State<'_, auth::AuthState>, room: String, agent: Option<String>, since: u64, limit: Option<u64>, mark: bool) -> Result<Value, String> {
     let token = account::signing_token(&auth).await;
-    relay_of(&app)?.room_read_as(&room, agent.as_deref(), since, limit, mark, token.as_deref()).await
+    relay_of(&app)?.room_read_as(&room, agent.as_deref(), since, limit, mark, None, token.as_deref()).await
 }
 
 #[cfg(feature = "gui")]

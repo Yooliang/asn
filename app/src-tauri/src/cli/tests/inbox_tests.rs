@@ -8,7 +8,7 @@ fn put(dir: &Path, id: &str, body: &str, extra: Value) {
         m[k] = v;
     }
     im::ensure_dir(dir).unwrap();
-    im::append_line_durable(&dir.join(im::INBOX_FILE), &m.to_string()).unwrap();
+    crate::private_fs::append_line_durable(&dir.join(im::INBOX_FILE), &m.to_string()).unwrap();
 }
 
 #[test]
