@@ -91,6 +91,7 @@ impl Desk {
             dir: dir.to_path_buf(),
             sessions_dir: dir.join("沒有sessions").into(),
             status_dir: dir.join("沒有status"),
+            ledger_home: dir.join("ledger-home"),
             inflow: self.inflow.clone(),
             poll_ms,
             roster_ms: 600_000,
@@ -99,7 +100,7 @@ impl Desk {
             legacy_env: Vec::new,
             scan: |_| vec![],
         };
-        let store = InboxStore { dir: dir.to_path_buf(), seen: HashSet::new() };
+        let store = InboxStore { dir: dir.to_path_buf(), seen: HashSet::new(), book: None };
         self.tasks.push(crate::rt::spawn(run_loop(self.api(), store, cfg, self.log(), self.wake.clone(), Arc::new(Notify::new()))));
     }
 
@@ -372,4 +373,18 @@ async fn _6219_常駐層不認得版本_收件匣模式記一行白話_照舊靠
     desk.wake.notify_one();
     until("門鈴照舊", || desk.acked().len() == 1).await;
     assert_eq!(ids(desk.dir.path()), vec![A]);
+}
+
+#[tokio::test]
+async fn _8821_只收信模式_來問在線的指令叫醒在線回報_不多拉一次信() {
+    let link = server(vec![token("tok-1")], |nth, heard| if nth == 1 && resumed(heard) { vec![Do::Say(json!({"v": 1, "t": "cmd", "kind": "presence_ask"}))] } else { vec![] }).await;
+    let d = Desk::new();
+    let relay = Arc::new(Relay::new(link.base.clone(), "fake-key".into(), "T".into(), "T".into()));
+    d.turn_on();
+    let task = start_link_with(relay.clone(), d.dir.path(), d.inflow.clone(), d.log(), pace()).unwrap();
+    assert!(d.inflow.take().await.pull, "剛接上補一次");
+    let woke = tokio::time::timeout(Duration::from_secs(5), relay.presence_wake.notified()).await.is_ok();
+    let more = tokio::time::timeout(Duration::from_millis(100), d.inflow.take()).await.is_ok();
+    task.abort();
+    assert_eq!((woke, more), (true, false));
 }

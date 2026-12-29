@@ -28,6 +28,10 @@ pub(in super::super) struct RotateState {
 }
 
 impl RotateState {
+    pub(super) fn clock_back(&mut self, now: u64) {
+        self.notice_at.values_mut().for_each(|t| *t = (*t).min(now));
+    }
+
     #[cfg(test)]
     pub(in super::super) fn chain(&self) -> u32 {
         self.chain

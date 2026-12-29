@@ -66,7 +66,7 @@ def run_poll(config_path, fast=False, rooms_only=False):
         })
     return {
         "new": new,
-        "halted": bool(data.get("halted")) or data.get("status") == 401,
+        "halted": bool(data.get("halted")) or asn.key_refused(data),
         "status": data.get("status"),
         "error": data.get("error"),
         "skipped": bool(data.get("skipped")),

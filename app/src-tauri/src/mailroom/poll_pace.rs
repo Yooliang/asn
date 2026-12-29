@@ -1,6 +1,6 @@
 use std::future::pending;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 use tokio::sync::watch;
 
 pub(crate) const MAIL_SLOW: Duration = Duration::from_secs(600);
@@ -124,14 +124,14 @@ impl PollWatch {
         }
     }
 
-    pub(crate) async fn due(&mut self, poll: Poll, base: Duration, from: Instant) {
+    pub(crate) async fn due(&mut self, poll: Poll, base: Duration, from: tokio::time::Instant) {
         loop {
             let (now, refill) = self.look();
             if refill {
                 return;
             }
             tokio::select! {
-                _ = tokio::time::sleep_until((from + poll.every(base, now.slow)).into()) => return,
+                _ = tokio::time::sleep_until(from + poll.every(base, now.slow)) => return,
                 _ = self.turned() => {}
             }
         }

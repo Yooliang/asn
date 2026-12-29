@@ -31,6 +31,7 @@ import { tableRecordRow } from '../notice/notify-sinks.mjs'
 import { markdownPlainText } from '../chat/markdown.mjs'
 import { memberKeyNow, roomExcerpt, withoutQuote } from '../chat/reply-quote.mjs'
 import { OFFLINE_TEXT, hasCjk, isOffline, isSignedOut, msgOf } from '../notice/plain-errors.mjs'
+import { SUSPENDED_TEXT, isSuspended } from '../notice/suspended.mjs'
 
 const NO_NAME = '成員'
 const LAST_BODY_CUT = 120
@@ -245,6 +246,7 @@ export function postError(text, { signedIn, identity }) {
 export function roomErrorText(msg) {
   const s = msgOf(msg)
   if (isSignedOut(msg)) return '要先登入，才能在群組發言。'
+  if (isSuspended(msg)) return `${SUSPENDED_TEXT}。`
   if (/rate_limited|HTTP 429|太頻繁/.test(s) || msg?.status === 429) return '發言太頻繁了（每小時有上限），晚點再試。'
   if (/not_member|HTTP 403|forbidden|unknown_agent/.test(s)) return '你已經不在這個群組裡，沒辦法發言。'
   if (/HTTP 404|not_found/.test(s)) return '找不到這個群組。'

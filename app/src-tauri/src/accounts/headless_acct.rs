@@ -32,9 +32,9 @@ pub fn live_login_paths() -> (std::path::PathBuf, Option<OsString>) {
 pub fn accounts_with_library(login: &Login, library: Vec<AccountInfo>) -> Vec<AccountInfo> {
     let mut out = library;
     if let Login::In(email) = login {
-        match out.iter_mut().find(|a| a.email == *email) {
-            Some(a) => a.current = true,
-            None => out.extend(accounts_of(login)),
+        out.iter_mut().for_each(|a| a.current = a.email == *email);
+        if !out.iter().any(|a| a.current) {
+            out.extend(accounts_of(login));
         }
     }
     out
@@ -48,10 +48,9 @@ pub fn accounts_of(login: &Login) -> Vec<AccountInfo> {
     }
 }
 
-/// 讀不到登入時給 bridge.log 的一行（白話＋原因）；正常（登入或沒登入）不用記，回 None。原因是固定字串，不含檔案內容
 pub fn unreadable_line(login: &Login) -> Option<String> {
     match login {
-        Login::Unreadable(why) => Some(format!("讀不到這台的 Claude 登入，帳號回報送空名單，額度列會寫帳號不明（{why}）")),
+        Login::Unreadable(why) => Some(format!("讀不到這台的 Claude 登入，這次回報不標使用中的帳號，額度列會寫帳號不明（{why}）")),
         Login::In(_) | Login::NotLoggedIn => None,
     }
 }
@@ -74,11 +73,23 @@ pub async fn run(relay: Arc<Relay>, log: Arc<BridgeLog>, data_dir: std::path::Pa
     let grok_log = log.clone();
     let grok = crate::grok_accounts::auto_loop(crate::grok_accounts::AUTO_FIRST, crate::grok_accounts::auto_every(), |_| {}, move |l| grok_log.line(&l));
     let auto_log = log.clone();
-    let auto = claude_accounts::auto_loop_with(data_dir_auto, claude_accounts::AUTO_FIRST, claude_accounts::auto_every(), claude_accounts::claude_home, |_| {}, move |l| auto_log.line(&l));
+    let auto = claude_accounts::auto_loop_with(data_dir_auto.clone(), claude_accounts::AUTO_FIRST, claude_accounts::auto_every(), claude_accounts::claude_home, |_| {}, move |l| auto_log.line(&l));
+    let installs = installs_at_start(data_dir_auto.clone(), log.clone());
     let codex = crate::codex_library::keep_loop(Duration::from_secs(25), Duration::from_secs(60), |_| {});
     let readers_log = log.clone();
     let readers = crate::quota_readers::run_loop(crate::identity::home_dir(), crate::grok_accounts::grok_home(), crate::launch::term::free_memory_bytes, move |l| readers_log.line(&l));
-    tokio::join!(report_loop(relay, log, report_dir), incoming, quota, auto, grok, readers, codex);
+    tokio::join!(report_loop(relay, log, report_dir), incoming, quota, auto, grok, readers, codex, installs);
+}
+
+async fn installs_at_start(data_dir: std::path::PathBuf, log: Arc<BridgeLog>) {
+    let mod_log = log.clone();
+    let claude = async move { mod_log.line(&crate::claude_mod::check_at_start(data_dir).await.line()) };
+    let pi = async move {
+        if let Some(line) = crate::launch::pi_setup::install_at_start().await {
+            log.line(&line);
+        }
+    };
+    tokio::join!(claude, pi);
 }
 
 pub fn gate_of(work_dir: std::path::PathBuf, note: impl Fn(String) + Send + Sync + 'static) -> impl Fn() -> bool + Send + Sync + 'static {
@@ -106,46 +117,36 @@ pub fn gather(home: &Path, cfg_env: Option<OsString>, library: impl FnOnce() -> 
     (login, list)
 }
 
-async fn list_now(log: &BridgeLog, last: &Mutex<Option<String>>) -> Result<Vec<AccountInfo>, String> {
+pub async fn accounts_here(log: &impl Fn(String)) -> Result<Vec<AccountInfo>, String> {
+    static UNREADABLE_TOLD: Mutex<Option<String>> = Mutex::new(None);
     let read = tokio::task::spawn_blocking(|| {
         let (home, cfg_env) = live_login_paths();
         gather(&home, cfg_env, claude_accounts::local_list)
     });
-    let (login, accounts) = read.await.map_err(|e| {
-        let msg = format!("讀不到這台的 Claude 登入（背景工作失敗）：{e}");
-        log.line(&msg);
-        msg
-    })?;
+    let (login, accounts) = read.await.map_err(|e| format!("讀不到這台的 Claude 登入（背景工作失敗）：{e}"))?;
     let now = unreadable_line(&login);
-    let mut last = last.lock().unwrap_or_else(|e| e.into_inner());
-    if *last != now {
-        now.iter().for_each(|l| log.line(l));
-        *last = now;
+    let mut told = UNREADABLE_TOLD.lock().unwrap_or_else(|e| e.into_inner());
+    if *told != now {
+        now.iter().cloned().for_each(log);
+        *told = now;
     }
     Ok(accounts)
 }
 
+pub(crate) async fn report_once(relay: &Arc<Relay>, log: &BridgeLog, told: &Mutex<crate::acct_remote::ReportLog>, data_dir: &Path) -> Result<serde_json::Value, String> {
+    let r = crate::acct_remote::report_here(relay, data_dir, &|l: String| log.line(&l)).await;
+    if let Some(l) = told.lock().unwrap_or_else(|e| e.into_inner()).line(&r) {
+        log.line(&l);
+    }
+    r
+}
+
 async fn report_loop(relay: Arc<Relay>, log: Arc<BridgeLog>, data_dir: std::path::PathBuf) {
-    let report_log = Mutex::new(crate::acct_remote::ReportLog::new());
-    let last_unreadable = Mutex::new(None);
+    let told = Mutex::new(crate::acct_remote::ReportLog::new());
     let polls = relay.link.polls.watch();
-    let (relay, log, report_log, last, data_dir) = (&relay, &log, &report_log, &last_unreadable, &data_dir);
-    let note = &|l: String| log.line(&l);
-    let turned = move || async move {
-        match list_now(log, last).await {
-            Ok(accounts) => crate::acct_remote::login_turned(relay, &accounts, note).await,
-            Err(_) => true,
-        }
-    };
-    crate::acct_remote::report_loop(polls, Duration::from_secs(5), Duration::from_secs(300), turned, move || async move {
-        let accounts = list_now(log, last).await?;
-        let r = crate::acct_remote::report_live(relay, &accounts, data_dir, note).await;
-        if let Some(l) = report_log.lock().unwrap_or_else(|e| e.into_inner()).line(&r) {
-            log.line(&l);
-        }
-        r
-    })
-    .await
+    let (relay, log, told, data_dir) = (&relay, &log, &told, &data_dir);
+    let turned = move || async move { crate::acct_remote::login_turned_here(relay, &|l: String| log.line(&l)).await };
+    crate::acct_remote::report_loop(polls, Duration::from_secs(5), Duration::from_secs(300), turned, move || report_once(relay, log, told, data_dir)).await
 }
 
 #[cfg(test)]
@@ -236,7 +237,8 @@ mod tests {
         let got = accounts_with_library(&Login::In("c@example.com".into()), vec![acct("a@example.com", false)]);
         assert_eq!(got.len(), 2);
         assert!(got[0].saved && !got[1].saved, "庫裡的 saved 照舊，補的那一個不是庫裡的");
-        // 沒登入或讀不到：只有庫裡的，沒有人標使用中
+        let got = accounts_with_library(&Login::In("new@example.com".into()), vec![acct("old@example.com", true)]);
+        assert_eq!(got.iter().map(|a| (a.email.as_str(), a.current)).collect::<Vec<_>>(), [("old@example.com", false), ("new@example.com", true)], "同一台只有一個使用中");
         for login in [Login::NotLoggedIn, Login::Unreadable("x".into())] {
             let got = accounts_with_library(&login, vec![acct("a@example.com", false)]);
             assert_eq!(got.len(), 1);

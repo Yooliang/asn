@@ -35,6 +35,19 @@ fn _7975_連不上從第一次失敗算起_通了就清掉_重開後記得上次
 }
 
 #[test]
+fn _8211_帳號停用時說停用_不叫人重新登入_恢復後就不說() {
+    let home = tempfile::tempdir().unwrap();
+    let dir = inbox_dir(home.path());
+    let mut h = HostState::begin(&dir);
+    h.note(&dir, 1_000, &Ok::<usize, String>(0));
+    h.note(&dir, 61_000, &Err::<usize, String>("inbox HTTP 401 tenant_inactive".into()));
+    let t = trouble(home.path(), 61_000, true).unwrap();
+    assert!(t.contains("這個帳號目前停用中") && t.contains("最後一次收信成功是 1 分鐘前") && !t.contains("asn-bridge login") && !t.contains("失效"), "{t}");
+    h.note(&dir, 62_000, &Ok::<usize, String>(1));
+    assert_eq!(trouble(home.path(), 62_000, true), None);
+}
+
+#[test]
 fn _7975_一直正常時最多三十秒寫一次檔() {
     let home = tempfile::tempdir().unwrap();
     let mut h = HostState::begin(home.path());

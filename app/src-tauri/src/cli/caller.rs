@@ -295,6 +295,7 @@ pub fn explain(e: String) -> String {
         (_, "unknown_to_node") => "找不到這台設備，或它不是你帳號底下的設備，信沒有寄出。完整位址用 asn who 查",
         (_, "not_receivable") => "這一位只顯示狀態、不能收信，信沒有寄出。能收信的用 asn who 查",
         (_, "not_member") => "你不在這個群組，或沒有這個群組。你在的群組用 asn room --rooms 看",
+        (Some(401 | 403), crate::relay::TENANT_INACTIVE) => crate::relay::TENANT_INACTIVE_TEXT,
         (Some(401), _) => "ASN 不認得這台設備的金鑰，可能已經從帳號移除。請本人在這台重新登入 ASN",
         (Some(429), _) => "太頻繁了，等一分鐘再試",
         (Some(502..=504), _) => "ASN 暫時連不上，晚點再試",

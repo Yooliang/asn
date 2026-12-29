@@ -121,13 +121,15 @@ def summarize(bell, heartbeat_started, new_count=0):
     summary = {
         "new_count": new_count,
         "doorbell": bell.get("doorbell") or "unknown",
-        "halted": bool(bell.get("halted")) or bell.get("status") == 401,
+        "halted": bool(bell.get("halted")) or asn.key_refused(bell),
         "heartbeat_started": bool(heartbeat_started),
     }
     if bell.get("status") not in (None, 200):
         summary["status"] = bell["status"]
     if bell.get("error"):
         summary["error"] = str(bell["error"])[:80]
+    if bell.get("error") == asn.PAUSED:
+        summary["notice"] = asn.PAUSED_TEXT
     return summary
 
 
@@ -140,7 +142,7 @@ def tick(config_path=None, seconds=50, poll_interval=60, spawn=None, runner=None
         return {**summarize({"new": [], "doorbell": "halted", "halted": True},
                             heartbeat_started), "notice": halt_notice(state_dir)}
     bell = run_bell_poll(config_path, seconds, poll_interval, runner=runner)
-    if bell.get("status") == 401 or bell.get("halted"):
+    if asn.key_refused(bell) or bell.get("halted"):
         asn.write_recv_halt(state_dir)
     new = bell.get("new") if isinstance(bell.get("new"), list) else []
     try:
