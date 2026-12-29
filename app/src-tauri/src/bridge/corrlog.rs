@@ -16,7 +16,6 @@ const KEEP_ENTRIES: usize = MAX_ENTRIES * 3 / 4;
 const KEEP_FILE_BYTES: usize = MAX_FILE_BYTES * 3 / 4;
 pub const TRUNC_MARK: &str = "（以下省略）";
 const MARK: char = '▌';
-/// 檔頭行（#109）：記這份記錄是哪位夥伴、目前叫什麼
 pub const HEADER_PREFIX: &str = "# 夥伴 ID：";
 
 /// 寫進標頭的名字、代號整理成單行：換行與其他控制字元（含 U+2028／U+2029）換成空白，頭尾空白去掉。
