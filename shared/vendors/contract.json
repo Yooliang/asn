@@ -1,5 +1,5 @@
 {
-  "version": 13,
+  "version": 15,
   "vendors": [
     "claude",
     "codex",
@@ -713,5 +713,68 @@
         "stuck"
       ]
     }
+  },
+  "base": {
+    "take": {
+      "inbox": [
+        "app/src-tauri/src/inbox_mode.rs",
+        "plugins/aegis/compare-shadow.mjs",
+        "plugins/cloud-agent/node/recv.mjs",
+        "plugins/cloud-agent/python/poll.py",
+        "plugins/muse/asn.py",
+        "plugins/muse/poll.py"
+      ],
+      "room_read": [
+        "app/src-tauri/src/bridge/core/ledger_mail.rs",
+        "plugins/cloud-agent/node/ledger-mail.mjs",
+        "plugins/cloud-agent/node/recv.mjs",
+        "plugins/cloud-agent/node/room.mjs",
+        "plugins/cloud-agent/python/poll.py",
+        "plugins/muse/asn.py",
+        "plugins/muse/poll.py"
+      ],
+      "resume": [
+        "app/ui/lib/web/web-resume.mjs"
+      ],
+      "partner_op_pending": [
+        "app/src-tauri/src/bridge/partner_ops/dispatch.rs",
+        "plugins/cloud-agent/node/ops.mjs",
+        "plugins/cloud-agent/python/poll.py",
+        "plugins/muse/ops.py"
+      ],
+      "launch_pending": [
+        "app/src-tauri/src/bridge/launcher.rs"
+      ],
+      "acct_switch_pending": [
+        "app/src-tauri/src/accounts/acct_remote/actions.rs"
+      ],
+      "perm_req_take": [
+        "app/src-tauri/src/view/perm_remote.rs",
+        "plugins/cloud-agent/node/asking.mjs"
+      ],
+      "term_req_take": [
+        "app/src-tauri/src/view/term_remote.rs"
+      ],
+      "term_view_pending": [
+        "app/src-tauri/src/view/live_port.rs",
+        "app/src-tauri/src/view/view_poll.rs"
+      ],
+      "secret_fetch": [
+        "app/src-tauri/src/secret_remote/wire.rs"
+      ],
+      "fp_show_take": [
+        "app/src-tauri/src/device/fp_show.rs"
+      ]
+    },
+    "sockets": [
+      "app/src-tauri/src/mailroom/bell.rs",
+      "app/src-tauri/src/mailroom/link_run.rs",
+      "app/src-tauri/src/mailroom/presence_conn.rs",
+      "app/ui/lib/link/link-line.mjs",
+      "app/ui/lib/web/web-bell.mjs",
+      "app/ui/lib/web/web-view-session.mjs",
+      "plugins/cloud-agent/node/recv.mjs",
+      "plugins/muse/bell_poll.py"
+    ]
   }
 }

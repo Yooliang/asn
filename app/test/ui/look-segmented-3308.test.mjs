@@ -40,7 +40,7 @@ test('掛載外觀頁：主題、名單、視窗、頭像四個區標題照設�
   try {
     assert.deepEqual(m.findAll('.asn-look-sec-h').map(h => h.textContent.trim()), ['主題', '名單', '視窗', '對話框設定'])
     const inSec = m.findAll('.asn-look-sec:not(.is-theme)').map(sec => [...sec.querySelectorAll('.asn-segmented')].map(x => x.getAttribute('aria-label')))
-    assert.deepEqual(inSec, [['分頁依', '分組依', '排序依'], ['視窗外框', '介面大小', '視窗模式'], ['頭像模式', '工具列位置', '文字底色']])
+    assert.deepEqual(inSec, [['分頁依', '分組依', '排序依', '夥伴第二行'], ['視窗外框', '介面大小', '視窗模式'], ['頭像模式', '工具列位置', '文字底色']])
   } finally { m.unmount() }
 })
 
@@ -83,8 +83,8 @@ test('外觀頁每一項旁都有「？」，點了才出那一行，再點收�
   const m = mountDesktop('aero')
   try {
     const rows = m.findAll('.asn-look-opt').filter(r => r.querySelector('.asn-segmented'))
-    assert.equal(rows.length, 9)
-    assert.equal(m.findAll('.asn-look-opt').length, 10, '多一列組的先後（#3301）')
+    assert.equal(rows.length, 10)
+    assert.equal(m.findAll('.asn-look-opt').length, 11, '多一列組的先後（#3301）')
     for (const row of rows) {
       const name = row.querySelector('.asn-segmented').getAttribute('aria-label')
       assert.equal(row.querySelector('.asn-help')?.getAttribute('aria-label'), `${name}說明`)
@@ -209,14 +209,14 @@ test('分頁依用掉的那一顆在分組依裡反灰、按了不送出（#3308
   } finally { m.unmount() }
 })
 
-test('名單區有「這台自己的設定」，還原預設送分頁依、分組依、排序依與組的先後（#3308、#3301）', async () => {
+test('名單區有「這台自己的設定」，還原預設送分頁依、分組依、排序依、夥伴第二行與組的先後（#3308、#3301）', async () => {
   const m = mountDesktop('aero')
   try {
     assert.equal(m.find('.asn-look-own').textContent, LOOK_OWN_DEVICE)
     const reset = m.find('.asn-look-reset button')
     assert.equal(reset.textContent.trim(), LOOK_RESET)
     reset.click(); await m.nextTick()
-    assert.deepEqual(m.emitted('pick'), [[{ key: 'tabDim', value: DEFAULT_DIMS.tabDim }], [{ key: 'groupDim', value: '' }], [{ key: 'sortBy', value: 'recent' }], [{ key: 'groupOrder', value: [] }]])
+    assert.deepEqual(m.emitted('pick'), [[{ key: 'tabDim', value: DEFAULT_DIMS.tabDim }], [{ key: 'groupDim', value: '' }], [{ key: 'sortBy', value: 'recent' }], [{ key: 'rowLine', value: '' }], [{ key: 'groupOrder', value: [] }]])
   } finally { m.unmount() }
 })
 
@@ -224,7 +224,7 @@ test('清新外觀藏了分頁依，還原預設就不去動它存的值（#3308
   const m = mountDesktop('line')
   try {
     m.find('.asn-look-reset button').click(); await m.nextTick()
-    assert.deepEqual(m.emitted('pick'), [[{ key: 'groupDim', value: '' }], [{ key: 'sortBy', value: 'recent' }], [{ key: 'groupOrder', value: [] }]])
+    assert.deepEqual(m.emitted('pick'), [[{ key: 'groupDim', value: '' }], [{ key: 'sortBy', value: 'recent' }], [{ key: 'rowLine', value: '' }], [{ key: 'groupOrder', value: [] }]])
   } finally { m.unmount() }
 })
 

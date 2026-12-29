@@ -59,15 +59,15 @@
           "status": "done"
         },
         "slash": {
-          "status": "done",
-          "why": "/model、/new、/clear、/stop 由收發室代做；其他的擋下來講原因，不送給它"
+          "status": "todo",
+          "why": "只當一般文字送過去，背景跑時也沒有終端可打"
         },
         "rename": {
           "status": "done"
         },
         "close": {
           "status": "done",
-          "why": "忙的時候要先按「停下這一輪」",
+          "why": "忙的時候關不掉",
           "issues": [
             7962
           ]
@@ -90,14 +90,11 @@
         },
         "handover": {
           "status": "done",
-          "why": "沒有在真機試過，換好後等下一封信來才接著做"
+          "why": "沒有在真機試過"
         },
         "auto-handover": {
-          "status": "cannot",
-          "why": "它只說用了多少，沒說上限，算不出快滿了；要換就自己按「換班接手」",
-          "issues": [
-            6486
-          ]
+          "status": "todo",
+          "why": "還沒寫"
         },
         "adopt": {
           "status": "partial",
@@ -136,15 +133,15 @@
         },
         "subagents": {
           "status": "todo",
-          "why": "讀得到它開了幾個，讀不到叫什麼、做完沒有；要真機的樣本才寫得準"
+          "why": "還沒寫"
         },
         "stuck": {
           "status": "partial",
           "why": "五分鐘沒有動靜就自動停下這一輪，並寫信告訴寄件人；名單上不會寫「可能停住了」"
         },
         "context": {
-          "status": "done",
-          "why": "只寫已用多少：它不說上限，不算百分比",
+          "status": "partial",
+          "why": "只有已用多少，沒有上限",
           "issues": [
             6486
           ]
@@ -164,69 +161,19 @@
         },
         "accounts": {
           "status": "todo",
-          "why": "還查不到現在登入的是哪個帳號，要先有真機的樣本"
+          "why": "還沒寫"
         }
       }
     },
     "pi": {
-      "items": {
-        "login": {
-          "status": "partial",
-          "why": "打得開 pi，但要自己輸入登入指令；可用 Google AI Ultra 訂閱登入，或用 Gemini 金鑰（照用量計費，不是訂閱）",
-          "issues": [
-            6764
-          ]
-        },
-        "phone-login": {
-          "status": "todo",
-          "why": "還沒寫"
-        },
-        "quota": {
-          "status": "todo",
-          "why": "經 pi 使用時讀不到這一家的帳號額度"
-        },
-        "limit-told": {
-          "status": "done",
-          "why": "沒有在真機試過"
-        },
-        "accounts": {
-          "status": "na",
-          "why": "它靠換模型就能換家"
-        }
-      }
+      "supported": false,
+      "status": "todo",
+      "why": "pi 的 google-ai-ultra 收 AI Ultra 帳號，ASN 這邊寫好了，程式在 Gemini 那條，還沒併進來"
     },
     "cloud": {
-      "note": "照 Google 的說明寫好，還沒真的接過",
-      "items": {
-        "detect": {
-          "status": "na",
-          "why": "跑在別人的平台上，這台電腦沒有它的視窗或程式"
-        },
-        "install": {
-          "status": "na",
-          "why": "跑在別人的平台上，這台電腦沒有它的視窗或程式"
-        },
-        "login": {
-          "status": "na",
-          "why": "跑在別人的平台上，這台電腦沒有它的視窗或程式"
-        },
-        "phone-login": {
-          "status": "na",
-          "why": "跑在別人的平台上，這台電腦沒有它的視窗或程式"
-        },
-        "quota": {
-          "status": "cannot",
-          "why": "Google 沒有給查詢的方法"
-        },
-        "limit-told": {
-          "status": "todo",
-          "why": "還沒寫"
-        },
-        "accounts": {
-          "status": "na",
-          "why": "跑在別人的平台上，這台電腦沒有它的視窗或程式"
-        }
-      }
+      "supported": false,
+      "why": "還沒有 Gemini 的雲端代理接進來過；程式在 Gemini 那條，還沒併進來",
+      "status": "todo"
     }
   }
 }

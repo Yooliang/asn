@@ -30,7 +30,10 @@ CALL = f"（{ACTS['call']}）"
 AT = "2026-12-27T12:15:00Z"
 MAIL = {"id": "11111111-aaaa", "from_node": "H", "from_agent": "asn", "to_agent": "夥伴甲", "trust": "member",
         "created_at": AT, "expects_reply": True, "body": "嗨", "sender_device": "家用機", "sender_engine": "claude"}
-GIVEN = {"v": 1, "at": AT, "vendor": "muse", "acts": [],
+NOW_V = WORDS["v"]
+NEXT_V = NOW_V + 1
+ASK_NEXT = f"tip_texts={NEXT_V}"
+GIVEN = {"v": NOW_V, "at": AT, "vendor": "muse", "acts": [],
          "status": [{"who": "self", "quota": {"state": "exhausted", "resets_at": "2026-12-27T14:30:00Z"}, "state": "busy"}]}
 
 
@@ -115,21 +118,21 @@ class ShownMailTest(unittest.TestCase):
 
     def test_old_lines_are_the_ones_the_desktop_knows(self):
         self.assertIn(f'"{tips.OLD_NUDGE}"', read("app/src-tauri/src/bridge/engines/aegis.rs"))
-        self.assertIn(f'"{tips.OLD_CALL}"', read("app/src-tauri/src/bridge/mail/tips.rs"))
+        self.assertEqual(tips.OLD_CALL, f"（{ACTS['call'].split('；')[0]}）")
 
     def test_broken_tips_never_hide_the_mail(self):
-        for bad in ({"v": 1}, {**GIVEN, "at": 5}, {**GIVEN, "status": ["x"]}, {**GIVEN, "now": {"at": AT}}):
+        for bad in ({"v": NOW_V}, {**GIVEN, "at": 5}, {**GIVEN, "status": ["x"]}, {**GIVEN, "now": {"at": AT}}):
             with self.subTest(bad), contextlib.redirect_stderr(io.StringIO()):
                 self.assertEqual("嗨", self.shown(tips=bad)["body"])
 
     def test_words_that_came_with_the_program_are_kept_for_later(self):
         self.shown(tips=GIVEN)
-        with mock.patch.object(tips, "bundled", return_value={**WORDS, "v": 2}):
+        with mock.patch.object(tips, "bundled", return_value={**WORDS, "v": NEXT_V}):
             self.assertIn(WORDS["fixed"]["common"][0]["text"], self.shown(tips=GIVEN)["asn_tips"])
 
     def test_words_of_a_version_not_here_are_not_guessed(self):
         with contextlib.redirect_stderr(io.StringIO()) as said:
-            item = self.shown(tips={**GIVEN, "v": 2})
+            item = self.shown(tips={**GIVEN, "v": NEXT_V})
         self.assertNotIn("asn_tips", item)
         self.assertEqual("嗨", item["body"])
         self.assertIn("text_missing", said.getvalue())
@@ -166,20 +169,20 @@ class PullTest(unittest.TestCase):
         return [inbox.present(folder.name, mail, set(), True) for mail in mails], calls
 
     def test_new_words_are_fetched_once_before_the_mail_is_confirmed(self):
-        newer = {**WORDS, "v": 2, "fixed": {**WORDS["fixed"], "common": [{"id": "who", "text": "新的一句"}]}}
+        newer = {**WORDS, "v": NEXT_V, "fixed": {**WORDS["fixed"], "common": [{"id": "who", "text": "新的一句"}]}}
 
         def backend(action, query):
             if action == "inbox":
                 self.assertIn("&tips=1", query)
-                return 200, {"messages": [{**MAIL, "tips": {**GIVEN, "v": 2}}],
-                             **({"tip_texts": [newer]} if "tip_texts=2" in query else {})}
+                return 200, {"messages": [{**MAIL, "tips": {**GIVEN, "v": NEXT_V}}],
+                             **({"tip_texts": [newer]} if ASK_NEXT in query else {})}
             if action == "room_list":
                 return 200, {"rooms": [{"id": "g1", "last_seq": 3, "mine": [{"member": "n1~夥伴甲"}]}]}
             if action == "room_read":
                 self.assertIn("&tips=1", query)
                 return 200, {"messages": [{"seq": 3, "for_me": True, "trust": "member", "from_name": "小寇",
                                            "from_display_label": "小寇（工作機）", "at": AT, "body": "在嗎",
-                                           "tips": {**GIVEN, "v": 2, "acts": ["group"]}}]}
+                                           "tips": {**GIVEN, "v": NEXT_V, "acts": ["group"]}}]}
             return 200, {"ok": True}
 
         (mail, room), calls = self.poll(backend)
@@ -194,9 +197,9 @@ class PullTest(unittest.TestCase):
 
         def backend(action, query):
             if action == "inbox":
-                fresh = [] if given else [{**MAIL, "tips": {**GIVEN, "v": 2}}]
+                fresh = [] if given else [{**MAIL, "tips": {**GIVEN, "v": NEXT_V}}]
                 given.append(query)
-                late = {"tip_texts": [{**WORDS, "v": 2}]} if "tip_texts=2" in query and self.ready else {}
+                late = {"tip_texts": [{**WORDS, "v": NEXT_V}]} if ASK_NEXT in query and self.ready else {}
                 return 200, {"messages": fresh, **late}
             return 200, {"rooms": []} if action == "room_list" else {"ok": True}
 
@@ -215,9 +218,9 @@ class PullTest(unittest.TestCase):
             return 200, {"messages": []} if action == "inbox" else {"rooms": []} if action == "room_list" else {"ok": True}
 
         with mock.patch.object(poll.ledger_mail, "ledger_at", return_value=object()), \
-                mock.patch.object(poll.ledger_mail, "letters_of", return_value=[({**MAIL, "tips": {**GIVEN, "v": 2}}, {})]):
+                mock.patch.object(poll.ledger_mail, "letters_of", return_value=[({**MAIL, "tips": {**GIVEN, "v": NEXT_V}}, {})]):
             _, calls = self.poll(backend)
-        self.assertEqual(1, sum("tip_texts=2" in query for _, query in calls))
+        self.assertEqual(1, sum(ASK_NEXT in query for _, query in calls))
 
     def test_older_backend_is_not_asked_for_words(self):
         def backend(action, query):

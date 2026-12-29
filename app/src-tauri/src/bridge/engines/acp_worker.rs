@@ -593,7 +593,7 @@ impl Worker {
                 s.model.clear();
             }
             drop(s);
-            self.log(format!("型號 {model} 沒有套上，照程式自己的型號跑"));
+            self.log(format!("model {model} was not applied, running on the one the program uses"));
             return;
         }
         let Some(file) = pending else { return };

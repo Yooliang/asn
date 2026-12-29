@@ -111,6 +111,18 @@ async fn _6222_6223_6224_每種指令從連線來只叫醒自己那個迴圈_不
 }
 
 #[tokio::test]
+async fn _6187_開新夥伴與夥伴操作從連線來_叫醒橋去領_不順便去問別種指令() {
+    let s = server(vec![token("tok-1")], once(vec![cmd("partner_op"), cmd("launch")])).await;
+    let rig = rig(&s.base, on(), pace());
+    let mut rings = listen(&rig);
+    assert_eq!(next(&mut rings).await, Ring::Joined);
+    for kind in ["partner_op", "launch"] {
+        let ring = next(&mut rings).await;
+        assert_eq!((ring_actions(&ring), bridge_pull(&ring)), (vec![], BridgePull::Full), "{kind}");
+    }
+}
+
+#[tokio::test]
 async fn _6222_6223_6224_六種指令_門鈴與連線兩條路徑都在秒級內叫醒對應的迴圈() {
     for way in Way::BOTH {
         for (kind, ..) in COMMANDS {

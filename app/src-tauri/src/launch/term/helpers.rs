@@ -1,6 +1,6 @@
-//! 不依附終端服務物件的小工具：指令與路徑檢查、列與窗格的認法、存檔列轉換。
 use super::*;
 use crate::env_table::EnvVars;
+use crate::vendor_adapter;
 
 pub(super) struct Sample {
     pub(super) text: String,
@@ -8,17 +8,12 @@ pub(super) struct Sample {
     pub(super) cursor_y: i64,
 }
 
-/// 啟動設定裡 agy 的編號是 gemini（執行檔才是 agy），grok 的編號就是 grok。
-/// 白名單只寫在這一段：其他名稱會對上啟動設定裡的同名項目，所以必須在這裡擋下。
 pub(super) fn resolve_command(profile: &str, config: &LaunchConfig) -> Result<String, String> {
-    if !matches!(profile, "agy" | "grok" | "muse") {
+    let vendor = vendor_adapter::for_asn_terminal(profile);
+    if vendor.is_none() && !matches!(profile, "grok" | "muse") {
         return Err("終端只允許 agy、grok 與 muse，不能指定其他指令".into());
     }
-    let key = match profile {
-        "agy" => "gemini",
-        "grok" => "grok",
-        other => other,
-    };
+    let key = vendor.map_or(profile, |v| v.launch_key());
     let prof = config.profiles.get(key).ok_or_else(|| format!("這台電腦的啟動設定裡沒有 {profile}"))?;
     if prof.disabled {
         return Err(if prof.disabled_reason.is_empty() { format!("{profile} 目前無法啟動") } else { prof.disabled_reason.clone() });
@@ -105,11 +100,9 @@ pub(super) fn reclaim_candidate(t: &StoreTerm) -> bool {
     profile_reclaimable(&t.profile, &t.kind) && id_ok(&t.id) && t.pid != 0
 }
 
-/// 終端面板開的（agy／grok／pi）不帶 kind；開窗點開的夥伴視窗 kind 要跟 profile 一致（claude／window）。
-/// 只寫了 profile "claude" 卻沒有 kind 的列不認（不是這份程式寫的，不猜）
 pub(super) fn profile_reclaimable(profile: &str, kind: &str) -> bool {
     match kind {
-        "" => matches!(profile, "agy" | "grok" | "muse" | "pi"),
+        "" => vendor_adapter::for_asn_terminal(profile).is_some() || matches!(profile, "grok" | "muse" | "pi"),
         super::win_term::KIND_CLAUDE | super::win_term::KIND_WINDOW => profile == kind,
         _ => false,
     }
