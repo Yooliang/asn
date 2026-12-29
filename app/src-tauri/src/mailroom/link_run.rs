@@ -57,6 +57,10 @@ impl Rings {
         self.out.send(ring).ok();
     }
 
+    pub(crate) fn has_ears(&self) -> bool {
+        self.out.receiver_count() > 0
+    }
+
     pub(crate) fn is_on(&self) -> bool {
         self.on.load(Ordering::Relaxed)
     }
@@ -589,6 +593,7 @@ pub(crate) fn start_to(relay: Arc<Relay>, data_dir: &Path, pace: Pace, ring: Rin
             let got = r.api_with("link_token", Some(json!({})), Duration::from_secs(15)).await;
             if let Ok(body) = &got {
                 r.link.polls.note_push(body["push"] == true);
+                r.link.polls.note_push_cmds(crate::link_asks::Asks::listed(&body["push_cmds"]));
             }
             got
         }

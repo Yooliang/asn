@@ -1,5 +1,6 @@
 use super::confirm::{run_round, Seen};
 use crate::askpass::dialog::{DialogState, TauriConfirmer};
+use crate::link_asks::Ask;
 use crate::poll_pace::Poll;
 use crate::relay::Relay;
 use std::sync::Arc;
@@ -17,15 +18,17 @@ pub fn start(app: &AppHandle, relay: Arc<Relay>) -> Arc<Notify> {
         tokio::time::sleep(Duration::from_secs(5)).await;
         let mut polls = relay.link.polls.watch();
         loop {
+            let mut poll = Poll::Command;
             let auth = app2.state::<crate::auth::AuthState>();
             if let Some(token) = crate::account::signing_token(&auth).await {
-                // 一直問到沒有新的待確認為止（確認窗開著的時候又來了新的請求，下一圈就會撈到）
                 loop {
                     match run_round(relay.as_ref(), Some(&token), confirmer.as_ref(), &seen).await {
                         Ok(r) if r.shown > 0 => continue,
-                        Ok(_) => break,
+                        Ok(r) => {
+                            poll = Ask::Secret.after(r.none);
+                            break;
+                        }
                         Err(e) => {
-                            // 後台還沒部署這個動作（404）等：只記一行，不含任何內容
                             elog!("[ASN] 查密碼請求失敗：{e}");
                             break;
                         }
@@ -33,7 +36,7 @@ pub fn start(app: &AppHandle, relay: Arc<Relay>) -> Arc<Notify> {
                 }
             }
             tokio::select! {
-                _ = polls.due(Poll::Command, Duration::from_secs(60), Instant::now()) => {}
+                _ = polls.due(poll, Duration::from_secs(60), Instant::now()) => {}
                 _ = wake2.notified() => {}
                 _ = seen.until_again() => {}
             }

@@ -12,9 +12,9 @@ pub enum Woke {
     Timer,
 }
 
-pub(crate) async fn wait_next(interval: Duration, wake: &Notify, polls: &mut PollWatch) -> Woke {
+pub(crate) async fn wait_next(poll: Poll, interval: Duration, wake: &Notify, polls: &mut PollWatch) -> Woke {
     tokio::select! {
-        _ = polls.due(Poll::Command, interval, Instant::now()) => Woke::Timer,
+        _ = polls.due(poll, interval, Instant::now()) => Woke::Timer,
         _ = wake.notified() => Woke::Bell,
     }
 }
@@ -32,7 +32,7 @@ mod tests {
             n2.notify_one();
         });
         let t = Instant::now();
-        let w = wait_next(Duration::from_secs(POLL_INTERVAL_SECS), &n, &mut PollWatch::still()).await;
+        let w = wait_next(Poll::Command, Duration::from_secs(POLL_INTERVAL_SECS), &n, &mut PollWatch::still()).await;
         assert_eq!(w, Woke::Bell);
         assert!(t.elapsed() < Duration::from_secs(2), "門鈴要馬上醒，實際 {:?}", t.elapsed());
     }
@@ -41,7 +41,7 @@ mod tests {
     async fn 門鈴沒響時照間隔輪詢() {
         let n = Notify::new();
         let t = Instant::now();
-        assert_eq!(wait_next(Duration::from_millis(80), &n, &mut PollWatch::still()).await, Woke::Timer);
+        assert_eq!(wait_next(Poll::Command, Duration::from_millis(80), &n, &mut PollWatch::still()).await, Woke::Timer);
         assert!(t.elapsed() >= Duration::from_millis(70));
     }
 
@@ -50,7 +50,7 @@ mod tests {
         let n = Notify::new();
         n.notify_one();
         let t = Instant::now();
-        assert_eq!(wait_next(Duration::from_secs(POLL_INTERVAL_SECS), &n, &mut PollWatch::still()).await, Woke::Bell);
+        assert_eq!(wait_next(Poll::Command, Duration::from_secs(POLL_INTERVAL_SECS), &n, &mut PollWatch::still()).await, Woke::Bell);
         assert!(t.elapsed() < Duration::from_secs(1));
     }
 
@@ -60,7 +60,7 @@ mod tests {
         let mut polls = pace.watch();
         pace.set(crate::poll_pace::Health::Well, || true);
         let t = Instant::now();
-        let woke = tokio::time::timeout(Duration::from_secs(5), wait_next(Duration::from_millis(80), &Notify::new(), &mut polls)).await;
+        let woke = tokio::time::timeout(Duration::from_secs(5), wait_next(Poll::Command, Duration::from_millis(80), &Notify::new(), &mut polls)).await;
         assert_eq!(woke, Ok(Woke::Timer));
         assert!(t.elapsed() >= Duration::from_millis(150), "實際 {:?}", t.elapsed());
     }

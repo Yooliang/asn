@@ -1,33 +1,66 @@
-//! Core：向後台拉信與收件匣處理。
 use super::*;
+use crate::link_asks::Ask;
+use crate::poll_pace::PollWatch;
+use std::time::{Duration, Instant};
+
+#[derive(Clone, Copy, PartialEq)]
+enum Scope {
+    Full,
+    ButOps,
+    Mail,
+}
+
+const OPS: [Ask; 2] = [Ask::Launch, Ask::Partner];
 
 impl Core {
     pub async fn pull(&mut self, why: &str, now: u64) {
-        self.pull_scoped(why, now, true).await;
+        self.pull_scoped(why, now, Scope::Full).await;
+    }
+
+    pub async fn pull_but_ops(&mut self, why: &str, now: u64) {
+        self.pull_scoped(why, now, Scope::ButOps).await;
     }
 
     pub async fn pull_mail(&mut self, why: &str, now: u64) {
-        self.pull_scoped(why, now, false).await;
+        self.pull_scoped(why, now, Scope::Mail).await;
     }
 
     pub async fn pull_unpushed(&mut self, now: u64) {
         self.pull_ops(now).await;
-        if self.rooms_behind || !self.rooms_bell.load(std::sync::atomic::Ordering::Relaxed) {
+        if self.rooms_unrung() {
             self.pull_rooms(now).await;
         }
     }
 
+    fn rooms_unrung(&self) -> bool {
+        self.rooms_behind || !self.rooms_bell.load(std::sync::atomic::Ordering::Relaxed)
+    }
+
+    pub(crate) fn unpushed_at(&self, polls: &PollWatch, plain: Duration, asked: Instant, pulled: Instant) -> Instant {
+        let at = polls.next(&OPS, plain, asked);
+        if at > asked + plain && self.ops_settled() && !self.rooms_unrung() { at } else { asked.max(pulled) + plain }
+    }
+
+    fn ops_settled(&self) -> bool {
+        self.ops_none && self.launcher.as_ref().is_none_or(|l| l.all_sent()) && self.partner_ops.as_ref().is_none_or(|p| p.all_sent())
+    }
+
+    pub(crate) fn ops_wait(&self, polls: &PollWatch, asked: Instant) -> bool {
+        polls.next(&OPS, Duration::ZERO, asked) > Instant::now() && self.ops_settled()
+    }
+
     async fn pull_ops(&mut self, now: u64) {
         self.now = now;
+        self.ops_none = true;
         if let Some(l) = self.launcher.clone() {
-            l.pull().await;
+            self.ops_none &= l.pull().await;
         }
         if let Some(p) = self.partner_ops.clone() {
-            p.pull().await;
+            self.ops_none &= p.pull().await;
         }
     }
 
-    async fn pull_scoped(&mut self, why: &str, now: u64, full: bool) {
+    async fn pull_scoped(&mut self, why: &str, now: u64, scope: Scope) {
         self.now = now;
         self.retry_at = None;
         let early = if self.ledger_expected() { Some(self.list_rooms().await) } else { None };
@@ -38,8 +71,10 @@ impl Core {
         }
         let r = self.pull_once().await;
         self.ledger_answered(&r).await;
-        if full {
+        if scope == Scope::Full {
             self.pull_ops(now).await;
+        }
+        if scope != Scope::Mail {
             match &early {
                 Some(Ok(list)) => self.pull_groups(list, now).await,
                 Some(Err(_)) => self.rooms_behind = true,

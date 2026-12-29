@@ -130,16 +130,16 @@ where
     }
 }
 
-pub(crate) async fn report_loop_paced<F, Fut, T>(wake: &tokio::sync::Notify, first: std::time::Duration, every: std::time::Duration, mut polls: crate::poll_pace::PollWatch, mut tick: F)
+pub(crate) async fn report_loop_paced<F, Fut>(wake: &tokio::sync::Notify, first: std::time::Duration, every: std::time::Duration, mut polls: crate::poll_pace::PollWatch, mut tick: F)
 where
     F: FnMut() -> Fut,
-    Fut: std::future::Future<Output = Result<T, String>>,
+    Fut: std::future::Future<Output = Result<bool, String>>,
 {
     tokio::time::sleep(first).await;
     loop {
-        let _ = tick().await;
+        let poll = crate::link_asks::Ask::Switch.after(tick().await == Ok(true));
         tokio::select! {
-            _ = polls.due(crate::poll_pace::Poll::Command, every, std::time::Instant::now()) => {}
+            _ = polls.due(poll, every, std::time::Instant::now()) => {}
             _ = wake.notified() => {}
         }
     }

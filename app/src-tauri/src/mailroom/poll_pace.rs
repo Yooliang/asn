@@ -1,11 +1,15 @@
+use crate::link_asks::{Ask, Asks};
 use std::future::pending;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Mutex;
 use std::time::{Duration, Instant};
 use tokio::sync::watch;
 
 pub(crate) const MAIL_SLOW: Duration = Duration::from_secs(600);
 pub(crate) const LIST_SLOW: Duration = Duration::from_secs(300);
 pub(crate) const COMMAND_SLOW_TIMES: u32 = 2;
+pub(crate) const ASK_FLOOR: Duration = Duration::from_secs(3600);
+pub(crate) const WAITING_GOOD_FOR: Duration = Duration::from_secs(1500);
 pub(crate) const TELL_EVERY: Duration = Duration::from_secs(60);
 pub(crate) const TELL_GOOD_FOR: Duration = Duration::from_secs(150);
 pub(crate) const SLOWED: &str = "保底輪詢放慢：即時連線正常";
@@ -22,6 +26,7 @@ pub(crate) enum Health {
 pub(crate) enum Poll {
     Mail,
     Command,
+    Asked(Ask),
 }
 
 impl Poll {
@@ -29,7 +34,7 @@ impl Poll {
         match self {
             _ if !slow => base,
             Poll::Mail => base.max(MAIL_SLOW),
-            Poll::Command => base * COMMAND_SLOW_TIMES,
+            Poll::Command | Poll::Asked(_) => base * COMMAND_SLOW_TIMES,
         }
     }
 }
@@ -39,22 +44,70 @@ struct Tempo {
     slow: bool,
     bell: bool,
     refills: u64,
+    known: Option<Known>,
+    #[cfg(test)]
+    hasten: u32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Known {
+    asks: Asks,
+    until: Instant,
+}
+
+impl Tempo {
+    fn span(&self, d: Duration) -> Duration {
+        #[cfg(test)]
+        return d / self.hasten.max(1);
+        #[cfg(not(test))]
+        d
+    }
+
+    fn next(&self, asks: &[Ask], plain: Instant, from: Instant) -> Instant {
+        match self.known {
+            Some(k) if asks.iter().all(|a| k.asks.has(*a)) => plain.max(k.until.min(from + self.span(ASK_FLOOR))),
+            _ => plain,
+        }
+    }
 }
 
 pub(crate) struct PollPace {
     tempo: watch::Sender<Tempo>,
     unpushed: AtomicBool,
+    pushed: Mutex<Asks>,
 }
 
 impl Default for PollPace {
     fn default() -> PollPace {
-        PollPace { tempo: watch::channel(Tempo::default()).0, unpushed: AtomicBool::new(false) }
+        PollPace { tempo: watch::channel(Tempo::default()).0, unpushed: AtomicBool::new(false), pushed: Mutex::default() }
     }
 }
 
 impl PollPace {
+    #[cfg(test)]
+    pub(crate) fn hasten(&self, times: u32) {
+        self.tempo.send_modify(|t| t.hasten = times);
+    }
+
     pub(crate) fn note_push(&self, on: bool) {
         self.unpushed.store(!on, Ordering::Relaxed);
+    }
+
+    pub(crate) fn note_push_cmds(&self, asks: Asks) {
+        *self.pushed.lock().unwrap_or_else(|e| e.into_inner()) = asks;
+        self.tempo.send_if_modified(|t| {
+            let known = t.known.map(|k| Known { asks: k.asks.common(asks), ..k });
+            std::mem::replace(&mut t.known, known) != known
+        });
+    }
+
+    pub(crate) fn waiting_known(&self, asks: Asks) {
+        let pushed = *self.pushed.lock().unwrap_or_else(|e| e.into_inner());
+        let known = Some(asks.common(pushed)).filter(|a| *a != Asks::default());
+        self.tempo.send_if_modified(|t| {
+            let known = known.filter(|_| t.slow).map(|asks| Known { asks, until: Instant::now() + WAITING_GOOD_FOR });
+            std::mem::replace(&mut t.known, known) != known
+        });
     }
 
     pub(crate) fn set(&self, health: Health, allowed: impl FnOnce() -> bool) -> Option<&'static str> {
@@ -64,6 +117,7 @@ impl PollPace {
                 return false;
             }
             t.slow = slow;
+            t.known = None;
             t.refills += u64::from(!slow && health != Health::Away);
             true
         });
@@ -114,6 +168,10 @@ impl PollWatch {
         poll.every(base, self.rx.borrow().slow)
     }
 
+    pub(crate) fn next(&self, asks: &[Ask], plain: Duration, from: Instant) -> Instant {
+        self.rx.borrow().next(asks, from + plain, from)
+    }
+
     pub(crate) fn is_slow(&self) -> bool {
         self.rx.borrow().slow
     }
@@ -130,8 +188,10 @@ impl PollWatch {
             if refill {
                 return;
             }
+            let plain = from + now.span(poll.every(base, now.slow));
+            let at = if let Poll::Asked(ask) = poll { now.next(&[ask], plain, from) } else { plain };
             tokio::select! {
-                _ = tokio::time::sleep_until((from + poll.every(base, now.slow)).into()) => return,
+                _ = tokio::time::sleep_until(at.into()) => return,
                 _ = self.turned() => {}
             }
         }

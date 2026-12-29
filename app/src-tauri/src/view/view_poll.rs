@@ -62,8 +62,9 @@ pub async fn run_view_poller<H: ViewPollHost>(host: Arc<H>, relay: Arc<Relay>, d
     let rt = tokio::runtime::Handle::current();
     let mut polls = relay.link.polls.watch();
     let ctl_bell = view_stream::CtlBell::default();
+    let mut poll = crate::poll_pace::Poll::Command;
     loop {
-        if view_wake::wait_next(std::time::Duration::from_secs(view_wake::POLL_INTERVAL_SECS), &wake, &mut polls).await == view_wake::Woke::Bell {
+        if view_wake::wait_next(std::mem::replace(&mut poll, crate::poll_pace::Poll::Command), std::time::Duration::from_secs(view_wake::POLL_INTERVAL_SECS), &wake, &mut polls).await == view_wake::Woke::Bell {
             ctl_bell.ring();
         }
         let verdict = can_view(&data_dir);
@@ -79,6 +80,7 @@ pub async fn run_view_poller<H: ViewPollHost>(host: Arc<H>, relay: Arc<Relay>, d
         let allow_mobile = !settings.mobile_view_off;
         let Ok(known) = host.load_known(&data_dir) else { continue };
         let Ok(v) = relay.api("term_view_pending", Some(serde_json::json!({}))).await else { continue };
+        poll = crate::link_asks::Ask::View.after(crate::link_asks::none_in(&v, "requests"));
         let Ok(key) = ({
             let (h, d) = (host.clone(), data_dir.clone());
             tokio::task::spawn_blocking(move || h.load_key(&d)).await.map_err(|e| e.to_string()).and_then(|r| r)
@@ -261,6 +263,10 @@ pub async fn run_view_poller<H: ViewPollHost>(host: Arc<H>, relay: Arc<Relay>, d
 
 /// 這些測試不掛 gui：`cargo test --no-default-features` 也會編進去、跑起來（輪詢主體以前在 gui 後面，無視窗橋用不到）
 #[cfg(test)]
+#[path = "view_asks_tests.rs"]
+mod asks_tests;
+
+#[cfg(test)]
 pub(crate) mod tests {
     use super::*;
     use crate::view_handshake::{Scope, Session};
@@ -278,8 +284,16 @@ pub(crate) mod tests {
         seen: Arc<Mutex<Vec<(String, String)>>>,
         active: Arc<Mutex<Vec<Value>>>,
         pending_reply: Arc<Mutex<Option<(&'static str, String)>>>,
+        extra: Arc<Mutex<Value>>,
+        broken: Arc<Mutex<Option<&'static str>>>,
     }
     impl FakeBackend {
+        pub(crate) fn break_down(&self, action: &'static str) {
+            *self.broken.lock().unwrap() = Some(action);
+        }
+        pub(crate) fn also_answer(&self, extra: Value) {
+            *self.extra.lock().unwrap() = extra;
+        }
         pub(crate) fn start(batches: Vec<Vec<Value>>) -> FakeBackend {
             Self::start_refusing(batches, None)
         }
@@ -296,6 +310,8 @@ pub(crate) mod tests {
             let (s2, q) = (seen.clone(), Arc::new(Mutex::new(VecDeque::from(batches))));
             let (active, pending_reply): (Arc<Mutex<Vec<Value>>>, Arc<Mutex<Option<(&'static str, String)>>>) = Default::default();
             let (a2, p2) = (active.clone(), pending_reply.clone());
+            let (extra, broken): (Arc<Mutex<Value>>, Arc<Mutex<Option<&'static str>>>) = Default::default();
+            let (e2, b2) = (extra.clone(), broken.clone());
             std::thread::spawn(move || {
                 for c in l.incoming() {
                     let Ok(mut c) = c else { break };
@@ -320,17 +336,21 @@ pub(crate) mod tests {
                     let action = text.split("action=").nth(1).and_then(|r| r.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_')).next()).unwrap_or("").to_string();
                     let body = text.split("\r\n\r\n").nth(1).unwrap_or("").to_string();
                     let reply = if action == answered {
-                        json!({ "requests": q.lock().unwrap().pop_front().unwrap_or_default(), "active": a2.lock().unwrap().clone() }).to_string()
+                        let mut reply = json!({ "requests": q.lock().unwrap().pop_front().unwrap_or_default(), "active": a2.lock().unwrap().clone() });
+                        for (k, v) in e2.lock().unwrap().as_object().into_iter().flatten() {
+                            reply[k] = v.clone();
+                        }
+                        reply.to_string()
                     } else {
                         r#"{"ok":true}"#.to_string()
                     };
                     let over = if action == "term_view_pending" { p2.lock().unwrap().clone() } else { None };
-                    let (code, reply) = if refuse.is_some_and(|r| body.contains(r)) { ("400 Bad Request", r#"{"error":"bad_request"}"#.to_string()) } else { over.unwrap_or(("200 OK", reply)) };
+                    let (code, reply) = if refuse.is_some_and(|r| body.contains(r)) { ("400 Bad Request", r#"{"error":"bad_request"}"#.to_string()) } else if *b2.lock().unwrap() == Some(action.as_str()) { ("500 Internal Server Error", r#"{"error":"internal"}"#.to_string()) } else { over.unwrap_or(("200 OK", reply)) };
                     s2.lock().unwrap().push((action, body));
                     let _ = write!(c, "HTTP/1.1 {code}\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{reply}", reply.len());
                 }
             });
-            FakeBackend { url, seen, active, pending_reply }
+            FakeBackend { url, seen, active, pending_reply, extra, broken }
         }
         pub(crate) fn set_active(&self, rows: Vec<Value>) {
             *self.active.lock().unwrap() = rows;
@@ -347,7 +367,7 @@ pub(crate) mod tests {
     }
 
     /// 假的 port：認不得視窗，`run_t` 一開頭就結束並記一行（證明 run_t 真的被起了），沒有 Tauri
-    struct FakePort(Arc<Mutex<Vec<String>>>);
+    pub(crate) struct FakePort(Arc<Mutex<Vec<String>>>);
     impl view_stream::TPort for FakePort {
         fn window_ok(&mut self) -> bool {
             false
@@ -384,7 +404,7 @@ pub(crate) mod tests {
     }
 
     #[derive(Default)]
-    struct FakeHost {
+    pub(crate) struct FakeHost {
         /// 輪詢寫進 ui.log 的行
         logs: Mutex<Vec<String>>,
         /// run_t 透過 port 記的行
@@ -452,7 +472,7 @@ pub(crate) mod tests {
         Rig { host, backend, wake, task, dir }
     }
 
-    async fn until(what: &str, mut ok: impl FnMut() -> bool) {
+    pub(crate) async fn until(what: &str, mut ok: impl FnMut() -> bool) {
         let t = Instant::now();
         while !ok() {
             assert!(t.elapsed() < Duration::from_secs(10), "等不到：{what}");

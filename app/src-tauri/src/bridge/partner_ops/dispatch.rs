@@ -2,9 +2,9 @@ use super::*;
 use crate::handed::Got;
 
 impl PartnerOps {
-    pub(crate) async fn pull(self: &Arc<Self>) {
+    pub(crate) async fn pull(self: &Arc<Self>) -> bool {
         if self.off.load(Ordering::Relaxed) {
-            return;
+            return true;
         }
         self.report_left().await;
         let (asked, unsent) = (crate::handed::asking(), self.results.unsent());
@@ -17,7 +17,7 @@ impl PartnerOps {
                 } else if !self.warned.swap(true, Ordering::Relaxed) {
                     self.log.line(&format!("partner_op_pending failed: {e} (will keep trying quietly)"));
                 }
-                return;
+                return false;
             }
         };
         self.warned.store(false, Ordering::Relaxed);
@@ -33,6 +33,11 @@ impl PartnerOps {
                 _ => {}
             }
         }
+        crate::link_asks::none_in(&v, "ops")
+    }
+
+    pub(crate) fn all_sent(&self) -> bool {
+        self.results.unsent().is_empty() && self.none_left()
     }
 
     pub(super) fn begin(self: &Arc<Self>, op: Op) {
