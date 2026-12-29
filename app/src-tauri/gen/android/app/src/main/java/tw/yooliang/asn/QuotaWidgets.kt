@@ -9,12 +9,12 @@ import kotlin.concurrent.thread
 
 abstract class QuotaWidget : AppWidgetProvider() {
   private fun away(work: () -> Unit) {
-    val done = goAsync()
+    val done: PendingResult? = goAsync()
     thread(name = "asn-quota-widget") {
       try {
         work()
       } finally {
-        done.finish()
+        done?.finish()
       }
     }
   }

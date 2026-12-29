@@ -59,6 +59,7 @@ const BASE_SCENARIOS = [
   { name: 'askpass', page: 'pages/askpass/askpass.html', state: { signedIn: true }, ready: '#app' },
   { name: 'toast', page: 'pages/toast/toast.html', state: { signedIn: true }, ready: '#app' },
   { name: 'setup-progress', page: 'pages/setup-progress/setup-progress.html', state: { signedIn: true }, ready: '#app .sp' },
+  { name: 'quota-widget', page: 'pages/quota-widget/quota-widget.html', state: { signedIn: true }, ready: '#app .qw-card' },
   { name: 'list-dev-more', page: 'pages/list/list.html', width: 900, height: 440, state: { signedIn: true, manyDevices: true }, ready: '#app.win .rail .more-wrap', probe: DEVMORE_PROBE, shot: 'list-dev-more.png' },
   { name: 'list-dev-more-modern', page: 'pages/list/list.html', width: 900, height: 440, state: { signedIn: true, manyDevices: true, skin: 'modern' }, ready: '#app.win .rail .more-wrap', probe: DEVMORE_PROBE, shot: 'list-dev-more-modern.png' },
   { name: 'list-upd-dl-0', page: 'pages/list/list.html', width: 420, height: 640, state: { signedIn: true, updDl: true }, ready: '#app.win .asn-note-banner .asn-note-action button', probe: { updDl: 0 }, shot: 'list-upd-dl-0.png' },

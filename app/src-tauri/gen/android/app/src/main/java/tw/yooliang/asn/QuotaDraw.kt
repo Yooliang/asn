@@ -72,7 +72,7 @@ object QuotaDraw {
 
   private fun layout(ctx: Context, id: Int) = RemoteViews(ctx.packageName, id)
 
-  private fun login(ctx: Context, shown: JSONObject): RemoteViews = layout(ctx, R.layout.qw_login).apply {
+  private fun login(ctx: Context, shown: JSONObject, look: Int = R.layout.qw_login): RemoteViews = layout(ctx, look).apply {
     val say = shown.getJSONObject("labels")
     setTextViewText(R.id.qw_login_title, say.getString("login_title"))
     setTextViewText(R.id.qw_login_note, say.getString("login_note"))
@@ -196,7 +196,7 @@ object QuotaDraw {
 
   private fun small(ctx: Context, id: Int, height: Int): RemoteViews? {
     val shown = WidgetCore.shown(ctx, WidgetCore.ALL_ROWS) ?: return null
-    if (!shown.getBoolean("signed_in")) return login(ctx, shown).apply { setViewVisibility(R.id.qw_login_note, View.GONE) }
+    if (!shown.getBoolean("signed_in")) return login(ctx, shown, R.layout.qw_login_small)
     val rows = list(shown.getJSONObject("view").optJSONArray("all"))
     return layout(ctx, R.layout.qw_small).apply {
       setOnClickPendingIntent(android.R.id.background, openAsn(ctx))

@@ -4,9 +4,9 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@drawable/qw_panel"
-    android:gravity="center"
-    android:orientation="vertical"
-    android:padding="12dp">
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:paddingHorizontal="16dp">
 
     <ImageView
         android:layout_width="30dp"
@@ -14,28 +14,34 @@
         android:importantForAccessibility="no"
         android:src="@drawable/qw_logo" />
 
-    <TextView
-        android:id="@+id/qw_login_title"
-        style="@style/QwText"
-        android:layout_width="wrap_content"
+    <LinearLayout
+        android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:layout_marginTop="6dp"
-        android:textSize="16sp"
-        android:textStyle="bold" />
+        android:layout_marginHorizontal="12dp"
+        android:layout_weight="1"
+        android:orientation="vertical">
 
-    <TextView
-        android:id="@+id/qw_login_note"
-        style="@style/QwSmall"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="4dp" />
+        <TextView
+            android:id="@+id/qw_login_title"
+            style="@style/QwText"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:textSize="16sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/qw_login_note"
+            style="@style/QwSmall"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp" />
+    </LinearLayout>
 
     <TextView
         android:id="@+id/qw_login_go"
         style="@style/QwText"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
         android:textColor="@color/qw_accent"
         android:textStyle="bold" />
 </LinearLayout>
