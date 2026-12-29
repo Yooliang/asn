@@ -13,11 +13,16 @@ pub(super) struct Turn {
     pub(super) landed: Option<u64>,
     pub(super) from: (String, String),
     pub(super) name: String,
+    pub(super) given: Option<u64>,
 }
 
 impl Turn {
+    pub(super) fn ask(&self, id: &str) -> String {
+        self.given.map_or_else(|| id.to_string(), |at| crate::bridge::partner_ops::ask_id(id, at))
+    }
+
     pub(super) fn save(&self) -> Value {
-        json!({ "sid": self.sid, "pid": self.pid, "before": self.before, "busy": self.busy, "landed": self.landed, "from": [self.from.0, self.from.1], "name": self.name })
+        json!({ "sid": self.sid, "pid": self.pid, "before": self.before, "busy": self.busy, "landed": self.landed, "from": [self.from.0, self.from.1], "name": self.name, "given": self.given })
     }
 
     pub(super) fn read(v: &Value) -> Option<Turn> {
@@ -30,6 +35,7 @@ impl Turn {
             landed: v["landed"].as_u64(),
             from: (own(&v["from"][0])?, own(&v["from"][1])?),
             name: own(&v["name"])?,
+            given: v["given"].as_u64(),
         })
     }
 }
@@ -80,6 +86,7 @@ impl Core {
             landed: None,
             from: (m.from_node.clone(), m.from_agent.clone().unwrap_or_default()),
             name: w.name.clone(),
+            given: Some(self.now),
         })
     }
 
@@ -206,7 +213,7 @@ mod tests {
     const T: u64 = 1_700_000_000_000;
 
     fn hand(before: &str, busy: bool) -> Turn {
-        Turn { sid: "sess-1".into(), pid: 7, before: before.into(), busy, landed: Some(T), from: ("P".into(), "u:1".into()), name: "甲".into() }
+        Turn { sid: "sess-1".into(), pid: 7, before: before.into(), busy, landed: Some(T), from: ("P".into(), "u:1".into()), name: "甲".into(), given: None }
     }
 
     fn doc(state: &str, turn: &str, at: u64) -> ModTurn {

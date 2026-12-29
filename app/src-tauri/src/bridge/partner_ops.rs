@@ -691,6 +691,7 @@ pub(crate) use self::takeover::{takeover, takeover_look, TakeoverLookReq, Takeov
 mod engine_ops;
 mod dispatch;
 mod mod_ops;
+pub(crate) use self::mod_ops::ask_id;
 mod basic_ops;
 mod reopen_retry;
 mod resume_ops;

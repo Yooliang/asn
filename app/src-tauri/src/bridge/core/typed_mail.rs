@@ -49,6 +49,7 @@ const SUBMIT_MISSED_TEXT: &str = "沒有送進它的視窗：視窗裡的 ASN �
 const SUBMIT_UNSURE_TEXT: &str = "已交給它視窗裡的 ASN 外掛，但一直沒收到「已送進對話」的回報。可能排在選單或這一輪之後才會送進去，不會自動重送，也不會改由收發室代送。請到它的視窗看一下；等它這一輪做完還是沒看到這封信，再寄一次。";
 
 struct Flight {
+    ask: String,
     mail_id: String,
     from: (String, String),
     name: String,
@@ -225,9 +226,11 @@ impl Core {
         let (from, reply) = (from_address(m), m.expects_reply == Some(true));
         let before = self.turn_before(m, to, sid);
         let (book, partner, id, body, sid_owned, now) = (self.typed_book.clone(), to.clone(), m.id.to_string(), text.to_string(), sid.to_string(), self.now);
+        let ask = before.as_ref().map_or_else(|| id.clone(), |t| t.ask(&id));
+        let asked = ask.clone();
         let joined = tokio::task::spawn_blocking(move || {
             let mark = || book.set(&id, Stage::Typing, now);
-            send(&partner, &sid_owned, &id, (from.as_str(), reply), &body, &mark)
+            send(&partner, &sid_owned, &asked, (from.as_str(), reply), &body, &mark)
         })
         .await;
         let outcome = match joined {
@@ -251,13 +254,13 @@ impl Core {
             }
             SubmitOutcome::Unsure(why) => {
                 self.owner_submit.by_submit.insert(m.id.clone());
-                self.note_flight(sid, m, to, true);
+                self.note_flight(sid, m, to, &ask, true);
                 Typed::Unsure(why)
             }
             SubmitOutcome::Pending(why) => {
                 self.log.line(&format!("id={} owner mail handed to the plugin, result not back yet: {why}", m.id));
                 self.follow_turn(&m.id, before);
-                self.note_flight(sid, m, to, false);
+                self.note_flight(sid, m, to, &ask, false);
                 Typed::Sent
             }
         }
@@ -280,14 +283,14 @@ impl Core {
         let Some(turn) = self.typed_book.turn(id).filter(|t| t.landed.is_none()) else { return };
         let list = self.owner_submit.flights.entry(turn.sid.clone()).or_default();
         if !list.iter().any(|f| f.mail_id == *id) {
-            list.push(Flight { mail_id: id.into(), from: turn.from, name: turn.name, sid: turn.sid, at: self.typed_book.since(id).unwrap_or(self.now), told: false, torn_since: None });
+            list.push(Flight { ask: turn.ask(id), mail_id: id.into(), from: turn.from, name: turn.name, sid: turn.sid, at: self.typed_book.since(id).unwrap_or(self.now), told: false, torn_since: None });
         }
     }
 
-    fn note_flight(&mut self, sid: &str, m: &Mail, to: &PartnerId, told: bool) {
+    fn note_flight(&mut self, sid: &str, m: &Mail, to: &PartnerId, ask: &str, told: bool) {
         let (node, agent) = sender_of(m);
         let name = self.window(Some(to)).map(|w| w.name.clone()).unwrap_or_default();
-        let f = Flight { mail_id: m.id.clone(), from: (node, agent), name, sid: sid.to_string(), at: self.now, told, torn_since: None };
+        let f = Flight { ask: ask.to_string(), mail_id: m.id.clone(), from: (node, agent), name, sid: sid.to_string(), at: self.now, told, torn_since: None };
         self.owner_submit.flights.entry(sid.to_string()).or_default().push(f);
     }
 
@@ -321,7 +324,7 @@ impl Core {
     }
 
     fn flight_released(&self, f: &Flight) -> bool {
-        match roster::mod_flight_view(&self.cfg.status_dir, &f.sid, &f.mail_id) {
+        match roster::mod_flight_view(&self.cfg.status_dir, &f.sid, &f.ask) {
             roster::FlightView::Gone | roster::FlightView::Answered(..) => true,
             roster::FlightView::Torn => false,
             roster::FlightView::Waiting(state) => self.flight_stale(f, &state),
@@ -329,7 +332,7 @@ impl Core {
     }
 
     fn flight_verdict(&self, f: &Flight) -> Verdict {
-        match roster::mod_flight_view(&self.cfg.status_dir, &f.sid, &f.mail_id) {
+        match roster::mod_flight_view(&self.cfg.status_dir, &f.sid, &f.ask) {
             roster::FlightView::Answered(true, _) => Verdict::Sent,
             roster::FlightView::Answered(false, detail) if detail.contains(SUBMIT_NO_RESEND) || detail.contains(SUBMIT_REMOVED) => Verdict::Unsure,
             roster::FlightView::Answered(false, detail) => Verdict::Missed(detail),
