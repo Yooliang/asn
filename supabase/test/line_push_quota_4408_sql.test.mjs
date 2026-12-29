@@ -31,13 +31,14 @@ async function boot() {
 }
 
 test('#4408 靜態：只多兩支函式與兩張表、只授權 service_role；回復檔整個拿掉', () => {
-  assert.deepEqual([...mig.matchAll(/create or replace function (\S+?)\(/g)].map(m => m[1]), ['public.asn_relay_line_push_gate', 'public.asn_relay_line_push_quota'])
-  for (const sig of ['public.asn_relay_line_push_gate()', 'public.asn_relay_line_push_quota(text, boolean)']) {
+  assert.deepEqual([...mig.matchAll(/create or replace function (\S+?)\(/g)].map(m => m[1]), ['relay.line_push_month', 'public.asn_relay_line_push_gate', 'public.asn_relay_line_push_quota'])
+  assert.ok(mig.includes('revoke all on function relay.line_push_month(timestamptz) from public, anon, authenticated;'))
+  for (const sig of ['public.asn_relay_line_push_gate()', 'public.asn_relay_line_push_quota(text, text)']) {
     assert.ok(mig.includes(`revoke all on function ${sig} from public, anon, authenticated;`), sig)
     assert.ok(mig.includes(`grant execute on function ${sig} to service_role;`), sig)
   }
   assert.doesNotMatch(mig + down, /--/)
-  assert.match(down, /drop function if exists public\.asn_relay_line_push_quota\(text, boolean\);/)
+  assert.match(down, /drop function if exists public\.asn_relay_line_push_quota\(text, text\);/)
   assert.match(down, /drop function if exists public\.asn_relay_line_push_gate\(\);/)
   assert.match(down, /delete from relay\.notice_priority where topic = 'line_push_quota';/)
 })
@@ -106,4 +107,28 @@ test('#4408 重跑一樣；回復後照舊每則都打 LINE（舊的行為）', 
   assert.equal((await w.q(`select count(*)::int n from pg_proc where proname in ('asn_relay_line_push_gate', 'asn_relay_line_push_quota')`))[0].n, 0)
   assert.equal(await w.say('二', FULL), 1)
   assert.equal(await w.say('三', FULL), 1)
+})
+
+test('#4408 跨月：上個月記的用完不算數，新月份第一則照打，不寄「這個月用完了」', { skip }, async () => {
+  const w = await boot()
+  assert.equal(await w.say('一', FULL), 1)
+  await w.db.exec(`update relay.line_push_quota set hit_at = now() - interval '40 days', tried_at = now() - interval '10 minutes'; delete from relay.line_push_quota_told`)
+  const before = await w.told()
+  assert.equal(await w.say('二'), 1)
+  assert.equal(await w.told(), before)
+  assert.deepEqual(await w.state(), { hit: false, tried: false })
+  assert.equal((await w.q(`select count(*)::int n from relay.line_push_quota_told`))[0].n, 0)
+})
+
+test('#4408 通知沒寄成（發件太頻繁）：不算寄過，下一次再用完會再寄', { skip }, async () => {
+  const w = await boot()
+  const [{ id: node, tenant_id: tenant }] = await w.q(`select n.id, n.tenant_id from relay.nodes n where n.owner_user = '${U1}' and n.status = 'active' order by n.kind is not distinct from 'web', n.last_seen_at desc nulls last, n.id limit 1`)
+  for (let i = 0; i < 3; i++) await w.db.query(`insert into relay.messages(id, tenant_id, from_node, from_agent, to_node, to_agent, body, kind) values (gen_random_uuid(), $1, $2, 'ASN 通知', $2, 'ASN', '舊的', 'notice:line_push_quota')`, [tenant, node])
+  const crowded = await w.told()
+  assert.equal(await w.say('一', FULL), 1)
+  assert.equal(await w.told(), crowded)
+  assert.equal((await w.q(`select count(*)::int n from relay.line_push_quota_told`))[0].n, 0)
+  await w.db.exec(`delete from relay.messages where body = '舊的'`)
+  assert.equal(await w.say('二'), 0)
+  assert.equal(await w.told(), 1)
 })

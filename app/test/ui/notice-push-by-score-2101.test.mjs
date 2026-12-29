@@ -22,7 +22,7 @@ const SITES = {
   asn_relay_mux_blind_notice: { rpcFile: INDEX, marker: action('mux_blind_notice') },
   asn_relay_app_crash_notice: { rpcFile: INDEX, marker: action('app_crash_notice') },
   asn_relay_mail_undone_notice: { rpcFile: INDEX, marker: action('mail_undone_notice') },
-  asn_relay_line_push_quota: { rpcFile: `${FN_DIR}/_shared/line_push.ts`, marker: 'const lineQuotaTold = async (' },
+  asn_relay_line_push_quota: { rpcFile: `${FN_DIR}/_shared/line_push.ts`, marker: 'const afterLineQuotaNotice = async (', markerFile: INDEX },
   asn_relay_mux_down_notice: { rpcFile: INDEX, marker: action('mux_down_notice') },
   asn_relay_mux_resume_notice: { rpcFile: `${FN_DIR}/_shared/mux_down_notice.ts`, marker: action('mux_resume_notice') },
   asn_relay_compact_notice: { rpcFile: INDEX, marker: action('compact_notice') },
