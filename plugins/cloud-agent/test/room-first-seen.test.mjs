@@ -44,7 +44,9 @@ const failedFirst = run => world(async (st, d, env) => {
   seed(st)
   for (const status of [500, 429]) {
     st.roomReadStatus = status
+    const from = st.reqs.length
     await run(d, env, st)
+    assert.ok(st.reqs.slice(from).some(q => q.action === 'room_read'), `${status}：這輪要真的去讀`)
     assert.deepEqual(bodies(d), [])
   }
   st.roomReadStatus = 200
@@ -71,10 +73,10 @@ const quietRoom = run => world(async (st, d, env) => {
 
 async function runRecv(d, env, st) {
   install(d)
-  const reads = () => st.reqs.filter(q => q.action === 'room_read').length
-  const before = reads()
+  const lists = () => st.reqs.filter(q => q.action === 'room_list').length
+  const before = lists()
   const c = spawn(process.execPath, [path.join(d, 'recv.mjs')], { env, stdio: 'ignore', windowsHide: true })
-  for (let i = 0; i < 80 && reads() === before; i++) await sleep(100)
+  for (let i = 0; i < 80 && lists() === before; i++) await sleep(100)
   await sleep(700)
   const closed = new Promise(ok => c.on('close', ok))
   c.kill()

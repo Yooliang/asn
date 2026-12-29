@@ -84,3 +84,26 @@ export function extractBase(repoDir, ref) {
   execFileSync('tar', ['-xf', '-'], { cwd: tmp, input: tar, stdio: ['pipe', 'ignore', 'ignore'] })
   return { root: path.join(tmp, 'app'), cleanup: () => fs.rmSync(tmp, { recursive: true, force: true }) }
 }
+
+export function rustProductionLines(src) {
+  const lines = src.split('\n'), shape = rustShape(src).split('\n'), out = []
+  const braces = l => (l.match(/\{/g) ?? []).length - (l.match(/\}/g) ?? []).length
+  for (let i = 0; i < lines.length; i++) {
+    const inlineMod = /^\s*#\[cfg\(test\)\]\s*(?:pub(?:\([^)]*\))?\s+)?mod\s+\w+\s*(\{|;)?/.exec(shape[i])
+    let modLine = -1
+    if (inlineMod) modLine = i
+    else if (/^\s*#\[cfg\(test\)\]\s*$/.test(shape[i])) {
+      let j = i + 1
+      while (j < lines.length && /^\s*(#\[.*\]\s*)?$/.test(shape[j])) j++
+      if (j < lines.length && /^\s*(?:pub(?:\([^)]*\))?\s+)?mod\s+\w+\s*(\{|;)/.test(shape[j])) modLine = j
+    }
+    if (modLine < 0) { out.push(lines[i]); continue }
+    for (let k = i; k < modLine; k++) { out.push(''); i = k }
+    i = modLine
+    out.push('')
+    if (/;\s*$/.test(shape[modLine]) && !/\{/.test(shape[modLine])) continue
+    let depth = braces(shape[modLine])
+    while (depth > 0 && i + 1 < lines.length) { i++; depth += braces(shape[i]); out.push('') }
+  }
+  return out
+}

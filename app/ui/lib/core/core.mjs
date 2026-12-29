@@ -1,11 +1,12 @@
 import { TIMED_OUT } from '../notice/plain-errors.mjs'
 import { createEventHub } from './event-hub.mjs'
 import { createCoreTimers } from './core-timers.mjs'
+import { sinceMs } from './paced-query.mjs'
 import { fitSave } from './fit-save.mjs'
 import { isAvatarDataUrl, partnerAvatarKey } from '../avatar/avatar.mjs'
 import { renamedInfo } from '../partner/rename.mjs'
 import { asnByNode, asnLastByNode, cloudOnlineNodes, cloudStateByNode } from '../device/presence.mjs'
-import { deviceNameOf, nodeNamesOf, nodeFactsOf, nodeKindsOf, unnamedLabelOf } from '../device/device-known.mjs'
+import { deviceNameOf, nodeNamesOf, nodeFactsOf, nodeKindsOf, nodeOrderOf, sameNameLabels, unnamedLabelOf, withDeviceLabels } from '../device/device-known.mjs'
 import { WAKE_ENGINES, partnerEngine } from '../partner/partner-ops.mjs'
 import { coalesced, overlayLocal } from '../partner/local-status.mjs'
 import { overlayPresence } from '../partner/presence-status.mjs'
@@ -17,20 +18,25 @@ import { routeMail, stubFriend } from '../partner/routing.mjs'
 import { NOTICE_ID, isLegacyNoticeFriend, isMergedAway, isNoticeFriend, isNoticeKind, isSystemNotice, noticeFriend } from '../notice/notice.mjs'
 import { hasNudge, hueOf, initial, plain, stripNudge, stripReplyHead, unwrapShell } from '../chat/text.mjs'
 import { friendlySendError } from '../partner/display-only.mjs'
+import { createNoticeReads } from '../notice/notice-read.mjs'
 import { notify, messageText } from '../notice/notify.mjs'
 import { noticePeer } from '../notice/toast-notify.mjs'
+import { loginNotices } from '../notice/login-notices.mjs'
+import { quietTally } from '../chat/quiet-tally.mjs'
 import { clipRecordLine, recordRow, recordSink } from '../notice/notify-sinks.mjs'
 import { cutText } from './value.mjs'
 import { takeChatNote } from '../chat/chat-note.mjs'
 import { createHandedMail } from './handed-mail.mjs'
 import { noticeOf, expiresAt, fileMimeOf, friendlyPhotoError, normalizePhotos, stripPhotoLines, withFileName } from '../photo/photo.mjs'
-import { applyStatusRow, chunkIds, collectPollIds } from '../chat/sent-status.mjs'
+import { applyStatusRow, chunkIds, collectPollIds, pollEveryMs } from '../chat/sent-status.mjs'
 import { createSendOrder } from '../chat/send-order.mjs'
+import { lastTrafficAt } from '../roster/recent.mjs'
 import { withoutQuote } from '../chat/reply-quote.mjs'
-import { OLDER_PAGE, firstHistory, hiddenStep, historySince, historyUnsupported, judgeOlder, lastTalkAt, mergeHistory, mergeMine, olderBeforeIso, olderCursor, untilIdle } from '../chat/history.mjs'
-import { READ_DEBOUNCE_MS, batchOf, cleanMarks, lastIncomingAt, readKey, readSyncSignedOut, readSyncUnsupported, savedUnread, unreadAfter } from '../chat/read-sync.mjs'
+import { OLDER_PAGE, firstHistory, firstTalkAt, hiddenStep, historySince, historyUnsupported, judgeOlder, lastTalkAt, mergeHistory, mergeMine, olderBeforeIso, olderCursor, untilIdle } from '../chat/history.mjs'
+import { READ_DEBOUNCE_MS, batchOf, cleanMarks, createCounted, lastIncomingAt, readKey, readSyncSignedOut, readSyncUnsupported, savedUnread, unreadAfter } from '../chat/read-sync.mjs'
 import { connReason } from './conn-reason.mjs'
 import { createHistoryRetry } from './history-retry.mjs'
+import { restoredFriendOf, savedFriendOf } from './saved-friend.mjs'
 
 export const MAX_BODY = 20000
 const LOG_KEEP = 2000
@@ -43,6 +49,7 @@ export const VIEW_BASE = 200
 const STATUS_POLL_MS = 15_000
 const STATUS_MIN_GAP_MS = 10_000
 const STATUS_FORCE_WHY = new Set(['startup', 'send', 'resume', 'force'])
+export const statusEvery = (age, pace) => { const ms = pollEveryMs(age); return ms > STATUS_POLL_MS ? (pace?.floor(ms) ?? ms) : ms }
 const HISTORY_MIN_GAP_MS = 20_000
 const STEP_MS = 60_000
 
@@ -55,21 +62,10 @@ function withTimeout(p, ms, what) {
 const ACK_CHUNK = 100
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const ITEM_RETRY_MAX = 3
+export const INBOX_PAGE = 50
 export const SPOOL_QUIET_OVER = 3
 export const BACKLOG_READ_WAIT_MS = 5_000
 export const PHONE_BACKLOG_AFTER_MS = 5 * 60_000
-
-// 舊好友存檔的一筆：畫面離線時還要用的欄位。model（模型）決定 pi 夥伴的廠商小圖示、device（設備名）與 kind（設備種類，手機與否）決定設備分組的名字與圖示；
-// 這三欄名單沒給就不寫（舊存檔本來就沒有，讀回時照舊退回 pi 圖示／未命名設備）。欄位名與名單（buildFriends）一致，讀回直接沿用
-const optStr = (key, v) => (typeof v === 'string' && v.trim() ? { [key]: v.trim() } : {})
-export const savedFriendOf = f => ({
-  id: f.id, node: f.node, agent: f.agent, nick: f.nick, psm: f.psm, engine: f.engine,
-  ...optStr('model', f.model), ...optStr('device', f.device), ...optStr('kind', f.kind),
-  ...(f.partnerId ? { partnerId: f.partnerId } : {}), lastAt: f.lastAt ?? 0, known: true, onRoster: f.onRoster === true, ...(savedUnread(f) ? { unread: savedUnread(f) } : {}),
-  ...(f.cloudNode === true ? { cloudNode: true } : {}),
-  ...(f.isNotice === true ? { isNotice: true } : {}), ...(isMergedAway(f) ? { mergedInto: f.mergedInto } : {}),
-})
-export const restoredFriendOf = ({ model, device, kind, cloudNode, ...rest }) => ({ ...rest, ...optStr('model', model), ...optStr('device', device), ...optStr('kind', kind), ...(cloudNode === true ? { cloudNode: true } : {}) })
 
 export const keepsOfflineForWake = f => Boolean(f?.partnerId) && f.archived !== true && WAKE_ENGINES.includes(partnerEngine(f))
 
@@ -77,14 +73,19 @@ export class AsnCore {
   #lastStatusAt = null
   #unnumberedOffline = []
   #polledAt = new Map()
+  #badAvatars = new Map()
+  #historyFrom = new Map()
   #onVisible = null
+  #counted = createCounted()
+  #noticeReads = createNoticeReads({ marks: () => this.readMarks, dirty: () => this.readDirty, queue: () => { this.#scheduleReadSync(); this.#scheduleSave() }, moved: () => { this.#scheduleSave(); this.emit('state') } })
   unsent = null
-  constructor({ transport, store, selfNode, windowName, isChatVisible = async () => false, isChatWatched = isChatVisible, isActive = () => typeof document === 'undefined' || document.visibilityState !== 'hidden', now = () => Date.now(), log = () => {}, pollMs = 120_000, rosterMs = 60_000, localMs = 2_000, soonGapMs = 1_000, statusPollMs = STATUS_POLL_MS, aliases = [], backlogAfterMs = 0, stepMs = STEP_MS, hub = null, screen = null, network = null, saveLimit = { size: byteLength, max: SAVE_BUDGET } }) {
+  constructor({ transport, store, selfNode, windowName, isChatVisible = async () => false, isChatWatched = isChatVisible, isActive = () => typeof document === 'undefined' || document.visibilityState !== 'hidden', now = () => Date.now(), log = () => {}, pollMs = 120_000, rosterMs = 60_000, localMs = 2_000, soonGapMs = 1_000, statusPollMs = STATUS_POLL_MS, aliases = [], removedNodes = () => [], backlogAfterMs = 0, stepMs = STEP_MS, hub = null, screen = null, network = null, listPace = null, saveLimit = { size: byteLength, max: SAVE_BUDGET } }) {
     const guarded = { ...transport }
     for (const k of ['list', 'inbox', 'ack', 'sentStatus', 'avatar', 'partnerAvatar', 'history', 'readSync', 'localWindows']) {
       if (typeof transport[k] === 'function') guarded[k] = (...a) => withTimeout(transport[k](...a), k === 'inbox' || k === 'ack' ? stepMs * 2 : k === 'localWindows' ? Math.min(stepMs, 3_000) : stepMs, k)
     }
-    Object.assign(this, { backlogAfterMs, aliases: new Set(aliases), transport: guarded, store, selfNode, windowName, isChatVisible, isChatWatched, isActive, now, log, pollMs, rosterMs, localMs, statusPollMs, stepMs, saveLimit })
+    this.listPace = listPace
+    Object.assign(this, { removedNodes, backlogAfterMs, aliases: new Set(aliases), transport: guarded, store, selfNode, windowName, isChatVisible, isChatWatched, isActive, now, log, pollMs, rosterMs, localMs, statusPollMs, stepMs, saveLimit })
     this.localSeen = new Set()
     this.localUnlisted = new Set()
     this.cwdOf = new Map()
@@ -102,13 +103,13 @@ export class AsnCore {
     this.connWhy = ''
     this.itemFails = new Map()
     this.rosterLoaded = false
-    Object.assign(this, { listFails: 0, listFailWhy: '', inboxOk: false, inboxFails: 0 })
+    Object.assign(this, { listAsked: 0, listAnswered: 0, listRead: false, archivedKeys: new Set(), listFails: 0, listFailWhy: '', inboxOk: false, inboxFails: 0 })
     this.unnumbered = []
     this.contextWatch = createContextWatch()
     this.hub = hub ?? createEventHub({ log: m => this.log(m), warn: m => console.warn('[ASN]', m) })
     this.presence = null
     this.timers = []
-    this.paced = createCoreTimers({ screen, network, now, refreshList: () => this.refreshRoster(), pullInbox: () => this.pull('poll'), syncReads: () => this.syncReads(), failing: () => this.conn === 'off', firstListFails: () => (this.rosterLoaded ? 0 : this.listFails), inboxFails: () => this.inboxFails, readsDue: () => this.#readsDue(), rosterMs, pollMs: this.pollMs })
+    this.paced = createCoreTimers({ screen, network, listPace, now, refreshList: () => this.refreshRoster(), pullInbox: () => this.pull('poll'), syncReads: () => this.syncReads(), failing: () => this.conn === 'off', firstListFails: () => (this.rosterLoaded ? 0 : this.listFails), inboxFails: () => this.inboxFails, readsDue: () => this.#readsDue(), rosterMs, pollMs: this.pollMs })
     this.pulling = this.again = false; this.handed = createHandedMail()
     this.statusPulling = false
     this.statusAgain = false
@@ -142,11 +143,12 @@ export class AsnCore {
     if (moved > 0) this.log(`save: 把 ${moved} 筆舊格式的好友存檔搬成新格式（鍵改成節點/代號，往來記錄一併改鍵）`)
     if (dropped > 0 || droppedLogs > 0) this.log(`save: 丟掉 ${dropped} 筆沒有夥伴代號（或已併進別處）的舊格式好友存檔、${droppedLogs} 份對不到好友的往來記錄`)
     for (const f of currentFriends) if (f.localArchived !== true) this.friends.set(f.id, this.#decorate({ historyTo: lastTalkAt(savedLogs.get(f.id)), ...restoredFriendOf(f), psm: cleanPsm(f.psm, f.node), status: 'offline', unread: savedUnread(f), waiting: false, replyTo: null }))
-    for (const [id, l] of savedLogs) this.logs.set(id, l)
+    for (const [id, l] of savedLogs) { this.logs.set(id, l); this.#talked(id) }
     if (moved > 0) this.#scheduleSave()
     { const nf = this.friends.get(NOTICE_ID); if (nf) nf.status = 'none' }
     this.unsent?.restore(saved?.unsent)
     this.readDirty = cleanMarks(saved?.readDirty)
+    this.#counted.restore(saved?.counted)
     this.emit('state')
     await this.refreshRoster()
     await this.pull('startup')
@@ -186,10 +188,11 @@ export class AsnCore {
 
   async refreshRoster() {
     this.paced.list.mark(); let members
+    const asked = ++this.listAsked
     try { members = (await this.transport.list())?.members; this.#setConn('on') }
-    catch (e) { this.log(`list failed: ${e.message}`); this.listFailed = true; this.listFails++; this.listFailWhy = connReason(e); this.#setConn('off', this.listFailWhy); this.emit('state'); return }
+    catch (e) { this.log(`list failed: ${e.message}`); this.listRead = false; this.listFailed = true; this.listFails++; this.listFailWhy = connReason(e); this.#setConn('off', this.listFailWhy); this.emit('state'); return }
     const locals = await this.#readLocal()
-    this.nodeOrder = (Array.isArray(members) ? members : []).map(m => m?.id).filter(x => typeof x === 'string')
+    this.nodeOrder = nodeOrderOf(members)
     this.asn = asnByNode(members); this.asnLast = asnLastByNode(members); this.cloudOnline = cloudOnlineNodes(members); this.cloudState = cloudStateByNode(members)
     this.nodeNames = nodeNamesOf(members)
     this.nodeFacts = nodeFactsOf(members)
@@ -200,19 +203,20 @@ export class AsnCore {
     this.#noteUnnumbered(skipped)
     this.#noteUnnumberedOffline(skippedOffline)
     const prev = new Map([...this.friends].map(([id, f]) => [id, f.status]))
-    const known = [...this.friends.values()].filter(f => !isNoticeFriend(f) && !isMergedAway(f) && (this.logs.has(f.id) || f.known || keepsOfflineForWake(f)) && !(f.entryKind === 'process' || isProcessName(f.agent)))   // 程序條目（「pi #pid」這類）不當離線好友記住，有沒有對話記錄都一樣（#447）；對話記錄本身不刪
-    const merged = mergeFriends(known, live, archivedKeysOf(members))
-    const next = new Map()
+    const known = [...this.friends.values()].filter(f => !isNoticeFriend(f) && !isMergedAway(f) && (this.logs.has(f.id) || f.known || keepsOfflineForWake(f)) && !(f.entryKind === 'process' || isProcessName(f.agent)))
+    const merged = mergeFriends(known, live, this.archivedKeys = archivedKeysOf(members))
+    const next = new Map(), cameOn = []
     for (const m of merged) {
       const old = this.friends.get(m.id)
       const f = this.#decorate({ unread: 0, waiting: false, replyTo: null, ...withoutCloudNode(old ?? {}), ...m, backendStatus: m.status, backendNeedsInput: m.needsInput === true, contextPct: m.status === 'offline' ? null : (m.contextPct ?? null), modLoaded: m.modLoaded ?? null, deviceMod: m.deviceMod ?? null, elevated: m.elevated === true })
       next.set(m.id, f)
-      if (this.rosterLoaded && !isAsnWindow(f) && announcesLogin(prev.get(m.id), f.status)) {
-        queueMicrotask(() => this.emit('notify', { kind: 'login', friend: f, line: messageText('login_ok', { peer: noticePeer(f) }), sound: 'login', toast: true }))
-      }
+      if (this.rosterLoaded && !isAsnWindow(f) && announcesLogin(prev.get(m.id), f.status)) cameOn.push(f)
     }
+    if (cameOn.length) queueMicrotask(() => { for (const n of loginNotices(cameOn)) this.emit('notify', n) })
     for (const f of this.friends.values()) if (isNoticeFriend(f) || isMergedAway(f)) next.set(f.id, f)
-    this.friends = next; markTwins([...next.values()], node => this.#deviceName(node))
+    this.friends = next
+    const labels = sameNameLabels(this.nodeNames, { friends: [...next.values()], nodeKinds: this.nodeKinds, selfNode: this.selfNode, removed: this.removedNodes() })
+    markTwins([...next.values()], node => labels[node] ?? this.#deviceName(node))
     for (const a of this.contextWatch.update([...next.values()].filter(f => !isAsnWindow(f)))) {
       const f = next.get(a.id)
       queueMicrotask(() => this.emit('notify', { kind: 'context', friend: f, line: messageText('context_near_full', { peer: noticePeer(f), pct: a.pct }), pct: a.pct, toast: true }))
@@ -222,6 +226,7 @@ export class AsnCore {
     this.#applyPresence(false)
     this.#applyLocal(locals, true)
     this.rosterLoaded = true
+    Object.assign(this, { listAnswered: asked, listRead: Array.isArray(members) && members.length > 0 })
     this.#mergeLegacyNotice()
     this.emit('state')
     void this.syncReads()
@@ -254,10 +259,6 @@ export class AsnCore {
     if (fresh && !justPulled) this.refreshRosterSoon()
   }
 
-  // 寄件節點是不是同一個帳號的（只在信上沒有 from_owner 時用，也就是舊後台）：名單（後台只列同租戶的節點）有這個節點，或就是本機。
-  // 這條退路的前提是「租戶＝帳號」（目前每個租戶只有一個擁有者，2026-11-07 查證）。名單還沒載入＝不知道：
-  // 除了本機一律先當一般信（長出聯絡人列），名單載入後由 #mergeLegacyNotice 併進「通知」。
-  // #mergeLegacyNotice 處理的舊列沒有 from_owner（只有節點），所以仍然看名單
   #sameAccountNode(node) {
     if (!this.rosterLoaded && !this.nodeOrder.length) return node === this.selfNode
     return node === this.selfNode || this.nodeOrder.includes(node)
@@ -267,11 +268,8 @@ export class AsnCore {
     if (own) return own
     return deviceNameOf(m.from_node, { nodeNames: this.nodeNames, friends: [...this.friends.values()] }) || unnamedLabelOf(m.from_node, { friends: [...this.friends.values()] })
   }
-  // 舊版自動長出來的「○○收發室」「ASN 通知」聯絡人列併進固定的「通知」對話（#848）：
-  // 往來記錄依時間合併（有信件 id 的去重）、未讀相加；舊列不刪、本機的原始記錄也不動，只標 mergedInto 讓畫面不再列出。
-  // 已併過的（有 mergedInto）不會再併第二次；沒有舊列就不建立「通知」對話（從沒收過通知的帳號名單上不會多一列）
   #mergeLegacyNotice() {
-    const olds = [...this.friends.values()].filter(f => isLegacyNoticeFriend(f) && !isMergedAway(f) && this.#sameAccountNode(f.node))   // 別帳號節點的同名列不併，照一般聯絡人
+    const olds = [...this.friends.values()].filter(f => isLegacyNoticeFriend(f) && !isMergedAway(f) && this.#sameAccountNode(f.node))
     if (!olds.length) return
     let to = this.friends.get(NOTICE_ID)
     if (!to) { to = this.#decorate({ ...noticeFriend(), unread: 0, waiting: false, replyTo: null }); this.friends.set(NOTICE_ID, to) }
@@ -322,12 +320,13 @@ export class AsnCore {
     }
     let changed = false
     for (const key of [...this.avatars.keys()]) if (!want.has(key)) { this.avatars.delete(key); changed = true }
+    for (const key of [...this.#badAvatars.keys()]) if (!want.has(key)) this.#badAvatars.delete(key)
     for (const [key, [at, fetchOne]] of want) {
-      if (this.avatars.get(key)?.at === at) continue
+      if (this.avatars.get(key)?.at === at || this.#badAvatars.get(key) === at) continue
       try {
         const r = await fetchOne()
-        if (isAvatarDataUrl(r?.avatar)) { this.avatars.set(key, { at, data: r.avatar }); changed = true }
-        else this.log(`avatar ${key}: 格式不合，略過`)
+        if (isAvatarDataUrl(r?.avatar)) { this.avatars.set(key, { at, data: r.avatar }); this.#badAvatars.delete(key); changed = true }
+        else if (typeof r?.avatar === 'string') { this.#badAvatars.set(key, at); this.log(`avatar ${key}: 格式不合，略過`) }
       } catch (e) { this.log(`avatar ${key} failed: ${e.message}`) }
     }
     if (changed) this.emit('avatars')
@@ -357,6 +356,7 @@ export class AsnCore {
     if (given) this.handed.add(given)
     if (!given || given.some(m => !forMe(m))) this.again = true
     if (this.pulling) return
+    const done = new Set(), tally = quietTally({ log: s => this.log(s), show: n => this.emit('notify', n) })
     this.pulling = true; if (!given) this.paced.inbox.mark()
     try {
       while (this.again || this.handed.waiting()) {
@@ -365,16 +365,16 @@ export class AsnCore {
         const backlog = m => m?.spooled === true || (this.backlogAfterMs > 0 && this.now() - (Date.parse(m?.created_at) || this.now()) > this.backlogAfterMs)
         const fresh = messages.filter(m => backlog(m) && forMe(m) && !this.seen.has(m.id))
         if (this.backlogAfterMs > 0 && fresh.length) await withTimeout(this.syncReads(true), Math.min(this.stepMs, BACKLOG_READ_WAIT_MS), 'readSync').catch(e => this.log(`read_sync skipped: ${e.message}`))
-        const quiet = fresh.length > SPOOL_QUIET_OVER; let quietN = 0, quietLast = null
+        const quiet = tally.started() || fresh.length > SPOOL_QUIET_OVER
         for (const m of messages) {
           if (!forMe(m)) continue
           try {
-            if (!this.seen.has(m.id)) {
+            if (!this.seen.has(m.id) && !done.has(m.id) && !this.handed.again(m)) {
               this.seen.add(m.id)
               if (!takeChatNote(m, { friends: this.friends, logOf: id => this.#log(id), changed: id => { this.#scheduleSave(); this.emit('log', id) }, log: s => this.log(s), now: () => this.now() })) {
                 const q = quiet && backlog(m)
-                const f = await this.#incoming(m, { quiet: q })
-                if (q && f) { quietN++; quietLast = f }
+                const f = await this.#incoming(m, { quiet: q || m.shared === true })
+                if (q && m.shared !== true) tally.add(f)
               }
             }
             this.itemFails.delete(m.id)
@@ -397,16 +397,14 @@ export class AsnCore {
           const bad = ids.filter(i => !UUID_RE.test(String(i)))
           if (bad.length) { this.log(`ack skipped ${bad.length} bad id(s): ${bad.slice(0, 3).map(i => String(i).slice(0, 12)).join(',')}`); ids.splice(0, ids.length, ...ids.filter(i => UUID_RE.test(String(i)))) }
           for (let i = 0; i < ids.length; i += ACK_CHUNK) await this.transport.ack(ids.slice(i, i + ACK_CHUNK))
-          ids.forEach(i => this.seen.delete(i)); this.handed.settled(ids)
+          ids.forEach(i => { this.seen.delete(i); this.#counted.drop(i) }); this.handed.settled(ids)
         }
-        if (quietN) {
-          this.log(`spool delivered ${quietN} message(s) quietly`)
-          this.emit('notify', { kind: 'msg', friend: quietLast, line: messageText('digest_msgs', { peer: noticePeer(quietLast), n: quietN }), count: quietN, sound: 'msg', toast: true, digest: true })
-        }
+        if (messages.length >= INBOX_PAGE && ids.some(i => !done.has(i))) this.again = true
+        ids.forEach(i => done.add(i))
         if (itemErr) this.#setConn('off', '有信件處理失敗（已跳過，詳見記錄）')
       }
       if (!given) this.inboxFails = 0
-    } catch (e) { this.log(`pull failed (${why}): ${e.message}`); const had = this.inboxOk; this.inboxOk = false; this.inboxFails++; this.#setConn('off', connReason(e)); if (had) this.emit('state') } finally { this.pulling = false }
+    } catch (e) { this.log(`pull failed (${why}): ${e.message}`); const had = this.inboxOk; this.inboxOk = false; this.inboxFails++; this.#setConn('off', connReason(e)); if (had) this.emit('state') } finally { tally.flush(); this.pulling = false }
     void this.refreshSentStatus(why)
   }
 
@@ -425,7 +423,8 @@ export class AsnCore {
     if (!cmdChat) f.waiting = false
     const t = Date.parse(m.created_at) || this.now()
     const lg = this.#log(r.id)
-    if (orphan) notify('mail_orphan', { peer: plain(String(m.from_agent ?? '').slice(0, 60) || '不明寄件人') }, this.#recordCtx(r.id, { t }))
+    const counted = this.#counted.has(m.id)
+    if (orphan && !counted) notify('mail_orphan', { peer: plain(String(m.from_agent ?? '').slice(0, 60) || '不明寄件人') }, this.#recordCtx(r.id, { t }))
     const body = stripReplyHead(unwrapShell(m.body))
     const nudge = hasNudge(body)
     const photos = normalizePhotos(m.attachments)
@@ -434,34 +433,40 @@ export class AsnCore {
     const rid = m.fanout_id ?? m.id
     const dup = lg.some(x => x.id === rid || x.id === m.id || x.rid === rid)
     if (shown && !nudge && !dup && m.unaddressed === true) notify('mail_unaddressed', { peer: plain(f.nick) }, this.#recordCtx(r.id, { t }))
+    let row = null
     if (shown && cmdChat) { if (!dup) notify('command_reply', { text }, this.#recordCtx(r.id, { rid, t })); f.lastAt = t }
-    else if (shown) { if (!dup) lg.push({ k: 'them', text, t, id: rid, ...(inNotice ? { dev: this.#deviceNameOf(m), ...(isNoticeKind(m.kind) ? { kind: m.kind.slice(0, 64) } : {}), ...(typeof m.from_node === 'string' && m.from_node ? { node: m.from_node.slice(0, 64) } : {}), ...(isPartnerId(m.about_partner_id) ? { about: m.about_partner_id } : {}) } : {}), ...(photos.length ? { photos } : {}) }); f.lastAt = t; f.replyTo = m.id; if (f.localArchived) { f.localArchived = false; f.archived = false } }
+    else if (shown) { row = { k: 'them', text, t, id: rid, ...(inNotice ? { dev: this.#deviceNameOf(m), ...(isNoticeKind(m.kind) ? { kind: m.kind.slice(0, 64) } : {}), ...(typeof m.from_node === 'string' && m.from_node ? { node: m.from_node.slice(0, 64) } : {}), ...(isPartnerId(m.about_partner_id) ? { about: m.about_partner_id } : {}) } : {}), ...(photos.length ? { photos } : {}) }; if (!dup) lg.push(row); f.lastAt = Math.max(f.lastAt ?? 0, t); f.replyTo = m.id; if (f.localArchived) { f.localArchived = false; f.archived = false } }
+    if (t < (this.#historyFrom.get(r.id) ?? -Infinity)) { f.historyTo = Math.min(t, f.historyTo ?? t); this.historyAt.delete(r.id) }
     if (m.reply_to) this.#markReplied(m.reply_to, typeof m.created_at === 'string' ? m.created_at : new Date(t).toISOString())
-    const ask = how => withTimeout(this[how](r.id), this.stepMs, how).catch(() => false)
+    const ask = how => withTimeout(this[how](r.id, m.kind), this.stepMs, how).catch(() => false)
     const visible = await ask('isChatWatched')
     const shake = nudge && (visible || await ask('isChatVisible'))
     f = this.friends.get(r.id) ?? f
-    const already = (this.readMarks[readKey(f) ?? ''] ?? 0) >= t
+    const inNotices = isNoticeFriend(f)
+    const already = inNotices ? this.#noticeReads.has(t) : (this.readMarks[readKey(f) ?? ''] ?? 0) >= t
+    if (inNotices && row && (visible || already)) row.seen = true
     if (nudge) {
       if (!dup) notify('nudge_in', { peer: plain(f.nick) }, this.#recordCtx(r.id, { nudge: true, rid, t }))
-      if (!shown && !visible && !already) f.unread++
+      if (!shown && !visible && !already && !counted) f.unread++
     }
-    if (shown && !cmdChat && !visible && !already) f.unread++
-    if (visible && (shown || nudge)) this.#advanceRead(r.id)   // 對話開著正在看，等於當場讀了：別台設備也跟著消
+    if (shown && !cmdChat && !visible && !already && !counted) f.unread++
+    this.#counted.add(m.id)
+    if (!cmdChat && (shown || nudge) && f.archived === true) this.refreshRosterSoon()
+    if (visible && (shown || nudge)) { if (inNotices) this.#noticeReads.note([t]); else this.#advanceRead(r.id) }
     this.#scheduleSave()
     this.emit('state')
     this.emit('log', r.id)
     if (already && !visible) { if (quiet) return null }
-    else if (shown && !quiet) this.emit('notify', { kind: 'msg', friend: f, line: text ? plain(withoutQuote(text), { ai: true }) : noticeOf(photos), sound: 'msg', toast: !visible, hasFile: photos.some(a => a.kind === 'file'), at: t, mine: m.from_node === this.selfNode })
-    if (nudge && !quiet && !(already && !visible)) this.emit('notify', { kind: 'nudge', friend: f, line: messageText('nudge_in_toast', { peer: noticePeer(f) }), sound: 'nudge', toast: !visible, shake })
+    else if (shown && !quiet && !counted) this.emit('notify', { kind: 'msg', friend: f, line: text ? plain(withoutQuote(text), { ai: true }) : noticeOf(photos), sound: 'msg', toast: !visible, hasFile: photos.some(a => a.kind === 'file'), at: t, mine: m.from_node === this.selfNode })
+    if (nudge && !quiet && !counted && !(already && !visible)) this.emit('notify', { kind: 'nudge', friend: f, line: messageText('nudge_in_toast', { peer: noticePeer(f) }), sound: 'nudge', toast: !visible, shake })
     if (typeof m.fanout_id === 'string') void this.syncHistory(r.id, { force: true })
-    return f
+    return counted ? null : f
   }
 
   #inOrder = createSendOrder()
   async send(id, raw, opts = {}) {
     const voice = opts?.voice === true
-    const f = this.friends.get(id)
+    let f = this.friends.get(id)
     const text = String(raw ?? '').trim()
     if (!f || !text) return { ok: false, error: '沒有內容或找不到好友' }
     if (isNoticeFriend(f)) return { ok: false, error: '「通知」對話不能回信' }
@@ -470,8 +475,10 @@ export class AsnCore {
     let sent
     try { sent = await this.#inOrder(id, () => this.transport.send(payload)) } catch (e) { return opts?.keep === true ? { ok: false, error: e.message } : this.#fail(id, e) }
     const mid = typeof sent?.id === 'string' ? sent.id : null
-    opts?.sent?.()
+    opts?.sent?.(mid ?? undefined)
     this.#pushMine(id, { k: 'me', text, t: this.now(), ...(mid ? { id: mid } : {}), ...(voice ? { voice: true } : {}) })
+    this.#talked(id)
+    f = this.friends.get(id) ?? f
     f.waiting = expectsReplyTo(f)
     f.replyTo = null
     f.known = true
@@ -483,7 +490,7 @@ export class AsnCore {
   }
 
   async sendAttachment(id, photo, caption = "") {
-    const f = this.friends.get(id)
+    let f = this.friends.get(id)
     if (!f || !(photo?.data || photo?.lost)) return { ok: false, error: '沒有內容或找不到好友' }
     if (isNoticeFriend(f)) return { ok: false, error: '「通知」對話不能回信' }
     const cap = String(caption ?? '').trim()
@@ -505,7 +512,9 @@ export class AsnCore {
     const photos = lack ? [] : normalizePhotos([mine])
     const mid = typeof r?.id === 'string' ? r.id : null
     this.#pushMine(id, { k: 'me', text: lack && !cap ? (r?.name || photo.name || '') : cap, t: now, ...(mid ? { id: mid } : {}), ...(photos.length ? { photos } : {}) })
+    this.#talked(id)
     if (lack) notify('attach_lack', { text: lack }, this.#recordCtx(id, { t: now }))
+    f = this.friends.get(id) ?? f
     f.waiting = expectsReplyTo(f)
     f.replyTo = null
     f.known = true
@@ -531,6 +540,10 @@ export class AsnCore {
     return { ok: true }
   }
 
+  #talked(id) {
+    const f = this.friends.get(id)
+    if (f) f.lastAt = lastTrafficAt(this.logOf(id)) || f.lastAt
+  }
   #pushMine(id, entry) { this.logs.set(id, mergeMine(this.#log(id), entry)) }
 
   #recordCtx(id, { mine = false, ...entry } = {}) {
@@ -556,19 +569,21 @@ export class AsnCore {
     if (!f || !this.transport.history || this.historyOff) return 0
     if (this.historyBusy.has(id)) { if (!background) this.historyBusy.set(id, false); return 0 }
     const last = this.historyAt.get(id) ?? 0
-    if (!force && this.now() - last < HISTORY_MIN_GAP_MS) return 0
+    if (!force && sinceMs(last, this.now()) < HISTORY_MIN_GAP_MS) return 0
     this.historyBusy.set(id, background)
     this.historyAt.set(id, this.now())
     try {
-      const { rows, to } = await historySince((...page) => this.transport.history(f.node, f.agent || '', f.partnerId || null, ...page), f.historyTo, e => this.log(`history catch up ${id} failed: ${e.message}`))
+      const seen = f.historyTo ?? firstTalkAt(this.logOf(id))
+      const { rows, to: newest, from } = await historySince((...page) => this.transport.history(f.node, f.agent || '', f.partnerId || null, ...page), seen, e => this.log(`history catch up ${id} failed: ${e.message}`))
       this.historyRetry.done(id); this.#setHistoryFailed(id, false)
+      if (from !== null) this.#historyFrom.set(id, Math.min(from, this.#historyFrom.get(id) ?? from))
+      const first = firstTalkAt(this.logOf(id)), to = seen === null && first !== null && first < from ? first : newest
       if (to !== null && to !== f.historyTo) { f.historyTo = to; this.#scheduleSave() }
       const { log, added, moved } = mergeHistory(this.logOf(id), rows, f.nick, { selfNode: this.selfNode, deviceOf: node => this.#deviceName(node) })
       if (!added && !moved) return 0
       this.logs.set(id, log)
       f.known = true
-      const lastThem = [...log].reverse().find(m => m.k === 'them')
-      if (lastThem && (f.lastAt ?? 0) < lastThem.t) f.lastAt = lastThem.t
+      this.#talked(id)
       this.#scheduleSave()
       this.emit('state')
       this.emit('log', id)
@@ -592,8 +607,10 @@ export class AsnCore {
     this.emit('state')
   }
 
-  setViewBase(n) {
+  setViewBase(n, reading = '') {
     if (this.viewBase === n) return
+    const extra = this.viewBase + (this.olderExtra.get(reading) ?? 0) - n
+    if (reading && extra > 0) this.olderExtra.set(reading, extra); else this.olderExtra.delete(reading)
     this.viewBase = n
     for (const id of [...this.logs.keys()]) this.emit('log', id)
   }
@@ -608,7 +625,9 @@ export class AsnCore {
     try {
       const busy = () => this.historyBusy.has(id), empty = () => olderCursor(this.logOf(id)) === null
       if (empty()) return await firstHistory({ busy, empty, asked: () => this.historyAt.has(id) || this.historyOff, sync: () => this.syncHistory(id, { force: true }) })
-      await untilIdle(busy); const cursor = olderCursor(this.logOf(id))
+      await untilIdle(busy)
+      if (f.historyTo < this.#historyFrom.get(id)) await this.syncHistory(id, { force: true })
+      const cursor = olderCursor(this.logOf(id))
       const r = await this.transport.history(f.node, f.agent || '', f.partnerId || null, olderBeforeIso(cursor), OLDER_PAGE)
       const verdict = judgeOlder(r?.messages, cursor, OLDER_PAGE)
       if (!verdict.supported) { this.olderDone.add(id); this.log(`history older ${id}: 後台忽略 before，停止往上載入`); return { more: false, added: 0 } }
@@ -667,15 +686,15 @@ export class AsnCore {
   async refreshSentStatus(why = 'poll') {
     if (typeof this.transport.sentStatus !== 'function') return
     if (!STATUS_FORCE_WHY.has(why)) {
-      if (!this.isActive()) return   // 分頁隱藏、視窗最小化、手機在背景：不查，回前景時補打
-      if (this.#lastStatusAt !== null && this.now() - this.#lastStatusAt < STATUS_MIN_GAP_MS) return
+      if (!this.isActive()) return
+      if (this.#lastStatusAt !== null && sinceMs(this.#lastStatusAt, this.now()) < STATUS_MIN_GAP_MS) return
     }
     if (this.statusPulling) { this.statusAgain = true; return }
     this.statusPulling = true
     try {
       do {
         this.statusAgain = false
-        const ids = collectPollIds(this.logs, this.now(), why === 'force' ? new Map() : this.#polledAt)
+        const ids = collectPollIds(this.logs, this.now(), why === 'force' ? new Map() : this.#polledAt, why === 'poll' ? age => statusEvery(age, this.listPace) : pollEveryMs)
         if (!ids.length) break
         const moved = new Set()
         for (const batch of chunkIds(ids)) {
@@ -695,16 +714,15 @@ export class AsnCore {
     finally {
       this.statusPulling = false
       this.#lastStatusAt = this.now()
-      // 修剪：logs 裡已不存在的 id 不留
       const alive = new Set()
       for (const lg of this.logs.values()) for (const m of lg) if (m?.id) alive.add(m.id)
       for (const id of [...this.#polledAt.keys()]) if (!alive.has(id)) this.#polledAt.delete(id)
     }
   }
 
-  // ---------- 讀取 ----------
-  markRead(id) {
+  markRead(id, shows) {
     const f = this.friends.get(id)
+    if (isNoticeFriend(f)) { this.#noticeReads.read(f, this.logOf(id), shows); return }
     if (f) this.#advanceRead(id)
     if (f && f.unread) { f.unread = 0; this.#scheduleSave(); this.emit('state') }
   }
@@ -723,7 +741,7 @@ export class AsnCore {
     if (this.readOff || this.readTimer || typeof this.transport.readSync !== 'function') return
     this.readTimer = setTimeout(() => { this.readTimer = null; void this.syncReads() }, READ_DEBOUNCE_MS)
   }
-  #readsDue() { return Object.keys(this.readDirty).length > 0 || [...this.friends.values()].some(f => f.unread > 0 && !f.archived && readKey(f)) }
+  #readsDue() { return Object.keys(this.readDirty).length > 0 || [...this.friends.values()].some(f => f.unread > 0 && !f.archived && (isNoticeFriend(f) || readKey(f))) }
   async syncReads(force = false) {
     if (this.readOff || this.readBusy || typeof this.transport.readSync !== 'function') return
     if (!force && this.readSynced && !this.#readsDue()) return
@@ -733,7 +751,9 @@ export class AsnCore {
       const r = await this.transport.readSync({ marks })
       for (const m of marks) if (this.readDirty[m.key] === m.at) delete this.readDirty[m.key]
       if (marks.length) this.#scheduleSave()
-      this.#applyRemoteMarks(cleanMarks(r?.marks))
+      const remote = cleanMarks(r?.marks)
+      this.#applyRemoteMarks(remote)
+      this.#noticeReads.resend(marks, remote)
       this.readSynced = true
       if (Object.keys(this.readDirty).length) this.#scheduleReadSync()
     } catch (e) {
@@ -747,6 +767,7 @@ export class AsnCore {
     for (const [k, v] of Object.entries(remote)) if (v > (this.readMarks[k] ?? 0)) this.readMarks[k] = v
     for (const f of this.friends.values()) {
       if (!f.unread) continue
+      if (isNoticeFriend(f)) { this.#noticeReads.settle(f, this.logOf(f.id)); continue }
       const key = readKey(f)
       const mark = key ? this.readMarks[key] : 0
       if (!mark) continue
@@ -759,14 +780,14 @@ export class AsnCore {
   logOf(id) { return this.logs.get(id) ?? [] }
   paneViewOf(id) { return this.logOf(id).slice(-(this.viewBase + (this.olderExtra.get(id) ?? 0))) }
   viewOf(id) { return this.logOf(id).slice(-(VIEW_BASE + (this.olderExtra.get(id) ?? 0))) }
-  snapshot() { return { conn: this.conn, connWhy: this.connWhy, unnumbered: this.unnumbered.length, unnumberedList: this.unnumbered.map(u => ({ node: u.node, name: u.name })), windowName: this.windowName, selfNode: this.selfNode, nodeOrder: [...this.nodeOrder], nodeNames: { ...this.nodeNames }, nodeFacts: { ...this.nodeFacts }, nodeKinds: { ...this.nodeKinds }, asn: this.asn, asnLast: this.asnLast, cloudOnline: this.cloudOnline, cloudState: this.cloudState, friends:[...this.friends.values()].map(f => ({ ...f })) } }
+  snapshot() { return withDeviceLabels({ conn: this.conn, connWhy: this.connWhy, unnumbered: this.unnumbered.length, unnumberedList: this.unnumbered.map(u => ({ node: u.node, name: u.name })), windowName: this.windowName, selfNode: this.selfNode, nodeOrder: [...this.nodeOrder], nodeNames: { ...this.nodeNames }, nodeFacts: { ...this.nodeFacts }, nodeKinds: { ...this.nodeKinds }, asn: this.asn, asnLast: this.asnLast, cloudOnline: this.cloudOnline, cloudState: this.cloudState, friends:[...this.friends.values()].map(f => ({ ...f })) }, { removed: this.removedNodes?.() }) }
 
   saveSoon() { this.#scheduleSave() }
   #scheduleSave() { if (!this.saveTimer) this.saveTimer = setTimeout(() => { this.saveTimer = null; void this.flush() }, 300) }
   async flush() {
     if (this.saveTimer) { clearTimeout(this.saveTimer); this.saveTimer = null }
     const withLog = [...this.friends.values()].filter(f => this.logs.has(f.id) || f.known)
-    const base = { friends: withLog.map(f => ({ ...savedFriendOf(f), ...(Number.isFinite(f.historyTo) ? { historyTo: f.historyTo } : {}) })), ...(Object.keys(this.readDirty).length ? { readDirty: this.readDirty } : {}), ...this.unsent?.saved() }
+    const base = { friends: withLog.map(f => ({ ...savedFriendOf(f), ...(Number.isFinite(f.historyTo) ? { historyTo: f.historyTo } : {}) })), ...(Object.keys(this.readDirty).length ? { readDirty: this.readDirty } : {}), ...this.#counted.saved(), ...this.unsent?.saved() }
     try {
       const { data, dropped, keep, trimmed } = fitSave({ base, logs: this.logs, keepMax: LOG_KEEP, keepMin: LOG_KEEP_MIN, limit: this.saveLimit })
       const note = dropped.length ? `save dropped: 存檔仍太大，這幾位的往來記錄先不存（記憶體保留）：${dropped.join('、')}` : trimmed ? `save trimmed: 存檔太大，每位夥伴只存最近 ${keep} 列` : ''

@@ -38,11 +38,12 @@ pub const CODE_RENAME_RATE_LIMITED: &str = "[rename:rate_limited]";
 
 pub const CODE_RENAME_FAILED: &str = "[rename:failed]";
 
-/// 設備改名沒登入（沒有本人簽章）時的話：連後台都不打
 pub const DEVICE_RENAME_LOGIN: &str = "[rename:unsigned] 要先登入 ASN 帳號才能改設備名稱";
 
-/// 設備改名的錯誤（後台的狀態碼）換成「代號＋給人看的話」；不含金鑰、不含名字
 pub fn device_rename_error(e: &str) -> String {
+    if is_tenant_inactive(e) {
+        return format!("{CODE_RENAME_FAILED} {TENANT_INACTIVE_TEXT}");
+    }
     let has = |c: &str| e.contains(&format!("HTTP {c}"));
     let (code, text) = if has("400") {
         (CODE_RENAME_INVALID_NAME, "名字不合規則：1～40 字，不能含「指紋」兩個字，也不能像指紋（8 個英數字連在一起，或 4 碼＋空白＋4 碼），也不能是系統保留的名字")
@@ -58,12 +59,12 @@ pub fn device_rename_error(e: &str) -> String {
     format!("{code} {text}")
 }
 
-/// 設備取代（#1860 H）沒登入時的話
 pub const DEVICE_REPLACE_LOGIN: &str = "要先登入 ASN 帳號才能處理新設備";
 
-/// 設備取代的錯誤（後台的狀態碼與代碼）換成給人看的話；白話與 supabase/functions/_shared/device_replace.ts 的 ERRORS 同一份，
-/// 不含節點代號與名字。原文由呼叫端寫進 ui.log
 pub fn device_replace_error(e: &str) -> String {
+    if is_tenant_inactive(e) {
+        return TENANT_INACTIVE_TEXT.into();
+    }
     let has = |c: &str| e.contains(c);
     if has("not_candidate") {
         "這台舊設備現在不能被取代（可能剛剛又上線了，或已經處理過）。".into()
@@ -98,6 +99,9 @@ pub fn web_pin_error(e: &str) -> String {
 }
 
 pub fn device_web_error(e: &str) -> String {
+    if is_tenant_inactive(e) {
+        return TENANT_INACTIVE_TEXT.into();
+    }
     let has = |c: &str| e.contains(c);
     if has("HTTP 401") || has("unauthorized") {
         "登入已過期，請重新登入 ASN。".into()
@@ -114,6 +118,31 @@ pub fn device_web_error(e: &str) -> String {
     } else {
         "沒有成功，請稍後再試".into()
     }
+}
+
+pub(crate) const TENANT_INACTIVE: &str = "tenant_inactive";
+
+pub(crate) fn key_tenant_inactive(status: u16, data: &Value) -> bool {
+    status == 401 && data["error"] == "unauthorized" && data["code"] == TENANT_INACTIVE
+}
+
+pub(super) fn code_of(status: u16, data: &Value) -> &str {
+    if key_tenant_inactive(status, data) { TENANT_INACTIVE } else { data["error"].as_str().unwrap_or("") }
+}
+
+pub(crate) fn is_tenant_inactive(err: &str) -> bool {
+    err.split_once(" HTTP ").is_some_and(|(_, why)| matches!(why.trim_end(), "401 tenant_inactive" | "403 tenant_inactive"))
+}
+
+const REVOKED_NOTE: &str = " key=revoked";
+
+pub fn revoked_note(status: u16, data: &Value) -> &'static str {
+    let revoked = status == 401 && data["error"] == "unauthorized" && data["reason"] == "revoked";
+    if revoked { REVOKED_NOTE } else { "" }
+}
+
+pub fn key_revoked(err: &str) -> bool {
+    err.split_once(crate::key_bind::UNAUTHORIZED_MARK).and_then(|(_, why)| why.strip_prefix(" unauthorized")) == Some(REVOKED_NOTE)
 }
 
 pub const BAD_REQUEST_TEXT: &str = "這個操作這次沒辦法送出，請把 ASN 更新到最新版再試。";
@@ -270,11 +299,22 @@ pub(crate) fn server_error_line(name: &str, status: u16, attempt: usize, body: &
     format!("[ASN] relay {name} HTTP {status}（第 {attempt} 次）回應內容：{}", body_excerpt(body))
 }
 
+const CONNECT_PHASE: &str = "連線階段";
+
+pub(crate) fn never_sent(err: &str) -> bool {
+    let Some((action, why)) = err.split_once(&crate::err_code::connect_failed("", "")) else { return false };
+    !action.contains(char::is_whitespace) && why.split_once('（').is_some_and(|(_, kind)| kind.starts_with(CONNECT_PHASE))
+}
+
+pub(crate) fn after_sent(why: &str) -> String {
+    format!("前一次送出沒等到回應（接著{why}）")
+}
+
 pub(crate) fn net_err(e: reqwest::Error) -> String {
-    let kind = if e.is_timeout() {
+    let kind = if e.is_connect() {
+        CONNECT_PHASE
+    } else if e.is_timeout() {
         crate::err_code::TIMED_OUT
-    } else if e.is_connect() {
-        "連線階段"
     } else if e.is_body() || e.is_decode() {
         "讀回應"
     } else if e.is_request() {

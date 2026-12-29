@@ -3,24 +3,43 @@ use crate::link_uplink::Answer;
 
 const CALL_TIMEOUT: Duration = Duration::from_secs(20);
 
+#[derive(Clone, Copy)]
+pub(super) struct RoomLimits {
+    pub connect: Duration,
+    pub total: Duration,
+}
+
+pub(super) const ROOM_LIMITS: RoomLimits = RoomLimits { connect: Duration::from_secs(15), total: CALL_TIMEOUT };
+const TEST_ROOM_LIMITS: RoomLimits = RoomLimits { connect: Duration::from_secs(1), total: Duration::from_secs(3) };
+
 pub(super) const OFFLINE_REQUEST_TIMEOUT: Duration = Duration::from_secs(3);
 pub(super) const OFFLINE_GRACE: Duration = Duration::from_secs(2);
 
 impl Relay {
     pub fn new(base: String, key: String, node: String, window: String) -> Relay {
         Relay {
-            client: reqwest::Client::new(), base, entry: entry::global(), key: std::sync::RwLock::new(key), node, window: Mutex::new(window), old: Mutex::new(vec![]), ack_agent: Mutex::new(HashMap::new()), unaddressed: Mutex::new(vec![]), unaddressed_acked: Mutex::new(vec![]), bridge_on: AtomicBool::new(false), connect_retry_ms: if cfg!(test) { &[][..] } else { &CONNECT_RETRY_MS[..] }, gateway_retry_ms: if cfg!(test) { &[][..] } else { &GATEWAY_RETRY_MS[..] }, log_sink: Mutex::new(None), owner_dir: Mutex::new(None),
+            client: reqwest::Client::new(), room_client: Default::default(), room_limits: if cfg!(test) { TEST_ROOM_LIMITS } else { ROOM_LIMITS }, base, entry: entry::global(), key: std::sync::RwLock::new(key), node, window: Mutex::new(window), old: Mutex::new(vec![]), ack_agent: Mutex::new(HashMap::new()), unaddressed: Mutex::new(vec![]), unaddressed_acked: Mutex::new(vec![]), bridge_on: AtomicBool::new(false), connect_retry_ms: if cfg!(test) { &[][..] } else { &CONNECT_RETRY_MS[..] }, gateway_retry_ms: if cfg!(test) { &[][..] } else { &GATEWAY_RETRY_MS[..] }, log_sink: Mutex::new(None), owner_dir: Mutex::new(None),
             presence: Mutex::new(("online".into(), String::new())), presence_slow: AtomicBool::new(false), presence_ok: AtomicBool::new(false), presence_closed: AtomicBool::new(false), update_requested: AtomicBool::new(false), setup_requested: Mutex::new(None), caps_sources: Mutex::new(Vec::new()),
             presence_wake: tokio::sync::Notify::new(), link: Default::default(), foreground_ms: AtomicU64::new(0), reports_foreground: cfg!(target_os = "android"), now_playing: Default::default(),
             ui_inbox_ms: AtomicU64::new(0), started_ms: crate::heartbeat::now_ms(), spool: Mutex::new(vec![]), presence_kind: std::sync::OnceLock::new(), trouble: Mutex::new(None),
             #[cfg(desktop)]
             presence_link: Default::default(),
+            #[cfg(desktop)]
+            update_handed: crate::handed::Handed::of(None),
+            #[cfg(desktop)]
+            update_unsure: AtomicBool::new(false),
         }
     }
 
     #[cfg(test)]
     pub(crate) fn with_entry(mut self, e: &'static Entry) -> Relay {
         self.entry = e;
+        self
+    }
+
+    #[cfg(test)]
+    pub(super) fn with_room_limits(mut self, limits: RoomLimits) -> Relay {
+        self.room_limits = limits;
         self
     }
 
@@ -71,11 +90,15 @@ impl Relay {
     }
 
     pub(crate) fn set_foreground_at(&self, fg: bool, now_ms: u64) {
-        let was = self.foreground_at(now_ms);
-        self.foreground_ms.store(if fg { now_ms.max(1) } else { 0 }, Ordering::SeqCst);
-        if was != fg {
+        let turned = self.link.turn_foreground(|| {
+            let was = self.foreground_at(now_ms);
+            self.foreground_ms.store(if fg { now_ms.max(1) } else { 0 }, Ordering::SeqCst);
+            #[cfg(test)]
+            crate::link_run::Rings::hold(&self.link.mid_turn);
+            was != fg
+        });
+        if turned {
             self.presence_wake.notify_one();
-            self.link.foreground_turned();
         }
     }
 
@@ -131,6 +154,12 @@ impl Relay {
         if let Some(ready) = ready_field {
             body["presence_ready"] = json!(ready);
         }
+        #[cfg(desktop)]
+        let asked = crate::handed::asking();
+        #[cfg(desktop)]
+        {
+            body["again"] = json!(true);
+        }
         match self.api_with("asn_presence", Some(body), timeout).await {
             Ok(v) => {
                 self.presence_ok.store(true, Ordering::Relaxed);
@@ -141,6 +170,9 @@ impl Relay {
                     self.log_line("asn_presence recovered: back to normal interval");
                 }
                 if v.get("update_requested").and_then(Value::as_bool) == Some(true) {
+                    #[cfg(desktop)]
+                    self.note_update(v.get("update_request"), asked);
+                    #[cfg(not(desktop))]
                     self.update_requested.store(true, Ordering::SeqCst);
                 }
                 if let Some(ask) = setup_ask_of(&v) {
@@ -189,7 +221,24 @@ impl Relay {
         self.api_with("push_unregister", Some(json!({})), Duration::from_secs(5)).await.map(|_| ()).map_err(|_| "push_unregister_failed".to_string())
     }
 
-    /// 取走「要求更新」的旗標（有就回 true，並清掉，不會重複觸發）
+    #[cfg(desktop)]
+    fn note_update(&self, request: Option<&Value>, asked: Duration) {
+        use crate::handed::Got;
+        let got = request.map_or(Got::Do, |r| self.update_handed.got(r, asked, &Default::default()));
+        match got {
+            Got::Do => self.update_requested.store(true, Ordering::SeqCst),
+            Got::Refuse(_) => self.update_unsure.store(true, Ordering::SeqCst),
+            Got::Had => {}
+        }
+    }
+
+    #[cfg(desktop)]
+    pub(super) async fn report_unsure_update(&self) {
+        if self.update_unsure.load(Ordering::SeqCst) && self.try_report_update_result(false, crate::handed::UNSURE).await {
+            self.update_unsure.store(false, Ordering::SeqCst);
+        }
+    }
+
     pub fn take_update_request(&self) -> bool {
         self.update_requested.swap(false, Ordering::SeqCst)
     }
@@ -341,15 +390,23 @@ impl Relay {
     }
 
     pub async fn api_with(&self, action: &str, body: Option<Value>, timeout: Duration) -> Result<Value, String> {
-        self.api_inner(action, body, timeout, None, false).await
+        self.api_inner(action, body, timeout, None, false, false).await
     }
 
     pub async fn api_signed(&self, action: &str, body: Option<Value>, token: Option<&str>) -> Result<Value, String> {
-        self.api_inner(action, body, CALL_TIMEOUT, token, false).await
+        self.api_inner(action, body, CALL_TIMEOUT, token, false, false).await
     }
 
     pub async fn api_resend(&self, action: &str, body: Option<Value>, token: Option<&str>) -> Result<Value, String> {
-        self.api_inner(action, body, CALL_TIMEOUT, token.filter(|t| !t.is_empty()), true).await
+        self.api_inner(action, body, CALL_TIMEOUT, token.filter(|t| !t.is_empty()), true, false).await
+    }
+
+    pub async fn post_room_tell_unsent(&self, body: Value) -> Result<Value, String> {
+        self.api_inner("room_post", Some(body), self.room_limits.total, None, false, true).await
+    }
+
+    fn fresh_client(&self) -> &reqwest::Client {
+        self.room_client.get_or_init(|| reqwest::Client::builder().connect_timeout(self.room_limits.connect).pool_max_idle_per_host(0).build().expect("開不了連線"))
     }
 
     pub fn send_backoff_ms(&self) -> &'static [u64] {
@@ -443,7 +500,7 @@ impl Relay {
             self.log_server_error(name, status, 1, text.as_deref().unwrap_or(""));
         }
         let Some(text) = text else { return Ok((status, Value::Null)) };
-        match reply_json(status, &text) {
+        match reply_json(name, status, &text) {
             Some(v) => Ok((status, v)),
             None => {
                 self.log_not_backend(name, status, 1, &text);
@@ -452,7 +509,7 @@ impl Relay {
         }
     }
 
-    pub(super) async fn api_inner(&self, action: &str, body: Option<Value>, timeout: Duration, user_token: Option<&str>, resend: bool) -> Result<Value, String> {
+    pub(super) async fn api_inner(&self, action: &str, body: Option<Value>, timeout: Duration, user_token: Option<&str>, resend: bool, fresh: bool) -> Result<Value, String> {
         let name = action.split('&').next().unwrap_or(action);
         let (body, keyed) = with_client_id(name, body, self.link.door.is_open());
         let idem = keyed || resend;
@@ -460,12 +517,14 @@ impl Relay {
             let (status, v) = done?;
             return api_result(name, status, v);
         }
+        let client = if fresh { self.fresh_client() } else { &self.client };
         let mut attempt = 0;
         let mut gw_attempt = 0;
         let mut switched = false;
+        let mut sent = false;
         let (status, v) = loop {
             let url = format!("{}?action={}", self.base_now(), action);
-            let mut req = if let Some(b) = &body { self.client.post(&url).json(b) } else { self.client.get(&url) };
+            let mut req = if let Some(b) = &body { client.post(&url).json(b) } else { client.get(&url) };
             if let Some(t) = user_token.filter(|t| !t.is_empty()) {
                 req = req.header(SIGN_HEADER, format!("Bearer {t}"));
             }
@@ -483,6 +542,7 @@ impl Relay {
                         pre_text = Some(t);
                     }
                     let seen = pre_text.as_ref().and_then(|t| t.as_deref().ok()).unwrap_or("");
+                    sent |= !entry::never_reached_backend(status.as_u16(), seen);
                     if self.entry_resend(&url, name, Some(status.as_u16()), seen, idem || is_safe_read(name) || entry::never_reached_backend(status.as_u16(), seen), &mut switched) {
                         continue;
                     }
@@ -505,7 +565,7 @@ impl Relay {
                     };
                     let status = status.as_u16();
                     let why = match text_res {
-                        Ok(t) => match reply_json(status, &t) {
+                        Ok(t) => match reply_json(name, status, &t) {
                             Some(v) => break (status, v),
                             None => {
                                 self.log_not_backend(name, status, attempt + gw_attempt + 1, &t);
@@ -523,12 +583,24 @@ impl Relay {
                         _ => return Err(crate::err_code::connect_failed(name, why)),
                     }
                 }
-                Err(e) if (e.is_connect() || e.is_timeout()) && self.entry_resend(&url, name, None, "", e.is_connect() || idem || is_safe_read(name), &mut switched) => {}
-                Err(e) if (e.is_connect() || idem) && wait.is_some() => {
-                    tokio::time::sleep(Duration::from_millis(wait.unwrap_or(0))).await;
-                    attempt += 1;
+                Err(e) => {
+                    let (unsent, late) = (e.is_connect(), e.is_timeout());
+                    sent |= !unsent;
+                    if (unsent || late) && self.entry_resend(&url, name, None, "", unsent || idem || is_safe_read(name), &mut switched) {
+                        continue;
+                    }
+                    let again = if unsent { !(fresh && late) } else { idem };
+                    match wait {
+                        Some(ms) if again => {
+                            tokio::time::sleep(Duration::from_millis(ms)).await;
+                            attempt += 1;
+                        }
+                        _ => {
+                            let why = net_err(e);
+                            return Err(crate::err_code::connect_failed(name, &if unsent && sent { after_sent(&why) } else { why }));
+                        }
+                    }
                 }
-                Err(e) => return Err(crate::err_code::connect_failed(name, &net_err(e))),
             }
         };
         api_result(name, status, v)
@@ -545,8 +617,8 @@ impl Relay {
             self.log_server_error(name, status.as_u16(), 1, &String::from_utf8_lossy(&bytes));
         }
         if !status.is_success() {
-            let err = serde_json::from_slice::<Value>(&bytes).ok().and_then(|d| d.get("error").and_then(Value::as_str).map(String::from)).unwrap_or_default();
-            return Err(format!("{name} HTTP {} {err}", status.as_u16()).trim().to_string());
+            let data = serde_json::from_slice::<Value>(&bytes).unwrap_or_default();
+            return Err(format!("{name} HTTP {} {}", status.as_u16(), code_of(status.as_u16(), &data)).trim().to_string());
         }
         if bytes.len() > max {
             return Err(format!("{name} 回應太大"));
@@ -555,10 +627,31 @@ impl Relay {
     }
 }
 
-fn reply_json(status: u16, text: &str) -> Option<Value> {
+#[derive(serde::Deserialize)]
+struct MustHaveTable {
+    must_have: std::collections::BTreeMap<String, (String, String)>,
+}
+
+fn must_have() -> &'static std::collections::BTreeMap<String, (String, String)> {
+    static TABLE: std::sync::OnceLock<MustHaveTable> = std::sync::OnceLock::new();
+    &TABLE.get_or_init(|| serde_json::from_str(include_str!("../../../../supabase/functions/_shared/action_retry.json")).expect("action_retry.json")).must_have
+}
+
+fn from_backend(action: &str, v: &Value) -> bool {
+    must_have().get(action).is_none_or(|(key, shape)| v.get(key).is_some_and(|got| match shape.as_str() {
+        "string" => got.is_string(),
+        "count" => got.is_u64(),
+        "list" => got.is_array(),
+        _ => false,
+    }))
+}
+
+fn reply_json(action: &str, status: u16, text: &str) -> Option<Value> {
+    let ok = (200..300).contains(&status);
     match serde_json::from_str(text) {
+        Ok(v) if ok && !from_backend(action, &v) => None,
         Ok(v) => Some(v),
-        Err(_) if (200..300).contains(&status) => None,
+        Err(_) if ok => None,
         Err(_) => Some(Value::Null),
     }
 }
@@ -567,10 +660,10 @@ fn api_result(action: &str, status: u16, data: Value) -> Result<Value, String> {
     if (200..300).contains(&status) {
         return Ok(data);
     }
-    let err = data.get("error").and_then(Value::as_str).unwrap_or("");
+    let err = code_of(status, &data);
     let err = match data.get("scope").and_then(Value::as_str).filter(|s| !s.is_empty() && !err.is_empty()) {
         Some(scope) => format!("{err}:{scope}"),
         None => err.to_string(),
     };
-    Err(format!("{action} HTTP {status} {err}").trim().to_string())
+    Err(format!("{action} HTTP {status} {err}{}", revoked_note(status, &data)).trim().to_string())
 }

@@ -22,6 +22,7 @@ async function world(ask) {
   await db.exec(`
     insert into auth.users(id, email) values ('${U1}', 'a@x.y'), ('${U2}', 'b@x.y');
     insert into relay.tenants(id, owner_user, owner_name) values ('${T1}', '${U1}', '甲'), ('${T2}', '${U2}', '乙');
+    update relay.tenants set card_ask_default = ${ask}, card_exec_default = 0 where id = '${T1}';
     insert into relay.nodes(id, name, key_hash, bell_topic, role, tenant_id, owner_user, status, machine) values
       ('wrk1', '甲電腦', 'k1', 'bell-w1', 'member', '${T1}', '${U1}', 'active', '工作機'),
       ('phn2', '乙手機', 'k2', 'bell-p2', 'member', '${T2}', '${U2}', 'active', '手機');

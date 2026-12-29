@@ -121,10 +121,12 @@ impl Worker {
         LoadState::Loading
     }
 
-    /// 動手前的共同檢查：正在處理信件、正在啟動或正在關閉時不動（回原因）
-    fn admin_busy(s: &super::St) -> Result<(), String> {
+    pub(super) fn admin_busy(s: &super::St) -> Result<(), String> {
         if s.stopping {
             return Err("這個工作者正在關閉".into());
+        }
+        if s.held {
+            return Err(crate::i18n::text(super::handoff::LANG, "handoff.writing", &[]));
         }
         if s.running || !s.queue.is_empty() {
             return Err("工作者正在處理信件，等它做完再試".into());
@@ -219,17 +221,16 @@ impl Worker {
         });
     }
 
-    /// 之前被「關閉」過：恢復收信並通知名單有變（沒被關過就什麼都不做）
-    fn revive_after_admin_stop(&self) {
+    pub(super) fn revive_after_admin_stop(&self) {
         let was = std::mem::replace(&mut self.st.lock().unwrap().admin_stopped, false);
         if was {
             let _ = self.i.events.send(crate::bridge::engines::EngineEvent::RosterChanged("acp"));
         }
     }
 
-    /// 重開：結束驅動程序，讓收發室重新啟動它；對話編號留著，能接續就接續。回被結束的 pid（本來就沒在跑 0）
     pub fn admin_restart(self: &Arc<Self>) -> Result<u32, String> {
         let (pid, d) = self.take_driver_for_admin()?;
+        self.st.lock().unwrap().start_error.clear();
         if let Some(d) = d {
             d.stop();
         }
@@ -239,10 +240,35 @@ impl Worker {
         Ok(pid)
     }
 
-    /// 切換模型。模型一律先比對可選清單，不在清單裡就拒絕；正在處理信件就直接回「等它做完再試」，不排隊。
-    /// 標準 ACP（Grok）：用 agent 原生的 session/set_model，不重啟、對話不斷；可選清單＝agent 在 session/new 回的 availableModels。
-    /// agy 原生：換掉模型後帶同一個對話編號重開（停幾秒）；可選清單＝`agy models`。
-    /// 成功就以固定編號鍵記下模型（見 acp_models；重開 ASN 也照新模型）。回 (驅動 pid, 有沒有重開, 有沒有記下來)
+    pub fn wait_started(&self, max: std::time::Duration) -> Result<(), String> {
+        let t0 = std::time::Instant::now();
+        while t0.elapsed() < max {
+            {
+                let s = self.st.lock().unwrap();
+                if s.driver.as_ref().is_some_and(|d| d.alive()) {
+                    return Ok(());
+                }
+                if !s.start_error.is_empty() && !s.starting {
+                    return Err(s.start_error.clone());
+                }
+            }
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        Ok(())
+    }
+
+    pub(super) fn down_text(&self, reason: &str) -> String {
+        format!("{} 工作者目前沒有在跑：{reason}", self.i.cfg.name)
+    }
+
+    pub fn down_reply(&self) -> Option<String> {
+        let reason = {
+            let s = self.st.lock().unwrap();
+            (s.health == super::Health::Unavailable && !s.admin_stopped).then(|| s.health_reason.clone())
+        }?;
+        Some(self.down_text(&reason))
+    }
+
     pub fn admin_set_model(self: &Arc<Self>, model: &str, models_file: &Path) -> Result<(u32, bool, bool), String> {
         if !crate::bridge::engines::acp_models::valid_model(model) {
             return Err("模型名稱只能用英數與 . _ -，開頭要是英數，最多 60 字".into());
@@ -301,27 +327,16 @@ impl Worker {
         }
     }
 
-    /// 名下的往來記錄（最近一段），換班接手與自動換新對話時當前情帶進去；沒設資料夾或沒記錄是空字串
     pub(super) fn history(&self, skip_id: Option<&str>) -> String {
-        self.i.handoff_dir.as_deref().map(|d| crate::bridge::corrlog::history_tail(d, &self.i.cfg.name, HISTORY_MAX_CHARS, skip_id)).unwrap_or_default()
-    }
-
-    /// 換班接手：清掉對話編號、結束驅動程序後重開；第一則提示是接班說明。回被結束的 pid
-    pub fn admin_handover(self: &Arc<Self>, note: &str) -> Result<u32, String> {
-        let (pid, d) = self.take_driver_for_admin()?;
-        if let Some(d) = d {
-            d.stop();
-        }
-        self.i.store.clear(&self.i.cfg);
-        {
-            let mut s = self.st.lock().unwrap();
-            s.need_preamble = true;
-            s.handover = Some(handover_prompt(&DisplayName::new(&self.i.cfg.name), note, &self.history(None)));
-        }
-        self.log(format!("遠端管理：換班接手（結束程序 pid={pid}，對話編號已清掉）"));
-        self.revive_after_admin_stop();
-        self.warm();
-        Ok(pid)
+        let Some(dir) = self.i.handoff_dir.as_deref() else { return String::new() };
+        let Some(partner) = self.i.cfg.key().and_then(|k| crate::partner::store::worker_partner(&self.i.work_dir, k.as_str())) else {
+            self.log("new conversation: partner id not found, correspondence log not attached");
+            return String::new();
+        };
+        crate::bridge::corrlog::history_tail(dir, &partner, HISTORY_MAX_CHARS, skip_id).unwrap_or_else(|e| {
+            self.log(format!("new conversation: correspondence log not attached: {e}"));
+            String::new()
+        })
     }
 }
 

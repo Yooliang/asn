@@ -1,5 +1,5 @@
 import { newClientId } from '../../core/client-id.mjs'
-import { composeReply, quoteLine } from '../reply-quote.mjs'
+import { composeReply, quoteLine, replyNow } from '../reply-quote.mjs'
 import { attachmentFromFile } from '../../photo/photo-canvas.mjs'
 import { pendFailText, pendKind, makePreviewUrl, releasePreviewUrl, SENT_HOLD_MS, SENT_POLL_MS } from '../../photo/pending-attach.mjs'
 
@@ -16,7 +16,7 @@ export const mineAttachIds = log => {
   return ids
 }
 
-export function usePanePending({ props, fid, attachAndWait, scrollDown, followTail, tell, untell, busy }) {
+export function usePanePending({ props, fid, draftKey, drafts, replying, giveBack, attachAndWait, scrollDown, followTail, tell, untell, busy }) {
   const list = ref([])
   const held = new Map()
   const unsaid = []
@@ -33,7 +33,7 @@ export function usePanePending({ props, fid, attachAndWait, scrollDown, followTa
   function add(source, photo) {
     const id = `pend-${++seq}`
     const kind = pendKind(source ?? photo)
-    held.set(id, { source, photo: photo && { ...photo, client_id: newClientId() } })
+    held.set(id, { key: draftKey.value, source, photo: photo && { ...photo, client_id: newClientId() } })
     const entry = {
       id, owner: fid(), kind, name: String(source?.name || photo?.name || ''), bytes: Number(source?.size) || 0,
       width: Number(photo?.width) || 0, height: Number(photo?.height) || 0,
@@ -42,6 +42,28 @@ export function usePanePending({ props, fid, attachAndWait, scrollDown, followTa
     list.value = [...list.value, entry]
     void nextTick(() => scrollDown())
     return id
+  }
+
+  function said(ids, caption, key, inBox) {
+    const id = gone ? '' : ids.find(x => held.has(x))
+    if (id) {
+      Object.assign(held.get(id), { caption, inBox })
+      patch(id, { caption: inBox ? '' : caption })
+    } else if (!inBox) drafts.back(key, caption)
+  }
+
+  function takeSaid({ key, caption = '', inBox, reply }) {
+    if (!inBox) return caption
+    if (drafts.read(key).trim() !== caption) return ''
+    drafts.write(key, '')
+    const quoted = reply?.target
+    if (quoted && drafts.quote(key) === quoted) drafts.setQuote(key, null)
+    return caption
+  }
+
+  function giveBackSaid(e) {
+    const { key, caption, inBox } = held.get(e.id) ?? {}
+    if (e.state === 'fail' && caption && !inBox) drafts.back(key, caption)
   }
 
   function drop(id) {
@@ -72,7 +94,7 @@ export function usePanePending({ props, fid, attachAndWait, scrollDown, followTa
     const seen = mineAttachIds(props.log)
     patch(id, { state: 'busy', error: '' })
     if (reply) h.reply = reply
-    const asked = h.reply?.sent ? null : h.reply?.target
+    const asked = h.reply?.sent ? null : replyNow(h.reply?.target, owner === fid() ? props.friend : null)
     const quote = { reply_to: asked?.seq }
     if (h.photo) Object.assign(h.photo, quote)
     if (asked) caption = composeReply(asked, caption.trim() || (asked.mention && `@${asked.mention}`)) || quoteLine(asked.author, asked.excerpt)
@@ -106,13 +128,17 @@ export function usePanePending({ props, fid, attachAndWait, scrollDown, followTa
     if (!e || e.state !== 'fail') return
     const owner = e.owner
     if (!busy.value) untell('photo_step', { friendId: owner })
-    const r = await deliver(id, '')
+    const h = held.get(id), caption = takeSaid(h)
+    Object.assign(h, { caption: '', inBox: false })
+    patch(id, { caption })
+    const r = await deliver(id, caption)
+    if (r.ok === false) giveBack([id], caption, { key: h.key, owner, reply: h.reply })
     if (r.ok === false && !busy.value) tell('photo_failed', { text: r.error }, { friendId: owner, ...(r.noted ? { record: false } : {}) })
   }
 
   function onAct(id, key) {
     if (key === 'retry') void retry(id)
-    else if (key === 'remove') drop(id)
+    else if (key === 'remove') { list.value.filter(e => e.id === id).forEach(giveBackSaid); drop(id) }
   }
 
   const onNoPrev = id => patch(id, { noPrev: true })
@@ -124,8 +150,9 @@ export function usePanePending({ props, fid, attachAndWait, scrollDown, followTa
   onBeforeUnmount(() => {
     gone = true
     for (const e of list.value) releasePreviewUrl(e.preview)
+    list.value.forEach(giveBackSaid)
     unsaid.forEach(sayLost)
   })
 
-  return { pendingHere: here, pendAdd: add, pendDeliver: deliver, pendDrop: drop, onPendAct: onAct, onPendNoPrev: onNoPrev, onPendSize: onSize }
+  return { pendingHere: here, pendAdd: add, pendDeliver: deliver, pendSaid: said, pendDrop: drop, onPendAct: onAct, onPendNoPrev: onNoPrev, onPendSize: onSize }
 }

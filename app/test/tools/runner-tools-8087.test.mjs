@@ -26,6 +26,7 @@ const NO_PREFLIGHT = [
   'console-deploy.yml:scope', 'console-deploy.yml:console-gate',
   'site-deploy.yml:scope', 'site-deploy.yml:site-gate',
   'webapp-deploy.yml:scope', 'webapp-deploy.yml:webapp-gate',
+  'liff-deploy.yml:scope', 'liff-deploy.yml:liff-gate',
   'wezterm-build.yml:scope', 'wezterm-build.yml:wezterm-gate',
 ]
 const NOT_ON_LINUX_CI = ['powershell', 'schtasks.exe', 'taskkill', 'zig']

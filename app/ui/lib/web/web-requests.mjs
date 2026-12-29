@@ -1,5 +1,6 @@
 import { nudgeBody } from '../chat/text.mjs'
 import { newClientId } from '../core/client-id.mjs'
+import { t } from '../i18n/t.mjs'
 import { isPartnerId } from '../partner-id.mjs'
 import { webUnsupported } from './web-errors.mjs'
 import { WEB_WINDOW_NAME } from './web-presence.mjs'
@@ -49,12 +50,13 @@ export function sendBody({ payload }, newId = newClientId) {
   })
 }
 
-export const historyBody = ({ node, agent, partnerId, before, limit }) => clean({
+export const historyBody = ({ node, agent, partnerId, before, limit, held }) => clean({
   node: nodeOf(node),
   agent: typeof agent === 'string' && [...agent].length <= 100 ? agent : undefined,
   limit: Number.isFinite(limit) && limit > 0 ? Math.min(200, Math.max(1, Math.trunc(limit))) : undefined,
   partner_id: isPartnerId(partnerId) ? partnerId : undefined,
   before: typeof before === 'string' && ISO_BEFORE.test(before) ? before : undefined,
+  held: held?.to > 0 ? { room: held.room, from: held.from, to: held.to } : undefined,
 })
 
 export function readSyncBody({ body }) {
@@ -64,12 +66,13 @@ export function readSyncBody({ body }) {
   return { marks: marks.filter(m => m && typeof m === 'object' && typeof m.key === 'string' && m.key.length >= 3 && m.key.length <= 140 && Number.isInteger(m.at) && m.at > 0).map(m => ({ key: m.key, at: m.at })) }
 }
 
-export const roomReadQuery = ({ room, agent, since, limit, mark }) => clean({
+export const roomReadQuery = ({ room, agent, since, limit, mark, held_to }) => clean({
   room: nodeOf(room),
   since: Math.min(999_999_999, Math.max(0, Math.trunc(Number(since) || 0))),
   limit: Math.min(200, Math.max(1, Math.trunc(Number(limit) || 50))),
   as_agent: typeof agent === 'string' && agent && [...agent].length <= 60 && !agent.includes('~') ? agent : undefined,
   mark: mark === true ? 1 : undefined,
+  held_to: Number.isSafeInteger(held_to) && held_to > 0 ? held_to : undefined,
 })
 
 export function roomPostBody({ body }, newId = newClientId) {
@@ -83,6 +86,13 @@ export function roomPostBody({ body }, newId = newClientId) {
     reply_to: Number.isInteger(o.reply_to) && o.reply_to >= 1 ? o.reply_to : undefined,
     client_id: clientIdOf(o.client_id, newId),
   })
+}
+
+export const WEB_PAIR_ACTIONS = Object.freeze(['pair_open', 'room_read', 'room_post', 'room_delivered', 'room_ack'])
+
+export function pairRequest({ action, body }) {
+  if (!WEB_PAIR_ACTIONS.includes(action)) throw bad(t('web.pair_unknown_action'))
+  return { action, body: object(body ?? {}, t('web.pair_body')) }
 }
 
 export function groupRequest({ action, body }) {

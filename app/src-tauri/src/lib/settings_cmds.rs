@@ -179,13 +179,6 @@ pub(super) fn bridge_set_enabled(m: State<'_, bridge::Manager>, on: bool) -> Res
 #[cfg(feature = "gui")]
 #[cfg(desktop)]
 #[tauri::command]
-pub(super) fn bridge_set_remote_launch(m: State<'_, bridge::Manager>, on: bool) -> Result<bridge::Status, String> {
-    m.set_remote_launch(on)
-}
-
-#[cfg(feature = "gui")]
-#[cfg(desktop)]
-#[tauri::command]
 pub(super) fn bridge_set_term_server(m: State<'_, bridge::Manager>, on: bool) -> Result<bridge::Status, String> {
     // 只存檔：啟動時讀一次，改了要重開 ASN 才生效；已開著的夥伴不受影響（#868）
     m.set_term_server(on)
@@ -266,24 +259,6 @@ pub(super) async fn compact_handoff_request(m: State<'_, bridge::Manager>, partn
     bridge::compact::manual_outcome(&session.to_string(), answer, bridge::compact::MANUAL_WAIT).await
 }
 
-/// 打開／關閉「權限框傳到其他設備」（#853）
-#[cfg(feature = "gui")]
-#[cfg(desktop)]
-#[tauri::command]
-pub(super) fn bridge_set_perm_phone(m: State<'_, bridge::Manager>, on: bool) -> Result<bridge::Status, String> {
-    let s = m.set_perm_phone(on)?;
-    perm_remote::set_user_off(!on);
-    Ok(s)
-}
-
-/// 打開／關閉「允許移動設備查看終端」（預設開）。關掉後手機不能看這台
-#[cfg(feature = "gui")]
-#[cfg(desktop)]
-#[tauri::command]
-pub(super) fn bridge_set_mobile_view(m: State<'_, bridge::Manager>, on: bool) -> Result<bridge::Status, String> {
-    m.set_mobile_view(on)
-}
-
 
 #[cfg(feature = "gui")]
 #[cfg(desktop)]
@@ -292,6 +267,13 @@ pub(super) fn bridge_set_screen_watch(m: State<'_, bridge::Manager>, on: bool) -
     let s = m.set_screen_watch(on)?;
     launch::term::screen_watch_set_user_off(!on);
     Ok(s)
+}
+
+#[cfg(feature = "gui")]
+#[cfg(desktop)]
+#[tauri::command]
+pub(super) fn bridge_set_status_nudge(m: State<'_, bridge::Manager>, on: bool) -> Result<bridge::Status, String> {
+    m.set_status_nudge(on)
 }
 
 #[cfg(feature = "gui")]

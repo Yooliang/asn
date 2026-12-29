@@ -26,8 +26,8 @@ impl Relay {
         self.signed_optional("send", Some(b), token).await
     }
 
-    pub async fn chat_history(&self, node: &str, agent: &str, partner_id: Option<&str>, before: Option<&str>, limit: Option<u64>, token: Option<&str>) -> Result<Value, String> {
-        let body = with_before(with_partner_id(build_history_body(node, agent, limit)?, partner_id), before);
+    pub async fn chat_history(&self, node: &str, agent: &str, partner_id: Option<&str>, before: Option<&str>, limit: Option<u64>, held: Option<&Value>, token: Option<&str>) -> Result<Value, String> {
+        let body = with_held(with_before(with_partner_id(build_history_body(node, agent, limit)?, partner_id), before), held);
         self.signed_required("chat_history", Some(body), token, crate::err_code::signed_out("無法取得雲端的往來記錄")).await
     }
 
@@ -143,8 +143,8 @@ impl Relay {
         self.signed_required(action, Some(json!({ "vendor": vendor, "account": account })), token, crate::err_code::signed_out("無法變更查詢代碼")).await
     }
 
-    pub async fn acct_switch_signed(&self, node: &str, email: &str, token: Option<&str>) -> Result<Value, String> {
-        let b = build_acct_switch_body(node, email)?;
+    pub async fn acct_switch_signed(&self, node: &str, email: &str, client_id: Option<&str>, token: Option<&str>) -> Result<Value, String> {
+        let b = build_acct_switch_body(node, email, client_id)?;
         self.signed_required("acct_switch", Some(b), token, crate::err_code::signed_out("無法切換電腦的帳號")).await
     }
 
@@ -162,11 +162,11 @@ impl Relay {
     }
 
     pub async fn room_read(&self, room: &str, agent: Option<&str>, since: u64, limit: Option<u64>, mark: bool) -> Result<Value, String> {
-        self.api(&build_room_read_action(room, agent, since, limit, mark)?, None).await
+        self.api(&build_room_read_action(room, agent, since, limit, mark, None)?, None).await
     }
 
-    pub async fn room_read_as(&self, room: &str, agent: Option<&str>, since: u64, limit: Option<u64>, mark: bool, token: Option<&str>) -> Result<Value, String> {
-        self.signed_optional(&build_room_read_action(room, agent, since, limit, mark)?, None, token).await
+    pub async fn room_read_as(&self, room: &str, agent: Option<&str>, since: u64, limit: Option<u64>, mark: bool, held_to: Option<u64>, token: Option<&str>) -> Result<Value, String> {
+        self.signed_optional(&build_room_read_action(room, agent, since, limit, mark, held_to)?, None, token).await
     }
 
     pub async fn rooms_as(&self, token: Option<&str>) -> Result<Value, String> {
@@ -176,6 +176,11 @@ impl Relay {
     pub async fn group_signed(&self, action: &str, raw: &Value, token: Option<&str>) -> Result<Value, String> {
         let b = build_group_body(action, raw)?;
         self.signed_required(action, Some(b), token, crate::err_code::signed_out("無法使用群組")).await
+    }
+
+    pub async fn pair_signed(&self, action: &str, raw: &Value, token: Option<&str>) -> Result<Value, String> {
+        let b = build_pair_body(action, raw)?;
+        self.signed_required(action, Some(b), token, crate::err_code::signed_out("無法使用兩人對話")).await
     }
 
     pub async fn room_post_signed(&self, body: &Value, token: Option<&str>) -> Result<Value, String> {

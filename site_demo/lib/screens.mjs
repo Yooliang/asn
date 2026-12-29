@@ -59,6 +59,7 @@ const opening = (id, title, steps) => ({ ...shot(DESK, id, title, { dlaunch: tru
 
 const OFFICE = { id: 'Q', name: '辦公室', agents: [agent('demo')] }
 const OFFICE_LAUNCHER = { node: 'Q', online: true, platform: 'windows', launcher: { profiles: [{ id: 'claude', label: 'Claude', engine: 'claude', mode: 'window' }], cwd_allow: ['D:/work'] } }
+const PHONE_LAUNCHERS = ['M1', 'M2'].map(node => ({ node, platform: 'android', launcher: null }))
 const OFFICE_OPEN = [
   { click: '.ttab-partners, .m-tabs [data-tab="list"]' },
   { click: '.search-plus, .search-ic.plus-btn, .m-icon-btn[aria-label="新增"]' },
@@ -118,7 +119,11 @@ const LIFF = { page: 'pages/liff/liff.html', width: 390, height: 760, skin: 'mod
 const LIFF_AT = '2026-12-23T01:00:00Z'
 const LIFF_ROOM = {
   id: 'g1', name: '週末讀書會', last_body: '我把這週的重點整理成三段了。', last_from_name: '助理', last_seq: 3, read_seq: 1, last_at: LIFF_AT,
-  members: [{ member: '~u:a', name: '阿明' }, { member: '~u:b', name: '阿華' }, { member: 'P~助理', name: '助理', member_kind: 'ai' }],
+  members: [
+    { member: '~u:a', key: '~u:a', name: '阿明', member_kind: 'human', kind: 'human', mine: false, display_label: '阿明' },
+    { member: '~u:b', key: '~u:b', name: '阿華', member_kind: 'human', kind: 'human', mine: true, display_label: '阿華' },
+    { member: 'P~助理', key: 'P~助理', name: '助理', member_kind: 'ai', kind: 'ai', mine: false, owner_name: '阿明', display_label: '助理 · 阿明的 AI' },
+  ],
   mine: [{ member: '~u:b', unread: 2 }],
 }
 const LIFF_MSGS = [
@@ -128,15 +133,18 @@ const LIFF_MSGS = [
 ]
 const LIFF_TABLE = {
   relay_rooms: { rooms: [LIFF_ROOM], left_rooms: [{ id: 'g9', name: '舊專案', left_at: '2026-12-20T00:00:00Z' }] },
-  relay_room_read: { messages: LIFF_MSGS },
+  relay_room_read: { messages: LIFF_MSGS, my_cards: [{ ai: 'P~助理', name: '助理', ask: 0, exec: 2 }] },
   relay_room_post: { seq: 4 },
   relay_group: { by: 'action', values: { group_invite_preview: { kind: 'room', room_name: '週末讀書會', inviter_name: '阿明', expires_at: '2026-12-31T00:00:00Z' } }, fallback: null },
 }
-const liffCardTable = exec => ({ ...LIFF_TABLE, relay_room_read: { messages: LIFF_MSGS, my_card_requests: [{ ...DEMO_CARD_REQUEST, summary: '把三段重點整理成一頁，寄給讀書會的每個人', ai: 'P~助理', ai_name: '助理', exec }] } })
+const liffCardTable = exec => ({ ...LIFF_TABLE, relay_room_read: { messages: LIFF_MSGS, my_cards: [{ ai: 'P~助理', name: '助理', ask: 0, exec }], my_card_requests: [{ ...DEMO_CARD_REQUEST, summary: '把三段重點整理成一頁，寄給讀書會的每個人', ai: 'P~助理', ai_name: '助理', exec }] } })
 const LIFF_INVITE_CODE = 'Demo1234Invite5678'
 const liff = (id, title, route, wait, text = '', table = LIFF_TABLE) => ({ ...shot(LIFF, id, title, {}, [{ wait, text }], table), route })
 
-export const DEMO = Object.freeze(shot({ ...DESK, me: { ...DESK.me, session: null } }, 'home', '示範', { ...D_SET('accounts'), drelogin: 'healthy' }, [], { relay_list: { members: MEMBERS_WITH_ASN }, ...NOW_ACCT }))
+const DEMO_OFFICE = { ...OFFICE_LAUNCHER, launcher: { ...OFFICE_LAUNCHER.launcher, launch_model: true, models: [{ vendor: 'claude', status: 'ok', models: [] }] } }
+const DEMO_LAUNCHERS = { machines: [DEMO_OFFICE, ...PHONE_LAUNCHERS] }
+
+export const DEMO = Object.freeze(shot({ ...DESK, me: { ...DESK.me, session: null } }, 'home', '示範', { ...D_SET('accounts'), drelogin: 'healthy', dlaunch: true }, [], { relay_list: { members: MEMBERS_WITH_ASN }, relay_launchers: DEMO_LAUNCHERS, android_launchers: DEMO_LAUNCHERS, update_check: null, auth_account_info: { email: 'me@example.com', created: '2026-01-01', node_count: MEMBERS_WITH_ASN.length, this_node_mine: true, name: '測試者' }, ...NOW_ACCT }))
 
 export const SCREENS = Object.freeze([
   { id: 'd-list', title: '清單', states: [

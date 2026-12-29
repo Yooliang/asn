@@ -69,7 +69,7 @@ async function world(upTo = null) {
     `insert into relay.nodes(id, name, key_hash, bell_topic, kind, role, platform, tenant_id, owner_user, status, machine)
      values ($1, $1, $2, $3, 'other', $7, $4, $5, $6, 'active', 'm')`,
     [id, 'k-' + id, 'bell-' + id, o.platform ?? null, T1, U1, o.role ?? 'member'])
-  const report = async (n, kind = null) => (await q(`select public.asn_relay_asn_presence_set($1, $2, '0.3.54', 'online', null, null, $3, null) r`, [n, n + '-ASN', kind]))[0].r
+  const report = async (n, kind = null) => (({ bell_topics, bell_due_ms, ...rest }) => rest)((await q(`select public.asn_relay_asn_presence_set($1, $2, '0.3.54', 'online', null, null, $3, null) r`, [n, n + '-ASN', kind]))[0].r)
   const alias = (await q(`select public.asn_person_alias($1) a`, [U1]))[0].a
   const send = async (from, to, agent = null) => (await q(`select public.asn_relay_send_core($1, '寄件窗', $2, $3, '內文', null) r`, [from, to, agent]))[0].r
   const rows = () => q(`select to_node, to_agent from relay.messages order by to_node`)

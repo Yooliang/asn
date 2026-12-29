@@ -19,6 +19,17 @@ const LINK_PING = '{"v":1,"t":"ping"}'
 const LINK_PONG = '{"v":1,"t":"pong"}'
 const LINK_REPLACED = '{"v":1,"t":"replaced"}'
 const LINK_CLOSE_REPLACED = 4409
+const LINK_CLOSE_VERSION = 4426
+const LINK_AGREED = '{"v":1,"t":"hello"}'
+const LINK_CONTENT = ['msg', 'cmd']
+const LINK_TAKES = new Map([
+  [1, new Map([['app', ['msg', 'cmd']], ['headless', ['msg', 'cmd']], ['web', ['msg']], ['cloud-agent-node', ['msg']]])],
+])
+const LINK_NEWS_KINDS = ['roster', 'launchers', 'device_prefs', 'chat_pins', 'room_seen']
+const LINK_NEWS = new Map([
+  [1, new Map([['app', LINK_NEWS_KINDS], ['web', LINK_NEWS_KINDS]])],
+])
+const LINK_NEWS_TOP = Math.max(...LINK_NEWS.keys())
 const LINK_INTERNAL_PATH = '/link/internal'
 const LINK_INTERNAL_SECRET_ENV = 'ASN_LINK_INTERNAL_SECRET'
 const LINK_INTERNAL_SCOPE = 'link-internal'
@@ -156,10 +167,16 @@ function parseInternal(text) {
   }
   if (!isRecord(c) || c.v !== 1) return null
   if (c.op === 'revoke') return c.node === undefined || (typeof c.node === 'string' && LINK_ID.test(c.node)) ? { op: 'revoke', node: c.node } : null
-  if (c.op !== 'push' || !Array.isArray(c.nodes) || !c.nodes.length || c.nodes.length > LINK_INTERNAL_MAX_NODES) return null
+  if (!['push', 'news'].includes(c.op) || !Array.isArray(c.nodes) || !c.nodes.length || c.nodes.length > LINK_INTERNAL_MAX_NODES) return null
   if (!c.nodes.every((n) => typeof n === 'string' && LINK_ID.test(n))) return null
-  return isRecord(c.frame) && c.frame.v === 1 && typeof c.frame.t === 'string' ? { op: 'push', nodes: c.nodes, frame: c.frame } : null
+  return isRecord(c.frame) && c.frame.v === 1 && typeof c.frame.t === 'string' ? { op: c.op, nodes: c.nodes, frame: c.frame } : null
 }
+
+const versionRefusal = (v) => JSON.stringify({
+  v: 1, t: 'fallback', reason: 'version', why: !Number.isInteger(v) ? 'mismatch' : v > Math.max(...LINK_TAKES.keys()) ? 'too_new' : 'too_old',
+})
+
+const wantsWhole = (takes, t) => !takes || !LINK_CONTENT.includes(t) || takes.includes(t)
 
 function closeQuiet(ws, code, reason) {
   try {
@@ -264,10 +281,19 @@ export class AccountLink {
   }
 
   push(nodes, frame) {
-    const text = JSON.stringify(frame)
+    const whole = JSON.stringify(frame)
+    const bell = JSON.stringify({ v: 1, t: 'bell', kind: frame.kind })
     const wanted = new Set(nodes)
     return this.connections()
       .filter((c) => wanted.has(c.node))
+      .filter((c) => sendQuiet(c.ws, wantsWhole(c.takes, frame.t) ? whole : bell)).length
+  }
+
+  news(nodes, frame) {
+    const text = JSON.stringify(frame)
+    const wanted = new Set(nodes)
+    return this.connections()
+      .filter((c) => wanted.has(c.node) && c.news?.includes(frame.kind))
       .filter((c) => sendQuiet(c.ws, text)).length
   }
 
@@ -276,6 +302,7 @@ export class AccountLink {
     const command = parseInternal(await req.text())
     if (!command || !Number.isInteger(at)) return Response.json({ error: 'bad_request' }, { status: 400 })
     if (command.op === 'revoke') return Response.json({ ok: true, closed: await this.revoke(command.node, at) })
+    if (command.op === 'news') return Response.json({ ok: true, delivered: this.news(command.nodes, command.frame) })
     return Response.json({ ok: true, delivered: this.push(command.nodes, command.frame) })
   }
 
@@ -336,6 +363,16 @@ export class AccountLink {
     }
   }
 
+  greet(ws, msg) {
+    const kinds = LINK_TAKES.get(msg.v)
+    if (!kinds) {
+      sendQuiet(ws, versionRefusal(msg.v))
+      return retire(ws, LINK_CLOSE_VERSION, 'version')
+    }
+    ws.serializeAttachment({ ...ws.deserializeAttachment(), takes: kinds.get(msg.kind) ?? [], news: LINK_NEWS.get(Math.min(msg.news, LINK_NEWS_TOP))?.get(msg.kind) ?? [] })
+    sendQuiet(ws, LINK_AGREED)
+  }
+
   async webSocketMessage(ws, message) {
     if (!linkOn(this.env)) return this.shutdown()
     const att = ws.deserializeAttachment()
@@ -352,6 +389,7 @@ export class AccountLink {
     }
     if (uplink && isRecord(msg) && msg.v === 1 && msg.t === 'req') return this.uplink(ws, msg)
     if (message.length > max) return closeQuiet(ws, 1009, 'too large')
+    if (isRecord(msg) && msg.t === 'hello' && 'v' in msg) return this.greet(ws, msg)
     if (!msg || msg.t !== 'renew') return
     const claims = await verifyLinkTokenRotating(this.env, msg.token, now)
     const fits = claims && claims.tenant === att.tenant && claims.node === att.node && claims.exp > att.tokenExp

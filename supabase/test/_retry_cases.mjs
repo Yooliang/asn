@@ -2,6 +2,15 @@ import assert from 'node:assert/strict'
 import { browser, CLD, get, guest, id, PC, pc, person, phone, PID, post } from './_retry_world.mjs'
 
 export const READ = 'read', WRITE = 'write'
+const notice = { topic: 'mail_undone', level: 'push' }
+export const ACCOUNT_WRITES = {
+  account_name: { name: { name: '新名字' } },
+  account_settings: { ai_wake_limit: { ai_wake_limit: 9 }, other_account_auto: { other_account_auto: false }, web_idle_minutes: { web_idle_minutes: 60 }, security: { security: { mobile_view: false } } },
+  account_device_prefs: { prefs: { prefs: { order: [PC], shown: [], removed: [], rev: 1 } } },
+  account_chat_pins: { pins: { pins: { pins: [{ id: 'room:g1', at: 1 }], unpinned: [], rev: 1 } } },
+  account_projects: { projects: { projects: { projects: [{ id: 'proj00001', name: '新專案', born: 1, at: 1 }], removed: [], members: [], rev: 1 } } },
+  account_notice_prefs: { topic: notice, level: { ...notice, level: 'off' } },
+}
 export const EVIDENCE = {
   whoami: { kind: READ, req: () => get(pc), has: b => b.node === PC },
   list: { kind: READ, req: () => get(pc), has: b => b.members.length >= 4, second: (b, a) => assert.deepEqual(withoutSeen(b), withoutSeen(a)) },
@@ -10,7 +19,6 @@ export const EVIDENCE = {
   partner_avatar: { kind: READ, req: () => get(pc, { partner: PID }), has: b => !!b.avatar },
   tts_voices: { kind: READ, req: () => get(pc), has: b => b.voices.length > 0 },
   inbox: { kind: WRITE, req: () => get(pc), has: b => b.messages.length === 2, writes: ['relay.messages'] },
-  resume: { kind: WRITE, req: w => post(pc, { cursor: { v: 1, mail: null, rooms: { [w.room]: 0 } } }), has: b => b.mail.length === 2, writes: ['relay.messages'] },
   inbox_peek: { kind: READ, req: () => get(pc, { agent: 'p01' }), has: b => JSON.stringify(b).includes('早安') },
   resume: { kind: WRITE, req: () => post(pc, { as_agent: 'p01', cursor: { v: 1, mail: null, rooms: {} } }), has: b => b.mail.length === 2 && b.rooms.length === 1 && b.rooms[0].messages.length > 0, writes: ['relay.messages'], second: (b, a) => assert.deepEqual({ ...b, rooms: b.rooms.map(withoutReceipts) }, { ...a, rooms: a.rooms.map(withoutReceipts) }) },
   ack: { kind: WRITE, req: () => post(pc, { ids: [id(1)] }), has: b => b.acked === 1, writes: ['relay.messages'], second: b => assert.deepEqual(b, { acked: 0 }) },
@@ -44,6 +52,12 @@ export const EVIDENCE = {
   node_setup_status: { kind: READ, req: () => post(person), has: b => b.nodes.length > 0 },
   node_update_status: { kind: READ, req: () => post(person), has: b => b.nodes.length > 0 },
   node_device_key: { kind: READ, req: () => post(person, { node: PC }), has: b => b.sign_pub.length === 43 },
+  account_name: { kind: READ, req: () => post(person, { fill_default: false }), has: b => JSON.stringify(b).includes('小明') },
+  account_settings: { kind: READ, before: w => w.ok('account_settings', post(person, { ai_wake_limit: 7 })), req: () => post(person), has: b => b.ai_wake_limit === 7 && typeof b.web_idle_minutes === 'number' && !!b.security },
+  account_device_prefs: { kind: READ, before: w => w.ok('account_device_prefs', post(person, ACCOUNT_WRITES.account_device_prefs.prefs)), req: () => post(person), has: b => b.prefs.order[0] === PC },
+  account_chat_pins: { kind: READ, before: w => w.ok('account_chat_pins', post(person, ACCOUNT_WRITES.account_chat_pins.pins)), req: () => post(person), has: b => b.pins.pins.length === 1 },
+  account_projects: { kind: READ, before: w => w.ok('account_projects', post(person, ACCOUNT_WRITES.account_projects.projects)), req: () => post(person), has: b => b.projects.projects.length === 1 },
+  account_notice_prefs: { kind: READ, before: w => w.ok('account_notice_prefs', post(person, ACCOUNT_WRITES.account_notice_prefs.topic)), req: () => post(person), has: b => b.items.length > 0 },
   attach_url: { kind: READ, req: () => get(phone, { id: id(12) }), has: b => b.url.endsWith('p/ready.bin') },
   attach_commit: { kind: WRITE, req: () => post(phone, { id: id(13) }), has: b => b.ok === true, writes: ['relay.attachments'] },
   send: { kind: WRITE, req: () => post(phone, { to_node: PC, to_agent: 'p01', body: '只寄一封', client_id: id(20) }), has: b => !!b.id, writes: ['relay.messages'], second: (b, a) => assert.equal(b.id, a.id) },
