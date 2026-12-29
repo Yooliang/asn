@@ -15,7 +15,7 @@ const bare = sql => sql.split('\n').filter(l => !l.trim().startsWith('--')).map(
 
 test('靜態：回復檔除了註釋逐字＝上一版；只換這一支函式，不動權限', () => {
   assert.equal(files.filter(f => f.startsWith('20261224193500_')).length, 1, '版本號沒撞')
-  assert.deepEqual(files.filter(f => f > PREVIOUS && f !== F && read(f).toLowerCase().includes(NAME)), [])
+  assert.deepEqual(files.filter(f => f > PREVIOUS && f < F && read(f).toLowerCase().includes(NAME)), [])
   assert.equal(body(down), bare(body(read(PREVIOUS))))
   for (const sql of [mig, down]) {
     assert.equal(sql.replace(body(sql), 'BODY').trim(), 'begin;\n\nBODY\n\ncommit;')

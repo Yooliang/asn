@@ -3,7 +3,7 @@ import { test, mock, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { CODE_TEXT, MODEL_PICK_ERR, NO_MODEL_REPORTED_TEXT, buildLaunchRequest, launchErrorText, launchFormError, launchProgressView, modelUsedOf } from '../../ui/lib/mobile/mobile-launch.mjs'
-import { launchModelView, pickKeptWhenShown, pickedModel, remoteLaunchModelChoice, usedModelLabel } from '../../ui/lib/launch/remote-launch-models.mjs'
+import { launchModelView, pickKeptWhenShown, pickedModel, remoteLaunchModelChoice, remoteModelVendors, usedModelLabel } from '../../ui/lib/launch/remote-launch-models.mjs'
 import { createModelLoader } from '../../ui/lib/launch/local-models.mjs'
 import { acpListVendor, acpListWhere } from '../../ui/lib/partner/partner-ops-ui.mjs'
 import { collectLaunchModelUsed } from '../../ui/lib/partner/partner-launch-notify.mjs'
@@ -46,6 +46,20 @@ test('那台沒有回報 launch_model：不出下拉，只寫一句說明（不�
       const c = remoteLaunchModelChoice(l, r, run)
       assert.equal(c.show, false); assert.equal(c.note, NONE_TEXT); assert.deepEqual(c.models, [])
     }
+  }
+})
+
+test('#1917 哪幾家能選由那台說了算：舊版沒回這一項只當 Claude、Gemini 能選；說能選的才出下拉', () => {
+  assert.deepEqual(remoteModelVendors(goldenLauncher({ launch_model_vendors: GOLDEN.launch_model_vendors })), GOLDEN.launch_model_vendors)
+  for (const launch_model_vendors of [undefined, null, 'grok']) assert.deepEqual(remoteModelVendors(launcher({ launch_model_vendors })), ['claude', 'gemini'])
+  assert.deepEqual(remoteModelVendors(launcher({ launch_model: false, launch_model_vendors: ['claude'] })), [])
+  const NOT_TAKEN_TEXT = '那台電腦現在不能替這一家選型號，會用它自己的設定'
+  const pick = (launch_model_vendors, id, run) => remoteLaunchModelChoice(launcher({ launch_model_vendors }), row(id), run)
+  assert.equal(pick(undefined, 'codex', 'term').show, false)
+  assert.equal(pick(['codex'], 'codex', 'term').show, true)
+  for (const [id, run] of [['claude', 'term'], ['gemini', 'acp']]) {
+    assert.equal(pick(undefined, id, run).show, true)
+    assert.deepEqual([pick(['codex'], id, run).show, pick(['codex'], id, run).note], [false, NOT_TAKEN_TEXT])
   }
 })
 

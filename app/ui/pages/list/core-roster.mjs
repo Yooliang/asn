@@ -247,8 +247,10 @@ if (!info.shot) {
 
 const roomLeft = createRoomLeftWatch({
   gone: ({ id, name, here }) => {
+    const was = ui.active
     openedRooms.delete(roomChatId(id))
     Object.assign(ui, closeChatTab(ui, roomChatId(id)))
+    if (ui.active !== was) readActive()
     if (!here) notify('room_left', { room: name })
   },
 })
