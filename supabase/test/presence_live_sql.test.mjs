@@ -156,13 +156,15 @@ const report = async (db, node, next, status = 'online') => {
 const ago = (db, node, minutes) => db.exec(`update relay.asn_presence set updated_at = updated_at - interval '${minutes} minutes', live_until = live_until - interval '${minutes} minutes' where node = '${node}'`)
 const online = (db, node) => one(db, `relay.node_online($1)`, [node])
 
-test('實跑（pglite）：帶十分鐘，第 9 分鐘還在線、第 13 分鐘離線；回應帶後台接受的秒數', { skip }, async () => {
+test('實跑（pglite）：帶十分鐘，第 9、11 分鐘還在線（多留兩分半給晚到的回報）、第 13 分鐘離線；回應帶後台接受的秒數', { skip }, async () => {
   const db = await boot()
   const r = await report(db, 'pc1', 600)
   assert.equal(r.live_seconds, 600)
   await ago(db, 'pc1', 9)
   assert.equal(await online(db, 'pc1'), true)
-  await ago(db, 'pc1', 4)
+  await ago(db, 'pc1', 2)
+  assert.equal(await online(db, 'pc1'), true, '第 11 分鐘：十分鐘一次的回報晚一點到也還在線')
+  await ago(db, 'pc1', 2)
   assert.equal(await online(db, 'pc1'), false)
 })
 
@@ -261,8 +263,33 @@ test('實跑（pglite）：設有效期只認還在線的那一列；離線、�
   await report(db, 'pc1')
   assert.equal((await one(db, `public.asn_relay_presence_live('pc1', '別的視窗', 600)`)).error, 'not_found')
   assert.equal((await one(db, `public.asn_relay_presence_live('pc1', 'ASN', null)`)).error, 'bad_request')
+  await report(db, 'pc1', undefined, 'offline')
+  assert.equal((await one(db, `public.asn_relay_presence_live('pc1', 'ASN', 600)`)).error, 'not_found', '正常關閉之後不能再設有效期')
+  assert.equal(await online(db, 'pc1'), false)
   await db.exec(`update relay.nodes set status = 'left' where id = 'pc1'`)
   assert.equal((await one(db, `public.asn_relay_presence_live('pc1', 'ASN', 600)`)).error, 'not_found')
+})
+
+test('實跑（pglite）：十分鐘回報一次，能力欄位每次都重寫，不會在兩次回報之間過期', { skip }, async () => {
+  const db = await boot()
+  const caps = () => one(db, `public.asn_relay_set_node_caps('pc1', '{"ask_show": 1}'::jsonb)`)
+  const fresh = () => one(db, `relay.node_cap_fresh('pc1', 'ask_show')`)
+  const later = async minutes => {
+    await ago(db, 'pc1', minutes)
+    await db.exec(`update relay.nodes set caps_at = caps_at - interval '${minutes} minutes' where id = 'pc1'`)
+  }
+  await report(db, 'pc1', 600)
+  assert.equal((await caps()).ok, true)
+  for (let round = 0; round < 4; round++) {
+    await later(10)
+    assert.equal(await fresh(), true, `第 ${round + 1} 次回報之前能力還算數`)
+    await report(db, 'pc1', 600)
+    await caps()
+  }
+  await later(6)
+  const at = (await db.query(`select caps_at from relay.nodes where id = 'pc1'`)).rows[0].caps_at
+  await caps()
+  assert.deepEqual((await db.query(`select caps_at from relay.nodes where id = 'pc1'`)).rows[0].caps_at, at, '不到七分鐘、內容沒變就不重寫')
 })
 
 test('實跑（pglite）：回復檔套回去，在線回報照常、新欄位與新函式都沒了', { skip }, async () => {
@@ -273,4 +300,7 @@ test('實跑（pglite）：回復檔套回去，在線回報照常、新欄位�
   assert.equal(r.ok, true)
   assert.equal((await db.query(`select count(*)::int n from information_schema.columns where table_schema = 'relay' and table_name = 'asn_presence' and column_name = 'live_until'`)).rows[0].n, 0)
   await assert.rejects(one(db, `public.asn_relay_presence_live('pc1', 'ASN', 600)`), /asn_relay_presence_live/)
+  const caps = await one(db, `pg_catalog.pg_get_functiondef('public.asn_relay_set_node_caps(text, jsonb)'::regprocedure)`)
+  assert.match(caps, /caps_at <= now\(\) - relay\.online_window\(\) \* 3/)
+  assert.doesNotMatch(caps, /7 minutes/)
 })

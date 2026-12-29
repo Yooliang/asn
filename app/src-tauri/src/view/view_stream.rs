@@ -369,7 +369,7 @@ impl NoTransport {
 pub const CTL_REFUSED: &str = "HTTP 401 unauthorized";
 
 pub fn ctl_refused(e: &str) -> bool {
-    e.contains(CTL_REFUSED)
+    e.contains(CTL_REFUSED) || crate::relay::is_tenant_inactive(e)
 }
 
 #[derive(Clone, Default)]
