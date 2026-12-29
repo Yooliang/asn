@@ -37,7 +37,7 @@ export function createCoreTimers({ refreshList, pullInbox, syncReads, readsDue, 
       const listTick = async () => {
         const slowed = listMsNow() > rosterMs
         if (await list.tick()) { if (slowed && lastSeen) readsAt = clock(); return }
-        if ((lastSeen && !slowed) || !online() || !readsDue() || sinceMs(readsAt, clock()) < listMs) return
+        if ((lastSeen && !slowed) || !online() || !readsDue() || sinceMs(readsAt, clock()) < (listPace?.floor(listMs) ?? listMs)) return
         readsAt = clock()
         await syncReads()
       }

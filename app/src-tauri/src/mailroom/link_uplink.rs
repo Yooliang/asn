@@ -14,6 +14,7 @@ const SLOWEST: Duration = Duration::from_secs(20);
 #[derive(serde::Deserialize)]
 struct RetryTable {
     safe: HashSet<String>,
+    unless: BTreeMap<String, Vec<String>>,
     keyed: BTreeMap<String, String>,
 }
 
@@ -31,8 +32,10 @@ fn whole_number(v: &Value) -> bool {
 
 pub(crate) fn can_resend(action: &str, query: &Map<String, Value>, body: Option<&Value>) -> bool {
     let table = retry_table();
-    let Some(key) = table.keyed.get(action) else { return table.safe.contains(action) };
-    match body.and_then(|b| b.get(key)).or_else(|| query.get(key)) {
+    let sent = |key: &str| body.and_then(|b| b.get(key)).or_else(|| query.get(key));
+    let writes = || table.unless.get(action).is_some_and(|keys| keys.iter().any(|k| sent(k).is_some_and(|v| !v.is_null())));
+    let Some(key) = table.keyed.get(action) else { return table.safe.contains(action) && !writes() };
+    match sent(key) {
         Some(v) if action == "room_read" => whole_number(v),
         Some(Value::String(s)) => !s.is_empty(),
         Some(v) => v.is_number(),
