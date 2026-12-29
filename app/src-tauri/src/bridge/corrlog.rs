@@ -482,7 +482,7 @@ mod tests {
     fn 超過_1mb_輪替() {
         let t = tempfile::tempdir().unwrap();
         let c = CorrLog::new(t.path().to_path_buf());
-        let body = "字".repeat(1300); // 約 3.9 KB／筆
+        let body = "字".repeat(1300);
         for i in 0..300u32 {
             c.append(&who(1), "乙", &e(1_700_000_000_000 + i as u64, Dir::Received, &format!("id-{i:03}"), &body)).unwrap();
         }
@@ -490,6 +490,19 @@ mod tests {
         assert!(live.len() <= MAX_FILE_BYTES + 5000);
         assert!(live.contains("id=id-299"));
         assert!(c.dir().join("archive").exists());
+    }
+
+    #[test]
+    fn 輪替一次多搬一些_8734_只超容量也退到四分之三() {
+        let t = tempfile::tempdir().unwrap();
+        let c = CorrLog::new(t.path().join("handoff"));
+        let text: String = (0..10u32).map(|i| format!("{MARK} id-{i}\n{}\n", "x".repeat(150_000))).collect();
+        let live = c.rotate(&pid(1), text, 1_700_000_000_000).unwrap();
+        assert_eq!(split_entries(&live).len(), 5);
+        assert!(live.len() <= KEEP_FILE_BYTES, "活檔 {} bytes", live.len());
+        let arch: Vec<_> = std::fs::read_dir(c.dir().join("archive")).unwrap().flatten().collect();
+        assert_eq!(arch.len(), 1);
+        assert_eq!(split_entries(&std::fs::read_to_string(arch[0].path()).unwrap()).len(), 5);
     }
 
     #[test]
