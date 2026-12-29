@@ -3,7 +3,7 @@ use super::ledger_accounts::Accounts;
 pub(crate) use super::ledger_answer::{failed, flat, lock_failed, passed, refuse, Answer};
 use super::ledger_desk::is_person;
 use super::{file_lock, private_fs};
-use crate::inbox_mode::append_line_durable;
+use crate::private_fs::append_line_durable;
 use serde_json::{json, Map, Value};
 use std::collections::BTreeSet;
 use std::fs::File;

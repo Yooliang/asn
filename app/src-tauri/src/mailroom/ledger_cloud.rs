@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 
 const MAX_SEQ: i64 = i64::MAX;
 
-fn raise(seat: &mut Value, key: &str, to: i64) {
+pub(crate) fn raise(seat: &mut Value, key: &str, to: i64) {
     if to > number(&seat[key]) {
         seat[key] = json!(to);
     }
@@ -35,7 +35,7 @@ pub(crate) fn settled(cursor: &Value, seq: i64) -> bool {
     seq <= number(&cursor["acked_seq"]) || ahead_of(cursor).iter().any(|(lo, hi)| (*lo..=*hi).contains(&seq))
 }
 
-fn new_seat(visible: i64, cloud: &Value, letters: &Value) -> Value {
+pub(crate) fn new_seat(visible: i64, cloud: &Value, letters: &Value) -> Value {
     let read = number(&cloud["read_seq"]).max(visible);
     let unfinished = letters.as_object().into_iter().flatten().filter(|(_, l)| l["end"].is_null()).filter_map(|(seq, _)| seq.parse::<i64>().ok()).min();
     let acked = count(&cloud["acked_seq"]).unwrap_or_else(|| unfinished.map_or(read, |seq| read.min(seq - 1))).max(visible);
@@ -163,13 +163,13 @@ fn sync(w: &Writer, book: &Value, cloud: &Value, now: i64) -> Answer<Value> {
     Ok(json!({"ok": true, "written_seq": pull_from(&room), "live": room.partners().len(), "backfilled": backfilled, "missing": missing, "unplaced": unplaced}))
 }
 
-struct Page {
+pub(crate) struct Page {
     rows: Vec<Value>,
     last: i64,
     full: bool,
 }
 
-fn read_page(room: &str, batch: &Value) -> Answer<Page> {
+pub(crate) fn read_page(room: &str, batch: &Value) -> Answer<Page> {
     let bad = || {
         elog!("[ledger] {room}: refused a batch it cannot read");
         refuse("bad_request")
@@ -238,7 +238,7 @@ fn accept(w: &Writer, book: &Value, batch: &Value) -> Answer<Value> {
     Ok(json!({"ok": true, "written_seq": room.end, "pull": behind, "woken": to_wake(&room, &fresh, only), "missing": missing}))
 }
 
-fn take(room: &mut Room, page: Page, batch: &Value) -> Answer<Vec<Value>> {
+pub(crate) fn take(room: &mut Room, page: Page, batch: &Value) -> Answer<Vec<Value>> {
     let got = ledger_intake(&json!({
         "written_seq": room.end, "since": batch["since"], "seen_from": batch["seen_from"], "push": batch["push"], "rows": page.rows, "last_seq": page.last, "full": page.full,
     }));
@@ -250,7 +250,7 @@ fn take(room: &mut Room, page: Page, batch: &Value) -> Answer<Vec<Value>> {
     Ok(rows)
 }
 
-fn fill(room: &mut Room, member: &str, page: &Page, batch: &Value) -> Answer<Vec<Value>> {
+pub(crate) fn fill(room: &mut Room, member: &str, page: &Page, batch: &Value) -> Answer<Vec<Value>> {
     let visible = number(&room.seat(member)?["visible_from_seq"]);
     let since = count(&batch["since"]).filter(|since| *since >= visible).ok_or_else(|| refuse("bad_request"))?;
     let mut fresh = Vec::new();
@@ -352,7 +352,7 @@ pub(crate) fn files_by_room(ledger: &Ledger, wanted: impl Fn(&str) -> bool) -> A
     Ok(found)
 }
 
-fn drop_half_written(ledger: &Ledger) -> Answer<()> {
+pub(crate) fn drop_half_written(ledger: &Ledger) -> Answer<()> {
     for (id, path) in files_by_room(ledger, private_fs::is_leftover)? {
         let _held = ledger.hold(&id)?;
         remove(&path)?;

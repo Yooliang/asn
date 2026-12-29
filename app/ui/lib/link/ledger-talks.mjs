@@ -4,7 +4,7 @@ const ME = 'u:me'
 const inRoom = m => typeof m?.room === 'string' && Number.isSafeInteger(m.seq) && m.seq > 0
 
 const ledgerRow = (m, peer) => ({
-  seq: m.seq, legacy_id: m.id, from: m.dir === 'me' ? ME : peer, from_node: m.from_node, body: m.body, at: m.created_at,
+  seq: m.seq, legacy_id: m.id, dir: m.dir, from: m.dir === 'me' ? ME : peer, from_node: m.from_node, body: m.body, at: m.created_at,
   ...(m.attachments ? { attachments: m.attachments } : {}),
 })
 
@@ -17,7 +17,7 @@ export function withTalkLedger(base, gate) {
     if (!room) return
     if (!before || !rooms.has(peer)) rooms.set(peer, room)
     const messages = r.messages.filter(m => inRoom(m) && m.room === room).sort((a, b) => a.seq - b.seq).map(m => ledgerRow(m, peer))
-    await gate.take(at, room, { since: messages[0].seq - 1, messages, last_seq: messages.at(-1).seq, full: false })
+    await gate.take(at, room, { since: messages[0].seq - 1, messages, last_seq: messages.at(-1).seq, full: false, key: r.key, seen: true })
   }
 
   async function history(node, agent, partnerId, before, limit) {

@@ -670,10 +670,10 @@ async fn 已讀同步_沒有本人簽章不送出_有簽章帶標頭() {
 
 #[test]
 fn 群組讀寫_動作與內容只留必要欄位_格式擋在前面() {
-    assert_eq!(build_room_read_action("r-1", None, 0, None, false).unwrap(), "room_read&room=r-1&since=0&limit=50");
-    assert_eq!(build_room_read_action("r_1", Some("手機"), 7, Some(999), true).unwrap(), "room_read&room=r_1&since=7&limit=200&as_agent=%E6%89%8B%E6%A9%9F&mark=1");
-    assert!(build_room_read_action("a&action=x", None, 0, None, false).is_err() && build_room_read_action("", None, 0, None, false).is_err());
-    assert!(build_room_read_action("r", Some("a~b"), 0, None, false).is_err());
+    assert_eq!(build_room_read_action("r-1", None, 0, None, false, None).unwrap(), "room_read&room=r-1&since=0&limit=50");
+    assert_eq!(build_room_read_action("r_1", Some("手機"), 7, Some(999), true, None).unwrap(), "room_read&room=r_1&since=7&limit=200&as_agent=%E6%89%8B%E6%A9%9F&mark=1");
+    assert!(build_room_read_action("a&action=x", None, 0, None, false, None).is_err() && build_room_read_action("", None, 0, None, false, None).is_err());
+    assert!(build_room_read_action("r", Some("a~b"), 0, None, false, None).is_err());
     let b = build_room_post_body(&json!({ "room": "r1", "body": "嗨", "from_agent": "手機", "as_owner": true, "command": "x" })).unwrap();
     assert_eq!(b, json!({ "room": "r1", "body": "嗨", "from_agent": "手機" }));
     assert_eq!(build_room_post_body(&json!({ "room": "r1", "body": "嗨", "from_agent": "" })).unwrap(), json!({ "room": "r1", "body": "嗨" }));
@@ -737,8 +737,8 @@ async fn 群組動作_沒有本人簽章不送出_有簽章帶標頭_列表與�
     r.group_signed("group_create", &req, Some("usertoken-9")).await.unwrap();
     r.rooms_as(Some("usertoken-9")).await.unwrap();
     r.rooms_as(None).await.unwrap();
-    r.room_read_as("r1", None, 3, Some(20), true, Some("usertoken-9")).await.unwrap();
-    r.room_read_as("r1", None, 3, Some(20), true, None).await.unwrap();
+    r.room_read_as("r1", None, 3, Some(20), true, None, Some("usertoken-9")).await.unwrap();
+    r.room_read_as("r1", None, 3, Some(20), true, None, None).await.unwrap();
     let s = seen.lock().unwrap();
     assert_eq!(s.len(), 5);
     let signed = |i: usize| s[i].to_lowercase().contains("x-asn-user: bearer usertoken-9");
@@ -1159,10 +1159,10 @@ fn 往來記錄請求_只送夥伴與筆數_不送使用者() {
 async fn 往來記錄_一定要憑證_沒憑證不打後台_有憑證帶簽章標頭() {
     let (url, seen) = fake_server_with(200, r#"{"messages":[]}"#);
     let r = Relay::new(url, "secret-key".into(), "H".into(), "H-ASN".into());
-    assert!(r.chat_history("M", "小文", None, None, None, None).await.is_err());
-    assert!(r.chat_history("M", "小文", None, None, None, Some("")).await.is_err());
+    assert!(r.chat_history("M", "小文", None, None, None, None, None).await.is_err());
+    assert!(r.chat_history("M", "小文", None, None, None, None, Some("")).await.is_err());
     assert_eq!(seen.lock().unwrap().len(), 0, "沒憑證不送出任何請求");
-    let v = r.chat_history("M", "小文", Some("p_0123456789abcdef0123"), None, None, Some("USERTOKEN-123")).await.unwrap();
+    let v = r.chat_history("M", "小文", Some("p_0123456789abcdef0123"), None, None, None, Some("USERTOKEN-123")).await.unwrap();
     assert_eq!(v, json!({ "messages": [] }));
     let s = seen.lock().unwrap();
     let low = s[0].to_lowercase();
@@ -1197,8 +1197,8 @@ fn 往來記錄請求_早於時間與筆數_格式對才送_沒帶就和從前�
 async fn 往來記錄_早於時間與筆數有轉送到請求本文() {
     let (url, seen) = fake_server_with(200, r#"{"messages":[]}"#);
     let r = Relay::new(url, "secret-key".into(), "H".into(), "H-ASN".into());
-    r.chat_history("M", "小文", None, Some("2026-10-23T01:02:03.456Z"), Some(50), Some("USERTOKEN-123")).await.unwrap();
-    r.chat_history("M", "小文", None, None, None, Some("USERTOKEN-123")).await.unwrap();
+    r.chat_history("M", "小文", None, Some("2026-10-23T01:02:03.456Z"), Some(50), None, Some("USERTOKEN-123")).await.unwrap();
+    r.chat_history("M", "小文", None, None, None, None, Some("USERTOKEN-123")).await.unwrap();
     let s = seen.lock().unwrap();
     assert!(s[0].contains(r#""before":"2026-10-23T01:02:03.456Z""#) && s[0].contains(r#""limit":50"#), "{}", s[0]);
     assert!(!s[1].contains("before") && !s[1].contains("limit"), "沒帶就不送：{}", s[1]);
