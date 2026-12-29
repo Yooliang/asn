@@ -1,4 +1,5 @@
-use super::caller::http_status;
+use super::caller::{http_status, partner_for_reading, Caller};
+use super::env::Env;
 use crate::bridge::mail::tips::TipTexts;
 use crate::bridge::name_gate::same_name;
 use crate::ledger_cloud::settled;
@@ -6,7 +7,6 @@ use crate::ledger_desk::{ledger_mailbox, ledger_mark};
 use crate::ledger_files::Access;
 use crate::ledger_hand::{ledger_take, ledger_waiting};
 use crate::ledger_rooms::{book, failed, mail_of, pairs_by_room, Ask, Kind, LedgerRooms, Say, Wire};
-use crate::partner::id::PartnerId;
 use crate::relay::{encode_component, Relay};
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
@@ -52,10 +52,10 @@ pub(super) fn stands(home: &Path, now: u64) -> HashMap<String, Stand> {
 }
 
 impl Shelf {
-    pub(super) fn at(home: &Path, window: &str, partner: Option<&PartnerId>) -> Shelf {
-        let mut rooms = LedgerRooms::at(home);
+    pub(super) fn of(env: &Env, me: &Caller) -> Shelf {
+        let mut rooms = LedgerRooms::at(&env.relay_home);
         rooms.remember_windows();
-        Shelf { rooms, window: window.to_string(), partner: partner.map(|p| format!("p:{p}")), by: format!("recv-{}", std::process::id()), here: HashSet::new() }
+        Shelf { rooms, window: me.name.clone(), partner: partner_for_reading(env, me).map(|p| format!("p:{p}")), by: format!("recv-{}", std::process::id()), here: HashSet::new() }
     }
 
     pub(super) fn expected(&self) -> bool {

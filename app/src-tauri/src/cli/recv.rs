@@ -1,4 +1,4 @@
-use super::caller::{explain, find_caller, identity, partner_for_reading, relay};
+use super::caller::{explain, find_caller, identity, relay};
 use super::env::Env;
 use super::recv_ledger::{stands, Desk, Shelf, Stand};
 use super::{Fail, Io, R};
@@ -143,7 +143,6 @@ fn still_unread(mut v: Value, home: &std::path::Path) -> Value {
     v
 }
 
-/// 毫秒時間 → ISO 8601（UTC，毫秒），給 stderr 的診斷行用
 pub fn iso(ms: u64) -> String {
     let secs = (ms / 1000) as i64;
     let (days, rem) = (secs.div_euclid(86400), secs.rem_euclid(86400));
@@ -192,7 +191,7 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
     let mut printed: crate::key_tables::MailIdSet = HashSet::new();
 
     let mut texts = TipTexts::at(&env.relay_home);
-    let mut shelf = Shelf::at(&env.relay_home, &me.name, partner_for_reading(env, &me).as_ref());
+    let mut shelf = Shelf::of(env, &me);
     macro_rules! pull_shelf {
         () => {{
             let said = std::sync::Mutex::new(vec![]);
@@ -231,7 +230,7 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
                 let mut ids: Vec<String> = vec![];
                 for m in mails {
                     if !m.get("to_agent").and_then(Value::as_str).is_some_and(|t| crate::bridge::name_gate::same_name(t, &me.name)) {
-                        continue; // 後端已過濾；這裡再擋一次，不是寄給本視窗的絕不印、不 ack
+                        continue;
                     }
                     let Some(mid) = m.get("id").and_then(Value::as_str).map(String::from) else { continue };
                     match elsewhere.get(&mid) {

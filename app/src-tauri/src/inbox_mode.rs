@@ -231,7 +231,6 @@ pub struct InboxCfg {
     pub ledger_home: PathBuf,
     pub poll_ms: u64,
     pub roster_ms: u64,
-    /// 補拉失敗後的退避（毫秒），用完最後一個就一直用最後一個
     pub backoff_ms: Vec<u64>,
     /// roster 403（沒有 can_roster）後多久才再試
     pub roster_403_retry_ms: u64,
@@ -443,7 +442,6 @@ pub(crate) fn matches_id(id: &str, want: &str) -> bool {
     id == want || (want.len() >= 8 && id.starts_with(want))
 }
 
-/// 標成已處理：回 Ok(id)；前綴（至少 8 碼）要唯一，找不到或不唯一回 Err（給人看的訊息）；早就標過回 Ok(None)
 pub fn mark_done(dir: &Path, want: &str, now_iso: &str) -> Result<Option<String>, String> {
     let mails = all_mails(dir);
     let mut ids: Vec<String> = mails.iter().filter_map(|m| m.get("id").and_then(Value::as_str)).filter(|i| matches_id(i, want)).map(String::from).collect();
