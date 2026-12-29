@@ -209,6 +209,27 @@ export function rosterLookup(roster) {
   return (vendor, account) => map.get(keyOf(vendor, account)) ?? null
 }
 
+export function rosterUseOn(roster, node) {
+  const uses = new Map()
+  for (const e of rosterOk(roster) && node ? roster.accounts : []) {
+    const n = (Array.isArray(e?.nodes) ? e.nodes : []).find(x => x?.node === node)
+    if (!n || !e.vendor || !e.account) continue
+    const vendor = String(e.vendor).toLowerCase(), mail = String(e.account).trim().toLowerCase()
+    const use = uses.get(vendor) ?? { at: null, seen: new Set(), current: new Set() }
+    use.at = Math.max(use.at ?? -Infinity, time(n.reported_at) ?? -Infinity)
+    use.seen.add(mail)
+    if (n.current === true) use.current.add(mail)
+    uses.set(vendor, use)
+  }
+  return (vendor, email, { current = false, reportedAt = '' } = {}) => {
+    const use = uses.get(vendor), mail = String(email ?? '').trim().toLowerCase()
+    const told = time(reportedAt)
+    if (!use || told == null || use.at === -Infinity) return { current }
+    const newer = use.at >= Math.floor(told / 1000) * 1000 && (use.seen.has(mail) || use.current.size > 0)
+    return { current: newer ? use.current.has(mail) : current, judged: true }
+  }
+}
+
 export function unreportedLogins(roster, node, { list, grok, codex } = {}) {
   if (!rosterOk(roster) || !node) return []
   const find = rosterLookup(roster)
@@ -428,7 +449,7 @@ export function accountDeviceRows(devices, vendor, email, usedOn, opts = {}) {
     const usingByBackend = u?.current === true && !v
     if (!has && !unreported && !usingByBackend && !auth) continue
     const offline = deviceRowOffline(d, v)
-    const current = !offline && (d.self && has ? has.current === true : (u?.current === true || has?.current === true))
+    const current = !offline && ((d.self || has?.judged) && has ? has.current === true : u?.current === true || has?.current === true)
     const st = offline ? { state: 'offline', reason: '' } : rowStateOf(d, v ?? { accounts: [] }, has, vendor, current, Array.isArray(opts.vendors) ? opts.vendors : ['claude', 'grok'])
     const busy = st.state !== 'current' && st.state !== 'offline' && [opts.switchingNode ?? []].flat().includes(d.key)
     const label = d.label || u?.label || unnamedLabelOf(d.key)

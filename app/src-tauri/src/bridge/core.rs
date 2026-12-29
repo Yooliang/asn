@@ -88,6 +88,7 @@ mod respond_pause;
 mod later;
 pub(crate) mod room_msgs;
 mod tick_ops;
+mod tip_calls;
 
 use super::engines;
 use super::forward_gate;
@@ -475,6 +476,7 @@ pub struct Core {
     held: HeldStore,
     seats: super::room_seats::Seats,
     first_lines: first_line::FirstLines,
+    tip_texts: super::mail::tips::TipTexts,
     cursor_warned: bool,
     launcher: Option<Arc<Launcher>>,
     partner_ops: Option<Arc<PartnerOps>>,

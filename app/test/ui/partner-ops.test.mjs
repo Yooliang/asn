@@ -67,14 +67,15 @@ test('接手完成：一行字說專屬工作者載入了同一段對話；成�
   assert.match(opProgressView({ status: 'failed', detail: '找不到這個 grok 正在用的對話，所以不接手' }, { op: 'handover' }).text, /沒有成功：找不到這個 grok/)
 })
 
-test('選單固定七項（喚醒、重開、切換模型、詳情、改名、換班接手、關閉視窗）；在線的 Claude 視窗後五項能用，喚醒、重開反灰並說明；「移除」不在選單（#5890）', () => {
+test('選單固定八項（停下這一輪、喚醒、重開、切換模型、詳情、改名、換班接手、關閉視窗）；在線的 Claude 視窗後五項能用，停下這一輪、喚醒、重開反灰並說明；「移除」不在選單（#5890）', () => {
   const items = menuItems(W('H', '小文'), ctx)
   assert.deepEqual(items.map(i => i.key), MENU_KEYS)
   assert.deepEqual([...MENU_KEYS].sort(), OPS.filter(op => op !== 'remove').sort(), '送給電腦的動作還認得移除，選單不列')
-  assert.deepEqual(items.map(i => i.label), ['喚醒', '重開', '切換模型', '詳情', '改名', '換班接手', '關閉視窗'])
-  assert.deepEqual(items.map(i => i.ok), [false, false, true, true, true, true, true])
-  assert.equal(items[0].reason, REASON.alreadyOnline)
-  assert.equal(items[1].reason, REASON.restartOnlyAcp)
+  assert.deepEqual(items.map(i => i.label), ['停下這一輪', '喚醒', '重開', '切換模型', '詳情', '改名', '換班接手', '關閉視窗'])
+  assert.deepEqual(items.map(i => i.ok), [false, false, false, true, true, true, true, true])
+  assert.equal(items[0].reason, REASON.notWorking)
+  assert.equal(items[1].reason, REASON.alreadyOnline)
+  assert.equal(items[2].reason, REASON.restartOnlyAcp)
   assert.ok(items.filter(i => i.ok).every(i => i.reason === ''))
   assert.deepEqual(items.filter(i => i.ok).map(i => i.key).sort(), [...ONLINE_OPS].sort(), '可用的項目和原本完全相同')
 })
@@ -108,7 +109,7 @@ test('不能用就反灰並給中文原因：沒登入、離線、沒開放（�
   for (const i of menuItems(W('H', 'a'), ctx)) assert.ok(!/[A-Za-z]{4,}/.test(i.label) && !/[A-Za-z]{4,}/.test(i.reason), `純中文：${i.label} ${i.reason}`)
 })
 
-test('離線的 Claude 視窗只有「喚醒」能用（要登入、電腦在線且開放）；其餘六項固定顯示但反灰，說明這個視窗已離線', () => {
+test('離線的 Claude 視窗只有「喚醒」能用（要登入、電腦在線且開放）；其餘七項固定顯示但反灰，說明這個視窗已離線', () => {
   const off = (node, extra = {}) => W(node, '小離', { status: 'offline', ...extra })
   const all = menuItems(off('H'), ctx)
   assert.deepEqual(all.map(i => i.key), MENU_KEYS, '離線也是同一套項目')
@@ -292,7 +293,7 @@ test('守門：手機指令清單有兩個簽章指令；沒有電腦端指令�
   assert.match(read('..', 'supabase', 'functions', 'relay', 'index.ts'), /action === "partner_op" \|\| action === "partner_ops" \|\| action === "partner_archive"\) \? await signedUserId/)
 })
 
-test('依引擎決定哪幾項能用（項目一律固定七項）：Claude 後五項；ACP 工作者詳情、改名、切換模型、關閉視窗、重開、換班接手；雲端代理與其他引擎全部反灰並說明', () => {
+test('依引擎決定哪幾項能用（項目一律固定八項）：Claude 後五項；ACP 工作者詳情、改名、切換模型、關閉視窗、重開、換班接手；雲端代理與其他引擎全部反灰並說明', () => {
   const keys = f => menuItems(f, ctx).map(i => i.key)
   const okKeys = f => menuItems(f, ctx).filter(i => i.ok).map(i => i.key)
   assert.deepEqual(keys(W('H', '小文')), MENU_KEYS)
@@ -304,7 +305,8 @@ test('依引擎決定哪幾項能用（項目一律固定七項）：Claude 後�
     assert.deepEqual(items.filter(i => i.ok).map(i => i.key), ['restart', 'model', 'info', 'rename', 'handover', 'close'], engine)
     assert.deepEqual(items.filter(i => i.ok).map(i => i.label), ['重開', '切換模型', '詳情', '改名', '開新對話', '關閉視窗'])
     const why = Object.fromEntries(items.filter(i => !i.ok).map(i => [i.key, i.reason]))
-    assert.deepEqual(Object.keys(why), ['resume'], '只剩喚醒不能用')
+    assert.deepEqual(Object.keys(why), ['interrupt', 'resume'], '閒著時只剩停下這一輪和喚醒不能用')
+    assert.equal(why.interrupt, REASON.notWorking)
     assert.match(why.resume, /不需要喚醒/)
     assert.ok(Object.values(why).every(r => !/[A-Za-z]{4,}/.test(r.replace(/ASN/g, ''))), '原因不夾英文')
     assert.equal(partnerEngine(W('H', 'g', { engine })), 'acp')
@@ -325,7 +327,7 @@ test('ACP 工作者的項目也受登入、開放、離線的條件管；離線�
   const g = (node, extra = {}) => W(node, 'Gemini', { engine: 'gemini', ...extra })
   const sel = items => items.filter(i => ACP_OPS.includes(i.key))
   const closed = sel(menuItems(g('C'), ctx))
-  assert.deepEqual(closed.map(i => [i.key, i.ok]), [['restart', false], ['model', false], ['info', true], ['rename', false], ['handover', false], ['close', false]], '沒開放：只有詳情能用')
+  assert.deepEqual(closed.map(i => [i.key, i.ok]), [['interrupt', false], ['restart', false], ['model', false], ['info', true], ['rename', false], ['handover', false], ['close', false]], '沒開放：只有詳情能用')
   assert.ok(closed.filter(i => i.key !== 'info').every(i => i.reason === REASON.closed))
   assert.ok(sel(menuItems(g('H'), { ...ctx, signedIn: false })).every(i => !i.ok && i.reason === REASON.needLogin))
   assert.ok(sel(menuItems(g('W'), ctx)).every(i => !i.ok && i.reason === REASON.offline))

@@ -123,5 +123,5 @@ test('帶檔案的信給足時間；少附一個算寄出，說明照給', async
   const exec = code => (_f, _a, o, cb) => { seen.push(o.timeout); cb(code ? Object.assign(new Error('x'), { code }) : null, 'sent id=1\n', code ? 'a.png 沒附上' : '') }
   assert.deepEqual(await runSend(['cli', 'send', '--file', '/t/a.png'], exec(5)), { ok: true, text: 'sent id=1\na.png 沒附上' })
   assert.equal((await runSend(['cli', 'send'], exec(4))).ok, false)
-  assert.deepEqual(seen, [300000, 60000])
+  assert.deepEqual(seen, [300000, 120000])
 })

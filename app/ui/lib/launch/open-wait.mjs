@@ -16,7 +16,7 @@ export const REMOTE_AVAIL_RETRY_MS = 10_000
 const PANE_BY_PROCESS = ['codex', 'pi']
 
 export const pendingHandover = (before, after, friends) =>
-  (before ?? []).filter(p => !after.some(x => x.id === p.id)).map(p => ({ from: p.id, to: resolveTyped(friends, p.node, p.agent)?.id ?? null }))
+  (before ?? []).filter(p => !after.some(x => x.id === p.id)).map(p => ({ from: p.id, to: resolveTyped(friends, p.node, p.agent, { live: true })?.id ?? null }))
 
 export function createPendingRecordCarry(limit = 20) {
   const held = new Map(), moved = new Map()

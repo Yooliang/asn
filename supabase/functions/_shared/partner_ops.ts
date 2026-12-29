@@ -14,7 +14,7 @@ import { rpcCall } from "./rpc_call.ts";
 import { hasControl } from "./control_chars.ts";
 import { UUID_RE } from "./id_format.ts";
 
-export const PARTNER_OPS = ["info", "rename", "model", "close", "handover", "resume", "restart", "remove"] as const;
+export const PARTNER_OPS = ["info", "rename", "model", "close", "handover", "resume", "restart", "remove", "interrupt"] as const;
 export const NOTE_MAX = 1000;
 export const RESULT_MAX_BYTES = 4096;
 const STAGE_RE = /^stage:[a-z]{1,20}(:[0-9]{1,3})?$/;
@@ -140,7 +140,7 @@ export async function handleNodePartnerOpAction(deps: LaunchDeps, me: { id: stri
   if (action === "partner_usage_since") return await requestPartnerUsageSince(deps, me.id, params, signedUser);
   if (action === "partner_ops") return await listPartnerOps(deps, me.id, params?.ids, signedUser);
   if (action === "partner_op_pending") {
-    const r = await call(deps, "asn_relay_partner_op_pending", { p_node: me.id });
+    const r = await call(deps, "asn_relay_partner_op_pending", { p_node: me.id, ...(params?.again === true ? { p_again: true } : {}) }, { p_node: me.id });
     if (isReply(r)) return r;
     return { status: 200, body: { ops: r.data ?? [] } };
   }

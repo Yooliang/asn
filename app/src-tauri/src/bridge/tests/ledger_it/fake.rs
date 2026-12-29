@@ -80,6 +80,7 @@ impl DmFake {
                     out["views"].as_array_mut()?.iter_mut().for_each(|v| later(&mut v["messages"]));
                     Some((200, out))
                 }
+                "room_read" => Some((200, json!({ "ok": true, "messages": [] }))),
                 a if a.starts_with("room_") => Some((200, json!({ "ok": true }))),
                 _ => None,
             };
@@ -98,11 +99,17 @@ impl DmFake {
                 let g = groups.iter().find(|g| g["id"] == body["room"])?;
                 let after: Vec<&Value> = g["messages"].as_array()?.iter().filter(|m| m["seq"].as_u64() > body["since"].as_u64()).collect();
                 let page: Vec<&Value> = after.iter().take(body["limit"].as_u64()? as usize).copied().collect();
-                let shared: Vec<Value> = page.iter().map(|m| { let mut m = (*m).clone(); m.as_object_mut().unwrap().remove("forMe"); m }).collect();
+                let shared: Vec<Value> = page.iter().map(|m| { let mut m = (*m).clone(); m.as_object_mut().unwrap().retain(|k, _| !["forMe", "tipsFor"].contains(&k.as_str())); m }).collect();
                 let views: Vec<Value> = g["mine"].as_array()?.iter().map(|k| {
                     let key = k["member"].as_str().unwrap();
                     let label = key.split_once('~').map_or("", |(_, w)| w);
-                    let own: Vec<Value> = page.iter().map(|m| json!({ "seq": m["seq"], "for_me": m["forMe"].get(label) == Some(&json!(true)) })).collect();
+                    let own: Vec<Value> = page.iter().map(|m| {
+                        let mut own = json!({ "seq": m["seq"], "for_me": m["forMe"].get(label) == Some(&json!(true)) });
+                        if m["tipsFor"][label].is_object() && body["tips"] == 1 {
+                            own["tips"] = m["tipsFor"][label].clone();
+                        }
+                        own
+                    }).collect();
                     let id = k["id"].as_str().map_or_else(|| format!("n:{}", key.replacen('~', "/", 1)), String::from);
                     json!({ "id": id, "agent": label, "key": key, "visible_from_seq": k["from"].as_u64().unwrap_or(0), "read_seq": k["read_seq"], "messages": own })
                 }).collect();
@@ -118,6 +125,9 @@ impl DmFake {
                         let to_me = l["seat"] == json!(id);
                         let mut m = json!({ "seq": l["seq"], "for_me": to_me });
                         if to_me {
+                            if l["tips"].is_object() && body["tips"] == 1 {
+                                m["tips"] = l["tips"].clone();
+                            }
                             m["letter"] = LETTER.iter().filter(|k| l.get(**k).is_some()).map(|k| (k.to_string(), l[*k].clone())).collect();
                         }
                         m
@@ -137,7 +147,7 @@ impl DmFake {
                         seat.done.extend(1..=body["upto"].as_u64().unwrap_or(0));
                     }
                 }
-                Some((200, json!({ "ok": true })))
+                Some((200, if action == "room_read" { json!({ "ok": true, "messages": [] }) } else { json!({ "ok": true }) }))
             }
             "ack" => {
                 let ids: Vec<Value> = body["ids"].as_array().cloned().unwrap_or_default();

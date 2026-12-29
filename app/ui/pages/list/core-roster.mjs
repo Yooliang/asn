@@ -110,7 +110,8 @@ export const noticeD = installNoticeD({ reactive })
 export const askQuiet = createAskQuiet()
 let goRosterNow = () => {}
 export const setLaunchGoRoster = f => { goRosterNow = f }
-export const launchUnseen = createLaunchNotice({ reactive, goRoster: () => goRosterNow() })
+export const goRoster = () => goRosterNow()
+export const launchUnseen = createLaunchNotice({ reactive, goRoster })
 export const localNotices = computed(() => buildLocalNotices({ asks: withoutAsn([...friends.value, ...pendingRows.value]).filter(waitsChoice), quiet: askQuiet.has, launch: launchUnseen.st.pending, keyless, unnumberedList: unnumberedList.value ?? [], nodeNames: nodeNames.value, dismissed: localDismiss.st, notified: noticeD.st.list, friends: friends.value }))
 export const localConfirm = ref(null)
 export const dismissLocalNotice = row => { localDismiss.dismiss(row); launchUnseen.dismiss(row); if (localConfirm.value?.key === row.key) localConfirm.value = null }
@@ -122,9 +123,9 @@ export async function confirmLocalNotice() {
   await runLocalConfirm(c, { watch: keylessWatch, keyless, show: (kind, text) => pageResult(text, kind) })
 }
 
-const remoteMine = ref({}), remoteErr = reactive({})
-const remoteFlow = createRemoteUpdateFlow({
-  mine: remoteMine, errs: remoteErr, errorText: plainMessage, isHidden: () => !rosterScreen.visible(),
+const remoteMine = ref({}), remoteErr = reactive({}), remoteUnread = ref(false)
+export const remoteFlow = createRemoteUpdateFlow({
+  mine: remoteMine, errs: remoteErr, unread: remoteUnread, errorText: plainMessage, isHidden: () => !rosterScreen.visible(),
   api: { remoteStatus: () => updateApi.remoteStatus(), remoteRequest: node => updateApi.remoteRequest(node) },
 })
 const refreshRemoteUpd = remoteFlow.refresh
@@ -246,8 +247,10 @@ if (!info.shot) {
 
 const roomLeft = createRoomLeftWatch({
   gone: ({ id, name, here }) => {
+    const was = ui.active
     openedRooms.delete(roomChatId(id))
     Object.assign(ui, closeChatTab(ui, roomChatId(id)))
+    if (ui.active !== was) readActive()
     if (!here) notify('room_left', { room: name })
   },
 })

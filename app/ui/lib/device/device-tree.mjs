@@ -4,18 +4,18 @@ import { partnerEngine } from '../partner/partner-ops.mjs'
 import { DEVICE_DETAIL_TEXT, deviceFriends, isDeviceHidden, isDeviceOnline, isDeviceRemoved } from './device-order.mjs'
 import { MODEL_CATALOG, isTermProfile } from '../launch/model-catalog.mjs'
 import { engineKey, engineRank } from '../roster/tabs.mjs'
+import { MUSE_CODE_ENGINE } from '../partner/partner-vendor.mjs'
 import { agoText } from '../account/cloud-invite.mjs'
 import { accountLine, loginIncomplete, loginFailed, usableAtText } from '../account/claude-accounts.mjs'
 import { deviceIdentity } from './device-identity.mjs'
 import { isPhoneNode } from './node-platform.mjs'
 import { deviceAsn, isCloudAgentDevice } from './presence.mjs'
-import { ROSTER_TEXT, nodeLabelOf, rosterAccountsOn, rosterLookup, rosterQuota, selfClaudeQuota } from '../account/account-roster.mjs'
+import { ROSTER_TEXT, nodeLabelOf, rosterAccountsOn, rosterLookup, rosterQuota, rosterUseOn, selfClaudeQuota } from '../account/account-roster.mjs'
 import { modelVendorKey } from '../roster/vendor-icons.mjs'
 import { CORE_VENDORS, STATE, STATE_TEXT, deviceKindLabel, REPORT_TEXT, deviceReportStatus, deviceStateLine, engineEvidence, installAction, isCloudNode, loginAction, localReloginAction, authorizeAction, rememberCloud, reportFreshness, reportNote, vendorState } from './device-state.mjs'
 
 export const NOT_REPORTED = '未回報'
-// 引擎名稱 → 廠商鍵（gpt 與 codex 是同一家）；asn 視窗與其他不算廠商
-const VENDOR_OF = { gpt: 'codex' }
+const VENDOR_OF = { gpt: 'codex', [MUSE_CODE_ENGINE]: 'muse' }
 const SKIP = new Set(['asn', 'other', ''])
 export const VENDOR_LABEL = { claude: 'Claude', codex: 'OpenAI（Codex）', gemini: 'Gemini', grok: 'Grok', pi: 'Pi', acp: 'ACP 工作者', deepseek: 'DeepSeek', minimax: 'MiniMax', aegis: 'Aegis' }
 const vendorLabel = k => VENDOR_LABEL[k] ?? k.charAt(0).toUpperCase() + k.slice(1)
@@ -100,11 +100,12 @@ export function buildDeviceTree({ friends: allFriends = [], nodeOrder = [], devi
       if (accts.grok.length) keys.add('grok')
       if (self.codex?.loggedIn) { keys.add('codex'); accts.codex = [{ email: self.codex.text, plan: '', current: true }] }
     } else if (rep && !rep.error) {
+      const usedNow = rosterUseOn(roster, node)
       for (const a of rep.accounts ?? []) {
         const k = vendorKey(a?.vendor)
         if (SKIP.has(k) || !a?.email) continue
         keys.add(k)
-        ;(accts[k] ??= []).push({ email: a.email, plan: a.plan, current: a.current === true, incomplete: k === 'claude' && loginIncomplete(a), ...(k === 'claude' && loginFailed(a) ? { loginFailed: true } : {}), ...(k === 'claude' && a.auth_state ? { authState: a.auth_state } : {}), ...(k === 'claude' && usableAtText(a) ? { usableAt: usableAtText(a) } : {}), ...remoteQuota(k, a) })
+        ;(accts[k] ??= []).push({ email: a.email, plan: a.plan, ...usedNow(k, a.email, { current: a.current === true, reportedAt: rep.reportedAt }), incomplete: k === 'claude' && loginIncomplete(a), ...(k === 'claude' && loginFailed(a) ? { loginFailed: true } : {}), ...(k === 'claude' && a.auth_state ? { authState: a.auth_state } : {}), ...(k === 'claude' && usableAtText(a) ? { usableAt: usableAtText(a) } : {}), ...remoteQuota(k, a) })
       }
     }
     if (!accts.gemini?.length) {

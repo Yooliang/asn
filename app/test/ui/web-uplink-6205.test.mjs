@@ -38,7 +38,7 @@ run('#6205 旗標任一個沒開：連線接著也不送上行，全部照走 HT
 
 run('#6205 旗標開而且連線接上：寄信、群組發言、讀取都從連線送，後台收到的跟 HTTPS 那一趟一樣，回應也一樣', async make => {
   const seen = []
-  const api = async (action, params, init) => { if (OWN_TRAFFIC.includes(action)) return null; seen.push({ action, params, method: init?.method ?? 'GET', user: init.headers['x-asn-user'], web: init.headers['x-asn-web'] }); return { status: 200, body: { id: KEY, seq: 7, echo: params } } }
+  const api = async (action, params, init) => { if (OWN_TRAFFIC.includes(action)) return null; seen.push({ action, params, method: init?.method ?? 'GET', user: init.headers['x-asn-user'], web: init.headers['x-asn-web'] }); return { status: 200, body: { id: KEY, seq: 7, messages: [], echo: params } } }
   const steps = [
     ['relay_send', { payload: { ...SEND.payload, client_id: KEY } }], ['relay_room_post', { body: { room: 'g1', body: '嗨', reply_to: 3, client_id: KEY } }],
     ['relay_chat_history', { node: NODE, agent: null, limit: 20 }], ['relay_room_read', { room: 'g1', agent: null, since: 0, limit: 10, mark: true }], ['auth_chat_pins_set', PINS],

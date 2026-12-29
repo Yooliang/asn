@@ -30,6 +30,7 @@ export function usePaneMenu({ props, draft, replying, composeEl, isRoom, canRepl
   const bubbleIn = row => row?.querySelector('.m-body') ?? row?.querySelector('.photos .att-frame, .photos .filecard') ?? null
   const tabMsg = computed(() => (roving.value && props.log.includes(roving.value) && hasMenu(roving.value) ? roving.value : [...props.log].reverse().find(hasMenu) ?? null))
   const menuTab = m => (hasMenu(m) ? (m === tabMsg.value ? 0 : -1) : null)
+  const innerTab = m => (!hasMenu(m) || m === tabMsg.value ? 0 : -1)
   const menuFocus = (m, e) => { if (e.target === e.currentTarget && hasMenu(m)) roving.value = m }
   const bubbleOf = target => {
     if (target?.closest?.('.msg-ref, .md-copy')) return null
@@ -42,7 +43,7 @@ export function usePaneMenu({ props, draft, replying, composeEl, isRoom, canRepl
     closeMenu()
     held = touch
     if (touch) globalThis.getSelection?.()?.removeAllRanges()
-    msgMenu.value = { m, picked: touch ? '' : picked, mode: touch ? 'touch' : 'mouse', at: { x: at.clientX, y: at.clientY }, rect: { left, top, width, height }, align: `al-${lay(m.k).align}`, tone: `tone-${lay(m.k).tone}`, mine: m.k === 'me', cont: !!bubble.closest('.msg')?.classList.contains('l-cont'), line: isLine.value, html: bodyHtml(shownBody(m).text || quotable(m), m), selecting: false }
+    msgMenu.value = { m, picked: touch ? '' : picked, mode: touch ? 'touch' : 'mouse', at: { x: at.clientX, y: at.clientY }, rect: { left, top, width, height }, align: `al-${lay(m.k).align}`, tone: `tone-${lay(m.k).tone}`, mine: m.k === 'me', cont: !!bubble.closest('.msg')?.classList.contains('l-cont'), line: isLine.value, html: bodyHtml(shownBody(m).text || quotable(m), m, -1), selecting: false }
     release = props.menuHold?.(closeMenu) ?? null
   }
   const press = createRowPress({ onLong: ({ m }, at) => open(m, at) })
@@ -122,7 +123,7 @@ export function usePaneMenu({ props, draft, replying, composeEl, isRoom, canRepl
     closeMenu()
     const target = replyTarget(s.m, { friend: props.friend, meName: selfNameIn(props.friend, props.me), index: props.log.indexOf(s.m) })
     if (!target) return
-    replying.value = { ...target, seq: undefined, mention: '' }
+    replying.value = { ...target, seq: undefined, mention: '', quiet: true }
     draft.value = draftWithMention(draft.value, label, menuTargets.value)
     nextTick(() => { const box = composeEl.value; box?.focus(); box?.setSelectionRange?.(box.value.length, box.value.length) })
   }
@@ -131,5 +132,5 @@ export function usePaneMenu({ props, draft, replying, composeEl, isRoom, canRepl
   watch(() => props.viewActive ?? props.active, on => { if (!on) closeMenu() })
   onBeforeUnmount(closeMenu)
 
-  return { msgMenu, menuItems, menuTargets, hasMenu, menuDown, menuMove: e => press.move(e), menuUp: () => press.up(), menuContext, menuKey, menuTab, menuFocus, menuSwallow, menuTouched, menuRelease, menuBody, menuPick, menuTag, closeMenu }
+  return { msgMenu, menuItems, menuTargets, hasMenu, menuDown, menuMove: e => press.move(e), menuUp: () => press.up(), menuContext, menuKey, menuTab, innerTab, menuFocus, menuSwallow, menuTouched, menuRelease, menuBody, menuPick, menuTag, closeMenu }
 }

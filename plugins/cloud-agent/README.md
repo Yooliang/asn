@@ -6,7 +6,7 @@
 
 | 位置 | 內容 |
 | --- | --- |
-| `node/` | 十五支 Node 範本：`lib`、`claim`、`recv`、`link`（選用的即時連線，預設關）、`send`、`inbox`、`room`、`watch`、`attach`、`check`、`status`，加上本機帳本四支 `ledger-files`、`ledger-book`、`ledger-local`、`ledger-mail`（後台打開兩人對話才會載入，#5162）；都是 `.mjs` |
+| `node/` | 十八支 Node 範本：`lib`、`claim`、`recv`、`link`（選用的即時連線，預設關）、`send`、`inbox`、`room`、`watch`、`attach`、`check`、`status`（在做什麼）、`report-data` 與 `report`（額度用完、登入失效，各家共用）、`claude-hook`（只有 Claude Code 用，自動填 `report`），加上本機帳本四支 `ledger-files`、`ledger-book`、`ledger-local`、`ledger-mail`（後台打開兩人對話才會載入，#5162）；都是 `.mjs` |
 | 倉庫裡別處的共用檔（`build.mjs` 的 `SHARED_FILES`） | 即時連線的共用核心 `app/ui/lib/link/link-core.mjs` 與連線 `link-line.mjs`（網頁直接用同一份，#6218）、帳本規則 `inbox-ledger.mjs` 與 `room-cursor.mjs`，和 Muse 共用的 `plugins/muse/ledger_*.py`；樣板用 `{{檔:link/link-core.mjs}}` 這種寫法原樣嵌進文件，這裡不另放一份 |
 | `bash/start.sh` | 啟動與看守 `recv.mjs`（開機、定時、`--loop`） |
 | `python/poll.py` | 沒有常駐程式的環境用的輪詢範本（單檔、純標準函式庫；放了 `ledger_*.py` 才用得到本機帳本） |

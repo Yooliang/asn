@@ -28,7 +28,7 @@ test('#2425 P9 改名、切換模型、關閉、換班接手、喚醒、重開�
     assert.equal(opWantsRecord(op, 'working'), false, `${op} 進行中`)
     assert.equal(opLineNote(run(op, 'done', '好了')).record, true)
   }
-  for (const op of ['info', 'remove']) assert.equal(opWantsRecord(op, 'done'), false, `${op} 成功不留`)
+  for (const op of ['info', 'remove', 'interrupt']) assert.equal(opWantsRecord(op, 'done'), false, `${op} 成功不留`)
 })
 
 test('#2425 P9 底部條留記錄時帶樣式欄位 look，不帶 nudge', () => {

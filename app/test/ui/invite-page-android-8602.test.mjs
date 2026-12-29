@@ -15,7 +15,7 @@ const WINDOWS = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (K
 
 const openHref = (ua, pathname = `/i/${CODE}`) => {
   const els = {}
-  for (const id of ['bad', 'code', 'code-row', 'open', 'web', 'copy']) els[id] = { hidden: true, textContent: '', href: '', addEventListener() {} }
+  for (const id of ['bad', 'code', 'code-row', 'open', 'web', 'copy', 'steps']) els[id] = { hidden: true, textContent: '', href: '', addEventListener() {} }
   showInvite({ getElementById: id => els[id] }, { pathname, search: '', hash: '' }, ua === undefined ? {} : { userAgent: ua }, { prompt() {} })
   return els.open
 }

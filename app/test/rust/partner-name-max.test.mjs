@@ -48,12 +48,10 @@ const SPOTS = {
   [`${EDGE}/launch.ts`]: [/^export const LAUNCH_NAME_RE/, /^\s*bad_name:/],
   [`${EDGE}/partner_ops.ts`]: [/^\s*bad_name:/],
   [`${EDGE}/rooms.ts`]: [/const name = rest\.slice\(0,/],
-  ['plugins/pi/inbox.mjs']: [/^const RENAME_RE/, /^\s*\.slice\(0, \w+\)$/],
+  ['plugins/pi/inbox.mjs']: [/^const RENAME_RE/, /^\s*\.trim\(\), MAX_NAME\)$/],
 }
-// 寫死的數字：獨立的 39／40／59／60（變數名裡的數字不算）
 const LITERAL = /(?<![\w.])(39|40|59|60)(?![\w])/
 
-/** 回違規清單：樣式對不到、寫死數字、沒引用常數。帶 g 的樣式只查對到的那一段（同一行有別的長度），其他查整行 */
 function spotProblems(file, patterns, text) {
   const out = []
   const lines = text.split('\n')

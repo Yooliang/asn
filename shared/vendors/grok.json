@@ -1,0 +1,226 @@
+{
+  "id": "grok",
+  "label": "Grok",
+  "routes": {
+    "local": {
+      "items": {
+        "detect": {
+          "status": "partial",
+          "why": "查不到最新版和登入狀態"
+        },
+        "install": {
+          "status": "todo",
+          "why": "還沒寫"
+        },
+        "login": {
+          "status": "done"
+        },
+        "phone-login": {
+          "status": "todo",
+          "why": "還沒寫"
+        },
+        "open": {
+          "status": "done"
+        },
+        "open-remote": {
+          "status": "done"
+        },
+        "pick-model": {
+          "status": "todo",
+          "why": "還沒寫"
+        },
+        "mail-in": {
+          "status": "done"
+        },
+        "mail-out": {
+          "status": "done",
+          "why": "Mac 不行",
+          "issues": [
+            7791
+          ]
+        },
+        "room": {
+          "status": "done"
+        },
+        "file-in": {
+          "status": "done"
+        },
+        "file-out": {
+          "status": "done",
+          "why": "Mac 不行",
+          "issues": [
+            7791
+          ]
+        },
+        "call": {
+          "status": "done"
+        },
+        "slash": {
+          "status": "ready",
+          "why": "用真的 Grok 接假模型試過，沒在 Windows 試；程式在 Gemini 那條，還沒併進來"
+        },
+        "rename": {
+          "status": "done"
+        },
+        "close": {
+          "status": "done",
+          "why": "忙的時候關不掉",
+          "issues": [
+            7962
+          ]
+        },
+        "resume": {
+          "status": "done"
+        },
+        "come-back": {
+          "status": "done"
+        },
+        "switch-model": {
+          "status": "done"
+        },
+        "effort": {
+          "status": "todo",
+          "why": "查過做得到，還沒寫",
+          "issues": [
+            6998
+          ]
+        },
+        "handover": {
+          "status": "partial",
+          "why": "現在只會開新對話，不寫交接；會寫交接的那一版用真的 Grok 接假模型試過，沒在 Windows 試，程式在 Gemini 那條，還沒併進來"
+        },
+        "auto-handover": {
+          "status": "todo",
+          "why": "還沒寫"
+        },
+        "adopt": {
+          "status": "partial",
+          "why": "原本那個不會先關，補好的在分支",
+          "issues": [
+            6512
+          ]
+        },
+        "interrupt": {
+          "status": "done",
+          "why": "用真的 Grok 接假模型試過，沒在 Windows 試",
+          "issues": [
+            7962
+          ]
+        },
+        "busy": {
+          "status": "done"
+        },
+        "waiting": {
+          "status": "ready",
+          "why": "寫好了，還沒進主線",
+          "issues": [
+            6739
+          ]
+        },
+        "answer": {
+          "status": "done",
+          "why": "用回信答，設成先問才會問"
+        },
+        "terminal": {
+          "status": "partial",
+          "why": "背景跑時沒有畫面，另開終端版看得到但收不到信"
+        },
+        "info": {
+          "status": "done"
+        },
+        "subagents": {
+          "status": "todo",
+          "why": "背景結果會寄回，但看不到清單",
+          "issues": [
+            7988
+          ]
+        },
+        "stuck": {
+          "status": "partial",
+          "why": "五分鐘沒有動靜就自動停下這一輪，並寫信告訴寄件人；名單上不會寫「可能停住了」"
+        },
+        "context": {
+          "status": "ready",
+          "why": "分支已寫好",
+          "issues": [
+            7762
+          ]
+        },
+        "tokens": {
+          "status": "ready",
+          "why": "分支已寫好",
+          "issues": [
+            7808
+          ]
+        },
+        "quota": {
+          "status": "done"
+        },
+        "limit-told": {
+          "status": "done"
+        },
+        "accounts": {
+          "status": "done"
+        }
+      }
+    },
+    "pi": {
+      "items": {
+        "login": {
+          "status": "partial",
+          "why": "打得開 pi，但要自己輸入登入指令",
+          "issues": [
+            6764
+          ]
+        },
+        "phone-login": {
+          "status": "todo",
+          "why": "還沒寫"
+        },
+        "quota": {
+          "status": "todo",
+          "why": "經 pi 使用時讀不到這一家的帳號額度"
+        },
+        "limit-told": {
+          "status": "done"
+        },
+        "accounts": {
+          "status": "na",
+          "why": "它靠換模型就能換家"
+        }
+      }
+    },
+    "cloud": {
+      "items": {
+        "detect": {
+          "status": "na",
+          "why": "跑在別人的平台上，這台電腦沒有它的視窗或程式"
+        },
+        "install": {
+          "status": "na",
+          "why": "跑在別人的平台上，這台電腦沒有它的視窗或程式"
+        },
+        "login": {
+          "status": "na",
+          "why": "跑在別人的平台上，這台電腦沒有它的視窗或程式"
+        },
+        "phone-login": {
+          "status": "na",
+          "why": "跑在別人的平台上，這台電腦沒有它的視窗或程式"
+        },
+        "quota": {
+          "status": "partial",
+          "why": "要代理自己送數字上來"
+        },
+        "limit-told": {
+          "status": "todo",
+          "why": "還沒寫"
+        },
+        "accounts": {
+          "status": "na",
+          "why": "跑在別人的平台上，這台電腦沒有它的視窗或程式"
+        }
+      }
+    }
+  }
+}
