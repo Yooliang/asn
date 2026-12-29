@@ -12,7 +12,7 @@ fn 認不出的上下選單_每一列拆成一顆按鈕_不自動按() {
     assert_eq!(screen.kind, ClaudeScreenKind::Attention);
     assert!(screen.pickable && screen.arrows && picks_by_arrows(&screen));
     assert_eq!(screen.cursor, 0);
-    assert_eq!(pairs(SETUP), vec![(1, "Looks good — save it".to_string(), OptionKind::Other), (2, "Discard and exit".to_string(), OptionKind::Other)]);
+    assert_eq!(pairs(SETUP), vec![(1, "Looks good — save it".to_string(), OptionKind::AllowAlways), (2, "Discard and exit".to_string(), OptionKind::AllowAlways)]);
     assert!(phone_options(&screen, true).is_empty(), "舊手機不給按鈕");
     assert!(!needs_arrows(&screen), "自動送鍵那一條不碰它");
 }
@@ -50,4 +50,14 @@ fn 已認得的選單與一般畫面不變成上下選單() {
         let text = text.replace("\r\n", "\n");
         assert!(!classify(&text).is_some_and(|s| s.arrows), "{text}");
     }
+}
+
+#[test]
+fn 上下選單的每顆都要按住_有編號的不認得選單照舊點一下() {
+    let numbered = "● 上一段回覆的內容\n──────────────────────────────\n Choose how to continue\n\n ❯ 1. Keep going\n   2. Stop here\n\n Enter to confirm · Esc to cancel\n";
+    let kinds: Vec<OptionKind> = phone_options_full(&classify(numbered).expect("認得出是選單")).iter().map(|o| o.kind).collect();
+    assert_eq!(kinds, vec![OptionKind::Other, OptionKind::Other]);
+    let lookalike = "Security guide\n\n❯ No, leave\n  Yes, I trust it\n\nEnter to confirm · Esc to cancel\n";
+    let screen = classify(lookalike).expect("像信任框但字不同");
+    assert!(screen.arrows && phone_options_full(&screen).iter().all(|o| o.kind == OptionKind::AllowAlways), "{screen:?}");
 }

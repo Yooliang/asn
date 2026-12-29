@@ -192,6 +192,7 @@ fn full_kind(screen: &ClaudeScreen, o: &ClaudeOption) -> Option<OptionKind> {
         // 計畫核准只放同意類；「要改什麼」要打字，不放進框（#2439）
         ClaudeScreenKind::PlanApproval if !o.label.starts_with("Yes, ") => return None,
         ClaudeScreenKind::UsageMenu | ClaudeScreenKind::TrustFolder | ClaudeScreenKind::BypassWarning | ClaudeScreenKind::OtherAccount | ClaudeScreenKind::PlanApproval => OptionKind::AllowAlways,
+        ClaudeScreenKind::Attention if screen.pickable && screen.arrows => OptionKind::AllowAlways,
         ClaudeScreenKind::Attention if screen.pickable => OptionKind::Other,
         ClaudeScreenKind::SwitchModel | ClaudeScreenKind::FirstRun => OptionKind::Other,
         ClaudeScreenKind::StartupAsk => startup_kind(&o.label),
