@@ -172,3 +172,16 @@ test('#1917 信和群組訊息清掉，提示跟著清掉；退回檔拿得乾�
   await db.exec(read(F))
   assert.equal(typeof (await tips(db, await mail(db))).v, 'number')
 })
+
+test('#1917 第 2 版的字：新信用新的，舊信查得回第 1 版；退回後新信用第 1 版，記過第 2 版的也讀得到', { skip }, async () => {
+  const db = await world()
+  const old = (await one(db, 'public.asn_relay_tip_texts($1)', [[1]]))[0]
+  assert.deepEqual([old.v, JSON.stringify(old).includes('asn_status')], [1, false])
+  const id = await mail(db)
+  assert.equal((await tips(db, id)).v, 2)
+  await db.exec(fs.readFileSync(new URL('../rollback/20261229143000_mail_tips_status_line_down.sql', import.meta.url), 'utf8'))
+  assert.deepEqual([(await tips(db, id)).v, (await tips(db, await mail(db))).v], [1, 1])
+  await assert.rejects(db.exec('delete from relay.mail_tip_texts'), /append-only/)
+  await db.exec(read('20261229143000_mail_tips_status_line.sql'))
+  assert.equal((await tips(db, await mail(db))).v, 2)
+})
