@@ -257,6 +257,9 @@ impl PollWatch {
                     }
                     if now.caught {
                         pace["resume_ms"] = serde_json::json!(RESUME_EVERY.as_millis() as u64);
+                        if now.bell && now.mail.is_some_and(|until| until > Instant::now()) {
+                            pace["mail_ms"] = serde_json::json!(MAIL_FLOOR.as_millis() as u64);
+                        }
                     }
                     screen(pace);
                 } else if told {
