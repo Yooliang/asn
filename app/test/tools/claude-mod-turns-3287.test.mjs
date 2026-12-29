@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { trackFromText, unwrapDelivery, unwrapForwarded } from '../../../plugins/claude-mod/hooks/lib.ts'
-import { createTurns, MISSED_BODY, noticeBody, remindText, REMIND_MARK } from '../../../plugins/claude-mod/hooks/turns.ts'
+import { createTurns, mergedNote, MISSED_BODY, noticeBody, remindText, REMIND_MARK } from '../../../plugins/claude-mod/hooks/turns.ts'
 
 const A = '11111111-2222-3333-4444-555555555555'
 const B = '22222222-2222-3333-4444-555555555555'
@@ -457,4 +457,20 @@ test('閒置時送出的不記，被擋下的排隊也不記', () => {
   r.turns.forget(r.submit(pasted(mail(B)), 't1'))
   r.turns.toolDone()
   assert.equal(r.end('t1').auto.id, A)
+})
+
+test('提示寄法分開講（#8886）：本人只講區段、夥伴照舊、混合各說各的', () => {
+  for (const make of [remindText, mergedNote]) {
+    const owner = make([{ from: OWNER, id: A }])
+    assert.ok(!owner.includes('asn_send'), owner)
+    assert.ok(!owner.includes('整段回答不會自動寄'), owner)
+    assert.ok(owner.includes('擇一') && owner.includes('兩種都用他會收到兩次'), owner)
+    const partner = make([{ from: MEMBER, id: B }])
+    assert.ok(partner.includes('asn_send'), partner)
+    assert.ok(!partner.includes('擇一'), partner)
+    const mixed = make([{ from: OWNER, id: A }, { from: MEMBER, id: B }])
+    assert.ok(mixed.includes('夥伴的信：逐封用 asn_send'), mixed)
+    assert.ok(mixed.includes('本人（u: 開頭）的信') && mixed.includes('擇一'), mixed)
+    assert.ok(!mixed.includes('整段回答不會自動寄'), mixed)
+  }
 })
