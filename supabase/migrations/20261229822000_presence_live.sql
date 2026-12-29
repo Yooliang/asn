@@ -1544,7 +1544,7 @@ as $function$
   ) t;
 $function$;
 
-create or replace function public.asn_relay_presence_live(p_node text, p_window text, p_next_within integer)
+create or replace function public.asn_relay_presence_live(p_node text, p_asn_window text, p_next_within integer)
  returns jsonb
  language plpgsql
  security definer
@@ -1553,12 +1553,12 @@ as $function$
 declare
   v_live int;
 begin
-  if p_next_within is null or p_window is null then
+  if p_next_within is null or p_asn_window is null then
     return jsonb_build_object('error', 'bad_request');
   end if;
   v_live := least(greatest(p_next_within, 30), 600);
   update relay.asn_presence a set live_until = now() + greatest(make_interval(secs => v_live + 150), relay.online_window())
-   where a.node = p_node and a.window_name = btrim(p_window)
+   where a.node = p_node and a.window_name = btrim(p_asn_window)
      and relay.presence_live(a.updated_at, a.live_until)
      and exists (select 1 from relay.nodes n where n.id = p_node and n.status = 'active');
   if not found then

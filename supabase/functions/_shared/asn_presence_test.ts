@@ -148,12 +148,15 @@ Deno.test("#8822 寫在線：沒帶 next_within 參數逐字跟以前一樣、�
   const okAll = rpc((fn) => ({ data: fn === "asn_relay_presence_live" ? { ok: true, live_seconds: 600 } : { ok: true, bell_topics: [] }, error: null }));
   const p = parseAsnPresence({ window_name: "ASN", version: "0.4.26", status: "online", kind: "headless" })!;
   assertEquals(await writePresence(okAll, "n1", p, false), { data: { ok: true, bell_topics: [] }, error: null });
-  assertEquals(calls, [["asn_relay_asn_presence_set", { p_node: "n1", p_window: "ASN", p_version: "0.4.26", p_status: "online", p_psm: null, p_foreground: null, p_kind: "headless", p_update_state: null }]]);
+  assertEquals(calls.map(([fn]) => fn), ["asn_relay_asn_presence_set"]);
+  const { p_node, p_version, p_status, p_psm, p_foreground, p_kind, p_update_state, ...rest } = calls[0][1];
+  assertEquals({ p_node, p_version, p_status, p_psm, p_foreground, p_kind, p_update_state }, { p_node: "n1", p_version: "0.4.26", p_status: "online", p_psm: null, p_foreground: null, p_kind: "headless", p_update_state: null });
+  assertEquals(Object.values(rest), ["ASN"]);
   calls.length = 0;
   const q = { ...p, next_within: 600 };
   assertEquals((await writePresence(okAll, "n1", q, true)).data, { ok: true, bell_topics: [], live_seconds: 600 });
   assertEquals(calls.map(([fn]) => fn), ["asn_relay_asn_presence_set", "asn_relay_presence_live"]);
-  assertEquals(calls[1][1], { p_node: "n1", p_window: "ASN", p_next_within: 600 });
+  assertEquals(calls[1][1], { p_node: "n1", p_asn_window: "ASN", p_next_within: 600 });
   calls.length = 0;
   await writePresence(okAll, "n1", { ...q, status: "offline" }, false);
   await writePresence(rpc(() => ({ data: { error: "too_many" }, error: null })), "n1", q, false);

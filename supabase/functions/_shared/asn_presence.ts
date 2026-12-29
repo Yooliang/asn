@@ -78,7 +78,7 @@ export async function writePresence(rpc: PresenceRpc, node: string, p: AsnPresen
   const d = r.data as Record<string, unknown> | null;
   if (r.error || !d || d.error || p.next_within === undefined || p.status === "offline") return r;
   try {
-    const live = await rpc("asn_relay_presence_live", { p_node: node, p_window: p.window_name, p_next_within: p.next_within });
+    const live = await rpc("asn_relay_presence_live", { p_node: node, p_asn_window: p.window_name, p_next_within: p.next_within });
     if (live.error) {
       if (rpcMissing(live.error)) console.warn("asn_presence: 資料庫還沒有有效期函式，照舊五分鐘", node);
       else console.error("asn_presence live", node, live.error);
