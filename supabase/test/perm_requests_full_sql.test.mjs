@@ -191,8 +191,9 @@ test('回復檔：套上之後，函式、欄位、約束、權限都和沒有 #
   const END_NOW = '20261228649000_web_end_now.sql'
   const WEB_NOTES = '20261228685000_web_chat_notes.sql'
   const LIVE = '20261229822000_presence_live.sql'
-  const before = await boot({ skip: [MIG, WEB, BELL, PID, ASK, LOGIN, LIFE, RETIRED, IDLE, ENDED, OFFLINE, PIN, FORGOT, INACTIVE, PIN_AGAIN, PIN_SET_AGAIN, VIEW_KEY, END_NOW, WEB_NOTES, LIVE, AGAIN] })
-  const db = await boot({ skip: [PID, ASK, LOGIN, AGAIN] })
+  const MARKS = '20261229823000_resume_marks.sql'
+  const before = await boot({ skip: [MIG, WEB, BELL, PID, ASK, LOGIN, LIFE, RETIRED, IDLE, ENDED, OFFLINE, PIN, FORGOT, INACTIVE, PIN_AGAIN, PIN_SET_AGAIN, VIEW_KEY, END_NOW, WEB_NOTES, LIVE, MARKS, AGAIN] })
+  const db = await boot({ skip: [PID, ASK, LOGIN, MARKS, AGAIN] })
   const pend = await create9(db)
   const done = await create9(db, { p_window_name: '小丙' })
   await decide(db, done.id, { p_choice_n: 3 })
