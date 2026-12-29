@@ -9,6 +9,7 @@ pub(crate) const COMMAND_SLOW_TIMES: u32 = 2;
 pub(crate) const TELL_EVERY: Duration = Duration::from_secs(60);
 pub(crate) const TELL_GOOD_FOR: Duration = Duration::from_secs(150);
 pub(crate) const RESUME_EVERY: Duration = Duration::from_secs(600);
+pub(crate) const CMD_FALLBACK: Duration = Duration::from_secs(3600);
 pub(crate) const SLOWED: &str = "保底輪詢放慢：即時連線正常";
 pub(crate) const RESTORED: &str = "保底輪詢回到原節奏";
 
@@ -50,15 +51,22 @@ pub(crate) struct News {
     pending: Vec<String>,
 }
 
+#[derive(Clone, Debug, Default, PartialEq)]
+struct Waiting {
+    n: u64,
+    kinds: Vec<String>,
+}
+
 pub(crate) struct PollPace {
     tempo: watch::Sender<Tempo>,
     news: watch::Sender<News>,
+    waiting: watch::Sender<Waiting>,
     unpushed: AtomicBool,
 }
 
 impl Default for PollPace {
     fn default() -> PollPace {
-        PollPace { tempo: watch::channel(Tempo::default()).0, news: watch::channel(News::default()).0, unpushed: AtomicBool::new(false) }
+        PollPace { tempo: watch::channel(Tempo::default()).0, news: watch::channel(News::default()).0, waiting: watch::channel(Waiting::default()).0, unpushed: AtomicBool::new(false) }
     }
 }
 
@@ -85,11 +93,15 @@ impl PollPace {
     }
 
     pub(crate) fn watch(&self) -> PollWatch {
-        PollWatch::of(self.tempo.subscribe(), self.news.subscribe())
+        PollWatch::of(self.tempo.subscribe(), self.news.subscribe(), self.waiting.subscribe())
     }
 
     pub(crate) fn caught(&self, on: bool) {
         self.tempo.send_if_modified(|t| std::mem::replace(&mut t.caught, on) != on);
+    }
+
+    pub(crate) fn waiting(&self, kinds: Vec<String>) {
+        self.waiting.send_modify(|w| *w = Waiting { n: w.n + 1, kinds });
     }
 
     pub(crate) fn news(&self, changed: Vec<String>, pending: Vec<String>) {
@@ -107,18 +119,64 @@ impl PollPace {
 pub struct PollWatch {
     rx: watch::Receiver<Tempo>,
     news: watch::Receiver<News>,
+    waiting: watch::Receiver<Waiting>,
     refills: u64,
+    asked: u64,
 }
 
 impl PollWatch {
-    fn of(rx: watch::Receiver<Tempo>, mut news: watch::Receiver<News>) -> PollWatch {
+    fn of(rx: watch::Receiver<Tempo>, mut news: watch::Receiver<News>, waiting: watch::Receiver<Waiting>) -> PollWatch {
         let refills = rx.borrow().refills;
+        let asked = waiting.borrow().n;
         news.mark_unchanged();
-        PollWatch { rx, news, refills }
+        PollWatch { rx, news, waiting, refills, asked }
     }
 
     pub(crate) fn still() -> PollWatch {
-        PollWatch::of(watch::channel(Tempo::default()).1, watch::channel(News::default()).1)
+        PollWatch::of(watch::channel(Tempo::default()).1, watch::channel(News::default()).1, watch::channel(Waiting::default()).1)
+    }
+
+    pub(crate) fn is_caught(&self) -> bool {
+        let t = self.rx.borrow();
+        t.slow && t.caught
+    }
+
+    pub(crate) async fn due_cmd(&mut self, kind: &str, base: Duration, from: tokio::time::Instant) {
+        loop {
+            let (now, refill) = self.look();
+            if refill {
+                return;
+            }
+            if !(now.slow && now.caught) {
+                tokio::select! {
+                    _ = tokio::time::sleep_until(from + Poll::Command.every(base, now.slow)) => return,
+                    _ = self.turned() => {}
+                }
+                continue;
+            }
+            let heard = {
+                let w = self.waiting.borrow_and_update();
+                let fresh = w.n != self.asked;
+                self.asked = w.n;
+                fresh && w.kinds.iter().any(|k| k == kind)
+            };
+            if heard {
+                return;
+            }
+            tokio::select! {
+                _ = tokio::time::sleep_until(from + CMD_FALLBACK) => return,
+                turned = self.rx.changed() => {
+                    if turned.is_err() {
+                        pending::<()>().await
+                    }
+                    let t = *self.rx.borrow();
+                    if !(t.slow && t.caught) {
+                        return;
+                    }
+                }
+                heard = self.waiting.changed() => if heard.is_err() { pending::<()>().await },
+            }
+        }
     }
 
     fn look(&mut self) -> (Tempo, bool) {
