@@ -1,4 +1,4 @@
-import { track, closeAtEnd, fastPGlite } from './_pglite_close.mjs'
+import { track, closeAtEnd, fastPGlite, useThenClose } from './_pglite_close.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { SUPABASE_STUBS, migrationFiles, readMigration, runnable } from '../tools/schema-lib.mjs'
@@ -17,18 +17,30 @@ const defOf = sql => {
   return sql.slice(i, sql.indexOf('$function$;', i) + '$function$;'.length)
 }
 const prev = defOf(readMigration(before.filter(f => readMigration(f).includes(`create or replace function ${FN}(`)).at(-1)))
-const LET = `
-     and not (p_kind = 'exec' and exists (select 1 from relay.room_card_requests q
-              where q.room_id = p_room and q.seq = p_seq and q.ai_partner = p_partner_id and q.user_id = v_user and q.status = 'submitted'))`
-const ONCE = ` or p_kind = 'exec' and exists (select 1 from relay.room_card_requests q
-          where q.room_id = p_room and q.ai_partner = p_partner_id and q.user_id = v_user and q.status = 'submitted'
-            and p_seq in (q.seq, q.decision_seq) and l.seq in (q.seq, q.decision_seq))`
-const cutOut = (sql, part) => { assert.equal(sql.split(part).length, 2, part); return sql.replace(part, '') }
+const PARTS = [
+  [`
+  v_seq bigint := p_seq;
+  v_sent bigint;
+  v_asked boolean := false;`, ''],
+  [`  if p_kind = 'exec' then
+    select q.seq, q.decision_seq, true into v_seq, v_sent, v_asked from relay.room_card_requests q
+     where q.room_id = p_room and q.ai_partner = p_partner_id and q.user_id = v_user and q.status = 'submitted' and p_seq in (q.seq, q.decision_seq)
+     order by q.seq = p_seq desc limit 1;
+    if not found then v_seq := p_seq; v_asked := false; end if;
+  end if;
+`, ''],
+  [`l.card = p_kind and l.action = 'use' and l.ai_partner = p_partner_id
+     and (l.seq = v_seq or l.seq = v_sent and not exists (select 1 from relay.room_card_requests q
+          where q.room_id = p_room and q.ai_partner = p_partner_id and q.seq = v_sent and q.status = 'submitted'))
+   order by l.seq = v_seq desc limit 1;`, `l.seq = p_seq and l.card = p_kind and l.action = 'use' and l.ai_partner = p_partner_id;`],
+  ['if not v_asked and exists', 'if exists'],
+]
+const cutOut = (sql, part, to = '') => { assert.equal(sql.split(part).length, 2, part); return sql.replace(part, () => to) }
 
-test('#8702 靜態：版本號沒撞；以最後一版為底，只多「送出過執行卡就放行」和「同一張請求只扣一次」；回復檔換回原樣；只給 service_role', () => {
+test('#8702 靜態：版本號沒撞；以最後一版為底，只多「先認出是哪一張請求、記在它發問的那一則」和「送出過就放行」；回復檔換回原樣；只給 service_role', () => {
   assert.equal(files.filter(f => f.startsWith(F.slice(0, 14))).length, 1)
-  assert.equal(cutOut(cutOut(defOf(mig), LET), ONCE).replace(/\s+/g, ' '),
-    prev.replace("and l.seq = p_seq and l.card = p_kind and l.action = 'use' and l.ai_partner = p_partner_id;", "and l.card = p_kind and l.action = 'use' and l.ai_partner = p_partner_id and (l.seq = p_seq) order by l.seq = p_seq desc limit 1;").replace(/\s+/g, ' '))
+  const flat = sql => sql.replace(/\s+/g, ' ')
+  assert.equal(flat(PARTS.reduce((sql, [part, to]) => cutOut(sql, part, to), defOf(mig)).replaceAll('v_seq', 'p_seq')), flat(prev))
   assert.equal(defOf(down), prev)
   for (const sql of [mig, down]) {
     assert.ok(sql.includes(`revoke all on function ${SIG} from public, anon, authenticated;`))
@@ -95,7 +107,8 @@ async function world(sql) {
     return [r.ask_cards, r.exec_cards]
   }
   const log = async seq => (await db.query('select card, action from relay.room_card_log where seq = $1 order by id', [seq])).rows.map(r => `${r.card} ${r.action}`)
-  return { set, say, request, decide, use, cards, log }
+  const used = seq => db.query(`insert into relay.room_card_log (room_id, member, ai_node, ai_partner, card, action, amount, remaining, seq, actor, actor_user) values ($1, $2, $3, $4, 'exec', 'use', 1, 2, $5, $6, $7)`, [room, `~u:${U2}`, NODE, PID, seq, AI, U1])
+  return { db, used, set, say, request, decide, use, cards, log }
 }
 
 const EMPTY = { error: 'card_empty' }
@@ -129,6 +142,37 @@ const scenarios = {
     assert.deepEqual(await w.use(sent), { remaining: 2, repeat: true })
     assert.deepEqual(await w.cards(), [5, 2])
   },
+  '在送出那一則上再開下一張：每張請求各扣一張，拿哪一則來扣、先後怎麼排都一樣；重送不多扣': async w => {
+    for (const [first, second] of [['s', 'd1'], ['s', 'd2'], ['d1', 'd1'], ['d1', 'd2']]) {
+      for (const ask of [0, 5]) {
+        await w.set(ask, 3)
+        const at = { s: await w.say() }
+        at.d1 = await w.decide(await w.request(at.s))
+        assert.equal((await w.use(at[first])).remaining, 2, `第一張用 ${first}`)
+        const id = await w.request(at.d1)
+        assert.deepEqual(await w.use(at.d1), { remaining: 2, repeat: true }, '第二張還沒送出，不能先扣')
+        at.d2 = await w.decide(id)
+        assert.deepEqual(await w.use(at[second]), { remaining: 1 }, `第一張用 ${first}、第二張用 ${second}`)
+        for (const k of ['s', 'd1', 'd2']) assert.equal((await w.use(at[k])).repeat, true, `${k} 再扣一次`)
+        assert.deepEqual(await w.cards(), [ask, 1])
+      }
+    }
+  },
+  '前一張忘了扣、下一張先扣了：回頭拿原本那一則，前一張照樣扣得到': async w => {
+    const s = await w.say()
+    const d1 = await w.decide(await w.request(s))
+    await w.decide(await w.request(d1))
+    assert.deepEqual(await w.use(d1), { remaining: 2 })
+    assert.deepEqual(await w.use(s), { remaining: 1 })
+    assert.deepEqual([await w.use(d1), await w.use(s)], [{ remaining: 2, repeat: true }, { remaining: 1, repeat: true }])
+  },
+  '套用以前拿送出那一則扣過的，套用以後拿發問那一則再扣，也算扣過': async w => {
+    const s = await w.say()
+    const sent = await w.decide(await w.request(s))
+    await w.used(sent)
+    assert.deepEqual(await w.use(s), { remaining: 2, repeat: true })
+    assert.deepEqual(await w.use(sent), { remaining: 2, repeat: true })
+  },
   '沒送出、還在等他按、他按了取消：直接扣照舊回卡用完': async w => {
     const s = await w.say()
     assert.deepEqual(await w.use(s), EMPTY)
@@ -157,25 +201,28 @@ const scenarios = {
     assert.deepEqual(await w.cards(), [0, 0])
   },
 }
-const [CHARGED, ONE_CARD, ONE_CARD_ASK] = Object.keys(scenarios)
+const [CHARGED, ONE_CARD, ONE_CARD_ASK, CHAIN, LATE, OLD] = Object.keys(scenarios)
 
 const run = async (sql, red = []) => {
   for (const [name, fn] of Object.entries(scenarios)) {
-    const got = await fn(await world(sql)).then(() => 'green', e => { if (red.includes(name) && e.code === 'ERR_ASSERTION') return 'red'; e.message = `${name}：${e.message}`; throw e })
+    const got = await useThenClose(await world(sql), fn).then(() => 'green', e => { if (red.includes(name) && e.code === 'ERR_ASSERTION') return 'red'; e.message = `${name}：${e.message}`; throw e })
     assert.equal(got, red.includes(name) ? 'red' : 'green', name)
   }
 }
 
 test('#8702 詢問卡用完時請 AI 動手：送出過執行卡就扣得到', { skip }, async () => run(mig))
 
-test('#8702 還原驗證：沒套這張，做完扣不到那條會紅', { skip }, async () => run('', [CHARGED, ONE_CARD, ONE_CARD_ASK]))
+test('#8702 還原驗證：沒套這張，做完扣不到那條會紅', { skip }, async () => run('', [CHARGED, ONE_CARD, ONE_CARD_ASK, CHAIN, LATE, OLD]))
 
-test('#8702 還原驗證：不管同一張請求扣過沒有，會扣兩次的兩條會紅', { skip }, async () => run(cutOut(mig, ONCE), [ONE_CARD, ONE_CARD_ASK]))
-
-test('#8702 還原驗證：放行時不分詢問卡、執行卡，只放行那條會紅', { skip }, async () => {
-  const cut = mig.replace("and not (p_kind = 'exec' and exists", 'and not (exists')
-  assert.notEqual(cut, mig)
-  await run(cut, ['只放行送出的那一則、那一位 AI、執行卡'])
+test('#8702 還原驗證：不記在發問那一則、認錯請求、不認舊紀錄，各自那條會紅', { skip }, async () => {
+  await run(cutOut(mig, "if not found then v_seq := p_seq; v_asked := false; end if;", 'if not found then v_asked := false; end if; v_seq := p_seq;'), [ONE_CARD, ONE_CARD_ASK, CHAIN])
+  await run(cutOut(mig, 'order by q.seq = p_seq desc limit 1', 'order by q.seq limit 1'), [CHAIN, LATE])
+  await run(cutOut(mig, " and not exists (select 1 from relay.room_card_requests q\n          where q.room_id = p_room and q.ai_partner = p_partner_id and q.seq = v_sent and q.status = 'submitted')"), [LATE])
+  await run(cutOut(mig, 'l.seq = v_sent and not exists', 'false and not exists'), [OLD])
 })
 
-test('#8702 回復檔：套用後再回復，又扣不到', { skip }, async () => run(mig + down, [CHARGED, ONE_CARD, ONE_CARD_ASK]))
+test('#8702 還原驗證：放行時不分詢問卡、執行卡，只放行那條會紅', { skip }, async () => {
+  await run(cutOut(mig, "if p_kind = 'exec' then", 'if true then'), ['只放行送出的那一則、那一位 AI、執行卡'])
+})
+
+test('#8702 回復檔：套用後再回復，又扣不到', { skip }, async () => run(mig + down, [CHARGED, ONE_CARD, ONE_CARD_ASK, CHAIN, LATE, OLD]))

@@ -10,6 +10,9 @@ declare
   v_owner uuid;
   v_left int;
   v_done int;
+  v_seq bigint := p_seq;
+  v_sent bigint;
+  v_asked boolean := false;
 begin
   if p_partner_id is null then return jsonb_build_object('error', 'bad_request'); end if;
   select rm.member into v_key from relay.room_members rm
@@ -28,17 +31,20 @@ begin
   if v_owner is null then return jsonb_build_object('error', 'no_owner'); end if;
   if v_owner = v_user then return jsonb_build_object('free', true); end if;
   perform 1 from relay.rooms r where r.id = p_room for update;
+  if p_kind = 'exec' then
+    select q.seq, q.decision_seq, true into v_seq, v_sent, v_asked from relay.room_card_requests q
+     where q.room_id = p_room and q.ai_partner = p_partner_id and q.user_id = v_user and q.status = 'submitted' and p_seq in (q.seq, q.decision_seq)
+     order by q.seq = p_seq desc limit 1;
+    if not found then v_seq := p_seq; v_asked := false; end if;
+  end if;
   select l.remaining into v_done from relay.room_card_log l
    where l.room_id = p_room and l.card = p_kind and l.action = 'use' and l.ai_partner = p_partner_id
-     and (l.seq = p_seq or p_kind = 'exec' and exists (select 1 from relay.room_card_requests q
-          where q.room_id = p_room and q.ai_partner = p_partner_id and q.user_id = v_user and q.status = 'submitted'
-            and p_seq in (q.seq, q.decision_seq) and l.seq in (q.seq, q.decision_seq)))
-   order by l.seq = p_seq desc limit 1;
+     and (l.seq = v_seq or l.seq = v_sent and not exists (select 1 from relay.room_card_requests q
+          where q.room_id = p_room and q.ai_partner = p_partner_id and q.seq = v_sent and q.status = 'submitted'))
+   order by l.seq = v_seq desc limit 1;
   if found then return jsonb_build_object('remaining', v_done, 'repeat', true); end if;
-  if exists (select 1 from relay.room_card_log l
-              where l.room_id = p_room and l.seq = p_seq and l.ai_partner = p_partner_id and l.action = 'short')
-     and not (p_kind = 'exec' and exists (select 1 from relay.room_card_requests q
-              where q.room_id = p_room and q.seq = p_seq and q.ai_partner = p_partner_id and q.user_id = v_user and q.status = 'submitted')) then
+  if not v_asked and exists (select 1 from relay.room_card_log l
+              where l.room_id = p_room and l.seq = p_seq and l.ai_partner = p_partner_id and l.action = 'short') then
     return jsonb_build_object('error', 'card_empty');
   end if;
   if not exists (select 1 from relay.room_members rm where rm.room_id = p_room and rm.member = v_from and rm.left_at is null) then
@@ -59,17 +65,17 @@ begin
   returning case when p_kind = 'ask' then c.ask_cards else c.exec_cards end into v_left;
   if not found then return jsonb_build_object('error', 'card_empty'); end if;
   insert into relay.room_card_log (room_id, member, ai_node, ai_partner, card, action, amount, remaining, seq, actor, actor_user)
-    values (p_room, v_from, p_node, p_partner_id, p_kind, 'use', 1, v_left, p_seq, v_key, v_owner);
+    values (p_room, v_from, p_node, p_partner_id, p_kind, 'use', 1, v_left, v_seq, v_key, v_owner);
   if p_kind = 'exec'
      and exists (select 1 from relay.room_card_log l
-                  where l.room_id = p_room and l.seq = p_seq and l.ai_partner = p_partner_id and l.card = 'ask' and l.action = 'use')
+                  where l.room_id = p_room and l.seq = v_seq and l.ai_partner = p_partner_id and l.card = 'ask' and l.action = 'use')
      and not exists (select 1 from relay.room_card_log l
-                      where l.room_id = p_room and l.seq = p_seq and l.ai_partner = p_partner_id and l.action = 'refund') then
+                      where l.room_id = p_room and l.seq = v_seq and l.ai_partner = p_partner_id and l.action = 'refund') then
     update relay.ai_cards c set ask_cards = c.ask_cards + 1, updated_at = now()
      where c.ai_partner = p_partner_id and c.user_id = v_user
     returning c.ask_cards into v_done;
     insert into relay.room_card_log (room_id, member, ai_node, ai_partner, card, action, amount, remaining, seq, actor, actor_user)
-      values (p_room, v_from, p_node, p_partner_id, 'ask', 'refund', 1, v_done, p_seq, v_key, v_owner);
+      values (p_room, v_from, p_node, p_partner_id, 'ask', 'refund', 1, v_done, v_seq, v_key, v_owner);
     return jsonb_build_object('remaining', v_left, 'refunded', true);
   end if;
   return jsonb_build_object('remaining', v_left);
