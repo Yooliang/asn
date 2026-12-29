@@ -15,7 +15,7 @@ fn all() -> Vec<String> {
 }
 
 #[test]
-fn _8823_這一次回的認得清單有七樣而且沒有不確定才算_只說變的_名字轉成畫面的字() {
+fn _8823_這一次回的認得清單有七樣而且沒有不確定才算_只說變的_名字照後台() {
     let mut m = Marks::default();
     assert_eq!(m.take(&json!({ "v": 1 })), Taken { full: false, caught: false, changed: vec![], pending: vec![] }, "舊後台不回版本");
     let five = json!(["roster", "rooms", "launchers", "device_prefs", "chat_pins"]);
@@ -24,10 +24,10 @@ fn _8823_這一次回的認得清單有七樣而且沒有不確定才算_只說�
     assert!(!t.full && !t.caught, "少專案、帳號名單不算認得");
     assert_eq!(m.sent(), json!({ "roster": "r", "rooms": "g", "launchers": "l", "device_prefs": "d", "chat_pins": "c" }));
     let t = m.take(&json!({ "changed": { "projects": "p", "accounts": "a", "device_prefs": "d2" }, "known": seven_kinds, "pending": { "launch": true, "term_req": false } }));
-    assert_eq!(t, Taken { full: true, caught: true, changed: vec!["projects".into(), "accounts".into(), "device_order".into()], pending: vec!["launch".into()] });
+    assert_eq!(t, Taken { full: true, caught: true, changed: vec!["projects".into(), "accounts".into(), "device_prefs".into()], pending: vec!["launch".into()] });
     assert!(!m.take(&json!({ "changed": {}, "known": five })).full, "以前認得七樣，這次只回五樣，照這次算");
     let t = m.take(&json!({ "changed": { "chat_pins": "c2" }, "known": seven_kinds, "unsure": ["roster"] }));
-    assert_eq!(t, Taken { full: true, caught: false, changed: vec!["pins".into(), "roster".into()], pending: vec![] }, "有不確定就不算接得住");
+    assert_eq!(t, Taken { full: true, caught: false, changed: vec!["chat_pins".into()], pending: vec!["roster".into()] }, "有不確定就不算接得住，那幾樣放進待辦叫畫面去問");
     assert!(!m.take(&json!({ "changed": {} })).full, "沒回認得清單就當不認得");
 }
 

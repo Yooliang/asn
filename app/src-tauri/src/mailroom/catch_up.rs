@@ -2,16 +2,8 @@ use crate::poll_pace::{PollPace, RESUME_EVERY};
 use serde_json::{json, Map, Value};
 use std::future::Future;
 
-pub(crate) const CAUGHT_KINDS: [&str; 7] = ["roster", "rooms", "launchers", "device_order", "pins", "projects", "accounts"];
+pub(crate) const CAUGHT_KINDS: [&str; 7] = ["roster", "rooms", "launchers", "device_prefs", "chat_pins", "projects", "accounts"];
 
-fn screen_kind(kind: &str) -> String {
-    match kind {
-        "device_prefs" => "device_order",
-        "chat_pins" => "pins",
-        other => other,
-    }
-    .to_string()
-}
 
 #[derive(Debug, PartialEq)]
 pub(crate) struct Taken {
@@ -35,23 +27,23 @@ impl Marks {
         let Some(changed) = got.get("changed").and_then(Value::as_object) else {
             return Taken { full: false, caught: false, changed: vec![], pending: vec![] };
         };
-        let mut told: Vec<String> = vec![];
+        let mut changed_kinds: Vec<String> = vec![];
         for (kind, mark) in changed {
             if mark.is_string() {
                 self.marks.insert(kind.clone(), mark.clone());
-                told.push(screen_kind(kind));
+                changed_kinds.push(kind.clone());
             }
         }
-        let unsure: Vec<String> = got.get("unsure").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).map(screen_kind).collect();
-        let pending = got.get("pending").and_then(Value::as_object).into_iter().flatten().filter(|(_, v)| v.as_bool() == Some(true)).map(|(k, _)| screen_kind(k)).collect();
-        let known: Vec<String> = got.get("known").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).map(screen_kind).collect();
+        let unsure: Vec<String> = got.get("unsure").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).map(str::to_string).collect();
+        let mut pending: Vec<String> = got.get("pending").and_then(Value::as_object).into_iter().flatten().filter(|(_, v)| v.as_bool() == Some(true)).map(|(k, _)| k.clone()).collect();
+        let known: Vec<String> = got.get("known").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).map(str::to_string).collect();
         let full = CAUGHT_KINDS.iter().all(|k| known.iter().any(|x| x == k));
         for k in unsure.iter() {
-            if !told.contains(k) {
-                told.push(k.clone());
+            if !pending.contains(k) {
+                pending.push(k.clone());
             }
         }
-        Taken { full, caught: full && unsure.is_empty(), changed: told, pending }
+        Taken { full, caught: full && unsure.is_empty(), changed: changed_kinds, pending }
     }
 }
 

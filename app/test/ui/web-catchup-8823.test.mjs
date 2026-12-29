@@ -49,19 +49,19 @@ async function open(t, options, tabs = 1) {
   return w
 }
 
-test('#8823 分辨後台認得幾樣：這一次回的 known 有網頁要的六樣而且沒有不確定才算；轉成畫面的字', () => {
+test('#8823 分辨後台認得幾樣：這一次回的 known 有網頁要的六樣而且沒有不確定才算；名字照後台', () => {
   const m = createMarks()
   assert.deepEqual(m.take({ v: 1 }), { full: false, caught: false, changed: [], pending: [] })
   const five = ['roster', 'rooms', 'launchers', 'device_prefs', 'chat_pins']
   const seven = [...five, 'projects', 'accounts']
-  assert.deepEqual(m.take({ changed: { roster: 'r', rooms: 'g', launchers: 'l', device_prefs: 'd', chat_pins: 'c' }, known: five }), { full: false, caught: false, changed: ['roster', 'rooms', 'launchers', 'device_order', 'pins'], pending: [] })
+  assert.deepEqual(m.take({ changed: { roster: 'r', rooms: 'g', launchers: 'l', device_prefs: 'd', chat_pins: 'c' }, known: five }), { full: false, caught: false, changed: ['roster', 'rooms', 'launchers', 'device_prefs', 'chat_pins'], pending: [] })
   assert.deepEqual(m.sent(), { roster: 'r', rooms: 'g', launchers: 'l', device_prefs: 'd', chat_pins: 'c' })
   const r = m.take({ changed: { projects: 'p', accounts: 'a', device_prefs: 'd2' }, known: seven, pending: { launch: true, term_req: false } })
-  assert.deepEqual(r, { full: true, caught: true, changed: ['projects', 'accounts', 'device_order'], pending: ['launch'] })
+  assert.deepEqual(r, { full: true, caught: true, changed: ['projects', 'accounts', 'device_prefs'], pending: ['launch'] })
   assert.deepEqual(m.take({ changed: {}, known: five }), { full: false, caught: false, changed: [], pending: [] }, '以前認得七樣，這次只回五樣，照這次算')
-  assert.deepEqual(m.take({ changed: { chat_pins: 'c2' }, known: seven, unsure: ['roster'] }), { full: true, caught: false, changed: ['pins', 'roster'], pending: [] })
+  assert.deepEqual(m.take({ changed: { chat_pins: 'c2' }, known: seven, unsure: ['roster'] }), { full: true, caught: false, changed: ['chat_pins'], pending: ['roster'] })
   assert.deepEqual(m.take({ changed: {} }), { full: false, caught: false, changed: [], pending: [] }, '沒回 known 就當不認得')
-  assert.deepEqual([...WEB_KINDS].sort(), ['device_order', 'launchers', 'pins', 'projects', 'rooms', 'roster'], '網頁讀不到帳號名單，後台也不會列，不等它')
+  assert.deepEqual([...WEB_KINDS].sort(), ['chat_pins', 'device_prefs', 'launchers', 'projects', 'rooms', 'roster'], '網頁讀不到帳號名單，後台也不會列，不等它')
 })
 
 test('#8823 網頁：後台認得網頁要的六樣，放慢時畫面改看十分鐘補漏；一小時補漏 6 次、在線跟著補漏報，不另外打', async t => {
@@ -93,7 +93,7 @@ test('#8823 網頁：別台改了名單，下一次補漏叫兩個分頁都重�
   await w.pass(RESUME_MS)
   for (const p of w.paces) {
     const news = p.filter(x => x.changed)
-    assert.deepEqual(news, [{ changed: ['roster', 'pins'] }])
+    assert.deepEqual(news, [{ changed: ['roster', 'chat_pins'] }])
     assert.ok(p.filter(x => x.mail_ms > 0).every(x => x.changed === undefined))
   }
   await w.pass(RESUME_MS)
