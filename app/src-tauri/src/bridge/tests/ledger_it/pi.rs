@@ -78,7 +78,7 @@ impl Desk {
             std::fs::remove_file(self.at(false)).unwrap();
         }
         std::fs::create_dir_all(self.at(true).parent().unwrap()).unwrap();
-        std::fs::write(self.at(true), json!({ "v": 1, "id": uid(1), "ledger": true, "step": step, "ran": ran, "pid": pid, "at": 1 }).to_string()).unwrap();
+        std::fs::write(self.at(true), json!({ "v": 1, "id": uid(1), "ledger": true, "step": step, "ran": ran, "pid": pid, "at": crate::heartbeat::now_ms() }).to_string()).unwrap();
     }
 
     fn steps(&self) -> Vec<String> {
@@ -180,6 +180,20 @@ async fn _5162_pi_做到一半收發室重開_不重給_沒開著時做完的補
     d.pull(T0 + 3 * MIN).await;
     d.h.core.tick(T0 + 3 * MIN + 1).await;
     assert_eq!((d.spool().is_none(), d.acked()), (true, json!(1)));
+}
+
+#[tokio::test]
+async fn _5162_pi_電腦重開後程序編號給了別的程式_算做到一半_重給一次() {
+    let mut d = Desk::new(EXT).await;
+    d.say(T0 + 2).await;
+    d.pi_says("in", true, std::process::id());
+    let mut old: Value = serde_json::from_str(&std::fs::read_to_string(d.at(true)).unwrap()).unwrap();
+    old["at"] = json!(crate::heartbeat::now_ms() - 86_400_000);
+    std::fs::write(d.at(true), old.to_string()).unwrap();
+    d.h.core.tick(T0 + MIN).await;
+    assert_eq!(d.steps().last().unwrap(), "failed");
+    d.pull(T0 + MIN + 1).await;
+    assert!(d.spool().is_some());
 }
 
 #[tokio::test]
