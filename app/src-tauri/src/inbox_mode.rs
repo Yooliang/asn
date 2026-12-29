@@ -233,9 +233,7 @@ pub struct InboxCfg {
     pub roster_ms: u64,
     pub backoff_ms: Vec<u64>,
     pub roster_403_retry_ms: u64,
-    /// 名單頂層 used_legacy_env 的來源（正式＝envc 的全域記錄；測試給自己的，不受別的測試影響）
     pub legacy_env: fn() -> Vec<String>,
-    /// 本機代理程序掃描，參數是要排除的 pid（正式＝procscan::scan_system_excluding；測試給假程序表，不掃測試機器）
     pub scan: fn(&[u32]) -> Vec<crate::bridge::procscan::ProcAgent>,
 }
 
