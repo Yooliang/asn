@@ -70,6 +70,9 @@ const argv = process.argv.slice(2)
 const flag = k => { const i = argv.indexOf(k); return i >= 0 ? argv[i + 1] : undefined }
 
 if (argv[0] === '--version') {
+  record({ cmd: 'version', argv })
+  const failOnce = process.env.FAKE_CODEX_VERSION_FAIL_ONCE
+  if (failOnce && !fs.existsSync(failOnce)) { fs.writeFileSync(failOnce, 'x'); console.error('Error: version probe boom'); process.exit(1) }
   console.log(`codex-cli ${process.env.FAKE_CODEX_VERSION || '0.154.0'}`)
 } else if (argv[0] === 'queue') {
   record({ cmd: 'queue', argv })
@@ -84,6 +87,7 @@ if (argv[0] === '--version') {
   const joined = argv.find(a => a.startsWith('--message='))
   if (joined == null) { console.error('error: the following required arguments were not provided: --message <TEXT>'); process.exit(2) }
   const message = joined.slice('--message='.length)
+  if (process.env.FAKE_CODEX_HOLD) { console.log(`Queued message held for thread ${t.id}.`); return }
   const mode = process.env.FAKE_CODEX_TURN || 'reply'
   const n = t.turns.length + 1
   t.turns.push({
@@ -117,8 +121,9 @@ if (argv[0] === '--version') {
       case 'thread/turns/list': {
         const t = find(m.params.threadId); if (!t) return error(m.id, 'no rollout found')
         if (t.turnsError) return error(m.id, t.turnsError)
-        const data = [...t.turns].reverse().slice(0, m.params.limit ?? 20).map(({ completeAt, willFail, ...x }) => x)
-        return reply(m.id, { data, nextCursor: null })
+        const from = Number(m.params.cursor ?? 0), to = from + (m.params.limit ?? 20)
+        const data = [...t.turns].reverse().slice(from, to).map(({ completeAt, willFail, ...x }) => x)
+        return reply(m.id, { data, nextCursor: to < t.turns.length ? String(to) : null })
       }
       case 'thread/start': {
         const n = st.threads.length + 1

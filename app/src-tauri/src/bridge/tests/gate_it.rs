@@ -3,8 +3,7 @@ use super::*;
 use super::rooms_launch::{room, rmsg, set_rooms};
 use crate::bridge::forward_gate::{self, Verdict};
 
-/// 假 worker 把這個編號的訊息（原樣）呼叫 SendMessage 送給 actual，工具結果成功，然後這一輪結束
-async fn send_to(core: &mut Core, id: &str, actual: &str, tid: &str, now: u64) {
+pub(super) async fn send_to(core: &mut Core, id: &str, actual: &str, tid: &str, now: u64) {
     let (_, text) = core.fwd_probe(id).unwrap_or_else(|| panic!("橋沒有送過編號 {id}"));
     for l in ok_send_lines(tid, actual, &text) {
         core.on_worker_line(l, now).await;
@@ -20,7 +19,7 @@ fn notice_to_sender(h: &H) -> Vec<String> {
     h.fr.sent().iter().filter_map(|s| s["body"].as_str()).filter(|b| b.contains("可能已被讀取")).map(String::from).collect()
 }
 
-fn held_line(recipient: &str) -> WorkerLine {
+pub(super) fn held_line(recipient: &str) -> WorkerLine {
     WorkerLine::Line(json!({"type":"system","subtype":"informational","level":"warning","content":format!("Cross-session message held by the receiving session (recipient: @{recipient}). Claude in that session hasn't seen it.")}).to_string())
 }
 
@@ -413,4 +412,49 @@ async fn 群組訊息送錯_請後台通知本人_不帶編號() {
     let id = crate::bridge::rooms::room_uuid("R1", 2, "T~T-視窗甲");
     send_to(&mut h.core, &id, "T-丙", "toolu_g1", T0 + 10).await;
     assert_eq!(owner_requests(&h), vec![json!({"mail_id": null})]);
+}
+
+fn expired_line(recipient: &str) -> WorkerLine {
+    info_line(format!("Cross-session message expired without approval (recipient: @{recipient}). It was never approved, so it wasn't delivered and nothing is waiting in that session."))
+}
+
+#[tokio::test]
+async fn _7968_確認框沒人按就收掉_告訴寄件人沒送進去_之後的放行和拒絕不會算到它頭上() {
+    let mut h = harness(&[("T-乙", "idle")]).await;
+    forward_from(&mut h, 1, "W-甲", T0).await;
+    h.core.on_worker_line(held_line("T-乙"), T0 + 2).await;
+    forward_from(&mut h, 2, "W-丙", T0 + 200_000).await;
+    h.core.on_worker_line(held_line("T-乙"), T0 + 200_002).await;
+    h.core.on_worker_line(expired_line("T-乙"), T0 + 300_002).await;
+    assert_eq!((told(&h, "W-甲", "太久沒有人按"), told(&h, "W-丙", "太久沒有人按")), (1, 0), "先到期的是最早卡住的那封");
+    h.core.on_worker_line(denied_line("T-乙"), T0 + 300_003).await;
+    assert_eq!((told(&h, "W-甲", "拒絕"), told(&h, "W-丙", "拒絕")), (0, 1));
+    forward_from(&mut h, 3, "W-戊", T0 + 400_000).await;
+    h.core.on_worker_line(expired_line("T-乙"), T0 + 400_002).await;
+    assert_eq!(told(&h, "W-戊", "太久沒有人按"), 0, "沒卡住過的不會被說成沒送進去");
+}
+
+#[tokio::test]
+async fn _7968_群組訊息的確認框沒人按_群組裡講沒送進去_不被卡住那則的冷卻擋掉() {
+    let mut h = harness(&[("T-視窗甲", "idle")]).await;
+    set_rooms(&h, vec![room(vec![rmsg(2, json!({"forMe": {"T-視窗甲": true}}))], json!([{"member": "T~T-視窗甲", "read_seq": 1}]))]);
+    h.core.pull_rooms(T0).await;
+    send_to(&mut h.core, &crate::bridge::rooms::room_uuid("R1", 2, "T~T-視窗甲"), "T-視窗甲", "toolu_2", T0 + 1).await;
+    h.core.on_worker_line(held_line("T-視窗甲"), T0 + 2).await;
+    h.core.on_worker_line(expired_line("T-視窗甲"), T0 + 300_002).await;
+    let posts: Vec<String> = h.fr.st.lock().unwrap().room_posts.iter().map(|p| p["body"].as_str().unwrap_or("").to_string()).collect();
+    assert_eq!(posts.len(), 2, "{posts:?}");
+    assert!(posts[1].contains("#2 沒有送進 T-視窗甲") && posts[1].contains("重新點名") && !posts[1].contains('@'), "{posts:?}");
+}
+
+#[tokio::test]
+async fn _7968_五分鐘內扣住很多則_到期的還是對回最早那一則() {
+    let mut h = harness(&[("T-乙", "idle")]).await;
+    for n in 1..=60u32 {
+        let now = T0 + u64::from(n) * 5_000;
+        forward_from(&mut h, n, if n == 1 { "W-甲" } else { "W-丙" }, now).await;
+        h.core.on_worker_line(held_line("T-乙"), now + 2).await;
+    }
+    h.core.on_worker_line(expired_line("T-乙"), T0 + 305_002).await;
+    assert_eq!((told(&h, "W-甲", "太久沒有人按"), told(&h, "W-丙", "太久沒有人按")), (1, 0));
 }

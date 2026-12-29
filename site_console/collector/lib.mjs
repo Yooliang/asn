@@ -1,4 +1,5 @@
 import { jobInfo, short, splitShard, workflowInfo } from './names.mjs';
+import { MAIN } from './queries.mjs';
 
 const FAILED = new Set(['FAILURE', 'TIMED_OUT', 'STARTUP_FAILURE', 'ACTION_REQUIRED']);
 const SKIPPED = new Set(['SKIPPED', 'NEUTRAL']);
@@ -22,6 +23,7 @@ export function toCheck(node) {
     id: node.databaseId ?? 0,
     workflow: run?.workflow?.name ?? '',
     event: run?.event ?? '',
+    round: node.checkSuite?.databaseId ?? 0,
     name: node.name ?? node.context ?? '',
     state: checkState(node),
     startedAt: node.startedAt ?? null,
@@ -57,8 +59,21 @@ export function settleAggregates(checks) {
   });
 }
 
+const flowOf = (c) => `${c.workflow}|${c.event}`;
+export function currentChecks(rawChecks) {
+  const last = new Map();
+  const rounds = new Map();
+  for (const c of rawChecks) {
+    const flow = flowOf(c);
+    last.set(flow, Math.max(last.get(flow) ?? 0, c.round));
+    rounds.set(`${flow}|${c.round}`, [...(rounds.get(`${flow}|${c.round}`) ?? []), c]);
+  }
+  const settled = [...rounds.values()].flatMap((round) => settleAggregates(latestChecks(round)));
+  return settleAggregates(latestChecks(settled.filter((c) => c.state !== 'cancel' || !c.round || c.round === last.get(flowOf(c)))));
+}
+
 export function tally(rawChecks) {
-  const checks = settleAggregates(latestChecks(rawChecks));
+  const checks = currentChecks(rawChecks);
   const count = (s) => checks.filter((c) => c.state === s).length;
   return {
     pass: count('pass'),
@@ -134,7 +149,9 @@ export function reviewStatus(comments, head) {
 }
 
 
-export function prStage({ t, seats, rejected, conflict, draft }) {
+export const underOf = ({ baseRefName, baseRef }) => (baseRefName === MAIN ? null : baseRef?.associatedPullRequests?.nodes[0]?.number ?? null);
+
+export function prStage({ t, seats, rejected, conflict, draft, under }) {
   if (t.fail > 0) return 'failed';
   if (rejected) return 'rejected';
   if (conflict) return 'conflict';
@@ -143,7 +160,8 @@ export function prStage({ t, seats, rejected, conflict, draft }) {
   if (t.cancel > 0) return 'cancelled';
   if (t.pass === 0) return 'empty';
   if (seats < 2) return 'review';
-  return draft ? 'draftReady' : 'ready';
+  if (draft) return 'draftReady';
+  return under ? 'stacked' : 'ready';
 }
 
 export function shortTitle(title) {
@@ -156,21 +174,32 @@ export function shortTitle(title) {
 const rollupChecks = (commit) =>
   (commit?.statusCheckRollup?.contexts?.nodes ?? []).filter((n) => n.name || n.context).map(toCheck);
 
+const versionOf = (node) => node.milestone?.title ?? '';
+
+export function olderByVersion(oldest, prs) {
+  const listed = new Set(prs.map((p) => p.n));
+  const left = oldest.filter((node) => !listed.has(node.number)).map(versionOf);
+  return [...new Set(left)].map((version) => ({ version, n: left.filter((v) => v === version).length }));
+}
+
 export function buildPr(node, wasConflict = false, review = reviewStatus) {
   const t = tally(rollupChecks(node.commits.nodes[0]?.commit));
   const { seats, rejected } = review(node.comments.nodes, node.headRefOid);
   const conflict = node.mergeable === 'CONFLICTING' || (node.mergeable === 'UNKNOWN' && wasConflict);
+  const under = underOf(node);
   const { failed, ...counts } = t;
   return {
     n: node.number,
     title: shortTitle(node.title),
     draft: node.isDraft,
+    version: versionOf(node),
     ...counts,
     failed,
     seats,
     rejected,
     conflict,
-    stage: prStage({ t, seats, rejected, conflict, draft: node.isDraft }),
+    ...(under ? { under } : {}),
+    stage: prStage({ t, seats, rejected, conflict, draft: node.isDraft, under }),
   };
 }
 
@@ -249,7 +278,7 @@ function owner(run, ctx) {
   return { who: 'pr', pr, old: head !== undefined && head !== run.head_sha, ...(head === undefined ? { closed: true } : {}) };
 }
 
-export function buildNow({ runs, checksBySuite, typical, ctx, now }) {
+export function buildNow({ runs, checksBySuite, spots = new Map(), typical, ctx, now }) {
   const running = [];
   const queued = [];
   let stuck = { n: 0, since: 0 };
@@ -266,7 +295,7 @@ export function buildNow({ runs, checksBySuite, typical, ctx, now }) {
       queued.push({ id: `r${run.id}`, ...who, label: `${flow.label}（整組）`, kind: flow.kind, since: created });
     }
     for (const c of active) {
-      const base = { id: `c${c.id}`, ...who, ...jobInfo(c.workflow || run.name, c.name) };
+      const base = { id: `c${c.id}`, ...who, ...jobInfo(c.workflow || run.name, c.name), ...(spots.has(c.id) ? { own: spots.get(c.id) } : {}) };
       const at = ms(c.startedAt) || created;
       if (c.state === 'queue') queued.push({ ...base, since: at });
       else running.push({ ...base, start: at, typ: typical.get(`${c.workflow || run.name}|${splitShard(c.name).base}`) ?? null });

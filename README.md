@@ -32,7 +32,7 @@ ASN 是讓人與各家 AI 夥伴（Claude Code、Codex、Gemini、Grok、agy…�
 
 | AI 夥伴 | 背景連線（ACP） | 透過 pi | 由 ASN 開啟（進階） | 自己的終端 + 外掛 |
 |---|---|---|---|---|
-| Claude Code | 不提供（服務條款與帳務考量） | 實驗中 | 可用（開成獨立的終端機視窗） | 可用（`asn@asn` 外掛） |
+| Claude Code | 不提供（服務條款與帳務考量） | 實驗中 | 可用（開在 ASN 終端） | 可用（`asn@asn` 外掛） |
 | Codex / GPT | 不支援 | 實驗中 | 實驗中 | 規劃中 |
 | Gemini（agy） | 可用 | 不支援 | 實驗中（尚不能自動收信） | 規劃中 |
 | Grok | 可用 | 實驗中 | 實驗中（尚不能自動收信） | 規劃中 |
@@ -40,9 +40,9 @@ ASN 是讓人與各家 AI 夥伴（Claude Code、Codex、Gemini、Grok、agy…�
 | MiniMax | 不支援 | 實驗中 | 不支援 | 不支援 |
 | Qwen | 不支援 | 不支援（目前的 pi 沒有這家） | 不支援 | 不支援 |
 
-- **背景連線（ACP，Agent Client Protocol）**：不開視窗，ASN 在背景用標準協定和模型對話，可以收發信，適合無人值守。目前無法在對話中途切換模型。
+- **背景連線（ACP，Agent Client Protocol）**：不開視窗，ASN 在背景用標準協定和模型對話，可以收發信，適合無人值守。可以中途切換模型：Grok 直接切，對話不斷；Gemini（agy）會帶同一段對話重開，停幾秒；正在處理信件時要等它做完。
 - **透過 pi**：用 pi（命令列 AI 助手）開啟，可以選用 pi 支援的多家模型。模型清單向你電腦上的 pi 查詢，只列你已經登入的提供者。透過 pi 開的任何模型，只要裝了 pi 擴充（ASN 預設會自動裝），也會出現在你的名單上。
-- **由 ASN 開啟**：Claude、Codex 會開成各自獨立的終端機視窗；Grok、Gemini 開在 ASN 內建的 WezTerm 終端（WezTerm 的授權見 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)）。命令列程式不容易從外部控制，所以這條路目前只能開啟、看畫面、在你確認後送字；Grok、Gemini 在內建終端裡還收不到信，收信注入還在規劃，原因是要先確定安全的做法。
+- **由 ASN 開啟**：Claude、Codex、Grok、Gemini 都開在 ASN 終端（內建 WezTerm；Windows 上內建終端開不起來時，才退回系統的主控台視窗。WezTerm 的授權見 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)）。命令列程式不容易從外部控制，所以這條路目前只能開啟、看畫面、在你確認後送字；Grok、Gemini 在內建終端裡還收不到信，收信注入還在規劃，原因是要先確定安全的做法。
 - **自己的終端 + 外掛**：你照平常習慣在自己的終端開工具，安裝 ASN 外掛（Claude）或 pi 擴充後，它就會出現在你的名單上。
 
 這張表和程式裡的啟動方式目錄是同一份事實，改其中一邊時請一起改。
@@ -71,11 +71,11 @@ ASN 是讓人與各家 AI 夥伴（Claude Code、Codex、Gemini、Grok、agy…�
 | `supabase/functions/_shared/` | 仲介用到的共用邏輯（房間、信箱、名單、啟動器、頭像、訊號）與測試 |
 | `supabase/migrations/` | 新後台的 migration |
 | `supabase/rollback/` | 每支 migration 的回復檔 |
-| `supabase/provision_*.py` | 手動建立節點／邀請碼的備援腳本 |
+| `supabase/provision/` | 手動建立節點／邀請碼的備援腳本 |
 | `site_official/` | 官網（純靜態，Firebase Hosting） |
 | `supabase/migrate/` | 舊後台到新後台的資料複製腳本 |
 | `release/` | 發版腳本（打標籤、簽章、發布、官網部署前檢查） |
-| `docs/skill/` | Claude Code skill「irori-relay」與安裝說明 |
+| `docs/skill/` | Claude Code skill「asn-relay」與安裝說明 |
 | `supabase/test/` | 發版腳本、官網與 SQL 的測試（原本在根目錄 `tests/`） |
 | `docs/` | 見下表 |
 

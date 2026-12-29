@@ -24,7 +24,7 @@ impl Core {
             self.log.line(&format!("id={} to={to}: self-pull window did not collect it in {} h, bounced", m.id, AWAIT_GRACE_MS / 3_600_000));
             if !quiet {
                 let text = format!("「{to}」要自己收信，這封放了 {} 小時都沒有被收走，退回給你。要找它，請等它上線收信後再寄，或改用別的方式聯絡。", AWAIT_GRACE_MS / 3_600_000);
-                self.send_back(&o, &text, None, Some(false)).await;
+                self.send_back_kept(&o, &text, None, Some(false)).await;
             }
             self.ack_ids(&[m.id.clone()]).await;
             self.self_pull_first.remove(&m.id);
@@ -121,6 +121,26 @@ impl Core {
             let f = self.cfg.work_dir.join("sent").join(n);
             std::fs::read_to_string(f).ok().and_then(|s| s.trim().parse::<u64>().ok()).map(|t| t >= p.t0).unwrap_or(false)
         })
+    }
+
+    pub(super) fn drop_sent_marks_after(&self, now: u64) {
+        let marks = match std::fs::read_dir(self.cfg.work_dir.join("sent")) {
+            Ok(rd) => rd,
+            Err(e) => {
+                if e.kind() != std::io::ErrorKind::NotFound {
+                    self.log.line(&format!("sent marks not checked after the clock change: {e}"));
+                }
+                return;
+            }
+        };
+        for e in marks.flatten() {
+            let later = std::fs::read_to_string(e.path()).ok().and_then(|s| s.trim().parse::<u64>().ok()).is_some_and(|t| t >= now);
+            if later {
+                if let Err(err) = std::fs::remove_file(e.path()) {
+                    self.log.line(&format!("sent mark from before the clock change not removed: {err}"));
+                }
+            }
+        }
     }
 
     pub(super) fn prune_marks(&mut self) {

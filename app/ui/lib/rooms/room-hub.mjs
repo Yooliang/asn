@@ -1,24 +1,49 @@
-// 群組對話的資料中樞（電腦版與手機版共用）：群組列表、各群組的對話記錄、待主持人確認的卡片、發言與同意／拒絕。
-// 不碰 DOM；後台的呼叫經 invoke（Rust 指令）與 groupApi。發言與主持人確認都要本人簽章，由 Rust 端帶憑證，這裡拿不到。
-// reactive 由頁面帶進來（Vue 的 reactive），測試用預設的原物件。
-import { confirmCards } from './groups.mjs'
-import { ROOM_BACK_MAX, ROOM_FIRST_LOAD, ROOM_KEEP_MAX, ROOM_LOAD_FAIL_TEXT, applyReads, applyWakes, hasPendingReads, hasPendingWakes, mergeRoomLog, memberIdentity, needsRead, postError, readSince, roomErrorText, roomItems, roomLog } from '../mobile/mobile-rooms.mjs'
-import { groupErrorText } from './groups.mjs'
+import { confirmCards, decidedCard } from './groups.mjs'
+import { ROOM_BACK_MAX, ROOM_FIRST_LOAD, ROOM_KEEP_MAX, ROOM_LOAD_FAIL_TEXT, ROOM_READ_MAX, WAKE_WAIT_MS, applyReads, applyWakes, currentNames, hasPendingReads, hasPendingWakes, mergePartRooms, mergeRoomLog, memberIdentity, needsRead, postError, readSince, readerIdentity, roomAttachErrorText, roomErrorText, roomItems, roomLog, roomsLoginLost, roomsUnsigned, speakerUnknown } from '../mobile/mobile-rooms.mjs'
+import { groupErrorText, memberPartners } from './groups.mjs'
 import { offlineNames } from './group-offline.mjs'
+import { newClientId } from '../core/client-id.mjs'
+import { sinceMs } from '../core/paced-query.mjs'
+import { createSendOrder } from '../chat/send-order.mjs'
 import { makeRoomApi } from '../core/tauri.mjs'
+import { withLedger } from '../link/ledger-rooms.mjs'
 import { tableRecordRow } from '../notice/notify-sinks.mjs'
-import { nextCardRequest } from './card-submit.mjs'
+import { nextCardRequest, recallCards } from './card-submit.mjs'
+import { latestCall } from '../core/latest-call.mjs'
+import { createReadAgain } from './read-again.mjs'
+import { msgOf } from '../notice/plain-errors.mjs'
 
 const CARD_GONE = /\b(already_decided|expired|not_found|ai_left)\b/
 const CARD_STALE = /\bcard_empty\b/
 
+const cleanNames = list => (Array.isArray(list) ? list : []).map(n => (typeof n === 'string' ? n.trim() : '')).filter(Boolean)
+
 export function unmatchedNote(r) {
-  const names = (Array.isArray(r?.unmatched) ? r.unmatched : []).map(n => (typeof n === 'string' ? n.trim() : '')).filter(Boolean)
+  const names = cleanNames(r?.unmatched)
   if (!names.length) return null
   return { many: names.length > 1, names: names.join('、') }
 }
 
+export function outOfCardsNote(r) {
+  const names = cleanNames(r?.out_of_cards)
+  return names.length ? { outOfCards: true, names: names.join('、') } : null
+}
+
+export function overLimitNote(r) {
+  const names = cleanNames(r?.over_limit)
+  return names.length ? { overLimit: true, names: names.join('、') } : null
+}
+
+function noteRow(n) {
+  if (n.fail) return tableRecordRow(n.fail.key, { text: n.fail.text }, { t: n.t, id: `fail-${n.fail.n}` })
+  const names = { names: n.names }
+  if (n.outOfCards) return tableRecordRow('room_out_of_cards', names, { t: n.t, id: `cards-${n.t}` })
+  if (n.overLimit) return tableRecordRow('room_mention_over', names, { t: n.t, id: `over-${n.t}` })
+  return tableRecordRow(n.many ? 'room_unmatched_many' : 'room_unmatched_one', names, { t: n.t, id: `unmatched-${n.t}` })
+}
+
 export const RECEIPTS_BACKGROUND_MS = 300_000
+export const UNSENT_KEEP_MS = 600_000
 
 export function createCardGate({ counter = null } = {}) {
   let prev = new Map()
@@ -44,38 +69,92 @@ export function createCardGate({ counter = null } = {}) {
   }
 }
 
-// visible(群組代號)：使用者現在正在看這個群組嗎（可回 Promise）；沒指定 mark 的讀取只有看著的那個才標已讀
-export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd = 'relay_room_read', postCmd = 'relay_room_post', attachCmd = 'relay_send_attachment', roomApi = null, photos = false, visible = () => true, now = () => Date.now(), reactive = x => x, onRooms = () => {}, onFail = () => {}, counter = null }) {
-  const api = roomApi ?? makeRoomApi(invoke, { readCmd, postCmd, attachCmd })   // 後端呼叫一律走 tauri.mjs 的具名出口；invoke 仍可注入（測試用）
-  const st = reactive({ rooms: [], loaded: false, err: false, signed: true, logs: {}, cards: {}, note: '', deciding: false, notices: {} })
+export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd = 'relay_room_read', postCmd = 'relay_room_post', attachCmd = 'relay_send_attachment', roomApi = null, gate = null, photos = false, visible = () => true, watched = visible, now = () => Date.now(), reactive = x => x, onRooms = () => {}, onFail = () => {}, counter = null }) {
+  const direct = roomApi ?? makeRoomApi(invoke, { readCmd, postCmd, attachCmd })
+  const api = gate ? withLedger(direct, gate) : direct
+  const st = reactive({ rooms: [], loaded: false, err: false, signed: true, late: false, logs: {}, cards: {}, note: '', deciding: {}, decideErr: {}, notices: {}, readErr: {} })
   const raw = id => st.rooms.find(r => r?.id === id) ?? null
-  // 目前離線的成員鍵（叫醒順序標籤把離線的畫灰色加「離線」，#1656）；讀不到成員就是空集合
   const offlineKeysOf = room => new Set(offlineNames(room?.members).map(n => n.key))
+  let part = false
+  const missed = ids => st.err || part || ids.some(id => st.readErr[id] && raw(id))
   const rows = (opts = {}) => roomItems(st.rooms, opts)
   const rowOf = id => rows().find(r => r.id === id) ?? null
-  const identityOf = id => memberIdentity(raw(id), selfNode, windowName)
+  const identityOf = id => memberIdentity(raw(id), selfNode, windowName, st.signed)
+  const readerOf = id => readerIdentity(raw(id), selfNode, windowName, st.signed)
 
+  const loadRooms = latestCall({
+    fetch: () => api.rooms(),
+    apply: r => {
+      const pushed = new Map(st.rooms.filter(x => x?.pushed === true).map(x => [x.id, x]))
+      part = roomsUnsigned(r) && !roomsLoginLost(r)
+      const got = Array.isArray(r?.rooms) ? r.rooms : []
+      st.rooms = (part ? mergePartRooms(st.rooms, got) : got).map(x => (pushed.get(x?.id)?.last_seq > x.last_seq ? pushed.get(x.id) : x))
+      st.err = false; st.loaded = true
+      st.signed = r?.signed !== false
+      st.late = r?.signed === false && r.reason === 'refresh_failed'
+      try { onRooms(r) } catch { console.warn('[ASN]', '群組提醒條（onRooms）出錯，不影響群組本身') }
+    },
+    fail: e => { st.err = true; try { onFail(e) } catch { console.warn('[ASN]', '群組失敗回呼（onFail）出錯，群組維持失敗狀態') } },
+  })
   async function refresh() {
     counter?.hit('list:refresh')
-    try {
-      const r = await api.rooms()
-      st.rooms = Array.isArray(r?.rooms) ? r.rooms : []
-      st.err = false; st.loaded = true
-      st.signed = r?.signed !== false   // 沒帶本人簽章（登入失效）：後台只回得出這台的群組，畫面要在原位說一句（#1764）
-      try { onRooms(r) } catch { console.warn('[ASN]', '群組提醒條（onRooms）出錯，不影響群組本身') }
-    } catch (e) { st.err = true; try { onFail(e) } catch { console.warn('[ASN]', '群組失敗回呼（onFail）出錯，群組維持失敗狀態') } }
+    await loadRooms()
     return st.rooms
   }
 
+  const inView = async id => (await Promise.resolve().then(() => watched(id)).catch(() => false)) === true
+
+  function absorb(room, r, standIn = false) {
+    const id = room.id
+    const mine = (room.mine ?? []).map(m => m?.member)
+    st.logs[id] = applyWakes(applyReads(mergeRoomLog(st.logs[id] ?? [], roomLog(r?.messages, mine, room.members, { photos })), r?.reads), r?.wakes, offlineKeysOf(room), memberPartners(room.members))
+    lastReceiptsAt[id] = now()
+    if (!standIn) st.cardAsks[id] = Array.isArray(r?.my_card_requests) ? r.my_card_requests : []
+  }
+
+  function countIn(room, messages) {
+    const fresh = messages.filter(m => m.seq > (room.last_seq ?? 0))
+    const last = fresh.at(-1)
+    if (!last) return
+    for (const m of room.mine ?? []) m.unread = (m.unread ?? 0) + fresh.filter(x => x.from !== m.member && x.from_kind !== 'system' && x.is_seed !== true).length
+    Object.assign(room, { last_seq: last.seq, last_at: last.at, last_from: last.from, last_from_name: last.from_name, last_from_kind: last.from_kind, last_body: String(last.body ?? '').slice(0, 120), pushed: true })
+  }
+
+  async function take(list, onChange = () => {}) {
+    let whole = true
+    const taken = []
+    for (const r of list) {
+      const room = raw(r.room), log = st.logs[r.room], first = r.messages[0].seq
+      if (!room || reading.has(r.room) || (log && first > (log.at(-1)?.seq ?? 0) + 1)) { whole = false; continue }
+      if (first > (room.last_seq ?? 0) + 1 || r.messages.some(m => m.from_kind === 'system')) whole = false
+      if (log) absorb(room, r)
+      countIn(room, r.messages)
+      api.landed?.(r.room, r.messages)
+      taken.push(r.room)
+    }
+    onChange(taken)
+    for (const id of taken) {
+      if (!st.logs[id]?.length || !(rowOf(id)?.unread > 0)) continue
+      if (!(await inView(id))) continue
+      await read(id)
+      onChange([id])
+    }
+    return whole
+  }
+
   let reading = new Set()
-  const lastReceiptsAt = {}   // 群組代號 → 上次問已讀的時間（一般讀取與補查都算）
+  const lastReceiptsAt = {}
   let noWakes = false
-  // 讀一個群組的新訊息（第一次讀最近 ROOM_FIRST_LOAD 則）；回 true＝有新資料
+  const owed = new Set()
+  const readFailText = e => (!st.signed && /\bnot_member\b/.test(msgOf(e)) ? '' : roomErrorText(e)) || ROOM_LOAD_FAIL_TEXT
+  const again = createReadAgain({ read: id => read(id, { force: true }) })
   async function read(id, { force = false, mark } = {}) {
     const room = raw(id), row = rowOf(id)
-    if (!room || !row || reading.has(id)) return false
-    const ident = identityOf(id)
-    if (!ident.key) { st.note = '這個群組裡沒有你的身分，沒辦法讀取。'; return false }
+    if (!room || !row) return false
+    if (reading.has(id)) { if (force || needsRead(st.logs[id] ?? [], row.lastSeq)) again.busy(id); return false }
+    const ident = readerOf(id)
+    if (!ident.key) { st.note = '這個群組裡沒有你的身分，沒辦法讀取。'; st.readErr[id] = st.note; return false }
+    if (owed.has(id) && !ident.standIn && st.signed) force = true
     const log = st.logs[id] ?? []
     const first = !log.length
     const unread = row.unread > 0
@@ -89,131 +168,178 @@ export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd 
     }
     reading.add(id)
     try {
-      // mark:false＝背景讀進來（例如重開還原的分頁）；沒指定就問這個群組現在是不是正在看（背景分頁、視窗看不到都不標已讀）
-      const seen = typeof mark === 'boolean' ? mark : (await Promise.resolve().then(() => visible(id)).catch(() => false)) === true
-      // 後台只在讀到新訊息時才標已讀：未讀還在就多讀最後一則
-      const since = unread && !first ? Math.max(0, readSince(log, row.lastSeq) - 1) : readSince(log, row.lastSeq)
-      const r = await api.read({ room: id, agent: ident.agent || null, since, limit: first ? ROOM_FIRST_LOAD : 200, mark: seen })
-      const mine = (room.mine ?? []).map(m => m?.member)
-      st.logs[id] = applyWakes(applyReads(mergeRoomLog(log, roomLog(r?.messages, mine, room.members, { photos })), r?.reads), r?.wakes, offlineKeysOf(room))
-      lastReceiptsAt[id] = now()
-      st.cardAsks[id] = Array.isArray(r?.my_card_requests) ? r.my_card_requests : []
+      const seen = ident.standIn ? false : typeof mark === 'boolean' ? mark : typeof mark === 'function' ? mark() : await inView(id)
+      const top = readSince(log, row.lastSeq)
+      const behind = !first && row.lastSeq - top > ROOM_READ_MAX
+      const since = behind ? row.lastSeq - ROOM_READ_MAX : unread && !first && row.lastSeq - top < ROOM_READ_MAX ? Math.max(0, top - 1) : top
+      const page = from => api.read({ room: id, agent: ident.agent || null, since: from, limit: first ? ROOM_FIRST_LOAD : ROOM_READ_MAX, mark: seen })
+      let r = await page(since)
+      const more = !first && r?.last_seq - since > ROOM_READ_MAX
+      if (more) r = await page(r.last_seq - ROOM_READ_MAX)
+      if ((behind || more) && r?.messages?.[0]?.seq > top + 1) st.logs[id] = []
+      absorb(room, r, ident.standIn)
+      if (ident.standIn) owed.add(id)
+      else { owed.delete(id); st.myCards[id] = Array.isArray(r?.my_cards) ? r.my_cards : null }
       if (seen) for (const m of room.mine ?? []) if (m.member === ident.key) m.unread = 0
       st.note = ''
+      delete st.readErr[id]
       return true
-    } catch (e) { st.note = roomErrorText(e) || ROOM_LOAD_FAIL_TEXT; return false } finally { reading.delete(id) }
+    } catch (e) { if (!st.signed) owed.add(id); st.note = readFailText(e); st.readErr[id] = st.note; return false } finally { reading.delete(id); again.ended(id, !st.readErr[id]) }
   }
 
-  // 點了群組訊息編號（#1530）、那一則還沒載入：從那一則的前一則往後讀，一直接到已載入最舊的那則（每次最多 200 則）。
-  // 不標已讀；比已載入最舊的舊太多（超過 ROOM_BACK_MAX 則）就不讀。回 { found, tooOld?, error? }
   async function loadBack(id, seq) {
     const room = raw(id)
     const has = () => (st.logs[id] ?? []).some(e => e?.seq === seq)
     if (!Number.isInteger(seq) || seq < 1 || !room) return { found: false }
     if (has()) return { found: true }
-    const ident = identityOf(id)
+    const ident = readerOf(id)
     if (!ident.key) return { found: false }
     const log = st.logs[id] ?? []
-    const oldest = log.length ? log[0].seq : (Number.isInteger(room.last_seq) ? room.last_seq + 1 : seq + 1)   // 讀到這一則之前為止（讀之前先定好，補進來的不會改它）
+    const oldest = log.length ? log[0].seq : (Number.isInteger(room.last_seq) ? room.last_seq + 1 : seq + 1)
     if (seq >= oldest) return { found: false }
     if (oldest - seq > ROOM_BACK_MAX) return { found: false, tooOld: true }
     const mine = (room.mine ?? []).map(m => m?.member)
+    const back = []
     let since = seq - 1
     try {
       while (since < oldest - 1) {
-        const r = await api.read({ room: id, agent: ident.agent || null, since, limit: Math.min(200, oldest - 1 - since), mark: false })
+        const r = await api.read({ room: id, agent: ident.agent || null, since, limit: Math.min(ROOM_READ_MAX, oldest - 1 - since), mark: false })
         const got = roomLog(r?.messages, mine, room.members, { photos })
         if (!got.length) break
-        st.logs[id] = mergeRoomLog(st.logs[id] ?? [], got, ROOM_KEEP_MAX)
+        back.push(...got)
         const top = Math.max(...got.map(e => e.seq))
         if (!(top > since)) break
         since = top
       }
     } catch { return { found: has(), error: true } }
-    return has() ? { found: true } : { found: false, tooOld: true }
+    const cur = st.logs[id] ?? []
+    if (cur.length && cur[0].seq > oldest) return { found: has(), error: true }
+    if (back.length) st.logs[id] = mergeRoomLog(cur, back, ROOM_KEEP_MAX)
+    return has() ? { found: true } : { found: false, tooOld: true, ...(back.length && cur.length >= ROOM_KEEP_MAX ? { full: true } : {}) }
   }
 
-  // 沒有新訊息時：自己發的訊息還有人沒讀，就問一次後台「已讀 N」有沒有變（不標已讀、只讀最後一則之後＝不會有訊息內容）
-  // 同一次呼叫也補晚到的叫醒順序（最近 10 分鐘內發出、還沒有順序的訊息）；後台只回已存的結果，不會重新排序
   async function refreshReceipts(id, ident, log, force = false) {
     const wakeWait = !noWakes && hasPendingWakes(log, now())
     if (!hasPendingReads(log) && !wakeWait) return false
-    // 背景群組（沒在看）5 分鐘才補查一次；看得見的每次都查，剛變成看得見的那一刻也馬上查（#2161 F3）
     const seen = (await Promise.resolve().then(() => visible(id)).catch(() => false)) === true
-    if (!force && !seen && Number.isFinite(lastReceiptsAt[id]) && now() - lastReceiptsAt[id] < RECEIPTS_BACKGROUND_MS) { counter?.hit('receipts:skippedBackground', id); return false }
+    if (!force && !seen && Number.isFinite(lastReceiptsAt[id]) && sinceMs(lastReceiptsAt[id], now()) < RECEIPTS_BACKGROUND_MS) { counter?.hit('receipts:skippedBackground', id); return false }
     lastReceiptsAt[id] = now()
     if (counter) { if (hasPendingReads(log)) counter.hit('receipts:reads', id); if (wakeWait) counter.hit('receipts:wakes', id) }
     try {
       const r = await api.read({ room: id, agent: ident.agent || null, since: log[log.length - 1].seq, limit: 1, mark: false })
-      if (wakeWait && !Array.isArray(r?.wakes)) noWakes = true   // 舊後台沒有這個欄位：不再為順序而問
+      if (wakeWait && !Array.isArray(r?.wakes)) noWakes = true
       const cur = st.logs[id] ?? log
-      const next = applyWakes(applyReads(cur, r?.reads), r?.wakes, offlineKeysOf(raw(id)))
+      const next = applyWakes(applyReads(cur, r?.reads), r?.wakes, offlineKeysOf(raw(id)), memberPartners(raw(id)?.members))
       if (next !== cur) { st.logs[id] = next; return true }
-    } catch { /* 舊後台或暫時連不上：維持原樣；背景補查已讀，出口已把失敗寫進 log，不必再提醒使用者 */ }
+    } catch (e) { console.info('[ASN] room receipts refresh failed', String(e?.message ?? e)) }
     return false
   }
 
+  const markCards = (id, cards = st.cards[id]) => {
+    for (const c of cards ?? []) {
+      if (c.status === 'pending' || !st.decideErr[c.id]) continue
+      if (st.note === st.decideErr[c.id]) st.note = ''
+      delete st.decideErr[c.id]
+    }
+    st.cards[id] = (cards ?? []).map(c => ({ ...c, error: st.decideErr[c.id] ?? '', busy: st.deciding[c.id] === true }))
+  }
+  const anyUnread = () => rows().some(r => r.unread > 0)
+  async function awaitingReads() {
+    const since = now() - WAKE_WAIT_MS
+    for (const [id, log] of Object.entries(st.logs)) if (raw(id) && hasPendingReads(log.filter(e => e?.t > since)) && await inView(id)) return true
+    return false
+  }
+
+  const cardLoads = {}
   async function loadCards(id, why = 'other') {
     if (!raw(id)) return
     counter?.hit(`cards:${why}`, id)
-    try { const r = await groupApi.confirmList(id); st.cards[id] = confirmCards(r?.confirms) } catch { /* 舊後台沒有這個動作：不顯示卡片；出口已把失敗寫進 log */ }
+    cardLoads[id] ??= latestCall({ fetch: () => groupApi.confirmList(id), apply: r => { if (r) markCards(id, confirmCards(r.confirms)) }, fail: () => {} })
+    await cardLoads[id]()
   }
 
-  // 打開一個群組：讀訊息與確認卡片
-  async function open(id, { mark } = {}) { await refresh(); await Promise.all([read(id, { force: true, mark }), loadCards(id)]) }
+  async function open(id, { mark } = {}) { await refresh(); await Promise.all([read(id, { force: true, mark }), loadCards(id)]); recallCards(st, id) }
 
+  const postStop = (id, text, identity) => (st.loaded && !speakerUnknown(raw(id), identity, st.signed) ? postError(text, { signedIn: true, identity }) : ROOM_LOAD_FAIL_TEXT)
+  const inOrder = createSendOrder()
   async function post(id, text, opts = {}) {
     const ident = identityOf(id)
-    const err = postError(text, { signedIn: true, identity: ident })
+    const err = postStop(id, text, ident)
     if (err) { st.note = err; return false }
+    const reply = Number.isInteger(opts?.replySeq) && opts.replySeq > 0 ? { reply_to: opts.replySeq } : {}
+    const key = opts?.clientId ?? postKeyOf(id, text, reply)
     try {
-      const reply = Number.isInteger(opts?.replySeq) && opts.replySeq > 0 ? { reply_to: opts.replySeq } : {}
-      const r = await api.post({ room: id, body: text, ...(ident.agent ? { from_agent: ident.agent } : {}), ...reply })
+      const r = await inOrder(id, () => api.post({ room: id, body: text, ...(ident.agent ? { from_agent: ident.agent } : {}), ...reply, client_id: key }))
+      unsent.delete(id)
+      opts?.sent?.(r?.seq)
       st.note = ''
-      const warn = unmatchedNote(r)
-      if (warn) st.notices[id] = [...(st.notices[id] ?? []), { seq: Number.isInteger(r?.seq) ? r.seq : null, ...warn, t: now() }].slice(-20)
+      noteMissed(id, r)
       await refresh(); await read(id, { force: true })
       return true
-    } catch (e) { st.note = roomErrorText(e); return false }
+    } catch (e) { unsent.set(id, { text, reply: reply.reply_to, key, t: now() }); st.note = roomErrorText(e); return false }
+  }
+
+  function noteMissed(id, r) {
+    const warns = [unmatchedNote(r), overLimitNote(r), outOfCardsNote(r)].filter(Boolean)
+    if (warns.length) st.notices[id] = [...(st.notices[id] ?? []), ...warns.map(w => ({ seq: Number.isInteger(r?.seq) ? r.seq : null, ...w, t: now() }))].slice(-20)
+  }
+
+  const unsent = new Map()
+  function postKeyOf(id, text, reply) {
+    const last = unsent.get(id)
+    return last && now() - last.t < UNSENT_KEEP_MS && last.text === text && last.reply === reply.reply_to ? last.key : newClientId()
+  }
+
+  let failSeq = 0
+  function noteFail(id, key, text, seq = null) {
+    failSeq += 1
+    st.notices[id] = [...(st.notices[id] ?? []), { seq, after: seq ?? st.logs[id]?.at(-1)?.seq ?? raw(id)?.last_seq ?? 0, fail: { key, text, n: failSeq }, t: now() }].slice(-20)
   }
 
   function view(id) {
-    const log = st.logs[id] ?? [], notes = st.notices[id]
+    const log = currentNames(st.logs[id] ?? [], raw(id)?.members), notes = st.notices[id]
     if (!notes?.length) return log
-    const sys = n => tableRecordRow(n.many ? 'room_unmatched_many' : 'room_unmatched_one', { names: n.names }, { t: n.t, id: `unmatched-${n.t}` })
-    const seqs = new Set(log.map(e => e.seq))
-    const tail = notes.filter(n => n.seq === null || !seqs.has(n.seq))
-    return [...log.flatMap(e => [e, ...notes.filter(n => n.seq === e.seq).map(sys)]), ...tail.map(sys)]
+    const placed = notes.map(n => ({ fail: Boolean(n.fail), row: noteRow(n), at: n.fail ? log.findLastIndex(e => e.seq <= n.after) : log.findIndex(e => e.seq === n.seq) }))
+    const rows = keep => placed.filter(keep).map(p => p.row)
+    return [...rows(p => p.at < 0 && p.fail), ...log.flatMap((e, i) => [e, ...rows(p => p.at === i)]), ...rows(p => p.at < 0 && !p.fail)]
   }
 
-  // 在群組傳照片或檔案：Rust 端上傳後以本人簽章發言（附件編號由 Rust 填，前端不能自填）
   async function postAttachment(id, item, caption = '') {
     const ident = identityOf(id)
-    const err = postError('附件', { signedIn: true, identity: ident })
+    const err = postStop(id, '附件', ident)
     if (err) { st.note = err; return false }
     if (!item?.data) { st.note = '沒有內容'; return false }
     try {
-      await api.attach({ room: id, ...(ident.agent ? { from_agent: ident.agent } : {}), kind: item.kind === 'file' ? 'file' : 'image', caption: String(caption ?? '').trim(), name: item.name, data: item.data, width: item.width, height: item.height, thumb: item.thumb || undefined })
+      const sent = await api.attach({ room: id, ...(ident.agent ? { from_agent: ident.agent } : {}), kind: item.kind === 'file' ? 'file' : 'image', caption: String(caption ?? '').trim(), name: item.name, data: item.data, width: item.width, height: item.height, thumb: item.thumb || undefined, ...(Number.isInteger(item.reply_to) && item.reply_to > 0 ? { reply_to: item.reply_to } : {}), ...(item.client_id ? { client_id: item.client_id } : {}) })
+      if (typeof sent?.missing_note === 'string' && sent.missing_note) noteFail(id, 'attach_lack', sent.missing_note, Number.isInteger(sent.seq) ? sent.seq : null)
       st.note = ''
+      noteMissed(id, sent)
       await refresh(); await read(id, { force: true })
       return true
-    } catch (e) { st.note = roomErrorText(e); return false }
+    } catch (e) { st.note = roomAttachErrorText(e); return false }
   }
 
-  // 主持人按「同意」「拒絕」：後台用本人簽章核對，不是主持人或沒簽章會被擋
   async function decide(id, cardId, approve) {
-    if (st.deciding) return false
-    st.deciding = true
+    if (st.deciding[cardId]) return false
+    st.deciding[cardId] = true
+    delete st.decideErr[cardId]
+    markCards(id)
     try {
       await groupApi.confirmDecide(id, cardId, approve === true)
       st.note = ''
+      markCards(id, decidedCard(st.cards[id], cardId, approve === true))
       await Promise.all([loadCards(id), read(id, { force: true })])
       return true
-    } catch (e) { st.note = groupErrorText(e); await loadCards(id); return false } finally { st.deciding = false }
+    } catch (e) {
+      st.note = groupErrorText(e)
+      st.decideErr[cardId] = st.note
+      await loadCards(id)
+      return false
+    } finally { delete st.deciding[cardId]; markCards(id) }
   }
 
-  Object.assign(st, { cardAsks: {}, cardSkip: {}, cardErr: {}, cardBusy: {} })
-  const cardAskOf = id => nextCardRequest(st.cardAsks[id], new Set(Object.keys(st.cardSkip)), now())
+  Object.assign(st, { cardAsks: {}, myCards: {}, cardSkip: {}, cardLater: {}, cardErr: {}, cardBusy: {} })
+  const cardAskOf = id => nextCardRequest(st.cardAsks[id], new Set([...Object.keys(st.cardSkip), ...Object.keys(st.cardLater)]), now())
   function cardViewOf(id) {
     const request = cardAskOf(id)
     if (!request) return null
@@ -221,7 +347,9 @@ export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd 
     return { request, busy: st.cardBusy[request.id] === true, error: err?.text ?? '', gone: err?.gone === true }
   }
   function skipCard(id, reqId) {
-    if (typeof reqId === 'string' && reqId) st.cardSkip[reqId] = true
+    if (typeof reqId !== 'string' || !reqId) return
+    if (st.cardErr[reqId]?.gone) st.cardSkip[reqId] = true
+    else st.cardLater[reqId] = id
   }
   async function cardSubmit(id, reqId, submit) {
     if (typeof reqId !== 'string' || !reqId || st.cardBusy[reqId]) return false
@@ -243,5 +371,15 @@ export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd 
     return true
   }
 
-  return { st, raw, rows, rowOf, identityOf, refresh, read, loadBack, loadCards, open, view, post, postAttachment, decide, cardAskOf, cardViewOf, skipCard, cardSubmit }
+  async function loadOlder(id) {
+    const oldest = () => st.logs[id]?.[0]?.seq ?? 0
+    const from = oldest(), had = st.logs[id]?.length ?? 0
+    if (from <= 1) return { more: false, added: 0 }
+    const r = await loadBack(id, Math.max(1, from - ROOM_FIRST_LOAD))
+    const added = oldest() < from ? st.logs[id].length - had : 0
+    if (r.error && !added) return { more: true, added: 0, error: true }
+    return { more: added > 0 && oldest() > 1, added, ...(!added && r.full ? { full: true } : {}) }
+  }
+
+  return { st, raw, missed, rows, rowOf, identityOf, refresh, read, whenReadAgain: again.when, anyUnread, awaitingReads, take, loadBack, loadOlder, loadCards, open, view, noteFail, post, postAttachment, decide, cardAskOf, cardViewOf, skipCard, cardSubmit }
 }

@@ -20,9 +20,9 @@ const members = [
 ].map(withCodes)
 const run = (op, phase, text) => ({ op, name: '小書', seq: 3, view: { phase, done: phase !== 'working', text } })
 
-test('#2425 P9 改名、切換模型、關閉、換班接手、喚醒、重開做完（成功與失敗）都留一行（#2036）；詳情與移除成功不留', () => {
-  assert.deepEqual([...OP_RECORD_ON_DONE].sort(), ['close', 'handover', 'model', 'rename', 'restart', 'resume'])
-  for (const op of ['rename', 'model', 'close', 'handover', 'resume', 'restart']) {
+test('#2425 P9 改名、切換模型、關閉、換班接手、喚醒、重開、停下這一輪、開新對話做完（成功與失敗）都留一行（#2036）；詳情與移除成功不留', () => {
+  assert.deepEqual([...OP_RECORD_ON_DONE].sort(), ['close', 'handover', 'interrupt', 'model', 'new_chat', 'rename', 'restart', 'resume'])
+  for (const op of ['rename', 'model', 'close', 'handover', 'resume', 'restart', 'interrupt', 'new_chat']) {
     assert.equal(opWantsRecord(op, 'done'), true, `${op} 成功`)
     assert.equal(opWantsRecord(op, 'failed'), true, `${op} 失敗`)
     assert.equal(opWantsRecord(op, 'working'), false, `${op} 進行中`)

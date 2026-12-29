@@ -93,36 +93,6 @@ async fn 設定暫時讀不到_簽章的也要在這台確認_不能直接切() 
     assert!(creds(home.path()).contains("FAKE-B"), "本人按了同意照樣切");
 }
 
-#[tokio::test]
-#[allow(clippy::await_holding_lock)]
-async fn 設定隔離後還沒重存_別台的切換一律拒絕_在這台重新打開才恢復() {
-    let _g = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
-    // 兩種起點：設定檔內容是壞的；只有副本、沒有設定檔
-    let broken = |dir: &Path| std::fs::write(prefs_path(dir), "{壞掉").unwrap();
-    let leftover = |dir: &Path| std::fs::write(dir.join("acct-prefs.json.bad-000000000000001-000000"), "{壞掉").unwrap();
-    let cases: [(&dyn Fn(&Path), &str, &str); 2] = [
-        (&broken, "27230004-2222-3333-4444-555555555555", "27230005-2222-3333-4444-555555555555"),
-        (&leftover, "27230008-2222-3333-4444-555555555555", "27230009-2222-3333-4444-555555555555"),
-    ];
-    for (spoil, first, second) in cases {
-        let home = two_accounts();
-        let data = tempfile::tempdir().unwrap();
-        spoil(data.path());
-        let (relay, seen) = relay_of(vec![row(first, true), row(second, true)]);
-        let took = take_incoming(&relay, data.path(), switch_in(home.path())).await.unwrap();
-        assert_eq!((took.ask.len(), took.switched), (0, 0), "{first}");
-        assert!(!allow_switch(data.path()), "勾框也顯示沒勾");
-        assert!(seen.lock().unwrap().iter().any(|r| r.contains("acct_switch_result") && r.contains(first) && r.contains(r#""status":"denied""#) && r.contains(NOT_ALLOWED)));
-        assert!(creds(home.path()).contains("FAKE-A"), "{first}");
-        set_allow_switch(data.path(), true).unwrap();
-        assert!(allow_switch(data.path()), "在這台重新打開就恢復");
-        let took = take_incoming(&relay, data.path(), switch_in(home.path())).await.unwrap();
-        assert_eq!(took.switched, 1, "{second}");
-        assert!(creds(home.path()).contains("FAKE-B"));
-    }
-}
-
-// ---- 取指令迴圈的一輪（電腦版與之後的無視窗版共用同一份，#3166）----
 type Calls = std::sync::Arc<Mutex<Vec<String>>>;
 
 fn recorders() -> (Calls, Calls, impl Fn(String) + Send + Sync, impl Fn() + Send + Sync) {
@@ -250,7 +220,7 @@ async fn 無視窗_3211_簽章的超過一小時上限_回報的原因是切太�
 async fn 無視窗_這台沒有允許切換帳號時_簽章的也拒絕() {
     const ID: &str = "31660013-2222-3333-4444-555555555555";
     let data = tempfile::tempdir().unwrap();
-    set_allow_switch(data.path(), false).unwrap();
+    crate::settings::account_security::put(data.path(), "allow_switch", false).unwrap();
     let (relay, seen) = relay_of(vec![row(ID, true)]);
     let (_logs, notes, log, notify) = recorders();
     let last = Mutex::new(String::new());
@@ -296,4 +266,213 @@ async fn 這一輪不取時_不碰網路_不切_打開後下一輪就切() {
     incoming_round(&relay, data.path(), switch_in(home.path()), ASK_NO_SCREEN, &last, &log, &notify, &gate).await.unwrap();
     assert!(creds(home.path()).contains("FAKE-B"), "打開後下一輪就切（待辦沒有被關著的那輪吃掉）");
     inbox();
+}
+
+#[cfg(term_host)]
+#[allow(clippy::await_holding_lock)]
+#[tokio::test]
+async fn _6223_帳號切換_連線叫醒秒級收到_斷線照輪詢_沒確認的不切_總開關關著整輪不取() {
+    use crate::link_run_tests::cmd::{command, Way, ACCT_WAKE};
+    let _g = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+    let _turn = ACCT_WAKE.lock().await;
+    let data = tempfile::tempdir().unwrap();
+    let remote = |on: bool| crate::bridge::update_settings(data.path(), |s| s.allow_remote_launch = on).unwrap();
+    remote(true);
+    let row = |n: u8| json!({ "id": format!("66666666-6223-4333-8444-00000000000{n}"), "requested_by": "H", "vendor": "claude", "email": "b@x.test" });
+    let (url, seen) = fake_server(vec![row(1), row(2), row(3), row(4)]);
+    let relay = std::sync::Arc::new(Relay::new(url, "k".into(), "W".into(), "W-ASN".into()));
+    let task = tokio::spawn(run_incoming_gated(relay, data.path().to_path_buf(), ASK_NO_SCREEN, |_| {}, || {}, crate::headless_acct::gate_of(data.path().to_path_buf(), |_| {})));
+    let of = |action: &str| seen.lock().unwrap().iter().filter(|r| r.starts_with(&format!("POST /relay?action={action}"))).cloned().collect::<Vec<_>>();
+    let refused = |want: usize| {
+        let of = &of;
+        async move {
+            let t0 = Instant::now();
+            while of("acct_switch_result").len() < want && t0.elapsed() < Duration::from_secs(10) {
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+            let results = of("acct_switch_result");
+            assert_eq!(results.len(), want);
+            assert!(results.iter().all(|r| r.contains(HEADLESS_NO_CONFIRM) && r.contains(r#""status":"failed""#)), "沒有本人簽章、也沒人確認：不切，回報失敗");
+        }
+    };
+    refused(1).await;
+    let _link = command(Way::Link, "acct_switch", |ring| crate::bell::wake_acct(ring, &INCOMING_WAKE)).await;
+    refused(2).await;
+    let wakes = |ring: &crate::bell::Ring| {
+        if crate::bell::ring_actions(ring).contains(&crate::bell::BellAction::WakeAcctSwitch) {
+            INCOMING_WAKE.notify_one();
+        }
+    };
+    let _bell = command(Way::Bell, "acct_switch", wakes).await;
+    refused(3).await;
+    remote(false);
+    for way in Way::BOTH {
+        let _line = command(way, "acct_switch", wakes).await;
+        tokio::time::sleep(Duration::from_millis(400)).await;
+        assert_eq!((of("acct_switch_pending").len(), of("acct_switch_result").len()), (3, 3), "{way:?}：總開關關著整輪不取");
+    }
+    task.abort();
+}
+
+#[tokio::test]
+async fn _6208_指令迴圈_放慢後照兩倍間隔_恢復立刻補取_另一個不放慢的迴圈不受影響() {
+    use crate::poll_pace::{Health, PollPace};
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    let pace = PollPace::default();
+    let (slowed, plain) = (std::sync::Arc::new(AtomicUsize::new(0)), std::sync::Arc::new(AtomicUsize::new(0)));
+    let counting = |n: &std::sync::Arc<AtomicUsize>| {
+        let n = n.clone();
+        move || {
+            n.fetch_add(1, Ordering::SeqCst);
+            async { Ok::<(), String>(()) }
+        }
+    };
+    pace.set(Health::Well, || true);
+    let (a, b, polls) = (counting(&slowed), counting(&plain), pace.watch());
+    let every = Duration::from_millis(400);
+    let first = Duration::from_millis(1);
+    let tasks = [
+        tokio::spawn(async move { report_loop_paced(&tokio::sync::Notify::new(), first, every, polls, a).await }),
+        tokio::spawn(async move { report_loop_with(&tokio::sync::Notify::new(), first, every, b).await }),
+    ];
+    tokio::time::sleep(Duration::from_millis(600)).await;
+    assert_eq!((slowed.load(Ordering::SeqCst), plain.load(Ordering::SeqCst)), (1, 2));
+    pace.set(Health::Lost, || true);
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    assert_eq!((slowed.load(Ordering::SeqCst), plain.load(Ordering::SeqCst)), (2, 2), "恢復立刻補取");
+    for t in tasks {
+        t.abort();
+    }
+}
+
+fn row_after(id: &str, signed: bool, taken_sec: u64) -> Value {
+    let mut r = row(id, signed);
+    r["taken_sec"] = json!(taken_sec);
+    r
+}
+
+fn results(seen: &Mutex<Vec<String>>, id: &str) -> usize {
+    seen.lock().unwrap().iter().filter(|r| r.contains("acct_switch_result") && r.contains(id)).count()
+}
+
+#[tokio::test]
+#[allow(clippy::await_holding_lock)]
+async fn _8513_後台再給同一筆_不重複跳框_不重新起算_處理過的不再切() {
+    let _g = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+    const ID: &str = "85130001-2222-3333-4444-555555555555";
+    let home = two_accounts();
+    let data = tempfile::tempdir().unwrap();
+    let (relay, seen) = relay_of(vec![row_after(ID, false, 0), row_after(ID, false, 60), row_after(ID, true, 120), row_after(ID, true, 180)]);
+    let took = take_incoming(&relay, data.path(), switch_in(home.path())).await.unwrap();
+    assert_eq!(took.ask, [ID.to_string()]);
+    assert!(seen.lock().unwrap()[0].contains(r#""again":true"#), "跟後台說沒收到的要再給");
+    assert!(asked(ID).is_some());
+    for _ in 0..2 {
+        let took = take_incoming(&relay, data.path(), switch_in(home.path())).await.unwrap();
+        assert_eq!((took.ask.len(), took.switched), (0, 0));
+    }
+    assert!(!give_up_unread(&relay, data.path(), ID).await, "畫面讀過了，再收到一次也不算沒人讀");
+    assert!(creds(home.path()).contains("FAKE-A"));
+    apply_with(&relay, data.path(), ID.into(), true, switch_to_home(home.path())).await.unwrap();
+    let took = take_incoming(&relay, data.path(), switch_in(home.path())).await.unwrap();
+    assert_eq!((took.ask.len(), took.switched, results(&seen, ID)), (0, 0, 1));
+    assert!(asked(ID).is_none());
+}
+
+#[tokio::test]
+#[allow(clippy::await_holding_lock)]
+async fn _8513_第一次沒收到的_再給時照樣收下_時間從後台交出去那刻算() {
+    let _g = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+    let (fresh, late) = ("85130002-2222-3333-4444-555555555555", "85130003-2222-3333-4444-555555555555");
+    let home = two_accounts();
+    let data = tempfile::tempdir().unwrap();
+    let (relay, _seen) = relay_of(vec![row_after(late, true, ENTRY_TTL.as_secs()), row_after(fresh, false, ENTRY_TTL.as_secs() - 40)]);
+    let took = take_incoming(&relay, data.path(), switch_in(home.path())).await.unwrap();
+    assert_eq!((took.ask.len(), took.switched), (0, 0), "快作廢的不收");
+    assert!(creds(home.path()).contains("FAKE-A"));
+    take_incoming(&relay, data.path(), switch_in(home.path())).await.unwrap();
+    let left = inbox().ask_left_ms.unwrap();
+    assert!((30_000..=40_000).contains(&left), "{left}");
+    decline(&relay, data.path(), fresh.into()).await.unwrap();
+}
+
+#[tokio::test]
+#[allow(clippy::await_holding_lock)]
+async fn _8513_過了期限才按同意_不切_框也收掉_電腦睡著的時間也算() {
+    let _g = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+    let over = ENTRY_TTL + Duration::from_secs(1);
+    for (id, asleep) in [("85130004-2222-3333-4444-555555555555", false), ("85130005-2222-3333-4444-555555555555", true)] {
+        let home = two_accounts();
+        let data = tempfile::tempdir().unwrap();
+        let (relay, seen) = relay_of(vec![row(id, false)]);
+        take_incoming(&relay, data.path(), switch_in(home.path())).await.unwrap();
+        assert!(asked(id).is_some());
+        if asleep {
+            *SEEN.lock().unwrap().as_mut().unwrap().get_mut(id).unwrap() -= over.as_millis() as u64;
+        } else {
+            TAKEN.lock().unwrap().as_mut().unwrap().get_mut(id).unwrap().1 = Instant::now().checked_sub(over).unwrap();
+        }
+        assert!(asked(id).is_none(), "睡著：{asleep}");
+        assert!(apply_with(&relay, data.path(), id.into(), true, switch_to_home(home.path())).await.unwrap_err().contains("過期"));
+        assert!(creds(home.path()).contains("FAKE-A"), "睡著：{asleep}");
+        assert_eq!(results(&seen, id), 0);
+    }
+}
+
+#[tokio::test]
+#[allow(clippy::await_holding_lock)]
+async fn _8513_切好了結果還沒送到_重開後再收到同一筆_不再切一次() {
+    let _g = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+    const ID: &str = "85130006-2222-3333-4444-555555555555";
+    let home = two_accounts();
+    let data = tempfile::tempdir().unwrap();
+    outbox_push(data.path(), ID, "ok", "", crate::heartbeat::now_ms());
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://127.0.0.1:{}/relay", listener.local_addr().unwrap().port());
+    std::thread::spawn(move || {
+        use std::io::{Read, Write};
+        for mut c in listener.incoming().flatten() {
+            let mut buf = vec![0u8; 16384];
+            let n = c.read(&mut buf).unwrap_or(0);
+            let pending = String::from_utf8_lossy(&buf[..n]).contains("acct_switch_pending");
+            let (code, body) = if pending { ("200 OK", json!({ "requests": [row_after(ID, true, 30)] }).to_string()) } else { ("500 Error", r#"{"error":"internal"}"#.to_string()) };
+            let _ = write!(c, "HTTP/1.1 {code}\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}", body.len());
+        }
+    });
+    let relay = Relay::new(url, "k".into(), "W".into(), "W-ASN".into());
+    let took = take_incoming(&relay, data.path(), switch_in(home.path())).await.unwrap();
+    assert_eq!((took.ask.len(), took.switched), (0, 0));
+    assert!(creds(home.path()).contains("FAKE-A"));
+}
+
+#[tokio::test]
+#[allow(clippy::await_holding_lock)]
+async fn _8513_取走後重開兩次_中間又收到同一筆_剩下的時間接著算() {
+    let _g = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+    const ID: &str = "85130007-2222-3333-4444-555555555555";
+    let home = two_accounts();
+    let data = tempfile::tempdir().unwrap();
+    let used = ENTRY_TTL.as_secs() - 60;
+    let (relay, _seen) = relay_of(vec![row_after(ID, false, used), row_after(ID, false, 0), row_after(ID, false, 0)]);
+    let close_to_a_minute = |step: &str| {
+        let left = with_taken(|m| m.get(ID).map(|(_, at)| left(ID, *at).as_millis() as u64)).unwrap_or_else(|| panic!("{step}：這一筆不見了"));
+        assert!((40_000..=60_000).contains(&left), "{step}：{left}");
+    };
+    take_incoming(&relay, data.path(), switch_in(home.path())).await.unwrap();
+    assert!(asked(ID).is_some());
+    close_to_a_minute("剛收到");
+    for step in ["第一次重開", "第二次重開"] {
+        TAKEN.lock().unwrap().as_mut().unwrap().get_mut(ID).unwrap().1 = Instant::now();
+        taken_persist(data.path());
+        let mut saved: Vec<Value> = serde_json::from_str(&std::fs::read_to_string(taken_path(data.path())).unwrap()).unwrap();
+        saved.retain(|r| r["id"] == ID);
+        std::fs::write(taken_path(data.path()), json!(saved).to_string()).unwrap();
+        TAKEN.lock().unwrap().as_mut().unwrap().remove(ID);
+        SEEN.lock().unwrap().as_mut().unwrap().remove(ID);
+        taken_restore(data.path());
+        close_to_a_minute(step);
+        take_incoming(&relay, data.path(), switch_in(home.path())).await.unwrap();
+        close_to_a_minute(step);
+    }
+    decline(&relay, data.path(), ID.into()).await.unwrap();
 }

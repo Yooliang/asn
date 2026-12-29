@@ -38,7 +38,7 @@ test('statusTip：繁中標籤與時間', () => {
 test('已讀記號放在訊息標頭時間後面：送出只顯示時間、送達 ✓、已讀／已回覆 ✓✓', async () => {
   const fs = await import('node:fs')
   const s = jsSource('ui/lib/chat/chatpane.mjs')
-  const who = s.split(/\r?\n/).find(l => l.includes('class="who"'))
+  const who = s.split(/\r?\n/).find(l => l.includes('class="who"') && l.includes('<time>'))
   assert.ok(who && who.includes('class="msg-st"'), '記號在 who 那一行')
   assert.ok(who.includes("msgTier(m) !== 'sent'"), '只送出時不顯示記號')
   assert.ok(who.includes("'✓'") && who.includes("'✓✓'"))

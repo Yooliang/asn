@@ -246,6 +246,11 @@ Deno.test("#2353 sanitizePiModels：改用統一型號規則，a//b、a/.. 被�
   assertEquals(sanitizePiModels([{ provider: "a//b", model: "x" }, { provider: "p", model: "a/.." }, { provider: "openrouter", model: "meta/llama-3" }]), [{ provider: "openrouter", model: "meta/llama-3" }]);
 });
 
+Deno.test("#6999 sanitizePiModels：會不會思考照布林值留著，舊電腦沒帶就不補、別的型別丟掉", () => {
+  const m = { provider: "openai-codex", model: "gpt-6" };
+  assertEquals(sanitizePiModels([{ ...m, thinking: true }, { ...m, thinking: false }, m, { ...m, thinking: "yes" }, { ...m, thinking: 1, token: "x" }]), [{ ...m, thinking: true }, { ...m, thinking: false }, m, m, m]);
+});
+
 Deno.test("本人簽章：有簽章才帶 p_signed_user（launch、launchers）；沒簽章與以前完全相同（不多帶任何參數）", async () => {
   const USER = "22222222-2222-2222-2222-222222222222";
   const a = fakeDeps();
@@ -427,4 +432,18 @@ Deno.test("節點動作：launch_cancel 驗編號、新要求才敲門鈴、不�
   assertEquals((await handleNodeLaunchAction(c.deps, { id: "W" }, "launch_cancel_result", { id, outcome: "closed", detail: "已取消" })).status, 200);
   assertEquals((await handleNodeLaunchAction(c.deps, { id: "W" }, "launch_cancel_result", { id, outcome: "x" })).status, 400);
   assertEquals(c.calls.length, 1);
+});
+
+Deno.test("#8683 launch_pending 帶 again 才轉成 p_again；資料庫還沒更新就照舊的參數再叫一次", async () => {
+  const seen: Record<string, unknown>[] = [];
+  const deps = (old: boolean) => ({ ...fakeDeps(() => []).deps, rpc: (fn: string, args: Record<string, unknown>) => {
+    if (fn !== "asn_relay_launch_pending") return Promise.resolve({ data: [], error: null });
+    seen.push(args);
+    return Promise.resolve(old && "p_again" in args ? { data: null, error: { code: "PGRST202" } } : { data: [{ id: "x", again: true, taken_sec: 9 }], error: null });
+  } });
+  const ok = { status: 200, body: { launches: [{ id: "x", again: true, taken_sec: 9 }] } };
+  assertEquals(await handleNodeLaunchAction(deps(false), { id: "H" }, "launch_pending", { again: true }), ok);
+  assertEquals(await handleNodeLaunchAction(deps(true), { id: "H" }, "launch_pending", { again: true }), ok);
+  assertEquals(await handleNodeLaunchAction(deps(false), { id: "H" }, "launch_pending", { again: "true" }), ok);
+  assertEquals(seen, [{ p_node: "H", p_again: true }, { p_node: "H", p_again: true }, { p_node: "H" }, { p_node: "H" }]);
 });

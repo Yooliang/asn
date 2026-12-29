@@ -1,16 +1,10 @@
-//! `asn recv`：本機 Claude 視窗自己收仲介寄給它的信，不經收發室、不經任何模型。
-//!   asn recv --once     拉一次，每封印一行 JSON 到 stdout、印完 ack，然後結束
-//!   asn recv --watch    長駐：Realtime 門鈴＋輪詢；每封一行 JSON 到 stdout（給 Claude Code 的 Monitor 用）
-//! 只收「to_agent＝本視窗名」的信（視窗名由父行程鏈／環境變數備援認出，和 asn send 同一套，不能自填）；
-//! 寄給整台機器（沒指定視窗）的總機信不在這裡，仍由收發室橋處理。
-//! --watch 會寫心跳 ~/.asn/machine-<節點>/self-recv/<視窗名>.json（每 30 秒）；橋看到心跳就不再轉交這個視窗的信（心跳過期就照舊轉）。
-//! 每行 JSON：{id, trust, from_node, from_agent, to_agent, reply_to, created_at, expects_reply, body[, attachments]}。診斷訊息只走 stderr。
-//!   asn recv --peek     只看不收：印 {"count":N,"messages":[{id,from,at,preview}]} 一行；不 ack、不改任何狀態（後端 inbox_peek 動作，只 select）；加 --count-only 只印 {"count":N}
-//! 結束碼：1 用法、2 認不出視窗、3 這個視窗已有另一個 recv --watch 在跑、4 後端錯誤。
-use super::caller::{find_caller, identity, relay};
+use super::caller::{explain, find_caller, identity, relay};
 use super::env::Env;
+use super::recv_ledger::{stands, Desk, Shelf};
+use crate::ledger_rooms::Stand;
 use super::{Fail, Io, R};
 use crate::bridge::attach::{normalize, notes_for, Attachment};
+use crate::bridge::mail::tips::TipTexts;
 use crate::heartbeat::{clear_heartbeat, now_ms, read_heartbeat, write_heartbeat};
 use crate::relay::encode_component;
 use serde_json::{json, Value};
@@ -83,10 +77,12 @@ pub fn attachment_json(a: &Attachment) -> String {
     )
 }
 
-/// 有附件時：body 後面多一行「〔照片〕檔名（…）下載：<指令> --id <編號>」（外部資料，同內文），另有 attachments 欄位；沒附件的信完全不變
-pub fn to_line(m: &Value, cmd: Option<&str>) -> String {
+pub fn to_line(m: &Value, cmd: Option<&str>, texts: &mut TipTexts) -> String {
     let atts = normalize(m.get("attachments"));
-    let body0 = m.get("body").and_then(Value::as_str).unwrap_or("");
+    let section = m["tips"]["vendor"].as_str().and_then(|vendor| texts.section(&m["tips"], vendor));
+    let sent = m.get("body").and_then(Value::as_str).unwrap_or("");
+    let shown = section.is_some().then(|| texts.shown_body(sent, &m["tips"]));
+    let body0 = shown.as_deref().unwrap_or(sent);
     let body = if atts.is_empty() { body0.to_string() } else { notes_for(body0, &atts, cmd) };
     let expects = match m.get("expects_reply").and_then(Value::as_bool) {
         Some(b) => b.to_string(),
@@ -106,6 +102,9 @@ pub fn to_line(m: &Value, cmd: Option<&str>) -> String {
     );
     if !atts.is_empty() {
         s.push_str(&format!(",\"attachments\":[{}]", atts.iter().map(attachment_json).collect::<Vec<_>>().join(",")));
+    }
+    if let Some(section) = section {
+        s.push_str(&format!(",\"tips\":{}", js(&section)));
     }
     s.push('}');
     s
@@ -132,7 +131,23 @@ pub fn peek_line(v: &Value, count_only: bool) -> String {
     format!("{{\"count\":{count},\"messages\":[{}]}}", items.join(","))
 }
 
-/// 毫秒時間 → ISO 8601（UTC，毫秒），給 stderr 的診斷行用
+pub(super) fn is_window(said: &str, mine: &str) -> bool {
+    crate::bridge::name_gate::same_name(said, mine)
+}
+
+async fn still_unread(mut v: Value, home: &std::path::Path) -> Value {
+    let stand = stands(home, now_ms()).await;
+    let over = |m: &Value| m["id"].as_str().and_then(|id| stand.get(id)) == Some(&Stand::Over);
+    let Some(messages) = v["messages"].as_array_mut() else { return v };
+    let before = messages.len();
+    messages.retain(|m| !over(m));
+    let gone = before - messages.len();
+    if let Some(count) = v["count"].as_u64() {
+        v["count"] = json!(count.saturating_sub(gone as u64));
+    }
+    v
+}
+
 pub fn iso(ms: u64) -> String {
     let secs = (ms / 1000) as i64;
     let (days, rem) = (secs.div_euclid(86400), secs.rem_euclid(86400));
@@ -172,26 +187,70 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
             if e.contains("HTTP 404") {
                 Fail::new(4, "查詢未讀失敗：後端還沒支援「只看不收」（inbox_peek 回 404），請等後端部署新版後再試；這次沒有動到任何信。")
             } else {
-                Fail::new(4, format!("查詢未讀失敗：{e}"))
+                Fail::new(4, format!("查詢未讀失敗：{}", explain(e)))
             }
         })?;
-        io.outln(&peek_line(&v, a.count_only));
+        io.outln(&peek_line(&still_unread(v, &env.relay_home).await, a.count_only));
         return Ok(0);
     }
-    let mut printed: crate::key_tables::MailIdSet = HashSet::new(); // 已印出但（可能）還沒 ack 成功的信：不重印，只重試 ack
+    let mut printed: crate::key_tables::MailIdSet = HashSet::new();
 
+    let mut texts = TipTexts::at(&env.relay_home);
+    let mut shelf = Shelf::of(env, &me).await;
+    macro_rules! pull_shelf {
+        () => {{
+            let said = std::sync::Mutex::new(vec![]);
+            let got = shelf
+                .pull(&mut Desk {
+                    relay: &rl,
+                    texts: &mut texts,
+                    printed: &mut printed,
+                    print: &mut |m: &Value, texts: &mut TipTexts| io.outln(&to_line(m, cmd.as_deref(), texts)),
+                    now: now_ms(),
+                    log: &|l: &str| said.lock().unwrap_or_else(|p| p.into_inner()).push(l.to_string()),
+                })
+                .await;
+            said.into_inner().unwrap_or_else(|p| p.into_inner()).iter().for_each(|l: &String| io.errln(l));
+            got
+        }};
+    }
     macro_rules! pull_once {
         () => {{
             async {
-                let v = rl.api(&format!("inbox&agent={q}"), None).await?;
+                let mut late = None;
+                let early = shelf.expected();
+                if early {
+                    late = pull_shelf!().err();
+                }
+                let mut said = vec![];
+                let got = texts.fetch(&rl, &format!("inbox&agent={q}"), None, now_ms(), &mut |l: &str| said.push(l.to_string())).await;
+                let told = std::sync::Mutex::new(said);
+                shelf.wipe_if_removed(&got, &|l: &str| told.lock().unwrap_or_else(|p| p.into_inner()).push(l.to_string())).await;
+                told.into_inner().unwrap_or_else(|p| p.into_inner()).iter().for_each(|l: &String| io.errln(l));
+                let v = got?;
+                let mails = v.get("messages").and_then(Value::as_array).cloned().unwrap_or_default();
+                let in_rooms = mails.iter().any(|m| m["room"].is_string());
+                if in_rooms && !early {
+                    late = pull_shelf!().err();
+                }
+                let elsewhere = if mails.is_empty() { Default::default() } else { stands(&env.relay_home, now_ms()).await };
                 let mut ids: Vec<String> = vec![];
-                for m in v.get("messages").and_then(Value::as_array).cloned().unwrap_or_default() {
-                    if !m.get("to_agent").and_then(Value::as_str).is_some_and(|t| crate::bridge::name_gate::same_name(t, &me.name)) {
-                        continue; // 後端已過濾；這裡再擋一次，不是寄給本視窗的絕不印、不 ack
+                for m in mails {
+                    if !m.get("to_agent").and_then(Value::as_str).is_some_and(|t| is_window(t, &me.name)) {
+                        continue;
                     }
                     let Some(mid) = m.get("id").and_then(Value::as_str).map(String::from) else { continue };
+                    match elsewhere.get(&mid) {
+                        _ if shelf.has(&m) => continue,
+                        Some(Stand::Held) => continue,
+                        Some(Stand::Over) => {
+                            ids.push(mid);
+                            continue;
+                        }
+                        _ => {}
+                    }
                     if !printed.contains(&mid) {
-                        io.outln(&to_line(&m, cmd.as_deref()));
+                        io.outln(&to_line(&m, cmd.as_deref(), &mut texts));
                         printed.insert(mid.clone());
                     }
                     ids.push(mid);
@@ -202,13 +261,13 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
                         printed.remove(i);
                     }
                 }
-                Ok::<usize, String>(ids.len())
+                late.map_or(Ok::<usize, String>(ids.len()), Err)
             }
         }};
     }
 
     if a.once {
-        pull_once!().await.map_err(|e| Fail::new(4, format!("收信失敗：{e}")))?;
+        pull_once!().await.map_err(|e| Fail::new(4, format!("收信失敗：{}", explain(e))))?;
         return Ok(0);
     }
 
@@ -270,7 +329,7 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
                     retry_at = None;
                 }
                 Err(e) => {
-                    log(io, &format!("pull failed ({why}): {e}"));
+                    log(io, &format!("pull failed ({why}): {}", explain(e)));
                     let d = steps[fail_step.min(steps.len() - 1)];
                     fail_step = (fail_step + 1).min(steps.len() - 1);
                     retry_at = Some(tokio::time::Instant::now() + Duration::from_millis(d));

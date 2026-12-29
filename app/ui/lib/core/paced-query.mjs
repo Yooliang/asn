@@ -1,5 +1,9 @@
 export const WAKE_GAP_MS = 30_000
 const TICK_SLACK_MS = 5_000
+const FAIL_RETRY_MS = 10_000
+
+export const sinceMs = (at, t) => at - t > TICK_SLACK_MS ? Infinity : t - at
+export const soonerAfterFails = (fails, everyMs, firstMs = FAIL_RETRY_MS) => (fails > 0 ? Math.min(everyMs, firstMs * 2 ** (fails - 1)) : everyMs)
 
 export function createPacedQuery({ run, shown = () => true, shownMs = 0, hiddenMs = shownMs, online = () => true, offlineMs = hiddenMs, now = () => Date.now() }) {
   let at = -Infinity
@@ -11,17 +15,50 @@ export function createPacedQuery({ run, shown = () => true, shownMs = 0, hiddenM
     async tick() {
       const t = now()
       const seen = await shown()
-      const every = msOf(!online() ? offlineMs : seen ? shownMs : hiddenMs)
-      if (at >= t) return false
-      if (t - at < every - TICK_SLACK_MS) return false
+      const every = await msOf(!online() ? offlineMs : seen ? shownMs : hiddenMs)
+      const since = sinceMs(at, t)
+      if (since <= 0 || since < every - TICK_SLACK_MS) return false
       await go()
       return true
     },
-    async wake(force = false) { if (force || now() - at >= WAKE_GAP_MS) await go() },
+    async wake(force = false) { if (force || sinceMs(at, now()) >= WAKE_GAP_MS) await go() },
   }
 }
 
-/** 回到前景立刻補查。screen：shells/page-screen.mjs；取得焦點一定是看得到（視窗藏起來再叫回來時網頁的可見狀態不一定會變） */
+export const RESUME_FLOOR_MS = 2 * 60 * 60_000
+export const paceOf = p => p != null && typeof p === 'object' && ('mail_ms' in p || 'for_ms' in p)
+const resumeOf = p => Number(p?.resume_ms) > 0 && Number(p?.mail_ms) > 0 && Number(p?.for_ms) > 0
+const keysOf = v => (Array.isArray(v) ? v.filter(k => typeof k === 'string') : [])
+
+export function createListPace({ now = () => Date.now() } = {}) {
+  let slowMs = 0, slowAt = 0, slowSpan = 0, resume = false
+  const pulls = []
+  const asks = new Map()
+  const slowed = () => slowMs > 0 && sinceMs(slowAt, now()) < slowSpan
+  const pace = p => {
+    const ms = Number(p?.list_ms), span = Number(p?.for_ms), back = resumeOf(p)
+    const slow = (ms > 0 || back) && span > 0
+    const turned = slow ? !slowed() : slowMs > 0 && (p?.mail_ms > 0 || p?.pull === true)
+    slowMs = slow ? (back ? RESUME_FLOOR_MS : ms) : 0
+    resume = slow && back
+    slowAt = now()
+    slowSpan = slow ? span : 0
+    return turned
+  }
+  return {
+    set(p) {
+      const turned = paceOf(p) && pace(p)
+      if (turned) for (const fn of pulls) fn()
+      for (const key of new Set([...(turned ? [] : keysOf(p?.changed)), ...keysOf(p?.pending)])) for (const fn of asks.get(key) ?? []) fn()
+    },
+    ms: (base, slow = slowMs) => (slowed() ? Math.max(base, resume ? RESUME_FLOOR_MS : slow) : base),
+    resuming: () => resume && slowed(),
+    floor: base => (resume && slowed() ? Math.max(base, RESUME_FLOOR_MS) : base),
+    onTurn(fn) { pulls.push(fn) },
+    onChanged(key, fn) { asks.set(key, [...(asks.get(key) ?? []), fn]) },
+  }
+}
+
 export function wakeOnForeground(screen, queries) {
   const wake = () => { for (const q of queries) void q.wake() }
   screen.onFocus(wake)

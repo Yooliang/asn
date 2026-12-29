@@ -54,6 +54,7 @@ struct Rig {
     w: WorkerHandle,
     made: Arc<Mutex<Vec<Arc<Fake>>>>,
     hold: Arc<AtomicBool>,
+    making: Arc<Mutex<Option<Box<dyn FnOnce() + Send>>>>,
     notices: Arc<AtomicUsize>,
     rx: tokio::sync::mpsc::UnboundedReceiver<EngineEvent>,
     _dir: tempfile::TempDir,
@@ -88,11 +89,16 @@ fn rig(fail_spawn: bool, hold: bool) -> Rig {
     let made: Arc<Mutex<Vec<Arc<Fake>>>> = Arc::new(Mutex::new(vec![]));
     let hold = Arc::new(AtomicBool::new(hold));
     let notices = Arc::new(AtomicUsize::new(0));
-    let (m2, h2) = (made.clone(), hold.clone());
+    let making: Arc<Mutex<Option<Box<dyn FnOnce() + Send>>>> = Arc::new(Mutex::new(None));
+    let (m2, h2, k2) = (made.clone(), hold.clone(), making.clone());
     let make_driver: super::MakeDriver = Arc::new(move |_a| {
         let mut g = m2.lock().unwrap();
         let f = Arc::new(Fake { id: format!("d{}", g.len() + 1), alive: AtomicBool::new(true), stopped: AtomicBool::new(false), release: AtomicBool::new(!h2.load(Ordering::SeqCst)), fail_spawn });
         g.push(f.clone());
+        drop(g);
+        if let Some(run) = k2.lock().unwrap().take() {
+            run();
+        }
         f
     });
     let n2 = notices.clone();
@@ -113,7 +119,7 @@ fn rig(fail_spawn: bool, hold: bool) -> Rig {
         real_home: dir.path().to_path_buf(),
         record_model_on_start: None,
     });
-    Rig { w, made, hold, notices, rx, _dir: dir }
+    Rig { w, made, hold, making, notices, rx, _dir: dir }
 }
 
 async fn wait(f: impl Fn() -> bool) -> bool {
@@ -185,4 +191,26 @@ async fn 啟動中被停止又馬上啟動_第一支被停掉不留下_第二支
     drop(s);
     assert_eq!(r.failed_events(), 0, "沒有失敗通知");
     assert_eq!(r.notices.load(Ordering::SeqCst), 0, "沒有寄出任何通知");
+}
+
+#[tokio::test]
+async fn _8305_第一支驅動還在建立時停止又馬上啟動_第一支照樣被停掉_第二支成為目前的驅動() {
+    let mut r = rig(false, false);
+    let w = r.w.clone();
+    *r.making.lock().unwrap() = Some(Box::new(move || {
+        w.stop();
+        w.start();
+    }));
+    r.w.start();
+    assert!(wait(|| r.count() == 2).await, "第二支驅動要建出來");
+    assert!(wait(|| r.settled() && r.w.st.lock().unwrap().driver.is_some()).await);
+    let (d1, d2) = {
+        let m = r.made.lock().unwrap();
+        (m[0].clone(), m[1].clone())
+    };
+    assert!(d1.stopped.load(Ordering::SeqCst), "第一支要被停掉");
+    assert!(!d2.stopped.load(Ordering::SeqCst), "第二支沒被停");
+    let cur = r.w.st.lock().unwrap().driver.clone().map(|d| d.session_id());
+    assert_eq!(cur.as_deref(), Some("d2"), "目前的驅動是第二支");
+    assert_eq!(r.failed_events(), 0, "沒有失敗通知");
 }

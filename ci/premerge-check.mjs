@@ -219,4 +219,4 @@ function main(argv) {
   return result.ok ? 0 : 1
 }
 
-if (isMainScript(import.meta.url)) process.exit(main(process.argv))
+if (isMainScript(import.meta.url)) process.exitCode = main(process.argv)

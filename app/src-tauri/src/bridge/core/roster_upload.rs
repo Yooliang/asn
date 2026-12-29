@@ -58,10 +58,10 @@ impl Core {
         if let Some(all) = all {
             let l = roster::without_excluded(&all, self.sink.pid(), &self.cfg.mailbox_name);
             let live: Vec<String> = l.iter().filter_map(|w| w.session_id.clone()).collect();
-            // 有 Claude 資料夾讀不開時，名單上沒有不代表結束了：狀態檔先不清（asn#3061）
             if crate::claude_dirs::complete(&self.cfg.sessions_dir) {
-                roster::cleanup_mod_status(&self.cfg.status_dir, &live, now);
-                roster::cleanup_mod_status(&self.cfg.status_dir.with_file_name(roster::SCREEN_DIR), &live, now);
+                self.settle_submits().await;
+                roster::cleanup_mod_status(&self.cfg.status_dir, &live, &self.typed_book.open_sids(), now);
+                roster::cleanup_mod_status(&self.cfg.status_dir.with_file_name(roster::SCREEN_DIR), &live, &[], now);
             }
             self.roster_fp = Some(roster::local_fingerprint(&l));
             self.roster_at = now;
@@ -99,17 +99,16 @@ impl Core {
         let awaiting = tokio::task::spawn_blocking(move || awaiting_src(awaiting_now)).await.unwrap_or_default();
         let awaiting_ids = self.bind_partners(&mut list, asn.as_deref(), &awaiting, now);
         self.roster = list;
+        self.follow_unaddressed();
         self.write_directory_snapshot();
         self.note_terms(&awaiting, &awaiting_ids, now).await;
         self.flush_window_tells();
         self.persist();
-        // 收件人照代號認：目錄存檔還沒讀成、名單上沒有代號的時候，信與群組訊息先留著（不退回、不 ack）
         self.roster_ok = self.roster.iter().all(|w| w.partner_id.is_some());
         self.note_known_windows(now);
-        // 摘要要讀設定檔、偵測 CLI（會開外部程序），放到背景執行緒，不卡住收信的主迴圈
         let (launcher, closed_reason) = match self.launcher.clone() {
             Some(l) => tokio::task::spawn_blocking(move || (l.summary(), l.closed_reason())).await.unwrap_or((Value::Null, None)),
-            None => (Value::Null, None),
+            None => (Value::Null, self.cfg.respond.as_ref().map(|_| crate::bridge::launcher::CLOSED_RESPOND_MODE)),
         };
         let registered = super::procscan::registered_pids(&self.roster);
         let (mut procs, snap, stranded) = tokio::task::spawn_blocking(move || {
@@ -230,10 +229,7 @@ impl Core {
         self.note_sync_dups();
         self.note_withheld();
         let own = self.asn_partner_id();
-        #[cfg(all(feature = "gui", desktop))]
         let usage = self.usage_report_rows(now);
-        #[cfg(not(all(feature = "gui", desktop)))]
-        let usage: Vec<serde_json::Value> = Vec::new();
         let body = roster::partner_body_with_usage(&self.reportable_windows(), asn.map(|n| (n, own.as_ref())), &usage);
         let sent = identity::sent_codes(&body);
         match self.relay.api("partner_sync", Some(body)).await {
@@ -306,11 +302,7 @@ impl Core {
                 continue;
             }
             let line = format!("[ASN] 名單同步：{}，這一輪後台不會更新", g.what);
-            self.log.line(&line);
-            #[cfg(feature = "gui")]
-            {
-                let _ = crate::ui_log::append(&self.cfg.work_dir, &[format!("{} info {line}", crate::quota_core::iso_secs(crate::heartbeat::now_ms() as i64))]);
-            }
+            self.tell_user(&line);
         }
     }
 

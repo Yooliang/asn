@@ -25,7 +25,8 @@ const isInstallerLink = r => r.tag === 'a' && r.attr === 'href' && r.url.startsW
 const isLinuxLink = r => r.tag === 'a' && r.attr === 'href' && r.url.startsWith(UPDATE_BASE) && /\/ASN_\d+\.\d+\.\d+_amd64\.(?:AppImage|deb)$/.test(r.url)
 const PLAY_URL = 'https://play.google.com/store/apps/details?id=tw.yooliang.asn'
 const PLAY_ONLINE_URL = 'https://demo.myasn.app/'
-const isPlayLink = r => r.tag === 'a' && r.attr === 'href' && (r.url === PLAY_URL || r.url === PLAY_ONLINE_URL)
+const WEB_URL = 'https://web.myasn.app/'
+const isPlayLink = r => r.tag === 'a' && r.attr === 'href' && (r.url === PLAY_URL || r.url === PLAY_ONLINE_URL || r.url === WEB_URL)
 const disallowedExternal = html => externalRefs(html).filter(r => !isInstallerLink(r) && !isLinuxLink(r) && !isPlayLink(r))
 
 test('各頁的共用區段與 make-layout.mjs 產生的一致（改了選單要重跑 node site_official/make-layout.mjs）', () => {
@@ -87,7 +88,7 @@ test('每頁都有 favicon 與 apple-touch-icon 連結，連結指到存在的�
   }
 })
 
-test('符合網站的內容安全政策：套用共用版面的頁面沒有行內樣式、行內腳本、外部資源（/i/、/link/、藍圖與開發日誌有自己的外部腳本檔）', () => {
+test('符合網站的內容安全政策：套用共用版面的頁面沒有行內樣式、行內腳本、外部資源（/i/、藍圖與開發日誌有自己的外部腳本檔）', () => {
   for (const f of files) {
     const html = pageHtml(f)
     assert.ok(!/<style/i.test(html), `${f} 有行內 <style>`)
@@ -117,7 +118,7 @@ test('外部資源檢查：發版腳本改寫後的首頁仍符合；外部腳�
 
 test('頁尾連結各頁一致，用語不出現舊名詞', () => {
   const foot = files.filter(f => PAGES[f].parts.includes('footer')).map(f => section(pageHtml(f), 'footer'))
-  assert.equal(foot.length, 2)
+  assert.equal(foot.length, 3)
   for (const h of foot) assert.equal(h, foot[0])
   for (const f of files) assert.ok(!pageHtml(f).includes('收發室'), f)
   assert.ok(!read('site_official/make-layout.mjs').split('\n').some(l => l.includes('收發室') && !l.startsWith('//')))
@@ -199,4 +200,29 @@ test('所有子頁盤點：有自己 <header> 的頁面都在共用清單裡', (
     }
     if (/<header[\s>]/.test(fs.readFileSync(abs, 'utf8'))) assert.ok(PAGES[rel]?.parts.includes('header'), `${rel} 有自己的 <header>，請改用共用版面`)
   }
+})
+
+test('網址打錯時看到自己的中文頁：有回首頁和下載，不讓搜尋引擎收錄', () => {
+  const html = pageHtml('404.html')
+  const main = /<main[\s\S]*?<\/main>/.exec(html)[0]
+  assert.match(main, /找不到這一頁/)
+  for (const href of ['/', '/#download']) assert.ok(main.includes(`href="${href}"`), `要能走到 ${href}`)
+  assert.match(html, /<meta name="robots" content="noindex">/)
+  for (const m of html.matchAll(/(?:src|href)="([^"]*)"/g)) assert.ok(/^(?:\/|mailto:)/.test(m[1]), `${m[1]}：任何深度的網址都會看到這頁，不能用相對路徑`)
+})
+
+test('#4161 官網沒有 8 碼核准頁：/link/ 底下只剩公開設定，沒有別的規則把它接住，官網任何一頁都不叫核准', () => {
+  assert.deepEqual(fs.readdirSync(pub('link')), ['config.mjs'])
+  const { hosting } = JSON.parse(read('site_official/firebase.json'))
+  const rules = [...(hosting.redirects ?? []), ...(hosting.rewrites ?? [])]
+  for (const { source, regex } of rules) {
+    if (regex) for (const at of ['/link', '/link/', '/link/index.html', '/link/config.mjs']) assert.doesNotMatch(at, new RegExp(regex.replaceAll('(?P<', '(?<')), `${regex} 會接住 ${at}`)
+    else assert.match(source, /^\/(?!link(?![\w-]))[\w.-]+(?=\/|$)/, `${source} 會接住 /link/`)
+  }
+  const link = hosting.headers.filter(h => h.source.startsWith('/link'))
+  assert.deepEqual(link.map(h => h.source), ['/link/config.mjs'])
+  assert.equal(link[0].headers.find(x => x.key === 'Cache-Control').value, 'no-store', '已部署的雲端代理要讀到最新的公開設定')
+  const pages = fs.readdirSync(pub(''), { recursive: true }).map(String).filter(f => /\.(html|mjs|js)$/.test(f))
+  assert.ok(pages.length >= 8, `只掃到 ${pages.length} 個檔`)
+  for (const f of pages) assert.doesNotMatch(fs.readFileSync(pub(f), 'utf8'), /device_code_(approve|peek)/, f)
 })

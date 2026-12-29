@@ -1,5 +1,9 @@
+import { alarmText } from './alarm.js';
 import { subscribe } from './feed.js';
+import { GATES, gateOf } from './gates.js';
+import { githubJobs, ownMachines, ownNote, ownWaiting, verdictText } from './machines.js';
 import { heading, leftLabel, progressNote } from './progress-title.js';
+import { perVersion, prList } from './versions.js';
 import { clockOffset, ago, clock, day, minutes } from './time.js';
 
 const REPO = 'https://github.com/Yooliang/asn';
@@ -54,8 +58,10 @@ function normalize(raw) {
   const now = raw.now ?? {};
   return {
     updatedAt: raw.updatedAt ?? 0,
-    now: { slots: now.slots ?? 60, running: now.running ?? [], queued: now.queued ?? [], stuck: now.stuck ?? { n: 0 } },
+    shortUntil: raw.quota?.shortUntil ?? 0,
+    now: { slots: now.slots ?? 60, own: now.own === true, running: now.running ?? [], queued: now.queued ?? [], stuck: now.stuck ?? { n: 0 } },
     prs: (raw.prs ?? []).map((p) => ({ ...p, failed: p.failed ?? [] })),
+    older: raw.older ?? [],
     pack: raw.pack ? { ...raw.pack, prs: raw.pack.prs ?? [], reason: raw.pack.reason ?? '' } : null,
     main: { rounds: (raw.main?.rounds ?? []).map((r) => ({ ...r, failed: r.failed ?? [] })) },
     hour: { pass: 0, fail: 0, buckets: [], ...(raw.hour ?? {}), fails: raw.hour?.fails ?? [] },
@@ -71,33 +77,21 @@ const isStale = () => data !== null && serverNow() - data.updatedAt > STALE_MS;
 const viewNow = () => (isStale() ? data.updatedAt : Math.max(serverNow(), data.updatedAt));
 
 
-function verdictText({ now }) {
-  const { running, queued, slots } = now;
-  if (!running.length && !queued.length) return '現在沒有檢查在跑。';
-  if (!queued.length) return '不塞，送進來的馬上就跑。';
-  const wait = minutes(viewNow() - queued[0].since);
-  const top = byKind(queued).sort((a, b) => b.items.length - a.items.length)[0]?.name ?? '其他';
-  const free = slots - running.length;
-  const ready = queued.filter((q) => !q.id.startsWith('r')).length;
-  if (ready > free) return `塞住了：${slots} 台${free > 0 ? `用了 ${running.length} 台` : '全滿'}，最久的等了 ${wait}，排最多的是「${top}」。`;
-  return `不塞，還有 ${free} 台空著。排隊的在等自己的前一輪跑完，最久 ${wait}。`;
-}
-
 function drawLamps(d) {
   const round = d.main.rounds[0];
   const mainWord = { fail: '沒過', run: '檢查中', queue: '排隊中', cancel: '被取消', pass: '正常' }[round?.state] ?? '—';
   const lastDone = d.main.rounds.find((r) => r.state === 'pass' || r.state === 'fail');
   const mainBad = round?.state === 'fail' || lastDone?.state === 'fail';
-  const count = (f) => d.prs.filter(f).length;
-  const failed = count((p) => p.fail > 0);
-  const rejected = count((p) => p.rejected);
-  const ready = count((p) => p.stage === 'ready');
-  const lamp = (href, name, value, state) => h('a', { href, class: `lamp ${state}` }, h('span', {}, name), h('b', {}, value));
+  const failed = perVersion(d.prs, (p) => p.fail > 0);
+  const rejected = perVersion(d.prs, (p) => p.rejected);
+  const ready = perVersion(d.prs, (p) => p.stage === 'ready');
+  const lines = (list) => (list.length ? list : [{ name: '', n: 0 }]).map(({ name, n }) => h('b', {}, name ? h('small', {}, name) : null, name ? ' ' : null, `${n} 張`));
+  const lamp = (href, name, value, state) => h('a', { href, class: `lamp ${state}` }, h('span', {}, name), ...[value].flat().map((v) => (typeof v === 'string' ? h('b', {}, v) : v)));
   $('lamps').replaceChildren(
     lamp('#s-main', '主線', mainBad && round.state !== 'fail' ? '上一輪沒過' : mainWord, mainBad ? 'bad' : round?.state === 'pass' ? 'good' : 'on'),
-    lamp('#s-prs', '檢查沒過', `${failed} 張`, failed ? 'bad' : 'off'),
-    lamp('#s-prs', '審查退回', `${rejected} 張`, rejected ? 'on' : 'off'),
-    lamp('#s-prs', '可以合併', `${ready} 張`, ready ? 'good' : 'off'),
+    lamp('#s-prs', '檢查沒過', lines(failed), failed.length ? 'bad' : 'off'),
+    lamp('#s-prs', '審查退回', lines(rejected), rejected.length ? 'on' : 'off'),
+    lamp('#s-prs', '可以合併', lines(ready), ready.length ? 'good' : 'off'),
   );
 }
 
@@ -112,21 +106,42 @@ function berth(job) {
   );
 }
 
-function drawMachines({ now }) {
-  const box = $('berths');
+function berths(box, jobs) {
   const have = new Map([...box.querySelectorAll('a.berth')].map((el) => [el.dataset.key, el]));
-  const jobs = now.running.map((j) => {
+  return jobs.map((j) => {
     const el = have.get(j.id);
     return el && el.classList.contains('old') === Boolean(j.old) ? el : berth(j);
   });
+}
+
+function drawMachines({ now }) {
+  const box = $('berths');
+  const jobs = berths(box, githubJobs(now));
   const free = Array.from({ length: Math.max(0, now.slots - jobs.length) }, () => h('div', { class: 'berth free', 'aria-hidden': 'true' }));
   box.replaceChildren(...jobs, ...free);
   const empty = now.slots - jobs.length;
   setText($('machines-note'), empty > 0 ? `${jobs.length} 台在跑，空 ${empty} 台` : `${jobs.length} 台全滿`);
 }
 
+function drawOwn({ now }) {
+  const box = $('own');
+  setText($('own-note'), ownNote(now));
+  if (!now.own) {
+    console.info('[主控台] 資料裡沒有自己的機器，收集程式可能還沒換新');
+    box.replaceChildren(h('p', { class: 'clear' }, '暫時讀不到。'));
+    return;
+  }
+  const groups = ownMachines(now);
+  const waiting = ownWaiting(now);
+  box.replaceChildren(
+    ...(groups.length
+      ? groups.map((g) => h('div', { class: 'machine' }, h('h3', {}, g.name, h('small', {}, `${g.jobs.length} 項在跑`)), h('div', { class: 'berths' }, ...berths(box, g.jobs))))
+      : [h('p', { class: 'clear' }, '現在沒有檢查在自己的機器上跑。')]),
+    waiting.length ? h('p', { class: 'aside' }, `還有 ${waiting.length} 項在等自己的機器，最久 `, h('span', { 'data-since': waiting[0].since })) : '');
+}
+
 function tickMachines(t) {
-  for (const el of $('berths').querySelectorAll('a.berth')) {
+  for (const el of document.querySelectorAll('a.berth')) {
     const secs = Math.max(0, (t - Number(el.dataset.start)) / 1000);
     const typ = Number(el.dataset.typ) || 0;
     const slow = typ > 0 && secs > typ * 1.5 && secs > 300;
@@ -203,41 +218,24 @@ function seats(p) {
     ...all.map((m) => h('i', { class: `seat is-${m}` }, { yes: '✓', no: '退', wait: '審' }[m])));
 }
 
-const GATES = {
-  failed: ['stop', '要修'],
-  rejected: ['hold', '要改'],
-  conflict: ['hold', '撞主線'],
-  running: ['wait', '檢查中'],
-  queued: ['wait', '排隊中'],
-  cancelled: ['hold', '要重跑'],
-  empty: ['wait', '未開始'],
-  review: ['wait', '等審查'],
-  draftReady: ['draft', '等轉正式'],
-  ready: ['go', '可以合併'],
-};
-
 const extra = (p) => [p.conflict && p.stage !== 'conflict' ? '跟主線撞到' : '', p.failed.length ? `沒過：${p.failed.join('、')}` : ''].filter(Boolean).join('；');
 
 function prRow(p) {
-  const [state, word] = GATES[p.stage] ?? ['wait', ''];
+  const { state, word, under } = gateOf(p);
   const note = extra(p);
   return link(prUrl(p.n), { class: `pr${p.draft ? ' is-draft' : ''}` },
     h('p', { class: 'name' }, h('b', {}, `#${p.n}`), p.draft ? h('small', {}, '草稿') : null, h('span', {}, p.title)),
-    h('div', { class: 'route' }, checkBar(p), seats(p), h('span', { class: `gate is-${state}` }, word)),
+    h('div', { class: 'route' }, checkBar(p), seats(p), h('span', { class: `gate is-${state}` }, word, under ? h('small', {}, under) : null)),
     note ? h('p', { class: 'why' }, note) : null);
 }
 
-const ORDER = ['ready', 'failed', 'rejected', 'conflict', 'cancelled', 'review', 'running', 'queued', 'empty', 'draftReady'];
-
-function drawPrs({ prs }) {
-  const rank = (p) => ORDER.indexOf(p.stage);
-  const sorted = [...prs].sort((a, b) => a.draft - b.draft || rank(a) - rank(b) || b.n - a.n);
-  const drafts = sorted.filter((p) => p.draft);
-  const live = sorted.filter((p) => !p.draft);
-  setText($('prs-note'), `${live.length} 張正式，${drafts.length} 張草稿`);
-  $('prs').replaceChildren(
-    ...(live.length ? live.map(prRow) : [h('p', { class: 'clear' }, '沒有正式的 PR 在等。')]),
-    ...(drafts.length ? [h('h3', {}, `草稿 ${drafts.length} 張`), ...drafts.map(prRow)] : []));
+function drawPrs({ prs, older }) {
+  const { note, groups } = prList(prs, older);
+  setText($('prs-note'), note);
+  $('prs').replaceChildren(...groups.flatMap((g) => [
+    ...(g.name ? [h('h3', { class: 'version' }, h('b', {}, g.name), ' ', h('small', {}, g.note))] : []),
+    ...g.prs.map(prRow),
+  ]), ...(groups.length ? [] : [h('p', { class: 'clear' }, '沒有 PR 在等。')]));
 }
 
 
@@ -373,7 +371,7 @@ function tickRelease() {
   setText($('release-note'), old ? `資料停在 ${clock(releaseAt)}` : release ? `${release.version} → ${release.next}，${counted}／${release.need} 包` : '');
 }
 
-const PARTS = { now: [drawMachines, drawQueue], prs: [drawPrs], pack: [drawPack], main: [drawMain], hour: [drawHour], progress: [drawProgress], release: [drawRelease] };
+const PARTS = { now: [drawOwn, drawMachines, drawQueue], prs: [drawPrs], older: [drawPrs], pack: [drawPack], main: [drawMain], hour: [drawHour], progress: [drawProgress], release: [drawRelease] };
 
 function draw() {
   for (const [key, fns] of Object.entries(PARTS)) {
@@ -401,13 +399,11 @@ function tick() {
   const stale = isStale();
   document.body.classList.toggle('stale', stale);
   const at = data.updatedAt;
-  const message = stale
-    ? `資料停在 ${clock(at)}，工作機可能沒開`
-    : link_ === 'lost' ? '跟主控台的連線斷了，正在重新連接' : '';
+  const message = alarmText({ stale, at, lost: link_ === 'lost', shortUntil: data.shortUntil, now: serverNow() });
   alarm.hidden = !message;
   setText(alarm, message);
   setText($('stamp-text'), `最後更新 ${clock(at)}（${ago(serverNow() - at)}）`);
-  setText($('verdict'), stale ? '下面是停住那一刻的樣子，不是現在。' : verdictText(data));
+  setText($('verdict'), stale ? '下面是停住那一刻的樣子，不是現在。' : verdictText(data.now, viewNow(), byKind));
   const t = viewNow();
   tickMachines(t);
   tickWaits(t);
