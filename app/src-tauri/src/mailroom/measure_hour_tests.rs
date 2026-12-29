@@ -27,6 +27,7 @@ pub(crate) fn answer(action: &str, _body: &Value) -> Value {
         "partner_op_pending" => json!({"ops": []}),
         "secret_pending" | "term_req_take" | "term_view_pending" | "acct_switch_pending" => json!({"requests": []}),
         "resume" => json!({"v": 1, "cursor": {}, "changed": {}, "known": crate::catch_up::CAUGHT_KINDS, "unsure": [], "roster_kept": _body.get("roster_names").is_some(),
+            "mail": [], "rooms": [], "has_more": false, "presence": if _body.get("presence").is_some() { json!({"ok": true, "live_seconds": 600}) } else { Value::Null },
             "pending": {"launch": false, "partner_op": false, "acct_switch": false, "secret_req": false, "term_req": false, "view_req": false, "perm_req": false}}),
         "whoami" => json!({"node": "T", "bell_topic": "bell-test"}),
         "partner_claim" => {
@@ -102,6 +103,7 @@ async fn desktop(hours: u64, well: bool, live: bool) -> Arc<Tally> {
     if well {
         relay.link.polls.note_push_cmds(crate::link_asks::Asks::those(|_| true));
         relay.link.polls.set(crate::poll_pace::Health::Well, || true);
+        relay.link.polls.bell(true);
     }
     let r = relay.clone();
     let presence = tokio::spawn(async move { crate::relay::presence_loop(&r, "0.0.0", Duration::from_secs(2), Duration::from_millis(crate::relay::PRESENCE_EVERY_MS), || async {}).await });
@@ -135,6 +137,7 @@ async fn desktop(hours: u64, well: bool, live: bool) -> Arc<Tally> {
             async move {
                 let got = r.signed_optional(action, r.resume_asking(action, body), Some("tok")).await;
                 r.link.waiting_from(action, &got);
+                r.link.mail_from(action, &got);
                 r.resume_heard(action, &got);
                 got
             }
