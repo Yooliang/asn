@@ -142,7 +142,7 @@ impl TypedBook {
     }
 
     pub(super) fn follow(&self, id: &str, turn: Turn) -> Result<(), String> {
-        let Some(old) = self.entries.lock().unwrap().get(id).cloned() else { return Err("沒有這封的紀錄".into()) };
+        let Some(old) = self.entries.lock().unwrap().get(id).cloned() else { return Err("no typed mark to follow".into()) };
         self.put(id, Typing { turn: Some(turn), ..old })
     }
 
@@ -209,7 +209,7 @@ impl Core {
             return Typed::Skipped(String::new());
         }
         if self.owner_submit.by_worker.contains(&m.id) {
-            return Typed::Skipped("外掛剛才沒有送進去，改由收發室轉交".into());
+            return Typed::Skipped(crate::i18n::text("zh-Hant", "mail.typed_by_worker", &[]));
         }
         if body.trim_start().starts_with(['/', '!']) {
             return Typed::Skipped("內文開頭是 / 或 !，不直接送進視窗".into());

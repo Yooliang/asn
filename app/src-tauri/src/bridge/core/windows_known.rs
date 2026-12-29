@@ -227,7 +227,7 @@ impl Core {
         let text = if lost {
             format!("「{target}」所在的共用終端服務中斷了，正在接回；信已收到、先留著，接回來後會送出（最多等 {} 小時，不用重寄；送到時會註明原本幾點收到）。", AWAIT_GRACE_MS / 3_600_000)
         } else if cut {
-            format!("「{target}」處理到一半視窗關了；這封先留著，等它回來會再交給它一次（最多等 {} 小時，不用重寄）。", AWAIT_GRACE_MS / 3_600_000)
+            crate::i18n::text("zh-Hant", "mail.held_cut", &[("name", &target), ("hours", &(AWAIT_GRACE_MS / 3_600_000).to_string())])
         } else {
             format!("「{target}」在收發室重開前有在線，還沒接回來；信已收到、先留著，接回來後會送出（最多等 {} 小時，不用重寄；送到時會註明原本幾點收到）。", AWAIT_GRACE_MS / 3_600_000)
         };
