@@ -17,7 +17,7 @@ const talk = n => ({ id: U(n), dir: n % 2 ? 'me' : 'them', body: `第 ${n} 則`,
 const LEDGER = /^ledger_screen_/
 const ENDS = [['手機', capsAndroid, 'android_room_read'], ['電腦', capsDesktop, 'relay_room_read']]
 
-function native(t, caps, readCmd, { on = true, broken = false, gone = false } = {}) {
+function native(t, caps, readCmd, { on = true, broken = false, gone = false, nobody = false } = {}) {
   const b = roomBackend(), book = createMemoryLedger(), calls = [], talks = [talk(1), talk(2)]
   b.on = on
   b.say('一'); b.mine('二')
@@ -35,6 +35,7 @@ function native(t, caps, readCmd, { on = true, broken = false, gone = false } = 
   hostSeam.setHost(hostSeam.makeHost({ core: { invoke: async (cmd, args) => {
     calls.push(structuredClone([cmd, args ?? {}]))
     if (state.broken && LEDGER.test(cmd)) throw 'not_writer'
+    if (nobody && LEDGER.test(cmd)) return { ok: true, messages: [], missing: [], kept: false }
     return JSON.parse(JSON.stringify(await cmds[cmd](args ?? {})))
   } } }))
   t.after(() => hostSeam.setHost(before))
@@ -91,6 +92,17 @@ for (const [end, caps, readCmd] of ENDS) {
     assert.ok(p.lines.every(l => /not_writer/.test(l)), p.lines.join('\n'))
   })
 
+  test(`${end}沒有登入：帳本是空的，照舊整頁問後台，不當成出錯一直記`, async t => {
+    const p = native(t, caps, readCmd, { nobody: true })
+    await p.api.rooms.rooms()
+    await p.api.rooms.read(ask())
+    assert.deepEqual(bodies(await p.api.rooms.read(ask())), ['一', '二'])
+    await p.api.relay.history('W', 'W-政策', PID)
+    assert.deepEqual(bodies(await p.api.relay.history('W', 'W-政策', PID)), ['第 1 則', '第 2 則'])
+    assert.deepEqual([...p.sent(readCmd).map(a => a.heldTo), ...p.sent('relay_chat_history').map(a => a.held)], [undefined, undefined, undefined, undefined])
+    assert.deepEqual(p.lines, [])
+  })
+
   test(`後台說已經不是成員：${end}那一格收起來；連線送來的接著存`, async t => {
     const p = native(t, caps, readCmd)
     await p.api.rooms.rooms()
@@ -110,6 +122,17 @@ test('開起來就跑每天整理與撤銷清除，手機和電腦同一段；�
   assert.match(src('lib/setup.rs'), /\n    }\n    if let \(Some\(r\), true\) = \([^\n]*shot\.is_none\(\)\) \{\n\s*tauri::async_runtime::spawn\(ledger_screen_cmds::keep_ledger\(r\)\);/)
   assert.match(src('lib/relay_ui_cmds.rs'), /Ok\(crate::ledger_screen::with_reader_key\(answer, token\.as_deref\(\)\)\)/)
   assert.match(src('lib/ledger_screen_cmds.rs'), /async fn keep_ledger[\s\S]*?tidy_daily\([\s\S]*?wipe_if_removed\(/)
+})
+
+test('電腦讀群組把帳本有到第幾號交給後台；存的時候帶著登入有沒有變的檢查；沒登入回空的', () => {
+  const src = f => fs.readFileSync(new URL(`../../src-tauri/src/lib/${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
+  assert.match(src('relay_cmds.rs'), /fn relay_room_read\([^)]*held_to: Option<u64>\)[^{]*\{[^}]*\.room_read_as\([^\n]*\bmark, held_to, token/)
+  const cmds = src('ledger_screen_cmds.rs')
+  assert.match(cmds, /let still_in = auth\.login_watch\(\);\n\s*let token = account::signing_token\(auth\)\.await;/, '先記下登入，再拿憑證')
+  assert.match(cmds, /act\(screen_book\(\), &still_in, &me\)/)
+  assert.match(cmds, /\|book, still_in, me\| book\.take\(still_in, me, /)
+  assert.match(cmds, /\|book, still_in, me\| book\.land\(still_in, me, /)
+  assert.match(cmds, /let Some\(me\) = person_of\(token\.as_deref\(\)\) else \{\n\s*return Ok\(json!\(\{ "ok": true, "messages": \[\], "missing": \[\], "kept": false \}\)\);/)
 })
 
 test('帳本的四個指令，手機和電腦都登記了', () => {

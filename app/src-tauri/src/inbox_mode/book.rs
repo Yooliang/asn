@@ -173,7 +173,6 @@ impl InboxStore {
         let Some(id) = room["id"].as_str() else { return false };
         let mine = partners_in(room);
         if mine.is_empty() {
-            book.rooms.skips(id, Kind::Group);
             return false;
         }
         if let Err(why) = book.collect_group(api, id, room, &mine, cursors, now, log).await {

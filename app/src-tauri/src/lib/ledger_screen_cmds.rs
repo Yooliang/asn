@@ -24,7 +24,9 @@ pub(super) async fn keep_ledger(relay: Arc<Relay>) {
 async fn in_book(auth: &auth::AuthState, act: impl FnOnce(&ScreenBook, &dyn Fn() -> bool, &str) -> Value + Send + 'static) -> Result<Value, String> {
     let still_in = auth.login_watch();
     let token = account::signing_token(auth).await;
-    let me = person_of(token.as_deref()).ok_or("signed_out")?;
+    let Some(me) = person_of(token.as_deref()) else {
+        return Ok(json!({ "ok": true, "messages": [], "missing": [], "kept": false }));
+    };
     let done = tauri::async_runtime::spawn_blocking(move || act(screen_book(), &still_in, &me)).await.map_err(|e| e.to_string())?;
     match done["error"].as_str() {
         Some(code) => Err(code.to_string()),
