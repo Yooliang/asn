@@ -124,9 +124,19 @@ async function prompt(m) {
     running(sid, promptId)
     void background(sid, task, file)
   }
-  if ((t = /@@WAITED\s+(\S+)/.exec(body))) {
+  if ((t = /@@WAITED\s+(\S+)/.exec(body)) && !/@@AUTH_ONCE/.test(body)) {
     backgrounded(sid, t[1])
     completed(sid, t[1], false)
+  }
+  if ((t = /@@AUTH_ONCE\s+(\S+)(?:\s+([^\s=@]+)=(\S+))?/.exec(body)) && !fs.existsSync(t[1])) {
+    fs.writeFileSync(t[1], '')
+    const waited = /@@WAITED\s+(\S+)/.exec(body)?.[1]
+    if (waited) {
+      backgrounded(sid, waited)
+      completed(sid, waited, false)
+    }
+    if (t[2]) void background(sid, t[2], t[3])
+    return out({ id: m.id, error: { code: -32603, message: '401 Unauthorized' } })
   }
   if (/@@ECHO_ALL/.test(body)) {
     out({ method: 'session/update', params: { sessionId: sid, update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text } } } })

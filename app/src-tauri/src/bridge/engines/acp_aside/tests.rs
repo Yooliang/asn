@@ -93,7 +93,7 @@ fn completed(t: &mut Talk, task: &str, will_wake: bool) {
 }
 
 #[test]
-fn _7988_程式停掉時_只有還在跑的算沒做完() {
+fn _7988_程式停掉時_還在跑的與結果還沒說的算沒做完() {
     let mut t = Talk::default();
     running(&mut t, "own", "問");
     for task in ["在跑", "等到了", "做完等著說"] {
@@ -105,7 +105,7 @@ fn _7988_程式停掉時_只有還在跑的算沒做完() {
     completed(&mut t, "等到了", false);
     completed(&mut t, "做完等著說", true);
     event(&mut t, json!({ "sessionUpdate": "subagent_finished", "subagent_id": "分身做完", "status": "completed" }));
-    assert_eq!(t.lost(), ["在跑", "分身在跑"]);
+    assert_eq!(t.lost(), ["在跑", "做完等著說", "分身在跑"]);
     assert!(t.lost().is_empty(), "只說一次");
 }
 

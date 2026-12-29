@@ -12,18 +12,13 @@ pub enum Aside {
 const KEEP: usize = 50;
 const LIVE_MAX: usize = 200;
 
-struct Live {
-    task: String,
-    telling: bool,
-}
-
 #[derive(Default)]
 pub struct Talk {
     said: Vec<(String, String)>,
     turns: Vec<(String, String)>,
     now: String,
     scheduling: bool,
-    live: Vec<Live>,
+    live: Vec<String>,
 }
 
 fn str_at<'a>(v: &'a Value, p: &str) -> &'a str {
@@ -72,26 +67,21 @@ impl Talk {
     }
 
     fn alive(&mut self, task: &str) {
-        if task.is_empty() || self.live.iter().any(|l| l.task == task) {
+        if task.is_empty() || self.live.iter().any(|t| t == task) {
             return;
         }
         if self.live.len() >= LIVE_MAX {
             self.live.remove(0);
         }
-        self.live.push(Live { task: task.into(), telling: false });
+        self.live.push(task.into());
     }
 
-    fn ended(&mut self, task: &str, will_wake: bool) {
-        if will_wake {
-            self.live.iter_mut().filter(|l| l.task == task).for_each(|l| l.telling = true);
-        } else {
-            self.live.retain(|l| l.task != task);
-        }
+    fn gone(&mut self, task: &str) {
+        self.live.retain(|t| t != task);
     }
 
     pub fn lost(&mut self) -> Vec<String> {
-        let telling = self.turn_task(&self.now);
-        std::mem::take(&mut self.live).into_iter().filter(|l| !l.telling || telling.as_ref() == Some(&l.task)).map(|l| l.task).collect()
+        std::mem::take(&mut self.live)
     }
 
     pub fn note(&mut self, method: &str, params: &Value) -> Vec<Aside> {
@@ -123,12 +113,13 @@ impl Talk {
                 self.alive(task);
                 started(task, self.turn_task(&self.now))
             }
+            (_, "task_completed" | "subagent_finished") if will_wake(params) => vec![],
             (_, "task_completed") => {
-                self.ended(str_at(params, "/update/task_snapshot/task_id"), will_wake(params));
+                self.gone(str_at(params, "/update/task_snapshot/task_id"));
                 vec![]
             }
             (_, "subagent_finished") => {
-                self.ended(str_at(params, "/update/subagent_id"), will_wake(params));
+                self.gone(str_at(params, "/update/subagent_id"));
                 vec![]
             }
             (_, "scheduled_task_fired") => started(str_at(params, "/update/subagent_id"), Some(str_at(params, "/update/task_id").into())),
@@ -144,6 +135,9 @@ impl Talk {
                 let prompt = str_at(params, "/update/prompt_id");
                 let Some(task) = self.turn_task(prompt) else { return vec![] };
                 self.turns.retain(|(p, _)| p != prompt);
+                if !prompt.starts_with("notifications-") {
+                    self.gone(&task);
+                }
                 let text = self.said.iter().position(|(p, _)| p == prompt).map(|i| self.said.remove(i).1).unwrap_or_default();
                 vec![Aside::Said { task, text }, Aside::Running(None)]
             }

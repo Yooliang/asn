@@ -72,3 +72,34 @@ async fn _7988_做完的_自己等到的_不用回的_定時的_重開都不多�
     settle(&mut h).await;
     assert_eq!([1, 2, 3, 4, 5].map(|n| replies(&h, n).len()), [2, 1, 0, 1, 2], "{:?}", h.fr.sent());
 }
+
+#[tokio::test]
+async fn _7988_這一輪中途換程式重試成功_沒重做的補一句_有重做的不說() {
+    let (mut h, _admin, dir) = grok().await;
+    let never = dir.path().join("never");
+    let mark = dir.path().join("a");
+    h.put_pull(to_agent(1, "Gemini", &format!("@@WAITED 檢查 @@AUTH_ONCE {} 建置={}", mark.display(), never.display()))).await;
+    h.wait("回覆之後補一句", |h| replies(h, 1).len() == 2).await;
+    let got = replies(&h, 1);
+    assert!(got[0].contains("收到：") && got[1].ends_with(STOPPED), "{got:?}");
+
+    let (mut h, _admin, dir) = grok().await;
+    let (never, mark) = (dir.path().join("never"), dir.path().join("b"));
+    h.put_pull(to_agent(2, "Gemini", &format!("@@BG 建置={} @@AUTH_ONCE {}", never.display(), mark.display()))).await;
+    answered(&mut h, &[2]).await;
+    settle(&mut h).await;
+    assert!(mark.exists() && replies(&h, 2).len() == 1, "{:?}", h.fr.sent());
+}
+
+#[tokio::test]
+async fn _7988_正在處理的那封中途當掉_只收到沒有做完() {
+    let (mut h, _admin, dir) = grok().await;
+    let (gate, never) = (dir.path().join("bg"), dir.path().join("never"));
+    h.put_pull(to_agent(1, "Gemini", &format!("@@BG 建置={} @@GATE {}", gate.display(), never.display()))).await;
+    let ready = dir.path().join("ready");
+    std::fs::write(&ready, "crash").unwrap();
+    std::fs::rename(&ready, &gate).unwrap();
+    h.wait("說沒有做完", |h| h.bodies().iter().any(|b| b.contains("沒有做完"))).await;
+    settle(&mut h).await;
+    assert!(!h.bodies().iter().any(|b| b.contains("還在背景做的事停掉了")), "{:?}", h.bodies());
+}
