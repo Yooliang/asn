@@ -114,10 +114,14 @@ pub(crate) async fn ask_as_owner(lent: Option<&LentDoor>, relay_url: &str, token
     if node_key.is_some() || token.is_empty() {
         return Answer::Https;
     }
-    match lent.filter(|l| l.base.trim_end_matches('/') == relay_url.trim_end_matches('/')) {
-        Some(l) => l.door.ask(action, Some(body), Some(token), SLOWEST).await,
-        None => Answer::Https,
+    let Some(l) = lent.filter(|l| l.base.trim_end_matches('/') == relay_url.trim_end_matches('/')) else { return Answer::Https };
+    let answer = l.door.ask(action, Some(body), Some(token), SLOWEST).await;
+    match &answer {
+        Answer::Lost => elog!("[ASN] account action {action} sent over the link got no answer"),
+        Answer::Done(status, _) if *status >= 500 => elog!("[ASN] account action {action} sent over the link: server HTTP {status}"),
+        _ => {}
     }
+    answer
 }
 
 impl Door {
