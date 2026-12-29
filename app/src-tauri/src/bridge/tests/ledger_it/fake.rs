@@ -2,19 +2,19 @@ use super::super::*;
 use crate::key_tables::{RoomIdTable, SeatIdTable};
 
 #[derive(Default, Clone)]
-pub(in crate::bridge::tests) struct DmSeat {
-    pub(in crate::bridge::tests) label: String,
-    pub(in crate::bridge::tests) from: u64,
-    pub(in crate::bridge::tests) read: u64,
-    pub(in crate::bridge::tests) delivered: u64,
-    pub(in crate::bridge::tests) done: Vec<u64>,
+pub(crate) struct DmSeat {
+    pub(crate) label: String,
+    pub(crate) from: u64,
+    pub(crate) read: u64,
+    pub(crate) delivered: u64,
+    pub(crate) done: Vec<u64>,
 }
 
 #[derive(Default)]
-pub(in crate::bridge::tests) struct DmRoom {
-    pub(in crate::bridge::tests) last: u64,
-    pub(in crate::bridge::tests) letters: Vec<Value>,
-    pub(in crate::bridge::tests) seats: SeatIdTable<DmSeat>,
+pub(crate) struct DmRoom {
+    pub(crate) last: u64,
+    pub(crate) letters: Vec<Value>,
+    pub(crate) seats: SeatIdTable<DmSeat>,
 }
 
 impl DmRoom {
@@ -34,25 +34,25 @@ impl DmRoom {
 }
 
 #[derive(Default)]
-pub(in crate::bridge::tests) struct DmFake {
-    pub(in crate::bridge::tests) on: bool,
-    pub(in crate::bridge::tests) rooms: RoomIdTable<DmRoom>,
-    pub(in crate::bridge::tests) calls: Vec<(String, Value)>,
-    pub(in crate::bridge::tests) fail: Vec<String>,
-    pub(in crate::bridge::tests) refuse: bool,
-    pub(in crate::bridge::tests) refuse_reason: Option<&'static str>,
-    pub(in crate::bridge::tests) undone: Option<(u16, Value)>,
-    pub(in crate::bridge::tests) replay: Option<Value>,
+pub(crate) struct DmFake {
+    pub(crate) on: bool,
+    pub(crate) rooms: RoomIdTable<DmRoom>,
+    pub(crate) calls: Vec<(String, Value)>,
+    pub(crate) fail: Vec<String>,
+    pub(crate) refuse: bool,
+    pub(crate) refuse_reason: Option<&'static str>,
+    pub(crate) undone: Option<(u16, Value)>,
+    pub(crate) replay: Option<Value>,
 }
 
 const LETTER: [&str; 12] = ["from_node", "from_agent", "to_agent", "to_partner_id", "from_partner_id", "reply_to", "kind", "from_owner", "sender_display", "sender_device", "sender_engine", "trust"];
 
 impl DmFake {
-    pub(in crate::bridge::tests) fn switched_on() -> DmFake {
+    pub(crate) fn switched_on() -> DmFake {
         DmFake { on: true, ..Default::default() }
     }
 
-    pub(in crate::bridge::tests) fn answer(&mut self, action: &str, body: &Value, groups: &[Value]) -> Option<(u16, Value)> {
+    pub(crate) fn answer(&mut self, action: &str, body: &Value, groups: &[Value]) -> Option<(u16, Value)> {
         if self.refuse {
             let mut said = json!({ "error": "unauthorized" });
             if let Some(reason) = self.refuse_reason {
@@ -138,7 +138,10 @@ impl DmFake {
                 Some((200, json!({ "kind": "pair", "room": room, "last_seq": r.last, "full": full, "messages": shared, "views": views })))
             }
             "room_read" | "room_delivered" | "room_ack" => {
-                let seat = self.rooms.get_mut(&room)?.seats.get_mut(&body["as_agent"].as_str().map_or("n:T".to_string(), |w| format!("n:T/{w}")))?;
+                let window = body["as_agent"].as_str();
+                let key = window.map_or("n:T".to_string(), |w| format!("n:T/{w}"));
+                let sits = self.rooms.get_mut(&room)?.seats.iter_mut().find(|(id, s)| **id == key || format!("n:T/{}", s.label) == key);
+                let Some((_, seat)) = sits else { return Some((403, json!({ "error": "not_member" }))) };
                 match action {
                     "room_read" => seat.read = seat.read.max(body["since"].as_u64()? + 1),
                     "room_delivered" => seat.delivered = seat.delivered.max(body["upto"].as_u64()?),
@@ -163,7 +166,7 @@ impl DmFake {
         }
     }
 
-    pub(in crate::bridge::tests) fn mails(&self) -> Vec<Value> {
+    pub(crate) fn mails(&self) -> Vec<Value> {
         if !self.on {
             return vec![];
         }

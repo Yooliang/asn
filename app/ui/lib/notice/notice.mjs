@@ -111,7 +111,7 @@ const TOPIC_CAT = {
   app_crash: 'stuck', mail_undone: 'stuck',
   login: 'login', waiting_login: 'login',
   subscription: 'login',
-  quota: 'quota',
+  quota: 'quota', line_push_quota: 'quota',
   compact: 'handoff',
   handoff_wait: 'handoff',
   account_stuck: 'stuck',

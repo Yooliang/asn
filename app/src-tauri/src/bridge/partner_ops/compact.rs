@@ -291,7 +291,11 @@ impl PartnerOps {
         self.compact.lock().unwrap_or_else(|e| e.into_inner()).writer = Some(w);
     }
 
-    /// 測試用：把巡檢的限速歸零，讓測試連續巡檢好幾次（正式程式照舊每 `TICK_MS` 一次）
+    #[cfg(test)]
+    pub(crate) fn compact_ran_at(&self, ms: u64) {
+        self.compact.lock().unwrap_or_else(|e| e.into_inner()).last_ms = ms;
+    }
+
     #[cfg(test)]
     pub(crate) fn compact_rewind_throttle(&self) {
         self.compact.lock().unwrap_or_else(|e| e.into_inner()).last_ms = 0;
@@ -374,7 +378,7 @@ impl PartnerOps {
         let now = self.env.now_ms();
         {
             let mut st = self.compact.lock().unwrap_or_else(|e| e.into_inner());
-            if manual.is_empty() && now.saturating_sub(st.last_ms) < TICK_MS {
+            if manual.is_empty() && crate::bridge::clock_step::in_last(now, st.last_ms, TICK_MS) {
                 return;
             }
             st.last_ms = now;
@@ -473,10 +477,9 @@ impl PartnerOps {
             return;
         };
         compact::answer_manual(asked, compact::ManualAnswer::Started);
-        // 登記「叫它的時候已壓縮幾次」與作罷旗標：等它寫交接的期間巡檢發現壓縮次數增加，就立旗標讓等待迴圈作罷
         let abandon = Arc::new(AtomicBool::new(false));
         self.compact.lock().unwrap_or_else(|e| e.into_inner()).waiting.insert(sid.clone(), (count, abandon.clone()));
-        let op = Op { id: format!("compact-{}", clean(&sid, 40)), name: name.clone(), op: "handover".into(), new_name: String::new(), model: String::new(), session_id: String::new(), note: String::new(), by: String::new(), by_label: who, created_at: String::new(), partner_id, ask: AskFacts { who: if auto { Notifier::System } else { Notifier::User }, ctx_pct, compactions: Some(count) }, abandon: Some(abandon) };
+        let op = Op { id: format!("compact-{}", clean(&sid, 40)), name: name.clone(), op: "handover".into(), new_name: String::new(), model: String::new(), session_id: String::new(), note: String::new(), with_handoff: true, by: String::new(), by_label: who, created_at: String::new(), partner_id, ask: AskFacts { who: if auto { Notifier::System } else { Notifier::User }, ctx_pct, compactions: Some(count) }, abandon: Some(abandon) };
         self.log.line(&format!("compact: 開始交接「{}」（壓縮 {count} 次，{}）", clean(&name, PARTNER_NAME_MAX), if auto { "自動" } else { "手動" }));
         let twin = self.local_twin();
         let r = tokio::task::spawn_blocking(move || {

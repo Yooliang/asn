@@ -6,6 +6,7 @@ import { newClientId } from '../core/client-id.mjs'
 import { sinceMs } from '../core/paced-query.mjs'
 import { createSendOrder } from '../chat/send-order.mjs'
 import { makeRoomApi } from '../core/tauri.mjs'
+import { withLedger } from '../link/ledger-rooms.mjs'
 import { tableRecordRow } from '../notice/notify-sinks.mjs'
 import { nextCardRequest, recallCards } from './card-submit.mjs'
 import { latestCall } from '../core/latest-call.mjs'
@@ -68,8 +69,9 @@ export function createCardGate({ counter = null } = {}) {
   }
 }
 
-export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd = 'relay_room_read', postCmd = 'relay_room_post', attachCmd = 'relay_send_attachment', roomApi = null, photos = false, visible = () => true, watched = visible, now = () => Date.now(), reactive = x => x, onRooms = () => {}, onFail = () => {}, counter = null }) {
-  const api = roomApi ?? makeRoomApi(invoke, { readCmd, postCmd, attachCmd })
+export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd = 'relay_room_read', postCmd = 'relay_room_post', attachCmd = 'relay_send_attachment', roomApi = null, gate = null, photos = false, visible = () => true, watched = visible, now = () => Date.now(), reactive = x => x, onRooms = () => {}, onFail = () => {}, counter = null }) {
+  const direct = roomApi ?? makeRoomApi(invoke, { readCmd, postCmd, attachCmd })
+  const api = gate ? withLedger(direct, gate) : direct
   const st = reactive({ rooms: [], loaded: false, err: false, signed: true, late: false, logs: {}, cards: {}, note: '', deciding: {}, decideErr: {}, notices: {}, readErr: {} })
   const raw = id => st.rooms.find(r => r?.id === id) ?? null
   const offlineKeysOf = room => new Set(offlineNames(room?.members).map(n => n.key))
@@ -127,6 +129,7 @@ export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd 
       if (first > (room.last_seq ?? 0) + 1 || r.messages.some(m => m.from_kind === 'system')) whole = false
       if (log) absorb(room, r)
       countIn(room, r.messages)
+      api.landed?.(r.room, r.messages)
       taken.push(r.room)
     }
     onChange(taken)
