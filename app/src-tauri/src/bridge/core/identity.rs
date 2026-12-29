@@ -380,9 +380,9 @@ impl Core {
         for (from, to) in changed {
             self.rekey_told(from, to);
         }
+        self.rekey_records(changed);
     }
 
-    /// 橋裡的狀態表與目錄裡的事件、寫檔
     pub(super) fn save_directory(&mut self, now: u64) {
         let identity = &self.identity;
         for note in identity.directory.take_notes(&identity.token) {

@@ -11,6 +11,24 @@ impl Core {
         self.wait_alerts.rekey(from, to);
         self.room_fail_notices = std::mem::take(&mut self.room_fail_notices).into_iter().map(|(k, v)| (k.rekeyed(from, to), v)).collect();
         self.recent_forwards.iter_mut().chain(self.held_open.iter_mut()).for_each(|f| f.rekey(from, to));
+        for (at, _) in self.told_only.values_mut().filter(|(at, _)| at.as_ref() == Some(from)) {
+            *at = Some(to.clone());
+        }
+    }
+
+    pub(super) fn rekey_records(&self, changed: &[(PartnerId, PartnerId)]) {
+        for (from, to) in changed {
+            if let Err(e) = self.corr.rekey(from, to, self.now) {
+                self.log.line(&format!("corr log not moved to the new partner id: {e}"));
+            }
+        }
+        let Some(dir) = self.cfg.data_dir.clone().filter(|_| !changed.is_empty()) else { return };
+        let (changed, log) = (changed.to_vec(), self.log.clone());
+        tokio::task::spawn_blocking(move || {
+            if let Err(e) = crate::bridge::usage_totals::rekey(&dir, &changed) {
+                log.line(&format!("usage totals not moved to the new partner id: {e}"));
+            }
+        });
     }
 }
 

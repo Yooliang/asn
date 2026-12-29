@@ -256,6 +256,7 @@ async fn _3070_重啟後從檔案補回換班登記_記到新對話就刪() {
 
 mod stall_it;
 mod rekey_it;
+mod rekey_records_8734;
 mod keyed_it;
 mod bad_copy_it;
 mod vet_it;

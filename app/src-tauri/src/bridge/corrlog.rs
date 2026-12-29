@@ -272,7 +272,25 @@ impl CorrLog {
     pub fn dir(&self) -> &Path {
         &self.dir
     }
-    /// 附在轉交信最後的路徑行：指向這位夥伴的記錄檔
+    pub fn rekey(&self, from: &PartnerId, to: &PartnerId, now_ms: u64) -> Result<(), String> {
+        let _g = self.lock.lock().unwrap_or_else(|p| p.into_inner());
+        let (old, new) = (pid_file_of(&self.dir, &from.to_string()), pid_file_of(&self.dir, &to.to_string()));
+        let before = read_existing(&old)?;
+        if before.is_empty() {
+            return Ok(());
+        }
+        let after = read_existing(&new)?;
+        let ((old_head, a), (new_head, b)) = (split_header(&before), split_header(&after));
+        let shown = new_head.or(old_head).and_then(|h| h.split_once("｜目前名字：")).map_or("", |(_, name)| name);
+        let mut entries: Vec<&str> = split_entries(a).into_iter().chain(split_entries(b)).collect();
+        entries.sort_by_key(|e| e.chars().skip(1).take(20).collect::<String>());
+        let text = entries.iter().map(|e| format!("{}\n\n", e.trim_end())).collect::<String>();
+        let text = self.rotate(&to.to_string(), text, now_ms)?;
+        let text = format!("{}\n\n{text}", header_line(&to.to_string(), shown));
+        crate::settings::atomic::write(&new, text.as_bytes(), crate::settings::atomic::STATE).map_err(|e| format!("存不了往來記錄 {}：{e}", new.display()))?;
+        std::fs::remove_file(&old).map_err(|e| format!("往來記錄已搬到新編號，舊的拿不掉 {}：{e}", old.display()))
+    }
+
     pub fn path_line(&self, partner: &PartnerId) -> String {
         path_line_of(&pid_file_of(&self.dir, &partner.to_string()))
     }

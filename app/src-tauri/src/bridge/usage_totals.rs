@@ -100,7 +100,22 @@ impl Book {
         self.windows.iter().find(|w| w.partner_id == *who && w.session_id == sid)
     }
 
-    /// 只確認（檔案大小沒變）：資料不老化。目前只有測試直接用（巡檢走 `put`，一樣會更新確認時間）
+    fn rekey(&mut self, from: &PartnerId, to: &PartnerId) -> bool {
+        let (moved, kept): (Vec<_>, Vec<_>) = std::mem::take(&mut self.windows).into_iter().partition(|w| w.partner_id == *from);
+        self.windows = kept;
+        let any = !moved.is_empty();
+        for w in moved {
+            match self.windows.iter_mut().find(|x| x.partner_id == *to && x.session_id == w.session_id) {
+                Some(x) => {
+                    x.main = x.main.max_with(&w.main);
+                    x.sub = x.sub.max_with(&w.sub);
+                }
+                None => self.windows.push(WindowUsage { partner_id: to.clone(), ..w }),
+            }
+        }
+        any
+    }
+
     #[cfg(test)]
     pub fn confirm(&mut self, who: &PartnerId, sid: &str, now_ms: u64) {
         if let Some(w) = self.windows.iter_mut().find(|w| w.partner_id == *who && w.session_id == sid) {
@@ -296,7 +311,16 @@ fn update(dir: &Path, who: &PartnerId, sid: &str, src: Src<'_>, fresh: bool, now
     Ok(v)
 }
 
-/// 守門的鍵：存檔資料夾加對話編號（同一個視窗才算同一件事）
+pub fn rekey(dir: &Path, changed: &[(PartnerId, PartnerId)]) -> Result<(), String> {
+    let _w = lock(&BOOK_LOCK);
+    let mut book = load(dir)?;
+    let mut any = false;
+    for (from, to) in changed {
+        any |= book.rekey(from, to);
+    }
+    if any { save(dir, &book) } else { Ok(()) }
+}
+
 pub fn recalc_key(dir: &Path, sid: &str) -> String {
     format!("{}|{sid}", dir.display())
 }
