@@ -46,7 +46,7 @@ export function createDeskAsk({ friend, friends, selfNode, signedIn, screen, pan
   setInterval(async () => { await screen.refresh?.(); if (own()) void session.checkPermReqs(); void probe?.tick() }, LOCAL_ASK_MS)
   hub.on('relay-bell', p => {
     if (bellJobs(p).rest) void session.checkPermReqs()
-    if (!p?.kind) probe?.bell()
+    if (!p?.kind || p.kind === 'perm_req') probe?.bell()
   })
   if (entry) bindAskEntry({ ...entry, friends, session })
   const openAskTerm = () => { const p = pane(); if (p?.termBar?.ready && !p.termBar.on) p.toggleTerm() }
