@@ -546,6 +546,8 @@ mod raw_tests;
 mod me_flags_tests;
 #[cfg(test)]
 mod moved_tests;
+#[cfg(test)]
+mod link_default_tests;
 #[cfg(all(test, desktop))]
 mod bridge_prefs_tests;
 #[cfg(test)]

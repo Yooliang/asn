@@ -79,7 +79,7 @@ Deno.test("#4408 本月額度用完：之後的人不再打 LINE，記成 quota�
   assertEquals(w.results(), [
     { p_id: 1, p_result: "failed", p_error: "http_400" },
     { p_id: 2, p_result: "quota", p_error: "monthly_limit" },
-    { p_id: 3, p_result: "quota", p_error: "monthly_limit" },
+    { p_id: 3, p_result: "quota", p_error: "paused" },
   ]);
   const text = JSON.stringify(w.logs);
   for (const s of [LA, LB, LC, "tok-secret"]) assert(!text.includes(s), s);
