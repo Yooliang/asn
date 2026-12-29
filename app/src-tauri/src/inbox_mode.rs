@@ -232,7 +232,6 @@ pub struct InboxCfg {
     pub poll_ms: u64,
     pub roster_ms: u64,
     pub backoff_ms: Vec<u64>,
-    /// roster 403（沒有 can_roster）後多久才再試
     pub roster_403_retry_ms: u64,
     /// 名單頂層 used_legacy_env 的來源（正式＝envc 的全域記錄；測試給自己的，不受別的測試影響）
     pub legacy_env: fn() -> Vec<String>,
