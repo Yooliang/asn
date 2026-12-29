@@ -441,18 +441,23 @@ pub fn all_mails(dir: &Path) -> Vec<Value> {
     read_jsonl(&dir.join(INBOX_FILE)).into_iter().filter(|m| m.get("id").and_then(Value::as_str).map(|i| seen.insert(i.to_string())).unwrap_or(false)).collect()
 }
 
-pub(crate) fn matches_id(id: &str, want: &str) -> bool {
+fn matches_id(id: &str, want: &str) -> bool {
     id == want || (want.len() >= 8 && id.starts_with(want))
 }
 
-pub fn mark_done(dir: &Path, want: &str, now_iso: &str) -> Result<Option<String>, String> {
-    let mails = all_mails(dir);
-    let mut ids: Vec<String> = mails.iter().filter_map(|m| m.get("id").and_then(Value::as_str)).filter(|i| matches_id(i, want)).map(String::from).collect();
+pub(crate) fn only_id<'a>(all: impl Iterator<Item = &'a str>, want: &str) -> Result<String, String> {
+    let mut ids: Vec<&str> = all.filter(|id| matches_id(id, want)).collect();
+    ids.sort_unstable();
     ids.dedup();
     if ids.len() != 1 {
         return Err(format!("{}：{want}", if ids.is_empty() { "找不到這封信" } else { "前綴不唯一" }));
     }
-    let id = ids.remove(0);
+    Ok(ids[0].to_string())
+}
+
+pub fn mark_done(dir: &Path, want: &str, now_iso: &str) -> Result<Option<String>, String> {
+    let mails = all_mails(dir);
+    let id = only_id(mails.iter().filter_map(|m| m["id"].as_str()), want)?;
     if done_ids(dir).contains(&id) {
         return Ok(None);
     }

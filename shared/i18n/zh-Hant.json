@@ -82,6 +82,8 @@
   "handoff.window_changed": "這個視窗在等待交接期間換了，請重新操作",
   "handoff.window_gone": "舊視窗在等交接的時候被關掉了，{next}",
   "handoff.wrote_nothing": "它沒有寫出交接",
+  "inbox.ledger_not_done": "這封沒有標成（{why}）：{id}",
+  "inbox.ledger_unreadable": "對話 {room} 的收信帳本讀不到（{why}）",
   "launch.model_not_taken": "那台電腦現在不能替這一家選型號，會用它自己的設定",
   "login.copy_url": "複製登入網址",
   "login.copy_url_failed": "複製不了，再按一次試試。",

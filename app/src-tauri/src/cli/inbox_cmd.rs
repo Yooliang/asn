@@ -16,6 +16,8 @@ use crate::inbox_mode as im;
 use crate::inbox_mode::book::{finish, shelved, Reading, Shelved};
 use serde_json::{json, Value};
 
+const LANG: &str = "zh-Hant";
+
 const USAGE: &str = "用法：
   asn-cli inbox [--unread] [--all] [--json]
   asn-cli inbox --done <信件id> [<信件id>…]";
@@ -70,15 +72,14 @@ fn shown(mut letter: Shelved, texts: &mut TipTexts) -> Value {
 }
 
 fn tell_broken(broken: &[(String, String)], io: &mut Io<'_>) {
-    broken.iter().for_each(|(room, why)| io.errln(&format!("對話 {room} 的收信帳本讀不到（{why}）")));
+    broken.iter().for_each(|(room, why)| io.errln(&crate::i18n::text(LANG, "inbox.ledger_unreadable", &[("room", room), ("why", why)])));
 }
 
-fn done_in_ledger(env: &Env, letters: &[Shelved], want: &str) -> Result<Option<String>, String> {
-    let letter = letters.iter().find(|l| im::matches_id(&l.id, want)).ok_or_else(|| format!("找不到這封信：{want}"))?;
+fn done_in_ledger(env: &Env, letter: &Shelved) -> Result<Option<String>, String> {
     if letter.over {
         return Ok(None);
     }
-    finish(&env.relay_home, letter, crate::heartbeat::now_ms()).map_err(|why| format!("這封沒有標成（{why}）：{}", letter.id))?;
+    finish(&env.relay_home, letter, crate::heartbeat::now_ms()).map_err(|why| crate::i18n::text(LANG, "inbox.ledger_not_done", &[("why", &why), ("id", &letter.id)]))?;
     Ok(Some(letter.id.clone()))
 }
 
@@ -131,15 +132,11 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
         let stored: Vec<String> = im::all_mails(&dir).iter().filter_map(|m| m["id"].as_str().map(String::from)).collect();
         let only_ledger: Vec<Shelved> = letters.into_iter().filter(|l| !stored.contains(&l.id)).collect();
         for want in &a.done {
-            let mut ids: Vec<&str> = only_ledger.iter().map(|l| l.id.as_str()).chain(stored.iter().map(String::as_str)).filter(|id| im::matches_id(id, want)).collect();
-            ids.sort_unstable();
-            ids.dedup();
-            let in_ledger = only_ledger.iter().any(|l| im::matches_id(&l.id, want));
-            let marked = match ids.len() {
-                1 if in_ledger => done_in_ledger(env, &only_ledger, want),
-                n if n > 1 && in_ledger => Err(format!("前綴不唯一：{want}")),
-                _ => im::mark_done(&dir, want, &super::recv::iso(crate::heartbeat::now_ms())),
-            };
+            let all = only_ledger.iter().map(|l| l.id.as_str()).chain(stored.iter().map(String::as_str));
+            let marked = im::only_id(all, want).and_then(|id| match only_ledger.iter().find(|l| l.id == id) {
+                Some(letter) => done_in_ledger(env, letter),
+                None => im::mark_done(&dir, want, &super::recv::iso(crate::heartbeat::now_ms())),
+            });
             match marked {
                 Ok(Some(id)) => io.outln(&format!("done {id}")),
                 Ok(None) => io.outln(&format!("早就標過了：{want}")),

@@ -84,6 +84,8 @@ export const CATALOG = {
   "handoff.window_changed": { "zh-Hant": "這個視窗在等待交接期間換了，請重新操作", "en": "This window changed while waiting for the handover notes. Try again" },
   "handoff.window_gone": { "zh-Hant": "舊視窗在等交接的時候被關掉了，{next}", "en": "The old window was closed while waiting for the handover notes. {next}" },
   "handoff.wrote_nothing": { "zh-Hant": "它沒有寫出交接", "en": "It didn't write any handover notes" },
+  "inbox.ledger_not_done": { "zh-Hant": "這封沒有標成（{why}）：{id}", "en": "Couldn't mark this one as done ({why}): {id}" },
+  "inbox.ledger_unreadable": { "zh-Hant": "對話 {room} 的收信帳本讀不到（{why}）", "en": "Couldn't read the mail records for conversation {room} ({why})" },
   "launch.model_not_taken": { "zh-Hant": "那台電腦現在不能替這一家選型號，會用它自己的設定", "en": "That computer can’t pick a model for this one right now. It will use its own setting." },
   "login.copy_url": { "zh-Hant": "複製登入網址", "en": "Copy sign-in link" },
   "login.copy_url_failed": { "zh-Hant": "複製不了，再按一次試試。", "en": "Couldn't copy it. Try again." },

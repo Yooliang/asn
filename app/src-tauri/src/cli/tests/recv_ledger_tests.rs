@@ -144,6 +144,10 @@ fn _5162_inbox_帳本和舊信箱檔的一起列_標完成各記各的() {
     assert_eq!((c, out), (0, format!("早就標過了：{}\n", letter_id(1))));
     let (c, out, _) = go(&f.env, &["inbox", "--done", "00000000"], "");
     assert_eq!((c, out.as_str()), (1, "前綴不唯一：00000000\n"));
+    std::fs::write(Ledger::at(&f.env.relay_home).file("dm-broken", "state.json"), "{").unwrap();
+    let (c, out, err) = go(&f.env, &["inbox", "--done", "ffffffff"], "");
+    assert_eq!((c, out.as_str()), (1, "找不到這封信：ffffffff\n"));
+    assert!(err.contains("對話 dm-broken 的收信帳本讀不到"), "{err}");
 }
 
 #[test]

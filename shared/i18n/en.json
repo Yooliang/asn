@@ -84,6 +84,8 @@
   "handoff.window_changed": "This window changed while waiting for the handover notes. Try again",
   "handoff.window_gone": "The old window was closed while waiting for the handover notes. {next}",
   "handoff.wrote_nothing": "It didn't write any handover notes",
+  "inbox.ledger_not_done": "Couldn't mark this one as done ({why}): {id}",
+  "inbox.ledger_unreadable": "Couldn't read the mail records for conversation {room} ({why})",
   "launch.model_not_taken": "That computer can’t pick a model for this one right now. It will use its own setting.",
   "login.copy_url": "Copy sign-in link",
   "login.copy_url_failed": "Couldn't copy it. Try again.",
