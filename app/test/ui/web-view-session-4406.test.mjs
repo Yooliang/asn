@@ -237,6 +237,8 @@ test('#4406 共用字串表的結束與發起失敗的話，跟電腦端 Rust �
   assert.ok(arms.length >= 19, `只讀到 ${arms.length} 條`)
   for (const [, codes, text] of arms) for (const code of codes.match(/[a-z_]+/g)) assert.equal(endText(code), text, code)
   assert.equal(endText('沒有這種'), body.match(/_ => "([^"]+)"/)[1])
+  assert.ok(body.includes('crate::i18n::text("zh-Hant", "view_end.no_response", &[])'), 'no_response 走共用字串表，不在 Rust 寫死中文（#6546 棘輪）')
+  assert.equal(endText('no_response'), CATALOG['view_end.no_response']['zh-Hant'])
   assert.equal(CATALOG['view_start.too_many']['zh-Hant'], rs.match(/pub const TOO_MANY: &str = "([^"]+)"/)[1])
   const vd = readFileSync(new URL('../../src-tauri/src/view/view_d.rs', import.meta.url), 'utf8')
   for (const k of ['clock_off', 'failed']) assert.ok(vd.includes(`"${CATALOG[`view_start.${k}`]['zh-Hant']}"`), k)

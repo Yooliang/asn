@@ -146,7 +146,10 @@ pub fn step_of(report: &serde_json::Value) -> Step {
 }
 
 /// 結束原因 → 給本人看的話
-pub fn end_text(reason: &str) -> &'static str {
+pub fn end_text(reason: &str) -> String {
+    if reason == "no_response" {
+        return crate::i18n::text("zh-Hant", "view_end.no_response", &[]);
+    }
     match reason {
         "rejected" => "那台沒有接受，可能是現在沒有這個夥伴的畫面，或是那台沒有允許別台看",
         "mobile_off" => "帳號設定關掉了「允許移動設備查看終端」，所以看不了。要看請在電腦或手機的「設定 → 安全性」把它打開，再看一次",
@@ -164,12 +167,12 @@ pub fn end_text(reason: &str) -> &'static str {
         "window_gone" => "這位夥伴的視窗關掉或重開了，這次觀看已經結束",
         "seal_failed" => "那台電腦這次沒能把畫面傳過來，請稍後再看一次；一直這樣的話，請重新啟動那台的 ASN",
         "ctl_lost" => "那台電腦連不上伺服器，已經停止傳畫面，等它連上網路後再看一次",
-        "no_response" => "那台沒有回應，可能睡著或沒開 ASN，打開後再試一次",
         "not_allowed" => "那台電腦剛剛關掉了允許別台查看，這次觀看已經結束",
         "session_gone" => "那台電腦找不到這次觀看，已經結束，請再看一次",
         "input_idle" => "太久沒有打字，這次已經結束",
         _ => "這次觀看結束了",
     }
+    .to_string()
 }
 
 pub const WAIT_ACCEPT_GIVE_UP_S: u64 = 120;
