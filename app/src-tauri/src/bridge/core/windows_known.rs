@@ -151,6 +151,11 @@ impl Core {
         super::super::mail::is_person_mail(m) && who.iter().any(|id| !sealed.contains(id)) && self.now.saturating_sub(since) < AWAIT_GRACE_MS
     }
 
+    pub(super) fn cut_waits(&self, id: &str, who: &[PartnerId]) -> bool {
+        let sealed = self.known.archived_ids();
+        self.cut_short(id) && who.iter().any(|p| !sealed.contains(p))
+    }
+
     pub(super) fn owner_unreachable(&self, m: &Mail, who: &[PartnerId], shown: &str) -> Option<String> {
         let sealed = self.known.archived_ids();
         if !super::super::mail::is_person_mail(m) || who.iter().all(|id| sealed.contains(id)) {
@@ -178,7 +183,9 @@ impl Core {
                 self.await_first.clear();
             }
             self.await_first.entry(id.into()).or_insert(self.now);
-            let why = if who.iter().any(|w| self.mux_lost.contains(w)) {
+            let why = if self.cut_short(id) {
+                "window closed halfway through it, not back yet"
+            } else if who.iter().any(|w| self.mux_lost.contains(w)) {
                 "terminal service went down, not back yet"
             } else if who.iter().any(|w| self.mux_pending.contains(w)) {
                 "window just disappeared (service may be down or it exited), checking"
@@ -203,9 +210,8 @@ impl Core {
         if !self.awaiting_told.insert(told.clone()) {
             return;
         }
-        let lost = who.iter().any(|id| self.mux_lost.contains(id));
+        let (lost, cut) = (who.iter().any(|id| self.mux_lost.contains(id)), self.cut_short(&m.id));
         if who.iter().any(|id| self.mux_pending.contains(id)) && !lost {
-            // 還沒確定：可能服務剛掛，也可能夥伴自己結束了（下一輪監看就知道，接著送出或退回）。不先說服務中斷
             self.awaiting_told.remove(&told);
             return;
         }
@@ -217,6 +223,8 @@ impl Core {
         let target = self.shown_of(&holder);
         let text = if lost {
             format!("「{target}」所在的共用終端服務中斷了，正在接回；信已收到、先留著，接回來後會送出（最多等 {} 小時，不用重寄；送到時會註明原本幾點收到）。", AWAIT_GRACE_MS / 3_600_000)
+        } else if cut {
+            crate::i18n::text("zh-Hant", "mail.held_cut", &[("name", &target), ("hours", &(AWAIT_GRACE_MS / 3_600_000).to_string())])
         } else {
             format!("「{target}」在收發室重開前有在線，還沒接回來；信已收到、先留著，接回來後會送出（最多等 {} 小時，不用重寄；送到時會註明原本幾點收到）。", AWAIT_GRACE_MS / 3_600_000)
         };

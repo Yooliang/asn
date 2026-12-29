@@ -32,7 +32,7 @@ async function call(
   signHeader: string | null,
   fn: string,
   args: (user: string) => Record<string, unknown>,
-  ok: (d: Record<string, unknown>) => unknown,
+  ok: (d: Record<string, unknown>, user: string) => unknown,
 ): Promise<Result> {
   const user = await signedUserId(deps.verifyJwt, signHeader);
   if (!user) return { status: 401, body: { error: "unauthorized" } };
@@ -50,20 +50,23 @@ async function call(
     return { status: 400, body: { error: "bad_request", message: ERRORS.bad_request.message } };
   }
   if (d.ok !== true && !Array.isArray(d.cards)) return { status: 400, body: { error: "bad_request", message: ERRORS.bad_request.message } };
-  return { status: 200, body: ok(d) };
+  return { status: 200, body: ok(d, user) };
 }
 
 export function handleDeviceReplaceCandidates(deps: SignedDeps, me: { id: string }, signHeader: string | null): Promise<Result> {
   return call(deps, signHeader, "asn_device_replace_candidates", (u) => ({ p_user: u, p_actor: me.id }), (d) => ({ cards: d.cards ?? [] }));
 }
 
-export async function handleDeviceReplace(deps: SignedDeps, me: { id: string }, signHeader: string | null, body: unknown): Promise<Result> {
+export async function handleDeviceReplace(deps: SignedDeps & { onReplaced?: (user: string) => void }, me: { id: string }, signHeader: string | null, body: unknown): Promise<Result> {
   const req = parseDeviceReplace(body, true);
   if (!req) return { status: 400, body: { error: "bad_request", message: ERRORS.bad_request.message } };
   return await call(
     deps, signHeader, "asn_device_replace",
     (u) => ({ p_user: u, p_actor: me.id, p_new: req.new, p_old: req.old }),
-    (d) => ({ ok: true, already: d.already === true, renamed: d.renamed === true }),
+    (d, u) => {
+      if (d.already !== true) deps.onReplaced?.(u);
+      return { ok: true, already: d.already === true, renamed: d.renamed === true };
+    },
   );
 }
 

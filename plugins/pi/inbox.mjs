@@ -11,7 +11,7 @@ const SID_RE = /^[A-Za-z0-9_-]{1,128}$/
 const ID_RE = /^[A-Za-z0-9_-]{1,128}$/
 export const MAX_NAME = 60
 export const MAX_INJECT_CHARS = 60000
-export const EXT_VERSION = 5
+export const EXT_VERSION = 6
 export const ASN_NAME_ENTRY = 'asn-name'
 const RENAME_RE = new RegExp(`^[A-Za-z0-9一-鿿][A-Za-z0-9一-鿿-]{0,${MAX_NAME - 1}}$`)
 export const validRename = s => typeof s === 'string' && RENAME_RE.test(s)
@@ -130,7 +130,7 @@ export function turnError(messages) {
   return last?.stopReason === 'error' ? cutChars(last.errorMessage || '沒有說明原因', 200) : ''
 }
 
-function writeJsonAtomic(file, obj) {
+export function writeJsonAtomic(file, obj) {
   fs.mkdirSync(path.dirname(file), { recursive: true })
   const tmp = `${file}.${process.pid}.tmp`
   fs.writeFileSync(tmp, JSON.stringify(obj))
@@ -157,11 +157,7 @@ function parseEntry(file, id) {
   return null
 }
 
-/**
- * 取下一批還沒注入的信（依 at 排序、最多 limit 封）。
- * 去重：seen（記憶體）＋ done/（重開 pi 也有效）；已在 done/ 的重複收件檔順手清掉。壞檔、檔名與 id 不符、暫存檔略過。
- */
-export function nextEntries(inboxDir, sessionId, seen, limit = 5) {
+export function nextEntries(inboxDir, sessionId, seen, limit = 5, stuck = new Set()) {
   if (!validSessionId(sessionId)) return []
   const dir = path.join(inboxDir, sessionId)
   let names
@@ -175,19 +171,22 @@ export function nextEntries(inboxDir, sessionId, seen, limit = 5) {
     if (!n.endsWith('.json')) continue
     const id = n.slice(0, -5)
     if (!ID_RE.test(id)) continue
+    const e = parseEntry(path.join(dir, n), id)
+    if (e?.ledger === true) {
+      if (!stuck.has(id)) out.push(e)
+      continue
+    }
     if (fs.existsSync(path.join(dir, 'done', n))) {
       try {
         fs.unlinkSync(path.join(dir, n))
       } catch {}
       continue
     }
-    if (seen.has(id)) continue
-    const e = parseEntry(path.join(dir, n), id)
-    if (e) out.push(e)
+    if (e && !seen.has(id)) out.push(e)
   }
   out.sort((a, b) => (a.at ?? 0) - (b.at ?? 0) || (a.id < b.id ? -1 : 1))
   const batch = out.slice(0, limit)
-  for (const e of batch) seen.add(e.id)
+  for (const e of batch) if (e.ledger !== true) seen.add(e.id)
   return batch
 }
 

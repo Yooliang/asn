@@ -168,8 +168,8 @@ pub fn read_mod_question(dir: &Path, sid: &str) -> Option<String> {
     Some(if options.is_empty() { format!("問題：{question}") } else { format!("問題：{question}；選項：{}", options.join("、")) })
 }
 
-/// 外掛在 session 結束時寫的說明（外掛刪不了檔，只能寫 idle＋這句）；看到它就不採用，名單照 sessions/<pid>.json
 pub const MOD_ENDED_DETAIL: &str = "已結束";
+pub const MOD_FAILED_DETAIL: &str = "\u{51fa}\u{932f}";
 
 pub fn valid_sid(sid: &str) -> bool {
     !sid.is_empty() && sid.len() <= 128 && sid.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
@@ -302,16 +302,13 @@ pub fn context_counts(v: &Value, window: u64) -> (Option<u8>, Option<u64>, Optio
     (Some(pct), Some(used.round() as u64), Some(w))
 }
 
-/// 順手清掉 `<dir>` 底下過時的狀態檔：只刪檔名是合法 sessionId 的 .json、內容是完整 JSON 且 sessionId 與檔名相符、
-/// 而且 `at` 已超過有效期，再加上（已結束，或這個 session 已不在現行視窗名單）。讀不了、半份、壞檔一律不動。
-/// live_sids＝這一輪 sessions/<pid>.json 讀到的 sessionId；呼叫端讀 sessions 失敗時不要呼叫。回傳刪掉幾個。
-pub fn cleanup_mod_status(dir: &Path, live_sids: &[String], now_ms: u64) -> usize {
+pub fn cleanup_mod_status(dir: &Path, live_sids: &[String], keep: &[String], now_ms: u64) -> usize {
     let Ok(rd) = std::fs::read_dir(dir) else { return 0 };
     let mut n = 0;
     for e in rd.flatten() {
         let name = e.file_name().to_string_lossy().to_string();
         let Some(stem) = name.strip_suffix(".json") else { continue };
-        if !valid_sid(stem) {
+        if !valid_sid(stem) || keep.iter().any(|s| s == stem) {
             continue;
         }
         let path = e.path();
@@ -749,7 +746,7 @@ pub fn parse_partner_answer(resp: &Value) -> PartnerAnswer {
 
 mod mod_gate;
 mod naming;
-pub use self::mod_gate::{mod_flight_view, mod_status_loaded, mod_submit_block, mod_submit_reason, mod_takes_submit, FlightView, SubmitBlock};
+pub use self::mod_gate::{mod_flight_view, mod_letter, mod_status_loaded, mod_submit_block, mod_submit_reason, mod_takes_submit, mod_turn, FlightView, LetterStep, ModTurn, SubmitBlock, Torn};
 
 #[cfg(test)]
 mod tests;
