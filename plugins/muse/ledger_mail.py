@@ -49,6 +49,13 @@ def window_of(label):
     return label.split("~", 1)[1] if label and "~" in label else ""
 
 
+def room_sender(message):
+    label = message.get("from_display_label")
+    if isinstance(label, str) and label.strip():
+        return label
+    return message.get("from_name")
+
+
 def mail_of(letter):
     msg, seq, room = letter["msg"], letter["seq"], letter["room"]
     label = letter["label"]
@@ -69,7 +76,7 @@ def mail_of(letter):
         mail = {"id": f"room:{room}:{seq}:{label or letter['member']}",
                 "room": room, "seq": seq, "trust": msg.get("trust"),
                 "from_node": msg.get("from"),
-                "from_agent": msg.get("from_name"),
+                "from_agent": room_sender(msg),
                 "to_agent": window_of(label) or None, "reply_to": None,
                 "created_at": msg.get("at"), "expects_reply": None,
                 "body": msg["body"]}

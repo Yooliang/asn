@@ -306,7 +306,7 @@ def main(argv=None):
                     record = {
                         "id": rid, "room": room.get("id"), "seq": message.get("seq"),
                         "trust": message.get("trust"), "from_node": message.get("from"),
-                        "from_agent": message.get("from_name"), "to_agent": agent,
+                        "from_agent": ledger_mail.room_sender(message), "to_agent": agent,
                         "reply_to": None, "created_at": message.get("at"),
                         "expects_reply": None, "body": message.get("body"),
                     }

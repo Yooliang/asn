@@ -9,6 +9,8 @@ export type Notice = Mail & { count: number }
 export type Outcome = { auto?: Item; notices: Notice[]; remind: Mail[] }
 
 export const REMIND_MARK = '〔ASN 回信提醒〕'
+export const FAILED_MARK = '〔ASN 區段未寄出〕'
+const isReminder = (text: string): boolean => text.includes(REMIND_MARK) || text.includes(`${FAILED_MARK}下面的 asn 區段`)
 export const MISSED_BODY = '這封信是在忙別的工作時插進來的，AI 沒有逐封回覆。需要回覆請再問一次，或到那個視窗查看。'
 
 const RELAY_MARK = '[RELAY 來信]'
@@ -101,7 +103,7 @@ export function createTurns() {
       turnId = id
       items = []
       mixed = false
-      const reminding = text.includes(REMIND_MARK)
+      const reminding = isReminder(text)
       if (reminding) takeReminded()
       const flat = squash(text)
       const hits = pick(waiting.filter(e => e.arrived || whole(e, flat)), flat)
@@ -127,7 +129,7 @@ export function createTurns() {
         for (const e of waiting) if (whole(e, flat)) e.arrived = true
         return undefined
       }
-      if (queued && text.includes(REMIND_MARK)) {
+      if (queued && isReminder(text)) {
         takeReminded()
         return undefined
       }
@@ -241,13 +243,13 @@ export function createTurns() {
   }
 }
 
-export const FAILED_MARK = '〔ASN 區段未寄出〕'
 const SENT_ROWS_KEY = 'asn:sent-rows'
 const OWNER_KEY = 'asn:owner'
 const ROWS_KEPT = 500
 const SIDS_KEPT = 50
 
 export type SegmentOutcome = { id?: string; ok: boolean; detail: string }
+export type Unsent = { id: string; to: string; body: string; text: string }
 
 export type OutboxIo = {
   send: (input: { to: string; body: string; expects_reply: boolean; reply_to?: string }) => Promise<string | undefined>
@@ -267,11 +269,12 @@ export function createOutbox(turns: ReturnType<typeof createTurns>) {
   let owner: string | undefined
   let chain: Promise<unknown> = Promise.resolve()
   let dangling: AsnBlock[] = []
-  let failures: string[] = []
+  let failures: Unsent[] = []
   let sent = new Map<string, Set<string>>()
   const rows = new Set<string>()
 
-  const keyOf = (to: string, body: string) => `${to}\n${body.replace(/\s+/g, '')}`
+  const flatten = (body: string) => body.replace(/\s+/g, '')
+  const keyOf = (to: string, body: string) => `${to}\n${flatten(body)}`
   const duplicate = (to: string, body: string, replyTo: string): boolean => {
     const ids = sent.get(keyOf(to, body))
     return !!ids && (!replyTo || ids.has('') || ids.has(replyTo))
@@ -279,6 +282,13 @@ export function createOutbox(turns: ReturnType<typeof createTurns>) {
   const claim = (to: string, body: string, replyTo: string) => {
     const key = keyOf(to, body)
     sent.set(key, (sent.get(key) ?? new Set()).add(replyTo))
+  }
+  const arrived = (to: string, body: string, replyTo: string) => {
+    const covers = (f: Unsent) => f.body === flatten(body) && (!f.to || f.to === to) && (!f.id || !replyTo || f.id === replyTo)
+    failures = failures.filter(f => !covers(f))
+  }
+  const missed = (to: string, body: string, id: string, text: string) => {
+    if (!failures.some(f => f.text === text && f.body === flatten(body))) failures.push({ id, to, body: flatten(body), text })
   }
   const unclaim = (to: string, body: string, replyTo: string) => {
     const ids = sent.get(keyOf(to, body))
@@ -326,10 +336,11 @@ export function createOutbox(turns: ReturnType<typeof createTurns>) {
       return
     }
     const to = known?.from ?? (await lastAddress(io))
-    const what = `${replyTo ? `回 ${replyTo}` : '新信'}「${[...block.body].slice(0, 30).join('')}」`
+    const said = `「${[...block.body].slice(0, 30).join('')}」`
+    const what = `${replyTo ? `回 ${replyTo}` : '新信'}${said}`
     if (!to) {
       io.log(`asn 區段沒寄出（${what}）：這個視窗還不知道本人的收件位址`)
-      failures.push(`${what}：這個視窗還不知道本人的收件位址`)
+      missed('', block.body, replyTo, `${what}：這個視窗還不知道本人的收件位址`)
       report(false, '區段沒寄出：這個視窗還不知道本人的收件位址')
       return
     }
@@ -344,13 +355,14 @@ export function createOutbox(turns: ReturnType<typeof createTurns>) {
       .send({ to, ...replyBody(block.body), ...(replyTo ? { reply_to: replyTo } : {}) })
       .catch(err => (err instanceof Error ? err.message : String(err)))
     if (why === undefined) {
+      arrived(to, block.body, replyTo)
       turns.replied(target)
       report(true, '區段已寄出')
       return
     }
     unclaim(to, block.body, replyTo)
     io.log(`asn 區段沒寄出（${what}）：${why}`)
-    failures.push(`${what}：${why}`)
+    missed(to, block.body, replyTo, `${replyTo ? `to=${to} reply_to=${replyTo}${said}` : what}：${why}`)
     report(false, `區段沒寄出：${why}`)
   }
 
@@ -381,7 +393,7 @@ export function createOutbox(turns: ReturnType<typeof createTurns>) {
       })
     },
 
-    async end(io: OutboxIo, turnId: string): Promise<string[]> {
+    async end(io: OutboxIo, turnId: string): Promise<Unsent[]> {
       if (active !== turnId) return []
       active = undefined
       await queue(io, async () => {
@@ -418,7 +430,8 @@ export function createOutbox(turns: ReturnType<typeof createTurns>) {
         unclaim(to, body, replyTo)
         throw err
       })
-      if (!ok) unclaim(to, body, replyTo)
+      if (ok) arrived(to, body, replyTo)
+      else unclaim(to, body, replyTo)
       return ok ? 'sent' : 'failed'
     },
   }
