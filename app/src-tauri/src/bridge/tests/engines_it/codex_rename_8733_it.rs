@@ -76,7 +76,7 @@ async fn _8733_改成跟別的視窗同名_照樣回到原本問的人() {
 }
 
 #[tokio::test]
-async fn _8733_不用回覆的告知信_改名後的答案也只給那封的寄件人() {
+async fn _8733_不用回覆的告知信_改名後做完的答案不寄給別封信的人() {
     let d = tempfile::tempdir().unwrap();
     let cx = codex_fx(d.path(), two(), &[CA, CB], true, false, &NEVER);
     let mut h = codex_eh(&cx, &[]).await;
@@ -85,9 +85,8 @@ async fn _8733_不用回覆的告知信_改名後的答案也只給那封的寄�
     h.wait("都轉交", |h| h.fr.acked().len() == 2).await;
     rename(&mut h, &cx, &[(CA, "視窗乙"), (CB, "視窗甲")]).await;
     finish(&cx, CA, "知道了");
-    h.wait("做完", |h| h.core.log.recent().iter().any(|l| l.contains(&format!("id={}", uid(1))) && l.contains("reply"))).await;
-    assert!(!sent(&h).iter().any(|(to, _, _)| *to == uid(2)), "{:?}", sent(&h));
+    h.wait("做完", |h| h.core.log.has("nobody asked for this answer")).await;
     finish(&cx, CB, "合約好了");
-    h.wait("合約回覆", |h| h.fr.sent().iter().any(|m| m["reply_to"] == uid(2))).await;
-    assert_eq!(sent(&h).last(), Some(&answer(2, "視窗甲", "合約好了")));
+    h.wait("合約回覆", |h| !h.fr.sent().is_empty()).await;
+    assert_eq!(sent(&h), [answer(2, "視窗甲", "合約好了")]);
 }
