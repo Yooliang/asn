@@ -663,6 +663,11 @@ pub(super) fn resting(sent: Option<&(String, tokio::time::Instant)>, print: &str
 }
 
 impl Core {
+    #[cfg(test)]
+    pub(crate) fn rooms_bell_up(&self, up: bool) {
+        self.rooms_bell.store(up, std::sync::atomic::Ordering::Relaxed);
+    }
+
 
     #[cfg(not(test))]
     fn default_claude_check() -> Arc<dyn Fn(u32) -> bool + Send + Sync> {
