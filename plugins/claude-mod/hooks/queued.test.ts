@@ -60,10 +60,13 @@ test('忙碌時併進當輪：不自動寄整段答案，指示附在併入的�
   await queued($, mail(B, 'u:ab12cd'))
   expect(r.rows[0]).toContain(`reply_to=${A}`)
   expect(r.rows[0]).toContain(`reply_to=${B}`)
+  expect(r.rows[0]).toContain('擇一，兩種都用他會收到兩次')
+  expect(r.rows[0]).not.toContain('整段回答不會自動寄給任何人')
   await done($, '兩件的答案混在一起')
   await Promise.resolve()
   expect(r.ran.length).toBe(0)
   expect(r.prompts.join('\n')).toContain('ASN 回信提醒')
+  expect(r.prompts.join('\n')).toContain('擇一，兩種都用他會收到兩次')
 })
 
 const mergedThenStop = async ($: any, background: unknown[], crons: unknown[]) => {
