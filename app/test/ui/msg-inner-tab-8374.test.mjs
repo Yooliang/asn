@@ -34,3 +34,17 @@ test('#8374 方向鍵移到別則後，喇叭鈕跟著換那一則進 Tab 順序
   btn.focus()
   assert.ok(m.window.document.activeElement === btn, '滑鼠與程式聚焦照舊')
 })
+
+test('#8641 內文單號連結只在可 Tab 的那一則進 Tab 順序，方向鍵移到別則跟著換', async t => {
+  const m = mountComponent(ChatPane, { friend, me: { nick: '我', status: 'online' }, log: [msg('看 Yooliang/asn#111', 1), msg('看 Yooliang/asn#222', 2), msg('看 Yooliang/asn#333', 3)], noBar: true, speakApi: voice })
+  t.after(() => m.unmount())
+  const refTabs = () => rows(m).map(r => r.querySelector('.msg-ref')?.getAttribute('tabindex'))
+  assert.deepEqual(refTabs(), ['-1', '-1', '0'])
+  rows(m)[2].focus()
+  rows(m)[2].dispatchEvent(new m.window.KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true, cancelable: true }))
+  await m.nextTick()
+  assert.deepEqual(refTabs(), ['-1', '0', '-1'])
+  const ref = rows(m)[0].querySelector('.msg-ref')
+  ref.focus()
+  assert.ok(m.window.document.activeElement === ref, '滑鼠與程式聚焦照舊')
+})

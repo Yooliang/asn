@@ -434,6 +434,7 @@
     "app/src-tauri/src/statusline_restore.rs": 9,
     "app/src-tauri/src/util/envc.rs": 3,
     "app/src-tauri/src/util/err_code.rs": 7,
+    "app/src-tauri/src/util/handed.rs": 2,
     "app/src-tauri/src/util/rand_id.rs": 1,
     "app/src-tauri/src/vendors/claude/claude_accounts.rs": 11,
     "app/src-tauri/src/vendors/claude/claude_accounts/auto.rs": 6,
