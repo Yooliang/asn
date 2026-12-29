@@ -177,6 +177,7 @@ impl Core {
         }
         p.set_directory(self.directory_handle());
         p.set_compact_store(self.cfg.work_dir.join(super::super::compact::LEDGER_FILE));
+        self.note_compact_handoff();
         p.replay_handover_next();
         self.owner_submit.use_ops(p.clone());
         self.partner_ops = Some(p);

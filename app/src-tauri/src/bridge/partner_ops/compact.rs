@@ -365,7 +365,8 @@ impl PartnerOps {
     }
 
     pub(crate) async fn compact_round(self: &Arc<Self>, enabled: bool, n: u32, quota_used_pct: u32, read_quota: fn(i64) -> (compact::Quota, Option<String>)) {
-        self.compact_round_with(compact::take_manual(), enabled, n, quota_used_pct, read_quota).await
+        let new_window_seen = self.env.headless_viewable() != Some(false);
+        self.compact_round_with(compact::take_manual(), enabled && new_window_seen, n, quota_used_pct, read_quota).await
     }
 
     pub(super) async fn compact_round_with(self: &Arc<Self>, asks: Vec<compact::ManualAsk>, enabled: bool, n: u32, quota_used_pct: u32, read_quota: fn(i64) -> (compact::Quota, Option<String>)) {

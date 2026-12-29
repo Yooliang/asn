@@ -1,5 +1,6 @@
 use crate::bridge::{self, compact, BridgeSettings};
 use crate::device_id::{self, KnownPeer, KnownPeers};
+use crate::i18n::text;
 use std::path::Path;
 
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
@@ -26,19 +27,19 @@ pub enum HandoffSet {
 }
 
 fn within(word: &str, what: &str, min: u32, max: u32) -> Result<Option<u32>, String> {
-    word.parse().ok().filter(|v| (min..=max).contains(v)).map(Some).ok_or_else(|| format!("{what}要填 {min} 到 {max} 的整數，不認得：{word}"))
+    word.parse().ok().filter(|v| (min..=max).contains(v)).map(Some).ok_or_else(|| text("zh-Hant", "headless.handoff_range", &[("what", what), ("min", &min.to_string()), ("max", &max.to_string()), ("word", word)]))
 }
 
 fn parse_handoff(rest: &[&str]) -> Result<Option<HandoffSet>, String> {
-    let n = |v| within(v, "壓縮次數", compact::N_MIN, compact::N_MAX);
-    let quota = |v| within(v, "總額度百分比", compact::QUOTA_USED_MIN, compact::QUOTA_USED_MAX);
+    let n = |v| within(v, &text("zh-Hant", "headless.handoff_count", &[]), compact::N_MIN, compact::N_MAX);
+    let quota = |v| within(v, &text("zh-Hant", "headless.handoff_quota", &[]), compact::QUOTA_USED_MIN, compact::QUOTA_USED_MAX);
     Ok(match rest {
         [] | ["status"] => None,
         ["off"] => Some(HandoffSet::Off),
         ["on"] => Some(HandoffSet::On { n: None, quota_pct: None }),
         ["on", a] => Some(HandoffSet::On { n: n(a)?, quota_pct: None }),
         ["on", a, b] => Some(HandoffSet::On { n: n(a)?, quota_pct: quota(b)? }),
-        _ => return Err("remote handoff 後面要接 on、off 或 status；on 後面可以再接壓縮次數和總額度百分比，例如 remote handoff on 3 98".into()),
+        _ => return Err(text("zh-Hant", "headless.handoff_args", &[])),
     })
 }
 
@@ -152,14 +153,15 @@ pub fn status_text(s: &BridgeSettings) -> String {
 
 pub fn handoff_text(s: &BridgeSettings) -> String {
     if s.compact_handoff_off {
-        return "壓縮太多次就自動交接（只管這台）：關，只寄信提醒你。要打開：asn-bridge remote handoff on".into();
+        return text("zh-Hant", "headless.handoff_off", &[]);
     }
-    format!(
-        "壓縮太多次就自動交接（只管這台）：開。Claude 夥伴壓縮過 {} 次後，用量再到 {}% 就換新視窗接著做；總額度用超過 {}% 就只寄信提醒你。要改：asn-bridge remote handoff on <次數> <總額度百分比>；要關：asn-bridge remote handoff off",
-        s.compact_handoff_n - 1,
-        compact::CONTEXT_CALL_PCT,
-        s.compact_handoff_quota_pct,
-    )
+    let on = text("zh-Hant", "headless.handoff_on", &[
+        ("n", &s.compact_handoff_n.to_string()),
+        ("done", &(s.compact_handoff_n - 1).to_string()),
+        ("full", &compact::CONTEXT_CALL_PCT.to_string()),
+        ("quota", &s.compact_handoff_quota_pct.to_string()),
+    ]);
+    if s.allow_remote_launch { on } else { format!("{on}\n{}", text("zh-Hant", "headless.handoff_unseen", &[])) }
 }
 
 fn set_handoff(data_dir: &Path, set: HandoffSet) -> Result<String, String> {
@@ -171,9 +173,9 @@ fn set_handoff(data_dir: &Path, set: HandoffSet) -> Result<String, String> {
             s.compact_handoff_quota_pct = quota_pct.unwrap_or(s.compact_handoff_quota_pct);
         }
     })?;
-    let now = bridge::read_settings_file(data_dir);
+    let now = bridge::read_settings(data_dir);
     bridge::core::BridgeLog::new(Some(data_dir.join("bridge.log"))).line(&format!("remote handoff={} n={} quota={}", if now.compact_handoff_off { "off" } else { "on" }, now.compact_handoff_n, now.compact_handoff_quota_pct));
-    Ok(format!("已存好，30 秒內生效，不用重啟。\n{}", handoff_text(&now)))
+    Ok(format!("{}\n{}", text("zh-Hant", "headless.handoff_saved", &[("file", &data_dir.join("bridge.json").to_string_lossy())]), handoff_text(&now)))
 }
 
 pub fn execute(data_dir: &Path, cmd: RemoteCmd) -> Result<String, String> {
@@ -188,7 +190,7 @@ pub fn execute(data_dir: &Path, cmd: RemoteCmd) -> Result<String, String> {
             let now = bridge::read_settings(data_dir);
             Ok(format!("{pending}{}\n{}\n{key_line}\n{phones}", status_text(&now), handoff_text(&now)))
         }
-        RemoteCmd::Handoff(None) => Ok(handoff_text(&bridge::read_settings_file(data_dir))),
+        RemoteCmd::Handoff(None) => Ok(handoff_text(&bridge::read_settings(data_dir))),
         RemoteCmd::Handoff(Some(set)) => set_handoff(data_dir, set),
         RemoteCmd::ForgetPhone(who) => forget_phone(data_dir, &who),
         RemoteCmd::Pair(_) => Err(PAIR_NEEDS_BACKEND.to_string()),
@@ -409,8 +411,12 @@ mod tests {
         bridge::update_settings(d.path(), |s| s.auto_resume_off = true).unwrap();
         let run = |args: &[&str]| execute(d.path(), parse(&a(args)).unwrap()).unwrap();
         let first = run(&["status"]);
-        assert!(first.contains("壓縮太多次就自動交接（只管這台）：開。Claude 夥伴壓縮過 2 次後，用量再到 80%") && first.contains("總額度用超過 98%"), "預設跟電腦版一樣：{first}");
-        assert!(run(&["handoff", "on", "5", "90"]).contains("壓縮過 4 次後"));
+        assert!(first.contains("：開，次數 3、總額度 98%。") && first.contains("壓縮過 2 次後，用量再到 80%"), "預設跟電腦版一樣：{first}");
+        assert!(run(&["handoff", "on", "5", "90"]).contains("：開，次數 5、總額度 90%。"));
+        for remote in [true, false] {
+            crate::settings::account_security::put(d.path(), "remote_launch", remote).unwrap();
+            assert_eq!(run(&["handoff"]).contains("遠端管理關著，新視窗你會看不到"), !remote);
+        }
         assert!(run(&["handoff", "off"]).contains("：關，只寄信提醒你"));
         let s = bridge::read_settings(d.path());
         assert!(s.compact_handoff_off && s.auto_resume_off && (s.compact_handoff_n, s.compact_handoff_quota_pct) == (5, 90));

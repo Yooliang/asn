@@ -52,8 +52,7 @@ const USAGE: &str = "用法：asn-bridge run [--engine-only | --inbox | --respon
 \x20\x20\x20\x20remote status         列出遠端管理、手機可看、選項框傳到手機、自動交接現在是開還是關、怎麼改，這台的設備金鑰是否已登記為你本人，以及這台已配對的手機\n\
 \x20\x20\x20\x20remote on|off         遠端管理改成全帳號，這台不能單獨改（請到手機或電腦版 ASN 的「設定 → 安全性」改）\n\
 \x20\x20\x20\x20remote mobile on|off  手機可看改成全帳號，同上\n\
-\x20\x20\x20\x20remote perm on|off    選項框傳到手機改成全帳號，同上\n\
-\x20\x20\x20\x20remote handoff on|off 壓縮太多次就自動交接，只管這台；on 後面可以接壓縮次數（2～10）和總額度百分比（50～99），什麼都不接就列出現在的值\n\
+\x20\x20\x20\x20remote perm on|off    選項框傳到手機改成全帳號，同上\n\x20\x20\x20\x20remote handoff on|off 壓縮太多次就自動交接，只管這台；on 後面可以接壓縮次數（2～10）和總額度百分比（50～99），什麼都不接就列出現在的值；--engine-only、--inbox、--respond 不做自動交接\n\
 \x20\x20\x20\x20remote pair           印出配對碼，讓手機第一次授權這台（已登記為本人時不用核對指紋；還沒登記時會印指紋請核對。請在 SSH 或本機終端執行，不要在夥伴視窗裡執行）\n\
 \x20\x20\x20\x20remote bind           把這台的設備金鑰登記為你本人的設備：印出一組 8 碼短碼，請在已登入 ASN 的手機或電腦輸入核准，核准後你的電腦和手機連這台不用再核對指紋（請在 SSH 或本機終端執行，不要在夥伴視窗裡執行）\n\
 \x20\x20\x20\x20remote fingerprint    只印這台的指紋（唯讀）\n\

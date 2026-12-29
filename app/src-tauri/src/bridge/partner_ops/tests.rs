@@ -132,13 +132,15 @@ struct FakeEnv {
     /// 等交接的上限與輪詢間隔（毫秒，假時鐘）；預設 50／1
     wait_ms: std::sync::atomic::AtomicU64,
     poll_ms: std::sync::atomic::AtomicU64,
+    /// 通知擁有者的紀錄：(視窗名, 子代理件數, 已等分鐘, 送出時的假時鐘毫秒)；notice_result＝後台的回覆（None＝成功）
     notices: Mutex<Vec<(String, Option<usize>, u64, u64)>>,
     notice_result: Mutex<Option<Result<String, String>>>,
-    relabeled: Mutex<Vec<(String, String)>>, remote_control: AtomicBool, blocked: Mutex<Option<String>>, blocked_after: AtomicUsize, unseen: AtomicBool,
+    /// 夥伴改名後要求同步終端對照表的紀錄 (舊名, 新名)（#2471）
+    relabeled: Mutex<Vec<(String, String)>>, remote_control: AtomicBool, blocked: Mutex<Option<String>>, blocked_after: AtomicUsize, auto_off: AtomicBool,   // #2863 3c：開不了新視窗的原因（None＝開得成）；前 N 次問還回「開得成」（模擬中途才壞掉）
 }
 
 impl OpsEnv for FakeEnv {
-    fn claude_remote_control(&self) -> crate::launch::remote_control::Reopen { crate::launch::remote_control::reopen_mode_from(self.remote_control.load(Ordering::SeqCst), &self.cfg.lock().unwrap()) } fn allow_folder_hint(&self) -> &'static str { "假環境的做法" } fn headless_viewable(&self) -> Option<bool> { self.unseen.load(Ordering::SeqCst).then_some(false) } fn relaunch_blocked(&self) -> Option<String> { if self.blocked_after.fetch_update(Ordering::SeqCst, Ordering::SeqCst, |n| n.checked_sub(1)).is_ok() { None } else { self.blocked.lock().unwrap().clone() } } fn relabel_pi_terminal(&self, old: &str, new: &str) { self.relabeled.lock().unwrap().push((format!("pi:{old}"), new.to_string())); } fn relabel_terminal(&self, old: &str, new: &str) {
+    fn claude_remote_control(&self) -> crate::launch::remote_control::Reopen { crate::launch::remote_control::reopen_mode_from(self.remote_control.load(Ordering::SeqCst), &self.cfg.lock().unwrap()) } fn allow_folder_hint(&self) -> &'static str { "假環境的做法" } fn headless_viewable(&self) -> Option<bool> { self.auto_off.load(Ordering::SeqCst).then_some(false) } fn relaunch_blocked(&self) -> Option<String> { if self.blocked_after.fetch_update(Ordering::SeqCst, Ordering::SeqCst, |n| n.checked_sub(1)).is_ok() { None } else { self.blocked.lock().unwrap().clone() } } fn relabel_pi_terminal(&self, old: &str, new: &str) { self.relabeled.lock().unwrap().push((format!("pi:{old}"), new.to_string())); } fn relabel_terminal(&self, old: &str, new: &str) {
         self.relabeled.lock().unwrap().push((old.to_string(), new.to_string()));
     }
     fn mono_ms(&self) -> u64 {
@@ -471,7 +473,7 @@ fn rig(o: Opt) -> Rig {
         appear_name: Mutex::new(None),
         conv_name: Mutex::new(None),
         native: Mutex::new(None),
-        launch_err: Mutex::new(None), parked: AtomicBool::new(false), at_launch: Mutex::new(None), dropped: Mutex::new(None), blocked: Mutex::new(None), blocked_after: AtomicUsize::new(0), unseen: AtomicBool::new(false),
+        launch_err: Mutex::new(None), parked: AtomicBool::new(false), at_launch: Mutex::new(None), dropped: Mutex::new(None), blocked: Mutex::new(None), blocked_after: AtomicUsize::new(0), auto_off: AtomicBool::new(false),
         sessions: sessions.clone(),
         mod_wait: o.mod_wait,
         mod_probe: o.mod_probe,
