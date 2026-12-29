@@ -45,7 +45,7 @@ const subst = t => t
   .replace(/(\b[a-z]+)\.seen_at <= now\(\) - relay\.online_window\(\)/g, (_, a) => `not relay.roster_live(${a}.node, ${a}.seen_at)`)
   .replace(/(?<![.\w])seen_at > now\(\) - relay\.online_window\(\)/g, 'relay.roster_live(node, seen_at)')
   .replace(/^[ \t]*--[^\n]*\n/gm, '')
-const HAND = ['public.asn_relay_asn_presence_set', 'public.asn_relay_presence_live', 'relay.dm_screen', 'relay.device_replace_old_nodes', 'relay.roster_bell', 'relay.presence_live', 'relay.roster_live', 'relay.bell_reachable']
+const HAND = ['public.asn_relay_asn_presence_set', 'public.asn_relay_presence_live', 'relay.dm_screen', 'relay.device_replace_old_nodes', 'relay.roster_bell', 'relay.presence_live', 'relay.roster_live', 'relay.bell_reachable', 'relay.room_member_presence']
 const RAW = [
   /(?<![a-z_])updated_at\s*>=?\s*now\(\)\s*-\s*(?:case\b[^;]*?else\s+)?relay\.online_window\(\)/,
   /(?<![a-z_])updated_at\s*<=?\s*now\(\)\s*-\s*relay\.online_window\(\)/,
@@ -63,8 +63,10 @@ test('靜態：只授權 service_role、不被判成要人工的 migration、沒
 
 test('靜態：每支改寫的函式都是上一版逐字換成共用判斷，沒有夾帶別的改動', () => {
   const changed = [...mine.keys()].filter(k => !HAND.includes(k))
-  assert.ok(changed.length >= 20, String(changed.length))
+  assert.ok(changed.length >= 19, String(changed.length))
   for (const k of changed) assert.equal(mine.get(k), subst(before.get(k).v), k)
+  assert.equal(mine.get('relay.room_member_presence'), subst(before.get('relay.room_member_presence').v).replace('relay.roster_live(r.node, r.seen_at)',
+    'relay.presence_live(r.seen_at, null) or exists (select 1 from relay.asn_presence lp where lp.node = r.node and lp.live_until > now() and r.seen_at > now() - (lp.live_until - lp.updated_at))'))
 })
 
 test('守門：所有函式的最新定義都不准再直接拿 updated_at、seen_at 跟 online_window() 比，名單鈴對象也不准只看十分鐘；一律走共用判斷', () => {
@@ -210,6 +212,24 @@ test('實跑（pglite）：名單那一邊看同一個有效期：名單在有�
   await report(db, 'pc1', 600, 'offline')
   assert.equal(await live('9 minutes'), false)
   assert.equal(await live('1 minute'), true, '剛報的名單照舊五分鐘')
+})
+
+test('實跑（pglite）：群組成員的在線跟名單共用判斷每一列都一樣，而且每位成員不多叫一支函式', { skip }, async () => {
+  const db = await boot()
+  await db.exec(`insert into relay.roster(node, name, status, engine, seen_at) select n, 'a' || m, 'idle', 'claude', now() - m * interval '1 minute'
+    from unnest(array['pc1', 'pc2']) n, generate_series(0, 16) m`)
+  await report(db, 'pc1', 600)
+  await ago(db, 'pc1', 2)
+  const rows = (await db.query(`select r.node, r.name, relay.roster_live(r.node, r.seen_at) as want, (relay.room_member_presence(r.node || '~' || r.name) ->> 'online')::boolean as got from relay.roster r`)).rows
+  assert.equal(rows.length, 34)
+  for (const r of rows) assert.equal(r.got, r.want, `${r.node} ${r.name}`)
+  assert.ok(rows.some(r => r.node === 'pc1' && r.got) && rows.some(r => r.node === 'pc1' && !r.got) && rows.some(r => r.node === 'pc2' && !r.got))
+  assert.ok(rows.filter(r => r.node === 'pc1' && r.got).length > rows.filter(r => r.node === 'pc2' && r.got).length, '有效期那台多算幾位在線')
+  await db.exec("set track_functions = 'all'; begin")
+  await db.query(`select relay.room_member_presence(node || '~' || name) from relay.roster`)
+  const calls = (await db.query("select funcname, calls from pg_stat_xact_user_functions")).rows
+  await db.exec('commit')
+  assert.deepEqual(calls.filter(c => c.funcname !== 'room_member_presence').map(c => c.funcname), [])
 })
 
 test('實跑（pglite）：名單列表：帶十分鐘時 9 分鐘前報的夥伴在「在線」，13 分鐘前報的在「離線」', { skip }, async () => {
