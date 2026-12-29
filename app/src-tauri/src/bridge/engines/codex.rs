@@ -14,6 +14,7 @@ use std::sync::{Arc, Mutex};
 
 mod held;
 mod outstanding;
+mod probe;
 mod turns;
 
 pub const TESTED_VERSION: &str = "0.154.0";
@@ -25,7 +26,6 @@ const TURN_UNREAD_STATUS: &str = "unknown";
 const MIN_MINOR: u64 = 154;
 const PAUSED_DETAIL: &str = "按過中斷，要在它的視窗送出一句話，才會繼續處理信";
 const OUTSTANDING_MAX_MS: u64 = 86_400_000;
-const PROBE_RETRY_MS: u64 = 60_000;
 
 pub fn codex_home(env: &[(String, String)], home: &std::path::Path) -> PathBuf {
     env_get(env, "CODEX_HOME").filter(|s| !s.is_empty()).map(PathBuf::from).unwrap_or_else(|| home.join(".codex"))
@@ -216,12 +216,6 @@ struct Health {
     reason: String,
 }
 
-#[derive(Default)]
-struct Probe {
-    settled: bool,
-    retry_at_ms: u64,
-}
-
 #[derive(Clone)]
 struct CW {
     thread_id: String,
@@ -242,7 +236,7 @@ struct Inner {
     allow_full_access: bool,
     reply_note: bool,
     skip_version: bool,
-    probe: tokio::sync::Mutex<Probe>,
+    probe: tokio::sync::Mutex<probe::Probe>,
     usable: AtomicBool,
     health: Mutex<Health>,
     by_name: Mutex<HashMap<String, CW>>,
@@ -277,7 +271,7 @@ impl CodexEngine {
             allow_full_access: flag("ASN_CODEX_ALLOW_FULL_ACCESS").as_deref() == Some("1"),
             reply_note: flag("ASN_CODEX_REPLY_NOTE").as_deref() != Some("0"),
             skip_version: flag("ASN_CODEX_SKIP_VERSION_CHECK").as_deref() == Some("1"),
-            probe: tokio::sync::Mutex::new(Probe::default()),
+            probe: tokio::sync::Mutex::new(probe::Probe::default()),
             usable: AtomicBool::new(false),
             health: Mutex::new(Health { ok: true, ..Default::default() }),
             by_name: Mutex::new(HashMap::new()),
@@ -303,8 +297,8 @@ impl CodexEngine {
         self.i.ensure_probed().await;
     }
     #[cfg(test)]
-    pub async fn probe_retry_due(&self) {
-        self.i.probe.lock().await.retry_at_ms = 0;
+    pub async fn probe_retry_at(&self, ms: u64) {
+        self.i.probe.lock().await.retry_at_ms = ms;
     }
 }
 
@@ -315,35 +309,29 @@ impl Inner {
         }
     }
 
-    async fn ensure_probed(&self) {
+    async fn ensure_probed(self: &Arc<Self>) {
         let mut probe = self.probe.lock().await;
-        let now = now_ms();
-        if probe.settled || (now < probe.retry_at_ms && probe.retry_at_ms - now <= PROBE_RETRY_MS) {
+        if probe.not_yet(now_ms()) {
             return;
         }
-        match run_codex(&self.bin, &["--version".to_string()], &self.cenv, &self.ctx.work_dir, 15_000).await {
-            Err(e) => {
-                probe.retry_at_ms = now_ms() + PROBE_RETRY_MS;
-                self.ctx.log(format!("找不到可用的 codex（{e}）；稍後再試"));
-            }
-            Ok(out) => match parse_version(&out) {
-                None => {
-                    probe.retry_at_ms = now_ms() + PROBE_RETRY_MS;
-                    self.ctx.log(format!("codex --version 看不懂：{}；稍後再試", out.trim().chars().take(80).collect::<String>()));
-                }
-                Some((major, minor, _, text)) => {
-                    probe.settled = true;
-                    if major == 0 && minor < MIN_MINOR && !self.skip_version {
-                        self.ctx.log(format!("codex {text} 比已驗證的最低版本 0.{MIN_MINOR} 舊，Codex 引擎停用（codex update 或設 ASN_CODEX_SKIP_VERSION_CHECK=1 自負風險）"));
-                        return;
-                    }
-                    if text != TESTED_VERSION {
-                        self.ctx.log(format!("codex {text}（已驗證版本 {TESTED_VERSION}）；名單或轉交若異常，先看 docs/archive/CODEX-ENGINE.md「版本穩定性」"));
-                    }
-                    self.usable.store(true, Ordering::SeqCst);
-                }
-            },
+        let found = match run_codex(&self.bin, &["--version".to_string()], &self.cenv, &self.ctx.work_dir, 15_000).await {
+            Err(e) => Err(format!("找不到可用的 codex（{e}）；隔一分鐘再試，原因沒變就不再記")),
+            Ok(out) => parse_version(&out).ok_or_else(|| format!("codex --version 看不懂：{}；隔一分鐘再試，原因沒變就不再記", out.trim().chars().take(80).collect::<String>())),
+        };
+        let (major, minor, _, text) = match found {
+            Ok(v) => v,
+            Err(why) if probe.retry_later(now_ms(), &why) => return self.ctx.log(why),
+            Err(_) => return,
+        };
+        probe.settled = true;
+        if major == 0 && minor < MIN_MINOR && !self.skip_version {
+            return self.ctx.log(format!("codex {text} 比已驗證的最低版本 0.{MIN_MINOR} 舊，Codex 引擎停用（codex update 或設 ASN_CODEX_SKIP_VERSION_CHECK=1 自負風險）"));
         }
+        if text != TESTED_VERSION || probe.failure.is_some() {
+            self.ctx.log(format!("codex {text}（已驗證版本 {TESTED_VERSION}）；名單或轉交若異常，先看 docs/archive/CODEX-ENGINE.md「版本穩定性」"));
+        }
+        self.restore_outstanding();
+        self.usable.store(true, Ordering::SeqCst);
     }
 
     async fn request(&self, method: &str, params: Value) -> Result<Value, String> {
@@ -524,7 +512,7 @@ impl Inner {
         best
     }
 
-    async fn list(&self) -> Option<Vec<Window>> {
+    async fn list(self: &Arc<Self>) -> Option<Vec<Window>> {
         self.ensure_probed().await;
         if !self.usable.load(Ordering::SeqCst) {
             return None;
@@ -684,7 +672,6 @@ impl Engine for CodexEngine {
         let i = self.i.clone();
         crate::rt::spawn(async move {
             i.ensure_probed().await;
-            i.restore_outstanding();
             while let Some((id, to, text)) = rx.recv().await {
                 if i.stopped.load(Ordering::SeqCst) {
                     break;
