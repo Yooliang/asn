@@ -145,7 +145,6 @@ pub fn step_of(report: &serde_json::Value) -> Step {
     }
 }
 
-/// 結束原因 → 給本人看的話
 pub fn end_text(reason: &str) -> String {
     if reason == "no_response" {
         return crate::i18n::text("zh-Hant", "view_end.no_response", &[]);
