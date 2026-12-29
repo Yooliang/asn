@@ -180,6 +180,7 @@ async fn _5162_帳本寫不進去_照舊存進信箱檔再確認() {
     h.round(&w).await.0.unwrap();
     assert_eq!((h.filed(), w.seat(ME).done), (vec!["第1封".to_string()], vec![1]));
     assert!(h.log.lock().unwrap().iter().any(|l| l.contains("not usable, its mail comes from the inbox")));
+    assert!(w.fake.of("room_delivered").is_empty(), "沒寫進帳本就不說送達");
     std::fs::remove_dir(&rows).unwrap();
     w.say(ME, 2);
     let _ = h.round(&w).await;
