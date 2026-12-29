@@ -239,6 +239,8 @@
   "settings.log_share_empty": "This phone has no log to send yet",
   "settings.log_share_failed": "The log couldn't be sent. Please try again",
   "settings.log_share_note": "If something goes wrong, share this phone's log from the last day; accounts, emails and paths are hidden first",
+  "settings.notice_line_push_quota_help": "Members who joined your groups with LINE won't get LINE reminders about new replies for the rest of this month.",
+  "settings.notice_line_push_quota_label": "LINE reminders used up this month",
   "settings.security_allow_switch_note_phone": "When this is on, this phone or your other devices can switch the Claude account on your computers.",
   "settings.security_allow_switch_phone": "Let other devices switch accounts on your computers",
   "settings.security_limits_head": "Folders and limits for new partners",

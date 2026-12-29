@@ -4,7 +4,7 @@ import { handleNodeRead, isNodeRead } from "../_shared/node_read.ts";
 import { withDeadlockRetry } from "../_shared/deadlock_retry.ts";
 import { withStorableArgs } from "../_shared/storable_args.ts";
 import { findRoomPost, handleNodeRoomAction, type RoomDeps, syncNodeAuto } from "../_shared/rooms.ts";
-import { linePushAfterPost, linePushDeps } from "../_shared/line_push.ts";
+import { linePushAfterPost, linePushDeps, lineQuotaWake } from "../_shared/line_push.ts";
 import { rankFromEnv } from "../_shared/wake_rank.ts";
 import { GROUP_ACTIONS, handleGroupAction, inviteCaps, liffInviteBase, myCardDefaults, signedRpc } from "../_shared/groups.ts";
 import { handleAgentInbox } from "../_shared/agent_inbox.ts";
@@ -85,12 +85,12 @@ import { SIGN_HEADER, signedArgs, sigStateOf, signedUserId } from "../_shared/ow
 import { ENTRY_HOST_HEADER, signedUrlForEntry } from "../_shared/attachment_url.ts";
 import { recordRoleOnly } from "../_shared/auth_observe.ts";
 import { requestReadSync } from "../_shared/read_sync.ts";
-import { approveCorsHeaders, DEVICE_CODE_ACTIONS, handleDeviceCodeAction, randomUserCode } from "../_shared/device_code.ts";
+import { DEVICE_CODE_ACTIONS, handleDeviceCodeAction, randomUserCode } from "../_shared/device_code.ts";
 import { CLOUD_CHANNEL_ACCOUNT_ACTIONS, handleCloudChannelAccountAction, handleCloudChannelsReport } from "../_shared/cloud_channels.ts";
 import { handleTts, TtsLimiter, ttsVoicesResponse } from "../_shared/tts.ts";
 import { type LinkInternalDeps, linkInternalEnabled, revokeLink, revokeLinks } from "../_shared/link_internal.ts";
 import { type LinkCaller, linkCallerRejected, serveRelay } from "../_shared/link_uplink.ts";
-import { askNode, linkBellOnly, linkCommandOf, linkPushWanted, type LinkRef, pushCommand, pushDownlink, pushMailBell } from "../_shared/link_push.ts";
+import { askNode, linkBellOnly, linkCommandOf, linkPushWanted, type LinkNews, type LinkRef, type NewsTo, pushCommand, pushDownlink, pushMailBell, pushNews, pushPrefsAgain, ROSTER_NEWS } from "../_shared/link_push.ts";
 import { handleLinkToken, LINK_PER_HOUR, LINK_PER_MINUTE, linkDisabledResponse, linkEnabled } from "../_shared/link_token.ts";
 import { handlePresenceToken, PRESENCE_PER_HOUR, PRESENCE_PER_MINUTE, presenceDisabledResponse, presenceEnabled } from "../_shared/presence_token.ts";
 import { webPinOn } from "../_shared/web_pin.ts";
@@ -109,6 +109,12 @@ const fcm = createFcm({ get: (k) => Deno.env.get(k) });
 const MAIL_BELL = { kind: "mail" };
 const ROSTER_BELL = { kind: "roster" };
 const rosterBellDeps = () => ({ rpc: async (fn: string, args: Record<string, unknown>) => await db.rpc(fn, args), ring: (t: string) => ring(t, ROSTER_BELL), sleep: (ms: number) => new Promise<void>((r) => setTimeout(r, ms)), background: signal.background });
+const tellOthers = (to: NewsTo, news: LinkNews) => {
+  if (linkInternalEnabled(linkDeps.env)) signal.background(pushNews({ rpc, link: linkDeps }, to, news));
+};
+const tellPrefsAgain = (user: string) => {
+  if (linkInternalEnabled(linkDeps.env)) signal.background(pushPrefsAgain({ rpc, link: linkDeps }, user));
+};
 async function ring(topic: string, payload: Record<string, unknown> = {}, ref?: LinkRef) {
   try {
     const r = await fetch(`${SUPABASE_URL}/realtime/v1/api/broadcast`, {
@@ -125,6 +131,7 @@ async function ring(topic: string, payload: Record<string, unknown> = {}, ref?: 
   const cmd = linkCommandOf(payload, ref);
   if (cmd && linkInternalEnabled(linkDeps.env)) signal.background(pushCommand({ rpc, link: linkDeps }, topic, cmd));
   if (linkInternalEnabled(linkDeps.env) && linkBellOnly(payload, ref)) signal.background(pushMailBell({ rpc, link: linkDeps }, topic));
+  if (payload.kind === ROSTER_BELL.kind) tellOthers({ topics: [topic] }, ROSTER_NEWS);
 }
 
 // deno-lint-ignore no-explicit-any
@@ -141,7 +148,9 @@ async function applyWindowRename(node: string, from: string, to: string): Promis
 }
 
 const wakeRank = rankFromEnv();
-const LINE_PUSH = linePushDeps((k) => Deno.env.get(k), async (fn, args) => await db.rpc(fn, args));
+const LINE_PUSH = linePushDeps((k) => Deno.env.get(k), async (fn, args) => await db.rpc(fn, args), undefined, lineQuotaWake((t) => ring(t), (node) => {
+  pushNotice(node);
+}));
 const afterPost = LINE_PUSH ? (room: string, seq: number | null) => signal.background(linePushAfterPost(LINE_PUSH, room, seq)) : undefined;
 const roomDeps = (): RoomDeps => ({
   afterPost,
@@ -369,29 +378,23 @@ async function handle(req: Request, link: LinkCaller | null): Promise<Response> 
     return json(200, { id: data.id, key, bell_topic: data.bell_topic });
   }
 
-  // 裝置授權登入（給沒有畫面的主機，見 _shared/device_code.ts）：start、poll 不需要金鑰；approve 要登入憑證。
   if (action && DEVICE_CODE_ACTIONS.has(action)) {
-    // 官網核准頁（瀏覽器跨來源）：只有 approve 且來源是官網才回許可標頭
-    const cors = approveCorsHeaders(req.headers.get("origin"), action);
-    if (req.method === "OPTIONS") return cors ? new Response(null, { status: 204, headers: cors }) : json(403, { error: "forbidden" });
     if (req.method !== "POST") return json(405, { error: "method_not_allowed" });
     const ip = clientIp(req.headers, Deno.env.get("ASN_PROXY_KEY"));
     const r = await handleDeviceCodeAction(
       { rpc: async (fn, args) => await db.rpc(fn, args), verifyJwt: accountDeps.verifyJwt, sha256Hex, newCodes: () => ({ userCode: randomUserCode(), deviceCode: b64u(32) }), newSecrets: accountDeps.newSecrets, ring },
       action, { ip, authHeader: req.headers.get("authorization"), body: await req.json().catch(() => null) },
     );
-    const res = json(r.status, r.body);
-    if (cors) for (const [k, v] of Object.entries(cors)) res.headers.set(k, v);
-    return res;
+    return json(r.status, r.body);
   }
 
-  // 登入帳號的動作（在節點金鑰驗證之前：身分來自登入憑證，見 _shared/account.ts）
   if (action && ACCOUNT_ACTIONS.has(action)) {
     if (req.method !== "POST") return json(405, { error: "method_not_allowed" });
     const raw = await req.json().catch(() => null);
     if (web && webWriteBlocked(action, raw)) return json(403, { error: WEB_FORBIDDEN });
     const r = await handleAccountAction(accountDeps, action, web ? req.headers.get(SIGN_HEADER) : req.headers.get("authorization"), req.headers.get("x-relay-key"), raw);
     if (r.dropLink?.node) await dropNodeLink(r.dropLink.node);
+    if (r.news) tellOthers({ user: r.news.user }, r.news.what);
     if (r.asked) signal.background(askNode({ rpc, link: linkDeps }, r.asked, "presence_ask"));
     return json(r.status, r.body);
   }
@@ -547,7 +550,7 @@ async function handle(req: Request, link: LinkCaller | null): Promise<Response> 
     sweepTick();
     let launcherExtra: Record<string, unknown> = {};
     if ("launcher" in b) {
-      const applied = await applyLauncher(async (fn, args) => await db.rpc(fn, args), me.id, b.launcher);
+      const applied = await applyLauncher(async (fn, args) => await db.rpc(fn, args), me.id, b.launcher, () => tellOthers({ from: me.id }, { kind: "launchers" }));
       if (!applied) return json(400, { error: "bad_request" });
       launcherExtra = applied;
     }
@@ -876,7 +879,7 @@ async function handle(req: Request, link: LinkCaller | null): Promise<Response> 
   }
   if (action === "device_replace" && req.method === "POST") {
     const raw = await req.json().catch(() => null);
-    const r = await handleDeviceReplace({ rpc, verifyJwt: accountDeps.verifyJwt }, me, req.headers.get(SIGN_HEADER), raw);
+    const r = await handleDeviceReplace({ rpc, verifyJwt: accountDeps.verifyJwt, onReplaced: tellPrefsAgain }, me, req.headers.get(SIGN_HEADER), raw);
     if (r.status === 200) await revokeLink(linkDeps, me.tenant_id, raw.old);
     return json(r.status, r.body);
   }
@@ -1178,6 +1181,7 @@ async function handle(req: Request, link: LinkCaller | null): Promise<Response> 
       }
       if (signed) {
         deps.rpc = signedRpc(async (fn, args) => await db.rpc(fn, args), signed);
+        deps.onSeen = (room, seq) => tellOthers({ user: signed, from: me.id }, { kind: "room_seen", room, read_seq: seq });
       }
     }
     let missing: string[] = [];
