@@ -47,7 +47,7 @@ export const fail = (code: string): Reply => ({ status: STATUS[code] ?? 400, bod
 
 export type PartnerOpRequest = {
   node: string; name: string | null; partner_id?: string; op: (typeof PARTNER_OPS)[number];
-  new_name: string | null; model: string | null; note: string | null;
+  new_name: string | null; model: string | null; note: string | null; with_handoff?: true;
 };
 
 
@@ -79,11 +79,14 @@ export function parsePartnerOp(b: Json): PartnerOpRequest | { error: string } {
   } else if (op === "model") {
     if (!isValidModelId(b.model)) return { error: "bad_model" };
     out.model = b.model;
-  } else if (op === "handover" && b.note != null) {
-    if (typeof b.note !== "string") return { error: "bad_note" };
-    const note = b.note.trim();
-    if (note.length > NOTE_MAX) return { error: "bad_note" };
-    out.note = note || null;
+  } else if (op === "handover") {
+    if (b.note != null) {
+      if (typeof b.note !== "string") return { error: "bad_note" };
+      const note = b.note.trim();
+      if (note.length > NOTE_MAX) return { error: "bad_note" };
+      out.note = note || null;
+    }
+    if (b.with_handoff === true) out.with_handoff = true;
   }
   return out;
 }
@@ -98,7 +101,7 @@ export async function requestPartnerOp(deps: LaunchDeps, actor: string, raw: Jso
   if ("error" in req) return fail(req.error);
   const args = {
     p_actor: actor, p_signed_user: signedUser, p_node: req.node, p_name: req.name, p_op: req.op,
-    p_new_name: req.new_name, p_model: req.model, p_note: req.note,
+    p_new_name: req.new_name, p_model: req.with_handoff ? "with_handoff" : req.model, p_note: req.note,
     ...(req.partner_id ? { p_partner_id: req.partner_id } : {}),
   };
   const r = await call(deps, "asn_relay_partner_op", { ...args, ...clientIdArg(raw.client_id) }, args);
