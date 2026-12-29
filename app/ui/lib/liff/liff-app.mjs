@@ -4,6 +4,8 @@ import { createGroupFlow } from '../rooms/group-flow.mjs'
 import { InvitePreview } from '../rooms/invite-preview.mjs'
 import { ROOM_LOAD_FAIL_TEXT, ROOM_POLL_MS, roomChatId, roomErrorText, roomIdOf, roomItems, roomPseudoFriend } from '../mobile/mobile-rooms.mjs'
 import { createRoomHub } from '../rooms/room-hub.mjs'
+import { createDmState } from '../chat/pair-transport.mjs'
+import { createMemoryLedger } from '../link/ledger-memory.mjs'
 import { createPostText, createUnsent } from '../chat/unsent.mjs'
 import { recallCards } from '../rooms/card-submit.mjs'
 import { createPacedQuery, soonerAfterFails } from '../core/paced-query.mjs'
@@ -72,7 +74,7 @@ export function createLiffApp({ hostCall, nav, login = null, reactive = x => x, 
   }
   const api = { ...base, invitePreview: inviteCall(base.invitePreview, ['room_closed', 'member_limit']), inviteAccept: inviteCall(base.inviteAccept, ['room_closed']) }
   const showUnusable = (text, { back = false, retry = false, leave = false } = {}) => {
-    if (!back) stuck = true
+    if (!back) { stuck = true; hub.forget() }
     state.page = 'unusable'
     state.text = text || LIFF_TEXT.unusable
     state.retry = retry
@@ -93,16 +95,19 @@ export function createLiffApp({ hostCall, nav, login = null, reactive = x => x, 
       throw e
     }
   }
+  const dm = createDmState()
   const hub = createRoomHub({
     invoke: hubCall,
     readCmd: LIFF_READ_CMD,
+    dm,
+    ledger: createMemoryLedger(),
     groupApi: base,
     selfNode: '',
     windowName: '',
     photos: true,
     reactive,
     visible: id => state.page === 'room' && state.room === id && screen.visible(),
-    onRooms: r => { leftRaw = r?.left_rooms },
+    onRooms: r => { leftRaw = r?.left_rooms; dm.note(r) },
     onFail: e => log('[ASN]', `LINE 入口讀不到群組清單：${String(e?.message ?? e)}`),
   })
   let running = null

@@ -62,6 +62,8 @@ import { watchUpdateProgress } from '../../lib/core/progress-events.mjs'
 import { createRemovedCheck, pruneRemoved, withoutRemoved } from '../../lib/device/device-order.mjs'
 import { withProgress } from '../../lib/update/update.mjs'
 import { createDmState, withPairs } from '../../lib/chat/pair-transport.mjs'
+import { forgetOnLeave } from '../../lib/web/web-ledger.mjs'
+import { webSession } from '../../lib/web/web-session.mjs'
 import { computed, reactive, ref, watch } from './boot.mjs'
 import { chatsStore, devPrefs, devSync, info, installUpdate, listPace, me, refreshReleases, releases, saveHealth, savedMe, setUpd, skin, upd, updateFeed } from './startup-prefs.mjs'
 
@@ -130,7 +132,7 @@ export const remoteFlow = createRemoteUpdateFlow({
 })
 const refreshRemoteUpd = remoteFlow.refresh
 const scheduleRemoteUpd = remoteFlow.schedule
-const { relay: transport, remoteView: remoteViewApi, remoteInput: remoteInputApi, rooms: roomsApi } = transportsFor(caps)
+const { relay: transport, remoteView: remoteViewApi, remoteInput: remoteInputApi, ledger: openLedger, rooms: roomsApi } = transportsFor(caps)
 export { remoteInputApi as deskRemoteInput }
 export const mineViewApi = {
   ...remoteViewApi,
@@ -256,7 +258,8 @@ const roomLeft = createRoomLeftWatch({
 })
 export const groupApi = roomLeft.api(createGroupApi(invoke))
 const roomPollCounter = createRoomPollCounter()
-export const hub = createRoomHub({ counter: roomPollCounter, invoke, groupApi, selfNode: info.node, windowName: info.window_name, roomApi: roomsApi, photos: true, reactive, visible: rid => chatShownId(roomChatId(rid)), watched: rid => chatWatchedId(roomChatId(rid)), onRooms: r => { reloginWatch.noteRooms(r); roomLeft.note(r); dm.note(r) }, onFail: e => reloginWatch.noteError(e) })
+export const hub = createRoomHub({ counter: roomPollCounter, invoke, groupApi, selfNode: info.node, windowName: info.window_name, roomApi: roomsApi, dm, ledger: openLedger?.() ?? null, photos: true, reactive, visible: rid => chatShownId(roomChatId(rid)), watched: rid => chatWatchedId(roomChatId(rid)), onRooms: r => { reloginWatch.noteRooms(r); roomLeft.note(r); dm.note(r) }, onFail: e => reloginWatch.noteError(e) })
+if (isWeb) forgetOnLeave(webSession, hub.forget)
 export const roomRows = computed(() => hub.rows())
 export const roomsNote = computed(() => roomsNoteText(hub.st))
 const keepRooms = createRowKeeper()
