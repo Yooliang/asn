@@ -6,12 +6,13 @@ const B = '22222222-2222-3333-4444-555555555555'
 const OWNER = 'u:ab12cd'
 const CLI = 'C:/ASN/asn-cli.exe'
 const OPT = { options: { asn_cli_path: CLI } }
-type Mark = { id: string; step: string }
+type Mark = { id: string; step: string; at?: number }
 type Doc = { state: string; letters?: Mark[]; control?: { id: string; ok: boolean } }
 
 const rig = async ($: any, on: any, o: { onDisk?: string } = {}) => {
   const writes: Doc[] = []
   const prompts: string[] = []
+  const sent: string[][] = []
   const state: { control?: string; drop?: string } = {}
   const clock = mock.clock(on, { now: Date.now() })
   mock.store(on, {})
@@ -44,7 +45,10 @@ const rig = async ($: any, on: any, o: { onDisk?: string } = {}) => {
     prompts.push(e.text)
     return (state.drop ? { drop: state.drop } : { text: e.text }) as never
   })
-  on('process.run', () => ({ value: { exitCode: 0, stdout: 'sent id=1\n', stderr: '' } }) as never)
+  on('process.run', (_: unknown, e: { argv: string[] }) => {
+    sent.push(e.argv)
+    return { value: { exitCode: 0, stdout: 'sent id=1\n', stderr: '' } } as never
+  })
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
   const hand = async (id: string, text: string, track = true) => {
     state.control = JSON.stringify({ id, op: 'submit', text, at: Date.now() + 1000, mail: { from: OWNER, id, reply: true, ...(track ? { track } : {}) } })
@@ -54,7 +58,7 @@ const rig = async ($: any, on: any, o: { onDisk?: string } = {}) => {
     await clock.advance(1)
     return writes.at(-1)?.letters
   }
-  return { writes, prompts, state, clock, hand, marks }
+  return { writes, prompts, sent, state, clock, hand, marks }
 }
 const reply = ($: any, id: string) => $.tool.call({ tool: 'mcp__asn__asn_send', to: OWNER, body: '好了', expects_reply: false, reply_to: id })
 const done = async ($: any, turnId: string, reason = 'answer') => {
@@ -125,9 +129,42 @@ test('#5162 沒有送進去的那封不回報；中斷的那一輪算做完', OP
   expect(await r.marks()).toEqual([{ id: B, step: 'over' }])
 })
 
+test('#5162 那一輪出錯：沒回的那封寫 fail 帶時間，不自己跟寄件人說處理出錯；橋再給一次又從頭算', OPT, async ($, on) => {
+  const r = await rig($, on)
+  await r.hand(A, '幫我查一下帳本這件事')
+  await $.turn.start({ text: '幫我查一下帳本這件事', turnId: 't1' })
+  await done($, 't1', 'error')
+  const first = await r.marks()
+  expect(first?.map(m => `${m.id} ${m.step} ${typeof m.at}`)).toEqual([`${A} fail number`])
+  expect(r.sent).toEqual([])
+  await r.clock.advance(60000)
+  await r.hand(A, '幫我查一下帳本這件事')
+  expect(await r.marks()).toEqual(first)
+  await $.turn.start({ text: '幫我查一下帳本這件事', turnId: 't2' })
+  expect(await r.marks()).toEqual([{ id: A, step: 'in' }])
+  await reply($, A)
+  await done($, 't2')
+  expect(await r.marks()).toEqual([{ id: A, step: 'over' }])
+})
+
+test('#5162 出錯以前已經回過的照樣寫 over；橋沒要求回報的，照舊跟寄件人說處理出錯', OPT, async ($, on) => {
+  const r = await rig($, on)
+  await r.hand(A, '幫我查一下帳本這件事')
+  await $.turn.start({ text: '幫我查一下帳本這件事', turnId: 't1' })
+  await reply($, A)
+  await done($, 't1', 'error')
+  expect(await r.marks()).toEqual([{ id: A, step: 'over' }])
+  expect(r.sent).toEqual([])
+  await r.hand(B, '這一封沒有要逐封回報', false)
+  await $.turn.start({ text: '這一封沒有要逐封回報', turnId: 't2' })
+  await done($, 't2', 'error')
+  expect(r.sent.length).toBe(1)
+  expect(r.sent[0]?.join(' ')).toContain(B)
+})
+
 test('#5162 接回同一段對話：做完的照留，做到一半的改成不知道；之後每次寫檔都還在', OPT, async ($, on) => {
-  const r = await rig($, on, { onDisk: JSON.stringify({ letters: [{ id: A, step: 'over' }, { id: B, step: 'in' }] }) })
-  const want = [{ id: A, step: 'over' }, { id: B, step: 'lost' }]
+  const r = await rig($, on, { onDisk: JSON.stringify({ letters: [{ id: A, step: 'over' }, { id: 'c', step: 'fail', at: 7 }, { id: B, step: 'in' }] }) })
+  const want = [{ id: A, step: 'over' }, { id: 'c', step: 'fail', at: 7 }, { id: B, step: 'lost' }]
   expect(await r.marks()).toEqual(want)
   await $.turn.start({ text: '我自己打的字', turnId: 't1' })
   expect(await r.marks()).toEqual(want)

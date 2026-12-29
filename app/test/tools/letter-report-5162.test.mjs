@@ -26,6 +26,7 @@ function disk(t) {
     }, { asn_cli_path: 'C:/ASN/asn-cli.exe' })
     let tick
     const prompts = []
+    const runs = []
     const $ = {
       env: { get: async () => HOME },
       fs: {
@@ -37,7 +38,7 @@ function disk(t) {
       session: { id: async () => vector.sid, model: async () => '', usage: async () => undefined },
       ui: { log: () => {} },
       clock: { sleep: async () => {}, every: (_ms, fn) => { tick = fn; return { cancel: () => {} } } },
-      process: { run: async () => ({ exitCode: 0, stdout: 'sent id=1', stderr: '' }) },
+      process: { run: async argv => runs.push(argv) && ({ exitCode: 0, stdout: 'sent id=1', stderr: '' }) },
       prompt: { submit: async ({ text }) => { prompts.push(text); return {} } },
       command: { run: async () => ({}) },
       tool: { register: async () => {} },
@@ -51,7 +52,7 @@ function disk(t) {
       return out
     }
     await fire('session.start', { cwd: '/' })
-    return { fire, prompts, poll: async () => { tick(); await spin() } }
+    return { fire, prompts, runs, poll: async () => { tick(); await spin() } }
   }
   const put = doc => files.set(PATHS.control, JSON.stringify(doc))
   const status = () => JSON.parse(files.get(PATHS.status))
@@ -74,6 +75,27 @@ test('#5162 橋寫的控制檔，外掛照著回報：狀態檔的那一欄和�
   await w.fire('tool.call', reply)
   await w.fire('turn.complete', { turnId: 't1', reason: 'answer', answer: '好' })
   assert.deepEqual(d.status().letters, marksOf('over'))
+})
+
+test('#5162 那一輪出錯：寫的和橋讀的樣本逐字相同，不自己跟寄件人說處理出錯；舊橋的照舊說', async t => {
+  const d = disk(t)
+  const w = await d.window()
+  d.put(vector.submit.followed)
+  await w.poll()
+  await w.fire('turn.start', { turnId: 't1', text })
+  await w.fire('turn.complete', { turnId: 't1', reason: 'error', answer: '' })
+  assert.deepEqual(d.status().letters, marksOf('fail'))
+  assert.equal(d.status().detail, '出錯')
+  assert.deepEqual(w.runs, [])
+  t.mock.timers.reset()
+  const old = disk(t)
+  const w2 = await old.window()
+  old.put(vector.submit.plain)
+  await w2.poll()
+  await w2.fire('turn.start', { turnId: 't1', text })
+  await w2.fire('turn.complete', { turnId: 't1', reason: 'error', answer: '' })
+  assert.equal(w2.runs.length, 1)
+  assert.ok(w2.runs[0].includes('這封信的處理出錯了'))
 })
 
 test('#5162 視窗當掉又接回同一段：做到一半的改寫成不知道，不會自己說做完', async t => {

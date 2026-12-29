@@ -330,3 +330,53 @@ async fn _5162_同一輪做很久_中間關了好幾次收發室_一直算同一
     h.core.tick(T0 + 302 * MIN).await;
     assert_eq!((acked(&h), notices(&h).len(), h.said().len()), (json!(1), 0, 0));
 }
+
+fn stops(h: &H, id: &str, detail: &str, at: u64) {
+    put_status(h, json!({ "state": "idle", "plugin": NEW, "turnId": id, "detail": detail, "at": at }));
+}
+
+#[tokio::test]
+async fn _5162_那一輪出錯_信不算做完_隔一分鐘再給一次_重給的做完才算() {
+    let (mut h, _) = typed_one("idle", SubmitOutcome::Resolved).await;
+    turn(&h, "busy", "t2", T0 + 6_000);
+    stops(&h, "t2", "出錯", T0 + MIN);
+    h.core.tick(T0 + MIN + 6_000).await;
+    assert_eq!((steps(&h), acked(&h)), (vec!["claimed".into(), "injected".into(), "failed".into()], json!(0)));
+    let calls = submitter(&mut h, vec![SubmitOutcome::Resolved]);
+    h.core.pull("retry", T0 + MIN + 7_000).await;
+    assert_eq!(count(&calls), 0, "剛出錯就馬上再給，多半又是同一個錯");
+    h.core.pull("poll", T0 + 2 * MIN + 7_000).await;
+    assert_eq!(count(&calls), 1);
+    stops(&h, "t3", "", T0 + 3 * MIN);
+    h.core.tick(T0 + 3 * MIN + 6_000).await;
+    assert_eq!((acked(&h), h.fr.seat(HER).done), (json!(1), vec![1]));
+    assert!(notices(&h).is_empty(), "{:?}", notices(&h));
+}
+
+#[tokio::test]
+async fn _5162_四次都出錯_跟寄件人說一次_不再給() {
+    let (mut h, _) = typed_one("idle", SubmitOutcome::Resolved).await;
+    let calls = submitter(&mut h, (0..5).map(|_| SubmitOutcome::Resolved).collect());
+    for i in 1..=8 {
+        let at = T0 + i * 20 * MIN;
+        stops(&h, &format!("e{i}"), "出錯", at);
+        h.core.tick(at + 6_000).await;
+        h.core.pull("poll", at + 10 * MIN).await;
+    }
+    assert_eq!((count(&calls), steps(&h).iter().filter(|e| *e == "failed").count()), (3, 4));
+    assert_eq!((notices(&h).len(), acked(&h)), (1, json!(1)), "{:?}", notices(&h));
+}
+
+#[tokio::test]
+async fn _5162_本人按停的算做完_出錯以前已經回過的也算() {
+    let (mut h, _) = typed_one("idle", SubmitOutcome::Resolved).await;
+    stops(&h, "t2", "中斷", T0 + MIN);
+    h.core.tick(T0 + MIN + 6_000).await;
+    assert_eq!(acked(&h), 1);
+
+    let (mut h, _) = typed_one("idle", SubmitOutcome::Resolved).await;
+    h.answered_directly(1);
+    stops(&h, "t2", "出錯", T0 + MIN);
+    h.core.tick(T0 + MIN + 6_000).await;
+    assert_eq!(acked(&h), 1);
+}

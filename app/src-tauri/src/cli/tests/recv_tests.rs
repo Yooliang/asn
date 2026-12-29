@@ -87,7 +87,7 @@ fn _1917_once_提示另外一欄_內文只有對方說的_沒有提示的信一�
     let (fake, inb) = inbox_backend(true, 0);
     let f = fx(&fake.url(), Some("T-視窗甲"));
     let mut m = mail(1, "T-視窗甲");
-    m["tips"] = json!({ "v": 1, "at": "2026-12-24T00:00:00Z", "vendor": "claude", "acts": [], "status": [{ "who": "self", "quota": { "state": "ok" } }] });
+    m["tips"] = json!({ "v": crate::bridge::mail::tips::now_v(), "at": "2026-12-24T00:00:00Z", "vendor": "claude", "acts": [], "status": [{ "who": "self", "quota": { "state": "ok" } }] });
     *inb.mails.lock().unwrap() = vec![m, mail(2, "T-視窗甲")];
     let (c, out, err) = go(&f.env, &["recv", "--once"], "");
     assert_eq!(c, 0, "{err}");

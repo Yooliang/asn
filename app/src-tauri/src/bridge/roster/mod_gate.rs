@@ -1,4 +1,4 @@
-use super::{read_mod_status, valid_sid, MOD_ENDED_DETAIL, MOD_STATUS_MAX_BYTES};
+use super::{read_mod_status, valid_sid, MOD_ENDED_DETAIL, MOD_FAILED_DETAIL, MOD_STATUS_MAX_BYTES};
 use serde_json::Value;
 use std::path::Path;
 
@@ -134,17 +134,19 @@ pub struct ModTurn {
     pub turn: String,
     pub at: u64,
     pub ended: bool,
+    pub failed: bool,
 }
 
 pub fn mod_turn(dir: &Path, sid: &str) -> Result<Option<ModTurn>, Torn> {
     let own = |v: &Value, key: &str| v.get(key).and_then(Value::as_str).unwrap_or("").to_string();
-    Ok(status_doc(dir, sid)?.map(|v| ModTurn { state: own(&v, "state"), turn: own(&v, "turnId"), at: v.get("at").and_then(Value::as_u64).unwrap_or(0), ended: has_ended(&v) }))
+    Ok(status_doc(dir, sid)?.map(|v| ModTurn { state: own(&v, "state"), turn: own(&v, "turnId"), at: v.get("at").and_then(Value::as_u64).unwrap_or(0), ended: has_ended(&v), failed: own(&v, "detail").trim() == MOD_FAILED_DETAIL }))
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LetterStep {
     In,
     Over,
+    Fail(u64),
     Lost,
 }
 
@@ -154,6 +156,7 @@ pub fn mod_letter(dir: &Path, sid: &str, id: &str) -> Result<Option<LetterStep>,
     Ok(mark.and_then(|m| match m.get("step").and_then(Value::as_str) {
         Some("in") => Some(LetterStep::In),
         Some("over") => Some(LetterStep::Over),
+        Some("fail") => Some(LetterStep::Fail(m.get("at").and_then(Value::as_u64).unwrap_or(0))),
         Some("lost") => Some(LetterStep::Lost),
         _ => None,
     }))
@@ -185,11 +188,17 @@ mod tests {
         put("s3", json!({ "sessionId": "s1", "state": "idle", "turnId": "t2", "at": 9 }).to_string());
         put("s4", "{\"sessionId\":\"s4\",".into());
         let of = |sid: &str| mod_turn(dir.path(), sid);
-        assert_eq!(of("s1"), Ok(Some(ModTurn { state: "idle".into(), turn: "t2".into(), at: 9, ended: false })));
-        assert_eq!(of("s2"), Ok(Some(ModTurn { state: "idle".into(), turn: String::new(), at: 9, ended: true })));
+        assert_eq!(of("s1"), Ok(Some(ModTurn { state: "idle".into(), turn: "t2".into(), at: 9, ended: false, failed: false })));
+        assert_eq!(of("s2"), Ok(Some(ModTurn { state: "idle".into(), turn: String::new(), at: 9, ended: true, failed: false })));
         assert_eq!(of("s3"), Ok(None));
         assert!(of("s4").is_err());
         assert_eq!((of("s5"), of("../s1")), (Ok(None), Ok(None)));
+        for (word, failed) in [("出錯", true), ("中斷", false), ("背景工作 1 件", false)] {
+            put("s6", json!({ "sessionId": "s6", "state": "idle", "turnId": "t2", "at": 9, "detail": word }).to_string());
+            assert_eq!(of("s6").unwrap().map(|t| t.failed), Some(failed), "{word}");
+        }
+        let hook = include_str!("../../../../../plugins/claude-mod/hooks/status.ts");
+        assert!(hook.contains(&format!("reason === 'error') return {{ state: 'idle', detail: '{MOD_FAILED_DETAIL}' }}")), "外掛寫的字和這裡認的是同一個");
     }
 
     #[test]
@@ -207,6 +216,7 @@ mod tests {
             let want = match case["reads"].as_str() {
                 Some("in") => Some(LetterStep::In),
                 Some("over") => Some(LetterStep::Over),
+                Some("fail") => Some(LetterStep::Fail(case["letters"][0]["at"].as_u64().unwrap())),
                 Some("lost") => Some(LetterStep::Lost),
                 _ => None,
             };

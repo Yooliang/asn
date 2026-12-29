@@ -37,9 +37,10 @@ function statusIo($: any) {
 export const register: Register = (on, options) => {
   const str = (k: string): string => (typeof options[k] === 'string' ? (options[k] as string) : '')
   const st = createStatus()
-  const ctl = createControl(st, Date.now())
+  const ctl = createControl(st)
   let ctlTimer: { cancel: () => void } | undefined
-  let pollControl: (() => void) | undefined
+  let pollControl: (() => Promise<void>) | undefined
+  let ctlReady = false
   const turns = createTurns()
   const pace = createPace()
   const outbox = createOutbox(turns)
@@ -130,7 +131,8 @@ export const register: Register = (on, options) => {
         void st.heartbeat({ home: async () => (await $.env.get('USERPROFILE')) || (await $.env.get('HOME')), read: p => $.fs.read(p), write: (p, t) => $.fs.write(p, t), sid: () => $.session.id(), log: t => $.ui.log(t), root: $.plugin.root, model: () => $.session.model(), usage: () => $.session.usage() })
         pollControl?.()
       })
-      pollControl = () => void ctl.poll({ home: async () => (await $.env.get('USERPROFILE')) || (await $.env.get('HOME')), read: p => $.fs.read(p), write: (p, t) => $.fs.write(p, t), sid: () => $.session.id(), log: t => $.ui.log(t), root: $.plugin.root, model: () => $.session.model(), usage: () => $.session.usage(), run: (command, args) => $.command.run({ command, args }), pause: ms => $.clock.sleep(ms).catch(() => undefined), submit: async (text, mail) => {
+      pollControl = () => {
+        const io = { home: async () => (await $.env.get('USERPROFILE')) || (await $.env.get('HOME')), read: p => $.fs.read(p), write: (p: string, t: string) => $.fs.write(p, t), sid: () => $.session.id(), log: (t: string) => $.ui.log(t), root: $.plugin.root, model: () => $.session.model(), usage: () => $.session.usage(), run: (command: string, args: string) => $.command.run({ command, args }), pause: (ms: number) => $.clock.sleep(ms).catch(() => undefined), submit: async (text: string, mail?: { from: string; id: string; reply?: boolean }) => {
         const entry = mail ? turns.expect(text, mail) : undefined
         if (entry && mail?.track) letters.follow(mail.id)
         const unphone = turns.phone(text, mail)
@@ -147,7 +149,11 @@ export const register: Register = (on, options) => {
           forget()
           throw err
         }
-      }, now: () => Date.now() })
+        }, now: () => Date.now() }
+        if (ctlReady) return ctl.poll(io)
+        return ctl.snapshot(io).then(ok => { if (ok) { ctlReady = true; return ctl.poll(io) } return undefined })
+      }
+      await pollControl()
     } catch (err) {
       $.ui.log(`asn 控制檔輪詢啟動失敗：${err instanceof Error ? err.message : String(err)}`)
     }
@@ -268,7 +274,8 @@ export const register: Register = (on, options) => {
     const closed = e.agentId === undefined ? turns.close(e.turnId) : undefined
     const entered = letters.entered(closed?.here.map(i => i.id) ?? [])
     const unsent = e.reason === 'answer' ? failed : []
-    void st.setLetters(statusIo($), entered)
+    const again = letters.failed(e.reason === 'error' ? (closed?.here.filter(i => !i.replied).map(i => i.id) ?? []) : [], Date.now())
+    void st.setLetters(statusIo($), [...entered, ...again])
     if (closed || unsent.length > 0) {
       const send = async (t: Mail, body: string, expectsReply: boolean) => {
         const c = await findCli($, cfg())
@@ -282,7 +289,7 @@ export const register: Register = (on, options) => {
       try {
         if (closed && e.reason === 'answer' && stopSeen === undefined) await $.clock.sleep(600).catch(() => undefined)
         const stop = stopSeen
-        const out = closed ? turns.settle(closed, e.reason, (stop?.background_tasks?.length ?? 0) > 0) : { notices: [], remind: [] }
+        const out = closed ? turns.settle({ ...closed, here: closed.here.filter(i => !again.some(m => m.id === i.id)) }, e.reason, (stop?.background_tasks?.length ?? 0) > 0) : { notices: [], remind: [] }
         if (out.auto) {
           const plan = planAutoReply(e.reason, e.answer, stop, out.auto.replied)
           if ('body' in plan) {
@@ -292,7 +299,8 @@ export const register: Register = (on, options) => {
         }
         const why = planAutoReply(e.reason, '', undefined, false)
         for (const m of out.notices) await send(m, noticeBody(e.reason !== 'answer' && 'body' in why ? why.body : MISSED_BODY, m.count), false)
-        const asks = [...(out.remind.length > 0 ? [remindText(out.remind)] : []), ...(unsent.length > 0 ? [failedText(unsent)] : [])]
+        const unanswered = out.remind.filter(m => !unsent.some(f => f.id === m.id))
+        const asks = [...(unanswered.length > 0 ? [remindText(unanswered)] : []), ...(unsent.length > 0 ? [failedText(unsent.map(f => f.text))] : [])]
         if (asks.length > 0) {
           const missed = async () => {
             $.ui.log('asn 回信提醒送不出去，改寄通知給寄件人')

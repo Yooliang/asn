@@ -83,6 +83,58 @@ async fn _5162_外掛自己重新載入過_同一個視窗還在_不當成被切
     assert_eq!((acked(&h), count(&calls)), (json!(1), 1));
 }
 
+fn errs(h: &H, id: &str, at: u64, fail_at: u64) {
+    put_status(h, json!({ "state": "idle", "plugin": NEW, "turnId": id, "at": at, "detail": "出錯", "letters": [{ "id": uid(1), "step": "fail", "at": fail_at }] }));
+}
+
+#[tokio::test]
+async fn _5162_外掛說那一輪出錯_隔一分鐘再給_舊的那筆不算第二次_再出錯才又算一次() {
+    let (mut h, _) = typed_one("idle", SubmitOutcome::Resolved).await;
+    errs(&h, "t2", T0 + MIN, T0 + MIN);
+    h.core.tick(T0 + MIN + 1).await;
+    assert_eq!((steps(&h), acked(&h)), (vec!["claimed".into(), "injected".into(), "failed".into()], json!(0)));
+    let calls = submitter(&mut h, vec![SubmitOutcome::Resolved]);
+    h.core.pull("poll", T0 + 2 * MIN + 1_000).await;
+    h.core.tick(T0 + 2 * MIN + 3_000).await;
+    let failed = |h: &H| steps(h).iter().filter(|e| *e == "failed").count();
+    assert_eq!((count(&calls), failed(&h)), (1, 1), "狀態檔還留著上一次出錯的那一筆");
+    let mut h = h.reopened(T0 + 2 * MIN + 4_000).await;
+    h.core.pull("startup", T0 + 2 * MIN + 4_000).await;
+    h.core.tick(T0 + 2 * MIN + 5_000).await;
+    assert_eq!(failed(&h), 1, "收發室重開過也認得是舊的那一筆");
+    errs(&h, "t3", T0 + 3 * MIN, T0 + 3 * MIN);
+    h.core.tick(T0 + 3 * MIN + 1).await;
+    assert_eq!((failed(&h), acked(&h)), (2, json!(0)));
+    let calls = submitter(&mut h, vec![SubmitOutcome::Resolved]);
+    h.core.pull("poll", T0 + 6 * MIN).await;
+    says(&h, "idle", "t4", T0 + 7 * MIN, "over");
+    h.core.tick(T0 + 7 * MIN).await;
+    assert_eq!((count(&calls), acked(&h), notices(&h).len()), (1, json!(1), 0));
+}
+
+#[tokio::test]
+async fn _5162_別的輪出錯_這封還在等他回_先等五分鐘才交回去() {
+    let (mut h, _) = typed_one("idle", SubmitOutcome::Resolved).await;
+    put_status(&h, json!({ "state": "idle", "plugin": NEW, "turnId": "t2", "at": T0 + MIN, "detail": "出錯", "letters": uid_step(1, "in") }));
+    h.core.tick(T0 + 2 * MIN).await;
+    assert_eq!(steps(&h), ["claimed", "injected"]);
+    h.core.tick(T0 + 7 * MIN).await;
+    assert_eq!((steps(&h).last().cloned(), acked(&h)), (Some("failed".into()), json!(0)));
+}
+
+#[tokio::test]
+async fn _5162_外掛說出錯_已經回過的照樣算做完() {
+    for replied in [false, true] {
+        let (mut h, _) = typed_one("idle", SubmitOutcome::Resolved).await;
+        if replied {
+            h.answered_directly(1);
+        }
+        errs(&h, "t2", T0 + MIN, T0 + MIN);
+        h.core.tick(T0 + MIN + 1).await;
+        assert_eq!(acked(&h), json!(u8::from(replied)), "{replied}");
+    }
+}
+
 #[tokio::test]
 async fn _5162_舊外掛沒有逐封回報_照畫面停下來判斷() {
     let (mut h, _) = typed_one("idle", SubmitOutcome::Resolved).await;

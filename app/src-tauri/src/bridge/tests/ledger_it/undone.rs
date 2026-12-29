@@ -32,6 +32,26 @@ async fn _5162_沒領的滿三十分鐘提醒一次_合成一則_不重講() {
 }
 
 #[tokio::test]
+async fn _5162_提醒沒送出去的不算提醒過_三十分鐘後再提醒_送到了才停() {
+    let mut h = paired().await;
+    h.core.cfg.one_per_turn = true;
+    for seq in 1..=2 {
+        h.fr.say(seq, letter(seq as u32, json!({})));
+    }
+    h.core.pull("poll", T0 + 2_000).await;
+    let before = h.said().len();
+    h.sink.down.store(true, std::sync::atomic::Ordering::SeqCst);
+    h.core.nudge_for_test(T0 + 31 * MIN).await;
+    h.sink.down.store(false, std::sync::atomic::Ordering::SeqCst);
+    h.core.nudge_for_test(T0 + 32 * MIN).await;
+    assert_eq!(h.said().len(), before);
+    h.core.nudge_for_test(T0 + 62 * MIN).await;
+    assert_eq!(h.said().len(), before + 1);
+    h.core.nudge_for_test(T0 + 120 * MIN).await;
+    assert_eq!(h.said().len(), before + 1, "送到了就不再講");
+}
+
+#[tokio::test]
 async fn _5162_領走了就不提醒() {
     let mut h = paired().await;
     h.fr.say(1, letter(1, json!({})));
