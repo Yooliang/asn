@@ -59,11 +59,18 @@ export const addedAllowlistEntries = (base, head) => {
 }
 
 export function allowlistBaselineErrors(baseEntries, headEntries, baseBaseline, headBaseline) {
-  const addedByFile = {}
+  const removed = addedAllowlistEntries(headEntries, baseEntries)
+  const added = []
   for (const e of addedAllowlistEntries(baseEntries, headEntries)) {
-    addedByFile[e.file] = (addedByFile[e.file] ?? 0) + 1
+    const moved = removed.findIndex(r => r.text === e.text)
+    if (moved >= 0) removed.splice(moved, 1)
+    else added.push(e)
   }
-  return Object.entries(addedByFile)
+  const netByFile = {}
+  for (const e of added) netByFile[e.file] = (netByFile[e.file] ?? 0) + 1
+  for (const e of removed) netByFile[e.file] = (netByFile[e.file] ?? 0) - 1
+  return Object.entries(netByFile)
+    .filter(([, n]) => n > 0)
     .filter(([file, n]) => (headBaseline[file] ?? 0) > (baseBaseline[file] ?? 0) - n)
-    .map(([file, n]) => `${file} 白名單多加 ${n} 筆，基準要同一張 PR 降下來（基準 ${baseBaseline[file] ?? 0} → ${headBaseline[file] ?? 0}，至少降 ${n}），並在 PR 說明寫理由`)
+    .map(([file, n]) => `${file} 白名單淨多加 ${n} 筆，基準要同一張 PR 降下來（基準 ${baseBaseline[file] ?? 0} → ${headBaseline[file] ?? 0}，至少降 ${n}），並在 PR 說明寫理由`)
 }

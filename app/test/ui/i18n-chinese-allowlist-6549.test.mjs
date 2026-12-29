@@ -51,6 +51,19 @@ test('#6549 自證：多加一筆沒降基準紅、降了綠；程式裡沒有�
   assert.deepEqual(addedAllowlistEntries(added, added), [])
 })
 
+test('#6549 自證：改 text、換 file 淨額不變綠；真的多一筆仍紅', () => {
+  const base = [{ file: 'app/ui/a.mjs', text: 'const K = "核准"', reason: '比對用的關鍵字，不是顯示句' }]
+  const edited = [{ file: 'app/ui/a.mjs', text: 'const K = "核准|同意"', reason: '比對用的關鍵字，不是顯示句' }]
+  assert.deepEqual(allowlistBaselineErrors(base, edited, { 'app/ui/a.mjs': 5 }, { 'app/ui/a.mjs': 5 }), [])
+  const moved = [{ file: 'app/ui/b.mjs', text: 'const K = "核准"', reason: '比對用的關鍵字，不是顯示句' }]
+  assert.deepEqual(allowlistBaselineErrors(base, moved, { 'app/ui/a.mjs': 5 }, { 'app/ui/b.mjs': 5 }), [])
+  const extra = [...base, { file: 'app/ui/a.mjs', text: 'const K2 = "拒絕"', reason: '比對用的關鍵字，不是顯示句' }]
+  assert.equal(allowlistBaselineErrors(base, extra, { 'app/ui/a.mjs': 5 }, { 'app/ui/a.mjs': 5 }).length, 1)
+  assert.deepEqual(allowlistBaselineErrors(base, extra, { 'app/ui/a.mjs': 5 }, { 'app/ui/a.mjs': 4 }), [])
+  const swapped = [{ file: 'app/ui/b.mjs', text: 'const K2 = "拒絕"', reason: '比對用的關鍵字，不是顯示句' }]
+  assert.equal(allowlistBaselineErrors(base, swapped, { 'app/ui/a.mjs': 5 }, { 'app/ui/b.mjs': 5 }).length, 1)
+})
+
 test('#6549 白名單只准照規矩增減：比 PR base 多的每一筆，基準都已同 PR 降下來', t => {
   const { ref, skip } = resolveBaseRef(root)
   if (skip) { t.skip(skip); return }
