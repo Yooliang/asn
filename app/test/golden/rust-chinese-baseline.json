@@ -157,7 +157,7 @@
     "app/src-tauri/src/bridge/name_gate/compliant.rs": 1,
     "app/src-tauri/src/bridge/orphans/group.rs": 6,
     "app/src-tauri/src/bridge/orphans/group/job.rs": 5,
-    "app/src-tauri/src/bridge/partner_ops.rs": 38,
+    "app/src-tauri/src/bridge/partner_ops.rs": 36,
     "app/src-tauri/src/bridge/partner_ops/addressed.rs": 5,
     "app/src-tauri/src/bridge/partner_ops/basic_ops.rs": 17,
     "app/src-tauri/src/bridge/partner_ops/chat_note.rs": 11,
