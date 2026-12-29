@@ -444,8 +444,8 @@ impl Op {
             "handover" => "換班接手".into(),
             "resume" => "喚醒視窗".into(),
             "restart" => "重開".into(),
-            INTERRUPT => crate::i18n::text("zh-Hant", "partner.interrupt", &[]),
-            NEW_CHAT => crate::i18n::text("zh-Hant", "partner.new_chat", &[]),
+            INTERRUPT => crate::i18n::fixed("zh-Hant", "partner.interrupt").into(),
+            NEW_CHAT => crate::i18n::fixed("zh-Hant", "partner.new_chat").into(),
             o => format!("不認得的動作 {}", clean(o, 20)),
         }
     }
