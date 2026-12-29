@@ -172,7 +172,7 @@ run('#6206 從連線回來的錯誤和回應，判斷跟一般請求一樣：沒
 })
 
 test('#6206 哪些動作可以重送和後台同一份', () => {
-  const { safe, keyed } = JSON.parse(fs.readFileSync(path.join(repoDir, 'supabase/functions/_shared/action_retry.json'), 'utf8'))
+  const { safe, unless, keyed } = JSON.parse(fs.readFileSync(path.join(repoDir, 'supabase/functions/_shared/action_retry.json'), 'utf8'))
   const mine = /^export const RETRY = (.+)$/m.exec(fs.readFileSync(path.join(repoDir, 'plugins/cloud-agent/node/link.mjs'), 'utf8'))
-  assert.deepEqual(JSON.parse(mine[1]), { safe, keyed })
+  assert.deepEqual(JSON.parse(mine[1]), { safe, unless, keyed })
 })

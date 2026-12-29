@@ -205,8 +205,8 @@ export function createLinkPace({ steadyMs, now, show, since = (at, t) => t - at,
 const UNDONE = new Set(['https_only', 'busy', 'rate_limited', 'too_large', 'web_pin'])
 const UNSURE = new Set(['timeout', 'unreachable', 'response_too_large'])
 
-export const resendRule = ({ safe, keyed }) => (action, params) => {
-  if (safe.includes(action)) return true
+export const resendRule = ({ safe, unless, keyed }) => (action, params) => {
+  if (safe.includes(action)) return !(unless[action] ?? []).some(k => (params?.[k] ?? null) !== null)
   if (!Object.hasOwn(keyed, action)) return false
   const key = params?.[keyed[action]]
   if (action === 'room_read') return typeof key === 'string' ? /^\d{1,15}$/.test(key) : Number.isInteger(key) && key >= 0

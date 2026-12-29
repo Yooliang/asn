@@ -1,5 +1,5 @@
 import { assert, assertEquals } from "jsr:@std/assert@1";
-import { parseAsnPresence, parseNodeCaps, pollUpdate, PSM_MAX } from "./asn_presence.ts";
+import { liveSecondsOf, parseAsnPresence, parseNodeCaps, pollUpdate, PSM_MAX, writePresence } from "./asn_presence.ts";
 
 const ok = { window_name: "H-ASN", version: "0.1.13", status: "online" as const };
 
@@ -75,9 +75,17 @@ Deno.test("parseAsnPresence：foreground 只收 true／false，其餘當沒帶�
   assertEquals(parseAsnPresence(ok)?.foreground, null);
 });
 
-Deno.test("relay asn_presence 動作：把 foreground 傳給資料庫函式（p_foreground）", async () => {
+const argsOf = async (p: Parameters<typeof writePresence>[2], web: boolean) => {
+  const seen: Record<string, unknown>[] = [];
+  await writePresence((_fn, args) => { seen.push(args); return Promise.resolve({ data: { ok: true }, error: null }); }, "n1", p, web);
+  return seen[0];
+};
+
+Deno.test("relay asn_presence 動作：電腦版走寫在線的出口，把 foreground 傳給資料庫函式（p_foreground）", async () => {
   const src = await Deno.readTextFile(new URL("../relay/index.ts", import.meta.url));
-  assert(src.includes("p_foreground: p.foreground"), "要把解析後的 foreground 傳進 asn_relay_asn_presence_set");
+  assert(src.includes("await writePresence(async (fn, args) => await db.rpc(fn, args), me.id, p, false)"), "電腦版在線回報要走 writePresence");
+  assertEquals((await argsOf(parseAsnPresence({ ...ok, foreground: true })!, false)).p_foreground, true);
+  assertEquals((await argsOf(parseAsnPresence({ ...ok, foreground: false })!, false)).p_foreground, false);
 });
 
 Deno.test("parseAsnPresence：雲端代理的種類與更新狀態只收白名單，其餘當沒帶（不拒絕整筆）", () => {
@@ -102,9 +110,12 @@ Deno.test("parseNodeCaps：雲端代理的 cloud_presence 收得進來", () => {
   assertEquals(parseNodeCaps({ cloud_presence: 1, nope: 1 }), { cloud_presence: 1 });
 });
 
-Deno.test("relay asn_presence 動作：把 kind 與 update_state 傳給資料庫函式", async () => {
-  const src = await Deno.readTextFile(new URL("../relay/index.ts", import.meta.url));
-  assert(src.includes("p_kind: p.kind ?? null, p_update_state: p.update_state ?? null"), "要把解析後的兩欄傳進 asn_relay_asn_presence_set");
+Deno.test("relay asn_presence 動作：電腦版把 kind 與 update_state 傳給資料庫函式；網頁版一律不帶", async () => {
+  const p = parseAsnPresence({ ...ok, kind: "muse", update_state: "available" })!;
+  const app = await argsOf(p, false);
+  assertEquals([app.p_kind, app.p_update_state], ["muse", "available"]);
+  const web = await argsOf(p, true);
+  assertEquals([web.p_kind, web.p_update_state], [null, null]);
 });
 
 Deno.test("#8683 在線回報帶 again 才留；更新要求再給一次時連同那一筆的編號交給電腦，問不到只當沒有", async () => {
@@ -119,4 +130,57 @@ Deno.test("#8683 在線回報帶 again 才留；更新要求再給一次時連�
   assertEquals(await pollUpdate(answer({ requested: false }), "W", { version: "0.4.20" }), {});
   assertEquals(await pollUpdate(answer(null, { code: "XX000" }), "W", { version: "0.4.20", again: true }), {});
   assertEquals(seen.map((a) => "p_again" in a), [true, false, false, true]);
+});
+
+Deno.test("#8822 在線回報帶 next_within：只收 1～86400 的整數，其他當沒帶；沒帶時解析結果沒有這個鍵", () => {
+  const base = { window_name: "ASN", version: "0.4.26", status: "online" };
+  assertEquals(parseAsnPresence({ ...base, next_within: 600 })?.next_within, 600);
+  for (const v of [0, -1, 1.5, "600", 86401, null, true]) assertEquals(parseAsnPresence({ ...base, next_within: v })?.next_within, undefined, String(v));
+  assertEquals("next_within" in (parseAsnPresence(base) ?? {}), false);
+});
+
+Deno.test("#8822 寫在線：沒帶 next_within 參數逐字跟以前一樣、只打一次；帶了寫完再設有效期，回應帶後台接受的秒數", async () => {
+  const calls: Array<[string, Record<string, unknown>]> = [];
+  const rpc = (reply: (fn: string) => { data: unknown; error: unknown }) => (fn: string, args: Record<string, unknown>) => {
+    calls.push([fn, args]);
+    return Promise.resolve(reply(fn));
+  };
+  const okAll = rpc((fn) => ({ data: fn === "asn_relay_presence_live" ? { ok: true, live_seconds: 600 } : { ok: true, bell_topics: [] }, error: null }));
+  const p = parseAsnPresence({ window_name: "ASN", version: "0.4.26", status: "online", kind: "headless" })!;
+  assertEquals(await writePresence(okAll, "n1", p, false), { data: { ok: true, bell_topics: [] }, error: null });
+  assertEquals(calls.map(([fn]) => fn), ["asn_relay_asn_presence_set"]);
+  const { p_node, p_version, p_status, p_psm, p_foreground, p_kind, p_update_state, ...rest } = calls[0][1];
+  assertEquals({ p_node, p_version, p_status, p_psm, p_foreground, p_kind, p_update_state }, { p_node: "n1", p_version: "0.4.26", p_status: "online", p_psm: null, p_foreground: null, p_kind: "headless", p_update_state: null });
+  assertEquals(Object.values(rest), ["ASN"]);
+  calls.length = 0;
+  const q = { ...p, next_within: 600 };
+  assertEquals((await writePresence(okAll, "n1", q, true)).data, { ok: true, bell_topics: [], live_seconds: 600 });
+  assertEquals(calls.map(([fn]) => fn), ["asn_relay_asn_presence_set", "asn_relay_presence_live"]);
+  assertEquals(calls[1][1], { p_node: "n1", p_asn_window: "ASN", p_next_within: 600 });
+  calls.length = 0;
+  await writePresence(okAll, "n1", { ...q, status: "offline" }, false);
+  await writePresence(rpc(() => ({ data: { error: "too_many" }, error: null })), "n1", q, false);
+  await writePresence(rpc(() => ({ data: null, error: { code: "XX000" } })), "n1", q, false);
+  assertEquals(calls.map(([fn]) => fn), ["asn_relay_asn_presence_set", "asn_relay_asn_presence_set", "asn_relay_asn_presence_set"], "離線、被擋、寫失敗都不設有效期");
+});
+
+Deno.test("#8822 寫在線：資料庫還沒有有效期函式、設有效期失敗、被拒、丟例外，在線照樣寫成、回應不帶秒數，各寫一行 log", async () => {
+  const p = { ...parseAsnPresence({ window_name: "ASN", version: "0.4.26", status: "online" })!, next_within: 600 };
+  const set = { data: { ok: true }, error: null };
+  const logs: string[] = [];
+  const ow = console.warn, oe = console.error;
+  console.warn = (...a: unknown[]) => { logs.push(`warn ${a[0]}`); };
+  console.error = (...a: unknown[]) => { logs.push(`error ${a[0]}`); };
+  try {
+    for (const live of [() => Promise.resolve({ data: null, error: { code: "PGRST202" } }), () => Promise.resolve({ data: null, error: { code: "XX000" } }), () => Promise.resolve({ data: { error: "not_found" }, error: null }), () => Promise.reject(new Error("net"))]) {
+      const r = await writePresence((fn) => (fn === "asn_relay_presence_live" ? live() : Promise.resolve(set)), "n1", p, false);
+      assertEquals(r, set);
+    }
+  } finally {
+    console.warn = ow;
+    console.error = oe;
+  }
+  assertEquals(logs.map((l) => l.split(" ")[0]), ["warn", "error", "error", "error"]);
+  assertEquals(liveSecondsOf({ ok: true }), {});
+  assertEquals(liveSecondsOf({ live_seconds: "600" }), {});
 });
