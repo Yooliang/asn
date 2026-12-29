@@ -146,6 +146,12 @@ async fn _8672_看畫面門鈴到_這筆觀看還在就只多查一次照常串�
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn _8672_帳號停用後控制狀態被後台拒絕_門鈴到當輪停_連不上或不是後台的回應照常串流() {
+    for refused in [r#"{"error":"unauthorized","reason":"unknown"}"#, r#"{"error":"unauthorized","reason":"unknown","code":"tenant_inactive"}"#] {
+        stops_when_refused(refused).await;
+    }
+}
+
+async fn stops_when_refused(refused: &'static str) {
     let s = streaming().await;
     for (code, body) in [("500 Internal Server Error", r#"{"error":"internal"}"#), ("401 Unauthorized", "<html>proxy</html>")] {
         s.backend.set_pending_reply(Some((code, body)));
@@ -155,7 +161,7 @@ async fn _8672_帳號停用後控制狀態被後台拒絕_門鈴到當輪停_連
         settle().await;
         assert!(s.seen.ended().is_empty(), "{code} {body} 不能當成已結束：{:?}", s.seen.ended());
     }
-    s.backend.set_pending_reply(Some(("401 Unauthorized", r#"{"error":"unauthorized","reason":"unknown"}"#)));
+    s.backend.set_pending_reply(Some(("401 Unauthorized", refused)));
     s.wake.notify_one();
     until("控制狀態被拒，當輪停", || !s.seen.ended().is_empty()).await;
     assert!(s.seen.ended().iter().all(|l| l.contains("end ctl_refused")), "{:?}", s.seen.ended());

@@ -12,6 +12,7 @@ pub struct Unsure {
     file: PathBuf,
     pub client_id: String,
     pub files: Option<Vec<String>>,
+    pub existed: bool,
 }
 
 pub fn mark_name(parts: &[&str], items: &[Item]) -> String {
@@ -40,11 +41,11 @@ fn drop_mark(file: &Path) {
 impl Unsure {
     pub fn find(work_dir: &Path, mark: &str, now: u64) -> Self {
         let file = work_dir.join("unsure").join(mark);
-        let (client_id, files) = match read(&file, now) {
-            Some((id, files)) => (id, Some(files)),
-            None => (crate::relay::new_client_id(), None),
+        let (client_id, files, existed) = match read(&file, now) {
+            Some((id, files)) => (id, Some(files), true),
+            None => (crate::relay::new_client_id(), None, false),
         };
-        Self { file, client_id, files }
+        Self { file, client_id, files, existed }
     }
 
     pub fn keep(&self, files: &[String], now: u64) -> bool {
@@ -60,6 +61,19 @@ impl Unsure {
 
     pub fn done(&self) {
         drop_mark(&self.file);
+    }
+
+    pub fn clear_if_new(&self) {
+        if !self.existed {
+            self.done();
+        }
+    }
+
+    pub fn clear_if_rejected(&self, e: &str) {
+        let status = super::http_status(e);
+        if !self.existed && matches!(status, Some(400..=499)) && status != Some(408) {
+            self.done();
+        }
     }
 }
 

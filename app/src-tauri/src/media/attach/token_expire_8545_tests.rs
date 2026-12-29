@@ -7,6 +7,10 @@ use std::sync::{Arc, Mutex};
 type Log = Arc<Mutex<Vec<Req>>>;
 
 fn backend() -> (u16, Log) {
+    backend_saying(r#"{"error":"unauthorized"}"#)
+}
+
+fn backend_saying(refused: &'static str) -> (u16, Log) {
     let port_cell = Arc::new(Mutex::new(0u16));
     let pc = port_cell.clone();
     let lapsed = Arc::new(AtomicBool::new(false));
@@ -18,7 +22,7 @@ fn backend() -> (u16, Log) {
             return (200, b"{}".to_vec(), "application/json");
         }
         if user == "Bearer tok-old" && lapsed.load(Ordering::SeqCst) {
-            return (401, br#"{"error":"unauthorized"}"#.to_vec(), "application/json");
+            return (401, refused.as_bytes().to_vec(), "application/json");
         }
         if r.path.contains("action=attach_init") { return (200, format!(r#"{{"id":"{ID}","upload_url":"http://127.0.0.1:{port}/storage/up?token=t"}}"#).into_bytes(), "application/json"); }
         if r.path.contains("action=attach_commit") { return (200, br#"{"ok":true}"#.to_vec(), "application/json"); }
@@ -103,6 +107,18 @@ async fn 群組傳大檔_換不到新憑證_說白話_重新登入後再按一�
 }
 
 #[tokio::test]
+async fn _8211_傳完檔案才碰到帳號停用_說停用_恢復後再按一次不整份重傳() {
+    let (port, log) = backend_saying(r#"{"error":"unauthorized","reason":"unknown","code":"tenant_inactive"}"#);
+    let relay = relay_at(port);
+    let p = payload(json!({ "room": "g-1", "client_id": "a0000000-0000-4000-8000-000000000006" }));
+    let q = tokens(&[Some("tok-old"), None]);
+    let e = send_attachment_fresh(&relay, &reqwest::Client::new(), &p, || next(&q)).await.unwrap_err();
+    assert_eq!(e, crate::relay::TENANT_INACTIVE_TEXT);
+    send_attachment_signed(&relay, &reqwest::Client::new(), &p, Some("tok-new")).await.unwrap();
+    assert_eq!((count(&log, "action=attach_init"), count(&log, "/storage/up")), (1, 1), "已經傳好的那份不重傳");
+}
+
+#[tokio::test]
 async fn 沒登入_不再去要憑證_照舊不帶() {
     let (port, log) = backend();
     let relay = relay_at(port);
@@ -127,7 +143,7 @@ async fn 指令裡借用登入狀態去要憑證_整段可以交給背景執行(
     let (port, log) = backend();
     let relay = relay_at(port);
     let signer = Signer(Mutex::new(["tok-old".to_string(), "tok-new".to_string()].into()));
-    let p = payload(json!({ "room": "g-1", "client_id": "a0000000-0000-4000-8000-000000000006" }));
+    let p = payload(json!({ "room": "g-1", "client_id": "a0000000-0000-4000-8000-000000000007" }));
     let auth: &Signer = &signer;
     let http = reqwest::Client::new();
     let job = send_attachment_fresh(&relay, &http, &p, move || auth.token());
