@@ -95,17 +95,15 @@ const PENDING_ATOMIC: &[(&str, usize)] = &[
     ("device/secret_file.rs", 2),         // 節點金鑰／login.bin 的暫存檔命名與殘留清掃
 ];
 
-/// 私有檔／私有資料夾的權限位（`0o600`、`0o700`）只准出現在這些檔：寫私有檔走 `util/private_fs.rs` 的 `write_private`、
-/// 收緊資料夾走 `restrict_dir`，不准各檔再寫一份（#2863）。次數只准少（settings/atomic.rs 是共用層本身、不在掃描內，它的 private 選項是帶 STATE 語意的原子寫入，不併）；device_id.rs、device_login.rs 不在清單＝必須是 0。
 const PENDING_PRIVATE_MODE: &[(&str, usize)] = &[
     ("util/private_fs.rs", 4),
-    ("device/secret_file.rs", 1),         // 節點金鑰／login.bin 的加密換檔：多了 restrict 與 guard 兩道關卡，不是單純寫私有檔
-    ("launch/local/unix_open.rs", 1),     // 開窗時接子程序輸出的暫存檔：附加寫入的檔柄直接交給子程序，不換名
-    ("media/attach_cache.rs", 1),         // 下載附件的 create_new（不跟著同名連結寫出去），不換名
-    ("accounts/account.rs", 1),           // 帳號金鑰檔套 restrict 回呼（交給 secret_file 的換檔用）
-    ("bridge/directory_snapshot.rs", 3),  // 目錄快照的資料夾：建的時候就 0700、讀回驗證，錯誤要往上回報（與 restrict_dir 的盡力而為語意不同）
-    ("launch/wezterm_fetch/disk_tmp.rs", 1), // 下載暫存資料夾，失敗要回報錯誤字串
-    ("launch/wezterm_fetch.rs", 1),       // 建可執行檔的 create_new（0700 是執行權限，不是私有檔）
+    ("device/secret_file.rs", 1),
+    ("launch/local/unix_open.rs", 1),
+    ("media/attach_cache.rs", 1),
+    ("accounts/account.rs", 1),
+    ("bridge/directory_snapshot.rs", 3),
+    ("launch/wezterm_fetch/disk_tmp.rs", 1),
+    ("launch/wezterm_fetch.rs", 1),
 ];
 
 /// 只有 settings/atomic.rs 可以實作原子寫入。本檔與 src_scan.rs 是 `#[cfg(test)] mod` 宣告的測試檔，已由反推排除，不用列在這裡
