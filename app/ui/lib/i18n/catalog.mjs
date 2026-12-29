@@ -97,6 +97,8 @@ export const CATALOG = {
   "headless.handoff_range": { "zh-Hant": "{what}要填 {min} 到 {max} 的整數，不認得：{word}", "en": "{what} must be a whole number from {min} to {max}. Not recognized: {word}" },
   "headless.handoff_saved": { "zh-Hant": "已存進 {file}。橋在跑的話 30 秒內生效，不用重啟；用 --engine-only、--inbox、--respond 跑的橋不做自動交接。", "en": "Saved to {file}. If the bridge is running, this takes effect within 30 seconds, with no restart. Bridges run with --engine-only, --inbox, or --respond don't hand off." },
   "headless.handoff_unseen": { "zh-Hant": "現在遠端管理關著，新視窗你會看不到，所以先不換，只寄信提醒你。", "en": "Remote management is off, so you couldn't see the new window. For now nothing is handed off and you only get a reminder." },
+  "inbox.ledger_not_done": { "zh-Hant": "這封沒有標成（{why}）：{id}", "en": "Couldn't mark this one as done ({why}): {id}" },
+  "inbox.ledger_unreadable": { "zh-Hant": "對話 {room} 的收信帳本讀不到（{why}）", "en": "Couldn't read the mail records for conversation {room} ({why})" },
   "inbox.paused": { "zh-Hant": "注意：{why}，收不到新的信。{last}帳號恢復後會自己補收，不用重新登入", "en": "Note: {why}. No new mail arrives. {last}It catches up by itself once the account is back, no need to sign in again" },
   "launch.model_not_taken": { "zh-Hant": "那台電腦現在不能替這一家選型號，會用它自己的設定", "en": "That computer can’t pick a model for this one right now. It will use its own setting." },
   "login.copy_url": { "zh-Hant": "複製登入網址", "en": "Copy sign-in link" },

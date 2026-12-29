@@ -97,6 +97,8 @@
   "headless.handoff_range": "{what} must be a whole number from {min} to {max}. Not recognized: {word}",
   "headless.handoff_saved": "Saved to {file}. If the bridge is running, this takes effect within 30 seconds, with no restart. Bridges run with --engine-only, --inbox, or --respond don't hand off.",
   "headless.handoff_unseen": "Remote management is off, so you couldn't see the new window. For now nothing is handed off and you only get a reminder.",
+  "inbox.ledger_not_done": "Couldn't mark this one as done ({why}): {id}",
+  "inbox.ledger_unreadable": "Couldn't read the mail records for conversation {room} ({why})",
   "inbox.paused": "Note: {why}. No new mail arrives. {last}It catches up by itself once the account is back, no need to sign in again",
   "launch.model_not_taken": "That computer can’t pick a model for this one right now. It will use its own setting.",
   "login.copy_url": "Copy sign-in link",
