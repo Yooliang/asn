@@ -1,62 +1,50 @@
 use super::caller::{http_status, partner_for_reading, Caller};
 use super::env::Env;
+use super::recv::is_window;
 use crate::bridge::mail::tips::TipTexts;
-use crate::bridge::name_gate::same_name;
 use crate::ledger_cloud::settled;
 use crate::ledger_desk::{ledger_mailbox, ledger_mark};
 use crate::ledger_files::{Access, Ledger};
 use crate::ledger_hand::{ledger_take, ledger_waiting};
-use crate::ledger_rooms::{book, failed, mail_of, off_thread, pairs_by_room, Ask, Kind, LedgerRooms, Say, Wire};
+use crate::key_tables::{MailIdSet, MailIdTable};
+use crate::ledger_rooms::{book, failed, mail_of, off_thread, pairs_by_room, Ask, Kind, LedgerRooms, Say, Stand, Wire};
 use crate::relay::{encode_component, Relay};
 use serde_json::{json, Value};
-use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::time::{Duration, Instant};
 
 const LOOK_AGAIN: Duration = Duration::from_millis(100);
 const LOOK_FOR: Duration = Duration::from_secs(3);
 
-#[derive(Clone, Copy, PartialEq, Debug)]
-pub(super) enum Stand {
-    Open,
-    Held,
-    Over,
-}
-
 pub(super) struct Shelf {
     rooms: LedgerRooms,
     window: String,
-    partner: Option<String>,
+    seat: Option<String>,
     by: String,
-    here: HashSet<String>,
+    here: Vec<String>,
     wait_until: Instant,
 }
 
 pub(super) struct Desk<'a> {
     pub(super) relay: &'a Relay,
     pub(super) texts: &'a mut TipTexts,
-    pub(super) printed: &'a mut crate::key_tables::MailIdSet,
+    pub(super) printed: &'a mut MailIdSet,
     pub(super) print: &'a mut dyn FnMut(&Value, &mut TipTexts),
     pub(super) now: u64,
     pub(super) log: Say<'a>,
 }
 
-pub(super) async fn stands(home: &Path, now: u64) -> HashMap<String, Stand> {
+pub(super) async fn stands(home: &Path, now: u64) -> MailIdTable<Stand> {
     let ledger = LedgerRooms::at(home).ledger;
     let all = off_thread(move || ledger_mailbox(&ledger, now as i64, true)).await.unwrap_or_default();
-    let stand = |l: &Value| match l["phase"].as_str() {
-        Some("done" | "failed") => Stand::Over,
-        Some("held") => Stand::Held,
-        _ => Stand::Open,
-    };
-    all["letters"].as_array().into_iter().flatten().filter_map(|l| Some((l["msg"]["legacy_id"].as_str()?.to_string(), stand(l)))).collect()
+    all["letters"].as_array().into_iter().flatten().filter_map(|l| Some((l["msg"]["legacy_id"].as_str()?.to_string(), Stand::of(l)))).collect()
 }
 
 impl Shelf {
     pub(super) async fn of(env: &Env, me: &Caller) -> Shelf {
         let mut rooms = LedgerRooms::at(&env.relay_home).sweeping_first();
         rooms.remember().await;
-        Shelf { rooms, window: me.name.clone(), partner: partner_for_reading(env, me).map(|p| format!("p:{p}")), by: format!("recv-{}", std::process::id()), here: HashSet::new(), wait_until: Instant::now() }
+        Shelf { rooms, window: me.name.clone(), seat: partner_for_reading(env, me).map(|p| format!("p:{p}")), by: format!("recv-{}", std::process::id()), here: Vec::new(), wait_until: Instant::now() }
     }
 
     pub(super) fn expected(&self) -> bool {
@@ -68,14 +56,14 @@ impl Shelf {
     }
 
     pub(super) fn has(&self, mail: &Value) -> bool {
-        mail["room"].as_str().is_some_and(|room| self.here.contains(room))
+        mail["room"].as_str().is_some_and(|room| self.here.iter().any(|r| r == room))
     }
 
     fn is_mine(&self, member: &str) -> Option<bool> {
-        if self.partner.is_some() && member.starts_with("p:") {
-            return Some(self.partner.as_deref() == Some(member));
+        if let Some(seat) = self.seat.as_deref().filter(|_| member.starts_with("p:")) {
+            return Some(seat == member);
         }
-        self.rooms.window_of(member).map(|w| same_name(&w, &self.window))
+        self.rooms.window_of(member).map(|w| is_window(&w, &self.window))
     }
 
     pub(super) async fn pull(&mut self, desk: &mut Desk<'_>) -> Result<(), String> {
@@ -106,7 +94,7 @@ impl Shelf {
                 continue;
             }
             match self.pull_room(desk, room, seats, writing).await {
-                Ok(()) => drop(self.here.insert(room.clone())),
+                Ok(()) => self.here.push(room.clone()),
                 Err(why) => (desk.log)(&format!("ledger: room={room} not usable, its mail comes from the inbox: {why}")),
             }
         }

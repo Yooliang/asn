@@ -1,6 +1,7 @@
 use super::caller::{explain, find_caller, identity, relay};
 use super::env::Env;
-use super::recv_ledger::{stands, Desk, Shelf, Stand};
+use super::recv_ledger::{stands, Desk, Shelf};
+use crate::ledger_rooms::Stand;
 use super::{Fail, Io, R};
 use crate::bridge::attach::{normalize, notes_for, Attachment};
 use crate::bridge::mail::tips::TipTexts;
@@ -130,6 +131,10 @@ pub fn peek_line(v: &Value, count_only: bool) -> String {
     format!("{{\"count\":{count},\"messages\":[{}]}}", items.join(","))
 }
 
+pub(super) fn is_window(said: &str, mine: &str) -> bool {
+    crate::bridge::name_gate::same_name(said, mine)
+}
+
 async fn still_unread(mut v: Value, home: &std::path::Path) -> Value {
     let stand = stands(home, now_ms()).await;
     let over = |m: &Value| m["id"].as_str().and_then(|id| stand.get(id)) == Some(&Stand::Over);
@@ -231,7 +236,7 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
                 let elsewhere = if mails.is_empty() { Default::default() } else { stands(&env.relay_home, now_ms()).await };
                 let mut ids: Vec<String> = vec![];
                 for m in mails {
-                    if !m.get("to_agent").and_then(Value::as_str).is_some_and(|t| crate::bridge::name_gate::same_name(t, &me.name)) {
+                    if !m.get("to_agent").and_then(Value::as_str).is_some_and(|t| is_window(t, &me.name)) {
                         continue;
                     }
                     let Some(mid) = m.get("id").and_then(Value::as_str).map(String::from) else { continue };

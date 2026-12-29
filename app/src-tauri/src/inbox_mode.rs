@@ -11,6 +11,7 @@
 use crate::bridge::core::{BridgeLog, InboxSelf};
 use crate::bridge::roster::{self, Window};
 use crate::poll_pace::{Poll, PollWatch};
+use crate::ledger_rooms::Stand;
 use crate::relay::Relay;
 use serde_json::{json, Value};
 use std::collections::HashSet;
@@ -182,8 +183,9 @@ async fn settle<A: MailApi>(api: &A, store: &mut InboxStore, mails: Vec<Value>, 
         }
         if !store.has(&id) {
             match store.elsewhere(&id).await {
-                Some(false) if store.book_expected() => continue,
-                Some(true) => {
+                Some(Stand::Held) => continue,
+                Some(Stand::Open) if store.book_expected() => continue,
+                Some(Stand::Over) => {
                     ack_ids.push(id);
                     continue;
                 }

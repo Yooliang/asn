@@ -164,7 +164,7 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
     tell_broken(&book.broken, io);
     if !book.letters.is_empty() {
         let mut texts = TipTexts::at(&env.relay_home);
-        let stored: std::collections::HashSet<String> = mails.iter().filter_map(|m| m["id"].as_str().map(String::from)).collect();
+        let stored: crate::key_tables::MailIdSet = mails.iter().filter_map(|m| m["id"].as_str().map(String::from)).collect();
         for letter in book.letters.into_iter().filter(|l| !stored.contains(&l.id)) {
             if letter.over {
                 done.insert(letter.id.clone());

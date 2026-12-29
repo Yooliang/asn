@@ -59,12 +59,11 @@ fn _5162_recv_開關打開_印的那一行和舊路逐字相同_只收自己的_
     assert!(Ledger::at(&f.env.relay_home).writer().is_ok(), "別的收信程式接得上");
     w.say(ME, 4);
     assert_eq!(bodies(&recv(&f, &["--once"]).0), ["第4封"]);
-    let her = fx_same(&f, "T-視窗乙");
+    let her = beside(&f, fx(&w.fake.url(), Some("T-視窗乙")));
     assert_eq!(bodies(&recv(&her, &["--once"]).0), ["第2封"], "另一個視窗從同一份帳本接著收");
 }
 
-fn fx_same(f: &Fx, window: &str) -> Fx {
-    let mut other = fx(f.env.relay_url.as_deref().unwrap(), Some(window));
+fn beside(f: &Fx, mut other: Fx) -> Fx {
     other.env.relay_home = f.env.relay_home.clone();
     other
 }

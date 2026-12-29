@@ -85,7 +85,24 @@ pub(crate) struct LedgerRooms {
     ask_names: Mutex<HashSet<String>>,
 }
 
-fn held<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub(crate) enum Stand {
+    Open,
+    Held,
+    Over,
+}
+
+impl Stand {
+    pub(crate) fn of(letter: &Value) -> Stand {
+        match letter["phase"].as_str() {
+            Some("done" | "failed") => Stand::Over,
+            Some("held") => Stand::Held,
+            _ => Stand::Open,
+        }
+    }
+}
+
+fn opened<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|p| p.into_inner())
 }
 
@@ -320,13 +337,14 @@ impl LedgerRooms {
         let mut woken = Vec::new();
         let Ask { kind, name, members, cursors, starts, mut last } = ask;
         let mut got = self.sit(kind, room, json!({ "name": name, "members": members, "cursors": cursors, "starts": starts }), wire.now).await?;
-        let mut names = held(&self.ask_names).remove(room);
+        let mut names = opened(&self.ask_names).contains(room);
         for _ in 0..PAGES {
             let since = got["written_seq"].as_i64().unwrap_or(0);
             if since >= last && got["pull"] != true && !std::mem::take(&mut names) {
                 break;
             }
             let page = self.read_page(wire, room, since).await?;
+            opened(&self.ask_names).remove(room);
             let seen: Vec<Value> = page.seats.iter().map(|s| json!({ "key": s["id"], "visible_from_seq": s["visible_from_seq"], "read_seq": s["read_seq"], "cursor": s["cursor"], "label": s[if kind == Kind::Pair { "agent" } else { "key" }] })).collect();
             let seen: Vec<&Value> = seen.iter().collect();
             self.sit(kind, room, json!({ "members": members_of(&seen), "cursors": if kind == Kind::Pair { cursors_of(&seen) } else { json!({}) }, "starts": starts }), wire.now).await?;
@@ -423,11 +441,14 @@ impl LedgerRooms {
                 continue;
             };
             match tell(api, kind, json!({ "room": room, "as_agent": Some(window.as_str()).filter(|w| !w.is_empty()) }), &owe).await {
-                Ok(()) => drop(sent.insert(member, owe)),
+                Ok(()) => {
+                    opened(&self.refused).retain(|(r, m, _)| r != room || *m != member);
+                    sent.insert(member, owe);
+                }
                 Err(e) => {
                     log(&format!("ledger: report failed room={room} member={member}: {e}"));
-                    if http_status(&e) == Some(403) && held(&self.refused).insert((room.to_string(), member, window)) {
-                        held(&self.ask_names).insert(room.to_string());
+                    if http_status(&e) == Some(403) && opened(&self.refused).insert((room.to_string(), member, window)) {
+                        opened(&self.ask_names).insert(room.to_string());
                     }
                 }
             }
@@ -518,10 +539,11 @@ impl LedgerRooms {
         })
         .await
         .unwrap_or_else(|e| json!({ "error": e.to_string() }));
-        log(&format!("ledger: this device was removed ({why}), its letters were cleared: {wiped}"));
-        if failed(&wiped).is_some() {
+        if let Some(stopped) = failed(&wiped) {
+            log(&format!("ledger: this device was removed ({why}), its letters are still here: {stopped}"));
             return false;
         }
+        log(&format!("ledger: this device was removed ({why}), its letters were cleared: {wiped}"));
         self.off();
         self.used = false;
         self.wiped = true;

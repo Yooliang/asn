@@ -53,10 +53,9 @@ impl World {
             if let Some((code, out)) = dm.answer(&action, &req.json(), &groups) {
                 return Resp::json(code, out);
             }
-            let to = req.param("agent");
             let waiting = || {
                 let loose = l.lock().unwrap().clone();
-                let mut all: Vec<Value> = dm.mails().into_iter().chain(loose).filter(|m| to.is_none() || m["to_agent"].as_str() == to.as_deref()).collect();
+                let mut all: Vec<Value> = dm.mails().into_iter().chain(loose).collect();
                 all.sort_by_key(|m| m["created_at"].as_str().map(String::from));
                 all
             };

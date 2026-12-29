@@ -3,12 +3,12 @@ use crate::bridge::core::room_msgs::first_cursor;
 use crate::bridge::mail::tips::TipTexts;
 use crate::bridge::room_seats::Seats;
 use crate::bridge::rooms::{wake_hold, Cursors};
+use crate::key_tables::MailIdTable;
 use crate::ledger_desk::{ledger_letters_in, ledger_mailbox, ledger_mark};
 use crate::ledger_files::{Access, Ledger};
 use crate::ledger_hand::ledger_take;
-use crate::ledger_rooms::{book as at, failed, mail_of, off_thread, pairs_by_room, room_msg_of, Ask, Kind, LedgerRooms, Say, Seat, Wire};
+use crate::ledger_rooms::{book as at, failed, mail_of, off_thread, pairs_by_room, room_msg_of, Ask, Kind, LedgerRooms, Say, Seat, Stand, Wire};
 use serde_json::{json, Value};
-use std::collections::HashMap;
 use std::path::Path;
 use std::time::SystemTime;
 
@@ -19,12 +19,8 @@ pub(super) struct Book {
     rooms: LedgerRooms,
     texts: TipTexts,
     told: Option<SystemTime>,
-    others: Option<HashMap<String, bool>>,
+    others: Option<MailIdTable<Stand>>,
     full: bool,
-}
-
-fn over(letter: &Value) -> bool {
-    letter["phase"] == "done" || letter["phase"] == "failed"
 }
 
 fn seq_u64(v: &Value) -> u64 {
@@ -74,7 +70,7 @@ pub(crate) fn shelved(home: &Path, dir: &Path, now: u64, all: bool) -> Reading {
     }
     let (seats, _) = Seats::load(dir);
     let got = ledger_mailbox(&ledger, now as i64, all);
-    let one = |l: &Value| Shelved { id: letter_id(&seats, l), record: record_of_letter(&seats, l), tips: l["own"]["tips"].clone(), over: over(l), at: (at(l["room"].as_str().unwrap_or_default()), l["member"].as_str().unwrap_or_default().to_string(), l["seq"].clone()) };
+    let one = |l: &Value| Shelved { id: letter_id(&seats, l), record: record_of_letter(&seats, l), tips: l["own"]["tips"].clone(), over: Stand::of(l) == Stand::Over, at: (at(l["room"].as_str().unwrap_or_default()), l["member"].as_str().unwrap_or_default().to_string(), l["seq"].clone()) };
     let broken = got["broken"].as_object().into_iter().flatten().map(|(room, why)| (room.clone(), why.as_str().unwrap_or_default().to_string())).chain(failed(&got).map(|e| (String::new(), e.to_string()))).collect();
     Reading { letters: got["letters"].as_array().into_iter().flatten().map(one).collect(), broken }
 }
@@ -119,14 +115,14 @@ impl InboxStore {
         self.book.as_ref().is_some_and(|b| mail["room"].as_str().is_some_and(|room| b.rooms.kind(room).is_some()))
     }
 
-    pub(super) async fn elsewhere(&mut self, id: &str) -> Option<bool> {
+    pub(super) async fn elsewhere(&mut self, id: &str) -> Option<Stand> {
         let Book { rooms, others, .. } = self.book.as_mut()?;
         if others.is_none() {
             let (ledger, dir) = (rooms.ledger.clone(), self.dir.clone());
             let read = off_thread(move || {
                 let (seats, _) = Seats::load(&dir);
                 let all = ledger_mailbox(&ledger, crate::heartbeat::now_ms() as i64, true);
-                all["letters"].as_array().into_iter().flatten().map(|l| (letter_id(&seats, l), over(l))).collect::<HashMap<_, _>>()
+                all["letters"].as_array().into_iter().flatten().map(|l| (letter_id(&seats, l), Stand::of(l))).collect::<MailIdTable<_>>()
             });
             *others = Some(read.await.unwrap_or_default());
         }
@@ -177,6 +173,7 @@ impl InboxStore {
         let Some(id) = room["id"].as_str() else { return false };
         let mine: Vec<&Value> = room["mine"].as_array().into_iter().flatten().filter(|m| m["member"].as_str().is_some_and(|key| !key.starts_with('~'))).collect();
         if mine.is_empty() {
+            book.rooms.skips(id);
             return false;
         }
         if let Err(why) = book.collect_group(api, id, room, &mine, cursors, now, log).await {
@@ -232,7 +229,8 @@ impl Book {
         let Book { rooms, texts, .. } = self;
         let last = room["last_seq"].as_i64().unwrap_or(0);
         let seats = rooms.seats_of(&mut Wire { api, texts, now, log }, id, mine, last).await?;
-        let lost = rooms.ledger.room(&at(id), Access::Look).is_err_and(|e| e["error"] == "broken_state");
+        let (ledger, book) = (rooms.ledger.clone(), at(id));
+        let lost = off_thread(move || ledger.room(&book, Access::Look).is_err_and(|e| e["error"] == "broken_state")).await?;
         let first = |s: &Seat, m: &Value| cursors.get(&Cursors::key(id, &s.key)).unwrap_or_else(|| first_cursor(room, m, now)) as i64;
         let starts = seats.iter().zip(mine).map(|(s, m)| (s.who.clone(), json!({ "read_seq": m["read_seq"], "acked_seq": Some(first(s, m).min(last)).filter(|_| !lost) }))).collect();
         let members = seats.iter().map(|s| json!({ "id": s.who, "visible_from_seq": s.from, "label": s.key })).collect();

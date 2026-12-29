@@ -303,16 +303,20 @@ async fn _5162_開關關掉_帳本裡沒做完的改存信箱檔並確認_不擋
     w.say(ME, 2);
     let _ = h.round(&w).await;
     h.done("第2封");
+    w.say(ME, 4);
+    let _ = h.round(&w).await;
+    assert_eq!(crate::ledger_hand::ledger_take(&Ledger::at(&h.home), &json!({ "room": PAIR }), ME, 4, "cli-1", crate::heartbeat::now_ms() as i64)["ok"], true);
     w.dm.lock().unwrap().on = false;
-    w.loose.lock().unwrap().extend((1..=3).map(|n| said(n, "T-收件匣")));
+    w.loose.lock().unwrap().extend((1..=4).map(|n| said(n, "T-收件匣")));
     let mut h = h.again();
     h.round(&w).await.0.unwrap();
     h.round(&w).await.0.unwrap();
     assert_eq!(h.filed(), ["第1封", "第3封"], "做完的不再存");
-    assert!(w.loose.lock().unwrap().is_empty(), "都確認了，信箱空出來");
+    assert_eq!(w.loose.lock().unwrap().iter().map(|m| m["id"].clone()).collect::<Vec<_>>(), [json!(letter_id(4))], "只剩有人領著的那封");
     w.dm.lock().unwrap().on = true;
+    w.loose.lock().unwrap().clear();
     h.round(&w).await.0.unwrap();
-    assert_eq!((h.open(), h.filed().len()), (vec![], 2), "再打開，信箱檔有的帳本不重列");
+    assert_eq!((h.open(), h.filed().len()), (vec!["第4封".to_string()], 2), "再打開，信箱檔有的帳本不重列");
 }
 
 #[tokio::test]
@@ -337,6 +341,9 @@ async fn _5162_夥伴改了視窗名_下一輪問到新名字_做完的報得上
     h.done("第1封");
     let _ = h.round(&w).await;
     assert!(w.seat(AI).done.is_empty(), "舊名字被退回");
+    w.down.lock().unwrap().push("room_read".into());
+    let _ = h.round(&w).await;
+    w.down.lock().unwrap().clear();
     let _ = h.round(&w).await;
     assert_eq!(w.seat(AI).done, [1]);
     let mut h = h.again();
