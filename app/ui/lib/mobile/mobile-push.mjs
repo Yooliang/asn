@@ -44,7 +44,7 @@ export function createPushSync({ native, register, unregister, signedIn = () => 
   function onEvent(e) {
     if (!e || stopped) return
     if (e.t === 'perm') onChange()
-    if (!enabled()) return   // 使用者關掉了：不管外殼推什麼進來都不註冊
+    if (!enabled()) return
     if (e.t === 'token') void onToken(e.token)
     else if (e.t === 'perm') { if (e.granted === true) sync(true) }
     else if (e.t === 'refresh') { registered = false; sync(true) }
