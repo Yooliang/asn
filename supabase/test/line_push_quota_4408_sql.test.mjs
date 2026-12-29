@@ -5,7 +5,7 @@ import { readMigration, runnable } from '../tools/schema-lib.mjs'
 import { skip, world, phone, post, U1, U2 } from './_retry_world.mjs'
 
 closeAtEnd()
-const MIG = '20261229130000_line_push_quota.sql'
+const MIG = '20261229912000_line_push_quota.sql'
 const mig = readMigration(MIG), down = readMigration(`../rollback/${MIG.replace('.sql', '_down.sql')}`)
 const LINE = 'U' + '2'.repeat(32)
 const FULL = () => new Response(JSON.stringify({ message: 'You have reached your monthly limit.' }), { status: 429 })
