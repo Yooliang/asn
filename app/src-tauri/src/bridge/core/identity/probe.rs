@@ -26,6 +26,7 @@ impl Core {
         self.notice_windows.insert(id.clone(), now);
         self.known.touch(id, "T-乙", "claude", now);
         self.just_closed.mark(id, now);
+        self.told_only.insert(MailId::from("m-told"), (Some(id.clone()), None, now));
         let mut p = Pending::new("m-pend", "W", "W-政策", "T-乙", now, false);
         p.target_id = Some(id.clone());
         self.pending.push(p);
@@ -45,7 +46,7 @@ impl Core {
     pub(in crate::bridge) fn test_tables_with(&self, id: &PartnerId) -> Vec<&'static str> {
         let key = ToldKey::Partner(id.clone());
         let [up_health, up_stranded, up_memo, up_stranded_memo] = self.up_retry.holds(id);
-        let rows: [(&'static str, bool); 27] = [
+        let rows: [(&'static str, bool); 28] = [
             ("roster", self.roster.iter().any(|w| w.partner_id.as_ref() == Some(id))),
             ("asn", self.identity.asn.as_ref() == Some(id)),
             ("directory", self.identity.directory.get(id).is_some()),
@@ -64,6 +65,7 @@ impl Core {
             ("notice_windows", self.notice_windows.contains_key(id)),
             ("known", self.known.contains(id)),
             ("just_closed", self.just_closed.contains(id)),
+            ("told_only", self.told_only.values().any(|(who, _, _)| who.as_ref() == Some(id))),
             ("pending", self.pending.iter().any(|p| p.target_id.as_ref() == Some(id))),
             ("told_withheld", self.roster_withheld_told.contains_key(&key)),
             ("told_name_rule", self.name_rule_told.contains_key(&key)),

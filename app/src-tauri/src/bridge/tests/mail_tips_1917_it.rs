@@ -21,7 +21,7 @@ fn nudge(n: u32, tips: Option<Value>) -> Value {
 #[tokio::test]
 async fn 後台給了提示_固定和變動放在內文前面_內文只剩對方說的() {
     let mut h = harness(&[("T-乙", "idle")]).await;
-    h.forward(nudge(1, Some(tips(1))), T0).await;
+    h.forward(nudge(1, Some(tips(crate::bridge::mail::tips::now_v()))), T0).await;
     let t = letter(&h);
     let at = |s: &str| t.find(s).unwrap_or_else(|| panic!("少了 {s}：{t}"));
     assert!(at("寄件人：") < at("[ASN 提示 固定]") && at("[ASN 提示 固定]") < at("[ASN 提示 變動]"), "{t}");
@@ -54,7 +54,7 @@ async fn 額度用完扣住的信_恢復後送出去前再看一次_不會還寫
     use super::quota_it::{quota_line, HOUR, RESETS_S, TQ};
     let at = |ms: u64| crate::timeutil::iso_secs(ms as i64);
     let with = |tips: Value| mail(1, json!({"tips": tips}));
-    let first = json!({"v": 1, "at": at(TQ), "vendor": "claude", "acts": [], "status": [{"who": "self", "quota": {"state": "exhausted"}}]});
+    let first = json!({"v": crate::bridge::mail::tips::now_v(), "at": at(TQ), "vendor": "claude", "acts": [], "status": [{"who": "self", "quota": {"state": "exhausted"}}]});
     let mut h = harness(&[("T-乙", "idle")]).await;
     h.fr.put(with(first.clone()));
     h.core.pull("test", TQ).await;
