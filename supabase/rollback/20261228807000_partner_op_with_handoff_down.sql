@@ -13,20 +13,23 @@ do $$
 declare
   v_def text;
 begin
-  select pg_get_functiondef(p.oid) into strict v_def from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-   where n.nspname = 'public' and p.proname = 'asn_relay_partner_op';
+  v_def := pg_get_functiondef('public.asn_relay_partner_op(text, uuid, text, text, text, text, text, text, text, uuid)'::regprocedure);
   if position('with_handoff' in v_def) > 0 then
     v_def := pg_temp.swap_once(v_def, 'partner_id, client_id, with_handoff)', 'partner_id, client_id)');
     v_def := pg_temp.swap_once(v_def, 'v_pid, p_client_id, p_op = ''handover'' and coalesce(p_model, '''') = ''with_handoff'')', 'v_pid, p_client_id)');
     execute v_def;
   end if;
 
-  select pg_get_functiondef(p.oid) into strict v_def from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-   where n.nspname = 'public' and p.proname = 'asn_relay_partner_op_pending';
+  v_def := pg_get_functiondef('public.asn_relay_partner_op_pending(text)'::regprocedure);
   if position('with_handoff' in v_def) > 0 then
     v_def := pg_temp.swap_once(v_def, 'note, with_handoff, requested_by', 'note, requested_by');
     v_def := pg_temp.swap_once(v_def, ' ''with_handoff'', t.with_handoff,', '');
     execute v_def;
+  end if;
+
+  v_def := pg_get_functiondef('public.asn_relay_partner_op_pending(text, boolean)'::regprocedure);
+  if position('with_handoff' in v_def) > 0 then
+    execute pg_temp.swap_once(v_def, ' ''with_handoff'', t.with_handoff,', '');
   end if;
 end
 $$;
