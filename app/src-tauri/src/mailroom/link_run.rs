@@ -542,7 +542,7 @@ where
     F: Fn() -> Fut,
     Fut: Future<Output = Result<Value, String>>,
 {
-    let core = LinkCore::new(pace.core).with_hello(kind, env!("CARGO_PKG_VERSION")).with_news(LINK_NEWS_LEVEL);
+    let core = LinkCore::new(pace.core).with_hello(kind, env!("CARGO_PKG_VERSION")).with_news(if kind == "app" { LINK_NEWS_LEVEL } else { 0 });
     Link { url, fetch, pace, sinks, core, born: Instant::now(), failures: 0, told: None, pressed: None, mismatched: false, desk }.run(front).await
 }
 

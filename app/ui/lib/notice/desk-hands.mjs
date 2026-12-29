@@ -1,7 +1,7 @@
 // 電腦版名單的大手要分得出紅黃（#3101）。詢問清單只有正在看的那一位，其他停著等人選的在這裡另外拿一次內容，
 // 只算顏色、不留本文；也不併進詢問清單（清單裡多出別位，上面那一條的 5 秒輪詢會被帶起來）。
 // 自己這台的問這台的程式（不打後台）。別台的向後台拿（一次全部）：名單上多了在等的人問一次；之後只有沒帶種類的
-// 門鈴才再問，同一批最多 BELL_ASKS 次；兩次至少隔 POLL_MS；沒人在等、視窗看不到都不問。
+// 門鈴、權限框的門鈴才再問，同一批最多 BELL_ASKS 次；兩次至少隔 POLL_MS；沒人在等、視窗看不到都不問。
 import { askFor, waitTone, waitsChoice } from './ask-box.mjs'
 import { isOwnPartner, localRow } from './desk-ask-api.mjs'
 import { POLL_MS, normalizeList } from './perm-ask.mjs'

@@ -259,7 +259,8 @@ pub(crate) fn resumed(heard: Option<&str>) -> bool {
 }
 
 pub(crate) fn hello(kind: &str) -> Seen {
-    Seen::Text(format!(r#"{{"v":1,"t":"hello","kind":"{kind}","ver":"{}","news":1}}"#, env!("CARGO_PKG_VERSION")))
+    let news = if kind == "app" { r#","news":1"# } else { "" };
+    Seen::Text(format!(r#"{{"v":1,"t":"hello","kind":"{kind}","ver":"{}"{news}}}"#, env!("CARGO_PKG_VERSION")))
 }
 
 fn once(first: Vec<Value>) -> impl Fn(usize, Option<&str>) -> Vec<Do> {
