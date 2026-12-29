@@ -97,7 +97,7 @@
     "app/src-tauri/src/bridge/core/windows_known.rs": 4,
     "app/src-tauri/src/bridge/core/worker_down.rs": 2,
     "app/src-tauri/src/bridge/core/worker_events.rs": 7,
-    "app/src-tauri/src/bridge/corrlog.rs": 14,
+    "app/src-tauri/src/bridge/corrlog.rs": 13,
     "app/src-tauri/src/bridge/dup_session.rs": 18,
     "app/src-tauri/src/bridge/engines/acp.rs": 33,
     "app/src-tauri/src/bridge/engines/acp/archived_hold.rs": 18,

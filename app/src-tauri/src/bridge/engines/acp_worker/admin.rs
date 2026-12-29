@@ -329,11 +329,11 @@ impl Worker {
     pub(super) fn history(&self, skip_id: Option<&str>) -> String {
         let Some(dir) = self.i.handoff_dir.as_deref() else { return String::new() };
         let Some(partner) = self.i.cfg.key().and_then(|k| crate::partner::store::worker_partner(&self.i.work_dir, k.as_str())) else {
-            self.log("換新對話：查不到這位的夥伴編號，這次沒有附上往來記錄");
+            self.log("new conversation: partner id not found, correspondence log not attached");
             return String::new();
         };
         crate::bridge::corrlog::history_tail(dir, &partner, HISTORY_MAX_CHARS, skip_id).unwrap_or_else(|e| {
-            self.log(format!("換新對話：這次沒有附上往來記錄（{e}）"));
+            self.log(format!("new conversation: correspondence log not attached: {e}"));
             String::new()
         })
     }

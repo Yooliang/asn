@@ -144,11 +144,11 @@ fn _8734_查不到夥伴編號或記錄讀不到_換班的前情是空的_log_�
     let sink = said.clone();
     let w = worker_of(t.path(), Some(handoff.clone()), Arc::new(move |m| sink.lock().unwrap().push(m)));
     assert_eq!(w.history(None), "");
-    assert!(said.lock().unwrap().last().is_some_and(|m| m.contains("查不到這位的夥伴編號")), "{said:?}");
+    assert!(said.lock().unwrap().last().is_some_and(|m| m.contains("partner id not found")), "{said:?}");
     let id = "p_0123456789abcdef0123";
     let saved = serde_json::json!({"version": 1, "partners": {}, "sessions": {}, "workers": [{"engine": "acp", "worker_id": "k1", "partner_id": id}]});
     std::fs::write(t.path().join(crate::partner::store::PARTNER_DIRECTORY_FILE), saved.to_string()).unwrap();
     std::fs::create_dir_all(handoff.join(format!("{id}.md"))).unwrap();
     assert_eq!(w.history(None), "");
-    assert!(said.lock().unwrap().last().is_some_and(|m| m.contains("沒有附上往來記錄（讀不到")), "{said:?}");
+    assert!(said.lock().unwrap().last().is_some_and(|m| m.contains("log not attached: 讀不到")), "{said:?}");
 }
