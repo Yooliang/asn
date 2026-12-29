@@ -64,7 +64,7 @@ pi 和雲端範本不算廠商。但換班、詳情、重開後自己回來這�
 | Claude 視窗 | 橋。直接打進視窗的，外掛一封一封說「進去了」「做完了」 | 那一輪結束，而且該回本人的回了 | 不用。主線已接好；直接打進視窗的還沒有 |
 | Codex | 橋 | 交給引擎就算 | 換班時把信扣在記憶體的 `codex/mail_hold.rs`：扣住的還不能標做完，不然這時關掉 ASN 信就不會再來 |
 | ACP（Gemini、Grok、Muse Code、DeepSeek、MiniMax） | 橋 | 交給引擎就算 | 不用各寫一份。換班時扣住的信，同 Codex 那一條 |
-| pi | 橋。擴充一封一封回報 | pi 全部停下來 | `plugins/pi` 的版本號要改成 7：0.4 那邊的分支（`heilun/5162-cut-plugins`）拿 4 當「會回報」，主線用到 5，0.5 用到 6，不改會把舊擴充當成會回報 |
+| pi | 橋。擴充一封一封回報 | pi 全部停下來 | `plugins/pi` 的版本號照下面「pi 擴充的版本號」：6 是會一封一封回報，7 是再加上收得下停下這一輪、壓縮 |
 | 雲端代理、Muse 外掛 | 那台上的收信程式 | AI 用原本的指令標完成 | 直接讀 `inbox.jsonl`、`done.jsonl` 的地方改問帳本，見下表 |
 
 七條分支這次新增的檔，哪些要改看帳本：
@@ -74,7 +74,7 @@ pi 和雲端範本不算廠商。但換班、詳情、重開後自己回來這�
 | 第九路 Claude | `recv.mjs` 的 `tellSenders`、`holdFields` 直接讀 `inbox.jsonl`、`done.jsonl` | 改問帳本還有哪幾封沒做完 |
 | 第九路 Claude | `limit-told.jsonl`、`doing/` | 留著。記的是「跟誰講過額度用完」和「這一輪做到哪」，不是收信記號 |
 | 第五路 Codex | `codex/mail_hold.rs`（只在記憶體） | 見上表 |
-| 第十路 Muse | `told.json`，記「叫到信箱檔第幾行」 | 帳本開著時改看還沒領的；帳本關著照舊。不用匯入，它只管要不要再叫一次 |
+| 第十路 Muse | `wake.json`，記「上次什麼時候叫過」 | 主線原本就有，照用；自己那份 `told.json` 已拿掉。刪掉只會多叫一次，不用匯入 |
 | 第十路 Muse | `ops-pull.json`、`quota.json`、`renamed.json` | 留著，不是收信記號 |
 | 第六、七、十一、十二路 | 沒有新增 | — |
 
@@ -201,7 +201,7 @@ Claude 那一列「扣加購用量」的依據：npm 套件 `@earendil-works/pi-
 | | 內容 | 誰 |
 |---|---|---|
 | 讀 | `pi auth check --provider <提供者> --json` 的 `authType`。電腦端 `launch/pi_models.rs` 的 `auth_type_of`，查提供者狀態的那一列多帶 `auth`；畫面用 `pi-models.mjs` 的 `providerAuth` | Muse 那條已經寫好，不要再寫一份 |
-| 帶到夥伴身上 | 名單上經 pi 的夥伴多一個欄位 `pi_auth`，後台存下並帶回，別台也看得到 | Grok 那條已經寫好：電腦端 `auth_kind` 在背景問、十分鐘內沿用，資料庫檔 `20261228806000_partner_pi_auth.sql` |
+| 帶到夥伴身上 | 名單上經 pi 的夥伴多一個欄位 `pi_auth`，後台存下並帶回，別台也看得到 | Grok 那條，資料庫檔用 `20261228806000_partner_pi_auth.sql` |
 
 - 值是 `oauth`（帳號）或 `api_key`（金鑰）；兩種都有時 pi 先用帳號，照它回的寫。問不到就不帶，不猜。
 - 不帶 `--credentials`，不讀憑證檔。
@@ -324,6 +324,20 @@ Claude 的接手（`takeover.rs`）有自己的登記檔可以對，不走這一
 
 pi 三種都認：忙閒、等你回答（`waiting`）、要登入或額度用完（`held`）。
 
+## pi 擴充的版本號
+
+`plugins/pi/inbox.mjs` 的 `EXT_VERSION` 只有一串，大家共用。一個號碼只代表一件事，新的一律包含舊的：
+
+| 號碼 | 代表 |
+|---|---|
+| 5 | 主線現在的，換得了型號 |
+| 6 | 帳本的信一封一封回報：進了對話、做完了（`LETTERS_EXT`，#5162） |
+| 7 | 再加上收得下停下這一輪、壓縮（`SELF_OPS_EXT`） |
+
+- 要用某個功能，就看那個功能的門檻，不看最新號碼。
+- 做叫停、壓縮的分支不能拿 6 當門檻，不然只會回報的擴充會被當成停得下來。以第十一路的擴充為準，別條原樣拿。
+- 再加功能從 8 開始，先寫進這張表再用。
+
 ## 資料庫檔與部署先後
 
 各條線都還沒部署。**合進主線的順序就是部署的順序**：主線檢查全綠後，後台會自動把新的資料庫檔套上去，再部署函式（`docs/BACKEND.md` 的「自動部署」）。檔名的號碼不管先後，比主線最新的小也照樣會套；同一批裡才照檔名排。所以這張表要當成**合併的順序**看，不能指望有人事後照表補套。
@@ -332,30 +346,30 @@ pi 三種都認：忙閒、等你回答（`waiting`）、要登入或額度用�
 |---|---|---|---|
 | 1 | `20261227213000_partner_account_via_pi.sql` | 共用接口 | 經 pi 的夥伴用哪個帳號 |
 | 2 | `20261227214000_launcher_model_vendors.sql` | 共用接口 | 存下「哪幾家能選型號」 |
-| 3 | `20261228801000_partner_op_resume_codex.sql` | Codex | `asn_relay_partner_op` 放行叫回 Codex |
-| 4 | `20261228802000_acct_switch_codex.sql` | Codex | 從別台切換帳號收 Grok、Codex |
-| 5 | `20261228803000_partner_op_interrupt.sql`，接著 `20261228804000_partner_op_new_chat.sql` | Gemini、Grok | 前一支收 `interrupt`，後一支收 `new_chat` |
-| 6 | `20261228110100_cloud_partner_ops.sql` | Claude（雲端） | 雲端夥伴收得到改名與詳情 |
-| 7 | `20261228805000_cloud_claim_gemini.sql` | Gemini | 雲端代理登入時能自報 Gemini |
-| 8 | `20261228806000_partner_pi_auth.sql` | Grok | 記下經 pi 的是帳號還是金鑰，`partner_account` 跟著改。要在第 1 支、#6355、#7107 之後 |
-| 9 | `20261228140000_partner_op_with_handoff.sql` | Gemini | `partner_ops` 多一欄 `with_handoff`，`asn_relay_partner_op`、`asn_relay_partner_op_pending` 跟著收、跟著給。要在第 5、6 支之後 |
-| 10 | `20261228150000_mail_tips.sql` | 共用接口 | 收信提示的兩張表、三支函式，信箱和群組訊息各一個觸發。不改別支的函式，順序不拘；後台 `relay` 同一張 PR 帶著 |
-| 11 | `20261228160000_list_quotas.sql` | 共用接口 | 名單請求帶 `quota=1` 時，一次查完同一個主人每位夥伴的額度，給 `asn_who` 用。只加一支新函式，順序不拘 |
-| 12 | `20261228170000_compact_notice_no_balance.sql` | 共用接口 | 請交接的提醒信多一種 `remind_no_balance`：用錢算的帳號餘額用完。在現有的函式裡換兩小段。先套它再更新電腦端；電腦端送這種被退回時，改送 `remind_unknown` |
+| 3 | `20261228110100_cloud_partner_ops.sql` | Claude（雲端） | 雲端夥伴收得到改名與詳情 |
+| 4 | `20261228150000_mail_tips.sql` | 共用接口 | 收信提示的兩張表、三支函式，信箱和群組訊息各一個觸發。不改別支的函式，順序不拘；後台 `relay` 同一張 PR 帶著 |
+| 5 | `20261228160000_list_quotas.sql` | 共用接口 | 名單請求帶 `quota=1` 時，一次查完同一個主人每位夥伴的額度，給 `asn_who` 用。只加一支新函式，順序不拘 |
+| 6 | `20261228170000_compact_notice_no_balance.sql` | 共用接口 | 請交接的提醒信多一種 `remind_no_balance`：用錢算的帳號餘額用完。在現有的函式裡換兩小段。先套它再更新電腦端；電腦端送這種被退回時，改送 `remind_unknown` |
+| 7 | `20261228801000_partner_op_resume_codex.sql` | Codex | `asn_relay_partner_op` 放行叫回 Codex |
+| 8 | `20261228802000_acct_switch_codex.sql` | Codex | 從別台切換帳號收 Grok、Codex |
+| 9 | `20261228803000_partner_op_interrupt.sql` | Gemini、Grok | 收 `interrupt`。正本在 PR #8772 |
+| 10 | `20261228804000_partner_op_new_chat.sql` | Gemini、Grok | 收 `new_chat`。要在第 9 支之後，PR 是 #8770 那張 |
+| 11 | `20261228805000_cloud_claim_gemini.sql` | Gemini | 雲端代理登入時能自報 Gemini |
+| 12 | `20261228806000_partner_pi_auth.sql` | Grok | 記下經 pi 的是帳號還是金鑰。整支重寫 `partner_account`，以第 1 支為底，要留著「pi 用 anthropic 算 Claude」。要在第 1 支、#6355、#7107 之後 |
+| 13 | `20261228807000_partner_op_with_handoff.sql` | Gemini | `partner_ops` 多一欄 `with_handoff`，`asn_relay_partner_op`、`asn_relay_partner_op_pending` 跟著收、跟著給。要在第 3、9、10 支之後 |
 
-- 第 8 支在現有的 `asn_relay_roster`、`asn_relay_list` 裡各換一小段，並換掉第 1 支的 `partner_account`，所以要排在第 1 支、#6355、#7107 之後；那幾支後套會把這一欄蓋掉，套完再重套一次就好。
-- 第 7 支改 `relay.device_codes` 的兩個廠牌限制、`asn_device_code_start` 和 `asn_device_code_approve`，上面幾支都不碰。後台的 `BIND_VENDORS` 要一起放行，只改一邊會紅。先套它，再部署後台和官網文件。
-- 第 9 支在第六路的分支上叫 `20261228130000_…`，跟第 8 支撞號，由第六路改成表上的號碼，回復檔和測試一起改。
-- 第 3、5、6、9 支都在改同一支函式 `asn_relay_partner_op`，做法是在現有的函式裡換掉一小段，所以四支疊得起來。
+- 第 11 支改 `relay.device_codes` 的兩個廠牌限制、`asn_device_code_start` 和 `asn_device_code_approve`，上面幾支都不碰。後台的 `BIND_VENDORS` 要一起放行，只改一邊會紅。先套它，再部署後台和官網文件。
+- 第 7 到第 13 支 12-29 一起換過號，排在主線 `20261228726000` 之後。分支上還是舊號的，連回復檔和測試一起改成表上的。
+- 第 3、7、9、10、13 支都在改同一支函式 `asn_relay_partner_op`，做法是在現有的函式裡換掉一小段，所以五支疊得起來。
 - **#7049（`20261224174500_partner_op_effort.sql`）和 #6738（`20261223663000_partner_op_model_id.sql`）都整支重寫這支函式。** 哪一張在我們之後才合，就會把叫回 Codex、叫停、雲端改名，還有主線已經有的 pi 型號規則一起蓋掉，套的當下不報錯，合進去幾分鐘後線上就壞。#6738 還會讓兩種參數個數的同名函式並存。所以這兩張要在我們之前合；趕不上的，改成在現有函式上換掉一小段，檔號換成最新的。
 - 事後補救不能靠「照順序再套一次」：部署工具只收這次新增的檔。要補就另開一支新的資料庫檔。
 - 三道擋：`supabase/test/partner_op_layers_sql.test.mjs` 照檔名順序套完全部的檔，後台、狀態表說做得到的，那支函式卻不收，就會紅；同一檔列著哪幾支可以整支重寫，多一支就紅；線上套壞了，發後台程式前的 `schema-check` 會列出這支函式不同，不要發。
-- 第 4 支改的是 `asn_relay_acct_switch` 和指令表 `relay.account_switches` 的廠牌限制，上面其他幾支都不碰。**主線現在從別台切換 Grok 會失敗**：函式收，指令表只准 Claude，存不進去；這一支一起修好。後台的 `parseSwitch` 要一起放行；只改一邊，同一支測試會紅。
-- **`asn_relay_set_node_caps`（節點能回報哪些能力）不要整支重寫。** 主線的 `20261227501600_pair_steps.sql` 在裡面加了 `dm_sync`，帳本靠它；第 6 支改成只在名單裡插一個 `partner_ops`，誰先誰後都不會蓋掉別人的。#6764 的 `20261226760000_setup_login_window.sql` 還是整支重寫、沒有 `dm_sync`，現在才合會讓電腦回報不了能力，合之前要改成同樣的插法。`node_caps_cloud_presence_sql.test.mjs` 會拿後台的名單和資料庫套完後的那一份比，少了就紅。
-- #7107 的 `20261224475000_roster_progress_at.sql` 要在 #6355 之後，跟第 1～7 支不碰同一支函式。
+- 第 8 支改的是 `asn_relay_acct_switch` 和指令表 `relay.account_switches` 的廠牌限制，上面其他幾支都不碰。**主線現在從別台切換 Grok 會失敗**：函式收，指令表只准 Claude，存不進去；這一支一起修好。後台的 `parseSwitch` 要一起放行；只改一邊，同一支測試會紅。
+- **`asn_relay_set_node_caps`（節點能回報哪些能力）不要整支重寫。** 主線的 `20261227501600_pair_steps.sql` 在裡面加了 `dm_sync`，帳本靠它；第 3 支改成只在名單裡插一個 `partner_ops`，誰先誰後都不會蓋掉別人的。#6764 的 `20261226760000_setup_login_window.sql` 還是整支重寫、沒有 `dm_sync`，現在才合會讓電腦回報不了能力，合之前要改成同樣的插法。`node_caps_cloud_presence_sql.test.mjs` 會拿後台的名單和資料庫套完後的那一份比，少了就紅。
+- #7107 的 `20261224475000_roster_progress_at.sql` 要在 #6355 之後，跟第 1～11 支不碰同一支函式。
 - 後台程式改到的有 `partner_ops.ts`（操作名單、`with_handoff`）、`asn_presence.ts`（雲端夥伴的能力）、`launch.ts`（哪幾家能選型號）。先部署後台、還沒套資料庫的話，叫停和雲端夥伴的能力會被資料庫退回。
 - **新後台配舊資料庫會退回**，所以同一張 PR 裡資料庫檔和後台程式要一起，不要拆成兩張。反過來，雲端範本先更新沒關係：後台不認得的能力只會丟掉那一個，其他照收。範本放在官網，合進主線就上線，本來也保證不了最後。
-- 要退回時順序相反：先退雲端代理範本，再退後台程式，最後從第 12 支往回套 `supabase/rollback/` 的回復檔。
+- 要退回時順序相反：先退雲端代理範本，再退後台程式，最後從第 13 支往回套 `supabase/rollback/` 的回復檔。
 - **同一支資料庫檔只准一條線改。** 別條要帶著它，就原樣拿最新的那一份，回復檔和測試也是。現在 `20261228110100_cloud_partner_ops.sql` 以第九路為準。
 - 再加資料庫檔之前，先看這張表和各條分支用過的號，選一個沒人用的，加進表裡。
 
