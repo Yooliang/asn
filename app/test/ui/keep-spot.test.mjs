@@ -102,10 +102,13 @@ test('#7869 清新外觀電腦版，名單要捲的時候六個中文字的群�
   const css = read('../../ui/themes/line/line.css'), kit = read('../../ui/themes/base/kit.css')
   const px = v => (v.startsWith('var(') ? Number(new RegExp(`${v.slice(4, -1)}:(\\d+)px`).exec(kit)[1]) : parseFloat(v))
   const row = /\.buddy,:root\[data-skin="line"\] \.room-btn\{gap:([^;]+);padding:\S+ ([^}]+)\}/.exec(css)
-  const face = /\.room-btn \.dp\.xs\{width:(\d+)px/.exec(css)[1], time = /\.room-btn:has\(> \.l-time\) > \.b-text[^}]*\{padding-right:([\d.]+)em/.exec(css)[1]
+  const face = /\.room-btn \.dp\.xs\{width:(\d+)px/.exec(css)[1]
+  const timeRule = /\.room-btn > \.l-time,[^{]*\{[^}]*min-width:(\d+)px;margin-top:[^;]+;margin-left:(-\d+)px/.exec(css)
+  const reserve = px(row[1]) + Number(timeRule[2]) + Number(timeRule[1])
   const letter = px(/\.shell:not\(\.narrow-frame\) \.list-pane \.b-nick\{font-size:([^;}]+)/.exec(css)[1])
   const list = 300 - 2 - 60 - 1 - 8
-  assert.ok(list - 2 * px(row[2]) - px(row[1]) - face - time * letter >= 6 * letter)
+  assert.equal(reserve, 58)
+  assert.ok(list - 2 * px(row[2]) - px(row[1]) - face - reserve >= 6 * letter)
 })
 
 test('#8747 清新外觀的群組列：留給名字的高度跟著字走，字大一點也不會被最後一句蓋掉下半', () => {
