@@ -20,27 +20,38 @@ begin
 end
 $caps$;
 
-do $request$
+do $setup$
 declare
   v_def text := replace(pg_catalog.pg_get_functiondef('public.asn_setup_request(uuid, text, text, text, text, text, text, text)'::regprocedure), E'\r', '');
-  v_step jsonb;
+  v_was0 text := E'  if p_kind is null or p_kind not in (''claude'', ''codex'', ''agy'', ''grok'', ''pi'') then\n';
+  v_now0 text := E'  if p_kind is null or p_kind not in (''claude'', ''codex'', ''agy'', ''grok'') then\n';
+  v_was1 text := E'  if p_mode is null or p_mode not in (''install'', ''relogin'', ''relogin_phone'', ''login_window'') or (p_mode in (''relogin'', ''relogin_phone'') and p_kind <> ''claude'') or (p_mode = ''login_window'') <> (p_kind = ''pi'') then\n';
+  v_now1 text := E'  if p_mode is null or p_mode not in (''install'', ''relogin'', ''relogin_phone'') or (p_mode in (''relogin'', ''relogin_phone'') and p_kind <> ''claude'') then\n';
+  v_was2 text := E'  if p_mode = ''login_window'' and not relay.node_cap_fresh(p_node, ''login_window'') then\n'
+    || E'    return jsonb_build_object(''error'', ''login_window_unavailable'');\n'
+    || E'  end if;\n'
+    || E'  if p_mode <> ''login_window'' and not exists (select 1 from relay.asn_presence where node = p_node and relay.presence_live(updated_at, live_until) and relay.setup_kind_version_ok(version, p_kind)) then\n';
+  v_now2 text := E'  if not exists (select 1 from relay.asn_presence where node = p_node and relay.presence_live(updated_at, live_until) and relay.setup_kind_version_ok(version, p_kind)) then\n';
 begin
-  if position('login_window' in v_def) > 0 then
-    for v_step in select s from jsonb_array_elements(jsonb_build_array(
-      jsonb_build_object('was', 'p_kind not in (''claude'', ''codex'', ''agy'', ''grok'', ''pi'') then', 'now', 'p_kind not in (''claude'', ''codex'', ''agy'', ''grok'') then', 'times', 1),
-      jsonb_build_object('was', 'p_mode not in (''install'', ''relogin'', ''relogin_phone'', ''login_window'') or (p_mode in (''relogin'', ''relogin_phone'') and p_kind <> ''claude'') or (p_mode = ''login_window'') <> (p_kind = ''pi'') then', 'now', 'p_mode not in (''install'', ''relogin'', ''relogin_phone'') or (p_mode in (''relogin'', ''relogin_phone'') and p_kind <> ''claude'') then', 'times', 1),
-      jsonb_build_object('was', ' and (p_mode = ''login_window'' or relay.setup_kind_version_ok(version, p_kind))) then', 'now', ' and relay.setup_kind_version_ok(version, p_kind)) then', 'times', 1),
-      jsonb_build_object('was', E'  if p_mode = ''login_window'' and not relay.node_cap_fresh(p_node, ''login_window'') then\n    return jsonb_build_object(''error'', ''login_window_unavailable'');\n  end if;\n  if p_mode = ''relogin'' and not exists (', 'now', '  if p_mode = ''relogin'' and not exists (', 'times', 1)
-    )) as t(s) loop
-      if char_length(v_def) - char_length(replace(v_def, v_step->>'was', '')) <> char_length(v_step->>'was') * (v_step->>'times')::int then
-        raise exception 'asn_setup_request 的內容和預期不同，login_window 拿不掉';
-      end if;
-      v_def := replace(v_def, v_step->>'was', v_step->>'now');
-    end loop;
+  if position('login_window_unavailable' in v_def) > 0 then
+    if char_length(v_def) - char_length(replace(v_def, v_was0, '')) <> char_length(v_was0) then
+      raise exception 'asn_setup_request 的內容和預期不同，登入視窗拿不掉';
+    end if;
+    v_def := replace(v_def, v_was0, v_now0);
+    if char_length(v_def) - char_length(replace(v_def, v_was1, '')) <> char_length(v_was1) then
+      raise exception 'asn_setup_request 的內容和預期不同，登入視窗拿不掉';
+    end if;
+    v_def := replace(v_def, v_was1, v_now1);
+    if char_length(v_def) - char_length(replace(v_def, v_was2, '')) <> char_length(v_was2) then
+      raise exception 'asn_setup_request 的內容和預期不同，登入視窗拿不掉';
+    end if;
+    v_def := replace(v_def, v_was2, v_now2);
     execute v_def;
   end if;
 end
-$request$;
+$setup$;
+revoke all on function public.asn_setup_request(uuid, text, text, text, text, text, text, text) from public, anon, authenticated;
+grant execute on function public.asn_setup_request(uuid, text, text, text, text, text, text, text) to service_role;
 
 do $poll$
 declare

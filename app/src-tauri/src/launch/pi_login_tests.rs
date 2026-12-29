@@ -114,7 +114,7 @@ async fn _6602_別台要求_看開新夥伴的開關_身分檢查不放寬() {
 async fn _6602_別台要求_開不了終端_回白話原因_原文不外送() {
     let t = token(U1);
     let (runs, body) = answered("pi", true, Some(&t), Err("wezterm-gui.exe 錯誤碼 5".into())).await;
-    assert_eq!((runs, body["ok"].clone(), body["detail"].clone()), (1, json!(false), json!(crate::relay::login_window_unavailable())));
+    assert_eq!((runs, body["ok"].clone(), body["detail"].clone()), (1, json!(false), json!(login_window_unavailable())));
 }
 
 #[test]

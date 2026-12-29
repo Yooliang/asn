@@ -3,15 +3,20 @@ use super::pi::ExtState;
 use super::pi_term::PiOpened;
 use crate::agent_setup::remote::{gate_login, Gate, REFUSE_BAD_REQUEST};
 use crate::bridge::launcher::TERM_NO_CONSENT;
-use crate::relay::{Relay, SetupAsk, LOGIN_WINDOW_MODE, login_window_unavailable};
+use crate::relay::{login_window_unavailable, Relay, SetupAsk, LOGIN_WINDOW_MODE};
 use serde_json::{json, Value};
 use std::path::Path;
 
-pub(crate) fn opened() -> String { crate::i18n::text("zh-Hant", "pi_login.opened", &[]) }
-pub(crate) fn no_ext() -> String { crate::i18n::text("zh-Hant", "pi_login.no_ext", &[]) }
-pub(crate) fn no_dir() -> String { crate::i18n::text("zh-Hant", "pi_login.no_dir", &[]) }
+pub(crate) fn opened() -> String {
+    crate::i18n::text("zh-Hant", "pi_login.opened", &[])
+}
+pub(crate) fn no_ext() -> String {
+    crate::i18n::text("zh-Hant", "pi_login.no_ext", &[])
+}
+pub(crate) fn no_dir() -> String {
+    crate::i18n::text("zh-Hant", "pi_login.no_dir", &[])
+}
 pub(crate) const LOGIN_ENV: &str = "ASN_PI_LOGIN";
-fn window_name() -> String { crate::i18n::text("zh-Hant", "pi_login.window", &[]) }
 const FOLDER: &str = "pi-login";
 
 type Open<'a> = &'a dyn Fn(&str, &str, &[String], &Path, &[(String, String)]) -> Result<PiOpened, String>;
@@ -28,12 +33,12 @@ fn open_with(config: &LaunchConfig, ext: ExtState, asn_home: &Path, open: Open) 
         elog!("開 pi 登入視窗：資料夾建不起來：{e}");
         no_dir()
     })?;
-    let title = window_name();
-    let req = LaunchReq { profile: "pi", name: &title, cwd: dir.to_string_lossy().into_owned() };
+    let name = crate::i18n::text("zh-Hant", "pi_login.window_name", &[]);
+    let req = LaunchReq { profile: "pi", name: &name, cwd: dir.to_string_lossy().into_owned() };
     let (command, args, cwd) = build_spawn_spec(config, &req)?;
-    let mut plan = super::pi::plan(&title, &args, ext, "", &dir, crate::heartbeat::now_ms())?;
+    let mut plan = super::pi::plan(&name, &args, ext, "", &dir, crate::heartbeat::now_ms())?;
     plan.env.push((LOGIN_ENV.into(), "1".into()));
-    let opened = open(&title, &command, &plan.args, &cwd, &plan.env)?;
+    let opened = open(&name, &command, &plan.args, &cwd, &plan.env)?;
     let mut out = json!({ "ok": true, "pid": opened.pid, "in_term_service": opened.in_term_service });
     if let Some(n) = opened.note {
         out["note"] = json!(n);

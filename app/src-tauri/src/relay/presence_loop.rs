@@ -32,7 +32,7 @@ where
 pub const HEADLESS_NO_SETUP: &str = "這台是無視窗版，暫時不能從遠端安裝，請在這台用 asn-bridge login 登入";
 pub const LOGIN_WINDOW_MODE: &str = "login_window";
 pub fn login_window_unavailable() -> String {
-    crate::i18n::text("zh-Hant", "accounts.login_window_bad", &[])
+    crate::i18n::text("zh-Hant", "pi_login.unavailable", &[])
 }
 
 pub async fn refuse_remote_requests(r: &Relay) {
