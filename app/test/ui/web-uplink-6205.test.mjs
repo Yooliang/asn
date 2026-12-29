@@ -253,6 +253,7 @@ test('#6205 網頁用的重送清單由後台那份產生（只留網頁能用�
   for (const action of [...listed.filter(a => WEB_ALLOWED_ACTIONS.has(a)), 'set_name', 'account_chat_pins', 'toString', 'brand_new_action']) {
     for (const v of values) for (const key of ['client_id', 'claim_key', 'since']) assert.equal(canResend(action, { [key]: v }), backendCanResend(action, { [key]: v }), `${action} ${key}=${v}`)
     assert.equal(canResend(action, null), backendCanResend(action, null), action)
+    for (const key of ['presence', 'roster_names']) for (const v of [undefined, null, [], {}]) assert.equal(canResend(action, { [key]: v }), backendCanResend(action, { [key]: v }), `${action} ${key}=${JSON.stringify(v)}`)
   }
 })
 

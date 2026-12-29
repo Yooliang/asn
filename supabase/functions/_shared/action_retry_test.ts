@@ -30,3 +30,8 @@ Deno.test("#6205 能不能重送：讀取可以；帶鍵的要真的帶了鍵；
   for (const since of [undefined, null, "", "abc", " 0", "1.5", "1".repeat(16), -1, 1.5, true]) assertEquals(canResend("room_read", { room: "r", since }), false, `since=${since}`);
   for (const a of ["set_name", "roster", "asn_presence", "launch", "partner_op", "term_req_take", "acct_list", "tts", "register", "leave"]) assertEquals(canResend(a, { client_id: "x" }), false, a);
 });
+
+Deno.test("#8822 補漏本身可以重送；同一次帶了在線回報或名單沒變就不行，晚到的那次會把已關的說成在線", () => {
+  for (const body of [null, {}, { marks: {} }, { marks: {}, presence: null, roster_names: null }]) assertEquals(canResend("resume", body), true, JSON.stringify(body));
+  for (const body of [{ presence: { status: "online" } }, { roster_names: [] }, { marks: {}, roster_names: ["小文"] }]) assertEquals(canResend("resume", body), false, JSON.stringify(body));
+});
