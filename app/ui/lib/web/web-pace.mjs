@@ -1,5 +1,5 @@
 import { sinceMs } from '../core/paced-query.mjs'
-import { CAUGHT_KINDS } from './web-resume.mjs'
+import { WEB_KINDS } from './web-resume.mjs'
 
 export const PACE_EVENT = 'relay-pace'
 export const PACE_SLOW = Object.freeze({ mail_ms: 10 * 60_000, for_ms: 150_000, pull: false })
@@ -32,7 +32,7 @@ export function createWebPace({ steadyMs, now, show, tell }) {
   }
   const fresh = () => {
     const on = leading && slow && caught
-    if (on && !caughtTold) send({ changed: [...CAUGHT_KINDS] })
+    if (on && !caughtTold) send({ changed: [...WEB_KINDS] })
     caughtTold = on
   }
   const apply = p => {

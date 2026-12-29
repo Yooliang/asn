@@ -55,7 +55,7 @@ export function createResumeStore({ node, storage, log }) {
 }
 
 export const SCREEN_KIND = Object.freeze({ device_prefs: 'device_order', chat_pins: 'pins' })
-export const CAUGHT_KINDS = Object.freeze(['roster', 'rooms', 'launchers', 'device_order', 'pins', 'projects', 'accounts'])
+export const WEB_KINDS = Object.freeze(['roster', 'rooms', 'launchers', 'device_order', 'pins', 'projects'])
 const screenKind = k => SCREEN_KIND[k] ?? k
 const words = v => (Array.isArray(v) ? v.filter(k => typeof k === 'string') : [])
 
@@ -70,7 +70,7 @@ export function createMarks() {
       const unsure = words(got.unsure)
       const pending = isRow(got.pending) ? Object.keys(got.pending).filter(k => got.pending[k] === true) : []
       const known = words(got.known).map(screenKind)
-      const full = CAUGHT_KINDS.every(k => known.includes(k))
+      const full = WEB_KINDS.every(k => known.includes(k))
       return {
         full,
         caught: full && unsure.length === 0,

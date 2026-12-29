@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { PACE_CAUGHT, PACE_EVENT, PACE_SLOW, RESUME_MS } from '../../ui/lib/web/web-pace.mjs'
-import { CAUGHT_KINDS, createMarks } from '../../ui/lib/web/web-resume.mjs'
+import { WEB_KINDS, createMarks } from '../../ui/lib/web/web-resume.mjs'
 import { linkWorld, settle } from '../helpers/web-link-rig.mjs'
 
 const MIN = 60_000
@@ -16,9 +16,10 @@ function backendOf(state, { unsure = () => [], marks = true, fail = () => false 
     if (fail()) return { status: 500, body: { error: 'internal' } }
     const base = { v: 1, mail: [], rooms: [], cursor: { v: 1, mail: null, rooms: {} }, has_more: false }
     if (!marks || params.marks === undefined) return { status: 200, body: base }
-    const changed = Object.fromEntries(Object.entries(state).filter(([k, v]) => params.marks[k] !== v))
+    const readable = Object.entries(state).filter(([k]) => k !== 'accounts')
+    const changed = Object.fromEntries(readable.filter(([k, v]) => params.marks[k] !== v))
     const u = unsure()
-    return { status: 200, body: { ...base, changed, known: Object.keys(state), pending: { launch: false, view_req: false }, ...(u.length ? { unsure: u } : {}), ...(params.presence ? { presence: { ok: true, live_seconds: 600 } } : {}) } }
+    return { status: 200, body: { ...base, changed, known: readable.map(([k]) => k), pending: { launch: false, view_req: false }, ...(u.length ? { unsure: u } : {}), ...(params.presence ? { presence: { ok: true, live_seconds: 600 } } : {}) } }
   }
   return { api, seen }
 }
@@ -48,7 +49,7 @@ async function open(t, options, tabs = 1) {
   return w
 }
 
-test('#8823 分辨後台認得幾樣：這一次回的 known 有七樣而且沒有不確定才算；轉成畫面的字', () => {
+test('#8823 分辨後台認得幾樣：這一次回的 known 有網頁要的六樣而且沒有不確定才算；轉成畫面的字', () => {
   const m = createMarks()
   assert.deepEqual(m.take({ v: 1 }), { full: false, caught: false, changed: [], pending: [] })
   const five = ['roster', 'rooms', 'launchers', 'device_prefs', 'chat_pins']
@@ -60,24 +61,24 @@ test('#8823 分辨後台認得幾樣：這一次回的 known 有七樣而且沒�
   assert.deepEqual(m.take({ changed: {}, known: five }), { full: false, caught: false, changed: [], pending: [] }, '以前認得七樣，這次只回五樣，照這次算')
   assert.deepEqual(m.take({ changed: { chat_pins: 'c2' }, known: seven, unsure: ['roster'] }), { full: true, caught: false, changed: ['pins', 'roster'], pending: [] })
   assert.deepEqual(m.take({ changed: {} }), { full: false, caught: false, changed: [], pending: [] }, '沒回 known 就當不認得')
-  assert.deepEqual([...CAUGHT_KINDS].sort(), ['accounts', 'device_order', 'launchers', 'pins', 'projects', 'rooms', 'roster'])
+  assert.deepEqual([...WEB_KINDS].sort(), ['device_order', 'launchers', 'pins', 'projects', 'rooms', 'roster'], '網頁讀不到帳號名單，後台也不會列，不等它')
 })
 
-test('#8823 網頁：後台七樣都認得，放慢時畫面改看十分鐘補漏；一小時補漏 6 次、在線跟著補漏報，不另外打', async t => {
+test('#8823 網頁：後台認得網頁要的六樣，放慢時畫面改看十分鐘補漏；一小時補漏 6 次、在線跟著補漏報，不另外打', async t => {
   const state = { ...ALL }
   const b = backendOf(state)
   const w = await open(t, { api: b.api })
   await w.pass(2 * MIN)
   assert.deepEqual(w.paces[0].filter(p => p.mail_ms > 0).at(-1), PACE_CAUGHT)
   assert.equal(PACE_CAUGHT.resume_ms, RESUME_MS)
-  assert.deepEqual(w.paces[0].filter(p => p.changed), [{ changed: [...CAUGHT_KINDS] }], '改看補漏的那一刻，七樣各重抓一次當底')
+  assert.deepEqual(w.paces[0].filter(p => p.changed), [{ changed: [...WEB_KINDS] }], '改看補漏的那一刻，各樣重抓一次當底')
   await w.pass(10 * MIN)
   const from = { resume: w.count('resume'), presence: w.count('asn_presence') }
   await w.pass(HOUR)
   assert.equal(w.count('resume') - from.resume, 6)
   assert.equal(w.count('asn_presence') - from.presence, 0, '在線回報跟著補漏，不另外打')
   const last = b.seen.at(-1)
-  assert.deepEqual(Object.keys(last.marks).sort(), Object.keys(ALL).sort())
+  assert.deepEqual(Object.keys(last.marks).sort(), Object.keys(ALL).filter(k => k !== 'accounts').sort())
   assert.equal(last.presence.next_within, 600)
   assert.equal(last.cursor.mail, null)
 })
@@ -120,7 +121,7 @@ test('#8823 網頁：後台只認得五樣（還沒補專案、帳號名單）�
   unsure = []
   await w2.pass(RESUME_MS)
   assert.deepEqual(w2.paces[0].filter(p => p.mail_ms > 0).at(-1), PACE_CAUGHT)
-  assert.deepEqual(w2.paces[0].filter(p => p.changed).at(-1), { changed: [...CAUGHT_KINDS] }, '回到補漏時再各重抓一次')
+  assert.deepEqual(w2.paces[0].filter(p => p.changed).at(-1), { changed: [...WEB_KINDS] }, '回到補漏時再各重抓一次')
 })
 
 test('#8823 網頁：舊後台不認得版本，照原本放慢，不定時補漏', async t => {
