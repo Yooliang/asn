@@ -222,7 +222,7 @@ impl PartnerOps {
             Some(window) => self.execute_pi(&Op { name: window.name.clone(), ..op.clone() }, &window),
             None => match op.op.as_str() {
                 "resume" => self.resume(op),
-                "restart" | "remove" => failed(UNSUPPORTED),
+                "restart" | "remove" | INTERRUPT => failed(UNSUPPORTED),
                 _ => failed(PI_WINDOW_GONE),
             },
         }
@@ -239,9 +239,8 @@ impl PartnerOps {
         live.into_iter().nth(at)
     }
 
-    /// Claude 那條路：喚醒，或照指令帶的夥伴代號找到視窗再動手（`find_target`）
     pub(super) fn execute_claude(&self, op: &Op) -> OpResult {
-        if op.op == "restart" || op.op == "remove" {
+        if ["restart", "remove", INTERRUPT].contains(&op.op.as_str()) {
             return failed(UNSUPPORTED);
         }
         if op.op == "resume" {

@@ -10,7 +10,7 @@ import { srcModule } from '../helpers/rs-module.mjs'; import { jsSource } from '
 import { PID, fid } from '../fake-relay.mjs'
 
 const read = p => fs.readFileSync(new URL(`../../${p}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
-const FIXED = ['resume', 'restart', 'model', 'info', 'rename', 'handover', 'close', 'archive']
+const FIXED = ['interrupt', 'resume', 'restart', 'model', 'info', 'rename', 'handover', 'close', 'archive']
 const F = (node, agent, o = {}) => ({ id: fid(node, agent), partnerId: PID(node, agent), node, agent, nick: agent, device: '家用機', status: 'online', engine: 'claude', ...o })
 const P = (agent, o = {}) => ({ name: agent, partner_id: PID('H', agent), ...o })
 

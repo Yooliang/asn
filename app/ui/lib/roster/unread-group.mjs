@@ -18,6 +18,11 @@ export function withUnreadGroup(groups, rows, q, lastOf = () => '', groupDim = '
   return [...pending, { key: UNREAD_GROUP_KEY, kind: UNREAD_GROUP_KEY, label: UNREAD_GROUP_LABEL, items }, ...rest]
 }
 
+export const withRowLines = (groups, lineOf) => groups.map(g => ({
+  ...g,
+  items: g.items.map(item => (item.roomRow || item.pending || item.isNotice ? item : { ...item, psm: '', line: lineOf(item) })),
+}))
+
 export const withPartnerLines = (groups, lineOf) => groups.map(g => (g.key === UNREAD_GROUP_KEY ? g : {
   ...g,
   items: g.items.map(item => {

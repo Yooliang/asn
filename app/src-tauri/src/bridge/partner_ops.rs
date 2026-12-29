@@ -18,7 +18,8 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
-const KNOWN_OPS: [&str; 8] = ["info", "rename", "model", "close", "handover", "resume", "restart", "remove"];
+const INTERRUPT: &str = "interrupt";
+const KNOWN_OPS: [&str; 9] = ["info", "rename", "model", "close", "handover", "resume", "restart", "remove", "interrupt"];
 pub(crate) const DETAIL_MAX: usize = 500;
 const NEW_NAME_HINT: &str = concat!("新名字只能用英數、連字號、中文，1～", partner_name_max!(), " 字，不能以連字號開頭");
 pub(crate) const RESULT_MAX_BYTES: usize = 4096;
@@ -385,6 +386,7 @@ impl Op {
             "handover" => "換班接手".into(),
             "resume" => "喚醒視窗".into(),
             "restart" => "重開".into(),
+            INTERRUPT => crate::i18n::text("zh-Hant", "partner.interrupt", &[]),
             o => format!("不認得的動作 {}", clean(o, 20)),
         }
     }

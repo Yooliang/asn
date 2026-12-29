@@ -259,7 +259,7 @@ export type OutboxIo = {
 }
 
 export const failedText = (failures: readonly string[]): string =>
-  `${FAILED_MARK}下面的 asn 區段沒有寄出，本人沒收到。請改用 asn_send 寄：\n${failures.map(f => `- ${f}`).join('\n')}`
+  `${FAILED_MARK}下面的 asn 區段未確認寄出（可能已送到本人，也可能沒有）。先看每項的說明：說明寫可能已送到的不要重寄，確定沒寄出的才改用 asn_send 寄：\n${failures.map(f => `- ${f}`).join('\n')}`
 
 export function createOutbox(turns: ReturnType<typeof createTurns>) {
   let active: string | undefined
