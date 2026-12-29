@@ -3,7 +3,7 @@ use super::*;
 use crate::nowin::NoWindow;
 use std::sync::Arc;
 
-const ROLE: &str = "ASN_TEST_WHOLE_MACHINE_8607";
+const ROLE: &str = "WHOLE_MACHINE_8607_ROLE";
 const HERE: &str = "acct_remote::whole_machine_tests::子程序入口_那台電腦";
 
 fn put(home: &Path, rel: &str, text: &str) {

@@ -48,7 +48,6 @@ pub fn accounts_of(login: &Login) -> Vec<AccountInfo> {
     }
 }
 
-/// 讀不到登入時給 bridge.log 的一行（白話＋原因）；正常（登入或沒登入）不用記，回 None。原因是固定字串，不含檔案內容
 pub fn unreadable_line(login: &Login) -> Option<String> {
     match login {
         Login::Unreadable(why) => Some(format!("讀不到這台的 Claude 登入，這次回報不標使用中的帳號，額度列會寫帳號不明（{why}）")),
@@ -103,6 +102,22 @@ pub fn gather(home: &Path, cfg_env: Option<OsString>, library: impl FnOnce() -> 
     let login = read_in(home, cfg_env);
     let list = accounts_with_library(&login, library());
     (login, list)
+}
+
+pub async fn accounts_here(log: &impl Fn(String)) -> Result<Vec<AccountInfo>, String> {
+    static UNREADABLE_TOLD: Mutex<Option<String>> = Mutex::new(None);
+    let read = tokio::task::spawn_blocking(|| {
+        let (home, cfg_env) = live_login_paths();
+        gather(&home, cfg_env, claude_accounts::local_list)
+    });
+    let (login, accounts) = read.await.map_err(|e| format!("讀不到這台的 Claude 登入（背景工作失敗）：{e}"))?;
+    let now = unreadable_line(&login);
+    let mut told = UNREADABLE_TOLD.lock().unwrap_or_else(|e| e.into_inner());
+    if *told != now {
+        now.iter().cloned().for_each(log);
+        *told = now;
+    }
+    Ok(accounts)
 }
 
 pub(crate) async fn report_once(relay: &Arc<Relay>, log: &BridgeLog, told: &Mutex<crate::acct_remote::ReportLog>, data_dir: &Path) -> Result<serde_json::Value, String> {
