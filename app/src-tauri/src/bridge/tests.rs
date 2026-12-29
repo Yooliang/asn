@@ -2540,13 +2540,12 @@ async fn 往來記錄_超過兩百筆輪替_活檔留最近的_舊的進_archive
     let log = h.core.log.recent().join("\n");
     let live = corr_text(&h, "T-乙");
     assert!(live.contains("第 204 則") && !live.contains("第 0 則\n"), "--- 橋 log ---\n{log}");
-    assert_eq!(live.lines().filter(|l| l.starts_with('▌')).count(), 200, "--- 橋 log ---\n{log}");
+    let live_n = live.lines().filter(|l| l.starts_with('▌')).count();
+    assert!((150..=160).contains(&live_n), "活檔 {live_n} 筆，輪替應一次退到 150 筆一帶\n--- 橋 log ---\n{log}");
     let arch = h.core.cfg.handoff_dir.join("archive");
     let n: usize = std::fs::read_dir(&arch).unwrap().flatten().map(|e| std::fs::read_to_string(e.path()).unwrap().lines().filter(|l| l.starts_with('▌')).count()).sum();
-    assert_eq!(n, 5, "--- 橋 log ---\n{log}");
+    assert_eq!(live_n + n, 205, "活檔 {live_n} 筆、封存 {n} 筆，合計應為 205 筆不漏\n--- 橋 log ---\n{log}");
 }
-
-// ---- 夥伴 ID（#109）----------------------------------------------------------------------------
 
 const PID_B: &str = "p_00112233445566778899";
 
