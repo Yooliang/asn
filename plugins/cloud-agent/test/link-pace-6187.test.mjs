@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { sleep } from './_helpers.mjs'
-import { linkWorld, mailFrame } from './_link-world.mjs'
+import { issueToken, linkWorld, mailFrame } from './_link-world.mjs'
 
 let pushing = true
 const BASE = 300, STEADY = 500, PING = 100
@@ -17,8 +17,7 @@ const quick = {
   'link-core.mjs': swap('pingMs: 30000', `pingMs: ${PING}`),
 }
 const token = push => async () => new Response(JSON.stringify({ token: await freshToken(), expires_in: 1800, ...(push() ? { push: true } : {}) }))
-const { handleLinkToken, LINK_SECRET_ENV } = await import('../../../supabase/functions/_shared/link_token.ts')
-const freshToken = async () => (await (await handleLinkToken({ env: k => ({ [LINK_SECRET_ENV]: 'cloud-link-test-secret-' + 'k'.repeat(32) })[k], now: Date.now, limiter: { take: () => true } }, { id: 'cloudx', tenant_id: '0b6f3c1e-8d2a-4c57-9e41-5a7d2f90c3b8' }, false)).json()).token
+const freshToken = async () => (await (await issueToken()).json()).token
 
 const run = (name, options, fn) => test(name, async () => {
   const w = await linkWorld({ bell: true, issue: token(() => true), ...options, env: { ASN_CLOUD_LINK: '1', ASN_RECV_POLL_MS: String(BASE), ...options.env }, edit: { ...quick, ...options.edit } })

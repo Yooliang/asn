@@ -114,7 +114,9 @@ export const mailFrame = (seq, mail) => ({ v: 1, t: 'msg', seq, kind: 'mail', fm
 
 export const wholeRows = text => text.split('\n').slice(0, -1).filter(Boolean).map(l => JSON.parse(l))
 
-export async function linkWorld({ env = {}, args = [], omit = [], edit = {}, bell = false, layer = false, upgrade = true, issue = () => handleLinkToken({ env: k => ({ [LINK_SECRET_ENV]: SECRET, [LINK_INTERNAL_SECRET_ENV]: 'i'.repeat(40), [LINK_INTERNAL_URL_ENV]: 'https://relay.example.test/link/internal' })[k], now: Date.now, limiter: { take: () => true }, rpc: async fn => ({ data: fn === LINK_ACCOUNT_FN ? true : null, error: null }) }, NODE, false) } = {}) {
+export const issueToken = () => handleLinkToken({ env: k => ({ [LINK_SECRET_ENV]: SECRET, [LINK_INTERNAL_SECRET_ENV]: 'i'.repeat(40), [LINK_INTERNAL_URL_ENV]: 'https://relay.example.test/link/internal' })[k], now: Date.now, limiter: { take: () => true }, rpc: async fn => ({ data: fn === LINK_ACCOUNT_FN ? true : null, error: null }) }, NODE, false)
+
+export async function linkWorld({ env = {}, args = [], omit = [], edit = {}, bell = false, layer = false, upgrade = true, issue = issueToken } = {}) {
   const w = { ackedBeforeStored: [], home: tmp(), child: null }
   const file = name => path.join(w.home, name)
   const text = name => { try { return fs.readFileSync(file(name), 'utf8') } catch { return '' } }
