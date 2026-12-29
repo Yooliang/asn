@@ -67,3 +67,56 @@ test('#8928 看大圖：手勢接在整個看圖區，點空白不再關掉；�
   assert.ok(pane.includes('createZoom(zoom, undefined, on => { pvTall.value = on }, viewerImg)'))
   assert.match(styleCss(), /\.pv-body:not\(\.pv-doc\)\{touch-action:none/)
 })
+
+test('#8928 看大圖：慢慢捏合放開後，緊接著點一下不算雙擊、倍率留著', () => {
+  const st = { s: 1, x: 0, y: 0 }
+  let t = 0
+  const z = createZoom(st, () => t, () => {}, viewerImg)
+  const { body, blank } = rig(st)
+  const touch = (type, id, x) => ev(body, blank, { type, pointerId: id, pointerType: 'touch', clientX: x, clientY: 250 })
+  z.onPointerDown(touch('pointerdown', 1, 150))
+  z.onPointerDown(touch('pointerdown', 2, 250))
+  for (let k = 1; k <= 25; k++) {
+    t += 10
+    z.onPointerMove(touch('pointermove', 1, 150 - 2 * k))
+    z.onPointerMove(touch('pointermove', 2, 250 + 2 * k))
+  }
+  assert.ok(near(st.s, 2), JSON.stringify(st))
+  t += 10; z.onPointerUp(touch('pointerup', 1, 100))
+  t += 10; z.onPointerUp(touch('pointerup', 2, 300))
+  t += 150
+  z.onPointerDown(touch('pointerdown', 3, 300))
+  z.onPointerUp(touch('pointerup', 3, 300))
+  assert.ok(near(st.s, 2), '捏合結束不該被當成第一下點擊：' + JSON.stringify(st))
+})
+
+test('#8928 看大圖：單指慢慢拖一段再放開，不算點擊', () => {
+  const st = { s: 1, x: 0, y: 0 }
+  let t = 0
+  const z = createZoom(st, () => t, () => {}, viewerImg)
+  const { body, blank } = rig(st)
+  const touch = (type, x) => ev(body, blank, { type, pointerId: 5, pointerType: 'touch', clientX: x, clientY: 200 })
+  z.onPointerDown(touch('pointerdown', 100))
+  for (let k = 1; k <= 20; k++) z.onPointerMove(touch('pointermove', 100 + 2 * k))
+  z.onPointerUp(touch('pointerup', 140))
+  t += 100
+  z.onPointerDown(touch('pointerdown', 140))
+  z.onPointerUp(touch('pointerup', 140))
+  assert.equal(st.s, 1)
+})
+
+test('#8928 看大圖：兩指輕按就放開，接著點一下也不算雙擊', () => {
+  const st = { s: 1, x: 0, y: 0 }
+  let t = 0
+  const z = createZoom(st, () => t, () => {}, viewerImg)
+  const { body, blank } = rig(st)
+  const touch = (type, id, x) => ev(body, blank, { type, pointerId: id, pointerType: 'touch', clientX: x, clientY: 250 })
+  z.onPointerDown(touch('pointerdown', 1, 200))
+  z.onPointerDown(touch('pointerdown', 2, 210))
+  z.onPointerUp(touch('pointerup', 1, 200))
+  z.onPointerUp(touch('pointerup', 2, 210))
+  t += 100
+  z.onPointerDown(touch('pointerdown', 3, 205))
+  z.onPointerUp(touch('pointerup', 3, 205))
+  assert.equal(st.s, 1)
+})

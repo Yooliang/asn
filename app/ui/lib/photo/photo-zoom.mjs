@@ -60,6 +60,7 @@ export function createZoom(state, now = () => Date.now(), onTall = () => {}, pic
   let pinch = null
   let lastTap = null
   let moved = false
+  let multi = false
   let touchAt = -1e9
 
   let tall = false
@@ -67,9 +68,8 @@ export function createZoom(state, now = () => Date.now(), onTall = () => {}, pic
   let touched = false
 
   const set = z => { state.s = z.s; state.x = z.x; state.y = z.y }
-  const reset = () => { pts.clear(); pinch = null; lastTap = null; tall = wide = touched = false; set({ s: 1, x: 0, y: 0 }) }
+  const reset = () => { pts.clear(); pinch = null; lastTap = null; multi = false; tall = wide = touched = false; set({ s: 1, x: 0, y: 0 }) }
   const swipeScale = () => (tall && !wide ? 1 : state.s)
-  // 圖片沒縮放時的中心與大小（getBoundingClientRect 量到的是縮放後的框：中心 = 原中心 + 平移，寬 = 原寬 × 倍率）
   function geom(img) {
     const r = img.getBoundingClientRect()
     const o = (img.parentElement || img).getBoundingClientRect()
@@ -118,9 +118,10 @@ export function createZoom(state, now = () => Date.now(), onTall = () => {}, pic
     if (e.pointerType === 'touch') touchAt = now()
     touched = true
     e.preventDefault()
-    try { e.currentTarget.setPointerCapture?.(e.pointerId) } catch { /* 不支援就算了 */ }
-    pts.set(e.pointerId, { x: e.clientX, y: e.clientY })
-    moved = false
+    try { e.currentTarget.setPointerCapture?.(e.pointerId) } catch (err) { console.warn('[photo-zoom] setPointerCapture failed', err) }
+    if (!pts.size) { moved = false; multi = false }
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY })
+    if (pts.size > 1) multi = true
     if (pts.size === 2) {
       const [a, b] = [...pts.values()]
       pinch = { d: Math.max(1, dist(a, b)), s: state.s, mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2, x: state.x, y: state.y }
@@ -131,8 +132,8 @@ export function createZoom(state, now = () => Date.now(), onTall = () => {}, pic
     const img = pick(e)
     if (!p || !img) return
     const dx = e.clientX - p.x, dy = e.clientY - p.y
-    if (Math.abs(dx) + Math.abs(dy) > 3) moved = true
-    pts.set(e.pointerId, { x: e.clientX, y: e.clientY })
+    if (Math.abs(e.clientX - p.sx) + Math.abs(e.clientY - p.sy) > 3) moved = true
+    pts.set(e.pointerId, { ...p, x: e.clientX, y: e.clientY })
     if (pts.size >= 2 && pinch) {
       const [a, b] = [...pts.values()]
       const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2
@@ -148,8 +149,7 @@ export function createZoom(state, now = () => Date.now(), onTall = () => {}, pic
     if (!pts.has(e.pointerId)) return
     pts.delete(e.pointerId)
     if (pts.size < 2) pinch = null
-    if (e.type !== 'pointerup' || e.pointerType !== 'touch' || moved || pts.size) return
-    // 觸控雙擊：兩次點擊夠近、夠快
+    if (e.type !== 'pointerup' || e.pointerType !== 'touch' || moved || multi || pts.size) return
     const t = now()
     if (lastTap && t - lastTap.t <= TAP_MS && Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) <= TAP_PX) {
       lastTap = null
