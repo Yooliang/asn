@@ -113,6 +113,10 @@ pub struct Relay {
     trouble: Mutex<Option<String>>,
     #[cfg(desktop)]
     presence_link: presence_state::Link,
+    #[cfg(desktop)]
+    update_handed: crate::handed::Handed,
+    #[cfg(desktop)]
+    update_unsure: AtomicBool,
 }
 
 pub const UI_STALE_MS: u64 = 300_000;
@@ -193,6 +197,8 @@ mod presence_token_tests;
 mod presence_kind_5653_tests;
 #[cfg(test)]
 mod send_again_7111_tests;
+#[cfg(all(test, desktop))]
+mod update_again_8683_tests;
 #[cfg(test)]
 mod presence_state_tests;
 
