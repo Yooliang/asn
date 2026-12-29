@@ -1522,7 +1522,7 @@ main().then(c => process.exit(c), e => { console.error(e instanceof Fail ? e.mes
 8. 連上先報自己是哪一種端、範本的主版號與連線的協定版本（`hello`）。舊後台不會回話，不用等，照常收信。後台不認得這個版本時會斷線，`recv.log` 記一行說明（太舊、後台還沒更新、或對不上），收信自動退回門鈴與輪詢，每 10 分鐘才再試一次；說明寫的是太舊，就照第 9 節重讀這份文件、換掉腳本。
 9. `recv` 自己打後台的所有請求（例如拉信、確認收到、群組、名單、在線）也先從這條送。每次接上先送一個 `whoami` 問候，後台有回才開始這樣送，`recv.log` 記「即時連線：送東西也走這條」；沒回、斷線、或後台說這件只收一般請求，就照舊用一般請求。送到一半沒等到結果：重送不會重複的動作改用一般請求再送，其他的當成這次沒成功，不送第二次；之後 5 分鐘都用一般請求，再問候一次，沒回就每 5 分鐘再問。`send.mjs`、`room.mjs` 等其他指令照舊用一般請求，不要讓它們自己接這條：一個節點只能有一條，後接的會把 `recv` 那條擠掉。
 
-`link-core.mjs`、`link-line.mjs` 和 ASN 本體用的是同一份程式，**原樣照抄、不要改**，要更新就整份換成新版文件裡的。內嵌連線層：協定版本 1、內容指紋 30ab885a4af3。
+`link-core.mjs`、`link-line.mjs` 和 ASN 本體用的是同一份程式，**原樣照抄、不要改**，要更新就整份換成新版文件裡的。內嵌連線層：協定版本 1、內容指紋 9114a21edd5c。
 
 ```js
 import fs from 'node:fs'
@@ -1939,6 +1939,9 @@ export const LINK_STEADY_MS = 60_000
 export const LINK_MAX_FAILURES = 8
 export const LINK_REST_MS = 5 * 60_000
 export const PACE_SLOW = Object.freeze({ mail_ms: 10 * 60_000, for_ms: 150_000, pull: false })
+export const RESUME_MS = 10 * 60_000
+export const CAUGHT_MAIL_MS = 2 * 60 * 60_000
+export const PACE_CAUGHT = Object.freeze({ ...PACE_SLOW, mail_ms: CAUGHT_MAIL_MS, resume_ms: RESUME_MS })
 
 const REFUSED = new Set([401, 403, 404])
 export const socketOrigin = base => {
@@ -2082,14 +2085,30 @@ export function createLinkLine({
 }
 
 const normal = pull => ({ mail_ms: null, for_ms: 0, pull })
+const NEWS_KEYS = ['changed', 'pending']
+const newsPart = p => Object.fromEntries(NEWS_KEYS.filter(k => Array.isArray(p?.[k]) && p[k].length).map(k => [k, p[k].filter(x => typeof x === 'string')]))
 
-export function createLinkPace({ steadyMs, now, show, since = (at, t) => t - at, tell = () => {} }) {
+export function createLinkPace({ steadyMs, now, show, since = (at, t) => t - at, tell = () => {}, freshKinds = [] }) {
   let listenFrom = now()
   let calmFrom = null
   let beatAt = 0
   let unanswered = false
   let leading = false
   let slow = false
+  let caught = false
+  let caughtTold = false
+  const slowPace = () => (caught ? PACE_CAUGHT : PACE_SLOW)
+  const send = p => {
+    const news = newsPart(p)
+    if (!Object.keys(news).length) return
+    show(news)
+    if (leading) tell(news)
+  }
+  const fresh = () => {
+    const on = leading && slow && caught
+    if (on && !caughtTold) send({ changed: [...freshKinds] })
+    caughtTold = on
+  }
   const apply = p => {
     const on = p.mail_ms !== null
     if (!on && !slow) return
@@ -2097,6 +2116,8 @@ export function createLinkPace({ steadyMs, now, show, since = (at, t) => t - at,
     show(p)
   }
   const restore = pull => {
+    caught = false
+    caughtTold = false
     if (leading) tell(normal(pull))
     leading = false
     apply(normal(pull))
@@ -2105,12 +2126,27 @@ export function createLinkPace({ steadyMs, now, show, since = (at, t) => t - at,
   return {
     joined() { listenFrom = now() },
     hear(p) {
+      const news = newsPart(p)
+      if (p?.mail_ms === undefined && p?.for_ms === undefined && Object.keys(news).length) { show(news); return }
       if (!(p?.mail_ms > 0)) apply(normal(p?.pull === true))
-      else if (now() - listenFrom >= steadyMs) apply(PACE_SLOW)
+      else if (now() - listenFrom >= steadyMs) { caught = p.resume_ms > 0; apply(slowPace()) }
     },
     taken() { leading = true; restore(true) },
     ready() { if (calmFrom === null) { calmFrom = now(); beatAt = calmFrom } },
-    retell() { if (slow) show(PACE_SLOW) },
+    retell() { if (slow) show(slowPace()) },
+    slow: () => slow,
+    leading: () => leading && slow,
+    caught(on) {
+      if (on === caught) return
+      caught = on
+      if (leading && slow) {
+        tell(slowPace())
+        show(slowPace())
+      }
+      fresh()
+    },
+    news(p) { if (caughtTold) send(p) },
+    told: () => caughtTold,
     lost(pull = true) { calmFrom = null; unanswered = false; restore(pull) },
     sent(frame) {
       if (frame?.t !== 'ping') return
@@ -2125,8 +2161,9 @@ export function createLinkPace({ steadyMs, now, show, since = (at, t) => t - at,
       beatAt = now()
       if (beatAt - calmFrom < steadyMs) return
       leading = true
-      tell(PACE_SLOW)
-      apply(PACE_SLOW)
+      tell(slowPace())
+      apply(slowPace())
+      fresh()
     },
   }
 }
