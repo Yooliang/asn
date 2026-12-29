@@ -97,12 +97,14 @@ pub trait Driver: Send + Sync {
     fn set_model(&self, _model: String) -> BoxFut<'_, Result<(), String>> {
         Box::pin(async { Err("這類工作者沒有原生的切換模型".to_string()) })
     }
-    /// 有人在等授權：重設「沒動靜」的計時
     fn touch(&self);
     fn start(&self) -> BoxFut<'_, Result<(), WorkerError>>;
-    /// timeout_ms：這麼久完全沒有動靜就中止；max_ms：一輪的總上限
     fn turn(&self, text: String, timeout_ms: u64, max_ms: u64) -> BoxFut<'_, Result<TurnResult, WorkerError>>;
     fn stop(&self);
+    fn interrupt(&self) -> bool {
+        self.stop();
+        false
+    }
 }
 
 #[derive(Clone)]
@@ -265,6 +267,7 @@ pub struct Worker {
     i: WorkerInit,
     st: Mutex<St>,
     start_lock: tokio::sync::Mutex<()>,
+    halt: halt::Halt,
 }
 
 pub type WorkerHandle = Arc<Worker>;
@@ -317,6 +320,7 @@ impl Worker {
             }),
             i,
             start_lock: tokio::sync::Mutex::new(()),
+            halt: Default::default(),
         })
     }
 
@@ -435,6 +439,9 @@ impl Worker {
             self.log(format!("ask: 這位工作者沒有自己的固定編號鍵，分不出回覆是給誰的，拒絕：{summary}"));
             return self.not_asked(job, summary);
         };
+        if job.is_some() && self.halt.is_pressed() {
+            return Verdict::Deny;
+        }
         let timeout = self.i.cfg.ask.timeout_ms;
         let (id, mut rx) = self.i.approvals.ask(&key, summary, targets.clone(), timeout);
         let mut lost = tokio::task::JoinSet::new();
@@ -696,6 +703,7 @@ pub(in crate::bridge) use self::fail_notice::RECEIVED;
 pub(in crate::bridge::engines) use self::fail_notice::program_name;
 use self::fail_notice::requester_for;
 mod turn_run;
+mod halt;
 mod perm_guard;
 mod aside;
 pub use self::aside::OLD_TIMER;

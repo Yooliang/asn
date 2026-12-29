@@ -10,6 +10,7 @@ mod pi;
 mod renamed;
 mod report;
 mod revoked;
+mod tips;
 mod typed;
 mod undone;
 

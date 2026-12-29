@@ -120,6 +120,9 @@ export function stripWebpMeta(b: Uint8Array): Uint8Array {
   return out;
 }
 
+const wholeWebpUnder = (b: Uint8Array, declared: unknown): declared is number =>
+  typeof declared === "number" && b.length < declared && new DataView(b.buffer, b.byteOffset).getUint32(4, true) === b.length - 8;
+
 const b64Bytes = (b64: string) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
 const bytesB64 = (b: Uint8Array) => btoa(String.fromCharCode(...b));
 
@@ -253,6 +256,7 @@ export async function handleAttachAction(
       const info = await deps.storage.info(path);
       if (!info) return err(409, "not_uploaded");
       let stored: number | null = null;
+      let uploaded = info.size;
       if (mimeBase(info.mime) === "image/webp" && info.size <= ATTACH_KINDS.image.maxBytes) {
         const bytes = await deps.storage.read(path);
         if (!bytes) return err(500, "storage_unavailable");
@@ -269,9 +273,13 @@ export async function handleAttachAction(
           if (!(await deps.storage.write(path, clean))) return err(500, "storage_unavailable");
           console.log(action, "webp_metadata_removed", meta.join(","));
           stored = clean.length;
+        } else if (wholeWebpUnder(bytes, peek.data?.bytes)) {
+          console.log(action, "webp_metadata_removed_before");
+          stored = bytes.length;
+          uploaded = peek.data.bytes;
         }
       }
-      const args = { p_node: me.id, p_id: params.id, p_bytes: info.size, p_mime: mimeBase(info.mime) };
+      const args = { p_node: me.id, p_id: params.id, p_bytes: uploaded, p_mime: mimeBase(info.mime) };
       const { data, error } = await deps.rpc("asn_relay_attach_commit", stored === null ? args : { ...args, p_stored_bytes: stored });
       if (error && stored !== null && rpcMissing(error)) {
         console.error(action, "stored_bytes_rpc_missing");

@@ -3,7 +3,7 @@ import { test, mock, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { CODE_TEXT, MODEL_PICK_ERR, NO_MODEL_REPORTED_TEXT, buildLaunchRequest, launchErrorText, launchFormError, launchProgressView, modelUsedOf } from '../../ui/lib/mobile/mobile-launch.mjs'
-import { launchModelView, pickKeptWhenShown, pickedModel, remoteLaunchModelChoice, usedModelLabel } from '../../ui/lib/launch/remote-launch-models.mjs'
+import { launchModelView, pickKeptWhenShown, pickedModel, remoteLaunchModelChoice, remoteModelVendors, usedModelLabel } from '../../ui/lib/launch/remote-launch-models.mjs'
 import { createModelLoader } from '../../ui/lib/launch/local-models.mjs'
 import { acpListVendor, acpListWhere } from '../../ui/lib/partner/partner-ops-ui.mjs'
 import { collectLaunchModelUsed } from '../../ui/lib/partner/partner-launch-notify.mjs'
@@ -46,6 +46,20 @@ test('那台沒有回報 launch_model：不出下拉，只寫一句說明（不�
       const c = remoteLaunchModelChoice(l, r, run)
       assert.equal(c.show, false); assert.equal(c.note, NONE_TEXT); assert.deepEqual(c.models, [])
     }
+  }
+})
+
+test('#1917 哪幾家能選由那台說了算：舊版沒回這一項只當 Claude、Gemini 能選；說能選的才出下拉', () => {
+  assert.deepEqual(remoteModelVendors(goldenLauncher({ launch_model_vendors: GOLDEN.launch_model_vendors })), GOLDEN.launch_model_vendors)
+  for (const launch_model_vendors of [undefined, null, 'grok']) assert.deepEqual(remoteModelVendors(launcher({ launch_model_vendors })), ['claude', 'gemini'])
+  assert.deepEqual(remoteModelVendors(launcher({ launch_model: false, launch_model_vendors: ['claude'] })), [])
+  const NOT_TAKEN_TEXT = '那台電腦現在不能替這一家選型號，會用它自己的設定'
+  const pick = (launch_model_vendors, id, run) => remoteLaunchModelChoice(launcher({ launch_model_vendors }), row(id), run)
+  assert.equal(pick(undefined, 'codex', 'term').show, false)
+  assert.equal(pick(['codex'], 'codex', 'term').show, true)
+  for (const [id, run] of [['claude', 'term'], ['gemini', 'acp']]) {
+    assert.equal(pick(undefined, id, run).show, true)
+    assert.deepEqual([pick(['codex'], id, run).show, pick(['codex'], id, run).note], [false, NOT_TAKEN_TEXT])
   }
 })
 
@@ -360,17 +374,16 @@ test('接線：手機開新夥伴有型號下拉與「再查一次」、電腦�
   assert.match(track, /label = usedModelLabel\(launcherOf\(\), used\)/, '顯示名用那台的清單查')
   assert.match(list, /trackLaunch\(t, \{\n\s*api, friends: \(\) => friends\.value, launcherOf: \(\) => remoteLaunchers\.value\[t\.node\],/, '清單是那台回報的')
   assert.match(list, /remoteLaunchModelChoice\(dlgRemoteLauncher\.value, dlgRow\.value, dlgAuto\.value\.run\)/)
-  assert.match(list, /model: launchModelPick\.value \}\)/, '電腦版別台送出帶型號')
+  assert.match(list, /model = launchModelPick\.value\n[\s\S]*remoteLaunchRequest\([^\n]*, model \}\)/, '電腦版別台送出帶型號')
   assert.match(read('ui/lib/partner/partner-ops-ui.mjs'), /machinesByNode\(await props\.api\.launchers\(\)\)\[props\.friend\.node\]/, '別台工作者的清單向後台問 launchers')
 })
 
-// ---- 二審：三處「拿掉也全綠」的守門（畫面元件不好單測，照原始碼守門的老作法）----
 test('守門：電腦版送出別台前，選的型號已不在清單裡就擋下（不悄悄改成不指定型號），且擋在組請求之前', () => {
   const list = jsSource('ui/pages/list/list.js')
-  const guard = list.indexOf('if (partnerDlg.model && !launchModelPick.value) throw new Error(MODEL_PICK_ERR)')
+  const guard = list.indexOf('if (partnerDlg.model && !launchModelPick.value) { partnerDlg.error = MODEL_PICK_ERR; return }')
   assert.ok(guard > 0, '送出時要有「選了卻不在清單」的把關')
-  const build = list.indexOf('remoteLaunchRequest({ node: partnerDlg.node', guard)
-  assert.ok(build > guard && build - guard < 400, '把關要緊接在組別台請求之前')
+  const build = list.indexOf('remoteLaunchRequest({ node, profile', guard)
+  assert.ok(build > guard && list.indexOf('localLaunchRequest(auto', guard) > guard, '把關要在組這台、別台的請求之前')
 })
 
 test('守門：換電腦時型號清單重置——電腦版 watch 要盯 partnerDlg.node 並清掉兩個讀取器與兩份結果', () => {

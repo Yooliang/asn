@@ -82,6 +82,10 @@ fn parse_window(path: &Path, stem: &str, now_ms: u64, alive: &impl Fn(u32) -> bo
     })
 }
 
+fn reads_tips(home: &Path, sid: &str) -> bool {
+    read_record(&windows_dir(home).join(format!("{sid}.json"))).is_some_and(|v| v["tips"] == 1)
+}
+
 fn context_fields(v: &Value) -> (Option<u8>, Option<u64>, Option<u64>) {
     let used = v.get("contextUsed").and_then(Value::as_u64).filter(|n| *n > 0);
     let limit = v.get("contextLimit").and_then(Value::as_u64).filter(|n| *n > 0);
@@ -270,7 +274,8 @@ impl Engine for PiEngine {
     }
     fn deliver(&self, id: &str, to: &str, text: &str) -> Result<(), String> {
         let sid = self.named_window(to)?.0;
-        write_inbox(&self.home, &sid, id, to, text, PiEngine::now())?;
+        let old = (!reads_tips(&self.home, &sid)).then(|| crate::bridge::mail::tips::for_old_pi(text)).flatten();
+        write_inbox(&self.home, &sid, id, to, old.as_deref().unwrap_or(text), PiEngine::now())?;
         self.handed(id, to);
         Ok(())
     }

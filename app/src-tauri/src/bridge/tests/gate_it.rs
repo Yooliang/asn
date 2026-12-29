@@ -3,8 +3,7 @@ use super::*;
 use super::rooms_launch::{room, rmsg, set_rooms};
 use crate::bridge::forward_gate::{self, Verdict};
 
-/// 假 worker 把這個編號的訊息（原樣）呼叫 SendMessage 送給 actual，工具結果成功，然後這一輪結束
-async fn send_to(core: &mut Core, id: &str, actual: &str, tid: &str, now: u64) {
+pub(super) async fn send_to(core: &mut Core, id: &str, actual: &str, tid: &str, now: u64) {
     let (_, text) = core.fwd_probe(id).unwrap_or_else(|| panic!("橋沒有送過編號 {id}"));
     for l in ok_send_lines(tid, actual, &text) {
         core.on_worker_line(l, now).await;
@@ -20,7 +19,7 @@ fn notice_to_sender(h: &H) -> Vec<String> {
     h.fr.sent().iter().filter_map(|s| s["body"].as_str()).filter(|b| b.contains("可能已被讀取")).map(String::from).collect()
 }
 
-fn held_line(recipient: &str) -> WorkerLine {
+pub(super) fn held_line(recipient: &str) -> WorkerLine {
     WorkerLine::Line(json!({"type":"system","subtype":"informational","level":"warning","content":format!("Cross-session message held by the receiving session (recipient: @{recipient}). Claude in that session hasn't seen it.")}).to_string())
 }
 

@@ -177,3 +177,19 @@ fn _5162_這台沒有帳本_回信照舊_不會生出帳本資料夾() {
     assert_eq!((c, err.as_str()), (0, ""));
     assert!(!f.env.relay_home.join("ledger").exists());
 }
+
+#[test]
+fn _1917_讀和領_提示另外一欄_內文只有對方說的() {
+    let seat = format!("p:{ME}");
+    let f = desk(&seat);
+    let w = Ledger::at(&f.env.relay_home).writer().unwrap();
+    let tips = json!({ "v": 1, "at": "2026-12-24T00:00:00Z", "vendor": "claude", "acts": [], "status": [{ "who": "self", "quota": { "state": "ok" } }] });
+    let view = json!([{ "seq": 3, "at": "2026-12-24T00:00:01Z", "from": "u:1", "body": "第3則", "legacy_id": letter(3), "for_me": true, "tips": tips }]);
+    assert_eq!(ledger_accept(&w, &json!({ "room": ROOM }), &json!({ "views": { seat: view }, "since": 2, "seen_from": 0, "last_seq": 3, "full": false }))["ok"], true);
+    let run = |args: &[&str]| lines(&go(&f.env, args, "").1);
+    for rows in [run(&["ledger", "read", "--room", ROOM, "--from", "2", "--to", "3"]), run(&["ledger", "claim", "--room", ROOM])] {
+        let of = |seq: u64| rows.iter().find(|r| r["seq"] == json!(seq)).unwrap().clone();
+        assert!(of(3)["tips"].as_str().unwrap().contains("你自己：額度還夠"), "{rows:?}");
+        assert_eq!((of(3)["msg"]["body"].clone(), of(2).get("tips").cloned()), (json!("第3則"), None));
+    }
+}

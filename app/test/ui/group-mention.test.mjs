@@ -89,7 +89,7 @@ test('對話樣板：群組輸入框有 @ 選單，群組內文用標記後的�
   assert.match(tpl, /<ul class="mention-menu"[^>]*v-if="mention"[^>]*role="listbox"/)
   assert.match(tpl, /v-for="\(o, i\) in mention\.options"/)
   assert.match(tpl, /@input="onDraftInput"/)
-  assert.match(tpl, /v-html="bodyHtml\(shownBody\(m\)\.text, m\)"/)
+  assert.match(tpl, /v-html="bodyHtml\(shownBody\(m\)\.text, m, innerTab\(m\)\)"/)
   assert.match(chatpane, /markMentions\(renderMarkdown\(text, \{ ai: fromAi\(m\) \}\), props\.friend\?\.marks\?\.labels, props\.friend\?\.marks\?\.aiNames\)/)
   assert.doesNotMatch(tpl.slice(tpl.indexOf('mention-menu'), tpl.indexOf('mention-menu') + 600), /\.key|\.ref|member/)
   assert.match(chatpane, /function onEnter\(ev\) \{\s*if \(mention\.value\) \{ ev\.preventDefault\(\); pickMention\(\); return \}/)

@@ -46,12 +46,12 @@ export function moveDevice(keys, key, dir, { selfNode, visible } = {}) {
   return out
 }
 
-// 拖放：把 dragKey 放到 targetKey 的前面（after＝false）或後面；放到本機上＝排到非本機的第一位；拖本機或拖到自己不變
 export function reorderDevice(keys, dragKey, targetKey, after, { selfNode } = {}) {
   const full = normalizeKeys(keys).filter(k => k !== selfNode)
   if (dragKey === selfNode || dragKey === targetKey || !full.includes(dragKey)) return full
   const rest = full.filter(k => k !== dragKey)
-  if (targetKey === selfNode || !rest.includes(targetKey)) return [dragKey, ...rest]
+  if (targetKey === selfNode) return [dragKey, ...rest]
+  if (!rest.includes(targetKey)) return [...rest, dragKey]
   const i = rest.indexOf(targetKey) + (after ? 1 : 0)
   return [...rest.slice(0, i), dragKey, ...rest.slice(i)]
 }

@@ -1,5 +1,5 @@
 import type { Register } from 'claude-code'
-import { MAX_FILES, bashTargets, buildSendArgv, buildStatusArgv, guardBash, isForwarded, planAutoReply, resolveCli, resolveMailbox, sendFiles, startNotice, ownerMailFromText, trackFromText, unwrapDelivery, unwrapForwarded, STATUS_DESCRIPTION, STATUS_TEXT_HINT, type SendConfig, type StopLike, createPace } from './lib'
+import { MAX_FILES, bashTargets, buildSendArgv, buildStatusArgv, guardBash, isForwarded, planAutoReply, resolveCli, resolveMailbox, sendFiles, SEND_TIMEOUT_MS, startNotice, ownerMailFromText, trackFromText, unwrapDelivery, unwrapForwarded, STATUS_DESCRIPTION, STATUS_TEXT_HINT, type SendConfig, type StopLike, createPace } from './lib'
 import { createOutbox, createTurns, failedText, isOwner, MISSED_BODY, noticeBody, ownerNote, remindText, type Mail, type OutboxIo, type SegmentOutcome } from './turns'
 import { createLetters } from './letters'
 import { commandReply, createControl, POLL_MS, SUBMIT_AS_USER, SUBMIT_WAIT } from './control'
@@ -17,8 +17,10 @@ function outboxIo($: any, cfg: SendConfig, report?: (outcome: SegmentOutcome) =>
       const c = await findCli($, cfg)
       const built = buildSendArgv(input, c)
       if ('error' in built) return built.error
-      const r = await $.process.run(built.argv, { timeoutMs: 60000 })
-      return r.exitCode === 0 ? undefined : `exit ${r.exitCode}`
+      const r = await $.process.run(built.argv, { timeoutMs: SEND_TIMEOUT_MS })
+      if (r.exitCode === 0) return undefined
+      const detail = (r.stderr || r.stdout).trim()
+      return detail ? `exit ${r.exitCode}：${detail}` : `exit ${r.exitCode}`
     },
     sid: () => $.session.id(),
     load: key => $.store.get(key),
@@ -206,7 +208,7 @@ export const register: Register = (on, options) => {
     const files = sendFiles(e as never)
     let r = { exitCode: 0, stdout: '', stderr: '' }
     const run = async () => {
-      r = await $.process.run(built.argv, { timeoutMs: files.length ? 300000 : 60000 })
+      r = await $.process.run(built.argv, { timeoutMs: files.length ? 300000 : SEND_TIMEOUT_MS })
       return r.exitCode === 0 || r.exitCode === SENT_LACKS_FILE
     }
     const to = (sent.to ?? '').trim()
@@ -273,7 +275,7 @@ export const register: Register = (on, options) => {
         const built = buildSendArgv({ to: t.from, body, expects_reply: expectsReply, reply_to: t.id }, c)
         if ('error' in built) $.ui.log(`asn 自動回信略過：${built.error}`)
         else {
-          const r = await $.process.run(built.argv, { timeoutMs: 60000 })
+          const r = await $.process.run(built.argv, { timeoutMs: SEND_TIMEOUT_MS })
           if (r.exitCode !== 0) $.ui.log(`asn 自動回信失敗（exit ${r.exitCode}）`)
         }
       }

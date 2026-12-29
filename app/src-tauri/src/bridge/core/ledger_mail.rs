@@ -134,6 +134,9 @@ fn mail_of(room: &str, letter: &Value, to: Option<&str>) -> Option<Value> {
     }
     m["room"] = json!(room);
     m["seq"] = letter["seq"].clone();
+    if own["tips"].is_object() {
+        m["tips"] = own["tips"].clone();
+    }
     if let Some(to) = to {
         m["to_agent"] = json!(to);
     }
@@ -532,7 +535,7 @@ impl Core {
     }
 
     async fn read_page(&mut self, room: &str, since: i64) -> Result<Page, String> {
-        let got = self.relay.api("room_read", Some(json!({ "room": room, "since": since, "limit": PAGE, "by_node": true }))).await?;
+        let got = self.post_with_tips("room_read", json!({ "room": room, "since": since, "limit": PAGE, "by_node": true })).await?;
         if !got["views"].is_array() {
             return Err("the server does not read by node".into());
         }

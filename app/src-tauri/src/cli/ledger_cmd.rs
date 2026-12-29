@@ -1,6 +1,7 @@
 use super::caller::{find_caller, identity, partner_for_reading, Caller};
 use super::env::Env;
 use super::{Fail, Io, R};
+use crate::bridge::mail::tips::TipTexts;
 use crate::ledger_desk::{ledger_answered, ledger_claim, ledger_list, ledger_mark, ledger_read};
 use crate::ledger_files::Ledger;
 use crate::partner::id::PartnerId;
@@ -12,7 +13,7 @@ const USAGE: &str = "用法（讀這台電腦上的收信帳本，只看得到�
   asn ledger claim --room <對話編號> [--by <領取編號>]           領下一批：前文、要重做的、新的；同一個領取編號再領一次就是延長
   asn ledger done  --room <對話編號> --by <領取編號> --seq <序號> ...
   asn ledger fail  --room <對話編號> --by <領取編號> --seq <序號> ... [--why <原因>] [--soon]
-輸出一行一筆 JSON。領了要在 10 分鐘內做完或再領一次，不然別人可以重領；四次都沒做完就不再重試。
+輸出一行一筆 JSON；tips 是 ASN 給你的提示，msg.body 才是對方說的話。領了要在 10 分鐘內做完或再領一次，不然別人可以重領；四次都沒做完就不再重試。
 結束碼：0 成功、1 用法、2 認不出呼叫者、3 不是成員或這一則不能這樣標記、4 帳本讀寫失敗。";
 
 #[derive(Debug, Default, PartialEq)]
@@ -88,17 +89,30 @@ fn new_claim_id() -> String {
     format!("cli-{:08x}{:08x}", crate::relay::jitter_rand(), crate::relay::jitter_rand())
 }
 
+fn with_tips(mut row: Value, texts: &mut TipTexts) -> Value {
+    let tips = row["own"].get("tips").cloned().unwrap_or_default();
+    if let Some(shown) = tips["vendor"].as_str().and_then(|vendor| texts.section(&tips, vendor)) {
+        row["tips"] = json!(shown);
+        if let Some(sent) = row["msg"]["body"].as_str() {
+            row["msg"]["body"] = json!(texts.shown_body(sent, &tips));
+        }
+    }
+    row
+}
+
 pub fn act(ledger: &Ledger, member: &str, a: &Req, now: i64) -> R<Vec<Value>> {
     let book = json!({ "room": a.room });
+    let mut texts = TipTexts::at(ledger.root.parent().unwrap_or(&ledger.root));
     let rows = |v: &Value, kind: &str| v[kind].as_array().into_iter().flatten().map(|m| json!({ "kind": kind, "seq": m["seq"], "msg": m["msg"], "own": m["own"] })).collect::<Vec<_>>();
     match a.verb.as_str() {
         "list" => Ok(checked(ledger_list(ledger, member))?["rooms"].as_array().cloned().unwrap_or_default()),
-        "read" => Ok(rows(&checked(ledger_read(ledger, &book, member, &json!({ "from": a.from, "to": a.to })))?, "messages")),
+        "read" => Ok(rows(&checked(ledger_read(ledger, &book, member, &json!({ "from": a.from, "to": a.to })))?, "messages").into_iter().map(|row| with_tips(row, &mut texts)).collect()),
         "claim" => {
             let by = a.by.clone().unwrap_or_else(new_claim_id);
             let got = checked(ledger_claim(ledger, &book, member, &by, now))?;
             let mut out = vec![json!({ "kind": "claim", "by": by, "claimed": got["claimed"], "until": got["until"], "more": got["more"] })];
-            out.extend(["context", "again", "fresh"].into_iter().flat_map(|k| rows(&got, k)));
+            out.extend(rows(&got, "context"));
+            out.extend(["again", "fresh"].into_iter().flat_map(|k| rows(&got, k)).map(|row| with_tips(row, &mut texts)));
             Ok(out)
         }
         verb => {
