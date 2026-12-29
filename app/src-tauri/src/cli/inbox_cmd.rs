@@ -13,7 +13,7 @@ use crate::bridge::mail::{escape_body, head_name, is_person_mail, sender_line, M
 use crate::bridge::rooms::room_text_for_window;
 use crate::bridge::mail::tips::TipTexts;
 use crate::inbox_mode as im;
-use crate::inbox_mode::book::{finish, shelved, Shelved};
+use crate::inbox_mode::book::{finish, shelved, Reading, Shelved};
 use serde_json::{json, Value};
 
 const USAGE: &str = "用法：
@@ -67,6 +67,10 @@ fn shown(mut letter: Shelved, texts: &mut TipTexts) -> Value {
         letter.record["tips"] = json!(section);
     }
     letter.record
+}
+
+fn tell_broken(broken: &[(String, String)], io: &mut Io<'_>) {
+    broken.iter().for_each(|(room, why)| io.errln(&format!("對話 {room} 的收信帳本讀不到（{why}）")));
 }
 
 fn done_in_ledger(env: &Env, letters: &[Shelved], want: &str) -> Result<Option<String>, String> {
@@ -123,7 +127,7 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
             return Err(Fail::new(1, format!("--done 後面要給信件 id\n{USAGE}")));
         }
         let mut bad = 0;
-        let letters = shelved(&env.relay_home, &dir, crate::heartbeat::now_ms(), true).letters;
+        let Reading { letters, broken } = shelved(&env.relay_home, &dir, crate::heartbeat::now_ms(), true);
         let stored: Vec<String> = im::all_mails(&dir).iter().filter_map(|m| m["id"].as_str().map(String::from)).collect();
         let only_ledger: Vec<Shelved> = letters.into_iter().filter(|l| !stored.contains(&l.id)).collect();
         for want in &a.done {
@@ -145,6 +149,9 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
                 }
             }
         }
+        if bad > 0 {
+            tell_broken(&broken, io);
+        }
         return Ok(if bad > 0 { 1 } else { 0 });
     }
     let running = super::caller::identity(env, false).map_or(true, |i| lock::foreign_holder(&i.work_dir, env.self_pid, lock::holder_alive(&i.work_dir)).is_some());
@@ -154,9 +161,7 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
     let mut done = im::done_ids(&dir);
     let mut mails = im::all_mails(&dir);
     let book = shelved(&env.relay_home, &dir, crate::heartbeat::now_ms(), a.all);
-    for (room, why) in &book.broken {
-        io.errln(&format!("對話 {room} 的收信帳本讀不到（{why}）"));
-    }
+    tell_broken(&book.broken, io);
     if !book.letters.is_empty() {
         let mut texts = TipTexts::at(&env.relay_home);
         let stored: std::collections::HashSet<String> = mails.iter().filter_map(|m| m["id"].as_str().map(String::from)).collect();

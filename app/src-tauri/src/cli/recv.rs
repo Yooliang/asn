@@ -130,8 +130,8 @@ pub fn peek_line(v: &Value, count_only: bool) -> String {
     format!("{{\"count\":{count},\"messages\":[{}]}}", items.join(","))
 }
 
-fn still_unread(mut v: Value, home: &std::path::Path) -> Value {
-    let stand = stands(home, now_ms());
+async fn still_unread(mut v: Value, home: &std::path::Path) -> Value {
+    let stand = stands(home, now_ms()).await;
     let over = |m: &Value| m["id"].as_str().and_then(|id| stand.get(id)) == Some(&Stand::Over);
     let Some(messages) = v["messages"].as_array_mut() else { return v };
     let before = messages.len();
@@ -185,13 +185,13 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
                 Fail::new(4, format!("查詢未讀失敗：{}", explain(e)))
             }
         })?;
-        io.outln(&peek_line(&still_unread(v, &env.relay_home), a.count_only));
+        io.outln(&peek_line(&still_unread(v, &env.relay_home).await, a.count_only));
         return Ok(0);
     }
     let mut printed: crate::key_tables::MailIdSet = HashSet::new();
 
     let mut texts = TipTexts::at(&env.relay_home);
-    let mut shelf = Shelf::of(env, &me);
+    let mut shelf = Shelf::of(env, &me).await;
     macro_rules! pull_shelf {
         () => {{
             let said = std::sync::Mutex::new(vec![]);
@@ -219,14 +219,16 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
                 }
                 let mut said = vec![];
                 let got = texts.fetch(&rl, &format!("inbox&agent={q}"), None, now_ms(), &mut |l: &str| said.push(l.to_string())).await;
-                said.iter().for_each(|l| io.errln(l));
+                let told = std::sync::Mutex::new(said);
+                shelf.wipe_if_removed(&got, &|l: &str| told.lock().unwrap_or_else(|p| p.into_inner()).push(l.to_string())).await;
+                told.into_inner().unwrap_or_else(|p| p.into_inner()).iter().for_each(|l: &String| io.errln(l));
                 let v = got?;
                 let mails = v.get("messages").and_then(Value::as_array).cloned().unwrap_or_default();
                 let in_rooms = mails.iter().any(|m| m["room"].is_string());
                 if in_rooms && !early {
                     late = pull_shelf!().err();
                 }
-                let elsewhere = if in_rooms { stands(&env.relay_home, now_ms()) } else { Default::default() };
+                let elsewhere = if mails.is_empty() { Default::default() } else { stands(&env.relay_home, now_ms()).await };
                 let mut ids: Vec<String> = vec![];
                 for m in mails {
                     if !m.get("to_agent").and_then(Value::as_str).is_some_and(|t| crate::bridge::name_gate::same_name(t, &me.name)) {

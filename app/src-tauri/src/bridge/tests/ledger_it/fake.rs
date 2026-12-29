@@ -140,7 +140,7 @@ impl DmFake {
             "room_read" | "room_delivered" | "room_ack" => {
                 let window = body["as_agent"].as_str();
                 let key = window.map_or("n:T".to_string(), |w| format!("n:T/{w}"));
-                let seat = self.rooms.get_mut(&room)?.seats.iter_mut().find(|(id, s)| **id == key || window == Some(s.label.as_str()))?.1;
+                let Some((_, seat)) = self.rooms.get_mut(&room)?.seats.iter_mut().find(|(id, s)| **id == key || window == Some(s.label.as_str())) else { return Some((403, json!({ "error": "not_member" }))) };
                 match action {
                     "room_read" => seat.read = seat.read.max(body["since"].as_u64()? + 1),
                     "room_delivered" => seat.delivered = seat.delivered.max(body["upto"].as_u64()?),

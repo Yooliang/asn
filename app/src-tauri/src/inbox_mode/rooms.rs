@@ -106,7 +106,7 @@ async fn pull_member<A: MailApi>(
         msgs.sort_by_key(|m| seq_of(m));
         for m in &msgs {
             let mail = seats.mail_id(id, seq_of(m), member);
-            if m.get("for_me").and_then(Value::as_bool) == Some(true) && !wake_hold(m) && !store.has(&mail) && store.elsewhere(&mail).is_none() {
+            if m.get("for_me").and_then(Value::as_bool) == Some(true) && !wake_hold(m) && !store.has(&mail) && store.elsewhere(&mail).await.is_none() {
                 if let Err(e) = store.append(&mail, &record_of(room, (&mail, member), m, &now_iso())) {
                     save(cursors, cur);
                     return Err(format!("#{} inbox write failed: {e}", seq_of(m)));

@@ -4,17 +4,17 @@ use crate::bridge::mail::tips::TipTexts;
 use crate::bridge::name_gate::same_name;
 use crate::ledger_cloud::settled;
 use crate::ledger_desk::{ledger_mailbox, ledger_mark};
-use crate::ledger_files::Access;
+use crate::ledger_files::{Access, Ledger};
 use crate::ledger_hand::{ledger_take, ledger_waiting};
-use crate::ledger_rooms::{book, failed, mail_of, pairs_by_room, Ask, Kind, LedgerRooms, Say, Wire};
+use crate::ledger_rooms::{book, failed, mail_of, off_thread, pairs_by_room, Ask, Kind, LedgerRooms, Say, Wire};
 use crate::relay::{encode_component, Relay};
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 const LOOK_AGAIN: Duration = Duration::from_millis(100);
-const LOOKS: usize = 30;
+const LOOK_FOR: Duration = Duration::from_secs(3);
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub(super) enum Stand {
@@ -29,6 +29,7 @@ pub(super) struct Shelf {
     partner: Option<String>,
     by: String,
     here: HashSet<String>,
+    wait_until: Instant,
 }
 
 pub(super) struct Desk<'a> {
@@ -40,9 +41,9 @@ pub(super) struct Desk<'a> {
     pub(super) log: Say<'a>,
 }
 
-pub(super) fn stands(home: &Path, now: u64) -> HashMap<String, Stand> {
+pub(super) async fn stands(home: &Path, now: u64) -> HashMap<String, Stand> {
     let ledger = LedgerRooms::at(home).ledger;
-    let all = ledger_mailbox(&ledger, now as i64, true);
+    let all = off_thread(move || ledger_mailbox(&ledger, now as i64, true)).await.unwrap_or_default();
     let stand = |l: &Value| match l["phase"].as_str() {
         Some("done" | "failed") => Stand::Over,
         Some("held") => Stand::Held,
@@ -52,14 +53,18 @@ pub(super) fn stands(home: &Path, now: u64) -> HashMap<String, Stand> {
 }
 
 impl Shelf {
-    pub(super) fn of(env: &Env, me: &Caller) -> Shelf {
-        let mut rooms = LedgerRooms::at(&env.relay_home);
-        rooms.remember_windows();
-        Shelf { rooms, window: me.name.clone(), partner: partner_for_reading(env, me).map(|p| format!("p:{p}")), by: format!("recv-{}", std::process::id()), here: HashSet::new() }
+    pub(super) async fn of(env: &Env, me: &Caller) -> Shelf {
+        let mut rooms = LedgerRooms::at(&env.relay_home).sweeping_first();
+        rooms.remember().await;
+        Shelf { rooms, window: me.name.clone(), partner: partner_for_reading(env, me).map(|p| format!("p:{p}")), by: format!("recv-{}", std::process::id()), here: HashSet::new(), wait_until: Instant::now() }
     }
 
     pub(super) fn expected(&self) -> bool {
         self.rooms.expected()
+    }
+
+    pub(super) async fn wipe_if_removed<T>(&mut self, answer: &Result<T, String>, log: Say<'_>) {
+        self.rooms.wipe_if_removed(answer, log).await;
     }
 
     pub(super) fn has(&self, mail: &Value) -> bool {
@@ -95,9 +100,7 @@ impl Shelf {
     }
 
     async fn pull_rooms(&mut self, desk: &mut Desk<'_>, list: &Value, writing: bool) {
-        if !writing {
-            self.rooms.remember_windows();
-        }
+        self.wait_until = Instant::now() + LOOK_FOR;
         for (room, seats) in &pairs_by_room(list) {
             if seats.iter().all(|s| s["key"].as_str().and_then(|k| self.is_mine(k)) == Some(false)) {
                 continue;
@@ -115,16 +118,22 @@ impl Shelf {
         if writing {
             let wire = &mut Wire { api: desk.relay, texts: &mut *desk.texts, now: desk.now, log: desk.log };
             self.rooms.collect(wire, room, ask).await?;
-            if seats.iter().any(|s| s["key"].as_str().is_some_and(|k| self.is_mine(k).is_none())) {
+            if self.unsure(seats) {
                 self.rooms.learn_windows(wire, room, last).await?;
             }
             self.rooms.uses(room, Kind::Pair);
         } else {
             self.wait_written(room, last).await?;
+            if self.unsure(seats) {
+                self.rooms.remember().await;
+            }
+        }
+        if self.unsure(seats) {
+            return Err("cannot tell whose seat this is".into());
         }
         let mut ids = Vec::new();
         for seat in seats.iter().filter(|s| s["key"].as_str().and_then(|k| self.is_mine(k)) == Some(true)) {
-            self.hand(desk, room, seat, &mut ids)?;
+            self.hand(desk, room, seat, &mut ids).await?;
         }
         if writing {
             self.rooms.report(desk.relay, room, |m| self.rooms.window_of(m), desk.log).await;
@@ -138,39 +147,56 @@ impl Shelf {
     }
 
     async fn wait_written(&self, room: &str, last: i64) -> Result<(), String> {
-        for _ in 0..LOOKS {
-            if self.rooms.ledger.room(&book(room), Access::Look).is_ok_and(|r| r.end >= last) {
+        loop {
+            let (ledger, at) = (self.rooms.ledger.clone(), book(room));
+            if off_thread(move || ledger.room(&at, Access::Look).is_ok_and(|r| r.end >= last)).await? {
                 return Ok(());
+            }
+            if Instant::now() >= self.wait_until {
+                return Err("another program writes the ledger and has not got there yet".into());
             }
             tokio::time::sleep(LOOK_AGAIN).await;
         }
-        Err("another program writes the ledger and has not got there yet".into())
     }
 
-    fn hand(&self, desk: &mut Desk<'_>, room: &str, seat: &Value, ids: &mut Vec<String>) -> Result<(), String> {
-        let (ledger, at, member, now) = (&self.rooms.ledger, book(room), seat["key"].as_str().unwrap_or_default(), desk.now as i64);
-        let passed = |v: Value| failed(&v).map_or(Ok(v.clone()), |e| Err(e.to_string()));
-        let waiting = passed(ledger_waiting(ledger, &at, member, &self.by, now))?;
+    fn unsure(&self, seats: &[&Value]) -> bool {
+        seats.iter().any(|s| s["key"].as_str().is_some_and(|k| self.is_mine(k).is_none()))
+    }
+
+    async fn local(&self, act: impl FnOnce(&Ledger, &str) -> Value + Send + 'static) -> Result<Value, String> {
+        let (ledger, by) = (self.rooms.ledger.clone(), self.by.clone());
+        let got = off_thread(move || act(&ledger, &by)).await?;
+        failed(&got).map_or(Ok(got.clone()), |e| Err(e.to_string()))
+    }
+
+    async fn hand(&self, desk: &mut Desk<'_>, room: &str, seat: &Value, ids: &mut Vec<String>) -> Result<(), String> {
+        let (at, member, now) = (book(room), seat["key"].as_str().unwrap_or_default().to_string(), desk.now as i64);
+        let mut unreadable = None;
+        let (a, m) = (at.clone(), member.clone());
+        let waiting = self.local(move |l, by| ledger_waiting(l, &a, &m, by, now)).await?;
         for letter in waiting["letters"].as_array().into_iter().flatten() {
             let seq = letter["seq"].as_i64().unwrap_or(0);
             if settled(&seat["cursor"], seq) {
                 continue;
             }
             let Some(mail) = mail_of(room, letter, Some(&self.window)) else {
-                (desk.log)(&format!("ledger: room={room} #{seq} has no sender details, left for the next pull"));
+                unreadable = Some(format!("#{seq} has no sender details"));
                 continue;
             };
-            if failed(&ledger_take(ledger, &at, member, seq, &self.by, now)).is_some() {
-                continue;
+            let (a, m) = (at.clone(), member.clone());
+            match self.local(move |l, by| ledger_take(l, &a, &m, seq, by, now)).await {
+                Err(why) if why == "taken" || why == "no_message" => continue,
+                took => drop(took?),
             }
             let id = mail["id"].as_str().unwrap_or_default().to_string();
             if desk.printed.insert(id.clone()) {
                 (desk.print)(&mail, desk.texts);
             }
-            passed(ledger_mark(ledger, &at, member, &json!({ "step": "done", "by": self.by, "seqs": [seq] }), now))?;
+            let (a, m) = (at.clone(), member.clone());
+            self.local(move |l, by| ledger_mark(l, &a, &m, &json!({ "step": "done", "by": by, "seqs": [seq] }), now)).await?;
             desk.printed.remove(&id);
             ids.push(id);
         }
-        Ok(())
+        unreadable.map_or(Ok(()), Err)
     }
 }

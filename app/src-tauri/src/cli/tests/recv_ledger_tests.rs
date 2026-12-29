@@ -165,3 +165,108 @@ fn _1917_帳本裡的信帶著提示_recv_和_inbox_都另外放_內文只有對
     let row: serde_json::Value = serde_json::from_str(&row).unwrap();
     assert_eq!((row["body"].as_str(), row["tips"].as_str().is_some_and(|t| t.contains("你自己：額度還夠"))), (Some("第2封"), true));
 }
+
+const AI: &str = "p:p_00000000000000000001";
+
+#[test]
+fn _5162_recv_後台只給夥伴編號_第一封就印_重開也認得() {
+    let w = World::start().on(&[(AI, "T-視窗甲"), (HER, "T-視窗乙")]);
+    let f = fx(&w.fake.url(), Some("T-視窗甲"));
+    w.say(HER, 1);
+    w.say(AI, 2);
+    assert_eq!(bodies(&recv(&f, &["--once"]).0), ["第2封"]);
+    assert_eq!((w.seat(AI).done.contains(&2), w.seat(HER).done.contains(&1)), (true, false));
+    w.say(AI, 3);
+    assert_eq!(bodies(&recv(&f, &["--once"]).0), ["第3封"]);
+}
+
+#[test]
+fn _5162_recv_別的程式在寫_帳本也沒說這個位子是誰的_從信箱收不漏() {
+    let w = World::start().on(&[(AI, "T-視窗甲")]);
+    let f = fx(&w.fake.url(), Some("T-視窗甲"));
+    let writer = Ledger::at(&f.env.relay_home).writer().unwrap();
+    let seat = |label: serde_json::Value| json!({ "kind": "pair", "members": [{ "id": AI, "visible_from_seq": 0, "label": label }] });
+    let row = |n: u64| {
+        let l = said(n, "T-視窗甲");
+        json!({ "seq": n, "at": l["created_at"], "from": "n:W/W-政策", "from_name": "W-政策", "trust": "member", "body": l["body"], "expects_reply": true, "legacy_id": l["id"], "for_me": true, "letter": { "from_node": "W", "from_agent": "W-政策", "to_agent": "T-視窗甲", "trust": "member" } })
+    };
+    let write = |n: u64, label: serde_json::Value| {
+        assert_eq!(ledger_sync(&writer, &json!({ "room": PAIR }), &seat(label), 1)["ok"], true);
+        assert_eq!(ledger_accept(&writer, &json!({ "room": PAIR }), &json!({ "views": { AI: [row(n)] }, "since": n - 1, "seen_from": 0, "last_seq": n, "full": false }))["ok"], true);
+        w.say(AI, n);
+    };
+    write(1, json!(null));
+    let (got, err) = recv(&f, &["--once"]);
+    assert_eq!(bodies(&got), ["第1封"], "{err}");
+    assert!(err.contains("cannot tell whose seat this is"), "{err}");
+    write(2, json!("T-視窗甲"));
+    let (got, err) = recv(&f, &["--once"]);
+    assert_eq!((bodies(&got), err.as_str()), (vec!["第2封"], ""), "名字寫進帳本就認得");
+}
+
+#[test]
+fn _5162_recv_領的時候寫不進帳本_改從信箱收_不當成別人拿走() {
+    let w = World::start().on(&[(ME, "T-視窗甲")]);
+    let f = fx(&w.fake.url(), Some("T-視窗甲"));
+    let writer = Ledger::at(&f.env.relay_home).writer().unwrap();
+    written(&writer, 1..=1);
+    w.say(ME, 1);
+    std::fs::create_dir(writer.ledger.file(PAIR, "ledger.jsonl.tmp")).ok();
+    let log = writer.ledger.file(PAIR, "ledger.jsonl");
+    std::fs::remove_file(&log).ok();
+    std::os::unix::fs::symlink("/nonexistent/asn/ledger", &log).unwrap();
+    let (got, err) = recv(&f, &["--once"]);
+    assert_eq!(bodies(&got), ["第1封"], "{err}");
+}
+
+#[test]
+fn _5162_recv_開關關掉_印過還沒回報的不重印_別人領著的不印() {
+    let w = World::start().on(&[(ME, "T-視窗甲")]);
+    let f = fx(&w.fake.url(), Some("T-視窗甲"));
+    w.say(ME, 1);
+    w.down.lock().unwrap().push("room_ack".into());
+    assert_eq!(bodies(&recv(&f, &["--once"]).0), ["第1封"]);
+    let writer = Ledger::at(&f.env.relay_home).writer().unwrap();
+    written(&writer, 2..=2);
+    assert_eq!(ledger_claim(&writer.ledger, &json!({ "room": PAIR }), ME, "cli-1", crate::heartbeat::now_ms() as i64)["claimed"], json!([2]));
+    drop(writer);
+    w.dm.lock().unwrap().on = false;
+    w.loose.lock().unwrap().extend((1..=3).map(|n| said(n, "T-視窗甲")));
+    assert_eq!(bodies(&recv(&f, &["--once"]).0), ["第3封"]);
+    assert_eq!(w.bodies("ack").last().unwrap(), &json!({ "ids": [letter_id(1), letter_id(3)] }), "領著的那封不替別人確認");
+}
+
+#[test]
+fn _5162_recv_說這台被移除就清掉帳本_不認得金鑰不清() {
+    let w = World::start().on(&[(ME, "T-視窗甲")]);
+    let f = fx(&w.fake.url(), Some("T-視窗甲"));
+    w.say(ME, 1);
+    recv(&f, &["--once"]);
+    let kept = || !events(&f.env.relay_home, PAIR).is_empty();
+    for why in [Some("unknown"), None, Some("revoked")] {
+        let mut dm = w.dm.lock().unwrap();
+        (dm.refuse, dm.refuse_reason) = (true, why);
+        drop(dm);
+        assert_eq!(go(&f.env, &["recv", "--once"], "").0, 4);
+        assert_eq!(kept(), why != Some("revoked"), "{why:?}");
+    }
+}
+
+#[test]
+fn _5162_recv_只用一次的也會跟寄件人說四次沒做完() {
+    let w = World::start().on(&[(ME, "T-視窗甲")]);
+    let f = fx(&w.fake.url(), Some("T-視窗甲"));
+    let writer = Ledger::at(&f.env.relay_home).writer().unwrap();
+    written(&writer, 1..=1);
+    w.say(ME, 1);
+    for n in (1..=4).rev() {
+        let at = crate::heartbeat::now_ms() as i64 - n * 3_600_000;
+        assert_eq!(crate::ledger_hand::ledger_take(&writer.ledger, &json!({ "room": PAIR }), ME, 1, "cli-1", at)["ok"], true);
+    }
+    drop(writer);
+    let (got, err) = recv(&f, &["--once"]);
+    assert!(got.is_empty() && !err.contains("daily trim"), "{err}");
+    recv(&f, &["--once"]);
+    assert_eq!(w.bodies("bridge_notice").len(), 1);
+    assert_eq!(w.seat(ME).done, [1]);
+}

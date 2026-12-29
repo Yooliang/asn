@@ -158,7 +158,10 @@ impl MailApi for Relay {
 
 pub async fn pull_once<A: MailApi>(api: &A, store: &mut InboxStore, now_iso: &(dyn Fn() -> String + Sync), log: &(dyn Fn(&str) + Sync)) -> Result<usize, String> {
     let v = api.call("inbox", None).await?;
-    let (acked, unwritten) = settle(api, store, v.get("messages").and_then(Value::as_array).cloned().unwrap_or_default(), now_iso, log).await?;
+    let mails = v.get("messages").and_then(Value::as_array).cloned().unwrap_or_default();
+    let full = mails.len() >= INBOX_FULL;
+    let (acked, unwritten) = settle(api, store, mails, now_iso, log).await?;
+    store.note_full(full && acked + unwritten == 0, log);
     if unwritten > 0 {
         return Err(format!("{WRITE_FAILED}: {unwritten} mail(s) not written"));
     }
@@ -166,6 +169,7 @@ pub async fn pull_once<A: MailApi>(api: &A, store: &mut InboxStore, now_iso: &(d
 }
 
 const MARKS_MS: u64 = 2_000;
+const INBOX_FULL: usize = 50;
 pub(crate) const WRITE_FAILED: &str = "inbox write failed";
 
 async fn settle<A: MailApi>(api: &A, store: &mut InboxStore, mails: Vec<Value>, now_iso: &(dyn Fn() -> String + Sync), log: &(dyn Fn(&str) + Sync)) -> Result<(usize, usize), String> {
@@ -177,13 +181,13 @@ async fn settle<A: MailApi>(api: &A, store: &mut InboxStore, mails: Vec<Value>, 
             continue;
         }
         if !store.has(&id) {
-            match store.elsewhere(&id) {
-                Some(false) => continue,
+            match store.elsewhere(&id).await {
+                Some(false) if store.book_expected() => continue,
                 Some(true) => {
                     ack_ids.push(id);
                     continue;
                 }
-                None => {}
+                _ => {}
             }
             if let Err(e) = store.append(&id, &record_of(&m, &now_iso())) {
                 log(&format!("{WRITE_FAILED} id={id}: {e} (not acked; will retry)"));

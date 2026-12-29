@@ -6,7 +6,7 @@ use crate::bridge::rooms::{wake_hold, Cursors};
 use crate::ledger_desk::{ledger_letters_in, ledger_mailbox, ledger_mark};
 use crate::ledger_files::{Access, Ledger};
 use crate::ledger_hand::ledger_take;
-use crate::ledger_rooms::{book as at, failed, mail_of, pairs_by_room, room_msg_of, Ask, Kind, LedgerRooms, Say, Seat, Wire};
+use crate::ledger_rooms::{book as at, failed, mail_of, off_thread, pairs_by_room, room_msg_of, Ask, Kind, LedgerRooms, Say, Seat, Wire};
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::path::Path;
@@ -20,6 +20,7 @@ pub(super) struct Book {
     texts: TipTexts,
     told: Option<SystemTime>,
     others: Option<HashMap<String, bool>>,
+    full: bool,
 }
 
 fn over(letter: &Value) -> bool {
@@ -94,7 +95,7 @@ fn touched(ledger: &Ledger) -> Option<SystemTime> {
 
 impl Book {
     fn at(home: &Path) -> Book {
-        Book { rooms: LedgerRooms::at(home), texts: TipTexts::at(home), told: None, others: None }
+        Book { rooms: LedgerRooms::at(home), texts: TipTexts::at(home), told: None, others: None, full: false }
     }
 
     async fn report_all<A: MailApi>(&mut self, api: &A, log: Say<'_>) {
@@ -118,14 +119,26 @@ impl InboxStore {
         self.book.as_ref().is_some_and(|b| mail["room"].as_str().is_some_and(|room| b.rooms.kind(room).is_some()))
     }
 
-    pub(super) fn elsewhere(&mut self, id: &str) -> Option<bool> {
+    pub(super) async fn elsewhere(&mut self, id: &str) -> Option<bool> {
         let Book { rooms, others, .. } = self.book.as_mut()?;
         if others.is_none() {
-            let (seats, _) = Seats::load(&self.dir);
-            let all = ledger_mailbox(&rooms.ledger, crate::heartbeat::now_ms() as i64, true);
-            *others = Some(all["letters"].as_array().into_iter().flatten().map(|l| (letter_id(&seats, l), over(l))).collect::<HashMap<_, _>>());
+            let (ledger, dir) = (rooms.ledger.clone(), self.dir.clone());
+            let read = off_thread(move || {
+                let (seats, _) = Seats::load(&dir);
+                let all = ledger_mailbox(&ledger, crate::heartbeat::now_ms() as i64, true);
+                all["letters"].as_array().into_iter().flatten().map(|l| (letter_id(&seats, l), over(l))).collect::<HashMap<_, _>>()
+            });
+            *others = Some(read.await.unwrap_or_default());
         }
         others.as_ref()?.get(id).copied()
+    }
+
+    pub(super) fn note_full(&mut self, stuck: bool, log: Say<'_>) {
+        let Some(book) = self.book.as_mut() else { return };
+        if stuck && !std::mem::replace(&mut book.full, stuck) {
+            log("ledger: the inbox only returns letters the ledger already holds, newer ones without a ledger wait until some are done");
+        }
+        book.full = stuck;
     }
 
     pub(super) async fn follow_book<A: MailApi>(&mut self, api: &A, list: &Value, now: u64, log: Say<'_>) {
@@ -136,7 +149,7 @@ impl InboxStore {
             return;
         }
         if !was {
-            rooms.remember_windows();
+            rooms.remember().await;
         }
         let pairs = pairs_by_room(list);
         rooms.leave(Kind::Pair, |room| pairs.contains_key(room), now).await;
@@ -178,8 +191,8 @@ impl InboxStore {
 
     async fn import_stored(&mut self, room: &str, now: u64, log: Say<'_>) {
         let Some(Book { rooms, .. }) = self.book.as_ref().filter(|b| b.rooms.kind(room).is_some()) else { return };
-        let (seats, _) = Seats::load(&self.dir);
-        let open = ledger_letters_in(&rooms.ledger, room, now as i64, false);
+        let (ledger, dir, id) = (rooms.ledger.clone(), self.dir.clone(), room.to_string());
+        let Ok((seats, open)) = off_thread(move || (Seats::load(&dir).0, ledger_letters_in(&ledger, &id, now as i64, false))).await else { return };
         for l in open["letters"].as_array().into_iter().flatten().filter(|l| wake_hold(&l["own"]) || self.seen.contains(&letter_id(&seats, l))) {
             let (at, member, seq) = (at(room), l["member"].as_str().unwrap_or_default().to_string(), l["seq"].clone());
             let got = rooms.run(move |w| ledger_mark(&w.ledger, &at, &member, &json!({ "step": "done", "by": IMPORT, "seqs": [seq] }), now as i64)).await;

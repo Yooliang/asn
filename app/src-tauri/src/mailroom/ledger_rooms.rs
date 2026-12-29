@@ -11,9 +11,9 @@ use super::ledger_hand::ledger_waiting;
 use super::ledger_pace::{SWEEP_MS, TRIM_MS};
 use super::ledger_upkeep::{ledger_purge, ledger_sweep, ledger_trim, ledger_wipe};
 use serde_json::{json, Map, Value};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 const PAGE: u64 = 100;
 const PAGES: usize = 50;
@@ -81,6 +81,16 @@ pub(crate) struct LedgerRooms {
     sweep_at: u64,
     trim_at: u64,
     wiped: bool,
+    refused: Mutex<HashSet<(String, String, String)>>,
+    ask_names: Mutex<HashSet<String>>,
+}
+
+fn held<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(|p| p.into_inner())
+}
+
+pub(crate) async fn off_thread<T: Send + 'static>(act: impl FnOnce() -> T + Send + 'static) -> Result<T, String> {
+    tokio::task::spawn_blocking(act).await.map_err(|e| e.to_string())
 }
 
 pub(crate) fn book(room: &str) -> Value {
@@ -174,7 +184,12 @@ impl LedgerRooms {
     pub(crate) fn at(home: &Path) -> LedgerRooms {
         let ledger = Ledger::at(home);
         let used = ledger.root.join("rooms").exists();
-        LedgerRooms { ledger, writer: None, on: false, used, told_busy: false, rooms: HashMap::new(), windows: HashMap::new(), seats: HashMap::new(), sweep_at: 0, trim_at: 0, wiped: false }
+        LedgerRooms { ledger, writer: None, on: false, used, told_busy: false, rooms: HashMap::new(), windows: HashMap::new(), seats: HashMap::new(), sweep_at: 0, trim_at: 0, wiped: false, refused: Default::default(), ask_names: Default::default() }
+    }
+
+    pub(crate) fn sweeping_first(mut self) -> LedgerRooms {
+        self.sweep_at = 1;
+        self
     }
 
     pub(crate) fn on(&self) -> bool {
@@ -255,14 +270,29 @@ impl LedgerRooms {
         }
     }
 
-    pub(crate) fn remember_windows(&mut self) {
-        for id in self.ledger.rooms().unwrap_or_default() {
-            let Ok(room) = self.ledger.room(&book(&id), Access::Look) else { continue };
-            for (member, seat) in room.seats.iter().filter(|(m, s)| m.starts_with("p:") && s["left_at_seq"].is_null()) {
-                if let Some(label) = seat["label"].as_str() {
-                    let window = label.split_once('~').map_or(label, |(_, w)| w);
-                    self.windows.entry(member.clone()).or_insert_with(|| window.to_string());
+    pub(crate) async fn remember(&mut self) {
+        let ledger = self.ledger.clone();
+        let read = off_thread(move || {
+            let (mut kinds, mut windows) = (Vec::new(), Vec::new());
+            for id in ledger.rooms().unwrap_or_default() {
+                let Ok(room) = ledger.room(&book(&id), Access::Look) else { continue };
+                let live = || room.seats.iter().filter(|(_, s)| s["left_at_seq"].is_null());
+                for (member, label) in live().filter(|(m, _)| m.starts_with("p:")).filter_map(|(m, s)| Some((m, s["label"].as_str()?))) {
+                    windows.push((member.clone(), label.split_once('~').map_or(label, |(_, w)| w).to_string()));
                 }
+                if live().next().is_some() {
+                    kinds.push((id, if room.kind == "group" { Kind::Group } else { Kind::Pair }));
+                }
+            }
+            (kinds, windows)
+        });
+        let (kinds, windows) = read.await.unwrap_or_default();
+        for (member, window) in windows {
+            self.windows.entry(member).or_insert(window);
+        }
+        if self.on {
+            for (room, kind) in kinds {
+                self.rooms.entry(room).or_insert(kind);
             }
         }
     }
@@ -290,9 +320,10 @@ impl LedgerRooms {
         let mut woken = Vec::new();
         let Ask { kind, name, members, cursors, starts, mut last } = ask;
         let mut got = self.sit(kind, room, json!({ "name": name, "members": members, "cursors": cursors, "starts": starts }), wire.now).await?;
+        let mut names = held(&self.ask_names).remove(room);
         for _ in 0..PAGES {
             let since = got["written_seq"].as_i64().unwrap_or(0);
-            if since >= last && got["pull"] != true {
+            if since >= last && got["pull"] != true && !std::mem::take(&mut names) {
                 break;
             }
             let page = self.read_page(wire, room, since).await?;
@@ -391,9 +422,14 @@ impl LedgerRooms {
                 log(&format!("ledger: room={room} cannot report for {member}: no window name known yet"));
                 continue;
             };
-            match tell(api, kind, json!({ "room": room, "as_agent": Some(window).filter(|w| !w.is_empty()) }), &owe).await {
+            match tell(api, kind, json!({ "room": room, "as_agent": Some(window.as_str()).filter(|w| !w.is_empty()) }), &owe).await {
                 Ok(()) => drop(sent.insert(member, owe)),
-                Err(e) => log(&format!("ledger: report failed room={room} member={member}: {e}")),
+                Err(e) => {
+                    log(&format!("ledger: report failed room={room} member={member}: {e}"));
+                    if http_status(&e) == Some(403) && held(&self.refused).insert((room.to_string(), member, window)) {
+                        held(&self.ask_names).insert(room.to_string());
+                    }
+                }
             }
         }
         if !sent.is_empty() {
@@ -446,11 +482,14 @@ impl LedgerRooms {
                 Err(e) => e,
             })
             .await;
-        log(&format!("ledger: daily trim {done}"));
+        if failed(&done).is_some() || done["rooms"] != json!([]) || done["purged"]["rooms"] != json!({}) || done["purged"]["broken"].as_object().is_some_and(|b| !b.is_empty()) {
+            log(&format!("ledger: daily trim {done}"));
+        }
     }
 
     pub(crate) async fn tell_gave_up<A: MailApi>(&self, api: &A, room: &str, member: &str, seq: i64, log: Say<'_>) {
-        let letters = ledger_letters_in(&self.ledger, room, 0, true);
+        let (ledger, id) = (self.ledger.clone(), room.to_string());
+        let letters = off_thread(move || ledger_letters_in(&ledger, &id, 0, true)).await.unwrap_or_default();
         let find = |l: &&Value| l["member"] == member && l["seq"] == seq && l["kind"] != "group";
         let Some(letter) = letters["letters"].as_array().into_iter().flatten().find(find) else { return };
         let Some(mail) = mail_of(room, letter, letter["label"].as_str()).as_ref().and_then(Mail::from_json).filter(|m| !m.is_system_notice()) else { return };

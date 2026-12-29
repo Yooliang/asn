@@ -90,8 +90,8 @@ async fn _5162_開關關著_問的事和順序照舊_不建帳本資料夾() {
     w.loose.lock().unwrap().push(said(1, "T-收件匣"));
     w.team(json!([{ "member": KEY, "read_seq": 0 }]), vec![mention(1, &["T-收件匣"])]);
     let mut h = host();
-    h.round(&w).await;
-    h.round(&w).await;
+    let _ = h.round(&w).await;
+    let _ = h.round(&w).await;
     assert_eq!(w.fake.actions(), ["inbox", "ack", "room_list", "room_read", "inbox", "room_list"]);
     assert_eq!(h.filed(), ["第1封", "群組第1則"]);
     assert!(!h.home.join("ledger").exists(), "開關關著不碰帳本");
@@ -107,7 +107,7 @@ async fn _5162_後台真的回的那一份_從帳本列出來的和舊信箱存�
     let new = World::start();
     *new.dm.lock().unwrap() = DmFake { on: true, replay: Some(real.clone()), ..Default::default() };
     let mut after = host();
-    after.round(&new).await;
+    let _ = after.round(&new).await;
     let stored: Vec<Value> = all_mails(&before.dir).into_iter().map(|mut m| { m.as_object_mut().unwrap().remove("received_at"); m }).collect();
     let listed: Vec<Value> = after.letters(false).into_iter().map(|l| l.record).collect();
     assert_eq!(listed.len(), 5);
@@ -121,15 +121,15 @@ async fn _5162_先寫進帳本才說送達_做完才說處理好_重開不重收
     let mut h = Host::opened(&w).await;
     w.say(ME, 1);
     w.say(ME, 2);
-    h.round(&w).await;
+    let _ = h.round(&w).await;
     assert_eq!(h.open(), ["第1封", "第2封"]);
     assert_eq!((w.seat(ME).delivered, w.seat(ME).done), (2, vec![]), "收下只算送達");
     assert!(h.filed().is_empty() && w.fake.of("ack").is_empty());
     h.done("第1封");
-    h.round(&w).await;
+    let _ = h.round(&w).await;
     assert_eq!((w.seat(ME).done, w.seat(ME).read), (vec![1], 1), "標完成也算看過");
     let mut h = h.again();
-    h.round(&w).await;
+    let _ = h.round(&w).await;
     assert_eq!(h.open(), ["第2封"]);
     assert_eq!(h.letters(true).iter().map(|l| l.over).collect::<Vec<_>>(), [true, false]);
 }
@@ -143,7 +143,7 @@ async fn _5162_舊信箱檔裡已經有的_帳本不再列一次() {
     assert!(h.round(&w).await.0.is_err(), "確認沒送到，後台還當沒收");
     assert_eq!((h.filed(), h.open()), (vec!["第1封".to_string()], vec![]));
     assert_eq!(events(&h.home, PAIR), [json!(["done", 1, "import"])]);
-    h.round(&w).await;
+    let _ = h.round(&w).await;
     assert_eq!(w.seat(ME).done, [1], "照帳本補說一次");
 }
 
@@ -152,7 +152,7 @@ async fn _5162_這一輪問不到有哪些對話_帳本裡的信不另存也不�
     let w = World::start().on(&[(ME, "T-收件匣")]);
     let mut h = Host::opened(&w).await;
     w.say(ME, 1);
-    h.round(&w).await;
+    let _ = h.round(&w).await;
     w.down.lock().unwrap().push("room_list".into());
     let (mail, rooms) = h.again_round(&w).await;
     assert!(mail.is_ok() && rooms.is_err());
@@ -182,7 +182,7 @@ async fn _5162_帳本寫不進去_照舊存進信箱檔再確認() {
     assert!(h.log.lock().unwrap().iter().any(|l| l.contains("not usable, its mail comes from the inbox")));
     std::fs::remove_dir(&rows).unwrap();
     w.say(ME, 2);
-    h.round(&w).await;
+    let _ = h.round(&w).await;
     assert_eq!((h.filed().len(), h.open()), (1, vec!["第2封".to_string()]), "修好就回帳本，收過的不重列");
 }
 
@@ -191,14 +191,14 @@ async fn _5162_別的程式正在寫帳本_沒看過的照舊收_不漏信() {
     let w = World::start().on(&[(ME, "T-收件匣")]);
     let mut h = host();
     let other = Ledger::at(&h.home).writer().unwrap();
-    h.round(&w).await;
+    let _ = h.round(&w).await;
     w.say(ME, 1);
     h.round(&w).await.0.unwrap();
     assert_eq!(h.filed(), ["第1封"]);
     drop(other);
-    h.round(&w).await;
+    let _ = h.round(&w).await;
     w.say(ME, 2);
-    h.round(&w).await;
+    let _ = h.round(&w).await;
     assert_eq!((h.filed().len(), h.open()), (1, vec!["第2封".to_string()]));
 }
 
@@ -275,11 +275,17 @@ async fn _5162_說這台被移除才清掉_只是斷線不清() {
     let w = World::start().on(&[(ME, "T-收件匣")]);
     let mut h = Host::opened(&w).await;
     w.say(ME, 1);
-    h.round(&w).await;
+    let _ = h.round(&w).await;
     let removed = |why: Option<&'static str>| {
         let mut dm = w.dm.lock().unwrap();
         (dm.refuse, dm.refuse_reason) = (true, why);
     };
+    w.down.lock().unwrap().push("inbox".into());
+    let (mail, _) = h.round(&w).await;
+    assert!(mail.is_err());
+    h.store.wipe_book_if_removed(&mail, &|_| {}).await;
+    assert_eq!(h.open(), ["第1封"], "後台出錯不清");
+    w.down.lock().unwrap().clear();
     for why in [Some("unknown"), None, Some("revoked")] {
         removed(why);
         let (mail, _) = h.round(&w).await;
@@ -289,18 +295,85 @@ async fn _5162_說這台被移除才清掉_只是斷線不清() {
 }
 
 #[tokio::test]
+async fn _5162_開關關掉_帳本裡沒做完的改存信箱檔並確認_不擋後面的信() {
+    let w = World::start().on(&[(ME, "T-收件匣")]);
+    let mut h = Host::opened(&w).await;
+    w.say(ME, 1);
+    w.say(ME, 2);
+    let _ = h.round(&w).await;
+    h.done("第2封");
+    w.dm.lock().unwrap().on = false;
+    w.loose.lock().unwrap().extend((1..=3).map(|n| said(n, "T-收件匣")));
+    let mut h = h.again();
+    h.round(&w).await.0.unwrap();
+    h.round(&w).await.0.unwrap();
+    assert_eq!(h.filed(), ["第1封", "第3封"], "做完的不再存");
+    assert!(w.loose.lock().unwrap().is_empty(), "都確認了，信箱空出來");
+    w.dm.lock().unwrap().on = true;
+    h.round(&w).await.0.unwrap();
+    assert_eq!((h.open(), h.filed().len()), (vec![], 2), "再打開，信箱檔有的帳本不重列");
+}
+
+#[tokio::test]
+async fn _5162_信箱回來的整頁都是帳本有的_記一行() {
+    let w = World::start().on(&[(ME, "T-收件匣")]);
+    let mut h = Host::opened(&w).await;
+    (1..=50).for_each(|n| w.say(ME, n));
+    h.round(&w).await.0.unwrap();
+    h.round(&w).await.0.unwrap();
+    let said = |h: &Host| h.log.lock().unwrap().iter().filter(|l| l.contains("the inbox only returns letters the ledger already holds")).count();
+    assert_eq!(said(&h), 1, "同一段時間只說一次");
+}
+
+#[tokio::test]
+async fn _5162_夥伴改了視窗名_下一輪問到新名字_做完的報得上去() {
+    const AI: &str = "p:p_00000000000000000001";
+    let w = World::start().on(&[(AI, "T-收件匣")]);
+    let mut h = Host::opened(&w).await;
+    w.say(AI, 1);
+    let _ = h.round(&w).await;
+    w.dm.lock().unwrap().rooms.get_mut(PAIR).unwrap().seats.get_mut(AI).unwrap().label = "T-新名字".into();
+    h.done("第1封");
+    let _ = h.round(&w).await;
+    assert!(w.seat(AI).done.is_empty(), "舊名字被退回");
+    let _ = h.round(&w).await;
+    assert_eq!(w.seat(AI).done, [1]);
+    let mut h = h.again();
+    w.say(AI, 2);
+    let _ = h.round(&w).await;
+    let reads = w.fake.of("room_read").len();
+    h.done("第2封");
+    let _ = h.round(&w).await;
+    assert_eq!((w.seat(AI).done.contains(&2), w.fake.of("room_read").len() - reads), (true, 1), "新名字記在帳本，只多說一次看過");
+}
+
+#[tokio::test]
+async fn _5162_重開之後才發現已經退出_沒做完的不再列() {
+    let w = World::start().on(&[]);
+    w.team(json!([{ "member": KEY, "read_seq": 0 }]), vec![]);
+    let mut h = Host::opened(&w).await;
+    w.team(json!([{ "member": KEY, "read_seq": 0 }]), vec![mention(1, &["T-收件匣"])]);
+    h.round(&w).await.1.unwrap();
+    assert_eq!(h.open(), ["群組第1則"]);
+    w.groups.lock().unwrap().clear();
+    let mut h = h.again();
+    h.round(&w).await.1.unwrap();
+    assert!(h.open().is_empty());
+}
+
+#[tokio::test]
 async fn _5162_四次都沒做完_跟寄件人說一次() {
     let w = World::start().on(&[(ME, "T-收件匣")]);
     let mut h = Host::opened(&w).await;
     w.say(ME, 1);
-    h.round(&w).await;
+    let _ = h.round(&w).await;
     let (book, ledger, mut now) = (json!({ "room": PAIR }), Ledger::at(&h.home), NOW as i64);
     for _ in 0..4 {
         now += 3_600_000;
         assert_eq!(crate::ledger_hand::ledger_take(&ledger, &book, ME, 1, "cli-1", now)["ok"], true);
     }
-    h.round_at(&w, now as u64 + 3_600_000).await;
-    h.round_at(&w, now as u64 + 7_200_000).await;
+    let _ = h.round_at(&w, now as u64 + 3_600_000).await;
+    let _ = h.round_at(&w, now as u64 + 7_200_000).await;
     let told = w.bodies("bridge_notice");
     assert_eq!(told.len(), 1, "{:?}", h.log.lock().unwrap());
     assert_eq!((told[0]["reply_to"].as_str().unwrap(), told[0]["body"].as_str().unwrap()), (letter_id(1).as_str(), "[收發室] 轉交給 T-收件匣 失敗：交出去四次都沒有做完，不再重試"));
