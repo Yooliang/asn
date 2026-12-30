@@ -416,3 +416,52 @@ fn _2484_收件人是_uds_位址時原樣比對_差一個字都擋() {
         assert!(matches!(check(&call(&near, &m), Some(&f)).0, Verdict::Deny(_)), "只差一點也不算同一個收件人：{near:?}");
     }
 }
+
+fn framed() -> String {
+    crate::bridge::mail::frame::sample("本人的信")
+}
+
+const FRAMED_ID: &str = "11111111-2222-3333-4444-555555555555";
+
+#[test]
+fn _9005_新格式的信_編號和抬頭讀整段標頭_不另外補編號() {
+    let text = framed();
+    assert_eq!(letter_id(&text).as_deref(), Some(FRAMED_ID));
+    assert_eq!(ensure_head_id(&text, FRAMED_ID), text);
+    let head = letter_head(&text);
+    assert!(head.starts_with("[ASN_HEAD]\n") && head.ends_with("\n[ASN_HEAD_END]") && !head.contains("第一行"), "{head}");
+    let old = format!("[RELAY 來信] trust=member from=W/甲 to=T-甲 id={A} engine=claude reply=yes  \r\n內文");
+    assert_eq!((letter_id(&old).as_deref(), letter_head(&old).as_str()), (Some(A), first_line(&old)));
+}
+
+#[test]
+fn _9005_hook_新格式_標頭任何一行被改就擋_內文不看_編號不在進行中也擋() {
+    let text = framed();
+    let hash = head_hash(&letter_head(&text));
+    let flight: crate::key_tables::MailIdTable<InflightItem> = [(FRAMED_ID.to_string(), InflightItem { to: "T-甲".into(), head: Some(hash), body: None })].into_iter().collect();
+    let verdict = |msg: &str| check(&call("T-甲", msg), Some(&flight)).0;
+    assert_eq!(verdict(&text), Verdict::Allow);
+    assert_eq!(verdict(&format!("<<<MAIL\n{text}\nMAIL>>>")), Verdict::Strip(text.clone()));
+    assert_eq!(verdict(&text.replace('\n', "  \r\n")), Verdict::Allow, "行尾空白和換行種類不算");
+    assert_eq!(verdict(&text.replace("第三行", "改過")), Verdict::Allow, "內文由整封核對管");
+    for (from, to) in [("信任等級：owner", "信任等級：member"), ("收件人：T-甲\n", ""), ("回信位址：u:3cda66252c34", "回信位址：W/乙")] {
+        let Verdict::Deny(why) = verdict(&text.replacen(from, to, 1)) else { panic!("{from}") };
+        assert_eq!(classify_deny(&why), Some(DenyKind::HeadMismatch), "{why}");
+    }
+    let Verdict::Deny(why) = verdict(&text.replacen(&format!("信件編號：{FRAMED_ID}\n"), "", 1)) else { panic!() };
+    assert_eq!(classify_deny(&why), Some(DenyKind::NoId), "{why}");
+    assert!(why.contains("[ASN_HEAD]") && why.contains("信件編號："), "{why}");
+    let Verdict::Deny(why) = verdict(&text.replacen(FRAMED_ID, B, 1)) else { panic!() };
+    assert_eq!(classify_deny(&why), Some(DenyKind::NotInFlight), "{why}");
+}
+
+#[test]
+fn _9005_整封核對_新格式的內文被改也擋() {
+    let dir = tempfile::tempdir().unwrap();
+    let text = framed();
+    write_full(dir.path(), FRAMED_ID, &text).unwrap();
+    let gate = |msg: &str| full_check::gate(dir.path(), &call("T-甲", msg), Verdict::Allow, String::new()).0;
+    assert_eq!(gate(&text), Verdict::Allow);
+    let Verdict::Deny(why) = gate(&text.replace("第三行", "改過")) else { panic!() };
+    assert_eq!(classify_deny(&why), Some(DenyKind::BodyMismatch));
+}

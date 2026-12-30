@@ -28,18 +28,8 @@ const ROOM = 'groom0000001'
 const OTHER_ROOM = 'groom0000002'
 const SECRET_LINE = '這句是內文-9f3a'
 
-let dump = null
-async function freshDb() {
-  if (!dump) {
-    const db = new PGlite()
-    try {
-      await db.exec(SUPABASE_STUBS)
-      for (const f of migrationFiles()) await db.exec(runnable(readMigration(f)))
-      dump = await db.dumpDataDir('none')
-    } finally { await db.close() }
-  }
-  return track(new PGlite({ loadDataDir: dump }))
-}
+const freshDb = async () => track(await PGlite.after([SUPABASE_STUBS,
+  ...migrationFiles().map(f => runnable(readMigration(f)))]))
 
 const WORLD = `
   insert into auth.users(id, email) values ('${U1}', 'a@x.y'), ('${U2}', 'b@x.y'), ('${U3}', 'c@x.y');
