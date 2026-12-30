@@ -36,7 +36,7 @@ test('#3521 帳號卡元件畫「雲端」格（雲端代理能回報的廠牌�
   assert.match(card, /<div class="asn-acct-devs" v-if="rows\.length \|\| hasCloud"[^>]* role="group"/, '有雲端欄的廠牌，沒有設備也畫設備欄')
   assert.match(card, /pairableVendor = computed\(\(\) => CLOUD_PAIR_VENDORS\.includes\(props\.vendor\)\)/)
   assert.match(card, /emits: \['switch', 'relogin', 'pair', 'partners'\]/)
-  assert.deepEqual(CLOUD_PAIR_VENDORS, ['claude', 'codex', 'grok', 'muse'])
+  assert.deepEqual(CLOUD_PAIR_VENDORS, ['claude', 'codex', 'gemini', 'grok', 'muse'])
   assert.match(card, /class="asn-acct-cloudstate">\{\{ CLOUD_SLOT_TEXT\.empty \}\}/)
   assert.match(card, /class="asn-acct-clouddot" role="img" :title="cloud\.text" :aria-label="cloud\.text"/)
   assert.match(read('ui/lib/settings/settings-panel.mjs'), /<asn-account-card [^>]*:cloud="cloudSlotOf\(v\.key, a\)"/)

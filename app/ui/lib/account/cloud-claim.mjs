@@ -54,7 +54,7 @@ export const CLAIM_TEXT = Object.freeze({
 export const claimTargetOf = bind => (bind ? `${CLAIM_PLATFORM[bind.vendor] ?? bind.vendor} 帳號「${bind.account}」` : '')
 export const requestAgeMin = (req, nowMs) => (req && Number.isFinite(req.ageS) ? Math.max(0, Math.floor((req.ageS + Math.max(0, nowMs - req.at) / 1000) / 60)) : null)
 
-export const CLOUD_NAME_PREFIX = Object.freeze({ claude: 'Claude 雲端', codex: 'Codex 雲端', grok: 'Grok 雲端', muse: 'Muse 雲端' })
+export const CLOUD_NAME_PREFIX = Object.freeze({ claude: 'Claude 雲端', codex: 'Codex 雲端', gemini: 'Gemini 雲端', grok: 'Grok 雲端', muse: 'Muse 雲端' })
 const NAME_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 
 export function cloudNameOf(vendor, rand = n => globalThis.crypto.getRandomValues(new Uint8Array(n))) {
