@@ -71,6 +71,7 @@ pub struct WorkerSnapshot {
     pub status: &'static str,
     pub has_session: bool,
     pub load_session: Option<bool>,
+    pub compactions: Option<u64>,
 }
 
 impl Worker {
@@ -98,6 +99,7 @@ impl Worker {
             },
             has_session: !self.i.store.get(cfg).is_empty(),
             load_session: d.as_ref().and_then(|d| d.load_session()),
+            compactions: d.as_ref().and_then(|d| d.compactions()),
         }
     }
 

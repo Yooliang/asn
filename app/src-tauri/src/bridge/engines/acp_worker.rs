@@ -94,6 +94,9 @@ pub trait Driver: Send + Sync {
     fn context_read(&self) -> ContextRead {
         ContextRead::Unheard
     }
+    fn compactions(&self) -> Option<u64> {
+        None
+    }
     fn take_spent(&self) -> Option<Spent> {
         None
     }

@@ -629,6 +629,7 @@ export function infoRows(result, friend = null) {
   } else if (modOn != null) add('ASN 外掛', modOn ? '已安裝' : '沒有安裝')
   const noLimit = friend && friend.contextPct == null && friend.contextLimit == null ? { used: friend.contextUsed } : null
   add('上下文用量', contextText(pick(r, 'context', 'context_usage')) || contextText(noLimit) || (String(engine ?? '').toLowerCase() === 'claude' ? CONTEXT_MISSING_TEXT : ''))
+  if (Number.isInteger(r.compactions) && r.compactions >= 0) add('壓縮', `已壓縮 ${r.compactions} 次`)
   const perm = r.permissions && typeof r.permissions === 'object' && !Array.isArray(r.permissions) ? r.permissions : null
   if (perm) {
     const text = ['read', 'write', 'execute', 'network'].filter(k => VERDICT_TEXT[perm[k]]).map(k => `${PERM_LABEL[k]}${VERDICT_TEXT[perm[k]]}`).join('、')

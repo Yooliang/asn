@@ -28,11 +28,12 @@ struct Cur {
     wait_until: u64,
     timers: crate::key_tables::StepIdSet,
     counted: crate::key_tables::StepIdSet,
+    compacted: crate::key_tables::StepIdSet,
 }
 
 impl Cur {
     fn new(tx: Option<oneshot::Sender<Result<TurnResult, WorkerError>>>) -> Cur {
-        Cur { tx, denied: vec![], seen: HashSet::new(), violation: None, tools: false, wait_until: 0, timers: HashSet::new(), counted: HashSet::new() }
+        Cur { tx, denied: vec![], seen: HashSet::new(), violation: None, tools: false, wait_until: 0, timers: HashSet::new(), counted: HashSet::new(), compacted: HashSet::new() }
     }
 }
 
@@ -43,17 +44,23 @@ struct Shared {
     cur: Mutex<Option<Cur>>,
     last_activity: AtomicU64,
     context: Mutex<Option<(String, u64)>>,
+    compact_count: Mutex<Option<(String, u64)>>,
     usage_told: AtomicBool,
 }
 
 impl Shared {
     fn new(sid: String) -> Shared {
-        Shared { sid: Mutex::new(sid), resume_lost: AtomicBool::new(false), rpc: Mutex::new(None), cur: Mutex::new(None), last_activity: AtomicU64::new(0), context: Mutex::new(None), usage_told: AtomicBool::new(false) }
+        Shared { sid: Mutex::new(sid), resume_lost: AtomicBool::new(false), rpc: Mutex::new(None), cur: Mutex::new(None), last_activity: AtomicU64::new(0), context: Mutex::new(None), compact_count: Mutex::new(None), usage_told: AtomicBool::new(false) }
     }
 
     fn context_read(&self) -> ContextRead {
         let sid = self.sid.lock().unwrap().clone();
         self.context.lock().unwrap().as_ref().filter(|(s, _)| *s == sid).map_or(ContextRead::Unheard, |(_, used)| ContextRead::UsedOnly(*used))
+    }
+
+    fn compactions(&self) -> u64 {
+        let sid = self.sid.lock().unwrap().clone();
+        self.compact_count.lock().unwrap().as_ref().filter(|(s, _)| *s == sid).map_or(0, |(_, n)| *n)
     }
 
     fn finish(&self, r: Result<TurnResult, WorkerError>) {
@@ -174,6 +181,27 @@ fn context_of_response(s: &Value) -> Option<u64> {
     Some(token_count(usage, "input_tokens")?.saturating_add(cached)).filter(|n| *n > 0)
 }
 
+fn count_compaction(sh: &Arc<Shared>, s: &Value) {
+    let text = |k: &str| s.get(k).and_then(Value::as_str);
+    if text("step_type") != Some("checkpoint") || text("state") != Some("DONE") {
+        return;
+    }
+    let sid = sh.sid.lock().unwrap().clone();
+    if sid.is_empty() || text("conversation_id").is_some_and(|c| !c.is_empty() && c != sid) {
+        return;
+    }
+    if let Some(step) = s.get("step_index").map(|v| v.to_string()) {
+        if !sh.cur.lock().unwrap().as_mut().is_some_and(|c| c.compacted.insert(step)) {
+            return;
+        }
+    }
+    let mut g = sh.compact_count.lock().unwrap();
+    match g.as_mut() {
+        Some((owner, n)) if *owner == sid => *n = n.saturating_add(1),
+        _ => *g = Some((sid, 1)),
+    }
+}
+
 fn on_step(sh: &Arc<Shared>, a: &DriverArgs, s: Value) {
     if let Some(conv) = s.get("conversation_id").and_then(Value::as_str).filter(|c| !c.is_empty()) {
         let mut g = sh.sid.lock().unwrap();
@@ -182,6 +210,7 @@ fn on_step(sh: &Arc<Shared>, a: &DriverArgs, s: Value) {
         }
     }
     totals::count_step(sh, a, &s);
+    count_compaction(sh, &s);
     if let Some(used) = context_of_response(&s) {
         let sid = sh.sid.lock().unwrap().clone();
         if s.get("conversation_id").and_then(Value::as_str).is_none_or(|c| c.is_empty() || c == sid) {
@@ -301,6 +330,9 @@ impl Driver for AgyDriver {
     }
     fn context_read(&self) -> ContextRead {
         self.sh.context_read()
+    }
+    fn compactions(&self) -> Option<u64> {
+        Some(self.sh.compactions())
     }
     fn touch(&self) {
         self.sh.last_activity.store(now_ms(), Ordering::SeqCst);

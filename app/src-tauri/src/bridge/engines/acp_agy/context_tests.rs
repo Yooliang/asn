@@ -97,6 +97,33 @@ fn _6492_子代理那段對話的用量不算_改開新對話就歸零() {
     assert_eq!(feed(&d, json!({"event": "init", "conversation_id": "c2"})), ContextRead::Unheard, "換了對話不沿用上一段");
 }
 
+#[test]
+fn _6489_壓縮次數_只數做完的壓縮步驟_同一步重送不重複_子代理不算_換對話歸零() {
+    let dir = tempfile::tempdir().unwrap();
+    let d = driver(dir.path());
+    let on = |conv: &str, index: u64, kind: &str, state: &str| {
+        on_event(&d.sh, &d.a, json!({"event": "step_update", "step_update": {"conversation_id": conv, "step_index": index, "state": state, "step_type": kind, "usage": {"input_tokens": 2407, "cache_read_tokens": 10119, "output_tokens": 1726}}}));
+    };
+    assert_eq!(d.compactions(), Some(0), "還沒壓縮過是 0 次，不是沒有這個數字");
+    on("c1", 2, "checkpoint", "ACTIVE");
+    on("c1", 3, "agent_response", "DONE");
+    on("sub-a", 4, "checkpoint", "DONE");
+    assert_eq!(d.compactions(), Some(0), "沒做完的、回話的、子代理那段的都不算");
+    on("c1", 2, "checkpoint", "DONE");
+    on("c1", 2, "checkpoint", "DONE");
+    assert_eq!(d.compactions(), Some(1), "同一步重送只算一次");
+    on("c1", 5, "checkpoint", "DONE");
+    assert_eq!(d.compactions(), Some(2));
+    begin(&d);
+    on("c1", 2, "checkpoint", "DONE");
+    assert_eq!(d.compactions(), Some(3), "下一輪步驟編號重頭算，新的壓縮不能當重送");
+    on_event(&d.sh, &d.a, json!({"event": "init", "conversation_id": "c2"}));
+    assert_eq!(d.compactions(), Some(0), "換了對話不沿用上一段的次數");
+    begin(&d);
+    on("c2", 1, "checkpoint", "DONE");
+    assert_eq!(d.compactions(), Some(1));
+}
+
 mod totals_3322 {
     use super::*;
     use crate::bridge::usage_totals::{self, agy};
