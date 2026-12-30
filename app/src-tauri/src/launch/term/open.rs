@@ -22,7 +22,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
     pub(super) fn argv_for(&self, profile: &str, command: String) -> Vec<String> {
         let mut argv = vec![command];
         if let (Some(vendor), Some(f)) = (vendor_adapter::for_asn_terminal(profile), &self.agy_args) {
-            let extra = vendor.terminal_args(f());
+            let extra = vendor.terminal_args(&**f);
             if !extra.iter().any(|a| a.chars().any(char::is_control)) {
                 argv.extend(extra);
             }
