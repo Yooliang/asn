@@ -1,11 +1,7 @@
-//! 型號探測共用的子程序執行器：非同步、有逾時、輸出有上限。
-//! 守門：`env_clear` 加白名單（呼叫端先過濾好再傳進來）、`kill_on_drop`、`.no_window()`、stdin 給 null。
 use std::path::PathBuf;
 use std::time::Duration;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWriteExt};
 
-/// **讀取上限**：子程序 stdout 最多收這麼多位元組。Codex 的原始輸出約 262 KB（大半是 base_instructions），所以留 1 MiB。
-/// 這只管「讀進來」；解析、精簡後「回報出去」的上限是另一件事，見 `parse::REPORT_MAX_MODELS`／`REPORT_MAX_BYTES`，兩個不能混用
 pub const STDOUT_CAP: usize = 1024 * 1024;
 /// stderr 只留前這麼多位元組（pi 的表格可能印在 stderr，所以要留；超過的讀掉丟棄）
 const STDERR_CAP: usize = 256 * 1024;
@@ -120,7 +116,6 @@ pub async fn run_with_input(spec: Spawn, input: Option<String>, timeout: Duratio
     let merge = spec.merge_stderr;
     let result = {
         let work = async {
-            // try_join：stdout 超過上限或讀壞了就馬上回，不等 stderr 與子程序
             let ((), out, err) = tokio::try_join!(feed(si, input), read_capped(so, STDOUT_CAP, true, true), read_capped(se, STDERR_CAP, false, merge))?;
             let status = child.wait().await.map_err(|e| RunFail::Spawn(e.to_string()))?;
             Ok::<_, RunFail>((status, out, err))
