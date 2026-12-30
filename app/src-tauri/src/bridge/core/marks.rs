@@ -109,7 +109,7 @@ impl Core {
     }
 
     pub(super) fn replied_directly(&self, id: &str) -> bool {
-        replied_directly_in(&self.cfg.work_dir, id)
+        replied_directly_in(&self.cfg.work_dir, &self.ledger.replied, id)
     }
 
     pub(super) fn note_delivered(&self, p: &Pending) {
@@ -190,8 +190,8 @@ impl Core {
     }
 }
 
-pub fn replied_directly_in(work_dir: &std::path::Path, id: &str) -> bool {
-    work_dir.join("replied").join(id).exists()
+pub fn replied_directly_in(work_dir: &std::path::Path, ledger_replied: &crate::key_tables::MailIdSet, id: &str) -> bool {
+    work_dir.join("replied").join(id).exists() || ledger_replied.contains(id)
 }
 
 #[derive(Debug, Clone, PartialEq)]

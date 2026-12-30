@@ -44,7 +44,7 @@ pub fn display_from(from: &str) -> String {
     from.replace('~', "/")
 }
 
-fn num_text(v: Option<&Value>) -> String {
+pub(in crate::bridge) fn num_text(v: Option<&Value>) -> String {
     match v {
         Some(Value::Number(n)) => n.to_string(),
         Some(Value::String(s)) => s.clone(),
@@ -93,15 +93,18 @@ pub fn from_text(msg: &Value) -> String {
     display_from(from)
 }
 
+pub fn relation_of(msg: &Value) -> Option<&str> {
+    msg.get("relation").and_then(Value::as_str).filter(|r| !r.is_empty() && r.len() <= 16 && r.chars().all(|c| c.is_ascii_lowercase() || c == '_'))
+}
+
 pub fn room_header(room_name: &str, msg: &Value) -> String {
     let trust = msg.get("trust").and_then(Value::as_str).unwrap_or("");
-    let rel = msg.get("relation").and_then(Value::as_str).filter(|r| !r.is_empty() && r.len() <= 16 && r.chars().all(|c| c.is_ascii_lowercase() || c == '_'));
-    let rel = rel.map(|r| format!(" relation={r}")).unwrap_or_default();
+    let rel = relation_of(msg).map(|r| format!(" relation={r}")).unwrap_or_default();
     format!("[群組 {}] trust={trust} from={}{rel} #{}", group_label(room_name), from_text(msg), num_text(msg.get("seq")))
 }
 
-fn has_relation(msg: &Value) -> bool {
-    room_header("", msg).contains(" relation=")
+pub(in crate::bridge) fn has_relation(msg: &Value) -> bool {
+    relation_of(msg).is_some()
 }
 
 #[cfg(test)]
