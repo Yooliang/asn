@@ -136,7 +136,8 @@ fn hide_wrapped(lines: &mut [String]) {
         width = if carried { width } else { above.chars().count() };
         let alone = tail.len() >= 4 && tail.chars().all(|c| in_run(&c));
         let head = &above[above.len() - above.chars().rev().take_while(in_run).count()..];
-        let split = alone && head.len() >= 8 && mask_line(&format!("{head}{tail}")).contains(HIDDEN);
+        let joined = format!("{head}{tail}");
+        let split = alone && head.len() >= 8 && mask_line(&joined) != joined;
         if split {
             lines[at - 1] = lines[at - 1].replace(head, HIDDEN);
         }
