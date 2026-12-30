@@ -50,15 +50,12 @@ impl Core {
             self.known.note_home(&session, &id, &cwd);
             self.known.set_facts(&id, super::known::WindowFacts { session, cwd, asn_opened, perm, hidden });
         }
+        self.note_codex_facts();
     }
 
-    /// 名單更新：記下看得到的視窗；這次收發室跑著的期間看過、現在不見的，先記下不見的時間（寄給它的信照原本的做法立刻退回），
-    /// 收發室繼續跑過 FORGET_AFTER_MS 它都沒回來，才當成本人關掉、從存檔拿掉。關機時視窗比收發室早結束，收發室活不到那時候，名字會留著
     pub(super) fn note_known_windows(&mut self, now: u64) {
-        // 只能自己收信的視窗不記進「認得的夥伴」：它結束後信照一般規則退回，重開收發室也不會當成「還沒接回來」留信
         let rows: Vec<(String, String, Option<PartnerId>)> = self.roster.iter().filter(|w| w.name != self.cfg.mailbox_name && !w.is_self_pull()).map(|w| (w.name.clone(), w.engine.clone(), w.partner_id.clone())).collect();
         let here: HashSet<PartnerId> = rows.iter().filter_map(|(.., id)| id.clone()).collect();
-        // 剛關掉的：這一輪名單還有它就繼續略過（關閉成功到名單掃不到之間的空檔），沒有了或過 120 秒就移出
         self.just_closed.sweep(|id| here.contains(id), now);
         let gone: Vec<PartnerId> = self.seen_run.iter().filter(|id| !here.contains(id)).cloned().collect();
         for id in gone {

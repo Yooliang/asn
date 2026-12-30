@@ -187,9 +187,14 @@ impl OpsEnv for LocalEnv {
     fn relabel_terminal(&self, old: &str, new: &str) {
         self.0.relabel_terminal(old, new)
     }
+    fn codex_manage(&self) -> bool {
+        self.0.codex_manage()
+    }
+    fn codex_desk(&self) -> &dyn crate::launch::codex_open::desk::Desk {
+        self.0.codex_desk()
+    }
 }
 
-/// 視窗自己的環境變數（只有 Linux 讀得到：/proc/<pid>/environ；其他平台是 None，改靠 ASN 環境與命令列）
 fn window_environ(pid: u32) -> Option<Vec<u8>> {
     #[cfg(target_os = "linux")]
     {

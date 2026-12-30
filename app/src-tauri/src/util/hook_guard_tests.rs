@@ -33,6 +33,7 @@ const HOOKS: &[(&str, &str, Hook, &str)] = &[
     ("src/mailroom/link_run.rs", "mid_read", Hook::Record, "struct 欄位：只在 Front 標掉已看過的通知之後、讀前景狀態之前呼叫測試掛的檢查，讓測試在這個時間點切前景；沒有回傳值，正式版的條件與順序都不讀它（#8775）"),
     ("src/vendors/claude/claude_accounts/store.rs", "TEST_HOME", Hook::Inject, "只取代 claude_home() 的家目錄（只換目前執行緒）；之後讀哪些資料夾、擋不擋照正式版（#3061）"),
     ("src/launch/codex_open.rs", "TEST_ENV", Hook::Inject, "只取代 open_env() 拿到的環境（只換目前執行緒），讓測試把 Codex 的設定目錄指到暫存資料夾；開不開、帶什麼參數照正式版（#3128 跟進）"),
+    ("src/launch/codex_open/desk.rs", "TEST_MANAGE", Hook::Inject, "只取代 manage_on() 讀到的開關值（只換目前執行緒，不改程序環境）；開了之後能做什麼照正式版（#1917）"),
     ("src/bridge/engines/acp_worker/test_hooks.rs", "FAIL_SPAWN_IN", Hook::Inject, "只讓 should_fail_spawn() 回「這次開不起驅動」；開不起之後怎麼處理照正式版（#2467）"),
     ("src/bridge/engines/acp_worker/test_hooks.rs", "NET_WAIT", Hook::Inject, "只取代網路重試前要等的毫秒數；要不要重試照正式版（#2467）"),
     ("src/launch/stuck_prompt.rs", "QUEUE_TEST_LOCK", Hook::Lock, "只讓測試彼此排隊，正式版不讀（#2467）"),

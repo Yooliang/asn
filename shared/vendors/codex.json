@@ -75,20 +75,20 @@
           "why": "只當一般文字送過去"
         },
         "rename": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "ready",
+          "why": "寫好了；入口先關著等真機試，它視窗最下面那行名字要重開才會換"
         },
         "close": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "ready",
+          "why": "寫好了；入口先關著等真機試"
         },
         "resume": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "ready",
+          "why": "寫好了；入口先關著等真機試"
         },
         "come-back": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "ready",
+          "why": "寫好了；入口先關著等真機試"
         },
         "switch-model": {
           "status": "ready",
@@ -149,8 +149,8 @@
           ]
         },
         "info": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "ready",
+          "why": "寫好了；入口先關著等真機試"
         },
         "subagents": {
           "status": "todo",

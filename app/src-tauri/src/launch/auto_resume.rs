@@ -16,6 +16,7 @@ mod perm;
 pub(crate) use perm::{with_recorded_perm, PERM_UNREAD};
 pub mod pending;
 mod reason;
+mod codex;
 pub use reason::{reason_kind, reason_kinds};
 
 #[cfg_attr(not(feature = "gui"), allow(dead_code))]
@@ -162,14 +163,12 @@ pub fn pick(entries: Vec<KnownEntry>, saved_boot: Option<u64>, boot: Option<u64>
 }
 
 fn eligible(entries: Vec<KnownEntry>, archived: &std::collections::HashSet<PartnerId>) -> Vec<KnownEntry> {
-    // #2475：同一段對話只留最新那一列，重開用的名字（-n）才是現名
-    // 先篩「ASN 開的」再去重（手開的視窗不參與），封存仍在去重之後篩
-    let opened: Vec<KnownEntry> = entries.into_iter().filter(|e| e.facts.asn_opened && (e.engine == "claude" || e.engine == "pi")).collect();
+    let opened: Vec<KnownEntry> = entries.into_iter().filter(|e| e.facts.asn_opened && (e.engine == "claude" || e.engine == "pi" || codex::back(e))).collect();
     latest_per_session(opened).into_iter().filter(|e| !e.id.as_ref().is_some_and(|id| archived.contains(id))).collect()
 }
 
-/// 依序接回。一位失敗不擋下一位；未登入與記憶體不足是全體都要等
 pub fn run(entries: Vec<KnownEntry>, deps: &dyn Deps) -> Status {
+    let entries = codex::without_login_first(entries);
     let started = deps.began_at().unwrap_or_else(|| deps.now());
     let deadline = started + LIMIT_MS;
     let mut st = Status { state: "running", total: entries.len(), resumed: Vec::new(), failed: Vec::new(), at: started, cause: deps.cause(), native: Vec::new(), reset: Vec::new(), skipped: deps.skipped_before() };
@@ -185,7 +184,7 @@ pub fn run(entries: Vec<KnownEntry>, deps: &dyn Deps) -> Status {
             deps.finished(&entries[i - 1]);
         }
         let mut fail = |st: &mut Status, why: String| st.failed.push(Failed { name: e.name.clone(), reason: why });
-        if e.engine != "claude" {
+        if e.engine != "claude" && !codex::back(e) {
             fail(&mut st, PI_MANUAL.to_string());
             continue;
         }
@@ -201,10 +200,9 @@ pub fn run(entries: Vec<KnownEntry>, deps: &dyn Deps) -> Status {
             fail(&mut st, BAD_NAME.to_string());
             continue;
         }
-        // 全體要等的兩件事。等過之後另一件可能又變了，所以一起重查，兩件都過才開
         let mut gave_up = None;
         loop {
-            if deps.login() == Login::Out {
+            if e.engine == "claude" && deps.login() == Login::Out {
                 if deps.now() >= deadline {
                     gave_up = Some(NO_LOGIN);
                     break;
@@ -305,7 +303,7 @@ pub fn crash_entries(members: &[Member], known: Vec<KnownEntry>, archived: &std:
         .iter()
         .filter(|m| !archived.contains(&m.id))
         .filter_map(|m| {
-            let found = known.iter().find(|e| e.id.as_ref() == Some(&m.id) && e.engine == "claude").map(|e| newest_row_of_session(&known, e));
+            let found = known.iter().find(|e| e.id.as_ref() == Some(&m.id) && (e.engine == "claude" || codex::back(e))).map(|e| newest_row_of_session(&known, e));
             let row = found.unwrap_or_else(|| KnownEntry {
                 id: Some(m.id.clone()),
                 name: m.label.clone(),
@@ -644,14 +642,18 @@ impl Deps for RealDeps {
         }
     }
     fn live(&self, e: &KnownEntry) -> bool {
-        // 先看夥伴代號（終端對照表這位還有活窗格），再看對話編號（session 記錄＋命令列帶 --resume 的程序，手開、被改過名字的視窗也算）；
-        // 同名但是另一段對話的視窗不算：名字被占用由 start_resumed_window 開窗前的撞名檢查擋下
+        if codex::back(e) {
+            return codex::is_open(e);
+        }
         already_live_for(&super::switch::RealOs, &super::console::read_sessions(&self.sessions), &e.facts.session, e.id.as_ref(), &|id| super::term::global().is_some_and(|t| t.partner_alive(id)))
     }
     fn unclaim(&self, e: &KnownEntry) {
         release_for(e);
     }
     fn still_starting(&self, e: &KnownEntry) -> bool {
+        if codex::back(e) {
+            return crate::bridge::engines::codex_ops::window_of_session(&super::switch::RealOs, &e.facts.session).is_some();
+        }
         super::live_process::real_resumes(&e.facts.session)
     }
     fn launch(&self, e: &KnownEntry) -> Result<(), String> {
@@ -661,18 +663,19 @@ impl Deps for RealDeps {
         super::cwds::allow_consented(&mut config, &e.facts.cwd, &self.data_dir);
         super::win_term::clear_native_why();
         self.reset.begin();
+        if codex::back(e) {
+            let pid = codex::open(&config, e, &super::codex_open::desk::RealDesk)?;
+            self.launched.record(&e.facts.session, &e.name, pid);
+            self.note_native(e);
+            return Ok(());
+        }
         let (pid, used) = super::local::start_resumed_window(&config, &self.work_dir, e.id.as_ref(), &e.name, &e.facts.cwd, &e.facts.session, &e.facts.perm, e.facts.hidden)?;
         if used != e.name {
-            // 存檔裡的名字還是舊的：視窗上線後橋會照現名登記進存檔（同一段對話以最新那列為準，#2475）；這裡不另寫存檔，免得和橋互蓋
             elog!("[接回] 存檔名與實際用的名字不同：對話 {}、存檔名 {}、實際 {}", e.facts.session, e.name, used);
         }
         self.launched.record(&e.facts.session, &used, pid);
         self.reset.note(&e.facts.session);
-        if super::win_term::take_native_why().is_some() {
-            if let (Ok(sid), Ok(mut n)) = (e.facts.session.parse::<SessionId>(), self.native.lock()) {
-                n.insert(sid);
-            }
-        }
+        self.note_native(e);
         Ok(())
     }
     fn opened_native(&self, e: &KnownEntry) -> bool {
@@ -687,9 +690,12 @@ impl Deps for RealDeps {
         self.pre_skipped.clone()
     }
     fn reveal(&self, e: &KnownEntry) -> bool {
-        super::console::show_partner_window("claude", &self.launched.shown_as(e), self.launched.pid_of(e))
+        super::console::show_partner_window(&e.engine, &self.launched.shown_as(e), self.launched.pid_of(e))
     }
     fn appeared(&self, e: &KnownEntry) -> bool {
+        if codex::back(e) {
+            return codex::is_open(e);
+        }
         let live: Vec<String> = crate::bridge::roster::read_sessions_with(&self.sessions, crate::heartbeat::session_alive, 0, "").unwrap_or_default().into_iter().filter_map(|w| w.session_id).collect();
         appeared_in(&live, &e.facts.session)
     }
@@ -706,7 +712,6 @@ impl Deps for RealDeps {
     }
 }
 
-/// 接回用的名單：認得的夥伴套上換班接到一半的紀錄（#3070）。開機接回與終端服務中斷接回都從這裡拿
 pub(crate) fn known_entries(known: &crate::bridge::known::Known, data_dir: &Path, projects: impl Into<crate::claude_dirs::Dirs>, now: u64) -> Vec<KnownEntry> {
     crate::bridge::handover_next::apply(data_dir, projects, known.entries(), now)
 }
@@ -771,6 +776,8 @@ pub fn start(work_dir: &Path, data_dir: &Path, log: super::mux_watch::LogFn) {
 mod archive_wait;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod codex_tests;
 #[cfg(test)]
 mod boot_tests;
 #[cfg(test)]
