@@ -13,7 +13,7 @@ export function modelRoute(friend, selfNode) {
   if (worker === 'gemini' || worker === 'grok') return worker
   if (engine === 'pi') return 'pi'
   if (engine !== 'claude') return 'op'
-  return friend.node === selfNode ? 'local' : 'remote'
+  return friend?.node === selfNode ? 'local' : 'remote'
 }
 
 export function modelSwitchBlock(friend, { selfNode, engine }) {

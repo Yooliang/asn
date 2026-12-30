@@ -220,6 +220,7 @@
   "model.pi_no_list": "Can't read this pi's model list. Type the name as it appears in pi.",
   "model.pi_old_extension": "This pi's ASN extension can't change the thinking effort yet. It will show up here after you update the extension.",
   "model.pi_thinking_unknown": "That computer hasn't reported which models can think, so thinking effort isn't listed yet. You can still switch models.",
+  "model.pi_unread": "Can't read that window's settings, so thinking effort isn't listed. This also happens when ASN on that computer is too old. You can still switch the model.",
   "model.provider": "Provider",
   "model.remote_unread": "Can't read the model that window is using",
   "model.reopen_busy": "Switching… (closing the old window and opening the new one takes ten-odd seconds)",

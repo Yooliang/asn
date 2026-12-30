@@ -220,6 +220,7 @@ export const CATALOG = {
   "model.pi_no_list": { "zh-Hant": "讀不到這台 pi 的模型清單，請照 pi 裡的名稱輸入。", "en": "Can't read this pi's model list. Type the name as it appears in pi." },
   "model.pi_old_extension": { "zh-Hant": "這個 pi 的 ASN 擴充還不能換思考強度，更新擴充後就會出現。", "en": "This pi's ASN extension can't change the thinking effort yet. It will show up here after you update the extension." },
   "model.pi_thinking_unknown": { "zh-Hant": "那台電腦還沒回報哪些模型會思考，所以先不列思考強度。模型照樣可以換。", "en": "That computer hasn't reported which models can think, so thinking effort isn't listed yet. You can still switch models." },
+  "model.pi_unread": { "zh-Hant": "讀不到那個視窗現在的設定，所以先不列思考強度；那台電腦的 ASN 太舊也會這樣。模型照樣可以換。", "en": "Can't read that window's settings, so thinking effort isn't listed. This also happens when ASN on that computer is too old. You can still switch the model." },
   "model.provider": { "zh-Hant": "提供者", "en": "Provider" },
   "model.remote_unread": { "zh-Hant": "讀不到那個視窗目前的模型", "en": "Can't read the model that window is using" },
   "model.reopen_busy": { "zh-Hant": "正在切換…（舊視窗關掉、新視窗開好大約要十幾秒）", "en": "Switching… (closing the old window and opening the new one takes ten-odd seconds)" },
