@@ -1,8 +1,9 @@
 use super::*;
-use crate::bridge::engines::acp_worker::OLD_TIMER;
+use crate::bridge::engines::acp_worker::{stopped_text, OLD_TIMER};
 
 const PAST_MAX: usize = 200;
 const TIMERS_MAX: usize = 200;
+const BACKGROUND_MAX: usize = 200;
 
 impl Core {
     pub(super) fn keep_past(&mut self, id: &str) {
@@ -20,6 +21,11 @@ impl Core {
             self.log.line(&format!("later result from {from} id={id} dropped: the mail it belongs to is not known any more"));
             return;
         };
+        self.send_later(from, p, text).await;
+    }
+
+    async fn send_later(&mut self, from: &str, p: Pending, text: &str) {
+        let id = p.id.as_str();
         if p.no_reply {
             return self.log.line(&format!("later result from {from} id={id} not sent: that mail needs no reply"));
         }
@@ -44,6 +50,39 @@ impl Core {
         match id.strip_prefix(OLD_TIMER) {
             Some(task) => self.timers.iter().find(|(t, _)| t == task).map(|(_, p)| p.clone()),
             None => self.pending.iter().chain(self.past.iter().rev().filter(|p| p.channel)).find(|p| p.id == id).cloned(),
+        }
+    }
+
+    pub(super) fn on_background(&mut self, id: String, on: bool) {
+        let known = self.background.iter().position(|(k, _)| *k == id);
+        match (known, on) {
+            (None, true) => {
+                let Some(p) = self.asked_by(&id) else {
+                    return self.log.line(&format!("background work id={id} not kept: that mail is not known any more"));
+                };
+                if self.background.len() >= BACKGROUND_MAX {
+                    let (oldest, _) = self.background.remove(0);
+                    self.log.line(&format!("background work id={oldest} not kept any more: already {BACKGROUND_MAX} mails"));
+                }
+                self.background.push((id, Pending { state: State::Waiting, redo: None, ..p }));
+            }
+            (Some(i), false) => {
+                self.background.remove(i);
+            }
+            _ => return,
+        }
+        self.persist();
+    }
+
+    pub(super) async fn background_left_tick(&mut self) {
+        if !self.roster_ok {
+            return;
+        }
+        while let Some(id) = self.background_left.pop() {
+            let Some((_, p)) = self.background.iter().find(|(k, _)| *k == id).cloned() else { continue };
+            let who = self.roster.iter().find(|w| w.partner_id.is_some() && w.partner_id == p.target_id).map_or_else(|| p.target.clone(), |w| w.name.clone());
+            self.send_later(&who, p, &stopped_text(&who)).await;
+            self.on_background(id, false);
         }
     }
 
