@@ -14,7 +14,6 @@ function latestRuns(suites) {
   const runs = suites.filter((s) => s.workflowRun).sort((a, b) => a.databaseId - b.databaseId).map((s) => {
     const { workflow, event, createdAt } = s.workflowRun;
     return {
-      id: s.databaseId,
       flow: flowOf({ workflow: workflow.name, event }),
       triggeredAt: createdAt,
       state: checkState(s),

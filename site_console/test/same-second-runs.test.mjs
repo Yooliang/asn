@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { tally } from '../collector/lib.mjs';
+import { tally, toCheck } from '../collector/lib.mjs';
 import { headChecks, mainState, whyNot } from '../collector/pack-rules.mjs';
 import { moreChecksQuery, OVERVIEW, packQuery, SUITES } from '../collector/queries.mjs';
 import { commit, pr, sha } from '../test-helpers/pack-world.mjs';
@@ -17,7 +17,8 @@ const RUNS_8962 = [
 const PASSED = 142375213348;
 const CANCELLED = 142375213515;
 
-const statusOf = (conclusion) => (conclusion ? { status: 'COMPLETED', conclusion } : { status: 'IN_PROGRESS', conclusion: null });
+const LIVE = { run: 'IN_PROGRESS', queue: 'QUEUED' };
+const statusOf = (r) => ({ status: LIVE[r] ?? 'COMPLETED', conclusion: LIVE[r] ? null : r });
 const runOf = ({ event, createdAt, workflow }) => ({ event, createdAt, workflow: { name: workflow } });
 const checkNode = (r) => ({ databaseId: r.id, name: r.name, ...statusOf(r.conclusion), startedAt: r.startedAt, completedAt: null, checkSuite: { databaseId: r.suite, workflowRun: runOf(r) } });
 const suiteNode = (r) => ({ databaseId: r.suite, ...statusOf(r.conclusion), branch: null, workflowRun: runOf(r) });
@@ -30,10 +31,10 @@ function tipWith(checks, suites = checks) {
 const why = (...rows) => whyNot({ ...pr(8962, { head: HEAD }), commits: { nodes: [{ commit: tipWith(...rows) }] } }).join('、');
 const edit = (suite, change) => RUNS_8962.map((r) => (r.suite === suite ? { ...r, ...change } : r));
 const count = (rows) => {
-  const { pass, fail, cancel, run } = tally(rows.map((r) => ({ id: r.id, round: r.suite, workflow: r.workflow, event: r.event, triggeredAt: r.createdAt, name: r.name, state: { SUCCESS: 'pass', FAILURE: 'fail', CANCELLED: 'cancel' }[r.conclusion] ?? 'run', startedAt: r.startedAt })));
-  return { pass, fail, cancel, run };
+  const { failed, ...counts } = tally(rows.map((r) => toCheck(checkNode(r))));
+  return counts;
 };
-const none = { pass: 0, fail: 0, cancel: 0, run: 0 };
+const none = { pass: 0, run: 0, queue: 0, fail: 0, cancel: 0 };
 
 test('#8971 同一秒觸發兩輪、編號大的被取消、另一輪通過（#8962 的真紀錄）：能進包，主控台也算通過', () => {
   for (const rows of [RUNS_8962, [...RUNS_8962].reverse()]) {
@@ -60,28 +61,38 @@ test('#8971 同一秒兩輪、沒被取消的那輪沒過：仍然進不了包�
   assert.match(why(red), /檢查沒過：說明範本檢查$/);
   assert.deepEqual(count(red), { ...none, fail: 1 });
   assert.match(why([], red), /檢查沒過：說明範本檢查$/);
-  const both = [...RUNS_8962, { ...RUNS_8962[4], id: 162915571175, name: 'other', conclusion: 'FAILURE' }];
-  assert.match(why(both, RUNS_8962), /檢查沒過/);
 });
 
-test('#8971 同一秒兩輪、沒被取消的那輪還在跑：算檢查中，不先講成被取消', () => {
-  const busy = edit(PASSED, { conclusion: null });
-  const tip = headChecks(tipWith(busy));
-  assert.deepEqual([tip.pending, tip.cancelled, tip.failed], [true, [], []]);
-  assert.deepEqual(count(busy), { ...none, run: 1 });
+test('#8971 同一秒兩輪、沒被取消的那輪還在跑或還在排：算檢查中，不先講成被取消', () => {
+  for (const state of ['run', 'queue']) {
+    const busy = edit(PASSED, { conclusion: state });
+    const tip = headChecks(tipWith(busy));
+    assert.deepEqual([tip.pending, tip.cancelled, tip.failed], [true, [], []]);
+    assert.deepEqual(count(busy), { ...none, [state]: 1 });
+    assert.deepEqual(headChecks(tipWith([], busy)).cancelled, []);
+  }
 });
 
-test('#8971 同一秒的另一輪整輪略過、是別種觸發、別種檢查，或也被取消：蓋不掉被取消的那輪', () => {
+test('#8971 同一秒的另一輪整輪略過、是別種觸發、別種檢查，或也被取消：仍然進不了包', () => {
   for (const change of [{ conclusion: 'SKIPPED' }, { event: 'workflow_dispatch' }, { workflow: 'ASN Linux 建置' }, { conclusion: 'CANCELLED' }]) {
     assert.match(why(edit(PASSED, change)), /檢查被取消：說明範本檢查$/);
     assert.match(why([], edit(PASSED, change)), /檢查被取消：說明範本檢查$/);
   }
 });
 
-test('#8971 被取消的那輪已經有幾項過了：不拿它蓋掉同一秒另一輪的沒過', () => {
-  const part = (suite, name, conclusion) => ({ ...RUNS_8962[4], suite, id: suite, workflow: 'ASN Node 測試', name, conclusion });
-  const rows = [part(PASSED, 'a', 'FAILURE'), part(PASSED, 'b', 'SUCCESS'), part(CANCELLED, 'a', 'SUCCESS'), part(CANCELLED, 'b', 'CANCELLED')];
-  assert.deepEqual(count(rows), { ...none, pass: 1, fail: 1 });
+const part = (suite, workflow) => (name, conclusion) => ({ ...RUNS_8962[4], suite, id: suite, workflow, name, conclusion });
+
+test('#8971 被取消的那輪裡已有一項沒過：照樣擋；有幾項過了，也蓋不掉同一秒另一輪的沒過', () => {
+  const broken = [...RUNS_8962, { ...RUNS_8962[4], id: 162915571175, name: 'other', conclusion: 'FAILURE' }];
+  assert.match(why(broken, RUNS_8962), /檢查沒過/);
+  const [ran, cut] = [PASSED, CANCELLED].map((suite) => part(suite, 'ASN Node 測試'));
+  assert.deepEqual(count([ran('a', 'FAILURE'), ran('b', 'SUCCESS'), cut('a', 'SUCCESS'), cut('b', 'CANCELLED')]), { ...none, pass: 1, fail: 1 });
+});
+
+test('#8971 被取消的那輪只有彙總項因為取消而顯示沒過：照樣讓給同一秒另一輪', () => {
+  const [ran, cut] = [PASSED, CANCELLED].map((suite) => part(suite, 'ASN Linux 建置'));
+  const done = ['scope', 'sql-tests', 'linux-build-gate'].map((name) => ran(name, 'SUCCESS'));
+  assert.deepEqual(count([...done, cut('scope', 'SUCCESS'), cut('sql-tests', 'CANCELLED'), cut('linux-build-gate', 'FAILURE')]), { ...none, pass: 3 });
 });
 
 test('#8971 主線同一秒兩輪、編號大的被取消：照另一輪算全綠', () => {
