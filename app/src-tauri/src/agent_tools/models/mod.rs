@@ -25,7 +25,7 @@ mod run;
 
 pub use redact::{mask_reason, mask_text};
 pub use crate::model_id::{valid_model_id, MODEL_ID_PATTERN};
-pub use parse::{parse_agy, parse_codex, parse_pi, MAX_MODELS, REPORT_FLOOR_BYTES, REPORT_MAX_BYTES, REPORT_MAX_MODELS};
+pub use parse::{grok_help_has, parse_agy, parse_codex, parse_pi, MAX_MODELS, REPORT_FLOOR_BYTES, REPORT_MAX_BYTES, REPORT_MAX_MODELS};
 pub use run::{run, run_blocking, RunFail, Spawn};
 
 use serde::Serialize;
@@ -391,7 +391,7 @@ fn global() -> &'static ProbeCache {
     C.get_or_init(ProbeCache::default)
 }
 
-fn os_vars() -> Vec<(OsString, OsString)> {
+pub(super) fn os_vars() -> Vec<(OsString, OsString)> {
     crate::appimage::vars_os()
 }
 
@@ -424,7 +424,7 @@ fn pi_env() -> Vec<(String, String)> {
     pi_env_from(&os_vars())
 }
 
-fn spawn_for(v: Vendor, args: &[&str], env: Vec<(String, String)>, merge_stderr: bool) -> Option<Spawn> {
+pub(super) fn spawn_for(v: Vendor, args: &[&str], env: Vec<(String, String)>, merge_stderr: bool) -> Option<Spawn> {
     let program = super::resolve_binary(v.binary())?;
     Some(Spawn { program, args: args.iter().map(|s| s.to_string()).collect(), cwd: None, env, merge_stderr })
 }
