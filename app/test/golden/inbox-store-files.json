@@ -144,6 +144,7 @@
     "partner-queue.jsonl": "等著開的夥伴",
     "partner-sessions.json": "舊的夥伴編號對照，只讀",
     "partner.json": "雲端代理自己的夥伴編號",
+    "people.json": "誰在這台用過哪些節點",
     "plugin.json": "Claude 外掛自己的版本，只讀",
     "presence.json": "忙碌或等待的狀態",
     "queued-pi-ops.json": "等著做的 pi 操作",
