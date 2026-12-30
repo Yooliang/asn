@@ -63,6 +63,7 @@ import { ACCT_ACTIONS, handleAcctAction, requireSignedFlag } from "../_shared/ac
 import { handleQuotaRead, handleQuotaShare, QUOTA_READ_ACTION, QUOTA_SHARE_ACTIONS } from "../_shared/quota_read.ts";
 import { handleTermReqAction, TERM_REQ_ACTIONS, TERM_REQ_SIGNED_ACTIONS } from "../_shared/term_request.ts";
 import { handlePermReqAction, PERM_REQ_ACTIONS, PERM_REQ_SIGNED_ACTIONS } from "../_shared/perm_request.ts";
+import { handleScreenReadAction, SCREEN_READ_ACTIONS } from "../_shared/screen_read.ts";
 import { FP_SHOW_ACTIONS, FP_SHOW_SIGNED_ACTIONS, handleFpShowAction } from "../_shared/fp_show.ts";
 import { handleReport, handleReportGet } from "../_shared/report.ts";
 import { DEVICE_PAIR_ACTIONS, DEVICE_PAIR_SIGNABLE_ACTIONS, handleDevicePairAction } from "../_shared/device_pair.ts";
@@ -1122,6 +1123,11 @@ async function handle(req: Request, link: LinkCaller | null): Promise<Response> 
     const params = { ...Object.fromEntries(url.searchParams), ...(raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {}) };
     const signedFp = FP_SHOW_SIGNED_ACTIONS.has(action) ? await signedUserId(accountDeps.verifyJwt, req.headers.get(SIGN_HEADER)) : null;
     const r = await handleFpShowAction({ rpc: async (fn, args) => await db.rpc(fn, args), ring }, me, action, params, signedFp);
+    return json(r.status, r.body);
+  }
+  if (action && SCREEN_READ_ACTIONS.has(action)) {
+    const raw = req.method === "POST" ? await req.json().catch(() => null) : null;
+    const r = await handleScreenReadAction({ rpc: async (fn, args) => await db.rpc(fn, args), ring }, me, action, raw);
     return json(r.status, r.body);
   }
   if (action && DEVICE_PAIR_ACTIONS.has(action)) {
