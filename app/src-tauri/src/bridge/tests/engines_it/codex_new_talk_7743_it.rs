@@ -136,3 +136,21 @@ async fn _7743_接回一段沒名字的舊對話_原本那位還在名單上_不
     assert!(partner_of(&h, &mine).is_some());
     assert!(cx.calls().iter().all(|c| c["method"] != "thread/name/set"), "不把名字套到舊對話");
 }
+
+#[tokio::test]
+async fn _7743_接回視窗開著以後別處才建立的對話_不改它的名字_也不併成同一位() {
+    for (name, shown) in [(json!("老寇"), "老寇"), (Value::Null, "小寇")] {
+        let d = tempfile::tempdir().unwrap();
+        let t = ms();
+        let (mine, other) = (thread_id(t - 9_000, 11), thread_id(t - 3_000, 12));
+        let cx = codex_fx(d.path(), vec![talk(&mine, json!("小寇")), talk(&other, name)], &[], true, false, &REPLY);
+        let _a = hold(&cx, &mine, t - 8_000);
+        let mut h = codex_eh(&cx, &[]).await;
+        let me = partner_of(&h, &mine).expect("本來就認得");
+        let _b = hold(&cx, &other, t - 500);
+        let seen = again(&mut h).await;
+        assert_eq!((seen.len(), seen[0]["name"].as_str()), (1, Some(shown)));
+        assert!(cx.calls().iter().all(|c| c["method"] != "thread/name/set"));
+        assert_ne!(partner_of(&h, &other), Some(me));
+    }
+}
