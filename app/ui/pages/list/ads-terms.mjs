@@ -376,9 +376,9 @@ export async function termCloseConfirm() {
   if (r.ok) { termClose.open = false; void termPoller?.tickNow() } else termClose.error = r.error
 }
 export const termRoster =computed(() => termFriends(terms.rows, { selfNode: info.node, device: '', friends: friends.value }))
-export const termComposer = computed(() => composerView(termPaneRow.value))   // 比終端面板嚴：忙碌或等你回答時輸入區不開放
+export const termComposer = computed(() => composerView(termPaneRow.value))
 export const termTabItem = row => (row ? { id: termFriendId(row.id), panel: 'term', term: true, nick: row.title, status: row.tone === 'busy' ? 'busy' : row.tone === 'warn' ? 'away' : 'online', unread: row.state === 'waiting_user' ? 1 : 0 } : null)
-export async function termPaneAnswer(n) {   // 分頁裡的選項按鈕：按下就是明確選了第 n 項（沒有預設選項）；仍走 termConfirm
+export async function termPaneAnswer(n) {
   const row = termPaneRow.value
   if (!row?.prompt) return
   terms.selected = n
