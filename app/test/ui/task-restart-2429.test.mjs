@@ -9,7 +9,7 @@ const NOW = 1_800_000_000_000
 const SELF = 'P'
 const OPS = { signedIn: true, loaded: true, checking: false, machines: { [SELF]: { online: true, launcher: { profiles: [] } } } }
 const MUX = muxKey(6000)
-const NEED = '終端服務沒有回應，數不出裡面的視窗；仍要重啟的話，沒記錄的視窗也會一起關掉。'
+const NEED = '終端服務沒有回應，數不出裡面的視窗；仍要重啟的話，沒記錄的視窗和另一個帳號開的視窗也會一起關掉。'
 const tick = () => new Promise(r => setTimeout(r, 5))
 
 async function mk(restartMux) {
