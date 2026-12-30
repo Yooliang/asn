@@ -127,3 +127,26 @@ test('#1917 積了很多封舊信：同一個人現在的狀態只查一次', { 
   assert.equal(all(await w.read(room), AI2).filter(m => m.tips.now).length, 5)
   assert.equal(await one(w.db, 'select last_value::int from relay.asked'), 2)
 })
+
+test('#9005 兩人對話：夥伴寄的、人寄的都帶登入方式和帳號；寄件的設備停用就不帶', { skip }, async () => {
+  const w = await talk()
+  await w.db.exec(`alter table auth.users add column if not exists raw_app_meta_data jsonb; update auth.users set raw_app_meta_data = '{"provider":"google"}'`)
+  const full = { provider: 'google', name: 'a@x.y' }
+  const tips = async id => all(await w.read(await w.roomOf(id)), AI2)[0].tips
+  const ai = await w.send('早安')
+  assert.deepEqual((await tips(ai)).login, full)
+  assert.deepEqual((await w.ok(w.e.call(W2, null, 'inbox&tips=1'))).messages[0].tips.login, full, '舊信箱拿到同一份')
+  assert.deepEqual((await tips((await w.ok(w.phone.send(W2, 'p02', '你好'))).id)).login, full)
+  await w.db.exec(`update relay.nodes set status = 'revoked' where id = '${W1}'`)
+  assert.equal('login' in await tips(ai), false)
+})
+
+test('#2040 兩人對話：帶收信夥伴自己的固定提醒，不帶寄信那位的', { skip }, async () => {
+  const w = await talk()
+  await one(w.db, 'select public.asn_relay_partner_note_set($1, $2, $3)', [W1, AI1.slice(2), '寄信那位的'])
+  const ai = await w.send('早安'), room = await w.roomOf(ai)
+  const note = async () => all(await w.read(room), AI2)[0].tips.note
+  assert.equal(await note(), undefined)
+  await one(w.db, 'select public.asn_relay_partner_note_set($1, $2, $3)', [W2, AI2.slice(2), '收信這位的'])
+  assert.equal((await note()).text, '收信這位的')
+})

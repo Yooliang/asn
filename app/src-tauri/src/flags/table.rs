@@ -126,6 +126,7 @@ pub static FLAGS: &[Flag] = &[
     internal("ASN_LAUNCH_DIR", "—", "開視窗的工作目錄（父程序設給啟動腳本）", &["launch/local.rs"]).with_legacy(old!("LAUNCH_DIR")),
     internal("ASN_LAUNCH_STYLE", "—", "視窗樣式（父程序設給啟動腳本）", &["launch/local.rs"]).with_legacy(old!("LAUNCH_STYLE")),
     internal("ASN_PI_NAME", "—", "pi 視窗名（設給 pi 外掛）", &["launch/pi.rs"]),
+    internal("ASN_OPENED_BY", "—", "這個終端視窗是哪個帳號開的（節點代號；開窗時放進窗格，每個窗格各給）", &["launch/config.rs"]),
     internal("ASN_MUX_HEARTBEAT", "—", "心跳檔位置（設給自建 mux-server；舊版會忽略）", &["launch/mux.rs"]),
     internal("ASN_SPECS", "—", "視窗擷取清單（設給內嵌 PowerShell）", &["shell/wins.rs"]),
     internal("ASN_DIR", "—", "視窗擷取輸出資料夾（設給內嵌 PowerShell）", &["shell/wins.rs"]),
