@@ -7,7 +7,7 @@ import type { ExtensionAPI } from '@earendil-works/pi-coding-agent'
 import { Type } from 'typebox'
 import { ASN_NAME_ENTRY, ackEntry, asnNameFrom, formatInjection, nextEntries, pruneDone, removeWindow, resolveWindowName, turnError, usageTotalsOf, validSessionId, windowRecord, writeWindow } from './inbox.mjs'
 import { claimLetter, createLetters } from './letters.mjs'
-import { ABORT_FRESH_MS, BUSY_OPS, nextRequests, pickModel, pruneControl, writeResult } from './control.mjs'
+import { ABORT_FRESH_MS, BUSY_OPS, nextRequests, pruneControl, switchModel, writeResult } from './control.mjs'
 import { MAX_FILES, buildSendArgv, buildStatusArgv, buildWhoArgv, guardAsnSendInput, guardBash, resolveConfig, runSend } from './lib.mjs'
 
 const HEARTBEAT_MS = 60_000
@@ -45,6 +45,14 @@ function totalsOf(ctx: { sessionManager: { getEntries: () => unknown; getHeader:
     return usageTotalsOf(ctx.sessionManager.getEntries(), ctx.sessionManager.getHeader())
   } catch {
     return null
+  }
+}
+
+function thinkingOf(pi: ExtensionAPI) {
+  try {
+    return pi.getThinkingLevel()
+  } catch {
+    return undefined
   }
 }
 
@@ -170,7 +178,7 @@ function registerInbox(pi: ExtensionAPI) {
     beat = () => {
       try {
         const name = resolveWindowName({ env: process.env, sessionName: pi.getSessionName(), cwd: ctx.cwd, asn: asnName })
-        writeWindow(windowsDir, windowRecord({ sessionId: id, name, pid: process.pid, cwd: ctx.cwd, state, model: ctx.model?.id, provider: ctx.model?.provider, context: contextOf(ctx), totals: totalsOf(ctx), error, failedMails, at: Date.now() }))
+        writeWindow(windowsDir, windowRecord({ sessionId: id, name, pid: process.pid, cwd: ctx.cwd, state, model: ctx.model?.id, provider: ctx.model?.provider, thinking: thinkingOf(pi), context: contextOf(ctx), totals: totalsOf(ctx), error, failedMails, at: Date.now() }))
       } catch {}
     }
     const book = createLetters({ inboxDir, sessionId: id, pid: process.pid, log: (text: string) => console.error(text) })
@@ -239,9 +247,8 @@ function registerInbox(pi: ExtensionAPI) {
       controlBusy = true
       try {
         for (const r of nextRequests(controlDir, id, seenControl, 3)) {
-          let result: { ok: boolean; model?: string; provider?: string; name?: string; error?: string; providers?: string[] }
+          let result: { ok: boolean; model?: string; provider?: string; name?: string; error?: string; providers?: string[]; thinking?: string; thinkingError?: string }
           if (r.op === 'set_name') {
-            // 改名：先改 pi 的 session 名，再記一筆「ASN 改過名」（比 session_info 新，重開後照 ASN 給的）
             try {
               pi.setSessionName(r.name)
               pi.appendEntry(ASN_NAME_ENTRY, { name: r.name })
@@ -256,10 +263,7 @@ function registerInbox(pi: ExtensionAPI) {
             continue
           }
           try {
-            const picked = pickModel({ available: ctx.modelRegistry.getAvailable(), all: ctx.modelRegistry.getAll() }, r.provider, r.model)
-            if ('error' in picked) result = { ok: false, error: picked.error, providers: picked.providers }
-            else if (await pi.setModel(picked.model)) result = { ok: true, model: picked.model.id, provider: picked.model.provider }
-            else result = { ok: false, error: 'no_api_key' }
+            result = await switchModel(pi, { available: ctx.modelRegistry.getAvailable(), all: ctx.modelRegistry.getAll() }, r)
           } catch {
             result = { ok: false, error: 'failed' }
           }
@@ -284,6 +288,8 @@ function registerInbox(pi: ExtensionAPI) {
     if (asnName) asnName = { ...asnName, sessionWins: pi.getSessionName() !== asnName.name }
     beat()
   })
+
+  pi.on('thinking_level_select', async () => beat())
 
   pi.on('agent_start', async () => {
     if (state === 'idle') turnAt = Date.now()

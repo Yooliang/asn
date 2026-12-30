@@ -716,6 +716,7 @@ mod engine_ops;
 mod dispatch;
 mod codex_window;
 mod mod_ops;
+mod pi_ops;
 pub(crate) use self::mod_ops::ask_id;
 mod basic_ops;
 mod reopen_retry;
