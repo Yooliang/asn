@@ -67,7 +67,7 @@ fn ok() -> Arc<Mutex<bool>> {
 }
 
 #[tokio::test]
-async fn _8823_補漏先用群組清單定游標_只問一頁而且連信和群組一起問_之後沿用游標_失敗也不丟游標() {
+async fn _8823_補漏先用群組清單定游標_只問一頁而且只要版本_之後沿用游標_失敗也不丟游標() {
     let fail = ok();
     let (calls, call) = backend(Arc::new(Mutex::new(seven())), fail.clone());
     let mut c = CatchUp::new();
@@ -76,7 +76,7 @@ async fn _8823_補漏先用群組清單定游標_只問一頁而且連信和群�
     assert_eq!(log.iter().map(|(a, _)| a.as_str()).collect::<Vec<_>>(), ["room_list", "resume"], "有下一頁也不接著拉");
     let first = log[1].1.clone().unwrap();
     assert_eq!(first["cursor"], json!({ "v": 1, "mail": null, "rooms": { "g_1": 7 } }));
-    assert_eq!((first["marks"].clone(), first["only_marks"].clone()), (json!({}), json!(true)), "補漏自己不讀信，要不要順便看由收發室在不在跑決定");
+    assert_eq!((first["marks"].clone(), first["only_marks"].clone()), (json!({}), json!(true)));
     calls.lock().unwrap().clear();
     *fail.lock().unwrap() = true;
     assert!(c.once(&call).await.is_err());
