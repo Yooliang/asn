@@ -4,6 +4,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { toolStatusView, TOOL_STATUS_TEXT } from '../../ui/lib/launch/tool-status.mjs'
+import { loggedOutFromCli, vendorCards } from '../../ui/lib/launch/auto-run.mjs'
 import { STATE, STATE_TEXT, SHORT_TEXT } from '../../ui/lib/device/device-state.mjs'
 import { SETTING_OPS } from '../../ui/lib/settings/settings-panel.mjs'
 import { styleCss } from '../helpers/ui-css.mjs'
@@ -31,6 +32,14 @@ test('#1548 登入三種：已登入（pi 帶家數）、沒有登入、登入�
   assert.equal(STATE_TEXT[STATE.LOGGED_OUT], '沒有登入')
   assert.deepEqual(toolStatusView(row({ login: 'unknown' })).login, { kind: 'unknown', text: '登入狀態查不到' })
   assert.equal(toolStatusView(row({ login: 'garbage' })).login.text, '登入狀態查不到')
+})
+
+test('#9174 接自己供應商的 Codex：設定頁寫不用登入，開新夥伴那頁選得到', () => {
+  const codex = row({ id: 'codex', login: 'not_needed' })
+  assert.deepEqual(toolStatusView(codex).login, { kind: 'unknown', text: '接自己的供應商，不用登入' })
+  const cards = status => vendorCards([{ id: 'codex', installed: true, channels: {} }], { loggedOut: loggedOutFromCli({ codex: status }) })
+  assert.equal(cards(codex)[0].disabled, false)
+  assert.equal(cards(row({ login: 'out' }))[0].badge.text, '尚未登入')
 })
 
 test('#1548 每家一種：Claude 最新版＋已登入、Codex 有新版＋查不到、Grok 都查不到、pi 已登入 2 家', () => {

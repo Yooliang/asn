@@ -195,6 +195,7 @@
   "install.working_on": "Working on {name}. You can use this when it's done.",
   "install.yes_install": "Agree and install",
   "install.yes_update": "Agree and update",
+  "launch.login_not_needed": "Uses its own provider, no sign-in needed",
   "launch.model_not_taken": "That computer can’t pick a model for this one right now. It will use its own setting.",
   "launch.no_provider": "No provider can be started on this computer right now.",
   "launch.provider_models": "Models for {label}",

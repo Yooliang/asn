@@ -36,6 +36,7 @@ export default {
     { op: 'has', pat: 'agent-tools.catalog.json', why: 'Rust 端載入同一份 catalog.json', from: 'agent-tools.test.mjs:16' },
   ],
   'app/src-tauri/src/agent_tools/status.rs': [
+    { op: 'match', pat: /"codex" => codex_login\([^\n]*codex_needs_no_login\(force\)\)/, why: '#9174 Codex 說沒登入時要再問它需不需要登入，接自己供應商的才選得到' },
     { op: 'match', pat: /LATEST_TTL: Duration = Duration::from_secs\(6 \* 3600\)/, why: '#1548 後端：命令已登記、只在電腦端；最新版只連三個官方網址、有逾時；登入不讀憑證檔', from: 'tool-status.test.mjs:69', lf: true },
     { op: 'match', pat: /status_snapshot\(force, &TimedFetch, &CACHE\)/, why: '#1548 後端：命令已登記、只在電腦端；最新版只連三個官方網址、有逾時；登入不讀憑證檔', from: 'tool-status.test.mjs:70', msg: '真的環境走短逾時的連線', lf: true },
   ],
