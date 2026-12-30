@@ -9,6 +9,7 @@ mod mainline;
 mod pi;
 mod renamed;
 mod report;
+mod respond;
 mod revoked;
 mod screen;
 mod tips;

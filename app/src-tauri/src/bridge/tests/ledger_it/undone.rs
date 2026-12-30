@@ -326,3 +326,32 @@ async fn _5162_轉交失敗或轉交逾時_只有帳本記了回過_不寄失敗
         assert_eq!(told_sender, !replied, "{how} {replied}：{:?}", h.fr.sent());
     }
 }
+
+#[tokio::test]
+async fn _5162_重開後照編號找_同一封別的座位回過_自己這封照常通知擁有者() {
+    let mut h = harness(&TWO).await;
+    h.fr.pair(&[(HER, "T-乙"), (HIM, "T-甲")]);
+    h.core.pull("startup", T0).await;
+    for n in 1..=2 {
+        h.fr.say(n, letter(n as u32, json!({ "expects_reply": true })));
+    }
+    h.fr.say_to(HIM, 3, letter(3, json!({ "expects_reply": true })));
+    h.core.pull("poll", T0 + 1).await;
+    for n in 1..=3 {
+        worker_ok(&mut h.core, &uid(n), T0 + 2).await;
+    }
+    let mut h = h.reopened(T0 + 10 * MIN).await;
+    h.core.pull("startup", T0 + 10 * MIN).await;
+    let book = h.ledger().join("rooms").join(format!("{ROOM}.ledger.jsonl"));
+    let text = std::fs::read_to_string(&book).unwrap();
+    let mut ev: Value = serde_json::from_str(text.lines().next().unwrap()).unwrap();
+    ev["e"] = json!("replied");
+    ev["seq"] = json!(2);
+    ev["m"] = json!(HIM);
+    std::fs::write(&book, format!("{text}{ev}\n")).unwrap();
+    for at in [16, 60, 119, 140, 160] {
+        h.core.tick(T0 + at * MIN).await;
+    }
+    let said = told(&h);
+    assert_eq!(said.iter().map(|s| s["count"].as_u64().unwrap()).sum::<u64>(), 3, "第 2 封是 T-乙 的，T-甲 回過不算：{said:?}");
+}
