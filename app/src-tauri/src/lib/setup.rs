@@ -366,10 +366,11 @@ pub(super) fn setup(app: &mut tauri::App, ctx: SetupCtx) -> Result<(), Box<dyn s
                         let (r, h) = (rc.clone(), hc.clone());
                         async move {
                             let got = match account::signing_token_checked(&h.state::<auth::AuthState>()).await {
-                                Ok(token) => r.signed_optional(action, body, Some(&token)).await,
+                                Ok(token) => r.signed_optional(action, r.resume_asking(action, body), Some(&token)).await,
                                 Err(f) => Err(format!("no signing token: {f:?}")),
                             };
                             r.link.waiting_from(action, &got);
+                            r.resume_heard(action, &got);
                             got
                         }
                     };

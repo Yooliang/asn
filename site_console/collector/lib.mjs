@@ -50,16 +50,27 @@ export function latestChecks(checks) {
 }
 
 const AGGREGATE = /（彙總）|（合併比對）/;
-const WHOLE_WORKFLOW_GATES = new Set(['linux-build-gate', 'site-gate', 'wezterm-gate']);
-const aggregateBase = (name) => (name === 'smoke-ui-gate' ? 'smoke-ui' : WHOLE_WORKFLOW_GATES.has(name) ? name : AGGREGATE.test(name) ? name.replace(AGGREGATE, '').trim() : null);
+const SHOTS_SCOPE = '判斷是否動到畫面';
+const WHOLE_WORKFLOW_GATES = new Set(['linux-build-gate', 'node-test', 'site-gate', 'webapp-gate', 'console-gate', 'liff-gate', 'wezterm-gate']);
+const GATE_PARTS = new Map([
+  ['smoke-ui-gate', /^smoke-ui$/],
+  ['edge-functions', /^(scope|edge-functions-run)$/],
+  ['預覽站瀏覽器檢查', new RegExp(`^(預覽站瀏覽器檢查（.*|網頁版建置與瀏覽器檢查|${SHOTS_SCOPE})$`)],
+]);
+
+function partMatcher(gate) {
+  if (WHOLE_WORKFLOW_GATES.has(gate)) return () => true;
+  const listed = GATE_PARTS.get(gate);
+  if (listed) return (base) => listed.test(base);
+  const own = AGGREGATE.test(gate) && gate.replace(AGGREGATE, '').trim();
+  return own ? (base) => base === own || base === SHOTS_SCOPE : null;
+}
 
 export function settleAggregates(checks) {
   return checks.map((c) => {
-    const base = aggregateBase(c.name);
-    if (!base || c.state !== 'fail') return c;
-    const parts = WHOLE_WORKFLOW_GATES.has(c.name)
-      ? checks.filter((x) => x.workflow === c.workflow && x !== c)
-      : checks.filter((x) => x.workflow === c.workflow && x !== c && !aggregateBase(x.name) && splitShard(x.name).base === base);
+    const isPart = partMatcher(c.name);
+    if (!isPart || c.state !== 'fail') return c;
+    const parts = checks.filter((x) => x !== c && x.workflow === c.workflow && isPart(splitShard(x.name).base));
     if (parts.some((x) => x.state === 'fail')) return { ...c, state: 'skip' };
     if (parts.some((x) => x.state === 'cancel')) return { ...c, state: 'cancel' };
     return c;
