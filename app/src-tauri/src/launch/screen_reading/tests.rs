@@ -65,6 +65,7 @@ fn _8930_密碼這類字後面沒有緊接著遮掉的值_整張畫面不送() {
         ("token of the day abcd", "abcd"),
         ("the password swordfish shows as <hidden>", "swordfish"),
         ("password <hidden> swordfish", "swordfish"),
+        ("password <hidden>: swordfish", "swordfish"),
         ("password swordfish token=abc123def", "swordfish"),
         ("token=abc123def, swordfish", "swordfish"),
         ("API key: sword fish", "fish"),
