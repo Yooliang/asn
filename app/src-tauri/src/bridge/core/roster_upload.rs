@@ -213,6 +213,7 @@ impl Core {
                 }
             }
             Err(e) => {
+                self.relay.forget_roster_names();
                 if !self.roster_warned {
                     self.log.line(&format!("roster post failed: {e} (will keep trying quietly)"));
                     self.roster_warned = true;
