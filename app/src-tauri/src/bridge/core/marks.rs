@@ -109,18 +109,11 @@ impl Core {
     }
 
     pub(super) fn replied_directly(&self, id: &str) -> bool {
-        self.cfg.work_dir.join("replied").join(id).exists() || self.ledger.replied.contains(id)
+        replied_directly_in(&self.cfg.work_dir, &self.ledger.replied, id)
     }
 
     pub(super) fn sent_to_sender(&self, p: &Pending) -> bool {
-        let mut names = vec![sent_mark_name(&p.target, &p.from_node, &p.from_agent), sent_mark_name(&p.target, &p.from_node, "")];
-        if crate::relay::is_person_alias(&p.from_agent) {
-            names.push(sent_mark_name(&p.target, &p.from_agent, ""));
-        }
-        names.iter().any(|n| {
-            let f = self.cfg.work_dir.join("sent").join(n);
-            std::fs::read_to_string(f).ok().and_then(|s| s.trim().parse::<u64>().ok()).map(|t| t >= p.t0).unwrap_or(false)
-        })
+        sent_to_sender_in(&self.cfg.work_dir, &Delivered { target: p.target.clone(), from_node: p.from_node.clone(), from_agent: p.from_agent.clone(), t0: p.t0 })
     }
 
     pub(super) fn drop_sent_marks_after(&self, now: u64) {
@@ -188,4 +181,28 @@ impl Core {
         c.1 = now.max(1);
         c.0.clone()
     }
+}
+
+pub fn replied_directly_in(work_dir: &std::path::Path, ledger_replied: &crate::key_tables::MailIdSet, id: &str) -> bool {
+    work_dir.join("replied").join(id).exists() || ledger_replied.contains(id)
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Delivered {
+    pub target: String,
+    pub from_node: String,
+    pub from_agent: String,
+    pub t0: u64,
+}
+
+pub fn sent_to_sender_in(work_dir: &std::path::Path, d: &Delivered) -> bool {
+    let mut names = vec![sent_mark_name(&d.target, &d.from_node, &d.from_agent), sent_mark_name(&d.target, &d.from_node, "")];
+    if crate::relay::is_person_alias(&d.from_agent) {
+        names.push(sent_mark_name(&d.target, &d.from_agent, ""));
+    }
+    let t0 = d.t0;
+    names.iter().any(|n| {
+        let f = work_dir.join("sent").join(n);
+        std::fs::read_to_string(f).ok().and_then(|s| s.trim().parse::<u64>().ok()).map(|t| t >= t0).unwrap_or(false)
+    })
 }

@@ -110,7 +110,8 @@ async fn _8527_按確定時斷線_隔一段再問一次並說剛才沒送出去_
     let body = be.answered.lock().unwrap().clone().unwrap();
     assert_eq!(&**key.open(ID, body["cipher"].as_str().unwrap()).unwrap(), TYPED.as_bytes());
     tokio::time::sleep(UNSENT_GAP).await;
-    assert_eq!(round(&be, &who, &seen).await.shown, 0, "送到了就不再問");
+    let last = round(&be, &who, &seen).await;
+    assert_eq!((last.shown, last.none), (0, true), "送到了就不再問，後台也沒有待辦了");
 }
 
 #[tokio::test]

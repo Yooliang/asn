@@ -26,7 +26,7 @@ async fn renamed(h: &mut EH) {
 }
 
 #[tokio::test]
-async fn _8712_背景工作做到一半改名_結果用新名字貼進群組() {
+async fn _8712_背景工作做到一半改名_停掉的那句用新名字貼進群組() {
     let dir = tempfile::tempdir().unwrap();
     let gate = dir.path().join("bg");
     let mut h = asked("acp", &format!("@@BG 檢查={}", gate.display())).await;
@@ -34,9 +34,9 @@ async fn _8712_背景工作做到一半改名_結果用新名字貼進群組() {
     h.core.tick(now() + h.core.cfg.reply_timeout_ms + 1_000).await;
     assert!(h.core.pending.is_empty(), "點名那一則已經收掉");
     renamed(&mut h).await;
-    std::fs::write(&gate, "").unwrap();
-    h.wait("結果貼進群組", |h| posted(h).len() == 2).await;
-    assert_eq!(posted(&h)[1], (NEW.to_string(), "檢查的結果".to_string()));
+    h.wait("停掉的那句貼進群組", |h| posted(h).len() == 2).await;
+    let (who, said) = posted(&h)[1].clone();
+    assert!(who == NEW && said.contains("還在背景做的事停掉了"), "{who}：{said}");
 }
 
 #[tokio::test]

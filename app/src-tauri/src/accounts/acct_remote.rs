@@ -76,9 +76,11 @@ pub use self::incoming::{ASK_NO_SCREEN, ASK_ON_SCREEN, ASK_WAIT, AskPolicy, HEAD
 #[allow(unused_imports)]
 pub(crate) use self::incoming::incoming_round;
 #[allow(unused_imports)]
-use self::actions::{refuse};
+use self::actions::{pending_round, refuse};
 #[allow(unused_imports)]
-pub use self::actions::{Switch, apply, apply_with, decline, local_switch_of, pending};
+pub use self::actions::{Switch, apply, apply_with, decline, local_switch_of};
+#[cfg(test)]
+pub use self::actions::pending;
 #[allow(unused_imports)]
 use self::build::{is_bad_request, is_uuid, report_vendors, sub_state_str};
 #[allow(unused_imports)]

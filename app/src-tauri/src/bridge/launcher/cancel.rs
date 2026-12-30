@@ -91,6 +91,10 @@ impl Launcher {
         }
     }
 
+    pub(in crate::bridge) fn all_sent(&self) -> bool {
+        self.results.unsent().is_empty()
+    }
+
     pub(super) async fn cancel_all(self: &Arc<Self>, pending: &Value) {
         for c in pending.get("cancels").and_then(Value::as_array).cloned().unwrap_or_default() {
             self.cancel_unmatched(c).await;
