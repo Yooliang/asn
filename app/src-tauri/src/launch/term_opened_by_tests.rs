@@ -360,3 +360,6 @@ fn _9042_各自一扇視窗也帶歸屬_不把別的窗格的變數傳下去() {
     let inherited = crate::launch::config::child_env_from([(OPENED_BY_ENV, "別人"), ("asn_opened_by", "別人"), ("PATH", "p")].map(|(k, v)| (k.to_string(), v.to_string())).into_iter());
     assert!(!inherited.keys().any(|k| k.eq_ignore_ascii_case(OPENED_BY_ENV)));
 }
+
+#[path = "term_own_windows_tests.rs"]
+mod own_windows;

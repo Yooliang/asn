@@ -14,6 +14,7 @@ pub mod known;
 pub mod launcher;
 pub mod compact;
 pub mod lock;
+pub mod own_windows;
 pub mod name_gate;
 pub mod directory_snapshot;
 pub mod alert_key;

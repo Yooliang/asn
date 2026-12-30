@@ -53,6 +53,14 @@ impl Core {
         self.cfg.view_gate.map(|_| self.remote_flags().is_some_and(|(view, _)| view))
     }
 
+    fn others_windows(&self) -> Vec<Window> {
+        if !crate::bridge::own_windows::filtering() {
+            return Vec::new();
+        }
+        let (alive, is_claude) = (self.alive.clone(), self.claude_check.clone());
+        roster::read_every_session_with(&self.cfg.sessions_dir, |p, _| alive(p) && is_claude(p)).unwrap_or_default()
+    }
+
     pub async fn refresh_roster(&mut self, now: u64) {
         self.now = now;
         let all = self.read_local_round(true, now);
@@ -63,7 +71,7 @@ impl Core {
         }
         if let Some(all) = all {
             let l = roster::without_excluded(&all, self.sink.pid(), &self.cfg.mailbox_name);
-            let live: Vec<String> = l.iter().filter_map(|w| w.session_id.clone()).collect();
+            let live: Vec<String> = l.iter().chain(&self.others_windows()).filter_map(|w| w.session_id.clone()).collect();
             if crate::claude_dirs::complete(&self.cfg.sessions_dir) {
                 self.settle_submits().await;
                 roster::cleanup_mod_status(&self.cfg.status_dir, &live, &self.typed_book.open_sids(), now);
