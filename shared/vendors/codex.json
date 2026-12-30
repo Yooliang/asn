@@ -113,8 +113,8 @@
           "why": "還沒寫"
         },
         "adopt": {
-          "status": "todo",
-          "why": "Linux 查過做得到，還沒寫",
+          "status": "ready",
+          "why": "寫好了，Linux 用真的 Codex 試過；入口先關著等真機試",
           "issues": [
             4976
           ]
