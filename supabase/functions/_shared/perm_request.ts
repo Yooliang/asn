@@ -101,6 +101,22 @@ export function parseCreate(b: Json): PermCreate | null {
   return { window_name: nameOk ? name : null, prompt_text: text, complete, options: opts, hash, options_full: full, risk, full_len: fullLen, ...(partner ? { partner_id: partner } : {}), ...(launchId ? { launch_id: launchId } : {}), ...(askKind ? { ask_kind: askKind } : {}), ...(isCode ? { login_url: b.login_url, req_pub: b.req_pub } : {}) };
 }
 
+const PLAIN_MAX = 200;
+const OPTION_PLAIN_MAX = 80;
+const plainOf = (v: unknown, max: number): string | null => typeof v === "string" && v.trim().length > 0 && v.length <= max && !/\p{Cc}/u.test(v) ? v : null;
+
+export function parseReading(v: Json): { plain: string; options: { n: number; plain: string }[] } | null {
+  const plain = plainOf(v?.plain, PLAIN_MAX);
+  if (plain === null || !Array.isArray(v.options) || v.options.length > OPTIONS_MAX) return null;
+  const options: { n: number; plain: string }[] = [];
+  for (const o of v.options) {
+    const each = plainOf(o?.plain, OPTION_PLAIN_MAX);
+    if (each === null || !Number.isInteger(o.n) || o.n < 1 || o.n > 9 || options.some(x => x.n === o.n)) return null;
+    options.push({ n: o.n, plain: each });
+  }
+  return { plain, options };
+}
+
 const call = rpcCall(fail, true);
 const callQuiet = rpcCall(fail, true, true);
 const isReply = (x: { data: Json } | Reply): x is Reply => "status" in x;
@@ -134,6 +150,13 @@ export async function handlePermReqAction(deps: PermReqDeps, me: { id: string },
     const r = await call(deps, "asn_relay_perm_req_result", { p_node: me.id, p_id: id, p_status: status, p_detail: typeof detail === "string" ? detail.slice(0, DETAIL_MAX) : null });
     return isReply(r) ? r : { status: 200, body: { ok: true } };
   }
+  if (action === "perm_req_reading") {
+    const { id, hash } = params ?? {};
+    const reading = parseReading(params?.reading);
+    if (typeof id !== "string" || !UUID_RE.test(id) || typeof hash !== "string" || !HASH_RE.test(hash) || !reading) return fail("bad_request");
+    const r = await callQuiet(deps, "asn_relay_perm_req_reading", { p_node: me.id, p_id: id, p_hash: hash, p_reading: reading });
+    return isReply(r) ? r : { status: 200, body: { ok: true } };
+  }
   if (action === "perm_req_list") {
     if (!signedUser) return fail("forbidden");
     const r = await call(deps, "asn_relay_perm_req_list", { p_actor: me.id, p_signed_user: signedUser });
@@ -163,5 +186,5 @@ export async function handlePermReqAction(deps: PermReqDeps, me: { id: string },
   return NOT_DONE;
 }
 
-export const PERM_REQ_ACTIONS = new Set(["perm_req_create", "perm_req_take", "perm_req_result", "perm_req_list", "perm_req_decide", "perm_req_reply"]);
+export const PERM_REQ_ACTIONS = new Set(["perm_req_create", "perm_req_take", "perm_req_result", "perm_req_reading", "perm_req_list", "perm_req_decide", "perm_req_reply"]);
 export const PERM_REQ_SIGNED_ACTIONS = new Set(["perm_req_list", "perm_req_decide", "perm_req_reply"]);
