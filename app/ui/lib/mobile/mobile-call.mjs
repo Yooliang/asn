@@ -11,7 +11,7 @@ import { createTakeFresh } from '../call/call-fresh.mjs'
 import { callReply } from '../call/call-reply.mjs'
 import { createMicPermission } from '../voice/mic-permission.mjs'
 import { setNote } from '../voice/voice-note.mjs'
-import { DICT_STALL_MS, DICT_VOICE_LEVEL, DICT_VOICE_MIN, DICT_VOICE_STALL_MAX_MS, DICT_VOICE_STALL_MS } from './mobile-dictation.mjs'
+import { DICT_STALL_MS, DICT_VOICE_LEVEL, DICT_VOICE_MIN, DICT_VOICE_STALL_MAX_MS, DICT_VOICE_STALL_MS, finalText } from './mobile-dictation.mjs'
 
 export const MOBILE_PHASE_TEXT = {
   starting: '準備中…',
@@ -177,7 +177,7 @@ export function createMobileCall({
       case 'result':
         if (!listening) return
         listening = false; state.level = 0; disarm()
-        void handleResult(e.text, my); return
+        void handleResult(finalText(e.text, partial), my); return
       case 'error':
         if (!listening) return
         listening = false; state.level = 0; disarm()

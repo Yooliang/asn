@@ -42,6 +42,12 @@ export function appendDictation(draft, text) {
 }
 
 const bare = s => normalize(s).replace(/[\s\p{P}]/gu, '')
+
+export function finalText(raw, heard) {
+  const got = normalize(raw), had = normalize(heard)
+  const g = bare(got), h = bare(had)
+  return !g || (h.length > g.length && h.includes(g)) ? had : got
+}
 const PUNCT_END = /[，。、！？；：,.!?;:…~～]$/
 const PUNCT_START = /^[，。、！？；：,.!?;:…]/
 export const DICT_PERIOD_MIN = 6
@@ -103,7 +109,7 @@ export function createMobileDictation({
   }
 
   function settle(raw) {
-    const piece = normalize(raw) || normalize(state.heard)
+    const piece = finalText(raw, state.heard)
     state.heard = ''
     state.done = joinSegments(state.done, piece)
     return piece
