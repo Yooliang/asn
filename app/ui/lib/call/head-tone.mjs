@@ -2,7 +2,6 @@ import { isDisplayOnly } from '../partner/display-only.mjs'
 import { warnKindOf } from '../partner/partner-status.mjs'
 import { t } from '../i18n/t.mjs'
 
-/** 標題列色調：忙碌＝'busy'（疊黃色半透明）、離線＝'offline'（疊灰色半透明），其餘（線上、暫離）＝'normal'。 */
 export function headTone(status, friend = null) {
   if (isDisplayOnly(friend)) return 'normal'
   return status === 'busy' ? 'busy' : status === 'offline' ? 'offline' : 'normal'

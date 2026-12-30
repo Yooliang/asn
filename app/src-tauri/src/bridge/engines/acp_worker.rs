@@ -238,7 +238,6 @@ struct St {
     handover: Option<String>,
     /// 最近一次啟動驅動失敗的原因（成功啟動就清空）。接手要靠它知道載入有沒有成功
     start_error: String,
-    /// 實際要用的模型：啟動時＝設定（已套用記下的模型），遠端「切換模型」後換成新的。下次啟動驅動就用它
     model: String,
     auth_retry_at: u64,
     login_lost_at: Option<std::time::SystemTime>,
