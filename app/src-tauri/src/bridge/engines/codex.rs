@@ -14,7 +14,6 @@ use std::sync::{Arc, Mutex};
 
 mod detected;
 mod held;
-#[cfg(target_os = "linux")]
 pub(crate) mod holder;
 mod outstanding;
 mod probe;
