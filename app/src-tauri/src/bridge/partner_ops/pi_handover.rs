@@ -1,4 +1,6 @@
+use super::codex_handover::no_handoff_words_text;
 use super::engines::{pi, pi_args, pi_control, pi_fail, pi_hold};
+use super::handover::{HandoverSide, HeldMail};
 use super::*;
 use crate::i18n;
 use crate::launch::pi_models::safe_name;
@@ -45,6 +47,29 @@ fn without_asn_ext(args: &[String]) -> Vec<String> {
 impl PartnerOps {
     pub(super) fn handover_pi(&self, op: &Op, window: &roster::Window) -> OpResult {
         self.with_handover_note(op, window.pid, || self.handover_with(op, &PiSide { ops: self, op, window }))
+    }
+
+    pub(super) fn new_chat_pi(&self, op: &Op, window: &roster::Window) -> OpResult {
+        let side = PiSide { ops: self, op, window };
+        let partner = match self.directory_entry(&op.partner_id) {
+            Ok((found, _)) => found.id,
+            Err(why) => return failed(why),
+        };
+        if let Err(why) = side.ready() {
+            return failed(why);
+        }
+        let mut words = no_handoff_words_text().to_string();
+        if let Some(path) = side.transcript() {
+            words.push_str(&format!("：{}", path.display()));
+        }
+        words.push('。');
+        let note = op.note.trim();
+        if !note.is_empty() {
+            words.push_str(&format!("\n{}", i18n::text(LANG, "codex_handover.user_note", &[("note", &keep_text(note, 1000))])));
+        }
+        let _held = HeldMail::start(&side);
+        let r = side.replace(&partner, None, &words);
+        if r.status == "ok" { OpResult { detail: i18n::text(LANG, "pi.new_chat_seen", &[]), ..r } } else { r }
     }
 }
 
@@ -146,7 +171,7 @@ impl PiSide<'_> {
     }
 }
 
-impl handover::HandoverSide for PiSide<'_> {
+impl HandoverSide for PiSide<'_> {
     fn shown(&self) -> DisplayName {
         DisplayName::new(&self.current_name())
     }

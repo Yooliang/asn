@@ -141,6 +141,9 @@ impl PartnerOps {
         if op.op == "handover" {
             return self.handover_pi(op, window);
         }
+        if op.op == NEW_CHAT {
+            return self.new_chat_pi(op, window);
+        }
         if op.op == INTERRUPT {
             return match super::engines::pi_control::abort(&self.env.pi_home(), window.session_id.as_deref().unwrap_or_default(), &env) {
                 Ok(()) => ok(crate::i18n::text("zh-Hant", "partner.interrupt_told", &[]), Some(json!({ "engine": "pi", "halted": true }))),
@@ -148,7 +151,7 @@ impl PartnerOps {
             };
         }
         if op.op != "model" {
-            return failed("pi 視窗目前只能切換模型、改名、換班、停下這一輪和關閉，其他操作尚未開放");
+            return failed("pi 視窗目前只能切換模型、改名、換班、開新對話、停下這一輪和關閉，其他操作尚未開放");
         }
         match super::engines::pi_control::set_model(&self.env.pi_home(), window.session_id.as_deref().unwrap_or_default(), &pi_model_spec(&op.model), &env) {
             Ok(v) if v.get("queued").and_then(Value::as_bool) == Some(true) => ok(

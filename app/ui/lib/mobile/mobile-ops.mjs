@@ -1,6 +1,6 @@
 import { isChatKey } from '../partner-id.mjs'
 import { noticeFailMs } from '../notice/notify.mjs'
-import { INTERRUPT_OP, NEW_CHAT_OP, OP_DONE_HIDE_MS, OP_UNCONFIRMED_HIDE_MS, mayBeWorking, opNeverWorks, partnerEngine } from '../partner/partner-ops.mjs'
+import { INTERRUPT_OP, NEW_CHAT_OP, isProcessEntry, OP_DONE_HIDE_MS, OP_UNCONFIRMED_HIDE_MS, mayBeWorking, opNeverWorks, partnerEngine } from '../partner/partner-ops.mjs'
 import { isMergedAway } from '../notice/notice.mjs'
 
 export const EMPTY_CHAT_TEXT = '從夥伴分頁點一位開始對話'
@@ -66,8 +66,9 @@ export const hideAfterMs = v => (v?.phase === 'done' && !(v.rows ?? []).length ?
 export const viewUpdater = (st, token, currentToken) => v => { if (token === currentToken()) st.view = v }
 
 export const PHONE_HIDDEN_OPS = ['console']
-export const ACP_ONLY_OPS = ['restart', NEW_CHAT_OP]
-export const WHEN_FITS_OPS = [INTERRUPT_OP, 'resume', ...ACP_ONLY_OPS]
+export const ACP_ONLY_OPS = ['restart']
+const NEW_CHAT_ENGINES = ['acp', 'codex', 'pi']
+export const WHEN_FITS_OPS = [INTERRUPT_OP, 'resume', NEW_CHAT_OP, ...ACP_ONLY_OPS]
 export function phoneOpApplies(key, friend, ctx = {}) {
   if (PHONE_HIDDEN_OPS.includes(key)) return false
   if (!friend) return true
@@ -76,6 +77,7 @@ export function phoneOpApplies(key, friend, ctx = {}) {
   if (key === INTERRUPT_OP) return mayBeWorking(friend)
   if (key === 'resume') return friend.status === 'offline' && engine !== 'acp'
   if (ACP_ONLY_OPS.includes(key)) return engine === 'acp'
+  if (key === NEW_CHAT_OP) return NEW_CHAT_ENGINES.includes(engine) && !(engine === 'pi' && isProcessEntry(friend))
   return true
 }
 export function phoneOpsRows(items, friend = null, ctx = {}) {
