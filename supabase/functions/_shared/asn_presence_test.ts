@@ -184,3 +184,9 @@ Deno.test("#8822 寫在線：資料庫還沒有有效期函式、設有效期失
   assertEquals(liveSecondsOf({ ok: true }), {});
   assertEquals(liveSecondsOf({ live_seconds: "600" }), {});
 });
+
+Deno.test("parseNodeCaps：residency 收 1（常駐）與 2（工作時才在），跟其他鍵一起帶（#7375）", () => {
+  assertEquals(parseNodeCaps({ cloud_presence: 1, residency: 2 }), { cloud_presence: 1, residency: 2 });
+  assertEquals(parseNodeCaps({ residency: 1 }), { residency: 1 });
+  assertEquals(parseNodeCaps({ cloud_presence: 1, residency: "2" }), { cloud_presence: 1 });
+});
