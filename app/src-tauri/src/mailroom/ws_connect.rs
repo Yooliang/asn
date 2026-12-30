@@ -52,7 +52,7 @@ pub(crate) fn parse_proxy(raw: &str) -> Result<Option<Proxy>, String> {
     let rest = match raw.split_once("://") {
         Some((scheme, rest)) => {
             if !scheme.eq_ignore_ascii_case("http") {
-                return Err(format!("不支援的代理種類：{scheme}"));
+                return Err(format!("unsupported proxy scheme: {scheme}"));
             }
             rest
         }
@@ -70,21 +70,21 @@ pub(crate) fn parse_proxy(raw: &str) -> Result<Option<Proxy>, String> {
         None => (None, rest),
     };
     let (host, port) = if let Some(stripped) = hostport.strip_prefix('[') {
-        let (host, tail) = stripped.split_once(']').ok_or("代理位址格式不對")?;
+        let (host, tail) = stripped.split_once(']').ok_or("invalid proxy address")?;
         let port = match tail.strip_prefix(':') {
-            Some(p) => p.parse::<u16>().map_err(|_| "代理埠號不對")?,
-            None if tail.is_empty() => 8080,
-            None => return Err("代理位址格式不對".into()),
+            Some(p) => p.parse::<u16>().map_err(|_| "invalid proxy port")?,
+            None if tail.is_empty() => 80,
+            None => return Err("invalid proxy address".into()),
         };
         (host.to_string(), port)
     } else {
         match hostport.rsplit_once(':') {
-            Some((host, p)) => (host.to_string(), p.parse::<u16>().map_err(|_| "代理埠號不對")?),
-            None => (hostport.to_string(), 8080),
+            Some((host, p)) => (host.to_string(), p.parse::<u16>().map_err(|_| "invalid proxy port")?),
+            None => (hostport.to_string(), 80),
         }
     };
     if host.is_empty() {
-        return Err("代理位址格式不對".into());
+        return Err("invalid proxy address".into());
     }
     Ok(Some(Proxy { host, port, auth }))
 }
@@ -161,7 +161,7 @@ async fn tunnel(proxy: &Proxy, authority: &str) -> Result<TcpStream, WsError> {
     let mut byte = [0u8; 1];
     loop {
         if head.len() > 8192 {
-            return Err(io_err("代理回應太長".into()));
+            return Err(io_err("proxy response too long".into()));
         }
         stream.read_exact(&mut byte).await.map_err(WsError::Io)?;
         head.push(byte[0]);
@@ -173,8 +173,8 @@ async fn tunnel(proxy: &Proxy, authority: &str) -> Result<TcpStream, WsError> {
     let status = text.split_whitespace().nth(1).and_then(|s| s.parse::<u16>().ok());
     match status {
         Some(200..=299) => Ok(stream),
-        Some(code) => Err(io_err(format!("代理連線被拒（HTTP {code}）"))),
-        None => Err(io_err("代理回應看不懂".into())),
+        Some(code) => Err(io_err(format!("proxy CONNECT rejected (HTTP {code})"))),
+        None => Err(io_err("unrecognized proxy response".into())),
     }
 }
 
@@ -194,14 +194,14 @@ where
         return connect_async(req).await;
     };
     let uri = req.uri().clone();
-    let host = uri.host().ok_or_else(|| io_err("連線位址沒有主機名".into()))?;
+    let host = uri.host().ok_or_else(|| io_err("missing host in connect address".into()))?;
     let port = uri.port_u16().unwrap_or(if uri.scheme_str() == Some("wss") { 443 } else { 80 });
     let authority = if host.contains(':') { format!("[{host}]:{port}") } else { format!("{host}:{port}") };
     let via_proxy = async {
         let stream = tunnel(&proxy, &authority).await?;
         client_async_tls(req, stream).await
     };
-    tokio::time::timeout(limit, via_proxy).await.map_err(|_| WsError::Io(std::io::Error::new(std::io::ErrorKind::TimedOut, "代理連線逾時")))?
+    tokio::time::timeout(limit, via_proxy).await.map_err(|_| WsError::Io(std::io::Error::new(std::io::ErrorKind::TimedOut, "proxy connect timed out")))?
 }
 
 pub(crate) async fn connect<R>(request: R) -> Result<(WsSocket, Response), WsError>

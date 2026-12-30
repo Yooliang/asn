@@ -146,7 +146,7 @@ async fn _3382_代理不回應會逾時() {
     let proxy = parse_proxy(&format!("http://127.0.0.1:{proxy_port}")).unwrap();
     let started = std::time::Instant::now();
     let err = connect_via_timeout("wss://relay.invalid/link", proxy, Duration::from_millis(150)).await.unwrap_err().to_string();
-    assert!(err.contains("逾時"), "{err}");
+    assert!(err.contains("timed out"), "{err}");
     assert!(started.elapsed() < Duration::from_secs(2), "{:?}", started.elapsed());
 }
 
@@ -171,4 +171,11 @@ async fn _3382_代理回其他2xx也接上ws() {
     let (mut ws, _) = connect_via("ws://relay.invalid:8443/link", proxy).await.unwrap();
     ws.send(Message::text("hi")).await.unwrap();
     assert_eq!(ws.next().await.unwrap().unwrap().to_text().unwrap(), "hi");
+}
+
+#[test]
+fn _3382_代理沒寫埠號用80() {
+    assert_eq!(parse_proxy("http://proxy.example").unwrap().unwrap().port, 80);
+    assert_eq!(parse_proxy("http://[2001:db8::1]").unwrap().unwrap().port, 80);
+    assert_eq!(parse_proxy("http://proxy.example:3128").unwrap().unwrap().port, 3128);
 }

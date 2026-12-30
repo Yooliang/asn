@@ -14,7 +14,7 @@
 - `lib.rs`：視窗、系統匣、invoke 指令、更新器、截圖、語音等模組與指令都掛 `#[cfg(feature = "gui")]`；`agent_tools`、`claude_mod`、`claude_accounts`、`codex_accounts` 這類「邏輯與指令混在一起」的檔案，指令改成 `cfg_attr(feature = "gui", tauri::command)`。
 - 新增 `Config.engine_only`（僅引擎模式）：不啟動 `claude -p` 收發室 worker；沒指定收件人的信照既有規則交給預設成員（`ASN_RELAY_DEFAULT_AGENT` 或 `bridge.json` 的 `unaddressed_to`）。測試：`bridge::tests::只有引擎模式_…`。
 - 新增執行檔 `asn-bridge`（`src/bin/asn_bridge.rs`，主體在 `src/headless.rs`）：`asn-bridge run [--engine-only]`、`--version`、`--help`。資料夾解析沿用 `home.rs`；結束碼 0／2（設定錯）／3（另一個收信者在跑）。無視窗模式關閉主控台切換、UI 自動化、遠端開視窗、系統匣，並在 log 記一行。
-- TLS：Linux 一律改用 `rustls-tls-webpki-roots`（同安卓，不用 OpenSSL）。**注意：這會改變 Linux 電腦版（deb／AppImage）的憑證驗證來源**（由系統憑證改為內建根憑證）；Windows 與 macOS 維持系統內建加密連線。若要讓 Linux 視窗版繼續用系統憑證，要另拆功能旗標，需評估安卓建置（預設功能會一併開啟）。
+- TLS：Linux 用純 Rust 的 rustls（不用 OpenSSL），`reqwest` 與 `tokio-tungstenite` 同時開 `rustls-tls-webpki-roots` 與 `rustls-tls-native-roots`，內建根憑證與系統根憑證合併認（#3382；安卓只開 webpki）。在上網走代理、代理換成自訂根憑證簽的憑證的機器上，靠系統根憑證才連得上；系統沒有憑證庫時照舊認內建的。Windows 與 macOS 維持系統內建加密連線。Linux 即時連線（門鈴、忙閒頻道、常駐層）另外讀 `HTTPS_PROXY`／`ALL_PROXY`／`NO_PROXY` 走 HTTP CONNECT，收寄信的 HTTP 由 reqwest 自己讀代理環境變數；代理沒寫埠號兩條路都連 80。
 - 驗證：`cargo check --no-default-features --bin asn-bridge`、預設 `cargo check`、`--target x86_64-unknown-linux-gnu`（本機沒有 Linux C 交叉編譯器，`ring` 的建置腳本需要 C 編譯器，檢查時以假的 CC／AR 略過；真正連結留給 CI 的 ubuntu 與 musl）。Linux 目標的相依樹不含 tauri／webkit／openssl。
 - 尚未做（2026-11-27 對照主線更新）：正式節點的部署、試跑、切換；`--check`（preflight）；PR 檢查的 musl 建置（PR 上只對 `asn-bridge` 做 `cargo check`、跑無畫面測試；靜態建置與連結檢查只在 Linux 發版流程跑，見「本機交叉編譯」一節）。原本列在這裡的 Aegis 引擎已在主線（`src/bridge/engines/aegis.rs`，見 §5.3）。
 
@@ -388,7 +388,7 @@ WantedBy=multi-user.target
 | 6 | 單一收信者規則 | 切換瞬間雙收信者會搶信、互相 ack | 單元 `Conflicts=`；切換用同一指令序列且先停後啟；Grok 以 `recv.pid` 檢查 |
 | 7 | 家目錄回退行為不一致（Aegis 現在用 `~/.irori-relay`，Rust 預設 `~/.asn`） | 找不到金鑰、起不來 | 單元用 `ASN_HOME` 明指；遷移到 `~/.asn` 另開一步，不與切換同時做 |
 | 8 | 金鑰洩漏面 | 紅線 | 沿用「環境變數優先、有就不讀檔不寫檔」；子行程環境白名單（已有守門測試 `env_clear`）；log 不印金鑰；二進位以外不放任何祕密檔進 Release |
-| 9 | 靜態 musl 在 Aegis／沙盒上 DNS 或憑證行為差異 | 連不上 Supabase | rustls 內建 webpki 根憑證（不吃系統憑證），階段 0 在目標機上跑 `--check` |
+| 9 | 靜態 musl 在 Aegis／沙盒上 DNS 或憑證行為差異 | 連不上 Supabase | rustls 內建 webpki 根憑證加系統根憑證合併認（#3382），階段 0 在目標機上跑 `--check` |
 | 10 | 同機 `aegis.service` 負載（4 核 16 GB，已用約 3.7 GB） | Rust 橋極輕（Node 橋 RSS 約 73 MB），風險低 | 以 `ps` 對照；Rust 預期更小 |
 | 11 | 規劃過時風險：`docs/design/BRIDGE-RUST.md` 寫「Node 橋仍保留給 Linux 雲端與 Aegis」，與本案方向相反；`HANDOFF` 記 #12 裁「全 Rust 重寫」 | 文件互相矛盾 | 本案提交時同步修 `BRIDGE-RUST.md`、`HANDOFF.md`、`relay/machine/README.md` 的 Aegis 章節 |
 
