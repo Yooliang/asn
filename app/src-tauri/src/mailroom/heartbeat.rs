@@ -140,7 +140,6 @@ pub fn parse_start_secs(stat: &str, proc_stat: &str) -> Option<u64> {
     Some(btime + start_ticks(stat)? / USER_HZ)
 }
 
-/// 行程開始時間（秒，從 1970 起）。Linux 讀 /proc；其他平台查不到。heartbeat 和 orphans 共用這一份
 #[cfg(target_os = "linux")]
 pub fn process_start_secs(pid: u32) -> Option<u64> {
     let stat = fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
