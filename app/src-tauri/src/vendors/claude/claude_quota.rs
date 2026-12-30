@@ -177,8 +177,7 @@ fn status_of(f: HttpFail) -> Status {
     }
 }
 
-/// 憑證檔的到期時間（毫秒）；讀不出來回 None（不當成過期，交給對方判斷）
-fn expires_at_ms(cred: &[u8]) -> Option<i64> {
+pub(crate) fn expires_at_ms(cred: &[u8]) -> Option<i64> {
     serde_json::from_slice::<Value>(cred).ok()?.pointer("/claudeAiOauth/expiresAt")?.as_i64()
 }
 

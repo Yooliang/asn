@@ -139,10 +139,10 @@ test('對方 ASN 沒在線：離線設備的詳情照常打開，在線標籤寫
   assert.ok(!e.includes('這台設備還沒有回報任何廠商'), '沒回報廠商也不寫在詳情裡（帳號頁才講帳號）')
 })
 
-test('這台的詳情：「允許別台設備替這台切換帳號」在連線安全裡；沒有帳號行、加入、切換、刪除', async () => {
+test('這台的詳情：「允許別台設備替你的電腦切換帳號」在連線安全裡；沒有帳號行、加入、切換、刪除', async () => {
   const html = await render({ catKey: 'devices', dev: 'H' })
   const safety = html.slice(html.indexOf('連線安全'))
-  assert.ok(safety.includes('允許別台設備替這台切換帳號') && safety.includes('開了之後，手機或別台設備可以替這台切換 Claude 帳號。'), '設定放進連線安全')
+  assert.ok(safety.includes('允許別台設備替你的電腦切換帳號') && safety.includes('開了之後，手機或別台設備可以替你的電腦切換 Claude 帳號。'), '設定放進連線安全')
   assert.ok(!html.includes('允許切換帳號') && !html.includes('a@b.c') && !html.includes('x@openai.test'), '舊位置的設定與帳號行都沒有了')
   assert.ok(!html.includes('邀請雲端代理'), '雲端代理只放設備列表頁，細部頁沒有（asn真 在 #678 的要求）')
   assert.ok(!/<button[^>]*>(切換|刪除|確認刪除)<\/button>/.test(html), '切換與刪除不在設備頁')
@@ -150,9 +150,9 @@ test('這台的詳情：「允許別台設備替這台切換帳號」在連線�
   assert.ok(!html.includes('加入目前登入的帳號') && !html.includes('<span>自動加入</span>'), '加入按鈕與自動加入勾選已拿掉（固定自動加入）')
 })
 
-test('別台的詳情沒有「允許別台設備替這台切換帳號」（只有這台自己能設）', async () => {
+test('別台的詳情沒有「允許別台設備替你的電腦切換帳號」（只有這台自己能設）', async () => {
   const html = await render({ catKey: 'devices', dev: 'W' })
-  assert.ok(!html.includes('允許別台設備替這台切換帳號'))
+  assert.ok(!html.includes('允許別台設備替你的電腦切換帳號'))
 })
 
 test('「設備」和「帳號」是兩頁：各畫各的，不混在一起；其他類別不混進來', async () => {
@@ -168,8 +168,8 @@ test('遠端設備下拉選單已被頁籤取代：元件與樞紐不再有 acct
   assert.ok(!SETTING_OPS.includes('acct-remote-node') && !SETTING_OPS.includes('acct-remote-switch'))
   assert.ok(!read('ui/lib/settings/settings-panel.mjs').includes('acct-remote'))
   assert.ok(!read('ui/pages/list/list.js').includes("case 'acct-remote"))
-  for (const op of ['acct-allow-switch', 'device-reorder', 'device-remove']) assert.ok(SETTING_OPS.includes(op), op)
-  for (const op of ['acct-switch', 'grok-switch', 'device-switch', 'acct-remove', 'open-accounts']) assert.ok(!SETTING_OPS.includes(op), `#2111 ⑦／#1860：設備頁不再送 ${op}（切換只在帳號頁；帳號行與它的刪除隨設備詳情的帳號區拿掉）`)
+  for (const op of ['acct-allow-switch', 'acct-remove', 'acct-remove-cancel', 'device-reorder', 'device-remove']) assert.ok(SETTING_OPS.includes(op), op)
+  for (const op of ['acct-switch', 'grok-switch', 'device-switch', 'open-accounts']) assert.ok(!SETTING_OPS.includes(op), `#2111 ⑦／#1860：設備頁不再送 ${op}（切換只在帳號頁；帳號行與它的刪除隨設備詳情的帳號區拿掉）`)
 })
 
 test('守門：不引入 Tailwind 或外部網址；樣式只用既有的 CSS 變數；畫面不顯示節點代號', () => {
@@ -192,10 +192,10 @@ test('muse 夥伴的小徽章是嵌入的 Muse 圖示，不是「其他」的三
   assert.match(badge, /^<svg width="22" height="22" aria-hidden="true" viewBox="0 0 24 24"><image width="24" height="24" href="data:image\/png;base64,[A-Za-z0-9+/=]+"\/><\/svg>$/)
 })
 
-test('帳號切換只剩一個勾「允許別台設備替這台切換帳號」，底下只有一行說明，舊的兩個勾與長說明都拿掉（#371；#1860 搬進連線安全）', () => {
+test('帳號切換只剩一個勾「允許別台設備替你的電腦切換帳號」，底下只有一行說明，舊的兩個勾與長說明都拿掉（#371；#1860 搬進連線安全）', () => {
   const t = SettingsPanel.template + read('ui/parts/device-detail.mjs') + read('ui/parts/device-desk.mjs')
   assert.ok(t.includes(':label="SECURITY_TEXT.allowSwitch"') && t.includes('<small>{{ SECURITY_TEXT.allowSwitchNote }}</small>'), '#5998 字放在安全性頁共用的常數')
-  assert.equal(SECURITY_TEXT.allowSwitch, '允許別台設備替這台切換帳號')
-  assert.equal(SECURITY_TEXT.allowSwitchNote, '開了之後，手機或別台設備可以替這台切換 Claude 帳號。')
+  assert.equal(SECURITY_TEXT.allowSwitch, '允許別台設備替你的電腦切換帳號')
+  assert.equal(SECURITY_TEXT.allowSwitchNote, '開了之後，手機或別台設備可以替你的電腦切換 Claude 帳號。')
   for (const old of ['信任我自己的設備', '不用再到這台確認', '沒有本人簽章的要求', "act('acct-trust'"]) assert.ok(!t.includes(old), old)
 })

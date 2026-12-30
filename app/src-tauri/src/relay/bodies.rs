@@ -1,8 +1,6 @@
-//! 各種請求的本文怎麼組：寄信、歷史、確認、改名、在線回報、收件匣動作。
 use super::*;
+use super::builders::is_uuid_str;
 
-/// 前端交來的寄信內容 → 要送給後端的 body。from_agent 一律換成本程式的視窗名（前端不能自填），
-/// 只放行 to_node／to_agent／body／reply_to／from_agent／expects_reply（外加選填 as_person、voice）；expects_reply 一定要明說（布林）。
 pub fn build_send_body(payload: &Value, window: &str) -> Result<Value, String> {
     let o = payload.as_object().ok_or("寄信內容格式不對")?;
     let to_node = o.get("to_node").and_then(Value::as_str).unwrap_or("");
@@ -30,6 +28,9 @@ pub fn build_send_body(payload: &Value, window: &str) -> Result<Value, String> {
         m.insert("to_agent".into(), json!(a));
     }
     m.insert("body".into(), json!(body));
+    if let Some(c) = o.get("client_id").and_then(Value::as_str).filter(|s| is_uuid_str(s)) {
+        m.insert("client_id".into(), json!(c));
+    }
     if let Some(r) = o.get("reply_to").and_then(Value::as_str).filter(|s| !s.is_empty()) {
         m.insert("reply_to".into(), json!(r));
     }
@@ -100,12 +101,19 @@ pub fn valid_before(s: &str) -> bool {
     s.len() >= 17 && s.len() <= 40 && b[0].is_ascii_digit() && s.contains('T') && b.iter().all(|c| c.is_ascii_digit() || matches!(c, b'T' | b':' | b'.' | b'-' | b'+' | b'Z'))
 }
 
-/// 往來記錄請求加上「早於」時間（選填）：沒帶或格式不對就不送，後台回最近的那批（行為與從前相同）
 pub fn with_before(body: Value, before: Option<&str>) -> Value {
     with_optional(body, "before", before, valid_before)
 }
 
-/// 「這是某某的接班」請求內容（#153）：前任夥伴 ID、新視窗的節點與名字；格式不對就不送
+pub fn with_held(mut body: Value, held: Option<&Value>) -> Value {
+    let number = |k: &str| held.and_then(|h| h[k].as_u64()).filter(|n| *n > 0);
+    let room = held.and_then(|h| h["room"].as_str()).filter(|r| r.len() <= 64 && r.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-'));
+    if let (Some(room), Some(from), Some(to)) = (room, number("from"), number("to")) {
+        body["held"] = json!({ "room": room, "from": from, "to": to });
+    }
+    body
+}
+
 pub fn build_succeed_body(predecessor: &str, node: &str, name: &str) -> Result<Value, String> {
     if !valid_partner_id(predecessor) {
         return Err("前任夥伴格式不對".into());

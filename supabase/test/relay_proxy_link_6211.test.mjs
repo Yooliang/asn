@@ -7,7 +7,7 @@ import { accept, deliver, fakeSocket, fakeState, inner, NODE, now, SECRET, sign,
 
 const HEARTBEAT = JSON.parse(fs.readFileSync(new URL('../../shared/test-vectors/link-core.json', import.meta.url), 'utf8')).heartbeat
 const OTHER = 'wrk3c3'
-const env = { ASN_LINK_TOKEN_SECRET: SECRET }
+const env = { ASN_LINK_ENABLED: '1', ASN_LINK_TOKEN_SECRET: SECRET }
 const live = (state) => new AccountLink(state, env).connections().map((c) => c.node).sort()
 
 test('#6211 心跳：用戶端核心真的送出的字串，跟物件登記的自動回應、共用向量三邊一字不差，回應讓核心保持連線', async () => {
@@ -46,12 +46,12 @@ test('#6211 心跳不喚醒物件：平台自動回，物件的訊息處理一�
   assert.equal(server.attachment.tokenExp, exp)
 })
 
-test('#6211 登記：附件記節點、帳號、連線編號、憑證到期，每條連線編號不同', async () => {
+test('#6211 登記：附件記節點、帳號、連線編號、憑證簽發與到期，每條連線編號不同', async () => {
   const state = fakeState()
   const link = new AccountLink(state, env)
   const a = await accept(link, inner())
   const b = await accept(link, inner({ 'x-asn-link-node': OTHER }))
-  assert.deepEqual(Object.keys(a.server.attachment).sort(), ['conn', 'connExp', 'node', 'tenant', 'tokenExp'])
+  assert.deepEqual(Object.keys(a.server.attachment).sort(), ['conn', 'connExp', 'node', 'tenant', 'tokenExp', 'tokenIat'])
   assert.deepEqual([a.server.attachment.tenant, a.server.attachment.node], [TENANT, NODE])
   assert.match(a.server.attachment.conn, /^[0-9a-f-]{36}$/)
   assert.notEqual(a.server.attachment.conn, b.server.attachment.conn)

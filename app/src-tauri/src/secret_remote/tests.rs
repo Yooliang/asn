@@ -372,7 +372,7 @@ async fn 重複使用被拒_同一筆請求只跳一次窗_回覆過就不能再
     let seen = Seen::default();
     let r1 = run_round(&be2, Some(TOKEN), &conf2, &seen).await.unwrap();
     let r2 = run_round(&be2, Some(TOKEN), &conf2, &seen).await.unwrap();
-    assert_eq!((r1.shown, r2.shown, conf2.asked.load(Ordering::SeqCst)), (1, 0, 1));
+    assert_eq!((r1.shown, r2.shown, r2.none, conf2.asked.load(Ordering::SeqCst)), (1, 0, false, 1));
 }
 
 #[tokio::test]

@@ -99,7 +99,7 @@ function deskLaunch(row = FAILED_ROW) {
     friends: { value: [] }, remoteLaunchers: { value: {} }, core: { friends: new Map() }, resolveTyped: () => null, launchUnseen: { started() {}, gaveUp() {} },
     launchPending: { value: [] }, resolvePending: () => [], findInvisibleLaunchTimeouts: () => [], info: { node: 'ME' },
   }
-  const load = (file, head, name) => new Function(...Object.keys(deps), `let followSeq = 0\nlet paintSeq = 0\n${pageFunction(file, head)}\nreturn ${name}`)(...Object.values(deps))
+  const load = (file, head, name) => new Function(...Object.keys(deps), `let followSeq = 0\nlet paintSeq = 0\n${pageFunction('ads-terms.mjs', 'function dropCancelledLaunch(')}\n${pageFunction(file, head)}\nreturn ${name}`)(...Object.values(deps))
   load('ads-terms.mjs', 'function followPartnerLaunch(', 'followPartnerLaunch')(entry, deps.launchApi)
   const pollLaunchResults = load('buddy-menu.mjs', 'async function pollLaunchResults()', 'pollLaunchResults')
   const poll = () => {

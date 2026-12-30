@@ -18,7 +18,7 @@ const onRight = (m, label) => {
   return sw.closest('.asn-row')
 }
 
-test('#6302 設備詳情：這台的「允許別台設備替這台切換帳號」、手機的「允許替這台登入」都是標題在左、開關靠右', () => {
+test('#6302 設備詳情：這台的「允許別台設備替你的電腦切換帳號」、手機的「允許替這台登入」都是標題在左、開關靠右', () => {
   const self = mountComponent(AsnDeviceDesk, { dev: { self: true, phone: false, key: 'n1' }, accounts: { allowSwitch: true, msg: '', msgKind: '' } })
   try {
     const row = onRight(self, SECURITY_TEXT.allowSwitch)
