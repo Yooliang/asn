@@ -50,8 +50,7 @@ const MSG_HINT: &str = "請用套件管理員安裝 wezterm，或設定 ASN_WEZT
 
 #[test]
 fn _2863_x86_64_發行版對照與改前逐一相同_寫死的對照不讀新表() {
-    // 改前的對照（寫死）：發行版 → 鍵；None＝不支援
-    const BEFORE: [(&str, &str, Option<&str>); 12] = [
+    const BEFORE: [(&str, &str, Option<&str>); 10] = [
         ("ubuntu", "22.04", Some("ubuntu-22.04")),
         ("ubuntu", "24.04", Some("ubuntu-22.04")),
         ("ubuntu", "20.04", Some("ubuntu-20.04")),
@@ -59,8 +58,6 @@ fn _2863_x86_64_發行版對照與改前逐一相同_寫死的對照不讀新表
         ("debian", "11", Some("debian-11")),
         ("debian", "10", Some("debian-10")),
         ("ubuntu", "18.04", None),
-        ("ubuntu", "26.04", None),
-        ("debian", "13", None),
         ("debian", "9", None),
         ("fedora", "39", None),
         ("", "", None),
@@ -253,4 +250,52 @@ fn _2863_已取得清單依處理器分開_x64_看不到_arm_的資料夾() {
     }
     assert_eq!(fetched_dirs_for(base.path(), Arch::X86_64), vec![x64]);
     assert_eq!(fetched_dirs_for(base.path(), Arch::Aarch64), vec![arm]);
+}
+
+#[test]
+fn _7766_新版的_ubuntu_與_debian_用上一版的包_太新的照舊不支援() {
+    let p = pins().unwrap();
+    for arch in ["x86_64", "aarch64"] {
+        assert_eq!(pin_key(&p, &os("ubuntu", "26.04"), arch).unwrap().key, "ubuntu-22.04");
+        assert_eq!(pin_key(&p, &os("debian", "13"), arch).unwrap().key, "debian-12");
+        for (id, ver) in [("ubuntu", "26.10"), ("ubuntu", "24.10"), ("debian", "14"), ("debian", "")] {
+            assert!(pin_key(&p, &os(id, ver), arch).unwrap_err().contains(MSG_HINT), "{id} {ver}");
+        }
+    }
+}
+
+#[test]
+fn _7766_用_ubuntu_或_debian_做底的_照系統寫的那一版挑包_沒寫或不認得就不猜() {
+    let p = pins().unwrap();
+    let key = |text: &str| pin_key(&p, &parse_os_release(text), "x86_64").map(|x| x.key);
+    let mint = "NAME=\"Linux Mint\"\nVERSION_ID=\"22.1\"\nPRETTY_NAME=\"Linux Mint 22.1\"\nID=linuxmint\nID_LIKE=\"ubuntu debian\"\nVERSION_CODENAME=xia\nUBUNTU_CODENAME=noble\n";
+    assert_eq!(key(mint), Ok("ubuntu-22.04"));
+    assert_eq!(key("UBUNTU_CODENAME=focal\nID=linuxmint\nVERSION_ID=\"20.3\"\n"), Ok("ubuntu-20.04"), "寫在 ID 前面也認");
+    assert_eq!(key("ID=pop\nVERSION_ID=\"22.04\"\nUBUNTU_CODENAME=jammy\n"), Ok("ubuntu-22.04"));
+    assert_eq!(key("ID=zorin\nVERSION_ID=\"18\"\nUBUNTU_CODENAME=resolute\n"), Ok("ubuntu-22.04"));
+    assert_eq!(key("ID=linuxmint\nVERSION_ID=\"7\"\nID_LIKE=debian\nDEBIAN_CODENAME=trixie\n"), Ok("debian-12"));
+
+    assert_eq!(key("ID=ubuntu\nVERSION_ID=\"20.04\"\nUBUNTU_CODENAME=noble\n"), Ok("ubuntu-20.04"), "Ubuntu 自己照版本號");
+    for bad in [
+        "ID=linuxmint\nVERSION_ID=\"22.04\"\nID_LIKE=ubuntu\nPRETTY_NAME=\"Mint X\"\n",
+        "ID=pop\nVERSION_ID=\"24.10\"\nUBUNTU_CODENAME=oracular\nPRETTY_NAME=\"Mint X\"\n",
+        "ID=ubuntu\nVERSION_ID=\"26.10\"\nUBUNTU_CODENAME=noble\nPRETTY_NAME=\"Mint X\"\n",
+        "ID=fedora\nVERSION_ID=43\nPRETTY_NAME=\"Mint X\"\n",
+    ] {
+        let e = key(bad).unwrap_err();
+        assert!(e.contains("Mint X") && e.contains("還沒有支援"), "{e}");
+    }
+}
+
+#[tokio::test]
+async fn _7766_舊版記過還沒有支援_換新版認得了就馬上取得_別種失敗照舊等一天() {
+    let new_ubuntu = || plan_with(fixture(&[]), os("ubuntu", "26.04"), "x86_64");
+    for (kind, calls) in [(FailKind::Unsupported, 1), (FailKind::Network, 0)] {
+        let base = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(root_of(base.path())).unwrap();
+        write_fail(&root_of(base.path()), kind, NOW);
+        let http = FakeHttp::ok();
+        let got = ensure_with(&http, base.path(), false, NOW + 60_000, &new_ubuntu()).await;
+        assert_eq!((got.is_ok(), http.calls.get()), (calls == 1, calls), "{}", kind.as_str());
+    }
 }

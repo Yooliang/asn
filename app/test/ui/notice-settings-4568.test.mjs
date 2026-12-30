@@ -52,14 +52,12 @@ const segs = (m, topic) => [...rowOf(m, topic).querySelectorAll('.asn-seg')]
 const checked = (m, topic) => segs(m, topic).filter(b => b.getAttribute('aria-checked') === 'true').map(b => b.getAttribute('data-value'))
 const click = async (m, topic, level) => { segs(m, topic).find(b => b.getAttribute('data-value') === level).click(); await settle(m) }
 
-test('#4568 通知設定：照後台的值亮起來；還沒開始寄的那一種三顆都按不動', async () => {
+test('#4568 通知設定：照後台的值亮起來', async () => {
   await withPanel({ auth_status: signedIn, auth_notice_prefs_get: items({ app_crash: 'push', quota: 'off' }) }, async m => {
     assert.deepEqual(checked(m, 'app_crash'), ['push'])
     assert.deepEqual(checked(m, 'quota'), ['off'])
     assert.deepEqual(checked(m, 'misroute'), ['page'])
-    assert.deepEqual(checked(m, 'inbox_watch'), [])
-    assert.deepEqual(segs(m, 'inbox_watch').map(b => b.disabled), [true, true, true])
-    assert.ok(rowOf(m, 'inbox_watch').textContent.includes('還沒開始寄'))
+    assert.deepEqual(checked(m, 'inbox_watch'), ['page'])
     assert.ok(m.container.textContent.includes(`要你動手與安全類共 ${NOTICE_FIXED.length} 種`))
     assert.ok(m.container.textContent.includes('不能調整'))
   })

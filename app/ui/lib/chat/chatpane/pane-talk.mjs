@@ -1,27 +1,29 @@
-// 對話區（setup 後段）：表情、麥克風、回覆與跳轉、編號長按、念出訊息、通話、語音輸入、同名視窗、Esc、連結點擊。
-// 從 chatpane.mjs 的 setup() 切出來的一段組合函式（#2479 清債，只搬不改）：照原順序被 setup() 呼叫，要用的東西由外面傳進來、做出來的東西回傳。
 import { openLink } from '../../core/tauri.mjs'
 import { handleLinkClick } from '../markdown.mjs'
-import { autoAvatarDataUrl } from '../../avatar/avatar.mjs'
-import { findQuoted, replyTarget, splitQuote } from '../reply-quote.mjs'
+import { autoAvatarDataUrl, avatarSrc } from '../../avatar/avatar.mjs'
+import { memberFace } from '../../rooms/groups.mjs'
+import { findQuoted, quoteShown, replyTarget, splitQuote } from '../reply-quote.mjs'
 import { keyDir } from '../../photo/photo-nav.mjs'
 import { canCallPartner } from '../../mobile/mobile-call.mjs'
 import { splitCallEnd } from '../../call/call-end.mjs'
 import { dupCloseText, shownMine, splitDupMark } from '../../partner/dup-windows.mjs'
+import { askResult, askUnsent, splitAsk } from '../../partner/ask-reply.mjs'
 import { DICT_TIP, appendDictation } from '../../mobile/mobile-dictation.mjs'
 import { buildNameHints } from '../../voice/stt-text.mjs'
 import { statusTip, tierOf } from '../sent-status.mjs'
 import { githubUrl, refOf, refRange, refTip } from '../msg-ref.mjs'
-import { clearAndFocus, focusCompose, focusComposeNow } from './focus.mjs'
+import { clearAndFocus, focusCompose, focusComposeOnOpen } from './focus.mjs'
 import { codeOf, copyOut } from '../copy-actions.mjs'
 import { NOTICE_CHAT_LEAD, noticeChatBody, noticeScreen } from '../../notice/notice.mjs'
 import { createJumpLand } from '../jump-land.mjs'
+import { selfNameIn } from '../../mobile/mobile-rooms.mjs'
+import { keepScroll } from '../scrollback.mjs'
 
 const { nextTick, ref, watch, computed, onBeforeUnmount, onMounted } = Vue
 
 export function usePaneTalk({
   props, emit, draft, draftKey, drafts, pickerOpen, replying, msgsEl, composeEl, isRoom, displayOnly, isNotice, scrollDown,
-  getKeep, setKeep, setHoldUntil, shotOk, viewer, stepViewer, closeViewer, tell, untell, fid, send
+  getKeep, setKeep, holdFor, shotOk, viewer, stepViewer, closeViewer, tell, untell, fid, send
 }) {
     function insertEmo(code) {
       draft.value = (draft.value ? draft.value + ' ' : '') + code
@@ -52,13 +54,18 @@ export function usePaneTalk({
       micWrote = false
       focusCompose(composeEl)
     })
-    // ---- 針對某則訊息回覆（#225）：引用顯示在訊息上方，點引用跳回原訊息；群組自動 @ 原作者 ----
-    const canReply = m => !isNotice.value && !!replyTarget(m, { friend: props.friend, meName: props.me.nick, index: 0 })
+    const canReply = m => !isNotice.value && !!replyTarget(m, { friend: props.friend, meName: selfNameIn(props.friend, props.me), index: 0 })
     function startReply(m, i) {
-      replying.value = replyTarget(m, { friend: props.friend, meName: props.me.nick, index: i })
+      replying.value = replyTarget(m, { friend: props.friend, meName: selfNameIn(props.friend, props.me), index: i })
       focusCompose(composeEl)
     }
-    // 手機沒有滑過：點訊息切換下方的回覆與叫醒順序（點到連結、按鈕、引用不算）
+    function replyAgain(m) {
+      const quote = splitQuote(m.text).quote
+      if (!quote || (replying.value && draft.value.trim())) return
+      const i = Number.isInteger(m.replySeq) ? props.log.findIndex(x => x.seq === m.replySeq) : findQuoted(props.log, props.log.length, quote, { meName: selfNameIn(props.friend, props.me) })
+      if (i >= 0) startReply(props.log[i], i)
+      else replying.value = { ...quote, shown: quoteShown(quote).text, seq: m.replySeq, mention: '' }
+    }
     const actAt = ref(-1)
     function tapMsg(i, e) {
       if (e?.target?.closest?.('a,button,input,textarea,.quote,.msg-ref')) return
@@ -66,22 +73,36 @@ export function usePaneTalk({
     }
     const cancelReply = () => clearAndFocus(replying, composeEl)
     const msgQuote = m => m?.reply ?? splitQuote(m?.text).quote
+    const quoteTexts = new WeakMap()
+    const whoSaid = () => ({ meName: selfNameIn(props.friend, props.me), nick: isRoom.value ? '' : props.friend?.nick })
+    function quoteText(m, i) {
+      const q = msgQuote(m), kept = quoteTexts.get(m)
+      if (kept?.excerpt === q.excerpt && (kept.found || kept.first === props.log[0])) return kept.text
+      const now = { excerpt: q.excerpt, first: props.log[0], ...quoteShown(q, props.log[findQuoted(props.log, i, q, whoSaid())]) }
+      quoteTexts.set(m, now)
+      return now.text
+    }
     const noteFor = text => tell('jump_note', { text })
     const jumpLand = createJumpLand()
     onBeforeUnmount(() => jumpLand.stop())
     watch(() => props.friend?.id, () => jumpLand.stop())
     const landJump = el => {
-      setHoldUntil(Date.now() + 1500)
+      holdFor(1500)
       el.scrollIntoView({ block: 'center', behavior: 'smooth' })
-      jumpLand.start(msgsEl.value, el, { onActive: () => setHoldUntil(Date.now() + 400) })
+      jumpLand.start(msgsEl.value, el, { onActive: () => holdFor(400) })
       el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 1400)
     }
     const OLDER_TRIES = 8
     async function jumpTo(m, i) {
       const q = msgQuote(m)
-      const find = () => { const now = props.log.indexOf(m); return findQuoted(props.log, now >= 0 ? now : i, q, { meName: props.me.nick }) }
+      if (isRoom.value) {
+        if (Number.isInteger(q?.seq)) return jumpToSeq(q.seq)
+        noteFor('這則太舊，載不到。')
+        return
+      }
+      const find = () => { const now = props.log.indexOf(m); return findQuoted(props.log, now >= 0 ? now : i, q, whoSaid()) }
       let at = find()
-      if (at < 0 && !isRoom.value && props.loadOlder && props.friend) {
+      if (at < 0 && props.loadOlder && props.friend) {
         const owner = fid()
         const box = msgsEl.value, mine = !getKeep() && !!box
         if (mine) setKeep({ top: box.scrollTop, h: box.scrollHeight })
@@ -103,8 +124,9 @@ export function usePaneTalk({
     }
     const flashEl = el => landJump(el)
     const seqEl = n => { const at = props.log.findIndex(m => m?.seq === n); return at >= 0 ? msgsEl.value?.querySelector(`[data-i="${at}"]`) : null }
+    let jumpNo = 0
     async function jumpToSeq(n) {
-      const owner = fid()
+      const owner = fid(), mineNo = ++jumpNo
       let el = seqEl(n)
       if (el) { untell('jump_note'); flashEl(el); return }
       const { hi } = refRange(props.log, props.friend?.lastSeq)
@@ -112,13 +134,15 @@ export function usePaneTalk({
       if (!props.loadOlder || !props.friend) { noteFor('這則太舊，載不到。'); return }
       tell('jump_loading', { n })
       const box = msgsEl.value, mine = !getKeep() && !!box
-      if (mine) setKeep({ top: box.scrollTop, h: box.scrollHeight })
+      const was = mine ? { top: box.scrollTop, h: box.scrollHeight } : null
+      if (mine) setKeep(was)
       let r
       try { r = await props.loadOlder(props.friend.id, { toSeq: n }) } catch { r = { error: true } }
       await nextTick(); await new Promise(res => requestAnimationFrame(() => res()))
       if (mine) setKeep(null)
-      if (fid() !== owner) return
+      if (fid() !== owner || mineNo !== jumpNo) return
       el = seqEl(n)
+      if (mine && !el) box.scrollTop = keepScroll(was.top, was.h, box.scrollHeight)
       if (el) { untell('jump_note'); flashEl(el) } else noteFor(r?.error ? '載入失敗，請稍後再試。' : '這則太舊，載不到。')
     }
     const openRef = ref => {
@@ -140,11 +164,13 @@ export function usePaneTalk({
     const onRefUp = () => { clearTimeout(pressTimer); pressAt = null }
     const onRefMenu = ev => { if (refOf(ev?.target)) ev.preventDefault() }
     const onRefKey = ev => { const r = refOf(ev?.target); if (r) { ev.preventDefault(); openRef(r) } }
-    watch(() => props.friend?.id, () => { replying.value = null })
-    const spkOf = m => props.friend?.spk?.[m.fk] ?? null   // 後台給的成員狀態 { vendor, off }；舊後台沒有就是 null（當在線、廠商不明）
+    const spkOf = m => props.friend?.spk?.[m.fk] ?? null
     const spkOff = m => spkOf(m)?.off === true
-    const spkVendorKey = m => String(spkOf(m)?.vendor ?? '') || 'other'   // 發言者的廠商鍵（舊後台沒帶就用通用圖）；圖示由 <asn-avatar> 換成內建固定字串
-    const speakerAv = m => autoAvatarDataUrl(m.av)   // 群組發言者的大頭貼：與個人名單同一套預設圖
+    const spkVendorKey = m => String(spkOf(m)?.vendor ?? '') || 'other'
+    const speakerAv = m => {
+      const face = memberFace(m.fk, props.friend?.partners?.[m.fk])
+      return face ? avatarSrc(face, { avatars: props.avatars }) : autoAvatarDataUrl(m.av)
+    }
     const msgKey = (m, i) => (m.id ? String(m.id) : `${m.t}:${i}`)
     const msgTier = m => tierOf(m)
     const msgStatusTip = m => statusTip(m)
@@ -196,6 +222,7 @@ export function usePaneTalk({
       onText: text => dictShow(text),
     }) : null
     const showDictBtn = computed(() => !!dict)
+    const showMicBtn = computed(() => !!props.voice && props.voice.listens !== false)
     const dictPhase = computed(() => dict?.state.phase || 'idle')
     const dictTip = computed(() => DICT_TIP[dictPhase.value] || DICT_TIP.idle)
     const startDictation = () => { dictKey = draftKey.value; dictBase.value = dictShown = draft.value; void dict.start() }
@@ -242,16 +269,18 @@ export function usePaneTalk({
     const shownBody = m => {
       const b = m?.k === 'them' ? splitCallEnd(m.text) : { text: shownMine(m?.text), ends: false }
       const d = m?.k === 'them' && !isRoom.value ? splitDupMark(b.text) : { text: b.text, wins: [] }
-      const body = splitQuote(d.text).body   // 開頭的引用行改畫成引用列，不重複顯示在內文
-      // 要回某位夥伴對話按的通知（#3083）：加引導句，終端畫面收起來
+      const { text: body, ask } = m?.k !== 'them' || isRoom.value || isNotice.value ? { text: splitQuote(d.text).body, ask: null } : splitAsk(splitQuote(d.text).body)
       const chat = isNotice.value ? noticeChatBody(m) : null
-      if (chat) return { ...b, text: [chat.title, chat.rest, NOTICE_CHAT_LEAD].filter(Boolean).join('\n\n'), screen: chat.screen, dup: d.wins }
-      return { ...b, text: isNotice.value ? noticeScreen(body)?.markdown ?? body : body, screen: '', dup: d.wins }   // 系統通知裡的終端畫面原樣顯示（#2690）
+      if (chat) return { ...b, text: [chat.title, chat.rest, NOTICE_CHAT_LEAD].filter(Boolean).join('\n\n'), screen: chat.screen, dup: d.wins, ask: null }
+      return { ...b, text: isNotice.value ? noticeScreen(body)?.markdown ?? body : body, screen: '', dup: d.wins, ask }
     }
-    const noting = computed(() => [props.voice?.state, call?.state, dict?.state].find(s => s?.note))   // 現在有話要說的那一個來源
-    const voiceNote = computed(() => noting.value?.note || spk.value?.state.tts.error || '')
-    const voiceFail = computed(() => (noting.value ? noting.value.noteFail === true : voiceNote.value !== ''))   // 念出的欄位叫 error，有就是失敗
-    // 同名兩個視窗的「關掉第 N 個」：本人按了才寄關閉指令（#584）
+    const noting = computed(() => [props.voice?.state, call?.state, dict?.state].find(s => s?.note))
+    const noted = computed(() => noting.value?.note || ''), readError = computed(() => spk.value?.state.tts.error || '')
+    const readLast = ref(!noted.value)
+    watch(readError, t => { if (t) readLast.value = true }, { flush: 'sync' })
+    watch(noted, t => { if (t) readLast.value = false }, { flush: 'sync' })
+    const voiceNote = computed(() => (readLast.value ? readError.value : noted.value))
+    const voiceFail = computed(() => (readLast.value ? readError.value !== '' : noting.value?.noteFail === true))
     const dupDone = ref(new Set())
     const closeDup = (m, i, w) => {
       if (displayOnly.value) return
@@ -259,8 +288,24 @@ export function usePaneTalk({
       emit('send', dupCloseText(w.pid))
     }
     const dupPressed = (m, i) => dupDone.value.has(msgKey(m, i))
+    const askSent = ref(new Map())
+    const askView = m => {
+      const { ask } = shownBody(m)
+      return { result: askResult(props.log, m, ask), disabled: displayOnly.value || askSent.value.has(ask.id) || askUnsent(props.log, ask) }
+    }
+    const answerAsk = (m, kind) => {
+      const { ask } = shownBody(m)
+      if (askView(m).disabled) return
+      askSent.value = new Map(askSent.value).set(ask.id, ask.say[kind])
+      emit('send', ask.say[kind])
+    }
+    watch(() => props.log.length, () => { askSent.value = new Map([...askSent.value].filter(([, said]) => !props.log.some(x => x?.k !== 'them' && x?.text === said))) }, { flush: 'post' })
+    watch(() => props.friend?.id, () => { askSent.value = new Map() })
+    const takeCompose = () => { if (props.active) focusComposeOnOpen(composeEl) }
     onMounted(() => {
-      scrollDown(); if (props.active) focusComposeNow(composeEl)
+      scrollDown()
+      if (composeEl.value) takeCompose()
+      else { const later = watch(composeEl, el => { if (el) { later.stop(); takeCompose() } }, { flush: 'post' }) }
       if (props.shotApi) props.shotApi.supported().then(v => { shotOk.value = v === true }).catch(() => {})
       window.addEventListener('keydown', onKey)
     })
@@ -287,10 +332,10 @@ export function usePaneTalk({
       handleLinkClick(ev, url => openLink(url))
     }
     return {
-      insertEmo, micClick, canReply, startReply, actAt, tapMsg, cancelReply, msgQuote, jumpTo,
+      insertEmo, micClick, canReply, startReply, replyAgain, actAt, tapMsg, cancelReply, msgQuote, quoteText, jumpTo,
       onRefDown, onRefMove, onRefUp, onRefMenu, onRefKey, spkOff, spkVendorKey, speakerAv, msgKey, msgTier,
       msgStatusTip, spk, speaking, speakTip, speak, micTip, call, showCallBtn, callActive, startCall, hangUp,
-      showDictBtn, dictPhase, dictTip, dictClick, voiceView, voiceEdit, voiceRetry, voiceSend, shownBody, voiceNote, voiceFail, closeDup, dupPressed, docEl,
+      showDictBtn, showMicBtn, dictPhase, dictTip, dictClick, voiceView, voiceEdit, voiceRetry, voiceSend, shownBody, voiceNote, voiceFail, closeDup, dupPressed, askView, answerAsk, docEl,
       onBodyClick, copyMsg
     }
 }

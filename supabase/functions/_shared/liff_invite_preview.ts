@@ -3,6 +3,7 @@ import { liffOrigins } from "./liff_login.ts";
 
 export const LIFF_PREVIEW_ACTION = "liff_invite_preview";
 export const LIFF_PREVIEW_IP_MAX_PER_HOUR = 600;
+const TELLS = ["room_closed", "member_limit"];
 
 type Reply = { status: number; body: Record<string, unknown> };
 
@@ -45,6 +46,6 @@ export async function handleLiffInvitePreview(deps: LiffPreviewDeps, req: { orig
 
   const peek = await rpcData(deps, "asn_relay_group_invite_peek", { p_code_hash: await deps.sha256Hex(code) });
   if (!peek || (peek.valid !== true && peek.valid !== false)) return fail(500, "internal");
-  if (peek.valid !== true) return { status: 200, body: { valid: false } };
+  if (peek.valid !== true) return { status: 200, body: { valid: false, ...(TELLS.includes(String(peek.reason)) ? { reason: peek.reason } : {}) } };
   return { status: 200, body: { valid: true, inviter_name: text(peek.inviter_name), room_name: text(peek.room_name) } };
 }

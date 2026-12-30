@@ -1,0 +1,240 @@
+{
+  "id": "codex",
+  "label": "Codex",
+  "routes": {
+    "local": {
+      "items": {
+        "detect": {
+          "status": "done"
+        },
+        "install": {
+          "status": "ready",
+          "why": "分支已寫好，要先真機試過",
+          "issues": [
+            6613,
+            6625
+          ]
+        },
+        "login": {
+          "status": "done"
+        },
+        "phone-login": {
+          "status": "ready",
+          "why": "主線現在一定被擋，修正已寫好",
+          "issues": [
+            7529
+          ]
+        },
+        "open": {
+          "status": "done"
+        },
+        "open-remote": {
+          "status": "todo",
+          "why": "遠端清單不列 Codex"
+        },
+        "pick-model": {
+          "status": "done",
+          "why": "只有在那台電腦前"
+        },
+        "mail-in": {
+          "status": "done",
+          "why": "在視窗打 /new 後，信還送到舊對話",
+          "issues": [
+            7743
+          ]
+        },
+        "mail-out": {
+          "status": "todo",
+          "why": "還沒寫",
+          "issues": [
+            7814
+          ]
+        },
+        "room": {
+          "status": "done"
+        },
+        "file-in": {
+          "status": "partial",
+          "why": "要到電腦上按同意，修正已寫好",
+          "issues": [
+            7922
+          ]
+        },
+        "file-out": {
+          "status": "todo",
+          "why": "還沒寫",
+          "issues": [
+            7814
+          ]
+        },
+        "call": {
+          "status": "done"
+        },
+        "slash": {
+          "status": "todo",
+          "why": "只當一般文字送過去"
+        },
+        "rename": {
+          "status": "todo",
+          "why": "還沒寫"
+        },
+        "close": {
+          "status": "todo",
+          "why": "還沒寫"
+        },
+        "resume": {
+          "status": "todo",
+          "why": "還沒寫"
+        },
+        "come-back": {
+          "status": "todo",
+          "why": "還沒寫"
+        },
+        "switch-model": {
+          "status": "ready",
+          "why": "分支已寫好，入口先關著等真機試",
+          "issues": [
+            6996
+          ]
+        },
+        "effort": {
+          "status": "ready",
+          "why": "分支已寫好，入口先關著等真機試",
+          "issues": [
+            6996
+          ]
+        },
+        "handover": {
+          "status": "todo",
+          "why": "還沒寫"
+        },
+        "auto-handover": {
+          "status": "todo",
+          "why": "還沒寫"
+        },
+        "adopt": {
+          "status": "todo",
+          "why": "Linux 查過做得到，還沒寫",
+          "issues": [
+            4976
+          ]
+        },
+        "interrupt": {
+          "status": "todo",
+          "why": "只能到它的視窗按"
+        },
+        "busy": {
+          "status": "done"
+        },
+        "waiting": {
+          "status": "ready",
+          "why": "分支已寫好",
+          "issues": [
+            6437,
+            6440
+          ]
+        },
+        "answer": {
+          "status": "ready",
+          "why": "分支已寫好",
+          "issues": [
+            6446
+          ]
+        },
+        "terminal": {
+          "status": "ready",
+          "why": "寫好了，還沒進主線",
+          "issues": [
+            7094
+          ]
+        },
+        "info": {
+          "status": "todo",
+          "why": "還沒寫"
+        },
+        "subagents": {
+          "status": "todo",
+          "why": "還沒寫"
+        },
+        "stuck": {
+          "status": "todo",
+          "why": "拿不到「最近有進度」的時間"
+        },
+        "context": {
+          "status": "done"
+        },
+        "tokens": {
+          "status": "done"
+        },
+        "quota": {
+          "status": "done"
+        },
+        "limit-told": {
+          "status": "done"
+        },
+        "accounts": {
+          "status": "todo",
+          "why": "只看得到目前登入哪個"
+        }
+      }
+    },
+    "pi": {
+      "items": {
+        "login": {
+          "status": "partial",
+          "why": "打得開 pi，但要自己輸入登入指令",
+          "issues": [
+            6764
+          ]
+        },
+        "phone-login": {
+          "status": "todo",
+          "why": "還沒寫"
+        },
+        "quota": {
+          "status": "todo",
+          "why": "經 pi 使用時讀不到這一家的帳號額度"
+        },
+        "limit-told": {
+          "status": "done"
+        },
+        "accounts": {
+          "status": "na",
+          "why": "它靠換模型就能換家"
+        }
+      }
+    },
+    "cloud": {
+      "items": {
+        "detect": {
+          "status": "na",
+          "why": "跑在別人的平台上，這台電腦沒有它的視窗或程式"
+        },
+        "install": {
+          "status": "na",
+          "why": "跑在別人的平台上，這台電腦沒有它的視窗或程式"
+        },
+        "login": {
+          "status": "na",
+          "why": "跑在別人的平台上，這台電腦沒有它的視窗或程式"
+        },
+        "phone-login": {
+          "status": "na",
+          "why": "跑在別人的平台上，這台電腦沒有它的視窗或程式"
+        },
+        "quota": {
+          "status": "partial",
+          "why": "要代理自己送數字上來"
+        },
+        "limit-told": {
+          "status": "todo",
+          "why": "還沒寫"
+        },
+        "accounts": {
+          "status": "na",
+          "why": "跑在別人的平台上，這台電腦沒有它的視窗或程式"
+        }
+      }
+    }
+  }
+}

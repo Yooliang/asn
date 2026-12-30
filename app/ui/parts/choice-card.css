@@ -1,7 +1,7 @@
-.asn-choice-group{display:flex;flex-direction:column;gap:6px}
-.asn-choice{border:1px solid var(--line);background:var(--panel-soft);border-radius:var(--radius-1);padding:var(--sp-2) 10px;cursor:pointer;display:flex;align-items:center;gap:6px;font-size:12px}
+.asn-choice-group{display:flex;flex-direction:column;gap:var(--sp-2)}
+.asn-choice{border:1px solid var(--line);background:var(--panel-soft);border-radius:var(--radius-1);padding:var(--sp-2) var(--sp-3);cursor:pointer;display:flex;align-items:center;gap:var(--sp-1);font-size:var(--fs-2)}
 .asn-choice.on{font-weight:600;border-color:var(--accent);background:#e6f1fc}
 .asn-choice.off{opacity:.55;cursor:default}
-.asn-choice-tag{margin-left:auto;padding-left:6px;font-size:11px;font-weight:400;white-space:nowrap;color:var(--muted,#667)}
+.asn-choice-tag{margin-left:auto;padding-left:var(--sp-2);font-size:var(--fs-1);font-weight:400;white-space:nowrap;color:var(--muted,#667)}
 .asn-choice.off .asn-choice-tag{color:#9a3b14}
 .asn-choice-tag.is-accent{color:var(--accent)}

@@ -26,7 +26,7 @@ pub fn grok_home() -> PathBuf {
     crate::envc::get_os("ASN_GROK_HOME").map(PathBuf::from).unwrap_or_else(crate::identity::home_dir)
 }
 fn auth_path(home: &Path) -> PathBuf {
-    home.join(".grok").join(AUTH)
+    login_dir(home).join(AUTH)
 }
 fn store_root(home: &Path) -> PathBuf {
     home.join(".asn").join("grok-accounts")
@@ -88,7 +88,29 @@ pub fn current_login(home: &Path) -> Option<GrokAccount> {
     Some(GrokAccount { email, current: true, saved })
 }
 
-/// 把目前登入整檔存進帳號庫（已在庫就覆蓋成最新）
+pub fn login_dir(home: &Path) -> PathBuf {
+    home.join(".grok")
+}
+
+pub fn login_state(home: &Path) -> crate::claude_login::Login {
+    use crate::claude_login::Login;
+    let bytes = match std::fs::read(auth_path(home)) {
+        Ok(b) => b,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Login::NotLoggedIn,
+        Err(e) => return Login::Unreadable(format!("打不開（{}）", e.kind())),
+    };
+    match email_of_auth(&bytes) {
+        Some(email) => Login::In(email),
+        None if serde_json::from_slice::<serde_json::Map<String, Value>>(&bytes).is_ok() => Login::NotLoggedIn,
+        None => Login::Unreadable("檔案格式不對".into()),
+    }
+}
+
+pub fn list_with_login(home: &Path) -> Vec<GrokAccount> {
+    let unsaved = current_login(home).filter(|a| !a.saved);
+    unsaved.into_iter().chain(list(home)).collect()
+}
+
 pub fn save_current(home: &Path) -> Result<GrokAccount, String> {
     let bytes = read_auth(home).ok_or("Grok 目前沒有登入")?;
     let email = email_of_auth(&bytes).ok_or("目前登入的資料裡沒有 email，無法加入")?;
@@ -123,12 +145,12 @@ pub fn switch_to(home: &Path, email: &str) -> Result<SwitchOutcome, String> {
         return Err("帳號庫裡的登入資料與 email 對不上，不切換".into());
     }
     if let Some(cur) = read_auth(home) {
-        if cur == want {
-            return Ok(SwitchOutcome { email, notice: "目前就是這個帳號".into() });
-        }
-        // 目前登入先留住：看得出 email 的先回存（沒存過就等於加入），再備份一份
-        if email_of_auth(&cur).is_some() {
+        let now = email_of_auth(&cur);
+        if now.is_some() {
             save_current(home)?;
+        }
+        if now.as_ref() == Some(&email) {
+            return Ok(SwitchOutcome { email, notice: "目前就是這個帳號".into() });
         }
         write_bytes(&backup_path(home), &cur)?;
     }
@@ -157,8 +179,21 @@ pub fn auto_tick(home: &Path) -> Result<AutoOutcome, String> {
     auto_sync(home)
 }
 
-/// 背景工作：先等 first，之後每 every 同步一次；有動作就叫 on_event
-pub async fn auto_loop(first: std::time::Duration, every: std::time::Duration, on_event: impl Fn(&AutoOutcome) + Send + 'static) {
+pub const AUTO_FIRST: std::time::Duration = std::time::Duration::from_secs(20);
+
+pub fn auto_every() -> std::time::Duration {
+    std::time::Duration::from_millis(crate::env_ms("ASN_GROK_AUTO_MS", 60_000))
+}
+
+fn auto_line(out: &AutoOutcome) -> Option<String> {
+    match out {
+        AutoOutcome::Added(e) => Some(format!("已自動加入 Grok 帳號 {e}")),
+        AutoOutcome::Updated(e) => Some(format!("已更新 Grok 帳號 {e} 的登入資料")),
+        AutoOutcome::Nothing | AutoOutcome::External(_) => None,
+    }
+}
+
+pub async fn auto_loop(first: std::time::Duration, every: std::time::Duration, on_event: impl Fn(&AutoOutcome) + Send + 'static, on_line: impl Fn(String) + Send + 'static) {
     tokio::time::sleep(first).await;
     let mut steady = Steady::default();
     loop {
@@ -171,10 +206,8 @@ pub async fn auto_loop(first: std::time::Duration, every: std::time::Duration, o
         .await;
         if let Ok((out, st)) = r {
             steady = st;
-            match &out {
-                AutoOutcome::Added(e) => elog!("已自動加入 Grok 帳號 {e}"),
-                AutoOutcome::Updated(e) => elog!("已更新 Grok 帳號 {e} 的登入資料"),
-                AutoOutcome::Nothing | AutoOutcome::External(_) => {}
+            if let Some(line) = auto_line(&out) {
+                on_line(line);
             }
             if out != AutoOutcome::Nothing {
                 on_event(&out);
@@ -189,7 +222,10 @@ pub fn local_list() -> Vec<GrokAccount> {
     let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
     list(&grok_home())
 }
-/// 遠端切換用
+pub fn report_list() -> Vec<GrokAccount> {
+    let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    list_with_login(&grok_home())
+}
 pub fn local_switch(email: &str) -> Result<SwitchOutcome, String> {
     let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
     switch_to(&grok_home(), email)
@@ -286,6 +322,19 @@ mod tests {
         switch_to(h, "b@x.test").unwrap();
         assert!(cur_tok(h).contains("TB"));
         assert_eq!(switch_to(h, "b@x.test").unwrap().notice, "目前就是這個帳號");
+    }
+
+    #[test]
+    fn _7644_切到目前這個帳號_剛換新的登入不被庫裡舊的蓋掉() {
+        let d = tempfile::tempdir().unwrap();
+        let h = d.path();
+        login(h, "a@x.test", "T1");
+        auto_sync(h).unwrap();
+        login(h, "a@x.test", "T2");
+        assert_eq!(switch_to(h, "a@x.test").unwrap().notice, "目前就是這個帳號");
+        assert!(cur_tok(h).contains("\"T2\""), "{}", cur_tok(h));
+        assert!(std::fs::read_to_string(store_root(h).join("a@x.test").join(AUTH)).unwrap().contains("\"T2\""), "庫裡也換成新的");
+        assert!(!backup_path(h).exists(), "沒有切換就不動備份");
     }
 
     #[test]

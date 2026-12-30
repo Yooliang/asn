@@ -18,7 +18,7 @@
 </head>
 <body>
 <div id="app" v-cloak>
-  <button class="toast" @click="open" aria-label="開啟對話">
+  <button class="toast" @click="open" :aria-label="t.say">
     <div class="titlebar"><span class="t-icon"></span><span class="t-text"><span class="brand">Agent Sync Network Messenger</span></span></div>
     <div class="toast-body">
       <div class="dp sm" :class="'st-' + t.status" :style="{ '--h': t.hue }"><span><img :src="t.src" alt=""></span></div>

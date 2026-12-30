@@ -1,3 +1,4 @@
+import { t } from '../i18n/t.mjs'
 import { CLAUDE_ALIASES } from './remote-models.mjs'
 
 const CLAUDE_VERSIONS = Object.freeze({
@@ -8,29 +9,32 @@ const CLAUDE_VERSIONS = Object.freeze({
 })
 
 export const EFFORTS = Object.freeze([
-  { id: 'low', label: '低' }, { id: 'medium', label: '中' }, { id: 'high', label: '高' }, { id: 'xhigh', label: '很高' }, { id: 'max', label: '最高' },
+  { id: 'low', get label() { return t('model.effort_low') } },
+  { id: 'medium', get label() { return t('model.effort_medium') } },
+  { id: 'high', get label() { return t('model.effort_high') } },
+  { id: 'xhigh', get label() { return t('model.effort_xhigh') } },
+  { id: 'max', get label() { return t('model.effort_max') } },
 ])
 
-export const PI_EFFORTS = Object.freeze([{ id: 'off', label: '關' }, { id: 'minimal', label: '最低' }, ...EFFORTS])
+export const PI_EFFORTS = Object.freeze([
+  { id: 'off', get label() { return t('model.effort_off') } },
+  { id: 'minimal', get label() { return t('model.effort_minimal') } },
+  ...EFFORTS,
+])
 export const effortLabel = id => PI_EFFORTS.find(e => e.id === id)?.label ?? id
 
 export const PICK_TEXT = Object.freeze({
-  title: '切換模型', model: '模型', version: '版本', effort: '思考強度', now: '目前', latest: '最新',
-  effortNote: '越高想得越久，也越耗用量。',
-  effortGone: label => `這個模型沒有「${label}」這一檔。`,
-  same: '跟目前一樣，不用切換', sameHint: '選別的模型、版本或思考強度再按切換。',
-  noModel: '讀不到目前用的模型', noEffort: '讀不到思考強度',
-})
-
-const CLAUDE_VERSION_NOTE = '選「最新」，之後出新版會自動跟上；選舊版就固定在那一版。'
-const CLAUDE_KEEP = Object.freeze({
-  effect: '不會關掉視窗，直接在原本的視窗裡切換，對話會接續。',
-  busy: '正在切換…（不會關掉視窗，直接在原本的視窗裡切換）',
-})
-const CLAUDE_REOPEN = Object.freeze({
-  effect: '會關掉原本的視窗，再開一個新的。這個視窗裡正在打的字會不見，對話會接續。',
-  own: '這是你自己開的視窗，原本的終端機分頁會留下，可以自己關掉。',
-  busy: '正在切換…（舊視窗關掉、新視窗開好大約要十幾秒）',
+  get title() { return t('model.title') },
+  get model() { return t('model.model') },
+  get version() { return t('model.version') },
+  get effort() { return t('model.effort') },
+  get now() { return t('model.now') },
+  get latest() { return t('model.latest') },
+  get effortNote() { return t('model.effort_note') },
+  get same() { return t('model.same') },
+  get sameHint() { return t('model.same_hint') },
+  get noModel() { return t('model.no_model') },
+  get noEffort() { return t('model.no_effort') },
 })
 
 const CLAUDE_FULL = /^claude-([a-z]+)-(\d{1,2})(?:-(\d{1,2}))?(?:-\d{8})?$/
@@ -52,12 +56,16 @@ export function claudeNow(raw) {
   return { model: known?.id ?? '', version: '', name: full }
 }
 
+function switchEffect(q) {
+  if (q?.viaPlugin) return { effect: t('model.keep_effect'), busy: t('model.keep_busy') }
+  return { effect: q?.ownWindow ? t('model.reopen_own_effect') : t('model.reopen_effect'), busy: t('model.reopen_busy') }
+}
+
 export function claudeChoices(q) {
-  const how = q?.viaPlugin ? CLAUDE_KEEP : CLAUDE_REOPEN
   return {
-    models: CLAUDE_MODELS, efforts: EFFORTS, versionNote: CLAUDE_VERSION_NOTE,
+    models: CLAUDE_MODELS, efforts: EFFORTS, versionNote: t('model.version_note'),
     now: { ...claudeNow(q?.model), effort: EFFORTS.some(e => e.id === q?.effort) ? q.effort : '' },
-    effect: [how.effect, !q?.viaPlugin && q?.ownWindow ? how.own : ''].join(''), busy: how.busy,
+    ...switchEffect(q),
   }
 }
 
@@ -81,14 +89,15 @@ export function pickText(c, sel) {
   const still = sel.model === c.now.model && sel.version === c.now.version
   const name = still && c.now.name ? c.now.name : [modelOf(c, sel.model)?.label ?? sel.model, sel.version].filter(Boolean).join(' ')
   const effort = effortsOf(c, sel.model, sel.version).find(e => e.id === sel.effort)?.label
-  return [name, effort ? `${PICK_TEXT.effort}：${effort}` : ''].filter(Boolean).join('，')
+  if (!effort) return name
+  return name ? t('model.with_effort', { model: name, effort }) : t('model.effort_is', { effort })
 }
 
 export function nowText(c) {
   const { model, version, name, effort } = c.now
   const known = model || name
-  if (!known) return effort ? `${PICK_TEXT.noModel}，${pickText(c, c.now)}` : PICK_TEXT.noModel
-  return effort || !effortsOf(c, model, version).length ? pickText(c, c.now) : `${pickText(c, c.now)}（${PICK_TEXT.noEffort}）`
+  if (!known) return effort ? t('model.no_model_with', { none: PICK_TEXT.noModel, effort: pickText(c, c.now) }) : PICK_TEXT.noModel
+  return effort || !effortsOf(c, model, version).length ? pickText(c, c.now) : t('model.with_note', { model: pickText(c, c.now), note: PICK_TEXT.noEffort })
 }
 
 export function pickChange(c, sel) {
@@ -111,6 +120,6 @@ export function pickSections(c, sel) {
   return [
     { key: 'model', label: c.names?.model ?? T.model, note: c.modelNote ?? '', items: c.models.map(m => ({ id: m.id, label: m.label, on: m.id === sel.model, tag: m.id === c.now.model ? T.now : '' })) },
     { key: 'version', label: c.names?.version ?? T.version, note: c.versionNote ?? '', items: versions.map((v, i) => ({ id: v.label, label: v.label, on: v.label === sel.version, tag: onNow && v.label === c.now.version ? T.now : !c.names && i === 0 && versions.length > 1 ? T.latest : '' })) },
-    { key: 'effort', label: T.effort, note: [lost ? T.effortGone(lost.label) : '', T.effortNote, c.effortNote ?? ''].join(''), items: efforts.map(e => ({ id: e.id, label: e.label, on: e.id === sel.effort, tag: '' })) },
+    { key: 'effort', label: T.effort, note: lost ? t('model.effort_gone', { level: lost.label }) : c.effortNote ?? T.effortNote, items: efforts.map(e => ({ id: e.id, label: e.label, on: e.id === sel.effort, tag: '' })) },
   ].filter(s => s.items.length)
 }

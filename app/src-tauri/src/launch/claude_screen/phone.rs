@@ -20,8 +20,7 @@ pub const PHONE_USAGE_STOP: &str = "停下來，等額度恢復";
 
 pub const PHONE_USAGE_WAIT: &str = "在這裡等，額度恢復後自動繼續";
 
-/// 信任資料夾、略過權限警告框裡一定有的開頭句：給本人看原文時從這裡開始
-const TRUST_HEAD: &str = "Accessing workspace:";
+const TRUST_HEADS: [&str; 2] = ["Accessing workspace:", TRUST_TITLE];
 const BYPASS_HEAD: &str = "WARNING: Claude Code running in Bypass Permissions mode";
 
 pub const LOGIN_ASKABLE: bool = true;
@@ -42,15 +41,21 @@ const LOGIN_BIND_MENU: &str = "login-menu";
 
 const LOGIN_BIND_COMMAND: &str = "login-command";
 
+const LOGIN_BIND_RETRY: &str = "login-retry";
+
 pub fn login_needs_command(screen: &ClaudeScreen) -> bool {
     screen.kind == ClaudeScreenKind::Login && screen.options.is_empty()
+}
+
+pub(crate) fn login_rejected(screen: &ClaudeScreen) -> bool {
+    screen.kind == ClaudeScreenKind::Login && matches!(screen.options.as_slice(), [only] if only.label == login_code::RETRY)
 }
 
 pub(super) fn login_choices(screen: &ClaudeScreen) -> Vec<ClaudeOption> {
     if screen.kind != ClaudeScreenKind::Login {
         return Vec::new();
     }
-    let known = login_needs_command(screen) || screen.options.first().is_some_and(|o| o.n == 1 && o.label.starts_with(LOGIN_SUBSCRIPTION));
+    let known = login_needs_command(screen) || login_rejected(screen) || screen.options.first().is_some_and(|o| o.n == 1 && o.label.starts_with(LOGIN_SUBSCRIPTION));
     if known {
         vec![ClaudeOption { n: 1, label: LOGIN_BUTTON.to_string() }]
     } else {
@@ -63,6 +68,11 @@ fn multi_pickable(screen: &ClaudeScreen) -> Vec<ClaudeOption> {
         Some(submit) => screen.options.iter().filter(|o| o.n + 1 != submit).cloned().collect(),
         None => screen.options.clone(),
     }
+}
+
+pub fn question_digit_rows(screen: &ClaudeScreen) -> Option<usize> {
+    let after = if screen.submit.is_some() { 3 } else { 1 };
+    (screen.kind == ClaudeScreenKind::Question).then(|| screen.options.len().saturating_sub(after))
 }
 
 pub fn phone_options(screen: &ClaudeScreen, complete: bool) -> Vec<ClaudeOption> {
@@ -166,7 +176,7 @@ pub fn phone_options_full(screen: &ClaudeScreen) -> Vec<FullOption> {
 fn full_kind(screen: &ClaudeScreen, o: &ClaudeOption) -> Option<OptionKind> {
     Some(match screen.kind {
         ClaudeScreenKind::Permission => {
-            if o.n == 1 && o.label == "Yes" && screen.allow_once == Some(1) {
+            if o.label == "Yes" && Some(o.n) == screen.allow_once {
                 OptionKind::AllowOnce
             } else if Some(o.n) == screen.deny {
                 OptionKind::Deny
@@ -177,13 +187,13 @@ fn full_kind(screen: &ClaudeScreen, o: &ClaudeOption) -> Option<OptionKind> {
             }
         }
         ClaudeScreenKind::UsageMenu if usage_phone_label(&o.label).is_some() => OptionKind::Other,
-        // 略過權限警告的畫面沒有實測過：不是剛好兩項就不給按鈕
         ClaudeScreenKind::BypassWarning if screen.options.len() != 2 => return None,
-        // 計畫核准只放同意類；「要改什麼」要打字，不放進框（#2439）
         ClaudeScreenKind::PlanApproval if !o.label.starts_with("Yes, ") => return None,
         ClaudeScreenKind::UsageMenu | ClaudeScreenKind::TrustFolder | ClaudeScreenKind::BypassWarning | ClaudeScreenKind::OtherAccount | ClaudeScreenKind::PlanApproval => OptionKind::AllowAlways,
+        ClaudeScreenKind::Attention if screen.pickable && screen.arrows => OptionKind::AllowAlways,
         ClaudeScreenKind::Attention if screen.pickable => OptionKind::Other,
-        ClaudeScreenKind::SwitchModel => OptionKind::Other,
+        ClaudeScreenKind::SwitchModel | ClaudeScreenKind::FirstRun => OptionKind::Other,
+        ClaudeScreenKind::StartupAsk => startup_kind(&o.label),
         ClaudeScreenKind::Question if screen.submit.is_some() => OptionKind::Other,
         ClaudeScreenKind::Login if o.n == 1 && o.label == LOGIN_BUTTON => OptionKind::Other,
         _ => return None,
@@ -203,11 +213,14 @@ pub fn goes_to_phone(code: &str) -> bool {
         || code == status_code(ClaudeScreenKind::PlanApproval)
         || code == status_code(ClaudeScreenKind::Attention)
         || code == status_code(ClaudeScreenKind::SwitchModel)
+        || code == status_code(ClaudeScreenKind::FirstRun)
+        || code == status_code(ClaudeScreenKind::StartupAsk)
         || (LOGIN_ASKABLE && code == status_code(ClaudeScreenKind::Login))
+        || code == status_code(ClaudeScreenKind::LoginCode)
 }
 
 pub fn goes_to_window_ask(code: &str) -> bool {
-    code == status_code(ClaudeScreenKind::TrustFolder) || code == status_code(ClaudeScreenKind::BypassWarning) || code == status_code(ClaudeScreenKind::Login) || code == status_code(ClaudeScreenKind::LoginCode)
+    code == status_code(ClaudeScreenKind::TrustFolder) || code == status_code(ClaudeScreenKind::BypassWarning) || code == status_code(ClaudeScreenKind::Login) || code == status_code(ClaudeScreenKind::LoginCode) || code == status_code(ClaudeScreenKind::FirstRun) || code == status_code(ClaudeScreenKind::StartupAsk)
 }
 
 pub(super) fn hide_cursor(line: &str) -> String {
@@ -235,10 +248,13 @@ fn is_first_option(line: &str) -> bool {
     numbered(t.strip_prefix(CURSOR).map_or(t, str::trim_start)).is_some_and(|(n, _)| n == 1)
 }
 
-fn unknown_menu_box(screen: &str) -> Option<PromptText> {
+fn unknown_menu_box(screen: &str, arrow_cursor: Option<usize>) -> Option<PromptText> {
     let lines: Vec<&str> = screen.lines().map(str::trim_end).collect();
     let end = lines.iter().rposition(|l| !l.trim().is_empty() && !is_rule(l))? + 1;
-    let first = lines[..end].iter().rposition(|l| is_first_option(l))?;
+    let first = match arrow_cursor {
+        Some(cursor) => lines[..end].iter().rposition(|l| l.trim_start().starts_with(CURSOR))?.checked_sub(cursor)?,
+        None => lines[..end].iter().rposition(|l| is_first_option(l))?,
+    };
     let floor = lines[..first].iter().rposition(|l| l.trim_start().starts_with(['●', '✻', '⎿', '⏺'])).map_or(0, |i| i + 1);
     let ruled = lines[floor..first].iter().rposition(|l| is_rule(l) && l.trim().starts_with('─')).map(|i| floor + i + 1);
     let mut top = ruled.unwrap_or(first);
@@ -258,16 +274,22 @@ fn unknown_menu_box(screen: &str) -> Option<PromptText> {
 pub fn phone_text(screen: &str) -> Option<PromptText> {
     let found = classify(screen)?;
     match found.kind {
-        ClaudeScreenKind::Attention if found.pickable => unknown_menu_box(screen),
-        ClaudeScreenKind::SwitchModel => unknown_menu_box(screen),
+        ClaudeScreenKind::Attention if found.pickable => unknown_menu_box(screen, found.arrows.then_some(found.cursor)),
+        ClaudeScreenKind::SwitchModel => unknown_menu_box(screen, None),
         ClaudeScreenKind::Permission => permission_text(screen),
         ClaudeScreenKind::HeldMessage => Some(PromptText { text: held_phone_text(&held_view(screen)), complete: true, bind: held_bind(screen), countdown_allowed: false }),
         ClaudeScreenKind::UsageMenu => usage_menu_bind(screen).map(plain_prompt),
-        ClaudeScreenKind::TrustFolder => whole_box(screen, &[TRUST_HEAD]),
+        ClaudeScreenKind::TrustFolder => whole_box(screen, &TRUST_HEADS),
         ClaudeScreenKind::BypassWarning => whole_box(screen, &[BYPASS_HEAD]),
         ClaudeScreenKind::OtherAccount => whole_box(screen, &OTHER_ACCOUNT_HEADS),
+        ClaudeScreenKind::FirstRun => first_run(screen).map(|page| plain_prompt(first_run_text(&page))),
+        ClaudeScreenKind::StartupAsk => startup_ask(screen).map(|page| plain_prompt(page.text)),
         ClaudeScreenKind::Login => {
-            let bind = if login_needs_command(&found) { LOGIN_BIND_COMMAND } else { LOGIN_BIND_MENU };
+            let bind = match () {
+                () if login_needs_command(&found) => LOGIN_BIND_COMMAND,
+                () if login_rejected(&found) => LOGIN_BIND_RETRY,
+                () => LOGIN_BIND_MENU,
+            };
             Some(PromptText { text: LOGIN_PHONE_TEXT.to_string(), complete: true, bind: bind.to_string(), countdown_allowed: false })
         }
         ClaudeScreenKind::LoginCode => {
@@ -278,7 +300,7 @@ pub fn phone_text(screen: &str) -> Option<PromptText> {
             let lines: Vec<&str> = screen.lines().map(str::trim_end).collect();
             let end = lines.iter().rposition(|l| !l.trim().is_empty())? + 1;
             if let Some(m) = multi_question(&lines[..end]) {
-                let kept: Vec<String> = (m.top..=m.bottom).filter(|&k| k != m.free).map(|k| hide_cursor(&clean_prompt_line(lines[k]))).collect();
+                let kept: Vec<String> = (m.top..=m.bottom).filter(|k| !(m.free..m.free_end).contains(k)).map(|k| hide_cursor(&clean_prompt_line(without_bar(lines[k])))).collect();
                 let complete = kept.len() <= PROMPT_TEXT_MAX_LINES;
                 return Some(PromptText { text: kept.join("\n").trim().to_string(), complete, bind: String::new(), countdown_allowed: false });
             }
