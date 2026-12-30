@@ -21,7 +21,7 @@ test('#1918 Gemini 經 pi：有 Ultra 訂閱用訂閱，只有金鑰用金鑰，
   assert.equal(piLaunchArgs('gemini', PLAN.model, [KEY], {}), null)
 })
 
-const LISTED = readFileSync(new URL('../fixtures/pi-gemini-models-1.12.0.txt', import.meta.url), 'utf8').split('\n').slice(1).filter(Boolean).map(l => l.split(/\s+/)).map(([provider, model]) => ({ provider, model }))
+const LISTED = readFileSync(new URL('../fixtures/pi-models-1.12.0.txt', import.meta.url), 'utf8').split('\n').slice(1).filter(Boolean).map(l => l.split(/\s+/)).map(([provider, model]) => ({ provider, model }))
 
 test('#1918 Gemini 經 pi 沒特別選型號：跟 pi 自己的預設一樣；沒有那一個也不會拿到做研究、機器人用的', () => {
   const pick = (provider, without = []) => piChoiceFor('gemini', LISTED.filter(m => m.provider === provider && !without.includes(m.model)), { [provider]: 'ready' }).defaultModel
@@ -33,6 +33,16 @@ test('#1918 Gemini 經 pi 沒特別選型號：跟 pi 自己的預設一樣；�
   const odd = ['gemma-4-31b-it', 'gemini-robotics-er-2-preview'].map(model => ({ provider: 'google', model }))
   assert.equal(piChoiceFor('gemini', odd, { google: 'ready' }).defaultModel, 'gemma-4-31b-it')
   assert.equal(piChoiceFor('gemini', [], { google: 'not_ready' }).defaultModel, '')
+})
+
+test('#1918 經 pi 沒特別選型號：各家拿到的是自己的、而且跟 pi 自己的預設一樣，不會照字母拿第一個', () => {
+  const pick = (vendor, provider, without = []) => piChoiceFor(vendor, LISTED.filter(m => m.provider === provider && !without.includes(m.model)), { [provider]: 'ready' }).defaultModel
+  assert.equal(pick('claude', 'anthropic'), 'claude-opus-5-5')
+  assert.equal(pick('codex', 'openai-codex'), 'gpt-6.2-sol')
+  assert.equal(pick('grok', 'xai'), 'grok-4.7')
+  assert.equal(pick('minimax', 'minimax'), 'MiniMax-M3')
+  assert.equal(pick('minimax', 'minimax', ['MiniMax-M3']), 'MiniMax-M2.7', 'MiniMax 也賣 DeepSeek 的型號，不拿來當預設')
+  assert.equal(pick('deepseek', 'deepseek'), 'deepseek-flash', 'DeepSeek 照舊用便宜的那個')
 })
 
 test('#1918 Gemini 經 pi 還沒登入：講兩種登入各選哪一個', () => {
