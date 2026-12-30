@@ -272,7 +272,7 @@ export function createWebRemoteViews({ api, signKey, meNode, openChannel, emit, 
           }
         } else {
           failedSince ??= at
-          if (sinceMs(failedSince, at) > LOST_AFTER_MS) return 'failed'
+          if (sinceMs(failedSince, at) > LOST_AFTER_MS) return 'lost'
         }
         if (s.scope === 'view' && acceptTimedOut(eph === null, Math.floor(Math.max(0, at - began) / 1000))) return 'no_response'
         if (Math.floor(at / 1000) >= s.expiresS) return 'expired'
@@ -337,6 +337,9 @@ export function createWebRemoteViews({ api, signKey, meNode, openChannel, emit, 
     },
     stop(id) {
       set(id, 'ended')
+    },
+    endAll(code) {
+      for (const id of [...views.keys()]) setEnd(id, code)
     },
     open: () => views.size,
   }

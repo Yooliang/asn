@@ -69,7 +69,7 @@ export const webStartupInfo = ({ signedIn, version }) => ({
   version,
 })
 
-export function createWebHost({ storage = undefined, openTab = openInNewTab, backend = null, base = '', fetchFn = undefined, releases = null, auth = null, version = '', latest = async () => version, reload = () => {}, download = triggerDownload, tabs = null, invites = null } = {}) {
+export function createWebHost({ storage = undefined, openTab = openInNewTab, backend = null, base = '', fetchFn = undefined, releases = null, auth = null, version = '', latest = async () => version, reload = () => {}, download = triggerDownload, tabs = null, invites = null, view = null } = {}) {
   const listeners = new Map()
   const on = (evt, fn) => {
     if (!listeners.has(evt)) listeners.set(evt, new Set())
@@ -100,6 +100,10 @@ export function createWebHost({ storage = undefined, openTab = openInNewTab, bac
     invite_pending: () => (invites ? invites.take() : null),
     update_check: async () => { const now = await latest(); return isNewer(now, version) ? { version: now, notes: '' } : null },
     update_install: () => reload(),
+    term_view_remote_available: () => (view ? view.available() : false),
+    term_view_remote_start: ({ toNode, partner, machine, scope }) => { if (!view || (scope ?? 'view') !== 'view') throw webUnsupported(); return view.start(toNode, partner, machine) },
+    term_view_remote_set: ({ id, paused }) => { if (view) view.pause(id, paused === true) },
+    term_view_remote_stop: ({ id }) => { if (view) view.stop(id) },
     settings_patch: ({ name, patch }) => { const all = readStore(storage); writeStore(storage, { ...all, [name]: mergePatch(hasOwn(all, name) ? all[name] : undefined, patch) }) },
   }
   const toBackend = async (cmd, args) => {

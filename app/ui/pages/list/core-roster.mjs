@@ -63,6 +63,7 @@ import { createRemovedCheck, pruneRemoved, withoutRemoved } from '../../lib/devi
 import { withProgress } from '../../lib/update/update.mjs'
 import { forgetOnLeave } from '../../lib/web/web-ledger.mjs'
 import { webSession } from '../../lib/web/web-session.mjs'
+import { webMineView } from '../../lib/web/web-view.mjs'
 import { createDmState, withPairs } from '../../lib/chat/pair-transport.mjs'
 import { computed, reactive, ref, watch } from './boot.mjs'
 import { chatsStore, devPrefs, devSync, info, installUpdate, listPace, me, refreshReleases, releases, saveHealth, savedMe, setUpd, skin, upd, updateFeed } from './startup-prefs.mjs'
@@ -134,10 +135,11 @@ const refreshRemoteUpd = remoteFlow.refresh
 const scheduleRemoteUpd = remoteFlow.schedule
 const { relay: transport, remoteView: remoteViewApi, remoteInput: remoteInputApi, forgetLedger, rooms: roomsApi } = transportsFor(caps)
 if (isWeb) forgetOnLeave(webSession, forgetLedger)
-export { remoteInputApi as deskRemoteInput }
+export const deskRemoteInput = isWeb ? null : remoteInputApi
 export const mineViewApi = {
   ...remoteViewApi,
   available: async node => await remoteFlow.owns(node) && remoteViewApi.available(node),
+  ...(isWeb ? webMineView({ api: remoteViewApi, seen: node => Boolean(asnMap.value[node]) }) : {}),
 }
 export const remoteBtn = node => remoteUpdateButton({ mine: remoteMine.value, node, version: asnBadge(node)?.version, releases, platform: platformOf(node), self: node === info.node, phone: isPhoneNode(node, { friends: friends.value }), localErr: remoteErr[node], feed: updateFeed.value, local: upd })
 export const requestRemoteUpdate = node => (node === info.node ? installUpdate() : remoteFlow.request(node))
