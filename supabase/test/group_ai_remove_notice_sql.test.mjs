@@ -37,8 +37,7 @@ const PHN = 'phn7a1', W1 = 'wrk9b2', W2 = 'wrk9b3'
 const A = `${W1}~財務`, B = `${W2}~調查`
 
 async function boot() {
-  const db = track(new PGlite())
-  await db.exec(`create role service_role; create role anon; create role authenticated; create schema auth;
+  const steps = [`create role service_role; create role anon; create role authenticated; create schema auth;
     create table auth.users(id uuid primary key, email text, created_at timestamptz default now());
     create schema storage;
     create table storage.buckets(id text primary key, name text, public boolean, file_size_limit bigint, allowed_mime_types text[]);
@@ -46,9 +45,8 @@ async function boot() {
     alter default privileges in schema public grant execute on functions to anon, authenticated;
     create schema cron; create table cron.job(jobid serial, jobname text, schedule text, command text);
     create function cron.schedule(n text, s text, c text) returns bigint language sql as $$ insert into cron.job(jobname,schedule,command) values (n,s,c) returning jobid::bigint $$;
-    create function cron.unschedule(n text) returns boolean language sql as $$ delete from cron.job where jobname=n returning true $$;`)
-  for (const f of files.filter((f) => f <= F)) await db.exec(read(f).replace(/create extension if not exists \w+[^;]*;/g, ''))
-  await db.exec(`
+    create function cron.unschedule(n text) returns boolean language sql as $$ delete from cron.job where jobname=n returning true $$;`]
+  steps.push(...files.filter((f) => f <= F).map((f) => read(f).replace(/create extension if not exists \w+[^;]*;/g, '')), `
     insert into auth.users(id, email) values ('${U1}', 'a@x.y');
     insert into relay.tenants(id, owner_user, owner_name) values ('${T1}', '${U1}', '擁有者');
     insert into relay.nodes(id, name, key_hash, bell_topic, role, tenant_id, owner_user, status, machine) values
@@ -56,7 +54,7 @@ async function boot() {
       ('${W1}', '家用機', 'k2', 'bell-w1', 'member', '${T1}', '${U1}', 'active', '工作機'),
       ('${W2}', '辦公室', 'k3', 'bell-w2', 'member', '${T1}', '${U1}', 'active', '辦公室電腦');
     insert into relay.roster(node, name, engine, seen_at) values ('${W1}', '財務', 'claude', now()), ('${W2}', '調查', 'claude', now());`)
-  return db
+  return track(await PGlite.after(steps))
 }
 const rpc = async (db, fn, args) => {
   const keys = Object.keys(args)
