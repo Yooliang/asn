@@ -21,7 +21,7 @@ export const PENDING = {}
 
 test('除 tauri.mjs 外，不准直接呼叫 __TAURI__.core.invoke', () => {
   const bad = files.filter(f => /(__TAURI__|\bT)\??\.core\??\.invoke/.test(src(f))).map(rel)
-  assert.deepEqual(bad, [], `這些檔繞過出口：${bad.join(', ')}（改走 lib/core/tauri.mjs 的 invoke 或 transport）`)
+  assert.deepEqual(bad, [], `這些檔繞過出口：${bad.join(', ')}（改走 lib/core/tauri.mjs 的 invoke，或在那裡加包裝再經 transportsFor 取）`)
 })
 
 test('直接呼叫 invoke( 的檔案與次數只准少、不准多，變少要同步更新待搬清單', () => {
@@ -31,7 +31,7 @@ test('直接呼叫 invoke( 的檔案與次數只准少、不准多，變少要�
     if (n) now[rel(f)] = n
   }
   const more = Object.entries(now).filter(([k, n]) => n > (PENDING[k] ?? 0)).map(([k, n]) => `${k}：${PENDING[k] ?? 0} → ${n}`)
-  assert.deepEqual(more, [], `直接 invoke 變多或新檔出現，請改走 lib/core/tauri.mjs 的 transport：${more.join('；')}`)
+  assert.deepEqual(more, [], `直接 invoke 變多或新檔出現，請在 lib/core/tauri.mjs 加包裝，再經 transportsFor 取：${more.join('；')}`)
   const less = Object.entries(PENDING).filter(([k, n]) => (now[k] ?? 0) < n).map(([k, n]) => `${k}：清單 ${n} → 實際 ${now[k] ?? 0}`)
   assert.deepEqual(less, [], `次數變少了，請同步更新本檔的待搬清單：${less.join('；')}`)
 })

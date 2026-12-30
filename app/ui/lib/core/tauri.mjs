@@ -66,12 +66,15 @@ export const makeRelayApi = (call = invoke) => ({
 })
 export const relayApi = makeRelayApi()
 
-export const transport = {
+export const mailTransport = {
   ...relayApi,
+  localWindows: () => invoke('local_windows'),
+}
+
+export const desktopExtras = {
   taskManagerList: () => invoke('task_manager_list'),
   taskManagerRestartAsn: () => invoke('task_manager_restart_asn'),
   taskManagerRestartMux: (confirmed = false) => invoke('task_manager_restart_mux', { confirmed }),
-  localWindows: () => invoke('local_windows'),
   partnerRepo: partnerId => invoke('partner_repo', { partnerId }),
   partnerOp: body => invoke('relay_partner_op', { body }),
   selfWindowDefault: taken => invoke('self_window_default', { taken }),

@@ -366,7 +366,7 @@ export function accountCloudSlot(devices, vendor, email, usedOn, opts = {}) {
     if (!has && !u) continue
     const online = d.online === true
     const ageLabel = online ? '' : agoFrom(d.seenMs, now)
-    return { node: d.key, label: d.label || u?.label || unnamedLabelOf(d.key), online, text: online ? CLOUD_SLOT_TEXT.online : CLOUD_SLOT_TEXT.offline, ...(ageLabel ? { ageLabel } : {}) }
+    return { node: d.key, label: d.label || u?.label || unnamedLabelOf(d.key), online, text: online ? CLOUD_SLOT_TEXT.online : d.onTaskText || CLOUD_SLOT_TEXT.offline, ...(ageLabel ? { ageLabel } : {}) }
   }
   return null
 }

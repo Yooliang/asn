@@ -438,6 +438,7 @@ pub fn scan_excluding(table: &[ProcInfo], self_pid: u32, skip: &[u32]) -> Vec<Pr
         let (model, label) = model_of(args);
         out.push(ProcAgent { pid: p.pid, engine: engine.to_string(), model, label, background: is_background(engine, args), hidden: None, detail: None, place_unknown: false, partner_id: None });
     }
+    super::own_windows::keep_agents(&mut out);
     out.sort_by(|a, b| a.engine.cmp(&b.engine).then(a.pid.cmp(&b.pid)));
     out.truncate(MAX_AGENTS);
     out
@@ -459,6 +460,10 @@ pub fn scan_system() -> Vec<ProcAgent> {
 /// 名單上已登記的視窗（pi、自己拉進收發室的、任何有 pid 的）的 pid：偵測時這些程序（與同引擎的上層包裝程序）不再重複列出
 pub fn registered_pids(roster: &[super::roster::Window]) -> Vec<u32> {
     roster.iter().filter(|w| w.engine == "pi" || w.is_self_pull() || w.pid != 0).map(|w| w.pid).collect()
+}
+
+pub fn scan_roster(table: &[ProcInfo], self_pid: u32, windows: &[u32], services: &[u32]) -> Vec<ProcAgent> {
+    scan_excluding(table, self_pid, windows).into_iter().filter(|p| !services.contains(&p.pid)).collect()
 }
 
 pub fn scan_system_excluding(skip: &[u32]) -> Vec<ProcAgent> {
