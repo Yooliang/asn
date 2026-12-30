@@ -8,7 +8,7 @@ fn fresh(r: &Rig, note: &str) -> OpResult {
 #[test]
 fn _1918_pi_開新對話_不請它寫交接_關掉再開同名的_第一句話說舊紀錄在哪() {
     let r = scene();
-    mail(&r.env.pi_home, OLD, "還沒看");
+    mail(&r.env.pi_home, OLD, "unseen");
     let res = fresh(&r, "從頭來");
     assert_eq!((res.status, res.detail.as_str()), ("ok", "已開新對話，新的 pi 視窗已出現"));
     assert!(asked().is_empty(), "不請舊的寫交接");
@@ -16,7 +16,7 @@ fn _1918_pi_開新對話_不請它寫交接_關掉再開同名的_第一句話�
     let [new] = opened().try_into().unwrap();
     assert!(new.sid != OLD && new.first.contains("前一段沒有留下交接") && new.first.contains(&format!("{OLD}.jsonl")), "{}", new.first);
     assert!(new.first.ends_with("\n使用者交代：從頭來"), "{}", new.first);
-    assert_eq!(unread(&r.env.pi_home, &new.sid), ["還沒看.json"], "還沒看的信跟過去");
+    assert_eq!(unread(&r.env.pi_home, &new.sid), ["unseen.json"], "還沒看的信跟過去");
     let v = res.result.unwrap();
     assert_eq!((v["model"].as_str(), v["engine"].as_str()), (Some("minimax/MiniMax-M3.1"), Some("pi")));
 }
