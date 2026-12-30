@@ -200,7 +200,7 @@
 | 後台：兩張表、組提示、`tips=1`、`tip_texts` | 第八路，已寫，未部署 |
 | 兩人對話和群組的帳本帶提示（後台、電腦端、`asn ledger`、`asn recv`） | 第八路，已寫 |
 | 電腦端 Rust：`mail.rs`、`rooms.rs`、`pi.rs` 改讀正本，組成區段，加跳脫 | 第八路，已寫，各廠牌都走它 |
-| Claude 和 pi 外掛的 `asn_who` 工具 | 第九路 |
+| Claude 和 pi 外掛的 `asn_who` 工具 | 第九路，已寫 |
 | pi 擴充：認得提示區段，不再補一句，登記檔寫 `"tips": 1` | 第十一路 |
 | 雲端範本（Node 和 Python）：組區段、補「寄件人」那一行；`asn-cloud-agent.tpl.md` 裡重複的說明拿掉，改寫「照提示區段做」 | 第九路 |
 | Muse 外掛：同上，`plugins/muse` 自己一份 Python | 第十路 |

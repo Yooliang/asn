@@ -8,7 +8,7 @@ import { Type } from 'typebox'
 import { ASN_NAME_ENTRY, ackEntry, asnNameFrom, formatInjection, nextEntries, pruneDone, removeWindow, resolveWindowName, turnError, usageTotalsOf, validSessionId, windowRecord, writeWindow } from './inbox.mjs'
 import { claimLetter, createLetters } from './letters.mjs'
 import { nextRequests, pickModel, pruneControl, writeResult } from './control.mjs'
-import { MAX_FILES, buildSendArgv, buildStatusArgv, guardAsnSendInput, guardBash, resolveConfig, runSend } from './lib.mjs'
+import { MAX_FILES, buildSendArgv, buildStatusArgv, buildWhoArgv, guardAsnSendInput, guardBash, resolveConfig, runSend } from './lib.mjs'
 
 const HEARTBEAT_MS = 60_000
 const POLL_MS = 2_000
@@ -90,6 +90,23 @@ export default function (pi: ExtensionAPI) {
       if ('error' in built) return fail(`asn_status 失敗：${built.error}`)
       const r = await runSend(built.argv, execFile, { signal })
       if (!r.ok) return fail(r.text.replace('asn_send', 'asn_status'))
+      return { content: [{ type: 'text' as const, text: r.text }], details: {} }
+    },
+  })
+
+  pi.registerTool({
+    name: 'asn_who',
+    label: 'ASN 查位址',
+    description: '查夥伴的完整收件位址（節點/視窗名）、在不在線、在哪台電腦。寄信前不確定位址就先查，asn_send 的 to 照第一欄寫。',
+    promptSnippet: '查 ASN 夥伴的收件位址',
+    promptGuidelines: ['不確定夥伴的位址就用 asn_who 查，不要在 bash 裡自己跑 asn-cli who，也不要只憑名字猜。'],
+    parameters: Type.Object({ name: Type.Optional(Type.String({ description: '名字、位址或電腦名稱的一段，不分大小寫，選填；不給就列出全部' })) }),
+    async execute(_id, params, signal) {
+      const fail = (text: string) => ({ content: [{ type: 'text' as const, text }], details: {}, isError: true })
+      const built = buildWhoArgv(params, resolveConfig(process.env, loadFileConfig(), process.platform, notedCli(), existsSync))
+      if ('error' in built) return fail(`asn_who 失敗：${built.error}`)
+      const r = await runSend(built.argv, execFile, { signal, timeoutMs: 30000 })
+      if (!r.ok) return fail(r.text.replace('asn_send', 'asn_who'))
       return { content: [{ type: 'text' as const, text: r.text }], details: {} }
     },
   })
