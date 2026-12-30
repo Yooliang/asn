@@ -20,22 +20,22 @@ impl Core {
     pub(super) fn deliver_raw(&mut self, id: &str, at: Option<&PartnerId>, to: &str, text: &str) -> Result<(), String> {
         let eng = self.engine_of(at);
         if eng != "claude" {
-            return match &self.engines {
-                Some(e) => e.deliver(&eng, id, to, text),
+            return match self.engines.as_ref().zip(at) {
+                Some((e, p)) => e.deliver(&eng, p, id, to, text),
                 None => Err(format!("沒有載入「{eng}」引擎")),
             };
         }
         if self.is_respond(at) {
-            // worker 自己回答，不會回 SENT：不登記追蹤，交出去就算已轉交（各呼叫處接著呼叫 on_sent）
-            // 自動回信的名字來自設定 `cfg.respond`，worker 自己扮那個視窗，不是任何一個真的視窗，抬頭照原名寫
             let r = self.sink.say(forward_text(&self.parser.nonce, id, to, text));
             self.respond_open = self.respond_open || r.is_ok();
+            if r.is_ok() {
+                self.respond_keep(id, text);
+            }
             return r;
         }
-        // 核對轉交對象：第一行行尾一定要有這封的編號（hook 與 SENT 比對都只認行尾），先記下 {編號: 目標} 再送
         let text = super::forward_gate::ensure_head_id(text, id);
         if self.fwd_text.len() >= 400 {
-            self.fwd_text.clear(); // 只有送錯要重送時才用得到，爆量時整批丟掉也不影響正常轉交
+            self.fwd_text.clear();
         }
         self.fwd_text.insert(id.into(), (to.to_string(), text.clone()));
         let payload = self.register_forward(id, to, &text);
@@ -114,7 +114,7 @@ impl Core {
         if let Err(e) = super::forward_gate::write_full(&self.cfg.work_dir, id, text) {
             self.log.line(&format!("forward-full write failed id={id}: {e} (the hook only checks the first line)"));
         }
-        self.parser.register_head(id, to, super::forward_gate::head_hash(super::forward_gate::first_line(text)));
+        self.parser.register_head(id, to, super::forward_gate::head_hash(&super::forward_gate::letter_head(text)));
         self.parser.keep_original(id, text);
         forward_text(&self.parser.nonce, id, to, text)
     }

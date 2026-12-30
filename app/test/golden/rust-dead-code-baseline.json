@@ -8,8 +8,6 @@
       "give_up_unread": 1
     },
     "src/accounts/acct_remote/trust.rs": {
-      "set_trust_own": 1,
-      "set_trust_signed": 1,
       "trust_signed": 1
     },
     "src/accounts/login_watch.rs": {
@@ -61,12 +59,6 @@
     "src/bridge/mod.rs": {
       "settings_path": 1,
       "write_settings": 1
-    },
-    "src/bridge/partner_ops.rs": {
-      "by": 1
-    },
-    "src/bridge/rooms.rs": {
-      "room_text": 1
     },
     "src/bridge/roster.rs": {
       "context_pct": 1,
@@ -214,7 +206,6 @@
       "view_backend_see": 1
     },
     "src/mailroom/bell.rs": {
-      "Down": 1,
       "classify": 1,
       "join_msg": 1
     },
@@ -294,9 +285,6 @@
     "src/vendors/claude/claude_json.rs": {
       "windows_key": 1
     },
-    "src/vendors/claude/claude_login.rs": {
-      "start": 1
-    },
     "src/vendors/gemini/gemini_quota.rs": {
       "hook": 1
     },
@@ -364,9 +352,6 @@
     },
     "src/android/android_keywrap.rs": {
       "allow dead_code": 1
-    },
-    "src/bridge/core.rs": {
-      "allow dead_code": 2
     },
     "src/bridge/core/partner_round.rs": {
       "allow dead_code": 3
@@ -549,12 +534,6 @@
       "allow dead_code": 1
     },
     "src/util/timeutil.rs": {
-      "allow dead_code": 1
-    },
-    "src/vendors/claude/claude_accounts.rs": {
-      "allow dead_code": 2
-    },
-    "src/vendors/claude/claude_login.rs": {
       "allow dead_code": 1
     },
     "src/view/headless_view.rs": {

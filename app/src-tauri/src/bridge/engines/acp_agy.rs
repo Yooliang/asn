@@ -12,21 +12,11 @@ use std::sync::{Arc, Mutex};
 use tokio::sync::oneshot;
 
 use crate::heartbeat::now_ms;
+use crate::vendor_adapter::{ChannelStart, VendorAdapter};
+use crate::vendor_agy::Agy;
 
-/// cfg.args 放最前面（可放額外旗標；測試時放假 agy 的腳本路徑），後面才是這個驅動需要的旗標
 pub fn agy_args(cfg: &WorkerCfg, session_id: &str, full_access: bool) -> Vec<String> {
-    let mut a = cfg.args.clone();
-    a.extend(["--input-format", "stream-json", "--output-format", "stream-json"].map(String::from));
-    if !cfg.model.is_empty() {
-        a.extend(["--model".to_string(), cfg.model.clone()]);
-    }
-    if !session_id.is_empty() {
-        a.extend(["--conversation".to_string(), session_id.to_string()]);
-    }
-    if full_access {
-        a.push("--dangerously-skip-permissions".into());
-    }
-    a
+    Agy.channel_args(&ChannelStart { before: &cfg.args, model: &cfg.model, session_id, full_access })
 }
 
 struct Cur {
@@ -327,8 +317,13 @@ impl Driver for AgyDriver {
             let (sh_bad, a_bad) = (self.sh.clone(), self.a.clone());
             let (sh_exit, on_exit, rpc_cell) = (self.sh.clone(), self.a.on_exit.clone(), Arc::new(AtomicU64::new(0)));
             let (pids, rpc_cell2) = (self.a.pids.clone(), rpc_cell.clone());
+            let command = crate::agent_setup::agy_install::launchable_async(cfg.command.clone().into()).await.map_err(|e| {
+                let mut refused = WorkerError::new("crash", e);
+                refused.spawn_failed = true;
+                refused
+            })?;
             let rpc = Rpc::spawn(SpawnOpts {
-                command: cfg.command.clone(),
+                command: command.to_string_lossy().into_owned(),
                 args: agy_args(&cfg, &self.a.session_id, self.a.full_access),
                 cwd: cfg.cwd.clone(),
                 env,
@@ -340,7 +335,7 @@ impl Driver for AgyDriver {
                 on_exit: Arc::new(move |why| {
                     let rpc = sh_exit.rpc.lock().unwrap().clone();
                     let tail = rpc.map(|r| r.stderr_tail().join(" | ")).unwrap_or_default();
-                    sh_exit.finish(Err(WorkerError::classify(&tail, "crash", format!("行程結束了（{why}）{}", if tail.is_empty() { String::new() } else { format!("：{tail}") }))));
+                    sh_exit.finish(Err(WorkerError::classify(&tail, "crash", format!("{why}{}", if tail.is_empty() { String::new() } else { format!("：{tail}") }))));
                     on_exit(tail);
                 }),
                 on_end: Some(Arc::new(move || pids.remove(rpc_cell2.load(Ordering::SeqCst) as u32))),

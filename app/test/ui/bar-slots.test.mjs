@@ -52,12 +52,12 @@ test('ACP 工作者（名單上 engine 是 gemini／grok）：第 2 格「ACP �
   for (const engine of ['gemini', 'grok', 'agy']) {
     const f = F({ engine })
     const v = view(f)
-    assert.deepEqual([v.window.label, v.window.ok, v.window.reason], ['ACP 模式', false, '內建通道執行，沒有視窗'], engine)
+    assert.deepEqual([v.window.label, v.window.ok, v.window.reason], ['ACP 模式', false, '在背景執行，沒有視窗'], engine)
     assert.equal(v.model.ok, true, `${engine}：對話頁和右鍵一樣可以換模型`)
     assert.equal(v.subs.ok, false)
     assert.equal(modelViaPartnerOp(f), true, '走夥伴管理對話框（手動輸入代號）')
   }
-  assert.equal(view(F({ engine: 'gemini', status: 'offline' })).model.reason, '工作者已離線')
+  assert.equal(view(F({ engine: 'gemini', status: 'offline' })).model.reason, '背景夥伴已離線')
   assert.equal(view(F({ engine: 'gemini' }), { ...CTX, ops: { signedIn: false } }).model.ok, false, '沒登入就跟右鍵一樣反灰')
   assert.equal(view(F({ engine: 'grok', kind: 'grok', node: 'G' })).window.label, '終端', '雲端代理不是 ACP')
 })
@@ -85,7 +85,12 @@ test('唯讀（自己開的程式、不能收信）與等待中（視窗開啟�
 test('別台電腦、沒有 transport、沒選到夥伴', () => {
   const w = view(F({ node: 'W' }))
   for (const k of ['window', 'subs']) assert.equal(w[k].reason, '視窗在另一台電腦上', k)
-  assert.equal(w.model.reason, '視窗在另一台電腦上')
+  assert.equal(w.model.reason, '這台電腦沒開放遠端管理', '跟手機一樣看那台開不開放（#8048）')
+  const open = { ...CTX, ops: { ...ops, machines: { ...ops.machines, W: { online: true, launcher: { profiles: [] } } } } }
+  assert.equal(view(F({ node: 'W' }), open).model.ok, true)
+  assert.equal(view(F({ node: 'W', receivable: false }), open).model.reason, '只能顯示，不能切換')
+  assert.equal(view(F({ node: 'W', engine: 'codex' }), open).model.ok, false)
+  assert.deepEqual([modelViaPartnerOp(F({ node: 'W' }), 'H'), modelViaPartnerOp(F(), 'H'), modelViaPartnerOp(null, 'H')], [true, false, false])
   const noApi = view(F(), { ...CTX, api: false })
   assert.equal(noApi.window.reason, NO_TERM_WHY)
   assert.equal(noApi.model.reason, '這個畫面不能切換模型')

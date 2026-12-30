@@ -1,8 +1,7 @@
-// 對話中切換模型（名單右鍵「切換模型 ▸」與之後的對話上方功能列 #40 共用）。
-// 只放純邏輯與一個小控制器，不碰 Vue、不碰 DOM；後端指令在 src-tauri/src/launch/switch.rs。
 import { CLAUDE_ALIAS_MODELS, switchModelsFor } from './model-catalog.mjs'
-import { partnerEngine } from '../partner/partner-ops.mjs'
+import { noWindowWhy } from '../partner/partner-ops.mjs'
 import { withTimeout } from '../partner/partner-launch-ui.mjs'
+import { waitsChoice } from '../notice/ask-box.mjs'
 
 export const MODEL_QUERY_TIMEOUT_MS = 2500
 export const MODEL_SWITCHING_TEXT = '正在切換…（舊視窗關掉、新視窗開好大約要十幾秒）'
@@ -29,8 +28,8 @@ export function canOfferModelSwitch(friend, { selfNode, engine }) {
 export function modelSwitchBlock(friend, { selfNode, engine }) {
   if (!friend) return '沒有選到夥伴'
   if (friend.pending) return '視窗還在開啟中'
-  // 名單上 ACP 工作者的 engine 是 gemini／grok 等，要用 partnerEngine 判斷；它們的切換模型走夥伴管理（actionbar.mjs 的 modelViaPartnerOp）
-  if (partnerEngine(friend) === 'acp') return '內建通道執行，沒有視窗'
+  const why = noWindowWhy(friend)
+  if (why) return why
   if (engine !== 'claude') return '這個引擎還不能切換模型'
   if (friend.node !== selfNode) return '視窗在另一台電腦上'
   return ''
@@ -76,15 +75,19 @@ export async function copyManualCommand(dlg) {
   try { await navigator.clipboard.writeText(dlg.manual); dlg.copied = true } catch (e) { console.info('[ASN] 複製失敗', e.message) }
 }
 
-/** 確認框的「關掉並切換」（名單右鍵與功能列共用）：dlg 要有 busy、done、error、manual；run() 是呼叫端接好名字、查詢結果與目標型號的那一步（→ resultView），同步呼叫、不另外等一輪。 */
 export async function submitSwitch(dlg, run, onRecord = null) {
   if (dlg.busy || dlg.done) return
-  dlg.busy = true; dlg.error = ''; dlg.manual = ''
+  const turn = Symbol('switch')
+  Object.assign(dlg, { busy: true, error: '', manual: '', turn })
   const r = await run()
-  dlg.busy = false
-  if (r.ok) dlg.done = r.message
-  else { dlg.error = r.message; dlg.manual = r.manual }
+  if (dlg.turn === turn) Object.assign(dlg, r.ok ? { busy: false, done: r.message } : { busy: false, error: r.message, manual: r.manual })
   if (onRecord) onRecord(r)
+}
+
+export function bindSwitchAsk(watch, dlg, friend) {
+  return watch(() => dlg.open && dlg.busy && waitsChoice(friend()), asking => {
+    if (asking) Object.assign(dlg, { open: false, turn: null })
+  })
 }
 
 export function modelRecord(name, r) {

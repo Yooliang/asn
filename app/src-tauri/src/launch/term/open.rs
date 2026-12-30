@@ -1,5 +1,6 @@
 use super::*;
 use crate::env_table::EnvVars;
+use crate::vendor_adapter;
 
 impl<R: Runner, F: Fs> TermService<R, F> {
     pub fn start(&self, profile: &str, cwd: &str, config: &LaunchConfig) -> Result<String, String> {
@@ -8,6 +9,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         }
         let command = resolve_command(profile, config)?;
         let cwd = authorize_cwd(config, cwd)?;
+        let command = crate::agent_setup::agy_install::launchable(command.as_ref())?.to_string_lossy().into_owned();
         let argv = self.argv_for(profile, command);
         self.open(profile, cwd, &argv, None, &OpenExtra::default()).map(|(id, _)| id)
     }
@@ -17,17 +19,12 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         self.agy_args = Some(f);
     }
 
-    /// 執行檔＋額外參數。額外參數只認 `--settings <值>` 這一組，其他一律不帶（避免被當成任意指令的入口）。
     pub(super) fn argv_for(&self, profile: &str, command: String) -> Vec<String> {
         let mut argv = vec![command];
-        if profile == "agy" {
-            if let Some(f) = &self.agy_args {
-                let extra = f();
-                if let [flag, value] = extra.as_slice() {
-                    if flag == "--settings" && !value.trim().is_empty() && !value.chars().any(|c| c.is_control()) {
-                        argv.extend(extra);
-                    }
-                }
+        if let (Some(vendor), Some(f)) = (vendor_adapter::for_asn_terminal(profile), &self.agy_args) {
+            let extra = vendor.terminal_args(f());
+            if !extra.iter().any(|a| a.chars().any(char::is_control)) {
+                argv.extend(extra);
             }
         }
         argv
@@ -74,7 +71,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         if !cwd.is_dir() {
             return Err(NotStarted(format!("工作資料夾不存在：{}", cwd.display())));
         }
-        let extra = OpenExtra { kind: spec.kind.to_string(), session_id: spec.session_id.clone(), label: normalize_title(&spec.title).ok(), hidden: spec.hidden };
+        let extra = OpenExtra { kind: spec.kind.to_string(), engine: spec.engine.to_string(), session_id: spec.session_id.clone(), label: normalize_title(&spec.title).ok(), hidden: spec.hidden };
         self.open_staged(spec.kind, cwd.to_path_buf(), &spec.argv, Some(&spec.env), &extra).inspect(|(id, _)| self.note_opened(id))
     }
 
@@ -211,6 +208,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
                 cwd: cwd.to_string_lossy().into_owned(),
                 send_granted: true,
                 kind: extra.kind.clone(),
+                engine: extra.engine.clone(),
                 session_id: extra.session_id.clone(),
                 exit_nonce: exit_nonce.clone(),
                 partner_id: None,
@@ -293,8 +291,8 @@ impl<R: Runner, F: Fs> TermService<R, F> {
             env_log(&format!("終端服務：使用者環境變數的 {} 會被帶進這個窗格（這種窗格不移除變數）", secret_like.join("、")));
         }
         let cwd_s = cwd.to_string_lossy().into_owned();
-        // 夥伴窗格：外面包一層 PowerShell，程式結束後印帶暗號的結束標記（Hold 不會把結束寫進 mux 的畫面，只能自己留）
-        let exit_nonce = super::open_wait::is_partner_window(profile, &extra.kind).then(new_nonce);
+        let partner = super::open_wait::is_partner_window(profile, &extra.kind);
+        let exit_nonce = super::open_wait::wraps_exit(profile, &extra.kind).then(new_nonce);
         let spawned_ms = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0);
         let wrapped: Vec<String> = match &exit_nonce {
             Some(n) => wrap_opened(command, n, &pane_env, self.partner_shell, &extra.kind),
@@ -312,8 +310,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
             m.note_spawn_unsure();
         }
         let w = self.wez(dir);
-        // 結果不確定（逾時、回的不是窗格編號）：窗格多半其實已經開了，趁鎖還在手上用工作區把它找回來（#2424 B）
-        let recovered = if unsure { Some(spawn_recover::find_spawned(&w, &paths.sock, &id, exit_nonce.as_deref())) } else { None };
+        let recovered = if unsure { Some(spawn_recover::find_spawned(&w, &paths.sock, &id, exit_nonce.as_deref().filter(|_| partner))) } else { None };
         drop(open_guard);
         let was_recovered = matches!(recovered, Some(spawn_recover::Found::One(_)));
         let pane_id: u64 = match recovered {
@@ -334,6 +331,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
                     cwd: cwd_s.clone(),
                     send_granted: true,
                     kind: extra.kind.clone(),
+                    engine: extra.engine.clone(),
                     session_id: extra.session_id.clone(),
                     mux: true,
                     exit_nonce: exit_nonce.clone(),
@@ -369,9 +367,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
                 return Err(close_pane(format!("無法設定終端標題：{e}")));
             }
         }
-        // 夥伴視窗開了立刻以錯誤結束（claude 起不來等）：Hold 會讓窗格留著，但這不是「開成功」。
-        // 短時間內看窗格有沒有已結束；有就收掉窗格、回失敗與原因
-        if let Some(n) = &exit_nonce {
+        if let Some(n) = exit_nonce.as_ref().filter(|_| partner) {
             let name = extra.label.clone().unwrap_or_default();
             if let Some((code, screen)) = self.early_exit(&w, &win.sock, pane_id, n, &|| partner_session_started(&name, spawned_ms)) {
                 let why = early_exit_failure(&DisplayName::new(&name), code, &screen, n);
@@ -394,6 +390,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
                 cwd: cwd_s,
                 send_granted: true,
                 kind: extra.kind.clone(),
+                engine: extra.engine.clone(),
                 session_id: extra.session_id.clone(),
                 exit_nonce: exit_nonce.clone(),
                 partner_id: None,

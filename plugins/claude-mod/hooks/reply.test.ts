@@ -1,5 +1,6 @@
 import { expect, test } from 'claude-code/testing'
-import { bashRepliedTo, endsWithQuestion, parseRelayHead, planAutoReply, trackFromText } from './lib'
+import { answerReplied, noteSent } from './fake-cli.test'
+import { bashRepliedTo, capBody, endsWithQuestion, parseRelayHead, planAutoReply, trackFromText } from './lib'
 
 const ID = '11111111-2222-3333-4444-555555555555'
 const ID2 = '99999999-2222-3333-4444-555555555555'
@@ -44,6 +45,16 @@ hi`)?.reply).toBe('')
 內文`)?.replyLine).toBeUndefined()
 })
 
+test('夥伴名字有空白：回信位址整個拿到，做完自動回的那封才寄得到人', () => {
+  const from = 'W/my partner'
+  expect(parseRelayHead(`${head({ from })}
+內文`)).toMatchObject({ from, replyLine: { to: from, id: ID }, body: '內文' })
+  const t = trackFromText(`${head({ from })}
+做事`, 't1')
+  expect(t).toEqual({ turnId: 't1', from, id: ID })
+  expect(t && bashRepliedTo('asn-cli send --to "W/my partner" --body hi --no-reply', t)).toBe(true)
+})
+
 test('記不記：reply=yes 才記（第三行為準）；no／舊信 ?／收發室／系統信／非 member 不記', () => {
   expect(trackFromText(`${head()}
 做事`, 't1')).toEqual({ turnId: 't1', from: 'W/W-政策', id: ID })
@@ -84,6 +95,20 @@ test('問句判斷與計畫：截斷、空答、中斷、背景工作', () => {
   expect(planAutoReply('answer', 'a', undefined, true)).toEqual({ skip: 'replied' })
 })
 
+test('長回覆帶表情符號：照 asn-cli 的算法截斷，不超過上限也不切半個字（#8736）', () => {
+  const text = `${'長'.repeat(19970)}${'😀'.repeat(20)}`
+  expect([...text].length).toBeLessThanOrEqual(20000)
+  expect(text.length).toBeGreaterThan(20000)
+  const capped = capBody(text)
+  expect(capped.length).toBe(20000)
+  expect(capped).toContain('已截斷')
+  expect(capped).not.toContain('\uFFFD')
+  expect([...capped].every(ch => ch.codePointAt(0) !== undefined && !(ch.length === 1 && ch.charCodeAt(0) >= 0xd800 && ch.charCodeAt(0) <= 0xdfff))).toBe(true)
+  const exact = `${'長'.repeat(19980)}${'😀'.repeat(10)}`
+  expect(exact.length).toBe(20000)
+  expect(capBody(exact)).toBe(exact)
+})
+
 test('Bash 回過判斷：--reply-to <id> 或 --to <from>', () => {
   const t = { turnId: 't', from: 'W/W-政策', id: ID }
   expect(bashRepliedTo(`node send.mjs --to X --reply-to ${ID} --body hi --reply`, t)).toBe(true)
@@ -100,15 +125,16 @@ test('Bash 回過判斷：--reply-to <id> 或 --to <from>', () => {
   expect(bashRepliedTo(`echo "& asn-cli send --reply-to ${ID}"`, t)).toBe(false)
 })
 
-// ───── 外掛本體（假引擎）─────
 const rig = async ($: any, on: any, opts: { failSend?: boolean; throwSend?: boolean } = {}) => {
   const ran: string[][] = []
+  const replied = new Set<string>()
   const logs: string[] = []
   on('env.get', () => ({ value: 'C:/Users/u' }) as never)
   on('session.id', () => ({ value: 's1' }) as never)
   on('fs.read', () => ({ value: '{"version":"1.0.0"}' }) as never)
   on('fs.write', () => ({ value: undefined }) as never)
   on('clock.sleep', () => ({ value: undefined }) as never)
+  on('clock.every', () => ({ value: undefined }) as never)
   on('ui.log', (_: unknown, e: { text: string }) => {
     logs.push(e.text)
     return { value: undefined } as never
@@ -119,13 +145,16 @@ const rig = async ($: any, on: any, opts: { failSend?: boolean; throwSend?: bool
   on('turn.complete', () => ({ text: '' }))
   on('classic.Stop', () => ({}) as never)
   on('process.run', (_: unknown, e: { argv: string[] }) => {
+    const asked = answerReplied(e.argv, replied)
+    if (asked) return { value: asked } as never
     ran.push([...e.argv])
     if (opts.throwSend) throw new Error('boom')
+    if (!opts.failSend) noteSent(e.argv, replied)
     return { value: { exitCode: opts.failSend ? 1 : 0, stdout: 'sent id=1\n', stderr: '' } } as never
   })
   on('tool.call', () => ({ result: 'ok' }))
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
-  return { ran, logs }
+  return { ran, logs, replied }
 }
 const OPT = { options: { asn_cli_path: CLI } }
 const mail = (o: Parameters<typeof head>[0] = {}) => `${head(o)}\n請處理這件事`
@@ -144,6 +173,52 @@ test('答案是問句：--reply 並加「（對方在問）」', OPT, async ($, 
   await $.turn.start({ text: mail(), turnId: 't1' })
   await done($, '要用 A 還是 B？')
   expect(r.ran).toEqual([[CLI, 'send', '--to', 'W/W-政策', '--body', '（對方在問）要用 A 還是 B？', '--reply', '--reply-to', ID]])
+})
+
+const idOf = (turnId: string) => `${[...turnId].map(c => c.charCodeAt(0).toString(16).padStart(2, '0')).join('').padEnd(8, '0').slice(0, 8)}-2222-3333-4444-555555555555`
+const asksBack = async ($: any, turnId: string, from: string, body: string, answer: string) => {
+  await $.turn.start({ text: `${head({ from, id: idOf(turnId) })}\n${body}`, turnId })
+  await done($, answer, 'answer', turnId)
+}
+const answered = async ($: any, turnId: string, from: string) => {
+  await $.turn.start({ text: `${head({ from, reply: 'no', id: idOf(turnId) })}\n做好了`, turnId })
+  await done($, '收到', 'answer', turnId)
+}
+const replies = (ran: string[][]) => ran.map(a => [a[3], a[5]?.split('\n')[0], a.includes('--reply')])
+
+test('兩邊的回答結尾都是問句：自動問到第三次，第四次照寄但不再要對方回；另外寄一封來就重新算', OPT, async ($, on) => {
+  const r = await rig($, on)
+  await asksBack($, 't1', 'W/甲', '請處理', '還有別的事嗎？')
+  for (const n of [2, 3, 4, 5]) await asksBack($, `t${n}`, 'W/甲', '你是 ASN 的聊天對象：說明\n（對方在問）還要我做什麼嗎？', '還有別的事嗎？')
+  await asksBack($, 't6', 'W/乙', '（對方在問）好了嗎？', '你那邊呢？')
+  await asksBack($, 't7', 'W/甲', '換一件事', '要用 A 還是 B？')
+  const more = ['W/甲', '（對方在問）還有別的事嗎？', true]
+  const stop = ['W/甲', '（自動來回好幾次了，先停在這裡。要繼續請再寄一封。）', false]
+  expect(replies(r.ran)).toEqual([more, more, more, stop, more, ['W/乙', '（對方在問）你那邊呢？', true], ['W/甲', '（對方在問）要用 A 還是 B？', true]])
+  expect(r.ran[3]?.[5]).toContain('還有別的事嗎？')
+})
+
+test('每件事各反問一次、對方都答了：不算一直來回，第四件以後照樣問得出去', OPT, async ($, on) => {
+  const r = await rig($, on)
+  for (const n of [1, 2, 3, 4, 5]) {
+    await asksBack($, `a${n}`, 'W/甲', '（對方在問）這件要用哪個版本？', '哪一個比較新？')
+    await answered($, `b${n}`, 'W/甲')
+  }
+  expect(replies(r.ran)).toEqual(Array(5).fill(['W/甲', '（對方在問）哪一個比較新？', true]))
+})
+
+test('停下來以後對方再寄一封：次數重新算，又問得到第三次', OPT, async ($, on) => {
+  const r = await rig($, on)
+  for (const n of [1, 2, 3, 4, 5, 6, 7, 8]) await asksBack($, `t${n}`, 'W/甲', '（對方在問）還要我做什麼嗎？', '還有別的事嗎？')
+  expect(replies(r.ran).map(x => x[2])).toEqual([true, true, true, false, true, true, true, false])
+})
+
+test('對方一直問、這邊都直接回答：不算來回，之後要問照樣問得出去', OPT, async ($, on) => {
+  const r = await rig($, on)
+  for (const n of [1, 2, 3, 4]) await asksBack($, `t${n}`, 'W/甲', '（對方在問）這樣可以嗎？', '可以')
+  await asksBack($, 't5', 'W/甲', '（對方在問）這樣可以嗎？', '要用 A 還是 B？')
+  expect(replies(r.ran).map(x => x[2])).toEqual([false, false, false, false, true])
+  expect(r.ran.map(a => a[5]).join('')).not.toContain('先停在這裡')
 })
 
 test('新版第三行：寄到行內位址、帶行內 id', OPT, async ($, on) => {
@@ -185,6 +260,7 @@ test('本輪已用 Bash send.mjs --reply-to 回過：不重複寄', OPT, async (
   const r = await rig($, on)
   await $.turn.start({ text: mail(), turnId: 't1' })
   await $.tool.call({ tool: 'Bash', command: `node send.mjs --to W/W-政策 --reply-to ${ID} --body hi --no-reply` } as never)
+  r.replied.add(ID)
   await done($, '處理好了')
   expect(r.ran.length).toBe(0)
 })
@@ -193,6 +269,7 @@ test('本輪已用 PowerShell 命令列帶信件編號回過：不重複寄', OP
   const r = await rig($, on)
   await $.turn.start({ text: mail(), turnId: 't1' })
   await $.tool.call({ tool: 'PowerShell', command: `$b = @"\n回覆內文\n"@\n& "C:\\ASN\\asn-cli.exe" send --to W/W-政策 --reply-to ${ID} --body $b --no-reply` } as never)
+  r.replied.add(ID)
   await done($, '處理好了')
   expect(r.ran.length).toBe(0)
 })

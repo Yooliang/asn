@@ -364,7 +364,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         let ended_code = std::cell::Cell::new(None::<i32>);
         let probes = std::cell::RefCell::new(BTreeMap::<u64, PaneProbe>::new());
         let ended = |p: &wezterm::PaneInfo| {
-            let seen = crate::launch::cli_gate::routine(|| w.pane_probe(&sock, p.pane_id, term.exit_nonce.as_deref()));
+            let seen = crate::launch::cli_gate::routine(|| w.pane_probe(&sock, p.pane_id, term.exit_nonce.as_deref().filter(|_| super::open_wait::is_partner_window(&term.profile, &term.kind))));
             probes.borrow_mut().insert(p.pane_id, seen);
             if let PaneProbe::Exited(code) = seen {
                 if pane_is_ours(&term.id, p) {
@@ -377,9 +377,8 @@ impl<R: Runner, F: Fs> TermService<R, F> {
             matches!(seen, PaneProbe::Exited(_))
         };
         let Some(pane) = pick_pane(panes, &term.id, term.pane_id, &ended) else {
-            // 窗格已結束是正面證據：記下是誰與結束碼。自己結束的，寄給它的信馬上退回、不當成還沒接回；當掉類的交給監看（#2578 S0）
             if let Some(code) = ended_code.get() {
-                let partner = !term.kind.is_empty();
+                let partner = super::open_wait::is_partner_window(&term.profile, &term.kind);
                 if partner {
                     elog!("{}", crate::launch::mux_watch::partner_exit_line(&term.id, code, false));
                 }
@@ -434,6 +433,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
                 cwd: term.cwd.clone(),
                 send_granted: term.send_granted,
                 kind: term.kind.clone(),
+                engine: term.engine.clone(),
                 session_id: term.session_id.clone(),
                 exit_nonce: term.exit_nonce.clone(),
                 partner_id: term.partner_id.clone(),

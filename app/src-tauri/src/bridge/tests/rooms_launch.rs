@@ -1,4 +1,4 @@
-use super::*; mod headless_2863; mod stuck_3786; mod late_3815; mod self_verify_3816; mod claude_same_2498; mod from_note_4404;
+use super::*; mod headless_2863; mod stuck_3786; mod late_3815; mod late_restart_7378; mod self_verify_3816; mod claude_same_2498; mod from_note_4404; mod card_cmd_7497; mod take_again_8683;
 use crate::nowin::NoWindow;
 use crate::bridge::launcher::{self, LaunchEnv, Launched, Launcher};
 use crate::bridge::rooms::{room_uuid, ROOM_HINT};
@@ -23,7 +23,7 @@ fn fwd(said: &[String]) -> Vec<(String, String, String)> {
 }
 
 pub(super) fn rmsg(seq: u64, extra: Value) -> Value {
-    let mut m = json!({"seq": seq, "from": "W~W-政策", "from_name": "政策", "trust": "member", "body": format!("群組內文-{seq}"), "mentions": [], "at": "t", "forMe": {}});
+    let mut m = json!({"seq": seq, "from": "W~W-政策", "from_name": "政策", "trust": "member", "body": format!("群組內文-{seq}"), "mentions": [], "at": "2023-11-14T22:13:00+00:00", "forMe": {}});
     for (k, v) in extra.as_object().unwrap() {
         m[k] = v.clone();
     }
@@ -44,8 +44,7 @@ fn posts(h: &H) -> Vec<Value> {
 fn cursor_file(h: &H) -> Value {
     serde_json::from_str(&std::fs::read_to_string(h.work.path().join("rooms-cursor.json")).unwrap_or_else(|_| "{}".into())).unwrap()
 }
-/// 重新建一個核心（模擬橋重啟），同一個工作資料夾
-async fn restart(h: &mut H, now: u64) {
+pub(super) async fn restart(h: &mut H, now: u64) {
     h.core = new_core(&h.fr, h.work.path(), h.sessions.path(), h.sink.clone(), now);
     h.core.refresh_roster(now).await;
 }
@@ -110,12 +109,10 @@ async fn 群組_只轉_for_me_點名轉給對的視窗_標頭提示與上下文_
 {}", room_uuid("R1", 3, "T~T-視窗甲"), crate::bridge::mail::responsive_note("claude"), crate::bridge::corrlog::path_line_of(&crate::bridge::corrlog::pid_file_of(&h.core.cfg.handoff_dir, &h.core.partner_names()["T-視窗甲"]))));
     assert!(d4.2.contains("---- 前面 2 則（舊→新）----\n#2 政策：群組內文-2\n#3 政策：群組內文-3\n（要看更多"));
     assert!(d4.2.starts_with("[群組 專案群] trust=owner from=主人 #4 id="));
-    // 所有 room_read 都帶 since、不帶 mark（不動後端已讀）；視窗帶 as_agent、節點本身不帶；起算點是 read_seq
     let rs = reads(&h);
-    assert!(!rs.is_empty() && rs.iter().all(|r| !r["since"].is_null() && r["mark"].is_null()));
+    assert!(!rs.is_empty() && rs.iter().all(|r| !r["since"].is_null() && r["mark"].is_null() && r["brief"] == "1"));
     assert!(rs.iter().any(|r| r["as_agent"] == "T-視窗甲" && r["since"] == 1));
     assert!(rs.iter().any(|r| r["as_agent"].is_null() && r["since"] == 1));
-    // 轉交完成（worker 回 SENT）：群組訊息不 ack
     let ids: Vec<String> = f.iter().map(|x| x.0.clone()).collect();
     for i in &ids {
         worker_ok(&mut h.core, i, T0 + 10).await;
@@ -209,13 +206,13 @@ async fn 群組_轉交失敗在群組留說明不留對應_worker_掛了游標�
     let body = p[0]["body"].as_str().unwrap();
     assert!(body.contains("#2") && body.contains("沒有轉交給 T-視窗甲，對方還沒看到") && !body.contains('@') && !body.contains("找不到視窗"), "{body}");
     assert!(h.core.log.has("forward-fail kind=room"));
-    // 另一則：SENT 後一直沒人回 → 逾時直接清掉，不通知任何人
     set_rooms(&h, vec![room(vec![rmsg(2, json!({"forMe": {"T-視窗甲": true}})), rmsg(3, json!({"forMe": {"T-視窗甲": true}}))], json!([{"member": "T~T-視窗甲", "read_seq": 1}]))]);
     h.core.pull("test", T0 + 3000).await;
     let id3 = fwd(&h.said()).last().unwrap().0.clone();
     worker_ok(&mut h.core, &id3, T0 + 3001).await;
     h.core.tick(T0 + 3001 + 601_000).await;
-    assert!(h.core.pending.is_empty() && h.fr.sent().is_empty() && posts(&h).len() == 1);
+    assert_eq!(h.core.pending.iter().map(|p| (p.id.as_str(), p.state)).collect::<Vec<_>>(), [(id3.as_str(), State::Notified)], "晚到的回答還貼得回群組");
+    assert!(h.fr.sent().is_empty() && posts(&h).len() == 1);
 }
 
 #[tokio::test]
@@ -1009,8 +1006,7 @@ async fn 遠端開視窗_取走_開視窗_出現在名單_回報_ok_名單附摘
     let last = rosters.last().unwrap();
     assert!(last["agents"].as_array().unwrap().iter().any(|a| a["name"] == "T-英雄-2"), "新視窗要出現在名單上");
     let cwd_norm = crate::launch::cwds::norm_path(&canonical_launch_cwd(&cwd.to_string_lossy()).unwrap().to_string_lossy()).unwrap();
-    assert_eq!(last["launcher"], json!({"profiles": [{"id": "claude", "label": "Claude（互動視窗）", "engine": "claude", "mode": "window"}], "cwd_allow": [cwd_norm], "max_per_hour": 6, "launch_model": true}));
-    // 開放中：原因要送 null（才會清掉後台舊值），平台照送
+    assert_eq!(last["launcher"], json!({"profiles": [{"id": "claude", "label": "Claude（互動視窗）", "engine": "claude", "mode": "window"}], "cwd_allow": [cwd_norm], "max_per_hour": 6, "launch_model": true, "launch_model_vendors": ["claude", "gemini"]}));
     assert_eq!(last["launch_closed_reason"], Value::Null);
     assert_eq!(last["platform"], json!(crate::relay::platform_name()));
     assert!(!rosters.iter().any(|r| r.to_string().contains("fake\\\\claude") || r.to_string().contains("remote-control")), "名單不含指令");
@@ -1104,7 +1100,7 @@ async fn 遠端開視窗_太久沒出現先回_unconfirmed_之後出現再補_ok
     let cwd = g.proj.path().to_path_buf();
     g.h.fr.st.lock().unwrap().launches.push(lreq(1, "T-新1", &cwd, json!({})));
     g.h.core.pull("bell", T0).await;
-    tokio::time::sleep(std::time::Duration::from_millis(600)).await;
+    late_3815::settled(&g.h).await;
     assert_eq!(results(&g.h).iter().map(|x| x["status"].as_str().unwrap()).collect::<Vec<_>>(), vec!["unconfirmed", "unconfirmed"]);
     assert!(g.h.core.log.has("gave-up") || std::fs::read_to_string(g.h.work.path().join("launch.log")).unwrap().contains("gave-up"));
 }
@@ -1247,7 +1243,7 @@ async fn 遠端開_pi_走視窗啟動_不排佇列_沒出現時提示講_pi_的�
     let cwd = g.proj.path().to_path_buf();
     g.h.fr.st.lock().unwrap().launches.push(lreq(1, "小皮", &cwd, json!({"profile": "pi"})));
     g.h.core.pull("bell", T0).await;
-    tokio::time::sleep(std::time::Duration::from_millis(250)).await;
+    wait_until(|| !results(&g.h).is_empty()).await;
     assert_eq!(results(&g.h)[0]["detail"], launcher::PI_HINT);
 }
 
@@ -1435,20 +1431,15 @@ async fn 遠端開視窗_真的開一個隱藏視窗_假視窗程式登記成_se
     assert_eq!(rec["cwd"].as_str().unwrap().to_lowercase(), want.to_lowercase(), "視窗在指定的工作資料夾開");
 }
 
-// ================================================================================================
-// 設定與舊橋退出後接手
-// ================================================================================================
-
 #[test]
-fn 設定_允許遠端開視窗預設關_來回一致() {
+fn 設定_允許遠端開視窗照帳號值_起始開_來回一致() {
     let d = tempfile::tempdir().unwrap();
-    assert!(!super::super::read_settings(d.path()).allow_remote_launch);
-    super::super::write_settings(d.path(), super::super::BridgeSettings { enabled: true, allow_remote_launch: true, ..Default::default() }).unwrap();
-    let s = super::super::read_settings(d.path());
-    assert!(s.enabled && s.allow_remote_launch && !s.allow_takeover);
-    // 舊版寫的檔（沒有這個欄位）當作關
-    std::fs::write(super::super::settings_path(d.path()), r#"{"enabled":true,"allow_takeover":false}"#).unwrap();
-    assert!(!super::super::read_settings(d.path()).allow_remote_launch);
+    assert!(!super::super::read_settings(d.path()).allow_remote_launch && crate::settings::account_security::save_from(d.path(), &json!({ "security": {} })), "#5998 還沒讀到帳號值，這台原本關著就關");
+    assert!(super::super::read_settings(d.path()).allow_remote_launch, "#5998 後台回了、帳號沒設過：照起始值（開）");
+    super::super::write_settings(d.path(), super::super::BridgeSettings { enabled: true, allow_remote_launch: false, ..Default::default() }).unwrap();
+    assert!(super::super::read_settings(d.path()).allow_remote_launch, "#5998 讀到帳號值後，這台舊的開關不再讀");
+    let s = crate::settings::account_security::put(d.path(), "remote_launch", false).map(|()| super::super::read_settings(d.path())).unwrap();
+    assert!(s.enabled && !s.allow_remote_launch && !s.allow_takeover);
 }
 
 #[test]
@@ -1908,9 +1899,9 @@ async fn 名單摘要的_launch_model_與_models_跟共用_golden_逐字相同()
     let mut l = lharness(|s, p| model_env(s, p, |e| e.models = crate::agent_tools::models::report_value()), (30_000, 60_000, 20)).await;
     l.h.core.refresh_roster(T0).await;
     let launcher = l.h.fr.rosters().last().unwrap()["launcher"].clone();
-    let got = json!({ "launch_model": launcher["launch_model"], "models": launcher["models"] });
+    let got = json!({ "launch_model": launcher["launch_model"], "launch_model_vendors": launcher["launch_model_vendors"], "models": launcher["models"] });
     let golden: Value = serde_json::from_str(include_str!("../../../../../shared/test-vectors/launcher-summary-models-2355p4.json")).unwrap();
-    let want = json!({ "launch_model": golden["launch_model"], "models": golden["models"] });
+    let want = json!({ "launch_model": golden["launch_model"], "launch_model_vendors": golden["launch_model_vendors"], "models": golden["models"] });
     assert_eq!(got, want, "形狀改了：請把下面的實際輸出貼進 shared/test-vectors/launcher-summary-models-2355p4.json（保留 _說明）\n{}", serde_json::to_string_pretty(&got).unwrap());
 }
 

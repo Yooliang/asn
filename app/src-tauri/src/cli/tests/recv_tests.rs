@@ -83,6 +83,21 @@ fn once_只印寄給本視窗的信_一行_json_欄位順序固定_印完_ack_�
 }
 
 #[test]
+fn _1917_once_提示另外一欄_內文只有對方說的_沒有提示的信一字不變() {
+    let (fake, inb) = inbox_backend(true, 0);
+    let f = fx(&fake.url(), Some("T-視窗甲"));
+    let mut m = mail(1, "T-視窗甲");
+    m["tips"] = json!({ "v": crate::bridge::mail::tips::now_v(), "at": "2026-12-24T00:00:00Z", "vendor": "claude", "acts": [], "status": [{ "who": "self", "quota": { "state": "ok" } }] });
+    *inb.mails.lock().unwrap() = vec![m, mail(2, "T-視窗甲")];
+    let (c, out, err) = go(&f.env, &["recv", "--once"], "");
+    assert_eq!(c, 0, "{err}");
+    let rows: Vec<Value> = out.lines().map(|l| serde_json::from_str(l).unwrap()).collect();
+    assert_eq!((rows[0]["body"].as_str(), rows[1].get("tips")), (Some("信1"), None));
+    assert!(rows[0]["tips"].as_str().unwrap().contains("你自己：額度還夠"), "{out}");
+    assert_eq!(fake.of("inbox")[0].param("tips").as_deref(), Some("1"));
+}
+
+#[test]
 fn once_有附件_body_多一行下載指令_另有_attachments_欄位_不含縮圖() {
     let (fake, inb) = inbox_backend(true, 0);
     let f = fx(&fake.url(), Some("T-視窗甲"));
@@ -97,8 +112,7 @@ fn once_有附件_body_多一行下載指令_另有_attachments_欄位_不含縮
     assert_eq!(j["expects_reply"], true);
     assert_eq!(j["body"], format!("看這隻\n〔照片〕cat.webp（image/webp，179 KB，1536×2048）下載：/x/asn-cli attach --id {}", uid(50)));
     assert_eq!(j["attachments"], json!([{"id": uid(50), "kind": "image", "name": "cat.webp", "mime": "image/webp", "bytes": 183422, "width": 1536, "height": 2048, "expired": false}]));
-    // 沒附件的信完全不變
-    assert!(!to_line(&mail(2, "x"), Some("c")).contains("attachments"));
+    assert!(!to_line(&mail(2, "x"), Some("c"), &mut crate::bridge::mail::tips::TipTexts::at(std::path::Path::new("/nowhere"))).contains("attachments"));
 }
 
 #[test]

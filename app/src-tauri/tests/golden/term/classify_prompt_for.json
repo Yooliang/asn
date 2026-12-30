@@ -17,7 +17,31 @@
     "grok": "None",
     "pi": "None"
   },
+  "fixture/claude-ask-long-question.txt": {
+    "agy": "None",
+    "claude": "None",
+    "grok": "None",
+    "pi": "None"
+  },
+  "fixture/claude-ask-multi-next.txt": {
+    "agy": "None",
+    "claude": "None",
+    "grok": "None",
+    "pi": "None"
+  },
+  "fixture/claude-ask-multi-submit.txt": {
+    "agy": "None",
+    "claude": "None",
+    "grok": "None",
+    "pi": "None"
+  },
   "fixture/claude-ask-user-question.txt": {
+    "agy": "None",
+    "claude": "None",
+    "grok": "None",
+    "pi": "None"
+  },
+  "fixture/claude-auto-mode-setup-save.txt": {
     "agy": "None",
     "claude": "None",
     "grok": "None",
@@ -167,6 +191,12 @@
     "grok": "None",
     "pi": "None"
   },
+  "fixture/claude-plan-approval-short.txt": {
+    "agy": "None",
+    "claude": "None",
+    "grok": "None",
+    "pi": "None"
+  },
   "fixture/claude-plan-approval.txt": {
     "agy": "None",
     "claude": "None",
@@ -198,6 +228,54 @@
     "pi": "None"
   },
   "fixture/claude-usage-limit.synthetic.txt": {
+    "agy": "None",
+    "claude": "None",
+    "grok": "None",
+    "pi": "None"
+  },
+  "fixture/codex-approve-command-0.154.txt": {
+    "agy": "None",
+    "claude": "None",
+    "grok": "None",
+    "pi": "None"
+  },
+  "fixture/codex-approve-command-long.txt": {
+    "agy": "None",
+    "claude": "None",
+    "grok": "None",
+    "pi": "None"
+  },
+  "fixture/codex-approve-command.txt": {
+    "agy": "None",
+    "claude": "None",
+    "grok": "None",
+    "pi": "None"
+  },
+  "fixture/codex-approve-edit.txt": {
+    "agy": "None",
+    "claude": "None",
+    "grok": "None",
+    "pi": "None"
+  },
+  "fixture/codex-approve-new-file.txt": {
+    "agy": "None",
+    "claude": "None",
+    "grok": "None",
+    "pi": "None"
+  },
+  "fixture/codex-lookalike-numbered-reply.txt": {
+    "agy": "None",
+    "claude": "None",
+    "grok": "None",
+    "pi": "None"
+  },
+  "fixture/codex-lookalike-quote-reply.txt": {
+    "agy": "None",
+    "claude": "None",
+    "grok": "None",
+    "pi": "None"
+  },
+  "fixture/codex-running.txt": {
     "agy": "None",
     "claude": "None",
     "grok": "None",

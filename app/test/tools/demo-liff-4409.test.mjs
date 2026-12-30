@@ -14,6 +14,7 @@ import { injectSource } from '../smoke/smoke-inject.mjs'
 import { mountLiff } from '../../ui/lib/liff/liff-boot.mjs'
 import { LIFF_COMMANDS } from '../../ui/lib/liff/liff-host.mjs'
 import { LIFF_TEXT } from '../../ui/lib/liff/liff-login.mjs'
+import { CARD_EMPTY_TEXT } from '../../ui/lib/rooms/groups.mjs'
 import { webUnsupported } from '../../ui/lib/web/web-errors.mjs'
 
 const built = async t => {
@@ -56,19 +57,22 @@ const render = async app => {
   const warned = []
   ssr.config.warnHandler = msg => warned.push(msg)
   for (const [tag, part] of Object.entries(LIFF_PARTS)) ssr.component(tag, part)
-  const html = await renderToString(ssr)
+  const ctx = {}
+  const html = await renderToString(ssr, ctx)
   assert.deepEqual(warned.filter(w => /Failed to resolve component|missing template/.test(w)), [], '頁面掛的零件要夠畫對話窗格（圖示也要註冊）')
-  return html
+  return html + Object.values(ctx.teleports ?? {}).join('')
 }
 
 const WANT = {
   list: { page: 'list', html: [/週末讀書會/, /<button class="room-btn liff-left"[^>]*>[\s\S]*舊專案[\s\S]*已移出/] },
-  room: { page: 'room', html: [/<h1 class="liff-title">週末讀書會<\/h1>/, /下週六下午兩點見[\s\S]*助理 · 阿明的 AI[\s\S]*收到，謝謝/] },
+  room: { page: 'room', html: [/<h1 class="liff-title">週末讀書會<\/h1>/, /下週六下午兩點見[\s\S]*助理 · 阿明的 AI[\s\S]*收到，謝謝/, /可用額度/], cards: [['助理 · 阿明的 AI', 0, 2, true, '阿明']] },
+  card: { page: 'room', html: [/助理想幫你做這件事[\s\S]*把三段重點整理成一頁[\s\S]*1 張執行卡（送出後剩 1 張）/, /<button(?![^>]*disabled)[^>]*>(?:(?!<\/button>)[\s\S])*送出執行卡/, /可用額度/], cards: [['助理 · 阿明的 AI', 0, 2, true, '阿明']] },
+  nocard: { page: 'room', html: [/1 張執行卡（目前沒有）/, new RegExp(CARD_EMPTY_TEXT), /<button[^>]*disabled[^>]*>(?:(?!<\/button>)[\s\S])*送出執行卡/, /可用額度/], cards: [['助理 · 阿明的 AI', 0, 0, true, '阿明']] },
   invite: { page: 'invite', html: [/阿明 邀請你加入群組「週末讀書會」/, /加入群組/] },
   gone: { page: 'unusable', html: [new RegExp(LIFF_TEXT.unusable)] },
 }
 
-test('#4409 示範站收了 LINE 入口：清單（含已移出）、對話頁、加入群組頁、無法使用頁，固定現代版、換成示範入口', async t => {
+test('#4409 示範站收了 LINE 入口：清單（含已移出）、對話頁、送出執行卡（有卡、沒卡）、加入群組頁、無法使用頁，固定現代版、換成示範入口', async t => {
   const dist = await built(t)
   const { SCREENS } = await import(`${pathToFileURL(path.join(dist, 'screens.js')).href}?liff`)
   const screen = SCREENS.find(s => s.id === 'liff')
@@ -100,5 +104,10 @@ test('#4409 示範站收了 LINE 入口：清單（含已移出）、對話頁�
     assert.equal(m.app.state.page, WANT[state.id].page, state.id)
     const out = await render(m.app)
     for (const re of WANT[state.id].html) assert.match(out, re, state.id)
+    if (WANT[state.id].cards) {
+      const view = m.app.roomView()
+      assert.deepEqual(view.cards.map(r => [r.label, r.ask, r.exec, r.out, r.owner]), WANT[state.id].cards, `${state.id} 的可用額度要用成員鍵對上 my_cards，詢問剩 0 標沒額度`)
+      assert.deepEqual(view.friend.mentionable.map(t => [t.label, t.cards ?? '', t.off === true]), [['阿明', '', false], ['助理 · 阿明的 AI', '沒額度', true]], `${state.id} 的 @ 名單要列張數、沒額度變灰，自己不在名單裡`)
+    }
   }
 })

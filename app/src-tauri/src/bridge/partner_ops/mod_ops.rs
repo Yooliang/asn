@@ -1,3 +1,4 @@
+use super::slash_wait::{dialog_text, moved_text, MODEL_UNSURE};
 use super::*;
 
 const LOCAL_MOD_WAIT_MS: u64 = 100_000;
@@ -7,6 +8,15 @@ pub(super) const LATE_RESTORE_MAX_MS: u64 = 60 * 60 * 1000;
 pub(crate) fn local_wait_ms(env_wait_ms: u64) -> u64 {
     env_wait_ms.min(LOCAL_MOD_WAIT_MS)
 }
+
+pub(crate) fn ask_id(mail_id: &str, given: u64) -> String {
+    format!("{mail_id}@{given}")
+}
+
+fn mail_of_ask(ask: &str) -> &str {
+    ask.split_once('@').map_or(ask, |(mail_id, _)| mail_id)
+}
+
 pub(super) fn model_wait_text(wait_ms: u64) -> String {
     format!("等了 {} 還沒收到回報，模型可能還沒換。Claude 可能正在問你要不要切換，請到那個視窗回答；按了同意之後仍會換。沒看到確認框，就是視窗還在忙，這次沒換。", wait_text(wait_ms))
 }
@@ -242,14 +252,16 @@ impl PartnerOps {
         StatusRead::Live(ModLive { status: v, fresh })
     }
 
-    /// 寫好控制檔後等外掛回報。視窗忙碌時外掛會排隊到閒置才執行，所以最多等 `mod_wait_ms`（預設 10 分鐘）。
-    /// 等的期間狀態檔變無效（過期、已結束）＝外掛真的沒了（Lost）；到時間還沒回報＝Timeout。
-    /// `on_slow` 在等了一小段時間（約 2 秒）還沒回報時呼叫一次（回報「排隊中」用）。結束後一律刪掉控制檔。
-    pub(super) fn await_control(&self, sid: &str, pid: u32, id: &str, probe_at: Option<u64>, on_slow: &mut dyn FnMut()) -> Awaited {
-        self.await_control_within(self.env.mod_wait_ms(), false, sid, pid, id, probe_at, on_slow)
+    pub(super) fn await_control(&self, sid: &str, pid: u32, id: &str, probe_at: Option<u64>, stop: &mut dyn FnMut() -> bool) -> Awaited {
+        self.await_control_until(self.env.mod_wait_ms(), false, sid, pid, id, probe_at, &mut || {}, stop)
     }
 
     pub(super) fn await_control_within(&self, wait_ms: u64, keep_on_timeout: bool, sid: &str, pid: u32, id: &str, probe_at: Option<u64>, on_slow: &mut dyn FnMut()) -> Awaited {
+        self.await_control_until(wait_ms, keep_on_timeout, sid, pid, id, probe_at, on_slow, &mut || false)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn await_control_until(&self, wait_ms: u64, keep_on_timeout: bool, sid: &str, pid: u32, id: &str, probe_at: Option<u64>, on_slow: &mut dyn FnMut(), stop: &mut dyn FnMut() -> bool) -> Awaited {
         let file = self.dirs.control.join(format!("{sid}.json"));
         let mut res: Option<Awaited> = None;
         let mut polls = 0u32;
@@ -288,9 +300,12 @@ impl PartnerOps {
             if polls == 4 {
                 on_slow();
             }
+            if stop() {
+                res = Some(Awaited::Dialog);
+                return true;
+            }
             false
         });
-        // 不論結果都收掉控制檔：之後新視窗的外掛不能再執行一次舊指令
         if !(keep_on_timeout && res.is_none()) {
             let _ = std::fs::remove_file(&file);
         }
@@ -317,7 +332,7 @@ impl PartnerOps {
         let mut timed_out = false;
         let done = match self.await_control_within(wait_ms, false, &t.session_id, t.pid, id, live.probe_baseline(), on_slow) {
             Awaited::Lost => ModRes::Fallback,
-            Awaited::Timeout => {
+            Awaited::Timeout | Awaited::Dialog => {
                 timed_out = true;
                 self.log.line(&format!("control timeout id={id} op={action} sid={} waited_ms={wait_ms}", t.session_id));
                 ModRes::Done(failed(if action == "model" { model_wait_text(wait_ms) } else { format!("等了 {} 視窗還在忙，沒有改名", wait_text(wait_ms)) }))
@@ -403,7 +418,7 @@ impl PartnerOps {
         self.settle_default_model(Some(kept), matches!(got, Awaited::Timeout), &t.session_id, &id);
         match got {
             Awaited::Lost => None,
-            Awaited::Timeout => {
+            Awaited::Timeout | Awaited::Dialog => {
                 self.log.line(&format!("control timeout id={id} op=command command=effort sid={} waited_ms={wait_ms}", t.session_id));
                 Some(Err(format!("等了 {} 還沒收到回報，思考強度可能還沒換。Claude 可能正在問你要不要換，請到那個視窗回答", wait_text(wait_ms))))
             }
@@ -492,15 +507,23 @@ impl PartnerOps {
         }
         let sets_model = job.command == "model" && !job.args.is_empty();
         let kept = sets_model.then(|| keep_default_model(&self.dirs.sessions.sibling("settings.json"), &self.log));
-        let body = json!({ "id": job.mail_id, "op": "command", "command": job.command, "args": job.args, "at": self.env.now_ms() });
+        let started = self.env.now_ms();
+        let body = json!({ "id": job.mail_id, "op": "command", "command": job.command, "args": job.args, "at": started });
         if !self.write_control(sid, &body) {
             return (false, format!("沒執行 {cmd}：寫不出控制檔"));
         }
         let probe = self.session_pid(sid).and_then(|pid| self.mod_live(sid, pid)).and_then(|l| l.probe_baseline());
         let pid = self.session_pid(sid).unwrap_or(0);
         let mut timed_out = false;
-        let done = match self.await_control(sid, pid, &job.mail_id, probe, &mut || {}) {
+        let done = match self.await_control(sid, pid, &job.mail_id, probe, &mut self.opened_dialog(sid, pid, started)) {
+            Awaited::Dialog => {
+                timed_out = true;
+                self.log.line(&format!("control dialog id={} op=command command={} sid={sid}", job.mail_id, job.command));
+                (false, dialog_text(cmd, sets_model))
+            }
+            Awaited::Lost if self.moved_on(sid, pid) => (true, moved_text(cmd, &job.command)),
             Awaited::Got(true, d) => (true, if d.is_empty() { format!("已執行 {cmd}") } else { d }),
+            Awaited::Got(false, d) if d.starts_with(MODEL_UNSURE) => (false, d),
             Awaited::Got(false, d) => (false, format!("沒執行 {cmd}：{}", if d.is_empty() { "視窗的外掛回報失敗".to_string() } else { d })),
             Awaited::Lost => (false, format!("沒執行 {cmd}：視窗的外掛已經沒有回應")),
             Awaited::Timeout => {
@@ -514,12 +537,12 @@ impl PartnerOps {
         done
     }
 
-    pub(crate) fn submit_owner_mail(&self, partner: &PartnerId, sid: &str, mail_id: &str, mail_from: (&str, bool), text: &str, mark: &dyn Fn() -> Result<(), String>) -> SubmitOutcome {
+    pub(crate) fn submit_owner_mail<'a>(&self, partner: &PartnerId, sid: &str, ask: &str, mail_from: impl Into<MailFrom<'a>>, text: &str, mark: &dyn Fn() -> Result<(), String>) -> SubmitOutcome {
         let keys = [partner.to_string()];
         if !self.claim(&keys) {
             return SubmitOutcome::Skipped("同一個視窗還有別的外掛操作在做，這封信不等它".to_string());
         }
-        let out = self.submit_turn(partner, sid, mail_id, mail_from, text, mark);
+        let out = self.submit_turn(partner, sid, ask, mail_from.into(), text, mark);
         self.release(&keys);
         out
     }
@@ -528,15 +551,17 @@ impl PartnerOps {
         cap_ms.min(if idle { SUBMIT_WAIT_IDLE_MS } else { SUBMIT_WAIT_BUSY_MS })
     }
 
-    pub(super) fn submit_turn(&self, partner: &PartnerId, sid: &str, mail_id: &str, mail_from: (&str, bool), text: &str, mark: &dyn Fn() -> Result<(), String>) -> SubmitOutcome {
-        let (from, reply) = mail_from;
+    pub(super) fn submit_turn(&self, partner: &PartnerId, sid: &str, ask: &str, mail_from: MailFrom<'_>, text: &str, mark: &dyn Fn() -> Result<(), String>) -> SubmitOutcome {
         if self.command_target(partner).as_deref() != Some(sid) {
             return SubmitOutcome::Skipped("視窗已經關了、換了，或外掛沒有回報".to_string());
         }
         if let Err(e) = mark() {
             return SubmitOutcome::Skipped(format!("記不下「已交給外掛」：{e}"));
         }
-        let body = json!({ "id": mail_id, "op": "submit", "text": text, "at": self.env.now_ms(), "mail": { "from": from, "id": mail_id, "reply": reply } });
+        let mut body = json!({ "id": ask, "op": "submit", "text": text, "at": self.env.now_ms(), "mail": { "from": mail_from.from, "id": mail_of_ask(ask), "reply": mail_from.reply } });
+        if mail_from.track {
+            body["mail"]["track"] = json!(true);
+        }
         if !self.write_control(sid, &body) {
             return SubmitOutcome::Skipped("寫不出控制檔".to_string());
         }
@@ -545,12 +570,12 @@ impl PartnerOps {
         let idle = live.as_ref().is_some_and(|l| l.status.get("state").and_then(Value::as_str) == Some("idle"));
         let probe = live.and_then(|l| l.probe_baseline());
         let wait_ms = Self::submit_wait_for(idle, self.env.mod_wait_ms());
-        match self.await_control_within(wait_ms, true, sid, pid, mail_id, probe, &mut || {}) {
+        match self.await_control_within(wait_ms, true, sid, pid, ask, probe, &mut || {}) {
             Awaited::Got(true, _) => SubmitOutcome::Resolved,
             Awaited::Got(false, d) if d.contains(SUBMIT_NO_RESEND) || d.contains(SUBMIT_REMOVED) => SubmitOutcome::Unsure(d),
             Awaited::Got(false, d) => SubmitOutcome::Refused(if d.is_empty() { "視窗的外掛回報失敗".to_string() } else { d }),
             Awaited::Lost => SubmitOutcome::Unsure("視窗的外掛已經沒有回應".to_string()),
-            Awaited::Timeout => SubmitOutcome::Pending(format!("等了 {} 外掛還沒回報送出，先當成已交給外掛，之後再核對", wait_text(wait_ms))),
+            Awaited::Timeout | Awaited::Dialog => SubmitOutcome::Pending(format!("等了 {} 外掛還沒回報送出，先當成已交給外掛，之後再核對", wait_text(wait_ms))),
         }
     }
 

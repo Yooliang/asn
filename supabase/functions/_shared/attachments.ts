@@ -4,6 +4,7 @@
 
 import { recordRoleOnly } from "./auth_observe.ts";
 import { rpcMissing } from "./account_me.ts";
+import { keepPhotoLocation } from "./account_flags.ts";
 import { UUID_RE as UUID } from "./id_format.ts";
 
 // deno-lint-ignore no-explicit-any
@@ -118,6 +119,9 @@ export function stripWebpMeta(b: Uint8Array): Uint8Array {
   for (const c of webpChunks(out)) if (c.id === "VP8X" && c.at + 8 < c.end) out[c.at + 8] &= ~VP8X_META_FLAGS;
   return out;
 }
+
+const wholeWebpUnder = (b: Uint8Array, declared: unknown): declared is number =>
+  typeof declared === "number" && b.length < declared && new DataView(b.buffer, b.byteOffset).getUint32(4, true) === b.length - 8;
 
 const b64Bytes = (b64: string) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
 const bytesB64 = (b: Uint8Array) => btoa(String.fromCharCode(...b));
@@ -252,6 +256,7 @@ export async function handleAttachAction(
       const info = await deps.storage.info(path);
       if (!info) return err(409, "not_uploaded");
       let stored: number | null = null;
+      let uploaded = info.size;
       if (mimeBase(info.mime) === "image/webp" && info.size <= ATTACH_KINDS.image.maxBytes) {
         const bytes = await deps.storage.read(path);
         if (!bytes) return err(500, "storage_unavailable");
@@ -262,14 +267,19 @@ export async function handleAttachAction(
           return err(400, "unsupported_type");
         }
         const meta = webpMetaChunks(bytes);
-        if (meta.length) {
+        if (meta.length && (await keepPhotoLocation(deps, me.id))) console.log(action, "webp_metadata_kept", meta.join(","));
+        else if (meta.length) {
           const clean = stripWebpMeta(bytes);
           if (!(await deps.storage.write(path, clean))) return err(500, "storage_unavailable");
           console.log(action, "webp_metadata_removed", meta.join(","));
           stored = clean.length;
+        } else if (wholeWebpUnder(bytes, peek.data?.bytes)) {
+          console.log(action, "webp_metadata_removed_before");
+          stored = bytes.length;
+          uploaded = peek.data.bytes;
         }
       }
-      const args = { p_node: me.id, p_id: params.id, p_bytes: info.size, p_mime: mimeBase(info.mime) };
+      const args = { p_node: me.id, p_id: params.id, p_bytes: uploaded, p_mime: mimeBase(info.mime) };
       const { data, error } = await deps.rpc("asn_relay_attach_commit", stored === null ? args : { ...args, p_stored_bytes: stored });
       if (error && stored !== null && rpcMissing(error)) {
         console.error(action, "stored_bytes_rpc_missing");
@@ -361,28 +371,47 @@ export function sendReply(id: string, missing: string[]): Reply {
   return { status: 200, body: missing.length ? { id, attachments_missing: missing } : { id } };
 }
 
-/** 回一對一信件時附帶 attachments（沒有附件的信不加這個欄位）。查詢失敗就原樣回，不擋收信。 */
+async function attachRows(deps: { rpc: Rpc }, args: Record<string, unknown>): Promise<Json[] | null> {
+  const { data, error } = await deps.rpc("asn_relay_attach_for", args);
+  if (!error) return Array.isArray(data) ? data : [];
+  if (rpcMissing(error)) return [];
+  console.error("attach_for", error);
+  return null;
+}
+
 export async function withAttachments(deps: { rpc: Rpc }, messages: Json): Promise<Json> {
   if (!Array.isArray(messages) || !messages.length) return messages;
   const ids = messages.map((m) => m?.id).filter(isUuid);
   if (!ids.length) return messages;
-  const { data, error } = await deps.rpc("asn_relay_attach_for", { p_message_ids: ids, p_room: null, p_seqs: null });
-  if (error || !Array.isArray(data)) { if (error) console.error("attach_for", error); return messages; }
+  const data = await attachRows(deps, { p_message_ids: ids, p_room: null, p_seqs: null });
+  if (!data) return null;
   const by = new Map<string, AttachmentInfo[]>();
   for (const a of data) if (a?.message_id) by.set(a.message_id, [...(by.get(a.message_id) ?? []), publicInfo(a)]);
   return messages.map((m) => (by.has(m?.id) ? { ...m, attachments: by.get(m.id) } : m));
 }
 
-/** 回群組訊息時附帶 attachments（依群組內序號）。 */
 export async function withRoomAttachments(deps: { rpc: Rpc }, room: string, messages: Json): Promise<Json> {
   if (!Array.isArray(messages) || !messages.length) return messages;
   const seqs = messages.map((m) => m?.seq).filter((s) => typeof s === "number");
   if (!seqs.length) return messages;
-  const { data, error } = await deps.rpc("asn_relay_attach_for", { p_message_ids: null, p_room: room, p_seqs: seqs });
-  if (error || !Array.isArray(data)) { if (error) console.error("attach_for", error); return messages; }
+  const data = await attachRows(deps, { p_message_ids: null, p_room: room, p_seqs: seqs });
+  if (!data) return null;
   const by = new Map<number, AttachmentInfo[]>();
   for (const a of data) if (typeof a?.room_seq === "number") by.set(a.room_seq, [...(by.get(a.room_seq) ?? []), publicInfo(a)]);
   return messages.map((m) => (by.has(m?.seq) ? { ...m, attachments: by.get(m.seq) } : m));
+}
+
+export async function bindRoomAttachments(deps: { rpc: Rpc }, nodeId: string, ids: string[], room: string, seq: number): Promise<string[]> {
+  let missing = ids;
+  for (let i = 0; i < 2 && missing.length; i++) {
+    await bindAttachments(deps, nodeId, missing, { room, seq });
+    const rows = await attachRows(deps, { p_message_ids: null, p_room: room, p_seqs: [seq] });
+    if (!rows) continue;
+    const there = new Set(rows.map((a) => a?.id));
+    missing = ids.filter((id) => !there.has(id));
+  }
+  if (missing.length) console.warn("room_post attachments missing", room, seq, missing.length);
+  return missing;
 }
 
 export async function rejectAttachment(deps: { rpc: Rpc }, nodeId: string, id: string): Promise<boolean> {

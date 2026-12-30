@@ -30,9 +30,16 @@ const BOOL_OFF: Pin = Pin::Unpinned("只在原始碼比對字串，沒有可單�
 pub static NOT_ENV: &[(&str, &str, &str)] = &[
     ("ASN_EXIT_GRACE", "launch/mux_restart.rs", "Rust 常數名（等舊終端服務收尾的秒數），不是環境變數"),
     ("ASN_TEST_PID", "launch/local/tests.rs", "測試子程序印給父測試看的輸出標記（ASN_TEST_PID=…），不是環境變數"),
+    ("ASN_HEAD", "bridge/mail/frame.rs", "docs/design/MAIL-HEADER.md"),
+    ("ASN_HEAD_END", "bridge/mail/frame.rs", "docs/design/MAIL-HEADER.md"),
+    ("ASN_RULES", "bridge/mail/frame.rs", "docs/design/MAIL-HEADER.md"),
+    ("ASN_RULES_END", "bridge/mail/frame.rs", "docs/design/MAIL-HEADER.md"),
+    ("ASN_BODY", "bridge/mail/frame.rs", "docs/design/MAIL-HEADER.md"),
+    ("ASN_BODY_END", "bridge/mail/frame.rs", "docs/design/MAIL-HEADER.md"),
+    ("ASN_REPLY", "bridge/mail/marks_tests.rs", "docs/design/MAIL-HEADER.md"),
+    ("ASN_REPLY_END", "bridge/mail/marks_tests.rs", "docs/design/MAIL-HEADER.md"),
 ];
 
-/// 字串裡以 `ASN_` 開頭、但不是完整名字的動態組名（檔名、前綴比較、格式字串）：（檔案, 片段）
 pub static DYNAMIC_OK: &[(&str, &str, &str)] = &[
     ("util/envc.rs", "ASN_","envc 內部：新名前綴檢查與測試組名，名字本身都登記在 PAIRS"),
 ];
@@ -79,7 +86,7 @@ pub static FLAGS: &[Flag] = &[
     prod("ASN_CODEX_BIN", old!("CODEX_BIN"), "找 PATH 上的 codex", "指定 codex 執行檔", &["bridge/engines/codex.rs"], LOGIC),
     prod("ASN_CODEX_POLL_MS", old!("CODEX_POLL_MS"), "2000", "Codex 輪詢（毫秒）", &["bridge/engines/codex.rs"], NO_ENGINE),
     prod("ASN_CODEX_HEALTH_TTL_MS", old!("CODEX_HEALTH_TTL_MS"), "30000", "健康檢查快取（毫秒）", &["bridge/engines/codex.rs"], NO_ENGINE),
-    prod("ASN_CODEX_OUTSTANDING_MAX_MS", old!("CODEX_OUTSTANDING_MAX_MS"), "3600000", "未回覆上限（毫秒）", &["bridge/engines/codex.rs"], NO_ENGINE),
+    prod("ASN_CODEX_OUTSTANDING_MAX_MS", old!("CODEX_OUTSTANDING_MAX_MS"), "86400000", "未回覆上限（毫秒）", &["bridge/engines/codex.rs"], NO_ENGINE),
     prod("ASN_CODEX_DRAIN_WARN_MS", old!("CODEX_DRAIN_WARN_MS"), "180000", "排空警告（毫秒）", &["bridge/engines/codex.rs"], NO_ENGINE),
     prod("ASN_CODEX_MAX_MAIL_CHARS", old!("CODEX_MAX_MAIL_CHARS"), "12000", "單封信字數上限（Windows 命令列限制）", &["bridge/engines/codex.rs"], NO_ENGINE),
     prod("ASN_CODEX_LOCK_MODE", old!("CODEX_LOCK_MODE"), "Windows 預設非 exists；其他平台 exists", "鎖模式", &["bridge/engines/codex.rs"], NO_ENGINE),
@@ -98,7 +105,7 @@ pub static FLAGS: &[Flag] = &[
     prod("ASN_WINDOW_FALLBACK_MS", old!("ASN_WINDOW_FALLBACK_MS"), "30000", "視窗名單備援輪詢（毫秒）", &["lib/setup.rs"], NEEDS_APP),
     prod("ASN_WINDOW_STALE_MS", old!("ASN_WINDOW_STALE_MS"), "300000", "視窗名單過期時間（毫秒）", &["lib/setup.rs"], NEEDS_APP),
     prod("ASN_CLAUDE_AUTO_MS", old!("ASN_CLAUDE_AUTO_MS"), "60000", "Claude 帳號自動加入間隔（毫秒）", &["vendors/claude/claude_accounts/auto.rs"], NEEDS_APP),
-    prod("ASN_GROK_AUTO_MS", old!("ASN_GROK_AUTO_MS"), "60000", "Grok 帳號自動換間隔（毫秒）", &["lib/setup.rs"], NEEDS_APP),
+    prod("ASN_GROK_AUTO_MS", old!("ASN_GROK_AUTO_MS"), "60000", "Grok 帳號自動換間隔（毫秒）", &["vendors/grok/grok_accounts.rs"], NEEDS_APP),
     prod("ASN_PRESENCE_MS", old!("ASN_PRESENCE_MS"), "60000", "在線回報間隔（毫秒）", &["lib/setup.rs", "relay/presence_loop.rs"], NEEDS_APP),
     prod("ASN_CLAUDE_HOME", old!("ASN_CLAUDE_HOME"), "真實家目錄", "Claude 帳號讀哪個家目錄（也當測試隔離）", &["vendors/claude/claude_accounts/store.rs"], LOGIC),
     prod("ASN_GROK_HOME", old!("ASN_GROK_HOME"), "真實家目錄", "Grok 帳號讀哪個家目錄（也當測試隔離）", &["vendors/grok/grok_accounts.rs"], LOGIC),

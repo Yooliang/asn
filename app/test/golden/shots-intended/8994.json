@@ -1,0 +1,15 @@
+{
+  "reason": "#8994 窄版打開不滿一頁的對話，最上面多一行「沒有更早的訊息了（訊息保存 90 天）」，下面的訊息往下移一行；選單、切換視窗、語音畫面後面的對話也跟著多這一行。訊息超過一頁的只有捲軸短一點。",
+  "scenarios": [
+    "list-390-chat-ops-aero",
+    "list-390-chat-ops-line",
+    "list-390-chat-ops-modern",
+    "list-askbox-narrow-long",
+    "list-compose-top-500-aero",
+    "list-compose-top-500-line",
+    "list-compose-top-500-modern",
+    "list-narrow-model-switch-local",
+    "list-narrow-model-switch-remote",
+    "list-voice-narrow"
+  ]
+}

@@ -188,8 +188,8 @@ pub fn read_mod_question(dir: &Path, sid: &str) -> Option<String> {
     Some(if options.is_empty() { format!("問題：{question}") } else { format!("問題：{question}；選項：{}", options.join("、")) })
 }
 
-/// 外掛在 session 結束時寫的說明（外掛刪不了檔，只能寫 idle＋這句）；看到它就不採用，名單照 sessions/<pid>.json
 pub const MOD_ENDED_DETAIL: &str = "已結束";
+pub const MOD_FAILED_DETAIL: &str = "\u{51fa}\u{932f}";
 
 pub fn valid_sid(sid: &str) -> bool {
     !sid.is_empty() && sid.len() <= 128 && sid.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
@@ -210,21 +210,21 @@ fn map_mod_state(state: &str) -> Option<(&'static str, Option<&'static str>)> {
     })
 }
 
-/// 讀 `<dir>/<sessionId>.json`（Claude Code 外掛寫的狀態檔），合進視窗的狀態與說明。
-/// 檔案不存在、讀到半份、JSON 壞、過期、sessionId 不符、state 不認得：整個忽略，維持 sessions/<pid>.json 給的 status。永遠不回錯。
 pub fn apply_mod_status(windows: &mut [Window], dir: &Path, now_ms: u64) {
     for w in windows.iter_mut() {
         if w.engine != "claude" {
             continue;
         }
         let Some(sid) = w.session_id.clone() else { continue };
-        // sessionId 要當檔名用：只收一般字元，擋掉路徑分隔與 ..
         if !valid_sid(&sid) {
             continue;
         }
         if let Some((status, detail, ctx, _, used, limit)) = read_mod_status(&dir.join(format!("{sid}.json")), &sid, now_ms) {
-            w.status = Some(status);
-            w.detail = detail;
+            let asking = w.status.as_deref() == Some("waiting") && status == "busy";
+            (w.status, w.detail) = mod_gate::merge_state(w.status.take(), status, detail);
+            if asking {
+                w.detail = w.detail.take().or_else(|| screen_label("attention").map(String::from));
+            }
             w.context_pct = ctx;
             w.context_used = used;
             w.context_limit = limit;
@@ -322,16 +322,13 @@ pub fn context_counts(v: &Value, window: u64) -> (Option<u8>, Option<u64>, Optio
     (Some(pct), Some(used.round() as u64), Some(w))
 }
 
-/// 順手清掉 `<dir>` 底下過時的狀態檔：只刪檔名是合法 sessionId 的 .json、內容是完整 JSON 且 sessionId 與檔名相符、
-/// 而且 `at` 已超過有效期，再加上（已結束，或這個 session 已不在現行視窗名單）。讀不了、半份、壞檔一律不動。
-/// live_sids＝這一輪 sessions/<pid>.json 讀到的 sessionId；呼叫端讀 sessions 失敗時不要呼叫。回傳刪掉幾個。
-pub fn cleanup_mod_status(dir: &Path, live_sids: &[String], now_ms: u64) -> usize {
+pub fn cleanup_mod_status(dir: &Path, live_sids: &[String], keep: &[String], now_ms: u64) -> usize {
     let Ok(rd) = std::fs::read_dir(dir) else { return 0 };
     let mut n = 0;
     for e in rd.flatten() {
         let name = e.file_name().to_string_lossy().to_string();
         let Some(stem) = name.strip_suffix(".json") else { continue };
-        if !valid_sid(stem) {
+        if !valid_sid(stem) || keep.iter().any(|s| s == stem) {
             continue;
         }
         let path = e.path();
@@ -370,25 +367,23 @@ fn parse_session(v: &Value) -> Option<Window> {
     if name.is_empty() {
         return None;
     }
-    Some(Window::claude(
+    let raw = v.get("status").and_then(Value::as_str);
+    let shell = map_mod_state("background").filter(|_| raw == Some("shell"));
+    let mut w = Window::claude(
         &name,
-        v.get("status").and_then(Value::as_str).map(String::from),
+        shell.map(|(s, _)| s).or(raw).map(String::from),
         v.get("cwd").and_then(Value::as_str).unwrap_or(""),
         pid,
         v.get("updatedAt").and_then(Value::as_u64).unwrap_or(0),
         v.get("sessionId").and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty()).map(String::from),
-    ))
+    );
+    w.detail = shell.and_then(|(_, d)| d).map(String::from);
+    Some(w)
 }
 
-/// session 檔的 startedAt（毫秒）早於這個值就不是毫秒時間戳（缺欄位、秒、亂值）：不拿來判斷程序身分
 const MIN_EPOCH_MS: u64 = 100_000_000_000;
-/// 程序建立時間可以比 session 檔的 startedAt 晚多少仍算同一個程序（時鐘與寫檔順序的誤差）
 pub const SAME_PROC_TOLERANCE_MS: u64 = 60_000;
 
-/// pid 對到的程序是不是 session 檔當初記錄的那個：程序是在 session 開始之後才建立的，就是 pid 被別的程序重用了。
-/// 只在「確定不是」時回 false；查不到建立時間、startedAt 不可信一律當同一個（寧可多列一個，也不誤砍活著的視窗）。
-/// 注意：正式程式已不用它判活（名單、夥伴操作、命令列呼叫者都改用 live_process::live_claude_pid）；
-/// 目前只剩它自己的單元測試與讀名單的測試引用，保留作為舊規則的對照。
 pub fn same_process(started_at_ms: u64, created_ms: Option<u64>) -> bool {
     match created_ms {
         Some(c) if started_at_ms >= MIN_EPOCH_MS => c <= started_at_ms.saturating_add(SAME_PROC_TOLERANCE_MS),
@@ -396,8 +391,6 @@ pub fn same_process(started_at_ms: u64, created_ms: Option<u64>) -> bool {
     }
 }
 
-/// 什麼都讀不到（資料夾存在卻讀不了、也沒有舊內容）回 None，呼叫端沿用舊名單；資料夾不存在＝沒有任何視窗。
-/// 只有部分資料夾讀不開時照常回名單（見 `claude_dirs::records`）
 pub fn read_sessions(dir: impl Into<crate::claude_dirs::Dirs>, alive: impl Fn(u32) -> bool, exclude_pid: u32, exclude_name: &str) -> Option<Vec<Window>> {
     read_sessions_with(dir, |p, _| alive(p), exclude_pid, exclude_name)
 }
@@ -414,8 +407,7 @@ pub fn read_sessions_with(dirs: impl Into<crate::claude_dirs::Dirs>, alive: impl
         let Some(file_pid) = r.path.file_stem().and_then(|s| s.to_str()).and_then(|s| s.parse::<u32>().ok()) else { continue };
         let Some(w) = parse_session(&r.value) else { continue };
         let started = r.value.get("startedAt").and_then(Value::as_u64).unwrap_or(0);
-        // 檔名的 pid 要和內容一致（identity.mjs 的 readSession 同），而且程序還活著、還是當初那個程序
-        if w.pid != file_pid || !alive(w.pid, started) || is_excluded(&w, exclude_pid, exclude_name) {
+        if naming::still_naming(&r.value, started, crate::heartbeat::now_ms()) || w.pid != file_pid || !alive(w.pid, started) || is_excluded(&w, exclude_pid, exclude_name) {
             continue;
         }
         out.push(w);
@@ -434,10 +426,8 @@ pub fn without_excluded(list: &[Window], exclude_pid: u32, exclude_name: &str) -
     list.iter().filter(|w| !is_excluded(w, exclude_pid, exclude_name)).cloned().collect()
 }
 
-/// 名單「有意義的變化」指紋：名字、狀態、說明三項（上下文百分比、at 心跳、pid 不算）。
-/// 外掛每 5 分鐘只更新 at 的心跳不會改變指紋，所以不會觸發額外回報。
 pub fn local_fingerprint(windows: &[Window]) -> String {
-    let mut v: Vec<String> = windows.iter().map(|w| format!("{}\u{1}{}\u{1}{}", w.name, w.status.as_deref().unwrap_or(""), w.detail.as_deref().unwrap_or(""))).collect();
+    let mut v: Vec<String> = windows.iter().map(|w| format!("{}\u{1}{}\u{1}{}\u{1}{}", w.pid, w.name, w.status.as_deref().unwrap_or(""), w.detail.as_deref().unwrap_or(""))).collect();
     v.sort();
     v.join("\u{2}")
 }
@@ -774,7 +764,8 @@ pub fn parse_partner_answer(resp: &Value) -> PartnerAnswer {
 }
 
 mod mod_gate;
-pub use self::mod_gate::{mod_flight_view, mod_status_loaded, mod_submit_block, mod_submit_reason, mod_takes_submit, FlightView, SubmitBlock};
+mod naming;
+pub use self::mod_gate::{mod_flight_view, mod_letter, mod_status_loaded, mod_submit_block, mod_submit_reason, mod_takes_submit, mod_turn, FlightView, LetterStep, ModTurn, SubmitBlock, Torn};
 
 #[cfg(test)]
 mod tests;
@@ -788,12 +779,16 @@ mod presence_codes; pub use self::presence_codes::presence_states;
 
 #[cfg(test)]
 mod tests_assemble;
-
 #[cfg(test)]
 mod tests_usage;
-
 #[cfg(test)]
 mod tests_counts;
+#[cfg(test)]
+mod tests_shell_status;
+#[cfg(test)]
+mod tests_waiting;
+#[cfg(test)]
+mod tests_naming;
 
 pub fn usage_pct(used: u64, limit: u64) -> Option<u8> {
     (limit > 0).then(|| ((used as u128 * 100 + limit as u128 / 2) / limit as u128).min(100) as u8)

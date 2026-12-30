@@ -64,7 +64,7 @@ test('欄寬固定：樣式原文——各欄都有固定寬度宣告、帳號�
   assert.doesNotMatch(base, /\.usage-recalc|\.usage-since-mark/, '條尾的鈕與起算小字的樣式整個拿掉（#2731 改版）'); assert.match(base, /\.usage-pop-since-btn,\.usage-sheet-since-btn\{[^}]*width:100%[^}]*min-height:28px/, '明細裡的「重新起算」整寬')
   assert.match(base, /\.usage-acct\{[^}]*flex:0 1 auto;min-width:0/, '帳號欄可縮不可撐：撐開就把壓縮推離帳號'); assert.match(base, /\.usage-mail\{overflow:hidden;text-overflow:ellipsis/)
   assert.doesNotMatch(base, /usage-bad-desk/)
-  assert.match(base, /\.usage-compact b\{[^}]*padding:0;border:0/, '一般狀態數字貼圖示（設計稿 5px），沒有內縮'); assert.match(base, /\.usage-compact\.is-hot b\{padding:0 7px;border:1px solid transparent;line-height:16px;/, '到了自動交接那一輪的膠囊：內縮 8（框 1＋內距 7）＝設計稿 padding:0 8px；膠囊高＝行高 16＋框 2＝18（設計稿 line-height:18、無框）；欄位寬度由 .usage-compact 固定，亮不亮右邊的欄位都不動')
+  assert.match(base, /\.usage-compact b\{[^}]*padding:0;border:0/, '一般狀態數字貼圖示（設計稿 5px），沒有內縮'); assert.match(base, /\.usage-compact\.is-hot b\{padding:0 calc\(var\(--sp-2\) - 1px\);border:1px solid transparent;line-height:16px;/, '到了自動交接那一輪的膠囊：內縮 8（框 1＋內距 7）＝設計稿 padding:0 8px；膠囊高＝行高 16＋框 2＝18（設計稿 line-height:18、無框）；欄位寬度由 .usage-compact 固定，亮不亮右邊的欄位都不動')
   assert.match(base, /\.usage-tokens>\.usage-meter\.is-pending\{width:34px;height:9px/, '計算中累積欄只放一小段灰膠囊，不是會伸展的灰條')
   assert.match(css, /\.m-body \.usage-bar\{[^}]*--usage-w-compact:34px;--usage-w-tokens:10ch/); assert.match(css, /\.m-body \.usage-ctx\{flex:1 1 0;width:auto;min-width:112px\}/)
   assert.doesNotMatch(css, /\.usage-tokens\{flex:0 1 auto/, '手機累積欄不隨內容伸縮')
@@ -128,7 +128,7 @@ test('設計稿色碼：三外觀的長條、琥珀膠囊、旗子鈕、小黃�
   assert.match(css(LINE), /--usage-ok:#17803f;--usage-ok-trk:#d4ecdc;--usage-btnw-bg:#fbf0d8;--usage-btnw-bd:#d9a63a/)
   assert.match(css(MODERN), /--usage-rb:999px/); assert.match(css(LINE), /--usage-rb:999px/); assert.match(base, /--usage-rb:3px/)
   const b = base.replace(/\s+/g, ' ')
-  assert.match(b, /\.usage-strip\{padding:0 var\(--sp-3\)/); assert.match(kitCss(), /--sp-3:12px/, '左右內距是 --sp-3，值 12px'); assert.doesNotMatch(b, /\.usage-strip\{[^}]*(?:min-)?height:/); assert.match(b, /\.usage-bar\{[^}]*gap:14px[^}]*height:100%/)
+  assert.match(b, /\.usage-strip\{padding:0 var\(--sp-3\)/); assert.match(kitCss(), /--sp-3:12px/, '左右內距是 --sp-3，值 12px'); assert.doesNotMatch(b, /\.usage-strip\{[^}]*(?:min-)?height:/); assert.match(b, /\.usage-bar\{[^}]*gap:var\(--sp-4\)[^}]*height:100%/)
   assert.match(b, /\.usage-ic\{[^}]*width:var\(--usage-ic\)/); assert.match(b, /\.usage-bar\{--usage-ic:15px/)
   assert.match(b, /\.usage-acct \.usage-ic-claude\{color:var\(--usage-claude\)\}/)
   assert.match(b, /\.usage-meter\.tone-mid\{background:var\(--usage-warn-trk\)\}/, '軌道跟著色階變淡')
@@ -139,16 +139,16 @@ test('設計稿色碼：三外觀的長條、琥珀膠囊、旗子鈕、小黃�
   assert.doesNotMatch(b, /usage-bubble/, '另開的就地說明泡泡拿掉了，灰鈕說明改走共用的結果提示')
 })
 
-test('燒橘 Claude 圖示、抽屜頂端把手、抽屜字級列高照設計稿；不畫子代理；還沒到自動交接那一輪，抽屜沒有「請交接」', () => {
+test('燒橘 Claude 圖示、抽屜頂端把手、抽屜字級列高照設計稿；「本視窗」下面接「其中子代理」；還沒到自動交接那一輪，抽屜沒有「請交接」', () => {
   const hot = view(F({ contextPct: 91 }, U({ compact: 3 }))), s = mountComponent(UsageSheet, { view: hot }), plain = mountComponent(UsageSheet, { view: view() })
   try {
-    assert.equal(s.findAll('.usage-sheet-grip').length, 0, '橫線由共用抽屜外殼提供，內容不再自畫'); assert.ok(!!s.find('.usage-sheet-top')); assert.doesNotMatch(s.find('.usage-sheet').textContent, /子代理/); assertNoEl(plain, '.usage-sheet-hot'); assert.doesNotMatch(plain.find('.usage-sheet').textContent, /請交接/)
-    assert.deepEqual(s.findAll('.usage-sheet .usage-row span').map(e => e.textContent), ['這位夥伴合計', '本視窗', '之前的視窗'])
+    assert.equal(s.findAll('.usage-sheet-grip').length, 0, '橫線由共用抽屜外殼提供，內容不再自畫'); assert.ok(!!s.find('.usage-sheet-top')); assertNoEl(plain, '.usage-sheet-hot'); assert.doesNotMatch(plain.find('.usage-sheet').textContent, /請交接/)
+    assert.deepEqual(s.findAll('.usage-sheet .usage-row span').map(e => e.textContent), ['這位夥伴合計', '本視窗', '其中子代理', '之前的視窗'])
     const M = MOBILE.replace(/\s+/g, ' ')
     assert.doesNotMatch(M, /usage-sheet-grip/); assert.match(M, /\.usage-sheet-acct \.usage-ic-claude\{color:var\(--usage-claude\)\}/)
     assert.match(styleCss().replace(/\s+/g, ' '), /\.usage-pop-since-btn,\.usage-sheet-since-btn\{[^}]*background:var\(--usage-btn-bg\)/, '抽屜的鈕與電腦明細裡的鈕同一組樣式（底色在共用檔，手機檔只放大高與字）')
     assert.match(M, /\.usage-menu-item\{min-height:44px;/)
-    assert.match(M, /\.usage-sheet \.usage-row\{[^}]*min-height:24px[^}]*font-size:12\.5px/); assert.match(M, /\.usage-sheet-since-btn\{[^}]*min-height:44px[^}]*font-size:13\.5px/, '只有重新起算鈕保留 44 觸控目標')
+    assert.match(M, /\.usage-sheet \.usage-row\{[^}]*min-height:24px[^}]*font-size:var\(--fs-1\)/); assert.match(M, /\.usage-sheet-since-btn\{[^}]*min-height:44px[^}]*font-size:var\(--fs-2\)/, '只有重新起算鈕保留 44 觸控目標')
   } finally { s.unmount(); plain.unmount() }
 })
 
@@ -210,14 +210,14 @@ test('手機抽屜：連不上與失敗說明在重新起算鈕上方、確認�
   assert.match(MOBILE.replace(/\s+/g, ' '), /\.usage-sheet-since-btn\{[^}]*min-height:44px/)
 })
 
-test('手機抽屜列距：分區、內文縮 14、長條 10、問號鈕與氣泡', () => {
+test('手機抽屜列距：分區、內文縮 16、長條 10、問號鈕與氣泡', () => {
   const M = MOBILE.replace(/\s+/g, ' ')
   assert.match(M, /\.usage-sec\{[^}]*border-top:1px solid var\(--line\)/)
   assert.doesNotMatch(M, /\.usage-sec:first-child\{[^}]*border-top:0/, '第一區上方也要有分隔線，就在帳號列下面（設計稿 v5 第 2 節）')
   assert.match(M, /\.usage-sheet-since\{[^}]*border-top:1px solid var\(--line\)/, '重新起算上面一條分隔線（設計稿 v5 第 2 節）')
-  assert.match(M, /\.usage-sec>:not\(\.usage-sheet-h\):not\(\.usage-sheet-since\)\{margin-left:14px\}/)
+  assert.match(M, /\.usage-sec>:not\(\.usage-sheet-h\):not\(\.usage-sheet-since\)\{margin-left:var\(--sp-4\)\}/)
   assert.match(M, /\.usage-gauge\{height:10px/)
-  assert.match(M, /\.usage-sheet-h \.asn-note\{justify-content:flex-start;margin-left:14px/)
+  assert.match(M, /\.usage-sheet-h \.asn-note\{justify-content:flex-start;margin-left:var\(--sp-4\)/)
   const html = read('ui/pages/list/list.html')
   assert.match(html, /<asn-dialog v-if="narrow\.usageOpen && narrow\.usageView" layout="stack" class="m-body" :title="narrow\.text\.sheetTitle" @close="narrow\.closeUsage">\s*<usage-sheet /)
   assert.doesNotMatch(html, /usage-panel/)
@@ -334,7 +334,7 @@ test('小項：壓縮膠囊貼著數字、帳號格上限 220、百分比與壓�
   const b = styleCss().replace(/\s+/g, ' '), M = MOBILE.replace(/\s+/g, ' ')
   assert.match(b, /\.usage-compact b\{flex:none;/); assert.match(b, /\.usage-mail\{[^}]*max-width:220px/)
   assert.match(M, /\.usage-menu-item\{[^}]*background:var\(--usage-menu-bg\);font-weight:700/); assert.match(b, /--usage-menu-bg:#d6e8fb/)
-  assert.match(M, /\.m-body \.usage-bar\{[^}]*font-size:12px/)
+  assert.match(M, /\.m-body \.usage-bar\{[^}]*font-size:var\(--fs-1\)/)
   const d = mountComponent(UsageBar, { view: view() }), p = mountComponent(UsageBar, { view: view(), phone: true })
   try {
     for (const sel of ['.usage-ctx', '.usage-compact', '.usage-tokens']) assert.ok(d.find(sel).getAttribute('tabindex') !== null, sel)

@@ -2,13 +2,14 @@ import { RELAY_URL } from '../../vendor/relay-url.mjs'
 import { ADD_BUTTON_TEXT, ADD_KIND_TITLE } from './account-roster.mjs'
 import { copyText, readClipboard } from '../rooms/groups.mjs'
 import { authApi, linkApi } from '../core/tauri.mjs'
-import { CLOUD_SKILL_URL, cleanName, cloudErrorText, DEFAULT_NAME, joined, KEY_ENV, rowsFromList } from './cloud-invite.mjs'
-import { CLAIM_TEXT, backKey, claimCodeOf, claimMismatch, cleanBind, cleanVendor, emptyBoxes, hasClaimCode, putChars, sameAccount } from './cloud-claim.mjs'
+import { latestCall } from '../core/latest-call.mjs'
+import { CLOUD_SKILL_URL, cleanName, cloudErrorText, DEFAULT_NAME, joined, KEY_ENV, networkKeyNote, rowsFromList } from './cloud-invite.mjs'
+import { CLAIM_TEXT, backKey, claimCodeOf, claimMismatch, cleanBind, cleanVendor, emptyBoxes, hasClaimCode, joinedElsewhere, putChars, sameAccount } from './cloud-claim.mjs'
 import { NEED_NAME_TEXT, STALE_CODE, UNKNOWN_KIND_TEXT, approveLabel, confirmLine, describeRequest, doneText, readPeekBody, replaceWarning } from './host-approve.mjs'
 
 export const DOWNLOAD_URL = 'https://www.myasn.app'
 export const INSTALL_COMMAND = 'curl -fsSL https://www.myasn.app/install.sh | sh'
-export const PASSWORD_PASTE = `請閱讀並照著做：${CLOUD_SKILL_URL}\nASN 後端網址：${RELAY_URL}\n連線密碼我會設在環境變數 ${KEY_ENV}，不要印出或寫進任何檔案。`
+export const PASSWORD_PASTE = `請閱讀並照著做：${CLOUD_SKILL_URL}\nASN 後端網址：${RELAY_URL}\n連線密碼我會設在環境變數 ${KEY_ENV}，或存成平台的網路密鑰、由平台代帶（文件第 1.2 節）。不要印出或寫進任何檔案。`
 export const CLIP_CLEAR_MS = 60_000
 
 const SAFETY = '設備碼 10 分鐘內有效、只能用一次。只輸入你剛剛自己申請拿到的設備碼，別人傳給你的不要輸入。'
@@ -50,7 +51,7 @@ export const ADD_TEXT = Object.freeze({
   hide: '隱藏',
   copyPassword: '複製密碼',
   copiedPassword: '已複製密碼',
-  onceNote: `只會顯示這一次。貼到平台的「秘密環境變數」，名稱 ${KEY_ENV}，不要貼進聊天。`,
+  get onceNote() { return `只會顯示這一次。貼到平台的「秘密環境變數」，名稱 ${KEY_ENV}，不要貼進聊天。${networkKeyNote()}` },
   clipNote: '複製密碼後 60 秒會嘗試自動清掉剪貼簿（不保證清得掉）：貼完請回到這裡，才清得掉；清掉的是剪貼簿裡當時的內容，中間複製了別的也會被清。',
   clipCleared: '已清掉剪貼簿。',
   clipFail: '沒能清掉剪貼簿，密碼可能還在裡面。請複製別的內容蓋掉。',
@@ -69,6 +70,7 @@ export const ADD_TEXT = Object.freeze({
   joining: '加入中…',
   hostJoined: name => `已讓「${name}」加入。它幾秒內會自己啟動，之後開機也會自己跑。`,
   needLogin: '請先在「個人」登入，才能新增雲端代理與雲端設備。',
+  elsewhere: button => `網頁版還不能加入，請在手機或電腦的 ASN 加：打開「設定」→「設備」，按「${button}」。加好之後，這裡也看得到。`,
   droppedSecret: '離開了這一頁，連線密碼已丟棄。還沒設到代理平台的話，請撤銷後重新建立。',
   lostSecret: '建立時離開了這一頁，連線密碼沒有留下。請撤銷後重新建立。',
   revoke: '撤銷',
@@ -87,7 +89,7 @@ const blank = () => ({
 
 export const accountValue = a => (a ? `${a.vendor} ${a.account}` : '')
 
-export function createAddDevice({ api, reactive = globalThis.Vue?.reactive ?? (o => o), now = () => Date.now(), copy = copyText, read = readClipboard, status = () => authApi.status(), openUrl = url => linkApi.openLink(url), timer = { set: (fn, ms) => setTimeout(fn, ms), clear: id => clearTimeout(id) } }) {
+export function createAddDevice({ api, reactive = globalThis.Vue?.reactive ?? (o => o), now = () => Date.now(), copy = copyText, read = readClipboard, status = () => authApi.status(), openUrl = url => linkApi.openLink(url), cloudAdd = true, timer = { set: (fn, ms) => setTimeout(fn, ms), clear: id => clearTimeout(id) } }) {
   const s = reactive({ ...blank(), busy: false, signedIn: null, rows: [], revoked: [], listMsg: '', listKind: '' })
   const say = (text, kind = 'fail') => { s.listMsg = text; s.listKind = text ? kind : '' }
   let ask = 0
@@ -141,15 +143,24 @@ export function createAddDevice({ api, reactive = globalThis.Vue?.reactive ?? (o
     if (!await clearClipboard()) say(had ? ADD_TEXT.droppedSecret + ADD_TEXT.clipFail : ADD_TEXT.clipFail)
   }
 
-  async function load() {
-    try {
+  const loadFailed = e => { loadMsg = cloudErrorText(e); say(loadMsg, 'fail') }
+  const load = latestCall({
+    fetch: async () => {
       const st = await status()
-      s.signedIn = st?.signed_in === true
-      s.rows = s.signedIn ? rowsFromList(await api.list(), now()) : []
+      const signedIn = st?.signed_in === true
+      try {
+        return { signedIn, list: signedIn && cloudAdd ? await api.list() : null }
+      } catch (error) { return { signedIn, error } }
+    },
+    apply: r => {
+      s.signedIn = r.signedIn
+      if (r.error !== undefined) return loadFailed(r.error)
+      s.rows = r.list ? rowsFromList(r.list, now()) : []
       if (loadMsg && s.listMsg === loadMsg) say('')
       loadMsg = ''
-    } catch (e) { loadMsg = cloudErrorText(e); say(loadMsg, 'fail') }
-  }
+    },
+    fail: loadFailed,
+  })
 
   async function rename(id, name) {
     const next = cleanName(name)
@@ -157,8 +168,9 @@ export function createAddDevice({ api, reactive = globalThis.Vue?.reactive ?? (o
     say('')
     try {
       await api.rename(id, next)
-      await load()
-    } catch (e) { say(cloudErrorText(e), 'fail') }
+    } catch (e) { say(cloudErrorText(e), 'fail'); return false }
+    await load()
+    return true
   }
 
   async function download() {
@@ -199,6 +211,12 @@ export function createAddDevice({ api, reactive = globalThis.Vue?.reactive ?? (o
     s.page = s.from
   }
 
+  function showJoined(peek, node) {
+    s.joinedText = s.from === 'host' && !peek.cloud && !peek.bind ? ADD_TEXT.hostJoined(node.name) : doneText({ cloud: peek.cloud, bind: peek.bind === true, ...node, list: ADD_TEXT.listName })
+    s.req = null
+    s.page = 'joined'
+  }
+
   async function check() {
     const code = claimCodeOf(s.boxes)
     if (!code || s.busy) return
@@ -210,6 +228,13 @@ export function createAddDevice({ api, reactive = globalThis.Vue?.reactive ?? (o
       if (mine !== ask) return
       if (!res.ok) return reject(res.text)
       if (s.bind && !res.cloud) return reject(CLAIM_TEXT.host, true)
+      if (res.joined) {
+        const other = joinedElsewhere(s.bind, s.vendor, res.joined)
+        if (other) return reject(other, true)
+        s.checking = false
+        showJoined(res, res.joined)
+        return
+      }
       s.checking = false
       s.name = res.name ?? ''
       s.nodeId = ''
@@ -284,16 +309,19 @@ export function createAddDevice({ api, reactive = globalThis.Vue?.reactive ?? (o
       }
       if (mine !== ask) return
       if (!again.ok) { clearCode(UNKNOWN_KIND_TEXT); return }
+      if (again.joined && again.cloud === seen.cloud && again.bind === seen.bind) {
+        const other = joinedElsewhere(account, '', again.joined)
+        if (other) clearCode(other)
+        else showJoined(again, again.joined)
+        return
+      }
       const { name: seenLabel } = seen
       const { name: againLabel } = again
       const claimedChanged = Boolean(again.claimed) !== Boolean(seen.claimed) || (again.claimed && !sameAccount(again.claimed, seen.claimed))
       if (again.cloud !== seen.cloud || again.bind !== seen.bind || againLabel !== seenLabel || again.replacesKey !== seen.replacesKey || claimedChanged || again.accountState !== seen.accountState) { clearCode(CLAIM_TEXT.changed); return }
       const r = account ? await api.claim(seen.code, name, account, nodeId) : await api.approve(seen.code, name, nodeId, bind)
       if (mine !== ask) return
-      const done = { cloud: seen.cloud, bind, name: r?.name || name || seen.name || '', id: r?.id || nodeId }
-      s.joinedText = s.from === 'host' && !seen.cloud && !bind ? ADD_TEXT.hostJoined(done.name) : doneText({ ...done, list: ADD_TEXT.listName })
-      s.req = null
-      s.page = 'joined'
+      showJoined(seen, { name: r?.name || name || seen.name || '', id: r?.id || nodeId })
     } catch (e) {
       if (mine === ask) s.msg = cloudErrorText(e)
     } finally { s.busy = false }
@@ -315,6 +343,8 @@ export function createAddDevice({ api, reactive = globalThis.Vue?.reactive ?? (o
     } finally { s.busy = false }
   }
 
+  const elsewhere = () => (!cloudAdd && (s.page === 'agent' || s.page === 'host') ? ADD_TEXT.elsewhere(ADD_TEXT.buttons[s.page]) : '')
+
   const secretJoined = () => (s.secret && joined(s.rows, s.secret.id) ? s.rows.find(r => r.id === s.secret.id)?.name ?? '' : '')
 
   async function revoke(id) {
@@ -335,5 +365,5 @@ export function createAddDevice({ api, reactive = globalThis.Vue?.reactive ?? (o
     } finally { s.busy = false }
   }
 
-  return { state: s, start, close, leave, clearClipboard, onVisible, load, download, copyTalk, copyCommand, copyPassword, setWay, toCode, fromCode, input, back, paste, check, confirm, confirmLabel, description, bindNote, warning, makePassword, secretJoined, revoke, rename }
+  return { state: s, start, close, leave, clearClipboard, onVisible, load, download, copyTalk, copyCommand, copyPassword, setWay, toCode, fromCode, input, back, paste, check, confirm, confirmLabel, description, bindNote, warning, makePassword, elsewhere, secretJoined, revoke, rename }
 }

@@ -19,10 +19,13 @@ macro_rules! fixtures {
     };
 }
 
-/// tests/fixtures/term-screens/ 底下全部現有樣本（新增樣本要同步加進這張表；有守門測試核對數量）
 const FIXTURES: &[(&str, &str)] = fixtures![
+    "claude-ask-long-question.txt",
+    "claude-ask-multi-next.txt",
+    "claude-ask-multi-submit.txt",
     "claude-ask-user-question.txt",
     "claude-auto-mode-teach.txt",
+    "claude-auto-mode-setup-save.txt",
     "claude-1799-echo-numbered-no-input.synthetic.txt",
     "claude-1799-reply-list-table-idle.synthetic.txt",
     "claude-1799-reply-list-table-no-input.synthetic.txt",
@@ -49,12 +52,21 @@ const FIXTURES: &[(&str, &str)] = fixtures![
     "claude-permission-tab-footer.txt",
     "claude-permission-webfetch.txt",
     "claude-permission-write.txt",
+    "claude-plan-approval-short.txt",
     "claude-plan-approval.txt",
     "claude-resume-picker.txt",
     "claude-running.txt",
     "claude-trust-folder-yes-selected.txt",
     "claude-trust-folder.txt",
     "claude-usage-limit.synthetic.txt",
+    "codex-approve-command-0.154.txt",
+    "codex-approve-command-long.txt",
+    "codex-approve-command.txt",
+    "codex-approve-edit.txt",
+    "codex-approve-new-file.txt",
+    "codex-lookalike-numbered-reply.txt",
+    "codex-lookalike-quote-reply.txt",
+    "codex-running.txt",
     "pi-crash-verbatim-cwd.txt",
     "pi-error-400-credit-low.txt",
     "pi-error-401-invalid-key.txt",

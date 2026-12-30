@@ -1,8 +1,6 @@
-// 麥克風錄音（WebView2 的 getUserMedia + WebAudio）：開始錄 → 結束時交回一整段單聲道 Float32。
-// 這支碰瀏覽器 API，沒有單元測試（流程在 voice-input.mjs 用假麥克風測）；真機驗證項目見 docs/VOICE.md。
-export const micErrorText = e => {
+export const micErrorText = (e, agent = navigator.userAgent) => {
   const n = e?.name
-  if (n === 'NotAllowedError' || n === 'SecurityError') return '麥克風沒有授權。請到 Windows「設定 > 隱私權與安全性 > 麥克風」允許桌面應用程式使用。'
+  if (n === 'NotAllowedError' || n === 'SecurityError') return /Windows/.test(agent) ? '麥克風沒有授權。請到 Windows「設定 > 隱私權與安全性 > 麥克風」允許桌面應用程式使用。' : '麥克風沒有授權。請到這台電腦的系統設定，允許使用麥克風。'
   if (n === 'NotFoundError' || n === 'OverconstrainedError') return '找不到麥克風。'
   if (n === 'NotReadableError') return '麥克風被別的程式占用了。'
   return '無法使用麥克風。'

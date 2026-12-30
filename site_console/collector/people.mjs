@@ -1,7 +1,8 @@
 import { createBodies } from './bodies.mjs';
 import { isUser } from './lib.mjs';
-import { counts, labelEvents } from './pack-rules.mjs';
-import { REPO } from './queries.mjs';
+import { RIDE_LABEL } from './pack-rule.mjs';
+import { counts, isSync, labelEvents } from './pack-rules.mjs';
+import { LABEL, REPO } from './queries.mjs';
 
 const ASK_PER_ROUND = 10;
 const YES_MS = 10 * 60_000;
@@ -46,7 +47,7 @@ export function createPeople({ rest, graphql, now, spare = () => Infinity, log =
     return chosen;
   }
 
-  const voices = (pr) => [...pr.comments.nodes.map((c) => c.author), labelEvents(pr).at(-1)?.actor].filter(isUser);
+  const voices = (pr) => [...pr.comments.nodes.map((c) => c.author), labelEvents(pr, isSync(pr) ? RIDE_LABEL : LABEL).at(-1)?.actor].filter(isUser);
 
   return async function vouch(prs) {
     const at = now();

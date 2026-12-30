@@ -210,6 +210,9 @@ fn 錯誤分類_額度登入網路() {
         "usage limit reached",
         "limit exceeded",
         "out of credits",
+        r#"400 {"type":"error","error":{"type":"invalid_request_error","message":"Third-party apps now draw from your extra usage, not your plan limits. Add more at claude.ai/settings/usage and keep going."}}"#,
+        r#"400 {"type":"error","error":{"type":"invalid_request_error","message":"You're out of extra usage. Add more at claude.ai/settings/usage and keep going."}}"#,
+        r#"400 {"type":"error","error":{"type":"invalid_request_error","message":"Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits."}}"#,
         "額度已用完",
         "本月額度不足，請改天再試",
         "Please login first",
@@ -354,6 +357,8 @@ async fn 授權回覆_現況字串() {
     push("多筆_非單純表態沒編號", ap.handle_reply(&g,"PC1", "", "好的我看看"), &ids);
     push("多筆_指定第二筆拒絕", ap.handle_reply(&g,"PC1", "", &format!("拒絕 {id2}")), &ids);
     push("多筆_剩一筆時單純表態", ap.handle_reply(&g,"PC1", "", "允許"), &ids);
+
+    push("已經結束的編號", ap.handle_reply(&g, "PC1", "", &format!("允許 {id2}")), &ids);
 
     golden!("acp/handle_reply.json", &to_golden(&rows));
 }

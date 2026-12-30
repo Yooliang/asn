@@ -1,27 +1,22 @@
-//! `asn room`：本機 Claude 視窗主動查自己所在的群組（只讀）。
-//!   asn room --rooms                                    列出我（節點~視窗名）在的群組、新訊息數、最後一則
-//!   asn room --room-read <群組id|群組名> [--last 20 | --since <seq>] [--json]
-//! 身分跟 asn send／recv 同一套：視窗名由父行程鏈／環境變數備援認出，不能自填；不是成員就被擋（仲介回 403）。
-//! 只讀：呼叫 room_read 一律帶 since（不帶 since 仲介會把已讀推進），所以不動後端已讀位置，也不動橋的轉交游標。
-//! 「新訊息數」用本機記錄（~/.asn/machine-<節點>/room-seen.json，每次 --room-read 讀到哪記到哪），含自己發的。
-//! 結束碼：1 用法、2 認不出視窗、3 不是成員／找不到群組、4 後端錯誤。
-use super::caller::{backend, find_caller, http_status, identity, relay};
+use super::caller::{backend, find_caller, http_status, identity, partner_for_reading, relay};
 use super::env::Env;
 use super::{Fail, Io, R};
 use crate::bridge::attach::{normalize, notes_for};
 use crate::bridge::rooms::{group_key, group_label};
+use crate::ledger_desk::{ledger_list, ledger_read};
+use crate::ledger_files::Ledger;
+use crate::ledger_rooms::room_msg_of;
 use crate::relay::encode_component;
 use serde_json::{json, Map, Value};
 use std::path::{Path, PathBuf};
 
 const MAX_LAST: u64 = 200;
 
-/// 用法說明的樣板：`{MAX_LAST}` 換成上面那個上限（數字只有一份）
 const USAGE: &str = "用法：
   asn room --rooms                                       列出我在的群組與新訊息數
   asn room --room-read <群組id|群組名> [--last N | --since SEQ] [--json]
-  asn room confirm-request --room <群組> --kind <類別> --summary \"…\"   危險操作前請主持人確認（見 asn room confirm-request --help）
-  asn room confirm-status <id> [--peek]                  查主持人有沒有放行
+  asn room confirm-request --room <群組> --kind <類別> --summary \"…\"   危險操作前請主人確認（見 asn room confirm-request --help）
+  asn room confirm-status <id> [--peek]                  查主人有沒有放行
   asn room card-use --room <群組> --seq <訊息序號> --kind ask|exec   AI 扣受邀者的卡（見 asn room card-use --help）
   asn room card-request --room <群組> --seq <訊息序號> --summary \"…\"   要動手前請對方送出執行卡（見 asn room card-request --help）
     --last N     最近 N 則（預設 20，最多 {MAX_LAST}）
@@ -119,8 +114,63 @@ fn read_seen(work_dir: &Path) -> Map<String, Value> {
 fn write_seen(work_dir: &Path, seen: &Map<String, Value>) {
     let f = seen_file(work_dir);
     let _ = std::fs::create_dir_all(work_dir);
-    // 看過到哪封的記號，掉了只會多看一次：純狀態
     let _ = crate::settings::atomic::write(&f, serde_json::to_string(seen).unwrap_or_default().as_bytes(), crate::settings::atomic::STATE);
+}
+
+struct LedgerBook {
+    ledger: Ledger,
+    member: String,
+}
+
+impl LedgerBook {
+    fn ask_backend(io: &mut Io<'_>, said: &mut bool, got: &Value) -> bool {
+        match got["error"].as_str() {
+            None => false,
+            Some("not_member") => true,
+            Some(why) => {
+                if !std::mem::replace(said, true) {
+                    io.errln(&crate::i18n::text("zh-Hant", "room.ledger_unreadable", &[("why", why)]));
+                }
+                true
+            }
+        }
+    }
+
+    fn fresh(&self, rooms: &[&Value], io: &mut Io<'_>) -> Vec<(String, u64)> {
+        let mut said = false;
+        let got = ledger_list(&self.ledger, &self.member);
+        if Self::ask_backend(io, &mut said, &got) {
+            return Default::default();
+        }
+        let mut counted = Vec::new();
+        for r in got["rooms"].as_array().into_iter().flatten() {
+            let Some(id) = r["room"].as_str() else { continue };
+            let Some(last) = rooms.iter().find(|x| x["id"] == id).and_then(|x| x["last_seq"].as_u64()) else { continue };
+            if Self::ask_backend(io, &mut said, r) || !r["missing"].is_null() || self.read(id, last.saturating_sub(1), last, &mut said, io).is_none() {
+                continue;
+            }
+            if let Some(n) = r["fresh"].as_u64() {
+                counted.push((id.to_string(), n));
+            }
+        }
+        counted
+    }
+
+    fn read(&self, room: &str, since: u64, to: u64, said: &mut bool, io: &mut Io<'_>) -> Option<Vec<Value>> {
+        if to <= since {
+            return Some(Vec::new());
+        }
+        let got = ledger_read(&self.ledger, &json!({ "room": room }), &self.member, &json!({ "from": since + 1, "to": to }));
+        if Self::ask_backend(io, said, &got) || got["missing"].as_array().is_some_and(|m| !m.is_empty()) {
+            return None;
+        }
+        let rows = got["messages"].as_array().cloned().unwrap_or_default();
+        if !rows.iter().all(|r| r["msg"].is_object() && r["own"].is_object()) {
+            return None;
+        }
+        let msgs: Vec<Value> = rows.iter().map(room_msg_of).collect();
+        msgs.last().and_then(|m| m["seq"].as_u64()).filter(|top| *top >= to).map(|_| msgs)
+    }
 }
 
 fn one_line(s: &str, n: usize) -> String {
@@ -280,7 +330,6 @@ fn json_line(m: &Value, cmd: Option<&str>) -> String {
 }
 
 pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
-    // 群組裡被別人點名的 AI 做危險操作前，請主持人確認、查放行（見 confirm.rs）
     if let Some(sub) = argv.first().map(String::as_str).filter(|s| matches!(*s, "confirm-request" | "confirm-status")) {
         return super::confirm::main(sub, &argv[1..], env, io).await;
     }
@@ -306,7 +355,11 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
         .and_then(Value::as_array)
         .map(|rs| rs.iter().filter(|r| r.get("mine").and_then(Value::as_array).map(|m| m.iter().any(|x| x.get("member").and_then(Value::as_str) == Some(my_key.as_str()))).unwrap_or(false)).collect())
         .unwrap_or_default();
-    let mut seen = read_seen(&id.work_dir);
+    let book = (list.get("dm_rooms") == Some(&Value::Bool(true))).then(|| LedgerBook {
+        ledger: Ledger::at(&env.relay_home),
+        member: super::ledger_cmd::member_of(&id.node, &me, partner_for_reading(env, &me).as_ref()),
+    });
+    let mut seen = if book.is_some() { Map::new() } else { read_seen(&id.work_dir) };
     let seen_of = |r: &Value, seen: &Map<String, Value>| -> u64 {
         let rid = r.get("id").and_then(Value::as_str).unwrap_or("");
         let local = seen.get(&format!("{rid}|{my_key}")).and_then(Value::as_u64).unwrap_or(0);
@@ -319,11 +372,13 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
             io.outln(&format!("（{my_key} 目前不在任何群組）"));
             return Ok(0);
         }
+        let counted = book.as_ref().map(|b| b.fresh(&mine, io)).unwrap_or_default();
         for r in &mine {
             let last_seq = r.get("last_seq").and_then(Value::as_u64).unwrap_or(0);
-            let fresh = last_seq.saturating_sub(seen_of(r, &seen));
+            let rid = r.get("id").and_then(Value::as_str).unwrap_or("");
+            let fresh = counted.iter().find(|(id, _)| id == rid).map(|(_, n)| *n).unwrap_or_else(|| last_seq.saturating_sub(seen_of(r, &seen)));
             let last = match r.get("last_body").and_then(Value::as_str).filter(|s| !s.is_empty()) {
-                Some(b) => format!("　最後：{}{}", if r.get("last_from_kind").and_then(Value::as_str) == Some("system") { String::new() } else { format!("{}：", r.get("last_from_name").and_then(Value::as_str).unwrap_or("")) }, one_line(b, 60)),   // 系統訊息的內文自己就有人名（#3056）
+                Some(b) => format!("　最後：{}{}", if r.get("last_from_kind").and_then(Value::as_str) == Some("system") { String::new() } else { format!("{}：", r.get("last_from_name").and_then(Value::as_str).unwrap_or("")) }, one_line(b, 60)),
                 None => String::new(),
             };
             io.outln(&format!("{}　{}　共 {last_seq} 則，新訊息 {fresh} 則{last}", r.get("id").and_then(Value::as_str).unwrap_or(""), group_label(r.get("name").and_then(Value::as_str).unwrap_or(""))));
@@ -345,8 +400,11 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
         Some(s) => s,
         None => last_seq.saturating_sub(n),
     };
-    // 一定帶 since：仲介在沒有 since 時會把已讀推進
-    let res = call(&rl, &format!("room_read&room={}&as_agent={}&since={since}&limit={n}", encode_component(&rid), encode_component(&me.name))).await?;
+    let kept = book.as_ref().and_then(|b| b.read(&rid, since, since.saturating_add(n).min(last_seq), &mut false, io));
+    let res = match kept {
+        Some(msgs) => json!({ "messages": msgs, "last_seq": last_seq }),
+        None => call(&rl, &format!("room_read&room={}&as_agent={}&since={since}&limit={n}", encode_component(&rid), encode_component(&me.name))).await?,
+    };
     let mut msgs: Vec<&Value> = res.get("messages").and_then(Value::as_array).map(|m| m.iter().filter(|m| m.get("seq").and_then(Value::as_u64).unwrap_or(0) > since).collect()).unwrap_or_default();
     msgs.sort_by_key(|m| m.get("seq").and_then(Value::as_u64).unwrap_or(0));
     let top = msgs.last().and_then(|m| m.get("seq").and_then(Value::as_u64));
@@ -359,11 +417,13 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
     if !a.json && msgs.is_empty() {
         io.outln("（沒有訊息）");
     }
-    if let Some(top) = top {
-        let k = format!("{rid}|{my_key}");
-        if top > seen.get(&k).and_then(Value::as_u64).unwrap_or(0) {
-            seen.insert(k, json!(top));
-            write_seen(&id.work_dir, &seen);
+    if book.is_none() {
+        if let Some(top) = top {
+            let k = format!("{rid}|{my_key}");
+            if top > seen.get(&k).and_then(Value::as_u64).unwrap_or(0) {
+                seen.insert(k, json!(top));
+                write_seen(&id.work_dir, &seen);
+            }
         }
     }
     Ok(0)

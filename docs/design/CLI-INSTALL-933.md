@@ -112,7 +112,7 @@ Grok 的規則：實測結果若 `grok.exe` **沒有有效的 Authenticode 簽�
   - **執行檔**：必須在 `https://storage.googleapis.com/antigravity-public/antigravity-cli/` 底下，路徑只收英數字與 `.` `_` `-` `/`，不收 `..`、`?`、`#`、`%`。兩者都不跟轉址。
   - **白名單共用**：`Spec` 加路徑前綴，三家同一套檢查（`url_allowed`）。
   - **放哪裡**：`%LOCALAPPDATA%\ASN\tools\agy\agy.exe`，不分版本資料夾；不跑 `agy install`、不動 PATH。已有官方的（`%LOCALAPPDATA%\agy\bin\agy.exe` 或 PATH 上的，簽署者 `Google LLC`）就直接用。
-  - **每次啟動前重驗**：agy 會在背景自己更新，所以每次啟動 agy 前都要重驗簽署者，驗不過就不啟動、提示重新安裝（`check_before_launch`、`usable_here()` 每次重驗）。
+  - **每次啟動前重驗**：agy 會在背景自己更新，所以每次啟動 agy 前都要重驗簽署者，驗不過就不啟動、提示重新安裝。起 agy 的五個地方都先問 `agy_install::launchable`（#7004），有守門測試。
 - 測試同 PR-3，另加：白名單擋別人的 bucket、百分比編碼、`..`、查詢字串；啟動前重驗；官方優先。
 
 ### PR-5 登入：補「裝置碼型」與「只能在電腦前登入」
@@ -200,7 +200,7 @@ Grok 的規則：實測結果若 `grok.exe` **沒有有效的 Authenticode 簽�
 1. **Claude 不加 GPG**：Windows 靠 Authenticode（`Anthropic, PBC`）＋ sha256 就夠，這次不多加 OpenPGP 套件。Linux 沒有 Authenticode，等 Linux 版再議；Linux 這一輪不做一鍵安裝。PR-2 的「加 Claude 清單 GPG 驗證」一段**拿掉**。
 2. **agy 不寫使用者的 PATH**：ASN 自己記住裝好的完整路徑，存在 ASN 的設定裡，不動系統。PR-4 照這樣做，畫面只說明「自己開終端機要打完整路徑」。
 3. **遠端安裝不用到那台再按一次**，但目標電腦要有一個**獨立的開關「允許我的手機替這台安裝 CLI」**：
-   - 預設關，和「允許我的其他設備替這台開新夥伴」分開。現有的「允許從手機替這台安裝並登入」就是這個開關，PR-7 改名、擴成四家共用。
+   - 預設關，和「允許我的其他設備替你的電腦開新夥伴」分開。現有的「允許從手機替這台安裝並登入」就是這個開關，PR-7 改名、擴成四家共用。
    - 開始時那台跳通知「手機正在替這台安裝 {廠商}」，上面有「停止」。PR-5／PR-7 實作，停止走現有的 `agent_setup_cancel`。
 4. **Grok 沒有 Authenticode 就只偵測＋登入**，不做一鍵安裝（PR-9）。
 5. **不釘版本**。但每次安裝都要在 ASN 的記錄裡寫下：廠商、裝了哪一版、檔案雜湊、簽署者、來源網域、成功或失敗原因，出事時查得到。不寫任何網址參數或憑證。PR-2 的共用骨架負責寫這一行，各家自動帶上。

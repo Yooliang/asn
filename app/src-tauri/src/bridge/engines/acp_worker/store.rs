@@ -20,6 +20,7 @@ struct Entry {
     protocol: String,
     command: String,
     preamble_fp: String,
+    intro: String,
 }
 
 impl Entry {
@@ -72,7 +73,7 @@ fn load(file: &Path) -> (Disk, HashMap<WorkerKey, Entry>, Option<String>) {
     }
     let rows = v.get("workers").and_then(Value::as_object).into_iter().flatten().filter_map(|(k, s)| {
         let g = |f: &str| s.get(f).and_then(Value::as_str).unwrap_or("").to_string();
-        Some((WorkerKey::new(k)?, Entry { session_id: g("session_id"), protocol: g("protocol"), command: g("command"), preamble_fp: g("preamble_fp") }))
+        Some((WorkerKey::new(k)?, Entry { session_id: g("session_id"), protocol: g("protocol"), command: g("command"), preamble_fp: g("preamble_fp"), intro: g("intro") }))
     });
     (Disk::Usable, rows.collect(), None)
 }
@@ -149,8 +150,9 @@ impl Store {
             return;
         }
         let fp = g.rows.get(&key).filter(|e| e.session_id == id && e.fits(cfg)).map(|e| e.preamble_fp.clone()).unwrap_or_default();
+        let intro = g.rows.get(&key).filter(|e| e.fits(cfg)).map(|e| e.intro.clone()).unwrap_or_default();
         g.cleared.remove(&key);
-        g.rows.insert(key, Entry { session_id: id.to_string(), protocol: cfg.protocol.clone(), command: cfg.command.clone(), preamble_fp: fp });
+        g.rows.insert(key, Entry { session_id: id.to_string(), protocol: cfg.protocol.clone(), command: cfg.command.clone(), preamble_fp: fp, intro });
         self.persist(&g);
     }
 
@@ -166,7 +168,28 @@ impl Store {
         self.persist(&g);
     }
 
-    /// 清掉某個工作者的對話編號（換班接手、移除）。下次啟動時會開全新的對話
+    pub fn intro(&self, cfg: &WorkerCfg) -> String {
+        self.entry(cfg).map(|e| e.intro).unwrap_or_default()
+    }
+
+    pub fn set_intro(&self, cfg: &WorkerCfg, text: &str) {
+        let Some(key) = cfg.key() else { return };
+        let mut g = self.ledger();
+        if g.shared.contains(&key) {
+            return;
+        }
+        match g.rows.get_mut(&key).filter(|e| e.fits(cfg)) {
+            Some(e) if e.intro == text => return,
+            Some(e) => e.intro = text.to_string(),
+            None if text.is_empty() => return,
+            None => {
+                g.cleared.remove(&key);
+                g.rows.insert(key, Entry { session_id: String::new(), protocol: cfg.protocol.clone(), command: cfg.command.clone(), preamble_fp: String::new(), intro: text.to_string() });
+            }
+        }
+        self.persist(&g);
+    }
+
     pub fn clear(&self, cfg: &WorkerCfg) {
         let Some(key) = cfg.key() else { return };
         let mut g = self.ledger();
@@ -185,7 +208,7 @@ impl Store {
         let workers: Map<String, Value> = l
             .rows
             .iter()
-            .map(|(k, e)| (k.as_str().to_string(), json!({ "session_id": e.session_id, "protocol": e.protocol, "command": e.command, "preamble_fp": e.preamble_fp, "updated": crate::heartbeat::now_ms() })))
+            .map(|(k, e)| (k.as_str().to_string(), json!({ "session_id": e.session_id, "protocol": e.protocol, "command": e.command, "preamble_fp": e.preamble_fp, "intro": e.intro, "updated": crate::heartbeat::now_ms() })))
             .collect();
         let text = json!({ "version": VERSION, "workers": workers }).to_string();
         if let Err(e) = crate::settings::atomic::write(&self.file, text.as_bytes(), crate::settings::atomic::STATE) {

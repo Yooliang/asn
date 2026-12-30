@@ -1,12 +1,16 @@
 import { FRAME_LABEL, CLOSE_LABEL, notifySummary } from './prefs.mjs'
+import { t } from '../i18n/t.mjs'
 import { MODE_LABEL, DP_LABEL, TOOLBAR_LABEL, BUBBLE_LABEL } from '../roster/merge.mjs'
-import { GROUP_DIMS, SORT_BYS, TAB_DIMS, normalizeSortBy, shownGroupDim } from '../roster/dims.mjs'
+import { GROUP_DIMS, ROW_LINES, SORT_BYS, TAB_DIMS, normalizeSortBy, shownGroupDim } from '../roster/dims.mjs'
 import { SKIN_SHORT, normalizeSkin } from './skin.mjs'
 import { deviceSummary } from '../device/device-tree.mjs'
 import { AUTO_LABEL } from '../voice/voice-prefs.mjs'
+import { BROWSER_NOTIFY_TEXT } from '../notice/browser-notify.mjs'
 import { ADVANCED_KEY, ADVANCED_TEXT, advancedVendor, advancedVendorOf } from './advanced.mjs'
 import { AVATAR_STYLE_PAGE, AVATAR_STYLE_TEXT } from '../avatar/avatar-styles.mjs'
 import { SECURITY_KEY, SECURITY_TEXT } from './security.mjs'
+import { PLAY_UNKNOWN_TEXT } from '../update/play-update.mjs'
+import { WEB_LOCK_TEXT } from './web-lock.mjs'
 
 export const SETTING_CATS = [
   { key: 'me', title: '個人', icon: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c0-4.4 3.6-7 8-7s8 2.6 8 7' },
@@ -34,7 +38,7 @@ export const catByKey = key => {
   return SETTING_CATS.find(c => c.key === k) ?? null
 }
 
-export const LOOK_OPTIONS = ['skin', 'frame', 'uiScale', 'mode', 'dpMode', 'toolbar', 'bubble', 'tabDim', 'groupDim', 'sortBy']
+export const LOOK_OPTIONS = ['skin', 'frame', 'uiScale', 'mode', 'dpMode', 'toolbar', 'bubble', 'tabDim', 'groupDim', 'sortBy', 'rowLine']
 export const LOOK_HIDDEN_BY_SKIN = Object.freeze({ modern: ['toolbar'], line: ['dpMode', 'bubble', 'tabDim'] })
 export const lookShows = (skin, key) => !(LOOK_HIDDEN_BY_SKIN[skin] ?? []).includes(key)
 export const lookOptions = skin => LOOK_OPTIONS.filter(k => lookShows(skin, k))
@@ -43,42 +47,44 @@ const onOff = v => (v ? '開' : '關')
 const dimLabel = (list, k) => list.find(d => d.key === k)?.label ?? ''
 const join = parts => parts.filter(Boolean).join('、')
 
+const ACCOUNTS_SUMMARY = '各家 AI 的帳號與額度'
+
 function accountSummary(s) {
   const n = Number.isInteger(s.accountCount) ? s.accountCount : 0
   if (!n) return s.accountCurrent ? `使用中：${s.accountCurrent}（還沒加入帳號庫）` : '還沒有加入過帳號'
   return s.accountCurrent ? `${n} 個帳號，使用中：${s.accountCurrent}` : `${n} 個帳號`
 }
 
-// 一行目前值摘要。s＝目前設定的快照（欄位缺少時用保守的預設，不丟錯）。
-// opts.mobile＝手機的列（#1763-12：手機與電腦共用這一個函式，手機只在下列幾類說法不同，其餘同字）：
-//   帳號 0 個維持「各家 AI 的帳號與額度」（不列使用中的帳號）、外觀只列外觀名、提醒與聲音列震動、更新用呼叫端傳入的 s.updateText（Play 三句，免得這裡匯入 play-update 繞圈）
 export function catSummary(key, s = {}, opts) {
   const mobile = opts?.mobile === true
+  const caps = opts?.caps ?? {}
+  const ownWindow = caps.desktopWindow !== false
   switch (normalizeCatKey(key)) {
     case 'me':
       return (s.hasUpload ? '已上傳大頭貼' : '自動產生的大頭貼') + (!mobile && s.nowPlayingOn ? '、顯示正在聽的歌' : '')
     case 'devices':
       return deviceSummary(s.devices)
     case 'accounts':
-      if (mobile) return Number.isInteger(s.accountCount) && s.accountCount ? accountSummary({ accountCount: s.accountCount }) : '各家 AI 的帳號與額度'
-      return accountSummary(s)
+      if (mobile) return Number.isInteger(s.accountCount) && s.accountCount ? accountSummary({ accountCount: s.accountCount }) : ACCOUNTS_SUMMARY
+      return caps.accountRoster === false ? ACCOUNTS_SUMMARY : accountSummary(s)
     case ADVANCED_KEY:
       return ADVANCED_TEXT.summary
     case 'look': {
       if (mobile) return SKIN_SHORT[normalizeSkin(s.skin)]
       const sk = s.skin
       const show = k => lookShows(sk, k)
-      return join([SKIN_SHORT[sk] ?? SKIN_SHORT.aero, FRAME_LABEL[s.frame] ?? FRAME_LABEL.custom, MODE_LABEL[s.mode],
+      return join([SKIN_SHORT[sk] ?? SKIN_SHORT.aero, ownWindow && (FRAME_LABEL[s.frame] ?? FRAME_LABEL.custom), ownWindow && MODE_LABEL[s.mode],
         show('dpMode') && `頭像${DP_LABEL[s.dpMode] ?? ''}`, show('toolbar') && `工具列${TOOLBAR_LABEL[s.toolbar] ?? ''}`, show('bubble') && `底色${BUBBLE_LABEL[s.bubble] ?? ''}`,
-        show('tabDim') && `分頁依${dimLabel(TAB_DIMS, s.tabDim)}`, show('groupDim') && `分組依${dimLabel(GROUP_DIMS, shownGroupDim({ ...s, narrow: opts?.narrow === true }))}`, show('sortBy') && `排序依${dimLabel(SORT_BYS, normalizeSortBy(s.sortBy))}`])
+        show('tabDim') && `分頁依${dimLabel(TAB_DIMS, s.tabDim)}`, show('groupDim') && `分組依${dimLabel(GROUP_DIMS, shownGroupDim({ ...s, narrow: opts?.narrow === true }))}`, show('sortBy') && `排序依${dimLabel(SORT_BYS, normalizeSortBy(s.sortBy))}`,
+        s.rowLine && show('rowLine') && t('row_line.title') + dimLabel(ROW_LINES, s.rowLine)])
     }
     case 'notify': {
       const read = s.voiceEnabled === false ? '念出訊息尚未啟用' : `自動念：${AUTO_LABEL[s.ttsAuto ? 'on' : 'off']}`
       if (mobile) return join([`對方傳震動時震動：${onOff(s.vibrateNudge)}`, `新訊息輕震：${onOff(s.vibrateMsg)}`, read])
-      return join([notifySummary(s.notify), read])
+      return join([notifySummary(s.notify, { toast: caps.desktopToast !== false, browser: caps.browserNotify === true && s.browserNotifyOn === true ? BROWSER_NOTIFY_TEXT.label : '' }), read])
     }
     case 'notices':
-      return '系統通知要不要跳鎖屏'
+      return opts?.noticeLocked === true ? WEB_LOCK_TEXT.notice : '系統通知要不要跳鎖屏'
     case 'window': {
       const closeTo = s.trayOk === false ? '結束程式' : (CLOSE_LABEL[s.closeTo] ?? CLOSE_LABEL.tray)
       return s.autostartSupported ? `關閉時${closeTo}、開機啟動：${onOff(s.autostartOn)}` : `關閉時${closeTo}`
@@ -88,7 +94,7 @@ export function catSummary(key, s = {}, opts) {
     case 'collab':
       return '別人用你的 AI 的可用額度、用完了需要補的人'
     case 'update':
-      if (mobile) return s.updateText || '這個版本不提供自動檢查'
+      if (mobile) return s.updateText || PLAY_UNKNOWN_TEXT
       if (s.reloadOnly === true) return UPDATE_RELOAD_SUMMARY
       return `自動檢查：${onOff(s.autoCheck)}`
     case 'about':

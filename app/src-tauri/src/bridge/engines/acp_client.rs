@@ -9,6 +9,7 @@ use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
+use super::acp_aside::{Aside, Talk};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ContextRead {
@@ -30,12 +31,35 @@ pub struct AcpOpts {
     pub on_activity: Arc<dyn Fn() + Send + Sync>,
     pub on_exit: Arc<dyn Fn(String) + Send + Sync>,
     pub on_end: Option<Arc<dyn Fn() + Send + Sync>>,
+    pub on_plan: Arc<dyn Fn(String) -> BoxFut<'static, bool> + Send + Sync>,
+    pub on_aside: Arc<dyn Fn(Aside) + Send + Sync>,
 }
 
 pub struct AcpClient {
     rpc: Rpc,
-    chunks: Arc<Mutex<SessionIdTable<String>>>,
+    chunks: Arc<Mutex<SessionIdTable<Talk>>>,
+    main: Arc<Mutex<String>>,
     usage: Arc<Mutex<SessionIdTable<ContextRead>>>,
+    meta: Arc<Mutex<SessionIdTable<MetaUsage>>>,
+    left: Left,
+}
+
+#[derive(Clone)]
+struct Left {
+    chunks: Arc<Mutex<SessionIdTable<Talk>>>,
+    said: Arc<Mutex<Vec<String>>>,
+    tell: Arc<dyn Fn(Aside) + Send + Sync>,
+}
+
+impl Left {
+    fn check(&self) {
+        let mut said = self.said.lock().unwrap();
+        let now: Vec<String> = self.chunks.lock().unwrap().values().flat_map(Talk::left).collect();
+        if *said != now {
+            *said = now.clone();
+            (self.tell)(Aside::Left(now));
+        }
+    }
 }
 
 const MAX_TOKENS: f64 = 9_007_199_254_740_992.0;
@@ -54,6 +78,39 @@ pub fn usage_of_update(u: &Value) -> Option<ContextRead> {
     })
 }
 
+#[derive(Clone, Default)]
+struct MetaUsage {
+    limit: Option<Option<u64>>,
+    models: Vec<(String, Option<Option<u64>>)>,
+    from_update: bool,
+}
+
+pub fn model_limits(r: &Value) -> Vec<(String, Option<Option<u64>>)> {
+    let Some(list) = r.pointer("/models/availableModels").and_then(Value::as_array) else { return Vec::new() };
+    list.iter()
+        .filter_map(|m| {
+            let id = m.get("modelId").and_then(Value::as_str)?;
+            let limit = m.pointer("/_meta/totalContextTokens").map(|_| token_count(m.get("_meta").unwrap(), "totalContextTokens").filter(|n| *n > 0));
+            Some((id.to_string(), limit))
+        })
+        .collect()
+}
+
+pub fn meta_limit(r: &Value) -> Option<Option<u64>> {
+    let cur = r.pointer("/models/currentModelId").and_then(Value::as_str)?;
+    model_limits(r).into_iter().find(|(id, _)| id == cur).and_then(|(_, limit)| limit)
+}
+
+pub fn usage_of_prompt(r: &Value, limit: Option<Option<u64>>) -> Option<ContextRead> {
+    let meta = r.get("_meta")?;
+    meta.get("totalTokens")?;
+    Some(match (token_count(meta, "totalTokens"), limit) {
+        (Some(used), Some(Some(size))) => ContextRead::Known(used, size),
+        (Some(used), None) => ContextRead::UsedOnly(used),
+        _ => ContextRead::Unknown,
+    })
+}
+
 pub fn store_usage(t: &mut SessionIdTable<ContextRead>, sid: String, read: ContextRead) -> bool {
     if sid.is_empty() {
         return false;
@@ -66,12 +123,18 @@ const REQUEST_TIMEOUT_MS: u64 = 60_000;
 
 impl AcpClient {
     pub fn spawn(o: AcpOpts) -> Result<AcpClient, String> {
-        let chunks: Arc<Mutex<SessionIdTable<String>>> = Arc::new(Mutex::new(HashMap::new()));
+        let chunks: Arc<Mutex<SessionIdTable<Talk>>> = Arc::new(Mutex::new(HashMap::new()));
         let c2 = chunks.clone();
+        let main: Arc<Mutex<String>> = Default::default();
+        let (main2, aside) = (main.clone(), o.on_aside.clone());
+        let left = Left { chunks: chunks.clone(), said: Default::default(), tell: o.on_aside.clone() };
+        let left2 = left.clone();
         let usage: Arc<Mutex<SessionIdTable<ContextRead>>> = Arc::new(Mutex::new(HashMap::new()));
         let u2 = usage.clone();
+        let meta: Arc<Mutex<SessionIdTable<MetaUsage>>> = Arc::new(Mutex::new(HashMap::new()));
+        let m2 = meta.clone();
         let ulog = o.log.clone();
-        let (perm, act) = (o.on_permission.clone(), o.on_activity.clone());
+        let (perm, plan, act) = (o.on_permission.clone(), o.on_plan.clone(), o.on_activity.clone());
         let rpc = Rpc::spawn(SpawnOpts {
             command: o.command,
             args: o.args,
@@ -86,18 +149,30 @@ impl AcpClient {
                     let u = m.pointer("/params/update").cloned().unwrap_or(Value::Null);
                     if u.get("sessionUpdate").and_then(Value::as_str) == Some("agent_message_chunk") && u.pointer("/content/type").and_then(Value::as_str) == Some("text") {
                         let sid = m.pointer("/params/sessionId").and_then(Value::as_str).unwrap_or("").to_string();
-                        let text = u.pointer("/content/text").and_then(Value::as_str).unwrap_or("");
-                        c2.lock().unwrap().entry(sid).or_default().push_str(text);
+                        c2.lock().unwrap().entry(sid).or_default().heard(m.get("params").unwrap_or(&Value::Null));
+                    }
+                    if let Some(t) = c2.lock().unwrap().get_mut(m.pointer("/params/sessionId").and_then(Value::as_str).unwrap_or("")) {
+                        t.acted(&u);
                     }
                     if let Some(read) = usage_of_update(&u) {
                         let sid = m.pointer("/params/sessionId").and_then(Value::as_str).unwrap_or("").to_string();
+                        m2.lock().unwrap().entry(sid.clone()).or_default().from_update = true;
                         if store_usage(&mut u2.lock().unwrap(), sid, read) {
                             ulog(format!("ACP 內容用量不合理，名單先不顯示用量：{u}"));
                         }
                     }
                     return;
                 }
-                let Some(id) = m.get("id").cloned().filter(|i| !i.is_null()) else { return };
+                let Some(id) = m.get("id").cloned().filter(|i| !i.is_null()) else {
+                    let params = m.get("params").unwrap_or(&Value::Null);
+                    let sid = params.get("sessionId").and_then(Value::as_str).unwrap_or("");
+                    if !sid.is_empty() && *main2.lock().unwrap() == sid {
+                        let told = c2.lock().unwrap().entry(sid.to_string()).or_default().note(method, params);
+                        told.into_iter().for_each(|a| aside(a));
+                        left2.check();
+                    }
+                    return;
+                };
                 if method == "session/request_permission" {
                     let params = m.get("params").cloned().unwrap_or(Value::Null);
                     let fut = perm(params.clone());
@@ -118,6 +193,14 @@ impl AcpClient {
                     });
                     return;
                 }
+                if method.trim_start_matches('_') == PLAN_READY {
+                    let fut = plan(m.pointer("/params/planContent").and_then(Value::as_str).unwrap_or("").trim().to_string());
+                    crate::rt::spawn(async move {
+                        let outcome = if fut.await { "approved" } else { "abandoned" };
+                        rpc.respond(id, json!({ "outcome": outcome }));
+                    });
+                    return;
+                }
                 rpc.respond_err(id, -32601, &format!("Method not found: {method}"));
             }),
             on_exit: o.on_exit,
@@ -125,7 +208,7 @@ impl AcpClient {
             on_unparsed_line: None,
             on_end: o.on_end,
         })?;
-        Ok(AcpClient { rpc, chunks, usage })
+        Ok(AcpClient { rpc, chunks, main, usage, meta, left })
     }
 
     pub fn pid(&self) -> u32 {
@@ -164,25 +247,68 @@ impl AcpClient {
         let r = self.rpc.request("session/new", json!({ "cwd": cwd, "mcpServers": [] }), REQUEST_TIMEOUT_MS).await?;
         let sid = r.get("sessionId").and_then(Value::as_str).map(String::from).ok_or(RpcError { message: "session/new: 沒有回 sessionId".into(), code: None })?;
         self.keep_only(&sid);
+        self.remember_limit(&sid, &r);
         Ok((sid, r))
     }
     pub async fn set_model(&self, sid: &str, model_id: &str) -> Result<(), RpcError> {
-        self.rpc.request("session/set_model", json!({ "sessionId": sid, "modelId": model_id }), REQUEST_TIMEOUT_MS).await.map(|_| ())
+        self.rpc.request("session/set_model", json!({ "sessionId": sid, "modelId": model_id }), REQUEST_TIMEOUT_MS).await?;
+        let limit = self.meta.lock().unwrap().get(sid).and_then(|m| m.models.iter().find(|(id, _)| id == model_id).and_then(|(_, limit)| *limit));
+        self.apply_limit(sid, limit);
+        Ok(())
     }
     pub async fn load_session(&self, sid: &str, cwd: &str) -> Result<Value, RpcError> {
         let r = self.rpc.request("session/load", json!({ "sessionId": sid, "cwd": cwd, "mcpServers": [] }), REQUEST_TIMEOUT_MS).await?;
-        self.chunks.lock().unwrap().insert(sid.to_string(), String::new());
+        self.chunks.lock().unwrap().insert(sid.to_string(), Talk::default());
+        *self.main.lock().unwrap() = sid.to_string();
+        self.remember_limit(sid, &r);
         Ok(r)
     }
     pub fn cancel(&self, sid: &str) {
         self.rpc.notify("session/cancel", json!({ "sessionId": sid }));
     }
-    /// 送一句，等這一輪結束，回（文字, stopReason）
     pub async fn prompt(&self, sid: &str, text: &str, timeout_ms: u64) -> Result<(String, Option<String>), RpcError> {
-        self.chunks.lock().unwrap().insert(sid.to_string(), String::new());
-        let r = self.rpc.request("session/prompt", json!({ "sessionId": sid, "prompt": [{ "type": "text", "text": text }] }), timeout_ms).await?;
-        let out = self.chunks.lock().unwrap().get(sid).cloned().unwrap_or_default();
+        self.chunks.lock().unwrap().entry(sid.to_string()).or_default().begin();
+        self.left.check();
+        *self.main.lock().unwrap() = sid.to_string();
+        let r = self.rpc.request("session/prompt", json!({ "sessionId": sid, "prompt": [{ "type": "text", "text": text }] }), timeout_ms).await;
+        if r.is_ok() {
+            self.chunks.lock().unwrap().entry(sid.to_string()).or_default().over();
+            self.left.check();
+        }
+        let r = r?;
+        let (from_update, limit) = self.meta.lock().unwrap().get(sid).map_or((false, None), |m| (m.from_update, m.limit));
+        if !from_update {
+            if let Some(read) = usage_of_prompt(&r, limit) {
+                store_usage(&mut self.usage.lock().unwrap(), sid.to_string(), read);
+            }
+        }
+        let out = self.chunks.lock().unwrap().entry(sid.to_string()).or_default().take_own(r.pointer("/_meta/promptId").and_then(Value::as_str));
         Ok((out, r.get("stopReason").and_then(Value::as_str).map(String::from)))
+    }
+    fn remember_limit(&self, sid: &str, r: &Value) {
+        self.meta.lock().unwrap().entry(sid.to_string()).or_default().models = model_limits(r);
+        self.apply_limit(sid, meta_limit(r));
+    }
+    fn apply_limit(&self, sid: &str, limit: Option<Option<u64>>) {
+        let from_update = {
+            let mut meta = self.meta.lock().unwrap();
+            let entry = meta.entry(sid.to_string()).or_default();
+            entry.limit = limit;
+            entry.from_update
+        };
+        if from_update {
+            return;
+        }
+        let mut usage = self.usage.lock().unwrap();
+        let next = match (usage.get(sid).copied(), limit) {
+            (Some(ContextRead::Known(used, _) | ContextRead::UsedOnly(used)), Some(Some(size))) => Some(ContextRead::Known(used, size)),
+            (Some(ContextRead::Known(used, _)), None) => Some(ContextRead::UsedOnly(used)),
+            (Some(ContextRead::Known(..) | ContextRead::UsedOnly(_)), Some(None)) => Some(ContextRead::Unknown),
+            _ => None,
+        };
+        if let Some(read) = next {
+            usage.insert(sid.to_string(), read);
+        }
     }
     pub fn context_read(&self, sid: &str) -> ContextRead {
         self.usage.lock().unwrap().get(sid).copied().unwrap_or(ContextRead::Unheard)
@@ -190,11 +316,19 @@ impl AcpClient {
     fn keep_only(&self, sid: &str) {
         self.chunks.lock().unwrap().retain(|k, _| k == sid);
         self.usage.lock().unwrap().retain(|k, _| k == sid);
+        self.meta.lock().unwrap().retain(|k, _| k == sid);
+    }
+    pub fn lost(&self) -> Vec<String> {
+        self.chunks.lock().unwrap().values_mut().flat_map(Talk::lost).collect()
     }
     pub fn stop(&self) {
         self.rpc.stop();
     }
 }
 
+const PLAN_READY: &str = "x.ai/exit_plan_mode";
+
+#[cfg(test)]
+mod left_tests;
 #[cfg(test)]
 mod usage_tests;

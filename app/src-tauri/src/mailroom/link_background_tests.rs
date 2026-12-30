@@ -14,7 +14,7 @@ fn screen(rig: &Rig) -> mpsc::UnboundedReceiver<String> {
                 continue;
             }
             let got = relay.api("inbox", None).await.unwrap_or_default();
-            for m in got.as_array().cloned().unwrap_or_default() {
+            for m in got["messages"].as_array().cloned().unwrap_or_default() {
                 let id = m["id"].as_str().unwrap().to_string();
                 if shown.insert(id.clone()) {
                     tx.send(id).ok();
@@ -68,6 +68,7 @@ async fn _6225_手機_沒進過前景不連線_進背景連線真的關掉_推�
     assert_eq!(next(&mut s.gone).await, 1, "後台那頭看得到連線關掉");
     assert!(woke().await.is_ok(), "立刻回報不在前景，後台才會推播");
     next(&mut s.seen).await;
+    next(&mut s.seen).await;
     quiet(&mut s.seen, 200).await;
     quiet(&mut rings, 20).await;
 }
@@ -104,7 +105,7 @@ async fn _6225_手機_回前景先補漏_連線還沒接上也看得到背景期
     quiet(&mut shown, 100).await;
     rig.relay.set_foreground(false);
     next(&mut s.gone).await;
-    *s.mail.lock().unwrap() = json!([{"id": "背景期間的信"}]);
+    *s.mail.lock().unwrap() = json!({"messages": [{"id": "背景期間的信"}]});
     quiet(&mut shown, 200).await;
     rig.relay.set_foreground(true);
     assert_eq!(next(&mut shown).await, "背景期間的信");
@@ -121,7 +122,7 @@ async fn _6225_手機_回前景換新憑證立刻重連_補漏排在新的下行
     rig.relay.set_foreground(false);
     next(&mut s.gone).await;
     rig.relay.set_foreground(true);
-    assert_eq!(opened(&mut s).await, "asn-link.v1, tok-2", "凍住時計時不準，舊憑證不沿用");
+    assert_eq!(opened(&mut s).await, "asn-link.v1, tok-2", "回前景換一張新憑證");
     let mut got = vec![];
     while got.last() != Some(&scoped("mail")) {
         got.push(next(&mut rings).await);
@@ -150,7 +151,7 @@ async fn _6225_手機_等著重試時回前景不必等完_後台沒開放的照
 #[tokio::test]
 async fn _6225_旗標關著_手機切換前景背景不連線也不多收() {
     let mut s = server(vec![token("tok-1")], |_, _| vec![]).await;
-    let rig = phone(&s.base, None, pace());
+    let rig = phone(&s.base, off(), pace());
     let mut rings = listen(&rig);
     for fg in [true, false, true] {
         rig.relay.set_foreground(fg);
@@ -181,7 +182,7 @@ fn _6225_斷線重連的等待有抖動_一百台散開_後台沒開放的不提
 
 #[tokio::test]
 async fn _6225_穩定連線斷掉_真的照抖動後的時間才重連() {
-    let mut s = server(vec![token("tok-1")], |nth, heard| if nth == 1 && heard.is_some() { vec![Do::Close(1001)] } else { vec![] }).await;
+    let mut s = server(tokens(3), |nth, heard| if nth == 1 && resumed(heard) { vec![Do::Close(1001)] } else { vec![] }).await;
     let _rig = rig(&s.base, on(), Pace { steady: Duration::ZERO, dropped: Duration::from_millis(800), jitter: || 50, ..pace() });
     opened(&mut s).await;
     let t0 = std::time::Instant::now();

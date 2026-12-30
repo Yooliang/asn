@@ -1,0 +1,53 @@
+{
+  "到期、放棄、收起來的期限：時鐘往回時晚一點才到，換成 sinceMs 會馬上當成過期": {
+    "lib/account/account-roster.mjs": 1,
+    "lib/account/add-device.mjs": 1,
+    "lib/account/auth-pending.mjs": 1,
+    "lib/account/browser-credential.mjs": 1,
+    "lib/account/relogin-flow.mjs": 1,
+    "lib/call/call-beats.mjs": 2,
+    "lib/chat/follow-latest.mjs": 1,
+    "lib/launch/remote-models.mjs": 1,
+    "lib/link/inbox-ledger.mjs": 2,
+    "lib/mobile/mobile-fourth.mjs": 1,
+    "lib/mobile/mobile-setup.mjs": 2,
+    "lib/notice/notice-d-store.mjs": 1,
+    "lib/partner/partner-launch-notify.mjs": 1,
+    "lib/rooms/groups.mjs": 1,
+    "lib/rooms/room-hub.mjs": 1,
+    "lib/term/term-grace.mjs": 1,
+    "lib/web/web-idle-watch.mjs": 1
+  },
+  "拿訊息或回報上寫的時間比，時間在後面就當成剛發生的": {
+    "lib/chat/line-chat.mjs": 1,
+    "lib/chat/sent-status.mjs": 1,
+    "lib/chat/unsent.mjs": 1,
+    "lib/core/core.mjs": 1,
+    "lib/device/device-state.mjs": 1,
+    "lib/mobile/mobile-rooms.mjs": 1,
+    "lib/mobile/mobile-speak.mjs": 1,
+    "lib/notice/notice.mjs": 1,
+    "lib/partner/partner-state.mjs": 1
+  },
+  "只決定要不要寫記錄，或記錄怎麼收": {
+    "lib/core/tauri.mjs": 2,
+    "lib/i18n/t.mjs": 1,
+    "lib/rooms/room-poll-counter.mjs": 1,
+    "lib/term/term-view.mjs": 1
+  },
+  "只決定慢一點的那句話什麼時候出現、什麼時候可以放慢": {
+    "lib/launch/open-wait.mjs": 1,
+    "lib/link/link-line.mjs": 2
+  },
+  "用的不是會被校正的時鐘，或差一次就過去了": {
+    "lib/core/sheet-drag.mjs": 1,
+    "lib/notice/one-sound.mjs": 1,
+    "lib/photo/photo-zoom.mjs": 1,
+    "lib/roster/keep-spot.mjs": 3,
+    "lib/term/term-cursor.mjs": 1
+  },
+  "已經自己處理時鐘往回": {
+    "lib/liff/liff-login.mjs": 1,
+    "lib/web/web-idle-watch.mjs": 1
+  }
+}

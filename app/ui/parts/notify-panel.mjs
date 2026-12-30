@@ -1,3 +1,4 @@
+import { AsnStatus } from '../lib/core/ui-kit.mjs'
 import { NOTIFY_ITEMS } from '../lib/settings/prefs.mjs'
 import { PUSH_TEXT } from '../lib/mobile/mobile-push.mjs'
 import { BROWSER_NOTIFY_TEXT } from '../lib/notice/browser-notify.mjs'
@@ -25,7 +26,7 @@ export function notifyItems(caps) {
 
 export const AsnNotifyPanel = {
   name: 'AsnNotifyPanel',
-  components: { AsnSettingRow, AsnSettingSection, AsnToggle },
+  components: { AsnSettingRow, AsnSettingSection, AsnStatus, AsnToggle },
   props: {
     items: { type: Array, default: () => [] },
     values: { type: Object, default: () => ({}) },
@@ -47,7 +48,7 @@ export const AsnNotifyPanel = {
         <asn-toggle v-if="i.kind === 'push'" class="asn-notify-push" :model-value="!!push.checked" :aria-label="i.label" @change="v => $emit('push', v)"></asn-toggle>
         <asn-toggle v-else-if="i.kind === 'browser'" class="asn-notify-browser" :class="lay" :model-value="!!browser.checked" :aria-label="i.label" @change="v => $emit('browser', v)"></asn-toggle>
         <asn-toggle v-else class="asn-notify-item" :class="lay" :model-value="!!values[i.key]" :aria-label="i.label" @change="v => $emit('toggle', { key: i.key, on: v })"></asn-toggle>
-        <template #under><p class="m-err" role="status" v-if="i.kind === 'push' && push.denied">{{ push.denied }}</p><p class="m-err" role="status" v-if="i.kind === 'browser' && browser.note">{{ browser.note }}</p></template>
+        <template #under><asn-status v-if="i.kind === 'push' && push.denied" kind="fail" :text="push.denied"></asn-status><asn-status v-if="i.kind === 'browser' && browser.note" kind="fail" :text="browser.note"></asn-status></template>
       </asn-setting-row>
     </asn-setting-section>
   </div>`,

@@ -67,26 +67,29 @@ pub(super) fn open_in_file_manager(path: &Path) -> Result<(), String> {
     open_with_system(path)
 }
 
-/// 交給系統開：資料夾開檔案管理員，檔案用預設程式開（Windows 的 explorer、其他的 xdg-open 都是這樣）。
-/// 不經 shell，路徑當成單一參數傳；呼叫的地方負責確認路徑是自己決定的
+#[cfg(any(windows, test))]
+pub(super) fn explorer_arg(path: &Path) -> std::ffi::OsString {
+    let mut quoted = std::ffi::OsString::from("\"");
+    quoted.push(path);
+    quoted.push("\"");
+    quoted
+}
+
 #[cfg(desktop)]
 pub(super) fn open_with_system(path: &Path) -> Result<(), String> {
-    // 兩段分開、程式名寫成字面：nowin.rs 的守門白名單比對的是 explorer／xdg-open 這兩行的確切寫法
     #[cfg(windows)]
     {
+        use std::os::windows::process::CommandExt as _;
         std::process::Command::new("explorer")
-            .arg(path)
+            .raw_arg(explorer_arg(path))
             .spawn()
             .map(|_| ())
             .map_err(|e| e.to_string())
     }
     #[cfg(not(windows))]
     {
-        std::process::Command::new("xdg-open")
-            .arg(path)
-            .spawn()
-            .map(|_| ())
-            .map_err(|e| e.to_string())
+        let mut cmd = std::process::Command::new("xdg-open");
+        crate::appimage::clean(&mut cmd).arg(path).spawn().map(|_| ()).map_err(|e| e.to_string())
     }
 }
 
@@ -155,11 +158,9 @@ pub(super) fn shot_frontend_log(app: State<'_, App>, level: String, message: Str
     }
 }
 
-/// 底部廣告可以開的網址：只准 https、沒有帳密、主機在網域允許清單內（見 ads.rs 的 ALLOWED_HOSTS）
-/// 用系統預設瀏覽器開（網址已比對白名單，不經 shell）
 #[cfg(feature = "gui")]
 #[cfg(desktop)]
-#[tauri::command]
+#[tauri::command(async)]
 pub(super) fn open_url(url: String) -> Result<(), String> {
     if !ads::url_allowed(&url) {
         return Err("這個網址不在允許清單內".into());
@@ -178,7 +179,7 @@ pub(crate) fn link_allowed(url: &str) -> bool {
 }
 
 #[cfg(feature = "gui")]
-#[tauri::command]
+#[tauri::command(async)]
 pub(super) fn open_link(handle: AppHandle, url: String) -> Result<(), String> {
     if !link_allowed(&url) {
         return Err("這個網址不能開".into());
@@ -204,10 +205,22 @@ pub(crate) fn spawn_browser(url: &str) -> Result<(), String> {
 
 #[cfg(all(not(windows), desktop))]
 pub(crate) fn spawn_browser(url: &str) -> Result<(), String> {
-    std::process::Command::new("xdg-open").arg(url).spawn().map(|_| ()).map_err(|e| e.to_string())
+    open_with("xdg-open", url, std::time::Duration::from_secs(2))
 }
 
-/// 登入用：開系統瀏覽器。電腦版直接叫系統開；安卓版經「開網址」外掛（走系統的 Intent，不能呼叫外部程式）
+#[cfg(all(not(windows), desktop))]
+fn open_with(program: &str, url: &str, wait: std::time::Duration) -> Result<(), String> {
+    use crate::nowin::NoWindow;
+    let mut cmd = std::process::Command::new(program);
+    let mut child = crate::appimage::clean(&mut cmd).arg(url).no_window().spawn().map_err(|e| e.to_string())?;
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || tx.send(child.wait()));
+    match rx.recv_timeout(wait) {
+        Ok(Ok(s)) if !s.success() => Err("這台電腦打不開瀏覽器".into()),
+        _ => Ok(()),
+    }
+}
+
 #[cfg(feature = "gui")]
 pub(crate) fn open_in_browser(handle: &AppHandle, url: &str) -> Result<(), String> {
     #[cfg(target_os = "android")]
@@ -218,5 +231,22 @@ pub(crate) fn open_in_browser(handle: &AppHandle, url: &str) -> Result<(), Strin
     {
         let _ = handle;
         spawn_browser(url)
+    }
+}
+
+#[cfg(all(test, not(windows), desktop))]
+mod open_tests {
+    use super::open_with;
+    use std::time::{Duration, Instant};
+
+    #[test]
+    fn 開網頁_回報失敗就是打不開_成功或還在跑都算開了() {
+        let url = "https://example.com";
+        assert!(open_with("false", url, Duration::from_secs(5)).is_err());
+        assert!(open_with("asn-no-such-program", url, Duration::from_secs(5)).is_err());
+        assert_eq!(open_with("true", url, Duration::from_secs(5)), Ok(()));
+        let t = Instant::now();
+        assert_eq!(open_with("sleep", "2", Duration::from_millis(100)), Ok(()));
+        assert!(t.elapsed() < Duration::from_secs(2));
     }
 }
