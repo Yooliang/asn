@@ -106,6 +106,11 @@ pub fn login_state(home: &Path) -> crate::claude_login::Login {
     }
 }
 
+pub fn logged_in_since(home: &Path, at: std::time::SystemTime) -> bool {
+    let written = std::fs::metadata(auth_path(home)).and_then(|m| m.modified());
+    written.is_ok_and(|t| t > at) && matches!(login_state(home), crate::claude_login::Login::In(_))
+}
+
 pub fn list_with_login(home: &Path) -> Vec<GrokAccount> {
     let unsaved = current_login(home).filter(|a| !a.saved);
     unsaved.into_iter().chain(list(home)).collect()

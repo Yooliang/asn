@@ -242,6 +242,7 @@ struct St {
     model: String,
     /// 最近一次「登入失效（401）自動重開驅動再試一次」的時間；一小時內不重複，登入真的壞了才不會一直重開（#517）
     auth_retry_at: u64,
+    login_lost_at: Option<std::time::SystemTime>,
     /// 已經做過「等 10 秒自動再試一次」的信編號（上限幾十筆）。核心延遲補送同一則時不再內部重試，免得一次補送實際送出兩次（#1670）
     net_retried: HashSet<MailId>,
     /// 還沒記下來的型號記錄（見 WorkerInit.record_model_on_start）：驅動第一次啟動成功時寫一次就清掉
@@ -321,6 +322,7 @@ impl Worker {
                 start_error: String::new(),
                 model: i.cfg.model.clone(),
                 auth_retry_at: 0,
+                login_lost_at: None,
                 net_retried: HashSet::new(),
                 record_model_pending: i.record_model_on_start.clone(),
                 model_trial: None,
@@ -635,6 +637,7 @@ impl Worker {
         });
     }
     pub fn maybe_revive(self: &Arc<Self>) {
+        self.see_login_back();
         let go = {
             let s = self.st.lock().unwrap();
             // 已停止、已被遠端管理關閉的不喚回：否則列名單時會把它重新暖機，留下沒人管的驅動程序（#2462）
