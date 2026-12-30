@@ -33,7 +33,7 @@ const CODE = [
 
 const settle = async () => { for (let i = 0; i < 5; i++) await new Promise(r => setImmediate(r)) }
 
-async function boot({ visible = true, launchersFail = null, roomsFail = null } = {}) {
+async function boot({ visible = true, phone = false, unread = false, launchersFail = null, roomsFail = null } = {}) {
   const realNow = Date.now
   let t = 1_000_000
   Date.now = () => t
@@ -46,13 +46,13 @@ async function boot({ visible = true, launchersFail = null, roomsFail = null } =
   const add = repeat => (f, ms) => { timers.push({ f, ms, at: t + ms, repeat }); return timers.length }
   const sess = { wins: [], panelWins: [] }, ui = { mode: 'merged', panel: {}, active: '' }
   const env = {
-    createPacedQuery, listPace: createListPace(), soonerAfterFails, roomIdOf: id => id, wakeOnForeground, latestCall, windowScreen, pageScreen, ...lp,
+    createPacedQuery, listPace: createListPace({ restHidden: phone }), soonerAfterFails, roomIdOf: id => id, wakeOnForeground, latestCall, windowScreen, pageScreen, ...lp,
     windowApi: { mainVisible: async () => win.visible, openPanel: async () => {} },
     sess, ui, info: { shot: false }, setInterval: add(true), setTimeout: add(false),
     refreshKnown: async () => {}, replaceFlow: { load: async () => { n.candidates++ } },
     launchApi: { launchers: async () => { n.launchers++; if (launchersFail?.on) throw new Error('launchers HTTP 403 forbidden'); return {} } },
     splitMachines: () => ({ launchers: {}, machines: {} }), remoteLaunchers: {}, remoteMachines: {}, launchersSeen: {},
-    roomPollCounter: { hit() {} }, roomBells: { noteRefresh() {} }, hub: { refresh: async () => { n.rooms++ }, read: async () => {}, missed: () => roomsFail?.on === true, anyUnread: () => false },
+    roomPollCounter: { hit() {} }, roomBells: { noteRefresh() {} }, hub: { refresh: async () => { n.rooms++ }, read: async () => {}, missed: () => roomsFail?.on === true, anyUnread: () => unread },
     cardGate: async () => new Set(), openedRooms: new Set(), chatShownId: async () => false, sync() {}, pushLog() {},
     panelItem: () => true, normalizeCatKey: k => k, panelTabId: k => `panel:${k}`, openChatTab: () => ({}), enterChatPane: () => {}, pane: {}, heldForKey: () => false,
     shellApi: { showMain: async () => {} }, sizes: { setting: {} }, panelTitle: () => '', emit() {},
@@ -118,7 +118,20 @@ run('#7804 群組讀不到：10 秒起越問越慢，回到每分鐘一次；讀
 test('新設備取代卡片的節奏器接線：replacePace 有帶 shown 與 hiddenMs', () => {
   const l = line(launchState, 'export const replacePace')
   assert.ok(l.includes('shown: listShown'))
-  assert.ok(l.includes('hiddenMs: 30 * 60_000'))
+  assert.ok(l.includes('hiddenMs: () => listPace.hidden(listPace.floor(30 * 60_000))'))
+})
+
+run('#8823 手機在背景：三支都停，有未讀也停；回到前景各補一次，之後照原節奏', { visible: false, phone: true, unread: true }, async h => {
+  assert.deepEqual(await h.during(3 * HOUR), { candidates: 0, rooms: 0, launchers: 0 })
+  const before = { ...h.n }
+  h.win.visible = true
+  await h.focus()
+  assert.deepEqual(h.n, { candidates: before.candidates + 1, rooms: before.rooms + 1, launchers: before.launchers + 1 })
+  assert.deepEqual(await h.during(HOUR), { candidates: 6, rooms: 60, launchers: 60 })
+})
+
+run('#8823 電腦藏起來時有未讀的群組照舊每分鐘查', { visible: false, unread: true }, async h => {
+  assert.equal((await h.during(HOUR)).rooms, 60)
 })
 
 run('分開模式的設定視窗開著：主視窗藏起來也照 60 秒查啟動設定', { visible: false }, async h => {
@@ -233,7 +246,7 @@ test('#4927 啟動設定被後台擋：定時器切細檢查也不破壞退避�
 test('#4927 啟動設定定時查詢接線：shownMs 每次重算退避間隔，10 秒計時器呼叫 launchersPace.tick', () => {
   const pace = line(launchState, 'export const launchersPace')
   assert.ok(pace.includes('shownMs: () => listPace.ms(launchersDelay)'), '看得到時間隔跟退避走，門鈴重抓抵扣地板')
-  assert.ok(pace.includes('hiddenMs: () => listPace.floor(LAUNCHERS_HIDDEN_POLL_MS)'), '藏起來 5 分鐘，補漏模式跟著放慢（#8823）')
+  assert.ok(pace.includes('hiddenMs: () => listPace.hidden(listPace.floor(LAUNCHERS_HIDDEN_POLL_MS))'), '藏起來 5 分鐘，補漏模式跟著放慢（#8823）')
   assert.ok(launchState.includes('setTimeout(() => void launchersLoop(), LAUNCHERS_TICK_MS)'), '定時器切細，抵扣後最晚約 65 秒補抓')
   assert.ok(launchState.includes('export async function refreshLaunchers() {\n  launchersPace.mark()'), '門鈴等所有重抓入口都先 mark，抵扣才成立')
 })

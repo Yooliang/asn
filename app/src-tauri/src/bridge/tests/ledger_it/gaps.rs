@@ -333,6 +333,31 @@ async fn _5162_斜線指令的信_要執行才領_別人領走的不執行() {
 }
 
 #[tokio::test]
+async fn _5162_斜線指令做完了_後台那次確認失敗又重開_不再交一次() {
+    let mut h = slash_it::rig(10_000).await;
+    slash_it::with_mod(&h, "sid-b");
+    h.fr.pair(&[(HER, "T-乙")]);
+    h.core.pull("startup", T0 + 1).await;
+    h.fr.say(1, letter(1, json!({ "trust": "owner", "from_node": "T", "from_agent": ME, "sender_display": "王小明", "body": "/compact", "expects_reply": false })));
+    h.core.pull_mail("bell-mail", T0 + 2).await;
+    assert!(slash_it::until(|| slash_it::control_file(&h, "sid-b").is_some()).await);
+    h.core.ledger_tick_for_test(T0 + 3).await;
+    assert!(h.events().iter().all(|e| e.0 != "done"), "{:?}", h.events());
+    h.fr.st.lock().unwrap().dm.fail = vec!["ack".into()];
+    slash_it::plugin_reply(&h, "sid-b", &uid(1), true, "已壓縮");
+    assert!(slash_it::until(|| h.core.log.has("slash command ack failed")).await);
+    for n in 4..104 {
+        h.core.ledger_tick_for_test(T0 + n).await;
+        tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+    }
+    h.fr.st.lock().unwrap().dm.fail.clear();
+    let mut h = h.reopened(T0 + 200).await;
+    h.core.pull("startup", T0 + 201).await;
+    assert!(h.said().is_empty(), "{:?}", h.said());
+    assert_eq!(h.events().iter().filter(|e| e.0 == "done").count(), 1, "{:?}", h.events());
+}
+
+#[tokio::test]
 async fn _5162_同名兩個視窗一直沒關_後面那則從一開始就算起_一起說沒送到_走帳本和舊路一樣() {
     for on in [false, true] {
         let mut h = slash_it::dup::dup_rig().await;

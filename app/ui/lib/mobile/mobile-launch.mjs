@@ -1,5 +1,5 @@
 import { CLOUD_CLOSED, CLOUD_OFFLINE, closedReasonOf, modernPageNames, remoteModelRows, remoteTermProfile } from '../partner/partner-launch-ui.mjs'
-import { isCloudAgentDevice } from '../device/presence.mjs'
+import { isCloudAgentDevice, isCloudWithoutLaunchItems } from '../device/presence.mjs'
 import { deviceFriends, isDeviceOnline, launchDeviceEntries } from '../device/device-order.mjs'
 import { unnamedLabelOf } from '../device/device-known.mjs'
 import { MODEL_CATALOG, vendorRows } from '../launch/model-catalog.mjs'
@@ -49,10 +49,9 @@ export const cwdList = launcher => (Array.isArray(launcher?.cwd_allow) ? launche
 export function launchDevices(allFriends, { selfNode = '', nodeNames = null, nodeOrder = [], removed = [], ...ctx } = {}) {
   const { friends, labels: label } = launchDeviceEntries(allFriends, { selfNode, nodeNames, removed, skip: f => !f.node || f.node === selfNode, emptyLabel: (f, all) => unnamedLabelOf(f.node, { friends: all }) })
   const order = [...nodeOrder.filter(n => label.has(n)), ...[...label.keys()].filter(n => !nodeOrder.includes(n))]
-  return order.map(key => ({ key, label: label.get(key), ...launchEligibility(key, { ...ctx, friends }) }))
+  return order.filter(key => !isCloudWithoutLaunchItems(key, friends, ctx.cloudOnline, ctx.machines?.[key]?.launcher)).map(key => ({ key, label: label.get(key), ...launchEligibility(key, { ...ctx, friends }) }))
 }
 
-// 那台電腦的模型與資料夾選項（模型用那台回報的啟動設定，不是手機的）
 export const launchChoices = machine => ({ models: remoteModelRows(machine?.launcher), cwds: cwdList(machine?.launcher) })
 
 export const NAME_RE = new RegExp(`^[A-Za-z0-9一-鿿][A-Za-z0-9一-鿿-]{0,${PARTNER_NAME_MAX - 1}}$`)

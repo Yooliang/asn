@@ -163,7 +163,6 @@
 .m-who{margin:0;font-size:var(--fs-4);font-weight:700;color:var(--title-fg);text-align:center}
 .m-fine{font-size:var(--fs-2);font-weight:400;color:var(--muted);line-height:1.4}
 .m-hint,.m-note,.m-ver{margin:0;font-size:var(--fs-2);color:var(--muted);text-align:center}
-.m-err{margin:0;font-size:var(--fs-2);color:var(--busy)}
 .m-form label{display:flex;flex-direction:column;gap:var(--sp-1);font-size:var(--fs-3);color:var(--title-fg)}
 .m-form .set-input,.m-form .set-sel{min-height:44px;border:1px solid var(--line);border-radius:8px;padding:0 var(--sp-3);background:var(--panel);user-select:text;-webkit-user-select:text}
 .m-check{flex-direction:row!important;align-items:center;gap:var(--sp-2)!important;min-height:44px}
@@ -265,9 +264,6 @@ body > .callview.mobile{position:fixed;inset:0;z-index:90;padding:calc(env(safe-
 .m-row-tx small{font-size:var(--fs-2);color:var(--muted)}
 .m-guide-list{list-style:none;margin:0;padding:0}
 .m-guide-list li+li{border-top:1px solid #edf2f7}
-.m-guide-badge{align-self:flex-start;margin-top:3px;padding:1px var(--sp-2);border-radius:9px;font-size:var(--fs-2);font-style:normal;background:var(--panel-soft);border:1px solid var(--line);color:var(--muted)}
-.m-guide-badge.is-desktop{background:var(--warn-bg);border-color:var(--warn-line)}
-.m-guide-badge.is-phone{background:#e5f5e8;border-color:#a9d6b2;color:#2f7d3c}
 .m-guide .guide-article{padding-bottom:var(--sp-5)}
 
 .m-scroll{background:rgba(255,255,255,.62)}
@@ -295,6 +291,7 @@ body > .callview.mobile{position:fixed;inset:0;z-index:90;padding:calc(env(safe-
 .m-dv-prog.fail{border:1px solid var(--danger,#b3261e);border-radius:6px;padding:var(--sp-2) var(--sp-3)}
 .m-chat .tool.icon.m-sw.m-term-switch{border-radius:8px;border:1px solid transparent}
 .m-chat .tool.icon.m-sw.m-term-switch img{width:24px;height:24px}
+.m-chat .m-term-switch[aria-disabled="true"],.m-chathead .m-head-term[aria-disabled="true"]{opacity:.45;cursor:default}
 .m-chat .compose-row.is-term .toolbar > :not(.m-term-switch),.m-chat .compose-row.is-term .reply-bar,.m-chat .compose-row.is-term .voice-install{display:none}
 .m-chat .term-view.term-remote{flex:1 1 0;min-height:0;overflow:hidden}
 .m-chat .compose-row{flex:none}

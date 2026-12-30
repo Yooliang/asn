@@ -1,6 +1,6 @@
 use super::caller::{explain, find_caller, identity, relay};
 use super::env::Env;
-use super::recv_ledger::{stands, Desk, Shelf};
+use super::recv_ledger::{comes_again, stands, Broken, Desk, Shelf};
 use crate::ledger_rooms::Stand;
 use super::{Fail, Io, R};
 use crate::bridge::attach::{normalize, notes_for, Attachment};
@@ -194,7 +194,7 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
         return Ok(0);
     }
     let mut printed: crate::key_tables::MailIdSet = HashSet::new();
-
+    let mut broken: Option<Broken> = None;
     let mut texts = TipTexts::at(&env.relay_home);
     let mut shelf = Shelf::of(env, &me).await;
     macro_rules! pull_shelf {
@@ -205,7 +205,8 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
                     relay: &rl,
                     texts: &mut texts,
                     printed: &mut printed,
-                    print: &mut |m: &Value, texts: &mut TipTexts| io.outln(&to_line(m, cmd.as_deref(), texts)),
+                    print: &mut |m: &Value, texts: &mut TipTexts| io.put(&to_line(m, cmd.as_deref(), texts)),
+                    broken: &mut broken,
                     now: now_ms(),
                     log: &|l: &str| said.lock().unwrap_or_else(|p| p.into_inner()).push(l.to_string()),
                 })
@@ -222,6 +223,9 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
                 if early {
                     late = pull_shelf!().err();
                 }
+                if broken.is_some() {
+                    return Ok(0);
+                }
                 let mut said = vec![];
                 let got = texts.fetch(&rl, &format!("inbox&agent={q}"), None, now_ms(), &mut |l: &str| said.push(l.to_string())).await;
                 let told = std::sync::Mutex::new(said);
@@ -232,6 +236,9 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
                 let in_rooms = mails.iter().any(|m| m["room"].is_string());
                 if in_rooms && !early {
                     late = pull_shelf!().err();
+                }
+                if broken.is_some() {
+                    return Ok(0);
                 }
                 let elsewhere = if mails.is_empty() { Default::default() } else { stands(&env.relay_home, now_ms()).await };
                 let mut ids: Vec<String> = vec![];
@@ -250,7 +257,10 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
                         _ => {}
                     }
                     if !printed.contains(&mid) {
-                        io.outln(&to_line(&m, cmd.as_deref(), &mut texts));
+                        if let Err(e) = io.put(&to_line(&m, cmd.as_deref(), &mut texts)) {
+                            broken = Some(Broken { why: e, next: comes_again() });
+                            break;
+                        }
                         printed.insert(mid.clone());
                     }
                     ids.push(mid);
@@ -267,7 +277,14 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
     }
 
     if a.once {
-        pull_once!().await.map_err(|e| Fail::new(4, format!("收信失敗：{}", explain(e))))?;
+        let got = pull_once!().await;
+        if let Some(b) = broken {
+            if let Err(e) = got {
+                io.errln(&format!("{} recv[{}] pull failed: {e}", iso(now_ms()), me.name));
+            }
+            return Err(Fail::new(4, format!("{} recv[{}] print failed: {}\n{}", iso(now_ms()), me.name, b.why, b.next)));
+        }
+        got.map_err(|e| Fail::new(4, format!("收信失敗：{}", explain(e))))?;
         return Ok(0);
     }
 
@@ -323,7 +340,16 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
     let mut why = "startup";
     let code = loop {
         if !why.is_empty() {
-            match pull_once!().await {
+            let got = pull_once!().await;
+            if let Some(b) = &broken {
+                if let Err(e) = got {
+                    log(io, &format!("pull failed ({why}): {e}"));
+                }
+                log(io, &format!("print failed: {}", b.why));
+                io.errln(&b.next);
+                break 4;
+            }
+            match got {
                 Ok(_) => {
                     fail_step = 0;
                     retry_at = None;

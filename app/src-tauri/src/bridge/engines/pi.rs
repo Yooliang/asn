@@ -149,6 +149,23 @@ pub fn read_windows(dir: &Path, now_ms: u64, alive: impl Fn(u32) -> bool) -> Vec
     out
 }
 
+pub fn stale_registrations(dir: &Path, now_ms: u64) -> Vec<(u32, u64)> {
+    let Ok(rd) = std::fs::read_dir(dir) else { return vec![] };
+    rd.flatten()
+        .filter_map(|e| {
+            let fname = e.file_name().to_string_lossy().to_string();
+            let stem = fname.strip_suffix(".json").filter(|s| valid_sid(s))?;
+            let v = read_record(&e.path())?;
+            if v.get("sessionId").and_then(Value::as_str) != Some(stem) || v.get("engine").and_then(Value::as_str) != Some("pi") {
+                return None;
+            }
+            let at = v.get("at").and_then(Value::as_u64)?;
+            let pid = u32::try_from(v.get("pid").and_then(Value::as_u64)?).ok().filter(|p| *p != 0)?;
+            (now_ms.abs_diff(at) > WINDOW_MAX_AGE_MS).then_some((pid, at))
+        })
+        .collect()
+}
+
 pub(super) fn valid_mail_id(id: &str) -> bool {
     valid_sid(id)
 }

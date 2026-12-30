@@ -205,7 +205,11 @@ impl AcpClient {
     pub async fn prompt(&self, sid: &str, text: &str, timeout_ms: u64) -> Result<(String, Option<String>), RpcError> {
         self.chunks.lock().unwrap().entry(sid.to_string()).or_default().begin();
         *self.main.lock().unwrap() = sid.to_string();
-        let r = self.rpc.request("session/prompt", json!({ "sessionId": sid, "prompt": [{ "type": "text", "text": text }] }), timeout_ms).await?;
+        let r = self.rpc.request("session/prompt", json!({ "sessionId": sid, "prompt": [{ "type": "text", "text": text }] }), timeout_ms).await;
+        if r.is_ok() {
+            self.chunks.lock().unwrap().entry(sid.to_string()).or_default().over();
+        }
+        let r = r?;
         let out = self.chunks.lock().unwrap().entry(sid.to_string()).or_default().take_own(r.pointer("/_meta/promptId").and_then(Value::as_str));
         Ok((out, r.get("stopReason").and_then(Value::as_str).map(String::from)))
     }
@@ -215,6 +219,9 @@ impl AcpClient {
     fn keep_only(&self, sid: &str) {
         self.chunks.lock().unwrap().retain(|k, _| k == sid);
         self.usage.lock().unwrap().retain(|k, _| k == sid);
+    }
+    pub fn lost(&self) -> Vec<String> {
+        self.chunks.lock().unwrap().values_mut().flat_map(Talk::lost).collect()
     }
     pub fn stop(&self) {
         self.rpc.stop();

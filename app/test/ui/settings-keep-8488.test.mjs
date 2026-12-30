@@ -85,11 +85,11 @@ test('#8488 我的名字：斷線存不成，打的字留著、寫原因，按�
     await p.type('新名字')
     await p.leave()
     assert.equal(p.box().value, '新名字')
-    assert.match(p.m.find('.m-err').textContent, /連不上/)
+    assert.match(p.m.find('.asn-status.k-fail').textContent, /連不上/)
     down = false
     await p.m.trigger(p.again(), 'click')
     await settle(p.m)
-    assert.deepEqual([p.sent, p.box().value, p.m.findAll('.m-err').length, Boolean(p.again())], [['新名字', '新名字'], '新名字', 0, false])
+    assert.deepEqual([p.sent, p.box().value, p.m.findAll('.asn-status.k-fail').length, Boolean(p.again())], [['新名字', '新名字'], '新名字', 0, false])
     assert.equal(p.m.find('.m-who').textContent, '新名字')
   } finally { p.m.unmount() }
 })

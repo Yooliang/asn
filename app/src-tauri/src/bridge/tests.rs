@@ -2809,7 +2809,7 @@ mod aegis_it;
 mod engines_it;
 mod pi_it;
 mod quota_it; mod quota_reset_it; mod quota_jitter_1938_it;
-mod exact_it;
+mod exact_it; mod marks_pure_6145_it; mod delivered_6145_it;
 mod e2e_real;
 mod gate_it; mod held_together_7968_it;
 mod rotate_it; mod forward_full_it; mod forward_short_it; mod forward_norm_it; mod forward_fail_it; mod first_line_it; mod first_line_quota_7772_it; mod unsent_it; mod forward_exact_default_it; mod forward_reselftest_it; mod forward_notapplied_it;
@@ -3025,18 +3025,16 @@ mod slash_it {
         std::fs::create_dir_all(&h.core.cfg.status_dir).unwrap();
         std::fs::write(status_path(h, sid), json!({"sessionId": sid, "at": T0, "state": "busy"}).to_string()).unwrap();
     }
-    /// 外掛回報
-    fn plugin_reply(h: &H, sid: &str, id: &str, ok: bool, detail: &str) {
+    pub(super) fn plugin_reply(h: &H, sid: &str, id: &str, ok: bool, detail: &str) {
         std::fs::write(status_path(h, sid), json!({"sessionId": sid, "at": T0, "state": "idle", "control": {"id": id, "ok": ok, "detail": detail}}).to_string()).unwrap();
     }
-    fn control_file(h: &H, sid: &str) -> Option<Value> {
+    pub(super) fn control_file(h: &H, sid: &str) -> Option<Value> {
         serde_json::from_str(&std::fs::read_to_string(h.work.path().join("control").join(format!("{sid}.json"))).ok()?).ok()
     }
     fn owner(n: u32, body: &str, to: &str) -> Value {
         mail(n, json!({"trust": "owner", "from_node": "T", "from_agent": PERSON, "sender_display": "擁有者", "body": body, "to_agent": to, "expects_reply": false}))
     }
-    // 上限 30 秒：條件一成立就返回，平常不會變慢；機器負載高時 4 秒不夠（#656）
-    async fn until(mut f: impl FnMut() -> bool) -> bool {
+    pub(super) async fn until(mut f: impl FnMut() -> bool) -> bool {
         for _ in 0..3000 {
             if f() {
                 return true;

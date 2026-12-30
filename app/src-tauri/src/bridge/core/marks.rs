@@ -109,18 +109,18 @@ impl Core {
     }
 
     pub(super) fn replied_directly(&self, id: &str) -> bool {
-        self.cfg.work_dir.join("replied").join(id).exists()
+        replied_directly_in(&self.cfg.work_dir, id)
+    }
+
+    pub(super) fn note_delivered(&self, p: &Pending) {
+        let d = Delivered { target: p.target.clone(), from_node: p.from_node.clone(), from_agent: p.from_agent.clone(), t0: p.t0 };
+        if let Err(e) = write_delivered(&self.cfg.work_dir, &p.id, &d) {
+            self.log.line(&format!("id={} delivery record not written: {e}", p.id));
+        }
     }
 
     pub(super) fn sent_to_sender(&self, p: &Pending) -> bool {
-        let mut names = vec![sent_mark_name(&p.target, &p.from_node, &p.from_agent), sent_mark_name(&p.target, &p.from_node, "")];
-        if crate::relay::is_person_alias(&p.from_agent) {
-            names.push(sent_mark_name(&p.target, &p.from_agent, ""));
-        }
-        names.iter().any(|n| {
-            let f = self.cfg.work_dir.join("sent").join(n);
-            std::fs::read_to_string(f).ok().and_then(|s| s.trim().parse::<u64>().ok()).map(|t| t >= p.t0).unwrap_or(false)
-        })
+        sent_to_sender_in(&self.cfg.work_dir, &Delivered { target: p.target.clone(), from_node: p.from_node.clone(), from_agent: p.from_agent.clone(), t0: p.t0 })
     }
 
     pub(super) fn drop_sent_marks_after(&self, now: u64) {
@@ -148,7 +148,7 @@ impl Core {
             return;
         }
         self.pruned_at = self.now;
-        for d in ["replied", "sent"] {
+        for d in ["replied", "sent", "delivered"] {
             if let Ok(rd) = std::fs::read_dir(self.cfg.work_dir.join(d)) {
                 for e in rd.flatten() {
                     let old = e.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).map(|a| a.as_millis() as u64 > 86_400_000).unwrap_or(false);
@@ -188,4 +188,73 @@ impl Core {
         c.1 = now.max(1);
         c.0.clone()
     }
+}
+
+pub fn replied_directly_in(work_dir: &std::path::Path, id: &str) -> bool {
+    work_dir.join("replied").join(id).exists()
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Delivered {
+    pub target: String,
+    pub from_node: String,
+    pub from_agent: String,
+    pub t0: u64,
+}
+
+pub fn sent_to_sender_in(work_dir: &std::path::Path, d: &Delivered) -> bool {
+    let mut names = vec![sent_mark_name(&d.target, &d.from_node, &d.from_agent), sent_mark_name(&d.target, &d.from_node, "")];
+    if crate::relay::is_person_alias(&d.from_agent) {
+        names.push(sent_mark_name(&d.target, &d.from_agent, ""));
+    }
+    let t0 = d.t0;
+    names.iter().any(|n| {
+        let f = work_dir.join("sent").join(n);
+        std::fs::read_to_string(f).ok().and_then(|s| s.trim().parse::<u64>().ok()).map(|t| t >= t0).unwrap_or(false)
+    })
+}
+
+pub fn mail_id_ok(id: &str) -> bool {
+    !id.is_empty() && id.len() <= 64 && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+}
+
+pub fn write_delivered(work_dir: &std::path::Path, id: &str, d: &Delivered) -> Result<(), String> {
+    if !mail_id_ok(id) {
+        return Err(format!("bad mail id, delivery record not written: {id}"));
+    }
+    if work_dir.join("delivered").join(id).exists() {
+        return Ok(());
+    }
+    let body = serde_json::json!({ "target": d.target, "from_node": d.from_node, "from_agent": d.from_agent, "t0": d.t0 });
+    crate::settings::atomic::write(&work_dir.join("delivered").join(id), body.to_string().as_bytes(), crate::settings::atomic::STATE).map_err(|e| e.to_string())
+}
+
+pub fn answered_mark(work_dir: &std::path::Path, id: &str) -> Result<(), String> {
+    if mail_id_ok(id) && work_dir.join("delivered").join(id).exists() {
+        return std::fs::write(work_dir.join("delivered").join(format!("{id}.done")), b"1").map_err(|e| e.to_string());
+    }
+    Ok(())
+}
+
+pub fn answered_in(work_dir: &std::path::Path, id: &str) -> bool {
+    mail_id_ok(id) && work_dir.join("delivered").join(format!("{id}.done")).exists()
+}
+
+pub fn follow_delivered(work_dir: &std::path::Path, p: &Pending) -> Result<(), String> {
+    let Some(old) = read_delivered(work_dir, &p.id) else { return Ok(()) };
+    let d = Delivered { target: p.target.clone(), ..old.clone() };
+    if d == old {
+        return Ok(());
+    }
+    let body = serde_json::json!({ "target": d.target, "from_node": d.from_node, "from_agent": d.from_agent, "t0": d.t0 });
+    crate::settings::atomic::write(&work_dir.join("delivered").join(&p.id), body.to_string().as_bytes(), crate::settings::atomic::STATE).map_err(|e| e.to_string())
+}
+
+pub fn read_delivered(work_dir: &std::path::Path, id: &str) -> Option<Delivered> {
+    if !mail_id_ok(id) {
+        return None;
+    }
+    let v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(work_dir.join("delivered").join(id)).ok()?).ok()?;
+    let s = |k: &str| v.get(k).and_then(serde_json::Value::as_str).map(String::from);
+    Some(Delivered { target: s("target")?, from_node: s("from_node")?, from_agent: s("from_agent").unwrap_or_default(), t0: v.get("t0")?.as_u64()? })
 }
