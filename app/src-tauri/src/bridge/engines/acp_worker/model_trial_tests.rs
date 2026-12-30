@@ -161,6 +161,11 @@ fn _6640_哪些失敗算型號被拒() {
     let e = |code: &'static str, m: &str| WorkerError::new(code, m);
     for (err, sid, want) in [
         (e("crash", "fatal: boom"), "", true),
+        (e("crash", "read tcp: connection reset"), "", false),
+        (e("crash", "warning: a newer version is available"), "", false),
+        (e("crash", "行程結束：[WARN] a newer version is available | info: checking for updates"), "", false),
+        (e("crash", "warning: a newer version is available | fatal: boom"), "", true),
+        (e("crash", "warning: unknown model m-new"), "", true),
         (e("agent", "Unknown model: m-new"), "c1", true),
         (e("agent", "model m-new not found"), "c1", true),
         (e("crash", "fatal: boom"), "c1", false),
