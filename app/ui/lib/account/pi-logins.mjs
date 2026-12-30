@@ -48,8 +48,7 @@ export function piLoginRows(states, lost = {}) {
 }
 
 export function piLoginsAway(models, held = {}) {
-  const states = {}
-  for (const m of cleanPiModels(models)) if (Object.hasOwn(PI_LOGIN_NAMES, m.provider)) states[m.provider] = 'in'
+  const states = Object.fromEntries(cleanPiModels(models).map(m => [m.provider, 'in']))
   const rows = piLoginRows(states, lostNames(held))
   return rows.length ? { rows } : null
 }

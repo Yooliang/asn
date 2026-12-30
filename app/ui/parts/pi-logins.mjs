@@ -9,8 +9,8 @@ export const AsnPiLogins = {
   setup(props, { emit }) {
     const { onMounted, onBeforeUnmount } = globalThis.Vue
     const act = (op, value) => emit('act', op, value)
-    onMounted(() => { if (!props.away) act('pi-logins-read') })
-    onBeforeUnmount(() => { if (!props.away) act('pi-logins-leave') })
+    onMounted(() => act('pi-logins-read'))
+    onBeforeUnmount(() => act('pi-logins-leave'))
     return { act, T: PI_LOGIN_TEXT }
   },
   template: `<section class="set-card" data-vendor="pi" :aria-label="T.title">
