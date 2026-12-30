@@ -43,6 +43,10 @@ export function linkMark(texts = LINK_FILES.map(f => sourceText(f))) {
   return `協定版本 ${protocol}、內容指紋 ${crypto.createHash('sha256').update(texts.join('\n')).digest('hex').slice(0, 12)}`
 }
 
+export const VENDOR_DOCS = { 'Claude Duet': 'claude-duet.md' }
+export const vendorText = (file, srcDir = SRC) => fs.readFileSync(path.join(srcDir, 'doc', file), 'utf8').replace(/\r\n/g, '\n')
+const vendorMark = text => crypto.createHash('sha256').update(text).digest('hex').slice(0, 12)
+
 export function renderDoc(srcDir = SRC, asn = asnVersion(srcDir)) {
   const template = fs.readFileSync(path.join(srcDir, 'doc', 'asn-cloud-agent.tpl.md'), 'utf8').replace(/\r\n/g, '\n')
   const used = []
@@ -52,7 +56,7 @@ export function renderDoc(srcDir = SRC, asn = asnVersion(srcDir)) {
     used.push(m[1])
     return sourceText(m[1], srcDir).replace(/\n$/, '')
   }).join('\n').replaceAll('{{主版號}}', asn).replaceAll('{{連線層標記}}', linkMark())
-  return { md, used }
+  return { md: Object.entries(VENDOR_DOCS).reduce((out, [name, file]) => out.replaceAll(`{{${name} 說明指紋}}`, vendorMark(vendorText(file, srcDir))), md), used }
 }
 
 export function buildAll(srcDir = SRC, asn = asnVersion(srcDir)) {
@@ -66,4 +70,5 @@ if (isMainScript(import.meta.url)) {
   fs.writeFileSync(path.join(OUT_DIR, 'asn-cloud-agent.md'), md)
   fs.writeFileSync(path.join(OUT_DIR, 'version.json'), versionJson)
   console.log(versionJson.trim())
+  for (const file of Object.values(VENDOR_DOCS)) fs.writeFileSync(path.join(OUT_DIR, file), vendorText(file))
 }

@@ -11,6 +11,7 @@
 | `bash/start.sh` | 啟動與看守 `recv.mjs`（開機、定時、`--loop`） |
 | `python/poll.py` | 沒有常駐程式的環境用的輪詢範本（單檔、純標準函式庫；放了 `ledger_*.py` 才用得到本機帳本） |
 | `doc/asn-cloud-agent.tpl.md` | 技能文件的文字正本；程式碼區塊的位置是佔位行 `{{檔:node/lib.mjs}}` 這種寫法 |
+| `doc/claude-duet.md` | Claude Duet 的專屬說明正本；共通說明只放各家一樣的，各家專屬的一家一份，登記在 `build.mjs` 的 `VENDOR_DOCS`。產物在 `site_official/public/skill/`，內容指紋寫進共通說明，改了代理就會重讀；新的檔名要加進 `cloudflare/relay-proxy/worker.js` 的 `SITE_PATHS` 並重新部署，代理才讀得到 |
 | `build.mjs` | 把樣板與原始碼組成官網那份文件，同時重算 `version.json`；文件版本讀 `node/recv.mjs` 的 `ASN_VERSION`（範本對應的主版號），樣板裡的 `{{主版號}}` 換成它 |
 | `test/` | 對本機假後端實跑的測試與守門 |
 | `tools/` | 一次性的搬家工具（`extract.mjs` 切割、`verify-extract.mjs` 驗證），不進 CI |

@@ -60,7 +60,7 @@ test('路徑怎麼寫都改不掉轉去的主機', async () => {
 })
 
 const SITE = 'https://myasn.app'
-const SITE_PATHS = ['/skill/asn-cloud-agent.md', '/skill/version.json', '/link/config.mjs']
+const SITE_PATHS = ['/skill/asn-cloud-agent.md', '/skill/claude-duet.md', '/skill/version.json', '/link/config.mjs']
 
 test('#5117 技能文件、版本檔、公開設定轉給官網同路徑', async () => {
   for (const path of SITE_PATHS) {

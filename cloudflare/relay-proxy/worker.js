@@ -593,7 +593,7 @@ async function forwardInternal(req, env) {
 }
 
 const SITE = 'https://myasn.app'
-const SITE_PATHS = new Set(['/skill/asn-cloud-agent.md', '/skill/version.json', '/link/config.mjs'])
+const SITE_PATHS = new Set(['/skill/asn-cloud-agent.md', '/skill/claude-duet.md', '/skill/version.json', '/link/config.mjs'])
 const SITE_HEADERS = ['accept', 'accept-encoding', 'if-none-match', 'if-modified-since', 'range', 'user-agent']
 
 async function forwardSite(req, u) {

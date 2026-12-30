@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
-import { buildAll, SHARED_FILES, sourceText, SRC } from '../build.mjs'
+import { buildAll, SHARED_FILES, sourceText, SRC, VENDOR_DOCS, vendorText } from '../build.mjs'
 import { cleanEnv, doc, skillDir, tmp } from './_helpers.mjs'
 
 const read = f => fs.readFileSync(path.join(skillDir, f), 'utf8').replace(/\r\n/g, '\n')
@@ -14,6 +14,20 @@ test('官網那份技能文件與版本檔是產物：重跑 node plugins/cloud-
   const built = buildAll()
   assert.equal(read('asn-cloud-agent.md'), built.md, '原始碼或樣板改了，要重跑 node plugins/cloud-agent/build.mjs 再提交產物；不要直接改官網那份文件')
   assert.equal(read('version.json'), built.versionJson)
+})
+
+test('#9087 各家專屬說明也是產物：和正本逐字相同，內容一改共通說明的雜湊就跟著變，代理才知道要重讀', () => {
+  const dir = tmp()
+  try {
+    fs.cpSync(SRC, dir, { recursive: true })
+    for (const [name, file] of Object.entries(VENDOR_DOCS)) {
+      assert.equal(read(file), vendorText(file), `${name}：改正本再重跑 node plugins/cloud-agent/build.mjs`)
+      fs.appendFileSync(path.join(dir, 'doc', file), '多一行\n')
+      assert.notEqual(buildAll(dir).versionJson, buildAll().versionJson, name)
+      fs.writeFileSync(path.join(dir, 'doc', file), vendorText(file))
+    }
+  } finally { fs.rmSync(dir, { recursive: true, force: true }) }
+  assert.doesNotMatch(read('asn-cloud-agent.md'), /說明指紋\}\}/)
 })
 
 test('樣板的每個佔位都有對應的原始碼檔，原始碼資料夾裡的每個檔、和 ASN 本體共用的每個檔都被樣板用到恰好一次', () => {
