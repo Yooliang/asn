@@ -136,6 +136,14 @@ test('#8994 打開時記錄已經在、不滿一個畫面：問一次更早的�
   } finally { p.m.unmount() }
 })
 
+test('#8994 打開的是通知：照舊不問，也不寫訊息保存幾天', async () => {
+  const p = await open({ log: [msg(1)], who: friend({ isNotice: true }), reply: () => ({ more: false, added: 0 }) })
+  try {
+    assert.deepEqual(p.asked, [])
+    assert.equal(p.text().includes('沒有更早的訊息了'), false)
+  } finally { p.m.unmount() }
+})
+
 test('#8994 打開時記錄已經在、超過一個畫面：停在最新一則，不多問', async () => {
   const p = await open({ log: [msg(1), msg(2), msg(3)], tall: 900, reply: () => ({ more: true, added: 0 }) })
   try {
