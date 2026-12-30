@@ -21,9 +21,10 @@ fn _8930_送出去之前_密碼_金鑰_登入碼都遮掉_行數不變() {
         "Authorization: Bearer abcdef",
         "psql postgres://app:s3cretpw@db.local/x",
         "open https://claude.ai/oauth/authorize?code=true&state=zz9",
+        "see https://example.com/open?inv=kk31#at-kk32",
         "one-time number 830412",
     ];
-    let secrets = ["hunter2", "4821", "93-17", "551209", "WDJB", "7731", "abcdef", "s3cretpw", "zz9", "830412"];
+    let secrets = ["hunter2", "4821", "93-17", "551209", "WDJB", "7731", "abcdef", "s3cretpw", "zz9", "kk31", "kk32", "830412"];
     let text = format!("{}\nexport TOKEN2 {key}\n-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXk\n-----END OPENSSH PRIVATE KEY-----\nsk-ant-REDACTED tail", cases.join("\n"));
     let out = mask(&text);
     for s in secrets.into_iter().chain([key.as_str(), "b3BlbnNzaC1rZXk", "sk-ant"]) {
@@ -91,17 +92,17 @@ fn _8930_答案_白話一定要有_選項的編號和順序要跟畫面一模一
 fn _8930_同一個畫面只問一次_失敗也不重問_一次只問一個() {
     let mut r = Readings::new();
     let (a, b) = (screen("a"), screen("b"));
-    assert!(r.start(&a, 0));
-    assert!(!r.start(&a, 1) && !r.start(&b, 1), "還在問的時候不再問別的");
+    assert!(r.reserve(&a, 0));
+    assert!(!r.reserve(&a, 1) && !r.reserve(&b, 1), "還在問的時候不再問別的");
     assert_eq!(r.ready(&a), None);
     r.finish(&a, Some(said("好")));
     assert_eq!(r.ready(&a), Some(said("好")));
-    assert!(!r.start(&a, 2));
-    assert!(r.start(&b, 3));
+    assert!(!r.reserve(&a, 2));
+    assert!(r.reserve(&b, 3));
     r.finish(&b, None);
-    assert!(!r.start(&b, 4) && r.ready(&b).is_none());
+    assert!(!r.reserve(&b, 4) && r.ready(&b).is_none());
     let english = Screen { lang: "en".into(), ..a.clone() };
-    assert!(r.ready(&english).is_none() && r.start(&english, 5), "換語言要另外問");
+    assert!(r.ready(&english).is_none() && r.reserve(&english, 5), "換語言要另外問");
 }
 
 #[test]
@@ -109,13 +110,13 @@ fn _8930_一小時有次數上限_過了才再問() {
     let mut r = Readings::new();
     for i in 0..MAX_PER_HOUR {
         let s = screen(&i.to_string());
-        assert!(r.start(&s, i as u64), "第 {i} 次");
+        assert!(r.reserve(&s, i as u64), "第 {i} 次");
         r.finish(&s, None);
     }
     let late = screen("late");
-    assert!(!r.start(&late, 100));
-    assert!(!r.start(&late, HOUR_MS - 1));
-    assert!(r.start(&late, HOUR_MS));
+    assert!(!r.reserve(&late, 100));
+    assert!(!r.reserve(&late, HOUR_MS - 1));
+    assert!(r.reserve(&late, HOUR_MS));
 }
 
 fn offer(text: &str, options: &[(u32, &str)]) -> crate::launch::term::PhoneOffer {
@@ -141,6 +142,11 @@ fn _8930_開著才問_第一次只有原文按鈕_解讀好了同一個框才帶
     let mut closed = json!({});
     look(&all, false, &o, "zh-Hant", 4, &mut closed);
     assert_eq!(closed, json!({}), "關掉之後，已經有的解讀也不顯示");
-    let code = offer(crate::launch::claude_screen::LOGIN_CODE_PHONE_TEXT, &[]);
-    assert_eq!(look(&all, true, &code, "zh-Hant", 5, &mut closed), None);
+    use crate::launch::claude_screen::{LOGIN_BUTTON, LOGIN_CODE_PHONE_TEXT, LOGIN_PHONE_TEXT};
+    for (hash, text, options) in [("code", LOGIN_CODE_PHONE_TEXT, &[][..]), ("login", LOGIN_PHONE_TEXT, &[(1, LOGIN_BUTTON)][..])] {
+        let mut login = offer(text, options);
+        login.hash = hash.into();
+        login.options_full = login.options.iter().map(|o| crate::launch::claude_screen::FullOption { n: o.n, label: o.label.clone(), kind: crate::launch::claude_screen::OptionKind::Other }).collect();
+        assert_eq!(look(&all, true, &login, "zh-Hant", 5, &mut closed), None, "{hash}");
+    }
 }

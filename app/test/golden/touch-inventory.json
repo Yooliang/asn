@@ -1694,6 +1694,15 @@
    "test": "test/ui/dialog-shell.test.mjs"
   },
   {
+   "key": "title|ui/parts/security-account.mjs|<asn-setting-section title=\"SECURITY_TEXT.readingHead\">",
+   "kind": "title",
+   "file": "ui/parts/security-account.mjs",
+   "anchor": "<asn-setting-section title=\"SECURITY_TEXT.readingHead\">",
+   "status": "例外",
+   "note": "元件 title prop 是畫面上的可見標題，不是 hover 提示",
+   "test": "test/ui/security-page-5998.test.mjs"
+  },
+  {
    "key": "title|ui/parts/security-account.mjs|<asn-setting-section title=\"sec.head\">",
    "kind": "title",
    "file": "ui/parts/security-account.mjs",
