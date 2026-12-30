@@ -166,6 +166,12 @@
     "wake.json": "Muse 上次為哪幾封叫醒、隔多久再叫"
   },
   "varies": {
+    "app/src-tauri/src/bridge/command_list/read.rs": {
+      "names": [
+        "{sid}.json"
+      ],
+      "use": "Claude 外掛寫的指令清單，只讀"
+    },
     "app/src-tauri/src/bridge/directory_snapshot.rs": {
       "names": [
         ".json",
@@ -314,6 +320,12 @@
         ".claude.json"
       ],
       "use": "看現在登入哪個 Claude 帳號，只讀"
+    },
+    "plugins/claude-mod/hooks/commands.ts": {
+      "names": [
+        "${sessionId}.json"
+      ],
+      "use": "這個視窗可用的指令清單，不是信"
     },
     "plugins/claude-mod/hooks/control.ts": {
       "names": [

@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { mountComponent, assertNoEl } from '../helpers/render.mjs'
-import { COMMANDS_FRESH_MS, commandListOf, createPartnerCommands } from '../../ui/lib/partner/partner-commands.mjs'
+import { COMMANDS_REASK_MS, commandListOf, createPartnerCommands } from '../../ui/lib/partner/partner-commands.mjs'
 
 const hadVue = Object.getOwnPropertyDescriptor(globalThis, 'Vue')
 const probe = mountComponent({ render() { return globalThis.Vue.h('i') } })
@@ -33,7 +33,7 @@ test('#7145 第一次才去讀；60 秒內直接用手上的，過了先用舊�
   const first = s.commandsFor(mate())
   assert.equal(typeof first.then, 'function')
   assert.deepEqual(await first, WANT)
-  s.pass(COMMANDS_FRESH_MS - 1)
+  s.pass(COMMANDS_REASK_MS - 1)
   assert.deepEqual(s.commandsFor(mate()), WANT)
   assert.equal(s.asked.length, 1)
   s.pass(1)
@@ -64,7 +64,7 @@ test('#7145 沒有清單記 60 秒；讀不到不記，下次再問', async () =
   assert.equal(await none.commandsFor(mate()), null)
   assert.equal(none.commandsFor(mate()), null)
   assert.equal(none.asked.length, 1)
-  none.pass(COMMANDS_FRESH_MS)
+  none.pass(COMMANDS_REASK_MS)
   await none.commandsFor(mate())
   assert.equal(none.asked.length, 2)
 
@@ -86,7 +86,7 @@ test('#7145 一直沒回應就算讀不到，不會卡住', async () => {
 test('#7145 舊清單在更新失敗時照用，不丟沒人接的錯誤', async () => {
   const s = setup(async n => { if (n > 1) throw new Error('壞了'); return LIST })
   await s.commandsFor(mate())
-  s.pass(COMMANDS_FRESH_MS)
+  s.pass(COMMANDS_REASK_MS)
   assert.deepEqual(s.commandsFor(mate()), WANT)
   await new Promise(r => setTimeout(r, 5))
   assert.deepEqual(s.commandsFor(mate()), WANT)

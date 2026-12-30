@@ -1,6 +1,7 @@
+import { sinceMs } from '../core/paced-query.mjs'
 import { partnerEngine } from './partner-ops.mjs'
 
-export const COMMANDS_FRESH_MS = 60_000
+export const COMMANDS_REASK_MS = 60_000
 export const COMMANDS_TIMEOUT_MS = 5_000
 
 const listOf = v => (Array.isArray(v) ? v : [])
@@ -32,7 +33,7 @@ export function createPartnerCommands({ api, selfNode, now = Date.now, timeoutMs
     const id = friend?.partnerId, mine = selfNode()
     if (!id || !mine || friend.node !== mine || friend.room === true || friend.modLoaded !== true || partnerEngine(friend) !== 'claude' || typeof api?.partnerCommandsLocal !== 'function') return null
     const old = kept.get(id)
-    if (old && now() - old.at < COMMANDS_FRESH_MS) return old.list
+    if (old && sinceMs(old.at, now()) < COMMANDS_REASK_MS) return old.list
     const fresh = ask(id)
     if (old?.list) return old.list
     return fresh.then(r => { if (r.error) throw r.error; return r.list })

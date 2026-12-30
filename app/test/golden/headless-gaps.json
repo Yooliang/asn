@@ -8,6 +8,10 @@
       "n": 2,
       "why": "同一行記錄，電腦版寫 ui.log、無畫面版寫自己的記錄檔"
     },
+    "bridge/command_list.rs": {
+      "n": 2,
+      "why": "輸入框打 / 的清單由這台的畫面來讀；無畫面版沒有輸入框"
+    },
     "bridge/core/roster_notice.rs": {
       "n": 1,
       "why": "給人看的一行：bridge.log 兩版都寫，ui.log 只有電腦版有"
