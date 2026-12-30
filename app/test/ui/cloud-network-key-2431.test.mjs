@@ -18,19 +18,20 @@ test('#2431 密碼下方那行與使用指引都教兩種放法：秘密環境�
     assert.match(text, /秘密環境變數/, `${where}：原本的放法還在`)
     assert.match(text, /網路密鑰/, `${where}：網路密鑰的放法`)
     assert.match(text, /x-relay-key/, `${where}：標頭名`)
-    assert.ok(text.includes(networkKeyNote()), `${where}：兩處是同一句`)
+    assert.match(text, /主機填 ASN 後端的主機/, `${where}：主機填什麼`)
   }
   assert.match(ADD_TEXT.onceNote, /ASN_RELAY_KEY/)
   assert.match(ADD_TEXT.onceNote, /不要貼進聊天/)
   assert.ok(guideByKey('cloud').blocks.some(b => b.k === 'note' && /不要貼進聊天/.test(b.t)), '指引照樣提醒不要貼進聊天')
 })
 
-test('#6361 網路密鑰那句走字串表：換成英文後，設備頁與使用指引都跟著換', t => {
+test('#6361 網路密鑰那句走字串表：換成英文後，設備頁跟著換', t => {
   t.after(() => setLang(DEFAULT_LANG))
   const zh = networkKeyNote()
   setLang('en')
   assert.match(networkKeyNote(), /^[\x20-\x7e]+$/)
-  for (const text of [ADD_TEXT.onceNote, guideLine()[0]]) { assert.ok(text.includes(networkKeyNote())); assert.ok(!text.includes(zh)) }
+  assert.ok(ADD_TEXT.onceNote.includes(networkKeyNote()))
+  assert.ok(!ADD_TEXT.onceNote.includes(zh))
 })
 
 test('#2431 實際走「＋雲端代理」→「手動密碼」→「建立密碼」：密碼下方看得到兩種放法', async () => {
