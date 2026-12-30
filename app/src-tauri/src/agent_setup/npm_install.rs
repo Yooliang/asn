@@ -52,6 +52,24 @@ pub fn of(tool: &str) -> Option<&'static NpmTool> {
     TOOLS.iter().find(|t| t.tool == tool)
 }
 
+pub fn latest_version(fetch: &dyn Fetch, npm: &NpmTool) -> Result<String, String> {
+    signed::latest(fetch, npm.package).map(|r| r.version).map_err(|e| e.raw)
+}
+
+pub fn updatable(tool: &str, found: Option<PathBuf>) -> bool {
+    of(tool).zip(found).is_some_and(|(npm, exe)| npm.owns(&exe))
+}
+
+impl NpmTool {
+    fn owns(&self, exe: &Path) -> bool {
+        let inside = |dir: &Path| self.package.split('/').fold(dir.join("node_modules"), |p, s| p.join(s));
+        if cfg!(windows) {
+            return exe.parent().is_some_and(|dir| inside(dir).is_dir());
+        }
+        std::fs::canonicalize(exe).is_ok_and(|real| real.ancestors().any(|dir| dir.ends_with(inside(Path::new("")))))
+    }
+}
+
 pub fn ready() -> bool {
     Here::find().is_some()
 }

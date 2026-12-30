@@ -198,6 +198,27 @@ fn _1918_windows_直接用_node_跑_npm_不經過命令列() {
     assert_eq!(npm_command(&node, &npm, false), Some((npm, None)));
 }
 
+#[test]
+fn _1918_查得到_npm_上的最新版_只有_npm_裝的那一份才由_asn_更新() {
+    let npm = of("pi").unwrap();
+    assert_eq!(latest_version(&Npm::real(), npm).unwrap(), "1.12.0");
+    assert!(latest_version(&Npm::real().change("/version", json!("1.13.0")), npm).is_err(), "簽章不對的版本號不拿來說有新版");
+    let dir = tempfile::tempdir().unwrap();
+    let root = if cfg!(windows) { dir.path().to_path_buf() } else { dir.path().join("lib") };
+    let inside = root.join("node_modules").join("@earendil-works").join("pi-coding-agent");
+    std::fs::create_dir_all(&inside).unwrap();
+    let (exe, alone) = (dir.path().join(program_file("pi")), dir.path().join("elsewhere").join(program_file("pi")));
+    std::fs::create_dir_all(alone.parent().unwrap()).unwrap();
+    std::fs::write(&alone, "").unwrap();
+    std::fs::write(inside.join("cli.js"), "").unwrap();
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(inside.join("cli.js"), &exe).unwrap();
+    assert!(updatable("pi", Some(exe.clone())), "npm 裝的");
+    for (tool, found, why) in [("pi", Some(alone), "別種方式裝的"), ("pi", None, "沒裝"), ("dsh", Some(exe.clone()), "別家的資料夾"), ("grok", Some(exe), "不走 npm 的")] {
+        assert!(!updatable(tool, found), "{why}：不由 ASN 更新");
+    }
+}
+
 struct Curl;
 
 impl Fetch for Curl {
