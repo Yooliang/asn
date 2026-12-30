@@ -195,6 +195,8 @@ export const CATALOG = {
   "install.yes_install": { "zh-Hant": "同意並安裝", "en": "Agree and install" },
   "install.yes_update": { "zh-Hant": "同意並更新", "en": "Agree and update" },
   "launch.model_not_taken": { "zh-Hant": "那台電腦現在不能替這一家選型號，會用它自己的設定", "en": "That computer can’t pick a model for this one right now. It will use its own setting." },
+  "launch.no_provider": { "zh-Hant": "這台現在沒有能開的廠牌", "en": "No provider can be started on this computer right now." },
+  "launch.provider_models": { "zh-Hant": "{label} 的型號", "en": "Models for {label}" },
   "launch_login.auto_back": { "zh-Hant": "登入好之後，這裡會自動回到廠牌列表。", "en": "Once you're signed in, this goes back to the providers by itself." },
   "launch_login.auto_back_there": { "zh-Hant": "那台回報登入好之後，這裡會自動回到廠牌列表。", "en": "Once that computer reports it's signed in, this goes back to the providers by itself." },
   "launch_login.back": { "zh-Hant": "〈 回廠牌列表", "en": "‹ Back to providers" },
