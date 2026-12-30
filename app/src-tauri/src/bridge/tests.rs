@@ -2821,7 +2821,7 @@ mod rooms_launch; mod room_backlog; mod headless_handoff_it;
 mod self_pull_it; mod owner_alias_5671_it; mod mail_spool_it;
 mod elevated_it; mod worker_cannot_start_7700_it; mod plain_fail_it;
 mod awaiting_it; mod owner_offline_7919_it; mod wake_mode_4814;
-mod rename_it; mod bell_pull_4927_it; mod link_ring_6221_it; mod roster_changed_3029_it; mod poll_offset_4927_it; mod slow_poll_6208_it; mod clock_back_7950_it; mod clock_back_8734_it; mod list_pace_8011_it;
+mod rename_it; mod bell_pull_4927_it; mod link_ring_6221_it; mod roster_changed_3029_it; mod poll_offset_4927_it; mod slow_poll_6208_it; mod clock_back_7950_it; mod clock_back_8734_it; mod list_pace_8011_it; mod roster_rest_8823_it;
 mod name_gate_it;
 mod directory_snapshot_it;
 mod close_known_it; mod archive_retry_5983_it; mod acp_admin_lazy_3952_it; mod identity_it; mod claim_it; mod reply_same_name_it; mod pending_unbound_it; mod corrlog_header_it; mod room_notice_absent_it; mod keyless_fill_it; mod launch_partner_id_it; mod launch_cancel_3891_it; mod rekey_followup_it; mod launch_guard_it; mod hold_forwards_it; mod launcher_reply_it; mod owner_replied_mark_it; mod pi_first_line_7849_it; mod nudge_address_it;
@@ -3025,18 +3025,16 @@ mod slash_it {
         std::fs::create_dir_all(&h.core.cfg.status_dir).unwrap();
         std::fs::write(status_path(h, sid), json!({"sessionId": sid, "at": T0, "state": "busy"}).to_string()).unwrap();
     }
-    /// 外掛回報
-    fn plugin_reply(h: &H, sid: &str, id: &str, ok: bool, detail: &str) {
+    pub(super) fn plugin_reply(h: &H, sid: &str, id: &str, ok: bool, detail: &str) {
         std::fs::write(status_path(h, sid), json!({"sessionId": sid, "at": T0, "state": "idle", "control": {"id": id, "ok": ok, "detail": detail}}).to_string()).unwrap();
     }
-    fn control_file(h: &H, sid: &str) -> Option<Value> {
+    pub(super) fn control_file(h: &H, sid: &str) -> Option<Value> {
         serde_json::from_str(&std::fs::read_to_string(h.work.path().join("control").join(format!("{sid}.json"))).ok()?).ok()
     }
     fn owner(n: u32, body: &str, to: &str) -> Value {
         mail(n, json!({"trust": "owner", "from_node": "T", "from_agent": PERSON, "sender_display": "擁有者", "body": body, "to_agent": to, "expects_reply": false}))
     }
-    // 上限 30 秒：條件一成立就返回，平常不會變慢；機器負載高時 4 秒不夠（#656）
-    async fn until(mut f: impl FnMut() -> bool) -> bool {
+    pub(super) async fn until(mut f: impl FnMut() -> bool) -> bool {
         for _ in 0..3000 {
             if f() {
                 return true;

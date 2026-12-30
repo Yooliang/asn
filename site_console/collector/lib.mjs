@@ -24,6 +24,7 @@ export function toCheck(node) {
     workflow: run?.workflow?.name ?? '',
     event: run?.event ?? '',
     round: node.checkSuite?.databaseId ?? 0,
+    triggeredAt: run?.createdAt ?? null,
     name: node.name ?? node.context ?? '',
     state: checkState(node),
     startedAt: node.startedAt ?? null,
@@ -49,33 +50,57 @@ export function latestChecks(checks) {
 }
 
 const AGGREGATE = /（彙總）|（合併比對）/;
-const WHOLE_WORKFLOW_GATES = new Set(['linux-build-gate', 'site-gate', 'wezterm-gate']);
-const aggregateBase = (name) => (name === 'smoke-ui-gate' ? 'smoke-ui' : WHOLE_WORKFLOW_GATES.has(name) ? name : AGGREGATE.test(name) ? name.replace(AGGREGATE, '').trim() : null);
+const SHOTS_SCOPE = '判斷是否動到畫面';
+const WHOLE_WORKFLOW_GATES = new Set(['linux-build-gate', 'node-test', 'site-gate', 'webapp-gate', 'console-gate', 'liff-gate', 'wezterm-gate']);
+const GATE_PARTS = new Map([
+  ['smoke-ui-gate', /^smoke-ui$/],
+  ['edge-functions', /^(scope|edge-functions-run)$/],
+  ['預覽站瀏覽器檢查', new RegExp(`^(預覽站瀏覽器檢查（.*|網頁版建置與瀏覽器檢查|${SHOTS_SCOPE})$`)],
+]);
+
+function partMatcher(gate) {
+  if (WHOLE_WORKFLOW_GATES.has(gate)) return () => true;
+  const listed = GATE_PARTS.get(gate);
+  if (listed) return (base) => listed.test(base);
+  const own = AGGREGATE.test(gate) && gate.replace(AGGREGATE, '').trim();
+  return own ? (base) => base === own || base === SHOTS_SCOPE : null;
+}
 
 export function settleAggregates(checks) {
   return checks.map((c) => {
-    const base = aggregateBase(c.name);
-    if (!base || c.state !== 'fail') return c;
-    const parts = WHOLE_WORKFLOW_GATES.has(c.name)
-      ? checks.filter((x) => x.workflow === c.workflow && x !== c)
-      : checks.filter((x) => x.workflow === c.workflow && x !== c && !aggregateBase(x.name) && splitShard(x.name).base === base);
+    const isPart = partMatcher(c.name);
+    if (!isPart || c.state !== 'fail') return c;
+    const parts = checks.filter((x) => x !== c && x.workflow === c.workflow && isPart(splitShard(x.name).base));
     if (parts.some((x) => x.state === 'fail')) return { ...c, state: 'skip' };
     if (parts.some((x) => x.state === 'cancel')) return { ...c, state: 'cancel' };
     return c;
   });
 }
 
-const flowOf = (c) => `${c.workflow}|${c.event}`;
+export const flowOf = ({ workflow, event }) => `${workflow}|${event}`;
+const RAN = new Set(['pass', 'fail', 'run', 'queue']);
+
+export function dropCancelledTwins(rounds) {
+  const twin = (r) => rounds.some((o) => RAN.has(o.state) && o.flow === r.flow && o.triggeredAt === r.triggeredAt);
+  return rounds.filter((r) => r.state !== 'cancel' || !r.triggeredAt || !twin(r));
+}
+
+const wholeState = (checks) => ['fail', 'cancel', 'run', 'queue', 'pass'].find((state) => checks.some((c) => c.state === state)) ?? 'skip';
+
 export function currentChecks(rawChecks) {
-  const last = new Map();
   const rounds = new Map();
   for (const c of rawChecks) {
-    const flow = flowOf(c);
-    last.set(flow, Math.max(last.get(flow) ?? 0, c.round));
-    rounds.set(`${flow}|${c.round}`, [...(rounds.get(`${flow}|${c.round}`) ?? []), c]);
+    const key = `${flowOf(c)}|${c.round}`;
+    rounds.set(key, [...(rounds.get(key) ?? []), c]);
   }
-  const settled = [...rounds.values()].flatMap((round) => settleAggregates(latestChecks(round)));
-  return settleAggregates(latestChecks(settled.filter((c) => c.state !== 'cancel' || !c.round || c.round === last.get(flowOf(c)))));
+  const kept = dropCancelledTwins([...rounds.values()].map((round) => {
+    const checks = settleAggregates(latestChecks(round));
+    return { id: round[0].round, flow: flowOf(round[0]), triggeredAt: round[0].triggeredAt, state: wholeState(checks), checks };
+  }));
+  const last = new Map();
+  for (const r of kept) last.set(r.flow, Math.max(last.get(r.flow) ?? 0, r.id));
+  const settled = kept.flatMap((r) => r.checks.filter((c) => c.state !== 'cancel' || !r.id || r.id === last.get(r.flow)));
+  return settleAggregates(latestChecks(settled));
 }
 
 export function tally(rawChecks) {

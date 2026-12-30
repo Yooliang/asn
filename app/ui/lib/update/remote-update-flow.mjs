@@ -1,11 +1,11 @@
-import { IDLE_POLL_MS, mineFromStatus, nextPollMs } from './remote-update.mjs'
+import { ACTIVE_POLL_MS, IDLE_POLL_MS, mineFromStatus, nextPollMs } from './remote-update.mjs'
 import { sinceMs } from '../core/paced-query.mjs'
 
 const ASK_AGAIN_MS = 30_000
 const markOf = u => `${u?.state ?? ''}\n${u?.detail ?? ''}`
 
-export function createRemoteUpdateFlow({ mine, errs, unread = { value: false }, api, errorText, isHidden, now = () => Date.now(), setTimer = (f, ms) => setTimeout(f, ms), clearTimer = id => clearTimeout(id), log = (...a) => console.warn(...a) }) {
-  let timer = null, requestedAt = 0, seq = 0
+export function createRemoteUpdateFlow({ mine, errs, unread = { value: false }, pace = null, api, errorText, isHidden, now = () => Date.now(), setTimer = (f, ms) => setTimeout(f, ms), clearTimer = id => clearTimeout(id), log = (...a) => console.warn(...a) }) {
+  let timer = null, requestedAt = 0, seq = 0, readAt = -Infinity, tells = false
   const hold = new Map(), errAt = new Map()
   const dropOldErrs = (next, at) => {
     for (const node of Object.keys(errs)) {
@@ -16,10 +16,11 @@ export function createRemoteUpdateFlow({ mine, errs, unread = { value: false }, 
     }
   }
   const refresh = async () => {
-    const at = ++seq
+    const at = ++seq, live = pace?.resuming() === true
     try {
-      const next = mineFromStatus(await api.remoteStatus())
-      if (at === seq) unread.value = false
+      const got = await api.remoteStatus()
+      const next = mineFromStatus(got)
+      if (at === seq) { unread.value = false; tells = live && got?.tells === true; readAt = now() }
       for (const [node, until] of hold) if (at < until) next[node] = mine.value[node]
       for (const [node, u] of Object.entries(next)) {
         const was = mine.value[node]
@@ -32,11 +33,13 @@ export function createRemoteUpdateFlow({ mine, errs, unread = { value: false }, 
       log('[ASN]', `remote update status unreadable: ${e?.message ?? e}`)
     }
   }
+  const pollMs = () => nextPollMs(mine.value, { hidden: isHidden(), requestedAt, now: now() })
+  const told = () => pace?.resuming() === true && tells && !unread.value && pollMs() !== ACTIVE_POLL_MS && sinceMs(readAt, now()) < pace.floor(IDLE_POLL_MS)
   const schedule = () => {
     if (timer !== null) { clearTimer(timer); timer = null }
-    const ms = nextPollMs(mine.value, { hidden: isHidden(), requestedAt, now: now() })
+    const ms = pollMs()
     if (ms == null) return
-    timer = setTimer(async () => { timer = null; await refresh(); schedule() }, ms)
+    timer = setTimer(async () => { timer = null; if (!told()) await refresh(); schedule() }, ms)
   }
   const request = async node => {
     const state = mine.value[node]?.state
@@ -65,17 +68,18 @@ export function createRemoteUpdateFlow({ mine, errs, unread = { value: false }, 
     return Object.hasOwn(mine.value, node)
   }
   const state = () => ({ mine: mine.value, errs, unread: unread.value })
-  const look = () => refresh().then(schedule)
+  const look = async ({ again = false } = {}) => { if (!(again && told())) await refresh(); schedule() }
   return { refresh, schedule, request, owns, state, look, idle: schedule }
 }
 
 export function remoteUpdatesFrom({ state, send, setTimer = (f, ms) => setTimeout(f, ms), clearTimer = id => clearTimeout(id) }) {
   let timer = null
   const idle = () => { if (timer !== null) { clearTimer(timer); timer = null } }
-  const look = () => {
+  const ask = op => {
     idle()
-    send({ op: 'remote-update-look' })
-    timer = setTimer(look, IDLE_POLL_MS)
+    send(op)
+    timer = setTimer(() => ask({ ...op, again: true }), IDLE_POLL_MS)
   }
+  const look = () => ask({ op: 'remote-update-look' })
   return { state: () => state() ?? { mine: {}, errs: {}, unread: false }, look, idle, request: node => send({ op: 'remote-update', node }) }
 }

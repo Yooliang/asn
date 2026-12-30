@@ -267,6 +267,13 @@ impl Core {
                 Err(why) => self.log.line(&format!("room={} #{} cannot be marked done in the ledger: {why}", slip.room, slip.seq)),
             }
         }
+        self.settle_commands().await;
+    }
+
+    async fn settle_commands(&mut self) {
+        let Some(po) = self.partner_ops.clone() else { return };
+        let over: Vec<String> = self.ledger.slips.iter().filter(|(id, s)| !s.handed && po.command_state(id) == Some(true)).map(|(id, _)| id.to_string()).collect();
+        self.ack_ids(&over).await;
     }
 
     async fn mark_done(&self, slip: &Slip) -> Result<(), String> {

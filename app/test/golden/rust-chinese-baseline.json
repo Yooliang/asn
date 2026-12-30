@@ -191,7 +191,7 @@
     "app/src-tauri/src/cell_macros.rs": 1,
     "app/src-tauri/src/cli/attach_cmd.rs": 22,
     "app/src-tauri/src/cli/avatar_cmd.rs": 27,
-    "app/src-tauri/src/cli/caller.rs": 34,
+    "app/src-tauri/src/cli/caller.rs": 33,
     "app/src-tauri/src/cli/card.rs": 24,
     "app/src-tauri/src/cli/card_request.rs": 31,
     "app/src-tauri/src/cli/claude_usage_cmd.rs": 7,
