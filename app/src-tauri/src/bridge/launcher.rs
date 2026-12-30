@@ -380,6 +380,7 @@ pub struct Launcher {
     names: Arc<dyn Fn() -> Option<Vec<String>> + Send + Sync>,
     tx: mpsc::UnboundedSender<Launched>,
     handed: Handed,
+    resumed: Mutex<crate::key_tables::RequestIdSet>,
     inflight: Mutex<HashSet<String>>,
     reopen: self_verify::Reopen,
     warned: Mutex<String>,
@@ -406,7 +407,7 @@ impl Launcher {
         let results = ResultOutbox::new(relay.clone(), log.clone(), Some(work_dir.join("unsent-launch-results.json")));
         let l = Launcher {
             results,
-            handed: Handed::of(Some(&work_dir)), relay, log, work_dir, env, names, tx, inflight: Mutex::new(HashSet::new()), reopen: Default::default(), warned: Mutex::new(String::new()), inherit: Mutex::new(None), cancel: Default::default(),
+            handed: Handed::of(Some(&work_dir)), resumed: Mutex::default(), relay, log, work_dir, env, names, tx, inflight: Mutex::new(HashSet::new()), reopen: Default::default(), warned: Mutex::new(String::new()), inherit: Mutex::new(None), cancel: Default::default(),
             confirm_ms: timing.0, late_ms: timing.1, poll_ms: timing.2, bg_model_grace_ms,
         };
         (Arc::new(l), rx)
@@ -558,8 +559,9 @@ impl Launcher {
         self.results.resend();
         for l in v.get("launches").and_then(Value::as_array).cloned().unwrap_or_default() {
             match self.handed.got(&l, asked, &unsent) {
-                Got::Do => self.begin(l).await,
                 Got::Had => {}
+                _ if self.is_resumed(&l) => self.report_still_waiting(&l).await,
+                Got::Do => self.begin(l).await,
                 Got::Refuse(why) => self.report(&l, "failed", why).await,
             }
         }
@@ -781,6 +783,7 @@ pub(crate) mod cancel;
 mod fresh;
 mod open_titles; pub use open_titles::open_titles;
 mod late;
+mod late_keep;
 mod self_verify;
 mod remember;
 mod hints;
