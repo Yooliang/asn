@@ -17,10 +17,6 @@ export const sinceErrorKind = raw => (isConnectFailed(raw) ? 'offline' : 'fail')
 const jsonOf = v => { try { return JSON.stringify(v) } catch { return String(v) } }
 const fail = (kind, text) => ({ ok: false, kind, text })
 
-/**
- * 送出一次重新起算。回 { ok: true, sinceAt（毫秒）, text } 或 { ok: false, kind: 'fail' | 'offline', text }；不丟錯。
- * api 要有 partnerUsageSince（lib/core/tauri.mjs 的 transport）；沒有（舊的傳輸層）就說要先更新。
- */
 export async function runSince({ api, friend, now = Date.now, log = (...a) => console.info('[ASN]', ...a) } = {}) {
   if (!friend?.partnerId || !friend?.node) { log('[用量] 重新起算：夥伴沒有代號或節點'); return fail('fail', TEXT.failNoPartner) }
   if (typeof api?.partnerUsageSince !== 'function') { log('[用量] 重新起算：這個畫面還沒有接上命令'); return fail('fail', TEXT.failNoApi) }

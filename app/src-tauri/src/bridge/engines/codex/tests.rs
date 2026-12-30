@@ -75,3 +75,16 @@ fn 找_codex_測試用腳本與指定執行檔() {
     assert_eq!(resolve_codex(&env(&[("IRORI_CODEX_BIN", "/opt/codex")])), CodexBin { command: "/opt/codex".into(), pre: vec![] });
     assert_eq!(resolve_codex(&env(&[("PATH", "")])).command, "codex");
 }
+
+#[test]
+fn 接自己供應商不用登入_9174() {
+    let own = json!({"account": null, "requiresOpenaiAuth": false});
+    assert!(!login_required(&own));
+    assert!(!has_account(&own));
+    assert!(login_required(&json!({"account": null, "requiresOpenaiAuth": true})));
+    assert!(login_required(&json!({"account": null})));
+    assert!(login_required(&json!({})));
+    let logged = json!({"account": {"type": "chatgpt"}, "requiresOpenaiAuth": true});
+    assert!(!login_required(&logged));
+    assert!(has_account(&logged));
+}
