@@ -28,6 +28,6 @@ impl PartnerOps {
             return false;
         }
         let os = self.env.os();
-        crate::launch::live_process::session_holders(os, &os.processes(), &console::read_sessions(&self.dirs.sessions), conversation, None).is_empty() && self.still_open_note(t).is_none()
+        crate::launch::live_process::session_holders(os, &os.processes(), &console::read_every_session(&self.dirs.sessions), conversation, None).is_empty() && self.still_open_note(t).is_none()
     }
 }

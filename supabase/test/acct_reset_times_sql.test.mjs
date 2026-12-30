@@ -68,8 +68,7 @@ const T1 = 'aaaaaaaa-0000-0000-0000-000000000001'
 const U1 = '11111111-1111-1111-1111-111111111111'
 
 async function setup({ apply = true } = {}) {
-  const db = track(new PGlite())
-  await db.exec(`create role service_role; create role anon; create role authenticated; create schema relay;
+  const steps = [`create role service_role; create role anon; create role authenticated; create schema relay;
     create table relay.tenants(id uuid primary key, owner_user uuid);
     create table relay.nodes(id text primary key, tenant_id uuid, status text default 'active', role text default 'member', owner_user uuid, bell_topic text, unique (tenant_id, id));
     create table relay.asn_presence(node text, updated_at timestamptz default now());
@@ -77,14 +76,9 @@ async function setup({ apply = true } = {}) {
       select p_user is not null and exists (select 1 from relay.nodes n join relay.tenants t on t.id = n.tenant_id
         where n.id = p_node and n.status = 'active' and n.owner_user = p_user and t.owner_user = p_user) $$;
     insert into relay.tenants values ('${T1}', '${U1}');
-    insert into relay.nodes(id, tenant_id, role, owner_user, bell_topic) values ('W', '${T1}', 'member', '${U1}', 'bell-W'), ('H', '${T1}', 'owner', '${U1}', 'bell-H'), ('Q', '${T1}', 'member', '${U1}', 'bell-Q');`)
-  await db.exec(base)
-  for (const p of prior) await db.exec(p)
-  await db.exec(roster)
-  await db.exec(lock)
-  await db.exec(gem)
-  if (apply) await db.exec(mig)
-  return db
+    insert into relay.nodes(id, tenant_id, role, owner_user, bell_topic) values ('W', '${T1}', 'member', '${U1}', 'bell-W'), ('H', '${T1}', 'owner', '${U1}', 'bell-H'), ('Q', '${T1}', 'member', '${U1}', 'bell-Q');`, base, ...prior, roster, lock, gem]
+  if (apply) steps.push(mig)
+  return track(await PGlite.after(steps))
 }
 const fnDef = async (db, name) => (await db.query(`select pg_get_functiondef(p.oid) d from pg_proc p join pg_namespace s on s.oid = p.pronamespace where s.nspname = 'public' and p.proname = $1`, [name])).rows.map(r => r.d).join('\n')
 const overloads = async (db, name) => (await db.query(`select count(*)::int c from pg_proc p join pg_namespace s on s.oid = p.pronamespace where s.nspname = 'public' and p.proname = $1`, [name])).rows[0].c

@@ -23,7 +23,7 @@ pub(super) fn is_partner_window(profile: &str, kind: &str) -> bool {
 }
 
 pub(super) fn wraps_exit(profile: &str, kind: &str) -> bool {
-    is_partner_window(profile, kind) || crate::vendor_adapter::for_asn_terminal(profile).is_some()
+    is_partner_window(profile, kind) || crate::vendor_adapter::for_asn_terminal(profile).is_some_and(|v| v.terminal_keeps_exit())
 }
 
 pub(super) fn is_launch_row(id: &str, title: &str, profile: &str, kind: &str, typed: &str) -> bool {
@@ -48,10 +48,10 @@ fn engine_root(os: &dyn switch::Os, pid: u32) -> Option<(&'static str, u32)> {
 }
 
 impl<R: Runner, F: Fs> TermService<R, F> {
-    /// 記下夥伴窗開成的時間
     pub(super) fn note_opened(&self, id: &str) {
         let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0);
         self.inner.lock().unwrap().opened_ms.insert(id.to_string(), now);
+        self.remember_opened(id);
     }
 
     fn opened_at(&self, id: &str) -> Option<u64> {
@@ -75,7 +75,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
     fn found_row(&self, wanted: impl Fn(&Session) -> bool) -> Result<Option<(String, String)>, String> {
         let names: Vec<(String, String)> = {
             let g = self.inner.lock().unwrap();
-            g.sessions.iter().filter(|s| wanted(s)).filter_map(|s| partner_label(&s.id, &s.title).map(|l| (s.id.clone(), l.to_string()))).collect()
+            self.own_rows(&g).filter(|s| wanted(s)).filter_map(|s| partner_label(&s.id, &s.title).map(|l| (s.id.clone(), l.to_string()))).collect()
         };
         if names.is_empty() {
             return Ok(None);
