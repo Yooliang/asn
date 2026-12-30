@@ -158,3 +158,95 @@ async fn _1918_核對金鑰的途中按了移除_金鑰和餘額都不寫回去(
     desk.save(KEY, NOW).await.unwrap();
     assert_eq!(vault.read().as_deref(), Some(KEY), "之後再加照常存得進去");
 }
+
+struct Full;
+impl Vault for Full {
+    fn supported(&self) -> bool {
+        false
+    }
+    fn read(&self) -> Option<String> {
+        None
+    }
+    fn write(&self, _key: &str) -> Result<(), String> {
+        Err("vault is full".into())
+    }
+    fn delete(&self) {}
+}
+
+#[tokio::test]
+async fn _1918_存不進憑證管理員就說沒存成_不留餘額_不支援的電腦照實說() {
+    let (s, last) = (site(200, documented()), Mutex::default());
+    let desk = Desk { vault: &Full, url: &s.url, last: &last };
+    assert_eq!(desk.save(KEY, NOW).await, Err(NOT_SAVED));
+    assert!(last.lock().unwrap().read.is_none());
+    assert_eq!(desk.view(NOW), json!({ "supported": false, "has_key": false, "balance": null, "failure": null }));
+}
+
+async fn asked(s: &Site) {
+    while s.seen.lock().unwrap().is_empty() {
+        tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+    }
+}
+
+#[tokio::test]
+async fn _1918_兩次讀或兩次存_慢的那一次不蓋掉後來的() {
+    let newer = json!({ "is_available": true, "balance_infos": [{ "currency": "CNY", "total_balance": "7.00" }] });
+    let (slow, quick) = (site(200, documented()), site(200, newer.clone()));
+    let (vault, last) = (Drawer(StdMutex::new(Some(KEY.into()))), Mutex::default());
+    let desk = |s: &'static str| Desk { vault: &vault, url: s, last: &last };
+    let (slow_desk, quick_desk) = (desk(slow.url.clone().leak()), desk(quick.url.clone().leak()));
+    let held = slow.page.lock().unwrap();
+    let after = async {
+        asked(&slow).await;
+        quick_desk.read(NOW).await.unwrap();
+        drop(held);
+    };
+    let (first, ()) = tokio::join!(slow_desk.read(NOW), after);
+    first.unwrap();
+    assert_eq!(slow_desk.view(NOW)["balance"]["amounts"], json!([{ "currency": "CNY", "left": "7.00" }]));
+
+    slow.seen.lock().unwrap().clear();
+    let held = slow.page.lock().unwrap();
+    let after = async {
+        asked(&slow).await;
+        quick_desk.save("sk-second", NOW).await.unwrap();
+        drop(held);
+    };
+    let (first, ()) = tokio::join!(slow_desk.save("sk-first", NOW), after);
+    assert_eq!((first, vault.read().as_deref()), (Err(NOT_SAVED), Some("sk-second")));
+}
+
+#[test]
+fn _1918_存_讀_移除_成功或失敗_記錄和交給畫面的都沒有金鑰() {
+    let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+    let key = "sk-fake-9f3a7c21";
+    let (shown, logs) = crate::elog::capture(|| {
+        rt.block_on(async {
+            let echo = json!({ "error": { "message": format!("bad key {key}") } });
+            let (s, vault, last) = (site(200, documented()), Drawer(Default::default()), Mutex::default());
+            let desk = Desk { vault: &vault, url: &s.url, last: &last };
+            let mut shown = vec![];
+            for (status, body) in [(401, echo.clone()), (500, echo.clone()), (200, echo), (200, documented())] {
+                *s.page.lock().unwrap() = (status, body.to_string());
+                shown.push(format!("{:?}", desk.save(key, NOW).await));
+                shown.push(format!("{:?} {}", desk.read(NOW).await, desk.view(NOW)));
+            }
+            assert_eq!(vault.read().as_deref(), Some(key), "最後一次要真的存進去，後面的讀才帶著金鑰");
+            for (status, body) in [(401, json!({ "key": key })), (200, json!({ "key": key }))] {
+                *s.page.lock().unwrap() = (status, body.to_string());
+                shown.push(format!("{:?} {}", desk.read(NOW).await, desk.view(NOW)));
+            }
+            shown.push(format!("{:?}", Desk { vault: &vault, url: "http://127.0.0.1:9/user/balance", last: &last }.read(NOW).await));
+            shown.push(format!("{:?}", Desk { vault: &Full, url: &s.url, last: &last }.save(&format!("{key} x"), NOW).await));
+            *s.page.lock().unwrap() = (200, documented().to_string());
+            shown.push(format!("{:?}", Desk { vault: &Full, url: &s.url, last: &last }.save(key, NOW).await));
+            desk.forget();
+            shown.push(format!("{:?} {}", desk.read(NOW).await, desk.view(NOW)));
+            shown
+        })
+    });
+    assert!(logs.len() >= 7, "每種失敗都要有記錄可查：{logs:?}");
+    for line in shown.iter().chain(&logs) {
+        assert!(!line.contains(key), "{line}");
+    }
+}

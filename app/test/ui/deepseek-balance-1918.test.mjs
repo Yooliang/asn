@@ -1,11 +1,16 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
 import { REREAD_MS, createDeepseekBalance, failText, balanceStale, normalizeDeepseek } from '../../ui/lib/account/deepseek-balance.mjs'
 import { QUOTA_TEXT } from '../../ui/lib/account/quota-readers.mjs'
 import { t } from '../../ui/lib/i18n/t.mjs'
 import { SettingsPanel } from '../../ui/lib/settings/settings-panel.mjs'
 import { withIdentity } from '../helpers/with-identity.mjs'
 import { assertNoEl, mountComponent } from '../helpers/render.mjs'
+import { injectSource, tableFor } from '../smoke/smoke-inject.mjs'
+import quotaMove from '../smoke/probes/quotaMove.mjs'
+import { formatCheckTime } from '../../ui/lib/update/update.mjs'
 
 const KEY = 'sk-test-not-a-real-key'
 const READ_AT = '2026-12-27T05:00:00Z'
@@ -53,6 +58,10 @@ test('#1918 DeepSeek 餘額：金鑰交出去後不留在狀態、訊息與記�
   const none = make({})
   assert.equal(await none.ui.saveKey('  '), false)
   assert.deepEqual(none.calls, [])
+  assert.deepEqual([none.ui.state.note, none.ui.state.noteFail], [t('deepseek.fail_bad_key'), true], '空的也要說一聲')
+  const unread = make({ deepseek_balance_get: new Error('vault locked') })
+  await unread.ui.load()
+  assert.ok(JSON.stringify(unread.logs).includes('vault locked'))
 })
 
 test('#1918 DeepSeek 餘額：移除要按兩次', async () => {
@@ -97,6 +106,8 @@ test('#1918 DeepSeek 餘額（設定頁）：幾種幣別各寫各的，不加�
   await shown(reply(), {}, (m, row) => {
     assert.equal(row.querySelector('[data-balance]').textContent, t('deepseek.left', { amounts: '110.00 CNY · 0.50 USD' }))
     assert.ok(!row.textContent.includes(t('deepseek.used_up')))
+    assert.ok(row.textContent.includes(t('deepseek.read_at', { time: formatCheckTime(Date.parse(READ_AT)) })), row.textContent)
+    assert.ok(!row.querySelector('input') && !m.findByText(t('deepseek.key_open')), '有金鑰就不放加金鑰的地方')
   })
   await shown(reply({ balance: { usable: false, amounts: [{ currency: 'CNY', left: '0.03' }], read_at: READ_AT } }), {}, (m, row) => {
     assert.ok(row.querySelector('.asn-status.k-warn').textContent.includes(t('deepseek.used_up')))
@@ -135,4 +146,38 @@ test('#1918 DeepSeek 餘額（設定頁）：按了才展開金鑰欄、存好�
     assert.ok(!row.querySelector('button'))
     assertNoEl(m, 'li[data-reader="deepseek"] input')
   })
+})
+
+test('#1918 DeepSeek 餘額（設定頁）：忙的時候鈕都灰，按過一次移除鈕寫確認字，沒成功的話用紅字', async () => {
+  const off = row => [...row.querySelectorAll('button')].map(b => b.disabled)
+  await shown(reply(), { busy: true }, (m, row) => assert.deepEqual(off(row), [true, true]))
+  await shown(reply(), {}, (m, row) => {
+    assert.deepEqual(off(row), [false, false])
+    assert.ok(row.textContent.includes(t('deepseek.key_remove')))
+  })
+  await shown(reply(), { confirm: true }, (m, row) => assert.ok(row.textContent.includes(t('deepseek.key_remove_confirm'))))
+  await shown(EMPTY, {}, async (m, row) => {
+    await m.trigger(m.findByText(t('deepseek.key_open')), 'click'); await m.nextTick()
+    assert.deepEqual(off(row), [false])
+    m.deepseek.busy = true; await m.nextTick()
+    assert.deepEqual(off(row), [true])
+  })
+  for (const [noteFail, kind] of [[true, 'k-fail'], [false, 'k-ok']]) {
+    await shown(EMPTY, { note: '一句話', noteFail }, (m, row) => assert.ok(row.querySelector(`.asn-status.${kind}`)?.textContent.includes('一句話'), kind))
+  }
+})
+
+test('#1918 DeepSeek 餘額（整頁）：打開這台的詳情才讀，十分鐘內再打開不重讀，過了十分鐘才再讀一次', () => {
+  const scenario = quotaMove.scenarios.find(x => x.name === 'list-quota-device')
+  const given = { balance: { usable: true, amounts: [CNY, USD] }, after: [0, 9.9, 0.2], back: '.dv-back' }
+  const page = o => {
+    const r = spawnSync(process.execPath, [fileURLToPath(new URL('../helpers/deepseek-page.mjs', import.meta.url)), JSON.stringify({ ...given, ...o })], { input: injectSource(tableFor(scenario)), encoding: 'utf8', timeout: 90_000 })
+    assert.equal(r.status, 0, r.stderr)
+    return JSON.parse(r.stdout)
+  }
+  const seen = page({})
+  assert.equal(seen.beforeOpen, 0, '還沒打開就不讀')
+  assert.deepEqual(seen.opens.map(o => o.reads), [1, 1, 2])
+  for (const o of seen.opens) assert.ok(o.text.includes('110.00 CNY · 0.50 USD'), o.text)
+  assert.deepEqual(page({ phone: true }).asked, [], '手機開同一頁不問')
 })
