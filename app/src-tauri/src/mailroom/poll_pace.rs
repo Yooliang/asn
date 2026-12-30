@@ -74,6 +74,13 @@ impl Tempo {
         }
     }
 
+    fn screen_mail(&self) -> Duration {
+        match self.mail {
+            Some(until) if self.slow && self.caught && self.bell && until > Instant::now() => MAIL_FLOOR,
+            _ => MAIL_SLOW,
+        }
+    }
+
     fn mail_next(&self, plain: Instant, from: Instant) -> Instant {
         match self.mail {
             Some(until) if self.bell => plain.max(until.min(from + self.span(MAIL_FLOOR))),
@@ -171,7 +178,8 @@ impl PollPace {
     }
 
     pub(crate) fn screen_stale(&self, base: Duration) -> Duration {
-        if self.tempo.borrow().slow { base + MAIL_SLOW } else { base }
+        let t = self.tempo.borrow();
+        if t.slow { base + t.screen_mail() } else { base }
     }
 }
 
@@ -256,6 +264,7 @@ impl PollWatch {
                     }
                     if now.caught {
                         pace["resume_ms"] = serde_json::json!(RESUME_EVERY.as_millis() as u64);
+                        pace["mail_ms"] = serde_json::json!(now.screen_mail().as_millis() as u64);
                     }
                     screen(pace);
                 } else if told {
