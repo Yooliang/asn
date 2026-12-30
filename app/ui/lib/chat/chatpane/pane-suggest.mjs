@@ -1,9 +1,9 @@
 import { applyMention, mentionOptions, mentionQuery } from '../mention.mjs'
+import { t } from '../../i18n/t.mjs'
 import { SLASH_TEXT, SLASH_WAIT_MS, applySlash, slashDone, slashOptions, slashQuery } from '../slash.mjs'
 import { partnerEngine } from '../../partner/partner-ops.mjs'
 
 const { ref, watch, nextTick } = Vue
-const MENTION_PICK = '選擇要點名的成員'
 
 export function usePaneSuggest({ props, draft, composeEl, isRoom, replying, termCompose }) {
   const mention = ref(null)
@@ -21,7 +21,7 @@ export function usePaneSuggest({ props, draft, composeEl, isRoom, replying, term
 
   function openAt() {
     const q = mentionQuery(draft.value, caretAt(), props.friend?.mentionable), options = q ? mentionOptions(props.friend?.mentionable, q.query) : []
-    show(q && options.length ? { kind: 'at', title: MENTION_PICK, q, options: options.map(o => ({ ...o, id: o.label, value: o.label })), idx: 0 } : null)
+    show(q && options.length ? { kind: 'at', title: t('mention.pick'), q, options: options.map(o => ({ ...o, id: o.label, value: o.label })), idx: 0 } : null)
   }
   function openSlash() {
     const q = canSlash() ? slashQuery(draft.value, caretAt()) : null, mine = ++asked

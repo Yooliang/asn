@@ -1,11 +1,15 @@
+import { t } from '../i18n/t.mjs'
+
 export const SLASH_TEXT = Object.freeze({
-  pick: '選擇指令',
-  models: '可以切換的模型',
-  loading: '正在讀取…',
-  failed: '讀不到指令清單，可以直接打完送出',
-  retry: '重試',
+  get pick() { return t('slash.pick') },
+  get models() { return t('slash.models') },
+  get loading() { return t('slash.loading') },
+  get failed() { return t('slash.failed') },
+  get retry() { return t('slash.retry') },
 })
-export const SLASH_GROUPS = Object.freeze([['builtin', '內建'], ['user', '我自己的'], ['plugin', '外掛'], ['mcp', 'MCP'], ['other', '其他']])
+export const SLASH_GROUPS = Object.freeze([
+  ['builtin', () => t('slash.group_builtin')], ['user', () => t('slash.group_mine')], ['plugin', () => t('slash.group_plugin')], ['mcp', () => 'MCP'], ['other', () => t('slash.group_rest')],
+])
 export const SLASH_WAIT_MS = 300
 
 const NAME = /^[A-Za-z0-9:_-]{0,64}$/
@@ -41,7 +45,7 @@ export function slashOptions(list, q) {
   const rows = (list.commands ?? []).filter(c => c.name.toLowerCase().includes(word))
     .map((c, i) => ({ id: `/${c.name}`, label: `/${c.name}`, value: c.name, desc: c.description ?? '', group: groupOf(c.source), by: [word ? rank(c.name.toLowerCase(), word) : 0, i] }))
     .sort((a, b) => a.by[0] - b.by[0] || a.group - b.group || a.by[1] - b.by[1])
-  return rows.map(({ by, group, ...o }, i) => ({ ...o, head: !word && rows[i - 1]?.group !== group ? SLASH_GROUPS[group][1] : '' }))
+  return rows.map(({ by, group, ...o }, i) => ({ ...o, head: !word && rows[i - 1]?.group !== group ? SLASH_GROUPS[group][1]() : '' }))
 }
 
 export function applySlash(text, q, value) {

@@ -57,7 +57,7 @@ static TOLD: Mutex<Option<SessionIdTable<&'static str>>> = Mutex::new(None);
 fn tell_once(sid: &str, why: &'static str) {
     let mut g = TOLD.lock().unwrap_or_else(|e| e.into_inner());
     if g.get_or_insert_with(Default::default).insert(sid.to_string(), why) != Some(why) {
-        elog!("[指令清單] {why}，當作沒有清單；對話編號長度 {}", sid.len());
+        elog!("[command list] {why}, treated as no list; session id length {}", sid.len());
     }
 }
 
@@ -75,13 +75,13 @@ pub fn read(dir: &Path, sid: &str) -> Option<CommandList> {
     }
     let path = dir.join(format!("{sid}.json"));
     if std::fs::metadata(&path).ok()?.len() > MAX_BYTES {
-        tell_once(sid, "快照檔太大");
+        tell_once(sid, "snapshot too large");
         return None;
     }
     let v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&path).ok()?).ok()?;
     let version = v.get("v").and_then(serde_json::Value::as_u64)?;
     if version > VERSION {
-        tell_once(sid, "外掛寫的格式比這一版 ASN 新");
+        tell_once(sid, "snapshot format is newer than this ASN");
     }
     if version != VERSION {
         return None;

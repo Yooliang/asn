@@ -89,8 +89,8 @@ fn _7145_太大或格式太新_只記一次紀錄() {
             assert_eq!((read(d.path(), big), read(d.path(), new)), (None, None));
         }
     });
-    assert_eq!(logs.iter().filter(|l| l.contains("快照檔太大")).count(), 1, "{logs:?}");
-    assert_eq!(logs.iter().filter(|l| l.contains("比這一版 ASN 新")).count(), 1, "{logs:?}");
+    assert_eq!(logs.iter().filter(|l| l.contains("snapshot too large")).count(), 1, "{logs:?}");
+    assert_eq!(logs.iter().filter(|l| l.contains("newer than this ASN")).count(), 1, "{logs:?}");
 }
 
 #[test]

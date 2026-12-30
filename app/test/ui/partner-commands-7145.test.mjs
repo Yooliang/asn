@@ -70,16 +70,16 @@ test('#7145 沒有清單記 60 秒；讀不到不記，下次再問', async () =
 
   const bad = setup(async n => { if (n === 1) throw new Error('壞了'); return LIST })
   await assert.rejects(bad.commandsFor(mate()), /壞了/)
-  assert.deepEqual(bad.logs, ['讀不到夥伴的指令清單：壞了'])
+  assert.deepEqual(bad.logs, ['partner command list unreadable: 壞了'])
   assert.deepEqual(await bad.commandsFor(mate()), WANT)
 })
 
 test('#7145 一直沒回應就算讀不到，不會卡住', async () => {
   const s = setup(() => new Promise(() => {}), { timeoutMs: 5 })
-  await assert.rejects(s.commandsFor(mate()), /等太久/)
+  await assert.rejects(s.commandsFor(mate()), /timed out/)
   const again = s.commandsFor(mate())
   assert.equal(s.asked.length <= 2, true)
-  await assert.rejects(again, /等太久/)
+  await assert.rejects(again, /timed out/)
   assert.equal(s.asked.length, 2, '逾時之後再打字會重問')
 })
 

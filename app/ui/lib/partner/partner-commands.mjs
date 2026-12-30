@@ -20,9 +20,9 @@ export function createPartnerCommands({ api, selfNode, now = Date.now, timeoutMs
       return { list }
     })
     let timer
-    const late = new Promise((_, no) => { timer = setTimeout(() => no(new Error('等太久沒有回應')), timeoutMs) })
+    const late = new Promise((_, no) => { timer = setTimeout(() => no(new Error('timed out')), timeoutMs) })
     return Promise.race([work, late]).catch(e => {
-      log(`讀不到夥伴的指令清單：${String(e?.message ?? e)}`)
+      log(`partner command list unreadable: ${String(e?.message ?? e)}`)
       return { error: e }
     }).finally(() => { clearTimeout(timer); asking.delete(id) })
   }
