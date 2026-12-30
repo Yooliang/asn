@@ -3123,7 +3123,7 @@ export function noteQuota(name, windows, now = Date.now()) {
     window: w.window, left_pct: Math.round(100 - w.used), read_at: new Date(now).toISOString(),
     ...(Number.isFinite(w.until) && w.until > now ? { resets_at: new Date(w.until).toISOString() } : {}),
   }))
-  const kept = q => !rows.some(r => r.window === q.window) && !(Date.parse(q.resets_at) <= now)
+  const given = new Set(rows.map(r => r.window)), kept = q => !given.has(q.window) && !(Date.parse(q.resets_at) <= now)
   if (rows.length) change(name, old => ({ ...old, quota: [...(old.quota ?? []).filter(kept), ...rows] }))
 }
 
