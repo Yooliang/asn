@@ -44,6 +44,11 @@ const RUNNERS = {
   },
   'poll.py': (work, extra) => work(async () => { const r = await runPython([path.join(d, 'poll.py')], envOf(extra)); assert.equal(r.status, 0, r.stdout + r.stderr) }),
 }
+function fastTicks() {
+  const fast = path.join(d, 'fast.mjs')
+  fs.writeFileSync(fast, 'const real = setInterval\nglobalThis.setInterval = (run, ms, ...more) => real(run, ms === 60_000 ? 200 : ms, ...more)\n')
+  return fast
+}
 const mine = async () => (await w.ok('list', get(phone))).members.find(m => m.id === CLD)?.agents[0]
 
 test('Claude Code 2.1.358 真的交出來的內容：做完一輪記下型號、資料夾、開始時間、上下文與累積用量；失敗的那一輪不洗掉', async () => {
@@ -60,10 +65,12 @@ test('Claude Code 2.1.358 真的交出來的內容：做完一輪記下型號、
 test('累積用量：同一則回覆寫成好幾行只算一次，子代理另外算，收拾過幾次也記', async () => {
   const said = REAL.ok.transcript.findLast(r => r.type === 'assistant' && r.message?.usage)
   const again = { ...said, uuid: 'again' }, side = { ...said, uuid: 'side', isSidechain: true, message: { ...said.message, id: 'msg_side' } }
+  const empty = { type: 'assistant', uuid: 'empty', message: { id: 'msg_empty', model: '<synthetic>', usage: { input_tokens: 0, output_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 } } }
   const dir = path.join(d, 'transcript', 'subagents')
   fs.mkdirSync(dir, { recursive: true })
   fs.writeFileSync(path.join(dir, 'agent-a1.jsonl'), JSON.stringify({ type: 'assistant', message: { id: 'msg_sub', usage: { input_tokens: 10, cache_creation_input_tokens: 20, cache_read_input_tokens: 999, output_tokens: 3 } } }) + '\n')
-  await hook('ok', [again, side, { type: 'system', subtype: 'compact_boundary' }])
+  await hook('ok', [again, side, { type: 'system', subtype: 'compact_boundary' }, empty])
+  assert.equal(saved().context_used, 6500, 'Claude Code 自己補的那一行沒有用量，不當成 0')
   const { new_tokens, output_tokens, cache_read_tokens, sub_tokens, compact } = saved().usage
   assert.deepEqual([new_tokens, output_tokens, cache_read_tokens, sub_tokens, compact], [1500, 7, 5000, 33, 1])
 })
@@ -82,6 +89,26 @@ test('report.mjs：別家自己填；參數不對就說清楚、不改檔', asyn
     assert.ok(r.stderr.trim(), args.join(' '))
   }
   assert.equal(JSON.stringify(saved()), was)
+})
+
+test('名單：不知道上限就只寫用了多少，不寫百分比', async () => {
+  assert.equal((await report('usage', '--context-used', '50')).status, 0)
+  const relay = await fakeRelay({ partner_claim: () => [200, { partner_id: 'p_one' }] })
+  try {
+    await RUNNERS['recv.mjs'](() => until('名單', () => relay.of('roster').length), { ASN_RELAY_URL: relay.url })
+    const [row] = relay.of('roster')[0].body.agents
+    assert.deepEqual([row.context_used, 'context_limit' in row, 'context_pct' in row], [50, false, false])
+  } finally { relay.close() }
+})
+
+test('額度：住好幾位時送最新讀到的那份，沒變不會每一輪都送', async () => {
+  const env = envOf({ ASN_CLOUD_NAMES: '小雲,小雨' })
+  for (const [name, used] of [['小雨', '34'], ['小雲', '12']]) assert.equal((await runNode([path.join(d, 'report.mjs'), 'quota', '--as', name, '--weekly-used', used], env)).status, 0)
+  const relay = await fakeRelay({ partner_claim: () => [200, { partner_id: 'p_one' }] })
+  try {
+    await RUNNERS['recv.mjs'](() => until('名單送了四次', () => relay.of('roster').length >= 4), { ASN_CLOUD_NAMES: '小雲,小雨', ASN_RELAY_URL: relay.url, ASN_CLOUD_VENDOR: 'claude', ASN_CLOUD_ACCOUNT: 'cloud@x.y', NODE_OPTIONS: `--import=${pathToFileURL(fastTicks())}` })
+    assert.deepEqual(relay.of('acct_report').map(c => c.body.accounts[0].windows.map(w => w.left_pct)), [[88]])
+  } finally { relay.close() }
 })
 
 for (const [file, start] of Object.entries(RUNNERS)) {
@@ -124,23 +151,28 @@ test('額度：狀態列交來的數字記下來，回報到主人的帳號卡',
 test('recv.mjs：名單每一輪都送，累積用量沒變就不重送；沒寫是哪個帳號，額度就不送', async () => {
   await hook('ok')
   await report('quota', '--weekly-used', '12')
-  const fast = path.join(d, 'fast.mjs')
-  fs.writeFileSync(fast, 'const real = setInterval\nglobalThis.setInterval = (run, ms, ...more) => real(run, ms === 60_000 ? 200 : ms, ...more)\n')
   const relay = await fakeRelay({ partner_claim: () => [200, { partner_id: 'p_one' }] })
   try {
-    await RUNNERS['recv.mjs'](() => until('名單送了四次', () => relay.of('roster').length >= 4), { ASN_RELAY_URL: relay.url, ASN_CLOUD_VENDOR: 'claude', NODE_OPTIONS: `--import=${pathToFileURL(fast)}` })
+    await RUNNERS['recv.mjs'](() => until('名單送了四次', () => relay.of('roster').length >= 4), { ASN_RELAY_URL: relay.url, ASN_CLOUD_VENDOR: 'claude', NODE_OPTIONS: `--import=${pathToFileURL(fastTicks())}` })
     assert.equal(relay.of('partner_sync').filter(c => c.body.usage).length, 1)
     assert.equal(relay.of('acct_report').length, 0)
   } finally { relay.close() }
 })
 
-test('poll.py：同樣的數字再記一次也不重送', async () => {
-  const relay = await fakeRelay({ whoami: () => [200, { node: CLD }], room_list: () => [200, { rooms: [] }], partner_sync: () => [200, { ok: true }], partner_claim: () => [200, { partner_id: 'p_one' }] })
+test('poll.py：累積用量沒變，下一輪不重送；變了才再送', async () => {
+  await hook('ok')
+  const relay = await fakeRelay({ whoami: () => [200, { node: CLD }], room_list: () => [200, { rooms: [] }], partner_claim: () => [200, { partner_id: 'p_one' }] })
+  const sent = () => relay.of('partner_sync').filter(c => c.body.usage).length
   try {
-    for (let i = 0; i < 3; i++) {
+    await RUNNERS['poll.py'](async round => {
+      await round(); await round()
+      assert.equal(sent(), 1)
       await hook('ok')
-      await RUNNERS['poll.py'](round => round(), { ASN_RELAY_URL: relay.url })
-    }
-    assert.equal(relay.of('partner_sync').filter(c => c.body.usage).length, 1)
+      await round()
+      assert.equal(sent(), 1, '同樣的數字再記一次，不算變了')
+      await report('usage', '--session', 'abcdefgh', '--new', '9', '--output', '8', '--cache-read', '7')
+      await round()
+      assert.equal(sent(), 2)
+    }, { ASN_RELAY_URL: relay.url })
   } finally { relay.close() }
 })
