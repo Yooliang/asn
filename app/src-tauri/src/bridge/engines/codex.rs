@@ -426,8 +426,11 @@ impl Inner {
         let follow = self.follow_new_talks(&held).await;
         by_id.extend(follow.labels.iter().cloned());
         let mut wins: Vec<(Window, CW)> = vec![];
-        let mut ids: Vec<&String> = held.iter().filter(|id| !follow.behind.contains(id)).chain(&follow.let_go).collect();
+        let replaced = mail_hold::being_replaced(&held);
+        let still_named = replaced.iter().filter(|id| by_id.contains_key(*id));
+        let mut ids: Vec<&String> = held.iter().chain(still_named).filter(|id| !follow.behind.contains(id)).chain(&follow.let_go).collect();
         ids.sort();
+        ids.dedup();
         for id in ids {
             let Some(name) = by_id.get(id) else {
                 self.once(&format!("unnamed-{id}"), format!("有一個開著的 Codex 視窗沒有名字，不列入名單（在那個視窗輸入 /rename 取名）：{}…", id.chars().take(8).collect::<String>()));
@@ -484,7 +487,8 @@ impl Inner {
         for w in wins {
             match best.iter().position(|b| b.0.name == w.0.name) {
                 Some(i) => {
-                    if w.0.updated_at > best[i].0.updated_at {
+                    let rank = |x: &(Window, CW)| (mail_hold::is_held(&x.1.thread_id), x.0.updated_at);
+                    if rank(&w) > rank(&best[i]) {
                         best[i] = w;
                     }
                 }
@@ -658,6 +662,9 @@ impl Inner {
 impl Engine for CodexEngine {
     fn id(&self) -> &'static str {
         ENGINE_ID
+    }
+    fn holding(&self, id: &str) -> bool {
+        self.i.parked.lock().unwrap().iter().any(|l| l.id == id)
     }
     fn start(&self) {
         let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<(String, String, String)>();

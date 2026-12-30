@@ -72,6 +72,26 @@ fn _1917_codex_換班_被按過中斷_視窗被關_等太久_都不關舊的_各
 }
 
 #[test]
+fn _1917_codex_換班_寫交接的時候視窗換成別的程序或被關掉_不關也不換() {
+    let moved = ready(vec![Answer::Waiting, Answer::Done("寫好了".into())]);
+    let os = moved.r.env.os.clone();
+    *moved.r.os().on_sleep.lock().unwrap() = Some(Box::new(move || {
+        let mut cmd = os.cmd.lock().unwrap();
+        cmd.remove(&610);
+        cmd.remove(&611);
+        cmd.insert(620, format!(r"C:\npm\codex.exe resume {T}"));
+    }));
+    let closed = ready(vec![Answer::Done("寫好了".into())]);
+    closed.desk.closes_while_asked.store(true, Ordering::SeqCst);
+    for c in [moved, closed] {
+        let r = c.run("handover", json!({}));
+        assert!(r.status == "failed" && r.detail.contains("這個視窗在等待交接期間換了"), "{}", r.detail);
+        assert!(c.r.os().terminated.lock().unwrap().is_empty() && c.desk.started.lock().unwrap().is_empty());
+        assert_eq!(*c.desk.held.lock().unwrap(), [true, false]);
+    }
+}
+
+#[test]
 fn _1917_codex_換班_動手前就看得出不能換的_什麼都不送() {
     let c = ready(vec![]);
     c.r.env.cfg.lock().unwrap().as_mut().unwrap().profiles.remove("codex");
@@ -111,8 +131,19 @@ fn _1917_codex_開新對話_不問交接_直接換一段() {
     assert_eq!(r.status, "ok", "{}", r.detail);
     assert!(c.desk.asked.lock().unwrap().is_empty() && handoff_files(&c).is_empty());
     let words = c.desk.started.lock().unwrap()[0].words.clone();
-    assert!(words.contains("沒有留下交接") && words.contains("使用者交代：從頭來"), "{words}");
+    assert!(words.contains("沒有留下交接") && !words.contains("從頭來"), "{words}");
+    assert_eq!(*c.desk.said.lock().unwrap(), [(NEW.to_string(), "使用者交代：從頭來".to_string())], "開頭只講使用者交代的，不叫它接著做舊的");
     assert_eq!(*c.desk.held.lock().unwrap(), [true, false]);
+}
+
+#[test]
+fn _1917_codex_開新對話沒有交代_不催它接著做舊的() {
+    let c = ready(vec![]);
+    let op = mk_op("new_chat", json!({ "name": "小寇", "partner_id": c.who.to_string() }));
+    let partner = c.ops.directory_entry(&c.who.to_string()).unwrap().0;
+    let r = c.ops.execute_codex_partner(&Op { session_id: T.into(), ..op }, &partner);
+    assert_eq!(r.status, "ok", "{}", r.detail);
+    assert!(c.desk.said.lock().unwrap().is_empty() && c.desk.started.lock().unwrap().len() == 1);
 }
 
 #[test]
