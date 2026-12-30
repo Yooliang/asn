@@ -397,11 +397,13 @@ impl Inner {
                 return self.health.lock().unwrap().clone();
             }
             Ok(acc) => {
-                if acc.get("account").map(Value::is_null).unwrap_or(true) {
+                let no_account = acc.get("account").is_none_or(Value::is_null);
+                let own_provider = acc.get("requiresOpenaiAuth") == Some(&Value::Bool(false));
+                if no_account && !own_provider {
                     next.ok = false;
                     next.status = "login-required".into();
                     next.reason = "Codex 還沒登入 ChatGPT（請在這台電腦執行 codex login）".into();
-                } else {
+                } else if !no_account {
                     let ty = acc.pointer("/account/type").and_then(Value::as_str).unwrap_or("").to_string();
                     match self.request("account/rateLimits/read", Value::Null).await {
                         Ok(rl) => {
