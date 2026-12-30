@@ -7,6 +7,7 @@ closeAtEnd()
 
 const F = '20261219180000_perm_req_login_code.sql'
 const AGAIN = '20261228683000_perm_req_take_again.sql'
+const READING = '20261230191000_perm_req_reading.sql'
 const mig = read(F)
 const down = read(`../rollback/${F.replace('.sql', '_down.sql')}`)
 const URL_OK = 'https://claude.ai/oauth/authorize?code=true&client_id=abc&state=xyz'
@@ -246,7 +247,7 @@ const MUTANTS = {
 }
 const t = async f => { try { return await f() } catch { return 'throws' } }
 const redefined = mutate => s => { try { return mutate(s) } catch { return s } }
-const probe = async mutate => useThenClose(await boot({ upTo: () => true, mutate: { [F]: mutate, [AGAIN]: redefined(mutate) } }), async db => {
+const probe = async mutate => useThenClose(await boot({ upTo: () => true, mutate: { [F]: mutate, [AGAIN]: redefined(mutate), [READING]: redefined(mutate) } }), async db => {
   await caps(db, PC, { ask_serve: 1 })
   await caps(db, PH, { ask_show: 2 })
   await caps(db, PH_OLD, { ask_show: 1 })
