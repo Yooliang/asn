@@ -321,7 +321,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         let g = self.inner.lock().unwrap();
         g.sessions
             .iter()
-            .filter(|s| s.kind == super::win_term::KIND_CLAUDE && wanted.current(s))
+            .filter(|s| super::open_wait::is_partner_window(&s.profile, &s.kind) && wanted.current(s))
             .filter(|s| {
                 if !s.window.mux {
                     return true;

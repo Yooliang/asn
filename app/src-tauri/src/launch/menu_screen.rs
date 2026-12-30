@@ -1,0 +1,237 @@
+use super::claude_screen::{strip_unsafe, OptionKind};
+
+const CURSORS: [char; 6] = ['›', '❯', '>', '→', '▶', '▸'];
+const SIDES: [char; 3] = ['│', '┃', '║'];
+const RULES: [char; 4] = ['─', '━', '═', '╌'];
+const CORNERS: [char; 4] = ['╭', '╰', '┌', '└'];
+const MIN_RULE: usize = 10;
+const MAX_TAIL: usize = 4;
+const MAX_LINES: usize = 40;
+const MAX_ROWS: usize = 9;
+const KEY_HINTS: [&str; 5] = ["enter", "select", "confirm", "cancel", "navigate"];
+const INPUT_HINTS: [&str; 5] = ["shortcuts", "interrupt", "newline", "to send", ":send"];
+const NO_WORDS: [&str; 8] = ["no", "reject", "deny", "never", "cancel", "decline", "don't", "do"];
+const YES_WORDS: [&str; 7] = ["yes", "allow", "approve", "accept", "trust", "proceed", "continue"];
+const LASTING: [&str; 7] = ["again", "always", "session", "anything", "remember", "every", "trust"];
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct MenuRow {
+    pub n: u32,
+    pub label: String,
+    pub kind: OptionKind,
+    pub typed: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Menu {
+    pub text: String,
+    pub complete: bool,
+    pub rows: Vec<MenuRow>,
+    pub cursor: Option<usize>,
+    pub numbered: bool,
+}
+
+impl Menu {
+    pub(crate) fn asks_leave(&self) -> bool {
+        self.rows.iter().any(|r| matches!(r.kind, OptionKind::AllowOnce | OptionKind::AllowAlways))
+    }
+}
+
+struct Line {
+    body: String,
+    boxed: bool,
+}
+
+struct Row {
+    n: Option<u32>,
+    chosen: bool,
+    marked: bool,
+    ticks: bool,
+    label_at: usize,
+    label: String,
+}
+
+struct Block {
+    top: usize,
+    end: usize,
+    rows: Vec<Row>,
+}
+
+fn line_of(raw: &str) -> Line {
+    let raw = raw.trim_end();
+    match raw.trim_start().strip_prefix(SIDES) {
+        Some(rest) => Line { body: rest.trim_end().trim_end_matches(SIDES).trim_end().to_string(), boxed: true },
+        None => Line { body: raw.to_string(), boxed: false },
+    }
+}
+
+fn indent(body: &str) -> usize {
+    body.chars().take_while(|c| *c == ' ').count()
+}
+
+fn blank(body: &str) -> bool {
+    body.trim().is_empty()
+}
+
+fn is_rule(body: &str) -> bool {
+    let t = body.trim();
+    t.starts_with(CORNERS) || t.starts_with(RULES) && t.chars().filter(|c| RULES.contains(c)).count() >= MIN_RULE
+}
+
+fn cursor_of(body: &str) -> Option<&str> {
+    let rest = body.trim_start().strip_prefix(CURSORS)?;
+    (rest.is_empty() || rest.starts_with(' ')).then_some(rest)
+}
+
+fn mark_of(text: &str) -> Option<(bool, bool, &str)> {
+    let t = text.trim_start();
+    [("(●)", true, false), ("(•)", true, false), ("(*)", true, false), ("(○)", false, false), ("( )", false, false), ("[ ]", false, true), ("[x]", true, true), ("[✓]", true, true), ("[✔]", true, true)]
+        .into_iter()
+        .find_map(|(mark, on, ticks)| Some((on, ticks, t.strip_prefix(mark)?)))
+}
+
+fn numbered(body: &str) -> Option<Row> {
+    let (rest, chosen) = cursor_of(body).map_or((body, false), |rest| (rest, true));
+    let rest = rest.trim_start();
+    let n = rest.chars().next()?.to_digit(10).filter(|n| *n > 0)?;
+    let after = &rest[1..];
+    let mark = match after.strip_prefix(['.', ')']) {
+        Some(label) => mark_of(label).ok_or(label),
+        None => Ok(after.strip_prefix(' ').and_then(mark_of)?),
+    };
+    let marked = mark.is_ok();
+    let (on, ticks, label) = mark.unwrap_or_else(|label| (false, false, label));
+    if !label.starts_with(' ') || blank(label) {
+        return None;
+    }
+    let label_at = body.chars().count() - label.trim_start().chars().count();
+    Some(Row { n: Some(n), chosen: chosen || on, marked, ticks, label_at, label: label.trim().to_string() })
+}
+
+fn plain(body: &str, label_at: usize) -> Option<Row> {
+    let row = |chosen, label: &str| Row { n: None, chosen, marked: false, ticks: false, label_at, label: label.trim().to_string() };
+    match cursor_of(body) {
+        Some(rest) if !blank(rest) => Some(row(true, rest)),
+        Some(_) => None,
+        None => (indent(body) == label_at && !blank(body)).then(|| row(false, body)),
+    }
+}
+
+fn wrapped_into(rows: &mut [Row], body: &str) {
+    if let Some(last) = rows.last_mut() {
+        last.label = format!("{} {}", last.label, body.trim());
+    }
+}
+
+fn numbered_block(lines: &[Line]) -> Option<Block> {
+    let last = lines.iter().rposition(|l| numbered(&l.body).is_some())?;
+    let label_at = numbered(&lines[last].body)?.label_at;
+    let part = |l: &Line| l.boxed == lines[last].boxed && (numbered(&l.body).is_some_and(|r| r.label_at == label_at) || !blank(&l.body) && indent(&l.body) >= label_at && cursor_of(&l.body).is_none());
+    let end = last + 1 + lines[last + 1..].iter().take_while(|l| part(l)).count();
+    let mut top = last;
+    while top > 0 && part(&lines[top - 1]) {
+        top -= 1;
+    }
+    let first = (top..=last).rev().filter_map(|at| Some((at, numbered(&lines[at].body)?))).scan(None, |next: &mut Option<u32>, (at, row)| {
+        let follows = next.is_none_or(|n| row.n == Some(n - 1));
+        *next = row.n;
+        follows.then_some(at)
+    });
+    let top = first.last()?;
+    let mut rows: Vec<Row> = Vec::new();
+    for l in &lines[top..end] {
+        match numbered(&l.body) {
+            Some(row) => rows.push(row),
+            None => wrapped_into(&mut rows, &l.body),
+        }
+    }
+    let opens = rows.first()?.n == Some(1) || lines[..top].last().is_some_and(|l| blank(&l.body));
+    (top > 0 && opens).then_some(Block { top, end, rows })
+}
+
+fn plain_block(lines: &[Line]) -> Option<Block> {
+    let at = lines.iter().rposition(|l| cursor_of(&l.body).is_some_and(|rest| !blank(rest))).filter(|at| numbered(&lines[*at].body).is_none())?;
+    let label_at = lines[at].body.chars().count() - cursor_of(&lines[at].body)?.trim_start().chars().count();
+    let same = |l: &&Line| l.boxed == lines[at].boxed && !blank(&l.body) && !is_rule(&l.body);
+    let end = at + lines[at..].iter().take_while(same).count();
+    let start = at - lines[..at].iter().rev().take_while(same).count();
+    let top = start + lines[start..end].iter().position(|l| plain(&l.body, label_at).is_some())?;
+    let mut rows: Vec<Row> = Vec::new();
+    for l in &lines[top..end] {
+        match plain(&l.body, label_at) {
+            Some(row) => rows.push(row),
+            None => wrapped_into(&mut rows, &l.body),
+        }
+    }
+    (top > 0).then_some(Block { top, end, rows })
+}
+
+fn waits_for_a_key(lines: &[Line], block: &Block) -> bool {
+    let rest = &lines[block.end..];
+    if rest.iter().find(|l| !blank(&l.body)).is_none_or(|l| is_rule(&l.body) && !l.boxed) || rest.iter().any(|l| cursor_of(&l.body).is_some()) {
+        return false;
+    }
+    let tail: Vec<String> = rest.iter().filter(|l| !blank(&l.body) && !is_rule(&l.body)).map(|l| l.body.to_lowercase()).filter(|l| !["(○)", "(●)", "[ ]"].iter().any(|m| l.contains(m))).collect();
+    let says = |words: &[&str]| tail.iter().any(|l| words.iter().any(|w| l.contains(w)));
+    tail.len() <= MAX_TAIL && says(&KEY_HINTS) && !says(&INPUT_HINTS)
+}
+
+fn top_of(lines: &[Line], first: usize) -> usize {
+    let boxed = lines[first].boxed;
+    let mut top = first;
+    while top > 0 && first - top < MAX_LINES {
+        let above = &lines[top - 1];
+        let asked = lines[top..first].iter().any(|l| !blank(&l.body));
+        let gap = !boxed && asked && blank(&above.body) && top >= 2 && blank(&lines[top - 2].body);
+        if above.boxed != boxed || is_rule(&above.body) || gap || !boxed && cursor_of(&above.body).is_some() {
+            break;
+        }
+        top -= 1;
+    }
+    top
+}
+
+fn steady(body: &str) -> String {
+    let line = match cursor_of(body) {
+        Some(rest) => format!("{}  {}", " ".repeat(indent(body)), rest.trim_start()),
+        None => body.to_string(),
+    };
+    strip_unsafe(&line.replace("(●)", "(○)").replace("(•)", "( )"))
+}
+
+fn kind_of(label: &str) -> OptionKind {
+    let low = label.to_lowercase();
+    let first = low.split(|c: char| !c.is_alphanumeric() && c != '\'').next().unwrap_or("");
+    if NO_WORDS.contains(&first) && (first != "do" || low.starts_with("do not")) {
+        OptionKind::Deny
+    } else if !YES_WORDS.contains(&first) {
+        OptionKind::Other
+    } else if LASTING.iter().any(|w| low.contains(w)) {
+        OptionKind::AllowAlways
+    } else {
+        OptionKind::AllowOnce
+    }
+}
+
+pub(crate) fn menu(screen: &str) -> Option<Menu> {
+    let lines: Vec<Line> = screen.lines().map(line_of).collect();
+    let block = [numbered_block(&lines), plain_block(&lines)].into_iter().flatten().filter(|b| (2..=MAX_ROWS).contains(&b.rows.len())).find(|b| waits_for_a_key(&lines, b))?;
+    let marked = block.rows.iter().any(|r| r.marked);
+    let chosen: Vec<usize> = block.rows.iter().enumerate().filter(|(_, r)| r.chosen).map(|(i, _)| i).collect();
+    let ticks = block.rows.iter().any(|r| r.ticks);
+    if !ticks && (chosen.len() > 1 || chosen.is_empty() && !marked) {
+        return None;
+    }
+    let top = top_of(&lines, block.top);
+    let whole = top > 0 && lines[top..block.top].iter().any(|l| !blank(&l.body));
+    let shown: Vec<String> = lines[top..block.end].iter().map(|l| steady(&l.body)).skip_while(|l| blank(l)).collect();
+    let complete = whole && shown.len() <= MAX_LINES && !shown.iter().any(|l| l.trim_end().ends_with('…') || l.contains("[… "));
+    let numbered = block.rows.iter().all(|r| r.n.is_some());
+    let row = |(at, r): (usize, &Row)| MenuRow { n: r.n.unwrap_or(at as u32 + 1), label: r.label.clone(), kind: kind_of(&r.label), typed: ticks || r.label.to_lowercase().starts_with("type ") };
+    let rows = block.rows.iter().enumerate().map(row).collect();
+    Some(Menu { text: shown.join("\n"), complete, rows, cursor: chosen.first().copied().filter(|_| !ticks), numbered })
+}
+
+#[cfg(test)]
+#[path = "menu_screen_tests.rs"]
+mod tests;

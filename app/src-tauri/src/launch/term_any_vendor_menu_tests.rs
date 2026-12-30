@@ -1,0 +1,110 @@
+use super::*;
+
+const CODEX: &str = include_str!("../../tests/fixtures/term-screens/codex-approve-command.txt");
+const CODEX_IDLE: &str = include_str!("../../tests/fixtures/term-screens/codex-lookalike-numbered-reply.txt");
+const GROK: &str = include_str!("../../tests/fixtures/term-screens/grok-approve-command.txt");
+const PI: &str = include_str!("../../tests/fixtures/term-screens/pi-trust-folder.txt");
+
+fn window_of(kind: &str, profile: &str, engine: &str, screen: &str) -> Rig {
+    let rig = permission_rig();
+    for s in rig.svc.inner.lock().unwrap().sessions.iter_mut() {
+        (s.kind, s.profile, s.engine) = (kind.into(), profile.into(), engine.into());
+    }
+    *rig.runner.inner.screen.borrow_mut() = screen.into();
+    rig
+}
+
+fn screens(rig: &Rig, list: &[&str]) {
+    *rig.runner.inner.screens.borrow_mut() = list.iter().map(|s| s.to_string()).collect();
+}
+
+#[test]
+fn _8930_別家的視窗停在選項框_不用程序編號也拿得到內容和選項() {
+    for (rig, first) in [(window_of("window", "window", "codex", CODEX), 1), (window_of("window", "window", "", GROK), 2), (window_of("", "pi", "", PI), 1)] {
+        let o = rig.svc.phone_offer_with(&code_of("小乙"), None).unwrap();
+        assert_eq!(o.options_full[0].n, first);
+        assert!(o.complete && !o.text.is_empty(), "{}", o.text);
+        assert!(o.options.iter().all(|x| o.options_full.iter().any(|f| f.n == x.n && f.kind == crate::launch::claude_screen::OptionKind::Deny)), "舊手機只給不要的那幾項");
+        *rig.runner.inner.screen.borrow_mut() = CODEX_IDLE.into();
+        assert_eq!(rig.svc.phone_offer_with(&code_of("小乙"), None).unwrap_err(), PROMPT_GONE);
+    }
+    let danger = window_of("window", "window", "", &GROK.replace("rm -rf build-old", "rm -rf /"));
+    assert!(danger.svc.phone_offer_with(&code_of("小乙"), None).unwrap().risk.codes.contains(&"delete_recursive"));
+}
+
+#[test]
+fn _8930_按數字就走的_只送一個數字_不多送_enter() {
+    let rig = window_of("window", "window", "codex", CODEX_IDLE);
+    screens(&rig, &[CODEX]);
+    let hash = rig.svc.phone_offer_with(&code_of("小乙"), None).unwrap().hash;
+    screens(&rig, &[CODEX, CODEX]);
+    rig.svc.phone_answer_with(&code_of("小乙"), &hash, 3, None).unwrap();
+    assert_eq!(sent(&rig), ["3"]);
+}
+
+#[test]
+fn _8930_按數字只移動游標的_確定停在那一項才補_enter_沒停在那一項就說還在畫面上() {
+    let rig = window_of("window", "window", "codex", CODEX);
+    let hash = rig.svc.phone_offer_with(&code_of("小乙"), None).unwrap().hash;
+    let e = rig.svc.phone_answer_with(&code_of("小乙"), &hash, 2, None).unwrap_err();
+    assert!(e.contains("還在畫面上"), "{e}");
+    assert_eq!(sent(&rig), ["2"], "游標沒到第 2 項，不按 Enter");
+    rig.svc.phone_answer_with(&code_of("小乙"), &hash, 1, None).unwrap_err();
+    assert_eq!(sent(&rig)[1..], ["1", "\r"], "停在第 1 項才補一個 Enter");
+}
+
+#[test]
+fn _8930_沒有編號的選單_用方向鍵走過去_每一步都重看() {
+    let rig = window_of("", "pi", "", PI);
+    let hash = rig.svc.phone_offer_with(&code_of("小乙"), None).unwrap().hash;
+    let second = PI.replace(" → Trust\n", "   Trust\n").replace("   Trust parent folder", " → Trust parent folder");
+    screens(&rig, &[PI, &second]);
+    *rig.runner.inner.screen.borrow_mut() = CODEX_IDLE.into();
+    rig.svc.phone_answer_with(&code_of("小乙"), &hash, 2, None).unwrap();
+    assert_eq!(sent(&rig), ["\u{1b}[B", "\r"]);
+}
+
+#[test]
+fn _8930_內容變了_沒有那一項_要打字的_都不送() {
+    let rig = window_of("window", "window", "codex", CODEX);
+    let hash = rig.svc.phone_offer_with(&code_of("小乙"), None).unwrap().hash;
+    *rig.runner.inner.screen.borrow_mut() = CODEX.replace("page.html", "other.html");
+    assert!(rig.svc.phone_answer_with(&code_of("小乙"), &hash, 1, None).unwrap_err().contains("變了"));
+    *rig.runner.inner.screen.borrow_mut() = CODEX.into();
+    assert!(rig.svc.phone_answer_with(&code_of("小乙"), &hash, 4, None).unwrap_err().contains("沒有這個選項"));
+    let multi = include_str!("../../tests/fixtures/term-screens/grok-ask-multi.txt");
+    *rig.runner.inner.screen.borrow_mut() = multi.into();
+    let ticks = rig.svc.phone_offer_with(&code_of("小乙"), None).unwrap();
+    assert!(ticks.options_full.is_empty());
+    assert!(rig.svc.phone_answer_with(&code_of("小乙"), &ticks.hash, 1, None).is_err());
+    *rig.runner.inner.screen.borrow_mut() = format!("{CODEX}{DEAD_SCREEN}");
+    assert_eq!(rig.svc.phone_answer_with(&code_of("小乙"), &hash, 1, None).unwrap_err(), PARTNER_ENDED);
+    assert!(sent(&rig).is_empty(), "{:?}", sent(&rig));
+}
+
+#[test]
+fn _8930_看畫面的迴圈_別家停在選項框也提醒_走了就收_一直不動就慢慢看() {
+    use crate::launch::term::screen_loop::ScreenLoop;
+    let reads = |rig: &Rig| rig.runner.args().iter().filter(|a| a.iter().any(|x| x == "get-text")).count();
+    for (screen, code) in [(CODEX, "permission"), (include_str!("../../tests/fixtures/term-screens/grok-ask-options.txt"), "question")] {
+        let rig = window_of("window", "window", "codex", screen);
+        let (row, text) = (rig.svc.watched_partners()[0].0.clone(), rig.svc.partner_screen_view(&rig.svc.watched_partners()[0].0).unwrap().unwrap());
+        assert_eq!(text.0, Some(code), "{row}");
+        let mut watch = ScreenLoop::new(false, None, None);
+        watch.tick(&rig.svc, 1_000_000, false, None, &|_, _| {});
+        assert_eq!(watch.notice_codes(), [code]);
+        watch.tick(&rig.svc, 1_100_000, false, None, &|_, _| {});
+        let asking = reads(&rig);
+        watch.tick(&rig.svc, 1_110_000, false, None, &|_, _| {});
+        assert!(reads(&rig) > asking, "還在等人選，照樣常看，選完馬上知道");
+        *rig.runner.inner.screen.borrow_mut() = CODEX_IDLE.into();
+        watch.tick(&rig.svc, 1_120_000, false, None, &|_, _| {});
+        assert!(watch.notice_codes().is_empty(), "回到輸入框就收掉");
+        watch.tick(&rig.svc, 1_185_000, false, None, &|_, _| {});
+        let still = reads(&rig);
+        watch.tick(&rig.svc, 1_195_000, false, None, &|_, _| {});
+        assert_eq!(reads(&rig), still, "一分鐘沒動，不用每幾秒看一次");
+        watch.tick(&rig.svc, 1_250_000, false, None, &|_, _| {});
+        assert!(reads(&rig) > still, "還是會看");
+    }
+}
