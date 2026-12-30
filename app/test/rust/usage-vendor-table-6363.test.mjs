@@ -34,7 +34,7 @@ test('#6363 橋會產生的每一種視窗在廠牌表上都正好一列', () =>
   const rows = listed(tick)
   assert.deepEqual([...rows].sort(), [...new Set(windowEngines())].sort(), '接新的一家要在 usage_tick.rs 的 USAGE_VENDORS 加一列，寫明巡不巡、有沒有自動交接')
   for (const engine of ['claude', 'codex', 'pi', 'acp', 'aegis']) assert.ok(rows.includes(engine), engine)
-  assert.match(tick, /UsageVendor \{ engine: "acp", patrol: Patrol::NoTotalsSource, /, 'acp 要明列一列「沒有累積來源，不巡」')
+  assert.match(tick, /UsageVendor \{ engine: "acp", patrol: Patrol::IfCounted, handoff: false \}/, 'acp 要明列一列「記得到用量的那段對話才巡」：背景 Gemini 記得到，Grok 記不到（#3322）')
 })
 
 test('#6363 usage_tick.rs 除了廠牌表，不再出現寫死廠牌名的比對', () => {
