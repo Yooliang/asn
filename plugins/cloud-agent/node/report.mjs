@@ -32,6 +32,8 @@ function main(argv) {
   if (what === 'usage') {
     const tokens = { new_tokens: num('new'), output_tokens: num('output'), cache_read_tokens: num('cache-read'), sub_tokens: num('sub') ?? 0 }
     if (a.session && (!SESSION_RE.test(a.session) || TOKEN_KEYS.some(k => tokens[k] === undefined))) throw new Fail(1, `--session 要是 8 到 80 個英數字，並且同時給 --new、--output、--cache-read\n${USAGE}`)
+    if (!a.session && ['new', 'output', 'cache-read', 'sub', 'compact'].some(k => a[k] !== undefined)) throw new Fail(1, `用掉的量要跟對話編號一起給：少了 --session\n${USAGE}`)
+    if (!Object.keys(a).some(k => k !== 'as')) throw new Fail(1, `沒有給任何要記的內容\n${USAGE}`)
     noteUsage(name, { model: a.model, contextUsed: num('context-used'), contextLimit: num('context-limit'), session: a.session, tokens, compact: num('compact'), cwd: a.cwd, startedAt: when('started') })
   } else if (what === 'limit') {
     noteLimit(name, { until: when('until'), login: !!a.login })

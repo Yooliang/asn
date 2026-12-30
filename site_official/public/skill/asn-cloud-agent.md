@@ -3039,6 +3039,8 @@ function main(argv) {
   if (what === 'usage') {
     const tokens = { new_tokens: num('new'), output_tokens: num('output'), cache_read_tokens: num('cache-read'), sub_tokens: num('sub') ?? 0 }
     if (a.session && (!SESSION_RE.test(a.session) || TOKEN_KEYS.some(k => tokens[k] === undefined))) throw new Fail(1, `--session 要是 8 到 80 個英數字，並且同時給 --new、--output、--cache-read\n${USAGE}`)
+    if (!a.session && ['new', 'output', 'cache-read', 'sub', 'compact'].some(k => a[k] !== undefined)) throw new Fail(1, `用掉的量要跟對話編號一起給：少了 --session\n${USAGE}`)
+    if (!Object.keys(a).some(k => k !== 'as')) throw new Fail(1, `沒有給任何要記的內容\n${USAGE}`)
     noteUsage(name, { model: a.model, contextUsed: num('context-used'), contextLimit: num('context-limit'), session: a.session, tokens, compact: num('compact'), cwd: a.cwd, startedAt: when('started') })
   } else if (what === 'limit') {
     noteLimit(name, { until: when('until'), login: !!a.login })
@@ -3124,7 +3126,8 @@ export function noteQuota(name, windows, now = Date.now()) {
     window: w.window, left_pct: Math.round(100 - w.used), read_at: new Date(now).toISOString(),
     ...(Number.isFinite(w.until) && w.until > now ? { resets_at: new Date(w.until).toISOString() } : {}),
   }))
-  if (rows.length) change(name, old => ({ ...old, quota: rows }))
+  const kept = q => !rows.some(r => r.window === q.window) && !(Date.parse(q.resets_at) <= now)
+  if (rows.length) change(name, old => ({ ...old, quota: [...(old.quota ?? []).filter(kept), ...rows] }))
 }
 
 export function noteOk(name, now = Date.now()) {
@@ -4155,17 +4158,17 @@ def tell_senders():
 def sync_usage():
     usage, partner = self_report().get("usage"), read_json(PARTNER, {})
     partner_id = partner.get("partner_id") if isinstance(partner, dict) else None
-    if not usage or not partner_id or read_json(USAGE_SENT, None) == usage:
+    counts = {k: v for k, v in (usage or {}).items() if k != "at"}
+    if not usage or not partner_id or read_json(USAGE_SENT, None) == counts:
         return
-    row = {k: v for k, v in usage.items() if k != "at"}
-    row["age_s"] = min(604_800, max(0, round(time.time() - usage["at"] / 1000)))
+    row = {**counts, "age_s": min(604_800, max(0, round(time.time() - usage["at"] / 1000)))}
     window = {"name": NAME, "partner_id": partner_id, "engine": ENGINE, "session_id": usage["session_id"]}
     model = self_report().get("model") or MODEL
     if model:
         window["model"] = model[:60]
     status, _ = api("partner_sync", "POST", {"windows": [window], "usage": [row]})
     if status == 200:
-        write_json(USAGE_SENT, usage)
+        write_json(USAGE_SENT, counts)
     else:
         print(f"用量沒有回報成功：HTTP {status}", file=sys.stderr)
 
