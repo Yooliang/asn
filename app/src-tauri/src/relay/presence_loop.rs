@@ -3,6 +3,7 @@ use super::*;
 pub const PRESENCE_EVERY_MS: u64 = 60_000;
 
 pub const PRESENCE_LIVE_S: u64 = 600;
+pub(super) const RIDE_SLACK: Duration = Duration::from_secs(60);
 
 pub const SETUP_UPDATE_BY_LINK: bool = false;
 
@@ -42,10 +43,13 @@ where
             }
             continue;
         };
-        let due = tokio::time::Instant::now() + live;
+        let mut due = tokio::time::Instant::now() + live;
         loop {
             tokio::select! {
-                _ = tokio::time::sleep_until(due) => break,
+                _ = tokio::time::sleep_until(due) => match (r.presence_covered_after(due - live), r.presence_live_wait()) {
+                    (Some(covered), Some(live)) => due = covered + live + RIDE_SLACK,
+                    _ => break,
+                },
                 _ = r.presence_wake.notified() => break,
                 _ = r.foreground_gone(), if r.presence_foreground() == Some(true) => break,
                 _ = pace.turned() => if !r.presence_live_wanted() && !r.presence_front_calm() {
