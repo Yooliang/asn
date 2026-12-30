@@ -27,8 +27,8 @@ export const AttPhoto = {
     const clickable = () => props.canOpen && (props.state === 'ready' || props.state === 'loading' || props.state === 'wait')
     const style = () => {
       if (props.cell > 0) return { width: props.cell + 'px', aspectRatio: '1' }
-      if (props.state === 'expired') return { width: Math.max(props.box.w, 160) + 'px', height: Math.round(Math.max(props.box.w, 160) * GONE_RATIO) + 'px' }
-      return { width: props.box.w + 'px', height: props.box.h + 'px' }
+      const w = props.state === 'expired' ? Math.max(props.box.w, 160) : props.box.w
+      return { width: w + 'px', aspectRatio: `${w} / ${props.state === 'expired' ? Math.round(w * GONE_RATIO) : props.box.h}` }
     }
     const cls = () => ({
       [`st-${props.state}`]: true, blur: !props.sharp && (props.state === 'loading' || props.state === 'failed' || props.state === 'big'),

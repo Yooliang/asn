@@ -21,6 +21,10 @@ const STATES = () => [
   them(3, '太大不自動下載：', [att(13, '太大.webp', 1200, 1200, { bytes: BIG_BYTES })]),
   them(4, '已過期：', [att(14, '過期.webp', 1600, 1000, { expired: true })]),
 ]
+const NARROW = () => [
+  them(1, '兩張加一個長檔名的檔案：', [att(3, '城市.webp', 1200, 1200), att(4, '花.webp', 1200, 1200), { ...att(7, '2026年第四季產品規劃與驗收會議紀錄最終版.pdf'), kind: 'file', mime: 'application/pdf', width: null, height: null, thumb: null }]),
+  them(2, '一張橫的：', [att(2, '湖.webp', 1600, 1000)]),
+]
 const BIGCLICK = () => [them(1, '太大不自動下載：', [att(13, '太大.webp', 1200, 1200, { bytes: BIG_BYTES })])]
 const FULL = {
   [ID(1)]: svg(900, 1200, '#4f7a5a', '#a8c8a0'), [ID(2)]: svg(1600, 1000, '#5c8fc4', '#d4e6f5'), [ID(3)]: svg(1200, 1200, '#6b6f8f', '#c4b8d8'),
@@ -65,12 +69,6 @@ export const inlinePicsProbeSource = ({ scene }) => `(async () => {
     if (rs.some(r => Math.abs(r.width - side) > 1.5 || Math.abs(r.height - side) > 1.5)) return { ok: false, why: '方格每格應該是 ' + side + ' 見方：' + rs.map(r => Math.round(r.width) + '×' + Math.round(r.height)).join(' ') };
     if (new Set(rs.map(r => Math.round(r.left))).size !== 2 || new Set(rs.map(r => Math.round(r.top))).size !== 2) return { ok: false, why: '四張沒有排成兩欄兩列' };
     if (cells.some(c => c.closest('.att'))) return { ok: false, why: '方格裡的圖不該各自帶動作列（儲存走看大圖）' };
-    const box = cells[0].closest('.msgs');
-    box.style.width = '260px';
-    const edge = box.getBoundingClientRect().left + box.clientWidth, thin = cells.map(c => c.getBoundingClientRect());
-    box.style.width = '';
-    if (thin.some(r => r.right > edge)) return { ok: false, why: '訊息區窄到放不下兩格時，右邊的照片被切掉：' + thin.map(r => Math.round(r.right)).join(' ') + '，訊息區到 ' + Math.round(edge) };
-    if (thin.some(r => r.width < 60 || Math.abs(r.width - thin[0].width) > 1 || Math.abs(r.height - r.width) > 1)) return { ok: false, why: '縮小後每格要一樣大、照樣是正方形：' + thin.map(r => Math.round(r.width) + '×' + Math.round(r.height)).join(' ') };
     return { ok: true, why: '' };
   }
   if (SCENE === 'states') {
@@ -96,6 +94,19 @@ export const inlinePicsProbeSource = ({ scene }) => `(async () => {
     if (!/照片已過期/.test(ex.textContent) || !/超過 30 天保存期限，已刪除/.test(ex.textContent)) return { ok: false, why: '過期要寫兩行說明：' + ex.textContent };
     if (ex.tagName === 'BUTTON' || ex.querySelector('button') || acts(ex)) return { ok: false, why: '過期不給任何動作' };
     if (getComputedStyle(ex).borderTopStyle !== 'dashed') return { ok: false, why: '過期要是虛線框' };
+    return { ok: true, why: '' };
+  }
+  if (SCENE === 'narrow') {
+    if (!await wait(() => q('.att-frame[data-state="ready"]').length >= 3)) return { ok: false, why: '三張圖沒有都顯示出大圖' };
+    const box = frame('湖.webp').closest('.msgs'), names = ['城市.webp', '花.webp', '湖.webp'];
+    const sizes = () => names.map(n => frame(n).getBoundingClientRect());
+    const want = '138×138 138×138 280×175', text = rs => rs.map(r => Math.round(r.width) + '×' + Math.round(r.height)).join(' ');
+    if (text(sizes()) !== want) return { ok: false, why: '夠寬時大小應該是 ' + want + '：' + text(sizes()) };
+    box.style.width = '260px';
+    const edge = box.getBoundingClientRect().left + box.clientWidth, thin = sizes(), card = q('.filecard')[0].getBoundingClientRect();
+    if ([...thin, card].some(r => r.right > edge)) return { ok: false, why: '訊息區只剩 260 寬時，右邊被切掉：照片到 ' + thin.map(r => Math.round(r.right)).join('、') + '，檔案到 ' + Math.round(card.right) + '，訊息區到 ' + Math.round(edge) };
+    if (thin[0].width < 60 || Math.abs(thin[0].width - thin[1].width) > 1) return { ok: false, why: '兩格要一樣寬，而且不能縮到看不清楚（60 以下）：' + text(thin) };
+    if (thin.some((r, i) => Math.abs(r.width / r.height - (i < 2 ? 1 : 1.6)) > 0.03)) return { ok: false, why: '縮小後要照原本的比例，方格是正方形、橫的是 1.6：' + text(thin) };
     return { ok: true, why: '' };
   }
   if (SCENE === 'bigclick') {
@@ -124,11 +135,12 @@ export default {
   source: p => inlinePicsProbeSource(p.inlinePics),
   scenarios: [
     ...SKIN_PAIRS.flatMap(([skin, label]) => ['conv', 'states'].map(scene => ({ ...sc(`list-inline-pics-${scene}-${label}`, 'pages/list/list.html', scene, skin), width: 900, height: scene === 'conv' ? 1500 : 1350, shot: `list-inline-pics-${scene}-${label}.png` }))),
+    ...SKIN_PAIRS.map(([skin, label]) => ({ ...sc(`list-inline-pics-narrow-${label}`, 'pages/list/list.html', 'narrow', skin), width: 900, height: 900 })),
     { ...sc('list-inline-pics-bigclick', 'pages/list/list.html', 'bigclick', ''), width: 900, height: 640 },
   ],
   table: scenario => {
     const s = scenario.state.inlinePics
     if (!s) return undefined
-    return { relay_chat_history: { messages: s === 'conv' ? CONV() : s === 'states' ? STATES() : BIGCLICK() }, relay_attachment_fetch: FETCH() }
+    return { relay_chat_history: { messages: s === 'conv' ? CONV() : s === 'states' ? STATES() : s === 'narrow' ? NARROW() : BIGCLICK() }, relay_attachment_fetch: FETCH() }
   },
 }
