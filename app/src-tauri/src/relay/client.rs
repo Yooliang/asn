@@ -213,6 +213,10 @@ impl Relay {
         *self.roster_names.lock().unwrap() = Some(names);
     }
 
+    pub(crate) fn forget_roster_names(&self) {
+        *self.roster_names.lock().unwrap() = None;
+    }
+
     pub(crate) fn roster_names(&self) -> Option<Vec<String>> {
         self.roster_names.lock().unwrap().clone()
     }
