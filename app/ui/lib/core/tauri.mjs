@@ -306,8 +306,7 @@ export const makeRemoteStartApi = (call = invoke) => ({
   start: (toNode, partner, machine) => call('term_view_remote_start', { toNode, partner, machine: machine || null }),
   startView: (toNode, partner, machine, challenge) => call('term_view_remote_start', { toNode, partner, machine: machine || null, challenge }),
   startInput: (toNode, partner, machine, challenge) => call('term_view_remote_start', { toNode, partner, machine: machine || null, scope: 'input', challenge }),
-  granted: (toNode, partner) => call('term_view_remote_granted', { toNode, partner }),
-  revoke: () => call('term_view_remote_revoke'),
+  granted: () => call('term_view_remote_granted'),
 })
 export const shotOverlayApi = {
   image: index => invoke('shot_image', { index }),

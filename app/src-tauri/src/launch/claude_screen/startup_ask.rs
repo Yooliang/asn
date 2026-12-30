@@ -4,15 +4,18 @@ const MCP_ONE: &str = "New MCP server found in this project:";
 const MCP_MANY: &str = "new MCP servers found in this project";
 const API_KEY: &str = "Detected a custom API key in your environment";
 const SETTINGS: &str = "Settings Error";
+const ADD_DIR: &str = "Adding a new directory:";
 const CONFIRM: &str = "enter to confirm";
 const TICK: &str = "space to select";
 const MCP_SKIP: &str = "Continue without using this MCP server";
 const KEY_NO: &str = "No (recommended)";
+const DIR_NO: &str = "No, start without it";
 const KEY_LINE: &str = "ANTHROPIC_API_KEY:";
 
-const CHOICES: [&[&str]; 3] = [
+const CHOICES: [&[&str]; 4] = [
     &["Use this MCP server", "Use this and all future MCP servers in this project", MCP_SKIP],
     &["Yes", KEY_NO],
+    &[DIR_NO, "Yes, add it"],
     &["Fix with Claude", "Exit and fix manually", "Continue without these settings"],
 ];
 
@@ -42,7 +45,7 @@ pub(super) fn startup_ask(text: &str) -> Option<StartupAsk> {
     let title = page.iter().find(|l| !l.trim().is_empty())?.trim();
     let footer = lines[end].trim();
     let many = title.strip_suffix(MCP_MANY).is_some_and(|n| n.trim().parse::<u32>().is_ok());
-    let single = title.starts_with(MCP_ONE) || title == API_KEY || title == SETTINGS;
+    let single = title.starts_with(MCP_ONE) || title == API_KEY || title == SETTINGS || title == ADD_DIR;
     if !(many && footer.starts_with(TICK) || single && footer.starts_with(CONFIRM)) {
         return None;
     }
@@ -57,7 +60,7 @@ pub(super) fn startup_ask(text: &str) -> Option<StartupAsk> {
 }
 
 pub(super) fn startup_kind(label: &str) -> OptionKind {
-    if label == MCP_SKIP || label == KEY_NO {
+    if label == MCP_SKIP || label == KEY_NO || label == DIR_NO {
         OptionKind::Deny
     } else {
         OptionKind::AllowAlways

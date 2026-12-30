@@ -1,0 +1,16 @@
+{
+  "reason": "#6619 進階設定的安裝鈕：確認、結果的文字改成帶工具名稱（「Claude 已安裝完成」「這次沒有裝好 Claude」）。開關改成逐家，畫面檢查打開的方式跟著改，舊版的程式在這些情境裡看不到這顆鈕，所以整張都會不同；新版的版面沒有變。",
+  "scenarios": [
+    "list-launch-install-fail",
+    "list-launch-install-fail-narrow",
+    "list-launch-install-idle",
+    "list-launch-install-idle-line-narrow",
+    "list-launch-install-idle-modern",
+    "list-launch-install-idle-narrow",
+    "list-launch-install-ok",
+    "list-launch-install-running",
+    "list-launch-update-idle",
+    "list-launch-update-idle-narrow",
+    "list-launch-update-ok"
+  ]
+}
