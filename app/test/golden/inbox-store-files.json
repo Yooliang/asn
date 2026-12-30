@@ -209,6 +209,12 @@
       ],
       "use": "遙控 pi 的指令與結果"
     },
+    "app/src-tauri/src/bridge/engines/pi_hold.rs": {
+      "names": [
+        "{id}.json"
+      ],
+      "use": "pi 換班時先留著的信，還在 pi 自己的收信資料夾裡（held/），換好就放回去"
+    },
     "app/src-tauri/src/bridge/engines/pi_letters.rs": {
       "names": [
         "{id}.json",
@@ -233,6 +239,12 @@
         "{sid}.json"
       ],
       "use": "Claude 外掛的控制檔"
+    },
+    "app/src-tauri/src/bridge/partner_ops/pi_handover.rs": {
+      "names": [
+        "{sid}.json"
+      ],
+      "use": "pi 視窗的登記檔（pi 擴充寫的），不是收信存放"
     },
     "app/src-tauri/src/bridge/roster.rs": {
       "names": [
