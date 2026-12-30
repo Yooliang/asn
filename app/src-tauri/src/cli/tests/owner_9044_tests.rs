@@ -46,7 +46,7 @@ fn inbox_of_jia() -> Fake {
 }
 
 fn send(f: &Fx) -> (i32, String, String) {
-    go(&f.env, &["send", "--to", "PC1", "--body", "哈囉"], "")
+    go(&f.env, &["send", "--to", "PC1", "--no-reply", "--body", "哈囉"], "")
 }
 
 fn refused(f: &Fx, b: &Fake, words: &str) {
@@ -62,11 +62,11 @@ fn _9044_乙登入時_甲的夥伴寄信_貼群組_附件都用甲的節點_甲�
     note(&f, JIA, DEAD_BRIDGE);
     let file = f.home.join("a.txt");
     std::fs::write(&file, "x").unwrap();
-    let (code, out, err) = go(&f.env, &["send", "--to", "PC1", "--file", file.to_str().unwrap(), "--body", "哈囉"], "");
+    let (code, out, err) = go(&f.env, &["send", "--to", "PC1", "--no-reply", "--file", file.to_str().unwrap(), "--body", "哈囉"], "");
     assert_eq!(code, 0, "{err}");
     assert!(out.starts_with(&format!("sent id={NEW_ID} to=PC1 from=T/T-視窗甲")), "{out}");
     assert_eq!(b.of("send")[0].json()["from_agent"], "T-視窗甲");
-    let (code, out, err) = go(&f.env, &["room", "post", "--room", uid(1).as_str(), "--body", "大家好"], "");
+    let (code, out, err) = go(&f.env, &["send", "--room", uid(1).as_str(), "--body", "大家好"], "");
     assert_eq!(code, 0, "{out}{err}");
     assert_eq!(keys(&b), [KEY]);
 }
