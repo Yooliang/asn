@@ -34,7 +34,7 @@ async function open(t) {
   const ctx = {
     mode: 'tui', cwd: home, hasUI: false,
     isIdle: () => seen.idle,
-    abort: () => { seen.aborted++ },
+    abort: () => { if (seen.broken) throw new Error('已經收掉了'); seen.aborted++ },
     model: { id: 'deepseek-chat', provider: 'deepseek' },
     sessionManager: { getSessionId: () => SID, getEntries: () => [], getHeader: () => ({ type: 'session', id: SID }) },
     modelRegistry: { getAvailable: () => [], getAll: () => [] },
@@ -104,4 +104,35 @@ test('#1918 沒在做事、或請求放太久才看到，都不停；忙的時�
   t.mock.timers.tick(2000)
   await new Promise(resolve => setImmediate(resolve))
   assert.deepEqual([s.answer('n1')?.ok, s.seen.renamed], [true, ['新名']])
+})
+
+test('#1918 按下去之後那一輪剛好做完，下一封已經開始了：不停下一封，回「不用停」；重試中的同一輪照樣停得下', async t => {
+  const s = await open(t)
+  await s.work('m1')
+  const at = Date.now() - 1
+  await s.settle()
+  await s.work('m2')
+  assert.deepEqual((({ ok, error }) => [ok, error])(await s.ask('a1', { op: 'abort', at })), [false, 'idle'])
+  assert.equal(s.seen.aborted, 0)
+  const again = Date.now()
+  await s.fire('agent_end', { messages: [] })
+  await new Promise(resolve => setTimeout(resolve, 5))
+  await s.fire('agent_start')
+  assert.equal((await s.ask('a2', { op: 'abort', at: again })).ok, true)
+  assert.equal(s.seen.aborted, 1)
+})
+
+test('#1918 停不下來就說沒停成，那封不算被停止；停下時剛好也出錯，算被停止', async t => {
+  const s = await open(t)
+  t.mock.method(console, 'error', () => {})
+  await s.work('m1')
+  s.seen.broken = true
+  assert.equal((await s.ask('a1', { op: 'abort' })).error, 'failed')
+  await s.settle()
+  assert.equal(s.failed(), undefined)
+  s.seen.broken = false
+  await s.work('m2')
+  assert.equal((await s.ask('a2', { op: 'abort' })).ok, true)
+  await s.settle([{ role: 'assistant', stopReason: 'error', errorMessage: 'overloaded' }])
+  assert.deepEqual(s.failed(), [{ mail: 'm2', error: 'aborted' }])
 })

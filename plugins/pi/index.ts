@@ -126,6 +126,7 @@ function registerInbox(pi: ExtensionAPI) {
   let failedMails: { mail: string; error: string }[] = []
   let controlBusy = false
   let halted = false
+  let turnAt = 0
   let asnName: { name: string; sessionWins: boolean } | null = null
 
   const stop = () => {
@@ -205,6 +206,7 @@ function registerInbox(pi: ExtensionAPI) {
     const stopTurn = (at: number) => {
       if (ctx.isIdle()) return { ok: false, error: 'idle' }
       if (Date.now() - at > ABORT_FRESH_MS) return { ok: false, error: 'late' }
+      if (at < turnAt) return { ok: false, error: 'idle' }
       try {
         ctx.abort()
       } catch (err) {
@@ -267,6 +269,7 @@ function registerInbox(pi: ExtensionAPI) {
   })
 
   pi.on('agent_start', async () => {
+    if (state === 'idle') turnAt = Date.now()
     state = 'busy'
     error = ''
     halted = false

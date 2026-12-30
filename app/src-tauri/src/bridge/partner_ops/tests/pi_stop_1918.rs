@@ -26,7 +26,7 @@ fn _1918_停下_pi_這一輪_忙的時候不排隊_等它真的停了才說停�
     *r.env.pi_reply.lock().unwrap() = Some(json!({ "ok": true, "at": NOW }));
     let res = stop(&r);
     assert_eq!((res.status, res.detail), ("ok", text("zh-Hant", "partner.interrupt_told", &[])));
-    assert_eq!(left(&r)[0]["op"], "abort");
+    assert_eq!((&left(&r)[0]["op"], &left(&r)[0]["at"]), (&json!("abort"), &json!(NOW)));
 }
 
 #[test]
