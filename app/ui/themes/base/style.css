@@ -92,6 +92,7 @@ textarea,input{user-select:text;-webkit-user-select:text}
 .menu-shared{display:block;max-width:260px;padding:3px var(--sp-3) var(--sp-1);font-size:var(--fs-1);line-height:1.35;white-space:normal;list-style:none;border-bottom:1px solid}
 .buddy-subpop .menu-note{padding:2px var(--sp-2);font-size:var(--fs-1);color:var(--muted);white-space:normal}
 .op-field{display:flex;flex-direction:column;gap:var(--sp-1);font-size:var(--fs-2)}
+.op-field.op-ack{flex-direction:row;align-items:flex-start}
 .op-rows{display:grid;grid-template-columns:max-content 1fr;gap:2px var(--sp-2);margin:0;font-size:var(--fs-2)}
 .op-rows dd{margin:0;word-break:break-all}
 .model-points{margin:0;padding-left:var(--sp-4);font-size:var(--fs-2);line-height:1.5}
