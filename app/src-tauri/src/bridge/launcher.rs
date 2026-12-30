@@ -129,7 +129,6 @@ pub fn remote_allowed(id: &str, p: &Profile) -> bool {
     }
 }
 
-
 pub fn build_remote_config(launcher_file: &Path, bootstrap: Option<Bootstrap>, extra_allow: Vec<String>, consent: bool) -> Result<LaunchConfig, String> {
     if !consent && !launcher_file.is_file() {
         return Err(NO_CONFIG.into());
