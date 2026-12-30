@@ -118,9 +118,9 @@ async fn _7378_結果還沒回報就重開_後台再給同一筆時回報還在�
     assert!(drain(&mut old.rx).is_empty());
 }
 
-async fn given_again(p: &LH, name: &str) -> Vec<Value> {
+async fn given_again(p: &LH, title: &str) -> Vec<Value> {
     let cwd = p.proj.path().to_path_buf();
-    p.h.fr.st.lock().unwrap().launches = vec![lreq(1, name, &cwd, json!({"partner_id": PID, "first_message": WORDS, "again": true, "taken_sec": 9_000, "age_sec": 9_010}))];
+    p.h.fr.st.lock().unwrap().launches = vec![lreq(1, title, &cwd, json!({"partner_id": PID, "first_message": WORDS, "again": true, "taken_sec": 9_000, "age_sec": 9_010}))];
     p.l.pull().await;
     results(&p.h)
 }
