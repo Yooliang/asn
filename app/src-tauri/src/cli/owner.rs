@@ -90,8 +90,13 @@ fn find(env: &Env) -> Result<Option<String>, String> {
     }
     let nodes: Vec<String> = noted.into_iter().map(|n| n.node).collect();
     match (mark, nodes.as_slice()) {
-        (Some(mark), nodes) if nodes.is_empty() || nodes.contains(&mark) => Ok(Some(mark)),
-        (None, []) => Ok(None),
+        (mark, []) => {
+            if let Some(mark) = mark {
+                elog!("window marked as opened by {mark}, but no mailroom noted it: using the login");
+            }
+            Ok(None)
+        }
+        (Some(mark), nodes) if nodes.contains(&mark) => Ok(Some(mark)),
         (None, [only]) => Ok(Some(only.clone())),
         (mark, nodes) => {
             elog!("window opener unclear: marked {mark:?}, noted by {}", nodes.join(", "));
