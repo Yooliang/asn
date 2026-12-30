@@ -74,8 +74,8 @@ impl<R: Runner, F: Fs> TermService<R, F> {
 
     pub fn partner_term_counts(&self) -> (usize, usize) {
         let g = self.inner.lock().unwrap();
-        let ok = g.sessions.iter().filter(|s| s.window.mux && super::open_wait::is_partner_window(&s.profile, &s.kind)).count();
-        let waiting = g.parked.iter().filter(|t| t.mux && super::open_wait::is_partner_window(&t.profile, &t.kind) && g.parked_info.contains_key(&t.id)).count();
+        let ok = self.own_rows(&g).filter(|s| s.window.mux && super::open_wait::is_partner_window(&s.profile, &s.kind)).count();
+        let waiting = g.parked.iter().filter(|t| self.is_own_row(t.opened_by.as_deref()) && t.mux && super::open_wait::is_partner_window(&t.profile, &t.kind) && g.parked_info.contains_key(&t.id)).count();
         (ok, waiting)
     }
 }
