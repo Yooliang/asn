@@ -515,7 +515,7 @@ const ctrlOf = (r: ReturnType<typeof rig>, id: string) => r.writes.map(w => w.co
 
 test('submit 解析：清理文字、不接受 wait／asUser 欄位', () => {
   expect(parseControl(sub({ text: 'a\r\nb\rc\u0000\u001b\u007fd\te\n\n', wait: true, asUser: false }), NOW)).toEqual({ kind: 'submit', id: 's1', text: 'a\nb\ncd\te', at: NOW - 1000 })
-  for (const [i, c] of ([{ text: 5 }, { text: undefined }, { text: '' }, { text: ' \n\t ' }, { text: '\u0007\u001b' }, { text: 'x'.repeat(SUBMIT_MAX_BYTES + 1) }, { text: '字'.repeat(2731) }] as Doc[]).entries()) {
+  for (const [i, c] of ([{ text: 5 }, { text: undefined }, { text: '' }, { text: ' \n\t ' }, { text: '\u0007\u001b' }, { text: 'x'.repeat(SUBMIT_MAX_BYTES + 1) }, { text: '字'.repeat(4097) }] as Doc[]).entries()) {
     const q = parseControl(sub({ id: `b${i}`, ...c }), NOW)
     expect(q).toMatchObject({ kind: 'reject', id: `b${i}` })
     expect((q as { detail: string }).detail).toMatch(/[一-鿿]/)

@@ -88,8 +88,7 @@ pub(crate) fn ask_code(kind: &str, label: &str) -> Option<&'static str> {
     match kind {
         "allow_once" => Some("ask_allowed"),
         "deny" => Some("ask_denied"),
-        // 敏感畫面的每一項都是這個種類，字面是同意的才寫成同意；「逐一確認」之後還是會問
-        "allow_always" if starts("Yes, manually approve") => Some("ask_allowed"),
+        "allow_always" if starts("Yes, manually approve") || starts("Yes, add it") => Some("ask_allowed"),
         "allow_always" if starts("Yes") => Some("ask_allowed_always"),
         _ => None,
     }
