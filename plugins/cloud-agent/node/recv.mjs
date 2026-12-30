@@ -370,7 +370,7 @@ async function register(agents) {
 
 async function renamed(change) {
   registered = false
-  if (change) await roster(change)
+  await roster(change)
 }
 
 const OPS_WAIT_MS = 90_000
