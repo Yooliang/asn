@@ -439,8 +439,7 @@ export const NO_PARTNER_WINDOW_HEAD = '找不到這位夥伴的視窗'
 export const NO_PARTNER_ID_HEAD = '找不到這個操作要對哪一位夥伴做'
 export const OUTSIDE_CONFIG_HEAD = '這位是另外設定的'
 export const REMOVE_HALF_HEAD = '這位已經停掉了'
-export const KEY_SHARED_HEAD = '有兩位工作者的設定重複了'
-const KEY_SHARED_HEAD_NEW = '有兩位背景夥伴的設定重複了'
+export const KEY_SHARED_HEAD = '有兩位工作者的設定重複了', KEY_SHARED_HEAD_NEW = KEY_SHARED_HEAD.replace('工作者', '背景夥伴')
 export const NOT_OPENED_TWICE_HEAD = '新視窗兩次開啟失敗'
 const NO_RETRY_HEADS = [NOT_OPENED_TWICE_HEAD, NO_PARTNER_WINDOW_HEAD, NO_PARTNER_ID_HEAD, OUTSIDE_CONFIG_HEAD, REMOVE_HALF_HEAD, KEY_SHARED_HEAD, KEY_SHARED_HEAD_NEW, NOT_PAIRED_YET_TEXT, NOT_PAIRED_YET_DESKTOP_TEXT]
 export const isNoPartnerTarget = detail => { const d = String(detail ?? ''); return NO_RETRY_HEADS.some(h => d.includes(h)) }
