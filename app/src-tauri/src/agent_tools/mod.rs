@@ -1,5 +1,3 @@
-//! 本機 AI CLI 偵測（PATH）、驗證式安裝與登入引導。不執行下載來的安裝腳本（#933），見 `install.rs`。
-
 mod acp_login;
 pub use acp_login::mcode_login_told;
 mod catalog;
