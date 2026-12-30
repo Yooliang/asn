@@ -24,7 +24,7 @@ static HOME: OnceLock<PathBuf> = OnceLock::new();
 static FOUND: Mutex<VecDeque<(String, Spans)>> = Mutex::new(VecDeque::new());
 
 pub(super) fn live_in(data_dir: PathBuf) {
-    let _ = HOME.set(data_dir);
+    HOME.get_or_init(|| data_dir);
 }
 
 fn key(screen: &str) -> String {
