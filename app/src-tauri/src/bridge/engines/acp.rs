@@ -740,6 +740,9 @@ impl Engine for AcpEngine {
             for w in &ws {
                 w.maybe_revive();
             }
+            for w in ws.iter().filter(|w| w.cfg().protocol == "agy-stream") {
+                crate::bridge::usage_totals::agy::know(&w.session_id());
+            }
             Some(ws.iter().filter(|w| w.listed()).map(|w| Self::window_of(w)).collect())
         })
     }
