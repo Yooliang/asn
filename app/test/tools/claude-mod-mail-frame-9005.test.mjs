@@ -52,7 +52,7 @@ test('#9005 忙的時候插進新格式的信會提醒逐封回；群組的不�
     return turns.appended(row, true, trackFromText(text, ''))
   }
   const second = caseOf('行尾是 CRLF').replaceAll('\r\n', '\n').replaceAll(ID, ID2)
-  assert.match(insert(second), new RegExp(`reply_to=${ID2}`))
+  assert.deepEqual(insert(second), [{ from: OWNER, id: ID }, { from: 'W/my partner', id: ID2 }])
   assert.equal(insert(caseOf('群組來信')), undefined)
   assert.equal(carriesFrame('先說 [ASN_HEAD] 是什麼'), false)
 })
@@ -79,7 +79,7 @@ test('#9005 新寫法的回覆寄到信上的回信位址，帶那封的編號',
   await outbox.row(io, 'row-1', `[ASN_REPLY ${ID}]\n收到\n[ASN_REPLY_END]`)
   assert.deepEqual(sent, [{ to: OWNER, body: '收到', expects_reply: false, reply_to: ID }])
   const closed = turns.close('t1')
-  assert.deepEqual(turns.settle(closed, 'answer', false).remind, [])
+  assert.deepEqual(turns.settle(closed, 'answer', false, { answers: new Map([[ID, 'replied']]) }).remind, [])
 })
 
 test('#9005 外掛回報看得懂哪一種來信格式，開場說明兩種開頭都講', () => {
