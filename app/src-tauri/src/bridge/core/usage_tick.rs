@@ -91,8 +91,8 @@ const USAGE_VENDORS: &[UsageVendor] = &[
     UsageVendor { engine: "agy", patrol: Patrol::NoTotalsSource, handoff: false },
 ];
 
-fn vendor_of(w: &roster::Window) -> Option<&'static UsageVendor> {
-    USAGE_VENDORS.iter().find(|v| v.engine == w.engine)
+fn patrolled_vendor(w: &roster::Window) -> Option<&'static UsageVendor> {
+    USAGE_VENDORS.iter().find(|v| v.engine == w.engine && v.patrol != Patrol::NoTotalsSource)
 }
 
 pub(crate) fn usage_targets(windows: &[roster::Window]) -> Vec<crate::bridge::usage_totals::Target> {
@@ -103,11 +103,7 @@ pub(crate) fn usage_targets(windows: &[roster::Window]) -> Vec<crate::bridge::us
 fn targets_with(windows: &[roster::Window], told: impl Fn(&str) -> bool) -> Vec<crate::bridge::usage_totals::Target> {
     windows
         .iter()
-        .filter(|w| match vendor_of(w).map(|v| v.patrol) {
-            Some(Patrol::Yes) => true,
-            Some(Patrol::WhenTold) => w.session_id.as_deref().is_some_and(&told),
-            Some(Patrol::NoTotalsSource) | None => false,
-        })
+        .filter(|w| patrolled_vendor(w).is_some_and(|v| v.patrol == Patrol::Yes || w.session_id.as_deref().is_some_and(&told)))
         .filter_map(|w| {
             let sid = w.session_id.clone().filter(|s| roster::valid_sid(s))?;
             Some((w.partner_id.clone()?, sid.clone(), crate::bridge::compact::count_of(&sid)))
@@ -116,7 +112,7 @@ fn targets_with(windows: &[roster::Window], told: impl Fn(&str) -> bool) -> Vec<
 }
 
 fn no_handoff_sids(windows: &[roster::Window]) -> Vec<String> {
-    windows.iter().filter(|w| vendor_of(w).is_some_and(|v| v.patrol != Patrol::NoTotalsSource && !v.handoff)).filter_map(|w| w.session_id.clone()).collect()
+    windows.iter().filter(|w| patrolled_vendor(w).is_some_and(|v| !v.handoff)).filter_map(|w| w.session_id.clone()).collect()
 }
 
 fn split_codex(rows: Vec<serde_json::Value>, codex: &[String]) -> (Vec<serde_json::Value>, Vec<serde_json::Value>) {

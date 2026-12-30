@@ -34,7 +34,7 @@ test('#6363 橋會產生的每一種視窗在廠牌表上都正好一列', () =>
   const rows = listed(tick)
   assert.deepEqual([...rows].sort(), [...new Set(windowEngines())].sort(), '接新的一家要在 usage_tick.rs 的 USAGE_VENDORS 加一列，寫明巡不巡、有沒有自動交接')
   for (const engine of ['claude', 'codex', 'pi', 'acp', 'aegis']) assert.ok(rows.includes(engine), engine)
-  assert.match(tick, /UsageVendor \{ engine: "acp", patrol: Patrol::NoTotalsSource, /, 'acp 要明列一列「沒有累積來源，不巡」')
+  assert.match(tick, /UsageVendor \{ engine: "acp", patrol: Patrol::WhenTold, /, 'acp 要明列一列「有回報累積的才巡」')
 })
 
 test('#6363 usage_tick.rs 除了廠牌表，不再出現寫死廠牌名的比對', () => {
@@ -47,7 +47,7 @@ test('#6363 還原驗證：在 usage_targets 或 no_handoff_sids 加回寫死的
     assert.notEqual(bad, tick, `找不到 ${from}`)
     return bad
   }
-  assert.equal(vendorChecks(swap('patrolled_vendor(w).is_some())', 'matches!(w.engine.as_str(), "claude" | "codex" | "pi"))')).length, 1)
+  assert.equal(vendorChecks(swap('patrolled_vendor(w).is_some_and(|v| v.patrol == Patrol::Yes || w.session_id.as_deref().is_some_and(&told)))', 'matches!(w.engine.as_str(), "claude" | "codex" | "pi"))')).length, 1)
   assert.equal(vendorChecks(swap('patrolled_vendor(w).is_some_and(|v| !v.handoff)', 'w.label() == "codex"')).length, 1)
   const missing = swap(/ {4}UsageVendor \{ engine: "pi".*\n/, '')
   assert.equal(listed(missing).includes('pi'), false)
