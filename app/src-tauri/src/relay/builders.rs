@@ -168,7 +168,7 @@ pub fn build_partner_op_body(raw: &Value) -> Result<Value, String> {
         "model" => {
             let (m, effort) = (s("model").unwrap_or(""), s("effort").unwrap_or(""));
             if !effort.is_empty() && !valid_effort_str(effort) {
-                return Err("思考強度不對".into());
+                return Err(crate::i18n::text("zh-Hant", "partner.op_bad_effort", &[]));
             }
             if !(m.is_empty() && !effort.is_empty()) && !crate::model_id::valid_model_id(m) {
                 return Err("模型名稱不對".into());
