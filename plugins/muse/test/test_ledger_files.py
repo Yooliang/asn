@@ -276,6 +276,8 @@ class FakeKernel:
         self.CloseHandle = mock.Mock(side_effect=self.closed.append)
 
     def answer(self, handle, place):
+        if self.code is None:
+            return 0
         place._obj.value = self.code
         return 1
 
@@ -353,7 +355,8 @@ class LikeWindowsTest(unittest.TestCase):
 
     def test_what_windows_says_about_a_program(self):
         for handle, said, code, runs in ((0, 5, 0, True), (0, 87, 0, False),
-                                         (9, 0, 259, True), (9, 0, 1, False)):
+                                         (9, 0, 259, True), (9, 0, 1, False),
+                                         (9, 0, None, True)):
             kernel = FakeKernel(handle, code)
             with self.subTest(said=said, code=code), \
                     mock.patch("ctypes.WinDLL", create=True,
