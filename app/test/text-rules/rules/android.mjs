@@ -74,6 +74,8 @@ export default {
     { op: 'match', pat: /opened\.isRegular && onPath\.isRegular && opened\.dev == onPath\.dev && opened\.ino == onPath\.ino/, why: '外殼橋：匯出只收「收到的檔案」資料夾（白名單），和 Rust 存檔的位置一致', from: 'android.test.mjs:150', lf: true },
   ],
   'app/src-tauri/gen/android/app/src/main/java/tw/yooliang/asn/MainActivity.kt': [
+    { op: 'match', pat: /override fun onCreate\(savedInstanceState: Bundle\?\) \{\r?\n\s*LastBack\.leaveOpen\(onBackPressedDispatcher\) \{ moveTaskToBack\(true\) \}[\s\S]*super\.onCreate\(savedInstanceState\)/, why: '#1678 最外層按上一頁縮到背景、不結束：要排在 super.onCreate 前面登記，網頁還有上一頁時才會先走上一頁', from: 'LastBackTest.kt' },
+    { op: 'notMatch', pat: /fun onBackPressed\(/, why: '#1678 不覆寫 onBackPressed：舊手機每次按上一頁都會先叫它，覆寫了會連對話、設定子頁都直接縮到背景', from: 'LastBackTest.kt' },
     { op: 'match', pat: /requestCode == AsnPush\.REQ_NOTIF\) pushEvent/, why: '通知權限只問一次：問之前先記下，被拒就不再問；Android 13 以上才問', from: 'android-push.test.mjs:100', lf: true },
     { op: 'match', pat: /addJavascriptInterface\(AsnBridge\(this\), "AsnAndroid"\)/, why: '外殼橋：只動 App 私有資料夾裡的檔案，匯出到「下載/ASN」，不碰其他位置', from: 'android.test.mjs:131', lf: true },
     { op: 'match', pat: /setSupportZoom\(false\)/, why: '縮放鎖定：viewport 與 WebView 都關掉縮放；輸入框 16px 以上；#app 掛上前整個藏起來', from: 'android.test.mjs:221', lf: true },

@@ -35,7 +35,7 @@ impl PartnerOps {
             return self.resume_codex(name, &partner, sid, inherit);
         }
         let os = self.env.os();
-        let sessions = console::read_sessions(&self.dirs.sessions);
+        let sessions = console::read_every_session(&self.dirs.sessions);
         let table = os.processes();
         if sessions.iter().any(|s| self.session_live(s, &table) && s.get("name").and_then(Value::as_str).is_some_and(|raw| Self::window_called(raw, name))) {
             return failed("這位夥伴已經在線上");

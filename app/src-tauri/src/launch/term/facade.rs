@@ -100,6 +100,10 @@ pub(super) static GLOBAL: std::sync::OnceLock<std::sync::Arc<LiveTerms>> = std::
 
 #[cfg(term_host)]
 pub fn set_global(t: std::sync::Arc<LiveTerms>) {
+    if t.keeps_only_own() {
+        let terms = t.clone();
+        crate::bridge::own_windows::install(Box::new(move |pid, talk| terms.is_own_window(&crate::launch::switch::RealOs, pid, talk)));
+    }
     let _ = GLOBAL.set(t);
 }
 
@@ -273,14 +277,22 @@ pub(crate) fn partner_term_state_of(os: &dyn super::switch::Os, pid: u32) -> Opt
     }
 }
 
-/// 對照表裡所有的夥伴視窗列（見 TermService::partner_rows）；沒有畫面的建置、測試＝空
+pub(crate) fn every_partner_row() -> Vec<super::stuck_resume::PartnerRef> {
+    rows_of(true)
+}
+
 pub(crate) fn partner_rows() -> Vec<super::stuck_resume::PartnerRef> {
+    rows_of(false)
+}
+
+fn rows_of(everyone: bool) -> Vec<super::stuck_resume::PartnerRef> {
     #[cfg(all(term_host, not(test)))]
     {
-        GLOBAL.get().map(|t| t.partner_rows()).unwrap_or_default()
+        GLOBAL.get().map(|t| if everyone { t.every_partner_row() } else { t.partner_rows() }).unwrap_or_default()
     }
     #[cfg(not(all(term_host, not(test))))]
     {
+        let _ = everyone;
         Vec::new()
     }
 }
@@ -363,6 +375,18 @@ fn relabel_on_service(apply: impl FnOnce(&LiveTerms) -> Relabel) -> Relabel {
     {
         let _ = apply;
         Relabel::NoRows
+    }
+}
+
+pub(crate) fn inherit_talk(old: &str, new: &str) -> Result<(), String> {
+    #[cfg(all(term_host, not(test)))]
+    {
+        GLOBAL.get().map_or(Ok(()), |t| t.inherit_talk(old, new))
+    }
+    #[cfg(not(all(term_host, not(test))))]
+    {
+        let _ = (old, new);
+        Ok(())
     }
 }
 

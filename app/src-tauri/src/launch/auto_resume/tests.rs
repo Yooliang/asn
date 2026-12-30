@@ -110,7 +110,7 @@ fn _2470_本人封存的夥伴經事先排掉的名單帶進結果() {
     let archived: HashSet<PartnerId> = [test_id("封存了")].into_iter().collect();
     let list = members(&["甲", "封存了"]);
     let mut f = Fake::new();
-    f.pre = archived_skips(&list, &archived);
+    f.pre.skipped = archived_skips(&list, &archived);
     let d = tempfile::tempdir().unwrap();
     let want = [("封存了", "本人封存")];
     fn got(st: &Status) -> Vec<(&str, &str)> {
@@ -121,16 +121,14 @@ fn _2470_本人封存的夥伴經事先排掉的名單帶進結果() {
     let st = resume_entries_why(d.path(), entries, true, WHY_RESTART, &f, || (), &|_| ());
     assert_eq!(st.resumed, ["甲"]);
     assert_eq!(got(&st), want, "接回的路要帶出本人封存");
-    // 十分鐘內第二次、不接回的路也一樣
     let st = resume_entries_why(d.path(), vec![entry("甲")], false, WHY_RESTART, &f, || (), &|_| ());
     assert_eq!(got(&st), want, "不接回的路也要帶出本人封存");
-    // 正式環境的接線（含 RealDeps 不帶就會漏）：用原始碼釘住
     let me = &crate::settings::src_scan::prod_source(include_str!("../auto_resume.rs"));
     let am = me.split("fn after_mux(").nth(1).unwrap().split("pub fn ").next().unwrap();
-    assert!(am.contains("archived_skips(members, &known.archived_ids())") && am.contains("pre_skipped, boot: None }"), "after_mux 要算封存名單並交給 RealDeps");
+    assert!(am.contains("cooling::split_cooling(inc, known_entries(&known, data_dir, &claude_projects(), now), &known.archived_ids())") && am.contains("settled, boot: None }"), "after_mux 要算封存名單並交給 RealDeps");
     let rd = me.split("impl Deps for RealDeps").nth(1).unwrap();
-    let sb = rd.split("fn skipped_before").nth(1).unwrap().split("fn ").next().unwrap();
-    assert!(sb.contains("self.pre_skipped.clone()"), "RealDeps 的 skipped_before 要回 pre_skipped");
+    let sb = rd.split("fn settled_before").nth(1).unwrap().split("fn ").next().unwrap();
+    assert!(sb.contains("self.settled.clone()"), "RealDeps 的 settled_before 要回算好的那一份");
 }
 
 #[test]
@@ -186,8 +184,7 @@ fn sv(v: &[&str]) -> Vec<String> {
     v.iter().map(|x| x.to_string()).collect()
 }
 
-/// 監看名單：代號和 `entry` 同一套（由字推出），名字就是那串字
-fn members(v: &[&str]) -> Vec<Member> {
+pub(super) fn members(v: &[&str]) -> Vec<Member> {
     v.iter().map(|x| Member { id: test_id(x), label: x.to_string() }).collect()
 }
 
@@ -207,16 +204,13 @@ pub(super) fn twin(tag: &str, name: &str) -> KnownEntry {
     e
 }
 
-struct Fake {
+pub(super) struct Fake {
     now: Cell<u64>,
     logins: RefCell<Vec<Login>>,
     free: RefCell<Vec<Option<u64>>>,
-    /// 這些對話編號的視窗還活著
     live: Vec<String>,
-    launched: RefCell<Vec<String>>,
-    /// 開這些對話編號時回失敗
+    pub(super) launched: RefCell<Vec<String>>,
     fail_launch: Vec<String>,
-    /// 這些對話編號開出來之後一直沒上線
     never_appears: Vec<String>,
     states: RefCell<Vec<&'static str>>,
     running: Cell<usize>,
@@ -224,17 +218,14 @@ struct Fake {
     revealed: RefCell<Vec<String>>,
     reveal_ok: bool,
     released: RefCell<Vec<String>>,
-    /// 這些對話編號的視窗程序還活著（命令列帶 --resume），只是 session 檔還沒寫出來
     starting: Vec<String>,
-    /// 這些對話編號開出來時退回了系統終端（原生主控台）
     native: Vec<String>,
-    /// 名單之外事先排掉的夥伴（正式環境由 after_mux 用 archived_skips 算好帶入）
-    pre: Vec<Skipped>,
+    pub(super) pre: Settled,
 }
 
 impl Fake {
-    fn new() -> Fake {
-        Fake { pre: vec![], now: Cell::new(1_000_000), logins: RefCell::new(vec![]), free: RefCell::new(vec![]), live: vec![], launched: RefCell::new(vec![]), fail_launch: vec![], never_appears: vec![], states: RefCell::new(vec![]), running: Cell::new(0), peak: Cell::new(0), revealed: RefCell::new(vec![]), reveal_ok: false, released: RefCell::new(vec![]), starting: vec![], native: vec![] }
+    pub(super) fn new() -> Fake {
+        Fake { pre: Settled::default(), now: Cell::new(1_000_000), logins: RefCell::new(vec![]), free: RefCell::new(vec![]), live: vec![], launched: RefCell::new(vec![]), fail_launch: vec![], never_appears: vec![], states: RefCell::new(vec![]), running: Cell::new(0), peak: Cell::new(0), revealed: RefCell::new(vec![]), reveal_ok: false, released: RefCell::new(vec![]), starting: vec![], native: vec![] }
     }
 }
 
@@ -249,7 +240,7 @@ fn next<T: Copy>(v: &RefCell<Vec<T>>, default: T) -> T {
 }
 
 impl Deps for Fake {
-    fn skipped_before(&self) -> Vec<Skipped> {
+    fn settled_before(&self) -> Settled {
         self.pre.clone()
     }
     fn opened_native(&self, e: &KnownEntry) -> bool {
