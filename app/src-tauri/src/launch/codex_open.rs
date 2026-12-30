@@ -4,11 +4,14 @@ pub(crate) mod desk;
 mod mail_tool;
 mod opened;
 mod server;
+pub(crate) mod slash;
 pub(crate) mod stop;
 pub(crate) mod succeed;
 mod trust;
 #[cfg(test)]
 mod desk_tests;
+#[cfg(test)]
+mod slash_tests;
 #[cfg(test)]
 mod talk_tests;
 #[cfg(test)]

@@ -71,8 +71,8 @@
           "status": "done"
         },
         "slash": {
-          "status": "todo",
-          "why": "只當一般文字送過去"
+          "status": "ready",
+          "why": "寫好了；可以用 /compact、/review、/status、/rename，其他的先擋下並說明。入口先關著等真機試"
         },
         "rename": {
           "status": "ready",

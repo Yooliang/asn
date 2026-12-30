@@ -692,6 +692,7 @@ mod launch_inherit;
 mod pi_queue;
 mod restart_left;
 mod slash_wait;
+mod codex_slash;
 pub(crate) mod chat_note;
 
 #[cfg(test)]

@@ -120,7 +120,7 @@
     "app/src-tauri/src/bridge/engines/acp_worker/store.rs": 4,
     "app/src-tauri/src/bridge/engines/acp_worker/turn_run.rs": 36,
     "app/src-tauri/src/bridge/engines/aegis.rs": 19,
-    "app/src-tauri/src/bridge/engines/codex.rs": 35,
+    "app/src-tauri/src/bridge/engines/codex.rs": 33,
     "app/src-tauri/src/bridge/engines/codex/outstanding.rs": 3,
     "app/src-tauri/src/bridge/engines/codex/turns.rs": 2,
     "app/src-tauri/src/bridge/engines/codex_ops.rs": 14,

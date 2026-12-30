@@ -1,4 +1,5 @@
 use super::server::{AppServer, Server};
+use super::slash::{self, Order};
 use super::stop::{self, Stopped};
 use super::succeed::{self, Asked, Seat};
 use super::{add_run_config, daemon, append_resume, open_env, real_launch, strip_own_resume};
@@ -72,6 +73,7 @@ pub(crate) trait Desk: Send + Sync {
     fn ask(&self, id: &str, who: &str, text: &str) -> Result<Box<dyn Asked>, String>;
     fn start_new(&self, config: &LaunchConfig, seat: &Seat, words: &str, made: &mut dyn FnMut(&str)) -> Result<(u32, String), String>;
     fn stop_turn(&self, os: &dyn Os, pid: Option<u32>, id: &str) -> Result<Stopped, String>;
+    fn run_slash(&self, os: &dyn Os, pid: Option<u32>, id: &str, order: &Order, idle_ms: u64, sent: &mut dyn FnMut()) -> Result<String, String>;
     fn hold_mail(&self, id: &str, hold: bool);
     fn open_talks(&self) -> Vec<OpenTalk>;
     fn release(&self, id: &str);
@@ -203,6 +205,10 @@ impl Desk for RealDesk {
 
     fn stop_turn(&self, os: &dyn Os, pid: Option<u32>, id: &str) -> Result<Stopped, String> {
         stop::stop_real(os, pid, id)
+    }
+
+    fn run_slash(&self, os: &dyn Os, pid: Option<u32>, id: &str, order: &Order, idle_ms: u64, sent: &mut dyn FnMut()) -> Result<String, String> {
+        slash::run_real(os, pid, id, order, idle_ms, sent)
     }
 
     fn hold_mail(&self, id: &str, hold: bool) {
