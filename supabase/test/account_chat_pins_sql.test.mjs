@@ -67,7 +67,7 @@ test('實跑：沒設過是 null；寫入後讀得回來（rev 保留、at 由�
   assert.deepEqual(w.pins.pins, [{ id: 'a1/小 牧', at: T0 }]); assert.deepEqual(w.pins.unpinned, [])
   assert.equal(w.pins.rev, 1000); assert.ok(w.pins.at > 1_700_000_000_000)
   assert.deepEqual(Object.keys(w.pins).sort(), ['at', 'pins', 'rev', 'unpinned'])
-  assert.deepEqual(await get(db), w)
+  assert.deepEqual([w.changed, await get(db)], [true, { pins: w.pins }])
   assert.deepEqual((await features(db)).chat_pins, w.pins)
 })
 

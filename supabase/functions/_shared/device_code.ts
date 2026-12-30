@@ -3,21 +3,6 @@ import { NODE_ID_RE, SIGN_PUB_RE, UUID_RE as UUID } from "./id_format.ts";
 import { cleanEmail } from "./account_switch.ts";
 
 export const DEVICE_CODE_ACTIONS = new Set(["device_code_start", "device_code_approve", "device_code_poll", "device_code_peek"]);
-const WEB_PAGE_ACTIONS = new Set(["device_code_approve", "device_code_peek"]);
-
-export const WEB_APPROVE_ORIGIN = "https://myasn.app";
-export const WEB_APPROVE_ORIGINS = new Set([WEB_APPROVE_ORIGIN, "https://www.myasn.app", "https://asnmessenger.web.app"]);
-
-export function approveCorsHeaders(origin: string | null, action: string | null): Record<string, string> | null {
-  if (origin === null || !WEB_APPROVE_ORIGINS.has(origin) || action === null || !WEB_PAGE_ACTIONS.has(action)) return null;
-  return {
-    "access-control-allow-origin": origin,
-    "access-control-allow-methods": "POST, OPTIONS",
-    "access-control-allow-headers": "authorization, content-type",
-    "access-control-max-age": "600",
-    "vary": "origin",
-  };
-}
 
 export const USER_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 export const USER_CODE_RE = /^[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$/;
@@ -108,6 +93,13 @@ export function parseStartClient(body: unknown): { kind: "cloud" | null; name: s
 const bindOf = (d: Record<string, unknown>): CloudBind | null =>
   typeof d.bind_vendor === "string" && typeof d.bind_account === "string" ? { vendor: d.bind_vendor as CloudBind["vendor"], email: d.bind_account } : null;
 
+const joinedOf = (v: unknown): Record<string, unknown> | null => {
+  const j = asObj(v);
+  if (typeof j.id !== "string" || typeof j.name !== "string") return null;
+  const bound = bindOf(j);
+  return { id: j.id, name: j.name, ...(bound ? { account: bound } : {}) };
+};
+
 export async function signedInUser(deps: Pick<DeviceCodeDeps, "verifyJwt">, authHeader: string | null): Promise<{ user: AuthUser } | { reply: DeviceCodeReply }> {
   const token = bearerToken(authHeader);
   if (!token) return { reply: { status: 401, body: { error: "unauthorized" } } };
@@ -164,6 +156,7 @@ export async function handleDeviceCodeAction(
     if (typeof d.error === "string") return { status: ERR_STATUS[d.error] ?? 400, body: { error: d.error } };
     const claimed = typeof d.claim_vendor === "string" && typeof d.claim_account === "string"
       ? { vendor: d.claim_vendor as CloudBind["vendor"], email: d.claim_account } : null;
+    const joined = joinedOf(d.joined);
     return {
       status: 200,
       body: {
@@ -172,6 +165,7 @@ export async function handleDeviceCodeAction(
         age_s: typeof d.age_s === "number" ? d.age_s : null,
         ...(d.kind === "bind" ? { replaces_key: d.replaces_key === true } : {}),
         ...(claimed ? { claimed, account_state: d.account_state === "existing" ? "existing" : "new" } : {}),
+        ...(joined ? { joined } : {}),
       },
     };
   }

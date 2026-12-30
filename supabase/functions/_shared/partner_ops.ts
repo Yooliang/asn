@@ -6,6 +6,7 @@
 type Json = any;
 
 import { LAUNCH_NAME_RE, NODE_ID_RE, type LaunchDeps, type Reply } from "./launch.ts";
+import { clientIdArg } from "./send_client_id.ts";
 import { isValidModelId } from "./model_id.ts";
 import { isReservedSender } from "./reserved_sender.ts";
 import { PARTNER_ID_RE, PARTNER_NAME_MAX } from "./partner_name.ts";
@@ -13,7 +14,7 @@ import { rpcCall } from "./rpc_call.ts";
 import { hasControl } from "./control_chars.ts";
 import { UUID_RE } from "./id_format.ts";
 
-export const PARTNER_OPS = ["info", "rename", "model", "close", "handover", "resume", "restart", "remove"] as const;
+export const PARTNER_OPS = ["info", "rename", "model", "close", "handover", "resume", "restart", "remove", "interrupt", "new_chat"] as const;
 export const NOTE_MAX = 1000;
 export const RESULT_MAX_BYTES = 4096;
 const STAGE_RE = /^stage:[a-z]{1,20}(:[0-9]{1,3})?$/;
@@ -46,7 +47,7 @@ export const fail = (code: string): Reply => ({ status: STATUS[code] ?? 400, bod
 
 export type PartnerOpRequest = {
   node: string; name: string | null; partner_id?: string; op: (typeof PARTNER_OPS)[number];
-  new_name: string | null; model: string | null; note: string | null;
+  new_name: string | null; model: string | null; note: string | null; with_handoff?: true;
 };
 
 
@@ -78,11 +79,14 @@ export function parsePartnerOp(b: Json): PartnerOpRequest | { error: string } {
   } else if (op === "model") {
     if (!isValidModelId(b.model)) return { error: "bad_model" };
     out.model = b.model;
-  } else if (op === "handover" && b.note != null) {
-    if (typeof b.note !== "string") return { error: "bad_note" };
-    const note = b.note.trim();
-    if (note.length > NOTE_MAX) return { error: "bad_note" };
-    out.note = note || null;
+  } else if (op === "handover") {
+    if (b.note != null) {
+      if (typeof b.note !== "string") return { error: "bad_note" };
+      const note = b.note.trim();
+      if (note.length > NOTE_MAX) return { error: "bad_note" };
+      out.note = note || null;
+    }
+    if (b.with_handoff === true) out.with_handoff = true;
   }
   return out;
 }
@@ -95,14 +99,14 @@ export async function requestPartnerOp(deps: LaunchDeps, actor: string, raw: Jso
   if (!signedUser) return fail("unauthorized");
   const req = parsePartnerOp(raw);
   if ("error" in req) return fail(req.error);
-  const r = await call(deps, "asn_relay_partner_op", {
+  const args = {
     p_actor: actor, p_signed_user: signedUser, p_node: req.node, p_name: req.name, p_op: req.op,
-    p_new_name: req.new_name, p_model: req.model, p_note: req.note,
-    // 有帶才傳：只帶名字的要求，送給資料庫的參數和以前一樣
+    p_new_name: req.new_name, p_model: req.with_handoff ? "with_handoff" : req.model, p_note: req.note,
     ...(req.partner_id ? { p_partner_id: req.partner_id } : {}),
-  });
+  };
+  const r = await call(deps, "asn_relay_partner_op", { ...args, ...clientIdArg(raw.client_id) }, args);
   if (isReply(r)) return r;
-  await deps.ring(r.data.bell_topic);
+  await deps.ring(r.data.bell_topic, {}, { cmd: "partner_op" });
   return { status: 200, body: { id: r.data.id } };
 }
 
@@ -139,7 +143,7 @@ export async function handleNodePartnerOpAction(deps: LaunchDeps, me: { id: stri
   if (action === "partner_usage_since") return await requestPartnerUsageSince(deps, me.id, params, signedUser);
   if (action === "partner_ops") return await listPartnerOps(deps, me.id, params?.ids, signedUser);
   if (action === "partner_op_pending") {
-    const r = await call(deps, "asn_relay_partner_op_pending", { p_node: me.id });
+    const r = await call(deps, "asn_relay_partner_op_pending", { p_node: me.id, ...(params?.again === true ? { p_again: true } : {}) }, { p_node: me.id });
     if (isReply(r)) return r;
     return { status: 200, body: { ops: r.data ?? [] } };
   }

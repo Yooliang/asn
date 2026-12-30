@@ -1,12 +1,5 @@
-//! pi 引擎（#135 第二期）：把「裝了 ASN 擴充的互動 pi」變成名單上可收信的視窗。
-//! 對應 plugins/pi/（inbox.mjs 是另一半，檔案約定兩邊一致）。
-//!
-//! - 名單：讀 `~/.asn/pi-windows/<sessionId>.json`（擴充每 60 秒寫一次心跳）。只收：檔名＝sessionId、檔案不大、
-//!   `at` 在有效期內、pid 還活著；名字重複的後面加 `-pid`，免得一個名字對到兩個收件者。
-//! - 投遞：把信（橋已組好的全文，含信頭與內文跳脫）原子寫成 `~/.asn/pi-inbox/<sessionId>/<信件編號>.json`，
-//!   寫成功就回報「已轉交」；擴充注入對話後把檔移到 done/。同編號重投是覆蓋，不會變兩封。
-//! - 不開任何子程序、不碰金鑰；回信由 pi 自己用 asn_send（reply_to 帶編號）寄，核心照 Claude 視窗的方式認直接回覆。
-use super::{BoxFut, Engine, EngineCtx, EngineEvent};
+use super::pi_letters::{letter_seen, reports_letters, spool_letter};
+use super::{BoxFut, Engine, EngineCtx, EngineEvent, LetterSeen};
 use crate::bridge::roster::{valid_sid, Window};
 use crate::names::PARTNER_NAME_MAX;
 use serde_json::{json, Value};
@@ -105,6 +98,10 @@ fn parse_window(path: &Path, stem: &str, now_ms: u64, alive: &impl Fn(u32) -> bo
     })
 }
 
+fn reads_tips(home: &Path, sid: &str) -> bool {
+    read_record(&windows_dir(home).join(format!("{sid}.json"))).is_some_and(|v| v["tips"] == 1)
+}
+
 fn context_fields(v: &Value) -> (Option<u8>, Option<u64>, Option<u64>) {
     let used = v.get("contextUsed").and_then(Value::as_u64).filter(|n| *n > 0);
     let limit = v.get("contextLimit").and_then(Value::as_u64).filter(|n| *n > 0);
@@ -114,7 +111,6 @@ fn context_fields(v: &Value) -> (Option<u8>, Option<u64>, Option<u64>) {
     }
 }
 
-#[cfg(all(feature = "gui", desktop))]
 fn usage_total(v: &Value) -> Option<crate::usage::FileTokens> {
     let o = v.get("usageTotal")?;
     let n = |k: &str| o.get(k).and_then(Value::as_u64);
@@ -122,7 +118,6 @@ fn usage_total(v: &Value) -> Option<crate::usage::FileTokens> {
     (t.total() > 0 || t.cache_read > 0).then_some(t)
 }
 
-#[cfg(all(feature = "gui", desktop))]
 pub fn usage_totals(dir: &Path, windows: &[Window]) -> Vec<(String, Option<crate::usage::FileTokens>)> {
     windows
         .iter()
@@ -170,34 +165,51 @@ pub fn read_windows(dir: &Path, now_ms: u64, alive: impl Fn(u32) -> bool) -> Vec
     out
 }
 
+pub fn stale_registrations(dir: &Path, now_ms: u64) -> Vec<(u32, u64)> {
+    let Ok(rd) = std::fs::read_dir(dir) else { return vec![] };
+    rd.flatten()
+        .filter_map(|e| {
+            let fname = e.file_name().to_string_lossy().to_string();
+            let stem = fname.strip_suffix(".json").filter(|s| valid_sid(s))?;
+            let v = read_record(&e.path())?;
+            if v.get("sessionId").and_then(Value::as_str) != Some(stem) || v.get("engine").and_then(Value::as_str) != Some("pi") {
+                return None;
+            }
+            let at = v.get("at").and_then(Value::as_u64)?;
+            let pid = u32::try_from(v.get("pid").and_then(Value::as_u64)?).ok().filter(|p| *p != 0)?;
+            (now_ms.abs_diff(at) > WINDOW_MAX_AGE_MS).then_some((pid, at))
+        })
+        .collect()
+}
+
 pub(super) fn valid_mail_id(id: &str) -> bool {
     valid_sid(id)
 }
 
-/// 投遞一封信到某個視窗的收件匣（原子寫入）。信件編號相同就覆蓋（去重）；已在 done/ 的視為已處理，直接成功不再寫
 pub fn write_inbox(home: &Path, sid: &str, id: &str, to: &str, text: &str, now_ms: u64) -> Result<(), String> {
-    if !valid_sid(sid) || !valid_mail_id(id) {
-        return Err("這封信的資料不完整，沒有送出".into());
+    if valid_sid(sid) && valid_mail_id(id) && text.len() <= MAIL_MAX_BYTES && inbox_dir(home).join(sid).join("done").join(format!("{id}.json")).exists() {
+        return Ok(());
     }
-    if text.len() > MAIL_MAX_BYTES {
+    write_inbox_file(home, sid, id, text.len(), json!({ "v": 1, "id": id, "to": to, "text": text, "at": now_ms }))
+}
+
+pub(super) fn write_inbox_file(home: &Path, sid: &str, id: &str, size: usize, entry: Value) -> Result<(), String> {
+    if !valid_sid(sid) || !valid_mail_id(id) {
+        return Err(crate::i18n::text("zh-Hant", "mail.letter_incomplete", &[]));
+    }
+    if size > MAIL_MAX_BYTES {
         return Err("信太大，pi 收件匣不收".into());
     }
     let dir = inbox_dir(home).join(sid);
-    if dir.join("done").join(format!("{id}.json")).exists() {
-        return Ok(());
-    }
     std::fs::create_dir_all(&dir).map_err(|e| format!("建立收件匣失敗：{e}"))?;
     let pending = std::fs::read_dir(&dir).map(|r| r.flatten().filter(|e| e.file_name().to_string_lossy().ends_with(".json")).count()).unwrap_or(0);
     let target = dir.join(format!("{id}.json"));
     if pending >= INBOX_MAX_PENDING && !target.exists() {
         return Err(format!("pi 收件匣已積 {pending} 封未處理"));
     }
-    let body = json!({ "v": 1, "id": id, "to": to, "text": text, "at": now_ms }).to_string();
-    // 還沒被 pi 取走的信：佇列類（fsync）
-    crate::settings::atomic::write(&target, body.as_bytes(), crate::settings::atomic::QUEUE).map_err(|e| format!("寫入收件匣失敗：{e}"))
+    crate::settings::atomic::write(&target, entry.to_string().as_bytes(), crate::settings::atomic::QUEUE).map_err(|e| format!("寫入收件匣失敗：{e}"))
 }
 
-/// 順手清理：登記檔 pid 已死且超過一天沒更新的刪掉；沒有對應登記檔、超過 7 天沒動的收件匣整個刪掉。回傳刪了幾項
 pub fn cleanup(home: &Path, now_ms: u64, alive: impl Fn(u32) -> bool) -> usize {
     let (wd, ib) = (windows_dir(home), inbox_dir(home));
     let mut n = 0;
@@ -247,6 +259,25 @@ impl PiEngine {
     fn now() -> u64 {
         crate::heartbeat::now_ms()
     }
+    fn named_window(&self, to: &str) -> Result<(String, u32), String> {
+        let ws = read_windows(&windows_dir(&self.home), PiEngine::now(), crate::heartbeat::pid_alive);
+        let w = ws.iter().find(|w| w.name == to).ok_or_else(|| format!("pi 視窗「{to}」不在線"))?;
+        Ok((w.session_id.clone().ok_or("pi 視窗還沒準備好收信")?, w.pid))
+    }
+    fn readable<'a>(&self, sid: &str, text: &'a str) -> std::borrow::Cow<'a, str> {
+        let old = (!reads_tips(&self.home, sid)).then(|| crate::bridge::mail::tips::for_old_pi(text)).flatten();
+        old.map_or(text.into(), Into::into)
+    }
+    fn handed(&self, id: &str, to: &str) {
+        self.ctx.log(format!("pi: mail id={id} spooled for {to}"));
+        if self.ctx.events.send(EngineEvent::Sent(id.to_string())).is_err() {
+            self.ctx.log(format!("pi: mail id={id} spooled, but nobody is listening for it"));
+        }
+    }
+}
+
+pub(super) fn wrote_it(pid: u32, at: u64) -> bool {
+    crate::heartbeat::pid_alive(pid) && crate::heartbeat::process_started_ms(pid).is_none_or(|born| born <= at.saturating_add(2_000))
 }
 
 pub fn owner_ask_note() -> Option<&'static str> {
@@ -266,7 +297,6 @@ impl Engine for PiEngine {
                 let now = PiEngine::now();
                 cleanup(&home, now, crate::heartbeat::pid_alive);
                 let ws = read_windows(&windows_dir(&home), now, crate::heartbeat::pid_alive);
-                #[cfg(all(feature = "gui", desktop))]
                 crate::bridge::usage_totals::pi::set_totals(usage_totals(&windows_dir(&home), &ws));
                 ws
             })
@@ -284,14 +314,24 @@ impl Engine for PiEngine {
         })
     }
     fn deliver(&self, id: &str, to: &str, text: &str) -> Result<(), String> {
-        let now = PiEngine::now();
-        let ws = read_windows(&windows_dir(&self.home), now, crate::heartbeat::pid_alive);
-        let w = ws.iter().find(|w| w.name == to).ok_or_else(|| format!("pi 視窗「{to}」不在線"))?;
-        let sid = w.session_id.clone().ok_or("pi 視窗還沒準備好收信")?;
-        write_inbox(&self.home, &sid, id, to, text, now)?;
-        self.ctx.log(format!("pi: mail id={id} spooled for {to}"));
-        let _ = self.ctx.events.send(EngineEvent::Sent(id.to_string()));
+        let sid = self.named_window(to)?.0;
+        write_inbox(&self.home, &sid, id, to, &self.readable(&sid, text), PiEngine::now())?;
+        self.handed(id, to);
         Ok(())
+    }
+    fn deliver_followed(&self, id: &str, to: &str, text: &str) -> Option<Result<(String, u32), String>> {
+        let (sid, pid) = self.named_window(to).ok().filter(|(sid, _)| reports_letters(&self.home, sid))?;
+        if matches!(self.letter_seen(&sid, id), None | Some(LetterSeen::Cut)) {
+            if let Err(why) = spool_letter(&self.home, &sid, id, to, &self.readable(&sid, text), PiEngine::now()) {
+                return Some(Err(why));
+            }
+        }
+        self.handed(id, to);
+        Some(Ok((sid, pid)))
+    }
+    fn letter_seen(&self, sid: &str, id: &str) -> Option<LetterSeen> {
+        let ws = read_windows(&windows_dir(&self.home), PiEngine::now(), crate::heartbeat::pid_alive);
+        letter_seen(&self.home, sid, id, ws.iter().any(|w| w.session_id.as_deref() == Some(sid)), wrote_it)
     }
 }
 

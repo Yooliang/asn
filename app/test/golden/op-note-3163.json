@@ -1,6 +1,6 @@
 {
   "reasons": [
-    { "code": "fail_consent", "op": "rename", "detail": "這台電腦沒有開啟「允許我的其他設備替這台開新夥伴」" },
+    { "code": "fail_consent", "op": "rename", "detail": "這台電腦沒有開啟「允許我的其他設備替你的電腦開新夥伴」" },
     { "code": "fail_protected", "op": "close", "detail": "ASN 通知與 ASN 自己的視窗不能操作" },
     { "code": "fail_unsupported", "op": "restart", "detail": "這類夥伴不支援這個操作" },
     { "code": "fail_no_window", "op": "close", "detail": "找不到這位夥伴的視窗，可能已經關閉了。如果它還在，稍後再操作一次。" },
@@ -29,6 +29,11 @@
     { "code": "fail_no_pi", "op": "resume", "detail": "這台電腦的啟動設定裡沒有 pi，無法喚醒" },
     { "code": "fail_unseen", "op": "resume", "detail": "暫時讀不到這段對話有沒有開著，沒有開新夥伴（持續如此請到那台電腦檢查）" },
     { "code": "fail_pi_never_talked", "op": "resume", "detail": "這段對話還沒講過話，pi 沒有留下紀錄檔（pi 要等第一句話才會存檔），沒有東西可以接回；請開新的夥伴" }
+  ],
+  "queued": [
+    { "code": "fail_model_not_found", "error": "not_found", "text": "：沒有成功：pi 找不到這個模型" },
+    { "code": "fail_model_no_key", "error": "no_api_key", "text": "：沒有成功：這個模型在這台電腦的 pi 沒有設定金鑰，不能用" },
+    { "code": "fail_model_ambiguous", "error": "ambiguous", "text": "：沒有成功：有好幾個提供者都有這個模型，請用「提供者/模型」指定" }
   ],
   "ask": [
     { "kind": "allow_once", "label": "Yes", "code": "ask_allowed" },

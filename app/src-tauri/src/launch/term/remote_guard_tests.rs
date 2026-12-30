@@ -80,7 +80,7 @@ fn 守門_外來訊息的送鍵只有手機一個本人按下的入口會呼叫_
     let mut files = Vec::new();
     rs_files(&root, &mut files);
     assert!(files.len() > 20, "掃得到 src");
-    let tests = ["term_same_name_tests.rs", "term_sensitive_box_tests.rs", "term_unknown_menu_tests.rs", "term_countdown_prompt_tests.rs", "term_window_ask_tests.rs", "term_multi_question_tests.rs"].map(|f| root.join("launch").join(f));
+    let tests = ["term_same_name_tests.rs", "term_sensitive_box_tests.rs", "term_unknown_menu_tests.rs", "term_countdown_prompt_tests.rs", "term_window_ask_tests.rs", "term_multi_question_tests.rs", "term_login_code_tests.rs"].map(|f| root.join("launch").join(f));
     let allowed = [root.join("launch").join("term.rs"), root.join("view/perm_remote.rs")];
     let term_dir = root.join("launch").join("term");
     for f in files.iter().filter(|f| !allowed.contains(f) && !tests.contains(f) && !f.starts_with(&term_dir)) {
@@ -188,7 +188,7 @@ fn _4215_自動送鍵入口盤點_切換模型框開著不會被自動送的_ent
     let typed_guard = "        if !typed {\n            return Err(LOGIN_NOT_TYPED.into());\n        }";
     assert!(login.find("login_typed(&s)").unwrap() < login.find(typed_guard).unwrap() && login.find(typed_guard).unwrap() < login.find("send_enter").unwrap(), "輸入框內容對上才按 Enter，框開著打不進去就不按");
     let choice = body("fn phone_send_choice(");
-    assert!(choice.contains("        if super::claude_screen::needs_arrows(screen) || matches!(kind, K::UsageMenu | K::TrustFolder | K::BypassWarning | K::OtherAccount | K::PlanApproval | K::Login | K::FirstRun | K::StartupAsk) {"), "方向鍵加 Enter 只給這幾種選單");
+    assert!(choice.contains("        if super::claude_screen::needs_arrows(screen) || super::claude_screen::picks_by_arrows(screen) || matches!(kind, K::UsageMenu | K::TrustFolder | K::BypassWarning | K::OtherAccount | K::PlanApproval | K::Login | K::FirstRun | K::StartupAsk) {"), "方向鍵加 Enter 只給這幾種選單");
     assert!(choice.contains("Ok((s2, sc, p2)) if sc.kind == kind =>"), "每格重讀還是同一種選單才繼續");
     assert!(!choice.contains("K::SwitchModel"), "切換模型框不走方向鍵加 Enter，只送本人按的數字鍵");
     let usage = body("fn usage_send_with(");

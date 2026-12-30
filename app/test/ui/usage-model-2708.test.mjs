@@ -129,9 +129,9 @@ test('#6865 看不到帳號清單的平台：用量列不顯示帳號那一格�
   assert.equal(usageAccountOf(friend(), null).unknown, true, '預設照舊查、查不到是 unknown')
 })
 
-test('明細列：合計、本視窗、之前的視窗、不含重複讀取；沒有子代理那一行（資料欄位 sub 留著、不畫）；缺的欄位不放', () => {
+test('明細列：合計、本視窗、其中子代理、之前的視窗、不含重複讀取；缺的欄位不放', () => {
   const t = usageView(friend()).tokens
-  assert.deepEqual(t.rows.map(r => [r.label, r.value]), [['這位夥伴合計', '168 萬'], ['本視窗', '41 萬'], ['之前的視窗', '127 萬']])
+  assert.deepEqual(t.rows.map(r => [r.label, r.value]), [['這位夥伴合計', '168 萬'], ['本視窗', '41 萬'], ['其中子代理', '9 萬'], ['之前的視窗', '127 萬']])
   assert.equal(t.cache, '快取讀取 3,777 萬')
   assert.doesNotMatch(JSON.stringify(t), /\d+ ?倍/, '說明裡不寫死倍數')
   const only = usageView(friend({}, usage({ tokens: { total: 5000, here: null, before: null, sub: null, cacheRead: null } }))).tokens
@@ -141,8 +141,8 @@ test('明細列：合計、本視窗、之前的視窗、不含重複讀取；�
 const P1 = 'p_' + '1'.repeat(20), P2 = 'p_' + '2'.repeat(20), P3 = 'p_' + '3'.repeat(20)
 test('roster：後台 a.usage 安全轉成 friend.usage；缺什麼就是 null；舊後台沒有＝null；離線也帶最後一份', () => {
   assert.equal(usageOf(undefined), null); assert.equal(usageOf('x'), null); assert.equal(usageOf({}), null); assert.equal(usageOf({ compact: 'a' }), null)
-  const u = usageOf({ compact: 2, compact_limit: 3, tokens: { total: 100, here: 40, before: 60, sub: 7, cache_read: 900 }, age_s: 12, device: ' 工作機 ' })
-  assert.deepEqual(u, { has: true, account: null, ctxPct: null, compact: 2, compactLimit: 3, tokens: { total: 100, here: 40, before: 60, sub: 7, cacheRead: 900 }, ageSec: 12, device: '工作機', calc: 'idle', calcError: '', firstAt: null, sinceAt: null, sinceTotal: null, customConfig: null })
+  const u = usageOf({ compact: 2, compact_limit: 3, tokens: { total: 100, here: 40, before: 60, sub: 7, cache_read: 900 }, age_s: 12, device: ' 工作機 ' }, 77)
+  assert.deepEqual(u, { has: true, account: null, ctxPct: null, compact: 2, compactLimit: 3, tokens: { total: 100, here: 40, before: 60, sub: 7, cacheRead: 900 }, ageSec: 12, ageAt: 77, device: '工作機', calc: 'idle', calcError: '', firstAt: null, sinceAt: null, sinceTotal: null, customConfig: null })
   assert.equal(usageOf({ compact: 1, tokens: { total: 'x' } }).tokens, null)
   assert.equal(usageOf({ compact: -1 }), null, '負數當沒有')
   const members = [{ id: 'M1', name: '工作機', agents: [{ name: 'a', partner_id: P1, online: true, usage: { compact: 1 } }], offline_agents: [{ name: 'b', partner_id: P2, usage: { compact: 4, age_s: 9000 } }, { name: 'c', partner_id: P3 }] }]
@@ -203,7 +203,7 @@ test('本機用量蓋過後台：數字、距今秒數、kept_old 用本機的�
   const synced = usageOf({ compact: 2, here: 1, before: 2, age_s: 9999, device: '工作機' })
   const frozen = JSON.stringify(synced)
   const m = mergeLocalUsage(synced, { total: 500, here: 200, before: 300, sub: 10, cache_read: 7, age_s: 3, kept_old: true })
-  assert.deepEqual(m.tokens, { total: 500, here: 200, before: 300, sub: 10, cacheRead: 7 }, 'before 取本機與後台較大者（本機 300 > 後台 2）；合計＝here＋before')
+  assert.deepEqual(m.tokens, { total: 500, here: 200, before: 300, sub: null, cacheRead: 7 }, 'before 取本機與後台較大者（本機 300 > 後台 2）；合計＝here＋before；後台沒給 sub 就沒有')
   assert.equal(m.ageSec, 3); assert.equal(m.keptOld, true); assert.equal(m.compact, 2); assert.equal(m.device, '工作機')
   assert.equal(JSON.stringify(synced), frozen)
   assert.equal(mergeLocalUsage(synced, null), synced)

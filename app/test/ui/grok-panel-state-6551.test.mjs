@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url'
 import { STATE_SOURCES } from '../../ui/lib/partner/partner-state.mjs'
 import { SCREEN_STATUS } from '../../ui/lib/partner/partner-status.mjs'
 import { createTermPoller, rowsOf } from '../../ui/lib/term/term-panel.mjs'
+import { buildFriends } from '../../ui/lib/roster/roster.mjs'
 import { composerView, termFriends } from '../../ui/lib/term/term-chat.mjs'
 
 const rs = f => fs.readFileSync(fileURLToPath(new URL(`../../src-tauri/src/launch/term/${f}`, import.meta.url)), 'utf8')
@@ -85,4 +86,40 @@ test('#6551 別的終端不走 Grok 的來源，狀態照後端回的', () => {
     assert.deepEqual([r.state, r.via], ['waiting_user', null], profile)
     assert.equal(rowOf(undefined, profile).state, 'unknown', profile)
   }
+})
+
+const PID = n => `p_${String(n).padStart(20, '0')}`
+const agent = (n, over) => ({ name: `甲${n}`, engine: 'pi', status: 'busy', cwd_label: 'proj', partner_id: PID(n), ...over })
+const paneStatus = (agents, st = { state: 'unknown' }, profile = 'pi', node = 'T') =>
+  termFriends([rowOf(st, profile)], { selfNode: 'T', friends: buildFriends([{ id: node, agents }], { selfNode: 'T' }) })[0].status
+
+test('#6551 終端自己判不出忙閒時改讀名單：同一台、同一種、同一個資料夾的夥伴回報什麼就顯示什麼', () => {
+  for (const [raw, want] of [['busy', 'busy'], ['idle', 'online'], ['quota', 'quota'], ['login-required', 'login-required']]) assert.equal(paneStatus([agent(1, { status: raw })]), want, raw)
+  assert.equal(paneStatus([agent(1, { engine: 'claude', status: 'waiting' })], { state: 'unknown' }, 'claude'), 'away', '別家能回報的也一樣')
+  assert.equal(paneStatus([agent(1)], null), 'busy', '讀畫面失敗也看名單')
+})
+
+test('#6551 名單對不到、或同一個資料夾有兩位講的不一樣，才是狀態不明', () => {
+  const none = 'unknown'
+  assert.equal(paneStatus([]), none)
+  assert.equal(paneStatus([agent(1, { cwd_label: '別的' })]), none, '資料夾不同')
+  assert.equal(paneStatus([agent(1, { engine: 'codex' })]), none, '不是同一種')
+  assert.equal(paneStatus([agent(1)], { state: 'unknown' }, 'pi', 'X'), none, '別台的不算')
+  assert.equal(paneStatus([agent(1, { online: false })]), none, '離線的不算')
+  assert.equal(paneStatus([{ name: 'pi #12（前景）', kind: 'process', engine: 'pi', status: 'running', cwd_label: 'proj' }]), none, '只是掃描到的程序不算')
+  assert.equal(paneStatus([agent(1), agent(2, { status: 'idle' })]), none, '兩位講的不一樣')
+  assert.equal(paneStatus([agent(1), agent(2)]), 'busy', '兩位講的一樣')
+})
+
+test('#6551 終端自己看得到的優先：在等你回答、Grok 讀得到忙閒時不看名單；能不能送字照舊看終端', () => {
+  assert.equal(paneStatus([agent(1)], { state: 'waiting_user', prompt: PROMPT }), 'away')
+  assert.equal(paneStatus([agent(1, { engine: 'grok' })], { state: 'idle' }, 'grok'), 'online')
+  assert.equal(composerView(rowOf({ state: 'unknown' }, 'pi')).mode, 'ready')
+})
+
+test('#6551 名單頁把夥伴清單交給終端列', () => {
+  const page = fs.readFileSync(fileURLToPath(new URL('../../ui/pages/list/ads-terms.mjs', import.meta.url)), 'utf8')
+  const calls = page.match(/termFriends\((?!.*import).*$/gm).filter(l => l.includes('selfNode'))
+  assert.equal(calls.length, 2)
+  for (const c of calls) assert.match(c, /friends: friends\.value/)
 })

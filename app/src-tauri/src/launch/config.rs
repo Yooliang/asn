@@ -253,7 +253,7 @@ pub fn expand_vars(s: &str, env: &ChildEnv) -> String {
 }
 
 pub fn child_env() -> ChildEnv {
-    child_env_from(std::env::vars())
+    child_env_from(crate::appimage::vars().into_iter())
 }
 
 const CLAUDE_SET: [&str; 2] = ["CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN", "CLAUDE_CODE_DISABLE_AGENT_VIEW"];

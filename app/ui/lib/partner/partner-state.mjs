@@ -18,6 +18,7 @@ export const SCREEN_TO_STATE = Object.freeze({
   'login-required': 'held',
   quota: 'held',
   unavailable: 'held',
+  maybe_stuck: 'maybe_stuck',
 })
 
 const ENGINE_VIA = 'engine'
@@ -29,7 +30,7 @@ export const STATE_SOURCES = Object.freeze({
   'claude-screen': Object.freeze({ engine: 'claude', via: SCREEN_VIA, tells: Object.freeze(['waiting', 'held']) }),
   'codex-app-server': Object.freeze({ engine: 'codex', via: ENGINE_VIA, tells: Object.freeze(['busy', 'held']) }),
   'grok-screen': Object.freeze({ engine: 'grok', via: SCREEN_VIA, tells: Object.freeze(['busy', 'waiting']) }),
-  'pi-registry': Object.freeze({ engine: 'pi', via: ENGINE_VIA, tells: Object.freeze(['busy']) }),
+  'pi-registry': Object.freeze({ engine: 'pi', via: ENGINE_VIA, tells: Object.freeze(['busy', 'held']) }),
   'pi-screen': Object.freeze({ engine: 'pi', via: SCREEN_VIA, tells: Object.freeze(['waiting']) }),
   'acp-worker': Object.freeze({ engine: 'acp', via: ENGINE_VIA, tells: Object.freeze(['busy', 'waiting', 'held']) }),
   'muse-heartbeat': Object.freeze({ engine: 'muse', via: ENGINE_VIA, tells: Object.freeze(['busy', 'waiting']) }),

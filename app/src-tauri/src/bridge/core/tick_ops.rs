@@ -31,8 +31,8 @@ impl Core {
             return;
         }
         self.pending[i].nudged = true;
-        let who = if p.sender_desc.is_empty() { if p.from_agent.is_empty() { "對方".to_string() } else { p.from_agent.clone() } } else { p.sender_desc.clone() };
-        let to = if crate::relay::is_person_alias(&p.from_agent) { p.from_agent.to_string() } else { Self::node_agent(&p.from_node, &p.from_agent) };
+        let who = if p.sender_desc.is_empty() { Some(mail::clean_label(&p.from_agent)).filter(|n| !n.is_empty()).unwrap_or_else(|| "對方".to_string()) } else { p.sender_desc.clone() };
+        let to = if crate::relay::is_person_alias(&p.from_agent) { p.from_agent.to_string() } else { Self::node_agent(&mail::head_name(&p.from_node), &mail::head_name(&p.from_agent)) };
         let cmd = mail::reply_cmd(&to, id);
         let how = if self.window_has_plugin(p.target_id.as_ref()) { format!("asn_send（to={to}、reply_to={id}）或 {cmd}") } else { cmd };
         let text = format!("（收發室提醒）你還沒回覆 {who} 的信 {id}，若已處理完請用 {how} 寄回結果");
@@ -113,23 +113,27 @@ impl Core {
         self.login_notice_tick(now).await;
         self.stuck_prompt_tick(now).await;
         self.auto_continue_tick(now).await;
+        self.account_security_tick(now).await;
         self.mux_notice_tick(now).await;
         self.mux_resume_notice_tick(now).await;
         self.compact_handoff_tick().await;
-        #[cfg(feature = "gui")]
-        #[cfg(desktop)]
+        if let (None, Some(ops)) = (&self.cfg.respond, self.partner_ops.clone()) {
+            ops.pi_queue_tick(now).await;
+        }
         self.usage_tick(now);
         self.mux_blind_tick(now).await;
         self.no_plugin_notice_tick(now).await;
         self.archive_tick(now).await;
         self.ack_retry_tick(now).await;
+        self.background_left_tick().await;
+        self.ledger_tick().await;
         self.settle_submits().await;
         self.upstream_retry_tick(now).await;
         self.outbox_bad_notice_tick(now).await;
         self.sys_alert_tick(now).await;
         self.outbox_tick(now).await;
+        self.room_outbox_tick(now).await;
         self.selftest_tick(now).await;
-        // 收信暫停的時間變了（開始扣住、或恢復）：馬上重報名單把值帶給後台（還沒報過第一次的交給啟動時的名單）
         if self.hold_sent.is_some_and(|h| h != self.inbox_hold_until() || self.hold_cap_due()) && now.saturating_sub(self.hold_try_at) >= self.cfg.watch_gap_ms {
             self.hold_try_at = now;
             self.refresh_roster(now).await;
@@ -159,14 +163,18 @@ impl Core {
                         continue;
                     }
                 }
+                let unsent = self.never_left(&p);
                 self.pending[i].state = State::Done;
                 self.parser.forget(&id);
                 self.fwd_text.remove(&id);
                 self.write_inflight();
                 if p.room.is_some() {
                     self.log.line(&format!("room forward timeout id={id} -> {}", p.target));
-                    self.room_forward_failed(&id, "room-timeout", true, "").await;
-                    self.remove(&id);
+                    if self.room_forward_failed(&id, "room-timeout", true, unsent, "").await {
+                        self.remove(&id);
+                    } else {
+                        self.hand_again(&p);
+                    }
                     continue;
                 }
                 if self.answered_anyway(&p) {
@@ -175,8 +183,6 @@ impl Core {
                     self.remove(&id);
                     continue;
                 }
-                // 登入失效通知附「轉交逾時 N 次」的佐證；無視窗橋沒有登入失效判定（login_watch 只在 gui 建置才有），不用記
-                #[cfg(feature = "gui")]
                 crate::login_watch::record_forward_timeout(now as i64);
                 self.count_forward_fail("mail-timeout", &id, &DisplayName::new(&p.target));
                 if Self::is_system_notice(&p.from_agent) {
@@ -184,7 +190,11 @@ impl Core {
                 } else if self.bounce_notices.contains(&id) {
                     self.log.line(&format!("forward timeout notice not sent id={id}: the failed mail is itself a notice"));
                 } else {
-                    self.send_back(&Origin::of(&p), &format!("轉交給 {} {}（收發室沒有完成轉交）", p.target, crate::err_code::TIMED_OUT), None, None).await;
+                    let text = format!("轉交給 {} {}（收發室沒有完成轉交）", p.target, crate::err_code::TIMED_OUT);
+                    if !self.tell_timeout(&p, &text, unsent).await {
+                        self.hand_again(&p);
+                        continue;
+                    }
                 }
                 self.ack_ids(&[id.clone()]).await;
                 self.remove(&id);

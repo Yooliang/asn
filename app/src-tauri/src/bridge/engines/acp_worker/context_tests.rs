@@ -38,19 +38,23 @@ impl Driver for Probe {
 }
 
 pub(super) fn worker(dir: &std::path::Path) -> WorkerHandle {
+    worker_of(dir, None, Arc::new(|_| {}))
+}
+
+fn worker_of(dir: &std::path::Path, handoff_dir: Option<std::path::PathBuf>, log: crate::bridge::engines::rpc::Log) -> WorkerHandle {
     let cfg = normalize_worker(&serde_json::json!({"name": "A", "worker_id": "k1", "engine": "acp", "command": "x", "protocol": "acp"}), std::path::Path::new("/wd"), 0).unwrap().0;
     let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
     Worker::new(WorkerInit {
         cfg: Arc::new(cfg),
         env: Arc::new(crate::bridge::engines::acp_sensitive::env_without_homes()),
-        log: Arc::new(|_| {}),
+        log,
         approvals: Approvals::new(),
         notify: Arc::new(|_| {}),
         store: super::Store::open(dir.join(super::SESSIONS_FILE), Arc::new(|_| {})),
         make_driver: Arc::new(|_| Arc::new(Probe { sid: String::new(), alive: AtomicBool::new(true), read: Mutex::new(ContextRead::Unheard) })),
         events: tx,
         pids: PidBook::new(dir),
-        handoff_dir: None,
+        handoff_dir,
         work_dir: dir.to_path_buf(),
         real_home: dir.to_path_buf(),
         record_model_on_start: None,
@@ -128,4 +132,23 @@ async fn _6492_沒有上限的已用_同一段對話沿用_換對話就沒有() 
     assert_eq!(w.context_usage(), Some((11_562, None)), "重新起來、還沒回話時沿用");
     put(&w, "s2", ContextRead::Unheard);
     assert_eq!(w.context_usage(), None, "換了對話不沿用");
+}
+
+#[test]
+fn _8734_查不到夥伴編號或記錄讀不到_換班的前情是空的_log_寫明() {
+    let t = tempfile::tempdir().unwrap();
+    let handoff = t.path().join("handoff");
+    std::fs::create_dir_all(&handoff).unwrap();
+    std::fs::write(handoff.join("A.md"), "▌ 舊\n別人的舊信\n").unwrap();
+    let said = Arc::new(Mutex::new(Vec::<String>::new()));
+    let sink = said.clone();
+    let w = worker_of(t.path(), Some(handoff.clone()), Arc::new(move |m| sink.lock().unwrap().push(m)));
+    assert_eq!(w.history(None), "");
+    assert!(said.lock().unwrap().last().is_some_and(|m| m.contains("partner id not found")), "{said:?}");
+    let id = "p_0123456789abcdef0123";
+    let saved = serde_json::json!({"version": 1, "partners": {}, "sessions": {}, "workers": [{"engine": "acp", "worker_id": "k1", "partner_id": id}]});
+    std::fs::write(t.path().join(crate::partner::store::PARTNER_DIRECTORY_FILE), saved.to_string()).unwrap();
+    std::fs::create_dir_all(handoff.join(format!("{id}.md"))).unwrap();
+    assert_eq!(w.history(None), "");
+    assert!(said.lock().unwrap().last().is_some_and(|m| m.contains("log not attached: 讀不到")), "{said:?}");
 }

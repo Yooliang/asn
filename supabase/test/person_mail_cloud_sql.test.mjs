@@ -74,3 +74,11 @@ test('沒套這支時雲端代理收到的寄件人是那台電腦，換一台�
   assert.equal((await w.mails())[0].from_agent, 'PC-ASN')
   assert.deepEqual(await w.history('PC2'), [])
 })
+
+test('夥伴不知道主人的帳號位址，寄給 XISU、不寫收件視窗，跟寄給主人的位址收在同一個地方；寫了視窗就不算', { skip }, async () => {
+  const w = await world()
+  for (const to of [w.alias, 'XISU']) assert.equal((await w.send('PC', '小格', to, null, '要不要放行', false)).error, undefined)
+  const got = (await w.mails()).map((m) => [m.from_agent, m.to_node, m.to_agent])
+  assert.deepEqual(got, [['小格', 'PC', 'PC-ASN'], ['小格', 'PC', 'PC-ASN']])
+  assert.equal((await w.send('PC', '小格', 'XISU', '別的視窗', '要不要放行', false)).error, 'unknown_to_node')
+})

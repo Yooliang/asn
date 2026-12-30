@@ -16,10 +16,6 @@
       "lib/partner/display-only.mjs",
       "lib/photo/photo.mjs"
     ],
-    "內建通道執行，沒有視窗": [
-      "lib/chat/actionbar.mjs",
-      "lib/launch/model-switch.mjs"
-    ],
     "只有你本人登入的設備能確認": [
       "lib/notice/secret-ask.mjs",
       "lib/term/term-ask.mjs"
@@ -281,5 +277,5 @@
     "[ASN]讀剪貼簿失敗": "log 前綴文字，不是使用者看得到的畫面文字",
     "[ASN]這台的指紋讀不到": "log 前綴文字，不是使用者看得到的畫面文字"
   },
-  "listHtmlCjkLines": 96
+  "listHtmlCjkLines": 95
 }

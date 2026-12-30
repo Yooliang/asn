@@ -8,6 +8,14 @@ use serde_json::Value;
 use sha1::{Digest, Sha1};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use super::room_seats::Moved;
+
+mod late;
+pub use late::Late;
+#[cfg(test)]
+pub use late::{late_text, LATE_MAX};
+
+pub const HELD_RETRY_MS: u64 = 30_000;
 
 pub const ROOM_HINT: &str = "這是一則群組訊息。請先看下面的歷史紀錄，確定這件事跟你有關（被點名、或是在回你剛才說的事）才回覆；跟你無關就不要回。";
 pub const ACP_ROOM_NOTE: &str = "（這是群組訊息：跟你無關就不用回，回空白就好；不要為了這則訊息寫檔或執行指令，有話要說就直接回一段文字。）";
@@ -98,36 +106,22 @@ fn has_relation(msg: &Value) -> bool {
     room_header("", msg).contains(" relation=")
 }
 
+#[cfg(test)]
 pub fn room_text(room_name: &str, room_id: &str, msg: &Value, attach_cmd: Option<&str>) -> String {
     room_text_for_window(room_name, room_id, msg, attach_cmd, None, 0, "respond", true)
 }
 
-pub fn room_text_for_window(group: &str, room_id: &str, msg: &Value, attach_cmd: Option<&str>, room_cmd: Option<&str>, waited_ms: u64, engine_id: &str, plugin: bool) -> String {
-    let hint = if has_relation(msg) { format!("{ROOM_HINT}{RELATION_HINT}") } else { ROOM_HINT.to_string() };
-    let who = from_note_line(msg).map(|c| format!("{c}\n")).unwrap_or_default();
-    let card = super::card_hint::card_hint(room_id, msg, room_cmd).map(|c| format!("{c}\n")).unwrap_or_default();
-    let rank_line = wake_of(msg).filter(|w| w.total >= 2).map(|w| format!("{}\n", wake_line(&w, waited_ms))).unwrap_or_default();
-    let note = if super::mail::sends_own_mail(engine_id) {
-        format!("{}\n", super::mail::responsive_note_with(engine_id, plugin, Some(room_id)))
-    } else if engine_id == "acp" {
-        format!("{}\n", if card.is_empty() { ACP_ROOM_NOTE } else { ACP_CARD_NOTE })
-    } else {
-        String::new()
-    };
-    format!("{}\n{}\n{who}{}{}{}{}", room_header(group, msg), hint, card, rank_line, note, room_body(msg, attach_cmd))
-}
+#[path = "rooms/window_text.rs"]
+mod window_text;
+pub use window_text::{room_text_for_window, room_text_tips};
 
 pub fn room_body(msg: &Value, attach_cmd: Option<&str>) -> String {
     let body = msg.get("body").and_then(Value::as_str).unwrap_or("");
     body_with_notes(&super::mail::escape_body(body), msg.get("attachments"), attach_cmd)
 }
 
-// ---- 順位（#230）：同一封信同時叫醒多個 AI，依順位延遲，延遲後重看群組再決定回不回 ----------------------
 
-/// 順位延遲的預設間隔（毫秒）：第 N 順位等 (N-1) × 間隔。ASN_ROOM_STAGGER_MS 可改，0＝關閉
 pub const STAGGER_DEFAULT_MS: u64 = 60_000;
-/// 延遲期間新到的訊息最多附幾則（取最後的）
-pub const LATE_MAX: usize = 20;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Wake {
@@ -171,20 +165,6 @@ pub fn wake_line(w: &Wake, waited_ms: u64) -> String {
     } else {
         format!("{head}。這次沒有依順位延遲；請先看歷史紀錄，前面的夥伴若已回答同一件事就不要重複。")
     }
-}
-
-/// 延遲期間新到的訊息（舊→新，最多 LATE_MAX 則）；沒延遲（waited_ms＝0）不附
-pub fn late_text(extras: &[Value], waited_ms: u64) -> String {
-    if waited_ms == 0 {
-        return String::new();
-    }
-    if extras.is_empty() {
-        return "（延遲期間群組沒有新訊息）".into();
-    }
-    let skip = extras.len().saturating_sub(LATE_MAX);
-    let note = if skip > 0 { format!("（共 {} 則，只列最後 {} 則）\n", extras.len(), LATE_MAX) } else { String::new() };
-    let files = if has_files(&extras[skip..]) { "\n（這幾則的照片和檔案：下載指令也用上面「要看更多」那一行看）" } else { "" };
-    format!("---- 延遲期間新到的 {} 則（舊→新）----\n{}{note}{}{files}", extras.len(), system_note_line(extras), extras[skip..].iter().map(msg_line).collect::<Vec<_>>().join("\n"))
 }
 
 fn has_files(msgs: &[Value]) -> bool {
@@ -326,7 +306,21 @@ impl HeldStore {
         self.items.retain(|h| !h.same(room_id, seq, member));
         self.save()
     }
-    /// 轉交失敗：記一次失敗並把到期時間往後挪
+    pub fn follow(&mut self, room_id: &str, moved: &[Moved]) -> Result<(), String> {
+        let before = self.items.clone();
+        for h in self.items.iter_mut().filter(|h| h.room_id == room_id) {
+            h.member = moved.iter().find(|m| m.from == h.member).map_or_else(|| h.member.clone(), |m| m.to.clone());
+        }
+        if self.items == before { Ok(()) } else { self.save() }
+    }
+    pub fn rewind(&mut self, now: u64) -> Result<(), String> {
+        let before = self.items.clone();
+        for h in self.items.iter_mut() {
+            h.due = h.due.min(now + if h.fails > 0 { HELD_RETRY_MS } else { h.delay_ms });
+            h.held_at = h.held_at.min(now);
+        }
+        if self.items == before { Ok(()) } else { self.save() }
+    }
     pub fn defer(&mut self, room_id: &str, seq: u64, member: &str, due: u64) -> Result<(), String> {
         if let Some(h) = self.items.iter_mut().find(|h| h.same(room_id, seq, member)) {
             h.due = due;
@@ -359,9 +353,16 @@ impl Cursors {
     pub fn get(&self, key: &str) -> Option<u64> {
         self.map.get(key).copied()
     }
-    /// 設定並存檔；存檔失敗回錯誤字串（呼叫端記 log）
+    pub fn members(&self, room: &str, prefix: &str) -> Vec<(String, u64)> {
+        let lead = Self::key(room, "");
+        self.map.iter().filter_map(|(k, v)| Some((k.strip_prefix(&lead)?.to_string(), *v))).filter(|(m, _)| m.starts_with(prefix)).collect()
+    }
     pub fn set(&mut self, key: &str, v: u64) -> Result<(), String> {
-        self.map.insert(key.to_string(), v);
+        self.shift(&[], vec![(key.to_string(), v)])
+    }
+    pub fn shift(&mut self, gone: &[String], put: Vec<(String, u64)>) -> Result<(), String> {
+        self.map.retain(|k, _| !gone.contains(k));
+        self.map.extend(put);
         let text = serde_json::to_string(&self.map).map_err(|e| e.to_string())?;
         crate::settings::atomic::write(&self.file, text.as_bytes(), crate::settings::atomic::STATE).map_err(|e| e.to_string())
     }

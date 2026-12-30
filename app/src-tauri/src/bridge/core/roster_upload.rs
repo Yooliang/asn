@@ -58,10 +58,10 @@ impl Core {
         if let Some(all) = all {
             let l = roster::without_excluded(&all, self.sink.pid(), &self.cfg.mailbox_name);
             let live: Vec<String> = l.iter().filter_map(|w| w.session_id.clone()).collect();
-            // 有 Claude 資料夾讀不開時，名單上沒有不代表結束了：狀態檔先不清（asn#3061）
             if crate::claude_dirs::complete(&self.cfg.sessions_dir) {
-                roster::cleanup_mod_status(&self.cfg.status_dir, &live, now);
-                roster::cleanup_mod_status(&self.cfg.status_dir.with_file_name(roster::SCREEN_DIR), &live, now);
+                self.settle_submits().await;
+                roster::cleanup_mod_status(&self.cfg.status_dir, &live, &self.typed_book.open_sids(), now);
+                roster::cleanup_mod_status(&self.cfg.status_dir.with_file_name(roster::SCREEN_DIR), &live, &[], now);
             }
             self.roster_fp = Some(roster::local_fingerprint(&l));
             self.roster_at = now;
@@ -164,6 +164,7 @@ impl Core {
                 }
             }
         }
+        let print = body.to_string();
         let due = roster::mod_report_due((self.mod_src)(), self.mod_sent.as_ref(), now);
         if let Some(m) = &due {
             body["mod"] = m.clone();
@@ -186,10 +187,16 @@ impl Core {
                 body["inbox_hold_capped"] = json!(true);
             }
         }
-        // 名字不在這裡判斷（全部照傳，後台才知道有東西被丟）；被丟的名字由回應的 dropped 通知。這裡只記 status／cwd_label 被截斷
         self.note_roster_clips();
+        if due.is_none() && !hold_due && self.relay.roster_may_rest() && super::resting(self.roster_sent.as_ref(), &print) {
+            self.sync_partners(asn.as_deref(), now).await;
+            return;
+        }
+        let names: Vec<String> = body["agents"].as_array().into_iter().flatten().filter_map(|a| a["name"].as_str().map(str::to_string)).collect();
         match self.relay.api("roster", Some(body)).await {
             Ok(resp) => {
+                self.roster_sent = Some((print, tokio::time::Instant::now()));
+                self.relay.note_roster_names(names);
                 self.roster_warned = false;
                 self.note_roster_post(true, now);
                 self.note_roster_dropped(&resp);
@@ -206,6 +213,8 @@ impl Core {
                 }
             }
             Err(e) => {
+                self.relay.forget_roster_names();
+                self.roster_sent = None;
                 if !self.roster_warned {
                     self.log.line(&format!("roster post failed: {e} (will keep trying quietly)"));
                     self.roster_warned = true;
@@ -229,14 +238,16 @@ impl Core {
         self.note_sync_dups();
         self.note_withheld();
         let own = self.asn_partner_id();
-        #[cfg(all(feature = "gui", desktop))]
         let usage = self.usage_report_rows(now);
-        #[cfg(not(all(feature = "gui", desktop)))]
-        let usage: Vec<serde_json::Value> = Vec::new();
         let body = roster::partner_body_with_usage(&self.reportable_windows(), asn.map(|n| (n, own.as_ref())), &usage);
         let sent = identity::sent_codes(&body);
+        let (print, most) = super::partner_print(&body);
+        if self.relay.roster_may_rest() && super::resting_within(self.partner_sent.as_ref(), &print, most) {
+            return;
+        }
         match self.relay.api("partner_sync", Some(body)).await {
             Ok(v) => {
+                self.partner_sent = Some((print, tokio::time::Instant::now()));
                 self.partner_warned = false;
                 self.note_partner_ok();
                 self.note_partner_dropped(roster::parse_dropped(&v));
@@ -252,6 +263,7 @@ impl Core {
                 self.log.line("partner_sync not supported by backend (carrying on without partner ids)");
             }
             Err(e) => {
+                self.partner_sent = None;
                 if !self.partner_warned {
                     self.log.line(&format!("partner_sync failed: {e} (will keep trying quietly)"));
                     self.partner_warned = true;
@@ -305,11 +317,7 @@ impl Core {
                 continue;
             }
             let line = format!("[ASN] 名單同步：{}，這一輪後台不會更新", g.what);
-            self.log.line(&line);
-            #[cfg(feature = "gui")]
-            {
-                let _ = crate::ui_log::append(&self.cfg.work_dir, &[format!("{} info {line}", crate::quota_core::iso_secs(crate::heartbeat::now_ms() as i64))]);
-            }
+            self.tell_user(&line);
         }
     }
 

@@ -366,6 +366,7 @@ impl Deps for Live {
 fn outcome_of(r: Result<(u16, Value), String>) -> CallOutcome {
     match r {
         Ok((200..=299, _)) => CallOutcome::Ok,
+        Ok((s, v)) if crate::relay::key_tenant_inactive(s, &v) => CallOutcome::Failed,
         Ok((401, _)) => CallOutcome::Unauthorized,
         Ok((429, _)) => CallOutcome::RateLimited,
         _ => CallOutcome::Failed,

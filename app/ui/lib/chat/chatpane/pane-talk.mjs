@@ -2,16 +2,17 @@ import { openLink } from '../../core/tauri.mjs'
 import { handleLinkClick } from '../markdown.mjs'
 import { autoAvatarDataUrl, avatarSrc } from '../../avatar/avatar.mjs'
 import { memberFace } from '../../rooms/groups.mjs'
-import { findQuoted, replyTarget, splitQuote } from '../reply-quote.mjs'
+import { findQuoted, quoteShown, replyTarget, splitQuote } from '../reply-quote.mjs'
 import { keyDir } from '../../photo/photo-nav.mjs'
 import { canCallPartner } from '../../mobile/mobile-call.mjs'
 import { splitCallEnd } from '../../call/call-end.mjs'
 import { dupCloseText, shownMine, splitDupMark } from '../../partner/dup-windows.mjs'
+import { askResult, askUnsent, splitAsk } from '../../partner/ask-reply.mjs'
 import { DICT_TIP, appendDictation } from '../../mobile/mobile-dictation.mjs'
 import { buildNameHints } from '../../voice/stt-text.mjs'
 import { statusTip, tierOf } from '../sent-status.mjs'
 import { githubUrl, refOf, refRange, refTip } from '../msg-ref.mjs'
-import { clearAndFocus, focusCompose, focusComposeNow } from './focus.mjs'
+import { clearAndFocus, focusCompose, focusComposeOnOpen } from './focus.mjs'
 import { codeOf, copyOut } from '../copy-actions.mjs'
 import { NOTICE_CHAT_LEAD, noticeChatBody, noticeScreen } from '../../notice/notice.mjs'
 import { createJumpLand } from '../jump-land.mjs'
@@ -21,8 +22,8 @@ import { keepScroll } from '../scrollback.mjs'
 const { nextTick, ref, watch, computed, onBeforeUnmount, onMounted } = Vue
 
 export function usePaneTalk({
-  props, emit, draft, draftKey, drafts, pickerOpen, replying, msgsEl, composeEl, isRoom, displayOnly, isNotice, scrollDown,
-  getKeep, setKeep, setHoldUntil, shotOk, viewer, stepViewer, closeViewer, tell, untell, fid, send
+  props, emit, draft, draftKey, drafts, pickerOpen, replying, msgsEl, composeEl, isRoom, displayOnly, isNotice,
+  getKeep, setKeep, holdFor, waitBusy, shotOk, viewer, stepViewer, closeViewer, tell, untell, fid, send
 }) {
     function insertEmo(code) {
       draft.value = (draft.value ? draft.value + ' ' : '') + code
@@ -58,6 +59,13 @@ export function usePaneTalk({
       replying.value = replyTarget(m, { friend: props.friend, meName: selfNameIn(props.friend, props.me), index: i })
       focusCompose(composeEl)
     }
+    function replyAgain(m) {
+      const quote = splitQuote(m.text).quote
+      if (!quote || (replying.value && draft.value.trim())) return
+      const i = Number.isInteger(m.replySeq) ? props.log.findIndex(x => x.seq === m.replySeq) : findQuoted(props.log, props.log.length, quote, { meName: selfNameIn(props.friend, props.me) })
+      if (i >= 0) startReply(props.log[i], i)
+      else replying.value = { ...quote, shown: quoteShown(quote).text, seq: m.replySeq, mention: '' }
+    }
     const actAt = ref(-1)
     function tapMsg(i, e) {
       if (e?.target?.closest?.('a,button,input,textarea,.quote,.msg-ref')) return
@@ -65,14 +73,23 @@ export function usePaneTalk({
     }
     const cancelReply = () => clearAndFocus(replying, composeEl)
     const msgQuote = m => m?.reply ?? splitQuote(m?.text).quote
+    const quoteTexts = new WeakMap()
+    const whoSaid = () => ({ meName: selfNameIn(props.friend, props.me), nick: isRoom.value ? '' : props.friend?.nick })
+    function quoteText(m, i) {
+      const q = msgQuote(m), kept = quoteTexts.get(m)
+      if (kept?.excerpt === q.excerpt && (kept.found || kept.first === props.log[0])) return kept.text
+      const now = { excerpt: q.excerpt, first: props.log[0], ...quoteShown(q, props.log[findQuoted(props.log, i, q, whoSaid())]) }
+      quoteTexts.set(m, now)
+      return now.text
+    }
     const noteFor = text => tell('jump_note', { text })
     const jumpLand = createJumpLand()
     onBeforeUnmount(() => jumpLand.stop())
     watch(() => props.friend?.id, () => jumpLand.stop())
     const landJump = el => {
-      setHoldUntil(Date.now() + 1500)
+      holdFor(1500)
       el.scrollIntoView({ block: 'center', behavior: 'smooth' })
-      jumpLand.start(msgsEl.value, el, { onActive: () => setHoldUntil(Date.now() + 400) })
+      jumpLand.start(msgsEl.value, el, { onActive: () => holdFor(400) })
       el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 1400)
     }
     const OLDER_TRIES = 8
@@ -83,16 +100,17 @@ export function usePaneTalk({
         noteFor('這則太舊，載不到。')
         return
       }
-      const find = () => { const now = props.log.indexOf(m); return findQuoted(props.log, now >= 0 ? now : i, q, { meName: selfNameIn(props.friend, props.me) }) }
+      const find = () => { const now = props.log.indexOf(m); return findQuoted(props.log, now >= 0 ? now : i, q, whoSaid()) }
       let at = find()
       if (at < 0 && props.loadOlder && props.friend) {
         const owner = fid()
         const box = msgsEl.value, mine = !getKeep() && !!box
         if (mine) setKeep({ top: box.scrollTop, h: box.scrollHeight })
         try {
-          for (let n = 0; at < 0 && n < OLDER_TRIES; n++) {
+          for (let n = 0; at < 0 && n < OLDER_TRIES && msgsEl.value;) {
             let r
             try { r = await props.loadOlder(props.friend.id) } catch { r = { error: true } }
+            if (r?.busy) await waitBusy(r); else n++
             await nextTick(); await new Promise(res => requestAnimationFrame(() => res()))
             if (fid() !== owner) return
             at = find()
@@ -147,7 +165,6 @@ export function usePaneTalk({
     const onRefUp = () => { clearTimeout(pressTimer); pressAt = null }
     const onRefMenu = ev => { if (refOf(ev?.target)) ev.preventDefault() }
     const onRefKey = ev => { const r = refOf(ev?.target); if (r) { ev.preventDefault(); openRef(r) } }
-    watch(() => props.friend?.id, () => { replying.value = null })
     const spkOf = m => props.friend?.spk?.[m.fk] ?? null
     const spkOff = m => spkOf(m)?.off === true
     const spkVendorKey = m => String(spkOf(m)?.vendor ?? '') || 'other'
@@ -253,10 +270,10 @@ export function usePaneTalk({
     const shownBody = m => {
       const b = m?.k === 'them' ? splitCallEnd(m.text) : { text: shownMine(m?.text), ends: false }
       const d = m?.k === 'them' && !isRoom.value ? splitDupMark(b.text) : { text: b.text, wins: [] }
-      const body = splitQuote(d.text).body
+      const { text: body, ask } = m?.k !== 'them' || isRoom.value || isNotice.value ? { text: splitQuote(d.text).body, ask: null } : splitAsk(splitQuote(d.text).body)
       const chat = isNotice.value ? noticeChatBody(m) : null
-      if (chat) return { ...b, text: [chat.title, chat.rest, NOTICE_CHAT_LEAD].filter(Boolean).join('\n\n'), screen: chat.screen, dup: d.wins }
-      return { ...b, text: isNotice.value ? noticeScreen(body)?.markdown ?? body : body, screen: '', dup: d.wins }
+      if (chat) return { ...b, text: [chat.title, chat.rest, NOTICE_CHAT_LEAD].filter(Boolean).join('\n\n'), screen: chat.screen, dup: d.wins, ask: null }
+      return { ...b, text: isNotice.value ? noticeScreen(body)?.markdown ?? body : body, screen: '', dup: d.wins, ask }
     }
     const noting = computed(() => [props.voice?.state, call?.state, dict?.state].find(s => s?.note))
     const noted = computed(() => noting.value?.note || ''), readError = computed(() => spk.value?.state.tts.error || '')
@@ -272,9 +289,21 @@ export function usePaneTalk({
       emit('send', dupCloseText(w.pid))
     }
     const dupPressed = (m, i) => dupDone.value.has(msgKey(m, i))
-    const takeCompose = () => { if (props.active) focusComposeNow(composeEl) }
+    const askSent = ref(new Map())
+    const askView = m => {
+      const { ask } = shownBody(m)
+      return { result: askResult(props.log, m, ask), disabled: displayOnly.value || askSent.value.has(ask.id) || askUnsent(props.log, ask) }
+    }
+    const answerAsk = (m, kind) => {
+      const { ask } = shownBody(m)
+      if (askView(m).disabled) return
+      askSent.value = new Map(askSent.value).set(ask.id, ask.say[kind])
+      emit('send', ask.say[kind])
+    }
+    watch(() => props.log.length, () => { askSent.value = new Map([...askSent.value].filter(([, said]) => !props.log.some(x => x?.k !== 'them' && x?.text === said))) }, { flush: 'post' })
+    watch(() => props.friend?.id, () => { askSent.value = new Map() })
+    const takeCompose = () => { if (props.active) focusComposeOnOpen(composeEl) }
     onMounted(() => {
-      scrollDown()
       if (composeEl.value) takeCompose()
       else { const later = watch(composeEl, el => { if (el) { later.stop(); takeCompose() } }, { flush: 'post' }) }
       if (props.shotApi) props.shotApi.supported().then(v => { shotOk.value = v === true }).catch(() => {})
@@ -303,10 +332,10 @@ export function usePaneTalk({
       handleLinkClick(ev, url => openLink(url))
     }
     return {
-      insertEmo, micClick, canReply, startReply, actAt, tapMsg, cancelReply, msgQuote, jumpTo,
+      insertEmo, micClick, canReply, startReply, replyAgain, actAt, tapMsg, cancelReply, msgQuote, quoteText, jumpTo,
       onRefDown, onRefMove, onRefUp, onRefMenu, onRefKey, spkOff, spkVendorKey, speakerAv, msgKey, msgTier,
       msgStatusTip, spk, speaking, speakTip, speak, micTip, call, showCallBtn, callActive, startCall, hangUp,
-      showDictBtn, showMicBtn, dictPhase, dictTip, dictClick, voiceView, voiceEdit, voiceRetry, voiceSend, shownBody, voiceNote, voiceFail, closeDup, dupPressed, docEl,
+      showDictBtn, showMicBtn, dictPhase, dictTip, dictClick, voiceView, voiceEdit, voiceRetry, voiceSend, shownBody, voiceNote, voiceFail, closeDup, dupPressed, askView, answerAsk, docEl,
       onBodyClick, copyMsg
     }
 }

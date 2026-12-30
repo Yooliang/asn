@@ -316,3 +316,29 @@ mod gui_tests {
         assert!(!handled_for_test("1", "搶先", false));
     }
 }
+
+#[tokio::test]
+async fn _8860_終端核准_問到空的才算沒有待辦_有請求_有過期的_本機還在等手機_問失敗都不算() {
+    let _g = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+    let d = TempDir::new().unwrap();
+    let terms = crate::launch::term::live_for_test(d.path());
+    let ask = |rows: Vec<Vec<Value>>| {
+        let backend = crate::view_poll::tests::FakeBackend::answering("term_req_take", rows);
+        let relay = crate::relay::Relay::new(backend.url.clone(), "k".into(), "W".into(), "W".into());
+        (backend, relay)
+    };
+    reset_for_test();
+    let (backend, empty) = ask(vec![]);
+    assert!(poll_once(&empty, &terms, d.path()).await);
+    backend.also_answer(json!({ "closed": [{ "id": "x", "status": "expired" }] }));
+    assert!(!poll_once(&empty, &terms, d.path()).await, "有剛過期的");
+    backend.also_answer(json!({ "closed": [] }));
+    assert!(poll_once(&empty, &terms, d.path()).await);
+    let (_b, one) = ask(vec![vec![json!({ "id": "x" })]]);
+    assert!(!poll_once(&one, &terms, d.path()).await, "有請求");
+    let down = crate::relay::Relay::new("http://127.0.0.1:9/relay".into(), "k".into(), "W".into(), "W".into());
+    assert!(!poll_once(&down, &terms, d.path()).await, "問失敗");
+    register_fake_outgoing("1", "11111111-1111-1111-1111-111111111111", "字", false);
+    assert!(!poll_once(&empty, &terms, d.path()).await, "這台有請求在等手機按");
+    reset_for_test();
+}

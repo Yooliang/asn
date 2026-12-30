@@ -120,6 +120,23 @@ fn 進度小窗疊在提示視窗上方不重疊且在工作區內() {
 }
 
 #[test]
+fn t7911_介面放大時進度小窗不會跑出工作區上緣() {
+    let (x, y) = progress_origin(0, 32, 1366, 736, 1.5);
+    assert_eq!(y, 32);
+    assert!(x >= 0 && x + (PROG_W * 1.5) as i32 <= 1366);
+}
+
+#[test]
+fn t7911_改介面大小時已經開著的固定小視窗不動() {
+    for label in ["toast-0-3", "askpass-12", PROG_LABEL] {
+        assert!(ui_scale_cmds::keeps_size(label), "{label}");
+    }
+    for label in ["list", "login", "onboard", "chat-1", "panel-setting"] {
+        assert!(!ui_scale_cmds::keeps_size(label), "{label}");
+    }
+}
+
+#[test]
 fn 結束後自動關窗只認自己那一輪() {
     let first = PROG_ROUND.fetch_add(1, Ordering::SeqCst) + 1;
     assert!(is_current_round(first));
@@ -252,7 +269,7 @@ fn 震動_最大化和全螢幕的視窗不搬() {
 
 #[test]
 fn 震動_還在抖的時候不重來_不然回不到原位() {
-    let s = Shaking::default();
+    let s = shake_guard::Shaking::default();
     assert!(s.begin("list"));
     assert!(!s.begin("list"));
     assert!(s.begin("chat-1"), "別扇不受影響");

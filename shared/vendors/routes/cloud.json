@@ -1,0 +1,112 @@
+{
+  "route": "cloud",
+  "items": {
+    "open": {
+      "status": "done"
+    },
+    "open-remote": {
+      "status": "done"
+    },
+    "pick-model": {
+      "status": "na",
+      "why": "跑在別人的平台上，這台電腦沒有它的視窗或程式"
+    },
+    "mail-in": {
+      "status": "done"
+    },
+    "mail-out": {
+      "status": "done"
+    },
+    "room": {
+      "status": "done"
+    },
+    "file-in": {
+      "status": "done"
+    },
+    "file-out": {
+      "status": "ready",
+      "why": "寫好了，還沒進主線"
+    },
+    "call": {
+      "status": "done"
+    },
+    "slash": {
+      "status": "ready",
+      "why": "現在只當一般文字送過去；送出前擋下並說明的寫好了，還沒進主線"
+    },
+    "rename": {
+      "status": "partial",
+      "why": "要在它自己那邊改；從 ASN 改的寫好了，還沒進主線"
+    },
+    "close": {
+      "status": "na",
+      "why": "跑在別人的平台上，這台電腦沒有它的視窗或程式"
+    },
+    "resume": {
+      "status": "na",
+      "why": "跑在別人的平台上，這台電腦沒有它的視窗或程式"
+    },
+    "come-back": {
+      "status": "na",
+      "why": "跑在別人的平台上，這台電腦沒有它的視窗或程式"
+    },
+    "switch-model": {
+      "status": "na",
+      "why": "跑在別人的平台上，這台電腦沒有它的視窗或程式"
+    },
+    "effort": {
+      "status": "na",
+      "why": "跑在別人的平台上，這台電腦沒有它的視窗或程式"
+    },
+    "handover": {
+      "status": "na",
+      "why": "跑在別人的平台上，這台電腦沒有它的視窗或程式"
+    },
+    "auto-handover": {
+      "status": "na",
+      "why": "跑在別人的平台上，這台電腦沒有它的視窗或程式"
+    },
+    "adopt": {
+      "status": "na",
+      "why": "跑在別人的平台上，這台電腦沒有它的視窗或程式"
+    },
+    "interrupt": {
+      "status": "na",
+      "why": "跑在別人的平台上，這台電腦沒有它的視窗或程式"
+    },
+    "busy": {
+      "status": "done"
+    },
+    "waiting": {
+      "status": "done"
+    },
+    "answer": {
+      "status": "partial",
+      "why": "只能回信；在 ASN 直接按同意的寫好了，還沒進主線"
+    },
+    "terminal": {
+      "status": "na",
+      "why": "跑在別人的平台上，這台電腦沒有它的視窗或程式"
+    },
+    "info": {
+      "status": "partial",
+      "why": "只有基本資料；完整的寫好了，還沒進主線"
+    },
+    "subagents": {
+      "status": "partial",
+      "why": "只看得到它自己報的件數"
+    },
+    "stuck": {
+      "status": "ready",
+      "why": "寫好了，還沒進主線"
+    },
+    "context": {
+      "status": "ready",
+      "why": "寫好了，還沒進主線"
+    },
+    "tokens": {
+      "status": "ready",
+      "why": "寫好了，還沒進主線"
+    }
+  }
+}

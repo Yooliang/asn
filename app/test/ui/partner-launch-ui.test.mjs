@@ -65,7 +65,7 @@ test('pi 是互動式：第一句話交給啟動端，說明不提前台', () =>
 test('開新夥伴對話框：第一句話交給啟動端', () => {
   const js = jsSource('ui/pages/list/list.js')
   assert.match(js, /foregroundOnlyProfile\(partnerDlg\.profile\)/)
-  assert.match(js, /localLaunchRequest\(dlgAuto\.value, \{ name: partnerDlg\.name, cwd: partnerDlg\.cwd, firstMessage: partnerDlg\.firstMessage, foregroundOnly,/, '送出內容由 localLaunchRequest 組')
+  assert.match(js, /localLaunchRequest\(auto, \{ name: typed, cwd, firstMessage, foregroundOnly,/, '送出內容由 localLaunchRequest 組')
 })
 
 test('別台回報的清單：目錄外的背景設定用回報的模式；Grok、pi 沿用目錄', () => {

@@ -85,12 +85,13 @@ run('#6940 重新開頁後重複送達：游標記在瀏覽器裡，記憶體清
   assert.deepEqual([page.texts(), page.room('g1'), page.hub.rowOf('g1').unread, calls()], [[], ONCE.room, 3, []])
 })
 
-run('#6940 兩個分頁：重複送達時，連線的分頁不再轉給另一個，兩邊都只處理一次', { tabs: 2 }, async (db, w) => {
+run('#6940 兩個分頁：重複送達時，連線的分頁不再轉給另一個，兩邊都只處理一次，只有連線那頁提示（#8715）', { tabs: 2 }, async (db, w) => {
   const frames = await both(db)
   for (const f of [...frames, ...frames]) w.sockets[0].push(f)
   await until(() => w.pages.every(seen))
   await settle()
-  for (const page of w.pages) assert.deepEqual(state(page), ONCE)
+  for (const page of w.pages) assert.deepEqual({ ...state(page), told: 0 }, { ...ONCE, told: 0 })
+  assert.deepEqual(w.pages.map(p => p.told).sort(), [0, 1])
 })
 
 run('#6940 沒有序號的叫醒重複送達：只多拉一次，不多顯示、不多提示', {}, async (db, w) => {

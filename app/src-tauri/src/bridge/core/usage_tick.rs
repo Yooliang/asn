@@ -69,10 +69,35 @@ pub(crate) fn usage_send_due(generation: u64, sent_generation: u64, now: u64, se
     generation != sent_generation || now.saturating_sub(sent_at) >= USAGE_SEND_EVERY_MS
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Patrol {
+    Yes,
+    NoTotalsSource,
+}
+
+struct UsageVendor {
+    engine: &'static str,
+    patrol: Patrol,
+    handoff: bool,
+}
+
+const USAGE_VENDORS: &[UsageVendor] = &[
+    UsageVendor { engine: "claude", patrol: Patrol::Yes, handoff: true },
+    UsageVendor { engine: "codex", patrol: Patrol::Yes, handoff: false },
+    UsageVendor { engine: "pi", patrol: Patrol::Yes, handoff: false },
+    UsageVendor { engine: "acp", patrol: Patrol::NoTotalsSource, handoff: false },
+    UsageVendor { engine: "aegis", patrol: Patrol::NoTotalsSource, handoff: false },
+    UsageVendor { engine: "agy", patrol: Patrol::NoTotalsSource, handoff: false },
+];
+
+fn patrolled_vendor(w: &roster::Window) -> Option<&'static UsageVendor> {
+    USAGE_VENDORS.iter().find(|v| v.engine == w.engine && v.patrol == Patrol::Yes)
+}
+
 pub(crate) fn usage_targets(windows: &[roster::Window]) -> Vec<crate::bridge::usage_totals::Target> {
     windows
         .iter()
-        .filter(|w| matches!(w.engine.as_str(), "claude" | "codex" | "pi"))
+        .filter(|w| patrolled_vendor(w).is_some())
         .filter_map(|w| {
             let sid = w.session_id.clone().filter(|s| roster::valid_sid(s))?;
             Some((w.partner_id.clone()?, sid.clone(), crate::bridge::compact::count_of(&sid)))
@@ -81,7 +106,7 @@ pub(crate) fn usage_targets(windows: &[roster::Window]) -> Vec<crate::bridge::us
 }
 
 fn no_handoff_sids(windows: &[roster::Window]) -> Vec<String> {
-    windows.iter().filter(|w| matches!(w.engine.as_str(), "codex" | "pi")).filter_map(|w| w.session_id.clone()).collect()
+    windows.iter().filter(|w| patrolled_vendor(w).is_some_and(|v| !v.handoff)).filter_map(|w| w.session_id.clone()).collect()
 }
 
 fn split_codex(rows: Vec<serde_json::Value>, codex: &[String]) -> (Vec<serde_json::Value>, Vec<serde_json::Value>) {
@@ -129,6 +154,30 @@ mod tests {
     }
 
     #[test]
+    fn _6363_逐列跑廠牌表_要巡的才有目標_沒有自動交接的不帶次數() {
+        for v in USAGE_VENDORS {
+            let mut w = win("甲", Some("sess-row"), Some("p_0123456789abcdef0123"));
+            w.engine = v.engine.into();
+            let targets: Vec<String> = usage_targets(std::slice::from_ref(&w)).into_iter().map(|t| t.1).collect();
+            if v.patrol != Patrol::Yes {
+                assert!(targets.is_empty(), "{} 沒有累積來源，不巡", v.engine);
+                continue;
+            }
+            assert_eq!(targets, vec!["sess-row".to_string()], "{} 要巡", v.engine);
+            let (rows, other) = split_codex(vec![row("sess-row")], &no_handoff_sids(&[w]));
+            let mut out = with_compact_limit(rows, Some(4));
+            out.extend(other);
+            assert_eq!(out.len(), 1, "{} 的用量列照樣送出", v.engine);
+            assert_eq!(out[0].get("compact_limit").is_some(), v.handoff, "{} 帶不帶自動交接次數要照表", v.engine);
+        }
+        for engine in ["acp", "aegis"] {
+            let mut w = win("乙", Some("sess-row"), Some("p_0123456789abcdef0123"));
+            w.engine = engine.into();
+            assert!(usage_targets(&[w]).is_empty(), "{engine} 視窗不巡");
+        }
+    }
+
+    #[test]
     fn 節流_新一輪或滿_55_秒才帶() {
         assert!(!usage_send_due(5, 5, 10_000, 0), "同一輪、不到 55 秒：不帶");
         assert!(usage_send_due(6, 5, 10_000, 0), "巡檢換新一輪：帶");
@@ -164,6 +213,32 @@ mod tests {
         assert!(!tick.contains("is_empty()"), "名單空也要呼叫：最後一個視窗關掉後，記錄與快取靠這一輪清");
         let report = src.split("fn usage_report_rows(").nth(1).unwrap().split("\n    }\n").next().unwrap();
         assert!(!report.contains("compact.is_some()"), "壓縮次數不知道的視窗也要上傳 token");
+    }
+
+    #[test]
+    fn 守門_用量巡檢與回報不分有沒有畫面_8605() {
+        let read = |rel: &str| crate::settings::src_scan::strip_comments(&std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src").join(rel)).unwrap()).replace("\r\n", "\n");
+        let spots = [
+            ("lib.rs", "mod usage;"),
+            ("bridge/mod.rs", "pub mod usage_totals;"),
+            ("bridge/core.rs", "mod usage_tick;"),
+            ("bridge/core/tick_ops.rs", "self.usage_tick(now);"),
+            ("bridge/core/roster_upload.rs", "let usage = self.usage_report_rows(now);"),
+            ("bridge/engines/pi.rs", "fn usage_total("),
+            ("bridge/engines/pi.rs", "pub fn usage_totals("),
+            ("bridge/engines/pi.rs", "usage_totals::pi::set_totals("),
+            ("bridge/engines/codex.rs", "usage_totals::codex::set_rollouts("),
+            ("bridge/partner_ops/compact.rs", "usage_totals::publish_custom("),
+        ];
+        for (rel, needle) in spots {
+            let src = read(rel);
+            let at = src.find(needle).unwrap_or_else(|| panic!("{rel} 找不到 {needle}"));
+            let line_start = src[..at].rfind('\n').map_or(0, |i| i + 1);
+            let line_end = src[at..].find('\n').map_or(src.len(), |i| at + i);
+            let near: Vec<&str> = src[..line_start].lines().rev().filter(|l| !l.trim().is_empty()).take(2).chain(std::iter::once(&src[line_start..line_end])).collect();
+            assert!(near.iter().all(|l| !l.contains("\"gui\"")), "{rel} 的 {needle} 不能只在有畫面的版本編進去：{near:?}");
+        }
+        assert!(!read("bridge/core/roster_upload.rs").contains("let usage: Vec<serde_json::Value> = Vec::new();"), "夥伴同步的用量不能寫死成空清單");
     }
 
     fn row(sid: &str) -> serde_json::Value {

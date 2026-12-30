@@ -1,4 +1,5 @@
 import { jobInfo, short, splitShard, workflowInfo } from './names.mjs';
+import { MAIN } from './queries.mjs';
 
 const FAILED = new Set(['FAILURE', 'TIMED_OUT', 'STARTUP_FAILURE', 'ACTION_REQUIRED']);
 const SKIPPED = new Set(['SKIPPED', 'NEUTRAL']);
@@ -22,6 +23,8 @@ export function toCheck(node) {
     id: node.databaseId ?? 0,
     workflow: run?.workflow?.name ?? '',
     event: run?.event ?? '',
+    round: node.checkSuite?.databaseId ?? 0,
+    triggeredAt: run?.createdAt ?? null,
     name: node.name ?? node.context ?? '',
     state: checkState(node),
     startedAt: node.startedAt ?? null,
@@ -29,36 +32,79 @@ export function toCheck(node) {
   };
 }
 
-export function latestChecks(checks) {
+const later = (c, old) => ms(c.startedAt) > ms(old.startedAt) || (ms(c.startedAt) === ms(old.startedAt) && c.id > old.id);
+const laterRound = (c, old) => (c.round && old.round && c.round !== old.round ? c.round > old.round : later(c, old));
+
+function newestBy(checks, keyOf, newer) {
   const best = new Map();
   for (const c of checks) {
-    const key = `${c.workflow}|${c.name}`;
-    const old = best.get(key);
-    const newer = !old || ms(c.startedAt) > ms(old.startedAt) || (ms(c.startedAt) === ms(old.startedAt) && c.id > old.id);
-    if (newer) best.set(key, c);
+    const old = best.get(keyOf(c));
+    if (!old || newer(c, old)) best.set(keyOf(c), c);
   }
   return [...best.values()];
 }
 
+export function latestChecks(checks) {
+  const perEvent = newestBy(checks, (c) => `${c.workflow}|${c.event}|${c.name}`, laterRound);
+  return newestBy(perEvent, (c) => `${c.workflow}|${c.name}`, later);
+}
+
 const AGGREGATE = /（彙總）|（合併比對）/;
-const WHOLE_WORKFLOW_GATES = new Set(['linux-build-gate', 'site-gate', 'wezterm-gate']);
-const aggregateBase = (name) => (name === 'smoke-ui-gate' ? 'smoke-ui' : WHOLE_WORKFLOW_GATES.has(name) ? name : AGGREGATE.test(name) ? name.replace(AGGREGATE, '').trim() : null);
+const SHOTS_SCOPE = '判斷是否動到畫面';
+const WHOLE_WORKFLOW_GATES = new Set(['linux-build-gate', 'node-test', 'site-gate', 'webapp-gate', 'console-gate', 'liff-gate', 'wezterm-gate']);
+const GATE_PARTS = new Map([
+  ['smoke-ui-gate', /^smoke-ui$/],
+  ['edge-functions', /^(scope|edge-functions-run)$/],
+  ['預覽站瀏覽器檢查', new RegExp(`^(預覽站瀏覽器檢查（.*|網頁版建置與瀏覽器檢查|${SHOTS_SCOPE})$`)],
+]);
+
+function partMatcher(gate) {
+  if (WHOLE_WORKFLOW_GATES.has(gate)) return () => true;
+  const listed = GATE_PARTS.get(gate);
+  if (listed) return (base) => listed.test(base);
+  const own = AGGREGATE.test(gate) && gate.replace(AGGREGATE, '').trim();
+  return own ? (base) => base === own || base === SHOTS_SCOPE : null;
+}
 
 export function settleAggregates(checks) {
   return checks.map((c) => {
-    const base = aggregateBase(c.name);
-    if (!base || c.state !== 'fail') return c;
-    const parts = WHOLE_WORKFLOW_GATES.has(c.name)
-      ? checks.filter((x) => x.workflow === c.workflow && x !== c)
-      : checks.filter((x) => x.workflow === c.workflow && x !== c && !aggregateBase(x.name) && splitShard(x.name).base === base);
+    const isPart = partMatcher(c.name);
+    if (!isPart || c.state !== 'fail') return c;
+    const parts = checks.filter((x) => x !== c && x.workflow === c.workflow && isPart(splitShard(x.name).base));
     if (parts.some((x) => x.state === 'fail')) return { ...c, state: 'skip' };
     if (parts.some((x) => x.state === 'cancel')) return { ...c, state: 'cancel' };
     return c;
   });
 }
 
+export const flowOf = ({ workflow, event }) => `${workflow}|${event}`;
+const RAN = new Set(['pass', 'fail', 'run', 'queue']);
+
+export function dropCancelledTwins(rounds) {
+  const twin = (r) => rounds.some((o) => RAN.has(o.state) && o.flow === r.flow && o.triggeredAt === r.triggeredAt);
+  return rounds.filter((r) => r.state !== 'cancel' || !r.triggeredAt || !twin(r));
+}
+
+const wholeState = (checks) => ['fail', 'cancel', 'run', 'queue', 'pass'].find((state) => checks.some((c) => c.state === state)) ?? 'skip';
+
+export function currentChecks(rawChecks) {
+  const rounds = new Map();
+  for (const c of rawChecks) {
+    const key = `${flowOf(c)}|${c.round}`;
+    rounds.set(key, [...(rounds.get(key) ?? []), c]);
+  }
+  const kept = dropCancelledTwins([...rounds.values()].map((round) => {
+    const checks = settleAggregates(latestChecks(round));
+    return { id: round[0].round, flow: flowOf(round[0]), triggeredAt: round[0].triggeredAt, state: wholeState(checks), checks };
+  }));
+  const last = new Map();
+  for (const r of kept) last.set(r.flow, Math.max(last.get(r.flow) ?? 0, r.id));
+  const settled = kept.flatMap((r) => r.checks.filter((c) => c.state !== 'cancel' || !r.id || r.id === last.get(r.flow)));
+  return settleAggregates(latestChecks(settled));
+}
+
 export function tally(rawChecks) {
-  const checks = settleAggregates(latestChecks(rawChecks));
+  const checks = currentChecks(rawChecks);
   const count = (s) => checks.filter((c) => c.state === s).length;
   return {
     pass: count('pass'),
@@ -134,7 +180,9 @@ export function reviewStatus(comments, head) {
 }
 
 
-export function prStage({ t, seats, rejected, conflict, draft }) {
+export const underOf = ({ baseRefName, baseRef }) => (baseRefName === MAIN ? null : baseRef?.associatedPullRequests?.nodes[0]?.number ?? null);
+
+export function prStage({ t, seats, rejected, conflict, draft, under }) {
   if (t.fail > 0) return 'failed';
   if (rejected) return 'rejected';
   if (conflict) return 'conflict';
@@ -143,7 +191,8 @@ export function prStage({ t, seats, rejected, conflict, draft }) {
   if (t.cancel > 0) return 'cancelled';
   if (t.pass === 0) return 'empty';
   if (seats < 2) return 'review';
-  return draft ? 'draftReady' : 'ready';
+  if (draft) return 'draftReady';
+  return under ? 'stacked' : 'ready';
 }
 
 export function shortTitle(title) {
@@ -156,21 +205,32 @@ export function shortTitle(title) {
 const rollupChecks = (commit) =>
   (commit?.statusCheckRollup?.contexts?.nodes ?? []).filter((n) => n.name || n.context).map(toCheck);
 
+const versionOf = (node) => node.milestone?.title ?? '';
+
+export function olderByVersion(oldest, prs) {
+  const listed = new Set(prs.map((p) => p.n));
+  const left = oldest.filter((node) => !listed.has(node.number)).map(versionOf);
+  return [...new Set(left)].map((version) => ({ version, n: left.filter((v) => v === version).length }));
+}
+
 export function buildPr(node, wasConflict = false, review = reviewStatus) {
   const t = tally(rollupChecks(node.commits.nodes[0]?.commit));
   const { seats, rejected } = review(node.comments.nodes, node.headRefOid);
   const conflict = node.mergeable === 'CONFLICTING' || (node.mergeable === 'UNKNOWN' && wasConflict);
+  const under = underOf(node);
   const { failed, ...counts } = t;
   return {
     n: node.number,
     title: shortTitle(node.title),
     draft: node.isDraft,
+    version: versionOf(node),
     ...counts,
     failed,
     seats,
     rejected,
     conflict,
-    stage: prStage({ t, seats, rejected, conflict, draft: node.isDraft }),
+    ...(under ? { under } : {}),
+    stage: prStage({ t, seats, rejected, conflict, draft: node.isDraft, under }),
   };
 }
 

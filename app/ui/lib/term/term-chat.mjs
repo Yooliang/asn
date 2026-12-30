@@ -1,20 +1,34 @@
 import { sendDraftView, sendConfirmView, sendRequest, termRawStatus } from './term-panel.mjs'
 import { hueOf, initial } from '../chat/text.mjs'
 import { screenStatusOf } from '../partner/partner-status.mjs'
+import { isProcessEntry } from '../roster/roster.mjs'
 
 export const TERM_ID_PREFIX = 'term:'
 export const termFriendId = id => `${TERM_ID_PREFIX}${id}`
 export const isTermFriend = f => typeof f?.id === 'string' && f.id.startsWith(TERM_ID_PREFIX)
 export const termIdOf = fid => (typeof fid === 'string' && fid.startsWith(TERM_ID_PREFIX) ? fid.slice(TERM_ID_PREFIX.length) : '')
 
-export function termFriends(rows, { selfNode = '', device = '' } = {}) {
+const sameSpot = (f, row, selfNode) => f?.node === selfNode && f.engine === row.profile && Boolean(row.folder) && f.folder === row.folder && f.status !== 'offline' && !isProcessEntry(f)
+
+export function rosterStatusOf(row, friends, selfNode) {
+  const said = new Set((Array.isArray(friends) ? friends : []).filter(f => sameSpot(f, row, selfNode)).map(f => f.status))
+  return said.size === 1 ? [...said][0] : 'unknown'
+}
+
+function rowStatus(row, friends, selfNode) {
+  if (row.checked === false) return screenStatusOf('')
+  const seen = screenStatusOf(termRawStatus(row.state))
+  return seen === 'unknown' ? rosterStatusOf(row, friends, selfNode) : seen
+}
+
+export function termFriends(rows, { selfNode = '', device = '', friends = [] } = {}) {
   return (Array.isArray(rows) ? rows : []).filter(r => r && typeof r.id === 'string' && r.id).map(r => {
     const id = termFriendId(r.id)
     const nick = r.folder ? `${r.profile || '終端'}・${r.folder}` : r.title || `終端 #${r.id}`
     return {
       id, termId: r.id, node: selfNode, device, agent: '', nick, psm: r.folder ?? '',
       engine: r.profile || null, entryKind: 'term', onRoster: true, archived: false,
-      status: screenStatusOf(r.checked === false ? '' : termRawStatus(r.state)), termState: r.state, termBadge: r.state === 'waiting_user' ? '等你回答' : r.adopted ? '已接手' : '終端',
+      status: rowStatus(r, friends, selfNode), termState: r.state, termBadge: r.state === 'waiting_user' ? '等你回答' : r.adopted ? '已接手' : '終端',
       adopted: r.adopted === true, hue: hueOf(id), dp: initial(nick),
     }
   })

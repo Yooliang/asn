@@ -10,15 +10,17 @@ import { applyMention, markMentions, mentionOptions, mentionQuery } from '../men
 import { KEYS_TEXT, joinWrapped, findLoginUrls, findNumberedOptions, numberKeys, urlRowView } from '../../term/term-keys.mjs'
 import { loginNote, warnKind } from '../../call/head-tone.mjs'
 import { displayOnlyHint, isDisplayOnly, remoteComposeOn } from '../../partner/display-only.mjs'
-import { keepScroll, olderNote, rearmed, startsLater, wantsOlder } from '../scrollback.mjs'
-import { DAY_CHECK_MS, composeFieldHeight, lineRows, sameDay } from '../line-chat.mjs'
+import { TOP_THRESHOLD, keepScroll, olderNote, rearmed, startsLater, wantsOlder } from '../scrollback.mjs'
+import { DAY_CHECK_MS, fitField, lineRows, sameDay } from '../line-chat.mjs'
 import { linkRefs, parseRepo, refRange } from '../msg-ref.mjs'
 import { withCodeCopy } from '../copy-actions.mjs'
-import { focusComposeNow } from './focus.mjs'
+import { focusComposeOnOpen } from './focus.mjs'
+import { sinceMs } from '../../core/paced-query.mjs'
 import { rowKeys, useFollowLatest } from '../follow-latest.mjs'
 import { BOTTOM_SLACK } from '../../term/term-history.mjs'
 
 const { computed, ref, watch, nextTick, reactive, onBeforeUnmount, onMounted, onUpdated } = Vue
+const OLDER_BUSY_WAIT_MS = 100
 
 export function usePaneCompose({
   props, emit, draft, draftKey, drafts, pickerOpen, nudgeCooling, plusOpen, replying, msgsEl, composeEl, isRoom, termViewName,
@@ -72,20 +74,23 @@ export function usePaneCompose({
     const scrollDown = follow.goLatest
     onUpdated(follow.noteAsk)
     const older = reactive({})
-    let armed = true, keep = null, holdUntil = 0
-    const getKeep = () => keep, setKeep = v => { keep = v }, setHoldUntil = v => { holdUntil = v }
+    let armed = true, keep = null, heldAt = -Infinity, holdMs = 0
+    const getKeep = () => keep, setKeep = v => { keep = v }, holdFor = ms => { heldAt = Date.now(); holdMs = ms }
     const noteText = computed(() => olderNote(older[props.friend?.id], props.log.length > 0))
+    const atEnd = id => ['done', 'full'].includes(older[id])
     const olderFailed = computed(() => older[props.friend?.id] === 'failed')
     function retryOlder() { armed = true; void (props.log.length ? checkTop() : checkEmpty()) }
+    const waitBusy = r => (r?.busy ? new Promise(done => setTimeout(done, OLDER_BUSY_WAIT_MS)) : undefined)
     async function checkEmpty() {
       const id = props.friend?.id
       if (!id || !props.loadOlder || isRoom.value || displayOnly.value || props.friend.isNotice || props.log.length || older[id] === 'loading' || !msgsEl.value?.clientHeight) return
       older[id] = 'loading'
       let r
       try { r = await props.loadOlder(id) } catch { r = { error: true } }
+      await waitBusy(r)
       older[id] = r?.error && !r.signedOut ? 'failed' : undefined
       await nextTick()
-      if (props.friend?.id === id) await checkTop()
+      if (props.friend?.id === id) await (r?.busy ? checkShown() : checkTop())
     }
     function applyKeep() {
       const el = msgsEl.value, reading = !follow.atLatest()
@@ -94,25 +99,38 @@ export function usePaneCompose({
       if (!reading) return scrollDown()
     }
     let loadedMore = false
+    watch(() => [props.friend?.id, rkeys.value[0]], ([id, top], [wasId, wasTop]) => { if (id === wasId && top !== wasTop && atEnd(id)) older[id] = undefined })
     function trimAtBottom(el) {
       const f = props.friend
       if (!loadedMore || !f || !props.loadOlder || el.scrollHeight - el.scrollTop - el.clientHeight > BOTTOM_SLACK) return
       loadedMore = false
       void props.loadOlder(f.id, { trim: true })
     }
+    function holdOlder() {
+      if (follow.atLatest()) return false
+      loadedMore = true
+      return true
+    }
     async function checkTop() {
       const el = msgsEl.value, f = props.friend
-      if (!el || !f || !props.loadOlder || keep || Date.now() < holdUntil) return
+      if (!el || !f || !props.loadOlder || keep || sinceMs(heldAt, Date.now()) < holdMs) return
       if (!wantsOlder({ top: el.scrollTop, state: olderFailed.value ? undefined : older[f.id], armed, visible: el.clientHeight > 0, hasLog: props.log.length > 0 })) return
       const id = f.id
+      const short = el.scrollHeight - el.clientHeight <= TOP_THRESHOLD
       older[id] = 'loading'
       await nextTick()
       keep = { top: el.scrollTop, h: el.scrollHeight }
       let r
       try { r = await props.loadOlder(id) } catch { r = { more: true, added: 0, error: true } }
+      if (r?.busy) {
+        keep = null
+        await waitBusy(r)
+        older[id] = undefined
+        return checkTop()
+      }
       if (r?.error) armed = false
-      if (r?.added > 0) loadedMore = true
-      older[id] = r?.error && !r.signedOut ? 'failed' : r && r.more === false ? 'done' : undefined
+      if (r?.added > 0 && !short) loadedMore = true
+      older[id] = r?.error && !r.signedOut ? 'failed' : r && r.more === false ? (r.full ? 'full' : 'done') : undefined
       await nextTick()
       await applyKeep()
       await checkTop()
@@ -126,19 +144,19 @@ export function usePaneCompose({
       void checkTop()
     }
     watch(() => props.log, (next, prev) => {
-      if (older[props.friend?.id] === 'done' && startsLater(next, prev)) older[props.friend.id] = undefined
+      if (atEnd(props.friend?.id) && startsLater(next, prev)) older[props.friend.id] = undefined
       follow.onLog(next, prev, Boolean(keep))
       if (next.length && !prev?.length && olderFailed.value) { armed = true; older[props.friend.id] = undefined }
-      nextTick(checkTop)
+      nextTick(() => nextTick(checkTop))
     })
-    const checkShown = () => { void checkTop(); void checkEmpty() }
-    onMounted(() => nextTick(checkEmpty))
+    const checkShown = () => Promise.all([checkTop(), checkEmpty()])
+    onMounted(() => { scrollDown(); if (!props.friend?.isNotice && !displayOnly.value) nextTick(checkShown) })
     watch(() => props.friend?.historyFailed, (failed, was) => { if (was && !failed && olderFailed.value && !props.log.length) older[props.friend.id] = undefined })
     watch(() => props.friend?.id, () => { armed = true; scrollDown(); nextTick(checkShown) }, { flush: 'sync' })
     let usingTerm = false
     const onTermUsed = () => { usingTerm = true }
     watch(termShown, on => { if (!on) usingTerm = false })
-    const focusBack = () => { if (!(termShown.value && usingTerm && tvEl.value?.takeFocus?.())) focusComposeNow(composeEl) }
+    const focusBack = () => { if (!(termShown.value && usingTerm && tvEl.value?.takeFocus?.())) focusComposeOnOpen(composeEl) }
     watch(() => props.active, a => { if (a) { scrollDown(); nextTick(() => { focusBack(); checkShown() }) } })
     let unsentKey = ''
     function sendToTerm(text) {
@@ -181,12 +199,9 @@ export function usePaneCompose({
       else if (row.kind === 'many') emit('urls-open')
     }
     onBeforeUnmount(() => clearTimeout(copyTimer))
-    // 沒送進終端的字放回輸入框（輸入框已經有新的字就接在後面，不蓋掉）
     function restoreDraft(text) {
       const t = String(text ?? '')
-      if (!t) return
-      const key = unsentKey || draftKey.value, now = drafts.read(key)
-      drafts.write(key, now.trim() ? t + '\n' + now : t)
+      if (t) drafts.back(unsentKey || draftKey.value, t)
     }
     function send() {
       if (termCompose.value) { const t = draft.value.trim(); if (t) sendToTerm(t); return }
@@ -217,16 +232,12 @@ export function usePaneCompose({
     }
     watch([() => props.friend?.id, () => props.friend?.partnerId, () => props.friend?.node, () => props.selfNode, () => props.friend?.status === 'offline'], loadRepo, { immediate: true })
     const refCtx = computed(() => (isRoom.value ? { room: true, ...refRange(props.log, props.friend?.lastSeq) } : { room: false, repo: partnerRepo.value }))
-    const bodyHtml = (text, m) => withCodeCopy(linkRefs(isRoom.value ? markMentions(renderMarkdown(text, { ai: fromAi(m) }), props.friend?.marks?.labels, props.friend?.marks?.aiNames) : renderMarkdown(text, { ai: fromAi(m) }), refCtx.value))
+    const bodyHtml = (text, m, tab = 0) => withCodeCopy(linkRefs(isRoom.value ? markMentions(renderMarkdown(text, { ai: fromAi(m) }), props.friend?.marks?.labels, props.friend?.marks?.aiNames) : renderMarkdown(text, { ai: fromAi(m) }), { ...refCtx.value, tab }))
     function fitCompose() {
       const el = composeEl.value
       if (!el) return
-      if (!isLine.value) { if (el.style.height || el.style.overflowY) { el.style.height = ''; el.style.overflowY = '' } return }
-      const cs = getComputedStyle(el), px = k => parseFloat(cs[k]) || 0
       const box = msgsEl.value, top = box?.scrollTop
-      el.style.height = '0px'
-      const r = composeFieldHeight(el.scrollHeight, { lineH: px('lineHeight') || 22, extra: px('paddingTop') + px('paddingBottom'), border: px('borderTopWidth') + px('borderBottomWidth') })
-      el.style.height = r.height + 'px'; el.style.overflowY = r.scroll ? 'auto' : 'hidden'
+      fitField(el, isLine.value)
       if (box && box.scrollTop !== top) box.scrollTop = top
     }
     watch([draft, isLine], () => nextTick(fitCompose), { flush: 'post' })
@@ -242,7 +253,7 @@ export function usePaneCompose({
     onMounted(() => nextTick(fitCompose))
     function onDraftInput() {
       if (!isRoom.value) return
-      const q = mentionQuery(draft.value, composeEl.value?.selectionStart)
+      const q = mentionQuery(draft.value, composeEl.value?.selectionStart, props.friend?.mentionable)
       const options = q ? mentionOptions(props.friend?.mentionable, q.query) : []
       mention.value = q && options.length ? { q, options, idx: 0 } : null
       mentionMore.value = false
@@ -270,6 +281,11 @@ export function usePaneCompose({
     const sizeWatch = typeof ResizeObserver === 'function' ? new ResizeObserver(follow.noteSize) : null
     watch(msgsEl, el => { sizeWatch?.disconnect(); if (el) sizeWatch?.observe(el) }, { flush: 'post' })
     onBeforeUnmount(() => sizeWatch?.disconnect())
+    const tipEl = ref(null), tipH = ref(0)
+    const tipWatch = typeof ResizeObserver === 'function' ? new ResizeObserver(([e]) => { tipH.value = Math.ceil(e.target.getBoundingClientRect().height) }) : null
+    watch(tipEl, el => { tipWatch?.disconnect(); tipH.value = 0; if (el) tipWatch?.observe(el) }, { flush: 'post' })
+    onBeforeUnmount(() => tipWatch?.disconnect())
+    const tipRoom = computed(() => (tipH.value ? { '--voice-tip-h': tipH.value + 'px' } : null))
     function nudge() {
       if (nudgeCooling.value) return
       nudgeCooling.value = true; setTimeout(() => { nudgeCooling.value = false }, 2500)
@@ -278,10 +294,10 @@ export function usePaneCompose({
     return {
       composeLocked, tvEl, onTermUsed, abEl, canReopen, reopenPartner, termCompose, composeHint, composeTitle, sendLabel,
       collapsed, classes, side, displayOnly, loginText, isNotice, warn, barArrow, foldLocked, foldTip, lay,
-      isLine, lineRow, lrows, rkeys, scrollDown, followTail: follow.followTail, showLatest: follow.showLatest, getKeep, setKeep, setHoldUntil, noteText, olderFailed, retryOlder, onScroll, onRemoteScreen,
+      isLine, lineRow, lrows, rkeys, scrollDown, followTail: follow.followTail, showLatest: follow.showLatest, getKeep, setKeep, holdFor, waitBusy, holdOlder, noteText, olderFailed, retryOlder, onScroll, onRemoteScreen,
       keyRowShown, pendingTerm, keysUsable, pressKey, waitSnap, numberKeyList, urlRow, onUrlRow, copyNote, copyScreen, openLogin,
       restoreDraft, send, mention, menuEl, mentionMore, syncMore, bodyHtml, composeFocus, lcToolsOpen,
       lcTyping, openLcTools, onComposeFocus, onComposeBlur, onDraftInput, pickMention, onComposeKey, onEnter,
-      nudge
+      nudge, tipEl, tipRoom
     }
 }

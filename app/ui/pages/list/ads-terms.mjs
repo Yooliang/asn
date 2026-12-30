@@ -1,5 +1,7 @@
 import { ADS, DEVICE_TAB_MAX, normalizeTab, pickAds } from '../../lib/roster/tabs.mjs'
-import { pageTabs, rosterPick } from '../../lib/roster/dims.mjs'
+import { PROJECT_DIM, pageTabs, rosterPick, shownGroupDim } from '../../lib/roster/dims.mjs'
+import { isNarrow } from '../../lib/roster/merge.mjs'
+import { projectRoomRows } from '../../lib/roster/project-rows.mjs'
 import { closeChatTab, openChatTab } from '../../lib/roster/ctabs.mjs'
 import {
   TERM_CLOSE_KEY, TERM_RELEASE_KEY, closeTermRun, releaseTermRun, termBarBlocked, termCloseTitle, termManageItems, composerView,
@@ -7,6 +9,7 @@ import {
 } from '../../lib/term/term-chat.mjs'
 import { createPartnerNoticePoller, noticeStillFor } from '../../lib/partner/partner-notice.mjs'
 import { closeUnlessBusy } from '../../lib/core/dialog.mjs'
+import { sendLaunch } from '../../lib/core/client-id.mjs'
 import { launchApi, launchSetupApi, localTermApi, partnerNoticeApi } from './ops-transport.mjs'
 import { isPhone } from '../../shells/current-shell.mjs'
 import { createAutoResumePoller } from '../../lib/launch/auto-resume.mjs'
@@ -20,7 +23,7 @@ import { termRemoteApi, trayApi, shellApi } from '../../lib/core/tauri.mjs'
 import { MODEL_CATALOG, pendingFriend, withLaunchId } from '../../lib/partner/partner.mjs'
 import { bumpRecentCwd } from '../../lib/launch/launch-prefs.mjs'
 import { foregroundOnlyProfile } from '../../lib/partner/partner-launch-ui.mjs'
-import { existingPartnerNoticeText, initialMessageDropped, modelNotAppliedNoticeText, sendFirstMessageOrNotice, createFirstMessages } from '../../lib/partner/partner-launch-notify.mjs'
+import { existingPartnerNoticeText, initialMessageDropped, launchFailedNoticeText, modelNotAppliedNoticeText, sendFirstMessageOrNotice, createFirstMessages } from '../../lib/partner/partner-launch-notify.mjs'
 import { resolveNewTyped, resolveTyped } from '../../lib/partner-id.mjs'
 import { piLaunchArgs } from '../../lib/launch/pi-models.mjs'
 import { FAIL_PREFIX, MODEL_PICK_ERR, buildLaunchRequest as remoteLaunchRequest, launchErrorText, launchProgressView } from '../../lib/mobile/mobile-launch.mjs'
@@ -31,7 +34,7 @@ import { deviceNameOf } from '../../lib/device/device-known.mjs'
 import { computed, reactive, ref, watch } from './boot.mjs'
 import { devPrefs, info, savedMe, skin } from './startup-prefs.mjs'
 import {
-  cloudOnline, core, dims, enterChatPane, friends, friendsAct, heldForKey, hidesOwnTab, launchUnseen, nodeNames, nodeOrder, roomsPace, setRailTabNow, sync, ui
+  activityTick, cloudOnline, core, dims, enterChatPane, friends, friendsAct, goRoster, heldForKey, hidesOwnTab, launchUnseen, nodeNames, nodeOrder, roomRows, roomsPace, setRailTabNow, sync, ui, win
 } from './core-roster.mjs'
 import {
   closeLaunchNotice, launchNotice, launchPending, launchPrefs, launchTrack, launchersPace, refreshKnown, remoteLaunchers, replacePace,
@@ -50,68 +53,70 @@ export async function submitPartnerDlg() {
   partnerDlg.error = ''
   if (!partnerDlg.name.trim() || !partnerDlg.cwd) { partnerDlg.error = '請填名字與工作資料夾'; return }
   if (!partnerCanRun.value) { partnerDlg.error = dlgAuto.value.why || '這個廠牌現在不能開'; return }
+  if (partnerDlg.model && !launchModelPick.value) { partnerDlg.error = MODEL_PICK_ERR; return }
+  const { node, deviceLabel, profile, piModel, cwd, firstMessage, round } = partnerDlg
+  const typed = partnerDlg.name.trim()
+  const auto = dlgAuto.value, row = dlgRow.value, launcher = dlgRemoteLauncher.value, model = launchModelPick.value
+  const local = node === info.node
   partnerDlg.busy = true
   paintSeq++
-  const mode = MODEL_CATALOG.find(m => m.profileId === partnerDlg.profile)?.mode ?? 'window'
-  const foregroundOnly = foregroundOnlyProfile(partnerDlg.profile)
-  const pend = pendingFriend({ node: partnerDlg.node, device: partnerDlg.deviceLabel, name: partnerDlg.name.trim(), profileId: dlgAuto.value.profile || partnerDlg.profile, mode, inTermService: partnerInTermService.value })
+  const turn = paintSeq
+  const current = () => partnerDlg.round === round
+  const newest = () => turn === paintSeq
+  const mode = MODEL_CATALOG.find(m => m.profileId === profile)?.mode ?? 'window'
+  const foregroundOnly = foregroundOnlyProfile(profile)
+  const pend = pendingFriend({ node, device: deviceLabel, name: typed, profileId: auto.profile || profile, mode, inTermService: partnerInTermService.value })
   launchPending.value = [...launchPending.value, pend]
   const beforeIds = [...core.friends.keys()]
   let existingHit = false
   let noticed = false
   try {
-    if (partnerDlg.node === info.node) {
-      const viaPi = dlgAuto.value.run === 'pi' ? piLaunchArgs(dlgRow.value?.id, partnerDlg.piModel || piChoice.value.defaultModel, piInfo.models, piInfo.providers) : null
-      if (dlgAuto.value.run === 'pi' && !viaPi) throw new Error('pi 的模型清單裡沒有這個模型，請重新選一次')
-      const request = localLaunchRequest(dlgAuto.value, { name: partnerDlg.name, cwd: partnerDlg.cwd, firstMessage: partnerDlg.firstMessage, foregroundOnly, model: launchModelPick.value, viaPi })
+    if (local) {
+      const viaPi = auto.run === 'pi' ? piLaunchArgs(row?.id, piModel || piChoice.value.defaultModel, piInfo.models, piInfo.providers) : null
+      if (auto.run === 'pi' && !viaPi) throw new Error('pi 的模型清單裡沒有這個模型，請重新選一次')
+      const request = localLaunchRequest(auto, { name: typed, cwd, firstMessage, foregroundOnly, model, viaPi })
       showPartnerProgress(launchProgressView(null, false))
       const opened = await launchSetupApi.partnerLaunchLocal(request)
       if (typeof opened?.in_term_service === 'boolean') pend.launchInTermService = opened.in_term_service
       if (opened?.existing) {
         existingHit = true
         launchPending.value = launchPending.value.filter(p => p.id !== pend.id)
-        showLaunchNotice(existingPartnerNoticeText(partnerDlg.name, opened.reason, initialMessageDropped(opened, request, partnerDlg.firstMessage), opened.model_note, opened.hint))
+        showLaunchNotice(existingPartnerNoticeText(typed, opened.reason, initialMessageDropped(opened, request, firstMessage), opened.model_note, opened.hint))
       } else if (opened?.note || opened?.model_note) {
         noticed = true
-        showLaunchNotice(opened.note ? modelNotAppliedNoticeText(partnerDlg.name, opened.model_note, { title: '已改用一般終端', body: opened.note }) : modelNotAppliedNoticeText(partnerDlg.name, opened.model_note))
+        showLaunchNotice(opened.note ? modelNotAppliedNoticeText(typed, opened.model_note, { title: '已改用一般終端', body: opened.note }) : modelNotAppliedNoticeText(typed, opened.model_note))
+      }
+      void saveLaunchPrefs(prefs => ({ recentCwd: bumpRecentCwd(prefs, cwd).recentCwd }))
+      if (existingHit || noticed) { if (current()) closePartnerDlg() } else {
+        if (current()) showPartnerProgress(launchProgressView({ status: 'ok' }, false))
+        if (newest()) followPartnerLaunch({ id: LOCAL_LAUNCH_ID, node, name: typed, model: '' }, { launchers: async () => ({ launches: [{ id: LOCAL_LAUNCH_ID, status: 'ok' }] }) })
+      }
+      if (!existingHit) {
+        const first = { node, name: typed, text: foregroundOnly ? '' : firstMessage.trim() }
+        void sendWhenOnline({
+          name: first.name, text: first.text,
+          find: () => resolveNewTyped([...core.friends.values()], first.node, first.name, beforeIds),
+          deliver: target => sendFirstMessageOrNotice({ target, name: first.name, text: first.text, send: (id, text) => core.send(id, text), show: showLaunchNotice }),
+        })
       }
     } else {
-      if (partnerDlg.model && !launchModelPick.value) throw new Error(MODEL_PICK_ERR)
-      const body = remoteLaunchRequest({ node: partnerDlg.node, profile: partnerDlg.profile, name: partnerDlg.name, cwd: partnerDlg.cwd, first: partnerDlg.firstMessage, piModel: partnerDlg.piModel }, { run: dlgAuto.value.run, row: dlgRow.value, launcher: dlgRemoteLauncher.value, model: launchModelPick.value })
+      const body = remoteLaunchRequest({ node, profile, name: typed, cwd, first: firstMessage, piModel }, { run: auto.run, row, launcher, model })
       if (!body) throw new Error('那台的 pi 模型清單裡沒有這個模型，請重新選一次')
-      const r = await launchApi.launch(body).catch(e => { throw new Error(launchErrorText(e)) })
+      const r = await sendLaunch(body, body => launchApi.launch(body)).catch(e => { throw new Error(launchErrorText(e)) })
       if (!r?.id) throw new Error('送出失敗')
       launchPending.value = withLaunchId(launchPending.value, pend.id, r.id)
-      launchTrack.value = [...launchTrack.value, { id: r.id, node: partnerDlg.node, name: partnerDlg.name.trim(), profile: partnerDlg.profile, model: body.model ?? '', pendingId: pend.id }]
-      showPartnerProgress({ ...launchProgressView(null, false), canCancel: true }, r.id)
-      followPartnerLaunch({ id: r.id, node: partnerDlg.node, name: partnerDlg.name.trim(), model: body.model ?? '', canCancel: true, pendingId: pend.id }, launchApi)
-    }
-    if (partnerDlg.node === info.node) {
-      const cwd = partnerDlg.cwd
-      void saveLaunchPrefs(prefs => ({ recentCwd: bumpRecentCwd(prefs, cwd).recentCwd }))
-    }
-    if (partnerDlg.node === info.node) {
-      if (existingHit || noticed) closePartnerDlg()
-      else {
-        showPartnerProgress(launchProgressView({ status: 'ok' }, false))
-        followPartnerLaunch({ id: LOCAL_LAUNCH_ID, node: partnerDlg.node, name: partnerDlg.name.trim(), model: '' }, { launchers: async () => ({ launches: [{ id: LOCAL_LAUNCH_ID, status: 'ok' }] }) })
-      }
-    }
-    if (partnerDlg.node === info.node && !existingHit) {
-      const first = { node: partnerDlg.node, name: partnerDlg.name.trim(), text: foregroundOnly ? '' : partnerDlg.firstMessage.trim() }
-      void sendWhenOnline({
-        name: first.name, text: first.text,
-        find: () => resolveNewTyped([...core.friends.values()], first.node, first.name, beforeIds),
-        deliver: target => sendFirstMessageOrNotice({ target, name: first.name, text: first.text, send: (id, text) => core.send(id, text), show: showLaunchNotice }),
-      })
+      launchTrack.value = [...launchTrack.value, { id: r.id, node, name: typed, profile, model: body.model ?? '', pendingId: pend.id }]
+      if (current()) showPartnerProgress({ ...launchProgressView(null, false), canCancel: true }, r.id)
+      if (newest()) followPartnerLaunch({ id: r.id, node, name: typed, model: body.model ?? '', canCancel: true, pendingId: pend.id }, launchApi)
     }
   } catch (e) {
     launchPending.value = launchPending.value.filter(p => p.id !== pend.id)
-    const why = partnerDlg.node === info.node ? plainMessage(e) : launchErrorText(e)
+    const why = local ? plainMessage(e) : launchErrorText(e)
+    if (!current()) { showLaunchNotice(launchFailedNoticeText(typed, why)); return }
     if (partnerDlg.progress) showPartnerProgress({ phase: 'failed', text: `${FAIL_PREFIX}${why}` })
     else partnerDlg.error = why
     partnerDlg.open = true
-  } finally { partnerDlg.busy = false }
+  } finally { if (current()) partnerDlg.busy = false }
 }
 
 const LOCAL_LAUNCH_ID = 'local'
@@ -181,12 +186,16 @@ export function partnerAct(a) {
   const id = partnerDlg.friendId
   closePartnerDlg()
   if (a === 'chat' && id && core.friends.get(id)) void openChat(id)
+  if (a === 'roster') goRoster()
 }
 
 export const setTabDim = v => Object.assign(dims, rosterPick(dims, 'tabDim', v, { skin: skin.value }))
 export const selfDeviceName = computed(() => deviceNameOf(info.node, { nodeNames: nodeNames.value, friends: friends.value, fallback: info.window_name }) || info.window_name)
 export const railMax = ref(DEVICE_TAB_MAX)
-export const pages = computed(() => pageTabs(friendsAct.value, dims.tabDim, { selfNode: info.node, selfName: selfDeviceName.value, nodeNames: nodeNames.value, nodeOrder: nodeOrder.value, deviceOrder: devPrefs.deviceOrder, shown: devPrefs.deviceShown, removed: devPrefs.deviceRemoved, cloudOnline: cloudOnline.value, max: railMax.value, hideEmptySelf: hidesOwnTab() }))
+export const shownDim = computed(() => shownGroupDim({ narrow: isNarrow({ mode: ui.mode, width: win.width }), skin: skin.value, tabDim: dims.tabDim, groupDim: dims.groupDim, groupPicked: dims.groupPicked }))
+export const byProject = computed(() => shownDim.value === PROJECT_DIM)
+export const projectRooms = computed(() => { void activityTick.value; return byProject.value ? projectRoomRows(roomRows.value) : [] })
+export const pages = computed(() => pageTabs(friendsAct.value, dims.tabDim, { selfNode: info.node, selfName: selfDeviceName.value, nodeNames: nodeNames.value, nodeOrder: nodeOrder.value, deviceOrder: devPrefs.deviceOrder, shown: devPrefs.deviceShown, removed: devPrefs.deviceRemoved, cloudOnline: cloudOnline.value, rooms: projectRooms.value, max: railMax.value, hideEmptySelf: hidesOwnTab() }))
 
 const startTab = info.shot ? normalizeTab(savedMe.shotTab) : ''
 export const shotTab = ref(startTab || (dims.tabDim === 'device' ? info.node : ''))
@@ -347,7 +356,7 @@ export function openWaitingTerm() {
   const r = terms.rows.find(x => x.state === 'waiting_user')
   if (r) void openTermTab(r.id)
 }
-export const termPaneFriend = computed(() => termFriends(termPaneRow.value ? [termPaneRow.value] : [], { selfNode: info.node })[0] ?? null)
+export const termPaneFriend = computed(() => termFriends(termPaneRow.value ? [termPaneRow.value] : [], { selfNode: info.node, friends: friends.value })[0] ?? null)
 export const termBarApi = Object.freeze({})
 export const termBarBlockedView = termBarBlocked()
 export const termBarOps = computed(() => termManageItems(termPaneRow.value))
@@ -366,7 +375,7 @@ export async function termCloseConfirm() {
   termClose.busy = false
   if (r.ok) { termClose.open = false; void termPoller?.tickNow() } else termClose.error = r.error
 }
-export const termRoster =computed(() => termFriends(terms.rows, { selfNode: info.node, device: '' }))
+export const termRoster =computed(() => termFriends(terms.rows, { selfNode: info.node, device: '', friends: friends.value }))
 export const termComposer = computed(() => composerView(termPaneRow.value))   // 比終端面板嚴：忙碌或等你回答時輸入區不開放
 export const termTabItem = row => (row ? { id: termFriendId(row.id), panel: 'term', term: true, nick: row.title, status: row.tone === 'busy' ? 'busy' : row.tone === 'warn' ? 'away' : 'online', unread: row.state === 'waiting_user' ? 1 : 0 } : null)
 export async function termPaneAnswer(n) {   // 分頁裡的選項按鈕：按下就是明確選了第 n 項（沒有預設選項）；仍走 termConfirm

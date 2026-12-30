@@ -23,14 +23,16 @@ import { normalizeSearchQuery } from '../chat/search.mjs'
 import { normalizePhotos, stripPhotoLines } from '../photo/photo.mjs'
 import { modelVendorKey } from '../roster/vendor-icons.mjs'
 import { offlineNames, quotaOutNames } from '../rooms/group-offline.mjs'
-import { LABEL_HIDDEN_MARKS } from '../partner/partner-name.mjs'
-import { KIND_BADGE, givenLabel, isAiMember, isGuestRoom, kindOf, memberPartners, roomInitial, safeLabel, shownLabel, speakerAvatarSeed, speakerLabels } from '../rooms/groups.mjs'
+import { LABEL_HIDDEN_MARKS, visibleName } from '../partner/partner-name.mjs'
+import { KIND_BADGE, givenLabel, isAiMember, isGuestRoom, kindOf, memberNames, memberPartners, roomInitial, safeLabel, shownLabel, speakerAvatarSeed, speakerLabels } from '../rooms/groups.mjs'
 import { cutText } from '../core/value.mjs'
 import { tableRecordRow } from '../notice/notify-sinks.mjs'
 import { markdownPlainText } from '../chat/markdown.mjs'
-import { withoutQuote } from '../chat/reply-quote.mjs'
+import { memberKeyNow, roomExcerpt, withoutQuote } from '../chat/reply-quote.mjs'
 import { OFFLINE_TEXT, hasCjk, isOffline, isSignedOut, msgOf } from '../notice/plain-errors.mjs'
+import { SUSPENDED_TEXT, isSuspended } from '../notice/suspended.mjs'
 
+const NO_NAME = '成員'
 const LAST_BODY_CUT = 120
 const oneLine = (s, n) => cutText(String(s ?? '').replace(/\s+/g, ' ').trim(), n)
 const systemText = s => String(s ?? '').replace(LABEL_HIDDEN_MARKS, '')
@@ -49,7 +51,7 @@ export function speakerStates(members) {
 }
 export function myRoomName(members) {
   const me = (Array.isArray(members) ? members : []).find(m => m?.mine === true && !isAiMember(m))
-  return me ? safeLabel(speakerLabels([], members).get(me.key) ?? '') : ''
+  return me ? shownLabel(me.display_label, speakerLabels([], members).get(me.key) ?? '') : ''
 }
 export const selfNameIn = (friend, me) => (friend?.room === true && friend.myName ? friend.myName : String(me?.nick ?? ''))
 export const roomUnread = r => memberList(r).reduce((n, m) => n + (typeof m?.member === 'string' && m.member.startsWith('~') && Number.isInteger(m?.unread) && m.unread > 0 ? m.unread : 0), 0)
@@ -59,38 +61,55 @@ export function roomItems(rooms, { query = '', plainText = s => s } = {}) {
   const rows = []
   for (const r of Array.isArray(rooms) ? rooms : []) {
     if (!r || typeof r.id !== 'string') continue
-    const name = String(r.name || '未命名的群組')
+    const name = visibleName(r.name) || '未命名的群組'
     if (q && !normalizeSearchQuery(plainText(name)).includes(q)) continue
     const count = Array.isArray(r.members) ? r.members.length : memberList(r).length
     rows.push({
       id: r.id, chatId: roomChatId(r.id), name, count, unread: roomUnread(r), lastSeq: Number.isInteger(r.last_seq) ? r.last_seq : 0,
-      last: r.last_body ? `${r.last_from_name && r.last_from_kind !== 'system' ? `${r.last_from_name}：` : ''}${oneLine(r.last_from_kind === 'system' ? systemText(r.last_body) : markdownPlainText(withoutQuote(r.last_body), { ai: r.last_from_kind === 'ai', cut: r.last_body.length >= LAST_BODY_CUT }), 40)}` : '',
+      last: r.last_body ? `${r.last_from_name && r.last_from_kind !== 'system' ? `${visibleName(r.last_from_name) || NO_NAME}：` : ''}${oneLine(r.last_from_kind === 'system' ? systemText(r.last_body) : markdownPlainText(withoutQuote(r.last_body), { ai: r.last_from_kind === 'ai', cut: r.last_body.length >= LAST_BODY_CUT }), 40)}` : '',
       lastAi: r.last_from_kind === 'ai',
       at: Date.parse(r.last_at ?? r.created_at) || 0,
-      external: r.external === true, host: r.is_host === true, guest: isGuestRoom(r), mentionable: mentionTargets(r.members), marks: mentionMarks(r.members), spk: speakerStates(r.members), offline: offlineNames(r.members), quotaOut: quotaOutNames(r.members), partners: memberPartners(r.members), myName: myRoomName(r.members),
+      external: r.external === true, host: r.is_host === true, guest: isGuestRoom(r), mentionable: mentionTargets(r.members), marks: mentionMarks(r.members), spk: speakerStates(r.members), offline: offlineNames(r.members), quotaOut: quotaOutNames(r.members), partners: memberPartners(r.members), names: memberNames(r.members), myName: myRoomName(r.members),
     })
   }
   return rows.sort((a, b) => b.at - a.at)
 }
 
-// 總未讀 ＝ 夥伴未讀 ＋ 群組未讀
 export const totalUnreadWithRooms = (friendsUnread, rooms) => (Number.isInteger(friendsUnread) ? friendsUnread : 0) + roomItems(rooms).reduce((n, r) => n + r.unread, 0)
 
-// 用哪個成員身分發言／讀取：本人在群組裡有真人身分（~u:<帳號>）就用它（簽章讀寫、不帶視窗名）；
-// 舊群組才找「本機節點~這支手機的視窗名」，其次整個節點，再其次這個節點底下任一身分。
-// 回 { key, agent }：agent 空字串＝以節點本身（或本人）發言
-export function memberIdentity(room, selfNode, windowName) {
-  const keys = memberList(room).map(m => m?.member).filter(k => typeof k === 'string')
-  const human = keys.find(k => k.startsWith('~u:'))
-  if (human) return { key: human, agent: '' }
+const isPerson = key => typeof key === 'string' && key.startsWith('~u:')
+const seatKeys = room => memberList(room).map(m => m?.member).filter(k => typeof k === 'string')
+function nodeSeat(room, selfNode, windowName) {
+  const keys = seatKeys(room)
   const own = k => k === selfNode || k.startsWith(`${selfNode}~`)
   const pick = keys.find(k => k === `${selfNode}~${windowName}`) ?? keys.find(k => k === selfNode) ?? keys.find(own) ?? ''
   if (!pick) return { key: '', agent: '' }
   return { key: pick, agent: pick === selfNode ? '' : pick.slice(selfNode.length + 1) }
 }
+export function memberIdentity(room, selfNode, windowName, signed = true) {
+  const seated = seatKeys(room).find(isPerson)
+  const listed = (Array.isArray(room?.members) ? room.members : []).find(m => m?.mine === true && isPerson(m.key))?.key
+  if (seated || listed) return { key: seated ?? (signed ? '' : listed), agent: '' }
+  return nodeSeat(room, selfNode, windowName)
+}
+export function readerIdentity(room, selfNode, windowName, signed) {
+  const me = memberIdentity(room, selfNode, windowName, signed)
+  if (me.key && (signed || !isPerson(me.key))) return me
+  const seat = nodeSeat(room, selfNode, windowName)
+  return seat.key ? { ...seat, standIn: true } : me
+}
+export const speakerUnknown = (room, identity, signed) => !signed && !isPerson(identity.key) && !Array.isArray(room?.members)
+export const roomsUnsigned = r => r?.signed === false
+export const roomsLoginLost = r => roomsUnsigned(r) && (r?.reason === 'login_expired' || r?.reason === 'not_signed_in')
+export function mergePartRooms(before, part) {
+  const fresh = new Map(part.map(r => [r?.id, r]))
+  const known = new Set(before.map(r => r?.id))
+  const joined = (old, now) => ({ ...old, ...now, is_host: old.is_host, mine: [...memberList(old).filter(m => isPerson(m?.member)), ...memberList(now).filter(m => !isPerson(m?.member))] })
+  return [...before.map(r => (fresh.has(r?.id) ? joined(r, fresh.get(r.id)) : r)), ...part.filter(r => !known.has(r?.id))]
+}
 
 export function roomPseudoFriend(row) {
-  return { id: row.chatId, nick: row.name, psm: `${row.count} 位成員`, status: 'online', room: true, group: true, node: '', device: '', agent: '', hue: 205, dp: roomInitial(row.name), unread: 0, external: row.external === true, host: row.host === true, guest: row.guest === true, mentionable: row.mentionable ?? [], marks: row.marks ?? {}, spk: row.spk ?? {}, offline: row.offline ?? [], quotaOut: row.quotaOut ?? [], partners: row.partners ?? {}, myName: row.myName ?? '', lastSeq: Number.isInteger(row.lastSeq) ? row.lastSeq : 0 }
+  return { id: row.chatId, nick: row.name, psm: `${row.count} 位成員`, status: 'online', room: true, group: true, node: '', device: '', agent: '', hue: 205, dp: roomInitial(row.name), unread: 0, external: row.external === true, host: row.host === true, guest: row.guest === true, mentionable: row.mentionable ?? [], marks: row.marks ?? {}, spk: row.spk ?? {}, offline: row.offline ?? [], quotaOut: row.quotaOut ?? [], partners: row.partners ?? {}, names: row.names ?? {}, myName: row.myName ?? '', lastSeq: Number.isInteger(row.lastSeq) ? row.lastSeq : 0 }
 }
 
 const fromLabel = m => {
@@ -98,17 +117,47 @@ const fromLabel = m => {
   if (n) return n
   const f = typeof m?.from === 'string' ? m.from : ''
   const i = f.indexOf('~')
-  return i > 0 ? safeLabel(f.slice(i + 1)) || '成員' : '成員'
+  return i > 0 ? safeLabel(f.slice(i + 1)) || NO_NAME : NO_NAME
 }
-export function wakeTags(info, offlineKeys = null) {
+function wakeRows(info, offlineKeys) {
   if (!Array.isArray(info)) return []
-  const tags = info.filter(e => e && typeof e === 'object').map(e => ({ label: (s => (/^x:/.test(s) ? '' : s) || '成員')(givenLabel(e.label)), off: e.hold === true, offline: e.hold === true && typeof e.key === 'string' && !!offlineKeys && offlineKeys.has(e.key), rank: Number.isInteger(e.rank) ? e.rank : 0 }))
+  const tags = info.filter(e => e && typeof e === 'object').map(e => ({ key: e.key, label: (s => (/^x:/.test(s) ? '' : s) || NO_NAME)(givenLabel(e.label)), off: e.hold === true, offline: e.hold === true && typeof e.key === 'string' && !!offlineKeys && offlineKeys.has(e.key), rank: Number.isInteger(e.rank) ? e.rank : 0 }))
   const on = tags.filter(t => !t.off).sort((a, b) => a.rank - b.rank)
   const off = tags.filter(t => t.off)
   if (!off.length && on.length < 2) return []
-  return [...on, ...off].map(({ label, off: o, offline }) => ({ label, off: o, ...(offline ? { offline: true } : {}) }))
+  return [...on, ...off].map(({ key, label, off: o, offline }) => ({ key, tag: { label, off: o, ...(offline ? { offline: true } : {}) } }))
 }
-const replyOf = (r, labels) => (r && Number.isInteger(r.seq) ? { seq: r.seq, author: shownLabel(r.from_display_label, labels.get(r.from) || r.from_display_label || r.from_label) || '成員', excerpt: oneLine(r.excerpt, 80) } : null)
+export const wakeTags = (info, offlineKeys = null) => wakeRows(info, offlineKeys).map(r => r.tag)
+const wakeOf = (info, offlineKeys, partners) => {
+  const rows = wakeRows(info, offlineKeys)
+  return { wake: rows.map(r => r.tag), ...(rows.length ? { wakeBy: rows.map(r => sayerOf(r.key, partners)) } : {}) }
+}
+const sayerOf = (key, partners) => ({ fk: typeof key === 'string' ? key : '', ...(partners?.[key] ? { pid: partners[key] } : {}) })
+const replyOf = (r, labels) => (r && Number.isInteger(r.seq) ? { seq: r.seq, author: shownLabel(r.from_display_label, labels.get(r.from) || r.from_display_label || r.from_label) || NO_NAME, ...roomExcerpt(r.excerpt) } : null)
+const renamed = new WeakMap()
+export function currentNames(log, members) {
+  const room = { names: memberNames(members), partners: memberPartners(members) }
+  const nameOf = (by, old) => (by?.fk && room.names[memberKeyNow(by, room)]) || old
+  let changed = false
+  const out = log.map(e => {
+    if (e.k !== 'me' && e.k !== 'them') return e
+    const now = {}
+    const who = e.k === 'them' ? nameOf(e, e.who) : e.who, author = e.reply && nameOf(e.replyBy, e.reply.author)
+    const key = e.k === 'them' && e.pid ? memberKeyNow(e, room) : ''
+    if (who !== e.who) now.who = who
+    if (key && key !== e.fk) now.fk = key
+    if (e.reply && author !== e.reply.author) now.reply = { ...e.reply, author }
+    if (e.wakeBy?.some((by, i) => nameOf(by, e.wake[i].label) !== e.wake[i].label)) now.wake = e.wake.map((tag, i) => ({ ...tag, label: nameOf(e.wakeBy[i], tag.label) }))
+    if (!Object.keys(now).length) return e
+    changed = true
+    const sig = JSON.stringify(now), kept = renamed.get(e)
+    if (kept?.sig === sig) return kept.row
+    const row = { ...e, ...now }
+    renamed.set(e, { sig, row })
+    return row
+  })
+  return changed ? out : log
+}
 export function readInfo(e) {
   if (!e || !Number.isInteger(e.read_count) || !Number.isInteger(e.read_total) || e.read_total < 0) return null
   const names = a => (Array.isArray(a) ? a : []).map(givenLabel).filter(x => x && !/^x:/.test(x))
@@ -136,13 +185,9 @@ export function applyReads(log, reads) {
   })
   return changed ? out : log
 }
-// 還有人沒讀的自己的訊息（最近 40 則內）：有的話值得在沒有新訊息時也問一次後台
 export const hasPendingReads = log => (Array.isArray(log) ? log.slice(-40) : []).some(e => e?.k === 'me' && e.rd && e.rd.n < e.rd.total)
-// 叫醒順序是第一位 AI 讀者讀到時才算並存回（要打排序模型，數秒到一分鐘）：發言者的畫面可能比它先讀到，之後要補上。
-// 只對最近 WAKE_WAIT_MS 內發出、還沒有順序的訊息補問；過了這段時間就當作永遠不會有（沒人被叫醒）
 export const WAKE_WAIT_MS = 10 * 60 * 1000
-// 把後台 wakes（最近 40 則中已存下叫醒順序的訊息）套到對話記錄上：只補還沒有順序的（先到先得）；回新陣列（沒有變動回原陣列）
-export function applyWakes(log, wakes, offlineKeys = null) {
+export function applyWakes(log, wakes, offlineKeys = null, partners = {}) {
   if (!Array.isArray(log) || !Array.isArray(wakes) || !wakes.length) return log
   const by = new Map(wakes.filter(e => e && Array.isArray(e.wake_info)).map(e => [e.seq, e.wake_info]))
   if (!by.size) return log
@@ -151,19 +196,18 @@ export function applyWakes(log, wakes, offlineKeys = null) {
     const info = e && (e.k === 'me' || e.k === 'them') && e.wk !== true ? by.get(e.seq) : null
     if (!info) return e
     changed = true
-    return { ...e, wake: wakeTags(info, offlineKeys), wk: true }
+    return { ...e, ...wakeOf(info, offlineKeys, partners), wk: true }
   })
   return changed ? out : log
 }
-// 最近 40 則內，WAKE_WAIT_MS 以內發出、還沒有叫醒順序的訊息（系統訊息與開頭紀錄除外）：有的話值得在沒有新訊息時也問一次後台
 export const hasPendingWakes = (log, now = Date.now()) =>
   (Array.isArray(log) ? log.slice(-40) : []).some(e => e && (e.k === 'me' || e.k === 'them') && e.wk !== true && !e.seed && e.t > 0 && now - e.t < WAKE_WAIT_MS)
-// photos：電腦版傳 true，附件放進 photos 由對話框直接顯示（點開放大、另存）；手機版還不能看附件，留一行「請用電腦版查看」
 export function roomLog(messages, myKeys, members, { photos = false } = {}) {
   const mine = new Set(myKeys ?? [])
   const list = (Array.isArray(messages) ? messages : []).filter(m => m && Number.isInteger(m.seq))
   const labels = speakerLabels(list, members)
-  const offKeys = new Set(offlineNames(members).map(n => n.key))   // 訊息自帶的 wake_info 也要標離線（#1656）
+  const offKeys = new Set(offlineNames(members).map(n => n.key))
+  const partners = memberPartners(members)
   const out = []
   for (const m of list) {
     const pics = photos ? normalizePhotos(m.attachments) : []
@@ -173,12 +217,10 @@ export function roomLog(messages, myKeys, members, { photos = false } = {}) {
     if (m.from_kind === 'system' || m.relation === 'system') { out.push(tableRecordRow('room_system', { text: systemText(text) }, { t, id, seq: m.seq })); continue }
     const isMe = m.relation ? m.relation === 'mine' : mine.has(m.from)
     const kind = kindOf(m)
-    out.push({ k: isMe ? 'me' : 'them', who: isMe ? '' : (labels.get(m.from) || fromLabel(m)), kind, badge: isMe ? '' : KIND_BADGE[kind] ?? '', av: isMe ? '' : speakerAvatarSeed(m.from), fk: isMe || typeof m.from !== 'string' ? '' : m.from, reply: replyOf(m.reply_to, labels), wake: wakeTags(m.wake_info, offKeys), wk: Array.isArray(m.wake_info), rd: isMe && !m.is_seed ? readInfo(m) : null, text, t, id, seq: m.seq, seed: m.is_seed === true, ...(pics.length ? { photos: pics } : {}) })
+    out.push({ k: isMe ? 'me' : 'them', who: isMe ? '' : (labels.get(m.from) || fromLabel(m)), kind, badge: isMe ? '' : KIND_BADGE[kind] ?? '', av: isMe ? '' : speakerAvatarSeed(m.from), ...sayerOf(isMe ? '' : m.from, partners), reply: replyOf(m.reply_to, labels), ...(m.reply_to ? { replyBy: sayerOf(m.reply_to.from, partners) } : {}), ...wakeOf(m.wake_info, offKeys, partners), wk: Array.isArray(m.wake_info), rd: isMe && !m.is_seed ? readInfo(m) : null, text, t, id, seq: m.seq, seed: m.is_seed === true, ...(pics.length ? { photos: pics } : {}) })
   }
   return out
 }
-// 合併新讀到的與已有的（依序號去重、排序、只留最近 ROOM_KEEP 則）
-// 往前補載過的（已經超過 ROOM_KEEP 則）不在這裡被剪掉，免得正在看的那則被新訊息擠掉；上限 ROOM_KEEP_MAX
 export function mergeRoomLog(oldLog, incoming, keep = Math.max(ROOM_KEEP, Math.min(oldLog?.length ?? 0, ROOM_KEEP_MAX))) {
   const bySeq = new Map()
   for (const e of [...(oldLog ?? []), ...(incoming ?? [])]) bySeq.set(e.seq, e)
@@ -203,6 +245,7 @@ export function postError(text, { signedIn, identity }) {
 export function roomErrorText(msg) {
   const s = msgOf(msg)
   if (isSignedOut(msg)) return '要先登入，才能在群組發言。'
+  if (isSuspended(msg)) return `${SUSPENDED_TEXT}。`
   if (/rate_limited|HTTP 429|太頻繁/.test(s) || msg?.status === 429) return '發言太頻繁了（每小時有上限），晚點再試。'
   if (/not_member|HTTP 403|forbidden|unknown_agent/.test(s)) return '你已經不在這個群組裡，沒辦法發言。'
   if (/HTTP 404|not_found/.test(s)) return '找不到這個群組。'

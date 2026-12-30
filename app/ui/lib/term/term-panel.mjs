@@ -161,8 +161,6 @@ export function folderName(cwd) {
   return parts.length ? parts[parts.length - 1] : ''
 }
 
-// 面板不列的終端種類。經 pi 開在自帶終端的（#475）從 #483 起列出：讀畫面、代送照常；提問（例如要不要信任資料夾）會跳出選項、經確認才代答，
-// 忙碌與閒置看名單（終端面板對 pi 顯示「狀態未知」並註明）
 export const PANEL_HIDDEN_PROFILES = Object.freeze([])
 export const panelTerms = list => (Array.isArray(list) ? list : []).filter(t => !PANEL_HIDDEN_PROFILES.includes(t?.profile))
 

@@ -45,6 +45,9 @@ export function fakeState(sockets = []) {
     acceptWebSocket(ws) {
       this.sockets.push(ws)
     },
+    getWebSocketAutoResponseTimestamp(ws) {
+      return ws.heardAt ?? null
+    },
     getWebSockets() {
       return this.sockets
     },
@@ -72,6 +75,7 @@ export function fakeState(sockets = []) {
 
 export async function deliver(state, link, ws, text) {
   if (state.autoResponse && text === state.autoResponse.request) {
+    ws.heardAt = new Date()
     ws.sent.push(state.autoResponse.response)
     return 'auto'
   }

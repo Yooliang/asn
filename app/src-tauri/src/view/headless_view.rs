@@ -40,7 +40,7 @@ impl PortShell for HeadlessShell {
     fn set_watching(&self, on: bool, id: &str, (who, window, _stop, typing, _partner): Watch) {
         let what = if typing { "看畫面並打字" } else { "看畫面" };
         self.log.line(&if on {
-            format!("view {id}: 「{who}」開始在「{window}」{what}；要馬上停止，執行 asn-bridge remote off")
+            format!("view {id}: 「{who}」開始在「{window}」{what}；要停止，到手機或電腦版 ASN 的「設定 → 安全性」關掉「允許我的其他設備」開頭的那一項，這台約一分鐘內跟上")
         } else {
             format!("view {id}: 「{who}」在「{window}」的{what}結束了")
         });
@@ -129,7 +129,7 @@ pub async fn serve<H: view_poll::ViewPollHost>(host: Arc<H>, relay: Arc<Relay>, 
         if verdict.is_ok() {
             break;
         }
-        crate::view_wake::wait_next(std::time::Duration::from_secs(crate::view_wake::POLL_INTERVAL_SECS), &wake, &mut crate::poll_pace::PollWatch::still()).await;
+        crate::view_wake::wait_next(crate::poll_pace::Poll::Command, std::time::Duration::from_secs(crate::view_wake::POLL_INTERVAL_SECS), &wake, &mut crate::poll_pace::PollWatch::still()).await;
     }
     let (r, d, h) = (relay.clone(), data_dir.clone(), host.clone());
     let publish = tokio::spawn(async move {

@@ -1,8 +1,5 @@
-//! #2162 ⑤：launch-prefs.json 與 bridge.json 搬進共用層的對照與守門測試。全部用暫存資料夾。
-//! `old_*` 是搬進共用層之前的讀法，原樣複製，當逐項對照的標準答案；每次都「先算舊的、再算新的」，
-//! 免得新讀法動了檔案之後，舊讀法讀到不一樣的東西而假綠。
 use super::*;
-use crate::bridge::{read_settings, settings_path, update_settings, write_settings, BridgeSettings, Manager};
+use crate::bridge::{read_settings_file as read_settings, settings_path, update_settings, write_settings, BridgeSettings, Manager};
 use crate::launch::prefs::{launch_prefs_get_sync, launch_prefs_set_sync};
 use serde_json::{json, Value};
 use std::path::Path;
@@ -49,7 +46,7 @@ fn old_bridge(dir: &Path) -> BridgeSettings {
     let Ok(text) = std::fs::read_to_string(settings_path(dir)) else { return dflt };
     let Ok(v) = serde_json::from_str::<Value>(&text) else { return dflt };
     let flag = |k: &str| v.get(k).and_then(Value::as_bool).unwrap_or(false);
-    BridgeSettings { enabled: true, allow_takeover: flag("allow_takeover"), allow_remote_launch: flag("allow_remote_launch"), unaddressed_to: v.get("unaddressed_to").and_then(Value::as_str).unwrap_or("").trim().to_string(), auto_resume_off: flag("auto_resume_off"), term_server_off: flag("term_server_off"), term_server_on: flag("term_server_on"), screen_watch_off: flag("screen_watch_off"), perm_phone_off: flag("perm_phone_off"), mobile_view_off: flag("mobile_view_off"), compact_handoff_off: flag("compact_handoff_off"), compact_handoff_n: compact::clamp_n(v.get("compact_handoff_n").and_then(Value::as_i64)), compact_handoff_quota_pct: compact::clamp_quota_used(v.get("compact_handoff_quota_pct").and_then(Value::as_i64)) }
+    BridgeSettings { enabled: true, allow_takeover: flag("allow_takeover"), allow_remote_launch: flag("allow_remote_launch"), unaddressed_to: v.get("unaddressed_to").and_then(Value::as_str).unwrap_or("").trim().to_string(), auto_resume_off: flag("auto_resume_off"), term_server_off: flag("term_server_off"), term_server_on: flag("term_server_on"), screen_watch_off: flag("screen_watch_off"), status_nudge_off: flag("status_nudge_off"), perm_phone_off: flag("perm_phone_off"), mobile_view_off: flag("mobile_view_off"), compact_handoff_off: flag("compact_handoff_off"), compact_handoff_n: compact::clamp_n(v.get("compact_handoff_n").and_then(Value::as_i64)), compact_handoff_quota_pct: compact::clamp_quota_used(v.get("compact_handoff_quota_pct").and_then(Value::as_i64)) }
 }
 
 const BAD: &[&str] = &["", "{壞掉", "null", "5", "[1,2]", "\"字串\"", "true"];
@@ -60,7 +57,7 @@ fn bridge_cases() -> Vec<String> {
         [
             "{}",
             r#"{"enabled":false}"#,
-            r#"{"enabled":true,"allow_takeover":true,"allow_remote_launch":true,"unaddressed_to":"  T-丙  ","auto_resume_off":true,"term_server_off":true,"term_server_on":true,"screen_watch_off":true,"perm_phone_off":true,"mobile_view_off":true,"remote_input_off":true,"compact_handoff_off":true,"compact_handoff_n":7,"gemini_full_access":true}"#,
+            r#"{"enabled":true,"allow_takeover":true,"allow_remote_launch":true,"unaddressed_to":"  T-丙  ","auto_resume_off":true,"term_server_off":true,"term_server_on":true,"screen_watch_off":true,"status_nudge_off":true,"perm_phone_off":true,"mobile_view_off":true,"remote_input_off":true,"compact_handoff_off":true,"compact_handoff_n":7,"gemini_full_access":true}"#,
             r#"{"allow_remote_launch":"true","allow_takeover":1,"auto_resume_off":null,"term_server_off":[true]}"#,
             r#"{"unaddressed_to":5}"#,
             r#"{"unaddressed_to":null}"#,
@@ -122,13 +119,13 @@ fn bridge_預設值逐欄對照() {
         ("auto_resume_off", d.auto_resume_off.to_string(), s.auto_resume_off.to_string()),
         ("term_server_off", d.term_server_off.to_string(), s.term_server_off.to_string()),
         ("term_server_on", d.term_server_on.to_string(), s.term_server_on.to_string()),
-        ("screen_watch_off", d.screen_watch_off.to_string(), s.screen_watch_off.to_string()),
+        ("screen_watch_off", d.screen_watch_off.to_string(), s.screen_watch_off.to_string()), ("status_nudge_off", d.status_nudge_off.to_string(), s.status_nudge_off.to_string()),
         ("perm_phone_off", d.perm_phone_off.to_string(), s.perm_phone_off.to_string()),
         ("mobile_view_off", d.mobile_view_off.to_string(), s.mobile_view_off.to_string()),
         ("compact_handoff_off", d.compact_handoff_off.to_string(), s.compact_handoff_off.to_string()),
         ("compact_handoff_n", d.compact_handoff_n.to_string(), s.compact_handoff_n.to_string()), ("compact_handoff_quota_pct", d.compact_handoff_quota_pct.to_string(), s.compact_handoff_quota_pct.to_string()),
     ];
-    assert_eq!(rows.len(), 13); for (k, a, b) in rows {
+    assert_eq!(rows.len(), 14); for (k, a, b) in rows {
         assert_eq!(a, b, "{k} 的預設值");
     }
     assert_eq!(s.compact_handoff_n, 3); assert_eq!(s.compact_handoff_quota_pct, 98);
@@ -282,15 +279,15 @@ fn bridge_八個設定同時改不同欄位_不互相蓋掉() {
         let barrier = std::sync::Arc::new(std::sync::Barrier::new(8));
         let hs: Vec<_> = (0..8)
             .map(|i| {
-                let (m, b) = (m.clone(), barrier.clone());
+                let (m, b, dir) = (m.clone(), barrier.clone(), data.path().to_path_buf());
                 std::thread::spawn(move || {
                     b.wait();
                     match i {
-                        0 => m.set_remote_launch(true).unwrap(),
+                        0 => update_settings(&dir, |s| s.allow_remote_launch = true).map(|_| m.status()).unwrap(),
                         1 => m.set_auto_resume(false).unwrap(),
                         2 => m.set_compact_handoff(false, 6, 98).unwrap(),
-                        3 => m.set_perm_phone(false).unwrap(),
-                        4 => m.set_mobile_view(false).unwrap(),
+                        3 => update_settings(&dir, |s| s.perm_phone_off = true).map(|_| m.status()).unwrap(),
+                        4 => update_settings(&dir, |s| s.mobile_view_off = true).map(|_| m.status()).unwrap(),
                         5 => m.set_screen_watch(false).unwrap(),
                         6 => m.set_unaddressed_to("T-丙").unwrap(),
                         _ => m.set_enabled(true).unwrap(),
@@ -313,7 +310,7 @@ fn bridge_寫入失敗_畫面只拿到固定白話句() {
     let work = tempfile::tempdir().unwrap();
     let m = Manager::new(None, None, "T".into(), work.path().to_path_buf(), d.path().to_path_buf());
     let _g = FailWrite::on();
-    for e in [update_settings(d.path(), |s| s.allow_takeover = true).unwrap_err(), write_settings(d.path(), BridgeSettings::default()).unwrap_err(), m.set_remote_launch(true).unwrap_err(), m.set_unaddressed_to("x").unwrap_err()] {
+    for e in [update_settings(d.path(), |s| s.allow_takeover = true).unwrap_err(), write_settings(d.path(), BridgeSettings::default()).unwrap_err(), m.set_auto_resume(true).unwrap_err(), m.set_unaddressed_to("x").unwrap_err()] {
         assert!(plain(&e), "不該把系統原文送到畫面：{e}");
     }
 }
