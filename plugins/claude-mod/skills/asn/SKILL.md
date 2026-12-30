@@ -168,7 +168,7 @@ Claude 視窗裡也有 `asn_send` 工具（同樣的參數：`to`／`room`、`bo
 調大的代價：換手時，早段的細節掉得比較多。
 
 - 本人自己改：電腦版 ASN 的設定 → 進階設定 → Claude →「這台電腦」的「壓縮 N 次自動交接」。手機和網頁上不能改。
-- 要你改檔：ASN 資料夾裡的 `bridge.json`。Windows 是 `%APPDATA%\tw.yooliang.asn\bridge.json`，Linux 桌面版是 `~/.irori-asn/bridge.json`。找不到就請本人用設定頁改，不要自己建檔，也不要去翻 ASN 資料夾裡的其他檔案。
+- 要你改檔：`~/.asn/machine-<節點>/desktop/bridge.json`，`<節點>` 寫在 `~/.asn/node`。沒有 `desktop` 這一層的是還沒更新的 ASN：Windows 看 `%APPDATA%\tw.yooliang.asn\bridge.json`，Linux 桌面版看 `~/.irori-asn/bridge.json`。找不到就請本人用設定頁改，不要自己建檔，也不要去翻 ASN 資料夾裡的其他檔案。
   - `compact_handoff_n`：次數，2 到 10 的整數（不加引號），預設 3。填 3＝壓縮過 2 次後，用量再到 80% 且額度夠，就自動交給新視窗。
   - `compact_handoff_off`：`true` 是關掉自動交接（只寄信提醒），`false` 或沒寫是開著。
   - `compact_handoff_quota_pct`：總額度門檻，50 到 99 的整數（不加引號），預設 98。5 小時與每週額度用到這個百分比以前仍自動交接，用超過就只寄信提醒。

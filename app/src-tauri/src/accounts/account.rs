@@ -107,12 +107,8 @@ pub struct BindOutcome {
 
 pub const BIND_RESTART_FAILED_TEXT: &str = "已經綁定好了，但 ASN 沒能自動重新開啟，請自己關閉後再重新開啟。";
 
-fn on_new_node(state: &str) -> bool {
-    ["created", "switched"].contains(&state)
-}
-
 pub fn with_restart_result(mut out: BindOutcome, restart: Result<(), String>) -> BindOutcome {
-    if on_new_node(out.state) && restart.is_err() {
+    if out.state == "created" && restart.is_err() {
         out.restart_failed = Some(BIND_RESTART_FAILED_TEXT.to_string());
     }
     out
@@ -642,7 +638,7 @@ pub async fn auth_bind(app: State<'_, App>, auth: State<'_, AuthState>, handle: 
     let bound = bind_this(&app, &auth).await;
     let bound = if reopen == Some(true) { bound } else { switch::into_own(&app, &auth, bound).await };
     let out = switch::settle(&app.data_dir, &auth, bound, reopen, || switch::reopen_at_login(&app, &handle)).await?;
-    if !on_new_node(out.state) {
+    if out.state != "created" {
         return Ok(out);
     }
     let restart = restart_now(&app, handle).await;

@@ -47,6 +47,10 @@ pub fn active() -> bool {
     wanted() && crate::envc::get_os("ASN_DATA").is_none()
 }
 
+pub fn in_use(work_dir: &Path) -> bool {
+    active() || (crate::envc::get_os("ASN_DATA").is_none() && !work_dir.as_os_str().is_empty() && work_dir.join(OWN_DIR).is_dir())
+}
+
 pub struct Start<'a> {
     pub at: &'a Path,
     pub work_dir: &'a Path,
@@ -84,10 +88,15 @@ pub fn first_owner(at: &Path, node: &str) -> Result<String, String> {
     atomic::write(&at.join(OWNER), text.as_bytes(), atomic::SETTINGS).map(|_| node.to_string()).map_err(|e| format!("cannot write the owner note: {e}"))
 }
 
-fn settle_old_switch(at: &Path, node: &str) -> Result<(), String> {
+fn used_before(work_dir: &Path) -> bool {
+    let own = |e: std::fs::DirEntry| e.file_name().to_string_lossy().starts_with("ui.log");
+    std::fs::read_dir(work_dir).is_ok_and(|v| v.flatten().any(|e| !own(e)))
+}
+
+fn settle_old_switch(at: &Path, work_dir: &Path, node: &str) -> Result<(), String> {
     match note::<Switching>("old switch mark", std::fs::read_to_string(at.join(SWITCHING))) {
         Ok(None) => return Ok(()),
-        Ok(Some(s)) if s.to == node && s.from != node && crate::identity::valid_id(&s.from) => {
+        Ok(Some(s)) if s.to == node && s.from != node && crate::identity::valid_id(&s.from) && !used_before(work_dir) => {
             first_owner(at, &s.from)?;
         }
         Ok(Some(_)) => {}
@@ -122,7 +131,7 @@ pub fn enter(s: &Start) -> (PathBuf, Option<String>) {
     }
     let own = s.work_dir.join(OWN_DIR);
     let mut line = None;
-    let first = match settle_old_switch(s.at, s.node).and_then(|_| first_owner(s.at, s.node)) {
+    let first = match settle_old_switch(s.at, s.work_dir, s.node).and_then(|_| first_owner(s.at, s.node)) {
         Ok(first) => first,
         Err(e) if s.alone && !own.is_dir() => return stay(s.at, e),
         Err(e) => {

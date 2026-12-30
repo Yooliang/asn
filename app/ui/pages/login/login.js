@@ -1,7 +1,7 @@
 import { blockContextMenu } from '../../lib/core/nomenu.mjs'
 import { AsnButton, AsnNote, AsnStatus } from '../../lib/core/ui-kit.mjs'
 import { AsnLoginShell } from '../../parts/login-shell.mjs'
-import { LAST_USED_LABEL, bindNext, PROVIDERS, STILL_RUNNING_NOTE, canStart, errorText, isLocked, isSwitched, phaseText } from '../../lib/account/login.mjs'
+import { LAST_USED_LABEL, bindNext, PROVIDERS, STILL_RUNNING_NOTE, canStart, errorText, isLocked, isArrived, phaseText } from '../../lib/account/login.mjs'
 import { createKeyringLock } from '../../lib/account/keyring-lock.mjs'
 import { createLoginUrl } from '../../lib/account/login-url.mjs'
 import { loginSubText, setupLeftText } from '../../lib/account/login-text.mjs'
@@ -50,7 +50,7 @@ const app = createApp({
       phase.value = 'setting'
       try {
         const out = await authApi.bind()
-        if (isSwitched(out)) forgetAccountLocals()
+        if (isArrived(out)) forgetAccountLocals()
         go(out)
       } catch (e) {
         const status = await authApi.status().catch(why => { console.info('[ASN] login status unknown', String(why?.message ?? why)); return null })

@@ -370,4 +370,8 @@ fn _9046_甲拿到新節點_舊節點開的夥伴改用新的寄_新的金鑰不
     let (code, out, err) = send(&f2);
     assert!(code == 0 && out.contains("from=T2/T-視窗甲"), "{out}{err}");
     assert_eq!(keys(&b), ["fake-new-key"]);
+    f2.env.owner = Default::default();
+    f2.env.owner.on = true;
+    let (code, out, err) = send(&f2);
+    assert!(code == 0 && out.contains("from=T2/T-視窗甲"), "沒有記號時，兩個節點的紀錄算同一個人：{out}{err}");
 }

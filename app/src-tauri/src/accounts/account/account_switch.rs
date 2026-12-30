@@ -81,6 +81,7 @@ pub fn claimed(data_dir: &Path, home: &Path, auth: &AuthState, node: &str, r: Re
 
 pub fn after_claim(data_dir: &Path, who: &str, r: Result<Value, CallErr>) -> Result<BindOutcome, String> {
     let file = shared(data_dir).join(OWNER_FILE);
+    let arrived = r.is_ok() && (blocked(data_dir) || last_is_other(data_dir, who));
     match &r {
         Ok(_) => save(&file, &Owner::Mine { who: who.into() })?,
         Err(e) if e.code == "already_claimed" => save(&file, &Owner::Other)?,
@@ -90,7 +91,8 @@ pub fn after_claim(data_dir: &Path, who: &str, r: Result<Value, CallErr>) -> Res
             Some(_) => return Err(e.text.clone()),
         },
     }
-    Ok(super::claim_outcome(r))
+    let out = super::claim_outcome(r);
+    Ok(if arrived { BindOutcome { state: "arrived", ..out } } else { out })
 }
 
 pub fn owner_of(auth: &AuthState) -> String {
@@ -109,7 +111,7 @@ pub fn note_node(auth: &AuthState, home: &Path, node: &str) {
 
 fn note_last(data_dir: &Path, home: &Path, node: &str) -> Result<(), String> {
     match read::<Owner>(&shared(data_dir).join(OWNER_FILE)) {
-        Some(Owner::Mine { who }) => people::note(home, Some(&who), node).map_err(unsaved),
+        Some(Owner::Mine { who }) if who != crate::attach_cache::owner_key(None) => people::note(home, Some(&who), node).map_err(unsaved),
         _ => Ok(()),
     }
 }
@@ -131,8 +133,11 @@ where
     C: Future<Output = Result<Value, CallErr>>,
     N: Future<Output = Result<(String, String), String>>,
 {
-    own_data::first_owner(&shared(data_dir), now).map_err(unsaved)?;
+    let first = own_data::first_owner(&shared(data_dir), now).map_err(unsaved)?;
     let mut nodes = people::nodes_of(home, who(auth).as_deref());
+    if !nodes.contains(&first) {
+        nodes.push(first);
+    }
     nodes.retain(|n| n != now);
     match kept_node(&nodes, |n| identity::read_key(home, n, None).ok(), claim).await? {
         Some(node) => {
@@ -145,25 +150,39 @@ where
             write_node_files(home, &id, &key, restrict_file)?;
         }
     }
-    if let Err(e) = save(&shared(data_dir).join(OWNER_FILE), &Owner::Mine { who: owner_of(auth) }) {
-        elog!("[ASN] {e}");
-    }
     Ok(())
 }
 
+struct Now {
+    left: bool,
+    shot: bool,
+    held: bool,
+    from_env: bool,
+    apart: bool,
+}
+
+fn stop(now: &Now, bound: Result<BindOutcome, String>) -> Option<Result<BindOutcome, String>> {
+    if now.left {
+        return Some(Ok(moved()));
+    }
+    match bound {
+        Ok(o) if o.state == "pending" && now.held => Some(Err(o.note)),
+        Ok(o) if o.state != "other_account" || now.shot => Some(Ok(o)),
+        Ok(_) if now.from_env => Some(Err(ENV_ID_TEXT.into())),
+        Ok(_) if !now.apart => Some(Err(crate::i18n::text("zh-Hant", "login.other_kept", &[]))),
+        Ok(_) => None,
+        Err(e) => Some(Err(e)),
+    }
+}
+
+fn moved() -> BindOutcome {
+    BindOutcome { state: "created", note: String::new(), restart_failed: None }
+}
+
 pub async fn into_own(app: &App, auth: &AuthState, bound: Result<BindOutcome, String>) -> Result<BindOutcome, String> {
-    let switched = || BindOutcome { state: "switched", note: String::new(), restart_failed: None };
-    if LEFT.load(Ordering::SeqCst) {
-        return Ok(switched());
-    }
-    if app.shot.is_some() || !matches!(&bound, Ok(o) if o.state == "other_account") {
-        return bound;
-    }
-    if identity::from_env() {
-        return Err(ENV_ID_TEXT.into());
-    }
-    if !own_data::active() {
-        return Err(crate::i18n::text("zh-Hant", "login.other_kept", &[]));
+    let now = Now { left: LEFT.load(Ordering::SeqCst), shot: app.shot.is_some(), held: held(&app.data_dir, auth), from_env: identity::from_env(), apart: own_data::active() };
+    if let Some(done) = stop(&now, bound) {
+        return done;
     }
     let c = ctx()?;
     let token = auth.access_token(&c.client, &c.auth_base(), &c.anon).await?;
@@ -171,7 +190,7 @@ pub async fn into_own(app: &App, auth: &AuthState, bound: Result<BindOutcome, St
     let claim = |key: String| async move { call(&c.client, &c.relay_url, token, "node_claim", Some(&key), serde_json::json!({})).await };
     switch_to(&app.data_dir, &identity::relay_home(), &identity::resolve()?.node, auth, claim, || create_node(app, c, token)).await?;
     LEFT.store(true, Ordering::SeqCst);
-    Ok(switched())
+    Ok(moved())
 }
 
 pub async fn bind_at_startup(app: &App, auth: &AuthState, handle: &AppHandle) {

@@ -19,6 +19,7 @@ fn 別人的帳號登入_擋住_重開還是擋住_換回本人才放行() {
     assert!(blocked(d), "關掉再開，記號還在");
     assert_eq!(after_claim(d, "乙", offline()).unwrap_err(), "連不上後台，請檢查網路", "擋住時斷線也不能進去");
     assert!(blocked(d));
+    assert_eq!(after_claim(d, "甲", Ok(json!({"already": true}))).unwrap().state, "arrived", "畫面照這個清掉上一位留在瀏覽器裡的");
     assert_eq!(after_claim(d, "甲", Ok(json!({"already": true}))).unwrap().state, "bound");
     assert!(!blocked(d));
 }
@@ -89,6 +90,7 @@ fn 認領出錯_不是本人就先回登入畫面_錯誤照樣回報() {
 #[test]
 fn 認領的結果都先對過上次是誰_六個帳號設定指令先看是不是本人() {
     let bind = body_of("bind_this");
+    assert!(bind.contains("switch::note_node(auth, &identity::relay_home(), &id);"), "新建的也要記是誰的");
     assert!(bind.contains("switch::claimed(") && !bind.contains("claim_outcome("));
     let entry = body_of("auth_bind");
     assert!(entry.contains("let bound = bind_this(&app, &auth).await;"), "認領的錯誤要交給 settle，不能先回報");
@@ -186,12 +188,12 @@ impl Pc {
             return Ok(bound.state);
         }
         crate::rt::block_on_oneshot(switch_to(dir, &self.home(), &now, &auth, |key| async move { self.claim(email, key) }, || async { self.create(email) })).unwrap()?;
-        Ok("switched")
+        Ok("moved")
     }
     fn sit(&self, email: &str) -> std::path::PathBuf {
         for _ in 0..3 {
             let dir = self.open();
-            if self.login(&dir, email).unwrap() == "bound" {
+            if ["bound", "arrived"].contains(&self.login(&dir, email).unwrap()) {
                 return dir;
             }
         }
@@ -292,14 +294,46 @@ fn _9046_上次是誰記得住_記不下來就不往下換() {
 }
 
 #[test]
-fn _9046_換好之後還沒重開_不能進名單_再按一次也只是重開() {
+fn _9046_什麼時候才換節點_其他情況各自停在哪裡() {
+    let bound = |state| Ok(BindOutcome { state, note: "原因".into(), restart_failed: None });
+    let now = || Now { left: false, shot: false, held: true, from_env: false, apart: true };
+    let said = |now: Now, bound| stop(&now, bound).map(|r| r.map(|o| o.state));
+    assert_eq!(said(now(), bound("other_account")), None, "這時才往下換");
+    assert_eq!(said(Now { from_env: true, ..now() }, bound("other_account")), Some(Err(ENV_ID_TEXT.into())));
+    assert!(said(Now { apart: false, ..now() }, bound("other_account")).unwrap().unwrap_err().contains("別的帳號"), "資料夾沒分開就不換");
+    assert_eq!(said(Now { shot: true, ..now() }, bound("other_account")), Some(Ok("other_account")));
+    assert_eq!(said(now(), bound("arrived")), Some(Ok("arrived")));
+    assert_eq!(said(now(), bound("pending")), Some(Err("原因".into())), "進名單又會被趕回來，留在這裡講原因");
+    assert_eq!(said(Now { held: false, ..now() }, bound("pending")), Some(Ok("pending")));
+    assert_eq!(said(now(), Err("連不上".into())), Some(Err("連不上".into())));
+    for b in [bound("bound"), bound("other_account"), Err("連不上".into())] {
+        assert_eq!(said(Now { left: true, ..now() }, b), Some(Ok("created")), "換好還沒重開：只等重開，不進名單");
+    }
     let src = crate::settings::src_scan::prod_source(include_str!("account_switch.rs"));
     let body = |f: &str| src[src.find(f).unwrap()..].split("\n}\n").next().unwrap().to_string();
     assert!(body("pub fn held(").contains("LEFT.load(Ordering::SeqCst) ||"));
     let own = body("pub async fn into_own(");
-    assert!(own.find("if LEFT.load(").unwrap() < own.find("app.shot.is_some()").unwrap());
-    assert!(own.find("switch_to(").unwrap() < own.find("LEFT.store(true").unwrap());
-    assert!(own.contains("if !own_data::active()"), "開關關著就不換，資料夾還沒分開");
+    assert!(own.contains("apart: own_data::active()") && own.find("switch_to(").unwrap() < own.find("LEFT.store(true").unwrap());
+}
+
+#[test]
+fn _9046_更新的時候已經停在別人登入_不知道前一位是誰_他回來還是接得上() {
+    let pc = Pc::new();
+    let jia = pc.sit("jia@example.com");
+    fs::write(jia.join("對話.txt"), "甲的對話").unwrap();
+    save(&pc.at().join(OWNER_FILE), &Owner::Other).unwrap();
+    fs::remove_file(pc.home().join("people.json")).unwrap();
+    pc.sit("yi@example.com");
+    assert_eq!((pc.sit("jia@example.com"), pc.made.get()), (jia, 2), "用原位記的那個節點接回來，沒有多建");
+}
+
+#[test]
+fn _9046_沒有電子郵件的登入不算同一個人() {
+    let pc = Pc::new();
+    let auth = signed_in(&pc.at(), "yi@example.com");
+    after_claim(&pc.at(), &crate::attach_cache::owner_key(None), Ok(json!({}))).unwrap();
+    claimed(&pc.at(), &pc.home(), &auth, "node1", refused("already_claimed")).unwrap();
+    assert!(!pc.home().join("people.json").exists());
 }
 
 #[test]

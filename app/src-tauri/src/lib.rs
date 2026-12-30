@@ -504,7 +504,7 @@ pub fn run() {
         ui_log::settle_after_pid(old, ui_log::AFTER_PID_WAIT, ui_log::AFTER_PID_EXTRA_WAIT, heartbeat::pid_alive, heartbeat::is_asn_process, |l| ui_log::log_info(&exit_log_dir, l));
     }
     account::drop_old_skip(&desktop_dir, shot.is_some());
-    let (data_dir, own_note) = if shot.is_some() || !own_data::active() { (desktop_dir.clone(), None) } else { own_data::at_startup(&desktop_dir, &work_dir, &node) };
+    let (data_dir, own_note) = if shot.is_some() || !own_data::in_use(&work_dir) { (desktop_dir.clone(), None) } else { own_data::at_startup(&desktop_dir, &work_dir, &node) };
     settings::init(settings::Roots { data: data_dir.clone(), home: identity::relay_home(), work: (!work_dir.as_os_str().is_empty()).then(|| work_dir.clone()) });
     settings::atomic::sweep_stale_in_background([Some(data_dir.clone()), Some(desktop_dir.clone()), Some(identity::relay_home()), (!work_dir.as_os_str().is_empty()).then(|| work_dir.clone())].into_iter().flatten().collect());
     #[cfg(all(desktop, feature = "gui"))]
@@ -530,7 +530,7 @@ pub fn run() {
     }
     #[cfg(target_os = "android")]
     {
-        let n = secret_file::cleanup_leftover_tmp(&identity::relay_home(), &data_dir);
+        let n = secret_file::cleanup_leftover_tmp(&[&identity::relay_home(), &data_dir, &desktop_dir]);
         if n > 0 {
             elog!("[ASN] 清掉 {n} 個上次沒寫完的暫存檔");
         }

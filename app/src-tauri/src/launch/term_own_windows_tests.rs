@@ -358,6 +358,9 @@ fn _9046_同一個人換了新節點_舊節點開的視窗還是他的_乙照樣
     assert_eq!(mine(&svc), (vec![], false, false), "不知道是同一個人");
     svc.set_login_with(Some(("jia2".into(), vec!["jia2".into(), "jia".into()])));
     assert_eq!(mine(&svc), (vec!["1".into(), "2".into(), "3".into()], true, true));
+    let mut fresh = only_own(&rig, "jia2", 0);
+    fresh.set_login_with(Some(("jia2".into(), vec!["jia2".into(), "jia".into()])));
+    assert!(fresh.is_own_window(&os, 71, None), "第一次問就要認得");
     svc.set_login_with(Some(("yi".into(), vec!["yi".into()])));
     assert_eq!(mine(&svc), (vec!["4".into()], false, false));
 }

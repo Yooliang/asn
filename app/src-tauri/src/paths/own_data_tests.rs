@@ -99,15 +99,36 @@ fn _9041_原位算第一個登入的人的_別人從空的開始_系統的檔照
 
 #[test]
 fn _9046_舊版換帳號做到一半_先記下原位是前一個人的_什麼都不刪() {
-    for (from, to, first) in [("jia", "yi", "jia"), ("yi", "jia", "yi"), ("yi", "yi", "yi"), ("../x", "yi", "yi")] {
+    for (from, to, first) in [("jia", "yi", "jia"), ("yi", "jia", "yi"), ("jia", "bing", "yi"), ("yi", "yi", "yi"), ("../x", "yi", "yi")] {
         let pc = Pc::new();
         let before = names(&pc.at());
+        put(&pc.work("yi"), "ui.log", "這次開啟寫的");
         put(&pc.at(), "account_switch.json", &format!(r#"{{"from":"{from}","to":"{to}"}}"#));
         let (own, _) = pc.open("yi");
         assert_eq!(own.join("asn-chats.json").exists(), first == "yi", "{from} → {to}");
         assert_eq!(first_owner(&pc.at(), "後來的人").unwrap(), first);
         assert_eq!(names(&pc.at()).into_iter().filter(|n| n != "desktop-owner.json").collect::<Vec<_>>(), before);
     }
+}
+
+#[test]
+fn _9046_舊版換完但有檔案刪不掉_後來的人已經在用了_原位算他的() {
+    let pc = Pc::new();
+    put(&pc.at(), "account_switch.json", r#"{"from":"jia","to":"yi"}"#);
+    put(&pc.work("yi"), "bridge.pid", "1");
+    let (own, _) = pc.open("yi");
+    assert!(own.join("asn-chats.json").exists() && !pc.at().join("account_switch.json").exists());
+    assert!(names(&pc.open("jia").0).is_empty(), "甲再登入看不到他的");
+}
+
+#[test]
+fn _9046_已經分開的_關掉開關也照用自己的_不會退回去看到別人的() {
+    let d = tempfile::tempdir().unwrap();
+    fs::create_dir_all(d.path().join("machine-yi/desktop")).unwrap();
+    assert!(in_use(&d.path().join("machine-yi")));
+    let own = crate::settings::src_scan::prod_source(include_str!("own_data.rs"));
+    let body = own.split("pub fn in_use(").nth(1).unwrap().split("\n}\n").next().unwrap();
+    assert!(body.contains("active() || (") && body.contains("work_dir.join(OWN_DIR).is_dir()"), "{body}");
 }
 
 #[test]
@@ -135,7 +156,10 @@ fn _9046_同一個人拿到新編號_從他最新的那個舊資料夾接過來_
     assert!(line.unwrap().contains("copied 6 files"));
     fs::rename(pc.d.path().join("先移開"), pc.work("甲")).unwrap();
     fs::write(own.join("asn-chats.json"), "甲二的對話").unwrap();
-    pc.before = vec!["沒用過".into(), "甲二".into(), "甲".into()];
+    let own = pc.work("甲二乙").join(OWN_DIR);
+    fs::create_dir_all(pc.work("甲二乙")).unwrap();
+    fs::rename(pc.work("甲二").join(OWN_DIR), &own).unwrap();
+    pc.before = vec!["沒用過".into(), "甲二乙".into(), "甲".into()];
     pc.busy = Some("another one");
     let (dir, line) = pc.open("甲三");
     assert_eq!((dir.clone(), shared(&dir)), (own.clone(), pc.at()));
@@ -185,6 +209,23 @@ fn _9041_啟動時走真的入口也搬得過去() {
 }
 
 #[test]
+fn _9046_真的入口_從名冊認出同一個人的舊節點_也看得出有沒有別人() {
+    let pc = Pc::new();
+    let home = pc.d.path().join(".asn");
+    fs::create_dir_all(&home).unwrap();
+    for (who, node) in [("甲", "a1"), ("甲", "a2"), ("乙", "b1")] {
+        people::note(&home, Some(who), node).unwrap();
+    }
+    at_startup(&pc.at(), &pc.work("a1"), "a1");
+    let (own, _) = at_startup(&pc.at(), &pc.work("a2"), "a2");
+    assert_eq!(fs::read_to_string(own.join("asn-chats.json")).unwrap(), "甲的對話");
+    put(&pc.at(), "desktop-owner.json", "壞掉");
+    let (own, _) = at_startup(&pc.at(), &pc.work("b1"), "b1");
+    assert_eq!(own, pc.work("b1").join("desktop"), "有別人用過，不能退回原位");
+    assert_eq!(at_startup(&pc.at(), Path::new(""), ""), (pc.at(), None));
+}
+
+#[test]
 fn _9041_全新安裝_原位還沒有東西也進自己的資料夾() {
     let d = tempfile::tempdir().unwrap();
     let (at, work) = (d.path().join("還沒有"), d.path().join("machine-甲"));
@@ -224,7 +265,7 @@ fn _9041_啟動順序_讀設定之前就搬好_截圖_開發用的位置_開關�
     let at = |s: &str| code.find(s).unwrap_or_else(|| panic!("找不到 {s}"));
     assert!(at("own_data::at_startup(&desktop_dir") < at("settings::init("), "還沒讀設定就要決定好");
     let line = code.lines().find(|l| l.contains("own_data::at_startup(")).unwrap();
-    assert!(line.contains("if shot.is_some() || !own_data::active() { (desktop_dir.clone(), None) } else { own_data::at_startup("), "{line}");
+    assert!(line.contains("if shot.is_some() || !own_data::in_use(&work_dir) { (desktop_dir.clone(), None) } else { own_data::at_startup("), "{line}");
     let own = crate::settings::src_scan::prod_source(include_str!("own_data.rs"));
     let active = own.split("pub fn active()").nth(1).unwrap().split("\n}\n").next().unwrap();
     assert!(active.contains("wanted() && crate::envc::get_os(\"ASN_DATA\").is_none()"), "{active}");
