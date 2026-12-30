@@ -128,11 +128,17 @@ impl PartnerOps {
         if op.op == "rename" {
             return self.rename_pi(op, window);
         }
-        if op.op != "model" {
-            return failed("pi 視窗目前只能切換模型、改名和關閉，其他操作尚未開放");
-        }
         let os = self.env.os();
         let env = super::engines::pi_control::SetModelEnv { now: &|| self.env.now_ms(), alive: &|p| os.alive(p), sleep: &|ms| self.env.pi_sleep(ms), wait_ms: self.env.pi_wait_ms(), poll_ms: 500 };
+        if op.op == INTERRUPT {
+            return match super::engines::pi_control::abort(&self.env.pi_home(), window.session_id.as_deref().unwrap_or_default(), &env) {
+                Ok(()) => ok(crate::i18n::text("zh-Hant", "partner.interrupt_told", &[]), Some(json!({ "engine": "pi", "halted": true }))),
+                Err(e) => failed(e),
+            };
+        }
+        if op.op != "model" {
+            return failed("pi 視窗目前只能切換模型、改名、停下這一輪和關閉，其他操作尚未開放");
+        }
         match super::engines::pi_control::set_model(&self.env.pi_home(), window.session_id.as_deref().unwrap_or_default(), &pi_model_spec(&op.model), &env) {
             Ok(v) if v.get("queued").and_then(Value::as_bool) == Some(true) => ok(
                 "pi 正在忙，已排隊：做完這一輪就會切換模型",
