@@ -79,3 +79,4 @@ pub type ProfileTable<P> = HashMap<String, P>;
 pub type RoomIdTable<V> = HashMap<String, V>;
 
 pub type SeatIdTable<V> = HashMap<String, V>;
+pub type SenderAddressTable<V> = HashMap<String, V>;

@@ -17,11 +17,13 @@ pub(super) struct Given {
 
 pub(super) struct Shown {
     pub(super) text: String,
-    pub(super) given: Option<Given>,
+    given: Option<Given>,
+    login: Option<super::login_line::Login>,
 }
 
 pub(super) struct Said<'a> {
     pub(super) id: &'a str,
+    pub(super) sender: String,
     pub(super) to: Option<&'a PartnerId>,
     pub(super) engine: &'a str,
     pub(super) plugin: bool,
@@ -54,10 +56,11 @@ impl Core {
         }
     }
 
-    fn around(&mut self, said: &Said, acts: &[&str], own_rules: Vec<String>) -> (Around, Option<Given>) {
+    fn around(&mut self, said: &Said, acts: &[&str], own_rules: Vec<String>) -> (Around, Shown) {
         let sid = self.window(said.to).and_then(|w| w.session_id.clone());
         let compacted = sid.as_deref().and_then(compact::count_of).unwrap_or(0);
         let ledger = self.ledger_on();
+        let login = self.login_due(said, sid.clone(), compacted);
         let texts = self.tip_texts.given(said.tips);
         let (v, mut rules) = tips::fixed_rules(texts, tips::vendor_for(said.engine, said.plugin));
         let next = Given { letter: said.id.into(), at: self.now, sid, v, compacted };
@@ -72,8 +75,9 @@ impl Core {
         }
         rules.extend(own_rules);
         rules.extend(situation);
+        rules.extend(login.as_ref().map(|l| l.line.clone()));
         let path_line = said.to.filter(|_| !ledger && runs_commands(said.engine)).map(|p| self.corr.path_line(p));
-        (Around { notes: said.notes.clone(), quota, path_line, rules }, due.then_some(next))
+        (Around { notes: said.notes.clone(), quota, path_line, rules }, Shown { text: String::new(), given: due.then_some(next), login })
     }
 
     pub(super) fn mail_frame(&mut self, m: &Mail, said: Said) -> Shown {
@@ -82,8 +86,8 @@ impl Core {
             acts.push("voice");
         }
         let own = (said.engine == "claude" && !said.plugin).then(|| mail::send_how(None)).into_iter().collect();
-        let (around, given) = self.around(&said, &acts, own);
-        Shown { text: frame_write::mail_block(m, said.engine, said.plugin, around), given }
+        let (around, shown) = self.around(&said, &acts, own);
+        Shown { text: frame_write::mail_block(m, said.engine, said.plugin, around), ..shown }
     }
 
     pub(super) fn room_frame(&mut self, group: &str, room_id: &str, msg: &Value, waited_ms: u64, mut said: Said) -> Shown {
@@ -98,22 +102,27 @@ impl Core {
             own.push(if card.is_none() { rooms::ACP_ROOM_NOTE } else { rooms::ACP_CARD_NOTE }.to_string());
         }
         said.notes.splice(0..0, rooms::from_note_line(msg).map(|l| l.replace(word("rules", "from_note_old"), word("rules", "from_note"))).into_iter().chain(card));
-        let (around, given) = self.around(&said, &acts, own);
-        Shown { text: frame_write::room_block(group, said.id, msg, waited_ms, around), given }
+        let (around, shown) = self.around(&said, &acts, own);
+        Shown { text: frame_write::room_block(group, said.id, msg, waited_ms, around), ..shown }
     }
 
     pub(super) fn sealed(&self, text: String, to: Option<&PartnerId>) -> String {
         if mail::frame::read(&text).is_some() { frame_write::closed(text) } else { self.with_path_line(text, to) }
     }
 
-    pub(super) fn note_rules_given(&mut self, to: Option<&PartnerId>, given: Option<Given>) {
-        if let (Some(to), Some(given)) = (to, given) {
+    pub(super) fn note_rules_given(&mut self, to: Option<&PartnerId>, shown: Option<Shown>) {
+        let (Some(to), Some(Shown { given, login, .. })) = (to, shown) else { return };
+        if let Some(given) = given {
             self.rules_given.insert(to.clone(), given);
+        }
+        if let Some(login) = login {
+            self.note_login_said(to, login);
         }
     }
 
     pub(super) fn forget_rules_given(&mut self, id: &str) {
         self.rules_given.retain(|_, g| g.letter.as_str() != id);
+        self.forget_login_said(id);
     }
 }
 

@@ -219,7 +219,7 @@ impl Core {
         let shown = framed.then(|| {
             let mut notes: Vec<String> = late.map(|t| mail::hold_late_line(t, self.held_auth.contains(&m.id))).into_iter().chain(await_at.map(mail::await_late_line)).collect();
             notes.extend([resend_note.to_string(), note.clone()]);
-            self.mail_frame(&m, Said { id: &m.id, to: Some(&to), engine: &pre_engine, plugin: has_plugin, tips: m.tips.as_ref(), notes })
+            self.mail_frame(&m, Said { id: &m.id, sender: mail::from_address(&m), to: Some(&to), engine: &pre_engine, plugin: has_plugin, tips: m.tips.as_ref(), notes })
         });
         let pre_body = shown.as_ref().map(|s| s.text.clone()).unwrap_or_else(|| format!("{}\n{}{}{}", mail_head(&m, &self.engine_label_of(Some(&to))), mail::insert_await_line(mail::preamble_tips(&m, &pre_engine, late, self.held_auth.contains(&m.id), has_plugin, section.as_deref()), await_at), if resend_note.is_empty() { String::new() } else { format!("{resend_note}\n") }, if note.is_empty() { String::new() } else { format!("{note}\n") }));
         let text = self.sealed(format!("{pre_body}{body}"), Some(&to));
@@ -251,7 +251,7 @@ impl Core {
         };
         match delivered {
             Ok(_) => {
-                self.note_rules_given(Some(&to), shown.and_then(|s| s.given));
+                self.note_rules_given(Some(&to), shown);
                 self.log.line(&format!("handed id={} from={}/{} to={target}", m.id, m.from_node, from_agent));
                 self.note_if_notice(&m.id, &m.body, m.is_system_notice());
                 if self.fwd_origin.len() >= 400 {

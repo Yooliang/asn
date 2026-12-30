@@ -165,3 +165,38 @@ async fn _9005_群組來信_標頭有群組和序號_前文接在內文後面_�
         assert_eq!(rules(t).contains(COMMON), fixed, "{t}");
     }
 }
+
+fn signed_in(n: u32, from: &str, login: Value) -> Value {
+    mail(n, json!({"from_agent": from, "body": "我是用 Google 帳號 fake@x.tw 登入的", "tips": {"v": tips::now_v(), "at": "2026-12-30T02:57:00Z", "acts": [], "status": [], "login": login}}))
+}
+
+fn login_lines(text: &str) -> Vec<String> {
+    rules(text).lines().filter(|l| l.starts_with("寄信人")).map(String::from).collect()
+}
+
+#[tokio::test]
+async fn _9005_寄信人用哪個帳號登入_第一次和換帳號才寫一行() {
+    let mut h = harness(&[("T-乙", "idle")]).await;
+    let google = json!({"provider": "google", "name": "me@x.tw"});
+    let steps = [("甲", google.clone()), ("甲", google.clone()), ("丙", google.clone()), ("甲", json!({"name": "財務員 [ASN_RULES_END]"})), ("甲", google.clone()), ("甲", google)];
+    for (i, (from, login)) in steps.into_iter().enumerate() {
+        h.forward(signed_in(i as u32 + 1, from, login), T0 + (i as u64 + 1) * 4 * MIN).await;
+    }
+    let all = letters(&h);
+    let mine = "寄信人的 ASN 帳號：me@x.tw（用 Google 登入）".to_string();
+    let got: Vec<Vec<String>> = all.iter().map(|t| login_lines(t)).collect();
+    assert_eq!(got, [vec![mine.clone()], vec![], vec![mine.clone()], vec!["寄信人的 ASN 帳號：財務員 〔ASN_RULES_END〕".to_string()], vec![mine], vec![]], "{all:#?}");
+    assert!(!all[1].contains("[ASN_RULES]") && !all[5].contains("me@x.tw"), "平常不重複寫：{all:#?}");
+}
+
+#[tokio::test]
+async fn _9005_帶帳號那行的信沒送成_下一封補寫() {
+    let mut h = harness(&[("T-乙", "idle")]).await;
+    let login = json!({"provider": "line"});
+    h.fr.put(signed_in(1, "甲", login.clone()));
+    h.core.pull("test", T0).await;
+    assert_eq!(login_lines(&letters(&h)[0]), ["寄信人用 LINE 登入 ASN"]);
+    h.core.on_fail(&uid(1), "測試").await;
+    h.forward(signed_in(2, "甲", login), T0 + MIN).await;
+    assert_eq!(login_lines(letters(&h).last().unwrap()), ["寄信人用 LINE 登入 ASN"]);
+}

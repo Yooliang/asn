@@ -120,6 +120,19 @@ fn quota_text(quota: &Value, words: &Value) -> Option<String> {
     Some(words[key].as_str()?.replace("{resets}", resets.as_deref().unwrap_or("")))
 }
 
+pub fn login_line(tips: Option<&Value>) -> Option<String> {
+    let login = &tips?["login"];
+    let way = login["provider"].as_str().filter(|p| matches!(*p, "google" | "line" | "email")).map(|p| word("login", p));
+    let account = login["name"].as_str().map(|n| without_marks(&head_name(n))).filter(|n| !n.is_empty());
+    let key = match (way, &account) {
+        (Some(_), Some(_)) => "account_way",
+        (None, Some(_)) => "account",
+        (Some(_), None) => "way",
+        (None, None) => return None,
+    };
+    Some(say("login", key, &[("account", account.as_deref().unwrap_or("")), ("way", way.unwrap_or(""))]))
+}
+
 pub fn quota_lines(tips: Option<&Value>, words: &Value) -> Vec<(&'static str, String)> {
     let Some(tips) = tips else { return vec![] };
     let list = tips["now"]["status"].as_array().or_else(|| tips["status"].as_array());

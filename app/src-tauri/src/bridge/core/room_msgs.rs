@@ -392,7 +392,7 @@ impl Core {
         }
         let shown = self.reads_frame(to.as_ref()).then(|| {
             let notes = late.map(|t| mail::hold_late_line(t, self.hold_auth)).into_iter().chain([note.clone()]).collect();
-            self.room_frame(&room_name, &room_id, msg_shown, waited_ms, Said { id: &id, to: to.as_ref(), engine: &pre_engine, plugin: has_plugin, tips: msg.get("tips"), notes })
+            self.room_frame(&room_name, &room_id, msg_shown, waited_ms, Said { id: &id, sender: msg.get("from").and_then(Value::as_str).unwrap_or("").to_string(), to: to.as_ref(), engine: &pre_engine, plugin: has_plugin, tips: msg.get("tips"), notes })
         });
         let (head, body) = match (&shown, late) {
             (Some(s), _) => (s.text.clone(), format!("{body}\n{}", mail::frame::BODY_END)),
@@ -416,7 +416,7 @@ impl Core {
         };
         match sent {
             Ok(_) => {
-                self.note_rules_given(to.as_ref(), shown.and_then(|s| s.given));
+                self.note_rules_given(to.as_ref(), shown);
                 self.log.line(&format!("handed room={room_id} #{seq} member={member} to={target}"));
                 self.note_if_notice(&id, msg.get("body").and_then(Value::as_str).unwrap_or(""), false);
                 self.up_remember(&id, &text, &room_name, msg.get("from").and_then(Value::as_str).unwrap_or(""));

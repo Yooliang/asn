@@ -52,5 +52,13 @@
     "reply_way": "用 [ASN_REPLY 信件編號] 和 [ASN_REPLY_END] 包起來",
     "from_note_old": "第一行的 trust 與 relation",
     "from_note": "標頭的信任等級與關係"
+  },
+  "login": {
+    "account_way": "寄信人的 ASN 帳號：{account}（用 {way} 登入）",
+    "account": "寄信人的 ASN 帳號：{account}",
+    "way": "寄信人用 {way} 登入 ASN",
+    "google": "Google",
+    "line": "LINE",
+    "email": "Email"
   }
 }
