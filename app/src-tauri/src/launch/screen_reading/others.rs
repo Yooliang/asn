@@ -22,11 +22,11 @@ pub fn rang() {
     ANSWERED.notify_waiters();
 }
 
-pub(super) fn sent(screen: &Screen) -> Value {
-    let (text, options) = ask::masked(screen);
+pub(super) fn sent(screen: &Screen) -> Option<Value> {
+    let (text, options) = ask::masked(screen)?;
     let options: Vec<Value> = screen.options.iter().zip(options).map(|((n, _), label)| json!({ "n": n, "label": label })).collect();
     let body = json!({ "text": text, "options": options, "lang": screen.lang });
-    json!({ "hash": sha256_hex(body.to_string().as_bytes()), "screen": body })
+    Some(json!({ "hash": sha256_hex(body.to_string().as_bytes()), "screen": body }))
 }
 
 pub(super) trait Backend {
@@ -52,7 +52,7 @@ impl Backend for Relay {
 }
 
 pub(super) async fn ask_with(backend: &impl Backend, screen: &Screen) -> Option<Reading> {
-    let body = sent(screen);
+    let body = sent(screen)?;
     let hash = body["hash"].clone();
     let asked = backend.ask(body).await.inspect_err(|why| elog!("[ASN] my other devices could not be asked: {why}")).ok()?;
     let id = asked.get("id")?.clone();

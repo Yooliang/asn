@@ -2,7 +2,7 @@ use regex::{Captures, Regex};
 use std::sync::OnceLock;
 
 const HIDDEN: &str = "<hidden>";
-const VALUE: &str = r#"(?:\\?"[^"]*(?:"|$)|'[^']*(?:'|$)|`[^`]*(?:`|$)|[^\s"'`,;)}\]]+)"#;
+const VALUE: &str = r#"(?:\\?"[^"]*(?:"|$)|'[^']*(?:'|$)|`[^`]*(?:`|$)|\[[^\]]*(?:\]|$)|[^\s"'`,;)}\]]+)"#;
 const SCHEME: &str = r"(?:(?:bearer|basic|digest|token|apikey)\s+)?";
 const RUN: &str = r"[A-Za-z0-9+/=_.~-]";
 
@@ -146,6 +146,25 @@ fn hide_wrapped(lines: &mut [String]) {
         }
         carried = hide && tail.len() >= width;
     }
+}
+
+fn nets() -> &'static [Regex; 3] {
+    static R: OnceLock<[Regex; 3]> = OnceLock::new();
+    R.get_or_init(|| {
+        let (named, loose) = (format!("{}|{}", words("line"), words("strong")).replace("|token|", r"|token(?:$|[^s])|"), words("value"));
+        [words("marks"), format!("(?i){named}"), format!(r"(?i:{loose})[^\n]*?(?-i:\b(?:[A-Za-z_-]*\d[A-Za-z0-9_-]{{3,}}|[A-Za-z0-9_-]{{3,}}\d[A-Za-z0-9_-]*|[A-Z-]{{4,}})\b)")].map(|p| Regex::new(&p).unwrap())
+    })
+}
+
+pub(super) fn safe(text: &str) -> Option<String> {
+    let masked = mask(text);
+    let [marks, named, loose] = nets();
+    let lines: Vec<&str> = masked.lines().filter(|l| !bare(l).is_empty()).collect();
+    let left = lines.iter().enumerate().any(|(i, l)| {
+        let near = marks.is_match(l) || lines.get(i + 1).is_some_and(|next| marks.is_match(next));
+        !near && (named.is_match(l) || loose.is_match(l))
+    });
+    (!left).then_some(masked)
 }
 
 pub(super) fn mask(text: &str) -> String {

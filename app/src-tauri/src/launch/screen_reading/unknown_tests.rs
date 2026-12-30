@@ -58,7 +58,10 @@ fn _8930_畫面底部不像選單的不問_同一個畫面只問一次_關掉就
 
 #[test]
 fn _8930_問的時候每行編號_先遮過_回答說不是在等就不算() {
-    let q = question(ODD);
+    let q = question(ODD).unwrap();
+    assert_eq!(question(&ODD.replace("password: hunter2", "password hunter")), None, "可能還有密碼就不問");
+    let long = format!("{}{ODD}", "old line\n".repeat(100));
+    assert!(question(&long).unwrap().contains("106:   ❯ release") && !question(&long).unwrap().contains(" 1: old"));
     assert!(q.contains("6:   ❯ release") && q.contains("8:       keeps") && !q.contains("hunter2"), "{q}");
     assert_eq!(spans_in(SAID), Some(vec![(5, 5), (6, 6), (7, 8)]));
     assert_eq!(spans_in(&format!("Sure:\n{SAID}")), Some(vec![(5, 5), (6, 6), (7, 8)]));

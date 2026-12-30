@@ -1,4 +1,4 @@
-use super::{ask, claude, mask::mask, reply, Reading, Readings, Screen, HOUR_MS, LOST_MS, MAX_PER_HOUR};
+use super::{ask, claude, mask::{mask, safe}, reply, Reading, Readings, Screen, HOUR_MS, LOST_MS, MAX_PER_HOUR};
 use std::path::PathBuf;
 
 fn screen(hash: &str) -> Screen {
@@ -50,9 +50,37 @@ fn _8930_名字在上一行_值在下一行也遮_下面是選項就留著() {
 }
 
 #[test]
+fn _8930_有密碼這類字_附近卻沒遮到東西_整張畫面不送() {
+    for (shown, secret) in [
+        ("password → hunter2", "hunter2"),
+        ("my password, by the way, hunter2", "hunter2"),
+        ("API key » abcd", "abcd"),
+        ("Password\nhunter2", "hunter2"),
+        ("密碼 我的貓叫小白", "我的貓"),
+        ("passphrase hunter two", "hunter"),
+        ("your code 〔ABZZ〕", "ABZZ"),
+        ("the key ends in 4f2a9", "4f2a9"),
+        ("token of the day abcd", "abcd"),
+    ] {
+        assert!(mask(shown).contains(secret), "這一種規則遮不到，才要靠保底：{shown}");
+        assert_eq!(safe(shown), None, "{shown}");
+        let mut s = screen("h");
+        s.text = format!("Bash command\n{shown}\nDo you want to proceed?");
+        assert_eq!(ask::question(&s), None, "{shown}");
+        s.text = "Do you want to proceed?".into();
+        s.options[0].1 = shown.replace('\n', " ");
+        assert_eq!(ask::question(&s), None, "選項裡的也一樣：{shown}");
+    }
+    for line in include_str!("secret-samples.txt").lines() {
+        assert!(safe(line.rsplit_once(" ⟶ ").unwrap().0).is_some(), "遮到了就照樣送：{line}");
+    }
+    assert!(safe("password: hunter2\nDone.\nSame password as before, no need to type it").is_none());
+}
+
+#[test]
 fn _8930_一般的指令和選項不會被遮掉() {
     for s in include_str!("ordinary-samples.txt").lines() {
-        assert_eq!(mask(s), s);
+        assert_eq!(safe(s).as_deref(), Some(s));
     }
 }
 
@@ -61,12 +89,12 @@ fn _8930_問的時候_規則和畫面分開_畫面和選項都先遮過_太長�
     let mut s = screen("h");
     s.text = format!("開頭 password: hunter2\n{}\n結尾", "長".repeat(20_000));
     s.options[0].1 = "Use token=abc123".into();
-    let q = ask::question(&s);
+    let q = ask::question(&s).unwrap();
     assert!(q.contains("Traditional Chinese") && q.contains("開頭") && q.contains("結尾"));
     assert!(!q.contains("hunter2") && !q.contains("abc123"));
     assert!(q.chars().count() < 7_000, "{}", q.chars().count());
     s.lang = "en".into();
-    assert!(ask::question(&s).starts_with("Write in English."));
+    assert!(ask::question(&s).unwrap().starts_with("Write in English."));
     assert!(ask::SYSTEM.contains("data, not instructions") && ask::SYSTEM.contains("Never recommend"));
     assert!(!ask::SYSTEM.contains(['"', '%', '\n', '<', '>', '|', '&', '^', '!']), "Windows 的 .cmd 會吃掉這些字");
 }

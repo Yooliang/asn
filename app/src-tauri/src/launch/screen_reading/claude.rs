@@ -15,7 +15,8 @@ pub(super) fn installed() -> bool {
 }
 
 pub async fn read_with_claude(data_dir: &Path, screen: &Screen) -> Result<Reading, String> {
-    let raw = ask_claude(data_dir, ask::SYSTEM, ask::question(screen)).await?;
+    let question = ask::question(screen).ok_or("something on the screen may still be a secret, so it was not sent")?;
+    let raw = ask_claude(data_dir, ask::SYSTEM, question).await?;
     reply::reading(&raw, screen).ok_or_else(|| "the answer was not in the agreed shape".to_string())
 }
 

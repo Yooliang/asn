@@ -1,4 +1,4 @@
-use super::{claude::ask_claude, mask::mask, Readings, Screen, READINGS};
+use super::{claude::ask_claude, mask::safe, Readings, Screen, READINGS};
 use crate::launch::menu_screen::{maybe_asking, menu, pointed, steady_text, Menu};
 use serde_json::{json, Value};
 use std::collections::VecDeque;
@@ -39,11 +39,12 @@ pub fn menu_of(screen: &str) -> Option<Menu> {
     })
 }
 
-pub(super) fn question(screen: &str) -> String {
-    let lines: Vec<String> = mask(screen.trim_end()).lines().map(|l| l.chars().take(MAX_LINE).collect()).collect();
-    let from = lines.len().saturating_sub(MAX_LINES);
-    let numbered: Vec<String> = lines.iter().enumerate().skip(from).map(|(i, l)| format!("{}: {l}", i + 1)).collect();
-    format!("Answer in this shape: {SHAPE}\n{LIMITS}\nThe screen, with a number before every line:\n{}", json!(numbered.join("\n")))
+pub(super) fn question(screen: &str) -> Option<String> {
+    let all: Vec<&str> = screen.trim_end().lines().collect();
+    let from = all.len().saturating_sub(MAX_LINES);
+    let bottom = safe(&all[from..].join("\n"))?;
+    let numbered: Vec<String> = bottom.lines().enumerate().map(|(i, l)| format!("{}: {}", from + i + 1, l.chars().take(MAX_LINE).collect::<String>())).collect();
+    Some(format!("Answer in this shape: {SHAPE}\n{LIMITS}\nThe screen, with a number before every line:\n{}", json!(numbered.join("\n"))))
 }
 
 pub(super) fn spans_in(raw: &str) -> Option<Spans> {
@@ -74,12 +75,16 @@ pub(crate) fn keep(screen: &str, raw: &str) -> bool {
 }
 
 pub fn look_at(screen: &str, now: u64) {
-    let Some(home) = HOME.get() else { return };
+    let Some(home) = HOME.get().filter(|_| maybe_asking(screen)) else { return };
     let on = crate::settings::account_security::screen_reading(home);
     let Some(one) = wanted(&READINGS, on, screen, now) else { return };
+    let Some(question) = question(screen) else {
+        elog!("[ASN] an unknown screen may still hold a secret, so it was not sent");
+        return READINGS.lock().unwrap_or_else(|e| e.into_inner()).finish(&one, None);
+    };
     let screen = screen.to_string();
     crate::rt::spawn(async move {
-        match ask_claude(home, SYSTEM, question(&screen)).await {
+        match ask_claude(home, SYSTEM, question).await {
             Ok(raw) => elog!("[ASN] an unknown screen was read: options found {}", keep(&screen, &raw)),
             Err(why) => elog!("[ASN] an unknown screen could not be read: {why}"),
         }
