@@ -66,12 +66,15 @@ export const makeRelayApi = (call = invoke) => ({
 })
 export const relayApi = makeRelayApi()
 
-export const transport = {
+export const mailTransport = {
   ...relayApi,
+  localWindows: () => invoke('local_windows'),
+}
+
+export const desktopExtras = {
   taskManagerList: () => invoke('task_manager_list'),
   taskManagerRestartAsn: () => invoke('task_manager_restart_asn'),
   taskManagerRestartMux: (confirmed = false) => invoke('task_manager_restart_mux', { confirmed }),
-  localWindows: () => invoke('local_windows'),
   partnerRepo: partnerId => invoke('partner_repo', { partnerId }),
   partnerOp: body => invoke('relay_partner_op', { body }),
   selfWindowDefault: taken => invoke('self_window_default', { taken }),
@@ -306,8 +309,7 @@ export const makeRemoteStartApi = (call = invoke) => ({
   start: (toNode, partner, machine) => call('term_view_remote_start', { toNode, partner, machine: machine || null }),
   startView: (toNode, partner, machine, challenge) => call('term_view_remote_start', { toNode, partner, machine: machine || null, challenge }),
   startInput: (toNode, partner, machine, challenge) => call('term_view_remote_start', { toNode, partner, machine: machine || null, scope: 'input', challenge }),
-  granted: (toNode, partner) => call('term_view_remote_granted', { toNode, partner }),
-  revoke: () => call('term_view_remote_revoke'),
+  granted: () => call('term_view_remote_granted'),
 })
 export const shotOverlayApi = {
   image: index => invoke('shot_image', { index }),
@@ -664,4 +666,10 @@ export const makeQuotaReadersApi = (call = invoke) => ({
   minimaxRemove: email => call('quota_minimax_remove', { email }),
   shareCreate: (vendor, account) => call('quota_share_create', { vendor, account }),
   shareRevoke: (vendor, account) => call('quota_share_revoke', { vendor, account }),
+})
+export const makeDeepseekApi = (call = invoke) => ({
+  get: () => call('deepseek_balance_get'),
+  read: () => call('deepseek_balance_read'),
+  saveKey: key => call('deepseek_key_save', { key }),
+  removeKey: () => call('deepseek_key_remove'),
 })

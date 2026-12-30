@@ -117,7 +117,7 @@
               </asn-group-head>
               <ul v-show="!collapsed[g.key]">
                 <li v-for="c in g.items" :key="c.id" v-bind="listRowPressOf(c.roomRow ? { room: c.roomRow } : { friend: c })">
-                  <asn-roster-row :name="emo(g.kind === 'device' ? c.nick : nickWithDevice(c))" name-html :count="c.roomRow ? c.roomRow.count : null" :ctx="contextLabel(c)" :elev="elevatedBadge(c)" :note="c.isNotice ? '' : (statusNote(c.status) || '')" :psm="c.psm ? emo(c.psm, { ai: c.lastAi }) : ''" psm-html :line="c.line || null" :time="skin === 'line' ? (listTimeText(c.lastAt) || '') : ''" :unread="c.unread" :tone="handOf(c)" :offline="c.status === 'offline'" :pending="!!c.pending" :on="ui.mode === 'merged' && view === 'chat' && ui.active === c.id" @open="openChat(c.id)">
+                  <asn-roster-row :name="emo(g.kind === 'device' ? c.nick : nickWithDevice(c))" name-html :count="c.roomRow ? c.roomRow.count : null" :ctx="contextLabel(c)" :elev="elevatedBadge(c)" :note="c.isNotice ? '' : (statusNote(c.status, c.onTask) || '')" :psm="c.psm ? emo(c.psm, { ai: c.lastAi }) : ''" psm-html :line="c.line || null" :time="skin === 'line' ? (listTimeText(c.lastAt) || '') : ''" :unread="c.unread" :tone="handOf(c)" :offline="c.status === 'offline'" :pending="!!c.pending" :on="ui.mode === 'merged' && view === 'chat' && ui.active === c.id" @open="openChat(c.id)">
                     <template #avatar>
                       <asn-room-avatar v-if="c.roomRow" :name="c.nick" :pinned="isChatPinned(c.id)"></asn-room-avatar>
                       <asn-avatar v-else :src="avOf(c)" :friend="c" :status="g.kind === 'archived' ? 'offline' : c.status" :off="c.status === 'offline'" :say="lampSay(c.status)" :pinned="isChatPinned(c.id)"></asn-avatar>
@@ -156,7 +156,7 @@
               <asn-roster-row v-if="x.kind === 'room'" kind="room" :name="emo(x.room.name)" name-html :count="x.room.count" :psm="x.room.last ? emo(x.room.last, { ai: x.room.lastAi }) : ''" psm-html :time="skin === 'line' ? (listTimeText(x.at) || '') : ''" :unread="x.room.unread" :on="ui.mode === 'merged' && view === 'chat' && ui.active === x.room.chatId" @open="openChat(x.room.chatId)">
                 <template #avatar><asn-room-avatar :name="x.room.name" :pinned="isChatPinned(x.id)"></asn-room-avatar></template>
               </asn-roster-row>
-              <asn-roster-row v-else :name="emo(nickWithDevice(x.friend))" name-html :note="statusNote(x.friend.status) || ''" :line="x.line || null" :time="skin === 'line' ? (listTimeText(x.at || x.friend.lastAt) || '') : ''" :unread="x.friend.unread" :tone="handOf(x.friend)" :offline="x.friend.status === 'offline'" :on="ui.mode === 'merged' && view === 'chat' && ui.active === x.id" @open="openChat(x.id)">
+              <asn-roster-row v-else :name="emo(nickWithDevice(x.friend))" name-html :note="statusNote(x.friend.status, x.friend.onTask) || ''" :line="x.line || null" :time="skin === 'line' ? (listTimeText(x.at || x.friend.lastAt) || '') : ''" :unread="x.friend.unread" :tone="handOf(x.friend)" :offline="x.friend.status === 'offline'" :on="ui.mode === 'merged' && view === 'chat' && ui.active === x.id" @open="openChat(x.id)">
                 <template #avatar><asn-avatar :src="avOf(x.friend)" :friend="x.friend" :status="x.friend.status" :off="x.friend.status === 'offline'" :say="lampSay(x.friend.status)" :pinned="isChatPinned(x.id)"></asn-avatar></template>
               </asn-roster-row>
             </li>
@@ -393,26 +393,30 @@
       <asn-vendor-login v-if="vendorLogin.state.id" :st="vendorLogin.state" @back="vendorLogin.back" @open="vendorLogin.openWindow" @recheck="vendorLogin.recheck"></asn-vendor-login>
       <div v-show="!partnerDlg.progress &amp;&amp; partnerDlg.step === 2 &amp;&amp; !vendorLogin.state.id" class="partner-step">
       <asn-choice-group label="模型">
-        <asn-choice-card v-for="m in dlgVendors" :key="m.id" :icon="m.id" :label="m.label" :tag="m.badge.text" :tag-accent="m.badge.kind === 'loggedOut'" :selected="!m.disabled &amp;&amp; (partnerDlg.vendor ? partnerDlg.vendor === m.id : partnerDlg.profile === m.profileId)" :disabled="m.disabled" :go="vendorLoginGo(m)" @go="startVendorLogin(m)" @click="pickPartnerModel(m)"></asn-choice-card>
+        <template v-for="m in dlgVendors" :key="m.id">
+        <asn-choice-card :icon="m.id" :label="m.label" :tag="m.badge.text" :tag-accent="m.badge.kind === 'loggedOut'" :selected="vendorPicked(m)" :disabled="m.disabled" :why="m.why" :go="vendorLoginGo(m)" @go="startVendorLogin(m)" @click="pickPartnerModel(m)"></asn-choice-card>
+        <div v-if="vendorModelShown(m)" class="partner-step" role="group" :aria-label="vendorModelLabel(m)">
+          <label class="partner-model-pick" v-if="dlgPiPick">型號
+            <select class="set-sel" v-model="partnerDlg.piModel" aria-label="型號">
+              <option value="">預設（{{ piChoice.defaultModel }}）</option>
+              <option v-for="m in piChoice.models" :key="m.model" :value="m.model">{{ m.model }}<template v-if="m.thinking">・會思考</template></option>
+            </select>
+          </label>
+          <label class="partner-model-pick" v-else-if="launchModel.show">型號
+            <select class="set-sel" v-model="partnerDlg.model" aria-label="型號">
+              <option value="">不指定（照預設）</option>
+              <option v-for="m in launchModel.models" :key="m.id" :value="m.id">{{ m.label }}</option>
+              <option v-if="partnerDlg.model &amp;&amp; !launchModelPick" :value="partnerDlg.model" disabled>{{ partnerDlg.model }}</option>
+            </select>
+          </label>
+          <asn-note kind="info" aria-label="型號清單說明" v-if="!dlgPiPick &amp;&amp; launchModel.show &amp;&amp; launchModel.hint">{{ launchModel.hint }}</asn-note>
+          <asn-note kind="warn" v-if="!dlgPiPick &amp;&amp; launchModel.note &amp;&amp; launchModel.canRetry" aria-label="型號清單狀況" :action-label="launchModel.retryLabel || '重新讀取'" @action="reloadLaunchModels">{{ launchModel.note }}</asn-note>
+          <asn-status kind="warn" v-else-if="!dlgPiPick &amp;&amp; launchModel.note" aria-label="型號清單狀況" :text="launchModel.note"></asn-status>
+          <asn-status kind="warn" v-if="dlgPiPick &amp;&amp; dlgRemote" :text="PI_REMOTE_VERSION_NOTE"></asn-status>
+        </div>
+        </template>
       </asn-choice-group>
-      <label class="partner-model-pick" v-if="dlgPiPick">型號
-        <select class="set-sel" v-model="partnerDlg.piModel" aria-label="型號">
-          <option value="">預設（{{ piChoice.defaultModel }}）</option>
-          <option v-for="m in piChoice.models" :key="m.model" :value="m.model">{{ m.model }}<template v-if="m.thinking">・會思考</template></option>
-        </select>
-      </label>
-      <label class="partner-model-pick" v-else-if="launchModel.show">型號
-        <select class="set-sel" v-model="partnerDlg.model" aria-label="型號">
-          <option value="">不指定（照預設）</option>
-          <option v-for="m in launchModel.models" :key="m.id" :value="m.id">{{ m.label }}</option>
-          <option v-if="partnerDlg.model &amp;&amp; !launchModelPick" :value="partnerDlg.model" disabled>{{ partnerDlg.model }}</option>
-        </select>
-      </label>
-      <asn-note kind="info" aria-label="型號清單說明" v-if="!dlgPiPick &amp;&amp; launchModel.show &amp;&amp; launchModel.hint">{{ launchModel.hint }}</asn-note>
-      <asn-note kind="warn" v-if="!dlgPiPick &amp;&amp; launchModel.note &amp;&amp; launchModel.canRetry" aria-label="型號清單狀況" :action-label="launchModel.retryLabel || '重新讀取'" @action="reloadLaunchModels">{{ launchModel.note }}</asn-note>
-      <asn-status kind="warn" v-else-if="!dlgPiPick &amp;&amp; launchModel.note" aria-label="型號清單狀況" :text="launchModel.note"></asn-status>
-      <asn-status kind="warn" v-if="dlgPiPick &amp;&amp; dlgRemote" :text="PI_REMOTE_VERSION_NOTE"></asn-status>
-      <asn-status kind="warn" v-else-if="!dlgAuto.ok &amp;&amp; dlgAuto.why" :text="dlgAuto.why"></asn-status>
+      <asn-status kind="warn" v-if="dlgVendorNote" :text="dlgVendorNote"></asn-status>
       </div>
       <div v-show="!partnerDlg.progress &amp;&amp; partnerDlg.step === 3" class="partner-step">
       <label>名字<input class="set-input" v-model="partnerDlg.name" @input="partnerDlg.named = true" :maxlength="PARTNER_NAME_MAX" aria-label="夥伴名字"></label>

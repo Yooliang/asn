@@ -45,7 +45,7 @@ pub trait Guard: Send + Sync {
     fn aside(&self, a: super::acp_aside::Aside);
 }
 
-pub use super::acp_client::ContextRead;
+pub use super::acp_client::{ContextRead, Spent};
 
 pub type ContextUsage = (u64, Option<u64>);
 
@@ -93,6 +93,9 @@ pub trait Driver: Send + Sync {
     }
     fn context_read(&self) -> ContextRead {
         ContextRead::Unheard
+    }
+    fn take_spent(&self) -> Option<Spent> {
+        None
     }
     fn set_model(&self, _model: String) -> BoxFut<'_, Result<(), String>> {
         Box::pin(async { Err("這類工作者沒有原生的切換模型".to_string()) })
@@ -358,6 +361,14 @@ impl Worker {
     }
     pub fn pid(&self) -> u32 {
         self.st.lock().unwrap().driver.as_ref().filter(|d| d.alive()).map_or(0, |d| d.pid())
+    }
+    pub fn spent(&self) -> Option<(String, Spent)> {
+        let talk = self.session_id();
+        let driver = self.st.lock().unwrap().driver.clone();
+        if let Some(n) = driver.filter(|d| !talk.is_empty() && d.session_id() == talk).and_then(|d| d.take_spent()) {
+            self.i.store.spend(&self.i.cfg, &talk, n);
+        }
+        self.i.store.spent(&self.i.cfg)
     }
     pub fn context_usage(&self) -> Option<ContextUsage> {
         let stored = self.session_id();
@@ -708,7 +719,7 @@ mod fail_notice;
 mod model_trial;
 pub use self::fail_notice::half_done;
 pub(in crate::bridge) use self::fail_notice::RECEIVED;
-pub(in crate::bridge::engines) use self::fail_notice::program_name;
+pub(in crate::bridge::engines) use self::fail_notice::{program_name, stopped_midway};
 use self::fail_notice::requester_for;
 mod turn_run;
 mod halt;

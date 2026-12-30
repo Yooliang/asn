@@ -1,6 +1,7 @@
 use super::ModelEntry;
 use crate::vendor_adapter::VendorAdapter;
 use crate::vendor_agy::Agy;
+use crate::vendor_grok::Grok;
 use serde_json::Value;
 use std::collections::BTreeMap;
 
@@ -45,12 +46,12 @@ fn push_unique(out: &mut Vec<ModelEntry>, id: &str, name: &str) -> bool {
 }
 
 pub fn parse_agy(stdout: &str) -> Vec<ModelEntry> {
+    collect(Agy.model_rows(strip_bom(stdout)))
+}
+
+fn collect(rows: Vec<(&str, &str)>) -> Vec<ModelEntry> {
     let mut out = Vec::new();
-    for (id, name) in Agy.model_rows(strip_bom(stdout)) {
-        if !push_unique(&mut out, id, name) {
-            break;
-        }
-    }
+    rows.into_iter().all(|(id, name)| push_unique(&mut out, id, name));
     out
 }
 
@@ -156,7 +157,7 @@ pub fn parse_grok(text: &str) -> Result<GrokModels, GrokFail> {
     if !GROK_LOGGED_IN.iter().any(|m| head.contains(m)) {
         return Err(GrokFail::Unreadable(format!("第一行看不出登入狀態（{} 字）", first.chars().count())));
     }
-    let (mut default, mut in_list, mut out) = (None, false, Vec::new());
+    let (mut default, mut in_list) = (None, false);
     for line in lines {
         const DEFAULT_KEY: &str = "default model:";
         if let Some(rest) = line.get(..DEFAULT_KEY.len()).filter(|p| p.eq_ignore_ascii_case(DEFAULT_KEY)).map(|_| &line[DEFAULT_KEY.len()..]) {
@@ -173,20 +174,19 @@ pub fn parse_grok(text: &str) -> Result<GrokModels, GrokFail> {
         if (mark == '*' || rest.contains("(default)")) && valid_model_id(id) {
             default = Some(id.to_string());
         }
-        if !push_unique(&mut out, id, id) {
-            break;
-        }
     }
+    let out = collect(Grok.model_rows(strip_bom(text)));
     if out.is_empty() {
         return Err(GrokFail::Unreadable("已登入但清單裡沒有任何可用型號".into()));
     }
     Ok(GrokModels { default, models: out })
 }
 
-/// `grok --help` 的「Commands:」段裡有沒有 `models` 這個子指令。嚴格判斷：只看 `Commands:` 那一段（到空行或不縮排的行為止），
-/// 一行要是「縮排＋models＋空白（或行尾）」才算；選項說明、別的指令說明裡剛好出現 models 這個字不算。
-/// 沒有這個子指令的舊版，`grok models` 的 models 會被當成提示詞開一段真的對話，所以一定要先用這個確認
 pub fn grok_help_has_models(help: &str) -> bool {
+    grok_help_has(help, "models")
+}
+
+pub fn grok_help_has(help: &str, command: &str) -> bool {
     let mut in_commands = false;
     for line in strip_bom(help).lines() {
         if !in_commands {
@@ -197,7 +197,7 @@ pub fn grok_help_has_models(help: &str) -> bool {
             in_commands = line.trim() == "Commands:";
             continue;
         }
-        if line.trim_start().strip_prefix("models").is_some_and(|r| r.is_empty() || r.starts_with(char::is_whitespace)) {
+        if line.trim_start().strip_prefix(command).is_some_and(|r| r.is_empty() || r.starts_with(char::is_whitespace)) {
             return true;
         }
     }
