@@ -148,3 +148,56 @@ fn 畫面能存的檔只有固定幾種_寫不到驗過的紀錄和鎖屏次數(
         assert!(crate::settings::RawName::parse(name).is_err(), "{name}");
     }
 }
+
+fn live_phone() -> (Phone, RemoteViews) {
+    let p = Phone::new();
+    Grant::save(p.home.path(), crate::boottime::now_boot()).unwrap();
+    let views = RemoteViews::default();
+    views.add("v").unwrap();
+    (p, views)
+}
+
+#[test]
+fn 開著的那一次_鎖屏第十次回來接著看_第十一次回來就結束要重驗() {
+    let (p, views) = live_phone();
+    let dir = p.home.path();
+    for n in 1..=10 {
+        set_paused(dir, &views, "v", true);
+        assert_eq!(views.want("v"), Want::Paused);
+        p.shell(&format!("12 first {}", 40 + n));
+        set_paused(dir, &views, "v", false);
+        assert_eq!(views.want("v"), Want::Watching, "第 {n} 次");
+    }
+    set_paused(dir, &views, "v", true);
+    p.shell("12 first 51");
+    set_paused(dir, &views, "v", false);
+    assert_eq!(views.want("v"), Want::Ended);
+    assert_eq!(views.take_end("v").as_deref(), Some(VERIFY_AGAIN));
+    assert!(crate::view_remote::end_text(VERIFY_AGAIN).contains("再驗一次"));
+}
+
+#[tokio::test(start_paused = true)]
+async fn 開著的那一次_畫面沒通知回來也會自己結束_還在期限內不會停() {
+    let (p, views) = live_phone();
+    let views = std::sync::Arc::new(views);
+    let watch = tokio::spawn(end_when_over(p.home.path().to_path_buf(), views.clone(), "v".into()));
+    p.shell("12 first 50");
+    tokio::time::sleep(OVER_CHECK_EVERY * 30).await;
+    assert_eq!(views.want("v"), Want::Watching);
+    p.shell("12 first 51");
+    tokio::time::sleep(OVER_CHECK_EVERY * 2).await;
+    assert_eq!(views.want("v"), Want::Ended);
+    assert_eq!(views.take_end("v").as_deref(), Some(VERIFY_AGAIN));
+    watch.await.unwrap();
+}
+
+#[tokio::test(start_paused = true)]
+async fn 開著的那一次_本人先結束就不改原因_期限的檢查跟著停() {
+    let (p, views) = live_phone();
+    let views = std::sync::Arc::new(views);
+    let watch = tokio::spawn(end_when_over(p.home.path().to_path_buf(), views.clone(), "v".into()));
+    views.set("v", Want::Ended);
+    p.shell("12 first 51");
+    watch.await.unwrap();
+    assert_eq!(views.take_end("v"), None);
+}

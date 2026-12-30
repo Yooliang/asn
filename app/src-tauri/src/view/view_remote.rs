@@ -168,6 +168,7 @@ pub fn end_text(reason: &str) -> String {
         "ctl_lost" => "那台電腦連不上伺服器，已經停止傳畫面，等它連上網路後再看一次",
         "not_allowed" => "那台電腦剛剛關掉了允許別台查看，這次觀看已經結束",
         "session_gone" => "那台電腦找不到這次觀看，已經結束，請再看一次",
+        "verify_again" => "手機鎖屏超過十次，或驗過滿一小時了，要再驗一次才能繼續",
         "input_idle" => "太久沒有打字，這次已經結束",
         _ => "這次觀看結束了",
     }
@@ -325,7 +326,7 @@ mod tests {
         v.remove("s3");
         assert_eq!(v.take_end("s3"), None);
         assert_eq!(end_text("read_failed"), "那台電腦暫時讀不到畫面，可以試著重新啟動那台的終端服務，或稍後再看一次");
-        for code in ["read_failed", "window_gone", "seal_failed", "ctl_lost", "not_allowed", "session_gone", "input_idle", "input_stopped", "input_untrusted"] {
+        for code in ["read_failed", "window_gone", "seal_failed", "ctl_lost", "not_allowed", "session_gone", "verify_again", "input_idle", "input_stopped", "input_untrusted"] {
             let t = end_text(code);
             assert_ne!(t, end_text("沒有這個代碼"), "{code} 要有自己的一句話");
             assert!(!t.contains('_') && t.chars().any(|c| ('\u{4e00}'..='\u{9fff}').contains(&c)), "{t}");

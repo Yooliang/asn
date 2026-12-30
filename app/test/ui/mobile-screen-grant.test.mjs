@@ -177,8 +177,28 @@ test('#3290 看的連線進背景只暫停、回來只繼續，不重新發起',
   m.unmount()
 })
 
+test('超過次數或時間：開著的終端停下來講原因，按「再看一次」就跳驗證', async () => {
+  const p = phone(), rig = rigHub()
+  const Terminal = class { attachCustomWheelEventHandler() {} attachCustomKeyEventHandler() {} onSelectionChange() { return { dispose() {} } } hasSelection() { return false } open() {} write() {} dispose() {} }
+  const api = { ...p.view, stop: async () => {}, pause: async () => {} }
+  const m = mountComponent(RemoteView, { api, eventHub: rig.hub, node: 'H', name: '甲' }, { globals: { Terminal } })
+  const settle = async () => { for (let i = 0; i < 20; i++) { await tick(); await m.nextTick() } }
+  await settle()
+  assert.equal(p.asks.length, 1)
+  p.expire()
+  const text = JSON.parse(fs.readFileSync(new URL('../../../shared/i18n/zh-Hant.json', import.meta.url), 'utf8'))['view_end.verify_again']
+  rig.fire('term-view-remote-end', { id: 'v1', text })
+  await settle()
+  assert.ok(m.container.textContent.includes(text))
+  await m.trigger(m.find('.term-view-lost button'), 'click')
+  await settle()
+  assert.equal(p.asks.length, 2)
+  assert.equal(p.starts().length, 2)
+  m.unmount()
+})
+
 test('手機的畫面沒有自己作廢或延長驗證的指令：什麼時候要重驗只由手機端算', () => {
-  const src = f => fs.readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8')
+  const src = f => fs.readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
   for (const f of ['src-tauri/src/lib.rs', 'src-tauri/src/android/android.rs', 'ui/lib/core/tauri.mjs', 'ui/lib/mobile/mobile-remote-view.mjs']) assert.doesNotMatch(src(f), /term_view_remote_revoke|useScreenGrant/, f)
   const main = src('src-tauri/gen/android/app/src/main/java/tw/yooliang/asn/MainActivity.kt')
   assert.match(main.split('override fun onCreate(')[1].split('\n  }')[0], /LockCount\.watch\(this\)/)
@@ -188,4 +208,8 @@ test('手機的畫面沒有自己作廢或延長驗證的指令：什麼時候�
   assert.doesNotMatch(src('src-tauri/gen/android/app/src/main/java/tw/yooliang/asn/AsnBridge.kt'), /LockCount/)
   const rust = src('src-tauri/src/device/consent.rs')
   assert.match(rust, /LOCKS_FILE: &str = "locks"/)
+  const android = src('src-tauri/src/android/android.rs')
+  const start = android.split('pub async fn term_view_remote_start(')[1].split('\n}\n')[0]
+  assert.match(start, /if kept\.is_ok\(\) \{\n\s*crate::rt::spawn\(crate::consent::end_when_over\(app\.data_dir\.clone\(\), views\.inner\(\)\.clone\(\), begun\.id\.clone\(\)\)\);/)
+  assert.match(android.split('pub fn term_view_remote_set(')[1].split('\n}\n')[0], /crate::consent::set_paused\(&app\.data_dir, views\.inner\(\), &id, paused\);/)
 })

@@ -301,6 +301,7 @@
   "view_end.seal_failed": "That computer couldn't send the screen this time. View again later. If it keeps happening, restart ASN on that computer.",
   "view_end.session_gone": "That computer can't find this viewing session, so it has ended. View again.",
   "view_end.target_ended": "That computer ended the viewing.",
+  "view_end.verify_again": "The phone was locked more than ten times, or an hour has passed since the last check. Verify again to continue.",
   "view_end.viewer_ended": "Ended.",
   "view_end.web_ended": "This web login was signed out or locked, so viewing has ended too.",
   "view_end.window_gone": "This partner's window was closed or reopened, so viewing has ended.",

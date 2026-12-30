@@ -301,6 +301,7 @@ export const CATALOG = {
   "view_end.seal_failed": { "zh-Hant": "那台電腦這次沒能把畫面傳過來，請稍後再看一次；一直這樣的話，請重新啟動那台的 ASN", "en": "That computer couldn't send the screen this time. View again later. If it keeps happening, restart ASN on that computer." },
   "view_end.session_gone": { "zh-Hant": "那台電腦找不到這次觀看，已經結束，請再看一次", "en": "That computer can't find this viewing session, so it has ended. View again." },
   "view_end.target_ended": { "zh-Hant": "那台結束了觀看", "en": "That computer ended the viewing." },
+  "view_end.verify_again": { "zh-Hant": "手機鎖屏超過十次，或驗過滿一小時了，要再驗一次才能繼續", "en": "The phone was locked more than ten times, or an hour has passed since the last check. Verify again to continue." },
   "view_end.viewer_ended": { "zh-Hant": "已經結束", "en": "Ended." },
   "view_end.web_ended": { "zh-Hant": "這個網頁的登入已經登出或鎖住，這次觀看也結束了", "en": "This web login was signed out or locked, so viewing has ended too." },
   "view_end.window_gone": { "zh-Hant": "這位夥伴的視窗關掉或重開了，這次觀看已經結束", "en": "This partner's window was closed or reopened, so viewing has ended." },

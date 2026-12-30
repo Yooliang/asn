@@ -20,6 +20,7 @@ use std::sync::{LazyLock, Mutex};
 use std::time::Duration;
 use crate::hex_lower::hex_of;
 use crate::view_handshake::Scope;
+use crate::view_remote::{RemoteViews, Want};
 
 pub const TOKEN_TTL: Duration = Duration::from_secs(30);
 pub const SCREEN_TOKEN_TTL: Duration = Duration::from_secs(120);
@@ -34,6 +35,8 @@ pub const GRANT_TTL: Duration = Duration::from_secs(3600);
 pub const GRANT_LOCKS: u64 = 10;
 pub const LOCKS_FILE: &str = "locks";
 pub const GRANT_FILE: &str = "grant";
+pub const VERIFY_AGAIN: &str = "verify_again";
+const OVER_CHECK_EVERY: Duration = Duration::from_secs(1);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Action {
@@ -255,6 +258,23 @@ fn granted_at(data_dir: &Path, now: Duration) -> bool {
 
 pub fn granted(data_dir: &Path) -> bool {
     granted_at(data_dir, crate::boottime::now_boot())
+}
+
+pub fn set_paused(data_dir: &Path, views: &RemoteViews, id: &str, paused: bool) {
+    if paused || granted(data_dir) {
+        views.set(id, if paused { Want::Paused } else { Want::Watching });
+    } else {
+        views.set_end(id, VERIFY_AGAIN);
+    }
+}
+
+pub async fn end_when_over(data_dir: std::path::PathBuf, views: std::sync::Arc<RemoteViews>, id: String) {
+    while views.want(&id) != Want::Ended {
+        if !granted(&data_dir) {
+            views.set_end(&id, VERIFY_AGAIN);
+        }
+        tokio::time::sleep(OVER_CHECK_EVERY).await;
+    }
 }
 
 pub fn revoke_grant(data_dir: &Path) -> std::io::Result<()> {
@@ -648,8 +668,9 @@ mod tests {
             let before = &code[..i];
             let (start, len) = ["\npub async fn ", "\npub fn "].iter().filter_map(|p| before.rfind(p).map(|at| (at, p.len()))).max().unwrap();
             let owner: String = before[start + len..].chars().take_while(|c| c.is_alphanumeric() || *c == '_').collect();
-            assert!(["android_known_token", "android_known_confirm", "android_known_forget", "android_known_restore", "android_known_rename", "term_view_remote_start", "term_view_remote_granted"].contains(&owner.as_str()), "{owner} 不能碰憑證");
+            assert!(["android_known_token", "android_known_confirm", "android_known_forget", "android_known_restore", "android_known_rename", "term_view_remote_start", "term_view_remote_granted", "term_view_remote_set"].contains(&owner.as_str()), "{owner} 不能碰憑證");
         }
+        assert_eq!(body_of(code, "term_view_remote_set").split("consent::").skip(1).map(|t| t.split('(').next().unwrap()).collect::<Vec<_>>(), ["set_paused"], "暫停和繼續只問還算不算驗過");
         let at = code.find("pub async fn term_view_remote_start(").expect("有手機的發起");
         let start = code[at..].split("\n}\n").next().unwrap();
         let sig = start.split(") ->").next().unwrap();

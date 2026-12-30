@@ -224,7 +224,8 @@ pub async fn term_view_remote_start(window: tauri::WebviewWindow, app: State<'_,
     if !crate::consent::label_ok(window.label()) {
         return Err(crate::consent::VIEW_NOT_VERIFIED.into());
     }
-    if let Err(e) = crate::consent::gate_start(&app.data_dir, sc, &to_node, challenge.as_deref())? {
+    let kept = crate::consent::gate_start(&app.data_dir, sc, &to_node, challenge.as_deref())?;
+    if let Err(e) = &kept {
         elog!("[consent] the phone check was not kept, the next one asks again: {e}");
     }
     let url = net.0.clone().ok_or("這支手機現在連不上即時頻道，不能看畫面")?;
@@ -232,9 +233,11 @@ pub async fn term_view_remote_start(window: tauri::WebviewWindow, app: State<'_,
     let handle = window.app_handle().clone();
     let backend = std::sync::Arc::new(crate::LiveBackend::new(handle.clone(), relay, app.data_dir.clone()));
     let begun = crate::view_d::start_view(backend.as_ref(), views.inner(), inputs.inner(), &app.node, to_node, partner, machine, scope.as_deref(), crate::auth::now_ms()).await?;
-    // 回給畫面的資料多帶有沒有確認過（不帶指紋）
     let started = crate::view_d::started_view_json(&begun);
     let sink = std::sync::Arc::new(crate::LiveSink::new(handle, window.label().to_string()));
+    if kept.is_ok() {
+        crate::rt::spawn(crate::consent::end_when_over(app.data_dir.clone(), views.inner().clone(), begun.id.clone()));
+    }
     crate::view_d::spawn_view(backend, sink, views.inner().clone(), inputs.inner().clone(), url, begun);
     Ok(started)
 }
@@ -252,16 +255,13 @@ pub async fn term_view_remote_input(views: State<'_, std::sync::Arc<crate::view_
     crate::view_d_input::send(inputs.inner(), &id, &data, paste.unwrap_or(false), crate::auth::now_ms()).await
 }
 
-/// 打字的畫面不在前景（被藏起來）
 const NOT_SHOWN: &str = "畫面不在前景，這段沒有送出，請回到終端畫面再打";
 
-/// 暫停（畫面藏起來）或繼續
 #[tauri::command]
-pub fn term_view_remote_set(views: State<'_, std::sync::Arc<crate::view_remote::RemoteViews>>, id: String, paused: bool) {
-    crate::view_d::set_paused(views.inner(), &id, paused);
+pub fn term_view_remote_set(app: State<'_, App>, views: State<'_, std::sync::Arc<crate::view_remote::RemoteViews>>, id: String, paused: bool) {
+    crate::consent::set_paused(&app.data_dir, views.inner(), &id, paused);
 }
 
-/// 本人按「結束」
 #[tauri::command]
 pub fn term_view_remote_stop(views: State<'_, std::sync::Arc<crate::view_remote::RemoteViews>>, id: String) {
     crate::view_d::stop(views.inner(), &id);
