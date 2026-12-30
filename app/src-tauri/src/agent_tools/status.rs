@@ -92,7 +92,7 @@ impl LatestCache {
         let v = match fetch() {
             Ok(v) => Some(v),
             Err(e) => {
-                elog!("{}", latest_failed(id, &e));
+                elog!("[ASN] 查最新版失敗（畫面顯示「暫時查不到」）：{}", latest_failed(id, &e));
                 None
             }
         };
@@ -102,7 +102,7 @@ impl LatestCache {
 }
 
 fn latest_failed(id: &str, why: &str) -> String {
-    format!("[ASN] 查 {id} 最新版失敗（畫面顯示「暫時查不到」）：{}", models::mask_reason(why))
+    format!("{id} {}", models::mask_reason(why))
 }
 
 static CACHE: std::sync::LazyLock<LatestCache> = std::sync::LazyLock::new(LatestCache::default);
