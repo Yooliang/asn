@@ -119,16 +119,18 @@ fn 用量_7762_prompt_回應的_total_tokens_配上開對話的上限() {
     assert_eq!(usage_of_prompt(&prompt(json!(1600)), Some(None)), Some(ContextRead::Unknown), "上限不合理不顯示");
     assert_eq!(usage_of_prompt(&prompt(json!(-1)), Some(Some(200_000))), Some(ContextRead::Unknown));
     assert_eq!(usage_of_prompt(&json!({ "stopReason": "end_turn" }), Some(Some(200_000))), None, "沒帶 totalTokens 不動原本的讀數");
-    assert_eq!(meta_limit(&json!({ "_meta": { "totalContextTokens": 200_000 } })), Some(Some(200_000)));
-    assert_eq!(meta_limit(&json!({ "_meta": { "totalContextTokens": 0 } })), Some(None));
-    assert_eq!(meta_limit(&json!({ "_meta": { "totalContextTokens": -5 } })), Some(None));
+    let opened = |limit: serde_json::Value| json!({ "models": { "currentModelId": "a", "availableModels": [{ "modelId": "a", "_meta": { "totalContextTokens": limit } }, { "modelId": "b" }] } });
+    assert_eq!(meta_limit(&opened(json!(200_000))), Some(Some(200_000)), "上限在型號清單目前那一筆");
+    assert_eq!(meta_limit(&opened(json!(0))), Some(None));
+    assert_eq!(meta_limit(&opened(json!(-5))), Some(None));
+    assert_eq!(meta_limit(&json!({ "_meta": { "totalContextTokens": 200_000 } })), None, "回應最外層的上限不算");
     assert_eq!(meta_limit(&json!({ "sessionId": "s1" })), None);
 }
 
 #[tokio::test]
 async fn 用量_7762_不送_usage_update_的代理回完一輪看得到用量_換型號換上限() {
     let dir = tempfile::tempdir().unwrap();
-    let c = fake_client_env(&dir, "", &[("FAKE_ACP_META_USAGE", "1600,200000"), ("FAKE_ACP_SET_MODEL_LIMIT", "100000"), ("FAKE_ACP_MODELS", "a,b")], Arc::new(|_| {}));
+    let c = fake_client_env(&dir, "", &[("FAKE_ACP_META_USAGE", "1600"), ("FAKE_ACP_MODELS", "a,b,c"), ("FAKE_ACP_MODEL_LIMITS", "a=200000,b=100000")], Arc::new(|_| {}));
     c.initialize().await.unwrap();
     let a = c.new_session(&dir.path().display().to_string()).await.unwrap();
     assert_eq!(c.context_read(&a), ContextRead::Unheard, "還沒回話前沒有數字");
@@ -138,13 +140,39 @@ async fn 用量_7762_不送_usage_update_的代理回完一輪看得到用量_�
     assert_eq!(c.context_read(&a), ContextRead::Known(1600, 100_000), "換型號後上限跟著換");
     c.prompt(&a, "再一句", 10_000).await.unwrap();
     assert_eq!(c.context_read(&a), ContextRead::Known(1600, 100_000));
+    c.set_model(&a, "c").await.unwrap();
+    assert_eq!(c.context_read(&a), ContextRead::UsedOnly(1600), "清單裡沒有上限的型號要清掉舊上限");
+    c.prompt(&a, "第三句", 10_000).await.unwrap();
+    assert_eq!(c.context_read(&a), ContextRead::UsedOnly(1600));
     c.stop();
+}
+
+#[tokio::test]
+async fn 用量_7762_接回舊對話記得上限_換新對話清掉舊上限() {
+    let dir = tempfile::tempdir().unwrap();
+    let state = dir.path().display().to_string();
+    let env = [("FAKE_ACP_META_USAGE", "1600"), ("FAKE_ACP_MODELS", "a,b"), ("FAKE_ACP_MODEL_LIMITS", "a=200000,b=100000"), ("FAKE_ACP_STATE", state.as_str())];
+    let c = fake_client_env(&dir, "", &env, Arc::new(|_| {}));
+    c.initialize().await.unwrap();
+    let a = c.new_session(&state).await.unwrap();
+    c.prompt(&a, "你好", 10_000).await.unwrap();
+    assert_eq!(c.context_read(&a), ContextRead::Known(1600, 200_000));
+    let b = c.new_session(&state).await.unwrap();
+    assert!(!c.meta.lock().unwrap().contains_key(&a), "換新對話要清掉舊對話記的上限");
+    c.stop();
+    let c2 = fake_client_env(&dir, "", &env, Arc::new(|_| {}));
+    c2.initialize().await.unwrap();
+    c2.load_session(&a, &state).await.unwrap();
+    c2.prompt(&a, "接著說", 10_000).await.unwrap();
+    assert_eq!(c2.context_read(&a), ContextRead::Known(1600, 200_000), "另開用戶端接回舊對話也要記上限");
+    c2.stop();
+    let _ = b;
 }
 
 #[tokio::test]
 async fn 用量_7762_兩邊都有時以_usage_update_為準() {
     let dir = tempfile::tempdir().unwrap();
-    let c = fake_client_env(&dir, "1000,4000", &[("FAKE_ACP_META_USAGE", "1600,200000")], Arc::new(|_| {}));
+    let c = fake_client_env(&dir, "1000,4000", &[("FAKE_ACP_META_USAGE", "1600"), ("FAKE_ACP_MODELS", "a"), ("FAKE_ACP_MODEL_LIMITS", "a=200000")], Arc::new(|_| {}));
     c.initialize().await.unwrap();
     let a = c.new_session(&dir.path().display().to_string()).await.unwrap();
     c.prompt(&a, "你好", 10_000).await.unwrap();

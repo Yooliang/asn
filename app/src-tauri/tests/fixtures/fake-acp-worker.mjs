@@ -25,9 +25,9 @@ const holding = []
 let nextReq = 500
 const models = (process.env.FAKE_ACP_MODELS || '').split(',').filter(Boolean)
 let curModel = models[0] || ''
-const modelsField = () => models.length ? { models: { availableModels: models.map(id => ({ modelId: id, name: id.toUpperCase() })), currentModelId: curModel } } : {}
-const metaUsage = (process.env.FAKE_ACP_META_USAGE || '').split(',').map(Number)
-const metaLimitField = () => metaUsage.length === 2 && metaUsage.every(Number.isFinite) ? { _meta: { totalContextTokens: metaUsage[1] } } : {}
+const modelLimits = Object.fromEntries((process.env.FAKE_ACP_MODEL_LIMITS || '').split(',').filter(Boolean).map(x => { const [id, n] = x.split('='); return [id, Number(n)] }))
+const modelsField = () => models.length ? { models: { availableModels: models.map(id => ({ modelId: id, name: id.toUpperCase(), ...(id in modelLimits ? { _meta: { totalContextTokens: modelLimits[id] } } : {}) })), currentModelId: curModel } } : {}
+const metaUsed = Number(process.env.FAKE_ACP_META_USAGE)
 
 const rl = readline.createInterface({ input: process.stdin })
 rl.on('line', line => {
@@ -41,17 +41,16 @@ rl.on('line', line => {
     if (process.env.FAKE_ACP_AUTH) return out({ id: m.id, error: { code: -32000, message: process.env.FAKE_ACP_AUTH === '1' ? 'Authentication required' : `Authentication required ${process.env.FAKE_ACP_AUTH}` } })
     const id = `sess-${Math.random().toString(16).slice(2, 8)}`
     if (stateDir) fs.writeFileSync(sFile(id), JSON.stringify({ turns: 0 }))
-    return out({ id: m.id, result: { sessionId: id, ...modelsField(), ...metaLimitField() } })
+    return out({ id: m.id, result: { sessionId: id, ...modelsField() } })
   }
   if (m.method === 'session/load') {
     if (!stateDir || !fs.existsSync(sFile(m.params.sessionId))) return out({ id: m.id, error: { code: -32602, message: 'session not found' } })
-    return out({ id: m.id, result: { ...modelsField(), ...metaLimitField() } })
+    return out({ id: m.id, result: { ...modelsField() } })
   }
   if (m.method === 'session/set_model') {
     if (!models.includes(m.params.modelId)) return out({ id: m.id, error: { code: -32602, message: `unknown model ${m.params.modelId}` } })
     curModel = m.params.modelId
-    const setLimit = Number(process.env.FAKE_ACP_SET_MODEL_LIMIT)
-    return out({ id: m.id, result: Number.isFinite(setLimit) && process.env.FAKE_ACP_SET_MODEL_LIMIT ? { _meta: { totalContextTokens: setLimit } } : {} })
+    return out({ id: m.id, result: {} })
   }
   if (m.method === 'session/cancel') { for (const stop of holding.splice(0)) stop(); return }
   if (m.method === 'session/prompt') { void prompt(m); return }
@@ -181,5 +180,5 @@ async function prompt(m) {
   if (/@@LATE\s/.test(body)) await new Promise(r => setTimeout(r, 600))
   if (t0) say(sid, promptId, reply)
   else out({ method: 'session/update', params: { sessionId: sid, update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: reply } } } })
-  out({ id: m.id, result: { stopReason: 'end_turn', _meta: { ...(t0 ? { promptId } : {}), ...(metaUsage.length === 2 && metaUsage.every(Number.isFinite) ? { totalTokens: metaUsage[0] } : {}) } } })
+  out({ id: m.id, result: { stopReason: 'end_turn', _meta: { ...(t0 ? { promptId } : {}), ...(process.env.FAKE_ACP_META_USAGE && Number.isFinite(metaUsed) ? { totalTokens: metaUsed } : {}) } } })
 }

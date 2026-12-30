@@ -78,16 +78,27 @@ pub fn usage_of_update(u: &Value) -> Option<ContextRead> {
     })
 }
 
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Default)]
 struct MetaUsage {
     limit: Option<Option<u64>>,
+    models: Vec<(String, Option<Option<u64>>)>,
     from_update: bool,
 }
 
+pub fn model_limits(r: &Value) -> Vec<(String, Option<Option<u64>>)> {
+    let Some(list) = r.pointer("/models/availableModels").and_then(Value::as_array) else { return Vec::new() };
+    list.iter()
+        .filter_map(|m| {
+            let id = m.get("modelId").and_then(Value::as_str)?;
+            let limit = m.pointer("/_meta/totalContextTokens").map(|_| token_count(m.get("_meta").unwrap(), "totalContextTokens").filter(|n| *n > 0));
+            Some((id.to_string(), limit))
+        })
+        .collect()
+}
+
 pub fn meta_limit(r: &Value) -> Option<Option<u64>> {
-    let meta = r.get("_meta")?;
-    meta.get("totalContextTokens")?;
-    Some(token_count(meta, "totalContextTokens").filter(|n| *n > 0))
+    let cur = r.pointer("/models/currentModelId").and_then(Value::as_str)?;
+    model_limits(r).into_iter().find(|(id, _)| id == cur).and_then(|(_, limit)| limit)
 }
 
 pub fn usage_of_prompt(r: &Value, limit: Option<Option<u64>>) -> Option<ContextRead> {
@@ -240,8 +251,9 @@ impl AcpClient {
         Ok((sid, r))
     }
     pub async fn set_model(&self, sid: &str, model_id: &str) -> Result<(), RpcError> {
-        let r = self.rpc.request("session/set_model", json!({ "sessionId": sid, "modelId": model_id }), REQUEST_TIMEOUT_MS).await?;
-        self.remember_limit(sid, &r);
+        self.rpc.request("session/set_model", json!({ "sessionId": sid, "modelId": model_id }), REQUEST_TIMEOUT_MS).await?;
+        let limit = self.meta.lock().unwrap().get(sid).and_then(|m| m.models.iter().find(|(id, _)| id == model_id).and_then(|(_, limit)| *limit));
+        self.apply_limit(sid, limit);
         Ok(())
     }
     pub async fn load_session(&self, sid: &str, cwd: &str) -> Result<Value, RpcError> {
@@ -274,11 +286,17 @@ impl AcpClient {
         Ok((out, r.get("stopReason").and_then(Value::as_str).map(String::from)))
     }
     fn remember_limit(&self, sid: &str, r: &Value) {
-        let Some(limit) = meta_limit(r) else { return };
+        let models = model_limits(r);
+        let cur = r.pointer("/models/currentModelId").and_then(Value::as_str);
+        let limit = cur.and_then(|cur| models.iter().find(|(id, _)| id == cur).and_then(|(_, limit)| *limit));
+        self.meta.lock().unwrap().entry(sid.to_string()).or_default().models = models;
+        self.apply_limit(sid, limit);
+    }
+    fn apply_limit(&self, sid: &str, limit: Option<Option<u64>>) {
         let from_update = {
             let mut meta = self.meta.lock().unwrap();
             let entry = meta.entry(sid.to_string()).or_default();
-            entry.limit = Some(limit);
+            entry.limit = limit;
             entry.from_update
         };
         if from_update {
@@ -286,9 +304,9 @@ impl AcpClient {
         }
         let mut usage = self.usage.lock().unwrap();
         let next = match (usage.get(sid).copied(), limit) {
-            (Some(ContextRead::Known(used, _)), Some(size)) => Some(ContextRead::Known(used, size)),
-            (Some(ContextRead::UsedOnly(used)), Some(size)) => Some(ContextRead::Known(used, size)),
-            (Some(ContextRead::Known(..) | ContextRead::UsedOnly(_)), None) => Some(ContextRead::Unknown),
+            (Some(ContextRead::Known(used, _) | ContextRead::UsedOnly(used)), Some(Some(size))) => Some(ContextRead::Known(used, size)),
+            (Some(ContextRead::Known(used, _)), None) => Some(ContextRead::UsedOnly(used)),
+            (Some(ContextRead::Known(..) | ContextRead::UsedOnly(_)), Some(None)) => Some(ContextRead::Unknown),
             _ => None,
         };
         if let Some(read) = next {
