@@ -1,0 +1,24 @@
+■ Conversation interrupted - use /feedback if something went wrong
+
+
+› 清理舊的輸出
+
+
+    ▸ Running rm -rf build && mkdir -p build/out && cp -r src/. build/out/ && ls
+
+
+  Would you like to run the following command?
+
+  Environment: local
+
+  Reason: 要重建 build 資料夾，可以執行嗎？
+
+  $ rm -rf build && mkdir -p build/out && cp -r src/. build/out/ && ls -la
+  build/out
+
+
+› 1. Yes, proceed (y)
+  2. Yes, and don't ask again for commands that start with `rm -rf build` (p)
+  3. No, and tell Codex what to do differently (esc)
+
+  Press enter to confirm or esc to cancel
