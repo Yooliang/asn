@@ -39,7 +39,7 @@ fn unique_in(dir: &std::path::Path, fname: &str) -> PathBuf {
 pub async fn relay_attachment_save(app: State<'_, App>, auth: State<'_, crate::auth::AuthState>, handle: AppHandle, id: String, name: Option<String>) -> Result<Option<String>, String> {
     let r = relay_of(&app)?;
     let cache = crate::attach_cache_of(&handle, &app, &auth);
-    let dir = app.data_dir.join("received");
+    let dir = crate::own_data::shared(&app.data_dir).join("received");
     std::fs::create_dir_all(&dir).map_err(|e| format!("建不了資料夾：{e}"))?;
     let saved = attach::save_as(cache.as_ref(), &r, &reqwest::Client::new(), &id, name.as_deref().unwrap_or(""), |fname, _ext| Some(unique_in(&dir, fname))).await?;
     Ok(saved.map(|p| p.display().to_string()))

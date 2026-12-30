@@ -81,8 +81,12 @@ struct Rec {
     issued: Duration,
 }
 
+fn dir(data_dir: &Path) -> std::path::PathBuf {
+    crate::own_data::shared(data_dir).join(MARKER_DIR)
+}
+
 fn boot_mark(data_dir: &Path) -> Option<String> {
-    std::fs::read_to_string(data_dir.join(MARKER_DIR).join(BOOT_FILE)).ok().filter(|m| !m.is_empty())
+    std::fs::read_to_string(dir(data_dir).join(BOOT_FILE)).ok().filter(|m| !m.is_empty())
 }
 
 #[derive(serde::Serialize, serde::Deserialize)]
@@ -93,7 +97,7 @@ struct Grant {
 
 impl Grant {
     fn path(data_dir: &Path) -> std::path::PathBuf {
-        data_dir.join(MARKER_DIR).join(GRANT_FILE)
+        dir(data_dir).join(GRANT_FILE)
     }
 
     fn read(data_dir: &Path) -> Option<Grant> {
@@ -196,7 +200,7 @@ pub fn take_marker(data_dir: &Path, hash: &str) -> bool {
     if !is_hash(hash) {
         return false;
     }
-    let p = data_dir.join(MARKER_DIR).join(hash);
+    let p = dir(data_dir).join(hash);
     if !std::fs::symlink_metadata(&p).is_ok_and(|m| m.is_file()) {
         return false;
     }
@@ -283,7 +287,7 @@ const NAME_SHOW_MAX: usize = 32;
 pub const DESC_EXT: &str = "desc";
 
 fn desc_path(data_dir: &Path, hash: &str) -> std::path::PathBuf {
-    data_dir.join(MARKER_DIR).join(format!("{hash}.{DESC_EXT}"))
+    dir(data_dir).join(format!("{hash}.{DESC_EXT}"))
 }
 
 /// 框上顯示的電腦名字：後台的設備名（#1388：每台只有一個名字，本人可以從任一台改）。名字不可信，所以框上一律緊接指紋；
@@ -316,7 +320,7 @@ fn stale_kind(p: &Path) -> bool {
 
 /// 發憑證時把框上要寫的字存起來（外殼用憑證的雜湊來讀；沒有這個檔外殼就不跳框）。順手清掉放太久的舊說明檔、舊憑證檔與 .scan 暫存
 pub fn write_desc(data_dir: &Path, challenge: &str, text: &str) -> Result<(), String> {
-    let dir = data_dir.join(MARKER_DIR);
+    let dir = dir(data_dir);
     std::fs::create_dir_all(&dir).map_err(|e| format!("建不了資料夾：{e}"))?;
     if let Ok(rd) = std::fs::read_dir(&dir) {
         for e in rd.flatten() {

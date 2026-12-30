@@ -6,7 +6,7 @@ export const PROVIDERS = [
 ]
 export const providerKeys = () => PROVIDERS.map(p => p.key)
 
-export const PHASES = ['idle', 'waiting', 'setting', 'error', 'restart', 'other', 'locked', 'unlocking']
+export const PHASES = ['idle', 'waiting', 'setting', 'error', 'restart', 'unset', 'locked', 'unlocking']
 
 export function phaseText(phase, provider = '', device = '') {
   const name = PROVIDERS.find(p => p.key === provider)?.name ?? ''
@@ -22,11 +22,14 @@ export function phaseText(phase, provider = '', device = '') {
 
 // 登入後綁定的結果 → 登入畫面下一步（#2204）：
 // 綁定成功但自動重新啟動失敗（restart_failed 有字）＝停在「請自己重新開啟」，不能進名單（新金鑰還沒載入，重試也只會回 bound 不重啟）
+export const isSwitched = out => out?.state === 'switched'
+export const onNewNode = out => out?.state === 'created' || isSwitched(out)
+
 export function bindNext(out) {
   const text = typeof out?.restart_failed === 'string' ? out.restart_failed.trim() : ''
   if (text) return { action: 'restart-needed', text }
-  if (out?.state === 'created') return { action: 'wait' }
-  if (out?.state === 'other_account') return { action: 'choose' }
+  if (onNewNode(out)) return { action: 'wait' }
+  if (out?.state === 'other_account') return { action: 'stay', text: errorText(out.note) }
   return { action: 'enter' }
 }
 

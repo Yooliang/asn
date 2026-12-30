@@ -10,11 +10,13 @@ fn put(root: &Path, rel: &str, body: &str) {
 struct Pc {
     d: tempfile::TempDir,
     busy: Option<&'static str>,
+    before: Vec<String>,
+    crowd: bool,
 }
 
 impl Pc {
     fn new() -> Pc {
-        let pc = Pc { d: tempfile::tempdir().unwrap(), busy: None };
+        let pc = Pc { d: tempfile::tempdir().unwrap(), busy: None, before: vec![], crowd: false };
         for (f, body) in [("asn-chats.json", "甲的對話"), ("asn-me.json", "{}"), ("bridge.json", "{\"allow_remote_launch\":true}"), ("device_key.bin", "k"), ("consent/a", "同意"), ("沒寫進清單的.json", "也要帶"), ("login.bin", "登入"), ("login.bin.unreadable", "舊"), ("stt/models/m.bin", "模型"), ("wezterm-terms.json", "[]"), ("wezterm-term-webgpu.lua", ""), ("device_id", "電腦編號0123456789")] {
             put(&pc.at(), f, body);
         }
@@ -28,7 +30,7 @@ impl Pc {
     }
     fn open(&self, node: &str) -> (PathBuf, Option<String>) {
         let work = if node.is_empty() { PathBuf::new() } else { self.work(node) };
-        enter(&Start { at: &self.at(), work_dir: &work, node, busy: &|| self.busy.map(String::from), now_secs: 1 })
+        enter(&Start { at: &self.at(), work_dir: &work, node, before: &self.before, alone: !self.crowd, busy: &|| self.busy.map(String::from), now_secs: 1 })
     }
     fn stays(&self, node: &str, why: &str) {
         let (dir, line) = self.open(node);
@@ -96,15 +98,54 @@ fn _9041_原位算第一個登入的人的_別人從空的開始_系統的檔照
 }
 
 #[test]
-fn _9041_換走的人還沒清完_不知道是誰的_還沒登入_都照用原位() {
-    let pc = Pc::new();
+fn _9046_舊版換帳號做到一半_先記下原位是前一個人的_什麼都不刪() {
+    for (from, to, first) in [("jia", "yi", "jia"), ("yi", "jia", "yi"), ("yi", "yi", "yi"), ("../x", "yi", "yi")] {
+        let pc = Pc::new();
+        let before = names(&pc.at());
+        put(&pc.at(), "account_switch.json", &format!(r#"{{"from":"{from}","to":"{to}"}}"#));
+        let (own, _) = pc.open("yi");
+        assert_eq!(own.join("asn-chats.json").exists(), first == "yi", "{from} → {to}");
+        assert_eq!(first_owner(&pc.at(), "後來的人").unwrap(), first);
+        assert_eq!(names(&pc.at()).into_iter().filter(|n| n != "desktop-owner.json").collect::<Vec<_>>(), before);
+    }
+}
+
+#[test]
+fn _9046_讀不到原位是誰的_只有一個人用就照用原位_有別人用過就不拿出來() {
+    let mut pc = Pc::new();
     assert_eq!(pc.open(""), (pc.at(), None));
-    put(&pc.at(), "account_switch.json", "{}");
-    pc.stays("乙", "not cleared yet");
-    assert!(!pc.at().join("desktop-owner.json").exists(), "還沒清完不能先記成乙的");
-    fs::remove_file(pc.at().join("account_switch.json")).unwrap();
     put(&pc.at(), "desktop-owner.json", "壞掉");
     pc.stays("乙", "not readable");
+    pc.crowd = true;
+    let (own, line) = pc.open("乙");
+    assert_eq!((own.clone(), names(&own)), (pc.work("乙").join("desktop"), vec![]));
+    assert!(line.unwrap().contains("not readable"));
+    pc.crowd = false;
+    assert_eq!(pc.open("乙").0, own, "已經有自己的資料夾就用自己的");
+}
+
+#[test]
+fn _9046_同一個人拿到新編號_從他最新的那個舊資料夾接過來_搬不成就先用舊的() {
+    let mut pc = Pc::new();
+    pc.open("甲");
+    pc.before = vec!["甲".into()];
+    fs::rename(pc.work("甲"), pc.d.path().join("先移開")).unwrap();
+    let (own, line) = pc.open("甲二");
+    assert_eq!((own.clone(), fs::read_to_string(own.join("asn-chats.json")).unwrap().as_str()), (pc.work("甲二").join("desktop"), "甲的對話"), "還沒分家的時候從原位接");
+    assert!(line.unwrap().contains("copied 6 files"));
+    fs::rename(pc.d.path().join("先移開"), pc.work("甲")).unwrap();
+    fs::write(own.join("asn-chats.json"), "甲二的對話").unwrap();
+    pc.before = vec!["沒用過".into(), "甲二".into(), "甲".into()];
+    pc.busy = Some("another one");
+    let (dir, line) = pc.open("甲三");
+    assert_eq!((dir.clone(), shared(&dir)), (own.clone(), pc.at()));
+    assert!(line.unwrap().contains("another one") && !pc.work("甲三").join(OWN_DIR).exists());
+    pc.busy = None;
+    let (third, _) = pc.open("甲三");
+    assert_eq!(fs::read_to_string(third.join("asn-chats.json")).unwrap(), "甲二的對話");
+    assert_eq!(fs::read_to_string(own.join("asn-chats.json")).unwrap(), "甲二的對話", "舊的留著");
+    pc.before = vec![];
+    assert!(names(&pc.open("乙").0).is_empty(), "別人接不到");
 }
 
 #[test]
@@ -147,7 +188,7 @@ fn _9041_啟動時走真的入口也搬得過去() {
 fn _9041_全新安裝_原位還沒有東西也進自己的資料夾() {
     let d = tempfile::tempdir().unwrap();
     let (at, work) = (d.path().join("還沒有"), d.path().join("machine-甲"));
-    let (own, line) = enter(&Start { at: &at, work_dir: &work, node: "甲", busy: &|| None, now_secs: 1 });
+    let (own, line) = enter(&Start { at: &at, work_dir: &work, node: "甲", before: &[], alone: true, busy: &|| None, now_secs: 1 });
     assert_eq!((own.is_dir(), own, line), (true, work.join("desktop"), None));
 }
 
@@ -177,14 +218,16 @@ fn _9041_歸系統的檔_拿個人資料夾去讀寫_都落在原位() {
 }
 
 #[test]
-fn _9041_啟動順序_先清掉換走的人再搬_截圖_開發用的位置_開關沒開都不搬() {
+fn _9041_啟動順序_讀設定之前就搬好_截圖_開發用的位置_開關沒開都不搬() {
     let src = crate::settings::src_scan::module_source("lib.rs");
     let code = crate::settings::src_scan::prod_source(&src);
     let at = |s: &str| code.find(s).unwrap_or_else(|| panic!("找不到 {s}"));
-    assert!(at("account::switch::finish_at_startup(&desktop_dir") < at("own_data::at_startup(&desktop_dir"));
     assert!(at("own_data::at_startup(&desktop_dir") < at("settings::init("), "還沒讀設定就要決定好");
     let line = code.lines().find(|l| l.contains("own_data::at_startup(")).unwrap();
-    assert!(["shot.is_some()", "target_os = \"android\"", "\"ASN_DATA\"", "!own_data::wanted()", "{ (desktop_dir.clone(), None) } else { own_data::at_startup("].iter().all(|s| line.contains(s)), "{line}");
+    assert!(line.contains("if shot.is_some() || !own_data::active() { (desktop_dir.clone(), None) } else { own_data::at_startup("), "{line}");
+    let own = crate::settings::src_scan::prod_source(include_str!("own_data.rs"));
+    let active = own.split("pub fn active()").nth(1).unwrap().split("\n}\n").next().unwrap();
+    assert!(active.contains("wanted() && crate::envc::get_os(\"ASN_DATA\").is_none()"), "{active}");
 }
 
 #[test]
@@ -218,3 +261,23 @@ fn _9041_電腦編號和語音模型也落在原位() {
     assert!(names(&own).is_empty());
 }
 
+#[test]
+fn _9046_手機外殼直接讀寫的兩個資料夾留在原位_兩邊寫的位置一樣() {
+    for dir in PHONE_SHELL {
+        assert!(shared_on(dir, true) && !shared_on(dir, false), "{dir}：電腦版沒有外殼，照樣搬");
+    }
+    assert!(!shared_on("asn-chats.json", true) && shared_on("login.bin", true));
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let kt = root.join("gen/android/app/src/main/java/tw/yooliang/asn");
+    let shell = |file: &str| fs::read_to_string(kt.join(file)).unwrap();
+    assert!(shell("ViewerConfirm.kt").contains("\".irori-asn/consent\"") && shell("BootMark.kt").contains("\".irori-asn/consent\""));
+    assert!(shell("ExportPath.kt").contains("RECEIVED_DIR_NAME = \"received\""));
+    let phone = fs::read_to_string(root.join("src/android/android.rs")).unwrap();
+    assert!(phone.contains("crate::own_data::shared(&app.data_dir).join(\"received\")"));
+    let d = tempfile::tempdir().unwrap();
+    let (at, own) = (d.path().join("原位"), d.path().join("desktop"));
+    pair(&own, &at);
+    put(&at, "consent/grant", "x");
+    crate::consent::revoke_grant(&own).unwrap();
+    assert!(!at.join("consent/grant").exists(), "驗過的記號在原位");
+}

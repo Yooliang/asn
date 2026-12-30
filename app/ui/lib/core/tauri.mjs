@@ -203,7 +203,6 @@ export const authApi = {
   setProjects: projects => invoke('auth_projects_set', { projects }),
   setDevicePrefs: prefs => invoke('auth_device_prefs_set', { prefs }),
   bind: opts => invoke('auth_bind', opts),
-  takeOver: () => invoke('auth_take_over'),
   setLastAvatar: avatar => invoke('last_login_set_avatar', { avatar }),
 }
 export const makeDeviceReplaceApi = (call = invoke) => ({

@@ -504,6 +504,7 @@ pub struct TermService<R, F> {
     asn_name_of: AsnNameOf,
     session_pids: term_ident::SessionPids,
     login: Option<String>,
+    same_person: Vec<String>,
     owners: Mutex<owner::Kept>,
     only_own_since: Option<u64>,
     settled: Mutex<BTreeMap<u32, (u64, String)>>,

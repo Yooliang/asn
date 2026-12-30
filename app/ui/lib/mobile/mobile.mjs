@@ -9,6 +9,7 @@ import { EMPTY_PINS, normalizePins } from '../chat/chat-pins.mjs'
 import { PHONE_STT_LANGS, normalizeCfg } from '../voice/voice-prefs.mjs'
 import { SWIPE_BLOCK_BASE } from '../core/swipe-pager.mjs'
 import { OPEN_FAIL_TEXT, exportFailText } from './mobile-saved.mjs'
+import { onNewNode } from '../account/login.mjs'
 import { cutText } from '../core/value.mjs'
 import { DEFAULT_VIBRATE_PREFS } from '../notice/notify-plan.mjs'
 import { markdownPlainText } from '../chat/markdown.mjs'
@@ -105,7 +106,7 @@ export function openDownloadsOnPhone(bridge) {
 
 // 第一次登入替這支手機建好節點後：要重新啟動才會用新身分。有外殼就請它重開；沒有就請使用者自己重開。
 export function afterBind(out, bridge) {
-  if (out?.state !== 'created') return { action: 'enter' }
+  if (!onNewNode(out)) return { action: 'enter' }
   if (typeof out.restart_failed === 'string' && out.restart_failed.trim()) return { action: 'ask', text: out.restart_failed.trim() }
   if (bridge) return { action: 'relaunch' }
   return { action: 'ask', text: '登入完成，請關掉 ASN 再重新打開。' }
