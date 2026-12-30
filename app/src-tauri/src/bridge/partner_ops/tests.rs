@@ -128,7 +128,6 @@ struct FakeEnv {
     screens: Mutex<Vec<(PartnerId, &'static str)>>,
     wait_ms: std::sync::atomic::AtomicU64,
     poll_ms: std::sync::atomic::AtomicU64,
-    /// 通知擁有者的紀錄：(視窗名, 子代理件數, 已等分鐘, 送出時的假時鐘毫秒)；notice_result＝後台的回覆（None＝成功）
     notices: Mutex<Vec<(String, Option<usize>, u64, u64)>>,
     notice_result: Mutex<Option<Result<String, String>>>,
     /// 夥伴改名後要求同步終端對照表的紀錄 (舊名, 新名)（#2471）
