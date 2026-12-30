@@ -8,9 +8,8 @@ fn call(msg: &str) -> String {
     json!({"tool_name": "SendMessage", "tool_input": {"to": "T-乙", "message": msg, "summary": "轉交 relay 來信"}}).to_string()
 }
 
-/// 橋存的是「抬頭 + stored」，模型送「抬頭 + got」；回（放行與否, 退回理由）
 async fn run(stored: &str, got: &str) -> (bool, String) {
-    let mut h = harness(&[("T-乙", "idle")]).await;
+    let mut h = frame_mail_it::old_harness(&[("T-乙", "idle")]).await;
     h.fr.put(mail(1, json!({"body": "x"})));
     h.core.pull("test", T0).await;
     let (_, full) = h.core.fwd_probe(&uid(1)).unwrap();

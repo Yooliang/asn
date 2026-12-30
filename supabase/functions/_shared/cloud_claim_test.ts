@@ -115,7 +115,7 @@ Deno.test("#3521 從帳號卡的「雲端」格配對：approve 帶帳號就綁�
   assertEquals(r2.status, 200);
   assertEquals("p_vendor" in plain.log[0][1] || "p_account" in plain.log[0][1], false);
   assertEquals("account" in r2.body, false);
-  for (const account of [{ vendor: "gemini", email: "me@example.test" }, { vendor: "claude", email: "不是信箱" }, "claude", { vendor: "claude" }]) {
+  for (const account of [{ vendor: "deepseek", email: "me@example.test" }, { vendor: "claude", email: "不是信箱" }, "claude", { vendor: "claude" }]) {
     const bad = mk(() => ({}));
     const r3 = await handleDeviceCodeAction(bad.deps, "device_code_approve", { ip: "i", authHeader: AUTH, body: { user_code: "ABCD-2345", account } });
     assertEquals(r3.status, 400);
@@ -124,6 +124,7 @@ Deno.test("#3521 從帳號卡的「雲端」格配對：approve 帶帳號就綁�
   assertEquals(parseBind(undefined), null);
   assertEquals(parseBind({ vendor: "grok", email: "a@b.co" }), { vendor: "grok", email: "a@b.co" });
   assertEquals(parseBind({ vendor: "muse", email: "a@b.co" }), { vendor: "muse", email: "a@b.co" });
+  assertEquals(parseBind({ vendor: "gemini", email: "a@b.co" }), { vendor: "gemini", email: "a@b.co" });
 });
 
 Deno.test("#3521 poll：核准時綁了帳號，金鑰交給代理時一併告訴它要回報哪個帳號；沒綁就不帶", async () => {
@@ -142,7 +143,7 @@ Deno.test("#3835 C 申請自報身分：start 帶廠牌信箱存進申請；不�
   assertEquals(log[0][1].p_claim_vendor, "muse");
   assertEquals(log[0][1].p_claim_account, "me@example.test");
   for (const body of [
-    { kind: "cloud", account: { vendor: "gemini", email: "me@example.test" } },
+    { kind: "cloud", account: { vendor: "deepseek", email: "me@example.test" } },
     { kind: "cloud", account: { vendor: "muse", email: "不是信箱" } },
     { kind: "cloud", account: { vendor: "muse", email: "a".repeat(110) + "@example.test" } },
     { account: { vendor: "muse", email: "me@example.test" } },

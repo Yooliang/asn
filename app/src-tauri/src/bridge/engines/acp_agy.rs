@@ -27,6 +27,13 @@ struct Cur {
     tools: bool,
     wait_until: u64,
     timers: crate::key_tables::StepIdSet,
+    counted: crate::key_tables::StepIdSet,
+}
+
+impl Cur {
+    fn new(tx: Option<oneshot::Sender<Result<TurnResult, WorkerError>>>) -> Cur {
+        Cur { tx, denied: vec![], seen: HashSet::new(), violation: None, tools: false, wait_until: 0, timers: HashSet::new(), counted: HashSet::new() }
+    }
 }
 
 struct Shared {
@@ -36,11 +43,12 @@ struct Shared {
     cur: Mutex<Option<Cur>>,
     last_activity: AtomicU64,
     context: Mutex<Option<(String, u64)>>,
+    usage_told: AtomicBool,
 }
 
 impl Shared {
     fn new(sid: String) -> Shared {
-        Shared { sid: Mutex::new(sid), resume_lost: AtomicBool::new(false), rpc: Mutex::new(None), cur: Mutex::new(None), last_activity: AtomicU64::new(0), context: Mutex::new(None) }
+        Shared { sid: Mutex::new(sid), resume_lost: AtomicBool::new(false), rpc: Mutex::new(None), cur: Mutex::new(None), last_activity: AtomicU64::new(0), context: Mutex::new(None), usage_told: AtomicBool::new(false) }
     }
 
     fn context_read(&self) -> ContextRead {
@@ -173,6 +181,7 @@ fn on_step(sh: &Arc<Shared>, a: &DriverArgs, s: Value) {
             *g = conv.to_string();
         }
     }
+    totals::count_step(sh, a, &s);
     if let Some(used) = context_of_response(&s) {
         let sid = sh.sid.lock().unwrap().clone();
         if s.get("conversation_id").and_then(Value::as_str).is_none_or(|c| c.is_empty() || c == sid) {
@@ -305,8 +314,13 @@ impl Driver for AgyDriver {
             let (sh_bad, a_bad) = (self.sh.clone(), self.a.clone());
             let (sh_exit, on_exit, rpc_cell) = (self.sh.clone(), self.a.on_exit.clone(), Arc::new(AtomicU64::new(0)));
             let (pids, rpc_cell2) = (self.a.pids.clone(), rpc_cell.clone());
+            let command = crate::agent_setup::agy_install::launchable_async(cfg.command.clone().into()).await.map_err(|e| {
+                let mut refused = WorkerError::new("crash", e);
+                refused.spawn_failed = true;
+                refused
+            })?;
             let rpc = Rpc::spawn(SpawnOpts {
-                command: cfg.command.clone(),
+                command: command.to_string_lossy().into_owned(),
                 args: agy_args(&cfg, &self.a.session_id, self.a.full_access),
                 cwd: cfg.cwd.clone(),
                 env,
@@ -348,7 +362,7 @@ impl Driver for AgyDriver {
                 if g.is_some() {
                     return Err(WorkerError::new("agent", "上一輪還沒結束"));
                 }
-                *g = Some(Cur { tx: Some(tx), denied: vec![], seen: HashSet::new(), violation: None, tools: false, wait_until: 0, timers: HashSet::new() });
+                *g = Some(Cur::new(Some(tx)));
             }
             let started = now_ms();
             self.touch();
@@ -385,7 +399,7 @@ pub(crate) fn run_events_for_test(a: &DriverArgs, events: Vec<Value>) -> Option<
 pub(crate) fn run_lines_for_test(a: &DriverArgs, lines: Vec<Result<Value, UnparsedLine>>) -> Option<WorkerError> {
     let sh = Arc::new(Shared::new(String::new()));
     let (tx, mut rx) = oneshot::channel();
-    *sh.cur.lock().unwrap() = Some(Cur { tx: Some(tx), denied: vec![], seen: HashSet::new(), violation: None, tools: false, wait_until: 0, timers: HashSet::new() });
+    *sh.cur.lock().unwrap() = Some(Cur::new(Some(tx)));
     for l in lines {
         match l {
             Ok(ev) => on_event(&sh, a, ev),
@@ -397,6 +411,8 @@ pub(crate) fn run_lines_for_test(a: &DriverArgs, lines: Vec<Result<Value, Unpars
         _ => None,
     }
 }
+
+mod totals;
 
 #[cfg(test)]
 mod context_tests;
