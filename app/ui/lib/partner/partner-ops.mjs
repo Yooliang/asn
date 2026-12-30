@@ -64,7 +64,7 @@ export const REASON = {
 const ACP_WHY = {
   resume: '這位背景夥伴在背景執行、沒有視窗，不需要喚醒；要重新啟動請用「重開」',
 }
-export const PI_OPS = ['rename', 'model', 'close', INTERRUPT_OP]
+export const PI_OPS = ['rename', 'model', 'close', 'interrupt']
 const PI_WHY = {
   info: '這是 pi 視窗，詳情還沒開放',
   handover: '這是 pi 視窗，換班接手還沒開放',
