@@ -367,9 +367,8 @@ impl Parser {
                     }
                     self.send_tids.push_back(tid.to_string());
                     let Some(call) = c.get("input").and_then(super::forward_gate::parse_send_call) else { continue };
-                    // 和閘門同一套容錯：模型誤帶的 <<<MAIL／MAIL>>> 外框與前後空白先拿掉，再看編號、比抬頭
                     let msg = super::forward_gate::strip_frame(&call.message);
-                    let Some(id) = super::forward_gate::trailing_id(super::forward_gate::first_line(msg)) else { continue };
+                    let Some(id) = super::forward_gate::letter_id(msg) else { continue };
                     if self.tid_mail.len() >= 64 {
                         self.tid_mail.pop_front();
                     }
@@ -379,8 +378,7 @@ impl Parser {
                         out.logs.push(super::forward_gate::body_compare_line(&id, self.originals.get(&id).map(String::as_str), msg));
                     }
                     let Some(expected) = self.expected_of(&id) else { continue };
-                    let head_ok = self.heads.get(&id).is_none_or(|h| *h == super::forward_gate::head_hash(super::forward_gate::first_line(msg)));
-                    // 收件人對、欄位一致，但第一行和橋送出的不一樣：不算佐證（hook 也會擋），也不是送錯
+                    let head_ok = self.heads.get(&id).is_none_or(|h| *h == super::forward_gate::head_hash(&super::forward_gate::letter_head(msg)));
                     if call.to == expected && !call.inconsistent && !head_ok {
                         continue;
                     }
@@ -757,6 +755,8 @@ async fn supervise(spec: WorkerSpec, sh: Arc<Shared>, line_tx: mpsc::UnboundedSe
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod frame_letter_tests;
 #[cfg(test)]
 mod to_exact_tests;
 #[cfg(test)]

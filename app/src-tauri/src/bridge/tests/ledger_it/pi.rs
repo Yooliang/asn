@@ -312,3 +312,17 @@ async fn _5162_還不會讀提示欄位的_pi_逐封回報這條路也照舊寫�
     let note = crate::bridge::mail::responsive_note("pi");
     assert_eq!(text.lines().filter(|l| *l == note).count(), 1, "{text}");
 }
+
+#[tokio::test]
+async fn _5162_pi_回信寄出後馬上當掉_只有帳本記了回過_不重給() {
+    let mut d = Desk::new(EXT).await;
+    d.say(T0 + 2).await;
+    d.pi_says("in", true, GONE);
+    d.h.answered_in_ledger(PI, 1, T0 + 3);
+    d.window(EXT, GONE).await;
+    d.h.core.tick(T0 + MIN).await;
+    assert_eq!(d.steps().last().unwrap(), "done");
+    d.window(EXT, std::process::id()).await;
+    d.pull(T0 + MIN + 1).await;
+    assert!(d.spool().is_none(), "不再給一次");
+}
