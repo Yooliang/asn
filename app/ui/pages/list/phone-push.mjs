@@ -30,6 +30,7 @@ export function createPhonePush({ native, prefs, state, save, api = mobilePushAp
   startForegroundReport(tell, env)
   if (push) network.onOnline(() => { if (running) void push.settleOff() })
   return {
+    pushed: () => push?.registered() === true,
     view: () => pushSettingView(state.value, enabled(), state.stuck === true),
     start: () => { running = true; push?.sync(); refresh() },
     setOn: value => {

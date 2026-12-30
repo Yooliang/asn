@@ -224,10 +224,11 @@ const chatShownId = chatSeenBy(() => windowApi.mainVisible(), id => windowApi.ch
 const chatWatchedId = chatSeenBy(() => windowApi.mainWatched(), id => windowApi.chatWatched(id))
 const rosterScreen = windowScreen({ ...pageScreen, visible: () => true }, async () => (await windowApi.mainVisible()) !== false || sess.wins.length > 0 || sess.panelWins.length > 0)
 export const rosterShown = () => rosterScreen.visible()
+export const phoneRest = { pushed: () => false }
 export const dm = createDmState()
 export const core = new AsnCore({
   transport: withPairs(transport, { dm }), store: saveHealth.watchStore('chats', chatsStore), selfNode: info.node, windowName: info.window_name,
-  isChatVisible: chatShownId, isChatWatched: chatWatchedId, isActive: () => rosterScreen.visible(), screen: rosterScreen, network: pageNetwork, listPace,
+  isChatVisible: chatShownId, isChatWatched: chatWatchedId, isActive: () => rosterScreen.visible(), screen: rosterScreen, network: pageNetwork, listPace, mailRests: caps.push ? () => phoneRest.pushed() : null,
   aliases: info.old_names, removedNodes: () => devPrefs.deviceRemoved,
   pollMs: info.poll_ms, rosterMs: info.roster_ms, backlogAfterMs: PHONE_BACKLOG_AFTER_MS,
   log: m => console.info('[ASN]', m), ...(isWeb ? { saveLimit: WEB_SAVE_LIMIT } : {}),
@@ -399,7 +400,7 @@ core.on('state', sync)
 core.on('log', pushLog)
 const cardGate = createCardGate({ counter: roomPollCounter })
 export const roomBells = createRoomBellGate({ refresh: () => refreshRooms('bell'), take: rooms => void takeRooms(rooms), counter: roomPollCounter })
-export const roomsPace = createPacedQuery({ run: () => refreshRooms('timer'), shown: async () => { await rosterScreen.refresh(); return rosterScreen.visible() }, shownMs: async () => { const ms = roomFails > 0 ? 60_000 : listPace.ms(60_000); return ms > 60_000 && (hub.anyUnread() || await hub.awaitingReads()) ? 60_000 : soonerAfterFails(roomFails, ms) }, hiddenMs: () => (hub.anyUnread() ? 60_000 : listPace.floor(5 * 60_000)) })
+export const roomsPace = createPacedQuery({ run: () => refreshRooms('timer'), shown: async () => { await rosterScreen.refresh(); return rosterScreen.visible() }, shownMs: async () => { const ms = roomFails > 0 ? 60_000 : listPace.ms(60_000); return ms > 60_000 && (hub.anyUnread() || await hub.awaitingReads()) ? 60_000 : soonerAfterFails(roomFails, ms) }, hiddenMs: () => listPace.hidden(hub.anyUnread() ? 60_000 : listPace.floor(5 * 60_000)) })
 listPace.onTurn(() => void roomsPace.wake(true))
 listPace.onChanged('rooms', () => void roomsPace.wake(true))
 let roomFails = 0
