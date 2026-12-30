@@ -61,7 +61,7 @@ export function cloudWorld({ board = 'on', pack = 'plan', prs = [], older = [], 
       const oldest = { nodes: [...c.older, ...c.prs.map((p) => ({ number: p.number, milestone: p.milestone }))] };
       return { repository: { pullRequests: { nodes: pullRequests.nodes.map(gh.shelf.list) }, oldest, labeled, riding, packs, ref: { target: { history: { nodes: history } } } } };
     }
-    if (query.includes('milestone(')) return { repository: { milestone, pullRequests: { pageInfo: { hasNextPage: false }, nodes: [] } } };
+    if (query.includes('milestone(')) return { repository: { milestone, milestones: { nodes: [] }, pullRequests: { pageInfo: { hasNextPage: false }, nodes: [] } } };
     if (query.includes('refs/tags/')) return { repository: { refs: { nodes: [{ name: 'v0.3.55', target: { oid: 'aaa' } }] }, line: { text: '{"floor":"0.4.0"}' } } };
     if (query.includes('CheckSuite{id')) {
       const live = { databaseId: 9, name: 'node-test', status: 'IN_PROGRESS', conclusion: null, startedAt: new Date(T0).toISOString(), completedAt: null, checkSuite: { workflowRun: { event: 'push', workflow: { name: 'ASN Node 測試' } } } };
