@@ -146,7 +146,7 @@ export const CATALOG = {
   "err.room_closed": { "zh-Hant": "這個群組已經結束了。", "en": "This group has ended." },
   "err.unsure_mark_failed_confirm": { "zh-Hant": "提醒：請求記號寫不進去，這次途中被停掉的話，照原樣再送可能變兩張。", "en": "Note: the request marker could not be saved. If this is stopped midway, sending it again as-is may create two requests." },
   "err.unsure_mark_failed_send": { "zh-Hant": "提醒：寄信記號寫不進去，這次途中被停掉的話，照原樣再寄可能變兩封。", "en": "Note: the send marker could not be saved. If this is stopped midway, sending it again as-is may deliver two copies." },
-  "flags.codex_manage": { "zh-Hant": "Codex 夥伴的詳情、改名、關閉和喚醒", "en": "Details, rename, close and wake up for Codex partners" },
+  "flags.codex_manage": { "zh-Hant": "Codex 夥伴的詳情、改名、關閉、喚醒、換班接手、開新對話和停止", "en": "Codex partners: details, rename, close, wake, hand over, new conversation and stop" },
   "group.made_no_picks": { "zh-Hant": "先前沒有勾夥伴，這次勾的沒有帶進去，要加請到「成員與設定」。", "en": "You hadn't picked any partners earlier, so the ones you picked this time aren't in it. To add them, go to Members and settings." },
   "group.made_other_picks": { "zh-Hant": "帶進去的是先前勾的夥伴，不是這次勾的，要改請到「成員與設定」。", "en": "It has the partners you picked earlier, not the ones you picked this time. To change them, go to Members and settings." },
   "groups.member_note_button": { "zh-Hant": "改備註", "en": "Edit note" },
