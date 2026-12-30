@@ -125,7 +125,7 @@ test('#4406 後台一直連不上，超過時限就結束；那台結束了也�
   const lost = await rig({ failReports: true })
   await lost.views.start('t-node', '小乙', '工作機')
   await until('結束', () => ended(lost).length === 1)
-  assert.equal(ended(lost)[0][1].text, endText('failed'))
+  assert.equal(ended(lost)[0][1].text, CATALOG['view_end.lost']['zh-Hant'])
   const gone = await rig()
   await gone.views.start('t-node', '小乙', '工作機')
   gone.state.status = 'ended'
