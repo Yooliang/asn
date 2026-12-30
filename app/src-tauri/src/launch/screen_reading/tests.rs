@@ -91,17 +91,17 @@ fn _8930_答案_白話一定要有_選項的編號和順序要跟畫面一模一
 fn _8930_同一個畫面只問一次_失敗也不重問_一次只問一個() {
     let mut r = Readings::new();
     let (a, b) = (screen("a"), screen("b"));
-    assert!(r.start(&a, 0));
-    assert!(!r.start(&a, 1) && !r.start(&b, 1), "還在問的時候不再問別的");
+    assert!(r.reserve(&a, 0));
+    assert!(!r.reserve(&a, 1) && !r.reserve(&b, 1), "還在問的時候不再問別的");
     assert_eq!(r.ready(&a), None);
     r.finish(&a, Some(said("好")));
     assert_eq!(r.ready(&a), Some(said("好")));
-    assert!(!r.start(&a, 2));
-    assert!(r.start(&b, 3));
+    assert!(!r.reserve(&a, 2));
+    assert!(r.reserve(&b, 3));
     r.finish(&b, None);
-    assert!(!r.start(&b, 4) && r.ready(&b).is_none());
+    assert!(!r.reserve(&b, 4) && r.ready(&b).is_none());
     let english = Screen { lang: "en".into(), ..a.clone() };
-    assert!(r.ready(&english).is_none() && r.start(&english, 5), "換語言要另外問");
+    assert!(r.ready(&english).is_none() && r.reserve(&english, 5), "換語言要另外問");
 }
 
 #[test]
@@ -109,11 +109,11 @@ fn _8930_一小時有次數上限_過了才再問() {
     let mut r = Readings::new();
     for i in 0..MAX_PER_HOUR {
         let s = screen(&i.to_string());
-        assert!(r.start(&s, i as u64), "第 {i} 次");
+        assert!(r.reserve(&s, i as u64), "第 {i} 次");
         r.finish(&s, None);
     }
     let late = screen("late");
-    assert!(!r.start(&late, 100));
-    assert!(!r.start(&late, HOUR_MS - 1));
-    assert!(r.start(&late, HOUR_MS));
+    assert!(!r.reserve(&late, 100));
+    assert!(!r.reserve(&late, HOUR_MS - 1));
+    assert!(r.reserve(&late, HOUR_MS));
 }

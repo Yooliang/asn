@@ -56,7 +56,7 @@ impl Readings {
         }
     }
 
-    pub fn start(&mut self, screen: &Screen, now: u64) -> bool {
+    pub fn reserve(&mut self, screen: &Screen, now: u64) -> bool {
         self.asked_at.retain(|at| now.saturating_sub(*at) < HOUR_MS);
         let busy = self.seen.iter().any(|(_, s)| *s == State::Asking);
         if busy || self.state(screen).is_some() || self.asked_at.len() >= MAX_PER_HOUR {

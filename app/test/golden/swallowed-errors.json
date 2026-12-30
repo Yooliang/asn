@@ -1,6 +1,10 @@
 {
   "note": "吞掉錯誤而沒記 log 的處數（前端：空的 catch 與只回空值的 catch、.catch 或 .then 第二個參數回空的同類寫法；Rust：let _ = 或 _ = 丟掉呼叫結果）。files 是舊帳，只准減少。確實不用記的寫在 exempt：{ \"檔\": { \"count\": 處數, \"why\": \"原因\" } }。重新產生：node ci/swallowed-errors.mjs --update",
   "exempt": {
+    "app/src-tauri/src/agent_tools/models/run.rs": {
+      "count": 1,
+      "why": "把字交給程式的標準輸入：程式沒讀完就結束時會寫不進去，成不成功看它的結束代碼"
+    },
     "app/src-tauri/src/media/stt/unpack.rs": {
       "count": 4,
       "why": "從 stt.rs 搬來：清掉自己的暫存資料夾與舊的引擎資料夾，本來就可能不存在；真的清不掉，接著的建立或改名會失敗並回報"
