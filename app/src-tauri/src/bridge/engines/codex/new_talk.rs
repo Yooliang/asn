@@ -31,10 +31,16 @@ fn last_label(home: &Path, id: &str) -> Option<String> {
     every_label_of(home, id).pop().filter(|l| !l.is_empty())
 }
 
+const OPENED_WITHIN_MS: u64 = 2_000;
+
+fn opened_here(t: &Held) -> bool {
+    born_ms(&t.id).is_some_and(|at| t.since.abs_diff(at) <= OPENED_WITHIN_MS)
+}
+
 fn carried_from<'a>(home: &Path, spoken: &'a [Held], now: &Held) -> Option<(&'a Held, String)> {
     let (mut next, mut found) = (now, None);
     for b in spoken.iter().rev() {
-        if born_ms(&next.id).is_none_or(|at| at < b.since) {
+        if !opened_here(next) {
             break;
         }
         next = b;
@@ -105,5 +111,12 @@ mod tests {
     fn _7743_對話代號前段就是建立的時間_不是這種代號就不猜() {
         assert_eq!(born_ms("01a2b61e-abc7-7821-89cb-fd4cc4e52110"), Some(0x01a2b61eabc7));
         assert_eq!(born_ms("01a2b61e-abc7-4821-89cb-fd4cc4e52110"), None);
+    }
+
+    #[test]
+    fn _7743_建立和上鎖差不多同時才算在這扇視窗開的_早就建立的是接回來的() {
+        let at = |since: u64| opened_here(&Held { id: "01a2b61e-abc7-7821-89cb-fd4cc4e52110".into(), since: 0x01a2b61eabc7 + since });
+        assert!(at(0) && at(OPENED_WITHIN_MS) && !at(OPENED_WITHIN_MS + 1));
+        assert!(!opened_here(&Held { id: "01a2b61e-abc7-4821-89cb-fd4cc4e52110".into(), since: 0 }));
     }
 }
