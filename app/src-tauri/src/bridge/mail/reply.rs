@@ -36,14 +36,16 @@ pub fn reply_line_for(m: &Mail, plugin: bool) -> Option<String> {
     if m.expects_reply != Some(true) {
         return None;
     }
-    let a = from_address(m);
-    let id = &m.id;
-    let how = if plugin {
+    Some(format!("【要回信】回信位址={} 信件編號={}：在視窗裡直接回答，對方看不到；請用 {} 寄回。", from_address(m), m.id, reply_how(m, plugin)))
+}
+
+pub(super) fn reply_how(m: &Mail, plugin: bool) -> String {
+    let (a, id) = (from_address(m), &m.id);
+    if plugin {
         format!("asn_send（to=回信位址、reply_to=信件編號）或 {}", cmd_to(&a, "asn-cli send", &format!("--reply-to {id} --no-reply")))
     } else {
         reply_cmd(&a, id)
-    };
-    Some(format!("【要回信】回信位址={a} 信件編號={id}：在視窗裡直接回答，對方看不到；請用 {how} 寄回。"))
+    }
 }
 
 #[cfg(test)]
@@ -58,7 +60,7 @@ pub fn responsive_note_with(engine_id: &str, plugin: bool, room_id: Option<&str>
     format!("{RESPONSIVE_HEAD}{}{}{RESPONSIVE_TAIL}", crate::bridge::claude_mail::owner_ask_note_no_mod(), send_how(room_id))
 }
 
-fn send_how(room_id: Option<&str>) -> String {
+pub(in crate::bridge) fn send_how(room_id: Option<&str>) -> String {
     match room_id {
         Some(room) => format!("回這個群組：{} --room {room} --body \"內文\"。", send_cmd()),
         None => format!("寄信：{} --to <回信位址> --body \"內文\" --no-reply。", send_cmd()),

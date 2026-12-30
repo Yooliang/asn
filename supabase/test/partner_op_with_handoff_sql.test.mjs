@@ -20,7 +20,10 @@ async function rig() {
   const bodies = () => rows(db, "select oid::regprocedure::text fn, pg_get_functiondef(oid) d, proacl::text acl from pg_proc where proname in ('asn_relay_partner_op', 'asn_relay_partner_op_pending') order by 1")
   const send = (op, model = null) => one(db, "public.asn_relay_partner_op(p_actor => $1, p_signed_user => $2, p_node => $3, p_name => null, p_op => $4, p_new_name => null, p_model => $5, p_note => null, p_partner_id => $6)", [PC, U1, PC2, op, model, PID])
   const take = () => one(db, 'public.asn_relay_partner_op_pending($1)', [PC2])
-  const takeAgain = () => one(db, 'public.asn_relay_partner_op_pending(p_node => $1, p_again => true)', [PC2])
+  const takeAgain = async () => {
+    await db.exec('select pg_sleep(0.002)')
+    return one(db, 'public.asn_relay_partner_op_pending(p_node => $1, p_again => true)', [PC2])
+  }
   const over = () => db.exec("update relay.partner_ops set status = 'ok', done_at = now()")
   return { db, bodies, send, take, takeAgain, over }
 }
