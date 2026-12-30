@@ -53,3 +53,26 @@ Deno.test("#8822 斷線回報：內容不對回 400、太大回 413；資料庫�
   assertEquals(await call({ raw: "x".repeat(LINK_GONE_MAX_BYTES + 1) }), { status: 413, asked: [] });
   assertEquals((await call({ error: { message: "boom" } })).status, 500);
 });
+
+Deno.test("#8822 斷線回報：一次收得下兩百台，兩百零一台退回", async () => {
+  const nodes = (n: number) => Array.from({ length: n }, (_, i) => ({ node: `n${i}`, at_ms: NOW }));
+  const ok = await call({ raw: JSON.stringify({ v: 1, nodes: nodes(200) }) });
+  assertEquals([ok.status, ok.asked.length], [200, 1]);
+  assertEquals(await call({ raw: JSON.stringify({ v: 1, nodes: nodes(201) }) }), { status: 400, asked: [] });
+});
+
+Deno.test("#8822 斷線回報：資料庫出錯要留紀錄，不寫是哪一台；沒出錯不寫", async () => {
+  const real = console.error;
+  const said: string[] = [];
+  console.error = (...a: unknown[]) => {
+    said.push(a.map(String).join(" "));
+  };
+  try {
+    await call();
+    assertEquals(said, []);
+    await call({ error: { message: `boom ${LOST[0].node}` } });
+    assertEquals(said, ["link_gone failed"]);
+  } finally {
+    console.error = real;
+  }
+});

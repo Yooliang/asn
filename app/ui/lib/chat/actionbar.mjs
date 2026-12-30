@@ -86,6 +86,7 @@ function windowSlot(f, engine, ctx) {
   if (ctx.term === true) return { ...slot('window', ctx.termLabel || TERM_LABEL, ''), term: true }
   if (ctx.takeover?.external) return { key: 'window', label: TAKEOVER_LABEL, ok: ctx.takeover.ok === true, reason: ctx.takeover.ok ? '' : ctx.takeover.reason, takeover: true }
   if (ctx.termWaiting === true) return slot('window', TERM_LABEL, TERM_WAITING_NOTE)
+  if (ctx.termWhy) return { ...slot('window', TERM_LABEL, ctx.termWhy), termOff: true }
   const why = consoleBlock(f, ctx.selfNode) || (f.status === 'offline' ? OFFLINE_WHY : '') || (ctx.termNote ? REOPEN_WHY : NO_TERM_WHY)
   return slot('window', TERM_LABEL, why)
 }
@@ -430,10 +431,11 @@ export const ActionBar = {
     const slotList = computed(() => barSlots(props.friend, {
       selfNode: props.selfNode, api: Boolean(props.api), callable: props.callable, phone: props.phone, termRemote: props.term?.remote === true,
       subagents: Boolean(props.api?.subagentsQuery), tasks: Boolean(props.api?.tasksQuery), subLabel: subView.value.label, ops: opsCtx, manageCount: opsAll.value.length,
-      takeover: takeover.look.value, term: !lite.value && props.term?.ready === true, termStuck: props.term?.ready === true && props.term?.stuck === true, termLabel: props.term?.label || '', termWaiting: props.term?.waiting === true, termNote: props.term?.note || '',
+      takeover: takeover.look.value, term: !lite.value && props.term?.ready === true, termStuck: props.term?.ready === true && props.term?.stuck === true, termLabel: props.term?.label || '', termWaiting: props.term?.waiting === true, termNote: props.term?.note || '', termWhy: lite.value ? '' : props.term?.why || '',
     }).map(s => (props.blocked?.[s.key] ? { ...s, ok: false, reason: props.blocked[s.key], wake: false, takeover: false, ...(s.key === 'tasks' ? { count: 0, idle: 0 } : {}) } : s)))
     const slot = computed(() => Object.fromEntries(slotList.value.map(s => [s.key, s])))
-    const showBar = computed(() => Boolean(props.api) || opsAll.value.length > 0 || (isRoom.value && props.group.length > 0))
+    const viewEntry = computed(() => Boolean(slot.value.window.term || slot.value.window.termOff))
+    const showBar = computed(() => Boolean(props.api) || viewEntry.value || opsAll.value.length > 0 || (isRoom.value && props.group.length > 0))
     const showGroup = computed(() => isRoom.value && props.group.length > 0)
     const groupAll = computed(() => props.group.map(i => ({ ok: true, reason: '', ...i })))
     const pickGroup = key => emit('ops', key)
@@ -470,6 +472,7 @@ export const ActionBar = {
       if (slot.value.window.wake) { void pickOps('p:resume'); return }
       if (slot.value.window.takeover) { openTakeover(); return }
       if (slot.value.window.term) emit('term')
+      else if (slot.value.window.termOff) emit('term')
     }
     let subTimer = null
     async function loadSubs() {
@@ -578,17 +581,17 @@ export const ActionBar = {
     watch(() => props.friend?.status, () => { void loadOps() })
     watch(showSubs, () => startSubs())
     watch(() => slot.value.tasks.ok, ok => { if (!ok) tasks.open = false })
-    return { canRestart, restartPartner, canHandover, startHandover, takeoverDlg, onTakenOver, headWake, onLaunchNew, root, plate, offlineNames, termReady, moreItems, pickMore, onWindow, termOn, termTip, termBtn, isRoom, showBar, showGroup, groupAll, pickGroup, onTasks, tasks, taskList, TASKS_TIP, slot, opsAll, pickOps, opRun, opRunner, onOpRun, opDlg, piModels, startCall, model, subs, subView, toggleSubs, onModel, dlg, dlgText, ACP_LABEL, TERM_BTN_TERM, pick, closeDlg, submit, copyManual, CALL_TIP, MODEL_TIP, WAKE_TIP }
+    return { canRestart, restartPartner, viewEntry, canHandover, startHandover, takeoverDlg, onTakenOver, headWake, onLaunchNew, root, plate, offlineNames, termReady, moreItems, pickMore, onWindow, termOn, termTip, termBtn, isRoom, showBar, showGroup, groupAll, pickGroup, onTasks, tasks, taskList, TASKS_TIP, slot, opsAll, pickOps, opRun, opRunner, onOpRun, opDlg, piModels, startCall, model, subs, subView, toggleSubs, onModel, dlg, dlgText, ACP_LABEL, TERM_BTN_TERM, pick, closeDlg, submit, copyManual, CALL_TIP, MODEL_TIP, WAKE_TIP }
   },
   template: `
 <div class="actionbar" ref="root" v-if="showBar" role="toolbar" aria-label="代理功能列">
+  <button class="abtn" type="button" data-slot="call" v-if="!isRoom && api" :aria-disabled="slot.call.ok ? null : 'true'" aria-label="通話" :title="slot.call.ok ? CALL_TIP : slot.call.reason" @click="startCall">
+    <img src="../../img/ab-call.svg" alt="" width="32" height="32"><span class="ab-name">通話</span>
+  </button>
+  <button class="abtn" type="button" data-slot="window" :class="{ on: slot.window.term && termOn }" :aria-pressed="slot.window.term ? String(termOn) : null" v-if="!isRoom && (api || viewEntry)" :aria-disabled="slot.window.ok ? null : 'true'" :aria-label="slot.window.term ? termBtn.label : slot.window.label" :title="slot.window.ok ? (slot.window.wake ? WAKE_TIP : termTip) : slot.window.reason" @click="onWindow">
+    <img :src="slot.window.wake ? '../../img/ab-wake.svg' : slot.window.term ? termBtn.icon : slot.window.label === ACP_LABEL ? '../../img/ab-window.svg' : TERM_BTN_TERM.icon" alt="" width="32" height="32"><span class="ab-name">{{ slot.window.term ? termBtn.label : slot.window.label }}</span>
+  </button>
   <template v-if="!isRoom && api">
-    <button class="abtn" type="button" data-slot="call" :aria-disabled="slot.call.ok ? null : 'true'" aria-label="通話" :title="slot.call.ok ? CALL_TIP : slot.call.reason" @click="startCall">
-      <img src="../../img/ab-call.svg" alt="" width="32" height="32"><span class="ab-name">通話</span>
-    </button>
-    <button class="abtn" type="button" data-slot="window" :class="{ on: slot.window.term && termOn }" :aria-pressed="slot.window.term ? String(termOn) : null" :aria-disabled="slot.window.ok ? null : 'true'" :aria-label="slot.window.term ? termBtn.label : slot.window.label" :title="slot.window.ok ? (slot.window.wake ? WAKE_TIP : termTip) : slot.window.reason" @click="onWindow">
-      <img :src="slot.window.wake ? '../../img/ab-wake.svg' : slot.window.term ? termBtn.icon : slot.window.label === ACP_LABEL ? '../../img/ab-window.svg' : TERM_BTN_TERM.icon" alt="" width="32" height="32"><span class="ab-name">{{ slot.window.term ? termBtn.label : slot.window.label }}</span>
-    </button>
     <div class="ab-wrap">
       <button class="abtn" type="button" data-slot="model" :class="{ on: model.open }" :aria-disabled="slot.model.ok ? null : 'true'" aria-haspopup="true" :aria-expanded="model.open" aria-label="切換模型" :title="slot.model.ok ? MODEL_TIP : slot.model.reason" @click="onModel">
         <img src="../../img/ab-model.svg" alt="" width="32" height="32"><span class="ab-name">切換模型 ▾</span>
@@ -666,7 +669,7 @@ export const ActionBar = {
     <small class="mbar-count" v-if="skin === 'line' && isRoom && friend.psm">{{ friend.psm }}</small>
   </div>
   <div class="mbar-acts">
-    <button class="mbtn" type="button" data-slot="term" v-if="termReady" :class="{ on: termOn }" :aria-pressed="String(termOn)" :aria-label="termBtn.label" :title="termTip" @click="onWindow">
+    <button class="mbtn" type="button" data-slot="term" v-if="termReady || slot.window.termOff" :class="{ on: termOn }" :aria-pressed="termReady ? String(termOn) : null" :aria-disabled="termReady ? null : 'true'" :aria-label="termBtn.label" :title="termReady ? termTip : slot.window.reason" @click="onWindow">
       <line-icon :name="termOn ? 'msg' : 'term'"></line-icon>
     </button>
     <offline-menu-button v-if="isRoom" :names="offlineNames" @pick="k => $emit('member', k)"></offline-menu-button>

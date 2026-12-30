@@ -6,6 +6,7 @@ import { webSession } from './web-session.mjs'
 import { createWebHost } from './web-host.mjs'
 import { createSiteReleases } from './web-site.mjs'
 import { createWebServices } from './web-services.mjs'
+import { createWebView } from './web-view.mjs'
 import { createWebLogin } from './web-login.mjs'
 import { createIdleWatch } from './web-idle-watch.mjs'
 import { browserPage } from '../../shells/web-page.mjs'
@@ -32,7 +33,8 @@ if (login) {
 const page = typeof document === 'undefined' ? null : browserPage()
 const invites = createInviteBox({ storage: page?.session ?? null })
 const latestWebVersion = async () => (await import(`/vendor/web-config.mjs?at=${Date.now()}`)).WEB_VERSION
-const host = createWebHost({ backend, tabs, invites, auth: login, version: config.WEB_VERSION, latest: latestWebVersion, reload: () => globalThis.location.reload(), base: config.RELAY_URL, releases: createSiteReleases({ base: config.RELAY_URL, anon: config.ANON_KEY }) })
+const view = typeof document === 'undefined' ? null : createWebView({ backend, session: webSession, base: config.RELAY_URL, anon: config.ANON_KEY, emit: (name, payload) => host.emit(name, payload) })
+const host = createWebHost({ backend, tabs, invites, view, auth: login, version: config.WEB_VERSION, latest: latestWebVersion, reload: () => globalThis.location.reload(), base: config.RELAY_URL, releases: createSiteReleases({ base: config.RELAY_URL, anon: config.ANON_KEY }) })
 setHost(host)
 idle?.start({ readMinutes: () => host.invoke('auth_web_idle_get'), lock: login.lock, opened: login.pinOpened })
 if (typeof document !== 'undefined') hooks.services = createWebServices({ backend, session: webSession, base: config.RELAY_URL, anon: config.ANON_KEY, version: config.WEB_VERSION, screen: pageScreen, emit: host.emit, tabs })
