@@ -43,14 +43,36 @@ fn _8930_按數字就走的_只送一個數字_不多送_enter() {
 }
 
 #[test]
-fn _8930_按數字只移動游標的_確定停在那一項才補_enter_沒停在那一項就說還在畫面上() {
+fn _8930_游標已經在那一項_只送一個_enter() {
+    let rig = window_of("window", "window", "codex", CODEX_IDLE);
+    screens(&rig, &[CODEX]);
+    let hash = rig.svc.phone_offer_with(&code_of("小乙"), None).unwrap().hash;
+    screens(&rig, &[CODEX, CODEX]);
+    rig.svc.phone_answer_with(&code_of("小乙"), &hash, 1, None).unwrap();
+    assert_eq!(sent(&rig), ["\r"]);
+}
+
+#[test]
+fn _8930_同一個指令連問兩次_第二個框一模一樣_按一次只送一個鍵() {
+    let moved = CODEX.replace("› 1. Yes, proceed", "  1. Yes, proceed").replace("  2. Yes, and", "› 2. Yes, and");
+    for (on_screen, key) in [(CODEX, "\r"), (moved.as_str(), "1")] {
+        let rig = window_of("window", "window", "codex", CODEX);
+        let hash = rig.svc.phone_offer_with(&code_of("小乙"), None).unwrap().hash;
+        screens(&rig, &[on_screen]);
+        let e = rig.svc.phone_answer_with(&code_of("小乙"), &hash, 1, None).unwrap_err();
+        assert!(e.contains("還在畫面上"), "{e}");
+        assert_eq!(sent(&rig), [key], "第二個框游標停在第 1 項，也不能替人再按一次");
+    }
+}
+
+#[test]
+fn _8930_按完換成別的框_不再送鍵() {
     let rig = window_of("window", "window", "codex", CODEX);
     let hash = rig.svc.phone_offer_with(&code_of("小乙"), None).unwrap().hash;
-    let e = rig.svc.phone_answer_with(&code_of("小乙"), &hash, 2, None).unwrap_err();
-    assert!(e.contains("還在畫面上"), "{e}");
-    assert_eq!(sent(&rig), ["2"], "游標沒到第 2 項，不按 Enter");
-    rig.svc.phone_answer_with(&code_of("小乙"), &hash, 1, None).unwrap_err();
-    assert_eq!(sent(&rig)[1..], ["1", "\r"], "停在第 1 項才補一個 Enter");
+    *rig.runner.inner.screen.borrow_mut() = CODEX.replace("page.html", "other.html");
+    screens(&rig, &[CODEX]);
+    rig.svc.phone_answer_with(&code_of("小乙"), &hash, 2, None).unwrap();
+    assert_eq!(sent(&rig), ["2"]);
 }
 
 #[test]

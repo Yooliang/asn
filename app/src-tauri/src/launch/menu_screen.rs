@@ -224,7 +224,8 @@ pub(crate) fn menu(screen: &str) -> Option<Menu> {
     }
     let top = top_of(&lines, block.top);
     let whole = top > 0 && lines[top..block.top].iter().any(|l| !blank(&l.body));
-    let shown: Vec<String> = lines[top..block.end].iter().map(|l| steady(&l.body)).skip_while(|l| blank(l)).collect();
+    let end = block.end + lines[block.end..].iter().take_while(|l| mark_of(&l.body).is_some()).count();
+    let shown: Vec<String> = lines[top..end].iter().map(|l| steady(&l.body)).skip_while(|l| blank(l)).collect();
     let complete = whole && shown.len() <= MAX_LINES && !shown.iter().any(|l| l.trim_end().ends_with('…') || l.contains("[… "));
     let numbered = block.rows.iter().all(|r| r.n.is_some());
     let row = |(at, r): (usize, &Row)| MenuRow { n: r.n.unwrap_or(at as u32 + 1), label: r.label.clone(), kind: kind_of(&r.label), typed: ticks || r.label.to_lowercase().starts_with("type ") };

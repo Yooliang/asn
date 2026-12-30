@@ -48,6 +48,7 @@ fn _8930_顯示的內容從問句開始_不含上面的對話_游標移動不算
     assert!(first.complete && first.text.trim_start().starts_with("Would you like to run the following command?"), "{}", first.text);
     assert!(first.text.contains("curl -sS https://example.com/ -o page.html") && !first.text.contains("Running curl"), "{}", first.text);
     let (one, two) = (menu(&screen("grok-approve-command")).unwrap(), screen("grok-approve-command").replace("2 (●)", "2 (○)").replace("3 (○)", "3 (●)"));
+    assert!(one.text.contains("always-approve mode"), "沒有編號的那一項不能按，內容要看得到：{}", one.text);
     let moved = menu(&two).unwrap();
     assert_eq!((one.cursor, moved.cursor), (Some(0), Some(1)));
     assert_eq!(one.text, moved.text);
