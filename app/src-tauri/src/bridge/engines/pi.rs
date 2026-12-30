@@ -126,8 +126,13 @@ fn model_label(v: &Value) -> Option<String> {
     })
 }
 
-/// 讀所有有效的 pi 視窗。資料夾不存在＝沒有；名字重複的（依 sessionId 排序，先到先得）後者改名「名字-pid」
 pub fn read_windows(dir: &Path, now_ms: u64, alive: impl Fn(u32) -> bool) -> Vec<Window> {
+    let mut list = read_every_window(dir, now_ms, alive);
+    crate::bridge::own_windows::keep_windows(&mut list);
+    list
+}
+
+pub fn read_every_window(dir: &Path, now_ms: u64, alive: impl Fn(u32) -> bool) -> Vec<Window> {
     let Ok(rd) = std::fs::read_dir(dir) else { return vec![] };
     let mut out: Vec<Window> = vec![];
     for e in rd.flatten() {

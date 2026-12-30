@@ -33,8 +33,13 @@ impl ConsoleQuery {
     }
 }
 
-/// 讀各資料夾裡每個 `<pid>.json`（同一個程序編號只留較新的）；壞檔略過。檔名的 pid 補進沒有 pid 欄位的記錄
 pub(crate) fn read_sessions(dirs: impl Into<crate::claude_dirs::Dirs>) -> Vec<Value> {
+    let mut list = read_every_session(dirs);
+    crate::bridge::own_windows::keep_records(&mut list);
+    list
+}
+
+pub(crate) fn read_every_session(dirs: impl Into<crate::claude_dirs::Dirs>) -> Vec<Value> {
     let (records, _) = crate::claude_dirs::records(&dirs.into());
     records
         .into_iter()
@@ -235,6 +240,7 @@ pub(crate) fn stranded_partners(table: &[crate::bridge::procscan::ProcInfo], os:
             ("claude", args) => Some((super::live_process::name_in_args(&args)?, p.pid)),
             _ => None,
         })
+        .filter(|(_, pid)| crate::bridge::own_windows::is_own(*pid, None))
         .filter(|(name, pid)| os.mux_visible(name).is_none() && crate::bridge::roster::hidden_of(os, *pid) == Some(true))
         .collect()
 }

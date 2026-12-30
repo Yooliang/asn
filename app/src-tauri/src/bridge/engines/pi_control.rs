@@ -95,14 +95,10 @@ pub fn control_outcome(v: &Value) -> Result<Value, String> {
     })
 }
 
-/// 依視窗名找出 sessionId（名字重複的後者已被 read_windows 改成「名字-pid」，所以名字對得上就是唯一一個）。
-/// 只給「打字入口」的撞名檢查用（使用者填的新名字有沒有被別的 pi 視窗占著）；要動哪一扇視窗一律拿對話編號，見 [`live_window`]
 pub fn window_session_id(home: &Path, name: &str, now_ms: u64, alive: impl Fn(u32) -> bool) -> Option<String> {
-    read_windows(&windows_dir(home), now_ms, alive).into_iter().find(|w| w.name == name).and_then(|w| w.session_id)
+    super::pi::read_every_window(&windows_dir(home), now_ms, alive).into_iter().find(|w| w.name == name).and_then(|w| w.session_id)
 }
 
-/// 這個對話編號現在登記著、程序還活著的 pi 視窗；沒有（已關、程序已死、登記檔缺）回 None。
-/// 同名的兩扇視窗各有各的對話編號，所以只會找到被指定的那一扇
 pub fn live_window(home: &Path, sid: &str, now_ms: u64, alive: impl Fn(u32) -> bool) -> Option<crate::bridge::roster::Window> {
     read_windows(&windows_dir(home), now_ms, alive).into_iter().find(|w| w.session_id.as_deref() == Some(sid))
 }
