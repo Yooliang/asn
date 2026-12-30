@@ -17,6 +17,7 @@ pub(crate) mod replied_cmd;
 mod quota;
 mod quota_cmd;
 mod claude_usage_cmd;
+pub(crate) mod codex_mail;
 mod gemini_quota_cmd;
 pub(crate) mod env;
 mod forward_gate_cmd;
@@ -84,7 +85,7 @@ impl Io<'_> {
     }
 }
 
-pub const SUBCOMMANDS: [&str; 18] = ["replied", "send", "status", "recv", "room", "ledger", "attach", "avatar", "secret", "usage", "inbox", "claude-quota", "claude-usage", "gemini-quota", "quota", "who", "site", "forward-gate"];
+pub const SUBCOMMANDS: [&str; 19] = ["replied", "send", "status", "recv", "room", "ledger", "attach", "avatar", "secret", "usage", "inbox", "claude-quota", "claude-usage", "gemini-quota", "quota", "who", "site", "forward-gate", codex_mail::SUBCOMMAND];
 
 pub fn is_subcommand(args: &[String]) -> bool {
     args.first().map(|a| SUBCOMMANDS.contains(&a.as_str())).unwrap_or(false)
@@ -118,7 +119,6 @@ const TOP_USAGE: &str = "用法：
   asn gemini-quota  < 狀態列資料   （ASN 開的 agy 視窗自動帶上：記下目前 Gemini 帳號的剩餘額度，印一行狀態）
 各子命令加 --help 看詳細說明。身分（節點、寄件視窗名）自動判定，不能自填。";
 
-/// 跑一個子命令；回結束碼。不論成功失敗，錯誤都印到 io.err
 pub fn run(args: &[String], env: &Env, io: &mut Io) -> i32 {
     let Some(sub) = args.first() else {
         io.errln(TOP_USAGE);
@@ -152,7 +152,7 @@ pub fn run(args: &[String], env: &Env, io: &mut Io) -> i32 {
             "who" => who::main(rest, env, io).await,
             "site" => site_cmd::main(rest, env, io).await,
             "forward-gate" => forward_gate_cmd::main(rest, env, io).await,
-            // 無視窗版自己更新時，換檔前用它確認新的執行檔跑得起來、版本對（#2863）
+            codex_mail::SUBCOMMAND => codex_mail::main(rest, env, io).await,
             "--version" | "-V" => {
                 io.outln(&format!("asn-cli {}", env!("CARGO_PKG_VERSION")));
                 Ok(0)

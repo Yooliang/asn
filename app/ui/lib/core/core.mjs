@@ -5,7 +5,7 @@ import { sinceMs } from './paced-query.mjs'
 import { fitSave } from './fit-save.mjs'
 import { isAvatarDataUrl, partnerAvatarKey } from '../avatar/avatar.mjs'
 import { renamedInfo } from '../partner/rename.mjs'
-import { asnByNode, asnLastByNode, cloudOnlineNodes, cloudStateByNode } from '../device/presence.mjs'
+import { asnByNode, asnLastByNode, cloudOnlineNodes, cloudStateByNode, markOnTask } from '../device/presence.mjs'
 import { deviceNameOf, nodeNamesOf, nodeFactsOf, nodeKindsOf, nodeOrderOf, sameNameLabels, unnamedLabelOf, withDeviceLabels } from '../device/device-known.mjs'
 import { WAKE_ENGINES, cloudSlashRefusal, partnerEngine } from '../partner/partner-ops.mjs'
 import { coalesced, overlayLocal } from '../partner/local-status.mjs'
@@ -190,7 +190,7 @@ export class AsnCore {
     this.paced.list.mark(); let members
     const asked = ++this.listAsked
     try { members = (await this.transport.list())?.members; this.#setConn('on') }
-    catch (e) { this.log(`list failed: ${e.message}`); this.listRead = false; this.listFailed = true; this.listFails++; this.listFailWhy = connReason(e); this.#setConn('off', this.listFailWhy); this.emit('state'); return }
+    catch (e) { this.log(`list failed: ${e.message}`); this.listRead = false; this.listFailed = true; this.listFails++; this.listFailWhy = connReason(e); markOnTask(this.friends.values(), []); this.#setConn('off', this.listFailWhy); this.emit('state'); return }
     const locals = await this.#readLocal()
     this.nodeOrder = nodeOrderOf(members)
     this.asn = asnByNode(members); this.asnLast = asnLastByNode(members); this.cloudOnline = cloudOnlineNodes(members); this.cloudState = cloudStateByNode(members)
@@ -204,7 +204,7 @@ export class AsnCore {
     this.#noteUnnumberedOffline(skippedOffline)
     const prev = new Map([...this.friends].map(([id, f]) => [id, f.status === 'offline' ? f.status : f.backendStatus ?? f.status]))
     const known = [...this.friends.values()].filter(f => !isNoticeFriend(f) && !isMergedAway(f) && (this.logs.has(f.id) || f.known || keepsOfflineForWake(f)) && !(f.entryKind === 'process' || isProcessName(f.agent)))
-    const merged = mergeFriends(known, live, this.archivedKeys = archivedKeysOf(members))
+    const merged = markOnTask(mergeFriends(known, live, this.archivedKeys = archivedKeysOf(members)), members)
     const next = new Map(), cameOn = []
     for (const m of merged) {
       const old = this.friends.get(m.id)

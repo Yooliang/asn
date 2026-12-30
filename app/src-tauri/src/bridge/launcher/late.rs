@@ -15,7 +15,7 @@ pub(super) struct LateTicket {
 }
 
 pub(super) fn system_late_window(session: &str) -> Option<bool> {
-    let files = crate::launch::stuck_resume::live_claude_sessions(crate::heartbeat::now_ms())?;
+    let files = crate::launch::stuck_resume::live_claude_sessions()?;
     if !files.iter().any(|f| f.sid.as_deref() == Some(session)) {
         return None;
     }
