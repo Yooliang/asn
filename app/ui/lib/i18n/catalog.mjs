@@ -59,6 +59,8 @@ export const CATALOG = {
   "device.this_browser": { "zh-Hant": "這個瀏覽器", "en": "this browser" },
   "device.this_computer": { "zh-Hant": "這台電腦", "en": "this computer" },
   "device.this_phone": { "zh-Hant": "這支手機", "en": "this phone" },
+  "engine.codex_not_here": { "zh-Hant": "這台找不到 codex；裝好之後會自動接上，不用重開", "en": "Codex wasn't found on this computer. Once it's installed, ASN connects to it by itself, with no restart." },
+  "err.agy_signature_unfinished": { "zh-Hant": "agy 的數位簽章檢查沒有做完：{why}", "en": "Couldn't finish checking agy's digital signature: {why}" },
   "err.login_code.aborted": { "zh-Hant": "送授權碼的過程中斷了，沒有確認有沒有送出", "en": "Sending the code was interrupted, and it isn't clear whether it went through" },
   "err.login_code.box_used": { "zh-Hant": "輸入列裡原本就有字，清不掉，沒有送出授權碼", "en": "There was already text in the input line and it couldn't be cleared, so the code wasn't sent" },
   "err.login_code.cancelled": { "zh-Hant": "沒有拿到可用的授權碼，已取消，沒有送進終端", "en": "No usable code arrived. It was canceled, and nothing was sent to the terminal" },
