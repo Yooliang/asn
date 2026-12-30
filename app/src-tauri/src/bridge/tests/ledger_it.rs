@@ -9,6 +9,7 @@ mod mainline;
 mod pi;
 mod renamed;
 mod report;
+mod respond;
 mod revoked;
 mod screen;
 mod tips;
@@ -84,6 +85,11 @@ impl H {
         let dir = self.work.path().join("replied");
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join(uid(n)), T0.to_string()).unwrap();
+    }
+
+    fn answered_in_ledger(&self, member: &str, n: u32, at: u64) {
+        let got = crate::ledger_desk::ledger_answered(&crate::ledger_files::Ledger::at(&self.work.path().join("ledger-home")), member, &uid(n), at as i64);
+        assert_eq!(got["error"], Value::Null, "{got}");
     }
 
     async fn reopened(self, now: u64) -> H {

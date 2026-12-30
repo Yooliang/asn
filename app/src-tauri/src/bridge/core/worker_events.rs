@@ -226,6 +226,8 @@ impl Core {
         if self.pending[i].state == State::Done {
             return;
         }
+        self.ledger_replied(&[id.to_string()]).await;
+        let Some(i) = self.idx(id) else { return };
         let arrived = matches!(self.pending[i].state, State::Waiting | State::Notified);
         if self.replied_directly(id) || (arrived && self.sent_to_sender(&self.pending[i])) {
             self.log.line(&format!("forward failure notice not sent id={id}: {} already replied", self.pending[i].target));

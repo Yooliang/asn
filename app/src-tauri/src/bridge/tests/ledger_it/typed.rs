@@ -422,3 +422,13 @@ async fn _5162_本人按停的算做完_出錯以前已經回過的也算() {
     h.core.tick(T0 + MIN + 6_000).await;
     assert_eq!(acked(&h), 1);
 }
+
+#[tokio::test]
+async fn _5162_回信寄出後那一輪馬上出錯_只有帳本記了回過_不再給一次() {
+    let (mut h, _) = typed_one("idle", SubmitOutcome::Resolved).await;
+    h.answered_in_ledger(HER, 1, T0 + MIN - 1);
+    stops(&h, "t2", "出錯", T0 + MIN);
+    h.core.tick(T0 + MIN + 6_000).await;
+    assert_eq!(acked(&h), 1);
+    assert!(!steps(&h).contains(&"failed".to_string()), "{:?}", steps(&h));
+}
