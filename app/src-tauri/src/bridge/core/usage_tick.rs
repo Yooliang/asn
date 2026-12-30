@@ -91,18 +91,23 @@ const USAGE_VENDORS: &[UsageVendor] = &[
     UsageVendor { engine: "agy", patrol: Patrol::NoTotalsSource, handoff: false },
 ];
 
-fn patrolled_vendor(w: &roster::Window) -> Option<&'static UsageVendor> {
+fn patrolled_vendor(w: &roster::Window, told: impl Fn(&str) -> bool) -> Option<&'static UsageVendor> {
     USAGE_VENDORS.iter().find(|v| v.engine == w.engine).filter(|v| match v.patrol {
         Patrol::Yes => true,
-        Patrol::IfCounted => w.session_id.as_deref().is_some_and(crate::bridge::usage_totals::agy::is_counted),
+        Patrol::IfCounted => w.session_id.as_deref().is_some_and(|s| crate::bridge::usage_totals::agy::is_counted(s) || told(s)),
         Patrol::NoTotalsSource => false,
     })
 }
 
 pub(crate) fn usage_targets(windows: &[roster::Window]) -> Vec<crate::bridge::usage_totals::Target> {
+    let told = crate::bridge::usage_totals::acp::totals();
+    targets_with(windows, |sid| told.contains_key(sid))
+}
+
+fn targets_with(windows: &[roster::Window], told: impl Fn(&str) -> bool) -> Vec<crate::bridge::usage_totals::Target> {
     windows
         .iter()
-        .filter(|w| patrolled_vendor(w).is_some())
+        .filter(|w| patrolled_vendor(w, &told).is_some())
         .filter_map(|w| {
             let sid = w.session_id.clone().filter(|s| roster::valid_sid(s))?;
             Some((w.partner_id.clone()?, sid.clone(), crate::bridge::compact::count_of(&sid)))
@@ -111,7 +116,12 @@ pub(crate) fn usage_targets(windows: &[roster::Window]) -> Vec<crate::bridge::us
 }
 
 fn no_handoff_sids(windows: &[roster::Window]) -> Vec<String> {
-    windows.iter().filter(|w| patrolled_vendor(w).is_some_and(|v| !v.handoff)).filter_map(|w| w.session_id.clone()).collect()
+    let told = crate::bridge::usage_totals::acp::totals();
+    no_handoff_with(windows, |sid| told.contains_key(sid))
+}
+
+fn no_handoff_with(windows: &[roster::Window], told: impl Fn(&str) -> bool) -> Vec<String> {
+    windows.iter().filter(|w| patrolled_vendor(w, &told).is_some_and(|v| !v.handoff)).filter_map(|w| w.session_id.clone()).collect()
 }
 
 fn split_codex(rows: Vec<serde_json::Value>, codex: &[String]) -> (Vec<serde_json::Value>, Vec<serde_json::Value>) {
@@ -143,6 +153,9 @@ mod tests {
         assert_eq!(got, vec![("sess-aaaa", None), ("019b2c3d-0000-7000-8000-00000000000c", None), ("sess-pppp", None)]);
         assert!(t.iter().all(|x| x.0.to_string() == ok));
         assert_eq!(no_handoff_sids(&ws), vec!["019b2c3d-0000-7000-8000-00000000000c".to_string(), "sess-pppp".to_string()], "自動交接只管 Claude：Codex 與 pi 的列不帶次數");
+        assert_eq!(no_handoff_with(&ws, |sid| sid == "sess-dddd"), vec!["019b2c3d-0000-7000-8000-00000000000c".to_string(), "sess-dddd".to_string(), "sess-pppp".to_string()], "有累積用量的背景工作者也不帶次數（#7808）");
+        let told: Vec<String> = targets_with(&ws, |sid| sid == "sess-dddd").into_iter().map(|t| t.1).collect();
+        assert_eq!(told, vec!["sess-aaaa", "019b2c3d-0000-7000-8000-00000000000c", "sess-dddd", "sess-pppp"], "背景工作者有累積用量的才巡（#7808）");
     }
 
     #[test]

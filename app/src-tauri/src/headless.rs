@@ -288,7 +288,7 @@ fn run(o: RunOpts) -> i32 {
     say(&format!("asn-bridge {} 啟動：節點 {}，資料夾 {}（引擎專用={}）", env!("CARGO_PKG_VERSION"), id.node, home.primary.display(), o.engine_only));
     say("asn-bridge：無視窗模式，主控台切換、UI 自動化、系統匣皆關閉");
 
-    // 內建終端服務要在橋啟動前接好（橋啟動時把夥伴目錄交給它）。收件匣模式沒有橋核心、不會開窗，所以在上面就分出去了
+    crate::launch::term::set_login_node(&id.node);
     #[cfg(headless_term)]
     if wants_terminal(&o) {
         connect_terminal(&work_dir);
