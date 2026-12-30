@@ -31,8 +31,8 @@
       "status": "done"
     },
     "slash": {
-      "status": "ready",
-      "why": "現在只當一般文字送過去；送出前擋下並說明的寫好了，還沒進主線"
+      "status": "cannot",
+      "why": "雲端夥伴沒有這種指令可以執行；送出前擋下並說明"
     },
     "rename": {
       "status": "partial",

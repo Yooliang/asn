@@ -7,6 +7,7 @@ use crate::launch::profiles::{LaunchMode, Profile};
 use super::engines::acp_config::WorkerKey;
 use super::engines::partner_queue as pq;
 use crate::relay::Relay;
+use crate::vendor_adapter;
 use serde_json::{json, Value};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -105,27 +106,21 @@ pub trait LaunchEnv: Send + Sync {
     }
 }
 
-/// asn終端的固定項目：（遠端用的 id, 顯示名稱, 終端工具, 本機啟動設定裡的項目編號）。遠端只能指名這兩個 id，別的一律不收
-const TERM_PROFILES: [(&str, &str, &str, &str); 2] = [("gemini-term", "Gemini（asn終端）", "agy", "gemini"), ("grok-term", "Grok（asn終端）", "grok", "grok")];
-
-/// 遠端要開的是 asn終端嗎：是就回終端工具（agy 或 grok），完全相等才算，其他 id 回 None
 pub fn remote_term_tool(id: &str) -> Option<&'static str> {
-    TERM_PROFILES.iter().find(|r| r.0 == id).map(|r| r.2)
+    vendor_adapter::by_asn_terminal_id(id).map(|v| v.program())
 }
 
 fn term_config_key(tool: &str) -> &'static str {
-    TERM_PROFILES.iter().find(|r| r.2 == tool).map(|r| r.3).unwrap_or("")
+    vendor_adapter::for_asn_terminal(tool).map_or("", |v| v.launch_key())
 }
 
-/// 遠端可以開哪些項目：Claude 視窗（沒寫引擎的自訂 profile 視為 Claude）、pi 視窗、Grok／Gemini 背景工作者。
-/// Codex 尚未實機驗證，不開放；其他背景設定（自訂 id）不開放，因為工作者的協定與名單引擎名是依 id 對應的。
 pub fn remote_allowed(id: &str, p: &Profile) -> bool {
     if p.disabled {
         return false;
     }
     match p.mode {
         LaunchMode::Window => p.engine.is_empty() || p.engine == "claude" || p.engine == "pi",
-        LaunchMode::Background => (id == "grok" || crate::vendor_adapter::by_launch_key(id).is_some_and(|v| v.remote_background())) && p.engine == "acp",
+        LaunchMode::Background => vendor_adapter::by_launch_key(id).is_some_and(|v| v.remote_background()) && p.engine == "acp",
     }
 }
 
@@ -437,11 +432,10 @@ impl Launcher {
                 if models.is_array() {
                     s["models"] = models;
                 }
-                // asn終端：三個條件都成立才帶；每次回報都重算（服務關掉、同意撤銷、CLI 不見，下一次摘要就沒有）
-                for (id, label, tool, _) in TERM_PROFILES {
-                    if self.term_gate(&c, tool).is_ok() {
+                for v in vendor_adapter::ADAPTERS.into_iter().filter(|v| v.in_asn_terminal()) {
+                    if self.term_gate(&c, v.program()).is_ok() {
                         if let Some(a) = s["profiles"].as_array_mut() {
-                            a.push(json!({ "id": id, "label": label, "engine": tool, "mode": "term" }));
+                            a.push(json!({ "id": vendor_adapter::asn_terminal_id(v), "label": format!("{}（asn終端）", v.label()), "engine": v.program(), "mode": "term" }));
                         }
                     }
                 }
