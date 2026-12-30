@@ -168,7 +168,7 @@ test('#1918 DeepSeek 餘額（設定頁）：忙的時候鈕都灰，按過一�
 })
 
 test('#1918 DeepSeek 餘額（整頁）：打開這台的詳情才讀，十分鐘內再打開不重讀，過了十分鐘才再讀一次', () => {
-  const scenario = quotaMove.scenarios.find(x => x.name === 'list-quota-device')
+  const scenario = quotaMove.scenarios.find(({ name: scene }) => scene === 'list-quota-device')
   const given = { balance: { usable: true, amounts: [CNY, USD] }, after: [0, 9.9, 0.2], back: '.dv-back' }
   const page = o => {
     const r = spawnSync(process.execPath, [fileURLToPath(new URL('../helpers/deepseek-page.mjs', import.meta.url)), JSON.stringify({ ...given, ...o })], { input: injectSource(tableFor(scenario)), encoding: 'utf8', timeout: 90_000 })
