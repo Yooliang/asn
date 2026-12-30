@@ -440,10 +440,13 @@ impl EngineSet {
     pub fn has_result(&self) -> bool {
         !self.cache.lock().unwrap().is_empty()
     }
-    /// 所有引擎最近一次的名單（依引擎載入順序）
     pub fn windows(&self) -> Vec<Window> {
-        let g = self.cache.lock().unwrap();
-        self.engines.iter().flat_map(|e| g.get(e.id()).cloned().unwrap_or_default()).collect()
+        let mut list: Vec<Window> = {
+            let g = self.cache.lock().unwrap();
+            self.engines.iter().flat_map(|e| g.get(e.id()).cloned().unwrap_or_default()).collect()
+        };
+        super::own_windows::keep_windows(&mut list);
+        list
     }
     pub fn deliver(&self, engine: &str, at: &PartnerId, id: &str, to: &str, text: &str) -> Result<(), String> {
         match self.engines.iter().find(|e| e.id() == engine) {

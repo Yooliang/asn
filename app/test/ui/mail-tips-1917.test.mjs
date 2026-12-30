@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { TIPS, stampOf, tipsText } from '../helpers/mail-tips.mjs'
+import { splitChoice } from '../../ui/lib/partner/ask-choice.mjs'
 import { ledgerFill, ledgerHotRow, ledgerScan } from '../../ui/lib/link/inbox-ledger.mjs'
 import { NUDGE_HINT } from '../../ui/lib/chat/text.mjs'
 import { CALL_MARKER } from '../../ui/lib/call/call-session.mjs'
@@ -28,9 +29,10 @@ test('#1917 ASN 提示的正本，跟各端現在寫死的那幾句一字不差'
   assert.ok(common('address').startsWith(tail))
   assert.ok(mail.includes(`VOICE_NOTE: &str = "（語音通話：${TIPS.changing.acts.voice}）"`))
   const claude = read('app/src-tauri/src/vendors/claude/claude_mail.rs')
-  assert.ok(claude.includes(`Some("${TIPS.fixed.vendors.claude[0]}")`) && claude.includes(`"${TIPS.fixed.vendors.claude_no_mod[0]}"`))
+  const afterFork = line => line.slice(line.indexOf('主視窗繼續做事'))
+  for (const v of ['claude', 'claude_no_mod']) assert.ok(claude.includes(`${afterFork(TIPS.fixed.vendors[v][0])}"`), v)
   const pi = /Some\("(要請擁有者決定時[^"]+)，"\)/.exec(read('app/src-tauri/src/bridge/engines/pi.rs'))[1]
-  assert.equal(TIPS.fixed.vendors.pi[0], `${pi}。`)
+  assert.ok(pi.endsWith(`${TIPS.fixed.vendors.pi[0].split('；')[1].slice(0, -1)}）`))
   assert.equal(TIPS.changing.acts.nudge, NUDGE_HINT)
   assert.equal(`（${TIPS.changing.acts.call}）`, CALL_MARKER)
 })
@@ -78,4 +80,20 @@ test('#1917 本機帳本：替後來的人補格子、再拉一次，都不會�
   const again = ledgerHotRow({ views: { 'p:a': { ...said, tips: tipsFor('ok') } } }).row
   const got = ledgerFill({ rows: [first], member: 'p:a', since: 6, got: [again], last_seq: 7, full: false })
   assert.equal(got.rows[0].per['p:a'].tips.status[0].quota.state, 'exhausted')
+})
+
+test('#9068 背景夥伴照提示寫的列選項，對話畫面認得出來', () => {
+  const line = TIPS.fixed.vendors.auto.find(l => l.includes('[ASN_ASK]'))
+  for (const part of ['[ASN_ASK]', '1. 選項', '2. 選項', '兩到四個、每個 80 字內', '[ASN_ASK_END]', '擁有者本人一對一來信', '別人來信和群組訊息不要這樣列']) assert.ok(line.includes(part), part)
+  assert.deepEqual(splitChoice('先看完了。\n[ASN_ASK]\n題目\n1. 選項\n2. 選項\n[ASN_ASK_END]')?.labels, ['選項', '選項'])
+})
+
+test('#9005 要請擁有者決定時用選項框：跳得出選項框的每一家是同一句，還沒有的不提', () => {
+  const told = vendor => tipsText({ v: TIPS.v, at: '2026-12-27T12:15:00Z', vendor, acts: [], status: [] }).split('\n')
+  const about = Object.fromEntries(Object.keys(TIPS.fixed.vendors).map(v => [v, told(v).filter(l => l.includes('選項框')).length]))
+  assert.deepEqual(about, { claude: 2, claude_no_mod: 2, pi: 2, auto: 0, cloud: 0, muse: 0 })
+  for (const v of ['claude', 'claude_no_mod', 'pi']) {
+    assert.ok(told(v).includes(common('decide')), v)
+    assert.equal(told(v).filter(l => l.includes('要請擁有者決定')).length, 1, v)
+  }
 })
