@@ -96,3 +96,16 @@ fn _7743_codex_在視窗裡開了新對話_還是認得到原本那個終端_存
     rig.svc.note_partners(&NoProcs, &[seen(&[])]).unwrap();
     assert!(rig.svc.term_id_of_partner(Some(&who)).is_ok(), "ASN 重開後不用再靠換過的紀錄");
 }
+
+#[test]
+fn _7743_換了對話_暫時接不回的列也跟著換_別家的列不動() {
+    let (rig, _) = mux_rig();
+    let now = "00000000-0000-7000-8000-00000000000d";
+    let kept = |id: &str, engine: &str| serde_json::from_str::<StoreTerm>(&row(id, "window", "1000", &format!(r#","kind":"window","engine":"{engine}","session_id":"{THREAD}""#))).unwrap();
+    rig.svc.inner.lock().unwrap().parked.extend([kept("8", "codex"), kept("9", "grok")]);
+    let seen = crate::launch::term::term_ident::TermSeen { pid: 0, session: Some(now.into()), partner: code_of("小乙"), waiting: false, before: vec![THREAD.into()] };
+    rig.svc.note_partners(&NoProcs, &[seen]).unwrap();
+    let g = rig.svc.inner.lock().unwrap();
+    let got: Vec<_> = g.parked.iter().map(|r| (r.engine.as_str(), r.session_id.as_deref())).collect();
+    assert_eq!(got, [("codex", Some(now)), ("grok", Some(THREAD))]);
+}
