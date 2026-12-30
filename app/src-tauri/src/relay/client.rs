@@ -152,15 +152,13 @@ impl Relay {
         if self.presence_closed.load(Ordering::Relaxed) {
             return None;
         }
-        let (status, psm) = self.presence.lock().unwrap().clone();
-        let psm = crate::nowplaying::compose_psm(&psm, &self.now_playing.current());
-        let said = (self.window_name(), self.caps());
-        let mut body = build_presence_body_fg(&said.0, version, &status, &psm, self.presence_foreground());
+        let said = self.presence_now();
+        let mut body = build_presence_body_fg(&said.name, version, &said.status, &said.psm, self.presence_foreground());
         let live_wanted = self.presence_live_wanted();
         if live_wanted {
             body["next_within"] = json!(super::presence_loop::PRESENCE_LIVE_S);
         }
-        if let Some(caps) = &said.1 {
+        if let Some(caps) = &said.caps {
             body["caps"] = caps.clone();
         }
         if let Some(kind) = self.presence_kind.get() {
@@ -258,7 +256,7 @@ impl Relay {
     }
 
     pub(crate) fn roster_may_rest(&self) -> bool {
-        let kept = self.roster_kept_at.lock().unwrap().is_some_and(|at| at.elapsed() < crate::poll_pace::RESUME_EVERY * 2);
+        let kept = self.roster_kept_at.lock().unwrap().is_some_and(|at| at.elapsed() < crate::poll_pace::RESUME_EVERY + super::presence_loop::RIDE_SLACK);
         kept && self.link.polls.watch().is_slow() && self.presence_live_wait().is_some()
     }
 
@@ -305,11 +303,6 @@ impl Relay {
     #[cfg(not(desktop))]
     fn update_unsure_now(&self) -> bool {
         false
-    }
-
-    pub(super) fn presence_outdated(&self) -> bool {
-        let now = (self.window_name(), self.caps());
-        self.presence_said.lock().unwrap().as_ref() != Some(&now)
     }
 
     pub(super) fn presence_live_wait(&self) -> Option<Duration> {
@@ -375,7 +368,7 @@ impl Relay {
         all.push((owner, source));
     }
 
-    fn caps(&self) -> Option<Value> {
+    pub(super) fn caps(&self) -> Option<Value> {
         let sources: Vec<CapsSource> = self.caps_sources.lock().unwrap_or_else(|p| p.into_inner()).iter().map(|(_, s)| s.clone()).collect();
         merge_caps(sources.iter().map(|s| s()))
     }
@@ -796,7 +789,7 @@ fn api_result(action: &str, status: u16, data: Value) -> Result<Value, String> {
 
 pub(super) struct PresenceAsk {
     body: Value,
-    said: (String, Option<Value>),
+    said: super::presence_loop::Said,
     live_wanted: bool,
     #[cfg(desktop)]
     ready: Option<bool>,

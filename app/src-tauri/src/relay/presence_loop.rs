@@ -11,6 +11,26 @@ pub(super) fn live_ms_of(v: &Value) -> u64 {
 
 const PRESENCE_SLOW_FACTOR: u32 = 5;
 
+#[derive(Clone, PartialEq)]
+pub struct Said {
+    pub(super) name: String,
+    pub(super) status: String,
+    pub(super) psm: String,
+    pub(super) caps: Option<Value>,
+}
+
+impl Relay {
+    pub(super) fn presence_now(&self) -> Said {
+        let (status, psm) = self.presence.lock().unwrap().clone();
+        Said { name: self.window_name(), status, psm: crate::nowplaying::compose_psm(&psm, &self.now_playing.current()), caps: self.caps() }
+    }
+
+    fn presence_outdated(&self) -> bool {
+        let now = self.presence_now();
+        self.presence_said.lock().unwrap().as_ref() != Some(&now)
+    }
+}
+
 fn front_every(every: Duration) -> Duration {
     every * 3 / 2
 }
