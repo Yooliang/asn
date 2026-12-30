@@ -23,13 +23,17 @@ enum Owner {
     Other,
 }
 
+fn unsaved(e: impl std::fmt::Display) -> String {
+    format!("存不了設定：{e}")
+}
+
 fn read<T: serde::de::DeserializeOwned>(file: &Path) -> Option<T> {
     serde_json::from_str(&std::fs::read_to_string(file).ok()?).ok()
 }
 
 fn save<T: Serialize>(file: &Path, v: &T) -> Result<(), String> {
-    let text = serde_json::to_string(v).map_err(|e| format!("存不了設定：{e}"))?;
-    atomic::write(file, text.as_bytes(), atomic::SETTINGS).map_err(|e| format!("存不了設定：{e}"))
+    let text = serde_json::to_string(v).map_err(unsaved)?;
+    atomic::write(file, text.as_bytes(), atomic::SETTINGS).map_err(unsaved)
 }
 
 pub fn blocked(data_dir: &Path) -> bool {
@@ -105,7 +109,7 @@ pub fn note_node(auth: &AuthState, home: &Path, node: &str) {
 
 fn note_last(data_dir: &Path, home: &Path, node: &str) -> Result<(), String> {
     match read::<Owner>(&shared(data_dir).join(OWNER_FILE)) {
-        Some(Owner::Mine { who }) => people::note(home, Some(&who), node).map_err(|e| format!("存不了設定：{e}")),
+        Some(Owner::Mine { who }) => people::note(home, Some(&who), node).map_err(unsaved),
         _ => Ok(()),
     }
 }
@@ -127,13 +131,13 @@ where
     C: Future<Output = Result<Value, CallErr>>,
     N: Future<Output = Result<(String, String), String>>,
 {
-    own_data::first_owner(&shared(data_dir), now).map_err(|e| format!("存不了設定：{e}"))?;
+    own_data::first_owner(&shared(data_dir), now).map_err(unsaved)?;
     let mut nodes = people::nodes_of(home, who(auth).as_deref());
     nodes.retain(|n| n != now);
     match kept_node(&nodes, |n| identity::read_key(home, n, None).ok(), claim).await? {
         Some(node) => {
             note_node(auth, home, &node);
-            atomic::write(&home.join("node"), node.as_bytes(), atomic::SETTINGS).map_err(|e| format!("寫不了節點代號檔：{e}"))?;
+            atomic::write(&home.join("node"), node.as_bytes(), atomic::SETTINGS).map_err(unsaved)?;
         }
         None => {
             let (id, key) = create().await?;
@@ -148,7 +152,7 @@ where
 }
 
 pub async fn into_own(app: &App, auth: &AuthState, bound: Result<BindOutcome, String>) -> Result<BindOutcome, String> {
-    let switched = || BindOutcome { state: "switched", note: "已換到這個帳號在這台的節點".into(), restart_failed: None };
+    let switched = || BindOutcome { state: "switched", note: String::new(), restart_failed: None };
     if LEFT.load(Ordering::SeqCst) {
         return Ok(switched());
     }

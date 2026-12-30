@@ -290,8 +290,6 @@ fn desc_path(data_dir: &Path, hash: &str) -> std::path::PathBuf {
     dir(data_dir).join(format!("{hash}.{DESC_EXT}"))
 }
 
-/// 框上顯示的電腦名字：後台的設備名（#1388：每台只有一個名字，本人可以從任一台改）。名字不可信，所以框上一律緊接指紋；
-/// 像指紋或含「指紋」的名字回空字串（＝「未命名的電腦」＋指紋）。判斷在 device_id.rs，這裡轉呼叫
 pub fn prompt_name(peer: &crate::device_id::KnownPeer) -> &str {
     crate::device_id::owner_given_name(peer)
 }
@@ -318,7 +316,6 @@ fn stale_kind(p: &Path) -> bool {
     }
 }
 
-/// 發憑證時把框上要寫的字存起來（外殼用憑證的雜湊來讀；沒有這個檔外殼就不跳框）。順手清掉放太久的舊說明檔、舊憑證檔與 .scan 暫存
 pub fn write_desc(data_dir: &Path, challenge: &str, text: &str) -> Result<(), String> {
     let dir = dir(data_dir);
     std::fs::create_dir_all(&dir).map_err(|e| format!("建不了資料夾：{e}"))?;
