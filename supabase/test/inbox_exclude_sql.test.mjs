@@ -29,8 +29,7 @@ const U1 = '11111111-1111-1111-1111-111111111111'
 const T1 = 'aaaaaaaa-0000-0000-0000-000000000001'
 
 async function setup() {
-  const db = track(new PGlite())
-  await db.exec(`create role service_role; create role anon; create role authenticated; create schema relay;
+  const steps = [`create role service_role; create role anon; create role authenticated; create schema relay;
     create table relay.tenants(id uuid primary key, owner_user uuid, character_node text, owner_name text not null default '朋友');
     create table relay.nodes(id text primary key, tenant_id uuid not null, status text default 'active', role text default 'member',
       owner_user uuid, bell_topic text not null, created_at timestamptz default now(), name text not null default '', machine text);
@@ -51,12 +50,10 @@ async function setup() {
     insert into relay.nodes(id, tenant_id, role, owner_user, bell_topic, created_at, name, machine) values
       ('XISU', '${T1}', 'owner', null, 'bell-XISU', now() - interval '5 day', '希緒', null),
       ('H', '${T1}', 'member', '${U1}', 'bell-H', now() - interval '2 day', '擁有者的家用機', '家用機'),
-      ('M', '${T1}', 'member', null, 'bell-M', now() - interval '1 day', 'M 機', null);`)
-  await db.exec(base)
-  await db.exec(owner)
-  await db.exec(mig)
+      ('M', '${T1}', 'member', null, 'bell-M', now() - interval '1 day', 'M 機', null);`]
+  steps.push(base, owner, mig)
+  const db = track(await PGlite.after(steps))
   const q = async (text, args) => (await db.query(text, args)).rows
-  // 依序放信（created_at 遞增）：to_agent 為 null＝沒指定收件人
   let n = 0
   const put = async (toAgent, body) => q(
     `insert into relay.messages(from_node, from_agent, to_node, to_agent, body, tenant_id, created_at) values ('M','小文','H',$1,$2,$3, now() - interval '1 hour' + $4 * interval '1 second')`,
