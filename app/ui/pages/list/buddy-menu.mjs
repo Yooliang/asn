@@ -176,9 +176,7 @@ async function pollLaunchResults() {
         showLaunchNotice(launchFailedNoticeText(fail.name, fail.detail))
       }
       for (const row of rows.filter(termUnnamed)) showLaunchNotice({ title: t('launch.term_unnamed_title'), body: row.detail })
-      // 開好了而且那台回報了實際用的型號：用不打斷操作的右下角提示告訴使用者（沒回報就不講型號，不拿選的值頂替）
       for (const ok of collectLaunchModelUsed(rows, trackSnap)) showLaunchOkToast(ok)
-      // 已經有結果（開好或失敗）的追蹤項目從清單拿掉
       for (const row of rows) {
         if (row.status === 'ok' || row.status === 'failed') {
           launchTrack.value = launchTrack.value.filter(t => t.id !== row.id)
