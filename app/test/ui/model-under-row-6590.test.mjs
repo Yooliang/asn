@@ -97,6 +97,18 @@ test('#6590 型號區接在選中的那一列後面，換選別列跟著移，�
   } finally { v.done(); await close() }
 })
 
+test('#6590 選過的型號不在清單裡了：下拉照樣寫出那個名字，但不能再選', async () => {
+  await openHere('claude')
+  const v = await mount()
+  try {
+    dlg.partnerDlg.model = 'claude-gone-1'
+    await v.tick()
+    const gone = [...v.select().options].find(o => o.value === 'claude-gone-1')
+    assert.ok(gone?.disabled, v.select().innerHTML)
+    assert.equal(gone.textContent, 'claude-gone-1')
+  } finally { v.done(); await close() }
+})
+
 test('#6590 沒選、選中的列不能選時都沒有型號區，不留空的一塊', async () => {
   await openHere('', '')
   const v = await mount()

@@ -114,6 +114,19 @@ test('#6596 pi 的資料還沒查完：不先變灰；選到它時下面寫正�
   } finally { v.done(); await close() }
 })
 
+test('#6596 開不了的那列：圖示與名稱變淡，原因不變淡（照真的樣式檔算）', async () => {
+  const style = document.createElement('style')
+  style.textContent = fs.readFileSync(new URL('../../ui/parts/choice-card.css', import.meta.url), 'utf8')
+  document.head.appendChild(style)
+  await openHere('claude', { models: NO_MINIMAX })
+  const v = await mount()
+  try {
+    const row = [...v.box.querySelectorAll('.asn-choice')].find(r => r.querySelector('.asn-choice-lb').textContent === 'MiniMax')
+    const opacity = el => getComputedStyle(el).opacity || '1'
+    assert.deepEqual([row, row.querySelector('.asn-choice-ic'), row.querySelector('.asn-choice-lb'), row.querySelector('.asn-why')].map(opacity), ['1', '.55', '.55', '1'])
+  } finally { v.done(); style.remove(); await close() }
+})
+
 test('#6596 選著的那家查完才知道開不了：改選第一個能選的，不停在灰的那一列', async () => {
   await openHere('minimax', { models: [], done: false })
   const v = await mount()
