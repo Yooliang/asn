@@ -89,10 +89,10 @@ async fn kill_whole_tree(child: &mut tokio::process::Child, pid: Option<u32>) {
     let _ = child.start_kill();
 }
 
-/// 跑一次指令，成功（結束碼 0）回文字。逾時、輸出過大、讀壞時整棵程序樹被結束（`kill_on_drop` 只是最後一道保險）
 pub async fn run(spec: Spawn, timeout: Duration) -> Result<String, RunFail> {
     use crate::nowin::NoWindow;
-    let mut cmd = tokio::process::Command::new(&spec.program);
+    let program = crate::agent_setup::agy_install::launchable_async(spec.program.clone()).await.map_err(RunFail::Spawn)?;
+    let mut cmd = tokio::process::Command::new(&program);
     cmd.no_window().args(&spec.args);
     if let Some(cwd) = &spec.cwd {
         cmd.current_dir(cwd);

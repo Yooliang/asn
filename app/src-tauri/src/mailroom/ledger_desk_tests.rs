@@ -150,3 +150,19 @@ fn 清單_幾則新的_幾則待處理_最新一則不挑系統說明_一個壞�
     let r1 = ok(ledger_list(&d.ledger, A))["rooms"][1].clone();
     assert_eq!((&r1["fresh"], &r1["todo"]), (&json!(0), &json!(0)));
 }
+
+#[test]
+fn _5162_問回過了沒_照位置讀_讀不到的對話列出來_不當成回過() {
+    let d = desk();
+    let w = d.writer();
+    d.with_letters(&w, 2);
+    ok(d.mark(A, json!({"step": "replied", "by": "reply", "seqs": [1]}), T0));
+    let asks = json!([
+        {"id": "x1", "room": "r1", "member": A, "seq": 1},
+        {"id": "x2", "room": "r1", "member": A, "seq": 2},
+        {"id": "x3", "room": "r9", "member": A, "seq": 1},
+    ]);
+    let got = ok(ledger_replied(&d.ledger, &asks));
+    assert_eq!(got["replied"], json!(["x1"]));
+    assert_eq!((got["unread"].as_array().unwrap().len(), &got["unread"][0]["room"]), (1, &json!("r9")));
+}

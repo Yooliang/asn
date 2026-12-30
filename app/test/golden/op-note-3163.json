@@ -41,6 +41,7 @@
     { "kind": "allow_always", "label": "Yes, and don't ask again for this command", "code": "ask_allowed_always" },
     { "kind": "allow_always", "label": "Yes, I trust this folder", "code": "ask_allowed_always" },
     { "kind": "allow_always", "label": "Yes, manually approve edits", "code": "ask_allowed" },
+    { "kind": "allow_always", "label": "Yes, add it", "code": "ask_allowed" },
     { "kind": "allow_always", "label": "No, exit", "code": null },
     { "kind": "allow_always", "label": "Yesterday's quota", "code": null },
     { "kind": "allow_always", "label": "Stop and wait for limit to reset", "code": null },

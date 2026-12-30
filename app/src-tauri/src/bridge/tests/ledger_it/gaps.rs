@@ -75,7 +75,7 @@ async fn _5162_群組點名還沒回話就重開_第一次又送不進去_留著
         for i in 1..=3 {
             h.core.pull("poll", T0 + 60_000 + i).await;
         }
-        assert_eq!((times(&h.said(), " #5 id="), times(&h.said(), " #7 id=")), (1, 1), "帳本 {on}：{:?}", h.said());
+        assert_eq!((times(&h.said(), "\n序號：#5\n"), times(&h.said(), "\n序號：#7\n")), (1, 1), "帳本 {on}：{:?}", h.said());
     }
 }
 
@@ -254,7 +254,7 @@ async fn _5162_看不到的前文裡_寄給他的信和點名都不會被交出(
     h.fr.say(4, letter(4, json!({})));
     h.core.pull("poll", T0 + 2).await;
     let handed: Vec<usize> = (1..=4).map(|n| times(&h.said(), &format!("id={} ", uid(n)))).collect();
-    assert_eq!((handed, times(&h.said(), " #3 id="), times(&h.said(), " #7 id=")), (vec![0, 0, 1, 1], 0, 1), "{:?}", h.said());
+    assert_eq!((handed, times(&h.said(), "\n序號：#3\n"), times(&h.said(), "\n序號：#7\n")), (vec![0, 0, 1, 1], 0, 1), "{:?}", h.said());
     assert!(!h.core.log.has("not usable"));
 }
 
@@ -385,7 +385,7 @@ async fn _5162_同名兩個視窗擋著時_排在後面又不用通知的那則_
         std::fs::remove_file(h.sessions.path().join("5010.json")).unwrap();
         h.core.refresh_roster(T0 + 120_000).await;
         h.core.pull("test", T0 + 120_000).await;
-        assert_eq!((times(&h.said(), " #5 id="), times(&h.said(), " #7 id="), h.core.dup_waiting_count()), (1, 0, 0), "帳本 {on}");
+        assert_eq!((times(&h.said(), "\n序號：#5\n"), times(&h.said(), "\n序號：#7\n"), h.core.dup_waiting_count()), (1, 0, 0), "帳本 {on}");
     }
 }
 
@@ -403,7 +403,7 @@ async fn _5162_同名兩個視窗_群組點名留著_只說明一次_剩一個�
         h.core.refresh_roster(T0 + 120_000).await;
         h.core.pull("test", T0 + 120_000).await;
         h.core.pull("test", T0 + 120_001).await;
-        assert_eq!((times(&h.said(), " #5 id="), times(&h.said(), " #7 id=")), (1, 1), "帳本 {on}：{:?}", h.said());
+        assert_eq!((times(&h.said(), "\n序號：#5\n"), times(&h.said(), "\n序號：#7\n")), (1, 1), "帳本 {on}：{:?}", h.said());
         assert_eq!((notices, h.fr.st.lock().unwrap().room_posts.len()), (1, 1), "帳本 {on}");
     }
 }

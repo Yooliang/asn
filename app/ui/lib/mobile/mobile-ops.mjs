@@ -68,16 +68,16 @@ export const viewUpdater = (st, token, currentToken) => v => { if (token === cur
 export const PHONE_HIDDEN_OPS = ['console']
 export const ACP_ONLY_OPS = ['restart', NEW_CHAT_OP]
 export const WHEN_FITS_OPS = [INTERRUPT_OP, 'resume', ...ACP_ONLY_OPS]
-export function phoneOpApplies(key, friend) {
+export function phoneOpApplies(key, friend, ctx = {}) {
   if (PHONE_HIDDEN_OPS.includes(key)) return false
   if (!friend) return true
   const engine = partnerEngine(friend)
-  if (opNeverWorks(key, friend)) return false
+  if (opNeverWorks(key, friend, ctx)) return false
   if (key === INTERRUPT_OP) return mayBeWorking(friend)
   if (key === 'resume') return friend.status === 'offline' && engine !== 'acp'
   if (ACP_ONLY_OPS.includes(key)) return engine === 'acp'
   return true
 }
-export function phoneOpsRows(items, friend = null) {
-  return (items ?? []).filter(i => i && phoneOpApplies(i.key, friend))
+export function phoneOpsRows(items, friend = null, ctx = {}) {
+  return (items ?? []).filter(i => i && phoneOpApplies(i.key, friend, ctx))
 }

@@ -1,13 +1,14 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
+import fs from 'node:fs'
 import path from 'node:path'
 import { ROOT, capsOf, checkContract, gapsOf, loadVendors, readRepoText } from '../helpers/vendor-contract.mjs'
 import { OPS, WAKE_ENGINES, menuItems } from '../../ui/lib/partner/partner-ops.mjs'
 import { machinesByNode } from '../../ui/lib/mobile/mobile-launch.mjs'
 import { launchModelChoices } from '../../ui/lib/launch/model-catalog.mjs'
+import { MUSE_CODE_ENGINE } from '../../ui/lib/partner/partner-vendor.mjs'
 
-const MUSE_CODE_ENGINE = 'muse-code'
 const data = loadVendors()
 const copy = () => structuredClone(data)
 const WORKS = ['done', 'partial']
@@ -119,6 +120,18 @@ test('#1917 叫停：操作還沒接上時沒有一家能寫能用；接上之�
     const done = capsOf(data, vendor, 'local').interrupt.status === 'done'
     if (pending || !item?.ok) assert.equal(done, false, `${vendor} 的「interrupt」：畫面上按不動，不能寫能用`)
   }
+})
+
+const HANDOVER_HOME = ['handover.rs', 'handoff_ask.rs', 'handoff_wait.rs']
+const asksForHandoff = files => files.filter(([name, text]) => !HANDOVER_HOME.includes(name) && /\b(?:ask_handoff_text|wait_for_handoff|HANDOFF_DETAIL_RULES)\b/.test(text)).map(([name]) => name)
+
+test('#1917 換班的流程只有一份：Claude 也走 handover_with；請前任寫交接的話、等它寫完，整個資料夾別處都不另寫', () => {
+  const dir = 'app/src-tauri/src/bridge/partner_ops'
+  assert.match(code(`${dir}/handover.rs`), /self\.handover_with\(op, &ClaudeSide/)
+  const files = fs.readdirSync(path.join(ROOT, dir)).filter(f => f.endsWith('.rs') && !f.endsWith('_tests.rs') && f !== 'tests.rs').map(f => [f, code(`${dir}/${f}`).replace(/^\s*\/\/.*$/gm, '')])
+  assert.ok(files.length > 20)
+  assert.deepEqual(asksForHandoff(files), [])
+  assert.deepEqual(asksForHandoff([...files, ['codex_new.rs', 'self.wait_for_handoff(op, t, path)']]), ['codex_new.rs'])
 })
 
 test('#1917 說明寫的版本和項目數，跟定義檔一樣', () => {

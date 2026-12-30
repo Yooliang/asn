@@ -4,7 +4,7 @@ use super::*;
 const WHO: &str = "T~T-視窗甲";
 
 fn seqs(h: &H) -> Vec<u64> {
-    h.said().iter().filter_map(|t| t.split("from=W/W-政策 #").nth(1)?.split(' ').next()?.parse().ok()).collect()
+    h.said().iter().filter_map(|t| t.split("\n序號：#").nth(1)?.lines().next()?.parse().ok()).collect()
 }
 
 fn cursor(h: &H) -> Option<u64> {
