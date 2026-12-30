@@ -127,6 +127,7 @@ fn _2479_l1_程序對到終端看暗號與服務_兩個同名窗格各認各的_
     }
 }
 
+mod agy { include!("term_ident_agy_tests.rs"); }
 #[test]
 fn _2479_認到的代號記到程序所在的那一列_一位只記一列_有存檔() {
     let (d, svc) = service();
