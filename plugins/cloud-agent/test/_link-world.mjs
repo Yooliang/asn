@@ -2,6 +2,7 @@ import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import { spawn } from 'node:child_process'
+import { pathToFileURL } from 'node:url'
 import worker, { AccountLink } from '../../../cloudflare/relay-proxy/worker.js'
 import { LINK_INTERNAL_SECRET_ENV, LINK_INTERNAL_URL_ENV } from '../../../supabase/functions/_shared/link_internal.ts'
 import { handleLinkToken, LINK_ACCOUNT_FN, LINK_SECRET_ENV } from '../../../supabase/functions/_shared/link_token.ts'
@@ -165,7 +166,7 @@ export async function linkWorld({ env = {}, args = [], omit = [], edit = {}, bel
   fs.writeFileSync(file('offline.mjs'), OFFLINE_SITE)
   w.start = () => {
     const full = cleanEnv({ ASN_CLOUD_HOME: w.home, ASN_RELAY_URL: w.st.url, ASN_RELAY_ID: NODE.id, ASN_RELAY_KEY: FAKE_KEY, ASN_RECV_POLL_MS: '60000', ...(bell ? { ASN_RELAY_ANON_KEY: 'fake-anon' } : {}), ...env })
-    w.child = spawn(process.execPath, [...args, '--import', file('offline.mjs'), file('recv.mjs')], { env: full, stdio: 'ignore', windowsHide: true })
+    w.child = spawn(process.execPath, [...args, '--import', pathToFileURL(file('offline.mjs')).href, file('recv.mjs')], { env: full, stdio: 'ignore', windowsHide: true })
   }
   w.stop = async () => { const c = w.child; w.child = null; if (!c || c.exitCode !== null) return; const gone = new Promise(r => c.on('exit', r)); c.kill(); await gone }
   w.close = async () => { await w.stop(); for (const c of w.conns) c.drop(); await w.st.close(); freeFetch(); fs.rmSync(w.home, { recursive: true, force: true }) }

@@ -43,4 +43,3 @@ test('#1918 實跑：套用前 gemini 被擋；套用後自報、核准、綁定
   await start(db, 4, 'muse', 'me@example.test')
   assert.equal((await approve(db, 4, 'muse', 'me@example.test')).bind_vendor, 'muse')
 })
-
