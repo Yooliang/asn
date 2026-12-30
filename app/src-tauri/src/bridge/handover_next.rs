@@ -1,7 +1,3 @@
-//! 換班接到一半的紀錄（asn#3070）：開新視窗**之前**記下「這位夥伴的舊對話接到哪段新對話」。
-//! 接回名單（known-partners.json）只由收發橋掃名單時更新、整份從記憶體覆寫，橋沒掃到就重開機時還是舊對話，所以另存一個小檔。
-//! 「新視窗上工了沒」看新對話的紀錄檔在不在（Claude 收到第一句話才寫出），不讀內文、不看名字。
-//! 橋把新對話記進接回名單之後就刪；超過 7 天不認。
 use super::engines::pi_session;
 use crate::bridge::known::KnownEntry;
 use crate::partner::id::{PartnerId, SessionId};

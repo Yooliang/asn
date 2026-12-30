@@ -3411,7 +3411,7 @@ fn 對話編號像不像_pi() {
 #[test]
 fn pi_喚醒_還沒講過話_說沒有紀錄檔_不說壞掉() {
     let r = rig(Opt::default());
-    put_pi_file(&r, SID_A, SID_A); // sessions 資料夾在，只是沒有這個編號
+    put_pi_file(&r, SID_A, SID_A);
     *r.env.cfg.lock().unwrap() = Ok(pi_adopt_cfg(&r));
     let res = resume(&r, "Pi妹妹", SID_PI);
     assert_eq!((res.status, res.detail.as_str()), ("failed", super::engines::pi_session::never_talked()));
