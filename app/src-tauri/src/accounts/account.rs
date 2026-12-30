@@ -91,7 +91,7 @@ pub fn drop_old_skip(data_dir: &Path, shot: bool) {
     if shot {
         return;
     }
-    match std::fs::remove_file(data_dir.join(OLD_SKIP_FILE)) {
+    match std::fs::remove_file(crate::own_data::shared(data_dir).join(OLD_SKIP_FILE)) {
         Err(e) if e.kind() != std::io::ErrorKind::NotFound => elog!("[ASN] 舊的登入設定清不掉：{e}"),
         _ => {}
     }
@@ -143,7 +143,7 @@ fn clean_name(raw: Option<String>) -> String {
 }
 
 pub fn load_or_create_device_id(data_dir: &Path) -> Result<String, String> {
-    let f = data_dir.join("device_id");
+    let f = crate::own_data::shared(data_dir).join("device_id");
     if let Ok(s) = std::fs::read_to_string(&f) {
         let s = s.trim();
         if s.len() >= 16 && s.len() <= 64 && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') {

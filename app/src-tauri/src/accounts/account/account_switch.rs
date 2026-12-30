@@ -1,6 +1,7 @@
 use super::{bind_this, create_node, created, ctx, restart_now, restrict_file, with_restart_result, write_node_files, BindOutcome, CallErr};
 use crate::auth::AuthState;
 use crate::{identity, App};
+use crate::own_data::shared;
 use crate::settings::atomic;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -47,11 +48,11 @@ fn drop_file(file: &Path) -> std::io::Result<()> {
 }
 
 pub fn blocked(data_dir: &Path) -> bool {
-    read::<Owner>(&data_dir.join(OWNER_FILE)) == Some(Owner::Other)
+    read::<Owner>(&shared(data_dir).join(OWNER_FILE)) == Some(Owner::Other)
 }
 
 fn forget(data_dir: &Path) -> Result<(), String> {
-    drop_file(&data_dir.join(OWNER_FILE)).map_err(|e| format!("清不掉設定：{e}"))
+    drop_file(&shared(data_dir).join(OWNER_FILE)).map_err(|e| format!("清不掉設定：{e}"))
 }
 
 pub fn held(data_dir: &Path, auth: &AuthState) -> bool {
@@ -78,11 +79,11 @@ pub async fn settle<F: Future<Output = ()>>(data_dir: &Path, auth: &AuthState, b
 }
 
 fn last_is_other(data_dir: &Path, who: &str) -> bool {
-    matches!(read::<Owner>(&data_dir.join(OWNER_FILE)), Some(Owner::Mine { who: last }) if last != who)
+    matches!(read::<Owner>(&shared(data_dir).join(OWNER_FILE)), Some(Owner::Mine { who: last }) if last != who)
 }
 
 pub fn after_claim(data_dir: &Path, who: &str, r: Result<Value, CallErr>) -> Result<BindOutcome, String> {
-    let file = data_dir.join(OWNER_FILE);
+    let file = shared(data_dir).join(OWNER_FILE);
     match &r {
         Ok(_) => save(&file, &Owner::Mine { who: who.into() })?,
         Err(e) if e.code == "already_claimed" => save(&file, &Owner::Other)?,
@@ -96,7 +97,7 @@ pub fn after_claim(data_dir: &Path, who: &str, r: Result<Value, CallErr>) -> Res
 }
 
 pub fn begin(data_dir: &Path, from: &str, to: &str, write_node: impl FnOnce() -> Result<(), String>) -> Result<(), String> {
-    let file = data_dir.join(SWITCH_FILE);
+    let file = shared(data_dir).join(SWITCH_FILE);
     save(&file, &Switch { from: from.into(), to: to.into() })?;
     if let Err(e) = write_node() {
         if let Err(left) = drop_file(&file) {
@@ -108,7 +109,7 @@ pub fn begin(data_dir: &Path, from: &str, to: &str, write_node: impl FnOnce() ->
 }
 
 pub fn finish_at_startup(data_dir: &Path, relay_home: &Path, node: &str) {
-    let file = data_dir.join(SWITCH_FILE);
+    let file = shared(data_dir).join(SWITCH_FILE);
     let Some(s) = read::<Switch>(&file) else { return };
     if s.to == node && s.from != node && identity::valid_id(&s.from) {
         let left = clear(data_dir, relay_home, &s.from);

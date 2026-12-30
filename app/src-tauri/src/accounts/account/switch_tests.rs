@@ -194,3 +194,20 @@ fn 有東西刪不掉_記號留著下次開啟再刪_連結只拿掉連結本身
     assert_eq!(names(d).len(), 0);
     assert!(h.join("別處/照片.jpg").exists());
 }
+
+#[test]
+fn _9041_個人的檔搬家之後_記號寫在原位_換人時原位和搬過去的都清掉() {
+    let (d, h) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (at, h) = (d.path(), h.path());
+    let own = h.join("machine-old1/desktop");
+    put(at, "asn-chats.json");
+    put(&own, "asn-chats.json");
+    put(h, "machine-new1/desktop/asn-me.json");
+    crate::own_data::pair(&own, at);
+    after_claim(&own, "乙", refused("already_claimed")).unwrap();
+    assert!(blocked(&own) && blocked(at) && !own.join(OWNER_FILE).exists());
+    begin(&own, "old1", "new1", || Ok(())).unwrap();
+    finish_at_startup(at, h, "new1");
+    assert_eq!((names(at).len(), names(h)), (0, vec!["machine-new1".to_string()]));
+    assert!(h.join("machine-new1/desktop/asn-me.json").exists());
+}
