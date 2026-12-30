@@ -202,7 +202,7 @@ fn dsh_1918_使用者自己開的列得進名單_沒有終端畫面的標背景(
         scan(&[ProcInfo { pid: 7, ppid: 1, exe: v[0].clone(), cmdline: v, start_secs: None, light: false }], 999).first().map(|a| a.name())
     };
     let back = Some("deepseek #7（背景）".to_string());
-    for args in [&["web"][..], &["headless", "跑測試"], &["--profile", "web"], &["--profile=headless", "跑測試"], &["--profile", "acp"]] {
+    for args in [&["web"][..], &["headless", "跑測試"], &["--profile", "web"], &["--profile=headless", "跑測試"], &["--profile", "acp"], &["sdk"], &["--profile=sdk-minimal"]] {
         assert_eq!(one(&[&["node.exe", script], args].concat()), back, "{args:?}");
     }
     assert_eq!(one(&["dsh", "tui"]), Some("deepseek #7（前景）".to_string()));

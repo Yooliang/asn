@@ -101,7 +101,7 @@ fn exe_stem(exe: &str) -> String {
     base
 }
 
-const RUNTIMES: &[&str] = &["node", "nodejs", "mainthread", "bun", "deno", "python", "python3", "py"];
+const RUNTIMES: &[&str] = &["node", "nodejs", "mainthread", "node-mainthread", "bun", "deno", "python", "python3", "py"];
 
 pub fn is_candidate_exe(exe: &str) -> bool {
     let s = exe_stem(exe);
@@ -116,7 +116,7 @@ fn engine_of_name(stem: &str) -> Option<&'static str> {
         "gemini" => "gemini",
         "agy" => "gemini",
         "grok" => "grok",
-        "mcode" => "minimax",
+        "mcode" | "minimax-code" => "minimax",
         "dsh" => "deepseek",
         _ => return None,
     })
