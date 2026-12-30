@@ -12,8 +12,8 @@ const SURFACES = ['context', 'panel', 'more', 'phone']
 const stop = (f, surface, c = ctx) => buildPartnerMenu(f, c, surface).find(i => String(i.key).replace(/^p:/, '') === 'interrupt')
 const item = (f, c = ctx) => menuItems(f, c).find(i => i.key === 'interrupt')
 
-test('#7962 背景的 Gemini、Grok 正在做事時，電腦、手機、網頁四個選單入口都有「停下這一輪」而且按得下去', () => {
-  for (const engine of ['gemini', 'grok']) {
+test('#7962 背景的 Gemini、Grok 和 pi 視窗正在做事時，電腦、手機、網頁四個選單入口都有「停下這一輪」而且按得下去', () => {
+  for (const engine of ['gemini', 'grok', 'pi']) {
     for (const status of ['busy', 'away', 'unknown']) {
       for (const s of SURFACES) {
         const row = stop(F(engine, status), s)
@@ -26,14 +26,14 @@ test('#7962 背景的 Gemini、Grok 正在做事時，電腦、手機、網頁�
 
 test('#7962 沒在做事時選單不列；資料裡的說明是「不用停」', () => {
   for (const status of ['online', 'idle', 'offline', 'stopped', 'quota', 'login-required', undefined]) {
-    for (const s of SURFACES) assert.equal(stop(F('gemini', status), s), undefined, `${status} ${s}`)
-    assert.equal(item(F('gemini', status)).ok, false)
+    for (const s of SURFACES) for (const engine of ['gemini', 'pi']) assert.equal(stop(F(engine, status), s), undefined, `${engine} ${status} ${s}`)
+    for (const engine of ['gemini', 'pi']) assert.equal(item(F(engine, status)).ok, false)
   }
-  assert.equal(item(F('gemini', 'idle')).reason, '它現在沒有在做事，不用停')
+  for (const engine of ['gemini', 'pi']) assert.equal(item(F(engine, 'idle')).reason, '它現在沒有在做事，不用停')
 })
 
-test('#7962 還停不了的（Claude、pi）忙碌時變灰並說怎麼辦，說明 20 字內不截斷', () => {
-  for (const [engine, why] of [['claude', '請在它的終端畫面按 Esc 停下'], ['pi', 'pi 視窗還不能從這裡停下']]) {
+test('#7962 還停不了的（Claude）忙碌時變灰並說怎麼辦，說明 20 字內不截斷', () => {
+  for (const [engine, why] of [['claude', '請在它的終端畫面按 Esc 停下']]) {
     for (const s of SURFACES) {
       const row = stop(F(engine, 'busy'), s)
       assert.deepEqual([row.ok, row.reason], [false, why], `${engine} ${s}`)
