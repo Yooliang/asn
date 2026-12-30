@@ -217,7 +217,7 @@ export function menuItems(friend, ctx = {}) {
 
 function itemReason(key, friend, engine, offline, ctx) {
   if (key === 'handover' && isAdoptable(friend)) return gateReason(key, friend, ctx)
-  if (isProcessEntry(friend)) return PROCESS_WHY   //本機程序條目：一律只能顯示，不看引擎種類（絕不說雲端）
+  if (isProcessEntry(friend)) return PROCESS_WHY
   if (engine === 'cloud') return cloudReason(key, friend, offline, ctx)
   if (engine === 'other') return REASON.otherEngine
   const label = OP_LABEL[key]
