@@ -124,3 +124,85 @@ fn _5465_命令列有略過確認的旗標_仍以命令列為準() {
     assert!(argv.iter().any(|a| a == "--dangerously-skip-permissions"), "{argv:?}");
     assert!(!argv.iter().any(|a| a == "--permission-mode"), "{argv:?}");
 }
+
+fn leaves_behind(c: &Case, mode: &str) {
+    let dir = c.r.projects.join(project_dir_name(&c.r.work.to_string_lossy()));
+    let file = dir.join("sid-220.jsonl");
+    *c.r.os().last_words.lock().unwrap() = Some((file, format!("{{\"type\":\"permission-mode\",\"permissionMode\":\"{mode}\",\"sessionId\":\"sid-220\"}}\n")));
+}
+
+#[test]
+fn _9114_換過模式還沒講話就接手_claude_關掉時才寫下的模式也算() {
+    let c = case();
+    plain_cmd(&c);
+    modes(&c, &["auto"]);
+    leaves_behind(&c, "plan");
+    let v = run(&c);
+    let argv = launched(&c, &v);
+    assert_eq!(perm_args_from_argv(&argv), ["--permission-mode", "plan"], "{argv:?}");
+    assert_eq!(v["note"], "", "{v}");
+    assert!(v["manual"].as_str().unwrap().contains("plan"), "{v}");
+}
+
+#[test]
+fn _9114_關掉時換成手動_不再帶原本讀到的自動() {
+    let c = case();
+    plain_cmd(&c);
+    modes(&c, &["auto"]);
+    leaves_behind(&c, "default");
+    let v = run(&c);
+    assert!(perm_args_from_argv(&launched(&c, &v)).is_empty(), "{v}");
+    assert_eq!(v["note"], "", "{v}");
+}
+
+#[test]
+fn _9114_新的沒開起來_給的指令也帶關掉時才寫下的模式() {
+    let c = case();
+    plain_cmd(&c);
+    modes(&c, &["auto"]);
+    leaves_behind(&c, "plan");
+    *c.r.env.launch_err.lock().unwrap() = Some(("終端服務沒回應".into(), false));
+    let v = run(&c);
+    assert_eq!((v["ok"].as_bool(), v["stage"].as_str(), v["closed"].as_bool()), (Some(false), Some("launch"), Some(true)), "{v}");
+    let manual = v["manual"].as_str().unwrap();
+    assert!(manual.contains("plan") && !manual.contains("auto"), "{v}");
+}
+
+#[test]
+fn _9114_命令列指定過模式_照命令列開_跟對話紀錄不一樣就說明() {
+    let (kept, bypass) = ("和這個視窗開啟時指定的不一樣", "做事之前不會先問你");
+    for (flags, last, told) in [
+        (vec!["--permission-mode", "acceptEdits"], "plan", kept),
+        (vec!["--permission-mode=acceptEdits"], "acceptEdits", ""),
+        (vec!["--permission-mode", "manual"], "default", ""),
+        (vec!["--dangerously-skip-permissions"], "plan", bypass),
+        (vec!["--dangerously-skip-permissions"], "bypassPermissions", ""),
+    ] {
+        let c = case();
+        let mut args = args_of(&c);
+        args.retain(|a| a != "--dangerously-skip-permissions");
+        args.splice(1..1, flags.iter().map(|f| f.to_string()));
+        set_cmd(&c.r, &args);
+        leaves_behind(&c, last);
+        let v = run(&c);
+        let argv = launched(&c, &v);
+        assert_eq!(perm_args_from_argv(&argv), perm_args_from_argv(&args), "{argv:?}");
+        let note = v["note"].as_str().unwrap();
+        assert!(note.contains(told), "{flags:?} {last}：{v}");
+        assert_eq!(note.is_empty(), told.is_empty(), "{flags:?} {last}：{v}");
+    }
+}
+
+#[test]
+fn _9114_強制結束來不及寫_紀錄是上一次留下的_不說成後來換過() {
+    let c = case();
+    let mut args = args_of(&c);
+    args.retain(|a| a != "--dangerously-skip-permissions");
+    args.splice(1..1, ["--permission-mode".to_string(), "acceptEdits".to_string()]);
+    set_cmd(&c.r, &args);
+    modes(&c, &["plan"]);
+    let v = run(&c);
+    assert_eq!(perm_args_from_argv(&launched(&c, &v)), ["--permission-mode", "acceptEdits"]);
+    let note = v["note"].as_str().unwrap();
+    assert!(note.contains("對話紀錄裡最後的權限模式") && !note.contains("換過"), "{v}");
+}

@@ -38,6 +38,7 @@ struct FakeOs {
     mux_sess: Mutex<HashMap<u32, String>>,
     mux_stopped: Mutex<Vec<String>>,
     slept: std::sync::atomic::AtomicU64,
+    last_words: Mutex<Option<(PathBuf, String)>>,
 }
 
 impl Os for FakeOs {
@@ -64,6 +65,10 @@ impl Os for FakeOs {
         self.terminated.lock().unwrap().push(pid);
         if !self.immortal.lock().unwrap().contains(&pid) {
             self.alive.lock().unwrap().remove(&pid);
+            if let Some((file, words)) = self.last_words.lock().unwrap().take_if(|_| pid == 220) {
+                let said = std::fs::read_to_string(&file).unwrap() + &words;
+                std::fs::write(file, said).unwrap();
+            }
         }
         Ok(())
     }
@@ -463,6 +468,7 @@ fn rig(o: Opt) -> Rig {
         mux_sess: Mutex::new(HashMap::new()),
         mux_stopped: Mutex::new(Vec::new()),
         slept: std::sync::atomic::AtomicU64::new(0),
+        last_words: Mutex::new(None),
     });
     let env = Arc::new(FakeEnv {
         os,

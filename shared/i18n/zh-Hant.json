@@ -290,6 +290,8 @@
   "settings.security_save_failed": "這項設定沒有存成，請稍後再試。",
   "settings.security_unread": "這項設定暫時讀不到，請稍後再試。",
   "settings.security_web_note": "其他項目請在手機或電腦 ASN 的設定裡改。",
+  "takeover.mode_kept": "對話紀錄裡最後的權限模式，和這個視窗開啟時指定的不一樣。新的視窗照開啟時指定的開，請看它的終端最底下那一行，需要的話再自己切換。",
+  "takeover.mode_kept_bypass": "這個視窗開啟時指定了「略過所有確認」，新的視窗也照這樣開，做事之前不會先問你。要換別的模式，請到它的終端按 Shift＋Tab。",
   "update.available_closed": "有新版 {version}，按「立即檢查」就會再出現「更新」",
   "update.failed_closed": "上次更新失敗，按「立即檢查」再試一次",
   "update.not_sent_retry": "沒有送出，重試",
