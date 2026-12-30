@@ -9,6 +9,11 @@ pub struct Asides {
     tasks: Vec<(String, Job)>,
     now: Option<Job>,
     unsaid: Option<Job>,
+    open: Vec<String>,
+}
+
+pub fn stopped_text(shown: &str) -> String {
+    crate::i18n::text("zh-Hant", "partner.background_lost", &[("name", shown)])
 }
 
 impl Asides {
@@ -31,9 +36,15 @@ impl super::St {
 
 impl Worker {
     pub(super) fn tell_stopped(&self, job: &Job) {
-        let text = crate::i18n::text("zh-Hant", "partner.background_lost", &[("name", self.i.cfg.name.as_str())]);
+        let text = stopped_text(self.i.cfg.name.as_str());
         if self.i.events.send(EngineEvent::Later { from: self.i.cfg.name.clone(), id: job.id.clone(), text }).is_err() {
             self.log(format!("nobody was told that background work stopped id={}", job.id));
+        }
+    }
+
+    fn tell_open(&self, id: &str, on: bool) {
+        if self.i.events.send(EngineEvent::Background { id: id.into(), on }).is_err() {
+            self.log(format!("unfinished background work was not noted down id={id} on={on}"));
         }
     }
 
@@ -69,6 +80,17 @@ impl Worker {
                     self.log("定時工作是誰交代的沒有記到");
                 }
             }
+            Aside::Left(tasks) => {
+                let mut open: Vec<String> = vec![];
+                for j in tasks.iter().filter_map(|t| s.asides.asked(t)) {
+                    if !j.no_reply && !open.contains(&j.id) {
+                        open.push(j.id);
+                    }
+                }
+                let before = std::mem::replace(&mut s.asides.open, open.clone());
+                before.iter().filter(|id| !open.contains(id)).for_each(|id| self.tell_open(id, false));
+                open.iter().filter(|id| !before.contains(id)).for_each(|id| self.tell_open(id, true));
+            }
             Aside::Lost(tasks) => {
                 let mut told: Vec<Job> = vec![];
                 for j in tasks.iter().filter_map(|t| s.asides.asked(t)) {
@@ -77,12 +99,15 @@ impl Worker {
                     }
                 }
                 s.asides.tasks.retain(|(t, _)| !tasks.contains(t));
+                let (shut, open): (Vec<String>, Vec<String>) = std::mem::take(&mut s.asides.open).into_iter().partition(|id| told.iter().any(|j| j.id == *id));
+                s.asides.open = open;
                 let current = s.running_job.as_ref().map(|r| r.id.clone());
                 let (mine, others): (Vec<Job>, Vec<Job>) = told.into_iter().partition(|j| Some(&j.id) == current.as_ref());
                 s.asides.unsaid = mine.into_iter().next().or(s.asides.unsaid.take());
                 drop(s);
                 self.log(format!("background work ended with the process: {} tasks, {} other senders to tell", tasks.len(), others.len()));
                 others.iter().for_each(|j| self.tell_stopped(j));
+                shut.iter().for_each(|id| self.tell_open(id, false));
             }
             Aside::Said { task, text } => {
                 let job = s.asides.asked(&task);

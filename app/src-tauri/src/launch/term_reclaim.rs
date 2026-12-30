@@ -364,7 +364,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         let ended_code = std::cell::Cell::new(None::<i32>);
         let probes = std::cell::RefCell::new(BTreeMap::<u64, PaneProbe>::new());
         let ended = |p: &wezterm::PaneInfo| {
-            let seen = crate::launch::cli_gate::routine(|| w.pane_probe(&sock, p.pane_id, term.exit_nonce.as_deref()));
+            let seen = crate::launch::cli_gate::routine(|| w.pane_probe(&sock, p.pane_id, term.exit_nonce.as_deref().filter(|_| super::open_wait::is_partner_window(&term.profile, &term.kind))));
             probes.borrow_mut().insert(p.pane_id, seen);
             if let PaneProbe::Exited(code) = seen {
                 if pane_is_ours(&term.id, p) {
