@@ -66,9 +66,9 @@ export function createPiLogins({ providers, login, reactive = x => x, errorText 
     } catch (e) {
       s.failed = true
       log('pi login check failed', e)
-    } finally { running = null }
+    }
   }
-  const ask = force => (running ??= query(force))
+  const ask = force => (running ??= query(force).finally(() => { running = null }))
   const readNow = async force => {
     if (s.reading) return
     s.reading = true
