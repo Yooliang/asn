@@ -59,6 +59,7 @@ impl Core {
             .filter(|p| self.is_respond(p.target_id.as_ref()) && !p.replied && (p.state == State::Waiting || (p.state == State::Notified && p.t >= from)))
             .cloned()
             .collect();
+        self.ledger_replied(&open.iter().map(|p| p.id.clone()).collect::<Vec<_>>()).await;
         for p in open {
             if (p.room.is_some() && !rooms) || self.respond_answered(&p) {
                 continue;

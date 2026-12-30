@@ -109,7 +109,7 @@ impl Core {
     }
 
     pub(super) fn replied_directly(&self, id: &str) -> bool {
-        self.cfg.work_dir.join("replied").join(id).exists()
+        self.cfg.work_dir.join("replied").join(id).exists() || self.ledger.replied.contains(id)
     }
 
     pub(super) fn sent_to_sender(&self, p: &Pending) -> bool {
