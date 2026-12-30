@@ -45,7 +45,7 @@ async function mountVendors() {
   document.body.appendChild(box)
   const app = Vue.createApp({
     components: { 'asn-choice-group': AsnChoiceGroup, 'asn-choice-card': AsnChoiceCard },
-    setup: () => ({ partnerDlg: dlg.partnerDlg, dlgVendors: dlg.dlgVendors, pickPartnerModel: dlg.pickPartnerModel, vendorLoginGo: dlg.vendorLoginGo, startVendorLogin: dlg.startVendorLogin }),
+    setup: () => ({ ...dlg }),
     template: vendorBlock(),
   })
   app.mount(box)

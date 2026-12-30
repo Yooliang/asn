@@ -76,7 +76,7 @@ import {
 } from './launch-state.mjs'
 import { listScreen } from './list-screen.mjs'
 import {
-  closeLaunchPicker, dlgLoginOut, dlgModels, dlgVendors, launchDeviceRowsList, launchPicker, launchPickerKey,
+  closeLaunchPicker, dlgLoginOut, dlgModels, launchDeviceRowsList, launchPicker, launchPickerKey,
   openPartnerDlg, partnerDlg, partnerModels, pickPartnerModel, vendorLoginPorts
 } from './partner-dialog.mjs'
 import { buddyMenu, buddyModel, buddyModelBtn, closeBuddyMenu, closeRoomMenu, roomMenu } from './buddy-menu.mjs'
@@ -439,11 +439,6 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
     }, { immediate: true })
     vendorLoginPorts.account = async t => { if (t.local) return accounts.refresh(); await loginAsk.start(t.node); await accounts.loadReports([t.node]) }
     vendorLoginPorts.accountIn = t => (t.local || loginAsk.confirmed(t.node)) && vendorStatesOf(deviceTree.value.find(d => d.key === t.node))[t.id] === STATE.LOGGED_IN
-    watch(dlgVendors, rows => {
-      if (!partnerDlg.open || !partnerDlg.node) return
-      const cur = rows.find(m => m.id === partnerDlg.vendor)
-      if (cur?.disabled) { const f = rows.find(m => !m.disabled); if (f) pickPartnerModel(f) }
-    })
     const otherDeviceNodes = () => launchDeviceRowsList.value.map(d => d.key).filter(k => k && k !== info.node).slice(0, 20)
     watch(() => otherDeviceNodes().join(','), () => {
       const missing = otherDeviceNodes().filter(k => !accounts.state.reports[k])
