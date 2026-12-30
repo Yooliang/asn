@@ -39,10 +39,11 @@ impl Inner {
     }
 
     pub(super) fn park(self: &Arc<Self>, letter: Letter) {
-        self.ctx.log(format!("codex: handing over, mail held id={} -> {}", letter.id, letter.to));
+        let told = format!("codex: handing over, mail held id={} -> {}", letter.id, letter.to);
         let thread = letter.thread.clone();
         let first = !self.waiting_for(&thread);
         self.parked.lock().unwrap().push(letter);
+        self.ctx.log(told);
         if !first {
             return;
         }
