@@ -37,9 +37,9 @@ fn 同一封信第二次寫交付記錄_時間不變() {
 async fn 收發室代寄回信後_交付記錄那邊問得到已回_等待清掉也一樣() {
     let mut h = harness(&[("T-乙", "idle")]).await;
     h.forward(mail(1, json!({})), T0 + 1000).await;
-    assert_eq!(answer(h.work.path(), &uid(1), &[]), Answer::Open);
+    assert_eq!(answer(h.work.path(), &Default::default(), &uid(1), &[]), Answer::Open);
     h.core.on_reply("T-乙", "收到了", Some(uid(1))).await;
-    assert_eq!(answer(h.work.path(), &uid(1), &[]), Answer::Replied, "只剩交付記錄時也要答已回");
+    assert_eq!(answer(h.work.path(), &Default::default(), &uid(1), &[]), Answer::Replied, "只剩交付記錄時也要答已回");
 }
 
 #[tokio::test]
@@ -52,7 +52,7 @@ async fn 視窗改名後用新名寄信給原寄件人_問得到已回() {
     assert_eq!((d.target.as_str(), d.t0), ("T-丙", T0 + 1000), "收件名跟著改、交付時間不動");
     std::fs::create_dir_all(h.work.path().join("sent")).unwrap();
     std::fs::write(h.work.path().join("sent").join(crate::bridge::core::sent_mark_name("T-丙", "W", "W-政策")), (T0 + 3000).to_string()).unwrap();
-    assert_eq!(answer(h.work.path(), &uid(1), &[]), Answer::Replied);
+    assert_eq!(answer(h.work.path(), &Default::default(), &uid(1), &[]), Answer::Replied);
 }
 
 #[tokio::test]
