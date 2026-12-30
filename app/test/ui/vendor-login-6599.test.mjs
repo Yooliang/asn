@@ -338,7 +338,7 @@ test('#6599 樣式照真的樣式檔算：尚未登入的字是主色，跟尚�
 
 test('#6599 登入好的那一刻，對話框關了、換了設備、或那一家還是灰的：不替他選', async () => {
   const cases = { 照常: () => {}, 關了: () => { dlg.partnerDlg.open = false }, 換設備: () => { dlg.partnerDlg.node = 'desk3' }, 還是灰的: () => { dlg.dlgLoginOut.value = { claude: true } } }
-  for (const [name, change] of Object.entries(cases)) {
+  for (const [when, change] of Object.entries(cases)) {
     dlg.vendorLoginPorts.account = async () => {}
     dlg.vendorLoginPorts.accountIn = () => { void Promise.resolve().then(() => { dlg.dlgLoginOut.value = {}; change() }); return true }
     const profiles = [{ id: 'claude' }, { id: 'gemini' }]
@@ -348,7 +348,7 @@ test('#6599 登入好的那一刻，對話框關了、換了設備、或那一�
     await Vue.nextTick()
     void dlg.startVendorLogin(dlg.dlgVendors.value.find(m => m.id === 'claude'))
     await settle(); await Vue.nextTick(); await settle()
-    assert.equal(dlg.partnerDlg.vendor, name === '照常' ? 'claude' : 'gemini', name)
+    assert.equal(dlg.partnerDlg.vendor, when === '照常' ? 'claude' : 'gemini', when)
     await closeAll()
   }
 })
