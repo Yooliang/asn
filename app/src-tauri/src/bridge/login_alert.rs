@@ -6,18 +6,14 @@ use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
 use super::alert_key::{self, AlertKey, Windowed};
+use super::roster::Window;
 use crate::partner::id::{DisplayName, PartnerId};
 
-/// 通知紀錄的檔名（在機器資料夾）。只有對話編號（或夥伴代號）和時間；鍵的規則見 alert_key
 pub const LOGIN_FILE: &str = "login-alerts.json";
-/// 同一扇視窗兩次通知至少隔這麼久
 pub const LOGIN_GAP_MS: u64 = 30 * 60_000;
-/// 重開後讀畫面還沒讀完前，視窗不在名單上不代表恢復了：這段時間內不清掉「已通知」
 const RELOAD_KEEP_MS: u64 = 5 * 60_000;
-/// 後台收的視窗名上限（字元數）
 const WINDOW_MAX: usize = 60;
 
-/// 送給後台的視窗名：去掉控制字元、頭尾空白，最長 60 字（後台超過會拒收）。內文由後台寫：「<設備名>：「<視窗名>」Claude 登入過期，要重新登入。」
 pub fn login_window_text(shown: &DisplayName) -> String {
     let clean: String = shown.to_string().chars().filter(|c| !c.is_control()).collect();
     clean.trim().chars().take(WINDOW_MAX).collect()
@@ -29,9 +25,9 @@ pub struct LoginWin {
     pub name: String,
     pub session_id: Option<String>,
     pub partner: Option<PartnerId>,
+    pub pi: Option<String>,
 }
 
-/// 比「是不是同一份要上傳的內容」：代號是記帳用的，不比
 impl PartialEq for LoginWin {
     fn eq(&self, other: &LoginWin) -> bool {
         (&self.name, &self.session_id) == (&other.name, &other.session_id)
@@ -40,11 +36,44 @@ impl PartialEq for LoginWin {
 
 impl LoginWin {
     pub fn new(name: &str, session_id: Option<&str>) -> LoginWin {
-        LoginWin { name: name.to_string(), session_id: session_id.map(String::from), partner: None }
+        LoginWin { name: name.to_string(), session_id: session_id.map(String::from), partner: None, pi: None }
     }
-    /// 這扇視窗是哪位夥伴
     pub fn of(self, partner: Option<PartnerId>) -> LoginWin {
         LoginWin { partner, ..self }
+    }
+    pub fn body(&self) -> Value {
+        let window = login_window_text(&DisplayName::new(&self.name));
+        let Some(provider) = &self.pi else { return json!({ "window": window, "kind": "login", "detail": Value::Null, "tool": Value::Null }) };
+        let mut body = json!({ "window": window, "kind": "login", "detail": provider, "tool": "pi" });
+        if let Some(id) = &self.partner {
+            body["partner_id"] = json!(id);
+        }
+        body
+    }
+}
+
+#[derive(Default)]
+pub struct PiLogins(HashMap<String, String>);
+
+impl PiLogins {
+    pub fn see(&mut self, roster: &[Window]) -> Vec<LoginWin> {
+        let mut now = HashMap::new();
+        let mut out = vec![];
+        for w in roster.iter().filter(|w| w.engine == "pi") {
+            let Some(sid) = w.session_id.as_deref() else { continue };
+            let provider = match w.status.as_deref() {
+                Some("login-required") => w.model.as_deref().and_then(|m| m.split_once('/')).map(|(p, _)| p.to_string()).unwrap_or_default(),
+                Some("busy") => match self.0.get(sid) {
+                    Some(p) => p.clone(),
+                    None => continue,
+                },
+                _ => continue,
+            };
+            out.push(LoginWin { pi: Some(provider.clone()), ..LoginWin::new(&w.name, Some(sid)).of(w.partner_id.clone()) });
+            now.insert(sid.to_string(), provider);
+        }
+        self.0 = now;
+        out
     }
 }
 

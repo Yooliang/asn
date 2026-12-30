@@ -138,7 +138,7 @@ export function noticeGoOf(kind, node = '', about = '', chatState = () => null) 
   if (!needNode) return go
   const n = typeof node === 'string' ? node.trim() : ''
   if (!n) return null
-  if (!needPartner) return { ...go, node: n }
+  if (!needPartner && !isPartnerId(about)) return { ...go, node: n }
   const id = friendId(n, about)
   return id && chatState(id) !== null ? { ...go, node: n, friendId: id } : null
 }
@@ -217,7 +217,7 @@ export function noticeGoRows(log, { max = 3, now = Date.now(), loginLost = () =>
       seen.add(id)
     }
     if (r.go.friendId && chatState(r.go.friendId) === false) continue
-    if (GO_LOGIN_TOPICS.includes(topic) && loginLost(r.go.node) === false) continue
+    if (GO_LOGIN_TOPICS.includes(topic) && !r.go.friendId && loginLost(r.go.node) === false) continue
     if (topic === 'quota' && r.t > 0 && (now - r.t > quotaMaxAgeMs || quotaOut(r.go.node, r.t) === false)) continue
     if (topic === 'new_device' && r.node && newDevicePending(r.node, r.t) === false) continue
     out.push(r)
