@@ -62,9 +62,12 @@ test('#8930 別人的設備領不到、答不了、看不到', { skip }, async (
   assert.equal((await answer(db, id, READING, PC)).error, 'not_found')
   assert.equal((await get(db, id, OTHER)).error, 'not_found')
   assert.equal((await get(db, id, PH)).error, 'not_found')
+  await answer(db, id)
+  for (const n of [OTHER, PH, PH_OLD]) assert.equal((await get(db, id, n)).error, 'not_found', '答好了也只有問的那台拿得到')
+  assert.equal((await rows(db)).length, 1)
   assert.deepEqual(await ask(db, { node: OTHER }), { ok: true, nobody: true }, '只有一台的人沒有別台可問')
   await db.query("update relay.nodes set owner_user = (select owner_user from relay.nodes where id = $1) where id = $2", [OTHER, PH])
-  await db.query("update relay.screen_reads set status = 'waiting'")
+  await db.query("update relay.screen_reads set status = 'waiting', reading = null, screen = '{}'")
   assert.deepEqual((await take(db)).asks, [], '設備換了主人，之前問的也不給')
 })
 
