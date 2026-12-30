@@ -113,6 +113,8 @@ pub struct Relay {
     trouble: Mutex<Option<String>>,
     presence_live_ms: AtomicU64,
     presence_live_on: bool,
+    roster_names: Mutex<Option<Vec<String>>>,
+    roster_kept_at: Mutex<Option<tokio::time::Instant>>,
     #[cfg(desktop)]
     presence_link: presence_state::Link,
     #[cfg(desktop)]
