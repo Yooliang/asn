@@ -5,7 +5,8 @@ import { pctOf } from '../account/context-usage.mjs'
 import { localStart } from './start-time.mjs'
 import { isLegacyNoticeName, isMergedAway, isNoticeFriend } from '../notice/notice.mjs'
 import { AWAITING_STATUS, awaitingName, isAwaitingEntry } from '../partner/awaiting.mjs'
-import { LIVE_SCREEN_STATUSES, RAW_STATUS, screenStatusOf } from '../partner/partner-status.mjs'
+import { LIVE_SCREEN_STATUSES, STATUS_NOTE, screenStatusOf } from '../partner/partner-status.mjs'
+import { hasStateSource, liveScreenOf } from '../partner/partner-state.mjs'
 import { friendId, isPartnerId, procFriendId, procPidOf } from '../partner-id.mjs'
 import { byName } from '../core/value.mjs'
 
@@ -83,9 +84,10 @@ export function statusOf(raw, isProc = false) {
 
 export const cleanPsm = (psm, node) => { const s = String(psm ?? ''); return s === node ? '' : s.replace(/^[^／]*／/, '') }
 
-export function psmOf(a) {
+export function psmOf(a, status = '') {
   const cwd = a?.cwd_label ? String(a.cwd_label) : ''
-  const d = typeof a?.detail === 'string' ? localStart(a.detail.replace(/\s+/g, ' ').trim().slice(0, 80)) : ''
+  const said = typeof a?.detail === 'string' ? localStart(a.detail.replace(/\s+/g, ' ').trim().slice(0, 80)) : ''
+  const d = said && said === STATUS_NOTE[status] && hasStateSource(a) ? '' : said
   return cwd && d ? `${cwd}・${d}` : cwd || d
 }
 
@@ -97,10 +99,9 @@ export const PROC_PLACE_RE = /（(前景|背景)）\s*$/
 export const isProcessEntry = f => String(f?.entryKind ?? '').trim().toLowerCase() === 'process' || String(f?.kind ?? '').trim().toLowerCase() === 'process'
 export const procDisplayName = name => String(name ?? '').replace(PROC_PLACE_RE, '').trim()
 
-// CLI 視窗的主控台視窗被隱藏（名單帶 hidden:true，橋只在確定時才帶）＝「背景運行」，接在資料夾後面；顯示中或沒有這個欄位不寫字。ACP 內建通道的字樣在啟動設定的 label 裡
 export const HIDDEN_NOTE = '背景運行'
-export function hiddenPsm(a) {
-  const base = [psmOf(a), piModelNote(a)].filter(Boolean).join('・')
+export function hiddenPsm(a, status = '') {
+  const base = [psmOf(a, status), piModelNote(a)].filter(Boolean).join('・')
   if (a?.hidden !== true) return base
   return base ? `${base}・${HIDDEN_NOTE}` : HIDDEN_NOTE
 }
@@ -114,13 +115,8 @@ export function piModelNote(a) {
   return PI_MODEL_RE.test(m) ? `Pi ${m}` : ''
 }
 
-// 一個視窗一列；名字＝視窗名，個人訊息＝資料夾（cwd_label，沒有就空）
-// 好友一律以「節點/夥伴代號」為鍵（lib/partner-id.mjs）；名字只拿來顯示。名單上沒有代號的條目沒辦法對話、也不能做需要代號的動作，
-// 不列成好友：呼叫端傳 skipped（陣列）就把這些條目（在線的）記進去，畫面據此提示「有幾位暫時沒有編號」；離線的另外記進 skippedOffline（只留記錄，畫面不提示）。
-// 本機程式掃描出來的條目（kind＝process，使用者自己在終端機開的）本來就沒有代號，以「節點/proc:程序編號」為鍵，只顯示。
-export function buildFriends(members, { selfNode, selfName } = {}, skipped = [], skippedOffline = []) {
+export function buildFriends(members, { selfNode, selfName, now = Date.now() } = {}, skipped = [], skippedOffline = []) {
   const out = []
-  // 同一個夥伴 ID 只留一筆（改名後後台的離線成員還掛著舊名）：先掃一遍記下「有在線的夥伴 ID」，離線的同夥伴不列
   const livePids = new Set()
   for (const m of Array.isArray(members) ? members : []) for (const a of Array.isArray(m?.agents) ? m.agents : []) if (a && a.online !== false && isPartnerId(a.partner_id)) livePids.add(a.partner_id)
   const pidDone = new Set()
@@ -148,18 +144,21 @@ export function buildFriends(members, { selfNode, selfName } = {}, skipped = [],
       if (pid && !isOff) pidDone.add(pid)
       seen.add(id)
       const aw = !(isOff || a.online === false) && isAwaitingEntry(a) ? awaitingName(a.name) : ''
+      const live = isOff ? null : liveScreenOf(a, now)
+      const status = isOff ? 'offline' : aw ? AWAITING_STATUS : isProcessEntry(a) ? statusOf(a.status, true) : live.status
       out.push({
         id, node: m.id, device: typeof m.name === 'string' && m.name.trim() ? m.name.trim() : '', agent: a.name, nick: aw || (isProcessEntry(a) ? procDisplayName(a.name) || a.name : a.name),
-        psm: aw ? '' : hiddenPsm(a), contextPct: isOff || a.online === false ? null : pctOf(a.context_pct), contextUsed: isOff || a.online === false ? null : usageNum(a.context_used), contextLimit: isOff || a.online === false ? null : usageNum(a.context_limit),
+        psm: aw ? '' : hiddenPsm(a, status), contextPct: isOff || a.online === false ? null : pctOf(a.context_pct), contextUsed: isOff || a.online === false ? null : usageNum(a.context_used), contextLimit: isOff || a.online === false ? null : usageNum(a.context_limit),
         modLoaded: isOff || a.online === false || typeof a.mod_loaded !== 'boolean' ? null : a.mod_loaded,
         elevated: !(isOff || a.online === false) && a.elevated === true,
         activeAt: activeAtOf(a.last_active_at),
         deviceMod: modOf(m.claude_mod),
-        onRoster: true, engine: a.engine ?? null, ...(typeof a.model === 'string' && a.model.trim() ? { model: a.model.trim() } : {}), ...(a.receivable === false ? { receivable: false } : {}), entryKind: typeof a.kind === 'string' && a.kind ? a.kind : null, kind: typeof m.kind === 'string' && m.kind ? m.kind : null, status: off || a.online === false ? 'offline' : aw ? AWAITING_STATUS : statusOf(a.status, isProcessEntry(a)),
+        onRoster: true, engine: a.engine ?? null, ...(typeof a.model === 'string' && a.model.trim() ? { model: a.model.trim() } : {}), ...(a.receivable === false ? { receivable: false } : {}), entryKind: typeof a.kind === 'string' && a.kind ? a.kind : null, kind: typeof m.kind === 'string' && m.kind ? m.kind : null, status,
         ...(isCloudAgentNode(m) ? { cloudNode: true } : {}),
         ...(aw ? { awaiting: true, awaitName: aw } : {}),
-        needsInput: !isOff && RAW_STATUS[a.status]?.needsInput === true,
+        needsInput: live?.needsInput === true,
         ...statusOfRow(a),
+        ...(live && hasStateSource(a) ? { stateEntry: { partner_id: pid, state_source: a.state_source, detail: a.detail ?? null, progress_at: a.progress_at ?? null } } : {}),
         usage: usageOf(a.usage),
         archived: a.archived === true,
         ...(pid ? { partnerId: pid } : {}),
@@ -176,15 +175,11 @@ export function archivedKeysOf(members) {
   for (const m of Array.isArray(members) ? members : []) for (const k of Array.isArray(m?.archived_keys) ? m.archived_keys : []) if (isPartnerId(k)) out.add(k)
   return out
 }
-// 夥伴代號在集合裡就算已封存
 export const isKeyArchived = (keys, f) => Boolean(keys && keys.size && f?.partnerId && keys.has(f.partnerId))
 
-// 把「這次名單」和「記得的好友（有過對話）」合併：名單裡的 → 線上／忙碌；記得但不在名單 → 離線
-// archivedKeys：後台的封存鍵（archivedKeysOf）。封存旗標每次重算：名單自己帶的 archived，或任一種鍵命中；不沿用記住的舊值
-// listed：後台這次的名單有沒有列這一位（不存檔）。「已封存」只列後台有列的，各台的本機存檔不同也算出同一個數字（#2852）
 export function mergeFriends(known, live, archivedKeys = new Set()) {
   const map = new Map()
-  for (const k of known) map.set(k.id, { ...k, status: 'offline', archived: false, listed: false })
+  for (const { stateEntry, ...k } of known) map.set(k.id, { ...k, status: 'offline', archived: false, listed: false })
   for (const l of live) map.set(l.id, { ...withoutCloudNode(map.get(l.id) ?? {}), ...l, listed: true })
   return [...map.values()].map(f => ({ ...f, archived: f.archived === true || isKeyArchived(archivedKeys, f), hue: hueOf(f.id), dp: initial(f.nick) }))
     .sort((a, b) => byName(a.nick, b.nick))
