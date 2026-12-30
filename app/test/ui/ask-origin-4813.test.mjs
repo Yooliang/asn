@@ -94,7 +94,7 @@ test('#4813 接線：兩頁都把夥伴操作出口交給選項框，對話窗�
   const read = rel => fs.readFileSync(new URL(`../../ui/${rel}`, import.meta.url), 'utf8')
   assert.match(read('pages/list/use-desk-ask.mjs'), /remote: permAskApi, ops: opDialogApi,/)
   assert.match(read('pages/chat/chat.js'), /remote: permAskApi, ops: chatBarApi,/)
-  assert.match(read('lib/notice/desk-ask.mjs'), /viaRemote: \(\) => !!answerTerm\(\)\?\.remote,\s+ops,/)
+  assert.match(read('lib/notice/desk-ask.mjs'), /viaRemote: \(\) => !!pane\(\)\?\.termBar\?\.remote,\s+ops,/)
   assert.match(read('lib/chat/chatpane/pane-term.mjs'), /\{ ready: true, remote: true, on: remoteShown\.value/)
   assert.match(read('parts/ask-box.mjs'), /v-if="box\.open" :disabled="box\.openOff"/)
 })

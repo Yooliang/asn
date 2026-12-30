@@ -8,22 +8,13 @@ import { endText } from '../../ui/lib/web/web-view-session.mjs'
 import { WEB_UNSUPPORTED_CODE } from '../../ui/lib/web/web-errors.mjs'
 import { END_EVENT, FRAME_EVENT } from '../../ui/lib/term/term-remote.mjs'
 import { DEFAULT_IMPLS } from '../../ui/shells/transports.mjs'
-import { remoteViewApi } from '../../ui/lib/core/tauri.mjs'
+import { remoteInputApi, remoteViewApi } from '../../ui/lib/core/tauri.mjs'
 import { CATALOG } from '../../ui/lib/i18n/catalog.mjs'
+import { openInput, tick, until } from '../helpers/web-view-rig.mjs'
 
 const subtle = globalThis.crypto.subtle
 const te = new TextEncoder()
 const zh = key => CATALOG[key]['zh-Hant']
-const tick = () => new Promise(r => setImmediate(r))
-
-async function until(what, ok) {
-  for (let i = 0; i < 2000; i++) {
-    if (await ok()) return
-    await tick()
-  }
-  assert.fail(`等不到：${what}`)
-}
-
 const open = []
 afterEach(() => { for (const one of open.splice(0)) { one.over = true; one.session.clearToken() } })
 
@@ -40,7 +31,7 @@ async function rig({ on = {}, view = {} } = {}) {
   const nap = view.viewDeps?.sleep ?? tick
   const target = await subtle.generateKey({ name: 'Ed25519' }, true, ['sign'])
   const nodeNow = () => `web-${loginOfToken(session.token()) || session.token()}`
-  const calls = [], events = [], logs = [], keys = []
+  const calls = [], events = [], logs = [], keys = [], sent = [], pings = []
   const peer = { onEvent: null, key: null, s: null, accept: true, ended: '' }
   const answers = {
     whoami: () => ({ node: nodeNow(), bell_topic: 'x' }),
@@ -61,6 +52,7 @@ async function rig({ on = {}, view = {} } = {}) {
     ...on,
   }
   const backend = {
+    ping: async (...a) => { pings.push(a) },
     call: async (action, opts) => {
       if (!session.signedIn()) throw Object.assign(new Error('尚未登入，請先登入'), { code: 'auth:signed_out' })
       calls.push([action, opts?.body])
@@ -72,7 +64,7 @@ async function rig({ on = {}, view = {} } = {}) {
     backend, session, base: 'https://x.test', anon: 'a', log,
     emit: (name, payload) => host.emit(name, payload),
     newKey: async () => { const k = await c.newDeviceKey(); keys.push(k); return k },
-    openChannel: ({ onEvent }) => { peer.onEvent = onEvent; return { close() {} } },
+    openChannel: ({ onEvent }) => { peer.onEvent = onEvent; return { send: (...a) => { sent.push(a); return true }, close() {} } },
     ...view,
     viewDeps: { ...view.viewDeps, sleep: ms => (mine.over ? new Promise(() => {}) : nap(ms)) },
   })
@@ -80,7 +72,7 @@ async function rig({ on = {}, view = {} } = {}) {
   for (const name of [FRAME_EVENT, END_EVENT]) await host.listen(name, p => events.push([name, p]))
   const start = (partner = '小乙', scope) => host.invoke('term_view_remote_start', { toNode: 'pc-1', partner, machine: '工作機', ...(scope ? { scope } : {}) })
   const frame = async (seq, text) => c.sealWire(peer.key, te.encode(`asn-view-frame-v1|${peer.s.id}|t2d|${seq}`), seq, te.encode(JSON.stringify({ text, cursor_x: 0, cursor_y: 0, cols: 80, rows: 24 })))
-  return { session, calls, events, logs, keys, peer, host, start, frame, names: () => calls.map(([a]) => a).filter(a => a !== 'term_view_report') }
+  return { session, sent, pings, calls, events, logs, keys, peer, host, start, frame, names: () => calls.map(([a]) => a).filter(a => a !== 'term_view_report') }
 }
 const ended = r => r.events.filter(([n]) => n === END_EVENT).map(([, p]) => p.text)
 
@@ -206,11 +198,37 @@ test('#4406 交公鑰失敗講白話、原文進 log；已經是白話的照原�
   await assert.rejects(none.start(), { message: zh('view_start.failed') })
 })
 
-test('#4406 遠端打字還沒接上：網頁主機照舊說不支援，不會當成看畫面發起', async () => {
+test('#4406 網頁打字走跟電腦同一組指令：講明是打字，字經即時頻道送到那台，那台解得開', async () => {
+  assert.equal(DEFAULT_IMPLS.web.remoteInput, remoteInputApi)
   const r = await rig()
-  await assert.rejects(r.start('小乙', 'input'), e => e.message.includes(WEB_UNSUPPORTED_CODE))
-  assert.deepEqual(r.names(), [])
-  await assert.rejects(createWebHost({ storage: memory() }).invoke('term_view_remote_start', { toNode: 'pc-1', partner: 'a' }), e => e.message.includes(WEB_UNSUPPORTED_CODE))
+  const got = await r.start('小乙', 'input')
+  assert.equal(r.peer.s.scope, 'input')
+  assert.deepEqual(r.names(), ['whoami', 'web_key_publish', 'term_view_start'], '中間沒有任何確認')
+  await until('開了頻道', () => r.peer.onEvent !== null)
+  await r.host.invoke('term_view_remote_input', { id: got.id, data: 'ls\r', paste: false })
+  await r.host.invoke('term_view_remote_input', { id: got.id, data: '貼上的字', paste: true })
+  const ik = await c.subKey(r.peer.key, c.INPUT_KEY_LABEL)
+  assert.deepEqual(await Promise.all(r.sent.map(async ([e, p]) => [e, (await openInput(ik, got.id, p.w)).keys])), [['input', { d: 'ls\r' }], ['input', { d: '貼上的字', p: true }]])
+  r.session.clearToken()
+  await assert.rejects(r.host.invoke('term_view_remote_input', { id: got.id, data: 'x', paste: false }), e => e.message.includes(zh('view_input.not_open')), '登出當下就不收字')
+})
+
+test('#4406 關掉或重新整理網頁：當下就跟後台說結束，那台不用等，字也不再送', async () => {
+  const win = new EventTarget()
+  const r = await rig({ view: { win } })
+  const got = await r.start('小乙', 'input')
+  await until('開了頻道', () => r.peer.onEvent !== null)
+  win.dispatchEvent(new Event('pagehide'))
+  assert.deepEqual(r.pings, [['term_view_report', { body: { id: got.id, state: 'ended' }, keepalive: true }]])
+  await assert.rejects(r.host.invoke('term_view_remote_input', { id: got.id, data: 'x', paste: false }), e => e.message.includes(zh('view_input.not_open')))
+  await until('結束', () => ended(r).length === 1)
+  win.dispatchEvent(new Event('pagehide'))
+  assert.equal(r.pings.length, 1, '沒有開著的就不打後台')
+})
+
+test('#4406 網頁主機沒有看畫面的能力時，看和打字都說不支援', async () => {
+  const bare = createWebHost({ storage: memory() })
+  for (const [cmd, args] of [['term_view_remote_start', { toNode: 'pc-1', partner: 'a' }], ['term_view_remote_input', { id: 'v', data: 'a' }]]) await assert.rejects(bare.invoke(cmd, args), e => e.message.includes(WEB_UNSUPPORTED_CODE), cmd)
 })
 
 test('#4406 網頁只對開著 ASN 的電腦給看；瀏覽器不行才給變灰的原因', async () => {
