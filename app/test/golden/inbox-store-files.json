@@ -58,9 +58,10 @@
       ]
     },
     "pending.json": {
-      "use": "回信對哪一封、還沒確認成功的；規格第 11.1 節照用",
+      "use": "回信對哪一封、還沒確認成功的；規格第 11.1 節照用；asn-cli replied 只讀，查回過沒",
       "files": [
-        "app/src-tauri/src/bridge/core/state_files.rs"
+        "app/src-tauri/src/bridge/core/state_files.rs",
+        "app/src-tauri/src/cli/replied_cmd.rs"
       ]
     },
     "room-seen.json": {

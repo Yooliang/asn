@@ -253,6 +253,9 @@ impl Core {
         };
         if let Some(p) = self.pending.iter_mut().find(|p| p.id == id && who.is_some() && p.target_id.as_ref() == who) {
             p.replied = true;
+            if let Err(e) = super::marks::answered_mark(&self.cfg.work_dir, id) {
+                self.log.line(&format!("id={id} answered mark not written: {e}"));
+            }
             self.persist();
         }
         self.log.line(&format!("reply from {from} -> {} id={id} sent={sent}: that mail was not waiting", o.from_node));
@@ -366,6 +369,9 @@ impl Core {
         };
         let late = self.pending[i].state == State::Notified;
         self.pending[i].replied = true;
+        if let Err(e) = super::marks::answered_mark(&self.cfg.work_dir, &self.pending[i].id) {
+            self.log.line(&format!("id={} answered mark not written: {e}", self.pending[i].id));
+        }
         let (o, t0) = (Origin::of(&self.pending[i]), self.pending[i].t0);
         let (room, to) = (self.pending[i].room.clone(), self.pending[i].target_id.clone());
         if late {
