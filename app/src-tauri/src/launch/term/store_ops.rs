@@ -95,7 +95,6 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         Ok(snap)
     }
 
-    /// 列出可接手的 WezTerm 窗格（只列已知 CLI；ASN 絕不自動接手）。
     pub fn adopt_candidates(&self, config: &LaunchConfig) -> Result<Vec<TermAdoptCandidate>, String> {
         let dir = self.dir()?;
         let w = self.wez(&dir);
@@ -103,10 +102,15 @@ impl<R: Runner, F: Fs> TermService<R, F> {
             let g = self.inner.lock().unwrap();
             g.adopted.iter().map(|s| (s.window.gui_pid, s.pane_id, s.id.clone())).collect::<Vec<_>>()
         };
-        Ok(term_adopt::scan_candidates(&self.home, &w, &self.fs, &self.runner, config, &adopted))
+        let mut found = term_adopt::scan_candidates(&self.home, &w, &self.fs, &self.runner, config, &adopted);
+        found.retain(|c| self.is_own_gui(c.pid));
+        Ok(found)
     }
 
     pub fn adopt(&self, pid: u32, pane_id: u64, started_ms: u64, config: &LaunchConfig) -> Result<String, String> {
+        if !self.is_own_gui(pid) {
+            return Err(NO_ADOPTED.into());
+        }
         let dir = self.dir()?;
         let w = self.wez(&dir);
         let mut row = term_adopt::adopt_pane(pid, pane_id, started_ms, &w, &self.home, &self.fs, &self.runner, config)?;
@@ -122,11 +126,10 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         Ok(id)
     }
 
-    /// 解鎖接手窗格的寫入能力。只能由本機桌面命令呼叫，遠端與收信不得觸及。
     pub fn unlock_adopted(&self, id: &str, allow_answer: bool, allow_send: bool) -> Result<(), String> {
         let mut g = self.inner.lock().unwrap();
         let Some(s) = g.adopted.iter_mut().find(|s| s.id == id) else {
-            return Err("沒有這個接手終端".into());
+            return Err(NO_ADOPTED.into());
         };
         if allow_answer {
             s.answer_unlocked = true;
@@ -199,3 +202,5 @@ impl<R: Runner, F: Fs> TermService<R, F> {
             .map_err(|e| format!("無法更新終端對照表：{e}"))
     }
 }
+
+const NO_ADOPTED: &str = "沒有這個接手終端";
