@@ -38,6 +38,7 @@ fn _8930_ai_指錯了就不給按鈕() {
     let far = format!("{ODD}{}", "  more output\n".repeat(40));
     assert!(pointed(&far, &ok).is_none(), "不在畫面底部");
     assert!(pointed(&format!("{ODD}\n› \n  ? for shortcuts\n"), &ok).is_none(), "下面還有輸入框");
+    assert!(pointed(&format!("{ODD}\n  ? for shortcuts\n"), &ok).is_none(), "游標沒畫出來，下面寫著可以打字");
     assert!(pointed(&ODD.replace("  ❯ release", "  ❯ [ ] release"), &ok).is_none(), "可以複選的只給看");
     assert!(pointed(&ODD.replace("    hotfix", "  ❯ hotfix"), &ok).is_none(), "兩個游標");
 }
@@ -47,6 +48,8 @@ fn _8930_畫面底部不像選單的不問_同一個畫面只問一次_關掉就
     for idle in ["› Explain this codebase\n\n  ? for shortcuts", "all done\n\n> \n", "✳ Thinking… (12s · esc to interrupt)\n", include_str!("../../../tests/fixtures/term-screens/grok-ask-options.txt")] {
         assert!(wanted(&Mutex::new(Readings::new()), true, idle, 0).is_none(), "{idle}");
     }
+    let known = include_str!("../../../tests/fixtures/term-screens/codex-approve-command.txt");
+    assert!(maybe_asking(known) && menu(known).is_some() && wanted(&Mutex::new(Readings::new()), true, known, 0).is_none(), "規則認得的不用問");
     assert!(maybe_asking(ODD));
     let all = Mutex::new(Readings::new());
     assert!(wanted(&all, false, ODD, 0).is_none());
