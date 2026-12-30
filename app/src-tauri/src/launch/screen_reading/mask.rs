@@ -203,12 +203,12 @@ fn torn_apart(plain: &str, masked: &str) -> bool {
     let widest = rows.iter().filter(|l| l.contains(char::is_alphanumeric)).map(wide).max().unwrap_or(0);
     let first = |at: usize| rows[at].split_whitespace().next().unwrap_or("");
     let goes_on = |at: usize| !first(at).is_empty() && !rows[at - 1].is_empty() && wide(&rows[at - 1]) + 1 + wide(&first(at)) > widest;
-    let (mut at, end) = (0, rows.len().min(sent.len()));
+    let (mut at, end) = (0, if widest < 30 { 0 } else { rows.len().min(sent.len()) });
     while at < end {
         let (from, mut whole) = (at, [rows[at].to_string(), rows[at].to_string()]);
         at += 1;
         while at < end && goes_on(at) {
-            let glued = wide(&rows[at - 1]) >= 40 && first(at).starts_with(|c: char| c.is_ascii_graphic() && !"-&|;<>\\".contains(c));
+            let glued = first(at).starts_with(|c: char| c.is_ascii_graphic() && !"-&|;<>\\".contains(c));
             for (one, tight) in whole.iter_mut().zip([false, glued]) {
                 *one += if tight { "" } else { " " };
                 *one += rows[at];
