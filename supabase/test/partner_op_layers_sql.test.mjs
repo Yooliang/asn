@@ -58,7 +58,7 @@ test('#1917 下令的函式只准在現有那一版上換一小段：整支重�
   assert.deepEqual(REWRITES.map(f => f.slice(0, 14)), MAY_REWRITE, '新的資料庫檔請用 pg_get_functiondef 換掉一小段，檔號用最新的')
 })
 
-test('#1917 整支重寫的檔後套：發版前的對帳看得出被蓋掉；把後面那幾支再套一次就一字不差補回來', { skip }, async () => {
+test('#1917 整支重寫的檔後套：發版前的對帳看得出來；把後面那幾支再套一次（參數換過的就拿掉多出來的那支）就一字不差補回來', { skip }, async () => {
   const wide = files.find(f => f > LAST_REWRITE && PATCH(f) && /create or replace function public\./i.test(read(f))) ?? '~'
   const patches = files.filter(f => f > LAST_REWRITE && (PATCH(f) || (f > wide && /pg_get_functiondef/.test(read(f)))))
   assert.ok(patches.length > 0)
@@ -66,9 +66,13 @@ test('#1917 整支重寫的檔後套：發版前的對帳看得出被蓋掉；�
   const snap = async () => (await db.query(fs.readFileSync(SNAPSHOT_SQL, 'utf8'))).rows[0].snapshot
   const want = { schema: await snap(), origin: new Map(), removed: new Map() }
   await db.exec(rewriteOnly(read(LAST_REWRITE)))
-  const lost = compare(want, await snap())
-  assert.deepEqual(lost.map(d => [d.key.split('(')[0], d.kind]), [['public.asn_relay_partner_op', 'different']])
-  for (const f of patches) await db.exec(read(f))
+  const late = await snap()
+  const revived = Object.keys(late.functions).filter(key => !(key in want.schema.functions))
+  for (const key of revived) want.removed.set(`functions ${key}`, LAST_REWRITE)
+  const lost = compare(want, late)
+  assert.deepEqual(lost.map(d => [d.key.split('(')[0], d.kind]), [['public.asn_relay_partner_op', revived.length ? 'extra' : 'different']])
+  if (revived.length) await db.exec(revived.map(key => `drop function ${key};`).join('\n'))
+  else for (const f of patches) await db.exec(read(f))
   assert.deepEqual(compare(want, await snap()), [])
 })
 
