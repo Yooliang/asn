@@ -290,8 +290,8 @@ impl<R: Runner, F: Fs> TermService<R, F> {
             env_log(&format!("終端服務：使用者環境變數的 {} 會被帶進這個窗格（這種窗格不移除變數）", secret_like.join("、")));
         }
         let cwd_s = cwd.to_string_lossy().into_owned();
-        // 夥伴窗格：外面包一層 PowerShell，程式結束後印帶暗號的結束標記（Hold 不會把結束寫進 mux 的畫面，只能自己留）
-        let exit_nonce = super::open_wait::is_partner_window(profile, &extra.kind).then(new_nonce);
+        let partner = super::open_wait::is_partner_window(profile, &extra.kind);
+        let exit_nonce = super::open_wait::wraps_exit(profile, &extra.kind).then(new_nonce);
         let spawned_ms = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0);
         let wrapped: Vec<String> = match &exit_nonce {
             Some(n) => wrap_opened(command, n, &pane_env, self.partner_shell, &extra.kind),
@@ -309,8 +309,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
             m.note_spawn_unsure();
         }
         let w = self.wez(dir);
-        // 結果不確定（逾時、回的不是窗格編號）：窗格多半其實已經開了，趁鎖還在手上用工作區把它找回來（#2424 B）
-        let recovered = if unsure { Some(spawn_recover::find_spawned(&w, &paths.sock, &id, exit_nonce.as_deref())) } else { None };
+        let recovered = if unsure { Some(spawn_recover::find_spawned(&w, &paths.sock, &id, exit_nonce.as_deref().filter(|_| partner))) } else { None };
         drop(open_guard);
         let was_recovered = matches!(recovered, Some(spawn_recover::Found::One(_)));
         let pane_id: u64 = match recovered {
@@ -367,9 +366,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
                 return Err(close_pane(format!("無法設定終端標題：{e}")));
             }
         }
-        // 夥伴視窗開了立刻以錯誤結束（claude 起不來等）：Hold 會讓窗格留著，但這不是「開成功」。
-        // 短時間內看窗格有沒有已結束；有就收掉窗格、回失敗與原因
-        if let Some(n) = &exit_nonce {
+        if let Some(n) = exit_nonce.as_ref().filter(|_| partner) {
             let name = extra.label.clone().unwrap_or_default();
             if let Some((code, screen)) = self.early_exit(&w, &win.sock, pane_id, n, &|| partner_session_started(&name, spawned_ms)) {
                 let why = early_exit_failure(&DisplayName::new(&name), code, &screen, n);
