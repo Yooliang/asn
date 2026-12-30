@@ -24,6 +24,7 @@ export function toCheck(node) {
     workflow: run?.workflow?.name ?? '',
     event: run?.event ?? '',
     round: node.checkSuite?.databaseId ?? 0,
+    triggeredAt: run?.createdAt ?? null,
     name: node.name ?? node.context ?? '',
     state: checkState(node),
     startedAt: node.startedAt ?? null,
@@ -65,17 +66,30 @@ export function settleAggregates(checks) {
   });
 }
 
-const flowOf = (c) => `${c.workflow}|${c.event}`;
+export const flowOf = ({ workflow, event }) => `${workflow}|${event}`;
+const RAN = new Set(['pass', 'fail', 'run', 'queue']);
+
+export function dropCancelledTwins(rounds) {
+  const twin = (r) => rounds.some((o) => RAN.has(o.state) && o.flow === r.flow && o.triggeredAt === r.triggeredAt);
+  return rounds.filter((r) => r.state !== 'cancel' || !r.triggeredAt || !twin(r));
+}
+
+const wholeState = (checks) => ['fail', 'cancel', 'run', 'queue', 'pass'].find((state) => checks.some((c) => c.state === state)) ?? 'skip';
+
 export function currentChecks(rawChecks) {
-  const last = new Map();
   const rounds = new Map();
   for (const c of rawChecks) {
-    const flow = flowOf(c);
-    last.set(flow, Math.max(last.get(flow) ?? 0, c.round));
-    rounds.set(`${flow}|${c.round}`, [...(rounds.get(`${flow}|${c.round}`) ?? []), c]);
+    const key = `${flowOf(c)}|${c.round}`;
+    rounds.set(key, [...(rounds.get(key) ?? []), c]);
   }
-  const settled = [...rounds.values()].flatMap((round) => settleAggregates(latestChecks(round)));
-  return settleAggregates(latestChecks(settled.filter((c) => c.state !== 'cancel' || !c.round || c.round === last.get(flowOf(c)))));
+  const kept = dropCancelledTwins([...rounds.values()].map((round) => {
+    const checks = settleAggregates(latestChecks(round));
+    return { id: round[0].round, flow: flowOf(round[0]), triggeredAt: round[0].triggeredAt, state: wholeState(checks), checks };
+  }));
+  const last = new Map();
+  for (const r of kept) last.set(r.flow, Math.max(last.get(r.flow) ?? 0, r.id));
+  const settled = kept.flatMap((r) => r.checks.filter((c) => c.state !== 'cancel' || !r.id || r.id === last.get(r.flow)));
+  return settleAggregates(latestChecks(settled));
 }
 
 export function tally(rawChecks) {

@@ -4,6 +4,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { DEFAULT_IMPLS, TRANSPORT_METHODS } from '../../ui/shells/transports.mjs'
+import { MAX_OPEN, VIEW_SECS } from '../../ui/lib/web/web-view-session.mjs'
 import { WEB_GROUP_ACTIONS } from '../../ui/lib/web/web-requests.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../../..')
@@ -74,7 +75,6 @@ test('#5721 網頁版使用說明：網頁還在做的每一類，網頁殼現�
   const list = pending()
   const rows = [
     { says: /登入 AI 的帳號/, group: 'accountAuth' },
-    { says: /看畫面/, group: 'remoteView' },
     { says: /遠端打字/, group: 'remoteInput' },
   ]
   for (const r of rows) {
@@ -83,6 +83,13 @@ test('#5721 網頁版使用說明：網頁還在做的每一類，網頁殼現�
   }
   for (const a of ['group_invite_create', 'group_ai_add']) assert.ok(WEB_GROUP_ACTIONS.includes(a), `網頁不能做 ${a} 了，說明要把群組邀請與帶 AI 寫回還在做的清單`)
   assert.ok(!/群組/.test(list), '網頁已經能邀請別人加入群組、把 AI 加進群組，還在做的清單不該寫到群組')
+})
+
+test('#4406 網頁版使用說明：看別台畫面網頁能做、不用代碼也不用允許，遠端打字還在做', () => {
+  assert.equal(DEFAULT_IMPLS.web.remoteView, DEFAULT_IMPLS.desktop.remoteView, '網頁殼看畫面走跟電腦同一組指令')
+  assert.ok(!/看畫面/.test(pending()), '網頁已經能看別台的畫面，還在做的清單要拿掉')
+  assert.match(doc(), /看別台電腦上的畫面也能在網頁上做：[^。]*按「終端」就看得到，不用代碼，也不用先在手機上允許/)
+  assert.match(doc(), new RegExp(`最多同時看 ${MAX_OPEN} 個，一次最多看 ${VIEW_SECS / 60} 分鐘`))
 })
 
 test('#6862 網頁版使用說明：網頁能替別台電腦開新夥伴，還在做的清單不再寫開新視窗', () => {

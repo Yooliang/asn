@@ -65,7 +65,10 @@ export function remoteEntry({ api, friend, selfNode, avail }) {
   return Boolean(api) && Boolean(friend?.node) && friend.node !== selfNode && friend?.status !== 'offline' && avail === true
 }
 
-/** 問電腦端這台能不能看那台：true／false；問不到回 null（原因只進 console） */
+export async function askRemoteWhy(api, node) {
+  const avail = await askRemote(api, node)
+  return { avail, why: avail === false ? await api.blockedWhy?.(node) ?? '' : '' }
+}
 export async function askRemote(api, node) {
   if (!api || typeof api.available !== 'function' || !node) return null
   try {
