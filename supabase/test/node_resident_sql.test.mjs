@@ -37,7 +37,7 @@ test('#7375 實跑：兩支函式其他部分逐字沿用當下那一版，權�
   const before = [await defOf(db, CAPS), await defOf(db, LIST), await aclOf(db, CAPS), await aclOf(db, LIST)]
   await db.exec(mig)
   const [capsNow, listNow] = [await defOf(db, CAPS), await defOf(db, LIST)]
-  assert.equal(capsNow.replace(", 'residency')", ')').replace(/ {2}if \(p_caps ->> 'residency'\)[\s\S]*? {2}end if;\n/, ''), before[0])
+  assert.equal(capsNow.replace("'residency', ", '').replace(/ {2}if \(p_caps ->> 'residency'\)[\s\S]*? {2}end if;\n/, ''), before[0])
   assert.equal(before[1].split(LIST_END).length, 2)
   assert.equal(listNow.replace(/ \|\| case when n\.kind = 'cloud' and n\.resident is not null then [^\n]*? else '\{\}'::jsonb end order by n\.id/, ' order by n.id'), before[1])
   assert.deepEqual([await aclOf(db, CAPS), await aclOf(db, LIST)], before.slice(2))
@@ -47,13 +47,29 @@ test('#7375 實跑：兩支函式其他部分逐字沿用當下那一版，權�
   assert.deepEqual([await defOf(db, CAPS), await defOf(db, LIST)], before.slice(0, 2))
 })
 
+test('#7375 實跑：別張把新能力接在清單最後面，先套後套都接得上，也都退得回去', { skip }, async () => {
+  const db = await boot(f => f < F)
+  const before = await defOf(db, CAPS)
+  const addLast = async () => db.exec((await defOf(db, CAPS)).replace("'dm_sync')", "'dm_sync', 'other_new')"))
+  const dropLast = async () => db.exec((await defOf(db, CAPS)).replace(", 'other_new')", ')'))
+  await addLast(); await db.exec(mig)
+  const both = await defOf(db, CAPS)
+  assert.deepEqual(await caps(db, CLOUD, { residency: 2, other_new: 1 }), { ok: true })
+  await dropLast(); await db.exec(down)
+  assert.equal(await defOf(db, CAPS), before)
+  await db.exec(mig); await addLast()
+  assert.equal(await defOf(db, CAPS), both)
+  await db.exec(down); await dropLast()
+  assert.equal(await defOf(db, CAPS), before)
+})
+
 test('#7375 實跑：函式的內容跟預期不同時停下來報錯，不靜靜略過', { skip }, async () => {
   const changed = async (sig, was, now, why) => {
     const db = await boot(f => f < F)
     await db.exec((await defOf(db, sig)).replace(was, now))
     await assert.rejects(db.exec(mig), why)
   }
-  await changed(CAPS, "'cloud_presence', 'dm_sync')", "'dm_sync', 'cloud_presence')", /節點能力的內容和預期不同/)
+  await changed(CAPS, "'ask_show', ", "'ask_here', ", /節點能力的內容和預期不同/)
   await changed(LIST, ')) order by n.id)', ')) order by n.id desc)', /asn_relay_list 的內容和預期不同/)
 })
 

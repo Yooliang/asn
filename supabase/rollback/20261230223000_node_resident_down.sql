@@ -29,7 +29,7 @@ begin
   if position('residency' in v_def) > 0 then
     for v_step in select s from jsonb_array_elements(jsonb_build_array(
       jsonb_build_object('was', E'  if (p_caps ->> ''residency'')::int in (1, 2) then\n    update relay.nodes set resident = (p_caps ->> ''residency'')::int = 1\n      where id = p_node and status = ''active'' and kind = ''cloud''\n        and resident is distinct from ((p_caps ->> ''residency'')::int = 1);\n  end if;\n  update relay.nodes set caps = p_caps, caps_at = now()\n', 'now', E'  update relay.nodes set caps = p_caps, caps_at = now()\n'),
-      jsonb_build_object('was', '''cloud_presence'', ''dm_sync'', ''residency'')', 'now', '''cloud_presence'', ''dm_sync'')')
+      jsonb_build_object('was', '''ask_show'', ''residency'', ', 'now', '''ask_show'', ')
     )) as t(s) loop
       if char_length(v_def) - char_length(replace(v_def, v_step->>'was', '')) <> char_length(v_step->>'was') then
         raise exception '節點能力的內容和預期不同，residency 拿不掉';
