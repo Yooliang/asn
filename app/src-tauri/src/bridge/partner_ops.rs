@@ -382,8 +382,8 @@ impl Op {
             "rename" => format!("改名為「{}」", clean(&self.new_name, PARTNER_NAME_MAX)),
             "model" => match (clean(&self.model, 60), clean(&self.effort, 10)) {
                 (m, e) if e.is_empty() => format!("切換模型為 {m}"),
-                (m, e) if m.is_empty() => format!("切換思考強度為 {e}"),
-                (m, e) => format!("切換模型為 {m}、思考強度為 {e}"),
+                (m, e) if m.is_empty() => crate::i18n::text("zh-Hant", "partner.what_effort", &[("effort", &e)]),
+                (m, e) => crate::i18n::text("zh-Hant", "partner.what_model_effort", &[("model", &m), ("effort", &e)]),
             },
             "close" => "關閉視窗".into(),
             "handover" => "換班接手".into(),
