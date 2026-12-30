@@ -83,7 +83,7 @@ impl<F: FnMut(Event)> Session<'_, F> {
     async fn run<S: Future<Output = ()>>(&mut self, cred: Credential, stop: &mut Pin<&mut S>) -> Outcome {
         let target = self.entry.swap_host(self.url);
         let connect = tokio::select! {
-            c = crate::ws_connect::connect(target.as_str()) => c,
+            c = crate::ws_dial::dial(target.as_str()) => c,
             _ = stop.as_mut() => return Outcome::Stopped,
         };
         let Ok((mut ws, _)) = connect else {
