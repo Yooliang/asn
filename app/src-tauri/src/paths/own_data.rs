@@ -11,7 +11,7 @@ const OWNER: &str = "desktop-owner.json";
 const SWITCHING: &str = "account_switch.json";
 const SETTLE: Duration = Duration::from_secs(30);
 pub const SHARED: [&str; 13] = [
-    "login.bin", "last-login.json", "login_owner.json", SWITCHING, "device_id", "invite-pending.txt",
+    crate::secret_file::LOGIN_FILE, "last-login.json", "login_owner.json", SWITCHING, "device_id", "invite-pending.txt",
     "first-run-defaults.json", datadir::MARKER, "wezterm-term", "wezterm-owners.json", "claude-mod.json", "stt", OWNER,
 ];
 
@@ -45,15 +45,19 @@ struct Owner {
     node: String,
 }
 
+fn owner_file(at: &Path) -> PathBuf {
+    at.join(OWNER)
+}
+
 fn mine(at: &Path, node: &str) -> Result<bool, String> {
-    let file = at.join(OWNER);
+    let file = owner_file(at);
     match std::fs::read_to_string(&file) {
-        Ok(t) => return serde_json::from_str::<Owner>(&t).map(|o| o.node == node).map_err(|e| format!("{OWNER} is not readable JSON: {e}")),
+        Ok(t) => return serde_json::from_str::<Owner>(&t).map(|o| o.node == node).map_err(|e| format!("the owner note is not readable JSON: {e}")),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-        Err(e) => return Err(format!("cannot read {OWNER}: {e}")),
+        Err(e) => return Err(format!("cannot read the owner note: {e}")),
     }
     let text = serde_json::json!({ "node": node }).to_string();
-    atomic::write(&file, text.as_bytes(), atomic::SETTINGS).map(|_| true).map_err(|e| format!("cannot write {OWNER}: {e}"))
+    atomic::write(&file, text.as_bytes(), atomic::SETTINGS).map(|_| true).map_err(|e| format!("cannot write the owner note: {e}"))
 }
 
 pub fn enter(s: &Start) -> (PathBuf, Option<String>) {
@@ -121,7 +125,7 @@ fn bring(s: &Start, own: &Path) -> Outcome {
 }
 
 fn changed_since(at: &Path) -> Option<usize> {
-    let moved = std::fs::metadata(at.join(OWNER)).and_then(|m| m.modified()).ok()? + SETTLE;
+    let moved = std::fs::metadata(owner_file(at)).and_then(|m| m.modified()).ok()? + SETTLE;
     let n = std::fs::read_dir(at).ok()?.flatten().filter(|e| {
         !is_shared(&e.file_name().to_string_lossy()) && e.metadata().is_ok_and(|m| m.modified().is_ok_and(|t| t > moved))
     }).count();
