@@ -63,7 +63,7 @@ function finalize(st) {
   if (dirty) save(st)
   return st
 }
-const summary = t => ({ id: t.id, name: t.name ?? null, cwd: t.cwd, path: t.path ?? null, ephemeral: !!t.ephemeral, parentThreadId: t.parentThreadId ?? null,
+const summary = t => ({ id: t.id, preview: t.preview ?? '', name: t.name ?? null, cwd: t.cwd, path: t.path ?? null, ephemeral: !!t.ephemeral, parentThreadId: t.parentThreadId ?? null,
   agentRole: t.agentRole ?? null, updatedAt: t.updatedAt ?? 0, status: { type: 'notLoaded' }, turns: [] })
 
 const argv = process.argv.slice(2)
@@ -134,6 +134,7 @@ if (argv[0] === '--version') {
       }
       case 'thread/name/set': {
         const t = find(m.params.threadId); if (!t) return error(m.id, 'unknown thread')
+        if (st.nameFails) return error(m.id, 'name refused')
         t.name = m.params.name; save(st)
         if (HOME) fs.appendFileSync(path.join(HOME, 'session_index.jsonl'), JSON.stringify({ id: t.id, thread_name: t.name, updated_at: new Date().toISOString() }) + '\n')
         return reply(m.id, {})
