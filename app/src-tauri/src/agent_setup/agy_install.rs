@@ -1,20 +1,3 @@
-//! 在 Windows 上安裝官方 agy（Antigravity CLI，Gemini 用）（#933 PR-4）。不跑官方腳本，照它的資料來源自己做：
-//!   1. manifest 只連官方腳本寫死的那台主機、固定路徑 `/manifests/windows_amd64.json`（或 arm64）：取 version、url、sha512
-//!   2. 執行檔網址必須在 `https://storage.googleapis.com/antigravity-public/antigravity-cli/` 底下（共用網域，主機＋路徑前綴都釘；
-//!      路徑只收英數字與 . _ - /，不收 `..`、`?`、`#`、`%`）；兩者都不跟轉址
-//!   3. 下載、比對 sha512、鎖檔重算、簽署者要**完全等於** `Google LLC`
-//!   4. 從被鎖住的同一個檔複製到 `%LOCALAPPDATA%\ASN\tools\agy\agy.exe.new`，再驗一次（雜湊、簽署者、`--version` 印出驗過的版本），
-//!      過了才換成 `agy.exe`。不分版本資料夾：agy 會在背景自己更新同一個檔
-//! 不跑 `agy install`、不動 PATH（asn真 定案）。已經有官方的（`%LOCALAPPDATA%\agy\bin\agy.exe` 或 PATH 上的，簽署者是 Google LLC）就直接用。
-//! 因為 agy 會自己更新，**每次要啟動 agy 之前都要重驗簽署者**：`usable_here()` 回傳前一定驗過，不能快取它的結果（`check_before_launch`）。
-//!
-//! 信任錨是 Google LLC 的簽章；manifest 的 sha512 只防傳輸損壞（它和 manifest 從同一台來）。**沒有回滾保護**：
-//! manifest 那台主機若被控制，可以餵出「舊的、Google 簽的」版本（版本字串與 --version 一致也照樣過）。這和官方安裝腳本同等級，
-//! 目前接受；之後若要擋，可以記下裝過的最高版本、拒絕比它舊的。
-//!
-//! 這一張只有流程與測試，還沒有任何入口呼叫它（清單仍是 manual、畫面沒有按鈕）；入口、偵測與開夥伴改用 `usable_here()` 在 PR-7 接上。
-#![allow(dead_code)]
-
 use super::authenticode::SignatureCheck;
 use super::verified_install::{self as vi, version_in_output, Deps, HashAlgo, Record, Release, Spec};
 use std::io::{Seek, SeekFrom};
@@ -81,12 +64,22 @@ pub fn install_with_record(d: &Deps, tools: &Path, work: &Path, platform: &str) 
     vi::with_record(&SPEC, |rec| install_inner(d, tools, work, platform, rec))
 }
 
+fn newer_already(d: &Deps, exe: &Path, offered: &str) -> Option<String> {
+    if !exe.is_file() || check_before_launch(d.sig, exe).is_err() {
+        return None;
+    }
+    let now = crate::agent_tools::parse_version(&d.exec.version_output(exe, vi::VERSION_TIMEOUT).ok()?)?;
+    (crate::agent_tools::compare_versions(offered, &now) == crate::agent_tools::VersionState::Behind).then_some(now)
+}
+
 fn install_inner(d: &Deps, tools: &Path, work: &Path, platform: &str, rec: &mut Record) -> Result<String, String> {
     let rel = resolve(d, platform)?;
     rec.version = Some(rel.version.clone());
+    if let Some(now) = newer_already(d, &tools.join("agy.exe"), &rel.version) {
+        return Err(format!("這台已經是比較新的版本（{now}），官方現在給的是 {}，沒有更換。", rel.version));
+    }
     let (path, mut guard) = vi::download_locked(d, &SPEC, &rel, work, "exe", rec)?;
     let new = tools.join("agy.exe.new");
-    // 鎖住的下載檔：重算雜湊 → 驗簽署者 → 從同一個 handle 複製出去
     let copied = (|| -> Result<(), String> {
         if vi::hash_open_file(&guard, SPEC.hash)? != rel.sum {
             return Err("下載的 agy 在驗證前被改動，已放棄安裝".to_string());
@@ -150,46 +143,61 @@ pub fn check_before_launch(sig: &dyn SignatureCheck, exe: &Path) -> Result<(), S
     }
 }
 
-/// 找得到、而且這一刻驗得過簽章的 agy：先官方的（`<LOCALAPPDATA>\agy\bin\agy.exe`、再 PATH），最後 ASN 裝的。
-/// 每次呼叫都重驗，結果不能快取
-pub fn usable_in(sig: &dyn SignatureCheck, local_app_data: Option<&Path>, path_dirs: impl Iterator<Item = PathBuf>) -> Option<PathBuf> {
-    let mut cands: Vec<PathBuf> = vec![];
-    if let Some(l) = local_app_data {
-        cands.push(l.join("agy").join("bin").join("agy.exe"));
-    }
-    cands.extend(path_dirs.map(|d| d.join("agy.exe")));
-    if let Some(l) = local_app_data {
-        cands.push(l.join("ASN").join("tools").join("agy").join("agy.exe"));
-    }
-    cands.into_iter().find(|p| p.is_file() && check_before_launch(sig, p).is_ok())
+pub const NOT_OURS: &str = "這台的 Gemini 不是 ASN 裝的，ASN 不能替它更新。它平常會自己更新；要手動更新請用原本安裝的方式。";
+
+fn ours_in(local: &Path) -> PathBuf {
+    local.join("ASN").join("tools").join("agy").join("agy.exe")
 }
 
-/// 真正的環境
+pub fn is_ours(found: &Path) -> bool {
+    std::env::var_os("LOCALAPPDATA").is_some_and(|l| found == ours_in(Path::new(&l)))
+}
+
+fn official_in(sig: &dyn SignatureCheck, local: Option<&Path>, path_dirs: impl Iterator<Item = PathBuf>) -> Option<PathBuf> {
+    let fixed = local.map(|l| l.join("agy").join("bin").join("agy.exe"));
+    let ours = local.map(ours_in);
+    fixed.into_iter().chain(path_dirs.map(|d| d.join("agy.exe"))).find(|p| Some(p) != ours.as_ref() && p.is_file() && check_before_launch(sig, p).is_ok())
+}
+
+pub fn usable_in(sig: &dyn SignatureCheck, local_app_data: Option<&Path>, path_dirs: impl Iterator<Item = PathBuf>) -> Option<PathBuf> {
+    official_in(sig, local_app_data, path_dirs).or_else(|| local_app_data.map(ours_in).filter(|p| p.is_file() && check_before_launch(sig, p).is_ok()))
+}
+
+fn path_dirs() -> Vec<PathBuf> {
+    std::env::var_os("PATH").map(|p| std::env::split_paths(&p).collect()).unwrap_or_default()
+}
+
+#[allow(dead_code)]
 pub fn usable_here() -> Option<PathBuf> {
     let la = std::env::var_os("LOCALAPPDATA").map(PathBuf::from);
-    let dirs: Vec<PathBuf> = std::env::var_os("PATH").map(|p| std::env::split_paths(&p).collect()).unwrap_or_default();
-    usable_in(&super::authenticode::SystemSignatureCheck, la.as_deref(), dirs.into_iter())
+    usable_in(&super::authenticode::SystemSignatureCheck, la.as_deref(), path_dirs().into_iter())
 }
 
-/// 真正的環境。已有官方的 agy 就直接用、不另外裝（不寫安裝記錄，因為沒有安裝）；其餘每次嘗試都寫記錄
-pub fn install_here() -> Result<String, String> {
+fn install_unless_foreign(sig: &dyn SignatureCheck, found: Option<&Path>, local: &Path, path_dirs: impl Iterator<Item = PathBuf>, install: impl FnOnce() -> Result<String, String>) -> Result<String, String> {
+    match found {
+        Some(p) if p != ours_in(local) => Err(NOT_OURS.to_string()),
+        Some(_) => install(),
+        None => match official_in(sig, Some(local), path_dirs) {
+            Some(p) => Ok(format!("這台已經有官方裝好的 agy（{}），直接用它，不另外安裝。", p.display())),
+            None => install(),
+        },
+    }
+}
+
+pub fn install_here(found: Option<&Path>) -> Result<String, String> {
     let _busy = vi::InstallBusy::take()?;
     let platform = platform()?;
-    let la = std::env::var_os("LOCALAPPDATA").map(PathBuf::from).ok_or_else(|| "找不到 LOCALAPPDATA 資料夾".to_string())?;
+    let local = std::env::var_os("LOCALAPPDATA").map(PathBuf::from).ok_or_else(|| "找不到 LOCALAPPDATA 資料夾".to_string())?;
     let sig = super::authenticode::SystemSignatureCheck;
-    let dirs: Vec<PathBuf> = std::env::var_os("PATH").map(|p| std::env::split_paths(&p).collect()).unwrap_or_default();
-    // 官方的（不含 ASN 自己裝的那份：那份要能重裝）
-    let official = std::iter::once(la.join("agy").join("bin").join("agy.exe")).chain(dirs.into_iter().map(|d| d.join("agy.exe"))).find(|p| p.is_file() && check_before_launch(&sig, p).is_ok());
-    if let Some(p) = official {
-        return Ok(format!("這台已經有官方裝好的 agy（{}），直接用它，不另外安裝。", p.display()));
-    }
-    let tools = la.join("ASN").join("tools").join("agy");
-    let setup = crate::identity::relay_home().join("setup");
-    let fetch = super::net::RealFetch;
-    let exec = vi::RealExec;
-    let (r, rec) = install_with_record(&Deps { fetch: &fetch, sig: &sig, exec: &exec }, &tools, &setup.join("downloads"), platform);
-    vi::write_record(&setup, &rec);
-    r
+    install_unless_foreign(&sig, found, &local, path_dirs().into_iter(), || {
+        let tools = local.join("ASN").join("tools").join("agy");
+        let setup = crate::identity::relay_home().join("setup");
+        let fetch = super::net::RealFetch;
+        let exec = vi::RealExec;
+        let (r, rec) = install_with_record(&Deps { fetch: &fetch, sig: &sig, exec: &exec }, &tools, &setup.join("downloads"), platform);
+        vi::write_record(&setup, &rec);
+        r
+    })
 }
 
 #[cfg(test)]
@@ -364,6 +372,87 @@ mod tests {
             assert_eq!(std::fs::read(tools(&r).join("agy.exe")).unwrap(), b"MZ old", "{out:?}：舊的不能被動");
             assert!(!tools(&r).join("agy.exe.new").exists());
         }
+    }
+
+    struct ByName(&'static str);
+    impl Exec for ByName {
+        fn run_installer(&self, _e: &Path, _a: &[&str], _c: &Path, _t: Duration) -> Result<i32, String> {
+            panic!("agy 不執行安裝程式（不跑 agy install）")
+        }
+        fn version_output(&self, e: &Path, _t: Duration) -> Result<String, String> {
+            Ok(if e.ends_with("agy.exe") { self.0.into() } else { format!("{V}\n") })
+        }
+    }
+
+    #[test]
+    fn 已經是比較新的就不換_不下載_舊的或一樣的才換_6616() {
+        for (now, swap) in [("1.6.0\n", false), ("1.5.10", false), ("1.5.3", true), ("1.4.9", true), ("看不懂", true)] {
+            let r = rig();
+            std::fs::create_dir_all(tools(&r)).unwrap();
+            std::fs::write(tools(&r).join("agy.exe"), b"MZ now").unwrap();
+            let exec = ByName(now);
+            let (res, _) = install_with_record(&Deps { fetch: &r.fetch, sig: &r.sig, exec: &exec }, &tools(&r), &r.dir.path().join("work"), P);
+            let on_disk = std::fs::read(tools(&r).join("agy.exe")).unwrap();
+            if swap {
+                assert!(res.is_ok(), "{now}：{res:?}");
+                assert_eq!(on_disk, BIN, "{now}");
+            } else {
+                let e = res.unwrap_err();
+                assert!(e.contains("已經是比較新的版本") && e.contains(now.trim()), "{e}");
+                assert_eq!(on_disk, b"MZ now", "{now}：不能換成舊的");
+                assert_eq!(r.fetch.log.borrow().len(), 1, "{now}：只看清單，沒有下載");
+            }
+        }
+    }
+
+    #[test]
+    fn 現在那一份驗不過簽章_不執行它_直接重裝_6616() {
+        struct Never;
+        impl Exec for Never {
+            fn run_installer(&self, _e: &Path, _a: &[&str], _c: &Path, _t: Duration) -> Result<i32, String> {
+                panic!("agy 不執行安裝程式")
+            }
+            fn version_output(&self, e: &Path, _t: Duration) -> Result<String, String> {
+                assert!(e.ends_with("agy.exe.new"), "驗不過的那一份不能執行");
+                Ok(V.into())
+            }
+        }
+        let mut r = rig();
+        r.sig = FakeSig(RefCell::new(vec![Ok("Someone Else".into())]), Ok(EXPECTED_SIGNER.into()));
+        std::fs::create_dir_all(tools(&r)).unwrap();
+        std::fs::write(tools(&r).join("agy.exe"), b"MZ replaced").unwrap();
+        install_with_record(&Deps { fetch: &r.fetch, sig: &r.sig, exec: &Never }, &tools(&r), &r.dir.path().join("work"), P).0.unwrap();
+        assert_eq!(std::fs::read(tools(&r).join("agy.exe")).unwrap(), BIN);
+    }
+
+    #[test]
+    fn 正在使用換不掉_原因講明白要先關掉誰_6616() {
+        let r = rig();
+        std::fs::create_dir_all(tools(&r).join("agy.exe").join("佔住")).unwrap();
+        let e = run(&r).0.unwrap_err();
+        assert!(e.contains("請先關掉用到 Gemini 的夥伴再試"), "{e}");
+        assert!(!tools(&r).join("agy.exe.new").exists());
+    }
+
+    #[test]
+    fn 只更新_asn_自己裝的那一份_官方裝的不下載_6616() {
+        let d = tempfile::tempdir().unwrap();
+        let la = d.path().join("la");
+        let none = std::iter::empty::<PathBuf>;
+        let ran = std::cell::Cell::new(0);
+        let go = || { ran.set(ran.get() + 1); Ok("已安裝".to_string()) };
+        let official = la.join("agy").join("bin").join("agy.exe");
+        for foreign in [official.clone(), d.path().join("p").join("agy.exe")] {
+            assert_eq!(install_unless_foreign(&google(), Some(&foreign), &la, none(), go).unwrap_err(), NOT_OURS);
+        }
+        assert_eq!(ran.get(), 0);
+        install_unless_foreign(&google(), Some(&ours_in(&la)), &la, none(), go).unwrap();
+        install_unless_foreign(&google(), None, &la, none(), go).unwrap();
+        assert_eq!(ran.get(), 2, "ASN 裝的可以更新、還沒裝就安裝");
+        std::fs::create_dir_all(official.parent().unwrap()).unwrap();
+        std::fs::write(&official, b"MZ").unwrap();
+        assert!(install_unless_foreign(&google(), None, &la, none(), go).unwrap().contains("直接用它"));
+        assert_eq!(ran.get(), 2, "有官方的就不另外裝一份");
     }
 
     #[test]
