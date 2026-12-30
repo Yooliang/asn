@@ -206,7 +206,7 @@ fn ops_with(r: &Rig, desk: &Arc<FakeDesk>, on: bool) -> Arc<PartnerOps> {
     ops
 }
 
-fn case_on(open: bool, on: bool) -> Case {
+pub(super) fn case_on(open: bool, on: bool) -> Case {
     let r = rig(Opt::default());
     let who = if open { rig_engine(&r, "codex", "小寇", Some(T), None) } else { rig_closed(&r, "codex", "小寇", T) };
     let desk = Arc::new(FakeDesk::default());
