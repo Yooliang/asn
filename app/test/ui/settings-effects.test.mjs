@@ -26,7 +26,7 @@ export const UNDRIVEN = {
   '帳號卡刪除本機帳號：假環境沒有本機帳號庫裡的帳號卡，選單不畫刪除項、原位確認走不到；接線由 account-delete-2150.test.mjs 守': ['acct-remove', 'acct-remove-cancel'],
   '關於頁的「傳送記錄」只在手機才畫，按了會叫系統分享面板，效果紀錄不按它；接線由 share-log-6291.test.mjs 與 about-panel.test.mjs 守': ['share-ui-log'],
   '分組依專案、而且已經有專案時才列出來排先後，效果紀錄的假環境沒有專案；接線由 project-groups-5966.test.mjs 守': ['projectOrder'],
-  '帳號頁的額度卡與重新登入流程：假後台沒有額度讀取器與多帳號卡的資料，頁面只畫得出「⋯」一顆按鈕': ['quota-refresh', 'quota-mm-add', 'quota-mm-remove', 'quota-copy', 'quota-close', 'quota-cancel', 'relogin-ask', 'relogin-yes', 'relogin-no', 'relogin-close', 'pi-login','pi-setup-ask', 'pi-setup-install', 'pi-setup-cancel', 'pi-setup-remove'],
+  '帳號頁的額度卡與重新登入流程：假後台沒有額度讀取器與多帳號卡的資料，頁面只畫得出「⋯」一顆按鈕': ['quota-refresh', 'quota-mm-add', 'quota-mm-remove', 'deepseek-key-save', 'deepseek-key-remove', 'deepseek-balance-read', 'quota-copy', 'quota-close', 'quota-cancel', 'relogin-ask', 'relogin-yes', 'relogin-no', 'relogin-close', 'pi-login','pi-setup-ask', 'pi-setup-install', 'pi-setup-cancel', 'pi-setup-remove'],
   '設備頁的排序與移除：拖放（dragstart／dragover／drop）與鍵盤上下鍵不是單純的點選或輸入，要另寫手勢操作': ['device-move', 'device-reorder', 'device-show', 'device-remove', 'device-restore'],
   '設備詳情更深一層的流程（改名輸入後確認、忘記、替換設備）：效果紀錄只追到第二層': ['device-rename', 'known-forget', 'known-restore', 'replace-pick', 'replace-do', 'replace-keep', 'replace-clear'],
   '工作管理員（設備詳情→工作管理員→工作列上的動作）：第三層以上': ['tm-close', 'tm-ask', 'tm-cancel', 'tm-confirm', 'tm-wake', 'tm-adopt', 'tm-view', 'tm-handover', 'tm-restart-ask', 'tm-restart-cancel', 'tm-restart-confirm'],

@@ -1,8 +1,3 @@
-// 冒煙探測「讀額度在『設備 → 這台』、不在帳號頁，且沒有開關」（probe.quotaMove，#2111 ④、#3309）。test/smoke/probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）
-// 兩種情境：
-//   where＝device：開「設備」→ 點本機那一列的「詳情」→ 找得到「這台讀額度」卡，有 Grok／Gemini／MiniMax 各一列，沒有開關，「加入帳號」鈕靠右
-//   where＝account：開「帳號」頁 → 找不到「這台讀額度」卡、沒有任何讀額度的開關與引導句
-// 不放截圖（不進 ui-shots-diff）。
 import { CATCH_END_JS, SLEEP_JS, VIS_OFFSET_JS } from '../smoke-probe-js.mjs'
 import { settingMe, storeWithMe } from '../smoke-me.mjs'
 
@@ -33,7 +28,7 @@ export const quotaMoveProbeSource = ({ where }) => `(async () => {
   if (!card) return { ok: false, why: '本機的詳情裡找不到「這台讀額度」' };
   if (card.querySelector('h3').textContent.trim() !== '這台讀額度') return { ok: false, why: '標題不是「這台讀額度」：' + card.querySelector('h3').textContent };
   const names = [...card.querySelectorAll('.dv-qrow')].map(r => r.querySelector('b').textContent.trim());
-  if (names.join('|') !== '讀 Grok 額度|讀 Gemini 額度|MiniMax') return { ok: false, why: '各列不對：' + names.join('|') };
+  if (names.join('|') !== '讀 Grok 額度|讀 Gemini 額度|MiniMax|DeepSeek') return { ok: false, why: '各列不對：' + names.join('|') };
   if (card.querySelector('.dv-qrows input[type=checkbox]')) return { ok: false, why: '讀額度的各列不該有開關' };
   const mm = card.querySelector('[data-reader="minimax"]');
   if (!mm.querySelector('.dv-qbtn') || mm.querySelector('.dv-qbtn').textContent.trim() !== '加入帳號') return { ok: false, why: '缺 MiniMax 的「加入帳號」鈕' };
