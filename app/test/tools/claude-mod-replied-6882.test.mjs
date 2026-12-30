@@ -67,6 +67,7 @@ function plugin(done = new Set()) {
   }
   register(on, { asn_cli_path: 'C:/ASN/asn-cli.exe' })
   const submitted = []
+  const sends = []
   const $ = {
     env: { get: async () => 'C:/Users/假的' },
     fs: { read: async () => '{}', write: async () => {}, stat: async () => ({}) },
@@ -74,7 +75,7 @@ function plugin(done = new Set()) {
     session: { id: () => 's1', model: () => '', usage: () => undefined },
     ui: { log: () => {} },
     clock: { sleep: async () => {} },
-    process: { run: async argv => (argv[1] === 'replied' ? { exitCode: 0, stdout: JSON.stringify(Object.fromEntries(argv.slice(2).filter(a => !a.startsWith('--')).map(i => [i, done.has(i) ? 'replied' : 'open']))), stderr: '' } : { exitCode: 0, stdout: 'sent id=1', stderr: '' }) },
+    process: { run: async argv => (argv[1] === 'send' && sends.push(argv), argv[1] === 'replied' ? { exitCode: 0, stdout: JSON.stringify(Object.fromEntries(argv.slice(2).filter(a => !a.startsWith('--')).map(i => [i, done.has(i) ? 'replied' : 'open']))), stderr: '' } : { exitCode: 0, stdout: 'sent id=1', stderr: '' }) },
     prompt: { submit: async ({ text }) => { submitted.push(text); return {} } },
     plugin: { root: 'C:/假的外掛' },
   }
@@ -90,7 +91,7 @@ function plugin(done = new Set()) {
     const out = await run(0, e)
     return out?.message?.content?.map(b => b.text ?? '').join('') ?? ''
   }
-  return { fire, submitted, setRun, merged }
+  return { fire, submitted, setRun, merged, sends }
 }
 
 for (const [way, call] of [
@@ -147,5 +148,17 @@ test('#6882 回合內提示：收發室說都沒回就都列；問不到（舊�
     await p.fire('prompt.submit', { origin: { kind: 'composer' }, turnId: 't1', text: mail(JIA, B) })
     const note = await p.merged('session.append', { uuid: B, door: 'prompt', message: { name: 'queued_command', content: [{ type: 'text', text: mail(JIA, B) }] } })
     assert.ok(note.includes(`reply_to=${A}`) && note.includes(`reply_to=${B}`), note)
+  }
+})
+
+test('#6882 已用 asn_send 回過、但收發室問不到：不把整段答案再自動寄一次，改提醒', async () => {
+  for (const [name, answer, again] of [['已回', { exitCode: 0, stdout: JSON.stringify({ [A]: 'replied' }), stderr: '' }, 1], ['舊版', { exitCode: 1, stdout: '', stderr: '不認得的子命令 replied' }, 1], ['連不上', { exitCode: 4, stdout: '', stderr: '錯誤' }, 1], ['查無', { exitCode: 0, stdout: JSON.stringify({ [A]: 'unknown' }), stderr: '' }, 1]]) {
+    const p = plugin()
+    p.setRun(async argv => (argv[1] === 'replied' ? answer : (p.sends.push(argv), { exitCode: 0, stdout: 'sent id=1', stderr: '' })))
+    await p.fire('turn.start', { turnId: 't1', text: mail(JIA, A) })
+    await p.fire('tool.call', { tool: 'mcp__asn__asn_send', to: JIA, body: '回覆', expects_reply: false, reply_to: A })
+    await p.fire('turn.complete', { turnId: 't1', reason: 'answer', answer: '最後的答案' })
+    await new Promise(done => setImmediate(done))
+    assert.equal(p.sends.length, again, name)
   }
 })

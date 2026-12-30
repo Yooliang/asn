@@ -2,7 +2,7 @@ import type { Register } from 'claude-code'
 import { MAX_FILES, buildSendArgv, buildStatusArgv, guardBash, isForwarded, planAutoReply, resolveCli, resolveMailbox, sendFiles, SEND_TIMEOUT_MS, startNotice, ownerMailFromText, trackFromText, unwrapDelivery, unwrapForwarded, STATUS_DESCRIPTION, STATUS_TEXT_HINT, type SendConfig, type StopLike, createPace } from './lib'
 import { createOutbox, createTurns, failedText, isOwner, MISSED_BODY, mergedNote, noticeBody, ownerNote, remindText, type Mail, type OutboxIo, type SegmentOutcome } from './turns'
 import { createLetters } from './letters'
-import { ASK_TIMEOUT_MS, type Reply, createAsker, isReplied, whyLine, whyLog } from './replied'
+import { ASK_TIMEOUT_MS, type Reply, createAsker, isKnown, isReplied, whyLine, whyLog } from './replied'
 import { commandReply, createControl, POLL_MS, SUBMIT_AS_USER, SUBMIT_WAIT } from './control'
 import { agentsWithin, createStatus, effortOf, effortSaid, questionDetail, questionPrompt } from './status'
 
@@ -319,7 +319,11 @@ export const register: Register = (on, options) => {
         if (asks.length > 0) {
           const missed = async () => {
             $.ui.log('asn 回信提醒送不出去，改寄通知給寄件人')
-            for (const m of turns.giveUp(out.remind, answers)) await send(m, noticeBody(MISSED_BODY, m.count), false)
+            const fresh = await askOf($, cfg())(out.remind.map(m => m.id))
+            const dropped = out.remind.filter(m => !isKnown(fresh, m.id)).map(m => m.id)
+            for (const line of whyLog(fresh, dropped)) $.ui.log(line)
+            if (dropped.length > 0) $.ui.log(`asn 沒有寄漏回通知：${whyLine(fresh, dropped) ?? '問不到這封信回過沒'}`)
+            for (const m of turns.giveUp(out.remind, fresh)) await send(m, noticeBody(MISSED_BODY, m.count), false)
             void st.setLetters(statusIo($), letters.moved())
           }
           void Promise.resolve()

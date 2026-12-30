@@ -170,3 +170,17 @@ test('外掛端收尾那幾處不讀旗標：register.ts 沒有 turns.replied、
   expect(src).toContain('turns.settle(')
   expect(src).toContain('answers')
 })
+
+const closePartner = (turns: ReturnType<typeof createTurns>) => {
+  turns.expect('幫我看一下這個錯誤', { from: 'W/甲', id: A })
+  turns.start('t1', '幫我看一下這個錯誤', undefined)
+  return turns.close('t1') as NonNullable<ReturnType<typeof turns.close>>
+}
+
+test('夥伴的信：收發室答得出來才自動回；問不到或查無不自動回，改走提醒', () => {
+  for (const [r, auto, remind] of [['open', true, 0], ['replied', true, 0], ['old', false, 1], ['down', false, 1], ['gone', false, 1]] as const) {
+    const turns = createTurns()
+    const out = turns.settle(closePartner(turns), 'answer', false, said({ [A]: r }))
+    expect([r, out.auto?.id === A, out.remind.length]).toEqual([r, auto, remind])
+  }
+})

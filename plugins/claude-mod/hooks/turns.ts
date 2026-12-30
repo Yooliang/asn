@@ -210,7 +210,7 @@ export function createTurns() {
       const { here } = closed
       closing = []
       const first = closed.mixed ? undefined : here[0]
-      const auto = first && !isOwner(first.from) ? first : undefined
+      const auto = first && !isOwner(first.from) && isKnown(verdict.answers, first.id) ? first : undefined
       if (closed.mixed) owed.push(...here)
       else if (first && !auto) owed.push(first)
       owed = owed.filter(i => !isReplied(verdict.answers, i.id))
