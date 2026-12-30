@@ -124,8 +124,7 @@ async fn 共用終端服務剛掛_監看還沒下結論_信先留著不退回_�
     assert!(h.said().is_empty(), "它不在：不送");
     assert!(h.fr.acked().is_empty(), "不 ack，信還在後台信箱");
     assert!(notice_bodies(&h).iter().all(|b| !b.contains("找不到")), "不退回：{:?}", notice_bodies(&h));
-    assert!(notice_bodies(&h).iter().all(|b| !b.contains("中斷")), "還沒確定就不說服務中斷（也可能是夥伴自己結束了）：{:?}", notice_bodies(&h));
-    // 接回來
+    assert!(notice_bodies(&h).iter().all(|b| !b.contains("意外關了")), "還沒確定就不說意外關了（也可能是夥伴自己結束了）：{:?}", notice_bodies(&h));
     put_session(h.sessions.path(), 5009, "T-丙", "idle", 50);
     h.core.refresh_roster(T0 + 60_000).await;
     h.core.pull("test", T0 + 61_000).await;
@@ -166,7 +165,7 @@ async fn 確定中斷了才跟寄件人說服務中斷() {
     h.core.pull("test", T0 + 11_000).await;
     let note: Vec<String> = notice_bodies(&h).into_iter().filter(|b| b.contains("先留著") && b.contains("T-丙")).collect();
     assert_eq!(note.len(), 1, "寄件人收到一次說明：{:?}", notice_bodies(&h));
-    assert!(note[0].contains("共用終端服務中斷了") && note[0].contains("12 小時"), "{}", note[0]);
+    assert!(note[0].contains("的視窗意外關了，還沒接回來") && !note[0].contains("終端服務") && note[0].contains("12 小時"), "{}", note[0]);
 }
 
 #[tokio::test]
@@ -183,14 +182,13 @@ async fn 夥伴自己結束_下一輪監看就不在名單上_信馬上退回找
     h.fr.put(mail(1, json!({"to_agent": "T-丙"})));
     h.core.pull("test", T0 + 11_000).await;
     assert!(h.fr.acked().is_empty());
-    assert!(notice_bodies(&h).iter().all(|b| !b.contains("中斷")), "{:?}", notice_bodies(&h));
-    // 下一輪監看收掉已結束的窗格：同一個服務、名單上沒有 T-丙
+    assert!(notice_bodies(&h).iter().all(|b| !b.contains("意外關了")), "{:?}", notice_bodies(&h));
     assert!(w.tick(&obs(&h, Some(M1), &["T-乙"]), now() + 30_000).is_none(), "不是事故");
     write_state(&file, &mut w, now());
     h.core.mux_notice_tick(T0 + 40_000).await;
     h.core.pull("test", T0 + 41_000).await;
     assert!(notice_bodies(&h).iter().any(|b| b.contains("T-丙") && b.contains("找不到")), "退回找不到：{:?}", notice_bodies(&h));
-    assert!(notice_bodies(&h).iter().all(|b| !b.contains("中斷")));
+    assert!(notice_bodies(&h).iter().all(|b| !b.contains("意外關了")));
     assert_eq!(h.fr.acked().len(), 1, "退回後 ack");
 }
 
@@ -208,7 +206,7 @@ async fn 收發室重開前在線_但它是自己結束的_信馬上退回找不
     h.fr.put(mail(1, json!({"to_agent": "T-丙"})));
     h.core.pull("test", T0 + 11_000).await;
     assert!(notice_bodies(&h).iter().any(|b| b.contains("T-丙") && b.contains("找不到")), "{:?}", notice_bodies(&h));
-    assert!(notice_bodies(&h).iter().all(|b| !b.contains("還沒接回") && !b.contains("中斷")), "{:?}", notice_bodies(&h));
+    assert!(notice_bodies(&h).iter().all(|b| !b.contains("還沒接回") && !b.contains("意外關了")), "{:?}", notice_bodies(&h));
     assert_eq!(h.fr.acked().len(), 1);
     assert!(h.core.log.has("exited on its own"));
 }

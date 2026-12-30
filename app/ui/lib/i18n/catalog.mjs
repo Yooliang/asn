@@ -271,6 +271,7 @@ export const CATALOG = {
   "login_code.again": { "zh-Hant": "{why}。若終端還停在這一頁，框會再出現，可再貼一次", "en": "{why}. If the terminal is still on this page, the box will come back and you can paste a code again" },
   "login_code.unsent": { "zh-Hant": "沒有送進終端：{why}", "en": "Not sent to the terminal: {why}" },
   "mail.held_cut": { "zh-Hant": "「{name}」處理到一半視窗關了；這封先留著，等它回來會再交給它一次（最多等 {hours} 小時，不用重寄）。", "en": "\"{name}\" closed partway through this message. It is kept and will be handed over once more when \"{name}\" is back (for up to {hours} hours, no need to resend)." },
+  "mail.held_lost": { "zh-Hant": "「{name}」的視窗意外關了，還沒接回來；信已收到、先留著，接回來後會送出（最多等 {hours} 小時，不用重寄；送到時會註明原本幾點收到）。", "en": "The window of \"{name}\" closed unexpectedly and is not back yet. The message is kept and will be delivered when it is back (for up to {hours} hours, no need to resend; it will say when it first arrived)." },
   "mail.letter_incomplete": { "zh-Hant": "這封信的資料不完整，沒有送出", "en": "This message is incomplete, so it was not delivered" },
   "mail.nudge_files": { "zh-Hant": "，附件 {n} 個", "en": ", attachments: {n}" },
   "mail.nudge_group": { "zh-Hant": "群組「{title}」", "en": "Group \"{title}\"" },
