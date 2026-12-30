@@ -62,8 +62,10 @@ fn _9045_名單存不進去_一位都不關() {
 #[test]
 fn _9045_關不掉的列出名字() {
     let r = asn_rig("idle");
-    r.os().immortal.lock().unwrap().insert(220);
-    assert_eq!(close(&r).0, Err(CloseFail::Left(vec!["目標".into()])));
+    r.env.partners.lock().unwrap().push(waiting_pane("9", "等按確認"));
+    r.env.others.lock().unwrap().push(waiting_pane("11", "小葛"));
+    r.os().immortal.lock().unwrap().extend([220, 9, 11]);
+    assert_eq!(close(&r).0, Err(CloseFail::Left(vec!["目標".into(), "等按確認".into(), "小葛".into()])));
 }
 
 #[test]

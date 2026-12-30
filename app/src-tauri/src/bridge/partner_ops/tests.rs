@@ -84,7 +84,7 @@ impl Os for FakeOs {
     }
     fn stop_mux_session(&self, id: &str) -> Result<(), String> {
         self.mux_stopped.lock().unwrap().push(id.to_string());
-        Ok(())
+        if id.parse().is_ok_and(|n| self.immortal.lock().unwrap().contains(&n)) { Err("stuck".into()) } else { Ok(()) }
     }
 }
 
@@ -149,7 +149,7 @@ impl OpsEnv for FakeEnv {
     }
     fn session_partners(&self, session: &str) -> Vec<crate::launch::stuck_resume::PartnerRef> { self.partners.lock().unwrap().iter().filter(|p| p.session_id == session).cloned().collect() }
     fn partner_panes(&self) -> Vec<crate::launch::stuck_resume::PartnerRef> { self.partners.lock().unwrap().iter().filter(|p| p.mux).cloned().collect() } fn other_panes(&self) -> Vec<crate::launch::stuck_resume::PartnerRef> { self.others.lock().unwrap().clone() } fn stop_other_pane(&self, id: &str) -> Result<(), String> { self.os.stop_mux_session(id)?; self.others.lock().unwrap().retain(|p| p.id != id); Ok(()) }
-    fn stop_pane(&self, id: &str) -> Result<(), String> { self.partners.lock().unwrap().retain(|p| p.id != id); self.os.stop_mux_session(id) }
+    fn stop_pane(&self, id: &str) -> Result<(), String> { self.os.stop_mux_session(id)?; self.partners.lock().unwrap().retain(|p| p.id != id); Ok(()) }
     fn claim_opening(&self, session: &str, who: &PartnerId) -> bool {
         self.opening.lock().unwrap().claim(session, who, NOW)
     }
