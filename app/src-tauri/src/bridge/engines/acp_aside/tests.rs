@@ -83,3 +83,78 @@ fn 接回對話時重報的定時_不算在剛好來的那封信上() {
 fn timer(on: bool) -> Vec<Aside> {
     vec![Aside::Timer { task: "D1".into(), on }]
 }
+
+fn backgrounded(t: &mut Talk, task: &str) {
+    t.note("_x.ai/task_backgrounded", &json!({ "update": { "sessionUpdate": "task_backgrounded", "task_id": task } }));
+}
+fn completed(t: &mut Talk, task: &str, will_wake: bool) {
+    let snapshot = json!({ "task_id": task, "command": "npm test", "exit_code": 0 });
+    t.note("_x.ai/task_completed", &json!({ "update": { "sessionUpdate": "task_completed", "task_snapshot": snapshot, "will_wake": will_wake } }));
+}
+
+#[test]
+fn _7988_程式停掉時_還在跑的與結果還沒說的算沒做完() {
+    let mut t = Talk::default();
+    t.begin();
+    running(&mut t, "own", "問");
+    for task in ["在跑", "等到了", "做完等著說"] {
+        backgrounded(&mut t, task);
+    }
+    for s in ["分身在跑", "分身做完"] {
+        event(&mut t, json!({ "sessionUpdate": "subagent_spawned", "subagent_id": s, "parent_prompt_id": "own" }));
+    }
+    completed(&mut t, "等到了", false);
+    completed(&mut t, "做完等著說", true);
+    event(&mut t, json!({ "sessionUpdate": "subagent_finished", "subagent_id": "分身做完", "status": "completed" }));
+    assert_eq!(t.lost(), ["在跑", "做完等著說", "分身在跑"]);
+    assert!(t.lost().is_empty(), "只說一次");
+}
+
+#[test]
+fn _7988_結果說到一半停掉也算沒做完_說完就不算_盯著的說了一句還在盯() {
+    let telling = |finish: bool| {
+        let mut t = Talk::default();
+        backgrounded(&mut t, "T1");
+        completed(&mut t, "T1", true);
+        running(&mut t, "task-completed-T1", "");
+        if finish {
+            done(&mut t, "task-completed-T1");
+        }
+        t.lost()
+    };
+    assert_eq!((telling(false), telling(true)), (vec!["T1".to_string()], vec![]));
+    let mut t = Talk::default();
+    backgrounded(&mut t, "T1");
+    running(&mut t, "notifications-x", "<monitor-event task_id=\"T1\">");
+    done(&mut t, "notifications-x");
+    assert_eq!(t.lost(), ["T1"]);
+}
+
+#[test]
+fn _7988_分身的結果當輪就讀過_排好的那一輪被丟掉_閒下來就不算沒做完() {
+    let read_in_turn = || {
+        let mut t = Talk::default();
+        t.begin();
+        running(&mut t, "own", "問");
+        event(&mut t, json!({ "sessionUpdate": "subagent_spawned", "subagent_id": "S1", "parent_prompt_id": "own" }));
+        event(&mut t, json!({ "sessionUpdate": "subagent_finished", "subagent_id": "S1", "status": "completed", "will_wake": true }));
+        t.over();
+        t
+    };
+    assert!(read_in_turn().lost().is_empty(), "閒著時重開");
+    let mut t = read_in_turn();
+    t.begin();
+    backgrounded(&mut t, "T1");
+    assert_eq!(t.lost(), ["T1"], "處理下一封時當掉");
+}
+
+#[test]
+fn _7988_定時開的那一次_停掉不算() {
+    let mut t = Talk::default();
+    t.acted(&json!({ "sessionUpdate": "tool_call_update", "rawInput": { "variant": "SchedulerCreate" } }));
+    event(&mut t, json!({ "sessionUpdate": "scheduled_task_created", "task_id": "D1" }));
+    event(&mut t, json!({ "sessionUpdate": "subagent_spawned", "subagent_id": "S1" }));
+    event(&mut t, json!({ "sessionUpdate": "scheduled_task_fired", "task_id": "D1", "subagent_id": "S1" }));
+    running(&mut t, "subagent-completed-S1", "");
+    assert!(t.lost().is_empty());
+}

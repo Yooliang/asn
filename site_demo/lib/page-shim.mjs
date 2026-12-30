@@ -153,4 +153,6 @@ export const SCENARIO_JS = `(() => {
   addEventListener('storage', e => { if (e.key === KEY && pick(location.search, e.newValue) !== window.__demoScenario) location.reload() });
 })();`
 
-export const pageShimSource = ({ backend, steps, skins, scenario = false, route = null }) => [...(scenario ? [SCENARIO_JS] : []), STORAGE_JS, LINKS_JS, FRAMED_JS, backend, REFUSE_JS, ...(scenario ? [DEMO_BACKEND_JS] : []), FRAME_JS, ...(route === null ? [] : [liffRouteJs(route)]), skinJs(skins), stepsJs(steps)].join('\n')
+export const WEB_JS = "window.__demoScenario = 'web';"
+
+export const pageShimSource = ({ backend, steps, skins, scenario = false, web = false, route = null }) => [...(scenario ? [SCENARIO_JS] : []), ...(web ? [WEB_JS] : []), STORAGE_JS, LINKS_JS, FRAMED_JS, backend, REFUSE_JS, ...(scenario ? [DEMO_BACKEND_JS] : []), FRAME_JS, ...(route === null ? [] : [liffRouteJs(route)]), skinJs(skins), stepsJs(steps)].join('\n')

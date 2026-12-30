@@ -21,7 +21,7 @@ const TOKEN_RE = /^[A-Za-z0-9_:-]{32,1024}$/
 export const isPushToken = t => typeof t === 'string' && TOKEN_RE.test(t)
 
 export function createPushSync({ native, register, unregister, signedIn = () => true, enabled = () => true, onChange = () => {}, now = Date.now, setTimer = setTimeout, clearTimer = clearTimeout, log = () => {}, node = '', owed = { get: () => '', set: () => {} } }) {
-  let lastTry = -Infinity, retries = 0, timer = 0, off = null, stopped = false, closing = false, stuck = false
+  let lastTry = -Infinity, retries = 0, timer = 0, off = null, stopped = false, closing = false, stuck = false, registered = false
   const stopTimer = () => { clearTimer(timer); timer = 0 }
   const retryLater = () => {
     if (retries >= PUSH_MAX_RETRY || timer) return
@@ -29,12 +29,14 @@ export function createPushSync({ native, register, unregister, signedIn = () => 
     timer = setTimer(() => { timer = 0; if (!stopped && signedIn() && enabled()) native.requestToken() }, PUSH_RETRY_MS)
   }
   async function onToken(token) {
-    if (!isPushToken(token)) { log('push: 權杖格式不對，不送'); return }
+    if (!isPushToken(token)) { registered = false; log('push: 權杖格式不對，不送'); return }
     try {
       await register(token)
+      registered = true
       retries = 0; stopTimer()
       log('push: 已註冊')
     } catch (e) {
+      registered = false
       const code = String(e?.message ?? e)
       if (code === 'not_ready') { log('push: 在線回報還沒成功，稍後再試'); retryLater() } else log('push: 註冊失敗')
     }
@@ -42,11 +44,11 @@ export function createPushSync({ native, register, unregister, signedIn = () => 
   function onEvent(e) {
     if (!e || stopped) return
     if (e.t === 'perm') onChange()
-    if (!enabled()) return   // 使用者關掉了：不管外殼推什麼進來都不註冊
+    if (!enabled()) return
     if (e.t === 'token') void onToken(e.token)
     else if (e.t === 'perm') { if (e.granted === true) sync(true) }
-    else if (e.t === 'refresh') sync(true)
-    else if (e.t === 'token-error') { log('push: 取不到權杖'); retryLater() }
+    else if (e.t === 'refresh') { registered = false; sync(true) }
+    else if (e.t === 'token-error') { registered = false; log('push: 取不到權杖'); retryLater() }
   }
   function sync(force = false) {
     if (stopped || !signedIn()) return
@@ -59,7 +61,7 @@ export function createPushSync({ native, register, unregister, signedIn = () => 
     else if (st === 'granted') native.requestToken()
   }
   async function teardown(off = false) {
-    stopTimer(); retries = 0
+    stopTimer(); retries = 0; registered = false
     let giveUp = 0, done = false
     try {
       await Promise.race([unregister(), new Promise((_, rej) => { giveUp = setTimer(() => rej(new Error('timeout')), PUSH_UNREGISTER_MS) })])
@@ -96,6 +98,6 @@ export function createPushSync({ native, register, unregister, signedIn = () => 
   function enable() { stuck = false; lastTry = -Infinity; sync(true); onChange() }
   function start() { off = native.onEvent(onEvent); return api }
   function stop() { stopped = true; stopTimer(); off?.(); off = null }
-  const api = { settleOff, offStuck: () => stuck, sync, logout, resume, disable, enable, start, stop, onEvent }
+  const api = { settleOff, offStuck: () => stuck, registered: () => registered && !stopped && enabled() && native.state() === 'granted', sync, logout, resume, disable, enable, start, stop, onEvent }
   return api
 }

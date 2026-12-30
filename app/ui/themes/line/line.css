@@ -258,7 +258,6 @@
 :root[data-skin="line"] .mbtn{border:0;background:transparent;color:var(--fg)}
 :root[data-skin="line"] .mbtn:hover{background:var(--ls-hover)}
 :root[data-skin="line"] .mbtn.mbtn-offline{border:1px solid var(--line);background:var(--panel)}
-:root[data-skin="line"] .mbtn.mbtn-call[aria-disabled="true"]{opacity:.45;cursor:default}
 :root[data-skin="line"] .mbtn.mbtn-wake{color:#c4463d}
 :root[data-skin="line"] .shell.only-chat:has(.mbar-back) .tabbar{display:none}
 
