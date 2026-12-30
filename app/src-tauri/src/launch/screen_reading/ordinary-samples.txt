@@ -20,3 +20,5 @@ git commit -m "fix: keyboard focus"
 Press enter to confirm or esc to cancel
 1. Yes, proceed (y)
 docker run -p 8080:80 nginx
+Working (12s, ↓ 3.2k tokens)
+Total tokens used: 12.4k
