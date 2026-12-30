@@ -150,7 +150,7 @@ export function usePaneCompose({
       nextTick(() => nextTick(checkTop))
     })
     const checkShown = () => Promise.all([checkTop(), checkEmpty()])
-    onMounted(() => { scrollDown(); if (!props.friend?.isNotice) nextTick(checkShown) })
+    onMounted(() => { scrollDown(); if (!props.friend?.isNotice && !displayOnly.value) nextTick(checkShown) })
     watch(() => props.friend?.historyFailed, (failed, was) => { if (was && !failed && olderFailed.value && !props.log.length) older[props.friend.id] = undefined })
     watch(() => props.friend?.id, () => { armed = true; scrollDown(); nextTick(checkShown) }, { flush: 'sync' })
     let usingTerm = false

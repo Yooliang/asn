@@ -136,12 +136,14 @@ test('#8994 打開時記錄已經在、不滿一個畫面：問一次更早的�
   } finally { p.m.unmount() }
 })
 
-test('#8994 打開的是通知：照舊不問，也不寫訊息保存幾天', async () => {
-  const p = await open({ log: [msg(1)], who: friend({ isNotice: true }), reply: () => ({ more: false, added: 0 }) })
-  try {
-    assert.deepEqual(p.asked, [])
-    assert.equal(p.text().includes('沒有更早的訊息了'), false)
-  } finally { p.m.unmount() }
+test('#8994 打開的是通知或只能看的條目：照舊不問，也不寫訊息保存幾天', async () => {
+  for (const extra of [{ isNotice: true }, { receivable: false }]) {
+    const p = await open({ log: [msg(1)], who: friend(extra), reply: () => ({ more: false, added: 0 }) })
+    try {
+      assert.deepEqual(p.asked, [])
+      assert.equal(p.text().includes('沒有更早的訊息了'), false)
+    } finally { p.m.unmount() }
+  }
 })
 
 test('#8994 打開時記錄已經在、超過一個畫面：停在最新一則，不多問', async () => {
@@ -262,4 +264,35 @@ test('#8994 上一次還在問的時候捲到頂又往下捲：畫面留在捲�
     await waitFor(() => { seen.push(el.scrollTop); return !p.text().includes('載入更早的訊息') }, { what: '等待結束' }); await p.settle()
     assert.deepEqual([...new Set([...seen, el.scrollTop])], [700])
   } finally { p.m.unmount() }
+})
+
+const busyReply = () => ({ more: true, added: 0, busy: true })
+async function whileOtherAsks(times) {
+  const clock = await open({ log: [msg(1)], who: friend({ id: 'W~z', agent: 'z' }), reply: busyReply })
+  try {
+    const from = clock.asked.length
+    await waitFor(() => clock.asked.length >= from + times, { what: '另一個對話多問了幾次' })
+  } finally { clock.m.unmount() }
+}
+
+test('#8994 等上一次回來時換到另一位：馬上改看新的這位，舊的不再問', async () => {
+  const seen = []
+  const p = await open({ log: [msg(1), msg(2)], reply: busyReply })
+  p.props.loadOlder = async id => { seen.push(id); return id === 'W~a' ? busyReply() : { more: false, added: 0 } }
+  try {
+    p.props.friend = friend({ id: 'W~b', agent: 'b' }); p.props.log = [msg(8)]
+    await waitFor(() => /沒有更早的訊息了/.test(p.text()), { what: '新的這位問到底' })
+    await whileOtherAsks(4)
+    assert.deepEqual(seen.filter(x => x === 'W~a'), [])
+  } finally { p.m.unmount() }
+})
+
+test('#8994 等上一次回來時關掉對話：不再問', async () => {
+  for (const log of [[msg(1), msg(2)], []]) {
+    const p = await open({ log, reply: busyReply })
+    p.m.unmount()
+    const n = p.asked.length
+    await whileOtherAsks(4)
+    assert.equal(p.asked.length, n)
+  }
 })
