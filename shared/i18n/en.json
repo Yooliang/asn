@@ -313,7 +313,6 @@
   "view_start.clock_off": "This device's clock is off, so it can't view. Turn on automatic time in system settings and try again.",
   "view_start.failed": "Couldn't start. Please try again later.",
   "view_start.forbidden": "This account cannot view that computer. Make sure both are signed in to the same account.",
-  "view_start.look_only": "View only for now. What you type below is sent as a message.",
   "view_start.no_key": "That computer is not ready to be viewed yet. Open the latest ASN on it, then try again.",
   "view_start.not_found": "That computer could not be found. It may have been removed or turned off.",
   "view_start.not_yours": "That computer hasn't been confirmed by your account yet, so it can't be viewed from the web. Update ASN on that computer and try again.",

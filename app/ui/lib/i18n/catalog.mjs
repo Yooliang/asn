@@ -313,7 +313,6 @@ export const CATALOG = {
   "view_start.clock_off": { "zh-Hant": "這台設備的時間不準，所以看不了。請到系統設定打開「自動設定時間」，再試一次", "en": "This device's clock is off, so it can't view. Turn on automatic time in system settings and try again." },
   "view_start.failed": { "zh-Hant": "沒有發起成功，請稍後再試", "en": "Couldn't start. Please try again later." },
   "view_start.forbidden": { "zh-Hant": "這個帳號看不了那台電腦，請確認兩台登入的是同一個帳號", "en": "This account cannot view that computer. Make sure both are signed in to the same account." },
-  "view_start.look_only": { "zh-Hant": "只能看不能打字，下面打的字會寄成訊息", "en": "View only for now. What you type below is sent as a message." },
   "view_start.no_key": { "zh-Hant": "那台電腦還沒準備好讓別台看，請先在那台打開最新版的 ASN，再試一次", "en": "That computer is not ready to be viewed yet. Open the latest ASN on it, then try again." },
   "view_start.not_found": { "zh-Hant": "找不到那台電腦，可能已經移除或停用了", "en": "That computer could not be found. It may have been removed or turned off." },
   "view_start.not_yours": { "zh-Hant": "那台電腦還沒經過你的帳號確認，網頁看不了它的畫面。請先更新那台的 ASN，再試一次", "en": "That computer hasn't been confirmed by your account yet, so it can't be viewed from the web. Update ASN on that computer and try again." },

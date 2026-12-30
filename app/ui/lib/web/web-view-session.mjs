@@ -179,7 +179,7 @@ export function createWebRemoteViews({ api, signKey, meNode, openChannel, emit, 
       v.end = code
     }
   }
-  const typing = createTypingSlots({ log, now, sleep, onStall: id => set(id, 'ended') })
+  const typing = createTypingSlots({ log, now, sleep, onStall: id => set(id, 'ended'), live: id => want(id) !== 'ended' })
   const report = async (id, state) => {
     try {
       return { ok: true, value: await api('term_view_report', { id, state }) }
@@ -329,7 +329,7 @@ export function createWebRemoteViews({ api, signKey, meNode, openChannel, emit, 
       return { id, expires_s: s.expiresS, scope, node: toNode }
     },
     async send(id, data, paste) {
-      if (views.has(id) && want(id) === 'paused') throw new Error(t('view_input.not_shown'))
+      if (want(id) === 'paused') throw new Error(t('view_input.not_shown'))
       await typing.send(id, data, paste)
     },
     pause(id, paused) {

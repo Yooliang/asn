@@ -190,6 +190,19 @@ test('#4406 頻道送字：進了頻道才送，格式跟電腦端一樣；沒�
   assert.equal(ch.send('input', { w: 'e' }), false)
 })
 
+test('#4406 按了結束或登出：當下就不再收字，也不補送還沒確認的', async () => {
+  for (const end of [r => r.views.stop(r.id), r => r.views.endAll('web_ended')]) {
+    const r = await typing()
+    await r.views.send(r.id, 'a', false)
+    end(r)
+    await assert.rejects(r.views.send(r.id, 'b', false), { message: zh('view_input.not_open') })
+    r.advance(RESEND_MS)
+    await until('結束', () => ended(r).length === 1)
+    await settle()
+    assert.equal(r.state.sent.length, 1)
+  }
+})
+
 test('#4406 打字等那台接受不套看畫面的兩分鐘，跟電腦端一樣等到這次到期', async () => {
   const r = await rig({ wait: true })
   await r.views.start('t-node', '小乙', '工作機', 'input')

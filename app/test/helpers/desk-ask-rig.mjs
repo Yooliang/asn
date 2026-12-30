@@ -43,12 +43,12 @@ export function fakes({ chooseError = '' } = {}) {
   return { seen, world, local, remote }
 }
 
-export function start(t, { friend = mine, roster = null, signedIn = () => true, covered = () => false, termOn = false, bar = {}, hands = false, entry = false, wire = null } = {}) {
+export function start(t, { friend = mine, roster = null, signedIn = () => true, covered = () => false, termOn = false, hands = false, entry = false, wire = null } = {}) {
   t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now: Date.now() })
   const f = fakes()
   const said = [], toggled = [], offs = [], bells = [], opened = []
   const hub = { on: (evt, fn) => { if (evt === 'relay-bell') bells.push(fn) } }
-  const pane = { termBar: { ready: true, on: termOn, ...bar }, toggleTerm: () => toggled.push(1), scrollDown: () => {} }
+  const pane = { termBar: { ready: true, on: termOn }, toggleTerm: () => toggled.push(1), scrollDown: () => {} }
   const win = { shown: true }
   const screen = windowScreen({
     visible: pageScreen.visible, covered,

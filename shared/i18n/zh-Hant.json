@@ -310,7 +310,6 @@
   "view_start.clock_off": "這台設備的時間不準，所以看不了。請到系統設定打開「自動設定時間」，再試一次",
   "view_start.failed": "沒有發起成功，請稍後再試",
   "view_start.forbidden": "這個帳號看不了那台電腦，請確認兩台登入的是同一個帳號",
-  "view_start.look_only": "只能看不能打字，下面打的字會寄成訊息",
   "view_start.no_key": "那台電腦還沒準備好讓別台看，請先在那台打開最新版的 ASN，再試一次",
   "view_start.not_found": "找不到那台電腦，可能已經移除或停用了",
   "view_start.not_yours": "那台電腦還沒經過你的帳號確認，網頁看不了它的畫面。請先更新那台的 ASN，再試一次",

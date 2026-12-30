@@ -135,7 +135,7 @@ const refreshRemoteUpd = remoteFlow.refresh
 const scheduleRemoteUpd = remoteFlow.schedule
 const { relay: transport, remoteView: remoteViewApi, remoteInput: remoteInputApi, forgetLedger, rooms: roomsApi } = transportsFor(caps)
 if (isWeb) forgetOnLeave(webSession, forgetLedger)
-export const deskRemoteInput = isWeb ? null : remoteInputApi
+export { remoteInputApi as deskRemoteInput }
 export const mineViewApi = {
   ...remoteViewApi,
   available: async node => await remoteFlow.owns(node) && remoteViewApi.available(node),

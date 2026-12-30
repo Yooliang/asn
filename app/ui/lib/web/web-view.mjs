@@ -50,10 +50,11 @@ export function createWebView({ backend, session, base, anon, emit, works = view
   }
   return {
     available,
-    async start(toNode, partner, machine) {
+    async start(toNode, partner, machine, scope) {
       await ready()
-      return views.start(toNode, partner, machine)
+      return views.start(toNode, partner, machine, scope)
     },
+    send: views.send,
     pause: views.pause,
     stop: views.stop,
   }

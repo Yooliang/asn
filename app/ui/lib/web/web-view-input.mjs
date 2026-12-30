@@ -127,17 +127,18 @@ export function createOutbox(inputKey, sessionId, log = console.warn) {
   }
 }
 
-export function createTypingSlots({ log = console.warn, now = () => Date.now(), sleep = ms => new Promise(r => setTimeout(r, ms)), onStall = () => {} } = {}) {
+export function createTypingSlots({ log = console.warn, now = () => Date.now(), sleep = ms => new Promise(r => setTimeout(r, ms)), onStall = () => {}, live = () => true } = {}) {
   const slots = new Map()
+  const usable = (id, slot) => slots.get(id) === slot && slot.outbox !== null && !slot.stalled && live(id)
   const deliver = (slot, wires) => {
     for (const w of wires) slot.channel.send(INPUT_EVENT, { w })
   }
   const watch = async (id, slot) => {
     slot.watching = true
     try {
-      while (slots.get(id) === slot && slot.outbox.waiting() > 0) {
+      while (usable(id, slot) && slot.outbox.waiting() > 0) {
         await sleep(RESEND_CHECK_MS)
-        if (slots.get(id) !== slot) return
+        if (!usable(id, slot)) return
         const at = now()
         if (slot.outbox.stalled(at)) {
           slot.stalled = true
@@ -166,9 +167,9 @@ export function createTypingSlots({ log = console.warn, now = () => Date.now(), 
     },
     async send(id, data, paste) {
       const slot = slots.get(id)
-      if (!slot?.outbox || slot.stalled) throw new Error(t('view_input.not_open'))
+      if (!slot || !usable(id, slot)) throw new Error(t('view_input.not_open'))
       const wires = await slot.outbox.push(data, paste === true, now())
-      if (slots.get(id) !== slot || slot.stalled) throw new Error(t('view_input.not_open'))
+      if (!usable(id, slot)) throw new Error(t('view_input.not_open'))
       deliver(slot, wires)
       if (!slot.watching) void watch(id, slot)
     },

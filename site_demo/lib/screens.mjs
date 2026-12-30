@@ -16,7 +16,7 @@ const SAY = {
   invite: '邀請別人加入群組：先定好給對方幾張詢問卡、執行卡', cardSubmit: 'AI 想動手，請你送出執行卡', collab: '別人用你的 AI：預設給幾張卡、誰的卡用完了',
   members: '成員與設定：看成員、移出別人、改自己邀的人的身分備註',
   stuckTrust: '別台的夥伴在等你按信任這個資料夾', stuckLogin: '別台的夥伴要先登入', stuckUnknown: '別台的夥伴停在一個看不出來的畫面',
-  webView: '網頁版：看辦公室電腦上這位夥伴的畫面', webViewOld: '網頁版：瀏覽器太舊，「終端」變灰，按了說明要更新',
+  webView: '網頁版：看辦公室電腦上這位夥伴的畫面', webType: '網頁版：看著那台的畫面直接打字', webViewOld: '網頁版：瀏覽器太舊，「終端」變灰，按了說明要更新',
   liffList: '協作群組清單：有一個已移出的群組', liffRoom: '從推播的群組網址打開對話', liffNoCard: 'AI 想動手，但執行卡用完了', liffInvite: '收到邀請，打開加入群組頁', liffGone: '網址失效或已被移出：無法使用',
   opened: '可以正常開立：夥伴剛開啟，等它起來', slow: '無法正常建立：等了超過 1 分鐘還沒起來', term: '無法正常建立：打開終端機看它卡在哪',
 }
@@ -179,6 +179,10 @@ const VIEWING = {
   term_view_remote_set: null, term_view_remote_stop: null,
   __emitOn: { term_view_remote_start: [{ event: 'term-view-remote-frame', payload: { id: 'v1', text: VIEW_LINES, meta: { cursor_x: 4, cursor_y: 7, cols: 80, rows: 24 } } }] },
 }
+const TYPING = {
+  term_view_remote_input: null,
+  __emitOn: { ...VIEWING.__emitOn, term_view_remote_input: [{ event: 'term-view-remote-frame', payload: { id: 'v1', text: VIEW_LINES.replace('輸入訊息            ', '好，就改週四        '), meta: { cursor_x: 16, cursor_y: 7, cols: 80, rows: 24 } } }] },
+}
 const TERM_ENTRY = '.abtn[data-slot="window"], .mbtn[data-slot="term"], .m-head-term, .m-term-switch'
 const SAYS = '#app [role="status"], #app [role="alert"]'
 const VIEW_OPEN = [{ click: '.ttab-partners, .m-tabs [data-tab="list"]' }, { click: '.buddy', text: '審稿' }, { click: TERM_ENTRY }]
@@ -235,7 +239,8 @@ export const SCREENS = Object.freeze([
     shot({ ...DESK, width: 1100, height: 760 }, 'tasks', SAY.tasks, { taskmgr: true }, [...inSetting('設備', D_DEV_BTN), { click: D_DEV_BTN, text: '詳情' }, { click: '.dv-tabs .dv-tasks' }, { wait: '.tm-tree .tm-node' }]),
   ] },
   { id: 'd-view', title: '看別台的畫面', needs: 'lib/web/web-view.mjs', states: [
-    webView('watch', SAY.webView, [{ wait: '.term-remote .xterm-screen' }, { wait: SAYS, text: '只能看不能打字' }]),
+    webView('watch', SAY.webView, [{ wait: '.term-remote .xterm-screen' }]),
+    webView('type', SAY.webType, [{ wait: '.term-remote .xterm-screen' }, { fill: '.composer textarea', value: '好，就改週四' }, { click: '.composer .composer-send' }, { wait: '.term-remote-input .xterm-rows', text: '好，就改週四' }], TYPING),
     webView('old', SAY.webViewOld, [{ wait: SAYS, text: '看不了別台的畫面' }], { term_view_remote_available: false }),
   ] },
   { id: 'liff', title: 'LINE 入口', needs: 'lib/liff/liff-boot.mjs', states: [
