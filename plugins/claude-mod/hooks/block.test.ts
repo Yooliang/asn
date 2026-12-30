@@ -1,4 +1,5 @@
 import { expect, mock, test } from 'claude-code/testing'
+import { answerReplied, noteSent } from './fake-cli.test'
 import { asnBlocks, startNotice } from './lib'
 
 const A = '11111111-2222-3333-4444-555555555555'
@@ -18,6 +19,7 @@ type Opts = { hold?: Promise<unknown>; sid?: string; store?: Record<string, unkn
 
 const rig = async ($: any, on: any, o: Opts = {}) => {
   const ran: string[][] = []
+  const replied = new Set<string>()
   const prompts: string[] = []
   const logs: string[] = []
   const rows: string[] = []
@@ -60,8 +62,11 @@ const rig = async ($: any, on: any, o: Opts = {}) => {
     return next(e)
   })
   on('process.run', async (_: unknown, e: { argv: string[] }) => {
+    const asked = answerReplied(e.argv, replied)
+    if (asked) return { value: asked } as never
     ran.push([...e.argv])
     await o.hold
+    if (!state.fail) noteSent(e.argv, replied)
     return { value: { exitCode: state.fail ? 1 : 0, stdout: 'sent id=1\n', stderr: state.fail ? '可能已經送到，請勿重寄' : '' } } as never
   })
   on('tool.call', () => ({ result: 'ok' }))

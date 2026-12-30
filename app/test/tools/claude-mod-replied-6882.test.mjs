@@ -17,41 +17,39 @@ const merge = (turns, from, id) => {
   turns.expect(`編號 ${id} 的內文`, { from, id })
   turns.appended(`編號 ${id} 的內文`, true, undefined)
 }
-const finish = (turns, turnId) => turns.settle(turns.close(turnId), 'answer', false)
+const said = replied => ({ answers: new Map([A, B, C, D].map(id => [id, replied.includes(id) ? 'replied' : 'open'])) })
+const finish = (turns, turnId, replied = []) => turns.settle(turns.close(turnId), 'answer', false, said(replied))
 
-test('#6882 已經進到視窗、還沒併帳的信：回過同一個人就一併清掉；還沒進視窗的不清', () => {
+test('#6882 收發室說回過的信不再提醒；沒進視窗的信不在這一輪的帳上', () => {
   for (const [seen, left] of [[true, []], [false, [B]]]) {
     const turns = createTurns()
     turns.start('t1', '正在做的事', undefined)
     merge(turns, JIA, A)
     turns.expect(`編號 ${B} 的內文`, { from: JIA, id: B })
     if (seen) turns.toolDone()
-    turns.replied({ to: JIA, replyTo: A })
     turns.toolDone()
-    assert.deepEqual(ids(finish(turns, 't1').remind), left, seen ? '進了視窗' : '還沒進視窗')
+    assert.deepEqual(ids(finish(turns, 't1', seen ? [A, B] : [A]).remind), left, seen ? '進了視窗' : '還沒進視窗')
   }
 })
 
-test('#6882 提醒送不出去時，已經回過的不再通知，別人沒回的照樣交回', () => {
+test('#6882 提醒送不出去時，收發室說已回的不再通知，別人沒回的照樣交回', () => {
   const turns = createTurns()
   turns.start('t1', '正在做的事', undefined)
   merge(turns, JIA, A)
   merge(turns, YI, B)
   const { remind } = finish(turns, 't1')
   assert.deepEqual(ids(remind), [A, B])
-  turns.replied({ to: JIA, replyTo: A })
-  assert.deepEqual(ids(turns.giveUp(remind)), [B])
+  assert.deepEqual(ids(turns.giveUp(remind, said([A]).answers)), [B])
 })
 
-test('#6882 寄給乙卻帶甲那封的編號：只清指到的那封，甲、乙其餘的都還要提醒', () => {
+test('#6882 收發室只說指到的那封已回：甲、乙其餘的都還要提醒', () => {
   const turns = createTurns()
   turns.start('t1', '正在做的事', undefined)
   merge(turns, JIA, A)
   merge(turns, JIA, B)
   merge(turns, YI, C)
   merge(turns, YI, D)
-  turns.replied({ to: YI, replyTo: A })
-  assert.deepEqual(ids(finish(turns, 't1').remind), [B, C, D])
+  assert.deepEqual(ids(finish(turns, 't1', [A]).remind), [B, C, D])
 })
 
 const mail = (from, id) => [
@@ -61,7 +59,7 @@ const mail = (from, id) => [
   `編號 ${id} 的內文`,
 ].join('\n')
 
-function plugin() {
+function plugin(done = new Set()) {
   const handlers = []
   const on = (event, ...rest) => {
     handlers.push({ event, tool: rest.length > 1 ? rest[0].tool : undefined, fn: rest.at(-1) })
@@ -76,7 +74,7 @@ function plugin() {
     session: { id: () => 's1', model: () => '', usage: () => undefined },
     ui: { log: () => {} },
     clock: { sleep: async () => {} },
-    process: { run: async () => ({ exitCode: 0, stdout: 'sent id=1', stderr: '' }) },
+    process: { run: async argv => (argv[1] === 'replied' ? { exitCode: 0, stdout: JSON.stringify(Object.fromEntries(argv.slice(2).filter(a => !a.startsWith('--')).map(i => [i, done.has(i) ? 'replied' : 'open']))), stderr: '' } : { exitCode: 0, stdout: 'sent id=1', stderr: '' }) },
     prompt: { submit: async ({ text }) => { submitted.push(text); return {} } },
     plugin: { root: 'C:/假的外掛' },
   }
@@ -85,26 +83,69 @@ function plugin() {
     const run = i => (i < chain.length ? chain[i].fn($, e, () => run(i + 1)) : {})
     return run(0)
   }
-  return { fire, submitted }
+  const setRun = fn => { $.process.run = fn }
+  const merged = async (event, e) => {
+    const chain = handlers.filter(h => h.event === event && (h.tool === undefined || h.tool === e.tool))
+    const run = (i, ev) => (i < chain.length ? chain[i].fn($, ev, e2 => run(i + 1, e2)) : ev)
+    const out = await run(0, e)
+    return out?.message?.content?.map(b => b.text ?? '').join('') ?? ''
+  }
+  return { fire, submitted, setRun, merged }
 }
 
 for (const [way, call] of [
   ['asn_send', { tool: 'mcp__asn__asn_send', to: JIA, body: '好了', expects_reply: false, reply_to: A }],
   ['命令列', { tool: 'Bash', command: `asn-cli send --to ${JIA} --reply-to ${A} --body ok --no-reply` }],
 ]) {
-  test(`#6882 外掛接線：${way} 由主迴圈寄，同一個人的信整批清；子代理寄，只清它指到的那封`, async () => {
-    for (const [agentId, left] of [[undefined, []], ['子代理', [B, C]]]) {
-      const p = plugin()
+  test(`#6882 外掛接線：${way} 寄完後收尾只聽收發室——它說三封都回了就不提醒，只說一封就提醒其餘`, async () => {
+    for (const [marked, left] of [[[A, B, C], []], [[A], [B, C]]]) {
+      const p = plugin(new Set(marked))
       await p.fire('turn.start', { turnId: 't1', text: '正在做的事' })
       for (const id of [A, B, C]) {
         await p.fire('prompt.submit', { origin: { kind: 'composer' }, turnId: 't1', text: mail(JIA, id) })
         await p.fire('session.append', { uuid: id, door: 'prompt', message: { name: 'queued_command', content: [{ type: 'text', text: mail(JIA, id) }] } })
       }
-      await p.fire('tool.call', { ...call, ...(agentId ? { agentId } : {}) })
+      await p.fire('tool.call', call)
       await p.fire('turn.complete', { turnId: 't1', reason: 'answer', answer: '做完了' })
       await new Promise(done => setImmediate(done))
       const asked = p.submitted.join('\n')
-      assert.deepEqual([A, B, C].filter(id => asked.includes(id)), left, agentId ?? '主迴圈')
+      assert.deepEqual([A, B, C].filter(id => asked.includes(id)), left)
     }
   })
 }
+
+test('#6882 收發室舊版沒有問回信的子命令：收尾照舊當沒回提醒，不拋錯', async () => {
+  const p = plugin()
+  p.setRun(async argv => (argv[1] === 'replied' ? { exitCode: 1, stdout: '', stderr: '不認得的子命令 replied' } : { exitCode: 0, stdout: 'sent id=1', stderr: '' }))
+  await p.fire('turn.start', { turnId: 't1', text: '正在做的事' })
+  await p.fire('prompt.submit', { origin: { kind: 'composer' }, turnId: 't1', text: mail(JIA, A) })
+  await p.fire('session.append', { uuid: A, door: 'prompt', message: { name: 'queued_command', content: [{ type: 'text', text: mail(JIA, A) }] } })
+  await p.fire('turn.complete', { turnId: 't1', reason: 'answer', answer: '做完了' })
+  await new Promise(done => setImmediate(done))
+  assert.ok(p.submitted.join('\n').includes(A), '舊版當沒回：照提醒')
+})
+
+test('#6882 回合內併進來的提示也問收發室：已回的那封不再列進「插進了新訊息」', async () => {
+  const p = plugin(new Set([A]))
+  await p.fire('turn.start', { turnId: 't1', text: '正在做的事' })
+  await p.fire('prompt.submit', { origin: { kind: 'composer' }, turnId: 't1', text: mail(JIA, A) })
+  await p.fire('session.append', { uuid: A, door: 'prompt', message: { name: 'queued_command', content: [{ type: 'text', text: mail(JIA, A) }] } })
+  await p.fire('prompt.submit', { origin: { kind: 'composer' }, turnId: 't1', text: mail(JIA, B) })
+  const note = await p.merged('session.append', { uuid: B, door: 'prompt', message: { name: 'queued_command', content: [{ type: 'text', text: mail(JIA, B) }] } })
+  assert.ok(note.includes('這一輪插進了新訊息'), note)
+  assert.ok(note.includes(`reply_to=${B}`), note)
+  assert.ok(!note.includes(`reply_to=${A}`), note)
+})
+
+test('#6882 回合內提示：收發室說都沒回就都列；問不到（舊版）也照列，不拋錯', async () => {
+  for (const old of [false, true]) {
+    const p = plugin()
+    if (old) p.setRun(async () => ({ exitCode: 1, stdout: '', stderr: '不認得的子命令 replied' }))
+    await p.fire('turn.start', { turnId: 't1', text: '正在做的事' })
+    await p.fire('prompt.submit', { origin: { kind: 'composer' }, turnId: 't1', text: mail(JIA, A) })
+    await p.fire('session.append', { uuid: A, door: 'prompt', message: { name: 'queued_command', content: [{ type: 'text', text: mail(JIA, A) }] } })
+    await p.fire('prompt.submit', { origin: { kind: 'composer' }, turnId: 't1', text: mail(JIA, B) })
+    const note = await p.merged('session.append', { uuid: B, door: 'prompt', message: { name: 'queued_command', content: [{ type: 'text', text: mail(JIA, B) }] } })
+    assert.ok(note.includes(`reply_to=${A}`) && note.includes(`reply_to=${B}`), note)
+  }
+})

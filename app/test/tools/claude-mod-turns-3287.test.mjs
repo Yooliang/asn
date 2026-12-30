@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { trackFromText, unwrapDelivery, unwrapForwarded } from '../../../plugins/claude-mod/hooks/lib.ts'
-import { createTurns, MISSED_BODY, noticeBody, remindText, REMIND_MARK } from '../../../plugins/claude-mod/hooks/turns.ts'
+import { createTurns, mergedNote, MISSED_BODY, noticeBody, remindText, REMIND_MARK } from '../../../plugins/claude-mod/hooks/turns.ts'
 
 const A = '11111111-2222-3333-4444-555555555555'
 const B = '22222222-2222-3333-4444-555555555555'
@@ -21,18 +21,33 @@ const queuedRow = text => `The user sent the following message while you were wo
 
 function rig() {
   const turns = createTurns()
-  const start = (turnId, text) => turns.start(turnId, text, trackFromText(text, turnId))
-  const submit = (text, turnId) => turns.submit(text, turnId, trackFromText(text, turnId))
+  const done = new Set()
+  const seen = new Map()
+  const note = text => { for (const m of String(text).matchAll(/from=(\S+) to=\S+ id=([0-9a-f-]{36})/g)) seen.set(m[2], m[1]) }
+  const answersOf = list => new Map(list.map(id => [id, done.has(id) ? 'replied' : 'open']))
+  const start = (turnId, text) => { note(text); return turns.start(turnId, text, trackFromText(text, turnId)) }
+  const submit = (text, turnId) => { note(text); return turns.submit(text, turnId, trackFromText(text, turnId)) }
+  const appended = (text, queued, delivered) => {
+    note(text)
+    const mails = turns.appended(text, queued, delivered)
+    const open = mails?.filter(m => !done.has(m.id))
+    return open?.length ? mergedNote(open) : undefined
+  }
   const insert = (text, turnId) => {
     submit(pasted(text), turnId)
     turns.toolDone()
-    return turns.appended(queuedRow(pasted(text)))
+    return appended(queuedRow(pasted(text)))
+  }
+  const replied = ({ to, replyTo }) => {
+    if (replyTo) done.add(replyTo.toLowerCase())
+    if (to && (!replyTo || seen.get(replyTo) === to)) for (const [id, from] of seen) if (from === to) done.add(id)
   }
   const end = (turnId, reason = 'answer', background = false) => {
     const closed = turns.close(turnId)
-    return closed ? turns.settle(closed, reason, background) : { notices: [], remind: [] }
+    return closed ? turns.settle(closed, reason, background, { answers: answersOf(turns.owedIds(closed)) }) : { notices: [], remind: [], withheld: [] }
   }
-  return { turns, start, submit, insert, end }
+  const giveUp = mails => turns.giveUp(mails, answersOf(mails.map(m => m.id)))
+  return { turns, start, submit, insert, end, appended, replied, giveUp, done }
 }
 
 const ids = list => list.map(m => m.id)
@@ -53,7 +68,6 @@ test('沒插信：照舊自動回原本那位', () => {
   r.start('t1', mail(A, MEMBER))
   const out = r.end('t1')
   assert.equal(out.auto.id, A)
-  assert.equal(out.auto.replied, false)
   assert.deepEqual([ids(out.notices), ids(out.remind)], [[], []])
 })
 
@@ -81,7 +95,7 @@ test('併入當輪：兩邊都不自動回整段答案，指示逐封回，漏�
   assert.deepEqual(ids(out.notices), [])
   assert.deepEqual(out.remind.map(m => [m.from, m.id]), [[MEMBER, A], [OWNER, B]])
   r.start('t2', `The asn plugin sent a message: ${remindText(out.remind)}`)
-  r.turns.replied({ to: MEMBER, replyTo: A })
+  r.replied({ to: MEMBER, replyTo: A })
   const last = r.end('t2')
   assert.equal(last.auto, undefined)
   assert.deepEqual(last.notices.map(m => [m.from, m.id]), [[OWNER, B]])
@@ -96,7 +110,7 @@ test('連續插兩封同一位本人的信：回過一次就全部清掉（#6136
   r.insert(mail(B), 't1')
   const note = r.insert(mail(C), 't1')
   assert.deepEqual([A, B, C].filter(id => note.includes(id)), [A, B, C])
-  r.turns.replied({ to: OWNER, replyTo: C })
+  r.replied({ to: OWNER, replyTo: C })
   quiet(r.end('t1'))
 })
 
@@ -114,32 +128,32 @@ test('同一位的多封併成一則通知：寫出封數，單封維持原句�
   const gaveUp = rig()
   gaveUp.start('t1', mail(A))
   gaveUp.insert(mail(B), 't1')
-  assert.deepEqual(gaveUp.turns.giveUp(gaveUp.end('t1').remind), [{ from: OWNER, id: B, count: 2 }])
+  assert.deepEqual(gaveUp.giveUp(gaveUp.end('t1').remind), [{ from: OWNER, id: B, count: 2 }])
 
   const again = rig()
   const once = (turnId, text) => {
     again.start(turnId, '別的工作')
     again.turns.expect(text, { from: OWNER, id: B })
-    again.turns.appended(text, true, undefined)
+    again.appended(text, true, undefined)
     return again.end(turnId).remind
   }
   once('t1', '第一次送達的內文')
-  assert.deepEqual(again.turns.giveUp(once('t2', '第二次送達的內文')), [{ from: OWNER, id: B, count: 1 }])
+  assert.deepEqual(again.giveUp(once('t2', '第二次送達的內文')), [{ from: OWNER, id: B, count: 1 }])
 })
 
 test('逐封都回過：什麼都不再寄', () => {
   const r = rig()
   r.start('t1', mail(A, MEMBER))
   r.insert(mail(B), 't1')
-  r.turns.replied({ to: MEMBER, replyTo: A })
-  r.turns.replied({ to: OWNER, replyTo: B })
+  r.replied({ to: MEMBER, replyTo: A })
+  r.replied({ to: OWNER, replyTo: B })
   quiet(r.end('t1'))
 })
 
 test('本輪已經回過原本那位才插信：只追後來那封', () => {
   const r = rig()
   r.start('t1', mail(A))
-  r.turns.replied({ to: OWNER })
+  r.replied({ to: OWNER })
   const note = r.insert(mail(B), 't1')
   assert.ok(!note.includes(A) && note.includes(B), note)
   assert.deepEqual(ids(r.end('t1').remind), [B])
@@ -149,7 +163,7 @@ test('併入還沒被認出時 AI 就回過那封：不重複追', () => {
   const r = rig()
   r.start('t1', mail(A, MEMBER))
   r.submit(pasted(mail(B)), 't1')
-  r.turns.replied({ to: OWNER, replyTo: B })
+  r.replied({ to: OWNER, replyTo: B })
   r.turns.toolDone()
   assert.deepEqual(ids(r.end('t1').remind), [A])
 })
@@ -169,7 +183,7 @@ test('插進來的是一般打字：同樣不自動寄整段答案', () => {
   r.start('t1', mail(A, MEMBER))
   r.submit('順便幫我看一下', 't1')
   r.turns.toolDone()
-  assert.ok(r.turns.appended(queuedRow('順便幫我看一下')).includes(A))
+  assert.ok(r.appended(queuedRow('順便幫我看一下')).includes(A))
   const out = r.end('t1')
   assert.equal(out.auto, undefined)
   assert.deepEqual(ids(out.remind), [A])
@@ -205,14 +219,14 @@ test('送出前就跑完的工具不算併入', () => {
 test('收發室代送的信插進當輪（沒有打字事件）：原本那位不自動寄整段答案', () => {
   const r = rig()
   r.start('t1', mail(A, MEMBER))
-  assert.ok(r.turns.appended(`Another Claude session sent a message:\n${mail(B)}`).includes(A))
+  assert.ok(r.appended(`Another Claude session sent a message:\n${mail(B)}`).includes(A))
   assert.equal(r.end('t1').auto, undefined)
 })
 
 test('背景工作的完成通知併入：不影響自動回信', () => {
   const r = rig()
   r.start('t1', mail(A, MEMBER))
-  assert.equal(r.turns.appended('<task-notification>假的通知</task-notification>'), undefined)
+  assert.equal(r.appended('<task-notification>假的通知</task-notification>'), undefined)
   assert.equal(r.end('t1').auto.id, A)
 })
 
@@ -253,7 +267,7 @@ test('提醒本身被併進別的輪次：那一輪結束時通知還沒回的',
   r.insert(mail(B), 't1')
   const text = remindText(r.end('t1').remind)
   r.start('t2', '使用者打的字')
-  r.turns.appended(queuedRow(text))
+  r.appended(queuedRow(text))
   assert.deepEqual(ids(r.end('t2').notices), [A, B])
 })
 
@@ -262,8 +276,8 @@ test('提醒送不出去：交回還欠的信，只交一次', () => {
   r.start('t1', mail(A, MEMBER))
   r.insert(mail(B), 't1')
   const { remind } = r.end('t1')
-  assert.deepEqual(ids(r.turns.giveUp(remind)), [A, B])
-  assert.deepEqual(ids(r.turns.giveUp(remind)), [])
+  assert.deepEqual(ids(r.giveUp(remind)), [A, B])
+  assert.deepEqual(ids(r.giveUp(remind)), [])
 })
 
 test('兩封排在一起另開一輪：不自動回整段答案，逐封追', () => {
@@ -286,7 +300,7 @@ test('排兩封、第一輪結束、第二輪途中才併入第三封：附註�
   quiet(r.end('t1'))
   r.start('t2', pasted(mail(B, MEMBER)))
   r.turns.toolDone()
-  const note = r.turns.appended(queuedRow(pasted(mail(C))))
+  const note = r.appended(queuedRow(pasted(mail(C))))
   assert.ok(note.includes(B) && note.includes(C), note)
   const out = r.end('t2')
   assert.equal(out.auto, undefined)
@@ -326,9 +340,9 @@ test('一起取出、另一封另成一列（輪次開始前後都可能）：�
     r.submit(pasted(mail(B, MEMBER)), 't1')
     r.submit(pasted(mail(C)), 't1')
     quiet(r.end('t1'))
-    if (early) r.turns.appended(pasted(mail(C)), false)
+    if (early) r.appended(pasted(mail(C)), false)
     r.start('t2', pasted(mail(B, MEMBER)))
-    if (!early) r.turns.appended(pasted(mail(C)), false)
+    if (!early) r.appended(pasted(mail(C)), false)
     const out = r.end('t2')
     assert.equal(out.auto, undefined, String(early))
     assert.deepEqual(ids(out.remind), [B, C], String(early))
@@ -338,7 +352,7 @@ test('一起取出、另一封另成一列（輪次開始前後都可能）：�
 test('輪次自己那一列不會讓它變成併過信', () => {
   const r = rig()
   r.start('t1', mail(A, MEMBER))
-  assert.equal(r.turns.appended(mail(A, MEMBER), false), undefined)
+  assert.equal(r.appended(mail(A, MEMBER), false), undefined)
   assert.equal(r.end('t1').auto.id, A)
 })
 
@@ -354,7 +368,7 @@ const forwardedRow = inner => [
 
 function deliver(r, text) {
   const body = unwrapForwarded(text, BOX)
-  return r.turns.appended(text, true, body === undefined ? undefined : trackFromText(body, ''))
+  return r.appended(text, true, body === undefined ? undefined : trackFromText(body, ''))
 }
 
 test('代送的信併進當輪、只回了原本那位：附註、提醒、通知都有代送那封', () => {
@@ -363,7 +377,7 @@ test('代送的信併進當輪、只回了原本那位：附註、提醒、通�
   r.turns.toolDone()
   const note = deliver(r, forwardedRow(mail(B, 'W/代送')))
   assert.ok(note.includes(A) && note.includes(`to=W/代送 reply_to=${B}`), note)
-  r.turns.replied({ to: MEMBER, replyTo: A })
+  r.replied({ to: MEMBER, replyTo: A })
   const out = r.end('t1')
   assert.equal(out.auto, undefined)
   assert.deepEqual(out.remind.map(m => [m.from, m.id]), [['W/代送', B]])
@@ -378,7 +392,7 @@ test('代送列剛好也對上還沒認到的打字：代送那封照樣追', ()
     r.submit(typed, 't1')
     const note = deliver(r, forwardedRow(`${mail(B, 'W/代送')}\n${typed}`))
     assert.ok(note.includes(`reply_to=${B}`), `${typed} ${note}`)
-    r.turns.replied({ to: MEMBER, replyTo: A })
+    r.replied({ to: MEMBER, replyTo: A })
     assert.deepEqual(ids(r.end('t1').remind), [B], typed)
   }
 })
@@ -438,7 +452,7 @@ test('很短的打字不會因為某一列剛好含那幾個字就算併入', ()
   const r = rig()
   r.start('t1', mail(A, MEMBER))
   r.submit('好', 't1')
-  assert.equal(r.turns.appended(queuedRow('背景通知：做好了')), undefined)
+  assert.equal(r.appended(queuedRow('背景通知：做好了')), undefined)
   assert.equal(r.end('t1').auto.id, A)
 })
 
@@ -446,7 +460,7 @@ test('很短的打字自成一行出現在併入的列：算併入', () => {
   const r = rig()
   r.start('t1', mail(A, MEMBER))
   r.submit('好', 't1')
-  assert.ok(r.turns.appended(queuedRow('好')).includes(A))
+  assert.ok(r.appended(queuedRow('好')).includes(A))
   assert.equal(r.end('t1').auto, undefined)
 })
 

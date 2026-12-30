@@ -1,4 +1,5 @@
 import { expect, test } from 'claude-code/testing'
+import { answerReplied, noteSent } from './fake-cli.test'
 import { bashRepliedTo, capBody, endsWithQuestion, parseRelayHead, planAutoReply, trackFromText } from './lib'
 
 const ID = '11111111-2222-3333-4444-555555555555'
@@ -127,6 +128,7 @@ test('Bash 回過判斷：--reply-to <id> 或 --to <from>', () => {
 // ───── 外掛本體（假引擎）─────
 const rig = async ($: any, on: any, opts: { failSend?: boolean; throwSend?: boolean } = {}) => {
   const ran: string[][] = []
+  const replied = new Set<string>()
   const logs: string[] = []
   on('env.get', () => ({ value: 'C:/Users/u' }) as never)
   on('session.id', () => ({ value: 's1' }) as never)
@@ -143,8 +145,11 @@ const rig = async ($: any, on: any, opts: { failSend?: boolean; throwSend?: bool
   on('turn.complete', () => ({ text: '' }))
   on('classic.Stop', () => ({}) as never)
   on('process.run', (_: unknown, e: { argv: string[] }) => {
+    const asked = answerReplied(e.argv, replied)
+    if (asked) return { value: asked } as never
     ran.push([...e.argv])
     if (opts.throwSend) throw new Error('boom')
+    if (!opts.failSend) noteSent(e.argv, replied)
     return { value: { exitCode: opts.failSend ? 1 : 0, stdout: 'sent id=1\n', stderr: '' } } as never
   })
   on('tool.call', () => ({ result: 'ok' }))

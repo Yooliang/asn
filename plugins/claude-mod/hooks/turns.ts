@@ -1,12 +1,14 @@
 import { asnBlocks, replyBody, type AsnBlock } from './lib.ts'
+import { isKnown, isReplied, type Reply } from './replied.ts'
 
 export type Mail = { from: string; id: string }
 export type Target = { to?: string; replyTo?: string }
-export type Item = Mail & { replied: boolean; answered: boolean; reminded: boolean }
-export type Entry = { probe: string; mail?: Mail; replied: boolean; answered: boolean; toolAfter: boolean; arrived: boolean }
+export type Item = Mail & { reminded: boolean }
+export type Entry = { probe: string; mail?: Mail; toolAfter: boolean; arrived: boolean }
 export type Closed = { here: Item[]; mixed: boolean }
 export type Notice = Mail & { count: number }
-export type Outcome = { auto?: Item; notices: Notice[]; remind: Mail[] }
+export type Outcome = { auto?: Item; notices: Notice[]; remind: Mail[]; withheld: Mail[] }
+export type Verdict = { answers: ReadonlyMap<string, Reply> }
 
 export const REMIND_MARK = '〔ASN 回信提醒〕'
 export const FAILED_MARK = '〔ASN 區段未寄出〕'
@@ -62,8 +64,8 @@ export function createTurns() {
     return exact.length > 1 ? [...matched.filter(e => flat !== e.probe), exact[0] as Entry] : matched
   }
 
-  const add = (mail: Mail, by?: { replied: boolean; answered: boolean }) => {
-    if (!items.some(i => i.id === mail.id)) items.push({ from: mail.from, id: mail.id, replied: by?.replied === true, answered: by?.answered === true, reminded: false })
+  const add = (mail: Mail) => {
+    if (!items.some(i => i.id === mail.id)) items.push({ from: mail.from, id: mail.id, reminded: false })
   }
   const disown = (id: string) => {
     owed = owed.filter(i => i.id !== id)
@@ -71,7 +73,7 @@ export function createTurns() {
   const merge = (entry: Entry) => {
     waiting = waiting.filter(e => e !== entry)
     mixed = true
-    if (entry.mail) add(entry.mail, entry)
+    if (entry.mail) add(entry.mail)
   }
   const takeReminded = () => {
     items.push(...owed.filter(i => i.reminded))
@@ -84,7 +86,7 @@ export function createTurns() {
       if (running === undefined) return undefined
       const probe = squash(text)
       if (!probe) return undefined
-      const entry: Entry = { probe, replied: false, answered: false, toolAfter: false, arrived: false, ...(mail ? { mail: { from: mail.from, id: mail.id } } : {}) }
+      const entry: Entry = { probe, toolAfter: false, arrived: false, ...(mail ? { mail: { from: mail.from, id: mail.id } } : {}) }
       waiting = [...waiting, entry].slice(-KEPT)
       return entry
     },
@@ -94,7 +96,7 @@ export function createTurns() {
       if (!probe) return undefined
       const already = waiting.find(e => e.mail?.id === mail.id)
       if (already) return already
-      const entry: Entry = { probe, mail: { from: mail.from, id: mail.id }, replied: false, answered: false, toolAfter: false, arrived: false }
+      const entry: Entry = { probe, mail: { from: mail.from, id: mail.id }, toolAfter: false, arrived: false }
       waiting = [...waiting, entry].slice(-KEPT)
       return entry
     },
@@ -114,7 +116,7 @@ export function createTurns() {
       waiting = waiting.filter(e => !hits.includes(e))
       for (const e of waiting) e.toolAfter = false
       if (mail) add(mail)
-      for (const e of hits) if (e.mail) add(e.mail, e)
+      for (const e of hits) if (e.mail) add(e.mail)
       const beside = landed
       landed = []
       for (const m of beside) if (m) add(m)
@@ -127,7 +129,7 @@ export function createTurns() {
       if (turnId !== undefined) for (const e of waiting) e.toolAfter = true
     },
 
-    appended(text: string, queued = true, delivered?: Mail): string | undefined {
+    appended(text: string, queued = true, delivered?: Mail): Mail[] | undefined {
       const flat = squash(text)
       if (turnId === undefined) {
         for (const e of waiting) if (whole(e, flat)) e.arrived = true
@@ -147,15 +149,14 @@ export function createTurns() {
         disown(delivered.id)
         add(delivered)
       }
-      const open = items.filter(i => !i.replied)
-      return open.length > 0 ? mergedNote(open) : undefined
+      return items.length > 0 ? items.map(({ from, id }) => ({ from, id })) : undefined
     },
 
-    opening(mail: Mail | undefined): string | undefined {
+    opening(mail: Mail | undefined): Mail[] | undefined {
       if (mail && items.some(i => i.id === mail.id)) return undefined
       landed = [...landed, mail].slice(-KEPT)
       const open = landed.filter(m => m !== undefined)
-      return landed.length > 1 && open.length > 0 ? mergedNote(open) : undefined
+      return landed.length > 1 && open.length > 0 ? open : undefined
     },
 
     phone(text: string, mail: Mail | undefined): () => void {
@@ -190,27 +191,8 @@ export function createTurns() {
       return [...items, ...merged].filter(m => isOwner(m.from)).pop()
     },
 
-    replied(target: Target, main = true) {
-      const to = (target.to ?? '').trim()
-      const rid = (target.replyTo ?? '').trim().toLowerCase()
-      const queued = waiting.find(e => e.mail && e.mail.id === rid)
-      if (queued) queued.replied = queued.answered = true
-      const open = [...items, ...owed].filter(i => !i.replied)
-      const hits = open.filter(i => i.id === rid)
-      for (const hit of [...items, ...owed].filter(i => i.id === rid)) hit.replied = hit.answered = true
-      if (hits.length === 0 && !queued && to) {
-        const same = open.filter(i => i.from === to)
-        if (!rid || same.length === 1) {
-          const hit = same[0]
-          if (hit) hit.replied = hit.answered = true
-        }
-      }
-      if (!main || !to) return
-      const known = [...items, ...owed]
-      const pointed = known.find(i => i.id === rid)?.from ?? queued?.mail?.from
-      if (rid && pointed !== to) return
-      for (const item of known) if (item.from === to) item.replied = true
-      for (const e of waiting) if (e.toolAfter && e.mail?.from === to) e.replied = true
+    owedIds(closed: Closed): string[] {
+      return [...new Set([...closed.here, ...owed].map(i => i.id))]
     },
 
     close(id: string): Closed | undefined {
@@ -224,14 +206,15 @@ export function createTurns() {
       return closed.here.length > 0 || owed.length > 0 ? closed : undefined
     },
 
-    settle(closed: Closed, reason: string, background: boolean): Outcome {
+    settle(closed: Closed, reason: string, background: boolean, verdict: Verdict): Outcome {
       const { here } = closed
       closing = []
       const first = closed.mixed ? undefined : here[0]
       const auto = first && !isOwner(first.from) ? first : undefined
       if (closed.mixed) owed.push(...here)
       else if (first && !auto) owed.push(first)
-      owed = owed.filter(i => !i.replied)
+      owed = owed.filter(i => !isReplied(verdict.answers, i.id))
+      let withheld: Item[] = []
       let notices: Item[] = []
       let remind: Item[] = []
       if (reason !== 'answer') {
@@ -242,14 +225,16 @@ export function createTurns() {
         remind = due.filter(i => !i.reminded)
         for (const i of remind) i.reminded = true
       }
-      owed = owed.filter(i => !notices.includes(i))
-      return { ...(auto ? { auto } : {}), notices: oncePerSender(notices), remind }
+      withheld = notices.filter(i => !isKnown(verdict.answers, i.id))
+      notices = notices.filter(i => !withheld.includes(i))
+      owed = owed.filter(i => !notices.includes(i) && !withheld.includes(i))
+      return { ...(auto ? { auto } : {}), notices: oncePerSender(notices), remind, withheld }
     },
 
-    giveUp(mails: readonly Mail[]): Notice[] {
+    giveUp(mails: readonly Mail[], answers: ReadonlyMap<string, Reply>): Notice[] {
       const gone = owed.filter(i => mails.some(m => m.id === i.id))
       owed = owed.filter(i => !gone.includes(i))
-      return oncePerSender(gone.filter(i => !i.replied))
+      return oncePerSender(gone.filter(i => isKnown(answers, i.id) && !isReplied(answers, i.id)))
     },
   }
 }
@@ -355,9 +340,7 @@ export function createOutbox(turns: ReturnType<typeof createTurns>) {
       report(false, '區段沒寄出：這個視窗還不知道本人的收件位址')
       return
     }
-    const target = { to, ...(replyTo ? { replyTo } : {}) }
     if (duplicate(to, block.body, replyTo)) {
-      turns.replied(target)
       report(true, '區段已寄出')
       return
     }
@@ -367,7 +350,6 @@ export function createOutbox(turns: ReturnType<typeof createTurns>) {
       .catch(err => (err instanceof Error ? err.message : String(err)))
     if (why === undefined) {
       arrived(to, block.body, replyTo)
-      turns.replied(target)
       report(true, '區段已寄出')
       return
     }
