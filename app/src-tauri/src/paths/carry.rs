@@ -120,22 +120,22 @@ fn sizes(files: &[Seen]) -> Vec<(&str, u64)> {
 
 fn fill(job: &Job, staging: &Path, files: &[Seen], copier: Copier, now_secs: u64) -> Result<u64, String> {
     let Job { old, new, marker, skip } = job;
-    copy_listing(old, staging, files, copier).map_err(|e| format!("複製失敗：{e}"))?;
-    let got = list_tree(staging, &|_| false).map_err(|e| format!("核對失敗：{e}"))?;
+    copy_listing(old, staging, files, copier).map_err(|e| format!("copy failed: {e}"))?;
+    let got = list_tree(staging, &|_| false).map_err(|e| format!("check failed: {e}"))?;
     if sizes(&got) != sizes(files) {
-        return Err("複製後的檔案清單或大小與舊資料夾對不上".into());
+        return Err("the copy does not match the old folder".into());
     }
-    if list_tree(old, skip).map_err(|e| format!("核對失敗：{e}"))? != files {
-        return Err("複製的時候舊資料夾又有變動".into());
+    if list_tree(old, skip).map_err(|e| format!("check failed: {e}"))? != files {
+        return Err("the old folder changed while it was being copied".into());
     }
     let bytes: u64 = files.iter().map(|f| f.size).sum();
     let body = MarkerBody { from: &old.to_string_lossy(), to: &new.to_string_lossy(), at: now_secs, files: files.len(), bytes };
-    let text = serde_json::to_string_pretty(&body).map_err(|e| format!("標記檔寫不出來：{e}"))?;
-    private_fs::write_private(&staging.join(marker), format!("{text}\n").as_bytes()).map_err(|e| format!("寫標記檔失敗：{e}"))?;
-    sync_dir(staging).map_err(|e| format!("寫標記檔失敗：{e}"))?;
-    fs::rename(staging, new).map_err(|e| format!("暫存資料夾改名失敗：{e}"))?;
+    let text = serde_json::to_string_pretty(&body).map_err(|e| format!("marker: {e}"))?;
+    private_fs::write_private(&staging.join(marker), format!("{text}\n").as_bytes()).map_err(|e| format!("marker not written: {e}"))?;
+    sync_dir(staging).map_err(|e| format!("marker not written: {e}"))?;
+    fs::rename(staging, new).map_err(|e| format!("the finished copy could not be put in place: {e}"))?;
     if let Some(Err(e)) = new.parent().map(sync_dir) {
-        elog!("[asn] 新資料夾換好名了，但還沒確定寫進磁碟：{e}");
+        elog!("[ASN] a copied folder is in place, but the disk did not confirm it: {e}");
     }
     Ok(bytes)
 }
@@ -150,7 +150,7 @@ pub fn carry_dir(job: &Job, busy: &dyn Fn() -> Option<String>, copier: Copier, n
     let files = match list_tree(job.old, job.skip) {
         Ok(files) if files.is_empty() => return Outcome::NothingToCopy,
         Ok(files) => files,
-        Err(e) => return Outcome::Failed(format!("讀不了舊資料夾：{e}")),
+        Err(e) => return Outcome::Failed(format!("cannot read the old folder: {e}")),
     };
     if let Some(why) = busy() {
         return Outcome::Blocked(why);
@@ -158,14 +158,14 @@ pub fn carry_dir(job: &Job, busy: &dyn Fn() -> Option<String>, copier: Copier, n
     let staging = staging_of(job.new);
     if staging.exists() {
         if let Err(e) = fs::remove_dir_all(&staging) {
-            return Outcome::Failed(format!("清不掉上次的暫存資料夾：{e}"));
+            return Outcome::Failed(format!("cannot clear the last unfinished copy: {e}"));
         }
     }
     match fill(job, &staging, &files, copier, now_secs) {
         Ok(bytes) => Outcome::Copied { files: files.len(), bytes },
         Err(why) => {
             if let Err(e) = fs::remove_dir_all(&staging) {
-                elog!("[asn] 暫存資料夾清不掉，下次開啟再清：{e}");
+                elog!("[ASN] an unfinished copy stays until the next start: {e}");
             }
             Outcome::Failed(why)
         }

@@ -7,7 +7,7 @@ pub const OLD_FILES_OWNER: &str = "old-files-owner";
 const MARKER: &str = ".moved-to-person.json";
 const LEDGER: &str = "ledger";
 const HANDOFF: &str = "handoff";
-const MOVED: [(&str, &str); 3] = [(LEDGER, "訊息帳本"), (HANDOFF, "往來記錄"), ("inbox", "收件匣")];
+const MOVED: [&str; 3] = [LEDGER, HANDOFF, "inbox"];
 
 pub struct Person {
     home: PathBuf,
@@ -108,9 +108,9 @@ impl Person {
         let (work, me) = (self.work(), std::process::id());
         #[cfg(desktop)]
         if let Some(pid) = crate::bridge::lock::foreign_holder(&work, me, crate::bridge::lock::holder_alive(&work)) {
-            return Some(format!("另一個 ASN 還在收信（pid {pid}）"));
+            return Some(format!("another ASN is receiving mail (pid {pid})"));
         }
-        crate::datadir::other_asn_alive(&work, me, now, heartbeat::stale_ms(), heartbeat::pid_alive, |_| None).map(|h| format!("「{}」還在自己收信（pid {}）", h.name, h.pid))
+        crate::datadir::other_asn_alive(&work, me, now, heartbeat::stale_ms(), heartbeat::pid_alive, |_| None).map(|h| format!("a window is receiving its own mail (pid {})", h.pid))
     }
 
     pub fn move_in(&self, now: u64) -> Vec<String> {
@@ -122,7 +122,7 @@ impl Person {
             return vec![];
         }
         if let Err(e) = self.claim() {
-            return vec![format!("個人的檔案這次不搬：記不下舊位置是誰的：{e}")];
+            return vec![format!("personal files not moved: cannot note whose the old ones are: {e}")];
         }
         if !self.old_is_mine() {
             return vec![];
@@ -130,13 +130,13 @@ impl Person {
         let ready = private_fs::create_dir_all(&self.work()).and_then(|_| file_lock::try_exclusive(&self.work().join("person-move.lock")));
         let _alone = match ready {
             Ok(Some(held)) => held,
-            Ok(None) => return vec!["個人的檔案這次不搬：另一個 ASN 正在搬".into()],
-            Err(e) => return vec![format!("個人的檔案這次不搬：工作資料夾寫不進去：{e}")],
+            Ok(None) => return vec!["personal files not moved: another ASN is moving them".into()],
+            Err(e) => return vec![format!("personal files not moved: the folder cannot be written: {e}")],
         };
-        MOVED.iter().filter_map(|(item, label)| self.move_one(item, label, busy, copier, now)).collect()
+        MOVED.iter().filter_map(|item| self.move_one(item, busy, copier, now)).collect()
     }
 
-    fn move_one(&self, item: &str, label: &str, busy: &dyn Fn() -> Option<String>, copier: Copier, now: u64) -> Option<String> {
+    fn move_one(&self, item: &str, busy: &dyn Fn() -> Option<String>, copier: Copier, now: u64) -> Option<String> {
         let (old, new) = (self.old(item), self.work().join(item));
         let mut writer = None;
         let done = if item == LEDGER && old.is_dir() && !new.exists() {
@@ -145,8 +145,8 @@ impl Person {
                     writer = Some(held);
                     None
                 }
-                Ok(None) => Some(Outcome::Blocked("還有程式在寫舊的帳本".into())),
-                Err(e) => Some(Outcome::Failed(format!("鎖不住舊的帳本：{e}"))),
+                Ok(None) => Some(Outcome::Blocked("another program is writing it".into())),
+                Err(e) => Some(Outcome::Failed(format!("cannot lock it: {e}"))),
             }
         } else {
             None
@@ -154,10 +154,10 @@ impl Person {
         let done = done.unwrap_or_else(|| carry_dir(&Job { old: &old, new: &new, marker: MARKER, skip: &passing }, busy, copier, now / 1000));
         drop(writer);
         match done {
-            Outcome::Copied { files, bytes } => Some(format!("{label}已複製到個人資料夾（{files} 個檔、{bytes} 位元組），舊位置那份留著")),
-            Outcome::Blocked(why) => Some(format!("{label}這次不搬，照用舊位置，下次開啟再試：{why}")),
-            Outcome::Failed(why) => Some(format!("{label}沒搬成，照用舊位置，下次開啟再試：{why}")),
-            Outcome::AlreadyNew => self.newer_at_old(&old, &new).then(|| format!("{label}用的是個人資料夾那份；舊位置有比較新的內容（多半是裝回舊版時寫的），沒有併過來")),
+            Outcome::Copied { files, bytes } => Some(format!("{item} copied into this person's folder ({files} files, {bytes} bytes); the old one stays")),
+            Outcome::Blocked(why) => Some(format!("{item} not moved, the old one stays in use until the next start: {why}")),
+            Outcome::Failed(why) => Some(format!("{item} failed to move, the old one stays in use until the next start: {why}")),
+            Outcome::AlreadyNew => self.newer_at_old(&old, &new).then(|| format!("{item}: the old folder has newer files, probably from an older version; they are not merged")),
             Outcome::Fresh | Outcome::NothingToCopy => None,
         }
     }

@@ -72,11 +72,11 @@ fn someone_else() -> std::process::Child {
 #[test]
 fn 更新上來_三樣都搬進個人資料夾_舊的一個字都沒動() {
     let c = Computer::with(&before());
-    let was: Vec<_> = MOVED.iter().map(|(item, _)| c.files(item)).collect();
+    let was: Vec<_> = MOVED.iter().map(|item| c.files(item)).collect();
     assert_eq!(["ledger", "handoff", "inbox"].map(|i| c.at("w01", i)), ["ledger", "handoff", "inbox"], "還沒搬先照用舊的");
     let said = c.person("w01").move_in(NOW);
     assert_eq!(said.len(), 3, "{said:?}");
-    for ((item, _), old) in MOVED.iter().zip(was) {
+    for (item, old) in MOVED.iter().zip(was) {
         assert_eq!(c.mails(item), old, "舊位置的 {item}");
         assert_eq!(c.mails(&format!("machine-w01/{item}")), old, "新位置的 {item}");
         assert_eq!(c.at("w01", item), format!("machine-w01/{item}"));
@@ -112,7 +112,7 @@ fn 磁碟滿了_那一樣照用舊的_別樣照搬_下次開啟再搬一次就�
     let c = Computer::with(&before());
     let full = |a: &Path, b: &Path| if a.ends_with("dm-1.state.json") { Err(io::Error::new(io::ErrorKind::StorageFull, "磁碟滿了")) } else { copy_synced(a, b) };
     let said = c.person("w01").move_with(&free, &full, NOW);
-    assert!(said[0].contains("訊息帳本沒搬成") && said[0].contains("磁碟滿了"), "{said:?}");
+    assert!(said[0].starts_with("ledger failed") && said[0].contains("磁碟滿了"), "{said:?}");
     assert_eq!(["ledger", "handoff", "inbox"].map(|i| c.at("w01", i)), ["ledger", "machine-w01/handoff", "machine-w01/inbox"]);
     assert!(!c.home().join("machine-w01/ledger.migrating").exists(), "做到一半的要清掉");
     c.write("ledger/rooms/dm-1.jsonl", "{\"seq\":1}\n{\"seq\":2}\n");
@@ -143,15 +143,15 @@ fn 搬的時候又有新的信寫進來_就算沒搬成() {
         Ok(n)
     };
     let said = c.person("w01").move_with(&free, &written, NOW);
-    assert!(said[2].contains("收件匣沒搬成") && said[2].contains("又有變動"), "{said:?}");
+    assert!(said[2].starts_with("inbox failed") && said[2].contains("changed while"), "{said:?}");
     assert_eq!(c.at("w01", "inbox"), "inbox");
 }
 
 #[test]
 fn 舊版還在跑就不搬() {
     let c = Computer::with(&before());
-    let said = c.person("w01").move_with(&|| Some("另一個 ASN 還在收信（pid 7）".into()), &copy_synced, NOW);
-    assert!(said.len() == 3 && said.iter().all(|l| l.contains("下次開啟再試") && l.contains("pid 7")), "{said:?}");
+    let said = c.person("w01").move_with(&|| Some("pid 7".into()), &copy_synced, NOW);
+    assert!(said.len() == 3 && said.iter().all(|l| l.contains("until the next start: pid 7")), "{said:?}");
     assert_eq!(["ledger", "handoff", "inbox"].map(|i| c.at("w01", i)), ["ledger", "handoff", "inbox"]);
 }
 
@@ -162,11 +162,11 @@ fn 看得出別的程式還在收信_有視窗在自己收信也算() {
     let mut other = someone_else();
     assert_eq!(w.in_use(NOW), None);
     heartbeat::write_heartbeat(&w.work(), "甲", other.id(), NOW).unwrap();
-    assert!(w.in_use(NOW).is_some_and(|why| why.contains("甲")), "自己收信的視窗");
+    assert!(w.in_use(NOW).is_some_and(|why| why.contains("its own mail")), "自己收信的視窗");
     heartbeat::write_heartbeat(&w.work(), "甲", other.id(), NOW - 10 * heartbeat::stale_ms()).unwrap();
     assert_eq!(w.in_use(NOW), None, "很久沒動靜的不算");
     fs::write(w.work().join("bridge.pid"), other.id().to_string()).unwrap();
-    assert!(w.in_use(NOW).is_some_and(|why| why.contains("還在收信")), "收發室");
+    assert!(w.in_use(NOW).is_some_and(|why| why.contains("another ASN")), "收發室");
     other.kill().unwrap();
     other.wait().unwrap();
     assert_eq!(w.in_use(NOW), None);
@@ -177,7 +177,7 @@ fn 舊帳本正被寫_帳本這次不搬_別樣照搬() {
     let c = Computer::with(&before());
     let held = file_lock::exclusive(&c.home().join("ledger/node.writer.lock")).unwrap();
     let said = c.person("w01").move_in(NOW);
-    assert!(said[0].contains("還有程式在寫舊的帳本"), "{said:?}");
+    assert!(said[0].contains("another program is writing it"), "{said:?}");
     assert_eq!(["ledger", "handoff"].map(|i| c.at("w01", i)), ["ledger", "machine-w01/handoff"]);
     drop(held);
     c.person("w01").move_in(NOW);
@@ -242,7 +242,7 @@ fn 記不下是誰的就不搬_照用舊的_並且講出來() {
     let c = Computer::with(&before());
     fs::create_dir(c.home().join(OLD_FILES_OWNER)).unwrap();
     let said = c.person("w01").move_in(NOW);
-    assert!(said.len() == 1 && said[0].contains("記不下舊位置是誰的"), "{said:?}");
+    assert!(said.len() == 1 && said[0].contains("whose the old ones are"), "{said:?}");
     assert_eq!(c.at("w01", "ledger"), "ledger");
 }
 
@@ -254,7 +254,7 @@ fn 裝回舊版時寫在舊位置的_更新上來講一聲_不蓋掉新的() {
     let later = std::time::SystemTime::now() + std::time::Duration::from_secs(60);
     fs::File::options().write(true).open(c.home().join("inbox/inbox.jsonl")).unwrap().set_modified(later).unwrap();
     let said = c.person("w01").move_in(NOW);
-    assert!(said.len() == 1 && said[0].contains("收件匣") && said[0].contains("沒有併過來"), "{said:?}");
+    assert!(said.len() == 1 && said[0].starts_with("inbox:") && said[0].contains("not merged"), "{said:?}");
     assert_eq!(c.files("machine-w01/inbox")["inbox.jsonl"], "{\"id\":\"a\"}\n");
 }
 

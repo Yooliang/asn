@@ -136,8 +136,8 @@ fn clear(data_dir: &Path, relay_home: &Path, from: &str) -> Vec<PathBuf> {
         }
     }
     let work = identity::work_dir(relay_home, from);
-    for (name, path) in entries(&work) {
-        if !KEPT.iter().any(|k| name == *k || name.starts_with("agents.json.bak-")) {
+    for (file, path) in entries(&work) {
+        if !KEPT.contains(&file.as_str()) && !file.starts_with("agents.json.bak-") {
             gone(path);
         }
     }

@@ -154,7 +154,7 @@ mod tests {
         setup(&old);
         let truncating = |_: &Path, b: &Path| fs::write(b, "").map(|_| 0);
         let o = migrate_dir(&old, &new, &[], &not_busy, &truncating, 1);
-        assert!(matches!(&o, Outcome::Failed(m) if m.contains("對不上")), "{o:?}");
+        assert!(matches!(&o, Outcome::Failed(m) if m.contains("does not match")), "{o:?}");
         assert!(!new.exists() && !staging_of(&new).exists());
     }
 

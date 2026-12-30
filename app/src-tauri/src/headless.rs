@@ -200,15 +200,6 @@ fn work_written(work_dir: &std::path::Path) -> Vec<String> {
     v
 }
 
-fn move_person_files(home: &std::path::Path, node: &str, work_dir: &std::path::Path) {
-    let said = crate::person::Person::of(home, node).move_in(crate::heartbeat::now_ms());
-    let log = crate::bridge::core::BridgeLog::new(Some(work_dir.join("bridge.log")));
-    for line in said {
-        log.line(&line);
-        say(&format!("asn-bridge：{line}"));
-    }
-}
-
 fn prepare_work_dir(home: &crate::home::HomeInfo, node: &str, work_dir: &std::path::Path, now_ms: i64) -> Result<crate::first_run::Outcome, String> {
     let others: Vec<&std::path::Path> = std::iter::once(home.primary.as_path()).chain(home.fallback.as_deref()).collect();
     let o = crate::first_run::run_at_startup_ignoring(work_dir, &work_written(work_dir), &others, &login_written(node), None, now_ms);
@@ -217,10 +208,12 @@ fn prepare_work_dir(home: &crate::home::HomeInfo, node: &str, work_dir: &std::pa
         crate::first_run::Outcome::Fresh { switch: Ok(()), .. } => Some("新裝預設已套用（允許其他設備看這台的畫面與開關視窗）".to_string()),
         other => crate::first_run::log_line(other),
     };
+    let log = crate::bridge::core::BridgeLog::new(Some(work_dir.join("bridge.log")));
     if let Some(line) = line {
-        crate::bridge::core::BridgeLog::new(Some(work_dir.join("bridge.log"))).line(&format!("first-run: {line}"));
+        log.line(&format!("first-run: {line}"));
         say(&format!("asn-bridge：{line}"));
     }
+    crate::person::Person::of(&home.primary, node).move_in(now_ms as u64).iter().for_each(|line| log.line(line));
     Ok(o)
 }
 
@@ -263,7 +256,6 @@ fn run(o: RunOpts) -> i32 {
         say(&format!("asn-bridge：建不了工作資料夾：{e}"));
         return 2;
     }
-    move_person_files(&id.relay_home, &id.node, &work_dir);
     crate::bridge::directory_snapshot::log_if_work_dir_outside_home(&work_dir);
     crate::settings::atomic::sweep_stale_in_background(vec![work_dir.clone(), id.relay_home.clone()]);
     let window = crate::default_window_name(&id.node);
