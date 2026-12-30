@@ -1,4 +1,5 @@
 begin;
+
 set local lock_timeout = '5s';
 
 create or replace function relay.room_reader_perm(p_room text, p_from text, p_reader_node text)

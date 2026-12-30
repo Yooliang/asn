@@ -35,7 +35,7 @@ test('#6952 靜態：三支函式以最後一版為底、只拿掉級別那幾�
   assert.ok(mig.indexOf('drop column') > mig.indexOf('create or replace function public.asn_relay_group_read'), '先換函式、最後刪欄位')
   assert.ok(down.includes('alter table relay.room_messages add column if not exists from_perm text;'))
   assert.ok(down.includes('drop function if exists relay.room_reader_perm(text, text, text);'))
-  for (const sql of [mig, down]) { assert.match(sql, /^begin;$/m); assert.match(sql, /^set local lock_timeout = '5s';$/m); assert.match(sql, /^commit;$/m); assert.doesNotMatch(sql, /--/) }
+  for (const sql of [mig, down]) { assert.match(sql, /^begin;\n\nset local lock_timeout = '5s';\n\n/, 'lock_timeout 須在 begin 後、第一句 DDL 前'); assert.match(sql, /^commit;$/m); assert.doesNotMatch(sql, /--/) }
 })
 
 const PGlite = await fastPGlite()

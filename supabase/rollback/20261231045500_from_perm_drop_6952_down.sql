@@ -1,4 +1,5 @@
 begin;
+
 set local lock_timeout = '5s';
 
 alter table relay.room_messages add column if not exists from_perm text;
