@@ -39,9 +39,9 @@ async fn _8930_手機的框先建好_解讀好了才補_同一筆只送一次_�
     }
     assert_eq!(b.bodies("perm_req_reading").iter().map(|x| json!([x["id"], x["hash"], x["reading"]])).collect::<Vec<_>>(), [json!([ID, "h1", ready])]);
     t.created(&e.key(), AGAIN, NOW);
+    reading::send(&relay, &mut t, &[entry("h2")], |_| panic!("畫面已經換了，不拿舊的那筆來補")).await;
     reading::send(&relay, &mut t, &entries, |_| Some(ready.clone())).await;
     assert_eq!(b.bodies("perm_req_reading").last().unwrap()["id"], AGAIN);
-    reading::send(&relay, &mut t, &[entry("h2")], |_| panic!("畫面已經換了，不拿舊的那筆來補")).await;
 }
 
 #[tokio::test]
