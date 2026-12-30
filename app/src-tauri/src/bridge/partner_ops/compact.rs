@@ -560,14 +560,10 @@ impl PartnerOps {
         }
     }
 
-    /// 寄通知信給本人（後台 compact_notice）。舊後台（404）、參數不合（400）、節點停用（403）、寄送失敗都只記 log，不擋交接
     async fn send_compact_mail(&self, act: &Act) {
         let Act::Mail { sid, name, count, kind, n } = act else { return };
         let (mut k, reason, pct) = compact::mail_fields(kind);
-        // 只有「讀不到額度」那一種信才附原因代碼（#2409）；不影響寄不寄、寄什麼
         let why = if k == "remind_unknown" { self.compact.lock().unwrap_or_else(|e| e.into_inner()).reasons.get(sid).cloned() } else { None };
-        // `count` 是實際壓縮了幾次，`n` 是設定的「壓縮 N 次自動交接」：通知裡教人取消勾選時要講設定的那個（#2705）
-        // 後台（Edge 的 COUNT_MAX、資料庫函式的 p_count）只收 1～100，超過回 bad_request、信就丟掉；壓縮超過 100 次的視窗，信裡照樣寄、數字寫 100
         let mut body = json!({ "window": clean(name, PARTNER_NAME_MAX), "count": (*count).min(NOTICE_COUNT_MAX), "kind": k, "n": n });
         if let Some(r) = reason {
             body["reason"] = json!(r);
