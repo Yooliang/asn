@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { spawn } from 'node:child_process'
+import { pathToFileURL } from 'node:url'
 import { startFakeRelay, FAKE_KEY } from '../../../supabase/test/_skill_fake_relay.mjs'
 import { cleanEnv, install, sleep, tmp } from './_helpers.mjs'
 
@@ -39,7 +40,7 @@ globalThis.WebSocket = class {
 }
 `)
     const env = cleanEnv({ ASN_CLOUD_HOME: d, ASN_RELAY_URL: st.url, ASN_RELAY_ID: 'cloudx', ASN_RELAY_KEY: FAKE_KEY, ASN_RELAY_ANON_KEY: 'fake-anon', ASN_RECV_POLL_MS: '3000', ASN_TEST_BELL_FILE: bellFile })
-    child = spawn(process.execPath, ['--import', path.join(d, 'bell-stub.mjs'), path.join(d, 'recv.mjs')], { env, stdio: 'ignore', windowsHide: true })
+    child = spawn(process.execPath, ['--import', pathToFileURL(path.join(d, 'bell-stub.mjs')).href, path.join(d, 'recv.mjs')], { env, stdio: 'ignore', windowsHide: true })
     const count = action => st.reqs.filter(q => q.action === action).length
     const waitFor = async (fn, what) => { for (let i = 0; i < 80 && !fn(); i++) await sleep(100); assert.ok(fn(), what) }
     await waitFor(() => count('inbox') >= 1 && count('room_list') >= 1, '啟動全拉沒跑完')

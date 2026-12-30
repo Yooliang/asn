@@ -1,7 +1,4 @@
-// 設定頁「進階設定 → pi」（#2923，原在啟動設定）的「pi 與 ASN 互通」區塊（#240 方案 A）的純邏輯與文案（node 與瀏覽器都能跑，不碰 DOM、不碰 Tauri）。
-// 經使用者同意，ASN 用 pi 官方的 `pi install` 替他的 pi 加裝 ASN 擴充，之後他自己開的 pi 會自動連上 ASN；可隨時移除，設定還原。
-// 給人看的文字：純繁體中文，不出現「收發室」（對使用者說「我們這套軟體」「ASN」）。
-
+import { t } from '../i18n/t.mjs'
 import { CONNECT_TEXT, PI_DOC_URL } from './connect-tools.mjs'
 export const PI_SETUP_TEXT = {
   title: 'pi 與 ASN 互通',
@@ -14,7 +11,7 @@ export const PI_SETUP_TEXT = {
     '這會修改 pi 的設定檔（packages 清單）；你隨時可以在這裡移除，設定會還原。',
   noExt: '找不到 ASN 附的 pi 擴充（安裝可能不完整），請重新安裝 ASN。',
   ask: '啟用…',
-  agree: '同意並安裝',
+  get agree() { return t('install.yes_install') },
   cancel: '取消',
   remove: '關閉並移除',
   reinstall: '清理並重新安裝',
