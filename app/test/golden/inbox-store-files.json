@@ -132,6 +132,7 @@
     "holding.json": "雲端代理額度扣住沒有",
     "installed_plugins.json": "Claude 自己的外掛清單，只讀",
     "known-partners.json": "認得的夥伴",
+    "late-launches.json": "開新夥伴後還沒按確認、等著補送第一句話的那幾筆",
     "launch-history.json": "開過哪些夥伴",
     "limit-told.jsonl": "跟哪幾位說過額度用完",
     "login-alerts.json": "登入失效通知過哪些",

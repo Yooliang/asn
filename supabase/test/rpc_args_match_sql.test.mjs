@@ -9,9 +9,7 @@ const PGlite = await fastPGlite()
 const skip = PGlite ? false : '沒有安裝 @electric-sql/pglite'
 
 async function functions(extra = '') {
-  const db = track(new PGlite())
-  await db.exec(SUPABASE_STUBS)
-  for (const f of migrationFiles()) await db.exec(runnable(readMigration(f)))
+  const db = track(await PGlite.after([SUPABASE_STUBS, ...migrationFiles().map(f => runnable(readMigration(f)))]))
   await db.exec(extra)
   const { rows } = await db.query(`select proname as fn, coalesce(proargnames, '{}') as names, proargmodes::text[] as modes, pronargdefaults as defaults,
     has_function_privilege('service_role', p.oid, 'execute') as ok from pg_proc p where pronamespace = 'public'::regnamespace and prokind = 'f'`)

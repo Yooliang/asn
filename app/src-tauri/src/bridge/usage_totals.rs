@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use crate::key_tables::SessionIdTable;
 
-pub mod codex;
+pub mod codex; mod codex_subs;
 pub mod pi;
 mod custom;
 pub use custom::{custom_of, publish_custom, rows_with_custom};
