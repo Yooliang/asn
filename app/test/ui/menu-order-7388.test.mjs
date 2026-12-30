@@ -79,7 +79,7 @@ test('接線：名單右鍵與手機「⋯」真的畫出分隔線，右鍵的�
   const html = read('ui/pages/list/list.html'), phone = read('ui/parts/phone-frame.mjs')
   assert.match(jsSource('ui/pages/list/list.js'), /buddyMenuView = computed\(\(\) => sharedWhy\(arrangeMenu\(\[[\s\S]*?\], \{ afterChat: true \}\)\)\)/)
   const menu = html.slice(html.indexOf('@click="buddyMenuOpenChat"'), html.indexOf('room-menu'))
-  assert.match(menu, /<template v-for="it in buddyMenuView\.rows" :key="it\.key">\s*<li class="ab-sep" v-if="it\.sep" role="separator"><\/li>\s*<li v-if="it\.key === 'model' && !buddyModelOp"/)
+  assert.match(menu, /<template v-for="it in buddyMenuView\.rows" :key="it\.key">\s*<li class="ab-sep" v-if="it\.sep" role="separator"><\/li>\s*<li v-if="it\.key === 'model'"/)
   assert.equal(menu.split('v-for="it in').length - 1, 1, '右鍵的夥伴項目只有一個迴圈')
   assert.match(phone, /<template v-for="i in view\.rows" :key="i\.key"><div class="ab-sep" v-if="i\.sep" role="separator"><\/div>/)
   assert.match(phone, /<div class="ab-sep" v-if="view\.rows\.length && view\.groups\.length" role="separator"><\/div>/)

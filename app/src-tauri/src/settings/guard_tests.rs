@@ -54,7 +54,6 @@ const PENDING_JSON: &[(&str, usize)] = &[
     ("bridge/usage_totals.rs", 1),
     ("bridge/core/outbox.rs", 1),
     ("bridge/core/upstream_retry.rs", 1),
-    ("bridge/core/typed_mail.rs", 1),
     ("bridge/engines/partner_queue.rs", 1),
     ("bridge/forward_gate.rs", 1),
     ("vendors/claude/claude_accounts/switching.rs", 2),

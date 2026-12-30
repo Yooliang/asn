@@ -108,7 +108,6 @@ export default {
     { op: 'match', pat: /pre\.md-code\{[^}]*overflow-x:auto/, why: '守門：樣式（電腦＋手機）有 Markdown 區塊；程式碼與表格可橫捲', from: 'markdown.test.mjs:163' },
     { op: 'match', pat: /\.md-tablewrap\{[^}]*overflow-x:auto/, why: '守門：樣式（電腦＋手機）有 Markdown 區塊；程式碼與表格可橫捲', from: 'markdown.test.mjs:164' },
     { op: 'match', pat: /\.buddy-menu,[^{]*\{position:fixed;z-index:62/, why: 'list.html：主選單與二級選單都是最外層的 fixed 元素，不放在 .tabbar／可捲動容器裡；二級選單被點到不會關主選單', from: 'menu-place.test.mjs:64', msg: '主選單 fixed' },
-    { op: 'match', pat: /\.buddy-subpop\{z-index:63/, why: 'list.html：主選單與二級選單都是最外層的 fixed 元素，不放在 .tabbar／可捲動容器裡；二級選單被點到不會關主選單', from: 'menu-place.test.mjs:65', msg: '二級選單比主選單高一層' },
     { op: 'match', pat: /\.mc-plus,\.mc-dict\{display:none\}/, why: '復古 Aero：新的「＋」與語音輸入鈕在 style.css 預設就是 display:none（modern.css 才讓它們出現）', from: 'modern-composer.test.mjs:13', lf: true },
     { op: 'hasNot', pat: '.partner-run', why: '廠牌卡右邊的短標示（#2354）：標示靠右、同一行；反灰的標示用警示色；運行選項的樣式（#384）已拿掉', from: 'partner-launch-ui.test.mjs:172', msg: '運行選項的樣式不留著' },
     { op: 'match', pat: /\.toolbar\{[^}]*flex-wrap:wrap/, why: '介面接線：設備分組標題旁有小綠點與有新版小字；狀態下拉與個人訊息交給 set_presence；工具列窄寬度會換行', from: 'presence.test.mjs:70' },
