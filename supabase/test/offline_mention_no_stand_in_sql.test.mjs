@@ -17,18 +17,9 @@ const keyOf = n => MEMBER[n]
 const hostOf = n => MEMBER[n].split('~')[0]
 const hash = s => createHash('sha256').update(s).digest('hex')
 
-let base
-const baseDump = () => base ??= (async () => {
-  const db = new PGlite()
-  try {
-    await db.exec(SUPABASE_STUBS)
-    for (const f of migrationFiles()) await db.exec(runnable(readMigration(f)))
-    return await db.dumpDataDir('none')
-  } finally { await db.close() }
-})()
 
 async function world(online) {
-  const db = track(new PGlite({ loadDataDir: await baseDump() }))
+  const db = track(await PGlite.after([SUPABASE_STUBS, ...migrationFiles().map(f => runnable(readMigration(f)))]))
   await db.exec(`
     insert into auth.users(id, email) values ('${U1}', 'a@x.y'), ('${U2}', 'b@x.y');
     insert into relay.tenants(id, owner_user, owner_name) values ('${T1}', '${U1}', '甲'), ('${T2}', '${U2}', '乙');
