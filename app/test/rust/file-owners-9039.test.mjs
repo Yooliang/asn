@@ -57,3 +57,17 @@ test('故意加一個沒登記的檔、一行自己組的路徑，都抓得到',
   for (const line of ['home.join(".asn").join("x")', 'home.join(".asn/x")', 'format!("{}/.asn/x", home)', 'concat!("$HOME", "/.asn")', 'use crate::home::{NEW_NAME, resolve};', 'home_dir().join(crate::home::NEW_NAME)']) assert.match(line, OWN_PATH)
   assert.doesNotMatch('crate::home::plugin_dir(&home).join("status")', OWN_PATH)
 })
+
+test('#9041 換人登入時留在原位的名單，跟清單上歸系統、放電腦版資料夾的那幾列一致', () => {
+  const place = (part, where) => DOC.split(`\n## ${part}\n`)[1].split('\n## ')[0].split('\n').filter(l => l.split('|')[2]?.trim() === where).map(l => l.split('`')[1].replace(/\/$/, ''))
+  const list = sources['paths/own_data.rs'].match(/const SHARED: [^=]*= \[([\s\S]*?)\];/)[1]
+  const stay = [...list.matchAll(/"([^"]+)"/g)].map(m => m[1])
+  if (list.includes('datadir::MARKER')) stay.push(sources['paths/datadir.rs'].match(/const MARKER: &str = "([^"]+)"/)[1])
+  const kept = name => stay.some(s => name.startsWith(s))
+  const system = place('歸系統', '電腦版資料夾'), own = place('歸個人', '電腦版個人資料夾')
+  assert.ok(system.length > 10 && own.length > 25, `${system.length} ${own.length}`)
+  assert.deepEqual(system.filter(n => !kept(n)), [], '歸系統的要加進 own_data.rs 的 SHARED，不然會被搬走')
+  assert.deepEqual(own.filter(kept), [], '歸個人的不能留在原位')
+  assert.deepEqual(stay.filter(s => !system.some(n => n.startsWith(s))), [], '名單上的都寫在清單裡')
+  assert.deepEqual(place('歸個人', '電腦版資料夾'), [])
+})

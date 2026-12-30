@@ -113,20 +113,6 @@ fn _9041_全新安裝_原位還沒有東西也進自己的資料夾() {
 }
 
 #[test]
-fn _9041_留在原位的名單跟檔案歸屬清單一致() {
-    let doc = include_str!("../../../../docs/檔案歸屬清單.md").replace("\r\n", "\n");
-    let rows = |from: &str, to: &str, place: &str| -> Vec<String> {
-        let part = doc.split(from).nth(1).unwrap().split(to).next().unwrap();
-        part.lines().filter(|l| l.split('|').nth(2).is_some_and(|c| c.trim() == place)).filter_map(|l| l.split('`').nth(1).map(|n| n.trim_end_matches('/').to_string())).collect()
-    };
-    let (system, own) = (rows("\n## 歸系統\n", "\n## ", "電腦版資料夾"), rows("\n## 歸個人\n", "\n## ", "電腦版個人資料夾"));
-    assert!(system.len() > 10 && own.len() > 25, "{} {}", system.len(), own.len());
-    assert_eq!(system.iter().filter(|n| !is_shared(n)).collect::<Vec<_>>(), Vec::<&String>::new(), "歸系統的要留在原位");
-    assert_eq!(own.iter().filter(|n| is_shared(n)).collect::<Vec<_>>(), Vec::<&String>::new(), "歸個人的要搬");
-    assert_eq!(rows("\n## 歸個人\n", "\n## ", "電腦版資料夾"), Vec::<String>::new());
-}
-
-#[test]
 fn _9041_歸系統的檔_拿個人資料夾去讀寫_都落在原位() {
     let d = tempfile::tempdir().unwrap();
     let (at, own) = (d.path().join("原位"), d.path().join("machine-甲/desktop"));
