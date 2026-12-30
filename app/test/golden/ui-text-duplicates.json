@@ -20,10 +20,6 @@
       "lib/notice/secret-ask.mjs",
       "lib/term/term-ask.mjs"
     ],
-    "同意並安裝": [
-      "lib/launch/pi-setup.mjs",
-      "lib/launch/tool-install.mjs"
-    ],
     "大頭貼格式不對": [
       "lib/avatar/avatar.mjs",
       "lib/core/core.mjs"

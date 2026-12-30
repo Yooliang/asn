@@ -128,7 +128,7 @@ impl Core {
             self.log.line(&format!("short-forward id={id}: cannot save the original ({e}), keeping the full text"));
             return false;
         }
-        let short = self.with_path_line(format!("{pre_body}{SHORT_LINE}{}", file.display()), target_id.as_ref());
+        let short = self.sealed(format!("{pre_body}{SHORT_LINE}{}", file.display()), target_id.as_ref());
         let short = super::forward_gate::ensure_head_id(&short, id);
         self.fwd_text.insert(id.into(), (to, short));
         self.rotate.short.done.insert(id.to_string());
