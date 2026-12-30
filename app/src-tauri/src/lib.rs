@@ -577,10 +577,10 @@ pub fn run() {
 
     #[cfg(desktop)]
     let term_data_dir = data_dir.clone();
-    // 自帶終端的服務：畫面命令（State）與開新夥伴（經 pi）、名單切前後景（全域）用同一份對照表（#475）
-    // #2498 H2：重開認回時要把視窗現名換成 ASN 用的名字，換算查「這段對話最後一個合規名」，要先告訴終端服務 known-partners.json 在哪
     #[cfg(desktop)]
     launch::term::set_known_file(work_dir.join(bridge::known::KNOWN_FILE));
+    #[cfg(desktop)]
+    launch::term::set_login_node(&node);
     #[cfg(desktop)]
     let terms = Arc::new(launch::term::live(&term_data_dir));
     #[cfg(desktop)]
@@ -649,14 +649,7 @@ pub fn run() {
     let anon_url = relay_obj.as_ref().zip(anon).and_then(|(r, a)| bell::ws_url(r.base(), &a));
     if let Some(r) = &relay_obj {
         r.set_owner_dir(work_dir.clone());
-        // 5xx 的回應內容寫進 ui.log（#1778）。ui_log 只有電腦版有；手機只印 stderr
-        #[cfg(all(desktop, feature = "gui"))]
-        {
-            let wd = work_dir.clone();
-            r.set_log_sink(Arc::new(move |line: &str| {
-                let _ = ui_log::append(&wd, &[format!("{} info {line}", quota_core::iso_secs(heartbeat::now_ms() as i64))]);
-            }));
-        }
+        r.set_log_sink(ui_log::relay_logger(work_dir.clone()));
     }
     #[cfg(desktop)]
     let bridge_mgr = bridge::Manager::new(relay_obj.clone(), anon_url.clone(), node.clone(), work_dir.clone(), bridge_data_dir);
