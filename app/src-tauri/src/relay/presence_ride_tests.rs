@@ -113,3 +113,32 @@ async fn _8823_沒放慢或後台沒給有效期_補漏不帶在線回報() {
     assert!(r.resume_asking("resume", Some(json!({}))).unwrap().get("presence").is_none(), "還沒拿到有效期");
     assert!(r.resume_asking("room_list", None).is_none());
 }
+
+#[tokio::test(start_paused = true)]
+async fn _8823_補漏帶回遠端更新或安裝請求_馬上叫醒在線回報去處理_不等原本十分鐘() {
+    let calls = Arc::new(Mutex::new(vec![]));
+    let url = backend(calls.clone()).await;
+    let r = Arc::new(Relay::new(url, "k".into(), "H".into(), "H-ASN".into()).with_presence_live());
+    r.link.polls.set(crate::poll_pace::Health::Well, || true);
+    let handled = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let (r2, n) = (r.clone(), handled.clone());
+    let h = tokio::spawn(async move {
+        presence_loop(&r2, "0.4.26", Duration::from_secs(1), Duration::from_secs(60), move || {
+            n.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            async {}
+        })
+        .await
+    });
+    tokio::time::sleep(Duration::from_secs(2)).await;
+    assert_eq!(handled.load(std::sync::atomic::Ordering::SeqCst), 1, "前提：開頭自己報一次");
+    tokio::time::sleep(Duration::from_secs(100)).await;
+    let _ = r.resume_asking("resume", Some(json!({"cursor": {}}))).unwrap();
+    r.resume_heard("resume", &Ok(json!({"v": 1, "presence": {"ok": true, "live_seconds": 600, "update_requested": true}})));
+    tokio::time::sleep(Duration::from_secs(5)).await;
+    assert_eq!(handled.load(std::sync::atomic::Ordering::SeqCst), 2, "後台已經記成取走了，這台要馬上接手");
+    let _ = r.resume_asking("resume", Some(json!({"cursor": {}}))).unwrap();
+    r.resume_heard("resume", &Ok(json!({"v": 1, "presence": {"ok": true, "live_seconds": 600}})));
+    tokio::time::sleep(Duration::from_secs(5)).await;
+    assert_eq!(handled.load(std::sync::atomic::Ordering::SeqCst), 2, "沒有請求就不叫醒");
+    h.abort();
+}

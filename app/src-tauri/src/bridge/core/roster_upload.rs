@@ -214,6 +214,7 @@ impl Core {
             }
             Err(e) => {
                 self.relay.forget_roster_names();
+                self.roster_sent = None;
                 if !self.roster_warned {
                     self.log.line(&format!("roster post failed: {e} (will keep trying quietly)"));
                     self.roster_warned = true;
@@ -240,8 +241,8 @@ impl Core {
         let usage = self.usage_report_rows(now);
         let body = roster::partner_body_with_usage(&self.reportable_windows(), asn.map(|n| (n, own.as_ref())), &usage);
         let sent = identity::sent_codes(&body);
-        let print = body.to_string();
-        if self.relay.roster_may_rest() && super::resting(self.partner_sent.as_ref(), &print) {
+        let (print, most) = super::partner_print(&body);
+        if self.relay.roster_may_rest() && super::resting_within(self.partner_sent.as_ref(), &print, most) {
             return;
         }
         match self.relay.api("partner_sync", Some(body)).await {
@@ -262,6 +263,7 @@ impl Core {
                 self.log.line("partner_sync not supported by backend (carrying on without partner ids)");
             }
             Err(e) => {
+                self.partner_sent = None;
                 if !self.partner_warned {
                     self.log.line(&format!("partner_sync failed: {e} (will keep trying quietly)"));
                     self.partner_warned = true;
