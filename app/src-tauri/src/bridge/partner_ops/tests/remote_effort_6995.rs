@@ -83,7 +83,7 @@ fn _6995_詳情帶回目前的思考強度_先看外掛再看命令列_讀不到
 fn _6995_有外掛時_不認得的思考強度連控制檔都不寫() {
     let (r, seen, _) = answering(Box::new(say_set));
     for bad in [json!({ "effort": "ultra" }), json!({ "model": "opus", "effort": "ultra" }), json!({ "effort": "high; rm" })] {
-        assert_eq!(ask(&r, bad.clone()).detail, "思考強度不合法", "{bad}");
+        assert_eq!(ask(&r, bad.clone()).detail, "思考強度的格式不對", "{bad}");
     }
     assert!(seen.lock().unwrap().is_empty());
 }
