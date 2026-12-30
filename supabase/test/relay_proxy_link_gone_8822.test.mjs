@@ -302,3 +302,32 @@ test('#8822 一次最多說兩百台，剩下的下一輪接著說', async (t) =
   await w.pass(63 * SEC)
   assert.deepEqual(w.told.map((x) => x.nodes.length), [200, 3])
 })
+
+test('#8822 心跳停多久才算沒聲音：九十秒還不算，滿兩分鐘那一刻就算', async (t) => {
+  for (const [last, silentAt] of [[2 * MIN, 450 * SEC], [90 * SEC, 210 * SEC]]) {
+    await t.test(`最後一次心跳在第 ${last / SEC} 秒`, async (t) => {
+      const w = await world(t)
+      const mine = await w.open()
+      await w.pass(last)
+      w.vanish(mine)
+      await w.pass(silentAt - last - SEC)
+      assert.deepEqual(mine.closes, [])
+      await w.pass(SEC)
+      assert.deepEqual(mine.closes, [[4401, 'silent']])
+    })
+  }
+})
+
+test('#8822 告訴後台沒成功要留紀錄：後台不收、後台出錯或不通寫得出是哪一種，不寫是哪一台；成功不寫', async (t) => {
+  for (const [answer, line] of [[401, 'link gone_refused'], [500, 'link gone_failed'], ['down', 'link gone_failed'], [200, null]]) {
+    await t.test(String(answer), async (t) => {
+      const w = await world(t, { answers: [answer] })
+      const warn = t.mock.method(console, 'warn', () => {})
+      await w.cut(await w.open())
+      await w.pass(61 * SEC)
+      const said = warn.mock.calls.map((c) => c.arguments.join(' ')).filter((x) => x.includes('gone'))
+      assert.deepEqual(said, line ? [line] : [])
+      assert.ok(!warn.mock.calls.flatMap((c) => c.arguments).join(' ').includes(NODE))
+    })
+  }
+})
