@@ -103,6 +103,7 @@ export const CATALOG = {
   "codex_mail.no_to": { "zh-Hant": "沒有寫收件人（to）", "en": "The recipient (to) is missing" },
   "codex_mail.no_tool": { "zh-Hant": "沒有「{name}」這個工具", "en": "There is no tool called \"{name}\"" },
   "codex_mail.not_codex": { "zh-Hant": "拒絕：只有 Codex 視窗裡才能用這個工具寄信", "en": "Refused: only a Codex window can send messages with this tool" },
+  "codex_mail.other_talk": { "zh-Hant": "認不出這段對話是不是這扇視窗正在用的，沒有寄出。在視窗裡開過新對話的話，請使用者把視窗關掉再從 ASN 開", "en": "Not sent: this conversation could not be matched to this window. If a new conversation was started in the window, ask the user to close it and open it again from ASN" },
   "codex_mail.outside": { "zh-Hant": "這個檔案不在你的工作資料夾裡，沒有寄出：{file}", "en": "This file is outside your working folder, so it was not sent: {file}" },
   "codex_mail.own_only": { "zh-Hant": "這個工具只能寄給使用者自己帳號底下的設備和夥伴", "en": "This tool can only write to devices and partners in the user's own account" },
   "codex_mail.reply_to": { "zh-Hant": "回的是哪一封信，填那封信的 id（選填）", "en": "The id of the message you are answering (optional)" },

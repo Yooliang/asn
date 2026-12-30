@@ -28,7 +28,7 @@ fn seat(url: &str, parent: &str) -> Seat {
     .unwrap();
     std::fs::write(work.join("out").join("a.csv"), "x,y\n1,2\n").unwrap();
     std::fs::write(f.home.join("secret.txt"), "外面的檔案").unwrap();
-    Seat { f, place: Place { codex_home, work } }
+    Seat { f, place: Place { codex_home, work, runs_talk: |_, id, pid| id == THREAD && pid == CODEX_PID } }
 }
 
 fn ask(s: &Seat, lines: &str) -> Vec<Value> {
@@ -119,6 +119,16 @@ fn _7814_不是_codex_開的_或視窗沒有名字_不能寄() {
     std::fs::write(s.place.codex_home.join("session_index.jsonl"), "").unwrap();
     let (ok, said) = use_tool(&s, "send_mail", hi);
     assert!(!ok && said.contains("/rename"), "{said}");
+    assert!(b.actions().is_empty());
+}
+
+#[test]
+fn _7814_對話要是這扇視窗正在用的才寄() {
+    let b = backend(200);
+    let mut s = seat(&b.url(), "codex");
+    s.place.runs_talk = |_, _, pid| pid != CODEX_PID;
+    let (ok, said) = use_tool(&s, "send_mail", json!({ "to": "w02/ASN", "body": "hi", "expects_reply": false }));
+    assert!(!ok && said.contains("關掉再從 ASN"), "{said}");
     assert!(b.actions().is_empty());
 }
 
