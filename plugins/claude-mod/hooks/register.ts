@@ -1,6 +1,7 @@
 import type { Register } from 'claude-code'
 import { MAX_FILES, buildSendArgv, buildStatusArgv, guardBash, isForwarded, planAutoReply, resolveCli, resolveMailbox, sendFiles, SEND_TIMEOUT_MS, startNotice, ownerMailFromText, trackFromText, unwrapDelivery, unwrapForwarded, STATUS_DESCRIPTION, STATUS_TEXT_HINT, type SendConfig, type StopLike, createPace } from './lib'
 import { createOutbox, createTurns, failedText, isOwner, MISSED_BODY, mergedNote, noticeBody, ownerNote, remindText, type Mail, type OutboxIo, type SegmentOutcome } from './turns'
+import { readFrame } from './frame'
 import { createLetters } from './letters'
 import { ASK_TIMEOUT_MS, type Reply, createAsker, isKnown, isReplied, whyLine, whyLog } from './replied'
 import { commandReply, createControl, POLL_MS, SUBMIT_AS_USER, SUBMIT_WAIT } from './control'
@@ -128,7 +129,7 @@ export const register: Register = (on, options) => {
     const phoned = e.origin?.kind === 'plugin' && (e.origin as { asUser?: boolean }).asUser ? turns.takePhone(text) : undefined
     const relayed = phoned || queued ? undefined : trackFromText(text, '')
     const ownerMail = forwarded !== undefined ? ownerMailFromText(forwarded) : queued ? undefined : ownerMailFromText(text)
-    const owners = phoned ? ownerNote(phoned.mail) : relayed && isOwner(relayed.from) ? ownerNote(relayed) : ownerMail ? ownerNote(ownerMail) : undefined
+    const owners = readFrame(forwarded ?? text) ? undefined : phoned ? ownerNote(phoned.mail) : relayed && isOwner(relayed.from) ? ownerNote(relayed) : ownerMail ? ownerNote(ownerMail) : undefined
     const sentHere = forwarded === undefined ? undefined : trackFromText(forwarded, '')
     const merged = await mergedOf($, cfg(), !queued && forwarded !== undefined ? turns.opening(sentHere) : turns.appended(text, queued, sentHere))
     void st.setLetters(statusIo($), letters.moved())

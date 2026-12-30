@@ -1,3 +1,4 @@
+use super::frame::word;
 use super::{clean_label, taipei_hm};
 use crate::bridge::engines::aegis::LEGACY_NUDGE_HINT;
 use crate::timeutil::{civil_from_days, parse_ts_ms};
@@ -21,6 +22,11 @@ pub fn now_v() -> u64 {
     version_of(builtin()).unwrap()
 }
 
+#[cfg(test)]
+pub fn builtin_words() -> Value {
+    quota_words(builtin()).clone()
+}
+
 fn tips_head() -> &'static str {
     builtin()["fixed"]["head"].as_str().and_then(|h| h.rsplit_once(' ')).map_or("", |(head, _)| head)
 }
@@ -31,6 +37,20 @@ fn tips_foot() -> &'static str {
 
 fn version_of(v: &Value) -> Option<u64> {
     v.get("v").and_then(Value::as_u64).filter(|n| *n > 0)
+}
+
+pub fn fixed_rules(texts: &Value, vendor: &str) -> (u64, Vec<String>) {
+    let v = version_of(texts).unwrap_or_default();
+    let lines = fixed_lines(texts, v, vendor).unwrap_or_default();
+    (v, lines.into_iter().map(|l| if vendor == "claude" { l.replace(word("rules", "old_reply_way"), word("rules", "reply_way")) } else { l }).collect())
+}
+
+pub fn act_rules(texts: &Value, acts: &[&str]) -> Vec<String> {
+    acts.iter().filter_map(|a| texts["changing"]["acts"][*a].as_str().map(String::from)).collect()
+}
+
+pub fn quota_words(texts: &Value) -> &Value {
+    &texts["changing"]["status"]["quota"]
 }
 
 pub fn vendor_for(engine_id: &str, plugin: bool) -> &'static str {
@@ -182,18 +202,25 @@ impl TipTexts {
         body_without_acts(body, tips, &[Some(builtin()), of_mail.as_ref()].into_iter().flatten().collect::<Vec<_>>())
     }
 
+    pub fn given(&mut self, tips: Option<&Value>) -> &Value {
+        match tips.and_then(version_of) {
+            Some(v) if self.get(v).is_some() => &self.kept[&v],
+            _ => builtin(),
+        }
+    }
+
     pub fn section(&mut self, tips: &Value, vendor: &str) -> Option<String> {
         section_with(tips, self.get(version_of(tips)?)?, vendor)
     }
 }
 
-fn day_time(iso: &str) -> Option<String> {
+pub(super) fn day_time(iso: &str) -> Option<String> {
     let ms = parse_ts_ms(iso)?;
     let (_, m, d) = civil_from_days((ms + 8 * 3_600_000).div_euclid(86_400_000));
     Some(format!("{m}/{d} {}", taipei_hm(u64::try_from(ms).ok()?)))
 }
 
-fn fill(text: &str, values: &[(&str, &str)]) -> String {
+pub(super) fn fill(text: &str, values: &[(&str, &str)]) -> String {
     let mut out = String::with_capacity(text.len());
     let mut rest = text;
     while let Some(i) = rest.find('{') {
@@ -230,14 +257,22 @@ fn status_line(s: &Value, words: &Value) -> Option<String> {
     })
 }
 
-fn section_with(tips: &Value, texts: &Value, vendor: &str) -> Option<String> {
-    let v = version_of(tips).filter(|v| version_of(texts) == Some(*v))?;
-    let (fixed, changing) = (&texts["fixed"], &texts["changing"]);
+fn fixed_lines(texts: &Value, v: u64, vendor: &str) -> Option<Vec<String>> {
+    let fixed = &texts["fixed"];
     let vendor = if fixed["vendors"][vendor].is_array() { vendor } else { "auto" };
     let list = |v: &Value| v.as_array().cloned().unwrap_or_default();
-    let mut lines = vec![format!("{} {}", fixed["head"].as_str()?, fill(fixed["about"].as_str()?, &[("v", &v.to_string())]))];
+    let mut lines = vec![fill(fixed["about"].as_str()?, &[("v", &v.to_string())])];
     lines.extend(list(&fixed["common"]).iter().filter(|c| !list(&c["skip"]).contains(&json!(vendor))).filter_map(|c| c["text"].as_str().map(String::from)));
     lines.extend(list(&fixed["vendors"][vendor]).iter().filter_map(|t| t.as_str().map(String::from)));
+    Some(lines)
+}
+
+fn section_with(tips: &Value, texts: &Value, vendor: &str) -> Option<String> {
+    let v = version_of(tips).filter(|v| version_of(texts) == Some(*v))?;
+    let changing = &texts["changing"];
+    let list = |v: &Value| v.as_array().cloned().unwrap_or_default();
+    let mut lines = fixed_lines(texts, v, vendor)?;
+    lines[0] = format!("{} {}", texts["fixed"]["head"].as_str()?, lines[0]);
     let mut changed: Vec<String> = acts_of(tips).iter().filter_map(|a| changing["acts"][*a].as_str().map(String::from)).collect();
     changed.extend(list(&tips["status"]).iter().filter_map(|s| status_line(s, &changing["status"])));
     if let Some(late) = tips["now"]["at"].as_str().and_then(day_time) {
