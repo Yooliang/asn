@@ -81,6 +81,7 @@ fn taken_over(written: &dyn Fn(&str) -> Option<SystemTime>, n: &Next) -> bool {
 pub(crate) fn apply(dir: &Path, projects: impl Into<crate::claude_dirs::Dirs>, mut entries: Vec<KnownEntry>, now: u64) -> Vec<KnownEntry> {
     let projects: crate::claude_dirs::Dirs = projects.into();
     follow(dir, "claude", &|sid| written_at(&projects, sid), &mut entries, now);
+    follow(dir, "pi", &|sid| super::engines::pi_session::written_at(&super::engines::pi_session::agent_dir(), sid), &mut entries, now);
     entries
 }
 

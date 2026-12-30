@@ -27,6 +27,7 @@ pub mod pi;
 pub(crate) mod pi_fail;
 pub mod pi_hold;
 pub mod pi_letters;
+pub mod pi_session;
 #[allow(dead_code)]
 pub mod pi_control;
 #[allow(dead_code)]

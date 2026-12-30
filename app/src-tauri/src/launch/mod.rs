@@ -28,6 +28,7 @@ pub(crate) mod pretrust;
 pub(crate) mod pi;
 pub(crate) mod pi_models;
 pub(crate) mod pi_term;
+pub(crate) mod pi_reopen;
 pub(crate) mod pi_setup;
 pub(crate) mod prefs;
 pub(crate) mod profiles;

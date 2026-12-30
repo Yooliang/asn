@@ -15,6 +15,8 @@ use std::path::Path;
 mod perm;
 pub(crate) use perm::{with_recorded_perm, PERM_UNREAD};
 pub mod pending;
+mod pi_side;
+use pi_side::{is_pi, resumable};
 mod reason;
 mod codex;
 pub use reason::{reason_kind, reason_kinds};
@@ -53,7 +55,6 @@ const BYPASS_FLAG: &str = "--dangerously-skip-permissions";
 const ALLOW_BYPASS_FLAG: &str = "--allow-dangerously-skip-permissions";
 const MODE_FLAG: &str = "--permission-mode";
 
-const PI_MANUAL: &str = "pi 視窗還不會自動接回，請手動喚醒";
 const TOO_MANY: &str = "一次要接回的夥伴太多，這位請手動喚醒";
 const NOT_SEEN: &str = "視窗開了，但一直沒看到它上線，可能停在確認畫面，請到它的視窗看一下";
 const NOT_SEEN_SHOWN: &str = "視窗開了，但一直沒看到它上線，可能停在確認畫面。它原本是隱藏的，已經把它的視窗顯示出來，請到它的視窗看一下";
@@ -163,7 +164,7 @@ pub fn pick(entries: Vec<KnownEntry>, saved_boot: Option<u64>, boot: Option<u64>
 }
 
 fn eligible(entries: Vec<KnownEntry>, archived: &std::collections::HashSet<PartnerId>) -> Vec<KnownEntry> {
-    let opened: Vec<KnownEntry> = entries.into_iter().filter(|e| e.facts.asn_opened && (e.engine == "claude" || e.engine == "pi" || codex::back(e))).collect();
+    let opened: Vec<KnownEntry> = entries.into_iter().filter(|e| e.facts.asn_opened && (resumable(&e.engine) || codex::back(e))).collect();
     latest_per_session(opened).into_iter().filter(|e| !e.id.as_ref().is_some_and(|id| archived.contains(id))).collect()
 }
 
@@ -184,8 +185,8 @@ pub fn run(entries: Vec<KnownEntry>, deps: &dyn Deps) -> Status {
             deps.finished(&entries[i - 1]);
         }
         let mut fail = |st: &mut Status, why: String| st.failed.push(Failed { name: e.name.clone(), reason: why });
-        if e.engine != "claude" && !codex::back(e) {
-            fail(&mut st, PI_MANUAL.to_string());
+        if !resumable(&e.engine) && !codex::back(e) {
+            fail(&mut st, crate::i18n::text("zh-Hant", "partner.resume_by_hand", &[]));
             continue;
         }
         if i >= MAX_ENTRIES {
@@ -265,7 +266,7 @@ pub fn run(entries: Vec<KnownEntry>, deps: &dyn Deps) -> Status {
             let shown = deps.reveal(e);
             fail(&mut st, (if shown { NOT_SEEN_SHOWN } else { NOT_SEEN_HIDDEN }).to_string());
         } else {
-            fail(&mut st, NOT_SEEN.to_string());
+            fail(&mut st, if is_pi(e) { pi_side::not_seen() } else { NOT_SEEN.to_string() });
         }
         push(&st, "running");
         if i + 1 < entries.len() {
@@ -303,7 +304,7 @@ pub fn crash_entries(members: &[Member], known: Vec<KnownEntry>, archived: &std:
         .iter()
         .filter(|m| !archived.contains(&m.id))
         .filter_map(|m| {
-            let found = known.iter().find(|e| e.id.as_ref() == Some(&m.id) && (e.engine == "claude" || codex::back(e))).map(|e| newest_row_of_session(&known, e));
+            let found = known.iter().find(|e| e.id.as_ref() == Some(&m.id) && (resumable(&e.engine) || codex::back(e))).map(|e| newest_row_of_session(&known, e));
             let row = found.unwrap_or_else(|| KnownEntry {
                 id: Some(m.id.clone()),
                 name: m.label.clone(),
@@ -645,6 +646,9 @@ impl Deps for RealDeps {
         if codex::back(e) {
             return codex::is_open(e);
         }
+        if is_pi(e) {
+            return e.id.as_ref().is_some_and(|id| super::term::global().is_some_and(|t| t.partner_alive(id))) || pi_side::Pi::real().live(e, self.now());
+        }
         already_live_for(&super::switch::RealOs, &super::console::read_sessions(&self.sessions), &e.facts.session, e.id.as_ref(), &|id| super::term::global().is_some_and(|t| t.partner_alive(id)))
     }
     fn unclaim(&self, e: &KnownEntry) {
@@ -653,6 +657,9 @@ impl Deps for RealDeps {
     fn still_starting(&self, e: &KnownEntry) -> bool {
         if codex::back(e) {
             return crate::bridge::engines::codex_ops::window_of_session(&super::switch::RealOs, &e.facts.session).is_some();
+        }
+        if is_pi(e) {
+            return pi_side::Pi::real().starting(e, self.launched.pid_of(e));
         }
         super::live_process::real_resumes(&e.facts.session)
     }
@@ -666,6 +673,13 @@ impl Deps for RealDeps {
         if codex::back(e) {
             let pid = codex::open(&config, e, &super::codex_open::desk::RealDesk)?;
             self.launched.record(&e.facts.session, &e.name, pid);
+            self.note_native(e);
+            return Ok(());
+        }
+        if is_pi(e) {
+            if let Some(pid) = pi_side::Pi::real().launch(&config, e, self.now())? {
+                self.launched.record(&e.facts.session, &e.name, pid);
+            }
             self.note_native(e);
             return Ok(());
         }
@@ -695,6 +709,9 @@ impl Deps for RealDeps {
     fn appeared(&self, e: &KnownEntry) -> bool {
         if codex::back(e) {
             return codex::is_open(e);
+        }
+        if is_pi(e) {
+            return pi_side::Pi::real().online(e, self.now());
         }
         let live: Vec<String> = crate::bridge::roster::read_sessions_with(&self.sessions, crate::heartbeat::session_alive, 0, "").unwrap_or_default().into_iter().filter_map(|w| w.session_id).collect();
         appeared_in(&live, &e.facts.session)
@@ -792,6 +809,8 @@ mod log_tests;
 mod partner_live_tests;
 #[cfg(test)]
 mod no_record_tests;
+#[cfg(test)]
+mod pi_run_tests;
 mod reset_note;
 #[cfg(test)]
 mod reset_2498_tests;
