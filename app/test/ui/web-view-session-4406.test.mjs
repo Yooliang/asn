@@ -5,67 +5,7 @@ import { readFileSync } from 'node:fs'
 import { CHANNEL_RETRY_MIN_MS, LOST_AFTER_MS, MAX_OPEN, VIEW_SECS, broadcastOf, createViewChannel, createWebRemoteViews, endText, startErrorText, stepOf } from '../../ui/lib/web/web-view-session.mjs'
 import { END_EVENT, FRAME_EVENT } from '../../ui/lib/term/term-remote.mjs'
 import { CATALOG } from '../../ui/lib/i18n/catalog.mjs'
-
-const subtle = globalThis.crypto.subtle
-const te = new TextEncoder()
-const tick = () => new Promise(r => setImmediate(r))
-
-async function until(what, ok) {
-  for (let i = 0; i < 2000; i++) {
-    if (await ok()) return
-    await tick()
-  }
-  assert.fail(`等不到：${what}`)
-}
-
-async function rig({ signed = true, badSig = false, failReports = false, clock, nearEnd = false, hold = false, wait = false } = {}) {
-  const advance = failReports || nearEnd || wait
-  const t = await subtle.generateKey({ name: 'Ed25519' }, true, ['sign'])
-  const calls = []
-  const events = []
-  const logs = []
-  const state = { status: 'requested', report: null, key: null, onEvent: null, closed: 0, session: null }
-  let time = clock ?? Date.UTC(2026, 11, 28, 4, 0, 0)
-  const api = async (action, body) => {
-    calls.push([action, body])
-    if (action === 'term_view_start') {
-      state.session = { id: body.id, dNode: 'web-1', tNode: body.to_node, window: body.window_name, scope: body.scope, expiresS: Math.floor(Date.parse(body.expires_at) / 1000) }
-      const e = await subtle.generateKey({ name: 'X25519' }, true, ['deriveBits'])
-      const tEph = c.b64url(new Uint8Array(await subtle.exportKey('raw', e.publicKey)))
-      const signer = badSig ? (await subtle.generateKey({ name: 'Ed25519' }, true, ['sign'])).privateKey : t.privateKey
-      const tSig = c.b64url(new Uint8Array(await subtle.sign({ name: 'Ed25519' }, signer, c.tMessage(state.session, body.d_eph_pub, tEph))))
-      const peer = await subtle.importKey('raw', c.unb64url(body.d_eph_pub), { name: 'X25519' }, false, [])
-      const shared = new Uint8Array(await subtle.deriveBits({ name: 'X25519', public: peer }, e.privateKey, 256))
-      state.key = await c.deriveFromShared(shared, state.session, body.d_eph_pub, tEph)
-      state.report = { status: 'accepted', t_eph_pub: tEph, t_sig: tSig }
-      return { id: body.id, topic: 'tv_topic', to_pub: await c.publicB64(t.publicKey), to_signed: signed }
-    }
-    if (action === 'term_view_report') {
-      if (failReports) throw new Error('HTTP 502')
-      return state.status === 'requested' ? { status: 'requested' } : state.status === 'ended' ? { status: 'ended', end_reason: state.endReason } : state.report
-    }
-    return {}
-  }
-  const views = createWebRemoteViews({
-    api,
-    signKey: async () => (await c.newDeviceKey()).privateKey,
-    meNode: () => 'web-1',
-    openChannel: ({ topic, onEvent }) => {
-      assert.equal(topic, 'tv_topic')
-      state.onEvent = onEvent
-      return { close: () => { state.closed += 1 } }
-    },
-    emit: (name, payload) => events.push([name, payload]),
-    log: (...a) => logs.push(a.join(' ')),
-    now: () => time,
-    sleep: async ms => { if (hold) await new Promise(() => {}); if (advance) time += nearEnd ? (VIEW_SECS - 2) * 1000 : ms; await tick() },
-  })
-  const frame = async (seq, obj) => c.sealWire(state.key, te.encode(`asn-view-frame-v1|${state.session.id}|t2d|${seq}`), seq, te.encode(JSON.stringify(obj)))
-  return { views, calls, events, logs, state, frame, advance: ms => { time += ms } }
-}
-
-const FRAME = { text: 'hi\x1b]0;x\x07 \x1b[31mred', cursor_x: 1, cursor_y: 2, cols: 80, rows: 24 }
-const ended = r => r.events.filter(([n]) => n === END_EVENT)
+import { FRAME, ended, rig, te, until } from '../helpers/web-view-rig.mjs'
 
 test('#4406 網頁看畫面：發起時簽好握手；那台接受後開即時頻道，收到的畫面過濾後送給畫面', async () => {
   const r = await rig()
@@ -135,12 +75,12 @@ test('#4406 後台一直連不上，超過時限就結束；那台結束了也�
   assert.ok(LOST_AFTER_MS > 0)
 })
 
-test('#4406 同時最多看 3 個；打字這一片還沒接上就不發起', async () => {
+test('#4406 同時最多看 3 個；不認得的用途不發起', async () => {
   const r = await rig({ hold: true })
   for (let i = 0; i < MAX_OPEN; i++) await r.views.start('t-node', `夥伴${i}`, '工作機')
   assert.equal(r.views.open(), MAX_OPEN)
   await assert.rejects(r.views.start('t-node', '再一個', '工作機'), { message: '同時最多看 3 個畫面，請先結束一個' })
-  await assert.rejects(r.views.start('t-node', '小乙', '工作機', 'input'), { message: '沒有發起成功，請稍後再試' })
+  await assert.rejects(r.views.start('t-node', '小乙', '工作機', 'admin'), { message: '沒有發起成功，請稍後再試' })
 })
 
 test('#4406 結束的那句話跟電腦端讀同一份字串表', () => {
@@ -284,6 +224,9 @@ test('#4406 發起失敗的白話，跟電腦端 Rust 看畫面那幾句一字�
   const arms = [...body.matchAll(/\("([a-z_]+)", (_|Scope::View)\) => "([^"]+)"/g)]
   assert.ok(arms.length >= 6, `只讀到 ${arms.length} 條`)
   for (const [, code, , text] of arms) assert.equal(startErrorText(code), text, code)
+  const typing = body.match(/\("busy", Scope::Input\) => "([^"]+)"/)[1]
+  assert.equal(startErrorText('busy', 'input'), typing)
+  assert.equal(startErrorText('no_key', 'input'), startErrorText('no_key'))
   assert.equal(startErrorText('沒有這種'), body.match(/_ => "([^"]+)"/)[1])
 })
 
