@@ -113,7 +113,7 @@
     "app/src-tauri/src/bridge/engines/acp_policy/grok_tools.rs": 4,
     "app/src-tauri/src/bridge/engines/acp_renames.rs": 1,
     "app/src-tauri/src/bridge/engines/acp_worker.rs": 30,
-    "app/src-tauri/src/bridge/engines/acp_worker/admin.rs": 22,
+    "app/src-tauri/src/bridge/engines/acp_worker/admin.rs": 20,
     "app/src-tauri/src/bridge/engines/acp_worker/aside.rs": 4,
     "app/src-tauri/src/bridge/engines/acp_worker/fail_notice.rs": 18,
     "app/src-tauri/src/bridge/engines/acp_worker/perm_guard.rs": 14,
