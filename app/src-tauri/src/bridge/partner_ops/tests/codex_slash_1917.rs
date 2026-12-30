@@ -50,3 +50,20 @@ fn _1917_codex_斜線_失敗講原因_視窗關了就不送() {
     assert!(c.ops.codex_command(&job(&c, "compact", ""), T).1.contains("可能已經關了"));
     assert_eq!(c.desk.ordered.lock().unwrap().len(), 1);
 }
+
+#[test]
+fn _1917_codex_斜線_收發室自己的視窗不收指令() {
+    let mut c = opened();
+    c.who = rig_engine(&c.r, "codex", "T-收發室", Some(T), None);
+    c.ops.set_directory(c.r.ops.directory.lock().unwrap().clone().unwrap());
+    assert_eq!(c.ops.codex_command_target(&c.who), None);
+}
+
+#[test]
+fn _1917_codex_斜線_同一位正在做別的_等不到就講明_不送() {
+    let c = opened();
+    assert!(c.ops.claim(&[c.who.to_string()]));
+    let (good, text) = c.ops.codex_command(&job(&c, "compact", ""), T);
+    assert!(!good && text.contains("視窗還在忙"), "{text}");
+    assert!(c.desk.ordered.lock().unwrap().is_empty());
+}

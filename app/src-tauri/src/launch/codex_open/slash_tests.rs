@@ -125,3 +125,13 @@ fn _1917_codex_斜線_送檢查前核對權限設定() {
         assert!(run(&w, &Order::Compact).0.is_ok());
     }
 }
+
+#[test]
+fn _1917_codex_斜線_裡面那一輪排在前面也不認錯_檢查沒寫結論就講明() {
+    let flip = |mut v: Value| { v["data"].as_array_mut().unwrap().reverse(); v };
+    let w = window(only(&[COMPACT]), vec![flip(going(REVIEW)), flip(only(&[REVIEW, COMPACT]))]);
+    assert_eq!(run(&w, &Order::review("")).0, Ok("好".into()));
+    let mut silent = only(&[REVIEW]);
+    silent["data"][0]["items"] = json!([]);
+    assert!(run(&window(json!({ "data": [] }), vec![silent]), &Order::review("")).0.unwrap().contains("沒有寫下結論"));
+}
