@@ -4,8 +4,6 @@ pub const PRESENCE_EVERY_MS: u64 = 60_000;
 
 pub const PRESENCE_LIVE_S: u64 = 600;
 
-pub const SETUP_UPDATE_BY_LINK: bool = false;
-
 pub(super) fn live_ms_of(v: &Value) -> u64 {
     v.get("live_seconds").and_then(Value::as_u64).filter(|s| *s > 0).map_or(0, |s| s.min(PRESENCE_LIVE_S) * 1000)
 }
@@ -44,6 +42,9 @@ where
                 _ = tokio::time::sleep_until(due) => break,
                 _ = r.presence_wake.notified() => break,
                 _ = pace.turned() => if !pace.is_slow() {
+                    break;
+                },
+                _ = tokio::time::sleep(every) => if r.presence_outdated() {
                     break;
                 },
             }
@@ -215,7 +216,7 @@ mod tests {
     #[tokio::test]
     async fn _8823_連線正常已放慢_回報帶十分鐘_後台接受就不照每分鐘報_有變照樣馬上報() {
         let (url, seen) = super::super::tests::fake_server_with(200, r#"{"ok":true,"live_seconds":600}"#);
-        let r = Arc::new(Relay::new(url, "k".into(), "H".into(), "H-ASN".into()).with_presence_live());
+        let r = Arc::new(Relay::new(url, "k".into(), "H".into(), "H-ASN".into()));
         slow_pace(&r);
         let h = spawn_loop(&r, Duration::from_millis(100));
         assert!(sent(&seen, 1).await);
@@ -245,7 +246,7 @@ mod tests {
                 let _ = write!(c, "HTTP/1.1 {code} X\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}", body.len());
             }
         });
-        let r = Relay::new(url, "k".into(), "H".into(), "H-ASN".into()).with_presence_live();
+        let r = Relay::new(url, "k".into(), "H".into(), "H-ASN".into());
         slow_pace(&r);
         assert!(r.report_presence("0.4.26", Duration::from_secs(5)).await);
         assert_eq!(r.presence_live_wait(), Some(Duration::from_secs(600)), "前提：後台接受十分鐘");
@@ -262,7 +263,7 @@ mod tests {
         assert!(!seen.lock().unwrap().iter().any(|b| b.contains("next_within")));
         h.abort();
         let (url, seen) = super::super::tests::fake_server_with(200, r#"{"ok":true}"#);
-        let r = Arc::new(Relay::new(url, "k".into(), "H".into(), "H-ASN".into()).with_presence_live());
+        let r = Arc::new(Relay::new(url, "k".into(), "H".into(), "H-ASN".into()));
         slow_pace(&r);
         let h = spawn_loop(&r, Duration::from_millis(50));
         assert!(sent(&seen, 3).await, "舊後台沒回秒數，就算放慢也照每個間隔報");
@@ -272,7 +273,7 @@ mod tests {
     #[tokio::test]
     async fn _8823_手機在前景_推播要看前景_不放慢也不帶秒數() {
         let (url, seen) = super::super::tests::fake_server_with(200, r#"{"ok":true,"live_seconds":600}"#);
-        let r = Arc::new(Relay::new(url, "k".into(), "H".into(), "H-ASN".into()).with_foreground_report().with_presence_live());
+        let r = Arc::new(Relay::new(url, "k".into(), "H".into(), "H-ASN".into()).with_foreground_report());
         r.set_foreground(true);
         slow_pace(&r);
         let h = spawn_loop(&r, Duration::from_millis(50));
@@ -281,28 +282,79 @@ mod tests {
         h.abort();
     }
 
+    fn server_saying(bodies: Vec<&'static str>) -> (String, Arc<AtomicUsize>) {
+        use std::io::{Read, Write};
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://127.0.0.1:{}/relay", l.local_addr().unwrap().port());
+        let hits = Arc::new(AtomicUsize::new(0));
+        let n = hits.clone();
+        std::thread::spawn(move || {
+            for c in l.incoming() {
+                let Ok(mut c) = c else { break };
+                let _ = c.read(&mut [0u8; 8192]);
+                let body = bodies[n.fetch_add(1, Ordering::SeqCst).min(bodies.len() - 1)];
+                let _ = write!(c, "HTTP/1.1 200 X\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}", body.len());
+            }
+        });
+        (url, hits)
+    }
+
     #[tokio::test]
-    async fn _8823_安裝與更新請求還沒改走即時連線_這版不放慢也不帶秒數() {
-        let (url, seen) = super::super::tests::fake_server_with(200, r#"{"ok":true,"live_seconds":600}"#);
+    async fn _8823_十分鐘才報一次時_連線來叫就馬上去領安裝請求_沒做完之前照每個間隔報() {
+        let quiet = r#"{"ok":true,"live_seconds":600}"#;
+        let asked = r#"{"ok":true,"live_seconds":600,"setup_requested":true,"setup_requested_by":"u1"}"#;
+        let (url, hits) = server_saying(vec![quiet, asked, quiet]);
         let r = Arc::new(Relay::new(url, "k".into(), "H".into(), "H-ASN".into()));
         slow_pace(&r);
-        let h = spawn_loop(&r, Duration::from_millis(50));
-        assert!(sent(&seen, 3).await, "還是照每個間隔報");
-        assert!(!seen.lock().unwrap().iter().any(|b| b.contains("next_within")));
+        let h = spawn_loop(&r, Duration::from_millis(100));
+        assert!(wait_for(&hits, 1).await);
+        tokio::time::sleep(Duration::from_millis(400)).await;
+        assert_eq!(hits.load(Ordering::SeqCst), 1, "前提：這台在等十分鐘");
+        r.presence_wake.notify_one();
+        assert!(wait_for(&hits, 4).await, "叫一聲就去領，還沒做完就照每個間隔報");
+        assert!(r.take_setup_request().is_some(), "請求領到了");
+        assert!(wait_for(&hits, 5).await);
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        let settled = hits.load(Ordering::SeqCst);
+        tokio::time::sleep(Duration::from_millis(400)).await;
+        assert_eq!(hits.load(Ordering::SeqCst), settled, "做完就回到十分鐘一次");
+        h.abort();
+    }
+
+    #[tokio::test]
+    async fn _8823_十分鐘才報一次時_改了名字或能力_下一個原間隔就報_沒變不多報() {
+        let (url, seen) = super::super::tests::fake_server_with(200, r#"{"ok":true,"live_seconds":600}"#);
+        let r = Arc::new(Relay::new(url, "k".into(), "H".into(), "H-ASN".into()));
+        let on = Arc::new(AtomicBool::new(false));
+        let on2 = on.clone();
+        r.set_caps_source("t", Arc::new(move || on2.load(Ordering::SeqCst).then(|| serde_json::json!({ "ask_serve": 1 }))));
+        slow_pace(&r);
+        let h = spawn_loop(&r, Duration::from_millis(80));
+        assert!(sent(&seen, 1).await);
+        tokio::time::sleep(Duration::from_millis(400)).await;
+        assert_eq!(seen.lock().unwrap().len(), 1, "沒變就不報");
+        on.store(true, Ordering::SeqCst);
+        assert!(sent(&seen, 2).await, "開了遠端管理這類開關");
+        assert!(seen.lock().unwrap()[1].contains(r#""ask_serve":1"#));
+        *r.window.lock().unwrap() = "小希".into();
+        assert!(sent(&seen, 3).await, "這台改了名字");
+        assert!(seen.lock().unwrap()[2].contains("小希"));
+        tokio::time::sleep(Duration::from_millis(400)).await;
+        assert_eq!(seen.lock().unwrap().len(), 3);
         h.abort();
     }
 
     #[tokio::test]
     async fn _8823_有更新或安裝請求還沒處理_照每個間隔報() {
         let (url, seen) = super::super::tests::fake_server_with(200, r#"{"ok":true,"live_seconds":600,"update_requested":true}"#);
-        let r = Arc::new(Relay::new(url, "k".into(), "H".into(), "H-ASN".into()).with_presence_live());
+        let r = Arc::new(Relay::new(url, "k".into(), "H".into(), "H-ASN".into()));
         slow_pace(&r);
         let h = spawn_loop(&r, Duration::from_millis(50));
         assert!(sent(&seen, 3).await, "更新請求還沒取走就不放慢");
         assert!(!seen.lock().unwrap()[1].contains("next_within"));
         h.abort();
         let (url, seen) = super::super::tests::fake_server_with(200, r#"{"ok":true,"live_seconds":600,"setup_requested":true,"setup_requested_by":"u1"}"#);
-        let r = Arc::new(Relay::new(url, "k".into(), "H".into(), "H-ASN".into()).with_presence_live());
+        let r = Arc::new(Relay::new(url, "k".into(), "H".into(), "H-ASN".into()));
         slow_pace(&r);
         let h = spawn_loop(&r, Duration::from_millis(50));
         assert!(sent(&seen, 3).await, "安裝請求還沒取走就不放慢");
@@ -313,7 +365,7 @@ mod tests {
     #[tokio::test]
     async fn _8823_先開始報再放慢_之後節奏只是補漏或門鈴變了_不多報() {
         let (url, seen) = super::super::tests::fake_server_with(200, r#"{"ok":true,"live_seconds":600}"#);
-        let r = Arc::new(Relay::new(url, "k".into(), "H".into(), "H-ASN".into()).with_presence_live());
+        let r = Arc::new(Relay::new(url, "k".into(), "H".into(), "H-ASN".into()));
         let h = spawn_loop(&r, Duration::from_millis(50));
         assert!(sent(&seen, 1).await);
         slow_pace(&r);
@@ -333,7 +385,7 @@ mod tests {
     #[tokio::test]
     async fn _8823_放慢中連線斷了_馬上回到每個間隔報() {
         let (url, seen) = super::super::tests::fake_server_with(200, r#"{"ok":true,"live_seconds":600}"#);
-        let r = Arc::new(Relay::new(url, "k".into(), "H".into(), "H-ASN".into()).with_presence_live());
+        let r = Arc::new(Relay::new(url, "k".into(), "H".into(), "H-ASN".into()));
         slow_pace(&r);
         let h = spawn_loop(&r, Duration::from_millis(50));
         assert!(sent(&seen, 1).await);

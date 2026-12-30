@@ -21,7 +21,7 @@ impl Relay {
             client: reqwest::Client::new(), room_client: Default::default(), room_limits: if cfg!(test) { TEST_ROOM_LIMITS } else { ROOM_LIMITS }, base, entry: entry::global(), key: std::sync::RwLock::new(key), node, window: Mutex::new(window), old: Mutex::new(vec![]), ack_agent: Mutex::new(HashMap::new()), unaddressed: Mutex::new(vec![]), unaddressed_acked: Mutex::new(vec![]), bridge_on: AtomicBool::new(false), connect_retry_ms: if cfg!(test) { &[][..] } else { &CONNECT_RETRY_MS[..] }, gateway_retry_ms: if cfg!(test) { &[][..] } else { &GATEWAY_RETRY_MS[..] }, log_sink: Mutex::new(None), owner_dir: Mutex::new(None),
             presence: Mutex::new(("online".into(), String::new())), presence_slow: AtomicBool::new(false), presence_ok: AtomicBool::new(false), presence_closed: AtomicBool::new(false), update_requested: AtomicBool::new(false), setup_requested: Mutex::new(None), caps_sources: Mutex::new(Vec::new()),
             presence_wake: tokio::sync::Notify::new(), link: Default::default(), foreground_ms: AtomicU64::new(0), reports_foreground: cfg!(target_os = "android"), now_playing: Default::default(),
-            ui_inbox_ms: AtomicU64::new(0), started_ms: crate::heartbeat::now_ms(), spool: Mutex::new(vec![]), presence_kind: std::sync::OnceLock::new(), trouble: Mutex::new(None), presence_live_ms: AtomicU64::new(0), presence_live_on: super::presence_loop::SETUP_UPDATE_BY_LINK,
+            ui_inbox_ms: AtomicU64::new(0), started_ms: crate::heartbeat::now_ms(), spool: Mutex::new(vec![]), presence_kind: std::sync::OnceLock::new(), trouble: Mutex::new(None), presence_live_ms: AtomicU64::new(0), presence_said: Mutex::new(None),
             #[cfg(desktop)]
             presence_link: Default::default(),
             #[cfg(desktop)]
@@ -141,13 +141,14 @@ impl Relay {
         }
         let (status, psm) = self.presence.lock().unwrap().clone();
         let psm = crate::nowplaying::compose_psm(&psm, &self.now_playing.current());
-        let mut body = build_presence_body_fg(&self.window_name(), version, &status, &psm, self.presence_foreground());
+        let said = (self.window_name(), self.caps());
+        let mut body = build_presence_body_fg(&said.0, version, &status, &psm, self.presence_foreground());
         let live_wanted = self.presence_live_wanted();
         if live_wanted {
             body["next_within"] = json!(super::presence_loop::PRESENCE_LIVE_S);
         }
-        if let Some(caps) = self.caps() {
-            body["caps"] = caps;
+        if let Some(caps) = &said.1 {
+            body["caps"] = caps.clone();
         }
         if let Some(kind) = self.presence_kind.get() {
             body["kind"] = json!(kind);
@@ -166,6 +167,7 @@ impl Relay {
         }
         match self.api_with("asn_presence", Some(body), timeout).await {
             Ok(v) => {
+                *self.presence_said.lock().unwrap() = Some(said);
                 self.presence_live_ms.store(if live_wanted { super::presence_loop::live_ms_of(&v) } else { 0 }, Ordering::Relaxed);
                 self.presence_ok.store(true, Ordering::Relaxed);
                 self.note_trouble(None);
@@ -201,7 +203,7 @@ impl Relay {
     }
 
     pub(super) fn presence_live_wanted(&self) -> bool {
-        self.presence_live_on && !self.remote_asked() && self.link.polls.watch().is_slow() && self.presence_foreground() != Some(true)
+        !self.remote_asked() && self.link.polls.watch().is_slow() && self.presence_foreground() != Some(true)
     }
 
     fn remote_asked(&self) -> bool {
@@ -218,10 +220,9 @@ impl Relay {
         false
     }
 
-    #[cfg(test)]
-    pub(crate) fn with_presence_live(mut self) -> Relay {
-        self.presence_live_on = true;
-        self
+    pub(super) fn presence_outdated(&self) -> bool {
+        let now = (self.window_name(), self.caps());
+        self.presence_said.lock().unwrap().as_ref() != Some(&now)
     }
 
     pub(super) fn presence_live_wait(&self) -> Option<Duration> {
