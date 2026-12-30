@@ -37,6 +37,7 @@ create or replace function public.asn_relay_quota_state(p_vendor text, p_plan te
  returns jsonb
  language sql
  stable
+ security definer
  set search_path to ''
 as $function$
   with kept as (

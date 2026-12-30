@@ -81,6 +81,15 @@ test('#9005 跟著信給的額度多帶已用百分比；用完、查不到時�
   assert.deepEqual(Object.keys(await one(db, 'public.asn_relay_partner_quota($1)', [B])).sort(), ['read_at', 'resets_at', 'state', 'window'], '寄信前檢查用的那支不多帶欄位')
 })
 
+test('#9005 後台用自己的身分直接問額度狀態，照樣問得到，答案跟換法前一樣', { skip }, async () => {
+  const [before, after] = [await boot(f => f < F), await boot(() => true)]
+  const ask = async (db, c) => {
+    await db.exec('set role service_role')
+    try { return await one(db, 'public.asn_relay_quota_state($1, $2, $3::jsonb, $4::timestamptz)', [c.vendor ?? 'claude', c.plan ?? '', JSON.stringify(c.windows), iso(NOW)]) } finally { await db.exec('reset role') }
+  }
+  for (const c of CASES) assert.deepEqual(await ask(after, c), await ask(before, c), c.name)
+})
+
 test('#9005 只有後台自己能呼叫；退回檔把兩支函式換回原樣、新的拿掉、可重跑', { skip }, async () => {
   const db = await boot(() => true)
   const sigs = ['relay.quota_windows(text, text, jsonb, timestamptz)', 'relay.quota_tightest(text, text, jsonb, timestamptz)', 'relay.partner_quota_tight(text)', 'relay.mail_tip_person(text, jsonb)', 'public.asn_relay_quota_state(text, text, jsonb, timestamptz)']
