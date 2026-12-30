@@ -295,6 +295,7 @@ body > .callview.mobile{position:fixed;inset:0;z-index:90;padding:calc(env(safe-
 .m-dv-prog.fail{border:1px solid var(--danger,#b3261e);border-radius:6px;padding:var(--sp-2) var(--sp-3)}
 .m-chat .tool.icon.m-sw.m-term-switch{border-radius:8px;border:1px solid transparent}
 .m-chat .tool.icon.m-sw.m-term-switch img{width:24px;height:24px}
+.m-chat .m-term-switch[aria-disabled="true"],.m-chathead .m-head-term[aria-disabled="true"]{opacity:.45;cursor:default}
 .m-chat .compose-row.is-term .toolbar > :not(.m-term-switch),.m-chat .compose-row.is-term .reply-bar,.m-chat .compose-row.is-term .voice-install{display:none}
 .m-chat .term-view.term-remote{flex:1 1 0;min-height:0;overflow:hidden}
 .m-chat .compose-row{flex:none}

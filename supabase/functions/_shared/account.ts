@@ -26,8 +26,8 @@ export interface AccountDeps {
   verifyJwt: (token: string) => Promise<AuthUser | null>;
   rpc: (fn: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: unknown }>;
   sha256Hex: (s: string) => Promise<string>;
-  /** 產生新的節點金鑰與門鈴頻道（測試可換成固定值） */
   newSecrets: () => { key: string; bellTopic: string };
+  tells?: (user: string) => Promise<boolean>;
 }
 
 export interface Reply {
@@ -42,6 +42,8 @@ function savedNews(user: string, kind: "device_prefs" | "chat_pins", d: Record<s
   const rev = (saved as { rev?: unknown } | null | undefined)?.rev;
   return d?.changed === true && typeof rev === "number" ? { news: { user, what: { kind, rev } } } : {};
 }
+
+const updateNews = (user: string): Pick<Reply, "news"> => ({ news: { user, what: { kind: "remote_update" } } });
 
 export type DropLink = { node?: string; nodes?: string[] };
 
@@ -209,7 +211,7 @@ export async function handleAccountAction(
     if (error) { console.error("node_claim", error); return { status: 500, body: { error: "internal" } }; }
     const d = data as Record<string, unknown>;
     if (typeof d?.error === "string") return mapError(d.error);
-    return { status: 200, body: { ok: true, already: d?.already === true, node: d?.node } };
+    return { status: 200, body: { ok: true, already: d?.already === true, node: d?.node }, ...(d?.already === true ? {} : updateNews(user.id)) };
   }
 
   if (action === "node_create") {
@@ -224,7 +226,7 @@ export async function handleAccountAction(
     if (error) { console.error("node_create", error); return { status: 500, body: { error: "internal" } }; }
     const d = data as Record<string, unknown>;
     if (typeof d?.error === "string") return mapError(d.error);
-    const reply = { status: 200, body: { id: d.id, key, bell_topic: d.bell_topic, rotated: d.rotated === true } };
+    const reply = { status: 200, body: { id: d.id, key, bell_topic: d.bell_topic, rotated: d.rotated === true }, ...(d.rotated === true ? {} : updateNews(user.id)) };
     return d.rotated === true && typeof d.id === "string" ? { ...reply, dropLink: { node: d.id } } : reply;
   }
 
@@ -341,7 +343,7 @@ export async function handleAccountAction(
     if (error) { console.error("node_update_request", error); return { status: 500, body: { error: "internal" } }; }
     const d = data as Record<string, unknown>;
     if (typeof d?.error === "string") return mapError(d.error);
-    return { status: 200, body: { ok: true, already: d?.already === true, state: d?.state }, asked: node };
+    return { status: 200, body: { ok: true, already: d?.already === true, state: d?.state }, asked: node, ...(d?.already === true ? {} : updateNews(user.id)) };
   }
 
   if (action === "node_setup_request") {
@@ -411,12 +413,9 @@ export async function handleAccountAction(
   if (action === "node_update_status") {
     const { data, error } = await deps.rpc("asn_update_status", { p_user: user.id });
     if (error) { console.error("node_update_status", error); return { status: 500, body: { error: "internal" } }; }
-    return { status: 200, body: { nodes: Array.isArray(data) ? data : [] } };
+    return { status: 200, body: { nodes: Array.isArray(data) ? data : [], ...(await deps.tells?.(user.id) ? { tells: true } : {}) } };
   }
 
-  // 雲端代理邀請（issue #13，migration 20261022050000_cloud_agent_invite.sql）：
-  // 一律要登入憑證的本人（上面已驗過）；節點金鑰拿不到登入憑證，所以 AI 視窗與代理自己都做不了這三件事。
-  // cloud_node_create 發新金鑰，只在這次回應裡出現一次，資料庫只存雜湊；list 不含任何金鑰；revoke 只動自己邀請建立的雲端代理。
   if (action === "cloud_node_create") {
     const name = cleanDisplayName(body && typeof body === "object" && !Array.isArray(body) ? (body as Record<string, unknown>).name : null);
     if (name === null) return { status: 400, body: { error: "bad_request" } };
