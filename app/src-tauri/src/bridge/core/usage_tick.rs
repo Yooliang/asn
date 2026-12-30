@@ -72,6 +72,7 @@ pub(crate) fn usage_send_due(generation: u64, sent_generation: u64, now: u64, se
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Patrol {
     Yes,
+    IfCounted,
     NoTotalsSource,
 }
 
@@ -85,13 +86,17 @@ const USAGE_VENDORS: &[UsageVendor] = &[
     UsageVendor { engine: "claude", patrol: Patrol::Yes, handoff: true },
     UsageVendor { engine: "codex", patrol: Patrol::Yes, handoff: false },
     UsageVendor { engine: "pi", patrol: Patrol::Yes, handoff: false },
-    UsageVendor { engine: "acp", patrol: Patrol::NoTotalsSource, handoff: false },
+    UsageVendor { engine: "acp", patrol: Patrol::IfCounted, handoff: false },
     UsageVendor { engine: "aegis", patrol: Patrol::NoTotalsSource, handoff: false },
     UsageVendor { engine: "agy", patrol: Patrol::NoTotalsSource, handoff: false },
 ];
 
 fn patrolled_vendor(w: &roster::Window) -> Option<&'static UsageVendor> {
-    USAGE_VENDORS.iter().find(|v| v.engine == w.engine && v.patrol == Patrol::Yes)
+    USAGE_VENDORS.iter().find(|v| v.engine == w.engine).filter(|v| match v.patrol {
+        Patrol::Yes => true,
+        Patrol::IfCounted => w.session_id.as_deref().is_some_and(crate::bridge::usage_totals::agy::is_counted),
+        Patrol::NoTotalsSource => false,
+    })
 }
 
 pub(crate) fn usage_targets(windows: &[roster::Window]) -> Vec<crate::bridge::usage_totals::Target> {
@@ -160,7 +165,7 @@ mod tests {
             w.engine = v.engine.into();
             let targets: Vec<String> = usage_targets(std::slice::from_ref(&w)).into_iter().map(|t| t.1).collect();
             if v.patrol != Patrol::Yes {
-                assert!(targets.is_empty(), "{} 沒有累積來源，不巡", v.engine);
+                assert!(targets.is_empty(), "{} 沒有累積來源，或這段對話沒在記，不巡", v.engine);
                 continue;
             }
             assert_eq!(targets, vec!["sess-row".to_string()], "{} 要巡", v.engine);
@@ -175,6 +180,20 @@ mod tests {
             w.engine = engine.into();
             assert!(usage_targets(&[w]).is_empty(), "{engine} 視窗不巡");
         }
+    }
+
+    #[test]
+    fn _3322_背景_gemini_有在記的對話才巡_同樣走內建通道的別家不巡() {
+        let ok = "p_0123456789abcdef0123";
+        let acp = |sid: &str| {
+            let mut w = win("甲", Some(sid), Some(ok));
+            w.engine = "acp".into();
+            w
+        };
+        crate::bridge::usage_totals::agy::know("sess-agy-tick");
+        let ws = [acp("sess-agy-tick"), acp("sess-grok-tick")];
+        assert_eq!(usage_targets(&ws).into_iter().map(|t| t.1).collect::<Vec<_>>(), vec!["sess-agy-tick".to_string()]);
+        assert_eq!(no_handoff_sids(&ws), vec!["sess-agy-tick".to_string()], "不帶自動交接次數");
     }
 
     #[test]
