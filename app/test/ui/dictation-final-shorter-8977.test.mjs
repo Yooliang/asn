@@ -74,6 +74,7 @@ test('#8977 判斷：去掉空白與標點後比，包含在中途結果裡又�
   assert.equal(finalText('今天要跟客戶開會。', '今天要跟客戶開會'), '今天要跟客戶開會。')
   assert.equal(finalText('今天要跟客人開會', '今天要跟客戶開會'), '今天要跟客人開會')
   assert.equal(finalText('會議改到週五', ''), '會議改到週五')
+  assert.equal(finalText('今天跟客人開會', '今天要跟客戶開會'), '今天跟客人開會')
 })
 
 test('#8977 通話：最後結果只剩後半段時，寄出的是已經聽到的整句，只寄一次', async () => {
@@ -87,4 +88,12 @@ test('#8977 通話：最後結果只剩後半段時，寄出的是已經聽到�
   s.emit({ t: 'result', text: '明天的會議' })
   await new Promise(r => setImmediate(r))
   assert.deepEqual(sent, [`${CALL_MARKER}\n幫我查一下明天的會議`])
+})
+
+test('#8977 語音輸入：中途結果帶著前一段已定稿的字時，最後結果只有新的一段，不會貼兩次', async () => {
+  const h = await dictation()
+  h.emit({ t: 'segment', text: '今天下午開會' })
+  h.emit({ t: 'partial', text: '今天下午開會記得帶筆電' })
+  h.emit({ t: 'segment', text: '記得帶筆電' })
+  assert.equal(h.texts.at(-1), '今天下午開會，記得帶筆電')
 })
