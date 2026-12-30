@@ -222,7 +222,7 @@ pub fn wake_perm(ring: &Ring, wake: &tokio::sync::Notify) {
 }
 
 pub fn wake_acct(ring: &Ring, wake: &tokio::sync::Notify) {
-    wake_only(ring, wake, BellAction::WakeAcctSwitch);
+    wake_on(ring, wake, |a| matches!(a, BellAction::WakeAcctSwitch));
 }
 
 pub fn wake_acct_report(ring: &Ring, wake: &tokio::sync::Notify) {

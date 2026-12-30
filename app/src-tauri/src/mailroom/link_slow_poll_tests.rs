@@ -243,3 +243,18 @@ async fn _6956_登入狀態回報_旗標沒開照原節奏_連線健康才放慢
         assert_eq!(rare.n(), 2, "{cut:?}：只補一次");
     }
 }
+
+#[tokio::test]
+async fn _8860_後台發憑證時說會推哪幾種指令_連線穩定又補漏過_只有那幾種等通知() {
+    use crate::link_asks::Ask;
+    let said = |cmds: Value| (200, json!({"token": "tok-1", "expires_in": 90, "push": true, "push_cmds": cmds}));
+    for (cmds, want) in [(json!(["view_req", "launch", "fp_show", "以後才有的"]), vec![Ask::View, Ask::Launch]), (Value::Null, vec![])] {
+        let far = far_with(vec![said(cmds.clone())], slow_on(), false, quick()).await;
+        let _ear = far.rig.relay.link.subscribe();
+        far.until(SLOW).await;
+        far.rig.relay.link.waiting_heard(&crate::link_asks_tests::none_waiting());
+        let from = tokio::time::Instant::now();
+        let waits: Vec<Ask> = Ask::ALL.into_iter().filter(|a| far.polls.next(&[*a], BASE, from) > from + BASE).collect();
+        assert_eq!(waits, want, "{cmds}");
+    }
+}

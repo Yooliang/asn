@@ -21,7 +21,6 @@
   "files": {
     "app/src-tauri/src/accounts/account.rs": 3,
     "app/src-tauri/src/accounts/acct_remote/outbox.rs": 2,
-    "app/src-tauri/src/accounts/acct_remote/reporting.rs": 1,
     "app/src-tauri/src/accounts/acct_remote/taken.rs": 5,
     "app/src-tauri/src/accounts/auth.rs": 1,
     "app/src-tauri/src/accounts/auth/pkce_loopback.rs": 4,
