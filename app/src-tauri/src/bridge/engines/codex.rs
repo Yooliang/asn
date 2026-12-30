@@ -243,7 +243,7 @@ struct Inner {
     outstanding_max_ms: u64,
     drain_warn_ms: u64,
     max_mail_chars: usize,
-    open_threads: Mutex<Vec<String>>,
+    open_talks: Mutex<Vec<super::codex_shared::Talk>>,
     exists_only: bool,
     allow_full_access: bool,
     reply_note: bool,
@@ -294,7 +294,7 @@ impl CodexEngine {
             probe: tokio::sync::Mutex::new(probe::Probe::default()),
             usable: AtomicBool::new(false),
             health: Mutex::new(Health { ok: true, ..Default::default() }),
-            open_threads: Mutex::new(vec![]),
+            open_talks: Mutex::new(vec![]),
             by_name: Mutex::new(HashMap::new()),
             outstanding: Mutex::new(HashMap::new()),
             saved: Mutex::new(String::new()),
@@ -526,7 +526,7 @@ impl Inner {
             out.push(w);
         }
         *self.by_name.lock().unwrap() = map;
-        *self.open_threads.lock().unwrap() = out.iter().filter_map(|w| w.session_id.clone()).collect();
+        *self.open_talks.lock().unwrap() = out.iter().filter_map(|w| Some(super::codex_shared::Talk { id: w.session_id.clone()?, name: w.name.clone(), cwd: w.cwd.clone() })).collect();
         Some(out)
     }
 
@@ -664,7 +664,11 @@ impl Engine for CodexEngine {
         ENGINE_ID
     }
     fn window_pids(&self) -> Vec<u32> {
-        super::codex_lock::holders(&self.i.home, &self.i.open_threads.lock().unwrap())
+        let open = self.i.open_talks.lock().unwrap().clone();
+        super::codex_shared::window_pids(&self.i.home, &open)
+    }
+    fn service_pids(&self) -> Vec<u32> {
+        super::codex_shared::service_pids(&self.i.home)
     }
     fn start(&self) {
         let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<(String, String, String)>();
