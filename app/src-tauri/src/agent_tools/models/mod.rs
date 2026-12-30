@@ -25,7 +25,7 @@ mod run;
 
 pub use redact::{mask_reason, mask_text};
 pub use crate::model_id::{valid_model_id, MODEL_ID_PATTERN};
-pub use parse::{parse_agy, parse_codex, parse_pi, MAX_MODELS, REPORT_FLOOR_BYTES, REPORT_MAX_BYTES, REPORT_MAX_MODELS};
+pub use parse::{grok_help_has, parse_agy, parse_codex, parse_pi, MAX_MODELS, REPORT_FLOOR_BYTES, REPORT_MAX_BYTES, REPORT_MAX_MODELS};
 pub use run::{run, run_blocking, RunFail, Spawn};
 
 use crate::vendor_adapter::{ModelList, VendorAdapter};
@@ -395,7 +395,7 @@ fn global() -> &'static ProbeCache {
     C.get_or_init(ProbeCache::default)
 }
 
-fn os_vars() -> Vec<(OsString, OsString)> {
+pub(super) fn os_vars() -> Vec<(OsString, OsString)> {
     crate::appimage::vars_os()
 }
 
@@ -428,20 +428,20 @@ fn pi_env() -> Vec<(String, String)> {
     pi_env_from(&os_vars())
 }
 
-const PI_LIST: ModelList = ModelList { args: &["--list-models"], with_stderr: true };
-
-fn spawn_for(v: Vendor, list: ModelList, env: Vec<(String, String)>) -> Option<Spawn> {
+pub(super) fn spawn_for(v: Vendor, args: &[&str], env: Vec<(String, String)>, merge_stderr: bool) -> Option<Spawn> {
     let program = super::resolve_binary(v.binary())?;
-    Some(Spawn { program, args: list.args.iter().map(|s| s.to_string()).collect(), cwd: None, env, merge_stderr: list.with_stderr })
+    Some(Spawn { program, args: args.iter().map(|s| s.to_string()).collect(), cwd: None, env, merge_stderr })
 }
 
+/// `pi --list-models` 的原始文字（stderr 接在後面，與以前 pi 的行為相同）。pi_models.rs 解析它並留自己的 60 秒快取
 pub async fn pi_list_text() -> Result<String, RunFail> {
-    let spec = spawn_for(Vendor::Pi, PI_LIST, pi_env()).ok_or_else(|| RunFail::Spawn("沒有 pi".into()))?;
+    let spec = spawn_for(Vendor::Pi, &["--list-models"], pi_env(), true).ok_or_else(|| RunFail::Spawn("沒有 pi".into()))?;
     run(spec, PROBE_TIMEOUT).await
 }
 
+/// 同步呼叫端（回報摘要、開窗核對）用
 pub fn pi_list_text_blocking() -> Result<String, RunFail> {
-    let spec = spawn_for(Vendor::Pi, PI_LIST, pi_env()).ok_or_else(|| RunFail::Spawn("沒有 pi".into()))?;
+    let spec = spawn_for(Vendor::Pi, &["--list-models"], pi_env(), true).ok_or_else(|| RunFail::Spawn("沒有 pi".into()))?;
     run_blocking(spec, PROBE_TIMEOUT)
 }
 
@@ -473,11 +473,11 @@ where
 
 async fn probe_grok_real() -> VendorModels {
     let env = grok_env_from(&os_vars());
-    if spawn_for(Vendor::Grok, Grok.model_list(), env.clone()).is_none() {
+    if spawn_for(Vendor::Grok, &["--help"], env.clone(), Grok.model_list().with_stderr).is_none() {
         return VendorModels::unavailable(Vendor::Grok, Code::NotInstalled, format!("這台電腦找不到 {}", Vendor::Grok.binary()));
     }
     probe_grok(move |args, timeout| {
-        let spec = spawn_for(Vendor::Grok, ModelList { args, ..Grok.model_list() }, env.clone());
+        let spec = spawn_for(Vendor::Grok, args, env.clone(), Grok.model_list().with_stderr);
         async move {
             match spec {
                 Some(s) => run(s, timeout).await,
@@ -489,14 +489,14 @@ async fn probe_grok_real() -> VendorModels {
 }
 
 pub async fn probe_uncached(v: Vendor) -> VendorModels {
-    let (list, env) = match v {
+    let (ask, env) = match v {
         Vendor::Claude => return claude_unsupported(),
-        Vendor::Pi => (PI_LIST, pi_env()),
+        Vendor::Pi => (ModelList { args: &["--list-models"], with_stderr: true }, pi_env()),
         Vendor::Gemini => (Agy.model_list(), agy_env_from(&os_vars())),
         Vendor::Grok => return probe_grok_real().await,
         Vendor::Codex => (Codex.model_list(), codex_env_from(&os_vars())),
     };
-    let Some(spec) = spawn_for(v, list, env) else {
+    let Some(spec) = spawn_for(v, ask.args, env, ask.with_stderr) else {
         return VendorModels::unavailable(v, Code::NotInstalled, format!("這台電腦找不到 {}", v.binary()));
     };
     let text = match run(spec, PROBE_TIMEOUT).await {
@@ -661,6 +661,11 @@ pub(crate) fn seed_samples_for_test(agy_text: &str) {
     c.put(Vendor::Codex, VendorModels::unavailable(Vendor::Codex, Code::NotInstalled, "沒裝"), now);
     c.put(Vendor::Grok, VendorModels::unavailable(Vendor::Grok, Code::NotInstalled, "沒裝"), now);
     c.put(Vendor::Pi,VendorModels::unavailable(Vendor::Pi, Code::NotInstalled, "沒裝"), now);
+}
+
+#[cfg(test)]
+pub(super) fn remember(vendor: Vendor, seen: VendorModels) {
+    global().put(vendor, seen, Instant::now());
 }
 
 #[cfg(test)]
