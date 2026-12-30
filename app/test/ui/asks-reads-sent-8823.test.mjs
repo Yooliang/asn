@@ -266,10 +266,10 @@ test('#8823 常駐連線說哪一樣變了：只重抓那一樣，不再整批�
   assert.deepEqual(bellJobs({ kind: 'chat_pins', rev: 3 }), { mail: false, roster: false, rest: false, changed: ['chat_pins'] })
   assert.deepEqual(bellJobs({ kind: 'room_seen', room: 'g1', read_seq: 4 }), { mail: false, roster: false, rest: false, changed: [] })
   assert.deepEqual(bellJobs({ kind: 'toString' }), { mail: true, roster: true, rest: true, changed: [] }, '不認得的照舊全做')
-  assert.deepEqual(Object.keys(NEWS_KINDS), ['launchers', 'device_prefs', 'chat_pins'])
+  assert.deepEqual(Object.keys(NEWS_KINDS), ['launchers', 'device_prefs', 'chat_pins', 'remote_update'])
   let pulled = 0
   const gate = createRoomBellGate({ refresh: () => { pulled++ } })
-  for (const kind of ['launchers', 'device_prefs', 'chat_pins']) gate.ring({ kind })
+  for (const kind of ['launchers', 'device_prefs', 'chat_pins', 'remote_update']) gate.ring({ kind })
   assert.equal(pulled, 0)
   gate.ring({ kind: 'room_seen', room: 'g1', read_seq: 4 })
   assert.equal(pulled, 1, '別台讀過群組走群組門鈴那條，背景群組的卡片也跟著更新')
