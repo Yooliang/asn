@@ -49,8 +49,7 @@ const skip = PGlite ? false : '沒有安裝 @electric-sql/pglite'
 const OWNER = 'bbbbbbbb-0000-0000-0000-000000000001'
 
 async function setup({ rollback = false } = {}) {
-  const db = track(new PGlite())
-  await db.exec(`create role service_role; create role anon; create role authenticated; create schema relay;
+  const steps = [`create role service_role; create role anon; create role authenticated; create schema relay;
     create table relay.nodes(id text primary key, status text default 'active', owner_user uuid, name text, inbox_hold_until timestamptz);
     create table relay.notices(id serial primary key, node text, topic text, body text, at timestamptz default now());
     insert into relay.nodes(id, owner_user, name) values ('H', '${OWNER}', '家用機'), ('W', '${OWNER}', '工作機'), ('B', '${OWNER}', null);
@@ -63,13 +62,11 @@ async function setup({ rollback = false } = {}) {
         end if;
         insert into relay.notices(node, topic, body) values (p_node, p_topic, p_body);
         return jsonb_build_object('ok', true, 'notify', 'sent', 'bell_topics', jsonb_build_array('bell-1'));
-      end $$;`)
-  // 先裝上一版（四參數），再套新 migration；要驗回復就再套回復檔
+      end $$;`]
   const old = fnBlock(prev, 'p_node text, p_until timestamptz, p_held integer default 0, p_capped boolean default false)')
-  await db.exec(`${old}\ngrant execute on function public.${SIG4} to service_role;`)
-  await db.exec(mig)
-  if (rollback) await db.exec(down)
-  return db
+  steps.push(`${old}\ngrant execute on function public.${SIG4} to service_role;`, mig)
+  if (rollback) steps.push(down)
+  return track(await PGlite.after(steps))
 }
 const set = async (db, node, until, held, capped, kind) =>
   (await db.query('select public.asn_relay_set_inbox_hold($1, $2::timestamptz, $3, $4, $5) r', [node, until, held ?? 0, capped ?? false, kind ?? null])).rows[0].r
