@@ -296,6 +296,7 @@
   "partner.op_model_not_sent": "上一次切換模型還在做，這次沒有送出。等它做完再試。",
   "partner.op_model_queued": "已排隊：它做完這一輪才會切換模型，沒換成不會另外通知。",
   "partner.op_model_queued_told": "已排隊：它做完這一輪才會切換模型，沒換成會在對話裡告訴你。",
+  "partner.op_no_effort_here": "這位背景夥伴不能另外選思考強度，沒有切換；請只選模型再試一次",
   "partner.op_note_not_sent": "上一次還在做，這次補充的話沒有送出。",
   "partner.op_rename_not_sent": "上一次改名還在做，這次沒有送出。等它做完再試。",
   "partner.op_rename_queued": "已排隊：它做完這一輪才會改名，沒改成不會另外通知。",

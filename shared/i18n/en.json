@@ -299,6 +299,7 @@
   "partner.op_model_not_sent": "The earlier model switch is still running, so this one wasn't sent. Try again once it finishes.",
   "partner.op_model_queued": "Queued: the model will switch after the current turn. You won't be told if it fails.",
   "partner.op_model_queued_told": "Queued: the model will switch after the current turn. If it fails, you'll see it in the chat.",
+  "partner.op_no_effort_here": "This background partner can't take a separate thinking effort, so nothing was switched. Pick only a model and try again.",
   "partner.op_note_not_sent": "The earlier one is still running, so this note wasn't sent.",
   "partner.op_rename_not_sent": "The earlier rename is still running, so this one wasn't sent. Try again once it finishes.",
   "partner.op_rename_queued": "Queued: the name will change after the current turn. You won't be told if it fails.",

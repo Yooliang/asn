@@ -31,7 +31,9 @@ impl PartnerOps {
                     return failed(CONSENT_OFF);
                 }
                 if op.op == "model" {
-                    // 模型代號由工作者再比對可選清單（Grok：agent 列出的；agy：agy models），不在清單裡就拒絕
+                    if !op.effort.is_empty() {
+                        return failed(crate::i18n::text("zh-Hant", "partner.op_no_effort_here", &[]));
+                    }
                     return match acp.set_model(key, op.model.trim()) {
                         Ok(r) => {
                             let how = if r["restarted"] == json!(true) { "工作者帶同一段對話重開了，對話保留" } else { "沒有重開，對話保留" };

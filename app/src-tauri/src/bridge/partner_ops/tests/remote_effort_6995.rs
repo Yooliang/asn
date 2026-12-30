@@ -98,3 +98,14 @@ fn _6995_紀錄與通知寫明換了哪一項() {
         assert_eq!(mk_op("model", extra).what(), want);
     }
 }
+
+#[test]
+fn _6995_背景夥伴收到思考強度_一律不換並講清楚_不會換了模型卻不說強度沒換() {
+    let r = rig(Opt::default());
+    let a = with_acp(&r, &["Gemini"]);
+    for extra in [json!({ "model": "grok-4.6", "effort": "high" }), json!({ "effort": "high" })] {
+        let res = acp_run(&r, "model", extra);
+        assert_eq!((res.status, res.detail.as_str()), ("failed", "這位背景夥伴不能另外選思考強度，沒有切換；請只選模型再試一次"));
+    }
+    assert!(a.calls.lock().unwrap().is_empty());
+}

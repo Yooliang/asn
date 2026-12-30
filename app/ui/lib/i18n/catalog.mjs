@@ -299,6 +299,7 @@ export const CATALOG = {
   "partner.op_model_not_sent": { "zh-Hant": "上一次切換模型還在做，這次沒有送出。等它做完再試。", "en": "The earlier model switch is still running, so this one wasn't sent. Try again once it finishes." },
   "partner.op_model_queued": { "zh-Hant": "已排隊：它做完這一輪才會切換模型，沒換成不會另外通知。", "en": "Queued: the model will switch after the current turn. You won't be told if it fails." },
   "partner.op_model_queued_told": { "zh-Hant": "已排隊：它做完這一輪才會切換模型，沒換成會在對話裡告訴你。", "en": "Queued: the model will switch after the current turn. If it fails, you'll see it in the chat." },
+  "partner.op_no_effort_here": { "zh-Hant": "這位背景夥伴不能另外選思考強度，沒有切換；請只選模型再試一次", "en": "This background partner can't take a separate thinking effort, so nothing was switched. Pick only a model and try again." },
   "partner.op_note_not_sent": { "zh-Hant": "上一次還在做，這次補充的話沒有送出。", "en": "The earlier one is still running, so this note wasn't sent." },
   "partner.op_rename_not_sent": { "zh-Hant": "上一次改名還在做，這次沒有送出。等它做完再試。", "en": "The earlier rename is still running, so this one wasn't sent. Try again once it finishes." },
   "partner.op_rename_queued": { "zh-Hant": "已排隊：它做完這一輪才會改名，沒改成不會另外通知。", "en": "Queued: the name will change after the current turn. You won't be told if it fails." },
