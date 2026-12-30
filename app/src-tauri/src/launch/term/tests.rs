@@ -2270,7 +2270,7 @@ mod mux_mode {
 
     mod crash_exit { include!("../term_crash_exit_tests.rs"); }
     mod keyless_end { include!("../term_keyless_end_tests.rs"); } mod headless_open { include!("../term_headless_open_tests.rs"); } mod unknown_menu { include!("../term_unknown_menu_tests.rs"); } mod window_ask { include!("../term_window_ask_tests.rs"); } mod login_code_send { include!("../term_login_code_tests.rs"); } mod multi_question { include!("../term_multi_question_tests.rs"); }
-    mod same_name { include!("../term_same_name_tests.rs"); } mod port { include!("../term_port_wez_tests.rs"); } mod other_account { include!("../term_other_account_tests.rs"); } mod sensitive_box { include!("../term_sensitive_box_tests.rs"); } mod countdown_prompt { include!("../term_countdown_prompt_tests.rs"); } mod ended_marker { include!("../term_ended_marker_tests.rs"); } mod codex_rows { include!("../term_codex_rows_tests.rs"); }
+    mod same_name { include!("../term_same_name_tests.rs"); } mod port { include!("../term_port_wez_tests.rs"); } mod other_account { include!("../term_other_account_tests.rs"); } mod sensitive_box { include!("../term_sensitive_box_tests.rs"); } mod countdown_prompt { include!("../term_countdown_prompt_tests.rs"); } mod ended_marker { include!("../term_ended_marker_tests.rs"); } mod codex_rows { include!("../term_codex_rows_tests.rs"); } mod agy_marker { include!("../term_agy_marker_tests.rs"); }
 
     #[cfg(term_host)]
     mod t1818 {
@@ -3253,7 +3253,7 @@ mod mux_mode {
         let mut want: EnvVars = crate::launch::config::child_env().into_iter().collect();
         want.insert("WEZTERM_UNIX_SOCKET".into(), paths.sock.to_string_lossy().into_owned());
         assert_eq!(clean[0].1, want);
-        assert!(clean[0].0.ends_with(&["--".to_string(), "C:/bin/agy.exe".to_string()]));
+        assert!(clean[0].0.iter().any(|a| a == "-EncodedCommand"), "{:?}", clean[0].0);
     }
 
     #[test]
@@ -4129,7 +4129,7 @@ mod mux_mode {
     }
 
     #[test]
-    fn 夥伴窗格的指令外面包一層_powershell_帶暗號_原指令原樣_終端面板的不包() {
+    fn 夥伴窗格的指令外面包一層_powershell_帶暗號_原指令原樣_終端面板的_agy_也包_grok_不包() {
         fix_nonce();
         let (rig, _) = mux_rig();
         open_partner(&rig);
@@ -4146,11 +4146,11 @@ mod mux_mode {
         assert!(script.contains("[asn-exit n0nce '"), "{script}");
         drop(clean);
         rig.runner.inner.clean_calls.borrow_mut().clear();
-        rig.svc.start("agy", &rig.cwd, &rig.config).unwrap();
+        for p in ["agy", "grok"] { rig.svc.start(p, &rig.cwd, &rig.config).unwrap(); }
         let clean = rig.runner.inner.clean_calls.borrow();
-        let a = &clean[0].0;
-        let i = a.iter().position(|x| x == "--").unwrap();
-        assert_eq!(a[i + 1], "C:/bin/agy.exe");
+        let first = |at: usize| clean[at].0[clean[at].0.iter().position(|x| x == "--").unwrap() + 1].to_lowercase();
+        assert!(first(0).ends_with("powershell.exe"), "agy 要包：{:?}", clean[0].0);
+        assert_eq!(first(1), "c:/bin/grok.exe");
     }
 
     #[test]

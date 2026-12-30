@@ -213,6 +213,9 @@ export type AsnBlock = { id?: string; body: string; closed: boolean }
 
 const REPLY_OPEN = /^ {0,3}\[ASN_REPLY(?:\s+([^\]]*))?\]\s*(.*)$/i
 const REPLY_END = '[ASN_REPLY_END]'
+const FENCE = /^(\s*)(`{3,}(?=[^`]*$)|~{3,})\s*(.*)$/
+const fenceEnd = (lines: readonly string[], from: number, marks: string): number =>
+  lines.findIndex((l, i) => i > from && l.trim().startsWith(marks) && l.trim().split(marks[0] as string).join('') === '')
 
 export function asnBlocks(text: string): AsnBlock[] {
   const out: AsnBlock[] = []
@@ -222,8 +225,10 @@ export function asnBlocks(text: string): AsnBlock[] {
     const body = b.lines.join('\n').replace(/^\s*\n/, '').trimEnd()
     if (body) out.push({ ...(b.id ? { id: b.id } : {}), body, closed })
   }
-  for (const line of text.split(/\r?\n/)) {
-    const begin = fence ? null : REPLY_OPEN.exec(line)
+  const lines = text.split(/\r?\n/)
+  let codeEnd = -1
+  for (const [at, line] of lines.entries()) {
+    const begin = fence || at <= codeEnd ? null : REPLY_OPEN.exec(line)
     if (begin) {
       if (reply) push(reply, true)
       const id = new RegExp(UUID).exec(begin[1] ?? '')?.[0]?.toLowerCase()
@@ -232,7 +237,9 @@ export function asnBlocks(text: string): AsnBlock[] {
     if (reply) {
       const said = begin ? (begin[2] as string) : line
       const kept = said.trimEnd()
-      const last = kept.toUpperCase().endsWith(REPLY_END)
+      const marks = at > codeEnd ? FENCE.exec(said)?.[2] : undefined
+      if (marks) codeEnd = fenceEnd(lines, at, marks)
+      const last = at > codeEnd && kept.toUpperCase().endsWith(REPLY_END)
       reply.lines.push(last ? kept.slice(0, -REPLY_END.length).trimEnd() : said)
       if (last) {
         push(reply, true)
@@ -248,7 +255,7 @@ export function asnBlocks(text: string): AsnBlock[] {
       } else if (fence.asn) fence.asn.lines.push(line.replace(new RegExp(`^ {0,${fence.indent}}`), ''))
       continue
     }
-    const open = /^(\s*)(`{3,}(?=[^`]*$)|~{3,})\s*(.*)$/.exec(line)
+    const open = FENCE.exec(line)
     if (!open) continue
     const [, lead = '', marks = '', info = ''] = open
     const asn = marks[0] === '`' && lead.length <= 3 ? /^asn(?:\s+(.*))?$/.exec(info.trim()) : null

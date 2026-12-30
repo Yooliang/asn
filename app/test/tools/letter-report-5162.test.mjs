@@ -28,6 +28,7 @@ function disk(t) {
     let tick
     const prompts = []
     const runs = []
+    const done = new Set()
     const $ = {
       env: { get: async () => HOME },
       fs: {
@@ -39,7 +40,15 @@ function disk(t) {
       session: { id: async () => vector.sid, model: async () => '', usage: async () => undefined },
       ui: { log: () => {} },
       clock: { sleep: async () => {}, every: (_ms, fn) => { tick = fn; return { cancel: () => {} } } },
-      process: { run: async argv => runs.push(argv) && ({ exitCode: 0, stdout: 'sent id=1', stderr: '' }) },
+      process: {
+        run: async argv => {
+          if (argv[1] === 'replied') return { exitCode: 0, stdout: JSON.stringify(Object.fromEntries(argv.slice(2).filter(a => !a.startsWith('--')).map(i => [i, done.has(i) ? 'replied' : 'open']))), stderr: '' }
+          runs.push(argv)
+          const at = argv.indexOf('--reply-to')
+          if (argv[1] === 'send' && at >= 0) done.add(argv[at + 1])
+          return { exitCode: 0, stdout: 'sent id=1', stderr: '' }
+        },
+      },
       prompt: { submit: async ({ text }) => { prompts.push(text); return {} } },
       command: { run: async () => ({}) },
       tool: { register: async () => {} },
@@ -143,7 +152,7 @@ test('#5162 那一輪收尾到一半、別的事件來問：還沒回本人的�
   assert.deepEqual(letters.moved(), [{ id, step: 'in' }])
   const closed = turns.close('t1')
   assert.deepEqual(letters.moved(), [], '關掉那一輪到收尾之間')
-  turns.settle(closed, 'answer', false)
+  turns.settle(closed, 'answer', false, { answers: new Map([[id, 'open']]) })
   assert.deepEqual(letters.moved(), [], '等提醒那一輪')
 })
 

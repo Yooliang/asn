@@ -249,4 +249,5 @@ test('#9005 新格式的信：不補提醒、不補編號，截短後仍有結�
   assert.ok(cut.length < 70000)
   assert.ok(cut.endsWith('\n（內文過長，已截斷）\n[ASN_BODY_END]'))
   assert.ok(formatInjection(entry(ID1, 1, `先說一句\n${long.slice(0, 200)}`)).includes('你是 ASN 的聊天對象：'), '開頭不是標頭的照舊補')
+  assert.ok(formatInjection(entry(ID1, 1, '[ASN_HEAD]是什麼')).includes('你是 ASN 的聊天對象：'), '標記要自己一行才算')
 })
