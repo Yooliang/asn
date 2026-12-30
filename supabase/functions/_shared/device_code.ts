@@ -66,7 +66,7 @@ const deviceHash = (deps: DeviceCodeDeps, code: string) => deviceCodeHash(deps.s
 const internal = (): DeviceCodeReply => ({ status: 500, body: { error: "internal" } });
 const asObj = (b: unknown): Record<string, unknown> => (b && typeof b === "object" && !Array.isArray(b) ? (b as Record<string, unknown>) : {});
 
-export const BIND_VENDORS = ["claude", "codex", "grok", "muse"] as const;
+export const BIND_VENDORS = ["claude", "codex", "gemini", "grok", "muse"] as const;
 export type CloudBind = { vendor: (typeof BIND_VENDORS)[number]; email: string };
 export function parseBind(v: unknown): CloudBind | null | "bad" {
   if (v === undefined || v === null) return null;
