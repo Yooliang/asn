@@ -106,6 +106,16 @@ fn _8930_同一個畫面只問一次_失敗也不重問_一次只問一個() {
 }
 
 #[test]
+fn _8930_問到一半斷掉沒有收尾_過兩分鐘照樣問別的() {
+    let mut r = Readings::new();
+    let (a, b) = (screen("a"), screen("b"));
+    assert!(r.reserve(&a, 0));
+    assert!(!r.reserve(&b, LOST_MS - 1));
+    assert!(r.reserve(&b, LOST_MS));
+    assert!(!r.reserve(&a, LOST_MS + 1), "同一個畫面照樣不重問");
+}
+
+#[test]
 fn _8930_一小時有次數上限_過了才再問() {
     let mut r = Readings::new();
     for i in 0..MAX_PER_HOUR {
