@@ -36,6 +36,8 @@ fn _8930_金鑰折成好幾行_每一行都遮掉_後面的字留著() {
         assert!(!out.contains("a1B2") && !out.contains("c3D4"), "{out}");
         assert!(out.ends_with("│ Continue │") && out.lines().count() == 5, "{out}");
     }
+    let narrow = mask("password: correcthorseba\ntterystaplecorrecthorseb\natterystaplecorrecthorse\nbatte\nContinue");
+    assert!(!narrow.contains("orse") && !narrow.contains("batte") && narrow.ends_with("Continue"), "全是小寫字母、視窗又窄，也要一路遮到最後一行：{narrow}");
 }
 
 #[test]
