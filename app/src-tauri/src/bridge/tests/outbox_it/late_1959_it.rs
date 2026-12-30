@@ -13,7 +13,11 @@ fn told(h: &H) -> usize {
 }
 
 async fn again(h: &mut H, text: &str, now: u64) {
-    let line = reply_block("T-乙", &format!("[RELAY 寄信] to=W/W-政策 re={} reply=no\n{text}", uid(1)));
+    answer(h, 1, text, now).await;
+}
+
+async fn answer(h: &mut H, n: u32, text: &str, now: u64) {
+    let line = reply_block("T-乙", &format!("[RELAY 寄信] to=W/W-政策 re={} reply=no\n{text}", uid(n)));
     h.core.on_worker_line(res(&line), now).await;
 }
 
@@ -93,6 +97,23 @@ async fn 背景工作後來的結果是另一件事_先前那則放棄了也照�
     h.core.on_engine_event(EngineEvent::Later { from: "T-乙".into(), id: uid(1), text: "跑完的結果".into() }, T0 + 20_000).await;
     let sent: Vec<Value> = h.fr.sent().iter().map(|m| m["body"].clone()).collect();
     assert_eq!(sent, [json!("跑完的結果")], "{:?}", h.core.log.recent());
+}
+
+#[tokio::test]
+async fn 寄件匣滿了放棄的只是收發室的說明_那封信真正的回信照寄() {
+    let mut h = rig().await;
+    h.fr.st.lock().unwrap().bridge_notice_on = true;
+    let note = h.core.outbox_test_push(&uid(1), vec![], T0, T0 + 1_000_000);
+    h.core.outbox_test_as_notice(&note);
+    for n in 0..199 {
+        h.core.outbox_test_push(&uid(5000 + n), vec![], T0, T0 + 1_000_000);
+    }
+    h.forward(mail(2, json!({})), T0 + 4_000).await;
+    set_fail(&h, 1, 503);
+    answer(&mut h, 2, "另一封", T0 + 5_000).await;
+    assert!(!h.core.outbox_reply_tos().contains(&uid(1)), "說明被擠掉了");
+    again(&mut h, "真正的回信", T0 + 6_000).await;
+    assert!(!h.core.log.has("later part dropped"), "{:?}", h.core.log.recent());
 }
 
 #[tokio::test]

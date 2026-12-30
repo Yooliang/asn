@@ -52,4 +52,9 @@ impl Core {
             self.log.line(&format!("reply outbox saved, but the give-up marker could not be removed: {e}"));
         }
     }
+
+    #[cfg(test)]
+    pub(crate) fn outbox_test_as_notice(&mut self, client_id: &str) {
+        self.outbox.items.iter_mut().filter(|i| i.client_id == client_id).for_each(|i| i.notice = true);
+    }
 }
