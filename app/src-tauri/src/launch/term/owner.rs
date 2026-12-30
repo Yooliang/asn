@@ -138,7 +138,7 @@ pub(super) fn pi_talk(argv: &[String]) -> Option<String> {
 }
 
 impl<R: Runner, F: Fs> TermService<R, F> {
-    #[cfg(any(term_host, test))]
+    #[cfg(test)]
     pub(super) fn set_login(&mut self, node: Option<String>) {
         self.login = node;
     }
