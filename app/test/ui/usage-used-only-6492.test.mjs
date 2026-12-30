@@ -43,6 +43,8 @@ test('#6492 只有已用：不畫空的長條，也不出現百分比與 0', () 
 test('#6492 有百分比的照舊畫長條；沒有已用或已用是 0 的照舊說沒有資料', () => {
   const full = usageView(gemini({ contextPct: 42, contextUsed: 437000, contextLimit: 1040000 }), { account })
   assert.equal(full.ctx.text, '42%')
+  const limited = usageView(gemini({ contextUsed: 437000, contextLimit: 1040000 }), { account })
+  assert.notEqual(limited.ctx?.text, '已用 43.7 萬', '有上限就不寫成沒有上限的樣子')
   const bar = mountComponent(UsageBar, { view: full })
   try { assert.ok(bar.find('.usage-meter'), '有百分比要有長條'); assert.equal(bar.find('.usage-ctx').classList.contains('is-used'), false) } finally { bar.unmount() }
   const sheet = mountComponent(UsageSheet, { view: full })

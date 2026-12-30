@@ -54,7 +54,7 @@ async fn 重開前沒答完的信和群組點名_重開後再交一次_答了就
     assert_eq!(s.len(), 2);
     assert!(s[0].contains(&format!("id={}", uid(1))) && s[0].contains("內文-1") && s[0].contains("上一輪可能做到一半"), "{}", s[0]);
     assert!(s[0].contains(&format!("nonce={}", b.parser.nonce)));
-    assert!(s[1].contains(&format!("id={room}")) && s[1].contains("幫我查") && s[1].contains("<<<MAIL\n[群組 專案群]"), "{}", s[1]);
+    assert!(s[1].contains(&format!("id={room}")) && s[1].contains("幫我查") && s[1].contains("<<<MAIL\n[ASN_HEAD]\n") && s[1].contains("\n群組：專案群\n"), "{}", s[1]);
     b.on_worker_line(answer(&uid(1), "信的答案"), T0 + 61_000).await;
     b.on_worker_line(answer(&room, "群組的答案"), T0 + 62_000).await;
     assert_eq!(r.fr.sent().iter().map(|m| m["body"].as_str().unwrap().to_string()).collect::<Vec<_>>(), ["信的答案"]);

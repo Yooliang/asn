@@ -95,7 +95,7 @@ mod tests {
         assert!(scan.contains("usage_totals::publish_custom(wins.iter()"), "compact_scan 要公布 publish_custom");
         let totals = strip_comments(&prod_source_of("bridge/usage_totals.rs", module_source("bridge/usage_totals.rs")));
         let calls = totals.matches("with_custom(").count() - totals.matches("fn with_custom(").count();
-        assert_eq!(calls, 3, "current、recalc、refresh 三個讀法都要帶 custom_config");
+        assert_eq!(calls, 4, "current、recalc、recalc_agy、refresh 四個讀法都要帶 custom_config");
         let tick = strip_comments(&prod_source_of("bridge/core/usage_tick.rs", module_source("bridge/core/usage_tick.rs")));
         assert!(tick.contains("usage_totals::rows_with_custom("), "回報列要帶 custom_config");
     }
