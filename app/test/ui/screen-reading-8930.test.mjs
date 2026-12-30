@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { flush, offer, remoteRow, start, theirs, waiting } from '../helpers/desk-ask-rig.mjs'
+import { flush, offer, remoteRow, start, theirs } from '../helpers/desk-ask-rig.mjs'
 import { mountComponent } from '../helpers/render.mjs'
 import { ARM_MS, WATCH_MS, normalizeList } from '../../ui/lib/notice/perm-ask.mjs'
 import { LOCAL_ASK_MS } from '../../ui/lib/notice/desk-ask.mjs'
@@ -59,8 +59,8 @@ test('#8930 正按著一顆的時候解讀到了：先不動畫面，放開之�
 })
 
 test('#8930 別台夥伴的框（手機、別台電腦）：後台晚一點才帶解讀，同一筆補上，選項不變', async t => {
-  const a = start(t, { friend: { ...theirs, psm: waiting } })
-  await a.tick(LOCAL_ASK_MS)
+  const a = start(t, { friend: theirs })
+  await a.bell()
   const { cur } = a.ask.askBody.value.ask
   assert.equal(cur.reading, null)
   a.world.requests = [remoteRow({ reading: { plain: READING.plain, options: [READING.options[0]] } })]
