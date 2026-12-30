@@ -11,8 +11,8 @@ pub(in crate::bridge) fn cases() -> Vec<(String, String, Value)> {
     doc["cases"].as_array().unwrap().iter().map(|c| (c["name"].as_str().unwrap().into(), c["text"].as_str().unwrap().into(), c["read"].clone())).collect()
 }
 
-pub(in crate::bridge) fn sample(name: &str) -> String {
-    cases().into_iter().find(|(n, ..)| n.starts_with(name)).unwrap().1
+pub(in crate::bridge) fn sample(case: &str) -> String {
+    cases().into_iter().find(|(n, ..)| n.starts_with(case)).unwrap().1
 }
 
 #[test]
