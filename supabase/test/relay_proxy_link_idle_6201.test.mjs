@@ -6,6 +6,7 @@ import { accept, deliver, fakeState, inner, NODE, now, SECRET, sign } from './_l
 
 const WORKER = fs.readFileSync(new URL('../../cloudflare/relay-proxy/worker.js', import.meta.url), 'utf8')
 const env = { ASN_LINK_ENABLED: '1', ASN_LINK_TOKEN_SECRET: SECRET }
+const envGone = { ...env, ASN_LINK_INTERNAL_SECRET: 'link-internal-test-'.padEnd(40, 'i') }
 const OTHER = 'wrk3c3'
 const KEEPS_AWAKE = [/\bsetInterval\b/, /\.accept\(/, /\baddEventListener\b/, /\bwaitUntil\b/]
 const awakeWords = (src) => KEEPS_AWAKE.filter((re) => re.test(src)).map(String)
@@ -78,9 +79,11 @@ const lifeSteps = () => {
 }
 
 test('#6201 閒置時物件能休眠：連上、心跳、續期、推下行、撤銷、鬧鐘、關閉每一步做完，都沒有留下跑到一半的工作或計時器', async () => {
-  const { left, state } = await watchIdle((s) => new AccountLink(s, env), lifeSteps())
-  assert.deepEqual(left, {})
-  assert.ok(state.alarms.length > 0)
+  for (const each of [env, envGone]) {
+    const { left, state } = await watchIdle((s) => new AccountLink(s, each), lifeSteps())
+    assert.deepEqual(left, {})
+    assert.ok(state.alarms.length > 0)
+  }
 })
 
 test('#6201 鬧鐘不會把閒置的物件一直叫醒：有連線時下一次排在到期時，沒有連線也沒有撤銷紀錄就不再排', async () => {
@@ -102,6 +105,17 @@ test('#6201 鬧鐘不會把閒置的物件一直叫醒：有連線時下一次�
     },
   })
   assert.equal(state.alarms.length, before)
+})
+
+test('#8822 要回報斷線時，閒置的物件只多了固定格子上的巡心跳：間隔四分鐘，同一格裡醒幾次都排同一個時間', async () => {
+  const { state } = await watchIdle((s) => new AccountLink(s, envGone), {
+    連上: ({ link }) => accept(link, inner()),
+    別台連上: ({ link }) => accept(link, inner({ 'x-asn-link-node': OTHER })),
+    鬧鐘: ({ link }) => link.alarm(),
+  })
+  const gaps = state.alarms.map((ms) => ms % 240_000)
+  assert.deepEqual(gaps, [0, 0, 0])
+  assert.ok(Math.max(...state.alarms) - Math.min(...state.alarms) <= 240_000)
 })
 
 test('#6201 常駐層用能休眠的接法，不用會讓物件醒著的寫法', () => {

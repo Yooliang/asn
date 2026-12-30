@@ -42,6 +42,7 @@ pub struct ClaudeScreen {
     pub allow_once: Option<u32>,
     pub deny: Option<u32>,
     pub pickable: bool,
+    pub arrows: bool,
     pub submit: Option<u32>,
 }
 
@@ -78,6 +79,7 @@ const LOGIN_ERROR_HEADS: [&str; 4] = ["Login expired", "OAuth token revoked", "N
 const LOGIN_ERROR_TAIL: &str = " · Please run /login";
 const LOGIN_ERROR_FIRST: &str = "Please run /login · API Error: 401 ";
 const NOTICE_MARK: char = '∷';
+const ARROW_REFUSED: [&str; 5] = [TRUST_NO, TRUST_YES, BYPASS_YES, EXTERNAL_NO, EXTERNAL_YES];
 
 fn is_login_error(body: &str) -> bool {
     body.starts_with(LOGIN_ERROR_FIRST) || (body.ends_with(LOGIN_ERROR_TAIL) && LOGIN_ERROR_HEADS.iter().any(|h| body.starts_with(h)))
@@ -147,6 +149,10 @@ pub(crate) fn strip_unsafe(s: &str) -> String {
                 )
         })
         .collect()
+}
+
+pub(crate) fn picks_by_arrows(screen: &ClaudeScreen) -> bool {
+    screen.kind == ClaudeScreenKind::Attention && screen.pickable && screen.arrows
 }
 
 pub(crate) fn needs_arrows(screen: &ClaudeScreen) -> bool {
@@ -390,7 +396,7 @@ fn conversation_moved_on(after: &[&str]) -> bool {
 }
 
 fn screen(kind: ClaudeScreenKind, question: &str, options: Vec<ClaudeOption>, cursor: usize, allow_once: Option<u32>, deny: Option<u32>) -> ClaudeScreen {
-    ClaudeScreen { kind, question: question.to_string(), options, cursor, allow_once, deny, pickable: false, submit: None }
+    ClaudeScreen { kind, question: question.to_string(), options, cursor, allow_once, deny, pickable: false, arrows: false, submit: None }
 }
 
 struct Menu {
@@ -551,8 +557,9 @@ fn judge(m: Menu, single_cursor: bool, context: &str, confirm_footer: bool) -> C
     let labels: Vec<&str> = m.options.iter().map(|o| o.label.as_str()).collect();
     let n_of = |want: &str| m.options.iter().find(|o| o.label == want).map(|o| o.n);
     let attention = |m: Menu| {
-        let pickable = single_cursor && m.numbered;
-        ClaudeScreen { pickable, ..screen(ClaudeScreenKind::Attention, &m.question, m.options, m.cursor, None, None) }
+        let arrows = single_cursor && !m.numbered && confirm_footer && (2..=MAX_OPTIONS).contains(&m.options.len()) && !m.options.iter().any(|o| ARROW_REFUSED.contains(&o.label.as_str()));
+        let pickable = single_cursor && m.numbered || arrows;
+        ClaudeScreen { pickable, arrows, ..screen(ClaudeScreenKind::Attention, &m.question, m.options, m.cursor, None, None) }
     };
     if !single_cursor {
         return attention(m);
@@ -715,6 +722,8 @@ mod sensitive_tests;
 
 #[cfg(test)]
 mod unknown_menu_tests;
+#[cfg(test)]
+mod arrow_menu_tests;
 #[cfg(test)]
 mod switch_model_tests;
 

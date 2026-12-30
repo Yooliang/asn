@@ -324,7 +324,7 @@ async fn _6208_指令迴圈_放慢後照兩倍間隔_恢復立刻補取_另一�
         let n = n.clone();
         move || {
             n.fetch_add(1, Ordering::SeqCst);
-            async { Ok::<(), String>(()) }
+            async { Ok::<bool, String>(false) }
         }
     };
     pace.set(Health::Well, || true);
@@ -476,3 +476,6 @@ async fn _8513_取走後重開兩次_中間又收到同一筆_剩下的時間接
     }
     decline(&relay, data.path(), ID.into()).await.unwrap();
 }
+
+#[path = "incoming_asks_tests.rs"]
+mod asks;

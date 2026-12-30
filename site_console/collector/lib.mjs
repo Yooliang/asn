@@ -31,15 +31,21 @@ export function toCheck(node) {
   };
 }
 
-export function latestChecks(checks) {
+const later = (c, old) => ms(c.startedAt) > ms(old.startedAt) || (ms(c.startedAt) === ms(old.startedAt) && c.id > old.id);
+const laterRound = (c, old) => (c.round && old.round && c.round !== old.round ? c.round > old.round : later(c, old));
+
+function newestBy(checks, keyOf, newer) {
   const best = new Map();
   for (const c of checks) {
-    const key = `${c.workflow}|${c.name}`;
-    const old = best.get(key);
-    const newer = !old || ms(c.startedAt) > ms(old.startedAt) || (ms(c.startedAt) === ms(old.startedAt) && c.id > old.id);
-    if (newer) best.set(key, c);
+    const old = best.get(keyOf(c));
+    if (!old || newer(c, old)) best.set(keyOf(c), c);
   }
   return [...best.values()];
+}
+
+export function latestChecks(checks) {
+  const perEvent = newestBy(checks, (c) => `${c.workflow}|${c.event}|${c.name}`, laterRound);
+  return newestBy(perEvent, (c) => `${c.workflow}|${c.name}`, later);
 }
 
 const AGGREGATE = /（彙總）|（合併比對）/;

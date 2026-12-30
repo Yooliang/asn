@@ -1,0 +1,396 @@
+{
+  "ledger": {
+    "accounts.json": {
+      "use": "額度帳本",
+      "files": [
+        "app/src-tauri/src/mailroom/ledger_accounts.rs",
+        "plugins/cloud-agent/node/ledger-book.mjs",
+        "plugins/muse/ledger_files.py"
+      ]
+    },
+    "ledger.jsonl": {
+      "use": "帳本：單封的領取、做完、回了",
+      "files": [
+        "app/src-tauri/src/mailroom/ledger_files.rs",
+        "plugins/cloud-agent/node/ledger-files.mjs",
+        "plugins/muse/ledger_files.py"
+      ]
+    },
+    "state.json": {
+      "use": "帳本：對話的書籤與成員",
+      "files": [
+        "app/src-tauri/src/mailroom/ledger_files.rs",
+        "plugins/cloud-agent/node/ledger-files.mjs",
+        "plugins/muse/ledger_files.py"
+      ]
+    },
+    "times.json": {
+      "use": "帳本：上次掃描、清理的時間，後台說開關開沒開",
+      "files": [
+        "plugins/cloud-agent/node/ledger-mail.mjs",
+        "plugins/muse/ledger_mail.py"
+      ]
+    },
+    "undone.json": {
+      "use": "帳本：講過沒做完的有哪幾封",
+      "files": [
+        "app/src-tauri/src/mailroom/ledger_undone.rs"
+      ]
+    }
+  },
+  "mail": {
+    "announced.jsonl": {
+      "use": "喊過的不再喊；帳本的信也用它，不存信",
+      "files": [
+        "plugins/cloud-agent/node/lib.mjs"
+      ]
+    },
+    "forward-inflight.json": {
+      "use": "正在轉交哪一封給誰，交完就清",
+      "files": [
+        "app/src-tauri/src/bridge/forward_gate.rs"
+      ]
+    },
+    "link.json": {
+      "use": "即時連線的信處理到第幾則",
+      "files": [
+        "plugins/cloud-agent/node/lib.mjs"
+      ]
+    },
+    "pending.json": {
+      "use": "回信對哪一封、還沒確認成功的；規格第 11.1 節照用",
+      "files": [
+        "app/src-tauri/src/bridge/core/state_files.rs"
+      ]
+    },
+    "room-seen.json": {
+      "use": "asn 看群組看到哪，只算新訊息數",
+      "files": [
+        "app/src-tauri/src/cli/room.rs"
+      ]
+    },
+    "rooms-held.json": {
+      "use": "群組點名排順位、之後再交的",
+      "files": [
+        "app/src-tauri/src/bridge/rooms.rs"
+      ]
+    },
+    "rooms-redo.json": {
+      "use": "群組轉交沒成、要再交的",
+      "files": [
+        "app/src-tauri/src/bridge/core/state_files.rs"
+      ]
+    },
+    "rooms-seats.json": {
+      "use": "群組每位夥伴用哪個名字，改名後接得上",
+      "files": [
+        "app/src-tauri/src/bridge/room_seats.rs"
+      ]
+    },
+    "typed-mails.json": {
+      "use": "本人直接打進視窗的走到哪；規格第 11.1 節照用，輪末記在它的 turn 欄",
+      "files": [
+        "app/src-tauri/src/bridge/core/typed_mail.rs"
+      ]
+    }
+  },
+  "other": {
+    "account.json": "Claude 帳號庫：帳號資訊",
+    "acct_report.json": "帳號回報上次送了什麼",
+    "acp-adopted.json": "接手的內建通道夥伴",
+    "acp-former-names.json": "內建通道夥伴以前的名字",
+    "acp-model-choices.json": "內建通道夥伴選的型號",
+    "acp-partners.json": "內建通道夥伴名冊",
+    "acp-sessions.json": "內建通道的對話編號",
+    "action_retry.json": "共用的重試表，只讀",
+    "active_sessions.json": "Grok 自己的對話清單，只讀",
+    "agent-setup-prefs.json": "准不准從手機安裝與登入的設定，測試用的路徑",
+    "agents.json": "內建通道夥伴的設定",
+    "alert.json": "自動發版的告警，只讀",
+    "asn.config.json": "pi 擴充的設定，只讀",
+    "auth.json": "Codex、Grok 自己的登入檔",
+    "bell_metrics.json": "Muse 門鈴的計數",
+    "bridge.json": "橋的設定",
+    "claim.json": "雲端代理申請加入時的設備碼，加入後就刪",
+    "claude-extra-stops.json": "其他 Claude 帳號的額度先停讀到什麼時候",
+    "claude-mod.json": "Claude 外掛裝了哪一版",
+    "claude.json": "切換 Claude 帳號前的備份",
+    "cli.json": "asn 指令裝在哪",
+    "codex-outstanding.json": "Codex 還沒結束的輪",
+    "codex-quota.json": "Codex 額度",
+    "compact-handoff.json": "壓縮太多次交接到哪",
+    "credentials.json": "切換 Claude 帳號前的備份",
+    "device_known.json": "記住的設備",
+    "first-lines.json": "新夥伴的第一句話，還沒交出去的先記著",
+    "forward-selftest.json": "轉交自我檢查的結果",
+    "gemini-quota-seen.json": "Gemini 額度上次看到的數值",
+    "gemini-quota.json": "Gemini 額度",
+    "gemini-session-settings.json": "交給 Gemini 視窗的設定",
+    "handover-next.json": "換班的下一步",
+    "heartbeat.json": "Muse 的心跳",
+    "holding.json": "雲端代理額度扣住沒有",
+    "installed_plugins.json": "Claude 自己的外掛清單，只讀",
+    "known-partners.json": "認得的夥伴",
+    "launch-history.json": "開過哪些夥伴",
+    "limit-told.jsonl": "跟哪幾位說過額度用完",
+    "login-alerts.json": "登入失效通知過哪些",
+    "login_seen.json": "遠端登入要求處理過哪些",
+    "mailbox-settings.json": "收發室視窗的設定",
+    "manifest.json": "官方下載點的版本清單，網址",
+    "partner-directory.json": "夥伴編號的目錄",
+    "partner-queue-failed.jsonl": "開不起來的夥伴",
+    "partner-queue.jsonl": "等著開的夥伴",
+    "partner-sessions.json": "舊的夥伴編號對照，只讀",
+    "partner.json": "雲端代理自己的夥伴編號",
+    "plugin.json": "Claude 外掛自己的版本，只讀",
+    "presence.json": "忙碌或等待的狀態",
+    "queued-pi-ops.json": "等著做的 pi 操作",
+    "recv-settings.json": "轉交自我檢查用的設定",
+    "remote-handovers.json": "做到一半的遠端交接",
+    "reply-outbox.json": "寄件：回信沒寄成的重送",
+    "report.json": "雲端代理要回報的狀態",
+    "retry-pending.json": "上游忙線：之後再試的那一輪",
+    "room-reply-outbox.json": "寄件：群組回覆沒寄成的重送",
+    "rotation.json": "換節點金鑰做到哪，不含金鑰",
+    "sender-settings.json": "轉交自我檢查用的設定",
+    "session_index.jsonl": "Codex 自己的對話索引，只讀",
+    "settings.json": "Claude 自己的設定，只換回預設型號與強度",
+    "sys-alert-sent.json": "系統告警寄過哪些",
+    "transcript.jsonl": "Antigravity 自己的對話紀錄，只看時間",
+    "unsent-launch-results.json": "開夥伴的結果沒送成的重送",
+    "unsent-op-results.json": "夥伴操作的結果沒送成的重送",
+    "usage-totals.json": "累積用量",
+    "version.json": "官網技能文件的版本",
+    "wait-alerts.json": "等本人回答通知過哪些",
+    "wake.json": "Muse 上次為哪幾封叫醒、隔多久再叫"
+  },
+  "varies": {
+    "app/src-tauri/src/bridge/directory_snapshot.rs": {
+      "names": [
+        ".json",
+        "{pid}.json"
+      ],
+      "use": "夥伴目錄的快照"
+    },
+    "app/src-tauri/src/bridge/engines/acp_sensitive/model.rs": {
+      "names": [
+        ".claude.json"
+      ],
+      "use": "Claude 自己的設定，只比對路徑"
+    },
+    "app/src-tauri/src/bridge/engines/pi.rs": {
+      "names": [
+        ".json",
+        "{id}.json",
+        "{sid}.json",
+        "{}.json"
+      ],
+      "use": "把信交給 pi 的收件匣，不是存信；pi 視窗的登記檔"
+    },
+    "app/src-tauri/src/bridge/engines/pi_adopt.rs": {
+      "names": [
+        ".jsonl"
+      ],
+      "use": "pi 自己的對話檔，只讀"
+    },
+    "app/src-tauri/src/bridge/engines/pi_control.rs": {
+      "names": [
+        "{id}.json",
+        "{id}.result.json",
+        "{sid}.json"
+      ],
+      "use": "遙控 pi 的指令與結果"
+    },
+    "app/src-tauri/src/bridge/engines/pi_letters.rs": {
+      "names": [
+        "{id}.json",
+        "{sid}.json"
+      ],
+      "use": "pi 逐封回報的收據，只讀與收掉"
+    },
+    "app/src-tauri/src/bridge/mail/tips.rs": {
+      "names": [
+        "{v}.json"
+      ],
+      "use": "提示的固定段，照版本存"
+    },
+    "app/src-tauri/src/bridge/partner_ops/engine_ops.rs": {
+      "names": [
+        "{}.json"
+      ],
+      "use": "pi 視窗的登記檔"
+    },
+    "app/src-tauri/src/bridge/partner_ops/mod_ops.rs": {
+      "names": [
+        "{sid}.json"
+      ],
+      "use": "Claude 外掛的控制檔"
+    },
+    "app/src-tauri/src/bridge/roster.rs": {
+      "names": [
+        ".json",
+        "{sid}.json"
+      ],
+      "use": "Claude 視窗的狀態檔"
+    },
+    "app/src-tauri/src/bridge/roster/mod_gate.rs": {
+      "names": [
+        "{sid}.json"
+      ],
+      "use": "Claude 外掛的狀態檔，只讀"
+    },
+    "app/src-tauri/src/cli/caller.rs": {
+      "names": [
+        ".json"
+      ],
+      "use": "Claude 視窗的狀態檔，只讀"
+    },
+    "app/src-tauri/src/inbox_mode/book.rs": {
+      "names": [
+        ".ledger.jsonl"
+      ],
+      "use": "帳本：看有沒有變"
+    },
+    "app/src-tauri/src/mailroom/heartbeat.rs": {
+      "names": [
+        "{safe}.json"
+      ],
+      "use": "自己收信的視窗的心跳"
+    },
+    "app/src-tauri/src/mailroom/ledger_files.rs": {
+      "names": [
+        ".jsonl",
+        ".state.json"
+      ],
+      "use": "帳本：熱檔、歸檔、狀態檔"
+    },
+    "app/src-tauri/src/mailroom/ledger_upkeep.rs": {
+      "names": [
+        ".state.json"
+      ],
+      "use": "帳本：切檔與清理"
+    },
+    "app/src-tauri/src/mailroom/self_windows.rs": {
+      "names": [
+        "{pid}-{started_ms}.json"
+      ],
+      "use": "自己收信的視窗登記"
+    },
+    "app/src-tauri/src/vendors/claude/claude_accounts.rs": {
+      "names": [
+        ".credentials.json",
+        ".credentials.unverified.json"
+      ],
+      "use": "Claude 帳號庫"
+    },
+    "app/src-tauri/src/vendors/claude/claude_accounts/store.rs": {
+      "names": [
+        ".claude.json"
+      ],
+      "use": "Claude 自己的設定"
+    },
+    "app/src-tauri/src/vendors/claude/claude_dirs.rs": {
+      "names": [
+        ".credentials.json",
+        "{pid}.json"
+      ],
+      "use": "看 Claude 登入檔的時間；Claude 視窗的狀態檔，只讀"
+    },
+    "app/src-tauri/src/vendors/claude/claude_extra.rs": {
+      "names": [
+        ".credentials.json"
+      ],
+      "use": "其他 Claude 帳號讀額度用的登入"
+    },
+    "app/src-tauri/src/vendors/claude/claude_json.rs": {
+      "names": [
+        ".claude.json"
+      ],
+      "use": "Claude 自己的設定"
+    },
+    "app/src-tauri/src/vendors/claude/claude_login.rs": {
+      "names": [
+        ".claude.json"
+      ],
+      "use": "看現在登入哪個 Claude 帳號，只讀"
+    },
+    "plugins/claude-mod/hooks/control.ts": {
+      "names": [
+        "${sessionId}.json"
+      ],
+      "use": "橋交給 Claude 外掛的控制檔"
+    },
+    "plugins/claude-mod/hooks/status.ts": {
+      "names": [
+        "${sessionId}.json"
+      ],
+      "use": "Claude 視窗的狀態檔"
+    },
+    "plugins/cloud-agent/node/attach.mjs": {
+      "names": [
+        ".json"
+      ],
+      "use": "附件的登記"
+    },
+    "plugins/cloud-agent/node/ledger-book.mjs": {
+      "names": [
+        ".state.json"
+      ],
+      "use": "帳本：狀態檔"
+    },
+    "plugins/cloud-agent/node/ledger-files.mjs": {
+      "names": [
+        ".jsonl"
+      ],
+      "use": "帳本：熱檔與歸檔"
+    },
+    "plugins/cloud-agent/node/ledger-local.mjs": {
+      "names": [
+        "${base}.json"
+      ],
+      "use": "帳本：別的指令請收信那支代記的"
+    },
+    "plugins/cloud-agent/node/ledger-mail.mjs": {
+      "names": [
+        ".json"
+      ],
+      "use": "帳本：收別的指令請它代記的"
+    },
+    "plugins/muse/attach.py": {
+      "names": [
+        ".json"
+      ],
+      "use": "附件的登記"
+    },
+    "plugins/muse/ledger_files.py": {
+      "names": [
+        ".jsonl",
+        ".state.json"
+      ],
+      "use": "帳本：熱檔、歸檔、狀態檔"
+    },
+    "plugins/pi/control.mjs": {
+      "names": [
+        ".json",
+        ".result.json"
+      ],
+      "use": "遙控 pi 的指令與結果"
+    },
+    "plugins/pi/inbox.mjs": {
+      "names": [
+        "${id}.json",
+        "${rec.sessionId}.json",
+        "${sessionId}.json",
+        ".json"
+      ],
+      "use": "橋交給 pi 的收件匣；pi 視窗的登記檔"
+    },
+    "plugins/pi/letters.mjs": {
+      "names": [
+        "${id}.json",
+        ".json"
+      ],
+      "use": "pi 逐封回報的收據"
+    }
+  }
+}

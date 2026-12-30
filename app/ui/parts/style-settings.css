@@ -188,8 +188,6 @@ section.launch-set{padding:0 var(--sp-4)}
 .term-view + .conv{min-height:72px}
 .chatpane-main > .term-view{flex:1 1 0}
 .term-view-screen{flex:1;min-height:0;overflow:auto;padding:var(--sp-1)}
-.term-wait-cover{position:absolute;inset:0;z-index:2;pointer-events:none;display:flex;flex-direction:column;min-height:0}
-.term-wait-note{position:absolute;left:0;right:0;top:0;margin:0;padding:var(--sp-1) var(--sp-3);background:#e8f0fe;color:#1a3d7c;font-size:var(--fs-2);font-weight:700;text-align:center}
 .term-view-screen::-webkit-scrollbar{width:0;height:10px}
 .term-view-screen::-webkit-scrollbar-thumb{border-radius:5px}
 .term-view-screen .xterm-viewport::-webkit-scrollbar{width:0;height:0}

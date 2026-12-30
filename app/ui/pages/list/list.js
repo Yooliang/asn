@@ -165,9 +165,9 @@ import {
 } from './launch-state.mjs'
 import {
   browsePartnerCwd, closeLaunchPicker, closePartnerDlg, dismissPartnerDlg, dlgAuto, dlgModels, dlgPiPick, dlgRemote, dlgRow,
-  dlgVendors, focusSearch, launchDeviceRowsList, launchDisableReasonFor, launchModel, launchModelPick, launchPicker,
+  dlgVendors, focusSearch, launchDisableReasonFor, launchModel, launchModelPick, launchPicker,
   launchPickerEl, launchPickerPos, launchToolRows, openPartnerDlg, openPartnerDlgOn, partnerActions, partnerCanNext, partnerCanRun,
-  partnerChips, partnerCwdChoices, partnerDevKey, partnerDlg,
+  partnerChips, partnerCwdChoices, partnerDeviceRows, partnerDevKey, partnerDlg,
   partnerFgOnly, partnerModels, partnerNext, piChoice, pickPartnerDevice, pickPartnerModel,
   reloadLaunchModels, searchInput, termOpSlotEl
 } from './partner-dialog.mjs'
@@ -445,6 +445,7 @@ const app = createApp({
         case 'acct-switch': await accounts.switchTo(value); break
         case 'row-switch': await switchAccountRow(value); break
         case 'acct-remove': await (value && typeof value === 'object' ? accounts.remove(String(value.email ?? ''), value.confirmed === true) : accounts.remove(value)); break
+        case 'acct-remove-cancel': accounts.cancelRemove(); break
         case 'acct-allow-switch': await accounts.setAllowSwitch(value === true); break
         case 'quota-refresh': await quotaReaders.setRefresh(value); break
         case 'quota-mm-add': await quotaReaders.addMinimax(value); break
@@ -630,7 +631,7 @@ const app = createApp({
       narrowDevice, wideDev, wideDevice,
       view, settingCats: wideSettingCats({ phone: isPhone, caps }), widePanel: widePhonePanelProps({ phone: isPhone, peerVerify, caps }), catSub, PANEL_KINDS, panelTabId, panelGuide, panelTitle, openPanel, closePanel, settingsState, applySetting, pickAvatarFile,
       selfNode: info.node, opDialogApi, chatBarApi, piLocalApi, remotePiModelsFor, emo, initial, openChat, ctl, vendorIcon: vendorIconSvg,
-      searchInput, focusSearch, launchPicker, launchPickerPos, launchPickerEl, openLaunchPicker, closeLaunchPicker, LAUNCH_DEVICES_TEXT, launchDeviceRows: launchDeviceRowsList, launchDisableReason: launchDisableReasonFor, pickPartnerDevice, partnerDevKey, partnerCanNext, partnerNext,
+      searchInput, focusSearch, launchPicker, launchPickerPos, launchPickerEl, openLaunchPicker, closeLaunchPicker, LAUNCH_DEVICES_TEXT, launchDeviceRows: partnerDeviceRows, launchDisableReason: launchDisableReasonFor, pickPartnerDevice, partnerDevKey, partnerCanNext, partnerNext,
       termBarMsg, terms, termPrompt, termWill, termPick, termConfirm, termDismiss,
       termSend, termSendRow, termSendDraft, termSendConfirmView, termSendOpen, termsClose, termSendAsk, termSendPhone, termSendBack, termSendConfirm,
       beingViewed, stopBeingViewed, termViewApi, remoteViewApi: mineViewApi, remoteInputApi: deskRemoteInput, termPane, termPaneRow, termPaneFriend, termBarApi, termBarBlocked: termBarBlockedView, termBarOps, onTermBarOp, termClose, termCloseCancel, termCloseConfirm,termPaneActive, termComposer, openTermTab, termPaneAnswer, termTimeline, entryLabel,

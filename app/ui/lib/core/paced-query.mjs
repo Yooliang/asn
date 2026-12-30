@@ -31,7 +31,7 @@ const resumeOf = p => Number(p?.resume_ms) > 0 && Number(p?.mail_ms) > 0 && Numb
 const keysOf = v => (Array.isArray(v) ? v.filter(k => typeof k === 'string') : [])
 
 export function createListPace({ now = () => Date.now() } = {}) {
-  let slowMs = 0, slowAt = 0, slowSpan = 0, resume = false
+  let slowMs = 0, slowAt = 0, slowSpan = 0, resume = false, rung = false
   const pulls = []
   const asks = new Map()
   const slowed = () => slowMs > 0 && sinceMs(slowAt, now()) < slowSpan
@@ -41,6 +41,7 @@ export function createListPace({ now = () => Date.now() } = {}) {
     const turned = slow ? !slowed() : slowMs > 0 && (p?.mail_ms > 0 || p?.pull === true)
     slowMs = slow ? (back ? RESUME_FLOOR_MS : ms) : 0
     resume = slow && back
+    rung = resume && ms > 0
     slowAt = now()
     slowSpan = slow ? span : 0
     return turned
@@ -53,6 +54,7 @@ export function createListPace({ now = () => Date.now() } = {}) {
     },
     ms: (base, slow = slowMs) => (slowed() ? Math.max(base, resume ? RESUME_FLOOR_MS : slow) : base),
     resuming: () => resume && slowed(),
+    waiting: () => rung && slowed(),
     floor: base => (resume && slowed() ? Math.max(base, RESUME_FLOOR_MS) : base),
     onTurn(fn) { pulls.push(fn) },
     onChanged(key, fn) { asks.set(key, [...(asks.get(key) ?? []), fn]) },

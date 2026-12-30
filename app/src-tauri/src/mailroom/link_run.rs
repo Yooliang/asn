@@ -57,6 +57,10 @@ impl Rings {
         self.out.send(ring).ok();
     }
 
+    pub(crate) fn has_ears(&self) -> bool {
+        self.out.receiver_count() > 0
+    }
+
     pub(crate) fn is_on(&self) -> bool {
         self.on.load(Ordering::Relaxed)
     }
@@ -577,6 +581,9 @@ pub(crate) fn start_to(relay: Arc<Relay>, data_dir: &Path, pace: Pace, ring: Rin
     let url = link_url(relay.base())?;
     relay.link.on.store(true, Ordering::Relaxed);
     let front = Front::of(relay.clone());
+    if flags.link_uplink {
+        crate::link_uplink::lend_to_account(&relay.link.door, relay.base());
+    }
     let desk = Desk::new(flags.link_uplink.then(|| relay.link.door.clone()));
     let (health_to, dir, tell) = (relay.clone(), data_dir.to_path_buf(), log.clone());
     let health = move |h| {
@@ -599,6 +606,7 @@ pub(crate) fn start_to(relay: Arc<Relay>, data_dir: &Path, pace: Pace, ring: Rin
             let got = r.api_with("link_token", Some(json!({})), Duration::from_secs(15)).await;
             if let Ok(body) = &got {
                 r.link.polls.note_push(body["push"] == true);
+                r.link.polls.note_push_cmds(crate::link_asks::Asks::listed(&body["push_cmds"]));
             }
             got
         }

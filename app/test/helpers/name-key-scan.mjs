@@ -10,7 +10,7 @@ export const BLOCKS = Object.freeze(['core', 'launch', 'ops-cli', 'ui', 'supabas
 export const MIGRATIONS = 'supabase/migrations/'
 const ROOTS = ['app', 'supabase', 'tools', 'site_official', 'tests', '.github', 'cloudflare', 'archive', 'release', 'build', 'ci', 'plugins', 'deploy', 'shared']
 const LANG = Object.freeze({ '.rs': 'rs', '.js': 'js', '.mjs': 'js', '.cjs': 'js', '.ts': 'js', '.tsx': 'js', '.html': 'html', '.sql': 'sql', '.kt': 'kt' })
-const SELF_HELPERS = ['base', 'calls', 'compare', 'entries', 'moves', 'parens', 'r2', 'redefine', 'rules', 'scan', 'sql', 'strip', 'words']
+const SELF_HELPERS = ['base', 'calls', 'compare', 'entries', 'moves', 'parens', 'r2', 'redefine', 'redefine-files', 'rules', 'scan', 'sql', 'strip', 'words']
 const SELF = new Set([
   'app/test/ui/name-key-guard.test.mjs',
   'app/test/rust/name-key-base.test.mjs',
