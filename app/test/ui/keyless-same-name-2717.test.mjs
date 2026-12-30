@@ -12,7 +12,7 @@ test('_2717_和現有夥伴同名的列出名字_說沒有補與要先改名_不
   assert.match(row.text, /和現有的夥伴同名/)
   assert.match(row.text, /請先把現有的同名夥伴改名/)
   assert.doesNotMatch(row.text, INTERNAL)
-  assert.equal(row.title, '這台電腦上有 1 位內建通道夥伴現在不會出現在名單上')
+  assert.equal(row.title, '這台電腦上有 1 位背景夥伴現在不會出現在名單上')
   assert.deepEqual(row.actions.map(a => a.id), [], '沒有可以補的就沒有補的按鈕')
 })
 
@@ -21,7 +21,7 @@ test('_2717_同名的與可以補的同時有_兩句都在_補的按鈕還在', 
   assert.ok(row.text.includes('乙') && row.text.includes('甲、丙這 2 位'))
   assert.match(row.text, /還有甲、丙這 2 位和現有的夥伴同名，ASN 不會替它們補設定/)
   assert.deepEqual(row.actions.map(a => a.id), ['fill'])
-  assert.equal(row.title, '這台電腦上有 3 位內建通道夥伴現在不會出現在名單上')
+  assert.equal(row.title, '這台電腦上有 3 位背景夥伴現在不會出現在名單上')
 })
 
 test('_2717_只剩同名的那位時_關掉的記錄不清', () => {
@@ -58,5 +58,5 @@ test('_2717_同名清單裡名字重複_只列一次_人數也只算一位', () 
   const [row] = buildLocalNotices({ keyless: { removable: [], config: [], sameName: ['甲', '甲'] } })
   assert.equal(row.text.split('甲').length - 1, 1)
   assert.doesNotMatch(row.text, /這 2 位/)
-  assert.equal(row.title, '這台電腦上有 1 位內建通道夥伴現在不會出現在名單上')
+  assert.equal(row.title, '這台電腦上有 1 位背景夥伴現在不會出現在名單上')
 })
