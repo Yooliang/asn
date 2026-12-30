@@ -44,7 +44,7 @@ fn why(shown: &str, error: &str) -> String {
         return super::acp_worker::stopped_midway(shown);
     }
     if renew_cut_off(error) {
-        return format!("{shown} 這一輪連不上登入伺服器，不是登入失效。請等網路好了再寄一次。");
+        return crate::i18n::text("zh-Hant", "pi.renew_cut_off_who", &[("name", &shown.to_string())]);
     }
     match kind_of(error) {
         Some("quota") if error.to_lowercase().contains("extra usage") => crate::i18n::text("zh-Hant", "quota.extra_spent_who", &[("name", &shown.to_string())]),

@@ -320,6 +320,7 @@ export const CATALOG = {
   "photo.heic_unreadable": { "zh-Hant": "這張是 HEIC 照片，這台讀不了。請先轉成 JPG 或 PNG 再傳，或改用 Mac、Safari 傳。", "en": "This is a HEIC photo, and this device can't read it. Convert it to JPG or PNG first, or send it from a Mac or Safari." },
   "pi.auto_install_failed": { "zh-Hant": "pi 與 ASN 互通：自動安裝沒成功：{reason}", "en": "pi and ASN: the automatic install didn't work: {reason}" },
   "pi.auto_installed": { "zh-Hant": "pi 與 ASN 互通：已自動安裝擴充", "en": "pi and ASN: the extension was installed automatically" },
+  "pi.renew_cut_off_who": { "zh-Hant": "{name} 這一輪連不上登入伺服器，不是登入失效。請等網路好了再寄一次。", "en": "{name} couldn't reach the sign-in server this time. The sign-in itself is still fine. Send it again once the network is back." },
   "project.added": { "zh-Hant": "已新增「{name}」。裡面還沒有對話，名單上先不會顯示。在對話上按右鍵（手機是長按）→「移到專案」，就能放進來。", "en": "Added “{name}”. It has no chats yet, so the list doesn’t show it. Right-click a chat (long-press on a phone) and choose “Move to project” to put it in." },
   "push.off_waiting": { "zh-Hant": "還沒關成功，現在可能還會跳通知。連上網路後會自己補關。", "en": "Not turned off yet, so notifications may still appear. It will finish on its own once you are back online." },
   "quota.extra_spent": { "zh-Hant": "加購用量用完了", "en": "ran out of extra usage" },

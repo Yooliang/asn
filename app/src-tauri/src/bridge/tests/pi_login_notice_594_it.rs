@@ -34,14 +34,14 @@ impl Pi {
         Pi { fr, core, set, home, _dirs: (work, sessions) }
     }
 
-    async fn window(&mut self, name: &str, state: &str, error: &str, provider: &str) {
-        self.window_ran(name, state, error, provider, provider).await;
+    async fn window(&mut self, label: &str, state: &str, error: &str, provider: &str) {
+        self.window_ran(label, state, error, provider, provider).await;
     }
 
-    async fn window_ran(&mut self, name: &str, state: &str, error: &str, provider: &str, ran: &str) {
+    async fn window_ran(&mut self, label: &str, state: &str, error: &str, provider: &str, ran: &str) {
         let now = crate::heartbeat::now_ms();
-        let sid = format!("019aaaaa-{}", if name == "小派" { "bbbb" } else { "cccc" });
-        let row = json!({ "v": 1, "engine": "pi", "ext": 3, "sessionId": sid, "name": name, "pid": std::process::id(), "cwd": "/g", "state": state, "error": error, "errorProvider": ran, "provider": provider, "model": "m-1", "at": now });
+        let sid = format!("019aaaaa-{}", if label == "小派" { "bbbb" } else { "cccc" });
+        let row = json!({ "v": 1, "engine": "pi", "ext": 3, "sessionId": sid, "name": label, "pid": std::process::id(), "cwd": "/g", "state": state, "error": error, "errorProvider": ran, "provider": provider, "model": "m-1", "at": now });
         std::fs::write(crate::bridge::engines::pi::windows_dir(self.home.path()).join(format!("{sid}.json")), row.to_string()).unwrap();
         self.set.refresh_all().await;
         self.core.refresh_roster(now).await;
