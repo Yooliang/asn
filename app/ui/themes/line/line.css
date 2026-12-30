@@ -258,7 +258,6 @@
 :root[data-skin="line"] .mbtn{border:0;background:transparent;color:var(--fg)}
 :root[data-skin="line"] .mbtn:hover{background:var(--ls-hover)}
 :root[data-skin="line"] .mbtn.mbtn-offline{border:1px solid var(--line);background:var(--panel)}
-:root[data-skin="line"] .mbtn.mbtn-call[aria-disabled="true"]{opacity:.45;cursor:default}
 :root[data-skin="line"] .mbtn.mbtn-wake{color:#c4463d}
 :root[data-skin="line"] .shell.only-chat:has(.mbar-back) .tabbar{display:none}
 
@@ -293,12 +292,12 @@
 :root[data-skin="line"] .l-busy{display:inline-block;margin-left:1px;padding:0 var(--sp-2);border-radius:999px;background:#ffd54a;color:#3a2a00;font-weight:600;line-height:1.5}
 :root[data-skin="line"] #app.win .list-pane > .me{order:0;padding:var(--sp-3) var(--sp-4);border-top:0;border-bottom:1px solid #e6e4df}
 :root[data-skin="line"] #app.win .list-pane > .me .me-dp{width:40px;height:40px}
-:root[data-skin="line"] #app.win .list-pane > .me .av-menu{top:calc(100% + 4px);bottom:auto}
+:root[data-skin="line"] #app.win .list-pane > .me .av-menu,:root[data-skin="line"] #app.win .list-pane > .me .me-dp::after{top:calc(100% + 4px);bottom:auto}
 :root[data-skin="line"] #app.win .list .g-head{padding:var(--sp-2) var(--sp-4) var(--sp-1)}
 :root[data-skin="line"] #app.win .chatpane-main:where(:not(.m-chat *)),:root[data-skin="line"] #app.win .conv:where(:not(.m-chat *)),:root[data-skin="line"] #app.win .conv-main:where(:not(.m-chat *)),:root[data-skin="line"] #app.win .msgs:where(:not(.m-chat *)){background:#fff}
 :root[data-skin="line"] #app.win .conv:where(:not(.m-chat *)){padding:0;gap:0;overflow:hidden}
 :root[data-skin="line"] #app.win .conv-main:where(:not(.m-chat *)){border:0;border-radius:0;overflow:hidden}
-:root[data-skin="line"] #app.win .msgs:where(:not(.m-chat *)){overflow-x:hidden;--muted:#6b7078;--msg-st-muted:#6b7078;--msg-st-read:#2f6fb5}
+:root[data-skin="line"] #app.win .msgs:where(:not(.m-chat *)){--muted:#6b7078;--msg-st-muted:#6b7078;--msg-st-read:#2f6fb5}
 :root[data-skin="line"] #app.win .msg .m-body.tone-them:where(:not(.m-chat *)){background:#eef0f3}
 :root[data-skin="line"] #app.win .msg .m-body.tone-them:where(:not(.m-chat *))::before{background:#eef0f3}
 :root[data-skin="line"] #app.win .compose-row:where(:not(.m-chat *)){padding:0;border-top:1px solid #e6e4df;background:#fff}

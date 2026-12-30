@@ -120,8 +120,9 @@ export const stepsJs = steps => `(() => {
     if (!(await find('#app:not([v-cloak])'))) throw new Error('畫面沒有掛上');
     for (const s of STEPS) {
       if (otherWidth(s) || patched(s)) continue;
-      const el = await find(s.click ?? s.wait, s.text, !!s.click, s.within);
-      if (!el) throw new Error('找不到 ' + (s.click ?? s.wait) + (s.text ? '「' + s.text + '」' : ''));
+      const el = await find(s.click ?? s.fill ?? s.wait, s.text, !!(s.click || s.fill), s.within);
+      if (!el) throw new Error('找不到 ' + (s.click ?? s.fill ?? s.wait) + (s.text ? '「' + s.text + '」' : ''));
+      if (s.fill) { el.value = s.value; el.dispatchEvent(new Event('input', { bubbles: true })); await sleep(80) }
       if (s.click) { el.click(); await sleep(80) }
     }
   };
@@ -153,4 +154,6 @@ export const SCENARIO_JS = `(() => {
   addEventListener('storage', e => { if (e.key === KEY && pick(location.search, e.newValue) !== window.__demoScenario) location.reload() });
 })();`
 
-export const pageShimSource = ({ backend, steps, skins, scenario = false, route = null }) => [...(scenario ? [SCENARIO_JS] : []), STORAGE_JS, LINKS_JS, FRAMED_JS, backend, REFUSE_JS, ...(scenario ? [DEMO_BACKEND_JS] : []), FRAME_JS, ...(route === null ? [] : [liffRouteJs(route)]), skinJs(skins), stepsJs(steps)].join('\n')
+export const WEB_JS = "window.__demoScenario = 'web';"
+
+export const pageShimSource = ({ backend, steps, skins, scenario = false, web = false, route = null }) => [...(scenario ? [SCENARIO_JS] : []), ...(web ? [WEB_JS] : []), STORAGE_JS, LINKS_JS, FRAMED_JS, backend, REFUSE_JS, ...(scenario ? [DEMO_BACKEND_JS] : []), FRAME_JS, ...(route === null ? [] : [liffRouteJs(route)]), skinJs(skins), stepsJs(steps)].join('\n')

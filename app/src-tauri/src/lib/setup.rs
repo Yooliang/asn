@@ -367,8 +367,13 @@ pub(super) fn setup(app: &mut tauri::App, ctx: SetupCtx) -> Result<(), Box<dyn s
                     let call = |action: &'static str, body: Option<serde_json::Value>| {
                         let (r, h) = (rc.clone(), hc.clone());
                         async move {
-                            let token = account::signing_token_checked(&h.state::<auth::AuthState>()).await.map_err(|f| format!("no signing token: {f:?}"))?;
-                            r.signed_optional(action, body, Some(&token)).await
+                            let got = match account::signing_token_checked(&h.state::<auth::AuthState>()).await {
+                                Ok(token) => r.signed_optional(action, r.resume_asking(action, body), Some(&token)).await,
+                                Err(f) => Err(format!("no signing token: {f:?}")),
+                            };
+                            r.link.waiting_from(action, &got);
+                            r.resume_heard(action, &got);
+                            got
                         }
                     };
                     catch_up::run(&rc.link.polls, call, |line| elog!("{line}")).await

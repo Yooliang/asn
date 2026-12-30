@@ -49,7 +49,7 @@ export function useNarrowAsks({ reactive, enabled, drawerEnabled = enabled, askA
   }
   if (enabled()) {
     onVisible(checkAll)
-    const due = (open, ms) => { let at = -Infinity; return () => { const t = now(); if (pace?.resuming() && !open() && sinceMs(at, t) < pace.floor(ms)) return false; at = t; return true } }
+    const due = (open, ms) => { let at = -Infinity; return () => { const t = now(); if (pace?.waiting() && !open() && sinceMs(at, t) < pace.floor(ms)) return false; at = t; return true } }
     const secretDue = due(() => !!asks.sec.cur || owed.secret, asks.pollMs.secret), termDue = due(() => !!asks.tq.cur || owed.term, asks.pollMs.term)
     setIntervalFn(() => { if (secretDue()) void asks.checkSecrets() }, asks.pollMs.secret)
     setIntervalFn(() => { if (termDue()) void asks.checkTermReqs() }, asks.pollMs.term)

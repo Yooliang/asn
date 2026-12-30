@@ -244,9 +244,16 @@ pub fn start_with(cfg: Config, relay: Arc<Relay>, anon_url: Option<String>, laun
             let perm_wake = cfg.perm_wake.clone();
             let acct_wake = cfg.acct_wake;
             let rings = relay.link.subscribe();
+            let only_bell = acct_wake.then(|| relay.clone());
             tasks.push(crate::rt::spawn(async move {
                 let topic = crate::bell::await_topic(|| relay.api("whoami", None), |e| l2.line(&format!("whoami failed: {e}"))).await;
-                crate::link_run::hear_with_bell(rings, url, topic, move |up| rooms_bell.store(up, std::sync::atomic::Ordering::Relaxed), move |ring| {
+                let heard = move |up| {
+                    rooms_bell.store(up, std::sync::atomic::Ordering::Relaxed);
+                    if let Some(r) = &only_bell {
+                        r.link.polls.bell(up);
+                    }
+                };
+                crate::link_run::hear_with_bell(rings, url, topic, heard, move |ring| {
                     if let Some(v) = &view_wake {
                         crate::bell::wake_view(ring, v);
                     }
@@ -306,7 +313,7 @@ pub async fn run_loop(mut core: Core, mut lines: mpsc::UnboundedReceiver<WorkerL
     let mut asked = pulled;
     let mut clock = clock_step::ClockStep::new(std::time::Instant::now(), now());
     loop {
-        let (slow, unpushed_at) = (polls.is_slow(), asked.max(pulled) + poll_dur);
+        let (slow, unpushed_at) = (polls.is_slow(), core.unpushed_at(&polls, poll_dur, asked, pulled));
         tokio::select! {
             Some(l) = lines.recv() => core.on_worker_line(l, now()).await,
             Some(ev) = launched.recv() => core.on_launched(ev, now()).await,
@@ -315,10 +322,19 @@ pub async fn run_loop(mut core: Core, mut lines: mpsc::UnboundedReceiver<WorkerL
                 core.on_engine_event(ev, now()).await;
                 core.more_coming(false);
             }
-            _ = wake.notified() => { core.pull("bell", now()).await; pulled = tokio::time::Instant::now(); }
+            _ = wake.notified() => { core.pull("bell", now()).await; pulled = tokio::time::Instant::now(); asked = pulled; }
             _ = mail_wake.notified() => core.pull_mail("bell-mail", now()).await,
             _ = room_wake.notified() => core.pull_rooms(now()).await,
-            _ = polls.due(crate::poll_pace::Poll::Mail, poll_dur, pulled) => { core.pull("poll", now()).await; pulled = tokio::time::Instant::now(); }
+            _ = polls.due(crate::poll_pace::Poll::Mail, poll_dur, pulled) => {
+                if core.ops_wait(&polls, asked) {
+                    core.pull_but_ops("poll", now()).await;
+                    pulled = tokio::time::Instant::now();
+                } else {
+                    core.pull("poll", now()).await;
+                    pulled = tokio::time::Instant::now();
+                    asked = pulled;
+                }
+            }
             _ = pace.turned() => {}
             _ = tokio::time::sleep_until(unpushed_at), if slow => { core.pull_unpushed(now()).await; asked = tokio::time::Instant::now(); }
             _ = roster.tick() => core.refresh_roster(now()).await,
@@ -326,7 +342,7 @@ pub async fn run_loop(mut core: Core, mut lines: mpsc::UnboundedReceiver<WorkerL
             _ = tick.tick() => {
                 if let Some(ms) = clock.back_by(std::time::Instant::now(), now()) { core.clock_back(ms, now()); }
                 core.tick(now()).await;
-                if core.retry_due(now()) { core.pull("retry", now()).await; pulled = tokio::time::Instant::now(); }
+                if core.retry_due(now()) { core.pull("retry", now()).await; pulled = tokio::time::Instant::now(); asked = pulled; }
             }
             _ = shutdown.notified() => break,
         }

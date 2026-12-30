@@ -1,10 +1,4 @@
-//! Realtime 門鈴（phoenix channels over WebSocket）：
-//! 加入 `realtime:<bell_topic>`，收到 broadcast event=bell 就通知前端去拉信；斷線指數退避重連（1s→30s）。
-//! 沒有 anon 金鑰就沒有門鈴，只剩輪詢。anon 金鑰只在這裡用，不傳前端。
-//!
-//! 連線、加入、心跳、重連都在 [`run_channel`]：門鈴（[`run`]）用它，別台看畫面的傳輸也用它（#597）。
-//! 門鈴的行為不變：只收不送、不要回條、永不返回。
-use futures_util::{SinkExt, StreamExt};
+use futures_util::{FutureExt, SinkExt, StreamExt};
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::future::Future;
@@ -93,7 +87,7 @@ pub fn ring_actions(ring: &Ring) -> Vec<BellAction> {
     }
 }
 
-fn screen_only(kind: &str) -> bool { matches!(kind, "roster" | "room" | "launchers" | "device_prefs" | "chat_pins" | "room_seen") }
+fn screen_only(kind: &str) -> bool { matches!(kind, "roster" | "room" | "launchers" | "device_prefs" | "chat_pins" | "room_seen" | "remote_update") }
 
 pub fn wakes_mail(ring: &Ring) -> bool {
     match ring {
@@ -135,8 +129,8 @@ pub struct Outbound {
 }
 
 pub const NOT_CONNECTED: &str = "還沒連上";
-/// 回條最多等多久，過了就算送失敗（連線還在也一樣）
 pub const ACK_WAIT: Duration = Duration::from_secs(10);
+pub const BEAT_EVERY: Duration = Duration::from_secs(25);
 const JOIN_REF: &str = "1";
 
 pub fn ws_origin(base: &str) -> Option<String> {
@@ -222,7 +216,7 @@ pub fn wake_perm(ring: &Ring, wake: &tokio::sync::Notify) {
 }
 
 pub fn wake_acct(ring: &Ring, wake: &tokio::sync::Notify) {
-    wake_only(ring, wake, BellAction::WakeAcctSwitch);
+    wake_on(ring, wake, |a| matches!(a, BellAction::WakeAcctSwitch));
 }
 
 pub fn wake_acct_report(ring: &Ring, wake: &tokio::sync::Notify) {
@@ -283,10 +277,10 @@ fn fail_all(pending: &mut HashMap<u64, (Instant, oneshot::Sender<Result<(), Stri
 }
 
 pub async fn run_channel(url: String, topic: String, ack: bool, out: Option<mpsc::Receiver<Outbound>>, stop: impl Future<Output = ()>, on_event: impl FnMut(Event)) {
-    run_channel_via(crate::relay::entry_global(), url, topic, ack, out, stop, on_event).await
+    run_channel_via(crate::relay::entry_global(), BEAT_EVERY, url, topic, ack, out, stop, on_event).await
 }
 
-pub async fn run_channel_via(entry: &'static crate::relay::Entry, url: String, topic: String, ack: bool, mut out: Option<mpsc::Receiver<Outbound>>, stop: impl Future<Output = ()>, mut on_event: impl FnMut(Event)) {
+pub async fn run_channel_via(entry: &'static crate::relay::Entry, beat: Duration, url: String, topic: String, ack: bool, mut out: Option<mpsc::Receiver<Outbound>>, stop: impl Future<Output = ()>, mut on_event: impl FnMut(Event)) {
     tokio::pin!(stop);
     let mut backoff = 1000u64;
     loop {
@@ -301,12 +295,15 @@ pub async fn run_channel_via(entry: &'static crate::relay::Entry, url: String, t
             let mut joined = false;
             let mut pending: HashMap<u64, (Instant, oneshot::Sender<Result<(), String>>)> = HashMap::new();
             let _ = ws.send(Message::text(join_msg_with(&topic, r, ack))).await;
-            let mut hb = tokio::time::interval(Duration::from_secs(25));
+            let mut hb = tokio::time::interval(beat);
+            hb.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
             hb.tick().await;
+            let mut heard = false;
             loop {
                 tokio::select! {
                     _ = &mut stop => { fail_all(&mut pending, NOT_CONNECTED); let _ = ws.close(None).await; return }
-                    _ = hb.tick() => {
+                    due = hb.tick() => {
+                        if !std::mem::replace(&mut heard, false) && due.elapsed() < beat / 2 { break }
                         pending.retain(|_, (at, _)| at.elapsed() < ACK_WAIT);
                         r += 1;
                         if ws.send(Message::text(heartbeat_msg(r))).await.is_err() { break }
@@ -324,7 +321,7 @@ pub async fn run_channel_via(entry: &'static crate::relay::Entry, url: String, t
                         }
                         if ack { pending.insert(r, (Instant::now(), o.done)); } else { let _ = o.done.send(Ok(())); }
                     }
-                    msg = ws.next() => match msg {
+                    msg = ws.next().inspect(|_| heard = true) => match msg {
                         Some(Ok(Message::Text(t))) => match parse_incoming(t.as_str(), &topic) {
                             Incoming::Down => break,
                             Incoming::Reply(rr, ok) if rr == join_ref => {
@@ -602,12 +599,12 @@ pub(crate) mod tests {
         assert!(!ring_actions(&Ring::Bell(BellKind::Legacy)).contains(&WakeFpShow), "舊門鈴（每封信）不多打 fp_show_take");
         assert_eq!(bell_kind(&json!({"kind": "fp_show"})), BellKind::Scoped("fp_show".into()), "後台的門鈴只帶 kind");
         assert_eq!(ring_actions(&sc("something_new")), vec![EmitBell(Some("something_new".into())), WakeSecret, WakePerm, WakeTerm, WakeView, WakeAcctSwitch], "未知的 Scoped 全叫醒，不漏");
-        for k in ["mail", "roster", "room", "launchers", "device_prefs", "chat_pins", "room_seen"] {
+        for k in ["mail", "roster", "room", "launchers", "device_prefs", "chat_pins", "room_seen", "remote_update"] {
             let ring = Ring::Bell(bell_kind(&json!({ "kind": k })));
             assert_eq!(ring_actions(&ring), vec![EmitBell(Some(k.into()))], "{k} 只通知畫面，不叫醒其他領取（#4927、#8823）");
         }
         assert!(wakes_mail(&sc("mail")), "mail 要叫醒收信");
-        for k in ["roster", "launchers", "device_prefs", "chat_pins", "room_seen"] { assert!(!wakes_mail(&sc(k)), "{k} 不是信，不叫醒收信（#4927、#8823）") }
+        for k in ["roster", "launchers", "device_prefs", "chat_pins", "room_seen", "remote_update"] { assert!(!wakes_mail(&sc(k)), "{k} 不是信，不叫醒收信（#4927、#8823）") }
         assert_eq!(bridge_pull(&sc("mail")), BridgePull::MailOnly);
         assert_eq!(bridge_pull(&sc("room")), BridgePull::RoomOnly, "群組發言只拉群組，不連帶收信與待辦（#4927）");
         assert!(!wakes_mail(&sc("room")), "群組發言不是信，不叫醒收信（#4927）");

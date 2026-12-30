@@ -15,6 +15,7 @@ export const bellRetryDelay = failures => Math.min(BELL_RETRY_MAX_MS, BELL_RETRY
 export const ringOf = kind => ({ kind: typeof kind === 'string' && /^[a-z_]{1,32}$/.test(kind) ? kind : null })
 export const realtimeUrl = (base, anon) => `${socketOrigin(base)}/realtime/v1/websocket?apikey=${encodeURIComponent(anon)}&vsn=1.0.0`
 export const joinFrame = (topic, ref) => JSON.stringify({ topic: `realtime:${topic}`, event: 'phx_join', payload: { config: { broadcast: { self: false, ack: false }, presence: { key: '' }, postgres_changes: [], private: false } }, ref: String(ref), join_ref: '1' })
+export const broadcastFrame = (topic, event, payload, ref) => JSON.stringify({ topic: `realtime:${topic}`, event: 'broadcast', payload: { type: 'broadcast', event, payload }, ref: String(ref), join_ref: '1' })
 export const heartbeatFrame = ref => JSON.stringify({ topic: 'phoenix', event: 'heartbeat', payload: {}, ref: String(ref), join_ref: '1' })
 
 export function classify(text, topic) {

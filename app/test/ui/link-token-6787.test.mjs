@@ -9,6 +9,7 @@ import {
   handleLinkToken, LINK_ACCOUNT_FN, LINK_PER_HOUR, LINK_PER_MINUTE, LINK_SECRET_ENV, LINK_TOKEN_TTL_SECONDS, LINK_WEB_ENV, linkClaims,
 } from '../../../supabase/functions/_shared/link_token.ts'
 import { LINK_INTERNAL_SECRET_ENV, LINK_INTERNAL_URL_ENV } from '../../../supabase/functions/_shared/link_internal.ts'
+import { LINK_COMMANDS } from '../../../supabase/functions/_shared/link_push.ts'
 import { handlePresenceToken, PRESENCE_SECRET_ENV } from '../../../supabase/functions/_shared/presence_token.ts'
 
 const ROOT = fileURLToPath(new URL('../../../', import.meta.url))
@@ -41,7 +42,7 @@ test('#6787 簽出的憑證：帳號與設備取自節點、用途 link、效期
   assert.equal(res.status, 200)
   assert.equal(res.headers.get('cache-control'), 'no-store')
   const body = await res.json()
-  assert.deepEqual(Object.keys(body).sort(), ['expires_in', 'push', 'token'])
+  assert.deepEqual(Object.keys(body).sort(), ['expires_in', 'push', 'push_cmds', 'token'])
   assert.equal(body.expires_in, LINK_TOKEN_TTL_SECONDS)
   const c = claimsOf(body.token)
   assert.deepEqual(Object.keys(c).sort(), ['asn_node', 'asn_scope', 'asn_tenant', 'exp', 'iat', 'jti'])
@@ -58,7 +59,7 @@ test('#6187 領憑證時順便說這個帳號推不推下行：電腦帳號開�
   const ask = async (rpc, over = {}, web = false) => { const { res } = await withLogs(() => handleLinkToken(deps({ env: envOf(PUSHES), rpc, ...over }), ME, web)); const { token, ...rest } = await res.json(); return [res.status, typeof token, rest] }
   const bare = { expires_in: LINK_TOKEN_TTL_SECONDS }
   const asked = []
-  assert.deepEqual(await ask(async (fn, args) => { asked.push([fn, args]); return { data: true, error: null } }), [200, 'string', { ...bare, push: true }])
+  assert.deepEqual(await ask(async (fn, args) => { asked.push([fn, args]); return { data: true, error: null } }), [200, 'string', { ...bare, push: true, push_cmds: [...LINK_COMMANDS] }])
   assert.deepEqual(asked, [[LINK_ACCOUNT_FN, { p_node: ME.id }]])
   for (const rpc of [async () => ({ data: false, error: null }), async () => ({ data: null, error: null })]) assert.deepEqual(await ask(rpc), [403, 'undefined', { error: 'link_off' }])
   for (const rpc of [async () => ({ data: null, error: { code: 'x' } }), async () => { throw new Error('壞了') }]) assert.deepEqual(await ask(rpc), [503, 'undefined', { error: 'unavailable' }])

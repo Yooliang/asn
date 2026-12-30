@@ -36,10 +36,10 @@ export function createPendingRecordCarry(limit = 20) {
 
 export const isRemotePending = (friend, selfNode) => friend?.pending === true && Boolean(friend.node) && Boolean(selfNode) && friend.node !== selfNode
 
-export function remotePendingView(friend, { hasView = false, hasInput = false, avail = null, refused = false } = {}) {
+export function remotePendingView(friend, { hasView = false, hasInput = false, avail = null, cannot = '', refused = false } = {}) {
   const stuck = typeof friend?.stuck === 'string' ? friend.stuck : ''
   const base = stuck ? stuckNoteOf(friend, avail === true, !hasInput || refused) : hasView && avail === true ? REMOTE_OPENING_NOTE : ''
-  const why = !hasView ? REMOTE_NO_API_NOTE : avail === false ? REMOTE_NO_VIEW_NOTE : avail === null ? REMOTE_ASKING_NOTE : !hasInput ? REMOTE_NO_INPUT_NOTE : ''
+  const why = !hasView ? REMOTE_NO_API_NOTE : avail === false ? cannot || REMOTE_NO_VIEW_NOTE : avail === null ? REMOTE_ASKING_NOTE : !hasInput ? REMOTE_NO_INPUT_NOTE : ''
   return {
     show: true,
     label: stuck ? stuckShortOf(stuck) : OPENING_TEXT,

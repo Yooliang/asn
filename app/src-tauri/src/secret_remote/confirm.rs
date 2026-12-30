@@ -78,9 +78,9 @@ impl Seen {
     }
 }
 
-/// 一次處理的結果，給呼叫者記 log 用（只有數量，沒有任何內容）
 #[derive(Debug, Default, PartialEq)]
 pub struct Round {
+    pub none: bool,
     pub shown: usize,
     pub sent: usize,
     pub gone: usize,
@@ -118,11 +118,26 @@ pub async fn run_round(be: &dyn Backend, token: Option<&str>, confirmer: &dyn Co
 }
 
 #[cfg(desktop)]
+pub async fn rounds(be: &dyn Backend, token: &str, confirmer: &dyn Confirmer, seen: &Seen, failed: impl Fn(String)) -> crate::poll_pace::Poll {
+    loop {
+        match run_round(be, Some(token), confirmer, seen).await {
+            Ok(r) if r.shown > 0 => continue,
+            Ok(r) => return crate::link_asks::Ask::Secret.after(r.none),
+            Err(e) => {
+                failed(e);
+                return crate::poll_pace::Poll::Command;
+            }
+        }
+    }
+}
+
+#[cfg(desktop)]
 pub async fn run_round_every(be: &dyn Backend, token: Option<&str>, confirmer: &dyn Confirmer, seen: &Seen, gone_every: Duration) -> Result<Round, String> {
-    let list = wire::parse_pending(&be.pending(token).await?);
+    let got = be.pending(token).await?;
+    let list = wire::parse_pending(&got);
     let listed = Instant::now();
     seen.retain_only(&list);
-    let mut round = Round::default();
+    let mut round = Round { none: crate::link_asks::none_in(&got, "requests"), ..Round::default() };
     for req in list {
         if crate::login_phone::run::code_held(&req.program, &req.node) {
             continue;

@@ -710,7 +710,7 @@ mod halt;
 pub mod handoff;
 mod perm_guard;
 mod aside;
-pub use self::aside::OLD_TIMER;
+pub use self::aside::{stopped_text, OLD_TIMER};
 #[allow(unused_imports)]
 use self::perm_guard::{WorkerGuard};
 pub use self::perm_guard::{PLAN, PLAN_SUMMARY};

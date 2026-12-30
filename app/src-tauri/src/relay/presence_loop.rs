@@ -3,6 +3,7 @@ use super::*;
 pub const PRESENCE_EVERY_MS: u64 = 60_000;
 
 pub const PRESENCE_LIVE_S: u64 = 600;
+pub(super) const RIDE_SLACK: Duration = Duration::from_secs(60);
 
 pub const SETUP_UPDATE_BY_LINK: bool = false;
 
@@ -11,6 +12,10 @@ pub(super) fn live_ms_of(v: &Value) -> u64 {
 }
 
 const PRESENCE_SLOW_FACTOR: u32 = 5;
+
+fn front_every(every: Duration) -> Duration {
+    every * 3 / 2
+}
 
 pub async fn presence_loop<F, Fut>(r: &Relay, version: &str, first: Duration, every: Duration, mut on_ok: F)
 where
@@ -31,19 +36,23 @@ where
             tokio::time::sleep(every * PRESENCE_SLOW_FACTOR).await;
             continue;
         }
-        let Some(live) = r.presence_live_wait() else {
+        let Some(live) = r.presence_live_wait().or_else(|| r.presence_front_calm().then(|| front_every(every))) else {
             tokio::select! {
                 _ = tokio::time::sleep(every) => {}
                 _ = r.presence_wake.notified() => {}
             }
             continue;
         };
-        let due = tokio::time::Instant::now() + live;
+        let mut due = tokio::time::Instant::now() + live;
         loop {
             tokio::select! {
-                _ = tokio::time::sleep_until(due) => break,
+                _ = tokio::time::sleep_until(due) => match (r.presence_covered_after(due - live), r.presence_live_wait()) {
+                    (Some(covered), Some(live)) => due = covered + live + RIDE_SLACK,
+                    _ => break,
+                },
                 _ = r.presence_wake.notified() => break,
-                _ = pace.turned() => if !pace.is_slow() {
+                _ = r.foreground_gone(), if r.presence_foreground() == Some(true) => break,
+                _ = pace.turned() => if !r.presence_live_wanted() && !r.presence_front_calm() {
                     break;
                 },
             }
@@ -230,6 +239,31 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn _8918_在線回報失敗_就不再照後台給的十分鐘放慢_下一次照原間隔報() {
+        use std::io::{Read, Write};
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://127.0.0.1:{}/relay", l.local_addr().unwrap().port());
+        let codes = Arc::new(Mutex::new(vec![200u16, 500]));
+        let c2 = codes.clone();
+        std::thread::spawn(move || {
+            for c in l.incoming() {
+                let Ok(mut c) = c else { break };
+                let mut buf = vec![0u8; 8192];
+                let _ = c.read(&mut buf);
+                let code = { let mut q = c2.lock().unwrap(); if q.len() > 1 { q.remove(0) } else { q[0] } };
+                let body = if code == 200 { r#"{"ok":true,"live_seconds":600}"# } else { r#"{"error":"internal"}"# };
+                let _ = write!(c, "HTTP/1.1 {code} X\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}", body.len());
+            }
+        });
+        let r = Relay::new(url, "k".into(), "H".into(), "H-ASN".into()).with_presence_live();
+        slow_pace(&r);
+        assert!(r.report_presence("0.4.26", Duration::from_secs(5)).await);
+        assert_eq!(r.presence_live_wait(), Some(Duration::from_secs(600)), "前提：後台接受十分鐘");
+        assert!(r.report_presence("0.4.26", Duration::from_secs(5)).await);
+        assert_eq!(r.presence_live_wait(), None, "這次報失敗，後台不一定還記得十分鐘，照原間隔報");
+    }
+
+    #[tokio::test]
     async fn _8823_沒放慢或後台沒回秒數_照每個間隔報_不帶秒數() {
         let (url, seen) = super::super::tests::fake_server_with(200, r#"{"ok":true,"live_seconds":600}"#);
         let r = Arc::new(Relay::new(url, "k".into(), "H".into(), "H-ASN".into()));
@@ -246,7 +280,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn _8823_手機在前景_推播要看前景_不放慢也不帶秒數() {
+    async fn _8823_手機在前景_推播要看前景_繼續報也不帶秒數() {
         let (url, seen) = super::super::tests::fake_server_with(200, r#"{"ok":true,"live_seconds":600}"#);
         let r = Arc::new(Relay::new(url, "k".into(), "H".into(), "H-ASN".into()).with_foreground_report().with_presence_live());
         r.set_foreground(true);
@@ -258,7 +292,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn _8823_安裝與更新請求還沒改走即時連線_這版不放慢也不帶秒數() {
+    async fn _8823_電腦_安裝與更新請求還沒改走即時連線_這版不放慢也不帶秒數() {
         let (url, seen) = super::super::tests::fake_server_with(200, r#"{"ok":true,"live_seconds":600}"#);
         let r = Arc::new(Relay::new(url, "k".into(), "H".into(), "H-ASN".into()));
         slow_pace(&r);
@@ -319,6 +353,105 @@ mod tests {
         assert!(sent(&seen, 3).await, "連線斷了就不放慢");
         assert!(!seen.lock().unwrap()[2].contains("next_within"));
         h.abort();
+    }
+
+    async fn quiet(seen: &Arc<Mutex<Vec<String>>>) -> usize {
+        tokio::time::sleep(Duration::from_millis(400)).await;
+        seen.lock().unwrap().len()
+    }
+
+    #[tokio::test]
+    async fn _8823_手機進背景_報一次帶十分鐘就不再每分鐘報_連線收掉也不多報_回前景馬上報() {
+        let (url, seen) = super::super::tests::fake_server_with(200, r#"{"ok":true,"live_seconds":600}"#);
+        let r = Arc::new(Relay::new(url, "k".into(), "H".into(), "手機".into()).with_foreground_report());
+        r.set_foreground(true);
+        slow_pace(&r);
+        let h = spawn_loop(&r, Duration::from_millis(50));
+        assert!(sent(&seen, 2).await, "前景照每個間隔報");
+        r.set_foreground(false);
+        quiet(&seen).await;
+        let gone = seen.lock().unwrap().len();
+        let last = seen.lock().unwrap()[gone - 1].clone();
+        assert!(last.contains(r#""foreground":false"#) && last.contains(r#""next_within":600"#), "{last}");
+        r.link.polls.set(crate::poll_pace::Health::Away, || true);
+        r.link.polls.bell(true);
+        r.link.polls.bell(false);
+        assert_eq!(quiet(&seen).await, gone, "背景裡連線收掉、門鈴斷了又接上，都不多報");
+        r.set_foreground(true);
+        assert!(sent(&seen, gone + 1).await);
+        let back = seen.lock().unwrap()[gone].clone();
+        assert!(back.contains(r#""foreground":true"#) && !back.contains("next_within"), "{back}");
+        h.abort();
+    }
+
+    #[test]
+    fn _8823_手機在前景放慢後_一次沒報成再試一次_還在三分鐘內() {
+        let every = Duration::from_millis(PRESENCE_EVERY_MS);
+        let timeout = Duration::from_secs(10);
+        assert!(include_str!("presence_loop.rs").contains("r.report_presence(version, Duration::from_secs(10))"));
+        assert!(front_every(every) + timeout + every < Duration::from_secs(180));
+    }
+
+    #[tokio::test]
+    async fn _8823_手機在前景隔久一點報_頁面被凍住沒說進背景_前景一過期就報() {
+        let (url, seen) = super::super::tests::fake_server_with(200, r#"{"ok":true,"live_seconds":600}"#);
+        let r = Arc::new(Relay::new(url, "k".into(), "H".into(), "手機".into()).with_foreground_report());
+        r.set_foreground_at(true, crate::heartbeat::now_ms() - crate::relay::FG_TTL_MS + 700);
+        slow_pace(&r);
+        let h = spawn_loop(&r, Duration::from_secs(30));
+        assert!(sent(&seen, 1).await);
+        assert!(seen.lock().unwrap()[0].contains(r#""foreground":true"#));
+        let told = || seen.lock().unwrap().iter().any(|b| b.contains(r#""foreground":false"#));
+        for _ in 0..300 {
+            if told() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        assert!(told(), "前景過期就報，不用等滿四十五秒");
+        h.abort();
+    }
+
+    #[tokio::test]
+    async fn _8823_手機在前景_連線正常隔一倍半才報_不帶秒數_斷線或報失敗就照每個間隔() {
+        const EVERY: Duration = Duration::from_millis(200);
+        let (code, hits) = (Arc::new(AtomicUsize::new(200)), Arc::new(AtomicUsize::new(0)));
+        let r = Arc::new(Relay::new(switchable_server(code.clone(), hits.clone()), "k".into(), "H".into(), "手機".into()).with_foreground_report());
+        r.set_foreground(true);
+        slow_pace(&r);
+        let h = spawn_loop(&r, EVERY);
+        let within = |n: u32| {
+            let hits = hits.clone();
+            async move {
+                let was = hits.load(Ordering::SeqCst);
+                tokio::time::sleep(EVERY * n).await;
+                hits.load(Ordering::SeqCst) - was
+            }
+        };
+        assert!(wait_for(&hits, 1).await);
+        let calm = within(10).await;
+        assert!((5..=7).contains(&calm), "隔一倍半才報：{calm}");
+        code.store(500, Ordering::SeqCst);
+        within(2).await;
+        let failing = within(10).await;
+        assert!(failing >= 8, "報失敗就照每個間隔再試：{failing}");
+        code.store(200, Ordering::SeqCst);
+        within(2).await;
+        r.link.polls.set(crate::poll_pace::Health::Lost, || true);
+        let lost = within(10).await;
+        assert!(lost >= 8, "連線斷了照每個間隔報：{lost}");
+        h.abort();
+    }
+
+    #[tokio::test]
+    async fn _8823_手機在背景_舊後台沒回秒數_或有請求還沒處理_照每個間隔報() {
+        for body in [r#"{"ok":true}"#, r#"{"ok":true,"live_seconds":600,"update_requested":true}"#] {
+            let (url, seen) = super::super::tests::fake_server_with(200, body);
+            let r = Arc::new(Relay::new(url, "k".into(), "H".into(), "手機".into()).with_foreground_report());
+            let h = spawn_loop(&r, Duration::from_millis(50));
+            assert!(sent(&seen, 4).await, "{body}");
+            h.abort();
+        }
     }
 
     #[test]

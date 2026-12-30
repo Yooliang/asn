@@ -173,12 +173,11 @@ pub(super) fn start_term_remote_poller(
         tokio::time::sleep(std::time::Duration::from_secs(3)).await;
         let mut polls = relay.link.polls.watch();
         loop {
-            if app.state::<auth::AuthState>().status().signed_in {
-                term_remote::poll_once(relay.as_ref(), terms.as_ref(), &data_dir).await;
-            }
+            let none = app.state::<auth::AuthState>().status().signed_in && term_remote::poll_once(relay.as_ref(), terms.as_ref(), &data_dir).await;
+            let poll = link_asks::Ask::Term.after(none);
             let gap = term_remote::next_poll_gap(term_remote::has_pending());
             tokio::select! {
-                _ = polls.due(poll_pace::Poll::Command, gap, tokio::time::Instant::now()) => {}
+                _ = polls.due(poll, gap, tokio::time::Instant::now()) => {}
                 _ = wake.notified() => {}
                 _ = term_remote::new_req_notify().notified() => {}
             }
