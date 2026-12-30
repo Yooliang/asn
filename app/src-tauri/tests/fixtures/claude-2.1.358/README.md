@@ -17,3 +17,4 @@
 | wez-login-code-rejected.txt | 同上，授權碼沒被接受，那句話折成三行 | Login，一顆登入 |
 | first-start-code-typed.txt | 第一次開的登入頁打了授權碼，最下面換成「esc to clear」；網址換成假的 | LoginCode，輸入列有字 |
 | login-done.txt、first-start-login-done.txt | 登入成功，等按 Enter（對話裡、第一次開） | 沒有框；送授權碼那一步會接著按 Enter |
+| add-dir.txt | 帶 `--add-dir` 開、第一次用那個資料夾，問要不要加掛（2026-12-30，窗格 120x40，資料夾名換成 `/home/me/shared-notes`） | StartupAsk，兩個選項，停在「No, start without it」 |

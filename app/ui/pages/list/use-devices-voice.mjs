@@ -322,7 +322,7 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
       installed: Object.fromEntries(GUIDE_VENDORS.map(v => [v.key, cliInstalled(cliTools.value, v.tool)])),
       accounts: { claude: accounts.state.list.length ? accounts.state.list : [accounts.state.current].filter(Boolean), grok: accounts.state.grok, codex: accounts.state.codex ? [{ email: codexLine(accounts.state.codex, accounts.state.codexErr), current: true }] : [] },
     }))
-    const guideRowList = computed(() => guideRows({ states: guideStates.value, installUi: agentInstallUiOn(), installAvail: Object.fromEntries(Object.entries(cliTools.value).map(([id, t]) => [id, t?.install_available === true])), platform: platformOf(info.node) }))
+    const guideRowList = computed(() => guideRows({ states: guideStates.value, installUi: agentInstallUiOn(), installAvail: { claude: cliTools.value.claude?.install_available === true }, platform: platformOf(info.node) }))
     const guideHereTab = computed(() => dims.tabDim !== 'device' || skin.value === 'line' || tab.value === info.node)
     const guideOnPartners = computed(() => !shown.value.length && guideHereTab.value && guideVisible(guideCtx(query.value)))
     const guideOnChats = computed(() => !chatRowsPinned.value.length && guideVisible(guideCtx(chatQuery.value)))

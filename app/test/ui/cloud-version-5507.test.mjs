@@ -88,12 +88,12 @@ test('#5507 設備列：雲端節點帶種類字與更新狀態，一般電腦�
   assert.deepEqual([cloudRow('0.3.8', base.cloudState).cloudKind, cloudRow('0.3.8', {}).cloudKind], ['Muse', ''])
 })
 
-test('#5507 設備詳情：雲端節點在版本旁寫種類，落後與否先看它自己報的更新狀態，沒報才比官網版號', async () => {
+test('#5507 設備詳情：雲端節點在版本旁寫種類，落後與否只看它自己報的更新狀態，不拿電腦版的版號來比', async () => {
   const cases = [
-    [{ C: { kind: 'cloud-agent-node', updateState: 'available' } }, '0.3.12', ['0.3.12', 'Node 版', '有新版 0.3.12']],
+    [{ C: { kind: 'cloud-agent-node', updateState: 'available' } }, '0.3.12', ['0.3.12', 'Node 版', '有新版']],
     [{ C: { kind: 'cloud-agent-python', updateState: 'current' } }, '0.3.8', ['0.3.8', 'Python 版', '已是最新']],
-    [{ C: { kind: 'muse', updateState: '' } }, '0.3.8', ['0.3.8', 'Muse', '有新版 0.3.12']],
-    [{}, '0.3.12', ['0.3.12', '已是最新']],
+    [{ C: { kind: 'muse', updateState: '' } }, '0.3.8', ['0.3.8', 'Muse']],
+    [{}, '0.3.8', ['0.3.8']],
   ]
   for (const [state, version, expected] of cases) {
     const v = open(cloudRow(version, state))

@@ -359,6 +359,20 @@ test('手機傳進閒置視窗的一句話：夥伴看得到說明；沒帶 mail
   expect(r.rows[1]).toContain('```asn 區段')
 })
 
+test('#9005 手機傳進來的是三段格式：標頭已經寫了怎麼回，不再附說明；回覆照樣寄回那一封', OPT, async ($, on) => {
+  const r = await rig($, on)
+  const letter = `[ASN_HEAD]\n寄件人：擁有者（本人）\n信任等級：owner\n回信位址：${OWNER}\n信件編號：${A}\n要回信：是，把回覆寫在 [ASN_REPLY ${A}] 和 [ASN_REPLY_END] 中間\n[ASN_HEAD_END]\n[ASN_BODY]\n幫我看一下\n[ASN_BODY_END]`
+  await phoneIn($, r, letter, A)
+  await promptRow($, letter, PLUGIN)
+  expect(r.rows[0]).toBe(letter)
+  await start($, letter)
+  await say($, `[ASN_REPLY ${A}]\n看好了\n[ASN_REPLY_END]`)
+  await stop($)
+  await done($)
+  expect(r.ran).toEqual([sendArgv('看好了', A)])
+  expect(r.reminders()).toEqual([])
+})
+
 test('手機傳的話忙碌時併進當輪：併入列附同一句說明', OPT, async ($, on) => {
   const r = await rig($, on)
   await start($, '正在做的事')

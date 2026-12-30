@@ -93,6 +93,13 @@ fn mod_submit_read(dir: &Path, sid: &str, now_ms: u64) -> (SubmitBlock, Option<V
     (SubmitBlock::PluginTooOld(if shown.is_empty() { "不明".into() } else { shown }), v)
 }
 
+pub fn mod_reads_frame(dir: &Path, sid: &str) -> bool {
+    if !valid_sid(sid) || !dir.join(format!("{sid}.json")).exists() {
+        return true;
+    }
+    status_doc(dir, sid).ok().flatten().is_some_and(|v| v["mailFormat"] == 2)
+}
+
 pub fn mod_status_loaded(dir: &Path, sid: &str, now_ms: u64) -> bool {
     valid_sid(sid) && read_mod_status(&dir.join(format!("{sid}.json")), sid, now_ms).is_some()
 }
