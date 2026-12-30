@@ -252,16 +252,13 @@ pub fn quota_with_reason(v: &Value, custom: Option<&str>, view_why: Option<&str>
     }
 }
 
-// ---------- 狀態機 ----------
 
-/// 沒自動交接的原因（通知信與畫面「請交接」用）
 #[derive(Clone, Debug, PartialEq)]
 pub enum Why {
     Quota { which: &'static str, pct: u32, limit: u32 },
     NoBalance,
     Unknown,
     Off,
-    /// 自動交接做了但沒成功（狀態用；寄信走 `MailKind::FailedRetry`）
     Failed,
 }
 

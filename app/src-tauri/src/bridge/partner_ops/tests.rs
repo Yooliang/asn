@@ -113,7 +113,6 @@ struct FakeEnv {
     terminated_at_tell: Mutex<Option<usize>>,
     told_path: Arc<Mutex<Option<String>>>,
     progress: Mutex<Vec<String>>,
-    /// 模擬前任收到信就把交接寫好
     write_on_tell: AtomicBool,
     tell_fails: AtomicBool,
     pi_home: PathBuf,
