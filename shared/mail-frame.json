@@ -4,8 +4,16 @@
     "sender": "寄件人",
     "trust": "信任等級",
     "address": "回信位址",
+    "to": "收件人",
+    "relation": "關係",
+    "seq": "序號",
+    "sent": "寄出時間",
     "id": "信件編號",
-    "reply": "要回信"
+    "reply": "要回信",
+    "rank": "順位",
+    "my_quota": "你的額度",
+    "their_quota": "對方額度",
+    "note": "收發室說明"
   },
   "wants": {
     "yes": "是",
