@@ -1,6 +1,7 @@
 use super::*;
 use crate::bridge::engines::codex_ops::OpenTalk;
 use crate::bridge::partner_ops::{OpsDirs, OpsEnv, PartnerOps};
+use crate::bridge::tests::ledger_it::{letter, steps_in};
 use crate::launch::codex_open::desk::{Desk, Look};
 use crate::launch::codex_open::slash::Order;
 use crate::launch::codex_open::stop::Stopped;
@@ -83,6 +84,32 @@ async fn _1917_codex_本人打斜線指令_真的執行_結果寄回來_不當�
     let bodies: Vec<String> = h.fr.sent().iter().map(|m| m["body"].as_str().unwrap().to_string()).collect();
     assert!(bodies.len() == 2 && bodies[0] == "壓縮好了" && bodies[1].contains("「/model」在這裡不能用"), "{bodies:?}");
     assert!(cx.queues().is_empty() && room.0.lock().unwrap().len() == 1);
+}
+
+#[tokio::test]
+async fn _1917_codex_信走帳本時_執行前先領走_做完才記做完() {
+    let d = tempfile::tempdir().unwrap();
+    let cx = codex_fx(d.path(), vec![json!({"id": CA, "name": "視窗甲", "cwdName": "proj-a", "updatedAt": 3000})], &[CA], true, false, &[]);
+    let (mut h, room) = with_room(&cx, true).await;
+    h.fr.pair(&[("n:T/視窗甲", "視窗甲")]);
+    h.core.pull("startup", now()).await;
+    let mut mail = owner(1, "/compact");
+    mail["expects_reply"] = json!(false);
+    h.fr.say_to("n:T/視窗甲", 1, letter(1, mail));
+    h.core.pull_mail("bell-mail", now()).await;
+    assert_eq!(steps_in(h.work.path()).first(), Some(&("claimed".to_string(), 1)), "先領走，別處才不會再催或再做一次");
+    h.wait("壓縮的結果", |h| !h.fr.sent().is_empty()).await;
+    let mut steps = steps_in(h.work.path());
+    for _ in 0..80 {
+        if steps.iter().any(|s| s.0 == "done") {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+        h.core.pull("poll", now()).await;
+        steps = steps_in(h.work.path());
+    }
+    assert_eq!(steps, [("claimed".to_string(), 1), ("done".to_string(), 1)]);
+    assert_eq!(*room.0.lock().unwrap(), [Order::Compact]);
 }
 
 #[tokio::test]
