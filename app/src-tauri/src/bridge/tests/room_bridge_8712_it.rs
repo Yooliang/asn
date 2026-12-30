@@ -344,7 +344,7 @@ async fn _8712_額度扣著時新到兩百多則_三次點名都交到_各一次
         h.core.tick(TQ + 2_001 + HOUR + i * 10_000).await;
     }
     let said = h.said();
-    let got: Vec<u64> = said.iter().filter_map(|t| t.split("from=W/W-政策 #").nth(1)?.split(' ').next()?.parse().ok()).collect();
+    let got: Vec<u64> = said.iter().filter_map(|t| t.split("\n序號：#").nth(1)?.lines().next()?.parse().ok()).collect();
     assert_eq!(got, asks);
     assert_eq!(said.iter().map(|t| listed(t).last().copied()).collect::<Vec<_>>(), [Some(260); 3]);
     assert_eq!(listed(&said[2]), (256..=260).collect::<Vec<_>>());

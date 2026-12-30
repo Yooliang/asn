@@ -7,7 +7,7 @@ async fn _7497_卡片說明裡的指令寫這台_asn_cli_的完整路徑_跟要�
     room_with(&h, vec![rmsg(3, json!({"relation": "other", "from_ask_cards": 7, "from_exec_cards": 2, "forMe": {"T-視窗甲": true}}))]);
     h.core.pull("test", T0).await;
     let text = fwd(&h.said()).remove(0).2;
-    let hint = text.lines().find(|l| l.starts_with(CARD_HINT_HEAD)).expect("有卡片說明");
+    let hint = text.lines().find(|l| l.contains(CARD_HINT_HEAD)).expect("有卡片說明");
     for cmd in ["card-use --room R1 --seq 3 --kind ask", "card-request --room R1 --seq 3 ", "confirm-request --room R1 "] {
         assert!(hint.contains(&format!("`/x/asn-cli room {cmd}")), "{cmd}：{hint}");
     }
@@ -29,7 +29,7 @@ async fn _7539_對方送出執行卡的那一則_說明叫夥伴直接做_扣原
     let mut h = harness(&[("T-視窗甲", "idle")]).await;
     room_with(&h, vec![asked(4, sent("submitted")), asked(5, sent("pending")), asked(6, json!({})), asked(7, json!({"card_request": {"short": "3a662400\n", "seq": 2, "status": "submitted"}}))]);
     h.core.pull("test", T0).await;
-    let hints: Vec<String> = fwd(&h.said()).iter().map(|f| f.2.lines().find(|l| l.starts_with(CARD_HINT_HEAD)).expect("有卡片說明").to_string()).collect();
+    let hints: Vec<String> = fwd(&h.said()).iter().map(|f| f.2.lines().find(|l| l.contains(CARD_HINT_HEAD)).expect("有卡片說明").to_string()).collect();
     assert_eq!(hints.len(), 4);
     let go = &hints[0];
     assert!(go.contains("執行卡 #3a662400") && go.contains("不要再請他送一次") && go.contains("這一則不用扣詢問卡"), "{go}");

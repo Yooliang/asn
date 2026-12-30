@@ -17,10 +17,9 @@ fn tool_msg(to: &str, msg: &str) -> String {
     json!({"tool_name": "SendMessage", "tool_input": {"to": to, "message": msg, "summary": "s"}}).to_string()
 }
 
-/// 模型把內文改了重打 3 次：每次都真的跑 hook，拿它退回的理由當工具結果
-async fn deny3(h: &mut H, id: &str, now: u64) {
+pub(super) async fn deny3(h: &mut H, id: &str, now: u64) {
     let (to, text) = h.core.fwd_probe(id).unwrap();
-    let msg = format!("{}\n改過的內容", text.split('\n').next().unwrap());
+    let msg = format!("{}\n改過的內容", crate::bridge::mail::frame::head_of(&text).unwrap_or_else(|| text.split('\n').next().unwrap().to_string()));
     let (out, _) = forward_gate::run_hook(h.work.path(), &tool_msg(&to, &msg));
     let v: Value = serde_json::from_str(&out.unwrap()).unwrap();
     let why = v["hookSpecificOutput"]["permissionDecisionReason"].as_str().unwrap().to_string();
@@ -48,7 +47,7 @@ pub(super) async fn respawn(h: &mut H, now: u64, n: u32) {
 }
 
 pub(super) async fn rig(body: &str) -> H {
-    let mut h = harness(&[("T-乙", "idle")]).await;
+    let mut h = frame_mail_it::old_harness(&[("T-乙", "idle")]).await;
     h.fr.put(mail(1, json!({"body": body})));
     h.core.pull("test", T0).await;
     assert_eq!(h.core.pending.len(), 1);
@@ -272,7 +271,7 @@ const ROOM_BODY: &str = "第一行\n第二行 甲乙\n最後一行";
 
 async fn room_rig() -> (H, String) {
     use super::rooms_launch::{rmsg, room, set_rooms};
-    let mut h = harness(&[("T-視窗甲", "idle")]).await;
+    let mut h = frame_mail_it::old_harness(&[("T-視窗甲", "idle")]).await;
     let m = rmsg(2, json!({"forMe": {"T-視窗甲": true}, "body": ROOM_BODY}));
     set_rooms(&h, vec![room(vec![m], json!([{"member": "T~T-視窗甲", "read_seq": 1}]))]);
     h.core.pull("test", T0).await;

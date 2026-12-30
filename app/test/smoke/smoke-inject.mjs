@@ -124,7 +124,7 @@ export const injectSource = table => `(() => {
   try { localStorage.removeItem('asnOpsGoing') } catch (e) {}
   if (T.__agentInstallUi) globalThis.__smokeAgentInstallUi = true;
   if (T.__fastPoll) { const si = globalThis.setInterval.bind(globalThis); globalThis.setInterval = (fn, ms, ...rest) => si(fn, ms === 15000 ? T.__fastPoll : ms, ...rest) }
-  if (T.__launchInstallBtn) globalThis.__smokeLaunchInstallBtn = true;
+  if (T.__launchInstallBtn) globalThis.__smokeLaunchInstallBtn = T.__launchInstallBtn;
   if (T.__phoneShell) globalThis.AsnAndroid = Object.assign(globalThis.AsnAndroid || {}, { vibrate() {} });
   if (T.__dict) globalThis.AsnAndroid = Object.assign(globalThis.AsnAndroid || {}, { vibrate() {}, callAvailable: () => true, callMicState: () => 'ask', callRequestMic() { (globalThis.__smokeDict ||= []).push('ask') }, callListen() { (globalThis.__smokeDict ||= []).push('listen') }, callStopListen() {}, callEnd() {}, callSpeak() {}, callStopSpeak() {} });
   // 念出訊息（#2304）：表裡的 __speak＝true 就給一個假的念出外殼（念與停都記在 __smokeSpeak），手機對方的每則訊息才有喇叭鈕

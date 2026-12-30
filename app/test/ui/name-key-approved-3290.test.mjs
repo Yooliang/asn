@@ -15,24 +15,25 @@ const source = file => fs.readFileSync(new URL(`../../../${file}`, import.meta.u
 const hitsOf = (file, text) => scanSources([{ file, text }], entries).hits
 const notPartner = JSON.parse(fs.readFileSync(new URL('../name-key-baseline/not-partner.json', import.meta.url), 'utf8')).entries
 const left = (file, text) => applyNotPartner(applyNotPartner(hitsOf(file, text), notPartner).rest, APPROVED_HITS).rest
-const [compare, , , , lookup] = APPROVED_HITS.map(e => e.text)
+const compare = ['g.node == node && g.partner ', '=', '= partner'].join('')
+const lookup = 'pub fn granted(node: &str, partner: &str) -> bool'
 
-test('#3290 #5508 名字守門放行共十處（雲端代理範本三處：後端只給名字、沒夥伴代號，搬家不改行為）、逐處指定檔案與那一行', () => {
+test('#3290 #5508 名字守門放行共四處（雲端代理範本三處：後端只給名字、沒夥伴代號，搬家不改行為）、逐處指定檔案與那一行', () => {
   assert.deepEqual(checkNotPartner(APPROVED_HITS), [])
   assert.deepEqual(APPROVED_HITS.map(e => `${e.rule} ${e.file} ${e.count}`), [
-    `R2 ${CONSENT} 1`, `R5 ${CONSENT} 1`, `R5 ${CONSENT} 1`, `R5 ${CONSENT} 1`, `R5 ${CONSENT} 1`, `R5 ${ANDROID} 1`, `R1 ${ALIAS} 1`,
+    `R1 ${ALIAS} 1`,
     `R2 ${CLOUD_FILES[0]} 1`, `R6 ${CLOUD_FILES[1]} 1`, `R6 ${CLOUD_FILES[1]} 1`,
   ])
-  const both = [...hitsOf(CONSENT, source(CONSENT)), ...hitsOf(ANDROID, source(ANDROID)), ...hitsOf(ALIAS, source(ALIAS)), ...CLOUD_FILES.flatMap(f => hitsOf(f, source(f)))]
+  const both = [...hitsOf(ALIAS, source(ALIAS)), ...CLOUD_FILES.flatMap(f => hitsOf(f, source(f)))]
   assert.deepEqual(applyNotPartner(both, APPROVED_HITS).stale, [])
   assert.equal(left(CONSENT, source(CONSENT)).length, 0)
   assert.equal(left(ALIAS, source(ALIAS)).length, 0)
   for (const f of CLOUD_FILES) assert.equal(left(f, source(f)).length, 0, f)
 })
 
-test('#3290 放行的檔裡多寫一處名字比對或名字參數，照樣抓得到', () => {
+test('#3290 手機本人確認那兩支檔不再放行名字；放行的檔裡多寫一處名字比對或名字參數，照樣抓得到', () => {
   const added = (file, line) => left(file, `${source(file)}\n${line}\n`).length - left(file, source(file)).length
-  assert.equal(added(CONSENT, `fn again(g: &Grant, node: &str) -> bool { ${compare} }`), 1, '同樣的比對第二次就超過處數')
+  assert.equal(added(CONSENT, `fn again(g: &Grant, node: &str) -> bool { ${compare} }`), 1, '以前放行的那一行再寫回來')
   assert.equal(added(CONSENT, `fn other(g: &Grant) -> bool { ${compare.split(' && ').at(-1)} }`), 1, '別的寫法的比對')
   assert.equal(added(CONSENT, `${lookup.replace('granted', 'another')} { false }`), 1, '多一個收名字的函式')
   assert.equal(added(ANDROID, `${lookup} { false }`), 1)
