@@ -1,5 +1,5 @@
 use super::*;
-use crate::cli::codex_mail::{serve, Place};
+use crate::cli::codex_mail::{self, serve, Place};
 
 const CODEX_PID: u32 = 9501;
 const THREAD: &str = "01a2b5d4-c0c5-7192-893f-f8e5443265ff";
@@ -129,6 +129,31 @@ fn _7814_對話要是這扇視窗正在用的才寄() {
     let (ok, said) = use_tool(&s, "send_mail", json!({ "to": "w02/ASN", "body": "hi", "expects_reply": false }));
     assert!(!ok && said.contains("關掉再從 ASN"), "{said}");
     assert!(b.actions().is_empty());
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn _7814_正式的入口也只替正在用這段對話的視窗寄() {
+    let b = backend(200);
+    let mut s = seat(&b.url(), "codex");
+    let me = std::process::id();
+    let locks = s.place.codex_home.join("thread-writer-locks");
+    std::fs::create_dir_all(&locks).unwrap();
+    let file = std::fs::File::create(locks.join(format!("{THREAD}.lock"))).unwrap();
+    let call = json!({ "jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": { "_meta": { "threadId": THREAD }, "name": "send_mail", "arguments": { "to": "w02/ASN", "body": "hi", "expects_reply": false } } }).to_string();
+    let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+    let mut send_from = |codex: u32| {
+        s.f.env.procs = Arc::new(move || Ok([(SELF_PID, (codex, "asn-cli".to_string())), (codex, (1, "codex".to_string()))].into_iter().collect()));
+        let (mut out, mut err, mut inp) = (Vec::new(), Vec::new(), std::io::Cursor::new(call.as_bytes().to_vec()));
+        let mut io = Io { out: &mut out, err: &mut err, stdin: &mut inp };
+        assert_eq!(rt.block_on(codex_mail::open(&s.f.env, &mut io, s.place.codex_home.clone(), s.place.work.clone())), Ok(0));
+        serde_json::from_slice::<Value>(&out).unwrap()["result"]["isError"] == false
+    };
+    assert!(!send_from(me) && b.actions().is_empty(), "沒有視窗在用這段");
+    file.lock().unwrap();
+    assert!(!send_from(me + 1) && b.actions().is_empty(), "用這段的是另一扇");
+    assert!(send_from(me));
+    assert_eq!(b.actions(), ["send"]);
 }
 
 #[test]

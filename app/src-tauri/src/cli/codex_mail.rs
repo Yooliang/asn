@@ -33,6 +33,10 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
     let vars = crate::appimage::vars();
     let codex_home = crate::bridge::engines::codex::codex_home(&vars, &crate::identity::home_dir());
     let work = std::env::current_dir().map_err(|e| Fail::new(1, crate::i18n::text("zh-Hant", "codex_mail.no_folder", &[("why", &e.to_string())])))?;
+    open(env, io, codex_home, work).await
+}
+
+pub async fn open(env: &Env, io: &mut Io<'_>, codex_home: PathBuf, work: PathBuf) -> R<i32> {
     serve(env, io, &Place { codex_home, work, runs_talk: crate::bridge::engines::codex::holder::runs_talk }).await
 }
 
