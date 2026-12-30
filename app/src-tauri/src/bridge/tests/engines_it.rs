@@ -1,11 +1,13 @@
 use super::*;
+mod acp_options_1918_it;
+mod keyless_2479_it;
 use crate::bridge::engines::{self, EngineCtx, EngineEvent, EngineSet, Notice, PidBook};
 use crate::bridge::engines::acp_admin::by_shown::ByShown;
 use std::path::{Path, PathBuf};
 use tokio::sync::mpsc::UnboundedReceiver;
 mod codex_rename_8733_it; mod agy_steps_it; mod attach_ready_7795_it; mod rename_3951_it; mod acp_down_it; mod acp_halt_7962_it; mod acp_handover_1917_it; mod acp_refused_7748_it; mod grok_handover_7824_it;
 mod reply_id_it; mod half_done_it; mod long_reply_it; mod ledger; mod acp_plan_it; mod acp_later_it; mod reopen_twice_it;
-mod codex_usage_2760_it; mod acp_usage_2760_it; mod codex_state_4488_it; mod codex_closed_7689_it; mod codex_paused_7690_it; mod codex_restart_7708_it; mod quota_spent_8277_it; mod lost_notice_8510_it; mod codex_late_8511_it; mod room_later_8712_it; mod acp_tips_1917_it; mod codex_probe_8734_it; mod bg_lost_7988_it; mod codex_new_talk_7743_it; mod codex_swap_mail_1917_it; mod codex_slash_1917_it; mod codex_login_1917_it; mod codex_lock_7822_it; mod acp_spent_7808_it;
+mod codex_usage_2760_it; mod acp_usage_2760_it; mod codex_state_4488_it; mod codex_closed_7689_it; mod codex_paused_7690_it; mod codex_restart_7708_it; mod quota_spent_8277_it; mod lost_notice_8510_it; mod codex_late_8511_it; mod room_later_8712_it; mod acp_tips_1917_it; mod codex_probe_8734_it; mod bg_lost_7988_it; mod codex_new_talk_7743_it; mod codex_swap_mail_1917_it; mod codex_slash_1917_it; mod codex_login_1917_it; mod codex_lock_7822_it; mod acp_spent_7808_it; mod codex_shared_7822_it;
 fn now() -> u64 {
     crate::heartbeat::now_ms()
 }
@@ -1663,7 +1665,7 @@ async fn acp_切換模型_原生切換不重開_下一輪用新模型_對話接�
     h.put_pull(to_agent(3, "Grok", "三")).await;
     h.wait("回覆3", |h| h.fr.sent().len() == 3).await;
     assert!(h.bodies()[2].contains("模型=grok-4.6"), "重開後照新模型：{}", h.bodies()[2]);
-    assert!(h.log_text().contains("已套用記下的模型 grok-4.6"), "{}", h.log_text());
+    assert!(h.log_text().contains("saved model grok-4.6 applied"), "{}", h.log_text());
 }
 
 #[tokio::test]
@@ -1703,7 +1705,7 @@ async fn acp_記下的模型檔壞了_照原設定啟動並記log_記下的模�
     h.put_pull(to_agent(2, "Grok", "二")).await;
     h.wait("回覆2", |h| h.fr.sent().len() == 2).await;
     assert!(h.bodies()[1].contains("模型=grok-4.7"), "{}", h.bodies()[1]);
-    assert!(h.log_text().contains("記下的模型 grok-0 不在這個 agent 列出的可選模型裡，照預設跑"), "{}", h.log_text());
+    assert!(h.log_text().contains("saved model grok-0 is not in the list the agent offers, using its default"), "{}", h.log_text());
 }
 
 #[tokio::test]
@@ -1907,57 +1909,6 @@ async fn _2479_c2_舊筆不上名單不做夥伴同步_寄給它的信走一般�
     h.set.stop();
 }
 
-/// #2479：舊筆清單由橋現讀放進共享狀態；畫面要求移除只在下一次定時檢查做一次，做完放開；有沒成功的亮旗標、記 log，再按可恢復；
-/// 橋沒在跑時回白話錯誤
-#[tokio::test]
-async fn _2479_c2_橋回報舊筆清單_移除要求只做一次_失敗亮旗標可再按() {
-    let h = eh(Some(json!([worker("Gemini", "acp", json!({}))])), &[], "acp", &[]).await;
-    let file = h.work.path().join("acp-partners.json");
-    let rows = json!({ "version": 1, "partners": [{ "name": "開的舊", "profile": "grok", "cwd": "C:/p" }] }).to_string();
-    std::fs::write(&file, &rows).unwrap();
-    let state = h.core.keyless_state();
-    assert_eq!(*state.list.lock().unwrap(), engines::KeylessList::default(), "前提：還沒檢查"); assert!(!state.checked.load(std::sync::atomic::Ordering::SeqCst), "前提：還沒查過時標記是 false");
-    h.core.keyless_tick(); assert!(state.checked.load(std::sync::atomic::Ordering::SeqCst), "查過一次就標成已查過");
-    assert_eq!(state.list.lock().unwrap().removable, vec!["開的舊".to_string()]);
-    assert_eq!(std::fs::read_to_string(&file).unwrap(), rows, "沒人要求就不動檔案");
-    assert!(state.act.request_retry() && !state.act.request_retry(), "連按只收一次");
-    assert!(state.act.retrying());
-    h.core.keyless_tick();
-    assert!(!state.act.retrying() && !state.act.failing(), "做完放開按鈕");
-    assert!(state.list.lock().unwrap().removable.is_empty());
-    h.core.keyless_tick();
-    assert_eq!(h.core.log.count("keyless partners: removal requested"), 1, "要求只執行一次");
-    // 名冊讀不懂：旗標亮、原因進 log、按鈕放開
-    std::fs::write(&file, "{壞").unwrap();
-    assert!(state.act.request_retry());
-    h.core.keyless_tick();
-    assert!(state.act.failing() && !state.act.retrying());
-    assert_eq!(h.core.log.count("keyless partners: removal incomplete"), 1);
-    std::fs::write(&file, &rows).unwrap();
-    assert!(state.act.request_retry());
-    h.core.keyless_tick();
-    assert!(!state.act.failing() && state.list.lock().unwrap().removable.is_empty(), "再按就恢復");
-    h.set.stop();
-    let d = tempfile::tempdir().unwrap();
-    let stopped = crate::bridge::Manager::new(None, None, "T".into(), d.path().to_path_buf(), d.path().to_path_buf());
-    let e = stopped.remove_keyless().unwrap_err();
-    assert!(e.contains("沒有在運作"), "{e}");
-}
-
-/// #2479：定時檢查本身就會帶出清單（不用另外呼叫）
-#[tokio::test]
-async fn _2479_c2_定時檢查帶出舊筆清單() {
-    let mut old = worker("舊的", "acp", json!({}));
-    old.as_object_mut().unwrap().remove("worker_id");
-    let mut h = eh(Some(json!([worker("Gemini", "acp", json!({})), old])), &[], "acp", &[]).await;
-    let state = h.core.keyless_state();
-    assert!(state.list.lock().unwrap().config.is_empty(), "前提：還沒檢查");
-    h.core.tick(now()).await;
-    assert_eq!(state.list.lock().unwrap().config, vec!["舊的".to_string()]);
-    h.set.stop();
-}
-
-/// 重讀一次名單，回帶著這個固定編號鍵的視窗的夥伴代號
 async fn partner_of_key(h: &mut EH, key: &str) -> Option<crate::partner::id::PartnerId> {
     roster_now(h).await;
     h.core.roster.iter().find(|w| w.worker_id.as_deref() == Some(key)).and_then(|w| w.partner_id.clone())
