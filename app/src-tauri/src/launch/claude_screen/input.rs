@@ -168,7 +168,7 @@ fn empty_prompt_in(escaped: &str, cursor_x: i64, cursor_y: i64, under_login: boo
     marked && hint.iter().all(|s| s.dim)
 }
 
-fn squash(text: &str) -> String {
+pub(crate) fn squash(text: &str) -> String {
     text.chars().filter(|c| !c.is_whitespace()).collect()
 }
 
@@ -196,7 +196,7 @@ fn boxed_frame(escaped: &str, under_login: bool) -> Option<(Frame, String)> {
     Some((frame, boxed))
 }
 
-fn is_own(boxed: &str, text: &str) -> bool {
+pub(crate) fn is_own(boxed: &str, text: &str) -> bool {
     !boxed.is_empty() && (boxed == squash(text) || is_paste_placeholder(boxed, text.matches('\n').count()))
 }
 
