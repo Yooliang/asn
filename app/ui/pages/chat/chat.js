@@ -30,6 +30,7 @@ import { pendingHandover } from '../../lib/launch/open-wait.mjs'
 import { setForgetter } from '../../lib/partner/archive.mjs'
 import { opShare } from '../../lib/partner/op-share.mjs'
 import { rosterLook } from '../../lib/partner/roster-look.mjs'
+import { createPartnerCommands } from '../../lib/partner/partner-commands.mjs'
 import { AsnAskBox } from '../../parts/ask-box.mjs'
 import { AsnDropHint } from '../../parts/drop-hint.mjs'
 import { createPaneDrop } from '../../lib/chat/file-drop.mjs'
@@ -137,10 +138,12 @@ const app = createApp({
       local: { offer: deskAskApi?.partnerAskOffer ?? (async () => null), choose: deskAskApi?.partnerAskChoose ?? (async () => null) }, remote: permAskApi, ops: chatBarApi, say: barRecord, hub: eventHub,
       quiet: createAskQuiet({ tell: e => emit('asn:cmd', { op: 'ask-quiet', ...e }) }),
     })
+    const { commandsFor } = createPartnerCommands({ api: chatBarApi, selfNode: () => selfNode.value })
     const fileDrop = createPaneDrop({ target: window, shown: () => f.value, paneOf: () => paneEl.value, fail: text => pageResult(text, 'fail') })
     return {
       ...deskAsk,
       fileDrop: fileDrop.state,
+      commandsFor,
       ...roomCardBridge({ hub: eventHub, id, emit, ref }),
       paneScreen,
       ...splitPane({ id, remoteView, hub: eventHub, emit, snap: () => snap.value, bar: () => paneEl.value?.abEl, computed }), remoteInputApi,

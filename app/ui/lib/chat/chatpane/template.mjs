@@ -161,8 +161,12 @@ export const CHATPANE_TEMPLATE = `
       </div>
       <div class="reply-bar" v-if="replying"><span class="reply-bar-text"><b>回覆 {{ plain(replying.author) }}</b>：{{ replying.shown }}</span><button class="reply-bar-x" type="button" @click="cancelReply" aria-label="取消回覆" title="取消回覆">✕</button></div>
       <form class="composer" @submit.prevent="send">
-        <live-part><ul class="mention-menu" ref="menuEl" v-if="mention" role="listbox" aria-label="選擇要點名的成員" @scroll.passive="syncMore" @mousedown.prevent>
-          <li v-for="(o, i) in mention.options" :key="o.label"><button type="button" role="option" :class="{ on: i === mention.idx, off: o.off === true }" :aria-selected="i === mention.idx" @click="pickMention(o)"><span class="mention-name">{{ o.label }}</span><small class="mention-cards" v-if="o.cards">{{ o.cards }}</small><small class="who-badge" :class="'is-' + o.kind">{{ o.badge }}</small></button></li>
+        <live-part><ul class="mention-menu" :class="{ 'is-slash': mention.kind === 'slash' }" ref="menuEl" v-if="mention" role="listbox" :aria-label="mention.title" @scroll.passive="syncMore" @mousedown.prevent>
+          <template v-for="(o, i) in mention.options" :key="o.id">
+            <li class="mention-head" v-if="o.head" role="presentation">{{ o.head }}</li>
+            <li><button type="button" role="option" :class="{ on: i === mention.idx, off: o.off === true }" :aria-selected="i === mention.idx" @click="pickMention(o)"><span class="mention-name">{{ o.label }}</span><small class="mention-cards" v-if="o.cards">{{ o.cards }}</small><small class="who-badge" :class="'is-' + o.kind" v-if="o.badge">{{ o.badge }}</small><span class="mention-desc" v-if="o.desc">{{ o.desc }}</span></button></li>
+          </template>
+          <li class="mention-note" v-if="mention.note" role="status">{{ mention.note }}<asn-button v-if="mention.retry" level="text" @click="onDraftInput">{{ mention.retry }}</asn-button></li>
           <li class="mention-more" v-if="mentionMore" aria-hidden="true">{{ MENTION_MORE_HINT }} ▾</li>
         </ul></live-part>
         <button class="mc-plus" type="button" @click="plusOpen = !plusOpen" @keydown.esc="plusOpen = false" :aria-expanded="plusOpen" aria-label="附件與更多" title="附件與更多" v-show="!termCompose">

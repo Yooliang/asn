@@ -73,6 +73,7 @@ export const transport = {
   taskManagerRestartMux: (confirmed = false) => invoke('task_manager_restart_mux', { confirmed }),
   localWindows: () => invoke('local_windows'),
   partnerRepo: partnerId => invoke('partner_repo', { partnerId }),
+  partnerCommandsLocal: partnerId => invoke('partner_commands_local', { partnerId }),
   partnerOp: body => invoke('relay_partner_op', { body }),
   selfWindowDefault: taken => invoke('self_window_default', { taken }),
   selfWindowRegister: req => invoke('self_window_register', req),

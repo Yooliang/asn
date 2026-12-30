@@ -13,10 +13,10 @@ const settle = async m => { for (let i = 0; i < 8; i++) { await new Promise(r =>
 const room = (id, names) => ({ id, room: true, nick: id, engine: 'room', status: 'idle', mentionable: names.map(label => ({ label, kind: 'ai' })) })
 const FINANCE = '財務（牧陽）', REPORT = '報表（擁有者）'
 
-const open = async () => {
+const open = async (enterSends = true) => {
   let state
   const Shell = { inheritAttrs: false, render() { return globalThis.Vue.h(ChatPane, { ...this.$attrs, ...state, friend: state.friend }) } }
-  const m = mountComponent(Shell, Vue => { state = Vue.reactive({ friend: room('群甲', [FINANCE, REPORT]) }); return { log: [], active: true, enterSends: true } })
+  const m = mountComponent(Shell, Vue => { state = Vue.reactive({ friend: room('群甲', [FINANCE, REPORT]) }); return { log: [], active: true, enterSends } })
   await settle(m)
   const box = () => m.find('.composer textarea')
   const type = async text => { box().value = text; box().selectionStart = box().selectionEnd = text.length; await m.trigger(box(), 'input'); await settle(m) }
@@ -78,4 +78,16 @@ test('#6470 選一位的用法不變：Tab 填進名字、選單關掉、沒有�
     assert.equal(box().value, `@${REPORT} `)
     assertNoEl(m, '.mention-menu')
   } finally { m.unmount() }
+})
+
+test('#6470 選單開著時按 Enter 一律是選人：Enter 設成送出或換行都一樣', async () => {
+  for (const enterSends of [true, false]) {
+    const { m, box, type } = await open(enterSends)
+    try {
+      await type(`@${REPORT}`)
+      await m.trigger(box(), 'keydown', { key: 'Enter' })
+      await settle(m)
+      assert.equal(box().value, `@${REPORT} `, `enterSends=${enterSends}`)
+    } finally { m.unmount() }
+  }
 })
