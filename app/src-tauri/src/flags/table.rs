@@ -36,8 +36,8 @@ pub static NOT_ENV: &[(&str, &str, &str)] = &[
     ("ASN_RULES_END", "bridge/mail/frame.rs", "docs/design/MAIL-HEADER.md"),
     ("ASN_BODY", "bridge/mail/frame.rs", "docs/design/MAIL-HEADER.md"),
     ("ASN_BODY_END", "bridge/mail/frame.rs", "docs/design/MAIL-HEADER.md"),
-    ("ASN_REPLY", "bridge/mail/marks.rs", "docs/design/MAIL-HEADER.md"),
-    ("ASN_REPLY_END", "bridge/mail/marks.rs", "docs/design/MAIL-HEADER.md"),
+    ("ASN_REPLY", "bridge/mail/marks_tests.rs", "docs/design/MAIL-HEADER.md"),
+    ("ASN_REPLY_END", "bridge/mail/marks_tests.rs", "docs/design/MAIL-HEADER.md"),
 ];
 
 pub static DYNAMIC_OK: &[(&str, &str, &str)] = &[
