@@ -19,15 +19,25 @@ export function cleanPiModels(list) {
 export const OTHER_REGIONS = Object.freeze({ minimax: ['minimax-cn'] })
 
 const GEMINI_PI_WAYS = Object.freeze([
-  { provider: 'google-ai-ultra', key: 'plan' },
-  { provider: 'google', key: 'key' },
+  { provider: 'google-ai-ultra', key: 'plan', prefer: 'gemini-helium' },
+  { provider: 'google', key: 'key', prefer: 'gemini-4-argon' },
 ])
 export const GEMINI_PI_PROVIDERS = Object.freeze(GEMINI_PI_WAYS.map(w => w.provider))
+
+const NOT_FOR_CHAT = /deep-research|gemma|robotics/
+
+function geminiDefault(models, prefer) {
+  const names = models.map(m => m.model)
+  return names.includes(prefer) ? prefer : names.find(n => !NOT_FOR_CHAT.test(n)) ?? names[0] ?? ''
+}
 
 const geminiNote = key => (key === 'plan' ? t('pi.gemini_plan') : t('pi.gemini_key'))
 
 function geminiPiChoice(models, providers) {
-  const tried = GEMINI_PI_WAYS.map(w => ({ ...providerChoice(w.provider, models, providers), note: geminiNote(w.key) }))
+  const tried = GEMINI_PI_WAYS.map(w => {
+    const c = providerChoice(w.provider, models, providers)
+    return { ...c, defaultModel: geminiDefault(c.models, w.prefer), note: geminiNote(w.key) }
+  })
   const usable = tried.find(c => c.ok)
   if (usable) return usable
   const last = tried.at(-1)
