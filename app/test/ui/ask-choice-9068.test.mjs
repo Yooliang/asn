@@ -6,7 +6,7 @@ const warm = mountComponent({ render: () => null })
 const { ChatPane } = await import('../../ui/lib/chat/chatpane.mjs')
 const { choicePlain, splitChoice } = await import('../../ui/lib/partner/ask-choice.mjs')
 const { askDoneText, askLabel } = await import('../../ui/lib/partner/ask-reply.mjs')
-const { withoutQuote, excerptOf } = await import('../../ui/lib/chat/reply-quote.mjs')
+const { excerptOf, quoteShown, withoutQuote } = await import('../../ui/lib/chat/reply-quote.mjs')
 const { callReply } = await import('../../ui/lib/call/call-reply.mjs')
 const { t } = await import('../../ui/lib/i18n/t.mjs')
 warm.unmount()
@@ -49,6 +49,9 @@ test('#9068 寫壞的整段照文字顯示，一個字都不少', () => {
     兩題: `${BLOCK}\n${NEXT}`,
     選項太長: ask('哪個？', '甲'.repeat(81), '乙'),
     標記夾在句子裡: `寫法是 ${BLOCK}`,
+    題目裡又有標記: BLOCK.replace('要先修', '[ASN_ASK]\n要先修'),
+    選項看不見: ask('哪個？', '甲', '\u200b'),
+    題目看不見: ask('\u200b\u2060', '甲', '乙'),
   }
   for (const [name, text] of Object.entries(broken)) {
     assert.equal(splitChoice(text), null, name)
@@ -124,6 +127,39 @@ test('#9068 還沒選的時候按念出，題目和每個選項都念得到', as
   const speakApi = { state: { tts: { key: '', phase: 'idle', error: '' } }, speak: (_, text) => heard.push(text) }
   const p = open([them(LETTER)], { speakApi })
   try { await p.settle(); await p.m.trigger(p.m.find('.spk'), 'click'); assert.deepEqual(heard, [FULL]) } finally { p.m.unmount() }
+})
+
+test('#9068 複製、分享整則：標記拿掉，題目和選項都在', async () => {
+  const got = { copy: [], share: [] }
+  for (const key of ['copy', 'share']) {
+    const p = open([them(LETTER)])
+    try {
+      const clip = p.m.window.navigator.clipboard
+      if (clip) clip.writeText = async s => { got.copy.push(s) }
+      p.m.window.AsnAndroid = { vibrate() {}, shareText: s => { got.share.push(s); return '{"ok":true}' } }
+      await p.settle()
+      await p.m.trigger(p.m.find('.msgs .msg .m-body'), 'contextmenu')
+      await p.m.trigger(p.m.find(`.msg-menu-item[data-key="${key}"]`), 'click')
+      await p.settle()
+    } finally { p.m.unmount() }
+  }
+  assert.deepEqual(got, { copy: [FULL], share: [FULL] })
+})
+
+test('#9068 引用這一則：找得到原文，顯示的字不帶標記', () => {
+  const shown = quoteShown({ excerpt: excerptOf(LETTER) }, them(LETTER))
+  assert.equal(shown.found, true)
+  assert.ok(!shown.text.includes('ASN_ASK'), shown.text)
+})
+
+test('#9068 只顯示、收不到信的夥伴：看得到選項，按不下去', async () => {
+  const p = open([them(LETTER)], { friend: { ...PAL, receivable: false } })
+  try {
+    await p.settle()
+    assert.deepEqual(p.m.findAll('.ask-act button').map(b => b.disabled), [true, true])
+    await p.press('登入畫面')
+    assert.deepEqual(p.sent(), [])
+  } finally { p.m.unmount() }
 })
 
 test('#9068 核准信的三個按鈕照舊', async () => {
