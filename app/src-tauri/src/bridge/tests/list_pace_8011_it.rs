@@ -265,7 +265,7 @@ async fn _8860_門鈴斷了_群組清單照原間隔查_待辦照舊一起問() 
 }
 
 #[tokio::test]
-async fn _8860_每十分鐘補漏一次連續八十分鐘_開新夥伴與夥伴管理各問一兩次_平常各四十次() {
+async fn _8903_每十分鐘補漏一次連續八十分鐘_開新夥伴與夥伴管理都不自己問_平常各四十次() {
     let (desk, from) = Desk::told().await;
     desk.relay.link.polls.hasten(1000);
     let _ear = desk.relay.link.subscribe();
@@ -274,7 +274,7 @@ async fn _8860_每十分鐘補漏一次連續八十分鐘_開新夥伴與夥伴�
         desk.relay.link.waiting_heard(&crate::link_asks_tests::none_waiting());
     }
     let now = desk.asked();
-    assert!((1..=2).contains(&(now.launches - from.launches)) && (1..=2).contains(&(now.ops - from.ops)), "{from:?} → {now:?}");
+    assert!(now.launches == from.launches && now.ops == from.ops, "{from:?} → {now:?}");
 }
 
 #[tokio::test]

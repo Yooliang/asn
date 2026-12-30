@@ -87,7 +87,7 @@ pub fn ring_actions(ring: &Ring) -> Vec<BellAction> {
     }
 }
 
-fn screen_only(kind: &str) -> bool { matches!(kind, "roster" | "room" | "launchers" | "device_prefs" | "chat_pins" | "room_seen") }
+fn screen_only(kind: &str) -> bool { matches!(kind, "roster" | "room" | "launchers" | "device_prefs" | "chat_pins" | "room_seen" | "remote_update") }
 
 pub fn wakes_mail(ring: &Ring) -> bool {
     match ring {
@@ -599,12 +599,12 @@ pub(crate) mod tests {
         assert!(!ring_actions(&Ring::Bell(BellKind::Legacy)).contains(&WakeFpShow), "舊門鈴（每封信）不多打 fp_show_take");
         assert_eq!(bell_kind(&json!({"kind": "fp_show"})), BellKind::Scoped("fp_show".into()), "後台的門鈴只帶 kind");
         assert_eq!(ring_actions(&sc("something_new")), vec![EmitBell(Some("something_new".into())), WakeSecret, WakePerm, WakeTerm, WakeView, WakeAcctSwitch], "未知的 Scoped 全叫醒，不漏");
-        for k in ["mail", "roster", "room", "launchers", "device_prefs", "chat_pins", "room_seen"] {
+        for k in ["mail", "roster", "room", "launchers", "device_prefs", "chat_pins", "room_seen", "remote_update"] {
             let ring = Ring::Bell(bell_kind(&json!({ "kind": k })));
             assert_eq!(ring_actions(&ring), vec![EmitBell(Some(k.into()))], "{k} 只通知畫面，不叫醒其他領取（#4927、#8823）");
         }
         assert!(wakes_mail(&sc("mail")), "mail 要叫醒收信");
-        for k in ["roster", "launchers", "device_prefs", "chat_pins", "room_seen"] { assert!(!wakes_mail(&sc(k)), "{k} 不是信，不叫醒收信（#4927、#8823）") }
+        for k in ["roster", "launchers", "device_prefs", "chat_pins", "room_seen", "remote_update"] { assert!(!wakes_mail(&sc(k)), "{k} 不是信，不叫醒收信（#4927、#8823）") }
         assert_eq!(bridge_pull(&sc("mail")), BridgePull::MailOnly);
         assert_eq!(bridge_pull(&sc("room")), BridgePull::RoomOnly, "群組發言只拉群組，不連帶收信與待辦（#4927）");
         assert!(!wakes_mail(&sc("room")), "群組發言不是信，不叫醒收信（#4927）");

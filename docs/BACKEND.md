@@ -130,13 +130,14 @@ supabase/
 | `device_prefs`、`chat_pins` | 設備順序、對話釘選真的寫進去了；換機取代把舊的那台移出順序也算 | 本人登入的每一端，包括改的那一端 | `rev`：新的版次 | 手上的版次比較舊才拉 `account_device_prefs`、`account_chat_pins` |
 | `room_seen` | 本人用 `room_read` 把群組往後讀了 | 本人登入的其他端 | `room`；`read_seq`：讀到群組第幾則 | 不用拉。紅點只消到第 `read_seq` 則，後面還有新的要留著；先後不保證，取比較大的 |
 
-- **收得到的只有電腦、手機、網頁**，而且連上時在 `hello` 多帶了數字 `news: 1`。無畫面主機、雲端代理、停用的設備、登出或鎖住的網頁都不給；沒帶 `news` 的一個字都不送。電腦、手機（`link_run.rs`，只有 `kind` 是 `app` 才帶）、網頁（`web-link.mjs`）連上時帶 `news: 1`（#8823）；無畫面主機與雲端代理不帶。
+- **收得到的只有電腦、手機、網頁**，而且連上時在 `hello` 多帶了數字 `news`（電腦、手機帶 2，網頁帶 1）。無畫面主機、雲端代理、停用的設備、登出或鎖住的網頁都不給；沒帶 `news` 的一個字都不送。電腦、手機（`link_run.rs`，只有 `kind` 是 `app` 才帶）、網頁（`web-link.mjs`）連上時帶（#8823、#8901）；無畫面主機與雲端代理不帶。
 - **會漏，不補送**：這種框沒有下行序號、不存。斷線時、剛連上還沒打完招呼時、送不到時都會漏。端每次連上要把上面幾樣各拉一次，也要留低頻的保底詢問，不能整個拿掉。
 - 還不會通知的：一對一對話的已讀、發言時順便推進的已讀、成員還是設備代號的舊群組、只有「不開放開新夥伴的原因」變了。這些靠保底詢問。
 - 開關跟上面推下行同一組：`ASN_LINK_INTERNAL_SECRET`、`ASN_LINK_INTERNAL_URL` 都設，帳號旗標 `link_push` 也開。沒開時不多查資料庫。沒有自己的開關，所以旗標已經開的帳號，部署後就會開始查名單、叫 Worker。
 - 只從 `_shared/link_push.ts` 的 `pushNews` 送。有沒有變由資料庫函式說：`asn_relay_set_launcher`、`asn_account_device_prefs`、`asn_account_chat_pins` 真的寫了才回 `changed: true`，`asn_relay_group_read` 本人往後讀了才回 `seen_seq`；這兩個欄位不放進給用戶端的回應。
 - 給誰由 `public.asn_relay_link_news_nodes` 決定（唯讀），一次最多 200 台，最近上線的優先。整段在背景跑，查不到或送不到都不影響那次寫入。
-- 端怎麼接（#8823）：網頁 `link-core.mjs`、電腦 `link_core.rs` 收到 `t: "bell"` 時把合格的 `kind` 交出去，其他欄位（`rev`、`room`、`read_seq`）目前沒傳到畫面；畫面的 `bell-rooms.mjs` 用 `NEWS_KINDS` 把 `launchers`、`device_prefs`、`chat_pins` 轉成只重抓那一樣，`room_seen` 重抓群組清單；電腦的 `bell.rs` 讓這四種只叫畫面、不叫醒收信與待辦。`hello` 在 `link-core.mjs` 的 `greeting` 與 `link_core.rs` 的 `with_news`。
+- 端怎麼接（#8823）：網頁 `link-core.mjs`、電腦 `link_core.rs` 收到 `t: "bell"` 時把合格的 `kind` 交出去，其他欄位（`rev`、`room`、`read_seq`）目前沒傳到畫面；畫面的 `bell-rooms.mjs` 用 `NEWS_KINDS` 把 `launchers`、`device_prefs`、`chat_pins`、`remote_update` 轉成只重抓那一樣，`room_seen` 重抓群組清單；電腦的 `bell.rs` 讓這五種只叫畫面、不叫醒收信與待辦。`hello` 在 `link-core.mjs` 的 `greeting` 與 `link_core.rs` 的 `with_news`。
+- **第 2 級（#8901）**：電腦、手機多收 `remote_update`，網頁跟第 1 級一樣。`node_update_status` 的回應帶 `tells: true` 時，電腦才把「遠端更新狀態」從每五分鐘問一次放慢到兩小時一次。這一欄由 `link_push.ts` 的 `newsReaches` 決定：開關開著，而且查得到至少一台收得到的設備。部署先 Worker 再 relay 函式，順序弄反時，更新要求的通知會漏，靠兩小時保底補上。
 - **已經有端在用的級數不能再加種類**：新種類一律在 Worker 的 `LINK_NEWS` 開新級數，舊的那一列留著，先部署 Worker，端再報新的級數。端報的級數比 Worker 認得的高時，照認得的最高一級給。
 - 部署順序：先套 migration（`20261229140000_link_news.sql`），再部署 Worker，最後發 relay 函式。順序弄反也不會壞，只是每次通知多一行記錄：Worker 還沒更新是 `link_internal news rejected 400`，migration 還沒套是 `link_push news_failed`。
 - 退回：先退 relay 函式，再跑 `supabase/rollback/20261229140000_link_news_down.sql`，Worker 可以不退。回復檔會把五支函式整支換回這一版之前的樣子，之後若有別的 migration 改過同一支，先看過再跑。
@@ -183,11 +184,21 @@ migration `20261219130000_presence_channel_policy.sql` 在 `realtime.messages` �
 - 開關有兩道：後台的 `ASN_LINK_UPLINK_SECRET`；Worker 的同名機密加 `ASN_LINK_UPLINK_ENABLED` 恰好為 `1`。後台沒設時不認這個標頭，連線憑證也不多帶金鑰標記。雲端代理沒有自己的上行旗標：這兩道一開，設了 `ASN_CLOUD_LINK=1` 而且範本是 0.4.26 以後的就會跟著走上行（#6206）。
 - 部署順序：migration、Edge、Worker，最後才設機密與旗標（先後台、再 Worker）。
 
+### 常駐層：斷線就算離線（#8822）
+
+說好十分鐘才回報一次的端，連線斷了就不能再等有效期過完。常駐物件發現一台的連線斷了、一分鐘內沒接回，就打一次 `link_gone`（POST），後台把那台的有效期收回，回到最後一次回報後五分鐘的規則；最後一次回報已經超過五分鐘的，當下就算離線。
+
+- 只收常駐層：憑證放在 `x-asn-link-gone`，用 `ASN_LINK_INTERNAL_SECRET` 簽、綁帳號與內文、三十秒內有效，用途是 `link-gone`，別種內部憑證不能拿來用。不過一律回 401，後台沒設這把機密也是 401。邏輯在 `_shared/link_gone.ts`，驗憑證跟上行共用 `_shared/link_uplink.ts` 的 `readLinkClaims`。
+- 內文 `{ v: 1, nodes: [{ node, at_ms }] }`，一次最多 200 台；帳號只看憑證，不看內文。
+- 資料庫函式 `public.asn_relay_link_gone`（`20261230062000_link_gone.sql`）只清 `live_until`，不改狀態、不改回報時間。斷線時間之後又回報過的那台不動，所以改走 HTTPS 的端不會被誤判。
+- 沒有帶有效期的端（舊版）本來就是五分鐘，不受影響。這一步不敲名單鈴（有效期自己過完也不敲），別台下一次拿名單才看到。
+- 部署順序：migration、Edge、Worker，最後才是會帶十分鐘的用戶端（#8823）。Worker 先上也不會壞：舊後台回 4xx，Worker 不再試，那台照原本的有效期離線。回復檔 `supabase/rollback/20261230062000_link_gone_down.sql` 只拿掉這支函式；退版先退 Worker。
+
 ### 選用的環境變數（Edge Function secrets）
 
 `ASN_LINK_UPLINK_SECRET`：認常駐層轉來的上行請求（見上一節）。跟 Worker 那邊同名同值，至少 32 個隨機字元，不跟其他常駐層機密共用；沒設就是關。
 
-`ASN_LINK_INTERNAL_SECRET`、`ASN_LINK_INTERNAL_URL`：叫常駐層推下行與撤銷連線（見上一節）。機密跟 Worker 那邊同名同值，網址是 `https://relay.myasn.app/link/internal`；沒設就是關，任一個沒設時電腦領憑證不帶 `push`、網頁也不連（#6187）。
+`ASN_LINK_INTERNAL_SECRET`、`ASN_LINK_INTERNAL_URL`：叫常駐層推下行與撤銷連線（見上面「推下行與撤銷連線」）；同一把機密也用來認常駐層回報的斷線（見上面「斷線就算離線」）。機密跟 Worker 那邊同名同值，網址是 `https://relay.myasn.app/link/internal`；沒設就是關，任一個沒設時電腦領憑證不帶 `push`、網頁也不連（#6187）。
 
 `ASN_EDGE_TTS_URL`、`ASN_EDGE_TTS_SECRET`：念出訊息（見上）。
 

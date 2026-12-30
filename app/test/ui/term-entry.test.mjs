@@ -107,7 +107,7 @@ test('聊天頁接線：輸入框旁沒有終端圖示，入口只在上面那�
   const pane = jsSource('ui/lib/chat/chatpane.mjs')
   assert.ok(!pane.includes('看終端畫面'), '輸入框旁的終端圖示拿掉了')
   assert.match(pane, /<action-bar [^>]*:term="termBar"[^>]*@term="toggleTerm"/)
-  assert.match(pane, /: \{ ready: canTermView\.value, on: termShown\.value, stuck: props\.friend\?\.status === 'offline' && Boolean\(stuckCode\.value\), waiting: /, '本機的夥伴：第 2 格照舊是「終端」（別台電腦的夥伴走 REMOTE_LABEL，字也是「終端」）')
+  assert.match(pane, /: \{ ready: canTermView\.value, on: termShown\.value, stuck: props\.friend\?\.status === 'offline' && Boolean\(stuckCode\.value\), \.\.\.\(viewWhy\.value \? \{ why: viewWhy\.value \} : \{\}\), waiting: /, '本機的夥伴：第 2 格照舊是「終端」（別台電腦的夥伴走 REMOTE_LABEL，字也是「終端」）')
   assert.match(pane, /<term-view v-if="termShown" /)
   assert.match(pane, /const canTermView = computed\(\(\) => termEntryView\.value\.term\)/, '入口看「在不在服務裡」')
   assert.match(pane, /askTermService\(props\.termViewApi, termPartnerId\.value\)/)
