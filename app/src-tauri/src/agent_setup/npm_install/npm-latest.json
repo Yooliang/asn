@@ -1,0 +1,44 @@
+{
+ "@earendil-works/pi-coding-agent": {
+  "name": "@earendil-works/pi-coding-agent",
+  "version": "1.12.0",
+  "engines": {
+   "node": ">=22.19.0"
+  },
+  "dist": {
+   "integrity": "sha512-DI7YaoRnLoudJD1Foj+eN1aqTuXowMkM8Biix+IAstlSNPOMSdcESqQO8/YGLenf/JZOBzt5Cgc4FZs+ZANtXQ==",
+   "tarball": "https://registry.npmjs.org/@earendil-works/pi-coding-agent/-/pi-coding-agent-1.12.0.tgz",
+   "signatures": [
+    {
+     "sig": "MEQCIBjjeO4Y2J9boqDYhgbkvF1JCXeDM3nJt89vgZJHfnyIAiBZBEp6Vq0MqPGayfADCjYeflDQW/I2u3Nq7fuxITCgPA==",
+     "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U"
+    },
+    {
+     "sig": "MEQCIAMZUqIPOkVSjRXBU0MGudhIiXHJWAlBXFpitGu7SRmCAiAv6oPK02pjrCsxELzdjV0wNDHp8d009bJGttnH2PllbA==",
+     "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U"
+    }
+   ]
+  }
+ },
+ "@deepseek-ai/dsh": {
+  "name": "@deepseek-ai/dsh",
+  "version": "0.4.0-rc.2",
+  "engines": {
+   "node": "^24.22.3 || >=26.13.1"
+  },
+  "dist": {
+   "integrity": "sha512-n5YMXGD3N7V6EtogLmrHo7zGZvLMU6NbLnDn5yFBEaZAyGocSGbWIiLa/Yr0mksP9BAbniGJtEMszHIwIQPNyg==",
+   "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh/-/dsh-0.4.0-rc.2.tgz",
+   "signatures": [
+    {
+     "sig": "MEYCIQD6gsURTwjoLpzamubNMJAyVo8n8mScJnCVDFnaUDnivQIhALD8t3Jrr3qTVRtgQk1hARpFUK+3jRQDn0bKvqT9tg35",
+     "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U"
+    },
+    {
+     "sig": "MEUCIBDmspNMtNxgXSK5vyAqjVEljT4QScgiCIWUpzfrqDbOAiEA+prMk5SFP4VHe4TK8wAlKIZpm6i5ppjDw200N8XDPsc=",
+     "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U"
+    }
+   ]
+  }
+ }
+}
