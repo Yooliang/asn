@@ -176,7 +176,8 @@ pub fn send_args(input: &Value, work: &Path) -> R<Vec<String>> {
         id => argv.extend(["--reply-to".to_string(), id.to_string()]),
     }
     for f in input.get("files").and_then(Value::as_array).into_iter().flatten() {
-        argv.extend(["--file".to_string(), inside(work, f.as_str().unwrap_or(""))?]);
+        let name = f.as_str().filter(|n| !n.trim().is_empty()).ok_or_else(|| Fail::new(1, crate::i18n::text("zh-Hant", "codex_mail.no_file", &[("file", &f.to_string())])))?;
+        argv.extend(["--file".to_string(), inside(work, name)?]);
     }
     Ok(argv)
 }
