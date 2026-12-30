@@ -8,7 +8,7 @@ import { opShare } from './op-share.mjs'
 import { closedOnRoster } from './roster-look.mjs'
 import { PARTNER_NAME_MAX } from './partner-name.mjs'
 import { launchersErrorText } from '../launch/launcher-poll.mjs'
-import { ADOPT_ACK, PI_ADOPT_ACK, LOST_TEXT, INTERRUPT_OP, NEW_CHAT_OP, OP_LABEL, OP_POLL_MS, OP_PROGRESS_TEXT, PI_MODEL_PICK_ERR, PI_MODEL_REMOTE_NOTE, SELF_PULL_LABEL, buildOpRequest, dialogEngine, infoRows, isRetryUseless, opAsk, opErrorText, opFormError, opNotSentView, opProgressView, piModelChoices, sameAsk, selfPullPid } from './partner-ops.mjs'
+import { ADOPT_ACK, PI_ADOPT_ACK, LOST_TEXT, INTERRUPT_OP, NEW_CHAT_OP, OP_LABEL, OP_POLL_MS, OP_PROGRESS_TEXT, PI_MODEL_PICK_ERR, PI_MODEL_REMOTE_NOTE, SELF_PULL_LABEL, buildOpRequest, dialogEngine, isLocalOp, infoRows, isRetryUseless, opAsk, opErrorText, opFormError, opNotSentView, opProgressView, piModelChoices, sameAsk, selfPullPid } from './partner-ops.mjs'
 import { cleanPiModels } from '../launch/pi-models.mjs'
 import { runArchive } from './archive.mjs'
 import { MODEL_NOTE, clearRun, moveRun, opLineNote, runBanner, runFor, setRun } from '../mobile/mobile-ops.mjs'
@@ -22,8 +22,8 @@ import { t } from '../i18n/t.mjs'
 const errText = e => String(e?.message ?? e ?? '').replace(/\s+/g, ' ').trim().slice(0, 80) || '原因不明'
 const rawText = e => String(e?.message ?? e ?? '').trim() || '原因不明'
 
-export async function loadOpsContext(api) {
-  const out = { machines: {}, loaded: false, signedIn: null, checking: false, authError: '', loadError: '', webShell: isWeb }
+export async function loadOpsContext(api, selfNode = '') {
+  const out = { machines: {}, loaded: false, signedIn: null, checking: false, authError: '', loadError: '', webShell: isWeb, selfNode, localOps: typeof api?.partnerOpLocal === 'function' }
   try {
     const st = await api.authStatus?.()
     if (st && typeof st.signed_in === 'boolean') out.signedIn = st.signed_in
@@ -45,8 +45,9 @@ async function stillGoing(sent, op, readRow, now, onlyFollow) {
   return row && !opProgressView(row, { op, sentAt: sent.sentAt, now: now() }).done ? { ...sent, row } : null
 }
 
-export async function runPartnerOp(api, friend, op, input, { onUpdate = () => {}, cancelled = () => false, now = Date.now, sleep = ms => new Promise(r => setTimeout(r, ms)), pollMs = OP_POLL_MS, follow = null, onSend = () => {}, onlyFollow = false, handing = () => false } = {}) {
-  const readRow = async id => ((await api.partnerOps([id]))?.ops ?? []).find(o => o?.id === id)
+export async function runPartnerOp(api, friend, op, input, { onUpdate = () => {}, cancelled = () => false, now = Date.now, sleep = ms => new Promise(r => setTimeout(r, ms)), pollMs = OP_POLL_MS, follow = null, onSend = () => {}, onlyFollow = false, handing = () => false, selfNode = '' } = {}) {
+  const local = isLocalOp(friend, op, { selfNode, localOps: typeof api?.partnerOpLocal === 'function' })
+  const readRow = async id => id.startsWith('local-') && typeof api.partnerOpLocalStatus === 'function' ? api.partnerOpLocalStatus(id) : ((await api.partnerOps([id]))?.ops ?? []).find(o => o?.id === id)
   const before = follow ? await stillGoing(await follow(), op, readRow, now, onlyFollow) : null
   if (onlyFollow && !before) return null
   const wanted = opAsk(friend, op, input), ask = before ? before.ask : wanted
@@ -54,7 +55,7 @@ export async function runPartnerOp(api, friend, op, input, { onUpdate = () => {}
   const sentAt = before?.sentAt ?? now()
   let id = before?.opId ?? ''
   onSend(id, sentAt, ask)
-  if (!before) try { id = (await sendPartnerOp(buildOpRequest(friend, op, input), body => api.partnerOp(body)))?.id ?? '' } catch (e) {
+  if (!before) try { id = (local ? await api.partnerOpLocal({ ...buildOpRequest(friend, op, input), name: friend.agent }) : await sendPartnerOp(buildOpRequest(friend, op, input), body => api.partnerOp(body)))?.id ?? '' } catch (e) {
     console.info('[ASN] 夥伴操作送出失敗', op, rawText(e))
     const v = failView(opErrorText(e, { handing: handing() }))
     if (isRetryUseless(e)) v.noRetry = true
@@ -111,7 +112,7 @@ const bumpHanding = (id, delta, handing) => {
 export const pageFlights = new Map()
 let flightSerial = 0
 
-export function createOpRunner({ api, state, flights = new Map(), share = flights === pageFlights ? opShare : null, onDone = () => {}, onRecord = () => {}, failInBar = null, run = runPartnerOp, setTimer = (f, ms) => setTimeout(f, ms), clearTimer = t => clearTimeout(t), now = Date.now } = {}) {
+export function createOpRunner({ api, state, selfNode = () => '', flights = new Map(), share = flights === pageFlights ? opShare : null, onDone = () => {}, onRecord = () => {}, failInBar = null, run = runPartnerOp, setTimer = (f, ms) => setTimeout(f, ms), clearTimer = t => clearTimeout(t), now = Date.now } = {}) {
   if (state) state.handing = sharedHanding
   const barOk = (friend, op) => typeof failInBar === 'function' && !PAGE_ONLY_OPS.includes(op) && failInBar(friend, op) === true
   const reqs = new Map()
@@ -204,7 +205,7 @@ export function createOpRunner({ api, state, flights = new Map(), share = flight
     const tell = share && !PAGE_ONLY_OPS.includes(op) ? e => share.tell({ friendId: id, what: op, ...e }) : null
     const across = tell ? { follow: from ? async () => from : share.find(id, op) ? () => share.sentOne(id, op) : null, onSend: (x, sentAt, ask) => { opId = x; tell({ opId, sentAt, ask }) }, onlyFollow: Boolean(from) } : {}
     const handing = () => op === 'handover' || Boolean(state.handing?.[id]) || Boolean(share?.find(id, 'handover')?.opId)
-    try { v = await run(api, friend, op, input, { onUpdate: put, handing, ...across }) } finally {
+    try { v = await run(api, friend, op, input, { onUpdate: put, handing, selfNode: typeof selfNode === 'function' ? selfNode() : selfNode, ...across }) } finally {
       if (op === 'handover') bumpHanding(id, -1, state.handing)
       tell?.({ opId, done: true })
     }

@@ -61,7 +61,7 @@ impl PartnerOps {
 
     fn with_pi_queue(&self, change: impl FnOnce(&mut Vec<Queued>) -> bool) -> bool {
         static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
-        let Some(file) = self.env.handover_record().map(|f| f.with_file_name(QUEUE_FILE)) else { return false };
+        let Some(file) = self.env.pi_queue_file() else { return false };
         let _held = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
         let mut all = load(&file);
         if !change(&mut all) {

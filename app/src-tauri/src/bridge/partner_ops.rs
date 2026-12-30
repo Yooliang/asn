@@ -144,7 +144,9 @@ pub(crate) trait OpsEnv: Send + Sync {
     fn handover_record(&self) -> Option<PathBuf> {
         None
     }
-    /// 放換班接到一半紀錄（`bridge::handover_next`，#3070）的資料夾，開機接回讀同一個；本機發起的交接也要記
+    fn pi_queue_file(&self) -> Option<PathBuf> {
+        self.handover_record().map(|f| f.with_file_name(pi_queue::QUEUE_FILE))
+    }
     fn handover_next_dir(&self) -> Option<PathBuf> {
         None
     }
@@ -583,7 +585,7 @@ pub(crate) struct PartnerOps {
     results: Arc<super::result_outbox::ResultOutbox>,
     handed: crate::handed::Handed,
     log: Arc<BridgeLog>,
-    pi_queue: Mutex<pi_queue::Watch>,
+    pi_queue: Arc<Mutex<pi_queue::Watch>>,
     corr: CorrLog,
     handoff_dir: PathBuf,
     env: Arc<dyn OpsEnv>,
@@ -593,42 +595,26 @@ pub(crate) struct PartnerOps {
     off: AtomicBool,
     warned: AtomicBool,
     seen: Mutex<crate::key_tables::RequestIdSet>,
-    /// 正在處理操作的夥伴（鍵是夥伴代號，見 `lock_key`；名字或對照表怎麼變都是同一把）
     inflight: Mutex<crate::key_tables::PartnerIdSet>,
-    /// 正在等前任寫交接的夥伴（鍵同 `inflight`，本機副本和原本那份共用）：這時本人按「關閉」要放行，才有「先關掉」的出口（#1908）
     handing: Arc<Mutex<crate::key_tables::PartnerIdSet>>,
-    /// 從信件來的 /指令：信件編號 → 是否已做完（做完才可以重 ack；做到一半的信再看到不能再執行）
     cmds: Mutex<crate::key_tables::MailIdTable<bool>>,
-    /// 夥伴目錄（跟收發橋同一份，只讀）：帶代號的操作靠它認人；沒接上收發橋就沒有
     directory: Mutex<Option<crate::partner::directory::PartnerDirectory>>,
-    /// 收發室管理的 ACP 工作者（沒載入 ACP 引擎＝None）
     acp: Mutex<Option<Arc<dyn AcpAdmin>>>,
-    /// grok 的資料夾（~/.grok）：接手時只讀裡面的使用中對話登記與 sessions 的資料夾名稱。沒設＝不能接手
     grok_home: Mutex<Option<PathBuf>>,
-    /// 本人（從手機或電腦名單）下令關掉、也真的關掉了的視窗名字：收發室每輪取走，從「認得的夥伴」存檔拿掉，重開機後就不會接回（見 core/archive_sync.rs）
     closed: Mutex<Vec<String>>,
-    /// 喚醒目錄沒有列的離線夥伴時，開窗前登記的「對話 → 代號」：收發橋每輪認人之前取走、寫進夥伴目錄（見 partner_ops/inherit.rs，#2706）
-    /// 本機副本（`local_twin`）和原本那份共用同一個清單：收發橋只讀原本那份
     inherits: Arc<Mutex<Vec<(crate::partner::id::SessionId, PartnerId)>>>,
-    /// 手機開新夥伴時預留編號的那幾段對話（見 partner_ops/launch_inherit.rs，#2903）：收發橋取走後等視窗帶著它出現，期間不替新視窗向後台要號
     launch_armed: Mutex<Vec<crate::partner::id::SessionId>>,
-    /// 壓縮 N 次自動交接的巡檢狀態（#1852，見 partner_ops/compact.rs）
     compact: Mutex<compact::CompactState>,
-    /// 以前的程序留下的遠端換班回報到哪了（#2284，見 partner_ops/restart_left.rs）
     record_left: Mutex<restart_left::Record>,
+    local_jobs: Arc<Mutex<Vec<local_op::LocalJob>>>,
 }
 
-/// 記著還沒被收發室取走的關閉名字最多幾個（收發室不在時不會無限長大）
 const CLOSED_MAX: usize = 200;
 
-/// 同一位夥伴同時只處理一個操作：這一次輪到了沒有（#2498 3c-2、#2479）
 #[derive(Debug, PartialEq, Eq)]
 enum Turn {
-    /// 輪到了，做完要放掉
     First,
-    /// 前面還有一件，但換班正在等前任寫交接、這次是本人按的「關閉」：放行（#1908）；不佔位，也不用放掉
     CloseDuringHandoff,
-    /// 前面還有一件，請稍後再試
     Busy,
 }
 
@@ -704,6 +690,8 @@ mod takeover_perm;
 pub(crate) use self::takeover::{takeover, takeover_look, TakeoverLookReq, TakeoverReq};
 mod engine_ops;
 mod dispatch;
+mod local_op;
+pub(crate) use self::local_op::LocalOpReq;
 mod mod_ops;
 pub(crate) use self::mod_ops::ask_id;
 mod basic_ops;

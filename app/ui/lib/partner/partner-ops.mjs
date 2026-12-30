@@ -17,6 +17,8 @@ export const OPS = ['info', 'rename', 'model', 'close', 'handover', 'resume', 'r
 export const ONLINE_OPS = ['info', 'rename', 'model', 'close', 'handover']
 export const ACP_OPS = ['info', 'rename', 'model', 'close', 'restart', 'handover', 'interrupt', 'new_chat']
 export const ACP_STOPPED_OPS = ['info', 'restart']
+export const LOCAL_OPS = ['rename', 'close', 'handover', 'resume']
+export const isLocalOp = (friend, op, ctx = {}) => ctx.localOps === true && Boolean(ctx.selfNode) && friend?.node === ctx.selfNode && LOCAL_OPS.includes(op) && !isProcessEntry(friend)
 export const OP_LABEL = { info: '詳情', rename: '改名', model: '切換模型', close: '關閉視窗', handover: '換班接手', resume: '喚醒', restart: '重開', get [INTERRUPT_OP]() { return t('partner.interrupt') }, get [NEW_CHAT_OP]() { return t('partner.new_chat') } }
 export const NOTE_MAX = 1000
 export const OP_TEXT = Object.freeze({ unknownOp: '不認得這個操作', noteTooLong: `補充的話最多 ${NOTE_MAX} 字` })
@@ -114,7 +116,7 @@ const NON_AI_KINDS = new Set(['owner', 'person', 'human', 'phone', 'mobile', 'an
 const CLOUD_ENGINES = new Set(['cloud', 'cloud-agent'])
 const ACP_ENGINES = new Set(['gemini', 'agy', 'antigravity', 'acp'])
 
-export const initialOpsCtx = () => ({ machines: {}, loaded: false, signedIn: null, checking: true, authError: '', loadError: '' })
+export const initialOpsCtx = () => ({ machines: {}, loaded: false, signedIn: null, checking: true, authError: '', loadError: '', selfNode: '', localOps: false })
 
 export function loginBlock(ctx = {}) {
   if (ctx.signedIn === false) return REASON.needLogin
@@ -249,6 +251,7 @@ function unpairedReason(key, friend, ctx) {
 }
 
 function gateReason(key, friend, ctx) {
+  if (isLocalOp(friend, key, ctx)) return ''
   if (key === 'rename' && ctx.webShell === true) return REASON.webRename
   if (loginBlock(ctx)) return loginBlock(ctx)
   if (ctx.supported === false) return REASON.unsupported
@@ -272,8 +275,8 @@ export function closedWhy(machine) {
   return closedReasonOf(machine, REASON.closed)
 }
 
-// 離線 Claude 視窗的「喚醒」：要有登入、電腦在線且開放遠端管理
 function resumeReason(friend, ctx) {
+  if (isLocalOp(friend, 'resume', ctx)) return ''
   const machine = ctx.machines?.[friend.node]
   if (loginBlock(ctx)) return loginBlock(ctx)
   if (ctx.supported === false) return REASON.unsupported
