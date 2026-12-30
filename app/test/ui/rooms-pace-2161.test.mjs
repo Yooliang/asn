@@ -83,7 +83,7 @@ test('群組清單定時查詢接線：名單視窗交進 rosterScreen 與 5 分
   const pace = line(coreRoster, 'export const roomsPace')
   assert.ok(pace.includes('rosterScreen.refresh()') && pace.includes('rosterScreen.visible()'), 'shown 取自 rosterScreen')
   assert.ok(pace.includes('const ms = roomFails > 0 ? 60_000 : listPace.ms(60_000)') && pace.includes('soonerAfterFails(roomFails, ms)'), '看得到時兩次定時抓取至少隔一分鐘，門鈴重抓抵扣地板')
-  assert.ok(pace.includes('hiddenMs: () => (hub.anyUnread() ? 60_000 : listPace.floor(5 * 60_000))'), '藏起來 5 分鐘（補漏模式跟著放慢，#8823），有群組未讀時一分鐘')
+  assert.ok(pace.includes('hiddenMs: () => listPace.hidden(hub.anyUnread() ? 60_000 : listPace.floor(5 * 60_000))'), '藏起來 5 分鐘（補漏模式跟著放慢，#8823），有群組未讀時一分鐘')
   const timer = line(tabsPrefs, 'setInterval(() => void roomsPace.tick')
   assert.ok(timer.includes('10_000'), '定時器切細，抵扣後最晚約 65 秒補抓')
   assert.ok(!tabsPrefs.includes("refreshRooms('timer')"), '計時器不再直接呼叫 refreshRooms')
