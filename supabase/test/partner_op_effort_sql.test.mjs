@@ -32,7 +32,10 @@ async function rig(applied = true) {
     return one(db, `public.asn_relay_partner_op(${keys.map((k, i) => `${k} => $${i + 1}`).join(', ')})`, keys.map(k => args[k]))
   }
   const take = () => one(db, 'public.asn_relay_partner_op_pending($1)', [PC2])
-  const takeAgain = () => one(db, 'public.asn_relay_partner_op_pending(p_node => $1, p_again => true)', [PC2])
+  const takeAgain = async () => {
+    await db.exec('select pg_sleep(0.002)')
+    return one(db, 'public.asn_relay_partner_op_pending(p_node => $1, p_again => true)', [PC2])
+  }
   const over = () => db.exec("update relay.partner_ops set status = 'ok', done_at = now()")
   return { db, bodies, send, take, takeAgain, over }
 }
