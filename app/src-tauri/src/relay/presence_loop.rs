@@ -62,6 +62,7 @@ where
             continue;
         };
         let mut due = tokio::time::Instant::now() + live;
+        let mut look = tokio::time::Instant::now() + every;
         loop {
             tokio::select! {
                 _ = tokio::time::sleep_until(due) => match (r.presence_covered_after(due - live), r.presence_live_wait()) {
@@ -73,8 +74,11 @@ where
                 _ = pace.turned() => if !r.presence_live_wanted() && !r.presence_front_calm() {
                     break;
                 },
-                _ = tokio::time::sleep(every) => if r.presence_outdated() {
-                    break;
+                _ = tokio::time::sleep_until(look) => {
+                    if r.presence_outdated() || (r.presence_live_wait().is_none() && !r.presence_front_calm()) {
+                        break;
+                    }
+                    look = tokio::time::Instant::now() + every;
                 },
             }
         }

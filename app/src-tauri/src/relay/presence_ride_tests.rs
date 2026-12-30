@@ -176,3 +176,25 @@ async fn _8823_補漏在路上時狀態或名字改了_補漏的舊內容後到_
         h.abort();
     }
 }
+
+#[tokio::test(start_paused = true)]
+async fn _8823_補漏帶了在線回報_後台收了但沒給有效期_回到每分鐘報() {
+    let (r, calls, h) = riding().await;
+    let _ = r.resume_asking("resume", Some(json!({}))).unwrap();
+    r.resume_heard("resume", &Ok(json!({"v": 1, "presence": {"ok": true}})));
+    tokio::time::sleep(Duration::from_secs(290)).await;
+    assert!(reports(&calls) >= 2, "後台那邊只剩五分鐘，不能等到第十分鐘才報");
+    h.abort();
+}
+
+#[tokio::test(start_paused = true)]
+async fn _8823_門鈴每半分鐘斷一次接一次_改了名字還是一分鐘內報() {
+    let (r, calls, h) = riding().await;
+    *r.window.lock().unwrap() = "小希".into();
+    for i in 0..4 {
+        r.link.polls.bell(i % 2 == 0);
+        tokio::time::sleep(Duration::from_secs(30)).await;
+    }
+    assert_eq!(reports(&calls), 2);
+    h.abort();
+}
