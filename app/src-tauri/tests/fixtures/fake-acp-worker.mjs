@@ -25,8 +25,7 @@ const holding = []
 let nextReq = 500
 const models = (process.env.FAKE_ACP_MODELS || '').split(',').filter(Boolean)
 let curModel = models[0] || ''
-const limits = (process.env.FAKE_ACP_LIMITS || '').split(',').filter(Boolean).map(Number)
-const modelsField = () => models.length ? { models: { availableModels: models.map((id, i) => ({ modelId: id, name: id.toUpperCase(), ...(i in limits ? { _meta: { totalContextTokens: limits[i] } } : {}) })), currentModelId: curModel } } : {}
+const modelsField = () => models.length ? { models: { availableModels: models.map(id => ({ modelId: id, name: id.toUpperCase() })), currentModelId: curModel } } : {}
 
 const rl = readline.createInterface({ input: process.stdin })
 rl.on('line', line => {
@@ -179,7 +178,5 @@ async function prompt(m) {
   if (/@@LATE\s/.test(body)) await new Promise(r => setTimeout(r, 600))
   if (t0) say(sid, promptId, reply)
   else out({ method: 'session/update', params: { sessionId: sid, update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: reply } } } })
-  const turnTokens = process.env.FAKE_ACP_TURN_TOKENS
-  const meta = { ...(t0 ? { promptId } : {}), ...(turnTokens ? { totalTokens: Number(turnTokens) } : {}) }
-  out({ id: m.id, result: { stopReason: 'end_turn', ...(Object.keys(meta).length ? { _meta: meta } : {}) } })
+  out({ id: m.id, result: { stopReason: 'end_turn', ...(t0 ? { _meta: { promptId } } : {}) } })
 }
