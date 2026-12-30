@@ -97,7 +97,7 @@ test('#8930 讀不出來、放太久、一小時問太多次、內容不對', { 
   await db.exec("update relay.screen_reads set expires_at = now() - interval '1 second'")
   assert.deepEqual((await take(db)).asks, [])
   assert.deepEqual(await get(db, late.id), { ok: true, status: 'failed' })
-  for (const bad of [{ hash: 'x' }, { screen: [] }, { screen: { text: '長'.repeat(9000) } }]) assert.equal((await ask(db, bad)).error, 'bad_request')
+  for (const bad of [{ hash: 'x' }, { screen: [] }, { screen: { text: '長'.repeat(11000) } }]) assert.equal((await ask(db, bad)).error, 'bad_request')
   for (let i = 2; i < 30; i++) {
     assert.ok((await ask(db)).id, String(i))
     await db.exec('delete from relay.screen_reads')

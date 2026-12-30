@@ -8,7 +8,7 @@ const me = { id: "wrk9b2" };
 const SCREEN = { text: "Do you want to proceed?", options: [{ n: 1, label: "Yes" }, { n: 2, label: "No" }], lang: "zh-Hant" };
 const READING = { plain: "它問要不要繼續", options: [{ n: 1, plain: "繼續" }] };
 
-function mk(data: Record<string, unknown>) {
+function mk(data: Record<string, unknown> | null) {
   const calls: { fn: string; args: Record<string, unknown> }[] = [];
   const rung: unknown[] = [];
   const deps = {
@@ -30,8 +30,8 @@ Deno.test("#8930 請別台讀：只留認得的欄位，敲那一台的門鈴，
 });
 
 Deno.test("#8930 請別台讀：格式不對一律不收，不碰資料庫", async () => {
-  const bad = [null, [], { ...SCREEN, text: " " }, { ...SCREEN, text: "長".repeat(6001) }, { ...SCREEN, lang: "a b" }, { ...SCREEN, options: [] }, { ...SCREEN, options: [SCREEN.options[0], SCREEN.options[0]] }, { ...SCREEN, options: [{ n: 0, label: "x" }] }, { ...SCREEN, options: [{ n: 1, label: " " }] }];
-  for (const screen of bad) assertEquals(parseAskedScreen(screen), null, JSON.stringify(screen)?.slice(0, 40));
+  const bad: unknown[] = [null, [], { ...SCREEN, text: " " }, { ...SCREEN, text: "長".repeat(8001) }, { ...SCREEN, lang: "a b" }, { ...SCREEN, options: [] }, { ...SCREEN, options: [SCREEN.options[0], SCREEN.options[0]] }, { ...SCREEN, options: [{ n: 0, label: "x" }] }, { ...SCREEN, options: [{ n: 1, label: " " }] }];
+  for (const screen of bad) assertEquals(parseAskedScreen(screen as Record<string, unknown>), null, JSON.stringify(screen)?.slice(0, 40));
   const m = mk({ ok: true });
   assertEquals((await handleScreenReadAction(m.deps, me, "screen_read_ask", { hash: "x", screen: SCREEN })).status, 400);
   for (const action of ["screen_read_answer", "screen_read_get"]) assertEquals((await handleScreenReadAction(m.deps, me, action, { id: "x", reading: READING })).status, 400);

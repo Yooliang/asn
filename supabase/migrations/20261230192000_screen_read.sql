@@ -8,7 +8,7 @@ create table if not exists relay.screen_reads (
   reader text not null references relay.nodes(id) on delete cascade,
   hash text not null check (hash ~ '^[0-9a-f]{64}$'),
   status text not null default 'waiting' check (status in ('waiting', 'taken', 'ready', 'failed')),
-  screen jsonb check (screen is null or (jsonb_typeof(screen) = 'object' and octet_length(screen::text) <= 24000)),
+  screen jsonb check (screen is null or (jsonb_typeof(screen) = 'object' and octet_length(screen::text) <= 32000)),
   reading jsonb check (reading is null or (jsonb_typeof(reading) = 'object' and octet_length(reading::text) <= 8000)),
   created_at timestamptz not null default now(),
   expires_at timestamptz not null default now() + interval '1 minute',
@@ -68,7 +68,7 @@ declare
   v_id uuid;
   v_n int;
 begin
-  if p_node is null or p_hash is null or p_hash !~ '^[0-9a-f]{64}$' or p_screen is null or jsonb_typeof(p_screen) <> 'object' or octet_length(p_screen::text) > 24000 then
+  if p_node is null or p_hash is null or p_hash !~ '^[0-9a-f]{64}$' or p_screen is null or jsonb_typeof(p_screen) <> 'object' or octet_length(p_screen::text) > 32000 then
     return jsonb_build_object('error', 'bad_request');
   end if;
   delete from relay.screen_reads where expires_at <= now();

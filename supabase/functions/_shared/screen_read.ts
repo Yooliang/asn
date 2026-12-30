@@ -8,8 +8,8 @@ export type ScreenReadDeps = {
 };
 export type AskedScreen = { text: string; options: { n: number; label: string }[]; lang: string };
 
-export const SCREEN_TEXT_MAX = 6000;
-const LABEL_MAX = 200;
+export const SCREEN_TEXT_MAX = 8000;
+const LABEL_MAX = 220;
 const OPTIONS_MAX = 9;
 const LANG_RE = /^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8}){0,2}$/;
 const BELL = { kind: "screen_read" };
