@@ -511,5 +511,5 @@ section.launch-set{padding:0 var(--sp-4)}
 .m-card-av,:where(.m-card).m-form{display:flex;flex-direction:column;gap:var(--sp-2);padding:var(--sp-2) 0}
 .m-card-av{align-items:flex-start}
 .m-av-big{border:0;padding:0;cursor:pointer}
-.m-who,.m-hint,.m-acct,.m-err{margin:0}
+.m-who,.m-hint,.m-acct{margin:0}
 :where(.m-card).m-form label{display:flex;flex-direction:column;gap:var(--sp-1)}
