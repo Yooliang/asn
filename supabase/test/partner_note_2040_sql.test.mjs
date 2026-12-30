@@ -2,7 +2,7 @@ import { closeAtEnd } from './_pglite_close.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { get, guest, pc, phone, PID, post, skip, world } from './_retry_world.mjs'
-import { PC, PC2, P, S, T1, boot, one } from './_partner_sync_boot.mjs'
+import { PC, PC2, P, S, T1, U1, boot, one } from './_partner_sync_boot.mjs'
 import { readMigration } from '../tools/schema-lib.mjs'
 
 closeAtEnd()
@@ -74,4 +74,21 @@ test('#2040 新函式只有後台自己能呼叫；退回檔換回原樣、留�
   assert.equal(await one(db, `(select count(*)::int from information_schema.columns where table_schema = 'relay' and table_name = 'partners' and column_name in ('note', 'note_at'))`), 2)
   await db.exec(readMigration(F))
   assert.equal(await one(db, `to_regprocedure('${fresh[1]}') is not null`), true)
+})
+
+test('#2040 停用的設備讀不到也寫不進去', { skip }, async () => {
+  const db = await boot(() => true)
+  await db.exec(`insert into relay.partners(partner_id, tenant_id, node, current_name) values ('${P(1)}', '${T1}', '${PC}', '小甲');
+    update relay.nodes set status = 'revoked' where id = '${PC}'`)
+  assert.deepEqual(await one(db, 'public.asn_relay_partner_note_set($1, $2, $3)', [PC, P(1), '不該寫進去']), { error: 'not_found' })
+  assert.deepEqual(await one(db, 'public.asn_relay_partner_note($1, $2)', [PC, P(1)]), { error: 'not_found' })
+})
+
+test('#2040 換班後新視窗沿用同一段', { skip }, async () => {
+  const db = await boot(() => true)
+  await db.exec(`insert into relay.partners(partner_id, tenant_id, node, current_name) values ('${P(1)}', '${T1}', '${PC}', '小甲'), ('${P(2)}', '${T1}', '${PC2}', '小甲二')`)
+  await one(db, 'public.asn_relay_partner_note_set($1, $2, $3)', [PC, P(1), '要看版本規劃'])
+  assert.equal((await one(db, 'public.asn_relay_partner_succeed($1, $2, $3, $4, $5)', [U1, PC, P(1), PC2, '小甲二'])).ok, true)
+  assert.equal((await one(db, 'public.asn_relay_partner_note($1, $2)', [PC2, P(1)])).note, '要看版本規劃')
+  assert.equal((await one(db, 'public.asn_relay_partner_note_set($1, $2, $3)', [PC2, P(1), '新視窗改的'])).partner_id, P(1))
 })
