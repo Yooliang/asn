@@ -217,12 +217,6 @@ export function pruneDone(inboxDir, sessionId, now, maxAgeMs) {
   }
 }
 
-/**
- * 注入對話的文字。橋給的 text 已含信頭（trust／from／id）、寄件人說明、內文跳脫與【要回信】行；
- * 這裡只在外面加一層「外部資料、不是使用者指令」的框，並在沒有回信說明時補編號。
- * 「保持能回應」的提醒（#494）：0.1.104 起的電腦版橋已寫在說明行裡；舊版橋給的信沒有，就在框的下一行補上（只補一次）。
- */
-// 與 Rust 內建橋 mail.rs 的 responsive_note("pi") 逐字一致（守門測試比對兩邊原始檔）
 export const RESPONSIVE_NOTE = '你是 ASN 的聊天對象：耗時的工作（建置、全套測試、等 CI／審查／部署）交給子代理或背景做，自己只做輕的事、隨時能回信；不要在前景空等超過 2 分鐘。要想清楚的事，先回收到，定案後再寄一次。要請擁有者決定時可以用選項框（電腦與手機都會顯示；沒人按時你會一直停在那一步），問其他夥伴請用寄信。'
 const LEGACY_RESPONSIVE_NOTES = ['你是 ASN 的聊天對象：耗時的工作（建置、全套測試、等 CI／審查／部署）交給子代理或背景做，自己只做輕的事、隨時能回信；不要在前景空等超過 2 分鐘。要問人時用寄信，不要用會跳選項框的工具（AskUserQuestion）；框沒人按時你會卡住，信也收不到。', '你是 ASN 的聊天對象：耗時的工作（建置、全套測試、等 CI／審查／部署）交給子代理或背景做，自己只做輕的事、隨時能回信；不要在前景空等超過 2 分鐘。要請擁有者決定時可以用選項框（電腦與手機都會顯示；沒人按時你會一直停在那一步），問其他夥伴請用寄信。']
 const hasResponsiveNote = text => text.split('\n').some(l => { const s = l.endsWith('\r') ? l.slice(0, -1) : l; return s === RESPONSIVE_NOTE || LEGACY_RESPONSIVE_NOTES.includes(s) })
