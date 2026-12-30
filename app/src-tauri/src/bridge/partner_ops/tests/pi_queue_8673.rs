@@ -326,6 +326,10 @@ async fn _8686_兩種都不收_不連打_一小時後放棄() {
 async fn _6999_排隊切換_思考強度沒換成也算沒有成功_換成了不出聲() {
     for (reply, told) in [(json!({ "thinkingError": "failed" }), vec!["op_failed"]), (json!({ "thinking": "high" }), vec![])] {
         let q = Q::new();
+        let file = q.windows().join("psid.json");
+        let mut window: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+        window["ext"] = json!(pi_control::THINKING_EXT);
+        std::fs::write(&file, window.to_string()).unwrap();
         let id = q.queue("model", json!({ "model": "openai[gpt-6]", "effort": "high" }));
         let mut v = json!({ "ok": true, "model": "gpt-6", "provider": "openai" });
         v.as_object_mut().unwrap().extend(reply.as_object().cloned().unwrap());
