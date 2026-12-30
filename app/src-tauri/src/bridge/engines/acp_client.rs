@@ -286,11 +286,8 @@ impl AcpClient {
         Ok((out, r.get("stopReason").and_then(Value::as_str).map(String::from)))
     }
     fn remember_limit(&self, sid: &str, r: &Value) {
-        let models = model_limits(r);
-        let cur = r.pointer("/models/currentModelId").and_then(Value::as_str);
-        let limit = cur.and_then(|cur| models.iter().find(|(id, _)| id == cur).and_then(|(_, limit)| *limit));
-        self.meta.lock().unwrap().entry(sid.to_string()).or_default().models = models;
-        self.apply_limit(sid, limit);
+        self.meta.lock().unwrap().entry(sid.to_string()).or_default().models = model_limits(r);
+        self.apply_limit(sid, meta_limit(r));
     }
     fn apply_limit(&self, sid: &str, limit: Option<Option<u64>>) {
         let from_update = {
