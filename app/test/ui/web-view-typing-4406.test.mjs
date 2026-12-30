@@ -189,3 +189,10 @@ test('#4406 頻道送字：進了頻道才送，格式跟電腦端一樣；沒�
   ch.close()
   assert.equal(ch.send('input', { w: 'e' }), false)
 })
+
+test('#4406 打字等那台接受不套看畫面的兩分鐘，跟電腦端一樣等到這次到期', async () => {
+  const r = await rig({ wait: true })
+  await r.views.start('t-node', '小乙', '工作機', 'input')
+  await until('結束', () => ended(r).length === 1)
+  assert.equal(ended(r)[0][1].text, endText('expired'))
+})
