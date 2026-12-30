@@ -133,6 +133,9 @@ pub trait Engine: Send + Sync {
     fn letter_seen(&self, _sid: &str, _id: &str) -> Option<LetterSeen> {
         None
     }
+    fn holding(&self, _id: &str) -> bool {
+        false
+    }
     fn start(&self);
     fn stop(&self);
     fn poll(&self) {}
@@ -369,6 +372,9 @@ impl EngineSet {
     /// 這個引擎代號的信是不是「寄回成功才 ack」
     pub fn ack_after_reply(&self, engine: &str) -> bool {
         self.engines.iter().any(|e| e.id() == engine && e.ack_after_reply())
+    }
+    pub fn holding(&self, id: &str) -> bool {
+        self.engines.iter().any(|e| e.holding(id))
     }
     pub fn always_replies(&self, engine: &str) -> bool {
         self.engines.iter().any(|e| e.id() == engine && e.always_replies())

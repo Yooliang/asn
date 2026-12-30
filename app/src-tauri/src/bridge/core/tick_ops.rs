@@ -150,13 +150,13 @@ impl Core {
         for id in ids {
             let Some(i) = self.idx(&id) else { continue };
             let p = self.pending[i].clone();
+            if p.state == State::Forwarding && self.engines.as_ref().is_some_and(|e| e.holding(&id)) {
+                self.pending[i].t0 = now;
+                continue;
+            }
             if p.state == State::Forwarding && now.saturating_sub(p.t0) > self.cfg.forward_timeout_ms {
-                // 額度扣住期間試送的那一封沒等到 worker 的任何回報：沒回應不是額度用完的證據（worker 可能卡死或壞了），
-                // 所以不延長暫停。已經過了暫停時間才試送的，第一次沒回應就解除；還沒到的，連續第二次沒回應才解除。
-                // 還沒解除時這封回到扣住（不寄逾時通知、不 ack、不記轉交逾時），一小時後再試；解除時走下面一般的逾時流程
                 if self.probe_id.as_deref() == Some(id.as_str()) {
                     if self.quota_probe_miss("probe unanswered") {
-                        // 已解除：這封走下面一般的逾時流程
                     } else {
                         self.quota_hold_forwarding();
                         self.persist();

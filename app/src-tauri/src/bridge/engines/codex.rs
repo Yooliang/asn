@@ -664,6 +664,9 @@ impl Engine for CodexEngine {
     fn id(&self) -> &'static str {
         ENGINE_ID
     }
+    fn holding(&self, id: &str) -> bool {
+        self.i.parked.lock().unwrap().iter().any(|l| l.id == id)
+    }
     fn start(&self) {
         let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<(String, String, String)>();
         *self.i.queue_tx.lock().unwrap() = Some(tx);
