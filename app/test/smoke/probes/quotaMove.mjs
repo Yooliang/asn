@@ -1,8 +1,3 @@
-// 冒煙探測「讀額度在『設備 → 這台』、不在帳號頁，且沒有開關」（probe.quotaMove，#2111 ④、#3309）。test/smoke/probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）
-// 兩種情境：
-//   where＝device：開「設備」→ 點本機那一列的「詳情」→ 找得到「這台讀額度」卡，有 Grok／Gemini／MiniMax 各一列，沒有開關，「加入帳號」鈕靠右
-//   where＝account：開「帳號」頁 → 找不到「這台讀額度」卡、沒有任何讀額度的開關與引導句
-// 不放截圖（不進 ui-shots-diff）。
 import { CATCH_END_JS, SLEEP_JS, VIS_OFFSET_JS } from '../smoke-probe-js.mjs'
 import { settingMe, storeWithMe } from '../smoke-me.mjs'
 
