@@ -123,6 +123,19 @@ test('#3835 claim.mjs 自報身分：--vendor muse --account 進申請、核准�
   } finally { await st.close(); fs.rmSync(d, { recursive: true, force: true }) }
 })
 
+test('#1918 claim.mjs 自報 gemini：申請帶得出去，核准後照同一個帳號回報', async () => {
+  const st = await startFakeRelay({ node: 'cloudg' })
+  st.claimAccount = { vendor: 'gemini', email: 'me@example.com' }
+  const d = tmp()
+  try {
+    install(d)
+    const r = await runNode([path.join(d, 'claim.mjs'), '--name', '小雙', '--vendor', 'gemini', '--account', 'me@example.com'], cleanEnv({ ASN_CLOUD_HOME: d, ASN_RELAY_URL: st.url }))
+    assert.equal(r.status, 0, r.stderr)
+    assert.deepEqual(st.claimStarts, [{ kind: 'cloud', name: '小雙', account: { vendor: 'gemini', email: 'me@example.com' } }])
+    assert.match(r.stdout, /^ACCOUNT_REPORTED vendor=gemini account=me@example\.com$/m)
+  } finally { await st.close(); fs.rmSync(d, { recursive: true, force: true }) }
+})
+
 test('#3835 claim.mjs 核准沒帶帳號就不回報：有自報也不退回用自報做 acct_report／記 relay.env；relay.env 舊帳號值一併清掉', async () => {
   const st = await startFakeRelay({ node: 'cloudn' })
   const d = tmp()
