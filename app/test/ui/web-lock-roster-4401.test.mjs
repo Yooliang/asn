@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { webcrypto } from 'node:crypto'
-import { mountComponent } from '../helpers/render.mjs'
+import { assertNoEl, mountComponent } from '../helpers/render.mjs'
 import { waitFor } from '../helpers/wait-for.mjs'
 import { jsSource } from '../helpers/js-module.mjs'
 import { createAccountsUi } from '../../ui/lib/account/claude-accounts.mjs'
@@ -61,7 +61,7 @@ test('#4401 帳號頁清單／額度牆切換：網頁不出現，電腦與手�
   const web = mountComponent(SettingsPanel, { st: ST, catKey: 'accounts', title: '帳號', caps: capsWeb, webLock: true }, DOC)
   try {
     await waitFor(() => web.container.textContent.includes(WEB_LOCK_TEXT.accounts), { what: '網頁的白話說明' })
-    assert.equal(web.find('.asn-acct-viewtoggle'), null)
+    assertNoEl(web, '.asn-acct-viewtoggle', '網頁不該有清單／額度牆切換')
   } finally { web.unmount() }
   for (const caps of [capsDesktop, capsAndroid]) {
     const m = mountComponent(SettingsPanel, { st: ST, catKey: 'accounts', title: '帳號', caps }, DOC)
