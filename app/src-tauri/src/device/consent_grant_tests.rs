@@ -15,12 +15,12 @@ impl Phone {
         let home = tempfile::tempdir().unwrap();
         std::fs::create_dir_all(home.path().join(MARKER_DIR)).unwrap();
         let phone = Phone { home, store: Store::default() };
-        phone.shell("12 first 40");
+        phone.shell("12");
         phone
     }
 
     fn shell(&self, text: &str) {
-        std::fs::write(self.home.path().join(MARKER_DIR).join(LOCKS_FILE), text).unwrap();
+        std::fs::write(self.home.path().join(MARKER_DIR).join(BOOT_FILE), text).unwrap();
     }
 
     fn start(&mut self, scope: Scope, node: &str, now: Duration) -> bool {
@@ -53,25 +53,6 @@ fn 驗一次整支手機都算_每台電腦看和打字都不用再驗() {
 }
 
 #[test]
-fn 鎖屏第十次還不用驗_第十一次要重驗_看和打字不會多扣次數() {
-    let mut p = Phone::new();
-    p.verify(Action::Screen, "pc", T);
-    for n in 0..=10 {
-        p.shell(&format!("12 first {}", 40 + n));
-        for _ in 0..30 {
-            assert!(p.start(Scope::View, "pc", T + MS) && p.start(Scope::Input, "pc", T + MS), "第 {n} 次");
-        }
-    }
-    p.shell("12 first 51");
-    assert!(!p.start(Scope::View, "pc", T + MS) && !p.start(Scope::Input, "pc", T + MS));
-    p.verify(Action::Input, "pc", T + MS);
-    p.shell("12 first 61");
-    assert!(p.free(T + MS * 2), "重驗之後重新算十次");
-    p.shell("12 first 62");
-    assert!(!p.free(T + MS * 2));
-}
-
-#[test]
 fn 一小時前一毫秒還算_剛好一小時要重驗_中間用過也不延長() {
     let mut p = Phone::new();
     p.verify(Action::Screen, "pc", T);
@@ -82,31 +63,30 @@ fn 一小時前一毫秒還算_剛好一小時要重驗_中間用過也不延長
 }
 
 #[test]
-fn App被關掉再開_一小時內不用重驗_用掉的次數接著算() {
+fn App被關掉再開_一小時內不用重驗_時間接著算() {
     let mut p = Phone::new();
     p.verify(Action::Screen, "pc", T);
-    p.shell("12 first 48");
+    p.shell("12");
     let mut p = Phone { home: p.home, store: Store::default() };
     assert!(p.start(Scope::Input, "pc", T + HOUR - MS));
-    p.shell("12 first 51");
-    assert!(!p.start(Scope::Input, "pc", T + MS), "關掉前的八次也算");
+    assert!(!p.start(Scope::Input, "pc", T + HOUR));
 }
 
 #[test]
-fn 手機重新開機_次數檔不見或壞掉_次數變少_都要重驗() {
+fn 手機重新開機_開機記號不見或空的_都要重驗() {
     let mut p = Phone::new();
     p.verify(Action::Screen, "pc", T);
-    for bad in ["13 second 40", "12 second 40", "", "12 first", "12 first x", "12  40", "12 first 39", "12 first 40 1", "12 first -1"] {
+    for bad in ["13", "", "120"] {
         p.shell(bad);
         assert!(!p.free(T + MS), "{bad:?}");
     }
-    p.shell("12 first 40");
+    p.shell("12");
     assert!(p.free(T + MS));
-    std::fs::remove_file(p.home.path().join(MARKER_DIR).join(LOCKS_FILE)).unwrap();
+    std::fs::remove_file(p.home.path().join(MARKER_DIR).join(BOOT_FILE)).unwrap();
     assert!(!p.free(T + MS));
     let c = p.store.issue(Action::Screen, "pc", T, |b| b.fill(7));
     let kept = p.store.gate_start(p.home.path(), Scope::View, "pc", Some(&c), T + MS, |_| true).unwrap();
-    assert!(kept.unwrap_err().contains("lock count"), "外殼沒在數鎖屏：這次照樣開，留得下原因");
+    assert!(kept.unwrap_err().contains("boot mark"), "外殼沒寫開機記號：這次照樣開，留得下原因");
     assert!(!p.free(T + MS * 2), "下次要再驗");
 }
 
@@ -120,7 +100,7 @@ fn 紀錄壞掉要重驗_記住忘記重新記住驗過的不算() {
     }
     p.verify(Action::Screen, "pc", T);
     let file = p.home.path().join(MARKER_DIR).join(GRANT_FILE);
-    for bad in ["", "{}", "{\"boot\":\"first\",\"issued_ms\":5000000}"] {
+    for bad in ["", "{}", "{\"boot\":\"12\"}"] {
         std::fs::write(&file, bad).unwrap();
         assert!(!p.free(T + MS), "{bad:?}");
     }
@@ -143,34 +123,33 @@ fn 真的命令路徑_憑證檔和時鐘都是真的_撤銷後要重驗_沒有�
 }
 
 #[test]
-fn 畫面能存的檔只有固定幾種_寫不到驗過的紀錄和鎖屏次數() {
-    for name in [GRANT_FILE, LOCKS_FILE, "consent/grant", "../consent/grant", "consent\\grant", "consent/locks"] {
+fn 畫面能存的檔只有固定幾種_寫不到驗過的紀錄和開機記號() {
+    for name in [GRANT_FILE, BOOT_FILE, "consent/grant", "../consent/grant", "consent\\grant", "consent/boot"] {
         assert!(crate::settings::RawName::parse(name).is_err(), "{name}");
     }
 }
 
 fn live_phone() -> (Phone, RemoteViews) {
-    let p = Phone::new();
-    Grant::save(p.home.path(), crate::boottime::now_boot()).unwrap();
+    let mut p = Phone::new();
+    p.verify(Action::Screen, "pc", T);
     let views = RemoteViews::default();
     views.add("v").unwrap();
     (p, views)
 }
 
 #[test]
-fn 開著的那一次_鎖屏第十次回來接著看_第十一次回來就結束要重驗() {
+fn 開著的那一次_離開幾次都接著看_滿一小時回來就結束要重驗() {
     let (p, views) = live_phone();
     let dir = p.home.path();
-    for n in 1..=10 {
-        set_paused(dir, &views, "v", true);
+    for n in 1..60 {
+        set_paused_at(dir, &views, "v", true, T);
         assert_eq!(views.want("v"), Want::Paused);
-        p.shell(&format!("12 first {}", 40 + n));
-        set_paused(dir, &views, "v", false);
+        set_paused_at(dir, &views, "v", false, T + HOUR / 60 * n);
         assert_eq!(views.want("v"), Want::Watching, "第 {n} 次");
     }
-    set_paused(dir, &views, "v", true);
-    p.shell("12 first 51");
-    set_paused(dir, &views, "v", false);
+    set_paused_at(dir, &views, "v", true, T + HOUR);
+    assert_eq!(views.want("v"), Want::Paused);
+    set_paused_at(dir, &views, "v", false, T + HOUR);
     assert_eq!(views.want("v"), Want::Ended);
     assert_eq!(views.take_end("v").as_deref(), Some(VERIFY_AGAIN));
     assert!(crate::view_remote::end_text(VERIFY_AGAIN).contains("再驗一次"));
@@ -179,25 +158,36 @@ fn 開著的那一次_鎖屏第十次回來接著看_第十一次回來就結束
 #[tokio::test(start_paused = true)]
 async fn 開著的那一次_畫面沒通知回來也會自己結束_還在期限內不會停() {
     let (p, views) = live_phone();
-    let views = std::sync::Arc::new(views);
-    let watch = tokio::spawn(end_when_over(p.home.path().to_path_buf(), views.clone(), "v".into()));
-    p.shell("12 first 50");
-    tokio::time::sleep(OVER_CHECK_EVERY * 30).await;
+    let began = tokio::time::Instant::now();
+    let watch = end_when_over_by(p.home.path(), &views, "v", || T + began.elapsed());
+    tokio::pin!(watch);
+    assert!(tokio::time::timeout(HOUR - MS, &mut watch).await.is_err());
     assert_eq!(views.want("v"), Want::Watching);
-    p.shell("12 first 51");
-    tokio::time::sleep(OVER_CHECK_EVERY * 2).await;
-    assert_eq!(views.want("v"), Want::Ended);
+    tokio::time::timeout(OVER_CHECK_EVERY * 2, watch).await.unwrap();
     assert_eq!(views.take_end("v").as_deref(), Some(VERIFY_AGAIN));
-    watch.await.unwrap();
 }
 
 #[tokio::test(start_paused = true)]
 async fn 開著的那一次_本人先結束就不改原因_期限的檢查跟著停() {
     let (p, views) = live_phone();
-    let views = std::sync::Arc::new(views);
-    let watch = tokio::spawn(end_when_over(p.home.path().to_path_buf(), views.clone(), "v".into()));
     views.set("v", Want::Ended);
-    p.shell("12 first 51");
-    watch.await.unwrap();
+    end_when_over_by(p.home.path(), &views, "v", || T + HOUR).await;
     assert_eq!(views.take_end("v"), None);
+}
+
+#[tokio::test(start_paused = true)]
+async fn 開著的那一次_真的命令路徑_登出收回就結束() {
+    let p = Phone::new();
+    let dir = p.home.path();
+    let views = std::sync::Arc::new(RemoteViews::default());
+    views.add("v").unwrap();
+    Grant::save(dir, crate::boottime::now_boot()).unwrap();
+    set_paused(dir, &views, "v", false);
+    assert_eq!(views.want("v"), Want::Watching);
+    let watch = tokio::spawn(end_when_over(dir.to_path_buf(), views.clone(), "v".into()));
+    tokio::time::sleep(OVER_CHECK_EVERY * 3).await;
+    assert_eq!(views.want("v"), Want::Watching);
+    revoke_grant(dir).unwrap();
+    watch.await.unwrap();
+    assert_eq!(views.take_end("v").as_deref(), Some(VERIFY_AGAIN));
 }

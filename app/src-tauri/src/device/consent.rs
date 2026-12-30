@@ -32,8 +32,7 @@ pub const INPUT_NOT_VERIFIED: &str = "沒有完成本人驗證，這次沒有開
 pub const NO_RANDOM: &str = "系統亂數不可用";
 pub const VIEW_NOT_VERIFIED: &str = "沒有完成本人驗證，這次沒有開始看畫面";
 pub const GRANT_TTL: Duration = Duration::from_secs(3600);
-pub const GRANT_LOCKS: u64 = 10;
-pub const LOCKS_FILE: &str = "locks";
+pub const BOOT_FILE: &str = "boot";
 pub const GRANT_FILE: &str = "grant";
 pub const VERIFY_AGAIN: &str = "verify_again";
 const OVER_CHECK_EVERY: Duration = Duration::from_secs(1);
@@ -82,25 +81,14 @@ struct Rec {
     issued: Duration,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-struct Locks {
-    boot: String,
-    count: u64,
-}
-
-impl Locks {
-    fn read(data_dir: &Path) -> Option<Locks> {
-        let text = std::fs::read_to_string(data_dir.join(MARKER_DIR).join(LOCKS_FILE)).ok()?;
-        let [_, boot, count] = text.split(' ').collect::<Vec<_>>().try_into().ok()?;
-        Some(Locks { boot: boot.to_string(), count: count.parse().ok()? }).filter(|l| !l.boot.is_empty())
-    }
+fn boot_mark(data_dir: &Path) -> Option<String> {
+    std::fs::read_to_string(data_dir.join(MARKER_DIR).join(BOOT_FILE)).ok().filter(|m| !m.is_empty())
 }
 
 #[derive(serde::Serialize, serde::Deserialize)]
 struct Grant {
     boot: String,
     issued_ms: u64,
-    locks: u64,
 }
 
 impl Grant {
@@ -112,15 +100,13 @@ impl Grant {
         serde_json::from_slice(&std::fs::read(Grant::path(data_dir)).ok()?).ok()
     }
 
-    fn holds(&self, now: Duration, seen: &Locks) -> bool {
+    fn holds(&self, now: Duration, boot: &str) -> bool {
         let age = now.checked_sub(Duration::from_millis(self.issued_ms));
-        let used = seen.count.checked_sub(self.locks);
-        self.boot == seen.boot && age.is_some_and(|t| t < GRANT_TTL) && used.is_some_and(|n| n <= GRANT_LOCKS)
+        self.boot == boot && age.is_some_and(|t| t < GRANT_TTL)
     }
 
     fn save(data_dir: &Path, now: Duration) -> Result<(), String> {
-        let seen = Locks::read(data_dir).ok_or("no lock count from the shell")?;
-        let grant = Grant { boot: seen.boot, issued_ms: now.as_millis() as u64, locks: seen.count };
+        let grant = Grant { boot: boot_mark(data_dir).ok_or("no boot mark from the shell")?, issued_ms: now.as_millis() as u64 };
         std::fs::write(Grant::path(data_dir), serde_json::json!(grant).to_string()).map_err(|e| e.to_string())
     }
 }
@@ -253,28 +239,36 @@ pub fn gate_start(data_dir: &Path, scope: Scope, node: &str, challenge: Option<&
 }
 
 fn granted_at(data_dir: &Path, now: Duration) -> bool {
-    Locks::read(data_dir).zip(Grant::read(data_dir)).is_some_and(|(seen, grant)| grant.holds(now, &seen))
+    boot_mark(data_dir).zip(Grant::read(data_dir)).is_some_and(|(boot, grant)| grant.holds(now, &boot))
 }
 
 pub fn granted(data_dir: &Path) -> bool {
     granted_at(data_dir, crate::boottime::now_boot())
 }
 
-pub fn set_paused(data_dir: &Path, views: &RemoteViews, id: &str, paused: bool) {
-    if paused || granted(data_dir) {
+fn set_paused_at(data_dir: &Path, views: &RemoteViews, id: &str, paused: bool, now: Duration) {
+    if paused || granted_at(data_dir, now) {
         views.set(id, if paused { Want::Paused } else { Want::Watching });
     } else {
         views.set_end(id, VERIFY_AGAIN);
     }
 }
 
-pub async fn end_when_over(data_dir: std::path::PathBuf, views: std::sync::Arc<RemoteViews>, id: String) {
-    while views.want(&id) != Want::Ended {
-        if !granted(&data_dir) {
-            views.set_end(&id, VERIFY_AGAIN);
+pub fn set_paused(data_dir: &Path, views: &RemoteViews, id: &str, paused: bool) {
+    set_paused_at(data_dir, views, id, paused, crate::boottime::now_boot());
+}
+
+async fn end_when_over_by(data_dir: &Path, views: &RemoteViews, id: &str, now: impl Fn() -> Duration) {
+    while views.want(id) != Want::Ended {
+        if !granted_at(data_dir, now()) {
+            views.set_end(id, VERIFY_AGAIN);
         }
         tokio::time::sleep(OVER_CHECK_EVERY).await;
     }
+}
+
+pub async fn end_when_over(data_dir: std::path::PathBuf, views: std::sync::Arc<RemoteViews>, id: String) {
+    end_when_over_by(&data_dir, &views, &id, crate::boottime::now_boot).await;
 }
 
 pub fn revoke_grant(data_dir: &Path) -> std::io::Result<()> {

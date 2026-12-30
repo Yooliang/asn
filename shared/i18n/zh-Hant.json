@@ -307,7 +307,7 @@
   "view_end.seal_failed": "那台電腦這次沒能把畫面傳過來，請稍後再看一次；一直這樣的話，請重新啟動那台的 ASN",
   "view_end.session_gone": "那台電腦找不到這次觀看，已經結束，請再看一次",
   "view_end.target_ended": "那台結束了觀看",
-  "view_end.verify_again": "手機鎖屏超過十次，或驗過滿一小時了，要再驗一次才能繼續",
+  "view_end.verify_again": "驗過滿一小時了，要再驗一次才能繼續",
   "view_end.viewer_ended": "已經結束",
   "view_end.web_ended": "這個網頁的登入已經登出或鎖住，這次觀看也結束了",
   "view_end.window_gone": "這位夥伴的視窗關掉或重開了，這次觀看已經結束",

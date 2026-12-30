@@ -177,7 +177,7 @@ test('#3290 看的連線進背景只暫停、回來只繼續，不重新發起',
   m.unmount()
 })
 
-test('超過次數或時間：開著的終端停下來講原因，按「再看一次」就跳驗證', async () => {
+test('滿一小時：開著的終端停下來講原因，按「再看一次」就跳驗證', async () => {
   const p = phone(), rig = rigHub()
   const Terminal = class { attachCustomWheelEventHandler() {} attachCustomKeyEventHandler() {} onSelectionChange() { return { dispose() {} } } hasSelection() { return false } open() {} write() {} dispose() {} }
   const api = { ...p.view, stop: async () => {}, pause: async () => {} }
@@ -201,13 +201,13 @@ test('手機的畫面沒有自己作廢或延長驗證的指令：什麼時候�
   const src = f => fs.readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
   for (const f of ['src-tauri/src/lib.rs', 'src-tauri/src/android/android.rs', 'ui/lib/core/tauri.mjs', 'ui/lib/mobile/mobile-remote-view.mjs']) assert.doesNotMatch(src(f), /term_view_remote_revoke|useScreenGrant/, f)
   const main = src('src-tauri/gen/android/app/src/main/java/tw/yooliang/asn/MainActivity.kt')
-  assert.match(main.split('override fun onCreate(')[1].split('\n  }')[0], /LockCount\.watch\(this\)/)
-  const count = src('src-tauri/gen/android/app/src/main/java/tw/yooliang/asn/LockCount.kt')
-  assert.match(count, /override fun onReceive\(c: Context, i: Intent\) = counter\.locked\(\)\n\s+\}, IntentFilter\(Intent\.ACTION_SCREEN_OFF\)\)/)
-  assert.match(count, /File\(app\.filesDir, "\.irori-asn\/consent"\)/)
-  assert.doesNotMatch(src('src-tauri/gen/android/app/src/main/java/tw/yooliang/asn/AsnBridge.kt'), /LockCount/)
+  assert.match(main.split('override fun onCreate(')[1].split('\n  }')[0], /BootMark\.write\(this\)/)
+  const mark = src('src-tauri/gen/android/app/src/main/java/tw/yooliang/asn/BootMark.kt')
+  assert.match(mark, /save\(File\(app\.filesDir, "\.irori-asn\/consent"\), boot\)/)
+  assert.match(mark, /File\(dir, "boot"\)/)
+  assert.doesNotMatch(src('src-tauri/gen/android/app/src/main/java/tw/yooliang/asn/AsnBridge.kt'), /BootMark/)
   const rust = src('src-tauri/src/device/consent.rs')
-  assert.match(rust, /LOCKS_FILE: &str = "locks"/)
+  assert.match(rust, /BOOT_FILE: &str = "boot"/)
   const android = src('src-tauri/src/android/android.rs')
   const start = android.split('pub async fn term_view_remote_start(')[1].split('\n}\n')[0]
   assert.match(start, /if kept\.is_ok\(\) \{\n\s*crate::rt::spawn\(crate::consent::end_when_over\(app\.data_dir\.clone\(\), views\.inner\(\)\.clone\(\), begun\.id\.clone\(\)\)\);/)
