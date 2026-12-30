@@ -112,7 +112,7 @@ fn find_resuming(os: &dyn Os, table: &[Proc], word: &str) -> Result<CodexTarget,
             continue;
         }
         let Some(t) = resume_target(&args) else { continue };
-        if t == word {
+        if t == word && crate::bridge::own_windows::is_own(p.pid, Some(word)) {
             hits.push(CodexTarget { pid: p.pid, args, resume_target: t });
         }
     }
@@ -344,6 +344,18 @@ mod tests {
         assert!(resolve(&os, &os.processes(), &b.dir, &b.ids[3]).unwrap_err().contains("不只一個"));
         let stranger: PartnerId = "p_00000000000000000000".parse().unwrap();
         assert!(resolve(&os, &os.processes(), &b.dir, &stranger).unwrap_err().contains("找不到這位夥伴"), "目錄不認得的代號：找不到，不退回用名字猜");
+    }
+
+    #[test]
+    fn _9043_同名的別人那一扇不會被照名字認到() {
+        let os = FakeOs::new(1);
+        os.add(10, 5, "codex.exe", r#"C:\x\codex.exe resume 小乙"#);
+        let b = Book::new(&[("小乙", None)]);
+        assert_eq!(resolve(&os, &os.processes(), &b.dir, &b.ids[0]).unwrap().pid, 10);
+        crate::bridge::own_windows::set_for_test(Some(Box::new(|pid, _| pid != 10)));
+        let theirs = resolve(&os, &os.processes(), &b.dir, &b.ids[0]);
+        crate::bridge::own_windows::set_for_test(None);
+        assert!(theirs.unwrap_err().contains("找不到"));
     }
 
     #[test]
