@@ -4,6 +4,10 @@ use std::cell::RefCell;
 
 const LANG: &str = "zh-Hant";
 
+pub(super) fn wrote_none(why: &str) -> OpResult {
+    OpResult { result: Some(json!({ "next": NEW_CHAT })), ..failed(i18n::text(LANG, "handoff.retry_or_new", &[("why", why.trim_end_matches('。'))])) }
+}
+
 pub(super) trait HandoverSide {
     fn shown(&self) -> DisplayName;
     fn ready(&self) -> Result<(), String>;
