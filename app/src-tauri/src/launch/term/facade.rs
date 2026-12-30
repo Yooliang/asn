@@ -100,6 +100,10 @@ pub(super) static GLOBAL: std::sync::OnceLock<std::sync::Arc<LiveTerms>> = std::
 
 #[cfg(term_host)]
 pub fn set_global(t: std::sync::Arc<LiveTerms>) {
+    if t.keeps_only_own() {
+        let terms = t.clone();
+        crate::bridge::own_windows::install(Box::new(move |pid, talk| terms.is_own_window(&crate::launch::switch::RealOs, pid, talk)));
+    }
     let _ = GLOBAL.set(t);
 }
 
@@ -283,6 +287,10 @@ fn rows_on_service(read: impl FnOnce(&LiveTerms) -> Vec<super::stuck_resume::Par
         let _ = read;
         Vec::new()
     }
+}
+
+pub(crate) fn every_partner_row() -> Vec<super::stuck_resume::PartnerRef> {
+    rows_on_service(|t| t.every_partner_row())
 }
 
 pub(crate) fn partner_rows() -> Vec<super::stuck_resume::PartnerRef> {

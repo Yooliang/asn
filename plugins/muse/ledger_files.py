@@ -4,14 +4,24 @@ import json
 import os
 import re
 import sys
+import time
 from datetime import datetime, timezone
 
 try:
     import fcntl
 except ImportError:
     fcntl = None
+try:
+    import msvcrt
+except ImportError:
+    msvcrt = None
 
 import ledger_rules as rules
+
+WINDOWS = os.name == "nt"
+AS_IS = getattr(os, "O_BINARY", 0)
+LOCK_RETRY_S = 0.05
+told = set()
 
 ROWS = ".jsonl"
 ROOM_ID = re.compile(r"[A-Za-z0-9_-]{1,32}")
@@ -28,6 +38,12 @@ class Refused(Exception):
 
 def note(text):
     print(f"[ledger] {text}", file=sys.stderr)
+
+
+def note_once(text):
+    if text not in told:
+        told.add(text)
+        note(text)
 
 
 def answering(act):
@@ -82,11 +98,16 @@ def make_dir(folder):
 
 
 def sync_dir(folder):
-    fd = os.open(folder, os.O_RDONLY)
     try:
-        os.fsync(fd)
-    finally:
-        os.close(fd)
+        fd = os.open(folder, os.O_RDONLY)
+        try:
+            os.fsync(fd)
+        finally:
+            os.close(fd)
+    except PermissionError:
+        if not WINDOWS:
+            raise
+        note_once("Windows 不能把資料夾寫進磁碟，略過這一步，帳本照常用")
 
 
 def remove(path):
@@ -105,21 +126,22 @@ def write_all(fd, text):
 
 def replace_file(path, text):
     draft = f"{path}.{os.getpid()}.tmp"
-    fd = os.open(draft, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    fd = os.open(draft, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | AS_IS, 0o600)
     try:
-        write_all(fd, text)
+        try:
+            write_all(fd, text)
+        finally:
+            os.close(fd)
     except OSError:
         remove(draft)
         raise
-    finally:
-        os.close(fd)
     os.replace(draft, path)
     sync_dir(os.path.dirname(path))
 
 
 def append_rows(path, rows):
     new = not os.path.exists(path)
-    fd = os.open(path, os.O_RDWR | os.O_CREAT | os.O_APPEND, 0o600)
+    fd = os.open(path, os.O_RDWR | os.O_CREAT | os.O_APPEND | AS_IS, 0o600)
     try:
         torn = ""
         size = os.fstat(fd).st_size
@@ -137,7 +159,35 @@ def append_rows(path, rows):
         sync_dir(os.path.dirname(path))
 
 
+def lock_first_byte(fd, wait):
+    while True:
+        try:
+            msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+            return True
+        except OSError as exc:
+            if exc.errno not in (errno.EACCES, errno.EAGAIN, errno.EDEADLK):
+                raise
+        if not wait:
+            return False
+        time.sleep(LOCK_RETRY_S)
+
+
+def lock_on_windows(path, wait):
+    fd = os.open(path, os.O_RDWR | os.O_CREAT, 0o600)
+    try:
+        held = lock_first_byte(fd, wait)
+    except BaseException:
+        os.close(fd)
+        raise
+    if held:
+        return fd
+    os.close(fd)
+    return None
+
+
 def lock_file(path, shared=False, wait=True):
+    if fcntl is None and msvcrt is not None:
+        return lock_on_windows(path, wait)
     if fcntl is None:
         raise Refused("lock_unsupported")
     fd = os.open(path, os.O_RDWR | os.O_CREAT, 0o600)
@@ -159,10 +209,29 @@ def started_at(pid):
     return text.rsplit(") ", 1)[-1].split(" ")[19] if text else None
 
 
+def runs_on_windows(pid):
+    import ctypes
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel.OpenProcess.restype = ctypes.c_void_p
+    kernel.GetExitCodeProcess.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
+    kernel.CloseHandle.argtypes = [ctypes.c_void_p]
+    handle = kernel.OpenProcess(0x1000, False, int(pid))
+    if not handle:
+        return ctypes.get_last_error() == 5
+    try:
+        code = ctypes.c_ulong()
+        known = kernel.GetExitCodeProcess(handle, ctypes.byref(code))
+        return not known or code.value == 259
+    finally:
+        kernel.CloseHandle(handle)
+
+
 def node_writer_lives(root):
     try:
         with open(os.path.join(root, "node.writer.pid"), encoding="utf-8") as f:
             at = json.load(f)
+        if WINDOWS:
+            return runs_on_windows(at["pid"])
         os.kill(at["pid"], 0)
     except PermissionError:
         return True

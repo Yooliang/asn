@@ -27,7 +27,8 @@ fn _9045_登出時關了夥伴_重開_asn_或重開機都不自己接回() {
 fn _9045_登出時關了夥伴_終端服務不見了也不接回() {
     let (work, data, said) = dirs();
     logged_out(work.path());
-    after_mux_crash(work.path(), data.path(), &["甲".into()], true, &|l| said.lock().unwrap().push(l.into()));
+    let crash = crate::launch::mux_watch::Incident { partners: vec!["甲".into()], resume: true, ..Default::default() };
+    after_mux_crash(work.path(), data.path(), &crash, &|l| said.lock().unwrap().push(l.into()));
     assert_eq!(read_status(data.path()), Value::Null);
     assert_eq!(said.lock().unwrap().len(), 1);
 }

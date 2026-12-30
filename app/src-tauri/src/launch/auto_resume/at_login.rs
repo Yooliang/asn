@@ -44,7 +44,7 @@ pub fn after_login(work_dir: &Path, data_dir: &Path, log: crate::launch::mux_wat
         cause: WHY_LOGIN.cause,
         native: Default::default(),
         reset: Default::default(),
-        pre_skipped: Vec::new(),
+        settled: Default::default(),
         boot: None,
     };
     let dir = work_dir.to_path_buf();
