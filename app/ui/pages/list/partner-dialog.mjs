@@ -119,7 +119,7 @@ export const vendorLogin = createVendorLogin({
   onDone: async t => {
     await nextTick()
     if (!partnerDlg.open || partnerDlg.node !== t.node) return
-    const m = dlgVendors.value.find(v => v.id === t.id && !v.disabled)
+    const m = dlgVendors.value.find(v => v.id === t.id)
     if (m) pickPartnerModel(m)
   },
   errorText: plainMessage,

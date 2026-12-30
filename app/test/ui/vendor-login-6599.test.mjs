@@ -151,7 +151,7 @@ test('#6599 登入視窗開不起來：講原因、原文進記錄，照樣等�
 
 test('#6599 三個步驟照「哪一家、哪一台」：別台沒有開登入視窗的鈕，寫出去那台要輸入什麼', () => {
   assert.deepEqual(vendorLoginPlan(CODEX, { local: true }), { tool: 'codex', canOpen: true, steps: [T.openHere, T.onScreen('Codex'), T.autoBack] })
-  const ds = { id: 'deepseek', label: 'DeepSeek', toolId: 'pi', viaPiOnly: true }
+  const ds = { id: 'deepseek', label: 'DeepSeek', toolId: 'deepseek', viaPiOnly: true }
   assert.deepEqual(vendorLoginPlan(ds, { local: true }), { tool: 'pi', canOpen: true, steps: [T.openPi, T.inPi('DeepSeek'), T.autoBack] })
   const there = vendorLoginPlan({ id: 'grok', label: 'Grok' }, { local: false, device: '家用機' })
   assert.deepEqual([there.canOpen, there.tool], [false, ''])
@@ -164,7 +164,9 @@ function pageTwo() {
   const from = html.indexOf('<asn-vendor-login ')
   const end = html.indexOf('</asn-choice-group>', from)
   assert.ok(from > 0 && end > from, '引導畫面跟廠牌清單在同一個對話框的第 2 頁')
-  return `<div>${html.slice(from, end)}</asn-choice-group></div><asn-button class="next" :disabled="!partnerCanNext" @click="partnerNext">下一步</asn-button><asn-button class="prev" @click="partnerBack">上一步</asn-button></div>`
+  const prev = html.match(/<asn-button v-else ([^>]*)>〈 上一步<\/asn-button>/)
+  assert.ok(prev, '清單頁的「上一步」')
+  return `<div>${html.slice(from, end)}</asn-choice-group></div><asn-button class="next" :disabled="!partnerCanNext" @click="partnerNext">下一步</asn-button><asn-button class="prev" ${prev[1]}>上一步</asn-button></div>`
 }
 
 async function mount() {
@@ -213,6 +215,7 @@ test('#6581、#6599 真的畫面：Codex 尚未登入那列反灰、點了選不
     await v.click(arrow)
     assert.equal(dlg.vendorLogin.state.id, 'codex')
     assert.ok(v.btn('開登入視窗'))
+    assert.equal(v.row('Codex').closest('.partner-step').style.display, 'none', '引導中廠牌清單收起來')
     assert.deepEqual([...v.box.querySelectorAll('ol li')].map(li => li.textContent), [T.openHere, T.onScreen('Codex'), T.autoBack])
     assert.equal(v.box.querySelector('.next').disabled, true, '引導中不能下一步')
     calls.length = 0
@@ -313,6 +316,98 @@ test('#6599 經 pi 的廠牌每次檢查都向 pi 重問，不拿一分鐘內的
   await settle()
   dlg.vendorLogin.back()
   assert.ok(calls.some(c => c[0] === 'pi_models'))
+})
+
+test('#6599 樣式照真的樣式檔算：尚未登入的字是主色，跟尚未安裝不同；有箭頭的那列只有字變淡，箭頭不變淡', () => {
+  const style = document.createElement('style')
+  style.textContent = `:root{--accent:#123456}${read('../../ui/parts/choice-card.css')}`
+  document.head.appendChild(style)
+  const box = document.createElement('div')
+  box.innerHTML = '<div class="asn-choice off has-go"><span class="asn-choice-lb">Codex</span><span class="asn-choice-tag is-accent">尚未登入</span><button class="asn-choice-go">〉</button></div><button class="asn-choice off"><span class="asn-choice-tag">尚未安裝</span></button>'
+  document.body.appendChild(box)
+  try {
+    const css = q => getComputedStyle(box.querySelector(q))
+    assert.equal(css('.is-accent').color, '#123456')
+    assert.notEqual(css('.is-accent').color, css('button.off .asn-choice-tag').color)
+    assert.equal(css('.has-go').opacity, '1')
+    assert.equal(css('.has-go .asn-choice-lb').opacity, '.55')
+    assert.notEqual(css('.asn-choice-go').opacity, '.55')
+    assert.equal(css('button.off').opacity, '.55')
+  } finally { box.remove(); style.remove() }
+})
+
+test('#6599 登入好的那一刻，對話框關了、換了設備、或那一家還是灰的：不替他選', async () => {
+  const cases = { 照常: () => {}, 關了: () => { dlg.partnerDlg.open = false }, 換設備: () => { dlg.partnerDlg.node = 'desk3' }, 還是灰的: () => { dlg.dlgLoginOut.value = { claude: true } } }
+  for (const [name, change] of Object.entries(cases)) {
+    dlg.vendorLoginPorts.account = async () => {}
+    dlg.vendorLoginPorts.accountIn = () => { void Promise.resolve().then(() => { dlg.dlgLoginOut.value = {}; change() }); return true }
+    const profiles = [{ id: 'claude' }, { id: 'gemini' }]
+    remoteLaunchers.value = { desk2: { profiles, cwd_allow: ['D:/work'] }, desk3: { profiles, cwd_allow: ['D:/work'] } }
+    dlg.dlgLoginOut.value = { claude: true }
+    Object.assign(dlg.partnerDlg, { open: true, node: 'desk2', deviceLabel: '家用機', step: 2, vendor: 'gemini', profile: 'gemini' })
+    await Vue.nextTick()
+    void dlg.startVendorLogin(dlg.dlgVendors.value.find(m => m.id === 'claude'))
+    await settle(); await Vue.nextTick(); await settle()
+    assert.equal(dlg.partnerDlg.vendor, name === '照常' ? 'claude' : 'gemini', name)
+    await closeAll()
+  }
+})
+
+test('#6599 畫面講白話、原文進記錄：檢查失敗、開不了視窗、五分鐘沒看到登入，按「重新檢查」再查一輪', async () => {
+  const logged = []
+  const realInfo = console.info
+  console.info = (...a) => { logged.push(a.join(' ')) }
+  openHere('out')
+  answers.ai_cli_status = () => { throw new Error('spawn ENOENT raw-check') }
+  answers.ai_cli_login = () => { throw new Error('ai_cli_login HTTP 500 raw-open') }
+  const v = await mount()
+  try {
+    await v.click(v.row('Codex').lastElementChild)
+    assert.equal(v.box.querySelector('.asn-lead').textContent, T.why('Codex'))
+    assert.ok(v.box.textContent.includes(T.watching))
+    assert.ok(logged.some(l => l.includes('raw-check')), logged.join('\n'))
+    await v.click(v.btn('開登入視窗'))
+    assert.ok(logged.some(l => l.includes('raw-open')), logged.join('\n'))
+    assert.ok(v.box.textContent.includes('登入視窗沒有開起來：') && !v.box.textContent.includes('raw-open'), v.box.textContent)
+    dlg.vendorLogin.state.gaveUp = true
+    await v.tick()
+    assert.ok(v.box.textContent.includes(T.gaveUp) && !v.box.textContent.includes(T.watching))
+    calls.length = 0
+    await v.click(v.btn(T.recheck))
+    assert.equal(calls.filter(c => c[0] === 'ai_cli_status').length, 1)
+    assert.equal(dlg.vendorLogin.state.gaveUp, false)
+  } finally { console.info = realInfo; answers.ai_cli_login = undefined; v.done(); await closeAll() }
+})
+
+test('#6599 清單頁有註冊引導元件；檢查間隔與放棄時限照定案', () => {
+  assert.match(read('../../ui/pages/list/list.js'), /app\.component\('asn-vendor-login', AsnVendorLogin\)/)
+  assert.deepEqual([VENDOR_LOGIN_POLL_MS.here, VENDOR_LOGIN_POLL_MS.there, VENDOR_LOGIN_GIVE_UP_MS], [5_000, 15_000, 300_000])
+})
+
+test('#6599 別台的登入狀態：先問那一台再重讀；那台真的回了、而且寫已登入才算', async () => {
+  const src = read('../../ui/pages/list/use-devices-voice.mjs')
+  const block = src.split('\n').filter(l => /^ +vendorLoginPorts\.(account|accountIn) = /.test(l)).join('\n')
+  const log = []
+  const ports = {}
+  let confirmed = false
+  let states = { claude: 'IN' }
+  const deps = {
+    vendorLoginPorts: ports, STATE: { LOGGED_IN: 'IN' }, deviceTree: { value: [{ key: 'desk2' }, { key: 'self' }] }, vendorStatesOf: d => (d ? states : {}),
+    accounts: { refresh: async () => { log.push('讀這台') }, loadReports: async n => { log.push(`重讀 ${n}`) } },
+    loginAsk: { start: async n => { log.push(`問 ${n}`) }, confirmed: n => n === 'desk2' && confirmed },
+  }
+  new Function(...Object.keys(deps), block)(...Object.values(deps))
+  await ports.account({ id: 'claude', node: 'desk2', local: false })
+  await ports.account({ id: 'grok', node: 'self', local: true })
+  assert.deepEqual(log, ['問 desk2', '重讀 desk2', '讀這台'])
+  const there = { id: 'claude', node: 'desk2', local: false }
+  assert.equal(ports.accountIn(there), false, '那台還沒回，不拿舊的回報當登入好')
+  confirmed = true
+  assert.equal(ports.accountIn(there), true)
+  states = { claude: 'OUT' }
+  assert.equal(ports.accountIn(there), false)
+  states = { grok: 'IN' }
+  assert.equal(ports.accountIn({ id: 'grok', node: 'self', local: true }), true, '這台不用等別台回')
 })
 
 test.after(() => stopWatch())
