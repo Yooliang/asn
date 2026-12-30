@@ -11,6 +11,7 @@ const NOW: u64 = 1_800_000_000_000;
 
 // 測試用的入口放在這裡，不放進 partner_ops.rs：原始碼守門以檔案裡第一個 `#[cfg(test)]` 切出正式碼
 impl PartnerOps {
+    /// 照指令帶的夥伴代號搶位
     fn take_turn(&self, partner_id: &str, op: &str) -> (String, Turn) {
         let id = self.window_ident(partner_id);
         let turn = self.take_turn_with(&id, op);
@@ -37,7 +38,6 @@ struct FakeOs {
     mux_sess: Mutex<HashMap<u32, String>>,
     mux_stopped: Mutex<Vec<String>>,
     slept: std::sync::atomic::AtomicU64,
-    last_words: Mutex<Option<(PathBuf, String)>>,
 }
 
 impl Os for FakeOs {
@@ -64,10 +64,6 @@ impl Os for FakeOs {
         self.terminated.lock().unwrap().push(pid);
         if !self.immortal.lock().unwrap().contains(&pid) {
             self.alive.lock().unwrap().remove(&pid);
-            if let Some((file, words)) = self.last_words.lock().unwrap().take_if(|_| pid == 220) {
-                let said = std::fs::read_to_string(&file).unwrap() + &words;
-                std::fs::write(file, said).unwrap();
-            }
         }
         Ok(())
     }
@@ -98,6 +94,7 @@ struct FakeEnv {
     allow_first: AtomicUsize,
     asked: AtomicUsize,
     launched: Mutex<Vec<(String, PathBuf, Vec<String>)>>,
+    /// 開視窗後要出現的新工作階段 (pid, sessionId)；None＝一直不出現
     appear: Mutex<Option<(u32, String)>>,
     /// 開出來的視窗在程序記錄裡的名字（沒設就用計畫的名字）；模擬「對話自己的名字不合規則、接回後仍是那個名字」
     appear_name: Mutex<Option<String>>,
@@ -109,12 +106,14 @@ struct FakeEnv {
     sessions: PathBuf,
     mod_wait: u64,
     mod_probe: u64,
+    /// 本機啟動設定（喚醒用）
     cfg: Mutex<Result<LaunchConfig, String>>,
     /// 送進視窗的信 (視窗名, 內文)、送信當下已結束的程序數、信裡的交接檔路徑、中途回報的階段
     told: Mutex<Vec<(String, String)>>,
     terminated_at_tell: Mutex<Option<usize>>,
     told_path: Arc<Mutex<Option<String>>>,
     progress: Mutex<Vec<String>>,
+    /// 模擬前任收到信就把交接寫好
     write_on_tell: AtomicBool,
     tell_fails: AtomicBool,
     /// pi 視窗的家目錄（登記檔與控制檔）；pi_reply＝假擴充每次被等待時要回的結果（None＝不回，模擬 pi 忙碌）
@@ -124,7 +123,9 @@ struct FakeEnv {
     pi_launched: Mutex<Vec<(String, String, String)>>,
     pi_launch_fail: AtomicBool,
     pi_launch_registers: AtomicBool,
+    /// 「正在開」登記（測試自己一份，不碰全程序共用的）
     opening: Mutex<crate::launch::opening::Opening>,
+    /// 終端對照表裡記著對話編號的夥伴視窗列（喚醒提示用）
     partners: Mutex<Vec<crate::launch::stuck_resume::PartnerRef>>,
     /// 讀畫面對各位夥伴（照代號）判斷的畫面代號（逾時訊息用）
     screens: Mutex<Vec<(PartnerId, &'static str)>>,
@@ -462,7 +463,6 @@ fn rig(o: Opt) -> Rig {
         mux_sess: Mutex::new(HashMap::new()),
         mux_stopped: Mutex::new(Vec::new()),
         slept: std::sync::atomic::AtomicU64::new(0),
-        last_words: Mutex::new(None),
     });
     let env = Arc::new(FakeEnv {
         os,

@@ -1,4 +1,5 @@
-use super::takeover_4974::{args_of, case, run, set_cmd, transcript, Case};
+use super::takeover_4974::{args_of, case, run, set_cmd, site, transcript, Case};
+use super::takeover_switch_7443::ops_over;
 use super::*;
 use crate::launch::auto_resume::perm_args_from_argv;
 use crate::launch::resume::project_dir_name;
@@ -125,10 +126,50 @@ fn _5465_命令列有略過確認的旗標_仍以命令列為準() {
     assert!(!argv.iter().any(|a| a == "--permission-mode"), "{argv:?}");
 }
 
-fn leaves_behind(c: &Case, mode: &str) {
-    let dir = c.r.projects.join(project_dir_name(&c.r.work.to_string_lossy()));
-    let file = dir.join("sid-220.jsonl");
-    *c.r.os().last_words.lock().unwrap() = Some((file, format!("{{\"type\":\"permission-mode\",\"permissionMode\":\"{mode}\",\"sessionId\":\"sid-220\"}}\n")));
+struct SaysLast(Arc<FakeEnv>, PathBuf, String);
+
+impl Os for SaysLast {
+    fn cmdline(&self, pid: u32) -> Option<String> { self.0.os.cmdline(pid) }
+    fn cwd(&self, pid: u32) -> Option<String> { self.0.os.cwd(pid) }
+    fn stdin_on_terminal(&self, pid: u32) -> Option<bool> { self.0.os.stdin_on_terminal(pid) }
+    fn processes(&self) -> Vec<Proc> { self.0.os.processes() }
+    fn alive(&self, pid: u32) -> bool { self.0.os.alive(pid) }
+    fn close_window(&self, pid: u32) -> bool { self.0.os.close_window(pid) }
+    fn own_pid(&self) -> u32 { self.0.os.own_pid() }
+    fn started_ms(&self, pid: u32) -> Option<u64> { self.0.os.started_ms(pid) }
+    fn sleep(&self, ms: u64) { self.0.os.sleep(ms) }
+    fn terminate(&self, pid: u32) -> Result<(), String> {
+        self.0.os.terminate(pid)?;
+        if pid == 220 {
+            let said = std::fs::read_to_string(&self.1).unwrap();
+            std::fs::write(&self.1, said + &self.2).unwrap();
+        }
+        Ok(())
+    }
+}
+
+impl OpsEnv for SaysLast {
+    fn os(&self) -> &dyn Os { self }
+    fn allow_remote(&self) -> bool { self.0.allow_remote() }
+    fn launch(&self, plan: &Plan) -> Result<(), String> { self.0.launch(plan) }
+    fn now_ms(&self) -> u64 { self.0.now_ms() }
+    fn timing(&self) -> Timing { self.0.timing() }
+    fn mod_wait_ms(&self) -> u64 { self.0.mod_wait_ms() }
+    fn mod_probe_ms(&self) -> u64 { self.0.mod_probe_ms() }
+    fn launch_config(&self) -> Result<LaunchConfig, String> { self.0.launch_config() }
+    fn launch_config_here(&self) -> Result<LaunchConfig, String> { self.0.launch_config_here() }
+    fn tell(&self, to: &str, text: &str) -> Result<(), String> { self.0.tell(to, text) }
+    fn progress(&self, id: &str, detail: &str) -> Result<(), String> { self.0.progress(id, detail) }
+    fn handoff_wait_ms(&self) -> u64 { self.0.handoff_wait_ms() }
+    fn handoff_poll_ms(&self) -> u64 { self.0.handoff_poll_ms() }
+    fn claim_opening(&self, session: &str, who: &PartnerId) -> bool { self.0.claim_opening(session, who) }
+    fn release_opening(&self, session: &str, who: &PartnerId) { self.0.release_opening(session, who) }
+}
+
+fn run_leaving(c: &Case, mode: &str) -> Value {
+    let file = c.r.projects.join(project_dir_name(&c.r.work.to_string_lossy())).join("sid-220.jsonl");
+    let words = format!("{{\"type\":\"permission-mode\",\"permissionMode\":\"{mode}\",\"sessionId\":\"sid-220\"}}\n");
+    ops_over(c, Arc::new(SaysLast(c.r.env.clone(), file, words))).takeover_at(&c.req, &site(&c.r, "linux"))
 }
 
 #[test]
@@ -136,8 +177,7 @@ fn _9114_換過模式還沒講話就接手_claude_關掉時才寫下的模式也
     let c = case();
     plain_cmd(&c);
     modes(&c, &["auto"]);
-    leaves_behind(&c, "plan");
-    let v = run(&c);
+    let v = run_leaving(&c, "plan");
     let argv = launched(&c, &v);
     assert_eq!(perm_args_from_argv(&argv), ["--permission-mode", "plan"], "{argv:?}");
     assert_eq!(v["note"], "", "{v}");
@@ -149,8 +189,7 @@ fn _9114_關掉時換成手動_不再帶原本讀到的自動() {
     let c = case();
     plain_cmd(&c);
     modes(&c, &["auto"]);
-    leaves_behind(&c, "default");
-    let v = run(&c);
+    let v = run_leaving(&c, "default");
     assert!(perm_args_from_argv(&launched(&c, &v)).is_empty(), "{v}");
     assert_eq!(v["note"], "", "{v}");
 }
@@ -160,9 +199,8 @@ fn _9114_新的沒開起來_給的指令也帶關掉時才寫下的模式() {
     let c = case();
     plain_cmd(&c);
     modes(&c, &["auto"]);
-    leaves_behind(&c, "plan");
     *c.r.env.launch_err.lock().unwrap() = Some(("終端服務沒回應".into(), false));
-    let v = run(&c);
+    let v = run_leaving(&c, "plan");
     assert_eq!((v["ok"].as_bool(), v["stage"].as_str(), v["closed"].as_bool()), (Some(false), Some("launch"), Some(true)), "{v}");
     let manual = v["manual"].as_str().unwrap();
     assert!(manual.contains("plan") && !manual.contains("auto"), "{v}");
@@ -183,8 +221,7 @@ fn _9114_命令列指定過模式_照命令列開_跟對話紀錄不一樣就說
         args.retain(|a| a != "--dangerously-skip-permissions");
         args.splice(1..1, flags.iter().map(|f| f.to_string()));
         set_cmd(&c.r, &args);
-        leaves_behind(&c, last);
-        let v = run(&c);
+        let v = run_leaving(&c, last);
         let argv = launched(&c, &v);
         assert_eq!(perm_args_from_argv(&argv), perm_args_from_argv(&args), "{argv:?}");
         let note = v["note"].as_str().unwrap();
