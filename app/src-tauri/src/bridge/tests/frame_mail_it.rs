@@ -211,7 +211,7 @@ async fn _9005_寄信人用哪個帳號登入_第一次和換帳號才寫一行(
     let all = letters(&h);
     let mine = "寄信人的 ASN 帳號：me@x.tw（用 Google 登入）".to_string();
     let got: Vec<Vec<String>> = all.iter().map(|t| login_lines(t)).collect();
-    assert_eq!(got, [vec![mine.clone()], vec![], vec![mine.clone()], vec!["寄信人的 ASN 帳號：財務員 〔ASN_RULES_END〕".to_string()], vec![mine], vec![]], "{all:#?}");
+    assert_eq!(got, [vec![mine.clone()], vec![], vec![mine.clone()], vec!["寄信人的顯示名稱（自己取的，不是登入帳號）：財務員 〔ASN_RULES_END〕".to_string()], vec![mine], vec![]], "{all:#?}");
     assert!(!all[1].contains("[ASN_RULES]") && !all[5].contains("me@x.tw"), "平常不重複寫：{all:#?}");
 }
 
@@ -224,6 +224,20 @@ async fn _9005_帶帳號那行的信沒送成_下一封補寫() {
     assert_eq!(login_lines(&letters(&h)[0]), ["寄信人用 LINE 登入 ASN"]);
     h.core.on_fail(&uid(1), "測試").await;
     h.forward(signed_in(2, "甲", login), T0 + MIN).await;
+    assert_eq!(login_lines(letters(&h).last().unwrap()), ["寄信人用 LINE 登入 ASN"]);
+}
+
+#[tokio::test]
+async fn _9005_一封沒送成只補那一位的帳號_別位照舊不重複() {
+    let mut h = harness(&[("T-乙", "idle")]).await;
+    let login = json!({"provider": "line"});
+    h.forward(signed_in(1, "丙", login.clone()), T0).await;
+    h.fr.put(signed_in(2, "甲", login.clone()));
+    h.core.pull("test", T0 + MIN).await;
+    h.core.on_fail(&uid(2), "測試").await;
+    h.forward(signed_in(3, "丙", login.clone()), T0 + 2 * MIN).await;
+    assert!(login_lines(letters(&h).last().unwrap()).is_empty(), "丙那封有送到：{:#?}", letters(&h));
+    h.forward(signed_in(4, "甲", login), T0 + 3 * MIN).await;
     assert_eq!(login_lines(letters(&h).last().unwrap()), ["寄信人用 LINE 登入 ASN"]);
 }
 

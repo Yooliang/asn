@@ -126,7 +126,8 @@ pub fn login_line(tips: Option<&Value>) -> Option<String> {
     let account = login["name"].as_str().map(|n| without_marks(&head_name(n))).filter(|n| !n.is_empty());
     let key = match (way, &account) {
         (Some(_), Some(_)) => "account_way",
-        (None, Some(_)) => "account",
+        (None, Some(_)) if login["provider"].is_string() => "account",
+        (None, Some(_)) => "shown",
         (Some(_), None) => "way",
         (None, None) => return None,
     };
