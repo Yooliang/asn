@@ -275,7 +275,6 @@ impl Manager {
         self.inner.lock().unwrap().running.as_ref().and_then(|r| r.directory.clone())
     }
 
-    #[cfg(feature = "gui")]
     #[cfg(desktop)]
     pub(crate) fn engines(&self) -> Option<Arc<EngineSet>> {
         self.inner.lock().unwrap().running.as_ref().and_then(|r| r.engines.clone())

@@ -191,7 +191,7 @@ pub(crate) fn own_programs(table: &[ProcInfo], me: u32, skip: &[u32], open: &[Op
         let others: HashSet<u32> = scan(&[w.pid]).iter().map(|p| p.pid).collect();
         procs.iter().filter(|p| !others.contains(&p.pid)).for_each(|p| found.entry(p.pid).or_default().push(w));
     }
-    let partner_of = found.into_iter().filter(|(_, w)| w.iter().all(|x| x.name == w[0].name)).map(|(pid, w)| (pid, w[0].clone())).collect();
+    let partner_of = found.into_iter().filter(|(_, w)| w.iter().all(|x| x.session_id == w[0].session_id)).map(|(pid, w)| (pid, w[0].clone())).collect();
     (procs, partner_of)
 }
 
@@ -320,7 +320,7 @@ pub(crate) fn build(os: &dyn Os, src: &Sources) -> Snapshot {
             detail: a.detail.clone().filter(|_| partner.is_none()),
             by_asn: Some(switch::opened_by_asn(os, &table, a.pid)),
             cwd: partner.map(|w| w.cwd.clone()).unwrap_or_default(),
-            session_id: None,
+            session_id: partner.map(|w| w.session_id.clone()),
             term_id: None,
             live: true,
             inside: None,
@@ -436,6 +436,7 @@ fn add_restart_result_from_dir(out: &mut serde_json::Value, id: Option<u64>, dat
 
 #[cfg(desktop)]
 pub(crate) fn collect(work_dir: &std::path::Path, data_dir: &std::path::Path, node: &str, asn_window: &str, terms: TermState, engines: Option<std::sync::Arc<crate::bridge::engines::EngineSet>>) -> Result<serde_json::Value, String> {
+    use crate::bridge::engines::{codex, codex_shared, pi};
     use crate::bridge::{known, roster};
     let TermState { rows: terms, partners, use_mux } = terms;
     let home = crate::identity::home_dir();
@@ -444,10 +445,11 @@ pub(crate) fn collect(work_dir: &std::path::Path, data_dir: &std::path::Path, no
     let claude_ok = crate::claude_dirs::complete(&dirs);
     let claude_read = roster::read_local_with(dirs, &home.join(".asn").join("status"), crate::heartbeat::session_alive, 0, "", now);
     let claude = claude_read.ok_or_else(|| "讀不到本機視窗清單".to_string())?;
-    let pi = crate::bridge::engines::pi::read_windows(&crate::bridge::engines::pi::windows_dir(&home), now, crate::heartbeat::pid_alive);
+    let pi = pi::read_windows(&pi::windows_dir(&home), now, crate::heartbeat::pid_alive);
     let skip: Vec<u32> = claude.iter().chain(pi.iter()).map(|w| w.pid).filter(|p| *p != 0).collect();
     let table = if procscan::enabled() { procscan::system_table() } else { vec![] };
-    let (open, services) = engines.map(|e| (e.open_windows(), e.service_pids())).unwrap_or_default();
+    let open = engines.map(|e| e.open_windows()).unwrap_or_default();
+    let services = codex_shared::service_pids(&codex::codex_home(&std::env::vars().collect::<Vec<_>>(), &home));
     let (procs, partner_of) = own_programs(&table, std::process::id(), &skip, &open, &services);
     let known_entries = known::Known::load(&work_dir.join(known::KNOWN_FILE), now).entries();
     let mailbox = crate::envc::get("ASN_MAILBOX_NAME").filter(|s| !s.trim().is_empty()).unwrap_or_else(|| format!("{node}-收發室"));

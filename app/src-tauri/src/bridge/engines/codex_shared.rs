@@ -11,7 +11,7 @@ pub struct Talk {
 impl Talk {
     #[cfg(any(target_os = "linux", test))]
     fn at(&self, pid: u32) -> OpenWindow {
-        OpenWindow { pid, name: self.name.clone(), cwd: self.cwd.clone() }
+        OpenWindow { pid, name: self.name.clone(), cwd: self.cwd.clone(), session_id: self.id.clone() }
     }
 }
 

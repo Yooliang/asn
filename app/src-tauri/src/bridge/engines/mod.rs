@@ -125,6 +125,7 @@ pub struct OpenWindow {
     pub pid: u32,
     pub name: String,
     pub cwd: String,
+    pub session_id: String,
 }
 
 const FILL_UNSUPPORTED: &str = "這類夥伴不能補設定";

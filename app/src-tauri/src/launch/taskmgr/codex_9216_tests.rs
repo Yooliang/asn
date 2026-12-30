@@ -6,7 +6,7 @@ fn codex(pid: u32, ppid: u32) -> ProcInfo {
 }
 
 fn open(pid: u32, name: &str) -> OpenWindow {
-    OpenWindow { pid, name: name.into(), cwd: format!("/work/{name}") }
+    OpenWindow { pid, name: name.into(), cwd: format!("/work/{name}"), session_id: format!("talk-{name}") }
 }
 
 fn named(got: &(Vec<ProcAgent>, HashMap<u32, OpenWindow>)) -> Vec<(u32, Option<&str>)> {
@@ -44,9 +44,9 @@ fn _9216_清單上寫夥伴的名字和資料夾_不寫未接管() {
     let mut s = src(vec![]);
     (s.procs, s.partner_of) = (procs, partner_of);
     let snap = build(&os(vec![p(10, 1, "codex"), p(30, 1, "codex")], &[(10, 7), (30, 9)], &[]), &s);
-    let row = |pid: u32| snap.rows.iter().find(|r| r.pid == pid).map(|r| (r.kind, r.name.as_str(), r.engine.as_str(), r.cwd.as_str(), r.detail.is_some(), r.memory_bytes)).unwrap();
-    assert_eq!(row(10), ("process", "小甲", "codex", "/work/小甲", false, Some(7)));
-    assert_eq!(row(30), ("process", "codex #30", "codex", "", true, Some(9)));
+    let row = |pid: u32| snap.rows.iter().find(|r| r.pid == pid).map(|r| (r.kind, r.name.as_str(), r.engine.as_str(), r.cwd.as_str(), r.session_id.as_deref(), r.detail.is_some(), r.memory_bytes)).unwrap();
+    assert_eq!(row(10), ("process", "小甲", "codex", "/work/小甲", Some("talk-小甲"), false, Some(7)));
+    assert_eq!(row(30), ("process", "codex #30", "codex", "", None, true, Some(9)));
 }
 
 #[cfg(desktop)]
@@ -54,7 +54,7 @@ fn _9216_清單上寫夥伴的名字和資料夾_不寫未接管() {
 fn _9216_清單問的是名單用的同一份判斷() {
     let text = crate::settings::src_scan::prod_source(include_str!("../taskmgr.rs"));
     let collect = text.split("pub(crate) fn collect(").nth(1).unwrap().split("\n}\n").next().unwrap();
-    assert!(collect.contains("(e.open_windows(), e.service_pids())") && collect.contains("own_programs(&table, std::process::id(), &skip, &open, &services)"));
+    assert!(collect.contains("engines.map(|e| e.open_windows())") && collect.contains("codex_shared::service_pids(") && collect.contains("own_programs(&table, std::process::id(), &skip, &open, &services)"));
     let lib = crate::settings::src_scan::module_source("lib.rs");
     let cmd = lib.split("async fn task_manager_list").nth(1).unwrap().split("async fn ").next().unwrap();
     assert!(cmd.contains("let engines = m.engines();") && cmd.contains("term_state, engines)"));
