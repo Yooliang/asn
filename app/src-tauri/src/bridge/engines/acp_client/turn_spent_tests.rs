@@ -57,3 +57,44 @@ async fn _7808_數字缺了或不合理_整輪不記_不用猜的() {
         assert_eq!(spent_in_a_turn(bad).await, None, "{bad}");
     }
 }
+
+#[tokio::test]
+async fn _7808_回應與結束通知都帶同一輪_只加一次_出錯的那一輪靠通知也算得到() {
+    let dir = tempfile::tempdir().unwrap();
+    let c = client(&dir, &[("FAKE_ACP_TURN_USAGE", r#"{"inputTokens":9,"outputTokens":1}"#), ("FAKE_ACP_TURN_TOLD", "1")]);
+    c.initialize().await.unwrap();
+    let sid = c.new_session(&dir.path().display().to_string()).await.unwrap();
+    let one = Spent { input: 9, output: 1, ..Default::default() };
+    c.prompt(&sid, "你好", 10_000).await.unwrap();
+    assert_eq!(c.take_spent(), Some(one));
+    c.prompt(&sid, "@@ERR 壞了", 10_000).await.unwrap_err();
+    assert_eq!(c.take_spent(), Some(one), "出錯的也用掉了");
+    c.prompt(&sid, "一", 10_000).await.unwrap();
+    c.prompt(&sid, "二", 10_000).await.unwrap();
+    assert_eq!(c.take_spent(), Some(one.plus(one)), "還沒拿走的兩輪加在一起");
+    c.stop();
+}
+
+#[test]
+fn _7808_同一輪先到先算_沒有編號的看這一輪有沒有通知過_別種通知不算() {
+    let usage = serde_json::json!({ "inputTokens": 9, "outputTokens": 1 });
+    let one = Some(Spent { input: 9, output: 1, ..Default::default() });
+    let done = |id: &str| serde_json::json!({ "update": { "sessionUpdate": "turn_completed", "prompt_id": id, "usage": usage } });
+    let answer = |id: Option<&str>| serde_json::json!({ "_meta": { "promptId": id, "usage": usage } });
+    let mut t = super::Tally::default();
+    t.answered(&answer(Some("p1")));
+    t.noted(&done("p1"));
+    assert_eq!((t.take(), t.take()), (one, None), "回應先到，通知後到");
+    t.begin();
+    t.noted(&done("p2"));
+    t.answered(&answer(None));
+    assert_eq!(t.take(), one, "回應沒有編號，但這一輪已經通知過");
+    t.begin();
+    t.answered(&answer(None));
+    assert_eq!(t.take(), one, "沒有通知的代理照回應算");
+    t.noted(&serde_json::json!({ "update": { "sessionUpdate": "task_completed", "prompt_id": "p3", "usage": usage } }));
+    t.noted(&serde_json::json!({ "update": { "sessionUpdate": "turn_completed", "prompt_id": "p3" } }));
+    assert_eq!(t.take(), None);
+    t.answered(&answer(Some("p3")));
+    assert_eq!(t.take(), one, "通知沒帶用量，等回應帶");
+}

@@ -41,7 +41,7 @@ pub struct AcpClient {
     main: Arc<Mutex<String>>,
     usage: Arc<Mutex<SessionIdTable<ContextRead>>>,
     left: Left,
-    spent: Arc<Mutex<Option<Spent>>>,
+    spent: Arc<Mutex<Tally>>,
 }
 
 #[derive(Clone)]
@@ -94,6 +94,8 @@ impl AcpClient {
         let c2 = chunks.clone();
         let main: Arc<Mutex<String>> = Default::default();
         let (main2, aside) = (main.clone(), o.on_aside.clone());
+        let spent: Arc<Mutex<Tally>> = Arc::default();
+        let spent2 = spent.clone();
         let left = Left { chunks: chunks.clone(), said: Default::default(), tell: o.on_aside.clone() };
         let left2 = left.clone();
         let usage: Arc<Mutex<SessionIdTable<ContextRead>>> = Arc::new(Mutex::new(HashMap::new()));
@@ -131,6 +133,7 @@ impl AcpClient {
                     let params = m.get("params").unwrap_or(&Value::Null);
                     let sid = params.get("sessionId").and_then(Value::as_str).unwrap_or("");
                     if !sid.is_empty() && *main2.lock().unwrap() == sid {
+                        spent2.lock().unwrap().noted(params);
                         let told = c2.lock().unwrap().entry(sid.to_string()).or_default().note(method, params);
                         told.into_iter().for_each(|a| aside(a));
                         left2.check();
@@ -172,7 +175,7 @@ impl AcpClient {
             on_unparsed_line: None,
             on_end: o.on_end,
         })?;
-        Ok(AcpClient { rpc, chunks, main, usage, left, spent: Arc::default() })
+        Ok(AcpClient { rpc, chunks, main, usage, left, spent })
     }
 
     pub fn pid(&self) -> u32 {
@@ -229,13 +232,14 @@ impl AcpClient {
         self.chunks.lock().unwrap().entry(sid.to_string()).or_default().begin();
         self.left.check();
         *self.main.lock().unwrap() = sid.to_string();
+        self.spent.lock().unwrap().begin();
         let r = self.rpc.request("session/prompt", json!({ "sessionId": sid, "prompt": [{ "type": "text", "text": text }] }), timeout_ms).await;
         if r.is_ok() {
             self.chunks.lock().unwrap().entry(sid.to_string()).or_default().over();
             self.left.check();
         }
         let r = r?;
-        *self.spent.lock().unwrap() = Spent::of_turn(&r);
+        self.spent.lock().unwrap().answered(&r);
         let out = self.chunks.lock().unwrap().entry(sid.to_string()).or_default().take_own(r.pointer("/_meta/promptId").and_then(Value::as_str));
         Ok((out, r.get("stopReason").and_then(Value::as_str).map(String::from)))
     }
@@ -248,6 +252,7 @@ impl AcpClient {
     fn keep_only(&self, sid: &str) {
         self.chunks.lock().unwrap().retain(|k, _| k == sid);
         self.usage.lock().unwrap().retain(|k, _| k == sid);
+        *self.spent.lock().unwrap() = Tally::default();
     }
     pub fn lost(&self) -> Vec<String> {
         self.chunks.lock().unwrap().values_mut().flat_map(Talk::lost).collect()
@@ -261,6 +266,7 @@ const PLAN_READY: &str = "x.ai/exit_plan_mode";
 
 mod turn_spent;
 pub use turn_spent::Spent;
+use turn_spent::Tally;
 #[cfg(test)]
 mod left_tests;
 #[cfg(test)]

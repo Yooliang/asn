@@ -34,6 +34,20 @@ async fn _7808_每一輪都加進這段對話_被取消的那一輪也算_重開
 }
 
 #[tokio::test]
+async fn _7808_背景工作做完它自己接著說的那一輪也算_不用等下一封信() {
+    let dir = tempfile::tempdir().unwrap();
+    let gate = dir.path().join("bg");
+    let mut h = eh(Some(json!([worker("Gemini", "acp", json!({}))])), &[("FAKE_ACP_TURN_USAGE", ONE_TURN)], "acp", &[]).await;
+    h.put_pull(to_agent(1, "Gemini", &format!("@@BG 建置={}", gate.display()))).await;
+    h.wait("先回一句", |h| h.fr.sent().len() == 1).await;
+    assert_eq!(spent(&h, "wid-Gemini"), turns(1));
+    std::fs::write(&gate, "").unwrap();
+    h.wait("結果寄回", |h| h.fr.sent().len() == 2).await;
+    h.set.refresh_all().await;
+    assert_eq!(spent(&h, "wid-Gemini"), turns(2));
+}
+
+#[tokio::test]
 async fn _7808_換了新對話從頭加_沒帶用量的不記() {
     let mut h = eh(Some(json!([worker("Gemini", "acp", json!({}))])), &[("FAKE_ACP_TURN_USAGE", ONE_TURN)], "acp", &[]).await;
     h.put_pull(to_agent(1, "Gemini", "one")).await;

@@ -76,12 +76,14 @@ async function background(sessionId, task, file) {
   finished(sessionId, task)
 }
 const timer = (sessionId, kind, name, more = {}) => out({ method: `_x.ai/scheduled_task_${kind}`, params: { sessionId, update: { sessionUpdate: `scheduled_task_${kind}`, task_id: `定時-${name}`, ...more } } })
+const turnUsage = () => process.env.FAKE_ACP_TURN_USAGE ? { usage: JSON.parse(process.env.FAKE_ACP_TURN_USAGE) } : {}
+const ended = (sessionId, prompt_id) => out({ method: '_x.ai/session_notification', params: { sessionId, update: { sessionUpdate: 'turn_completed', prompt_id, ...turnUsage() } } })
 function finished(sessionId, task) {
   const own = `task-completed-${task}`
   running(sessionId, own)
   say(sessionId, own, `${task}的`)
   say(sessionId, own, '結果')
-  out({ method: '_x.ai/session_notification', params: { sessionId, update: { sessionUpdate: 'turn_completed', prompt_id: own } } })
+  ended(sessionId, own)
 }
 const askPlan = (sessionId, planContent) => new Promise(resolve => {
   const id = nextReq++
@@ -150,7 +152,10 @@ async function prompt(m) {
   }
   if (/@@MUTE/.test(body)) return out({ id: m.id, result: { stopReason: 'end_turn' } })
   if (/@@UP502/.test(body)) return out({ id: m.id, error: { code: -32603, message: 'API error (attempt 1): request failed (code 502): HTML response' } })
-  if ((t = /@@ERR\s+(.+)/.exec(body))) return out({ id: m.id, error: { code: -32603, message: t[1] } })
+  if ((t = /@@ERR\s+(.+)/.exec(body))) {
+    if (process.env.FAKE_ACP_TURN_TOLD === '1') ended(sid, promptId)
+    return out({ id: m.id, error: { code: -32603, message: t[1] } })
+  }
   if (/@@NET/.test(body)) return out({ id: m.id, error: { code: -32603, message: 'request failed: Post "https://example.googleapis.com/v1:stream": read tcp 192.168.0.101:5->1.2.3.4:443: wsarecv: A connection attempt failed' } })
   if ((t = /@@GATE\s+(\S+)/.exec(body))) while (!fs.existsSync(t[1])) await new Promise(r => setTimeout(r, 20))
   for (const p of body.matchAll(/@@PLAN(?:[ \t]+(.+))?/g)) {
@@ -178,7 +183,8 @@ async function prompt(m) {
   if (/@@LATE\s/.test(body)) await new Promise(r => setTimeout(r, 600))
   if (t0) say(sid, promptId, reply)
   else out({ method: 'session/update', params: { sessionId: sid, update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: reply } } } })
-  const spent = process.env.FAKE_ACP_TURN_USAGE
-  const meta = { ...(t0 ? { promptId } : {}), ...(spent ? { usage: JSON.parse(spent) } : {}) }
+  const told = process.env.FAKE_ACP_TURN_TOLD === '1'
+  if (told) ended(sid, promptId)
+  const meta = { ...(t0 || told ? { promptId } : {}), ...turnUsage() }
   out({ id: m.id, result: { stopReason: /@@CANCELLED/.test(body) ? 'cancelled' : 'end_turn', ...(Object.keys(meta).length ? { _meta: meta } : {}) } })
 }
