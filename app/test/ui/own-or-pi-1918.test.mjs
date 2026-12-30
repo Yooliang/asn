@@ -85,5 +85,5 @@ test('#1918 自己的程式要登入：這台開它自己的登入，別台寫�
   const here = vendorLoginPlan(row, { local: true })
   assert.deepEqual([here.tool, here.canOpen], ['mcode', true])
   assert.match(vendorLoginPlan(row, { device: '書房' }).steps.join(' '), /輸入 mcode login/)
-  assert.match(vendorLoginPlan({ ...row, id: 'deepseek', label: 'DeepSeek' }, { device: '書房' }).steps.join(' '), /輸入 dsh web/)
+  assert.match(vendorLoginPlan({ ...row, id: 'deepseek', label: 'DeepSeek' }, { device: '書房' }).steps.join(' '), /輸入 dsh web --port 0/)
 })
