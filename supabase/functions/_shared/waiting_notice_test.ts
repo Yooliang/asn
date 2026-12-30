@@ -30,7 +30,7 @@ Deno.test("login：只收視窗名，內容與工具名都丟掉", () => {
   assertEquals(parseWaitingNotice({ window: "", kind: "login" }), null);
 });
 
-Deno.test("login（#594）：pi 的只多收哪一家，不認得的和錯誤原文丟掉；不是 pi 的照舊", () => {
+Deno.test("login（#594）：pi 的只多收哪一家，錯誤原文丟掉；不是 pi 的照舊", () => {
   assertEquals(parseWaitingNotice({ window: "小派", kind: "login", detail: "anthropic", tool: "pi" }), { window: "小派", kind: "login", detail: "anthropic", tool: "pi" });
   assertEquals(parseWaitingNotice({ window: "小派", kind: "login", detail: "invalid_grant: Refresh token expired", tool: "pi" }), { window: "小派", kind: "login", detail: null, tool: "pi" });
   assertEquals(parseWaitingNotice({ window: "asn雯", kind: "login", detail: "anthropic" }), { window: "asn雯", kind: "login", detail: null, tool: null });

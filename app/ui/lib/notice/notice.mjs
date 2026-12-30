@@ -121,7 +121,7 @@ const TOPIC_CAT = {
 export const NOTICE_GO = {
   new_device: { page: 'devices', label: '查看設備' },
   login: { page: 'acct', label: '去重新登入', needNode: true },
-  waiting_login: { page: 'acct', label: '去重新登入', needNode: true },
+  waiting_login: { page: 'acct', label: '去重新登入', needNode: true, withPartner: { page: 'chat', label: '前往對話' } },
   quota: { page: 'acct', label: '查看那台電腦', needNode: true },
   waiting: { page: 'chat', label: '前往對話', needNode: true, needPartner: true },
   account_stuck: { page: 'chat', label: '前往對話', needNode: true, needPartner: true },
@@ -134,11 +134,13 @@ const goTopicOf = kind => {
 export function noticeGoOf(kind, node = '', about = '', chatState = () => null) {
   const topic = goTopicOf(kind)
   if (!topic) return null
-  const { needNode, needPartner, ...go } = NOTICE_GO[topic]
+  const { needNode, needPartner, withPartner, ...plain } = NOTICE_GO[topic]
+  const toPartner = needPartner || (withPartner && isPartnerId(about))
+  const go = needPartner || !toPartner ? plain : withPartner
   if (!needNode) return go
   const n = typeof node === 'string' ? node.trim() : ''
   if (!n) return null
-  if (!needPartner && !isPartnerId(about)) return { ...go, node: n }
+  if (!toPartner) return { ...go, node: n }
   const id = friendId(n, about)
   return id && chatState(id) !== null ? { ...go, node: n, friendId: id } : null
 }

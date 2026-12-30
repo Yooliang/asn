@@ -19,7 +19,8 @@ impl Core {
             return;
         }
         let mut wins = self.login_wins(&Self::login_windows());
-        wins.extend(self.pi_logins.see(&self.roster));
+        let engines = self.engines.clone();
+        wins.extend(self.pi_logins.see(now, &self.roster, |sid| engines.as_ref()?.failed_provider("pi", sid)));
         self.login_notice_send(now, &wins).await;
     }
 

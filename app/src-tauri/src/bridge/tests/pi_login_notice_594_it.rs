@@ -35,12 +35,22 @@ impl Pi {
     }
 
     async fn window(&mut self, name: &str, state: &str, error: &str, provider: &str) {
+        self.window_ran(name, state, error, provider, provider).await;
+    }
+
+    async fn window_ran(&mut self, name: &str, state: &str, error: &str, provider: &str, ran: &str) {
         let now = crate::heartbeat::now_ms();
         let sid = format!("019aaaaa-{}", if name == "小派" { "bbbb" } else { "cccc" });
-        let row = json!({ "v": 1, "engine": "pi", "ext": 3, "sessionId": sid, "name": name, "pid": std::process::id(), "cwd": "/g", "state": state, "error": error, "provider": provider, "model": "m-1", "at": now });
+        let row = json!({ "v": 1, "engine": "pi", "ext": 3, "sessionId": sid, "name": name, "pid": std::process::id(), "cwd": "/g", "state": state, "error": error, "errorProvider": ran, "provider": provider, "model": "m-1", "at": now });
         std::fs::write(crate::bridge::engines::pi::windows_dir(self.home.path()).join(format!("{sid}.json")), row.to_string()).unwrap();
         self.set.refresh_all().await;
         self.core.refresh_roster(now).await;
+    }
+
+    async fn gone(&mut self) {
+        std::fs::remove_file(crate::bridge::engines::pi::windows_dir(self.home.path()).join("019aaaaa-bbbb.json")).unwrap();
+        self.set.refresh_all().await;
+        self.core.refresh_roster(crate::heartbeat::now_ms()).await;
     }
 
     async fn told(&mut self, at: u64) -> usize {
@@ -49,7 +59,9 @@ impl Pi {
     }
 }
 
-const EXPIRED: &str = r#"400 {"error": "invalid_grant", "error_description": "Refresh token expired"}"#;
+const EXPIRED: &str = "OAuth refresh failed for anthropic: Anthropic token refresh request failed. url=https://platform.claude.com/v1/oauth/token; details=Error: HTTP request failed. status=400; url=https://platform.claude.com/v1/oa";
+const CUT_OFF: &str = "OAuth refresh failed for anthropic: Anthropic token refresh request failed. url=https://platform.claude.com/v1/oauth/token; details=TypeError: fetch failed; cause=Error: connect ECONNREFUSED 127.0.0.1:9";
+const BAD_GOOGLE_KEY: &str = r#"{"error":{"message":"{\n  \"error\": {\n    \"code\": 400,\n    \"message\": \"API key not valid. Please pass a valid API key.\""#;
 
 #[tokio::test]
 async fn _594_pi_夥伴登入失效_通知本人是哪一家_同一次只說一次() {
@@ -63,7 +75,7 @@ async fn _594_pi_夥伴登入失效_通知本人是哪一家_同一次只說一�
     assert_eq!((&sent["window"], &sent["kind"], &sent["tool"], &sent["detail"]), (&json!("小派"), &json!("login"), &json!("pi"), &json!("anthropic")));
     assert_eq!(sent["partner_id"], h.fr.rosters().last().unwrap()["agents"][0]["partner_id"], "帶的是名單上那一位的編號");
     assert!(sent["partner_id"].is_string(), "{sent}");
-    assert!(!sent.to_string().contains("invalid_grant"), "錯誤原文不往外送：{sent}");
+    assert!(!sent.to_string().contains("refresh failed"), "錯誤原文不往外送：{sent}");
     assert_eq!(h.told(t + 3 * LOGIN_GAP_MS).await, 1, "一直沒登入，不重複說");
     h.set.stop();
 }
@@ -101,5 +113,63 @@ async fn _594_額度用完和別的錯不算登入失效_兩位各說各的() {
     let mut who: Vec<String> = h.fr.wait_notices().iter().map(|n| format!("{} {}", n["window"].as_str().unwrap(), n["detail"].as_str().unwrap())).collect();
     who.sort();
     assert_eq!(who, ["小吉 xai", "小派 anthropic"]);
+    h.set.stop();
+}
+
+#[tokio::test]
+async fn _594_換一家也失效_那一家也要說_只換模型還沒跑不算() {
+    let t = crate::heartbeat::now_ms();
+    let mut h = Pi::start();
+    h.window("小派", "idle", EXPIRED, "anthropic").await;
+    assert_eq!(h.told(t).await, 1);
+    h.window_ran("小派", "idle", EXPIRED, "deepseek", "anthropic").await;
+    assert_eq!(h.told(t + 1).await, 1, "選了 DeepSeek 還沒跑，壞的還是原本那家");
+    h.window("小派", "busy", "", "deepseek").await;
+    assert_eq!(h.told(t + 2).await, 1);
+    h.window("小派", "idle", BAD_GOOGLE_KEY, "google").await;
+    assert_eq!(h.told(t + 3).await, 2);
+    assert_eq!(h.fr.wait_notices()[1]["detail"], json!("google"));
+    h.set.stop();
+}
+
+#[tokio::test]
+async fn _594_舊的_pi_擴充沒寫是哪一家_只換模型還是說原本那家() {
+    let t = crate::heartbeat::now_ms();
+    let mut h = Pi::start();
+    h.window_ran("小派", "idle", EXPIRED, "anthropic", "").await;
+    assert_eq!(h.told(t).await, 1);
+    assert_eq!(h.fr.wait_notices()[0]["detail"], json!("anthropic"));
+    h.window_ran("小派", "idle", EXPIRED, "deepseek", "").await;
+    assert_eq!(h.told(t + LOGIN_GAP_MS).await, 1);
+    h.set.stop();
+}
+
+#[tokio::test]
+async fn _594_電腦睡醒_名單暫時少了他_不當成好了又說一次() {
+    let t = crate::heartbeat::now_ms();
+    let mut h = Pi::start();
+    h.window("小派", "idle", EXPIRED, "anthropic").await;
+    assert_eq!(h.told(t).await, 1);
+    let woke = t + 8 * 3_600_000;
+    h.gone().await;
+    assert_eq!(h.told(woke).await, 1);
+    assert_eq!(h.told(woke + 60_000).await, 1);
+    h.window("小派", "idle", EXPIRED, "anthropic").await;
+    assert_eq!(h.told(woke + 61_000).await, 1);
+    h.gone().await;
+    h.told(woke + 70_000).await;
+    h.told(woke + 70_000 + LOGIN_GAP_MS).await;
+    h.window("小派", "idle", EXPIRED, "anthropic").await;
+    assert_eq!(h.told(woke + 80_000 + LOGIN_GAP_MS).await, 2, "真的關掉很久再開，還是失效就再說");
+    h.set.stop();
+}
+
+#[tokio::test]
+async fn _594_斷網時換不了登入_不是登入失效_不吵本人() {
+    let t = crate::heartbeat::now_ms();
+    let mut h = Pi::start();
+    h.window("小派", "idle", CUT_OFF, "anthropic").await;
+    assert_eq!(h.told(t).await, 0);
+    assert_eq!(h.fr.rosters().last().unwrap()["agents"][0]["status"], "idle");
     h.set.stop();
 }

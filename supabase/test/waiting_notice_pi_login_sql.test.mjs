@@ -59,7 +59,7 @@ test('靜態：接在上一版後面、權限照舊、回復檔就是上一版',
 test('實跑：pi 登入失效寫出哪一家、怎麼重新登入；Claude 的那句不變', { skip }, async () => {
   const db = await boot()
   assert.deepEqual(await notice(db, null, null), { body: '家用機：「小派」Claude 登入過期，要重新登入。', kind: 'notice:waiting_login', about: null })
-  const say = { anthropic: ' Anthropic ', 'openai-codex': ' OpenAI Codex ', openai: ' OpenAI ', xai: ' xAI ', google: ' Google ', deepseek: ' DeepSeek ', minimax: ' MiniMax ', qwen: ' Qwen ', 沒聽過: '' }
+  const say = { anthropic: ' Anthropic ', 'openai-codex': ' OpenAI Codex ', openai: ' OpenAI ', xai: ' xAI ', google: ' Google ', deepseek: ' DeepSeek ', minimax: ' MiniMax ', qwen: ' Qwen ', 'github-copilot': ' github-copilot ', 沒聽過: '', 'invalid_grant: x': '' }
   for (const [provider, name] of Object.entries(say)) {
     assert.deepEqual(await notice(db, 'pi', provider), { body: `家用機：「小派」在 pi 裡的${name}登入失效，請到它的視窗輸入 /login 重新登入。`, kind: 'notice:waiting_login', about: null })
   }

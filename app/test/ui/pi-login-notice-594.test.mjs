@@ -20,19 +20,19 @@ async function logOf(msgs) {
 }
 const friendsOf = (...agents) => buildFriends([{ id: 'A', agents }], { selfNode: 'T', selfName: NAME })
 const pi = status => ({ name: '小派', partner_id: PI, engine: 'pi', model: 'anthropic/m-1', status, cwd_label: 'demo' })
-const goes = (log, agents, claude) => noticeGoRows(log, { loginLost: () => claude, chatState: chatStateIn(friendsOf(...agents)) }).map(r => [r.go.page, r.go.node])
+const goes = (log, agents, claude) => noticeGoRows(log, { loginLost: () => claude, chatState: chatStateIn(friendsOf(...agents)) }).map(r => [r.go.page, r.go.label, r.go.friendId ?? r.go.node])
 
-test('#594 pi 登入失效的通知有「去重新登入」：看那位 pi 夥伴好了沒，不看那台的 Claude', async () => {
+test('#594 pi 登入失效的通知帶去那位的對話：看那位 pi 夥伴好了沒，不看那台的 Claude', async () => {
   const log = await logOf([note(PI)])
-  assert.deepEqual(goes(log, [pi('login-required')], false), [['acct', 'A']], 'Claude 好好的，pi 還是要登入')
+  assert.deepEqual(goes(log, [pi('login-required')], false), [['chat', '前往對話', `A/${PI}`]], 'Claude 好好的，pi 還是要登入')
   assert.deepEqual(goes(log, [pi('idle')], true), [], 'pi 好了就收掉，不管 Claude')
-  assert.deepEqual(goes(log, [pi('offline')], false), [['acct', 'A']], '離線看不出好了沒')
+  assert.deepEqual(goes(log, [pi('offline')], false), [['chat', '前往對話', `A/${PI}`]], '離線看不出好了沒')
   assert.deepEqual(goes(log, [], undefined), [], '那位已經不在了')
 })
 
 test('#594 沒寫是哪一位的登入通知照舊看那台的 Claude', async () => {
   const log = await logOf([note('')])
-  assert.deepEqual(goes(log, [pi('idle')], true), [['acct', 'A']])
+  assert.deepEqual(goes(log, [pi('idle')], true), [['acct', '去重新登入', 'A']])
   assert.deepEqual(goes(log, [pi('login-required')], false), [])
 })
 

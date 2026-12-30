@@ -5,7 +5,7 @@ import { dirname, isAbsolute, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { ExtensionAPI } from '@earendil-works/pi-coding-agent'
 import { Type } from 'typebox'
-import { ASN_NAME_ENTRY, ackEntry, asnNameFrom, formatInjection, nextEntries, pruneDone, removeWindow, resolveWindowName, turnError, usageTotalsOf, validSessionId, windowRecord, writeWindow } from './inbox.mjs'
+import { ASN_NAME_ENTRY, ackEntry, asnNameFrom, formatInjection, nextEntries, pruneDone, removeWindow, resolveWindowName, turnError, turnProvider, usageTotalsOf, validSessionId, windowRecord, writeWindow } from './inbox.mjs'
 import { claimLetter, createLetters } from './letters.mjs'
 import { ABORT_FRESH_MS, BUSY_OPS, nextRequests, pickModel, pruneControl, writeResult } from './control.mjs'
 import { MAX_FILES, buildSendArgv, buildStatusArgv, guardAsnSendInput, guardBash, resolveConfig, runSend } from './lib.mjs'
@@ -123,6 +123,7 @@ function registerInbox(pi: ExtensionAPI) {
   const seenControl = new Set<string>()
   let mail = ''
   let error = ''
+  let errorProvider = ''
   let failedMails: { mail: string; error: string }[] = []
   let controlBusy = false
   let halted = false
@@ -153,7 +154,7 @@ function registerInbox(pi: ExtensionAPI) {
     beat = () => {
       try {
         const name = resolveWindowName({ env: process.env, sessionName: pi.getSessionName(), cwd: ctx.cwd, asn: asnName })
-        writeWindow(windowsDir, windowRecord({ sessionId: id, name, pid: process.pid, cwd: ctx.cwd, state, model: ctx.model?.id, provider: ctx.model?.provider, context: contextOf(ctx), totals: totalsOf(ctx), error, failedMails, at: Date.now() }))
+        writeWindow(windowsDir, windowRecord({ sessionId: id, name, pid: process.pid, cwd: ctx.cwd, state, model: ctx.model?.id, provider: ctx.model?.provider, context: contextOf(ctx), totals: totalsOf(ctx), error, errorProvider, failedMails, at: Date.now() }))
       } catch {}
     }
     const book = createLetters({ inboxDir, sessionId: id, pid: process.pid, log: (text: string) => console.error(text) })
@@ -278,6 +279,7 @@ function registerInbox(pi: ExtensionAPI) {
   })
   pi.on('agent_end', async (event) => {
     error = turnError(event.messages)
+    errorProvider = turnProvider(event.messages)
   })
   pi.on('agent_settled', async () => {
     state = 'idle'

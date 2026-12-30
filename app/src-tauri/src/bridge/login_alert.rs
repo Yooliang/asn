@@ -52,34 +52,46 @@ impl LoginWin {
     }
 }
 
+struct PiLost {
+    win: LoginWin,
+    gone_at: Option<u64>,
+}
+
 #[derive(Default)]
-pub struct PiLogins(HashMap<String, String>);
+pub struct PiLogins(HashMap<String, PiLost>);
 
 impl PiLogins {
-    pub fn see(&mut self, roster: &[Window]) -> Vec<LoginWin> {
-        let mut now = HashMap::new();
-        let mut out = vec![];
+    pub fn see(&mut self, now: u64, roster: &[Window], failed: impl Fn(&str) -> Option<String>) -> Vec<LoginWin> {
+        let mut before = std::mem::take(&mut self.0);
         for w in roster.iter().filter(|w| w.engine == "pi") {
             let Some(sid) = w.session_id.as_deref() else { continue };
+            let held = before.remove(sid).and_then(|b| b.win.pi);
             let provider = match w.status.as_deref() {
-                Some("login-required") => w.model.as_deref().and_then(|m| m.split_once('/')).map(|(p, _)| p.to_string()).unwrap_or_default(),
-                Some("busy") => match self.0.get(sid) {
-                    Some(p) => p.clone(),
-                    None => continue,
-                },
+                Some("login-required") => failed(sid).or(held).or_else(|| Some(w.model.as_deref()?.split_once('/')?.0.to_string())).unwrap_or_default(),
+                Some("busy") if held.is_some() => held.unwrap_or_default(),
                 _ => continue,
             };
-            out.push(LoginWin { pi: Some(provider.clone()), ..LoginWin::new(&w.name, Some(sid)).of(w.partner_id.clone()) });
-            now.insert(sid.to_string(), provider);
+            let win = LoginWin { pi: Some(provider), ..LoginWin::new(&w.name, Some(sid)).of(w.partner_id.clone()) };
+            self.0.insert(sid.to_string(), PiLost { win, gone_at: None });
         }
-        self.0 = now;
-        out
+        for (sid, b) in before {
+            let gone_at = b.gone_at.unwrap_or(now).min(now);
+            if now - gone_at < RELOAD_KEEP_MS {
+                self.0.insert(sid, PiLost { gone_at: Some(gone_at), ..b });
+            }
+        }
+        self.0.values().map(|b| b.win.clone()).collect()
     }
 }
 
 impl Windowed for LoginWin {
     fn identity(&self) -> (Option<&PartnerId>, Option<&str>) {
         (self.partner.as_ref(), self.session_id.as_deref())
+    }
+
+    fn alert_key(&self) -> Option<AlertKey> {
+        let key = AlertKey::of(self.partner.as_ref(), self.session_id.as_deref())?;
+        Some(self.pi.as_deref().map_or(key.clone(), |p| key.about(p)))
     }
 }
 

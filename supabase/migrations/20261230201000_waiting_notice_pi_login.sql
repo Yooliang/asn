@@ -54,7 +54,7 @@ begin
       end if;
     elsif p_kind = 'login' then
       if p_tool = 'pi' then
-        v_what := '在 pi 裡的' || case p_detail when 'anthropic' then ' Anthropic ' when 'openai-codex' then ' OpenAI Codex ' when 'openai' then ' OpenAI ' when 'xai' then ' xAI ' when 'google' then ' Google ' when 'deepseek' then ' DeepSeek ' when 'minimax' then ' MiniMax ' when 'qwen' then ' Qwen ' else '' end || '登入失效，請到它的視窗輸入 /login 重新登入';
+        v_what := '在 pi 裡的' || case p_detail when 'anthropic' then ' Anthropic ' when 'openai-codex' then ' OpenAI Codex ' when 'openai' then ' OpenAI ' when 'xai' then ' xAI ' when 'google' then ' Google ' when 'deepseek' then ' DeepSeek ' when 'minimax' then ' MiniMax ' when 'qwen' then ' Qwen ' else case when p_detail ~ '^[a-z0-9][a-z0-9-]{0,39}$' then ' ' || p_detail || ' ' else '' end end || '登入失效，請到它的視窗輸入 /login 重新登入';
       end if;
       v_body := coalesce(nullif(v_computer, ''), relay.device_label(p_node)) || '：「' || v_window || '」' || v_what || '。';
     elsif p_kind = 'stuck_prompt' then

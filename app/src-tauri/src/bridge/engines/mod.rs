@@ -135,6 +135,9 @@ pub trait Engine: Send + Sync {
     fn reads_frame(&self, _sid: &str) -> bool {
         true
     }
+    fn failed_provider(&self, _sid: &str) -> Option<String> {
+        None
+    }
     fn start(&self);
     fn stop(&self);
     fn poll(&self) {}
@@ -366,6 +369,9 @@ impl EngineSet {
     }
     pub fn reads_frame(&self, engine: &str, sid: &str) -> bool {
         self.engines.iter().find(|e| e.id() == engine).is_none_or(|e| e.reads_frame(sid))
+    }
+    pub fn failed_provider(&self, engine: &str, sid: &str) -> Option<String> {
+        self.engines.iter().find(|e| e.id() == engine).and_then(|e| e.failed_provider(sid))
     }
     pub fn poll(&self) {
         for e in &self.engines {
