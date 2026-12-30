@@ -3,6 +3,7 @@ import { MAX_FILES, bashTargets, buildSendArgv, buildStatusArgv, guardBash, isFo
 import { createOutbox, createTurns, failedText, isOwner, MISSED_BODY, noticeBody, ownerNote, remindText, type Mail, type OutboxIo, type SegmentOutcome } from './turns'
 import { createLetters } from './letters'
 import { commandReply, createControl, POLL_MS, SUBMIT_AS_USER, SUBMIT_WAIT } from './control'
+import { createCommands } from './commands'
 import { agentsWithin, createStatus, effortOf, effortSaid, questionDetail, questionPrompt } from './status'
 
 const TOOL = 'mcp__asn__asn_send'
@@ -34,9 +35,14 @@ function statusIo($: any) {
   return { home: async () => (await $.env.get('USERPROFILE')) || (await $.env.get('HOME')), read: (p: string) => $.fs.read(p), write: (p: string, t: string) => $.fs.write(p, t), sid: () => $.session.id(), log: (t: string) => $.ui.log(t), root: $.plugin.root, model: () => $.session.model(), usage: () => $.session.usage() }
 }
 
+function commandsIo($: any) {
+  return { ...statusIo($), commands: () => $.command.list(), config: () => $.config.list(), sleep: (ms: number) => $.clock.sleep(ms) }
+}
+
 export const register: Register = (on, options) => {
   const str = (k: string): string => (typeof options[k] === 'string' ? (options[k] as string) : '')
   const st = createStatus()
+  const cmds = createCommands()
   const ctl = createControl(st)
   let ctlTimer: { cancel: () => void } | undefined
   let pollControl: (() => Promise<void>) | undefined
@@ -124,6 +130,7 @@ export const register: Register = (on, options) => {
   }).catch(($, e, next) => next(e))
 
   on('session.start', async ($, e, next) => {
+    void cmds.refresh(commandsIo($))
     st.sessionStart({ home: async () => (await $.env.get('USERPROFILE')) || (await $.env.get('HOME')), read: p => $.fs.read(p), write: (p, t) => $.fs.write(p, t), sid: () => $.session.id(), log: t => $.ui.log(t), root: $.plugin.root, model: () => $.session.model(), usage: () => $.session.usage() })
     try {
       ctlTimer?.cancel()
@@ -268,7 +275,13 @@ export const register: Register = (on, options) => {
     return next(e)
   }).catch(($, e, next) => next(e))
 
+  on('classic.PostModelSwitch', async ($, e, next) => {
+    void cmds.refresh(commandsIo($))
+    return next(e)
+  }).catch(($, e, next) => next(e))
+
   on('turn.complete', async ($, e, next) => {
+    if (e.agentId === undefined) void cmds.refresh(commandsIo($))
     if (e.agentId === undefined) st.turnComplete({ home: async () => (await $.env.get('USERPROFILE')) || (await $.env.get('HOME')), read: p => $.fs.read(p), write: (p, t) => $.fs.write(p, t), sid: () => $.session.id(), log: t => $.ui.log(t), root: $.plugin.root, model: () => $.session.model(), usage: () => $.session.usage() }, e.reason)
     const failed = e.agentId === undefined && outbox.busy(e.turnId) ? await outbox.end(outboxIo($, cfg(), outcome => void st.setSegment(statusIo($), outcome)), e.turnId) : []
     const closed = e.agentId === undefined ? turns.close(e.turnId) : undefined
