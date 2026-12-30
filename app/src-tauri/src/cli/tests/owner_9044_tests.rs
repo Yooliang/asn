@@ -266,6 +266,7 @@ fn _9044_主人沒登入時_回報狀態_扣卡_查帳本_講的是真的原因(
     for args in [
         vec!["status", "忙"],
         vec!["room", "card-use", "--room", &room, "--seq", "7", "--kind", "ask"],
+        vec!["room", "card-request", "--room", &room, "--seq", "7", "--summary", "整理檔案"],
         vec!["ledger", "list"],
     ] {
         let (code, out, err) = go(&f.env, &args, "");

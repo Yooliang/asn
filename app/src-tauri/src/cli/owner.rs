@@ -26,8 +26,24 @@ struct Noted {
     live: bool,
 }
 
-fn refuse(key: &str) -> Fail {
-    Fail::new(2, crate::i18n::text("zh-Hant", key, &[]))
+fn mismatch_text() -> &'static str {
+    crate::i18n::fixed("zh-Hant", "cli.owner_mismatch")
+}
+
+fn key_gone_text() -> &'static str {
+    crate::i18n::fixed("zh-Hant", "cli.owner_key_gone")
+}
+
+fn away_text() -> &'static str {
+    crate::i18n::fixed("zh-Hant", "cli.owner_away")
+}
+
+fn absent_text() -> &'static str {
+    crate::i18n::fixed("zh-Hant", "cli.owner_absent")
+}
+
+fn refuse(text: &str) -> Fail {
+    Fail::new(2, text)
 }
 
 fn given_by_env(env: &Env) -> bool {
@@ -43,7 +59,7 @@ pub(super) fn node_of_opener(env: &Env) -> R<Option<String>> {
 
 pub(super) fn key_gone(why: &str) -> Fail {
     elog!("window opener's key unusable: {why}");
-    refuse("cli.owner_key_gone")
+    refuse(key_gone_text())
 }
 
 fn is_away(env: &Env) -> R<bool> {
@@ -53,14 +69,14 @@ fn is_away(env: &Env) -> R<bool> {
 
 pub(super) fn must_be_logged_in(env: &Env) -> R<()> {
     if is_away(env)? {
-        return Err(refuse("cli.owner_away"));
+        return Err(refuse(away_text()));
     }
     Ok(())
 }
 
 pub(super) fn absent_or(env: &Env, other: Fail) -> Fail {
     match is_away(env) {
-        Ok(true) => refuse("cli.owner_absent"),
+        Ok(true) => refuse(absent_text()),
         Ok(false) => other,
         Err(unclear) => unclear,
     }
@@ -79,7 +95,7 @@ fn find(env: &Env) -> Result<Option<String>, &'static str> {
         (None, [only]) => Ok(Some(only.clone())),
         (mark, nodes) => {
             elog!("window opener unclear: marked {mark:?}, noted by {}", nodes.join(", "));
-            Err("cli.owner_mismatch")
+            Err(mismatch_text())
         }
     }
 }
