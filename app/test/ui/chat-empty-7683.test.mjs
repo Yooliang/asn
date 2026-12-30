@@ -177,3 +177,45 @@ for (const [name, log] of [['已經有記錄', [msg(1), msg(2)]], ['還沒有記
     assert.equal(second.text().includes('沒有更早的訊息了'), log.length > 0)
   } finally { answer(); second.m.unmount() }
 })
+
+test('#8994 第一批還在載就關掉重開：載回來超過一個畫面，停在最新，不替他多載一批舊的', async () => {
+  const calls = []
+  let answer
+  const held = new Promise(r => { answer = r })
+  const rows = Array.from({ length: 50 }, (_, i) => {
+    const at = new Date(Date.parse('2026-12-24T00:00:00Z') + i * 60_000).toISOString()
+    return { id: `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`, dir: i % 2 ? 'them' : 'me', body: `第 ${i + 1} 則`, created_at: at, delivered_at: at, acked_at: at }
+  })
+  const history = async (...args) => { calls.push(args[3] ?? 'newest'); await held; return { messages: rows } }
+  const core = new AsnCore({ transport: { history }, store: memStore(), selfNode: 'T', windowName: 'T-ASN', log: () => {} })
+  const who = friend({ engine: 'claude', partnerId: `p_${'1'.repeat(20)}` })
+  core.friends.set(who.id, who)
+  const reply = () => core.loadOlder(who.id)
+  const first = await open({ who, reply })
+  first.m.unmount()
+  const second = await open({ who, tall: 900, reply })
+  core.on('log', id => { if (id === who.id) second.props.log = [...core.logOf(id)] })
+  try {
+    assert.equal(second.asked.length, 1)
+    answer()
+    await waitFor(() => second.text().includes('第 50 則') && !second.text().includes('載入'), { what: '第一批載回來、載入中收掉' }); await second.settle()
+    assert.deepEqual(calls, ['newest'])
+    assert.equal(second.asked.length, 1)
+  } finally { answer(); second.m.unmount() }
+})
+
+test('#8994 藏著的對話載好了才切回來、超過一個畫面：先捲到最新再看要不要問，不多載一批舊的', async () => {
+  let height = 300
+  const p = await open({ height: () => height, tall: 900, reply: () => ({ more: true, added: 0 }) })
+  try {
+    height = 0
+    p.props.active = false; await p.settle()
+    const before = p.asked.length
+    height = 300
+    p.m.find('.msgs').scrollTop = 0
+    p.props.log = Array.from({ length: 50 }, (_, i) => msg(i + 1))
+    p.props.active = true; await p.settle()
+    assert.equal(p.asked.length, before)
+    assert.equal(p.m.find('.msgs').scrollTop, 900)
+  } finally { p.m.unmount() }
+})
