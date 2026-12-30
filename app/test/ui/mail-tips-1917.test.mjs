@@ -84,7 +84,7 @@ test('#1917 本機帳本：替後來的人補格子、再拉一次，都不會�
 
 test('#9068 背景夥伴照提示寫的列選項，對話畫面認得出來', () => {
   const line = TIPS.fixed.vendors.auto.find(l => l.includes('[ASN_ASK]'))
-  for (const part of ['[ASN_ASK]', '1. 選項', '2. 選項', '最多四個', '[ASN_ASK_END]']) assert.ok(line.includes(part), part)
+  for (const part of ['[ASN_ASK]', '1. 選項', '2. 選項', '最多四個', '[ASN_ASK_END]', '擁有者本人一對一來信', '別人來信和群組訊息不要這樣列']) assert.ok(line.includes(part), part)
   assert.deepEqual(splitChoice('先看完了。\n[ASN_ASK]\n題目\n1. 選項\n2. 選項\n[ASN_ASK_END]')?.labels, ['選項', '選項'])
 })
 
