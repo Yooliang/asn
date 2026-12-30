@@ -370,6 +370,8 @@ export const CATALOG = {
   "settings.security_save_failed": { "zh-Hant": "這項設定沒有存成，請稍後再試。", "en": "This setting wasn't saved. Please try again later." },
   "settings.security_unread": { "zh-Hant": "這項設定暫時讀不到，請稍後再試。", "en": "This setting can't be read right now. Please try again later." },
   "settings.security_web_note": { "zh-Hant": "其他項目請在手機或電腦 ASN 的設定裡改。", "en": "To change the other items, go to Settings in ASN on your phone or computer." },
+  "takeover.mode_kept": { "zh-Hant": "對話紀錄裡最後的權限模式，和這個視窗開啟時指定的不一樣。新的視窗照開啟時指定的開，請看它的終端最底下那一行，需要的話再自己切換。", "en": "The last permission mode in the conversation record differs from the one this window was opened with. The new window uses the one it was opened with. Check the bottom line of its terminal and switch if you need to." },
+  "takeover.mode_kept_bypass": { "zh-Hant": "這個視窗開啟時指定了「略過所有確認」，新的視窗也照這樣開，做事之前不會先問你。要換別的模式，請到它的終端按 Shift＋Tab。", "en": "This window was opened with all permission checks skipped, and the new window is opened the same way, so it will not ask before acting. To use another mode, press Shift+Tab in its terminal." },
   "update.available_closed": { "zh-Hant": "有新版 {version}，按「立即檢查」就會再出現「更新」", "en": "Version {version} is available. Choose \"Check now\" to show \"Update\" again." },
   "update.failed_closed": { "zh-Hant": "上次更新失敗，按「立即檢查」再試一次", "en": "The last update failed. Choose \"Check now\" to try again." },
   "update.not_sent_retry": { "zh-Hant": "沒有送出，重試", "en": "Not sent, retry" },
