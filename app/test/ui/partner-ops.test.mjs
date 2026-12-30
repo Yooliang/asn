@@ -47,7 +47,8 @@ test('接手：送出前一定要勾「我已了解」（二次確認），沒�
   const { ADOPT_ACK } = await import('../../ui/lib/partner/partner-ops.mjs')
   const f = GROK()
   const item = menuItems(f, ctx).find(i => i.key === 'handover')
-  assert.match(ADOPT_ACK, /關掉終端機/)
+  assert.match(ADOPT_ACK, /會先關掉終端機那個 grok/)
+  assert.match(ADOPT_ACK, /看不到它忙不忙，正在做的事會被中斷/)
   assert.match(opFormError(f, 'handover', { note: '' }, item), /勾選/)
   assert.equal(opFormError(f, 'handover', { ack: true }, item), '')
   assert.equal(opFormError(W('H', '小文'), 'handover', {}, menuItems(W('H', '小文'), ctx).find(i => i.key === 'handover')), '', '一般夥伴不受影響')
@@ -55,7 +56,7 @@ test('接手：送出前一定要勾「我已了解」（二次確認），沒�
   assert.ok(!('partner_id' in buildOpRequest(f, 'handover', { ack: true })))
 })
 
-test('接手完成：一行字說專屬工作者載入了同一段對話；成功後不再重複「先關掉終端機那個 grok」（接手前確認視窗已有）；不出現交接檔與「新視窗」', () => {
+test('接手完成：一行字說專屬工作者載入了同一段對話；成功後不再重複關掉原本那個 grok（接手前確認視窗已有）；不出現交接檔與「新視窗」', () => {
   const v = opProgressView({ status: 'ok', result: { kind: 'adopt', name: 'grok-接手-專案', already: false } }, { op: 'handover' })
   assert.equal(v.phase, 'done')
   assert.equal(v.text, '已接手，專屬工作者「grok-接手-專案」載入了同一段對話')

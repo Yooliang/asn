@@ -317,17 +317,23 @@ impl PartnerOps {
         )
     }
 
-    /// 接手使用者自己開的 grok：用名單上的 pid 查 grok 自己的使用中對話登記，唯一才採用，再讓專屬的 Grok 工作者載入同一段對話。
-    /// 絕不結束、不操作那個 grok 程序（接手後請使用者自己先關掉）；只讀登記檔與 sessions 的資料夾名稱，不讀對話內容。
+    /// 接手使用者自己開的 grok：用名單上的 pid 查 grok 自己的使用中對話登記，唯一才採用。
+    /// 條件都查過之後先結束原本那個 grok、確認真的結束，才讓專屬的 Grok 工作者載入同一段對話，
+    /// 免得兩邊同時寫同一段對話；背景執行的直接擋下。只讀登記檔與 sessions 的資料夾名稱，不讀對話內容。
     pub(super) fn execute_adopt(&self, op: &Op, pid: u32) -> OpResult {
         use super::engines::grok_adopt as ga;
         if !self.env.allow_remote() {
             return failed(CONSENT_OFF);
         }
         let os = self.env.os();
-        // 那個 pid 現在還是一個 grok 程序（名單過期、pid 被別的程式重用都擋掉）
-        if !os.processes().iter().any(|p| p.pid == pid && switch::exe_stem(&p.name) == "grok") {
+        let table = os.processes();
+        let Some(me) = table.iter().find(|p| p.pid == pid && switch::exe_stem(&p.name) == "grok") else {
             return failed("這個 grok 已經不在執行了（名單可能過期），所以沒有接手");
+        };
+        let started0 = os.started_ms(pid);
+        let args = super::engines::pi_adopt::split_cmdline(&os.cmdline(pid).unwrap_or_default());
+        if super::procscan::runs_in_background(&me.name, &args) || os.stdin_on_terminal(pid) == Some(false) {
+            return failed("這個 grok 是在背景跑的，沒有人在終端機操作它，不能接手；原本的 grok 沒有動。要讓 ASN 管理，請在終端機直接開 grok 再按接手");
         }
         let Some(acp) = self.acp_admin() else { return failed("這台電腦的 ASN 沒有載入內建通道功能，無法接手") };
         let Some(home) = self.grok_home.lock().unwrap().clone() else { return failed("找不到 grok 的資料夾位置，無法接手") };
@@ -346,15 +352,32 @@ impl PartnerOps {
         if let Err(why) = crate::launch::config::allowed_cwd(&cfg, &found.cwd) {
             return failed(format!("{why}，所以沒有接手；{}", self.env.allow_folder_hint()));
         }
+        let table = os.processes();
+        let still_same = table.iter().any(|p| p.pid == pid && switch::exe_stem(&p.name) == "grok") && started0.is_some() && os.started_ms(pid) == started0;
+        if (self.protect)(&op.name, pid) || !still_same {
+            return failed("守門：這個程序不允許結束，所以沒有接手");
+        }
+        let host = switch::asn_host_of(os, &table, pid);
+        let allowed = switch::kill_set_with(&table, pid, host, os.own_pid(), &|p| os.started_ms(p));
+        if !allowed.contains(&pid) {
+            return failed("守門：這個程序不允許結束，所以沒有接手");
+        }
+        self.stage(op, "closing");
+        if let Err(e) = switch::close_session(os, &self.env.timing(), pid, &allowed, host, host.is_some()) {
+            return failed(if os.alive(pid) { format!("原本的 grok 沒能關掉，沒有接手：{e}") } else { format!("原本的 grok 已結束，但收尾失敗，沒有接手：{e}") });
+        }
+        if os.alive(pid) {
+            return failed("原本的 grok 還沒結束，為了不讓兩邊同時寫同一段對話，沒有接手");
+        }
         self.stage(op, "opening");
         match acp.adopt(&found.session_id, &found.cwd) {
             Ok(r) => {
                 let name = r.get("name").and_then(Value::as_str).unwrap_or("").to_string();
                 let already = r.get("already").and_then(Value::as_bool) == Some(true);
-                let detail = format!("{}專屬工作者「{name}」，之後寄給它的信會接在同一段對話後面。請先關掉終端機那個 grok（ASN 不會替你關），兩邊同時用同一段對話可能互相覆蓋", if already { "已經接手過了：" } else { "已開好" });
-                ok(detail, Some(json!({ "kind": "adopt", "name": name, "already": already })))
+                let detail = format!("{}專屬工作者「{name}」，之後寄給它的信會接在同一段對話後面。原本終端機那個 grok 已關閉", if already { "已經接手過了：" } else { "已開好" });
+                ok(detail, Some(json!({ "kind": "adopt", "name": name, "already": already, "old_pid": pid, "kept_terminal": host.is_none() })))
             }
-            Err(e) => failed(e),
+            Err(e) => failed(format!("原本的 grok 已關閉，專屬工作者沒能載入那段對話（{e}）。對話還在，可以在終端機重新開 grok 接回同一段對話")),
         }
     }
 
