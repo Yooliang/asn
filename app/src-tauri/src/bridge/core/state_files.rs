@@ -129,6 +129,9 @@ impl Core {
                 Some(id) if self.pending[i].state != State::Forwarding => {
                     if let Some(current) = self.roster.iter().find(|w| w.partner_id.as_ref() == Some(&id)).map(|w| w.name.clone()) {
                         self.pending[i].target = current;
+                        if let Err(e) = super::marks::follow_delivered(&self.cfg.work_dir, &self.pending[i]) {
+                            self.log.line(&format!("id={} delivery record not updated: {e}", self.pending[i].id));
+                        }
                     }
                 }
                 Some(_) => {}

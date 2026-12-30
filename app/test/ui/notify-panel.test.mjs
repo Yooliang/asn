@@ -58,7 +58,7 @@ test('split（電腦）與 stack（手機）同一套段落與列；推播的說
     assertNoEl(s, '.asn-note')
     await s.trigger(s.find('.asn-help'), 'click')
     assert.equal(s.find('.asn-note').textContent.trim(), PUSH_TEXT.note)
-    assertNoEl(s, '.m-err')
+    assertNoEl(s, '.asn-status.k-fail')
     assert.equal(s.findAll('.chk').length, 0)
   } finally { s.unmount() }
 })
@@ -66,11 +66,11 @@ test('split（電腦）與 stack（手機）同一套段落與列；推播的說
 test('手機推播開關三種狀態：可用（開著）、被拒（開著但提示去系統設定）、不可用（整組不顯示，只剩兩個震動）', () => {
   const mk = view => { const m = mountComponent(AsnNotifyPanel, { items: notifyItems(capsAndroid), values: VALUES, push: view, layout: 'stack' }); return m }
   const ok = mk(pushSettingView('granted', true))
-  try { assert.equal(ok.findAll('[role="switch"]').length, 3); assert.equal(ok.findAll('[role="switch"]')[0].getAttribute('aria-checked'), 'true'); assertNoEl(ok, '.m-err') } finally { ok.unmount() }
+  try { assert.equal(ok.findAll('[role="switch"]').length, 3); assert.equal(ok.findAll('[role="switch"]')[0].getAttribute('aria-checked'), 'true'); assertNoEl(ok, '.asn-status.k-fail') } finally { ok.unmount() }
   const denied = mk(pushSettingView('denied', true))
-  try { assert.equal(denied.findAll('[role="switch"]').length, 3); assert.equal(denied.find('.m-err').textContent, PUSH_TEXT.denied); assert.equal(denied.find('.m-err').getAttribute('role'), 'status') } finally { denied.unmount() }
+  try { assert.equal(denied.findAll('[role="switch"]').length, 3); assert.equal(denied.find('.asn-status.k-fail').textContent, PUSH_TEXT.denied); assert.equal(denied.find('.asn-status.k-fail').getAttribute('role'), 'status') } finally { denied.unmount() }
   const none = mk(pushSettingView('unavailable', true))
-  try { assert.equal(none.findAll('[role="switch"]').length, 2); assertNoEl(none, '.m-fine'); assertNoEl(none, '.m-err') } finally { none.unmount() }
+  try { assert.equal(none.findAll('[role="switch"]').length, 2); assertNoEl(none, '.m-fine'); assertNoEl(none, '.asn-status.k-fail') } finally { none.unmount() }
 })
 
 test('按開關送對的事件：toggle 帶 { key, on }（兩種版面一樣）、推播送 push(on)', async () => {

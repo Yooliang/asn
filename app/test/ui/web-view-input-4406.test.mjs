@@ -2,10 +2,10 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import * as c from '../../ui/lib/web/web-view-crypto.mjs'
-import { GAP_END_MS, INPUT_EVENT, MAX_DATA_BYTES, MAX_PER_SEC, MAX_TOTAL_BYTES, RESEND_MS, createOutbox, splitChunks } from '../../ui/lib/web/web-view-input.mjs'
+import { GAP_END_MS, INPUT_EVENT, MAX_DATA_BYTES, MAX_PER_SEC, MAX_TOTAL_BYTES, MAX_TYPING, RESEND_CHECK_MS, RESEND_MS, createOutbox, splitChunks } from '../../ui/lib/web/web-view-input.mjs'
 import { CATALOG } from '../../ui/lib/i18n/catalog.mjs'
+import { openInput } from '../helpers/web-view-rig.mjs'
 
-const subtle = globalThis.crypto.subtle
 const te = new TextEncoder()
 const s = { id: '11111111-2222-3333-4444-555555555555', dNode: 'web-1', tNode: 't', window: '小乙', scope: 'input', expiresS: 1_900_000_000 }
 const NOW = 1_800_000_000_000
@@ -16,12 +16,7 @@ async function inputKey() {
   return c.subKey(key, c.INPUT_KEY_LABEL)
 }
 
-async function open(ik, wire) {
-  const raw = c.unb64url(wire)
-  const seq = new DataView(raw.buffer, raw.byteOffset, 8).getBigUint64(0)
-  const plain = await subtle.decrypt({ name: 'AES-GCM', iv: raw.slice(8, 20), additionalData: te.encode(`asn-view-input-v1|${s.id}|d2t|${seq}`), tagLength: 128 }, ik.aes, raw.slice(20))
-  return { seq: Number(seq), keys: JSON.parse(new TextDecoder().decode(plain)) }
-}
+const open = (ik, wire) => openInput(ik, s.id, wire)
 
 test('#4406 太長的字切成幾段：不從字中間切，不把跳脫鍵切開，接回去一字不差', () => {
   assert.deepEqual(splitChunks('', 4), [])
@@ -105,8 +100,13 @@ test('#4406 打字的上限、時間與擋下的話，跟電腦端 Rust 一字�
   assert.equal(num('MAX_TOTAL_BYTES'), MAX_TOTAL_BYTES)
   assert.equal(num('GAP_END_MS'), GAP_END_MS)
   assert.equal(num('RESEND_MS'), RESEND_MS)
+  assert.equal(num('MAX_OPEN'), MAX_TYPING)
   assert.equal(vi.match(/pub const EVENT: &str = "([^"]+)"/)[1], INPUT_EVENT)
-  for (const [k, name] of [['too_fast', 'TOO_FAST'], ['too_long', 'TOO_LONG'], ['too_much', 'TOO_MUCH']]) assert.equal(zh(`view_input.${k}`), vi.match(new RegExp(`pub const ${name}: &str = "([^"]+)"`))[1], k)
+  for (const [k, name] of [['too_fast', 'TOO_FAST'], ['too_long', 'TOO_LONG'], ['too_much', 'TOO_MUCH'], ['too_many', 'TOO_MANY']]) assert.equal(zh(`view_input.${k}`), vi.match(new RegExp(`pub const ${name}: &str = "([^"]+)"`))[1], k)
+  const vdi = readFileSync(new URL('../../src-tauri/src/view/view_d_input.rs', import.meta.url), 'utf8')
+  assert.equal(zh('view_input.not_open'), vdi.match(/pub const NOT_OPEN: &str = "([^"]+)"/)[1])
+  assert.equal(RESEND_CHECK_MS, Number(vdi.match(/from_millis\((\d+)\)/)[1]))
+  assert.equal(zh('view_input.not_shown'), readFileSync(new URL('../../src-tauri/src/android/android.rs', import.meta.url), 'utf8').match(/const NOT_SHOWN: &str = "([^"]+)"/)[1])
   const tf = readFileSync(new URL('../../src-tauri/src/view/term_frame.rs', import.meta.url), 'utf8')
   for (const k of ['empty', 'not_a_key', 'call_too_long']) assert.ok(tf.includes(`"${zh(`view_input.${k}`)}"`), k)
 })

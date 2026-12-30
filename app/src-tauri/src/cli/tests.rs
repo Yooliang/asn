@@ -27,6 +27,7 @@ mod not_json_8148_tests;
 mod photo_tests;
 mod recv_print_8735_tests;
 mod recv_tests;
+mod replied_tests;
 mod room_ledger_l13_tests;
 mod room_missing_tests;
 mod room_tests;

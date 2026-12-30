@@ -178,7 +178,30 @@ fn 呼叫者_接進收發室的名字跟活著的視窗同名_不算() {
     assert_eq!(find_caller(&env, "寄信").unwrap().name, "agy-1");
 }
 
-// pi 從別的 Claude 視窗底下開出來時，寄件人要是 pi 自己的視窗，不能算成上面那個 Claude 視窗
+#[test]
+fn 呼叫者_接進收發室的名字跟名單上的_pi_名字撞名_照名字_pid_與新鮮度判斷_8735() {
+    use super::super::caller::find_caller;
+    let f = fx("http://127.0.0.1:1", Some("上層Claude"));
+    let agy_pid = 9600u32;
+    let started_at: u64 = 1_762_400_000_000;
+    let table: ProcTable = [(SELF_PID, (BASH_PID, "asn-cli.exe".to_string())), (BASH_PID, (agy_pid, "bash.exe".to_string())), (agy_pid, (1, "agy.exe".to_string()))].into_iter().collect();
+    let mut env = f.env.clone();
+    env.procs = Arc::new(move || Ok(table.clone()));
+    env.started = Arc::new(move |p| (p == agy_pid).then_some(started_at + 200));
+    let dir = crate::self_windows::dir_in(&f.rh());
+    let pd = f.rh().join("pi-windows");
+    std::fs::create_dir_all(&pd).unwrap();
+    let now = crate::heartbeat::now_ms();
+    std::fs::write(pd.join("s1.json"), json!({"v": 1, "engine": "pi", "sessionId": "s1", "name": "pi-alice", "pid": 9500, "cwd": "", "state": "idle", "at": now}).to_string()).unwrap();
+    std::fs::write(pd.join("s2.json"), json!({"v": 1, "engine": "pi", "sessionId": "s2", "name": "pi-alice", "pid": 9501, "cwd": "", "state": "idle", "at": now}).to_string()).unwrap();
+    crate::self_windows::write(&dir, &crate::self_windows::Entry { name: "pi-alice-9501".into(), engine: "gemini".into(), pid: agy_pid, started_ms: started_at, at: started_at }).unwrap();
+    assert!(find_caller(&env, "寄信").is_err(), "同名第二個 pi 在名單上叫 pi-alice-9501，這個名字有人在用");
+    std::fs::remove_file(pd.join("s2.json")).unwrap();
+    std::fs::write(pd.join("s1.json"), json!({"v": 1, "engine": "pi", "sessionId": "s1", "name": "pi-alice", "pid": 9500, "cwd": "", "state": "idle", "at": now - 6 * 60 * 1000}).to_string()).unwrap();
+    crate::self_windows::write(&dir, &crate::self_windows::Entry { name: "pi-alice".into(), engine: "gemini".into(), pid: agy_pid, started_ms: started_at, at: started_at }).unwrap();
+    assert_eq!(find_caller(&env, "寄信").unwrap().name, "pi-alice", "登記超過 5 分鐘沒更新，名單上沒有它，不擋");
+}
+
 #[test]
 fn 呼叫者_pi_視窗登記的_pid_在父行程鏈上_優先於更上層的_claude_視窗() {
     use super::super::caller::find_caller;

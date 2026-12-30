@@ -35,7 +35,7 @@ Cloudflare Worker `asn-relay-proxy`，把 `relay.myasn.app` 的請求轉到 Supa
 
 ## 常駐層設定（#6209）
 
-2026-12-27 起線上已開 `ASN_LINK_ENABLED`，上行沒有開。
+2026-12-27 起線上已開 `ASN_LINK_ENABLED`，2026-12-30 起上行（`ASN_LINK_UPLINK_ENABLED`）也開了。
 
 1. Worker 綁定 Durable Object：綁定名 `ASN_LINK`、類別 `AccountLink`，migration `v1`。之後新增類別時 tag 往後編。
 2. `ASN_LINK_ENABLED` 沒設時 `/link` 回 404。要開之前，後台簽發連線憑證的動作（#6787）要先上線，而且要是簽出來帶編號（`jti`，#6939）的版本：先部署後台、再部署這支 Worker。順序反了，沒帶編號的憑證會全部回 401。要退版時反過來，先退 Worker、再退後台。用戶端也要是每次連線都現拿憑證的版本（電腦與手機見 #7001），沒進之前旗標不要開。接著設好 Worker 的機密 `ASN_LINK_TOKEN_SECRET`（跟後台簽發那邊同名同值、至少 32 個隨機字元、不要跟忙閒頻道那把共用、不進版控與記錄）。憑證放在子協定標頭，Cloudflare 的即時記錄與 Workers 記錄不會遮掉這個標頭，所以 `wrangler.toml` 把 `invocation_logs` 關著，部署前確認記錄設定不留請求標頭；所以升級用的憑證效期很短（不超過兩分鐘），用戶端每次連線現拿。
