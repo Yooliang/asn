@@ -1,6 +1,6 @@
 use super::codex_manage::CODEX_ENGINE;
 use super::handoff_ask::ask_handoff_reply_text;
-use super::handover::{HandoverSide, HeldMail};
+use super::handover::{wrote_none, HandoverSide, HeldMail};
 use super::*;
 use crate::bridge::engines::codex_ops;
 use crate::launch::codex_open::desk::{codex_profile, Look, no_profile_text};
@@ -26,10 +26,6 @@ fn no_handoff_words_text() -> &'static str {
 
 fn not_seen_text() -> &'static str {
     crate::i18n::fixed("zh-Hant", "codex_handover.not_seen")
-}
-
-fn wrote_none(why: &str) -> OpResult {
-    OpResult { result: Some(json!({ "next": NEW_CHAT })), ..failed(crate::i18n::text("zh-Hant", "handoff.retry_or_new", &[("why", why.trim_end_matches('。'))])) }
 }
 
 struct CodexSide<'a> {
