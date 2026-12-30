@@ -253,6 +253,9 @@ impl Relay {
         let ride = self.bridge_on.load(Ordering::Relaxed);
         if let (true, Some(o)) = (ride, b.as_object_mut()) {
             o.remove("only_marks");
+            if let Some(c) = o.get_mut("cursor").and_then(Value::as_object_mut) {
+                c.insert("mail".into(), Value::Null);
+            }
         }
         self.mail_riding.store(ride, Ordering::Relaxed);
         let mine: Vec<String> = self.active_names().into_iter().filter(|n| !n.is_empty() && !n.contains(',')).collect();

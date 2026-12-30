@@ -146,7 +146,7 @@ async fn _8823_收發室在跑才讓補漏順便看信_沒在跑補漏不讀信_
     assert_eq!(mail_due_after(&r.link, Instant::now()).await, MAIL_SLOW, "沒讀信，不能說沒有新信");
     r.set_bridge_running(true);
     let asked = ask();
-    assert_eq!((asked.get("only_marks"), asked["exclude"].clone(), asked["cursor"].clone()), (None, json!("H-ASN"), json!({})), "收發室在跑：順便看信，寄給自己視窗的不讀");
+    assert_eq!((asked.get("only_marks"), asked["exclude"].clone(), asked["cursor"].clone()), (None, json!("H-ASN"), json!({ "mail": null })), "收發室在跑：順便看信，寄給自己視窗的不讀，信不帶游標");
     r.resume_heard("resume", &Ok(quiet()));
     let from = Instant::now();
     let waited = tokio::time::timeout(MAIL_SLOW * 2, mail_due_after(&r.link, from)).await;
@@ -161,4 +161,45 @@ async fn _8823_收發室在跑才讓補漏順便看信_沒在跑補漏不讀信_
     for kind in ["mail", "room"] {
         assert_ne!(crate::bell::bridge_pull(&Ring::Bell(BellKind::Scoped(kind.into()))), crate::bell::BridgePull::None, "{kind} 叫得醒橋");
     }
+}
+
+#[tokio::test(start_paused = true)]
+async fn _8823_收發室在跑時補漏的信不帶游標_先留在信箱的信每次都列出來_收發室照十分鐘補送() {
+    let r = crate::relay::Relay::new("http://127.0.0.1:9".into(), "k".into(), "H".into(), "H-ASN".into());
+    r.link.polls.set(Health::Well, || true);
+    r.link.polls.bell(true);
+    let mut ear = r.link.subscribe();
+    let cursor = json!({ "v": 1, "mail": { "at": "2026-12-30T00:00:00Z", "id": "m0" }, "rooms": { "g_1": 7 } });
+    let ask = || r.resume_asking("resume", Some(json!({ "cursor": cursor.clone(), "only_marks": true }))).unwrap();
+    assert_eq!(ask()["cursor"], cursor, "收發室沒在跑：游標照帶");
+    r.set_bridge_running(true);
+    assert_eq!(ask()["cursor"], json!({ "v": 1, "mail": null, "rooms": { "g_1": 7 } }), "收發室在跑：信不帶游標，群組照帶序號");
+    let held = json!({ "v": 1, "cursor": cursor.clone(), "mail": [{ "id": "m1", "to_agent": "小幫手" }], "rooms": [] });
+    for round in 0..3 {
+        let _ = ask();
+        r.resume_heard("resume", &Ok(held.clone()));
+        assert_eq!(rung(&mut ear), vec!["mail"], "第 {round} 次補漏：留著的那封還沒確認，照樣叫醒收發室");
+        assert_eq!(mail_due_after(&r.link, Instant::now()).await, MAIL_SLOW, "第 {round} 次補漏：信箱有留著的信，收發室照十分鐘再試");
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn _8823_收發室一停_收信馬上回原本十分鐘_補漏卡住沒回應_過了有效期也回十分鐘() {
+    let r = crate::relay::Relay::new("http://127.0.0.1:9".into(), "k".into(), "H".into(), "H-ASN".into());
+    r.link.polls.set(Health::Well, || true);
+    r.link.polls.bell(true);
+    let _ear = r.link.subscribe();
+    let ask = || r.resume_asking("resume", Some(json!({ "cursor": {}, "only_marks": true }))).unwrap();
+    r.set_bridge_running(true);
+    let _ = ask();
+    r.resume_heard("resume", &Ok(quiet()));
+    r.set_bridge_running(false);
+    let _ = ask();
+    r.resume_heard("resume", &Ok(quiet()));
+    assert_eq!(mail_due_after(&r.link, Instant::now()).await, MAIL_SLOW, "收發室停了：馬上回十分鐘，不等原本延的有效期過");
+    r.set_bridge_running(true);
+    let _ = ask();
+    r.resume_heard("resume", &Ok(quiet()));
+    let waited = mail_due_after(&r.link, Instant::now()).await;
+    assert!(waited > MAIL_SLOW && waited <= WAITING_GOOD_FOR, "補漏之後一直沒回應：過了有效期就回十分鐘那條，不等一小時：{waited:?}");
 }
