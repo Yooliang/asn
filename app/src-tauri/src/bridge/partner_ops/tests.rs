@@ -197,9 +197,7 @@ impl OpsEnv for FakeEnv {
     fn launch_config(&self) -> Result<LaunchConfig, String> {
         self.cfg.lock().unwrap().clone()
     }
-    fn launch_config_here(&self) -> Result<LaunchConfig, String> {
-        self.cfg_here.lock().unwrap().clone().unwrap_or_else(|| self.cfg.lock().unwrap().clone())
-    }
+    fn launch_config_here(&self) -> Result<LaunchConfig, String> { self.cfg_here.lock().unwrap().clone().unwrap_or_else(|| self.cfg.lock().unwrap().clone()) }
     fn tell(&self, to: &str, text: &str) -> Result<(), String> {
         self.told.lock().unwrap().push((to.to_string(), text.to_string()));
         *self.terminated_at_tell.lock().unwrap() = Some(self.os.terminated.lock().unwrap().len());
@@ -479,8 +477,7 @@ fn rig(o: Opt) -> Rig {
         sessions: sessions.clone(),
         mod_wait: o.mod_wait,
         mod_probe: o.mod_probe,
-        cfg: Mutex::new(Ok(launch_cfg(&[&work]))),
-        cfg_here: Mutex::new(None),
+        cfg: Mutex::new(Ok(launch_cfg(&[&work]))), cfg_here: Mutex::new(None),
         told: Mutex::new(vec![]),
         terminated_at_tell: Mutex::new(None),
         told_path: Arc::new(Mutex::new(None)),
