@@ -1,4 +1,4 @@
-use super::{ask, claude, mask::mask, reply, Reading, Readings, Screen, HOUR_MS, MAX_PER_HOUR};
+use super::{ask, claude, mask::mask, reply, Reading, Readings, Screen, HOUR_MS, LOST_MS, MAX_PER_HOUR};
 use std::path::PathBuf;
 
 fn screen(hash: &str) -> Screen {
