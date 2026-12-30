@@ -26,6 +26,15 @@ impl PartnerOps {
         ok("", Some(r))
     }
 
+    pub(super) fn stop_pi(&self, window: &roster::Window) -> OpResult {
+        let os = self.env.os();
+        let env = pi_control::SetModelEnv { now: &|| self.env.now_ms(), alive: &|p| os.alive(p), sleep: &|ms| self.env.pi_sleep(ms), wait_ms: self.env.pi_wait_ms(), poll_ms: 500 };
+        match pi_control::abort(&self.env.pi_home(), window.session_id.as_deref().unwrap_or_default(), &env) {
+            Ok(()) => ok(crate::i18n::text("zh-Hant", "partner.interrupt_told", &[]), Some(json!({ "engine": "pi", "halted": true }))),
+            Err(e) => failed(e),
+        }
+    }
+
     pub(super) fn switch_pi(&self, op: &Op, window: &roster::Window) -> OpResult {
         let os = self.env.os();
         let env = pi_control::SetModelEnv { now: &|| self.env.now_ms(), alive: &|p| os.alive(p), sleep: &|ms| self.env.pi_sleep(ms), wait_ms: self.env.pi_wait_ms(), poll_ms: 500 };

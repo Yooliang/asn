@@ -186,7 +186,7 @@ pub fn window_thinking(home: &Path, sid: &str) -> Option<String> {
     window_record(home, sid)?.get("thinking").and_then(Value::as_str).filter(|l| valid_thinking(l)).map(String::from)
 }
 
-pub const THINKING_EXT: u64 = 7;
+pub const THINKING_EXT: u64 = 8;
 
 pub const MODEL_ID_EXT: u64 = 5;
 pub const OLD_EXT_MODEL: &str = "這個 pi 的 ASN 擴充太舊，切換不了名稱裡有 / 或 + 的模型；請更新 pi 的 ASN 擴充並重開 pi 再試";
@@ -240,6 +240,40 @@ pub fn spot(home: &Path, sid: &str, pid: u32, now_ms: u64, alive: impl Fn(u32) -
         None if windows.iter().any(|w| w.pid == pid) => Spot::Moved,
         None if alive(pid) => Spot::Unseen,
         None => Spot::Closed,
+    }
+}
+
+pub const ABORT_EXT: u64 = 7;
+
+pub fn abort(home: &Path, sid: &str, env: &SetModelEnv) -> Result<(), String> {
+    let not_working = || crate::i18n::text("zh-Hant", "partner.interrupt_idle", &[]);
+    let start = (env.now)();
+    live_window(home, sid, start, env.alive).ok_or(NO_PI_WINDOW)?;
+    if window_ext(home, sid) < ABORT_EXT {
+        return Err(crate::i18n::text("zh-Hant", "partner.interrupt_pi_old", &[]));
+    }
+    if window_busy(home, sid, start, env.alive) != Some(true) {
+        return Err(not_working());
+    }
+    let id = next_request_id('a', start);
+    write_request(home, sid, &id, &json!({ "v": 1, "id": id, "op": "abort", "at": start }))?;
+    let mut waited = 0;
+    loop {
+        if let Some(r) = read_control_result(home, sid, &id) {
+            return match r["error"].as_str() {
+                _ if r["ok"] == true => Ok(()),
+                Some("idle") => Err(not_working()),
+                _ => Err(crate::i18n::text("zh-Hant", "partner.interrupt_pi_failed", &[])),
+            };
+        }
+        if waited >= env.wait_ms {
+            if let Err(why) = withdraw_request(home, sid, &id) {
+                elog!("[ASN] pi abort request {id} could not be withdrawn: {why}");
+            }
+            return Err(NO_ANSWER.into());
+        }
+        (env.sleep)(env.poll_ms);
+        waited += env.poll_ms;
     }
 }
 

@@ -131,8 +131,11 @@ impl PartnerOps {
         if op.op == "info" {
             return self.info_pi(window);
         }
+        if op.op == INTERRUPT {
+            return self.stop_pi(window);
+        }
         if op.op != "model" {
-            return failed("pi 視窗目前只能切換模型、改名和關閉，其他操作尚未開放");
+            return failed("pi 視窗目前只能切換模型、改名、停下這一輪和關閉，其他操作尚未開放");
         }
         self.switch_pi(op, window)
     }
