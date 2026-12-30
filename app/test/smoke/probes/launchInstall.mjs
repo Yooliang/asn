@@ -48,6 +48,7 @@ export const launchInstallProbeSource = ({ mode = 'install', end = 'idle', page 
     if (!other) return { ok: false, why: '進階設定「' + o.page + '」那一頁找不到工具狀態' };
     if (!(await waitFor(() => loaded(other)))) return { ok: false, why: o.page + ' 的工具狀態沒有載入：' + other.textContent.trim() };
     if (hasBtn(other) !== o.button) return { ok: false, why: o.page + (o.button ? ' 的旗標開著，該有' : ' 不該有') + '進行安裝／進行更新鈕：' + other.textContent.trim() };
+    if (want.mode === 'install' && !o.button && ['codex', 'gemini'].includes(o.page) && (!other.textContent.includes('官網') || other.textContent.includes('將從'))) return { ok: false, why: o.page + ' 的旗標關著，沒裝時要請人到官網安裝：' + other.textContent.trim() };
     if (o.button && [...other.querySelectorAll('button.launch-act')].filter(vis).map(x => x.textContent.trim()).join('｜') !== want.label) return { ok: false, why: o.page + ' 該剛好一顆「' + want.label + '」：' + other.textContent.trim() };
   }
   const box = await goVendor(want.page);

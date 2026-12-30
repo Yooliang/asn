@@ -4,6 +4,8 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { AGENT_INSTALL_UI, LAUNCH_INSTALL_BTN, LAUNCH_INSTALL_CODEX_BTN, LAUNCH_INSTALL_GEMINI_BTN, launchInstallOn } from '../../ui/lib/core/flags.mjs'
 import { TOOL_INSTALL_TEXT, createToolInstall, installBtnKind, installRowView } from '../../ui/lib/launch/tool-install.mjs'
+import { notInstalledText } from '../../ui/lib/launch/tool-status.mjs'
+import { MODEL_CATALOG, modelUiRow } from '../../ui/lib/partner/partner.mjs'
 import { SETTING_OPS } from '../../ui/lib/settings/settings-panel.mjs'
 import { styleCss } from '../helpers/ui-css.mjs'
 
@@ -18,6 +20,23 @@ test('#1548 ⑤ 旗標預設關：五家都沒有鈕（整個不渲染，不是�
     assert.equal(installRowView({ toolId: id, installAvail: true, updateAvail: true, installed, status }), null, `${id} ${installed}`)
     assert.equal(installRowView({ enabled: false, toolId: id, installAvail: true, installed, status }), null)
   }
+})
+
+test('#6619 入口關著、還沒裝：Codex、Gemini 照舊請人到官網安裝；打開哪一家，哪一家才寫會下載安裝', () => {
+  const catalog = JSON.parse(rd('../shared/agent-tools.catalog.json')).tools
+  const shown = (vendor, install_available) => {
+    const item = MODEL_CATALOG.find(m => m.id === vendor), row = catalog.find(x => x.id === (item.toolId ?? item.id))
+    return notInstalledText(modelUiRow(item, { ...row, binary_found: false, install_available }).installHint, false)
+  }
+  const manual = { codex: /^ASN 還不能替你安裝 Codex，請到 OpenAI 官網照說明安裝/, gemini: /^ASN 還不能替你安裝 agy，請到 Google Antigravity 官網照說明安裝/ }
+  for (const windows of [true, false]) for (const [vendor, want] of Object.entries(manual)) assert.match(shown(vendor, windows), want, `${vendor} ${windows}`)
+  assert.match(shown('claude', true), /^將從 Anthropic 官方網站下載/)
+  assert.equal(modelUiRow(MODEL_CATALOG.find(m => m.id === 'codex'), undefined).installHint, '', '還沒查到之前不先下結論')
+  globalThis.__smokeLaunchInstallBtn = ['codex']
+  try {
+    assert.match(shown('codex', true), /^將從 OpenAI 官方網站下載/)
+    assert.match(shown('gemini', true), manual.gemini)
+  } finally { delete globalThis.__smokeLaunchInstallBtn }
 })
 
 test('#1548 ⑤、#6619 旗標開：Claude、Codex、Gemini 沒裝＝進行安裝、有新版＝進行更新；其他狀態與 Grok、pi 都沒有', () => {

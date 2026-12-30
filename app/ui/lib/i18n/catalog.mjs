@@ -153,6 +153,8 @@ export const CATALOG = {
   "install.fail_update_why": { "zh-Hant": "這次沒有更新好 {name}：{why}", "en": "{name} wasn't updated: {why}" },
   "install.go_install": { "zh-Hant": "進行安裝", "en": "Install" },
   "install.go_update": { "zh-Hant": "進行更新", "en": "Update" },
+  "install.manual_agy": { "zh-Hant": "ASN 還不能替你安裝 agy，請到 Google Antigravity 官網照說明安裝（不是舊版 gemini 指令，也不是 Gmail 工具 gogcli）；裝好後 ASN 會自動偵測。", "en": "ASN can't install agy for you yet. Follow the instructions on the Google Antigravity website (not the old gemini command, and not the Gmail tool gogcli). ASN detects it once it's installed." },
+  "install.manual_codex": { "zh-Hant": "ASN 還不能替你安裝 Codex，請到 OpenAI 官網照說明安裝；裝好後 ASN 會自動偵測。", "en": "ASN can't install Codex for you yet. Follow the instructions on the OpenAI website. ASN detects it once it's installed." },
   "install.not_ours": { "zh-Hant": "這台的 {name} 不是 ASN 裝的，請用原本安裝的方式更新。", "en": "ASN didn't install {name} on this computer. Update it the way it was installed." },
   "install.old_versions_left": { "zh-Hant": "舊版 {versions} 還清不掉，下次更新再清。", "en": "Old versions {versions} couldn't be removed yet. ASN will try again at the next update." },
   "install.running_install": { "zh-Hant": "正在安裝 {name}…", "en": "Installing {name}…" },

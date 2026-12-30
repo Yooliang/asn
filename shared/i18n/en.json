@@ -153,6 +153,8 @@
   "install.fail_update_why": "{name} wasn't updated: {why}",
   "install.go_install": "Install",
   "install.go_update": "Update",
+  "install.manual_agy": "ASN can't install agy for you yet. Follow the instructions on the Google Antigravity website (not the old gemini command, and not the Gmail tool gogcli). ASN detects it once it's installed.",
+  "install.manual_codex": "ASN can't install Codex for you yet. Follow the instructions on the OpenAI website. ASN detects it once it's installed.",
   "install.not_ours": "ASN didn't install {name} on this computer. Update it the way it was installed.",
   "install.old_versions_left": "Old versions {versions} couldn't be removed yet. ASN will try again at the next update.",
   "install.running_install": "Installing {name}…",
