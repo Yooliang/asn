@@ -40,7 +40,6 @@ export const DESKTOP_ONLY_METHODS = Object.freeze({
 
 const unsupportedGroup = names => Object.freeze(Object.fromEntries(names.map(name => [name, async () => { throw webUnsupportedError() }])))
 const unsupportedSet = Object.freeze({
-  remoteInput: unsupportedGroup(TRANSPORT_METHODS.remoteInput),
   accountAuth: Object.freeze({ ...unsupportedGroup(TRANSPORT_METHODS.accountAuth), supported: () => false }),
   photo: Object.freeze({ ...unsupportedGroup(TRANSPORT_METHODS.photo), fetch: photoApi.fetch, save: photoApi.save }),
   peerVerify: unsupportedGroup(TRANSPORT_METHODS.peerVerify),
@@ -58,7 +57,7 @@ const accountPhone = Object.freeze({ run: acctRowRun(mobileAccountApi), switchVe
 export const DEFAULT_IMPLS = Object.freeze({
   desktop: Object.freeze({ relay: desktopRelay, remoteView: remoteViewApi, remoteInput: remoteInputApi, partnerOps: desktopRelay, launch: desktopRelay, models: desktopRelay, site: siteApi, rooms: deskRoomApi, ledger: createDeviceLedger, accountAuth: desktopAccountAuthApi, photo: photoApi, peerVerify: makeDeskPeerVerify(), knownDevices: deskKnownDevices, accounts: makeAccountsApi(), desktopOnly:Object.freeze({ launchSetup: desktopRelay, localTerm: desktopRelay, partnerNotice: desktopRelay, piLocal: desktopRelay, deskAsk: desktopRelay, taskManager: desktopRelay, accountSwitch: desktopRelay, chatBar: desktopRelay }) }),
   phone: Object.freeze({ relay: relayApi, remoteView: mobileRemoteViewApi, remoteInput: mobileRemoteInputApi, partnerOps: mobileOpsApi, launch: mobileLaunchApi, models: mobileModelsApi, site: siteApi, rooms: mobileRoomApi, ledger: createDeviceLedger, accountAuth: mobileAccountAuthApi, photo: createPhonePhotoApi({ phone: mobilePhotoApi, bridge: androidBridge(globalThis), log: m => console.info('[ASN]', m) }), peerVerify: knownPeers, knownDevices: phoneKnownDevices, accounts: phoneAccounts, accountPhone, phoneOnly: Object.freeze({ remoteSetup: mobileSetupApi }) }),
-  web: Object.freeze({ relay: relayApi, site: siteApi, rooms: roomApi, ledger: createMemoryLedger, ...unsupportedSet, remoteView: remoteViewApi, launch: mobileLaunchApi, partnerOps: mobileOpsApi, models: mobileModelsApi, accounts: Object.freeze({ ...phoneAccounts, ...unsupportedGroup(['roster']) }), accountPhone }),
+  web: Object.freeze({ relay: relayApi, site: siteApi, rooms: roomApi, ledger: createMemoryLedger, ...unsupportedSet, remoteView: remoteViewApi, remoteInput: remoteInputApi, launch: mobileLaunchApi, partnerOps: mobileOpsApi, models: mobileModelsApi, accounts: Object.freeze({ ...phoneAccounts, ...unsupportedGroup(['roster']) }), accountPhone }),
 })
 
 export function transportKindOf(caps) {

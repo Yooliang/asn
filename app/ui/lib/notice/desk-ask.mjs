@@ -35,11 +35,10 @@ export function createDeskAsk({ friend, friends, selfNode, signedIn, screen, pan
     blocked: () => screen.covered() || !!pane()?.termBar?.on,
     pace,
   })
-  const answerTerm = () => { const b = pane()?.termBar; return b?.ready && !b.lookOnly ? b : null }
   const { askBox, askBody, handOf, mark } = createAskView({
     friend, friends, session,
-    canOpen: () => !!answerTerm(),
-    viaRemote: () => !!answerTerm()?.remote,
+    canOpen: () => !!pane()?.termBar?.ready,
+    viaRemote: () => !!pane()?.termBar?.remote,
     ops,
     scroll: () => pane()?.scrollDown?.(),
   })
