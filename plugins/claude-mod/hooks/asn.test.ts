@@ -19,6 +19,7 @@ test('#2040 asn_set_note：給內容就整份換掉，空的清掉，不給只�
   const cli = CLI.asnCliPath
   expect(buildNoteArgv({ text: ' 第一行\n--第二行 ' }, CLI)).toEqual({ argv: [cli, 'note', 'set', '第一行\n--第二行'] })
   expect(buildNoteArgv({ text: ' \n' }, CLI)).toEqual({ argv: [cli, 'note', 'clear'] })
+  expect(buildNoteArgv({ text: '' }, CLI)).toEqual({ argv: [cli, 'note', 'clear'] })
   expect(buildNoteArgv({}, CLI)).toEqual({ argv: [cli, 'note', 'show'] })
   for (const [i, c] of [[{ text: 3 }, CLI], [{ text: null }, CLI], [{ text: 'x' }, {}]] as const) expect('error' in buildNoteArgv(i, c as never)).toBe(true)
 })

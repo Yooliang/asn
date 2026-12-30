@@ -130,6 +130,7 @@ test('#2040 asn_set_note：給內容就整份換掉，空的清掉，不給只�
   const cli = CLI.asnCliPath
   assert.deepEqual(buildNoteArgv({ text: ' 第一行\n--第二行 ' }, CLI), { argv: [cli, 'note', 'set', '第一行\n--第二行'] })
   assert.deepEqual(buildNoteArgv({ text: ' \n' }, CLI), { argv: [cli, 'note', 'clear'] })
+  assert.deepEqual(buildNoteArgv({ text: '' }, CLI), { argv: [cli, 'note', 'clear'] })
   assert.deepEqual(buildNoteArgv({}, CLI), { argv: [cli, 'note', 'show'] })
   for (const [i, c] of [[{ text: 3 }, CLI], [{ text: null }, CLI], [{ text: 'x' }, {}]]) assert.ok('error' in buildNoteArgv(i, c))
 })
