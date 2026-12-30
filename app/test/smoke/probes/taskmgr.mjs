@@ -124,7 +124,7 @@ export const taskmgrProbeSource = () => `(async () => {
   muxNode().querySelector('.tm-restart').click();
   const box = await waitFor(() => muxNode().querySelector('.asn-confirm'));
   if (!box) return { ok: false, why: '按了終端服務的「重啟」沒有原位展開確認框' };
-  const wantText = '重啟終端服務？底下所有代理（3 個）會暫時斷線，之後會自動連回。';
+  const wantText = '重啟終端服務？底下所有夥伴（3 個）會暫時斷線，之後會自動連回。';
   if (box.querySelector('.asn-confirm-text').textContent.trim() !== wantText) return { ok: false, why: '重啟確認框文字不對：' + box.textContent.slice(0, 120) };
   const btns = [...box.querySelectorAll('button')].map(b => b.textContent.trim());
   if (btns.join('|') !== '取消|重啟') return { ok: false, why: '確認框按鈕應是「取消」在左、「重啟」在右，實際 ' + btns.join('|') };
