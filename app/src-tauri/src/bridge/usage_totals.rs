@@ -300,6 +300,7 @@ fn update(dir: &Path, who: &PartnerId, sid: &str, src: Src<'_>, fresh: bool, now
 
 pub fn rekey(dir: &Path, from: &PartnerId, to: &PartnerId) -> Result<bool, String> {
     let _w = lock(&BOOK_LOCK);
+    agy::rekey(from, to);
     let mut book = load(dir)?;
     if !book.windows.iter().any(|w| w.partner_id == *from) {
         return Ok(false);
@@ -507,6 +508,7 @@ pub fn tick_due(now_ms: u64, last_ms: u64, running: bool) -> bool {
 
 pub fn tick(dir: PathBuf, targets: Vec<Target>, now_ms: u64) {
     use std::sync::atomic::Ordering::SeqCst;
+    agy::own(&targets);
     if !tick_due(now_ms, LAST_MS.load(SeqCst), RUNNING.load(SeqCst)) || RUNNING.swap(true, SeqCst) {
         return;
     }
