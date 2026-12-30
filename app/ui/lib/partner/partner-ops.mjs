@@ -553,7 +553,7 @@ function contextText(c) {
   if (!Number.isFinite(pct) && Number.isFinite(used) && Number.isFinite(limit) && limit > 0) pct = (used / limit) * 100
   const head = Number.isFinite(pct) ? `已用 ${Math.round(pct)}%` : ''
   const tail = Number.isFinite(used) && Number.isFinite(limit) && limit > 0 ? `${formatCount(used)} / ${formatCount(limit)}` : ''
-  if (!head && !tail && used > 0) return USAGE_TEXT.ctxUsedOnly(formatCount(used))
+  if (!head && !tail && Number.isFinite(used) && used > 0) return USAGE_TEXT.ctxUsedOnly(formatCount(used))
   return head && tail ? `${head}（${tail}）` : head || tail
 }
 const CONTEXT_MISSING_TEXT = '這台沒有回報'
