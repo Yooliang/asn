@@ -1,4 +1,4 @@
-use super::owner_submit_it::{own, put_status, ready_with, submitter, A, SID};
+use super::owner_submit_it::{own, pending, put_status, ready_with, submitter, A, SID};
 use super::*;
 use crate::bridge::mail::{frame, tips};
 use crate::bridge::partner_ops::SubmitOutcome;
@@ -78,6 +78,32 @@ async fn _9005_守則換了版本或上次那封沒送成_下一封就帶() {
     h.forward(with_tips(3, v, &[], 10), T0 + 17 * MIN).await;
     let last = letters(&h).pop().unwrap();
     assert!(last.contains("內文-3") && rules(&last).contains(COMMON), "帶守則的那封沒送成，這封補帶：{last}");
+}
+
+#[tokio::test]
+async fn _9005_本人的信交給外掛後才說沒送進去或說不準_下一封補帶守則_送進去的不重帶() {
+    let busy = |control: Option<(bool, &str)>| {
+        let mut doc = json!({"state": "busy", "plugin": "asn@0.3.26", "turnId": "t1", "mailFormat": 2, "at": T0 + 4_000});
+        if let Some((ok, detail)) = control {
+            doc["control"] = json!({"id": uid(1), "ok": ok, "detail": detail});
+        }
+        doc
+    };
+    let refused = "submit ms=3 wait=false asUser=true next=drop reason=別的指令";
+    let unsure = "submit ms=9 wait=false asUser=true next=drop reason=the prompt was removed from the queue before it ran";
+    for (ok, detail, again) in [(false, refused, true), (false, unsure, true), (true, "submit ms=9 wait=false asUser=true next=resolved", false)] {
+        let mut h = ready_with("busy", "asn@0.3.26").await;
+        put_status(&h, busy(None));
+        let calls = submitter(&mut h, vec![pending()]);
+        h.fr.put(own(1, A, true));
+        h.core.pull("test", T0).await;
+        put_status(&h, busy(Some((ok, detail))));
+        h.core.tick(T0 + 5_000).await;
+        h.fr.put(own(2, A, true));
+        h.core.pull("test", T0 + MIN).await;
+        let got: Vec<bool> = calls.lock().unwrap().iter().map(|c| rules(&c.3).contains(COMMON)).collect();
+        assert_eq!(got, [true, again], "{detail}");
+    }
 }
 
 #[tokio::test]
