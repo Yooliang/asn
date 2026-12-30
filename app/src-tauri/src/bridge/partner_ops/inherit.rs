@@ -36,8 +36,11 @@ impl PartnerOps {
         self.put_back_inherit(session, id.clone());
     }
 
-    /// 換班開新視窗之前（#3070）：記下舊對話接到哪段新對話。寫不進去照樣換班，只記 log
     pub(super) fn note_handover_next(&self, id: &PartnerId, old: &str, new: &SessionId) {
+        #[cfg(desktop)]
+        if let Err(e) = crate::launch::term::inherit_talk(old, &new.to_string()) {
+            self.log.line(&e);
+        }
         let Some(dir) = self.env.handover_next_dir() else { return };
         if let Err(e) = handover_next::note(&dir, id, old, new, self.env.now_ms()) {
             self.log.line(&format!("{} save failed: {e}", handover_next::FILE));

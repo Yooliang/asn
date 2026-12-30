@@ -139,20 +139,15 @@ pub enum RestartError {
     Down(String),
 }
 
-/// 起新服務失敗時給畫面的白話字
 pub const DOWN_TEXT: &str = "重啟終端服務沒有完成，底下的代理目前斷線。請再按一次重啟。";
 
-/// 重啟前核對發現「終端服務裡有 ASN 沒記錄的視窗」時給畫面的白話字（使用者能做的事：先關掉那些視窗）
-pub const UNMANAGED_TEXT: &str = "終端服務裡有 ASN 沒有記錄的視窗，重啟會把它們一起關掉又接不回，所以沒有重啟。請先關掉那些視窗再試。";
+pub const UNMANAGED_TEXT: &str = "終端服務裡有 ASN 沒有記錄、或另一個帳號開的視窗，重啟會把它們一起關掉又接不回，所以沒有重啟。請先關掉那些視窗，或等那個帳號登入後再試。";
 
-/// 核對時終端服務忙碌、沒有重啟：給畫面的白話字
 pub const SERVICE_BUSY_TEXT: &str = "終端服務暫時忙碌，沒有重啟。請稍後再試。";
 
-/// 核對時終端服務沒有回應、要本人再確認時給畫面的白話字（確認框的內文）
-pub const NEED_CONFIRM_TEXT: &str = "終端服務沒有回應，數不出裡面的視窗；仍要重啟的話，沒記錄的視窗也會一起關掉。";
+pub const NEED_CONFIRM_TEXT: &str = "終端服務沒有回應，數不出裡面的視窗；仍要重啟的話，沒記錄的視窗和另一個帳號開的視窗也會一起關掉。";
 
 impl RestartError {
-    /// 給畫面的白話字
     pub fn text(&self) -> &'static str {
         match self {
             RestartError::NeedConfirm(_) => NEED_CONFIRM_TEXT,
