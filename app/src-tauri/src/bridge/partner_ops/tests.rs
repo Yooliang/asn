@@ -3,7 +3,7 @@
 use super::*;
 use crate::launch::profiles::LaunchMode;
 use std::collections::HashMap;
-use std::path::{Path, PathBuf}; mod handover_side_1917;
+use std::path::{Path, PathBuf}; mod handover_side_1917; mod logout_9045;
 use std::io::{Read, Write};
 use std::sync::atomic::AtomicUsize;
 
@@ -156,6 +156,7 @@ impl OpsEnv for FakeEnv {
     fn session_partners(&self, session: &str) -> Vec<crate::launch::stuck_resume::PartnerRef> {
         self.partners.lock().unwrap().iter().filter(|p| p.session_id == session).cloned().collect()
     }
+    fn partner_panes(&self) -> Vec<crate::launch::stuck_resume::PartnerRef> { self.partners.lock().unwrap().iter().filter(|p| p.mux).cloned().collect() } fn stop_pane(&self, id: &str) -> Result<(), String> { self.partners.lock().unwrap().retain(|p| p.id != id); self.os.stop_mux_session(id) }
     fn claim_opening(&self, session: &str, who: &PartnerId) -> bool {
         self.opening.lock().unwrap().claim(session, who, NOW)
     }
