@@ -141,6 +141,7 @@ export const SQL_UI_READS = [
   'app/ui/lib/account/login.mjs',
   'app/ui/lib/account/roster-cache.mjs',
   'app/ui/lib/account/switch-result.mjs',
+  'app/ui/lib/account/switch-vendors.mjs',
   'app/ui/lib/account/switch-wait.mjs',
   'app/ui/lib/chat/bare-url.mjs',
   'app/ui/lib/chat/chat-note.mjs',
