@@ -137,6 +137,8 @@
   "inbox.ledger_unreadable": "對話 {room} 的收信帳本讀不到（{why}）",
   "inbox.paused": "注意：{why}，收不到新的信。{last}帳號恢復後會自己補收，不用重新登入",
   "launch.model_not_taken": "那台電腦現在不能替這一家選型號，會用它自己的設定",
+  "launch.no_provider": "這台現在沒有能開的廠牌",
+  "launch.provider_models": "{label} 的型號",
   "launch_login.auto_back": "登入好之後，這裡會自動回到廠牌列表。",
   "launch_login.auto_back_there": "那台回報登入好之後，這裡會自動回到廠牌列表。",
   "launch_login.back": "〈 回廠牌列表",

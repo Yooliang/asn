@@ -139,6 +139,8 @@ export const CATALOG = {
   "inbox.ledger_unreadable": { "zh-Hant": "對話 {room} 的收信帳本讀不到（{why}）", "en": "Couldn't read the mail records for conversation {room} ({why})" },
   "inbox.paused": { "zh-Hant": "注意：{why}，收不到新的信。{last}帳號恢復後會自己補收，不用重新登入", "en": "Note: {why}. No new mail arrives. {last}It catches up by itself once the account is back, no need to sign in again" },
   "launch.model_not_taken": { "zh-Hant": "那台電腦現在不能替這一家選型號，會用它自己的設定", "en": "That computer can’t pick a model for this one right now. It will use its own setting." },
+  "launch.no_provider": { "zh-Hant": "這台現在沒有能開的廠牌", "en": "No provider can be started on this computer right now." },
+  "launch.provider_models": { "zh-Hant": "{label} 的型號", "en": "Models for {label}" },
   "launch_login.auto_back": { "zh-Hant": "登入好之後，這裡會自動回到廠牌列表。", "en": "Once you're signed in, this goes back to the providers by itself." },
   "launch_login.auto_back_there": { "zh-Hant": "那台回報登入好之後，這裡會自動回到廠牌列表。", "en": "Once that computer reports it's signed in, this goes back to the providers by itself." },
   "launch_login.back": { "zh-Hant": "〈 回廠牌列表", "en": "‹ Back to providers" },

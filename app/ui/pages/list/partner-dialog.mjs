@@ -1,6 +1,5 @@
-// list.js 的「開新夥伴對話框的資料與動作」（#2479 清債，只搬不改）：原本在 list.js 第 706～903 行。
-// 不 import list.js（互相 import 載入會卡住）；前面的段落由各檔 import 進來，後面的段落與主檔再從這裡 import。
 import { PI_VIA_READY } from '../../lib/core/flags.mjs'
+import { t } from '../../lib/i18n/t.mjs'
 import { plainMessage } from '../../lib/notice/plain-errors.mjs'
 import { launchSetupApi, modelsApi, piLocalApi } from './ops-transport.mjs'
 import { cliLoginApi } from '../../lib/core/tauri.mjs'
@@ -114,7 +113,7 @@ const isDlgVendor = m => (partnerDlg.vendor ? m.id === partnerDlg.vendor : m.pro
 const dlgPicked = computed(() => dlgVendors.value.find(isDlgVendor))
 export const vendorPicked = m => m.disabled !== true && isDlgVendor(m)
 export const vendorModelShown = m => vendorPicked(m) && (dlgPiPick.value || launchModel.value.show || Boolean(launchModel.value.note))
-export const vendorModelLabel = m => `${m.label} 的型號`
+export const vendorModelLabel = m => t('launch.provider_models', { label: m.label })
 export const partnerCanRun = computed(() => dlgAuto.value.ok && dlgPicked.value?.disabled !== true && !vendorLogin.state.id)
 export const vendorLoginPorts = { account: async () => {}, accountIn: () => false }
 export const vendorLogin = createVendorLogin({

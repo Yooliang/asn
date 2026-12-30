@@ -1,5 +1,4 @@
-// 開新夥伴「每個廠牌自動用最好的開法」（#2354）：使用者只選廠牌，開法由這裡決定；手機（m.js）與電腦版（list.js）共用這一份。
-// 純邏輯，node 與瀏覽器都能跑；不碰 DOM、不碰 Tauri。
+import { t } from '../i18n/t.mjs'
 import { customRunOptions, runOptions } from './model-catalog.mjs'
 import { STATE } from '../device/device-state.mjs'
 
@@ -58,8 +57,7 @@ export const vendorCards = (rows, { loggedOut = {}, runOf = null } = {}) => sort
   return { ...r, badge: BLOCKED_BADGE, disabled: true, why: run.why }
 }))
 
-export const NO_VENDOR_TEXT = '這台現在沒有能開的廠牌'
-export const noVendorNote = cards => (cards.length && cards.every(c => c.disabled) ? NO_VENDOR_TEXT : '')
+export const noVendorNote = cards => (cards.length && cards.every(c => c.disabled) ? t('launch.no_provider') : '')
 
 export const LOGIN_KNOWN_VENDORS = Object.freeze(['claude', 'codex', 'grok'])
 const OUT_STATES = [STATE.INSTALLED_LOGGED_OUT, STATE.LOGGED_OUT]

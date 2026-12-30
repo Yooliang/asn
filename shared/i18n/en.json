@@ -139,6 +139,8 @@
   "inbox.ledger_unreadable": "Couldn't read the mail records for conversation {room} ({why})",
   "inbox.paused": "Note: {why}. No new mail arrives. {last}It catches up by itself once the account is back, no need to sign in again",
   "launch.model_not_taken": "That computer can’t pick a model for this one right now. It will use its own setting.",
+  "launch.no_provider": "No provider can be started on this computer right now.",
+  "launch.provider_models": "Models for {label}",
   "launch_login.auto_back": "Once you're signed in, this goes back to the providers by itself.",
   "launch_login.auto_back_there": "Once that computer reports it's signed in, this goes back to the providers by itself.",
   "launch_login.back": "‹ Back to providers",

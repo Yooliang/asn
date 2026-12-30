@@ -31,7 +31,7 @@ globalThis.__TAURI__ = {
 const dlg = await import('../../ui/pages/list/partner-dialog.mjs')
 const { cliTools, remoteLaunchers } = await import('../../ui/pages/list/launch-state.mjs')
 const { AsnChoiceCard, AsnChoiceGroup } = await import('../../ui/parts/choice-card.mjs')
-const { vendorCards, noVendorNote, NO_VENDOR_TEXT, autoRunFor } = await import('../../ui/lib/launch/auto-run.mjs')
+const { vendorCards, noVendorNote, autoRunFor } = await import('../../ui/lib/launch/auto-run.mjs')
 const { PENDING_TEXT } = await import('../../ui/lib/launch/remote-models.mjs')
 const { PI_REMOTE_NO_LIST } = await import('../../ui/lib/mobile/mobile-launch.mjs')
 const { AsnButton, AsnNote, AsnStatus } = await import('../../ui/lib/core/ui-kit.mjs')
@@ -148,7 +148,7 @@ test('#6596 全部都不能選才在下面寫一句；電腦上的程式還沒�
   await openHere('claude', { tools: none })
   const v = await mount()
   try {
-    assert.equal(v.note(), NO_VENDOR_TEXT)
+    assert.equal(v.note(), '這台現在沒有能開的廠牌')
     cliTools.value = {}
     await v.tick()
     assert.equal(v.note(), '')
