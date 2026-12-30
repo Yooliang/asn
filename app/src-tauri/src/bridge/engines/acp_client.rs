@@ -41,6 +41,25 @@ pub struct AcpClient {
     main: Arc<Mutex<String>>,
     usage: Arc<Mutex<SessionIdTable<ContextRead>>>,
     turns: Mutex<turn_usage::TurnUsage>,
+    left: Left,
+}
+
+#[derive(Clone)]
+struct Left {
+    chunks: Arc<Mutex<SessionIdTable<Talk>>>,
+    said: Arc<Mutex<Vec<String>>>,
+    tell: Arc<dyn Fn(Aside) + Send + Sync>,
+}
+
+impl Left {
+    fn check(&self) {
+        let mut said = self.said.lock().unwrap();
+        let now: Vec<String> = self.chunks.lock().unwrap().values().flat_map(Talk::left).collect();
+        if *said != now {
+            *said = now.clone();
+            (self.tell)(Aside::Left(now));
+        }
+    }
 }
 
 const MAX_TOKENS: f64 = 9_007_199_254_740_992.0;
@@ -75,6 +94,8 @@ impl AcpClient {
         let c2 = chunks.clone();
         let main: Arc<Mutex<String>> = Default::default();
         let (main2, aside) = (main.clone(), o.on_aside.clone());
+        let left = Left { chunks: chunks.clone(), said: Default::default(), tell: o.on_aside.clone() };
+        let left2 = left.clone();
         let usage: Arc<Mutex<SessionIdTable<ContextRead>>> = Arc::new(Mutex::new(HashMap::new()));
         let u2 = usage.clone();
         let ulog = o.log.clone();
@@ -112,6 +133,7 @@ impl AcpClient {
                     if !sid.is_empty() && *main2.lock().unwrap() == sid {
                         let told = c2.lock().unwrap().entry(sid.to_string()).or_default().note(method, params);
                         told.into_iter().for_each(|a| aside(a));
+                        left2.check();
                     }
                     return;
                 };
@@ -150,7 +172,7 @@ impl AcpClient {
             on_unparsed_line: None,
             on_end: o.on_end,
         })?;
-        Ok(AcpClient { rpc, chunks, main, usage, turns: Default::default() })
+        Ok(AcpClient { rpc, chunks, main, usage, left, turns: Default::default() })
     }
 
     pub fn pid(&self) -> u32 {
@@ -209,10 +231,12 @@ impl AcpClient {
     }
     pub async fn prompt(&self, sid: &str, text: &str, timeout_ms: u64) -> Result<(String, Option<String>), RpcError> {
         self.chunks.lock().unwrap().entry(sid.to_string()).or_default().begin();
+        self.left.check();
         *self.main.lock().unwrap() = sid.to_string();
         let r = self.rpc.request("session/prompt", json!({ "sessionId": sid, "prompt": [{ "type": "text", "text": text }] }), timeout_ms).await;
         if r.is_ok() {
             self.chunks.lock().unwrap().entry(sid.to_string()).or_default().over();
+            self.left.check();
         }
         let r = r?;
         self.turns.lock().unwrap().ended(sid, &r);
@@ -239,5 +263,7 @@ impl AcpClient {
 mod turn_usage;
 const PLAN_READY: &str = "x.ai/exit_plan_mode";
 
+#[cfg(test)]
+mod left_tests;
 #[cfg(test)]
 mod usage_tests;
