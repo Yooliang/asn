@@ -58,7 +58,7 @@ export const EDGE_SKIP = [
   /^(site_official|site_console|site_demo|site_webapp|site_liff|site_download|release|plugins|deploy|cloudflare|archive|patches|tools)\//,
   /^app\/ui\/(?!lib\/)/,
   /^app\/test\//,
-  /^app\/src-tauri\/(?!src\/(bridge\/launcher\.rs|util\/envc\.rs)$)/,
+  /^app\/src-tauri\/(?!src\/(bridge\/launcher\.rs|util\/envc\.rs|vendors\/.*)$)/,
   /^app\/(package\.json|package-lock\.json)$/,
   /^supabase\/(test|tools|gen-sql|migrate|oneoff|provision)\//,
   /^supabase\/config\.toml$/,

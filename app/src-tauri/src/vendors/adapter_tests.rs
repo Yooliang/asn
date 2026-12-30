@@ -1,9 +1,10 @@
-use crate::vendor_adapter::{by_launch_key, by_program, for_asn_terminal, ADAPTERS};
+use crate::vendor_adapter::{asn_terminal_id, by_asn_terminal_id, by_launch_key, by_program, for_asn_terminal, ADAPTERS};
 use std::collections::BTreeSet;
 
 fn table_of(id: &str) -> &'static str {
     match id {
         "gemini" => include_str!("../../../../shared/vendors/gemini.json"),
+        "grok" => include_str!("../../../../shared/vendors/grok.json"),
         other => panic!("{other} 搬過來了，這裡也要加它的狀態表"),
     }
 }
@@ -22,7 +23,7 @@ fn _1917_每一家的代號_都對得到狀態表那一個檔_而且不重複() 
 
 #[test]
 fn _1917_名字要一字不差才認得() {
-    for not in ["", "AGY", "agy.exe", " agy", "grok", "claude"] {
+    for not in ["", "AGY", "agy.exe", " agy", "Grok", "grok.exe", "claude"] {
         assert!(by_program(not).is_none() && for_asn_terminal(not).is_none(), "{not:?}");
     }
     assert!(by_launch_key("agy").is_none());
@@ -30,8 +31,29 @@ fn _1917_名字要一字不差才認得() {
 
 #[test]
 fn _1917_各家自己那一側只描述_不開程式_不讀寫檔_不連線() {
-    let src = include_str!("gemini/agy.rs");
-    for banned in ["std::fs", "std::process", "std::net", "tokio::", "crate::relay", "crate::launch", "crate::bridge", "WezTerm"] {
-        assert!(!src.contains(banned), "{banned}");
+    for src in [include_str!("gemini/agy.rs"), include_str!("grok/adapter.rs")] {
+        for banned in ["std::fs", "std::process", "std::net", "tokio::", "crate::relay", "crate::launch", "crate::bridge", "WezTerm"] {
+            assert!(!src.contains(banned), "{banned}");
+        }
     }
+}
+
+#[test]
+fn _1918_遠端開_asn_終端的兩個代號和顯示名照舊_別的一律不收() {
+    let rows: Vec<_> = ADAPTERS.into_iter().filter(|a| a.in_asn_terminal()).map(|a| (asn_terminal_id(a), a.label(), a.program(), a.launch_key())).collect();
+    assert_eq!(rows, [("gemini-term".into(), "Gemini", "agy", "gemini"), ("grok-term".into(), "Grok", "grok", "grok")]);
+    for (id, _, program, _) in &rows {
+        assert_eq!(by_asn_terminal_id(id).map(|a| a.program()), Some(*program));
+    }
+    for not in ["", "-term", "grok", "agy-term", "claude-term", "GROK-term", "grok-term "] {
+        assert!(by_asn_terminal_id(not).is_none(), "{not:?}");
+    }
+}
+
+#[test]
+fn _1918_grok_搬過來之後_結束時照舊不留畫面_也不多帶參數() {
+    let grok = by_program("grok").unwrap();
+    assert!(!grok.terminal_keeps_exit() && by_program("agy").unwrap().terminal_keeps_exit());
+    assert_eq!(grok.terminal_args(&|| panic!("agy 的設定檔不該替 Grok 準備")), Vec::<String>::new());
+    assert!(grok.remote_background());
 }
