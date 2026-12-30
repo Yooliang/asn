@@ -12,6 +12,16 @@ const SENT_LACKS_FILE = 5
 
 const findCli = ($: any, cfg: SendConfig) => resolveCli(cfg, () => $.env.get('LOCALAPPDATA'), async () => (await $.env.get('USERPROFILE')) || (await $.env.get('HOME')), p => $.fs.stat(p) as never, p => $.fs.read(p))
 
+const askOf = ($: any, cfg: SendConfig) => createAsker(async () => (await findCli($, cfg)).asnCliPath, argv => $.process.run(argv, { timeoutMs: ASK_TIMEOUT_MS }))
+
+const mergedOf = async ($: any, cfg: SendConfig, mails: readonly Mail[] | undefined): Promise<string | undefined> => {
+  if (!mails || mails.length === 0) return undefined
+  const answers = await askOf($, cfg)(mails.map(m => m.id))
+  const open = mails.filter(m => !isReplied(answers, m.id))
+  for (const line of whyLog(answers, open.map(m => m.id))) $.ui.log(line)
+  return open.length > 0 ? mergedNote(open) : undefined
+}
+
 function outboxIo($: any, cfg: SendConfig, report?: (outcome: SegmentOutcome) => void): OutboxIo {
   return {
     send: async input => {
@@ -48,14 +58,6 @@ export const register: Register = (on, options) => {
   const letters = createLetters(turns.where)
   let stopSeen: StopLike | undefined
   const cfg = () => ({ asnCliPath: str('asn_cli_path') })
-  const askOf = ($: any) => createAsker(async () => (await findCli($, cfg())).asnCliPath, argv => $.process.run(argv, { timeoutMs: ASK_TIMEOUT_MS }))
-  const mergedOf = async ($: any, mails: readonly Mail[] | undefined): Promise<string | undefined> => {
-    if (!mails || mails.length === 0) return undefined
-    const answers = await askOf($)(mails.map(m => m.id))
-    const open = mails.filter(m => !isReplied(answers, m.id))
-    for (const line of whyLog(answers, open.map(m => m.id))) $.ui.log(line)
-    return open.length > 0 ? mergedNote(open) : undefined
-  }
   let mailboxSeen: string | undefined
   const mailbox = async (
     named: () => Promise<(string | undefined)[]>,
@@ -122,7 +124,7 @@ export const register: Register = (on, options) => {
     const ownerMail = forwarded !== undefined ? ownerMailFromText(forwarded) : queued ? undefined : ownerMailFromText(text)
     const owners = phoned ? ownerNote(phoned.mail) : relayed && isOwner(relayed.from) ? ownerNote(relayed) : ownerMail ? ownerNote(ownerMail) : undefined
     const sentHere = forwarded === undefined ? undefined : trackFromText(forwarded, '')
-    const merged = await mergedOf($, !queued && forwarded !== undefined ? turns.opening(sentHere) : turns.appended(text, queued, sentHere))
+    const merged = await mergedOf($, cfg(), !queued && forwarded !== undefined ? turns.opening(sentHere) : turns.appended(text, queued, sentHere))
     void st.setLetters(statusIo($), letters.moved())
     const note = [owners, merged].filter(Boolean).join('\n\n')
     if (queued || ownerMail) await outbox.remember(outboxIo($, cfg(), outcome => void st.setSegment(statusIo($), outcome)), ownerMail?.from ?? turns.lastOwner()?.from)
@@ -280,7 +282,7 @@ export const register: Register = (on, options) => {
     const closed = e.agentId === undefined ? turns.close(e.turnId) : undefined
     const entered = letters.entered(closed?.here.map(i => i.id) ?? [])
     const unsent = e.reason === 'answer' ? failed : []
-    const answers = closed ? await askOf($)(turns.owedIds(closed)) : new Map<string, Reply>()
+    const answers = closed ? await askOf($, cfg())(turns.owedIds(closed)) : new Map<string, Reply>()
     const again = letters.failed(e.reason === 'error' ? (closed?.here.filter(i => !isReplied(answers, i.id)).map(i => i.id) ?? []) : [], Date.now())
     void st.setLetters(statusIo($), [...entered, ...again])
     if (closed || unsent.length > 0) {

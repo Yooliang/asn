@@ -125,7 +125,6 @@ test('Bash 回過判斷：--reply-to <id> 或 --to <from>', () => {
   expect(bashRepliedTo(`echo "& asn-cli send --reply-to ${ID}"`, t)).toBe(false)
 })
 
-// ───── 外掛本體（假引擎）─────
 const rig = async ($: any, on: any, opts: { failSend?: boolean; throwSend?: boolean } = {}) => {
   const ran: string[][] = []
   const replied = new Set<string>()
