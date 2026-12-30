@@ -108,15 +108,14 @@ test('非本機夥伴：明細裡的「校準數字」變灰，點了用結果�
   } finally { m.unmount() }
 })
 
-test('電腦：條上沒有任何鈕；明細浮層裡的「重新起算」發 since、最底下的「校準數字」發 recalc；停住在累積那格才有明細浮層（沒有子代理那一行）；條上按其他地方什麼都不發', async () => {
+test('電腦：條上沒有任何鈕；明細浮層裡的「重新起算」發 since、最底下的「校準數字」發 recalc；停住在累積那格才有明細浮層（「本視窗」下面接「其中子代理」）；條上按其他地方什麼都不發', async () => {
   const m = mountComponent(UsageBar, { view: view(), phone: false })
   try {
     await m.trigger(m.find('.usage-pop-since-btn'), 'click'); assert.equal(m.emitted('since').length, 1); assert.equal((m.emitted('recalc') ?? []).length, 0, '重新起算不是校準')
     await m.trigger(m.find('.usage-calib'), 'click'); assert.equal(m.emitted('recalc').length, 1); assert.equal(m.emitted('since').length, 1)
     await m.trigger(m.find('.usage-ctx'), 'click'); assert.equal((m.emitted('open') ?? []).length, 0, '電腦版按條上沒有抽屜')
     const pop = m.find('.usage-pop'); assert.ok(pop)
-    assert.deepEqual(m.findAll('.usage-pop .usage-row').map(r => r.querySelector('span').textContent), ['這位夥伴合計', '本視窗', '之前的視窗'])
-    assert.doesNotMatch(pop.textContent, /子代理/, '設計稿沒有這一行，不畫')
+    assert.deepEqual(m.findAll('.usage-pop .usage-row').map(r => r.querySelector('span').textContent), ['這位夥伴合計', '本視窗', '其中子代理', '之前的視窗'])
     assert.match(pop.textContent, /快取讀取 3,777 萬/)
     const kids = [...pop.children].map(e => e.className.split(' ')[0]); assert.equal(kids[kids.length - 1], 'usage-pop-calib', '「校準數字」在明細浮層最底下')
     assert.deepEqual(kids.slice(-3), ['usage-pop-cache', 'usage-pop-since', 'usage-pop-calib'], '重新起算在數字下面、校準數字更底下（主次靠位置）')
@@ -140,7 +139,7 @@ test('手機抽屜：帳號、內容用量、壓縮次數、累積 token，重�
   const m = mountComponent(UsageSheet, { view: view() })
   try {
     assert.ok(m.find('.usage-sheet-acct').textContent.includes(MAIL))
-    assert.deepEqual(m.findAll('.usage-sheet .usage-row b').map(b => b.textContent), ['168 萬', '41 萬', '127 萬'])
+    assert.deepEqual(m.findAll('.usage-sheet .usage-row b').map(b => b.textContent), ['168 萬', '41 萬', '9 萬', '127 萬'])
     assert.match(m.find('.usage-sheet-foot').textContent, /快取讀取 3,777 萬/)
     assert.equal(m.find('.usage-sheet-since-btn').textContent.trim(), '重新起算'); assert.ok(m.find('.usage-sheet-since-btn svg.usage-ic-flag'))
     assertNoEl(m, '.usage-sheet-calib-btn', '校準拿掉')
