@@ -85,8 +85,7 @@ export class AsnCore {
     for (const k of ['list', 'inbox', 'ack', 'sentStatus', 'avatar', 'partnerAvatar', 'history', 'readSync', 'localWindows']) {
       if (typeof transport[k] === 'function') guarded[k] = (...a) => withTimeout(transport[k](...a), k === 'inbox' || k === 'ack' ? stepMs * 2 : k === 'localWindows' ? Math.min(stepMs, 3_000) : stepMs, k)
     }
-    this.listPace = listPace
-    Object.assign(this, { removedNodes, backlogAfterMs, aliases: new Set(aliases), transport: guarded, store, selfNode, windowName, isChatVisible, isChatWatched, isActive, now, log, pollMs, rosterMs, localMs, statusPollMs, stepMs, saveLimit })
+    Object.assign(this, { listPace, removedNodes, backlogAfterMs, aliases: new Set(aliases), transport: guarded, store, selfNode, windowName, isChatVisible, isChatWatched, isActive, now, log, pollMs, rosterMs, localMs, statusPollMs, stepMs, saveLimit })
     this.localSeen = new Set()
     this.localUnlisted = new Set()
     this.cwdOf = new Map()
