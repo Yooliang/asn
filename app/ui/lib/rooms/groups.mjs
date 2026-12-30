@@ -1,7 +1,7 @@
 import { partnerLine, statusOfRow } from '../partner/partner-line.mjs'
 import { isAsnWindow, isProcessEntry, isProcessName, isRelayRoom } from '../roster/roster.mjs'
 import { makeGroupActApi } from '../core/tauri.mjs'
-import { STATUS_NOTE, STATUS_RANK } from '../partner/partner-status.mjs'
+import { STATUS_NOTE, STATUS_RANK, onTaskAwayText } from '../partner/partner-status.mjs'
 import { visibleName } from '../partner/partner-name.mjs'
 import { friendId, isPartnerId } from '../partner-id.mjs'
 import { BAD_REQUEST_TEXT, OFFLINE_TEXT, hasCjk, isOffline, isSignedOut, msgOf } from '../notice/plain-errors.mjs'
@@ -161,13 +161,13 @@ export function aiChoices(friends) {
     if (!f || f.room || f.pending || f.archived === true || String(f.id ?? '').startsWith('pending:') || isAsnWindow(f) || onlyShown(f) || isRelayRoom(f.agent)) continue
     const key = windowKeyOf(f)
     if (!key) continue
-    out.push({ key, label: String(f.nick || f.agent), device: String(f.device ?? ''), status: f.status || 'offline' })
+    out.push({ key, label: String(f.nick || f.agent), device: String(f.device ?? ''), status: f.status || 'offline', onTask: f.onTask === true })
   }
   return out.sort((a, b) => (STATUS_RANK[a.status] ?? 9) - (STATUS_RANK[b.status] ?? 9) || byName(a.label, b.label))
 }
 export function aiRowInfo(c) {
   const offline = c?.status === 'offline'
-  return { device: String(c?.device ?? ''), offline, offlineText: offline ? STATUS_NOTE.offline : '' }
+  return { device: String(c?.device ?? ''), offline, offlineText: onTaskAwayText(c) || (offline ? STATUS_NOTE.offline : '') }
 }
 export const INVITE_MENU_LABEL = '邀請成員'
 export const INVITE_MENU_NOTE = 'ASN 使用者或 LINE 用戶都從這裡邀'

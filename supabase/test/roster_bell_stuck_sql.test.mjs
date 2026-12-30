@@ -34,20 +34,10 @@ const skip = PGlite ? false : '沒有安裝 @electric-sql/pglite'
 const U1 = '11111111-1111-1111-1111-111111111111'
 const T1 = 'aaaaaaaa-0000-0000-0000-000000000001'
 
-let base
-const baseDump = () => base ??= (async () => {
-  const db = new PGlite()
-  try {
-    await db.exec(SUPABASE_STUBS)
-    for (const f of files.filter(f => f < F)) await db.exec(runnable(readMigration(f)))
-    return await db.dumpDataDir('none')
-  } finally { await db.close() }
-})()
-
 const SIG = 'relay.roster_stuck_mark(text, text)'
 
 async function world({ withNew = true, split = false } = {}) {
-  const db = track(new PGlite({ loadDataDir: await baseDump() }))
+  const db = track(await PGlite.after([SUPABASE_STUBS, ...files.filter(f => f < F).map(f => runnable(readMigration(f)))]))
   if (withNew) await db.exec(mig)
   await db.exec(`
     insert into auth.users(id, email) values ('${U1}', 'a@x.y');
