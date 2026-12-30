@@ -52,16 +52,20 @@ pub(crate) trait AgentScreen {
     fn read(&self, screen: &str) -> Screen;
     fn types_while_busy(&self) -> bool;
 
-    fn pastes(&self, body: &str) -> bool {
-        fits_one_paste(body)
+    fn pastes_directly(&self, body: &str) -> bool {
+        safe_to_paste(body)
     }
 
-    fn holds(&self, boxed: &str, line: &str) -> bool {
-        is_own(&squash(boxed), line)
+    fn folded(&self, _pasted: &str) -> Option<String> {
+        None
+    }
+
+    fn box_holds(&self, boxed: &str, pasted: &str) -> bool {
+        is_own(&squash(boxed), pasted) || self.folded(pasted).is_some_and(|f| f == boxed)
     }
 }
 
-pub(crate) fn fits_one_paste(body: &str) -> bool {
+fn safe_to_paste(body: &str) -> bool {
     body.split('\n').count() <= MAX_LINES && body.chars().count() <= MAX_CHARS && !body.trim_start().starts_with(['/', '!'])
 }
 
@@ -153,7 +157,7 @@ impl Typist<'_> {
         if body.trim().is_empty() {
             return Err("沒有可以送的字".into());
         }
-        if self.agent.pastes(body) {
+        if self.agent.pastes_directly(body) {
             return Ok(body.to_string());
         }
         let name: String = mail_id.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' { c } else { '_' }).collect();
@@ -171,7 +175,7 @@ impl Typist<'_> {
         for _ in 0..TRIES {
             (self.pause)();
             match self.screen(term)? {
-                Screen::Filled { busy, text } if self.agent.holds(&text, line) && (!busy || self.agent.types_while_busy()) => return Ok(()),
+                Screen::Filled { busy, text } if self.agent.box_holds(&text, line) && (!busy || self.agent.types_while_busy()) => return Ok(()),
                 seen @ (Screen::Permission | Screen::Menu) => return Err(seen.blocker().into()),
                 _ => {}
             }

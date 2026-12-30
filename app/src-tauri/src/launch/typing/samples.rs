@@ -58,3 +58,7 @@ esc to cancel                              Gemini Neon · high · ⚑ 1 needs yo
 pub(super) fn ended() -> String {
     boxed("> /exit\n  這個 /exit 被當作一般訊息送出了…", ">", MODEL)
 }
+
+pub(super) fn grok(sample: &str) -> String {
+    std::fs::read_to_string(format!("{}/tests/fixtures/term-screens/grok-{sample}.txt", env!("CARGO_MANIFEST_DIR"))).unwrap()
+}
