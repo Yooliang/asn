@@ -10,7 +10,7 @@ pub(super) fn codex_gone_text() -> &'static str {
     crate::i18n::fixed("zh-Hant", "codex.gone")
 }
 
-fn codex_not_yet_text() -> &'static str {
+fn codex_no_model_text() -> &'static str {
     crate::i18n::fixed("zh-Hant", "codex.no_model_switch")
 }
 
@@ -45,7 +45,7 @@ impl PartnerOps {
             return self.resume_codex(&op.name, &partner.id, sid, None);
         }
         if !["info", "rename", "close"].contains(&op.op.as_str()) {
-            return failed(codex_not_yet_text());
+            return failed(if op.op == "model" { codex_no_model_text() } else { UNSUPPORTED });
         }
         let desk = self.env.codex_desk();
         if !roster::valid_sid(sid) || !desk.is_open(sid) {
