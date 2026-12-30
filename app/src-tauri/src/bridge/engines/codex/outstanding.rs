@@ -1,4 +1,3 @@
-use super::mail_hold::is_held;
 use super::Inner;
 use crate::bridge::engines::codex_state::locked_thread_ids;
 use serde::{Deserialize, Serialize};
@@ -43,18 +42,19 @@ fn load(file: &Path) -> Result<Vec<(String, Out)>, String> {
 impl Inner {
     pub(super) fn sent_on(&self, id: &str) -> bool {
         let Some(o) = self.outstanding.lock().unwrap().get(id).cloned() else { return false };
-        let (Some(text), Some(_)) = (o.text, o.closed_at) else { return false };
+        let (Some(text), Some(_)) = (o.text.clone(), o.closed_at) else { return false };
         let seat = self.by_name.lock().unwrap().get(&o.name).map(|w| w.thread_id.clone());
-        let Some(now_in) = seat.filter(|t| *t != o.thread_id && !is_held(&o.thread_id)) else { return false };
+        let Some(now_in) = seat.filter(|t| *t != o.thread_id) else { return false };
         if !locked_thread_ids(&self.home, self.exists_only).contains(&now_in) {
             return false;
         }
-        let again = self.queue_tx.lock().unwrap().as_ref().is_some_and(|tx| tx.send((id.to_string(), o.name, text)).is_ok());
-        if again {
-            self.outstanding.lock().unwrap().remove(id);
-            self.ctx.log(format!("codex: still queued in the closed conversation {}, sent on to {now_in} id={id}", o.thread_id));
+        self.outstanding.lock().unwrap().remove(id);
+        if !self.queue_tx.lock().unwrap().as_ref().is_some_and(|tx| tx.send((id.to_string(), o.name.clone(), text)).is_ok()) {
+            self.outstanding.lock().unwrap().insert(id.to_string(), o);
+            return false;
         }
-        again
+        self.ctx.log(format!("codex: still queued in the closed conversation {}, sent on to {now_in} id={id}", o.thread_id));
+        true
     }
 
     fn outstanding_file(&self) -> PathBuf {
