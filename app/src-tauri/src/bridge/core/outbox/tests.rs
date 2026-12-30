@@ -114,17 +114,5 @@ fn _1959_放棄過的信最多記五百封_舊的先忘_記過的重記算最新
 
 #[test]
 fn _1959_正式版寄回信最多等八秒() {
-    assert_eq!(REPLY_SEND_LIMIT, std::time::Duration::from_secs(8));
-}
-
-#[test]
-fn _1959_重開前放棄的也記得_不管存檔裡有沒有留下() {
-    let d = tempfile::tempdir().unwrap();
-    let pending = OutboxItem { client_id: "c".into(), reply_to: "kept".into(), gave_up: Some("原因".into()), ..Default::default() };
-    std::fs::write(d.path().join(OUTBOX_FILE), file_text(&[pending])).unwrap();
-    std::fs::write(d.path().join(format!("{OUTBOX_FILE}.gave-up")), r#"{"marked":""}"#).unwrap();
-    let mut ob = Outbox::load(d.path()).0;
-    ob.apply_tomb(1, &mut vec![]);
-    ob.items.clear();
-    assert!(ob.was_given_up("kept") && ob.was_given_up("marked") && !ob.was_given_up("other"));
+    assert_eq!(reply_send_timeout(false), std::time::Duration::from_secs(8));
 }

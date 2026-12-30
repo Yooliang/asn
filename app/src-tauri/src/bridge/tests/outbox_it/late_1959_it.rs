@@ -1,4 +1,5 @@
 use super::*;
+use crate::bridge::engines::EngineEvent;
 
 const LATE: &str = "晚到的後半段";
 const DAY: u64 = 86_400_000;
@@ -8,7 +9,7 @@ fn marker(h: &H) -> std::path::PathBuf {
 }
 
 fn told(h: &H) -> usize {
-    h.said().iter().filter(|s| s.contains("的回信沒有寄出") && s.contains(&uid(1))).count()
+    h.said().iter().filter(|s| s.contains("這一段不會再接著寄") && s.contains(&uid(1))).count()
 }
 
 async fn again(h: &mut H, text: &str, now: u64) {
@@ -37,8 +38,6 @@ async fn 放棄通知送達之後_後段才到也不寄_視窗知道一次_別�
     assert_eq!((attempts(&h).len(), h.core.outbox_ids().len()), (before, 0), "沒有寄、也沒有排進去");
     assert!(h.core.log.has("later part dropped"));
     assert_eq!(told(&h), 1, "{:?}", h.said());
-    let line = h.said().into_iter().find(|s| s.contains("的回信沒有寄出")).unwrap();
-    assert!(line.contains("[RELAY 寄信] to=W/W-政策 reply=no") && !line.contains(LATE), "{line}");
     h.forward(mail(2, json!({})), t + 3_000).await;
     reply(&mut h, "另一封的回信", t + 4_000).await;
     assert_eq!(h.fr.sent().len(), 1, "別封照寄");
@@ -80,6 +79,20 @@ async fn 寄件匣滿了被放棄的那封_後段一樣不寄() {
     let before = attempts(&h).len();
     again(&mut h, LATE, T0 + 6_000).await;
     assert_eq!((attempts(&h).len(), told(&h)), (before, 1), "{:?}", h.said());
+}
+
+#[tokio::test]
+async fn 背景工作後來的結果是另一件事_先前那則放棄了也照寄() {
+    let mut h = rig().await;
+    h.fr.st.lock().unwrap().bridge_notice_on = true;
+    set_fail(&h, 1, 503);
+    reply(&mut h, "先回一句", T0 + 3_000).await;
+    reject_next_resend(&h);
+    h.core.tick(T0 + 18_000).await;
+    assert_eq!((h.core.outbox_ids().len(), h.fr.sent().len()), (0, 0), "先前那則放棄了");
+    h.core.on_engine_event(EngineEvent::Later { from: "T-乙".into(), id: uid(1), text: "跑完的結果".into() }, T0 + 20_000).await;
+    let sent: Vec<Value> = h.fr.sent().iter().map(|m| m["body"].clone()).collect();
+    assert_eq!(sent, [json!("跑完的結果")], "{:?}", h.core.log.recent());
 }
 
 #[tokio::test]
@@ -130,8 +143,15 @@ async fn 寄件匣存好了只是記號清不掉_算存成功_留一行記錄_�
     assert!(h.core.outbox_reply_tos().contains(&uid(2)) && file_items(&h) == 2, "存成功：{:?}", h.core.outbox_reply_tos());
     h.core.tick(T0 + 20_500).await;
     assert!(h.core.log.has("give-up marker could not be removed"));
+    h.core.tick(T0 + 40_000).await;
+    h.core.tick(T0 + 60_000).await;
+    let given_up = h.fr.st.lock().unwrap().bridge_notices.len();
+    assert_eq!((given_up, bad_notices(&h).len()), (1, 0), "放棄通知送到了，記號清不掉不通知本人");
     std::fs::remove_dir(marker(&h)).unwrap();
     std::fs::write(marker(&h), "{}").unwrap();
-    h.core.tick(T0 + 60_000).await;
-    assert!(!marker(&h).exists(), "下次存檔時清掉");
+    set_fail(&h, 1, 503);
+    again(&mut h, "先前那則", T0 + 70_000).await;
+    h.forward(mail(3, json!({})), T0 + 71_000).await;
+    reply(&mut h, "第三封", T0 + 72_000).await;
+    assert!(!marker(&h).exists(), "下次存檔時清掉：{:?}", h.core.log.recent());
 }

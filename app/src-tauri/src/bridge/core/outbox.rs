@@ -16,9 +16,12 @@ const OUTBOX_GIVE_UP_MS: u64 = 86_400_000;
 pub(super) const RETRY_GAPS_MS: [u64; 6] = [15_000, 60_000, 120_000, 300_000, 600_000, 1_800_000];
 const OUTBOX_BAD_RETRY_MS: u64 = 60_000;
 const OUTBOX_BAD_GIVE_UP_MS: u64 = 3_600_000;
-const REPLY_SEND_LIMIT: std::time::Duration = std::time::Duration::from_secs(8);
-const REPLY_SEND_TIMEOUT: std::time::Duration = if cfg!(test) { std::time::Duration::from_millis(300) } else { REPLY_SEND_LIMIT };
+const REPLY_SEND_TIMEOUT: std::time::Duration = reply_send_timeout(cfg!(test));
 const ATTACH_GONE_TRAILER: &str = "（附件已過期，沒有附上）";
+
+const fn reply_send_timeout(testing: bool) -> std::time::Duration {
+    if testing { std::time::Duration::from_millis(300) } else { std::time::Duration::from_secs(8) }
+}
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
 pub(super) struct OutboxItem {
@@ -207,10 +210,7 @@ impl Outbox {
                 vec![]
             }
         };
-        let mut outbox = Outbox { items, file, ..Default::default() };
-        let gone: Vec<String> = outbox.items.iter().filter(|i| i.gave_up.is_some()).map(|i| i.reply_to.clone()).collect();
-        gone.iter().for_each(|id| outbox.note_given_up(id));
-        (outbox, logs, notify)
+        (Outbox { items, file, ..Default::default() }, logs, notify)
     }
 
     fn tomb_path(&self) -> PathBuf {
@@ -231,7 +231,6 @@ impl Outbox {
             }),
         };
         for (reply_to, reason) in &tomb {
-            self.note_given_up(reply_to);
             let (gone, keep): (Vec<OutboxItem>, Vec<OutboxItem>) = std::mem::take(&mut self.items).into_iter().partition(|i| i.gave_up.is_none() && &i.reply_to == reply_to);
             self.items = keep;
             let Some(first) = gone.into_iter().next() else { continue };
@@ -463,9 +462,6 @@ impl Core {
         let first_of_mail = !self.outbox.has_reply(&item.reply_to);
         let mut next = self.outbox.items.clone();
         next.push(item.clone());
-        // 超過上限：把最舊的一封「待送」的信（所有片段）放棄，只留一筆待通知項代表它（不會只丟前段、留下後段單獨送出）。
-        // 上限邊界：200 筆只算待送項；位元組上限算全部。位元組還是超過、而且已沒有可放棄的待送項（剩剛來的這封）時，
-        // 才丟最舊的待通知項（只記 log）。待通知項另有 100 筆的上限，超過一樣丟最舊的
         let mut evicted: Vec<OutboxItem> = vec![];
         let mut given_up: Vec<String> = vec![];
         loop {
@@ -477,7 +473,9 @@ impl Core {
             if let Some(rt) = oldest {
                 let (gone, keep): (Vec<OutboxItem>, Vec<OutboxItem>) = next.into_iter().partition(|i| i.gave_up.is_none() && i.reply_to == rt);
                 next = keep;
-                given_up.push(rt);
+                if gone.iter().any(|i| !i.notice) {
+                    given_up.push(rt);
+                }
                 if let Some(first) = gone.into_iter().next() {
                     let pending = first.into_pending_notice("待送的回信太多", now);
                     next.push(pending.clone());
@@ -530,7 +528,7 @@ impl Core {
         if ok {
             self.outbox_remove(&it.client_id);
             if let Err(e) = self.outbox.note_notified(&it.reply_to) {
-                self.marker_failed("updated", &it.reply_to, &e);
+                self.log.line(&format!("reply outbox: give-up marker not updated id={}: {e}", it.reply_to));
             }
             if !it.notice && !self.is_engine_window(&it.from_agent) {
                 let w = it.from_agent.clone();
@@ -557,10 +555,9 @@ impl Core {
         next.push(pending.clone());
         self.outbox.items = next;
         if let Err(e) = self.outbox.persist() {
-            // 存不進檔：記憶體裡照樣留著、馬上通知。但存檔裡還留著舊片段，重開會又寄出去，所以另記一筆「已放棄」小檔
             self.log.line(&format!("reply outbox save failed (give-up notice not persisted) id={reply_to}: {e}"));
             if let Err(te) = self.outbox.mark_gave_up(reply_to, reason) {
-                self.marker_failed("saved", reply_to, &te);
+                self.marker_failed(reply_to, &te);
             }
         }
         self.outbox_notify_pending(&pending).await
@@ -657,9 +654,6 @@ impl Core {
         }
     }
 
-    /// 處理到期的寄件匣（每個 tick 呼叫）。同一封信的片段依序：前面的還沒送出，後面的等著。
-    /// 一輪最多 OUTBOX_TICK_MAX 次實際送出嘗試（重寄、寄放棄通知都算）；任一次暫時性失敗（網路大概整個不通）就結束這一輪。
-    /// 「超過 24 小時」的檢查本身不算嘗試，但放棄後馬上寄的那則通知算一次
     pub(super) async fn outbox_tick(&mut self, now: u64) {
         self.log_tomb_left();
         if self.outbox.items.is_empty() {
