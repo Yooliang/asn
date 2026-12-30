@@ -129,7 +129,6 @@ fn install_inner(d: &Deps, tools: &Path, work: &Path, platform: &str, rec: &mut 
         let _ = std::fs::remove_file(&new);
         return Err(crate::i18n::text("zh-Hant", "install.agy_blocked", &[("why", &e.to_string())]));
     }
-    // 已裝版本的記號（掉了只是多提示一次更新）：純狀態
     let _ = crate::settings::atomic::write(&tools.join(VERSION_FILE), rel.version.as_bytes(), crate::settings::atomic::STATE);
     Ok(format!("已安裝 agy {}。", rel.version))
 }
