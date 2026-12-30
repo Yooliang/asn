@@ -1,5 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { cleanPiModels, piChoiceFor, piLaunchArgs, piStandIn } from '../../ui/lib/launch/pi-models.mjs'
 import { buildLaunchRequest, launchVendorCards, PI_ONLY_CHANNELS } from '../../ui/lib/mobile/mobile-launch.mjs'
 import { autoRunFor } from '../../ui/lib/launch/auto-run.mjs'
@@ -18,6 +19,20 @@ test('#1918 Gemini 經 pi：有 Ultra 訂閱用訂閱，只有金鑰用金鑰，
   assert.equal(piChoiceFor('gemini', [KEY], { google: 'ready', 'google-ai-ultra': 'provider_not_found' }).provider, 'google', '舊版 pi 沒有訂閱登入，金鑰照樣能用')
   assert.deepEqual(piLaunchArgs('gemini', KEY.model, [KEY], {}), { provider: 'google', model: KEY.model })
   assert.equal(piLaunchArgs('gemini', PLAN.model, [KEY], {}), null)
+})
+
+const LISTED = readFileSync(new URL('../fixtures/pi-gemini-models-1.12.0.txt', import.meta.url), 'utf8').split('\n').slice(1).filter(Boolean).map(l => l.split(/\s+/)).map(([provider, model]) => ({ provider, model }))
+
+test('#1918 Gemini 經 pi 沒特別選型號：跟 pi 自己的預設一樣；沒有那一個也不會拿到做研究、機器人用的', () => {
+  const pick = (provider, without = []) => piChoiceFor('gemini', LISTED.filter(m => m.provider === provider && !without.includes(m.model)), { [provider]: 'ready' }).defaultModel
+  assert.equal(LISTED.filter(m => m.provider === 'google').length, 25)
+  assert.equal(pick('google'), 'gemini-4-argon')
+  assert.equal(pick('google-ai-ultra'), 'gemini-helium')
+  assert.equal(pick('google', ['gemini-4-argon']), 'gemini-2.5-flash')
+  assert.equal(pick('google-ai-ultra', ['gemini-helium']), 'gemini-3.5-flash-lite')
+  const odd = ['gemma-4-31b-it', 'gemini-robotics-er-2-preview'].map(model => ({ provider: 'google', model }))
+  assert.equal(piChoiceFor('gemini', odd, { google: 'ready' }).defaultModel, 'gemma-4-31b-it')
+  assert.equal(piChoiceFor('gemini', [], { google: 'not_ready' }).defaultModel, '')
 })
 
 test('#1918 Gemini 經 pi 還沒登入：講兩種登入各選哪一個', () => {

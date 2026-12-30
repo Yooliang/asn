@@ -669,6 +669,7 @@ pub fn classify_failure(text: &str) -> Option<&'static str> {
         || squeezed.contains("out of credits")
         || squeezed.contains("extra usage")
         || (squeezed.contains("allowance") && squeezed.contains("reached"))
+        || (squeezed.contains("reached today's") && squeezed.contains("limit"))
         || squeezed.contains("credit balance is too low")
         || squeezed.contains("額度");
     if quota {
