@@ -1,5 +1,6 @@
 use super::*;
 use crate::poll_pace::Health;
+use std::time::Duration;
 
 async fn desk(live: bool) -> H {
     let fr = FakeRelay::start();
@@ -7,14 +8,13 @@ async fn desk(live: bool) -> H {
     let work = tempfile::tempdir().unwrap();
     let sessions = tempfile::tempdir().unwrap();
     put_session(sessions.path(), 5000, "小幫手", "idle", 100);
-    let relay = Relay::new(fr.url.clone(), "fake-test-key".into(), "T".into(), "T-ASN".into());
-    let relay = Arc::new(if live { relay.with_presence_live() } else { relay });
+    let relay = Arc::new(Relay::new(fr.url.clone(), "fake-test-key".into(), "T".into(), "T-ASN".into()));
     let sink = Arc::new(FakeSink::default());
     let alive: Arc<dyn Fn(u32) -> bool + Send + Sync> = Arc::new(|p| p < 90_000);
     let mut core = Core::new(cfg(work.path(), sessions.path()), relay.clone(), sink.clone(), NONCE, Arc::new(BridgeLog::new(None)), alive, T0);
     core.set_created(Arc::new(|p| Some(u64::from(p))));
     core.set_elevated_check(Arc::new(|_| false));
-    relay.live_for_test(600_000);
+    relay.live_for_test(if live { 600_000 } else { 0 });
     relay.link.polls.set(Health::Well, || true);
     relay.link.polls.caught(true);
     H { core, fr, sink, work, sessions }
@@ -208,7 +208,7 @@ async fn _8823_夥伴同步失敗後內容變回原樣_照樣重報() {
 }
 
 #[tokio::test]
-async fn _8823_在線那道擋關著_補漏不帶名單名字() {
+async fn _8823_在線沒有十分鐘有效期_補漏不帶名單名字() {
     let mut h = desk(false).await;
     h.core.refresh_roster(T0).await;
     assert!(h.core.relay.roster_names().is_some(), "前提：名單報過");
@@ -216,15 +216,15 @@ async fn _8823_在線那道擋關著_補漏不帶名單名字() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn _8823_後台說名單沒變_超過二十分鐘沒再聽到_名單照每分鐘報() {
-    let relay = Relay::new("http://127.0.0.1:9".into(), "k".into(), "T".into(), "T-ASN".into()).with_presence_live();
+async fn _8823_後台說名單沒變_下一次補漏沒再聽到_趕在別台當它離線前照每分鐘報() {
+    let relay = Relay::new("http://127.0.0.1:9".into(), "k".into(), "T".into(), "T-ASN".into());
     relay.live_for_test(600_000);
     relay.link.polls.set(Health::Well, || true);
     relay.link.polls.caught(true);
     relay.note_roster_kept(Some(true));
     assert!(relay.roster_may_rest(), "前提：剛聽到");
-    tokio::time::advance(crate::poll_pace::RESUME_EVERY * 2 - std::time::Duration::from_secs(1)).await;
-    assert!(relay.roster_may_rest());
-    tokio::time::advance(std::time::Duration::from_secs(1)).await;
-    assert!(!relay.roster_may_rest(), "兩次補漏都沒再聽到就不靜");
+    tokio::time::advance(crate::poll_pace::RESUME_EVERY + Duration::from_secs(30)).await;
+    assert!(relay.roster_may_rest(), "下一次補漏慢了半分鐘，還等它");
+    tokio::time::advance(Duration::from_secs(30)).await;
+    assert!(!relay.roster_may_rest(), "下一次補漏沒聽到就不靜");
 }
