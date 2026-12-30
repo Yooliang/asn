@@ -38,6 +38,10 @@ pub(crate) fn manage_on() -> bool {
     crate::flags::on_exact_1("ASN_CODEX_MANAGE")
 }
 
+pub(crate) fn opens_remotely(engine: &str) -> bool {
+    engine == crate::bridge::engines::codex::ENGINE_ID && manage_on()
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Look {
     pub cwd: String,

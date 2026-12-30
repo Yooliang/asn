@@ -76,3 +76,18 @@ fn _1917_codex_接手重開過的視窗要重新查是誰開的_查不到程序�
     assert_eq!(judge(Some(2), theirs, || None), None, "還找不到程序：下一輪再查");
     assert_eq!(judge(Some(2), None, || Some(true)), Some(Opened { held_since: 2, by_asn: true }));
 }
+
+#[tokio::test]
+async fn _1917_codex_從別台開好視窗_馬上重讀_codex_名單() {
+    for (on, reads) in [(true, 1), (false, 0)] {
+        TEST_MANAGE.set(Some(on));
+        let (fr, work, sessions) = (FakeRelay::start(), tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let mut core = new_core(&fr, work.path(), sessions.path(), Arc::new(FakeSink::default()), T0);
+        let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
+        let read: Arc<AtomicUsize> = Arc::default();
+        core.set_engines(EngineSet::new(vec![Arc::new(Codex(vec![window("小寇", S1)], read.clone()))], tx));
+        core.on_launched(crate::bridge::launcher::Launched { id: uid(9), requested_by: "PC1".into(), name: "小寇".into(), first_message: None, partner_id: None }, T0).await;
+        assert_eq!(read.load(Ordering::SeqCst), reads);
+    }
+    TEST_MANAGE.set(None);
+}
