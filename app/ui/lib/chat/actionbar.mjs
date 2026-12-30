@@ -1,8 +1,8 @@
 import { headCallView } from '../call/head-call.mjs'
 import { isDisplayOnly } from '../partner/display-only.mjs'
 import { closeUnlessBusy } from '../core/dialog.mjs'
-import { itemIcon, isDangerItem } from './line-icons.mjs'
-import { createModelSwitcher, modelRoute, modelSwitchBlock } from '../launch/model-switch.mjs'
+import { LineIcon, itemIcon, isDangerItem } from './line-icons.mjs'
+import { bindSwitchAsk, createModelSwitcher, modelRoute, modelSwitchBlock } from '../launch/model-switch.mjs'
 import { createRemoteModelSwitcher } from '../launch/model-remote.mjs'
 import { AsnModelPicker } from '../launch/model-picker.mjs'
 import { SUBAGENT_POLL_MS, subagentView } from '../tasks/subagents.mjs'
@@ -14,10 +14,11 @@ import { archiveResultText, runArchive } from '../partner/archive.mjs'
 import { usePaneTell } from './chatpane/pane-bar.mjs'
 import { briefWhy, buildPartnerMenu } from '../partner/partner-menu.mjs'
 import { AsnAvatar } from '../avatar/avatar-badge.mjs'
-import { PartnerOpDialog, PartnerOpStrip, createOpRunner, loadOpsContext } from '../partner/partner-ops-ui.mjs'
-import { INVITE_MENU_LABEL, INVITE_MENU_NOTE, canInviteFrom } from '../rooms/groups.mjs'
+import { PartnerOpDialog, PartnerOpStrip, createOpRunner, loadOpsContext, pageFlights } from '../partner/partner-ops-ui.mjs'
+import { INVITE_GUEST_WHY, INVITE_MENU_LABEL, INVITE_MENU_NOTE, canInviteFrom } from '../rooms/groups.mjs'
 import { offlineView, roomHeadList } from '../rooms/group-offline.mjs'
 import { placeMenu } from '../roster/menu-place.mjs'
+import { focusMenu, leaveMenu, menuKeydown, openedByKey } from '../core/menu-keys.mjs'
 import { winSize } from '../core/win-size.mjs'
 import { TERM_BACK_TIP, TERM_BTN_TERM, TERM_LABEL, TERM_TIP, TERM_WAITING_NOTE, termButtonView } from '../term/term-entry.mjs'
 import { PLATE_LABEL } from '../partner/partner-status.mjs'
@@ -86,6 +87,7 @@ function windowSlot(f, engine, ctx) {
   if (ctx.term === true) return { ...slot('window', ctx.termLabel || TERM_LABEL, ''), term: true }
   if (ctx.takeover?.external) return { key: 'window', label: TAKEOVER_LABEL, ok: ctx.takeover.ok === true, reason: ctx.takeover.ok ? '' : ctx.takeover.reason, takeover: true }
   if (ctx.termWaiting === true) return slot('window', TERM_LABEL, TERM_WAITING_NOTE)
+  if (ctx.termWhy) return { ...slot('window', TERM_LABEL, ctx.termWhy), termOff: true }
   const why = consoleBlock(f, ctx.selfNode) || (f.status === 'offline' ? OFFLINE_WHY : '') || (ctx.termNote ? REOPEN_WHY : NO_TERM_WHY)
   return slot('window', TERM_LABEL, why)
 }
@@ -135,7 +137,7 @@ const inviteItem = () => ({ key: 'invite', label: INVITE_MENU_LABEL, note: INVIT
 export function groupMenuItems(friend) {
   if (friend?.room !== true) return []
   return [
-    inviteItem(),
+    friend.guest === true ? { key: 'invite', label: INVITE_MENU_LABEL, ok: false, reason: INVITE_GUEST_WHY } : inviteItem(),
     { key: 'addai', label: '加我的另一個 AI' },
     { key: 'manage', label: '成員與設定' },
   ]
@@ -169,7 +171,7 @@ export const MORE_OWN_KEYS = Object.freeze(['call', 'subs', 'tasks', 'takeover',
 export function moreMenuItems(friend, ctx = {}) {
   if (!friend) return []
   const slots = ctx.slots ?? {}
-  const shared = chatGroupItems(friend).map(i => ({ ...i, ok: true, reason: '' }))
+  const shared = chatGroupItems(friend).map(i => ({ ok: true, reason: '', ...i }))
   if (friend.room === true) return shared
   const manage = buildPartnerMenu(friend, ctx.ops ?? {}, 'more', { slots })
   const slotRow = (key, label, s) => ({ key, label, ok: s?.ok === true, reason: s?.ok === true ? '' : briefWhy(s?.reason ?? '') })
@@ -178,7 +180,7 @@ export function moreMenuItems(friend, ctx = {}) {
   if (slots.subs) own.push(slotRow('subs', ctx.subLabel || BAR_LABEL.subs, slots.subs))
   if (slots.tasks) own.push(slotRow('tasks', slots.tasks.count > 0 ? `${BAR_LABEL.tasks}（${slots.tasks.count}）` : BAR_LABEL.tasks, slots.tasks))
   if (slots.window?.takeover) own.push({ key: 'takeover', label: slots.window.label, ok: slots.window.ok, reason: slots.window.reason, note: TAKEOVER_NOTE })
-  const head = [...manage, ...shared]
+  const head = [...manage, ...shared.map((i, n) => (n === 0 && manage.length ? { ...i, sep: true } : i))]
   return [...head, ...own.map((i, n) => (n === 0 && head.length ? { ...i, sep: true } : i))]
 }
 
@@ -196,8 +198,14 @@ export function managePanelItems(friend, ctx = {}, extra = []) {
 
 const MANAGE_TIP = '詳情、改名、邀請成員等管理動作'
 
+const openMenu = { shut: null }
+function takeMenuTurn(shut) {
+  if (openMenu.shut !== shut) openMenu.shut?.()
+  openMenu.shut = shut
+}
+
 function usePopover({ emit, anchorOf, blocked = () => false, canPick = it => it.ok !== false, focusBack = false }) {
-  const { ref, reactive, nextTick, onMounted, onBeforeUnmount } = globalThis.Vue
+  const { ref, reactive, nextTick, watch, onMounted, onBeforeUnmount } = globalThis.Vue
   const open = ref(false)
   const btn = ref(null), pop = ref(null)
   const pos = reactive({ x: 0, y: 0, ready: false })
@@ -207,11 +215,21 @@ function usePopover({ emit, anchorOf, blocked = () => false, canPick = it => it.
     const p = placeMenu(anchorOf(btn.value.getBoundingClientRect()), { w: pop.value.offsetWidth, h: pop.value.offsetHeight }, winSize())
     Object.assign(pos, { x: p.x, y: p.y, ready: true })
   }
-  function toggle() { if (blocked()) return; open.value = !open.value; pos.ready = false; if (open.value) void place() }
-  // 不能用的項目只是「看起來反灰」還不夠：點了不送出任何動作（選單也不收起，使用者可以接著讀說明）
+  async function enter() {
+    await place()
+    await nextTick()
+    focusMenu(pop.value)
+  }
+  const shut = () => { open.value = false }
+  function toggle(e) { if (blocked()) return; if (!open.value) takeMenuTurn(shut); open.value = !open.value; pos.ready = false; if (open.value) void (openedByKey(e) ? enter() : place()) }
   function pick(it) { if (!canPick(it)) return; open.value = false; emit('pick', it.key) }
+  watch(open, on => { if (!on) leaveMenu(pop.value, btn.value) })
   const onDoc = e => { if (open.value && !btn.value?.contains(e.target) && !pop.value?.contains(e.target)) open.value = false }
-  const onKey = e => { if (e.key === 'Escape' && open.value) { open.value = false; if (focusBack) btn.value?.focus() } }
+  const onKey = e => {
+    if (!open.value) return
+    if (e.key === 'Escape' && focusBack) btn.value?.focus()
+    menuKeydown(e, { menu: pop.value, opener: btn.value, shut })
+  }
   onMounted(() => { document.addEventListener('mousedown', onDoc, true); window.addEventListener('keydown', onKey); window.addEventListener('resize', place) })
   onBeforeUnmount(() => { document.removeEventListener('mousedown', onDoc, true); window.removeEventListener('keydown', onKey); window.removeEventListener('resize', place) })
   return { open, btn, pop, pos, toggle, pick }
@@ -246,12 +264,9 @@ export const OpsMenuButton = {
 </div>`,
 }
 
-/**
- * 現代外觀的「更多」圓鈕（#1421）：選單的外觀、定位與 OpsMenuButton 同一套（搬到 body、position:fixed、不被捲動容器裁掉），只是按鈕是圓形的。
- * 按鈕不用大按鈕區的樣式（現代外觀把大按鈕區整個藏起來）。
- */
 export const MoreMenuButton = {
   name: 'MoreMenuButton',
+  components: { LineIcon },
   props: { items: { type: Array, default: () => [] }, label: { type: String, default: '更多' } },
   emits: ['pick'],
   setup(props, { emit }) {
@@ -344,7 +359,7 @@ const WAKE_TIP = '叫醒這個夥伴，接回原本的對話'
 
 export const ActionBar = {
   name: 'ActionBar',
-  components: { TakeoverDialog, PartnerOpDialog, PartnerOpStrip, AsnModelPicker, OpsMenuButton, MoreMenuButton, OfflineMenuButton, AsnAvatar },
+  components: { TakeoverDialog, PartnerOpDialog, PartnerOpStrip, AsnModelPicker, OpsMenuButton, MoreMenuButton, OfflineMenuButton, AsnAvatar, LineIcon },
   props: {
     opSlot: { type: Object, default: null },
     opLine: { type: Boolean, default: false },
@@ -376,7 +391,7 @@ export const ActionBar = {
     const opsCtx = reactive(initialOpsCtx())
     const opDlg = reactive({ open: false, item: null })
     const opRun = reactive({ runs: {} })
-    const opRunner = createOpRunner({ api: props.api, state: opRun, onRecord: e => emit('op-record', e), failInBar: () => props.opLine === true && props.active !== false })
+    const opRunner = createOpRunner({ api: props.api, state: opRun, flights: pageFlights, onRecord: e => emit('op-record', e), failInBar: () => props.opLine === true && props.active !== false && Boolean(root.value) })
     const onOpRun = opRunner.onRun(() => props.friend)
     if (props.opLine) {
       const note = computed(() => opLineNote(runFor(opRun.runs, props.friend?.id)))
@@ -405,12 +420,13 @@ export const ActionBar = {
     const slotList = computed(() => barSlots(props.friend, {
       selfNode: props.selfNode, api: Boolean(props.api), callable: props.callable, phone: props.phone, termRemote: props.term?.remote === true,
       subagents: Boolean(props.api?.subagentsQuery), tasks: Boolean(props.api?.tasksQuery), subLabel: subView.value.label, ops: opsCtx, manageCount: opsAll.value.length,
-      takeover: takeover.look.value, term: !lite.value && props.term?.ready === true, termStuck: props.term?.ready === true && props.term?.stuck === true, termLabel: props.term?.label || '', termWaiting: props.term?.waiting === true, termNote: props.term?.note || '',
+      takeover: takeover.look.value, term: !lite.value && props.term?.ready === true, termStuck: props.term?.ready === true && props.term?.stuck === true, termLabel: props.term?.label || '', termWaiting: props.term?.waiting === true, termNote: props.term?.note || '', termWhy: lite.value ? '' : props.term?.why || '',
     }).map(s => (props.blocked?.[s.key] ? { ...s, ok: false, reason: props.blocked[s.key], wake: false, takeover: false, ...(s.key === 'tasks' ? { count: 0, idle: 0 } : {}) } : s)))
     const slot = computed(() => Object.fromEntries(slotList.value.map(s => [s.key, s])))
-    const showBar = computed(() => Boolean(props.api) || opsAll.value.length > 0 || (isRoom.value && props.group.length > 0))
+    const viewEntry = computed(() => Boolean(slot.value.window.term || slot.value.window.termOff))
+    const showBar = computed(() => Boolean(props.api) || viewEntry.value || opsAll.value.length > 0 || (isRoom.value && props.group.length > 0))
     const showGroup = computed(() => isRoom.value && props.group.length > 0)
-    const groupAll = computed(() => props.group.map(i => ({ ...i, ok: true, reason: '' })))
+    const groupAll = computed(() => props.group.map(i => ({ ok: true, reason: '', ...i })))
     const pickGroup = key => emit('ops', key)
     const showSubs = computed(() => slot.value.subs.ok)
     const plate = computed(() => nameplateView(props.friend))
@@ -448,14 +464,15 @@ export const ActionBar = {
       if (slot.value.window.wake) { void pickOps('p:resume'); return }
       if (slot.value.window.takeover) { openTakeover(); return }
       if (slot.value.window.term) emit('term')
+      else if (slot.value.window.termOff) emit('term')
     }
     let subTimer = null
     async function loadSubs() {
       const f = props.friend
-      if (!props.active || !showSubs.value || !f.partnerId) return   // 後台只認夥伴代號（#2900）：名單沒帶代號的不查，不拿名字猜
+      if (!props.active || !showSubs.value || !f.partnerId) return
       try {
         const q = await withTimeout(props.api.subagentsQuery({ partner_id: f.partnerId }), CONSOLE_QUERY_TIMEOUT_MS)
-        if (sameFriend(props.friend, f)) subs.q = q
+        if (sameFriend(props.friend, f)) subs.q = q ?? subs.q ?? { known: false }
       } catch (e) { console.info('[ASN] 子代理查詢', e.message) }
     }
     const opsRetry = createOpsRetry({ run: () => { if (props.friend) void loadOps() }, screen: props.screen, network: props.network })
@@ -482,9 +499,10 @@ export const ActionBar = {
       }
       Object.assign(opDlg, { open: true, item: { key: op, ok: true, reason: '' } })
     }
-    // 已停止的黃條「重開」鈕（#2425）：和「管理」選單的「重開」同一條路（p:restart），不另寫流程；選單裡那項不能按時，黃條就不放這顆鈕
     const canRestart = computed(() => Boolean(!lite.value && !isRoom.value && props.api && opsAll.value.find(i => i.key === 'p:restart')?.ok))
     function restartPartner() { if (canRestart.value) void pickOps('p:restart') }
+    const canHandover = computed(() => Boolean(!lite.value && !isRoom.value && props.api && opsAll.value.find(i => i.key === 'p:handover')?.ok))
+    const startHandover = () => void pickOps('p:handover')
     function stopSubs() { if (subTimer) { clearInterval(subTimer); subTimer = null } }
     function startSubs() {
       stopSubs()
@@ -493,14 +511,19 @@ export const ActionBar = {
       void loadSubs()
       subTimer = setInterval(() => { if (props.active) void loadSubs() }, SUBAGENT_POLL_MS)
     }
-    function toggleSubs() { if (!slot.value.subs.ok) return; subs.open = !subs.open; tasks.open = false; if (subs.open) void loadSubs() }
+    const shutMenus = () => { subs.open = false; tasks.open = false }
+    function toggleSubs() { if (!slot.value.subs.ok) return; takeMenuTurn(shutMenus); subs.open = !subs.open; tasks.open = false; if (subs.open) void loadSubs() }
+    const inlineMenu = () => root.value?.querySelector('.ab-wrap > .ab-menu') ?? null
+    const inlineOpener = () => inlineMenu()?.parentElement.querySelector('.abtn') ?? null
     function onModel() {
       if (!slot.value.model.ok) return
+      takeMenuTurn(shutMenus)
       subs.open = false; tasks.open = false
       if (modelRoute(props.friend, props.selfNode) === 'op') { Object.assign(opDlg, { open: true, item: { key: 'model', ok: true, reason: '' } }); return }
       Object.assign(modelPick, { open: true, friend: props.friend, busy: false })
     }
     const closeModelPick = () => closeUnlessBusy(modelPick)
+    bindSwitchAsk(watch, modelPick, () => props.friend)
     function startCall() { if (slot.value.call.ok) emit('call') }
     async function loadTasks() {
       const f = props.friend
@@ -513,29 +536,32 @@ export const ActionBar = {
     }
     function onTasks() {
       if (!slot.value.tasks.ok) return
+      takeMenuTurn(shutMenus)
       subs.open = false
       tasks.open = !tasks.open
       if (tasks.open) { tasks.q = null; void loadTasks() }
     }
-    const onDoc = e => { if ((subs.open || tasks.open) && root.value && !root.value.contains(e.target)) { subs.open = false; tasks.open = false } }
-    onMounted(() => { document.addEventListener('mousedown', onDoc, true); startSubs(); void loadOps() })
-    onBeforeUnmount(() => { document.removeEventListener('mousedown', onDoc, true); stopSubs(); opsRetry.stop() })
+    const menuOpen = () => subs.open || tasks.open
+    const onDoc = e => { if (menuOpen() && root.value && !root.value.contains(e.target)) shutMenus() }
+    const onMenuKey = e => { if (menuOpen()) menuKeydown(e, { menu: inlineMenu(), opener: inlineOpener(), shut: shutMenus }) }
+    onMounted(() => { document.addEventListener('mousedown', onDoc, true); window.addEventListener('keydown', onMenuKey); startSubs(); void loadOps() })
+    onBeforeUnmount(() => { document.removeEventListener('mousedown', onDoc, true); window.removeEventListener('keydown', onMenuKey); stopSubs(); opsRetry.stop() })
     watch(() => props.active, a => { if (a) { void loadSubs(); void loadOps() } })
     watch(() => props.friend?.id, () => { subs.open = false; tasks.open = false; tasks.q = null; opDlg.open = false; opsRetry.ok(); startSubs(); void loadOps() })
     watch(() => props.friend?.status, () => { void loadOps() })
     watch(showSubs, () => startSubs())
     watch(() => slot.value.tasks.ok, ok => { if (!ok) tasks.open = false })
-    return { canRestart, restartPartner, takeoverDlg, onTakenOver, headWake, onLaunchNew, root, plate, offlineNames, termReady, moreItems, pickMore, onWindow, termOn, termTip, termBtn, isRoom, showBar, showGroup, groupAll, pickGroup, onTasks, tasks, taskList, TASKS_TIP, slot, opsAll, pickOps, opRun, opRunner, onOpRun, onModelRun, opDlg, piModels, startCall, subs, subView, toggleSubs, onModel, modelPick, closeModelPick, switcher, ACP_LABEL, TERM_BTN_TERM, CALL_TIP, MODEL_TIP, WAKE_TIP }
+    return { canRestart, restartPartner, viewEntry, canHandover, startHandover, takeoverDlg, onTakenOver, headWake, onLaunchNew, root, plate, offlineNames, termReady, moreItems, pickMore, onWindow, termOn, termTip, termBtn, isRoom, showBar, showGroup, groupAll, pickGroup, onTasks, tasks, taskList, TASKS_TIP, slot, opsAll, pickOps, opRun, opRunner, onOpRun, onModelRun, opDlg, piModels, startCall, subs, subView, toggleSubs, onModel, modelPick, closeModelPick, switcher, ACP_LABEL, TERM_BTN_TERM, CALL_TIP, MODEL_TIP, WAKE_TIP }
   },
   template: `
 <div class="actionbar" ref="root" v-if="showBar" role="toolbar" aria-label="代理功能列">
+  <button class="abtn" type="button" data-slot="call" v-if="!isRoom && api" :aria-disabled="slot.call.ok ? null : 'true'" aria-label="通話" :title="slot.call.ok ? CALL_TIP : slot.call.reason" @click="startCall">
+    <img src="../../img/ab-call.svg" alt="" width="32" height="32"><span class="ab-name">通話</span>
+  </button>
+  <button class="abtn" type="button" data-slot="window" :class="{ on: slot.window.term && termOn }" :aria-pressed="slot.window.term ? String(termOn) : null" v-if="!isRoom && (api || viewEntry)" :aria-disabled="slot.window.ok ? null : 'true'" :aria-label="slot.window.term ? termBtn.label : slot.window.label" :title="slot.window.ok ? (slot.window.wake ? WAKE_TIP : termTip) : slot.window.reason" @click="onWindow">
+    <img :src="slot.window.wake ? '../../img/ab-wake.svg' : slot.window.term ? termBtn.icon : slot.window.label === ACP_LABEL ? '../../img/ab-window.svg' : TERM_BTN_TERM.icon" alt="" width="32" height="32"><span class="ab-name">{{ slot.window.term ? termBtn.label : slot.window.label }}</span>
+  </button>
   <template v-if="!isRoom && api">
-    <button class="abtn" type="button" data-slot="call" :aria-disabled="slot.call.ok ? null : 'true'" aria-label="通話" :title="slot.call.ok ? CALL_TIP : slot.call.reason" @click="startCall">
-      <img src="../../img/ab-call.svg" alt="" width="32" height="32"><span class="ab-name">通話</span>
-    </button>
-    <button class="abtn" type="button" data-slot="window" :class="{ on: slot.window.term && termOn }" :aria-pressed="slot.window.term ? String(termOn) : null" :aria-disabled="slot.window.ok ? null : 'true'" :aria-label="slot.window.term ? termBtn.label : slot.window.label" :title="slot.window.ok ? (slot.window.wake ? WAKE_TIP : termTip) : slot.window.reason" @click="onWindow">
-      <img :src="slot.window.wake ? '../../img/ab-wake.svg' : slot.window.term ? termBtn.icon : slot.window.label === ACP_LABEL ? '../../img/ab-window.svg' : TERM_BTN_TERM.icon" alt="" width="32" height="32"><span class="ab-name">{{ slot.window.term ? termBtn.label : slot.window.label }}</span>
-    </button>
     <button class="abtn" type="button" data-slot="model" :aria-disabled="slot.model.ok ? null : 'true'" aria-haspopup="dialog" aria-label="切換模型" :title="slot.model.ok ? MODEL_TIP : slot.model.reason" @click="onModel">
       <img src="../../img/ab-model.svg" alt="" width="32" height="32"><span class="ab-name">切換模型</span>
     </button>
@@ -585,7 +611,7 @@ export const ActionBar = {
     <small class="mbar-count" v-if="skin === 'line' && isRoom && friend.psm">{{ friend.psm }}</small>
   </div>
   <div class="mbar-acts">
-    <button class="mbtn" type="button" data-slot="term" v-if="termReady" :class="{ on: termOn }" :aria-pressed="String(termOn)" :aria-label="termBtn.label" :title="termTip" @click="onWindow">
+    <button class="mbtn" type="button" data-slot="term" v-if="termReady || slot.window.termOff" :class="{ on: termOn }" :aria-pressed="termReady ? String(termOn) : null" :aria-disabled="termReady ? null : 'true'" :aria-label="termBtn.label" :title="termReady ? termTip : slot.window.reason" @click="onWindow">
       <line-icon :name="termOn ? 'msg' : 'term'"></line-icon>
     </button>
     <offline-menu-button v-if="isRoom" :names="offlineNames" @pick="k => $emit('member', k)"></offline-menu-button>

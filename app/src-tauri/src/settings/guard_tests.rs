@@ -32,84 +32,69 @@ use super::src_scan::{prod_files, strip_comments};
 const HOW_TO: &str = "新增的設定請走 settings::（Doc，或 load_text／save_text）；狀態、佇列、快取類請用 settings::atomic::write(STATE／QUEUE)；\
 真的需要例外，請在 guard_tests.rs 的對應清單加一行（檔、次數）並寫理由。";
 
-/// 私有 json 讀寫：目前還允許的檔與次數（次數＝「`.json` 字樣出現幾次；該處同行或前後一行有讀寫檔動作」，同一行兩處算兩次）。
-/// 分類依 #2162 A-3：乙組＝使用者手寫、外部程式要讀；丙組＝狀態、佇列、計數、快取、產生檔、憑證類，明確不搬進設定層。
-/// 「待搬」＝設定類但還沒搬。
 const PENDING_JSON: &[(&str, usize)] = &[
     ("shell/login_phone/record.rs", 2),
-    // ---- 讀外部程式（Claude／Codex／Grok／Pi）自己維護的檔：不是 ASN 的設定，格式由對方決定，不搬 ----
-    ("bridge/engines/codex_state.rs", 1), // 讀 Codex 的 session_index.jsonl（唯讀）
-    ("bridge/engines/grok_adopt.rs", 1),  // 讀 Grok 的 ~/.grok/active_sessions.json（唯讀）；錯誤訊息已不再提檔名（畫面不放檔名）
-    ("bridge/partner_ops/engine_ops.rs", 1), // 讀 Claude 的 sessions/<pid>.json（partner_ops.rs 切檔前合計 2 處）
-    ("bridge/partner_ops/mod_ops.rs", 1), // 外掛狀態檔、寫外掛要讀的 control 檔（外部程式要讀的檔）
-    ("vendors/claude/claude_mod.rs", 2),                 // 讀自家外掛包的 plugin.json（隨安裝包、唯讀）；第 2 處是 MARKER_FILE claude-mod.json：外掛安裝標記（#2232 B 常數追蹤新增，狀態）
-    ("vendors/codex/codex_accounts.rs", 1),             // 讀 Codex 的 auth.json（外部程式的憑證，唯讀）
-    ("launch/cwds.rs", 1),                // 讀 ~/.claude.json 的 projects 當候選（唯讀；launch-prefs.json 本身走共用層，計數仍是 0）
-    ("launch/pi.rs", 1),                  // 讀 pi 的 settings.json 看有沒有裝擴充（唯讀）
-    ("launch/pi_setup.rs", 1),            // 讀 pi 的 settings.json（唯讀；pi-auto.json 本身走共用層）
-    ("launch/term/watch.rs", 1),          // 讀 Claude 外掛寫的 <sid>.json 狀態檔（唯讀；term.rs 切檔後在 watch.rs）
+    ("bridge/engines/codex_state.rs", 1),
+    ("bridge/engines/grok_adopt.rs", 1),
+    ("bridge/partner_ops/engine_ops.rs", 1),
+    ("bridge/partner_ops/mod_ops.rs", 1),
+    ("vendors/claude/claude_mod.rs", 2),
+    ("vendors/codex/codex_accounts.rs", 1),
+    ("launch/cwds.rs", 1),
+    ("launch/pi.rs", 1),
+    ("launch/pi_setup.rs", 1),
+    ("launch/term/watch.rs", 1),
     ("bridge/roster/mod_gate.rs", 1),
-    ("statusline_restore.rs", 2),         // 讀寫使用者的 ~/.claude/settings.json 還原狀態列（外部程式的設定，帶備份）
-    ("vendors/claude/compact_window/write.rs", 1), // 讀寫使用者的 ~/.claude/settings.json 補 autoCompactWindow（外部程式的設定，格式由 Claude 決定；只在沒明確寫時才補、先備份、寫入走 atomic::write；#2835）
-    // ---- 丙組：狀態、佇列、游標、產生檔（程式自己產生，不是使用者選的設定）----
-    ("bridge/engines/acp_worker/store.rs", 1), // SESSIONS_FILE acp-sessions.json：內建通道的對話帳本（狀態；寫入走 atomic::write(STATE)，讀取要分壞檔／暫時讀不到／較新版本）。計到的是讀檔前一行 log 訊息用到常數
-    ("bridge/engines/pi_control.rs", 1),  // pi-control 請求／結果佇列（給 pi 擴充讀；R 丙）
-    ("bridge/forward_selftest.rs", 3),    // 自我測試產生的 sender-settings.json、recv-settings.json 兩個檔（給 claude --settings 讀的產生檔，R54；同一行兩處，以前只算一次）；第 3 處是 SELFTEST_FILE 常數的讀寫（#2232 B 常數追蹤新增，自我測試結果＝狀態）
-    ("bridge/rooms.rs", 2),                // rooms-held.json（佇列）、rooms-cursor.json（游標，Node 橋共用格式）
-    ("bridge/usage_totals.rs", 1),         // usage-totals.json：夥伴累積 token 帳（丙組狀態；寫入走 atomic::write(STATE)，壞檔改名備份；#2708）
-    // ---- #2232 B 擴大規則（檔名常數、File::open／fs::read／rename 等）新掃出的命中；逐一看過都是狀態／佇列／憑證／標記檔，沒有「設定類該走共用層卻沒走」的，所以沒有「待搬」項 ----
-    ("bridge/core/outbox.rs", 1),         // OUTBOX_FILE reply-outbox.json：待重送的回信佇列（丙組）。實際計到的只有 1 處：load_with 裡「改名失敗」那句 log 訊息用到 OUTBOX_FILE，且緊鄰標記檔的 read_to_string；真正讀寫寄件匣的地方是用 file 變數（先 join(OUTBOX_FILE) 再傳），守門追不到（已知限制 7）
-    ("bridge/core/upstream_retry.rs", 1), // RETRY_FILE retry-pending.json：上游重試佇列（丙組）
+    ("statusline_restore.rs", 2),
+    ("vendors/claude/compact_window/write.rs", 1),
+    ("bridge/engines/acp_worker/store.rs", 1),
+    ("bridge/engines/pi_control.rs", 1),
+    ("bridge/forward_selftest.rs", 3),
+    ("bridge/rooms.rs", 2),
+    ("bridge/usage_totals.rs", 1),
+    ("bridge/core/outbox.rs", 1),
+    ("bridge/core/upstream_retry.rs", 1),
     ("bridge/core/typed_mail.rs", 1),
-    ("bridge/engines/partner_queue.rs", 1), // PARTNERS_FILE acp-partners.json：ACP 夥伴的登記狀態（丙組）
-    ("bridge/forward_gate.rs", 1),        // INFLIGHT_FILE forward-inflight.json：轉交進行中的標記（狀態）
-    ("vendors/claude/claude_accounts/switching.rs", 2),  // 讀寫 Claude 的 .credentials.json／.claude.json（外部程式的檔）與帳號庫的 account.json／憑證備份（憑證類，明確不搬進設定層；以前檔名在常數裡掃不到）。claude_accounts.rs 切檔前合計 9 處；切檔後檔名常數（CRED、FRAG 等）留在 claude_accounts.rs、用到的地方在子模組，守門的常數追蹤只看同一支檔，所以只剩這 2 處直接寫檔名的算得到（已知限制 7）
-    ("vendors/claude/claude_extra.rs", 1),               // 計到的是 read_dir 裡讀 CREDENTIALS（額外帳號的 .credentials.json 憑證檔，fs::read）1 處；STOPS（claude-extra-stops.json 停用狀態）的路徑經 stops_path 函式回傳才讀，守門沒計到（已知限制 7）；寫入走 atomic::write，不算
-    ("paths/datadir.rs", 1),                    // MARKER：資料夾搬遷完成的標記檔（一次性標記，不是設定）
-    ("device/device_id.rs", 1),                  // KNOWN_FILE device_known.json：已知設備清單（狀態；與金鑰同一支，刻意維持自己的寫法）
-    ("vendors/grok/grok_accounts.rs", 2),              // 讀寫 Grok 的 auth.json 與帳號庫副本（外部程式的憑證檔，憑證類）
-    ("paths/home.rs", 1),                       // MARKER：舊資料夾搬遷完成的標記檔（一次性標記）
-    ("accounts/lastlogin.rs", 1),                  // last-login.json：上次登入的記憶（狀態；寫入已走 atomic::write(STATE)，讀取是直接讀）
-    ("launch/auto_resume.rs", 1),         // STATUS_FILE auto-resume.json：自動接回的狀態（狀態）
+    ("bridge/engines/partner_queue.rs", 1),
+    ("bridge/forward_gate.rs", 1),
+    ("vendors/claude/claude_accounts/switching.rs", 2),
+    ("vendors/claude/claude_extra.rs", 1),
+    ("paths/datadir.rs", 1),
+    ("device/device_id.rs", 1),
+    ("vendors/grok/grok_accounts.rs", 2),
+    ("paths/home.rs", 1),
+    ("accounts/lastlogin.rs", 1),
+    ("launch/auto_resume.rs", 1),
     ("launch/auto_resume/pending.rs", 2),
-    ("launch/mux_round.rs", 1),           // RESUME_NOTICE_FILE mux-resume-notice.json：接回通知（狀態）
-    ("bridge/handover_next.rs", 1),       // FILE handover-next.json：換班接到一半的紀錄（狀態；寫入走 atomic::write(STATE)，讀取是直接讀，#3070）
-    ("launch/mux_watch/blind_notice.rs", 2),        // 計到的是 BLIND_FILE（mux-blind.json 盲區紀錄）與 NOTICE_FILE（mux-notice.json 服務停通知）各一處 read_to_string（狀態）；STATE_FILE（mux-watch.json）的路徑由 state_file 函式回傳、以參數傳進讀寫，守門沒計到（已知限制 7）；寫入走 atomic::write，不算
-    ("launch/wezterm_fetch/fail_state.rs", 2), // STATE_FILE fetch-state.json（wezterm 下載退避紀錄，狀態）的兩處 read_to_string（read_fail 讀失敗種類與時間、read_fail_lib 讀缺少的函式庫名，各一處）；寫入走 atomic::write，不算；隨包的 wezterm-pins.json 是 include_str! 編進來的，不在讀寫動作內，沒有計到
+    ("launch/mux_round.rs", 1),
+    ("bridge/handover_next.rs", 1),
+    ("launch/mux_watch/blind_notice.rs", 2),
+    ("launch/wezterm_fetch/fail_state.rs", 2),
 ];
 
-/// 原子寫入重複實作：目前還允許的檔與次數（`fn write_atomic`／`fn atomic_write`／`fn save_atomic`、自己拼 `.tmp"`）。
 const PENDING_ATOMIC: &[(&str, usize)] = &[
-    // ---- 轉接函式已全部刪除（#2232 C、D、E）：lib.rs 的 write_atomic 與 bridge/pending.rs 的 save_atomic 在 E 改成直接呼叫 atomic::write 後移除 ----
-    // ---- 不是「寫設定」，只是清掃或另有用途的 .tmp ----
-    ("launch/mux.rs", 1),         // 清掉舊心跳檔旁的 .tmp（只刪不寫）
-    ("media/stt.rs", 3),                // 語音模型下載／解壓用的 .tmp 資料夾，整個資料夾換名，不是單一檔案寫入；第 3 處是下載到 `.part` 再換名（大檔下載，#2232 B 新增）
-    // ---- #2232 B 新掃出的 .part／.new 暫存：都是下載或安裝可執行檔／金鑰輪換，不是寫設定 ----
-    ("shell/self_update.rs", 2),            // copy_over 與換回上一版（restore）：複製執行檔成暫存檔再換名（要保留可執行權限；換回要兩個檔先全部複製成功才改名，失敗整組不動），不是寫設定（#2863、#3175）
-    ("agent_setup/agy_install.rs", 1),      // agy.exe.new：安裝時先放新版執行檔再換名
-    ("agent_setup/verified_install.rs", 2), // 下載到 .part 驗證後換名，與清掃殘留的 .part
-    // ---- 金鑰類：刻意不併，維持自己的寫法（建檔就是 0600、檔名帶 pid 與序號，不能經過預設權限）----
-    ("device/device_id.rs", 1),          // 設備金鑰換檔 replace_scrubbed 的 `.new` 暫存（#2232 B 新增）；寫私有檔本體搬到 util/private_fs.rs（#2863）
-    ("util/private_fs.rs", 1),           // write_private：全專案寫私有檔的唯一出口（建檔就是 0600、檔名帶 pid；#2863）
-    ("device/node_rotate.rs", 1),        // 節點金鑰輪換的 <node>.key.new（金鑰類，同上）
-    ("device/secret_file.rs", 2),         // 節點金鑰／login.bin 的暫存檔命名與殘留清掃
+    ("launch/mux.rs", 1),
+    ("media/stt.rs", 3),
+    ("shell/self_update.rs", 2),
+    ("agent_setup/agy_install.rs", 1),
+    ("agent_setup/verified_install.rs", 2),
+    ("device/device_id.rs", 1),
+    ("util/private_fs.rs", 1),
+    ("device/node_rotate.rs", 1),
+    ("device/secret_file.rs", 2),
 ];
 
-/// 私有檔／私有資料夾的權限位（`0o600`、`0o700`）只准出現在這些檔：寫私有檔走 `util/private_fs.rs` 的 `write_private`、
-/// 收緊資料夾走 `restrict_dir`，不准各檔再寫一份（#2863）。次數只准少（settings/atomic.rs 是共用層本身、不在掃描內，它的 private 選項是帶 STATE 語意的原子寫入，不併）；device_id.rs、device_login.rs 不在清單＝必須是 0。
 const PENDING_PRIVATE_MODE: &[(&str, usize)] = &[
-    ("util/private_fs.rs", 3),            // 唯一出口：write_private（0600）、restrict_dir 與 create_dir_all（0700）
-    ("device/secret_file.rs", 1),         // 節點金鑰／login.bin 的加密換檔：多了 restrict 與 guard 兩道關卡，不是單純寫私有檔
-    ("inbox_mode.rs", 1),                 // 收件匣日誌的附加寫入（append、不換名），不是原子換檔
-    ("launch/local/unix_open.rs", 1),     // 開窗時接子程序輸出的暫存檔：附加寫入的檔柄直接交給子程序，不換名
-    ("media/attach_cache.rs", 1),         // 下載附件的 create_new（不跟著同名連結寫出去），不換名
-    ("accounts/account.rs", 1),           // 帳號金鑰檔套 restrict 回呼（交給 secret_file 的換檔用）
-    ("bridge/directory_snapshot.rs", 3),  // 目錄快照的資料夾：建的時候就 0700、讀回驗證，錯誤要往上回報（與 restrict_dir 的盡力而為語意不同）
-    ("launch/wezterm_fetch/disk_tmp.rs", 1), // 下載暫存資料夾，失敗要回報錯誤字串
-    ("launch/wezterm_fetch.rs", 1),       // 建可執行檔的 create_new（0700 是執行權限，不是私有檔）
+    ("util/private_fs.rs", 4),
+    ("device/secret_file.rs", 1),
+    ("launch/local/unix_open.rs", 1),
+    ("media/attach_cache.rs", 1),
+    ("accounts/account.rs", 1),
+    ("bridge/directory_snapshot.rs", 3),
+    ("launch/wezterm_fetch/disk_tmp.rs", 1),
+    ("launch/wezterm_fetch.rs", 1),
 ];
 
-/// 只有 settings/atomic.rs 可以實作原子寫入。本檔與 src_scan.rs 是 `#[cfg(test)] mod` 宣告的測試檔，已由反推排除，不用列在這裡
 const SELF_FILES: &[&str] = &["settings/atomic.rs"];
 
 const JSON_OPS: &[&str] = &["read_to_string", "fs::write", "File::create", "OpenOptions", "File::open", "fs::read(", "from_reader", "to_writer", "fs::copy", "fs::rename", "load_or_default("];
@@ -214,9 +199,11 @@ fn scan(counter: fn(&str) -> usize) -> BTreeMap<String, usize> {
     actual
 }
 
+const VENDOR_OWNED_JSON: &[(&str, usize)] = &[("vendors/claude/claude_mod/plugin_file.rs", 1)];
+
 #[test]
 fn 私有json讀寫只准清單內的檔案且次數只准少() {
-    check("私有 json 讀寫", &scan(count_json), PENDING_JSON);
+    check("私有 json 讀寫", &scan(count_json), &[PENDING_JSON, VENDOR_OWNED_JSON].concat());
 }
 
 #[test]

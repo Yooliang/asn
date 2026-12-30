@@ -21,9 +21,12 @@
     { "label": "關閉", "friend": "H/p_2e72c0eb51db5e04bc3e", "op": "close", "input": {}, "body": { "node": "H", "partner_id": "p_2e72c0eb51db5e04bc3e", "op": "close" } },
     { "label": "換班接手（附補充的話）", "friend": "H/p_2e72c0eb51db5e04bc3e", "op": "handover", "input": { "note": " 接著做 " }, "body": { "node": "H", "partner_id": "p_2e72c0eb51db5e04bc3e", "op": "handover", "note": "接著做" } },
     { "label": "換班接手（沒有補充的話）", "friend": "H/p_2e72c0eb51db5e04bc3e", "op": "handover", "input": { "note": "  " }, "body": { "node": "H", "partner_id": "p_2e72c0eb51db5e04bc3e", "op": "handover" } },
+    { "label": "背景夥伴換班接手（說明要先寫交接，舊版畫面不會帶）", "friend": "H/p_b798c144a919efdd6767", "op": "handover", "input": { "note": "接著做" }, "body": { "node": "H", "partner_id": "p_b798c144a919efdd6767", "op": "handover", "note": "接著做", "with_handoff": true } },
     { "label": "喚醒（多填的欄位不送）", "friend": "H/p_2e72c0eb51db5e04bc3e", "op": "resume", "input": { "newName": "x", "note": "y" }, "body": { "node": "H", "partner_id": "p_2e72c0eb51db5e04bc3e", "op": "resume" } },
     { "label": "重開（多填的欄位不送）", "friend": "H/p_b798c144a919efdd6767", "op": "restart", "input": { "newName": "x", "note": "y", "model": "z" }, "body": { "node": "H", "partner_id": "p_b798c144a919efdd6767", "op": "restart" } },
     { "label": "移除", "friend": "H/p_b798c144a919efdd6767", "op": "remove", "input": {}, "body": { "node": "H", "partner_id": "p_b798c144a919efdd6767", "op": "remove" } },
+    { "label": "停下這一輪（多填的欄位不送）", "friend": "H/p_b798c144a919efdd6767", "op": "interrupt", "input": { "note": "y" }, "body": { "node": "H", "partner_id": "p_b798c144a919efdd6767", "op": "interrupt" } },
+    { "label": "開新對話（多填的欄位不送）", "friend": "H/p_b798c144a919efdd6767", "op": "new_chat", "input": { "note": "y" }, "body": { "node": "H", "partner_id": "p_b798c144a919efdd6767", "op": "new_chat" } },
     { "label": "pi 切換模型（提供者與模型寫成一個字串）", "friend": "H/p_3aec861563df02cc0b2d", "op": "model", "input": { "model": " anthropic/claude-sonnet-5 " }, "body": { "node": "H", "partner_id": "p_3aec861563df02cc0b2d", "op": "model", "model": "anthropic[claude-sonnet-5]" } },
     { "label": "接手前景程序條目（沒有夥伴代號，才送條目名）", "friend": "H/proc:65324", "op": "handover", "input": { "ack": true }, "body": { "node": "H", "name": "grok #65324（前景）", "op": "handover" } }
   ]

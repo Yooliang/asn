@@ -15,7 +15,7 @@ import { runWithRetry, warmUp } from './lib/smoke-retry.mjs'
 import { watchStall } from './lib/stall-watch.mjs'
 import { enableSmokePage, listenSmokePage, makeSmokeFiles } from './smoke-input.mjs'
 import { motionMedia, findBrowser, injectSource, makeStableTracker, quietMsFor, settleSnapshotSource, waitUntil, probeKind, probeSource, parseSmokeArgs, selectScenarios, shardScenarios, shotPath, tableFor } from './smoke-lib.mjs'
-import { root, uiDir as ui } from '../../../build/lib/root.mjs'
+import { exitFlushed, root, uiDir as ui } from '../../../build/lib/root.mjs'
 
 const fatal = m => { console.error(`冒煙測試無法執行：${m}`); process.exit(2) }
 
@@ -132,4 +132,4 @@ if (opts.manifest) {
 }
 if (opts.shard) console.log(`第 ${opts.shard.index}/${opts.shard.count} 片：跑了 ${ran.length} 個情境（全部共 ${allCount} 個）`)
 console.log(failed ? `冒煙測試失敗：${failed} 個情境有問題` : `冒煙測試通過：${scenarios.length} 個情境`)
-process.exit(failed ? 1 : 0)
+await exitFlushed(failed ? 1 : 0)

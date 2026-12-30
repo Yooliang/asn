@@ -1,0 +1,38 @@
+ ▐▛███▛█   Claude Code v2.1.358
+▝▜██████▀  Sonnet 5.6 · Claude subscription
+ ▝▝   ▝▝   ~/proj
+
+
+❯ 你好
+
+● 你好，我在。
+
+✻ Cogitated for 0s · done 10:53 PM
+
+❯ 你好
+
+∷ Please run /login · API Error: 401 OAuth token has expired. Please obtain a new token or refresh
+  your existing token.
+
+❯ 你好
+  ⎿  You've hit your 5-hour limit · resets 12:53am (UTC)
+
+∷ Usage limit reached · set to continue automatically at 12:53am
+
+❯ 你好
+
+∷ Automatic continue stopped · the usage limit now resets more than 24 hours out, so this task will
+  not resume on its own (/rate-limit-options to wait anyway)
+  ⎿  You've hit your limit · resets Dec 28, 12:53am (UTC)
+     /upgrade to increase your usage limit.
+
+❯ /rate-limit-options
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  What do you want to do?
+
+  ❯ 1. Stop and wait for limit to reset
+    2. Wait here, then continue automatically at Dec 28, 12:53am
+    3. Upgrade your plan
+
+  enter to confirm · esc to cancel

@@ -19,7 +19,7 @@ export const AsnNoticeSettings = {
   emits: ['pick', 'retry'],
   setup(props) {
     const optionsOf = row => noticeOptions(row, props.busy !== '')
-    const valueOf = row => (row.pending ? '' : props.levels?.[row.topic] ?? '')
+    const valueOf = row => props.levels?.[row.topic] ?? ''
     return { stack: useStack(props), NOTICE_GROUPS, NOTICE_TEXT, WEB_LOCK_TEXT, noticeFixedHelp, noticeFixedLabel, optionsOf, valueOf }
   },
   template: `<div :class="stack ? 'is-stack' : 'is-split'">

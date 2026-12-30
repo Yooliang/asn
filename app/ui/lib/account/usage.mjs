@@ -1,6 +1,6 @@
 import { makeUsageApi } from '../core/tauri.mjs'
 import { usageErrorText } from '../notice/plain-errors.mjs'
-import { formatTokenCount } from '../usage/usage-format.mjs'
+import { formatCount } from '../i18n/format.mjs'
 
 export const USAGE_NOTE = '依這台電腦上 Claude Code 的對話記錄估算，不是帳單，也不是訂閱方案的剩餘額度；只在本機計算，不會上傳。'
 
@@ -16,11 +16,11 @@ export function periodView(p) {
   const t = p ?? {}
   return {
     key: t.key, label: t.label,
-    cost: fmtCost(t.costUsd), tokens: formatTokenCount(totalTokens(t)), messages: t.messages || 0,
-    detail: `輸入 ${formatTokenCount(t.input || 0)}、輸出 ${formatTokenCount(t.output || 0)}、快取寫入 ${formatTokenCount(t.cacheWrite || 0)}、快取讀取 ${formatTokenCount(t.cacheRead || 0)}`,
+    cost: fmtCost(t.costUsd), tokens: formatCount(totalTokens(t)), messages: t.messages || 0,
+    detail: `輸入 ${formatCount(t.input || 0)}、輸出 ${formatCount(t.output || 0)}、快取寫入 ${formatCount(t.cacheWrite || 0)}、快取讀取 ${formatCount(t.cacheRead || 0)}`,
     models: (t.models ?? []).map(m => ({
       model: m.model, priced: m.priced !== false,
-      cost: m.priced === false ? '未列價目' : fmtCost(m.costUsd), tokens: formatTokenCount(totalTokens(m)), messages: m.messages || 0,
+      cost: m.priced === false ? '未列價目' : fmtCost(m.costUsd), tokens: formatCount(totalTokens(m)), messages: m.messages || 0,
     })),
   }
 }
@@ -29,11 +29,12 @@ export function periodView(p) {
 export function usageView(s) {
   if (!s) return null
   const periods = (s.periods ?? []).map(periodView)
-  const unpriced = s.unpricedModels ?? []
+  const unpriced = s.unpricedModels ?? [], borrowed = s.borrowedModels ?? []
   return {
     periods,
     empty: !s.rootsFound ? '這台電腦上找不到 Claude Code 的對話記錄資料夾。' : (periods.every(p => !p.messages) ? '本月還沒有可統計的對話記錄。' : ''),
     unpriced: unpriced.length ? `這些模型還沒有內建價目，只列 token、不計入成本：${unpriced.join('、')}` : '',
+    borrowed: borrowed.length ? `這些模型比較新，還沒有自己的價目，先用同系列前一版的價格估：${borrowed.join('、')}` : '',
     priceLine: s.priceDate ? `價目依 Anthropic 官方公開定價（${s.priceDate} 抄錄），不含批次折扣與其他加價項目。` : '',
     files: s.files || 0,
   }

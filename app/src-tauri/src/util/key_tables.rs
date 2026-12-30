@@ -64,20 +64,18 @@ pub type QueryParams = HashMap<String, String>;
 #[cfg(test)]
 pub type SourcePathMap<V> = BTreeMap<String, V>;
 
-/// 工具授權類別（讀取、寫入、執行…）的集合。
 pub type GrantCategorySet = HashSet<String>;
 
-/// 環境變數名（大寫）的集合。
 pub type EnvNames = HashSet<String>;
 
-/// 去重用的路徑鍵（路徑正規化後的字串）的集合。
 pub type PathKeySet = HashSet<String>;
 
-/// 以終端服務連線檔（socket 路徑）為鍵的表（同一個連線檔共用一份排隊與冷卻狀態）。
 pub type MuxSocketMap<V> = BTreeMap<String, V>;
 
-/// 以 Linux 發行版代號為鍵的表（內建 WezTerm 版本資料每個發行版一筆）。
 pub type DistroTable<V> = BTreeMap<String, V>;
 
-/// 以啟動設定檔代號（`claude`、`codex`…）為鍵的表。
 pub type ProfileTable<P> = HashMap<String, P>;
+
+pub type RoomIdTable<V> = HashMap<String, V>;
+
+pub type SeatIdTable<V> = HashMap<String, V>;

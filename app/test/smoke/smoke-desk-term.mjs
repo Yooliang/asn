@@ -11,10 +11,10 @@ import { deskMe } from './smoke-me.mjs'
 import { fid } from './smoke-codes.mjs'
 
 const TERM_FAKE_SCREEN_GUARD_JS = `if (!(await wait(() => rowsOf().includes('測試通過')))) return { ok: false, why: '終端畫面沒有出現假畫面的字：' + rowsOf().slice(0, 40) };`
-// 條上沒有任何按鈕（開發紀律四之二）：要結束打字或重新看，都用功能列的「終端」切換（關掉再打開）
 const NO_BAR_BUTTON_GUARD_JS = `if (vis('.chatpane .typing button').length) return { ok: false, why: '狀態列上不該有任何按鈕：' + vis('.chatpane .typing button').map(b => b.textContent.trim()).join('、') };`
 const TOGGLE_TERM_JS = `const toggleTerm = async () => { entry.click(); await sleep(400); };`
-const CONNECTING_NOTE_GUARD_JS = `if (!note || !note.textContent.includes('正在連到那台電腦')) return { ok: false, why: '送出後沒有疊「正在連到那台電腦」' };`
+const CONNECTING_NOTE_GUARD_JS = `if (!note || !note.textContent.includes('正在連到那台電腦')) return { ok: false, why: '送出後底下狀態列沒有「正在連到那台電腦」' };
+    if (document.body.innerText.split('正在連到那台電腦').length - 1 !== 1) return { ok: false, why: '「正在連到那台電腦」不只出現一條（#8925）' };`
 const PLACEHOLDER_TERM_GUARD_JS = `if ((vis('.chatpane .compose-row textarea')[0] || {}).placeholder?.includes('直接輸入至終端')) return { ok: false, why: '已結束時提示字還是輸入至終端' };`
 const WAIT_SNAP_GUARD_JS = `if (document.querySelector('.term-wait-snap')) return { ok: false, why: '等待時還在用純文字墊圖（.term-wait-snap），顏色會不見' };`
 const GO_LABEL_GUARD_JS = `if (goNow().trim() !== '傳送') return { ok: false, why: '已結束、還沒用「終端」切換重新看時輸入框要退回「傳送」：' + goNow() };`
@@ -23,7 +23,7 @@ const LOST_AGAIN_GUARD_JS = `if (vis('.term-view-lost button').some(b => b.textC
 
 const TA_JS = `const ta = document.querySelector('.chatpane .compose-row textarea');`
 const GONOW_JS = `const goNow = () => (vis('.chatpane .compose-row button[type=submit]')[0] || {}).textContent || '';`
-const NOTE_JS = `const note = await wait(() => document.querySelector('.term-wait-note'));`
+const NOTE_JS = `const note = await wait(() => [...document.querySelectorAll('.typing')].find(e => e.textContent.includes('正在連到那台電腦')));`
 const ROWSOF_JS = `const rowsOf = () => (vis('.term-view-screen .xterm-rows')[0] || {}).textContent || '';`
 const ROWSOF2_JS = `const rowsOf = () => document.querySelector('.term-view-screen .xterm-rows')?.textContent || '';`
 const SC_JS = `const sc = vis('.term-view-screen .xterm-screen')[0];`
@@ -119,7 +119,7 @@ export const dtermProbeSource = ({ kind }) => `(async () => {
     if (!(await wait(() => ta.value === 'ls'))) return { ok: false, why: '那台沒允許，字沒有放回輸入框：' + JSON.stringify(ta.value) };
     const sent = (globalThis.__smokeCalls || []).filter(c => c[0] === 'term_view_remote_input');
     if (sent.length) return { ok: false, why: '那台沒允許還送了字：' + JSON.stringify(sent) };
-    if (document.querySelector('.term-wait-note')) return { ok: false, why: '那台沒允許，等待那一行還在' };
+    if ([...document.querySelectorAll('.typing')].some(e => e.textContent.includes('正在連到那台電腦'))) return { ok: false, why: '那台沒允許，等待那一行還在' };
     if (!(await wait(() => document.body.textContent.includes('沒有開始打字：那邊的人沒有允許')))) return { ok: false, why: '沒有寫明沒開始打字的原因' };
     if (document.querySelector('.term-remote-input')) return { ok: false, why: '那台沒允許，沒有自動回到只能看' };
     window.__smokeAround.splice(window.__smokeAround.indexOf(layer), 1);

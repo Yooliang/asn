@@ -92,7 +92,8 @@ test('#6994 一列放幾個：強度排一列、版本三個、四個模型電�
 async function open(query, { run = async () => ({ ok: true }), layout = 'split' } = {}) {
   const sent = []
   const transport = { modelSwitchQuery: async req => { sent.push(['query', req]); return typeof query === 'function' ? query(sent.length) : query }, modelSwitchRun: async req => { sent.push(['run', req]); return run(req) } }
-  const m = mountComponent(AsnModelPicker, { friend, switcher: createModelSwitcher({ transport }), layout })
+  const noted = []
+  const m = mountComponent(AsnModelPicker, { friend, switcher: createModelSwitcher({ transport }), layout, onRecord: r => noted.push(r) })
   const settle = async () => { for (let i = 0; i < 4; i++) { await new Promise(done => setTimeout(done, 0)); await m.nextTick() } }
   await settle()
   const body = m.document.body
@@ -101,7 +102,7 @@ async function open(query, { run = async () => ({ ok: true }), layout = 'split' 
   const press = async el => { await m.trigger(el, 'click'); await settle() }
   const actions = () => [...body.querySelectorAll('.asn-actions button')]
   const action = label => actions().find(b => b.textContent.trim() === label)
-  return { m, body, sent, chips, on, press, settle, actions, action, pick: (key, id) => press(chips(key).find(b => b.getAttribute('data-value') === id)), text: () => body.textContent, runs: () => sent.filter(([k]) => k === 'run').map(([, req]) => req) }
+  return { m, body, sent, noted, chips, on, press, settle, actions, action, pick: (key, id) => press(chips(key).find(b => b.getAttribute('data-value') === id)), text: () => body.textContent, runs: () => sent.filter(([k]) => k === 'run').map(([, req]) => req) }
 }
 const using = (query, opts, run) => async () => { const d = await open(query, opts); try { await run(d) } finally { d.m.unmount() } }
 
@@ -127,7 +128,7 @@ test('#6994 對話框：選好之後先講換成什麼、會發生什麼，按�
   assert.deepEqual(d.runs(), [{ partner_id: PID, pid: 220, sessionId: 'sid-1', model: 'opus', effort: 'high' }])
   assert.ok(d.text().includes('已切換為 Opus 5.6，思考強度：高'))
   assert.deepEqual(d.actions().map(b => b.textContent.trim()), ['關閉'])
-  assert.deepEqual(d.m.emitted('record'), [[{ friendId: friend.id, op: 'model', text: '網站夥伴：已切換為 Opus 5.6，思考強度：高', tone: 'ok', key: 'op', look: 'event' }]])
+  assert.deepEqual(d.noted, [{ friendId: friend.id, op: 'model', text: '網站夥伴：已切換為 Opus 5.6，思考強度：高', tone: 'ok', key: 'op', look: 'event' }])
 }))
 
 test('#6994 對話框：切換中只送一次，選項收起來、關不掉，講好這次會不會關窗', async () => {
@@ -174,7 +175,7 @@ test('#6994 對話框：失敗寫原因、可以複製手動指令，照樣留�
   assert.equal(d.body.querySelector('.asn-status.k-fail').textContent.trim(), '模型換好了，思考強度沒有換成')
   assert.equal(d.body.querySelector('textarea.model-manual').value, 'claude --resume x')
   assert.deepEqual(d.actions().map(b => b.textContent.trim()), ['複製指令', '關閉'])
-  assert.equal(d.m.emitted('record')[0][0].tone, 'fail')
+  assert.equal(d.noted[0].tone, 'fail')
 }))
 
 test('#6994 對話框：對話進行中看得到選項但不能切，按「再查一次」會重讀', using(n => answer(n === 1 ? { idle: false, reason: '對話進行中，等它閒置再切換' } : {}), {}, async d => {

@@ -4,47 +4,79 @@ use crate::link_run::*;
 use crate::relay::Relay;
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{json, Value};
-use std::collections::VecDeque;
+use std::collections::{HashSet, VecDeque};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::mpsc;
-use tokio_tungstenite::tungstenite::handshake::server::{Request, Response};
+use tokio_tungstenite::tungstenite::handshake::server::{ErrorResponse, Request, Response};
+use tokio_tungstenite::tungstenite::http::StatusCode;
 use tokio_tungstenite::tungstenite::protocol::{frame::coding::CloseCode, CloseFrame};
 use tokio_tungstenite::tungstenite::Message;
 
+#[path = "link_background_tests.rs"]
+mod background;
+#[path = "link_replaced_tests.rs"]
+mod replaced;
+#[path = "link_retry_tests.rs"]
+mod retry;
+#[path = "link_slow_poll_tests.rs"]
+mod slow_poll;
+#[path = "link_uplink_tests.rs"]
+mod uplink;
+#[path = "link_version_tests.rs"]
+mod version;
+#[cfg(term_host)]
+#[path = "link_cmd_tests.rs"]
+pub(crate) mod cmd;
+
 const NO_BELL: &str = "ws://127.0.0.1:9/";
 const PING: &str = r#"{"v":1,"t":"ping"}"#;
+const REJECTED: &str = "tok-rejected";
 
 #[derive(Debug, PartialEq)]
-enum Seen {
+pub(crate) enum Seen {
     Token(String),
     Open { path: String, offer: String },
     Text(String),
+    Http(String),
 }
 
-enum Do {
+pub(crate) enum Do {
     Say(Value),
     Close(u16),
 }
 
 type Say = Box<dyn Fn(usize, Option<&str>) -> Vec<Do> + Send + Sync>;
 
-struct Server {
-    base: String,
-    seen: mpsc::UnboundedReceiver<Seen>,
+pub(crate) struct Server {
+    pub(crate) base: String,
+    pub(crate) seen: mpsc::UnboundedReceiver<Seen>,
+    gone: mpsc::UnboundedReceiver<usize>,
+    mail: Arc<Mutex<Value>>,
 }
 
 struct Script {
     tokens: Mutex<VecDeque<(u16, Value)>>,
     opened: Mutex<usize>,
+    used: Mutex<HashSet<String>>,
     say: Say,
     tx: mpsc::UnboundedSender<Seen>,
+    gone: mpsc::UnboundedSender<usize>,
+    mail: Arc<Mutex<Value>>,
 }
 
-fn token(text: &str) -> (u16, Value) {
-    (200, json!({"token": text, "expires_in": 90}))
+pub(crate) fn token(text: &str) -> (u16, Value) {
+    (200, json!({"token": text, "expires_in": 90, "push": true}))
+}
+
+fn tokens(n: usize) -> Vec<(u16, Value)> {
+    (1..=n).map(|i| token(&format!("tok-{i}"))).collect()
+}
+
+pub(crate) fn via_https() -> Value {
+    json!({"via": "https", "id": "m1", "seq": 1, "members": [], "rooms": [], "messages": []})
 }
 
 fn msg(seq: i64, kind: &str) -> Value {
@@ -52,11 +84,35 @@ fn msg(seq: i64, kind: &str) -> Value {
 }
 
 async fn answer_token(mut sock: TcpStream, script: &Script) {
-    let mut buf = vec![0u8; 8192];
-    let n = sock.read(&mut buf).await.unwrap();
-    let head = String::from_utf8_lossy(&buf[..n]).to_string();
+    let head = read_request(&mut sock).await;
+    if head.contains("action=inbox") {
+        let mail = script.mail.lock().unwrap().clone();
+        return reply(sock, 200, &mail).await;
+    }
+    if !head.contains("action=link_token ") {
+        script.tx.send(Seen::Http(head)).unwrap();
+        return reply(sock, 200, &via_https()).await;
+    }
     let (status, body) = script.tokens.lock().unwrap().pop_front().unwrap_or((404, json!({"error": "not_found"})));
     script.tx.send(Seen::Token(head.lines().next().unwrap_or_default().to_string())).unwrap();
+    reply(sock, status, &body).await;
+}
+
+async fn read_request(sock: &mut TcpStream) -> String {
+    let mut got = vec![];
+    let mut buf = vec![0u8; 8192];
+    loop {
+        let n = sock.read(&mut buf).await.unwrap();
+        got.extend_from_slice(&buf[..n]);
+        let text = String::from_utf8_lossy(&got).to_string();
+        let size = text.to_lowercase().split_once("content-length: ").and_then(|(_, r)| r.split_once("\r\n")?.0.parse::<usize>().ok()).unwrap_or(0);
+        if n == 0 || text.split_once("\r\n\r\n").is_some_and(|(_, body)| body.len() >= size) {
+            return text;
+        }
+    }
+}
+
+async fn reply(mut sock: TcpStream, status: u16, body: &Value) {
     let body = body.to_string();
     let reply = format!("HTTP/1.1 {status} X\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}", body.len());
     sock.write_all(reply.as_bytes()).await.unwrap();
@@ -67,11 +123,17 @@ async fn answer_link(sock: TcpStream, script: &Script) {
     #[allow(clippy::result_large_err)]
     let check = |req: &Request, mut res: Response| {
         let offer = req.headers()["sec-websocket-protocol"].to_str().unwrap().to_string();
+        let rejected = offer.contains(REJECTED) || !script.used.lock().unwrap().insert(offer.clone());
         tx.send(Seen::Open { path: req.uri().to_string(), offer }).unwrap();
+        if rejected {
+            let mut no = ErrorResponse::new(None);
+            *no.status_mut() = StatusCode::UNAUTHORIZED;
+            return Err(no);
+        }
         res.headers_mut().insert("sec-websocket-protocol", "asn-link.v1".parse().unwrap());
         Ok(res)
     };
-    let mut ws = tokio_tungstenite::accept_hdr_async(sock, check).await.unwrap();
+    let Ok(mut ws) = tokio_tungstenite::accept_hdr_async(sock, check).await else { return };
     let nth = {
         let mut n = script.opened.lock().unwrap();
         *n += 1;
@@ -87,17 +149,22 @@ async fn answer_link(sock: TcpStream, script: &Script) {
                 }
             }
         }
-        let Some(Ok(Message::Text(t))) = ws.next().await else { return };
+        let Some(Ok(Message::Text(t))) = ws.next().await else {
+            script.gone.send(nth).ok();
+            return;
+        };
         script.tx.send(Seen::Text(t.to_string())).unwrap();
         heard = Some(t.to_string());
     }
 }
 
-async fn server(tokens: Vec<(u16, Value)>, say: impl Fn(usize, Option<&str>) -> Vec<Do> + Send + Sync + 'static) -> Server {
+pub(crate) async fn server(tokens: Vec<(u16, Value)>, say: impl Fn(usize, Option<&str>) -> Vec<Do> + Send + Sync + 'static) -> Server {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let base = format!("http://{}/relay", listener.local_addr().unwrap());
     let (tx, seen) = mpsc::unbounded_channel();
-    let script = Arc::new(Script { tokens: Mutex::new(tokens.into()), opened: Mutex::new(0), say: Box::new(say), tx });
+    let (gone_tx, gone) = mpsc::unbounded_channel();
+    let mail = Arc::new(Mutex::new(json!({"messages": []})));
+    let script = Arc::new(Script { tokens: Mutex::new(tokens.into()), opened: Mutex::new(0), used: Mutex::default(), say: Box::new(say), tx, gone: gone_tx, mail: mail.clone() });
     tokio::spawn(async move {
         while let Ok((sock, _)) = listener.accept().await {
             let script = script.clone();
@@ -114,10 +181,10 @@ async fn server(tokens: Vec<(u16, Value)>, say: impl Fn(usize, Option<&str>) -> 
             });
         }
     });
-    Server { base, seen }
+    Server { base, seen, gone, mail }
 }
 
-fn pace() -> Pace {
+pub(crate) fn pace() -> Pace {
     Pace { core: LinkConfig { backoff_ms: 20, backoff_max_ms: 40, ..LinkConfig::default() }, rest: |_, _| Duration::from_millis(30), ..Pace::default() }
 }
 
@@ -137,16 +204,32 @@ impl Drop for Rig {
 }
 
 fn rig(base: &str, settings: Option<Value>, pace: Pace) -> Rig {
+    rig_of(Relay::new(base.to_string(), "fake-test-key".into(), "node-a".into(), "視窗".into()), settings, pace)
+}
+
+fn phone(base: &str, settings: Option<Value>, pace: Pace) -> Rig {
+    rig_of(Relay::new(base.to_string(), "fake-test-key".into(), "node-a".into(), "手機".into()).with_foreground_report(), settings, pace)
+}
+
+fn save_settings(dir: &std::path::Path, v: &Value) {
+    std::fs::write(dir.join("settings.json"), v.to_string()).unwrap();
+}
+
+fn rig_of(relay: Relay, settings: Option<Value>, pace: Pace) -> Rig {
     let dir = tempfile::tempdir().unwrap();
     if let Some(v) = settings {
-        std::fs::write(dir.path().join("settings.json"), v.to_string()).unwrap();
+        save_settings(dir.path(), &v);
     }
-    let relay = Arc::new(Relay::new(base.to_string(), "fake-test-key".into(), "node-a".into(), "視窗".into()));
+    let relay = Arc::new(relay);
     let logs = Arc::new(Mutex::new(vec![]));
     let log_to = logs.clone();
     relay.set_log_sink(Arc::new(move |l: &str| log_to.lock().unwrap().push(l.to_string())));
     let task = start_with(relay.clone(), dir.path(), pace);
     Rig { relay, logs, task, _dir: dir }
+}
+
+fn off() -> Option<Value> {
+    Some(json!({"version": 1, "link_enabled": false}))
 }
 
 fn on() -> Option<Value> {
@@ -175,8 +258,17 @@ fn scoped(kind: &str) -> Ring {
     Ring::Bell(BellKind::Scoped(kind.into()))
 }
 
+pub(crate) fn resumed(heard: Option<&str>) -> bool {
+    heard.is_some_and(|t| t.contains("resume"))
+}
+
+pub(crate) fn hello(kind: &str) -> Seen {
+    let news = if kind == "app" { r#","news":2"# } else { "" };
+    Seen::Text(format!(r#"{{"v":1,"t":"hello","kind":"{kind}","ver":"{}"{news}}}"#, env!("CARGO_PKG_VERSION")))
+}
+
 fn once(first: Vec<Value>) -> impl Fn(usize, Option<&str>) -> Vec<Do> {
-    move |nth, heard| if nth == 1 && heard.is_some_and(|t| t.contains("resume")) { first.iter().cloned().map(Do::Say).collect() } else { vec![] }
+    move |nth, heard| if nth == 1 && resumed(heard) { first.iter().cloned().map(Do::Say).collect() } else { vec![] }
 }
 
 #[tokio::test]
@@ -217,7 +309,7 @@ async fn _6221_手機_收到下行就發門鈴事件給畫面() {
 #[test]
 fn _6221_手機與電腦走同一段接線_不分平台() {
     let lib = crate::settings::src_scan::module_source("lib.rs").replace("\r\n", "\n");
-    let block = lib.split("if let Some(url) = anon_url.clone() {").nth(1).expect("有門鈴接線").split("link_run::hear(rings, url, topic, ").next().unwrap();
+    let block = lib.split("if let Some(url) = anon_url.clone() {").nth(1).expect("有門鈴接線").split_once("link_run::hear_with_bell(rings, url, topic, ").expect("有聽門鈴").0;
     let at = block.find("link_run::start(r.clone(), ").expect("有啟動連線層");
     let before: Vec<&str> = block[..at].trim_end().lines().rev().take(2).collect();
     assert!(before.iter().all(|l| !l.contains("cfg(")), "啟動連線層不能只給一個平台：{before:?}");
@@ -225,15 +317,23 @@ fn _6221_手機與電腦走同一段接線_不分平台() {
 }
 
 #[tokio::test]
-async fn _6221_旗標沒開或設定檔壞掉_不換憑證也不連線() {
-    for settings in [None, Some(json!({"version": 1})), Some(json!({"link_enabled": false})), Some(json!({"link_enabled": "true"})), Some(json!([1]))] {
-        let mut s = server(vec![token("tok-1")], |_, _| vec![]).await;
+async fn _6221_旗標明寫關著_不換憑證也不連線() {
+    let mut s = server(vec![token("tok-1")], |_, _| vec![]).await;
+    let rig = rig(&s.base, Some(json!({"version": 1, "link_enabled": false})), pace());
+    assert!(rig.task.is_none());
+    let mut rings = listen(&rig);
+    quiet(&mut s.seen, 150).await;
+    quiet(&mut rings, 20).await;
+    assert!(rig.logs.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn _8817_沒寫旗標或寫壞了_預設開() {
+    for settings in [None, Some(json!({"version": 1})), Some(json!({"link_enabled": "false"})), Some(json!({"link_enabled": null})), Some(json!([1]))] {
+        let s = server(vec![token("tok-1")], |_, _| vec![]).await;
         let rig = rig(&s.base, settings.clone(), pace());
-        assert!(rig.task.is_none(), "{settings:?}");
-        let mut rings = listen(&rig);
-        quiet(&mut s.seen, 150).await;
-        quiet(&mut rings, 20).await;
-        assert!(rig.logs.lock().unwrap().is_empty());
+        let task = rig.task.as_ref().unwrap_or_else(|| panic!("{settings:?} 要預設開"));
+        task.abort();
     }
 }
 
@@ -244,6 +344,7 @@ async fn _6221_換憑證後用子協定帶憑證_網址不帶_心跳一字不差
     let Seen::Token(line) = next(&mut s.seen).await else { panic!("先換憑證") };
     assert!(line.starts_with("POST /relay?action=link_token "), "{line}");
     assert_eq!(next(&mut s.seen).await, Seen::Open { path: "/link".into(), offer: "asn-link.v1, tok-1".into() });
+    assert_eq!(next(&mut s.seen).await, hello("app"));
     assert_eq!(next(&mut s.seen).await, Seen::Text(r#"{"v":1,"t":"resume","cursor":0}"#.into()));
     assert_eq!(next(&mut s.seen).await, Seen::Text(PING.into()));
 }
@@ -266,8 +367,8 @@ async fn _6221_後台沒開放_當作沒有這個功能_只問一次只記一行
 }
 
 #[tokio::test]
-async fn _6221_斷線後重連再補拉_還沒到期的憑證沿用() {
-    let mut s = server(vec![token("tok-1"), token("tok-2")], |nth, heard| if nth == 1 && heard.is_some() { vec![Do::Close(1000)] } else { vec![] }).await;
+async fn _6221_斷線後重連再補拉_每次連線都換一張新憑證() {
+    let mut s = server(vec![token("tok-1"), token("tok-2")], |nth, heard| if nth == 1 && resumed(heard) { vec![Do::Close(1000)] } else { vec![] }).await;
     let rig = rig(&s.base, on(), pace());
     let mut rings = listen(&rig);
     assert_eq!(next(&mut rings).await, Ring::Joined);
@@ -278,12 +379,13 @@ async fn _6221_斷線後重連再補拉_還沒到期的憑證沿用() {
             opens.push(offer);
         }
     }
-    assert_eq!(opens, vec!["asn-link.v1, tok-1"; 2]);
+    assert_eq!(opens, vec!["asn-link.v1, tok-1", "asn-link.v1, tok-2"]);
+    assert_eq!(rig.logs.lock().unwrap().len(), 1, "一張憑證只收一次，重連沒有白等一輪");
 }
 
 #[tokio::test]
 async fn _6221_憑證到期被關_換一張新的再連() {
-    let mut s = server(vec![token("tok-1"), token("tok-2")], |nth, heard| if nth == 1 && heard.is_some() { vec![Do::Close(4401)] } else { vec![] }).await;
+    let mut s = server(vec![token("tok-1"), token("tok-2")], |nth, heard| if nth == 1 && resumed(heard) { vec![Do::Close(4401)] } else { vec![] }).await;
     let _rig = rig(&s.base, on(), pace());
     let mut opens = vec![];
     while opens.len() < 2 {
@@ -297,9 +399,9 @@ async fn _6221_憑證到期被關_換一張新的再連() {
 #[tokio::test]
 async fn _6221_被取代或被撤銷_隔久一點才再連_不跟另一條搶() {
     for code in [4409, 4403] {
-        let mut s = server(vec![token("tok-1"), token("tok-2")], move |_, heard| if heard.is_some() { vec![Do::Close(code)] } else { vec![] }).await;
+        let mut s = server(vec![token("tok-1"), token("tok-2")], move |_, heard| if resumed(heard) { vec![Do::Close(code)] } else { vec![] }).await;
         let rig = rig(&s.base, on(), Pace { rest: Pace::default().rest, ..pace() });
-        for _ in 0..3 {
+        for _ in 0..4 {
             next(&mut s.seen).await;
         }
         quiet(&mut s.seen, 400).await;
@@ -312,7 +414,7 @@ async fn _6221_被取代或被撤銷_隔久一點才再連_不跟另一條搶() 
 #[tokio::test]
 async fn _6221_接上就斷的伺服器_退避逐次拉長_不會每秒狂連() {
     static ASKED: Mutex<Vec<u32>> = Mutex::new(vec![]);
-    let s = server(vec![token("tok-1")], |_, heard| if heard.is_some() { vec![Do::Close(1000)] } else { vec![] }).await;
+    let s = server(tokens(9), |_, heard| if resumed(heard) { vec![Do::Close(1000)] } else { vec![] }).await;
     let _rig = rig(
         &s.base,
         on(),
@@ -340,7 +442,7 @@ async fn _6221_到期前續期_續期回覆不叫醒任何人() {
     let rig = rig(&s.base, on(), Pace { life: Duration::from_millis(300), jitter: || 10, ..pace() });
     let mut rings = listen(&rig);
     assert_eq!(next(&mut rings).await, Ring::Joined);
-    for _ in 0..4 {
+    for _ in 0..5 {
         next(&mut s.seen).await;
     }
     assert_eq!(next(&mut s.seen).await, Seen::Text(r#"{"t":"renew","token":"tok-2"}"#.into()));
@@ -360,7 +462,7 @@ async fn _6221_跳號整批補拉一次_之後照新序號繼續() {
 
 #[tokio::test]
 async fn _6221_心跳沒人回_收掉連線再連() {
-    let mut s = server(vec![token("tok-1")], |_, _| vec![]).await;
+    let mut s = server(tokens(3), |_, _| vec![]).await;
     let rig = rig(&s.base, on(), Pace { core: LinkConfig { ping_ms: 40, ..pace().core }, ..pace() });
     let mut opens = 0;
     while opens < 2 {

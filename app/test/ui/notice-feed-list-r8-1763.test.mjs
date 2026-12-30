@@ -18,6 +18,7 @@ const LOG = [
 const feedOf = locals => noticeFeed(LOG, { locals, firstSeen: createFirstSeen(), now: 10 })
 const chips = m => m.findAll('.nt-chip').map(e => e.textContent.trim())
 const chip = (m, label) => m.findAll('.nt-chip').find(e => e.textContent.trim() === label)
+const openChips = m => m.trigger(m.find('.m-notice-filter'), 'click')
 const allBtn = m => m.findByText('全部標為已讀')
 
 test('_r8_1763_守門_寬版清單改用共用元件_不再自刻分類籤與通知列', () => {
@@ -73,6 +74,7 @@ test('_r8_1763_filterNoticeFeed_本機項沒有類型_只在全部出現', () =>
 
 test('_r8_1763_窄版_看得到分類_沒有全部標為已讀（進頁就自動已讀）', async () => {
   const m = mountComponent(AsnNoticePage, { unreadCount: 0 })
+  await openChips(m)
   assert.deepEqual(chips(m), NOTICE_CATS.map(c => c.label))
   assert.ok(!allBtn(m))
   assertNoEl(m, '.nt-row')
@@ -87,6 +89,7 @@ test('_r8_1763_窄版_看得到分類_沒有全部標為已讀（進頁就自動
 test('_r8_1763_窄版_選了分類後本機通知隱藏_選回全部才出現', async () => {
   const rows = [LOCAL]
   const m = mountComponent(AsnNoticePage, { rows, unreadCount: 1 })
+  await openChips(m)
   assert.ok(m.find('asn-notice-list'), '全部時顯示本機通知')
   await m.trigger(chip(m, '額度'), 'click')
   assertNoEl(m, 'asn-notice-list', '選了分類本機通知要隱藏')
@@ -99,11 +102,13 @@ test('_r8_1763_窄版_選了分類後本機通知隱藏_選回全部才出現', 
 test('_r8_1763_窄版_有對話時只留該類通知_本機項只剩全部', async () => {
   const chat = noticeFriend({ unread: 0 })
   const m = mountComponent(AsnNoticePage, { chat, log: feedOf([LOCAL]), unreadCount: 0 })
+  await openChips(m)
   assert.ok(m.find('chat-pane'))
   await m.trigger(chip(m, '額度'), 'click')
   assert.ok(m.find('chat-pane'), '額度類有一則')
   m.unmount()
   const only = mountComponent(AsnNoticePage, { chat, log: feedOf([LOCAL]).filter(x => x.k === 'local'), unreadCount: 0 })
+  await openChips(only)
   await only.trigger(chip(only, '額度'), 'click')
   assertNoEl(only, 'chat-pane')
   assert.equal(only.find('.asn-status').textContent, '這一類目前沒有通知。')

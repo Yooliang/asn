@@ -531,6 +531,16 @@ pub fn stored_node_key(relay_home: &Path, node: &str) -> String {
     read_node_key(&f, node, aead.as_deref()).unwrap()
 }
 
+pub fn remove_node_key(relay_home: &Path, node: &str) -> std::io::Result<()> {
+    let file = relay_home.join(format!("{node}.key"));
+    match std::fs::remove_file(&file) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e),
+        _ => {}
+    }
+    forget_held(&file);
+    Ok(())
+}
+
 #[path = "secret_file/tests.rs"]
 #[cfg(test)]
 mod tests;

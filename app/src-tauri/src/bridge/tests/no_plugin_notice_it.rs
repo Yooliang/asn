@@ -110,3 +110,35 @@ async fn 時間跳過一小時且送過失敗_才放棄_紀錄講明() {
     h.core.tick(T0 + 1_000 + 4_400_000).await;
     assert_eq!(asked(&h).len(), 1, "放棄後不再試");
 }
+
+#[tokio::test]
+async fn 無視窗的主機不裝外掛_不叫人去重開() {
+    let mut h = rig(false).await;
+    h.core.cfg.report_asn_window = false;
+    h.core.tick(T0 + 1_000).await;
+    h.core.tick(T0 + 2 * GRACE).await;
+    assert!(asked(&h).is_empty());
+}
+
+#[tokio::test]
+async fn _8734_時間往回調_沒外掛的寬限從現在算() {
+    const H8: u64 = 8 * 3_600_000;
+    let mut h = rig(false).await;
+    h.core.tick(T0 + H8).await;
+    h.core.clock_back(H8, T0);
+    h.core.tick(T0 + GRACE).await;
+    assert_eq!(asked(&h).len(), 1);
+}
+
+#[tokio::test]
+async fn _8734_時間往回調_後台剛失敗過的照樣再試_不等時鐘追上() {
+    const H8: u64 = 8 * 3_600_000;
+    let mut h = rig(false).await;
+    h.fr.st.lock().unwrap().no_plugin_status = 503;
+    h.core.tick(T0 + H8).await;
+    h.core.tick(T0 + H8 + GRACE).await;
+    assert_eq!(asked(&h).len(), 1);
+    h.core.clock_back(H8, T0);
+    h.core.tick(T0 + GRACE).await;
+    assert_eq!(asked(&h).len(), 2);
+}

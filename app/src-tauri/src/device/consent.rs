@@ -256,11 +256,8 @@ pub fn prompt_name(peer: &crate::device_id::KnownPeer) -> &str {
     crate::device_id::owner_given_name(peer)
 }
 
-/// 框上要寫的字（純函式）：動作＋本人取的名字（沒有就寫辨認線索「電腦（代號末 4 碼）」，和介面同一套，#1882；去掉控制字元與改變文字方向的字元、最多 32 字）＋指紋前兩組。
-/// 指紋永遠在最後、不會被截掉：名字先處理好長度，再用組合的方式接上；網頁給的字一律不進來。
-/// 最長 2＋34＋1＋9＋1＝47 字，小於外殼的 DESC_MAX（60）
 pub fn describe(action: Action, local_name: &str, node: &str, fp_grouped: &str) -> String {
-    let cleaned: String = crate::device_id::clean_owner_name(local_name).chars().take(NAME_SHOW_MAX).collect();
+    let cleaned = crate::text_clip::clip_utf16(&crate::device_id::clean_owner_name(local_name), NAME_SHOW_MAX);
     let name = if cleaned.trim().is_empty() { format!("「{}」", crate::device_id::unnamed_clue(node, false)) } else { format!("「{}」", cleaned.trim()) };
     let fp: String = fp_grouped.chars().filter(|c| !c.is_control()).take(9).collect();
     let tail = if fp.is_empty() { String::new() } else { format!("（{fp}）") };
@@ -269,7 +266,7 @@ pub fn describe(action: Action, local_name: &str, node: &str, fp_grouped: &str) 
         Action::Forget => format!("忘記{name}{tail}"),
         Action::Input => format!("在{name}打字{tail}"),
         Action::Screen => format!("開啟{name}的終端{tail}"),
-        Action::Restore => format!("重新記住{name}"),
+        Action::Restore => format!("重新記住{name}{tail}"),
     }
 }
 
@@ -329,13 +326,37 @@ mod tests {
         assert!(s.chars().count() <= DESC_MAX);
         let name_part = s.strip_prefix("忘記「").unwrap().strip_suffix("」（a93c c519）").unwrap();
         assert_eq!(name_part.chars().count(), 32);
-        // 最長的一種：32 字名字、忘記／記住
-        for act in [Action::Confirm, Action::Forget] {
-            let s = describe(act, &"長".repeat(500), "n", "a93c c519 1f2e 3b4d");
-            assert!(s.chars().count() <= DESC_MAX, "{}", s.chars().count());
-            assert!(s.ends_with("（a93c c519）"));
+    }
+
+    #[test]
+    fn 框上的字_五種動作最後都是指紋_沒有指紋就不加括號_名字很長也一樣() {
+        let cases = [
+            (Action::Confirm, "記住「工作機」"),
+            (Action::Forget, "忘記「工作機」"),
+            (Action::Input, "在「工作機」打字"),
+            (Action::Screen, "開啟「工作機」的終端"),
+            (Action::Restore, "重新記住「工作機」"),
+        ];
+        for (act, without_fp) in cases {
+            assert_eq!(describe(act, "工作機", "n", FPG), format!("{without_fp}（a93c c519）"));
+            assert_eq!(describe(act, "工作機", "n", ""), without_fp);
+            let longest = describe(act, &"長".repeat(500), "n", FPG);
+            assert!(longest.ends_with("（a93c c519）") && longest.chars().count() <= DESC_MAX, "{longest}");
         }
-        assert!(DESC_MAX >= 2 + 2 + 32 + 1 + 9 + 1);
+    }
+
+    #[test]
+    fn 確認框的長度照手機的算法算_五種句型都一樣() {
+        let units = |s: &str| s.encode_utf16().count();
+        for act in [Action::Confirm, Action::Forget, Action::Input, Action::Screen, Action::Restore] {
+            for one in ["長", "👍", "👍🏽", "🇹🇼", "e\u{301}"] {
+                let s = describe(act, &one.repeat(40), "n-x7k2", FPG);
+                let shown = format!("「{}」", one.repeat(NAME_SHOW_MAX / units(one)));
+                assert!(units(&s) <= DESC_MAX && s.ends_with("（a93c c519）") && s.contains(&shown), "{s}");
+            }
+        }
+        let piled = format!("e{}", "\u{301}".repeat(39));
+        assert_eq!(describe(Action::Confirm, &piled, "n-x7k2", FPG), "記住「電腦（X7K2）」（a93c c519）");
     }
 
     #[test]

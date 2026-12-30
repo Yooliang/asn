@@ -4,9 +4,9 @@ import { readFileSync } from 'node:fs'
 import { mountComponent } from '../helpers/render.mjs'
 import { AsnModelPicker } from '../../ui/lib/launch/model-picker.mjs'
 import { claudeChoices, nowText, startPick } from '../../ui/lib/launch/model-choices.mjs'
-import { OLD_COMPUTER_NOTE, createRemoteModelSwitcher, remoteState } from '../../ui/lib/launch/model-remote.mjs'
+import { createRemoteModelSwitcher, remoteState } from '../../ui/lib/launch/model-remote.mjs'
 import { modelRoute } from '../../ui/lib/launch/model-switch.mjs'
-import { buildOpRequest, opProgressView } from '../../ui/lib/partner/partner-ops.mjs'
+import { buildOpRequest, opAsk, opProgressView, sameAsk } from '../../ui/lib/partner/partner-ops.mjs'
 import { runPartnerOp } from '../../ui/lib/partner/partner-ops-ui.mjs'
 
 const PID = 'p_0123456789abcdef0123'
@@ -43,7 +43,7 @@ test('#6995 那台電腦還是舊版：不列思考強度，寫明更新後才�
   const { choices, state } = remoteState(oldInfo())
   assert.equal(state, 'ready')
   assert.deepEqual(choices.efforts, [])
-  assert.equal(choices.modelNote, OLD_COMPUTER_NOTE)
+  assert.equal(choices.modelNote, '那台電腦的 ASN 還不能換思考強度，更新後就會出現。')
   assert.equal(nowText(choices), 'Opus 5.5')
   assert.equal(startPick(choices).effort, '')
 })
@@ -60,6 +60,12 @@ test('#6995 送出的內容：有選的才帶，只換強度時不帶模型', ()
   assert.deepEqual(buildOpRequest(friend, 'model', { model: 'opus', effort: 'high' }), { ...head, model: 'opus', effort: 'high' })
   assert.deepEqual(buildOpRequest(friend, 'model', { model: '', effort: 'max' }), { ...head, effort: 'max' })
   assert.deepEqual(buildOpRequest(friend, 'model', { model: 'opus', effort: '' }), { ...head, model: 'opus' })
+})
+
+test('#6995 前一次還在換：只有思考強度不同也算另一次，不能當成同一件', () => {
+  const ask = (model, effort) => opAsk(friend, 'model', { model, effort })
+  assert.equal(sameAsk(ask('opus', 'high'), ask('opus', 'high')), true)
+  for (const [doing, wanted] of [[['opus', 'high'], ['opus', 'max']], [['opus', ''], ['opus', 'max']], [['opus', 'high'], ['', 'max']], [['', 'high'], ['', 'max']]]) assert.equal(sameAsk(ask(...doing), ask(...wanted)), false, `${doing} → ${wanted}`)
 })
 
 test('#6995 結果照實說：換了哪一項寫哪一項', () => {

@@ -15,7 +15,9 @@ import crypto from 'node:crypto'
 
 const DIR = new URL('../migrations/', import.meta.url)
 const MIG = '20261024180000_window_rename_members.sql'
-const MIG2 = '20261025020000_wake_info_follow_rename.sql'   // 重新定義 relay.window_rename_members（多改寫 wake_info），以它為準
+const MIG2 = '20261025020000_wake_info_follow_rename.sql'
+const MIG3 = '20261227220000_partner_succeed_member_key.sql'
+const MIG4 = '20261227510000_rename_over_left_and_revoke_again.sql'
 const read = f => fs.readFileSync(new URL(f, DIR), 'utf8').replace(/\r\n/g, '\n').replace(/create extension if not exists \w+[^;]*;/g, '')
 const files = fs.readdirSync(DIR).filter(f => f.endsWith('.sql')).sort()
 
@@ -168,6 +170,49 @@ test('實跑：新名已是同群組成員時不覆蓋、兩者都留；只動�
   assert.equal((await rename(db, 'nobody', 'a', 'b')).error, 'forbidden')
 })
 
+test('#8437 改成已經離開這個群組的那位的名字：群組換成新名字、讀得到也發得了話，自己的已讀位置和設定照舊', { skip }, async () => {
+  const db = await boot()
+  const room = await setup(db)
+  await post(db, { node: P1, room, signed: U1, body: '開始' })
+  await db.exec(`insert into relay.room_members(room_id, member, user_id, partner_id, read_seq, allow_others, left_at) values ('${room}', '${A2}', '${U1}', 'p_00000000000000000009', 0, true, now())`)
+  await db.exec(`insert into relay.partners(partner_id, tenant_id, node, current_name, current_session) values ('p_00000000000000000001', '${T1}', '${W1}', '財務', 'sess-aaaaaaaa')`)
+  await db.exec(`update relay.room_members set read_seq = 1, allow_others = false, partner_id = 'p_00000000000000000001' where room_id = '${room}' and member = '${A}'`)
+  const before = await member(db, room, A)
+  await db.exec(`update relay.partners set current_name = '會計' where partner_id = 'p_00000000000000000001'`)
+  await db.exec(`insert into relay.roster(node, name, engine) values ('${W1}', '會計', 'claude')`)
+  assert.equal(await member(db, room, A), undefined, '舊名字不留在群組裡')
+  const after = await member(db, room, A2)
+  for (const k of ['member_ref', 'partner_id', 'read_seq', 'visible_from_seq', 'allow_others', 'role', 'joined_at', 'user_id', 'left_at']) assert.deepEqual(after[k], before[k], k)
+  assert.equal(after.display_name, '會計')
+  const said = await post(db, { node: W1, agent: '會計', room, body: '改名後還在' })
+  assert.ok(said.seq, JSON.stringify(said))
+  assert.ok(!(await readAs(db, { node: W1, agent: '會計', room })).error)
+})
+
+test('#8437 兩位都離開了、或只有改名的那位離開了：照舊不動，不會把離開的那位拉回來', { skip }, async () => {
+  for (const leftToo of [true, false]) {
+    const db = await boot()
+    const room = await setup(db)
+    await db.exec(`insert into relay.room_members(room_id, member, left_at) values ('${room}', '${A2}', ${leftToo ? 'now()' : 'null'})`)
+    await db.exec(`update relay.room_members set left_at = now() where room_id = '${room}' and member = '${A}'`)
+    assert.deepEqual(await rename(db, W1, '財務', '會計'), { ok: true, moved: 0, conflicts: 1 })
+    assert.ok((await member(db, room, A)).left_at)
+    assert.equal((await member(db, room, A2)).left_at !== null, leftToo)
+  }
+})
+
+test('#8437 還原檔套下去回到前一版，再套一次又是新的', { skip }, async () => {
+  const db = await boot()
+  const fns = async () => (await db.query(`select pg_get_functiondef(p.oid) d from pg_proc p where p.proname in ('window_rename_members', 'asn_relay_group_invite_revoke') order by p.proname`)).rows.map(r => r.d)
+  const now = await fns()
+  await db.exec(fs.readFileSync(new URL(`../rollback/${MIG4.replace('.sql', '_down.sql')}`, import.meta.url), 'utf8'))
+  const back = await fns()
+  assert.ok(now.length === 2 && back.every((d, i) => d !== now[i]))
+  assert.doesNotMatch(back.join(), /invite_used|x[.]left_at is not null/)
+  await db.exec(read(MIG4))
+  assert.deepEqual(await fns(), now)
+})
+
 test('實跑：自訂的顯示名不被改名覆蓋', { skip }, async () => {
   const db = await boot()
   const room = await setup(db)
@@ -192,7 +237,7 @@ test('實跑：夥伴同步判定的改名（同節點同 session）自動帶到
 
 test('還原驗證：拿掉各項保護，對應測試要變紅', { skip }, async () => {
   const runs = [
-    ['不改歷史發言者', s => s.replace(/    update relay\.room_messages set from_member = v_new[^\n]*\n/, ''), async db => {
+    ['不改歷史發言者', s => s.replace(/ +update relay\.room_messages set from_member = [vp]_new[^\n]*\n/, ''), async db => {
       const room = await setup(db)
       await post(db, { node: W1, agent: '財務', room, body: 'x' })
       await rename(db, W1, '財務', '會計')
@@ -205,7 +250,7 @@ test('還原驗證：拿掉各項保護，對應測試要變紅', { skip }, asyn
       const r = await rename(db, W1, '財務', '會計')
       assert.deepEqual(r, { ok: true, moved: 0, conflicts: 1 })
     }],
-    ['不改叫醒順序的成員鍵', s => s.replace(/    update relay[.]room_messages set wake_info = [^\n]*\n/, ''), async db => {
+    ['不改叫醒順序的成員鍵', s => s.replace(/ +update relay[.]room_messages set wake_info = [^\n]*\n/, ''), async db => {
       const room = await setup(db)
       await post(db, { node: W1, agent: '財務', room, body: 'x' })
       await db.exec(`update relay.room_messages set wake_info = '[{"m":"${A}","rank":1,"hold":false}]'::jsonb where room_id = '${room}'`)
@@ -223,9 +268,9 @@ test('還原驗證：拿掉各項保護，對應測試要變紅', { skip }, asyn
   ]
   for (const [name, mut, body] of runs) {
     const good = await boot()
-    await body(good) // 原版要綠
-    const bad = await boot({ mutate: { [MIG]: mut, [MIG2]: mut } })
-    if (mut(read(MIG)) === read(MIG) && mut(read(MIG2)) === read(MIG2)) assert.fail(name + '：還原的取代沒有生效（樣式沒對到）')
+    await body(good)
+    const bad = await boot({ mutate: { [MIG]: mut, [MIG2]: mut, [MIG3]: mut, [MIG4]: mut } })
+    if ([MIG, MIG2, MIG3].every(f => mut(read(f)) === read(f))) assert.fail(name + '：還原的取代沒有生效（樣式沒對到）')
     await assert.rejects(() => body(bad), undefined, name + '：拿掉後測試應該變紅')
   }
 })
