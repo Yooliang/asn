@@ -31,7 +31,12 @@ pub fn other_asn_alive(work_dir: &Path, my_pid: u32, now: u64, stale: u64, alive
 
 fn log(label: &str, o: &Outcome) {
     match o {
-        Outcome::Copied { files, bytes } => elog!("[asn] {label}已複製到新識別資料夾（{files} 個檔、{bytes} 位元組）；舊資料夾保留"),
+        Outcome::Copied { files, bytes, links } => {
+            elog!("[asn] {label}已複製到新識別資料夾（{files} 個檔、{bytes} 位元組）；舊資料夾保留");
+            if !links.is_empty() {
+                elog!("[asn] links in the old folder are not copied: {}", links.join(", "));
+            }
+        }
         Outcome::Blocked(w) => elog!("[asn] {label}遷移略過（{w}），這次沿用舊資料夾"),
         Outcome::Failed(w) => elog!("[asn] {label}遷移失敗，這次沿用舊資料夾：{w}"),
         _ => {}
@@ -93,7 +98,7 @@ mod tests {
         let (old, new) = (d.path().join(OLD_ID), d.path().join(NEW_ID));
         setup(&old);
         let o = migrate_dir(&old, &new, &[], &not_busy, &copy_synced, 1234);
-        assert_eq!(o, Outcome::Copied { files: 4, bytes: 7 + 7 + 7 + 2 });
+        assert_eq!(o, Outcome::Copied { files: 4, bytes: 7 + 7 + 7 + 2, links: vec![] });
         for (rel, body) in [("settings.json", "{\"a\":1}"), ("asn-me.json", "{\"b\":2}"), ("chats/asn-x.json", "[1,2,3]"), ("chats/deep/er/y.json", "yy")] {
             assert_eq!(fs::read_to_string(new.join(rel)).unwrap(), body, "{rel}");
             assert_eq!(fs::read_to_string(old.join(rel)).unwrap(), body, "舊的 {rel} 不能被動到");

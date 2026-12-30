@@ -120,6 +120,19 @@ fn 磁碟滿了_那一樣照用舊的_別樣照搬_下次開啟再搬一次就�
     assert_eq!(c.files("machine-w01/ledger")["rooms/dm-1.jsonl"], "{\"seq\":1}\n{\"seq\":2}\n", "中間新收的信也在");
 }
 
+#[cfg(unix)]
+#[test]
+fn 捷徑不跟著搬_記錄寫出是哪一個() {
+    let c = Computer::with(&before());
+    c.write("別處/筆記.md", "x");
+    std::os::unix::fs::symlink(c.home().join("別處/筆記.md"), c.home().join("handoff/筆記.md")).unwrap();
+    std::os::unix::fs::symlink(c.home().join("別處"), c.home().join("handoff/archive/別處")).unwrap();
+    let said = c.person("w01").move_in(NOW);
+    assert!(said[1].starts_with("handoff copied") && said[1].ends_with("links are not copied: archive/別處, 筆記.md"), "{said:?}");
+    assert!(!said[0].contains("links") && !said[2].contains("links"), "{said:?}");
+    assert_eq!(c.mails("machine-w01/handoff").len(), 2);
+}
+
 #[test]
 fn 斷電留下做到一半的暫存_這次照用舊的_下次開啟清掉重搬() {
     let c = Computer::with(&before());

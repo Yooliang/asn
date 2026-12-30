@@ -14,7 +14,7 @@ pub enum Outcome {
     AlreadyNew,
     Fresh,
     NothingToCopy,
-    Copied { files: usize, bytes: u64 },
+    Copied { files: usize, bytes: u64, links: Vec<String> },
     Blocked(String),
     Failed(String),
 }
@@ -50,7 +50,11 @@ struct Seen {
 }
 
 fn list_tree(root: &Path, skip: Skip) -> io::Result<Vec<Seen>> {
-    let mut files = Vec::new();
+    list_with_links(root, skip).map(|(files, _)| files)
+}
+
+fn list_with_links(root: &Path, skip: Skip) -> io::Result<(Vec<Seen>, Vec<String>)> {
+    let (mut files, mut links) = (Vec::new(), Vec::new());
     let mut stack: Vec<(PathBuf, String)> = vec![(root.to_path_buf(), String::new())];
     while let Some((dir, rel)) = stack.pop() {
         for e in fs::read_dir(&dir)? {
@@ -58,8 +62,10 @@ fn list_tree(root: &Path, skip: Skip) -> io::Result<Vec<Seen>> {
             let name = e.file_name().to_string_lossy().to_string();
             let rel = if rel.is_empty() { name } else { format!("{rel}/{name}") };
             let kind = e.file_type()?;
-            if skip(&rel) || kind.is_symlink() {
+            if skip(&rel) {
                 continue;
+            } else if kind.is_symlink() {
+                links.push(rel);
             } else if kind.is_dir() {
                 stack.push((e.path(), rel));
             } else if kind.is_file() {
@@ -69,7 +75,8 @@ fn list_tree(root: &Path, skip: Skip) -> io::Result<Vec<Seen>> {
         }
     }
     files.sort_by(|a, b| a.rel.cmp(&b.rel));
-    Ok(files)
+    links.sort();
+    Ok((files, links))
 }
 
 pub fn newest_ms(root: &Path, skip: Skip) -> io::Result<Option<u64>> {
@@ -147,9 +154,9 @@ pub fn carry_dir(job: &Job, busy: &dyn Fn() -> Option<String>, copier: Copier, n
     if !job.old.is_dir() {
         return Outcome::Fresh;
     }
-    let files = match list_tree(job.old, job.skip) {
-        Ok(files) if files.is_empty() => return Outcome::NothingToCopy,
-        Ok(files) => files,
+    let (files, links) = match list_with_links(job.old, job.skip) {
+        Ok((files, _)) if files.is_empty() => return Outcome::NothingToCopy,
+        Ok(found) => found,
         Err(e) => return Outcome::Failed(format!("cannot read the old folder: {e}")),
     };
     if let Some(why) = busy() {
@@ -162,7 +169,7 @@ pub fn carry_dir(job: &Job, busy: &dyn Fn() -> Option<String>, copier: Copier, n
         }
     }
     match fill(job, &staging, &files, copier, now_secs) {
-        Ok(bytes) => Outcome::Copied { files: files.len(), bytes },
+        Ok(bytes) => Outcome::Copied { files: files.len(), bytes, links },
         Err(why) => {
             if let Err(e) = fs::remove_dir_all(&staging) {
                 elog!("[ASN] an unfinished copy stays until the next start: {e}");

@@ -158,7 +158,10 @@ impl Person {
         let done = done.unwrap_or_else(|| carry_dir(&Job { old: &old, new: &new, marker: MARKER, skip: &passing }, busy, copier, now / 1000));
         drop(writer);
         match done {
-            Outcome::Copied { files, bytes } => Some(format!("{item} copied into this person's folder ({files} files, {bytes} bytes); the old one stays")),
+            Outcome::Copied { files, bytes, links } => {
+                let left = if links.is_empty() { String::new() } else { format!("; links are not copied: {}", links.join(", ")) };
+                Some(format!("{item} copied into this person's folder ({files} files, {bytes} bytes); the old one stays{left}"))
+            }
             Outcome::Blocked(why) => Some(format!("{item} not moved, the old one stays in use until the next start: {why}")),
             Outcome::Failed(why) => Some(format!("{item} failed to move, the old one stays in use until the next start: {why}")),
             #[cfg(desktop)]
