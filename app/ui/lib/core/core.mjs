@@ -25,6 +25,7 @@ import { loginNotices } from '../notice/login-notices.mjs'
 import { quietTally } from '../chat/quiet-tally.mjs'
 import { clipRecordLine, recordRow, recordSink } from '../notice/notify-sinks.mjs'
 import { cutText } from './value.mjs'
+import { pickMailTransport } from './transport-contract.mjs'
 import { takeChatNote } from '../chat/chat-note.mjs'
 import { createHandedMail } from './handed-mail.mjs'
 import { noticeOf, expiresAt, fileMimeOf, friendlyPhotoError, normalizePhotos, stripPhotoLines, withFileName } from '../photo/photo.mjs'
@@ -80,12 +81,11 @@ export class AsnCore {
   #noticeReads = createNoticeReads({ marks: () => this.readMarks, dirty: () => this.readDirty, queue: () => { this.#scheduleReadSync(); this.#scheduleSave() }, moved: () => { this.#scheduleSave(); this.emit('state') } })
   unsent = null
   constructor({ transport, store, selfNode, windowName, isChatVisible = async () => false, isChatWatched = isChatVisible, isActive = () => typeof document === 'undefined' || document.visibilityState !== 'hidden', now = () => Date.now(), log = () => {}, pollMs = 120_000, rosterMs = 60_000, localMs = 2_000, soonGapMs = 1_000, statusPollMs = STATUS_POLL_MS, aliases = [], removedNodes = () => [], backlogAfterMs = 0, stepMs = STEP_MS, hub = null, screen = null, network = null, listPace = null, mailRests = null, saveLimit = { size: byteLength, max: SAVE_BUDGET } }) {
-    const guarded = { ...transport }
+    const guarded = pickMailTransport(transport)
     for (const k of ['list', 'inbox', 'ack', 'sentStatus', 'avatar', 'partnerAvatar', 'history', 'readSync', 'localWindows']) {
       if (typeof transport[k] === 'function') guarded[k] = (...a) => withTimeout(transport[k](...a), k === 'inbox' || k === 'ack' ? stepMs * 2 : k === 'localWindows' ? Math.min(stepMs, 3_000) : stepMs, k)
     }
-    this.listPace = listPace
-    Object.assign(this, { removedNodes, backlogAfterMs, aliases: new Set(aliases), transport: guarded, store, selfNode, windowName, isChatVisible, isChatWatched, isActive, now, log, pollMs, rosterMs, localMs, statusPollMs, stepMs, saveLimit })
+    Object.assign(this, { listPace, removedNodes, backlogAfterMs, aliases: new Set(aliases), transport: guarded, store, selfNode, windowName, isChatVisible, isChatWatched, isActive, now, log, pollMs, rosterMs, localMs, statusPollMs, stepMs, saveLimit })
     this.localSeen = new Set()
     this.localUnlisted = new Set()
     this.cwdOf = new Map()
