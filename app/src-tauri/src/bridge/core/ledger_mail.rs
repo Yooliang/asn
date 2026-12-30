@@ -1,5 +1,5 @@
 use super::*;
-use crate::ledger_desk::{ledger_mark, ledger_read, ledger_replied};
+use crate::ledger_desk::{ledger_mark, ledger_read, ledger_replied, seat_in};
 use crate::ledger_files::Writer;
 use crate::ledger_hand::{ledger_keep, ledger_take, BRIDGE as BY};
 use crate::ledger_pace::RENEW_MS;
@@ -456,8 +456,8 @@ impl Core {
         for f in got["found"].as_array().into_iter().flatten() {
             let (Some(id), Some(room), Some(seq)) = (f["id"].as_str(), f["room"].as_str(), f["seq"].as_i64()) else { continue };
             let Some(p) = self.pending.iter().find(|p| p.id == id) else { continue };
-            let mine = [p.target_id.as_ref().map(|t| format!("p:{t}")), Some(format!("n:{}/{}", self.cfg.node, p.target))];
-            let seat = f["seats"].as_array().into_iter().flatten().find(|s| s["member"].as_str().is_some_and(|m| mine.iter().flatten().any(|k| k == m)));
+            let mine: Vec<String> = p.target_id.as_ref().map(|t| format!("p:{t}")).into_iter().chain([format!("n:{}/{}", self.cfg.node, p.target)]).collect();
+            let seat = seat_in(f, &mine);
             let Some(seat) = seat else {
                 self.log.line(&format!("ledger: id={id} found in room={room} but no seat here is {}, the replied folder decides", p.target));
                 continue;

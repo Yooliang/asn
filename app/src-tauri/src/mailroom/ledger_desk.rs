@@ -267,6 +267,10 @@ fn answered(ledger: &Ledger, member: &str, mail_id: &str, now: i64) -> Answer<Va
     Ok(json!({"ok": true}))
 }
 
+pub(crate) fn seat_in<'a>(found: &'a Value, mine: &[String]) -> Option<&'a Value> {
+    found["seats"].as_array().into_iter().flatten().find(|s| s["member"].as_str().is_some_and(|m| mine.iter().any(|k| k == m)))
+}
+
 pub(crate) fn ledger_replied(ledger: &Ledger, asks: &Value) -> Value {
     flat(replied(ledger, asks))
 }
