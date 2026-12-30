@@ -66,9 +66,16 @@ fn _9044_乙登入時_甲的夥伴寄信_貼群組_附件都用甲的節點_甲�
     assert_eq!(code, 0, "{err}");
     assert!(out.starts_with(&format!("sent id={NEW_ID} to=PC1 from=T/T-視窗甲")), "{out}");
     assert_eq!(b.of("send")[0].json()["from_agent"], "T-視窗甲");
-    let (code, out, err) = go(&f.env, &["send", "--room", uid(1).as_str(), "--body", "大家好"], "");
-    assert_eq!(code, 0, "{out}{err}");
     assert_eq!(keys(&b), [KEY]);
+    let b = Fake::start(|req: &Req, _| match req.action().as_str() {
+        "room_list" => Resp::ok(json!({"rooms": [{"id": "g1", "name": "客服群", "mine": [{"member": "T~T-視窗甲", "read_seq": 2}]}]})),
+        _ => Resp::ok(json!({"seq": 12})),
+    });
+    let f = yi_logged_in(&b.url());
+    note(&f, JIA, DEAD_BRIDGE);
+    let (code, out, err) = go(&f.env, &["send", "--room", "客服群", "--body", "大家好"], "");
+    assert!(code == 0 && out.contains("from=T/T-視窗甲"), "{out}{err}");
+    assert_eq!((b.of("room_post").len(), keys(&b)), (1, vec![KEY.to_string()]));
 }
 
 #[test]

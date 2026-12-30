@@ -383,7 +383,6 @@ fn parse_session(v: &Value) -> Option<Window> {
 
 const MIN_EPOCH_MS: u64 = 100_000_000_000;
 pub const SAME_PROC_TOLERANCE_MS: u64 = 60_000;
-
 pub fn same_process(started_at_ms: u64, created_ms: Option<u64>) -> bool {
     match created_ms {
         Some(c) if started_at_ms >= MIN_EPOCH_MS => c <= started_at_ms.saturating_add(SAME_PROC_TOLERANCE_MS),
@@ -391,6 +390,7 @@ pub fn same_process(started_at_ms: u64, created_ms: Option<u64>) -> bool {
     }
 }
 
+#[cfg(test)]
 pub fn read_sessions(dir: impl Into<crate::claude_dirs::Dirs>, alive: impl Fn(u32) -> bool, exclude_pid: u32, exclude_name: &str) -> Option<Vec<Window>> {
     read_sessions_with(dir, |p, _| alive(p), exclude_pid, exclude_name)
 }

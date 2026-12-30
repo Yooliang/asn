@@ -69,7 +69,7 @@ const count = hits => Object.fromEntries(Object.entries(sources).map(([f, text])
 
 test('讀這台電腦所有視窗的那幾支，只准登記過的地方用', () => {
   const allowed = Object.fromEntries(Object.entries(SEES_ALL).map(([f, [, n]]) => [f, n]))
-  assert.deepEqual(count((_, text) => uses(text)), allowed, '要列視窗或動視窗，改用 read_sessions、read_windows、live、partner_rows（只有現在登入的人開的）；真的要看全部才登記，寫明用途')
+  assert.deepEqual(count((_, text) => uses(text)), allowed, '要列視窗或動視窗，改用 read_sessions_with、read_windows、live、partner_rows（只有現在登入的人開的）；真的要看全部才登記，寫明用途')
 })
 
 test('終端服務裡要列視窗就用 own_rows，直接數整張表的只准現有這些', () => {
