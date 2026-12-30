@@ -1,11 +1,4 @@
-//! 核對轉交對象：收發室 worker 的 SendMessage 要送到哪個視窗，橋事先就知道。
-//! 兩道防線：
-//! 核對抬頭：inflight 檔除了編號與目標，也存橋送出那一封第一行（去掉行尾空白）的 sha256；hook 與 SENT 比對都要求訊息第一行與橋給的完全一樣。
-//! 1. worker 的 PreToolUse hook（`asn-cli forward-gate`）：橋每次送 BRIDGE-FORWARD 前，先把 {編號: 目標} 寫進 worker 資料夾的
-//!    inflight 檔；hook 只認訊息第一行行尾固定格式的 ` id=<編號>`，編號要在 inflight 裡、收件人要等於它的目標才放行，否則 deny。
-//!    hook 自己執行不了（asn-cli 不在、當掉）時 Claude Code 會放行，由 worker.rs 的 SENT 比對兜底。
-//! 2. SENT 以工具呼叫為準（見 worker.rs 的 Parser）。
-//! 這裡放兩邊共用的純函式：行尾編號的解析、inflight 檔的讀寫、hook 的判斷與 log。
+use super::mail::frame;
 use super::mail_id::MailId;
 use crate::hex_lower::sha256_hex;
 use serde_json::{json, Value};
@@ -62,41 +55,30 @@ pub fn no_id_reason(raw: &str) -> String {
     let stripped = strip_frame(raw);
     let head = first_line(stripped);
     if stripped.trim().is_empty() {
-        return "message 是空的，或只有 <<<MAIL／MAIL>>> 外框而中間沒有內容：message 要放外框中間的信件內容，第一行是 [RELAY 來信]…".into();
+        return "message 是空的，或只有 <<<MAIL／MAIL>>> 外框而中間沒有內容：message 要放外框中間的信件內容，第一行是 [RELAY 來信]… 或 [ASN_HEAD]".into();
     }
     if head.starts_with(FRAME_OPEN) {
-        return "第一行不可以是 <<<MAIL，請去掉外框：message 只放 <<<MAIL 與 MAIL>>> 這兩行中間的內容，第一行是 [RELAY 來信]…".into();
+        return "第一行不可以是 <<<MAIL，請去掉外框：message 只放 <<<MAIL 與 MAIL>>> 這兩行中間的內容，第一行是 [RELAY 來信]… 或 [ASN_HEAD]".into();
     }
     if head.starts_with("[BRIDGE-FORWARD") {
-        return "第一行是橋接指令的標頭 [BRIDGE-FORWARD…]，不是信件內容：message 只放 <<<MAIL 與 MAIL>>> 這兩行中間的內容，第一行是 [RELAY 來信]…".into();
+        return "第一行是橋接指令的標頭 [BRIDGE-FORWARD…]，不是信件內容：message 只放 <<<MAIL 與 MAIL>>> 這兩行中間的內容，第一行是 [RELAY 來信]… 或 [ASN_HEAD]".into();
     }
     if stripped != raw {
-        return "已去掉 <<<MAIL／MAIL>>> 外框，但剩下的第一行行尾仍沒有轉交編號（id=…）：message 要是外框中間的內容，第一行 [RELAY 來信]… 一字不改".into();
+        return "已去掉 <<<MAIL／MAIL>>> 外框，但剩下的第一行行尾仍沒有轉交編號（id=…；[ASN_HEAD] 開頭的信看「信件編號：」那一行）：message 要是外框中間的內容，從第一行（[RELAY 來信]… 或 [ASN_HEAD]）起一字不改".into();
     }
-    "訊息第一行行尾沒有轉交編號（id=…）：message 要是 <<<MAIL 與 MAIL>>> 這兩行中間的內容，第一行是 [RELAY 來信]…，一字不改，不要在前面加任何字".into()
+    "訊息第一行行尾沒有轉交編號（id=…；[ASN_HEAD] 開頭的信看「信件編號：」那一行）：message 要是 <<<MAIL 與 MAIL>>> 這兩行中間的內容，第一行是 [RELAY 來信]… 或 [ASN_HEAD]，一字不改，不要在前面加任何字".into()
 }
 
-/// 閘門退回的原因分類（#2146 ③）。連續被擋「同一類」才算同一種原因：退回理由的整串文字裡有編號、收件人名，每次都不一樣，不能拿來比對。
-/// 分類只看這份檔案裡各個退回理由固有的關鍵句；理由改字時，下面 classify_deny 的測試（逐一呼叫 check／no_id_reason）會變紅
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DenyKind {
-    /// 帶了 <<<MAIL／MAIL>>> 外框或橋接指令標頭，或內容只剩外框
     Frame,
-    /// 第一行行尾沒有轉交編號
     NoId,
-    /// 缺少 to 或 message 欄位
     MissingFields,
-    /// recipient 與 to 兩個收件人欄位不一致
     RecipientConflict,
-    /// 收件人填錯
     WrongTo,
-    /// 抬頭（第一行）與橋送出的不一致
     HeadMismatch,
-    /// 轉交編號不在進行中
     NotInFlight,
-    /// 轉交紀錄檔暫時讀不到
     RecordUnreadable,
-    /// 整封核對不一致：模型重打的內容和橋存的原信不同（#2945）
     BodyMismatch,
 }
 
@@ -184,8 +166,21 @@ pub fn trailing_id(first_line: &str) -> Option<String> {
     tail.is_empty().then(|| id.to_ascii_lowercase())
 }
 
-/// 送給 worker 的訊息，第一行行尾一定要有這封的編號（hook 與 SENT 比對都只認行尾）：已經有（來信抬頭本來就有）就不動，沒有就補在行尾
+pub fn letter_id(text: &str) -> Option<String> {
+    match frame::read(text) {
+        Some(f) => f.id,
+        None => trailing_id(first_line(text)),
+    }
+}
+
+pub fn letter_head(text: &str) -> String {
+    frame::head_of(text).unwrap_or_else(|| first_line(text).to_string())
+}
+
 pub fn ensure_head_id(text: &str, id: &str) -> String {
+    if let Some(t) = frame::with_id(text, id) {
+        return t;
+    }
     let (head, rest) = match text.split_once('\n') {
         Some((h, r)) => (h, Some(r)),
         None => (text, None),
@@ -396,9 +391,8 @@ pub fn check(input: &Value, inflight: Option<&crate::key_tables::MailIdTable<Inf
     if call.inconsistent {
         return (Verdict::Deny("recipient 與 to 兩個收件人欄位不一致：請只填 to，值是橋接指令的 to=<session名>".into()), "deny: inconsistent recipient".into());
     }
-    // 模型可能把信件外框（<<<MAIL／MAIL>>>）也帶進 message：先拿掉再判斷；放行時 Replace 本來就換成橋存的原文
     let msg = strip_frame(&call.message);
-    let Some(id) = trailing_id(first_line(msg)) else {
+    let Some(id) = letter_id(msg) else {
         let why = no_id_reason(&call.message);
         let tag = if first_line(msg).starts_with(FRAME_OPEN) { "framed" } else { "no trailing id" };
         return (Verdict::Deny(why), format!("deny: {tag}"));
@@ -413,10 +407,9 @@ pub fn check(input: &Value, inflight: Option<&crate::key_tables::MailIdTable<Inf
     if call.to != item.to {
         return (Verdict::Deny(format!("收件人應為 {}，你填的是 {}：請把 to 改成 {} 再送", item.to, call.to, item.to)), format!("deny id={id}: expected={} actual={}", item.to, call.to));
     }
-    // 核對抬頭：第一行要和橋送出的完全一樣（只容許前後空白與 \r 的差異）；第二行以後不比
     if let Some(h) = &item.head {
-        if &head_hash(first_line(msg)) != h {
-            return (Verdict::Deny("訊息抬頭（第一行）和橋接指令裡的信件第一行不一樣（多了、少了或改了字）：message 的第一行要逐字等於外框中間的第一行 [RELAY 來信]…".into()), format!("deny id={id}: head mismatch"));
+        if &head_hash(&letter_head(msg)) != h {
+            return (Verdict::Deny("訊息抬頭和橋接指令裡的信件抬頭不一樣（多了、少了或改了字）：message 的抬頭（[RELAY 來信]… 那一行，或 [ASN_HEAD] 到 [ASN_HEAD_END]）要逐字等於外框中間的".into()), format!("deny id={id}: head mismatch"));
         }
     }
     if item.body.is_some() {

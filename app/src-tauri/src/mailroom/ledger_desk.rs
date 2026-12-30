@@ -242,6 +242,10 @@ pub(crate) fn ledger_answered(ledger: &Ledger, member: &str, mail_id: &str, now:
     flat(answered(ledger, member, mail_id, now))
 }
 
+fn row_of(room: &Room, mail_id: &str) -> Option<i64> {
+    room.hot.iter().find(|r| is_msg(r) && r["msg"]["legacy_id"] == mail_id).map(seq_of)
+}
+
 fn answered(ledger: &Ledger, member: &str, mail_id: &str, now: i64) -> Answer<Value> {
     for id in ledger.rooms()? {
         let book = json!({"room": id});
@@ -249,7 +253,7 @@ fn answered(ledger: &Ledger, member: &str, mail_id: &str, now: i64) -> Answer<Va
         if room.seat(member).is_err() {
             continue;
         }
-        if let Some(seq) = room.hot.iter().find(|r| is_msg(r) && r["msg"]["legacy_id"] == mail_id).map(seq_of) {
+        if let Some(seq) = row_of(&room, mail_id) {
             let letter = &room.letters(member)[seq.to_string()];
             let bridge_holds = letter["by"] == BRIDGE && letter["end"].is_null();
             drop(room);
@@ -261,6 +265,65 @@ fn answered(ledger: &Ledger, member: &str, mail_id: &str, now: i64) -> Answer<Va
         }
     }
     Ok(json!({"ok": true}))
+}
+
+pub(crate) fn seat_in<'a>(found: &'a Value, mine: &[String]) -> Option<&'a Value> {
+    found["seats"].as_array().into_iter().flatten().find(|s| s["member"].as_str().is_some_and(|m| mine.iter().any(|k| k == m)))
+}
+
+pub(crate) fn ledger_replied(ledger: &Ledger, asks: &Value) -> Value {
+    flat(replied(ledger, asks))
+}
+
+fn replied(ledger: &Ledger, asks: &Value) -> Answer<Value> {
+    let mut places: Vec<(String, String, String, i64)> = Vec::new();
+    let mut lost: Vec<String> = Vec::new();
+    for ask in asks.as_array().into_iter().flatten() {
+        let Some(id) = text(&ask["id"]) else { continue };
+        match (text(&ask["room"]), text(&ask["member"]), ask["seq"].as_i64()) {
+            (Some(room), Some(member), Some(seq)) => places.push((id.to_string(), room.to_string(), member.to_string(), seq)),
+            _ => lost.push(id.to_string()),
+        }
+    }
+    let (mut found, mut unread): (Vec<Value>, Vec<Value>) = (Vec::new(), Vec::new());
+    if !lost.is_empty() {
+        for room_id in ledger.rooms()? {
+            let room = match ledger.room(&json!({"room": room_id}), Access::Look) {
+                Ok(room) => room,
+                Err(why) => {
+                    unread.push(json!({"room": room_id, "why": why}));
+                    continue;
+                }
+            };
+            for id in &lost {
+                let Some(seq) = row_of(&room, id) else { continue };
+                let seats: Vec<Value> = room.seats.keys().filter(|m| !is_person(m)).map(|m| json!({"member": m, "replied": room.letters(m)[seq.to_string()]["replied"] == true})).collect();
+                found.push(json!({"id": id, "room": room_id, "seq": seq, "seats": seats}));
+            }
+        }
+    }
+    places.sort_by(|a, b| a.1.cmp(&b.1));
+    let mut yes: Vec<String> = Vec::new();
+    let mut at = 0;
+    while at < places.len() {
+        let room_id = places[at].1.clone();
+        let end = places[at..].iter().position(|p| p.1 != room_id).map_or(places.len(), |n| at + n);
+        let room = match ledger.room(&json!({"room": room_id}), Access::Look) {
+            Ok(room) => room,
+            Err(why) => {
+                unread.push(json!({"room": room_id, "why": why}));
+                at = end;
+                continue;
+            }
+        };
+        for (id, _, member, seq) in &places[at..end] {
+            if room.seat(member).is_ok() && room.letters(member)[seq.to_string()]["replied"] == true {
+                yes.push(id.clone());
+            }
+        }
+        at = end;
+    }
+    Ok(json!({"ok": true, "replied": yes, "found": found, "unread": unread}))
 }
 
 fn event_of(kind: &str, seq: i64, member: &str, mark: &Value, now: i64) -> Value {

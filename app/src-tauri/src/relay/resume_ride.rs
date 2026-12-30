@@ -18,7 +18,7 @@ impl Relay {
     }
 
     pub(crate) fn roster_may_rest(&self) -> bool {
-        let kept = self.roster_kept_at.lock().unwrap().is_some_and(|at| at.elapsed() < crate::poll_pace::RESUME_EVERY * 2);
+        let kept = self.roster_kept_at.lock().unwrap().is_some_and(|at| at.elapsed() < crate::poll_pace::RESUME_EVERY + super::presence_loop::RIDE_SLACK);
         kept && self.link.polls.watch().is_slow() && self.presence_live_wait().is_some()
     }
 

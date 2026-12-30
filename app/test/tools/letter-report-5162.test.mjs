@@ -176,7 +176,7 @@ test('#5162 舊橋的控制檔沒有要求回報：狀態檔每一次寫的都�
   await w.poll()
   for (const [event, e] of [['turn.start', { turnId: 't1', text }], ['tool.call', reply], ['turn.complete', { turnId: 't1', reason: 'answer', answer: '好' }], ['session.end', {}]]) {
     await w.fire(event, e)
-    assert.deepEqual(Object.keys(d.status()).sort(), ['at', 'control', 'detail', 'plugin', 'sessionId', 'state', 'turnId'], event)
+    assert.deepEqual(Object.keys(d.status()).sort(), ['at', 'control', 'detail', 'mailFormat', 'plugin', 'sessionId', 'state', 'turnId'], event)
   }
 })
 

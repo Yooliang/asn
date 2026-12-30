@@ -1,5 +1,5 @@
-// 開新夥伴：對話框狀態、預設名字、啟動中列、輪詢遠端 launch 結果。
 import { MODEL_CATALOG } from '../launch/model-catalog.mjs'
+import { manualInstallHint } from '../launch/tool-install.mjs'
 import { hasTyped } from '../partner-id.mjs'
 import { OPENING_TEXT } from '../launch/open-wait.mjs'
 import { stuckFromRow, stuckShortOf } from '../launch/stuck-where.mjs'
@@ -110,7 +110,7 @@ export function modelUiRow(catalogItem, tool) {
   return {
     ...catalogItem,
     installed,
-    installHint: tool?.install_blurb ?? tool?.installHint ?? tool?.install_hint ?? '',
+    installHint: (tool && manualInstallHint(catalogItem.toolId ?? catalogItem.id)) || (tool?.install_blurb ?? tool?.installHint ?? tool?.install_hint ?? ''),
     version: tool?.version ?? '',
   }
 }

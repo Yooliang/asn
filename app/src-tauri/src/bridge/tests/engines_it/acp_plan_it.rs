@@ -74,6 +74,10 @@ fn owner_says(n: u32, body: &str) -> Value {
     mail(n, json!({"from_node": "M", "from_agent": "u:3cda66252c34", "to_agent": "小格", "trust": "owner", "sender_display": "擁有者", "body": body, "expects_reply": true}))
 }
 
+fn never_in_room(h: &EH) {
+    assert!(!room_said(h).iter().any(|s| s.contains("授權詢問")), "詢問不貼在群組：{:?}", room_said(h));
+}
+
 async fn asks_first(h: &mut EH, plan: bool) -> Notice {
     named_in_room(h, if plan { "@@PLAN 一、先寫檔\n@@EDIT ok.txt" } else { "@@EDIT ok.txt" });
     h.core.pull_rooms(now()).await;
@@ -81,7 +85,7 @@ async fn asks_first(h: &mut EH, plan: bool) -> Notice {
     let asked = h.notices.lock().unwrap()[0].clone();
     assert_eq!((asked.to_node.as_str(), asked.to_agent.as_deref()), (OWNER_NODE, None), "問的是主人");
     assert!(asked.body.contains("起因：群組「專案群」裡的訊息"), "{}", asked.body);
-    assert!(room_said(h).is_empty(), "詢問不貼在群組");
+    never_in_room(h);
     asked
 }
 
@@ -116,6 +120,7 @@ async fn _8303_主人沒回_照舊不做() {
     h.wait("群組回覆", |h| !room_said(h).is_empty()).await;
     let said = room_said(&h).join("\n");
     assert!(said.contains("edit:denied") && !said.contains("問不到主人"), "{said}");
+    never_in_room(&h);
     assert!(h.notices.lock().unwrap().iter().all(|n| n.to_node == OWNER_NODE), "逾時也只告訴主人");
 }
 

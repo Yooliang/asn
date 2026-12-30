@@ -7,6 +7,7 @@ import { sameAsCurrentName } from '../partner-id.mjs'
 import { BAD_REQUEST_TEXT, OFFLINE_TEXT, hasCjk, isOffline, isSignedOut, msgOf } from '../notice/plain-errors.mjs'
 import { isSuspended } from '../notice/suspended.mjs'
 import { formatCount } from '../i18n/format.mjs'
+import { USAGE_TEXT } from '../usage/usage-model.mjs'
 import { displayDeviceName } from '../device/device-known.mjs'
 import { isValidModelId } from '../launch/model-id.mjs'
 import { t } from '../i18n/t.mjs'
@@ -61,18 +62,16 @@ export const REASON = {
   restartOnlyAcp: '「重開」只用在背景夥伴；一般視窗請用「換班接手」',
   get notWorking() { return t('partner.interrupt_idle') },
   get claudeInterrupt() { return t('partner.interrupt_claude') },
-  get piInterrupt() { return t('partner.interrupt_pi') },
   get newChatWho() { return t('partner.new_chat_who') },
   webRename: '網頁不能改視窗的名字，請在手機或電腦上改',
 }
 const ACP_WHY = {
   resume: '這位背景夥伴在背景執行、沒有視窗，不需要喚醒；要重新啟動請用「重開」',
 }
-export const PI_OPS = ['rename', 'model', 'close']
+export const PI_OPS = ['rename', 'model', 'close', 'interrupt']
 const PI_WHY = {
   info: '這是 pi 視窗，詳情還沒開放',
   handover: '這是 pi 視窗，換班接手還沒開放',
-  get [INTERRUPT_OP]() { return REASON.piInterrupt },
   get [NEW_CHAT_OP]() { return REASON.newChatWho },
   restart: REASON.restartOnlyAcp,
 }
@@ -171,12 +170,16 @@ export function partnerEngine(friend) {
   return 'other'
 }
 
-export const isBackgroundPartner = friend => partnerEngine(friend) === 'acp'
-
 export function cloudSlashRefusal(friend, text) {
   const command = partnerEngine(friend) === 'cloud' ? slashCommandOf(text) : ''
   return command ? t('partner.cloud_no_slash', { command }) : ''
 }
+
+const NO_WINDOW_WHY = Object.freeze({
+  get acp() { return t('partner.no_window_acp') },
+  get cloud() { return t('partner.no_window_cloud') },
+})
+export const noWindowWhy = friend => NO_WINDOW_WHY[partnerEngine(friend)] ?? ''
 
 export function isAiPartner(friend, ctx = {}) {
   const f = friend ?? {}
@@ -222,10 +225,10 @@ function itemReason(key, friend, engine, offline, ctx) {
   if (engine === 'other') return REASON.otherEngine
   const label = OP_LABEL[key]
   if (engine === 'pi') {
-    if (key === 'resume') return offline ? resumeReason(friend, ctx) : REASON.alreadyOnline   // 喚醒（#468）：關掉的 pi 用同一段對話重開
+    if (key === 'resume') return offline ? resumeReason(friend, ctx) : REASON.alreadyOnline
     if (!PI_OPS.includes(key)) return PI_WHY[key]
     if (offline) return `這個 pi 視窗已離線，現在不能「${label}」`
-    return gateReason(key, friend, ctx) || unpairedReason(key, friend, ctx)
+    return gateReason(key, friend, ctx) || unpairedReason(key, friend, ctx) || (key === INTERRUPT_OP && !mayBeWorking(friend) ? REASON.notWorking : '')
   }
   if (engine === 'acp') {
     if (!ACP_OPS.includes(key)) return ACP_WHY[key]
@@ -241,13 +244,8 @@ function itemReason(key, friend, engine, offline, ctx) {
   return gateReason(key, friend, ctx) || unpairedReason(key, friend, ctx)
 }
 
-// 畫面上有這個在線視窗、卻沒有夥伴代號（#2727：剛開不久，電腦還沒和後台對上號）：認人只認代號、不拿名字去送，所以現在不能從手機操作。
-// 真實名單（buildFriends）會把「在線、非程序條目、沒有合法代號」的列丟掉（只進 skipped），所以會走到這裡的只有：
-// 電腦版名單的「啟動中」暫時列（pendingFriend 只在電腦版「新增夥伴」對話框與名單用，手機名單沒有這種列），
-// 以及沒帶 kind、名字是程序名樣子、引擎是 claude 或 pi 的舊程序名條目（手機只有這一種）。手機的主要保護是電腦端退回這一句（NO_RETRY_HEADS）
-// 排在登入、電腦在線、開放遠端管理這些條件之後：那些條件擋住時先講那些
 function unpairedReason(key, friend, ctx) {
-  return ONLINE_OPS.includes(key) && !friend.partnerId ? notPairedYetText(ctx) : ''
+  return (key === INTERRUPT_OP || ONLINE_OPS.includes(key)) && !friend.partnerId ? notPairedYetText(ctx) : ''
 }
 
 function cloudReason(key, friend, offline, ctx) {
@@ -450,9 +448,9 @@ export const NO_PARTNER_WINDOW_HEAD = '找不到這位夥伴的視窗'
 export const NO_PARTNER_ID_HEAD = '找不到這個操作要對哪一位夥伴做'
 export const OUTSIDE_CONFIG_HEAD = '這位是另外設定的'
 export const REMOVE_HALF_HEAD = '這位已經停掉了'
-export const KEY_SHARED_HEAD = '有兩位工作者的設定重複了'
+export const KEY_SHARED_HEAD = '有兩位工作者的設定重複了', KEY_SHARED_HEAD_NEW = KEY_SHARED_HEAD.slice(0, 3) + '背景夥伴' + KEY_SHARED_HEAD.slice(6)
 export const NOT_OPENED_TWICE_HEAD = '新視窗兩次開啟失敗'
-const NO_RETRY_HEADS = [NOT_OPENED_TWICE_HEAD, NO_PARTNER_WINDOW_HEAD, NO_PARTNER_ID_HEAD, OUTSIDE_CONFIG_HEAD, REMOVE_HALF_HEAD, KEY_SHARED_HEAD, NOT_PAIRED_YET_TEXT, NOT_PAIRED_YET_DESKTOP_TEXT]
+const NO_RETRY_HEADS = [NOT_OPENED_TWICE_HEAD, NO_PARTNER_WINDOW_HEAD, NO_PARTNER_ID_HEAD, OUTSIDE_CONFIG_HEAD, REMOVE_HALF_HEAD, KEY_SHARED_HEAD, KEY_SHARED_HEAD_NEW, NOT_PAIRED_YET_TEXT, NOT_PAIRED_YET_DESKTOP_TEXT]
 export const isNoPartnerTarget = detail => { const d = String(detail ?? ''); return NO_RETRY_HEADS.some(h => d.includes(h)) }
 export function isNoRecord(detail) {
   const d = String(detail ?? '').replace(/\s+/g, ' ').trim()
@@ -562,6 +560,7 @@ function contextText(c) {
   if (!Number.isFinite(pct) && Number.isFinite(used) && Number.isFinite(limit) && limit > 0) pct = (used / limit) * 100
   const head = Number.isFinite(pct) ? `已用 ${Math.round(pct)}%` : ''
   const tail = Number.isFinite(used) && Number.isFinite(limit) && limit > 0 ? `${formatCount(used)} / ${formatCount(limit)}` : ''
+  if (!head && !tail && Number.isFinite(used) && used > 0) return USAGE_TEXT.ctxUsedOnly(formatCount(used))
   return head && tail ? `${head}（${tail}）` : head || tail
 }
 const CONTEXT_MISSING_TEXT = '這台沒有回報'
@@ -632,8 +631,8 @@ export function infoRows(result, friend = null) {
     const loaded = modOn != null ? modOn : typeof friend.modLoaded === 'boolean' ? friend.modLoaded : null
     add('Claude 外掛', claudeModText(devMod, loaded))
   } else if (modOn != null) add('ASN 外掛', modOn ? '已安裝' : '沒有安裝')
-  add('上下文用量', contextText(pick(r, 'context', 'context_usage')) || (String(engine ?? '').toLowerCase() === 'claude' ? CONTEXT_MISSING_TEXT : ''))
-  // 收發室自己跑的背景工作者（ACP）另有的欄位
+  const noLimit = friend && friend.contextPct == null && friend.contextLimit == null ? { used: friend.contextUsed } : null
+  add('上下文用量', contextText(pick(r, 'context', 'context_usage')) || contextText(noLimit) || (String(engine ?? '').toLowerCase() === 'claude' ? CONTEXT_MISSING_TEXT : ''))
   const perm = r.permissions && typeof r.permissions === 'object' && !Array.isArray(r.permissions) ? r.permissions : null
   if (perm) {
     const text = ['read', 'write', 'execute', 'network'].filter(k => VERDICT_TEXT[perm[k]]).map(k => `${PERM_LABEL[k]}${VERDICT_TEXT[perm[k]]}`).join('、')

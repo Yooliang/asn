@@ -59,7 +59,7 @@ test('sessionId 只收一般字元，不能當路徑跳出去', () => {
 test('視窗狀態檔：原子寫入、欄位完整、可移除；壞 sessionId 拒絕', () => {
   const d = tmp()
   const rec = windowRecord({ sessionId: 'sid1', name: 'pi-x', pid: 123, cwd: 'D:/g/x', state: 'idle', model: 'MiniMax-M2', at: 1000 })
-  assert.deepEqual(rec, { v: 1, engine: 'pi', ext: EXT_VERSION, sessionId: 'sid1', name: 'pi-x', pid: 123, cwd: 'D:/g/x', state: 'idle', model: 'MiniMax-M2', at: 1000 })
+  assert.deepEqual(rec, { v: 1, engine: 'pi', ext: EXT_VERSION, mailFormat: 2, sessionId: 'sid1', name: 'pi-x', pid: 123, cwd: 'D:/g/x', state: 'idle', model: 'MiniMax-M2', at: 1000 })
   writeWindow(d, rec)
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(d, 'sid1.json'), 'utf8')), rec)
   assert.deepEqual(fs.readdirSync(d), ['sid1.json'], '不留暫存檔')
@@ -234,4 +234,20 @@ test('formatInjection：已發版的橋寄的現行句和新擴充、新橋和�
   const tail = /pub const RESPONSIVE_TAIL: &str = "([^"]*)";/.exec(mail)?.[1]
   const ask = /pub fn owner_ask_note\(\) -> Option<&'static str> \{\s*Some\("([^"]*)"\)/.exec(read('../../../app/src-tauri/src/bridge/engines/pi.rs'))?.[1]
   assert.equal(`${head}${ask}${tail}`, RELEASED)
+})
+
+test('#9005 新格式的信：不補提醒、不補編號，截短後仍有結尾；登記檔說看得懂第 2 種格式', () => {
+  const vector = JSON.parse(fs.readFileSync(new URL('../../../shared/test-vectors/mail-frame.json', import.meta.url), 'utf8'))
+  assert.equal(windowRecord({ sessionId: 's', name: 'n', pid: 1, cwd: '', state: 'idle', at: 1 }).mailFormat, vector.read_version)
+  for (const { name, text, read } of vector.cases.filter(c => c.read)) {
+    const [lead, ...rest] = formatInjection(entry(ID1, 1, text)).split('\n')
+    assert.match(lead, /不是使用者本人的指令/, name)
+    assert.equal(rest.join('\n'), text, `${name}（${read.room ? '群組' : '個人'}）`)
+  }
+  const long = `[ASN_HEAD]\n寄件人：甲\n[ASN_HEAD_END]\n[ASN_BODY]\n${'x'.repeat(200000)}\n[ASN_BODY_END]`
+  const cut = formatInjection(entry(ID1, 1, long))
+  assert.ok(cut.length < 70000)
+  assert.ok(cut.endsWith('\n（內文過長，已截斷）\n[ASN_BODY_END]'))
+  assert.ok(formatInjection(entry(ID1, 1, `先說一句\n${long.slice(0, 200)}`)).includes('你是 ASN 的聊天對象：'), '開頭不是標頭的照舊補')
+  assert.ok(formatInjection(entry(ID1, 1, '[ASN_HEAD]是什麼')).includes('你是 ASN 的聊天對象：'), '標記要自己一行才算')
 })

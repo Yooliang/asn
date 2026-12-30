@@ -21,7 +21,7 @@ async fn _8683_更新要求第一次沒收到_再給時照做_同一筆只更新
 
 #[tokio::test]
 async fn _8683_重開之前交出的更新要求_不再更新_回報請再按一次() {
-    let (url, seen) = fake_server_with(200, r#"{"ok":true,"update_requested":true,"update_request":{"id":"18","again":true,"taken_sec":1200}}"#);
+    let (url, seen) = fake_server_with(200, r#"{"ok":true,"update_requested":true,"update_request":{"id":"18","again":true,"taken_sec":86400}}"#);
     let r = std::sync::Arc::new(relay(url));
     let (r2, seen2) = (r.clone(), seen.clone());
     let every = Duration::from_millis(20);
