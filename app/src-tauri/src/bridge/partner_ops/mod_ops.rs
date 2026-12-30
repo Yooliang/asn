@@ -22,7 +22,10 @@ pub(super) fn model_wait_text(wait_ms: u64) -> String {
 }
 
 const EFFORT_MIN_WAIT_MS: u64 = 10_000;
-const EFFORT_NO_REPLY: &str = "視窗的外掛沒有回應，思考強度沒換";
+
+fn effort_no_reply() -> String {
+    crate::i18n::text("zh-Hant", "partner.effort_no_reply", &[])
+}
 
 pub(super) fn effort_left_text(model: Option<&str>, why: &str) -> String {
     model.map_or_else(|| why.to_string(), |m| format!("模型已換成 {m}，但是{why}"))
@@ -415,7 +418,7 @@ impl PartnerOps {
             Some(Ok(())) => return Some(json!({ "ok": true, "newPid": t.pid, "sessionId": t.session_id, "model": model.unwrap_or(""), "effort": level, "manual": "", "via": "plugin" })),
             Some(Err(why)) => why,
             None if model.is_none() => return None,
-            None => EFFORT_NO_REPLY.to_string(),
+            None => effort_no_reply(),
         };
         Some(json!({ "ok": false, "stage": "effort", "reason": effort_left_text(model, &why), "model": model.unwrap_or(""), "manual": "", "closed": false }))
     }
@@ -435,7 +438,7 @@ impl PartnerOps {
             Some(Ok(())) => return ModRes::Done(ok("已由視窗內的外掛完成", Some(switched_result(json!({ "pid": t.pid, "via": "mod" }), model, effort)))),
             Some(Err(why)) => why,
             None if model.is_none() => return ModRes::Fallback,
-            None => EFFORT_NO_REPLY.to_string(),
+            None => effort_no_reply(),
         };
         ModRes::Done(failed(effort_left_text(model, &why)))
     }
