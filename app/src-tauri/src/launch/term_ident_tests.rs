@@ -90,7 +90,7 @@ fn add_row(svc: &Svc, id: &str, host: (u32, Option<u64>, bool), nonce: Option<&s
         engine: String::new(),
         session_id: None,
         exit_nonce: nonce.map(String::from),
-        partner_id: None,
+        partner_id: None, opened_by: None,
     });
 }
 
@@ -342,7 +342,7 @@ fn _2479_l1_終端代號等於term_key_沒建立時間回none() {
         session_id: None,
         mux: true,
         exit_nonce: Some("dddd".into()),
-        partner_id: None,
+        partner_id: None, opened_by: None,
     });
     assert_eq!(svc.row_of_term(&TermId("12:4100:1000".into())), None);
 }
@@ -393,7 +393,7 @@ fn _2479_l1_詳情的終端狀態照程序認列_暫時接不回的列也認得(
         session_id: None,
         mux: true,
         exit_nonce: Some("bbbb".into()),
-        partner_id: None,
+        partner_id: None, opened_by: None,
     });
     let mut os = Fake::default();
     os.host(100, 1000).host(600, 2000);
@@ -430,7 +430,7 @@ fn _2479_看畫面_等確認與暫時接不回的列照程序認到_代號不寫
         session_id: None,
         mux: true,
         exit_nonce: Some(nonce.into()),
-        partner_id: None,
+        partner_id: None, opened_by: None,
     };
     svc.inner.lock().unwrap().parked.push(parked("2", "bbbb"));
     let mut os = Fake::default();
