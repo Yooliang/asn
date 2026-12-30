@@ -258,3 +258,13 @@ async fn _8936_劃掉送不到收發室_要寫記錄() {
     admin.restart("Gemini").unwrap();
     h.wait("寫了記錄", |h| h.log_text().contains("unfinished background work was not noted down") && h.log_text().contains("on=false")).await;
 }
+
+#[tokio::test]
+async fn _8936_當輪讀過結果_後面沒有別的信_也要劃掉() {
+    let (mut h, admin, _dir) = grok().await;
+    h.put_pull(to_agent(1, "Gemini", "@@TOOK 分身")).await;
+    answered(&mut h, &[1]).await;
+    wait_not_busy(&admin, "Gemini").await;
+    settle(&mut h).await;
+    assert_eq!(kept(&h), 0, "{:?}", noted(&h));
+}

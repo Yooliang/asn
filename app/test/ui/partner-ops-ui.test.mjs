@@ -190,7 +190,7 @@ test('三個畫面都用「未知」當初始值，不再寫死 signedIn:false',
 
 test('對話框文字：重開要確認、換班接手依引擎說不同的事（ACP 用回覆寫交接，換一段新的對話）', () => {
   const r = opDialogText('restart', 'Gemini', '家用機', 'acp')
-  assert.equal(r.auto, false); assert.equal(r.title, '重開'); assert.match(r.lead, /內建通道/); assert.match(r.lead, /對話會保留/)
+  assert.equal(r.auto, false); assert.equal(r.title, '重開'); assert.match(r.lead, /在背景執行、沒有視窗/); assert.match(r.lead, /對話會保留/)
   const acp = opDialogText('handover', 'Gemini', '', 'acp')
   assert.ok(acp.points.some(p => /寫成交接/.test(p)) && acp.points.some(p => /寫不出交接就不換/.test(p)))
   assert.equal(acp.title, '換班接手'); assert.equal(acp.ok, '開始換手')
@@ -204,7 +204,7 @@ test('對話框文字：重開要確認、換班接手依引擎說不同的事�
 
 test('內建通道工作者的「切換模型」對話框：說清楚只能選列得出來的、Grok 不重開、Gemini 會短暫重開、忙時不能換、會記下來', () => {
   const t = opDialogText('model', 'Grok', '工作機', 'acp')
-  assert.match(t.lead, /內建通道的工作者換成哪個模型/)
+  assert.match(t.lead, /「Grok」換成哪個模型/)
   assert.equal(t.placeholder, '例如 grok-4.6')
   const all = t.points.join('\n')
   for (const re of [/不在清單裡會被拒絕/, /Grok 直接換，不會重開/, /Gemini 會帶同一段對話短暫重開/, /正在處理信件時不能換/, /重開 ASN 也照新的模型/]) assert.match(all, re)
@@ -217,7 +217,7 @@ test('內建通道的「關閉視窗」對話框（#5890）：跟一般視窗同
   assert.equal(t.title, '關閉視窗')
   assert.equal(t.ok, '關閉視窗')
   assert.equal(opDialogText('close', '小文', '工作機', 'claude').title, '關閉視窗')
-  assert.match(t.lead, /結束它的程序/)
+  assert.match(t.lead, /在背景執行、沒有視窗/)
   assert.match(t.lead, /重啟 ASN 後會恢復/)
   assert.doesNotMatch(t.lead, /管理者/, '客戶端軟體沒有管理者可找')
   assert.doesNotMatch(fs.readFileSync(new URL('../../ui/themes/base/style.css', import.meta.url), 'utf8'), /\.aero-btn/)

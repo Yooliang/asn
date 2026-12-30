@@ -18,7 +18,7 @@ async function open({ reply, log = [], who = friend(), height = 300, tall = 0 })
   const m = mountComponent(ChatPane, V => (props = V.reactive({ friend: who, log, active: true, noBar: true, loadOlder: async id => { asked.push(id); return reply(props) } })))
   Object.defineProperty(m.find('.msgs'), 'clientHeight', { configurable: true, get: () => (typeof height === 'function' ? height() : height) })
   if (tall) Object.defineProperty(m.find('.msgs'), 'scrollHeight', { configurable: true, get: () => tall })
-  const settle = async () => { for (let i = 0; i < 10; i++) { await new Promise(r => setTimeout(r)); await m.nextTick() } }
+  const settle = async () => { for (let i = 0; i < 10; i++) { await new Promise(r => setImmediate(r)); await m.nextTick() } }
   await settle()
   const scroll = async () => { m.find('.msgs').scrollTop = 0; await m.trigger(m.find('.msgs'), 'scroll'); await settle() }
   return { m, props, asked, settle, scroll, text: () => m.find('.msgs').textContent, retry: () => m.find('.msgs .asn-status-retry') }
