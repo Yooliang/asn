@@ -167,7 +167,7 @@ test('對照表自身一致：每個狀態都有字、都有圓點樣式；各�
   for (const [k, v] of Object.entries(SCREEN_STATUS)) assert.ok(v.label && v.plate, k)
   for (const [raw, v] of Object.entries(RAW_STATUS)) assert.ok(SCREEN_STATUS[v.to] && v.text, raw)
   const css = rd('themes/base/style.css')
-  for (const k of Object.keys(SCREEN_STATUS)) assert.ok(css.includes(`.dp.st-${k}`), `style.css 少了 .dp.st-${k}`)
+  for (const [k, v] of Object.entries(SCREEN_STATUS)) assert.ok(css.includes(`.dp.st-${v.look ?? k}`), `style.css 少了 .dp.st-${v.look ?? k}（${k}）`)
   assert.ok(Object.keys(SCREEN_STATUS).includes('login-required') && Object.keys(SCREEN_STATUS).includes('quota') && Object.keys(SCREEN_STATUS).includes('unknown'))
   assert.doesNotMatch(jsSource('ui/lib/chat/chatpane.mjs'), /const STATUS = \{/)
   assert.doesNotMatch(rd('lib/chat/actionbar.mjs'), /const PLATE_STATUS = \{/)

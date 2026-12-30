@@ -69,19 +69,17 @@ fn encode_png(img: &image::RgbaImage) -> Result<Vec<u8>, String> {
     Ok(out)
 }
 
-/// 原檔位元組 → 可上傳的 data URL（png、96×96，太大再縮）。錯誤是給人看的中文
 pub fn process(bytes: &[u8]) -> Result<String, String> {
     if bytes.len() as u64 > MAX_FILE_BYTES {
         return Err(format!("圖檔太大了（上限 {} MB）", MAX_FILE_BYTES / 1024 / 1024));
     }
     let fmt = sniff(bytes).ok_or("只收 png、jpg、webp 圖片（不收 SVG、GIF 或其他格式）")?;
-    let mut reader = ImageReader::with_format(Cursor::new(bytes), fmt);
+    let reader = ImageReader::with_format(Cursor::new(bytes), fmt);
     let mut limits = Limits::default();
     limits.max_image_width = Some(MAX_SIDE);
     limits.max_image_height = Some(MAX_SIDE);
     limits.max_alloc = Some(MAX_ALLOC);
-    reader.limits(limits);
-    let img = reader.decode().map_err(|e| format!("讀不了這張圖（損壞、太大或格式不支援）：{e}"))?.to_rgba8();
+    let img = super::photo::decode_oriented(reader, limits).map_err(|e| format!("讀不了這張圖（損壞、太大或格式不支援）：{e}"))?.to_rgba8();
     let (w, h) = img.dimensions();
     if w == 0 || h == 0 {
         return Err("圖片是空的".into());
@@ -195,6 +193,33 @@ mod tests {
         let mut webp = Vec::new();
         image::codecs::webp::WebPEncoder::new_lossless(&mut webp).write_image(image::DynamicImage::ImageRgb8(rgb).to_rgba8().as_raw(), 200, 150, image::ExtendedColorType::Rgba8).unwrap();
         assert!(process(&webp).is_ok(), "webp");
+    }
+
+    #[test]
+    fn 手機直拍_jpeg_照_exif_方向轉正再裁() {
+        let rgb = image::RgbImage::from_fn(200, 100, |x, _| if x < 100 { image::Rgb([255, 0, 0]) } else { image::Rgb([0, 0, 255]) });
+        let mut jpg = Vec::new();
+        image::codecs::jpeg::JpegEncoder::new(&mut jpg).encode_image(&rgb).unwrap();
+        let mut exif = b"Exif\0\0II*\0\x08\0\0\0\x01\0\x12\x01\x03\0\x01\0\0\0\x06\0\0\0\0\0\0\0".to_vec();
+        let mut seg = vec![0xff, 0xe1];
+        seg.extend_from_slice(&((exif.len() + 2) as u16).to_be_bytes());
+        seg.append(&mut exif);
+        let mut turned = jpg[..2].to_vec();
+        turned.extend_from_slice(&seg);
+        turned.extend_from_slice(&jpg[2..]);
+        let img = decode_url(&process(&turned).unwrap()).to_rgba8();
+        let (top, bottom) = (img.get_pixel(48, 10), img.get_pixel(48, 86));
+        assert!(top[0] > 150 && top[2] < 100, "轉正後上半要是原圖左半的紅：{top:?}");
+        assert!(bottom[2] > 150 && bottom[0] < 100, "轉正後下半要是原圖右半的藍：{bottom:?}");
+    }
+
+    #[test]
+    fn 檔案小但解碼後超過記憶體上限也被擋() {
+        let img = image::ImageBuffer::<image::Rgba<u16>, _>::from_pixel(4096, 2100, image::Rgba([0, 0, 0, 0]));
+        let mut png = Vec::new();
+        image::DynamicImage::ImageRgba16(img).write_with_encoder(PngEncoder::new_with_quality(&mut png, CompressionType::Fast, FilterType::NoFilter)).unwrap();
+        assert!((png.len() as u64) < MAX_FILE_BYTES, "原檔要小：{}", png.len());
+        assert!(process(&png).unwrap_err().contains("讀不了這張圖"));
     }
 
     #[test]

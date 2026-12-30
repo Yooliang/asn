@@ -370,6 +370,29 @@ async fn _5162_重開之後才發現已經退出_沒做完的不再列() {
 }
 
 #[tokio::test]
+async fn _5162_夥伴離開群組_只剩本人_沒做完的不再列() {
+    let w = World::start().on(&[]);
+    w.team(json!([{ "member": KEY, "read_seq": 0 }]), vec![]);
+    let mut h = Host::opened(&w).await;
+    w.team(json!([{ "member": KEY, "read_seq": 0 }]), vec![mention(1, &["T-收件匣"])]);
+    h.round(&w).await.1.unwrap();
+    assert_eq!(h.open(), ["群組第1則"]);
+    w.team(json!([{ "member": "~u:0123456789ab", "read_seq": 0 }]), vec![mention(1, &[])]);
+    h.round(&w).await.1.unwrap();
+    assert!(h.open().is_empty());
+}
+
+#[tokio::test]
+async fn _5162_只有本人的群組_每一輪都不替它建帳本() {
+    let w = World::start().on(&[]);
+    w.team(json!([{ "member": "~u:0123456789ab", "read_seq": 0 }]), vec![mention(1, &[])]);
+    let mut h = Host::opened(&w).await;
+    h.round(&w).await.1.unwrap();
+    h.round(&w).await.1.unwrap();
+    assert!(!h.home.join("ledger/rooms").join(format!("{TEAM}.state.json")).exists());
+}
+
+#[tokio::test]
 async fn _5162_四次都沒做完_跟寄件人說一次() {
     let w = World::start().on(&[(ME, "T-收件匣")]);
     let mut h = Host::opened(&w).await;

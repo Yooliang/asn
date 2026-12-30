@@ -1,0 +1,17 @@
+Extra hard blocks
+ none suggested
+
+Notes
+   · Org repo split (top 50 by pushedAt) was used
+posture available
+   · Sibling repo docs via gh were NOT used
+entries were adopted
+   · No labels found for: Organization, Source control, Trusted cloud buckets
+Host containment, Trusted cloud buckets
+CLIs
+   · Existing auto-mode settings section was empty
+
+❯ Looks good — save it
+  Discard and exit
+↑ 36 more lines
+enter to confirm · esc to cancel

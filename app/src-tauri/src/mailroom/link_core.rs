@@ -2,6 +2,7 @@ use serde_json::{json, Value};
 use std::collections::BTreeMap;
 
 pub(crate) const LINK_VERSION: i64 = 1;
+pub(crate) const LINK_NEWS_LEVEL: i64 = 1;
 pub(crate) const LINK_CLOSE_REPLACED: i64 = 4409;
 pub(crate) const LINK_CLOSE_VERSION: i64 = 4426;
 const TOO_OLD: &str = "too_old";
@@ -87,6 +88,13 @@ impl LinkCore {
 
     pub(crate) fn with_hello(mut self, kind: &str, ver: &str) -> LinkCore {
         self.hello = Some(json!({"v": LINK_VERSION, "t": "hello", "kind": kind, "ver": ver}));
+        self
+    }
+
+    pub(crate) fn with_news(mut self, level: i64) -> LinkCore {
+        if let Some(hello) = self.hello.as_mut().filter(|_| level > 0) {
+            hello["news"] = json!(level);
+        }
         self
     }
 
@@ -197,6 +205,10 @@ impl LinkCore {
                 Vec::new()
             }
             Some("ping") => vec![json!({"t": "send", "frame": {"v": LINK_VERSION, "t": "pong"}})],
+            Some("bell") => match frame.get("kind").and_then(Value::as_str).filter(|k| crate::bell::valid_kind(k)) {
+                Some(kind) => vec![json!({"t": "bell", "kind": kind})],
+                None => vec![json!({"t": "bell"})],
+            },
             Some("hello") => vec![json!({"t": "agreed", "v": frame["v"]})],
             Some("fallback") if frame["reason"] == "version" => self.refuse_version(now, frame["why"].as_str().unwrap_or_default()),
             Some("fallback") => {

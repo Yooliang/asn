@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { PACE_CAUGHT, PACE_EVENT, PACE_SLOW, RESUME_MS } from '../../ui/lib/web/web-pace.mjs'
 import { WEB_KINDS, createMarks } from '../../ui/lib/web/web-resume.mjs'
+import { BELL_EVENT } from '../../ui/lib/web/web-bell.mjs'
 import { linkWorld, settle } from '../helpers/web-link-rig.mjs'
 
 const MIN = 60_000
@@ -29,11 +30,13 @@ async function open(t, options, tabs = 1) {
   const w = linkWorld(options)
   t.after(() => w.end())
   w.paces = []
+  w.rings = []
   for (let i = 0; i < tabs; i += 1) {
     const tab = w.tab()
     const mine = []
     w.paces.push(mine)
     void tab.host.listen(PACE_EVENT, p => mine.push(p))
+    void tab.host.listen(BELL_EVENT, p => w.rings.push(p))
     await settle()
   }
   await w.sockets[0].accept()
@@ -146,4 +149,44 @@ test('#8823 網頁：跟著放慢的分頁接手連線，第一次補漏失敗�
   await settle()
   await w.pass(3 * MIN)
   assert.equal(w.paces[1].filter(p => p.mail_ms > 0).at(-1)?.resume_ms, undefined, '沒補成就不帶十分鐘補漏')
+})
+
+test('#8823 網頁：十分鐘補漏失敗，原文寫進 log、畫面馬上回原節奏；好了再接住', async t => {
+  let fail = false
+  const w = await open(t, { api: backendOf({ ...ALL }, { fail: () => fail }).api })
+  await w.pass(2 * MIN)
+  assert.deepEqual(w.paces[0].filter(p => p.mail_ms > 0).at(-1), PACE_CAUGHT)
+  fail = true
+  await w.pass(RESUME_MS + MIN)
+  assert.ok(w.logs.some(l => l.includes('常駐連線補漏失敗')), w.logs.join('\n'))
+  assert.deepEqual(w.paces[0].filter(p => p.mail_ms > 0).at(-1), PACE_SLOW, '補漏失敗就不帶十分鐘補漏')
+  fail = false
+  await w.pass(RESUME_MS + MIN)
+  assert.deepEqual(w.paces[0].filter(p => p.mail_ms > 0).at(-1), PACE_CAUGHT, '補漏好了再接住')
+})
+
+test('#8823 網頁：連線一接上的第一次補漏就失敗，原文寫進 log，畫面照原節奏，不看補漏', async t => {
+  const w = await open(t, { api: backendOf({ ...ALL }, { fail: () => true }).api })
+  await w.pass(2 * MIN)
+  assert.ok(w.logs.some(l => l.includes('常駐連線補漏失敗')), w.logs.join('\n'))
+  assert.ok(w.paces[0].length > 0, '畫面有收到節奏')
+  assert.ok(w.paces[0].every(p => p.resume_ms === undefined), '沒補成就不看補漏')
+  assert.ok(w.rings.some(p => p?.kind === null), `補漏沒補成，叫畫面照原本的方式全部拉一次：${JSON.stringify(w.rings)}`)
+})
+
+test('#8823 雲端代理用同一份節奏：不傳 freshKinds、不叫 caught，放慢時照舊十分鐘收信，不會跟著網頁變兩小時', async () => {
+  const { createLinkPace, PACE_SLOW: SLOW } = await import('../../ui/lib/link/link-line.mjs')
+  assert.equal(SLOW.mail_ms, 10 * MIN)
+  let now = 0
+  const shown = []
+  const told = []
+  const pace = createLinkPace({ steadyMs: MIN, now: () => now, show: p => shown.push(p), tell: p => told.push(p) })
+  const pong = () => { pace.sent({ t: 'ping' }); pace.heard({ t: 'pong' }) }
+  pace.ready()
+  for (let i = 0; i < 6; i += 1) { now += 30_000; pong() }
+  assert.deepEqual(shown.at(-1), SLOW, '放慢時是十分鐘')
+  assert.ok([...shown, ...told].every(p => p.resume_ms === undefined && p.changed === undefined), '沒有補漏就不帶兩小時、不叫重抓')
+  now += HOUR
+  for (let i = 0; i < 4; i += 1) { now += 30_000; pong() }
+  assert.ok(shown.filter(p => p.mail_ms !== undefined).every(p => p.mail_ms === null || p.mail_ms === 10 * MIN), JSON.stringify(shown))
 })

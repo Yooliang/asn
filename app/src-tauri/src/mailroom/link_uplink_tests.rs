@@ -296,6 +296,17 @@ fn _6205_能不能重送_吃後台那一份清單() {
         body[key.as_str().unwrap()] = json!("");
         assert!(!of(action, body), "{action} 空的鍵不算");
     }
+    for (action, keys) in table["unless"].as_object().unwrap() {
+        for key in keys.as_array().unwrap() {
+            let mut body = json!({ "marks": {} });
+            body[key.as_str().unwrap()] = json!(null);
+            assert!(of(action, body.clone()), "{action} {key} 沒帶");
+            for sent in [json!([]), json!(false), json!(0)] {
+                body[key.as_str().unwrap()] = sent;
+                assert!(!of(action, body.clone()), "{action} 帶了 {key} 會寫東西");
+            }
+        }
+    }
     for since in [json!("abc"), json!(" 0"), json!(-1), json!(1.5), json!("1234567890123456"), json!(null)] {
         assert!(!of("room_read", json!({ "since": since })), "{since}");
     }
@@ -319,4 +330,133 @@ async fn _6205_逾時那一刻就先關門_下一個請求直接改走原本的�
     assert!(!door.is_open(), "回報逾時的時候門還開著");
     let next = tokio::time::timeout(Duration::from_millis(500), door.ask("inbox", None, None, Duration::from_secs(10))).await;
     assert!(matches!(next, Ok(Answer::Https)), "下一個請求還在等連線");
+}
+
+fn shown(a: Answer) -> Value {
+    match a {
+        Answer::Https => json!("https"),
+        Answer::Lost => json!("lost"),
+        Answer::Done(status, v) => json!([status, v]),
+    }
+}
+
+fn lent(rig: &Rig, base: &str) -> crate::link_uplink::LentDoor {
+    crate::link_uplink::LentDoor { door: rig.relay.link.door.clone(), base: base.to_string() }
+}
+
+#[tokio::test]
+async fn 帳號層_連線接通時先走連線_帶本人簽章_回應原樣交回() {
+    let mut s = uplink(|r| match r["a"].as_str() {
+        Some("account_chat_pins") => done(r, 400, json!({"error": "rate_limited"})),
+        _ => done(r, 200, json!({"prefs": r["b"]["prefs"]})),
+    })
+    .await;
+    let rig = rig(&s.base, both(), pace());
+    ready(&rig).await;
+    assert!(crate::link_uplink::account_door().is_some(), "開了上行，帳號層要拿得到這條連線");
+    let l = lent(&rig, &s.base);
+    let got = crate::link_uplink::ask_as_owner(Some(&l), &s.base, "user-tok", "account_device_prefs", None, &json!({"prefs": {"order": ["a"]}})).await;
+    assert_eq!(shown(got), json!([200, {"prefs": {"order": ["a"]}}]));
+    let refused = crate::link_uplink::ask_as_owner(Some(&l), &format!("{}/", s.base), "user-tok", "account_chat_pins", None, &json!({"pins": []})).await;
+    assert_eq!(shown(refused), json!([400, {"error": "rate_limited"}]));
+    let got = sent(&mut s);
+    assert!(got.https.is_empty(), "{got:?}");
+    assert_eq!(got.link.iter().map(|r| (r["a"].clone(), r["s"].clone())).collect::<Vec<_>>(), [(json!("account_device_prefs"), json!("user-tok")), (json!("account_chat_pins"), json!("user-tok"))]);
+}
+
+#[tokio::test]
+async fn 帳號層_後台說只准走一般請求_要帶節點金鑰_沒有憑證_連線沒接通_不是同一個後台_都照舊走一般請求() {
+    let mut s = uplink(|r| match r["a"].as_str() {
+        Some("cloud_node_create") => done(r, 403, json!({"error": "https_only"})),
+        _ => done(r, 200, json!({"via": "link"})),
+    })
+    .await;
+    let rig = rig(&s.base, both(), pace());
+    ready(&rig).await;
+    let l = lent(&rig, &s.base);
+    let body = json!({});
+    assert_eq!(shown(crate::link_uplink::ask_as_owner(Some(&l), &s.base, "user-tok", "cloud_node_create", None, &body).await), json!("https"));
+    assert_eq!(sent(&mut s).link.len(), 1);
+    let closed = crate::link_uplink::LentDoor { door: Arc::new(Door::default()), base: s.base.clone() };
+    let other = "http://127.0.0.1:9/relay".to_string();
+    for (who, url, token, key) in [(Some(&l), &s.base, "user-tok", Some("node-key")), (Some(&l), &s.base, "", None), (Some(&closed), &s.base, "user-tok", None), (None, &s.base, "user-tok", None), (Some(&l), &other, "user-tok", None)] {
+        assert_eq!(shown(crate::link_uplink::ask_as_owner(who, url, token, "account_settings", key, &body).await), json!("https"), "{url} {token:?} {key:?}");
+    }
+    assert!(sent(&mut s).link.is_empty(), "這幾種都不該從連線送");
+    assert_eq!(shown(crate::link_uplink::ask_as_owner(Some(&l), &s.base, "user-tok", "account_settings", None, &body).await), json!([200, {"via": "link"}]));
+}
+
+#[cfg(feature = "gui")]
+#[tokio::test]
+async fn 帳號層_正式出口_連線有回答照原本的對法_只准一般請求的改走一般請求() {
+    let mut s = uplink(|r| match r["a"].as_str() {
+        Some("cloud_node_create") => done(r, 403, json!({"error": "https_only"})),
+        Some("account_chat_pins") => done(r, 400, json!({"error": "rate_limited"})),
+        _ => done(r, 200, json!({"via": "link"})),
+    })
+    .await;
+    let rig = rig(&s.base, both(), pace());
+    ready(&rig).await;
+    let l = lent(&rig, &s.base);
+    let (e, client) = (crate::relay::entry_global(), reqwest::Client::new());
+    let call = |action: &'static str| crate::account::call_via(e, Some(&l), &client, &s.base, "user-tok", action, None, json!({}));
+    assert_eq!(call("account_settings").await.unwrap(), json!({"via": "link"}));
+    let refused = call("account_chat_pins").await.unwrap_err();
+    assert_eq!((refused.code.as_str(), refused.text.as_str()), ("rate_limited", "剛剛更新失敗，請稍候一分鐘再試"));
+    assert_eq!(call("cloud_node_create").await.unwrap(), via_https());
+    let got = sent(&mut s);
+    assert_eq!(got.link.len(), 3);
+    assert_eq!(got.https.iter().map(|h| action_of(h)).collect::<Vec<_>>(), ["cloud_node_create"]);
+    assert!(got.https[0].to_lowercase().contains("authorization: bearer user-tok"), "{}", got.https[0]);
+}
+
+#[cfg(feature = "gui")]
+#[tokio::test]
+async fn 帳號層_正式出口_送出去沒回答_寫入回連不上不重送_能重送的讀改走一般請求() {
+    let mut s = uplink(|_| vec![]).await;
+    let rig = rig(&s.base, both(), quick());
+    ready(&rig).await;
+    let l = lent(&rig, &s.base);
+    let (e, client) = (crate::relay::entry_global(), reqwest::Client::new());
+    let lost = crate::account::call_via(e, Some(&l), &client, &s.base, "user-tok", "account_device_prefs", None, json!({"prefs": {}})).await.unwrap_err();
+    assert_eq!(lost.text, "連不上後台，請檢查網路");
+    assert!(sent(&mut s).https.is_empty(), "沒回答的寫入不改走一般請求重送");
+    ready(&rig).await;
+    let read = crate::account::call_via(e, Some(&crate::link_uplink::LentDoor { door: rig.relay.link.door.clone(), base: s.base.clone() }), &client, &s.base, "user-tok", "cloud_node_list", None, json!({})).await.unwrap();
+    assert_eq!(read, via_https());
+    assert_eq!(sent(&mut s).https.iter().map(|h| action_of(h)).collect::<Vec<_>>(), ["cloud_node_list"]);
+}
+
+#[test]
+fn 帳號層_正式出口_呼叫時帶上借出的連線() {
+    let src = include_str!("../accounts/account.rs").replace("\r\n", "\n");
+    assert!(
+        src.contains("pub async fn call(client: &reqwest::Client, relay_url: &str, token: &str, action: &str, node_key: Option<&str>, body: Value) -> Result<Value, CallErr> {\n    call_via(crate::relay::entry_global(), crate::link_uplink::account_door().as_ref(), client, relay_url, token, action, node_key, body).await\n}"),
+        "帳號層的正式出口要把借出的連線交給 call_via，不然開了上行也全走一般請求"
+    );
+}
+
+#[cfg(feature = "gui")]
+#[test]
+fn 帳號層_正式出口_沒回答與後台出錯時_記錄和錯誤字都不含本人憑證() {
+    let token = "secret-owner-tok-8862";
+    let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+    let (errors, lines) = crate::elog::capture(|| {
+        rt.block_on(async {
+            let s = uplink(|r| match r["a"].as_str() {
+                Some("account_settings") => done(r, 500, json!({"error": "internal"})),
+                _ => vec![],
+            })
+            .await;
+            let rig = rig(&s.base, both(), quick());
+            ready(&rig).await;
+            let (e, client) = (crate::relay::entry_global(), reqwest::Client::new());
+            let failed = crate::account::call_via(e, Some(&lent(&rig, &s.base)), &client, &s.base, token, "account_settings", None, json!({})).await.unwrap_err();
+            let lost = crate::account::call_via(e, Some(&lent(&rig, &s.base)), &client, &s.base, token, "account_device_prefs", None, json!({"prefs": {}})).await.unwrap_err();
+            [lost, failed].map(|e| format!("{} {}", e.code, e.text))
+        })
+    });
+    assert!(lines.iter().any(|l| l.contains("account_settings") && l.contains("500")), "後台出錯記一行：{lines:?}");
+    assert!(lines.iter().any(|l| l.contains("account_device_prefs") && l.contains("no answer")), "沒回答記一行：{lines:?}");
+    assert!(lines.iter().chain(errors.iter()).all(|l| !l.contains(token)), "{lines:?} {errors:?}");
 }

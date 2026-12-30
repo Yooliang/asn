@@ -14,7 +14,7 @@ fn 只有後台說這把金鑰被撤銷才算撤銷() {
         assert!(!key_revoked(&said(401, other)));
     }
     for status in [400, 403, 404, 500, 503] {
-        assert!(!key_revoked(&said(status, gone.clone())), "{status}");
+        assert_eq!(revoked_note(status, &gone), "", "{status}");
     }
 }
 

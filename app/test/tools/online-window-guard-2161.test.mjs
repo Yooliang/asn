@@ -8,6 +8,7 @@ const rdAbs = p => fs.readFileSync(p, 'utf8').replace(/\r\n/g, '\n')
 const BASELINE = '20261122210000'
 
 const ALLOW = {
+  '20261229833000_resume_marks.sql': '換帳號的請求還沒被取走前的有效期，沿用取件函式的 3 分鐘',
   '20261228683100_launch_pending_again.sql': '剛開好的視窗，沿用上一版的 3 分鐘',
   '20261123120000_online_window.sql': 'relay.online_window() 本體，與三處剛開好的視窗',
   '20261125410000_partner_op_close_during_handover.sql': '剛改好名的視窗，沿用上一版的 3 分鐘',

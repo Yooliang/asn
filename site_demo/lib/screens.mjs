@@ -14,6 +14,7 @@ const SAY = {
   look: '想換外觀', accounts: '看登入的 AI 帳號', tasks: '看夥伴正在做的工作', about: '看版本與關於',
   rejected: '無法正常建立：開立被拒絕了',
   invite: '邀請別人加入群組：先定好給對方幾張詢問卡、執行卡', cardSubmit: 'AI 想動手，請你送出執行卡', collab: '別人用你的 AI：預設給幾張卡、誰的卡用完了',
+  members: '成員與設定：看成員、移出別人、改自己邀的人的身分備註',
   stuckTrust: '別台的夥伴在等你按信任這個資料夾', stuckLogin: '別台的夥伴要先登入', stuckUnknown: '別台的夥伴停在一個看不出來的畫面',
   liffList: '協作群組清單：有一個已移出的群組', liffRoom: '從推播的群組網址打開對話', liffNoCard: 'AI 想動手，但執行卡用完了', liffInvite: '收到邀請，打開加入群組頁', liffGone: '網址失效或已被移出：無法使用',
   opened: '可以正常開立：夥伴剛開啟，等它起來', slow: '無法正常建立：等了超過 1 分鐘還沒起來', term: '無法正常建立：打開終端機看它卡在哪',
@@ -114,7 +115,32 @@ export const DEMO_CARD_REQUEST = Object.freeze({ id: '00000000-0000-4000-8000-00
 export const DEMO_CARD_DEFAULTS = Object.freeze({ ask: 10, exec: 3 })
 const GROUP_ACTS = { relay_group: { by: 'action', values: { group_confirm_list: { confirms: [] }, group_card_empty_list: { defaults: DEMO_CARD_DEFAULTS, rows: [] } }, fallback: null } }
 const GROUP_CARD = { relay_room_read: { messages: GROUP_MSGS, last_seq: 2, my_card_requests: [DEMO_CARD_REQUEST] }, android_room_read: { messages: GROUP_MSGS, last_seq: 2, my_card_requests: [DEMO_CARD_REQUEST] } }
-const GROUP_MENU = [...CHAT, { click: '.abtn[data-slot="group"], .mbtn[data-slot="more"], .m-head-more, .m-plate' }, { click: '[role="menuitem"], .m-ops-item', text: '邀請成員' }]
+const groupMenu = text => [...CHAT, { click: '.abtn[data-slot="group"], .mbtn[data-slot="more"], .m-head-more, .m-plate' }, { click: '[role="menuitem"], .m-ops-item', text }]
+const GROUP_MENU = groupMenu('邀請成員')
+const DEMO_MEMBER_ME = 'x:00000000-0000-4000-8000-0000000000a1'
+const DEMO_MEMBER_WANG = 'x:00000000-0000-4000-8000-0000000000a2'
+const DEMO_MEMBER_LIN = 'x:00000000-0000-4000-8000-0000000000a3'
+const DEMO_MEMBER_ROOM = {
+  id: 'g1', name: '測試群', is_host: true, last_seq: 0, created_at: '2026-10-29T00:00:00Z',
+  mine: [{ member: DEMO_MEMBER_ME, unread: 0 }],
+  members: [
+    { key: DEMO_MEMBER_ME, name: '我', label: '我', member_kind: 'human', role: 'owner', mine: true },
+    { key: DEMO_MEMBER_WANG, name: '王小姐', label: '王小姐', member_kind: 'human', role: 'member' },
+    { key: DEMO_MEMBER_LIN, name: '林經理', label: '林經理', member_kind: 'human', role: 'member' },
+    { key: 'P~demo', name: 'demo', label: 'demo', member_kind: 'ai', kind: 'window', mine: true, engine: 'claude', online: true, partner_id: 'p_00000000000000000001' },
+    { key: 'Q~審稿', name: '審稿', label: '審稿', member_kind: 'ai', kind: 'window', mine: false, engine: 'gemini', online: true },
+  ],
+}
+const GROUP_MEMBERS = {
+  relay_rooms: { rooms: [DEMO_MEMBER_ROOM] },
+  relay_group: { by: 'action', values: {
+    group_confirm_list: { confirms: [] },
+    group_note_list: { notes: [
+      { key: DEMO_MEMBER_WANG, name: '王小姐', invited_by_me: true, ai_note: '這位是會計師', cards: [{ partner_id: 'p_00000000000000000001', ai: 'P~demo', name: 'demo', ask: 2, exec: 0 }] },
+      { key: DEMO_MEMBER_LIN, name: '林經理', invited_by_me: false, cards: [] },
+    ] },
+  }, fallback: null },
+}
 const LIFF = { page: 'pages/liff/liff.html', width: 390, height: 760, skin: 'modern', entry: { from: 'liff.js', to: LIFF_DEMO_ENTRY } }
 const LIFF_AT = '2026-12-23T01:00:00Z'
 const LIFF_ROOM = {
@@ -164,6 +190,7 @@ export const SCREENS = Object.freeze([
   { id: 'd-group', title: '群組', states: [
     shot(DESK, 'invite', SAY.invite, { groupTab: true }, [...GROUP_MENU, { wait: '.gs-panel .gs-askcards' }], { ...WITH_PARTNERS, ...GROUP_ACTS }),
     shot(DESK, 'card', SAY.cardSubmit, { groupTab: true }, [...CHAT, { wait: '.m-card-submit .m-card-summary', text: '週報' }], { ...WITH_PARTNERS, ...GROUP_ACTS, ...GROUP_CARD }),
+    shot(DESK, 'members', SAY.members, { groupTab: true }, [...groupMenu('成員與設定'), { wait: '.gs-panel .gs-members', text: '這位是會計師' }], { ...WITH_PARTNERS, ...GROUP_MEMBERS }),
   ] },
   { id: 'd-device', title: '設備詳情', states: [
     shot(DESK, 'list', SAY.devices, D_DEVICES, inSetting('設備', D_DEV_ROW), D_DEVICES_PATCH),
