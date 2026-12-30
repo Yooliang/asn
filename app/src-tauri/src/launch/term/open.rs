@@ -9,6 +9,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         }
         let command = resolve_command(profile, config)?;
         let cwd = authorize_cwd(config, cwd)?;
+        let command = crate::agent_setup::agy_install::launchable(command.as_ref())?.to_string_lossy().into_owned();
         let argv = self.argv_for(profile, command);
         self.open(profile, cwd, &argv, None, &OpenExtra::default()).map(|(id, _)| id)
     }
@@ -21,7 +22,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
     pub(super) fn argv_for(&self, profile: &str, command: String) -> Vec<String> {
         let mut argv = vec![command];
         if let (Some(vendor), Some(f)) = (vendor_adapter::for_asn_terminal(profile), &self.agy_args) {
-            let extra = vendor.terminal_args(f());
+            let extra = vendor.terminal_args(&**f);
             if !extra.iter().any(|a| a.chars().any(char::is_control)) {
                 argv.extend(extra);
             }

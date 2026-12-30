@@ -1,6 +1,7 @@
 import { AsnButton } from '../core/ui-kit.mjs'
 import { splitQuote } from '../chat/reply-quote.mjs'
 import { t } from '../i18n/t.mjs'
+import { splitChoice } from './ask-choice.mjs'
 
 const HEAD_RE = /^(［[^\s］]+ ([0-9A-F]{4})］)/
 const ANSWERED_RE = /（([0-9A-F]{4})）$/
@@ -19,6 +20,21 @@ export function splitAsk(raw) {
   if (says.length !== VERDICTS.length || !(mins > 0)) return { text, ask: null }
   const say = Object.fromEntries(VERDICTS.map((k, i) => [k, says[i]]))
   return { text: [lines[0].slice(head.length), ...lines.slice(1, -1), t('chat.ask_expires', { count: mins })].join('\n'), ask: { id, say } }
+}
+
+export function splitPick(raw) {
+  const text = String(raw ?? ''), got = splitChoice(text)
+  if (!got) return { text, ask: null }
+  return { text: got.asked, full: got.full, ask: { labels: got.labels, say: got.labels.map((choice, i) => t('chat.pick_say', { n: i + 1, choice })) } }
+}
+
+export function pickResult(log, m, ask) {
+  const later = log.slice(log.indexOf(m) + 1)
+  const next = later.find(x => x?.k === 'me' || (x?.k === 'them' && splitChoice(bodyOf(x))))
+  if (!next) return ''
+  if (next.k === 'them') return t('chat.pick_closed')
+  const said = bodyOf(next), at = ask.labels.findIndex((label, i) => said === ask.say[i] || new RegExp(`(?:^|\\s)${i + 1}[：:]\\s*$`).test(said.endsWith(label) ? said.slice(0, -label.length) : ''))
+  return at < 0 ? t('chat.ask_done_answered') : t('chat.pick_done', { choice: ask.labels[at] })
 }
 
 const saidBy = (list, ask) => VERDICTS.find(k => bodyOf(list.findLast(m => m?.k === 'me' && Object.values(ask.say).includes(bodyOf(m)))) === ask.say[k])
@@ -49,14 +65,17 @@ const DONE = {
 }
 export const askDoneText = result => DONE[result]
 
+const askButtons = () => SHOWN.map(key => ({ key, label: askLabel(key), level: key === 'allow' ? 'primary' : 'secondary' }))
+export const pickButtons = ask => ask.labels.map((label, key) => ({ key, label, level: 'secondary' }))
+
 export const AskReply = {
   name: 'AskReply',
   components: { AsnButton },
-  props: { result: { type: String, default: '' }, disabled: { type: Boolean, default: false } },
+  props: { done: { type: String, default: '' }, disabled: { type: Boolean, default: false }, picks: { type: Array, default: null } },
   emits: ['answer'],
-  setup: () => ({ SHOWN, askLabel, askDoneText, groupLabel: () => t('chat.ask_group') }),
-  template: `<div class="ask-act" v-if="result"><span class="ask-done">{{ askDoneText(result) }}</span></div>
-    <div class="ask-act" v-else role="group" :aria-label="groupLabel()">
-      <asn-button v-for="k in SHOWN" :key="k" :level="k === 'allow' ? 'primary' : 'secondary'" :disabled="disabled" @click="$emit('answer', k)">{{ askLabel(k) }}</asn-button>
+  setup: props => ({ buttons: () => props.picks ?? askButtons(), groupLabel: () => (props.picks ? t('chat.pick_group') : t('chat.ask_group')) }),
+  template: `<div class="ask-act" v-if="done"><span class="ask-done">{{ done }}</span></div>
+    <div class="ask-act" :class="{ 'ask-picks': picks }" v-else role="group" :aria-label="groupLabel()">
+      <asn-button v-for="b in buttons()" :key="b.key" :level="b.level" :disabled="disabled" @click="$emit('answer', b.key)">{{ b.label }}</asn-button>
     </div>`,
 }

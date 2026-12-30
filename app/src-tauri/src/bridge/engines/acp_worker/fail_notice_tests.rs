@@ -13,6 +13,10 @@ fn _問要不要放行_問的就是寄信的人時寫你_問別人時寫是誰()
     assert_eq!(requester_for(Some(&job("PC1", "甲")), &Target { node: "PC1".into(), agent: Some("乙".into()) }), "PC1/甲", "同一台的別位不算同一個人");
     assert_eq!(requester_for(Some(&job("u:abc", "")), &Target { node: "PC1".into(), agent: None }), "u:abc", "沒有視窗名就不留斜線");
     assert_eq!(requester_for(None, &me), "");
+    for text in ["[群組 專案群] trust=member from=甲 #3\n內文".to_string(), crate::bridge::mail::frame::sample("群組來信")] {
+        let room = Job { text, room: true, ..job("", "") };
+        assert_eq!(requester_for(Some(&room), &me), format!("{}專案群」", crate::bridge::engines::acp_approvals::ROOM_FROM));
+    }
     assert!(super::super::acp_approvals::ask_text("G", "AB12", "x", "你", 60_000).contains("起因：你的來信\n"));
 }
 
