@@ -105,6 +105,7 @@
   "codex_mail.no_to": "The recipient (to) is missing",
   "codex_mail.no_tool": "There is no tool called \"{name}\"",
   "codex_mail.not_codex": "Refused: only a Codex window can send messages with this tool",
+  "codex_mail.other_talk": "Not sent: this conversation could not be matched to this window. If a new conversation was started in the window, ask the user to close it and open it again from ASN",
   "codex_mail.outside": "This file is outside your working folder, so it was not sent: {file}",
   "codex_mail.own_only": "This tool can only write to devices and partners in the user's own account",
   "codex_mail.reply_to": "The id of the message you are answering (optional)",

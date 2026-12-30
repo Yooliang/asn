@@ -48,3 +48,23 @@ pub(super) fn talks_per_window(home: &Path, held: &ThreadIdSet) -> Vec<Vec<Held>
 pub(super) fn talks_per_window(_home: &Path, _held: &ThreadIdSet) -> Vec<Vec<Held>> {
     vec![]
 }
+
+#[cfg(target_os = "linux")]
+pub(crate) fn runs_talk(home: &Path, id: &str, pid: u32) -> bool {
+    std::fs::read_to_string("/proc/locks").is_ok_and(|table| lock_owner(&table, home, id).is_some_and(|(owner, _)| owner == pid))
+}
+
+#[cfg(not(target_os = "linux"))]
+pub(crate) fn runs_talk(home: &Path, id: &str, pid: u32) -> bool {
+    crate::bridge::engines::codex_state::held_since_ms(home, id, false).is_some() && opened_with(&crate::launch::switch::RealOs, id, pid)
+}
+
+#[cfg(any(not(target_os = "linux"), test))]
+fn opened_with(os: &dyn crate::launch::switch::Os, id: &str, pid: u32) -> bool {
+    let args = os.cmdline(pid).map(|line| crate::launch::switch::parse_cmdline(&line)).unwrap_or_default();
+    crate::bridge::engines::codex_ops::resume_target(&args).as_deref() == Some(id)
+}
+
+#[cfg(test)]
+#[path = "holder_tests.rs"]
+mod tests;
