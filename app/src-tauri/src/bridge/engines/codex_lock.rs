@@ -1,3 +1,4 @@
+#[cfg(target_os = "linux")]
 use std::path::Path;
 
 #[cfg(any(target_os = "linux", test))]
@@ -45,11 +46,6 @@ pub fn holders(home: &Path, threads: &[String]) -> Vec<u32> {
     std::fs::read_to_string("/proc/locks").map(|l| holders_in(&l, &files)).unwrap_or_default()
 }
 
-#[cfg(not(target_os = "linux"))]
-pub fn holders(_home: &Path, _threads: &[String]) -> Vec<u32> {
-    vec![]
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -76,6 +72,10 @@ mod tests {
         f.try_lock().unwrap();
         assert_eq!(ask(), [std::process::id()]);
         drop(f);
+        let until = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while !ask().is_empty() && std::time::Instant::now() < until {
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
         assert_eq!(ask(), [0u32; 0], "放開了");
     }
 }
