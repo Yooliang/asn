@@ -90,6 +90,8 @@ test('安卓專案：套件名、權限、關閉備份、登入回來的網址�
   const g = (...p) => read('src-tauri', 'gen', 'android', ...p)
   const manifest = g('app', 'src', 'main', 'AndroidManifest.xml')
   assert.deepEqual([...manifest.matchAll(/uses-permission android:name="android\.permission\.(\w+)"/g)].map(m => m[1]).sort(), ['ACCESS_MEDIA_LOCATION', 'INTERNET', 'POST_NOTIFICATIONS', 'RECORD_AUDIO', 'VIBRATE'], '權限只有網路、通知（推播，#797）、震動、麥克風、讀照片拍攝地點（#7020，開關打開才問；另有安裝權限的置換字串）')
+  const configChanges = /android:configChanges="([^"]+)"/.exec(manifest)?.[1].split('|') ?? []
+  for (const change of ['fontScale', 'density']) assert.ok(configChanges.includes(change), `改系統字體或顯示大小不重建畫面，configChanges 要有 ${change}（#9137）`)
   assert.match(g('.gitignore'), /keystore\.properties/)
   const kt = fs.readdirSync(path.join(root, 'src-tauri', 'gen', 'android', 'app', 'src', 'main', 'java', 'tw', 'yooliang', 'asn'))
   assert.ok(kt.includes('MainActivity.kt') && kt.includes('AsnBridge.kt'))
