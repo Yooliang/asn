@@ -46,7 +46,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
     pub(super) fn argv_for(&self, profile: &str, command: String, model: Option<&str>) -> Result<Vec<String>, String> {
         let mut argv = vec![command];
         if let (Some(vendor), Some(f)) = (vendor_adapter::for_asn_terminal(profile), &self.agy_args) {
-            let extra = vendor.terminal_args(f());
+            let extra = vendor.terminal_args(&**f);
             if !extra.iter().any(|a| a.chars().any(char::is_control)) {
                 argv.extend(extra);
             }
@@ -55,7 +55,8 @@ impl<R: Runner, F: Fs> TermService<R, F> {
             if !crate::model_id::valid_model_id(m) {
                 return Err(crate::launch::local::MODEL_BAD.into());
             }
-            argv.extend(vendor_adapter::for_asn_terminal(profile).ok_or(crate::bridge::launcher::MODEL_TERM)?.terminal_model(m));
+            let flag = vendor_adapter::for_asn_terminal(profile).and_then(|v| v.terminal_model_flag()).ok_or(crate::bridge::launcher::MODEL_TERM)?;
+            argv.extend([flag.to_string(), m.to_string()]);
         }
         Ok(argv)
     }

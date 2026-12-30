@@ -8,6 +8,10 @@ impl VendorAdapter for Agy {
         "gemini"
     }
 
+    fn label(&self) -> &'static str {
+        "Gemini"
+    }
+
     fn program(&self) -> &'static str {
         "agy"
     }
@@ -20,15 +24,20 @@ impl VendorAdapter for Agy {
         true
     }
 
-    fn terminal_args(&self, offered: Vec<String>) -> Vec<String> {
+    fn terminal_keeps_exit(&self) -> bool {
+        true
+    }
+
+    fn terminal_args(&self, offered: &dyn Fn() -> Vec<String>) -> Vec<String> {
+        let offered = offered();
         match offered.as_slice() {
             [flag, value] if flag == "--settings" && !value.trim().is_empty() => offered,
             _ => vec![],
         }
     }
 
-    fn terminal_model(&self, model: &str) -> Vec<String> {
-        vec!["--model".to_string(), model.to_string()]
+    fn terminal_model_flag(&self) -> Option<&'static str> {
+        Some("--model")
     }
 
     fn remote_background(&self) -> bool {

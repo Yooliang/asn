@@ -178,3 +178,22 @@ Deno.test("#3867 建立：新欄位有才傳給資料庫；閘門住的請求（
   await handlePermReqAction(plain.deps, me, "perm_req_create", ok, null);
   assertEquals(["p_launch_id" in plain.calls[0].args, "p_ask_kind" in plain.calls[0].args, pushed], [false, false, [ID]]);
 });
+
+Deno.test("#8930 解讀：電腦補在自己建的那一筆，只留認得的欄位；不用使用者簽章", async () => {
+  const reading = { plain: "它要刪檔", options: [{ n: 1, plain: "刪" }, { n: 3, plain: "不刪" }] };
+  const m = mk({ ok: true });
+  const extra = { ...reading, press: 1, options: reading.options.map((o) => ({ ...o, key: "Enter" })) };
+  assertEquals(await handlePermReqAction(m.deps, me, "perm_req_reading", { id: ID, hash: H, reading: extra }, null), { status: 200, body: { ok: true } });
+  assertEquals(m.calls, [{ fn: "asn_relay_perm_req_reading", args: { p_node: me.id, p_id: ID, p_hash: H, p_reading: reading } }]);
+  assertEquals([PERM_REQ_ACTIONS.has("perm_req_reading"), PERM_REQ_SIGNED_ACTIONS.has("perm_req_reading")], [true, false]);
+});
+
+Deno.test("#8930 解讀：格式不對一律不收，不碰資料庫", async () => {
+  const m = mk({ ok: true });
+  const good = { plain: "它要刪檔", options: [{ n: 1, plain: "刪" }] };
+  for (const reading of [null, "x", [], { options: [] }, { ...good, plain: " " }, { ...good, plain: "長".repeat(201) }, { ...good, plain: "a\u001b[31m" }, { ...good, options: null }, { ...good, options: [{ n: 0, plain: "刪" }] }, { ...good, options: [{ n: 1 }] }, { ...good, options: [good.options[0], good.options[0]] }]) {
+    assertEquals((await handlePermReqAction(m.deps, me, "perm_req_reading", { id: ID, hash: H, reading }, null)).status, 400, JSON.stringify(reading)?.slice(0, 60));
+  }
+  for (const bad of [{ id: "x", hash: H }, { id: ID, hash: "x" }]) assertEquals((await handlePermReqAction(m.deps, me, "perm_req_reading", { ...bad, reading: good }, null)).status, 400);
+  assertEquals(m.calls, []);
+});
