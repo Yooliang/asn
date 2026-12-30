@@ -3,7 +3,7 @@ import { sinceMs } from '../core/paced-query.mjs'
 export const ROSTER_BELL_GAP_MS = 30_000
 export const REFRESH_STUCK_MS = 5_000
 
-export const NEWS_KINDS = Object.freeze({ launchers: ['launchers'], device_prefs: ['device_prefs'], chat_pins: ['chat_pins'] })
+export const NEWS_KINDS = Object.freeze({ launchers: ['launchers'], device_prefs: ['device_prefs'], chat_pins: ['chat_pins'], remote_update: ['remote_update'] })
 export const ROOM_SEEN = 'room_seen'
 const newsOf = kind => (Object.hasOwn(NEWS_KINDS, kind) ? NEWS_KINDS[kind] : null)
 
