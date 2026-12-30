@@ -32,7 +32,7 @@ fn speak(cx: &Cx, id: &str, name: Value) {
         let row = json!({"id": id, "thread_name": name, "updated_at": "x"}).to_string() + "\n";
         std::fs::write(&index, std::fs::read_to_string(&index).unwrap() + &row).unwrap();
     }
-    cx.set_state(|s| s["threads"].as_array_mut().unwrap().push(json!({"id": id, "name": name, "cwd": "/proj/a", "path": path.display().to_string(), "updatedAt": 4000, "turns": []})));
+    cx.set_state(|s| s["threads"].as_array_mut().unwrap().push(json!({"id": id, "name": name, "preview": "第一句話", "cwd": "/proj/a", "path": path.display().to_string(), "updatedAt": 4000, "turns": []})));
 }
 
 async fn again(h: &mut EH) -> Vec<Value> {
@@ -153,4 +153,132 @@ async fn _7743_接回視窗開著以後別處才建立的對話_不改它的名�
         assert!(cx.calls().iter().all(|c| c["method"] != "thread/name/set"));
         assert_ne!(partner_of(&h, &other), Some(me));
     }
+}
+
+fn let_go(cx: &Cx, id: &str, held: std::fs::File) {
+    drop(held);
+    std::fs::remove_file(cx.dir.join("codex-home/thread-writer-locks").join(format!("{id}.lock"))).unwrap();
+}
+
+#[tokio::test]
+async fn _7743_還沒講話時_codex_先放掉原本那段_那位還在名單上_講了話照樣跟過去() {
+    let d = tempfile::tempdir().unwrap();
+    let t = ms();
+    let (old, new) = (thread_id(t - 90_000, 13), thread_id(t - 70_000, 14));
+    let cx = codex_fx(d.path(), vec![talk(&old, json!("小寇"))], &[], true, false, &REPLY);
+    let a = hold(&cx, &old, t - 89_000);
+    let mut h = codex_eh(&cx, &[]).await;
+    let me = partner_of(&h, &old).expect("本來就認得");
+    let _b = hold(&cx, &new, t - 70_000);
+    let_go(&cx, &old, a);
+    for _ in 0..2 {
+        let seen = again(&mut h).await;
+        assert_eq!((seen.len(), seen[0]["name"].as_str()), (1, Some("小寇")));
+        assert_eq!(seen[0]["detail"], "視窗裡開了新對話；在那裡講第一句話之前，收不到信");
+        assert_eq!(partner_of(&h, &old), Some(me.clone()));
+    }
+    h.put_pull(to_agent(1, "小寇", "在嗎")).await;
+    h.wait("退信", |h| !h.fr.sent().is_empty()).await;
+    assert!(h.fr.sent()[0]["body"].as_str().unwrap().contains("還沒講第一句話"), "{:?}", h.fr.sent());
+    assert!(cx.queues().is_empty());
+
+    speak(&cx, &new, json!("第一句話"));
+    cx.set_state(|s| s["nameFails"] = json!(true));
+    let seen = again(&mut h).await;
+    assert_eq!((seen.len(), seen[0]["name"].as_str()), (1, Some("小寇")), "名字這一輪改不成，下一輪再試");
+    assert_eq!(partner_of(&h, &old), Some(me.clone()));
+    cx.set_state(|s| s["nameFails"] = json!(false));
+    let seen = again(&mut h).await;
+    assert_eq!((seen.len(), seen[0]["name"].as_str(), &seen[0]["detail"]), (1, Some("小寇"), &Value::Null));
+    assert_eq!((partner_of(&h, &new), partner_of(&h, &old)), (Some(me), None));
+}
+
+#[tokio::test]
+async fn _7743_新對話裡自己取了名字_編號跟過去_名字照本人的() {
+    let d = tempfile::tempdir().unwrap();
+    let t = ms();
+    let (old, new) = (thread_id(t - 9_000, 15), thread_id(t - 3_000, 16));
+    let cx = codex_fx(d.path(), vec![talk(&old, json!("小寇"))], &[], true, false, &REPLY);
+    let _a = hold(&cx, &old, t - 8_000);
+    let mut h = codex_eh(&cx, &[]).await;
+    let me = partner_of(&h, &old).expect("本來就認得");
+    let _b = hold(&cx, &new, t - 3_000);
+    speak(&cx, &new, json!("小美"));
+    let seen = again(&mut h).await;
+    assert_eq!((seen.len(), seen[0]["name"].as_str()), (1, Some("小美")));
+    assert!(cx.calls().iter().all(|c| c["method"] != "thread/name/set"));
+    assert_eq!(partner_of(&h, &new), Some(me));
+}
+
+#[tokio::test]
+async fn _7743_名字改不成時先留在原本那段_不會出現兩位() {
+    let d = tempfile::tempdir().unwrap();
+    let t = ms();
+    let (old, new) = (thread_id(t - 9_000, 17), thread_id(t - 3_000, 18));
+    let cx = codex_fx(d.path(), vec![talk(&old, json!("小寇"))], &[], true, false, &REPLY);
+    let _a = hold(&cx, &old, t - 8_000);
+    let mut h = codex_eh(&cx, &[]).await;
+    let _b = hold(&cx, &new, t - 3_000);
+    speak(&cx, &new, json!("第一句話"));
+    cx.set_state(|s| s["nameFails"] = json!(true));
+    let seen = again(&mut h).await;
+    assert_eq!((seen.len(), seen[0]["name"].as_str()), (1, Some("小寇")));
+    assert!(partner_of(&h, &old).is_some() && partner_of(&h, &new).is_none());
+}
+
+#[tokio::test]
+async fn _7743_換過一次又改了名_再開新對話_帶的是最近那個名字() {
+    let d = tempfile::tempdir().unwrap();
+    let t = ms();
+    let (old, mid, new) = (thread_id(t - 9_000, 19), thread_id(t - 5_000, 20), thread_id(t - 3_000, 21));
+    let cx = codex_fx(d.path(), vec![talk(&old, json!("小寇"))], &[], true, false, &REPLY);
+    let _a = hold(&cx, &old, t - 8_000);
+    let mut h = codex_eh(&cx, &[]).await;
+    let me = partner_of(&h, &old).expect("本來就認得");
+    let _b = hold(&cx, &mid, t - 5_000);
+    speak(&cx, &mid, json!("第一句話"));
+    again(&mut h).await;
+    let index = cx.dir.join("codex-home/session_index.jsonl");
+    std::fs::write(&index, std::fs::read_to_string(&index).unwrap() + &json!({"id": mid, "thread_name": "小花", "updated_at": "x"}).to_string() + "\n").unwrap();
+    let _c = hold(&cx, &new, t - 3_000);
+    speak(&cx, &new, json!("第一句話"));
+    let seen = again(&mut h).await;
+    assert_eq!((seen.len(), seen[0]["name"].as_str()), (1, Some("小花")));
+    assert_eq!(partner_of(&h, &new), Some(me));
+}
+
+#[test]
+fn _7743_替測試握著兩段對話的共用程序() {
+    let Some(dir) = std::env::var_os("ASN_TEST_HOLD_7743") else { return };
+    let files: Vec<_> = std::fs::read_dir(dir).unwrap().flatten().map(|e| std::fs::File::open(e.path()).unwrap()).collect();
+    files.iter().for_each(|f| f.lock().unwrap());
+    println!("held");
+    std::io::stdin().read_line(&mut String::new()).unwrap();
+}
+
+#[tokio::test]
+async fn _7743_共用的背景服務握著好幾段_不當成同一扇視窗換對話() {
+    use std::io::{BufRead, BufReader};
+    let d = tempfile::tempdir().unwrap();
+    let t = ms();
+    let (one, two) = (thread_id(t - 9_000, 22), thread_id(t - 3_000, 23));
+    let cx = codex_fx(d.path(), vec![talk(&one, json!("小寇")), talk(&two, json!("小乙"))], &[], true, false, &REPLY);
+    drop((hold(&cx, &one, t - 8_000), hold(&cx, &two, t - 3_000)));
+    let me = "bridge::tests::engines_it::codex_new_talk_7743_it::_7743_替測試握著兩段對話的共用程序";
+    let mut shared = std::process::Command::new(std::env::current_exe().unwrap())
+        .args([me, "app-server", "--nocapture"])
+        .env("ASN_TEST_HOLD_7743", cx.dir.join("codex-home/thread-writer-locks"))
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut said = BufReader::new(shared.stdout.take().unwrap()).lines().map_while(Result::ok);
+    assert!(said.any(|l| l.contains("held")));
+    let mut h = codex_eh(&cx, &[]).await;
+    let mut names: Vec<_> = again(&mut h).await.iter().map(|a| a["name"].as_str().unwrap().to_string()).collect();
+    names.sort();
+    assert_eq!(names, ["小乙", "小寇"]);
+    drop(shared.stdin.take());
+    said.for_each(drop);
+    shared.wait().unwrap();
 }

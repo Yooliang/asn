@@ -256,6 +256,7 @@ struct Inner {
     queue_tx: Mutex<Option<tokio::sync::mpsc::UnboundedSender<(String, String, String)>>>,
     warned: Mutex<HashSet<String>>,
     parked: Mutex<Vec<mail_hold::Letter>>,
+    seats: Mutex<new_talk::Seats>,
     stopped: AtomicBool,
 }
 
@@ -301,6 +302,7 @@ impl CodexEngine {
             queue_tx: Mutex::new(None),
             warned: Mutex::new(HashSet::new()),
             parked: Mutex::new(vec![]),
+            seats: Mutex::default(),
             stopped: AtomicBool::new(false),
             ctx,
         });
@@ -427,7 +429,7 @@ impl Inner {
         let follow = self.follow_new_talks(&held).await;
         by_id.extend(follow.labels.iter().cloned());
         let mut wins: Vec<(Window, CW)> = vec![];
-        let mut ids: Vec<&String> = held.iter().filter(|id| !follow.behind.contains(id)).collect();
+        let mut ids: Vec<&String> = held.iter().filter(|id| !follow.behind.contains(id)).chain(&follow.let_go).collect();
         ids.sort();
         for id in ids {
             let Some(name) = by_id.get(id) else {
@@ -467,7 +469,7 @@ impl Inner {
                     engine_label: None,
                     no_fallback: false,
                     cwd_label_override: Some(cwd_label(&cwd)),
-                    detail: paused.then_some(PAUSED_DETAIL).or(follow.unspoken.contains(id).then_some(new_talk::unspoken_text())).map(str::to_string),
+                    detail: paused.then_some(PAUSED_DETAIL).or_else(|| follow.note_on(id)).map(str::to_string),
                     context_pct, context_used, context_limit,
                     mod_loaded: false,
                     model: None,
@@ -541,6 +543,9 @@ impl Inner {
             w = seat(&to).unwrap_or(w);
         }
         if !open(&w) {
+            if self.between_talks(&w.thread_id) {
+                return self.fail(&id, crate::i18n::text("zh-Hant", "codex.mail_between", &[("name", &to)]));
+            }
             return self.fail(&id, format!("Codex 視窗「{to}」已關閉"));
         }
         let n = text.chars().count();
