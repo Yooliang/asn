@@ -34,7 +34,7 @@ fn _1917_接回的參數_一律用對話代號_兩種命令形狀都對_使用�
 #[test]
 fn _1917_開著的視窗叫什麼_只列鎖還在的_可以跳過自己那一段() {
     let d = tempfile::tempdir().unwrap();
-    let row = |id: &str, name: &str| json!({ "id": id, "thread_name": name, "updated_at": "x" }).to_string() + "\n";
+    let row = |id: &str, shown: &str| json!({ "id": id, "thread_name": shown, "updated_at": "x" }).to_string() + "\n";
     let gone = "01a2b5d4-2222-7192-893f-f8e5443265ff";
     std::fs::write(d.path().join("session_index.jsonl"), row(T, "小寇") + &row(gone, "關掉的")).unwrap();
     let locks = d.path().join("thread-writer-locks");
