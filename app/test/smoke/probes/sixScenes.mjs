@@ -2,7 +2,7 @@ import { PID, fid } from '../smoke-codes.mjs'
 import { deskMe, storeWithMe } from '../smoke-me.mjs'
 import { BUDDY_ROW_OF_JS, SLEEP_JS, VIS_STRICT_JS } from '../smoke-probe-js.mjs'
 import { STUCK_SCREENS } from '../../../ui/lib/launch/stuck-screens.mjs'
-import { SCREEN_STATUS, stuckNote } from '../../../ui/lib/partner/partner-status.mjs'
+import { SCREEN_STATUS } from '../../../ui/lib/partner/partner-status.mjs'
 
 const NODE = 'P'
 const MIN = 60_000
@@ -11,7 +11,7 @@ const agent = (name, status, more = {}) => ({ name, status, cwd_label: 'asn', en
 
 export const SIX_SCENES = Object.freeze([
   { scene: '有進度', name: '阿進', status: 'busy', note: SCREEN_STATUS.busy.note, hand: false, entry: now => agent('阿進', 'busy', { progress_at: now - 2 * MIN }) },
-  { scene: '久無進度', name: '阿停', status: 'maybe_stuck', note: SCREEN_STATUS.maybe_stuck.note, hand: false, entry: now => agent('阿停', 'busy', { progress_at: now - 14 * MIN }) },
+  { scene: '久無進度', name: '阿停', status: 'busy', note: SCREEN_STATUS.busy.note, hand: false, entry: now => agent('阿停', 'busy', { progress_at: now - 14 * MIN }) },
   { scene: '等核准', name: '阿等', status: 'away', note: SCREEN_STATUS.away.note, hand: true, entry: () => agent('阿等', 'busy', { detail: ASKING }) },
   { scene: '讀取失敗', name: '阿讀', status: 'unknown', note: SCREEN_STATUS.unknown.note, hand: false, entry: now => agent('阿讀', 'unknown', { progress_at: now - 14 * MIN }) },
   { scene: '離線', name: '阿離', status: 'offline', note: SCREEN_STATUS.offline.note, hand: false, entry: () => ({ ...agent('阿離', 'offline'), online: false, cwd_label: null }) },
@@ -24,7 +24,7 @@ export const sixMembers = now => {
 
 const WANT = SIX_SCENES.map(({ scene, name, note, hand }) => ({ scene, name, note, hand }))
 
-export const sixScenesProbeSource = ({ sixScenes }) => `(async () => { try {
+export const sixScenesProbeSource = () => `(async () => { try {
   ${SLEEP_JS}
   ${VIS_STRICT_JS}
   ${BUDDY_ROW_OF_JS}
@@ -39,11 +39,6 @@ export const sixScenesProbeSource = ({ sixScenes }) => `(async () => { try {
     const r = row.getBoundingClientRect();
     if (r.right > W + 0.5 || r.left < -0.5) return { ok: false, why: w.scene + '：那一列超出視窗' };
   }
-  if (${JSON.stringify(sixScenes)} === 'open') {
-    let seen = '';
-    for (let i = 0; i < 60 && !seen.includes(${JSON.stringify(stuckNote)}); i++) { seen = [...document.querySelectorAll('.chatpane')].filter(vis).map(e => e.textContent).join(' '); await sleep(100) }
-    if (!seen.includes(${JSON.stringify(stuckNote)})) return { ok: false, why: '打開久無進度的夥伴，標題下沒有說明' };
-  }
   return { ok: true, why: '寬 ' + W + '：五位夥伴同時在名單上，各顯示各的狀態' };
 } catch (e) { return { ok: false, why: '探測丟出例外：' + (e && e.message) } } })()`
 
@@ -53,7 +48,7 @@ const scene = (kind, size) => ({ name: `list-six-scenes-${size.width}`, page: 'p
 export default {
   key: 'sixScenes',
   kind: '六種夥伴狀態同時在名單上',
-  source: probe => sixScenesProbeSource(probe),
+  source: () => sixScenesProbeSource(),
   scenarios: [scene('open', { width: 1100, height: 720 }), scene('list', { width: 390, height: 780 })],
   table: (scenario, t) => (scenario.state?.sixScenes ? { relay_list: { members: sixMembers(Date.now()) }, store_load: storeWithMe(t, ME[scenario.state.sixScenes]) } : undefined),
 }

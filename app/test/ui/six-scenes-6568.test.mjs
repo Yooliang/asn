@@ -4,7 +4,7 @@ import { mountComponent } from '../helpers/render.mjs'
 import { ASKING, SIX_SCENES, sixMembers } from '../smoke/probes/sixScenes.mjs'
 import { waitTone } from '../../ui/lib/notice/ask-box.mjs'
 import { overlayPresence } from '../../ui/lib/partner/presence-status.mjs'
-import { stuckNote, warnKindOf } from '../../ui/lib/partner/partner-status.mjs'
+import { warnKindOf } from '../../ui/lib/partner/partner-status.mjs'
 import { statusGroupOf } from '../../ui/lib/roster/activity.mjs'
 import { buildFriends } from '../../ui/lib/roster/roster.mjs'
 import { statusNote } from '../../ui/lib/roster/tabs.mjs'
@@ -40,26 +40,26 @@ const check = async (scene, { group, warn, dim = false }) => {
   assert.equal(f.status, want.status)
   assert.ok(row.text.includes(want.note), row.text)
   assert.deepEqual([row.hand, row.dim, statusGroupOf(f), warnKindOf(f.status)], [want.hand, dim, group, warn])
-  assert.equal((await shownChat(f)).includes(stuckNote), scene === '久無進度')
+  assert.ok(![row.text, await shownChat(f)].some(t => t.includes('停住')), '不另外標停住')
   return row
 }
 
-test('#6568 有進度：忙碌，不說可能停住了', () => check('有進度', { group: 'busy', warn: 'status' }))
+test('#6568 有進度：忙碌', () => check('有進度', { group: 'busy', warn: 'status' }))
 
-test('#6568 久無進度：可能停住了，打開對話有一行說可以做什麼', () => check('久無進度', { group: 'busy', warn: 'stuck' }))
+test('#6568 久無進度：照樣是忙碌，不另外標', () => check('久無進度', { group: 'busy', warn: 'status' }))
 
 test('#6568 等核准：舉手、排進待處理；名單的忙閒還是忙碌也一樣', async () => {
   const row = await check('等核准', { group: 'pending', warn: 'status' })
   assert.ok(row.text.includes(ASKING))
 })
 
-test('#6568 讀取失敗：狀態不明，不當成線上、忙碌或停住', async () => {
+test('#6568 讀取失敗：狀態不明，不當成線上或忙碌', async () => {
   await check('讀取失敗', { group: 'idle', warn: null })
   const [m] = sixMembers(NOW), bad = entryIn('讀取失敗')
   for (const status of ['', null, undefined, '沒登記的字']) assert.equal(rowIn(list([{ ...m, agents: [{ ...bad, status }] }]), '讀取失敗').status, 'unknown', String(status))
 })
 
-test('#6568 離線：變灰、寫離線；離線前很久沒進度也不說停住', async () => {
+test('#6568 離線：變灰、寫離線；離線前很久沒進度也一樣', async () => {
   await check('離線', { group: 'offline', warn: 'offline', dim: true })
   const [m] = sixMembers(NOW)
   const gone = { ...m, agents: [], offline_agents: [{ ...entryIn('久無進度'), online: false }] }
@@ -75,6 +75,6 @@ test('#6568 多夥伴同時：各顯示各的；其中一位變了，其他人�
   const changed = friends.filter(f => next.get(f.id).status !== f.status)
   assert.deepEqual(changed.map(f => [f.partnerId, next.get(f.id).status]), [[busy.partnerId, 'online']])
   const later = list(sixMembers(NOW), NOW + 9 * 60_000)
-  assert.deepEqual(friends.filter((f, i) => later[i].status !== f.status).map(f => f.partnerId), [busy.partnerId])
+  assert.deepEqual(later.map(f => f.status), friends.map(f => f.status), '只是時間過去，沒有人變')
   assert.deepEqual(later.map(f => f.partnerId), friends.map(f => f.partnerId))
 })
