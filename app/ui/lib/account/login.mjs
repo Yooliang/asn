@@ -20,8 +20,6 @@ export function phaseText(phase, provider = '', device = '') {
   }
 }
 
-// 登入後綁定的結果 → 登入畫面下一步（#2204）：
-// 綁定成功但自動重新啟動失敗（restart_failed 有字）＝停在「請自己重新開啟」，不能進名單（新金鑰還沒載入，重試也只會回 bound 不重啟）
 export const isArrived = out => out?.state === 'arrived'
 
 export function bindNext(out) {
