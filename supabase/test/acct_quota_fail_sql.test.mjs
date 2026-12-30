@@ -101,7 +101,6 @@ closeAtEnd()
 const T1 = 'aaaaaaaa-0000-0000-0000-000000000001'
 const U1 = '11111111-1111-1111-1111-111111111111'
 
-// stage：'prev'＝改之前（線上現行）；'mig'＝套用本次；'down'＝套用後再回復
 async function setup(stage = 'mig') {
   const steps = [`create role service_role; create role anon; create role authenticated; create schema relay;
     create table relay.tenants(id uuid primary key, owner_user uuid);
