@@ -73,14 +73,11 @@ pub(super) fn open_unix(terminal: Option<Term>, tmp: &Path, title: &str, command
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(sink());
-        let child = RefCell::new(cmd.spawn().map_err(|e| format!("開不起來：{e}"))?);
+        let child = RefCell::new(crate::agent_setup::proc::spawn_retrying_busy(|| cmd.spawn()).map_err(|e| format!("開不起來：{e}"))?);
         let pid = child.borrow().id();
         let code = watch_console_exit(&nonce, &sleep, &|| std::fs::read_to_string(&marker).ok(), &started);
-        // 沒出現就沒有檔可刪
         let _ = std::fs::remove_file(&marker);
         let said = take_output(&output);
-        // 沒有結束標記，但終端程式自己失敗了（例如連不上畫面）：夥伴根本沒跑起來。
-        // 有些終端交給背景服務後立刻正常結束，所以結束碼 0 不算失敗
         if let (None, Some(status)) = (code, exited(&child).filter(|s| !s.success())) {
             term::view_log(&format!("開「{title}」：終端程式 {} 沒開成（結束碼 {}），它的輸出：", t.binary, exit_code(status)));
             for l in term::screen_tail(&said, &nonce) {
@@ -94,9 +91,8 @@ pub(super) fn open_unix(terminal: Option<Term>, tmp: &Path, title: &str, command
     let mut cmd = Command::new(command);
     cmd.no_window().env_clear().envs(super::super::config::child_env()).envs(env.iter().map(|(k, v)| (k, v)));
     cmd.args(args).current_dir(cwd).stdin(Stdio::null()).stdout(sink()).stderr(sink());
-    let child = RefCell::new(cmd.spawn().map_err(|e| format!("開不起來：{e}"))?);
+    let child = RefCell::new(crate::agent_setup::proc::spawn_retrying_busy(|| cmd.spawn()).map_err(|e| format!("開不起來：{e}"))?);
     let pid = child.borrow().id();
-    // 沒有視窗也沒有包裝殼：直接看程序結束了沒，寫成同一種標記交給同一支盯法
     let code = watch_console_exit(&nonce, &sleep, &|| exited(&child).map(|s| exit_marker(&nonce, exit_code(s))), &started);
     let said = take_output(&output);
     match code {
