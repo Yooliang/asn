@@ -1,4 +1,5 @@
 use super::Inner;
+use crate::key_tables::ThreadIdSet;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -24,6 +25,10 @@ pub(super) fn is_held(thread: &str) -> bool {
     HELD.lock().unwrap_or_else(|e| e.into_inner()).iter().any(|t| t == thread)
 }
 
+pub(super) fn being_replaced(open: &ThreadIdSet) -> Vec<String> {
+    HELD.lock().unwrap_or_else(|e| e.into_inner()).iter().filter(|t| !open.contains(*t)).cloned().collect()
+}
+
 impl Inner {
     fn waiting_for(&self, thread: &str) -> bool {
         self.parked.lock().unwrap().iter().any(|l| l.thread == thread)
@@ -34,10 +39,11 @@ impl Inner {
     }
 
     pub(super) fn park(self: &Arc<Self>, letter: Letter) {
-        self.ctx.log(format!("codex: handing over, mail held id={} -> {}", letter.id, letter.to));
+        let told = format!("codex: handing over, mail held id={} -> {}", letter.id, letter.to);
         let thread = letter.thread.clone();
         let first = !self.waiting_for(&thread);
         self.parked.lock().unwrap().push(letter);
+        self.ctx.log(told);
         if !first {
             return;
         }

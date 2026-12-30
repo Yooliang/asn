@@ -52,6 +52,14 @@ impl CodexSide<'_> {
         Ok(())
     }
 
+    fn words_to_start(&self) -> Option<String> {
+        if self.op.op == "handover" {
+            return Some(go_text().to_string());
+        }
+        let note = self.op.note.trim();
+        (!note.is_empty()).then(|| crate::i18n::text("zh-Hant", "codex_handover.user_note", &[("note", &keep_text(note, 1000))]))
+    }
+
     fn seat(&self) -> Seat<'_> {
         Seat { name: &self.op.name, cwd: &self.look.cwd, model: self.look.model.as_deref(), effort: self.look.effort.as_deref() }
     }
@@ -170,7 +178,11 @@ impl HandoverSide for CodexSide<'_> {
             result["reason"] = json!(why);
             NATIVE_TERM_NOTE
         });
-        match desk.say(&new, go_text()) {
+        let said = match self.words_to_start() {
+            Some(words) => desk.say(&new, &words),
+            None => Ok(()),
+        };
+        match said {
             Ok(()) => ok(crate::i18n::text("zh-Hant", "codex_handover.opened", &[("note", note)]), Some(result)),
             Err(_) => ok(crate::i18n::text("zh-Hant", "codex_handover.opened_quiet", &[("note", note)]), Some(result)),
         }
@@ -191,10 +203,6 @@ impl PartnerOps {
             words.push_str(&format!("：{}", path.display()));
         }
         words.push('。');
-        if !op.note.trim().is_empty() {
-            words.push('\n');
-            words.push_str(&crate::i18n::text("zh-Hant", "codex_handover.user_note", &[("note", &keep_text(&op.note, 1000))]));
-        }
         let _held = HeldMail::start(&side);
         side.replace(&partner.id, None, &words)
     }

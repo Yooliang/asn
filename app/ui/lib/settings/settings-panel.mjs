@@ -234,7 +234,7 @@ export const SettingsPanel = {
     const accountLayout = panelLayout
     const loginLostOf = (vendor, a) => accountLoginLost(devRows(vendor, a))
     const acctView = accountViewState()
-    const acctViewBar = computed(() => cat.value === 'accounts')
+    const acctViewBar = computed(() => cat.value === 'accounts' && caps.accountRoster !== false)
     const wallCells = computed(() => quotaWallCells(props.st.myAccounts?.vendors, { loginLostOf }))
     const wallPartners = cell => accountPartners(props.st.myAccounts?.vendors, cell, props.st.devices)
     const cloudSlotOf = (vendor, a) => accountCloudSlot(allDevs.value, vendor, a?.account, a?.usedOn)
@@ -412,7 +412,8 @@ export const SettingsPanel = {
                 <asn-note class="launch-state" v-else>{{ notInstalledText(t.installHint, st.launch.checking) }}</asn-note>
                 <asn-button :disabled="st.launch.checking" @click="act('launch-recheck')">{{ st.launch.checking ? '正在檢查…' : '重新檢查' }}</asn-button>
                 <template #under v-if="t.install">
-                  <div class="launch-install-row" v-if="t.install.showButton"><asn-button level="primary" class="launch-act" @click="act('launch-install-ask', { toolId: t.install.toolId, kind: t.install.liveKind })">{{ t.install.label }}</asn-button></div>
+                  <div class="launch-install-row" v-if="t.install.showButton"><asn-button level="primary" class="launch-act" :disabled="t.install.blocked" @click="act('launch-install-ask', { toolId: t.install.toolId, kind: t.install.liveKind })">{{ t.install.label }}</asn-button></div>
+                  <asn-note class="launch-install-box" v-if="t.install.note">{{ t.install.note }}</asn-note>
                   <asn-confirm class="launch-install-box" v-if="t.install.confirm" :text="t.install.confirm.text" :yes="t.install.confirm.yes" :no="t.install.confirm.no" @yes="act('launch-install-yes')" @no="act('launch-install-no')"></asn-confirm>
                   <asn-status class="launch-install-box" v-if="t.install.running" kind="busy" :text="t.install.running"></asn-status>
                   <asn-status class="launch-install-box" v-if="t.install.result" :kind="t.install.result.ok ? 'ok' : 'fail'" :text="t.install.result.text"></asn-status>

@@ -1,6 +1,10 @@
 pub mod frame;
+pub mod frame_write;
+mod marks;
 mod reply;
 pub mod tips;
+pub use marks::{escape_body, without_marks};
+pub(in crate::bridge) use reply::send_how;
 pub use reply::{reply_cmd, reply_line_for, responsive_note_with, tips_block};
 #[cfg(test)]
 pub use reply::{reply_line, responsive_note_for};
@@ -302,29 +306,6 @@ pub fn hold_late_line(received_ms: u64, auth: bool) -> String {
 pub const BODY_ESCAPE_PREFIX: &str = "（內文）";
 const BODY_ESCAPE_HEADS: [&str; 21] = ["[ASN 提示", "[RELAY 來信]", "[RELAY 寄信]", "[RELAY 回信]", "寄件人：", "【要回信】", "你與收發室的往來記錄在：", "（語音通話：", "你是 ASN 的聊天對象：", "[群組 ", "順位：", super::rooms::CARD_HINT_HEAD, super::rooms::FROM_NOTE_HEAD, QUOTA_LATE_HEAD, AUTH_LATE_HEAD, AWAIT_LATE_HEAD, "[ASN 轉交未帶入內文]", "（收發室提醒）", "（收發室更正）", "（收發室）", super::core::short_fwd::SHORT_LINE];
 
-pub fn escape_body(body: &str) -> String {
-    let mut out = String::with_capacity(body.len());
-    let mut rest = body;
-    loop {
-        let (line, sep, next) = match rest.find(['\n', '\r']) {
-            Some(i) => (&rest[..i], &rest[i..i + 1], Some(&rest[i + 1..])),
-            None => (rest, "", None),
-        };
-        let t = line.trim_start_matches(|c: char| c != '\n' && c != '\r' && c.is_whitespace());
-        if BODY_ESCAPE_HEADS.iter().any(|h| t.starts_with(h)) {
-            out += BODY_ESCAPE_PREFIX;
-        }
-        out += line;
-        out += sep;
-        match next {
-            Some(n) => rest = n,
-            None => break,
-        }
-    }
-    out
-}
-
-/// 視窗代寄抬頭解析結果
 #[derive(Debug, PartialEq)]
 pub struct SendHead {
     pub to_node: String,

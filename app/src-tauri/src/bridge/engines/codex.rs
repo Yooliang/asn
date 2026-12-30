@@ -239,6 +239,7 @@ struct Inner {
     outstanding_max_ms: u64,
     drain_warn_ms: u64,
     max_mail_chars: usize,
+    open_threads: Mutex<Vec<String>>,
     exists_only: bool,
     allow_full_access: bool,
     reply_note: bool,
@@ -291,6 +292,7 @@ impl CodexEngine {
             probe: tokio::sync::Mutex::new(probe::Probe::default()),
             usable: AtomicBool::new(false),
             health: Mutex::new(Health { ok: true, ..Default::default() }),
+            open_threads: Mutex::new(vec![]),
             by_name: Mutex::new(HashMap::new()),
             outstanding: Mutex::new(HashMap::new()),
             saved: Mutex::new(String::new()),
@@ -426,8 +428,11 @@ impl Inner {
         let follow = self.follow_new_talks(&held).await;
         by_id.extend(follow.labels.iter().cloned());
         let mut wins: Vec<(Window, CW)> = vec![];
-        let mut ids: Vec<&String> = held.iter().filter(|id| !follow.behind.contains(id)).chain(&follow.let_go).collect();
+        let replaced = mail_hold::being_replaced(&held);
+        let still_named = replaced.iter().filter(|id| by_id.contains_key(*id));
+        let mut ids: Vec<&String> = held.iter().chain(still_named).filter(|id| !follow.behind.contains(id)).chain(&follow.let_go).collect();
         ids.sort();
+        ids.dedup();
         for id in ids {
             let Some(name) = by_id.get(id) else {
                 self.once(&format!("unnamed-{id}"), format!("有一個開著的 Codex 視窗沒有名字，不列入名單（在那個視窗輸入 /rename 取名）：{}…", id.chars().take(8).collect::<String>()));
@@ -484,7 +489,8 @@ impl Inner {
         for w in wins {
             match best.iter().position(|b| b.0.name == w.0.name) {
                 Some(i) => {
-                    if w.0.updated_at > best[i].0.updated_at {
+                    let rank = |x: &(Window, CW)| (mail_hold::is_held(&x.1.thread_id), x.0.updated_at);
+                    if rank(&w) > rank(&best[i]) {
                         best[i] = w;
                     }
                 }
@@ -512,6 +518,7 @@ impl Inner {
             out.push(w);
         }
         *self.by_name.lock().unwrap() = map;
+        *self.open_threads.lock().unwrap() = out.iter().filter_map(|w| w.session_id.clone()).collect();
         Some(out)
     }
 
@@ -660,6 +667,15 @@ impl Engine for CodexEngine {
     fn id(&self) -> &'static str {
         ENGINE_ID
     }
+    fn holding(&self, id: &str) -> bool {
+        self.i.parked.lock().unwrap().iter().any(|l| l.id == id)
+    }
+    fn window_pids(&self) -> Vec<u32> {
+        let open = self.i.open_threads.lock().unwrap().clone();
+        let mut pids = super::codex_lock::holders(&self.i.home, &open);
+        pids.extend(self.i.seats.lock().unwrap().windows_in(&open));
+        pids
+    }
     fn start(&self) {
         let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<(String, String, String)>();
         *self.i.queue_tx.lock().unwrap() = Some(tx);
@@ -708,82 +724,4 @@ impl Engine for CodexEngine {
 mod group_tests;
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn 版本解析() {
-        assert_eq!(parse_version("codex-cli 0.154.0\n").map(|v| v.3), Some("0.154.0".into()));
-        assert_eq!(parse_version("codex-cli 1.2.30-beta").map(|v| (v.0, v.1, v.2)), Some((1, 2, 30)));
-        assert!(parse_version("沒有版本").is_none());
-    }
-
-    #[test]
-    fn turn_文字與失敗原因() {
-        let t = json!({"status":"completed","completedAt":5,"items":[
-            {"type":"userMessage","content":[{"text":"a"},{"text":"irori-mail:X"}]},
-            {"type":"agentMessage","text":"中間","phase":"commentary"},
-            {"type":"agentMessage","text":" 最終 ","phase":"final_answer"}]});
-        assert!(user_text_of(&t).contains("irori-mail:X"));
-        assert_eq!(reply_text_of(&t), "最終");
-        assert!(!turn_open(&t));
-        assert!(turn_open(&json!({"status":"inProgress","completedAt":null})));
-        assert!(turn_open(&json!({"status":"interrupted"})), "被外部讀到的進行中 turn：completedAt 沒有就算進行中");
-        assert!(turn_failure("甲", &json!({"status":"failed","error":{"codexErrorInfo":"usageLimitExceeded"}})).contains("額度"));
-        assert!(turn_failure("甲", &json!({"status":"failed","error":{"codexErrorInfo":{"unauthorized":{}}}})).contains("登入失效"));
-        assert!(turn_failure("甲", &json!({"status":"interrupted"})).starts_with("甲 收到了，但沒有做完：這一輪被中斷了。"));
-        assert!(turn_failure("甲", &json!({"status":"failed","error":{"message":"boom"}})).contains("boom"));
-    }
-
-    #[test]
-    fn 標記_新名寫入_新舊兩種都認() {
-        assert_eq!(mark_of("U1"), "asn-mail:U1");
-        assert!(has_mark("（asn-mail:U1｜說明）", "U1"), "新標記");
-        assert!(has_mark("（irori-mail:U1）", "U1"), "舊版橋寫的標記要還認得");
-        assert!(!has_mark("（asn-mail:U2）", "U1"));
-    }
-
-    #[test]
-    fn 額度重置提示_相對時間_已過或沒給就不提示() {
-        assert_eq!(reset_text(Some(1_000 + 90 * 60), 1_000), "，約 1 小時 30 分後重置");
-        assert_eq!(reset_text(Some(1_000 + 61), 1_000), "，約 2 分後重置");
-        assert_eq!(reset_text(Some(900), 1_000), "");
-        assert_eq!(reset_text(None, 1_000), "");
-    }
-
-    #[test]
-    fn turns_list_讀不到或格式不對是狀態不明_明確沒有進行中才算閒置_4488() {
-        let open = json!({ "data": [{ "id": "t", "status": "inProgress", "completedAt": null }] });
-        let done = json!({ "data": [{ "id": "t", "status": "completed", "completedAt": 9 }] });
-        assert_eq!(turn_status(&Ok(open), Some(0)), "busy");
-        assert_eq!(turn_status(&Ok(done), Some(0)), "idle");
-        assert_eq!(turn_status(&Ok(json!({ "data": [] })), Some(0)), "idle");
-        assert_eq!(turn_status(&Err("no rollout found".into()), Some(0)), "unknown");
-        assert_eq!(turn_status(&Ok(json!({})), Some(0)), "unknown");
-        assert_eq!(turn_status(&Ok(json!({ "data": null })), Some(0)), "unknown");
-    }
-
-    #[test]
-    fn 名單來源_codex_帶_codex_app_server_claude_以外的其他引擎不帶_4488() {
-        let of = |engine: &str, mod_loaded: bool| {
-            let mut w = crate::bridge::roster::Window::claude("x", None, "", 0, 0, None);
-            w.engine = engine.into();
-            w.mod_loaded = mod_loaded;
-            super::super::state_source_of(&w)
-        };
-        assert_eq!(of(ENGINE_ID, false), Some("codex-app-server"));
-        assert_eq!(of(ENGINE_ID, true), Some("codex-app-server"));
-        for other in ["acp", "pi", "agy", "asn", ""] {
-            assert_eq!(of(other, false), None, "{other}");
-            assert_eq!(of(other, true), None, "{other}");
-        }
-    }
-
-    #[test]
-    fn 找_codex_測試用腳本與指定執行檔() {
-        let env = |v: &[(&str, &str)]| v.iter().map(|(a, b)| (a.to_string(), b.to_string())).collect::<Vec<_>>();
-        assert_eq!(resolve_codex(&env(&[("IRORI_CODEX_SCRIPT", "x.mjs")])), CodexBin { command: "node".into(), pre: vec!["x.mjs".into()] });
-        assert_eq!(resolve_codex(&env(&[("IRORI_CODEX_BIN", "/opt/codex")])), CodexBin { command: "/opt/codex".into(), pre: vec![] });
-        assert_eq!(resolve_codex(&env(&[("PATH", "")])).command, "codex");
-    }
-}
+mod tests;

@@ -18,7 +18,7 @@ export function makeMobileRemoteViewApi({ confirm = challenge => confirmWithToke
     available: node => api.available(node),
     start: async (toNode, partner, machine, opts = {}) => {
       const wanted = wantedOf(opts)
-      const granted = await api.granted(toNode, partner)
+      const granted = await api.granted()
       if (!wanted()) throw cancelled()
       if (granted === true) return api.start(toNode, partner, machine)
       const challenge = await peersApi.token('screen', toNode)
@@ -29,7 +29,6 @@ export function makeMobileRemoteViewApi({ confirm = challenge => confirmWithToke
       if (r === 'no_lock') throw noLock()
       throw cancelled()
     },
-    revoke: () => api.revoke(),
     pause: remoteViewApi.pause,
     stop: remoteViewApi.stop,
   }
@@ -49,7 +48,7 @@ export function makeMobileRemoteInputApi({ confirm = challenge => confirmWithTok
       try { peers = normalizeList(await peersApi.list()) } catch (e) { console.info('[ASN] 認得的電腦讀不到', String(e?.message ?? e)) }
       if (peers && !peers.some(p => p.node === toNode && p.confirmed)) throw Object.assign(new Error(INPUT_NEEDS_CONFIRM_TEXT), { code: 'need_confirm' })
       if (!wanted()) throw cancelled()
-      const granted = await api.granted(toNode, partner)
+      const granted = await api.granted()
       if (!wanted()) throw cancelled()
       if (granted === true) return api.startInput(toNode, partner, machine)
       const challenge = await peersApi.token('input', toNode)

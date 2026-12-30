@@ -1,4 +1,4 @@
-use super::*; mod headless_2863; mod stuck_3786; mod late_3815; mod self_verify_3816; mod claude_same_2498; mod from_note_4404; mod card_cmd_7497; mod take_again_8683;
+use super::*; mod headless_2863; mod stuck_3786; mod late_3815; mod late_restart_7378; mod self_verify_3816; mod claude_same_2498; mod from_note_4404; mod card_cmd_7497; mod take_again_8683;
 use crate::nowin::NoWindow;
 use crate::bridge::launcher::{self, LaunchEnv, Launched, Launcher};
 use crate::bridge::rooms::{room_uuid, ROOM_HINT};
@@ -55,7 +55,7 @@ pub(super) async fn restart(h: &mut H, now: u64) {
 
 #[tokio::test]
 async fn 信帶附件_轉給視窗的文字多一行提示_替代文字行不重複_縮圖不轉交_沒附件的信原樣() {
-    let mut h = harness(&[("T-乙", "idle")]).await;
+    let mut h = frame_mail_it::old_harness(&[("T-乙", "idle")]).await;
     let att = json!({"id": uid(0x50), "kind": "image", "name": "cat.webp", "mime": "image/webp", "bytes": 183422, "width": 1536, "height": 2048, "thumb": "data:image/webp;base64,SECRETTHUMB", "expires_at": "x", "expired": false});
     h.fr.put(mail(1, json!({"body": "〔照片〕cat.webp\n看這隻", "attachments": [att], "expects_reply": false})));
     h.fr.put(mail(2, json!({"expects_reply": false})));
@@ -80,7 +80,7 @@ async fn 信帶附件_轉給視窗的文字多一行提示_替代文字行不重
 
 #[tokio::test]
 async fn 群組_只轉_for_me_點名轉給對的視窗_標頭提示與上下文_回覆以視窗身分貼回_游標不重播() {
-    let mut h = harness(&[("T-視窗甲", "idle"), ("T-甲", "idle")]).await;
+    let mut h = frame_mail_it::old_harness(&[("T-視窗甲", "idle"), ("T-甲", "idle")]).await;
     set_rooms(
         &h,
         vec![room(
@@ -139,7 +139,7 @@ async fn 群組_只轉_for_me_點名轉給對的視窗_標頭提示與上下文_
 
 #[tokio::test]
 async fn 群組_沒有游標且_read_seq_為_0_從最新起算不補播_既有游標檔不重播_視窗不可轉交就略過並推進游標() {
-    let mut h = harness(&[("T-視窗甲", "idle"), ("T-甲", "idle")]).await;
+    let mut h = frame_mail_it::old_harness(&[("T-視窗甲", "idle"), ("T-甲", "idle")]).await;
     std::fs::write(h.work.path().join("rooms-cursor.json"), json!({"R1|T~T-視窗甲": 2}).to_string()).unwrap();
     restart(&mut h, T0).await;
     set_rooms(
@@ -312,7 +312,7 @@ fn room_with(h: &H, msgs: Vec<Value>) {
 
 #[tokio::test]
 async fn 群組順位_第二順位先不轉交_到期才轉_期間不擋其他信_附上延遲期間新到的訊息() {
-    let mut h = harness(&[("T-視窗甲", "idle")]).await;
+    let mut h = frame_mail_it::old_harness(&[("T-視窗甲", "idle")]).await;
     room_with(
         &h,
         vec![
@@ -351,7 +351,7 @@ async fn 群組順位_第二順位先不轉交_到期才轉_期間不擋其他�
 
 #[tokio::test]
 async fn 群組_一輪只交一封_順位延遲到期時_worker_這一輪還沒結束就先不交_做完才交_不算失敗() {
-    let mut h = harness(&[("T-視窗甲", "idle")]).await;
+    let mut h = frame_mail_it::old_harness(&[("T-視窗甲", "idle")]).await;
     h.core.cfg.one_per_turn = true;
     room_with(
         &h,
@@ -999,9 +999,8 @@ async fn 遠端開視窗_取走_開視窗_出現在名單_回報_ok_名單附摘
     let f = fwd(&l.h.said());
     assert_eq!(f.len(), 1);
     assert_eq!((f[0].0.as_str(), f[0].1.as_str()), (uid(7).as_str(), "T-英雄-2"));
-    assert!(f[0].2.starts_with("[RELAY 來信] trust=owner from=PC1/ to=T-英雄-2 id="), "{}", f[0].2);
+    assert!(f[0].2.contains("\n信任等級：owner\n回信位址：PC1/\n收件人：T-英雄-2\n"), "{}", f[0].2);
     assert!(f[0].2.contains("先讀交接檔"));
-    // 名單：新視窗在上面；launcher 摘要有 profile／cwd／上限，沒有指令
     let rosters = l.h.fr.rosters();
     let last = rosters.last().unwrap();
     assert!(last["agents"].as_array().unwrap().iter().any(|a| a["name"] == "T-英雄-2"), "新視窗要出現在名單上");

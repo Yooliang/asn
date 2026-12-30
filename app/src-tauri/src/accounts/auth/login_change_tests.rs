@@ -101,3 +101,29 @@ async fn 登入服務暫時連不上_額度帳本留著() {
     assert!(s.kept() && s.auth.status().signed_in);
     assert_eq!(s.save()["ok"], true);
 }
+
+#[tokio::test]
+async fn 登出_換人登入_被後台拒絕_手機驗過的紀錄都收回_原本要清的照樣清() {
+    for way in ["登出", "換人登入", "被後台拒絕"] {
+        let mut s = seat();
+        let phone = s.home.path().join(crate::consent::MARKER_DIR);
+        std::fs::create_dir_all(&phone).unwrap();
+        s.auth.on_login_change = crate::auth_notice::drop_grant_too(s.auth.on_login_change.take(), s.home.path().to_path_buf());
+        s.read_roster();
+        s.save();
+        std::fs::write(phone.join(crate::consent::GRANT_FILE), "{}").unwrap();
+        match way {
+            "登出" => s.auth.sign_out().unwrap(),
+            "換人登入" => s.auth.set_session(person("OTHER")).unwrap(),
+            _ => s.renew(400, json!({"error_code": "refresh_token_not_found"})).await,
+        }
+        assert!(!phone.join(crate::consent::GRANT_FILE).exists(), "{way}");
+        assert!(!s.kept(), "{way}");
+    }
+}
+
+#[test]
+fn 手機版的登入改變有接上收回驗過的紀錄() {
+    let src = include_str!("../../lib.rs").replace("\r\n", "\n");
+    assert!(src.contains("#[cfg(target_os = \"android\")]\n        {\n            auth_state.on_login_change = auth_notice::drop_grant_too(auth_state.on_login_change.take(), data_dir.clone());"));
+}
