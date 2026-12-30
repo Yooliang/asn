@@ -1,0 +1,27 @@
+use super::{ask, reply, Reading, Screen};
+use crate::agent_tools::models::{pi_env_from, run_with_input, RunFail, Spawn};
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+const TIMEOUT: Duration = Duration::from_secs(30);
+
+pub(super) fn spawn(program: PathBuf, cwd: PathBuf, env: Vec<(String, String)>) -> Spawn {
+    let args = ["-p", "--model", "haiku", "--tools", "", "--setting-sources", "", "--strict-mcp-config", "--disable-slash-commands", "--no-session-persistence", "--system-prompt", ask::SYSTEM];
+    Spawn { program, args: args.map(String::from).to_vec(), cwd: Some(cwd), env, merge_stderr: false }
+}
+
+pub async fn read_with_claude(data_dir: &Path, screen: &Screen) -> Result<Reading, String> {
+    let program = crate::agent_tools::resolve_binary("claude").ok_or("no claude on this computer")?;
+    let cwd = data_dir.join("screen-reading");
+    std::fs::create_dir_all(&cwd).map_err(|e| format!("no folder to ask from: {:?}", e.kind()))?;
+    let spec = spawn(program, cwd, pi_env_from(&crate::appimage::vars_os()));
+    let raw = run_with_input(spec, Some(ask::question(screen)), TIMEOUT).await.map_err(|e| why(&e))?;
+    reply::reading(&raw, screen).ok_or_else(|| "the answer was not in the agreed shape".to_string())
+}
+
+fn why(e: &RunFail) -> String {
+    match e {
+        RunFail::Exit(code) => format!("claude ended with {code:?}"),
+        other => format!("{other:?}"),
+    }
+}

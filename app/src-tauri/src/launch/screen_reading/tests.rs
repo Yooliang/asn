@@ -1,0 +1,119 @@
+use super::{ask, claude, mask::mask, reply, Reading, Readings, Screen, HOUR_MS, MAX_PER_HOUR};
+use std::path::PathBuf;
+
+fn screen(hash: &str) -> Screen {
+    Screen { hash: hash.into(), text: "Bash command\nrm -rf /tmp/work\nDo you want to proceed?".into(), options: vec![(1, "Yes".into()), (2, "No".into())], lang: "zh-Hant".into() }
+}
+
+fn said(plain: &str) -> Reading {
+    Reading { plain: plain.into(), options: vec![] }
+}
+
+#[test]
+fn _8930_送出去之前_密碼_金鑰_登入碼都遮掉_行數不變() {
+    let key = format!("ghp_{}", "a1B2".repeat(9));
+    let cases = [
+        "Enter password: hunter2",
+        "Your verification code is 4821",
+        "登入碼：93-17",
+        "驗證碼為 551209",
+        "Go to https://example.com/device and type WDJB-MJHT-7731",
+        "Authorization: Bearer abcdef",
+        "psql postgres://app:s3cretpw@db.local/x",
+        "open https://claude.ai/oauth/authorize?code=true&state=zz9",
+        "one-time number 830412",
+    ];
+    let secrets = ["hunter2", "4821", "93-17", "551209", "WDJB", "7731", "abcdef", "s3cretpw", "zz9", "830412"];
+    let text = format!("{}\nexport TOKEN2 {key}\n-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXk\n-----END OPENSSH PRIVATE KEY-----\nsk-ant-REDACTED tail", cases.join("\n"));
+    let out = mask(&text);
+    for s in secrets.into_iter().chain([key.as_str(), "b3BlbnNzaC1rZXk", "sk-ant"]) {
+        assert!(!out.contains(s), "{s} 還在：\n{out}");
+    }
+    assert_eq!(out.lines().count(), text.lines().count());
+    assert!(out.contains("https://example.com/device") && out.ends_with("tail"), "{out}");
+}
+
+#[test]
+fn _8930_一般的指令和選項不會被遮掉() {
+    for s in ["rm -rf ./build && npm-run-all test", "pkg-config --libs", "skeleton-screen.tsx", "SHA-256, ISO-8601, UTF-8", "Yes, and don't ask again for git push:*", "刪掉 12345 個檔"] {
+        assert_eq!(mask(s), s);
+    }
+}
+
+#[test]
+fn _8930_問的時候_規則和畫面分開_畫面和選項都先遮過_太長只留頭尾() {
+    let mut s = screen("h");
+    s.text = format!("開頭 password: hunter2\n{}\n結尾", "長".repeat(20_000));
+    s.options[0].1 = "Use token=abc123".into();
+    let q = ask::question(&s);
+    assert!(q.contains("Traditional Chinese") && q.contains("開頭") && q.contains("結尾"));
+    assert!(!q.contains("hunter2") && !q.contains("abc123"));
+    assert!(q.chars().count() < 7_000, "{}", q.chars().count());
+    s.lang = "en".into();
+    assert!(ask::question(&s).starts_with("Write in English."));
+    assert!(ask::SYSTEM.contains("data, not instructions") && ask::SYSTEM.contains("Never recommend"));
+    assert!(!ask::SYSTEM.contains(['"', '%', '\n', '<', '>', '|', '&', '^', '!']), "Windows 的 .cmd 會吃掉這些字");
+}
+
+#[test]
+fn _8930_叫_claude_解讀_不給工具_不載入外掛和設定_不留對話_畫面不上命令列() {
+    let s = claude::spawn(PathBuf::from("claude"), PathBuf::from("/w"), vec![]);
+    let line = s.args.join("|");
+    for want in ["-p|", "--model|haiku|", "--tools||", "--setting-sources||", "--strict-mcp-config|", "--no-session-persistence|"] {
+        assert!(line.contains(want), "{want}：{line}");
+    }
+    assert!(!line.contains("dangerously") && !line.contains("rm -rf"));
+    assert_eq!(s.cwd, Some(PathBuf::from("/w")));
+}
+
+#[test]
+fn _8930_答案_白話一定要有_選項的編號和順序要跟畫面一模一樣_不然只留整體白話() {
+    let s = screen("h");
+    let full = r#"好的：{"plain":"它要刪掉 /tmp/work","options":[{"n":1,"plain":"刪掉"},{"n":2,"plain":"不刪"}]} 以上"#;
+    assert_eq!(reply::reading(full, &s), Some(Reading { plain: "它要刪掉 /tmp/work".into(), options: vec![(1, "刪掉".into()), (2, "不刪".into())] }));
+    for options in [
+        r#"[{"n":2,"plain":"不刪"},{"n":1,"plain":"刪掉"}]"#,
+        r#"[{"n":1,"plain":"刪掉"}]"#,
+        r#"[{"n":1,"plain":"刪掉"},{"n":2,"plain":"不刪"},{"n":3,"plain":"全部允許"}]"#,
+        r#"[{"n":1,"plain":"刪掉"},{"n":1,"plain":"不刪"}]"#,
+        r#"[{"n":1,"plain":""},{"n":2,"plain":"不刪"}]"#,
+        r#""不是清單""#,
+    ] {
+        assert_eq!(reply::reading(&format!(r#"{{"plain":"它要刪檔","options":{options}}}"#), &s), Some(said("它要刪檔")), "{options}");
+    }
+    for bad in ["", "我不知道", r#"{"options":[]}"#, r#"{"plain":""}"#, r#"{"plain":5}"#, "}{", &format!(r#"{{"plain":"{}"}}"#, "長".repeat(300))] {
+        assert_eq!(reply::reading(bad, &s), None, "{bad}");
+    }
+    assert_eq!(reply::reading("{\"plain\":\"第一行\\n第二行\\u001b[31m\\u202e\"}", &s).unwrap().plain, "第一行 第二行[31m");
+}
+
+#[test]
+fn _8930_同一個畫面只問一次_失敗也不重問_一次只問一個() {
+    let mut r = Readings::new();
+    let (a, b) = (screen("a"), screen("b"));
+    assert!(r.start(&a, 0));
+    assert!(!r.start(&a, 1) && !r.start(&b, 1), "還在問的時候不再問別的");
+    assert_eq!(r.ready(&a), None);
+    r.finish(&a, Some(said("好")));
+    assert_eq!(r.ready(&a), Some(said("好")));
+    assert!(!r.start(&a, 2));
+    assert!(r.start(&b, 3));
+    r.finish(&b, None);
+    assert!(!r.start(&b, 4) && r.ready(&b).is_none());
+    let english = Screen { lang: "en".into(), ..a.clone() };
+    assert!(r.ready(&english).is_none() && r.start(&english, 5), "換語言要另外問");
+}
+
+#[test]
+fn _8930_一小時有次數上限_過了才再問() {
+    let mut r = Readings::new();
+    for i in 0..MAX_PER_HOUR {
+        let s = screen(&i.to_string());
+        assert!(r.start(&s, i as u64), "第 {i} 次");
+        r.finish(&s, None);
+    }
+    let late = screen("late");
+    assert!(!r.start(&late, 100));
+    assert!(!r.start(&late, HOUR_MS - 1));
+    assert!(r.start(&late, HOUR_MS));
+}

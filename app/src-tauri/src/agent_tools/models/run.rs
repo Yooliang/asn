@@ -2,7 +2,7 @@
 //! 守門：`env_clear` 加白名單（呼叫端先過濾好再傳進來）、`kill_on_drop`、`.no_window()`、stdin 給 null。
 use std::path::PathBuf;
 use std::time::Duration;
-use tokio::io::{AsyncRead, AsyncReadExt};
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncWriteExt};
 
 /// **讀取上限**：子程序 stdout 最多收這麼多位元組。Codex 的原始輸出約 262 KB（大半是 base_instructions），所以留 1 MiB。
 /// 這只管「讀進來」；解析、精簡後「回報出去」的上限是另一件事，見 `parse::REPORT_MAX_MODELS`／`REPORT_MAX_BYTES`，兩個不能混用
@@ -90,6 +90,17 @@ async fn kill_whole_tree(child: &mut tokio::process::Child, pid: Option<u32>) {
 }
 
 pub async fn run(spec: Spawn, timeout: Duration) -> Result<String, RunFail> {
+    run_with_input(spec, None, timeout).await
+}
+
+async fn feed(to: Option<tokio::process::ChildStdin>, input: Option<String>) -> Result<(), RunFail> {
+    if let (Some(mut to), Some(text)) = (to, input) {
+        let _ = to.write_all(text.as_bytes()).await;
+    }
+    Ok(())
+}
+
+pub async fn run_with_input(spec: Spawn, input: Option<String>, timeout: Duration) -> Result<String, RunFail> {
     use crate::nowin::NoWindow;
     let program = crate::agent_setup::agy_install::launchable_async(spec.program.clone()).await.map_err(RunFail::Spawn)?;
     let mut cmd = tokio::process::Command::new(&program);
@@ -99,18 +110,18 @@ pub async fn run(spec: Spawn, timeout: Duration) -> Result<String, RunFail> {
     }
     cmd.env_clear()
         .envs(spec.env.iter().map(|(k, v)| (k.as_str(), v.as_str())))
-        .stdin(std::process::Stdio::null())
+        .stdin(if input.is_some() { std::process::Stdio::piped() } else { std::process::Stdio::null() })
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped())
         .kill_on_drop(true);
     let mut child = crate::agent_setup::proc::spawn_retrying_busy(|| cmd.spawn()).map_err(|e| RunFail::Spawn(e.to_string()))?;
     let pid = child.id();
-    let (so, se) = (child.stdout.take(), child.stderr.take());
+    let (si, so, se) = (child.stdin.take(), child.stdout.take(), child.stderr.take());
     let merge = spec.merge_stderr;
     let result = {
         let work = async {
             // try_join：stdout 超過上限或讀壞了就馬上回，不等 stderr 與子程序
-            let (out, err) = tokio::try_join!(read_capped(so, STDOUT_CAP, true, true), read_capped(se, STDERR_CAP, false, merge))?;
+            let ((), out, err) = tokio::try_join!(feed(si, input), read_capped(so, STDOUT_CAP, true, true), read_capped(se, STDERR_CAP, false, merge))?;
             let status = child.wait().await.map_err(|e| RunFail::Spawn(e.to_string()))?;
             Ok::<_, RunFail>((status, out, err))
         };
@@ -214,6 +225,7 @@ mod tests {
                 std::fs::write(std::env::var("FAKE_PIDFILE").unwrap(), g.id().to_string()).unwrap();
                 std::thread::sleep(Duration::from_secs(60));
             }
+            Ok("echo") => print!("\n[{}]\n", std::io::read_to_string(std::io::stdin()).unwrap()),
             Ok("env") => println!("LEAK={}", std::env::var("SECRET_TOKEN_X").unwrap_or_else(|_| "none".into())),
             _ => {}
         }
@@ -227,6 +239,14 @@ mod tests {
         s.merge_stderr = true;
         let t = run(s, Duration::from_secs(20)).await.unwrap();
         assert!(t.contains("HELLO-OUT") && t.contains("HELLO-ERR"), "{t}");
+    }
+
+    #[tokio::test]
+    async fn 從標準輸入交字_對方收得完整_沒有給字的照舊沒有輸入() {
+        let long = "畫面".repeat(60_000);
+        assert!(run_with_input(me("echo"), Some(long.clone()), Duration::from_secs(20)).await.unwrap().contains(&format!("[{long}]")));
+        assert!(run(me("echo"), Duration::from_secs(20)).await.unwrap().contains("[]"));
+        assert!(run_with_input(me("ok"), Some(long), Duration::from_secs(20)).await.is_ok(), "對方不讀就結束，不算失敗");
     }
 
     #[tokio::test]
