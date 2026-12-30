@@ -29,7 +29,7 @@ test('#3161 開新夥伴的設備清單：雲端代理寫不能從這裡開，�
   const s = await snapshot()
   assert.equal(s.friends.length, 2, '前提：兩邊都有夥伴列')
   const mobile = Object.fromEntries(launchDevices(s.friends, { selfNode: 'me', nodeOrder: s.nodeOrder, machines, loaded: true, cloudOnline: s.cloudOnline }).map(d => [d.key, d.reason]))
-  assert.deepEqual(mobile, { cloud: WHY, pc: REASON.closed })
+  assert.deepEqual(mobile, { pc: REASON.closed }, '#8953 沒回報啟動項目的雲端代理手機不列')
   const desktop = { selfNode: 'me', partnerModels: [], remoteLaunchers: {}, friends: s.friends, asn: s.asn, cloudOnline: s.cloudOnline }
   assert.equal(launchDisableReason('cloud', desktop), WHY)
   assert.equal(launchDisableReason('pc', desktop), '這台設備尚未回報啟動設定')

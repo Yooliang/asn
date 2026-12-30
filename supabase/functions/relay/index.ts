@@ -92,6 +92,7 @@ import { CLOUD_CHANNEL_ACCOUNT_ACTIONS, handleCloudChannelAccountAction, handleC
 import { handleTts, TtsLimiter, ttsVoicesResponse } from "../_shared/tts.ts";
 import { type LinkInternalDeps, linkInternalEnabled, revokeLink, revokeLinks } from "../_shared/link_internal.ts";
 import { type LinkCaller, linkCallerRejected, serveRelay } from "../_shared/link_uplink.ts";
+import { handleLinkGone, LINK_GONE_ACTION } from "../_shared/link_gone.ts";
 import { askNode, linkBellOnly, linkCommandOf, linkPushWanted, type LinkNews, type LinkRef, newsReaches, type NewsTo, pushCommand, pushDownlink, pushMailBell, pushNews, pushPrefsAgain, ROSTER_NEWS } from "../_shared/link_push.ts";
 import { handleLinkToken, LINK_PER_HOUR, LINK_PER_MINUTE, linkDisabledResponse, linkEnabled } from "../_shared/link_token.ts";
 import { handlePresenceToken, PRESENCE_PER_HOUR, PRESENCE_PER_MINUTE, presenceDisabledResponse, presenceEnabled } from "../_shared/presence_token.ts";
@@ -291,6 +292,8 @@ async function handle(req: Request, link: LinkCaller | null): Promise<Response> 
 
   const preflight = webPreflight(GATE_ORIGINS, req);
   if (preflight) return preflight;
+
+  if (action === LINK_GONE_ACTION) return await handleLinkGone(uplinkDeps, req);
 
   if (action === "liff_login") {
     if (req.method !== "POST") return json(405, { error: "method_not_allowed" });

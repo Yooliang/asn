@@ -8,6 +8,7 @@ pub const OLD_TIMER: &str = "timer:";
 pub struct Asides {
     tasks: Vec<(String, Job)>,
     now: Option<Job>,
+    unsaid: Option<Job>,
 }
 
 impl Asides {
@@ -16,6 +17,9 @@ impl Asides {
     }
     pub fn now(&self) -> Option<Job> {
         self.now.clone()
+    }
+    pub fn settle(&mut self, answered: bool) -> Option<Job> {
+        self.unsaid.take().filter(|_| answered)
     }
 }
 
@@ -26,6 +30,13 @@ impl super::St {
 }
 
 impl Worker {
+    pub(super) fn tell_stopped(&self, job: &Job) {
+        let text = crate::i18n::text("zh-Hant", "partner.background_lost", &[("name", self.i.cfg.name.as_str())]);
+        if self.i.events.send(EngineEvent::Later { from: self.i.cfg.name.clone(), id: job.id.clone(), text }).is_err() {
+            self.log(format!("nobody was told that background work stopped id={}", job.id));
+        }
+    }
+
     pub(super) fn aside(&self, a: Aside) {
         let mut s = self.st.lock().unwrap();
         match a {
@@ -37,6 +48,9 @@ impl Worker {
                 let Some(job) = job.filter(|_| s.asides.asked(&task).is_none()) else { return };
                 if s.asides.tasks.len() >= TASKS_MAX {
                     s.asides.tasks.remove(0);
+                }
+                if s.asides.unsaid.as_ref().is_some_and(|j| j.id == job.id) {
+                    s.asides.unsaid = None;
                 }
                 s.asides.tasks.push((task, job));
             }
@@ -54,6 +68,21 @@ impl Worker {
                 if self.i.events.send(EngineEvent::Timer { task, asked_by }).is_err() {
                     self.log("定時工作是誰交代的沒有記到");
                 }
+            }
+            Aside::Lost(tasks) => {
+                let mut told: Vec<Job> = vec![];
+                for j in tasks.iter().filter_map(|t| s.asides.asked(t)) {
+                    if !j.no_reply && told.iter().all(|t| t.id != j.id) {
+                        told.push(j);
+                    }
+                }
+                s.asides.tasks.retain(|(t, _)| !tasks.contains(t));
+                let current = s.running_job.as_ref().map(|r| r.id.clone());
+                let (mine, others): (Vec<Job>, Vec<Job>) = told.into_iter().partition(|j| Some(&j.id) == current.as_ref());
+                s.asides.unsaid = mine.into_iter().next().or(s.asides.unsaid.take());
+                drop(s);
+                self.log(format!("background work ended with the process: {} tasks, {} other senders to tell", tasks.len(), others.len()));
+                others.iter().for_each(|j| self.tell_stopped(j));
             }
             Aside::Said { task, text } => {
                 let job = s.asides.asked(&task);
