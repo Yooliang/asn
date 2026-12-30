@@ -79,10 +79,9 @@ async fn 通知_同寄件人一次_主人一次_收發室寄的與系統通知�
 
 #[tokio::test]
 async fn 恢復後依原收到順序重送_試送成功就解除_重置時間還沒到也一樣_帶延遲抬頭_逾時重新計時() {
-    // 這個測試會真的讓轉交逾時並被記一筆；用較早的時間區段，免得別的測試「沒有被記到逾時」的檢查被它污染
     const TQ: u64 = T0 + 200 * 86_400_000;
     const RESETS_S: u64 = TQ / 1000 + 3 * 3600;
-    let probe = TQ + 1000 + HOUR; // 扣住後每小時試送一次，第一次在一小時後（重置時間是三小時後）
+    let probe = TQ + 1000 + HOUR;
     let mut h = frame_mail_it::old_harness(&[("T-乙", "idle")]).await;
     h.fr.put(mail(1, json!({})));
     h.core.pull("test", TQ).await;
