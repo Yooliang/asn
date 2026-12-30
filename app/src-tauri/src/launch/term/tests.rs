@@ -2278,7 +2278,7 @@ mod mux_mode {
         use crate::bridge::known::{KnownEntry, WindowFacts};
         use crate::launch::auto_resume::{crash_entries, resume_entries, Deps, Login, Status};
         use crate::launch::mux_round::{read_resume_notice, run_round, Round, Sink};
-        use crate::launch::mux_watch::{read_notice, Member, ProcHandle, Tracker, Watch, TICK_MS};
+        use crate::launch::mux_watch::{read_notice, Incident, Member, ProcHandle, Tracker, Watch, TICK_MS};
         use std::cell::{Cell, RefCell};
 
         struct Held;
@@ -2303,8 +2303,8 @@ mod mux_mode {
             fn record(&self, line: &str) {
                 self.records.borrow_mut().push(line.to_string());
             }
-            fn resume(&self, partners: Vec<Member>, resume: bool) {
-                self.resumes.borrow_mut().push((partners, resume));
+            fn resume(&self, inc: &Incident) {
+                self.resumes.borrow_mut().push((inc.partners.clone(), inc.resume));
             }
         }
 
