@@ -90,6 +90,8 @@ test('#8822 實跑（pglite）：斷線之後它又回報過的不動；別的�
 
 test('#8822 實跑（pglite）：一般登入的人叫不動；回復檔套回去函式就沒了，在線回報照常', { skip }, async () => {
   const db = await boot()
+  await db.exec('grant execute on function public.asn_relay_link_gone(text, jsonb) to public, anon, authenticated')
+  await db.exec(read(F))
   for (const role of ['anon', 'authenticated', 'service_role']) {
     assert.equal(await one(db, `has_function_privilege('${role}', 'public.asn_relay_link_gone(text, jsonb)', 'execute')`), role === 'service_role', role)
   }
@@ -97,6 +99,29 @@ test('#8822 實跑（pglite）：一般登入的人叫不動；回復檔套回�
   await assert.rejects(gone(db, T1, []), /asn_relay_link_gone/)
   await report(db, 'pc1')
   assert.equal(await online(db, 'pc1'), true)
+})
+
+test('#8822 實跑（pglite）：時間邊界：斷線那一刻剛好回報過的也收回，晚一毫秒以上回報的不動；沒有有效期的舊版那筆不算', { skip }, async () => {
+  const db = await boot()
+  for (const [late, want] of [[0, 1], [1, 0], [1000, 0], [-1, 1]]) {
+    await report(db, 'pc1')
+    await db.exec(`update relay.asn_presence set updated_at = date_trunc('milliseconds', updated_at) where node = 'pc1'`)
+    const reported = Number(await one(db, `(select extract(epoch from updated_at) * 1000 from relay.asn_presence where node = 'pc1')`))
+    assert.equal(await gone(db, T1, [{ node: 'pc1', at_ms: Math.round(reported) - late }]), want, `回報比斷線晚 ${late} 毫秒`)
+  }
+  await one(db, `public.asn_relay_asn_presence_set('pc2', 'ASN', '0.4.20', 'online', null, true, null, null)`)
+  await db.exec(`update relay.asn_presence set live_until = null where node = 'pc2'`)
+  assert.equal(await gone(db, T1, [{ node: 'pc2', at_ms: at() }]), 0)
+})
+
+test('#8822 實跑（pglite）：收回後照最後一次回報算五分鐘：差五秒還在線，過一秒就離線', { skip }, async () => {
+  for (const [seconds, want] of [[295, true], [301, false]]) {
+    const db = await boot()
+    await report(db, 'pc1')
+    assert.equal(await gone(db, T1, [{ node: 'pc1', at_ms: at() }]), 1)
+    await ago(db, 'pc1', seconds / 60)
+    assert.equal(await online(db, 'pc1'), want, `${seconds} 秒`)
+  }
 })
 
 test('#8822 整條走一遍：真的常駐層斷線、真的後台入口、真的資料庫，八分鐘前回報過的電腦從在線變離線；機密不一樣就不動', { skip }, async t => {
