@@ -202,7 +202,6 @@ fn 呼叫者_接進收發室的名字跟名單上的_pi_名字撞名_照名字_p
     assert_eq!(find_caller(&env, "寄信").unwrap().name, "pi-alice", "登記超過 5 分鐘沒更新，名單上沒有它，不擋");
 }
 
-// pi 從別的 Claude 視窗底下開出來時，寄件人要是 pi 自己的視窗，不能算成上面那個 Claude 視窗
 #[test]
 fn 呼叫者_pi_視窗登記的_pid_在父行程鏈上_優先於更上層的_claude_視窗() {
     use super::super::caller::find_caller;
