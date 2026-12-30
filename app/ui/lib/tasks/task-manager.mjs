@@ -157,10 +157,6 @@ export const findFriend = (friends, selfNode, row) => {
   return pid ? (Array.isArray(friends) ? friends : []).find(f => f && f.node === selfNode && f.partnerId === pid) ?? null : null
 }
 
-/**
- * 這一列的「停止」：{ path, ok, reason }。path 是既有的哪條路（close／dup／term）；ok=false 時 reason 寫為什麼不能按。
- * 一般視窗走「關閉視窗」那條，那條要什麼（登入、電腦開放遠端管理）就照著要，不放寬。
- */
 export function stopPlan(row, ctx = {}) {
   const k = row?.kind
   if (k === 'process' && row.by_asn === true) return { path: PATH.none, ok: false, reason: '這個程式不能從這裡停止' }
@@ -183,7 +179,7 @@ export function stopPlan(row, ctx = {}) {
     const path = k === 'claude' && row.dup ? PATH.dup : PATH.close
     const friend = findFriend(ctx.friends, ctx.selfNode, row)
     if (!friend) return { path, ok: false, reason: row.partner_id ? TEXT.noPlace : TEXT.noCode }
-    const item = menuItems(friend, { ...(ctx.ops ?? {}), friends: ctx.friends, asn: ctx.asn }).find(i => i.key === 'close')
+    const item = menuItems(friend, { ...(ctx.ops ?? {}), selfNode: ctx.selfNode, localOps: ctx.localOps === true || ctx.ops?.localOps === true, friends: ctx.friends, asn: ctx.asn }).find(i => i.key === 'close')
     if (!item) return { path, ok: false, reason: TEXT.noManage }
     return { path, ok: item.ok, reason: item.ok ? '' : item.reason }
   }
@@ -300,7 +296,7 @@ export function createTaskManager(deps) {
   let inflight = false
   let restartBaseId = null
   let lateWatch = null
-  const ctx = () => ({ friends: getFriends(), selfNode: getSelfNode(), ops: getOpsCtx(), asn: getOpsCtx()?.asn, doing: state.doing })
+  const ctx = () => ({ friends: getFriends(), selfNode: getSelfNode(), localOps: typeof api?.partnerOpLocal === 'function', ops: getOpsCtx(), asn: getOpsCtx()?.asn, doing: state.doing })
 
   async function refresh() {
     if (inflight || !state.open) return
@@ -370,7 +366,7 @@ export function createTaskManager(deps) {
     c.busy = true
     try {
       if (req.path === PATH.close) {
-        const v = await runOp(api, req.friend, req.op, {}, { onUpdate: x => { c.result = x.text } })
+        const v = await runOp(api, req.friend, req.op, {}, { selfNode: getSelfNode(), onUpdate: x => { c.result = x.text } })
         c.result = v?.text ?? c.result
         if (v?.phase === 'done') { state.confirm = null; tell(v.text) }
       } else if (req.path === PATH.dup) {
@@ -560,12 +556,12 @@ export function createTaskManager(deps) {
     if (state.busy) return
     const f = findFriend(getFriends(), getSelfNode(), { partner_id: partnerId })
     if (!f) { tell(partnerId ? TEXT.noPlace : TEXT.noCodeWake, 'fail'); return }
-    const it = menuItems(f, { ...getOpsCtx(), friends: getFriends() }).find(i => i.key === 'resume')
+    const it = menuItems(f, { ...getOpsCtx(), selfNode: getSelfNode(), localOps: typeof api?.partnerOpLocal === 'function', friends: getFriends() }).find(i => i.key === 'resume')
     if (!it?.ok) { tell(named(f.agent, it ? it.reason || TEXT.noPlace : TEXT.noManage), 'fail'); return }
     state.busy = true
     state.doing = partnerId
     try {
-      const v = await runOp(api, f, 'resume', {}, {})
+      const v = await runOp(api, f, 'resume', {}, { selfNode: getSelfNode() })
       if (v?.phase === 'done') tell(v.text)
       else tell(named(f.agent, v?.text || TEXT.wakeFail), 'fail')
     } catch (e) {
@@ -585,7 +581,7 @@ export function createTaskManager(deps) {
     const upNames = new Set(merged.map(r => r.name))
     const known = (Array.isArray(state.snapshot?.known) ? state.snapshot.known : []).filter(k => !upNow.has(k.partner_id) && !(k.partner_id ? upNow : upNames).has(k.name)).map(k => {
       const f = findFriend(c.friends, c.selfNode, k)
-      const it = f ? menuItems(f, { ...(c.ops ?? {}), friends: c.friends, asn: c.asn }).find(i => i.key === 'resume') : null
+      const it = f ? menuItems(f, { ...(c.ops ?? {}), selfNode: c.selfNode, localOps: typeof api?.partnerOpLocal === 'function', friends: c.friends, asn: c.asn }).find(i => i.key === 'resume') : null
       const noItem = f ? TEXT.noManage : k.partner_id ? TEXT.noPlace : TEXT.noCodeWake
       return { name: k.name, who: k.partner_id ?? '', engine: engineText(k.engine), canWake: Boolean(it?.ok), doing: Boolean(k.partner_id) && state.doing === k.partner_id, why: it ? (it.ok ? '' : it.reason) : noItem }
     })

@@ -132,5 +132,5 @@ test('#8172 真的掛上功能列：名單先按過就不再送；分頁關掉�
 
 test('#8172 名單選單與對話功能列記在同一份', () => {
   const read = p => readFileSync(new URL(`../../ui/${p}`, import.meta.url), 'utf8')
-  for (const p of ['pages/list/buddy-menu.mjs', 'lib/chat/actionbar.mjs']) assert.match(read(p), /createOpRunner\(\{ api: [\w.]+, state: opRun, flights: pageFlights, /, p)
+  for (const p of ['pages/list/buddy-menu.mjs', 'lib/chat/actionbar.mjs']) assert.match(read(p), /createOpRunner\(\{ api: [\w.]+, state: opRun, selfNode: \(\) => [\w.]+, flights: pageFlights, /, p)
 })

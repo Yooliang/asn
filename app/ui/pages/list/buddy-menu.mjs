@@ -74,11 +74,11 @@ let opsCtxAt = 0
 export async function refreshOpsCtx() {
   if (sinceMs(opsCtxAt, Date.now()) < 15000) return
   opsCtxAt = Date.now()
-  const ctx = await loadOpsContext({ authStatus: () => authApi.status(), launchers: ids => launchApi.launchers(ids) })
+  const ctx = await loadOpsContext({ authStatus: () => authApi.status(), launchers: ids => launchApi.launchers(ids), partnerOpLocal: opsApi.partnerOpLocal }, info.node)
   Object.assign(opsCtx, ctx)
   if (ctx.signedIn === null || !ctx.loaded) opsCtxAt = 0
 }
-export const buddyOpsCtx = computed(() => ({ ...opsCtx, friends: friends.value, asn: asnMap.value }))
+export const buddyOpsCtx = computed(() => ({ ...opsCtx, selfNode: info.node, localOps: typeof opsApi.partnerOpLocal === 'function', friends: friends.value, asn: asnMap.value }))
 export const buddyOpItems = computed(() => partnerMenuItems(buddyMenuFriend.value, buddyOpsCtx.value).map(i => ({ ...i, key: i.key.slice(2) })))
 export const opDlg = reactive({ open: false, op: '', friend: null, item: null, taken: [] })
 export function openPartnerOp(it) {
@@ -95,7 +95,7 @@ setInterval(() => void loadEnvNotice(localTermApi).then(t => { bridge.envNotice 
 setForgetter(f => core.forgetFriend(f))
 export function closeOpDlg() { opDlg.open = false }
 export const opRun = reactive({ runs: {} })
-export const opRunner = createOpRunner({ api: opsApi, state: opRun, flights: pageFlights, run: makeOpRun({ onArchived: async r => { if (r.ok) await core.refreshRoster() } }), onRecord: e => { if (!isRoomChat(e.friendId)) core.addBarRecord(e.friendId, e.text, e.rid, e.look) }, onDone: d => onPartnerOpDone({ op: d.op, newName: d.input?.newName, friend: d.friend }) })
+export const opRunner = createOpRunner({ api: opsApi, state: opRun, selfNode: () => info.node, flights: pageFlights, run: makeOpRun({ onArchived: async r => { if (r.ok) await core.refreshRoster() } }), onRecord: e => { if (!isRoomChat(e.friendId)) core.addBarRecord(e.friendId, e.text, e.rid, e.look) }, onDone: d => onPartnerOpDone({ op: d.op, newName: d.input?.newName, friend: d.friend }) })
 async function setArchived(f, archived) {
   await opRunner.start(f, archived ? 'archive' : 'unarchive', {})
 }

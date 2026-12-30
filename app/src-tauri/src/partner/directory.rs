@@ -172,7 +172,11 @@ impl PartnerDirectory {
         self.read().rows.get(id)?.partner.session.clone()
     }
 
-    /// 這一位目前的 ASN 終端面板編號
+    #[cfg(desktop)]
+    pub fn latest_session_of(&self, id: &PartnerId) -> Option<SessionId> {
+        self.read().sessions.iter().filter(|(_, (owner, _))| owner == id).max_by_key(|(_, (_, seen))| *seen).map(|(session, _)| session.clone())
+    }
+
     pub fn terminal_of(&self, id: &PartnerId) -> Option<TermId> {
         self.read().rows.get(id)?.partner.terminal.clone()
     }

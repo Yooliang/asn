@@ -242,6 +242,26 @@ pub(super) async fn claude_takeover_run(m: State<'_, bridge::Manager>, req: brid
 #[cfg(feature = "gui")]
 #[cfg(desktop)]
 #[tauri::command]
+pub(super) async fn partner_op_local(m: State<'_, bridge::Manager>, req: bridge::partner_ops::LocalOpReq) -> Result<Value, String> {
+    let Some(ops) = m.partner_ops() else {
+        return Err("這台電腦的收發室還沒起來，請稍後再試".to_string());
+    };
+    ops.local_op_start(req)
+}
+
+#[cfg(feature = "gui")]
+#[cfg(desktop)]
+#[tauri::command]
+pub(super) async fn partner_op_local_status(m: State<'_, bridge::Manager>, id: String) -> Result<Value, String> {
+    let Some(ops) = m.partner_ops() else {
+        return Err("這台電腦的收發室還沒起來，請稍後再試".to_string());
+    };
+    ops.local_op_status(&id)
+}
+
+#[cfg(feature = "gui")]
+#[cfg(desktop)]
+#[tauri::command]
 pub(super) async fn launch_prefs_get(app: State<'_, App>) -> Result<Value, String> {
     launch::launch_prefs_get(app.data_dir.clone()).await
 }

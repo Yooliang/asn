@@ -121,7 +121,12 @@ impl PartnerOps {
         directory.wire_name(partner?).map(|n| n.to_string())
     }
 
-    /// 指令帶的夥伴代號是目錄認得的哪一位（記往來記錄、定交接檔資料夾用）；沒帶、格式不對、認不得、沒接目錄回 None
+    pub(super) fn directory_session(&self, partner_id: &str) -> String {
+        let Ok(id) = partner_id.parse::<PartnerId>() else { return String::new() };
+        let directory = self.directory.lock().unwrap().clone();
+        directory.and_then(|d| d.latest_session_of(&id)).map(|s| s.to_string()).unwrap_or_default()
+    }
+
     pub(super) fn partner_of(&self, partner_id: &str) -> Option<PartnerId> {
         let id = partner_id.parse::<PartnerId>().ok()?;
         let directory = self.directory.lock().unwrap().clone()?;

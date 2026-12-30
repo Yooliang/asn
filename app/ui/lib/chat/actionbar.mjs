@@ -402,7 +402,7 @@ export const ActionBar = {
     const opsCtx = reactive(initialOpsCtx())
     const opDlg = reactive({ open: false, item: null })
     const opRun = reactive({ runs: {} })
-    const opRunner = createOpRunner({ api: props.api, state: opRun, flights: pageFlights, onRecord: e => emit('op-record', e), failInBar: () => props.opLine === true && props.active !== false && Boolean(root.value) })
+    const opRunner = createOpRunner({ api: props.api, state: opRun, selfNode: () => props.selfNode, flights: pageFlights, onRecord: e => emit('op-record', e), failInBar: () => props.opLine === true && props.active !== false && Boolean(root.value) })
     const onOpRun = opRunner.onRun(() => props.friend)
     if (props.opLine) {
       const note = computed(() => opLineNote(runFor(opRun.runs, props.friend?.id)))
@@ -487,7 +487,7 @@ export const ActionBar = {
     async function loadOps() {
       const f = props.friend
       if (lite.value || !props.api || !f || f.room === true) return
-      const ctx = await loadOpsContext(props.api)
+      const ctx = await loadOpsContext(props.api, props.selfNode)
       if (!sameFriend(props.friend, f)) return
       Object.assign(opsCtx, ctx)
       if (ctx.signedIn === null || !ctx.loaded) opsRetry.fail()
