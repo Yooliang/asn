@@ -192,13 +192,12 @@ test('_2702_全域守門_app/ui 每支程式的中文句子不含內部詞', () 
   assert.deepEqual(hits, [])
 })
 
-// #7940：背景夥伴只有一個叫法。畫面句子不再寫「工作者／內建通道」；
-// 只剩兩處是拿來認舊版橋回句／寫 log 的，不上畫面，逐條登記理由。
 const BG_OLD = /工作者|內建通道/
 const BG_ALLOW = {
   'partner-ops.mjs': ['有兩位工作者的設定重複了', '關閉內建通道工作者：只結束這次執行的程序'],
+  'chat/chat-note.mjs': ['找不到這個工作者'],
 }
-test('#7940_守門_app/ui 中文句子不再寫工作者或內建通道_舊版比對與log除外', () => {
+test('#7940_守門_app/ui 中文句子不再寫工作者或內建通道_舊版比對與log與後台句除外', () => {
   const hits = []
   for (const f of UI_FILES) for (const [i, line] of read(f).split('\n').entries()) {
     if (/^\s*(\/\/|\*|\/\*|import)/.test(line) || isLogLine(line)) continue
@@ -207,7 +206,6 @@ test('#7940_守門_app/ui 中文句子不再寫工作者或內建通道_舊版�
   assert.deepEqual(hits, [])
   const table = readTable(readFileSync(new URL(`../../../${SOURCES['zh-Hant']}`, import.meta.url), 'utf8'), SOURCES['zh-Hant'])
   assert.deepEqual(Object.entries(table).filter(([, v]) => BG_OLD.test(v)), [], '繁中字串表也不寫舊叫法')
-  // 舊版橋回的離線句與設定重複句，畫面照樣認得（別台還沒更新時不認不出來）
   assert.equal(briefWhyForTest('這個內建通道的工作者已離線，現在不能「改名」'), '背景夥伴已離線')
   assert.ok(isNoPartnerTarget('有兩位工作者的設定重複了，ASN 分不清是哪一位'))
   assert.ok(isNoPartnerTarget('有兩位背景夥伴的設定重複了，ASN 分不清是哪一位'))

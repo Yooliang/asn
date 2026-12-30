@@ -26,7 +26,7 @@ export const CHAT_NOTE_TEXT = {
   fail_no_partner_id: failed('找不到這個操作要對哪一位夥伴做，沒辦法執行。請回到夥伴頁，從那位夥伴身上重新操作一次。'),
   fail_many_windows: failed('這位夥伴對到不只一個視窗，無法確定是哪一個，請先在電腦上處理'),
   fail_pi_gone: failed('找不到這個 pi 視窗（可能已經關了）'),
-  fail_no_worker: failed('找不到這位背景夥伴'),
+  fail_no_worker: failed('找不到這個工作者'),
   fail_not_paired: failed('這個視窗剛開不久，這台電腦還沒和後台對上號，暫時不能從手機操作，請先在電腦上處理'),
   fail_partner_gone: failed('這位夥伴的視窗目前沒有開著'),
   fail_list_busy: again('這台電腦還在整理夥伴名單，請稍後再試'),

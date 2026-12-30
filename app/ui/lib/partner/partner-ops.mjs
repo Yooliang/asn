@@ -43,7 +43,6 @@ export const CLOSED_REASONS = Object.freeze({
   respondMode: '自動回信模式不提供遠端管理，請改用 asn-bridge run',
 })
 
-export const BG_NO_WINDOW_TEXT = '在背景執行，沒有視窗' // 背景夥伴的統一說法（#7940），畫面各處共用這一份
 export const REASON = {
   needLogin: '要先登入，才能管理夥伴視窗',
   unknown: '還沒查到這台電腦的設定，請稍後再試',
@@ -64,10 +63,8 @@ export const REASON = {
   webRename: '網頁不能改視窗的名字，請在手機或電腦上改',
 }
 const ACP_WHY = {
-  resume: '這位是背景夥伴，在背景執行、沒有視窗，不需要喚醒；要重新啟動請用「重開」',
+  resume: '這位背景夥伴在背景執行、沒有視窗，不需要喚醒；要重新啟動請用「重開」',
 }
-// pi 視窗：開放「切換模型」「改名」（0.2 A4；經 pi 擴充的控制檔，電腦端見 bridge/engines/pi_control.rs）與「關閉」（只結束那個 pi 與子孫，見 partner_ops.rs close_pi）；
-// 離線時可「喚醒」（#468，電腦端見 partner_ops.rs resume_pi）；其餘電腦端還沒接，反灰並各自說明。改名要新版的 pi 擴充，舊擴充電腦端會回「請更新擴充」
 export const PI_OPS = ['rename', 'model', 'close']
 const PI_WHY = {
   info: '這是 pi 視窗，詳情還沒開放',
@@ -442,10 +439,9 @@ export const NO_PARTNER_WINDOW_HEAD = '找不到這位夥伴的視窗'
 export const NO_PARTNER_ID_HEAD = '找不到這個操作要對哪一位夥伴做'
 export const OUTSIDE_CONFIG_HEAD = '這位是另外設定的'
 export const REMOVE_HALF_HEAD = '這位已經停掉了'
-export const KEY_SHARED_HEAD = '有兩位工作者的設定重複了' // 舊版橋回的句首，新版橋改「背景夥伴」後兩種都要認（#7940）
-export const KEY_SHARED_HEAD_NEW = '有兩位背景夥伴的設定重複了'
+export const KEY_SHARED_HEAD = '有兩位工作者的設定重複了'
 export const NOT_OPENED_TWICE_HEAD = '新視窗兩次開啟失敗'
-const NO_RETRY_HEADS = [NOT_OPENED_TWICE_HEAD, NO_PARTNER_WINDOW_HEAD, NO_PARTNER_ID_HEAD, OUTSIDE_CONFIG_HEAD, REMOVE_HALF_HEAD, KEY_SHARED_HEAD, KEY_SHARED_HEAD_NEW, NOT_PAIRED_YET_TEXT, NOT_PAIRED_YET_DESKTOP_TEXT]
+const NO_RETRY_HEADS = [NOT_OPENED_TWICE_HEAD, NO_PARTNER_WINDOW_HEAD, NO_PARTNER_ID_HEAD, OUTSIDE_CONFIG_HEAD, REMOVE_HALF_HEAD, KEY_SHARED_HEAD, NOT_PAIRED_YET_TEXT, NOT_PAIRED_YET_DESKTOP_TEXT]
 export const isNoPartnerTarget = detail => { const d = String(detail ?? ''); return NO_RETRY_HEADS.some(h => d.includes(h)) }
 export function isNoRecord(detail) {
   const d = String(detail ?? '').replace(/\s+/g, ' ').trim()
@@ -497,12 +493,11 @@ function progressOf(row, { op = row?.op, sentAt = 0, now = Date.now() } = {}) {
         return v
       }
       if (op === 'handover' && row.result?.kind === 'adopt') {
-        // 接手 grok：沒有前任、沒有交接檔。「請先關掉終端機那個 grok」在接手前的確認視窗已經要使用者勾選（ADOPT_ACK），成功後不重複（#1907）
         const who = typeof row.result.name === 'string' ? short(row.result.name, 60) : ''
-        v.text = row.result.already === true ? `已經接手過了${who ? `（背景夥伴「${who}」）` : ''}` : `已接手，背景夥伴${who ? `「${who}」` : ''}載入了同一段對話`
+        v.text = row.result.already === true ? `已經接手過了${who ? `（專屬背景夥伴「${who}」）` : ''}` : `已接手，專屬背景夥伴${who ? `「${who}」` : ''}載入了同一段對話`
         return v
       }
-      if (op === 'close' && row.result?.kind === 'acp') { v.text = '已關閉，名單上顯示「已停止」，按「重開」可恢復'; v.log = ['關閉內建通道工作者：只結束這次執行的程序，設定檔沒改；按「重開」或重啟 ASN 後會恢復'] }
+      if (op === 'close' && row.result?.kind === 'acp') { v.text = '已關閉，名單上顯示「已停止」，按「重開」可恢復'; v.log = ['關閉背景夥伴：只結束這次執行，設定檔沒改；按「重開」或重啟 ASN 後會恢復'] }
       if (op === INTERRUPT_OP && row.result?.kind !== 'acp' && hasCjk(row.detail)) v.text = short(row.detail, 200)
       if (op === 'handover' && row.result?.kind === 'acp') v.text = row.result.handoff_done === true ? t('partner.handover_bg_done') : t('partner.handover_bg_old')
       if (op === 'resume' && row.result?.fresh === true) v.text = '已喚醒。之前沒有對話紀錄，從頭開始。'

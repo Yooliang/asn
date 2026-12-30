@@ -57,7 +57,7 @@ test('ACP 工作者（名單上 engine 是 gemini／grok）：第 2 格「ACP �
     assert.equal(v.subs.ok, false)
     assert.equal(modelViaPartnerOp(f), true, '走夥伴管理對話框（手動輸入代號）')
   }
-  assert.equal(view(F({ engine: 'gemini', status: 'offline' })).model.reason, '這位背景夥伴已離線，現在不能「切換模型」')
+  assert.equal(view(F({ engine: 'gemini', status: 'offline' })).model.reason, '背景夥伴已離線')
   assert.equal(view(F({ engine: 'gemini' }), { ...CTX, ops: { signedIn: false } }).model.ok, false, '沒登入就跟右鍵一樣反灰')
   assert.equal(view(F({ engine: 'grok', kind: 'grok', node: 'G' })).window.label, '終端', '雲端代理不是 ACP')
 })

@@ -19,9 +19,10 @@ const BRIEF = new Map([
   [REASON.otherEngine, '這個引擎暫不開放管理'],
   [REASON.restartOnlyAcp, '只用在背景夥伴'],
 ])
+const OFFLINE_RE = [/^這(位背景夥伴|個內建通道的工作者)已離線/, '背景夥伴已離線']
 const BRIEF_RE = [
   [/^這個 pi 視窗已離線/, 'pi 視窗已離線'],
-  [/^這位背景夥伴已離線|^這個內建通道的工作者已離線/, '背景夥伴已離線'],
+  OFFLINE_RE,
   [/^這個視窗已離線，要先喚醒/, '視窗已離線，要先喚醒'],
   [/^查不到這台電腦的設定/, '查不到這台電腦的設定'],
   [/^查不到登入狀態/, '查不到登入狀態'],
@@ -29,8 +30,10 @@ const BRIEF_RE = [
 ]
 export function briefWhy(reason) {
   const s = modernPageNames(String(reason ?? '').trim())
+  const brief = BRIEF_RE.find(([re]) => re.test(s))?.[1]
+  if (brief === OFFLINE_RE[1]) return brief
   if (s.length <= WHY_MAX || isNotPairedYetText(s)) return s
-  const hit = BRIEF.get(s) ?? BRIEF_RE.find(([re]) => re.test(s))?.[1]
+  const hit = BRIEF.get(s) ?? brief
   return hit ?? `${s.slice(0, WHY_MAX - 1)}…`
 }
 

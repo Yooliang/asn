@@ -1,4 +1,5 @@
 import { expect, mock, test } from 'claude-code/testing'
+import { answerReplied, noteSent } from './fake-cli.test'
 import { carriedMarks, createLetters, LETTERS_KEPT, mergeMarks, type LetterPlace } from './letters'
 
 const A = '11111111-2222-3333-4444-555555555555'
@@ -13,6 +14,7 @@ const rig = async ($: any, on: any, o: { onDisk?: string } = {}) => {
   const writes: Doc[] = []
   const prompts: string[] = []
   const sent: string[][] = []
+  const replied = new Set<string>()
   const state: { control?: string; drop?: string } = {}
   const clock = mock.clock(on, { now: Date.now() })
   mock.store(on, {})
@@ -46,7 +48,10 @@ const rig = async ($: any, on: any, o: { onDisk?: string } = {}) => {
     return (state.drop ? { drop: state.drop } : { text: e.text }) as never
   })
   on('process.run', (_: unknown, e: { argv: string[] }) => {
+    const asked = answerReplied(e.argv, replied)
+    if (asked) return { value: asked } as never
     sent.push(e.argv)
+    noteSent(e.argv, replied)
     return { value: { exitCode: 0, stdout: 'sent id=1\n', stderr: '' } } as never
   })
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })

@@ -34,25 +34,25 @@ const opened = async o => { o.tm.open(); await tick(); return o }
 test('#1860F-3 確認文字逐字：ASN、終端服務（N 是它底下的代理數）', async () => {
   const { tm } = await opened(mk())
   tm.askRestart(ROOT_KEY)
-  assert.equal(tm.view().tree.root.restart.ask, '重啟 ASN？收發室會暫時斷線，代理視窗不受影響，之後會自動連回。')
+  assert.equal(tm.view().tree.root.restart.ask, '重啟 ASN？收發室會暫時斷線，夥伴視窗不受影響，之後會自動連回。')
   tm.askRestart(MUX)
   const g = tm.view().tree.groups[0]
   assert.equal(g.agents.length, 3)
-  assert.equal(g.restart.ask, '重啟終端服務？底下所有代理（3 個）會暫時斷線，之後會自動連回。')
+  assert.equal(g.restart.ask, '重啟終端服務？底下所有夥伴（3 個）會暫時斷線，之後會自動連回。')
   assert.equal(tm.view().tree.root.restart.ask, '', '同時只有一個在確認')
-  assert.equal(restartMuxText(5), '重啟終端服務？底下所有代理（5 個）會暫時斷線，之後會自動連回。')
+  assert.equal(restartMuxText(5), '重啟終端服務？底下所有夥伴（5 個）會暫時斷線，之後會自動連回。')
 })
 
 test('#1860F-3 別台的框前面加那台的名字（前綴機制）', async () => {
   const { tm } = await opened(mk({ prefix: () => '「工作機」的' }))
   tm.askRestart(ROOT_KEY)
-  assert.equal(tm.view().tree.root.restart.ask, '重啟「工作機」的 ASN？收發室會暫時斷線，代理視窗不受影響，之後會自動連回。')
+  assert.equal(tm.view().tree.root.restart.ask, '重啟「工作機」的 ASN？收發室會暫時斷線，夥伴視窗不受影響，之後會自動連回。')
   tm.askRestart(MUX)
-  assert.equal(tm.view().tree.groups[0].restart.ask, '重啟「工作機」的終端服務？底下所有代理（3 個）會暫時斷線，之後會自動連回。')
-  assert.equal(restartAsnText('「工作機」的'), '重啟「工作機」的 ASN？收發室會暫時斷線，代理視窗不受影響，之後會自動連回。')
+  assert.equal(tm.view().tree.groups[0].restart.ask, '重啟「工作機」的終端服務？底下所有夥伴（3 個）會暫時斷線，之後會自動連回。')
+  assert.equal(restartAsnText('「工作機」的'), '重啟「工作機」的 ASN？收發室會暫時斷線，夥伴視窗不受影響，之後會自動連回。')
 })
 
-const ASN_BASE = '重啟 ASN？收發室會暫時斷線，代理視窗不受影響，之後會自動連回。'
+const ASN_BASE = '重啟 ASN？收發室會暫時斷線，夥伴視窗不受影響，之後會自動連回。'
 const ASN_PENDING = '重啟 ASN？還有 2 位夥伴沒接回，重啟 ASN 會讓這份名單遺失。請先在這台的工作管理員，按終端服務那一列的「重啟」把他們接回，再重啟 ASN。'
 
 test('#1860F-3 有代理沒接回時，重啟 ASN 的確認框整句換成提醒、確認鈕照樣能按；沒有時是定稿', async () => {
@@ -64,7 +64,7 @@ test('#1860F-3 有代理沒接回時，重啟 ASN 的確認框整句換成提醒
   o.tm.askRestart(ROOT_KEY)
   assert.equal(o.tm.view().tree.root.restart.ask, ASN_PENDING)
   o.tm.askRestart(MUX)
-  assert.equal(o.tm.view().tree.groups[0].restart.ask, '重啟終端服務？底下所有代理（3 個）會暫時斷線，之後會自動連回。', '終端服務的確認框不變')
+  assert.equal(o.tm.view().tree.groups[0].restart.ask, '重啟終端服務？底下所有夥伴（3 個）會暫時斷線，之後會自動連回。', '終端服務的確認框不變')
   const z = await opened(mk({ snapshot: { ...taskmgrSnapshot(NOW), restart_pending: 0 } }))
   z.tm.askRestart(ROOT_KEY)
   assert.equal(z.tm.view().tree.root.restart.ask, ASN_BASE)
@@ -298,7 +298,7 @@ test('#1860F-3 畫面：重啟鈕送 act、確認框原位展開（取消在左�
       await settle(m2)
       const box = m2.find('.tm-node[data-kind="mux"] .asn-confirm')
       assert.ok(box, '原位展開在終端服務那一列裡')
-      assert.equal(box.querySelector('.asn-confirm-text').textContent, '重啟終端服務？底下所有代理（3 個）會暫時斷線，之後會自動連回。')
+      assert.equal(box.querySelector('.asn-confirm-text').textContent, '重啟終端服務？底下所有夥伴（3 個）會暫時斷線，之後會自動連回。')
       const [no, yes] = [...box.querySelectorAll('button')]
       assert.equal(no.textContent.trim(), '取消')
       assert.equal(yes.textContent.trim(), '重啟')
