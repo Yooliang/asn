@@ -51,7 +51,6 @@ pub trait AcpAdmin: Send + Sync {
     fn adopt_plan(&self, _session_id: &str, _cwd: &str) -> Result<Option<Value>, String> { Err(crate::i18n::text("zh-Hant", "partner.adopt_no_config", &[])) }
 }
 
-/// 工作者清單的一位：以固定編號鍵認人；`name` 是顯示名，也是寄信的收件地址（改名＝整筆換掉）
 pub struct Slot {
     pub key: WorkerKey,
     pub name: String,
