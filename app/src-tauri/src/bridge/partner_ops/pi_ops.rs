@@ -4,8 +4,8 @@ use crate::bridge::engines::pi_control;
 
 pub(super) fn pi_switched_text(asked: Option<&str>, now: Option<&str>) -> String {
     match (asked, now) {
-        (Some(asked), Some(now)) if asked != now => format!("已切換模型；這個型號沒有 {asked} 這一檔思考強度，pi 改用 {now}"),
-        _ => "已切換模型".into(),
+        (Some(asked), Some(now)) if asked != now => crate::i18n::text("zh-Hant", "partner.pi_effort_nearest", &[("asked", asked), ("now", now)]),
+        _ => crate::i18n::text("zh-Hant", "partner.pi_switched", &[]),
     }
 }
 
@@ -13,7 +13,7 @@ pub(super) fn effort_kept(asked: &str, done: Value) -> Result<Value, String> {
     if asked.is_empty() || done.get("effort").is_some() {
         return Ok(done);
     }
-    Err(effort_left_text(done.get("model").and_then(Value::as_str), "pi 沒有換成思考強度，可能是這版 pi 太舊"))
+    Err(effort_left_text(done.get("model").and_then(Value::as_str), &crate::i18n::text("zh-Hant", "partner.pi_effort_kept", &[])))
 }
 
 impl PartnerOps {
@@ -43,7 +43,7 @@ impl PartnerOps {
         if v.get("queued").and_then(Value::as_bool) == Some(true) {
             r["queued"] = json!(true);
             r["tells_failure"] = json!(self.pi_queue_note(op, window, &v));
-            return ok("pi 正在忙，已排隊：做完這一輪就會切換模型", Some(r));
+            return ok(crate::i18n::text("zh-Hant", "partner.pi_switch_queued", &[]), Some(r));
         }
         self.pi_queue_replaced(op);
         if let Err(why) = effort_kept(&op.effort, v.clone()) {

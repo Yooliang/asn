@@ -1,5 +1,5 @@
 use super::*;
-use crate::bridge::engines::pi_control::{control_dir, OLD_EXT_THINKING};
+use crate::bridge::engines::pi_control::control_dir;
 
 fn window(r: &Rig, extra: Value) {
     let dir = r.env.pi_home.join(".asn").join("pi-windows");
@@ -67,7 +67,7 @@ fn _6999_只換思考強度_帶目前的提供者與型號() {
 fn _6999_擴充太舊又選了思考強度_不寫請求_請人更新_沒選就照舊送() {
     let old = pi(json!({ "ext": 6 }), done("high"));
     let res = ask(&old, "openai[gpt-6]", "high");
-    assert_eq!((res.status, res.detail.as_str()), ("failed", OLD_EXT_THINKING));
+    assert_eq!((res.status, res.detail.as_str()), ("failed", "這個 pi 的 ASN 擴充太舊，不能換思考強度；請更新 pi 的 ASN 擴充並重開 pi 再試"));
     assert!(requests(&old).is_empty());
     assert_eq!(ask(&old, "openai[gpt-6]", "").status, "ok");
     let sent = requests(&old);

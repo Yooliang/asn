@@ -153,12 +153,12 @@ fn next_request_id(prefix: char, now: u64) -> String {
 pub fn set_model(home: &Path, sid: &str, spec: &str, thinking: Option<&str>, env: &SetModelEnv) -> Result<Value, String> {
     let (provider, model) = parse_model_spec(spec).ok_or("模型名稱不合法（只能用英數與 . _ : / @ + -，可寫成 提供者/模型）")?;
     if thinking.is_some_and(|l| !valid_thinking(l)) {
-        return Err("pi 沒有這個思考強度".into());
+        return Err(crate::i18n::text("zh-Hant", "partner.pi_no_such_effort", &[]));
     }
     let start = (env.now)();
     live_window(home, sid, start, env.alive).ok_or(NO_PI_WINDOW)?;
     if thinking.is_some() && window_ext(home, sid) < THINKING_EXT {
-        return Err(OLD_EXT_THINKING.into());
+        return Err(crate::i18n::text("zh-Hant", "partner.pi_old_effort", &[]));
     }
     if needs_new_ext(&model) && window_ext(home, sid) < MODEL_ID_EXT {
         return Err(OLD_EXT_MODEL.into());
@@ -187,7 +187,6 @@ pub fn window_thinking(home: &Path, sid: &str) -> Option<String> {
 }
 
 pub const THINKING_EXT: u64 = 7;
-pub const OLD_EXT_THINKING: &str = "這個 pi 的 ASN 擴充太舊，不能換思考強度；請更新 pi 的 ASN 擴充並重開 pi 再試";
 
 pub const MODEL_ID_EXT: u64 = 5;
 pub const OLD_EXT_MODEL: &str = "這個 pi 的 ASN 擴充太舊，切換不了名稱裡有 / 或 + 的模型；請更新 pi 的 ASN 擴充並重開 pi 再試";
