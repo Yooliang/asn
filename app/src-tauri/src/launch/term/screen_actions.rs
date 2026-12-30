@@ -29,25 +29,19 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         Ok(snap)
     }
 
-    /// 讀畫面判斷（todo-next-162）要看的夥伴視窗：Claude、有視窗名。（編號, 視窗名）。
-    /// 不用對照表的 session_id：那只有接續對話時才有，新開的對話是空的
     pub(super) fn watched_partners(&self) -> Vec<(String, String)> {
         let g = self.inner.lock().unwrap();
-        g.sessions.iter().filter(|s| s.kind == super::win_term::KIND_CLAUDE).filter_map(|s| partner_label(&s.id, &s.title).map(|n| (s.id.clone(), n.to_string()))).collect()
+        self.own_rows(&g).filter(|s| s.kind == super::win_term::KIND_CLAUDE).filter_map(|s| partner_label(&s.id, &s.title).map(|n| (s.id.clone(), n.to_string()))).collect()
     }
 
-    /// 對照表裡記了夥伴代號的列：（終端編號, 代號）
     pub(super) fn row_partners(&self) -> Vec<(String, PartnerId)> {
         let g = self.inner.lock().unwrap();
-        g.sessions.iter().filter_map(|s| Some((s.id.clone(), s.partner_id.clone()?))).collect()
+        self.own_rows(&g).filter_map(|s| Some((s.id.clone(), s.partner_id.clone()?))).collect()
     }
 
-    /// 提醒要帶的夥伴代號：列上記的代號，沒有的再看「看畫面那份記錄」（還在等本人按第一次確認的視窗只有那份記錄有代號）。
-    /// 只給提醒標示是哪一位用；保底通知的計時照 [`Self::row_partners`]（等確認的視窗由 awaiting 路徑負責，不走 5 分鐘通知）
     pub(super) fn notice_partners(&self) -> Vec<(String, PartnerId)> {
         let g = self.inner.lock().unwrap();
-        g.sessions
-            .iter()
+        self.own_rows(&g)
             .filter_map(|s| {
                 let noted = || super::term_ident::session_key(s).and_then(|k| g.viewable.iter().find(|(t, _)| *t == k).map(|(_, p)| p.clone()));
                 Some((s.id.clone(), s.partner_id.clone().or_else(noted)?))
