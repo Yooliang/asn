@@ -11,7 +11,7 @@ const MAX_HOPS: usize = 40;
 pub struct Owner {
     pub on: bool,
     pub mark: Option<String>,
-    found: Arc<OnceLock<Result<Option<String>, &'static str>>>,
+    found: Arc<OnceLock<Result<Option<String>, String>>>,
 }
 
 impl Owner {
@@ -26,23 +26,23 @@ struct Noted {
     live: bool,
 }
 
-fn mismatch_text() -> &'static str {
-    crate::i18n::fixed("zh-Hant", "cli.owner_mismatch")
+fn mismatch_text() -> String {
+    crate::i18n::text("zh-Hant", "cli.owner_mismatch", &[])
 }
 
-fn key_gone_text() -> &'static str {
-    crate::i18n::fixed("zh-Hant", "cli.owner_key_gone")
+fn key_gone_text() -> String {
+    crate::i18n::text("zh-Hant", "cli.owner_key_gone", &[])
 }
 
-fn away_text() -> &'static str {
-    crate::i18n::fixed("zh-Hant", "cli.owner_away")
+fn away_text() -> String {
+    crate::i18n::text("zh-Hant", "cli.owner_away", &[])
 }
 
-fn absent_text() -> &'static str {
-    crate::i18n::fixed("zh-Hant", "cli.owner_absent")
+fn absent_text() -> String {
+    crate::i18n::text("zh-Hant", "cli.owner_absent", &[])
 }
 
-fn refuse(text: &str) -> Fail {
+fn refuse(text: String) -> Fail {
     Fail::new(2, text)
 }
 
@@ -82,7 +82,7 @@ pub(super) fn absent_or(env: &Env, other: Fail) -> Fail {
     }
 }
 
-fn find(env: &Env) -> Result<Option<String>, &'static str> {
+fn find(env: &Env) -> Result<Option<String>, String> {
     let mark = env.owner.mark.as_deref().map(str::trim).filter(|m| crate::identity::valid_id(m)).map(str::to_string);
     let mut noted = noted(env);
     if noted.iter().any(|n| n.live) {
