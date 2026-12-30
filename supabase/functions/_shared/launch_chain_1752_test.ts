@@ -1,6 +1,5 @@
 // #1752（接 #931／#1126）整條路的守門：Rust 端送出的摘要 → 後台 sanitizeLauncher → 畫面 remoteModelRows。
 // 以前兩段各測各的：畫面的測試自己造帶 mode: 'term' 的假資料，後台把 mode 丟掉，所以畫面的過濾在真實資料上永遠不觸發。
-// 這支把兩段接起來，輸入的形狀由 app/src-tauri/src/bridge/launcher.rs 的 TERM_PROFILES 與 summary() 讀出來，不手寫一份剛好會過的資料。
 import { assert, assertEquals } from "jsr:@std/assert@1";
 import { launchErrorText as backendErrorText, sanitizeLauncher } from "./launch.ts";
 // @ts-ignore
@@ -18,12 +17,23 @@ const LAUNCHER_RS = new URL("../../../app/src-tauri/src/bridge/launcher.rs", imp
 
 type P = Record<string, unknown>;
 
-// 從 launcher.rs 讀出 TERM_PROFILES（id, label, 工具, 設定鍵）；讀不到就紅，不退回手寫的值
+function rustFiles(dir: URL): string[] {
+  return [...Deno.readDirSync(dir)].flatMap((e) => e.isDirectory ? rustFiles(new URL(`${e.name}/`, dir)) : e.name.endsWith(".rs") ? [Deno.readTextFileSync(new URL(e.name, dir))] : []);
+}
+
 function termProfilesFromRust(src: string): { id: string; label: string; engine: string }[] {
-  const m = src.match(/const TERM_PROFILES[^=]*=\s*\[([^\]]*)\];/);
-  assert(m, "launcher.rs 找不到 TERM_PROFILES：這支守門測試要跟著 Rust 端的形狀走");
-  const out = [...m[1].matchAll(/\("([^"]+)",\s*"([^"]+)",\s*"([^"]+)",\s*"([^"]+)"\)/g)].map((x) => ({ id: x[1], label: x[2], engine: x[3] }));
-  assert(out.length >= 2, "TERM_PROFILES 至少要有 gemini-term 與 grok-term");
+  assert(/by_asn_terminal_id|asn_terminal_id/.test(src), "launcher.rs 不再向介面問 asn終端：這支守門測試要跟著 Rust 端的形狀走");
+  const vendors = new URL("../../../app/src-tauri/src/vendors/", import.meta.url);
+  const adapter = Deno.readTextFileSync(new URL("adapter.rs", vendors));
+  const listed = [...(adapter.match(/pub const ADAPTERS[^=]*=\s*\[([^\]]*)\];/)?.[1] ?? "").matchAll(/&(\w+)/g)].map((m) => m[1]);
+  const suffix = adapter.match(/fn asn_terminal_id[^}]*format!\("\{\}([^"]+)"/)?.[1] ?? "";
+  const files = rustFiles(vendors);
+  const out = listed.map((name) => {
+    const own = files.map((f) => f.split(`impl VendorAdapter for ${name} {`)[1]).find(Boolean) ?? "";
+    const says = (fn: string) => own.match(new RegExp(`fn ${fn}\\(&self\\)[^{]*\\{\\s*"?([^"\\s]+)"?\\s*\\}`))?.[1] ?? "";
+    return { id: says("launch_key") + suffix, label: `${says("label")}（asn終端）`, engine: says("program"), on: says("in_asn_terminal") === "true" };
+  }).filter((t) => t.on).map(({ on: _on, ...t }) => t);
+  assert(out.length >= 2 && out.every((t) => t.label[0] !== "（" && t.engine && t.id !== suffix) && suffix, "至少要讀得到 gemini-term 與 grok-term");
   return out;
 }
 
