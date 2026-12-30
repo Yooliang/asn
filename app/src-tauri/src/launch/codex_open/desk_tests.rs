@@ -1,4 +1,4 @@
-use super::desk::{codex_profile, look_of, resume_args, Look};
+use super::desk::{codex_profile, labels_open_at, look_of, resume_args, Look};
 use super::server::{AppServer, Server};
 use super::tests::{launch_fake, node_ok};
 use crate::launch::config::LaunchConfig;
@@ -29,6 +29,19 @@ fn _1917_接回的參數_一律用對話代號_兩種命令形狀都對_使用�
     assert_eq!(resume_args(&sv(&["-s", "workspace-write", "resume", "小寇"]), "codex.exe", "小寇", T).unwrap(), sv(&["-s", "workspace-write", "resume", T]), "舊寫法照名字接的換成代號");
     assert_eq!(resume_args(&sv(&["-lc", "/usr/bin/codex -s workspace-write"]), "sh", "小寇", T).unwrap(), sv(&["-lc", &format!("/usr/bin/codex -s workspace-write resume {T}")]));
     assert!(resume_args(&sv(&["resume", "--last"]), "codex.exe", "小寇", T).unwrap_err().contains("自己指定"));
+}
+
+#[test]
+fn _1917_開著的視窗叫什麼_只列鎖還在的_可以跳過自己那一段() {
+    let d = tempfile::tempdir().unwrap();
+    let row = |id: &str, name: &str| json!({ "id": id, "thread_name": name, "updated_at": "x" }).to_string() + "\n";
+    let gone = "01a2b5d4-2222-7192-893f-f8e5443265ff";
+    std::fs::write(d.path().join("session_index.jsonl"), row(T, "小寇") + &row(gone, "關掉的")).unwrap();
+    let locks = d.path().join("thread-writer-locks");
+    std::fs::create_dir_all(&locks).unwrap();
+    std::fs::write(locks.join(format!("{T}.lock")), "").unwrap();
+    assert_eq!(labels_open_at(d.path(), true, ""), ["小寇"]);
+    assert!(labels_open_at(d.path(), true, T).is_empty());
 }
 
 #[test]
