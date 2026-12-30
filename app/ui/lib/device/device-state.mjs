@@ -2,6 +2,7 @@ import { loginFailed } from '../account/claude-accounts.mjs'
 
 import { REPORT_FRESH_MS } from '../core/freshness.mjs'
 import { sinceMs } from '../core/paced-query.mjs'
+import { t } from '../i18n/t.mjs'
 export { REPORT_FRESH_MS } from '../core/freshness.mjs'
 
 export const REPORT_RETRY_MS = 60_000
@@ -194,6 +195,11 @@ export function deviceReportStatus({ rep = null, online = true, self = false, ph
   if (reportFreshness(rep, now) === 'fresh') return REPORT_STATUS.OK
   return (rep?.failCount ?? 0) >= REPORT_FAIL_LIMIT ? REPORT_STATUS.FAILED : REPORT_STATUS.LOADING
 }
+
+export const UNSORTED_TEXT = Object.freeze({
+  get tag() { return t('device.unsorted_tag') },
+  get note() { return t('device.unsorted_note') },
+})
 
 export function reportNote(status) {
   if (status === REPORT_STATUS.LOADING) return { text: REPORT_TEXT.loading, kind: 'busy' }

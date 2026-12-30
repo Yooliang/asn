@@ -90,6 +90,7 @@ mod later;
 pub(crate) mod room_msgs;
 mod tick_ops;
 mod tip_calls;
+mod frame_text;
 
 use super::engines;
 use super::forward_gate;
@@ -481,6 +482,7 @@ pub struct Core {
     seats: super::room_seats::Seats,
     first_lines: first_line::FirstLines,
     tip_texts: super::mail::tips::TipTexts,
+    rules_given: HashMap<PartnerId, frame_text::Given>,
     cursor_warned: bool,
     launcher: Option<Arc<Launcher>>,
     partner_ops: Option<Arc<PartnerOps>>,

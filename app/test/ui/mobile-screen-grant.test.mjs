@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import fs from 'node:fs'
 import { assertNoEl, mountComponent } from '../helpers/render.mjs'
 import { rigHub } from '../helpers/rig-hub.mjs'
 
@@ -17,27 +18,25 @@ const TOKEN = 'a'.repeat(64)
 const tick = () => new Promise(r => setTimeout(r, 0))
 
 function phone({ answer = 'ok' } = {}) {
-  let grant = null
+  let grant = false
   const calls = [], asks = []
   const invoke = async (cmd, args) => {
     calls.push([cmd, args])
     if (cmd === 'android_known_list') return { peers: ['H', 'J'].map(node => ({ node, name: node, confirmed: true })) }
     if (cmd === 'android_known_token') return TOKEN
     if (cmd === 'term_view_remote_available') return true
-    if (cmd === 'term_view_remote_granted') return grant === `${args.toNode}\n${args.partner}`
-    if (cmd === 'term_view_remote_revoke') { grant = null; return null }
-    const key = `${args.toNode}\n${args.partner}`
-    if (grant !== key && args.challenge !== TOKEN) throw new Error('沒有完成本人驗證')
-    grant = key
+    if (cmd === 'term_view_remote_granted') return grant
+    if (!grant && args.challenge !== TOKEN) throw new Error('沒有完成本人驗證')
+    grant = true
     return { id: 'v1', expires_s: Math.floor(Date.now() / 1000) + 600 }
   }
   const confirm = async challenge => { asks.push(challenge); return answer }
   const view = makeMobileRemoteViewApi({ confirm, invoke }), input = makeMobileRemoteInputApi({ confirm, invoke })
   const starts = () => calls.filter(c => c[0] === 'term_view_remote_start')
-  return { calls, asks, view, input, starts, expire: () => { grant = null } }
+  return { calls, asks, view, input, starts, expire: () => { grant = false } }
 }
 
-test('#3290 進畫面驗一次：之後看和打字都不再驗；別的電腦、別的夥伴不沿用', async () => {
+test('手機驗過一次：之後看和打字都不再驗，換夥伴、換電腦也不用', async () => {
   const p = phone()
   await p.view.start('H', '甲')
   assert.equal(p.asks.length, 1)
@@ -47,9 +46,10 @@ test('#3290 進畫面驗一次：之後看和打字都不再驗；別的電腦�
   assert.deepEqual(p.starts().map(c => c[1].challenge), [TOKEN, undefined, undefined])
   assert.deepEqual(p.calls.filter(c => c[0] === 'android_known_token').map(c => c[1]), [{ action: 'screen', node: 'H' }])
   await p.input.start('H', '乙')
-  assert.equal(p.asks.length, 2)
+  await p.view.start('J', '甲')
   await p.input.start('J', '甲')
-  assert.equal(p.asks.length, 3)
+  assert.equal(p.asks.length, 1)
+  assert.ok(p.calls.filter(c => c[0] === 'term_view_remote_granted').every(c => c[1] === undefined), '問的是整支手機，不分哪一台')
 })
 
 test('#3290 逾時之後打字要重驗，重驗一次後看也通', async () => {
@@ -106,7 +106,7 @@ const typingAsksAgain = async p => {
   return p.asks.length - before
 }
 
-test('#3290 離開畫面、切夥伴、離開對話分頁、進背景、關掉對話：之後打字都要重驗', async () => {
+test('手機離開畫面、切夥伴、離開對話分頁、切到別的 App、關掉對話：都不作廢，回來打字不用重驗', async () => {
   const leave = {
     切回對話: v => v.out.showMsgs(),
     離開對話分頁: v => { v.props.viewActive = false },
@@ -117,14 +117,16 @@ test('#3290 離開畫面、切夥伴、離開對話分頁、進背景、關掉�
   for (const [name, go] of Object.entries(leave)) {
     const p = phone(), v = await pane(p)
     await v.enter()
+    const before = p.calls.length
     await go(v)
     await v.settle()
-    assert.equal(await typingAsksAgain(p), 1, name)
+    assert.deepEqual(p.calls.slice(before).map(c => c[0]).filter(c => c !== 'term_view_remote_available'), [], `${name}：不動驗過的紀錄`)
+    assert.equal(await typingAsksAgain(p), 0, name)
     v.close()
   }
 })
 
-test('#3290 還在畫面上：切到打字、回到前景都不撤銷，不用再驗', async () => {
+test('#3290 還在畫面上：切到打字、回到前景，不用再驗', async () => {
   const p = phone(), v = await pane(p)
   await v.enter()
   v.out.remoteTyping.value = true
@@ -173,4 +175,41 @@ test('#3290 看的連線進背景只暫停、回來只繼續，不重新發起',
   assert.deepEqual(calls, ['start', 'pause', 'resume'])
   delete m.document.visibilityState
   m.unmount()
+})
+
+test('滿一小時：開著的終端停下來講原因，按「再看一次」就跳驗證', async () => {
+  const p = phone(), rig = rigHub()
+  const Terminal = class { attachCustomWheelEventHandler() {} attachCustomKeyEventHandler() {} onSelectionChange() { return { dispose() {} } } hasSelection() { return false } open() {} write() {} dispose() {} }
+  const api = { ...p.view, stop: async () => {}, pause: async () => {} }
+  const m = mountComponent(RemoteView, { api, eventHub: rig.hub, node: 'H', name: '甲' }, { globals: { Terminal } })
+  const settle = async () => { for (let i = 0; i < 20; i++) { await tick(); await m.nextTick() } }
+  await settle()
+  assert.equal(p.asks.length, 1)
+  p.expire()
+  const text = JSON.parse(fs.readFileSync(new URL('../../../shared/i18n/zh-Hant.json', import.meta.url), 'utf8'))['view_end.verify_again']
+  rig.fire('term-view-remote-end', { id: 'v1', text })
+  await settle()
+  assert.ok(m.container.textContent.includes(text))
+  await m.trigger(m.find('.term-view-lost button'), 'click')
+  await settle()
+  assert.equal(p.asks.length, 2)
+  assert.equal(p.starts().length, 2)
+  m.unmount()
+})
+
+test('手機的畫面沒有自己作廢或延長驗證的指令：什麼時候要重驗只由手機端算', () => {
+  const src = f => fs.readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
+  for (const f of ['src-tauri/src/lib.rs', 'src-tauri/src/android/android.rs', 'ui/lib/core/tauri.mjs', 'ui/lib/mobile/mobile-remote-view.mjs']) assert.doesNotMatch(src(f), /term_view_remote_revoke|useScreenGrant/, f)
+  const main = src('src-tauri/gen/android/app/src/main/java/tw/yooliang/asn/MainActivity.kt')
+  assert.match(main.split('override fun onCreate(')[1].split('\n  }')[0], /BootMark\.write\(this\)/)
+  const mark = src('src-tauri/gen/android/app/src/main/java/tw/yooliang/asn/BootMark.kt')
+  assert.match(mark, /save\(File\(app\.filesDir, "\.irori-asn\/consent"\), boot\)/)
+  assert.match(mark, /File\(dir, "boot"\)/)
+  assert.doesNotMatch(src('src-tauri/gen/android/app/src/main/java/tw/yooliang/asn/AsnBridge.kt'), /BootMark/)
+  const rust = src('src-tauri/src/device/consent.rs')
+  assert.match(rust, /BOOT_FILE: &str = "boot"/)
+  const android = src('src-tauri/src/android/android.rs')
+  const start = android.split('pub async fn term_view_remote_start(')[1].split('\n}\n')[0]
+  assert.match(start, /if kept\.is_ok\(\) \{\n\s*crate::rt::spawn\(crate::consent::end_when_over\(app\.data_dir\.clone\(\), views\.inner\(\)\.clone\(\), begun\.id\.clone\(\)\)\);/)
+  assert.match(android.split('pub fn term_view_remote_set(')[1].split('\n}\n')[0], /crate::consent::set_paused\(&app\.data_dir, views\.inner\(\), &id, paused\);/)
 })

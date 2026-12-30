@@ -350,9 +350,9 @@ test('手機看電腦終端：五個指令手機也有（#1378 起手機也能�
   const start = rs.split('pub async fn term_view_remote_start')[1].split('\n}\n')[0]
   assert.match(start, /parse_scope\(scope\.as_deref\(\)\)\?/, '手機的 start 先檢查範圍')
   assert.ok(start.indexOf('parse_scope(') < start.indexOf('relay_of('), '先檢查範圍、用掉打字的憑證，再碰任何東西')
-  // 打字：Rust 用掉本人驗證過的一次性憑證才往下走（看畫面不用）；憑證由參數帶進來
   assert.match(start, /challenge: Option<String>\)/)
-  assert.match(start, /crate::consent::gate_start\(&app\.data_dir, sc, &to_node, &partner, challenge\.as_deref\(\)\)\?/)
+  assert.match(start, /crate::consent::gate_start\(&app\.data_dir, sc, &to_node, challenge\.as_deref\(\)\)\?/)
+  assert.match(start, /let kept = crate::consent::gate_start\([^\n]*\n\s*if let Err\(e\) = &kept \{\n\s*elog!\("\[consent\] [^"]*\{e\}"\);/, '驗過的紀錄沒存成要留一行')
   assert.ok(start.indexOf('consent::gate_start(') < start.indexOf('relay_of('), '先用憑證，再碰後台')
   assert.doesNotMatch(start, /inputs\.count\(\)/, '打字的上限在共用核心發起時占位，不先查再登記')
   assert.match(start, /view_d::start_view\(backend\.as_ref\(\), views\.inner\(\), inputs\.inner\(\),/, '指紋確認、金鑰比對、占位都在共用核心')
