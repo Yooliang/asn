@@ -67,7 +67,8 @@ export function noteQuota(name, windows, now = Date.now()) {
     window: w.window, left_pct: Math.round(100 - w.used), read_at: new Date(now).toISOString(),
     ...(Number.isFinite(w.until) && w.until > now ? { resets_at: new Date(w.until).toISOString() } : {}),
   }))
-  if (rows.length) change(name, old => ({ ...old, quota: rows }))
+  const kept = q => !rows.some(r => r.window === q.window) && !(Date.parse(q.resets_at) <= now)
+  if (rows.length) change(name, old => ({ ...old, quota: [...(old.quota ?? []).filter(kept), ...rows] }))
 }
 
 export function noteOk(name, now = Date.now()) {

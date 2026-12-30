@@ -409,17 +409,17 @@ def tell_senders():
 def sync_usage():
     usage, partner = self_report().get("usage"), read_json(PARTNER, {})
     partner_id = partner.get("partner_id") if isinstance(partner, dict) else None
-    if not usage or not partner_id or read_json(USAGE_SENT, None) == usage:
+    counts = {k: v for k, v in (usage or {}).items() if k != "at"}
+    if not usage or not partner_id or read_json(USAGE_SENT, None) == counts:
         return
-    row = {k: v for k, v in usage.items() if k != "at"}
-    row["age_s"] = min(604_800, max(0, round(time.time() - usage["at"] / 1000)))
+    row = {**counts, "age_s": min(604_800, max(0, round(time.time() - usage["at"] / 1000)))}
     window = {"name": NAME, "partner_id": partner_id, "engine": ENGINE, "session_id": usage["session_id"]}
     model = self_report().get("model") or MODEL
     if model:
         window["model"] = model[:60]
     status, _ = api("partner_sync", "POST", {"windows": [window], "usage": [row]})
     if status == 200:
-        write_json(USAGE_SENT, usage)
+        write_json(USAGE_SENT, counts)
     else:
         print(f"用量沒有回報成功：HTTP {status}", file=sys.stderr)
 
