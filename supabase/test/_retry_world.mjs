@@ -16,13 +16,8 @@ export const browser = { user: U1, web: { device: 'browser-device-0001', session
 export const get = (who, query = {}) => ({ ...who, method: 'GET', query })
 export const post = (who, body = {}) => ({ ...who, body })
 
-let base
-const baseDump = () => base ??= (async () => {
-  const db = new PGlite()
-  try {
-    await db.exec(SUPABASE_STUBS)
-    for (const f of migrationFiles()) await db.exec(runnable(readMigration(f)))
-    await db.exec(`
+export async function world() {
+  const w = await relayWorld(track(await PGlite.after([SUPABASE_STUBS, ...migrationFiles().map(f => runnable(readMigration(f))), `
       insert into auth.users(id, email) values ('${U1}', 'a@x.y'), ('${U2}', 'b@x.y');
       insert into relay.tenants(id, owner_user, owner_name) values ('${T1}', '${U1}', '小明'), ('${T2}', '${U2}', '小美');
       insert into relay.nodes(id, name, key_hash, bell_topic, role, tenant_id, owner_user, status, machine, platform, last_seen_at, created_via, avatar, avatar_updated_at, launcher, created_at) values
@@ -53,13 +48,7 @@ const baseDump = () => base ??= (async () => {
       insert into relay.cloud_channels(parent_node, channel_key, channel_name) values ('${CLD}', 'c1', '頻道一');
       insert into relay.node_usage_hourly(node, hour, tasks_ok) values ('${PC}', date_trunc('hour', now()), 3);
       insert into relay.attachments(id, tenant_id, owner_node, kind, mime, name, bytes, storage_path, status, message_id) values
-        ('${id(12)}', '${T1}', '${PHN}', 'file', 'text/plain', 'a.txt', 3, 'p/ready.bin', 'ready', '${id(1)}'), ('${id(13)}', '${T1}', '${PHN}', 'file', 'text/plain', 'b.txt', 3, 'p/pending.bin', 'pending', null);`)
-    return await db.dumpDataDir('none')
-  } finally { await db.close() }
-})()
-
-export async function world() {
-  const w = await relayWorld(track(new PGlite({ loadDataDir: await baseDump() })))
+        ('${id(12)}', '${T1}', '${PHN}', 'file', 'text/plain', 'a.txt', 3, 'p/ready.bin', 'ready', '${id(1)}'), ('${id(13)}', '${T1}', '${PHN}', 'file', 'text/plain', 'b.txt', 3, 'p/pending.bin', 'pending', null);`])))
   await w.db.exec(`update relay.partner_ops set created_at = now() where id = '${id(3)}';
     ${[['term', 5], ['perm', 7], ['secret', 9]].map(([t, n]) => `update relay.${t}_requests set expires_at = now() + interval '5 minutes' where id = '${id(n)}';`).join(' ')}`)
   w.files.set('p/pending.bin', new Uint8Array(3))
