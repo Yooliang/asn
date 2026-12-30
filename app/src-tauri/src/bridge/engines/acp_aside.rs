@@ -7,6 +7,7 @@ pub enum Aside {
     Running(Option<String>),
     Said { task: String, text: String },
     Lost(Vec<String>),
+    Left(Vec<String>),
 }
 
 const KEEP: usize = 50;
@@ -43,7 +44,8 @@ fn task_of(prompt: &str, text: &str) -> Option<String> {
 
 impl Talk {
     pub fn begin(&mut self) {
-        self.live = self.unfinished();
+        let left = self.left();
+        self.live.retain(|l| left.contains(&l.task));
         self.asking = true;
         let turns = &self.turns;
         self.said.retain(|(p, _)| turns.iter().any(|(t, _)| t == p));
@@ -100,13 +102,15 @@ impl Talk {
         }
     }
 
-    fn unfinished(&mut self) -> Vec<Live> {
+    pub fn left(&self) -> Vec<String> {
         let idle = !self.asking && self.turn_task(&self.now).is_none();
-        std::mem::take(&mut self.live).into_iter().filter(|l| !(idle && l.telling)).collect()
+        self.live.iter().filter(|l| !(idle && l.telling)).map(|l| l.task.clone()).collect()
     }
 
     pub fn lost(&mut self) -> Vec<String> {
-        self.unfinished().into_iter().map(|l| l.task).collect()
+        let left = self.left();
+        self.live.clear();
+        left
     }
 
     pub fn note(&mut self, method: &str, params: &Value) -> Vec<Aside> {
