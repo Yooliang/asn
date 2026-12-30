@@ -476,7 +476,6 @@ pub fn refresh_all_from(dir: &Path, roots: &[PathBuf], rollouts: &SessionIdTable
     for sid in newly {
         elog!("[用量合計] 巡檢找不到對話檔，對話編號長度 {}", sid.len());
     }
-    // 一輪只存一次。存失敗 `save` 已寫 log；這一輪的列照樣送（帳在記憶體裡是對的）
     let taken = agy::refresh(&mut book, targets, now_ms, &mut rows);
     if (changed || !taken.is_empty()) && save(dir, &book).is_ok() {
         agy::settle(&taken);
