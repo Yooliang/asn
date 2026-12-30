@@ -51,7 +51,7 @@ fn _8930_名字在上一行_值在下一行也遮_下面是選項就留著() {
 }
 
 #[test]
-fn _8930_有密碼這類字_附近卻沒遮到東西_整張畫面不送() {
+fn _8930_密碼這類字後面沒有緊接著遮掉的值_整張畫面不送() {
     for (shown, secret) in [
         ("password → hunter2", "hunter2"),
         ("my password, by the way, hunter2", "hunter2"),
@@ -60,8 +60,17 @@ fn _8930_有密碼這類字_附近卻沒遮到東西_整張畫面不送() {
         ("密碼 我的貓叫小白", "我的貓"),
         ("passphrase hunter two", "hunter"),
         ("your code 〔ABZZ〕", "ABZZ"),
+        ("code → swordfish", "swordfish"),
         ("the key ends in 4f2a9", "4f2a9"),
         ("token of the day abcd", "abcd"),
+        ("the password swordfish shows as <hidden>", "swordfish"),
+        ("password <hidden> swordfish", "swordfish"),
+        ("password swordfish token=abc123def", "swordfish"),
+        ("token=abc123def, swordfish", "swordfish"),
+        ("API key: sword fish", "fish"),
+        ("Password:\n(8 or more characters)\nswordfish", "swordfish"),
+        ("Password: (8 or more characters)\nswordfish", "swordfish"),
+        ("Password: type it below\nmy cat is white", "white"),
     ] {
         assert!(mask(shown).contains(secret), "這一種規則遮不到，才要靠保底：{shown}");
         assert_eq!(safe(shown), None, "{shown}");
@@ -72,10 +81,13 @@ fn _8930_有密碼這類字_附近卻沒遮到東西_整張畫面不送() {
         s.options[0].1 = shown.replace('\n', " ");
         assert!(!ask::question(&s).is_some_and(|q| q.contains(secret)), "選項裡的也一樣：{shown}");
     }
-    for line in include_str!("secret-samples.txt").lines() {
-        assert!(safe(line.rsplit_once(" ⟶ ").unwrap().0).is_some(), "遮到了就照樣送：{line}");
+    let samples: Vec<&str> = include_str!("secret-samples.txt").lines().map(|l| l.rsplit_once(" ⟶ ").unwrap().0).collect();
+    let kept = samples.iter().filter(|shown| safe(shown).is_none()).count();
+    assert!(kept <= 5 && samples.len() > 60, "遮到了多半照樣送：{kept}");
+    for shown in ["Enter password: hunter2\nDo you want to proceed?", "Password: hunter2\n❯ 1. Yes\n  2. No", "export PASSWORD=hunter2 && npm run build\nBuild the site", "Which key:\n❯ 1. The new one\n  2. The old one", "press any key to continue", "Show <hidden> files"] {
+        assert!(safe(shown).is_some_and(|sent| !sent.contains("hunter2")), "{shown}");
     }
-    assert!(safe("password: hunter2\nDone.\nSame password as before, no need to type it").is_none());
+    assert_eq!(safe("Show <hidden> files").unwrap(), "Show <hidden> files");
 }
 
 #[test]

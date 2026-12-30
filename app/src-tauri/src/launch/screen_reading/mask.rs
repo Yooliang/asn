@@ -149,23 +149,59 @@ fn hide_wrapped(lines: &mut [String]) {
     }
 }
 
-fn nets() -> &'static [Regex; 3] {
-    static R: OnceLock<[Regex; 3]> = OnceLock::new();
+const NOT_OURS: char = '\u{E000}';
+const OURS: char = '\u{E001}';
+
+struct Net {
+    marks: Regex,
+    word: Regex,
+    covered: Regex,
+    one_more: Regex,
+    label: Regex,
+    given: Regex,
+    code: Regex,
+}
+
+fn net() -> &'static Net {
+    static R: OnceLock<Net> = OnceLock::new();
     R.get_or_init(|| {
-        let (named, loose) = (format!("{}|{}", words("line"), words("strong")).replace("|token|", r"|token(?:$|[^s])|"), words("value"));
-        [words("marks"), format!("(?i){named}"), format!(r"(?i:{loose})[^\n]*?(?-i:\b(?:[A-Za-z_-]*\d[A-Za-z0-9_-]{{3,}}|[A-Za-z0-9_-]{{3,}}\d[A-Za-z0-9_-]*|[A-Z-]{{4,}})\b)")].map(|p| Regex::new(&p).unwrap())
+        let (mark, small) = (words("marks"), format!("{}|{}", words("said"), words("small")));
+        let made = |p: String| Regex::new(&p).unwrap();
+        Net {
+            word: made(format!("(?i)({}|{})|{}", words("line"), words("strong"), words("value"))),
+            covered: made(format!(r#"(?i)^[a-z0-9_-]*(?:\s|[:：=>→»"'`(\[{{\\-]|(?:{small})\b)*{OURS}"#)),
+            one_more: made(format!(r#"(?i)^["'`\s]*(?:[,/;、]|(?:and|or|和|或)\b)\s*["'`]?[^\s,;"'`:：=<]+["'`]?\s*(?:$|[,/;、])|^(?:\s+[\p{{L}}\d]+)+\s*$"#)),
+            label: made(format!(r"(?i)((?:{line}|{})[^:：]{{0,30}}[:：]\s*(?:[(\[<（].*)?$)|(?:{line})[a-z0-9_-]*\s*[:：]", words("strong"), line = words("line"))),
+            given: made(r#"^[A-Za-z0-9_-]*["'`\])]*\s*[:：=>→»]+\s*\S"#.into()),
+            code: made(r"\b(?:[A-Za-z_-]*\d[A-Za-z0-9_-]{3,}|[A-Za-z0-9_-]{3,}\d[A-Za-z0-9_-]*|[A-Z-]{4,})\b".into()),
+            marks: made(mark),
+        }
+    })
+}
+
+fn left_open(line: &str) -> bool {
+    let net = net();
+    let line = net.marks.replace_all(line, OURS.to_string());
+    net.word.captures_iter(&line).any(|c| {
+        let rest = &line[c.get(0).map_or(0, |m| m.end())..];
+        if let Some(hidden) = net.covered.find(rest) {
+            return net.one_more.is_match(&rest[hidden.end()..]);
+        }
+        let counted = c.get(1).is_some_and(|w| w.as_str().eq_ignore_ascii_case("token")) && rest.starts_with(['s', 'S']);
+        c.get(1).is_some() && !counted || net.given.is_match(rest) || c.get(1).is_none() && net.code.is_match(rest)
     })
 }
 
 pub(super) fn safe(text: &str) -> Option<String> {
-    let masked = mask(text);
-    let [marks, named, loose] = nets();
-    let lines: Vec<&str> = masked.lines().filter(|l| !bare(l).is_empty()).collect();
-    let left = lines.iter().enumerate().any(|(i, l)| {
-        let near = marks.is_match(l) || lines.get(i + 1).is_some_and(|next| marks.is_match(next));
-        !near && (named.is_match(l) || loose.is_match(l))
+    let plain = net().marks.replace_all(&text.replace([NOT_OURS, OURS], ""), |c: &Captures| part(c, 0).replacen('<', &NOT_OURS.to_string(), 1)).into_owned();
+    let masked = mask(&plain);
+    let below = |at: usize| masked.lines().nth(at + 1).map(bare).filter(|l| !l.is_empty());
+    let answers = |l: &str| !picks_one().is_match(l) && !(l.ends_with(['?', '？']) && l.contains(' '));
+    let asked_below = plain.lines().enumerate().any(|(at, l)| {
+        let label = net().label.captures(bare(l));
+        label.is_some_and(|c| c.get(1).is_some() || below(at).is_some_and(answers))
     });
-    (!left).then_some(masked)
+    (!asked_below && !masked.lines().any(left_open)).then(|| masked.replace(NOT_OURS, "<"))
 }
 
 pub(super) fn mask(text: &str) -> String {
