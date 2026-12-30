@@ -10,6 +10,7 @@ import { ADVANCED_KEY, ADVANCED_TEXT, advancedVendor, advancedVendorOf } from '.
 import { AVATAR_STYLE_PAGE, AVATAR_STYLE_TEXT } from '../avatar/avatar-styles.mjs'
 import { SECURITY_KEY, SECURITY_TEXT } from './security.mjs'
 import { PLAY_UNKNOWN_TEXT } from '../update/play-update.mjs'
+import { WEB_LOCK_TEXT } from './web-lock.mjs'
 
 export const SETTING_CATS = [
   { key: 'me', title: '個人', icon: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c0-4.4 3.6-7 8-7s8 2.6 8 7' },
@@ -83,7 +84,7 @@ export function catSummary(key, s = {}, opts) {
       return join([notifySummary(s.notify, { toast: caps.desktopToast !== false, browser: caps.browserNotify === true && s.browserNotifyOn === true ? BROWSER_NOTIFY_TEXT.label : '' }), read])
     }
     case 'notices':
-      return '系統通知要不要跳鎖屏'
+      return opts?.noticeLocked === true ? WEB_LOCK_TEXT.notice : '系統通知要不要跳鎖屏'
     case 'window': {
       const closeTo = s.trayOk === false ? '結束程式' : (CLOSE_LABEL[s.closeTo] ?? CLOSE_LABEL.tray)
       return s.autostartSupported ? `關閉時${closeTo}、開機啟動：${onOff(s.autostartOn)}` : `關閉時${closeTo}`

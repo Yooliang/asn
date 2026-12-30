@@ -4,6 +4,7 @@ use std::future::Future;
 
 pub(crate) const CAUGHT_KINDS: [&str; 7] = ["roster", "rooms", "launchers", "device_prefs", "chat_pins", "projects", "accounts"];
 
+pub(crate) const NO_SCREEN_KINDS: [&str; 0] = [];
 
 #[derive(Debug, PartialEq)]
 pub(crate) struct Taken {
@@ -13,12 +14,22 @@ pub(crate) struct Taken {
     pub pending: Vec<String>,
 }
 
-#[derive(Default)]
 pub(crate) struct Marks {
     marks: Map<String, Value>,
+    want: &'static [&'static str],
+}
+
+impl Default for Marks {
+    fn default() -> Marks {
+        Marks::wanting(&CAUGHT_KINDS)
+    }
 }
 
 impl Marks {
+    pub(crate) fn wanting(want: &'static [&'static str]) -> Marks {
+        Marks { marks: Map::new(), want }
+    }
+
     pub(crate) fn sent(&self) -> Value {
         Value::Object(self.marks.clone())
     }
@@ -36,8 +47,7 @@ impl Marks {
         }
         let unsure: Vec<String> = got.get("unsure").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).map(str::to_string).collect();
         let mut pending: Vec<String> = got.get("pending").and_then(Value::as_object).into_iter().flatten().filter(|(_, v)| v.as_bool() == Some(true)).map(|(k, _)| k.clone()).collect();
-        let known: Vec<String> = got.get("known").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).map(str::to_string).collect();
-        let full = CAUGHT_KINDS.iter().all(|k| known.iter().any(|x| x == k));
+        let full = got.get("known").and_then(Value::as_array).is_some_and(|known| self.want.iter().all(|k| known.iter().any(|x| x == k)));
         for k in unsure.iter() {
             if !pending.contains(k) {
                 pending.push(k.clone());
@@ -54,7 +64,11 @@ pub(crate) struct CatchUp {
 
 impl CatchUp {
     pub(crate) fn new() -> CatchUp {
-        CatchUp { marks: Marks::default(), cursor: None }
+        CatchUp::wanting(&CAUGHT_KINDS)
+    }
+
+    pub(crate) fn wanting(want: &'static [&'static str]) -> CatchUp {
+        CatchUp { marks: Marks::wanting(want), cursor: None }
     }
 
     pub(crate) async fn once<F, Fut>(&mut self, call: F) -> Result<Taken, String>
@@ -94,8 +108,28 @@ where
     F: Fn(&'static str, Option<Value>) -> Fut,
     Fut: Future<Output = Result<Value, String>>,
 {
+    run_with(CatchUp::new(), pace, call, log, every).await
+}
+
+pub(crate) async fn run_headless(relay: std::sync::Arc<crate::relay::Relay>, log: impl Fn(&str), every: std::time::Duration) {
+    let call = |action: &'static str, body: Option<Value>| {
+        let relay = relay.clone();
+        async move {
+            let got = relay.api(action, relay.resume_asking(action, body)).await;
+            relay.link.waiting_from(action, &got);
+            relay.resume_heard(action, &got);
+            got
+        }
+    };
+    run_with(CatchUp::wanting(&NO_SCREEN_KINDS), &relay.link.polls, call, log, every).await
+}
+
+pub(crate) async fn run_with<F, Fut>(mut catch: CatchUp, pace: &PollPace, call: F, log: impl Fn(&str), every: std::time::Duration)
+where
+    F: Fn(&'static str, Option<Value>) -> Fut,
+    Fut: Future<Output = Result<Value, String>>,
+{
     let mut watch = pace.watch();
-    let mut catch = CatchUp::new();
     let mut told = false;
     loop {
         while !watch.is_slow() {
@@ -105,13 +139,13 @@ where
             Ok(t) => {
                 pace.caught(t.caught);
                 if t.caught {
-                    pace.news(if told { t.changed } else { CAUGHT_KINDS.iter().map(|k| k.to_string()).collect() }, t.pending);
+                    pace.news(if told { t.changed } else { catch.marks.want.iter().map(|k| k.to_string()).collect() }, t.pending);
                 }
                 told = t.caught;
                 t.full
             }
             Err(e) => {
-                log(&format!("catch-up failed, screen keeps its own pace: {e}"));
+                log(&format!("catch-up failed, back to the usual pace: {e}"));
                 pace.caught(false);
                 told = false;
                 true

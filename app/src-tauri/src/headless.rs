@@ -314,6 +314,10 @@ fn run(o: RunOpts) -> i32 {
         relay.set_bridge_running(true);
         let acct_log = Arc::new(crate::bridge::core::BridgeLog::new(Some(work_dir.join("bridge.log"))));
         let link = track_url.as_ref().and_then(|_| crate::link_run::start_logged(relay.clone(), &work_dir, Default::default(), Arc::new({ let log = acct_log.clone(); move |l| log.line(l) })));
+        let catch = link.is_some().then(|| {
+            let (relay, log) = (relay.clone(), acct_log.clone());
+            crate::rt::spawn(async move { crate::catch_up::run_headless(relay, |l| log.line(l), crate::poll_pace::RESUME_EVERY).await })
+        });
         let acct = crate::rt::spawn(crate::headless_acct::run(relay.clone(), acct_log, work_dir.clone()));
         let agent = crate::self_update::Agent::new(relay.clone(), install, work_dir.clone(), running.window_busy.clone());
         let restart = agent.restart.clone();
@@ -325,7 +329,7 @@ fn run(o: RunOpts) -> i32 {
         let key = view.is_none().then(|| crate::key_bind::spawn_publish(&relay, &work_dir));
         let code = wait_for_stop_or_update(&restart).await;
         acct.abort();
-        link.into_iter().for_each(|l| l.abort());
+        link.into_iter().chain(catch).for_each(|t| t.abort());
         key.iter().for_each(|k| k.abort());
         say("asn-bridge：收到停止訊號，收尾中");
         presence.abort();
