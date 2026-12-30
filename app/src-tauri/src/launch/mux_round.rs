@@ -612,6 +612,8 @@ mod tests {
         names.iter().map(|n| Member::from(*n)).collect()
     }
 
+    fn crash_note(e: &Env) -> Option<(usize, bool)> { crate::launch::mux_watch::read_crash_notice(e.dir.path()).map(|n| (n.names.len(), n.resumed)) }
+
     #[test]
     fn _2578_只有當掉_進還沒接回名單_要求接回_用自己的額度() {
         let (mut e, rig) = (Env::new(), Rig::new(Disposal::Done));
@@ -621,7 +623,7 @@ mod tests {
         assert_eq!((inc.partners.clone(), inc.resume), (s(&["甲"]), true));
         assert_eq!(*rig.resumes.borrow(), vec![(s(&["甲"]), true)]);
         assert_eq!(e.mail_view(now), (s(&["甲"]), vec![]), "信先留著，不當成自己結束");
-        assert_eq!(read_notice(e.dir.path()).map(|n| (n.0, n.1)), Some((1, true)));
+        assert_eq!(crash_note(&e), Some((1, true)));
         assert_eq!((e.w.crash_resumed.clone(), e.w.last_resume_at), (vec![("甲".into(), now)], None), "不占服務中斷的接回額度");
         assert!(rig.log().contains("夥伴程式異常結束（結束碼 0xC0000409）"), "{}", rig.log());
     }
@@ -687,12 +689,11 @@ mod tests {
         let (mut e, rig) = (Env::new(), Rig::new(Disposal::Done));
         e.round(&at(M1, &["甲", "乙", "丙"]), 0, &rig);
         e.ended(&at(M1, &["乙", "丙"]), &[], &["甲"], TICK_MS, &rig).unwrap();
-        clear_notice(e.dir.path());
         let now = 2 * TICK_MS;
         let second = e.ended(&at(M1, &["丙"]), &[], &["甲"], now, &rig).unwrap();
         assert!(!second.resume, "同一位十分鐘內第二次只通知");
         assert!(e.mail_view(now).0.contains(&"甲".into()), "仍保留");
-        assert_eq!(read_notice(e.dir.path()).map(|n| (n.0, n.1)), Some((1, false)));
+        assert_eq!(crash_note(&e), Some((1, false)));
         let service = e.round(&at(M2, &[]), 3 * TICK_MS, &rig).unwrap();
         assert_eq!((service.partners.clone(), service.resume), (s(&["丙"]), true));
         let later = e.ended(&at(M2, &[]), &[], &["甲"], TICK_MS + crate::launch::mux_watch::RESUME_GAP_MS, &rig).unwrap();
@@ -704,10 +705,10 @@ mod tests {
         let (mut e, rig) = (Env::new(), Rig::new(Disposal::Done));
         e.round(&at(M1, &["甲", "乙", "丙"]), 0, &rig);
         e.ended(&at(M1, &["乙", "丙"]), &[], &["甲"], TICK_MS, &rig).unwrap();
-        assert_eq!(read_notice(e.dir.path()).map(|n| (n.0, n.1)), Some((1, true)));
-        clear_notice(e.dir.path());
+        assert_eq!(crash_note(&e), Some((1, true)));
+        std::fs::remove_file(e.dir.path().join(crate::launch::mux_watch::CRASH_NOTICE_FILE)).unwrap();
         e.ended(&at(M1, &["丙"]), &[], &["乙"], 6 * TICK_MS, &rig).unwrap();
-        assert_eq!(read_notice(e.dir.path()), None, "十分鐘內講過正在接回，後面的只寄接回結果，不多占一小時六則的額度");
+        assert_eq!(crash_note(&e), None, "十分鐘內講過正在接回，後面的只寄接回結果，不多占一小時六則的額度");
         e.ended(&at(M1, &[]), &[], &["丙"], 7 * TICK_MS, &rig).unwrap();
         assert_eq!(*rig.resumes.borrow(), vec![(s(&["甲"]), true), (s(&["乙"]), true), (s(&["丙"]), true)]);
     }
@@ -730,7 +731,7 @@ mod tests {
         let (mut e, rig) = (Env::new(), Rig::new(Disposal::Done));
         assert_eq!(e.ended(&at(M1, &[]), &[], &["甲"], 1_000, &rig), None);
         assert!(rig.resumes.borrow().is_empty());
-        assert_eq!(read_notice(e.dir.path()), None);
+        assert_eq!((read_notice(e.dir.path()), crash_note(&e)), (None, None));
         assert_eq!(e.mail_view(1_000), (vec![], s(&["甲"])));
         assert!(rig.log().contains("啟動時沒有監看紀錄，不接回"), "{}", rig.log());
     }
