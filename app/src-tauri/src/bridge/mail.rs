@@ -1,3 +1,4 @@
+pub mod frame;
 mod reply;
 pub mod tips;
 pub use reply::{reply_cmd, reply_line_for, responsive_note_with, tips_block};
@@ -33,9 +34,10 @@ pub fn wants_reply(field: Option<bool>, body: &str) -> bool {
     }
 }
 
-/// 從轉交給引擎的信件全文取出抬頭上的 reply 欄位：yes→Some(true)、no→Some(false)、`?` 或不是來信抬頭→None。
-/// 只認第一行【最後面】那個 reply=（橋寫在最後；寄件人自填的視窗名就算含 " reply=no" 也排在它前面，騙不到）
 pub fn head_reply(text: &str) -> Option<bool> {
+    if let Some(f) = frame::read(text) {
+        return f.reply;
+    }
     let first = text.lines().next().unwrap_or("");
     if !first.starts_with("[RELAY 來信]") {
         return None;
