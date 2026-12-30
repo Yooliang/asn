@@ -262,8 +262,7 @@ fn is_agent_row(line: &str) -> bool {
     matches!(c.next(), Some('●' | '○')) && c.next() == Some(' ')
 }
 
-/// 分隔線。有名字的視窗會把名字嵌在線上（`─── 名字 ─`），所以只要頭尾是線、線的字元夠多就算
-fn is_rule(line: &str) -> bool {
+pub(crate) fn is_rule(line: &str) -> bool {
     let is_line = |c: char| matches!(c, '─' | '╌' | '▔' | '▁');
     let t = line.trim();
     t.chars().next().is_some_and(is_line) && t.chars().last().is_some_and(is_line) && t.chars().filter(|c| is_line(*c)).count() >= MIN_RULE_CHARS
