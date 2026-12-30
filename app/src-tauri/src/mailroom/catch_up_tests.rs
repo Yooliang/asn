@@ -219,7 +219,7 @@ async fn until(what: &str, ok: impl Fn() -> bool) {
 async fn _8823_沒畫面的主機_不帶本人簽章也接得住_待辦有才領_舊後台和補漏失敗照原節奏() {
     let state = Arc::new(Mutex::new((200, node_reply())));
     let (url, seen) = plain_backend(state.clone());
-    let relay = Arc::new(crate::relay::Relay::new(url, "fake-test-key".into(), "L".into(), "L-ASN".into()).with_presence_live());
+    let relay = Arc::new(crate::relay::Relay::new(url, "fake-test-key".into(), "L".into(), "L-ASN".into()));
     relay.note_roster_names(vec!["L-ASN".into()]);
     relay.live_for_test(600_000);
     let mut ear = relay.link.subscribe();

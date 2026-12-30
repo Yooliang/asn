@@ -114,7 +114,7 @@ export function usePaneMenu({ props, draft, replying, composeEl, isRoom, canRepl
     if (key === 'select') selectAll(bubble)
     else if (key === 'reply') startReply(s.m, props.log.indexOf(s.m))
     else if (key === 'copy') await (s.picked ? copyOut(s.picked, { tell }) : copyMsg(s.m))
-    else if (key === 'share') await shareOut(shownBody(s.m).text)
+    else if (key === 'share') await shareOut(shownBody(s.m).full ?? shownBody(s.m).text)
   }
   function menuTag(label) {
     const s = msgMenu.value

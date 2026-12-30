@@ -1,5 +1,5 @@
-//! Core：處理一封收到的信（解析收件人、分流、扣住、退回）。
 use super::*;
+use super::frame_text::Said;
 use super::typed_mail::{Stage, Typed};
 
 impl Core {
@@ -215,8 +215,15 @@ impl Core {
             Some(tips) => attach::notes_for(&mail::escape_body(&self.tip_texts.shown_body(&m.body, tips)), &m.attachments, self.cfg.attach_cmd.as_deref()),
             None => typed_body.clone(),
         };
-        let pre_body = format!("{}\n{}{}{}", mail_head(&m, &self.engine_label_of(Some(&to))), mail::insert_await_line(mail::preamble_tips(&m, &pre_engine, late, self.held_auth.contains(&m.id), has_plugin, section.as_deref()), await_at), if resend_note.is_empty() { String::new() } else { format!("{resend_note}\n") }, if note.is_empty() { String::new() } else { format!("{note}\n") });
-        let text = self.with_path_line(format!("{pre_body}{body}"), Some(&to));
+        let framed = self.reads_frame(Some(&to));
+        let shown = framed.then(|| {
+            let mut notes: Vec<String> = late.map(|t| mail::hold_late_line(t, self.held_auth.contains(&m.id))).into_iter().chain(await_at.map(mail::await_late_line)).collect();
+            notes.extend([resend_note.to_string(), note.clone()]);
+            self.mail_frame(&m, Said { id: &m.id, to: Some(&to), engine: &pre_engine, plugin: has_plugin, tips: m.tips.as_ref(), notes })
+        });
+        let pre_body = shown.as_ref().map(|s| s.text.clone()).unwrap_or_else(|| format!("{}\n{}{}{}", mail_head(&m, &self.engine_label_of(Some(&to))), mail::insert_await_line(mail::preamble_tips(&m, &pre_engine, late, self.held_auth.contains(&m.id), has_plugin, section.as_deref()), await_at), if resend_note.is_empty() { String::new() } else { format!("{resend_note}\n") }, if note.is_empty() { String::new() } else { format!("{note}\n") }));
+        let text = self.sealed(format!("{pre_body}{body}"), Some(&to));
+        let typed_body = if framed { text.clone() } else { typed_body };
         let mut typed = false;
         let delivered = match self.owner_mail_into_window(&m, &to, &typed_body).await {
             Typed::Sent => {
@@ -244,6 +251,7 @@ impl Core {
         };
         match delivered {
             Ok(_) => {
+                self.note_rules_given(Some(&to), shown.and_then(|s| s.given));
                 self.log.line(&format!("handed id={} from={}/{} to={target}", m.id, m.from_node, from_agent));
                 self.note_if_notice(&m.id, &m.body, m.is_system_notice());
                 if self.fwd_origin.len() >= 400 {

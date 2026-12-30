@@ -45,7 +45,7 @@ test('#7190 打開對話框時還沒查到過就再查一次', () => {
 test('#7190 畫面第 1 步：一台電腦都沒有寫「還沒有電腦」；開著對話框，電腦上線、設定查回來就能選', async t => {
   const html = readFileSync(new URL('../../ui/pages/list/list.html', import.meta.url), 'utf8')
   const at = html.indexOf('<div class="partner-devices"')
-  const template = html.slice(at, html.indexOf('<div v-show="!partnerDlg.progress &amp;&amp; partnerDlg.step === 2"', at)).replace(/<\/div>\s*$/, '')
+  const template = html.slice(at, html.indexOf('<asn-vendor-login', at)).replace(/<\/div>\s*$/, '')
   let st, node = ''
   const Step = {
     template, components: { AsnNote },
