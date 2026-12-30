@@ -52,7 +52,7 @@ fn add_row(svc: &Svc, id: &str, profile: &str, kind: &str, label: &str, nonce: O
         engine: String::new(),
         session_id: None,
         exit_nonce: nonce.map(String::from),
-        partner_id: None,
+        partner_id: None, opened_by: None,
     });
 }
 

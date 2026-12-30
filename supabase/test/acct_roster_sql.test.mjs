@@ -48,8 +48,7 @@ const U1 = '11111111-1111-1111-1111-111111111111'
 const U2 = '22222222-2222-2222-2222-222222222222'
 
 async function setup() {
-  const db = track(new PGlite())
-  await db.exec(`create role service_role; create role anon; create role authenticated; create schema relay;
+  const steps = [`create role service_role; create role anon; create role authenticated; create schema relay;
     create table relay.tenants(id uuid primary key, owner_user uuid);
     create table relay.nodes(id text primary key, tenant_id uuid, status text default 'active', role text default 'member', owner_user uuid, bell_topic text, unique (tenant_id, id));
     create table relay.asn_presence(node text, updated_at timestamptz default now());
@@ -60,9 +59,8 @@ async function setup() {
     -- U1：W、H 兩台；M＝同租戶沒認領；Z＝節點記 U1 但租戶是 U2 的（租戶不符）；U2：X
     insert into relay.nodes(id, tenant_id, role, owner_user, bell_topic) values
       ('W', '${T1}', 'member', '${U1}', 'bell-W'), ('H', '${T1}', 'owner', '${U1}', 'bell-H'), ('M', '${T1}', 'member', null, 'bell-M'),
-      ('Z', '${T2}', 'member', '${U1}', 'bell-Z'), ('X', '${T2}', 'owner', '${U2}', 'bell-X');`)
-  await db.exec(base)
-  for (const p of prior) await db.exec(p)
+      ('Z', '${T2}', 'member', '${U1}', 'bell-Z'), ('X', '${T2}', 'owner', '${U2}', 'bell-X');`, base, ...prior]
+  const db = track(await PGlite.after(steps))
   const oldDef = await fnDef(db, 'asn_relay_acct_report')
   const oldQuota = await fnDef(db, 'asn_relay_acct_quota')
   await db.exec(mig)

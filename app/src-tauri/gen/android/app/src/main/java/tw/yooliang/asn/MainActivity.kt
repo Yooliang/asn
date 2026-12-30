@@ -72,6 +72,7 @@ class MainActivity : TauriActivity() {
   }
 
   override fun onCreate(savedInstanceState: Bundle?) {
+    LastBack.leaveOpen(onBackPressedDispatcher) { moveTaskToBack(true) }
     val reopened = savedInstanceState != null || (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0
     if (reopened) intent = Intent(this, MainActivity::class.java)
     BootMark.write(this)

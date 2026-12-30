@@ -19,6 +19,7 @@ const EXPECTED = [
   'relay::entry_tests::',
   'relay::offline_3201_tests::',
   'relay::closed_port_3031_tests::',
+  'relay::server_error_log_1939_tests::',
 ]
 
 const MODULE_FILES = {
@@ -26,6 +27,7 @@ const MODULE_FILES = {
   entry_tests: 'app/src-tauri/src/relay/entry_tests.rs',
   offline_3201_tests: 'app/src-tauri/src/relay/offline_3201_tests.rs',
   closed_port_3031_tests: 'app/src-tauri/src/relay/closed_port_3031_tests.rs',
+  server_error_log_1939_tests: 'app/src-tauri/src/relay/server_error_log_1939_tests.rs',
 }
 
 function windowsFilters() {
@@ -57,5 +59,5 @@ test('#3562 名單上每一項都真的挑得到測試，挑不到會紅而不�
     assert.ok(hits.length >= 1, `${f} 挑不到任何測試，篩選字可能打錯或測試已改名`)
     for (const h of hits) matched.add(`${moduleName}::${h}`)
   }
-  assert.equal(matched.size, 44, `連線與重試共應挑到 44 支，實際挑到 ${matched.size} 支`)
+  assert.equal(matched.size, 47, `連線與重試共應挑到 47 支，實際挑到 ${matched.size} 支`)
 })
