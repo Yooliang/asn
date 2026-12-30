@@ -10,7 +10,7 @@ use crate::launch::profiles::LaunchMode;
 use crate::launch::switch::Os;
 use crate::bridge::engines::codex_ops::OpenTalk;
 use serde_json::{json, Value};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 fn unread_text() -> &'static str {
     crate::i18n::fixed("zh-Hant", "codex.unread")
@@ -140,6 +140,12 @@ pub(super) fn told(shown: &str, id: &str, why: &str) -> String {
     shown.to_string()
 }
 
+pub(super) fn labels_open_at(home: &Path, exists_only: bool, except: &str) -> Vec<String> {
+    let (by_id, _) = read_name_index(home);
+    let open = locked_thread_ids(home, exists_only);
+    by_id.into_iter().filter(|(id, _)| id != except && open.contains(id)).map(|(_, shown)| shown).collect()
+}
+
 impl Desk for RealDesk {
     fn recorded(&self, id: &str) -> bool {
         read_name_index(&Place::here().home).0.contains_key(id)
@@ -152,9 +158,7 @@ impl Desk for RealDesk {
 
     fn open_labels(&self, except: &str) -> Vec<String> {
         let at = Place::here();
-        let (by_id, _) = read_name_index(&at.home);
-        let open = locked_thread_ids(&at.home, at.exists_only);
-        by_id.into_iter().filter(|(id, _)| id != except && open.contains(id)).map(|(_, shown)| shown).collect()
+        labels_open_at(&at.home, at.exists_only, except)
     }
 
     fn look(&self, id: &str) -> Result<Option<Look>, String> {

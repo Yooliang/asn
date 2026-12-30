@@ -14,7 +14,7 @@ import {
   launchModelView, pickKeptWhenShown, pickedModel, remoteLaunchModelChoice
 } from '../../lib/launch/remote-launch-models.mjs'
 import { launchModelChoices, vendorRows } from '../../lib/launch/model-catalog.mjs'
-import { createModelLoader, viewsSetter } from '../../lib/launch/local-models.mjs'
+import { LAUNCH_MODEL_RULES, createModelLoader, viewsSetter } from '../../lib/launch/local-models.mjs'
 import { PI_ONLY_VENDORS, cleanPiModels, piChoiceFor, piVendorState, providerStates } from '../../lib/launch/pi-models.mjs'
 import { PI_ONLY_CHANNELS, launchPiChoice, launchVendorCards, remotePi } from '../../lib/mobile/mobile-launch.mjs'
 import { autoRunFor, vendorCards } from '../../lib/launch/auto-run.mjs'
@@ -78,9 +78,9 @@ export const dlgAuto = computed(() => autoRunFor(dlgRow.value, {
 }))
 const launchModelViews = ref({})
 const remoteModelViews = ref({})
-const modelLoader = createModelLoader({ fetch: a => modelsApi.agentModels(a), vendorLabel: v => (v === 'gemini' ? 'Gemini' : v === 'codex' ? 'Codex' : v), narrow: v => v !== 'codex', onChange: viewsSetter(launchModelViews) })
+const modelLoader = createModelLoader({ fetch: a => modelsApi.agentModels(a), ...LAUNCH_MODEL_RULES, onChange: viewsSetter(launchModelViews) })
 const remoteModelLoader = createModelLoader({
-  where: 'remote', vendorLabel: v => (v === 'gemini' ? 'Gemini' : v === 'codex' ? 'Codex' : v), narrow: v => v !== 'codex',
+  where: 'remote', ...LAUNCH_MODEL_RULES,
   fetch: async ({ force, retry }) => { if (force || retry) await refreshLaunchers(); return remoteLaunchers.value[partnerDlg.node] ?? null },
   onChange: viewsSetter(remoteModelViews),
 })
