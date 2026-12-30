@@ -19,7 +19,7 @@ before(async () => {
     const parts = []
     for await (const p of req) parts.push(p)
     const body = Buffer.concat(parts).toString()
-    const step = reply && req.url.includes('partner_sync') && JSON.parse(body).windows.some(x => x.name === '小霧') ? reply : null
+    const step = reply && req.url.includes('partner_sync') && JSON.stringify(JSON.parse(body).windows).includes('小霧') ? reply : null
     if (step?.status) return res.writeHead(step.status, { connection: 'close' }).end('{}')
     http.request(url + '/' + req.url.slice(req.url.indexOf('?')), { method: req.method, headers: req.headers }, got => {
       const back = []
@@ -123,7 +123,7 @@ for (const [file, start] of Object.entries(RUNNERS)) {
 }
 
 const listed = async () => (await agents()).map(a => [a.name, a.partner_id])
-const backTo = (round, partner) => until('名單回到原本的名字，還是同一位', async () => { await round(); const [[name, id] = []] = await listed(); return name === NAME && id === partner })
+const backTo = (round, partner) => until('名單回到原本的名字，還是同一位', async () => { await round(); return JSON.stringify((await listed())[0]) === JSON.stringify([NAME, partner]) })
 
 for (const [file, start] of Object.entries(RUNNERS)) {
   test(`${file} 對真後台：ASN 收下了但回應斷在半路，馬上回到原本的名字、還是同一位`, { skip }, async () => {
