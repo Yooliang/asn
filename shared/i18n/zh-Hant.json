@@ -368,7 +368,7 @@
   "settings.security_remote_launch_phone": "允許我的其他設備替你的電腦開新夥伴",
   "settings.security_save_failed": "這項設定沒有存成，請稍後再試。",
   "settings.security_screen_reading": "選項畫面智慧解讀",
-  "settings.security_screen_reading_note": "AI 代理跳出選項框時，ASN 會先把原本的選項變成按鈕給你，再請那台電腦上的 AI 把畫面翻成白話。送出前會先遮掉密碼、金鑰和登入碼。解讀不了，就只顯示原本的選項。解讀的 AI 只負責說明，不會替你按，最後都是你自己決定。",
+  "settings.security_screen_reading_note": "AI 代理跳出選項框時，ASN 會先把原本的選項變成按鈕給你，再請你其他設備上的 AI 把畫面翻成白話。送出前會先遮掉密碼、金鑰和登入碼。沒有其他設備，就用本機的 AI 解讀；都不行，就只顯示原本的選項。解讀的 AI 只負責說明，不會替你按，最後都是你自己決定。",
   "settings.security_unread": "這項設定暫時讀不到，請稍後再試。",
   "settings.security_web_note": "其他項目請在手機或電腦 ASN 的設定裡改。",
   "takeover.mode_kept": "對話紀錄裡最後的權限模式，和這個視窗開啟時指定的不一樣。新的視窗照開啟時指定的開，請看它的終端最底下那一行，需要的話再自己切換。",

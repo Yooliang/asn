@@ -7,7 +7,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 use tokio::sync::Notify;
-use tokio::time::{timeout, Instant};
+use tokio::time::{sleep, Instant};
 
 pub const CAP: &str = "screen_read";
 pub(super) const LOOK_EVERY: Duration = Duration::from_secs(4);
@@ -54,11 +54,14 @@ impl Backend for Relay {
 pub(super) async fn ask_with(backend: &impl Backend, screen: &Screen) -> Option<Reading> {
     let body = sent(screen);
     let hash = body["hash"].clone();
-    let asked = backend.ask(body).await.ok()?;
+    let asked = backend.ask(body).await.inspect_err(|why| elog!("[ASN] my other devices could not be asked: {why}")).ok()?;
     let id = asked.get("id")?.clone();
     let until = Instant::now() + WAIT;
     while Instant::now() < until {
-        let _ = timeout(LOOK_EVERY, ANSWERED.notified()).await;
+        tokio::select! {
+            _ = ANSWERED.notified() => {}
+            _ = sleep(LOOK_EVERY) => {}
+        }
         match backend.get(json!({ "id": id })).await {
             Err(why) => elog!("[ASN] no word yet from my other device: {why}"),
             Ok(got) if got["status"] == "waiting" => {}
