@@ -63,7 +63,7 @@ import { rustProd } from '../helpers/rust-source-scan.mjs'
 
 test('_2702_通知寫明是這台電腦_標題與兩行內文', () => {
   const [row] = buildLocalNotices({ keyless: { removable: ['甲'], config: ['乙'] } })
-  assert.equal(row.title, '這台電腦上有 2 位內建通道夥伴現在不會出現在名單上')
+  assert.equal(row.title, '這台電腦上有 2 位背景夥伴現在不會出現在名單上')
   assert.ok(row.lines[0].startsWith('這台電腦上，')); assert.ok(row.lines[1].startsWith('這台電腦上還有'))
 })
 
