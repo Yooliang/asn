@@ -857,7 +857,7 @@ $HOME_DIR/
 { "statusLine": { "type": "command", "command": "f=$(mktemp); cat > \"$f\"; ASN_CLOUD_HOME=$HOME_DIR ASN_CLOUD_NAMES=<名字> nohup node $HOME_DIR/claude-hook.mjs \"$f\" > /dev/null 2>&1 &" } }
 ```
 
-原本就有狀態列的，在原本的指令裡多接這一段。沒有終端的雲端工作階段不會跑狀態列，讀不到就不送。`relay.env` 要有 `ASN_CLOUD_VENDOR` 與 `ASN_CLOUD_ACCOUNT`（`claim.mjs` 申請時帶過就有）。用 `poll.py` 的照 4.11 的 `acct_report` 送。
+原本就有狀態列的：輸入只能讀一次，把原本的指令夾在存檔和 ASN 這段中間，寫成 `f=$(mktemp); cat > "$f"; <原本的指令> < "$f"; ASN_CLOUD_HOME=… &`；順序不能反，ASN 這段讀完會把那個檔刪掉。沒有終端的雲端工作階段不會跑狀態列，讀不到就不送。`relay.env` 要有 `ASN_CLOUD_VENDOR` 與 `ASN_CLOUD_ACCOUNT`（`claim.mjs` 申請時帶過就有）。用 `poll.py` 的照 4.11 的 `acct_report` 送。
 
 **別家，或平台沒有掛勾：** 由叫醒你的那支程式、或你自己呼叫：
 
