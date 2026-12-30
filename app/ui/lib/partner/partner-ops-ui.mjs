@@ -72,7 +72,12 @@ export async function runPartnerOp(api, friend, op, input, { onUpdate = () => {}
       if (v.done) v = { phase: 'failed', done: true, text: LOST_TEXT, noRetry: true }
       else v.text = poll.note(v.text)
     }
-    if (op === 'model' && row?.status === 'ok' && row.result?.queued !== true && input?.effort && row.result?.effort !== input.effort) v.text = row.result?.effort ? t('partner.op_effort_moved', { asked: effortLabel(input.effort), now: effortLabel(row.result.effort) }) : t('partner.op_effort_left')
+    if (op === 'model' && row?.status === 'ok' && row.result?.queued !== true && input?.effort) {
+      const got = row.result?.effort, levels = { asked: effortLabel(input.effort), now: effortLabel(got) }
+      if (!got) v.text = input.model ? t('partner.op_effort_left') : t('partner.op_effort_too_old')
+      else if (got !== input.effort) v.text = input.model ? t('partner.op_effort_moved', levels) : t('partner.op_effort_only_moved', levels)
+      else if (!input.model) v.text = t('partner.op_effort_done')
+    }
     if (op === 'close' && v.done && !REPORTED.includes(row?.status)) {
       const result = await closedOnRoster(friend)
       if (result) { console.info('[ASN] close: no report, roster says closed', row?.status ?? 'none'); v = opProgressView({ status: 'ok', result }, { op }) }
