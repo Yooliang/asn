@@ -201,6 +201,7 @@ fn _9041_個人的檔搬家之後_記號寫在原位_換人時原位和搬過去
     let (at, h) = (d.path(), h.path());
     let own = h.join("machine-old1/desktop");
     put(at, "asn-chats.json");
+    put(at, "desktop-owner.json");
     put(&own, "asn-chats.json");
     put(h, "machine-new1/desktop/asn-me.json");
     crate::own_data::pair(&own, at);

@@ -9,13 +9,12 @@ fn put(root: &Path, rel: &str, body: &str) {
 
 struct Pc {
     d: tempfile::TempDir,
-    mine: Result<bool, String>,
     busy: Option<&'static str>,
 }
 
 impl Pc {
     fn new() -> Pc {
-        let pc = Pc { d: tempfile::tempdir().unwrap(), mine: Ok(true), busy: None };
+        let pc = Pc { d: tempfile::tempdir().unwrap(), busy: None };
         for (f, body) in [("asn-chats.json", "甲的對話"), ("asn-me.json", "{}"), ("bridge.json", "{\"allow_remote_launch\":true}"), ("device_key.bin", "k"), ("consent/a", "同意"), ("沒寫進清單的.json", "也要帶"), ("login.bin", "登入"), ("login.bin.unreadable", "舊"), ("stt/models/m.bin", "模型"), ("wezterm-terms.json", "[]"), ("wezterm-term-webgpu.lua", ""), ("device_id", "電腦編號0123456789")] {
             put(&pc.at(), f, body);
         }
@@ -29,8 +28,18 @@ impl Pc {
     }
     fn open(&self, node: &str) -> (PathBuf, Option<String>) {
         let work = if node.is_empty() { PathBuf::new() } else { self.work(node) };
-        enter(&Start { at: &self.at(), work_dir: &work, mine: &|| self.mine.clone(), busy: &|| self.busy.map(String::from), now_secs: 1 })
+        enter(&Start { at: &self.at(), work_dir: &work, node, busy: &|| self.busy.map(String::from), now_secs: 1 })
     }
+    fn stays(&self, node: &str, why: &str) {
+        let (dir, line) = self.open(node);
+        assert_eq!(dir, self.at());
+        assert!(line.as_deref().is_some_and(|l| l.contains(why)), "{line:?}");
+        assert!(!self.work(node).join(OWN_DIR).exists());
+    }
+}
+
+fn top_names(dir: &Path) -> std::io::Result<Vec<String>> {
+    fs::read_dir(dir)?.map(|e| e.map(|e| e.file_name().to_string_lossy().into_owned())).collect()
 }
 
 fn names(dir: &Path) -> Vec<String> {
@@ -49,7 +58,7 @@ fn _9041_個人的檔搬進自己的資料夾_系統的留在原位_原位那份
     assert_eq!(names(&own), [".migrated-from-tw-irori-asn.json", "asn-chats.json", "asn-me.json", "bridge.json", "consent", "device_key.bin", "沒寫進清單的.json"]);
     assert_eq!(fs::read_to_string(own.join("asn-chats.json")).unwrap(), "甲的對話");
     assert_eq!(fs::read_to_string(own.join("consent/a")).unwrap(), "同意");
-    assert_eq!(names(&pc.at()), before, "裝回上一版還看得到");
+    assert_eq!(names(&pc.at()).into_iter().filter(|n| n != "desktop-owner.json").collect::<Vec<_>>(), before, "裝回上一版還看得到");
     assert_eq!(fs::read_to_string(pc.work("甲").join("bridge.json")).unwrap(), "無視窗版自己的", "不蓋掉無視窗版的設定");
     assert!(line.unwrap().contains("copied 6 files"));
     assert_eq!((shared(&own), shared(&pc.at())), (pc.at(), pc.at()));
@@ -61,54 +70,83 @@ fn _9041_搬過就不再搬_原位後來改過的不併_只講一聲() {
     let (own, _) = pc.open("甲");
     fs::write(own.join("asn-chats.json"), "搬家之後的對話").unwrap();
     assert_eq!(pc.open("甲"), (own.clone(), None));
-    let later = std::time::SystemTime::now() + std::time::Duration::from_secs(60);
+    let later = std::time::SystemTime::now() + Duration::from_secs(60);
     for f in ["asn-chats.json", "login.bin"] {
         fs::File::options().write(true).open(pc.at().join(f)).unwrap().set_modified(later).unwrap();
     }
     let (again, line) = pc.open("甲");
     assert_eq!((again, fs::read_to_string(own.join("asn-chats.json")).unwrap().as_str()), (own, "搬家之後的對話"));
-    assert!(line.unwrap().contains(" 1 files"), "登入檔本來就在原位，不算");
+    assert!(line.unwrap().contains(" 1 items"), "登入檔本來就在原位，不算");
+    pc.open("乙");
+    assert_eq!(pc.open("乙").1, None, "原位是甲的，不跟乙講");
 }
 
 #[test]
-fn _9041_原位不是這個人的_從空的開始_系統的檔照用() {
-    let mut pc = Pc::new();
-    pc.mine = Ok(false);
+fn _9041_原位算第一個登入的人的_別人從空的開始_系統的檔照用() {
+    let pc = Pc::new();
+    pc.open("甲");
     let (own, line) = pc.open("乙");
-    assert_eq!((names(&own), line), (vec![], None));
+    assert_eq!((own.clone(), names(&own), line), (pc.work("乙").join("desktop"), vec![], None));
     assert_eq!(shared(&own), pc.at());
+    assert_eq!(pc.open("甲").0, pc.work("甲").join("desktop"));
+    fs::write(pc.d.path().join(".asn/machine-丙"), "這裡是檔案，建不了資料夾").unwrap();
+    let (own, line) = pc.open("丙");
+    assert_eq!(own, pc.work("丙").join("desktop"), "建不了也不能退回去看甲的");
+    assert!(line.unwrap().contains("cannot create"));
 }
 
 #[test]
-fn _9041_還沒登入_別的還在跑_搬不成_都照用原位_下次再搬() {
-    let mut pc = Pc::new();
+fn _9041_換走的人還沒清完_不知道是誰的_還沒登入_都照用原位() {
+    let pc = Pc::new();
     assert_eq!(pc.open(""), (pc.at(), None));
-    pc.busy = Some("另一個還在跑");
-    let (dir, line) = pc.open("甲");
-    assert_eq!(dir, pc.at());
-    assert!(line.unwrap().contains("另一個還在跑"));
+    put(&pc.at(), "account_switch.json", "{}");
+    pc.stays("乙", "not cleared yet");
+    assert!(!pc.at().join("desktop-owner.json").exists(), "還沒清完不能先記成乙的");
+    fs::remove_file(pc.at().join("account_switch.json")).unwrap();
+    put(&pc.at(), "desktop-owner.json", "壞掉");
+    pc.stays("乙", "not readable");
+}
+
+#[test]
+fn _9041_別的還在跑_搬不成_有連結_都照用原位_下次再搬() {
+    let mut pc = Pc::new();
+    pc.busy = Some("another one");
+    pc.stays("甲", "another one");
     pc.busy = None;
-    pc.mine = Err("讀不到是誰的".into());
-    let (dir, line) = pc.open("甲");
-    assert_eq!(dir, pc.at(), "不知道是誰的就先不搬，不要變成空的");
-    assert!(line.unwrap().contains("讀不到是誰的"));
-    pc.mine = Ok(true);
+    fs::write(pc.work("甲"), "這裡是檔案，建不了資料夾").unwrap();
+    pc.stays("甲", "cannot create");
+    fs::remove_file(pc.work("甲")).unwrap();
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(pc.d.path().join("別處.json"), pc.at().join("voice.json")).unwrap();
+        pc.stays("甲", "voice.json");
+        fs::remove_file(pc.at().join("voice.json")).unwrap();
+    }
     let half = pc.work("甲").join("desktop.migrating");
     put(&half, "asn-chats.json", "斷電前只抄到一半");
     let (own, _) = pc.open("甲");
     assert_eq!(fs::read_to_string(own.join("asn-chats.json")).unwrap(), "甲的對話");
     assert!(!half.exists());
-    fs::write(pc.d.path().join(".asn/machine-丙"), "這裡是檔案，建不了資料夾").unwrap();
-    let (dir, line) = pc.open("丙");
-    assert_eq!(dir, pc.at());
-    assert!(line.unwrap().contains("retry at next start"));
+    #[cfg(unix)]
+    assert_eq!(std::os::unix::fs::PermissionsExt::mode(&fs::metadata(&own).unwrap().permissions()) & 0o777, 0o700);
+}
+
+#[test]
+fn _9041_啟動時走真的入口也搬得過去() {
+    let pc = Pc::new();
+    let (own, line) = at_startup(&pc.at(), &pc.work("甲"), "甲");
+    assert!(line.unwrap().contains("copied 6 files"));
+    assert_eq!((own.clone(), fs::read_to_string(own.join("asn-chats.json")).unwrap()), (pc.work("甲").join("desktop"), "甲的對話".into()));
+    let code = crate::settings::src_scan::prod_source(include_str!("own_data.rs"));
+    let body = code.split("pub fn at_startup(").nth(1).unwrap().split("\n}\n").next().unwrap();
+    assert!(body.contains("datadir::other_asn_alive(work_dir,") && body.contains("busy: &busy"), "別的 ASN 還在跑就不搬");
 }
 
 #[test]
 fn _9041_全新安裝_原位還沒有東西也進自己的資料夾() {
     let d = tempfile::tempdir().unwrap();
     let (at, work) = (d.path().join("還沒有"), d.path().join("machine-甲"));
-    let (own, line) = enter(&Start { at: &at, work_dir: &work, mine: &|| Ok(true), busy: &|| None, now_secs: 1 });
+    let (own, line) = enter(&Start { at: &at, work_dir: &work, node: "甲", busy: &|| None, now_secs: 1 });
     assert_eq!((own.is_dir(), own, line), (true, work.join("desktop"), None));
 }
 
@@ -145,7 +183,7 @@ fn _9041_啟動順序_先清掉換走的人再搬_截圖_開發用的位置_開�
     assert!(at("account::switch::finish_at_startup(&desktop_dir") < at("own_data::at_startup(&desktop_dir"));
     assert!(at("own_data::at_startup(&desktop_dir") < at("settings::init("), "還沒讀設定就要決定好");
     let line = code.lines().find(|l| l.contains("own_data::at_startup(")).unwrap();
-    assert!(["shot.is_some()", "target_os = \"android\"", "\"ASN_DATA\"", "!bridge::own_windows::wanted()"].iter().all(|s| line.contains(s)), "{line}");
+    assert!(["shot.is_some()", "target_os = \"android\"", "\"ASN_DATA\"", "!bridge::own_windows::wanted()", "{ (desktop_dir.clone(), None) } else { own_data::at_startup("].iter().all(|s| line.contains(s)), "{line}");
 }
 
 #[test]
@@ -179,12 +217,3 @@ fn _9041_電腦編號和語音模型也落在原位() {
     assert!(names(&own).is_empty());
 }
 
-#[test]
-fn _9041_原位那份算第一個登入的人的_換人不改_看不懂就不猜() {
-    let d = tempfile::tempdir().unwrap();
-    let mine = |node: &str| crate::old_files::mine(d.path(), node);
-    assert_eq!(mine("甲"), Ok(true));
-    assert_eq!((mine("乙"), mine("甲")), (Ok(false), Ok(true)));
-    fs::write(d.path().join("old-files-owner.json"), "壞掉").unwrap();
-    assert!(mine("乙").is_err());
-}

@@ -110,6 +110,7 @@
   asn_own_${ID}:
     StrCmp $R8 "" asn_own_done_${ID}
     !insertmacro ASN_RMDIR_RETRY ${ID}1 "${HOME}\$R8\desktop"
+    !insertmacro ASN_RMDIR_RETRY ${ID}2 "${HOME}\$R8\desktop.migrating"
     FindNext $R7 $R8
     Goto asn_own_${ID}
   asn_own_done_${ID}:
@@ -137,6 +138,9 @@
     !insertmacro ASN_RMDIR_RETRY 61543 "$LOCALAPPDATA\${BUNDLEID}"
     Push $R6
     ReadEnvStr $R6 ASN_HOME
+    ${If} $R6 == ""
+      ReadEnvStr $R6 IRORI_HOME
+    ${EndIf}
     ${If} $R6 != ""
       !insertmacro ASN_DROP_OWN_DESKTOP 90411 "$R6"
     ${EndIf}

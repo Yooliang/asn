@@ -61,8 +61,8 @@ test('故意加一個沒登記的檔、一行自己組的路徑，都抓得到',
 test('#9041 換人登入時留在原位的名單，跟清單上歸系統、放電腦版資料夾的那幾列一致', () => {
   const place = (part, where) => DOC.split(`\n## ${part}\n`)[1].split('\n## ')[0].split('\n').filter(l => l.split('|')[2]?.trim() === where).map(l => l.split('`')[1].replace(/\/$/, ''))
   const list = sources['paths/own_data.rs'].match(/const SHARED: [^=]*= \[([\s\S]*?)\];/)[1]
-  const stay = [...list.matchAll(/"([^"]+)"/g)].map(m => m[1])
-  if (list.includes('datadir::MARKER')) stay.push(sources['paths/datadir.rs'].match(/const MARKER: &str = "([^"]+)"/)[1])
+  const value = (file, name) => sources[file].match(new RegExp(`const ${name}: &str = "([^"]+)"`))[1]
+  const stay = [...list.matchAll(/"([^"]+)"|datadir::(\w+)|\b([A-Z]+)\b/g)].map(([, text, other, here]) => text ?? (other ? value('paths/datadir.rs', other) : value('paths/own_data.rs', here)))
   const kept = name => stay.some(s => name.startsWith(s))
   const system = place('歸系統', '電腦版資料夾'), own = place('歸個人', '電腦版個人資料夾')
   assert.ok(system.length > 10 && own.length > 25, `${system.length} ${own.length}`)
