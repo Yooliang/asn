@@ -56,9 +56,9 @@ async fn _8823_補漏回說沒有新信也沒有新群組訊息_收信改成一�
 #[tokio::test(start_paused = true)]
 async fn _8823_補漏帶回新信或群組新訊息_走門鈴那條路叫醒收信_原節奏不延() {
     for (why, body, want) in [
-        ("有新信", json!({ "mail": [{ "id": "m1" }], "rooms": [] }), vec!["mail"]),
-        ("群組有新訊息", json!({ "mail": [], "rooms": [{ "room": "g_1" }] }), vec!["room"]),
-        ("一頁裝不下", json!({ "mail": [], "rooms": [], "has_more": true }), vec!["mail", "room"]),
+        ("有新信", json!({ "v": 1, "cursor": {}, "mail": [{ "id": "m1" }], "rooms": [] }), vec!["mail"]),
+        ("群組有新訊息", json!({ "v": 1, "cursor": {}, "mail": [], "rooms": [{ "room": "g_1" }] }), vec!["room"]),
+        ("一頁裝不下", json!({ "v": 1, "cursor": {}, "mail": [], "rooms": [], "has_more": true }), vec!["mail", "room"]),
         ("都沒有", quiet(), vec![]),
     ] {
         let rings = well();
@@ -77,8 +77,9 @@ async fn _8823_補漏帶回新信或群組新訊息_走門鈴那條路叫醒收�
 
 #[tokio::test(start_paused = true)]
 async fn _8823_收信延著的時候補漏失敗_馬上回原本十分鐘_早過了就立刻收() {
-    let turns: [(&str, fn(&Rings)); 5] = [
+    let turns: [(&str, fn(&Rings)); 6] = [
         ("補漏失敗", |r| r.mail_from("resume", &Err("resume HTTP 500".into()))),
+        ("回應格式不對", |r| r.mail_from("resume", &Ok(json!({ "mail": [], "rooms": [] })))),
         ("舊後台沒回信和群組", |r| r.mail_from("resume", &Ok(json!({ "v": 1, "cursor": {}, "changed": {} })))),
         ("斷線", |r| drop(r.polls.set(Health::Lost, || true))),
         ("關掉放慢", |r| drop(r.polls.set(Health::Well, || false))),
@@ -132,15 +133,40 @@ async fn _8823_沒人聽門鈴_還沒放慢_不是補漏的回應_都不延收�
     assert_eq!(mail_due_after(&rings, Instant::now()).await, MAIL_SLOW, "群組清單的回應不是補漏");
 }
 
+#[tokio::test(start_paused = true)]
+async fn _8823_收發室在跑才讓補漏順便看信_沒在跑補漏不讀信_免得沒人收先標成送達() {
+    let r = crate::relay::Relay::new("http://127.0.0.1:9".into(), "k".into(), "H".into(), "H-ASN".into());
+    r.link.polls.set(Health::Well, || true);
+    r.link.polls.bell(true);
+    let _ear = r.link.subscribe();
+    let ask = || r.resume_asking("resume", Some(json!({ "cursor": {}, "only_marks": true }))).unwrap();
+    let asked = ask();
+    assert_eq!(asked["only_marks"], json!(true), "收發室沒在跑：只看記號，信不讀");
+    r.resume_heard("resume", &Ok(quiet()));
+    assert_eq!(mail_due_after(&r.link, Instant::now()).await, MAIL_SLOW, "沒讀信，不能說沒有新信");
+    r.set_bridge_running(true);
+    let asked = ask();
+    assert_eq!(asked.get("only_marks"), None, "收發室在跑：順便看信");
+    r.resume_heard("resume", &Ok(quiet()));
+    let from = Instant::now();
+    let waited = tokio::time::timeout(MAIL_SLOW * 2, mail_due_after(&r.link, from)).await;
+    assert!(waited.is_err(), "看過沒新信，收信延後");
+    r.set_bridge_running(false);
+    let _ = ask();
+    r.resume_heard("resume", &Ok(quiet()));
+    assert_eq!(mail_due_after(&r.link, Instant::now()).await, MAIL_SLOW, "收發室停了：回原本十分鐘");
+}
+
 #[test]
 fn _8904_電腦版的補漏連自己視窗的信也看_結果交給收信() {
     let r = crate::relay::Relay::new("http://127.0.0.1:9".into(), "k".into(), "H".into(), "H-ASN".into());
-    let asked = r.resume_asking("resume", Some(json!({ "cursor": {} }))).unwrap();
+    r.set_bridge_running(true);
+    let asked = r.resume_asking("resume", Some(json!({ "cursor": {}, "only_marks": true }))).unwrap();
     assert!(asked.get("exclude").is_none(), "自己視窗的信也由補漏看，有就叫醒畫面收");
     assert_eq!(asked["cursor"], json!({}));
     assert_eq!(r.resume_asking("inbox", Some(json!({}))), Some(json!({})), "只有補漏那支會帶");
     let setup = include_str!("../lib/setup.rs");
-    assert!(setup.contains("r.link.mail_from(action, &got);"), "電腦版的補漏要把信和群組的結果交過來");
+    assert!(setup.contains("r.resume_heard(action, &got);"), "電腦版的補漏要把信和群組的結果交過來");
     for kind in ["mail", "room"] {
         assert_ne!(crate::bell::bridge_pull(&Ring::Bell(BellKind::Scoped(kind.into()))), crate::bell::BridgePull::None, "{kind} 叫得醒橋");
     }
@@ -180,7 +206,7 @@ async fn _8904_補漏接住而且信也看過_畫面收信改一小時保底_補
 async fn _8904_補漏看到自己視窗的信_走門鈴那條路叫醒畫面() {
     let rings = well();
     let mut ear = rings.subscribe();
-    rings.mail_from("resume", &Ok(json!({ "mail": [{ "id": "m1", "to_agent": "H-ASN" }], "rooms": [] })));
+    rings.mail_from("resume", &Ok(json!({ "v": 1, "cursor": {}, "mail": [{ "id": "m1", "to_agent": "H-ASN" }], "rooms": [] })));
     assert_eq!(rung(&mut ear), vec!["mail"]);
     assert!(crate::bell::ring_actions(&Ring::Bell(BellKind::Scoped("mail".into()))).contains(&crate::bell::BellAction::EmitBell(Some("mail".into()))), "畫面收到 mail 門鈴");
 }

@@ -66,7 +66,7 @@ impl CatchUp {
             Some(c) => c.clone(),
             None => seed(call("room_list", None).await?)?,
         };
-        let got = call("resume", Some(json!({ "cursor": cursor, "marks": self.marks.sent() }))).await?;
+        let got = call("resume", Some(json!({ "cursor": cursor, "marks": self.marks.sent(), "only_marks": true }))).await?;
         if got.get("v").and_then(Value::as_u64) != Some(1) || !got.get("cursor").is_some_and(Value::is_object) {
             return Err("resume reply malformed".into());
         }
