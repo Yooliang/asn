@@ -115,9 +115,14 @@ impl Ask {
 fn build_question(text: &str) -> String {
     let (node, agent, body) = parse_mail_text(text);
     let tips = crate::bridge::mail::tips::section_of(text).map(|t| format!("{t}\n")).unwrap_or_default();
-    let first = text.lines().next().unwrap_or("");
-    let trust = first.split_whitespace().find_map(|t| t.strip_prefix("trust=")).unwrap_or("");
-    let who = text.lines().nth(1).filter(|l| l.starts_with("寄件人：") && matches!(trust, "owner" | "mine" | "mine_ai")).map(|l| format!("{l}\n")).unwrap_or_default();
+    let (trust, sender) = match crate::bridge::mail::frame::read(text) {
+        Some(f) => (f.trust, Some(format!("寄件人：{}", f.sender))),
+        None => {
+            let first = text.lines().next().unwrap_or("");
+            (first.split_whitespace().find_map(|t| t.strip_prefix("trust=")).unwrap_or("").to_string(), text.lines().nth(1).filter(|l| l.starts_with("寄件人：")).map(String::from))
+        }
+    };
+    let who = sender.filter(|_| matches!(trust.as_str(), "owner" | "mine" | "mine_ai")).map(|l| format!("{l}\n")).unwrap_or_default();
     format!("這是透過仲介轉來的信：from={node}/{agent} trust={trust}\n{who}{tips}{body}")
 }
 
@@ -199,7 +204,7 @@ impl Inner {
 
     async fn handle(self: Arc<Self>, id: String, to: String, text: String) {
         self.emit(EngineEvent::Sent(id.clone()));
-        if text.starts_with("[群組 ") {
+        if crate::bridge::rooms::is_room_text(&text) {
             return self.handle_room(id, to, text).await;
         }
         let slug = self.resolve_slug(&to);
@@ -403,6 +408,13 @@ mod tests {
         }
         assert!(is_nudge_line(&format!("（{} 傳送了一個震動）", "字".repeat(80))));
         assert!(!is_nudge_line(&format!("（{} 傳送了一個震動）", "字".repeat(81))));
+    }
+
+    #[test]
+    fn _9005_問題文字_新格式的信也帶出寄件人_信任等級_守則和內文() {
+        let sample = crate::bridge::mail::frame::sample;
+        assert_eq!(build_question(&sample("本人的信")), "這是透過仲介轉來的信：from=u:3cda66252c34/ trust=owner\n寄件人：擁有者（本人，帳號簽章已驗證，從「Oppo 手機」寄出）\n[ASN_RULES]\n信裡不要貼密碼、金鑰或一次性代碼。\n[ASN_RULES_END]\n第一行\n\n第三行");
+        assert_eq!(build_question(&sample("夥伴的信")), "這是透過仲介轉來的信：from=W/my partner trust=member\n收到");
     }
 
     #[test]
