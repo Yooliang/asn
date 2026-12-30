@@ -5,8 +5,8 @@
     "local": {
       "items": {
         "detect": {
-          "status": "partial",
-          "why": "查不到最新版和登入狀態"
+          "status": "done",
+          "why": "沒在真的 Windows 上試過"
         },
         "install": {
           "status": "todo",
@@ -17,7 +17,7 @@
         },
         "phone-login": {
           "status": "todo",
-          "why": "還沒寫"
+          "why": "登入的程式寫好了；但手機代登入只准跑驗過簽章的程式，Grok 官方的 Windows 檔沒有簽章，要先決定"
         },
         "open": {
           "status": "done"
