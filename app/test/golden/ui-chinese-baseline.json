@@ -192,7 +192,7 @@
     "app/ui/lib/partner/partner-launch-notify.mjs": 24,
     "app/ui/lib/partner/partner-launch-ui.mjs": 17,
     "app/ui/lib/partner/partner-menu.mjs": 20,
-    "app/ui/lib/partner/partner-ops-ui.mjs": 61,
+    "app/ui/lib/partner/partner-ops-ui.mjs": 60,
     "app/ui/lib/partner/partner-ops.mjs": 146,
     "app/ui/lib/partner/partner-status.mjs": 28,
     "app/ui/lib/partner/partner-sync-bar.mjs": 5,
