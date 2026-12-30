@@ -43,7 +43,7 @@ test('實跑：下令的函式只換那一行，重套一次不變；回復後�
   assert.deepEqual(await one(db, 'public.asn_relay_set_node_caps($1, $2::jsonb)', [PC, '{"partner_ops":1}']), { ok: true })
 })
 
-test('實跑：雲端夥伴、回報過會收操作、而且是改名才放行，少一樣都照舊退回', { skip }, async () => {
+test('實跑：雲端夥伴、回報過會收操作、而且是改名才放行，少一樣、太久沒回報都照舊退回', { skip }, async () => {
   const db = await boot()
   const id = P(2), { kind: plain } = (await db.query(`select kind from relay.nodes where id = '${PC}'`)).rows[0]
   await db.exec(`
@@ -60,4 +60,7 @@ test('實跑：雲端夥伴、回報過會收操作、而且是改名才放行�
   assert.equal(await ask(plain, { partner_ops: 1 }, 'rename'), 'no_launcher', '不是雲端夥伴')
   assert.equal(await ask('cloud', { cloud_presence: 1 }, 'rename'), 'no_launcher', '沒回報會收操作')
   assert.equal(await ask('cloud', { partner_ops: 1 }, 'close'), 'no_launcher', '不是改名')
+  assert.equal(await ask('cloud', { partner_ops: 1 }, 'rename'), 'ok')
+  await db.exec(`delete from relay.partner_ops; update relay.nodes set caps_at = now() - interval '1 day' where id = '${PC2}'`)
+  assert.equal((await one(db, 'public.asn_relay_partner_op($1, $2, $3, $4, $5, $6, null, null, $7)', [PC, U1, PC2, null, 'rename', '小雲二號', id])).error, 'no_launcher', '太久沒回報')
 })
