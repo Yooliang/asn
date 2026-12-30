@@ -3,7 +3,9 @@ use crate::bridge::engines::codex_ops::{switch_model, Pick};
 use crate::bridge::engines::codex_state::{read_turn_settings, turn_running, OpenCodex, ROLLOUT_CHUNK, ROLLOUT_MAX_BYTES};
 
 pub(super) const CODEX_SWITCH: bool = false;
-pub(super) const CODEX_WINDOW_GONE: &str = "找不到這個 Codex 視窗，可能已經關了";
+pub(super) fn window_gone() -> String {
+    crate::i18n::text("zh-Hant", "partner.codex_window_gone", &[])
+}
 
 impl PartnerOps {
     pub(super) fn execute_codex(&self, op: &Op, partner: &Partner) -> OpResult {
@@ -14,7 +16,7 @@ impl PartnerOps {
             return failed(PROTECTED);
         }
         let Some(window) = partner.session.as_ref().and_then(|s| self.env.codex_open(&s.to_string())) else {
-            return failed(CODEX_WINDOW_GONE);
+            return failed(window_gone());
         };
         let now = read_turn_settings(&window.rollout, ROLLOUT_CHUNK, ROLLOUT_MAX_BYTES);
         let status = match turn_running(&window.rollout, ROLLOUT_CHUNK, ROLLOUT_MAX_BYTES) {
@@ -23,7 +25,7 @@ impl PartnerOps {
         };
         if op.op == "info" {
             let (model, effort) = now.map(|n| (Some(n.model), n.effort)).unwrap_or_default();
-            return ok("已讀到", Some(json!({ "engine": "codex", "status": status, "model": model, "effort": effort })));
+            return ok(crate::i18n::text("zh-Hant", "partner.codex_info_read", &[]), Some(json!({ "engine": "codex", "status": status, "model": model, "effort": effort })));
         }
         self.switch_codex(op, partner, &window, now.as_ref(), status)
     }
@@ -32,10 +34,10 @@ impl PartnerOps {
         if let Err(e) = self.reopen_preflight() {
             return failed(e);
         }
-        let Some(directory) = self.directory.lock().unwrap().clone() else { return failed(CODEX_WINDOW_GONE) };
+        let Some(directory) = self.directory.lock().unwrap().clone() else { return failed(window_gone()) };
         let want = Pick { model: &op.model, effort: &op.effort };
         match switch_model(self.env.os(), &self.env.timing(), &directory, &partner.id, Some(status), &window.cwd, want, now, &|p| self.env.launch(p)) {
-            Ok(v) => ok("已切換模型", Some(json!({ "engine": "codex", "pid": v["pid"], "model": v["model"], "effort": v["effort"] }))),
+            Ok(v) => ok(crate::i18n::text("zh-Hant", "partner.codex_switched", &[]), Some(json!({ "engine": "codex", "pid": v["pid"], "model": v["model"], "effort": v["effort"] }))),
             Err(e) => failed(e),
         }
     }

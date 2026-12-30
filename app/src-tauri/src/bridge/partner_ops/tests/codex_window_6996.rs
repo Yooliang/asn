@@ -1,6 +1,6 @@
 use super::*;
 use crate::bridge::engines::codex_state::OpenCodex;
-use crate::bridge::partner_ops::codex_window::{CODEX_SWITCH, CODEX_WINDOW_GONE};
+use crate::bridge::partner_ops::codex_window::{window_gone, CODEX_SWITCH};
 use std::cell::RefCell;
 
 thread_local! {
@@ -90,7 +90,7 @@ fn issue_6996_正在做事_沒開著_開不了新視窗_都不動原本的() {
     assert!(ask(&r2, &id2, "model", json!({ "model": "gpt-6-luna" })).detail.contains("原本的視窗沒有關閉"));
     assert_eq!(ask(&r2, &id2, "close", json!({})).detail, UNSUPPORTED);
     OPEN.with(|o| *o.borrow_mut() = Some(None));
-    assert_eq!(ask(&r2, &id2, "model", json!({ "model": "gpt-6-luna" })).detail, CODEX_WINDOW_GONE);
+    assert_eq!(ask(&r2, &id2, "model", json!({ "model": "gpt-6-luna" })).detail, window_gone());
     for x in [&r, &r2] {
         assert!(x.terminated().is_empty() && x.launched().is_empty());
     }

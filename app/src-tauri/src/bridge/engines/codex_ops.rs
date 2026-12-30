@@ -103,7 +103,7 @@ pub(crate) struct Pick<'a> {
 }
 
 fn both(args: &[String], want: Pick, now: Option<&TurnSettings>) -> Result<(String, Option<String>), String> {
-    let model = if want.model.is_empty() { now.map(|n| n.model.clone()).or_else(|| current_model(args)).ok_or("讀不到目前用的模型，請連模型一起選")? } else { want.model.to_string() };
+    let model = if want.model.is_empty() { now.map(|n| n.model.clone()).or_else(|| current_model(args)).ok_or_else(|| crate::i18n::text("zh-Hant", "partner.codex_model_unread", &[]))? } else { want.model.to_string() };
     let effort = if want.effort.is_empty() { now.and_then(|n| n.effort.clone()).or_else(|| current_effort(args)) } else { Some(want.effort.to_string()) };
     Ok((model, effort.filter(|e| valid_codex_effort(e))))
 }
@@ -186,13 +186,13 @@ pub(crate) fn close(os: &dyn Os, timing: &Timing, directory: &PartnerDirectory, 
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn switch_model(os: &dyn Os, timing: &Timing, directory: &PartnerDirectory, id: &PartnerId, status: Option<&str>, cwd: &str, want: Pick, now: Option<&TurnSettings>, launch: &dyn Fn(&Plan) -> Result<(), String>) -> Result<Value, String> {
     if want.model.is_empty() && want.effort.is_empty() {
-        return Err("沒有要換的項目".into());
+        return Err(crate::i18n::text("zh-Hant", "partner.codex_nothing_picked", &[]));
     }
     if !want.model.is_empty() && !valid_codex_model(want.model) {
         return Err("模型名稱不合法".into());
     }
     if !want.effort.is_empty() && !valid_codex_effort(want.effort) {
-        return Err("思考強度不合法".into());
+        return Err(crate::i18n::text("zh-Hant", "partner.codex_effort_invalid", &[]));
     }
     if !is_idle(status) {
         return Err("對話進行中，等它閒置再切換".into());

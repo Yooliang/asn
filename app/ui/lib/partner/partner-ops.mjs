@@ -206,7 +206,7 @@ function itemReason(key, friend, engine, offline, ctx) {
   if (engine === 'cloud') return REASON.cloud
   if (engine === 'other') {
     if (key !== 'model' || !codexCanSwitch(friend)) return REASON.otherEngine
-    return offline ? '這個 Codex 視窗已離線，現在不能切換模型' : gateReason(key, friend, ctx) || unpairedReason(key, friend, ctx)
+    return offline ? t('partner.codex_offline_model') : gateReason(key, friend, ctx) || unpairedReason(key, friend, ctx)
   }
   const label = OP_LABEL[key]
   if (engine === 'pi') {

@@ -35,7 +35,7 @@ export const FLAGS = Object.freeze([
   Object.freeze({
     name: 'CODEX_SWITCH_UI',
     value: CODEX_SWITCH_UI,
-    purpose: 'Codex 夥伴的「切換模型」入口',
+    purpose: 'Switch model entry for Codex partners',
     readers: Object.freeze(['ui/lib/partner/partner-ops.mjs']),
     via: Object.freeze(['codexSwitchOn']),
   }),

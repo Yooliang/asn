@@ -3,7 +3,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 
-const FILE = '20261224215000_launcher_model_efforts.sql'
+const FILE = '20261230150000_launcher_model_efforts.sql'
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const sql = read(`../migrations/${FILE}`), down = read(`../rollback/${FILE.replace('.sql', '_down.sql')}`)
 const base = read('../migrations/20261126100000_launcher_models.sql'), prev = read('../migrations/20261219093000_launcher_models_partial.sql')
