@@ -1,4 +1,4 @@
-use super::codex_manage_1917::{opened, Case, NEW, T};
+use super::codex_manage_1917::{case_on, opened, Case, NEW, T};
 use super::*;
 use crate::bridge::compact::{Ctx, Quota, Win};
 use crate::launch::codex_open::succeed::Answer;
@@ -110,4 +110,21 @@ fn _1917_codex_自動交接_巡的時候只看紀錄檔_不去問對話服務() 
     let c = talking(&(compacted(OPENED + 60_000) + &count(OPENED + 120_000, 170_000, 12.0)));
     *c.desk.look.lock().unwrap() = None;
     assert_eq!(win(&c).count, 1);
+}
+
+#[tokio::test]
+async fn _1917_codex_自動交接_開關沒開_不巡也不對視窗說話() {
+    let c = case_on(true, false);
+    c.set_look("idle");
+    let rollout = c.r.tmp.path().join("rollout-x.jsonl");
+    std::fs::write(&rollout, compacted(OPENED + 60_000) + &count(OPENED + 120_000, 170_000, 99.0)).unwrap();
+    if let Some(Ok(Some(look))) = c.desk.look.lock().unwrap().as_mut() {
+        look.rollout = Some(rollout.clone());
+    }
+    *c.desk.rollout.lock().unwrap() = Some(rollout);
+    c.desk.opened_at.store(OPENED, Ordering::SeqCst);
+    c.desk.now.store(OPENED + 600_000, Ordering::SeqCst);
+    assert!(c.ops.compact_scan().iter().all(|w| w.sid != T), "開關沒開不巡 Codex");
+    c.ops.compact_round(true, 2, 98, not_this).await;
+    assert!(c.desk.said.lock().unwrap().is_empty() && c.desk.asked.lock().unwrap().is_empty() && c.r.env.told.lock().unwrap().is_empty());
 }
