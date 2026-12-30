@@ -276,6 +276,7 @@ impl Worker {
         let answered = turn.is_ok();
         match turn {
             Ok(res) => {
+                self.end_model_trial();
                 self.turn_went_well();
                 ev(EngineEvent::TurnOk { worker: name.clone(), id: job.id.clone() });
                 let said = res.text.trim();
@@ -301,9 +302,9 @@ impl Worker {
                 }
             }
             Err(e) => {
+                self.judge_model_trial(&e, &self.session_id());
                 let err = self.apply_failure(e, Some(&job));
                 self.log(format!("這一輪失敗 id={} code={}：{}", job.id, err.code, err.message));
-                // 工作者被停止：重開 ASN 時事件沒人收，記號要留給重開後判斷；ASN 還開著的話核心收到事件會清掉
                 keep_mark = err.code == "stopped";
                 if job.no_reply {
                     ev(EngineEvent::Replied(job.id.clone()));

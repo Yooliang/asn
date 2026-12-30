@@ -36,18 +36,9 @@ const U1 = '11111111-1111-1111-1111-111111111111', T1 = 'aaaaaaaa-0000-0000-0000
 const P1 = 'phn7a1', W1 = 'wrk9b2', AI = '網站夥伴'
 const BREAKS = ['\n', '\r', '\r\n', '\t', '\u0001', '\u007f', '\u0085', '\u2028', '\u2029']
 
-let base
-const baseDump = () => base ??= (async () => {
-  const db = new PGlite()
-  try {
-    await db.exec(SUPABASE_STUBS)
-    for (const f of files.filter(f => f < F)) await db.exec(runnable(readMigration(f)))
-    return await db.dumpDataDir('none')
-  } finally { await db.close() }
-})()
 
 async function world(...sqls) {
-  const db = track(new PGlite({ loadDataDir: await baseDump() }))
+  const db = track(await PGlite.after([SUPABASE_STUBS, ...files.filter(f => f < F).map(f => runnable(readMigration(f)))]))
   for (const sql of sqls) await db.exec(runnable(sql))
   await db.exec(`
     insert into auth.users(id, email) values ('${U1}', 'a@x.y');

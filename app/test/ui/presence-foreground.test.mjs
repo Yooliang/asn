@@ -37,6 +37,6 @@ test('Rust：set_foreground 指令在電腦與手機兩份清單都有；只有�
   assert.match(relay, /foreground_ms: AtomicU64::new\(0\)/)
   assert.match(relay, /t != 0 && now_ms\.saturating_sub\(t\) <= FG_TTL_MS/, '前景有期限')
   assert.match(relay, /let turned = self\.link\.turn_foreground\(\|\| \{[\s\S]*?was != fg\n\s+\}\);\n\s+if turned \{\n\s+self\.presence_wake\.notify_one\(\);/, '真的切換前景才叫醒在線回報')
-  assert.match(relay, /build_presence_body_fg\(&self\.window_name\(\), version, &status, &psm, self\.presence_foreground\(\)\)/)
+  assert.match(relay, /build_presence_body_fg\(&said\.name, version, &said\.status, &said\.psm, self\.presence_foreground\(\)\)/)
   assert.match(relay, /build_presence_body\(&self\.window_name\(\), version, "offline", ""\)/, '離線回報不帶 foreground')
 })
