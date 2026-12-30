@@ -123,13 +123,9 @@ struct FakeEnv {
     pi_launched: Mutex<Vec<(String, String, String)>>,
     pi_launch_fail: AtomicBool,
     pi_launch_registers: AtomicBool,
-    /// 「正在開」登記（測試自己一份，不碰全程序共用的）
     opening: Mutex<crate::launch::opening::Opening>,
-    /// 終端對照表裡記著對話編號的夥伴視窗列（喚醒提示用）
     partners: Mutex<Vec<crate::launch::stuck_resume::PartnerRef>>, others: Mutex<Vec<crate::launch::stuck_resume::PartnerRef>>,
-    /// 讀畫面對各位夥伴（照代號）判斷的畫面代號（逾時訊息用）
     screens: Mutex<Vec<(PartnerId, &'static str)>>,
-    /// 等交接的上限與輪詢間隔（毫秒，假時鐘）；預設 50／1
     wait_ms: std::sync::atomic::AtomicU64,
     poll_ms: std::sync::atomic::AtomicU64,
     /// 通知擁有者的紀錄：(視窗名, 子代理件數, 已等分鐘, 送出時的假時鐘毫秒)；notice_result＝後台的回覆（None＝成功）
