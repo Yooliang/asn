@@ -64,8 +64,8 @@ export default {
     { op: 'match', pat: /fn launch\(&self, e: &KnownEntry\) -> Result<\(\), String> \{\s*if super::logout_list::stopped\(&self\.work_dir\) \{/, why: '#9045 登出時關了夥伴：登入前不領信、不接回；正在一位一位接回時按登出，後面的也不再開', from: 'logout-panel.test.mjs' },
   ],
   'app/src-tauri/src/lib.rs': [
-    { op: 'match', pat: /account::logout::at_startup\(&work_dir, &term_data_dir, &auth_state\);[\s\S]*?setup::before_window\(&bridge_mgr, is_shot\)/, why: '#9045 登出時關了夥伴：登入前不領信、不接回；登入（或開起來就已登入）才照名單接回並收發信', from: 'logout-panel.test.mjs' },
-    { op: 'match', pat: /partners_closed: launch::logout_list::stopped\(&app\.work_dir\)/, why: '#9045 登出時關了夥伴：登入前不領信、不接回；登入（或開起來就已登入）才照名單接回並收發信', from: 'logout-panel.test.mjs' },
+    { op: 'match', pat: /account::logout::at_startup\(is_shot, &work_dir, &term_data_dir, &auth_state\);[\s\S]*?setup::before_window\(&bridge_mgr, is_shot\)/, why: '#9045 登出時關了夥伴：登入前不領信、不接回；登入（或開起來就已登入）才照名單接回並收發信', from: 'logout-panel.test.mjs' },
+    { op: 'match', pat: /partners_closed: account::logout::partners_closed\(&app\)/, why: '#9045 登出時關了夥伴：登入前不領信、不接回；登入（或開起來就已登入）才照名單接回並收發信', from: 'logout-panel.test.mjs' },
   ],
   'app/src-tauri/src/lib/relay_cmds.rs': [
     { op: 'match', pat: /build_perm_decide_body\(&id, choice_n, &hash\)\?/, why: '守門：權限框的兩支指令手機與電腦共用、簽章、欄位先檢查；舊表不動', from: 'perm-ask.test.mjs:94', lf: true },

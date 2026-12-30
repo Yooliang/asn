@@ -437,7 +437,7 @@ fn startup_info(app: State<'_, App>, auth: State<'_, auth::AuthState>) -> Startu
         platform: crate::relay::platform_name(),
         needs_login: account::needs_login(app.relay.is_some(), auth.status().signed_in || account::shot_without_login(&app.data_dir, app.shot.is_some())) || account::switch::held(&app.data_dir, &auth),
         has_node: app.relay.is_some(),
-        partners_closed: launch::logout_list::stopped(&app.work_dir),
+        partners_closed: account::logout::partners_closed(&app),
         last_login: lastlogin::view(&app.data_dir),
         shot: app.shot.is_some(),
         poll_ms: env_ms("ASN_POLL_MS", 120_000),
@@ -641,9 +641,7 @@ pub fn run() {
         }
     }
     #[cfg(desktop)]
-    if !is_shot {
-        account::logout::at_startup(&work_dir, &term_data_dir, &auth_state);
-    }
+    account::logout::at_startup(is_shot, &work_dir, &term_data_dir, &auth_state);
     let (now_wake, now_wake_rx) = std::sync::mpsc::channel::<()>();
     #[cfg(desktop)]
     let now_wake_rx = std::sync::Mutex::new(Some(now_wake_rx));

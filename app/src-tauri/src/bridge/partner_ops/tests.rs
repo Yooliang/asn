@@ -153,10 +153,9 @@ impl OpsEnv for FakeEnv {
     fn screen_code(&self, partner: &PartnerId) -> Option<&'static str> {
         self.screens.lock().unwrap().iter().find(|(p, _)| p == partner).map(|(_, c)| *c)
     }
-    fn session_partners(&self, session: &str) -> Vec<crate::launch::stuck_resume::PartnerRef> {
-        self.partners.lock().unwrap().iter().filter(|p| p.session_id == session).cloned().collect()
-    }
-    fn partner_panes(&self) -> Vec<crate::launch::stuck_resume::PartnerRef> { self.partners.lock().unwrap().iter().filter(|p| p.mux).cloned().collect() } fn stop_pane(&self, id: &str) -> Result<(), String> { self.partners.lock().unwrap().retain(|p| p.id != id); self.os.stop_mux_session(id) }
+    fn session_partners(&self, session: &str) -> Vec<crate::launch::stuck_resume::PartnerRef> { self.partners.lock().unwrap().iter().filter(|p| p.session_id == session).cloned().collect() }
+    fn partner_panes(&self) -> Vec<crate::launch::stuck_resume::PartnerRef> { self.partners.lock().unwrap().iter().filter(|p| p.mux).cloned().collect() }
+    fn stop_pane(&self, id: &str) -> Result<(), String> { self.partners.lock().unwrap().retain(|p| p.id != id); self.os.stop_mux_session(id) }
     fn claim_opening(&self, session: &str, who: &PartnerId) -> bool {
         self.opening.lock().unwrap().claim(session, who, NOW)
     }

@@ -3,7 +3,7 @@ use crate::App;
 use tauri::AppHandle;
 
 #[cfg(desktop)]
-pub use desktop::{at_startup, before, signed_in, undo_if};
+pub use desktop::{at_startup, before, partners_closed, signed_in, undo_if};
 
 #[cfg(not(desktop))]
 pub async fn before(_app: &App, _auth: &AuthState, _handle: &AppHandle, _close: bool) -> Result<bool, String> {
@@ -13,6 +13,11 @@ pub async fn before(_app: &App, _auth: &AuthState, _handle: &AppHandle, _close: 
 #[cfg(not(desktop))]
 pub fn undo_if(_closed: bool, _app: &App, _handle: &AppHandle, out: Result<(), String>) -> Result<(), String> {
     out
+}
+
+#[cfg(not(desktop))]
+pub fn partners_closed(_app: &App) -> bool {
+    false
 }
 
 #[cfg(not(desktop))]
@@ -120,8 +125,12 @@ pub mod desktop {
         handle.state::<Manager>().start_if_enabled();
     }
 
-    pub fn at_startup(work_dir: &Path, data_dir: &Path, auth: &AuthState) {
-        if auth.status().signed_in && !switch::held(data_dir, auth) {
+    pub fn partners_closed(app: &App) -> bool {
+        logout_list::stopped(&app.work_dir)
+    }
+
+    pub fn at_startup(is_shot: bool, work_dir: &Path, data_dir: &Path, auth: &AuthState) {
+        if !is_shot && auth.status().signed_in && !switch::held(data_dir, auth) {
             after_login(work_dir, data_dir, ui_log_fn(work_dir));
         }
     }
