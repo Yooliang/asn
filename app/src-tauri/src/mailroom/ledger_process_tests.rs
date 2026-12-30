@@ -50,7 +50,7 @@ pub(crate) fn numbers(path: &Path) -> Vec<i64> {
 
 fn note(path: &Path, list: &[i64]) {
     for n in list {
-        crate::inbox_mode::append_line_durable(path, &n.to_string()).unwrap();
+        crate::private_fs::append_line_durable(path, &n.to_string()).unwrap();
     }
 }
 
