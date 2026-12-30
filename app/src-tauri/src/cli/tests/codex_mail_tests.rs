@@ -95,6 +95,7 @@ fn _7814_資料夾外面的檔案_沒寫的欄位_寄給別人的帳號_都不�
         #[cfg(unix)]
         (json!({ "to": "w02/ASN", "files": ["link.txt"], "expects_reply": false }), "不在你的工作資料夾裡"),
         (json!({ "to": "w02/ASN", "files": ["沒有.csv"], "expects_reply": false }), "找不到檔案"),
+        (json!({ "to": "w02/ASN", "files": [""], "expects_reply": false }), "找不到檔案"),
         (json!({ "to": "w02/ASN", "body": "hi" }), "expects_reply"),
         (json!({ "body": "hi", "expects_reply": false }), "收件人"),
         (json!({ "to": "w02/ASN", "body": "-", "expects_reply": false }), "沒有寄出"),
