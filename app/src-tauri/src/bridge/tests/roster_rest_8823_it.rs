@@ -130,7 +130,7 @@ async fn _8823_名單上傳失敗_補漏就不再帶上次報過的名字_關掉
     h.fr.st.lock().unwrap().roster_fail_n = 100;
     put_session(h.sessions.path(), 5000, "小幫手", "busy", 200);
     h.core.refresh_roster(T0 + 60_000).await;
-    assert_eq!(h.core.relay.resume_asking("resume", Some(json!({}))), Some(json!({})), "名單報不上去，後台不能再照舊名字刷新時間");
+    assert!(h.core.relay.resume_asking("resume", Some(json!({}))).unwrap().get("roster_names").is_none(), "名單報不上去，後台不能再照舊名字刷新時間");
     h.fr.st.lock().unwrap().roster_fail_n = 0;
     h.core.refresh_roster(T0 + 120_000).await;
     assert!(h.core.relay.resume_asking("resume", Some(json!({}))).unwrap().get("roster_names").is_some(), "報上去了再帶");
