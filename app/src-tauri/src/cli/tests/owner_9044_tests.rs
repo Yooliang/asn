@@ -21,15 +21,28 @@ fn log_in(f: &Fx, node: &str) {
 }
 
 fn note(f: &Fx, node: &str, bridge_pid: u32) {
+    note_in(&f.rh(), node, bridge_pid, true);
+}
+
+fn note_in(home: &Path, node: &str, bridge_pid: u32, own_only: bool) {
     let bridge_started = if bridge_pid == BRIDGE_PID { BRIDGE_ST } else { 1 };
-    let e = Entry { pid: CLAUDE_PID, partner_id: "p_aaaaaaaaaaaaaaaaaaaa".parse().unwrap(), bridge_pid, bridge_started, window_started: WIN_ST, acp_sender: None };
-    directory_snapshot::sync(&f.rh().join(format!("machine-{node}")), &[e]).unwrap();
+    let e = Entry { pid: CLAUDE_PID, partner_id: "p_aaaaaaaaaaaaaaaaaaaa".parse().unwrap(), bridge_pid, bridge_started, window_started: WIN_ST, acp_sender: None, own_only };
+    directory_snapshot::sync(&home.join(format!("machine-{node}")), &[e]).unwrap();
 }
 
 fn keys(b: &Fake) -> Vec<String> {
     let mut keys: Vec<String> = b.reqs.lock().unwrap().iter().filter_map(|r| r.headers.get("x-relay-key").cloned()).collect();
     keys.dedup();
     keys
+}
+
+fn inbox_of_jia() -> Fake {
+    Fake::start(|req: &Req, _| match req.action().as_str() {
+        "whoami" => Resp::ok(json!({"node": "T", "bell_topic": "bell-test"})),
+        "inbox" => Resp::ok(json!({"messages": [{"id": uid(1), "from_node": "W", "from_agent": "W-政策", "to_node": "T", "to_agent": "T-視窗甲", "body": "給甲的", "created_at": "2026-12-30T00:00:00Z", "trust": "member"}]})),
+        "ack" => Resp::ok(json!({"acked": 1})),
+        _ => Resp::json(404, json!({})),
+    })
 }
 
 fn send(f: &Fx) -> (i32, String, String) {
@@ -101,28 +114,71 @@ fn _9044_主人的金鑰不在_沒有寄出_也不改用現在登入的人的() 
 }
 
 #[test]
-fn _9044_好幾個人的紀錄都有這個視窗_還在跑的那個收發室說了算_都沒在跑就算現在登入的人() {
+fn _9044_好幾個人的紀錄都有這個視窗_還在跑的那個收發室說了算() {
     let b = backend(200);
-    let f = yi_logged_in(&b.url());
+    let mut f = yi_logged_in(&b.url());
     note(&f, JIA, BRIDGE_PID);
     note(&f, YI, DEAD_BRIDGE);
     assert_eq!(send(&f).0, 0);
     assert_eq!(keys(&b), [KEY]);
     let b = backend(200);
-    let f = yi_logged_in(&b.url());
+    f = yi_logged_in(&b.url());
+    f.env.owner.mark = Some(JIA.into());
+    note(&f, JIA, DEAD_BRIDGE);
+    note(&f, YI, BRIDGE_PID);
+    refused(&f, &b, "分不出這個視窗是哪個帳號開的");
+}
+
+#[test]
+fn _9044_收發室都沒在跑_兩邊都說是自己的_分不出來就不寄_有記號才照記號() {
+    let b = backend(200);
+    let mut f = yi_logged_in(&b.url());
     note(&f, JIA, DEAD_BRIDGE);
     note(&f, YI, DEAD_BRIDGE);
+    refused(&f, &b, "分不出這個視窗是哪個帳號開的");
+    f = yi_logged_in(&b.url());
+    f.env.owner.mark = Some(JIA.into());
+    note(&f, JIA, DEAD_BRIDGE);
+    note(&f, YI, DEAD_BRIDGE);
+    assert_eq!(send(&f).0, 0);
+    assert_eq!(keys(&b), [KEY]);
+}
+
+#[test]
+fn _9044_沒有先篩過的紀錄列的是每個人的視窗_不拿來認主人() {
+    let b = backend(200);
+    let f = yi_logged_in(&b.url());
+    note_in(&f.rh(), JIA, DEAD_BRIDGE, false);
     assert_eq!(send(&f).0, 0);
     assert_eq!(keys(&b), [YI_KEY]);
 }
 
 #[test]
-fn _9044_兩個都不是現在登入的人_分不出來就不寄() {
+fn _9044_收發室只在篩過之後才寫明這份只有自己的() {
+    use crate::bridge::directory_snapshot::{entries_for, Bridge};
+    let mut w = crate::bridge::roster::Window::claude("甲", None, "", CLAUDE_PID, 1, None);
+    w.partner_id = Some("p_aaaaaaaaaaaaaaaaaaaa".parse().unwrap());
+    let d = tempfile::tempdir().unwrap();
+    let write = || {
+        directory_snapshot::sync(d.path(), &entries_for(&[w.clone()], Bridge { pid: 1, started: 1 }, &|_| Some(WIN_ST))).unwrap();
+        directory_snapshot::read(d.path(), CLAUDE_PID).unwrap().own_only
+    };
+    assert!(!write());
+    crate::bridge::own_windows::set_for_test(Some(Box::new(|_, _| true)));
+    let kept = write();
+    crate::bridge::own_windows::set_for_test(None);
+    assert!(kept);
+}
+
+#[test]
+fn _9044_紀錄在搬家後的舊資料夾_一樣認得() {
     let b = backend(200);
-    let f = yi_logged_in(&b.url());
-    note(&f, JIA, DEAD_BRIDGE);
-    note(&f, "Z", DEAD_BRIDGE);
-    refused(&f, &b, "分不出這個視窗是哪個帳號開的");
+    let mut f = yi_logged_in(&b.url());
+    let old = f.home.join(".irori-relay");
+    note_in(&old, JIA, DEAD_BRIDGE, true);
+    f.env.relay_home_fallback = Some(old);
+    assert_eq!(send(&f).0, 0);
+    assert_eq!(keys(&b), [KEY]);
 }
 
 #[test]
@@ -130,9 +186,20 @@ fn _9044_程序編號被別的程式用走_舊紀錄不算() {
     let b = backend(200);
     let mut f = yi_logged_in(&b.url());
     note(&f, JIA, DEAD_BRIDGE);
-    f.env.started = Arc::new(|p| (p == CLAUDE_PID).then_some(WIN_ST + 60_000));
+    f.env.started = Arc::new(|p| (p == CLAUDE_PID).then_some(WIN_ST + 3_600_000));
     assert_eq!(send(&f).0, 0);
     assert_eq!(keys(&b), [YI_KEY]);
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn _9044_linux_校時讓建立時間差幾秒_還是同一個視窗() {
+    let b = backend(200);
+    let mut f = yi_logged_in(&b.url());
+    note(&f, JIA, DEAD_BRIDGE);
+    f.env.started = Arc::new(|p| (p == CLAUDE_PID).then_some(WIN_ST + 2_000));
+    assert_eq!(send(&f).0, 0);
+    assert_eq!(keys(&b), [KEY]);
 }
 
 #[test]
@@ -150,12 +217,7 @@ fn _9044_背景執行找不到父程序時_靠視窗的通道認主人() {
 
 #[test]
 fn _9044_主人沒登入時不領信_講明信還在_主人登入後收得到() {
-    let b = Fake::start(|req: &Req, _| match req.action().as_str() {
-        "whoami" => Resp::ok(json!({"node": "T", "bell_topic": "bell-test"})),
-        "inbox" => Resp::ok(json!({"messages": [{"id": uid(1), "from_node": "W", "from_agent": "W-政策", "to_node": "T", "to_agent": "T-視窗甲", "body": "給甲的", "created_at": "2026-12-30T00:00:00Z", "trust": "member"}]})),
-        "ack" => Resp::ok(json!({"acked": 1})),
-        _ => Resp::json(404, json!({})),
-    });
+    let b = inbox_of_jia();
     let f = yi_logged_in(&b.url());
     note(&f, JIA, DEAD_BRIDGE);
     for args in [vec!["recv", "--once"], vec!["recv", "--peek"], vec!["recv", "--watch"]] {
@@ -170,6 +232,56 @@ fn _9044_主人沒登入時不領信_講明信還在_主人登入後收得到() 
 }
 
 #[test]
+fn _9044_一直開著收信的_換人登入就停下來_不再領() {
+    let b = inbox_of_jia();
+    let mut f = yi_logged_in(&b.url());
+    log_in(&f, JIA);
+    note(&f, JIA, DEAD_BRIDGE);
+    f.env.poll_ms = 50;
+    let env = f.env.clone();
+    let watching = std::thread::spawn(move || go(&env, &["recv", "--watch"], ""));
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    while b.of("inbox").is_empty() {
+        assert!(std::time::Instant::now() < until, "沒有開始收信");
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    log_in(&f, YI);
+    let (code, _, err) = watching.join().unwrap();
+    assert!(code == 2 && err.contains("信留在後台"), "{code} {err}");
+}
+
+#[test]
+fn _9044_主人沒登入時_回報狀態_扣卡_查帳本_講的是真的原因() {
+    let b = backend(200);
+    let f = yi_logged_in(&b.url());
+    note(&f, JIA, DEAD_BRIDGE);
+    let room = uid(1);
+    for args in [
+        vec!["status", "忙"],
+        vec!["room", "card-use", "--room", &room, "--seq", "7", "--kind", "ask"],
+        vec!["ledger", "list"],
+    ] {
+        let (code, out, err) = go(&f.env, &args, "");
+        assert_eq!((code, out.as_str(), b.count()), (2, "", 0), "{args:?} {err}");
+        assert!(err.contains("要等開這個視窗的人登入 ASN"), "{args:?} {err}");
+    }
+    log_in(&f, JIA);
+    let (_, _, err) = go(&f.env, &["status", "忙"], "");
+    assert!(err.contains("剛開的視窗等一分鐘再試"), "{err}");
+}
+
+#[test]
+fn _9044_登入的就是主人_金鑰不在照舊說找不到金鑰() {
+    let b = backend(200);
+    let f = yi_logged_in(&b.url());
+    log_in(&f, JIA);
+    note(&f, JIA, DEAD_BRIDGE);
+    std::fs::remove_file(f.rh().join("T.key")).unwrap();
+    let (code, _, err) = send(&f);
+    assert!(code == 1 && err.contains("找不到機器金鑰"), "{code} {err}");
+}
+
+#[test]
 fn _9044_開關關著_或自己指定了節點_就跟以前一樣() {
     let b = backend(200);
     let mut f = yi_logged_in(&b.url());
@@ -180,6 +292,10 @@ fn _9044_開關關著_或自己指定了節點_就跟以前一樣() {
     let mut f = yi_logged_in(&b.url());
     note(&f, JIA, DEAD_BRIDGE);
     f.env.relay_id = Some(YI.into());
+    assert_eq!(send(&f).0, 0);
+    let mut f = yi_logged_in(&b.url());
+    note(&f, JIA, DEAD_BRIDGE);
+    f.env.relay_key = Some(YI_KEY.into());
     assert_eq!(send(&f).0, 0);
     assert_eq!(keys(&b), [YI_KEY]);
 }

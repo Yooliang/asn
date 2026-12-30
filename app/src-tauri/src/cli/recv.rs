@@ -341,6 +341,10 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
     let mut why = "startup";
     let code = loop {
         if !why.is_empty() {
+            if let Err(away) = super::owner::must_be_logged_in(env) {
+                log(io, &away.msg);
+                break away.code;
+            }
             let got = pull_once!().await;
             if let Some(b) = &broken {
                 if let Err(e) = got {
