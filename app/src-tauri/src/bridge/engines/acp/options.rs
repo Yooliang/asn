@@ -116,7 +116,8 @@ impl AcpDriver {
         let Some(value) = option.value_of(model) else { return fail(crate::i18n::text("zh-Hant", "acp.model_unknown", &[("model", model)])) };
         let after = ModelOption::of(&client.set_option(sid, &option.id, value).await?);
         let runs = after.as_ref().and_then(|o| o.current.clone());
-        if let Some(o) = after {
+        if let Some(mut o) = after {
+            o.current = o.current.or(option.current.clone());
             self.keep_option(o);
         }
         if runs.as_deref() == Some(model) {
