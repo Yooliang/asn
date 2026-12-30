@@ -37,8 +37,7 @@
   },
   "只決定慢一點的那句話什麼時候出現、什麼時候可以放慢": {
     "lib/launch/open-wait.mjs": 1,
-    "lib/link/link-line.mjs": 1,
-    "lib/web/web-pace.mjs": 1
+    "lib/link/link-line.mjs": 2
   },
   "用的不是會被校正的時鐘，或差一次就過去了": {
     "lib/core/sheet-drag.mjs": 1,

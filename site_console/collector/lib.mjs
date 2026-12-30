@@ -23,6 +23,7 @@ export function toCheck(node) {
     id: node.databaseId ?? 0,
     workflow: run?.workflow?.name ?? '',
     event: run?.event ?? '',
+    round: node.checkSuite?.databaseId ?? 0,
     name: node.name ?? node.context ?? '',
     state: checkState(node),
     startedAt: node.startedAt ?? null,
@@ -30,15 +31,21 @@ export function toCheck(node) {
   };
 }
 
-export function latestChecks(checks) {
+const later = (c, old) => ms(c.startedAt) > ms(old.startedAt) || (ms(c.startedAt) === ms(old.startedAt) && c.id > old.id);
+const laterRound = (c, old) => (c.round && old.round && c.round !== old.round ? c.round > old.round : later(c, old));
+
+function newestBy(checks, keyOf, newer) {
   const best = new Map();
   for (const c of checks) {
-    const key = `${c.workflow}|${c.name}`;
-    const old = best.get(key);
-    const newer = !old || ms(c.startedAt) > ms(old.startedAt) || (ms(c.startedAt) === ms(old.startedAt) && c.id > old.id);
-    if (newer) best.set(key, c);
+    const old = best.get(keyOf(c));
+    if (!old || newer(c, old)) best.set(keyOf(c), c);
   }
   return [...best.values()];
+}
+
+export function latestChecks(checks) {
+  const perEvent = newestBy(checks, (c) => `${c.workflow}|${c.event}|${c.name}`, laterRound);
+  return newestBy(perEvent, (c) => `${c.workflow}|${c.name}`, later);
 }
 
 const AGGREGATE = /（彙總）|（合併比對）/;
@@ -58,8 +65,21 @@ export function settleAggregates(checks) {
   });
 }
 
+const flowOf = (c) => `${c.workflow}|${c.event}`;
+export function currentChecks(rawChecks) {
+  const last = new Map();
+  const rounds = new Map();
+  for (const c of rawChecks) {
+    const flow = flowOf(c);
+    last.set(flow, Math.max(last.get(flow) ?? 0, c.round));
+    rounds.set(`${flow}|${c.round}`, [...(rounds.get(`${flow}|${c.round}`) ?? []), c]);
+  }
+  const settled = [...rounds.values()].flatMap((round) => settleAggregates(latestChecks(round)));
+  return settleAggregates(latestChecks(settled.filter((c) => c.state !== 'cancel' || !c.round || c.round === last.get(flowOf(c)))));
+}
+
 export function tally(rawChecks) {
-  const checks = settleAggregates(latestChecks(rawChecks));
+  const checks = currentChecks(rawChecks);
   const count = (s) => checks.filter((c) => c.state === s).length;
   return {
     pass: count('pass'),

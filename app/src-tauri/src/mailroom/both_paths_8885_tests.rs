@@ -111,13 +111,23 @@ async fn _8885_心跳有回應就一直接著_加入沒有回應也會重連() {
     let (mut events, _seen, task) = channel(|v| vec![ok_reply(v)]).await;
     assert_eq!(soon(&mut events).await, "接上");
     assert!(tokio::time::timeout(MS(1200), events.recv()).await.is_err(), "好好的連線不能自己斷");
-    for _ in 0..4 {
-        std::thread::sleep(MS(700));
-        assert!(tokio::time::timeout(MS(400), events.recv()).await.is_err(), "電腦睡一下醒來，積著的心跳不能算成沒回應");
-    }
     task.abort();
     let (_events, mut seen, task) = channel(|_| vec![]).await;
     assert_eq!([soon(&mut seen).await["event"].clone(), soon(&mut seen).await["event"].clone()], ["phx_join", "phx_join"]);
+    task.abort();
+}
+
+#[tokio::test]
+async fn _8885_心跳剛送出電腦就睡著_醒來先等一輪回應_不當成斷線() {
+    let (mut events, _seen, task) = channel(|v| {
+        if v["event"] == "heartbeat" {
+            std::thread::sleep(MS(500));
+        }
+        vec![ok_reply(v)]
+    })
+    .await;
+    assert_eq!(soon(&mut events).await, "接上");
+    assert!(tokio::time::timeout(Duration::from_secs(8), events.recv()).await.is_err(), "睡著的時間不能算成沒回應");
     task.abort();
 }
 

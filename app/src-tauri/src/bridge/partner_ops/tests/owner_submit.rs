@@ -1,6 +1,6 @@
 use super::*;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use super::super::SubmitOutcome;
+use super::super::{MailFrom, SubmitOutcome};
 
 const SID: &str = "sid-220";
 const TEXT: &str = "嗨";
@@ -82,6 +82,18 @@ fn 一直沒回報_先記成待核對_不當失敗_控制檔留著讓外掛稍�
 }
 
 #[test]
+fn _5162_同一封再給一次_交辦編號不同_信件編號照舊_不認上一次留下的回報() {
+    let (r, me) = with_plugin(Opt { mod_wait: 0, mod_probe: PROBE_NEVER, ..Opt::default() });
+    let (first, again) = (ask_id(MAIL, NOW - 9), ask_id(MAIL, NOW));
+    r.status_file(SID, json!({ "sessionId": SID, "at": NOW - 5, "state": "idle", "plugin": "asn@0.3.20", "turnId": "t1", "control": { "id": first, "ok": true, "detail": "" } }));
+    let (_, mark) = marked();
+    let got = r.ops.submit_owner_mail(&me, SID, &again, (FROM, true), TEXT, &mark);
+    assert!(matches!(got, SubmitOutcome::Pending(_)), "{got:?}");
+    let c: Value = serde_json::from_str(&std::fs::read_to_string(r.control.join("sid-220.json")).unwrap()).unwrap();
+    assert_eq!((c["id"].as_str(), c["mail"]["id"].as_str()), (Some(again.as_str()), Some(MAIL)));
+}
+
+#[test]
 fn 等多久_閒置十秒_忙碌三秒_不超過橋的等待上限() {
     assert_eq!(PartnerOps::submit_wait_for(true, 600_000), 10_000);
     assert_eq!(PartnerOps::submit_wait_for(false, 600_000), 3_000);
@@ -158,4 +170,22 @@ fn 不要求回覆的本人信_控制檔照樣帶位址和編號_回覆欄是否
     let _ = r.ops.submit_owner_mail(&me, SID, MAIL, (FROM, false), TEXT, &mark);
     let c: Value = serde_json::from_str(&std::fs::read_to_string(r.control.join("sid-220.json")).unwrap()).unwrap();
     assert_eq!((c["mail"]["from"].as_str(), c["mail"]["id"].as_str(), c["mail"]["reply"].as_bool()), (Some(FROM), Some(MAIL), Some(false)), "不要求回覆也要帶位址與編號：{c}");
+}
+
+#[test]
+fn _5162_要不要逐封回報_只在帳本的信多一個欄位_其他和以前逐字相同() {
+    let vector: Value = serde_json::from_str(include_str!("../../../../../../shared/test-vectors/letter-report.json")).unwrap();
+    for (track, name) in [(true, "followed"), (false, "plain")] {
+        let (r, me) = with_plugin(Opt { mod_wait: 50, mod_probe: PROBE_NEVER, ..Opt::default() });
+        let seen = Arc::new(Mutex::new(None::<Value>));
+        let (control, into) = (r.control.join("sid-220.json"), seen.clone());
+        *r.os().on_sleep.lock().unwrap() = Some(Box::new(move || {
+            into.lock().unwrap().get_or_insert_with(|| serde_json::from_str(&std::fs::read_to_string(&control).unwrap()).unwrap());
+        }));
+        let (_, mark) = marked();
+        let _ = r.ops.submit_owner_mail(&me, SID, MAIL, MailFrom { from: FROM, reply: true, track }, TEXT, &mark);
+        let mut got = seen.lock().unwrap().clone().unwrap();
+        got["at"] = vector["claude"]["submit"][name]["at"].clone();
+        assert_eq!(got, vector["claude"]["submit"][name], "{name}");
+    }
 }

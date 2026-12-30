@@ -301,3 +301,79 @@ fn _8823_沒畫面的主機_橋跑起來就開始補漏_收件匣模式不接這
     crate::headless::windowless(&Default::default(), &mut cfg);
     assert!(cfg.acct_wake, "沒畫面的主機只有橋這一條門鈴，要讓節奏知道通不通");
 }
+
+#[tokio::test(start_paused = true)]
+async fn _8823_真入口_電腦手機十分鐘補漏一次_失敗寫進_log_畫面馬上回原節奏_好了再接住() {
+    assert_eq!(RESUME_EVERY, Duration::from_secs(600), "電腦和手機的補漏是十分鐘一次");
+    let pace = Arc::new(PollPace::default());
+    let shown = Arc::new(Mutex::new(vec![]));
+    let s = shown.clone();
+    let t = tokio::spawn(pace.watch().tell(move |v| s.lock().unwrap().push(v)));
+    let fail = ok();
+    let (calls, call) = backend(Arc::new(Mutex::new(seven())), fail.clone());
+    let logs = Arc::new(Mutex::new(Vec::<String>::new()));
+    let l = logs.clone();
+    let p = pace.clone();
+    let r = tokio::spawn(async move { crate::catch_up::run(&p, call, move |line| l.lock().unwrap().push(line.to_string())).await });
+    pace.set(Health::Well, || true);
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    let last_pace = || shown.lock().unwrap().iter().rev().find(|v| v.get("for_ms").is_some()).cloned().unwrap();
+    assert_eq!(last_pace()["resume_ms"], json!(600_000), "接住就叫畫面改看補漏");
+    let resumes = || calls.lock().unwrap().iter().filter(|(a, _)| a == "resume").count();
+    let before = resumes();
+    tokio::time::sleep(Duration::from_secs(3600)).await;
+    assert_eq!(resumes() - before, 6, "一小時補漏六次");
+    *fail.lock().unwrap() = true;
+    tokio::time::sleep(Duration::from_secs(601)).await;
+    assert!(logs.lock().unwrap().iter().any(|l| l.contains("catch-up failed") && l.contains("resume HTTP 500 internal")), "補漏失敗把原文寫進 log：{:?}", logs.lock().unwrap());
+    tokio::time::sleep(Duration::from_secs(61)).await;
+    assert!(last_pace().get("resume_ms").is_none(), "補漏失敗，畫面馬上回原節奏");
+    *fail.lock().unwrap() = false;
+    tokio::time::sleep(Duration::from_secs(661)).await;
+    assert_eq!(last_pace()["resume_ms"], json!(600_000), "補漏好了再接住");
+    t.abort();
+    r.abort();
+}
+
+fn catch_up_wired(setup: &str) -> Result<(), String> {
+    let call = "catch_up::run(&rc.link.polls, call, |line| elog!(\"{line}\")).await";
+    if setup.matches(call).count() != 1 {
+        return Err("啟動要開補漏迴圈，失敗原文進 log".into());
+    }
+    let at = setup.find(call).unwrap();
+    setup[..at].rfind("async_runtime::spawn(async move {").ok_or("補漏要另開一個工作跑")?;
+    let gate = setup[..at].rfind("if handle.state::<App>().shot.is_none() {").ok_or("補漏要開在連線那一段裡")?;
+    let from = setup[..gate].rfind(['{', '}', ';']).map_or(0, |i| i + 1);
+    let stmt = &setup[from..at];
+    if !stmt.contains("r.signed_optional(action, r.resume_asking(action, body), Some(&token)).await") {
+        return Err("補漏用簽過名的請求打後台".into());
+    }
+    if stmt.contains("cfg(") {
+        return Err(format!("手機也要開，補漏那一段和它前面不能限平台：{}", stmt.trim()));
+    }
+    Ok(())
+}
+
+#[test]
+fn _8823_電腦手機的啟動真的開了十分鐘補漏_不只電腦() {
+    let setup = include_str!("../lib/setup.rs");
+    catch_up_wired(setup).unwrap();
+    let spawn = "                let (rc, hc) = (r.clone(), handle.clone());\n";
+    assert!(setup.contains(spawn), "前提：啟動補漏前一行");
+    let before = setup.replacen(spawn, &format!("{spawn}                #[cfg(desktop)]\n"), 1);
+    assert!(catch_up_wired(&before).is_err(), "補漏那一段前面加 cfg(desktop) 要擋");
+    let inside = setup.replacen("                    catch_up::run(", "                    #[cfg(desktop)]\n                    catch_up::run(", 1);
+    assert!(catch_up_wired(&inside).is_err(), "補漏那一段裡面加 cfg(desktop) 要擋");
+    for attr in ["#[cfg(not(mobile))]", "#[cfg(target_os = \"linux\")]"] {
+        let other = setup.replacen(spawn, &format!("{spawn}                {attr}\n"), 1);
+        assert!(catch_up_wired(&other).is_err(), "補漏那一段前面加 {attr} 要擋");
+    }
+    let pair = setup.replacen(spawn, &format!("                #[cfg(desktop)]\n{spawn}"), 1);
+    assert!(catch_up_wired(&pair).is_err(), "準備補漏那一句加 cfg(desktop) 要擋");
+    let gate = "            if handle.state::<App>().shot.is_none() {\n";
+    assert!(setup.contains(gate), "前提：連線那一段的開頭");
+    let outer = setup.replacen(gate, &format!("            #[cfg(desktop)]\n{gate}"), 1);
+    assert!(catch_up_wired(&outer).is_err(), "整個連線那一段加 cfg(desktop) 要擋");
+    let gone = setup.replacen("catch_up::run(&rc.link.polls", "drop(&rc.link.polls", 1);
+    assert!(catch_up_wired(&gone).is_err(), "拿掉補漏要擋");
+}
