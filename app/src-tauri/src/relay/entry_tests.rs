@@ -225,7 +225,7 @@ async fn _4528_門鈴連不上主入口就記成走備援_下一輪連到備援�
         l.local_addr().unwrap().port()
     };
     let e = leaked_entry(&format!("http://127.0.0.1:{dead_port}"), &format!("http://127.0.0.1:{fallback_port}"));
-    let bell = tokio::spawn(crate::bell::run_channel_via(e, format!("ws://127.0.0.1:{dead_port}/realtime/v1/websocket?apikey=k"), "t".into(), false, None, std::future::pending(), |_| {}));
+    let bell = tokio::spawn(crate::bell::run_channel_via(e, Duration::from_secs(25), format!("ws://127.0.0.1:{dead_port}/realtime/v1/websocket?apikey=k"), "t".into(), false, None, std::future::pending(), |_| {}));
     let got = tokio::time::timeout(Duration::from_secs(6), fallback.accept()).await;
     bell.abort();
     assert!(got.is_ok(), "第二輪要連到備援主機");

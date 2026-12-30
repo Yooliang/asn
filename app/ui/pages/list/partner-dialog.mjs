@@ -19,6 +19,7 @@ import { PI_ONLY_VENDORS, cleanPiModels, piChoiceFor, piVendorState, providerSta
 import { PI_ONLY_CHANNELS, launchPiChoice, launchVendorCards, remotePi } from '../../lib/mobile/mobile-launch.mjs'
 import { autoRunFor, vendorCards } from '../../lib/launch/auto-run.mjs'
 import { deviceNameOf } from '../../lib/device/device-known.mjs'
+import { isCloudWithoutLaunchItems } from '../../lib/device/presence.mjs'
 import { launchChips, launchStage } from '../../lib/launch/launch-stage.mjs'
 import { caps } from '../../shells/current-shell.mjs'
 import { closeUnlessBusy } from '../../lib/core/dialog.mjs'
@@ -109,6 +110,7 @@ export const partnerCanRun = computed(() => dlgAuto.value.ok)
 export const partnerInTermService = computed(() => launchInTermService({ local: partnerDlg.node === info.node, run: dlgAuto.value.run, termServerActive: bridge.termServerActive }))
 const launchCtx = computed(() => ({ hosts: caps.hostAgents, selfNode: info.node, partnerModels: partnerModels.value, remoteLaunchers: remoteLaunchers.value, remoteMachines: remoteMachines.value, friends: friends.value, asn: asnMap.value, cloudOnline: cloudOnline.value, launchersSeen: launchersSeen.value }))
 export const launchDeviceRowsList = computed(() => launchDeviceRows(friends.value, { hosts: caps.hostAgents, selfNode: info.node, nodeNames: nodeNames.value, nodeOrder: nodeOrder.value, deviceOrder: devPrefs.deviceOrder, removed: devPrefs.deviceRemoved, cloudOnline: cloudOnline.value }))
+export const partnerDeviceRows = computed(() => launchDeviceRowsList.value.filter(d => !isCloudWithoutLaunchItems(d.key, friends.value, cloudOnline.value, remoteLaunchers.value[d.key])))
 export function launchDisableReasonFor(nodeKey) { return launchDisableReason(nodeKey, launchCtx.value) }
 const localCwdList = ref([])
 export async function refreshCwdCandidates() {

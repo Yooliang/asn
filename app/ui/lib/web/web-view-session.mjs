@@ -3,8 +3,9 @@ import { t } from '../i18n/t.mjs'
 import { sinceMs } from '../core/paced-query.mjs'
 import { isConnectFailed } from '../notice/plain-errors.mjs'
 import { END_EVENT, FRAME_EVENT } from '../term/term-remote.mjs'
-import { heartbeatFrame, joinFrame, realtimeUrl } from './web-bell.mjs'
-import { createReceiver, dFinish, dStart } from './web-view-crypto.mjs'
+import { broadcastFrame, heartbeatFrame, joinFrame, realtimeUrl } from './web-bell.mjs'
+import { INPUT_KEY_LABEL, createReceiver, dFinish, dStart, subKey } from './web-view-crypto.mjs'
+import { createOutbox, createTypingSlots } from './web-view-input.mjs'
 
 export const VIEW_SECS = 600
 export const MAX_OPEN = 3
@@ -57,12 +58,12 @@ export function broadcastOf(text, topic) {
   return { kind: 'other' }
 }
 
-export function startErrorText(code) {
+export function startErrorText(code, scope = 'view') {
   switch (code) {
     case 'clock_off':
       return t('view_start.clock_off')
     case 'busy':
-      return t('view_start.busy')
+      return scope === 'input' ? t('view_start.busy_typing') : t('view_start.busy')
     case 'rate_limited':
       return t('view_start.rate_limited')
     case 'not_found':
@@ -145,6 +146,16 @@ export function createViewChannel({ base, anon, topic, onEvent, makeSocket = url
   }
   connect()
   return {
+    send(event, payload) {
+      if (closed || beat === null) return false
+      try {
+        socket.send(broadcastFrame(topic, event, payload, ref++))
+        return true
+      } catch (e) {
+        log('[ASN]', `web view channel send failed: ${String(e?.message ?? e)}`)
+        return false
+      }
+    },
     close() {
       closed = true
       if (retry !== null) clearTimer(retry)
@@ -168,6 +179,7 @@ export function createWebRemoteViews({ api, signKey, meNode, openChannel, emit, 
       v.end = code
     }
   }
+  const typing = createTypingSlots({ log, now, sleep, onStall: id => set(id, 'ended'), live: id => want(id) !== 'ended' })
   const report = async (id, state) => {
     try {
       return { ok: true, value: await api('term_view_report', { id, state }) }
@@ -192,18 +204,19 @@ export function createWebRemoteViews({ api, signKey, meNode, openChannel, emit, 
       why = String(err?.message ?? err)
       reason = 'failed'
     }
+    const stalled = typing.close(id)
     channel?.close()
     if (reason !== 'viewer_ended') await endReport(id)
     await chain
     const peerEnd = views.get(id)?.end
     views.delete(id)
-    const final = peerEnd ?? reason
+    const final = stalled ? 'input_stalled' : peerEnd ?? reason
     try {
       emit(END_EVENT, { id, text: endText(final) })
     } catch (err) {
       log('[ASN]', `web view end event failed: ${String(err?.message ?? err)}`)
     }
-    log('[ASN]', `web view end ${id.slice(0, 8)} reason=${final}${why ? ` why=${why}` : ''} frames=${frames}`)
+    log('[ASN]', `web view end ${id.slice(0, 8)} scope=${s.scope} reason=${final}${why ? ` why=${why}` : ''} frames=${frames}`)
 
     async function loop() {
       const began = now()
@@ -221,8 +234,10 @@ export function createWebRemoteViews({ api, signKey, meNode, openChannel, emit, 
             const e = eph
             eph = null
             let key
+            let typeKey = null
             try {
               key = await dFinish(target.signPub, e, s, step.tEph, step.tSig, Math.floor(at / 1000))
+              if (s.scope === 'input') typeKey = await subKey(key, INPUT_KEY_LABEL)
             } catch (err) {
               why = String(err?.message ?? err)
               return 'rejected'
@@ -245,18 +260,21 @@ export function createWebRemoteViews({ api, signKey, meNode, openChannel, emit, 
                   const got = await rx.receive(wire)
                   if (got.kind === 'frame') {
                     frames += 1
-                    if (want(id) === 'watching') emit(FRAME_EVENT, { id, text: got.frame.text, meta: { cursor_x: got.frame.cursor_x, cursor_y: got.frame.cursor_y, cols: got.frame.cols, rows: got.frame.rows } })
+                    const { text, ack, ...meta } = got.frame
+                    if (ack !== undefined) typing.ack(id, ack)
+                    if (want(id) === 'watching') emit(FRAME_EVENT, { id, text, meta })
                   } else if (got.kind === 'too_many_bad') setEnd(id, 'bad_frames')
                 }).catch(err => log('[ASN]', `web view frame failed: ${String(err?.message ?? err)}`))
                 return chain
               },
             })
+            if (typeKey) typing.open(id, createOutbox(typeKey, id, log), channel)
           }
         } else {
           failedSince ??= at
-          if (sinceMs(failedSince, at) > LOST_AFTER_MS) return 'failed'
+          if (sinceMs(failedSince, at) > LOST_AFTER_MS) return 'lost'
         }
-        if (acceptTimedOut(eph === null, Math.floor(Math.max(0, at - began) / 1000))) return 'no_response'
+        if (s.scope === 'view' && acceptTimedOut(eph === null, Math.floor(Math.max(0, at - began) / 1000))) return 'no_response'
         if (Math.floor(at / 1000) >= s.expiresS) return 'expired'
         const before = want(id)
         const waitS = reportWaitS(eph === null, Math.floor(Math.max(0, now() - began) / 1000))
@@ -267,13 +285,16 @@ export function createWebRemoteViews({ api, signKey, meNode, openChannel, emit, 
 
   return {
     async start(toNode, partner, machine, scope = 'view') {
-      if (scope !== 'view') throw new Error(t('view_start.failed'))
+      if (scope !== 'view' && scope !== 'input') throw new Error(t('view_start.failed'))
+      if (scope === 'input') await typing.freed()
       if (views.size >= MAX_OPEN) throw new Error(t('view_start.too_many'))
       const id = uuid()
       const nowS = Math.floor(now() / 1000)
       const s = { id, dNode: meNode(), tNode: toNode, window: partner, scope, expiresS: nowS + VIEW_SECS }
+      if (scope === 'input') typing.reserve(id)
       views.set(id, { want: 'watching', end: null })
       const fail = msg => {
+        typing.close(id)
         views.delete(id)
         return new Error(msg)
       }
@@ -292,7 +313,7 @@ export function createWebRemoteViews({ api, signKey, meNode, openChannel, emit, 
         const msg = String(e?.message ?? e)
         log('[ASN]', `web view start rejected: ${msg}`)
         if (typeof e?.code === 'string' || isConnectFailed(msg)) throw fail(msg)
-        throw fail(startErrorText(e?.backendCode || msg.trim().split(/\s+/).at(-1)))
+        throw fail(startErrorText(e?.backendCode || msg.trim().split(/\s+/).at(-1), scope))
       }
       const topic = typeof started?.topic === 'string' ? started.topic : ''
       const toPub = typeof started?.to_pub === 'string' ? started.to_pub : ''
@@ -308,11 +329,20 @@ export function createWebRemoteViews({ api, signKey, meNode, openChannel, emit, 
       void run(id, s, eph, topic, { node: toNode, name: cleanMachine(machine), signPub: toPub }).catch(err => log('[ASN]', `web view run failed: ${String(err?.message ?? err)}`))
       return { id, expires_s: s.expiresS, scope, node: toNode }
     },
+    async send(id, data, paste) {
+      if (want(id) === 'paused') throw new Error(t('view_input.not_shown'))
+      await typing.send(id, data, paste)
+    },
     pause(id, paused) {
       set(id, paused ? 'paused' : 'watching')
     },
     stop(id) {
       set(id, 'ended')
+    },
+    endAll(code) {
+      const ids = [...views.keys()]
+      for (const id of ids) setEnd(id, code)
+      return ids
     },
     open: () => views.size,
   }

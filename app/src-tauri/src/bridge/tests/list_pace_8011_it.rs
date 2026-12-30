@@ -187,3 +187,174 @@ async fn _7857_迴圈已經停下等待時才放慢_開新夥伴與夥伴管理�
     let now = desk.until(|a| a.ops >= from.ops + 2).await;
     assert!(now.launches >= from.launches + 2, "開新夥伴沒有接著查：{now:?}");
 }
+
+impl Desk {
+    async fn told() -> (Desk, Asked) {
+        let desk = Desk::open();
+        desk.until(|a| a.rooms >= 1).await;
+        desk.bell.store(true, Ordering::Relaxed);
+        crate::link_asks_tests::settle(&desk.relay.link);
+        let _ear = desk.relay.link.subscribe();
+        desk.relay.link.waiting_heard(&crate::link_asks_tests::none_waiting());
+        let from = desk.asked();
+        (desk, from)
+    }
+}
+
+#[tokio::test]
+async fn _8860_連線會通知時_開新夥伴與夥伴管理不照原間隔問_叫醒就問_補漏失敗馬上照原節奏() {
+    let (desk, from) = Desk::told().await;
+    tokio::time::sleep(ROUND * 5).await;
+    let now = desk.asked();
+    assert!(now.launches <= from.launches + 1 && now.ops <= from.ops + 1, "{from:?} → {now:?}");
+    desk.wake.notify_one();
+    let rung = desk.until(|a| a.ops > now.ops).await;
+    assert!(rung.launches > now.launches, "叫醒就兩樣都問");
+    tokio::time::sleep(ROUND * 3).await;
+    assert_eq!(desk.asked().ops, rung.ops, "問到空的就繼續等通知");
+    desk.relay.link.waiting_unheard();
+    let back = desk.until(|a| a.ops >= rung.ops + 3).await;
+    assert!(back.launches >= rung.launches + 3);
+}
+
+#[tokio::test]
+async fn _8860_連線會通知時_十分鐘收信那一輪不順便問待辦_斷線那一輪照舊一起問() {
+    let (desk, from) = Desk::told().await;
+    desk.relay.link.polls.hasten(1000);
+    desk.wake.notify_one();
+    let from = desk.until(|a| a.ops > from.ops).await;
+    let mailed = desk.until(|a| a.mail >= from.mail + 3 && a.rooms >= from.rooms + 3).await;
+    assert!(mailed.ops <= from.ops + 1, "收信三輪，待辦最多問一次：{from:?} → {mailed:?}");
+    desk.relay.link.polls.hasten(1);
+    desk.relay.link.polls.set(Health::Lost, || true);
+    let lost = desk.until(|a| a.mail > mailed.mail && a.ops > mailed.ops).await;
+    assert!(lost.launches > mailed.launches);
+}
+
+#[tokio::test]
+async fn _8860_上次問到叫停_下一輪照原間隔再問一次_問到空的才等通知() {
+    let (desk, _) = Desk::told().await;
+    desk.fr.st.lock().unwrap().launch_cancels.push(json!({ "id": "88600002-2222-3333-4444-555555555555", "requested_by": "U1" }));
+    desk.wake.notify_one();
+    let was = desk.asked();
+    let done = desk.until(|a| a.launches >= was.launches + 2).await;
+    assert_eq!(done.mail, was.mail + 1, "多問的那一次不是收信順便的");
+    tokio::time::sleep(ROUND * 4).await;
+    assert_eq!(desk.asked().launches, done.launches, "收尾了就等通知");
+}
+
+#[tokio::test]
+async fn _8860_開新夥伴與夥伴管理只有一種會推_兩樣都照原間隔問() {
+    for only in ["launch", "partner_op"] {
+        let (desk, _) = Desk::told().await;
+        desk.relay.link.polls.note_push_cmds(crate::link_asks::Asks::listed(&json!([only])));
+        let was = desk.asked();
+        let now = desk.until(|a| a.ops >= was.ops + 4).await;
+        assert!(now.launches >= was.launches + 3, "只有 {only} 會推：{was:?} → {now:?}");
+    }
+}
+
+#[tokio::test]
+async fn _8860_門鈴斷了_群組清單照原間隔查_待辦照舊一起問() {
+    let (desk, _) = Desk::told().await;
+    desk.bell.store(false, Ordering::Relaxed);
+    desk.wake.notify_one();
+    let was = desk.asked();
+    let now = desk.until(|a| a.rooms >= was.rooms + 4).await;
+    assert!(now.ops >= was.ops + 3, "{was:?} → {now:?}");
+}
+
+#[tokio::test]
+async fn _8903_每十分鐘補漏一次連續八十分鐘_開新夥伴與夥伴管理都不自己問_平常各四十次() {
+    let (desk, from) = Desk::told().await;
+    desk.relay.link.polls.hasten(1000);
+    let _ear = desk.relay.link.subscribe();
+    for _ in 0..8 {
+        tokio::time::sleep(Duration::from_millis(600)).await;
+        desk.relay.link.waiting_heard(&crate::link_asks_tests::none_waiting());
+    }
+    let now = desk.asked();
+    assert!(now.launches == from.launches && now.ops == from.ops, "{from:?} → {now:?}");
+}
+
+#[tokio::test]
+async fn _8860_推送漏掉_補漏說在等_經門鈴那條路叫醒橋去領_同一筆只做一次() {
+    let (desk, _) = Desk::told().await;
+    let (wake, fr) = (desk.wake.clone(), &desk.fr);
+    let ear = tokio::spawn(crate::link_run::hear(desk.relay.link.subscribe(), "ws://127.0.0.1:9/none".into(), "t".into(), move |ring| {
+        if crate::bell::bridge_pull(ring) == crate::bell::BridgePull::Full {
+            wake.notify_one();
+        }
+    }));
+    let ask = json!({ "id": "88600003-2222-3333-4444-555555555555", "requested_by": "U1", "profile": "claude", "name": "T-小文", "cwd": "/x" });
+    let mut body = crate::link_asks_tests::none_waiting();
+    body["pending"]["launch"] = json!(true);
+    for _ in 0..3 {
+        fr.st.lock().unwrap().launches = vec![ask.clone()];
+        let was = desk.asked();
+        desk.relay.link.waiting_heard(&body);
+        desk.until(|a| a.launches > was.launches).await;
+        tokio::time::sleep(ROUND).await;
+    }
+    assert_eq!(fr.st.lock().unwrap().launch_results.len(), 1, "後台重複列同一筆也只回報一次");
+    ear.abort();
+}
+
+#[tokio::test]
+async fn _8860_通知來了去領剛好失敗_照原間隔一直問到後台回答_領到以後才等通知() {
+    let (desk, _) = Desk::told().await;
+    let ask = json!({ "id": "88600004-2222-3333-4444-555555555555", "requested_by": "U1", "profile": "claude", "name": "T-小文", "cwd": "/x" });
+    {
+        let mut st = desk.fr.st.lock().unwrap();
+        (st.asks_down, st.launches) = (true, vec![ask]);
+    }
+    let was = desk.asked();
+    desk.wake.notify_one();
+    desk.until(|a| a.launches >= was.launches + 3 && a.ops >= was.ops + 3).await;
+    desk.fr.st.lock().unwrap().asks_down = false;
+    let t0 = Instant::now();
+    while desk.fr.st.lock().unwrap().launch_results.is_empty() {
+        assert!(t0.elapsed() < Duration::from_secs(20), "後台好了還是沒領到");
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    let done = desk.until(|a| a.launches >= was.launches + 5).await;
+    tokio::time::sleep(ROUND * 4).await;
+    let now = desk.asked();
+    assert!(now.launches <= done.launches + 1, "領到、又問到空的，就等通知：{done:?} → {now:?}");
+}
+
+#[tokio::test]
+async fn _8885_兩個門鈴斷了任一個_開新夥伴與夥伴管理都照原間隔問_都接回來才再等通知() {
+    for own in [true, false] {
+        let (desk, _) = Desk::told().await;
+        let ring = |up: bool| if own { desk.bell.store(up, Ordering::Relaxed) } else { desk.relay.link.polls.bell(up) };
+        ring(false);
+        desk.wake.notify_one();
+        let was = desk.asked();
+        desk.until(|a| a.ops >= was.ops + 4 && a.launches >= was.launches + 4).await;
+        ring(true);
+        desk.wake.notify_one();
+        let back = desk.asked();
+        let back = desk.until(|a| a.ops > back.ops).await;
+        tokio::time::sleep(ROUND * 5).await;
+        let now = desk.asked();
+        assert!(now.ops <= back.ops + 1 && now.launches <= back.launches + 1, "橋自己的門鈴={own}：{back:?} → {now:?}");
+    }
+}
+
+#[tokio::test]
+async fn _8885_十分鐘收信那一輪_兩個門鈴都通才跳過待辦() {
+    let mut h = harness(&[("T-甲", "idle")]).await;
+    h.core.pull("bell", T0 + 1).await;
+    let relay = h.core.relay.clone();
+    let rings = &relay.link;
+    let _ear = rings.subscribe();
+    crate::link_asks_tests::settle(rings);
+    rings.waiting_heard(&crate::link_asks_tests::none_waiting());
+    let polls = rings.polls.watch();
+    for (own, app, skip) in [(true, true, true), (false, true, false), (true, false, false), (false, false, false)] {
+        h.core.rooms_bell.store(own, Ordering::Relaxed);
+        rings.polls.bell(app);
+        assert_eq!(h.core.ops_wait(&polls, tokio::time::Instant::now()), skip, "橋的門鈴={own}、畫面的門鈴={app}");
+    }
+}

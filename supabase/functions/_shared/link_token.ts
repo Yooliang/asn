@@ -1,5 +1,6 @@
 import { json } from "./http_json.ts";
 import { linkInternalEnabled } from "./link_internal.ts";
+import { LINK_COMMANDS } from "./link_push.ts";
 import { linkUplinkEnabled } from "./link_uplink.ts";
 import { signHs256 } from "./presence_token.ts";
 import { sha256Hex } from "./signal.ts";
@@ -120,7 +121,7 @@ export async function handleLinkToken(deps: LinkDeps, me: LinkMe, web: boolean):
     const pushes = flag === true;
     const token = await signHs256(secret, claims);
     console.info("link_token ok", me.id);
-    const res = json(200, { token, expires_in: LINK_TOKEN_TTL_SECONDS, ...(pushes ? { push: true } : {}) });
+    const res = json(200, { token, expires_in: LINK_TOKEN_TTL_SECONDS, ...(pushes ? { push: true, push_cmds: LINK_COMMANDS } : {}) });
     res.headers.set("cache-control", "no-store");
     return res;
   } catch (e) {

@@ -113,6 +113,10 @@ pub struct Relay {
     trouble: Mutex<Option<String>>,
     presence_live_ms: AtomicU64,
     presence_said: Mutex<Option<(String, Option<Value>)>>,
+    roster_names: Mutex<Option<Vec<String>>>,
+    roster_kept_at: Mutex<Option<tokio::time::Instant>>,
+    presence_riding: Mutex<Option<client::PresenceAsk>>,
+    presence_covered_at: Mutex<Option<tokio::time::Instant>>,
     #[cfg(desktop)]
     presence_link: presence_state::Link,
     #[cfg(desktop)]
@@ -141,6 +145,8 @@ impl Relay {
 pub(crate) mod tests;
 #[cfg(test)]
 mod caps_tests;
+#[cfg(test)]
+mod presence_ride_tests;
 #[cfg(test)]
 mod card_submit_tests;
 #[cfg(test)]

@@ -226,7 +226,7 @@ test('#8714 別台更新：獨立設定視窗看名單視窗那份，按更新�
   assert.equal(timers[0].ms, IDLE_POLL_MS)
   timers[0].f()
   far.idle()
-  assert.deepEqual(sent, [{ op: 'remote-update', node: 'W' }, { op: 'remote-update-look' }, { op: 'remote-update-look' }])
+  assert.deepEqual(sent, [{ op: 'remote-update', node: 'W' }, { op: 'remote-update-look' }, { op: 'remote-update-look', again: true }])
   assert.deepEqual(timers.map(t => t.off === true), [true, true])
 })
 

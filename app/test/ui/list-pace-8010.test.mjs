@@ -61,7 +61,7 @@ function openPage(tab) {
   const synced = make => o => make({ ...o, now: time.now, schedule: time.set, clear: time.clear })
   const env = {
     ...launcherPoll, bellJobs, createRoomBellGate: o => createRoomBellGate({ ...o, now: time.now, setTimer: time.set, clearTimer: time.clear }), createCardGate, latestCall, soonerAfterFails, splitMachines, wakeOnForeground, windowScreen, SYNC_SLOW_MS, roomChatId, roomIdOf, hub,
-    createPacedQuery: o => createPacedQuery({ ...o, now: time.now }), createListPace: () => createListPace({ now: time.now }),
+    createPacedQuery: o => createPacedQuery({ ...o, now: time.now }), caps: { push: false }, createListPace: o => createListPace({ ...o, now: time.now }),
     createDeviceSync: synced(createDeviceSync), createPinsSync: synced(createPinsSync), watch() {}, devPrefs: {}, chatPins: { value: {} }, chatPinsOwner: { value: '' }, createProjectsSync: synced(createProjectsSync), projects: { value: {} }, projectsOwner: { value: '' }, notify() {},
     authApi: { status: async () => ({ signed_in: true }), getDevicePrefs: hit('devices', { prefs: null }), setDevicePrefs: async () => ({}), getChatPins: hit('pins', { pins: null }), setChatPins: async () => ({}), getProjects: hit('projects', { projects: null }), setProjects: async () => ({}) },
     pageScreen: { visible: () => tab.visible, onVisibility: fn => { watchers.add(fn); return () => watchers.delete(fn) }, onFocus: () => {} }, pageNetwork: null,
@@ -281,9 +281,10 @@ test('#8823 補漏模式：六樣不自己問，看得到、看不到都一樣�
   await w.pass(10 * MIN)
   assert.deepEqual(await w.during(p, HOUR), { ...none, inbox: 6, reads: 0, cards: 0 })
   p.show(false)
+  await settle()
   assert.deepEqual(await w.pullsIn(p, 40 * MIN), none, '看不到時不會比看得到問得勤')
-  assert.match(line(roster, 'export const roomsPace'), /hiddenMs: \(\) => \(hub\.anyUnread\(\) \? 60_000 : listPace\.floor\(5 \* 60_000\)\) \}\)/, '群組清單看不到時也跟著放慢（測試頁的主視窗永遠算看得到，這裡另外釘住）')
-  assert.match(fs.readFileSync(new URL('../../ui/lib/core/core-timers.mjs', import.meta.url), 'utf8'), /hiddenMs: \(\) => listPace\?\.floor\(ROSTER_HIDDEN_MS\) \?\? ROSTER_HIDDEN_MS/, '名單看不到時也跟著放慢')
+  assert.match(line(roster, 'export const roomsPace'), /hiddenMs: \(\) => listPace\.hidden\(hub\.anyUnread\(\) \? 60_000 : listPace\.floor\(5 \* 60_000\)\) \}\)/, '群組清單看不到時也跟著放慢（測試頁的主視窗永遠算看得到，這裡另外釘住）')
+  assert.match(fs.readFileSync(new URL('../../ui/lib/core/core-timers.mjs', import.meta.url), 'utf8'), /hiddenMs: \(\) => listPace\?\.hidden\(listPace\.floor\(ROSTER_HIDDEN_MS\)\) \?\? ROSTER_HIDDEN_MS/, '名單看不到時也跟著放慢')
 })
 
 test('#8823 放慢訊號沒帶補漏、或 mail_ms 沒放慢：照 #8010 的節奏', async t => {

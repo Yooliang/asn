@@ -5,10 +5,11 @@
 mod roster;
 use super::acp_approvals::{parse_mail_text, Approvals};
 use super::acp_admin::{holding, names_clash, Slot};
+use super::acp_aside::Aside;
 use super::acp_client::{AcpClient, AcpOpts};
 use super::acp_config::{load_workers_config, WorkerCfg, WorkerKey};
 use super::acp_policy::{describe_acp_request, no_path_note, WorkerError};
-use super::acp_worker::{ContextRead, Denied, Driver, DriverArgs, Job, MakeDriver, Store, TurnResult, Worker, WorkerHandle, WorkerInit, PLAN, PLAN_SUMMARY, SESSIONS_FILE};
+use super::acp_worker::{ContextRead, Denied, Driver, DriverArgs, Guard, Job, MakeDriver, Store, TurnResult, Worker, WorkerHandle, WorkerInit, PLAN, PLAN_SUMMARY, SESSIONS_FILE};
 use super::rpc::RpcError;
 use super::{acp_clean_env, new_worker_id, BoxFut, Engine, EngineCtx, EngineEvent, KeylessList};
 use crate::bridge::mail::{head_reply, wants_reply};
@@ -94,6 +95,13 @@ impl AcpDriver {
     }
 }
 
+fn tell_lost(client: &AcpClient, guard: &Arc<dyn Guard>) {
+    let lost = client.lost();
+    if !lost.is_empty() {
+        guard.aside(Aside::Lost(lost));
+    }
+}
+
 impl Driver for AcpDriver {
     fn session_id(&self) -> String {
         self.sh.sid.lock().unwrap().clone()
@@ -145,7 +153,7 @@ impl Driver for AcpDriver {
             let cfg = self.a.cfg.clone();
             let env = acp_clean_env(&self.a.env, &cfg.env_pass);
             let (sh_perm, guard) = (self.sh.clone(), self.a.guard.clone());
-            let (sh_plan, guard_plan, guard_aside) = (self.sh.clone(), self.a.guard.clone(), self.a.guard.clone());
+            let (sh_plan, guard_plan, guard_aside, guard_exit) = (self.sh.clone(), self.a.guard.clone(), self.a.guard.clone(), self.a.guard.clone());
             let lg_perm = self.a.log.clone();
             let (sh_act, sh_exit, on_exit) = (self.sh.clone(), self.sh.clone(), self.a.on_exit.clone());
             let (pids, pid_cell) = (self.a.pids.clone(), Arc::new(AtomicU64::new(0)));
@@ -188,7 +196,11 @@ impl Driver for AcpDriver {
                 on_activity: Arc::new(move || sh_act.last_activity.store(now_ms(), Ordering::SeqCst)),
                 on_exit: Arc::new(move |_why| {
                     if !sh_exit.stopped.load(Ordering::SeqCst) {
-                        let tail = sh_exit.client.lock().unwrap().as_ref().map(|c| c.stderr_tail().join(" | ")).unwrap_or_default();
+                        let client = sh_exit.client.lock().unwrap().clone();
+                        let tail = client.as_ref().map(|c| c.stderr_tail().join(" | ")).unwrap_or_default();
+                        if let Some(c) = client {
+                            tell_lost(&c, &guard_exit);
+                        }
                         on_exit(tail);
                     }
                 }),
@@ -309,7 +321,9 @@ impl Driver for AcpDriver {
 
     fn stop(&self) {
         self.sh.stopped.store(true, Ordering::SeqCst);
-        if let Some(c) = self.sh.client.lock().unwrap().as_ref() {
+        let client = self.sh.client.lock().unwrap().clone();
+        if let Some(c) = client {
+            tell_lost(&c, &self.a.guard);
             c.stop();
         }
     }

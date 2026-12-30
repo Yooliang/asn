@@ -470,12 +470,12 @@
    "test": "test/ui/group-offline.test.mjs"
   },
   {
-   "key": "title|ui/lib/chat/actionbar.mjs|<button class=\"mbtn\" title=\"termTip\">",
+   "key": "title|ui/lib/chat/actionbar.mjs|<button class=\"mbtn\" title=\"termReady ? termTip : slot.window.reason\">",
    "kind": "title",
    "file": "ui/lib/chat/actionbar.mjs",
-   "anchor": "<button class=\"mbtn\" title=\"termTip\">",
+   "anchor": "<button class=\"mbtn\" title=\"termReady ? termTip : slot.window.reason\">",
    "status": "待補",
-   "note": "終端鈕的補充說明只在 title，觸控看不到（#3184）",
+   "note": "終端鈕的補充說明只在 title，觸控看不到；變灰的原因按下去會寫在對話底部（#3184）",
    "test": "test/ui/actionbar.test.mjs"
   },
   {

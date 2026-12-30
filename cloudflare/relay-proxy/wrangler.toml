@@ -7,6 +7,7 @@ routes = [ { pattern = "relay.myasn.app", custom_domain = true } ]
 
 [vars]
 ASN_LINK_ENABLED = "1"
+ASN_LINK_UPLINK_ENABLED = "1"
 
 [observability]
 enabled = true
