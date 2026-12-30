@@ -37,6 +37,9 @@ fn _8930_閒置_忙碌_使用者打的字_回覆裡的編號清單_都不是選�
     assert_eq!(menu("回覆\n\n────────────────────\n› 1. 先備份\n  2. 再改\n────────────────────\n  enter to confirm\n"), None, "夾在兩條線中間的是輸入框");
     assert_eq!(menu("要選哪個？\n\n› 1. 甲\n  2. 乙\n  4. 丁\n\n  enter to confirm\n"), None, "編號不連續");
     assert_eq!(menu("要選哪個？\n\n› 1. 甲\n› 2. 乙\n\n  enter to confirm\n"), None, "兩個游標");
+    let left = "要選哪個？\n\n› 1. 甲\n  2. 乙\n\n  enter to confirm\n";
+    assert!(menu(left).is_some());
+    assert_eq!(menu(&format!("{left}\n› 打到一半的字\n")), None, "選完留在上面的框，下面已經是輸入框");
 }
 
 #[test]
