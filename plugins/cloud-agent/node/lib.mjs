@@ -39,10 +39,12 @@ function renames() {
 const shownAs = (written, { names }) => (typeof names[written] === 'string' && names[written] ? names[written] : written)
 export function nameOf(said) {
   if (cfg.names.includes(said)) return said
-  const { names, former } = renames()
-  return names[said] ?? former[said] ?? said
+  const kept = renames(), { names, former } = kept
+  const now = names[said] ?? former[said] ?? said
+  const who = people.find(p => p.includes(said) || p.some(x => names[x] === now))
+  return who && !cfg.names.includes(now) ? shownAs(who.at(-1), kept) : now
 }
-export const heldNameOf = written => renames().names[written] ?? nameOf(written)
+export const heldNameOf = written => (people.some(p => p.at(-1) === written) ? shownAs(written, renames()) : nameOf(written))
 const storedRelayUrl = env('RELAY_URL').replace(/\/+$/, '')
 export const cfg = {
   home: HOME,

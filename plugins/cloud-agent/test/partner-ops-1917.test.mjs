@@ -2,6 +2,7 @@ import { after, before, beforeEach, test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
+import http from 'node:http'
 import { spawn } from 'node:child_process'
 import { cleanEnv, install, pollSource, runNode, runPython, sleep, tmp } from './_helpers.mjs'
 import { realBackend } from './_real_backend.mjs'
@@ -10,9 +11,27 @@ import { CLD, U2, get, phone, post, skip } from '../../../supabase/test/_retry_w
 
 const NAME = '小雲'
 closeAtEnd()
-let d, w, url, stop, down = ''
-before(async () => { if (!skip) ({ w, url, stop } = await realBackend(action => action === down)) })
-after(() => stop?.())
+let d, w, url, stop, door, reached, down = '', reply = null
+before(async () => {
+  if (skip) return
+  ({ w, url, stop } = await realBackend(action => action === down))
+  door = http.createServer(async (req, res) => {
+    const parts = []
+    for await (const p of req) parts.push(p)
+    const body = Buffer.concat(parts).toString()
+    const step = reply && req.url.includes('partner_sync') && JSON.parse(body).windows.some(x => x.name === '小霧') ? reply : null
+    if (step?.status) return res.writeHead(step.status, { connection: 'close' }).end('{}')
+    http.request(url + '/' + req.url.slice(req.url.indexOf('?')), { method: req.method, headers: req.headers }, got => {
+      const back = []
+      got.on('data', x => back.push(x)).on('end', () => {
+        if (step?.lost) { reached?.(); return step.lost === 'hang' ? undefined : res.destroy() }
+        res.writeHead(got.statusCode, { 'content-type': 'application/json', connection: 'close' }).end(Buffer.concat(back))
+      })
+    }).end(body)
+  })
+  await new Promise(ok => door.listen(0, '127.0.0.1', ok))
+})
+after(() => { stop?.(); door?.closeAllConnections(); door?.close() })
 beforeEach(async t => {
   d = tmp()
   install(d)
@@ -20,10 +39,11 @@ beforeEach(async t => {
   t.after(() => fs.rmSync(d, { recursive: true, force: true }))
   if (skip) return
   down = ''
+  reply = null
   await w.db.exec(`delete from relay.partner_ops where node = '${CLD}'; delete from relay.partners where node = '${CLD}'; delete from relay.roster where node = '${CLD}'; delete from relay.asn_presence where node = '${CLD}'; update relay.nodes set caps = null, caps_at = null where id = '${CLD}'`)
 })
 
-const envOf = extra => cleanEnv({ ASN_CLOUD_HOME: d, ASN_CLOUD_NAMES: NAME, ASN_CLOUD_ENGINE: 'claude', ASN_RELAY_ID: CLD, ASN_RELAY_KEY: 'key-cloud', ASN_RECV_POLL_MS: '200', PYTHONIOENCODING: 'utf-8', ASN_RELAY_URL: url, ...extra })
+const envOf = extra => cleanEnv({ ASN_CLOUD_HOME: d, ASN_CLOUD_NAMES: NAME, ASN_CLOUD_ENGINE: 'claude', ASN_RELAY_ID: CLD, ASN_RELAY_KEY: 'key-cloud', ASN_RECV_POLL_MS: '200', PYTHONIOENCODING: 'utf-8', ASN_RELAY_URL: door ? `http://127.0.0.1:${door.address().port}` : url, ...extra })
 const until = async (what, check) => { for (let i = 0; i < 150; i++) { const got = await check(); if (got) return got; await sleep(100) } assert.fail(`等不到：${what}`) }
 const RUNNERS = {
   'recv.mjs': async (work, extra) => {
@@ -98,6 +118,57 @@ for (const [file, start] of Object.entries(RUNNERS)) {
       await round()
       assert.deepEqual((await agents()).map(a => [a.name, a.partner_id]), [[NAME, partner]])
       assert.equal(fs.existsSync(path.join(d, 'renamed.json')), false)
+    })
+  })
+}
+
+const listed = async () => (await agents()).map(a => [a.name, a.partner_id])
+const backTo = (round, partner) => until('名單回到原本的名字，還是同一位', async () => { await round(); const [[name, id] = []] = await listed(); return name === NAME && id === partner })
+
+for (const [file, start] of Object.entries(RUNNERS)) {
+  test(`${file} 對真後台：ASN 收下了但回應斷在半路，馬上回到原本的名字、還是同一位`, { skip }, async () => {
+    await start(async round => {
+      const [partner] = await online(round)
+      reply = { lost: 'cut' }
+      assert.equal((await answered(round, 'rename', partner, { new_name: '小霧' })).status, 'unconfirmed')
+      reply = null
+      await backTo(round, partner)
+    })
+  })
+
+  test(`${file} 對真後台：ASN 收下了、自己還沒記好就被關掉，重開後還是同一位`, { skip }, async () => {
+    let partner
+    reply = null
+    const cut = new Promise(ok => (reached = ok))
+    await start(async round => {
+      [partner] = await online(round)
+      reply = { lost: 'hang' }
+      assert.equal((await ask('rename', partner, { new_name: '小霧' })).status, 200)
+      if (file === 'recv.mjs') return await cut
+      const c = spawn('python3', [path.join(d, 'poll.py')], { env: envOf(), stdio: 'ignore', windowsHide: true })
+      await cut
+      c.kill('SIGKILL')
+      await new Promise(r => c.on('close', r))
+    })
+    reply = null
+    await start(round => backTo(round, partner))
+  })
+
+  test(`${file} 對真後台：ASN 收下了、自己存不了新名字，說沒做成，名單回到原本的名字`, { skip }, async () => {
+    await start(async round => {
+      const [partner] = await online(round)
+      fs.mkdirSync(path.join(d, 'renamed.json'))
+      assert.equal((await answered(round, 'rename', partner, { new_name: '小霧' })).status, 'failed')
+      await backTo(round, partner)
+    })
+  })
+
+  test(`${file} 對真後台：ASN 說太快了，請人稍後再試，不叫人換名字`, { skip }, async () => {
+    await start(async round => {
+      const [partner] = await online(round)
+      reply = { status: 429 }
+      assert.match((await answered(round, 'rename', partner, { new_name: '小霧' })).detail, /稍後再試/)
+      await backTo(round, partner)
     })
   })
 }
