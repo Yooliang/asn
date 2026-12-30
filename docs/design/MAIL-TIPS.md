@@ -87,6 +87,7 @@
 - `vendor` 是後台認的。它不知道的由收信端換成自己的：電腦端照引擎和有沒有載入外掛，雲端範本一律 `cloud`，Muse 外掛一律 `muse`。
 - `quota` 就是 `asn_relay_partner_quota` 給的四個欄位，不另寫一份。查不到寫 `unknown`、太舊寫 `stale`，不猜。
 - 額度還夠時（`ok`）`quota` 多帶一欄 `tight`：`{"window":"five_hour","used_pct":62,"resets_at":"…"}`，是剩最少的那一種額度（#9005）。同時有五小時和一週的就比哪個剩得少；太舊的、已經過了重置時間的不算；沒有重置時間就不帶那一格。用完、太舊、查不到時沒有這一欄。後台還沒更新時也沒有，收信端照舊寫。
+- 每封多帶一欄 `login`：寄信人用哪個 ASN 帳號登入（#9005），例如 `{"provider":"google","name":"（Email）"}`。後台依寄信的節點或簽章的本人算，不看內文。寄信人和收信夥伴同一個帳號才有登入方式和帳號，LINE 登入的寫 LINE 名稱；別的帳號和群組訊息只有 `{"name":"（顯示名稱）"}`。認不出來就沒有這一欄。
 - `state` 是名單上的忙閒：`idle`、`busy`、`waiting`、`offline`；不知道就不帶。只給這一個字，不帶它在做什麼。
 
 組成一段文字的樣子和每一種情況，看 `shared/test-vectors/mail-tips.json`，各端的測試吃同一份。參考寫法是 `app/test/helpers/mail-tips.mjs` 的 `tipsText`。
