@@ -117,3 +117,30 @@ fn _8930_一小時有次數上限_過了才再問() {
     assert!(!r.start(&late, HOUR_MS - 1));
     assert!(r.start(&late, HOUR_MS));
 }
+
+fn offer(text: &str, options: &[(u32, &str)]) -> crate::launch::term::PhoneOffer {
+    let options = options.iter().map(|(n, label)| crate::launch::claude_screen::ClaudeOption { n: *n, label: label.to_string() }).collect();
+    crate::launch::term::PhoneOffer { name: "小乙".into(), text: text.into(), complete: true, options, options_full: Vec::new(), risk: Default::default(), full_len: 0, hash: "h".into() }
+}
+
+#[test]
+fn _8930_開著才問_第一次只有原文按鈕_解讀好了同一個框才帶上_登入的框不問() {
+    use super::look;
+    use serde_json::json;
+    let all = std::sync::Mutex::new(Readings::new());
+    let o = offer("Do you want?", &[(1, "Yes"), (3, "No")]);
+    let mut body = json!({ "hash": "h" });
+    assert_eq!(look(&all, false, &o, "zh-Hant", 0, &mut body), None, "關著就不叫任何模型");
+    let asked = look(&all, true, &o, "zh-Hant", 1, &mut body).expect("第一次看到要去問");
+    assert_eq!((asked.text.as_str(), asked.options.len()), ("Do you want?", 2));
+    assert_eq!(look(&all, true, &o, "zh-Hant", 2, &mut body), None, "還在問，不再問一次");
+    assert_eq!(body, json!({ "hash": "h" }));
+    all.lock().unwrap().finish(&asked, Some(Reading { plain: "要不要".into(), options: vec![(1, "要".into()), (3, "不要".into())] }));
+    assert_eq!(look(&all, true, &o, "zh-Hant", 3, &mut body), None);
+    assert_eq!(body["reading"], json!({ "plain": "要不要", "options": [{ "n": 1, "plain": "要" }, { "n": 3, "plain": "不要" }] }));
+    let mut closed = json!({});
+    look(&all, false, &o, "zh-Hant", 4, &mut closed);
+    assert_eq!(closed, json!({}), "關掉之後，已經有的解讀也不顯示");
+    let code = offer(crate::launch::claude_screen::LOGIN_CODE_PHONE_TEXT, &[]);
+    assert_eq!(look(&all, true, &code, "zh-Hant", 5, &mut closed), None);
+}

@@ -23,6 +23,9 @@ export const SECURITY_TEXT = Object.freeze({
   get remoteLaunchNote() { return t('settings.security_remote_launch_note') },
   get remoteLaunchNotePhone() { return t('settings.security_remote_launch_note_phone', { note: SECURITY_TEXT.remoteLaunchNote }) },
   get limitsHead() { return t('settings.security_limits_head') },
+  get readingHead() { return t('settings.security_reading_head') },
+  get screenReading() { return t('settings.security_screen_reading') },
+  get screenReadingNote() { return t('settings.security_screen_reading_note') },
   webIdleHead: WEB_IDLE_TEXT.title,
   viewHead: '遠端查看與操作',
   switchHead: '切換帳號',
@@ -53,6 +56,8 @@ export const SECURITY_PHONE_SECTIONS = Object.freeze([
   phoneSection(SECURITY_TEXT.switchHead, phoneRow('allow_switch', 'allowSwitchPhone', 'allowSwitchNotePhone')),
 ])
 
+export const SCREEN_READING_ROW = phoneRow('screen_reading', 'screenReading', 'screenReadingNote')
+
 export const SECURITY_ITEMS = Object.freeze([
   { key: 'remoteLaunch', ops: ['bridge-launch'], scope: 'account' },
   { key: 'mobileView', ops: ['bridge-mobile-view'], scope: 'account' },
@@ -63,6 +68,7 @@ export const SECURITY_ITEMS = Object.freeze([
   { key: 'launchLimits', ops: ['launch-cwd-add', 'launch-cwd-remove', 'launch-cwd-suggest', 'launch-max'], scope: 'local' },
   { key: 'photoLocation', ops: ['app.photo-location'], scope: 'account' },
   { key: 'webIdle', ops: ['app.web-idle'], scope: 'account' },
+  { key: 'screenReading', ops: ['app.screen-reading'], scope: 'account' },
 ].map(i => Object.freeze({ ...i, ops: Object.freeze([...i.ops]) })))
 
 export const securityScope = op => SECURITY_SCOPE_TEXT[SECURITY_ITEMS.find(i => i.ops.includes(op))?.scope] ?? ''

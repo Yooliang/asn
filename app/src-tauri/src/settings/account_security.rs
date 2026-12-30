@@ -100,6 +100,15 @@ pub fn read(data_dir: &Path) -> (AccountSecurity, Known) {
     }
 }
 
+pub fn screen_reading(data_dir: &Path) -> bool {
+    const KEY: &str = "screen_reading";
+    let on = |m: &Map<String, Value>| m.get(KEY).and_then(Value::as_bool);
+    match std::fs::read_to_string(cache_path(data_dir)) {
+        Ok(text) => serde_json::from_str::<Value>(&text).ok().as_ref().and_then(Value::as_object).is_some_and(|m| on(m).or_else(|| on(&start_map())).unwrap_or(false)),
+        Err(e) => e.kind() == std::io::ErrorKind::NotFound && on(&start_map()).unwrap_or(false),
+    }
+}
+
 fn broken(why: &str) -> (AccountSecurity, Known) {
     if !BROKEN_LOGGED.swap(true, Ordering::SeqCst) {
         elog!("[ASN] 帳號安全性設定的副本讀不出來（{why}），先照這台原本的設定、不放寬，等向後台讀到再照帳號值");

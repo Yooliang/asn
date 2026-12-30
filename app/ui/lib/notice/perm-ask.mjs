@@ -15,6 +15,14 @@ const TEXT_MAX = 16000
 
 export const errorText = baseError
 
+const readingOf = (r, options) => {
+  const plain = clean(r?.plain, 200)
+  if (!plain) return null
+  const each = Array.isArray(r.options) ? r.options.filter(o => typeof o?.plain === 'string') : []
+  const same = each.length === options.length && options.every((o, i) => each[i].n === o.n)
+  return { plain, notes: same ? Object.fromEntries(each.map(o => [o.n, clean(o.plain, 80)])) : {} }
+}
+
 /** 後台清單 → 畫面用的列。欄位壞掉的、已過期的丟掉 */
 export function normalizeList(raw, nameOf = () => '', nowMs = Date.now()) {
   const list = Array.isArray(raw?.requests) ? raw.requests : []
@@ -38,7 +46,7 @@ export function normalizeList(raw, nameOf = () => '', nowMs = Date.now()) {
       id: r.id, hash: r.body_hash, until, deviceName: clean(nameOf(r.node), 60) || '某台電腦', window: clean(r.window_name, 64),
       text: clean(r.prompt_text, TEXT_MAX), complete: r.complete === true, options,
       full, risk: full.length ? normalizeRisk(r.risk) : { codes: [], uncertain: false },
-      fullLen: Number.isInteger(r.full_len) && r.full_len >= 0 ? r.full_len : null, login, ...(r.own === true ? { own: true } : {}),
+      fullLen: Number.isInteger(r.full_len) && r.full_len >= 0 ? r.full_len : null, login, ...(r.own === true ? { own: true } : {}), reading: readingOf(r.reading, full.length ? full : options),
     })
   }
   return out

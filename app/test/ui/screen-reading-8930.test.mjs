@@ -1,0 +1,110 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { flush, offer, start } from '../helpers/desk-ask-rig.mjs'
+import { mountComponent } from '../helpers/render.mjs'
+import { ARM_MS, WATCH_MS, normalizeList } from '../../ui/lib/notice/perm-ask.mjs'
+import { LOCAL_ASK_MS } from '../../ui/lib/notice/desk-ask.mjs'
+import { localRow } from '../../ui/lib/notice/desk-ask-api.mjs'
+import { AsnAskBody } from '../../ui/parts/ask-box.mjs'
+import { SecurityAccountPanel } from '../../ui/lib/settings/security-account-panel.mjs'
+import { ACCOUNT_SECURITY_TEXT } from '../../ui/lib/settings/account-security.mjs'
+import { SECURITY_TEXT } from '../../ui/lib/settings/security.mjs'
+import { setLang } from '../../ui/lib/i18n/lang.mjs'
+
+const READING = { plain: '它想刪掉一個資料夾', options: [{ n: 1, plain: '讓它刪' }, { n: 3, plain: '不讓它刪' }] }
+const rowOf = over => normalizeList({ requests: [localRow({ ...offer(), ...over }, { node: 'me', partnerId: 'p_' + '1'.repeat(20) }, Date.now() + 60_000)] })[0]
+const labels = a => a.ask.askBody.value.view.opts.map(o => o.label)
+
+async function opened(t) {
+  const a = start(t)
+  await a.tick(LOCAL_ASK_MS)
+  await a.tick(ARM_MS)
+  assert.equal(a.ask.askBody.value.ask.armed, true)
+  return a
+}
+
+test('#8930 原本的按鈕先出、可以按；解讀好了才補上，按鈕的字和順序不變，重新等一下才能按', async t => {
+  const a = await opened(t)
+  assert.equal(a.ask.askBody.value.ask.cur.reading, null)
+  const before = labels(a), id = a.ask.askBody.value.ask.cur.id
+  a.world.offer = { ...offer(), reading: READING }
+  await a.tick(WATCH_MS)
+  const { ask } = a.ask.askBody.value
+  assert.equal(ask.cur.reading.plain, READING.plain)
+  assert.deepEqual(ask.cur.reading.notes, { 1: '讓它刪', 3: '不讓它刪' })
+  assert.deepEqual([labels(a), ask.cur.id], [before, id])
+  assert.equal(ask.armed, false, '畫面剛變，免得正要按的按到別顆')
+  await a.tick(ARM_MS)
+  assert.equal(a.ask.askBody.value.ask.armed, true)
+  await a.tick(WATCH_MS)
+  assert.equal(a.ask.askBody.value.ask.armed, true, '同一份解讀不會每次都重等')
+})
+
+test('#8930 正按著一顆的時候解讀到了：先不動畫面，放開之後才補', async t => {
+  const a = await opened(t)
+  const { acts, view } = a.ask.askBody.value
+  acts.holdStart({ ...view.opts[0], hold: true })
+  a.world.offer = { ...offer(), reading: READING }
+  a.ask.askBody.value.ask.armed = true
+  const hold = a.ask.askBody.value.holding
+  assert.equal(hold, 1)
+  const real = a.seen.offered.length
+  t.mock.timers.setTime?.(Date.now())
+  await flush()
+  assert.equal(a.ask.askBody.value.ask.cur.reading, null)
+  acts.holdEnd()
+  await a.tick(WATCH_MS)
+  assert.ok(a.seen.offered.length > real)
+  assert.equal(a.ask.askBody.value.ask.cur.reading.plain, READING.plain)
+})
+
+test('#8930 問這台的程式時帶著現在的語言', async t => {
+  const langs = []
+  setLang('en')
+  t.after(() => setLang('zh-Hant'))
+  const a = start(t)
+  a.local.offer = async (id, lang) => { langs.push(lang); return offer() }
+  await a.tick(LOCAL_ASK_MS)
+  assert.deepEqual([...new Set(langs)], ['en'])
+})
+
+test('#8930 選項的解讀對不上原本的按鈕就只留整體那句；沒有整體那句就當沒有解讀', () => {
+  assert.equal(rowOf().reading, null)
+  for (const options of [[READING.options[0]], [...READING.options].reverse(), [...READING.options, { n: 4, plain: '全部允許' }], [{ n: 1 }, { n: 3, plain: 'x' }], 'x', null]) {
+    assert.deepEqual(rowOf({ reading: { plain: READING.plain, options } }).reading, { plain: READING.plain, notes: {} }, JSON.stringify(options))
+  }
+  for (const reading of [{ options: READING.options }, { plain: '' }, 'x', 3, null]) assert.equal(rowOf({ reading }).reading, null, JSON.stringify(reading))
+})
+
+test('#8930 框裡看得到解讀和「僅供參考」，每顆按鈕同時有原文和白話；選完就不再顯示解讀', () => {
+  const cur = rowOf({ reading: READING })
+  const view = { opts: cur.options.map(o => ({ ...o, kind: 'other', hold: false })), risk: null, trunc: '', held: false }
+  const ask = { cur, armed: true, busy: false, error: '', waiting: false, result: null }
+  const m = mountComponent(AsnAskBody, { ask, view, acts: {} })
+  try {
+    assert.ok(m.container.textContent.includes('AI 解讀，僅供參考：它想刪掉一個資料夾'))
+    assert.deepEqual(m.findAll('.m-term-opt').map(b => [b.querySelector('.m-opt-t').textContent, b.querySelector('.m-opt-desc').textContent]), [['Yes', '讓它刪'], ['No', '不讓它刪']])
+  } finally { m.unmount() }
+  const done = mountComponent(AsnAskBody, { ask: { ...ask, result: { ok: true, text: '好了' } }, view, acts: {} })
+  try { assert.ok(!done.container.textContent.includes('AI 解讀')) } finally { done.unmount() }
+  const none = mountComponent(AsnAskBody, { ask: { ...ask, cur: rowOf() }, view, acts: {} })
+  try { assert.ok(!none.container.textContent.includes('AI 解讀') && none.findAll('.m-opt-desc').length === 0) } finally { none.unmount() }
+})
+
+test('#8930 安全性頁有「選項畫面智慧解讀」：電腦、手機改得動，網頁只能看並寫去哪裡改', async () => {
+  const settle = async m => { for (let i = 0; i < 6; i++) { await new Promise(r => setTimeout(r, 0)); await m.nextTick() } }
+  for (const [editable, phoneRows] of [[true, false], [true, true], [false, false]]) {
+    const store = { keep_photo_location: false, screen_reading: true }, sent = []
+    const api = { status: async () => ({ signed_in: true }), getAccountSecurity: async () => ({ ...store }), setAccountSecurity: async (k, on) => { sent.push([k, on]); store[k] = on; return { ...store } } }
+    const m = mountComponent(SecurityAccountPanel, { api, editable, phoneRows })
+    try {
+      await settle(m)
+      const toggle = m.find(`button[aria-label="${SECURITY_TEXT.screenReading}"]`)
+      assert.equal(toggle.getAttribute('aria-checked'), 'true')
+      await m.trigger(toggle, 'click')
+      await settle(m)
+      assert.deepEqual(sent, editable ? [['screen_reading', false]] : [])
+      assert.equal(m.findAll('.asn-note').some(n => n.textContent === ACCOUNT_SECURITY_TEXT.webOnly), !editable)
+    } finally { m.unmount() }
+  }
+})

@@ -91,3 +91,18 @@ fn 同步回來的值跟副本一樣就不重寫檔_不一樣才寫() {
     assert_ne!(std::fs::metadata(cache_path(d.path())).unwrap().ino(), ino, "內容變了才寫");
     assert!(current(d.path()).perm_phone);
 }
+
+#[test]
+fn _8930_智慧解讀的開關_沒讀過後台照起始值開著_關了就關_讀不懂時不花額度() {
+    let d = tempfile::tempdir().unwrap();
+    assert!(screen_reading(d.path()));
+    let put = |t: &str| std::fs::write(cache_path(d.path()), t).unwrap();
+    put(r#"{"remote_launch":true}"#);
+    assert!(screen_reading(d.path()), "後台還沒有這一項");
+    put(r#"{"screen_reading":false}"#);
+    assert!(!screen_reading(d.path()));
+    put(r#"{"screen_reading":true}"#);
+    assert!(screen_reading(d.path()));
+    put("壞掉");
+    assert!(!screen_reading(d.path()));
+}

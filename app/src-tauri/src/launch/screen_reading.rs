@@ -1,4 +1,8 @@
+use super::term::PhoneOffer;
+use serde_json::{json, Value};
 use std::collections::VecDeque;
+use std::path::Path;
+use std::sync::Mutex;
 
 mod ask;
 mod claude;
@@ -7,7 +11,7 @@ mod reply;
 #[cfg(test)]
 mod tests;
 
-pub use self::claude::read_with_claude;
+use self::claude::read_with_claude;
 
 pub const HOUR_MS: u64 = 3_600_000;
 pub const MAX_PER_HOUR: usize = 30;
@@ -75,4 +79,43 @@ impl Readings {
             *s = reading.map_or(State::Failed, State::Ready);
         }
     }
+}
+
+static READINGS: Mutex<Readings> = Mutex::new(Readings::new());
+
+fn screen_of(offer: &PhoneOffer, lang: &str) -> Option<Screen> {
+    if offer.is_login() || offer.is_login_code() {
+        return None;
+    }
+    let full: Vec<(u32, String)> = offer.options_full.iter().map(|o| (o.n, o.label.clone())).collect();
+    let options = if full.is_empty() { offer.options.iter().map(|o| (o.n, o.label.clone())).collect() } else { full };
+    Some(Screen { hash: offer.hash.clone(), text: offer.text.clone(), options, lang: lang.to_string() })
+}
+
+fn shown(r: &Reading) -> Value {
+    let options: Vec<Value> = r.options.iter().map(|(n, plain)| json!({ "n": n, "plain": plain })).collect();
+    json!({ "plain": r.plain, "options": options })
+}
+
+fn look(all: &Mutex<Readings>, on: bool, offer: &PhoneOffer, lang: &str, now: u64, body: &mut Value) -> Option<Screen> {
+    let screen = screen_of(offer, lang).filter(|_| on)?;
+    let mut all = all.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(r) = all.ready(&screen) {
+        body["reading"] = shown(&r);
+        return None;
+    }
+    all.start(&screen, now).then_some(screen)
+}
+
+pub fn add_to(data_dir: &Path, offer: &PhoneOffer, lang: &str, body: &mut Value) {
+    let on = crate::settings::account_security::screen_reading(data_dir);
+    let Some(screen) = look(&READINGS, on, offer, lang, crate::auth::now_ms(), body) else { return };
+    let dir = data_dir.to_path_buf();
+    crate::rt::spawn(async move {
+        let got = read_with_claude(&dir, &screen).await;
+        if let Err(why) = &got {
+            elog!("[ASN] screen reading failed: {why}");
+        }
+        READINGS.lock().unwrap_or_else(|e| e.into_inner()).finish(&screen, got.ok());
+    });
 }

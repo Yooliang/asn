@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import { mountComponent } from '../helpers/render.mjs'
 import { SecurityAccountPanel } from '../../ui/lib/settings/security-account-panel.mjs'
 import { ACCOUNT_SECURITY_TEXT, PHOTO_LOCATION_KEY } from '../../ui/lib/settings/account-security.mjs'
-import { SECURITY_PHONE_SECTIONS, SECURITY_SCOPE_TEXT, SECURITY_TEXT } from '../../ui/lib/settings/security.mjs'
+import { SCREEN_READING_ROW, SECURITY_PHONE_SECTIONS, SECURITY_SCOPE_TEXT, SECURITY_TEXT } from '../../ui/lib/settings/security.mjs'
 
 const START = JSON.parse(fs.readFileSync(new URL('../../../supabase/functions/_shared/account_security_start.json', import.meta.url), 'utf8'))
 const ROWS = SECURITY_PHONE_SECTIONS.flatMap(sec => sec.rows)
@@ -33,7 +33,7 @@ function accountStore(initial, { failKey = '' } = {}) {
 const phone = (api, over = {}) => mountComponent(SecurityAccountPanel, { api, editable: true, phoneRows: true, ...over })
 
 test('#7017 手機五項的鍵跟後台起始值檔一致，一項不少、不多；字在手機上說「你的電腦」，不說「這台」', () => {
-  assert.deepEqual(ROWS.map(r => r.key).sort(), Object.keys(START).filter(k => k !== PHOTO_LOCATION_KEY).sort())
+  assert.deepEqual(ROWS.map(r => r.key).sort(), Object.keys(START).filter(k => k !== PHOTO_LOCATION_KEY && k !== SCREEN_READING_ROW.key).sort())
   for (const r of ROWS) {
     assert.ok(!r.label.includes('這台') && !r.help.includes('這台'), r.key)
     assert.ok(r.help.length > 0, r.key)
@@ -115,7 +115,7 @@ test('#7017 只有手機才列五項；網頁（不能改）與電腦（五項�
     const m = mountComponent(SecurityAccountPanel, { api: s.api, ...props })
     try {
       await settle(m)
-      assert.deepEqual(toggles(m).map(e => e.getAttribute('aria-label')), [SECURITY_TEXT.photoLocation])
+      assert.deepEqual(toggles(m).map(e => e.getAttribute('aria-label')), [SECURITY_TEXT.photoLocation, SECURITY_TEXT.screenReading])
       assert.ok(!m.container.textContent.includes(SECURITY_TEXT.phoneSync))
     } finally { m.unmount() }
   }

@@ -42,7 +42,7 @@ export function createAskSession({ api, chat: pqChat, friends, deviceName: pqDev
     pqClose()
     Object.assign(pq, { cur: mine, friendId: here.id })
     quiet.asked(here.id, mine.id)
-    pqArmTimer = setTimeout(() => { pq.armed = true }, PQ_ARM_MS)
+    pqArm()
     pqWatchStart()
   }
   // 上面那一條在的時候每 5 秒查一次（電腦撤回不會通知手機）：處理掉或過期了，那條要跟著消失。框自己有在查就不重複查
@@ -59,9 +59,21 @@ export function createAskSession({ api, chat: pqChat, friends, deviceName: pqDev
     let raw
     try { raw = await api.permReqList() } catch { return }
     if (asked !== pqAnswers) return
-    pqNote(pqList(raw, pqDeviceName))
+    const rows = pqList(raw, pqDeviceName)
+    pqNote(rows)
+    pqRead(cur, rows.find(r => r.id === cur.id)?.reading)
     const out = pqWatchOutcome(pqStill(raw, cur.id), pqExpired(raw, cur))
     if (out && pq.cur === cur && !pq.busy && !pq.waiting && !pq.result) { pqWatchStop(); pqAnswers += 1; pq.result = out; pqAutoArm() }
+  }
+  function pqRead(cur, reading) {
+    if (!reading || cur.reading || pq.cur !== cur || permHold.state.key !== null) return
+    cur.reading = reading
+    pqArm()
+  }
+  function pqArm() {
+    pq.armed = false
+    clearTimeout(pqArmTimer)
+    pqArmTimer = setTimeout(() => { pq.armed = true }, PQ_ARM_MS)
   }
   function pqAutoArm() {
     clearTimeout(pqAutoTimer); pqAutoTimer = 0

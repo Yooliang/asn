@@ -7,6 +7,7 @@ import { TEXT, ruleSegments } from '../lib/notice/perm-ask.mjs'
 import { AsnButton, AsnNote, AsnStatus } from '../lib/core/ui-kit.mjs'
 import { LineIcon } from '../lib/chat/line-icons.mjs'
 import { AsnLoginCode } from './login-code-box.mjs'
+import { t } from '../lib/i18n/t.mjs'
 
 export const AsnAskBody = {
   name: 'AsnAskBody',
@@ -17,7 +18,7 @@ export const AsnAskBody = {
     acts: { type: Object, required: true },
   },
   components: { AsnButton, AsnNote, AsnStatus },
-  setup: () => ({ TEXT, HELD_HINT, ruleSegments }),
+  setup: () => ({ TEXT, HELD_HINT, ruleSegments, reading: plain => t('ask.reading', { plain }) }),
   computed: {
     shown() {
       const { cur, result, waiting } = this.ask
@@ -29,6 +30,7 @@ export const AsnAskBody = {
   // 要按住的（o.hold）按滿一秒才送；放開、手指移開、被打斷都取消。其他的點一下就送
   // 沒有選項可按的（多選、要自己打字）只畫全文：按鈕或指路由框給，中間那個空的分支是不讓它接到下面兩句
   template: `<div class="m-perm-warn" v-if="view.risk" role="alert"><b class="m-perm-warn-h">{{ view.risk.title }}</b><ul v-if="view.risk.lines.length"><li v-for="l in view.risk.lines" :key="l">{{ l }}</li></ul><p v-for="n in view.risk.notes" :key="n">{{ n }}</p></div>
+    <asn-note v-if="ask.cur.reading && !ask.result">{{ reading(ask.cur.reading.plain) }}</asn-note>
     <div class="m-term-preview m-perm-text"><template v-for="(g, i) in ruleSegments(shown.text)" :key="i"><hr class="m-perm-rule" aria-hidden="true" v-if="g.rule"><template v-else>{{ g.text }}</template></template></div>
     <asn-note class="m-perm-trunc" v-if="view.trunc">{{ view.trunc }}</asn-note>
     <asn-note v-if="view.held">{{ HELD_HINT }}</asn-note>
@@ -39,9 +41,9 @@ export const AsnAskBody = {
     <asn-status :kind="ask.result.ok ? 'ok' : 'fail'" v-if="ask.result" :text="ask.result.text"></asn-status>
     <asn-status kind="busy" v-else-if="ask.waiting" :text="TEXT.waiting"></asn-status>
     <div class="m-term-opts" v-else-if="view.opts.length" role="group" :aria-label="TEXT.optionLabel">
-      <asn-button class="m-term-opt" v-for="o in view.opts" :key="o.n" :class="{ 'm-hold': o.hold, holding: holding === o.n, 'm-opt-deny': o.kind === 'deny', 'm-has-desc': shown.notes[o.n] }" :disabled="ask.busy || !ask.armed" :aria-describedby="o.hold ? 'perm-hold-tip-' + o.n : null"
+      <asn-button class="m-term-opt" v-for="o in view.opts" :key="o.n" :class="{ 'm-hold': o.hold, holding: holding === o.n, 'm-opt-deny': o.kind === 'deny', 'm-has-desc': shown.notes[o.n] || ask.cur.reading?.notes[o.n] }" :disabled="ask.busy || !ask.armed" :aria-describedby="o.hold ? 'perm-hold-tip-' + o.n : null"
         @click="acts.press(o)" @pointerdown="acts.holdStart(o)" @pointerup="acts.holdEnd()" @pointerleave="acts.holdEnd()" @pointercancel="acts.holdEnd()" @contextmenu.prevent
-        @keydown="acts.holdKey(o, $event)" @keyup="acts.holdKeyUp($event)"><span class="m-hold-fill" v-if="o.hold" aria-hidden="true"></span><span class="m-opt-t">{{ o.label }}</span><small class="m-opt-desc" v-if="shown.notes[o.n]">{{ shown.notes[o.n] }}</small><small class="m-hold-tip" v-if="o.hold" :id="'perm-hold-tip-' + o.n">{{ TEXT.holdTip }}</small></asn-button>
+        @keydown="acts.holdKey(o, $event)" @keyup="acts.holdKeyUp($event)"><span class="m-hold-fill" v-if="o.hold" aria-hidden="true"></span><span class="m-opt-t">{{ o.label }}</span><small class="m-opt-desc" v-if="ask.cur.reading?.notes[o.n]">{{ ask.cur.reading.notes[o.n] }}</small><small class="m-opt-desc" v-if="shown.notes[o.n]">{{ shown.notes[o.n] }}</small><small class="m-hold-tip" v-if="o.hold" :id="'perm-hold-tip-' + o.n">{{ TEXT.holdTip }}</small></asn-button>
     </div>`,
 }
 

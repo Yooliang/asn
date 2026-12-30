@@ -40,7 +40,7 @@ mod auto_continue_tests;
 pub(crate) mod screen_catalog;
 pub(crate) mod perm_risk;
 #[cfg(desktop)]
-#[cfg_attr(not(test), allow(dead_code))]
+#[cfg_attr(not(feature = "gui"), allow(dead_code))]
 pub(crate) mod screen_reading;
 #[cfg(desktop)]
 pub(crate) mod screen_watch;

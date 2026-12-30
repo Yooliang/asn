@@ -1,4 +1,4 @@
-import { SECURITY_PHONE_SECTIONS, SECURITY_SCOPE_TEXT, SECURITY_TEXT } from '../lib/settings/security.mjs'
+import { SCREEN_READING_ROW, SECURITY_PHONE_SECTIONS, SECURITY_SCOPE_TEXT, SECURITY_TEXT } from '../lib/settings/security.mjs'
 import { ACCOUNT_SECURITY_TEXT, PHOTO_LOCATION_KEY, securityValue } from '../lib/settings/account-security.mjs'
 import { AsnButton, AsnNote, AsnStatus } from '../lib/core/ui-kit.mjs'
 import { AsnSettingRow, AsnSettingSection, AsnToggle } from './setting-parts.mjs'
@@ -20,7 +20,7 @@ export const AsnSecurityAccount = {
   setup(props) {
     const valueOf = key => securityValue(props.values, key)
     const msgAt = key => (props.msg && (props.msgKey === key || (key === PHOTO_LOCATION_KEY && props.msgKey === '')) ? props.msg : '')
-    return { SECURITY_TEXT, SECURITY_SCOPE_TEXT, ACCOUNT_SECURITY_TEXT, SECURITY_PHONE_SECTIONS, PHOTO_LOCATION_KEY, valueOf, msgAt }
+    return { READING: SCREEN_READING_ROW, SECURITY_TEXT, SECURITY_SCOPE_TEXT, ACCOUNT_SECURITY_TEXT, SECURITY_PHONE_SECTIONS, PHOTO_LOCATION_KEY, valueOf, msgAt }
   },
   template: `<asn-setting-section :title="SECURITY_TEXT.photoHead" :aside="SECURITY_SCOPE_TEXT.account">
       <asn-setting-row :label="SECURITY_TEXT.photoLocation" :help="SECURITY_TEXT.photoLocationNote">
@@ -34,6 +34,12 @@ export const AsnSecurityAccount = {
           </template>
           <asn-note v-else-if="photo === true && phonePhoto === 'granted'">{{ SECURITY_TEXT.photoPhoneOn }}</asn-note>
         </template>
+      </asn-setting-row>
+    </asn-setting-section>
+    <asn-setting-section :title="SECURITY_TEXT.readingHead" :aside="SECURITY_SCOPE_TEXT.account">
+      <asn-setting-row :label="READING.label" :help="READING.help">
+        <asn-toggle :model-value="valueOf(READING.key) === true" :disabled="!editable || busy || valueOf(READING.key) === null" :aria-label="READING.label" @change="v => $emit('set', READING.key, v)"></asn-toggle>
+        <template #under><asn-status v-if="msgAt(READING.key)" kind="fail" :text="msgAt(READING.key)"></asn-status><asn-note v-else-if="!editable && valueOf(READING.key) !== null">{{ ACCOUNT_SECURITY_TEXT.webOnly }}</asn-note></template>
       </asn-setting-row>
     </asn-setting-section>
     <template v-if="phoneRows">

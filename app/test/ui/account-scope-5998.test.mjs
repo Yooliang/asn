@@ -14,7 +14,7 @@ const OLD_LOCAL_CMDS = ['bridge_set_remote_launch', 'bridge_set_mobile_view', 'b
 const ACCOUNT_OPS = { 'bridge-launch': 'remote_launch', 'bridge-mobile-view': 'mobile_view', 'bridge-perm-phone': 'perm_phone', 'launch-remote-control': 'remote_control', 'acct-allow-switch': 'allow_switch' }
 
 test('#5998 起始值只在後台一份檔：遠端控制與傳圖保留位置關，開新夥伴、查看終端、權限框、切換帳號開；電腦端編進同一份檔', () => {
-  assert.deepEqual(START, { keep_photo_location: false, remote_launch: true, mobile_view: true, perm_phone: true, remote_control: false, allow_switch: true })
+  assert.deepEqual(START, { keep_photo_location: false, remote_launch: true, mobile_view: true, perm_phone: true, remote_control: false, allow_switch: true, screen_reading: true })
   assert.match(read('../../src-tauri/src/settings/account_security.rs'), /include_str!\("\.\.\/\.\.\/\.\.\/\.\.\/supabase\/functions\/_shared\/account_security_start\.json"\)/)
   assert.match(read('../../../supabase/functions/_shared/account_security.ts'), /import START from "\.\/account_security_start\.json"/)
   for (const f of ['../../src-tauri/src/settings/account_security.rs', '../../../supabase/functions/_shared/account_security.ts', '../../ui/lib/settings/account-security.mjs']) {
@@ -47,7 +47,7 @@ test('#5998 安全性頁：五項標「全帳號」，網頁自動登出也列�
   }
   assert.equal(securityScope('app.web-idle'), SECURITY_SCOPE_TEXT.account)
   for (const op of ['launch-cwd-add', 'launch-max', 'known-login-ok']) assert.equal(securityScope(op), SECURITY_SCOPE_TEXT.local, op)
-  assert.equal(SECURITY_ITEMS.filter(i => i.scope === 'account').length, 7)
+  assert.equal(SECURITY_ITEMS.filter(i => i.scope === 'account').length, 8)
 })
 
 test('#5998 網頁自動鎖住：安全性頁與設備頁用同一個元件、讀同一個值，不另存', async () => {
