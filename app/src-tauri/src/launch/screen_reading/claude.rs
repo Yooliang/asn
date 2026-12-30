@@ -11,11 +11,12 @@ pub(super) fn spawn(program: PathBuf, cwd: PathBuf, env: Vec<(String, String)>) 
 }
 
 pub async fn read_with_claude(data_dir: &Path, screen: &Screen) -> Result<Reading, String> {
+    let question = ask::question(screen).ok_or("something on the screen may still be a secret, so it was not sent")?;
     let program = crate::agent_tools::resolve_binary("claude").ok_or("no claude on this computer")?;
     let cwd = data_dir.join("screen-reading");
     std::fs::create_dir_all(&cwd).map_err(|e| format!("no folder to ask from: {:?}", e.kind()))?;
     let spec = spawn(program, cwd, pi_env_from(&crate::appimage::vars_os()));
-    let raw = run_with_input(spec, Some(ask::question(screen)), TIMEOUT).await.map_err(|e| why(&e))?;
+    let raw = run_with_input(spec, Some(question), TIMEOUT).await.map_err(|e| why(&e))?;
     reply::reading(&raw, screen).ok_or_else(|| "the answer was not in the agreed shape".to_string())
 }
 
