@@ -124,6 +124,10 @@ async fn _1918_重讀失敗就不留舊數字_移除後什麼都不剩() {
     *s.page.lock().unwrap() = (401, "{}".into());
     desk.read(NOW + 1).await.unwrap();
     assert_eq!(desk.view(NOW + 1), json!({ "supported": true, "has_key": true, "balance": null, "failure": REJECTED }));
+    *s.page.lock().unwrap() = (200, documented().to_string());
+    desk.read(NOW + 2).await.unwrap();
+    let again = desk.view(NOW + 2);
+    assert_eq!((&again["failure"], &again["balance"]["usable"]), (&Value::Null, &json!(true)), "讀到了就收掉上次的失敗");
     desk.forget();
     assert_eq!(desk.view(NOW + 1), json!({ "supported": true, "has_key": false, "balance": null, "failure": null }));
     assert_eq!(desk.read(NOW).await, Err(NO_KEY));
