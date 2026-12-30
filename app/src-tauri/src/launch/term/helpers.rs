@@ -87,6 +87,7 @@ pub(super) fn session_to_store(s: &Session) -> StoreTerm {
         mux: s.window.mux,
         exit_nonce: s.exit_nonce.clone(),
         partner_id: s.partner_id.clone(),
+        opened_by: s.opened_by.clone(),
     }
 }
 
@@ -157,9 +158,9 @@ pub(super) struct OpenExtra {
     pub(super) session_id: Option<String>,
     pub(super) label: Option<String>,
     pub(super) hidden: bool,
+    pub(super) talk: Option<String>,
 }
 
-/// 使用者環境變數（HKCU\Environment）的變數名字。測試不讀這台電腦真的登錄檔
 pub(super) fn registry_env_names() -> Vec<String> {
     #[cfg(test)]
     {

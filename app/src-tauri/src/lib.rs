@@ -32,7 +32,7 @@ mod attach_cache;
 #[path = "mailroom/inbox_ledger.rs"] mod inbox_ledger; #[cfg(test)] #[path = "mailroom/inbox_ledger_tests.rs"] mod inbox_ledger_tests; #[path = "util/file_lock.rs"] mod file_lock; #[cfg(any(test, desktop))] #[path = "util/handed.rs"] mod handed; #[path = "mailroom/ledger_answer.rs"] mod ledger_answer; #[path = "mailroom/ledger_accounts.rs"] mod ledger_accounts; #[cfg(test)] #[path = "mailroom/ledger_accounts_tests.rs"] mod ledger_accounts_tests; #[path = "mailroom/ledger_files.rs"] mod ledger_files; #[path = "mailroom/ledger_cloud.rs"] mod ledger_cloud; #[path = "mailroom/ledger_desk.rs"] mod ledger_desk; #[path = "mailroom/ledger_hand.rs"] mod ledger_hand; #[cfg(test)] #[path = "mailroom/ledger_hand_tests.rs"] mod ledger_hand_tests; #[path = "mailroom/ledger_upkeep.rs"] mod ledger_upkeep; #[path = "mailroom/ledger_pace.rs"] mod ledger_pace; #[cfg(any(test, feature = "gui"))] #[path = "mailroom/ledger_screen.rs"] mod ledger_screen; #[cfg(test)] #[path = "mailroom/ledger_screen_tests.rs"] mod ledger_screen_tests; #[cfg(test)] #[path = "mailroom/ledger_screen_bridge_tests.rs"] mod ledger_screen_bridge_tests; #[cfg(test)] #[path = "mailroom/ledger_kit_tests.rs"] mod ledger_kit_tests; #[cfg(test)] #[path = "mailroom/ledger_files_tests.rs"] mod ledger_files_tests; #[cfg(test)] #[path = "mailroom/ledger_cloud_tests.rs"] mod ledger_cloud_tests; #[cfg(test)] #[path = "mailroom/ledger_desk_tests.rs"] mod ledger_desk_tests; #[cfg(test)] #[path = "mailroom/ledger_process_tests.rs"] mod ledger_process_tests; #[cfg(test)] #[path = "mailroom/ledger_upkeep_tests.rs"] mod ledger_upkeep_tests; #[cfg(desktop)] #[path = "mailroom/ledger_rooms.rs"] mod ledger_rooms; #[path = "mailroom/ledger_undone.rs"] mod ledger_undone; #[cfg(test)] #[path = "mailroom/ledger_undone_tests.rs"] mod ledger_undone_tests; #[cfg(test)] #[path = "mailroom/ledger_person_tests.rs"] mod ledger_person_tests; #[cfg(test)] #[path = "mailroom/ledger_mailbox_tests.rs"] mod ledger_mailbox_tests; #[path = "mailroom/catch_up.rs"] mod catch_up; #[cfg(test)] #[path = "mailroom/catch_up_tests.rs"] mod catch_up_tests;
 #[cfg(desktop)] #[path = "mailroom/presence_conn.rs"] mod presence_conn; #[cfg(desktop)] #[path = "mailroom/presence_wire.rs"] mod presence_wire; #[cfg(desktop)] #[path = "mailroom/presence_pace.rs"] mod presence_pace; #[cfg(desktop)] #[path = "mailroom/presence_view.rs"] mod presence_view; #[cfg(desktop)] #[path = "mailroom/presence_run.rs"] mod presence_run;
 #[cfg(test)] #[path = "mailroom/presence_conn_tests.rs"] mod presence_conn_tests; #[cfg(test)] #[path = "mailroom/presence_wire_tests.rs"] mod presence_wire_tests; #[cfg(test)] #[path = "mailroom/presence_pace_tests.rs"] mod presence_pace_tests; #[cfg(test)] #[path = "mailroom/presence_view_tests.rs"] mod presence_view_tests; #[cfg(test)] #[path = "mailroom/presence_run_tests.rs"] mod presence_run_tests;
-#[path = "paths/datadir.rs"] mod datadir; #[path = "paths/own_data.rs"] mod own_data;
+#[path = "paths/datadir.rs"] mod datadir; #[path = "paths/own_data.rs"] mod own_data; #[path = "paths/old_files.rs"] mod old_files;
 #[cfg(test)] #[path = "util/test_guard.rs"]
 mod test_guard;
 #[path = "device/device_login.rs"] mod device_login;
@@ -505,7 +505,7 @@ pub fn run() {
     }
     account::drop_old_skip(&desktop_dir, shot.is_some());
     account::switch::finish_at_startup(&desktop_dir, &identity::relay_home(), &node);
-    let (data_dir, own_note) = if shot.is_some() || cfg!(target_os = "android") || crate::envc::get_os("ASN_DATA").is_some() { (desktop_dir.clone(), None) } else { own_data::at_startup(&desktop_dir, &work_dir) };
+    let (data_dir, own_note) = if shot.is_some() || cfg!(target_os = "android") || crate::envc::get_os("ASN_DATA").is_some() || !bridge::own_windows::wanted() { (desktop_dir.clone(), None) } else { own_data::at_startup(&desktop_dir, &work_dir, &node) };
     settings::init(settings::Roots { data: data_dir.clone(), home: identity::relay_home(), work: (!work_dir.as_os_str().is_empty()).then(|| work_dir.clone()) });
     settings::atomic::sweep_stale_in_background([Some(data_dir.clone()), Some(desktop_dir.clone()), Some(identity::relay_home()), (!work_dir.as_os_str().is_empty()).then(|| work_dir.clone())].into_iter().flatten().collect());
     #[cfg(all(desktop, feature = "gui"))]
@@ -578,10 +578,10 @@ pub fn run() {
 
     #[cfg(desktop)]
     let term_data_dir = data_dir.clone();
-    // 自帶終端的服務：畫面命令（State）與開新夥伴（經 pi）、名單切前後景（全域）用同一份對照表（#475）
-    // #2498 H2：重開認回時要把視窗現名換成 ASN 用的名字，換算查「這段對話最後一個合規名」，要先告訴終端服務 known-partners.json 在哪
     #[cfg(desktop)]
     launch::term::set_known_file(work_dir.join(bridge::known::KNOWN_FILE));
+    #[cfg(desktop)]
+    launch::term::set_login_node(&node);
     #[cfg(desktop)]
     let terms = Arc::new(launch::term::live(&term_data_dir));
     #[cfg(desktop)]

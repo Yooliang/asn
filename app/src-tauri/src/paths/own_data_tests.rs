@@ -9,13 +9,13 @@ fn put(root: &Path, rel: &str, body: &str) {
 
 struct Pc {
     d: tempfile::TempDir,
-    mine: bool,
+    mine: Result<bool, String>,
     busy: Option<&'static str>,
 }
 
 impl Pc {
     fn new() -> Pc {
-        let pc = Pc { d: tempfile::tempdir().unwrap(), mine: true, busy: None };
+        let pc = Pc { d: tempfile::tempdir().unwrap(), mine: Ok(true), busy: None };
         for (f, body) in [("asn-chats.json", "甲的對話"), ("asn-me.json", "{}"), ("bridge.json", "{\"allow_remote_launch\":true}"), ("device_key.bin", "k"), ("consent/a", "同意"), ("沒寫進清單的.json", "也要帶"), ("login.bin", "登入"), ("login.bin.unreadable", "舊"), ("stt/models/m.bin", "模型"), ("wezterm-terms.json", "[]"), ("wezterm-term-webgpu.lua", ""), ("device_id", "電腦編號0123456789")] {
             put(&pc.at(), f, body);
         }
@@ -29,7 +29,7 @@ impl Pc {
     }
     fn open(&self, node: &str) -> (PathBuf, Option<String>) {
         let work = if node.is_empty() { PathBuf::new() } else { self.work(node) };
-        enter(&Start { at: &self.at(), work_dir: &work, mine: &|| self.mine, busy: &|| self.busy.map(String::from), now_secs: 1 })
+        enter(&Start { at: &self.at(), work_dir: &work, mine: &|| self.mine.clone(), busy: &|| self.busy.map(String::from), now_secs: 1 })
     }
 }
 
@@ -51,7 +51,7 @@ fn _9041_個人的檔搬進自己的資料夾_系統的留在原位_原位那份
     assert_eq!(fs::read_to_string(own.join("consent/a")).unwrap(), "同意");
     assert_eq!(names(&pc.at()), before, "裝回上一版還看得到");
     assert_eq!(fs::read_to_string(pc.work("甲").join("bridge.json")).unwrap(), "無視窗版自己的", "不蓋掉無視窗版的設定");
-    assert!(line.unwrap().contains("6 個檔"));
+    assert!(line.unwrap().contains("copied 6 files"));
     assert_eq!((shared(&own), shared(&pc.at())), (pc.at(), pc.at()));
 }
 
@@ -67,13 +67,13 @@ fn _9041_搬過就不再搬_原位後來改過的不併_只講一聲() {
     }
     let (again, line) = pc.open("甲");
     assert_eq!((again, fs::read_to_string(own.join("asn-chats.json")).unwrap().as_str()), (own, "搬家之後的對話"));
-    assert!(line.unwrap().contains("1 個檔"), "登入檔本來就在原位，不算");
+    assert!(line.unwrap().contains(" 1 files"), "登入檔本來就在原位，不算");
 }
 
 #[test]
 fn _9041_原位不是這個人的_從空的開始_系統的檔照用() {
     let mut pc = Pc::new();
-    pc.mine = false;
+    pc.mine = Ok(false);
     let (own, line) = pc.open("乙");
     assert_eq!((names(&own), line), (vec![], None));
     assert_eq!(shared(&own), pc.at());
@@ -88,6 +88,11 @@ fn _9041_還沒登入_別的還在跑_搬不成_都照用原位_下次再搬() {
     assert_eq!(dir, pc.at());
     assert!(line.unwrap().contains("另一個還在跑"));
     pc.busy = None;
+    pc.mine = Err("讀不到是誰的".into());
+    let (dir, line) = pc.open("甲");
+    assert_eq!(dir, pc.at(), "不知道是誰的就先不搬，不要變成空的");
+    assert!(line.unwrap().contains("讀不到是誰的"));
+    pc.mine = Ok(true);
     let half = pc.work("甲").join("desktop.migrating");
     put(&half, "asn-chats.json", "斷電前只抄到一半");
     let (own, _) = pc.open("甲");
@@ -96,14 +101,14 @@ fn _9041_還沒登入_別的還在跑_搬不成_都照用原位_下次再搬() {
     fs::write(pc.d.path().join(".asn/machine-丙"), "這裡是檔案，建不了資料夾").unwrap();
     let (dir, line) = pc.open("丙");
     assert_eq!(dir, pc.at());
-    assert!(line.unwrap().contains("下次開啟再試"));
+    assert!(line.unwrap().contains("retry at next start"));
 }
 
 #[test]
 fn _9041_全新安裝_原位還沒有東西也進自己的資料夾() {
     let d = tempfile::tempdir().unwrap();
     let (at, work) = (d.path().join("還沒有"), d.path().join("machine-甲"));
-    let (own, line) = enter(&Start { at: &at, work_dir: &work, mine: &|| true, busy: &|| None, now_secs: 1 });
+    let (own, line) = enter(&Start { at: &at, work_dir: &work, mine: &|| Ok(true), busy: &|| None, now_secs: 1 });
     assert_eq!((own.is_dir(), own, line), (true, work.join("desktop"), None));
 }
 
@@ -147,14 +152,14 @@ fn _9041_歸系統的檔_拿個人資料夾去讀寫_都落在原位() {
 }
 
 #[test]
-fn _9041_啟動順序_先清掉換走的人再搬_截圖和開發用的位置不搬() {
+fn _9041_啟動順序_先清掉換走的人再搬_截圖_開發用的位置_開關沒開都不搬() {
     let src = crate::settings::src_scan::module_source("lib.rs");
     let code = crate::settings::src_scan::prod_source(&src);
     let at = |s: &str| code.find(s).unwrap_or_else(|| panic!("找不到 {s}"));
     assert!(at("account::switch::finish_at_startup(&desktop_dir") < at("own_data::at_startup(&desktop_dir"));
     assert!(at("own_data::at_startup(&desktop_dir") < at("settings::init("), "還沒讀設定就要決定好");
     let line = code.lines().find(|l| l.contains("own_data::at_startup(")).unwrap();
-    assert!(["shot.is_some()", "target_os = \"android\"", "\"ASN_DATA\""].iter().all(|s| line.contains(s)), "{line}");
+    assert!(["shot.is_some()", "target_os = \"android\"", "\"ASN_DATA\"", "!bridge::own_windows::wanted()"].iter().all(|s| line.contains(s)), "{line}");
 }
 
 #[test]
@@ -186,4 +191,14 @@ fn _9041_電腦編號和語音模型也落在原位() {
     assert_eq!(fs::read_to_string(at.join("device_id")).unwrap(), id);
     assert_eq!(crate::stt::stt_dir(&own), at.join("stt"));
     assert!(names(&own).is_empty());
+}
+
+#[test]
+fn _9041_原位那份算第一個登入的人的_換人不改_看不懂就不猜() {
+    let d = tempfile::tempdir().unwrap();
+    let mine = |node: &str| crate::old_files::mine(d.path(), node);
+    assert_eq!(mine("甲"), Ok(true));
+    assert_eq!((mine("乙"), mine("甲")), (Ok(false), Ok(true)));
+    fs::write(d.path().join("old-files-owner.json"), "壞掉").unwrap();
+    assert!(mine("乙").is_err());
 }

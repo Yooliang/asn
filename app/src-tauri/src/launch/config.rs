@@ -264,8 +264,10 @@ pub fn env_filtered_out(name: &str) -> bool {
     !CLAUDE_KEPT.contains(&u.as_str()) && (u.starts_with("CLAUDE") || u == "NO_COLOR" || crate::envc::is_secret(&u))
 }
 
+pub(crate) const OPENED_BY_ENV: &str = "ASN_OPENED_BY";
+
 pub fn child_env_from(vars: impl Iterator<Item = (String, String)>) -> ChildEnv {
-    let mut out: ChildEnv = vars.filter(|(k, _)| !env_filtered_out(k) && !k.to_ascii_uppercase().starts_with("WEZTERM_")).collect();
+    let mut out: ChildEnv = vars.filter(|(k, _)| !env_filtered_out(k) && !k.to_ascii_uppercase().starts_with("WEZTERM_") && !k.eq_ignore_ascii_case(OPENED_BY_ENV)).collect();
     for var in CLAUDE_SET {
         if !out.keys().any(|k| k.eq_ignore_ascii_case(var)) {
             out.insert(var.into(), "1".into());

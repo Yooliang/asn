@@ -29,7 +29,7 @@ pub fn pair(own: &Path, at: &Path) {
 pub struct Start<'a> {
     pub at: &'a Path,
     pub work_dir: &'a Path,
-    pub mine: &'a dyn Fn() -> bool,
+    pub mine: &'a dyn Fn() -> Result<bool, String>,
     pub busy: &'a dyn Fn() -> Option<String>,
     pub now_secs: u64,
 }
@@ -41,29 +41,34 @@ pub fn enter(s: &Start) -> (PathBuf, Option<String>) {
     }
     let own = s.work_dir.join(OWN_DIR);
     let line = if own.is_dir() {
-        changed_since(s.at, &own).map(|n| format!("電腦版資料夾：原位有 {n} 個檔在搬家之後改過（裝回舊版時寫的），不會併進來，照用 {OWN_DIR} 那份"))
+        changed_since(s.at, &own).map(|n| format!("own data: {n} files in the old place changed after the move (older version was running?), not merged"))
     } else {
-        match if (s.mine)() { bring(s, &own) } else { Outcome::Fresh } {
-            Outcome::Blocked(why) => return (stay(), Some(format!("電腦版資料夾：{why}，這次先不搬，照用原位"))),
-            Outcome::Failed(why) => return (stay(), Some(format!("電腦版資料夾：搬不成，照用原位，下次開啟再試：{why}"))),
-            Outcome::Copied { files, bytes } => Some(format!("電腦版資料夾：個人的檔搬進 {OWN_DIR} 了（{files} 個檔、{bytes} 位元組），原位那份留著")),
+        let outcome = match (s.mine)() {
+            Ok(true) => bring(s, &own),
+            Ok(false) => Outcome::Fresh,
+            Err(e) => Outcome::Failed(e),
+        };
+        match outcome {
+            Outcome::Blocked(why) => return (stay(), Some(format!("own data: not moved this time, using the old place: {why}"))),
+            Outcome::Failed(why) => return (stay(), Some(format!("own data: move failed, using the old place, retry at next start: {why}"))),
+            Outcome::Copied { files, bytes } => Some(format!("own data: copied {files} files, {bytes} bytes; the old place is kept")),
             _ => None,
         }
     };
     if let Err(e) = crate::private_fs::create_dir_all(&own) {
-        return (stay(), Some(format!("電腦版資料夾：建不了 {OWN_DIR}，照用原位：{e}")));
+        return (stay(), Some(format!("own data: cannot create the folder, using the old place: {e}")));
     }
     crate::private_fs::restrict_dir(&own);
     pair(&own, s.at);
     (own, line)
 }
 
-pub fn at_startup(at: &Path, work_dir: &Path) -> (PathBuf, Option<String>) {
+pub fn at_startup(at: &Path, work_dir: &Path, node: &str) -> (PathBuf, Option<String>) {
     let now = heartbeat::now_ms();
     let busy = || {
-        datadir::other_asn_alive(work_dir, std::process::id(), now, heartbeat::stale_ms(), heartbeat::pid_alive, heartbeat::is_asn_process).map(|h| format!("另一個 ASN（程序 {}）還在跑", h.pid))
+        datadir::other_asn_alive(work_dir, std::process::id(), now, heartbeat::stale_ms(), heartbeat::pid_alive, heartbeat::is_asn_process).map(|h| format!("another ASN is running, pid {}", h.pid))
     };
-    enter(&Start { at, work_dir, mine: &|| true, busy: &busy, now_secs: now / 1000 })
+    enter(&Start { at, work_dir, mine: &|| crate::old_files::mine(&crate::identity::relay_home(), node), busy: &busy, now_secs: now / 1000 })
 }
 
 fn top_names(dir: &Path) -> std::io::Result<Vec<String>> {
@@ -76,11 +81,11 @@ fn bring(s: &Start, own: &Path) -> Outcome {
     }
     let names = match top_names(s.at) {
         Ok(n) => n,
-        Err(e) => return Outcome::Failed(format!("讀不了原位的資料夾：{e}")),
+        Err(e) => return Outcome::Failed(format!("cannot read the old place: {e}")),
     };
     let skip: Vec<&str> = names.iter().map(String::as_str).filter(|n| is_shared(n)).collect();
     if let Err(e) = crate::private_fs::create_dir_all(s.work_dir) {
-        return Outcome::Failed(format!("建不了個人資料夾：{e}"));
+        return Outcome::Failed(format!("cannot create the machine folder: {e}"));
     }
     datadir::migrate_dir(s.at, own, &skip, s.busy, &|a, b| std::fs::copy(a, b), s.now_secs)
 }

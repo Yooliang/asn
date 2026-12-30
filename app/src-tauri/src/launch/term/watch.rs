@@ -188,6 +188,10 @@ pub(super) fn live_with(data_dir: &Path, mux_base: Option<PathBuf>, background: 
     let mut svc = TermService::from_env(at.join("wezterm-term.lua"), at.join("wezterm-terms.json"), crate::identity::home_dir(), wezterm::RealRunner, wezterm::RealFs);
     svc.set_watch_ledger(ledger);
     svc.mux_base = mux_base;
+    svc.set_login(owner::login_node());
+    if crate::bridge::own_windows::wanted() {
+        svc.keep_only_own(crate::heartbeat::now_ms());
+    }
     #[cfg(not(headless_term))]
     svc.set_agy_args(Box::new(crate::gemini_session::live_args));
     let (env_wez, env_mux) = (crate::flags::switch_raw(super::win_term::ENV_WEZTERM), crate::flags::switch_raw(super::win_term::ENV_MUX));
