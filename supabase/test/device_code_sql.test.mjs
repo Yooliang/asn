@@ -32,8 +32,7 @@ const T1 = 'aaaaaaaa-0000-0000-0000-000000000001'
 const T2 = 'aaaaaaaa-0000-0000-0000-000000000002'
 
 async function setup() {
-  const db = track(new PGlite())
-  await db.exec(`create role service_role; create role anon; create role authenticated; create schema relay;
+  const steps = [`create role service_role; create role anon; create role authenticated; create schema relay;
     create table relay.tenants(id uuid primary key, owner_user uuid, id_prefix text, status text default 'active');
     create table relay.nodes(id text primary key, name text, key_hash text not null, bell_topic text not null, kind text, role text default 'member',
       can_invite boolean default false, machine text, status text default 'active', last_seen_at timestamptz, tenant_id uuid, owner_user uuid,
@@ -43,9 +42,9 @@ async function setup() {
     insert into relay.tenants values ('${T1}', '${U1}', 't1-', 'active'), ('${T2}', '${U2}', null, 'active');
     insert into relay.nodes(id, name, key_hash, bell_topic, tenant_id, owner_user) values ('t1-old', '舊', 'h-old', 'b-old', '${T1}', '${U1}');
     create function relay.asn_ensure_tenant(p_user uuid, p_x text) returns relay.tenants language sql as
-      $$ select * from relay.tenants where owner_user = p_user $$;`)
-  await db.exec(mig)
-  return db
+      $$ select * from relay.tenants where owner_user = p_user $$;`]
+  steps.push(mig)
+  return track(await PGlite.after(steps))
 }
 const one = async (db, sql, params) => (await db.query(sql, params)).rows[0].r
 const start = (db, ip = 'ip1', dev = 'dev1', usr = 'usr1') => one(db, 'select public.asn_device_code_start($1,$2,$3,5) r', [ip, dev, usr])
