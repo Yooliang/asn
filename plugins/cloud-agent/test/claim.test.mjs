@@ -365,7 +365,7 @@ test('#6401 已加入但沒綁帳號：--report 帶廠牌與信箱就補上並�
     const early = await report('--vendor', 'claude', '--account', 'me@example.com')
     assert.equal(early.status, 2, '還沒加入')
     assert.equal((await runNode([path.join(d, 'claim.mjs'), '--name', '小真'], env)).status, 0)
-    for (const args of [['--vendor', 'claude'], ['--account', 'me@example.com'], ['--vendor', 'gemini', '--account', 'me@example.com'], ['--vendor', 'claude', '--account', 'me']]) {
+    for (const args of [['--vendor', 'claude'], ['--account', 'me@example.com'], ['--vendor', 'minimax', '--account', 'me@example.com'], ['--vendor', 'claude', '--account', 'me']]) {
       const bad = await report(...args)
       assert.equal(bad.status, 2, JSON.stringify(args))
       assert.match(bad.stderr, /自報身分不對/)
