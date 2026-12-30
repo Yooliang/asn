@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs'
 import { LAUNCH_SET_STATUS, LAUNCH_SET_TOOLS } from './launchSet.mjs'
 import { AT_JS, CALLS_JS, GO_VENDOR_JS, NO_LAUNCH_BOX_GUARD_JS, OK_CATCH_END_JS, SLEEP_JS, VIS_JS, pollJs, realJs } from '../smoke-probe-js.mjs'
 import { settingMe, storeWithMe } from '../smoke-me.mjs'
@@ -9,10 +8,10 @@ const ME = settingMe('advanced:claude')
 const PAGE_TOOL = Object.freeze({ claude: 'claude', codex: 'codex', gemini: 'agy', grok: 'grok', pi: 'pi' })
 const FLAGGED = Object.freeze(['claude', 'codex', 'gemini'])
 const LATEST = '2.1.0'
-const BLURB = Object.fromEntries(JSON.parse(readFileSync(new URL('../../../../shared/agent-tools.catalog.json', import.meta.url), 'utf8')).tools.map(t => [t.id, t.install_blurb]))
+const FROM = Object.freeze({ claude: 'Anthropic 官方網站下載 Claude Code', codex: 'OpenAI 官方網站下載 Codex', agy: 'Google 官方來源下載 Gemini' })
 const every = (list, o) => list.map(t => ({ ...t, ...o }))
 const only = (list, toolId, o) => list.map(t => (t.id === toolId ? { ...t, ...o } : t))
-const tools = mode => ({ ...LAUNCH_SET_TOOLS, tools: LAUNCH_SET_TOOLS.tools.map(t => ({ ...t, install_available: true, ...(mode === 'install' ? { binary_found: false, version: '', update_available: false, install_blurb: BLURB[t.id] ?? '' } : { binary_found: true, version: '2.0.31', update_available: true }) })) })
+const tools = mode => ({ ...LAUNCH_SET_TOOLS, tools: LAUNCH_SET_TOOLS.tools.map(t => ({ ...t, install_available: true, ...(mode === 'install' ? { binary_found: false, version: '', update_available: false, install_blurb: FROM[t.id] ? `將從 ${FROM[t.id]}，比對檔案雜湊、驗過數位簽章後才安裝。` : '' } : { binary_found: true, version: '2.0.31', update_available: true }) })) })
 const status = mode => ({ ...LAUNCH_SET_STATUS, tools: every(LAUNCH_SET_STATUS.tools, mode === 'install' ? { installed: false, version: '', version_state: 'unknown', latest: '' } : { installed: true, version: '2.0.31', version_state: 'behind', latest: LATEST }) })
 const toolsAfter = (mode, toolId) => ({ ...tools(mode), tools: only(tools(mode).tools, toolId, { binary_found: true, version: LATEST, update_available: true }) })
 const statusAfter = (mode, toolId) => ({ ...status(mode), tools: only(status(mode).tools, toolId, { installed: true, version: LATEST, version_state: 'latest', latest: '' }) })
