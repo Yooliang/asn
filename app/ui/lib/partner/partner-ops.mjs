@@ -7,6 +7,7 @@ import { sameAsCurrentName } from '../partner-id.mjs'
 import { BAD_REQUEST_TEXT, OFFLINE_TEXT, hasCjk, isOffline, isSignedOut, msgOf } from '../notice/plain-errors.mjs'
 import { isSuspended } from '../notice/suspended.mjs'
 import { formatCount } from '../i18n/format.mjs'
+import { USAGE_TEXT } from '../usage/usage-model.mjs'
 import { displayDeviceName } from '../device/device-known.mjs'
 import { isValidModelId } from '../launch/model-id.mjs'
 import { t } from '../i18n/t.mjs'
@@ -55,7 +56,7 @@ export const REASON = {
   cloud: '這是雲端代理，在雲端執行，沒有電腦上的視窗可以管理',
   otherEngine: '這位夥伴用的引擎尚未實機驗證，暫不開放從這裡管理視窗',
   alreadyOnline: '這個視窗在線上，不需要喚醒',
-  restartOnlyAcp: '「重開」只用在 ASN 內建通道的工作者；一般視窗請用「換班接手」',
+  restartOnlyAcp: '「重開」只用在背景夥伴；一般視窗請用「換班接手」',
   get notWorking() { return t('partner.interrupt_idle') },
   get claudeInterrupt() { return t('partner.interrupt_claude') },
   get piInterrupt() { return t('partner.interrupt_pi') },
@@ -63,10 +64,8 @@ export const REASON = {
   webRename: '網頁不能改視窗的名字，請在手機或電腦上改',
 }
 const ACP_WHY = {
-  resume: '這個夥伴由 ASN 內建通道執行，不需要喚醒；要重新啟動請用「重開」',
+  resume: '這位背景夥伴在背景執行、沒有視窗，不需要喚醒；要重新啟動請用「重開」',
 }
-// pi 視窗：開放「切換模型」「改名」（0.2 A4；經 pi 擴充的控制檔，電腦端見 bridge/engines/pi_control.rs）與「關閉」（只結束那個 pi 與子孫，見 partner_ops.rs close_pi）；
-// 離線時可「喚醒」（#468，電腦端見 partner_ops.rs resume_pi）；其餘電腦端還沒接，反灰並各自說明。改名要新版的 pi 擴充，舊擴充電腦端會回「請更新擴充」
 export const PI_OPS = ['rename', 'model', 'close']
 const PI_WHY = {
   info: '這是 pi 視窗，詳情還沒開放',
@@ -170,14 +169,12 @@ export function partnerEngine(friend) {
   return 'other'
 }
 
-/**
- * 背景夥伴（#2354）：用內建通道（acp）在後台跑的 Gemini、Grok，沒有終端畫面。看畫面入口與打字列不給它們（按了只會「這次觀看結束了」）。
- * 跟 consoleBlock（actionbar.mjs）同一個判斷來源：名單回報的引擎。名單沒寫引擎的當 Claude，不誤傷舊資料。
- * 已知取捨：舊的終端版 Grok（引擎也回報 grok）也會被當成背景夥伴，拿掉看畫面入口。
- */
-export const isBackgroundPartner = friend => partnerEngine(friend) === 'acp'
+const NO_WINDOW_WHY = Object.freeze({
+  get acp() { return t('partner.no_window_acp') },
+  get cloud() { return t('partner.no_window_cloud') },
+})
+export const noWindowWhy = friend => NO_WINDOW_WHY[partnerEngine(friend)] ?? ''
 
-// 是不是 AI 夥伴（任何引擎都算，雲端代理也算；封存對它們都可用）。ctx.asn＝節點→在線的 ASN 視窗（名單帶的）；ctx.nonWindowNodes＝已知是手機的節點（選填）
 export function isAiPartner(friend, ctx = {}) {
   const f = friend ?? {}
   if (!f.node || !f.agent) return false
@@ -227,7 +224,7 @@ function itemReason(key, friend, engine, offline, ctx) {
   }
   if (engine === 'acp') {
     if (!ACP_OPS.includes(key)) return ACP_WHY[key]
-    if (offline) return `這個內建通道的工作者已離線，現在不能「${label}」`
+    if (offline) return `這位背景夥伴已離線，現在不能「${label}」`
     if (friend.status === 'stopped' && !ACP_STOPPED_OPS.includes(key)) return `已停止，先按「重開」才能「${label}」`
     return gateReason(key, friend, ctx) || (key === INTERRUPT_OP && !mayBeWorking(friend) ? REASON.notWorking : '')
   }
@@ -495,12 +492,11 @@ function progressOf(row, { op = row?.op, sentAt = 0, now = Date.now() } = {}) {
         return v
       }
       if (op === 'handover' && row.result?.kind === 'adopt') {
-        // 接手 grok：沒有前任、沒有交接檔。「請先關掉終端機那個 grok」在接手前的確認視窗已經要使用者勾選（ADOPT_ACK），成功後不重複（#1907）
         const who = typeof row.result.name === 'string' ? short(row.result.name, 60) : ''
-        v.text = row.result.already === true ? `已經接手過了${who ? `（專屬工作者「${who}」）` : ''}` : `已接手，專屬工作者${who ? `「${who}」` : ''}載入了同一段對話`
+        v.text = row.result.already === true ? `已經接手過了${who ? `（專屬背景夥伴「${who}」）` : ''}` : `已接手，專屬背景夥伴${who ? `「${who}」` : ''}載入了同一段對話`
         return v
       }
-      if (op === 'close' && row.result?.kind === 'acp') { v.text = '已關閉，名單上顯示「已停止」，按「重開」可恢復'; v.log = ['關閉內建通道工作者：只結束這次執行的程序，設定檔沒改；按「重開」或重啟 ASN 後會恢復'] }
+      if (op === 'close' && row.result?.kind === 'acp') { v.text = '已關閉，名單上顯示「已停止」，按「重開」可恢復'; v.log = ['關閉背景夥伴：只結束這次執行，設定檔沒改；按「重開」或重啟 ASN 後會恢復'] }
       if (op === INTERRUPT_OP && row.result?.kind !== 'acp' && hasCjk(row.detail)) v.text = short(row.detail, 200)
       if (op === 'handover' && row.result?.kind === 'acp') v.text = row.result.handoff_done === true ? t('partner.handover_bg_done') : t('partner.handover_bg_old')
       if (op === 'resume' && row.result?.fresh === true) v.text = '已喚醒。之前沒有對話紀錄，從頭開始。'
@@ -555,6 +551,7 @@ function contextText(c) {
   if (!Number.isFinite(pct) && Number.isFinite(used) && Number.isFinite(limit) && limit > 0) pct = (used / limit) * 100
   const head = Number.isFinite(pct) ? `已用 ${Math.round(pct)}%` : ''
   const tail = Number.isFinite(used) && Number.isFinite(limit) && limit > 0 ? `${formatCount(used)} / ${formatCount(limit)}` : ''
+  if (!head && !tail && Number.isFinite(used) && used > 0) return USAGE_TEXT.ctxUsedOnly(formatCount(used))
   return head && tail ? `${head}（${tail}）` : head || tail
 }
 const CONTEXT_MISSING_TEXT = '這台沒有回報'
@@ -620,8 +617,8 @@ export function infoRows(result, friend = null) {
     const loaded = modOn != null ? modOn : typeof friend.modLoaded === 'boolean' ? friend.modLoaded : null
     add('Claude 外掛', claudeModText(devMod, loaded))
   } else if (modOn != null) add('ASN 外掛', modOn ? '已安裝' : '沒有安裝')
-  add('上下文用量', contextText(pick(r, 'context', 'context_usage')) || (String(engine ?? '').toLowerCase() === 'claude' ? CONTEXT_MISSING_TEXT : ''))
-  // 收發室自己跑的背景工作者（ACP）另有的欄位
+  const noLimit = friend && friend.contextPct == null && friend.contextLimit == null ? { used: friend.contextUsed } : null
+  add('上下文用量', contextText(pick(r, 'context', 'context_usage')) || contextText(noLimit) || (String(engine ?? '').toLowerCase() === 'claude' ? CONTEXT_MISSING_TEXT : ''))
   const perm = r.permissions && typeof r.permissions === 'object' && !Array.isArray(r.permissions) ? r.permissions : null
   if (perm) {
     const text = ['read', 'write', 'execute', 'network'].filter(k => VERDICT_TEXT[perm[k]]).map(k => `${PERM_LABEL[k]}${VERDICT_TEXT[perm[k]]}`).join('、')
