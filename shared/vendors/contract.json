@@ -1,5 +1,5 @@
 {
-  "version": 13,
+  "version": 17,
   "vendors": [
     "claude",
     "codex",
@@ -147,7 +147,7 @@
         "pi",
         "cloud"
       ],
-      "note": "別台電腦能選哪幾家，由那台自己回報（#8756）；沒回報的舊版只當 Claude、Gemini 能選。"
+      "note": "別台電腦能選哪幾家，看那台回報的 launch_model_vendors；沒回這一項的舊版只當 Claude、Gemini 能選。"
     },
     {
       "id": "mail-in",
@@ -404,9 +404,10 @@
       "gives": "交接檔位置、新視窗或新對話、沿用的型號；等交接時進來的信排給新的那一任；交接沒寫完就不關舊的",
       "cannot": "它的對話已經壞了、寫不出交接時，回失敗並帶 next＝new_chat，那句話寫明從選單按「開新對話」；失敗那一行不放按鈕",
       "claude": [
-        "app/src-tauri/src/bridge/partner_ops/dispatch.rs#execute"
+        "app/src-tauri/src/bridge/partner_ops/handover.rs#ClaudeSide"
       ],
       "plug": [
+        "app/src-tauri/src/bridge/partner_ops/handover.rs#HandoverSide",
         "app/src-tauri/src/bridge/partner_ops/dispatch.rs#execute"
       ],
       "sharedOn": [
@@ -415,7 +416,7 @@
       ],
       "op": "handover",
       "escape": "new_chat",
-      "note": "流程只准有一份，各家只寫怎麼請它寫、怎麼關舊開新（#8757）。"
+      "note": "流程只有一份（handover_with），各家只實作 HandoverSide。做法見 VENDOR-CONTRACT.md 的「換班怎麼接」。"
     },
     {
       "id": "auto-handover",
@@ -712,5 +713,65 @@
         "stuck"
       ]
     }
+  },
+  "base": {
+    "take": {
+      "inbox": [
+        "app/src-tauri/src/inbox_mode.rs",
+        "plugins/aegis/compare-shadow.mjs",
+        "plugins/cloud-agent/node/recv.mjs",
+        "plugins/cloud-agent/python/poll.py",
+        "plugins/muse/asn.py",
+        "plugins/muse/poll.py"
+      ],
+      "room_read": [
+        "app/src-tauri/src/mailroom/ledger_rooms.rs",
+        "plugins/cloud-agent/node/ledger-mail.mjs",
+        "plugins/cloud-agent/node/recv.mjs",
+        "plugins/cloud-agent/node/room.mjs",
+        "plugins/cloud-agent/python/poll.py",
+        "plugins/muse/asn.py",
+        "plugins/muse/poll.py"
+      ],
+      "resume": [
+        "app/src-tauri/src/mailroom/catch_up.rs",
+        "app/ui/lib/web/web-resume.mjs"
+      ],
+      "partner_op_pending": [
+        "app/src-tauri/src/bridge/partner_ops/dispatch.rs"
+      ],
+      "launch_pending": [
+        "app/src-tauri/src/bridge/launcher.rs"
+      ],
+      "acct_switch_pending": [
+        "app/src-tauri/src/accounts/acct_remote/actions.rs"
+      ],
+      "perm_req_take": [
+        "app/src-tauri/src/view/perm_remote.rs"
+      ],
+      "term_req_take": [
+        "app/src-tauri/src/view/term_remote.rs"
+      ],
+      "term_view_pending": [
+        "app/src-tauri/src/view/live_port.rs",
+        "app/src-tauri/src/view/view_poll.rs"
+      ],
+      "secret_fetch": [
+        "app/src-tauri/src/secret_remote/wire.rs"
+      ],
+      "fp_show_take": [
+        "app/src-tauri/src/device/fp_show.rs"
+      ]
+    },
+    "sockets": [
+      "app/src-tauri/src/mailroom/bell.rs",
+      "app/src-tauri/src/mailroom/link_run.rs",
+      "app/src-tauri/src/mailroom/presence_conn.rs",
+      "app/ui/lib/link/link-line.mjs",
+      "app/ui/lib/web/web-bell.mjs",
+      "app/ui/lib/web/web-view-session.mjs",
+      "plugins/cloud-agent/node/recv.mjs",
+      "plugins/muse/bell_poll.py"
+    ]
   }
 }
