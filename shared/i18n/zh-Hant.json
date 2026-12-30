@@ -52,6 +52,7 @@
   "common.got_it": "知道了",
   "common.progress_unknown": "暫時查不到進度",
   "deepseek.fail_bad_key": "金鑰的格式不對，請重新貼上。",
+  "deepseek.fail_not_removed": "金鑰沒有移除成功，還在這台電腦，請再試一次。",
   "deepseek.fail_not_saved": "金鑰沒有存進這台電腦，請再試一次。",
   "deepseek.fail_offline": "連不上 DeepSeek，請稍後再試。",
   "deepseek.fail_rejected": "DeepSeek 不收這把金鑰，請確認後重新加入。",

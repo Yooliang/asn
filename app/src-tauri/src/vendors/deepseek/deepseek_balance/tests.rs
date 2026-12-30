@@ -59,13 +59,13 @@ fn documented() -> Value {
 }
 
 #[test]
-fn _1917_餘額照共用接口的形狀交_幣別各一筆_數字照原樣() {
+fn _1918_餘額照共用接口的形狀交_幣別各一筆_數字照原樣() {
     let b = parse(&documented(), NOW).unwrap();
     assert_eq!(b, json!({ "usable": true, "amounts": [{ "currency": "CNY", "left": "110.00" }, { "currency": "USD", "left": "0.50" }], "read_at": iso_secs(NOW) }));
 }
 
 #[test]
-fn _1917_能不能用照它說的_沒說才看是不是每種幣別都用完() {
+fn _1918_能不能用照它說的_沒說才看是不是每種幣別都用完() {
     let with = |available: Value, left: [&str; 2]| parse(&json!({ "is_available": available, "balance_infos": [{ "currency": "CNY", "total_balance": left[0] }, { "currency": "USD", "total_balance": left[1] }] }), NOW).unwrap()["usable"].clone();
     assert_eq!(with(json!(false), ["0.01", "0"]), false, "它說不能用：還有零頭也不算");
     assert_eq!(with(json!(true), ["0.00", "0"]), true);
@@ -74,7 +74,7 @@ fn _1917_能不能用照它說的_沒說才看是不是每種幣別都用完() {
 }
 
 #[test]
-fn _1917_有一筆看不懂就整份不交_不補零() {
+fn _1918_有一筆看不懂就整份不交_不補零() {
     for body in [
         json!({}),
         json!({ "is_available": true, "balance_infos": [] }),
@@ -88,7 +88,7 @@ fn _1917_有一筆看不懂就整份不交_不補零() {
 }
 
 #[tokio::test]
-async fn _1917_金鑰先問過餘額才存_存好就看得到_畫面拿不到金鑰() {
+async fn _1918_金鑰先問過餘額才存_存好就看得到_畫面拿不到金鑰() {
     let (s, vault, last) = (site(200, documented()), Drawer(Default::default()), Mutex::default());
     let desk = Desk { vault: &vault, url: &s.url, last: &last };
     assert_eq!(desk.view(NOW), json!({ "supported": true, "has_key": false, "balance": null, "failure": null }));
@@ -102,7 +102,7 @@ async fn _1917_金鑰先問過餘額才存_存好就看得到_畫面拿不到金
 }
 
 #[tokio::test]
-async fn _1917_不收的_連不上的_格式不對的金鑰都不存() {
+async fn _1918_不收的_連不上的_格式不對的金鑰都不存() {
     let (s, vault, last) = (site(401, json!({ "error": { "message": "Authentication Fails" } })), Drawer(Default::default()), Mutex::default());
     let desk = Desk { vault: &vault, url: &s.url, last: &last };
     assert_eq!(desk.save(KEY, NOW).await, Err(REJECTED));
@@ -117,7 +117,7 @@ async fn _1917_不收的_連不上的_格式不對的金鑰都不存() {
 }
 
 #[tokio::test]
-async fn _1917_重讀失敗就不留舊數字_移除後什麼都不剩() {
+async fn _1918_重讀失敗就不留舊數字_移除後什麼都不剩() {
     let (s, vault, last) = (site(200, documented()), Drawer(Default::default()), Mutex::default());
     let desk = Desk { vault: &vault, url: &s.url, last: &last };
     desk.save(KEY, NOW).await.unwrap();
@@ -130,7 +130,7 @@ async fn _1917_重讀失敗就不留舊數字_移除後什麼都不剩() {
 }
 
 #[test]
-fn _1917_讀到一半被移除或換掉_遲到的結果不算() {
+fn _1918_讀到一半被移除或換掉_遲到的結果不算() {
     let (vault, last) = (Drawer(StdMutex::new(Some(KEY.into()))), Mutex::default());
     let desk = Desk { vault: &vault, url: "", last: &last };
     let late = desk.turn();
@@ -141,7 +141,7 @@ fn _1917_讀到一半被移除或換掉_遲到的結果不算() {
 }
 
 #[tokio::test]
-async fn _1917_核對金鑰的途中按了移除_金鑰和餘額都不寫回去() {
+async fn _1918_核對金鑰的途中按了移除_金鑰和餘額都不寫回去() {
     let (s, vault, last) = (site(200, documented()), Drawer(StdMutex::new(Some("sk-old".into()))), Mutex::default());
     let desk = Desk { vault: &vault, url: &s.url, last: &last };
     let answer_held = s.page.lock().unwrap();

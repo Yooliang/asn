@@ -25,7 +25,7 @@ const make = answers => {
   return { ui: createDeepseekBalance({ invoke, log: (...a) => logs.push(a) }), calls, logs }
 }
 
-test('#1917 DeepSeek 餘額：形狀不完整就整份不顯示，不補零、不挑看得懂的那幾筆', () => {
+test('#1918 DeepSeek 餘額：形狀不完整就整份不顯示，不補零、不挑看得懂的那幾筆', () => {
   assert.deepEqual(normalizeDeepseek(reply()).balance, { usable: true, amounts: [CNY, USD], readAt: Date.parse(READ_AT) })
   for (const balance of [null, {}, { usable: true, amounts: [], read_at: READ_AT }, { usable: true, amounts: [CNY, { currency: 'USD' }], read_at: READ_AT }, { amounts: [CNY], read_at: READ_AT }, { usable: true, amounts: [CNY], read_at: '' }]) {
     assert.equal(normalizeDeepseek(reply({ balance })).balance, null, JSON.stringify(balance))
@@ -33,7 +33,7 @@ test('#1917 DeepSeek 餘額：形狀不完整就整份不顯示，不補零、�
   assert.equal(normalizeDeepseek(reply({ has_key: false })).balance, null, '沒有金鑰就沒有餘額')
 })
 
-test('#1917 DeepSeek 餘額：金鑰交出去後不留在狀態、訊息與記錄；失敗講得出原因', async () => {
+test('#1918 DeepSeek 餘額：金鑰交出去後不留在狀態、訊息與記錄；失敗講得出原因', async () => {
   const ok = make({ deepseek_key_save: reply() })
   assert.equal(await ok.ui.saveKey(` ${KEY} `), true)
   assert.deepEqual(ok.calls, [['deepseek_key_save', { key: KEY }]])
@@ -55,16 +55,21 @@ test('#1917 DeepSeek 餘額：金鑰交出去後不留在狀態、訊息與記�
   assert.deepEqual(none.calls, [])
 })
 
-test('#1917 DeepSeek 餘額：移除要按兩次', async () => {
+test('#1918 DeepSeek 餘額：移除要按兩次', async () => {
   const { ui, calls } = make({ deepseek_key_remove: EMPTY })
   Object.assign(ui.state, normalizeDeepseek(reply()))
   assert.equal(await ui.removeKey(), false)
   assert.deepEqual([calls.length, ui.state.confirm], [0, true])
   assert.equal(await ui.removeKey(), true)
   assert.deepEqual([calls, ui.state.hasKey, ui.state.balance, ui.state.confirm], [[['deepseek_key_remove']], false, null, false])
+  assert.deepEqual([ui.state.note, ui.state.noteFail], [t('deepseek.removed'), false])
+  const kept = make({ deepseek_key_remove: reply({ balance: null }) }).ui
+  Object.assign(kept.state, normalizeDeepseek(reply()), { confirm: true })
+  await kept.removeKey()
+  assert.deepEqual([kept.state.hasKey, kept.state.note, kept.state.noteFail], [true, t('deepseek.fail_not_removed'), true], '金鑰還在就不能寫已移除')
 })
 
-test('#1917 DeepSeek 餘額：打開設定頁才讀；十分鐘內讀過的不重讀', () => {
+test('#1918 DeepSeek 餘額：打開設定頁才讀；十分鐘內讀過的不重讀', () => {
   const st = normalizeDeepseek(reply())
   const at = st.balance.readAt
   assert.equal(balanceStale(st, at + REREAD_MS - 1), false)
@@ -78,13 +83,17 @@ const pc = withIdentity({ key: 'H', label: '家用機', self: true, kind: '電�
 const READERS = { grok: false, grokInstalled: true, agy: false, busy: false, msg: '', confirm: '', code: null, extra: false, extraRefresh: false, extraDirs: [], minimax: [], minimaxSupported: true, status: { grok: '', agy: '' }, copied: false }
 const ACCT = { list: [], current: null, codexLine: '', busy: false, confirmDel: '', msg: '', allowSwitch: true, remote: { node: '', devices: [], list: [], loading: false, busy: false, msg: '' } }
 const KNOWN = { ownFp: '', qr: null, busy: false, peers: [], error: '', renameError: '' }
-const page = (raw, over = {}) => mountComponent(SettingsPanel, { st: { devices: [pc], accounts: ACCT, known: KNOWN, quotaReaders: { ...READERS, deepseek: { ...normalizeDeepseek(raw), busy: false, note: '', noteFail: false, confirm: false, ...over } } }, meAv: '', catKey: 'devices', dev: 'H' })
+const page = (raw, over = {}) => {
+  let st
+  const m = mountComponent(SettingsPanel, Vue => ({ st: st = Vue.reactive({ devices: [pc], accounts: ACCT, known: KNOWN, quotaReaders: { ...READERS, deepseek: { ...normalizeDeepseek(raw), busy: false, note: '', noteFail: false, confirm: false, ...over } } }), meAv: '', catKey: 'devices', dev: 'H' }))
+  return Object.assign(m, { deepseek: st.quotaReaders.deepseek })
+}
 const shown = async (raw, over, look) => {
   const m = page(raw, over)
   try { for (let i = 0; i < 4; i++) { await new Promise(r => setTimeout(r, 0)); await m.nextTick() } await look(m, m.find('li[data-reader="deepseek"]')) } finally { m.unmount() }
 }
 
-test('#1917 DeepSeek 餘額（設定頁）：幾種幣別各寫各的，不加總；用完寫要先加值', async () => {
+test('#1918 DeepSeek 餘額（設定頁）：幾種幣別各寫各的，不加總；用完寫要先加值', async () => {
   await shown(reply(), {}, (m, row) => {
     assert.equal(row.querySelector('[data-balance]').textContent, t('deepseek.left', { amounts: '110.00 CNY · 0.50 USD' }))
     assert.ok(!row.textContent.includes(t('deepseek.used_up')))
@@ -94,7 +103,7 @@ test('#1917 DeepSeek 餘額（設定頁）：幾種幣別各寫各的，不加�
   })
 })
 
-test('#1917 DeepSeek 餘額（設定頁）：讀不到寫原因與重新讀取，不留舊數字', async () => {
+test('#1918 DeepSeek 餘額（設定頁）：讀不到寫原因與重新讀取，不留舊數字', async () => {
   await shown(reply({ balance: null, failure: 'rejected' }), {}, async (m, row) => {
     assert.ok(row.querySelector('.asn-status.k-fail').textContent.includes(t('deepseek.fail_rejected')))
     assert.ok(!row.querySelector('[data-balance]'))
@@ -105,7 +114,7 @@ test('#1917 DeepSeek 餘額（設定頁）：讀不到寫原因與重新讀取�
   })
 })
 
-test('#1917 DeepSeek 餘額（設定頁）：按了才展開金鑰欄、送出就清空收起；不支援的電腦只寫原因、不放鈕', async () => {
+test('#1918 DeepSeek 餘額（設定頁）：按了才展開金鑰欄、存好才清空收起，沒存成留著可以再送；不支援的電腦只寫原因、不放鈕', async () => {
   await shown(EMPTY, {}, async (m, row) => {
     assert.ok(!row.querySelector('form'))
     await m.trigger(m.findByText(t('deepseek.key_open')), 'click'); await m.nextTick()
@@ -114,7 +123,12 @@ test('#1917 DeepSeek 餘額（設定頁）：按了才展開金鑰欄、送出�
     await m.trigger(input, 'input', { value: KEY })
     await m.trigger(row.querySelector('form'), 'submit'); await m.nextTick()
     assert.deepEqual(m.emitted('act').at(-1), ['deepseek-key-save', KEY])
+    assert.equal(row.querySelector('form input').value, KEY, '沒存成不用重貼')
+    Object.assign(m.deepseek, normalizeDeepseek(reply())); await m.nextTick()
     assert.ok(!row.querySelector('form'))
+    Object.assign(m.deepseek, normalizeDeepseek(EMPTY)); await m.nextTick()
+    await m.trigger(m.findByText(t('deepseek.key_open')), 'click'); await m.nextTick()
+    assert.equal(row.querySelector('form input').value, '', '存好的金鑰不留在輸入欄')
   })
   await shown({ supported: false, has_key: false, balance: null, failure: null }, {}, (m, row) => {
     assert.ok(row.textContent.includes(QUOTA_TEXT.minimaxUnsupported))

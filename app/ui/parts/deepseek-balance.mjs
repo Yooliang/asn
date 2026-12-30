@@ -10,15 +10,12 @@ export const AsnDeepseekBalance = {
   props: { st: { type: Object, required: true } },
   emits: ['act'],
   setup(props, { emit }) {
-    const { ref, onMounted } = globalThis.Vue
+    const { ref, watch, onMounted } = globalThis.Vue
     const act = (op, value) => emit('act', op, value)
     const open = ref(false)
     const key = ref('')
-    const save = () => {
-      act('deepseek-key-save', key.value)
-      key.value = ''
-      open.value = false
-    }
+    const save = () => act('deepseek-key-save', key.value)
+    watch(() => props.st.hasKey, () => { key.value = ''; open.value = false })
     onMounted(() => { if (balanceStale(props.st)) act('deepseek-balance-read') })
     return { act, t, QUOTA_TEXT, open, key, save, amountsText, failText, formatCheckTime }
   },

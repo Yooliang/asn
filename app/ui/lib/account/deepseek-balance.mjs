@@ -47,7 +47,7 @@ export function createDeepseekBalance({ invoke, reactive = x => x, log = (...a) 
     say('')
     try {
       Object.assign(s, normalizeDeepseek(await work()))
-      if (done) say(done())
+      if (done) say(...done())
       return true
     } catch (e) {
       log('[DeepSeek]', e?.message ?? String(e))
@@ -61,11 +61,11 @@ export function createDeepseekBalance({ invoke, reactive = x => x, log = (...a) 
   const saveKey = key => {
     const clean = String(key ?? '').trim()
     if (!clean) { say(failText('bad_key'), true); return Promise.resolve(false) }
-    return run(() => api.saveKey(clean), () => t('deepseek.saved'))
+    return run(() => api.saveKey(clean), () => [t('deepseek.saved')])
   }
   const removeKey = () => {
     if (!s.confirm) { s.confirm = true; say(''); return Promise.resolve(false) }
-    return run(() => api.removeKey(), () => t('deepseek.removed'))
+    return run(() => api.removeKey(), () => (s.hasKey ? [t('deepseek.fail_not_removed'), true] : [t('deepseek.removed')]))
   }
   return { state: s, load, saveKey, removeKey, read: () => run(() => api.read()) }
 }

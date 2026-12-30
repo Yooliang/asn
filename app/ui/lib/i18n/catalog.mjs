@@ -54,6 +54,7 @@ export const CATALOG = {
   "common.got_it": { "zh-Hant": "知道了", "en": "Got it" },
   "common.progress_unknown": { "zh-Hant": "暫時查不到進度", "en": "Can't check progress right now" },
   "deepseek.fail_bad_key": { "zh-Hant": "金鑰的格式不對，請重新貼上。", "en": "That doesn't look like a key. Paste it again." },
+  "deepseek.fail_not_removed": { "zh-Hant": "金鑰沒有移除成功，還在這台電腦，請再試一次。", "en": "The key wasn't removed and is still on this computer. Try again." },
   "deepseek.fail_not_saved": { "zh-Hant": "金鑰沒有存進這台電腦，請再試一次。", "en": "The key wasn't saved on this computer. Try again." },
   "deepseek.fail_offline": { "zh-Hant": "連不上 DeepSeek，請稍後再試。", "en": "Can't reach DeepSeek. Try again later." },
   "deepseek.fail_rejected": { "zh-Hant": "DeepSeek 不收這把金鑰，請確認後重新加入。", "en": "DeepSeek didn't accept this key. Check it and add it again." },

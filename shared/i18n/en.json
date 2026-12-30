@@ -54,6 +54,7 @@
   "common.got_it": "Got it",
   "common.progress_unknown": "Can't check progress right now",
   "deepseek.fail_bad_key": "That doesn't look like a key. Paste it again.",
+  "deepseek.fail_not_removed": "The key wasn't removed and is still on this computer. Try again.",
   "deepseek.fail_not_saved": "The key wasn't saved on this computer. Try again.",
   "deepseek.fail_offline": "Can't reach DeepSeek. Try again later.",
   "deepseek.fail_rejected": "DeepSeek didn't accept this key. Check it and add it again.",

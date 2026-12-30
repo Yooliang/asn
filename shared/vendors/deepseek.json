@@ -165,8 +165,8 @@
           "why": "還沒寫"
         },
         "quota": {
-          "status": "todo",
-          "why": "經 pi 使用時讀不到這一家的帳號額度"
+          "status": "partial",
+          "why": "Windows 電腦的設定頁看得到餘額，要另外貼一次 API 金鑰；別台和手機看不到。沒有用真的金鑰實際試過"
         },
         "limit-told": {
           "status": "done"
