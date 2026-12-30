@@ -182,7 +182,7 @@ test('#3186 寬版手機的功能列：切換模型按得到，按下去開夥�
     for (let i = 0; i < 4; i++) { await new Promise(r => setTimeout(r, 0)); await m.nextTick() }
     const dialog = m.find('[role="dialog"]', m.document.body)
     assert.ok(dialog, '要開對話框')
-    assert.equal(m.find('.abtn[data-slot="model"]').getAttribute('aria-expanded'), 'false', '不開型號選單')
+    assert.ok(!m.find('[data-pick]', m.document.body), '不開這台電腦專用的切換模型框')
     const choice = m.find('[data-model]', dialog)
     assert.ok(choice, '對話框要列得出型號')
     const sentBefore = sent.length
