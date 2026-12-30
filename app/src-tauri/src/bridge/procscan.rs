@@ -461,6 +461,10 @@ pub fn registered_pids(roster: &[super::roster::Window]) -> Vec<u32> {
     roster.iter().filter(|w| w.engine == "pi" || w.is_self_pull() || w.pid != 0).map(|w| w.pid).collect()
 }
 
+pub fn scan_roster(table: &[ProcInfo], self_pid: u32, windows: &[u32], services: &[u32]) -> Vec<ProcAgent> {
+    scan_excluding(table, self_pid, windows).into_iter().filter(|p| !services.contains(&p.pid)).collect()
+}
+
 pub fn scan_system_excluding(skip: &[u32]) -> Vec<ProcAgent> {
     if !enabled() {
         return vec![];

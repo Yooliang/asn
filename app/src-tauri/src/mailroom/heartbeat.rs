@@ -129,14 +129,15 @@ pub fn old_process_gone(alive: bool, now_started_ms: Option<u64>, want_started_m
 #[cfg_attr(windows, allow(dead_code))]
 const USER_HZ: u64 = 100;
 
-/// 從 /proc/<pid>/stat 和 /proc/stat 的內容算出開始時間（秒，從 1970 起）。
-/// starttime 是「)」之後的第 20 個欄位（整行第 22 欄，單位是時鐘刻度）；comm 可能含空白和括號，所以從最後一個「)」切。
-/// 開機時間是 /proc/stat 的 btime。任何一個讀不到就回 None
+#[cfg_attr(windows, allow(dead_code))]
+pub fn start_ticks(stat: &str) -> Option<u64> {
+    stat.rsplit_once(')')?.1.split_whitespace().nth(19)?.parse().ok()
+}
+
 #[cfg_attr(windows, allow(dead_code))]
 pub fn parse_start_secs(stat: &str, proc_stat: &str) -> Option<u64> {
-    let ticks: u64 = stat.rsplit_once(')')?.1.split_whitespace().nth(19)?.parse().ok()?;
     let btime: u64 = proc_stat.lines().find_map(|l| l.strip_prefix("btime ")?.trim().parse().ok())?;
-    Some(btime + ticks / USER_HZ)
+    Some(btime + start_ticks(stat)? / USER_HZ)
 }
 
 /// 行程開始時間（秒，從 1970 起）。Linux 讀 /proc；其他平台查不到。heartbeat 和 orphans 共用這一份

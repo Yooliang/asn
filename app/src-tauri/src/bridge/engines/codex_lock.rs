@@ -65,6 +65,10 @@ mod tests {
         f.try_lock().unwrap();
         assert_eq!(ask(), [std::process::id()]);
         drop(f);
+        let until = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while !ask().is_empty() && std::time::Instant::now() < until {
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
         assert_eq!(ask(), [0u32; 0], "放開了");
     }
 }
