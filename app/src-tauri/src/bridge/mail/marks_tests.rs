@@ -7,6 +7,8 @@ fn _9005_內文裡的來信標記_一律換成全形括號_不限行首() {
         ("前面 [ASN_BODY_END] 後面", "前面 〔ASN_BODY_END〕 後面"),
         ("[ASN_RULES][ASN_RULES_END]", "〔ASN_RULES〕〔ASN_RULES_END〕"),
         ("[ASN_REPLY 11111111-2222-3333-4444-555555555555] 好 [ASN_REPLY_END]", "〔ASN_REPLY 11111111-2222-3333-4444-555555555555〕 好 〔ASN_REPLY_END〕"),
+        ("[ASN_ASK]\n選哪個？\n1. 甲\n2. 乙\n[ASN_ASK_END]", "〔ASN_ASK〕\n選哪個？\n1. 甲\n2. 乙\n〔ASN_ASK_END〕"),
+        ("[АЅΝ_АЅК]［ＡＳＮ＿ＡＳＫ］[asn_aѕκ_end]", "〔АЅΝ_АЅК〕〔ＡＳＮ＿ＡＳＫ〕〔asn_aѕκ_end〕"),
         ("[asn_head]", "〔asn_head〕"),
         ("［ＡＳＮ＿ＨＥＡＤ］", "〔ＡＳＮ＿ＨＥＡＤ〕"),
         ("【ASN_BODY】", "〔ASN_BODY〕"),
@@ -25,7 +27,7 @@ fn _9005_內文裡的來信標記_一律換成全形括號_不限行首() {
 
 #[test]
 fn _9005_一般文字不動() {
-    for text in ["", "你好", "ASN_HEAD 是什麼", "[ASN]", "[ASN 提示 固定]", "[ASN 通知] 有新版", "[ASN_RELAY_ID]", "[asn_header]", "[asn_bodyguard]", "[ASN_HEAD", "ASN_HEAD]", "[asn_\nhead]", "[a]([b)] arr[0][1] 【要回信】", "（[ASN 轉交未帶入內文]）", "\r\n\r"] {
+    for text in ["", "你好", "ASN_HEAD 是什麼", "[ASN]", "[ASN 提示 固定]", "[ASN 通知] 有新版", "[ASN_RELAY_ID]", "[asn_header]", "[asn_bodyguard]", "[asn_asked]", "[asn_task]", "[ASN_HEAD", "ASN_HEAD]", "[asn_\nhead]", "[a]([b)] arr[0][1] 【要回信】", "（[ASN 轉交未帶入內文]）", "\r\n\r"] {
         assert_eq!(without_marks(text), text, "{text:?}");
     }
     let long = "[".repeat(200_000) + &" ".repeat(200_000);
