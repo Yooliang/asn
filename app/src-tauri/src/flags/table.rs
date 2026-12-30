@@ -30,6 +30,8 @@ const BOOL_OFF: Pin = Pin::Unpinned("只在原始碼比對字串，沒有可單�
 pub static NOT_ENV: &[(&str, &str, &str)] = &[
     ("ASN_EXIT_GRACE", "launch/mux_restart.rs", "Rust 常數名（等舊終端服務收尾的秒數），不是環境變數"),
     ("ASN_TEST_PID", "launch/local/tests.rs", "測試子程序印給父測試看的輸出標記（ASN_TEST_PID=…），不是環境變數"),
+    ("ASN_ASK", "bridge/mail/marks_tests.rs", "docs/design/MAIL-HEADER.md"),
+    ("ASN_ASK_END", "bridge/mail/marks_tests.rs", "docs/design/MAIL-HEADER.md"),
     ("ASN_HEAD", "bridge/mail/frame.rs", "docs/design/MAIL-HEADER.md"),
     ("ASN_HEAD_END", "bridge/mail/frame.rs", "docs/design/MAIL-HEADER.md"),
     ("ASN_RULES", "bridge/mail/frame.rs", "docs/design/MAIL-HEADER.md"),
