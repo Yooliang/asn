@@ -1,3 +1,4 @@
+use crate::i18n::text;
 use super::*;
 use crate::bridge::directory_snapshot::{self, Entry};
 
@@ -56,12 +57,12 @@ fn _2040_固定提醒_空的_太長_參數不對_都在本機擋下() {
 
 #[test]
 fn _2040_固定提醒_後台認不得夥伴_還沒更新_認不出視窗_各有各的說法() {
-    for (error, key) in [("partner_not_found", "cli.note_not_listed"), ("not_found", "cli.note_not_yet")] {
+    for (error, why) in [("partner_not_found", text("zh-Hant", "cli.note_not_listed", &[])), ("not_found", text("zh-Hant", "cli.note_not_yet", &[]))] {
         let b = backend(404, error, Value::Null);
         let f = known(&b.url());
         let (c, _, err) = go(&f.env, &["note", "set", "記得"], "");
         assert_eq!(c, 4);
-        assert!(err.contains(&crate::i18n::text("zh-Hant", key, &[])), "{err}");
+        assert!(err.contains(&why), "{err}");
     }
     let b = backend(200, "", Value::Null);
     let f = fx(&b.url(), Some("T-視窗甲"));
