@@ -1,8 +1,10 @@
 pub mod frame;
+pub mod frame_write;
 mod marks;
 mod reply;
 pub mod tips;
 pub use marks::{escape_body, without_marks};
+pub(in crate::bridge) use reply::send_how;
 pub use reply::{reply_cmd, reply_line_for, responsive_note_with, tips_block};
 #[cfg(test)]
 pub use reply::{reply_line, responsive_note_for};

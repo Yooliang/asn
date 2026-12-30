@@ -1,6 +1,6 @@
 import { hasSideCol } from '../../roster/merge.mjs'
 import { canOfferConsole, groupMenuItems, opsMenuItems, sameFriend } from '../actionbar.mjs'
-import { REMOTE_LABEL, REMOTE_TIP, askRemoteWhy, remoteEntry, useScreenGrant } from '../../term/term-remote.mjs'
+import { REMOTE_LABEL, REMOTE_TIP, askRemoteWhy, remoteEntry } from '../../term/term-remote.mjs'
 import { TYPING_ENDED_TEXT, createGrace } from '../../term/term-grace.mjs'
 import { INPUT_TEXT } from '../../term/term-remote-input.mjs'
 import { viewedIdsOf } from '../../term/term-viewed.mjs'
@@ -139,7 +139,6 @@ export function usePaneTerm({ props, emit, bar, tell, untell }) {
     const mSwitch = computed(() => props.noBar && (canRemote.value || viewWhy.value !== ''))
     const mToggle = computed(() => ({ ...mTermToggle(remoteShown.value), off: viewWhy.value }))
     const showMsgs = () => { remoteOn.value = false }
-    useScreenGrant({ api: () => props.remoteViewApi, shown: remoteShown, friendId: () => props.friend?.id })
     watch(remoteShown, on => { if (!on) { remoteBar.value = null; untell('remote_info', { id: 'view' }); untell('remote_info', { id: 'input' }); typingEndedNote.value = ''; graceView.cancel() } })
     onBeforeUnmount(() => graceView.cancel())
     const showTerm = () => { if (viewWhy.value) { toggleWhy(); return } remoteOn.value = true; remoteTyping.value = false }

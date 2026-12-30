@@ -18,7 +18,7 @@ async fn 工作資料夾不見了_重開說原因_寄件人也知道_放回來�
     h.set.refresh_all().await;
     h.core.refresh_roster(now()).await;
     h.put_pull(to_agent(1, "Gemini", "在嗎")).await;
-    assert!(h.bodies().iter().any(|b| b.contains("Gemini 工作者目前沒有在跑") && b.contains("工作資料夾不見了")), "{:?}", h.bodies());
+    h.wait("寄件人收到原因", |h| h.bodies().iter().any(|b| b.contains("Gemini 工作者目前沒有在跑") && b.contains("工作資料夾不見了"))).await;
     std::fs::rename(&away, &cwd).unwrap();
     assert_eq!(restart_and_wait(&admin, "Gemini").await, Ok(()));
     h.set.refresh_all().await;
