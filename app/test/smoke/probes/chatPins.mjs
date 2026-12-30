@@ -25,7 +25,7 @@ export const chatPinsDeskSource = () => `(async () => {
   if (!(await waitFor(() => rows().length >= 3))) return { ok: false, why: '對話分頁要有兩位夥伴加一個群組，實際 ' + rows().length + ' 列' };
   const order0 = rows().map(nameOf);
   if (rows().some(li => li.querySelector('.pin-dot'))) return { ok: false, why: '還沒釘任何對話，不該有徽章' };
-  const menu = () => [...document.querySelectorAll('.buddy-menu')].filter(vis).find(m => !m.classList.contains('buddy-subpop'));
+  const menu = () => [...document.querySelectorAll('.buddy-menu')].find(vis);
   const menuLabels = m => [...m.querySelectorAll('li')].filter(vis).map(li => txt(li));
   const rightClick = async li => { li.scrollIntoView({ block: 'center' }); await sleep(150); const [x, y] = at(li.querySelector('button')); await real({ rightClick: [x, y] }, 600); return await waitFor(() => menu()) };
   const clickMenu = async (m, label) => { const b = [...m.querySelectorAll('button')].find(x => vis(x) && txt(x.querySelector('.mi-t') || x) === label); if (!b) return false; await real({ click: at(b) }, 700); return true };
