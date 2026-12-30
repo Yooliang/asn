@@ -13,9 +13,9 @@ async function load(invoke) {
 test('電腦版：agentModels 帶 vendor／force 原樣交給 agent_models；不帶就是 null 與 false', async () => {
   const calls = []
   const m = await load(async (cmd, args) => { calls.push([cmd, args]); return { models: [] } })
-  await m.transport.agentModels()
-  await m.transport.agentModels({ vendor: 'pi', force: true })
-  await m.transport.agentModels({ force: 'yes' })
+  await m.desktopExtras.agentModels()
+  await m.desktopExtras.agentModels({ vendor: 'pi', force: true })
+  await m.desktopExtras.agentModels({ force: 'yes' })
   assert.deepEqual(calls, [
     ['agent_models', { vendor: null, force: false }],
     ['agent_models', { vendor: 'pi', force: true }],
