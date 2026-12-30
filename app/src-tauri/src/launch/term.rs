@@ -432,7 +432,7 @@ fn default_session_names() -> SessionNames {
     std::sync::Arc::new(|| {
         #[cfg(not(test))]
         {
-            crate::bridge::roster::read_every_session_with(crate::claude_dirs::session_dirs(), |p, _| crate::heartbeat::pid_alive(p), 0, "")
+            crate::bridge::roster::read_every_session_with(crate::claude_dirs::session_dirs(), |p, _| crate::heartbeat::pid_alive(p))
                 .unwrap_or_default()
                 .into_iter()
                 .filter_map(|w| w.session_id.map(|sid| (sid, w.name)))

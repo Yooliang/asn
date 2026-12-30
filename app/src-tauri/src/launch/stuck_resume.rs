@@ -203,7 +203,7 @@ pub(crate) fn live_claude_sessions() -> Option<Vec<LiveSess>> {
     if !crate::claude_dirs::complete(&dirs) {
         return None;
     }
-    let wins = roster::read_every_session_with(dirs, crate::heartbeat::session_alive, 0, "")?;
+    let wins = roster::read_every_session_with(dirs, crate::heartbeat::session_alive)?;
     Some(wins.into_iter().map(|w| LiveSess { sid: w.session_id, pid: w.pid }).collect())
 }
 

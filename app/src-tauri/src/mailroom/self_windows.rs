@@ -138,7 +138,7 @@ pub fn prune(dir: &Path, started: &dyn Fn(u32) -> Option<u64>) -> usize {
 
 #[cfg(desktop)]
 fn live_claude_names() -> Vec<String> {
-    crate::bridge::roster::read_every_session_with(crate::claude_dirs::session_dirs(), |p, _| crate::heartbeat::pid_alive(p), 0, "").unwrap_or_default().into_iter().map(|w| w.name).collect()
+    crate::bridge::roster::read_every_session_with(crate::claude_dirs::session_dirs(), |p, _| crate::heartbeat::pid_alive(p)).unwrap_or_default().into_iter().map(|w| w.name).collect()
 }
 
 #[cfg(desktop)]

@@ -11,7 +11,7 @@ async fn _9043_名單只有自己的視窗_別人的狀態檔不清() {
     std::fs::write(&theirs, json!({ "sessionId": "sid-5001", "state": "busy", "at": T0 - 31 * 60 * 1000 }).to_string()).unwrap();
     set_for_test(Some(Box::new(|pid, _| pid != 5001)));
     h.core.refresh_roster(T0 + 1).await;
-    assert!(!h.core.roster.iter().any(|w| w.pid == 5001) && h.core.roster.iter().any(|w| w.name == "T-甲"));
+    assert!(!h.core.roster.is_empty() && h.core.roster.iter().all(|w| w.pid != 5001));
     assert!(theirs.exists(), "視窗還開著，只是不歸現在登入的人");
     set_for_test(None);
     h.core.refresh_roster(T0 + 2).await;

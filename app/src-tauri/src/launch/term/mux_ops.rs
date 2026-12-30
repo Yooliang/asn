@@ -371,14 +371,14 @@ impl<R: Runner, F: Fs> TermService<R, F> {
     }
 
     pub fn partner_rows(&self) -> Vec<super::stuck_resume::PartnerRef> {
-        self.rows_named(|s| self.is_own_row(s.opened_by.as_deref()))
+        self.rows_where(|s| self.is_own_row(s.opened_by.as_deref()))
     }
 
     pub fn every_partner_row(&self) -> Vec<super::stuck_resume::PartnerRef> {
-        self.rows_named(|_| true)
+        self.rows_where(|_| true)
     }
 
-    fn rows_named(&self, wanted: impl Fn(&Session) -> bool) -> Vec<super::stuck_resume::PartnerRef> {
+    fn rows_where(&self, wanted: impl Fn(&Session) -> bool) -> Vec<super::stuck_resume::PartnerRef> {
         let g = self.inner.lock().unwrap();
         g.sessions
             .iter()

@@ -21,7 +21,8 @@ fn _9043_對話正在別人的視窗裡_乙要接回會被擋_名字也算有人
     write_session(&r.sessions, 220, SID, "目標", "idle", r.work.to_str().unwrap());
     set_for_test(Some(Box::new(|pid, _| pid != 220)));
     let res = resume(&r, "離線夥伴", SID);
-    assert_eq!(res.status, "failed", "兩個視窗寫同一段對話會互相蓋掉");
+    let held = crate::launch::live_process::Holder { pid: 220, name: Some("目標".into()) };
+    assert_eq!((res.status, res.detail.as_str()), ("failed", crate::launch::live_process::dup_window_error(&[held]).as_str()), "兩個視窗寫同一段對話會互相蓋掉");
     assert!(r.env.launched.lock().unwrap().is_empty());
     assert!(r.ops.typed_name_in_use("目標", crate::bridge::partner_ops::typed_name::NameScope::Claude { except_pid: None }));
     set_for_test(None);

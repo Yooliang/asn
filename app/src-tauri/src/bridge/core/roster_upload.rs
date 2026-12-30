@@ -52,7 +52,7 @@ impl Core {
             return Vec::new();
         }
         let (alive, is_claude) = (self.alive.clone(), self.claude_check.clone());
-        roster::read_every_session_with(&self.cfg.sessions_dir, |p, _| alive(p) && is_claude(p), self.sink.pid(), &self.cfg.mailbox_name).unwrap_or_default()
+        roster::read_every_session_with(&self.cfg.sessions_dir, |p, _| alive(p) && is_claude(p)).unwrap_or_default()
     }
 
     pub async fn refresh_roster(&mut self, now: u64) {

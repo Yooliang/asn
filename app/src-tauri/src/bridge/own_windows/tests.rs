@@ -48,7 +48,7 @@ fn _9043_讀_claude_視窗的兩個入口都拿掉別人的_看全部的那兩�
     let _someone = Someone::owns(&[11]);
     assert_eq!(names(roster::read_sessions(d.path(), |_| true, 0, "").unwrap()), ["乙一"]);
     assert_eq!(names(roster::read_local_with(d.path(), d.path(), |_, _| true, 0, "", NOW).unwrap()), ["乙一"], "名單和工作管理員");
-    assert_eq!(roster::read_every_session_with(d.path(), |_, _| true, 0, "").unwrap().len(), 2);
+    assert_eq!(roster::read_every_session_with(d.path(), |_, _| true).unwrap().len(), 2);
     let pids = |list: Vec<Value>| list.iter().map(|s| s["pid"].as_u64().unwrap()).collect::<Vec<_>>();
     assert_eq!(pids(console::read_sessions(d.path())), [12]);
     assert_eq!(pids(console::read_every_session(d.path())).len(), 2);

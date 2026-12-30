@@ -396,12 +396,13 @@ pub fn read_sessions(dir: impl Into<crate::claude_dirs::Dirs>, alive: impl Fn(u3
 }
 
 pub fn read_sessions_with(dirs: impl Into<crate::claude_dirs::Dirs>, alive: impl Fn(u32, u64) -> bool, exclude_pid: u32, exclude_name: &str) -> Option<Vec<Window>> {
-    let mut list = read_every_session_with(dirs, alive, exclude_pid, exclude_name)?;
+    let mut list = read_every_session_with(dirs, alive)?;
+    list.retain(|w| !is_excluded(w, exclude_pid, exclude_name));
     super::own_windows::keep_windows(&mut list);
     Some(list)
 }
 
-pub fn read_every_session_with(dirs: impl Into<crate::claude_dirs::Dirs>, alive: impl Fn(u32, u64) -> bool, exclude_pid: u32, exclude_name: &str) -> Option<Vec<Window>> {
+pub fn read_every_session_with(dirs: impl Into<crate::claude_dirs::Dirs>, alive: impl Fn(u32, u64) -> bool) -> Option<Vec<Window>> {
     let (records, coverage) = crate::claude_dirs::records(&dirs.into());
     if coverage == crate::claude_dirs::Coverage::Nothing {
         return None;
@@ -411,7 +412,7 @@ pub fn read_every_session_with(dirs: impl Into<crate::claude_dirs::Dirs>, alive:
         let Some(file_pid) = r.path.file_stem().and_then(|s| s.to_str()).and_then(|s| s.parse::<u32>().ok()) else { continue };
         let Some(w) = parse_session(&r.value) else { continue };
         let started = r.value.get("startedAt").and_then(Value::as_u64).unwrap_or(0);
-        if naming::still_naming(&r.value, started, crate::heartbeat::now_ms()) || w.pid != file_pid || !alive(w.pid, started) || is_excluded(&w, exclude_pid, exclude_name) {
+        if naming::still_naming(&r.value, started, crate::heartbeat::now_ms()) || w.pid != file_pid || !alive(w.pid, started) {
             continue;
         }
         out.push(w);
