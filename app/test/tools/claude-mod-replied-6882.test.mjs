@@ -85,13 +85,14 @@ function plugin(done = new Set()) {
     return run(0)
   }
   const setRun = fn => { $.process.run = fn }
+  const setSubmit = fn => { $.prompt.submit = fn }
   const merged = async (event, e) => {
     const chain = handlers.filter(h => h.event === event && (h.tool === undefined || h.tool === e.tool))
     const run = (i, ev) => (i < chain.length ? chain[i].fn($, ev, e2 => run(i + 1, e2)) : ev)
     const out = await run(0, e)
     return out?.message?.content?.map(b => b.text ?? '').join('') ?? ''
   }
-  return { fire, submitted, setRun, merged, sends }
+  return { fire, submitted, setRun, setSubmit, merged, sends }
 }
 
 for (const [way, call] of [
@@ -161,4 +162,23 @@ test('#6882 已用 asn_send 回過、但收發室問不到：不把整段答案�
     await new Promise(done => setImmediate(done))
     assert.equal(p.sends.length, again, name)
   }
+})
+
+test('#6145 提醒送不出去時重新問收發室：這中間回過了就不寄漏回通知', async () => {
+  const p = plugin()
+  const sends = []
+  let dropped = false
+  p.setRun(async argv => {
+    if (argv[1] === 'replied') return { exitCode: 0, stdout: JSON.stringify({ [A]: dropped ? 'replied' : 'open' }), stderr: '' }
+    if (argv[1] === 'send') sends.push(argv)
+    return { exitCode: 0, stdout: 'sent id=1', stderr: '' }
+  })
+  p.setSubmit(async () => { dropped = true; return { drop: '忙' } })
+  await p.fire('turn.start', { turnId: 't1', text: '正在做的事' })
+  await p.fire('prompt.submit', { origin: { kind: 'composer' }, turnId: 't1', text: mail(JIA, A) })
+  await p.fire('session.append', { uuid: A, door: 'prompt', message: { name: 'queued_command', content: [{ type: 'text', text: mail(JIA, A) }] } })
+  await p.fire('turn.complete', { turnId: 't1', reason: 'answer', answer: '做完了' })
+  await new Promise(done => setTimeout(done, 50))
+  assert.ok(dropped, '提醒有送出過')
+  assert.deepEqual(sends, [])
 })
