@@ -23,7 +23,6 @@ const readingOf = (r, options) => {
   return { plain, notes: same ? Object.fromEntries(each.map(o => [o.n, clean(o.plain, 80)])) : {} }
 }
 
-/** 後台清單 → 畫面用的列。欄位壞掉的、已過期的丟掉 */
 export function normalizeList(raw, nameOf = () => '', nowMs = Date.now()) {
   const list = Array.isArray(raw?.requests) ? raw.requests : []
   const out = []

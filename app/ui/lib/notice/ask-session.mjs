@@ -45,7 +45,6 @@ export function createAskSession({ api, chat: pqChat, friends, deviceName: pqDev
     pqArm()
     pqWatchStart()
   }
-  // 上面那一條在的時候每 5 秒查一次（電腦撤回不會通知手機）：處理掉或過期了，那條要跟著消失。框自己有在查就不重複查
   watch(() => !!pqBar.value, on => {
     clearInterval(pqBarTimer)
     if (on) pqBarTimer = setInterval(() => { pqNote(pqWaiting.value); if (!pq.cur || pq.result) void checkPermReqs() }, PQ_WATCH_MS)

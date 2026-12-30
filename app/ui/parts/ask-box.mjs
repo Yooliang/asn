@@ -26,9 +26,6 @@ export const AsnAskBody = {
       return (buttons && splitOptions(cur.text, this.view.opts)) || { text: cur.text, notes: {} }
     },
   },
-  // #1445 危險提示放在本文框外面的固定位置；字只從電腦端給的代碼查表，絕不從本文推斷；沒比中就什麼都不顯示（不寫「安全」）。
-  // 要按住的（o.hold）按滿一秒才送；放開、手指移開、被打斷都取消。其他的點一下就送
-  // 沒有選項可按的（多選、要自己打字）只畫全文：按鈕或指路由框給，中間那個空的分支是不讓它接到下面兩句
   template: `<div class="m-perm-warn" v-if="view.risk" role="alert"><b class="m-perm-warn-h">{{ view.risk.title }}</b><ul v-if="view.risk.lines.length"><li v-for="l in view.risk.lines" :key="l">{{ l }}</li></ul><p v-for="n in view.risk.notes" :key="n">{{ n }}</p></div>
     <asn-note v-if="ask.cur.reading && !ask.result">{{ reading(ask.cur.reading.plain) }}</asn-note>
     <div class="m-term-preview m-perm-text"><template v-for="(g, i) in ruleSegments(shown.text)" :key="i"><hr class="m-perm-rule" aria-hidden="true" v-if="g.rule"><template v-else>{{ g.text }}</template></template></div>

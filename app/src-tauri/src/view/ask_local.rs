@@ -15,10 +15,8 @@ use crate::launch;
 use crate::launch::term::LiveTerms;
 use crate::partner::id::PartnerId;
 
-/// 這一位現在有沒有可以在對話裡回答的框。回和手機收到的同一份內容；沒有框、讀不到都回空（工具列那行提示照舊留著）
 #[tauri::command]
 pub(crate) async fn partner_ask_offer(app: State<'_, crate::App>, terms: State<'_, Arc<LiveTerms>>, partner_id: PartnerId, lang: String) -> Result<Option<Value>, String> {
-    // 畫面巡檢沒說這一位停在框上，就不去讀它的畫面
     let waiting = launch::term::askable_partners().contains(&partner_id);
     if !waiting {
         return Ok(None);
