@@ -11,6 +11,7 @@ import { t } from '../../ui/lib/i18n/t.mjs'
 import { aiChoices, aiRowInfo } from '../../ui/lib/rooms/groups.mjs'
 import { buildDeviceTree } from '../../ui/lib/device/device-tree.mjs'
 import { deviceRowLine } from '../../ui/lib/device/device-order.mjs'
+import { accountCloudSlot } from '../../ui/lib/account/account-roster.mjs'
 import { AsnCore } from '../../ui/lib/core/core.mjs'
 import { savedFriendOf } from '../../ui/lib/core/saved-friend.mjs'
 
@@ -42,6 +43,17 @@ test('在線時照原本的字；常駐的、沒回報過的、電腦上的離�
   assert.deepEqual(shown(one(member({ resident: true }))), before)
   assert.deepEqual(shown(one(member())), before)
   assert.deepEqual(shown(one(member({ resident: false, kind: 'desktop', machine: '電腦' }))), before)
+})
+
+test('帳號卡的「雲端」欄也寫同一句；在線和常駐的照舊', () => {
+  const slot = m => {
+    const devices = buildDeviceTree({ friends: [one(m)], selfNode: 'ME' })
+    return accountCloudSlot(devices, 'claude', 'a@x.y', [{ node: 'CL', label: '雲端甲' }])?.text
+  }
+  assert.equal(slot(member({ resident: false })), ON_TASK_TEXT)
+  assert.equal(slot(member({ resident: true })), '已配對，目前離線')
+  assert.equal(slot(member()), '已配對，目前離線')
+  assert.equal(slot(member({ resident: false }, true)), '已連線')
 })
 
 test('名單還沒讀到、或這次名單沒有它：不沿用上次的，也不寫進存檔', () => {
