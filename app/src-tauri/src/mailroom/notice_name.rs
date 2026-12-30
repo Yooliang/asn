@@ -35,8 +35,7 @@ pub fn fold_name(name: &str) -> String {
     ComposingNormalizerBorrowed::new_nfkc().normalize(&mapped).into_owned()
 }
 
-/// 長得像的外國字母（小寫後的樣子）與日文、簡體字形的對照，不求全
-fn fold_char(c: char) -> char {
+pub(crate) fn fold_char(c: char) -> char {
     match c {
         'а' | 'ɑ' | 'α' | 'ᴀ' => 'a',
         'ѕ' | 'ꜱ' => 's',

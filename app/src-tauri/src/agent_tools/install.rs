@@ -102,9 +102,9 @@ pub fn open_login_terminal(def: &ToolDef) -> Result<(), String> {
     if def.login_argv.is_empty() {
         return Err("此工具請在官方應用程式內登入".into());
     }
-    let resolved = super::detect::resolve_binary(&def.binary).map(|p| p.to_string_lossy().into_owned());
-    let bin = resolved.as_deref().unwrap_or(def.binary.as_str());
-    spawn_interactive_terminal(bin, login_args(def))
+    let found = super::detect::resolve_binary(&def.binary).unwrap_or_else(|| def.binary.clone().into());
+    let exe = crate::agent_setup::agy_install::launchable(&found)?;
+    spawn_interactive_terminal(&exe.to_string_lossy(), login_args(def))
 }
 
 fn login_args(def: &ToolDef) -> &[String] {

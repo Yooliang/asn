@@ -234,7 +234,7 @@ export const SettingsPanel = {
     const accountLayout = panelLayout
     const loginLostOf = (vendor, a) => accountLoginLost(devRows(vendor, a))
     const acctView = accountViewState()
-    const acctViewBar = computed(() => cat.value === 'accounts')
+    const acctViewBar = computed(() => cat.value === 'accounts' && caps.accountRoster !== false)
     const wallCells = computed(() => quotaWallCells(props.st.myAccounts?.vendors, { loginLostOf }))
     const wallPartners = cell => accountPartners(props.st.myAccounts?.vendors, cell, props.st.devices)
     const cloudSlotOf = (vendor, a) => accountCloudSlot(allDevs.value, vendor, a?.account, a?.usedOn)
