@@ -93,8 +93,8 @@ async fn 群組訊息也走原文替換_收件人與編號對_換上的是橋存
     h.core.pull("test", T0).await;
     let id = h.core.pending.iter().find(|p| p.room.is_some()).expect("群組訊息轉交中").id.clone();
     let (to, full) = h.core.fwd_probe(&id).unwrap();
-    assert!(full.starts_with("[群組 專案群]") && full.contains("群組內文-2"), "{full}");
-    assert!(full.lines().last().unwrap().starts_with("你與收發室的往來記錄在："), "原文含路徑行");
+    assert!(full.starts_with("[ASN_HEAD]\n群組：專案群\n") && full.contains("\n[ASN_BODY]\n群組內文-2\n[ASN_BODY_END]\n"), "{full}");
+    assert!(full.contains("\n你與收發室的往來記錄在："), "原文含路徑行");
     assert_eq!(forward_gate::read_body(h.work.path(), &id).as_deref(), Some(full.as_str()), "內文檔＝橋存的全文");
     assert!(!h.work.path().join(forward_gate::FULL_DIR).join(&id).exists(), "群組不存退回路徑的全文檔");
     let placeholder = forward_gate::placeholder_line(&id);

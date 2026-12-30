@@ -56,18 +56,8 @@ const U1 = '11111111-1111-1111-1111-111111111111', U2 = '22222222-2222-2222-2222
 const T1 = 'aaaaaaaa-0000-0000-0000-000000000001', T2 = 'aaaaaaaa-0000-0000-0000-000000000002'
 const NODE = 'wrk9b2', PHONE = 'mei4e5', AI = `${NODE}~網站夥伴`, AI2 = `${NODE}~另一位`, PID = 'p_' + '1'.repeat(20), PID2 = 'p_' + '2'.repeat(20)
 
-let base
-const baseDump = () => base ??= (async () => {
-  const db = new PGlite()
-  try {
-    await db.exec(SUPABASE_STUBS)
-    for (const f of before) await db.exec(runnable(readMigration(f)))
-    return await db.dumpDataDir('none')
-  } finally { await db.close() }
-})()
-
 async function world(sql) {
-  const db = track(new PGlite({ loadDataDir: await baseDump() }))
+  const db = track(await PGlite.after([SUPABASE_STUBS, ...before.map(f => runnable(readMigration(f)))]))
   if (sql) await db.exec(sql)
   await db.exec(`
     insert into auth.users(id, email) values ('${U1}', 'a@x.y'), ('${U2}', 'b@x.y');
