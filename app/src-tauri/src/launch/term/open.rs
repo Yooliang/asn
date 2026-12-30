@@ -9,6 +9,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         }
         let command = resolve_command(profile, config)?;
         let cwd = authorize_cwd(config, cwd)?;
+        let command = crate::agent_setup::agy_install::launchable(command.as_ref())?.to_string_lossy().into_owned();
         let argv = self.argv_for(profile, command);
         self.open(profile, cwd, &argv, None, &OpenExtra::default()).map(|(id, _)| id)
     }
