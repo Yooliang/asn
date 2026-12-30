@@ -3,7 +3,6 @@ use std::time::Duration;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWriteExt};
 
 pub const STDOUT_CAP: usize = 1024 * 1024;
-/// stderr 只留前這麼多位元組（pi 的表格可能印在 stderr，所以要留；超過的讀掉丟棄）
 const STDERR_CAP: usize = 256 * 1024;
 
 pub struct Spawn {
