@@ -134,6 +134,14 @@ pub(super) fn setup(app: &mut tauri::App, ctx: SetupCtx) -> Result<(), Box<dyn s
         }, |line| elog!("{line}")));
     }
     if handle.state::<App>().shot.is_none() {
+        let h = handle.clone();
+        tauri::async_runtime::spawn(codex_library::keep_loop(std::time::Duration::from_secs(25), std::time::Duration::from_secs(60), move |o| {
+            if let Err(e) = h.emit("codex-account-auto", o) {
+                elog!("[Codex 帳號] 沒能通知畫面重讀帳號：{e}");
+            }
+        }));
+    }
+    if handle.state::<App>().shot.is_none() {
         tauri::async_runtime::spawn(async {
             if let Some(line) = launch::pi_setup::install_at_start().await {
                 elog!("{line}");

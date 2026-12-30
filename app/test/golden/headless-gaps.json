@@ -160,6 +160,9 @@
     "claude_quota::run_loop": {
       "headless": "accounts/headless_acct.rs"
     },
+    "codex_library::keep_loop": {
+      "headless": "accounts/headless_acct.rs"
+    },
     "compact_window::init_on_start": {
       "headless": "accounts/headless_acct.rs"
     },

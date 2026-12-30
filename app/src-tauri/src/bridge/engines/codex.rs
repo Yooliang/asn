@@ -248,6 +248,7 @@ struct Inner {
     saved: Mutex<String>,
     polling: AtomicBool,
     reader: tokio::sync::Mutex<Option<Rpc>>,
+    login: Mutex<Option<login::Stamp>>,
     live: Mutex<Option<Rpc>>,
     queue_tx: Mutex<Option<tokio::sync::mpsc::UnboundedSender<(String, String, String)>>>,
     warned: Mutex<HashSet<String>>,
@@ -284,6 +285,7 @@ impl CodexEngine {
             saved: Mutex::new(String::new()),
             polling: AtomicBool::new(false),
             reader: tokio::sync::Mutex::new(None),
+            login: Mutex::new(None),
             live: Mutex::new(None),
             queue_tx: Mutex::new(None),
             warned: Mutex::new(HashSet::new()),
@@ -392,6 +394,7 @@ impl Inner {
         if !force && now_ms().saturating_sub(cur.t) < self.health_ttl_ms {
             return cur;
         }
+        self.renew_reader_after_login().await;
         let mut next = Health { t: now_ms(), ok: true, ..Default::default() };
         match self.request("account/read", json!({ "refreshToken": false })).await {
             Err(e) => {

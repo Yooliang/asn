@@ -1,11 +1,4 @@
-// 帳號列表（#374 第一批，畫面）：把後台 acct_roster 回的「本人所有設備回報的各廠牌帳號與額度」整理成畫面資料。
-// 電腦（list.js、設定頁、切換對話框）與手機（m.js、mobile-acct.mjs）共用這一份。純函式：不改輸入、一律回傳新物件。
-// 後台回傳（supabase/migrations/20261029100000_acct_roster.sql 的 asn_relay_acct_roster）：
-//   { now, accounts: [{ vendor, account, plan, windows:[{ name, left_pct, resets_at, read_at, read_node }], seen_at, seen_node, nodes:[{ node, current, reported_at }] }] }
-//   windows 空陣列＝沒有額度資料；nodes 空陣列＝目前沒有任何一台還在回報它（後台保留 30 天）。
-//   nodes[] 每台另有 login_failed、login_incomplete、sub_state；某台額度讀不到時多 quota_fail（timeout／rate_limited／login_expired／unavailable）與選填的 quota_ok_at
-//   （該台最後一次成功讀到額度的時間，UTC 到秒的 ISO 字串）。沒有問題時這兩個鍵不存在（#3196）。
-// 後台沒部署、沒登入、回錯（404／forbidden）時一律當「沒有列表」（null），畫面退回各設備自己回報的數字。
+import { reopensAfterSwitch, switchableVendors } from './switch-vendors.mjs'
 import { STATE } from '../device/device-state.mjs'
 import { deviceNameOf } from '../device/device-known.mjs'
 import { agoText } from './cloud-invite.mjs'
@@ -410,7 +403,7 @@ function rowStateOf(d, v, has, vendor, isCurrent, vendors) {
   if (d.phone || d.kind === '手機') return { state: 'blocked', reason: DEVICE_BLOCK_REASON.phone }
   const count = (v.accounts ?? []).length
   if (d.self) {
-    if (vendor === 'grok' && count <= 1) return { state: 'blocked', reason: DEVICE_BLOCK_REASON.single }
+    if (reopensAfterSwitch(vendor) && count <= 1) return { state: 'blocked', reason: DEVICE_BLOCK_REASON.single }
     return { state: 'switch', reason: '' }
   }
   if (v.switchable) return { state: 'switch', reason: '' }
@@ -426,16 +419,6 @@ function quotaNoteOf(u, now) {
   return ago ? `${QUOTA_FAIL_TEXT[code]}，${QUOTA_LINES.lastOk} ${ago}` : QUOTA_FAIL_TEXT[code]
 }
 
-/**
- * 帳號卡的「用在哪幾台」：一台一列（#2111 ②、#2110、#1858，電腦與手機共用這一個函式）。
- * devices＝設備樹（{ key, label, self, hidden, removed, phone, kind, vendors }）；usedOn＝後台回報的 [{ node, label, current }]；
- * opts.switchingNode＝正在切換的那台（該列顯示「切換中…」）；opts.vendors＝這個平台能切換的服務（預設 Claude、Grok；手機只有 Claude）。
- * 回 [{ node, label, self, current, state: 'current'|'switch'|'busy'|'blocked', reason, quotaNote? }]，使用中的排前面。
- * 不列：設備代號在設備樹找不到的舊紀錄、已隱藏、已永久移除、沒登入這個帳號的設備。
- * 本機以本機帳號庫（設備樹裡本機自己的帳號）為準：它說在用就是「使用中」，不管後台列表怎麼說。
- * 某台回報了額度讀不到（usedOn 那一格有 quotaFail，#3196）：那一列多一個 quotaNote，寫白話原因與最後成功的時間（opts.now＝現在，預設系統時間）；
- * 沒回報問題的台沒有這個鍵；離線中的列不加（不拿舊回報說話）；已經寫了「登入已失效」的列不再重複寫登入過期。
- */
 export function accountDeviceRows(devices, vendor, email, usedOn, opts = {}) {
   const mail = String(email ?? '').trim().toLowerCase()
   const now = Number.isFinite(opts.now) ? opts.now : Date.now()
@@ -452,7 +435,7 @@ export function accountDeviceRows(devices, vendor, email, usedOn, opts = {}) {
     if (!has && !unreported && !usingByBackend && !auth) continue
     const offline = deviceRowOffline(d, v)
     const current = !offline && ((d.self || has?.judged) && has ? has.current === true : u?.current === true || has?.current === true)
-    const st = offline ? { state: 'offline', reason: '' } : rowStateOf(d, v ?? { accounts: [] }, has, vendor, current, Array.isArray(opts.vendors) ? opts.vendors : ['claude', 'grok'])
+    const st = offline ? { state: 'offline', reason: '' } : rowStateOf(d, v ?? { accounts: [] }, has, vendor, current, Array.isArray(opts.vendors) ? opts.vendors : switchableVendors())
     const busy = st.state !== 'current' && st.state !== 'offline' && [opts.switchingNode ?? []].flat().includes(d.key)
     const label = d.label || u?.label || unnamedLabelOf(d.key)
     const quotaNote = offline ? '' : quotaNoteOf(u, now)

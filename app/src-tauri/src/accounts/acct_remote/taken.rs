@@ -44,9 +44,8 @@ pub(super) fn vendor_of(id: &str) -> String {
     VENDORS.lock().unwrap_or_else(|e| e.into_inner()).as_ref().and_then(|m| m.get(id)).cloned().unwrap_or_else(|| "claude".into())
 }
 
-/// 後端回的 vendor 只認 claude 或 grok，其餘（包含缺欄位）一律當 claude 之前就被 parse_pending 擋掉了
 pub(super) fn row_vendor(row: &Value) -> &'static str {
-    if row.get("vendor").and_then(Value::as_str) == Some("grok") { "grok" } else { "claude" }
+    row.get("vendor").and_then(Value::as_str).and_then(switch_vendor).unwrap_or("claude")
 }
 
 pub(super) fn set_meta(id: &str, by: &str, signed: bool) {
@@ -143,6 +142,9 @@ pub(super) fn taken_restore(data_dir: &Path) -> Vec<(String, String, String, boo
         if !is_uuid(id) || !valid_node(by) || age >= ENTRY_TTL {
             continue;
         }
+        if r.get("vendor").and_then(Value::as_str).is_some_and(|v| switch_vendor(v).is_none()) {
+            continue;
+        }
         let signed = r.get("signed").and_then(Value::as_bool) == Some(true);
         new_here(id, at.unwrap_or(0));
         let fresh = with_taken(|m| {
@@ -154,7 +156,7 @@ pub(super) fn taken_restore(data_dir: &Path) -> Vec<(String, String, String, boo
         });
         if fresh {
             set_meta(id, by, signed);
-            set_vendor(id, if r.get("vendor").and_then(Value::as_str) == Some("grok") { "grok" } else { "claude" });
+            set_vendor(id, row_vendor(&r));
             out.push((id.to_string(), email, by.to_string(), signed));
         }
     }

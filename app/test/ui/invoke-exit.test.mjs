@@ -348,7 +348,7 @@ test('手機帳號與讀額度出口：指令名與參數形狀不變', async ()
   const q = m.makeQuotaReadersApi()
   await q.get(); await q.set('extra_claude_refresh', true); await q.minimaxAdd('a@x.test', 'k'); await q.minimaxRemove('a@x.test'); await q.shareCreate('claude', 'a@x.test'); await q.shareRevoke('claude', 'a@x.test')
   assert.deepEqual(calls, [
-    ['android_acct_list', { node: 'N1' }], ['android_acct_switch', { node: 'N1', email: 'a@x.test' }], ['android_acct_status', { ids: ['i1'] }], ['android_acct_roster', undefined],
+    ['android_acct_list', { node: 'N1' }], ['android_acct_switch', { node: 'N1', email: 'a@x.test', vendor: 'claude' }], ['android_acct_status', { ids: ['i1'] }], ['android_acct_roster', undefined],
     ['quota_readers_get', undefined], ['quota_readers_set', { source: 'extra_claude_refresh', on: true }], ['quota_minimax_add', { email: 'a@x.test', key: 'k' }], ['quota_minimax_remove', { email: 'a@x.test' }],
     ['quota_share_create', { vendor: 'claude', account: 'a@x.test' }], ['quota_share_revoke', { vendor: 'claude', account: 'a@x.test' }],
   ])

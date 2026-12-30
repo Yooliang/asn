@@ -173,8 +173,8 @@
           "status": "done"
         },
         "accounts": {
-          "status": "todo",
-          "why": "只看得到目前登入哪個"
+          "status": "ready",
+          "why": "寫好了：這台登入過的都會記住、可以切，也能從別台切；切完開著的 Codex 視窗要重開。入口先關著等真機試"
         }
       }
     },

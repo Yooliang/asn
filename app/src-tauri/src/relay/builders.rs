@@ -303,12 +303,17 @@ pub fn build_acct_ask_body(node: &str) -> Result<Value, String> {
     Ok(body)
 }
 
-pub fn build_acct_switch_body(node: &str, email: &str, client_id: Option<&str>) -> Result<Value, String> {
+const PHONE_SWITCH_VENDORS: [&str; 3] = ["claude", "grok", "codex"];
+
+pub fn build_acct_switch_body(node: &str, vendor: &str, email: &str, client_id: Option<&str>) -> Result<Value, String> {
     if !acct_node_ok(node) {
         return Err("設備代號不對".into());
     }
+    if !PHONE_SWITCH_VENDORS.contains(&vendor) {
+        return Err(crate::i18n::text("zh-Hant", "account.no_switch_here", &[]));
+    }
     let email = acct_email(email).ok_or("email 格式不對")?;
-    Ok(with_press_id(json!({ "node": node, "vendor": "claude", "email": email }), client_id))
+    Ok(with_press_id(json!({ "node": node, "vendor": vendor, "email": email }), client_id))
 }
 
 fn uuid_ids_body(ids: &[String], err: &str) -> Result<Value, String> {
