@@ -451,12 +451,14 @@ def rename(name):
         return {"status": "failed", "detail": "沒有收到新名字，請再試一次"}
     was, partner = NAME, read_json(PARTNER, {})
     window = {"name": name, "partner_id": partner.get("partner_id"), "engine": ENGINE}
+    write_json(PARTNER, {**partner, "name": None})
     status, out = api("partner_sync", "POST", {"windows": [window]})
     if status == 0 or status >= 500:
-        write_json(PARTNER, {**partner, "name": None})
         return {"status": "unconfirmed", "detail": "ASN 沒有回應，還不確定有沒有改成"}
     if status != 200 or out.get("dropped") or out.get("refused"):
-        return {"status": "failed", "detail": "ASN 沒有收下這個名字，名字沒有改，請換一個"}
+        write_json(PARTNER, partner)
+        why = "ASN 沒有收下這個名字，名字沒有改，請換一個" if status in (200, 400) else "ASN 現在不收改名，名字沒有改，請稍後再試"
+        return {"status": "failed", "detail": why}
     keep_name(was, name)
     NAME = name
     write_json(PARTNER, {**window, "node": NODE})

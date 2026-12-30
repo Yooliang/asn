@@ -78,6 +78,12 @@ test('先用箭頭改過名、又在 ASN 改一次：寄到最早那個名字的
   assert.equal(r.stdout.trim(), [NOW, NOW, NOW, NOW, WAS, WAS, WAS].join())
 })
 
+test('先在 ASN 改過名、之後自己又用箭頭改一次：以自己寫的為準，前兩個名字都還認得', async () => {
+  renamed({ 小風: NOW }, { 小風: NOW })
+  const r = await script("console.log([lib.cfg.names.join(), ...['小風', '小雨', '小霧'].flatMap(x => [lib.nameOf(x), lib.heldNameOf(x), lib.ownerOf({ to_agent: x })])].join())", envOf({ ASN_CLOUD_NAMES: `${WAS},小風→小霧` }))
+  assert.equal(r.stdout.trim(), [WAS, ...Array(10).fill('小霧')].join())
+})
+
 test('改名後 --as、--from 還寫舊名字：群組發言和寄信都用新名字', async () => {
   renamed({ [WAS]: NOW }, { [WAS]: NOW })
   const world = await fakeRelay({ room_post: () => [200, { seq: 1 }], send: () => [200, { id: 'sent' }] })
