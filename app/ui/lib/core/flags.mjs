@@ -1,10 +1,13 @@
 export const AGENT_INSTALL_UI = false
 
 export const LAUNCH_INSTALL_BTN = false
+export const LAUNCH_INSTALL_CODEX_BTN = false
+export const LAUNCH_INSTALL_GEMINI_BTN = false
 
 export const PI_VIA_READY = true
 
-export const launchInstallOn = () => LAUNCH_INSTALL_BTN === true || globalThis.__smokeLaunchInstallBtn === true
+const INSTALL_BTN = Object.freeze({ claude: LAUNCH_INSTALL_BTN, codex: LAUNCH_INSTALL_CODEX_BTN, agy: LAUNCH_INSTALL_GEMINI_BTN })
+export const launchInstallOn = toolId => Object.hasOwn(INSTALL_BTN, toolId) && (INSTALL_BTN[toolId] === true || globalThis.__smokeLaunchInstallBtn?.includes?.(toolId) === true)
 
 export const agentInstallUiOn = () => AGENT_INSTALL_UI === true || globalThis.__smokeAgentInstallUi === true
 
@@ -19,9 +22,23 @@ export const FLAGS = Object.freeze([
   Object.freeze({
     name: 'LAUNCH_INSTALL_BTN',
     value: LAUNCH_INSTALL_BTN,
-    purpose: '開視窗對話框 Claude 那一列的「進行安裝／更新」按鈕',
+    purpose: '進階設定 Claude 頁的「進行安裝／進行更新」按鈕',
     readers: Object.freeze(['ui/lib/launch/tool-install.mjs', 'ui/pages/list/list.js']),
-    via: Object.freeze(['launchInstallOn']),   // list.js 不直接用旗標名，經 launchInstallOn 讀（含冒煙掛勾）
+    via: Object.freeze(['launchInstallOn']),
+  }),
+  Object.freeze({
+    name: 'LAUNCH_INSTALL_CODEX_BTN',
+    value: LAUNCH_INSTALL_CODEX_BTN,
+    purpose: '進階設定 Codex 頁的「進行安裝／進行更新」按鈕',
+    readers: Object.freeze(['ui/lib/launch/tool-install.mjs', 'ui/pages/list/list.js']),
+    via: Object.freeze(['launchInstallOn']),
+  }),
+  Object.freeze({
+    name: 'LAUNCH_INSTALL_GEMINI_BTN',
+    value: LAUNCH_INSTALL_GEMINI_BTN,
+    purpose: '進階設定 Gemini 頁的「進行安裝／進行更新」按鈕',
+    readers: Object.freeze(['ui/lib/launch/tool-install.mjs', 'ui/pages/list/list.js']),
+    via: Object.freeze(['launchInstallOn']),
   }),
   Object.freeze({
     name: 'PI_VIA_READY',
