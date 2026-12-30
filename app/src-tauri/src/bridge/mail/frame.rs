@@ -22,11 +22,11 @@ fn words() -> &'static Value {
     TABLE.get_or_init(|| serde_json::from_str(WORDS).expect("shared/mail-frame.json"))
 }
 
-pub fn word(group: &str, key: &'static str) -> &'static str {
+pub fn word<'a>(group: &str, key: &'a str) -> &'a str {
     words()[group][key].as_str().unwrap_or(key)
 }
 
-pub fn title(field: &'static str) -> &'static str {
+pub fn title(field: &str) -> &str {
     word("fields", field)
 }
 
@@ -78,7 +78,7 @@ pub fn is_frame_lines(lines: &[&str]) -> bool {
 pub fn read(text: &str) -> Option<Frame> {
     let lines: Vec<&str> = text.split('\n').collect();
     let at = layout(&lines)?;
-    let field = |key: &'static str| lines[1..at.head_end].iter().find_map(|l| l.trim_end().split_once('：').filter(|(said, _)| *said == title(key))).map(|(_, v)| v.trim());
+    let field = |key: &str| lines[1..at.head_end].iter().find_map(|l| l.trim_end().split_once('：').filter(|(said, _)| *said == title(key))).map(|(_, v)| v.trim());
     let (node, agent) = address(field(ADDRESS).unwrap_or_default());
     let wants = field(REPLY).unwrap_or_default();
     let body = at.body.map(|(from, to)| lines[from + 1..to].iter().map(|l| l.trim_end()).collect::<Vec<_>>().join("\n").trim().to_string());
