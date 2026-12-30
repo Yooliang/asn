@@ -383,7 +383,6 @@ fn parse_session(v: &Value) -> Option<Window> {
 
 const MIN_EPOCH_MS: u64 = 100_000_000_000;
 pub const SAME_PROC_TOLERANCE_MS: u64 = 60_000;
-
 pub fn same_process(started_at_ms: u64, created_ms: Option<u64>) -> bool {
     match created_ms {
         Some(c) if started_at_ms >= MIN_EPOCH_MS => c <= started_at_ms.saturating_add(SAME_PROC_TOLERANCE_MS),
