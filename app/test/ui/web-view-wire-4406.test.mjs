@@ -219,3 +219,28 @@ test('#4406 網頁只對開著 ASN 的電腦給看；瀏覽器不行才給變灰
   assert.deepEqual([await mine(true).blockedWhy('pc-1'), await mine(false).blockedWhy('cloud'), await mine(false).blockedWhy('pc-1')], ['', '', zh('view_start.unsupported')])
   assert.equal(mine(true).start(), 'go')
 })
+
+test('#4406 瀏覽器缺 Ed25519、缺 X25519、或整個沒有加密功能：真的偵測回不支援', async () => {
+  const real = Object.getOwnPropertyDescriptor(globalThis, 'crypto')
+  const without = names => ({ getRandomValues: a => a, subtle: { ...Object.fromEntries(['importKey', 'exportKey', 'deriveBits', 'sign'].map(k => [k, subtle[k].bind(subtle)])), generateKey: (alg, ...rest) => (names.includes(alg.name) ? Promise.reject(new DOMException('Unrecognized name.', 'NotSupportedError')) : subtle.generateKey(alg, ...rest)) } })
+  try {
+    for (const [fake, want] of [[without([]), true], [without(['Ed25519']), false], [without(['X25519']), false], [{ getRandomValues: a => a }, false]]) {
+      Object.defineProperty(globalThis, 'crypto', { value: fake, configurable: true, writable: true })
+      assert.equal(await c.viewCryptoWorks(), want)
+    }
+  } finally { Object.defineProperty(globalThis, 'crypto', real) }
+})
+
+test('#4406 金鑰只留在記憶體：看一次之後，瀏覽器的兩種儲存與資料庫都沒有寫過東西', async () => {
+  const wrote = [], real = {}
+  const store = name => ({ getItem: () => null, removeItem() {}, setItem: k => wrote.push(`${name}:${k}`) })
+  const fakes = { localStorage: store('local'), sessionStorage: store('session'), indexedDB: { open: n => { wrote.push(`db:${n}`); throw new Error('no db') } } }
+  for (const [k, value] of Object.entries(fakes)) { real[k] = Object.getOwnPropertyDescriptor(globalThis, k); Object.defineProperty(globalThis, k, { value, configurable: true, writable: true }) }
+  try {
+    const r = await rig()
+    await r.start()
+    r.session.clearToken()
+    await until('結束', () => ended(r).length === 1)
+    assert.deepEqual(wrote, [])
+  } finally { for (const [k, d] of Object.entries(real)) if (d) Object.defineProperty(globalThis, k, d); else delete globalThis[k] }
+})
