@@ -2,9 +2,15 @@ use super::mux_watch::Watch;
 use std::path::Path;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Sealed {
+    Forgotten,
+    KeptForNextStart,
+}
+
 #[derive(Debug, Default)]
 struct Inner {
-    sealed: bool,
+    sealed: Option<Sealed>,
     failing: bool,
 }
 
@@ -22,16 +28,16 @@ impl WatchLedger {
         self.inner.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    pub fn seal(&self) {
-        self.lock().sealed = true;
+    pub fn seal(&self, how: Sealed) {
+        self.lock().sealed = Some(how);
     }
 
-    fn write_watch(&self, file: &Path, watch: &Watch) -> Option<String> {
+    fn write_watch(&self, file: &Path, watch: &Watch) -> Result<Option<String>, Sealed> {
         let mut g = self.lock();
-        if g.sealed {
-            return None;
+        if let Some(how) = g.sealed {
+            return Err(how);
         }
-        put(file, serde_json::to_string(watch), &mut g.failing).1
+        Ok(put(file, serde_json::to_string(watch), &mut g.failing).1)
     }
 }
 
@@ -40,7 +46,11 @@ impl WatchLedger {
 pub fn write_state(file: &Path, watch: &mut Watch, now_ms: u64) -> Option<String> {
     watch.watch_at = Some(now_ms);
     match watch.ledger.clone() {
-        Some(ledger) => ledger.write_watch(file, watch),
+        Some(ledger) => {
+            let wrote = ledger.write_watch(file, watch);
+            watch.kept_for_next_start = wrote == Err(Sealed::KeptForNextStart);
+            wrote.unwrap_or_default()
+        }
         None => {
             let text = serde_json::to_string(&*watch);
             put(file, text, &mut watch.write_failing).1
@@ -137,13 +147,13 @@ mod tests {
         w.attach(l.clone());
         write_state(&f, &mut w, 1);
         assert!(f.exists(), "前提");
-        note_user_quit(d.path(), Some(&l));
+        note_user_quit(d.path(), Some(&l), None);
         assert!(!f.exists());
         assert_eq!(write_state(&f, &mut w, 2), None, "進行中那一輪的監看寫入");
         assert!(!f.exists());
         for ledger in [Some(WatchLedger::new()), None] {
             std::fs::write(&f, OLD).unwrap();
-            note_user_quit(d.path(), ledger.as_ref());
+            note_user_quit(d.path(), ledger.as_ref(), None);
             assert!(!f.exists());
         }
     }
@@ -161,8 +171,8 @@ mod tests {
         w.attach(l.clone());
         write_state(&f, &mut w, 1);
         assert_eq!(saved(&f)["watch_at"].as_u64(), Some(1));
-        l.seal();
-        assert!(l.lock().sealed);
+        l.seal(Sealed::Forgotten);
+        assert!(l.lock().sealed.is_some());
     }
 
     /// 監看狀態檔只有一個地方真的寫它。掃所有出現 `STATE_FILE` 這個詞的正式碼檔（別的檔 `use` 之後用裸名寫檔也抓得到）
@@ -224,13 +234,13 @@ mod tests {
         let attach = start.find("w.attach(terms.watch_ledger());").expect("監看用終端服務那一個");
         assert!(start.find("Watch::load(&file, ").unwrap() < attach && attach < start.find("loop {").unwrap());
         let quit = body(&lib, "fn quit_app(");
-        assert!(quit.contains("app.try_state::<Arc<launch::term::LiveTerms>>().map(|t| t.watch_ledger())"));
-        assert!(quit.contains("launch::mux_watch::note_user_quit(&app.state::<App>().work_dir, ledger.as_deref());"));
+        assert!(quit.contains("app.try_state::<Arc<launch::term::LiveTerms>>();"));
+        assert!(quit.contains("launch::mux_watch::note_user_quit(&app.state::<App>().work_dir, ledger.as_deref(), mux);"));
         let note = body(&watch, "pub fn note_user_quit(");
-        assert!(note.find("l.seal();").expect("封存") < note.find("remove_file(").expect("刪檔"));
+        assert!(note.find("l.seal(").expect("封存") < note.find("remove_file(").expect("刪檔"));
         assert!(note.contains("elog!(\"結束時監看狀態檔刪不掉：{:?}\", e.kind());"), "刪不掉要記");
         // 刪檔只有結束那一處：共用紀錄這一支不刪
         let own = src("launch/watch_ledger.rs", include_str!("watch_ledger.rs"));
-        assert!(own.contains("pub fn seal(&self) {") && !own.contains("remove_file"), "刪檔只留在 note_user_quit");
+        assert!(own.contains("pub fn seal(&self, how: Sealed) {") && !own.contains("remove_file"), "刪檔只留在 note_user_quit");
     }
 }

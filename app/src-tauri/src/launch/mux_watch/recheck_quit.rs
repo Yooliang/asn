@@ -1,5 +1,6 @@
 //! 要求立刻再查一次、等下一輪，以及使用者自己結束程式的記號。
 use super::*;
+use crate::launch::watch_ledger::Sealed;
 
 /// 使用者自己結束 ASN（比照 #788「自己關的不接」）：忘掉記著的 mux，之後 ASN 不在時 mux 才掛掉，下次啟動不補報、不接回
 /// 有人要求馬上多看一輪（#1887：讀畫面連續失敗，可能是終端服務卡住）。監看的等待會提早結束去看
@@ -31,14 +32,18 @@ pub fn wait_tick(total_ms: u64, step_ms: u64, sleep: &dyn Fn(u64), take: &dyn Fn
 
 pub(super) static QUITTING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
-pub fn note_user_quit(work_dir: &Path, ledger: Option<&WatchLedger>) {
+pub fn note_user_quit(work_dir: &Path, ledger: Option<&WatchLedger>, mux: Option<Option<(u32, u64)>>) {
     QUITTING.store(true, std::sync::atomic::Ordering::SeqCst);
-    // 先封存：進行中那一輪的監看寫入不能把檔寫回來（#2578 P1a-2）
+    let file = state_file(work_dir);
+    let gone = file.as_ref().zip(mux).is_some_and(|(f, live)| Watch::load(f, None).seen.is_some_and(|s| live != Some(s.mux)));
     if let Some(l) = ledger {
-        l.seal();
+        l.seal(if gone { Sealed::KeptForNextStart } else { Sealed::Forgotten });
     }
-    // 刪檔不靠封存：記憶體版、或取不到終端服務時照樣刪
-    if let Some(f) = state_file(work_dir) {
+    if let Some(f) = file {
+        if gone {
+            elog!("結束 ASN 時，監看記著的終端服務已經不在：監看紀錄先留著，下次開啟再比對");
+            return;
+        }
         if let Err(e) = std::fs::remove_file(f) {
             if e.kind() != std::io::ErrorKind::NotFound {
                 elog!("結束時監看狀態檔刪不掉：{:?}", e.kind());
