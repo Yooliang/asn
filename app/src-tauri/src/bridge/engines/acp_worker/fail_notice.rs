@@ -83,8 +83,9 @@ impl Worker {
     }
 }
 
-fn room_of(text: &str) -> &str {
-    text.strip_prefix("[群組 ").and_then(|t| t.split_once(']')).map(|(name, _)| name).unwrap_or_default()
+fn room_of(text: &str) -> String {
+    let old = || text.strip_prefix("[群組 ").and_then(|t| t.split_once(']')).map(|(name, _)| name.to_string());
+    crate::bridge::mail::frame::read(text).and_then(|f| f.room).or_else(old).unwrap_or_default()
 }
 
 pub(super) fn requester_for(job: Option<&Job>, asked: &Target) -> String {

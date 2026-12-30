@@ -46,10 +46,11 @@ claude plugin install asn@asn
 mod 把這個視窗的細部狀態寫到本機檔，給 ASN 內建橋讀進 roster。
 
 - **路徑**：`~/.asn/status/<sessionId>.json`（`~` 取 `USERPROFILE`，沒有再取 `HOME`；資料夾不存在會自動建）。
-- **格式**：`{ "sessionId", "state", "detail", "at", "turnId", "plugin" }`
+- **格式**：`{ "sessionId", "state", "detail", "at", "turnId", "plugin", "mailFormat" }`
   - `state`：`busy`｜`idle`｜`waiting_user`｜`background`｜`scheduled`
   - `detail`：人看得懂的短字串，例如 `背景工作 2 件`、`背景工作 1 件・閒置 2 件`、`背景工作 0 件・閒置 1 件`（#1368：件數只算在跑的，閒置另外寫）、`ScheduleWakeup 13:20`、`AskUserQuestion：<問題前 80 字>`、`中斷`、`出錯`、`已結束`
   - `at`：寫檔時間（epoch 毫秒）；`turnId`：目前這一輪；`plugin`：`asn@<plugin.json 的 version>`
+  - `mailFormat`（#9005）：看得懂的來信格式，現在是 `2`（標頭、守則、內文三段，見 `docs/design/MAIL-HEADER.md`「三段格式」）。沒有這個欄位＝只看得懂舊信頭，收發室就照舊寫。讀法在 `hooks/frame.ts`。
   - `segment`（選填，#5233）：最近一次 `asn` 區段的寄送結果 `{ id?, ok, detail, at }`；`id` 是回的那封信編號（沒帶編號就沒有），`detail` 是白話原因（不含區段內文，截到 200 字），`at` 是記下的時間。區段沒寄出（不知道本人位址、寄信指令失敗、編號是夥伴的信）寫 `ok:false`，之後寄成功改寫 `ok:true`；橋讀這欄就知道區段有沒有寄出，不必只看視窗內的提醒。
   - `letters`（選填，#5162）：`[{ id, step, at? }]`，最近 20 封。只有橋在 submit 的 `mail` 帶 `track: true` 時才寫：`in`＝這封進了對話、`over`＝做完了（本人的信要回了才算，沒回的等提醒那一輪結束）、`fail`＝那一輪出錯、還沒回（帶出錯那一刻的 `at`；這時外掛不自己跟寄件人說「處理出錯了」，由橋再給一次）、`lost`＝外掛重新載入過，不知道做完沒。接回同一段對話時從上次的檔讀回來。程式在 `hooks/letters.ts`。
   - `model`／`context`／`ctxAt`（選填）：拿得到才寫；`effort`（選填，#6993）：目前的思考強度（`low`｜`medium`｜`high`｜`xhigh`｜`max`），取自 Stop 事件的 `effort.level` 與 `/effort` 執行後的回覆，換了模型就先不寫，等下一輪結束再補；`waitingTool`（選填）：最近一次跳權限框的工具名（只有名字，不寫指令內容），夥伴卡住太久時收發室拿來通知本人。

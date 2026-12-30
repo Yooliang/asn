@@ -98,15 +98,15 @@ test('#2105 group 字級：宣告數恰釘（字級 43 條、間距 91 條）、
   assert.doesNotMatch(maskCommentsAndStrings(read('ui/themes/base/kit.css')), /@import\b/i, 'kit.css 不准 @import 外部樣式掏空 token 前提')
   for (const bad of ['@import "data:text/css,:root%7B--fs-3:99px%7D";', '@namespace url(http://example.com/);', ':root{zoom:2}', '.a{all:unset}', '@font-face{size-adjust:200%}', '.a{font-size-adjust:2}', '.a{scale:2}', '.a{initial-letter:3}']) assert.match(maskCommentsAndStrings(bad), bannedDecl, bad)
   assert.doesNotMatch(maskCommentsAndStrings('.a{content:"zoom:2;all:unset"}'), bannedDecl, '字串裡的文字不誤殺')
-  assert.deepEqual([...maskCommentsAndStrings(css).matchAll(/line-height[ \t\n\r\f]*:([^;}]+)/gi)].map(m => m[1].trim()), ['1.55', '1.4', '1.5', '1', '1.5', '15px', '1.5', '1.5', '1'], 'line-height 恰釘實測九值，改值或新增都要更新守門')
+  assert.deepEqual([...maskCommentsAndStrings(css).matchAll(/line-height[ \t\n\r\f]*:([^;}]+)/gi)].map(m => m[1].trim()), ['1.55', '1.4', '1.7', '1.5', '1', '1.5', '15px', '1.5', '1.5', '1'], 'line-height 恰釘實測十值，改值或新增都要更新守門')
   assert.doesNotMatch(maskCommentsAndStrings(css), /(?:^|[;{])[ \t\n\r\f]*(?:letter-spacing|word-spacing|border-spacing|text-indent)[ \t\n\r\f]*:/i, 'group.css 目前無 letter-spacing／word-spacing／border-spacing／text-indent，新增要在同一張 PR 更新守門'); assert.deepEqual([...maskCommentsAndStrings(css).matchAll(/(?:^|[;{])[ \t\n\r\f]*(?:-webkit-)?transform[ \t\n\r\f]*:([^;}]+)/gi)].map(m => m[1].trim()), ['translateX(-50%)'], 'transform 恰釘置中平移一處，scale 縮放文字要在同一張 PR 更新守門')
   assert.deepEqual(found.font.filter(d => !fontValueOk(d)), [], 'group 字級宣告形狀只准實測 10px／11px／12px／13px／14px／16px／.92em、var(--fs-1)～var(--fs-4)（備援只准 token 值 px 或同白名單 var）或 inherit，calc 放大與 rem／%／pt 等尺度外單位都算寫死')
   for (const bad of ['calc(var(--fs-3)*2)', '2rem', '150%', '12pt', '15px', '18px', '9px', 'large', 'attr(data-size)', 'var(--fs-3,calc(99px))', 'min(var(--fs-3),99px)', 'var(--brand-size)', 'var(--fs-3,999px)', 'var(--fs-3,var(--fs-2,999px))', 'initial', 'unset', 'revert-layer', '1em', '.5em', '92%']) {
     assert.equal(fontValueOk({ prop: 'font-size', value: bad }), false, bad + ' 不在字級尺度內')
   }
   for (const good of ['10px', '13px', '16px', '.92em', 'var(--fs-1)', 'var(--fs-2,12px)', 'var(--fs-3,var(--fs-2,12px))', 'inherit']) assert.equal(fontValueOk({ prop: 'font-size', value: good }), true, good)
-  assert.equal(ruleBindings(css).length, 147, 'group.css 規則恰 147 條')
-  assert.equal(ruleBindingsDigest(css), '808125694392ca7240ebd56c817ed9555371239f2508eeb7c4aa634658ab25a5', 'group.css 宣告連選擇器與 at-rule 上下文綁定恰釘（sha256 of JSON.stringify(ruleBindings(css))），改選擇器、宣告搬家或整段包 @media／@layer 都要更新守門')
+  assert.equal(ruleBindings(css).length, 149, 'group.css 規則恰 149 條')
+  assert.equal(ruleBindingsDigest(css), '696b86ca26391feabadb017aaff874d3a5641680f57a789a958020385b728b57', 'group.css 宣告連選擇器與 at-rule 上下文綁定恰釘（sha256 of JSON.stringify(ruleBindings(css))），改選擇器、宣告搬家或整段包 @media／@layer 都要更新守門')
   assert.notDeepEqual(ruleBindings('.a{font-size:13px}'), ruleBindings('@media print{.a{font-size:13px}}'), '整段包 @media 算上下文改變')
   assert.notDeepEqual(ruleBindings('.a{font-size:13px}'), ruleBindings('@layer x{.a{font-size:13px}}'), '整段包 @layer 算上下文改變')
   assert.deepEqual(ruleBindings('/* .x{} */ .a[title="{}"]{font-size:13px}'), ['.a[title="{}"]{font-size:13px}'], '註釋與字串裡的大括號不算規則')

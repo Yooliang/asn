@@ -17,13 +17,22 @@ const BAD = /[\p{Cc}\u2028\u2029]/u
 const SPACE = /\p{White_Space}/u
 const groupOf = source => { const i = SLASH_GROUPS.findIndex(([key]) => key === source); return i < 0 ? SLASH_GROUPS.length - 1 : i }
 
-export function slashQuery(text, caret) {
+function slashAt(text) {
   const t = String(text ?? ''), at = t.search(/\P{White_Space}/u)
   if (at < 0 || t[at] !== '/' || BAD.test(t.slice(at).replace(/\p{White_Space}+$/u, ''))) return null
-  const c = Number.isInteger(caret) ? Math.min(Math.max(caret, 0), t.length) : t.length
   const gap = t.slice(at).search(SPACE), end = gap < 0 ? t.length : at + gap
   const typed = t.slice(at + 1, end)
-  if (!NAME.test(typed) || c <= at) return null
+  return NAME.test(typed) ? { t, at, end, typed } : null
+}
+
+export const slashCommandOf = text => slashAt(text)?.typed ?? ''
+
+export function slashQuery(text, caret) {
+  const found = slashAt(text)
+  if (!found) return null
+  const { t, at, end, typed } = found
+  const c = Number.isInteger(caret) ? Math.min(Math.max(caret, 0), t.length) : t.length
+  if (c <= at) return null
   if (c <= end) return { kind: 'command', start: at, end, query: t.slice(at + 1, c) }
   if (typed !== 'model') return null
   const rest = t.slice(end + 1), stop = rest.search(SPACE)

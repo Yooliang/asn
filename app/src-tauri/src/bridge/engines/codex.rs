@@ -12,10 +12,12 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
+mod detected;
 mod held;
 mod outstanding;
 mod probe;
 mod turns;
+pub use detected::codex_here;
 
 pub const TESTED_VERSION: &str = "0.154.0";
 pub const ENGINE_ID: &str = "codex";
@@ -111,7 +113,6 @@ pub fn resolve_codex(env: &[(String, String)]) -> CodexBin {
     CodexBin { command: "codex".into(), pre: vec![] }
 }
 
-/// 執行一個 codex 子命令（codex queue、--version 之類的短命令）。stdin 一律關掉
 async fn run_codex(bin: &CodexBin, args: &[String], env: &[(String, String)], cwd: &std::path::Path, timeout_ms: u64) -> Result<String, String> {
     let mut cmd = tokio::process::Command::new(&bin.command);
     cmd.no_window()
@@ -224,7 +225,8 @@ struct CW {
 
 struct Inner {
     ctx: EngineCtx,
-    bin: CodexBin,
+    find: FindCodex,
+    bin: Mutex<CodexBin>,
     cenv: Vec<(String, String)>,
     home: PathBuf,
     poll_ms: u64,
@@ -232,6 +234,7 @@ struct Inner {
     outstanding_max_ms: u64,
     drain_warn_ms: u64,
     max_mail_chars: usize,
+    open_threads: Mutex<Vec<String>>,
     exists_only: bool,
     allow_full_access: bool,
     reply_note: bool,
@@ -250,6 +253,8 @@ struct Inner {
     stopped: AtomicBool,
 }
 
+type FindCodex = Box<dyn Fn() -> Option<CodexBin> + Send + Sync>;
+
 pub struct CodexEngine {
     i: Arc<Inner>,
 }
@@ -257,9 +262,15 @@ pub struct CodexEngine {
 impl CodexEngine {
     pub fn new(ctx: EngineCtx) -> CodexEngine {
         let env = ctx.env.clone();
+        CodexEngine::finding(ctx, Box::new(move || codex_here(&env)))
+    }
+
+    fn finding(ctx: EngineCtx, find: FindCodex) -> CodexEngine {
+        let env = ctx.env.clone();
         let flag = |k: &str| env_get(&env, k);
         let i = Arc::new(Inner {
-            bin: resolve_codex(&env),
+            bin: Mutex::new(find().unwrap_or_else(|| resolve_codex(&env))),
+            find,
             cenv: codex_child_env(&env),
             home: codex_home(&env, &ctx.home),
             poll_ms: num(&env, "ASN_CODEX_POLL_MS", 2000),
@@ -274,6 +285,7 @@ impl CodexEngine {
             probe: tokio::sync::Mutex::new(probe::Probe::default()),
             usable: AtomicBool::new(false),
             health: Mutex::new(Health { ok: true, ..Default::default() }),
+            open_threads: Mutex::new(vec![]),
             by_name: Mutex::new(HashMap::new()),
             outstanding: Mutex::new(HashMap::new()),
             saved: Mutex::new(String::new()),
@@ -309,43 +321,19 @@ impl Inner {
         }
     }
 
-    async fn ensure_probed(self: &Arc<Self>) {
-        let mut probe = self.probe.lock().await;
-        if probe.not_yet(now_ms()) {
-            return;
-        }
-        let found = match run_codex(&self.bin, &["--version".to_string()], &self.cenv, &self.ctx.work_dir, 15_000).await {
-            Err(e) => Err(format!("找不到可用的 codex（{e}）；隔一分鐘再試，原因沒變就不再記")),
-            Ok(out) => parse_version(&out).ok_or_else(|| format!("codex --version 看不懂：{}；隔一分鐘再試，原因沒變就不再記", out.trim().chars().take(80).collect::<String>())),
-        };
-        let (major, minor, _, text) = match found {
-            Ok(v) => v,
-            Err(why) if probe.retry_later(now_ms(), &why) => return self.ctx.log(why),
-            Err(_) => return,
-        };
-        probe.settled = true;
-        if major == 0 && minor < MIN_MINOR && !self.skip_version {
-            return self.ctx.log(format!("codex {text} 比已驗證的最低版本 0.{MIN_MINOR} 舊，Codex 引擎停用（codex update 或設 ASN_CODEX_SKIP_VERSION_CHECK=1 自負風險）"));
-        }
-        if text != TESTED_VERSION || probe.failure.is_some() {
-            self.ctx.log(format!("codex {text}（已驗證版本 {TESTED_VERSION}）；名單或轉交若異常，先看 docs/archive/CODEX-ENGINE.md「版本穩定性」"));
-        }
-        self.restore_outstanding();
-        self.usable.store(true, Ordering::SeqCst);
-    }
-
     async fn request(&self, method: &str, params: Value) -> Result<Value, String> {
         let rpc = {
             let mut g = self.reader.lock().await;
             if g.as_ref().map(|r| !r.alive()).unwrap_or(true) {
                 *g = None;
-                let mut args = self.bin.pre.clone();
+                let bin = self.bin();
+                let mut args = bin.pre;
                 args.push("app-server".into());
                 let pids = self.ctx.pids.clone();
                 let pid_cell = Arc::new(std::sync::atomic::AtomicU32::new(0));
                 let pc2 = pid_cell.clone();
                 let r = Rpc::spawn(SpawnOpts {
-                    command: self.bin.command.clone(),
+                    command: bin.command,
                     args,
                     cwd: self.ctx.work_dir.clone(),
                     env: self.cenv.clone(),
@@ -529,6 +517,7 @@ impl Inner {
             out.push(w);
         }
         *self.by_name.lock().unwrap() = map;
+        *self.open_threads.lock().unwrap() = out.iter().filter_map(|w| w.session_id.clone()).collect();
         Some(out)
     }
 
@@ -562,9 +551,8 @@ impl Inner {
         if is_full_access(&policy) && !self.allow_full_access {
             return self.fail(&id, format!("Codex 視窗「{to}」是「完全存取（沒有沙盒）」模式，ASN 不把外部來信轉進去（要放行請設 ASN_CODEX_ALLOW_FULL_ACCESS=1）"));
         }
-        // --message=<內文>（連在一起）：內文若以 -- 開頭，分開寫會被 codex 的參數解析器當成旗標而失敗
         let args = vec!["queue".to_string(), "--thread".to_string(), w.thread_id.clone(), format!("--message={}", self.wrap(&id, &text))];
-        if let Err(e) = run_codex(&self.bin, &args, &self.cenv, &self.ctx.work_dir, 30_000).await {
+        if let Err(e) = run_codex(&self.bin(), &args, &self.cenv, &self.ctx.work_dir, 30_000).await {
             return self.fail(&id, format!("排進 Codex 佇列失敗：{}", e.chars().take(200).collect::<String>()));
         }
         let _ = self.ctx.events.send(EngineEvent::Sent(id.clone()));
@@ -666,6 +654,9 @@ impl Engine for CodexEngine {
     fn id(&self) -> &'static str {
         ENGINE_ID
     }
+    fn window_pids(&self) -> Vec<u32> {
+        super::codex_lock::holders(&self.i.home, &self.i.open_threads.lock().unwrap())
+    }
     fn start(&self) {
         let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<(String, String, String)>();
         *self.i.queue_tx.lock().unwrap() = Some(tx);
@@ -714,82 +705,4 @@ impl Engine for CodexEngine {
 mod group_tests;
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn 版本解析() {
-        assert_eq!(parse_version("codex-cli 0.154.0\n").map(|v| v.3), Some("0.154.0".into()));
-        assert_eq!(parse_version("codex-cli 1.2.30-beta").map(|v| (v.0, v.1, v.2)), Some((1, 2, 30)));
-        assert!(parse_version("沒有版本").is_none());
-    }
-
-    #[test]
-    fn turn_文字與失敗原因() {
-        let t = json!({"status":"completed","completedAt":5,"items":[
-            {"type":"userMessage","content":[{"text":"a"},{"text":"irori-mail:X"}]},
-            {"type":"agentMessage","text":"中間","phase":"commentary"},
-            {"type":"agentMessage","text":" 最終 ","phase":"final_answer"}]});
-        assert!(user_text_of(&t).contains("irori-mail:X"));
-        assert_eq!(reply_text_of(&t), "最終");
-        assert!(!turn_open(&t));
-        assert!(turn_open(&json!({"status":"inProgress","completedAt":null})));
-        assert!(turn_open(&json!({"status":"interrupted"})), "被外部讀到的進行中 turn：completedAt 沒有就算進行中");
-        assert!(turn_failure("甲", &json!({"status":"failed","error":{"codexErrorInfo":"usageLimitExceeded"}})).contains("額度"));
-        assert!(turn_failure("甲", &json!({"status":"failed","error":{"codexErrorInfo":{"unauthorized":{}}}})).contains("登入失效"));
-        assert!(turn_failure("甲", &json!({"status":"interrupted"})).starts_with("甲 收到了，但沒有做完：這一輪被中斷了。"));
-        assert!(turn_failure("甲", &json!({"status":"failed","error":{"message":"boom"}})).contains("boom"));
-    }
-
-    #[test]
-    fn 標記_新名寫入_新舊兩種都認() {
-        assert_eq!(mark_of("U1"), "asn-mail:U1");
-        assert!(has_mark("（asn-mail:U1｜說明）", "U1"), "新標記");
-        assert!(has_mark("（irori-mail:U1）", "U1"), "舊版橋寫的標記要還認得");
-        assert!(!has_mark("（asn-mail:U2）", "U1"));
-    }
-
-    #[test]
-    fn 額度重置提示_相對時間_已過或沒給就不提示() {
-        assert_eq!(reset_text(Some(1_000 + 90 * 60), 1_000), "，約 1 小時 30 分後重置");
-        assert_eq!(reset_text(Some(1_000 + 61), 1_000), "，約 2 分後重置");
-        assert_eq!(reset_text(Some(900), 1_000), "");
-        assert_eq!(reset_text(None, 1_000), "");
-    }
-
-    #[test]
-    fn turns_list_讀不到或格式不對是狀態不明_明確沒有進行中才算閒置_4488() {
-        let open = json!({ "data": [{ "id": "t", "status": "inProgress", "completedAt": null }] });
-        let done = json!({ "data": [{ "id": "t", "status": "completed", "completedAt": 9 }] });
-        assert_eq!(turn_status(&Ok(open), Some(0)), "busy");
-        assert_eq!(turn_status(&Ok(done), Some(0)), "idle");
-        assert_eq!(turn_status(&Ok(json!({ "data": [] })), Some(0)), "idle");
-        assert_eq!(turn_status(&Err("no rollout found".into()), Some(0)), "unknown");
-        assert_eq!(turn_status(&Ok(json!({})), Some(0)), "unknown");
-        assert_eq!(turn_status(&Ok(json!({ "data": null })), Some(0)), "unknown");
-    }
-
-    #[test]
-    fn 名單來源_codex_帶_codex_app_server_claude_以外的其他引擎不帶_4488() {
-        let of = |engine: &str, mod_loaded: bool| {
-            let mut w = crate::bridge::roster::Window::claude("x", None, "", 0, 0, None);
-            w.engine = engine.into();
-            w.mod_loaded = mod_loaded;
-            super::super::state_source_of(&w)
-        };
-        assert_eq!(of(ENGINE_ID, false), Some("codex-app-server"));
-        assert_eq!(of(ENGINE_ID, true), Some("codex-app-server"));
-        for other in ["acp", "pi", "agy", "asn", ""] {
-            assert_eq!(of(other, false), None, "{other}");
-            assert_eq!(of(other, true), None, "{other}");
-        }
-    }
-
-    #[test]
-    fn 找_codex_測試用腳本與指定執行檔() {
-        let env = |v: &[(&str, &str)]| v.iter().map(|(a, b)| (a.to_string(), b.to_string())).collect::<Vec<_>>();
-        assert_eq!(resolve_codex(&env(&[("IRORI_CODEX_SCRIPT", "x.mjs")])), CodexBin { command: "node".into(), pre: vec!["x.mjs".into()] });
-        assert_eq!(resolve_codex(&env(&[("IRORI_CODEX_BIN", "/opt/codex")])), CodexBin { command: "/opt/codex".into(), pre: vec![] });
-        assert_eq!(resolve_codex(&env(&[("PATH", "")])).command, "codex");
-    }
-}
+mod tests;

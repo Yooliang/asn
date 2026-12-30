@@ -64,14 +64,10 @@ pub(super) async fn local_windows() -> Result<Value, String> {
     })
     .await
     .map_err(|e| e.to_string())?;
-    // 讀不到要明說（回錯誤）：前端把「本機沒有這個視窗」當成已關閉，不能把讀失敗當成空清單
     let list = list.ok_or_else(|| "讀不到本機視窗清單".to_string())?;
-    Ok(Value::Array(list.iter().map(|w| serde_json::json!({ "name": w.name, "status": w.status, "detail": w.detail, "context_pct": w.context_pct, "elevated": w.elevated })).collect()))
+    Ok(Value::Array(list.iter().map(|w| serde_json::json!({ "name": w.name, "status": w.status, "detail": w.detail, "context_pct": w.context_pct, "elevated": w.elevated, "state_source": bridge::engines::state_source_of(w) })).collect()))
 }
 
-/// 訊息裡單獨的「#編號」要連到哪個 GitHub 倉庫（#1776）：給夥伴代號，回「擁有者/倉庫」；讀不到就回 null（前端當普通文字）。
-/// 代號問目錄那一位現在的程序，再到本機視窗清單找這個程序的工作資料夾（同名的別位不會混進來）；
-/// 前端不能給路徑；只讀 .git 設定檔，不碰網路。
 #[cfg(feature = "gui")]
 #[cfg(desktop)]
 #[tauri::command]
