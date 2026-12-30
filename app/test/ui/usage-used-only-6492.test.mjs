@@ -59,6 +59,10 @@ test('#6492 夥伴詳情：沒有上限時寫「已用 N」；有上限、離線
   assert.equal(contextRow({ engine: 'claude', context: { used: 112000, limit: 400000, percent: 28 } }, gemini()), '已用 28%（11.2 萬 / 40 萬）')
   assert.equal(contextRow({ engine: 'claude' }, { contextPct: null, contextUsed: null, contextLimit: null }), '這台沒有回報')
   assert.equal(contextRow({ engine: 'gemini' }), undefined)
+  for (const bad of [Infinity, NaN, -1, 0]) {
+    assert.equal(contextRow({ engine: 'gemini' }, gemini({ contextUsed: bad })), undefined, String(bad))
+    assert.equal(contextRow({ engine: 'claude', context: { used: bad } }, { contextPct: null }), '這台沒有回報', String(bad))
+  }
 })
 
 test('#6492 「已用 N」不套百分比的固定寬度，才不會往左壓到圖示', () => {
