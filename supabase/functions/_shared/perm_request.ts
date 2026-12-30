@@ -1,3 +1,4 @@
+import { NOT_ONE_LINE } from "./groups.ts";
 import { optionalPartnerId } from "./partners.ts";
 import { fail, HASH_RE, type Json, type Reply, UUID_RE } from "./term_request.ts";
 import { rpcCall } from "./rpc_call.ts";
@@ -103,7 +104,7 @@ export function parseCreate(b: Json): PermCreate | null {
 
 const PLAIN_MAX = 200;
 const OPTION_PLAIN_MAX = 80;
-const plainOf = (v: unknown, max: number): string | null => typeof v === "string" && v.trim().length > 0 && v.length <= max && !/\p{Cc}/u.test(v) ? v : null;
+const plainOf = (v: unknown, max: number): string | null => typeof v === "string" && v.trim().length > 0 && v.length <= max && !NOT_ONE_LINE.test(v) ? v : null;
 
 export function parseReading(v: Json): { plain: string; options: { n: number; plain: string }[] } | null {
   const plain = plainOf(v?.plain, PLAIN_MAX);
