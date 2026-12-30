@@ -175,6 +175,7 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
         io.outln(USAGE);
         return Ok(0);
     }
+    super::owner::must_be_logged_in(env)?;
     let id = identity(env, true)?;
     let me = find_caller(env, "收信")?;
     let rl = relay(&id, &me.name);
