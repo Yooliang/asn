@@ -197,34 +197,44 @@ fn left_open(line: &str) -> bool {
     })
 }
 
-fn ends_hidden(line: &str) -> bool {
-    net().ends.is_match(&net().marks.replace_all(bare(line), OURS.to_string()))
-}
-
-fn runs_on(plain: &str, masked: &str) -> bool {
-    let wide = |line: &str| bare(line).chars().count();
-    let before: Vec<usize> = plain.lines().map(|l| if l.contains(char::is_alphanumeric) { wide(l) } else { 0 }).collect();
-    let after: Vec<&str> = masked.lines().map(bare).collect();
-    let widest = before.iter().max().copied().unwrap_or(0);
-    let all_hidden = |l: &str| net().marks.find(l).is_some_and(|m| m.len() == l.len());
-    (1..after.len()).any(|at| {
-        let first = after[at].split_whitespace().next().unwrap_or("");
-        let filled = before[at - 1] >= 40 && before[at - 1] + 1 + first.chars().count() > widest;
-        filled && first.starts_with(|c: char| c != '-' && in_run(&c)) && (ends_hidden(after[at - 1]) || all_hidden(after[at - 1]))
-    })
+fn torn_apart(plain: &str, masked: &str) -> bool {
+    let wide = |line: &&str| line.chars().map(|c| if c >= '\u{2E80}' { 2 } else { 1 }).sum::<usize>();
+    let (rows, sent): (Vec<&str>, Vec<&str>) = (plain.lines().map(bare).collect(), masked.lines().map(bare).collect());
+    let widest = rows.iter().filter(|l| l.contains(char::is_alphanumeric)).map(wide).max().unwrap_or(0);
+    let first = |at: usize| rows[at].split_whitespace().next().unwrap_or("");
+    let goes_on = |at: usize| !first(at).is_empty() && !rows[at - 1].is_empty() && wide(&rows[at - 1]) + 1 + wide(&first(at)) > widest;
+    let (mut at, end) = (0, rows.len().min(sent.len()));
+    while at < end {
+        let (from, mut whole) = (at, [rows[at].to_string(), rows[at].to_string()]);
+        at += 1;
+        while at < end && goes_on(at) {
+            let glued = wide(&rows[at - 1]) >= 40 && first(at).starts_with(|c: char| c.is_ascii_graphic() && !"-&|;<>\\".contains(c));
+            for (one, tight) in whole.iter_mut().zip([false, glued]) {
+                *one += if tight { "" } else { " " };
+                *one += rows[at];
+            }
+            at += 1;
+        }
+        let shown = net().marks.replace_all(&sent[from..at].join(" "), " ").into_owned();
+        let kept = |one: &String| { let one = mask_line(one); shown.split_whitespace().all(|w| w.len() < 4 || one.contains(w)) };
+        if at - from > 1 && !whole.iter().all(kept) {
+            return true;
+        }
+    }
+    false
 }
 
 pub(super) fn safe(text: &str) -> Option<String> {
     let plain = net().marks.replace_all(&text.replace([NOT_OURS, OURS], ""), |c: &Captures| part(c, 0).replacen('<', &NOT_OURS.to_string(), 1)).into_owned();
     let masked = mask(&plain);
     let below = |at: usize| masked.lines().nth(at + 1).map(bare).filter(|l| !l.is_empty());
-    let half = |now: &str, at: usize| net().marks.is_match(now) && ends_hidden(now) && below(at).is_some_and(|l| !l.contains(' ') && net().marks.replace(l, "") == l);
+    let half = |now: &str, at: usize| net().marks.is_match(now) && net().ends.is_match(&net().marks.replace_all(bare(now), OURS.to_string())) && below(at).is_some_and(|l| !l.contains(' ') && net().marks.replace(l, "") == l);
     let answers = |l: &str| !picks_one().is_match(l) && !(l.ends_with(['?', '？']) && l.contains(' '));
     let asked_below = plain.lines().enumerate().any(|(at, l)| {
         let label = net().label.captures(bare(l));
         label.is_some_and(|c| c.get(1).is_some() || below(at).is_some_and(answers))
     });
-    (!asked_below && !runs_on(&plain, &masked) && !masked.lines().enumerate().any(|(at, l)| left_open(bare(l)) || half(l, at))).then(|| masked.replace(NOT_OURS, "<"))
+    (!asked_below && !torn_apart(&plain, &masked) && !masked.lines().enumerate().any(|(at, l)| left_open(bare(l)) || half(l, at))).then(|| masked.replace(NOT_OURS, "<"))
 }
 
 pub(super) fn mask(text: &str) -> String {
