@@ -97,7 +97,7 @@ export const ChatPane = {
       showDictBtn, showMicBtn, dictPhase, dictTip, dictClick, voiceView, voiceEdit, voiceRetry, voiceSend, shownBody, voiceNote, voiceFail, closeDup, dupPressed, askView, answerAsk, docEl,
       onBodyClick, copyMsg
     } = usePaneTalk({
-      props, emit, draft, draftKey, drafts, pickerOpen, replying, msgsEl, composeEl, isRoom, displayOnly, isNotice, scrollDown,
+      props, emit, draft, draftKey, drafts, pickerOpen, replying, msgsEl, composeEl, isRoom, displayOnly, isNotice,
       getKeep,setKeep, holdFor, shotOk, viewer, stepViewer, closeViewer, tell, untell, fid, send
     })
     useComposeBack({ props, plusOpen, pickerOpen })

@@ -1,6 +1,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { mountComponent } from '../helpers/render.mjs'
+import { memStore } from '../helpers.mjs'
+import { waitFor } from '../helpers/wait-for.mjs'
+import { AsnCore } from '../../ui/lib/core/core.mjs'
 
 const warm = mountComponent({ render: () => null })
 const { ChatPane } = await import('../../ui/lib/chat/chatpane.mjs')
@@ -9,14 +12,15 @@ warm.unmount()
 const msg = n => ({ k: 'them', who: '小幫手', text: `第 ${n} 則`, t: Date.parse('2026-12-24T00:00:00Z') + n * 60_000, id: `m${n}` })
 const friend = extra => ({ id: 'W~a', node: 'W', agent: 'a', nick: '小幫手', status: 'online', ...extra })
 
-async function open({ reply, log = [], who = friend(), height = 300 }) {
+async function open({ reply, log = [], who = friend(), height = 300, tall = 0 }) {
   const asked = []
   let props = null
   const m = mountComponent(ChatPane, V => (props = V.reactive({ friend: who, log, active: true, noBar: true, loadOlder: async id => { asked.push(id); return reply(props) } })))
-  Object.defineProperty(m.find('.msgs'), 'clientHeight', { configurable: true, get: () => height })
+  Object.defineProperty(m.find('.msgs'), 'clientHeight', { configurable: true, get: () => (typeof height === 'function' ? height() : height) })
+  if (tall) Object.defineProperty(m.find('.msgs'), 'scrollHeight', { configurable: true, get: () => tall })
   const settle = async () => { for (let i = 0; i < 10; i++) { await new Promise(r => setTimeout(r)); await m.nextTick() } }
   await settle()
-  const scroll = async () => { await m.trigger(m.find('.msgs'), 'scroll'); await settle() }
+  const scroll = async () => { m.find('.msgs').scrollTop = 0; await m.trigger(m.find('.msgs'), 'scroll'); await settle() }
   return { m, props, asked, settle, scroll, text: () => m.find('.msgs').textContent, retry: () => m.find('.msgs .asn-status-retry') }
 }
 
@@ -63,9 +67,9 @@ test('#7683 本來就沒聊過：什麼都不寫；通知和看不到的分頁�
 
 test('#7719 沒登入時往上捲或打開空對話：不寫載不到，也不一直重問', async () => {
   for (const log of [[msg(1), msg(2)], []]) {
-    const p = await open({ log, reply: () => ({ more: true, added: 0, error: true, signedOut: true }) })
+    const p = await open({ log, tall: 900, reply: () => ({ more: true, added: 0, error: true, signedOut: true }) })
     try {
-      if (log.length) await p.scroll()
+      if (log.length) { assert.equal(p.asked.length, 0); await p.scroll() }
       assert.equal(p.asked.length, 1)
       assert.equal(p.text().includes('載不到'), false)
       assert.ok(!p.retry())
@@ -74,8 +78,9 @@ test('#7719 沒登入時往上捲或打開空對話：不寫載不到，也不�
 })
 
 test('#7719 有舊訊息、連線斷了往上捲：寫出來並可重試', async () => {
-  const p = await open({ log: [msg(1), msg(2)], reply: () => ({ more: true, added: 0, error: true }) })
+  const p = await open({ log: [msg(1), msg(2)], tall: 900, reply: () => ({ more: true, added: 0, error: true }) })
   try {
+    assert.equal(p.asked.length, 0)
     await p.scroll()
     assert.match(p.text(), /更早的訊息載不到。/)
     assert.ok(p.retry())
@@ -121,4 +126,54 @@ test('還沒載完就換到另一位：前一位載完時，不替現在這位�
     answer(); await p.settle()
     assert.equal(p.asked.length, before)
   } finally { p.m.unmount() }
+})
+
+test('#8994 打開時記錄已經在、不滿一個畫面：問一次更早的，到底了就寫沒有更早', async () => {
+  const p = await open({ log: [msg(1), msg(2), msg(3)], reply: () => ({ more: false, added: 0 }) })
+  try {
+    assert.deepEqual(p.asked, ['W~a'])
+    assert.match(p.text(), /沒有更早的訊息了/)
+  } finally { p.m.unmount() }
+})
+
+test('#8994 打開時記錄已經在、超過一個畫面：停在最新一則，不多問', async () => {
+  const p = await open({ log: [msg(1), msg(2), msg(3)], tall: 900, reply: () => ({ more: true, added: 0 }) })
+  try {
+    assert.deepEqual(p.asked, [])
+    assert.equal(p.m.find('.msgs').scrollTop, 900)
+  } finally { p.m.unmount() }
+})
+
+test('#8994 打開時記錄已經在、但畫面還看不到：不問，切回來才問', async () => {
+  let height = 0
+  const p = await open({ log: [msg(1)], height: () => height, reply: () => ({ more: false, added: 0 }) })
+  try {
+    assert.deepEqual(p.asked, [])
+    height = 300
+    p.props.active = false; await p.settle()
+    p.props.active = true; await p.settle()
+    assert.deepEqual(p.asked, ['W~a'])
+  } finally { p.m.unmount() }
+})
+
+for (const [name, log] of [['已經有記錄', [msg(1), msg(2)]], ['還沒有記錄', []]]) test(`#8994 關掉馬上重開、上一次還在問（${name}）：等它回來，畫面不卡住，後台不多問`, async () => {
+  let calls = 0, answer
+  const held = new Promise(r => { answer = r })
+  const history = async () => { calls += 1; await held; return { messages: [] } }
+  const core = new AsnCore({ transport: { history }, store: memStore(), selfNode: 'T', windowName: 'T-ASN', log: () => {} })
+  const who = friend({ engine: 'claude', partnerId: `p_${'1'.repeat(20)}` })
+  core.friends.set(who.id, who)
+  core.logs.set(who.id, log)
+  let asks = 0
+  const again = id => { if (++asks > 50) throw new Error('一直重問，畫面卡住'); return core.loadOlder(id) }
+  const first = await open({ log, who, reply: () => again(who.id) })
+  first.m.unmount()
+  const second = await open({ log, who, reply: () => again(who.id) })
+  try {
+    assert.equal(asks, 2)
+    answer()
+    await waitFor(() => asks > 2, { what: '上一次回來後再查一次' }); await second.settle()
+    assert.equal(calls, 1)
+    assert.equal(second.text().includes('沒有更早的訊息了'), log.length > 0)
+  } finally { answer(); second.m.unmount() }
 })

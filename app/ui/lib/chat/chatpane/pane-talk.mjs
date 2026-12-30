@@ -22,7 +22,7 @@ import { keepScroll } from '../scrollback.mjs'
 const { nextTick, ref, watch, computed, onBeforeUnmount, onMounted } = Vue
 
 export function usePaneTalk({
-  props, emit, draft, draftKey, drafts, pickerOpen, replying, msgsEl, composeEl, isRoom, displayOnly, isNotice, scrollDown,
+  props, emit, draft, draftKey, drafts, pickerOpen, replying, msgsEl, composeEl, isRoom, displayOnly, isNotice,
   getKeep, setKeep, holdFor, shotOk, viewer, stepViewer, closeViewer, tell, untell, fid, send
 }) {
     function insertEmo(code) {
@@ -303,7 +303,6 @@ export function usePaneTalk({
     watch(() => props.friend?.id, () => { askSent.value = new Map() })
     const takeCompose = () => { if (props.active) focusComposeOnOpen(composeEl) }
     onMounted(() => {
-      scrollDown()
       if (composeEl.value) takeCompose()
       else { const later = watch(composeEl, el => { if (el) { later.stop(); takeCompose() } }, { flush: 'post' }) }
       if (props.shotApi) props.shotApi.supported().then(v => { shotOk.value = v === true }).catch(() => {})

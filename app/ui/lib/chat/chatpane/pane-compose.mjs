@@ -20,6 +20,7 @@ import { rowKeys, useFollowLatest } from '../follow-latest.mjs'
 import { BOTTOM_SLACK } from '../../term/term-history.mjs'
 
 const { computed, ref, watch, nextTick, reactive, onBeforeUnmount, onMounted, onUpdated } = Vue
+const OLDER_BUSY_WAIT_MS = 100
 
 export function usePaneCompose({
   props, emit, draft, draftKey, drafts, pickerOpen, nudgeCooling, plusOpen, replying, msgsEl, composeEl, isRoom, termViewName,
@@ -79,12 +80,20 @@ export function usePaneCompose({
     const atEnd = id => ['done', 'full'].includes(older[id])
     const olderFailed = computed(() => older[props.friend?.id] === 'failed')
     function retryOlder() { armed = true; void (props.log.length ? checkTop() : checkEmpty()) }
+    async function askOlder(id) {
+      let r = await props.loadOlder(id)
+      while (r?.busy && msgsEl.value && props.friend?.id === id) {
+        await new Promise(done => setTimeout(done, OLDER_BUSY_WAIT_MS))
+        r = await props.loadOlder(id)
+      }
+      return r
+    }
     async function checkEmpty() {
       const id = props.friend?.id
       if (!id || !props.loadOlder || isRoom.value || displayOnly.value || props.friend.isNotice || props.log.length || older[id] === 'loading' || !msgsEl.value?.clientHeight) return
       older[id] = 'loading'
       let r
-      try { r = await props.loadOlder(id) } catch { r = { error: true } }
+      try { r = await askOlder(id) } catch { r = { error: true } }
       older[id] = r?.error && !r.signedOut ? 'failed' : undefined
       await nextTick()
       if (props.friend?.id === id) await checkTop()
@@ -118,7 +127,7 @@ export function usePaneCompose({
       await nextTick()
       keep = { top: el.scrollTop, h: el.scrollHeight }
       let r
-      try { r = await props.loadOlder(id) } catch { r = { more: true, added: 0, error: true } }
+      try { r = await askOlder(id) } catch { r = { more: true, added: 0, error: true } }
       if (r?.error) armed = false
       if (r?.added > 0 && !short) loadedMore = true
       older[id] = r?.error && !r.signedOut ? 'failed' : r && r.more === false ? (r.full ? 'full' : 'done') : undefined
@@ -141,7 +150,7 @@ export function usePaneCompose({
       nextTick(checkTop)
     })
     const checkShown = () => { void checkTop(); void checkEmpty() }
-    onMounted(() => nextTick(checkEmpty))
+    onMounted(() => { scrollDown(); nextTick(checkShown) })
     watch(() => props.friend?.historyFailed, (failed, was) => { if (was && !failed && olderFailed.value && !props.log.length) older[props.friend.id] = undefined })
     watch(() => props.friend?.id, () => { armed = true; scrollDown(); nextTick(checkShown) }, { flush: 'sync' })
     let usingTerm = false
