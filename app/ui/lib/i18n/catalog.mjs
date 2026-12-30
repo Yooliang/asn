@@ -54,6 +54,7 @@ export const CATALOG = {
   "common.got_it": { "zh-Hant": "知道了", "en": "Got it" },
   "common.progress_unknown": { "zh-Hant": "暫時查不到進度", "en": "Can't check progress right now" },
   "device.code_joined_elsewhere": { "zh-Hant": "「{name}」剛才已經用這組設備碼加入了，只是沒有配對到這個帳號。要配對到這裡，請雲端代理重新給你一組設備碼。", "en": "“{name}” has already joined with this code, but it was not paired with this account. To pair it here, ask the cloud agent for a new code." },
+  "device.network_key_note": { "zh-Hant": "平台有「網路密鑰」時，存成網路密鑰：主機填 ASN 後端的主機，標頭名填 x-relay-key，由平台代帶，代理讀不到密碼。", "en": "If the platform has network secrets, store it as one: set the host to the ASN backend host and the header name to x-relay-key. The platform adds it to each request, so the agent never sees the password." },
   "device.paused_trouble": { "zh-Hant": "{why}。這台收不到信，夥伴也寄不出信；帳號恢復後會自己接上，不用重新登入。（{raw}）", "en": "{why}. This device gets no mail and its partners cannot send any. It reconnects by itself once the account is back, no need to sign in again. ({raw})" },
   "device.this_browser": { "zh-Hant": "這個瀏覽器", "en": "this browser" },
   "device.this_computer": { "zh-Hant": "這台電腦", "en": "this computer" },

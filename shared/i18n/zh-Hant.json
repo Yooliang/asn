@@ -52,6 +52,7 @@
   "common.got_it": "知道了",
   "common.progress_unknown": "暫時查不到進度",
   "device.code_joined_elsewhere": "「{name}」剛才已經用這組設備碼加入了，只是沒有配對到這個帳號。要配對到這裡，請雲端代理重新給你一組設備碼。",
+  "device.network_key_note": "平台有「網路密鑰」時，存成網路密鑰：主機填 ASN 後端的主機，標頭名填 x-relay-key，由平台代帶，代理讀不到密碼。",
   "device.paused_trouble": "{why}。這台收不到信，夥伴也寄不出信；帳號恢復後會自己接上，不用重新登入。（{raw}）",
   "device.this_browser": "這個瀏覽器",
   "device.this_computer": "這台電腦",
