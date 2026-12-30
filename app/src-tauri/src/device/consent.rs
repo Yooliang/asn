@@ -20,24 +20,22 @@ use std::sync::{LazyLock, Mutex};
 use std::time::Duration;
 use crate::hex_lower::hex_of;
 use crate::view_handshake::Scope;
+use crate::view_remote::{RemoteViews, Want};
 
-/// 憑證的有效時間
 pub const TOKEN_TTL: Duration = Duration::from_secs(30);
 pub const SCREEN_TOKEN_TTL: Duration = Duration::from_secs(120);
-/// 外殼寫憑證檔的子資料夾（在 data_dir 底下）
 pub const MARKER_DIR: &str = "consent";
-/// 手機上唯一的主畫面視窗代號（tauri.android.conf.json）。只接受主畫面（手機只有一個畫面，這條主要是防將來多視窗時誤用）
 pub const MAIN_LABEL: &str = "list";
-/// 同時最多留幾筆
 const MAX_RECORDS: usize = 64;
-/// 本人沒有在這支手機上驗證過
 pub const NOT_VERIFIED: &str = "not_verified";
-/// 手機開始打字前沒有完成本人驗證（沒帶憑證、用過、過期）：給本人看的話
 pub const INPUT_NOT_VERIFIED: &str = "沒有完成本人驗證，這次沒有開始打字";
-/// 系統亂數取不到
 pub const NO_RANDOM: &str = "系統亂數不可用";
 pub const VIEW_NOT_VERIFIED: &str = "沒有完成本人驗證，這次沒有開始看畫面";
-pub const GRANT_TTL: Duration = Duration::from_secs(600);
+pub const GRANT_TTL: Duration = Duration::from_secs(3600);
+pub const BOOT_FILE: &str = "boot";
+pub const GRANT_FILE: &str = "grant";
+pub const VERIFY_AGAIN: &str = "verify_again";
+const OVER_CHECK_EVERY: Duration = Duration::from_secs(1);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Action {
@@ -83,16 +81,41 @@ struct Rec {
     issued: Duration,
 }
 
-struct Grant {
-    node: String,
-    partner: String,
-    issued: Duration,
+fn boot_mark(data_dir: &Path) -> Option<String> {
+    std::fs::read_to_string(data_dir.join(MARKER_DIR).join(BOOT_FILE)).ok().filter(|m| !m.is_empty())
 }
+
+#[derive(serde::Serialize, serde::Deserialize)]
+struct Grant {
+    boot: String,
+    issued_ms: u64,
+}
+
+impl Grant {
+    fn path(data_dir: &Path) -> std::path::PathBuf {
+        data_dir.join(MARKER_DIR).join(GRANT_FILE)
+    }
+
+    fn read(data_dir: &Path) -> Option<Grant> {
+        serde_json::from_slice(&std::fs::read(Grant::path(data_dir)).ok()?).ok()
+    }
+
+    fn holds(&self, now: Duration, boot: &str) -> bool {
+        let age = now.checked_sub(Duration::from_millis(self.issued_ms));
+        self.boot == boot && age.is_some_and(|t| t < GRANT_TTL)
+    }
+
+    fn save(data_dir: &Path, now: Duration) -> Result<(), String> {
+        let grant = Grant { boot: boot_mark(data_dir).ok_or("no boot mark from the shell")?, issued_ms: now.as_millis() as u64 };
+        std::fs::write(Grant::path(data_dir), serde_json::json!(grant).to_string()).map_err(|e| e.to_string())
+    }
+}
+
+pub type Kept = Result<(), String>;
 
 #[derive(Default)]
 pub struct Store {
     map: HashMap<(Action, String), Rec>,
-    grant: Option<Grant>,
 }
 
 impl Store {
@@ -137,20 +160,9 @@ impl Store {
         true
     }
 
-    pub fn granted(&mut self, node: &str, partner: &str, now: Duration) -> bool {
-        if self.grant.as_ref().is_some_and(|g| now.saturating_sub(g.issued) >= GRANT_TTL) {
-            self.grant = None;
-        }
-        self.grant.as_ref().is_some_and(|g| g.node == node && g.partner == partner)
-    }
-
-    pub fn revoke(&mut self) {
-        self.grant = None;
-    }
-
-    pub fn gate_start(&mut self, scope: Scope, node: &str, partner: &str, challenge: Option<&str>, now: Duration, marker_taken: impl FnOnce(&str) -> bool) -> Result<(), String> {
-        if self.granted(node, partner, now) {
-            return Ok(());
+    pub fn gate_start(&mut self, data_dir: &Path, scope: Scope, node: &str, challenge: Option<&str>, now: Duration, marker_taken: impl FnOnce(&str) -> bool) -> Result<Kept, String> {
+        if granted_at(data_dir, now) {
+            return Ok(Ok(()));
         }
         let (action, refused) = match scope {
             Scope::Input => (Action::Input, INPUT_NOT_VERIFIED),
@@ -158,19 +170,14 @@ impl Store {
         };
         match challenge {
             Some(c) if self.redeem(action, node, c, now, marker_taken) => {
-                self.grant = Some(Grant { node: node.to_string(), partner: partner.to_string(), issued: now });
-                Ok(())
+                Ok(Grant::save(data_dir, now))
             }
             _ => Err(refused.to_string()),
         }
     }
 
-    /// 這台電腦被忘記：它的憑證都作廢
     pub fn drop_node(&mut self, node: &str) {
         self.map.retain(|(_, n), _| n != node);
-        if self.grant.as_ref().is_some_and(|g| g.node == node) {
-            self.grant = None;
-        }
     }
 
     pub fn len(&self) -> usize {
@@ -223,27 +230,56 @@ pub fn redeem(data_dir: &Path, action: Action, node: &str, challenge: &str) -> b
     ok
 }
 
-pub fn gate_start(data_dir: &Path, scope: Scope, node: &str, partner: &str, challenge: Option<&str>) -> Result<(), String> {
-    let r = STORE.lock().unwrap_or_else(|e| e.into_inner()).gate_start(scope, node, partner, challenge, crate::boottime::now_boot(), |h| take_marker(data_dir, h));
+pub fn gate_start(data_dir: &Path, scope: Scope, node: &str, challenge: Option<&str>) -> Result<Kept, String> {
+    let r = STORE.lock().unwrap_or_else(|e| e.into_inner()).gate_start(data_dir, scope, node, challenge, crate::boottime::now_boot(), |h| take_marker(data_dir, h));
     if let Some(c) = challenge {
         let _ = std::fs::remove_file(desc_path(data_dir, &hash_hex(c)));
     }
     r
 }
 
-pub fn granted(node: &str, partner: &str) -> bool {
-    STORE.lock().unwrap_or_else(|e| e.into_inner()).granted(node, partner, crate::boottime::now_boot())
+fn granted_at(data_dir: &Path, now: Duration) -> bool {
+    boot_mark(data_dir).zip(Grant::read(data_dir)).is_some_and(|(boot, grant)| grant.holds(now, &boot))
 }
 
-pub fn revoke_grant() {
-    STORE.lock().unwrap_or_else(|e| e.into_inner()).revoke();
+pub fn granted(data_dir: &Path) -> bool {
+    granted_at(data_dir, crate::boottime::now_boot())
 }
 
-/// 生物辨識框上的字最多幾個字
+fn set_paused_at(data_dir: &Path, views: &RemoteViews, id: &str, paused: bool, now: Duration) {
+    if paused || granted_at(data_dir, now) {
+        views.set(id, if paused { Want::Paused } else { Want::Watching });
+    } else {
+        views.set_end(id, VERIFY_AGAIN);
+    }
+}
+
+pub fn set_paused(data_dir: &Path, views: &RemoteViews, id: &str, paused: bool) {
+    set_paused_at(data_dir, views, id, paused, crate::boottime::now_boot());
+}
+
+async fn end_when_over_by(data_dir: &Path, views: &RemoteViews, id: &str, now: impl Fn() -> Duration) {
+    while views.want(id) != Want::Ended {
+        if !granted_at(data_dir, now()) {
+            views.set_end(id, VERIFY_AGAIN);
+        }
+        tokio::time::sleep(OVER_CHECK_EVERY).await;
+    }
+}
+
+pub async fn end_when_over(data_dir: std::path::PathBuf, views: std::sync::Arc<RemoteViews>, id: String) {
+    end_when_over_by(&data_dir, &views, &id, crate::boottime::now_boot).await;
+}
+
+pub fn revoke_grant(data_dir: &Path) -> std::io::Result<()> {
+    match std::fs::remove_file(Grant::path(data_dir)) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e),
+        _ => Ok(()),
+    }
+}
+
 pub const DESC_MAX: usize = 60;
-/// 外殼確認框上名字最多顯示幾個字（外殼 DESC_MAX 60 字的限制；設備名本身最多 40 字，框上截短，指紋永遠在後面）
 const NAME_SHOW_MAX: usize = 32;
-/// 說明檔的副檔名：`<consent>/<憑證雜湊>.desc`
 pub const DESC_EXT: &str = "desc";
 
 fn desc_path(data_dir: &Path, hash: &str) -> std::path::PathBuf {
@@ -300,6 +336,10 @@ drop_node_fn!(STORE);
 pub(crate) fn pending_for(node: &str) -> usize {
     STORE.lock().unwrap_or_else(|e| e.into_inner()).map.keys().filter(|(_, n)| n == node).count()
 }
+
+#[cfg(test)]
+#[path = "consent_grant_tests.rs"]
+mod grant_tests;
 
 #[cfg(test)]
 mod tests {
@@ -427,40 +467,35 @@ mod tests {
 
     #[test]
     fn 開始打字_沒有憑證拒絕_用過拒絕_過期拒絕_沒驗過不能看() {
+        let d = tempfile::tempdir().unwrap();
         use crate::view_handshake::Scope;
         let t = Duration::from_secs(1000);
         let mut s = Store::default();
         assert_eq!(Action::parse("input"), Some(Action::Input));
         assert_eq!(describe(Action::Input, "工作機", "n", FPG), "在「工作機」打字（a93c c519）");
-        // 沒帶憑證
-        assert_eq!(s.gate_start(Scope::Input, "pc", "甲", None, t, |_| true).err().unwrap(), INPUT_NOT_VERIFIED);
-        // 本人還沒驗證（憑證檔沒出現）：不算，紀錄留著
+        assert_eq!(s.gate_start(d.path(), Scope::Input, "pc", None, t, |_| true).err().unwrap(), INPUT_NOT_VERIFIED);
         let c = s.issue(Action::Input, "pc", t, rng(20));
-        assert_eq!(s.gate_start(Scope::Input, "pc", "甲", Some(&c), at(t, 1), |_| false).err().unwrap(), INPUT_NOT_VERIFIED);
-        // 驗證過：過，而且只能用一次
-        assert!(s.gate_start(Scope::Input, "pc", "甲", Some(&c), at(t, 2), |h| h == hash_hex(&c)).is_ok());
-        s.revoke();
-        assert_eq!(s.gate_start(Scope::Input, "pc", "甲", Some(&c), at(t, 3), |_| true).err().unwrap(), INPUT_NOT_VERIFIED, "用過就不算");
-        // 過期
+        assert_eq!(s.gate_start(d.path(), Scope::Input, "pc", Some(&c), at(t, 1), |_| false).err().unwrap(), INPUT_NOT_VERIFIED);
+        assert!(s.gate_start(d.path(), Scope::Input, "pc", Some(&c), at(t, 2), |h| h == hash_hex(&c)).is_ok());
+        assert_eq!(s.gate_start(d.path(), Scope::Input, "pc", Some(&c), at(t, 3), |_| true).err().unwrap(), INPUT_NOT_VERIFIED, "用過就不算");
         let c2 = s.issue(Action::Input, "pc", t, rng(21));
-        assert_eq!(s.gate_start(Scope::Input, "pc", "甲", Some(&c2), t + TOKEN_TTL, |_| true).err().unwrap(), INPUT_NOT_VERIFIED, "到期就不算");
-        // 別的動作、別台的憑證不算
+        assert_eq!(s.gate_start(d.path(), Scope::Input, "pc", Some(&c2), t + TOKEN_TTL, |_| true).err().unwrap(), INPUT_NOT_VERIFIED, "到期就不算");
         let c3 = s.issue(Action::Confirm, "pc", t, rng(22));
-        assert!(s.gate_start(Scope::Input, "pc", "甲", Some(&c3), at(t, 1), |_| true).is_err());
+        assert!(s.gate_start(d.path(), Scope::Input, "pc", Some(&c3), at(t, 1), |_| true).is_err());
         let c4 = s.issue(Action::Input, "pc2", t, rng(23));
-        assert!(s.gate_start(Scope::Input, "pc", "甲", Some(&c4), at(t, 1), |_| true).is_err());
-        assert!(s.gate_start(Scope::Input, "pc2", "甲", Some(&c4), at(t, 1), |_| true).is_ok(), "那台自己的照常");
-        s.revoke();
+        assert!(s.gate_start(d.path(), Scope::Input, "pc", Some(&c4), at(t, 1), |_| true).is_err());
+        assert!(s.gate_start(d.path(), Scope::Input, "pc2", Some(&c4), at(t, 1), |_| true).is_ok(), "那台自己的照常");
         let c5 = s.issue(Action::Input, "pc", at(t, 5), rng(24));
         let before = s.len();
-        assert_eq!(s.gate_start(Scope::View, "pc", "甲", None, at(t, 6), |_| true).err().unwrap(), VIEW_NOT_VERIFIED);
-        assert_eq!(s.gate_start(Scope::View, "pc", "甲", Some(&c5), at(t, 6), |_| true).err().unwrap(), VIEW_NOT_VERIFIED, "打字的憑證不能拿來看");
+        assert_eq!(s.gate_start(d.path(), Scope::View, "pc", None, at(t, 6), |_| true).err().unwrap(), VIEW_NOT_VERIFIED);
+        assert_eq!(s.gate_start(d.path(), Scope::View, "pc", Some(&c5), at(t, 6), |_| true).err().unwrap(), VIEW_NOT_VERIFIED, "打字的憑證不能拿來看");
         assert_eq!(s.len(), before, "看畫面不用掉打字的憑證");
-        assert!(s.gate_start(Scope::Input, "pc", "甲", Some(&c5), at(t, 7), |_| true).is_ok());
+        assert!(s.gate_start(d.path(), Scope::Input, "pc", Some(&c5), at(t, 7), |_| true).is_ok());
     }
 
     #[test]
     fn 憑證時限_只有看畫面的一百二十秒_其他動作都是三十秒() {
+        let d = tempfile::tempdir().unwrap();
         use crate::view_handshake::Scope;
         let t = Duration::from_secs(1000);
         let mut s = Store::default();
@@ -471,40 +506,9 @@ mod tests {
             assert!(!s.redeem(act, "pc", &c, t + Duration::from_secs(30), |_| true), "{act:?} 三十秒到期");
         }
         let c = s.issue(Action::Screen, "pc", t, rng(60));
-        assert!(s.gate_start(Scope::View, "pc", "甲", Some(&c), t + Duration::from_millis(119_999), |_| true).is_ok());
-        s.revoke();
+        assert!(s.gate_start(d.path(), Scope::View, "pc", Some(&c), t + Duration::from_millis(119_999), |_| true).is_ok());
         let c = s.issue(Action::Screen, "pc", t, rng(61));
-        assert_eq!(s.gate_start(Scope::View, "pc", "甲", Some(&c), t + Duration::from_secs(120), |_| true).err().unwrap(), VIEW_NOT_VERIFIED);
-    }
-
-    #[test]
-    fn 畫面授權_看和打字都認_別台別的夥伴不認_撤銷與逾時後重驗_撤銷不動憑證() {
-        use crate::view_handshake::Scope;
-        let t = Duration::from_secs(1000);
-        let mut s = Store::default();
-        assert_eq!(Action::parse("screen"), Some(Action::Screen));
-        assert_eq!(describe(Action::Screen, "工作機", "n", FPG), "開啟「工作機」的終端（a93c c519）");
-        assert_eq!(describe(Action::Screen, "", "n-x7k2", ""), "開啟「電腦（X7K2）」的終端");
-        let c = s.issue(Action::Screen, "pc", t, rng(40));
-        assert!(s.gate_start(Scope::View, "pc", "甲", Some(&c), at(t, 1), |_| true).is_ok());
-        assert!(s.gate_start(Scope::View, "pc", "甲", None, at(t, 2), |_| panic!("有授權不碰憑證檔")).is_ok());
-        assert!(s.gate_start(Scope::Input, "pc", "甲", None, at(t, 3), |_| panic!("有授權不碰憑證檔")).is_ok());
-        for (node, partner) in [("pc2", "甲"), ("pc", "乙")] {
-            for scope in [Scope::View, Scope::Input] {
-                assert!(s.gate_start(scope, node, partner, None, at(t, 4), |_| true).is_err(), "{node} {partner}");
-            }
-        }
-        let pending = s.issue(Action::Screen, "pc", at(t, 5), rng(41));
-        s.revoke();
-        assert!(s.gate_start(Scope::Input, "pc", "甲", None, at(t, 6), |_| true).is_err(), "撤銷後打字要重驗");
-        assert!(s.gate_start(Scope::View, "pc", "甲", Some(&pending), at(t, 7), |_| true).is_ok(), "撤銷不作廢進行中的驗證");
-        assert!(s.granted("pc", "甲", at(t, 7) + GRANT_TTL - Duration::from_millis(1)));
-        assert!(!s.granted("pc", "甲", at(t, 7) + GRANT_TTL), "剛好到期算過期");
-        assert!(s.gate_start(Scope::Input, "pc", "甲", None, at(t, 8), |_| true).is_err());
-        let c = s.issue(Action::Screen, "pc", t, rng(42));
-        assert!(s.gate_start(Scope::View, "pc", "甲", Some(&c), at(t, 9), |_| true).is_ok());
-        s.drop_node("pc");
-        assert!(!s.granted("pc", "甲", at(t, 10)), "忘記那台授權也沒了");
+        assert_eq!(s.gate_start(d.path(), Scope::View, "pc", Some(&c), t + Duration::from_secs(120), |_| true).err().unwrap(), VIEW_NOT_VERIFIED);
     }
 
     #[test]
@@ -515,10 +519,10 @@ mod tests {
         let mut s = Store::default();
         let c = s.issue(Action::Input, "pc", t, rng(30));
         let take = |h: &str| take_marker(dir.path(), h);
-        assert!(s.gate_start(Scope::Input, "pc", "甲", Some(&c), at(t, 1), take).is_err(), "憑證檔還沒寫：不算");
+        assert!(s.gate_start(dir.path(), Scope::Input, "pc", Some(&c), at(t, 1), take).is_err(), "憑證檔還沒寫：不算");
         std::fs::create_dir_all(dir.path().join(MARKER_DIR)).unwrap();
         std::fs::write(dir.path().join(MARKER_DIR).join(hash_hex(&c)), b"").unwrap();
-        assert!(s.gate_start(Scope::Input, "pc", "甲", Some(&c), at(t, 2), take).is_ok());
+        assert!(s.gate_start(dir.path(), Scope::Input, "pc", Some(&c), at(t, 2), take).is_ok());
         assert!(!dir.path().join(MARKER_DIR).join(hash_hex(&c)).exists(), "用掉就刪");
     }
 
@@ -658,8 +662,9 @@ mod tests {
             let before = &code[..i];
             let (start, len) = ["\npub async fn ", "\npub fn "].iter().filter_map(|p| before.rfind(p).map(|at| (at, p.len()))).max().unwrap();
             let owner: String = before[start + len..].chars().take_while(|c| c.is_alphanumeric() || *c == '_').collect();
-            assert!(["android_known_token", "android_known_confirm", "android_known_forget", "android_known_restore", "android_known_rename", "term_view_remote_start", "term_view_remote_granted", "term_view_remote_revoke"].contains(&owner.as_str()), "{owner} 不能碰憑證");
+            assert!(["android_known_token", "android_known_confirm", "android_known_forget", "android_known_restore", "android_known_rename", "term_view_remote_start", "term_view_remote_granted", "term_view_remote_set"].contains(&owner.as_str()), "{owner} 不能碰憑證");
         }
+        assert_eq!(body_of(code, "term_view_remote_set").split("consent::").skip(1).map(|t| t.split('(').next().unwrap()).collect::<Vec<_>>(), ["set_paused"], "暫停和繼續只問還算不算驗過");
         let at = code.find("pub async fn term_view_remote_start(").expect("有手機的發起");
         let start = code[at..].split("\n}\n").next().unwrap();
         let sig = start.split(") ->").next().unwrap();
@@ -687,9 +692,10 @@ mod tests {
         for bad in ["elog!", "olog!", concat!("print", "ln!"), concat!("db", "g!"), "log::", "tracing::", "emit(", "ui_log", "File::create", "OpenOptions", ".unwrap()", ".expect("] {
             assert!(!code.contains(bad), "consent.rs 不能有：{bad}");
         }
-        // 只寫一種檔：框上的說明檔（`<雜湊>.desc`）。憑證檔（記號）只有外殼在驗證通過時寫，Rust 一律不寫
-        assert_eq!(code.matches("fs::write(").count(), 1, "只有寫說明檔那一處");
-        let w = &code[code.find("fs::write(").unwrap()..];
+        assert_eq!(code.matches("fs::write(").count(), 2, "只有寫說明檔和驗過的紀錄兩處");
+        assert_eq!(code.matches("fs::write(Grant::path(data_dir), ").count(), 1);
+        assert_eq!(code.matches("Grant::save(").count(), 1, "只有用掉憑證那一處會記");
+        let w = &code[code.rfind("fs::write(").unwrap()..];
         assert!(w.starts_with("fs::write(desc_path(data_dir, &hash_hex(challenge)), text)"), "只能寫說明檔：{}", &w[..w.find('\n').unwrap_or(w.len())]);
     }
 }
