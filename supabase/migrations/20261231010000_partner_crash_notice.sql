@@ -18,6 +18,7 @@ declare
   v_label text;
   v_names text[] := '{}';
   v_n integer;
+  v_crash boolean := p_names is not null;
 begin
   select owner_user, left(btrim(regexp_replace(coalesce(name, ''), '[[:cntrl:]]', '', 'g')), 40) into v_owner, v_computer
     from relay.nodes where id = p_node and status = 'active';
@@ -27,7 +28,10 @@ begin
   if p_count is null or p_count < 0 or p_count > 100 or p_resumed is null then
     return jsonb_build_object('error', 'bad_request');
   end if;
-  if p_names is not null and p_count > 0 and coalesce(array_length(p_names, 1), 0) = p_count then
+  if v_crash and (p_count = 0 or coalesce(array_length(p_names, 1), 0) <> p_count) then
+    return jsonb_build_object('error', 'bad_request');
+  end if;
+  if v_crash then
     select coalesce(array_agg(n order by o), '{}') into v_names from (
       select distinct on (n) n, o from (
         select left(btrim(regexp_replace(coalesce(x, ''), '[[:cntrl:]]', '', 'g')), 40) as n, o
@@ -40,11 +44,11 @@ begin
   if v_owner is not null and public.asn_user_owns_node(v_owner, p_node) then
     perform pg_advisory_xact_lock(hashtext('mux_down_notice:' || p_node));
     v_body := v_label
-      || case when v_n > 0
-           then '：' || p_count || ' 位夥伴的程式' || case when p_resumed then '' else '又' end || '自己結束了' || E'\n'
-                || array_to_string(v_names[1:8], '、') || case when v_n > 8 then '等共 ' || p_count || ' 位' else '' end || '。'
+      || case when v_crash
+           then '：' || p_count || ' 位夥伴的程式' || case when p_resumed then '' else '又' end || '意外關閉了' || E'\n'
+                || case when v_n > 0 then '是' || array_to_string(v_names[1:8], '、') || case when v_n > 8 then '等共 ' || p_count || ' 位' else '' end || '。' else '' end
                 || case when p_resumed then 'ASN 正在自動接回。'
-                        else '十分鐘內剛接回過，這次沒有自動接回，請到「' || v_label || '」手動叫醒。' end
+                        else '十分鐘內剛接回過，這次沒有自動接回，請到「' || v_label || '」手動叫醒它們。' end
          when p_count = 0
            then '：這台的終端服務停了' || E'\n' || 'ASN 沒有看到夥伴開在裡面。如果有夥伴是開在終端服務裡的，請到「' || v_label || '」重新叫醒它們。'
          when p_resumed
@@ -156,12 +160,12 @@ begin
         || case
              when p_resumed = p_count then '：夥伴接回來了'
              when p_resumed = 0 then '：夥伴沒有接回'
-             else '：部分夥伴還沒接回'
+             else '：部分夥伴沒有接回'
            end
-        || E'\n' || p_count || ' 位的程式自己結束了'
+        || E'\n' || p_count || ' 位夥伴的程式意外關閉了'
         || case when p_resumed > 0 then '，已接回 ' || p_resumed || ' 位' || case when v_ok_n > 0 then '：' || v_ok_shown else '' end else '' end || '。'
         || case when p_resumed < p_count
-             then '沒接回' || case when v_failed_n > 0 then '：' || v_shown else ' ' || (p_count - p_resumed) || ' 位' end || '。請到「' || v_label || '」手動叫醒。'
+             then '沒接回' || case when v_failed_n > 0 then '：' || v_shown else ' ' || (p_count - p_resumed) || ' 位' end || '。請到「' || v_label || '」手動叫醒它們。'
              else '' end
         || v_renamed_line;
     else

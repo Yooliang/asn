@@ -6,14 +6,16 @@ const NAME_MAX = 64;
 
 export type MuxDownNotice = { count: number; resumed: boolean; names?: string[] };
 
-const allNames = (v: unknown, count: number): v is string[] => Array.isArray(v) && v.length === count && v.every((n) => typeof n === "string" && n.length >= 1 && n.length <= NAME_MAX);
+const nameOk = (n: unknown): n is string => typeof n === "string" && n.length >= 1 && n.length <= NAME_MAX;
+const allNames = (v: unknown, count: number): v is string[] => Array.isArray(v) && v.length === count && v.every(nameOk);
+const crashNames = (v: unknown, count: number): { names?: string[] } => count > 0 && Array.isArray(v) && v.length === count ? { names: v.map((n) => nameOk(n) ? n : "") } : {};
 
 export function parseMuxDownNotice(body: unknown): MuxDownNotice | null {
   if (typeof body !== "object" || body === null) return null;
   const b = body as Record<string, unknown>;
   if (typeof b.count !== "number" || !Number.isInteger(b.count) || b.count < 0 || b.count > COUNT_MAX) return null;
   if (typeof b.resumed !== "boolean") return null;
-  return { count: b.count, resumed: b.resumed, ...(b.count > 0 && allNames(b.names, b.count) ? { names: b.names } : {}) };
+  return { count: b.count, resumed: b.resumed, ...crashNames(b.names, b.count) };
 }
 
 const RESUME_CAUSES = ["reboot", "crash"] as const;
@@ -46,7 +48,7 @@ function causeExtras(b: Record<string, unknown>, resumed: number): Pick<MuxResum
 function renamedExtra(b: Record<string, unknown>): Pick<MuxResumeNotice, "renamed"> {
   const names = b.renamed;
   if (!Array.isArray(names) || names.length > COUNT_MAX) return {};
-  const kept = names.filter((n): n is string => typeof n === "string" && n.length >= 1 && n.length <= NAME_MAX);
+  const kept = names.filter(nameOk);
   return kept.length ? { renamed: kept } : {};
 }
 
@@ -74,7 +76,7 @@ export function parseMuxResumeNoticeKeepGood(body: unknown): { notice: MuxResume
   if (b.resumed + b.failed.length !== b.count) return null;
   const dropped: string[] = [];
   const failed = b.failed.map((n) => {
-    if (typeof n === "string" && n.length >= 1 && n.length <= NAME_MAX) return n;
+    if (nameOk(n)) return n;
     if (dropped.length < DROPPED_MAX) dropped.push(typeof n === "string" ? [...n].slice(0, DROPPED_NAME_MAX).join("") : "");
     return "";
   });

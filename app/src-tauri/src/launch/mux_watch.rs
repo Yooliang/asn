@@ -709,10 +709,12 @@ mod down_tests;
 mod crash_notice_tests;
 
 mod blind_notice;
+mod crash_notice;
 mod recheck_quit;
 mod event_log;
 #[allow(unused_imports)]
-pub use self::blind_notice::{BLIND_FILE, BLIND_ROUNDS, Blind, BlindEvent, NOTICE_FILE, NOTICE_MAX_COUNT, clear_blind, clear_notice, queue_blind, queue_incident, queue_notice, read_blind, read_crash_names, read_notice};
+pub use self::blind_notice::{BLIND_FILE, BLIND_ROUNDS, Blind, BlindEvent, NOTICE_FILE, NOTICE_MAX_COUNT, clear_blind, clear_notice, queue_blind, queue_notice, read_blind, read_notice};
+pub use self::crash_notice::{clear_crash_notice, queue_crash_notice, queue_incident_notice, read_crash_notice, CRASH_NOTICE_FILE};
 #[allow(unused_imports)]
 use self::event_log::{hex_text, parse_pid};
 #[allow(unused_imports)]

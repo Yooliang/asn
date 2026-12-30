@@ -6,7 +6,7 @@
 
 use super::mux::Disposal;
 use super::mux_heartbeat::Hb;
-use super::mux_watch::{crash_reason, empty_normal_exit, incident_line, keyless_incident_line, labels, queue_incident, queue_notice, Incident, Member, Observed, ProcHandle, Tracker, Watch};
+use super::mux_watch::{crash_reason, empty_normal_exit, incident_line, keyless_incident_line, labels, queue_incident_notice, queue_notice, Incident, Member, Observed, ProcHandle, Tracker, Watch};
 use super::watch_ledger::write_state;
 use std::path::Path;
 
@@ -168,7 +168,7 @@ fn report(inc: &Incident, reason: &str, last_alive: Option<u64>, event: Option<&
         sink.record(&keyless_incident_line(keyless));
     }
     if !(inc.resume && inc.announced) {
-        queue_incident(ctx.work_dir, inc, now);
+        queue_incident_notice(ctx.work_dir, inc, now);
     }
     if !inc.partners.is_empty() {
         sink.resume(inc);
@@ -259,7 +259,7 @@ pub struct ResumeNotice {
     pub renamed: Vec<String>,
 }
 
-pub fn queue_named_notice(work_dir: &Path, cause: &str, resumed: &[String], failed: &[String], reasons: &[&str], now_ms: u64, renamed: &[String]) {
+pub fn queue_resume_result(work_dir: &Path, cause: &str, resumed: &[String], failed: &[String], reasons: &[&str], now_ms: u64, renamed: &[String]) {
     if work_dir.as_os_str().is_empty() || resumed.len() + failed.len() == 0 {
         return;
     }

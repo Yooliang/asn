@@ -8,9 +8,10 @@ Deno.test("只收夥伴數和有沒有接回，多的欄位丟掉", () => {
   assertEquals(parseMuxDownNotice({ count: 0, resumed: false }), { count: 0, resumed: false }, "0＝服務裡沒有夥伴");
 });
 
-Deno.test("t2736 夥伴自己當掉：名字每一個都合格、筆數和人數一樣才帶，不然照沒有名字的寄", () => {
+Deno.test("t2736 夥伴自己當掉：筆數和人數一樣才帶名字，壞的名字留空位、其餘照收", () => {
   assertEquals(parseMuxDownNotice({ count: 2, resumed: true, names: ["甲", "乙"] }), { count: 2, resumed: true, names: ["甲", "乙"] });
-  for (const names of [["甲"], ["甲", ""], ["甲", 1], ["甲", "x".repeat(65)], "甲乙", null]) assertEquals(parseMuxDownNotice({ count: 2, resumed: true, names }), { count: 2, resumed: true });
+  for (const bad of ["", 1, "x".repeat(65), null]) assertEquals(parseMuxDownNotice({ count: 2, resumed: true, names: ["甲", bad] }), { count: 2, resumed: true, names: ["甲", ""] });
+  for (const names of [["甲"], "甲乙", null, ["甲", "乙", "丙"]]) assertEquals(parseMuxDownNotice({ count: 2, resumed: true, names }), { count: 2, resumed: true });
   assertEquals(parseMuxDownNotice({ count: 0, resumed: true, names: [] }), { count: 0, resumed: true });
 });
 
