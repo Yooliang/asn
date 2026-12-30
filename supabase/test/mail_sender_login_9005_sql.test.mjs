@@ -50,6 +50,7 @@ test('#9005 停用的設備不帶帳號', { skip }, async () => {
   const db = await world()
   await db.exec(`update relay.nodes set status = 'revoked' where id = '${PC}'`)
   assert.equal('login' in await sent(db), false)
+  assert.deepEqual((await sent(db, { person_user: U1, owner_signed: true })).login, { provider: 'google', name: 'a@x.y' }, '本人簽的信看本人，不看設備')
 })
 
 test('#9005 用 LINE 登入的寫 LINE 名稱，不露出代用的信箱', { skip }, async () => {
