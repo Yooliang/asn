@@ -56,6 +56,7 @@ import { handleWhoami } from "../_shared/whoami.ts";
 import { webLinkCaps } from "../_shared/link_token.ts";
 import { NODE_ID_RE as ID_RE, UUID_RE as UUID } from "../_shared/id_format.ts";
 import { roomPostAgent, touchActive } from "../_shared/last_active.ts";
+import { noteReply, parsePartnerNote } from "../_shared/partner_note.ts";
 import { parsePartnerStatus, parseStatusNudge } from "../_shared/partner_status.ts";
 import { applyLauncher, handleNodeLaunchAction, LAUNCH_ACTIONS } from "../_shared/launch.ts";
 import { handleNodePartnerOpAction, PARTNER_OP_ACTIONS } from "../_shared/partner_ops.ts";
@@ -488,6 +489,22 @@ async function handle(req: Request, link: LinkCaller | null): Promise<Response> 
     if (data?.error === "not_found") return json(404, { error: "not_found" });
     if (data?.error) return json(400, { error: data.error });
     return json(200, data);
+  }
+  if (action === "partner_note_set" && req.method === "POST") {
+    const p = parsePartnerNote(await req.json().catch(() => null));
+    if (!p.ok) return json(400, { error: p.error });
+    const { data, error } = await db.rpc("asn_relay_partner_note_set", { p_node: me.id, p_partner_id: p.value.partner_id, p_text: p.value.text });
+    if (error) { console.error("partner note write failed"); return json(500, { error: "internal" }); }
+    const r = noteReply(data);
+    return json(r.status, r.body);
+  }
+  if (action === "partner_note" && req.method === "GET") {
+    const partner = url.searchParams.get("partner") ?? "";
+    if (!PARTNER_ID_RE.test(partner)) return json(400, { error: "bad_request" });
+    const { data, error } = await db.rpc("asn_relay_partner_note", { p_node: me.id, p_partner_id: partner });
+    if (error) { console.error("partner note read failed"); return json(500, { error: "internal" }); }
+    const r = noteReply(data);
+    return json(r.status, r.body);
   }
   if (action === "status_nudge" && req.method === "POST") {
     const p = parseStatusNudge(await req.json().catch(() => null));
