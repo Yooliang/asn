@@ -238,6 +238,31 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn _8918_在線回報失敗_就不再照後台給的十分鐘放慢_下一次照原間隔報() {
+        use std::io::{Read, Write};
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://127.0.0.1:{}/relay", l.local_addr().unwrap().port());
+        let codes = Arc::new(Mutex::new(vec![200u16, 500]));
+        let c2 = codes.clone();
+        std::thread::spawn(move || {
+            for c in l.incoming() {
+                let Ok(mut c) = c else { break };
+                let mut buf = vec![0u8; 8192];
+                let _ = c.read(&mut buf);
+                let code = { let mut q = c2.lock().unwrap(); if q.len() > 1 { q.remove(0) } else { q[0] } };
+                let body = if code == 200 { r#"{"ok":true,"live_seconds":600}"# } else { r#"{"error":"internal"}"# };
+                let _ = write!(c, "HTTP/1.1 {code} X\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}", body.len());
+            }
+        });
+        let r = Relay::new(url, "k".into(), "H".into(), "H-ASN".into()).with_presence_live();
+        slow_pace(&r);
+        assert!(r.report_presence("0.4.26", Duration::from_secs(5)).await);
+        assert_eq!(r.presence_live_wait(), Some(Duration::from_secs(600)), "前提：後台接受十分鐘");
+        assert!(r.report_presence("0.4.26", Duration::from_secs(5)).await);
+        assert_eq!(r.presence_live_wait(), None, "這次報失敗，後台不一定還記得十分鐘，照原間隔報");
+    }
+
+    #[tokio::test]
     async fn _8823_沒放慢或後台沒回秒數_照每個間隔報_不帶秒數() {
         let (url, seen) = super::super::tests::fake_server_with(200, r#"{"ok":true,"live_seconds":600}"#);
         let r = Arc::new(Relay::new(url, "k".into(), "H".into(), "H-ASN".into()));
