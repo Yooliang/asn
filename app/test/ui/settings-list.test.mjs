@@ -173,6 +173,7 @@ test('#1853 SETTING_OPS 跟元件原始碼實際送出的指令一致（含 tm-*
   const sent = new Set([
     ...scanOpLiterals(src('ui/lib/settings/settings-panel.mjs')),
     ...scanOpLiterals(src('ui/parts/device-desk.mjs')),
+    ...scanOpLiterals(src('ui/parts/deepseek-balance.mjs')),
     ...scanOpLiterals(src('ui/parts/device-detail.mjs')),
     ...scanOpLiterals(src('ui/lib/tasks/task-tree-view.mjs')),
     ...scanOpLiterals(src('ui/lib/account/quota-readers.mjs'), { opProps: true }),
