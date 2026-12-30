@@ -3,7 +3,7 @@ use crate::launch::mux_round::{run_round_stuck, Round, Sink, StuckGuard};
 use crate::launch::mux::Disposal;
 use crate::launch::mux_heartbeat::Hb;
 use crate::launch::mux_watch::{ProcHandle, Tracker};
-use crate::launch::watch_ledger::write_state;
+use crate::launch::watch_ledger::{write_state, Sealed};
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -88,18 +88,24 @@ fn _1837_已經報過事故的_不會因為留著紀錄再報一次() {
 }
 
 #[derive(Default)]
-struct Late(std::cell::RefCell<Vec<Vec<String>>>);
+struct Late {
+    resumed: std::cell::RefCell<Vec<Vec<String>>>,
+    seal_after_write: Option<Arc<WatchLedger>>,
+}
 
 impl Sink for Late {
     fn open(&self, _pid: u32) -> Option<Box<dyn ProcHandle>> {
         None
     }
     fn event_text(&self, _pid: Option<u32>) -> Option<String> {
+        if let Some(l) = &self.seal_after_write {
+            l.seal(Sealed::KeptForNextStart);
+        }
         None
     }
     fn record(&self, _line: &str) {}
     fn resume(&self, partners: Vec<Member>, _resume: bool) {
-        self.0.borrow_mut().push(labels(&partners));
+        self.resumed.borrow_mut().push(labels(&partners));
     }
     fn dispose_stuck(&self, _expected: (u32, u64), _seq: u64) -> Disposal {
         Disposal::Done
@@ -107,10 +113,14 @@ impl Sink for Late {
 }
 
 fn late_round(dir: &Path, w: &mut Watch, o: &Observed, crashed: &[(Member, i32)]) -> (bool, Vec<Vec<String>>) {
-    let (file, sink) = (dir.join(STATE_FILE), Late::default());
+    round_with(dir, w, o, crashed, Late::default())
+}
+
+fn round_with(dir: &Path, w: &mut Watch, o: &Observed, crashed: &[(Member, i32)], sink: Late) -> (bool, Vec<Vec<String>>) {
+    let file = dir.join(STATE_FILE);
     let ctx = Round { state_file: &file, work_dir: dir, uptime_secs: 600 };
     run_round_stuck(w, &mut Tracker::new(false), &mut StuckGuard::default(), o, &[], crashed, crate::heartbeat::now_ms(), &ctx, &sink);
-    (read_notice(dir).is_some(), sink.0.into_inner())
+    (read_notice(dir).is_some(), sink.resumed.into_inner())
 }
 
 fn stuck(live: (u32, u64)) -> Observed {
@@ -141,4 +151,12 @@ fn _1837_紀錄留給下次_只有夥伴自己當掉的那一種照舊當場報(
     note_user_quit(d.path(), Some(&l), Some(None));
     let gone = Member::from("甲");
     assert_eq!(late_round(d.path(), &mut w, &obs(Some(M1), &[]), &[(gone, 1)]).0, true);
+}
+
+#[test]
+fn _1837_這一輪的結論已經寫進檔案才封存_照舊當場報() {
+    let (d, f, l, mut w) = watching(&[Some(M1), None]);
+    let sink = Late { seal_after_write: Some(l), ..Late::default() };
+    assert_eq!(round_with(d.path(), &mut w, &obs(None, &[]), &[], sink), (true, vec![vec!["甲".to_string()]]));
+    assert_eq!(reported_next_start(&f, None), None, "檔案裡已經沒有這一次，下次不會報");
 }
