@@ -66,6 +66,7 @@
   "codex.same_name_open": "A Codex window with the same name is already open",
   "codex.unconfirmed": "The Codex window opened but never picked up the original conversation (it may be waiting on a confirmation screen, so check it at the computer)",
   "codex.unread": "Can't read this Codex partner's conversation. Try again later. The full reason is in the log",
+  "codex.unspoken": "A new conversation was opened in its window. Until the first line is said there, messages still go to the original one",
   "codex.wake_busy": "{why}. Check the list again in a few seconds",
   "codex.wake_failed": "Couldn't open it: {why}",
   "codex.wake_refused": "{why}, so it can't be woken remotely",

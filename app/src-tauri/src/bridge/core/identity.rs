@@ -128,13 +128,15 @@ impl Core {
         self.note_directory_load(now);
     }
 
-    /// 喚醒目錄沒有列的離線夥伴時（#2706），遠端操作在開窗前登記了「這段對話是後台名冊上的哪一位」：認人之前寫進目錄
-    /// （寫入口 `inherit`），新視窗帶著這段對話出現時第 1 步就認回同一位，不會另發代號。
-    /// 目錄存檔還沒讀成的放回去，下一輪再寫（那一輪的 `ingest` 也不發代號，不會搶先鑄新號）；
-    /// 被拒絕的原因（別位名下、格式不對、世代過期）目錄已記成事件，隨後由 `save_directory` 印進 log，不靜默
     fn apply_inherits(&mut self, now: u64) {
-        let Some(ops) = self.partner_ops.clone() else { return };
         let identity = &self.identity;
+        for (from, to) in crate::bridge::engines::codex::new_talk::take_moved(|s| !identity.directory.session_holders(s).is_empty()) {
+            for partner in identity.directory.session_holders(&from) {
+                identity.directory.inherit(&identity.token, identity.gen, &to, &partner, now);
+            }
+            self.talks_moved.push((from, to));
+        }
+        let Some(ops) = self.partner_ops.clone() else { return };
         for (session, partner) in ops.take_inherits() {
             if identity.directory.inherit(&identity.token, identity.gen, &session, &partner, now) == Inherited::NotReady {
                 ops.put_back_inherit(session, partner);

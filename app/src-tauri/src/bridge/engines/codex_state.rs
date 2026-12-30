@@ -6,15 +6,21 @@ pub fn read_name_index(home: &Path) -> (HashMap<String, String>, HashMap<String,
     read_name_index_checked(home).unwrap_or_default()
 }
 
-/// 同 [`read_name_index`]，但讀不到要讓呼叫端知道：檔案不存在＝新機器的正常狀態（回空），其他讀取錯誤（權限、被鎖、不是文字檔）回 Err。
-/// 開新夥伴要靠它決定「接舊對話還是開新的」，讀不到時不能當成沒有（#2485）
+fn index_text(home: &Path) -> std::io::Result<String> {
+    match std::fs::read_to_string(home.join("session_index.jsonl")) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(String::new()),
+        read => read,
+    }
+}
+
 pub fn read_name_index_checked(home: &Path) -> std::io::Result<(HashMap<String, String>, HashMap<String, Vec<String>>)> {
-    let text = match std::fs::read_to_string(home.join("session_index.jsonl")) {
-        Ok(t) => t,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
-        Err(e) => return Err(e),
-    };
-    Ok(index_from_text(&text))
+    index_text(home).map(|text| index_from_text(&text))
+}
+
+pub(super) fn every_label_of(home: &Path, id: &str) -> Vec<String> {
+    let text = index_text(home).unwrap_or_default();
+    let rows = text.lines().filter_map(|l| serde_json::from_str::<serde_json::Value>(l).ok()).filter(|j| j["id"] == id);
+    rows.map(|j| j["thread_name"].as_str().unwrap_or_default().trim().to_string()).collect()
 }
 
 fn index_from_text(text: &str) -> (HashMap<String, String>, HashMap<String, Vec<String>>) {
@@ -105,6 +111,21 @@ pub fn read_context_usage(rollout: &Path, chunk: usize, max_bytes: u64) -> Optio
         let limit = info.get("model_context_window")?.as_u64().filter(|n| *n > 0)?;
         Some((crate::bridge::roster::usage_pct(used, limit)?, used, limit))
     })
+}
+
+pub(crate) fn born_ms(id: &str) -> Option<u64> {
+    let head: String = id.chars().filter(|c| *c != '-').take(13).collect();
+    (head.len() == 13 && head.ends_with('7')).then(|| u64::from_str_radix(&head[..12], 16).ok()).flatten()
+}
+
+pub(crate) fn is_no_rollout(message: &str) -> bool {
+    message.contains("missing source rollout") || message.contains("no rollout found")
+}
+
+pub(crate) const NOT_LOADED: &str = "thread not loaded";
+
+pub(crate) fn never_spoken(message: &str) -> bool {
+    is_no_rollout(message) || message.contains(NOT_LOADED)
 }
 
 pub const ROLLOUT_CHUNK: usize = 1 << 18;

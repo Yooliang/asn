@@ -66,6 +66,7 @@ export const CATALOG = {
   "codex.same_name_open": { "zh-Hant": "已經有同名的 Codex 視窗開著", "en": "A Codex window with the same name is already open" },
   "codex.unconfirmed": { "zh-Hant": "Codex 視窗開了，但一直沒看到它接上原本的對話（可能停在確認畫面，請到電腦前看一下）", "en": "The Codex window opened but never picked up the original conversation (it may be waiting on a confirmation screen, so check it at the computer)" },
   "codex.unread": { "zh-Hant": "讀不到這位 Codex 夥伴的對話，請稍後再試；詳細原因已記在紀錄裡", "en": "Can't read this Codex partner's conversation. Try again later. The full reason is in the log" },
+  "codex.unspoken": { "zh-Hant": "視窗裡開了新對話；在那裡講第一句話之前，信還是送到原本那段", "en": "A new conversation was opened in its window. Until the first line is said there, messages still go to the original one" },
   "codex.wake_busy": { "zh-Hant": "{why}，過幾秒再看名單", "en": "{why}. Check the list again in a few seconds" },
   "codex.wake_failed": { "zh-Hant": "開不起來：{why}", "en": "Couldn't open it: {why}" },
   "codex.wake_refused": { "zh-Hant": "{why}，不能從遠端喚醒", "en": "{why}, so it can't be woken remotely" },

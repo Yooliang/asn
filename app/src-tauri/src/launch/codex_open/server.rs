@@ -8,48 +8,30 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-/// 每一個請求最久等多久
 const REQUEST_MS: u64 = 15_000;
-/// 關輸入之後等它自己結束多久；逾時才強制結束
 const EXIT_WAIT: Duration = Duration::from_secs(4);
-/// 該段對話不存在時 app-server 回的錯誤碼與字句（0.153.4 實機）。字句不一樣的同碼錯誤（例如 invalid thread id）是真錯誤
 const NOT_FOUND_CODE: i64 = -32600;
-const NOT_FOUND_TEXT: &str = "thread not loaded";
 
-/// 開窗前對 Codex 對話做的事。真的實作是 [`AppServer`]；測試換成假的
 pub(super) trait Server {
-    /// 這段對話現在的狀況（認不得的錯誤回 Err＝沒辦法確定）
     fn thread_state(&mut self, id: &str) -> Result<ThreadState, String>;
-    /// 建一段新對話，回代號。model 空＝用預設
     fn start_thread(&mut self, cwd: &str, model: Option<&str>) -> Result<String, String>;
     fn set_name(&mut self, id: &str, name: &str) -> Result<(), String>;
-    /// 放一則使用者訊息進**剛建好、還載入著**的對話（不觸發回覆）。對沒載入的對話這個呼叫一律回 thread not found（0.153.4 實機），
-    /// 所以只給「新建」用，既存的對話不補種子
     fn inject_seed(&mut self, id: &str, text: &str) -> Result<(), String>;
-    /// 關掉（可重複呼叫）
     fn close(&mut self);
 }
 
-/// 該段對話不存在（而不是別的錯誤）
 pub(super) fn is_not_found(e: &RpcError) -> bool {
-    e.code == Some(NOT_FOUND_CODE) && e.message.contains(NOT_FOUND_TEXT)
+    e.code == Some(NOT_FOUND_CODE) && e.message.contains(NOT_LOADED)
 }
 
-/// 一段既有對話的狀況
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum ThreadState {
-    /// 沒有這段對話（索引殘留）
     Missing,
-    /// 索引有名字，但沒有紀錄檔（只建了對話、取了名就中斷）：救不回來，當成不存在
     NoRollout,
-    /// 有紀錄檔，可以用代號接續（只有種子、還沒講過話的也算）
     Ready,
 }
 
-/// 沒有紀錄檔的錯誤字句（0.153.4 實機：turns/list 回 missing source rollout；thread/resume 回 no rollout found）
-pub(super) fn is_no_rollout(message: &str) -> bool {
-    message.contains("missing source rollout") || message.contains("no rollout found")
-}
+pub(super) use crate::bridge::engines::codex_state::{is_no_rollout, NOT_LOADED};
 
 pub(super) struct Launch {
     pub command: String,

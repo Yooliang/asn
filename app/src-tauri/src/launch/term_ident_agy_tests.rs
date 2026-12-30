@@ -14,7 +14,7 @@ fn _8955_agy_列認得程序_代號寫得進去_但不算夥伴窗格() {
     os.host(100, 1000);
     os.wrapper(200, 100, &ps_line("aaaa")).add(201, 200, "agy.exe", None);
     let who: PartnerId = "p_00000000000000000001".parse().unwrap();
-    svc.note_partners(&os, &[TermSeen { pid: 201, session: None, partner: who.clone(), waiting: false }]).unwrap();
+    svc.note_partners(&os, &[TermSeen { pid: 201, session: None, partner: who.clone(), waiting: false, before: vec![] }]).unwrap();
     assert_eq!(svc.row_partners(), [("1".to_string(), who.clone())]);
     assert_eq!(svc.mux_row_of_process(&os, 201), None);
     assert!(!svc.in_service_of_partner(Some(&who)));

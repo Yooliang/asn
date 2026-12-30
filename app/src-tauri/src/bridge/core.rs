@@ -604,6 +604,7 @@ pub struct Core {
     name_rule_told: HashMap<name_notice::ToldKey, String>,
     relabel_told: HashMap<name_notice::ToldKey, (String, String)>,
     terms_noted: (Vec<crate::launch::term::term_ident::TermSeen>, u64, u64),
+    talks_moved: Vec<term_note::Moved>,
     room_gave_up: Vec<String>,
     term_noter: term_note::TermNoter,
     term_layout: term_note::TermLayout,

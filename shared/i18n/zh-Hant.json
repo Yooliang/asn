@@ -64,6 +64,7 @@
   "codex.same_name_open": "已經有同名的 Codex 視窗開著",
   "codex.unconfirmed": "Codex 視窗開了，但一直沒看到它接上原本的對話（可能停在確認畫面，請到電腦前看一下）",
   "codex.unread": "讀不到這位 Codex 夥伴的對話，請稍後再試；詳細原因已記在紀錄裡",
+  "codex.unspoken": "視窗裡開了新對話；在那裡講第一句話之前，信還是送到原本那段",
   "codex.wake_busy": "{why}，過幾秒再看名單",
   "codex.wake_failed": "開不起來：{why}",
   "codex.wake_refused": "{why}，不能從遠端喚醒",

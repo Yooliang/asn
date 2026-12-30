@@ -12,28 +12,20 @@ use crate::partner::record::TermId;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-/// 從起點往上最多讀幾層的命令列找包裝殼
 const WRAPPER_DEPTH: usize = 8;
-/// `sh -c` 版包裝殼接在腳本後面的固定參數（組法見 `local::mux_wrapped_argv_sh`）
 const SH_WRAP_NAME: &str = "asn-wrap";
 
-/// 收發橋交來的一位：拿來認他在哪一列
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct TermSeen {
-    /// 程序編號（沒有程序可看的是 0）
     pub pid: u32,
-    /// 目前的對話編號
     pub session: Option<String>,
     pub partner: PartnerId,
-    /// 視窗開著、還在等本人按確認（沒進到對話）：代號只給本機看畫面用，不寫到列上
     pub waiting: bool,
+    pub before: Vec<String>,
 }
 
-/// 認到的是哪一列
 enum Spot {
-    /// 現行的列（終端面板編號）
     Current(String),
-    /// 暫時接不回的列（終端鍵）
     Parked(TermId),
 }
 
@@ -267,6 +259,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
     }
 
     pub(crate) fn note_partners(&self, os: &dyn Os, seen: &[TermSeen]) -> Result<(), String> {
+        self.follow_new_talks(seen)?;
         let mut on_rows: Vec<(String, &PartnerId)> = Vec::new();
         let mut viewable: Vec<(TermId, PartnerId)> = Vec::new();
         for s in seen {
