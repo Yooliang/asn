@@ -288,6 +288,7 @@ export const CATALOG = {
   "update.failed_closed": { "zh-Hant": "上次更新失敗，按「立即檢查」再試一次", "en": "The last update failed. Choose \"Check now\" to try again." },
   "update.not_sent_retry": { "zh-Hant": "沒有送出，重試", "en": "Not sent, retry" },
   "update.on_that_computer": { "zh-Hant": "請在那台電腦上更新", "en": "Update it on that computer" },
+  "usage.sub": { "zh-Hant": "其中子代理", "en": "Of which subagents" },
   "view_end.bad_frames": { "zh-Hant": "收到的畫面一直解不開，已經結束", "en": "The screen kept arriving unreadable, so viewing has ended." },
   "view_end.busy": { "zh-Hant": "那台有另一個確認還沒處理，請先到那台電腦把它按掉，再重新開始", "en": "That computer has another confirmation waiting. Clear it on that computer first, then start again." },
   "view_end.clock_off": { "zh-Hant": "那台電腦的時間不準，所以看不了。請在那台的系統設定打開「自動設定時間」，再試一次", "en": "That computer's clock is off, so it can't be viewed. Turn on automatic time in that computer's system settings and try again." },

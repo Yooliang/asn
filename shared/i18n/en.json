@@ -288,6 +288,7 @@
   "update.failed_closed": "The last update failed. Choose \"Check now\" to try again.",
   "update.not_sent_retry": "Not sent, retry",
   "update.on_that_computer": "Update it on that computer",
+  "usage.sub": "Of which subagents",
   "view_end.bad_frames": "The screen kept arriving unreadable, so viewing has ended.",
   "view_end.busy": "That computer has another confirmation waiting. Clear it on that computer first, then start again.",
   "view_end.clock_off": "That computer's clock is off, so it can't be viewed. Turn on automatic time in that computer's system settings and try again.",
