@@ -1,4 +1,4 @@
-use super::others::{answer_with, ask_with, asked_screen, sent, CAP, WAIT};
+use super::others::{answer_with, ask_with, asked_screen, sent, Backend, CAP, WAIT};
 use super::{Reading, Screen};
 use serde_json::{json, Value};
 use std::cell::RefCell;
@@ -31,9 +31,24 @@ impl Far {
     }
 }
 
+impl Backend for Far {
+    async fn ask(&self, body: Value) -> Result<Value, String> {
+        self.call("ask", body).await
+    }
+    async fn get(&self, body: Value) -> Result<Value, String> {
+        self.call("get", body).await
+    }
+    async fn take(&self) -> Result<Value, String> {
+        self.call("take", json!({})).await
+    }
+    async fn answer(&self, body: Value) -> Result<Value, String> {
+        self.call("answer", body).await
+    }
+}
+
 async fn ask(says: Vec<Result<Value, String>>) -> (Option<Reading>, Far) {
     let far = Far::with(says);
-    let got = ask_with(|a, b| far.call(a, b), &screen()).await;
+    let got = ask_with(&far, &screen()).await;
     (got, far)
 }
 
@@ -52,7 +67,7 @@ async fn _8930_別台讀好了就用它的_還沒好就再看() {
     let (got, far) = ask(vec![Ok(json!({ "id": "a1" })), Ok(json!({ "status": "waiting" })), Err("HTTP 500".into()), Ok(json!({ "status": "ready", "hash": hash, "reading": reading() }))]).await;
     let got = got.unwrap();
     assert_eq!((got.plain.as_str(), got.options.len()), ("它問要不要繼續", 2));
-    assert_eq!(far.actions(), ["screen_read_ask", "screen_read_get", "screen_read_get", "screen_read_get"]);
+    assert_eq!(far.actions(), ["ask", "get", "get", "get"]);
     assert_eq!(far.said.borrow()[1].1, json!({ "id": "a1" }));
 }
 
@@ -77,10 +92,10 @@ async fn _8930_幫別台讀_一件一件答_讀不出來也講_一件答不回�
     let one = |id: &str| json!({ "id": id, "screen": sent(&screen())["screen"] });
     let far = Far::with(vec![Ok(json!({ "asks": [one("a1"), { "id": "壞的" }, one("a2"), one("a3")] })), Err("HTTP 404".into())]);
     let read = |s: Screen| async move { (s.hash != "asked-a2").then(|| Reading { plain: s.lang, options: vec![(1, "繼續".into())] }) };
-    assert_eq!(answer_with(|a, b| far.call(a, b), read).await, 2);
+    assert_eq!(answer_with(&far, read).await, 2);
     let told: Vec<Value> = far.said.borrow().iter().skip(1).map(|(a, b)| json!([a, b["id"], b["reading"]["plain"]])).collect();
-    assert_eq!(told, [json!(["screen_read_answer", "a1", "zh-Hant"]), json!(["screen_read_answer", "a2", null]), json!(["screen_read_answer", "a3", "zh-Hant"])]);
-    assert_eq!(answer_with(|a, b| far.call(a, b), read).await, 0, "沒有人問");
+    assert_eq!(told, [json!(["answer", "a1", "zh-Hant"]), json!(["answer", "a2", null]), json!(["answer", "a3", "zh-Hant"])]);
+    assert_eq!(answer_with(&far, read).await, 0, "沒有人問");
 }
 
 #[test]

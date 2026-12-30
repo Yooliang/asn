@@ -29,15 +29,37 @@ pub(super) fn sent(screen: &Screen) -> Value {
     json!({ "hash": sha256_hex(body.to_string().as_bytes()), "screen": body })
 }
 
-pub(super) async fn ask_with<F: Future<Output = Result<Value, String>>>(call: impl Fn(&'static str, Value) -> F, screen: &Screen) -> Option<Reading> {
+pub(super) trait Backend {
+    async fn ask(&self, body: Value) -> Result<Value, String>;
+    async fn get(&self, body: Value) -> Result<Value, String>;
+    async fn take(&self) -> Result<Value, String>;
+    async fn answer(&self, body: Value) -> Result<Value, String>;
+}
+
+impl Backend for Relay {
+    async fn ask(&self, body: Value) -> Result<Value, String> {
+        self.api("screen_read_ask", Some(body)).await
+    }
+    async fn get(&self, body: Value) -> Result<Value, String> {
+        self.api("screen_read_get", Some(body)).await
+    }
+    async fn take(&self) -> Result<Value, String> {
+        self.api("screen_read_take", Some(json!({}))).await
+    }
+    async fn answer(&self, body: Value) -> Result<Value, String> {
+        self.api("screen_read_answer", Some(body)).await
+    }
+}
+
+pub(super) async fn ask_with(backend: &impl Backend, screen: &Screen) -> Option<Reading> {
     let body = sent(screen);
     let hash = body["hash"].clone();
-    let asked = call("screen_read_ask", body).await.ok()?;
+    let asked = backend.ask(body).await.ok()?;
     let id = asked.get("id")?.clone();
     let until = Instant::now() + WAIT;
     while Instant::now() < until {
         let _ = timeout(LOOK_EVERY, ANSWERED.notified()).await;
-        let Ok(got) = call("screen_read_get", json!({ "id": id })).await else { continue };
+        let Ok(got) = backend.get(json!({ "id": id })).await else { continue };
         match got["status"].as_str() {
             Some("ready") if got["hash"] == hash => return reply::reading(&got["reading"].to_string(), screen),
             Some("waiting") => {}
@@ -48,8 +70,7 @@ pub(super) async fn ask_with<F: Future<Output = Result<Value, String>>>(call: im
 }
 
 pub(super) async fn ask_other_devices(screen: &Screen) -> Option<Reading> {
-    let relay = RELAY.get()?;
-    ask_with(|action, body| relay.api(action, Some(body)), screen).await
+    ask_with(RELAY.get()?.as_ref(), screen).await
 }
 
 pub(super) fn asked_screen(one: &Value) -> Option<(String, Screen)> {
@@ -58,16 +79,18 @@ pub(super) fn asked_screen(one: &Value) -> Option<(String, Screen)> {
     Some((id.to_string(), Screen { hash: format!("asked-{id}"), text: screen["text"].as_str()?.to_string(), options: options?, lang: screen["lang"].as_str()?.to_string() }))
 }
 
-pub(super) async fn answer_with<F, R>(call: impl Fn(&'static str, Value) -> F, read: impl Fn(Screen) -> R) -> usize
-where
-    F: Future<Output = Result<Value, String>>,
-    R: Future<Output = Option<Reading>>,
-{
-    let Ok(taken) = call("screen_read_take", json!({})).await else { return 0 };
+pub(super) async fn answer_with<R: Future<Output = Option<Reading>>>(backend: &impl Backend, read: impl Fn(Screen) -> R) -> usize {
+    let taken = match backend.take().await {
+        Ok(taken) => taken,
+        Err(why) => {
+            elog!("[ASN] could not fetch screens to read for my other devices: {why}");
+            return 0;
+        }
+    };
     let mut answered = 0;
     for (id, screen) in taken["asks"].as_array().into_iter().flatten().filter_map(asked_screen) {
         let reading = read(screen).await.map_or(Value::Null, |r| super::shown(&r));
-        match call("screen_read_answer", json!({ "id": id, "reading": reading })).await {
+        match backend.answer(json!({ "id": id, "reading": reading })).await {
             Ok(_) => answered += 1,
             Err(why) => elog!("[ASN] could not hand back a screen reading: {why}"),
         }
@@ -84,7 +107,7 @@ pub async fn serve(relay: Arc<Relay>, data_dir: PathBuf, signed_in: impl Fn() ->
     loop {
         ASKED.notified().await;
         if signed_in() && able(&data_dir) {
-            answer_with(|action, body| relay.api(action, Some(body)), |screen| super::read_for_other(&data_dir, screen)).await;
+            answer_with(relay.as_ref(), |screen| super::read_for_other(&data_dir, screen)).await;
         }
     }
 }

@@ -318,7 +318,6 @@ fn run(o: RunOpts) -> i32 {
             let (relay, log) = (relay.clone(), acct_log.clone());
             crate::rt::spawn(async move { crate::catch_up::run_headless(relay, |l| log.line(l), crate::poll_pace::RESUME_EVERY).await })
         });
-        let reader = crate::rt::spawn(crate::launch::screen_reading::others::serve(relay.clone(), work_dir.clone(), || true));
         let acct = crate::rt::spawn(crate::headless_acct::run(relay.clone(), acct_log, work_dir.clone()));
         let agent = crate::self_update::Agent::new(relay.clone(), install, work_dir.clone(), running.window_busy.clone());
         let restart = agent.restart.clone();
@@ -330,7 +329,6 @@ fn run(o: RunOpts) -> i32 {
         let key = view.is_none().then(|| crate::key_bind::spawn_publish(&relay, &work_dir));
         let code = wait_for_stop_or_update(&restart).await;
         acct.abort();
-        reader.abort();
         link.into_iter().chain(catch).for_each(|t| t.abort());
         key.iter().for_each(|k| k.abort());
         say("asn-bridge：收到停止訊號，收尾中");

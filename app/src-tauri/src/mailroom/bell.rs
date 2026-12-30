@@ -217,13 +217,6 @@ pub fn wake_perm(ring: &Ring, wake: &tokio::sync::Notify) {
     wake_on(ring, wake, |a| matches!(a, BellAction::WakePerm));
 }
 
-#[cfg(desktop)]
-pub fn wake_screen_read(ring: &Ring) {
-    if ring_actions(ring).contains(&BellAction::WakeScreenRead) {
-        crate::launch::screen_reading::others::rang();
-    }
-}
-
 pub fn wake_acct(ring: &Ring, wake: &tokio::sync::Notify) {
     wake_on(ring, wake, |a| matches!(a, BellAction::WakeAcctSwitch));
 }

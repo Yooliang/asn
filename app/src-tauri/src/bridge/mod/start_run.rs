@@ -238,6 +238,9 @@ pub fn start_with(cfg: Config, relay: Arc<Relay>, anon_url: Option<String>, laun
     if let Some(e) = &engine_set {
         tasks.push(e.spawn_refresher(cfg.engine_refresh_ms));
     }
+    if let Some(dir) = cfg.data_dir.clone().filter(|_| cfg.acct_wake) {
+        tasks.push(crate::rt::spawn(crate::launch::screen_reading::others::serve(relay.clone(), dir, || true)));
+    }
     match anon_url {
         Some(url) => {
             let (w2, mw2, rw2, l2) = (wake, mail_wake, room_wake, log.clone());
@@ -262,7 +265,9 @@ pub fn start_with(cfg: Config, relay: Arc<Relay>, anon_url: Option<String>, laun
                         crate::bell::wake_perm(ring, p);
                     }
                     if acct_wake {
-                        crate::bell::wake_screen_read(ring);
+                        if crate::bell::ring_actions(ring).contains(&crate::bell::BellAction::WakeScreenRead) {
+                            crate::launch::screen_reading::others::rang();
+                        }
                         crate::bell::wake_acct(ring, &crate::acct_remote::INCOMING_WAKE);
                         crate::bell::wake_acct_report(ring, &crate::claude_login::WAKE);
                     }
