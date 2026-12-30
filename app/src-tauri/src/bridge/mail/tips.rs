@@ -273,6 +273,9 @@ fn body_without_acts(body: &str, tips: &Value, texts: &[&Value]) -> String {
 }
 
 fn section_range(lines: &[&str]) -> Option<(usize, usize)> {
+    if super::frame::is_frame_lines(lines) {
+        return super::frame::rules_range(lines);
+    }
     let from = lines.iter().position(|l| l.starts_with(tips_head()))?;
     let to = from + lines[from..].iter().position(|l| l.starts_with(tips_foot()))?;
     Some((from, to))

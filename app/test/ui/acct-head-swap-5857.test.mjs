@@ -46,7 +46,7 @@ test('#5857 窄版帳號頁頂列：清單／方格在左、設備／帳號在�
   const tabs = head.indexOf('<asn-acct-tabs')
   assert.ok(toggle >= 0 && tabs >= 0, '前提：兩組切換都在頂列右槽')
   assert.ok(toggle < tabs, '清單／方格在前（左），設備／帳號在後（右）')
-  assert.match(head, /<asn-account-view-toggle v-if="narrowSet\.acctTab === 'accounts'"/, '清單／方格只在帳號分頁出現')
+  assert.match(head, /<asn-account-view-toggle v-if="caps\.accountRoster !== false && narrowSet\.acctTab === 'accounts'"/, '清單／方格只在帳號分頁出現')
   assert.ok(!/<asn-acct-tabs[^>]*v-if/.test(head), '設備／帳號一直都在')
 })
 
