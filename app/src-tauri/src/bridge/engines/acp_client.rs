@@ -40,7 +40,6 @@ pub struct AcpClient {
     chunks: Arc<Mutex<SessionIdTable<Talk>>>,
     main: Arc<Mutex<String>>,
     usage: Arc<Mutex<SessionIdTable<ContextRead>>>,
-    turns: Mutex<turn_usage::TurnUsage>,
     left: Left,
 }
 
@@ -172,7 +171,7 @@ impl AcpClient {
             on_unparsed_line: None,
             on_end: o.on_end,
         })?;
-        Ok(AcpClient { rpc, chunks, main, usage, left, turns: Default::default() })
+        Ok(AcpClient { rpc, chunks, main, usage, left })
     }
 
     pub fn pid(&self) -> u32 {
@@ -211,19 +210,15 @@ impl AcpClient {
         let r = self.rpc.request("session/new", json!({ "cwd": cwd, "mcpServers": [] }), REQUEST_TIMEOUT_MS).await?;
         let sid = r.get("sessionId").and_then(Value::as_str).map(String::from).ok_or(RpcError { message: "session/new: 沒有回 sessionId".into(), code: None })?;
         self.keep_only(&sid);
-        self.turns.lock().unwrap().opened(&r);
         Ok((sid, r))
     }
     pub async fn set_model(&self, sid: &str, model_id: &str) -> Result<(), RpcError> {
-        self.rpc.request("session/set_model", json!({ "sessionId": sid, "modelId": model_id }), REQUEST_TIMEOUT_MS).await?;
-        self.turns.lock().unwrap().switched(model_id);
-        Ok(())
+        self.rpc.request("session/set_model", json!({ "sessionId": sid, "modelId": model_id }), REQUEST_TIMEOUT_MS).await.map(|_| ())
     }
     pub async fn load_session(&self, sid: &str, cwd: &str) -> Result<Value, RpcError> {
         let r = self.rpc.request("session/load", json!({ "sessionId": sid, "cwd": cwd, "mcpServers": [] }), REQUEST_TIMEOUT_MS).await?;
         self.chunks.lock().unwrap().insert(sid.to_string(), Talk::default());
         *self.main.lock().unwrap() = sid.to_string();
-        self.turns.lock().unwrap().opened(&r);
         Ok(r)
     }
     pub fn cancel(&self, sid: &str) {
@@ -239,18 +234,15 @@ impl AcpClient {
             self.left.check();
         }
         let r = r?;
-        self.turns.lock().unwrap().ended(sid, &r);
         let out = self.chunks.lock().unwrap().entry(sid.to_string()).or_default().take_own(r.pointer("/_meta/promptId").and_then(Value::as_str));
         Ok((out, r.get("stopReason").and_then(Value::as_str).map(String::from)))
     }
     pub fn context_read(&self, sid: &str) -> ContextRead {
-        let told = self.usage.lock().unwrap().get(sid).copied();
-        told.unwrap_or_else(|| self.turns.lock().unwrap().of(sid))
+        self.usage.lock().unwrap().get(sid).copied().unwrap_or(ContextRead::Unheard)
     }
     fn keep_only(&self, sid: &str) {
         self.chunks.lock().unwrap().retain(|k, _| k == sid);
         self.usage.lock().unwrap().retain(|k, _| k == sid);
-        self.turns.lock().unwrap().keep_only(sid);
     }
     pub fn lost(&self) -> Vec<String> {
         self.chunks.lock().unwrap().values_mut().flat_map(Talk::lost).collect()
@@ -260,7 +252,6 @@ impl AcpClient {
     }
 }
 
-mod turn_usage;
 const PLAN_READY: &str = "x.ai/exit_plan_mode";
 
 #[cfg(test)]
