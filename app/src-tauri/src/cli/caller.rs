@@ -127,14 +127,7 @@ fn name_in_use_by_live_window(env: &Env, name: &str) -> bool {
     let claude = session_pids(&env.sessions_dir).into_iter().any(|pid| {
         read_session(&env.sessions_dir, pid).is_some_and(|s| same_name(&session_name(&s), name) && (env.alive)(pid) && session_is_current(env, pid))
     });
-    claude
-        || std::fs::read_dir(&env.pi_windows).into_iter().flatten().flatten().any(|e| {
-            let Some(v) = std::fs::read_to_string(e.path()).ok().and_then(|raw| serde_json::from_str::<Value>(&raw).ok()) else { return false };
-            let pi_pid = v.get("pid").and_then(Value::as_u64).and_then(|p| u32::try_from(p).ok());
-            v.get("engine").and_then(Value::as_str) == Some("pi")
-                && v.get("name").and_then(Value::as_str).map(str::trim).is_some_and(|n| same_name(n, name))
-                && pi_pid.is_some_and(|p| (env.alive)(p))
-        })
+    claude || crate::bridge::engines::pi::read_windows(&env.pi_windows, crate::heartbeat::now_ms(), |p| (env.alive)(p)).iter().any(|w| same_name(&w.name, name))
 }
 
 pub fn inspect(env: &Env) -> Evidence {
