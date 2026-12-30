@@ -21,7 +21,7 @@ function setup({ answer, remote = true, ready = true, waitMs = 8000 } = {}) {
   const state = reactive({ friend: winOf('Q/p1'), remote, timers: [] })
   const runs = []
   const run = (ops, f, op, input, h) => new Promise(resolve => { runs.push({ f, op, h, resolve }) })
-  const session = { pq: reactive({ cur: null, friendId: '', result: null, waiting: false }), pqQuietId: ref(''), pqWaiting: ref([]), permView: ref(null), permHold: { state: { key: '' } }, permOn: {} }
+  const session = { pq: reactive({ cur: null, friendId: '', result: null, waiting: false }), quiet: { has: () => false }, pqWaiting: ref([]), permView: ref(null), permHold: { state: { key: '' } }, permOn: {} }
   const setTimer = (fn, ms) => { state.timers.push({ fn, ms }); return state.timers.length }
   const view = createAskView({ friend: () => state.friend, friends: () => [state.friend], session, canOpen: () => ready, viaRemote: () => state.remote, ops: {}, scroll: () => {}, originOpts: { run, waitMs, setTimer, clearTimer: () => {} } })
   return { state, runs, view }

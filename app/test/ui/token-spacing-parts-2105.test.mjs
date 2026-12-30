@@ -7,6 +7,7 @@ import { loadsKitCss } from '../helpers/kit-css-load.mjs'
 import { sheetLive } from '../helpers/sheet-live-2105.mjs'
 import { TOKENS, kitlessClassViolations, scan, spDefinitions, spacingTokenClasses, usesClass } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'
 import { boundNames, lexJs, stripCodeComments, stripHtmlComments, makeImportViolations } from '../helpers/js-import-guard-2105.mjs'
+import { pagesOf } from '../helpers/sheet-pages-2105.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const read = rel => fs.readFileSync(path.join(root, rel), 'utf8')
@@ -15,8 +16,9 @@ const SCANNER_IMPORT = "import { TOKENS, kitlessClassViolations, scan, spDefinit
 const KIT_IMPORT = "import { loadsKitCss } from '../helpers/kit-css-load.mjs'"
 const SHEET_IMPORT = "import { sheetLive } from '../helpers/sheet-live-2105.mjs'"
 const GUARD_IMPORT = "import { boundNames, lexJs, stripCodeComments, stripHtmlComments, makeImportViolations } from '../helpers/js-import-guard-2105.mjs'"
-const EXACT_IMPORTS = [SCANNER_IMPORT, KIT_IMPORT, SHEET_IMPORT, GUARD_IMPORT]
-const BANNED_NAMES = ['TOKENS', 'scan', 'spDefinitions', 'spacingTokenClasses', 'usesClass', 'kitlessClassViolations', 'loadsKitCss', 'sheetLive', 'linkTags', 'tagAttrs', 'resolveHref', 'decodeEntities', 'entityChar', 'NAMED_ENTITIES', 'RAW_TEXT', 'BREAKOUT', 'INTEGRATION', 'stripComments', 'maskCommentsAndStrings', 'spacingDecls', 'varSpans', 'hardcodedPx', 'cssTrim', 'boundNames', 'lexJs', 'stripCodeComments', 'stripHtmlComments', 'stripJsComments', 'makeImportViolations']
+const PAGES_IMPORT = "import { pagesOf } from '../helpers/sheet-pages-2105.mjs'"
+const EXACT_IMPORTS = [SCANNER_IMPORT, KIT_IMPORT, SHEET_IMPORT, GUARD_IMPORT, PAGES_IMPORT]
+const BANNED_NAMES = ['TOKENS', 'scan', 'spDefinitions', 'spacingTokenClasses', 'usesClass', 'kitlessClassViolations', 'loadsKitCss', 'sheetLive', 'linkTags', 'tagAttrs', 'resolveHref', 'decodeEntities', 'entityChar', 'NAMED_ENTITIES', 'RAW_TEXT', 'BREAKOUT', 'INTEGRATION', 'stripComments', 'maskCommentsAndStrings', 'spacingDecls', 'varSpans', 'hardcodedPx', 'cssTrim', 'boundNames', 'lexJs', 'stripCodeComments', 'stripHtmlComments', 'stripJsComments', 'makeImportViolations', 'pagesOf']
 const importViolations = makeImportViolations(EXACT_IMPORTS, BANNED_NAMES)
 test('#2105 token 前提：kit.css 的間距變數值與畫面規範第五節一致，ui 全樹 CSS、頁面內嵌 style 與 JS setProperty 都不重定義', () => {
   const kit = read('ui/themes/base/kit.css')
@@ -221,7 +223,7 @@ test('#2105 間距掃描規則：只看 padding／margin／gap／grid-gap／scro
 test('#2105 載入 parts 的頁面都有載入定義 token 的 kit.css（toast 不載入這份；它若用到遷移的間距 class 就要先載入 kit.css）', () => {
   const pages = fs.readdirSync(path.join(root, 'ui/pages'), { recursive: true }).filter(f => String(f).endsWith('.html')).map(f => String(f).split(path.sep).join('/'))
   const loading = pages.filter(f => sheetLive(`pages/${f}`, read(`ui/pages/${f}`), 'parts/parts.css')).sort()
-  assert.deepEqual(loading, ['liff/liff.html', 'list/list.html'], '以啟用中的 link 載入 parts.css 的頁面清單變了，新增頁面要確認有載入 kit.css 並更新這支守門')
+  assert.deepEqual(loading, pagesOf('parts/parts.css'), '以啟用中的 link 載入 parts.css 的頁面清單變了，新增頁面要確認有載入 kit.css 並更新這支守門')
   for (const f of loading) assert.ok(loadsKitCss(read(`ui/pages/${f}`)) && sheetLive(`pages/${f}`, read(`ui/pages/${f}`), 'themes/base/kit.css'), `${f} 用了 var(--sp-…) 卻沒以啟用中的 link 載入 kit.css`)
   assert.equal(sheetLive('pages/list/list.html', '<link rel="stylesheet" href="../../parts/./parts.css">', 'parts/parts.css'), true); assert.equal(sheetLive('pages/list/list.html', '<link rel="stylesheet" href="../../parts//parts.css">', 'parts/parts.css'), true); assert.equal(sheetLive('pages/list/list.html', '<link rel="stylesheet" href="%2e%2e/%2e%2e/parts/parts.css">', 'parts/parts.css'), true); assert.equal(sheetLive('pages/list/list.html', '<link rel="stylesheet" href="..\\..\\parts\\parts.css">', 'parts/parts.css'), true); assert.equal(sheetLive('pages/list/list.html', '<base href="../../"><link rel="stylesheet" href="parts/parts.css">', 'parts/parts.css'), true)
   assert.equal(sheetLive('pages/list/list.html', '<!-- <link rel="stylesheet" href="../../parts/parts.css"> -->', 'parts/parts.css'), false); assert.equal(sheetLive('pages/list/list.html', '<!-- parts/parts.css -->', 'parts/parts.css'), false)
@@ -270,7 +272,7 @@ test('#2105 kit.css 載入判定與間距掃描器只有一份：匯入行完整
   assert.deepEqual(TOKENS, { '--sp-1': '4px', '--sp-2': '8px', '--sp-3': '12px', '--sp-4': '16px', '--sp-5': '24px' })
   assert.throws(() => { TOKENS['--sp-2'] = '9px' }, TypeError, '改 TOKENS 的值要丟錯')
   assert.equal(TOKENS['--sp-2'], '8px')
-  const exactImports = SCANNER_IMPORT + '\n' + KIT_IMPORT + '\n' + SHEET_IMPORT + '\n' + GUARD_IMPORT
+  const exactImports = SCANNER_IMPORT + '\n' + KIT_IMPORT + '\n' + SHEET_IMPORT + '\n' + GUARD_IMPORT + '\n' + PAGES_IMPORT
   assert.deepEqual(importViolations(text), [], 'parts 守門要完整匯入共用掃描器、loadsKitCss、sheetLive 與共用註解剝除且不准本地遮蔽')
   assert.deepEqual(importViolations(exactImports), [], '正常完整匯入行要通過'); assert.notDeepEqual(importViolations(exactImports + '\nconst stripCodeComments = evil'), [], '本地遮蔽 stripCodeComments 要被抓到'); assert.notDeepEqual(importViolations(exactImports + '\nconst stripHtmlComments = evil'), [], '本地遮蔽 stripHtmlComments 要被抓到')
   for (const exact of EXACT_IMPORTS) {

@@ -1,0 +1,22 @@
+{
+  "reason": "#7768 手機對話標題的名字改包在 span 裡，後面留位置補設備名：只差一層標記，畫面像素沒有變；沒有同名夥伴時字也一樣。",
+  "scenarios": [
+    "list-390-chat-aero",
+    "list-390-chat-ops-aero",
+    "list-390-swipe-aero",
+    "list-askbox-narrow",
+    "list-compose-top-500-aero",
+    "list-merged-chat-500",
+    "list-msg-menu-touch-aero",
+    "list-narrow-back",
+    "list-narrow-chat-mount-390-aero",
+    "list-narrow-chat-mount-500-aero",
+    "list-narrow-handover-card",
+    "list-narrow-model-switch-local",
+    "list-narrow-model-switch-remote",
+    "list-phone-usage-since-360",
+    "list-term-typing-360",
+    "list-term-view-360",
+    "list-voice-narrow"
+  ]
+}

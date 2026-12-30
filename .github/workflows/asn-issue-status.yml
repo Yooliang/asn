@@ -83,7 +83,7 @@ jobs:
         run: node .github/scripts/issue-status.mjs
 
   patrol-due:
-    if: ${{ github.event_name == 'schedule' || github.event_name == 'issue_comment' || (github.event_name == 'issues' && github.event.action == 'labeled') }}
+    if: ${{ github.event_name == 'schedule' || (github.event_name == 'issue_comment' && !github.event.issue.pull_request && contains(github.event.issue.labels.*.name, '狀態-等驗收')) || (github.event_name == 'issues' && github.event.action == 'labeled') }}
     cache-mode: write
     runs-on: ubuntu-24.04
     timeout-minutes: 5

@@ -1,14 +1,11 @@
 import { isChatKey } from '../partner-id.mjs'
 import { noticeFailMs } from '../notice/notify.mjs'
-import { MENU_KEYS, OP_DONE_HIDE_MS, OP_UNCONFIRMED_HIDE_MS, partnerEngine } from '../partner/partner-ops.mjs'
+import { INTERRUPT_OP, NEW_CHAT_OP, OP_DONE_HIDE_MS, OP_UNCONFIRMED_HIDE_MS, mayBeWorking, opNeverWorks, partnerEngine } from '../partner/partner-ops.mjs'
 import { isMergedAway } from '../notice/notice.mjs'
 
-// ---------- 「對話」分頁：最後使用的那一位 ----------
 export const EMPTY_CHAT_TEXT = '從夥伴分頁點一位開始對話'
 export const LOADING_CHAT_TEXT = '載入中…'
-// 存在手機本機設定（store('me') 的 lastChat）；讀回來可能是任何東西。只認新格式的對話鍵（夥伴「節點/代號」、群組、通知），舊格式（節點/名字）當沒有
 export const normalizeLastChat = raw => (isChatKey(raw) ? raw : '')
-// 對話分頁現在該顯示什麼：friend＝那位的對話；loading＝記得是誰，但名單還沒載入；empty＝從來沒開過（或那位已不在名單上）
 export function chatPageState(friends, lastId) {
   const id = normalizeLastChat(lastId)
   if (!id) return { kind: 'empty', friend: null, text: EMPTY_CHAT_TEXT }
@@ -20,7 +17,7 @@ export function chatPageState(friends, lastId) {
   return { kind: 'empty', friend: null, text: EMPTY_CHAT_TEXT }
 }
 
-export const OP_STEP = { rename: 'form', model: 'pick', close: 'confirm', handover: 'confirm', restart: 'confirm', remove: 'confirm', info: 'run', resume: 'run' }
+export const OP_STEP = { rename: 'form', model: 'pick', close: 'confirm', handover: 'confirm', restart: 'confirm', remove: 'confirm', info: 'run', resume: 'run', [INTERRUPT_OP]: 'confirm', [NEW_CHAT_OP]: 'confirm' }
 export const opStep = op => OP_STEP[op] ?? ''
 export const showsInSheet = op => op === 'info'
 
@@ -53,13 +50,9 @@ export function runBanner(run) {
   const text = bannerText(v)
   return { phase: v.phase, done: v.done === true, text, hideMs: hideAfterMs(v) }
 }
-// 要在對話尾端留記錄的夥伴操作：失敗一律留；成功只有「換班接手」留（交接結果之後還要查）。其他操作成功、進行中、還沒確認都不留。
-// 記錄的字就是狀態列的字：#1907 的規矩，交接檔位置等細節不放畫面（view.log 只進 ui.log），所以這裡也不會有路徑
-export const OP_RECORD_ON_DONE = ['rename', 'model', 'close', 'handover', 'resume', 'restart']
+export const OP_RECORD_ON_DONE = ['rename', 'model', 'close', 'handover', 'resume', 'restart', INTERRUPT_OP, NEW_CHAT_OP]
 export const opWantsRecord = (op, phase) => phase === 'failed' || (phase === 'done' && OP_RECORD_ON_DONE.includes(op))
 
-// 對話最下面那條狀態列要顯示的夥伴操作進度或結果（#2177）：電腦與手機共用；跟原本的狀態列一樣「夥伴名：句子」。沒有進度回 null（那一行就回到額度列）。
-// record：要不要在對話尾端留一行記錄；seq：這是第幾次送出（同一次只留一次記錄，換對話再回來不重寫）
 export function opLineNote(run) {
   const b = runBanner(run)
   if (!b) return null
@@ -70,19 +63,19 @@ export const hideAfterMs = v => (v?.phase === 'done' && !(v.rows ?? []).length ?
 
 export const viewUpdater = (st, token, currentToken) => v => { if (token === currentToken()) st.view = v }
 
-export const PHONE_LEAD_OPS = ['resume', 'model']
 export const PHONE_HIDDEN_OPS = ['console']
-export const ACP_ONLY_OPS = ['restart']
+export const ACP_ONLY_OPS = ['restart', NEW_CHAT_OP]
+export const WHEN_FITS_OPS = [INTERRUPT_OP, 'resume', ...ACP_ONLY_OPS]
 export function phoneOpApplies(key, friend) {
   if (PHONE_HIDDEN_OPS.includes(key)) return false
   if (!friend) return true
   const engine = partnerEngine(friend)
-  if (engine === 'cloud') return !MENU_KEYS.includes(key)
+  if (opNeverWorks(key, friend)) return false
+  if (key === INTERRUPT_OP) return mayBeWorking(friend)
   if (key === 'resume') return friend.status === 'offline' && engine !== 'acp'
   if (ACP_ONLY_OPS.includes(key)) return engine === 'acp'
   return true
 }
 export function phoneOpsRows(items, friend = null) {
-  const list = (items ?? []).filter(i => i && phoneOpApplies(i.key, friend))
-  return [...PHONE_LEAD_OPS.flatMap(k => list.filter(i => i.key === k)), ...list.filter(i => !PHONE_LEAD_OPS.includes(i.key))]
+  return (items ?? []).filter(i => i && phoneOpApplies(i.key, friend))
 }

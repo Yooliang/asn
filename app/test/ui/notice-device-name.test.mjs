@@ -5,6 +5,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { rustProd } from '../helpers/rust-source-scan.mjs'
 import { noticeDevOf } from '../../ui/lib/notice/notice.mjs'; import { jsSource } from '../helpers/js-module.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
@@ -53,10 +54,7 @@ const rsLiterals = () => {
   const files = ['bridge', 'partner'].flatMap(d => walk(path.join(ROOT, 'src-tauri', 'src', d)))
   const out = []
   for (const f of files.filter(f => f.endsWith('.rs') && !isTestFile(f))) {
-    let src = fs.readFileSync(f, 'utf8')
-    const cut = src.search(/#\[cfg\(test\)\]/)
-    if (cut >= 0) src = src.slice(0, cut)
-    for (const m of src.matchAll(/"((?:[^"\\\n]|\\.)*)"/g)) out.push({ file: path.basename(f), text: m[1], rel: path.relative(ROOT, f) })
+    for (const m of rustProd(fs.readFileSync(f, 'utf8')).matchAll(/"((?:[^"\\\n]|\\.)*)"/g)) out.push({ file: path.basename(f), text: m[1], rel: path.relative(ROOT, f) })
   }
   return out
 }
@@ -77,9 +75,10 @@ test('守門（Rust）：會進「通知」對話的文字不以「[收發室]�
 })
 
 test('守門（Rust）：acp_worker.rs 的錯誤說明（會被接進「轉交給 X 失敗」通知）不含「這台」', () => {
-  // acp_worker.rs 切成 acp_worker/ 底下的子模組後，搬走的錯誤說明（fail_notice.rs 等）照樣算在這裡
   const ACP_WORKER = /[\\/]bridge[\\/]engines[\\/]acp_worker(\.rs|[\\/](fail_notice|turn_run|perm_guard)\.rs)$/
-  const bad = rsLiterals().filter(l => ACP_WORKER.test(l.rel) && l.text.includes('這台'))
+  const TOLD_TO_AI = ['讀取這台電腦上的檔（登入資料、金鑰、各工具的設定等敏感檔除外）']
+  const found = rsLiterals().filter(l => ACP_WORKER.test(l.rel) && l.text.includes('這台')), bad = found.filter(l => !TOLD_TO_AI.includes(l.text))
+  assert.deepEqual(TOLD_TO_AI.filter(t => !found.some(l => l.text === t)), [], '放行的句子已經不在程式裡')
   assert.deepEqual(bad.map(l => l.text), [])
 })
 
@@ -87,9 +86,7 @@ test('守門（Rust）：quota.rs／held_notice.rs／misroute.rs 的通知文字
   const bad = []
   for (const n of ['quota.rs', 'held_notice.rs', 'misroute.rs']) {
     const f = path.join(ROOT, 'src-tauri', 'src', 'bridge', 'core', n)
-    const code = fs.readFileSync(f, 'utf8').split('\n').filter(l => !/^\s*\/\//.test(l)).join('\n').replace(/\/\/[^\n"]*$/gm, '')
-    const cut = code.search(/#\[cfg\(test\)\]/)
-    for (const m of (cut < 0 ? code : code.slice(0, cut)).matchAll(/"((?:[^"\\n]|\.)*)"/g)) if (m[1].includes('這台')) bad.push(`${n}: ${m[1]}`)
+    for (const m of rustProd(fs.readFileSync(f, 'utf8')).matchAll(/"((?:[^"\\n]|\.)*)"/g)) if (m[1].includes('這台')) bad.push(`${n}: ${m[1]}`)
   }
   assert.deepEqual(bad, [])
 })

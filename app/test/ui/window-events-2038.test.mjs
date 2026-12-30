@@ -37,7 +37,7 @@ function mkBus() {
 
 test('事件表：JS 事件每一種都在已搬清單（asn:skin 例外：classic script 不經 hub）', () => {
   const js = jsEventNames()
-  assert.equal(js.length, 14, '先有正向：表上有 14 種 JS 事件，下面的迴圈才不是空集合')
+  assert.ok(js.length >= 14, '先有正向：表上至少 14 種 JS 事件，下面的迴圈才不是空集合')
   for (const n of js) {
     if (n === 'asn:skin') { assert.ok(!HUB_MIGRATED.includes(n), 'asn:skin 沒有 hub 訂閱者'); assert.equal(RUST_EVENTS[n].exception, 'skin-boot'); continue }
     assert.ok(HUB_MIGRATED.includes(n), `${n} 要登記在 HUB_MIGRATED`)

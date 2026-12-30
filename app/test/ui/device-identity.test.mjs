@@ -102,7 +102,7 @@ test('#1829 在線的設備不能移除：按鈕變灰並說明原因（本機�
 })
 
 test('#1829 名字空白時，改名框預設是空的，不把「未命名設備」「這台電腦」塞進去', () => {
-  assert.match(read('../../ui/lib/settings/settings-panel.mjs'), /renameText\.value = curDev\.value\?\.named \? curDev\.value\.label : ''/)
+  assert.match(read('../../ui/lib/settings/settings-panel.mjs'), /renameText\.value = curDev\.value\?\.named \? curDev\.value\.realLabel \|\| curDev\.value\.label : ''/)
   assert.doesNotMatch(read('../../ui/lib/settings/settings-panel.mjs'), /renameText\.value = curDev\.value\?\.label \?\? ''/)
 })
 
@@ -165,11 +165,8 @@ test('#1829 畫面檔裡不再有自己寫死的「未命名設備」（只剩�
     const src = read(`../../ui/${dir}/${f}`)
     if (/UNNAMED_DEVICE|'未命名設備'/.test(src.replace(/\/\/.*$/gm, ''))) hits.push(f)
   }
-  // 白名單每一項的理由：
-  //   device-known.mjs：LEGACY_UNNAMED，舊版畫面上的「沒名字」字樣；讀回來被當成名字存著的，一律當沒名字（通知、認得的電腦共用）
-  //   text.mjs：UNNAMED_DEVICE 常數本身的定義（標 LEGACY，畫面不輸出；#1860 起 shortDevice 也改用辨認線索）
   assert.deepEqual(hits.sort(), ['device-known.mjs', 'text.mjs'])
-  assert.match(read('../../ui/lib/chat/text.mjs'), /LEGACY（#1860）[\s\S]*export const UNNAMED_DEVICE/)
+  assert.match(read('../../ui/lib/chat/text.mjs'), /^export const UNNAMED_DEVICE = '未命名設備'/m)
 })
 
 test('#1829 設備細部頁整頁只有一行頁首：「設定：設備」那一行（外層標題）列表頁與細部頁都不疊（#1864）', async () => {

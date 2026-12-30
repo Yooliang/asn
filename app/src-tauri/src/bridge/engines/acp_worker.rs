@@ -11,13 +11,10 @@ use crate::bridge::mail_id::MailId;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::{Arc, Mutex};
 
-const MAX_REPLY_CHARS: usize = 18_000; // 仲介單封上限 20000 字
 const OWNER_NOTICE_COOLDOWN_MS: u64 = 3_600_000;
 const REVIVE_AFTER_MS: u64 = 60_000;
-/// 登入失效（401）自動重開驅動的冷卻：每個工作者一小時最多一次（#517）
 const AUTH_RETRY_COOLDOWN_MS: u64 = 60 * 60 * 1000;
 const KEEPALIVE_MS: u64 = 20_000;
-/// 網路暫時斷線：等這麼久再試一次（毫秒）。測試會調小
 static NET_RETRY_MS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(10_000);
 #[cfg(test)]
 pub fn set_net_retry_ms_for_test(ms: u64) {
@@ -41,23 +38,25 @@ pub struct TurnResult {
     pub denied: Vec<Denied>,
 }
 
-/// 驅動對政策的詢問
 pub trait Guard: Send + Sync {
-    /// 標準 ACP：agent 送來權限請求時（可等人）
     fn ask_permission(&self, info: Req) -> BoxFut<'static, bool>;
-    /// agy 原生：只能事後絆線。state＝步驟狀態（ACTIVE／DONE…）；full_access＝這個驅動是用放行旗標啟動的；
-    /// brain＝agy 存各段對話資料夾的地方（#608、#2351）；寫在 `brain/<編號>/` 底下（不含 .system_generated）不受白名單資料夾限制，但仍照寫入的政策
     fn check_tool(&self, info: &Req, state: &str, full_access: bool, brain: Option<&std::path::Path>) -> Result<(), String>;
+    fn ask_plan(&self, plan: String) -> BoxFut<'static, bool>;
+    fn aside(&self, a: super::acp_aside::Aside);
 }
 
 pub use super::acp_client::ContextRead;
 
-pub fn remember_context(last: &mut Option<(String, (u64, u64))>, sid: &str, read: ContextRead) -> Option<(u64, u64)> {
+pub type ContextUsage = (u64, Option<u64>);
+
+pub fn remember_context(last: &mut Option<(String, ContextUsage)>, sid: &str, read: ContextRead) -> Option<ContextUsage> {
+    let mut keep = |usage: ContextUsage| {
+        *last = (!sid.is_empty()).then(|| (sid.to_string(), usage));
+        Some(usage)
+    };
     match read {
-        ContextRead::Known(used, size) => {
-            *last = (!sid.is_empty()).then(|| (sid.to_string(), (used, size)));
-            Some((used, size))
-        }
+        ContextRead::Known(used, size) => keep((used, Some(size))),
+        ContextRead::UsedOnly(used) => keep((used, None)),
         ContextRead::Unknown => {
             *last = None;
             None
@@ -98,12 +97,14 @@ pub trait Driver: Send + Sync {
     fn set_model(&self, _model: String) -> BoxFut<'_, Result<(), String>> {
         Box::pin(async { Err("這類工作者沒有原生的切換模型".to_string()) })
     }
-    /// 有人在等授權：重設「沒動靜」的計時
     fn touch(&self);
     fn start(&self) -> BoxFut<'_, Result<(), WorkerError>>;
-    /// timeout_ms：這麼久完全沒有動靜就中止；max_ms：一輪的總上限
     fn turn(&self, text: String, timeout_ms: u64, max_ms: u64) -> BoxFut<'_, Result<TurnResult, WorkerError>>;
     fn stop(&self);
+    fn interrupt(&self) -> bool {
+        self.stop();
+        false
+    }
 }
 
 #[derive(Clone)]
@@ -210,11 +211,14 @@ fn roster_status(admin_stopped: bool, health: Health, busy: bool) -> &'static st
 struct St {
     health: Health,
     health_reason: String,
-    last_context: Option<(String, (u64, u64))>,
+    last_context: Option<(String, ContextUsage)>,
     last_try_at: u64,
     starting: bool,
     running: bool,
+    held: bool,
     running_job: Option<Job>,
+    asides: aside::Asides,
+    not_asked: Vec<String>,
     queue: VecDeque<Job>,
     need_preamble: bool,
     stopping: bool,
@@ -264,6 +268,7 @@ pub struct Worker {
     i: WorkerInit,
     st: Mutex<St>,
     start_lock: tokio::sync::Mutex<()>,
+    halt: halt::Halt,
 }
 
 pub type WorkerHandle = Arc<Worker>;
@@ -286,7 +291,8 @@ impl Worker {
         let mut c = (*i.cfg).clone();
         c.permissions.sensitive = Some(Arc::new(roots));
         i.cfg = Arc::new(c);
-        let need = i.store.get(&i.cfg).is_empty();
+        let intro = Some(i.store.intro(&i.cfg)).filter(|t| !t.is_empty());
+        let need = intro.is_some() || i.store.get(&i.cfg).is_empty();
         Arc::new(Worker {
             st: Mutex::new(St {
                 health: Health::Ok,
@@ -294,17 +300,20 @@ impl Worker {
                 last_try_at: 0,
                 starting: false,
                 running: false,
+                held: false,
                 running_job: None,
+                asides: Default::default(),
                 queue: VecDeque::new(),
                 need_preamble: need,
                 stopping: false,
                 admin_stopped: false,
                 owner_notice_at: HashMap::new(),
                 turn_grant: HashSet::new(),
+                not_asked: vec![],
                 driver: None,
                 driver_gen: 0,
                 pending: None,
-                handover: None,
+                handover: intro,
                 start_error: String::new(),
                 model: i.cfg.model.clone(),
                 auth_retry_at: 0,
@@ -314,6 +323,7 @@ impl Worker {
             }),
             i,
             start_lock: tokio::sync::Mutex::new(()),
+            halt: Default::default(),
         })
     }
 
@@ -347,7 +357,7 @@ impl Worker {
     pub fn pid(&self) -> u32 {
         self.st.lock().unwrap().driver.as_ref().filter(|d| d.alive()).map_or(0, |d| d.pid())
     }
-    pub fn context_usage(&self) -> Option<(u64, u64)> {
+    pub fn context_usage(&self) -> Option<ContextUsage> {
         let stored = self.session_id();
         let mut s = self.st.lock().unwrap();
         let (sid, read) = match s.driver.as_ref().filter(|d| d.alive()) {
@@ -395,7 +405,10 @@ impl Worker {
         for t in &self.i.cfg.ask.notify {
             match t {
                 NotifyTo::Sender => {
-                    if let Some(j) = job.filter(|j| !j.sender_node.is_empty()) {
+                    let Some(j) = job else { continue };
+                    if j.room {
+                        out.push(Target::owner());
+                    } else if !j.sender_node.is_empty() {
                         out.push(Target { node: j.sender_node.clone(), agent: Some(j.sender_agent.clone()).filter(|a| !a.is_empty()) });
                     }
                 }
@@ -405,35 +418,52 @@ impl Worker {
         out
     }
 
-    fn send_notice(&self, t: &Target, body: String) {
-        (self.i.notify)(Notice { to_node: t.node.clone(), to_agent: t.agent.clone(), body, from_agent: self.i.cfg.name.clone() });
+    fn send_notice(&self, t: &Target, body: String) -> Arc<tokio::sync::Notify> {
+        let lost = Arc::new(tokio::sync::Notify::new());
+        (self.i.notify)(Notice { to_node: t.node.clone(), to_agent: t.agent.clone(), body, from_agent: self.i.cfg.name.clone(), lost: lost.clone() });
+        lost
     }
 
-    /// 問人。allow_all 會記到這一輪
-    async fn ask_human(self: &Arc<Self>, job: Option<&Job>, category: &str, summary: &str) -> Verdict {
+    fn not_asked(&self, job: Option<&Job>, summary: &str) -> Verdict {
+        if job.is_some_and(|j| j.room) {
+            self.st.lock().unwrap().not_asked.push(summary.to_string());
+        }
+        Verdict::Deny
+    }
+
+    async fn ask_human(self: &Arc<Self>, job: Option<&Job>, category: &str, summary: &str, detail: &str) -> Verdict {
         let name = self.i.cfg.name.clone();
         let targets = self.targets_for(job);
         if targets.is_empty() {
             self.log(format!("ask: 沒有可以問的人（信不是從節點來的、也沒設 ask.notify），拒絕：{summary}"));
-            return Verdict::Deny;
+            return self.not_asked(job, summary);
         }
-        // 回覆照固定編號鍵認是誰在等；同一個鍵有兩位以上在用時分不出來
         let Some(key) = self.i.cfg.key().filter(|k| !self.i.store.is_shared(k)) else {
             self.log(format!("ask: 這位工作者沒有自己的固定編號鍵，分不出回覆是給誰的，拒絕：{summary}"));
-            return Verdict::Deny;
+            return self.not_asked(job, summary);
         };
+        if job.is_some() && self.halt.is_pressed() {
+            return Verdict::Deny;
+        }
         let timeout = self.i.cfg.ask.timeout_ms;
         let (id, mut rx) = self.i.approvals.ask(&key, summary, targets.clone(), timeout);
-        let requester = job.filter(|j| !j.sender_node.is_empty()).map(|j| format!("{}/{}", j.sender_node, j.sender_agent)).unwrap_or_default();
-        let body = ask_text(&name, &id, summary, &requester, timeout);
+        let mut lost = tokio::task::JoinSet::new();
         for t in &targets {
-            self.send_notice(t, body.clone());
+            let gone = self.send_notice(t, ask_text(&name, &id, &format!("{summary}{detail}"), &requester_for(job, t), timeout));
+            lost.spawn(async move { gone.notified().await });
         }
         self.log(format!("等授權 {id}：{summary}"));
         let mut keep = tokio::time::interval_at(tokio::time::Instant::now() + std::time::Duration::from_millis(KEEPALIVE_MS), std::time::Duration::from_millis(KEEPALIVE_MS));
         let verdict = loop {
             tokio::select! {
                 v = &mut rx => break v.unwrap_or(Answer::Deny),
+                _ = lost.join_next(), if !lost.is_empty() => {
+                    if lost.is_empty() {
+                        self.i.approvals.finish(&id, Answer::Deny);
+                        self.log(format!("ask: 詢問 {id} 沒寄出去，拒絕：{summary}"));
+                        return self.not_asked(job, summary);
+                    }
+                }
                 _ = keep.tick() => { let d = self.st.lock().unwrap().driver.clone(); if let Some(d) = d { d.touch() } }
             }
         };
@@ -515,29 +545,21 @@ impl Worker {
         });
         self.st.lock().unwrap().pending = Some(d.clone());
         let r = d.start().await;
-        // 啟動期間被停止（停止時 pending 已被取走並停掉、或停止旗標還立著）：這支不指給 driver，以「被停止」結束
         let stopped = {
             let mut s = self.st.lock().unwrap();
             s.starting = false;
-            let ours = s.pending.as_ref().is_some_and(|p| Arc::ptr_eq(p, &d));
-            if ours {
-                s.pending = None;
+            s.pending = None;
+            let stopped = s.stopping || s.driver_gen != gen;
+            if !stopped && r.is_ok() {
+                s.driver = Some(d.clone());
             }
-            s.stopping || !ours
+            stopped
         };
         if stopped {
-            // 停止當下那一次停止，驅動的程序可能還沒開出來而成了空動作；
-            // 所以啟動完成後一律再停一次（重複停是安全的），不管 pending 是不是被停止那邊取走
             d.stop();
             return Err(WorkerError::new("stopped", "工作者被停止"));
         }
         r?;
-        {
-            let mut s = self.st.lock().unwrap();
-            if s.driver_gen == gen {
-                s.driver = Some(d.clone());
-            }
-        }
         if let Err(e) = self.i.events.send(EngineEvent::RosterChanged("acp")) {
             self.log(&format!("通知名單更新失敗：{e}"));
         }
@@ -628,7 +650,7 @@ impl Worker {
         };
         let name = &self.i.cfg.name;
         if unavailable {
-            let _ = self.i.events.send(EngineEvent::Fail(job.id, format!("{name} 工作者目前沒有在跑：{reason}")));
+            let _ = self.i.events.send(EngineEvent::Fail(job.id, self.down_text(&reason)));
             return;
         }
         if outstanding >= self.i.cfg.queue_max {
@@ -645,6 +667,7 @@ impl Worker {
         let (queued, d, starting) = {
             let mut s = self.st.lock().unwrap();
             s.stopping = true;
+            s.driver_gen += 1;
             (s.queue.drain(..).collect::<Vec<_>>(), s.driver.take(), s.pending.take())
         };
         self.cancel_approvals();
@@ -678,7 +701,18 @@ mod stop_during_start_tests;
 mod context_tests;
 
 mod fail_notice;
+pub use self::fail_notice::half_done;
+pub(in crate::bridge) use self::fail_notice::RECEIVED;
+pub(in crate::bridge::engines) use self::fail_notice::program_name;
+use self::fail_notice::requester_for;
 mod turn_run;
+mod halt;
+pub mod handoff;
 mod perm_guard;
+mod aside;
+pub use self::aside::OLD_TIMER;
 #[allow(unused_imports)]
 use self::perm_guard::{WorkerGuard};
+pub use self::perm_guard::{PLAN, PLAN_SUMMARY};
+#[cfg(test)]
+mod fail_notice_tests;

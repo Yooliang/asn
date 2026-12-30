@@ -135,3 +135,14 @@ fn 終端機包裝殼_很快結束會停住等按_Enter_跑久了直接關() {
     let (out, _) = run("sleep 2", 0);
     assert!(!out.contains("按 Enter"), "{out}");
 }
+
+#[test]
+fn _3052_每種圖形終端用它收得下的寫法() {
+    for (file, run) in [("gnome-terminal", "--"), ("konsole", "-e"), ("xfce4-terminal", "-x"), ("xterm", "-e")] {
+        let d = tempfile::tempdir().unwrap();
+        let p = script(d.path(), file, "exit 0");
+        let t = pick_terminal_in(&format!(":/nowhere:{}", d.path().display())).expect(file);
+        assert_eq!((t.binary, t.args_prefix, t.args_suffix), (p, vec![], vec![run.to_string(), "bash".into(), "-lc".into()]));
+    }
+    assert!(pick_terminal_in("").is_none());
+}

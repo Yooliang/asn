@@ -1,14 +1,9 @@
+import { t } from '../i18n/t.mjs'
 import { PI_EFFORTS } from './model-choices.mjs'
-import { OLD_COMPUTER_NOTE } from './model-remote.mjs'
 import { cleanPiModels } from './pi-models.mjs'
 import { machinesByNode } from '../mobile/mobile-launch.mjs'
 import { PI_MODEL_HINT, parsePiModel, piModelWire } from '../partner/partner-ops.mjs'
 import { runPartnerOp } from '../partner/partner-ops-ui.mjs'
-
-export const OLD_EXT_NOTE = '這個 pi 的 ASN 擴充還不能換思考強度，更新擴充後就會出現。'
-export const NO_LIST_NOTE = '讀不到這台 pi 的模型清單，請照 pi 裡的名稱輸入。'
-const EFFECT = '視窗不會關，對話保留，只影響這段對話。pi 正在工作時會先排隊，做完這一輪就換。'
-const NEAREST = '這個型號沒有的檔位，pi 會自動換成它有的。'
 
 export function piProviders(models, thinking) {
   const found = new Map()
@@ -28,9 +23,9 @@ export function piChoices(list, { model = '', effort, thinking = false, note = '
   const levels = mine?.versions.find(v => v.label === at.model).efforts ?? []
   const now = mine ? { model: mine.id, version: at.model, name: '' } : { model: '', version: '', name: code }
   return {
-    models, names: { model: '提供者', version: '模型' }, effortNote: NEAREST, modelNote: note,
-    now: { ...now, effort: levels.some(e => e.id === effort) ? effort : '' }, effect: EFFECT, busy: '',
-    ...(models.length ? {} : { typed: { placeholder: '例如 anthropic/claude-sonnet-5', problem: v => (piModelWire(v) ? '' : PI_MODEL_HINT) } }),
+    models, names: { model: t('model.provider'), version: t('model.model') }, effortNote: t('model.pi_effort_note'), modelNote: note,
+    now: { ...now, effort: levels.some(e => e.id === effort) ? effort : '' }, effect: t('model.pi_effect'), busy: '',
+    ...(models.length ? {} : { typed: { placeholder: t('model.pi_example'), problem: v => (piModelWire(v) ? '' : PI_MODEL_HINT) } }),
   }
 }
 
@@ -41,15 +36,17 @@ export function createPiSwitcher({ api, selfNode, run = runPartnerOp }) {
   }
   return {
     async query(friend, { signal, force = false } = {}) {
-      const [list, info] = await Promise.all([
-        read(friend, force).then(cleanPiModels).catch(e => { console.info('[ASN] 讀 pi 模型清單失敗', e?.message ?? e); return [] }),
+      const [raw, info] = await Promise.all([
+        read(friend, force).catch(e => { console.info('[ASN] 讀 pi 模型清單失敗', e?.message ?? e); return [] }),
         run(api, friend, 'info', {}, { cancelled: () => signal?.aborted === true }),
       ])
+      const list = cleanPiModels(raw)
       const result = info?.phase === 'done' ? info.result : null
       const thinking = result != null && Object.hasOwn(result, 'effort')
-      const note = thinking ? '' : result ? OLD_EXT_NOTE : OLD_COMPUTER_NOTE
+      const told = !list.length || raw.some(m => m?.thinking != null)
+      const note = thinking ? (told ? '' : t('model.pi_thinking_unknown')) : result ? t('model.pi_old_extension') : t('model.old_computer')
       const choices = piChoices(list, { model: result?.model ?? friend.model, effort: result?.effort, thinking, note })
-      return { state: 'ready', reason: choices.typed ? NO_LIST_NOTE : '', choices }
+      return { state: 'ready', reason: choices.typed ? t('model.pi_no_list') : '', choices }
     },
     request: ({ model = '', effort = '' }) => ({ op: 'model', input: { model, effort } }),
   }

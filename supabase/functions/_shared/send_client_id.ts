@@ -32,3 +32,8 @@ export async function sendWithClientId(
   if (r.error && rpcMissing(r.error)) return await sendWithPerson(rpc, args);
   return r;
 }
+
+export function clientIdArg(v: unknown): { p_client_id?: string } {
+  const c = parseClientId(v);
+  return c.ok && c.id ? { p_client_id: c.id } : {};
+}

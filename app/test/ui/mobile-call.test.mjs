@@ -220,8 +220,8 @@ test('寄信失敗：顯示原因，回到聽你說，不卡在等回覆', async
   const { call, native, c } = make({ send: async () => { throw new Error('連不上') } })
   await call.start([])
   native.emit({ t: 'result', text: '喂' }); await tick(); c.advance(300)
-  assert.match(call.state.note, /寄不出去：連不上/)
-  assert.equal(call.state.noteFail, true)
+  assert.equal(call.state.note, '連不上')
+  assert.equal(call.state.noteFail, false)
   assert.equal(call.state.phase, 'listening')
 })
 

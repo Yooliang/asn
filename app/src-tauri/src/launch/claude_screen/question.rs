@@ -103,13 +103,48 @@ pub(super) struct MultiQuestion {
     pub(super) top: usize,
     pub(super) bottom: usize,
     pub(super) free: usize,
+    pub(super) free_end: usize,
 }
 
-const MULTI_SUBMIT: &str = "Submit";
+const MULTI_SUBMITS: [&str; 2] = ["Submit", "Next"];
 
-fn multi_footer(line: &str) -> bool {
-    let t = line.trim();
-    t.starts_with("↑/↓ to navigate") && t.contains("esc to cancel") && (t.contains("space to toggle") || t.contains("enter to confirm") || t.contains("enter to select"))
+const ASK_HEADERS: [&str; 2] = ["Ask · ", "Ask  "];
+
+fn question_lines(lines: &[&str], end: usize) -> Option<(usize, usize, bool)> {
+    let text = |k: usize| !lines[k].trim().is_empty() && !is_rule(lines[k]);
+    let last = (0..end).rev().find(|&k| text(k))?;
+    let header = (0..last).rev().take_while(|&k| !is_rule(lines[k])).find(|&k| ASK_HEADERS.iter().any(|h| lines[k].trim_start().starts_with(h)));
+    let first = header.and_then(|h| (h + 1..=last).find(|&k| text(k))).unwrap_or(last);
+    Some((first, last, header.is_some()))
+}
+
+pub(super) fn without_bar(line: &str) -> &str {
+    line.trim_start().strip_prefix('│').map_or(line, |rest| rest.strip_prefix(' ').unwrap_or(rest))
+}
+
+const FOOTER_KEYS: [&str; 8] = [
+    "↑/↓ to navigate",
+    "←/→ to switch",
+    "space to toggle",
+    "enter to confirm",
+    "enter to select",
+    "enter to submit",
+    "ctrl+g to edit in",
+    "esc to cancel",
+];
+
+fn multi_footer(text: &str) -> bool {
+    let parts: Vec<&str> = text.split('·').map(str::trim).collect();
+    parts.len() >= 2 && parts.last() == Some(&"esc to cancel") && parts.iter().all(|p| FOOTER_KEYS.iter().any(|k| p.starts_with(k)))
+}
+
+fn multi_footer_at(lines: &[&str]) -> Option<usize> {
+    let last = lines.len().checked_sub(1)?;
+    if multi_footer(lines[last]) {
+        return Some(last);
+    }
+    let above = last.checked_sub(1)?;
+    multi_footer(&format!("{} {}", lines[above].trim(), lines[last].trim())).then_some(above)
 }
 
 pub(super) fn multi_question(lines: &[&str]) -> Option<MultiQuestion> {
@@ -118,14 +153,13 @@ pub(super) fn multi_question(lines: &[&str]) -> Option<MultiQuestion> {
         n -= 1;
     }
     let lines = &lines[..n];
-    if !multi_footer(lines.last()?) {
-        return None;
-    }
-    let footer_at = lines.len() - 1;
-    let tail = lines.get(footer_at.checked_sub(1)?)?.trim_start();
-    let has_submit = tail.strip_prefix(CURSOR).unwrap_or(tail).trim() == MULTI_SUBMIT;
+    let footer_at = multi_footer_at(lines)?;
+    let last = lines[..footer_at].iter().rposition(|l| !l.trim().is_empty())?;
+    let tail = lines[last].trim_start();
+    let word = tail.strip_prefix(CURSOR).unwrap_or(tail).trim();
+    let has_submit = MULTI_SUBMITS.contains(&word);
     let submit_cursor = has_submit && tail.starts_with(CURSOR);
-    let submit_at = if has_submit { footer_at - 1 } else { footer_at };
+    let submit_at = if has_submit { last } else { last + 1 };
     let num_col = |l: &str| {
         let t = l.trim_start();
         let t = t.strip_prefix(CURSOR).map_or(t, str::trim_start);
@@ -135,6 +169,7 @@ pub(super) fn multi_question(lines: &[&str]) -> Option<MultiQuestion> {
     let mut i = submit_at;
     let mut free_col = None;
     let mut free_at = 0;
+    let mut wrapped: Vec<&str> = Vec::new();
     let mut pending: Vec<&str> = Vec::new();
     while i > 0 {
         let line = lines[i - 1];
@@ -150,6 +185,9 @@ pub(super) fn multi_question(lines: &[&str]) -> Option<MultiQuestion> {
             }
             if rows.is_empty() {
                 free_at = i - 1;
+                if wrapped.iter().any(|l| l.len() - l.trim_start().len() <= col) {
+                    return None;
+                }
             }
             let mut label = label.to_string();
             for d in pending.drain(..).rev() {
@@ -160,7 +198,11 @@ pub(super) fn multi_question(lines: &[&str]) -> Option<MultiQuestion> {
             i -= 1;
             continue;
         }
-        let Some(col) = free_col else { return None };
+        let Some(col) = free_col else {
+            wrapped.push(line);
+            i -= 1;
+            continue;
+        };
         if line.len() - line.trim_start().len() > col {
             if rows.is_empty() {
                 return None;
@@ -178,8 +220,13 @@ pub(super) fn multi_question(lines: &[&str]) -> Option<MultiQuestion> {
     let question_at = i;
     let consecutive = rows.iter().enumerate().all(|(k, r)| r.0 == k as u32 + 1);
     let cursors = rows.iter().filter(|r| r.2).count() + usize::from(submit_cursor);
-    let (free_n, free_label, _) = rows.last()?.clone();
-    if rows.len() < 3 || !consecutive || cursors != 1 || !is_free_input_label(&free_label) || free_n > 8 {
+    let (free_n, free_label, on_free) = rows.last()?.clone();
+    if rows.len() < 3 || !consecutive || cursors != 1 || free_n > 8 {
+        return None;
+    }
+    let (q_at, q_last, asked) = question_lines(lines, question_at)?;
+    let typed = !wrapped.is_empty() || !is_free_input_label(&free_label);
+    if typed && !asked {
         return None;
     }
     let boxes = &rows[..rows.len() - 1];
@@ -187,21 +234,23 @@ pub(super) fn multi_question(lines: &[&str]) -> Option<MultiQuestion> {
     if boxes.iter().all(checked) != has_submit || (!has_submit && boxes.iter().any(|r| r.1.starts_with('['))) {
         return None;
     }
+    let question = lines[q_at..=q_last].iter().map(|l| without_bar(l).trim()).filter(|l| !l.is_empty()).collect::<Vec<_>>().join(" ");
     if !has_submit {
-        let on_free = rows.last().is_some_and(|r| r.2);
-        let kind = if on_free { ClaudeScreenKind::QuestionView } else { ClaudeScreenKind::Question };
+        let kind = if typed && on_free { ClaudeScreenKind::QuestionView } else { ClaudeScreenKind::Question };
         let options: Vec<ClaudeOption> = boxes.iter().map(|r| ClaudeOption { n: r.0, label: r.1.clone() }).collect();
         let cursor = rows.iter().position(|r| r.2)?;
-        let q_at = (0..question_at).rev().find(|&k| !lines[k].trim().is_empty() && !is_rule(lines[k]))?;
-        let screen = screen(kind, lines[q_at].trim(), options, cursor, None, None);
-        return Some(MultiQuestion { screen, top: q_at, bottom: submit_at - 1, free: free_at });
+        let screen = screen(kind, &question, options, cursor, None, None);
+        return Some(MultiQuestion { screen, top: q_at, bottom: submit_at - 1, free: free_at, free_end: submit_at });
     }
-    let q_at = (0..question_at).rev().find(|&k| !lines[k].trim().is_empty() && !is_rule(lines[k]))?;
-    let question = lines[q_at].trim();
     let submit_n = free_n + 1;
+    if typed {
+        let options: Vec<ClaudeOption> = boxes.iter().map(|r| ClaudeOption { n: r.0, label: r.1.clone() }).collect();
+        let screen = screen(ClaudeScreenKind::QuestionView, &question, options, 0, None, None);
+        return Some(MultiQuestion { screen, top: q_at, bottom: submit_at, free: free_at, free_end: submit_at });
+    }
     let mut options: Vec<ClaudeOption> = rows.iter().map(|r| ClaudeOption { n: r.0, label: r.1.clone() }).collect();
-    options.push(ClaudeOption { n: submit_n, label: MULTI_SUBMIT.to_string() });
+    options.push(ClaudeOption { n: submit_n, label: word.to_string() });
     let cursor = if submit_cursor { options.len() - 1 } else { rows.iter().position(|r| r.2)? };
-    let screen = ClaudeScreen { submit: Some(submit_n), ..screen(ClaudeScreenKind::Question, question, options, cursor, None, None) };
-    Some(MultiQuestion { screen, top: q_at, bottom: submit_at, free: free_at })
+    let screen = ClaudeScreen { submit: Some(submit_n), ..screen(ClaudeScreenKind::Question, &question, options, cursor, None, None) };
+    Some(MultiQuestion { screen, top: q_at, bottom: submit_at, free: free_at, free_end: submit_at })
 }

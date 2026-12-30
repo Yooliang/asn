@@ -166,6 +166,32 @@ mod tests {
         assert!(!report.contains("compact.is_some()"), "壓縮次數不知道的視窗也要上傳 token");
     }
 
+    #[test]
+    fn 守門_用量巡檢與回報不分有沒有畫面_8605() {
+        let read = |rel: &str| crate::settings::src_scan::strip_comments(&std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src").join(rel)).unwrap()).replace("\r\n", "\n");
+        let spots = [
+            ("lib.rs", "mod usage;"),
+            ("bridge/mod.rs", "pub mod usage_totals;"),
+            ("bridge/core.rs", "mod usage_tick;"),
+            ("bridge/core/tick_ops.rs", "self.usage_tick(now);"),
+            ("bridge/core/roster_upload.rs", "let usage = self.usage_report_rows(now);"),
+            ("bridge/engines/pi.rs", "fn usage_total("),
+            ("bridge/engines/pi.rs", "pub fn usage_totals("),
+            ("bridge/engines/pi.rs", "usage_totals::pi::set_totals("),
+            ("bridge/engines/codex.rs", "usage_totals::codex::set_rollouts("),
+            ("bridge/partner_ops/compact.rs", "usage_totals::publish_custom("),
+        ];
+        for (rel, needle) in spots {
+            let src = read(rel);
+            let at = src.find(needle).unwrap_or_else(|| panic!("{rel} 找不到 {needle}"));
+            let line_start = src[..at].rfind('\n').map_or(0, |i| i + 1);
+            let line_end = src[at..].find('\n').map_or(src.len(), |i| at + i);
+            let near: Vec<&str> = src[..line_start].lines().rev().filter(|l| !l.trim().is_empty()).take(2).chain(std::iter::once(&src[line_start..line_end])).collect();
+            assert!(near.iter().all(|l| !l.contains("\"gui\"")), "{rel} 的 {needle} 不能只在有畫面的版本編進去：{near:?}");
+        }
+        assert!(!read("bridge/core/roster_upload.rs").contains("let usage: Vec<serde_json::Value> = Vec::new();"), "夥伴同步的用量不能寫死成空清單");
+    }
+
     fn row(sid: &str) -> serde_json::Value {
         serde_json::to_value(crate::bridge::usage_totals::WindowRow { session_id: sid.into(), new_tokens: 10, output_tokens: 20, cache_read_tokens: 30, sub_tokens: 4, compact: Some(2), age_s: 5, custom_config: None, compact_none: false }).unwrap()
     }

@@ -26,11 +26,12 @@ test('#4365 右下角小視窗：每一種事件照訊息表出標題與內容�
       { kind: 'msg', friend, line: '在嗎' },
       { kind: 'nudge', friend },
       { kind: 'login', friend },
+      { kind: 'login', friend, others: 29 },
       { kind: 'context', friend, pct: 92 },
       { kind: 'msg', friend, digest: true, count: 5 },
     ]
     for (const n of events) assert.deepEqual(notifyToast(n, look).shown, ['F'], n.kind)
-    assert.deepEqual(calls.map(c => [c.title, c.line]), [['甲', '在嗎'], ['甲', '傳送了一個震動'], ['甲', '已經登入'], ['甲', '甲 的上下文已用 92%，快要壓縮了'], ['甲', '收到 5 封你不在時代收的信']])
+    assert.deepEqual(calls.map(c => [c.title, c.line]), [['甲', '在嗎'], ['甲', '傳送了一個震動'], ['甲', '已經登入'], ['甲', '和另外 29 位夥伴已經登入'], ['甲', '甲 的上下文已用 92%，快要壓縮了'], ['甲', '收到 5 封你不在時代收的信']])
     assert.deepEqual(calls[0], { cid: 'M1/p1', status: 'busy', hue: 10, dp: '甲', av: null, title: '甲', line: '在嗎' })
     notifyLaunchOk('小格', 'Gemini 4', { cid: '', status: 'online', hue: 1, dp: '小', av: null })
     assert.deepEqual([calls.at(-1).title, calls.at(-1).line, calls.at(-1).cid], ['「小格」在那台開好了', '型號：Gemini 4', ''])
@@ -72,7 +73,7 @@ test('#4365 右下角小視窗：表上的秒數和外殼自動關閉的時間�
   const rust = fs.readFileSync(path.join(APP, 'src-tauri/src/shell/wins.rs'), 'utf8')
   const ms = Number(rust.match(/const TOAST_MS: u64 = (\d+);/)?.[1])
   const rows = MESSAGES.filter(r => r.place.includes('F'))
-  assert.deepEqual(rows.map(r => r.key).sort(), ['context_near_full', 'digest_msgs', 'launch_ok', 'login_ok', 'new_msg', 'nudge_in_toast'])
+  assert.deepEqual(rows.map(r => r.key).sort(), ['context_near_full', 'digest_msgs', 'launch_ok', 'login_many', 'login_ok', 'new_msg', 'nudge_in_toast'])
   for (const r of rows) assert.equal(r.seconds * 1000, ms, r.key)
 })
 
