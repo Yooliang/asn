@@ -12,20 +12,30 @@ pub fn partner_launch_local(_node: &str, work_dir: &Path, data_dir: &Path, req: 
     if req.profile.is_empty() || req.name.is_empty() || req.cwd.is_empty() {
         return Err("請填寫模型、名字與工作資料夾".into());
     }
-    let mut config = load_launch_config()?;
+    let env = crate::bridge::launcher::SystemEnv::new(data_dir.to_path_buf());
+    launch_here(load_launch_config()?, &env, work_dir, data_dir, req)
+}
+
+pub(crate) fn launch_here(mut config: super::config::LaunchConfig, env: &dyn crate::bridge::launcher::LaunchEnv, work_dir: &Path, data_dir: &Path, req: LocalLaunchReq) -> Result<Value, String> {
     super::remote_control::apply(&mut config, super::remote_control::pref_on(data_dir));
     super::cwds::grant_local_cwd(&mut config, &req.cwd, &crate::identity::home_dir(), data_dir)?;
+    let on_term = crate::bridge::launcher::remote_term_tool(&req.profile);
     let mut launch_req = LaunchReq {
-        profile: &req.profile,
+        profile: match on_term {
+            Some(tool) => crate::bridge::launcher::term_config_key(tool),
+            None => &req.profile,
+        },
         name: &req.name,
         cwd: req.cwd.clone(),
     };
     check_launch(&config, &mut launch_req, &[], now_ms())?;
-    let prof = config.profiles.get(&req.profile).ok_or_else(|| "沒有這個啟動設定".to_string())?;
-    // 經 pi 指定提供者與模型：只有 pi 的 profile 收；名稱不合法或只給一個就直接報錯
+    let prof = config.profiles.get(launch_req.profile).ok_or_else(|| "沒有這個啟動設定".to_string())?;
     let pi_model_args = super::pi_models::model_args(&req.pi_provider, &req.pi_model)?;
     if !pi_model_args.is_empty() && prof.engine != "pi" {
         return Err("只有經 pi 開的夥伴能指定提供者與模型".into());
+    }
+    if let Some(tool) = on_term {
+        return open_on_term(env, &config, tool, &req, &launch_req.cwd);
     }
     let model_plan = launch_model_plan(prof.engine.as_str(), prof.mode == LaunchMode::Background, &req.model)?;
     if model_plan != ModelPlan::None && !pi_model_args.is_empty() {
@@ -90,10 +100,9 @@ pub fn partner_launch_local(_node: &str, work_dir: &Path, data_dir: &Path, req: 
         _ => None,
     };
     super::codex_open::apply_codex_open_real(&mut args, &command, prof.engine.as_str(), &req.name, &launch_req.cwd, codex_model)?;
-    // 同一個手填的名字剛被別條路開了、視窗還沒上線：不開第二個（登記見 opening.rs；新夥伴還沒有代號，只能比手填的名字）
     let typed = super::opening::Opener::Typed(req.name.clone());
     if !super::opening::claim("", typed.clone()) {
-        return Err(format!("{}，請稍候幾秒再看名單", super::opening::BUSY));
+        return Err(opening_busy());
     }
     let opened = match start_window_noted(&req.name, &command, &args, &cwd, false) {
         Ok(o) => o,
@@ -114,6 +123,32 @@ pub fn partner_launch_local(_node: &str, work_dir: &Path, data_dir: &Path, req: 
         out["note"] = json!(n);
     }
     Ok(out)
+}
+
+fn open_on_term(env: &dyn crate::bridge::launcher::LaunchEnv, config: &super::config::LaunchConfig, tool: &str, req: &LocalLaunchReq, cwd: &str) -> Result<Value, String> {
+    if !req.first_message.trim().is_empty() {
+        return Err(crate::bridge::launcher::TERM_EXTRA.into());
+    }
+    if super::awaiting::real_holds_name(&req.name, false) {
+        return Err(super::awaiting::name_taken_msg(&req.name));
+    }
+    if !env.term_cli_found(config, tool) {
+        return Err(crate::bridge::launcher::cli_not_found(tool));
+    }
+    let model = crate::bridge::launcher::term_model(env, tool, Some(req.model.trim()).filter(|m| !m.is_empty()))?;
+    let typed = super::opening::Opener::Typed(req.name.clone());
+    if !super::opening::claim("", typed.clone()) {
+        return Err(opening_busy());
+    }
+    let opened = env.start_term(config, tool, &req.name, cwd, model.as_deref());
+    if opened.is_err() {
+        super::opening::release("", typed);
+    }
+    Ok(json!({ "ok": true, "mode": "term", "term": opened?, "resumed": false, "in_term_service": true }))
+}
+
+fn opening_busy() -> String {
+    format!("{}，請稍候幾秒再看名單", super::opening::BUSY)
 }
 
 pub(crate) fn existing_partner_reply(live: Option<u32>, bring: impl FnOnce() -> Value) -> Option<Value> {

@@ -2,24 +2,48 @@ use super::*;
 use crate::env_table::EnvVars;
 use crate::vendor_adapter;
 
+pub trait StartWith {
+    fn config(&self) -> &LaunchConfig;
+    fn model(&self) -> Option<&str> {
+        None
+    }
+}
+
+impl StartWith for LaunchConfig {
+    fn config(&self) -> &LaunchConfig {
+        self
+    }
+}
+
+pub(super) struct WithModel<'a>(pub &'a LaunchConfig, pub Option<&'a str>);
+
+impl StartWith for WithModel<'_> {
+    fn config(&self) -> &LaunchConfig {
+        self.0
+    }
+    fn model(&self) -> Option<&str> {
+        self.1
+    }
+}
+
 impl<R: Runner, F: Fs> TermService<R, F> {
-    pub fn start(&self, profile: &str, cwd: &str, config: &LaunchConfig) -> Result<String, String> {
+    pub fn start(&self, profile: &str, cwd: &str, with: &dyn StartWith) -> Result<String, String> {
         if let Some(e) = super::win_term::panel_error(self.panel_service) {
             return Err(e.into());
         }
+        let config = with.config();
         let command = resolve_command(profile, config)?;
         let cwd = authorize_cwd(config, cwd)?;
         let command = crate::agent_setup::agy_install::launchable(command.as_ref())?.to_string_lossy().into_owned();
-        let argv = self.argv_for(profile, command);
+        let argv = self.argv_for(profile, command, with.model())?;
         self.open(profile, cwd, &argv, None, &OpenExtra::default()).map(|(id, _)| id)
     }
 
-    /// 設定開 agy 時另外帶的參數（只對 agy；grok 不帶）
     pub fn set_agy_args(&mut self, f: AgyArgs) {
         self.agy_args = Some(f);
     }
 
-    pub(super) fn argv_for(&self, profile: &str, command: String) -> Vec<String> {
+    pub(super) fn argv_for(&self, profile: &str, command: String, model: Option<&str>) -> Result<Vec<String>, String> {
         let mut argv = vec![command];
         if let (Some(vendor), Some(f)) = (vendor_adapter::for_asn_terminal(profile), &self.agy_args) {
             let extra = vendor.terminal_args(f());
@@ -27,12 +51,15 @@ impl<R: Runner, F: Fs> TermService<R, F> {
                 argv.extend(extra);
             }
         }
-        argv
+        if let Some(m) = model {
+            if !crate::model_id::valid_model_id(m) {
+                return Err(crate::launch::local::MODEL_BAD.into());
+            }
+            argv.extend(vendor_adapter::for_asn_terminal(profile).ok_or(crate::bridge::launcher::MODEL_TERM)?.terminal_model(m));
+        }
+        Ok(argv)
     }
 
-    /// 經 pi 開在 ASN 自帶的終端（#475）。指令與參數由呼叫端照本機 pi 的啟動設定組好（build_spawn_spec＋pi::plan，跟原生主控台同一份），
-    /// 資料夾也由呼叫端照開新夥伴的規則驗過；這裡只再確認「執行的真的是 pi」、資料夾存在。
-    /// env＝已照 child_env 濾掉金鑰類變數的環境，GUI 與 pi 只拿到這些（不繼承 ASN 自己的環境）。回（終端編號, GUI 的程序編號）
     pub fn start_pi(&self, cwd: &Path, argv: &[String], env: &EnvVars) -> Result<(String, u32), String> {
         self.start_pi_staged(cwd, argv, env).map_err(|e| match e {
             super::win_term::WinOpenError::NotStarted(m) | super::win_term::WinOpenError::Started(m) | super::win_term::WinOpenError::Exited(m) | super::win_term::WinOpenError::Parked(m) => m,
@@ -427,3 +454,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         None
     }
 }
+
+#[cfg(test)]
+#[path = "on_model_tests.rs"]
+mod on_model_tests;

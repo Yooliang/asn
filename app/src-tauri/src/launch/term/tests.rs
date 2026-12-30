@@ -101,7 +101,7 @@ pub(super) struct FakeRunner {
     pub(super) inner: Rc<FakeInner>,
 }
 impl FakeRunner {
-    fn args(&self) -> Vec<Vec<String>> {
+    pub(super) fn args(&self) -> Vec<Vec<String>> {
         self.inner.calls.borrow().iter().map(|(a, _)| a.clone()).collect()
     }
     pub(super) fn killed(&self) -> Vec<u32> {

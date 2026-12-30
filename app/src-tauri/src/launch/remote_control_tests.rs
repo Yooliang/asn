@@ -189,7 +189,7 @@ fn _2426_遠端開窗與喚醒用的設定_照帳號的開關() {
 #[test]
 fn _2426_守門_開新夥伴與開機接回都照開關() {
     let local = crate::settings::src_scan::module_source("launch/local.rs");
-    let at = local.find("pub fn partner_launch_local(").expect("有開新夥伴的入口");
+    let at = local.find("pub(crate) fn launch_here(").expect("有開新夥伴的入口");
     assert!(local[at..at + 600].contains("super::remote_control::apply(&mut config, super::remote_control::pref_on(data_dir));"));
     let resume = crate::settings::src_scan::module_source("launch/auto_resume.rs");
     let at = resume.find("    fn launch(&self, e: &KnownEntry)").expect("有開機接回的開窗");

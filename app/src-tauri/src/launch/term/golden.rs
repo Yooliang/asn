@@ -347,7 +347,7 @@ fn 執行檔參數組合_agy_額外參數只認_settings_一組() {
                 let e: Vec<String> = e.iter().map(|s| s.to_string()).collect();
                 svc.set_agy_args(Box::new(move || e.clone()));
             }
-            out.insert(format!("{profile:?} / {label}"), svc.argv_for(profile, "C:/bin/x.exe".into()));
+            out.insert(format!("{profile:?} / {label}"), svc.argv_for(profile, "C:/bin/x.exe".into(), None).unwrap());
         }
     }
     golden!("term/argv_for.json", &to_golden(&out));

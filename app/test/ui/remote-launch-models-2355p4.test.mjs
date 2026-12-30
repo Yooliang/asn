@@ -63,8 +63,8 @@ test('#1917 哪幾家能選由那台說了算：舊版沒回這一項只當 Clau
   }
 })
 
-test('不出下拉的：asn終端、經 pi、Codex、Grok 都沒有型號下拉也沒有說明；沒寫 engine 的自訂設定說明原因', () => {
-  for (const [r, run] of [[row('gemini'), 'term'], [row('claude'), 'pi'], [row('gemini'), 'pi'], [row('codex'), 'term'], [row('grok'), 'acp']]) {
+test('不出下拉的：經 pi、Codex、Grok 都沒有型號下拉也沒有說明；沒寫 engine 的自訂設定說明原因', () => {
+  for (const [r, run] of [[row('claude'), 'pi'], [row('gemini'), 'pi'], [row('codex'), 'term'], [row('grok'), 'acp']]) {
     const c = remoteLaunchModelChoice(launcher(), r, run)
     assert.equal(c.show, false, `${r.id}/${run}`); assert.equal(c.note, '', `${r.id}/${run}`)
   }
@@ -117,7 +117,7 @@ test('buildLaunchRequest：背景 Gemini、Claude 視窗帶 model；asn終端與
   const claude = buildLaunchRequest({ ...F, profile: 'claude' }, { run: 'term', row: row('claude'), launcher: l, model: 'opus' })
   assert.deepEqual({ p: claude.profile, m: claude.model }, { p: 'claude', m: 'opus' })
   const term = buildLaunchRequest(F, { run: 'term', row: row('gemini'), launcher: l, model: 'gemini-4-argon-high' })
-  assert.equal(term.profile, 'gemini-term'); assert.equal('model' in term, false, 'asn終端不帶（電腦端會拒絕）')
+  assert.equal(term.profile, 'gemini-term'); assert.equal('model' in term, false, '那台沒說終端收型號，就不帶')
   for (const none of ['', undefined, null]) assert.equal('model' in buildLaunchRequest(F, { run: 'acp', row: row('gemini'), launcher: l, model: none }), false, String(none))
   assert.equal('model' in buildLaunchRequest(F, { run: 'acp', row: row('gemini'), launcher: l, model: 'a b' }), false, '格式不合的不送')
   // 經 pi：model 與 pi_provider／pi_model 不並存（後台會 bad_model）。用一份確定能成功的 pi 資料（Claude 在那台 pi 有 anthropic 的模型）

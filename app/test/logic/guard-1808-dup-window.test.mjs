@@ -22,7 +22,8 @@ test('#1352 守門：共用「正在開」登記——對話編號與夥伴代�
 // 先去掉 Rust 註解再找（註解裡寫的不算數），失敗分支用大括號配對取出（不靠縮排或長度）。
 // fail＝開窗失敗那個分支的開頭；afterOpen＝該分支寫在開窗呼叫之後（遠端喚醒是把開窗呼叫寫在 if let Err 條件裡，所以不是）
 const OPEN_ENTRIES = [
-  { file: 'launch/local.rs', sig: 'pub fn partner_launch_local(', claim: 'opening::claim(', release: 'opening::release(', open: 'start_window_noted(', fail: /Err\(e\) => \{/, afterOpen: true },
+  { file: 'launch/local.rs', sig: 'fn open_on_term(', claim: 'opening::claim(', release: 'opening::release(', open: 'env.start_term(', fail: /if opened\.is_err\(\) \{/, afterOpen: true },
+  { file: 'launch/local.rs', sig: 'pub(crate) fn launch_here(', claim: 'opening::claim(', release: 'opening::release(', open: 'start_window_noted(', fail: /Err\(e\) => \{/, afterOpen: true },
   { file: 'launch/local.rs', sig: 'pub fn start_resumed_window(', claim: 'opening::claim(', release: 'opening::release(', open: 'start_window(', fail: /if opened\.is_err\(\) \{/, afterOpen: true },
   { file: 'bridge/partner_ops/resume_ops.rs', sig: 'fn resume(&self, op: &Op)', claim: 'self.env.claim_opening(sid, &partner)', release: 'self.env.release_opening(sid, &partner)', open: 'self.env.launch(&plan)', fail: /if let Err\(e\) = self\.env\.launch\(&plan\) \{/, afterOpen: false },
 ]

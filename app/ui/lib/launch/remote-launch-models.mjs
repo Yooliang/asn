@@ -1,5 +1,5 @@
 import { NONE_TEXT, PENDING_TEXT } from './remote-models.mjs'
-import { CLAUDE_ALIAS_MODELS, launchModelChoices } from './model-catalog.mjs'
+import { CLAUDE_ALIAS_MODELS, launchModelChoices, termProfileOf } from './model-catalog.mjs'
 import { t } from '../i18n/t.mjs'
 import { localProfileEngine } from '../partner/partner-launch-ui.mjs'
 
@@ -11,7 +11,8 @@ export const remoteModelVendors = launcher => {
 }
 
 export function remoteLaunchModelChoice(launcher, row, run) {
-  const taken = remoteModelVendors(launcher).includes(row?.id)
+  const asked = run === 'term' ? termProfileOf(row).replace('-', '') || row?.id : row?.id
+  const taken = remoteModelVendors(launcher).includes(asked)
   const c = launchModelChoices(row?.id, run, { engine: localProfileEngine(row?.profileId, launcher), remote: !taken })
   return !c.show || taken ? c : { show: false, kind: '', vendor: '', models: [], note: Array.isArray(launcher?.launch_model_vendors) ? t('launch.model_not_taken') : NONE_TEXT }
 }

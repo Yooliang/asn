@@ -99,8 +99,7 @@ pub trait LaunchEnv: Send + Sync {
         false
     }
     fn close_unmatched(&self, _session: &str, _paired: &dyn Fn(&str) -> bool) -> Unmatched { crate::launch::awaiting::no_service() }
-    /// 在 asn終端開 agy／grok，回終端編號。只收 tool、name、cwd，指令來自本機設定；config 的資料夾白名單是遠端設定的，不替資料夾補授權
-    fn start_term(&self, _config: &LaunchConfig, _tool: &str, _name: &str, _cwd: &str) -> Result<String, String> {
+    fn start_term(&self, _config: &LaunchConfig, _tool: &str, _name: &str, _cwd: &str, _model: Option<&str>) -> Result<String, String> {
         Err("這台電腦不能開 asn終端".into())
     }
 }
@@ -113,7 +112,9 @@ pub fn remote_term_tool(id: &str) -> Option<&'static str> {
     TERM_PROFILES.iter().find(|r| r.0 == id).map(|r| r.2)
 }
 
-fn term_config_key(tool: &str) -> &'static str {
+pub(crate) fn cli_not_found(tool: &str) -> String { format!("這台電腦找不到 {tool}") }
+
+pub(crate) fn term_config_key(tool: &str) -> &'static str {
     TERM_PROFILES.iter().find(|r| r.2 == tool).map(|r| r.3).unwrap_or("")
 }
 
@@ -331,15 +332,15 @@ impl LaunchEnv for SystemEnv {
         crate::launch::term::cli_detectable(config, tool)
     }
     fn close_unmatched(&self, session: &str, paired: &dyn Fn(&str) -> bool) -> Unmatched { crate::launch::awaiting::close_unmatched_here(session, paired) }
-    fn start_term(&self, config: &LaunchConfig, tool: &str, name: &str, cwd: &str) -> Result<String, String> {
+    fn start_term(&self, config: &LaunchConfig, tool: &str, name: &str, cwd: &str, model: Option<&str>) -> Result<String, String> {
         #[cfg(term_host)]
         {
             let terms = crate::launch::term::global().ok_or_else(|| "終端服務還沒準備好".to_string())?;
-            crate::launch::term::start_remote(&terms, tool, name, cwd, config)
+            crate::launch::term::start_remote(&terms, tool, name, cwd, config, model)
         }
         #[cfg(not(term_host))]
         {
-            let _ = (config, tool, name, cwd);
+            let _ = (config, tool, name, cwd, model);
             Err("這個版本沒有 asn終端".into())
         }
     }
@@ -443,6 +444,7 @@ impl Launcher {
                         if let Some(a) = s["profiles"].as_array_mut() {
                             a.push(json!({ "id": id, "label": label, "engine": tool, "mode": "term" }));
                         }
+                        on_term::say_model(&mut s, id, tool);
                     }
                 }
                 s
@@ -539,7 +541,7 @@ impl Launcher {
             return Err(TERM_NO_SERVICE.into());
         }
         if !self.env.term_cli_found(cfg, tool) {
-            return Err(format!("這台電腦找不到 {tool}"));
+            return Err(cli_not_found(tool));
         }
         Ok(())
     }
@@ -687,21 +689,17 @@ impl Launcher {
         });
     }
 
-    /// asn終端（gemini-term／grok-term）：不信任摘要，執行前重驗三個條件，再走和視窗同一套的名字／重名／白名單／每小時上限驗證。
-    /// 遠端只能給 profile、名稱、資料夾；帶了模型或第一句話就拒絕。開成功就回 ok（終端不會登記成收發室視窗，沒有東西可等）
     async fn begin_term(self: &Arc<Self>, l: Value, tool: &'static str, cfg: LaunchConfig, names: Vec<String>) {
         let present = |k: &str| l.get(k).is_some_and(|v| !v.is_null() && v.as_str().is_none_or(|x| !x.trim().is_empty()));
         if present("pi_provider") || present("pi_model") || present("first_message") {
             return self.report(&l, "failed", TERM_EXTRA).await;
         }
-        // 指定型號：asn終端沒有型號入口，一律拒絕（不管格式合不合格、也不管是不是空字串）
-        if l.get("model").is_some_and(|v| !v.is_null()) {
-            return self.report(&l, "failed", MODEL_TERM).await;
-        }
-        let (me0, cfg0) = (self.clone(), cfg.clone());
-        if let Err(why) = tokio::task::spawn_blocking(move || me0.term_gate(&cfg0, tool)).await.map_err(|e| format!("背景工作失敗：{e}")).and_then(|r| r) {
-            return self.report(&l, "failed", &why).await;
-        }
+        let (me0, cfg0, l0) = (self.clone(), cfg.clone(), l.clone());
+        let checked = move || me0.term_gate(&cfg0, tool).and_then(|_| term_model(&*me0.env, tool, remote_model_field(&l0)?.as_deref()));
+        let model = match tokio::task::spawn_blocking(checked).await.map_err(|e| format!("背景工作失敗：{e}")).and_then(|r| r) {
+            Ok(m) => m,
+            Err(why) => return self.report(&l, "failed", &why).await,
+        };
         let cwd = match self.verify(&cfg, &l, &names, Some(term_config_key(tool))) {
             Ok(c) => c,
             Err(why) => return self.report(&l, "failed", &why).await,
@@ -712,13 +710,13 @@ impl Launcher {
         self.write_history(&h);
         let lower = name.to_lowercase();
         self.inflight.lock().unwrap().insert(lower.clone());
-        let (env, n2) = (self.env.clone(), name.clone());
-        let started = tokio::task::spawn_blocking(move || env.start_term(&cfg, tool, &n2, &cwd)).await.map_err(|e| format!("背景工作失敗：{e}")).and_then(|r| r);
+        let (env, n2, m2) = (self.env.clone(), name.clone(), model.clone());
+        let started = tokio::task::spawn_blocking(move || env.start_term(&cfg, tool, &n2, &cwd, m2.as_deref())).await.map_err(|e| format!("背景工作失敗：{e}")).and_then(|r| r);
         self.inflight.lock().unwrap().remove(&lower);
         match started {
             Ok(id) => {
                 self.record(&l, "spawned", &format!("term={id}"));
-                self.report(&l, "ok", &format!("{name} 已在 asn終端開啟")).await;
+                self.report_used(&l, "ok", &format!("{name} 已在 asn終端開啟"), model.as_deref()).await;
             }
             Err(e) => self.report(&l, "failed", &format!("開不起來：{e}")).await,
         }
@@ -787,12 +785,14 @@ mod self_verify;
 mod remember;
 mod hints;
 mod remote_model;
+mod on_term;
+pub(crate) use on_term::term_model;
 mod report;
 mod stuck;
 #[allow(unused_imports)]
 pub use self::hints::{headless_closed_reason, headless_hint, setup_error, HEADLESS_NO_CONFIG, AGY_LIST_UNREADABLE, HEADLESS_CLOSED_NO_CONSENT, HEADLESS_CLOSED_NO_CWD, CLOSED_INBOX_MODE, CLOSED_RESPOND_MODE, HEADLESS_NO_TERM, BG_HINT, CLOSED_NO_CONSENT, CLOSED_NO_CWD, CLOSED_NO_PROFILE, MODEL_BG_FORMAT, MODEL_BG_UNSUPPORTED, MODEL_TERM, MODEL_WITH_PI, NO_CONFIG, NO_CWD, NO_REMOTE_PROFILE, PI_HINT, TERM_EXTRA, TERM_NO_CONSENT, TERM_NO_SERVICE, TRUST_HINT, BG_CONFIRM_MS, WINDOW_CONFIRM_MS};
 #[allow(unused_imports)]
-use self::remote_model::{bg_model_valid, remote_model_vendors};
+use self::remote_model::{agy_not_listed, bg_model_valid, remote_model_vendors};
 #[allow(unused_imports)]
 pub use self::remote_model::{RemoteModel, confirmed_bg_model, remote_model_field, remote_model_plan};
 

@@ -163,6 +163,7 @@ pi 自己另外登入，看不出登入的是哪個帳號。所以這一家只�
 
 - 舊版電腦沒有這一項，當成只有 Claude、Gemini 能選；連選型號都不收的更舊版本，寫「那台電腦的 ASN 版本較舊，不能選型號，請先更新」。
 - 新的一家做好收型號之後，把自己的代號加進 `app/src-tauri/src/bridge/launcher/remote_model.rs` 的 `REMOTE_MODEL_VENDORS`，再到 `app/ui/lib/launch/model-catalog.mjs` 的 `LAUNCH_MODEL_RUN` 寫它是哪一種開法。測試會真的送一個型號進去，回報說能選卻不收，或收了沒回報，都會紅。
+- 同一家開在 ASN 終端也收型號的，另外回報一個字：終端代號去掉橫線，例如 `gemini-term` 回報 `geminiterm`（後台這一欄只收純英文字母）。那台現在開得了那一家的終端才回報；沒回報，畫面就不帶型號（#8957）。
 - 畫面判斷只問 `app/ui/lib/launch/remote-launch-models.mjs` 的 `remoteModelVendors`。
 
 ## 額度的兩種形狀

@@ -27,6 +27,10 @@ impl VendorAdapter for Agy {
         }
     }
 
+    fn terminal_model(&self, model: &str) -> Vec<String> {
+        vec!["--model".to_string(), model.to_string()]
+    }
+
     fn remote_background(&self) -> bool {
         true
     }

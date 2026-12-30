@@ -18,9 +18,9 @@ pub const PI_HINT: &str = "pi 視窗已開，但 60 秒內沒出現在名單上�
 
 pub const BG_HINT: &str = "背景夥伴已排入，但 30 秒內還沒開出來：請確認這台電腦的 ASN 還在執行；稍後會自動補上結果";
 
-pub const TERM_EXTRA: &str = "asn終端只收名稱與資料夾，不支援指定模型或第一句話";
+pub const TERM_EXTRA: &str = "開在 asn終端還不能帶第一句話，也不能指定 pi 的提供者與模型";
 
-pub const MODEL_TERM: &str = "asn終端不能指定型號，請不要選型號再開一次";
+pub const MODEL_TERM: &str = "Grok 開在 asn終端目前不能指定型號，請不要選型號再開一次";
 
 pub const MODEL_WITH_PI: &str = "經 pi 開的夥伴請用 pi 的提供者與模型，不能另外指定型號";
 

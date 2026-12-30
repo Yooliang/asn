@@ -1,4 +1,4 @@
-use super::*; mod headless_2863; mod stuck_3786; mod late_3815; mod late_restart_7378; mod self_verify_3816; mod claude_same_2498; mod from_note_4404; mod card_cmd_7497; mod take_again_8683;
+use super::*; mod headless_2863; mod stuck_3786; mod late_3815; mod late_restart_7378; mod self_verify_3816; mod claude_same_2498; mod from_note_4404; mod card_cmd_7497; mod take_again_8683; mod on_term_8957;
 use crate::nowin::NoWindow;
 use crate::bridge::launcher::{self, LaunchEnv, Launched, Launcher};
 use crate::bridge::rooms::{room_uuid, ROOM_HINT};
@@ -589,14 +589,13 @@ struct FakeEnv {
     agy_list: Option<Vec<String>>,
     /// 設定裡多放一個沒寫 engine 的自訂視窗設定（id＝custom）
     blank_engine: bool,
-    /// asn終端（#931）：設定裡放 gemini／grok；同意、終端服務、CLI 偵測三個條件可隨時切換；start_term 收到的（工具, 名稱, 資料夾）
     term_profiles: bool, windowless: bool,   // windowless＝沒有視窗版（#2863 3c）
     term_consent: std::sync::atomic::AtomicBool,
     term_active: std::sync::atomic::AtomicBool,
     term_cli: std::sync::atomic::AtomicBool,
     term_fail: bool,
     term_started: Mutex<Vec<(String, String, String)>>,
-    /// 讀畫面對各名字判斷的畫面代號（逾時訊息用）
+    term_models: Mutex<Vec<Option<String>>>,
     screens: Mutex<Vec<(String, &'static str)>>,
 }
 impl FakeEnv {
@@ -631,6 +630,7 @@ impl FakeEnv {
             term_cli: std::sync::atomic::AtomicBool::new(false),
             term_fail: false,
             term_started: Mutex::new(vec![]),
+            term_models: Mutex::new(vec![]),
             screens: Mutex::new(vec![]),
         })
     }
@@ -678,7 +678,8 @@ impl LaunchEnv for FakeEnv {
     fn term_cli_found(&self, _config: &LaunchConfig, _tool: &str) -> bool {
         self.term_cli.load(std::sync::atomic::Ordering::SeqCst)
     }
-    fn start_term(&self, _config: &LaunchConfig, tool: &str, name: &str, cwd: &str) -> Result<String, String> {
+    fn start_term(&self, _config: &LaunchConfig, tool: &str, name: &str, cwd: &str, model: Option<&str>) -> Result<String, String> {
+        self.term_models.lock().unwrap().push(model.map(String::from));
         self.term_started.lock().unwrap().push((tool.into(), name.into(), cwd.into()));
         if self.term_fail {
             return Err("WezTerm 開不起來".into());
@@ -965,18 +966,17 @@ async fn 遠端開終端_終端開不起來回報_failed_並留紀錄() {
 }
 
 #[test]
-fn 守門_遠端終端路徑不碰本機授權與本機開窗入口_start_term_只收工具_名稱_資料夾() {
+fn 守門_遠端終端路徑不碰本機授權與本機開窗入口_start_term_只收工具_名稱_資料夾_型號() {
     let launcher_src = &crate::settings::src_scan::prod_source(crate::settings::src_scan::module_source("bridge/launcher.rs"));
     assert!(!launcher_src.contains("grant_local_cwd"), "遠端不能替資料夾補授權");
-    assert!(launcher_src.contains("fn start_term(&self, _config: &LaunchConfig, _tool: &str, _name: &str, _cwd: &str) -> Result<String, String>"), "start_term 只收 config、tool、name、cwd");
-    assert!(launcher_src.contains("fn start_term(&self, config: &LaunchConfig, tool: &str, name: &str, cwd: &str) -> Result<String, String>"));
+    assert!(launcher_src.contains("fn start_term(&self, _config: &LaunchConfig, _tool: &str, _name: &str, _cwd: &str, _model: Option<&str>) -> Result<String, String>"), "start_term 只收 config、tool、name、cwd、model");
+    assert!(launcher_src.contains("fn start_term(&self, config: &LaunchConfig, tool: &str, name: &str, cwd: &str, model: Option<&str>) -> Result<String, String>"));
     let term_src = crate::settings::src_scan::module_source("launch/term.rs");
     let body = term_src.split("pub fn start_remote(").nth(1).unwrap().split("\n}").next().unwrap();
     assert!(!body.contains("grant_local_cwd"), "{body}");
-    assert!(body.contains("terms.start(tool, cwd, config)"), "只把 tool、cwd、設定交給 TermService::start");
-    // begin_term 開終端只呼叫 env.start_term，不碰 env.start／enqueue_background
+    assert!(body.contains("terms.start(tool, cwd, &super::open::WithModel(config, model))"), "只把 tool、cwd、設定、型號交給 TermService::start");
     let bt = launcher_src.split("async fn begin_term(").nth(1).unwrap().split("async fn wait_for_background(").next().unwrap();
-    assert!(bt.contains("env.start_term(&cfg, tool, &n2, &cwd)") && !bt.contains("env.start(") && !bt.contains("enqueue_background"));
+    assert!(bt.contains("env.start_term(&cfg, tool, &n2, &cwd, m2.as_deref())") && !bt.contains("env.start(") && !bt.contains("enqueue_background"));
 }
 
 #[tokio::test]
@@ -1724,27 +1724,6 @@ async fn 遠端指定型號_用不上一律明確回_failed_不開窗不排佇�
     l.h.core.pull("bell", T0).await;
     assert_eq!(results(&l.h)[0]["detail"], launcher::AGY_LIST_UNREADABLE);
     assert!(l.env.enqueued.lock().unwrap().is_empty() && !models_file(&l.h).exists());
-}
-
-#[tokio::test]
-async fn 遠端指定型號_asn終端一律拒絕_帶_null_不影響() {
-    let mut l = lharness(|s, p| term_env(s, p, |_| {}), (30_000, 60_000, 20)).await;
-    let cwd = l.proj.path().to_path_buf();
-    {
-        let mut st = l.h.fr.st.lock().unwrap();
-        st.launches.push(lreq(1, "T-終端1", &cwd, json!({"profile": "gemini-term", "model": "gemini-3.8-flash"})));
-        st.launches.push(lreq(2, "T-終端2", &cwd, json!({"profile": "grok-term", "model": "a b"})));
-        st.launches.push(lreq(3, "T-終端3", &cwd, json!({"profile": "gemini-term", "model": ""})));
-    }
-    l.h.core.pull("bell", T0).await;
-    let r = results(&l.h);
-    assert_eq!(r.len(), 3);
-    assert!(r.iter().all(|x| x["status"] == "failed" && x["detail"] == launcher::MODEL_TERM), "{r:?}");
-    assert!(l.env.term_started.lock().unwrap().is_empty(), "一個都不能開");
-    // model 是 null（舊版手機、沒指定）：照舊開得起來
-    l.h.fr.st.lock().unwrap().launches.push(lreq(4, "T-終端4", &cwd, json!({"profile": "gemini-term", "model": null})));
-    l.h.core.pull("bell", T0 + 1).await;
-    assert_eq!(results(&l.h)[3]["status"], "ok");
 }
 
 #[tokio::test]

@@ -14,6 +14,7 @@ pub trait VendorAdapter: Sync {
     fn launch_key(&self) -> &'static str;
     fn in_asn_terminal(&self) -> bool;
     fn terminal_args(&self, offered: Vec<String>) -> Vec<String>;
+    fn terminal_model(&self, model: &str) -> Vec<String>;
     fn remote_background(&self) -> bool;
     fn channel_args(&self, start: &ChannelStart) -> Vec<String>;
     fn model_rows<'a>(&self, listed: &'a str) -> Vec<(&'a str, &'a str)>;

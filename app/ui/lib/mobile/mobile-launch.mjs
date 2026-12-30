@@ -134,16 +134,12 @@ export function launchVendorCards(launcher, { loggedOut = {} } = {}) {
 // 經 pi：profile 一律是 pi，帶這次查到清單裡的提供者與模型；不在清單裡就回 null（不送）
 export function buildLaunchRequest(f, { run = '', row = null, launcher = null, model = '' } = {}) {
   const base = { node: f.node, name: f.name.trim(), cwd: f.cwd, first_message: f.first.trim() || null }
-  // asn終端（原生 cli）且那台摘要有這一家的 <id>-term：送 <id>-term（那台開進 asn終端）；Claude、Codex 等開窗點的照舊送原本的 profile
-  // 型號（#2355 P4）：asn終端與經 pi 都不帶（那台會拒絕；pi 用自己的提供者與模型欄位）；不指定就不送這個鍵（不送 null，舊後台的欄位判斷不被攪亂）
   const termId = run === 'term' ? remoteTermProfile(launcher, row) : ''
-  if (termId) return { ...base, profile: termId }
   if (run !== 'pi') {
-    // 呼叫端已先用 pickedModel 擋過；這裡自己再擋一次（呼叫端漏了也不會送出）：這一家這個開法在那台不能指定型號（Codex、沒寫 engine 的自訂設定、那台沒有 launch_model）就一律不帶，原因寫進 console
     const want = typeof model === 'string' && model !== ''
     const ok = want && isValidModelId(model) && remoteLaunchModelChoice(launcher, row, run).show
     if (want && !ok) console.info('[ASN] 這個開法不能指定型號（或格式不合），這次不帶型號', { vendor: row?.id ?? '', run })
-    return { ...base, profile: f.profile, ...(ok ? { model } : {}) }
+    return { ...base, profile: termId || f.profile, ...(ok ? { model } : {}) }
   }
   const pc = launchPiChoice(row, launcher)
   const pi = pc.ok ? piLaunchArgs(row?.id, f.piModel || pc.defaultModel, pc.models) : null

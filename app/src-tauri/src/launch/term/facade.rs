@@ -503,9 +503,9 @@ impl super::pi_term::PiTermHost for LiveTerms {
 }
 
 #[cfg(term_host)]
-pub fn start_remote(terms: &LiveTerms, tool: &str, name: &str, cwd: &str, config: &LaunchConfig) -> Result<String, String> {
+pub fn start_remote(terms: &LiveTerms, tool: &str, name: &str, cwd: &str, config: &LaunchConfig, model: Option<&str>) -> Result<String, String> {
     terms.ensure_config()?;
-    let id = terms.start(tool, cwd, config)?;
+    let id = terms.start(tool, cwd, &super::open::WithModel(config, model))?;
     let _ = terms.rename(&id, name);
     Ok(id)
 }

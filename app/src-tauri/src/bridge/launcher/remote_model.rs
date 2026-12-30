@@ -42,11 +42,15 @@ pub fn remote_model_plan(l: &Value, profile_id: &str, p: &Profile, agy_listed: &
         }
         return match agy_listed(&m)? {
             true => Ok(RemoteModel::Record(m)),
-            false => Err(format!("這台電腦的 agy 沒有「{m}」這個型號（可能清單剛換過），請重新選一次")),
+            false => Err(agy_not_listed(&m)),
         };
     }
     crate::launch::local::remote_model_args(&p.engine, &[], &m)?;
     Ok(RemoteModel::Arg(m))
+}
+
+pub(super) fn agy_not_listed(model: &str) -> String {
+    format!("這台電腦的 agy 沒有「{model}」這個型號（可能清單剛換過），請重新選一次")
 }
 
 pub(super) fn bg_model_valid(m: &str) -> bool {
