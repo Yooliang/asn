@@ -284,6 +284,7 @@ export const CATALOG = {
   "partner.op_effort_done": { "zh-Hant": "已切換思考強度。", "en": "Thinking effort switched." },
   "partner.op_effort_left": { "zh-Hant": "已切換模型，但思考強度沒換：那台電腦的 ASN 要先更新。", "en": "Model switched, but the thinking effort wasn't: ASN on that computer needs an update first." },
   "partner.op_effort_moved": { "zh-Hant": "已切換模型；這個型號沒有「{asked}」這一檔思考強度，改用「{now}」。", "en": "Model switched. It has no \"{asked}\" thinking effort, so \"{now}\" is used instead." },
+  "partner.op_effort_only_moved": { "zh-Hant": "這個型號沒有「{asked}」這一檔思考強度，改用「{now}」。", "en": "This model has no \"{asked}\" thinking effort, so \"{now}\" is used instead." },
   "partner.op_effort_too_old": { "zh-Hant": "那邊的版本還不能換思考強度，更新後再試", "en": "The version there can't change the thinking effort yet. Update it, then try again." },
   "partner.op_model_and_effort_done": { "zh-Hant": "已切換模型與思考強度。", "en": "Model and thinking effort switched." },
   "partner.op_model_not_sent": { "zh-Hant": "上一次切換模型還在做，這次沒有送出。等它做完再試。", "en": "The earlier model switch is still running, so this one wasn't sent. Try again once it finishes." },

@@ -284,6 +284,7 @@
   "partner.op_effort_done": "Thinking effort switched.",
   "partner.op_effort_left": "Model switched, but the thinking effort wasn't: ASN on that computer needs an update first.",
   "partner.op_effort_moved": "Model switched. It has no \"{asked}\" thinking effort, so \"{now}\" is used instead.",
+  "partner.op_effort_only_moved": "This model has no \"{asked}\" thinking effort, so \"{now}\" is used instead.",
   "partner.op_effort_too_old": "The version there can't change the thinking effort yet. Update it, then try again.",
   "partner.op_model_and_effort_done": "Model and thinking effort switched.",
   "partner.op_model_not_sent": "The earlier model switch is still running, so this one wasn't sent. Try again once it finishes.",

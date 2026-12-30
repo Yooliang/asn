@@ -188,3 +188,10 @@ test('#6999 #8656 pi 正在忙只是先排隊：有沒有帶思考強度都寫�
     }
   }
 })
+
+test('#6999 只換思考強度：電腦端照樣回報目前的模型，畫面不寫「已切換模型」', async () => {
+  const only = async effort => (await fast(answers({ engine: 'pi', model: 'grok-5', provider: 'xai', effort }), friend, 'model', { model: '', effort: 'max' }, {})).text
+  assert.equal(await only('max'), say('partner.op_effort_done'))
+  assert.equal(await only('high'), '這個型號沒有「最高」這一檔思考強度，改用「高」。')
+  assert.equal(await only(undefined), say('partner.op_effort_too_old'))
+})
