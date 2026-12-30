@@ -23,7 +23,7 @@ pub(super) fn is_partner_window(profile: &str, kind: &str) -> bool {
 }
 
 pub(super) fn wraps_exit(profile: &str, kind: &str) -> bool {
-    is_partner_window(profile, kind) || crate::vendor_adapter::for_asn_terminal(profile).is_some()
+    is_partner_window(profile, kind) || crate::vendor_adapter::for_asn_terminal(profile).is_some_and(|v| v.terminal_keeps_exit())
 }
 
 pub(super) fn is_launch_row(id: &str, title: &str, profile: &str, kind: &str, typed: &str) -> bool {
@@ -48,10 +48,10 @@ fn engine_root(os: &dyn switch::Os, pid: u32) -> Option<(&'static str, u32)> {
 }
 
 impl<R: Runner, F: Fs> TermService<R, F> {
-    /// 記下夥伴窗開成的時間
     pub(super) fn note_opened(&self, id: &str) {
         let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0);
         self.inner.lock().unwrap().opened_ms.insert(id.to_string(), now);
+        self.remember_opened(id);
     }
 
     fn opened_at(&self, id: &str) -> Option<u64> {

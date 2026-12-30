@@ -30,6 +30,8 @@ const BOOL_OFF: Pin = Pin::Unpinned("只在原始碼比對字串，沒有可單�
 pub static NOT_ENV: &[(&str, &str, &str)] = &[
     ("ASN_EXIT_GRACE", "launch/mux_restart.rs", "Rust 常數名（等舊終端服務收尾的秒數），不是環境變數"),
     ("ASN_TEST_PID", "launch/local/tests.rs", "測試子程序印給父測試看的輸出標記（ASN_TEST_PID=…），不是環境變數"),
+    ("ASN_ASK", "bridge/mail/marks_tests.rs", "docs/design/MAIL-HEADER.md"),
+    ("ASN_ASK_END", "bridge/mail/marks_tests.rs", "docs/design/MAIL-HEADER.md"),
     ("ASN_HEAD", "bridge/mail/frame.rs", "docs/design/MAIL-HEADER.md"),
     ("ASN_HEAD_END", "bridge/mail/frame.rs", "docs/design/MAIL-HEADER.md"),
     ("ASN_RULES", "bridge/mail/frame.rs", "docs/design/MAIL-HEADER.md"),
@@ -124,6 +126,7 @@ pub static FLAGS: &[Flag] = &[
     internal("ASN_LAUNCH_DIR", "—", "開視窗的工作目錄（父程序設給啟動腳本）", &["launch/local.rs"]).with_legacy(old!("LAUNCH_DIR")),
     internal("ASN_LAUNCH_STYLE", "—", "視窗樣式（父程序設給啟動腳本）", &["launch/local.rs"]).with_legacy(old!("LAUNCH_STYLE")),
     internal("ASN_PI_NAME", "—", "pi 視窗名（設給 pi 外掛）", &["launch/pi.rs"]),
+    internal("ASN_OPENED_BY", "—", "這個終端視窗是哪個帳號開的（節點代號；開窗時放進窗格，每個窗格各給）", &["launch/config.rs"]),
     internal("ASN_MUX_HEARTBEAT", "—", "心跳檔位置（設給自建 mux-server；舊版會忽略）", &["launch/mux.rs"]),
     internal("ASN_SPECS", "—", "視窗擷取清單（設給內嵌 PowerShell）", &["shell/wins.rs"]),
     internal("ASN_DIR", "—", "視窗擷取輸出資料夾（設給內嵌 PowerShell）", &["shell/wins.rs"]),
