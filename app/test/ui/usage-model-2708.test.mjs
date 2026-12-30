@@ -10,6 +10,7 @@ import { USAGE_BAR_KEY, readUsageBar, writeUsageBar } from '../../ui/lib/usage/u
 import { usageOf, buildFriends } from '../../ui/lib/roster/roster.mjs'
 import { LOCAL_KEYS } from '../../ui/lib/settings/local-prefs.mjs'
 import { CONTEXT_SHOW_PCT, CONTEXT_WARN_PCT, contextLabel } from '../../ui/lib/account/context-usage.mjs'
+import { usageAccountFromShare, usageAccountOf } from '../../ui/lib/usage/usage-account.mjs'
 
 const usage = (o = {}) => ({ has: true, account: null, ctxPct: null, compact: 2, compactLimit: 4, tokens: { total: 1_680_000, here: 410_000, before: 1_270_000, sub: 90_000, cacheRead: 37_770_000 }, ageSec: 60, device: '工作機', calc: 'idle', calcError: '', ...o })
 const friend = (o = {}, u = usage()) => ({ id: 'M1/p1', engine: 'claude', contextPct: 62, usage: u, ...o })
@@ -117,6 +118,17 @@ test('沒有用量資料（舊後台、任何廠牌都沒供資料）：只有�
   assert.equal(usageView(friend({ contextPct: null }, null)).account.email, '帳號不明', '沒有用量資料那列的帳號格一定在，沒給帳號就寫帳號不明，不寫死信箱')
 })
 
+test('#6865 看不到帳號清單的平台：用量列不顯示帳號那一格、不寫「帳號不明」；電腦查不到照樣寫', () => {
+  assert.equal(usageAccountOf(friend(), null, false), false, 'accountRoster 為否就不查、回 false')
+  assert.equal(usageAccountFromShare(friend(), { 'M1/p1': { vendor: 'claude', email: '', unknown: true } }, false), false, '獨立視窗同樣不顯示')
+  assert.equal(usageView(friend(), { account: false }).account, null, '有用量資料時帳號格不在、其他用量照舊')
+  assert.ok(usageView(friend(), { account: false }).tokens)
+  const none = usageView(friend({ contextPct: null }, null), { account: false })
+  assert.equal(none.mode, 'none'); assert.equal(none.account, null, '沒有用量資料時也不補「帳號不明」')
+  assert.equal(usageView(friend({ contextPct: null }, null)).account.email, '帳號不明', '看得到清單的平台查不到照樣寫')
+  assert.equal(usageAccountOf(friend(), null).unknown, true, '預設照舊查、查不到是 unknown')
+})
+
 test('明細列：合計、本視窗、之前的視窗、不含重複讀取；沒有子代理那一行（資料欄位 sub 留著、不畫）；缺的欄位不放', () => {
   const t = usageView(friend()).tokens
   assert.deepEqual(t.rows.map(r => [r.label, r.value]), [['這位夥伴合計', '168 萬'], ['本視窗', '41 萬'], ['之前的視窗', '127 萬']])
@@ -129,8 +141,8 @@ test('明細列：合計、本視窗、之前的視窗、不含重複讀取；�
 const P1 = 'p_' + '1'.repeat(20), P2 = 'p_' + '2'.repeat(20), P3 = 'p_' + '3'.repeat(20)
 test('roster：後台 a.usage 安全轉成 friend.usage；缺什麼就是 null；舊後台沒有＝null；離線也帶最後一份', () => {
   assert.equal(usageOf(undefined), null); assert.equal(usageOf('x'), null); assert.equal(usageOf({}), null); assert.equal(usageOf({ compact: 'a' }), null)
-  const u = usageOf({ compact: 2, compact_limit: 3, tokens: { total: 100, here: 40, before: 60, sub: 7, cache_read: 900 }, age_s: 12, device: ' 工作機 ' })
-  assert.deepEqual(u, { has: true, account: null, ctxPct: null, compact: 2, compactLimit: 3, tokens: { total: 100, here: 40, before: 60, sub: 7, cacheRead: 900 }, ageSec: 12, device: '工作機', calc: 'idle', calcError: '', firstAt: null, sinceAt: null, sinceTotal: null, customConfig: null })
+  const u = usageOf({ compact: 2, compact_limit: 3, tokens: { total: 100, here: 40, before: 60, sub: 7, cache_read: 900 }, age_s: 12, device: ' 工作機 ' }, 77)
+  assert.deepEqual(u, { has: true, account: null, ctxPct: null, compact: 2, compactLimit: 3, tokens: { total: 100, here: 40, before: 60, sub: 7, cacheRead: 900 }, ageSec: 12, ageAt: 77, device: '工作機', calc: 'idle', calcError: '', firstAt: null, sinceAt: null, sinceTotal: null, customConfig: null })
   assert.equal(usageOf({ compact: 1, tokens: { total: 'x' } }).tokens, null)
   assert.equal(usageOf({ compact: -1 }), null, '負數當沒有')
   const members = [{ id: 'M1', name: '工作機', agents: [{ name: 'a', partner_id: P1, online: true, usage: { compact: 1 } }], offline_agents: [{ name: 'b', partner_id: P2, usage: { compact: 4, age_s: 9000 } }, { name: 'c', partner_id: P3 }] }]

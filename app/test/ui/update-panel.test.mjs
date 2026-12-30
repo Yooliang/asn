@@ -6,7 +6,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { AsnReleaseLog, AsnUpdatePanel, PLAY_ITEMS, reloadOnly, updateItems } from '../../ui/parts/update-panel.mjs'
-import { PLAY_BUTTON_LABEL, PLAY_LATEST_TEXT, PLAY_NOTICE_NOT_AUTO, playNewText, playUpdateView } from '../../ui/lib/update/play-update.mjs'
+import { PLAY_BUTTON_LABEL, PLAY_LATEST_TEXT, PLAY_UNKNOWN_TEXT, playNewText, playUpdateView } from '../../ui/lib/update/play-update.mjs'
 import { RETRY_LABEL, UNREADABLE_TEXT } from '../../ui/lib/update/releases.mjs'
 import { settingNeeds } from '../../ui/lib/settings/setting-needs.mjs'
 import { capsDesktop } from '../../ui/shells/caps-desktop.mjs'
@@ -126,7 +126,7 @@ test('手機：不畫勾選與檢查，只有 Play 的說明；有新版＝新�
   try { assert.equal(latest.find('p.asn-status.k-ok').textContent, PLAY_LATEST_TEXT); assert.equal(latest.find('p.asn-status').getAttribute('role'), 'status'); assert.equal(latest.findAll('button').length, 0) } finally { latest.unmount() }
   for (const rel of [{ phase: 'error', entries: [] }, { phase: 'ok', entries: [] }, undefined]) {
     const u = playMount(playUpdateView(rel, '0.2.10'))
-    try { assert.equal(u.findAll('p').length, 1); assert.equal(u.find('p').textContent, PLAY_NOTICE_NOT_AUTO); assert.equal(u.find('p').getAttribute('role'), 'note'); assert.equal(u.findAll('button').length, 0) } finally { u.unmount() }
+    try { assert.equal(u.findAll('p').length, 1); assert.equal(u.find('p').textContent, PLAY_UNKNOWN_TEXT); assert.equal(u.find('p').getAttribute('role'), 'note'); assert.equal(u.findAll('button').length, 0) } finally { u.unmount() }
   }
 })
 

@@ -1,9 +1,10 @@
+import { t } from '../i18n/t.mjs'
 import { claudeChoices } from './model-choices.mjs'
 import { partnerEngine } from '../partner/partner-ops.mjs'
 import { withTimeout } from '../partner/partner-launch-ui.mjs'
+import { waitsChoice } from '../notice/ask-box.mjs'
 
 export const MODEL_QUERY_TIMEOUT_MS = 2500
-export const BUSY_NOTE = '對話進行中，等它閒置再切換'
 
 export function modelRoute(friend, selfNode) {
   const engine = partnerEngine(friend)
@@ -23,7 +24,7 @@ export function modelSwitchBlock(friend, { selfNode, engine }) {
 
 export function switchState(q) {
   if (!q || !q.ok || !q.canSwitch) return { state: 'none', reason: q?.reason || '找不到這個視窗', choices: null }
-  return { state: q.idle ? 'ready' : 'busy', reason: q.idle ? '' : (q.reason || BUSY_NOTE), choices: claudeChoices(q) }
+  return { state: q.idle ? 'ready' : 'busy', reason: q.idle ? '' : (q.reason || t('model.wait_idle')), choices: claudeChoices(q) }
 }
 
 export async function copyManualCommand(dlg) {
@@ -32,12 +33,16 @@ export async function copyManualCommand(dlg) {
 
 export async function submitSwitch(dlg, run, onRecord = null) {
   if (dlg.busy || dlg.done) return
-  dlg.busy = true; dlg.error = ''; dlg.manual = ''
+  Object.assign(dlg, { busy: true, error: '', manual: '' })
   const r = await run()
-  dlg.busy = false
-  if (r.ok) dlg.done = r.message
-  else { dlg.error = r.message; dlg.manual = r.manual }
+  Object.assign(dlg, r.ok ? { busy: false, done: r.message } : { busy: false, error: r.message, manual: r.manual })
   if (onRecord) onRecord(r)
+}
+
+export function bindSwitchAsk(watch, dlg, friend) {
+  return watch(() => dlg.open && dlg.busy && waitsChoice(friend()), asking => {
+    if (asking) dlg.open = false
+  })
 }
 
 export function modelRecord(name, r) {

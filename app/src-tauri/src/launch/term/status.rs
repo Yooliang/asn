@@ -98,10 +98,8 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         })
     }
 
-    /// 使用者在 UI 提示框按了第 n 個選項才代送。不收原始按鍵。送出前再讀一次畫面：提示還在、種類相符、n 合法才送。
-    /// 按鍵只從固定對照表產生，走 send_bytes，不經過會丟掉 ESC 的壓行。
-    /// 這個方法證明不了使用者有按確認。UI 的提示框必須是唯一入口；後端其他路徑不得呼叫。
-    pub fn answer(&self, id: &str, prompt_kind: &str, n: u32) -> Result<TermAnswered, String> {
+    pub fn answer(&self, id: &str, asked: impl Question, n: u32) -> Result<TermAnswered, String> {
+        let prompt_kind = asked.kind();
         let snap = self.snapshot(id)?;
         if prompt_kind != "trust_dialog" && prompt_kind != "menu" {
             return Err("不認得這個提示，不能代答".into());
@@ -134,7 +132,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         let Some(seen) = classify_prompt_for(&snap.profile, &text) else {
             return Err("這個提示已經不在畫面上，沒有送出".into());
         };
-        if seen.kind != prompt_kind {
+        if seen.kind != prompt_kind || !asked.is_on(&seen.text, &seen.options) {
             return Err("這個提示已經不在畫面上，沒有送出".into());
         }
         if n == 0 || n as usize > seen.options.len() {
@@ -195,20 +193,28 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         Ok(())
     }
 
-    /// 夥伴改名後同步終端對照表（#2471）：把夥伴視窗列（kind 非空）裡名字是 `old` 的標題改成 `ASN:{編號} {new}`、
-    /// 同步分頁標題、存檔。暫時接不回的列（parked）只改存檔的標題。回傳改了幾列。
-    /// 分頁標題設不成（窗格不在、指令失敗）仍然改表，原因記 log，不靜默。
     pub fn relabel_partner(&self, old: &str, new: &str) -> Relabel {
-        // 先看有沒有對應的終端列：手開、不在終端清單的視窗沒有列，不管新名字是什麼都回 NoRows（沒有什麼要同步，也就不會被拒）
+        self.relabel_rows(old, new, false, |profile| profile != "pi")
+    }
+
+    pub fn relabel_pi(&self, old: &str, new: &str) -> Relabel {
+        self.relabel_rows(old, new, true, |profile| profile == "pi")
+    }
+
+    fn relabel_rows(&self, old: &str, new: &str, only_one: bool, engine: impl Fn(&str) -> bool) -> Relabel {
         let live: Vec<(String, u64, PathBuf)> = {
             let g = self.inner.lock().unwrap();
-            g.sessions.iter().filter(|s| !s.kind.is_empty() && partner_label(&s.id, &s.title) == Some(old)).map(|s| (s.id.clone(), s.pane_id, s.window.sock.clone())).collect()
+            g.sessions.iter().filter(|s| engine(&s.profile) && super::open_wait::is_launch_row(&s.id, &s.title, &s.profile, &s.kind, old)).map(|s| (s.id.clone(), s.pane_id, s.window.sock.clone())).collect()
         };
         let parked_n = {
             let g = self.inner.lock().unwrap();
-            g.parked.iter().filter(|t| !t.kind.is_empty() && partner_label(&t.id, &t.title) == Some(old)).count()
+            g.parked.iter().filter(|t| engine(&t.profile) && super::open_wait::is_launch_row(&t.id, &t.title, &t.profile, &t.kind, old)).count()
         };
         if live.is_empty() && parked_n == 0 {
+            return Relabel::NoRows;
+        }
+        if only_one && live.len() + parked_n > 1 {
+            elog!("pi 改名同步終端：同名的不只一位，分不出是哪一位，標題不改（{old} → {new}）");
             return Relabel::NoRows;
         }
         let new = match normalize_title(new) {
@@ -237,7 +243,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         }
         {
             let mut g = self.inner.lock().unwrap();
-            for t in g.parked.iter_mut().filter(|t| !t.kind.is_empty() && partner_label(&t.id, &t.title) == Some(old)) {
+            for t in g.parked.iter_mut().filter(|t| engine(&t.profile) && super::open_wait::is_launch_row(&t.id, &t.title, &t.profile, &t.kind, old)) {
                 t.title = format!("ASN:{} {new}", t.id);
                 done += 1;
             }
@@ -248,13 +254,11 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         Relabel::Done { rows: done }
     }
 
-    /// 對照表裡所有夥伴列（kind 非空，含暫時接不回的 parked 列）標題上的名字，去掉重複、保持出現順序。
-    /// 給「標題對齊」用（#2498 H2 D2）：呼叫端逐個換成 ASN 用的名字，不同就 `relabel_partner`。只讀記憶體
     pub fn partner_title_names(&self) -> Vec<String> {
         let g = self.inner.lock().unwrap();
         let mut out: Vec<String> = Vec::new();
-        let live = g.sessions.iter().filter(|s| !s.kind.is_empty()).filter_map(|s| partner_label(&s.id, &s.title));
-        let parked = g.parked.iter().filter(|t| !t.kind.is_empty()).filter_map(|t| partner_label(&t.id, &t.title));
+        let live = g.sessions.iter().filter(|s| super::open_wait::is_partner_window(&s.profile, &s.kind)).filter_map(|s| partner_label(&s.id, &s.title));
+        let parked = g.parked.iter().filter(|t| super::open_wait::is_partner_window(&t.profile, &t.kind)).filter_map(|t| partner_label(&t.id, &t.title));
         for n in live.chain(parked) {
             if !out.iter().any(|o| o == n) {
                 out.push(n.to_string());

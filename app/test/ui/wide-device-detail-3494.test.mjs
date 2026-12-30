@@ -100,14 +100,14 @@ test('#3494 寬版的在線別台：不能移除，原因改成「？」提示�
   } finally { m.unmount() }
 })
 
-test('#3494 寬版的本機（自己這台）詳情：額度讀取器、允許別台設備替這台切換帳號、自己的指紋、工作管理員分頁都還在', async () => {
+test('#3494 寬版的本機（自己這台）詳情：額度讀取器、允許別台設備替你的電腦切換帳號、自己的指紋、工作管理員分頁都還在', async () => {
   const m = wide('H', {}, { taskMgr: { rows: [], tree: [], known: [], busy: false, loaded: true, empty: true, error: '', dupBanner: '', note: '', wakeNote: '', confirm: null } })
   try {
     await settle(m)
     const root = m.container
     assert.ok(root.querySelector('.m-dv-node > .dv-dev-h'))
     assert.ok(root.querySelector('.dv-qread'))
-    assert.ok(root.querySelector('.dv-safety [role="switch"][aria-label="允許別台設備替這台切換帳號"]'))
+    assert.ok(root.querySelector('.dv-safety [role="switch"][aria-label="允許別台設備替你的電腦切換帳號"]'))
     assert.ok(root.querySelector('.dv-safety .pair-fp'))
     assert.ok(root.querySelector('.dv-tabs .dv-tasks'), '工作管理員分頁')
     assert.ok(!root.querySelector('.dvid-actions'))
@@ -151,9 +151,9 @@ test('#3494 寬版接線：名單頁把詳情接到共用的更新與夥伴出�
   const html = read('pages/list/list.html'), js = read('pages/list/list.js')
   assert.match(html, /<settings-panel :title="panelTitle\(k, ui\.panel\[k\]\)"[^>]*device-stack :dev="wideDev" @dev="wideDev = \$event" :device-update="wideDevice\.devUpdate" :avatar-of="avOf" @device-update="wideDevice\.pressDevUpdate" @buddy="wideDevice\.openBuddy"/)
   assert.equal((html.match(/<settings-panel /g) || []).length, 2)
-  assert.match(js, /const wideDevice = useDevicePane\(\{ panel: computed\(\(\) => \(\{ catKey: 'devices', dev: wideDev\.value \}\)\), viewing: wideDeviceShown, deviceTree, openChat, rel: releases, feed: updateFeed, loadRel: reloadReleases, playView: phonePlay\.view, openPlay: phonePlay\.open \}\)/)
-  assert.match(js, /deviceCss: \(\) => isPhone \|\| wideDeviceShown\.value,/)
-  assert.match(js, /const \{ dev: wideDev, shown: wideDeviceShown \} = useWideDevice\(\{ ui, paneOnly, view, deviceTree: computed\(\(\) => withCloudKeys\(deviceTree\.value, cloudClaim\)\), tabId: panelTabId\('setting'\), catOf: \(\) => normalizeCatKey\(ui\.panel\.setting\) \}\)/)
+  assert.match(js, /const wideDevice = useDevicePane\(\{ panel: computed\(\(\) => \(\{ catKey: 'devices', dev: wideDev\.value \}\)\), viewing: wideDeviceShown, deviceTree, openChat, rel: releases, feed: updateFeed, loadRel: reloadReleases, playView: phonePlay\.view, openPlay: phonePlay\.open, remote: remoteFlow \}\)/)
+  assert.match(js, /deviceCss: \(\) => isPhone \|\| wideDeviceShown\.value \|\| wideMeShown\.value,/)
+  assert.match(js, /const \{ dev: wideDev, shown: wideDeviceShown, me: wideMeShown \} = useWideDevice\(\{ ui, paneOnly, view, deviceTree: computed\(\(\) => withCloudKeys\(deviceTree\.value, cloudClaim\)\), tabId: panelTabId\('setting'\), catOf: \(\) => normalizeCatKey\(ui\.panel\.setting\) \}\)/)
   assert.match(read('pages/list/use-wide-device.mjs'), /watch\(\(\) => dev\.value !== '' && !kept\.value, stale => \{ if \(stale\) dev\.value = '' \}, \{ flush: 'sync' \}\)/, '分頁關了、類別換了、那台不在名單了，選的那台都要清掉')
   assert.match(read('pages/list/use-narrow-chat.mjs'), /watch\(\(\) => \[on\.value \|\| extraPhoneCss\(\), deviceCss\(\)\], \(\[whole, device\]\) => setNarrowPhoneCss\(whole, undefined, device\)/)
   assert.match(html, /<link id="narrow-phone-css" rel="stylesheet" href="..\/..\/themes\/base\/mobile\.css" media="not all">\n<link id="narrow-phone-page-css" rel="stylesheet" href="..\/..\/themes\/base\/mobile-page\.css" media="not all">/)

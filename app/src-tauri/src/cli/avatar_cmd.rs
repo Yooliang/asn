@@ -1,12 +1,4 @@
-//! `asn avatar`：夥伴自己換頭像（#446）。
-//!   asn avatar set --file <圖>     把圖在本機裁成正方形、縮成 96×96（太大就再縮）、重新編成 png，上傳成「呼叫者自己」的頭像
-//!   asn avatar clear               移除自己的自訂頭像（改回自動產生）
-//! 只收 png、jpg、webp 原圖（原檔 ≤ 5 MB，解碼前先限長寬與記憶體，防解壓縮炸彈）；不收 SVG、GIF 或其他格式。
-//! 輸出一律從像素重新編碼，原檔的 metadata（EXIF 等）不會帶上去。上傳後後台與資料庫還會再驗一次格式與大小。
-//! 信任邊界（照實說）：後台只認節點金鑰，同一台電腦上的視窗在伺服器看起來是同一個人（和寄信的寄件視窗名一樣）；
-//! 不同電腦、不同帳號改不到。每位夥伴每小時最多改 5 次。
-//! 結束碼：1 用法／圖片不合、2 認不出呼叫者、3 太頻繁、4 後端錯誤。
-use super::caller::{find_caller, http_status, identity, relay};
+use super::caller::{explain, find_caller, http_status, identity, relay};
 use super::env::Env;
 use super::{Fail, Io, R};
 use base64::Engine as _;
@@ -77,19 +69,17 @@ fn encode_png(img: &image::RgbaImage) -> Result<Vec<u8>, String> {
     Ok(out)
 }
 
-/// 原檔位元組 → 可上傳的 data URL（png、96×96，太大再縮）。錯誤是給人看的中文
 pub fn process(bytes: &[u8]) -> Result<String, String> {
     if bytes.len() as u64 > MAX_FILE_BYTES {
         return Err(format!("圖檔太大了（上限 {} MB）", MAX_FILE_BYTES / 1024 / 1024));
     }
     let fmt = sniff(bytes).ok_or("只收 png、jpg、webp 圖片（不收 SVG、GIF 或其他格式）")?;
-    let mut reader = ImageReader::with_format(Cursor::new(bytes), fmt);
+    let reader = ImageReader::with_format(Cursor::new(bytes), fmt);
     let mut limits = Limits::default();
     limits.max_image_width = Some(MAX_SIDE);
     limits.max_image_height = Some(MAX_SIDE);
     limits.max_alloc = Some(MAX_ALLOC);
-    reader.limits(limits);
-    let img = reader.decode().map_err(|e| format!("讀不了這張圖（損壞、太大或格式不支援）：{e}"))?.to_rgba8();
+    let img = super::photo::decode_oriented(reader, limits).map_err(|e| format!("讀不了這張圖（損壞、太大或格式不支援）：{e}"))?.to_rgba8();
     let (w, h) = img.dimensions();
     if w == 0 || h == 0 {
         return Err("圖片是空的".into());
@@ -149,7 +139,7 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
             (Some(404), _) => "後台還不支援換頭像（請等後台更新）".to_string(),
             (Some(429), _) => "太頻繁了：每位夥伴每小時最多改 5 次，晚點再試".to_string(),
             (Some(400), "bad_avatar_format") | (Some(400), "avatar_too_large") => "後台說這張圖的格式或大小不對".to_string(),
-            _ => e,
+            _ => explain(e),
         };
         Fail::new(if status == Some(429) { 3 } else { 4 }, format!("換頭像失敗：{why}"))
     })?;
@@ -203,6 +193,33 @@ mod tests {
         let mut webp = Vec::new();
         image::codecs::webp::WebPEncoder::new_lossless(&mut webp).write_image(image::DynamicImage::ImageRgb8(rgb).to_rgba8().as_raw(), 200, 150, image::ExtendedColorType::Rgba8).unwrap();
         assert!(process(&webp).is_ok(), "webp");
+    }
+
+    #[test]
+    fn 手機直拍_jpeg_照_exif_方向轉正再裁() {
+        let rgb = image::RgbImage::from_fn(200, 100, |x, _| if x < 100 { image::Rgb([255, 0, 0]) } else { image::Rgb([0, 0, 255]) });
+        let mut jpg = Vec::new();
+        image::codecs::jpeg::JpegEncoder::new(&mut jpg).encode_image(&rgb).unwrap();
+        let mut exif = b"Exif\0\0II*\0\x08\0\0\0\x01\0\x12\x01\x03\0\x01\0\0\0\x06\0\0\0\0\0\0\0".to_vec();
+        let mut seg = vec![0xff, 0xe1];
+        seg.extend_from_slice(&((exif.len() + 2) as u16).to_be_bytes());
+        seg.append(&mut exif);
+        let mut turned = jpg[..2].to_vec();
+        turned.extend_from_slice(&seg);
+        turned.extend_from_slice(&jpg[2..]);
+        let img = decode_url(&process(&turned).unwrap()).to_rgba8();
+        let (top, bottom) = (img.get_pixel(48, 10), img.get_pixel(48, 86));
+        assert!(top[0] > 150 && top[2] < 100, "轉正後上半要是原圖左半的紅：{top:?}");
+        assert!(bottom[2] > 150 && bottom[0] < 100, "轉正後下半要是原圖右半的藍：{bottom:?}");
+    }
+
+    #[test]
+    fn 檔案小但解碼後超過記憶體上限也被擋() {
+        let img = image::ImageBuffer::<image::Rgba<u16>, _>::from_pixel(4096, 2100, image::Rgba([0, 0, 0, 0]));
+        let mut png = Vec::new();
+        image::DynamicImage::ImageRgba16(img).write_with_encoder(PngEncoder::new_with_quality(&mut png, CompressionType::Fast, FilterType::NoFilter)).unwrap();
+        assert!((png.len() as u64) < MAX_FILE_BYTES, "原檔要小：{}", png.len());
+        assert!(process(&png).unwrap_err().contains("讀不了這張圖"));
     }
 
     #[test]

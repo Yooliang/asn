@@ -73,8 +73,10 @@ fn _2426_開關值只認明確打開() {
         assert!(!enabled(&v), "{v}");
     }
     let d = tempfile::tempdir().unwrap();
-    assert!(!pref_on(d.path()), "沒存過就是關");
+    assert!(!pref_on(d.path()), "沒有帳號值就照起始值（關）");
     crate::launch::prefs::launch_prefs_set_sync(d.path(), json!({ PREF_KEY: true })).unwrap();
+    assert!(!pref_on(d.path()), "#5998 改成全帳號：這台舊的開關不再讀");
+    assert!(crate::settings::account_security::save_from(d.path(), &json!({ "security": { "remote_control": true } })));
     assert!(pref_on(d.path()));
 }
 
@@ -168,7 +170,7 @@ fn _2426_重開模式_launcher_json手寫的旗標保留_舊預設帶的照開�
 }
 
 #[test]
-fn _2426_遠端開窗與喚醒用的設定_照這台的開關() {
+fn _2426_遠端開窗與喚醒用的設定_照帳號的開關() {
     let d = tempfile::tempdir().unwrap();
     let file = d.path().join("launcher.json");
     let text = json!({ "cwd_allow": [d.path()], "profiles": { "claude": { "label": "Claude", "command": "claude", "args": CLAUDE_DEFAULT_ARGS } } }).to_string();
@@ -178,6 +180,8 @@ fn _2426_遠端開窗與喚醒用的設定_照這台的開關() {
     let off = env.build_from(file.clone(), true).unwrap();
     assert!(!has(&off.profiles["claude"].args), "{:?}", off.profiles["claude"].args);
     crate::launch::prefs::launch_prefs_set_sync(d.path(), json!({ PREF_KEY: true })).unwrap();
+    assert!(!has(&env.build_from(file.clone(), true).unwrap().profiles["claude"].args), "#5998 這台舊的開關不再讀");
+    assert!(crate::settings::account_security::save_from(d.path(), &json!({ "security": { "remote_control": true } })));
     let on = env.build_from(file, true).unwrap();
     assert_eq!(spawn_args(&on, "claude", "小乙").windows(2).filter(|w| w[0] == FLAG && w[1] == "小乙").count(), 1);
 }
@@ -190,4 +194,15 @@ fn _2426_守門_開新夥伴與開機接回都照開關() {
     let resume = crate::settings::src_scan::module_source("launch/auto_resume.rs");
     let at = resume.find("    fn launch(&self, e: &KnownEntry)").expect("有開機接回的開窗");
     assert!(resume[at..at + 400].contains("super::remote_control::apply(&mut config, super::remote_control::pref_on(&self.data_dir));"));
+}
+
+#[tokio::test]
+async fn _5998_啟動設定帶出的遠端控制是帳號的值_改了下次讀就跟著變() {
+    crate::test_guard::isolate_launcher_file();
+    let d = tempfile::tempdir().unwrap();
+    for on in [true, false, true] {
+        crate::settings::account_security::put(d.path(), "remote_control", on).unwrap();
+        let p = crate::launch::launch_prefs_get(d.path().to_path_buf()).await.unwrap();
+        assert_eq!(p[PREF_KEY], json!(on), "{p}");
+    }
 }

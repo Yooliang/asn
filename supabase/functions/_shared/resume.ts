@@ -2,6 +2,7 @@ import { readNodeInbox } from "./inbox_exclude.ts";
 import { handleNodeRoomAction, type Reply, ROOM_ID_RE, type RoomDeps, WINDOW_SEP } from "./rooms.ts";
 import { type Rpc, withAttachments, withRoomAttachments } from "./attachments.ts";
 import { UUID_RE } from "./id_format.ts";
+import { withMailTips, withRoomTips } from "./mail_tips.ts";
 
 export const RESUME_ACTION = "resume";
 export const RESUME_CURSOR_VERSION = 1;
@@ -19,6 +20,7 @@ export type ResumeDeps = {
   rpc: Rpc;
   room: RoomDeps;
   signed: string | null;
+  onRooms?: (list: unknown, caughtUp: string[]) => void;
 };
 
 type RoomRow = { id?: unknown; last_seq?: unknown; mine?: { member?: unknown }[] };
@@ -85,6 +87,7 @@ export async function handleResume(deps: ResumeDeps, me: { id: string }, params:
   const mine = rows.filter((r): r is RoomRow & { id: string } =>
     typeof r.id === "string" && ROOM_ID_RE.test(r.id) && (r.mine ?? []).some((m) => typeof m.member === "string" && keys.includes(m.member))
   );
+  deps.onRooms?.(list.body, mine.map((r) => r.id));
   const behind = mine.filter((r) => (seqOf(r.last_seq) ?? 0) > (cursor.rooms[r.id] ?? 0)).sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   const batch = behind.slice(0, RESUME_ROOMS_PER_CALL);
   let more = mail.length >= RESUME_MAIL_LIMIT || behind.length > batch.length;
@@ -96,20 +99,25 @@ export async function handleResume(deps: ResumeDeps, me: { id: string }, params:
     const since = cursor.rooms[r.id] ?? 0;
     const read = await handleNodeRoomAction(deps.room, me, "room_read", { room: r.id, since, limit: RESUME_ROOM_LIMIT, ...(agent ? { as_agent: agent } : {}) });
     if (read.status !== 200) return read;
-    const messages: Row[] = await withRoomAttachments({ rpc: deps.rpc }, r.id, read.body.messages ?? []);
+    const messages: Row[] | null = await withRoomAttachments({ rpc: deps.rpc }, r.id, read.body.messages ?? []);
+    if (!messages) return { status: 500, body: { error: "internal" } };
     const seqs = messages.map((m) => seqOf(m.seq)).filter((s): s is number => s !== null);
     const full = seqs.length >= RESUME_ROOM_LIMIT;
     const top = Math.max(since, ...seqs);
     nextRooms[r.id] = full ? top : Math.max(top, seqOf(read.body.last_seq) ?? 0);
     if (full) more = true;
-    rooms.push({ room: r.id, ...read.body, messages });
+    rooms.push(await withRoomTips(deps.rpc, me.id, { room: r.id, ...read.body, messages }, { tips: params.tips, room: r.id, as_agent: agent }));
   }
 
+  const messages = await withAttachments({ rpc: deps.rpc }, mail);
+  if (!messages) return { status: 500, body: { error: "internal" } };
+  const { messages: mailOut, ...texts } = await withMailTips(deps.rpc, me.id, { messages }, { tips: params.tips, tip_texts: params.tip_texts });
   return {
     status: 200,
     body: {
       v: RESUME_CURSOR_VERSION,
-      mail: await withAttachments({ rpc: deps.rpc }, mail),
+      ...texts,
+      mail: mailOut,
       rooms,
       cursor: { v: RESUME_CURSOR_VERSION, mail: lastMailCursor(mail, cursor.mail), rooms: nextRooms },
       has_more: more,

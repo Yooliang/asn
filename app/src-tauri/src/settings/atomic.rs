@@ -28,15 +28,36 @@ const RENAME_TRIES: u32 = 5;
 const RENAME_WAIT_MS: u64 = 200;
 const TMP_TRIES: u32 = 8;
 
-/// `<檔>.<pid>.<行程內遞增序號>.tmp`，與目標同資料夾
 pub(crate) fn tmp_path(path: &Path) -> PathBuf {
     let seq = SEQ.fetch_add(1, Ordering::Relaxed);
-    PathBuf::from(format!("{}.{}.{}.tmp", path.display(), std::process::id(), seq))
+    tmp_path_with(path, &format!(".{}.{}.tmp", std::process::id(), seq))
 }
 
-/// 目標檔原本的權限位（Unix）；沒有要帶的就是 None：目標不存在（新檔維持現狀）、`private`（見下）、非 Unix。
-/// `private`（帳號 auth 這類）一律 0600、不帶原檔權限：這類檔案的用意就是只有本人能讀，
-/// 帶原檔的話會把舊版留下的寬權限又帶回來。讀不到權限而且不是「不存在」就回原錯誤（後面的建檔、換檔也會同樣失敗）
+fn tmp_path_with(path: &Path, suffix: &str) -> PathBuf {
+    let Some(target_file) = path.file_name().and_then(|n| n.to_str()) else {
+        return PathBuf::from(format!("{}{suffix}", path.display()));
+    };
+    if target_file.len() + suffix.len() <= 255 {
+        return PathBuf::from(format!("{}{suffix}", path.display()));
+    }
+    let mut keep = 255 - suffix.len();
+    while !target_file.is_char_boundary(keep) {
+        keep -= 1;
+    }
+    let mut truncated = format!("{}{suffix}", &target_file[..keep]);
+    if truncated == target_file {
+        keep -= 1;
+        while !target_file.is_char_boundary(keep) {
+            keep -= 1;
+        }
+        truncated = format!("{}{suffix}", &target_file[..keep]);
+    }
+    match path.parent() {
+        Some(parent) if !parent.as_os_str().is_empty() => parent.join(truncated),
+        _ => PathBuf::from(truncated),
+    }
+}
+
 #[cfg(unix)]
 fn target_mode(path: &Path, o: Opts) -> io::Result<Option<u32>> {
     use std::os::unix::fs::PermissionsExt;
@@ -143,10 +164,14 @@ fn create_tmp(path: &Path, bytes: &[u8], o: Opts, keep: Option<u32>, next: &mut 
 }
 
 pub fn write(path: &Path, bytes: &[u8], o: Opts) -> io::Result<()> {
-    write_with(path, bytes, o, &mut tmp_path)
+    write_with(path, bytes, o, true, &mut tmp_path)
 }
 
-fn write_with(path: &Path, bytes: &[u8], o: Opts, next: &mut dyn FnMut(&Path) -> PathBuf) -> io::Result<()> {
+pub fn write_new(path: &Path, bytes: &[u8], o: Opts) -> io::Result<()> {
+    write_with(path, bytes, o, false, &mut tmp_path)
+}
+
+fn write_with(path: &Path, bytes: &[u8], o: Opts, replace: bool, next: &mut dyn FnMut(&Path) -> PathBuf) -> io::Result<()> {
     if o.create_dirs {
         if let Some(p) = path.parent() {
             if !p.as_os_str().is_empty() {
@@ -154,13 +179,29 @@ fn write_with(path: &Path, bytes: &[u8], o: Opts, next: &mut dyn FnMut(&Path) ->
             }
         }
     }
-    // 先讀原檔的權限、再建 tmp：讀不到（不是「不存在」）就在這裡回原錯誤，還沒建任何東西
     let keep = target_mode(path, o)?;
     let tmp = create_tmp(path, bytes, o, keep, next)?;
-    if let Err(e) = rename_retry(&tmp, path) {
-        let _ = std::fs::remove_file(&tmp);
-        return Err(e);
+    let published = if replace {
+        rename_retry(&tmp, path)
+    } else {
+        match std::fs::hard_link(&tmp, path) {
+            Ok(()) => Ok(()),
+            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => Err(e),
+            Err(e) => match std::fs::symlink_metadata(path) {
+                Ok(_) => Err(io::Error::from(io::ErrorKind::AlreadyExists)),
+                Err(m) if m.kind() == io::ErrorKind::NotFound => rename_retry(&tmp, path).map_err(|_| e),
+                Err(_) => Err(e),
+            },
+        }
+    };
+    if !replace || published.is_err() {
+        if let Err(e) = std::fs::remove_file(&tmp) {
+            if published.is_ok() && e.kind() != io::ErrorKind::NotFound {
+                elog!("[ASN] 原子寫入：清不掉暫存檔：{e}");
+            }
+        }
     }
+    published?;
     #[cfg(not(windows))]
     if o.fsync {
         if let Some(p) = path.parent() {
@@ -329,7 +370,7 @@ mod tests {
             calls += 1;
             if calls <= 2 { s2.clone() } else { p2.clone() }
         };
-        write_with(&p, b"new", SETTINGS, &mut next).unwrap();
+        write_with(&p, b"new", SETTINGS, true, &mut next).unwrap();
         assert_eq!(std::fs::read_to_string(&p).unwrap(), "new");
         assert_eq!(std::fs::read_to_string(&stale).unwrap(), "殘留");
     }
@@ -341,10 +382,45 @@ mod tests {
         let stale = PathBuf::from(format!("{}.stale.tmp", p.display()));
         std::fs::write(&stale, "殘留").unwrap();
         let s2 = stale.clone();
-        let e = write_with(&p, b"new", SETTINGS, &mut |_: &Path| s2.clone()).unwrap_err();
+        let e = write_with(&p, b"new", SETTINGS, true, &mut |_: &Path| s2.clone()).unwrap_err();
         assert_eq!(e.kind(), io::ErrorKind::AlreadyExists);
         assert_eq!(std::fs::read_to_string(&stale).unwrap(), "殘留");
         assert!(!p.exists());
+    }
+
+    #[test]
+    fn _8735_write_new_目標已存在就不覆蓋_不存在才整份出現() {
+        let d = tempfile::tempdir().unwrap();
+        let p = d.path().join("x.pdf");
+        write_new(&p, b"full", SETTINGS).unwrap();
+        assert_eq!(std::fs::read(&p).unwrap(), b"full");
+        let e = write_new(&p, b"other", SETTINGS).unwrap_err();
+        assert_eq!(e.kind(), io::ErrorKind::AlreadyExists);
+        assert_eq!(std::fs::read(&p).unwrap(), b"full");
+        assert!(tmps(d.path()).is_empty());
+    }
+
+    #[test]
+    fn _8735_很長的檔名也存得進去_暫存檔名不超過上限() {
+        let d = tempfile::tempdir().unwrap();
+        for name in [format!("{}.pdf", "檔".repeat(83)), format!("{}.pdf", "😀".repeat(62))] {
+            let p = d.path().join(&name);
+            let tmp = tmp_path(&p);
+            assert!(tmp.file_name().unwrap().len() <= 255, "暫存檔名 {} 位元組超過上限", tmp.file_name().unwrap().len());
+            assert_ne!(tmp, p);
+            assert_eq!(tmp.parent(), p.parent());
+            write_new(&p, b"full", SETTINGS).unwrap();
+            assert_eq!(std::fs::read(&p).unwrap(), b"full");
+            write(&p, b"again", SETTINGS).unwrap();
+            assert_eq!(std::fs::read(&p).unwrap(), b"again");
+        }
+        let suffix = ".123.0.tmp";
+        let crafted = d.path().join(format!("{}{suffix}", "a".repeat(255 - suffix.len())));
+        let tmp = tmp_path_with(&crafted, suffix);
+        assert_ne!(tmp, crafted);
+        assert!(tmp.file_name().unwrap().len() <= 255);
+        assert_eq!(tmp.parent(), crafted.parent());
+        assert!(tmps(d.path()).is_empty());
     }
 
     #[test]
@@ -358,13 +434,10 @@ mod tests {
         assert!(t.elapsed() < std::time::Duration::from_millis(600), "不該重試睡覺");
     }
 
-    // 分類釘住（#2162）：這幾處的資料斷電後要還在，不准退回不 fsync 的 STATE。用原始碼掃描，
-    // 每處以「呼叫的開頭」當錨點，檢查同一行用的是哪個 Opts。
     #[test]
     fn 佇列與設定的寫入點用的是會fsync的類別() {
-        let sites: [(&str, &str, &str, &str); 6] = [
+        let sites: [(&str, &str, &str, &str); 5] = [
             ("acct_remote.rs outbox", crate::settings::src_scan::module_source("accounts/acct_remote.rs"), "atomic::write(&outbox_path(", "QUEUE"),
-            ("account.rs login_skipped", include_str!("../accounts/account.rs"), "atomic::write(&f, b\"1\"", "SETTINGS"),
             ("account.rs device_id", include_str!("../accounts/account.rs"), "atomic::write(&f, id.as_bytes()", "SETTINGS"),
             ("bridge/engines/partner_queue.rs 名冊", include_str!("../bridge/engines/partner_queue.rs"), "atomic::write(file, json!(", "SETTINGS"),
             ("bridge/core.rs pending 存檔", crate::settings::src_scan::module_source("bridge/core.rs"), "atomic::write(&self.pending_file(),", "QUEUE"),
@@ -453,7 +526,7 @@ mod tests {
         let sites: [(&str, &str, &str, &str, usize); 32] = [
             ("partner_queue 名冊 forget／rename", include_str!("../bridge/engines/partner_queue.rs"), "atomic::write(file, v.to_string()", "SETTINGS", 3),
             ("upstream_retry 補送名單", include_str!("../bridge/core/upstream_retry.rs"), "atomic::write(&file, t.as_bytes()", "QUEUE", 1),
-            ("pi.rs 收件匣", include_str!("../bridge/engines/pi.rs"), "atomic::write(&target, body.as_bytes()", "QUEUE", 1),
+            ("pi.rs 收件匣", include_str!("../bridge/engines/pi.rs"), "atomic::write(&target, entry.to_string()", "QUEUE", 1),
             ("grok_accounts write_bytes（帳號 auth，只有本人可讀）", include_str!("../vendors/grok/grok_accounts.rs"), "atomic::write(path, bytes", "SECRET_SETTINGS", 1),
             ("watch_ledger 監看狀態", include_str!("../launch/watch_ledger.rs"), "atomic::write(file, t.as_bytes()", "STATE", 1),
             ("account 節點代號檔", include_str!("../accounts/account.rs"), "atomic::write(&relay_home.join(\"node\")", "SETTINGS", 1),

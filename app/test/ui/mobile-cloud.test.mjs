@@ -16,7 +16,5 @@ test('接線守門：手機的指令清單有這四個指令、頁面接上、�
   const mobile = /#\[cfg\(not\(desktop\)\)\]\n\s*let builder = builder\.invoke_handler\(tauri::generate_handler!\[([\s\S]*?)\]\);/.exec(lib)[1]
   for (const c of ['cloud_agent_create', 'cloud_agent_list', 'cloud_agent_revoke', 'cloud_agent_approve']) assert.ok(mobile.includes(`cloud_invite::${c}`), `手機要有 ${c}`)
   assert.match(lib, /#\[cfg\(feature = "gui"\)\]\nmod cloud_invite;/, '電腦與手機共用，不能掛 cfg(desktop)')
-  const cloud = phoneGuideList().find(g => g.key === 'cloud')
-  assert.doesNotMatch(cloud.note, /手機不能做/)
-  assert.match(cloud.note, /設定/); assert.doesNotMatch(cloud.note, /設置/)
+  assert.deepEqual(phoneGuideList().filter(g => g.key === 'cloud').map(g => [g.fit, g.badge, g.note]), [['phone', '', '']], '手機照這篇就能做，不標電腦版功能')
 })

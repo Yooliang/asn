@@ -1,0 +1,186 @@
+{
+  "id": "deepseek",
+  "label": "DeepSeek",
+  "routes": {
+    "local": {
+      "window": false,
+      "items": {
+        "detect": {
+          "status": "todo",
+          "why": "還沒寫"
+        },
+        "install": {
+          "status": "todo",
+          "why": "官方程式 DeepSeek Harness（dsh）還是預覽版，一鍵安裝還沒寫"
+        },
+        "login": {
+          "status": "todo",
+          "why": "還沒寫"
+        },
+        "phone-login": {
+          "status": "todo",
+          "why": "還沒寫"
+        },
+        "open": {
+          "status": "todo",
+          "why": "還沒寫"
+        },
+        "open-remote": {
+          "status": "todo",
+          "why": "還沒寫"
+        },
+        "pick-model": {
+          "status": "todo",
+          "why": "還沒寫"
+        },
+        "mail-in": {
+          "status": "todo",
+          "why": "還沒寫"
+        },
+        "mail-out": {
+          "status": "todo",
+          "why": "還沒寫"
+        },
+        "room": {
+          "status": "todo",
+          "why": "還沒寫"
+        },
+        "file-in": {
+          "status": "todo",
+          "why": "還沒寫"
+        },
+        "file-out": {
+          "status": "todo",
+          "why": "還沒寫"
+        },
+        "call": {
+          "status": "todo",
+          "why": "還沒寫"
+        },
+        "slash": {
+          "status": "todo",
+          "why": "還沒寫"
+        },
+        "rename": {
+          "status": "todo",
+          "why": "還沒寫"
+        },
+        "close": {
+          "status": "todo",
+          "why": "還沒寫"
+        },
+        "resume": {
+          "status": "todo",
+          "why": "還沒寫"
+        },
+        "come-back": {
+          "status": "todo",
+          "why": "還沒寫"
+        },
+        "switch-model": {
+          "status": "todo",
+          "why": "還沒寫"
+        },
+        "effort": {
+          "status": "todo",
+          "why": "還沒寫"
+        },
+        "handover": {
+          "status": "todo",
+          "why": "還沒寫"
+        },
+        "auto-handover": {
+          "status": "todo",
+          "why": "還沒寫"
+        },
+        "adopt": {
+          "status": "todo",
+          "why": "它沒有終端版；網頁畫面開的對話能不能接，還沒查"
+        },
+        "interrupt": {
+          "status": "todo",
+          "why": "還沒寫"
+        },
+        "busy": {
+          "status": "todo",
+          "why": "還沒寫"
+        },
+        "waiting": {
+          "status": "todo",
+          "why": "還沒寫"
+        },
+        "answer": {
+          "status": "todo",
+          "why": "還沒寫"
+        },
+        "terminal": {
+          "status": "na",
+          "why": "只有背景執行，沒有終端畫面"
+        },
+        "info": {
+          "status": "todo",
+          "why": "還沒寫"
+        },
+        "subagents": {
+          "status": "todo",
+          "why": "還沒寫"
+        },
+        "stuck": {
+          "status": "todo",
+          "why": "還沒寫"
+        },
+        "context": {
+          "status": "todo",
+          "why": "還沒寫"
+        },
+        "tokens": {
+          "status": "todo",
+          "why": "還沒寫"
+        },
+        "quota": {
+          "status": "todo",
+          "why": "還沒寫"
+        },
+        "limit-told": {
+          "status": "todo",
+          "why": "還沒寫"
+        },
+        "accounts": {
+          "status": "todo",
+          "why": "還沒寫"
+        }
+      }
+    },
+    "pi": {
+      "items": {
+        "login": {
+          "status": "partial",
+          "why": "打得開 pi，但要自己輸入登入指令",
+          "issues": [
+            6764
+          ]
+        },
+        "phone-login": {
+          "status": "todo",
+          "why": "還沒寫"
+        },
+        "quota": {
+          "status": "todo",
+          "why": "經 pi 使用時讀不到這一家的帳號額度"
+        },
+        "limit-told": {
+          "status": "done"
+        },
+        "accounts": {
+          "status": "na",
+          "why": "它靠換模型就能換家"
+        }
+      }
+    },
+    "cloud": {
+      "supported": false,
+      "why": "沒有自己的雲端代理",
+      "status": "cannot"
+    }
+  }
+}

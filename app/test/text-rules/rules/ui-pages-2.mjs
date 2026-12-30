@@ -7,10 +7,10 @@ export default {
     { op: 'match', pat: /\.m-chat\{background:linear-gradient\(to bottom,rgba\(255,255,255,0\) 0,#fff \d+%\),url\(\.\.\/\.\.\/img\/bg-chat\.webp\) left top\/[^;]*no-repeat,#fff\}/, why: '手機版：整個 App 用 bg-app、對話分頁用 bg-chat，同樣往下淡成白', from: 'aero-bg.test.mjs:34' },
     { op: 'match', pat: /\.m-scroll\{background:rgba\(255,255,255,\.\d+\)\}/, why: '手機版：整個 App 用 bg-app、對話分頁用 bg-chat，同樣往下淡成白', from: 'aero-bg.test.mjs:35' },
     { op: 'match', pat: /min-height:\s*44px/, why: '手機頁面：不載電腦端的樣式與腳本；觸控目標有放大；電腦版頁面沒被改成手機版', from: 'android.test.mjs:200', msg: '觸控目標至少 44px', lf: true },
-    { op: 'match', pat: /\.m button,\.m input,\.m select,\.m textarea\{font-size:16px\}/, why: '手機頁面：不載電腦端的樣式與腳本；觸控目標有放大；電腦版頁面沒被改成手機版', from: 'android.test.mjs:201', msg: '16px 以上，輸入時不會被放大', lf: true },
+    { op: 'match', pat: /\.m button,\.m input,\.m select,\.m textarea\{font-size:var\(--fs-4\)\}/, why: '手機頁面：不載電腦端的樣式與腳本；觸控目標有放大；電腦版頁面沒被改成手機版', from: 'android.test.mjs:201', msg: '16px 以上，輸入時不會被放大', lf: true },
     { op: 'notMatch', pat: /^\.m-av[\s,{:.]/m, why: '手機頁面：不載電腦端的樣式與腳本；觸控目標有放大；電腦版頁面沒被改成手機版', from: 'android.test.mjs:207', msg: '.m-av 是 ChatPane 訊息頭像的類別，不能拿來改', lf: true },
     { op: 'match', pat: /\.m-head\{[^}]*height:\d+px;/, why: '手機頁面：不載電腦端的樣式與腳本；觸控目標有放大；電腦版頁面沒被改成手機版', from: 'android.test.mjs:213', msg: '標題列固定高度', lf: true },
-    { op: 'match', pat: /\.m button,\.m input,\.m select,\.m textarea\{font-size:16px\}/, why: '縮放鎖定：viewport 與 WebView 都關掉縮放；輸入框 16px 以上；#app 掛上前整個藏起來', from: 'android.test.mjs:223', lf: true },
+    { op: 'match', pat: /\.m button,\.m input,\.m select,\.m textarea\{font-size:var\(--fs-4\)\}/, why: '縮放鎖定：viewport 與 WebView 都關掉縮放；輸入框 16px 以上；#app 掛上前整個藏起來', from: 'android.test.mjs:223', lf: true },
     { op: 'notMatch', pat: /\.(composer textarea|m-search input)[^}]*font-size:(1[0-5]|[0-9])px/, why: '縮放鎖定：viewport 與 WebView 都關掉縮放；輸入框 16px 以上；#app 掛上前整個藏起來', from: 'android.test.mjs:224', msg: '輸入框不小於 16px', lf: true },
     { op: 'match', pat: /\.m\[v-cloak\]\{display:none!important\}/, why: '縮放鎖定：viewport 與 WebView 都關掉縮放；輸入框 16px 以上；#app 掛上前整個藏起來', from: 'android.test.mjs:225', msg: '.m 的 display:flex 會蓋掉 [v-cloak]，必須明確壓過', lf: true },
     { op: 'notMatch', pat: /\.m-(scroll|tabs)\{[^}]*margin:0 8px/, why: '滿版：名單、我、對話三頁左右不留外距與外框', from: 'android.test.mjs:238', lf: true },
@@ -53,13 +53,13 @@ export default {
     { op: 'notMatch', pat: /\.is-room \.toolbar>\.tool\s*\{\s*display:\s*none/, why: '手機群組附件情境（0.1.111）：沒有外部成員、有外部成員的群組兩顆都在且送得出去；假回應表帶 external；表達式語法正確', from: 'smoke-ui.test.mjs:262', msg: '群組工具列不能整排藏掉（附件鈕要看得到）' },
   ],
   'app/ui/pages/onboard/onboard.html': [
-    { op: 'match', pat: /<connect-step v-if="connect" :api="connectApi" @done="finish"><\/connect-step>/, why: '接線：只有電腦版的引導頁有這一步（名字填好之後）；手機引導不變；設定頁的 Claude 外掛只有一行狀態、有 pi 登入', from: 'connect-tools.test.mjs:46' },
+    { op: 'match', pat: /<connect-step v-else-if="connect" :api="connectApi" @done="finish"><\/connect-step>/, why: '接線：只有電腦版的引導頁有這一步（名字填好之後）；手機引導不變；設定頁的 Claude 外掛只有一行狀態、有 pi 登入', from: 'connect-tools.test.mjs:46' },
     { op: 'match', pat: /@done="named"/, why: '接線：只有電腦版的引導頁有這一步（名字填好之後）；手機引導不變；設定頁的 Claude 外掛只有一行狀態、有 pi 登入', from: 'connect-tools.test.mjs:47' },
   ],
   'app/ui/pages/onboard/onboard.js': [
     { op: 'match', pat: /modInstall: \(\) => claudeModApi\.check\(\)/, why: '接線：只有電腦版的引導頁有這一步（名字填好之後）；手機引導不變；設定頁的 Claude 外掛只有一行狀態、有 pi 登入', from: 'connect-tools.test.mjs:50' },
     { op: 'match', pat: /piLogin: \(\) => makeAgentSetupApi\(\)\.cliLogin\('pi'\)/, why: '接線：只有電腦版的引導頁有這一步（名字填好之後）；手機引導不變；設定頁的 Claude 外掛只有一行狀態、有 pi 登入', from: 'connect-tools.test.mjs:51' },
-    { op: 'match', pat: /failed\.value = onboardErrorText\(e\)/, why: 'onboard／login／relogin-flow：不直接 invoke(、錯誤文字走 plain-errors、指令名在出口', from: 'plain-errors.test.mjs:114', lf: true },
+    { op: 'match', pat: /errorText: onboardErrorText\b/, why: 'onboard／login／relogin-flow：不直接 invoke(、錯誤文字走 plain-errors、指令名在出口', from: 'plain-errors.test.mjs:114', lf: true },
     { op: 'notMatch', pat: /e\?\.message/, why: 'onboard／login／relogin-flow：不直接 invoke(、錯誤文字走 plain-errors、指令名在出口', from: 'plain-errors.test.mjs:114', lf: true },
   ],
   'app/ui/pages/panel/panel.html': [

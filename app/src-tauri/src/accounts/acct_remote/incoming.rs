@@ -42,24 +42,23 @@ pub struct Switched {
 #[derive(Serialize, Debug, Default)]
 pub struct Inbox {
     pub ask: Vec<Pending>,
+    pub ask_left_ms: Option<u64>,
     pub done: Vec<Switched>,
 }
 
-/// 取一次做了什麼
 #[derive(Debug, Default)]
 pub struct Took {
-    /// 這次新掛起、要確認的指令編號
     pub ask: Vec<String>,
-    /// 這次免確認處理掉幾筆
     pub switched: usize,
+    pub none: bool,
 }
 
 static DONE: Mutex<Vec<Switched>> = Mutex::new(Vec::new());
 
-/// 取一次：取走待辦，免確認的當場切，要確認的掛起來。`switch_of` 依廠商給本機切換的動作（正式是 `local_switch_of`）
 pub async fn take_incoming(relay: &Relay, data_dir: &Path, switch_of: impl Fn(&str) -> Switch) -> Result<Took, String> {
-    let mut took = Took::default();
-    for row in pending(relay, data_dir).await? {
+    let (rows, none) = pending_round(relay, data_dir).await?;
+    let mut took = Took { none, ..Took::default() };
+    for row in rows {
         if row.needs_confirm {
             ASK.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(HashMap::new).insert(row.id.clone(), false);
             took.ask.push(row.id);
@@ -72,13 +71,9 @@ pub async fn take_incoming(relay: &Relay, data_dir: &Path, switch_of: impl Fn(&s
     Ok(took)
 }
 
-/// 取指令迴圈的一輪：取一次；取不到的原因同一句只交給 `log` 一次（恢復後再失敗會再交）；有新要確認的或剛切好的就叫 `notify`；
-/// 要確認的指令掛了 `ask.wait` 還沒有畫面來讀就放棄並回報失敗（`give_up_unread_with`）。
-/// 電腦版、無視窗版與測試共用這一份；`switch_of` 與 `ask` 正式是 `local_switch_of` 與 `ASK_ON_SCREEN`／`ASK_NO_SCREEN`，測試給假的
-pub(crate) async fn incoming_round(relay: &std::sync::Arc<Relay>, data_dir: &Path, switch_of: impl Fn(&str) -> Switch, ask: AskPolicy, last_fail: &Mutex<String>, log: &(dyn Fn(String) + Send + Sync), notify: &(dyn Fn() + Send + Sync), gate: &(dyn Fn() -> bool + Send + Sync)) -> Result<(), String> {
-    // 這一輪不取（無視窗版的遠端管理總開關關著）：不碰網路、不動取走記錄
+pub(crate) async fn incoming_round(relay: &std::sync::Arc<Relay>, data_dir: &Path, switch_of: impl Fn(&str) -> Switch, ask: AskPolicy, last_fail: &Mutex<String>, log: &(dyn Fn(String) + Send + Sync), notify: &(dyn Fn() + Send + Sync), gate: &(dyn Fn() -> bool + Send + Sync)) -> Result<bool, String> {
     if !gate() {
-        return Ok(());
+        return Ok(false);
     }
     let r = take_incoming(relay, data_dir, switch_of).await;
     let fail = r.as_ref().err().cloned().unwrap_or_default();
@@ -86,6 +81,7 @@ pub(crate) async fn incoming_round(relay: &std::sync::Arc<Relay>, data_dir: &Pat
         log(format!("取別台的切換指令失敗：{fail}"));
     }
     let took = r?;
+    let none = took.none;
     if !took.ask.is_empty() || took.switched > 0 {
         notify();
     }
@@ -96,28 +92,26 @@ pub(crate) async fn incoming_round(relay: &std::sync::Arc<Relay>, data_dir: &Pat
             give_up_unread_with(&relay, &data_dir, &id, ask.reason).await;
         });
     }
-    Ok(())
+    Ok(none)
 }
 
-/// 取指令迴圈（啟動後 5 秒起每 `INCOMING_EVERY` 一次，門鈴響 `INCOMING_WAKE` 立刻取）。不會結束，呼叫端 spawn 它
 pub async fn run_incoming(relay: std::sync::Arc<Relay>, data_dir: std::path::PathBuf, ask: AskPolicy, log: impl Fn(String) + Send + Sync + 'static, notify: impl Fn() + Send + Sync + 'static) {
     run_incoming_gated(relay, data_dir, ask, log, notify, || true).await
 }
 
-/// 同上，每一輪取之前先問 `gate`：回 false 這一輪就不取（無視窗版傳「遠端管理總開關有沒有開」，電腦版用上面那個，恆為真）
 pub async fn run_incoming_gated(relay: std::sync::Arc<Relay>, data_dir: std::path::PathBuf, ask: AskPolicy, log: impl Fn(String) + Send + Sync + 'static, notify: impl Fn() + Send + Sync + 'static, gate: impl Fn() -> bool + Send + Sync + 'static) {
     let last_fail = std::sync::Arc::new(Mutex::new(String::new()));
     let (log, notify, gate) = (std::sync::Arc::new(log), std::sync::Arc::new(notify), std::sync::Arc::new(gate));
-    report_loop_with(&INCOMING_WAKE, Duration::from_secs(5), INCOMING_EVERY, move || {
+    let polls = relay.link.polls.watch();
+    report_loop_paced(&INCOMING_WAKE, Duration::from_secs(5), INCOMING_EVERY, polls, move || {
         let (relay, data_dir, last_fail, log, notify, gate) = (relay.clone(), data_dir.clone(), last_fail.clone(), log.clone(), notify.clone(), gate.clone());
         async move { incoming_round(&relay, &data_dir, local_switch_of, ask, &last_fail, &*log, &*notify, &*gate).await }
     })
     .await
 }
 
-/// 畫面來讀：要確認的全部給它（記下讀過了，就不會被當成跳不出框），免確認切過的只給一次
 pub fn inbox() -> Inbox {
-    let ask: Vec<Pending> = with_taken(|m| {
+    let (ask, ask_left_ms) = with_taken(|m| {
         let mut waiting = ASK.lock().unwrap_or_else(|e| e.into_inner());
         let meta = META.lock().unwrap_or_else(|e| e.into_inner());
         let mut rows: Vec<(Instant, Pending)> = vec![];
@@ -128,12 +122,12 @@ pub fn inbox() -> Inbox {
             rows.push((*at, Pending { id: id.clone(), email: email.clone(), requested_by, needs_confirm: true, vendor: vendor_of(id) }));
         }
         rows.sort_by_key(|(at, _)| *at);
-        rows.into_iter().map(|(_, p)| p).collect()
+        let soonest = rows.iter().map(|(at, p)| left(&p.id, *at).as_millis() as u64).min();
+        (rows.into_iter().map(|(_, p)| p).collect(), soonest)
     });
-    Inbox { ask, done: std::mem::take(&mut *DONE.lock().unwrap_or_else(|e| e.into_inner())) }
+    Inbox { ask, ask_left_ms, done: std::mem::take(&mut *DONE.lock().unwrap_or_else(|e| e.into_inner())) }
 }
 
-/// 要確認的指令掛了 `ASK_WAIT` 還沒有畫面來讀：拿掉並回報失敗。畫面讀過的、已經處理掉的不動。回傳有沒有放棄
 pub async fn give_up_unread(relay: &Relay, data_dir: &Path, id: &str) -> bool {
     give_up_unread_with(relay, data_dir, id, NO_WINDOW).await
 }

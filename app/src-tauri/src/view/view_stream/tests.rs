@@ -1,18 +1,3 @@
-/// #1303：busy 被舊後台拒絕要退回 rejected；三種情況都要分得出來
-#[test]
-fn 結束被後台拒絕_要看內容不只看連線() {
-    let refused: Result<serde_json::Value, String> = Ok(serde_json::json!({ "error": "bad_request" }));
-    assert!(super::stop_refused(&refused), "舊後台不認得：Ok 但帶 error，要退回");
-    let ok: Result<serde_json::Value, String> = Ok(serde_json::json!({ "ok": true }));
-    assert!(!super::stop_refused(&ok), "正常成功：不退回");
-    let down: Result<serde_json::Value, String> = Err("term_view_stop 連線失敗".into());
-    assert!(super::stop_refused(&down), "連線失敗：退回");
-    for body in [serde_json::json!({ "ok": true, "error": null }), serde_json::json!({ "error": "" }), serde_json::Value::Null] {
-        assert!(!super::stop_refused(&Ok::<_, String>(body.clone())), "{body}");
-    }
-    assert!(super::stop_refused(&Ok::<_, String>(serde_json::json!({ "error": "not_found" }))));
-}
-
 use super::*;
 use crate::view_handshake::test_key;
 
@@ -31,6 +16,7 @@ struct Fake {
     calls: Vec<String>,
     notify_err: bool,
     unknown_window: bool,
+    gone: bool,
     now: u64,
     frames: Vec<Result<Frame, String>>,
     ctl: Vec<Result<Ctl, String>>,
@@ -41,9 +27,10 @@ struct Fake {
     disallow_at_ms: Option<u64>,
     logs: Vec<String>,
     reads: u32,
-    /// 結束前送給 D 的結束訊號（#2518）
     ends: Vec<String>,
     end_err: bool,
+    rings_at: Vec<u64>,
+    ctl_at: Vec<u64>,
 }
 
 fn fake() -> Fake {
@@ -54,6 +41,9 @@ impl TPort for Fake {
     fn window_ok(&mut self) -> bool {
         self.calls.push("window_ok".into());
         !self.unknown_window
+    }
+    fn window_gone(&mut self) -> bool {
+        self.gone
     }
     fn notify(&mut self) -> Result<(), String> {
         self.calls.push("notify".into());
@@ -75,11 +65,18 @@ impl TPort for Fake {
         }
     }
     fn ctl(&mut self) -> Result<Ctl, String> {
+        self.ctl_at.push(self.now);
         if self.ctl.is_empty() {
             Ok(Ctl::Active { paused: false, viewer_stale: false })
         } else {
             self.ctl.remove(0)
         }
+    }
+    fn ctl_rang(&mut self) -> bool {
+        let now = self.now;
+        let before = self.rings_at.len();
+        self.rings_at.retain(|t| *t > now);
+        self.rings_at.len() != before
     }
     fn send(&mut self, wire: &str) -> Result<(), String> {
         self.calls.push("send".into());
@@ -113,35 +110,13 @@ impl TPort for Fake {
     }
 }
 
-/// D 那邊讀結束訊號：回原因代碼
 fn end_code(f: &Fake, b: SessionKey) -> Option<String> {
     assert_eq!(f.ends.len(), 1, "結束只告訴 D 一次");
     DReceiver::new(b, "s1").receive_end(&f.ends[0])
 }
 
-#[test]
-fn 讀不到窗格而結束_結束原因送給手機_2518() {
-    let (a, b) = pair();
-    let mut f = Fake { frames: vec![Err(SECRET.into())], ..fake() };
-    assert_eq!(run_t(&session(), a, &mut f), End::Failed);
-    assert_eq!(end_code(&f, b).as_deref(), Some("read_failed"));
-    assert!(f.logs.iter().any(|l| l.contains("end read_failed")), "原本的紀錄照舊");
-    assert!(f.ends.iter().all(|w| !w.contains(SECRET)), "結束訊號不帶畫面");
-}
-
-#[test]
-fn 結束訊號的序號比送過的畫面新_d_收得下來_2518() {
-    let (a, b) = pair();
-    // 先正常送幾幅，再讀不到
-    let mut f = Fake { frames: vec![Ok(frame("甲")), Ok(frame("乙")), Err("x".into())], ..fake() };
-    run_t(&session(), a, &mut f);
-    let mut r = DReceiver::new(b, "s1");
-    for w in &f.sent {
-        assert!(matches!(r.receive(w), Received::Frame(..)));
-    }
-    assert_eq!(r.receive_end(&f.ends[0]).as_deref(), Some("read_failed"));
-    assert_eq!(r.receive_end(&f.ends[0]), None, "重放不算");
-}
+mod ends_tests;
+mod ctl_bell_tests;
 
 #[test]
 fn 其他結束原因也送_手機已經不在的不送_2518() {
@@ -652,6 +627,9 @@ fn 打字_收到的字依序交出_確認放進下一幅_出錯就結束() {
         fn window_ok(&mut self) -> bool {
             self.inner.window_ok()
         }
+        fn window_gone(&mut self) -> bool {
+            self.inner.window_gone()
+        }
         fn notify(&mut self) -> Result<(), String> {
             self.inner.notify()
         }
@@ -743,7 +721,7 @@ fn 守門_遠端打字_enter_前補間隔_交之前先看畫面() {
     let term = crate::settings::src_scan::module_source("launch/term.rs").replace("\r\n", "\n");
     let vi = term.split("pub fn view_input(").nth(1).unwrap().split("pub fn remote_input_guard").next().unwrap();
     assert!(!vi.contains("trim_paste_tail"), "本機看終端共用的入口不動貼上的內容");
-    assert!(crate::settings::src_scan::module_source("lib.rs").contains(r#""keys_dropped": f.keys_dropped"#), "舊版電腦回報的拿掉次數照樣交給畫面");
+    assert!(crate::settings::src_scan::module_source("lib.rs").contains(r#""keys_dropped": f.keys_dropped"#), "被看的那台回報的擋下批數交給畫面");
 }
 
 #[test]

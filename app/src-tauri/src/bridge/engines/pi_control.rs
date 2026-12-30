@@ -19,17 +19,18 @@ fn valid_request_id(id: &str) -> bool {
     valid_sid(id)
 }
 
-/// pi 的模型代號只有英數與 . _ : @ -（與擴充的 MODEL_RE 一致），最長 100
 pub fn valid_model(s: &str) -> bool {
-    !s.is_empty() && s.len() <= 100 && s.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | ':' | '@' | '-'))
+    crate::model_id::valid_model_id(s) && !s.contains(['[', ']'])
 }
 
-/// 提供者（與擴充的 PROVIDER_RE 一致），最長 50
+fn needs_new_ext(model: &str) -> bool {
+    model.contains(['/', '+'])
+}
+
 pub fn valid_provider(s: &str) -> bool {
-    !s.is_empty() && s.len() <= 50 && s.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
+    s.starts_with(|c: char| c.is_ascii_alphanumeric()) && s.len() <= 50 && s.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
 }
 
-/// 使用者輸入的模型：`模型` 或 `提供者/模型`（模型代號本身不含斜線，所以只切第一個）。不合法回 None
 pub fn parse_model_spec(spec: &str) -> Option<(Option<String>, String)> {
     let t = spec.trim();
     match t.split_once('/') {
@@ -39,10 +40,9 @@ pub fn parse_model_spec(spec: &str) -> Option<(Option<String>, String)> {
     }
 }
 
-/// 把「切換模型」請求原子寫進該視窗的控制資料夾。請求編號相同＝覆蓋
 pub fn write_control_request(home: &Path, sid: &str, id: &str, provider: Option<&str>, model: &str, now_ms: u64) -> Result<(), String> {
     if !valid_model(model) || provider.map(|p| !valid_provider(p)).unwrap_or(false) {
-        return Err("模型名稱不合法（只能用英數與 . _ : @ -）".into());
+        return Err("模型名稱不合法（只能用英數與 . _ : / @ + -）".into());
     }
     let mut v = json!({ "v": 1, "id": id, "op": "set_model", "model": model, "at": now_ms });
     if let Some(p) = provider {
@@ -137,11 +137,13 @@ fn next_request_id(prefix: char, now: u64) -> String {
     format!("{prefix}{now}-{}-{}", std::process::id(), SEQ.fetch_add(1, Ordering::Relaxed))
 }
 
-/// 切換 `sid` 那一扇 pi 視窗的模型（`sid` 是夥伴目錄記的對話編號；不拿名字找，同名的兩扇不會弄錯）
 pub fn set_model(home: &Path, sid: &str, spec: &str, env: &SetModelEnv) -> Result<Value, String> {
-    let (provider, model) = parse_model_spec(spec).ok_or("模型名稱不合法（只能用英數與 . _ : @ -，可寫成 提供者/模型）")?;
+    let (provider, model) = parse_model_spec(spec).ok_or("模型名稱不合法（只能用英數與 . _ : / @ + -，可寫成 提供者/模型）")?;
     let start = (env.now)();
     live_window(home, sid, start, env.alive).ok_or(NO_PI_WINDOW)?;
+    if needs_new_ext(&model) && window_ext(home, sid) < MODEL_ID_EXT {
+        return Err(OLD_EXT_MODEL.into());
+    }
     let id = next_request_id('m', start);
     write_control_request(home, sid, &id, provider.as_deref(), &model, start)?;
     let q = queued(provider.as_deref(), &model);
@@ -160,7 +162,9 @@ pub fn window_ext(home: &Path, sid: &str) -> u64 {
     std::fs::read_to_string(f).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()).and_then(|v| v.get("ext").and_then(Value::as_u64)).unwrap_or(0)
 }
 
-/// 收得下「改名」的擴充功能版本
+pub const MODEL_ID_EXT: u64 = 5;
+pub const OLD_EXT_MODEL: &str = "這個 pi 的 ASN 擴充太舊，切換不了名稱裡有 / 或 + 的模型；請更新 pi 的 ASN 擴充並重開 pi 再試";
+pub const NO_ANSWER: &str = "pi 沒有回應（可能是 pi 的 ASN 擴充太舊，請更新擴充後再試）";
 pub const RENAME_EXT: u64 = 2;
 pub const OLD_EXT_RENAME: &str = "這個 pi 的 ASN 擴充太舊，不能改名；請更新 pi 的 ASN 擴充後再試";
 
@@ -175,17 +179,46 @@ pub fn set_name(home: &Path, sid: &str, new_name: &str, env: &SetModelEnv) -> Re
     let id = next_request_id('n', start);
     write_rename_request(home, sid, &id, new_name, start)?;
     let q = json!({ "queued": true, "name": new_name });
-    await_request(home, sid, &id, env, q, |v| {
-        if v.get("ok").and_then(Value::as_bool) == Some(true) {
-            Ok(json!({ "name": v.get("name").cloned().unwrap_or(Value::Null) }))
-        } else {
-            Err("pi 改名失敗".to_string())
-        }
-    })
+    await_request(home, sid, &id, env, q, rename_outcome)
 }
 
-/// 寫好請求之後的共同流程：pi 忙就回排隊；閒著就等結果；逾時時剛好變忙也算排隊，還是閒著就刪掉請求回「沒有回應」
-fn await_request(home: &Path, sid: &str, id: &str, env: &SetModelEnv, queued_v: Value, outcome: impl Fn(&Value) -> Result<Value, String>) -> Result<Value, String> {
+pub fn rename_outcome(v: &Value) -> Result<Value, String> {
+    if v.get("ok").and_then(Value::as_bool) == Some(true) {
+        Ok(json!({ "name": v.get("name").cloned().unwrap_or(Value::Null) }))
+    } else {
+        Err("pi 改名失敗".to_string())
+    }
+}
+
+pub fn withdraw_request(home: &Path, sid: &str, id: &str) -> Result<(), String> {
+    match std::fs::remove_file(control_dir(home).join(sid).join(format!("{id}.json"))) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.to_string()),
+        _ => Ok(()),
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Spot {
+    Busy,
+    Idle,
+    Unseen,
+    Closed,
+    Moved,
+}
+
+pub fn spot(home: &Path, sid: &str, pid: u32, now_ms: u64, alive: impl Fn(u32) -> bool) -> Spot {
+    let windows = read_windows(&windows_dir(home), now_ms, &alive);
+    match windows.iter().find(|w| w.session_id.as_deref() == Some(sid)) {
+        Some(w) if w.status.as_deref() == Some("busy") => Spot::Busy,
+        Some(_) => Spot::Idle,
+        None if windows.iter().any(|w| w.pid == pid) => Spot::Moved,
+        None if alive(pid) => Spot::Unseen,
+        None => Spot::Closed,
+    }
+}
+
+fn await_request(home: &Path, sid: &str, id: &str, env: &SetModelEnv, mut queued_v: Value, outcome: impl Fn(&Value) -> Result<Value, String>) -> Result<Value, String> {
+    queued_v["request"] = json!(id);
     if window_busy(home, sid, (env.now)(), env.alive) == Some(true) {
         return Ok(queued_v);
     }
@@ -198,8 +231,7 @@ fn await_request(home: &Path, sid: &str, id: &str, env: &SetModelEnv, queued_v: 
             if window_busy(home, sid, (env.now)(), env.alive) == Some(true) {
                 return Ok(queued_v);
             }
-            let _ = std::fs::remove_file(control_dir(home).join(sid).join(format!("{id}.json")));
-            return Err("pi 沒有回應（可能是 pi 的 ASN 擴充太舊，請更新擴充後再試）".into());
+            return if withdraw_request(home, sid, id).is_ok() { Err(NO_ANSWER.into()) } else { Ok(queued_v) };
         }
         (env.sleep)(env.poll_ms);
         waited += env.poll_ms;
@@ -245,13 +277,13 @@ mod tests {
         for ok in ["claude-sonnet-5", "gpt-6-sol", "MiniMax-M3.1-Flash", "a:b@c_d.e"] {
             assert!(valid_model(ok), "{ok}");
         }
-        for bad in ["", "a b", "../x", "x;calc", "a/b", &"x".repeat(101)] {
+        for bad in ["", "a b", "../x", "x;calc", "a//b", "a[b]", &"x".repeat(101)] {
             assert!(!valid_model(bad), "{bad}");
         }
         assert!(valid_provider("openai-codex") && !valid_provider("a b") && !valid_provider("a/b") && !valid_provider(""));
         assert_eq!(parse_model_spec("claude-sonnet-5"), Some((None, "claude-sonnet-5".into())));
         assert_eq!(parse_model_spec(" xai/grok-4.7 "), Some((Some("xai".into()), "grok-4.7".into())));
-        for bad in ["", "a/", "/m", "a/b/c", "x y", "a b/c"] {
+        for bad in ["", "a/", "/m", "a/b//c", "x y", "a b/c"] {
             assert_eq!(parse_model_spec(bad), None, "{bad}");
         }
     }

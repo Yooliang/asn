@@ -2,12 +2,15 @@ import { asnBlocks, replyBody, type AsnBlock } from './lib.ts'
 
 export type Mail = { from: string; id: string }
 export type Target = { to?: string; replyTo?: string }
-export type Item = Mail & { replied: boolean; reminded: boolean }
-export type Entry = { probe: string; mail?: Mail; replied: boolean; toolAfter: boolean; arrived: boolean }
+export type Item = Mail & { replied: boolean; answered: boolean; reminded: boolean }
+export type Entry = { probe: string; mail?: Mail; replied: boolean; answered: boolean; toolAfter: boolean; arrived: boolean }
 export type Closed = { here: Item[]; mixed: boolean }
-export type Outcome = { auto?: Item; notices: Mail[]; remind: Mail[] }
+export type Notice = Mail & { count: number }
+export type Outcome = { auto?: Item; notices: Notice[]; remind: Mail[] }
 
 export const REMIND_MARK = '〔ASN 回信提醒〕'
+export const FAILED_MARK = '〔ASN 區段未寄出〕'
+const isReminder = (text: string): boolean => text.includes(REMIND_MARK) || text.includes(`${FAILED_MARK}下面的 asn 區段`)
 export const MISSED_BODY = '這封信是在忙別的工作時插進來的，AI 沒有逐封回覆。需要回覆請再問一次，或到那個視窗查看。'
 
 const RELAY_MARK = '[RELAY 來信]'
@@ -19,21 +22,28 @@ const list = (mails: readonly Mail[]): string => mails.map(m => `- to=${m.from} 
 
 export const isOwner = (from: string): boolean => from.startsWith('u:')
 
-const oncePerSender = (mails: readonly Item[]): Item[] => [...new Map(mails.map(m => [m.from, m])).values()]
+const oncePerSender = (mails: readonly Item[]): Notice[] =>
+  [...new Map(mails.map(m => [m.from, m])).values()].map(({ from, id }) => ({ from, id, count: new Set(mails.filter(m => m.from === from).map(m => m.id)).size }))
+
+export const noticeBody = (body: string, count: number): string =>
+  count > 1 ? body.replace(/^這封信/, `你傳來的 ${count} 封信`) : body
 
 export const ownerNote = (mail?: Mail): string =>
   `〔ASN〕這句是擁有者從 ASN（手機）傳來的，他看不到終端。要給他的回覆用 \`\`\`asn${mail ? ` ${mail.id}` : ''} 區段包起來，包住的部分才會寄到他手機；沒包的不寄。`
 
-const OWNER_LINE = '本人（u: 開頭）的信：回覆用 ```asn <編號> 區段包起來（編號就是上面的 reply_to），包住的部分才會寄到他手機；也可以用 asn_send 帶 reply_to。'
+const OWNER_LINE = '本人（u: 開頭）的信：回覆只用一種方式，擇一，兩種都用他會收到兩次：用 ```asn <編號> 區段包起來（編號就是上面的 reply_to），包住的部分才會寄到他手機。'
 const ownerLine = (mails: readonly Mail[]): string => (mails.some(m => isOwner(m.from)) ? `\n${OWNER_LINE}` : '')
+const PARTNER_WAY = '夥伴的信整段回答不會自動寄出，請逐封用 asn_send 回（帶 reply_to），'
 
 export const remindText = (mails: readonly Mail[]): string =>
   mails.every(m => isOwner(m.from))
     ? `${REMIND_MARK}下面本人的信還沒回覆，沒用區段包起來的字不會寄出。每封只寫那一封的回覆：\n${list(mails)}\n${OWNER_LINE}`
-    : `${REMIND_MARK}下面的信還沒回覆。它們是在忙碌時併進同一輪的，整段回答不會自動寄出。請逐封用 asn_send 回（帶 reply_to），每封只寫那一封的回覆：\n${list(mails)}${ownerLine(mails)}`
+    : `${REMIND_MARK}下面的信還沒回覆。它們是在忙碌時併進同一輪的。${PARTNER_WAY}每封只寫那一封的回覆：\n${list(mails)}${ownerLine(mails)}`
 
 export const mergedNote = (mails: readonly Mail[]): string =>
-  `〔ASN〕這一輪插進了新訊息，整段回答不會自動寄給任何人。下面的信請逐封用 asn_send 回（帶 reply_to），每封只寫那一封的回覆：\n${list(mails)}${ownerLine(mails)}`
+  mails.every(m => isOwner(m.from))
+    ? `〔ASN〕這一輪插進了新訊息。下面本人的信每封只寫那一封的回覆：\n${list(mails)}\n${OWNER_LINE}`
+    : `〔ASN〕這一輪插進了新訊息。${PARTNER_WAY}每封只寫那一封的回覆：\n${list(mails)}${ownerLine(mails)}`
 
 export function createTurns() {
   let turnId: string | undefined
@@ -41,7 +51,9 @@ export function createTurns() {
   let mixed = false
   let waiting: Entry[] = []
   let owed: Item[] = []
+  let closing: Item[] = []
   let phoned: { probe: string; mail?: Mail }[] = []
+  let landed: (Mail | undefined)[] = []
 
   const whole = (e: Entry, flat: string) => (e.probe.length >= SHORT_TYPED ? flat.includes(e.probe) : flat === e.probe)
 
@@ -50,8 +62,8 @@ export function createTurns() {
     return exact.length > 1 ? [...matched.filter(e => flat !== e.probe), exact[0] as Entry] : matched
   }
 
-  const add = (mail: Mail, replied: boolean) => {
-    if (!items.some(i => i.id === mail.id)) items.push({ from: mail.from, id: mail.id, replied, reminded: false })
+  const add = (mail: Mail, by?: { replied: boolean; answered: boolean }) => {
+    if (!items.some(i => i.id === mail.id)) items.push({ from: mail.from, id: mail.id, replied: by?.replied === true, answered: by?.answered === true, reminded: false })
   }
   const disown = (id: string) => {
     owed = owed.filter(i => i.id !== id)
@@ -59,7 +71,7 @@ export function createTurns() {
   const merge = (entry: Entry) => {
     waiting = waiting.filter(e => e !== entry)
     mixed = true
-    if (entry.mail) add(entry.mail, entry.replied)
+    if (entry.mail) add(entry.mail, entry)
   }
   const takeReminded = () => {
     items.push(...owed.filter(i => i.reminded))
@@ -72,7 +84,7 @@ export function createTurns() {
       if (running === undefined) return undefined
       const probe = squash(text)
       if (!probe) return undefined
-      const entry: Entry = { probe, replied: false, toolAfter: false, arrived: false, ...(mail ? { mail: { from: mail.from, id: mail.id } } : {}) }
+      const entry: Entry = { probe, replied: false, answered: false, toolAfter: false, arrived: false, ...(mail ? { mail: { from: mail.from, id: mail.id } } : {}) }
       waiting = [...waiting, entry].slice(-KEPT)
       return entry
     },
@@ -82,7 +94,7 @@ export function createTurns() {
       if (!probe) return undefined
       const already = waiting.find(e => e.mail?.id === mail.id)
       if (already) return already
-      const entry: Entry = { probe, mail: { from: mail.from, id: mail.id }, replied: false, toolAfter: false, arrived: false }
+      const entry: Entry = { probe, mail: { from: mail.from, id: mail.id }, replied: false, answered: false, toolAfter: false, arrived: false }
       waiting = [...waiting, entry].slice(-KEPT)
       return entry
     },
@@ -95,17 +107,20 @@ export function createTurns() {
       turnId = id
       items = []
       mixed = false
-      const reminding = text.includes(REMIND_MARK)
+      const reminding = isReminder(text)
       if (reminding) takeReminded()
       const flat = squash(text)
       const hits = pick(waiting.filter(e => e.arrived || whole(e, flat)), flat)
       waiting = waiting.filter(e => !hits.includes(e))
       for (const e of waiting) e.toolAfter = false
-      if (mail) add(mail, false)
-      for (const e of hits) if (e.mail) add(e.mail, e.replied)
+      if (mail) add(mail)
+      for (const e of hits) if (e.mail) add(e.mail, e)
+      const beside = landed
+      landed = []
+      for (const m of beside) if (m) add(m)
       for (const i of items) disown(i.id)
       const own = hits.some(e => e.mail && flat === e.probe)
-      if (items.length > 1 || (items.length > 0 && ((!mail && !own) || hits.some(e => !e.mail)))) mixed = true
+      if (items.length > 1 || (items.length > 0 && beside.includes(undefined)) || (items.length > 0 && ((!mail && !own) || hits.some(e => !e.mail)))) mixed = true
     },
 
     toolDone() {
@@ -118,7 +133,7 @@ export function createTurns() {
         for (const e of waiting) if (whole(e, flat)) e.arrived = true
         return undefined
       }
-      if (queued && text.includes(REMIND_MARK)) {
+      if (queued && isReminder(text)) {
         takeReminded()
         return undefined
       }
@@ -130,10 +145,17 @@ export function createTurns() {
       if (relayed) mixed = true
       if (relayed && delivered) {
         disown(delivered.id)
-        add(delivered, false)
+        add(delivered)
       }
       const open = items.filter(i => !i.replied)
       return open.length > 0 ? mergedNote(open) : undefined
+    },
+
+    opening(mail: Mail | undefined): string | undefined {
+      if (mail && items.some(i => i.id === mail.id)) return undefined
+      landed = [...landed, mail].slice(-KEPT)
+      const open = landed.filter(m => m !== undefined)
+      return landed.length > 1 && open.length > 0 ? mergedNote(open) : undefined
     },
 
     phone(text: string, mail: Mail | undefined): () => void {
@@ -154,6 +176,11 @@ export function createTurns() {
       return found
     },
 
+    where(id: string): 'waiting' | 'here' | 'gone' {
+      if ([...items, ...closing, ...owed].some(i => i.id === id)) return 'here'
+      return waiting.some(e => e.mail?.id === id) ? 'waiting' : 'gone'
+    },
+
     find(id: string): Mail | undefined {
       return [...items, ...owed].find(i => i.id === id) ?? waiting.find(e => e.mail?.id === id)?.mail
     },
@@ -167,15 +194,15 @@ export function createTurns() {
       const to = (target.to ?? '').trim()
       const rid = (target.replyTo ?? '').trim().toLowerCase()
       const queued = waiting.find(e => e.mail && e.mail.id === rid)
-      if (queued) queued.replied = true
+      if (queued) queued.replied = queued.answered = true
       const open = [...items, ...owed].filter(i => !i.replied)
       const hits = open.filter(i => i.id === rid)
-      for (const hit of hits) hit.replied = true
+      for (const hit of [...items, ...owed].filter(i => i.id === rid)) hit.replied = hit.answered = true
       if (hits.length === 0 && !queued && to) {
         const same = open.filter(i => i.from === to)
         if (!rid || same.length === 1) {
           const hit = same[0]
-          if (hit) hit.replied = true
+          if (hit) hit.replied = hit.answered = true
         }
       }
       if (!main || !to) return
@@ -190,6 +217,7 @@ export function createTurns() {
       if (id !== turnId) return undefined
       for (const e of waiting.filter(w => w.toolAfter)) merge(e)
       const closed = { here: items, mixed }
+      closing = items
       turnId = undefined
       items = []
       mixed = false
@@ -198,6 +226,7 @@ export function createTurns() {
 
     settle(closed: Closed, reason: string, background: boolean): Outcome {
       const { here } = closed
+      closing = []
       const first = closed.mixed ? undefined : here[0]
       const auto = first && !isOwner(first.from) ? first : undefined
       if (closed.mixed) owed.push(...here)
@@ -217,7 +246,7 @@ export function createTurns() {
       return { ...(auto ? { auto } : {}), notices: oncePerSender(notices), remind }
     },
 
-    giveUp(mails: readonly Mail[]): Mail[] {
+    giveUp(mails: readonly Mail[]): Notice[] {
       const gone = owed.filter(i => mails.some(m => m.id === i.id))
       owed = owed.filter(i => !gone.includes(i))
       return oncePerSender(gone.filter(i => !i.replied))
@@ -225,13 +254,13 @@ export function createTurns() {
   }
 }
 
-export const FAILED_MARK = '〔ASN 區段未寄出〕'
 const SENT_ROWS_KEY = 'asn:sent-rows'
 const OWNER_KEY = 'asn:owner'
 const ROWS_KEPT = 500
 const SIDS_KEPT = 50
 
 export type SegmentOutcome = { id?: string; ok: boolean; detail: string }
+export type Unsent = { id: string; to: string; body: string; text: string }
 
 export type OutboxIo = {
   send: (input: { to: string; body: string; expects_reply: boolean; reply_to?: string }) => Promise<string | undefined>
@@ -243,7 +272,7 @@ export type OutboxIo = {
 }
 
 export const failedText = (failures: readonly string[]): string =>
-  `${FAILED_MARK}下面的 asn 區段沒有寄出，本人沒收到。請改用 asn_send 寄：\n${failures.map(f => `- ${f}`).join('\n')}`
+  `${FAILED_MARK}下面的 asn 區段未確認寄出（可能已送到本人，也可能沒有）。先看每項的說明：說明寫可能已送到的不要重寄，確定沒寄出的才改用 asn_send 寄：\n${failures.map(f => `- ${f}`).join('\n')}`
 
 export function createOutbox(turns: ReturnType<typeof createTurns>) {
   let active: string | undefined
@@ -251,11 +280,12 @@ export function createOutbox(turns: ReturnType<typeof createTurns>) {
   let owner: string | undefined
   let chain: Promise<unknown> = Promise.resolve()
   let dangling: AsnBlock[] = []
-  let failures: string[] = []
+  let failures: Unsent[] = []
   let sent = new Map<string, Set<string>>()
   const rows = new Set<string>()
 
-  const keyOf = (to: string, body: string) => `${to}\n${body.replace(/\s+/g, '')}`
+  const flatten = (body: string) => body.replace(/\s+/g, '')
+  const keyOf = (to: string, body: string) => `${to}\n${flatten(body)}`
   const duplicate = (to: string, body: string, replyTo: string): boolean => {
     const ids = sent.get(keyOf(to, body))
     return !!ids && (!replyTo || ids.has('') || ids.has(replyTo))
@@ -263,6 +293,13 @@ export function createOutbox(turns: ReturnType<typeof createTurns>) {
   const claim = (to: string, body: string, replyTo: string) => {
     const key = keyOf(to, body)
     sent.set(key, (sent.get(key) ?? new Set()).add(replyTo))
+  }
+  const arrived = (to: string, body: string, replyTo: string) => {
+    const covers = (f: Unsent) => f.body === flatten(body) && (!f.to || f.to === to) && (!f.id || !replyTo || f.id === replyTo)
+    failures = failures.filter(f => !covers(f))
+  }
+  const missed = (to: string, body: string, id: string, text: string) => {
+    if (!failures.some(f => f.text === text && f.body === flatten(body))) failures.push({ id, to, body: flatten(body), text })
   }
   const unclaim = (to: string, body: string, replyTo: string) => {
     const ids = sent.get(keyOf(to, body))
@@ -310,10 +347,11 @@ export function createOutbox(turns: ReturnType<typeof createTurns>) {
       return
     }
     const to = known?.from ?? (await lastAddress(io))
-    const what = `${replyTo ? `回 ${replyTo}` : '新信'}「${[...block.body].slice(0, 30).join('')}」`
+    const said = `「${[...block.body].slice(0, 30).join('')}」`
+    const what = `${replyTo ? `回 ${replyTo}` : '新信'}${said}`
     if (!to) {
       io.log(`asn 區段沒寄出（${what}）：這個視窗還不知道本人的收件位址`)
-      failures.push(`${what}：這個視窗還不知道本人的收件位址`)
+      missed('', block.body, replyTo, `${what}：這個視窗還不知道本人的收件位址`)
       report(false, '區段沒寄出：這個視窗還不知道本人的收件位址')
       return
     }
@@ -328,13 +366,14 @@ export function createOutbox(turns: ReturnType<typeof createTurns>) {
       .send({ to, ...replyBody(block.body), ...(replyTo ? { reply_to: replyTo } : {}) })
       .catch(err => (err instanceof Error ? err.message : String(err)))
     if (why === undefined) {
+      arrived(to, block.body, replyTo)
       turns.replied(target)
       report(true, '區段已寄出')
       return
     }
     unclaim(to, block.body, replyTo)
     io.log(`asn 區段沒寄出（${what}）：${why}`)
-    failures.push(`${what}：${why}`)
+    missed(to, block.body, replyTo, `${replyTo ? `to=${to} reply_to=${replyTo}${said}` : what}：${why}`)
     report(false, `區段沒寄出：${why}`)
   }
 
@@ -365,7 +404,7 @@ export function createOutbox(turns: ReturnType<typeof createTurns>) {
       })
     },
 
-    async end(io: OutboxIo, turnId: string): Promise<string[]> {
+    async end(io: OutboxIo, turnId: string): Promise<Unsent[]> {
       if (active !== turnId) return []
       active = undefined
       await queue(io, async () => {
@@ -402,7 +441,8 @@ export function createOutbox(turns: ReturnType<typeof createTurns>) {
         unclaim(to, body, replyTo)
         throw err
       })
-      if (!ok) unclaim(to, body, replyTo)
+      if (ok) arrived(to, body, replyTo)
+      else unclaim(to, body, replyTo)
       return ok ? 'sent' : 'failed'
     },
   }

@@ -46,12 +46,14 @@ h1 { font-size: 15px; font-weight: 700; white-space: nowrap; }
 .lamp { padding: 7px 8px 6px; border: 1px solid #4a574f; border-radius: 3px; color: var(--display-2); min-width: 0; }
 .lamp span { display: block; font-size: 12px; white-space: nowrap; }
 .lamp b { display: block; font: 700 16px/1.3 system-ui, 'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', sans-serif; }
+.lamp b small { margin-right: 2px; font-size: 12px; font-weight: 400; white-space: nowrap; }
 .lamp.on { border-color: #f3f6f1; color: #f3f6f1; }
 .lamp.good { background: var(--go); border-color: var(--go); color: #fff; }
 .lamp.bad { background: var(--stop); border-color: var(--stop); color: #fff; }
 
 main { display: flex; flex-direction: column; padding: 0 var(--gap); }
 .col { display: contents; }
+.own { order: 1; }
 .machines { order: 1; }
 .queue { order: 2; }
 .prs { order: 3; }
@@ -64,6 +66,9 @@ main { display: flex; flex-direction: column; padding: 0 var(--gap); }
 h2 { font-size: 19px; font-weight: 800; white-space: nowrap; }
 .sec > header p { font-size: 14px; color: var(--ink-2); text-align: right; }
 h3 { font-size: 15px; font-weight: 700; margin: 18px 0 4px; }
+.version { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin: 26px 0 0; padding-bottom: 5px; border-bottom: 3px solid var(--ink); }
+.version b { font-size: 24px; line-height: 1.1; }
+.version small { font-size: 13px; font-weight: 400; color: var(--ink-2); text-align: right; }
 .clear { padding: 12px 0; color: var(--ink-2); }
 .aside { margin-top: 10px; font-size: 13px; color: var(--ink-2); }
 
@@ -80,6 +85,10 @@ h3 { font-size: 15px; font-weight: 700; margin: 18px 0 4px; }
 .strip i { position: absolute; inset: 0; background: var(--run); transform-origin: left; transform: scaleX(var(--done, .5)); transition: transform 1s linear; overflow: hidden; }
 .strip::after { content: ''; position: absolute; inset: 0 auto 0 0; width: 30%; background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .85), transparent); animation: run 2.4s linear infinite; }
 @keyframes run { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
+
+.machine h3 { margin: 0 0 5px; }
+.machine h3 small { margin-left: 8px; font-size: 13px; font-weight: 400; color: var(--ink-2); }
+.machine + .machine { margin-top: 14px; }
 
 .mix { display: flex; gap: 3px; margin-bottom: 8px; }
 .mix span { flex: var(--n) 1 0; min-width: 38px; padding: 2px 6px 4px; background: var(--ink); color: #f3f6f1; border-radius: 2px; overflow: hidden; white-space: nowrap; }
@@ -136,6 +145,8 @@ h3 { font-size: 15px; font-weight: 700; margin: 18px 0 4px; }
 .gate.is-stop { color: #b02114; border-color: var(--stop); font-weight: 700; border-radius: 2px; }
 .gate.is-hold { color: var(--ink); border-color: var(--ink); font-weight: 700; border-radius: 2px; }
 .gate.is-draft { border: 1.5px dashed var(--go); color: var(--go); font-weight: 700; border-radius: 2px; }
+.gate:has(small) { height: auto; }
+.gate small { display: block; font: 700 13px/1.2 var(--num); color: var(--ink); }
 .why { font-size: 13px; margin-top: 3px; }
 #pack { margin: -10px 0 10px; }
 #pack .in-pack { font: 600 16px/1.2 var(--num); white-space: normal; }
@@ -172,7 +183,9 @@ h3 { font-size: 15px; font-weight: 700; margin: 18px 0 4px; }
 .totals b { font-size: 44px; line-height: 1.05; font-variant-numeric: tabular-nums; }
 .progress .segs, .release .segs { margin-bottom: 8px; }
 .release .totals { grid-template-columns: repeat(3, auto); justify-content: space-between; }
-.release .totals b { font-size: 30px; }
+.release .totals p { display: block; }
+.release .totals span { display: block; }
+.release .totals b { font-size: clamp(24px, 8vw, 30px); }
 .step.is-skipped { opacity: .6; }
 .step { border-bottom: 1px solid #a3b1a2; }
 .step summary { display: flex; align-items: baseline; gap: 4px; min-height: 44px; padding: 8px 0; cursor: pointer; list-style: none; }
@@ -204,13 +217,10 @@ h3 { font-size: 15px; font-weight: 700; margin: 18px 0 4px; }
 .stale .strip::after, .stale .seg.run::after { display: none; }
 
 @media (max-width: 560px) {
+  .lamps { grid-template-columns: repeat(2, 1fr); }
   .headline { justify-content: space-between; }
   .figure { font-size: 15px; }
   .figure b { display: block; margin-right: 0; font-size: clamp(60px, 19vw, 80px); }
-}
-
-@media (max-width: 350px) {
-  .lamps { grid-template-columns: repeat(2, 1fr); }
 }
 
 @media (min-width: 700px) {
