@@ -26,7 +26,7 @@ export const AttPhoto = {
     const T = Vue.computed(() => ({ ...TEXT, ...props.texts }))
     const clickable = () => props.canOpen && (props.state === 'ready' || props.state === 'loading' || props.state === 'wait')
     const style = () => {
-      if (props.cell > 0) return { width: props.cell + 'px', height: props.cell + 'px' }
+      if (props.cell > 0) return { width: props.cell + 'px', aspectRatio: '1' }
       if (props.state === 'expired') return { width: Math.max(props.box.w, 160) + 'px', height: Math.round(Math.max(props.box.w, 160) * GONE_RATIO) + 'px' }
       return { width: props.box.w + 'px', height: props.box.h + 'px' }
     }

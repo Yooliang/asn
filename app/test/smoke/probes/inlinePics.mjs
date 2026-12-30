@@ -65,6 +65,12 @@ export const inlinePicsProbeSource = ({ scene }) => `(async () => {
     if (rs.some(r => Math.abs(r.width - side) > 1.5 || Math.abs(r.height - side) > 1.5)) return { ok: false, why: '方格每格應該是 ' + side + ' 見方：' + rs.map(r => Math.round(r.width) + '×' + Math.round(r.height)).join(' ') };
     if (new Set(rs.map(r => Math.round(r.left))).size !== 2 || new Set(rs.map(r => Math.round(r.top))).size !== 2) return { ok: false, why: '四張沒有排成兩欄兩列' };
     if (cells.some(c => c.closest('.att'))) return { ok: false, why: '方格裡的圖不該各自帶動作列（儲存走看大圖）' };
+    const box = cells[0].closest('.msgs');
+    box.style.width = '260px';
+    const edge = box.getBoundingClientRect().left + box.clientWidth, thin = cells.map(c => c.getBoundingClientRect());
+    box.style.width = '';
+    if (thin.some(r => r.right > edge)) return { ok: false, why: '訊息區窄到放不下兩格時，右邊的照片被切掉：' + thin.map(r => Math.round(r.right)).join(' ') + '，訊息區到 ' + Math.round(edge) };
+    if (thin.some(r => r.width < 60 || Math.abs(r.width - thin[0].width) > 1 || Math.abs(r.height - r.width) > 1)) return { ok: false, why: '縮小後每格要一樣大、照樣是正方形：' + thin.map(r => Math.round(r.width) + '×' + Math.round(r.height)).join(' ') };
     return { ok: true, why: '' };
   }
   if (SCENE === 'states') {

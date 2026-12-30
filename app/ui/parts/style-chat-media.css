@@ -29,7 +29,7 @@
 .att-frame.cell .att-pill{padding:var(--sp-1) var(--sp-3);font-size:var(--fs-2)}
 .m-body .att-frame.cell .att-pill{font-size:var(--fs-1)}
 .att-frame.cell.gone svg{width:24px;height:24px}
-.att-grid{display:grid;grid-template-columns:repeat(2,var(--gw));gap:3px}
+.att-grid{display:grid;grid-template-columns:repeat(2,minmax(0,var(--gw)));gap:3px}
 .att-acts{display:flex;align-items:center;line-height:1.2}
 .att-acts button{border:0;font:inherit;padding:3px var(--sp-2);cursor:pointer;border-radius:var(--radius-1)}
 .att-acts button:first-of-type{padding-left:0}
