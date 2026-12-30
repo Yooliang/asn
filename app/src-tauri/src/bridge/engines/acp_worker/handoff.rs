@@ -60,7 +60,7 @@ impl Worker {
         let (me, (tx, rx)) = (self.clone(), std::sync::mpsc::channel());
         crate::rt::spawn(async move {
             let got = me.handoff_turn(&job).await;
-            me.turn_over();
+            me.turn_over(false);
             me.roster_changed();
             if tx.send(got).is_err() {
                 me.log("handoff written, but nobody is waiting for it");

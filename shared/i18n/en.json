@@ -180,6 +180,7 @@
   "notice.hidden_one": "{count} new notice is hidden by the filter",
   "notice.hidden_other": "{count} new notices are hidden by the filter",
   "notice.hidden_show": "Show all",
+  "partner.background_lost": "{name} was still working on this in the background when it was stopped, so it wasn't finished. Ask again if you still need it.",
   "partner.handover_bg_ask": "Hand \"{name}\" over to a fresh conversation?",
   "partner.handover_bg_done": "Handed over. The new conversation has the notes and carries on with the next message",
   "partner.handover_bg_fail": "If it can't write the notes, nothing changes and the current conversation stays",

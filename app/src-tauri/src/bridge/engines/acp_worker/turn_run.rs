@@ -270,7 +270,9 @@ impl Worker {
             self.log(format!("記不下這封開始了 id={}：{e}", job.id));
         }
         let mut keep_mark = false;
-        match self.run_turn(&job).await {
+        let turn = self.run_turn(&job).await;
+        let answered = turn.is_ok();
+        match turn {
             Ok(res) => {
                 self.turn_went_well();
                 ev(EngineEvent::TurnOk { worker: name.clone(), id: job.id.clone() });
@@ -317,7 +319,7 @@ impl Worker {
         if !keep_mark {
             crate::bridge::channel_turns::clear_started(&self.i.work_dir, &job.id);
         }
-        if self.turn_over() {
+        if self.turn_over(answered) {
             self.pump();
         }
     }
@@ -339,12 +341,18 @@ impl Worker {
         }
     }
 
-    pub(super) fn turn_over(&self) -> bool {
+    pub(super) fn turn_over(&self, answered: bool) -> bool {
         let mut s = self.st.lock().unwrap();
         s.running = false;
         s.running_job = None;
         self.halt.reset();
         s.turn_grant.clear();
-        !s.queue.is_empty() && !s.stopping
+        let unsaid = s.asides.settle(answered);
+        let more = !s.queue.is_empty() && !s.stopping;
+        drop(s);
+        if let Some(j) = unsaid {
+            self.tell_stopped(&j);
+        }
+        more
     }
 }

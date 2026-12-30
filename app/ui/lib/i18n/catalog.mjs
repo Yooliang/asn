@@ -180,6 +180,7 @@ export const CATALOG = {
   "notice.hidden_one": { "en": "{count} new notice is hidden by the filter" },
   "notice.hidden_other": { "zh-Hant": "有 {count} 則新通知不在這一類，還沒顯示", "en": "{count} new notices are hidden by the filter" },
   "notice.hidden_show": { "zh-Hant": "全部顯示", "en": "Show all" },
+  "partner.background_lost": { "zh-Hant": "{name} 還在背景做的事停掉了，沒有做完。要的話請再交代一次。", "en": "{name} was still working on this in the background when it was stopped, so it wasn't finished. Ask again if you still need it." },
   "partner.handover_bg_ask": { "zh-Hant": "要讓「{name}」換班接手嗎？", "en": "Hand \"{name}\" over to a fresh conversation?" },
   "partner.handover_bg_done": { "zh-Hant": "已換班，新的對話會帶著交接，下一封信來就接著做", "en": "Handed over. The new conversation has the notes and carries on with the next message" },
   "partner.handover_bg_fail": { "zh-Hant": "寫不出交接就不換，原本的對話留著", "en": "If it can't write the notes, nothing changes and the current conversation stays" },
