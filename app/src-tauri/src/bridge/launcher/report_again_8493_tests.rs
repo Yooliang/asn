@@ -159,3 +159,24 @@ async fn _8493_補報卡住時_取件與下一筆照做() {
     assert_eq!(sent(&st, "launch_result").last().unwrap()["id"], NEXT);
     assert!(t0.elapsed() < Duration::from_secs(3), "{:?}", t0.elapsed());
 }
+
+#[tokio::test]
+async fn _8860_開新夥伴_問到空的才算沒有待辦_有請求_有叫停_問失敗都不算_結果沒送到另外看得出來() {
+    let d = tempfile::tempdir().unwrap();
+    let (url, st) = backend(502);
+    let l = launcher(&url, d.path());
+    assert!(l.pull().await && l.all_sent());
+    st.lock().unwrap().cancels.push(json!({ "id": NEXT, "requested_by": "U1" }));
+    assert!(!l.pull().await, "有叫停");
+    st.lock().unwrap().launches.push(ask(ID));
+    assert!(!l.pull().await, "有請求");
+    assert!(l.pull().await && !l.all_sent(), "後台沒有新的，可是結果還沒送到");
+    st.lock().unwrap().code = 200;
+    let t0 = Instant::now();
+    while !l.all_sent() {
+        assert!(t0.elapsed() < Duration::from_secs(20), "一直沒補報到");
+        l.pull().await;
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    assert!(!launcher("http://127.0.0.1:9/relay", d.path()).pull().await, "問失敗");
+}

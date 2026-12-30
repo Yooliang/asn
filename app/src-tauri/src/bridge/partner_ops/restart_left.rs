@@ -63,6 +63,10 @@ impl PartnerOps {
         }
     }
 
+    pub(super) fn none_left(&self) -> bool {
+        self.left_state().clear
+    }
+
     fn left_state(&self) -> std::sync::MutexGuard<'_, Record> {
         self.record_left.lock().unwrap_or_else(|e| e.into_inner())
     }

@@ -168,15 +168,17 @@ async fn _6222_遠端密碼_叫醒後沒有本人登入就不問後台_登入了
 }
 
 #[test]
-fn _6223_無畫面版只有指名帳號切換才叫醒_一般門鈴與接上時照舊等輪詢() {
+fn _8860_無畫面版的帳號切換_連線和沒帶種類的門鈴都叫得醒_別的指令與信不叫() {
     let rung = |ring: Ring| {
         let wake = tokio::sync::Notify::new();
         crate::bell::wake_acct(&ring, &wake);
         let woke = futures_util::FutureExt::now_or_never(wake.notified()).is_some();
         woke
     };
-    assert!(rung(scoped("acct_switch")));
-    for ring in [Ring::Joined, Ring::Down, Ring::Bell(BellKind::Legacy), scoped("mail"), scoped("perm_req"), scoped("something_new")] {
+    for ring in [scoped("acct_switch"), Ring::Joined, Ring::Bell(BellKind::Legacy), scoped("something_new")] {
+        assert!(rung(ring.clone()), "後台敲的門鈴沒帶種類，保底一小時才問一次，不能只靠連線：{ring:?}");
+    }
+    for ring in [Ring::Down, scoped("mail"), scoped("room"), scoped("roster"), scoped("perm_req"), scoped("view_req")] {
         assert!(!rung(ring.clone()), "{ring:?}");
     }
 }

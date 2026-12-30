@@ -68,7 +68,7 @@ mod status_nudge; mod ledger_mail; mod ledger_nudge; mod typed_turn; pub(crate) 
 mod construct;
 mod state_files; mod reply_parts;
 mod windows_known;
-mod marks;
+pub(crate) mod marks;
 mod respond_gap;
 mod send_back_ops;
 mod hand_again;
@@ -471,6 +471,7 @@ pub struct Core {
     fail_step: usize,
     rooms_behind: bool,
     pub(super) rooms_bell: Arc<std::sync::atomic::AtomicBool>,
+    ops_none: bool,
     pub retry_at: Option<u64>,
     cursors: Cursors,
     held: HeldStore,

@@ -83,7 +83,7 @@ struct FState {
     send_delay_ms: u64,
     sys_alerts: Vec<Value>,
     sys_alert_script: std::collections::VecDeque<(u16, String)>,
-    sys_alert_stall_from: usize, room_lists: usize, op_pending: Option<usize>, room_list_down: bool, dm: ledger_it::DmFake,
+    sys_alert_stall_from: usize, room_lists: usize, op_pending: Option<usize>, room_list_down: bool, asks_down: bool, dm: ledger_it::DmFake,
 }
 
 fn pct_decode(s: &str) -> String {
@@ -218,7 +218,7 @@ fn route(st: &Arc<Mutex<FState>>, head: &str, body: Value) -> (u16, Value, Strin
             s.bridge_notices.push(body);
             (200, json!({"ok": true, "notify": "sent"}))
         }
-        "partner_op_pending" if s.op_pending.is_some() => { s.op_pending = s.op_pending.map(|n| n + usize::from(body["again"] == true)); (200, json!({"ops": []})) } "room_list" if s.room_list_down => { s.room_lists += 1; (503, json!({"error": "boom"})) } "room_list" if q.get("brief").is_some_and(|v| v == "1") => { s.room_lists += 1;
+        "partner_op_pending" if s.op_pending.is_some() => { s.op_pending = s.op_pending.map(|n| n + usize::from(body["again"] == true)); (if s.asks_down { 503 } else { 200 }, json!({"ops": []})) } "room_list" if s.room_list_down => { s.room_lists += 1; (503, json!({"error": "boom"})) } "room_list" if q.get("brief").is_some_and(|v| v == "1") => { s.room_lists += 1;
             let rooms: Vec<Value> = s.rooms.iter().map(|r| json!({"id": r["id"], "name": r["name"], "last_seq": r["last_seq"], "created_at": r["created_at"], "mine": r["mine"]})).collect();
             (200, json!({"rooms": rooms}))
         } "room_read" if s.room_tail_fails > 0 && q.get("since").and_then(|v| v.parse::<u64>().ok()).is_some_and(|n| n >= 100) => { s.room_tail_fails -= 1; (500, json!({"error": "internal"})) }
@@ -247,7 +247,7 @@ fn route(st: &Arc<Mutex<FState>>, head: &str, body: Value) -> (u16, Value, Strin
             if !known { (403, json!({"error": "unknown_agent"})) } else if s.room_post_status == 0 || s.room_post_status == 200 { (200, json!({"seq": 99})) } else { (s.room_post_status, json!({"error": "rate"})) }
         }
         "launch_pending" => {
-            s.launch_pending_calls += usize::from(body["again"] == true); (200, json!({"launches": std::mem::take(&mut s.launches), "cancels": std::mem::take(&mut s.launch_cancels)}))
+            s.launch_pending_calls += usize::from(body["again"] == true); if s.asks_down { (503, json!({"error": "boom"})) } else { (200, json!({"launches": std::mem::take(&mut s.launches), "cancels": std::mem::take(&mut s.launch_cancels)})) }
         }
         "launch_cancel_result" => { s.launch_cancel_results.push(body.clone()); (200, json!({"ok": true})) }
         "launch_result" => {
@@ -2809,7 +2809,7 @@ mod aegis_it;
 mod engines_it;
 mod pi_it;
 mod quota_it; mod quota_reset_it; mod quota_jitter_1938_it;
-mod exact_it;
+mod exact_it; mod marks_pure_6145_it;
 mod e2e_real;
 mod gate_it; mod held_together_7968_it;
 mod rotate_it; mod forward_full_it; mod forward_short_it; mod forward_norm_it; mod forward_fail_it; mod first_line_it; mod first_line_quota_7772_it; mod unsent_it; mod forward_exact_default_it; mod forward_reselftest_it; mod forward_notapplied_it;
