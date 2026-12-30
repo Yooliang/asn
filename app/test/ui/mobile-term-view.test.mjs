@@ -118,7 +118,7 @@ test('chatpane：切換鈕只在手機且看得到時出現，字與電腦版同
   assert.equal((src.match(/m-term-switch/g) || []).length, 1, '頂端不能再有一列切換')
   assert.match(src, /'is-term': mSwitch && remoteShown/, '看終端時收起輸入框')
   assert.match(src, /if \(props\.viewActive !== null\) \{ if \(!a\) \{ remoteOn\.value = false; remoteTyping\.value = false \} return \}/, '離開對話分頁就結束觀看與打字（手機沒有寬限，只有電腦版有）；回來不自動重新開始打字')
-  assert.match(src, /const showTerm = \(\) => \{ remoteOn\.value = true; remoteTyping\.value = false \}/, '切到終端先只看，打字要本人從輸入框送出才開始')
+  assert.match(src, /const showTerm = \(\) => \{ if \(viewWhy\.value\) \{ toggleWhy\(\); return \} remoteOn\.value = true; remoteTyping\.value = false \}/, '切到終端先只看，打字要本人從輸入框送出才開始')
   assert.match(src, /:active="remoteLive"/)
 })
 
