@@ -2,7 +2,7 @@ use super::{frame, BODY_ESCAPE_HEADS, BODY_ESCAPE_PREFIX};
 use crate::notice_name::fold_char;
 use icu_normalizer::DecomposingNormalizerBorrowed;
 
-const MARKS: [&str; 4] = ["head", "rules", "body", "reply"];
+const MARKS: [&str; 5] = ["head", "rules", "body", "reply", "ask"];
 
 fn opens(c: char) -> bool {
     "[［【〔⟦〚❲⦗⁅﹝︹︻".contains(c)
@@ -26,6 +26,7 @@ fn latin(c: char) -> char {
         'Β' | 'В' | 'в' | 'β' | 'Ь' | 'ь' | 'ʙ' => 'b',
         'Ο' | 'О' | 'о' | 'ο' | 'օ' | 'Օ' | 'ᴏ' | '0' => 'o',
         'Υ' | 'У' | 'у' | 'Ү' | 'ү' | 'γ' | 'ʏ' => 'y',
+        'Κ' | 'К' | 'к' | 'κ' | 'ᴋ' => 'k',
         'Ρ' | 'Р' | 'р' | 'ρ' | 'ᴘ' => 'p',
         _ => fold_char(c.to_lowercase().next().unwrap_or(c)),
     }
