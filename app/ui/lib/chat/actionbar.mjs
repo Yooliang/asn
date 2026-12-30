@@ -20,7 +20,7 @@ import { placeMenu } from '../roster/menu-place.mjs'
 import { focusMenu, leaveMenu, menuKeydown, openedByKey } from '../core/menu-keys.mjs'
 import { winSize } from '../core/win-size.mjs'
 import { TERM_BACK_TIP, TERM_BTN_TERM, TERM_LABEL, TERM_TIP, TERM_WAITING_NOTE, termButtonView } from '../term/term-entry.mjs'
-import { PLATE_LABEL } from '../partner/partner-status.mjs'
+import { PLATE_LABEL, onTaskAwayText } from '../partner/partner-status.mjs'
 import { TAKEOVER_LABEL, TAKEOVER_NOTE, TAKEOVER_TIP, TakeoverDialog, createTakeoverLook } from '../partner/takeover.mjs'
 
 export function friendEngine(friend) {
@@ -163,9 +163,8 @@ export function nameplateView(friend) {
   const room = friend?.room === true
   const name = String(friend?.nick ?? '')
   const machine = room ? '' : String(friend?.device || friend?.machine || friend?.nodeName || '')
-  const state = room ? '群組' : (PLATE_STATUS[friend?.status] ?? '')
+  const state = room ? '群組' : onTaskAwayText(friend) || (PLATE_STATUS[friend?.status] ?? '')
   const sub = [machine, state].filter(Boolean).join('・')
-  // machine／state／busy：LINE 外觀把「忙碌」包成黃色小標籤用（#1517 之 4）；其他外觀照舊只用 sub
   return { name, sub, machine, state, busy: !room && friend?.status === 'busy', room, offline: !room && friend?.status === 'offline', initial: [...name][0] ?? '', aria: `${name}${sub ? '，' + sub : ''}` }
 }
 

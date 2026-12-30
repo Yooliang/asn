@@ -34,7 +34,7 @@ pub fn totals() -> SessionIdTable<Option<FileTokens>> {
 
 pub(super) fn read(total: Option<FileTokens>, sid: &str, old: Option<&FileTokens>, every_time: bool) -> Result<(FileTokens, FileTokens), String> {
     let (read, note) = match total {
-        Some(now) => (Ok((now, FileTokens::default())), old.filter(|o| lower(&now, o)).map(|o| (Told::Lower, format!("pi 累積用量比帳上少（合計 {} / {}，快取讀取 {} / {}），帳照舊各欄取較大值", now.total(), o.total(), now.cache_read, o.cache_read)))),
+        Some(now) => (Ok((now, FileTokens::default())), old.filter(|o| lower(&now, o)).map(|o| (Told::Lower, format!("夥伴自己算的累積用量比帳上少（合計 {} / {}，快取讀取 {} / {}），帳照舊各欄取較大值", now.total(), o.total(), now.cache_read, o.cache_read)))),
         None => (Err("讀不到這位夥伴的對話記錄".to_string()), Some((Told::Missing, "pi 擴充沒帶累積用量（擴充較舊、對話裡有讀不準的用量，或登記檔讀不到）".to_string()))),
     };
     super::tell(&TOLD, sid, note, every_time);
