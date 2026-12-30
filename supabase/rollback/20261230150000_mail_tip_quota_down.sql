@@ -1,38 +1,20 @@
 begin;
 
-create or replace function relay.mail_tip_person(p_partner text, p_quotas jsonb default '{}'::jsonb)
- returns jsonb language plpgsql stable security definer set search_path to ''
-as $function$
+do $$
 declare
-  v_owner uuid;
-  v_vendor text;
-  v_state text;
-  v_account text;
+  v_was text := 'relay.partner_quota_tight(p_partner)';
+  v_now text := 'public.asn_relay_partner_quota(p_partner)';
+  v_def text := pg_get_functiondef('relay.mail_tip_person(text, jsonb)'::regprocedure);
 begin
-  if p_partner is null then
-    return null;
+  if position(v_now in v_def) > 0 then
+    return;
   end if;
-  select case when n.status = 'active' and n.owner_user is not null and public.asn_user_owns_node(n.owner_user, n.id) then n.owner_user end,
-         case when n.kind = 'cloud' then case when p.engine = 'muse' then 'muse' else 'cloud' end
-              when p.engine is null or p.engine = 'claude' then 'claude'
-              when p.engine = 'pi' then 'pi'
-              else 'auto' end,
-         case when r.name is null then 'offline'
-              when r.status in ('busy', 'background') then 'busy'
-              when r.status in ('away', 'awaiting', 'waiting', 'waiting_user') then 'waiting'
-              when r.status in ('idle', 'online', 'scheduled') then 'idle' end
-    into v_owner, v_vendor, v_state
-    from relay.partners p join relay.nodes n on n.id = p.node
-    left join relay.roster r on r.node = p.node and r.name = p.current_name and relay.roster_live(r.node, r.seen_at)
-   where p.partner_id = p_partner;
-  if not found then
-    return null;
+  if array_length(string_to_array(v_def, v_was), 1) is distinct from 2 then
+    raise exception 'relay.mail_tip_person：找不到唯一一處額度，沒有改';
   end if;
-  v_account := coalesce((select jsonb_build_array(a.user_id, a.vendor, a.account)::text from relay.partner_account(p_partner) a), '');
-  return jsonb_build_object('owner', v_owner, 'vendor', v_vendor, 'account', v_account,
-    'side', jsonb_strip_nulls(jsonb_build_object('state', v_state)) || jsonb_build_object('quota', coalesce(p_quotas->v_account, public.asn_relay_partner_quota(p_partner))));
-end;
-$function$;
+  execute replace(v_def, v_was, v_now);
+end
+$$;
 
 create or replace function public.asn_relay_quota_state(p_vendor text, p_plan text, p_windows jsonb, p_now timestamptz)
  returns jsonb
