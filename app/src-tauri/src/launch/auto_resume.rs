@@ -116,12 +116,10 @@ pub trait Deps {
     fn login(&self) -> Login;
     fn live(&self, entry: &KnownEntry) -> bool;
     fn launch(&self, entry: &KnownEntry) -> Result<(), String>;
-    /// 剛開出來的這位是不是退回系統終端（原生主控台）開的。預設不是
     fn opened_native(&self, _entry: &KnownEntry) -> bool {
         false
     }
     fn opened_reset(&self, _entry: &KnownEntry) -> bool { false }
-    /// 開了卻一直沒上線：解除「正在開」的登記（見 opening.rs），本人之後手動喚醒才不會被擋。預設什麼都不做
     fn unclaim(&self, _entry: &KnownEntry) {}
     fn still_starting(&self, _entry: &KnownEntry) -> bool {
         false

@@ -45,7 +45,6 @@ pub(crate) fn notice_due(elapsed_ms: u64, last: Option<u64>) -> bool {
 pub(crate) enum HandoffWait {
     /// 交接檔出現而且大小穩定
     Written,
-    /// 等到上限還沒寫完：不關舊視窗
     TimedOut,
     WindowGone,
     Abandoned,
