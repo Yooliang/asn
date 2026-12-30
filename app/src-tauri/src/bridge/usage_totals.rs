@@ -384,7 +384,7 @@ pub fn recalc_agy(dir: &Path, who: &PartnerId, sid: &str, now_ms: u64) -> Result
         save(dir, &book)?;
         agy::settle(&taken);
     }
-    book.view(who, sid, now_ms).map(|v| with_custom(v, sid)).ok_or_else(|| "這位夥伴還沒有用量紀錄，回過一則訊息後再試".to_string())
+    book.view(who, sid, now_ms).map(|v| with_custom(v, sid)).ok_or_else(|| crate::i18n::text("zh-Hant", "err.no_usage_yet", &[]))
 }
 
 fn recalc_from(dir: &Path, who: &PartnerId, sid: &str, src: Src<'_>, now_ms: u64) -> Result<UsageView, String> {

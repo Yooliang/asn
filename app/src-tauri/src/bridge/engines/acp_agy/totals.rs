@@ -17,7 +17,7 @@ pub(super) fn count_step(sh: &Arc<Shared>, a: &DriverArgs, s: &Value) {
         Ok(None) => return,
         Err(()) => {
             if !sh.usage_told.swap(true, Ordering::SeqCst) {
-                (a.log)("agy 有一步的用量讀不懂，那一步沒有算進累積用量".to_string());
+                (a.log)(crate::i18n::text("zh-Hant", "err.agy_step_usage", &[]));
             }
             return;
         }

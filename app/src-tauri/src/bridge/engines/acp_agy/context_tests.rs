@@ -97,7 +97,6 @@ fn _6492_子代理那段對話的用量不算_改開新對話就歸零() {
     assert_eq!(feed(&d, json!({"event": "init", "conversation_id": "c2"})), ContextRead::Unheard, "換了對話不沿用上一段");
 }
 
-#[cfg(all(feature = "gui", desktop))]
 mod totals_3322 {
     use super::*;
     use crate::bridge::usage_totals::{self, agy};
