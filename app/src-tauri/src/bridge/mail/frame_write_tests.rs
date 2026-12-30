@@ -87,7 +87,7 @@ fn _9005_群組的標頭_和共用樣本讀到的欄位一樣() {
 fn _9005_額度照實寫_對方的超過九成才寫() {
     let words = &crate::bridge::mail::tips::builtin_words();
     let q = |who: &str, quota: Value| json!({ "who": who, "quota": quota });
-    let ok = |window: &str, pct: u64| json!({ "state": "ok", "tight": { "window": window, "used_pct": pct, "resets_at": "2026-12-30T12:00:00Z" } });
+    let ok = |kind: &str, pct: u64| json!({ "state": "ok", "tight": { "window": kind, "used_pct": pct, "resets_at": "2026-12-30T12:00:00Z" } });
     let lines = |status: Vec<Value>| quota_lines(Some(&json!({ "status": status })), words);
     assert_eq!(lines(vec![q("from", ok("weekly", 90)), q("self", ok("five_hour", 62))]), [("你的額度", "五小時額度已用 62%，12/30 20:00 重置".to_string())]);
     assert_eq!(lines(vec![q("from", ok("weekly", 91))]), [("對方額度", "一週額度已用 91%，12/30 20:00 重置".to_string())]);

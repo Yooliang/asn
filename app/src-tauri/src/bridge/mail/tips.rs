@@ -1,3 +1,4 @@
+use super::frame::word;
 use super::{clean_label, taipei_hm};
 use crate::bridge::engines::aegis::LEGACY_NUDGE_HINT;
 use crate::timeutil::{civil_from_days, parse_ts_ms};
@@ -7,8 +8,6 @@ use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
 const BUILTIN: &str = include_str!("../../../../../shared/mail-tips.json");
-const OLD_REPLY_WAY: &str = "用 ```asn <編號> 區段包起來";
-const REPLY_WAY: &str = "用 [ASN_REPLY 信件編號] 和 [ASN_REPLY_END] 包起來";
 const ASK_MAX: usize = 10;
 const ASK_AGAIN_MS: u64 = 600_000;
 const FRESH_MS: u64 = 1_800_000;
@@ -43,7 +42,7 @@ fn version_of(v: &Value) -> Option<u64> {
 pub fn fixed_rules(texts: &Value, vendor: &str) -> (u64, Vec<String>) {
     let v = version_of(texts).unwrap_or_default();
     let lines = fixed_lines(texts, v, vendor).unwrap_or_default();
-    (v, lines.into_iter().map(|l| if vendor == "claude" { l.replace(OLD_REPLY_WAY, REPLY_WAY) } else { l }).collect())
+    (v, lines.into_iter().map(|l| if vendor == "claude" { l.replace(word("rules", "old_reply_way"), word("rules", "reply_way")) } else { l }).collect())
 }
 
 pub fn act_rules(texts: &Value, acts: &[&str]) -> Vec<String> {
@@ -221,7 +220,7 @@ pub(super) fn day_time(iso: &str) -> Option<String> {
     Some(format!("{m}/{d} {}", taipei_hm(u64::try_from(ms).ok()?)))
 }
 
-fn fill(text: &str, values: &[(&str, &str)]) -> String {
+pub(super) fn fill(text: &str, values: &[(&str, &str)]) -> String {
     let mut out = String::with_capacity(text.len());
     let mut rest = text;
     while let Some(i) = rest.find('{') {

@@ -1,5 +1,6 @@
 use super::*;
 use crate::bridge::compact;
+use mail::frame::{say, word};
 use mail::frame_write::{self, Around};
 use mail::tips;
 
@@ -38,8 +39,7 @@ fn runs_commands(engine: &str) -> bool {
 
 fn cli_rule(ledger: bool, plugin: bool) -> String {
     let cmd = |sub: &str| (!plugin).then(|| crate::cli::cmd_prefix(sub)).flatten().unwrap_or_else(|| format!("asn-cli {sub}"));
-    let help = format!("ASN 的其他用法打 {}。", cmd("help"));
-    if ledger { format!("查以前聊過什麼用 {}。{help}", cmd("ledger")) } else { help }
+    say("rules", if ledger { "ledger" } else { "help" }, &[("ledger", &cmd("ledger")), ("help", &cmd("help"))])
 }
 
 impl Core {
@@ -90,14 +90,14 @@ impl Core {
         let acts = msg.get("tips").map(tips::acts_of).unwrap_or_default();
         let card = crate::bridge::card_hint::card_hint(room_id, msg, self.cfg.room_cmd.as_deref());
         let mut own = vec![rooms::ROOM_HINT.to_string()];
-        own.extend(rooms::has_relation(msg).then(|| rooms::RELATION_RULE.to_string()));
+        own.extend(rooms::has_relation(msg).then(|| word("rules", "relation").to_string()));
         if said.engine == "claude" && !said.plugin {
             own.push(mail::send_how(Some(room_id)));
         }
         if said.engine == "acp" {
             own.push(if card.is_none() { rooms::ACP_ROOM_NOTE } else { rooms::ACP_CARD_NOTE }.to_string());
         }
-        said.notes.splice(0..0, rooms::from_note_line(msg).map(|l| l.replace("第一行的 trust 與 relation", "標頭的信任等級與關係")).into_iter().chain(card));
+        said.notes.splice(0..0, rooms::from_note_line(msg).map(|l| l.replace(word("rules", "from_note_old"), word("rules", "from_note"))).into_iter().chain(card));
         let (around, given) = self.around(&said, &acts, own);
         Shown { text: frame_write::room_block(group, said.id, msg, waited_ms, around), given }
     }

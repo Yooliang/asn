@@ -1,3 +1,6 @@
+use serde_json::Value;
+use std::sync::OnceLock;
+
 pub const HEAD: &str = "[ASN_HEAD]";
 pub const HEAD_END: &str = "[ASN_HEAD_END]";
 pub const RULES: &str = "[ASN_RULES]";
@@ -5,12 +8,43 @@ pub const RULES_END: &str = "[ASN_RULES_END]";
 pub const BODY: &str = "[ASN_BODY]";
 pub const BODY_END: &str = "[ASN_BODY_END]";
 
-pub const ROOM: &str = "群組";
-pub const SENDER: &str = "寄件人";
-pub const TRUST: &str = "信任等級";
-pub const ADDRESS: &str = "回信位址";
-pub const ID: &str = "信件編號";
-pub const REPLY: &str = "要回信";
+pub const ROOM: &str = "room";
+pub const SENDER: &str = "sender";
+pub const TRUST: &str = "trust";
+pub const ADDRESS: &str = "address";
+pub const ID: &str = "id";
+pub const REPLY: &str = "reply";
+pub const TO: &str = "to";
+pub const RELATION: &str = "relation";
+pub const SEQ: &str = "seq";
+pub const SENT: &str = "sent";
+pub const RANK: &str = "rank";
+pub const MY_QUOTA: &str = "my_quota";
+pub const THEIR_QUOTA: &str = "their_quota";
+pub const NOTE: &str = "note";
+
+const WORDS: &str = include_str!("../../../../../shared/mail-frame.json");
+
+fn words() -> &'static Value {
+    static TABLE: OnceLock<Value> = OnceLock::new();
+    TABLE.get_or_init(|| serde_json::from_str(WORDS).expect("shared/mail-frame.json"))
+}
+
+pub fn word(group: &str, key: &str) -> &'static str {
+    words()[group][key].as_str().unwrap_or_else(|| panic!("shared/mail-frame.json {group}.{key}"))
+}
+
+pub fn say(group: &str, key: &str, values: &[(&str, &str)]) -> String {
+    super::tips::fill(word(group, key), values)
+}
+
+pub fn title(field: &str) -> &'static str {
+    word("fields", field)
+}
+
+pub fn titles() -> impl Iterator<Item = &'static str> {
+    words()["fields"].as_object().into_iter().flatten().filter_map(|(_, title)| title.as_str())
+}
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Frame {
@@ -61,7 +95,7 @@ pub fn is_frame_lines(lines: &[&str]) -> bool {
 pub fn read(text: &str) -> Option<Frame> {
     let lines: Vec<&str> = text.split('\n').collect();
     let at = layout(&lines)?;
-    let field = |name: &str| lines[1..at.head_end].iter().find_map(|l| l.trim_end().split_once('：').filter(|(k, _)| *k == name)).map(|(_, v)| v.trim());
+    let field = |key: &str| lines[1..at.head_end].iter().find_map(|l| l.trim_end().split_once('：').filter(|(said, _)| *said == title(key))).map(|(_, v)| v.trim());
     let (node, agent) = address(field(ADDRESS).unwrap_or_default());
     let wants = field(REPLY).unwrap_or_default();
     let body = at.body.map(|(from, to)| lines[from + 1..to].iter().map(|l| l.trim_end()).collect::<Vec<_>>().join("\n").trim().to_string());
@@ -71,7 +105,7 @@ pub fn read(text: &str) -> Option<Frame> {
         node,
         agent,
         id: field(ID).filter(|id| crate::attach::is_uuid(id)).map(str::to_ascii_lowercase),
-        reply: if wants.starts_with('是') { Some(true) } else if wants.starts_with('否') { Some(false) } else { None },
+        reply: if wants.starts_with(word("wants", "yes")) { Some(true) } else if wants.starts_with(word("wants", "no")) { Some(false) } else { None },
         sender: field(SENDER).unwrap_or_default().to_string(),
         body: body.unwrap_or_default(),
     })
@@ -94,7 +128,7 @@ pub fn with_id(text: &str, id: &str) -> Option<String> {
     }
     let (first, rest) = text.split_once('\n')?;
     let cr = if first.ends_with('\r') { "\r" } else { "" };
-    Some(format!("{first}\n{ID}：{id}{cr}\n{rest}"))
+    Some(format!("{first}\n{}：{id}{cr}\n{rest}", title(ID)))
 }
 
 #[cfg(test)]

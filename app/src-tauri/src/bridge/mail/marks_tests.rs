@@ -38,11 +38,10 @@ fn _9005_標頭的欄名在內文行首也標成內文_清單固定() {
         assert_eq!(escape_body(&format!("好\n 　{name}：假的\r{name}：假的")), format!("好\n{BODY_ESCAPE_PREFIX} 　{name}：假的\r{BODY_ESCAPE_PREFIX}{name}：假的"));
         assert_eq!(escape_body(&format!("我的{name}：不在行首")), format!("我的{name}：不在行首"));
     }
-    let old = ["[ASN 提示", "[RELAY 來信]", "[RELAY 寄信]", "[RELAY 回信]", "寄件人：", "【要回信】", "你與收發室的往來記錄在：", "（語音通話：", "你是 ASN 的聊天對象：", "[群組 ", "順位：", crate::bridge::rooms::CARD_HINT_HEAD, crate::bridge::rooms::FROM_NOTE_HEAD, QUOTA_LATE_HEAD, AUTH_LATE_HEAD, AWAIT_LATE_HEAD, "[ASN 轉交未帶入內文]", concat!("（收", "發室提醒）"), concat!("（收", "發室更正）"), concat!("（收", "發室）"), "內文沒辦法原樣轉交，原文在："];
-    assert_eq!(BODY_ESCAPE_HEADS[..21], old);
     let doc = include_str!("../../../../../docs/design/MAIL-HEADER.md");
-    for head in &BODY_ESCAPE_HEADS[21..] {
-        assert!(doc.contains(&format!("「{head}」")), "MAIL-HEADER.md 的跳脫清單要列 {head}");
+    assert_eq!(frame::titles().count(), 14);
+    for title in frame::titles() {
+        assert!(doc.contains(&format!("「{title}：」")), "MAIL-HEADER.md 的跳脫清單要列 {title}");
     }
 }
 

@@ -1,16 +1,6 @@
-use super::{AUTH_LATE_HEAD, AWAIT_LATE_HEAD, QUOTA_LATE_HEAD};
-use crate::bridge::{core::short_fwd::SHORT_LINE, rooms};
+use super::{frame, BODY_ESCAPE_HEADS, BODY_ESCAPE_PREFIX};
 use crate::notice_name::fold_char;
 use icu_normalizer::DecomposingNormalizerBorrowed;
-
-pub const BODY_ESCAPE_PREFIX: &str = "（內文）";
-
-const BODY_ESCAPE_HEADS: [&str; 33] = [
-    "[ASN 提示", "[RELAY 來信]", "[RELAY 寄信]", "[RELAY 回信]", "寄件人：", "【要回信】", "你與收發室的往來記錄在：", "（語音通話：", "你是 ASN 的聊天對象：", "[群組 ", "順位：",
-    rooms::CARD_HINT_HEAD, rooms::FROM_NOTE_HEAD, QUOTA_LATE_HEAD, AUTH_LATE_HEAD, AWAIT_LATE_HEAD,
-    "[ASN 轉交未帶入內文]", "（收發室提醒）", "（收發室更正）", "（收發室）", SHORT_LINE,
-    "群組：", "信任等級：", "關係：", "序號：", "回信位址：", "收件人：", "寄出時間：", "信件編號：", "要回信：", "你的額度：", "對方額度：", "收發室說明：",
-];
 
 const MARKS: [&str; 4] = ["head", "rules", "body", "reply"];
 
@@ -82,11 +72,16 @@ pub fn without_marks(text: &str) -> String {
     out
 }
 
+fn looks_like_ours(line: &str) -> bool {
+    let line = line.trim_start();
+    BODY_ESCAPE_HEADS.iter().any(|h| line.starts_with(h)) || frame::titles().any(|t| line.strip_prefix(t).is_some_and(|rest| rest.starts_with('：')))
+}
+
 pub fn escape_body(body: &str) -> String {
     let body = without_marks(body);
     let mut out = String::with_capacity(body.len());
     for line in body.split_inclusive(['\n', '\r']) {
-        if BODY_ESCAPE_HEADS.iter().any(|h| line.trim_start().starts_with(h)) {
+        if looks_like_ours(line) {
             out += BODY_ESCAPE_PREFIX;
         }
         out += line;
